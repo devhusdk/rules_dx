@@ -28,25 +28,11 @@ def _tag_directory(tag):
         return "%s$%x%s" % (tag, high, ("0" * 16 + "%x" % low)[-16:])
     return "%s$%s" % (tag, "%x" % low if low else "")
 
-def _split(ref):
-    name, _, tag = ref[len("br:"):].rpartition(":")
-    registry, _, repository = name.partition("/")
-    return registry, repository, tag
-
 def cache_directory(ref):
     """Returns the directory under the cache root where the Bicep CLI reads a module."""
-    registry, repository, tag = _split(ref)
+    name, _, tag = ref[len("br:"):].rpartition(":")
+    registry, _, repository = name.partition("/")
     return "br/%s/%s/%s" % (registry.lower().replace(":", "$"), repository.replace("/", "$"), _tag_directory(tag))
-
-def manifest_url(ref, digest):
-    """Returns the registry URL of a module manifest."""
-    registry, repository, _ = _split(ref)
-    return "https://%s/v2/%s/manifests/%s" % (registry, repository, digest)
-
-def blob_url(ref, digest):
-    """Returns the registry URL of a module blob."""
-    registry, repository, _ = _split(ref)
-    return "https://%s/v2/%s/blobs/%s" % (registry, repository, digest)
 
 def module_layer(ref, manifest):
     """Returns the digest of the compiled template layer of a manifest and an error, one of them empty."""
@@ -91,21 +77,13 @@ def _package_files(rctx, package):
     if found != layer:
         _fail("%s: manifest names the layer %s, the lock %s" % (name, found, layer))
     rctx.file(directory + "/metadata", json.encode_indent({"manifestDigest": manifest}, indent = "  "))
-    rctx.file(name + "/BUILD.bazel", _PACKAGE_BUILD.format(
-        target = repr(name.rpartition("/")[2]),
-        cache_root = repr(name + "/home/.bicep"),
-        digest = repr(manifest),
-        ref = repr(ref),
-    ))
+    rctx.file(name + "/BUILD.bazel", _PACKAGE_BUILD.format(target = repr(name.rpartition("/")[2])))
 
 _PACKAGE_BUILD = """load("@rules_dx//bicep:defs.bzl", "bicep_registry_module")
 
 bicep_registry_module(
     name = {target},
     srcs = glob(["home/.bicep/br/**"]),
-    cache_root = {cache_root},
-    digest = {digest},
-    ref = {ref},
     visibility = ["//visibility:public"],
 )
 """

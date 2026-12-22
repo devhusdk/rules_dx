@@ -1,9 +1,10 @@
 package cc
 
 import (
+	"maps"
 	"path"
 	"regexp"
-	"sort"
+	"slices"
 	"strings"
 )
 
@@ -90,12 +91,7 @@ func scanLex(content []byte) lexed {
 		}
 		i++
 	}
-	includes := make([]string, 0, len(set))
-	for name := range set {
-		includes = append(includes, name)
-	}
-	sort.Strings(includes)
-	return lexed{code: code, quoted: includes, systems: systems, main: scannedMainRe.Match(code)}
+	return lexed{code: code, quoted: slices.Sorted(maps.Keys(set)), systems: systems, main: scannedMainRe.Match(code)}
 }
 
 var scannedMainRe = regexp.MustCompile(`(^|[^A-Za-z0-9_.:>])main\s*\([^()]*\)\s*\{`)

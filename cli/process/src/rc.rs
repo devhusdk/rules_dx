@@ -1,6 +1,3 @@
-#[path = "rc_sections.rs"]
-pub mod sections;
-
 use alloc::collections::BTreeSet;
 use core::sync::atomic::{AtomicU64, Ordering};
 use std::collections::HashSet;
@@ -10,9 +7,9 @@ use std::sync::{Mutex, OnceLock, PoisonError};
 use crate::remote_cache::{RemoteCache, RemoteState};
 use crate::{DiskSpace, WORKFLOW_STARTUP_OPTS, is_ci_value, slot_pool};
 
-use core::mem;
 use dx_error::stdio;
 use dx_path::host::Os;
+use dx_rc::{flag_value, import_path, sets_flag, unquote};
 use std::env;
 use std::fs;
 use std::io::Error;
@@ -20,8 +17,6 @@ use std::io::ErrorKind;
 use std::process;
 use std::time::SystemTime;
 use std::time::UNIX_EPOCH;
-
-pub(crate) const MAX_IMPORT_DEPTH: usize = 16;
 
 pub const DISK_CACHE_GC_MAX_SIZE: &str = "40G";
 
@@ -137,11 +132,11 @@ impl VerbMask {
             .is_some_and(|bit| self.0 & (1 << bit) != 0)
     }
 
-    fn where_rc_sets(lines: &[sections::Line], flag: &str) -> Self {
+    fn where_rc_sets(lines: &[dx_rc::Line], flag: &str) -> Self {
         RESOURCE_VERBS
             .iter()
             .filter(|verb| {
-                sections::effective_options(lines, verb, &[])
+                dx_rc::effective_options(lines, verb, &[])
                     .iter()
                     .any(|option| sets_flag(option, flag))
             })
@@ -213,14 +208,14 @@ impl BazelRcColor {
         false
     }
 
-    fn from_lines(lines: &[sections::Line]) -> Self {
-        let configs = sections::config_names(lines)
+    fn from_lines(lines: &[dx_rc::Line]) -> Self {
+        let configs = dx_rc::config_names(lines)
             .into_iter()
             .filter_map(|name| {
                 let verbs = RESOURCE_VERBS
                     .iter()
                     .filter(|verb| {
-                        sections::config_options(lines, verb, &name)
+                        dx_rc::config_options(lines, verb, &name)
                             .iter()
                             .any(|option| sets_flag(option, "--color"))
                     })
@@ -251,7 +246,7 @@ pub struct BazelRcPolicy {
     pub nested_shared: Option<PathBuf>,
     pub profile_dir: Option<PathBuf>,
     pub rc_color: BazelRcColor,
-    pub rc_lines: Vec<sections::Line>,
+    pub rc_lines: Vec<dx_rc::Line>,
     pub read_user_rc: bool,
     pub remote: Option<RemoteState>,
     pub remote_cache_read_only: bool,
@@ -328,7 +323,7 @@ impl BazelRcPolicy {
         bazel_command: &str,
         user_options: &[String],
     ) -> bool {
-        let effective = sections::effective_options(&self.rc_lines, bazel_command, user_options);
+        let effective = dx_rc::effective_options(&self.rc_lines, bazel_command, user_options);
         other_remote_cache(&effective, self.remote.as_ref())
     }
 
@@ -345,8 +340,8 @@ impl BazelRcPolicy {
     #[must_use]
     #[inline]
     pub fn test_only_option_warning(&self) -> Option<String> {
-        let build = sections::effective_options(&self.rc_lines, "build", &[]);
-        let test = sections::effective_options(&self.rc_lines, "test", &[]);
+        let build = dx_rc::effective_options(&self.rc_lines, "build", &[]);
+        let test = dx_rc::effective_options(&self.rc_lines, "test", &[]);
         self.rc_lines
             .iter()
             .filter(|line| line.is_user_test())
@@ -404,15 +399,15 @@ impl BazelRcPolicy {
             return Self::hermetic();
         }
         let ci = is_ci_value(env_get("CI").as_deref());
-        let lines = sections::load_rc(env_get, workspace, read_file, true, &[]);
-        let build = sections::effective_options(&lines, "build", &[]);
+        let lines = dx_rc::load_rc(env_get, workspace, read_file, true, &[]);
+        let build = dx_rc::effective_options(&lines, "build", &[]);
         let (disk_cache, bazel_disk_cache) =
-            if sections::any_unscoped_line_sets(&lines, DISK_CACHE_FLAGS)
+            if dx_rc::any_unscoped_line_sets(&lines, DISK_CACHE_FLAGS)
                 || DISK_CACHE_FLAGS
                     .iter()
                     .any(|name| options_set(&build, name))
             {
-                let value = sections::last_disk_cache(&build);
+                let value = dx_rc::last_disk_cache(&build);
                 (None, value.map(|raw| expand_path(raw, env_get, workspace)))
             } else if ci {
                 (None, None)
@@ -429,7 +424,7 @@ impl BazelRcPolicy {
         let active = lane.filter(|slot| slot.idle_secs > 0 && !ci);
         let active_idle_secs = active.map(|slot| slot.idle_secs);
         let rc_idle = rc_min_max_idle_secs(&lines);
-        let gc_idle_delay_secs = if ci || sections::any_line_sets(&lines, &[GC_IDLE_DELAY_FLAG]) {
+        let gc_idle_delay_secs = if ci || dx_rc::any_line_sets(&lines, &[GC_IDLE_DELAY_FLAG]) {
             None
         } else {
             let idle = match (rc_idle, active_idle_secs) {
@@ -546,7 +541,7 @@ impl BazelRcPolicy {
     fn slot_options(&self, bazel_command: &str, user_options: &[String]) -> Vec<String> {
         let user_sets_flag = |name: &str| options_set(user_options, name);
         let enabled =
-            sections::effective_options(&self.rc_lines, bazel_command, &config_flags(user_options));
+            dx_rc::effective_options(&self.rc_lines, bazel_command, &config_flags(user_options));
         let mut options = Vec::new();
         if let Some(path) = self.disk_cache.as_ref().filter(|_| {
             !DISK_CACHE_FLAGS
@@ -575,7 +570,7 @@ impl BazelRcPolicy {
         {
             options.push(format!("{GC_IDLE_DELAY_FLAG}={secs}s"));
         }
-        let effective = sections::effective_options(&self.rc_lines, bazel_command, user_options);
+        let effective = dx_rc::effective_options(&self.rc_lines, bazel_command, user_options);
         options.retain(|option| !effective.contains(option));
         options
     }
@@ -594,14 +589,6 @@ impl BazelRcPolicy {
         argv.push(bazel_command.to_owned());
         argv.extend(verb_options);
         argv
-    }
-
-    #[must_use]
-    #[inline]
-    pub fn command_options(&self, bazel_command: &str, user_options: &[String]) -> Vec<String> {
-        let mut flags = user_options.to_vec();
-        flags.extend(self.verb_options(bazel_command, user_options));
-        sections::effective_options(&self.rc_lines, bazel_command, &flags)
     }
 
     #[must_use]
@@ -630,8 +617,7 @@ impl BazelRcPolicy {
             options.push(format!("--sandbox_base={base}"));
         }
         if let Some(remote) = self.remote.as_ref().filter(|state| state.active()) {
-            let effective =
-                sections::effective_options(&self.rc_lines, bazel_command, user_options);
+            let effective = dx_rc::effective_options(&self.rc_lines, bazel_command, user_options);
             let sets = |name: &str| options_set(&effective, name);
             if !other_remote_cache(&effective, Some(remote)) {
                 options.extend(remote.options(&sets));
@@ -642,8 +628,7 @@ impl BazelRcPolicy {
             if !user_sets_flag(PROFILE_FLAG) {
                 options.push(format!("{PROFILE_FLAG}={}.json.gz", stem.display()));
             }
-            let effective =
-                sections::effective_options(&self.rc_lines, bazel_command, user_options);
+            let effective = dx_rc::effective_options(&self.rc_lines, bazel_command, user_options);
             if !EXECUTION_LOG_FLAGS
                 .into_iter()
                 .any(|name| options_set(&effective, name))
@@ -668,7 +653,7 @@ impl BazelRcPolicy {
     fn repo_contents_cache_gc_option(&self, user_options: &[String]) -> Option<String> {
         let space = self.repo_contents_space?;
         if options_set(user_options, REPO_CONTENTS_GC_MAX_SIZE_FLAG)
-            || sections::any_user_line_sets(&self.rc_lines, &[REPO_CONTENTS_GC_MAX_SIZE_FLAG])
+            || dx_rc::any_user_line_sets(&self.rc_lines, &[REPO_CONTENTS_GC_MAX_SIZE_FLAG])
         {
             return None;
         }
@@ -678,15 +663,15 @@ impl BazelRcPolicy {
 }
 
 fn repo_contents_cache_dir(
-    lines: &[sections::Line],
+    lines: &[dx_rc::Line],
     env_get: &dyn Fn(&str) -> Option<String>,
     workspace: &Path,
     os: Os,
 ) -> Option<PathBuf> {
-    if sections::any_user_line_sets(lines, &[REPO_CONTENTS_GC_MAX_SIZE_FLAG]) {
+    if dx_rc::any_user_line_sets(lines, &[REPO_CONTENTS_GC_MAX_SIZE_FLAG]) {
         return None;
     }
-    let options = sections::effective_options(lines, "build", &[]);
+    let options = dx_rc::effective_options(lines, "build", &[]);
     let expand = |value: &str| expand_path(value, env_get, workspace);
     if let Some(dir) = last_flag_value(&options, REPO_CONTENTS_CACHE_FLAG) {
         return (!dir.is_empty()).then(|| expand(dir));
@@ -732,11 +717,11 @@ fn last_flag_value<'opts>(options: &'opts [String], name: &str) -> Option<&'opts
     last
 }
 
-fn nested_shared_dir(lines: &[sections::Line], os: Os) -> Option<PathBuf> {
-    if os == Os::Windows || sections::any_line_sets(lines, &[WRITABLE_PATH_FLAG]) {
+fn nested_shared_dir(lines: &[dx_rc::Line], os: Os) -> Option<PathBuf> {
+    if os == Os::Windows || dx_rc::any_line_sets(lines, &[WRITABLE_PATH_FLAG]) {
         return None;
     }
-    let test = sections::effective_options(lines, "test", &[]);
+    let test = dx_rc::effective_options(lines, "test", &[]);
     let prefix = format!("{NESTED_SHARED_ENV}=");
     let mut winner = None;
     for (index, option) in test.iter().enumerate() {
@@ -753,21 +738,14 @@ fn nested_shared_dir(lines: &[sections::Line], os: Os) -> Option<PathBuf> {
 }
 
 fn choose_sandbox_base(
-    lines: &[sections::Line],
+    lines: &[dx_rc::Line],
     os: Os,
     ci: bool,
     shm_free: Option<u64>,
 ) -> Option<String> {
     let roomy = shm_free.is_some_and(|free| free >= SHM_MIN_FREE_BYTES);
-    (os == Os::Linux && !ci && roomy && !sections::any_line_sets(lines, &[SANDBOX_BASE_FLAG]))
+    (os == Os::Linux && !ci && roomy && !dx_rc::any_line_sets(lines, &[SANDBOX_BASE_FLAG]))
         .then(|| SHM_DIR.to_owned())
-}
-
-fn flag_value<'text>(flag: &'text str, next: Option<&'text str>, name: &str) -> Option<&'text str> {
-    match flag.strip_prefix(name)? {
-        "" => next,
-        rest => rest.strip_prefix('='),
-    }
 }
 
 fn other_remote_cache(options: &[String], remote: Option<&RemoteState>) -> bool {
@@ -853,11 +831,6 @@ fn options_set(options: &[String], name: &str) -> bool {
     options
         .iter()
         .any(|token| sets_flag(token.trim_start_matches(['"', '\'']), name))
-}
-
-fn sets_flag(flag: &str, name: &str) -> bool {
-    flag.strip_prefix(name)
-        .is_some_and(|rest| rest.is_empty() || rest.starts_with('='))
 }
 
 fn profile_stem(bazel_command: &str) -> String {
@@ -964,15 +937,6 @@ pub fn default_disk_cache(cache: &Path) -> PathBuf {
     cache.join("dx").join("disk-cache")
 }
 
-pub(crate) fn system_rc(env_get: &dyn Fn(&str) -> Option<String>, os: Os) -> Option<PathBuf> {
-    match os {
-        Os::Windows => env_get("ProgramData")
-            .filter(|value| !value.is_empty())
-            .map(|data| PathBuf::from(data).join("bazel.bazelrc")),
-        _ => Some(PathBuf::from("/etc/bazel.bazelrc")),
-    }
-}
-
 #[must_use]
 #[inline]
 pub fn repository_caches(
@@ -982,7 +946,7 @@ pub fn repository_caches(
     startup_options: &[String],
     os: Os,
 ) -> Vec<PathBuf> {
-    let lines = sections::load_rc(env_get, workspace, read_file, true, startup_options);
+    let lines = dx_rc::load_rc(env_get, workspace, read_file, true, startup_options);
     let mut flagged = Vec::new();
     let mut rc_user_roots = Vec::new();
     for line in &lines {
@@ -1058,8 +1022,8 @@ pub fn downloader_config(
     startup_options: &[String],
     options: &[String],
 ) -> Option<PathBuf> {
-    let lines = sections::load_rc(env_get, workspace, read_file, read_user_rc, startup_options);
-    let effective = sections::effective_options(&lines, "run", options);
+    let lines = dx_rc::load_rc(env_get, workspace, read_file, read_user_rc, startup_options);
+    let effective = dx_rc::effective_options(&lines, "run", options);
     let mut last = None;
     for (index, token) in effective.iter().enumerate() {
         let next = effective.get(index.saturating_add(1)).map(String::as_str);
@@ -1093,9 +1057,9 @@ pub fn resolution_paths(
     startup_options: &[String],
     options: &[String],
 ) -> Option<ResolutionPaths> {
-    let lines = sections::load_rc(env_get, workspace, read_file, true, startup_options);
+    let lines = dx_rc::load_rc(env_get, workspace, read_file, true, startup_options);
     let mut paths = ResolutionPaths::default();
-    for tokens in lines.iter().map(sections::Line::tokens).chain([options]) {
+    for tokens in lines.iter().map(dx_rc::Line::tokens).chain([options]) {
         for (index, token) in tokens.iter().enumerate() {
             if sets_flag(token, "--flagfile") {
                 return None;
@@ -1140,8 +1104,8 @@ fn expand_path(value: &str, env_get: &dyn Fn(&str) -> Option<String>, workspace:
     import_path(&expanded.to_string_lossy(), workspace)
 }
 
-fn worker_limit_mb(lines: &[sections::Line], command: &str, options: &[String]) -> Option<u64> {
-    let effective = sections::effective_options(lines, command, options);
+fn worker_limit_mb(lines: &[dx_rc::Line], command: &str, options: &[String]) -> Option<u64> {
+    let effective = dx_rc::effective_options(lines, command, options);
     let mut last = None;
     for (index, token) in effective.iter().enumerate() {
         let next = effective.get(index.saturating_add(1)).map(String::as_str);
@@ -1153,27 +1117,12 @@ fn worker_limit_mb(lines: &[sections::Line], command: &str, options: &[String]) 
     value.parse().ok()
 }
 
-#[must_use]
-#[inline]
-pub fn user_worker_limit_mb(
-    env_get: &dyn Fn(&str) -> Option<String>,
-    workspace: &Path,
-    read_file: &dyn Fn(&Path) -> Option<String>,
-    options: &[String],
-) -> Option<u64> {
-    let lines = sections::load_rc(env_get, workspace, read_file, true, &[]);
-    RESOURCE_VERBS
-        .iter()
-        .filter_map(|verb| worker_limit_mb(&lines, verb, options))
-        .max()
-}
-
-fn rc_sets_disk_cache_gc(lines: &[sections::Line]) -> bool {
-    sections::any_line_sets(lines, &[GC_MAX_SIZE_FLAG, GC_MAX_AGE_FLAG])
+fn rc_sets_disk_cache_gc(lines: &[dx_rc::Line]) -> bool {
+    dx_rc::any_line_sets(lines, &[GC_MAX_SIZE_FLAG, GC_MAX_AGE_FLAG])
 }
 
 fn user_jvm_options(
-    lines: &[sections::Line],
+    lines: &[dx_rc::Line],
     env_get: &dyn Fn(&str) -> Option<String>,
 ) -> Vec<String> {
     let in_env = JVM_OPTION_ENV
@@ -1211,7 +1160,7 @@ fn user_sets_jvm_option(user: &[String], arg: &str) -> bool {
         .any(|prefix| user.iter().any(|value| value.starts_with(prefix)))
 }
 
-fn rc_min_max_idle_secs(lines: &[sections::Line]) -> Option<u64> {
+fn rc_min_max_idle_secs(lines: &[dx_rc::Line]) -> Option<u64> {
     let mut least: Option<u64> = None;
     for line in lines.iter().filter(|line| line.is_user_startup()) {
         let tokens = line.tokens();
@@ -1224,61 +1173,6 @@ fn rc_min_max_idle_secs(lines: &[sections::Line]) -> Option<u64> {
         }
     }
     least
-}
-
-#[must_use]
-#[inline]
-pub fn tokenize(line: &str) -> Vec<String> {
-    let mut tokens = Vec::new();
-    let mut current = String::new();
-    let mut in_token = false;
-    let mut quote: Option<char> = None;
-    for ch in line.chars() {
-        match quote {
-            Some(open) if ch == open => quote = None,
-            Some(_) => current.push(ch),
-            None if ch == '"' || ch == '\'' => {
-                quote = Some(ch);
-                in_token = true;
-            }
-            None if ch.is_whitespace() => {
-                if in_token {
-                    tokens.push(mem::take(&mut current));
-                    in_token = false;
-                }
-            }
-            None => {
-                current.push(ch);
-                in_token = true;
-            }
-        }
-    }
-    if in_token {
-        tokens.push(current);
-    }
-    tokens
-}
-
-pub(crate) fn unquote(token: &str) -> &str {
-    token
-        .strip_prefix('"')
-        .and_then(|inner| inner.strip_suffix('"'))
-        .or_else(|| {
-            let inner = token.strip_prefix('\'')?;
-            inner.strip_suffix('\'')
-        })
-        .unwrap_or(token)
-}
-
-pub(crate) fn import_path(raw: &str, workspace: &Path) -> PathBuf {
-    let relative = match raw.strip_prefix("%workspace%") {
-        Some(rest) => rest,
-        None if Path::new(raw).has_root() => return PathBuf::from(raw),
-        None => raw,
-    };
-    let mut path = workspace.to_path_buf();
-    path.extend(relative.split(['/', '\\']).filter(|part| !part.is_empty()));
-    path
 }
 
 #[cfg(test)]

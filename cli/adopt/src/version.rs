@@ -292,7 +292,11 @@ pub(crate) mod consumer_setup {
     fn literal(value: &Value) -> Option<String> {
         match *value {
             Value::Str(ref literal) => Some(literal.value.clone()),
-            Value::List(_) | Value::Dict(_) | Value::Ident(_) | Value::Computed { .. } => None,
+            Value::List(_)
+            | Value::Dict(_)
+            | Value::Ident(_)
+            | Value::Int(_)
+            | Value::Computed { .. } => None,
         }
     }
 

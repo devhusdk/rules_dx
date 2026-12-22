@@ -24,6 +24,7 @@ func TestGenerateLibraryAndTests(t *testing.T) {
 		"pkg/demo/Demo.pm":                "use Demo::Sub;\n",
 		"pkg/demo/lib/Demo/Sub.pm":        "use Text::CSV;\nuse strict;\n",
 		"pkg/demo/t/sub.t":                "use Test::More;\nuse Demo::Sub;\n",
+		"pkg/demo/lib/Demo/BUILD/a.txt":   "",
 		"pkg/demo/lib/Nested/BUILD.bazel": "",
 		"pkg/demo/lib/Nested/Own.pm":      "1;\n",
 		"pkg/demo/bin/run.pl":             "use Demo;\n",
@@ -98,13 +99,7 @@ func resolveImports(t *testing.T, names []string) (*perlLang, *rule.Rule) {
 	t.Helper()
 	lang := NewLanguage().(*perlLang)
 	lang.Before(context.Background())
-	cfg := config.New()
-	resolver := &resolve.Configurer{}
-	resolver.RegisterFlags(nil, "update", cfg)
-	if err := resolver.CheckFlags(nil, cfg); err != nil {
-		t.Fatal(err)
-	}
-	resolver.Configure(cfg, "app", &rule.File{})
+	cfg := fixture.ResolverConfig(t, nil)
 	index := resolve.NewRuleIndex(func(*rule.Rule, string) resolve.Resolver { return nil })
 	r := rule.NewRule(LibraryKind, "app")
 	lang.Resolve(cfg, index, nil, r, common.WrapImportSet(names), label.New("", "app", "app"))

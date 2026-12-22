@@ -6,6 +6,7 @@ use core::fmt::{self, Write as _};
 use documentation_ir::proto::{
     DocIr, Extension, Param, Relations, Returns, SourceRef, Symbol, SymbolKind, Visibility,
 };
+use documentation_ir::sorted_shard;
 use documentation_ir::tool;
 use documentation_ir::tool::{
     FlagError, PathIoError, Source, SourcesError, WriteShardError, parse_sources, path_io,
@@ -408,14 +409,7 @@ pub fn convert(
     for symbol in &mut symbols {
         symbol.doc_markdown = link_symbols(&symbol.doc_markdown, module, &links);
     }
-    symbols.sort_by(|left, right| left.id.cmp(&right.id));
-    let shard = DocIr {
-        language: LANGUAGE.to_owned(),
-        package: package.to_owned(),
-        symbols,
-    };
-    documentation_ir::validate_shard(&shard).map_err(SwiftExtractError::InvalidIr)?;
-    Ok(shard)
+    sorted_shard(LANGUAGE, package, symbols).map_err(SwiftExtractError::InvalidIr)
 }
 
 fn declares(line: &str, keywords: &[&str], name: &str) -> bool {

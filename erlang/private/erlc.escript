@@ -8,21 +8,10 @@ main(Argv) ->
         [] -> [];
         Libs -> [{"ERL_LIBS", lists:flatten(lists:join(path_separator(), Libs))}]
     end,
-    Pre = values("arg", Flags),
-    Post = ["-o", Out | values("opt", Flags)],
-    Erlc = erts_bin("erlc"),
-    {Code, Log} = case first(Srcs) of
-        [] ->
-            run(Erlc, Env, Pre ++ Post ++ Srcs);
-        First ->
-            case run(Erlc, Env, Pre ++ Post ++ First) of
-                {0, Log1} ->
-                    {Code2, Log2} = run(Erlc, Env, Pre ++ ["-pa", Out | Post] ++ Srcs),
-                    {Code2, <<Log1/binary, Log2/binary>>};
-                Failed ->
-                    Failed
-            end
-    end,
+    Args = values("arg", Flags) ++ ["-pa", Out, "-o", Out | values("opt", Flags)],
+    First = first(Srcs),
+    Groups = [Group || Group <- [First, Srcs -- First], Group =/= []],
+    {Code, Log} = compile(erts_bin("erlc"), Env, Args, Groups, <<>>),
     case value("log", Flags) of
         undefined ->
             io:put_chars(Log),
@@ -30,6 +19,16 @@ main(Argv) ->
         LogFile ->
             ok = file:write_file(LogFile, Log),
             ok = file:write_file(value("status", Flags), integer_to_list(Code) ++ "\n")
+    end.
+
+compile(_, _, _, [], Log) ->
+    {0, Log};
+compile(Erlc, Env, Args, [Srcs | Rest], Log) ->
+    {Code, Out} = run(Erlc, Env, Args ++ Srcs),
+    Log1 = <<Log/binary, Out/binary>>,
+    case Code of
+        0 -> compile(Erlc, Env, Args, Rest, Log1);
+        _ -> {Code, Log1}
     end.
 
 flags(["--" | Srcs], Acc) ->

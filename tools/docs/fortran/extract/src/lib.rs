@@ -7,11 +7,12 @@ use std::path::Path;
 
 use documentation_ir::json::{JsonError, array, field, number, string};
 use documentation_ir::proto::{
-    DocIr, Extension, Param, Relations, Returns, SourceRef, Symbol, SymbolKind, Visibility,
+    DocIr, Param, Relations, Returns, SourceRef, Symbol, SymbolKind, Visibility,
 };
 use documentation_ir::tool::{
     PathIoError, ShardOptions, WriteShardError, parse_shard_options, path_io,
 };
+use documentation_ir::{extension, is_valid_package, normalize_text, sorted_shard};
 use serde_json::{Map, Value};
 
 const LANGUAGE: &str = "fortran";
@@ -117,17 +118,6 @@ pub fn run(options: &ShardOptions) -> Result<(), FortranExtractError> {
     documentation_ir::tool::write_shard(&options.out, &shard).map_err(FortranExtractError::Write)
 }
 
-fn normalize(text: &str) -> String {
-    text.replace("\r\n", "\n").trim_end().to_owned()
-}
-
-fn extension(key: &str, value: &str) -> Extension {
-    Extension {
-        key: key.to_owned(),
-        value: value.as_bytes().to_vec(),
-    }
-}
-
 fn symbol_id(package: &str, path: &str) -> String {
     let qualified: Vec<String> = path
         .split('.')
@@ -171,7 +161,7 @@ fn params(
                 at: param_at.clone(),
             })?;
         let name = string(param, "name", &param_at)?;
-        let doc = normalize(&string(param, "doc", &param_at)?);
+        let doc = normalize_text(&string(param, "doc", &param_at)?);
         if doc.is_empty() {
             undocumented.push(name.clone());
         }
@@ -196,7 +186,7 @@ fn returns(
         Value::Null => Ok(None),
         Value::Object(ref returns) => {
             let returns_at = format!("{at} returns");
-            let doc = normalize(&string(returns, "doc", &returns_at)?);
+            let doc = normalize_text(&string(returns, "doc", &returns_at)?);
             if doc.is_empty() {
                 incomplete.push("return_doc".to_owned());
             }
@@ -213,7 +203,7 @@ fn returns(
 
 #[inline]
 pub fn convert(json: &str, package: &str) -> Result<DocIr, FortranExtractError> {
-    if package.is_empty() || package.contains(':') || package.chars().any(char::is_whitespace) {
+    if !is_valid_package(package) {
         return Err(FortranExtractError::InvalidPackage {
             package: package.to_owned(),
         });
@@ -250,7 +240,7 @@ pub fn convert(json: &str, package: &str) -> Result<DocIr, FortranExtractError> 
         let signature = string(object, "signature", &at)?;
         let kind = kind_of(&string(object, "kind", &at)?, &signature, &at)?;
         let mut incomplete = Vec::new();
-        let doc = normalize(&string(object, "doc", &at)?);
+        let doc = normalize_text(&string(object, "doc", &at)?);
         if doc.is_empty() {
             incomplete.push("doc".to_owned());
         }
@@ -305,14 +295,7 @@ pub fn convert(json: &str, package: &str) -> Result<DocIr, FortranExtractError> 
             package: package.to_owned(),
         });
     }
-    symbols.sort_by(|item, right| item.id.cmp(&right.id));
-    let shard = DocIr {
-        language: LANGUAGE.to_owned(),
-        package: package.to_owned(),
-        symbols,
-    };
-    documentation_ir::validate_shard(&shard).map_err(FortranExtractError::InvalidIr)?;
-    Ok(shard)
+    sorted_shard(LANGUAGE, package, symbols).map_err(FortranExtractError::InvalidIr)
 }
 
 #[cfg(test)]

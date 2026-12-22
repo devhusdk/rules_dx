@@ -2,7 +2,6 @@
 
 load("//core:deb_closure.bzl", "deb_closure")
 load("//core:fetch.bzl", "fetch_pinned")
-load("//core:jammy_runtime.bzl", "jammy_deb_urls")
 load(":closure.bzl", "CLOSURE_DIR", "chromium_closure")
 
 visibility(["//..."])
@@ -17,8 +16,7 @@ def _chromium_impl(rctx):
         type = "zip",
     )
     rctx.file(browser + "/INSTALLATION_COMPLETE", "")
-    pins = json.decode(rctx.read(Label("//typescript:pins.json")))
-    deb_closure(rctx, jammy_deb_urls, chromium_closure(pins, rctx.attr.platform), CLOSURE_DIR)
+    deb_closure(rctx, lambda package: package.urls, chromium_closure(rctx.attr.platform), CLOSURE_DIR)
     rctx.file("BUILD.bazel", "\n".join([
         "filegroup(",
         '    name = "browsers",',

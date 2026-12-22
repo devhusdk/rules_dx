@@ -2,9 +2,8 @@
 
 load("@rules_java//java/common:java_info.bzl", "JavaInfo")
 load("@rules_scala//scala:providers.bzl", "DepsInfo", "ScalaInfo")
-load("//core:resources.bzl", "dx_heavy_resources")
-load("//core/quality:sources.bzl", "language_helper_admits", "single_target")
-load("//java/private/quality:jvm_check.bzl", "JVM_CHECK_WORKER", "JvmCheckInfo", "unused_deps_map")
+load("//core/quality:sources.bzl", "language_helper_admits")
+load("//java/private/quality:jvm_check.bzl", "JvmCheckInfo", "jvm_check_args", "run_jvm_check", "unused_deps_map", "upstream_check")
 load("//java/private/quality:strict_flags.bzl", "SCALA2_STRICT_FLAGS", "SCALA3_STRICT_FLAGS")
 
 visibility(["//scala/..."])
@@ -13,19 +12,9 @@ SCALA_TOOLCHAIN_TYPE = "@rules_scala//scala:toolchain_type"
 
 _SCALAC_VERSION_PREFIX = "2.13."
 
-_SCALA2_GUARDS = [
-    "-Werror",
-    "-Wunused:_",
-    "-Wvalue-discard",
-    "-Wnonunit-statement",
-    "-Xlint:missing-interpolator,nonlocal-return",
-]
+_SCALA2_GUARDS = ["-Wunused:_", "-Wvalue-discard", "-Wnonunit-statement"]
 
-_SCALA3_GUARDS = [
-    "-Werror",
-    "-Wvalue-discard",
-    "-Wnonunit-statement",
-]
+_SCALA3_GUARDS = ["-Wvalue-discard", "-Wnonunit-statement"]
 
 _WARTREMOVER_VERSIONS = ["2.13.18", "3.3.9"]
 
@@ -182,14 +171,7 @@ def _scalac_check(target, ctx, attrs):
     analyzer = None if jars.scala3 else _analyzer(target, ctx, attrs, library)
     analyzer_jars = analyzer.jars if analyzer else depset()
 
-    log = ctx.actions.declare_file("dx_scalac/%s.json" % target.label.name)
-    args = ctx.actions.args()
-    args.set_param_file_format("multiline")
-    args.use_param_file("@%s", use_always = True)
-    args.add(log, format = "output=%s")
-    args.add_all(sources, format_each = "source=%s")
-    args.add_all(srcjars, format_each = "srcjar=%s")
-    args.add_all(classpath, format_each = "classpath=%s")
+    (log, args) = jvm_check_args(target, ctx, "scalac", sources, srcjars, classpath)
     args.add_all(jars.compiler, format_each = "compiler=%s")
     args.add_all(plugin_jars, format_each = "plugin=%s")
     args.add_all(wart_jars, format_each = "plugin=%s")
@@ -198,27 +180,14 @@ def _scalac_check(target, ctx, attrs):
     args.add_all(options, format_each = "scalacopt=%s")
     if analyzer:
         _add_analyzer_options(args, analyzer)
-    ctx.actions.run(
-        mnemonic = "ScalacCheck",
-        progress_message = "scalac check %{label}",
-        executable = ctx.attr._scalac_check.files_to_run,
-        arguments = [args],
-        inputs = depset(sources + srcjars + wart_files, transitive = [classpath, jars.compiler, plugin_jars, wart_jars, analyzer_jars]),
-        outputs = [log],
-        execution_requirements = JVM_CHECK_WORKER,
-        resource_set = dx_heavy_resources,
-        toolchain = None,
-    )
+    run_jvm_check(ctx, "scalac", log, args, depset(sources + srcjars + wart_files, transitive = [classpath, jars.compiler, plugin_jars, wart_jars, analyzer_jars]))
     unused_deps = [unused_deps_map(target, ctx, attrs, [library])] if analyzer and "dx-keep" not in attrs.tags else []
     return [JvmCheckInfo(log = log, tool = "scalac", unused_deps = unused_deps)]
 
 def _scalac_check_impl(target, ctx):
     attrs = ctx.rule.attr
     if hasattr(attrs, "upstream"):
-        upstream = single_target(attrs.upstream)
-        if upstream == None or JvmCheckInfo not in upstream:
-            return []
-        return [upstream[JvmCheckInfo]]
+        return upstream_check(attrs)
     if ScalaInfo not in target:
         return []
     return _scalac_check(target, ctx, attrs)

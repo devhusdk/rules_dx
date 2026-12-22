@@ -1,16 +1,14 @@
 use core::time::Duration;
 use std::env;
-use std::ffi::OsStr;
 use std::fs;
 #[cfg(unix)]
 use std::fs::Permissions;
 use std::io;
-use std::iter;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use dx_process_core::capture::{run_captured, run_checked};
-use dx_process_core::lifecycle::{self, CleanupBudget, EnvPolicy, StreamOutcome, StreamSpec};
+use dx_process_core::lifecycle::{Exit, run_command_streamed};
 
 const BAZEL: &str = "bazel";
 const CODESIGN: &str = "codesign";
@@ -119,11 +117,11 @@ impl Bazel {
     }
 
     fn run(&self, args: &[&str]) -> Result<(), String> {
-        let outcome = streamed(&self.command(args))?;
-        if outcome == StreamOutcome::Exited(lifecycle::Exit::Code(0)) {
+        let exit = streamed(&self.command(args))?;
+        if exit == Exit::Code(0) {
             Ok(())
         } else {
-            Err(format!("bazel {} failed: {outcome:?}", args.join(" ")))
+            Err(format!("bazel {} failed: {exit:?}", args.join(" ")))
         }
     }
 
@@ -534,27 +532,16 @@ fn qualify_cell(env: &Env, out: &Path, inputs: &QualifyInputs<'_>) -> Result<(),
         .arg("--out")
         .arg(out.join(format!("{}.json", env.cell)))
         .args(inputs.qualify_symbols);
-    let outcome = streamed(&qualify)?;
-    if outcome == StreamOutcome::Exited(lifecycle::Exit::Code(0)) {
+    let exit = streamed(&qualify)?;
+    if exit == Exit::Code(0) {
         Ok(())
     } else {
-        Err(format!("release_cell qualify failed: {outcome:?}"))
+        Err(format!("release_cell qualify failed: {exit:?}"))
     }
 }
 
-fn streamed(command: &Command) -> Result<StreamOutcome, String> {
-    let argv = iter::once(command.get_program())
-        .chain(command.get_args())
-        .map(OsStr::to_owned)
-        .collect();
-    let cwd = env::current_dir().map_err(|error| format!("no working directory: {error}"))?;
-    let spec = StreamSpec::new(
-        argv,
-        cwd,
-        EnvPolicy::Inherited { extra: Vec::new() },
-        lifecycle::stream_group(),
-    );
-    lifecycle::run_streamed(spec, CleanupBudget::STANDARD, &|| None)
+fn streamed(command: &Command) -> Result<Exit, String> {
+    run_command_streamed(command)
         .map_err(|error| format!("spawn {}: {error}", command.get_program().to_string_lossy()))
 }
 

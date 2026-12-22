@@ -4,9 +4,11 @@ use std::{env, fs, thread};
 pub use dx_adopt::platform_key;
 use dx_host_env::Arch;
 use dx_path::host::Os;
+use dx_platforms::HOST_PLATFORMS;
 use dx_shim::protocol;
 
-fn display_host(os: &str, arch: &str) -> String {
+fn display_host(key: &str) -> String {
+    let (os, arch) = key.split_once('_').unwrap_or((key, ""));
     let label = Os::parse(os).map_or(os, |known| known.label());
     let cpu = Arch::parse(arch).map_or(arch, |known| known.as_str());
     format!("{label} {cpu}")
@@ -20,10 +22,7 @@ pub fn host_refusal() -> Option<String> {
 }
 
 fn qualified_host_list() -> String {
-    let names: Vec<String> = qualified_hosts()
-        .iter()
-        .map(|&(os, arch)| display_host(os, arch))
-        .collect();
+    let names = HOST_PLATFORMS.map(display_host);
     match names.split_last() {
         Some((last, rest)) if !rest.is_empty() => format!("{}, and {last}", rest.join(", ")),
         Some((last, _)) => last.clone(),
@@ -32,35 +31,14 @@ fn qualified_host_list() -> String {
 }
 
 #[must_use]
-pub(crate) const fn qualified_hosts() -> &'static [(&'static str, &'static str)] {
-    &[
-        ("linux", "x86_64"),
-        ("linux", "aarch64"),
-        ("macos", "aarch64"),
-        ("macos", "x86_64"),
-        ("windows", "x86_64"),
-        ("windows", "aarch64"),
-    ]
-}
-
-#[must_use]
 #[inline]
 pub fn refusal(os: &str, arch: &str) -> Option<String> {
-    match platform_key(os, arch) {
-        Some(key) if supported_execution_keys().iter().any(|known| known == key) => None,
-        _ => Some(format!(
+    platform_key(os, arch).is_none().then(|| {
+        format!(
             "{os}/{arch} is not a supported host; dx runs on {} (unsupported_platform)",
             qualified_host_list()
-        )),
-    }
-}
-
-#[must_use]
-pub(crate) fn supported_execution_keys() -> Vec<String> {
-    qualified_hosts()
-        .iter()
-        .filter_map(|&(os, arch)| platform_key(os, arch).map(str::to_owned))
-        .collect()
+        )
+    })
 }
 
 #[must_use]
@@ -161,12 +139,10 @@ mod tests {
 
     #[test]
     fn adopt_status_accepts_every_qualified_host() {
-        for &(os, arch) in qualified_hosts() {
-            assert_eq!(
-                status::host_check(os, arch).status,
-                "ok",
-                "dx status must accept qualified host {os}/{arch}"
-            );
+        for host in HOST_PLATFORMS {
+            let (os, arch) = host.split_once('_').expect("os and arch");
+            assert_eq!(refusal(os, arch), None, "{host}");
+            assert_eq!(status::host_check(os, arch).status, "ok", "{host}");
         }
     }
 
@@ -176,18 +152,7 @@ mod tests {
     }
 
     #[test]
-    fn canonical_keys_match_supported_execution_set() {
-        assert_eq!(
-            supported_execution_keys(),
-            vec![
-                "linux_x86_64".to_owned(),
-                "linux_arm64".to_owned(),
-                "macos_arm64".to_owned(),
-                "macos_x86_64".to_owned(),
-                "windows_x86_64".to_owned(),
-                "windows_arm64".to_owned()
-            ]
-        );
+    fn platform_key_reads_the_names_other_tools_give_a_host() {
         assert_eq!(platform_key("linux", "aarch64"), Some("linux_arm64"));
         assert_eq!(platform_key("darwin", "arm64"), Some("macos_arm64"));
         assert_eq!(platform_key("solaris", "sparc"), None);
@@ -235,31 +200,16 @@ mod tests {
     }
 
     #[test]
-    fn qualified_set_matches_released_hosts() {
-        assert_eq!(
-            qualified_hosts(),
-            &[
-                ("linux", "x86_64"),
-                ("linux", "aarch64"),
-                ("macos", "aarch64"),
-                ("macos", "x86_64"),
-                ("windows", "x86_64"),
-                ("windows", "aarch64")
-            ]
-        );
-    }
-
-    #[test]
     fn refusal_names_every_qualified_host() {
         let message = refusal("linux", "riscv64").expect("riscv64 must be refused");
         assert!(
             message.ends_with(
-                "dx runs on Linux x86_64, Linux arm64, macOS arm64, macOS x86_64, Windows x86_64, and Windows arm64 (unsupported_platform)"
+                "dx runs on Linux arm64, Linux x86_64, macOS arm64, macOS x86_64, Windows arm64, and Windows x86_64 (unsupported_platform)"
             ),
             "{message}"
         );
-        for &(os, arch) in qualified_hosts() {
-            assert!(message.contains(&display_host(os, arch)), "{message}");
+        for host in HOST_PLATFORMS {
+            assert!(message.contains(&display_host(host)), "{message}");
         }
     }
 

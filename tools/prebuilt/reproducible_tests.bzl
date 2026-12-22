@@ -26,11 +26,7 @@ _toy_recipe = rule(
 )
 
 def prebuilt_reproducible_behaviour_test(name):
-    """Declares a toy recipe that writes its output path and one that writes a fixed text, each with a manual prebuilt_reproducible_test, and the test name that runs both.
-
-    Args:
-        name: Name of the test.
-    """
+    """Declares a toy recipe that writes its output path and one that writes a fixed text, each with a manual prebuilt_reproducible_test, and the test name that runs both."""
     env = {}
     data = []
     for toy, path_dependent in [("path_dependent", True), ("fixed", False)]:

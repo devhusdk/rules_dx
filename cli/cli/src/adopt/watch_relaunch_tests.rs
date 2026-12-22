@@ -29,7 +29,7 @@ impl Watch {
         let bin = base.join("bin");
         let state = base.join("state");
         let tmp = base.join("tmp");
-        for dir in [&workspace, &bin, &state, &tmp, &workspace.join(".dx")] {
+        for dir in [&workspace, &bin, &state, &tmp] {
             fs::create_dir_all(dir).expect("probe dir");
         }
         fs::create_dir_all(workspace.join("src")).expect("src");
@@ -39,7 +39,6 @@ impl Watch {
             dx_cli_testing::SAMPLE_MODULE,
         )
         .expect("module");
-        fs::write(workspace.join(".dx/pins"), "0.0.0\n").expect("pin");
         fs::write(workspace.join("BUILD.bazel"), "").expect("build file");
         fs::write(workspace.join("app/BUILD.bazel"), "").expect("app build file");
         fs::write(workspace.join("src/main.rs"), "fn main() {}\n").expect("source");
@@ -75,9 +74,7 @@ impl Watch {
         {
             use std::os::windows::process::CommandExt as _;
             const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-            let _windowless = command
-                .env("BAZEL_SH", bin.join("bash.exe"))
-                .creation_flags(CREATE_NO_WINDOW);
+            let _windowless = command.creation_flags(CREATE_NO_WINDOW);
         }
         let child = command.spawn().expect("dx starts");
         Self {

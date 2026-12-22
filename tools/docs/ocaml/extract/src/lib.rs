@@ -9,11 +9,12 @@ use core::fmt;
 use documentation_ir::tool;
 use std::fs;
 
-use documentation_ir::proto::{DocIr, Extension, Relations, Symbol, SymbolKind, Visibility};
+use documentation_ir::proto::{DocIr, Relations, Symbol, SymbolKind, Visibility};
 use std::io;
 use std::path::{Path, PathBuf};
 
 use documentation_ir::tool::{FlagError, PathIoError, WriteShardError, path_io};
+use documentation_ir::{extension, is_valid_package, sorted_shard};
 
 use serde_json::Value;
 
@@ -303,13 +304,6 @@ fn items_of(content: &Node, parent: &str) -> Vec<Item> {
     items
 }
 
-fn extension(key: &str, value: &str) -> Extension {
-    Extension {
-        key: key.to_owned(),
-        value: value.as_bytes().to_vec(),
-    }
-}
-
 fn qualified(path: &str) -> String {
     path.split('.')
         .filter(|segment| !segment.is_empty())
@@ -324,26 +318,19 @@ pub fn convert(
     package: &str,
     config: &str,
 ) -> Result<DocIr, OcamlExtractError> {
-    if package.is_empty() || package.contains(':') || package.chars().any(char::is_whitespace) {
+    if !is_valid_package(package) {
         return Err(OcamlExtractError::InvalidPackage {
             package: package.to_owned(),
         });
     }
     let items = items_from_pages(pages)?;
-    let mut symbols = symbols_of(&items, package, config);
+    let symbols = symbols_of(&items, package, config);
     if symbols.is_empty() {
         return Err(OcamlExtractError::NoPublicApi {
             package: package.to_owned(),
         });
     }
-    symbols.sort_by(|left_value, second| left_value.id.cmp(&second.id));
-    let shard = DocIr {
-        language: LANGUAGE.to_owned(),
-        package: package.to_owned(),
-        symbols,
-    };
-    documentation_ir::validate_shard(&shard).map_err(OcamlExtractError::InvalidIr)?;
-    Ok(shard)
+    sorted_shard(LANGUAGE, package, symbols).map_err(OcamlExtractError::InvalidIr)
 }
 
 fn items_from_pages(pages: &[(String, String)]) -> Result<Vec<Item>, OcamlExtractError> {

@@ -7,8 +7,6 @@ pub(crate) const MODULE_TEXT: &str = "bazel_dep(name = \"m\", version = \"1.0.0\
 pub(crate) const RELEASED: &str =
     "{\"patches/m/a.patch\": [\"v1.1.0\"], \"patches/m/b.patch\": [\"v2.0.0\"]}";
 
-const USERS_BZL: &str = "USER_MODULES = {\n    \"m\": \"m\",\n}\n";
-
 pub(crate) fn patched_workspace(module: &str) -> dx_test_scratch::TempDir {
     let dir = dx_test_scratch::tempdir("dx-exec-update-test-patch-drop-");
     for (rel, text) in [
@@ -20,7 +18,6 @@ pub(crate) fn patched_workspace(module: &str) -> dx_test_scratch::TempDir {
             "patches/m/BUILD.bazel",
             "exports_files([\n    \"a.patch\",\n    \"b.patch\",\n])\n",
         ),
-        (patch_fix::USERS, USERS_BZL),
         (
             patch_fix::README,
             "| Module | Version | Patches | Why |\n| `m` | 1.0.0 | `a.patch` | a |\n| `m` | 1.0.0 | `b.patch` | b |\n",
@@ -85,11 +82,10 @@ fn a_patch_whose_fix_is_in_the_new_version_is_dropped_everywhere() {
         read_file(root, patch_fix::README),
         "| Module | Version | Patches | Why |\n| `m` | 1.0.0 | `b.patch` | b |\n"
     );
-    assert_eq!(read_file(root, patch_fix::USERS), USERS_BZL);
 }
 
 #[test]
-fn dropping_the_last_patch_takes_the_module_off_the_users_lists() {
+fn dropping_the_last_patch_leaves_an_override_without_patches() {
     let dir = patched_workspace(MODULE_TEXT);
     let root = dir.path();
     let bumped = module_candidate("m", "2.0.0");
@@ -97,7 +93,6 @@ fn dropping_the_last_patch_takes_the_module_off_the_users_lists() {
     checked.expect("checked");
     drops.drop_fixed(root, &bumped).expect("drops");
     assert!(!read_file(root, "MODULE.bazel").contains("patches"));
-    assert_eq!(read_file(root, patch_fix::USERS), "USER_MODULES = {}\n");
 }
 
 #[test]

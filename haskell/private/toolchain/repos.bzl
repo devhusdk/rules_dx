@@ -393,12 +393,7 @@ def llvm_toolchain_attrs(llvm_backend):
     return "".join(["\n    {} = \"{}\",".format(name, tool) for name, tool in sorted(LLVM_TOOLS.items())])
 
 def ghc_flag_attrs(cell, ghcversion_file = ""):
-    """Returns the haskell_toolchain attributes that keep sandbox paths and the link time out of the GHC outputs of the target cell.
-
-    On ELF GHC links its link options, sandbox paths included, into a .debug-ghc-link-info section. Cabal strips
-    the section from what it installs only after the linker hashed it into the build id, so Cabal links drop
-    debug sections themselves.
-    """
+    """Returns the haskell_toolchain attributes that keep sandbox paths and the link time out of the GHC outputs of the target cell; ELF Cabal links drop debug sections, because Cabal strips GHC's link options only after the linker hashed them into the build id."""
     ghcopts = ["-ghcversion-file=" + ghcversion_file] if ghcversion_file else []
     cabalopts = []
     if cell.exe_suffix == ".exe":

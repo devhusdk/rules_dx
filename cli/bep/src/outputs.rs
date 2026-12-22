@@ -146,19 +146,6 @@ impl OutputEvents {
     }
 }
 
-#[inline]
-pub fn collect_account<R>(
-    reader: R,
-    config: &CollectorConfig,
-    artifacts: &dyn ArtifactReader,
-    workspace: Option<&Path>,
-) -> Result<OutputAccount, BepError>
-where
-    R: BufRead,
-{
-    read_output_events(reader).account(config, artifacts, workspace)
-}
-
 #[must_use]
 #[inline]
 pub fn read_output_events<R>(reader: R) -> OutputEvents
@@ -486,13 +473,9 @@ mod tests {
             aspects: ["q:f.bzl%real_lint_aspect".to_owned()].into(),
             labels: BTreeSet::new(),
         };
-        let account = collect_account(
-            events(&stream),
-            &config().without(foreign),
-            &artifacts,
-            None,
-        )
-        .expect("account");
+        let account = read_output_events(events(&stream))
+            .account(&config().without(foreign), &artifacts, None)
+            .expect("account");
         let aspects: Vec<Option<&str>> = account
             .targets
             .iter()
@@ -504,7 +487,9 @@ mod tests {
             vec![Some("@@rules_dx+//q:f.bzl%real_format_aspect"), None]
         );
         assert!(account.gaps.is_empty(), "{:?}", account.gaps);
-        let all = collect_account(events(&stream), &config(), &artifacts, None).expect("all");
+        let all = read_output_events(events(&stream))
+            .account(&config(), &artifacts, None)
+            .expect("all");
         assert_eq!(all.targets.len(), 2);
         assert_eq!(all.gaps.len(), 1);
     }
@@ -525,13 +510,9 @@ mod tests {
             aspects: BTreeSet::new(),
             labels: ["//a:x".to_owned()].into(),
         };
-        let account = collect_account(
-            events(&stream),
-            &config().without(foreign),
-            &artifacts,
-            None,
-        )
-        .expect("account");
+        let account = read_output_events(events(&stream))
+            .account(&config().without(foreign), &artifacts, None)
+            .expect("account");
         let labels: Vec<&str> = account
             .targets
             .iter()
@@ -627,7 +608,8 @@ mod tests {
         let artifacts = FakeArtifacts {
             files: HashMap::new(),
         };
-        let err = collect_account(BufReader::new(FailRead), &config(), &artifacts, None)
+        let err = read_output_events(BufReader::new(FailRead))
+            .account(&config(), &artifacts, None)
             .expect_err("unreadable line");
         assert!(matches!(err, BepError::MalformedEvent { .. }));
     }
@@ -651,8 +633,9 @@ mod tests {
         let last = r#"{"id":{"buildFinished":{}},"lastMessage":true}"#;
         let mut bytes = events(&format!("{}\n{last}", one_target_stream())).into_inner();
         let _last = bytes.pop();
-        let account =
-            collect_account(Cursor::new(bytes), &config(), &no_artifacts(), None).expect("account");
+        let account = read_output_events(Cursor::new(bytes))
+            .account(&config(), &no_artifacts(), None)
+            .expect("account");
         assert_eq!(account.targets.len(), 1);
         assert_eq!(account.targets[0].label, "//q:a");
         let problem = account.problem.expect("problem");
@@ -663,7 +646,9 @@ mod tests {
     #[test]
     fn account_skips_an_undecodable_event_mid_stream_and_reports_it() {
         let stream = with_undecodable("", &one_target_stream());
-        let account = collect_account(stream, &config(), &no_artifacts(), None).expect("account");
+        let account = read_output_events(stream)
+            .account(&config(), &no_artifacts(), None)
+            .expect("account");
         assert_eq!(account.targets.len(), 1);
         let problem = account.problem.expect("problem");
         assert!(problem.starts_with("event 1: undecodable"), "{problem}");
@@ -677,16 +662,18 @@ mod tests {
             completed("//q:a", true, group),
         ]
         .join("\n");
-        let account =
-            collect_account(events(&stream), &config(), &no_artifacts(), None).expect("account");
+        let account = read_output_events(events(&stream))
+            .account(&config(), &no_artifacts(), None)
+            .expect("account");
         assert!(account.targets[0].incomplete);
     }
 
     #[test]
     fn account_without_problem_on_clean_stream() {
         let stream = format!("{}\n\n", one_target_stream());
-        let account =
-            collect_account(events(&stream), &config(), &no_artifacts(), None).expect("account");
+        let account = read_output_events(events(&stream))
+            .account(&config(), &no_artifacts(), None)
+            .expect("account");
         assert_eq!(account.targets.len(), 1);
         assert_eq!(account.problem, None);
     }
@@ -701,7 +688,8 @@ mod tests {
         let artifacts = FakeArtifacts {
             files: HashMap::new(),
         };
-        let got = collect_account(events(&stream), &config(), &artifacts, None)
+        let got = read_output_events(events(&stream))
+            .account(&config(), &artifacts, None)
             .expect("collect")
             .targets;
         assert_eq!(got.len(), 1);
@@ -726,7 +714,8 @@ mod tests {
         let artifacts = FakeArtifacts {
             files: HashMap::from([(out_path("a.pb"), vec![9])]),
         };
-        let got = collect_account(events(&stream), &config(), &artifacts, None)
+        let got = read_output_events(events(&stream))
+            .account(&config(), &artifacts, None)
             .expect("collect")
             .targets;
         assert_eq!(got.len(), 1);
@@ -753,7 +742,8 @@ mod tests {
         let artifacts = FakeArtifacts {
             files: HashMap::from([(out_path("a.pb"), vec![1]), (out_path("b.pb"), vec![2])]),
         };
-        let got = collect_account(events(&stream), &config(), &artifacts, None)
+        let got = read_output_events(events(&stream))
+            .account(&config(), &artifacts, None)
             .expect("collect")
             .targets;
         assert_eq!(got.len(), 1);
@@ -773,7 +763,8 @@ mod tests {
         let artifacts = FakeArtifacts {
             files: HashMap::new(),
         };
-        let err = collect_account(events(&stream), &config(), &artifacts, None)
+        let err = read_output_events(events(&stream))
+            .account(&config(), &artifacts, None)
             .expect_err("missing child");
         assert_eq!(
             err,
@@ -792,7 +783,8 @@ mod tests {
             completed("//q:a", true, &group_ref("dx_results", &["1"])),
         ]
         .join("\n");
-        let err = collect_account(events(&stream), &config(), &no_artifacts(), None)
+        let err = read_output_events(events(&stream))
+            .account(&config(), &no_artifacts(), None)
             .expect_err("child id");
         assert_eq!(
             err,
@@ -817,7 +809,8 @@ mod tests {
         let artifacts = FakeArtifacts {
             files: HashMap::from([(out_path("a.pb"), vec![1])]),
         };
-        let got = collect_account(events(&stream), &config(), &artifacts, None)
+        let got = read_output_events(events(&stream))
+            .account(&config(), &artifacts, None)
             .expect("collect")
             .targets;
         assert_eq!(got.len(), 1);
@@ -831,7 +824,7 @@ mod tests {
         };
         let missing_target = r#"{"id": {}, "completed": {"success": true}}"#;
         assert!(matches!(
-            collect_account(events(missing_target), &config(), &artifacts, None),
+            read_output_events(events(missing_target)).account(&config(), &artifacts, None),
             Err(BepError::MalformedEvent { .. })
         ));
     }
@@ -847,7 +840,8 @@ mod tests {
         let artifacts = FakeArtifacts {
             files: HashMap::new(),
         };
-        let got = collect_account(events(&stream), &config(), &artifacts, None)
+        let got = read_output_events(events(&stream))
+            .account(&config(), &artifacts, None)
             .expect("collect")
             .targets;
         assert_eq!(got.len(), 2);
@@ -867,7 +861,8 @@ mod tests {
         let artifacts = FakeArtifacts {
             files: HashMap::new(),
         };
-        let got = collect_account(events(&stream), &config(), &artifacts, None)
+        let got = read_output_events(events(&stream))
+            .account(&config(), &artifacts, None)
             .expect("collect")
             .targets;
         assert_eq!(got, Vec::<TargetOutput>::new());
@@ -879,7 +874,8 @@ mod tests {
         let artifacts = FakeArtifacts {
             files: HashMap::new(),
         };
-        let got = collect_account(events(&stream), &config(), &artifacts, None)
+        let got = read_output_events(events(&stream))
+            .account(&config(), &artifacts, None)
             .expect("collect")
             .targets;
         assert_eq!(got.len(), 1);
@@ -893,7 +889,8 @@ mod tests {
         let artifacts = FakeArtifacts {
             files: HashMap::new(),
         };
-        let got = collect_account(events(&stream), &config(), &artifacts, None)
+        let got = read_output_events(events(&stream))
+            .account(&config(), &artifacts, None)
             .expect("collect")
             .targets;
         assert_eq!(got.len(), 1);
@@ -911,8 +908,9 @@ mod tests {
         let artifacts = FakeArtifacts {
             files: HashMap::new(),
         };
-        let err =
-            collect_account(events(&stream), &config(), &artifacts, None).expect_err("uri missing");
+        let err = read_output_events(events(&stream))
+            .account(&config(), &artifacts, None)
+            .expect_err("uri missing");
         assert!(matches!(err, BepError::MalformedEvent { .. }));
     }
 
@@ -926,7 +924,8 @@ mod tests {
         let artifacts = FakeArtifacts {
             files: HashMap::from([(out_path("a.pb"), vec![1]), (out_path("b.pb"), vec![2])]),
         };
-        let got = collect_account(events(&stream), &config(), &artifacts, None)
+        let got = read_output_events(events(&stream))
+            .account(&config(), &artifacts, None)
             .expect("collect")
             .targets;
         assert_eq!(got[0].artifacts.len(), 2);
@@ -946,7 +945,8 @@ mod tests {
         let artifacts = FakeArtifacts {
             files: HashMap::from([(out_path("a.pb"), vec![1, 2, 3])]),
         };
-        let got = collect_account(events(&stream), &config(), &artifacts, None)
+        let got = read_output_events(events(&stream))
+            .account(&config(), &artifacts, None)
             .expect("collect")
             .targets;
         assert_eq!(got.len(), 1);
@@ -969,7 +969,8 @@ mod tests {
         let artifacts = FakeArtifacts {
             files: HashMap::from([(out_path("a.pb"), vec![1]), (out_path("b.pb"), vec![2])]),
         };
-        let got = collect_account(events(&stream), &config(), &artifacts, None)
+        let got = read_output_events(events(&stream))
+            .account(&config(), &artifacts, None)
             .expect("collect")
             .targets;
         assert_eq!(got.len(), 2);
@@ -983,7 +984,8 @@ mod tests {
         let artifacts = FakeArtifacts {
             files: HashMap::new(),
         };
-        let got = collect_account(events(&stream), &config(), &artifacts, None)
+        let got = read_output_events(events(&stream))
+            .account(&config(), &artifacts, None)
             .expect("collect")
             .targets;
         assert_eq!(got.len(), 1);
@@ -997,7 +999,8 @@ mod tests {
         let artifacts = FakeArtifacts {
             files: HashMap::new(),
         };
-        let got = collect_account(events(&stream), &config(), &artifacts, None)
+        let got = read_output_events(events(&stream))
+            .account(&config(), &artifacts, None)
             .expect("collect")
             .targets;
         assert_eq!(got, Vec::<TargetOutput>::new());
@@ -1008,7 +1011,8 @@ mod tests {
         let artifacts = FakeArtifacts {
             files: HashMap::new(),
         };
-        let account = collect_account(with_undecodable("", ""), &config(), &artifacts, None)
+        let account = read_output_events(with_undecodable("", ""))
+            .account(&config(), &artifacts, None)
             .expect("undecodable event");
         assert_eq!(account.targets, Vec::<TargetOutput>::new());
         assert!(
@@ -1016,13 +1020,9 @@ mod tests {
                 .problem
                 .is_some_and(|problem| problem.starts_with("event 1:"))
         );
-        let err = collect_account(
-            events(r#"{"completed": {"success": true}}"#),
-            &config(),
-            &artifacts,
-            None,
-        )
-        .expect_err("no id");
+        let err = read_output_events(events(r#"{"completed": {"success": true}}"#))
+            .account(&config(), &artifacts, None)
+            .expect_err("no id");
         assert!(matches!(err, BepError::MalformedEvent { .. }));
     }
 
@@ -1033,7 +1033,9 @@ mod tests {
             files: HashMap::new(),
         };
         assert_eq!(
-            collect_account(events(&stream), &config(), &artifacts, None).expect_err("missing set"),
+            read_output_events(events(&stream))
+                .account(&config(), &artifacts, None)
+                .expect_err("missing set"),
             BepError::MissingNamedSet {
                 event: 1,
                 id: "ghost".to_owned(),
@@ -1063,7 +1065,9 @@ mod tests {
         let reader = NoReadReader {
             reads: Cell::new(0),
         };
-        let err = collect_account(events(&stream), &config(), &reader, None).expect_err("remote");
+        let err = read_output_events(events(&stream))
+            .account(&config(), &reader, None)
+            .expect_err("remote");
         assert_eq!(
             err,
             BepError::UnsupportedUri {
@@ -1103,7 +1107,8 @@ mod tests {
             completed("//q:a", true, &group_ref("dx_results", &["1"])),
         ]
         .join("\n");
-        let got = collect_account(events(&stream), &config(), &FsArtifacts, None)
+        let got = read_output_events(events(&stream))
+            .account(&config(), &FsArtifacts, None)
             .expect("collect")
             .targets;
         assert_eq!(got.len(), 1);
@@ -1148,7 +1153,8 @@ mod tests {
         let artifacts = FakeArtifacts {
             files: HashMap::from([(local.clone(), b"cached-bytes".to_vec())]),
         };
-        let got = collect_account(events(&stream), &config(), &artifacts, Some(ws))
+        let got = read_output_events(events(&stream))
+            .account(&config(), &artifacts, Some(ws))
             .expect("fallback")
             .targets;
         assert_eq!(got.len(), 1);
@@ -1171,11 +1177,12 @@ mod tests {
             files: HashMap::new(),
         };
         let dir = dx_test_scratch::tempdir("dx-bep-");
-        let nameless_err =
-            collect_account(events(&stream), &config(), &artifacts, Some(dir.path()))
-                .expect_err("nameless bytestream must fail");
+        let nameless_err = read_output_events(events(&stream))
+            .account(&config(), &artifacts, Some(dir.path()))
+            .expect_err("nameless bytestream must fail");
         assert!(matches!(nameless_err, BepError::UnsupportedUri { .. }));
-        let err = collect_account(events(&stream), &config(), &artifacts, None)
+        let err = read_output_events(events(&stream))
+            .account(&config(), &artifacts, None)
             .expect_err("no workspace");
         assert!(matches!(err, BepError::UnsupportedUri { .. }));
     }
@@ -1190,8 +1197,9 @@ mod tests {
         let artifacts = FakeArtifacts {
             files: HashMap::new(),
         };
-        let err =
-            collect_account(events(&stream), &config(), &artifacts, None).expect_err("missing");
+        let err = read_output_events(events(&stream))
+            .account(&config(), &artifacts, None)
+            .expect_err("missing");
         assert!(matches!(err, BepError::UnreadableArtifact { .. }));
     }
 
@@ -1215,7 +1223,8 @@ mod tests {
         let reader = CountingReader {
             reads: Cell::new(0),
         };
-        let got = collect_account(events(&stream), &config(), &reader, None)
+        let got = read_output_events(events(&stream))
+            .account(&config(), &reader, None)
             .expect("collect")
             .targets;
         assert_eq!(got[0].artifacts.len(), 1);
@@ -1235,7 +1244,8 @@ mod tests {
         let artifacts = FakeArtifacts {
             files: HashMap::from([(out_path("a.pb"), vec![9])]),
         };
-        let got = collect_account(events(&stream), &config(), &artifacts, None)
+        let got = read_output_events(events(&stream))
+            .account(&config(), &artifacts, None)
             .expect("collect")
             .targets;
         assert_eq!(got.len(), 1);
@@ -1251,7 +1261,8 @@ mod tests {
         let artifacts = FakeArtifacts {
             files: HashMap::from([(out_path("a.pb"), vec![5])]),
         };
-        let got = collect_account(events(&stream), &config(), &artifacts, None)
+        let got = read_output_events(events(&stream))
+            .account(&config(), &artifacts, None)
             .expect("collect")
             .targets;
         assert_eq!(got[0].artifacts[0].bytes, vec![5]);
@@ -1286,7 +1297,11 @@ mod tests {
                 completed("//q:a", true, &group_ref("dx_results", &["1"])),
             ]
             .join("\n");
-            let result = collect_account(events(&stream), &config(), &artifacts, Some(dir.path()));
+            let result = read_output_events(events(&stream)).account(
+                &config(),
+                &artifacts,
+                Some(dir.path()),
+            );
             assert!(
                 matches!(result, Err(BepError::MalformedEvent { .. })),
                 "{name} {prefix}: {result:?}"

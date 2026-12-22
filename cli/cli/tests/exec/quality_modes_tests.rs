@@ -391,7 +391,7 @@ fn a_file_scope_reports_and_fixes_every_file_of_its_owning_target() {
 }
 
 #[test]
-fn workspace_clippy_config_without_an_owner_succeeds_with_the_notice() {
+fn workspace_clippy_config_without_an_owner_is_refused() {
     let harness = Harness::new("workspace-clippy-config-scope");
     harness.write_source(
         ".bazelrc",
@@ -404,17 +404,17 @@ fn workspace_clippy_config_without_an_owner_succeeds_with_the_notice() {
     harness
         .query
         .script_graph(&[graph_rule("//pkg:lib", &["//pkg:src/lib.rs"], &[])]);
-    harness
-        .query
-        .stand_sources(0, &["//tools/workspace:clippy.toml"]);
-    let (code, out, err) = harness.run(&["lint", "tools/workspace/clippy.toml", "--output=text"]);
-    assert_eq!(code, 0i32, "{out}{err}");
+    let (code, out, err) = harness.run(&["lint", "tools/workspace/clippy.toml", "--output=json"]);
     assert_eq!(
-        cli::plan_summaries(&out),
-        Vec::<(&str, &str)>::new(),
-        "an explicit config file no longer stands for the workspace: {out}"
+        (code, error_codes(&out)),
+        (2i32, vec!["no_owner".to_owned()]),
+        "{out}{err}"
     );
-    assert_eq!(cli::next_steps(&err), [CLIPPY_NOTICE], "{out}{err}");
+    assert_eq!(
+        cli::next_steps(&err),
+        ["check the target or path scope and run the command again."],
+        "nothing was checked, so no owner notice: {out}{err}"
+    );
 }
 
 fn bound_clippy_harness(name: &str) -> Harness {
@@ -480,6 +480,7 @@ fn a_directory_or_here_scope_plans_a_pattern_without_an_owner_query() {
         .iter()
         .map(|&(name, words, cwd)| {
             let mut harness = Harness::new(name);
+            harness.write_source("src/BUILD.bazel", "");
             harness.write_source("src/a.py", "x = 1\n");
             harness.query.stand_sources(0, &["//src:a.py"]);
             if !cwd.is_empty() {
@@ -1152,44 +1153,51 @@ fn a_refused_change_ends_the_phase_as_findings() {
 }
 
 #[test]
-fn a_file_without_a_target_runs_nothing_and_succeeds() {
-    for command in ["format", "lint", "typecheck"] {
-        let harness = Harness::new(&format!("unowned-{command}"));
-        harness.write_source("pkg/BUILD.bazel", "");
-        harness.write_source("pkg/src/lib.rs", "pub fn a() {}\n");
-        harness.write_source("pkg/notes.cfg", "x\n");
-        harness
-            .query
-            .script_graph(&[graph_rule("//pkg:lib", &["//pkg:src/lib.rs"], &[])]);
-        let (code, out, err) = harness.run(&[command, "pkg/notes.cfg", "--output=text"]);
-        assert_eq!(
-            (code, lines(&out)),
-            (0i32, vec!["no affected targets"]),
-            "{command}: {err}"
-        );
+fn a_named_path_that_no_target_checks_is_refused() {
+    for command in ["format", "lint", "typecheck", "check"] {
+        for (scopes, code, message) in [
+            (
+                vec!["pkg/notes.cfg"],
+                "no_owner",
+                "no Bazel target owns pkg/notes.cfg: add the files to a target srcs list or pass explicit target labels (queried as //pkg:notes.cfg)",
+            ),
+            (
+                vec!["pkg/src/lib.rs", "pkg/notes.cfg"],
+                "no_owner",
+                "no Bazel target owns pkg/notes.cfg: add the files to a target srcs list or pass explicit target labels (queried as //pkg:notes.cfg)",
+            ),
+            (
+                vec!["plain"],
+                "invalid_scope",
+                "no targets found for \"plain\": no BUILD file exists under that package path",
+            ),
+        ] {
+            let harness = Harness::umbrella_clean("unchecked-path");
+            harness.write_source("pkg/BUILD.bazel", "");
+            harness.write_source("pkg/src/lib.rs", "pub fn a() {}\n");
+            harness.write_source("pkg/notes.cfg", "x\n");
+            harness.write_source("plain/notes.cfg", "x\n");
+            harness
+                .query
+                .script_graph(&[graph_rule("//pkg:lib", &["//pkg:src/lib.rs"], &[])]);
+            let args: Vec<&str> = [command, "--output=json"]
+                .into_iter()
+                .chain(scopes.iter().copied())
+                .collect();
+            let (exit, out, err) = harness.run(&args);
+            let events = json_events(&out);
+            let errors: Vec<(String, String)> = events_of_kind(&events, "error")
+                .into_iter()
+                .map(|event| {
+                    let text = |key: &str| event[key].as_str().unwrap_or_default().to_owned();
+                    (text("code"), text("message"))
+                })
+                .collect();
+            assert_eq!(
+                (exit, errors),
+                (2i32, vec![(code.to_owned(), message.to_owned())]),
+                "{command} {scopes:?}: {out}{err}"
+            );
+        }
     }
-}
-
-#[test]
-fn unowned_file_beside_an_owned_one_checks_only_the_owned_one() {
-    let mut harness = Harness::new("unowned-beside-owned");
-    harness.write_source("pkg/BUILD.bazel", "");
-    harness.write_source("pkg/src/lib.rs", "pub fn a() {}\n");
-    harness.write_source("pkg/notes.cfg", "x\n");
-    harness
-        .query
-        .script_graph(&[graph_rule("//pkg:lib", &["//pkg:src/lib.rs"], &[])]);
-    harness.query.stand_sources(0, &["//pkg:src/lib.rs"]);
-    drop(
-        harness
-            .results
-            .insert("//pkg:lib".to_owned(), harness.valid_result(vec![], vec![])),
-    );
-    let (code, out, err) =
-        harness.run(&["lint", "pkg/src/lib.rs", "pkg/notes.cfg", "--output=text"]);
-    assert_eq!(
-        (code, cli::plan_summaries(&out)),
-        (0i32, vec![("lint analysis", "//pkg:lib")]),
-        "{err}"
-    );
 }

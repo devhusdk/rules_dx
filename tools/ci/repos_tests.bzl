@@ -1,7 +1,9 @@
 """Coverage of the walks behind @dx_test_tags_sources and @dx_consumer_fixtures."""
 
-load("//core/testing:defs.bzl", "expect_equal", "expect_false", "expect_true", "starlark_test")
-load(":repos.bzl", "api_skipped", "consumer_fixture_paths", "e2e_generated", "ignored_paths", "skipped", "snapshot_paths", "walk", "with_default_modules")
+load("//core/testing:defs.bzl", "expect_equal", "expect_false", "expect_true", "load_tests")
+load(":repos.bzl", "api_skipped", "consumer_fixture_paths", "e2e_generated", "ignored_paths", "link_files", "skipped", "snapshot_paths", "walk", "with_default_modules")
+
+visibility("private")
 
 _BAZELIGNORE = """node_modules
 .claude/
@@ -85,6 +87,23 @@ def _unchanged(name, directory, entry):
         expect_equal(name + " leaves the files unchanged", after.files, _FILES),
     ]
 
+def _link_events(copies):
+    events = []
+    linked = {}
+
+    def symlink(target, link):
+        events.append("link " + link)
+        linked[link] = struct(realpath = link if copies else target.realpath)
+
+    def watch(*targets):
+        events.append("watch " + " ".join([target.realpath for target in targets]))
+
+    link_files(
+        struct(path = lambda link: linked[link], symlink = symlink, watch = watch),
+        {"snap/a": struct(realpath = "/src/a"), "snap/b": struct(realpath = "/src/b"), "snap/c": struct(realpath = "/src/c")},
+    )
+    return events
+
 def _checks():
     ignored = ignored_paths(_BAZELIGNORE)
     before = _walk(_TREE)
@@ -130,8 +149,10 @@ def _checks():
                 files = [".bazelrc", "MODULE.bazel", "docs/cli/commands/README.md", "go/README.md", "go/lang.json", "rust/lang.json", "x.BUILD.bazel"],
             ),
         ),
+        expect_equal("linked files are not watched", _link_events(copies = False), ["link snap/a", "link snap/b", "link snap/c"]),
+        expect_equal("copied files are watched in one call", _link_events(copies = True), ["link snap/a", "watch /src/a /src/b /src/c", "link snap/b", "link snap/c"]),
         expect_true("e2e preset", e2e_generated("e2e/.dx")),
-        expect_true("e2e sub-workspace preset", e2e_generated("e2e/internal_bzl/.dx")),
+        expect_true("e2e sub-workspace preset", e2e_generated("e2e/root_only_tag/.dx")),
         expect_true("e2e lock", e2e_generated("e2e/root_only_tag/MODULE.bazel.lock")),
         expect_true("e2e rules_dx wiring", e2e_generated("e2e/third_party/rules_dx")),
         expect_false("e2e module", e2e_generated("e2e/MODULE.bazel")),
@@ -172,10 +193,4 @@ def _checks():
         _file("defs.bzl"),
     )
 
-def repos_tests(name):
-    """Declares the test of the walks behind @dx_test_tags_sources and @dx_consumer_fixtures."""
-    starlark_test(
-        name = name,
-        mode = "load",
-        checks = _checks(),
-    )
+repos_tests = load_tests(_checks)

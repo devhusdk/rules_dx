@@ -3,7 +3,6 @@
 load("@aspect_rules_jest//jest:defs.bzl", _jest_test = "jest_test")
 load("@aspect_rules_js//js:defs.bzl", "js_binary", "js_run_binary")
 load("@aspect_rules_js//js:providers.bzl", _JsInfo = "JsInfo")
-load("@bazel_lib//lib:copy_to_bin.bzl", "copy_to_bin")
 load("//cli/web_server:server.bzl", "JavascriptWebAppInfo")
 load("//core:entry.bzl", "dx_entry_quality_srcs")
 load("//core:node_test.bzl", "node_jest_upstream_attrs", "node_test_wrap_args")
@@ -14,39 +13,36 @@ load(":windows_tool.bzl", "js_build_tool")
 
 visibility(["//..."])
 
-_framework_jest_config = dx_private_dep_rule(
-    Label("//javascript/private:framework_jest_config"),
-    [DefaultInfo],
-    "Provides the jest config helper that every framework jest config loads.",
-)
-
 _vite_tool_entry = dx_private_dep_rule(
     Label("//javascript/private:vite_tool_entry"),
     [DefaultInfo],
     "Provides the script that runs one Vite build.",
 )
 
-def _jest_config_impl(ctx):
-    upstream = ctx.attr._config[DefaultInfo]
-    files = upstream.files.to_list()
-    if len(files) != 1:
-        fail(str(ctx.attr._config.label) + ": a framework jest config must be exactly one file")
-    out = ctx.actions.declare_file(ctx.label.name + ".cjs")
+def dx_framework_jest_config_rule(ext, transform, doc):
+    """Creates the rule that writes the jest config compiling `.<ext>` files with `transform` into the test's package."""
 
-    ctx.actions.write(out, "\n".join([
-        "\"use strict\";",
-        "const path = require(\"node:path\");",
-        "module.exports = require(path.join(process.env.JS_BINARY__RUNFILES, process.env.JS_BINARY__WORKSPACE, " + json.encode(files[0].short_path) + "));",
-        "",
-    ]))
-    return [DefaultInfo(files = depset([out]), runfiles = ctx.runfiles(files = [out] + files).merge(upstream.default_runfiles))]
+    def _impl(ctx):
+        script = ctx.file._transform
+        out = ctx.actions.declare_file(ctx.label.name + ".cjs")
+        config = {
+            "collectCoverageFrom": ["**/*.{cjs,js,jsx,mjs,ts,tsx," + ext + "}", "!**/node_modules/**"],
+            "extensionsToTreatAsEsm": ["." + ext],
+            "moduleFileExtensions": ["js", "mjs", "cjs", "jsx", "ts", "tsx", "json", "node", ext],
+        }
+        ctx.actions.write(out, "\n".join([
+            "\"use strict\";",
+            "const path = require(\"node:path\");",
+            "const transform = path.join(process.env.JS_BINARY__RUNFILES, process.env.JS_BINARY__WORKSPACE, " + json.encode(script.short_path) + ");",
+            "module.exports = { ..." + json.encode(config) + ", transform: { " + json.encode("\\." + ext + "$") + ": transform } };",
+            "",
+        ]))
+        return [DefaultInfo(files = depset([out]), runfiles = ctx.runfiles(files = [out, script]))]
 
-def dx_framework_jest_config_rule(config, doc):
-    """Creates the rule that loads one framework's jest config from the test's package."""
     return rule(
-        implementation = _jest_config_impl,
+        implementation = _impl,
         doc = doc,
-        attrs = {"_config": attr.label(default = config)},
+        attrs = {"_transform": attr.label(default = transform, allow_single_file = True)},
     )
 
 def dx_framework_forward_rule(language, ext):
@@ -66,43 +62,23 @@ def dx_framework_library(name, srcs, upstream_rule, forward_rule, visibility = N
     """Instantiates one JS-framework library."""
     dx_wrap(name, upstream_rule, forward_rule, srcs, visibility = visibility, **kwargs)
 
-def dx_framework_jest_files(name, transform):
-    """Declares the framework's jest config, with its transform in runfiles."""
-    copy_to_bin(
-        name = name + "_file",
-        srcs = ["jest.config.cjs"],
-    )
-    copy_to_bin(
-        name = "jest_transform",
-        srcs = [transform],
-    )
-
-    native.filegroup(
-        name = name,
-        srcs = [":" + name + "_file"],
-        data = [":jest_transform"],
-    )
-
 def dx_framework_test(name, srcs, config, packages, node_modules, data = None, package_json = None, visibility = None, env_inherit = None, **kwargs):
-    """Runs jest over framework components. `config` is the framework's dx_framework_jest_config_rule, whose config carries the transform that compiles them; `packages` are the node_modules packages (the compiler) the transform needs."""
+    """Runs jest over framework components. `config` is the framework's dx_framework_jest_config_rule, whose transform compiles them; `packages` are the node_modules packages (the compiler) the transform needs."""
     if "config" in kwargs:
         fail(name + ": config is set by the framework test rule")
     rejection = javascript_test_rejection("jest", node_modules, None, kwargs)
     if rejection != None:
         fail(rejection)
-    upstream_tags = dx_upstream_tags(kwargs.get("tags"))
-    jest_config = name + "_dx_framework_jest_config"
     config_name = name + "_dx_jest_config"
-    for rule, target in [(_framework_jest_config, jest_config), (config, config_name)]:
-        rule(
-            name = target,
-            tags = upstream_tags,
-            visibility = ["//visibility:private"],
-        )
+    config(
+        name = config_name,
+        tags = dx_upstream_tags(kwargs.get("tags")),
+        visibility = ["//visibility:private"],
+    )
     kwargs["config"] = ":" + config_name
     kwargs["node_options"] = ["--experimental-vm-modules"]
     upstream_kwargs = node_jest_upstream_attrs(node_modules, kwargs, native.package_relative_label(package_json) if package_json else None)
-    upstream_data = list(srcs) + list(data or []) + [":" + jest_config] + [node_modules + "/" + package for package in packages]
+    upstream_data = list(srcs) + list(data or []) + [node_modules + "/" + package for package in packages]
     a = node_test_wrap_args(name, srcs, upstream_data, package_json, upstream_kwargs, env_inherit, kwargs)
     dx_wrap_test(name, _jest_test, javascript_forward_test, None, visibility = visibility, quality_srcs = dx_entry_quality_srcs(None, srcs), upstream_kwargs = a.upstream_kwargs, extra_forward_kwargs = {"data": upstream_data} | a.extra_forward_kwargs, **a.kwargs)
 

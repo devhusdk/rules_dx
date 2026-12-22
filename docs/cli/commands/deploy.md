@@ -45,7 +45,7 @@ dx deploy [--debug|--release] <pattern> [-- app-args ...]
 
 ## Dry run
 
-Without `--apply`, dx builds the target, then runs its launcher with `DX_DEPLOY_LIVE=0`. The launcher stages, validates and prints what it would publish. It contacts no registry.
+Without `--apply`, dx builds the target, then runs its launcher with `DX_DEPLOY_LIVE=0`. The launcher stages, validates and prints what it would publish. It uploads nothing and needs no credentials. Rules with a public API check read earlier releases from the registry.
 
 A plain executable target that is not a deploy rule is only built in a dry run.
 
@@ -67,13 +67,7 @@ NPM_PUBLISH_APPROVED=1 dx deploy --apply //pkg:npm
 
 ## Registries released by tag
 
-Go, Julia, Swift and dub have no deploy rule. Release them with a git tag:
-
-- Go: push the tag `vX.Y.Z`.
-- Swift and dub: push a semver tag.
-- Julia: push a tag, then comment `@JuliaRegistrator register` on the commit.
-
-PHP, opam and CPAN have deploy rules: `packagist_deploy`, `opam_deploy` and `cpan_deploy`.
+Go, Julia, Swift and dub have no deploy rule. You release them with a git tag, as [Registries released by tag](https://github.com/devhusdk/rules_dx/blob/main/deploy/README.md#registries-released-by-tag) shows.
 
 ## Flags
 
@@ -98,7 +92,7 @@ Exactly one label in your workspace, such as `//app:deploy`, or one pattern such
 
 Text only. dx prints a summary line, then the build and the launcher output as they run. A dry run also prints:
 
-- `Size of <label>: <checked size> (size_budget <budget>)` when the target sets a size budget. When the build left no size stamp to read, the line starts with `size unknown, <stamp> is missing` instead.
+- `Size of <label>: <checked size> (size_budget <budget>)` when the target sets a size budget. When the build left no size stamp to read, the size is `size unknown, <stamp> is missing`.
 - `SBOM of <label>: <file> <n> packages` when the target has an SBOM.
 - `Dry run of <label> (nothing published; publish with: <command>)`.
 - `Validated <label> (built, not published; publish with: <command>)` for a plain executable target.

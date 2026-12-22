@@ -1,6 +1,7 @@
 """Coverage source manifests from the instrumented files of top-level targets."""
 
-load("//core:platform_key.bzl", "target_has", "windows_os_attr")
+load("//core:platform_key.bzl", "target_has")
+load("//core/modules:platforms.bzl", "CPU_CONSTRAINTS", "HOST_PLATFORMS", "OS_CONSTRAINTS", "PLATFORMS")
 
 visibility("public")
 
@@ -16,8 +17,8 @@ DxCoverageSourcesInfo = provider(
     },
 )
 
-_OS = ["linux", "macos", "windows"]
-_CPU = ["x86_64", "arm64"]
+_OS = {PLATFORMS[name]["os"]: True for name in HOST_PLATFORMS}
+_CPU = {PLATFORMS[name]["cpu"]: True for name in HOST_PLATFORMS}
 _EDGE_ATTRS = ["deps", "main", "upstream", "crate", "coverage_lib"]
 
 def _cell(ctx):
@@ -95,10 +96,10 @@ dx_coverage_sources_aspect = aspect(
     doc = "Writes the instrumented main-repo sources of a top-level target.",
     attr_aspects = _EDGE_ATTRS,
     attrs = {
-        "_cpu_arm64": attr.label(default = "@platforms//cpu:aarch64"),
-        "_cpu_x86_64": attr.label(default = "@platforms//cpu:x86_64"),
-        "_os_linux": attr.label(default = "@platforms//os:linux"),
-        "_os_macos": attr.label(default = "@platforms//os:macos"),
-        "_os_windows": windows_os_attr(),
+        "_cpu_" + name: attr.label(default = CPU_CONSTRAINTS[name])
+        for name in _CPU
+    } | {
+        "_os_" + name: attr.label(default = OS_CONSTRAINTS[name][0])
+        for name in _OS
     },
 )

@@ -296,11 +296,11 @@ fn version_min_archives_resolve_by_arch() {
 }
 
 #[test]
-fn a_library_cell_records_its_cell_for_apple_ios_lib() {
+fn a_device_cell_records_its_cell() {
     let loads = SIM_LOADS.replace("platform 7", "platform 2");
     let cell = ["device/arm64", "iphoneos", "2", "arm64"];
     let mut checked = check(
-        "apple_ios_lib",
+        "apple_ios_app",
         "17.0",
         cell,
         "arm64",
@@ -313,7 +313,7 @@ fn a_library_cell_records_its_cell_for_apple_ios_lib() {
     );
 
     checked = check(
-        "apple_ios_lib",
+        "apple_ios_app",
         "17.0",
         cell,
         "arm64",
@@ -322,6 +322,6 @@ fn a_library_cell_records_its_cell_for_apple_ios_lib() {
     );
     rejects(
         &checked,
-        "library archive libshare.a needs iOS 18.0, above the lib deployment 17.0",
+        "library archive libshare.a needs iOS 18.0, above the app deployment 17.0",
     );
 }

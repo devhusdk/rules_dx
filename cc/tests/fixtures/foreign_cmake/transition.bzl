@@ -5,6 +5,8 @@ load("@rules_cc//cc:action_names.bzl", "ACTION_NAMES")
 load("@rules_cc//cc:find_cc_toolchain.bzl", "find_cc_toolchain", "use_cc_toolchain")
 load("@rules_cc//cc/common:cc_common.bzl", "cc_common")
 
+visibility("private")
+
 def _wrong_arch_link_impl(ctx):
     archives = [f for f in ctx.files.lib if f.basename == ctx.attr.archive]
     if len(archives) != 1:

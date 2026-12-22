@@ -2,6 +2,7 @@ load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("@rules_dx//erlang:defs.bzl", "erlang_app", "erlang_bytecode", "erlang_erlc_opts", "erlang_eunit_test", "erlang_test_app")
 load("@rules_dx//erlang/private:defs.bzl", "DEFAULT_TEST_ERLC_OPTS", "ERLANG_COMPATIBLE_WITH", "erlang_escript_archive")
 load("//tools/testing:action_input.bzl", "LINUX_X86_64")
+load("//tools/testing:rebuilt_identical.bzl", "rebuilt_identical_test")
 
 erlang_app(
     app_name = "repro",
@@ -42,6 +43,13 @@ erlang_eunit_test(
     target = ":test_erlang_app",
     target_compatible_with = ERLANG_COMPATIBLE_WITH + LINUX_X86_64,
     test_env = {"TZ": "Pacific/Kiritimati"},
+)
+
+rebuilt_identical_test(
+    name = "escript_identical_test",
+    size = "small",
+    target = ":repro_escript_upstream",
+    target_compatible_with = ERLANG_COMPATIBLE_WITH + LINUX_X86_64,
 )
 
 real_source_target(

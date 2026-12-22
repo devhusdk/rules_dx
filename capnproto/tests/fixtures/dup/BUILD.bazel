@@ -6,7 +6,6 @@ load("//core/quality:fixtures.bzl", "real_source_target")
 
 package(default_visibility = ["//capnproto:__subpackages__"])
 
-# Two schemas that both generate module common_capnp; only the failure test builds this.
 capnproto_library(
     name = "dup",
     srcs = [
@@ -14,6 +13,25 @@ capnproto_library(
         "b/common.capnp",
     ],
     tags = ["manual"],
+)
+
+capnproto_library(
+    name = "a",
+    srcs = ["a/common.capnp"],
+)
+
+capnproto_library(
+    name = "b",
+    srcs = ["b/common.capnp"],
+)
+
+capnproto_library(
+    name = "pair",
+    srcs = ["b/pair.capnp"],
+    deps = [
+        ":a",
+        ":b",
+    ],
 )
 
 capnproto_rust_library(

@@ -1,6 +1,6 @@
 """Validation of the Apple provisioning attributes."""
 
-visibility(["//apple/private/ios", "//apple/private/macos"])
+visibility(["//apple/private/bundle", "//apple/private/ios", "//apple/private/macos"])
 
 XCODE_LINEAGE = "16."
 
@@ -10,18 +10,13 @@ SDK_FLOORS = {
     "macosx": "14.0",
 }
 
-_DIGITS = "0123456789"
-
 def _numbers(version):
-    numbers = []
-    for part in version.split("."):
-        if part == "":
-            return []
-        for char in part.elems():
-            if char not in _DIGITS:
-                return []
-        numbers.append(int(part))
-    return numbers
+    parts = version.split(".")
+    return [int(part) for part in parts] if all([part.isdigit() for part in parts]) else []
+
+def provisioning_version_is_dotted(version):
+    """Returns whether one version is digits separated by dots."""
+    return len(_numbers(version)) > 0
 
 def provisioning_version_below(version, minimum):
     """Returns whether one dotted version sorts below another."""

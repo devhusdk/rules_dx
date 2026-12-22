@@ -8,10 +8,7 @@ package(default_visibility = [
     "//tools/ci:__pkg__",
 ])
 
-exports_files([
-    "kotlin.bzl",
-    "kotlinc_check.bzl",
-])
+exports_files(["kotlin.bzl"])
 
 module_srcs(name = "module_srcs")
 

@@ -1,7 +1,7 @@
+load("//cli/launcher:subcommand_binary.bzl", "subcommand_binary")
 load("//core/quality:fixtures.bzl", "real_source_target")
-load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
+load("//rust:defs.bzl", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
-load("//tools/testing:subcommand_test.bzl", "subcommand_test")
 
 package(default_visibility = ["//visibility:public"])
 
@@ -17,24 +17,17 @@ rust_library(
     crate_root = "src/lib.rs",
     visibility = ["//cli/cli:__pkg__"],
     deps = [
+        "//cli/os_sys_core:dx_os_sys_core",
         "//cli/process_core:dx_process_core",
         "@dx_crates//tempfile",
     ],
 )
 
-rust_binary(
+subcommand_binary(
     name = "ocaml_dune",
-    srcs = ["src/main.rs"],
-    crate_name = "ocaml_dune",
-    crate_root = "src/main.rs",
-    visibility = ["//visibility:public"],
-    deps = [":ocaml_cc_driver"],
-)
-
-subcommand_test(
-    name = "ocaml_dune_subcommand_test",
-    binary = ":ocaml_dune",
-    subcommand = "ocaml_dune",
+    argv0_entry = "ocaml_cc_driver::run_by_argv0",
+    entry = "ocaml_cc_driver::run_dune",
+    lib = ":ocaml_cc_driver",
 )
 
 rust_test(
@@ -43,8 +36,14 @@ rust_test(
     srcs = ["src/main_tests.rs"],
     crate_name = "ocaml_dune_driver_test",
     crate_root = "src/main_tests.rs",
-    data = [":ocaml_dune"],
-    env = {"DX_OCAML_DUNE": "$(rootpath :ocaml_dune)"},
+    data = [
+        ":ocaml_dune",
+        "//tools/testing/stub_tool",
+    ],
+    env = {
+        "DX_OCAML_DUNE": "$(rootpath :ocaml_dune)",
+        "DX_STUB_TOOL": "$(rlocationpath //tools/testing/stub_tool)",
+    },
     deps = [
         "//cli/test_scratch:dx_test_scratch",
         "//tools/testing:dx_testing",
@@ -68,6 +67,7 @@ rust_test(
     crate_name = "ocaml_cc_driver",
     crate_root = "src/lib.rs",
     deps = [
+        "//cli/os_sys_core:dx_os_sys_core",
         "//cli/process_core:dx_process_core",
         "//cli/test_scratch:dx_test_scratch",
         "@dx_crates//tempfile",

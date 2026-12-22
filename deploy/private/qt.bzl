@@ -3,8 +3,9 @@
 load("//qt/private:bundle.bzl", "QT_CONF", "qt_runtime_members")
 load("//qt/private:cells.bzl", "QT_BUNDLE_COMPATIBLE_WITH", "QT_CONSUMER_COMPATIBLE_WITH", "qt_consumer_identity")
 load("//qt/private:constants.bzl", "QT_REPOSITORY")
-load("//qt/private/toolchain:pins.bzl", "CELLS", "IDENTITIES", "QT_VERSION")
+load("//qt/private/toolchain:pins.bzl", "CELLS", "IDENTITIES")
 load("//qt/private/toolchain:repos.bzl", "qualified_cells")
+load("//qt/private/toolchain:sdk.bzl", "QT_VERSION")
 load(":archive.bzl", "consumer_archive")
 load(":native_runtime.bzl", "NativeRuntimeInfo")
 

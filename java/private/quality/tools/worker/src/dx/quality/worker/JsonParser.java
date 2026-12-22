@@ -36,12 +36,11 @@ final class JsonParser {
   /** The source of the JSON text. */
   private final JsonSource source;
 
-  /* default */ JsonParser(final JsonSource source) {
+  JsonParser(final JsonSource source) {
     this.source = source;
   }
 
-  /** Reads the next value. */
-  /* default */ Object value() throws IOException {
+  Object value() throws IOException {
     final int current = source.skipSpace();
     return switch (current) {
       case '{' -> object();

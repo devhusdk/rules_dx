@@ -28,6 +28,7 @@ use alloc::collections::{BTreeMap, BTreeSet};
 use core::cell::RefCell;
 use dx_adopt::SourceTree;
 use dx_adopt::build_output;
+use dx_error::code::ErrorCode;
 use dx_exec_core::bazel_hint::{recorded, refine};
 use dx_exec_core::common::{
     BuildReadout, CODE_ANALYSIS_FAILED, CODE_BAZEL_FAILED, CODE_DIFF_FAILED,
@@ -279,7 +280,7 @@ pub(crate) fn operational_build_output(
         output,
         out,
         err,
-        &Failure::new("build_output_in_change", &message, 1),
+        &Failure::new(ErrorCode::BuildOutputInChange.name(), &message, 1),
     )
 }
 
@@ -299,7 +300,7 @@ pub fn guard_build_output(
                 out,
                 err,
                 &Failure::new(
-                    "build_output_git_failed",
+                    ErrorCode::BuildOutputGitFailed.name(),
                     &message,
                     dx_process::pre_exec_code(),
                 )
@@ -368,61 +369,6 @@ pub(crate) fn skip_notice(command: &str, note: &str) -> NoticeEvent {
     }
 }
 
-fn resolve_owned(
-    request: &QualityRequest,
-    env: &Env<'_>,
-    memo: &mut ScopeMemo,
-) -> Result<Option<ResolvedScope>, ResolveError> {
-    match memo.resolve(
-        &request.targets,
-        &request.bazel_startup_options,
-        env.workspace,
-        env.query_runner,
-    ) {
-        Ok(resolved) => Ok(Some(resolved)),
-        Err(ResolveError::NoOwner { files, labels })
-            if !files.is_empty() && files.len() == labels.len() =>
-        {
-            let kept: Vec<String> = request
-                .targets
-                .iter()
-                .filter(|target| !files.contains(target))
-                .cloned()
-                .collect();
-            if kept.is_empty() {
-                return Ok(None);
-            }
-            memo.resolve(
-                &kept,
-                &request.bazel_startup_options,
-                env.workspace,
-                env.query_runner,
-            )
-            .map(Some)
-        }
-        Err(error) => Err(error),
-    }
-}
-
-fn finish_unowned(request: &QualityRequest, env: &mut Env<'_>) -> i32 {
-    match request.common.output {
-        OutputMode::Json => {
-            if let Err(exit) = emit_event(env.out, &command_finished(0, &FinishedCounts::default()))
-            {
-                return exit;
-            }
-        }
-        OutputMode::Text { quiet: true } => {}
-        OutputMode::Diff => dx_output::write_stderr(env.err, format_args!("no affected targets\n")),
-        OutputMode::Text { quiet: false } => {
-            if writeln!(env.out, "no affected targets").is_err() {
-                return 1;
-            }
-        }
-    }
-    0
-}
-
 fn notify_bound_configs(
     request: &QualityRequest,
     env: &mut Env<'_>,
@@ -485,22 +431,24 @@ fn run_quality_request(
     let memo = shared
         .as_deref_mut()
         .map_or(&mut local, SharedChecks::memo_mut);
-    let looked_up = resolve_owned(request, &env, memo).and_then(|found| {
-        let marks = found
-            .as_ref()
-            .map(|scope| {
-                memo.marks(
-                    &scope.targets,
-                    &request.bazel_startup_options,
-                    env.tree,
-                    env.query_runner,
-                )
-            })
-            .transpose()?;
-        Ok(found.zip(marks))
-    });
-    let scoped = match looked_up {
-        Ok(scoped) => scoped,
+    let looked_up = memo
+        .resolve(
+            &request.targets,
+            &request.bazel_startup_options,
+            env.workspace,
+            env.query_runner,
+        )
+        .and_then(|resolved| {
+            let marked = memo.marks(
+                &resolved.targets,
+                &request.bazel_startup_options,
+                env.tree,
+                env.query_runner,
+            )?;
+            Ok((resolved, marked))
+        });
+    let (resolved, marked) = match looked_up {
+        Ok(found) => found,
         Err(error) => {
             return resolve_failed(request.common.output, env.out, env.err, &error);
         }
@@ -511,9 +459,6 @@ fn run_quality_request(
         }
         *notified = true;
     }
-    let Some((resolved, marked)) = scoped else {
-        return finish_unowned(request, &mut env);
-    };
     let consumer = Some(Consumer {
         extensions: &marked.extensions,
     });
@@ -1350,10 +1295,19 @@ fn report_incomplete(
         if request.common.output == OutputMode::Json {
             emit_built(
                 out,
-                dx_output::error_event("incomplete_results", &detail, None, None, None),
+                dx_output::error_event(
+                    ErrorCode::IncompleteResults.name(),
+                    &detail,
+                    None,
+                    None,
+                    None,
+                ),
             )?;
         } else {
-            dx_output::write_stderr(err, format_args!("dx: incomplete_results: {detail}\n"));
+            dx_output::write_stderr(
+                err,
+                format_args!("dx: {}: {detail}\n", ErrorCode::IncompleteResults.name()),
+            );
             if bazel_code == 0i32 {
                 let action = "make sure every target reports results";
                 dx_output::write_stderr(err, format_args!("{}\n", rerun_hint(request, action)));

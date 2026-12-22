@@ -29,8 +29,8 @@ func libraryKindInfo() rule.KindInfo {
 var ccKinds = map[string]rule.KindInfo{
 	LibraryKind:   libraryKindInfo(),
 	QtLibraryKind: libraryKindInfo(),
-	TestKind:      common.TestKindInfo(),
-	QtTestKind:    common.TestKindInfo(),
+	TestKind:      common.LibraryKindInfo(),
+	QtTestKind:    common.LibraryKindInfo(),
 	CudaKind: rule.KindInfo{
 		NonEmptyAttrs: map[string]bool{"srcs": true, "hdrs": true},
 		MergeableAttrs: map[string]bool{
@@ -105,7 +105,7 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 			owned[k] = v
 		}
 	}
-	if args.Config != nil && common.IsErlangNifDir(args.Config.RepoRoot, args.Rel) {
+	if args.Config != nil && common.IsErlangNifDir(args.Config, args.Rel) {
 		return language.GenerateResult{}
 	}
 	parsed := lexCache{}

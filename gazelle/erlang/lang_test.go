@@ -161,6 +161,40 @@ func TestSymlinkedSrcKeepsErlangApp(t *testing.T) {
 	}
 }
 
+func TestGenerateLeavesNestedPackagesOut(t *testing.T) {
+	root := t.TempDir()
+	dir := filepath.Join(root, "demo")
+	for name, content := range map[string]string{
+		"src/demo.app.src":        "{application, demo, []}.\n",
+		"src/demo.erl":            "-module(demo).\n",
+		"src/util/util.erl":       "-module(util).\n",
+		"src/util/BUILD/note.txt": "",
+		"src/bazel/BUILD.bazel":   "",
+		"src/bazel/bazel.erl":     "-module(bazel).\n",
+		"src/rebar/rebar.config":  "",
+		"src/rebar/rebar.erl":     "-module(rebar).\n",
+	} {
+		p := filepath.Join(dir, filepath.FromSlash(name))
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(content), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	result := NewLanguage().GenerateRules(language.GenerateArgs{
+		Config: &config.Config{RepoRoot: root, ValidBuildFileNames: config.DefaultValidBuildFileNames},
+		Dir:    dir,
+		Rel:    "demo",
+	})
+	if len(result.Gen) != 1 || result.Gen[0].Kind() != AppKind {
+		t.Fatalf("GenerateRules gave %d rules, want one %s", len(result.Gen), AppKind)
+	}
+	if got, want := result.Gen[0].AttrStrings("srcs"), []string{"src/demo.erl", "src/util/util.erl"}; !slices.Equal(got, want) {
+		t.Errorf("srcs = %v, want %v", got, want)
+	}
+}
+
 func TestGenerateAppInGlobCharDir(t *testing.T) {
 	root := t.TempDir()
 	dir := filepath.Join(root, "app[1]", "demo")

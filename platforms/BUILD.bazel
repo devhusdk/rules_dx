@@ -1,8 +1,7 @@
-load("@bazel_skylib//rules:common_settings.bzl", "string_flag")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("//core:platform.bzl", "PLATFORM_LABELS")
 load("//core/modules:platforms.bzl", "OS_CONSTRAINTS")
-load("//platforms/private:names.bzl", "PLATFORMS")
-load("//platforms/private:target.bzl", "current_target")
+load("//platforms/private:names.bzl", "PLATFORMS", "name_constraints")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
 package(default_visibility = ["//visibility:public"])
@@ -16,7 +15,15 @@ exports_files([
 [
     alias(
         name = name,
-        actual = "@dx_platforms//:" + name,
+        actual = label,
+    )
+    for name, label in PLATFORM_LABELS.items()
+]
+
+[
+    config_setting(
+        name = "is_" + name,
+        constraint_values = name_constraints(name),
     )
     for name in PLATFORMS
 ]
@@ -28,46 +35,6 @@ exports_files([
     )
     for os, constraints in OS_CONSTRAINTS.items()
 ]
-
-string_flag(
-    name = "current",
-    build_setting_default = "",
-    values = [""] + sorted(PLATFORMS),
-)
-
-string_flag(
-    name = "min_os_android",
-    build_setting_default = "",
-)
-
-string_flag(
-    name = "min_os_windows",
-    build_setting_default = "",
-)
-
-constraint_setting(
-    name = "family",
-    default_constraint_value = ":family_ok",
-)
-
-constraint_value(
-    name = "family_ok",
-    constraint_setting = ":family",
-)
-
-constraint_value(
-    name = "needs_rules_dx_apple",
-    constraint_setting = ":family",
-)
-
-constraint_value(
-    name = "needs_rules_dx_android",
-    constraint_setting = ":family",
-)
-
-toolchain_type(name = "target_toolchain_type")
-
-current_target(name = "current_target")
 
 real_source_target(
     name = "corpus_markdown",

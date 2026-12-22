@@ -2,22 +2,16 @@
 
 load("//core:platform_key.bzl", "platform_constraints", "platform_name")
 load("//core/pins:dx_cuda.bzl", "DATA")
-load(":versions.bzl", _CUDA_REDIST_VERSION = "CUDA_REDIST_VERSION", _CUDA_VERSION = "CUDA_VERSION", _RULES_CUDA_VERSION = "RULES_CUDA_VERSION")
+load(":versions.bzl", _CUDA_REDIST_VERSION = "CUDA_REDIST_VERSION", _CUDA_VERSION = "CUDA_VERSION")
 
 visibility(["//core/...", "//cuda/..."])
 
 CUDA_VERSION = _CUDA_VERSION
 CUDA_REDIST_VERSION = _CUDA_REDIST_VERSION
-RULES_CUDA_VERSION = _RULES_CUDA_VERSION
-
-CUDA_MAX_HOST_CLANG_MAJOR = 22
 
 CUDA_PLATFORMS = {key: platform_name(key, "cuda") for key in ["linux_x86_64", "linux_arm64", "windows_x86_64", "windows_arm64"]}
 
 _PINS = DATA
-
-CUDA_REDIST_URL = _PINS["archives"]["redist_manifest"]["urls"][0]
-CUDA_REDIST_SHA256 = _PINS["archives"]["redist_manifest"]["sha256"]
 
 def _components(cell):
     return {

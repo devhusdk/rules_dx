@@ -1,8 +1,12 @@
 #[cfg(test)]
+mod extract_driver;
+
+#[cfg(test)]
 mod tests {
+    use crate::extract_driver::Driver;
     use dx_testing::CommandExt as _;
     use std::fs;
-    use std::path::{Path, PathBuf};
+    use std::path::Path;
     use std::process::Command;
 
     use documentation_ir::proto::SymbolKind;
@@ -11,96 +15,6 @@ mod tests {
 
     const SHAPES: &str = "java:shapes:dx.fixture.shapes.";
     const CIRCLE: &str = "tools/docs/jvm/fixture/java/dx/fixture/shapes/Circle.java";
-
-    struct Driver {
-        _scratch: dx_test_scratch::TempDir,
-        dir: PathBuf,
-        root: PathBuf,
-    }
-
-    impl Driver {
-        fn classpath(&self, jars: &[&str]) -> PathBuf {
-            let path = self.dir.join("classpath.txt");
-            let text = jars
-                .iter()
-                .map(|jar| format!("{jar}\n"))
-                .collect::<Vec<_>>()
-                .concat();
-            fs::write(&path, text).expect("write the classpath");
-            path
-        }
-
-        fn manifest(&self, files: &[PathBuf]) -> PathBuf {
-            let path = self.dir.join("srcs.tsv");
-            let text = files
-                .iter()
-                .map(|file| format!("{}\t{}\t0\n", file.display(), file.display()))
-                .collect::<Vec<_>>()
-                .concat();
-            fs::write(&path, text).expect("write the manifest");
-            path
-        }
-
-        fn new(name: &str) -> Self {
-            let scratch = dx_test_scratch::tempdir(name);
-            let dir = scratch.path().to_path_buf();
-            let root = dx_testing::env_file("DX_CIRCLE_JAVA")
-                .ancestors()
-                .nth(CIRCLE.matches('/').count() + 1)
-                .expect("the repo root")
-                .to_path_buf();
-            Self {
-                _scratch: scratch,
-                dir,
-                root,
-            }
-        }
-
-        fn out(&self) -> PathBuf {
-            self.dir.join("out.api.json")
-        }
-
-        fn run(&self, manifest: &Path, classpath: &Path) -> (i32, String) {
-            self.run_owning(manifest, classpath, &[])
-        }
-
-        fn run_owning(
-            &self,
-            manifest: &Path,
-            classpath: &Path,
-            own_jars: &[&str],
-        ) -> (i32, String) {
-            let own_jars_file = self.dir.join("own_jars.txt");
-            let text = own_jars
-                .iter()
-                .map(|jar| format!("{jar}\n"))
-                .collect::<Vec<_>>()
-                .concat();
-            fs::write(&own_jars_file, text).expect("write the own jars");
-            let output = Command::new(dx_testing::env_file("DX_JAVADOC_EXTRACT"))
-                .arg("--srcs-manifest")
-                .arg(manifest)
-                .arg("--classpath-file")
-                .arg(classpath)
-                .arg("--own-jars-file")
-                .arg(&own_jars_file)
-                .arg("--release")
-                .arg("11")
-                .arg("--out")
-                .arg(self.out())
-                .run_output()
-                .expect("run javadoc_extract");
-            (
-                output.status.code().unwrap_or(-1),
-                String::from_utf8_lossy(&output.stderr).into_owned(),
-            )
-        }
-
-        fn source(&self, name: &str, text: &str) -> PathBuf {
-            dx_test_scratch::write(&self.dir, name, text).unwrap();
-            self.dir.join(name)
-        }
-    }
 
     #[test]
     fn the_shapes_shard_maps_every_public_symbol() {
@@ -305,7 +219,7 @@ mod tests {
 
     #[test]
     fn the_adapter_documents_the_fixture_sources() {
-        let driver = Driver::new("java-ok");
+        let driver = Driver::new("java-ok", "DX_JAVADOC_EXTRACT");
         let circle = dx_testing::env_file("DX_CIRCLE_JAVA");
         let shape = dx_testing::env_file("DX_SHAPE_JAVA");
         let manifest = driver.manifest(&[circle, shape]);
@@ -316,12 +230,11 @@ mod tests {
             json.contains("\"qualified\":\"dx.fixture.shapes.Circle\""),
             "{json}"
         );
-        assert!(driver.root.exists());
     }
 
     #[test]
     fn the_adapter_fails_on_a_type_error_and_writes_nothing() {
-        let driver = Driver::new("java-broken");
+        let driver = Driver::new("java-broken", "DX_JAVADOC_EXTRACT");
         let source = driver.source(
         "Broken.java",
         "package broken;\n\n/** Broken. */\npublic class Broken {\n  /** Bad. */\n  public Missing value() {\n    return null;\n  }\n}\n",
@@ -334,7 +247,7 @@ mod tests {
 
     #[test]
     fn the_adapter_drops_the_library_own_jars_from_the_classpath() {
-        let driver = Driver::new("java-own");
+        let driver = Driver::new("java-own", "DX_JAVADOC_EXTRACT");
         let manifest = driver.manifest(&[dx_testing::env_file("DX_SHAPE_JAVA")]);
         let (code, stderr) =
             driver.run_owning(&manifest, &driver.classpath(&["own.jar"]), &["own.jar"]);
@@ -344,8 +257,8 @@ mod tests {
 
     #[test]
     fn the_adapter_fails_on_a_missing_source_or_classpath_jar() {
-        let driver = Driver::new("java-missing");
-        let nope = driver.dir.join("Nope.java");
+        let driver = Driver::new("java-missing", "DX_JAVADOC_EXTRACT");
+        let nope = driver.dir().join("Nope.java");
         let (code, stderr) = driver.run(&driver.manifest(&[nope]), &driver.classpath(&[]));
         assert_eq!(code, 1i32, "{stderr}");
         assert!(stderr.contains("missing source"), "{stderr}");
@@ -382,12 +295,12 @@ mod tests {
 
     #[test]
     fn an_empty_public_api_fails_in_the_converter() {
-        let driver = Driver::new("java-empty");
+        let driver = Driver::new("java-empty", "DX_JAVADOC_EXTRACT");
         let source = driver.source("Hidden.java", "package hidden;\n\nclass Hidden {}\n");
         let manifest = driver.manifest(&[source]);
         let (code, stderr) = driver.run(&manifest, &driver.classpath(&[]));
         assert_eq!(code, 0i32, "{stderr}");
-        let shard = driver.dir.join("out.ir.pb");
+        let shard = driver.dir().join("out.ir.pb");
         let (convert_code, convert_stderr) = convert(&driver.out(), &manifest, &shard);
         assert_eq!(convert_code, 1i32, "{convert_stderr}");
         assert!(
@@ -399,17 +312,17 @@ mod tests {
 
     #[test]
     fn the_converter_rejects_bad_records() {
-        let driver = Driver::new("java-convert");
+        let driver = Driver::new("java-convert", "DX_JAVADOC_EXTRACT");
         let json =
             fs::read_to_string(dx_testing::env_file("DX_SHAPES_JSON")).expect("adapter json");
         assert!(json.starts_with("{\"format\":1,"), "{json}");
-        let manifest = driver.dir.join("fixture.tsv");
+        let manifest = driver.dir().join("fixture.tsv");
         fs::write(
         &manifest,
         format!("{CIRCLE}\t{CIRCLE}\t0\ntools/docs/jvm/fixture/java/dx/fixture/shapes/Shape.java\ttools/docs/jvm/fixture/java/dx/fixture/shapes/Shape.java\t0\ntools/docs/jvm/fixture/java/dx/fixture/shapes/package-info.java\ttools/docs/jvm/fixture/java/dx/fixture/shapes/package-info.java\t0\n"),
     )
     .expect("write the manifest");
-        let out = driver.dir.join("shard.ir.pb");
+        let out = driver.dir().join("shard.ir.pb");
         for (name, text, needle) in [
             (
                 "new.json",
@@ -429,14 +342,14 @@ mod tests {
                 "not in the srcs manifest",
             ),
         ] {
-            fs::write(driver.dir.join(name), text).expect("write");
-            let (code, stderr) = convert(&driver.dir.join(name), &manifest, &out);
+            fs::write(driver.dir().join(name), text).expect("write");
+            let (code, stderr) = convert(&driver.dir().join(name), &manifest, &out);
             assert_eq!(code, 1i32, "{stderr}");
             assert!(stderr.contains(needle), "{stderr}");
             assert!(!out.exists());
         }
-        fs::write(driver.dir.join("ok.json"), &json).expect("write");
-        let (code, stderr) = convert(&driver.dir.join("ok.json"), &manifest, &out);
+        fs::write(driver.dir().join("ok.json"), &json).expect("write");
+        let (code, stderr) = convert(&driver.dir().join("ok.json"), &manifest, &out);
         assert_eq!(code, 0i32, "{stderr}");
         assert_eq!(
             fs::read(&out).expect("shard"),

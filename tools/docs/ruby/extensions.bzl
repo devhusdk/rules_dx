@@ -2,6 +2,8 @@
 
 load(":repos.bzl", "yard_repo")
 
+visibility("private")
+
 _REPOSITORY_NAME = "dx_yard"
 
 def _yard_impl(module_ctx):

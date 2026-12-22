@@ -2,7 +2,7 @@
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("//asciidoc:defs.bzl", "asciidoc_library")
 load("//core:failure_test.bzl", "failure_test")
-load(":defs_tests.bzl", "owns_asciidoc_class_test")
+load("//core/tests:direct_sources.bzl", "dx_direct_sources_test")
 
 asciidoc_library(
     name = "docs",
@@ -12,9 +12,12 @@ asciidoc_library(
     ],
 )
 
-owns_asciidoc_class_test(
+dx_direct_sources_test(
     name = "owns_asciidoc_class_test",
-    size = "small",
+    expected = {"asciidoc": [
+        "guide.asciidoc",
+        "index.adoc",
+    ]},
     target_under_test = ":docs",
 )
 
@@ -35,7 +38,6 @@ real_source_target(
     testonly = True,
     starlark_srcs = [
         "BUILD.bazel",
-        "defs_tests.bzl",
     ],
     tags = ["corpus"],
 )

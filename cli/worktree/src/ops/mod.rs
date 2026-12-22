@@ -11,6 +11,7 @@ mod sweep;
 mod trash;
 
 use super::WorktreeError;
+use super::git;
 
 use super::host::{Download, OutputBase, Server};
 
@@ -68,11 +69,19 @@ impl State {
     }
 }
 
-#[derive(Clone)]
 enum Start {
-    Create(String),
-    Local,
-    Remote,
+    Create(git::Base),
+    Local(String),
+    Remote(String),
+}
+
+impl Start {
+    fn commit(&self) -> &str {
+        match self {
+            Self::Create(base) => &base.commit,
+            Self::Local(commit) | Self::Remote(commit) => commit,
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

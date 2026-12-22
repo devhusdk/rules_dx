@@ -310,7 +310,7 @@ fn hex_publish(env: &Env, files: &[PathBuf], package_name: &str, version: &str, 
     };
     let Some(program) = which_on_path(env, tool) else {
         stderr_line(format_args!(
-            "hex_deploy: {tool} not found on PATH; refusing"
+            "hex_deploy: '{tool}' CLI not found on PATH; install it, or run dx deploy without --apply to only stage the files"
         ));
         return 1;
     };

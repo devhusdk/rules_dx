@@ -6,6 +6,8 @@ load("//elixir/private/toolchain:repos.bzl", "CREDO_REWRITES", "DROPPED_PATHS", 
 load("//elixir/private/tools:launcher.bzl", "MIX_FORMAT_ENV", "elixir_descriptor")
 load("//erlang/private/toolchain:pins.bzl", "OTP_VERSION")
 
+visibility("private")
+
 _BAT_SOURCE = """if x (
   echo "%ERTS_BIN%erl.exe" %ELIXIR_ERL_OPTIONS% %*
 ) else (

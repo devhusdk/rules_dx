@@ -11,6 +11,7 @@ use crate::own;
 use crate::pin;
 use crate::protocol::{self, LaunchError, Platform, Route, VersionSource};
 use dx_error::stdio;
+use dx_families::DX;
 use dx_path::host::Os;
 use dx_path::state::{quality_set_option, quality_set_path, read_quality_set};
 use dx_process::rc::{self, BazelRcPolicy};
@@ -20,8 +21,6 @@ use std::env;
 use std::io;
 use std::io::ErrorKind;
 use std::process::Command;
-
-const DX: &str = "@rules_dx//:dx";
 
 pub(crate) enum Launch {
     Bazel { own: bool },

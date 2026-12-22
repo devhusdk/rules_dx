@@ -1,3 +1,4 @@
+use core::ffi::CStr;
 use core::fmt::{self, Display, Formatter};
 use std::env::consts::{ARCH, OS};
 use std::ffi::OsString;
@@ -5,9 +6,10 @@ use std::fs;
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 
+use dx_families::DX;
 use dx_host_env::{Arch, home_for, home_var, host_arch};
+use dx_os_sys::host::sysctl_flag;
 use dx_path::host::Os;
-use dx_process_core::host;
 
 pub(crate) const DEFAULT_RELEASE_BASE: &str =
     "https://github.com/devhusdk/rules_dx/releases/download";
@@ -214,7 +216,7 @@ pub fn platform(os: &str, arch: &str) -> Option<Platform> {
 
 pub(crate) fn unsupported_platform(version: &str, os: &str, arch: &str) -> LaunchError {
     LaunchError::failure(format!(
-        "no dx {version} binary for {os} {arch}; supported: {SUPPORTED}; use bazel run @rules_dx//:dx -- ..."
+        "no dx {version} binary for {os} {arch}; supported: {SUPPORTED}; use bazel run {DX} -- ..."
     ))
 }
 
@@ -223,12 +225,12 @@ pub(crate) fn unsupported_platform(version: &str, os: &str, arch: &str) -> Launc
 pub fn effective_arch(
     os: &'static str,
     arch: &'static str,
-    sysctl: &dyn Fn(&str) -> Option<String>,
+    sysctl_flag: &dyn Fn(&CStr) -> bool,
 ) -> &'static str {
     let Some(host_os) = Os::parse(os) else {
         return arch;
     };
-    if arch == "x86_64" && host_arch(host_os, Arch::X86_64, sysctl) == Arch::Arm64 {
+    if arch == "x86_64" && host_arch(host_os, Arch::X86_64, sysctl_flag) == Arch::Arm64 {
         "aarch64"
     } else {
         arch
@@ -239,7 +241,7 @@ pub fn effective_arch(
 #[must_use]
 pub fn host_platform() -> (&'static str, &'static str) {
     let (os, arch) = (OS, ARCH);
-    (os, effective_arch(os, arch, &host::read_sysctl))
+    (os, effective_arch(os, arch, &sysctl_flag))
 }
 
 #[inline]

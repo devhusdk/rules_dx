@@ -52,6 +52,13 @@ where
     lookup::join_around(front, &ambient, []).expect("join PATH")
 }
 
+#[cfg(unix)]
+#[must_use]
+#[inline]
+pub fn path_with_system_tools(fakes: &Path) -> OsString {
+    path_value([fakes, Path::new("/usr/bin"), Path::new("/bin")])
+}
+
 #[must_use]
 #[track_caller]
 #[inline]
@@ -101,6 +108,8 @@ pub fn hermetic_vars(scratch: &Path) -> Vec<(&'static str, PathBuf)> {
         ("DX_CACHE_DIR", scratch.to_path_buf()),
         ("GIT_CONFIG_NOSYSTEM", PathBuf::from("1")),
         ("GIT_CONFIG_GLOBAL", scratch.join(".gitconfig-none")),
+        // Why: without it dx on Windows downloads and unpacks PortableGit into the empty cache.
+        ("BAZEL_SH", PathBuf::from("bash")),
     ];
     vars.extend(
         pinned_vars()

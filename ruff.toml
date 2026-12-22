@@ -1,5 +1,5 @@
 # Own-tree Ruff policy on the dx base; core/quality/testdata/ruff.toml mirrors it.
-extend = ".dx/config/ruff/base.toml"
+extend = "core/quality/configs/ruff/config.toml"
 target-version = "py312"
 
 [lint]

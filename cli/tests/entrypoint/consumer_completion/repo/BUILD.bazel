@@ -69,10 +69,10 @@ complete_words() {
 (cd "$$start" && complete_words "$$out/completion_env.txt" dx build --workspace "$$other" "")
 (cd "$$start" && export PROCESS_PROBE_CALL_EXIT=1 && complete_words "$$out/completion_failed_query.txt" dx build --workspace "$$ws" "//pkg:")
 """,
-    tools = ["@rules_dx//tools/testing/process_probe"],
     target_compatible_with = select({
         "@rules_dx//core/exec:native": [],
         "//conditions:default": ["@platforms//:incompatible"],
     }),
+    tools = ["@rules_dx//tools/testing/process_probe"],
     visibility = ["//visibility:public"],
 )

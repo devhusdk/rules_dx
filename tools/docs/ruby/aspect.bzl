@@ -6,6 +6,8 @@ load("//tools/docs:shard_files.bzl", "docs_shard_files_rule")
 load("//tools/docs/ir:shard.bzl", "DocsShardInfo", "docs_shard_groups")
 load("//tools/docs/ruby:defs.bzl", "ruby_shard_action")
 
+visibility(["//core/quality/testdata", "//tools/docs/ruby/fixture"])
+
 _RUBY_TOOLCHAIN = "@rules_ruby//ruby:toolchain_type"
 
 def _ruby_docs_shard(target, ctx):

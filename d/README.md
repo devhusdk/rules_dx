@@ -1,19 +1,7 @@
 # D
 
 This directory helps you build, run and test D code with rules_dx.
-
-Load its rules in a `BUILD.bazel` file, the file that declares what Bazel
-builds, from `@rules_dx//d:defs.bzl`.
-`extensions.bzl` holds the module extension: the part you call from
-`MODULE.bazel` to set up toolchains and dependencies.
-The tests live in `tests/`. The [D page](https://devhusdk.github.io/rules_dx/docs/languages/d.html) shows
-setup, every rule and the tools dx runs.
-
-Run the D tests from a rules_dx checkout:
-
-```sh
-dx test //d/...
-```
+The [D page](https://devhusdk.github.io/rules_dx/docs/languages/d.html) shows setup, every rule and the tools dx runs.
 
 ## Dependencies
 
@@ -21,15 +9,12 @@ dx test //d/...
 
 List your dependencies in `dub.json`. Then:
 
-1. Run `dx update --apply`. It resolves exact versions from the
-   `code.dlang.org` API, downloads each archive and writes `dub.lock.json`
-   and the state file `dub.selections.json`. Packages that did not change
-   are kept without a download.
-2. Run `dx generate --apply`. With `dub.lock.json` beside the root
-   `dub.json`, it adds the `dub.lock` stanza for the `@dub` hub to
-   `MODULE.bazel`. A hub is one Bazel repository that holds a target for
-   every locked package.
-3. Put the package in the `deps` of a `d_library`, `d_binary` or `d_test`,
+1. Run `dx generate --apply`. It resolves exact versions from the
+   `code.dlang.org` API and writes `dub.lock.json` and `dub.selections.json`
+   beside `dub.json`. For a `dub.json` at the root it also adds the `@dub`
+   hub to `MODULE.bazel`. A hub is one Bazel repository that holds a target
+   for every locked package.
+2. Put the package in the `deps` of a `d_library`, `d_binary` or `d_test`,
    as `@dub//<name>`, for example `@dub//silly`.
 
 How each package builds:
@@ -55,13 +40,12 @@ Next to a `dub.json`:
   different root.
 - With `"targetType": "executable"`, the package of the root that defines
   `main` becomes a `d_binary`.
-- An import resolves to `@dub//<package>` when its first segment names a
-  dependency in `dub.json` (with `-` read as `_`) and `dub.selections.json`
-  pins it.
+- An import resolves to the `@dub//<package>` that provides it in
+  `dub.lock.json`.
 
 Two directives change resolution. Put them in a BUILD file:
 
-- `# gazelle:dx_external dub dub.json <repo>` names the hub something other
+- `# gazelle:dx_external dub dub.lock.json <repo>` names the hub something other
   than `dub`, for example `dub_packages`.
 - `# gazelle:resolve d <module> <label>` overrides one import.
 
@@ -89,6 +73,14 @@ d_binary(
 ```
 
 Packages from the `@dub` hub keep their warnings as warnings.
+
+`dscanner` and `typos` lint D by default. To typecheck with the D compiler,
+turn on `ldc` in `dx.toml`:
+
+```toml
+[families.d]
+typecheck = ["+ldc"]
+```
 
 `dx format` has no D formatter.
 

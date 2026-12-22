@@ -51,7 +51,6 @@ pub fn report(argv: &[String]) -> Vec<String> {
     vec![
         format!("argv={argv:?}"),
         format!("declared={}", env_or_unset("DX_WASI_DECLARED")),
-        format!("wrapped={}", env_or_unset("DX_WASI_WRAPPED")),
         format!("hostile={hostile}"),
         format!("data={}", read_or_no_access("/data/input.txt")),
         format!("probe={}", read_or_no_access(&probe)),

@@ -17,9 +17,7 @@ import org.jetbrains.dokka.model.TypeParameter
 import org.jetbrains.dokka.model.UnresolvedBound
 import org.jetbrains.dokka.model.Void
 
-/** Prints Dokka types as Kotlin source text and finds the ones Dokka could not resolve. */
 internal object Types {
-    /** Prints a type with simple names. */
     fun text(projection: Projection): String =
         when (projection) {
             is GenericTypeConstructor -> named(projection.dri.classNames, projection.projections)
@@ -45,7 +43,6 @@ internal object Types {
             else -> error("unsupported type ${projection::class}")
         }
 
-    /** Returns the name of the first unresolved type inside [projection], or null. */
     fun unresolved(projection: Projection?): String? =
         when (projection) {
             null -> null

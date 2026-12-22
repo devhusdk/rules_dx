@@ -183,8 +183,16 @@ fn a_startup_failure_names_its_code_and_next_step_in_text_and_json() {
     let missing = text(&root.join("no-such-dir"));
     let below_a_file = text(&root.join("MODULE.bazel").join("profiles"));
     let unreadable = text(&unreadable);
+    let broken_include = root.join("broken-include");
+    fs::create_dir_all(broken_include.join("dx.MODULE.bazel")).expect("a directory as the include");
+    fs::write(
+        broken_include.join("MODULE.bazel"),
+        "include(\"//:dx.MODULE.bazel\")\n",
+    )
+    .expect("a module file that includes a directory");
+    let broken_include = text(&broken_include);
     let temp = ["TMPDIR", "TMP", "TEMP"].map(|name| (name, missing.as_str()));
-    let cases: [FailingStart<'_>; 5] = [
+    let cases: [FailingStart<'_>; 6] = [
         (
             "unresolved_workspace",
             &["status", "--workspace", &missing],
@@ -193,6 +201,11 @@ fn a_startup_failure_names_its_code_and_next_step_in_text_and_json() {
         (
             "unreadable_workspace",
             &["status", "--workspace", &unreadable],
+            &[],
+        ),
+        (
+            "unreadable_workspace",
+            &["status", "--workspace", &broken_include],
             &[],
         ),
         ("unwritable_temporary_directory", &["status"], &temp),

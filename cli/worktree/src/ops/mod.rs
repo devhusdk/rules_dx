@@ -12,6 +12,7 @@ mod trash;
 
 use super::WorktreeError;
 use super::git;
+use dx_error::notice::NoticeCode;
 
 use super::host::{Download, OutputBase, Server};
 
@@ -139,14 +140,14 @@ impl Added {
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct Warning {
-    pub code: &'static str,
+    pub code: NoticeCode,
     pub message: String,
 }
 
 impl Warning {
     #[must_use]
     #[inline]
-    pub const fn new(code: &'static str, message: String) -> Self {
+    pub const fn new(code: NoticeCode, message: String) -> Self {
         Self { code, message }
     }
 }

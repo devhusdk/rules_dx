@@ -6,4 +6,6 @@
 // root `"type": "module"` package.json.
 import { hello } from "./hello.js";
 
-console.log(hello("world"));
+declare const process: { stdout: { write: (text: string) => void } };
+
+process.stdout.write(`${hello("world")}\n`);

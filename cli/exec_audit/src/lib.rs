@@ -22,6 +22,7 @@ mod audit_uncovered;
 
 pub use audit_error::AuditError;
 pub use audit_locks::resolve_configured_audit_sets;
+pub use audit_reports::audit_clean_code;
 pub use audit_secrets::{SecretsScan, excluded_dirs, run_secrets};
 pub use audit_thresholds::{load_license_policy, tier_for_roots};
 

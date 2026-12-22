@@ -1,8 +1,9 @@
 use crate::dependency_sets::{self, DependencySetsError, Registry};
 use crate::families::detected_families;
-use alloc::collections::BTreeMap;
+use alloc::collections::{BTreeMap, BTreeSet};
 use alloc::sync::Arc;
 use core::fmt;
+use dx_atomic_fs::path_io::if_exists;
 use dx_generate::{ShippedConfigs, SyncError, SyncReport};
 use dx_path::state;
 use dx_process_core::capture;
@@ -206,6 +207,12 @@ impl SourceTree {
         listing
     }
 
+    pub(crate) fn tracked(&self) -> Option<BTreeSet<String>> {
+        self.run_ls_files(capture::git_isolated(&self.root), &["--cached"])
+            .map(|listed| paths(&listed).collect())
+            .or_else(|| outside_repository(&self.root).then(BTreeSet::new))
+    }
+
     fn held(&self) -> MutexGuard<'_, Held> {
         self.held.lock().unwrap_or_else(PoisonError::into_inner)
     }
@@ -254,6 +261,10 @@ impl SourceTree {
         {
             let _ceiling = git.env("GIT_CEILING_DIRECTORIES", parent);
         }
+        self.run_ls_files(git, which)
+    }
+
+    fn run_ls_files(&self, mut git: Command, which: &[&str]) -> Option<Vec<u8>> {
         (self.configure)(&mut git);
         let out = capture::run_checked(
             git.args(["ls-files", "-z"]).args(which),
@@ -262,6 +273,13 @@ impl SourceTree {
         .ok()?;
         Some(out.stdout)
     }
+}
+
+fn outside_repository(root: &Path) -> bool {
+    root.canonicalize().is_ok_and(|dir| {
+        dir.ancestors()
+            .all(|above| matches!(if_exists(above.join(".git").symlink_metadata()), Ok(None)))
+    })
 }
 
 fn paths(listed: &[u8]) -> impl Iterator<Item = String> {

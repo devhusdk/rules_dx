@@ -29,16 +29,16 @@ def label_text(value):
     """Returns a label or None as a string."""
     return "" if value == None else str(value)
 
-def library_archives(kind, library):
+def library_archives(kind, target):
     """Returns the static archives a library target links, failing when it links none."""
     found = []
-    for linker_input in library[CcInfo].linking_context.linker_inputs.to_list():
+    for linker_input in target[CcInfo].linking_context.linker_inputs.to_list():
         for library in linker_input.libraries:
             archive = library.static_library or library.pic_static_library
             if archive != None:
                 found.append(archive)
     if len(found) == 0:
-        fail("{}: library {} links no static archive; pass a Rust static library".format(kind, display(library.label)))
+        fail("{}: library {} links no static archive; pass a Rust static library".format(kind, display(target.label)))
     return found
 
 def framework_binaries(cc_info):

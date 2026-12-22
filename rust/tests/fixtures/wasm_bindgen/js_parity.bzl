@@ -82,11 +82,6 @@ def wasm_js_parity_tests(name, subjects):
             "field transitive.complete=True",
             "field types.match_bindgen=True",
             "field wasm.in_files=True",
-            "aspect_field aspect_seen=True",
-            "aspect_field field_count=6",
-            "aspect_field has_subject=True",
-            "aspect_field subject_label=" + package + ":" + subject,
-            "aspect_field transitive_count=0",
         ]))
     starlark_test(
         name = name,

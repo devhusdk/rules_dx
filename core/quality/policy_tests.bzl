@@ -94,10 +94,6 @@ field family.python.audit=
 field family.python.format=
 field family.python.lint=lint-a
 field family.python.typecheck=
-aspect_field aspect_seen=True
-aspect_field has_subject=True
-aspect_field subject_label=//core/quality/tests:disable_policy_under_test
-aspect_field transitive_count=0
 subject //core/quality/tests:extends_policy_under_test
 field disabled.python.audit=False
 field disabled.python.format=False
@@ -115,10 +111,6 @@ field family.rust.audit=
 field family.rust.format=fmt-a
 field family.rust.lint=lint-a,lint-b
 field family.rust.typecheck=
-aspect_field aspect_seen=True
-aspect_field has_subject=True
-aspect_field subject_label=//core/quality/tests:extends_policy_under_test
-aspect_field transitive_count=0
 subject //core/quality/tests:override_policy_under_test
 field disabled.python.audit=False
 field disabled.python.format=False
@@ -136,10 +128,6 @@ field family.rust.audit=
 field family.rust.format=fmt-a
 field family.rust.lint=lint-a,lint-b
 field family.rust.typecheck=
-aspect_field aspect_seen=True
-aspect_field has_subject=True
-aspect_field subject_label=//core/quality/tests:override_policy_under_test
-aspect_field transitive_count=0
 subject //core/quality/tests:policy_under_test
 field disabled.python.audit=False
 field disabled.python.format=False
@@ -156,11 +144,7 @@ field family.python.typecheck=
 field family.rust.audit=
 field family.rust.format=fmt-a
 field family.rust.lint=lint-a,lint-b
-field family.rust.typecheck=
-aspect_field aspect_seen=True
-aspect_field has_subject=True
-aspect_field subject_label=//core/quality/tests:policy_under_test
-aspect_field transitive_count=0"""
+field family.rust.typecheck="""
 
 def policy_analysis_tests(name):
     starlark_test(
@@ -173,7 +157,6 @@ def policy_analysis_tests(name):
             ":disable_policy_under_test",
         ],
         expected_observations = EXPECTED_POLICY_OBSERVATIONS,
-        ignored_observations = ["aspect_field field_count="],
     )
 
 _PROFILE_CONFIG_FIELDS = {
@@ -194,10 +177,6 @@ field family.python.audit=
 field family.python.format=
 field family.python.lint=lint-a
 field family.python.typecheck=
-aspect_field aspect_seen=True
-aspect_field has_subject=True
-aspect_field subject_label=//core/quality/tests:generated_policy_under_test
-aspect_field transitive_count=0
 subject //core/quality/tests:merged_generated_policy_under_test
 field disabled.python.audit=False
 field disabled.python.format=False
@@ -214,11 +193,7 @@ field family.python.typecheck=
 field family.rust.audit=
 field family.rust.format=rustfmt
 field family.rust.lint=clippy,typos
-field family.rust.typecheck=rustc
-aspect_field aspect_seen=True
-aspect_field has_subject=True
-aspect_field subject_label=//core/quality/tests:merged_generated_policy_under_test
-aspect_field transitive_count=0"""
+field family.rust.typecheck=rustc"""
 
 def policy_profile_analysis_tests(name):
     starlark_test(
@@ -229,5 +204,4 @@ def policy_profile_analysis_tests(name):
             ":merged_generated_policy_under_test",
         ],
         expected_observations = EXPECTED_PROFILE_OBSERVATIONS,
-        ignored_observations = ["aspect_field field_count="],
     )

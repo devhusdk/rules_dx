@@ -377,11 +377,6 @@ impl Resolver for Ruby<'_> {
             packages: packages.into_values().collect(),
         })
     }
-
-    #[inline]
-    fn sources(&self) -> Vec<String> {
-        Vec::new()
-    }
 }
 
 impl Version {

@@ -49,11 +49,6 @@ impl Resolver for Powershell {
             packages,
         })
     }
-
-    #[inline]
-    fn sources(&self) -> Vec<String> {
-        Vec::new()
-    }
 }
 
 #[inline]

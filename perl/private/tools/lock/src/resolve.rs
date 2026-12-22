@@ -41,11 +41,6 @@ impl Resolver for Cpan {
             packages,
         })
     }
-
-    #[inline]
-    fn sources(&self) -> Vec<String> {
-        Vec::new()
-    }
 }
 
 #[inline]

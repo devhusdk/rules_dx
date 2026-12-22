@@ -351,11 +351,6 @@ impl Resolver for Php<'_> {
             packages,
         })
     }
-
-    #[inline]
-    fn sources(&self) -> Vec<String> {
-        Vec::new()
-    }
 }
 
 fn atom(text: &str) -> Result<Vec<Comparator>, String> {

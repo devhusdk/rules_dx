@@ -303,10 +303,6 @@ impl Resolver for Lua<'_> {
             packages: chosen.into_values().collect(),
         })
     }
-
-    fn sources(&self) -> Vec<String> {
-        Vec::new()
-    }
 }
 
 fn parse_need(raw: &str) -> Result<Need, String> {

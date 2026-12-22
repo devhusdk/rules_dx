@@ -6,6 +6,7 @@ load("//cc/private/toolchain:pins.bzl", "CC_COMPILER_VERSIONS")
 load("//core/modules:platforms.bzl", "GLIBC_FLOOR")
 load("//core/quality:adapters.bzl", "NOT_APPLICABLE", "REAL_ADAPTERS", "REAL_CLASS_TO_FAMILY", "family_tools")
 load("//core/quality:support.bzl", "SUPPORT_RECORDS")
+load("//tools/docs/languages:pages.bzl", "LANGUAGE_TITLES")
 load("//tools/testing/conformance:defs.bzl", "ConformanceManifestInfo")
 load(":languages.bzl", "API_COMPAT_TOOLS", "BENCH", "COMPILER_BLOCKERS", "COMPILER_PLATFORM_PROBES", "COMPILER_PROBES", "DEAD_CODE", "DEPENDENCIES", "DOC_TOOLS", "FUZZ", "LANGUAGES", "LIMITED_RULES", "NOT_LANGUAGES", "PLATFORMS", "PLATFORM_NOT_APPLICABLE", "ROWS", "SECTIONS", "TARGET_PLATFORMS", "UNSUPPORTED_HOSTS")
 
@@ -184,6 +185,7 @@ def support_matrix_facts_dict():
                 "families": row.get("families", [row["name"]]),
                 "identity": _identity(row),
                 "name": row["name"],
+                "page": "languages/%s.md" % row["name"] if row["name"] in LANGUAGE_TITLES else None,
                 "section": row["section"],
                 "title": row["title"],
                 "workflows": row.get("workflows", []),

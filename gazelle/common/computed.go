@@ -33,14 +33,22 @@ func IsSelect(call *build.CallExpr) bool { return callsNamed(call, "select", "wi
 
 func ExprSources(file *rule.File, expr build.Expr) []string {
 	var out []string
+	for _, item := range ExprStrings(file, expr) {
+		out = append(out, item.Value)
+	}
+	return out
+}
+
+func ExprStrings(file *rule.File, expr build.Expr) []*build.StringExpr {
+	var out []*build.StringExpr
 	add := func(exprs ...build.Expr) {
 		for _, x := range exprs {
-			out = append(out, ExprSources(file, x)...)
+			out = append(out, ExprStrings(file, x)...)
 		}
 	}
 	switch e := expr.(type) {
 	case *build.StringExpr:
-		return []string{e.Value}
+		return []*build.StringExpr{e}
 	case *build.ListExpr:
 		add(e.List...)
 	case *build.ParenExpr:
@@ -53,7 +61,10 @@ func ExprSources(file *rule.File, expr build.Expr) []string {
 		}
 	case *build.CallExpr:
 		if callsNamed(e, "glob") {
-			return globSources(file, e)
+			for _, src := range globSources(file, e) {
+				out = append(out, &build.StringExpr{Value: src})
+			}
+			return out
 		}
 		for _, arg := range e.List {
 			if _, keyword := arg.(*build.AssignExpr); !keyword {
@@ -162,12 +173,12 @@ func splitSelects(expr build.Expr) (list *build.ListExpr, selects []build.Expr, 
 }
 
 type selectKeeper struct {
-	pkg       string
+	from      label.Label
 	generated build.Expr
 }
 
-func KeepSelects(pkg string, items []string) rule.Merger {
-	return selectKeeper{pkg: pkg, generated: rule.ExprFromValue(items)}
+func KeepSelects(from label.Label, items []string) rule.Merger {
+	return selectKeeper{from: from, generated: rule.ExprFromValue(items)}
 }
 
 func (k selectKeeper) BzlExpr() build.Expr { return k.generated }
@@ -178,22 +189,15 @@ func (k selectKeeper) Merge(old build.Expr) build.Expr {
 	if !literal || !ok {
 		return old
 	}
-	absolute := func(value string) string {
-		if l, err := label.Parse(value); err == nil {
-			return l.Abs("", k.pkg).String()
-		}
-		return value
-	}
-	gated := make(map[string]bool)
-	for _, sel := range selects {
-		for _, value := range ExprSources(nil, sel) {
-			gated[absolute(value)] = true
-		}
-	}
+	gated := ExprLabels(k.from, selects...)
+	written := NewWrittenLabels(k.from, ListStrings(list))
 	plain := &build.ListExpr{ForceMultiLine: generated.ForceMultiLine}
 	for _, item := range generated.List {
-		if s, ok := item.(*build.StringExpr); !ok || !gated[absolute(s.Value)] {
+		s, ok := item.(*build.StringExpr)
+		if !ok {
 			plain.List = append(plain.List, item)
+		} else if !gated[CanonicalLabel(k.from, s.Value)] {
+			plain.List = append(plain.List, written.Item(s.Value))
 		}
 	}
 	var out build.Expr
@@ -213,6 +217,14 @@ func Plus(x, y build.Expr) build.Expr {
 	return &build.BinaryExpr{X: x, Op: "+", Y: y}
 }
 
+func keepWrittenDeps(args language.GenerateArgs, gen []*rule.Rule) {
+	for _, r := range gen {
+		if deps, ok := r.Attr("deps").(*build.ListExpr); ok {
+			r.SetAttr("deps", selectKeeper{from: label.New(args.Config.RepoName, args.Rel, r.Name()), generated: deps})
+		}
+	}
+}
+
 func markComputed(args language.GenerateArgs, kinds map[string]rule.KindInfo, gen []*rule.Rule) {
 	for r, old := range regenerated(args.File, gen) {
 		computed := make(map[string]build.Expr)
@@ -227,12 +239,12 @@ func markComputed(args language.GenerateArgs, kinds map[string]rule.KindInfo, ge
 		}
 		if len(computed) > 0 {
 			r.SetPrivateAttr(computedKey, computed)
-			KeepComputed(r, args.Rel)
+			KeepComputed(r, label.New(args.Config.RepoName, args.Rel, r.Name()))
 		}
 	}
 }
 
-func KeepComputed(r *rule.Rule, pkg string) {
+func KeepComputed(r *rule.Rule, from label.Label) {
 	computed, _ := r.PrivateAttr(computedKey).(map[string]build.Expr)
 	for attr, old := range computed {
 		generated := r.Attr(attr)
@@ -243,6 +255,6 @@ func KeepComputed(r *rule.Rule, pkg string) {
 		default:
 			generated = old
 		}
-		r.SetAttr(attr, selectKeeper{pkg: pkg, generated: generated})
+		r.SetAttr(attr, selectKeeper{from: from, generated: generated})
 	}
 }

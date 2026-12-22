@@ -20,15 +20,7 @@ func IntegrationTestName(stem string) string {
 }
 
 func isSiblingLabel(c *config.Config, pkg, value, name string) bool {
-	target, err := label.Parse(value)
-	if err != nil {
-		return false
-	}
-	if target.Repo == "@" || target.Repo == c.RepoName {
-		target.Repo = ""
-	}
-	target = target.Abs("", pkg)
-	return target.Repo == "" && target.Pkg == pkg && target.Name == name
+	return common.CanonicalLabel(label.New(c.RepoName, pkg, ""), value) == label.New("", pkg, name)
 }
 
 func separateTestNames(c *config.Config, file *rule.File, gen []*rule.Rule) {

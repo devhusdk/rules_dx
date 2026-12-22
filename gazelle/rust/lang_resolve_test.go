@@ -1487,10 +1487,109 @@ func TestCargoDepsMergeKeepsHandGatedSelects(t *testing.T) {
 	}
 }
 
+func TestDepsMergeMatchesWrittenLabels(t *testing.T) {
+	const (
+		written = "[\n    # Needed at run time.\n    \"//c/d:d\",\n    \"@//a/b:x\",  # keep\n]"
+		gated   = `select({"@platforms//os:linux": ["@@//c/d:d"], "//conditions:default": []})`
+	)
+	from := label.New("workspace", "a/b", "t")
+	policy := cargoDeps{from: from}
+	concat := depsConcatExpr{extra: []string{"//c/d", ":x"}, policy: policy}
+	platform := depsConcatExpr{extra: []string{":x"}, platform: map[string][]string{"@platforms//os:linux": {"//c/d"}}, policy: policy}
+	list := common.KeepSelects(from, []string{"//c/d", ":x"})
+	for _, tc := range []struct {
+		name string
+		src  rule.Merger
+		hand string
+		want string
+	}{
+		{"concat bare and full", concat, `["x", "//c/d:d"]`, `["//c/d:d", "x"]`},
+		{"concat main repository", concat, `["@//a/b:x", "@@//c/d"]`, `["@//a/b:x", "@@//c/d"]`},
+		{"concat module name", concat, `["@workspace//a/b:x", "@workspace//c/d"]`, `["@workspace//a/b:x", "@workspace//c/d"]`},
+		{"concat comments", concat, written, written},
+		{"concat written twice", concat, `[":x", "x", "//c/d", "//c/d:d", "//e", "//e:e"]`, `["//c/d", "//e", ":x"]`},
+		{"concat other targets", concat, `["//x", "@c//d", "//c/d:x"]`, `["//c/d", "//c/d:x", "//x", ":x", "@c//d"]`},
+		{"concat call", concat, `all_crate_deps() + ["x"]`, `all_crate_deps() + ["//c/d", "x"]`},
+		{"concat hand select", concat, `["x"] + ` + gated, `["x"] + ` + gated},
+		{"concat hand select only", concat, gated, `[":x"] + ` + gated},
+		{"concat label in list and select", concat, `["x", "//c/d:d"] + ` + gated, `["x"] + ` + gated},
+		{"platform select", platform, `["x"] + ` + gated, `["x"] + ` + gated},
+		{"platform label in list", platform, `["x", "@@//c/d:d"]`, `["x"] + ` + gated},
+		{"list bare and full", list, `["x", "//c/d:d"]`, `["x", "//c/d:d"]`},
+		{"list comments", list, written, written},
+		{"list hand select", list, `["x"] + ` + gated, `["x"] + ` + gated},
+		{"list drops unlisted", list, `["//e", "x"]`, `["x", "//c/d"]`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			parse := func(text string) bzl.Expr {
+				file, err := bzl.ParseBuild("BUILD.bazel", []byte("x = "+text+"\n"))
+				if err != nil {
+					t.Fatal(err)
+				}
+				return file.Stmt[0].(*bzl.AssignExpr).RHS
+			}
+			format := func(e bzl.Expr) string { return strings.Join(strings.Fields(exprString(e)), " ") }
+			got := format(tc.src.Merge(parse(tc.hand)))
+			want := format(parse(tc.want))
+			loose := strings.NewReplacer("[ ", "[", ", ]", "]", "{ ", "{", ", }", "}")
+			if loose.Replace(got) != loose.Replace(want) {
+				t.Errorf("merged to %s, want %s", got, want)
+			}
+			if again := format(tc.src.Merge(tc.src.Merge(parse(tc.hand)))); again != got {
+				t.Errorf("second merge changed %s to %s", got, again)
+			}
+		})
+	}
+}
+
+func TestResolveDedupesInheritedLabels(t *testing.T) {
+	l := &rustLang{}
+	index := resolverIndex(l, struct{ pkg, name string }{"c/d", "d"}, struct{ pkg, name string }{"lib/win", "win"})
+	for _, tc := range []struct {
+		inherited string
+		want      string
+	}{
+		{"x", ":x,//c/d"},
+		{"@//a/b:x", ":x,//c/d"},
+		{"@@//a/b:x", ":x,//c/d"},
+		{"//c/d:d", ":x,//c/d"},
+		{"@@//c/d", ":x,//c/d"},
+		{"//lib/win:win", ":x,//c/d,//lib/win:win"},
+		{"@other//a/b:x", ":x,//c/d,@other//a/b:x"},
+	} {
+		cfg := fixture.ResolverConfig(t, nil)
+		cfg.Exts[languageName] = &rustConfig{}
+		r := rule.NewRule(testKind, "t")
+		l.Resolve(cfg, index, nil, r, targetImports{
+			production:    []string{"d", "win"},
+			gated:         map[string]bool{"win": true},
+			gateTarget:    map[string]string{"win": "@platforms//os:windows"},
+			siblingLib:    "x",
+			inheritedDeps: []string{tc.inherited},
+		}, label.New("", "a/b", "t"))
+		got := map[string]int{}
+		bzl.Walk(r.Attr("deps"), func(e bzl.Expr, stack []bzl.Expr) {
+			if str, ok := e.(*bzl.StringExpr); ok && !strings.Contains(str.Value, "//os:") && !strings.Contains(str.Value, "conditions") {
+				got[str.Value]++
+			}
+		})
+		want := map[string]int{"//lib/win": 1}
+		for _, dep := range strings.Split(tc.want, ",") {
+			want[dep] = 1
+		}
+		if tc.inherited == "//lib/win:win" {
+			delete(want, "//lib/win")
+		}
+		if !maps.Equal(got, want) {
+			t.Errorf("inherited %s: deps = %v, want %v", tc.inherited, got, want)
+		}
+	}
+}
+
 func TestCargoDepsMergeDedupsLocalAlias(t *testing.T) {
 	existing := rule.ExprFromValue([]string{"//cli/codegen_shard"})
-	got := exprString(depsConcatExpr{extra: []string{":codegen_shard"}, policy: cargoDeps{pkg: "cli/codegen_shard"}}.Merge(existing))
-	if got != `[":codegen_shard"]` {
-		t.Errorf("deps merge = %s, want the package-form label to collapse into the local one", got)
+	got := exprString(depsConcatExpr{extra: []string{":codegen_shard"}, policy: cargoDeps{from: label.New("", "cli/codegen_shard", "x")}}.Merge(existing))
+	if got != `["//cli/codegen_shard"]` {
+		t.Errorf("deps merge = %s, want only the written label", got)
 	}
 }

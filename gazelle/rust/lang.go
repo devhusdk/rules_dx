@@ -651,7 +651,7 @@ func inheritCrateAttrs(file *rule.File, gen []*rule.Rule) (map[*rule.Rule][]stri
 		if crate == nil || (crate.Kind() != libraryKind && crate.Kind() != binaryKind) {
 			continue
 		}
-		if labels := unmanagedDepsLabels(crate.Attr("deps"), nil); len(labels) > 0 {
+		if labels := listedLabels(crate.Attr("deps")); len(labels) > 0 {
 			deps[t] = labels
 		}
 		var old *rule.Rule

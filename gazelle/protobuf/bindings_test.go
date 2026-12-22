@@ -11,9 +11,12 @@ import (
 	"github.com/devhusdk/rules_dx/gazelle/common"
 	"github.com/devhusdk/rules_dx/gazelle/common/fixture"
 
+	"github.com/bazel-contrib/bazel-gazelle/v2/label"
+	"github.com/bazel-contrib/bazel-gazelle/v2/merger"
 	"github.com/bazel-contrib/bazel-gazelle/v2/rule"
 	"github.com/bazelbuild/bazel-gazelle/config"
 	"github.com/bazelbuild/bazel-gazelle/language"
+	"github.com/bazelbuild/bazel-gazelle/resolve"
 )
 
 func TestGoImportPath(t *testing.T) {
@@ -206,6 +209,87 @@ func TestBrokenModuleMattersOnlyWithProtos(t *testing.T) {
 			common.Errors.Reset()
 			fixture.Generate(t, NewLanguage(), tc.files, regular)
 			fixture.WantErrors(t, common.Messages(common.Errors.Take()), tc.want...)
+		})
+	}
+}
+
+func TestBindingDepsMatchWrittenLabels(t *testing.T) {
+	l := NewLanguage()
+	resolver := l.(resolve.Resolver)
+	c := fixture.ResolverConfig(t, nil)
+	c.RepoRoot, c.RepoName = t.TempDir(), "repo"
+	index := resolve.NewRuleIndex(func(*rule.Rule, string) resolve.Resolver { return resolver })
+	indexed := rule.EmptyFile("api/BUILD.bazel", "api")
+	lib := rule.NewRule(LibraryKind, "user_proto")
+	lib.SetAttr("srcs", []string{"user.proto"})
+	lib.Insert(indexed)
+	binding := rule.NewRule(csKind, "user_cs")
+	binding.SetAttr("proto", ":user_proto")
+	binding.Insert(indexed)
+	fixture.Write(t, c.RepoRoot, "api/user.proto", "")
+	for _, r := range indexed.Rules {
+		index.AddRule(c, r, indexed)
+	}
+	index.Finish()
+	for _, written := range []string{
+		`":user_cs",`,
+		`"user_cs",`,
+		`"//api:user_cs",`,
+		`"@//api:user_cs",`,
+		`"@@//api:user_cs",`,
+		`"@repo//api:user_cs",`,
+		`"@//api:user_cs",  # keep`,
+	} {
+		t.Run(written, func(t *testing.T) {
+			text := csKind + "(\n    name = \"cs\",\n    deps = [\n        \"" + csRuntime + "\",\n        " + written + "\n    ],\n)\n"
+			file, err := rule.LoadData("BUILD.bazel", "api", []byte(text))
+			if err != nil {
+				t.Fatal(err)
+			}
+			want := string(file.Format())
+			r := rule.NewRule(csKind, "cs")
+			resolver.Resolve(c, index, nil, r, common.WrapImportSet([]string{"api/user.proto"}), label.New("repo", "api", "cs"))
+			merger.MergeFile(file, nil, []*rule.Rule{r}, merger.PostResolve, l.Kinds(), nil)
+			if got := string(file.Format()); got != want {
+				t.Errorf("merged to\n%s\nwant\n%s", got, want)
+			}
+		})
+	}
+}
+
+func TestGeneratedBindingDepsMatchWrittenLabels(t *testing.T) {
+	for _, written := range []string{
+		`"api_proto",`,
+		`"@//api:api_proto",`,
+		`"@repo//api:api_proto",`,
+		`"api_proto",  # keep`,
+		`"@@//api:api_proto",  # keep`,
+	} {
+		t.Run(written, func(t *testing.T) {
+			l := NewLanguage()
+			args := fixture.Args(t, "api", map[string]string{
+				"MODULE.bazel":   "bazel_dep(name = \"rules_python\")\n",
+				"api/user.proto": "package api;\n",
+			}, []string{"user.proto"})
+			args.Config.RepoName = "repo"
+			result := l.GenerateRules(args)
+			i := slices.IndexFunc(result.Gen, func(r *rule.Rule) bool { return r.Kind() == pyKind })
+			if i < 0 {
+				t.Fatalf("no %s generated", pyKind)
+			}
+			r := result.Gen[i]
+			text := pyKind + "(\n    name = \"" + r.Name() + "\",\n    visibility = [\"//visibility:public\"],\n    deps = [\n        " + written + "\n    ],\n)\n"
+			file, err := rule.LoadData("BUILD.bazel", "api", []byte(text))
+			if err != nil {
+				t.Fatal(err)
+			}
+			want := string(file.Format())
+			merger.MergeFile(file, nil, []*rule.Rule{r}, merger.PreResolve, l.Kinds(), nil)
+			l.(resolve.Resolver).Resolve(args.Config, nil, nil, r, result.Imports[i], label.New("repo", "api", r.Name()))
+			merger.MergeFile(file, nil, []*rule.Rule{r}, merger.PostResolve, l.Kinds(), nil)
+			if got := string(file.Format()); got != want {
+				t.Errorf("merged to\n%s\nwant\n%s", got, want)
+			}
 		})
 	}
 }

@@ -19,6 +19,7 @@ load(":launcher_tests.bzl", "apple_hook_test")
 load(":library_cell_tests.bzl", "library_cell_test", "stub_archive")
 load(":license_tests.bzl", "apple_license_tests")
 load(":macos_app_tests.bzl", "apple_macos_app_tests")
+load(":macos_gate_tests.bzl", "apple_macos_gate_tests")
 load(":platform_config_tests.bzl", "apple_platform_config_test")
 load(":signing_tests.bzl", "apple_signing_tests")
 load(":toolchain_tests.bzl", "apple_ios_tests")
@@ -65,6 +66,7 @@ real_source_target(
         "library_cell_tests.bzl",
         "license_tests.bzl",
         "macos_app_tests.bzl",
+        "macos_gate_tests.bzl",
         "platform_config_tests.bzl",
         "signing_tests.bzl",
         "toolchain_tests.bzl",
@@ -844,6 +846,8 @@ apple_macos_app_tests(
     name = "macos_app_metadata",
     size = "small",
 )
+
+apple_macos_gate_tests(name = "macos_gate")
 
 stub_library(
     name = "ledger_stub",

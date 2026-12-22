@@ -17,10 +17,11 @@ use alloc::collections::{BTreeMap, BTreeSet};
 use core::fmt;
 use core::time::Duration;
 use core::{mem, slice};
+use quality_exec_schema::paths::directory_files;
 use quality_manifest::rendered::{document_batches, split_rendered};
 use std::env;
 use std::ffi::OsString;
-use std::fs::{self, DirEntry};
+use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
@@ -1068,26 +1069,17 @@ fn argv_units(argv: &[String]) -> (usize, usize) {
     })
 }
 
-fn read_tool_directory(rel: &str, dir: &Path, out: &mut Vec<(String, Vec<u8>)>) -> io::Result<()> {
-    let mut children: Vec<DirEntry> = fs::read_dir(dir)?.collect::<io::Result<_>>()?;
-    children.sort_by_key(DirEntry::file_name);
-    for child in children {
-        let child_rel = format!("{rel}/{}", child.file_name().to_string_lossy());
-        if child.path().is_dir() {
-            read_tool_directory(&child_rel, &child.path(), out)?;
-        } else {
-            out.push((child_rel, fs::read(child.path())?));
-        }
-    }
-    Ok(())
-}
-
 fn read_tool_files(stage: &Stage) -> Result<Vec<(String, Vec<u8>)>, ExecError> {
     let mut out = Vec::with_capacity(stage.tool_files.len());
     for pair in &stage.tool_files {
         let (rel, path) = (&pair.0, Path::new(&pair.1));
         let read = if path.is_dir() {
-            read_tool_directory(rel, path, &mut out)
+            directory_files(rel, path).and_then(|files| {
+                for (child_rel, child) in files {
+                    out.push((child_rel, fs::read(child)?));
+                }
+                Ok(())
+            })
         } else {
             fs::read(path).map(|bytes| out.push((rel.clone(), bytes)))
         };

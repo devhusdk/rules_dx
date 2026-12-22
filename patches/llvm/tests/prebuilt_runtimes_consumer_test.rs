@@ -9,7 +9,7 @@ mod tests {
 
     const PLATFORM: &str = "linux_x86_64_gnu.2.28";
 
-    const USER_PATCHES: &str = "bazel_dep(name = \"rules_cc\", version = \"0.2.30\")\ninclude(\"//third_party/rules_dx:rules_dx.MODULE.bazel\")\n";
+    const USER_PATCHES: &str = "bazel_dep(name = \"rules_cc\", version = \"0.2.31\")\ninclude(\"//third_party/rules_dx:rules_dx.MODULE.bazel\")\n";
 
     const LLVM_PROJECT: &str = "llvm++llvm+llvm-project";
 

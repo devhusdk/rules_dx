@@ -1885,7 +1885,7 @@ FILE_FAMILY_CASES = [
         binary = "//perl/private/tools:perlcritic",
         source_class = "perl",
         generated = {
-            "matrix/perlcritic_guards.pl": "package main;\nuse strict;\nuse warnings;\nour $VERSION = '1.0';\n\nsub run {\n    return 42;    ## no critic (ProhibitMagicNumbers)\n}\n\n1;\n",
+            "matrix/perlcritic_guards.pl": "package main;\nuse strict;\nuse warnings;\nour $VERSION = '1.0';\n\nsub run {\n    my $n = 42;   ## no critic (ProhibitMagicNumbers)\n    return $n;\n}\n\n1;\n",
         },
         platforms = ["linux_x86_64"],
         config = "//core/quality/configs/perlcritic:config.perlcriticrc",

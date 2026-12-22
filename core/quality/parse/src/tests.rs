@@ -1667,6 +1667,82 @@ fn helm_places_rendered_findings_on_templates_and_subcharts_on_chart_yaml() {
 }
 
 #[test]
+fn helm_reports_a_broken_values_file_with_and_without_a_template_run() {
+    let staged = staged();
+    let files = texts(&[
+        ("c/Chart.yaml", "name: demo\ntype: library\n"),
+        ("c/values.yaml", "a: b: c\n"),
+    ]);
+    let values = staged.scratch.resolve(Path::new("c/values.yaml")).unwrap();
+    let run = |step: u64| Run {
+        code: Some(1),
+        step,
+        stderr: format!("Error: failed to parse {}: bad mapping\n", values.display()).into_bytes(),
+        ..Run::default()
+    };
+    let diagnosed = |steps: usize, runs: &[Run]| {
+        let stage = ParseStage {
+            parsers: vec!["helm".to_owned(); steps],
+            subject: Some("c".to_owned()),
+            tool: "helm".to_owned(),
+            ..ParseStage::default()
+        };
+        staged.diagnosed_in(&stage, runs, &files)
+    };
+    let found = Ok(vec![(
+        "c/values.yaml".to_owned(),
+        None,
+        "bad mapping".to_owned(),
+    )]);
+    assert_eq!(diagnosed(1, &[run(0)]), found);
+    assert_eq!(diagnosed(3, &[run(0), run(1)]), found);
+    let _unfinished = diagnosed(3, &[run(0)]).unwrap_err();
+}
+
+#[test]
+fn a_cue_module_error_shows_once_and_a_cycle_on_its_package() {
+    let staged = staged();
+    let module = "m/cue.mod/module.cue".to_owned();
+    let stage = ParseStage {
+        tool: "cue".to_owned(),
+        parsers: vec!["cue_vet".to_owned(); 2],
+        ..ParseStage::default()
+    };
+    let sources = [("m/a.cue", "package a\n"), ("m/lib/g.cue", "package lib\n")];
+    let shown = |stderr: &str, files: &BTreeMap<String, String>| -> Vec<String> {
+        let run = |step: u64, rel: &str| Run {
+            batch: batch(&[rel]),
+            code: Some(1),
+            step,
+            stderr: stderr.as_bytes().to_vec(),
+            ..Run::default()
+        };
+        diagnose(
+            &stage,
+            &[run(0, "m/a.cue"), run(1, "m/lib/g.cue")],
+            files,
+            &BTreeMap::from([(&module, &String::new())]),
+            &staged.scratch,
+            &staged.execroot,
+        )
+        .unwrap()
+        .into_iter()
+        .map(|diagnostic| diagnostic.path)
+        .collect()
+    };
+    let undeclared = "no language version declared in module.cue; run 'cue mod fix'\n";
+    let borrowed = texts(&sources);
+    let mut owned = borrowed.clone();
+    let _none = owned.insert(module.clone(), "module: \"x.com/m\"\n".to_owned());
+    assert_eq!(shown(undeclared, &owned), [module.as_str()]);
+    assert_eq!(shown(undeclared, &borrowed), ["m/a.cue"]);
+    assert_eq!(
+        shown("#T.l: structural cycle\n", &borrowed),
+        ["m/a.cue", "m/lib/g.cue"]
+    );
+}
+
+#[test]
 fn capnp_findings_by_workspace_rel_land_on_the_file_each_run_checked() {
     let staged = staged();
     let files = texts(&[

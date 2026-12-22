@@ -33,6 +33,20 @@ fn paths_are_not_supported_yet() {
 }
 
 #[test]
+fn a_problem_points_at_its_line_only_when_the_parser_knows_it() {
+    for (text, line) in [
+        ("[scope]\nskip = []", Some(2)),
+        ("\nskip_tools = [", Some(2)),
+        ("[coverage]\nmin = 101", None),
+        ("[scope]\nexclude = [\"third_party\"]", None),
+        ("[[paths]]", None),
+    ] {
+        let place = parse(text).unwrap_err().location();
+        assert_eq!((place.file(), place.line()), ("dx.toml", line), "{text}");
+    }
+}
+
+#[test]
 fn a_missing_file_is_no_config() {
     let scratch = dx_test_scratch::tempdir("dx_config_");
     let dir = scratch.path().to_path_buf();

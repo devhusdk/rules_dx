@@ -270,7 +270,7 @@ fn refuse(
         invocation,
         out,
         err,
-        &upgrade_failed(&message, error.exit_code()),
+        &upgrade_failed(&message, error.exit_code()).with_location(error.location().cloned()),
     )
 }
 
@@ -461,6 +461,7 @@ fn upgrade_with(
     let landed = |stdout: &mut dyn Write, stderr: &mut dyn Write, what: &DxError| {
         let message = format!("pinned {to} but {}", what.message());
         let failure = upgrade_failed(&message, what.exit_code())
+            .with_location(what.location().cloned())
             .with_next(format!("fix the error above and run `{retry}`."));
         fail(invocation, stdout, stderr, &failure)
     };

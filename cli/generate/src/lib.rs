@@ -14,6 +14,7 @@ use alloc::collections::{BTreeMap, BTreeSet};
 pub use crate::references::dx_paths;
 pub use crate::sync::{SyncError, SyncReport, plan, plan_with, sync, sync_files};
 use dx_config::{DxConfig, SelectionProblem};
+use dx_error::{DxError, Location};
 use dx_path::state;
 
 use crate::tools_gen::{TOOL_CONFIGS, ToolConfig};
@@ -181,6 +182,23 @@ pub enum GenerateError {
     },
     #[error(transparent)]
     Selection(#[from] SelectionProblem),
+}
+
+impl From<GenerateError> for DxError {
+    #[inline]
+    fn from(error: GenerateError) -> Self {
+        let place = match error {
+            GenerateError::NarrowExport { ref build, .. }
+            | GenerateError::NonLiteralExport { ref build, .. } => {
+                Some(Location::new(build.as_str()))
+            }
+            GenerateError::Reference { ref file, .. } => Some(Location::new(file.as_str())),
+            GenerateError::Selection(problem) => return problem.into(),
+            GenerateError::Merge { ref build, .. } => Some(Location::new(build.as_str())),
+            GenerateError::MissingConfig { .. } => None,
+        };
+        Self::failure(error.to_string()).with_location(place)
+    }
 }
 
 struct Tool<'configs> {

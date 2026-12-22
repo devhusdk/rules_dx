@@ -32,7 +32,7 @@ pub use types::{
 };
 
 pub const SCHEMA_MAJOR: u64 = 4;
-pub const SCHEMA_MINOR: u64 = 8;
+pub const SCHEMA_MINOR: u64 = 9;
 
 pub const EVENTS: &[&str] = &[
     "build_failure",

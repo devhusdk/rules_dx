@@ -105,6 +105,12 @@ pub fn failure_event(
         let _unused95 = map.insert("excerpt".to_owned(), Value::String(excerpt.text.clone()));
         let _unused96 = map.insert("truncated".to_owned(), Value::Bool(excerpt.truncated));
     }
+    if let Some(location) = facts.location {
+        let _file = map.insert("file".to_owned(), Value::String(location.file().to_owned()));
+        if let Some(line) = location.line() {
+            let _line = map.insert("line".to_owned(), Value::from(line));
+        }
+    }
     if let Some(next) = facts.next {
         nonempty("next", next)?;
         let _unused97 = map.insert("next".to_owned(), Value::String(next.to_owned()));

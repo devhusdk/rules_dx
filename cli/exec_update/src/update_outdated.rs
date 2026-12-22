@@ -315,7 +315,7 @@ fn run(invocation: &Invocation, env: Env<'_>, fetch: &(dyn Fetch + Sync)) -> i32
         &invocation.bazel_startup_options,
     ) {
         Ok(found_inner) => found_inner,
-        Err(error) => return pre_exec(invocation.output, out, err, &error.to_string()),
+        Err(error) => return update_unused::unknown(invocation.output, out, err, &error),
     };
     let missing = match update_unused::find_missing(
         workspace,
@@ -324,7 +324,7 @@ fn run(invocation: &Invocation, env: Env<'_>, fetch: &(dyn Fetch + Sync)) -> i32
         &invocation.bazel_startup_options,
     ) {
         Ok(found_next) => found_next,
-        Err(error) => return pre_exec(invocation.output, out, err, &error.to_string()),
+        Err(error) => return update_unused::unknown(invocation.output, out, err, &error),
     };
     let findings_fail =
         dx_output::meets_threshold(dx_output::Severity::Warning, invocation.fail_on)

@@ -10,6 +10,7 @@ package(default_visibility = VIS_CLI_DEPLOY_QUALITY_TOOLS)
 rust_library(
     name = "dx_process",
     srcs = [
+        "src/bazel_place.rs",
         "src/bazel_sh.rs",
         "src/lib.rs",
         "src/rc.rs",
@@ -40,6 +41,8 @@ rust_test(
     name = "dx_process_test",
     size = "small",
     srcs = [
+        "src/bazel_place.rs",
+        "src/bazel_place_tests.rs",
         "src/bazel_sh.rs",
         "src/bazel_sh_tests.rs",
         "src/lib.rs",

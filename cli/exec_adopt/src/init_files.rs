@@ -78,6 +78,7 @@ fn adopt_refresh(what: &str, error: &AdoptError) -> DxError {
         mapped.kind(),
         format!("{what} not refreshed: {}", mapped.message()),
     )
+    .with_location(mapped.location().cloned())
 }
 
 fn unparsable_notes(prefix: &str, paths: &[&str]) -> Vec<String> {
@@ -212,7 +213,7 @@ fn generated(
         families
     })
     .map_err(|error| AdoptError::Generate {
-        detail: error.to_string(),
+        detail: error.in_workspace(root),
     })
 }
 
@@ -225,7 +226,11 @@ pub(super) fn sync_generated(
     let report = dx_generate::sync(root, SHIPPED_CONFIGS, &mut || {
         dx_adopt::detected_families(&dx_adopt::SourceTree::changing(root))
     })
-    .map_err(|error| DxError::failure(format!("{prefix}.dx not generated: {error}")))?;
+    .map_err(|error| {
+        let problem = error.in_workspace(root);
+        let place = problem.location().map(|place| place.clone().under(prefix));
+        DxError::failure(format!("{prefix}.dx not generated: {problem}")).with_location(place)
+    })?;
     applied
         .wrote
         .extend(report.written.iter().map(|path| format!("{prefix}{path}")));

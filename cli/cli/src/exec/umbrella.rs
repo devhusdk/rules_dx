@@ -15,7 +15,7 @@ use dx_exec_core::common::{
     check_stdout_write, emit_built, emit_event, kept_child, pre_exec, print_phase,
     report_write_failed, write_report_file,
 };
-use dx_exec_core::failure::report_problems;
+use dx_exec_core::failure::{Failure, error_event_of, report_problems};
 use dx_exec_generate::{execute_generate_phase, execute_generate_request};
 use dx_exec_quality::check_build::UmbrellaChecks;
 use dx_exec_quality::{execute_quality_phase, guard_build_output};
@@ -29,7 +29,7 @@ use dx_plan::plan::spec;
 use dx_plan::reports::{StandardFormat, plan_reports};
 use dx_plan::resolve::base::{PlanError, base_commit, base_expected};
 use dx_plan::resolve::{MemoizedGraphQuery, QueryRunner};
-use dx_process::Runner;
+use dx_process::{Runner, operational_code};
 use dx_process_core::interrupted;
 use relay::{Relay, Tee};
 use serde_json::{Value, json};
@@ -1813,16 +1813,15 @@ fn report_unavailable_base(
     out: &mut dyn Write,
     err: &mut dyn Write,
 ) -> Result<(), i32> {
-    let message = match error {
-        PlanError::Git(message) => message.clone(),
-        PlanError::Resolve(resolve) => resolve.to_string(),
+    let (message, location) = match error {
+        PlanError::Git(message) => (message.clone(), None),
+        PlanError::Resolve(resolve) => (resolve.to_string(), resolve.location().cloned()),
     };
     let message = format!("commits: {message}");
     if output == OutputMode::Json {
-        emit_built(
-            out,
-            error_event(ErrorCode::CommitsUnavailable, &message, None, None, None),
-        )
+        let failure = Failure::new(ErrorCode::CommitsUnavailable, &message, operational_code())
+            .with_location(location);
+        emit_event(out, &error_event_of(&failure)?)
     } else {
         report_problems(err, ErrorCode::CommitsUnavailable, &[message]);
         Ok(())

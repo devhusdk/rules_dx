@@ -1,4 +1,4 @@
-use super::lookup::{hub_of, lock_of, manifest_of, refuse};
+use super::lookup::{hub_of, lock_of, manifest_of, refuse, refuse_at};
 use super::paths::{dir_label, gazelle_excludes, root_label, root_match};
 use super::tags::{build_script_cc_env_annotation, string, tag};
 use super::unlocked::declares_dependency;
@@ -597,8 +597,8 @@ fn plan_with(
         fs::read_to_string(root.join(&rel))
             .map_err(|error| DxError::failure(format!("cannot read {rel}: {error}")))
     };
-    let loaded =
-        dx_module_bazel::load_with_includes_labeled(&text, &read_include).map_err(refuse)?;
+    let loaded = dx_module_bazel::load_with_includes_labeled(&text, &read_include)
+        .map_err(|error| refuse_at(error.into_error(|problem| problem)))?;
     let files: Vec<&ModuleFile> = loaded.iter().map(|entry| &entry.1).collect();
 
     let mut plan = Planner {

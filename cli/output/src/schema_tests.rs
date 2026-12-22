@@ -12,6 +12,7 @@ use crate::{
     owned_file_event, report_event, selection_event, slot_event, status_event, summary_event,
     test_outcome_event, with_correlation,
 };
+use dx_error::Location;
 use dx_error::code::ErrorCode;
 use dx_error::notice::NoticeCode;
 use jsonschema::draft202012;
@@ -296,6 +297,7 @@ fn detail_samples() -> Vec<Value> {
             text: "t".to_owned(),
             truncated: true,
         }),
+        location: Some(&Location::new("a").with_line(Some(1))),
         next: Some("run it again"),
         status: Some(2i32),
     };

@@ -101,7 +101,7 @@ mod tests {
             | ResolveError::DeployCount { .. }
             | ResolveError::DeployScope { .. }
             | ResolveError::NotDeployable { .. }
-            | ResolveError::Config { .. }
+            | ResolveError::Config(_)
             | ResolveError::AllExcluded { .. }) => panic!("{other}"),
         }
     }
@@ -130,7 +130,8 @@ mod tests {
                 failure(result),
                 QueryFailure::Exit {
                     status: _status,
-                    excerpt: _excerpt
+                    excerpt: _excerpt,
+                    location: _location
                 }
             ));
         }
@@ -144,7 +145,8 @@ mod tests {
             failure(result),
             QueryFailure::Exit {
                 status: _status,
-                excerpt: _excerpt
+                excerpt: _excerpt,
+                location: _location
             }
         ));
     }
@@ -155,7 +157,9 @@ use std::path::{Path, PathBuf};
 
 use crate::disk;
 use crate::disk::BAZEL_LOCAL_ENVIRONMENT_EXIT;
-use dx_process::Scope;
+use dx_config::LoadProblem;
+use dx_error::{DxError, Location};
+use dx_process::{Scope, bazel_place};
 
 const EXCERPT_LINES: usize = 20;
 const EXCERPT_BYTES: usize = 4096;
@@ -236,8 +240,8 @@ pub enum ResolveError {
         candidates: Vec<String>,
         total: usize,
     },
-    #[error("{message}")]
-    Config { message: String },
+    #[error("{0}")]
+    Config(DxError),
     #[error(
         "dx deploy needs exactly one label, got {count}: pass a deploy label such as //deploy:production"
     )]
@@ -308,11 +312,34 @@ pub enum ResolveError {
     UnsupportedName { scope: String },
 }
 
-impl From<ResolveError> for dx_error::DxError {
+impl ResolveError {
+    #[inline]
+    #[must_use]
+    pub fn location(&self) -> Option<&Location> {
+        match *self {
+            Self::Config(ref problem) => problem.location(),
+            Self::QueryFailed {
+                failure: QueryFailure::Exit { ref location, .. },
+                ..
+            } => location.as_ref(),
+            _ => None,
+        }
+    }
+}
+
+impl From<LoadProblem> for ResolveError {
+    #[inline]
+    fn from(problem: LoadProblem) -> Self {
+        Self::Config(problem.into())
+    }
+}
+
+impl From<ResolveError> for DxError {
     #[inline]
     fn from(error: ResolveError) -> Self {
         let message = error.to_string();
-        match error {
+        let place = error.location().cloned();
+        let problem = match error {
             ResolveError::EmptyScope
             | ResolveError::RelativeLabel { .. }
             | ResolveError::ExternalScope { .. }
@@ -334,10 +361,11 @@ impl From<ResolveError> for dx_error::DxError {
             | ResolveError::AmbiguousRunnable { .. }
             | ResolveError::ChooseRunnable { .. }
             | ResolveError::NotDeployable { .. }
-            | ResolveError::Config { .. }
+            | ResolveError::Config(_)
             | ResolveError::AllExcluded { .. } => Self::failure(message),
             ResolveError::QueryFailed { .. } => Self::infra(message),
-        }
+        };
+        problem.with_location(place)
     }
 }
 
@@ -354,6 +382,7 @@ pub enum QueryFailure {
     Exit {
         status: Option<i32>,
         excerpt: Option<dx_output::Excerpt>,
+        location: Option<Location>,
     },
     #[error("could not launch Bazel: {detail}")]
     Launch { detail: String },
@@ -364,8 +393,9 @@ pub enum QueryFailure {
 }
 
 impl QueryFailure {
-    pub(crate) fn exited(result: &QueryResult) -> Self {
+    pub(crate) fn exited(result: &QueryResult, cwd: &Path) -> Self {
         Self::Exit {
+            location: bazel_place::first_error(&String::from_utf8_lossy(&result.stderr), cwd),
             status: result.code,
             excerpt: dx_output::diagnostic_excerpt(&result.stderr, EXCERPT_LINES, EXCERPT_BYTES),
         }
@@ -391,6 +421,7 @@ impl QueryFailure {
                 text: excerpt.to_owned(),
                 truncated: false,
             }),
+            location: None,
         }
     }
 }
@@ -402,12 +433,13 @@ impl ResolveError {
         cwd: &Path,
         result: &QueryResult,
     ) -> QueryFailure {
-        let failure = QueryFailure::exited(result);
+        let failure = QueryFailure::exited(result, cwd);
         let Some(status) = result.code else {
             return failure;
         };
         let QueryFailure::Exit {
             ref excerpt,
+            location: ref _location,
             status: ref _status,
         } = failure
         else {

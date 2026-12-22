@@ -6,7 +6,7 @@ use std::path::Path;
 
 use dx_atomic_fs::path_io::if_exists;
 use dx_atomic_fs::{write_atomic, write_atomic_all};
-use dx_error::DxError;
+use dx_error::{DxError, Location};
 use dx_module_bazel::{ModuleFile, include_rel, load_with_includes_labeled};
 use dx_path::bazel_package::PACKAGE_FILES;
 
@@ -22,9 +22,13 @@ pub struct ModuleEdit {
 }
 
 fn refuse(path: &str, detail: impl Display) -> AdoptError {
+    refuse_at(path, DxError::failure(detail.to_string()))
+}
+
+fn refuse_at(path: &str, detail: DxError) -> AdoptError {
     AdoptError::ModulePin {
+        detail,
         path: path.to_owned(),
-        detail: detail.to_string(),
     }
 }
 
@@ -81,7 +85,7 @@ pub fn plan_rules_dx_version(root: &Path, version: &str) -> Result<ModuleEdit, A
         read(&rel).map_err(DxError::failure)
     };
     let files = load_with_includes_labeled(&root_text, &read_include)
-        .map_err(|detail| refuse(MODULE_FILE, detail))?;
+        .map_err(|error| refuse_at(MODULE_FILE, error.into_error(|problem| problem)))?;
 
     let mut found: Vec<(String, &ModuleFile)> = Vec::new();
     for (label, file) in files.iter().map(|entry| (&entry.0, &entry.1)) {
@@ -116,7 +120,13 @@ pub fn plan_rules_dx_version(root: &Path, version: &str) -> Result<ModuleEdit, A
             }
             let new = file
                 .set_bazel_dep_version("rules_dx", version)
-                .map_err(|error| refuse(path, error))?;
+                .map_err(|error| {
+                    let place = Location::new(path.as_str()).with_line(error.line());
+                    refuse_at(
+                        path,
+                        DxError::failure(error.to_string()).with_location(Some(place)),
+                    )
+                })?;
             Ok(ModuleEdit {
                 new,
                 old: root_text,

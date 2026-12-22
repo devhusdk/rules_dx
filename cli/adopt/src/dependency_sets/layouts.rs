@@ -4,8 +4,9 @@ use super::lock_files::{cabal_freeze, composer_lock, cpanfile_snapshot, julia_ma
 use super::types::{DependencySetsError, ResolvedSet};
 use crate::AdoptError;
 use crate::lock_hubs::lock_of;
-use crate::module_pin::{read_build_file, read_error};
+use crate::module_pin::read_build_file;
 use alloc::collections::{BTreeMap, BTreeSet};
+use dx_error::{DxError, Location};
 use std::fs;
 use std::path::Path;
 
@@ -126,7 +127,12 @@ pub fn target_label_in(
     let Some((rel, text)) = read_build_file(workspace, package)? else {
         return Ok(None);
     };
-    let build = dx_module_bazel::ModuleFile::parse_build(&text).map_err(read_error(&rel))?;
+    let build =
+        dx_module_bazel::ModuleFile::parse_build(&text).map_err(|error| AdoptError::ModulePin {
+            detail: DxError::failure(error.to_string())
+                .with_location(Some(Location::new(rel.as_str()).with_line(error.line()))),
+            path: rel.clone(),
+        })?;
     Ok(build
         .calls_named(rule)
         .find_map(|call| call.str("name"))

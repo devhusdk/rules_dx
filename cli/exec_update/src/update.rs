@@ -217,7 +217,7 @@ fn prune_unused(
         &invocation.bazel_startup_options,
     ) {
         Ok(unused) => unused,
-        Err(error) => return Err(pre_exec(invocation.output, out, err, &error.to_string())),
+        Err(error) => return Err(update_unused::unknown(invocation.output, out, err, &error)),
     };
     match update_prune::prune(workspace, &unused) {
         Ok(removed) => {

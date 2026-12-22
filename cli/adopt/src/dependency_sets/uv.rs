@@ -2,6 +2,7 @@ use super::MODULE_BAZEL;
 use super::file_checks::uv_workspace_root;
 use super::types::{DependencySetsError, ResolvedSet};
 use crate::lock_hubs::manifest_of;
+use dx_error::line_at;
 use dx_path_resolve::workspace;
 use std::fs;
 use std::io::ErrorKind;
@@ -77,6 +78,7 @@ pub(super) fn check_uv_settings(
         let table: toml::Table =
             toml::from_str(&text).map_err(|error| DependencySetsError::InvalidToml {
                 detail: error.to_string(),
+                line: error.span().map(|span| line_at(&text, span.start)),
                 rel: manifest.clone(),
             })?;
         let unsupported: Vec<&str> = table

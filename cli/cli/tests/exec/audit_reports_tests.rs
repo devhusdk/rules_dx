@@ -1486,6 +1486,7 @@ fn audit_errors_stay_typed_with_stable_display() {
 fn audit_security_and_offline_errors_are_typed() {
     use dx_exec_audit::AuditError;
     let security = AuditError::SecurityInvalid(SecurityProblem::InvalidToml {
+        line: None,
         message: "unknown field `extends`".to_owned(),
     });
     assert_eq!(

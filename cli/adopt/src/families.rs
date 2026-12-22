@@ -325,9 +325,7 @@ pub fn owned_quality_marks(
 fn quality_marks_of(tree: &SourceTree, files: &[String]) -> Result<QualityMarks, AdoptError> {
     let root = tree.root();
     let module = module_deps::module_text(root)?;
-    let config = dx_config::load(root).map_err(|error| AdoptError::DxConfig {
-        detail: error.to_string(),
-    })?;
+    let config = dx_config::load(root)?;
     let mut marks = content_marks_of(tree, files, &listed_text)?;
     marks
         .found
@@ -449,7 +447,7 @@ pub fn project_quality_marks(
     let mut marks = extensions_of(paths);
     marks.extend(license_marks(module));
     let selection = dx_config::effective(config).map_err(|error| AdoptError::DxConfig {
-        detail: error.to_string(),
+        detail: error.into(),
     })?;
     marks.extend(
         selected_tools(&selection)

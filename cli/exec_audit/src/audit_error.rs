@@ -1,8 +1,8 @@
 use dx_audit::advisory_live::AdvisoryLoadError;
 use dx_audit::exception::SecurityProblem;
 use dx_audit::license_policy::PolicyProblem;
-use dx_error::DxError;
 use dx_error::code::ErrorCode;
+use dx_error::{DxError, Location};
 use dx_exec_core::audit_policy::PolicyError;
 use std::io::Error;
 
@@ -108,13 +108,35 @@ impl AuditError {
             | Self::Hub(_) => ErrorCode::AuditFailed,
         }
     }
+
+    fn location(&self) -> Option<Location> {
+        match *self {
+            Self::AdvisoryUtf8 { ref rel, .. }
+            | Self::LockMissing { ref rel }
+            | Self::LockParse { ref rel, .. }
+            | Self::NotUtf8 { ref rel }
+            | Self::Read { ref rel, .. } => Some(Location::new(rel.as_str())),
+            Self::Hub(ref error) => error.location(),
+            Self::LicenseInvalid { ref error } => {
+                let line = match *error {
+                    PolicyProblem::InvalidLicensesToml { line, .. } => line,
+                    _ => None,
+                };
+                Some(Location::new("license.toml").with_line(line))
+            }
+            Self::SecurityInvalid(SecurityProblem::InvalidToml { line, .. }) => {
+                Some(Location::new("security.toml").with_line(line))
+            }
+            _ => None,
+        }
+    }
 }
 
 impl From<&AuditError> for DxError {
     #[inline]
     fn from(audit_error: &AuditError) -> Self {
         let message = audit_error.to_string();
-        match *audit_error {
+        let problem = match *audit_error {
             AuditError::Read { ref error, .. } => Self::from_io(message, error),
             AuditError::AdvisoryFetch { .. } | AuditError::OfflineRequired { .. } => {
                 Self::infra(message)
@@ -130,6 +152,7 @@ impl From<&AuditError> for DxError {
             | AuditError::LicenseInvalid { .. }
             | AuditError::SecurityInvalid(_)
             | AuditError::Hub(_) => Self::failure(message),
-        }
+        };
+        problem.with_location(audit_error.location())
     }
 }

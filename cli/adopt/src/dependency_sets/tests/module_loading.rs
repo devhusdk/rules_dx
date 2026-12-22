@@ -1,6 +1,7 @@
 use super::{NPM_EXT, UV_EXT, discovered, found};
 use crate::dependency_sets::validation::hub_set;
 use crate::dependency_sets::{DependencySetsError, Ecosystem, MODULE_BAZEL, load};
+use dx_error::Location;
 use dx_testing::cli::strings;
 use std::fs;
 
@@ -12,6 +13,13 @@ fn included_module_files_are_followed() {
     );
     let registry = found(module, &[("tools/deps.MODULE.bazel", &included)]);
     assert_eq!(registry.names(), vec!["tools"]);
+    let computed = format!("{NPM_EXT}npm.npm_translate_lock(name = NAME)\n");
+    let error = discovered(module, &[("tools/deps.MODULE.bazel", &computed)])
+        .expect_err("computed hub name");
+    assert_eq!(
+        error.location(),
+        Some(Location::new("tools/deps.MODULE.bazel").with_line(Some(2)))
+    );
 }
 
 #[test]

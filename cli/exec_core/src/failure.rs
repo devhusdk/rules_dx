@@ -1,6 +1,7 @@
 use crate::bazel_hint;
 use crate::common::{emit_event, flush_out, stdout_output_code};
 use dx_adopt::dependency_sets::DependencySetsError;
+use dx_error::Location;
 use dx_error::code::{Cause, ErrorCode};
 use dx_output::{
     Excerpt, FailureFacts, FinishedCounts, OutputMode, command_finished, failure_event,
@@ -24,6 +25,7 @@ pub struct Failure {
     pub code: ErrorCode,
     pub excerpt: Option<Box<Excerpt>>,
     pub exit: i32,
+    pub location: Option<Location>,
     pub message: String,
     pub next: Option<String>,
     pub phase: Option<&'static str>,
@@ -47,6 +49,7 @@ impl Failure {
             exit,
             status: None,
             excerpt: None,
+            location: None,
             next: None,
             phase: None,
             usage: true,
@@ -81,7 +84,7 @@ impl Failure {
             | DependencySetsError::UnsupportedNpmLayout { .. }
             | DependencySetsError::UnsupportedSettings { .. } => ErrorCode::InvalidConfig,
         };
-        Self::new(code, &error.to_string(), pre_exec_code())
+        Self::new(code, &error.to_string(), pre_exec_code()).with_location(error.location())
     }
 
     #[inline]
@@ -127,13 +130,17 @@ impl Failure {
                 (ErrorCode::AmbiguousRunnable, operational_code())
             }
             ResolveError::NotDeployable { .. } => (ErrorCode::NotDeployable, pre_exec_code()),
-            ResolveError::Config { .. } => (ErrorCode::InvalidConfig, pre_exec_code()),
+            ResolveError::Config(_) => (ErrorCode::InvalidConfig, pre_exec_code()),
         };
         let mut failure = Self::new(code, &error.to_string(), exit);
+        failure.location = error.location().cloned();
         failure.phase = Some("resolve");
         match error {
             ResolveError::QueryFailed {
-                failure: QueryFailure::Exit { status, excerpt },
+                failure:
+                    QueryFailure::Exit {
+                        status, excerpt, ..
+                    },
                 ..
             } => {
                 failure.status = *status;
@@ -173,7 +180,7 @@ impl Failure {
             | ResolveError::DeployCount { .. }
             | ResolveError::DeployScope { .. }
             | ResolveError::NotDeployable { .. }
-            | ResolveError::Config { .. }
+            | ResolveError::Config(_)
             | ResolveError::AllExcluded { .. }
             | ResolveError::QueryFailed { .. } => {}
         }
@@ -182,6 +189,13 @@ impl Failure {
 
     fn shows_usage(&self) -> bool {
         self.usage && self.code == ErrorCode::InvalidArguments && self.exit == pre_exec_code()
+    }
+
+    #[inline]
+    #[must_use]
+    pub fn with_location(mut self, location: Option<Location>) -> Self {
+        self.location = location;
+        self
     }
 
     #[inline]
@@ -237,6 +251,7 @@ pub fn error_event_of(failure: &Failure) -> Result<serde_json::Value, i32> {
         cause: cause.name(),
         status: failure.status,
         excerpt: failure.excerpt.as_deref(),
+        location: failure.location.as_ref(),
         next: next.as_deref(),
     };
     failure_event(failure.code, &failure.message, failure.phase, &facts)
@@ -249,6 +264,7 @@ pub fn error_event_of(failure: &Failure) -> Result<serde_json::Value, i32> {
                     cause: ErrorCode::InvalidResult.cause().name(),
                     status: failure.status,
                     excerpt: None,
+                    location: None,
                     next: None,
                 },
             )
@@ -588,6 +604,7 @@ mod tests {
         let failure = Failure::resolve(&query_error(QueryFailure::Exit {
             status: Some(7i32),
             excerpt: Some(excerpt.clone()),
+            location: None,
         }));
         assert_eq!(failure.code.name(), "query_failed");
         assert_eq!(failure.status, Some(7i32));
@@ -616,6 +633,7 @@ mod tests {
         let failure = Failure::resolve(&query_error(QueryFailure::Exit {
             status: Some(7i32),
             excerpt: Some(excerpt.clone()),
+            location: Some(Location::new("a/BUILD.bazel").with_line(Some(7))),
         }));
         assert_eq!(failure.code.name(), "starlark_fail");
         assert_eq!(failure.excerpt.as_deref(), Some(&excerpt));
@@ -624,6 +642,25 @@ mod tests {
         let next = event["next"].as_str().expect("next");
         assert!(next.contains("/w/a/BUILD.bazel:7:8"), "{next}");
         assert!(!next.starts_with("next: "), "{next}");
+        assert_eq!(event["file"], "a/BUILD.bazel");
+        assert_eq!(event["line"], 7u64);
+    }
+
+    #[test]
+    fn a_broken_dx_toml_is_named_with_its_line() {
+        let scratch = dx_test_scratch::tempdir("dx-failure-place-");
+        std::fs::write(
+            scratch.path().join("dx.toml"),
+            "[scope]\nexclude = [\n\nx\n",
+        )
+        .expect("write");
+        let error = dx_plan::resolve::exclude::load(scratch.path()).expect_err("broken");
+        let event = error_event_of(&Failure::resolve(&error)).expect("event");
+        assert_eq!(event["code"], "invalid_config");
+        assert_eq!(event["file"], "dx.toml");
+        assert_eq!(event["line"], 4u64);
+        let unplaced = error_event_of(&Failure::resolve(&ResolveError::EmptyScope)).expect("event");
+        assert_eq!((unplaced.get("file"), unplaced.get("line")), (None, None));
     }
 
     #[test]
@@ -680,6 +717,7 @@ mod tests {
                 query_error(QueryFailure::Exit {
                     status: Some(1i32),
                     excerpt: None,
+                    location: None,
                 }),
                 "query_failed",
                 usage,
@@ -698,6 +736,7 @@ mod tests {
                 text: "Loading: 1 package\nERROR: boom".to_owned(),
                 truncated: false,
             }),
+            location: None,
         }));
         let mut out = Vec::new();
         let mut err = Vec::new();

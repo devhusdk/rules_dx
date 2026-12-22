@@ -73,6 +73,7 @@ macro_rules! runner_tail {
     };
 }
 
+pub mod bazel_place;
 pub mod bazel_sh;
 pub mod rc;
 pub mod remote_cache;

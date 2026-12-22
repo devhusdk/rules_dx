@@ -3,6 +3,7 @@ use core::fmt::Display;
 use std::fs::read_to_string;
 use std::path::Path;
 
+use dx_error::DxError;
 use dx_module_bazel::{Arg, ModuleFile, NewTag, include_rel, load_with_includes};
 use dx_path::label::repo_of;
 
@@ -24,8 +25,12 @@ const RS_MODULE: &str = "rules_rs";
 const PROST_REPO: &str = "rules_rust_prost";
 
 fn refuse(detail: impl Display) -> AdoptError {
+    refuse_at(DxError::failure(detail.to_string()))
+}
+
+fn refuse_at(detail: DxError) -> AdoptError {
     AdoptError::ModulePin {
-        detail: detail.to_string(),
+        detail,
         path: MODULE_FILE.to_owned(),
     }
 }
@@ -37,7 +42,7 @@ pub fn plan_loaded_deps(tree: &SourceTree) -> Result<LockHubs, AdoptError> {
         return Ok(LockHubs::default());
     };
     let declared = module_deps(root);
-    let labels = build_file_labels(tree).map_err(refuse)?;
+    let labels = build_file_labels(tree).map_err(refuse_at)?;
     let loaded: BTreeSet<&str> = labels.iter().filter_map(|label| repo_of(label)).collect();
     let modules = included_modules(root, &text)?;
     let links_npm = modules.iter().any(|module| {
@@ -133,7 +138,7 @@ pub fn included_modules(root: &Path, text: &str) -> Result<Vec<ModuleFile>, Adop
         read_to_string(root.join(rel))
             .map_err(|error| refuse(format!("cannot read included {label}: {error}")))
     };
-    load_with_includes(text, &read_include).map_err(|error| error.into_error(refuse))
+    load_with_includes(text, &read_include).map_err(|error| error.into_error(refuse_at))
 }
 
 #[cfg(test)]

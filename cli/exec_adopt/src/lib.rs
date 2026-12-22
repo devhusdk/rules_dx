@@ -52,7 +52,7 @@ pub fn from_adopt(prefix: &str, error: &dx_adopt::AdoptError) -> DxError {
         AdoptFailure::NotADirectory { ref path } => format!("{prefix}{path} is not a directory"),
         _ => error.to_string(),
     };
-    match *error {
+    let mapped = match *error {
         AdoptFailure::InitInvalidDir { .. }
         | AdoptFailure::InitInvalidModule { .. }
         | AdoptFailure::UnknownShell { .. }
@@ -67,7 +67,8 @@ pub fn from_adopt(prefix: &str, error: &dx_adopt::AdoptError) -> DxError {
         | AdoptFailure::WatchSpawn { .. }
         | AdoptFailure::WorkspaceScan { .. } => DxError::infra(message),
         _ => DxError::failure(message),
-    }
+    };
+    mapped.with_location(error.location().map(|place| place.under(prefix)))
 }
 
 #[inline]
@@ -132,6 +133,7 @@ mod tests {
     use super::*;
     use crate::test_support::{Truncated, env, invocation, run};
     use dx_adopt::MODULE_VERSION;
+    use dx_error::Location;
     use std::fs;
 
     #[test]
@@ -168,6 +170,18 @@ mod tests {
             )
             .message(),
             "d/p is not a directory"
+        );
+    }
+
+    #[test]
+    fn from_adopt_places_the_error_under_the_prefix() {
+        let scratch = dx_test_scratch::tempdir("from-adopt-place-");
+        let root = scratch.path();
+        fs::write(root.join("dx.toml"), "[tools]\n[tools\n").expect("config");
+        let error = dx_config::load(root).expect_err("broken");
+        assert_eq!(
+            from_adopt("d/", &error.into()).location(),
+            Some(&Location::new("d/dx.toml").with_line(Some(2)))
         );
     }
 

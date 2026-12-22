@@ -6,11 +6,13 @@ use dx_adopt::dependency_sets::{
     Ecosystem, HexBackend, ResolvedSet, ResolvedTarget, Selection, cargo_fetch_repository,
     hex_backend,
 };
+use dx_adopt::module_deps;
 use dx_atomic_fs::path_io::if_exists;
 use dx_ecosystems::Language;
 use dx_error::notice::NoticeCode;
 use dx_exec_core::common::{check_stdout_write, emit_built};
-use dx_output::{NoticeEvent, notice_event};
+use dx_exec_core::failure::{Failure, report_failure};
+use dx_output::{NoticeEvent, OutputMode, notice_event};
 use dx_path::label::Label;
 use dx_path::posix;
 use dx_plan::resolve::{QueryRunner, direct_inputs, run_label_query_file};
@@ -141,6 +143,16 @@ fn crate_name(label: &str) -> Option<String> {
     (!name.is_empty()).then(|| name.to_owned())
 }
 
+pub(super) fn unknown(
+    output: OutputMode,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+    error: &dx_adopt::AdoptError,
+) -> i32 {
+    let failure = Failure::invalid_arguments(&error.to_string()).with_location(error.location());
+    report_failure(output, out, err, &failure)
+}
+
 fn graph_only(ecosystem: Ecosystem) -> bool {
     ecosystem.graph_only()
 }
@@ -150,14 +162,6 @@ fn unreadable(path: &str, detail: String) -> dx_adopt::AdoptError {
         detail,
         path: path.to_owned(),
     }
-}
-
-fn module_text(workspace: &Path) -> Result<String, dx_adopt::AdoptError> {
-    dx_module_bazel::read_module(&workspace.join("MODULE.bazel")).map_err(|error| {
-        dx_adopt::AdoptError::LoadModuleFile {
-            detail: error.to_string(),
-        }
-    })
 }
 
 fn uv_hub(module_text: &str, manifest: &str) -> Option<String> {
@@ -226,9 +230,8 @@ fn hub_scope(
             cargo_fetch_repository(workspace, set).map(|hub| format!("@{hub}//..."))
         }
         Ecosystem::Maven => set.repository.as_deref().map(|hub| format!("@{hub}//:*")),
-        Ecosystem::Uv => {
-            uv_hub(&module_text(workspace)?, manifest).map(|hub| format!("@{hub}//..."))
-        }
+        Ecosystem::Uv => uv_hub(&module_deps::module_text(workspace)?, manifest)
+            .map(|hub| format!("@{hub}//...")),
         Ecosystem::Npm => Some(format!("//{}:*", manifest_dir(manifest))),
         Ecosystem::Nuget => {
             let hubs = nuget_hubs(workspace, set)?;
@@ -360,7 +363,7 @@ fn find_unused_in_graph(
 ) -> Result<Option<Vec<dx_depcheck::UnusedDep>>, dx_adopt::AdoptError> {
     let ecosystem = target.set.ecosystem;
     let declared = if ecosystem == Ecosystem::Maven {
-        let text = module_text(workspace)?;
+        let text = module_deps::module_text(workspace)?;
         target
             .set
             .repository

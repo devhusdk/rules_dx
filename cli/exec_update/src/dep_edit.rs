@@ -869,6 +869,7 @@ fn refresh_failed(
             "fix the error above and run `{}`.",
             edit.target.refresh_command()
         ))
+        .with_location(error.location().cloned())
         .without_usage();
     failure.phase = Some("execute");
     let reported = report_failure(invocation.output, out, err, &failure);

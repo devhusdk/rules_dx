@@ -1,4 +1,5 @@
 pub mod code;
+mod location;
 pub mod notice;
 pub mod stdio;
 pub mod tool;
@@ -7,6 +8,8 @@ use core::error::Error;
 use core::fmt;
 use std::io;
 use std::process::ExitCode;
+
+pub use location::{Location, line_at};
 
 #[macro_export]
 macro_rules! docs_url {
@@ -43,6 +46,7 @@ impl ErrorKind {
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct DxError {
     kind: ErrorKind,
+    location: Option<Location>,
     message: String,
 }
 
@@ -90,6 +94,12 @@ impl DxError {
 
     #[inline]
     #[must_use]
+    pub const fn location(&self) -> Option<&Location> {
+        self.location.as_ref()
+    }
+
+    #[inline]
+    #[must_use]
     pub fn message(&self) -> &str {
         &self.message
     }
@@ -101,6 +111,7 @@ impl DxError {
     {
         Self {
             kind,
+            location: None,
             message: message.into(),
         }
     }
@@ -120,9 +131,15 @@ impl DxError {
         C: fmt::Display,
     {
         Self {
-            kind: self.kind,
             message: format!("{context}: {}", self.message),
+            ..self
         }
+    }
+
+    #[inline]
+    #[must_use]
+    pub fn with_location(self, location: Option<Location>) -> Self {
+        Self { location, ..self }
     }
 }
 
@@ -184,9 +201,13 @@ mod tests {
     }
 
     #[test]
-    fn with_context_prefixes_the_message_and_keeps_the_kind() {
-        let error = DxError::infra("disk full").with_context("failed to write");
+    fn with_context_prefixes_the_message_and_keeps_the_rest() {
+        let place = Location::new("dx.toml").with_line(Some(3));
+        let error = DxError::infra("disk full")
+            .with_location(Some(place.clone()))
+            .with_context("failed to write");
         assert_eq!(error.kind(), ErrorKind::Infra);
+        assert_eq!(error.location(), Some(&place));
         assert_eq!(error.message(), "failed to write: disk full");
     }
 

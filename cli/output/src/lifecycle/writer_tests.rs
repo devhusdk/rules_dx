@@ -342,10 +342,10 @@ fn correlation_attaches_and_validates() {
 }
 
 #[test]
-fn schema_is_four_eight_with_forward_compat() {
+fn schema_is_four_nine_with_forward_compat() {
     assert_eq!(SCHEMA_MAJOR, 4);
-    assert_eq!(SCHEMA_MINOR, 8);
-    assert_eq!(schema(), serde_json::json!({"major": 4u64, "minor": 8u64}));
+    assert_eq!(SCHEMA_MINOR, 9);
+    assert_eq!(schema(), serde_json::json!({"major": 4u64, "minor": 9u64}));
     assert!(!EVENTS.contains(&"test_case"));
     assert!(!EVENTS.contains(&"mutation"));
     let correlated = with_correlation(

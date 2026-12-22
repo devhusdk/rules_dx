@@ -64,9 +64,7 @@ fn configured_base(workspace: &Path) -> Result<Option<String>, PlanError> {
 fn git_config(workspace: &Path) -> Result<dx_config::GitConfig, PlanError> {
     match dx_config::load(workspace) {
         Ok(config) => Ok(config.map(|loaded| loaded.git).unwrap_or_default()),
-        Err(problem) => Err(PlanError::Resolve(ResolveError::Config {
-            message: problem.to_string(),
-        })),
+        Err(problem) => Err(PlanError::Resolve(problem.into())),
     }
 }
 

@@ -175,7 +175,7 @@ pub fn parse_buf_format(
         };
         return Err(ParseError::Shape { detail, tool: TOOL });
     }
-    rewrite_format(TOOL, stdout, code, input, file, ColumnEncoding::Scalars)
+    rewrite_format(TOOL, stdout, code, input, file)
 }
 
 #[cfg(test)]

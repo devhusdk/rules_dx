@@ -3,7 +3,7 @@ use std::path::Path;
 
 use serde::Deserialize;
 
-use super::common::{FileFinding, ParseError, code_name, finding, known, unformatted_at};
+use super::common::{FileFinding, ParseError, code_name, finding, known, unformatted_file};
 use crate::ToolSeverity;
 
 #[derive(Debug, Deserialize)]
@@ -58,7 +58,7 @@ fn file_findings(
         }
         "needs-formatting" => {
             let checked = known(TOOL, files, normalized)?;
-            findings.push(unformatted_at(TOOL, checked, 1, 1, ColumnEncoding::Scalars));
+            findings.push(unformatted_file(TOOL, checked));
         }
         "error" => {
             let checked = known(TOOL, files, normalized)?;
@@ -70,7 +70,7 @@ fn file_findings(
                     "syntax".to_owned(),
                     entry.message.clone(),
                     ToolSeverity::Error,
-                    TextPosition { line: 1, column: 1 },
+                    TextPosition::FILE,
                     ColumnEncoding::Scalars,
                 ));
             }
@@ -264,6 +264,7 @@ mod tests {
         )
         .expect("parsed");
         assert_eq!(bare_found[0].finding.rule_id, "syntax");
+        assert_eq!(bare_found[0].finding.start, TextPosition::FILE);
         let missing = r#"{"error": "Input path 'x.fs' not found.", "files": []}"#;
         assert!(
             parse_fantomas(

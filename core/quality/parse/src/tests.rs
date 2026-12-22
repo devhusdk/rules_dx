@@ -1590,7 +1590,7 @@ fn taplo_names_each_offline_schema_that_no_run_checked() {
     let found = staged.diagnosed(&["taplo"], &[run], &files).unwrap();
     let placed: Vec<(&str, Option<u64>)> =
         found.iter().map(|each| (each.0.as_str(), each.1)).collect();
-    assert_eq!(placed, [("offline.toml", Some(0))]);
+    assert_eq!(placed, [("offline.toml", None)]);
 }
 
 #[test]

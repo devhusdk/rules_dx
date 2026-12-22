@@ -1,6 +1,6 @@
 use super::common::{
     FileFinding, ParseError, as_text, code_name, finding, known_native, known_native_for, row_col,
-    unformatted_at, unplaced, uri_path,
+    unformatted_file, unplaced, uri_path,
 };
 use dx_path_core::host::Os;
 
@@ -43,7 +43,7 @@ fn parse_pkl_for(
             continue;
         }
         seen.push(file);
-        findings.push(unformatted_at(TOOL, file, 1, 1, ColumnEncoding::Scalars));
+        findings.push(unformatted_file(TOOL, file));
     }
     match code {
         Some(0) if findings.is_empty() && errors.trim().is_empty() => Ok(findings),

@@ -15,19 +15,19 @@ def _base(ctx):
 def _from_execroot(directory, path):
     return "../" * len(directory.split("/")) + path
 
-def _include_args(deps):
-    args = []
+def _include_context(deps):
+    """Returns the (format, depset) pairs of moc's include and define flags, and the header depsets."""
+    flags = []
     headers = []
     for dep in deps:
         if CcInfo not in dep:
             continue
         context = dep[CcInfo].compilation_context
         headers.append(context.headers)
-        for directory in context.includes.to_list() + context.system_includes.to_list() + context.external_includes.to_list() + context.quote_includes.to_list():
-            args.append("-I" + directory)
-        for define in context.defines.to_list():
-            args.append("-D" + define)
-    return args, headers
+        for directories in [context.includes, context.system_includes, context.external_includes, context.quote_includes]:
+            flags.append(("-I%s", directories))
+        flags.append(("-D%s", context.defines))
+    return flags, headers
 
 def _flag_args(ctx):
     args = []
@@ -39,7 +39,7 @@ def _flag_args(ctx):
         args.append("-D" + define)
     return args
 
-def _moc(ctx, include_args, headers, generated):
+def _moc(ctx, include_flags, headers, generated):
     sources = []
     metatypes = []
     for header in ctx.files.moc_hdrs:
@@ -55,7 +55,8 @@ def _moc(ctx, include_args, headers, generated):
         args.add("-f" + include)
         args.add("-I.")
         args.add("-I" + ctx.bin_dir.path)
-        args.add_all(include_args)
+        for format, values in include_flags:
+            args.add_all(values, format_each = format)
         args.add_all(_flag_args(ctx))
         args.add(header)
         ctx.actions.run(
@@ -155,7 +156,7 @@ def _qml_module(ctx, collected, dep_metatypes):
         typeinfo = _base(ctx) + ".qmltypes"
         qmltypes = ctx.actions.declare_file(root + "/" + typeinfo)
         registrations = ctx.actions.declare_file(QT_GENERATED + "/" + _base(ctx) + "/" + _base(ctx) + "_qmltyperegistrations.cpp")
-        foreign = ctx.files.metatypes + dep_metatypes.to_list()
+        foreign = depset(transitive = [depset(ctx.files.metatypes), dep_metatypes])
         args = ctx.actions.args()
         args.add("--import-name", uri)
         args.add("--major-version", major)
@@ -167,7 +168,7 @@ def _qml_module(ctx, collected, dep_metatypes):
         ctx.actions.run(
             executable = ctx.executable.qmltyperegistrar,
             arguments = [args],
-            inputs = [collected] + foreign,
+            inputs = depset([collected], transitive = [foreign]),
             outputs = [qmltypes, registrations],
             env = QT_TOOL_ENV,
             mnemonic = "QtQmlTypeRegistrar",
@@ -231,10 +232,10 @@ def _translation_owners(ctx):
     return translations
 
 def _qt_generate_impl(ctx):
-    include_args, headers = _include_args(ctx.attr.deps)
+    include_flags, headers = _include_context(ctx.attr.deps)
     translations = _translation_owners(ctx)
     public = _uic(ctx)
-    sources, metatypes = _moc(ctx, include_args, headers, public)
+    sources, metatypes = _moc(ctx, include_flags, headers, public)
     dep_metatypes = depset(transitive = [dep[QtInfo].metatypes for dep in ctx.attr.deps if QtInfo in dep])
     collected = _collect(ctx, metatypes) if len(metatypes) > 0 else None
     module_files = []

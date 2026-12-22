@@ -13,6 +13,7 @@ const COMPLETION: &str = include_str!("../../../../docs/cli/commands/completion.
 const CONFIG: &str = include_str!("../../../../docs/cli/commands/config.md");
 const DEPLOY: &str = include_str!("../../../../docs/cli/commands/deploy.md");
 const DOCS: &str = include_str!("../../../../docs/cli/commands/docs.md");
+const EXPLAIN: &str = include_str!("../../../../docs/cli/commands/explain.md");
 const FETCH: &str = include_str!("../../../../docs/cli/commands/fetch.md");
 const FUZZ: &str = include_str!("../../../../docs/cli/commands/fuzz.md");
 const GENERATE: &str = include_str!("../../../../docs/cli/commands/generate.md");
@@ -35,6 +36,7 @@ fn page(command: Command) -> &'static str {
         Command::Config => CONFIG,
         Command::Deploy => DEPLOY,
         Command::Docs => DOCS,
+        Command::Explain => EXPLAIN,
         Command::Fetch => FETCH,
         Command::Format | Command::Lint | Command::Typecheck => QUALITY,
         Command::Fuzz => FUZZ,

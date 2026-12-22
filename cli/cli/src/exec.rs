@@ -71,7 +71,10 @@ fn lease_refusal(invocation: &Invocation, workspace: &Path) -> Option<String> {
 }
 
 const fn slot_exempt(command: Command) -> bool {
-    matches!(command, Command::Worktree | Command::Completion)
+    matches!(
+        command,
+        Command::Worktree | Command::Completion | Command::Explain
+    )
 }
 
 fn hold_slot(
@@ -365,6 +368,7 @@ fn dispatch_inner(invocation: &Invocation, env: Env<'_>) -> i32 {
         | Command::Upgrade
         | Command::Status
         | Command::Completion
+        | Command::Explain
         | Command::Config => {
             let Env {
                 workspace,
@@ -832,7 +836,7 @@ mod tests {
         drop(held);
         drop(nested);
         drop(lease::acquire_exclusive_at(&busy, Duration::from_secs(10)).expect("free"));
-        for command in [Command::Worktree, Command::Completion] {
+        for command in [Command::Worktree, Command::Completion, Command::Explain] {
             assert!(hold_slot(command, &slot, Duration::ZERO).is_none());
         }
         assert!(hold_slot(Command::Test, scratch.path(), Duration::ZERO).is_none());
@@ -859,7 +863,7 @@ mod tests {
         let scratch = leased_slot(Some("s1"), true);
         let slot = scratch.path().join("pool").join("1");
         assert!(lease_refusal_for(Command::Build, &slot, &who(Some("s1"))).is_none());
-        for command in [Command::Worktree, Command::Completion] {
+        for command in [Command::Worktree, Command::Completion, Command::Explain] {
             assert!(lease_refusal_for(command, &slot, &who(Some("s2"))).is_none());
         }
         assert!(lease_refusal_for(Command::Build, scratch.path(), &who(Some("s2"))).is_none());

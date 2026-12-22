@@ -44,6 +44,24 @@ pub(super) fn enable_auto_merge(forge: &dyn Forge, number: u64) -> String {
     }
 }
 
+fn disable_auto_merge(forge: &dyn Forge, number: u64) {
+    if let Err(error) = forge.set_auto_merge(number, false) {
+        tracing::info!(%error, %number, "cannot disable auto-merge");
+    }
+}
+
+fn auto_merge_when_checked(forge: &dyn Forge, number: u64, base: &str, opened: bool) -> String {
+    let reason = match forge.requires_check(base) {
+        Ok(true) => return enable_auto_merge(forge, number),
+        Ok(false) => format!("{base} requires no check, so the update could merge untested"),
+        Err(error) => format!("cannot tell whether {base} requires a check: {error}"),
+    };
+    if !opened {
+        disable_auto_merge(forge, number);
+    }
+    format!("; auto-merge left off: {reason}")
+}
+
 pub(super) fn publish(
     root: &Path,
     tools: &Tools,
@@ -322,39 +340,36 @@ fn publish_one(
     text.push_str(&uncompared(&group, &quality_lock(root)?));
     text.push_str(&left_out(skipped));
     refresh_tracking(&git, branch);
-    if let Some(number) = existing
-        && remote_unchanged(&git, branch, sha)
-    {
-        return Ok(format!("unchanged #{number}"));
-    }
-    if !push(tools, root, branch)? {
+    let unchanged = existing.is_some() && remote_unchanged(&git, branch, sha);
+    if !unchanged && !push(tools, root, branch)? {
         return Ok(WORKFLOW_SKIP.to_owned());
     }
     let forge = tools.forge.as_ref();
-    let merge = automerge(rules.automerge, &group);
-    if let Some(number) = existing {
-        forge.edit(number, &group.title, &text)?;
-        let mut note = String::new();
-        if merge {
-            note = enable_auto_merge(forge, number);
-        } else if let Err(error) = forge.set_auto_merge(number, false) {
-            tracing::info!(%error, %number, "cannot disable auto-merge");
+    let (number, done) = match existing {
+        Some(number) if unchanged => (number, format!("unchanged #{number}")),
+        Some(number) => {
+            forge.edit(number, &group.title, &text)?;
+            (number, format!("updated #{number}"))
         }
-        return Ok(format!("updated #{number}{note}"));
-    }
-    let created = forge
-        .create(base, branch, &group.title, &text)
-        .map_err(|error| {
-            if error.message().contains(ACTIONS_PR_REFUSAL) {
-                DxError::new(error.kind(), format!("{error}\nturn on the repository setting \"Allow GitHub Actions to create and approve pull requests\" (Settings, Actions, General)"))
-            } else {
-                error
-            }
-        })?;
-    let note = if merge {
-        enable_auto_merge(forge, created.number)
-    } else {
-        String::new()
+        None => {
+            let created = forge
+                .create(base, branch, &group.title, &text)
+                .map_err(|error| {
+                    if error.message().contains(ACTIONS_PR_REFUSAL) {
+                        DxError::new(error.kind(), format!("{error}\nturn on the repository setting \"Allow GitHub Actions to create and approve pull requests\" (Settings, Actions, General)"))
+                    } else {
+                        error
+                    }
+                })?;
+            (created.number, format!("opened {}", created.url))
+        }
     };
-    Ok(format!("opened {}{note}", created.url))
+    if automerge(rules.automerge, &group) {
+        let note = auto_merge_when_checked(forge, number, base, existing.is_none());
+        return Ok(format!("{done}{note}"));
+    }
+    if existing.is_some() && !unchanged {
+        disable_auto_merge(forge, number);
+    }
+    Ok(done)
 }

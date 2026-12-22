@@ -270,12 +270,13 @@ jobs:
 
 `dx-update.yml` runs `dx update --pr --allow-major --automerge=all` every day at 04:00 UTC and on `workflow_dispatch`. To change it, edit `cron` and the flags in the file.
 
-Every update, major ones included, auto-merges once CI is green.
+Every update, major ones included, auto-merges once the checks that the base branch requires pass. When it requires none, the pull request stays open for you to merge.
 
-1. Allow auto-merge in the repository settings.
-2. Allow GitHub Actions to create and approve pull requests (Settings, Actions, General, Workflow permissions).
-3. For CI on update pull requests and for Actions pins, create a GitHub App with read and write on Contents, Pull requests and Workflows.
-4. Set the secrets `DX_UPDATE_APP_ID` and `DX_UPDATE_APP_PRIVATE_KEY`.
+1. Require the check `dx-ci (aggregate)` in branch protection or in a ruleset for the base branch.
+2. Allow auto-merge in the repository settings.
+3. Allow GitHub Actions to create and approve pull requests (Settings, Actions, General, Workflow permissions).
+4. For CI on update pull requests and for Actions pins, create a GitHub App with read and write on Contents, Pull requests and Workflows.
+5. Set the secrets `DX_UPDATE_APP_ID` and `DX_UPDATE_APP_PRIVATE_KEY`.
 
 Without the App secrets, the job warns and CI does not run on the update pull requests.
 

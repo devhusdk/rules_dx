@@ -5,6 +5,7 @@ use crate::patch_drop::PatchDrops;
 use crate::update_pr::Rules;
 use crate::update_pr::Tools;
 use alloc::rc::Rc;
+use core::cell::Cell;
 use core::cell::RefCell;
 use dx_adopt::dependency_sets::Ecosystem;
 use dx_error::DxError;
@@ -39,6 +40,9 @@ pub(super) enum ForgeCall {
     ListOpen {
         base: String,
     },
+    RequiresCheck {
+        branch: String,
+    },
     SetAutoMerge {
         number: u64,
         on: bool,
@@ -52,6 +56,7 @@ struct Recorder {
     calls: Rc<RefCell<Vec<ForgeCall>>>,
     fail: Option<(String, String)>,
     listing: serde_json::Value,
+    requires_check: Rc<Cell<bool>>,
 }
 
 impl Recorder {
@@ -128,6 +133,16 @@ impl Forge for Recorder {
             .collect())
     }
 
+    fn requires_check(&self, branch: &str) -> Result<bool, DxError> {
+        self.record(
+            "checks",
+            ForgeCall::RequiresCheck {
+                branch: branch.to_owned(),
+            },
+        )
+        .map(|()| self.requires_check.get())
+    }
+
     fn set_auto_merge(&self, number: u64, on: bool) -> Result<(), DxError> {
         self.record("merge", ForgeCall::SetAutoMerge { number, on })
     }
@@ -147,6 +162,7 @@ pub(super) struct Fixture {
     _dir: dx_test_scratch::TempDir,
     calls: Rc<RefCell<Vec<ForgeCall>>>,
     pub(super) origin: PathBuf,
+    pub(super) requires_check: Rc<Cell<bool>>,
     pub(super) tools: Tools,
     pub(super) work: PathBuf,
 }
@@ -218,10 +234,12 @@ pub(super) fn fixture_failing(
         );
     }
     let calls = Rc::default();
+    let requires_check = Rc::new(Cell::new(true));
     let forge = Recorder {
         calls: Rc::clone(&calls),
         listing: serde_json::from_str(list_output).expect("listing"),
         fail: fail.map(|(sub, message)| (sub.to_owned(), message.to_owned())),
+        requires_check: Rc::clone(&requires_check),
     };
     Fixture {
         tools: Tools {
@@ -232,6 +250,7 @@ pub(super) fn fixture_failing(
         work,
         origin,
         calls,
+        requires_check,
     }
 }
 

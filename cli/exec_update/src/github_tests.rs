@@ -1,4 +1,19 @@
 use super::*;
+use dx_testing::http::{Reply, requests, serve};
+
+fn github(api: &str, token: Option<&str>) -> GitHub {
+    GitHub {
+        api: Api::new(
+            api,
+            token.map(str::to_owned),
+            Path::new("."),
+            Path::new("git"),
+        )
+        .with_repo("o/r"),
+        git: PathBuf::from("git"),
+        root: PathBuf::from("."),
+    }
+}
 
 #[test]
 fn a_pull_request_from_another_repository_is_marked_cross() {
@@ -26,21 +41,71 @@ fn a_pull_request_from_another_repository_is_marked_cross() {
 
 #[test]
 fn a_missing_token_is_reported_before_any_request() {
-    let github = GitHub {
-        api: Api::new(
-            &dx_testing::closed_port_url(),
-            None,
-            Path::new("."),
-            Path::new("git"),
-        )
-        .with_repo("o/r"),
-        git: PathBuf::from("git"),
-        root: PathBuf::from("."),
-    };
+    let github = github(&dx_testing::closed_port_url(), None);
     let error = github.list_open("main").expect_err("no token");
     assert!(
         error.message().contains("GITHUB_TOKEN"),
         "{}",
         error.message()
     );
+}
+
+#[test]
+fn a_check_is_required_by_the_branch_protection_or_by_a_rule() {
+    let protected = |checks: &str| {
+        format!(r#"{{"protection": {{"required_status_checks": {{"checks": {checks}}}}}}}"#)
+    };
+    let rule = |kind: &str, entries: &str| {
+        format!(
+            r#"[{{"type": "deletion"}}, {{"type": "{kind}", "parameters": {{"{kind}": {entries}}}}}]"#
+        )
+    };
+    let none = || Some("[]".to_owned());
+    for (branch, rules, want) in [
+        (
+            Some(protected(r#"[{"context": "ci"}]"#)),
+            none(),
+            Some(true),
+        ),
+        (Some(protected("[]")), none(), Some(false)),
+        (Some("{}".to_owned()), none(), Some(false)),
+        (
+            Some(protected("[]")),
+            Some(rule("required_status_checks", r#"[{"context": "ci"}]"#)),
+            Some(true),
+        ),
+        (
+            Some(protected("[]")),
+            Some(rule("workflows", r#"[{"path": "ci.yml"}]"#)),
+            Some(true),
+        ),
+        (
+            Some(protected("[]")),
+            Some(rule("required_status_checks", "[]")),
+            Some(false),
+        ),
+        (
+            Some(protected("[]")),
+            Some(rule("required_reviewers", r#"[{"id": 1}]"#)),
+            Some(false),
+        ),
+        (Some(protected("[]")), None, None),
+        (None, none(), None),
+    ] {
+        let shown = format!("{branch:?} {rules:?}");
+        let (api, log) = serve(move |target| {
+            let body = match target {
+                "/repos/o/r/branches/release/1%202" => branch.clone(),
+                "/repos/o/r/rules/branches/release/1%202?per_page=100" => rules.clone(),
+                _ => None,
+            };
+            body.map(|text| Reply {
+                body: text.into_bytes(),
+                content_type: "application/json",
+            })
+        })
+        .expect("serve");
+        let got = github(&api, Some("t")).requires_check("release/1 2");
+        assert_eq!(got.ok(), want, "{shown} {:?}", requests(&log));
+    }
 }

@@ -104,21 +104,47 @@ fn edits_an_open_pull_request() {
 }
 
 #[test]
-fn a_patch_group_turns_on_auto_merge() {
-    let fx = fixture("[]");
-    let mut step = editing(fx.work.clone(), None);
-    let plans = plans_to("1.0.1");
-    let _unused11 = publish(
-        &fx.work,
-        &fx.tools,
-        &plans,
-        &scope(),
-        &rules(),
-        &[],
-        &mut step,
-    )
-    .expect("publish");
-    assert_eq!(fx.merges(), [(9, true)]);
+fn auto_merge_is_on_only_when_the_base_requires_a_check() {
+    let open = r#"[{"number":7,"headRefName":"dx-update/cargo"}]"#;
+    let new = &["opened"][..];
+    let kept = &["updated #7", "unchanged #7"][..];
+    let unreadable = Some(("checks", "GitHub answered 403"));
+    for (listing, runs, required, fail, merge) in [
+        ("[]", new, true, None, Some((9u64, true))),
+        ("[]", new, false, None, None),
+        ("[]", new, true, unreadable, None),
+        (open, kept, true, None, Some((7, true))),
+        (open, kept, false, None, Some((7, false))),
+        (open, kept, true, unreadable, Some((7, false))),
+    ] {
+        let fx = fixture_failing(listing, None, fail);
+        fx.requires_check.set(required);
+        for start in runs {
+            let outcomes = publish(
+                &fx.work,
+                &fx.tools,
+                &plans_to("1.0.1"),
+                &scope(),
+                &rules(),
+                &[],
+                &mut editing(fx.work.clone(), None),
+            )
+            .expect("publish");
+            let result = outcomes[0].result.clone().expect("published");
+            assert!(result.starts_with(start), "{result}");
+            let on = required && fail.is_none();
+            assert_eq!(result.contains("auto-merge left off"), !on, "{result}");
+            if let Some((_, reason)) = fail {
+                assert!(result.contains(reason), "{result}");
+            }
+        }
+        let merges: Vec<_> = runs.iter().filter_map(|_| merge).collect();
+        assert_eq!(fx.merges(), merges, "{listing} {required} {fail:?}");
+        let asked = ForgeCall::RequiresCheck {
+            branch: "main".to_owned(),
+        };
+        assert!(fx.calls().contains(&asked), "{:?}", fx.calls());
+    }
 }
 
 #[test]
@@ -423,6 +449,7 @@ fn an_unchanged_branch_is_not_pushed_again() {
     .expect("publish");
     assert_eq!(second[0].result, Ok("unchanged #7".into()));
     assert_eq!(fx.edited(), [(7, body(&plans()[0], &[]))]);
+    assert_eq!(fx.merges(), [(7, false)]);
 }
 
 #[test]
@@ -682,7 +709,7 @@ fn a_tool_nothing_was_compared_with_is_named_and_merged_with_the_others() {
         format!("- {}: windows_x86_64\n", change("lychee")),
         format!("- {}: linux_x86_64, windows_x86_64\n", change("taplo")),
     ];
-    for (tools, lines) in [(&items[..], &named[..]), (&items[1..2], &[])] {
+    for (tools, lines) in [(items.as_slice(), named.as_slice()), (&items[1..2], &[])] {
         let fx = fixture("[]");
         let lock = fx.work.join(pins::QUALITY_LOCK);
         let mut step = |_: &[String]| {

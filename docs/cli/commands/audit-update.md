@@ -488,6 +488,8 @@ A set in which every package fails, or that fails a later step, is reset and not
 Auto-merge:
 
 - It turns on auto-merge with the squash method. The repository must allow auto-merge, or the line ends with `auto-merge not enabled: ...` and the exit code is unchanged.
+- The base branch must require a status check or a workflow, in branch protection or in a ruleset. When it requires none, or GitHub does not say, auto-merge is off, the line ends with `auto-merge left off: ...` and the exit code is unchanged.
+- It also sets auto-merge on an `unchanged` pull request, so one that was opened before the check was required gets it on the next run.
 - For a `0.x` version, a minor bump counts as major.
 - A refresh that raises a pull request above the level turns auto-merge off.
 - A version with no publish date is kept, and the body says `age unknown`. For `pins` it is a failed lookup instead.

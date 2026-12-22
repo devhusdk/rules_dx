@@ -18,7 +18,7 @@ exports_files([
 
 js_build_tool(
     name = "tsc",
-    tool = "@npm_typescript//:tsc",
+    tool = "//javascript/private/quality/typescript:tsc",
 )
 
 real_source_target(

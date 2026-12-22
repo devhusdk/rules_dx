@@ -2,11 +2,13 @@ load("@bazel_skylib//rules:copy_file.bzl", "copy_file")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//tools/docs/languages:pages.bzl", "LANGUAGES")
 load("//tools/docs/quality_configs:quality_configs.bzl", "quality_configs_docs")
+load("//tools/docs/site:render.bzl", "mdbook_package_pages")
+load("//tools/docs/site:user/book.bzl", "USER_BOOK")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
 package(default_visibility = ["//:__subpackages__"])
 
-exports_files([
+_EXPORTED = [
     "README.md",
     "adopting-existing-bazel.md",
     "adopting-without-bazel.md",
@@ -23,7 +25,14 @@ exports_files([
     "own-cc-toolchain.md",
     "proxy-and-ca.md",
     "tutorial.md",
-])
+]
+
+exports_files(_EXPORTED)
+
+exports_files(
+    [page for page in mdbook_package_pages(USER_BOOK, "docs") if page not in _EXPORTED and page in glob(["**/*.md"])],
+    visibility = ["//tools/docs/site:__pkg__"],
+)
 
 filegroup(
     name = "command_docs",

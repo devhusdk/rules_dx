@@ -10,6 +10,20 @@ def read(var: str) -> str:
     return Path(os.environ[var]).read_text(encoding="utf-8")
 
 
+EXTENSION = "py/private/interpreter/extension.bzl"
+
+
+def extension_path() -> str:
+    """Return the path of extension.bzl among the files of its bzl_library."""
+    paths = [
+        path
+        for path in os.environ["PY_EXTENSION_LIBRARY"].split()
+        if path.endswith("/" + EXTENSION)
+    ]
+    assert len(paths) == 1, paths
+    return paths[0]
+
+
 def added_lines(patch: str, path: str) -> list[str]:
     """Return the lines the patch adds to `path`."""
     section = patch.split("+++ b/" + path + "\n", 1)[1].split("\ndiff --git ", 1)[0]
@@ -41,6 +55,11 @@ def index(source: str, name: str) -> object:
     raise AssertionError(msg)
 
 
+def extension_loads() -> list[str]:
+    """Return the load labels of extension.bzl."""
+    return load_labels(Path(extension_path()).read_text(encoding="utf-8"))
+
+
 def repo_path(label: str, package: str) -> str:
     """Return the repository-relative path of a load label in the same repository."""
     path, _, name = label.partition(":")
@@ -54,7 +73,7 @@ class TestShippedIndex:
         """Check the patched extension loads the index without the main-repo label."""
         labels = [
             label
-            for label in load_labels(read("PY_EXTENSION"))
+            for label in extension_loads()
             if label.endswith(":pinned_pbs_index.bzl")
         ]
         assert labels, "the extension does not load the pinned index"
@@ -64,8 +83,7 @@ class TestShippedIndex:
 
     def test_extension_library_carries_every_load(self) -> None:
         """Check the extension's bzl_library carries each rules_py file the extension loads."""
-        extension = os.environ["PY_EXTENSION"]
-        root = extension.removesuffix("py/private/interpreter/extension.bzl")
+        root = extension_path().removesuffix(EXTENSION)
         carried = {
             path.removeprefix(root)
             for path in os.environ["PY_EXTENSION_LIBRARY"].split()
@@ -73,7 +91,7 @@ class TestShippedIndex:
         }
         loaded = {
             repo_path(label, "py/private/interpreter")
-            for label in load_labels(read("PY_EXTENSION"))
+            for label in extension_loads()
             if not label.startswith("@")
         }
         assert "py/private/interpreter/pinned_pbs_index.bzl" in loaded

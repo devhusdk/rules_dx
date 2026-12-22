@@ -91,6 +91,11 @@ def mdbook_page_list(chapters):
         pages.append(None if chapter.kind == "index" else chapter.source)
     return routes, pages
 
+def mdbook_package_pages(chapters, package):
+    """Returns the pages of the book that one package holds, as file names in that package."""
+    prefix = "//" + package + ":"
+    return [page.removeprefix(prefix) for page in mdbook_page_list(chapters)[1] if page and page.startswith(prefix)]
+
 def mdbook_manifest(routes, pages):
     """Returns the route-to-file manifest text for (label, file paths) pages in route order, and one error per page that is not exactly one file."""
     if len(routes) != len(pages):

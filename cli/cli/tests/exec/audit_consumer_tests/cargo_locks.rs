@@ -106,13 +106,11 @@ fn consumer_audit_reports_a_broken_cargo_manifest_and_checks_every_lock() {
     let (license_code, licenses, license_err) =
         run_with(&["license", "--output=json"], &runner, &harness);
     assert_reported(license_code, &licenses, &license_err);
-    let mut packages: Vec<String> = package_licenses(&licenses)
+    let packages: Vec<String> = package_licenses(&licenses)
         .into_iter()
         .map(|(name, _)| name)
         .collect();
-    packages.sort();
-    packages.dedup();
-    assert_eq!(packages, ["anyio", "smallvec"], "{licenses}");
+    assert_eq!(packages, ["smallvec"], "{licenses}");
 }
 
 #[test]

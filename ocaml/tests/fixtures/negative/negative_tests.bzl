@@ -3,6 +3,8 @@
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("//tools/testing:action_input.bzl", "LINUX_X86_64", "action_input_test")
 
+visibility("private")
+
 _EMITTER = str(Label("//ocaml/private/toolchain:emitter"))
 
 def ocaml_compile_input_test(name, target, file, present):
@@ -57,5 +59,30 @@ def ocaml_link_archive_test(name, target, archive):
         size = "small",
         target_under_test = target,
         archive = archive,
+        target_compatible_with = LINUX_X86_64,
+    )
+
+def _archive_impl(ctx):
+    env = analysistest.begin(ctx)
+    actions = [a for a in analysistest.target_actions(env) if a.mnemonic == "ArchiveOCamlLibrary"]
+    asserts.equals(env, 1, len(actions))
+    asserts.equals(env, ctx.attr.members, [arg.rpartition("/")[2] for arg in actions[0].argv if arg.endswith(".cmx")])
+    asserts.equals(env, ctx.attr.outs, sorted([f.basename for f in actions[0].outputs.to_list()]))
+    return analysistest.end(env)
+
+_archive_test = analysistest.make(
+    _archive_impl,
+    attrs = {"members": attr.string_list(), "outs": attr.string_list()},
+    config_settings = {_EMITTER: "sys"},
+)
+
+def ocaml_archive_test(name, target, members, outs):
+    """Checks the native archive of a library holds exactly members, in link order, and declares outs."""
+    _archive_test(
+        name = name,
+        size = "small",
+        target_under_test = target,
+        members = members,
+        outs = outs,
         target_compatible_with = LINUX_X86_64,
     )

@@ -288,13 +288,11 @@ int Run(int argc, const char *const *argv) {
   }
 
   lua_State *state = luaL_newstate();
-  // LCOV_EXCL_START - reason: allocation failure only, issue: 1375, policy:
-  // docs/cli/commands/build-test-coverage.md
+  // LCOV_EXCL_START - reason: allocation failure only, issue: 1375
   if (state == nullptr) {
     Die("cannot create a Lua state");
   }
-  // LCOV_EXCL_STOP - reason: end allocation failure, issue: 1375, policy:
-  // docs/cli/commands/build-test-coverage.md
+  // LCOV_EXCL_STOP - reason: end allocation failure, issue: 1375
   lua_pushboolean(state, 1);
   lua_setfield(state, LUA_REGISTRYINDEX, "LUA_NOENV");
   luaL_openselectedlibs(state, kAllLibs, 0);

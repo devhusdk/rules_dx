@@ -178,78 +178,44 @@ impl<'a> Swift<'a> {
         Ok(pins)
     }
 
-    #[must_use]
-    #[inline]
-    pub fn spec(hub: &dx_families::Hub) -> Spec {
-        Spec {
-            ecosystem: hub.ecosystem.clone(),
-            manifest: vec![hub.manifest.clone()],
-            state: hub.state.iter().cloned().collect(),
-        }
-    }
-
     fn write_state(&self, scratch: &Scratch) -> Result<(), Error> {
         let text = std::fs::read_to_string(scratch.set().join(&self.manifest))
             .map_err(|error| Error::new(format!("{}: {error}", self.manifest)))?;
-        let at = |url: &str, message: String| {
-            let line = text
-                .lines()
-                .position(|line| line.contains(url))
-                .map_or(1, |index| index + 1);
-            Error::new(format!("{}:{line}: {message}", self.manifest))
-        };
         let dumped = self
             .package_json(scratch, scratch.set(), "dump-package", &[])
             .map_err(|message| Error::new(format!("{}: {message}", self.manifest)))?;
         let mut pins = BTreeMap::new();
-        for dependency in elements(dumped.get("dependencies")) {
-            let source = dependency.pointer("/sourceControl/0");
-            let url = source
-                .and_then(|source| source.pointer("/location/remote/0"))
-                .and_then(|location| {
-                    location
-                        .get("urlString")
-                        .and_then(Value::as_str)
-                        .or_else(|| location.as_str())
-                })
-                .ok_or_else(|| {
-                    Error::new(format!(
-                        "{}: a dependency is not a source control dependency",
-                        self.manifest
-                    ))
-                })?;
-            let version = source
-                .and_then(|source| source.pointer("/requirement/exact/0"))
-                .and_then(Value::as_str)
-                .ok_or_else(|| at(url, format!("{url} is not an exact version requirement")))?;
-            let (owner, repo) = github_repository(url).ok_or_else(|| {
-                at(
-                    url,
-                    format!("{url} is not on github.com; only github.com is supported"),
-                )
-            })?;
+        for Dependency {
+            line,
+            owner,
+            repo,
+            url,
+            version,
+        } in exact_dependencies(&self.manifest, &text, &dumped)?
+        {
+            let at = |message: String| Error::new(format!("{}:{line}: {message}", self.manifest));
             let reference =
                 format!("https://api.github.com/repos/{owner}/{repo}/git/ref/tags/{version}");
             let response = self
                 .api(&reference)
-                .map_err(|error| at(url, error.to_string()))?;
+                .map_err(|error| at(error.to_string()))?;
             let mut object = response
                 .get("object")
                 .cloned()
-                .ok_or_else(|| at(url, format!("{reference} has no object")))?;
+                .ok_or_else(|| at(format!("{reference} has no object")))?;
             if object.get("type").and_then(Value::as_str) == Some("tag") {
                 let tag = field(&object, "url")
-                    .map_err(|error| at(url, error.to_string()))?
+                    .map_err(|error| at(error.to_string()))?
                     .to_owned();
                 object = self
                     .api(&tag)
-                    .map_err(|error| at(url, error.to_string()))?
+                    .map_err(|error| at(error.to_string()))?
                     .get("object")
                     .cloned()
-                    .ok_or_else(|| at(url, format!("{tag} has no object")))?;
+                    .ok_or_else(|| at(format!("{tag} has no object")))?;
             }
             let revision =
-                field(&object, "sha").map_err(|error| at(url, format!("{reference}: {error}")))?;
+                field(&object, "sha").map_err(|error| at(format!("{reference}: {error}")))?;
             pins.extend([(
                 repo.to_lowercase(),
                 (url.to_owned(), version.to_owned(), revision.to_owned()),
@@ -278,6 +244,65 @@ impl<'a> Swift<'a> {
     }
 }
 
+#[derive(Debug)]
+pub struct Dependency<'d> {
+    line: usize,
+    owner: &'d str,
+    repo: &'d str,
+    url: &'d str,
+    version: &'d str,
+}
+
+#[inline]
+pub fn exact_dependencies<'d>(
+    manifest: &str,
+    text: &str,
+    dumped: &'d Value,
+) -> Result<Vec<Dependency<'d>>, Error> {
+    let mut all = Vec::new();
+    for dependency in elements(dumped.get("dependencies")) {
+        let source = dependency.pointer("/sourceControl/0");
+        let url = source
+            .and_then(|source| source.pointer("/location/remote/0"))
+            .and_then(|location| {
+                location
+                    .get("urlString")
+                    .and_then(Value::as_str)
+                    .or_else(|| location.as_str())
+            })
+            .ok_or_else(|| {
+                Error::new(format!(
+                    "{manifest}: a dependency is not a source control dependency"
+                ))
+            })?;
+        let line = text
+            .lines()
+            .position(|line| line.contains(url))
+            .map_or(1, |index| index + 1);
+        let version = source
+            .and_then(|source| source.pointer("/requirement/exact/0"))
+            .and_then(Value::as_str)
+            .ok_or_else(|| {
+                Error::new(format!(
+                    "{manifest}:{line}: {url} is not an exact version requirement"
+                ))
+            })?;
+        let (owner, repo) = github_repository(url).ok_or_else(|| {
+            Error::new(format!(
+                "{manifest}:{line}: {url} is not on github.com; only github.com is supported"
+            ))
+        })?;
+        all.push(Dependency {
+            line,
+            owner,
+            repo,
+            url,
+            version,
+        });
+    }
+    Ok(all)
+}
+
 pub type LibraryTargets = (BTreeMap<String, Vec<String>>, BTreeMap<String, Value>);
 
 impl Resolver for Swift<'_> {
@@ -302,11 +327,6 @@ impl Resolver for Swift<'_> {
             groups: BTreeMap::new(),
             packages,
         })
-    }
-
-    #[inline]
-    fn sources(&self) -> Vec<String> {
-        Vec::new()
     }
 }
 
@@ -635,6 +655,6 @@ pub fn run_process(args: &[String]) -> i32 {
     let Some(hub) = dx_families::hub("swiftpm") else {
         return dx_lock::missing_hub("swiftpm");
     };
-    let spec = Swift::spec(hub);
+    let spec = Spec::from(hub);
     dx_lock::run_process(&spec, &Swift::new(swift, &spec, &HttpFetch::new()), &rest)
 }

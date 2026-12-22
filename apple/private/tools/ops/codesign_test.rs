@@ -2,9 +2,10 @@ use std::path::{Path, PathBuf};
 
 use dx_apple_ops::codesign::run;
 use dx_apple_ops::signing::Identity;
-use dx_apple_ops::util::{Cmd, Output, usage};
+use dx_apple_ops::util::{Cmd, Output};
 use dx_apple_ops::xcode::{CODESIGN, DITTO, OPENSSL, PLUTIL, SECURITY, Tools};
 use dx_apple_ops_fake::{Fake, args, env, fail, ok};
+use dx_error::tool::{Outcome, usage};
 use dx_test_scratch::{tempdir, write};
 
 const MACHO: &[u8] = &[0xcf, 0xfa, 0xed, 0xfe, 0, 0, 0, 0];
@@ -99,7 +100,7 @@ fn tools(fake: &Fake) -> Tools<'_> {
     }
 }
 
-fn call(set: &Setup, fake: &Fake, flags: &[&str]) -> dx_apple_ops::util::Outcome {
+fn call(set: &Setup, fake: &Fake, flags: &[&str]) -> Outcome {
     let mut all = vec!["com.example.ledger", set.archive.as_str(), ""];
     all.extend(flags);
     run(

@@ -5,8 +5,6 @@ load("//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
-# gazelle:resolve rust libc @dx_crates//libc
-
 package(default_visibility = ["//apple:__subpackages__"])
 
 rust_library(
@@ -21,13 +19,13 @@ rust_library(
         "src/run_macos.rs",
         "src/signing.rs",
         "src/simctl.rs",
+        "src/spawn.rs",
         "src/swift.rs",
         "src/test_sim.rs",
         "src/util.rs",
         "src/xcframework_check.rs",
         "src/xcode.rs",
     ],
-    allow_unsafe_code = True,
     crate_name = "dx_apple_ops",
     crate_root = "src/lib.rs",
     target_compatible_with = except_on(["@platforms//os:windows"]),
@@ -36,14 +34,18 @@ rust_library(
         "//cli/cli:__pkg__",
         "//cli/runtime:__pkg__",
         "//flutter/tests/fixtures/flutter_app:__pkg__",
+        "//qt/tests:__pkg__",
         "//tools/testing:__pkg__",
     ],
     deps = [
         "//cli/archive:dx_archive",
         "//cli/atomic_fs:dx_atomic_fs",
         "//cli/digest:dx_digest",
+        "//cli/error:dx_error",
+        "//cli/host_env:dx_host_env",
+        "//cli/os_sys_core:dx_os_sys_core",
+        "//cli/path_resolve:dx_path_resolve",
         "//cli/process_core:dx_process_core",
-        "@dx_crates//libc",
         "@dx_crates//serde_json",
         "@dx_crates//tempfile",
     ],
@@ -103,6 +105,7 @@ rust_test(
     deps = [
         ":fake",
         ":ops",
+        "//cli/error:dx_error",
         "//cli/test_scratch:dx_test_scratch",
     ],
 )
@@ -117,6 +120,7 @@ rust_test(
         ":ops",
         "//cli/archive:dx_archive",
         "//cli/archive:dx_archive_testing",
+        "//cli/error:dx_error",
         "//cli/test_scratch:dx_test_scratch",
     ],
 )
@@ -141,6 +145,7 @@ rust_test(
     deps = [
         ":fake",
         ":ops",
+        "//cli/error:dx_error",
         "//cli/test_scratch:dx_test_scratch",
     ],
 )
@@ -168,6 +173,17 @@ rust_test(
         "//cli/archive:dx_archive",
         "//cli/archive:dx_archive_testing",
         "//cli/test_scratch:dx_test_scratch",
+    ],
+)
+
+rust_test(
+    name = "spawn_test",
+    size = "small",
+    srcs = ["spawn_test.rs"],
+    crate_root = "spawn_test.rs",
+    deps = [
+        ":fake",
+        ":ops",
     ],
 )
 

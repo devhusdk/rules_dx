@@ -1,0 +1,32 @@
+-- ocaml/mixed/bin/dune --
+(executable
+ (name main)
+ (libraries
+  lwt.unix
+  yojson))
+-- ocaml/mixed/dune-project --
+(lang dune 3.0)
+-- ocaml/mixed/opam.locked --
+opam-version: "2.0"
+depends: [
+  "ocaml" {= "4.14.1"}
+  "dune" {= "3.11.1"}
+  "lwt" {= "5.7.0"}
+  "cmdliner" {= "1.2.0"}
+  "alcotest" {= "1.7.0"}
+  "yojson" {= "2.1.2"}
+]
+-- ocaml/mixed/project.opam --
+opam-version: "2.0"
+name: "hello"
+depends: [
+  "ocaml" {>= "4.14"}
+  "dune" {>= "3.0"}
+  "lwt" {>= "5.6"}
+  "cmdliner" {>= "1.1"}
+  "alcotest" {with-test}
+]
+-- ocaml/mixed/test/dune --
+(test
+ (name hello)
+ (libraries alcotest))

@@ -22,7 +22,6 @@ filegroup(
 dx_tool_config(
     name = "config",
     src = "config.mjs",
-    data = ["frameworks.mjs"] + glob(["frameworks/*.mjs"]),
     tool = "eslint",
     visibility = ["//visibility:public"],
 )

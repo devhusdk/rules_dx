@@ -133,13 +133,12 @@ mod tests {
 extern crate alloc;
 use alloc::collections::BTreeSet;
 use dx_path::host::Os;
-use dx_process_core::lifecycle::{self, CleanupBudget, EnvPolicy, StreamOutcome, StreamSpec};
+use dx_process_core::lifecycle::run_command_streamed;
 use std::env;
-use std::ffi::OsString;
 use std::fs::{self, File};
 use std::io::{self, Write as _};
 use std::path::{Path, PathBuf};
-use std::process;
+use std::process::{self, Command};
 
 use plan::Entry;
 use std::process::ExitCode;
@@ -412,7 +411,7 @@ fn run_coverlet(root: &Path, tmp: &Path, config: &Config, args: &[String]) -> Re
     let test_tmp = env::var_os("TEST_TMPDIR").unwrap_or_else(|| tmp.as_os_str().to_owned());
     let home = tmp.join("home");
     owner_only_dir(&home).map_err(|error| format!("cannot create {}: {error}", home.display()))?;
-    let extra = [
+    let envs = [
         ("RUNFILES_DIR", root.as_os_str()),
         ("TEST_SRCDIR", root.as_os_str()),
         ("JAVA_RUNFILES", root.as_os_str()),
@@ -421,38 +420,16 @@ fn run_coverlet(root: &Path, tmp: &Path, config: &Config, args: &[String]) -> Re
         ("TMP", test_tmp.as_os_str()),
         ("TEMP", test_tmp.as_os_str()),
         ("HOME", home.as_os_str()),
-    ]
-    .into_iter()
-    .map(|(name, value)| (OsString::from(name), value.to_owned()))
-    .collect();
-    let command_line = streamed_argv(Path::new(&coverlet), args);
-    stream(command_line, root.join(&config.workspace), extra)
+    ];
+    let mut command = Command::new(&coverlet);
+    let _configured: &mut Command = command
+        .args(args)
+        .current_dir(root.join(&config.workspace))
+        .envs(envs);
+    run_command_streamed(&command)
         .map_err(|error| format!("cannot run coverlet {coverlet}: {error}"))?
+        .code()
         .ok_or_else(|| "coverlet was killed by a signal".to_owned())
-}
-
-fn streamed_argv(program: &Path, args: &[String]) -> Vec<OsString> {
-    let mut command_line = vec![program.as_os_str().to_owned()];
-    command_line.extend(args.iter().map(OsString::from));
-    command_line
-}
-
-fn stream(
-    command_line: Vec<OsString>,
-    cwd: PathBuf,
-    extra: Vec<(OsString, OsString)>,
-) -> io::Result<Option<i32>> {
-    let spec = StreamSpec::new(
-        command_line,
-        cwd,
-        EnvPolicy::Inherited { extra },
-        lifecycle::stream_group(),
-    );
-    let outcome = lifecycle::run_streamed(spec, CleanupBudget::STANDARD, &|| None)?;
-    Ok(match outcome {
-        StreamOutcome::Exited(exit) => exit.code(),
-        _ => None,
-    })
 }
 
 fn run() -> Result<i32, String> {
@@ -468,10 +445,9 @@ fn run() -> Result<i32, String> {
     let coverage_env = env::var_os("COVERAGE_DIR").map(PathBuf::from);
     let Some(coverage_dir) = coverage_env.filter(|_| !config.instrument.is_empty()) else {
         let upstream = resolve(&entries, &config.upstream)?;
-        let cwd = env::current_dir().map_err(|error| format!("no working directory: {error}"))?;
-        let code = stream(streamed_argv(&upstream, &target_args), cwd, Vec::new())
+        let exit = run_command_streamed(Command::new(&upstream).args(&target_args))
             .map_err(|error| format!("cannot run {}: {error}", upstream.display()))?;
-        return Ok(code.unwrap_or(1));
+        return Ok(exit.code().unwrap_or(1));
     };
 
     let tmp = env::var_os("TEST_TMPDIR")

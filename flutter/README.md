@@ -1,19 +1,7 @@
 # Flutter
 
 This directory helps you build, run and test Flutter code with rules_dx.
-
-Load its rules in a `BUILD.bazel` file, the file that declares what Bazel
-builds, from `@rules_dx//flutter:defs.bzl`.
-`extensions.bzl` holds the module extension: the part you call from
-`MODULE.bazel` to set up toolchains and dependencies.
-The tests live in `tests/`. The [Flutter page](https://devhusdk.github.io/rules_dx/docs/languages/flutter.html) shows
-setup, every rule and the tools dx runs.
-
-Run the Flutter tests from a rules_dx checkout:
-
-```sh
-dx test //flutter/...
-```
+The [Flutter page](https://devhusdk.github.io/rules_dx/docs/languages/flutter.html) shows setup, every rule and the tools dx runs.
 
 ## Dependencies
 
@@ -80,8 +68,9 @@ source. To declare a docs target yourself, use `dart_doc_shard` from
 
 - `flutter_web_app` builds the web bundle.
 - `flutter_android_app` builds an Android app with `android_binary`, so no
-  Gradle runs. Set `android_abi` to `arm64`, the default, or `x64`. It needs
-  the managed `androidsdk` override from rules_dx.
+  Gradle runs. `platforms` lists what the APK runs on: `android_arm64`, the
+  default, `android_x86_64`, or both. It needs the managed `androidsdk`
+  override from rules_dx.
 - `flutter_ios_app` and every target it creates build only on a macOS host.
   Other hosts skip them as incompatible.
 

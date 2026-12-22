@@ -1,7 +1,22 @@
 import fs from "node:fs";
-import { createRequire } from "node:module";
 import path from "node:path";
-import { Failure, byName, clean, installLoadGuard, lineOf, parseArgs, posix, readConfig, relative, run, writeMeta } from "./component_meta_common.mjs";
+import {
+  Failure,
+  byName,
+  checkTypes,
+  clean,
+  componentNames,
+  entryFile,
+  installLoadGuard,
+  lineOf,
+  parseArgs,
+  posix,
+  readConfig,
+  relative,
+  run,
+  toolVersion,
+  writeMeta,
+} from "./component_meta_common.mjs";
 
 function checkPlugins(ts, files) {
   for (const file of files) {
@@ -47,9 +62,6 @@ async function main() {
   installLoadGuard("vue-component-meta");
   const ts = (await import("typescript")).default;
   const meta = await import("vue-component-meta");
-  const metaVersion = JSON.parse(
-    fs.readFileSync(createRequire(import.meta.url).resolve("vue-component-meta/package.json"), "utf8"),
-  ).version;
 
   const tsconfigPath = path.resolve(args.tsconfig);
   const { json, files } = readConfig(ts, tsconfigPath);
@@ -61,12 +73,9 @@ async function main() {
 
   const components = [];
   const cache = new Map();
-  const seen = new Set();
+  const componentName = componentNames();
   for (const entry of args.entries) {
-    const file = posix(path.resolve(entry));
-    if (!fs.existsSync(file)) {
-      throw new Failure(2, `entry ${entry} does not exist`);
-    }
+    const file = entryFile(entry);
     let result;
     try {
       result = checker.getComponentMeta(file);
@@ -78,21 +87,11 @@ async function main() {
     if (!source) {
       throw new Failure(2, `${entry}: not part of the type-checked program, cannot verify it has no type errors`);
     }
-    const diagnostics = [...checked.getSyntacticDiagnostics(source), ...checked.getSemanticDiagnostics(source)].filter(
-      (d) => d.category === ts.DiagnosticCategory.Error,
-    );
-    if (diagnostics.length > 0) {
-      const lines = diagnostics.map((d) => `${entry}: TS${d.code}: ${ts.flattenDiagnosticMessageText(d.messageText, "\n")}`);
-      throw new Failure(2, lines.join("\n"));
-    }
+    checkTypes(ts, checked, source, entry);
     if (result.type === meta.TypeMeta.Unknown) {
       throw new Failure(2, `${entry}: default export is not a component`);
     }
-    const name = path.basename(entry).replace(/\.[^.]+$/, "");
-    if (seen.has(name)) {
-      throw new Failure(2, `${entry}: duplicate component name ${name}`);
-    }
-    seen.add(name);
+    const name = componentName(entry);
     components.push({
       name,
       display_name: path.basename(entry),
@@ -110,7 +109,7 @@ async function main() {
         .sort(byName),
     });
   }
-  writeMeta(args.out, "vue", { "vue-component-meta": metaVersion, typescript: ts.version }, components);
+  writeMeta(args.out, "vue", { "vue-component-meta": toolVersion("vue-component-meta"), typescript: ts.version }, components);
 }
 
 await run("vue_component_meta", main);

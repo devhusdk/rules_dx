@@ -6,7 +6,10 @@ package(default_visibility = ["//thrift/tests:__subpackages__"])
 
 thrift_library(
     name = "api",
-    srcs = ["shape.thrift"],
+    srcs = [
+        "color.thrift",
+        "shape.thrift",
+    ],
     deps = ["//thrift/tests/fixtures/base"],
 )
 

@@ -9,7 +9,6 @@ use crate::npm::pack::{NpmPack, npm_create_pack};
 use crate::stage::tempfile_stage_dir;
 use crate::test_support::{closed_origin, fake_env, scratch_dir, static_registry, stub_tool};
 use dx_process_core::capture;
-use std::env;
 use std::fs;
 use std::path::Path;
 
@@ -134,13 +133,9 @@ fn breaking_api_change_stops_a_live_npm_publish_before_npm_runs() {
     let extractor_rloc = dx_path::host::host_filename("api-extractor");
     drop(stub_tool(&runfiles, "api-extractor"));
     let marker = runfiles.join("extractor-ran");
-    let path = env::join_paths(
-        std::iter::once(bin.clone())
-            .chain(env::split_paths(&env::var_os("PATH").unwrap_or_default())),
-    )
-    .expect("path")
-    .to_string_lossy()
-    .into_owned();
+    let path = dx_testing::path_prepended([&bin])
+        .to_string_lossy()
+        .into_owned();
     let outdir = tempfile_stage_dir("dx-deploy-npm-").expect("outdir");
     let argv = vec!["prog".to_owned(), outdir.to_string_lossy().into_owned()];
     let api = NpmApiSettings {

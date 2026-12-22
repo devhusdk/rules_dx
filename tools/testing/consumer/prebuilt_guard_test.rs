@@ -63,6 +63,7 @@ pub fn compiles_no_rules_dx_tool(var: &str) {
         "query",
         "--color=no",
         "--curses=no",
+        "--nocheck_bzl_visibility",
         "--output=label",
         "kind(rule, //...) except attr(tags, \"\\bmanual\\b\", //...)",
     ]);
@@ -142,6 +143,7 @@ fn cquery(case: &Case, output: &str, query: &str) -> dx_testing::Run {
         "--curses=no",
         "--consistent_labels",
         "--nocheck_visibility",
+        "--nocheck_bzl_visibility",
         output,
         query,
     ])

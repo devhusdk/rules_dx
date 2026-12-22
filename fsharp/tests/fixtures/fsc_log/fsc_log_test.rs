@@ -13,4 +13,13 @@ mod tests {
             "{text:?}"
         );
     }
+
+    #[test]
+    fn a_nullable_target_gets_nullness_warnings() {
+        let text = dx_testing::read(&dx_testing::env_file("DX_FSC_NULLNESS_LOG"));
+        assert!(
+            text.contains("Nullness.fs(4,") && text.contains("FS3261"),
+            "{text:?}"
+        );
+    }
 }

@@ -1,6 +1,7 @@
 """The rules_dx tools a release ships prebuilt, and how a consumer finds each one."""
 
-load("//core/modules:platforms.bzl", "EMULATED_BY", "HOST_PLATFORMS", "PLATFORMS")
+load("//core/modules:lock_tools.bzl", "LOCK_TOOLS")
+load("//core/modules:platforms.bzl", "EMULATED_BY", "GLIBC_FLOOR", "HOST_PLATFORMS", "PLATFORMS")
 load("//core/modules:versions.bzl", "ERROR_PRONE_JVM_FLAGS", "JVM_CHECK_HEAP_FLAGS")
 
 visibility(["//cli/...", "//core/quality", "//core/quality/tools/python_bundle", "//tools/ci", "//tools/prebuilt"])
@@ -84,50 +85,39 @@ _DOCS_SUBCOMMANDS = {
     "zig_extract": "@rules_dx//tools/docs/zig/extract:zig_extract",
 }
 
+_LOCK_SUBCOMMANDS = {
+    name: "{}:{}".format(package, name)
+    for name, package in LOCK_TOOLS.items()
+}
+
 DX_SUBCOMMANDS = {
     "android_ops": "@rules_dx//android/private/packaging/ops:android_ops",
-    "ansible_lock": "@rules_dx//ansible/private/tools/lock:ansible_lock",
     "api_spec_preflight": "@rules_dx//api_spec/private/codegen:api_spec_preflight",
     "appimage_packer": "@rules_dx//appimage/private/tools/packer:appimage_packer",
     "apple_ops": "@rules_dx//apple/private/tools/ops:apple_ops",
     "apple_post_action": "@rules_dx//tools/coverage/collect:apple_post_action_subcommand",
     "archiver": "@rules_dx//deploy/private:archiver",
-    "bicep_lock": "@rules_dx//bicep/private/tools/lock:bicep_lock",
     "buf_diff": "@rules_dx//core/quality/tools/diff:buf_diff",
     "capnpc_rust_dx": "@rules_dx//capnproto/private/tools/capnpc_rust_dx:capnpc_rust_dx_subcommand",
     "capture": "@rules_dx//core/quality/capture:capture",
     "cloudflare_verify": "@rules_dx//deploy/private:cloudflare_verify",
+    "codegen_shard_writer": "@rules_dx//cli/codegen_shard:codegen_shard_writer",
     "compile_check": "@rules_dx//cli/compile_check:compile_check",
-    "csharp_lock": "@rules_dx//csharp/private/tools/lock:csharp_lock",
-    "d_lock": "@rules_dx//d/private/tools/lock:d_lock",
-    "dart_lock": "@rules_dx//dart/private/tools/lock:dart_lock",
-    "elixir_lock": "@rules_dx//elixir/private/tools/lock:elixir_lock",
-    "fortran_lock": "@rules_dx//fortran/private/tools/lock:fortran_lock",
+    "env_shard_writer": "@rules_dx//core/env/private/tools/env_shard:env_shard_writer",
     "hasher": "@rules_dx//deploy/private:hasher",
-    "haskell_lock": "@rules_dx//haskell/private/tools/lock:haskell_lock",
-    "java_lock": "@rules_dx//java/private/tools/lock/src:java_lock",
     "lock_check": "@rules_dx//cli/lock:lock_check",
-    "lua_lock": "@rules_dx//lua/private/tools/lock:lua_lock",
     "npm_packer": "@rules_dx//deploy/private:npm_packer",
     "oapi_codegen": "@rules_dx//api_spec/private/codegen:oapi_codegen",
     "ocaml_dune": "@rules_dx//cli/ocaml_cc_driver:ocaml_dune",
-    "ocaml_lock": "@rules_dx//ocaml/private/tools/lock:ocaml_lock",
-    "perl_lock": "@rules_dx//perl/private/tools/lock:perl_lock",
-    "php_lock": "@rules_dx//php/private/tools/lock:php_lock",
-    "powershell_lock": "@rules_dx//powershell/private/tools/lock:powershell_lock",
     "qt_rust_bridge": "@rules_dx//qt/private/tools/rust:qt_rust_bridge_subcommand",
     "release_tool": "@rules_dx//deploy/private/release:release_tool_subcommand",
     "release_tree": "@rules_dx//cli/release_tree:release_tree_subcommand",
-    "ruby_lock": "@rules_dx//ruby/private/tools/lock:ruby_lock",
     "size_checker": "@rules_dx//deploy/private:size_checker",
-    "swift_lock": "@rules_dx//swift/private/tools/lock:swift_lock",
     "symbols_dsym": "@rules_dx//deploy/private/symbols:symbols_dsym",
     "symbols_pdb": "@rules_dx//deploy/private/symbols:symbols_pdb",
     "symbols_split": "@rules_dx//deploy/private/symbols:symbols_split",
-    "terraform_lock": "@rules_dx//terraform/private/tools/lock:terraform_lock",
     "terraform_preflight": "@rules_dx//core/quality/adapter:terraform_preflight",
-    "zig_lock": "@rules_dx//zig/private/tools/lock:zig_lock",
-} | _DOCS_SUBCOMMANDS
+} | _DOCS_SUBCOMMANDS | _LOCK_SUBCOMMANDS
 
 DX_ARGV0_TOOLS = {
     "ghc_musl": "@rules_dx//haskell/private/tools/ghc_musl:ghc_musl_tool",
@@ -218,7 +208,7 @@ def target_tools():
     return sorted([tool for tool, entry in TOOLS.items() if entry.role == "target"])
 
 def _runtimes_platforms():
-    """The llvm names of the hosts, Windows with its MSVC ABI and dynamic or static CRT, each also with musl where the host has it."""
+    """The llvm names of the hosts: Linux with the glibc floor, Windows with its MSVC ABI and dynamic or static CRT, each also with musl where the host has it."""
     names = []
     for key in HOST_PLATFORMS:
         row = PLATFORMS[key]
@@ -226,7 +216,7 @@ def _runtimes_platforms():
             names.append(row["names"]["release"] + "_msvc")
             names.append(row["names"]["release"] + "_msvc_static_crt")
             continue
-        names.append(row["names"].get("llvm", row["names"]["release"]))
+        names.append(row["names"]["release"] + ("_gnu." + GLIBC_FLOOR if row["os"] == "linux" else ""))
         if "musl" in row["libc"]:
             names.append(row["names"]["release"] + "_musl")
     return sorted(names)

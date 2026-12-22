@@ -1,15 +1,14 @@
 """Load tests pinning standalone-artifact metadata."""
 
 load("//core:pins.bzl", "is_sha256")
-load("//core:quality_pins_data.bzl", "QUALITY_DATA")
+load("//core:quality_pins_data.bzl", "quality_data")
 load("//core/testing:defs.bzl", "expect_equal", "expect_match", "expect_true", "starlark_test")
 load(":hub_render.bzl", "artifact_metadata_errors")
 load(":ocaml_duniverse.bzl", "PACKAGES", "PATCHES", "REPO")
-load(":repos.bzl", "DX_TOOL_REPOS")
 
 visibility(["//core/quality/artifacts/tests"])
 
-TOOL_ARTIFACTS = [a for t in QUALITY_DATA["dx_quality_tools"].values() for a in t.values()]
+TOOL_ARTIFACTS = [a for t in quality_data()["dx_quality_tools"].values() for a in t.values()]
 
 def _source(source):
     source = json.decode(json.encode(source).replace("{version}", source["version"]))
@@ -19,7 +18,7 @@ def _source(source):
         source["patches"] = PATCHES
     return source
 
-TOOL_SOURCES = [_source(s) for s in QUALITY_DATA["dx_quality_pins"]["sources"].values()]
+TOOL_SOURCES = [_source(s) for s in quality_data()["dx_quality_pins"]["sources"].values()]
 
 FROZEN_SCHEMA_KEYS = [
     "abi_floor",
@@ -92,10 +91,6 @@ def metadata_tests(name):
         checks += _source_checks(source)
     tools = [source["tool"] for source in TOOL_SOURCES]
     checks.append(expect_equal("source tools are unique", len(tools), len(depset(tools).to_list())))
-
-    derived_repos = sorted(["dx_%s_%s_%s" % (artifact["tool"], artifact["os"], artifact["cpu"]) for artifact in TOOL_ARTIFACTS])
-    checks.append(expect_equal("dx tool repos match metadata", DX_TOOL_REPOS, derived_repos))
-    checks.append(expect_equal("dx tool repos sorted", DX_TOOL_REPOS, sorted(DX_TOOL_REPOS)))
     starlark_test(
         name = name,
         mode = "load",

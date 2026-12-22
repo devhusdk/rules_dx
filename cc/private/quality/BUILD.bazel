@@ -8,11 +8,7 @@ package(default_visibility = [
     "//tools/ci:__pkg__",
 ])
 
-exports_files([
-    "cc.bzl",
-    "cc_tools.bzl",
-    "nvcc_syntax.bzl",
-])
+exports_files(["cc.bzl"])
 
 real_source_target(
     name = "corpus_starlark",

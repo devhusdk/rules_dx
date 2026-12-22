@@ -1776,6 +1776,20 @@ FILE_FAMILY_CASES = [
         staged_siblings = {"//core/quality/configs:all": "core/quality/configs/:.dx/config/"},
     ),
     matrix_case(
+        name = "matrix_ruby_lint_leaves_layout_to_format",
+        capability = "lint",
+        tool = "rubocop",
+        binary = "@gems//bin:rubocop",
+        source_class = "ruby",
+        generated = {
+            "matrix/rubocop_layout.rb": "# frozen_string_literal: true\n# typed: strict\n\n# Greeter says hello.\nclass Greeter\n  # Returns the greeting.\n  def greeting\n      'hello'\n  end\nend\n",
+        },
+        platforms = ["linux_x86_64", "macos_arm64"],
+        config = ":rubocop_root.yml",
+        tool_env = ["rubocop=RUNFILES_DIR=$TEST_SRCDIR"],
+        staged_siblings = {"//core/quality/configs:all": "core/quality/configs/:.dx/config/"},
+    ),
+    matrix_case(
         name = "matrix_ruby_lint_guards",
         capability = "lint",
         tool = "rubocop",
@@ -2469,7 +2483,6 @@ FILE_FAMILY_CASES = [
         ],
         config_tools = ["ansible_lint"],
         config_files = [":ansible_lint_cfg/ansible_lint.yml"],
-        tags = ["block-network"],
     ),
     matrix_case(
         name = "matrix_ansible_lint_collections_missing",
@@ -2495,7 +2508,6 @@ FILE_FAMILY_CASES = [
         ],
         config_tools = ["ansible_lint"],
         config_files = [":ansible_lint_cfg/ansible_lint.yml"],
-        tags = ["block-network"],
     ),
     matrix_case(
         name = "matrix_yaml_lint_profile",
@@ -2972,7 +2984,6 @@ FILE_FAMILY_CASES = [
         src = ":api_spec/openapi.yaml",
         config = ":redocly_cfg/spec.yaml",
         siblings = [":api_spec/schemas/pet.yaml"],
-        tags = ["block-network"],
     ),
     matrix_case(
         name = "matrix_api_spec_openapi_recommended_fail",
@@ -3025,7 +3036,6 @@ FILE_FAMILY_CASES = [
         src = ":api_spec/asyncapi.yaml",
         platforms = ["linux_x86_64"],
         siblings = [":api_spec/messages/pet_added.yaml"],
-        tags = ["block-network"],
     ),
     matrix_case(
         name = "matrix_api_spec_asyncapi_fail",

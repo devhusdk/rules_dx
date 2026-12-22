@@ -18,13 +18,6 @@ import (
 	"github.com/bazelbuild/bazel-gazelle/resolve"
 )
 
-func wantRefusal(t *testing.T, got, want string) {
-	t.Helper()
-	if !strings.Contains(got, want) {
-		t.Fatalf("refusal = %q, want it to contain %q", got, want)
-	}
-}
-
 func TestGeneratePackageLevelLibrary(t *testing.T) {
 	regular := []string{"Demo.cs", "Helper.cs", "notes.txt"}
 	result := fixture.Generate(t, NewLanguage(), map[string]string{
@@ -78,7 +71,7 @@ func TestGenerateMixedPackagesFail(t *testing.T) {
 		"pkg/demo/A.cs": "namespace Alpha;\n\nclass A {}\n",
 		"pkg/demo/B.cs": "namespace Beta;\n\nclass B {}\n",
 	}, regular)
-	wantRefusal(t, got, "csharp: pkg/demo: mixed packages Alpha, Beta in one directory;")
+	fixture.WantRefusal(t, got, "csharp: pkg/demo: mixed packages Alpha, Beta in one directory;")
 }
 
 func TestGenerateMainFails(t *testing.T) {
@@ -87,7 +80,7 @@ func TestGenerateMainFails(t *testing.T) {
 		"pkg/demo/Demo.cs": "namespace Demo;\n\nclass Demo {}\n",
 		"pkg/demo/Main.cs": "namespace Demo;\n\nclass Main {\n  static void Main(string[] args) {}\n}\n",
 	}, regular)
-	wantRefusal(t, got, "csharp: pkg/demo: Main.cs defines main;")
+	fixture.WantRefusal(t, got, "csharp: pkg/demo: Main.cs defines main;")
 }
 
 func TestGenerateTopLevelStatementsFail(t *testing.T) {
@@ -96,7 +89,7 @@ func TestGenerateTopLevelStatementsFail(t *testing.T) {
 		"pkg/demo/Demo.cs":    "namespace Demo;\n\nclass Demo {}\n",
 		"pkg/demo/Program.cs": "using System;\n\nConsole.WriteLine(\"hi\");\n",
 	}, regular)
-	wantRefusal(t, got, "csharp: pkg/demo: Program.cs defines main;")
+	fixture.WantRefusal(t, got, "csharp: pkg/demo: Program.cs defines main;")
 }
 
 func TestImportsIndexNonTestSources(t *testing.T) {
@@ -131,13 +124,7 @@ func TestImportsIndexNonTestSources(t *testing.T) {
 func TestResolveSkipsStdlibImports(t *testing.T) {
 	lang := NewLanguage().(*common.SingleLang)
 	lang.Before(context.Background())
-	cfg := config.New()
-	resolver := &resolve.Configurer{}
-	resolver.RegisterFlags(nil, "update", cfg)
-	if err := resolver.CheckFlags(nil, cfg); err != nil {
-		t.Fatal(err)
-	}
-	resolver.Configure(cfg, "app", &rule.File{})
+	cfg := fixture.ResolverConfig(t, nil)
 	index := resolve.NewRuleIndex(func(*rule.Rule, string) resolve.Resolver { return nil })
 	r := rule.NewRule(LibraryKind, "app")
 	lang.Resolve(cfg, index, nil, r, common.WrapImportSet([]string{"System.Collections.Generic"}), label.New("", "app", "app"))
@@ -155,13 +142,7 @@ func TestResolveNamespaceExactParentAndAmbiguous(t *testing.T) {
 	setup := func() (*common.SingleLang, *config.Config, *resolve.RuleIndex) {
 		lang := NewLanguage().(*common.SingleLang)
 		lang.Before(context.Background())
-		cfg := config.New()
-		resolver := &resolve.Configurer{}
-		resolver.RegisterFlags(nil, "update", cfg)
-		if err := resolver.CheckFlags(nil, cfg); err != nil {
-			t.Fatal(err)
-		}
-		resolver.Configure(cfg, "app", &rule.File{})
+		cfg := fixture.ResolverConfig(t, nil)
 		index := resolve.NewRuleIndex(func(r *rule.Rule, _ string) resolve.Resolver {
 			if r.Kind() == LibraryKind {
 				return lang
@@ -191,9 +172,9 @@ func TestResolveNamespaceExactParentAndAmbiguous(t *testing.T) {
 	lang, cfg, index := setup()
 	lang.Resolve(cfg, index, nil, rule.NewRule(LibraryKind, "app"), common.WrapImportSet([]string{"Acme.Split"}), from)
 	got := fixture.Refusal(t, lang)
-	wantRefusal(t, got, `ambiguous import "Acme.Split"`)
-	wantRefusal(t, got, "//split/a")
-	wantRefusal(t, got, "//split/b")
+	fixture.WantRefusal(t, got, `ambiguous import "Acme.Split"`)
+	fixture.WantRefusal(t, got, "//split/a")
+	fixture.WantRefusal(t, got, "//split/b")
 
 	lang, cfg, index = setup()
 	r := rule.NewRule(LibraryKind, "app")
@@ -201,7 +182,7 @@ func TestResolveNamespaceExactParentAndAmbiguous(t *testing.T) {
 	if r.Attr("deps") != nil {
 		t.Errorf("bare type name bound deps = %v", r.AttrStrings("deps"))
 	}
-	wantRefusal(t, fixture.Refusal(t, lang), `unresolved import "Greeter"; `+unresolvedHint)
+	fixture.WantRefusal(t, fixture.Refusal(t, lang), `unresolved import "Greeter"; `+unresolvedHint)
 }
 
 func TestAspectHintsSurviveRegen(t *testing.T) {
@@ -260,17 +241,7 @@ func TestResolveNuGetNamespaceUsesMappingAndFailsWhenUnmapped(t *testing.T) {
 	setup := func(directives string) (*common.SingleLang, *config.Config, *resolve.RuleIndex) {
 		lang := NewLanguage().(*common.SingleLang)
 		lang.Before(context.Background())
-		cfg := config.New()
-		resolver := &resolve.Configurer{}
-		resolver.RegisterFlags(nil, "update", cfg)
-		if err := resolver.CheckFlags(nil, cfg); err != nil {
-			t.Fatal(err)
-		}
-		f, err := rule.LoadData("BUILD.bazel", "", []byte(directives))
-		if err != nil {
-			t.Fatal(err)
-		}
-		resolver.Configure(cfg, "app", f)
+		cfg := fixture.ResolverConfig(t, fixture.DirectivesFile(t, directives).Directives)
 		return lang, cfg, resolve.NewRuleIndex(func(*rule.Rule, string) resolve.Resolver { return nil })
 	}
 	parsed := Parse([]byte("using System.CommandLine;\n")).Imports

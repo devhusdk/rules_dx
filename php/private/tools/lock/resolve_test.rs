@@ -8,7 +8,7 @@ mod tests {
     use std::io;
     use std::path::Path;
 
-    use dx_lock::{Download, Error, Outcome};
+    use dx_lock::{Download, Error, Outcome, Spec};
     use dx_lock_testing::NoFetch;
     use php_lock::Php;
 
@@ -76,7 +76,7 @@ mod tests {
 
     fn lock(dir: &Path, remote: &Remote) -> Result<Outcome, Error> {
         let hub = dx_families::hub("composer").expect("composer is registered");
-        let spec = Php::spec(hub);
+        let spec = Spec::from(hub);
         dx_lock_testing::lock(&spec, dir, &Php::new(&spec, remote), &NoFetch)
     }
 
@@ -140,7 +140,7 @@ mod tests {
     fn an_archive_with_an_unsafe_member_is_refused() {
         let dir = set(MANIFEST);
         let hub = dx_families::hub("composer").expect("composer is registered");
-        let spec = Php::spec(hub);
+        let spec = Spec::from(hub);
         let error = dx_lock_testing::lock(
             &spec,
             dir.path(),

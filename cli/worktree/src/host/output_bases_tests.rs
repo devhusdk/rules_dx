@@ -1,6 +1,7 @@
 use super::output_bases::{
-    find_output_bases, output_base_idle, output_base_used, scan_output_bases,
+    find_output_bases, output_base_idle, output_base_used, scan_install_bases, scan_output_bases,
 };
+use super::roots::remember_roots;
 use super::{Host as _, OutputBase, SYSTEM, Server};
 use core::slice;
 use core::time::Duration;
@@ -15,14 +16,19 @@ fn output_bases_are_found_by_their_workspace_marker() {
     let root = scratch.path().join("root");
     fs::create_dir_all(root.join("install")).expect("install");
     fs::create_dir_all(root.join("aaa")).expect("base");
-    fs::write(root.join("aaa").join("DO_NOT_BUILD_HERE"), "/gone/ws\n").expect("marker");
+    let workspace = scratch.path().join("gone/ws");
+    fs::write(
+        root.join("aaa").join("DO_NOT_BUILD_HERE"),
+        format!("{}\n", workspace.display()),
+    )
+    .expect("marker");
     fs::write(root.join("aaa").join("lock"), "").expect("lock");
     let bases = scan_output_bases(&[root.clone(), root.clone(), scratch.path().join("none")]);
     assert_eq!(
         bases,
         vec![OutputBase {
             dir: root.join("aaa"),
-            workspace: PathBuf::from("/gone/ws"),
+            workspace,
         }]
     );
 }
@@ -31,9 +37,14 @@ fn output_bases_are_found_by_their_workspace_marker() {
 fn a_marker_without_lock_or_execroot_is_not_an_output_base() {
     let scratch = dx_test_scratch::tempdir("dx-wt-shape-");
     let root = scratch.path().join("root");
+    let workspace = scratch.path().join("gone");
     for name in ["bare", "built"] {
         fs::create_dir_all(root.join(name)).expect("dir");
-        fs::write(root.join(name).join("DO_NOT_BUILD_HERE"), "/gone/ws\n").expect("marker");
+        fs::write(
+            root.join(name).join("DO_NOT_BUILD_HERE"),
+            workspace.to_string_lossy().as_bytes(),
+        )
+        .expect("marker");
     }
     fs::create_dir_all(root.join("built").join("execroot")).expect("execroot");
     let found: Vec<PathBuf> = find_output_bases(slice::from_ref(&root), 2)
@@ -41,6 +52,47 @@ fn a_marker_without_lock_or_execroot_is_not_an_output_base() {
         .map(|base| base.dir)
         .collect();
     assert_eq!(found, vec![root.join("built")]);
+}
+
+#[test]
+fn a_marker_without_an_absolute_path_is_not_an_output_base() {
+    let scratch = dx_test_scratch::tempdir("dx-wt-marker-");
+    let root = scratch.path().join("root");
+    for (index, text) in ["", "\n", "generated files\n", "src/app\n"]
+        .iter()
+        .enumerate()
+    {
+        let dir = root.join(index.to_string());
+        fs::create_dir_all(&dir).expect("dir");
+        fs::write(dir.join("DO_NOT_BUILD_HERE"), text).expect("marker");
+        fs::write(dir.join("lock"), "").expect("lock");
+    }
+    assert_eq!(scan_output_bases(&[root]), Vec::<OutputBase>::new());
+}
+
+#[test]
+fn a_project_a_server_keeps_its_output_base_in_has_no_install_bases() {
+    let scratch = dx_test_scratch::tempdir("dx-wt-project-");
+    let project = dx_path::without_verbatim(&fs::canonicalize(scratch.path()).expect("canonical"))
+        .join("project");
+    let old = time::SystemTime::now()
+        .checked_sub(Duration::from_hours(2))
+        .expect("in range");
+    for name in ["bin", "lib", "0123abcd"] {
+        fs::create_dir_all(project.join("install").join(name)).expect("dir");
+    }
+    let bazel = project.join("install/0123abcd");
+    fs::write(bazel.join("A-server.jar"), "jar").expect("server jar");
+    for name in ["bin", "lib", "0123abcd"] {
+        dx_test_scratch::set_modified(&project.join("install").join(name), old).expect("age");
+    }
+    let file = scratch.path().join("roots");
+    let server = Server::new(1, 0, None, Some(project.join("ob")), None);
+    for servers in [slice::from_ref(&server), &[]] {
+        let roots = remember_roots(&file, &[], servers, None);
+        assert_eq!(roots, slice::from_ref(&project));
+        assert_eq!(scan_install_bases(&roots), slice::from_ref(&bazel));
+    }
 }
 
 pub(super) fn aged(path: &Path, secs: u64) {

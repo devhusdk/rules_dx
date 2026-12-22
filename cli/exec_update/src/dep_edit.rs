@@ -1,3 +1,4 @@
+use super::step;
 use core::slice;
 use dx_adopt::dependency_sets;
 use dx_adopt::dependency_sets::Ecosystem;
@@ -5,15 +6,16 @@ use dx_adopt::dependency_sets::ResolvedSet;
 use dx_adopt::dependency_sets::Selection;
 use dx_adopt::module_lock;
 use dx_adopt::module_lock::LockCheckError;
+use dx_ecosystems::UpdateSet;
 use dx_error::DxError;
+use dx_error::code::ErrorCode;
 use dx_exec_core::common::{
-    CODE_FROZEN_LOCKED, CODE_OFFLINE_REQUIRED, CODE_UPDATE_FAILED, CODE_UPDATE_SET_SUCCESS,
-    check_stdout_write, dependency_sets_failed, emit_built, emit_event, operational,
+    CODE_UPDATE_SET_SUCCESS, check_stdout_write, dependency_sets_failed, emit_built, emit_event,
+    operational,
 };
+use dx_exec_core::failure::{Failure, report_failure};
 use dx_exec_reports::uv_tools;
-use dx_output::{
-    FinishedCounts, NoticeEvent, OutputMode, command_finished, error_event, notice_event,
-};
+use dx_output::{FinishedCounts, NoticeEvent, OutputMode, command_finished, notice_event};
 use dx_path_resolve::workspace;
 use dx_plan::args::Invocation;
 use dx_plan::resolve::QueryRunner;
@@ -22,11 +24,11 @@ use dx_update::backend::BackendError;
 use dx_update::backend::BackendPlan;
 use dx_update::backend::DirRun;
 use dx_update::backend::StagedRun;
+use dx_update::backend::StagedTool;
 use dx_update::backend::UvClosure;
 use dx_update::discover::cabal;
 use dx_update::edit::ConfiguredKind;
 use dx_update::edit::DepTarget;
-use dx_update::edit::UpdateSet;
 use dx_update::pins;
 use std::env;
 use std::io::Write;
@@ -34,7 +36,7 @@ use std::path::Path;
 
 pub(crate) struct EditVerb {
     pub command: &'static str,
-    pub failure_code: &'static str,
+    pub failure_code: ErrorCode,
     pub noop_note: &'static str,
     pub notice_code: &'static str,
     pub noun: &'static str,
@@ -61,6 +63,15 @@ pub(crate) struct EditIo<'input> {
     pub query_runner: &'input dyn QueryRunner,
     pub runner: &'input dyn dx_process::Runner,
     pub workspace: &'input Path,
+}
+
+pub(crate) fn kept_note(verb: &EditVerb, manifest: &str, target: &DepTarget) -> String {
+    let kept = format!("{} kept in {manifest}", verb.noun);
+    if target.needs_update_refresh() {
+        format!("{kept}; run `{}` to lock it", target.refresh_command())
+    } else {
+        kept
+    }
 }
 
 enum RefreshPlan {
@@ -212,7 +223,7 @@ pub(crate) fn preflight(
             invocation,
             out,
             err,
-            CODE_FROZEN_LOCKED,
+            ErrorCode::FrozenLocked,
             &format!(
                 "cannot {} {selector} while frozen: frozen forbids manifest and lock resolution changes (no manifest changes performed)",
                 verb.noun,
@@ -228,7 +239,7 @@ pub(crate) fn preflight(
             invocation,
             out,
             err,
-            CODE_OFFLINE_REQUIRED,
+            ErrorCode::OfflineRequired,
             &format!(
                 "cannot refresh {selector} without network: re-run without --offline once connected (no {} performed)",
                 verb.noun,
@@ -510,7 +521,7 @@ fn report_plan_failure(
             out,
             err,
             manifest,
-            CODE_UPDATE_FAILED,
+            ErrorCode::UpdateFailed,
             &DxError::failure(format!("unsupported refresh: {reason}")),
         ),
         BackendError::OfflineRequired { .. } => backend_failed(
@@ -519,6 +530,7 @@ fn report_plan_failure(
             out,
             err,
             manifest,
+            ErrorCode::OfflineRequired,
             &BackendError::OfflineRequired {
                 set: update_name.to_owned(),
             },
@@ -529,6 +541,7 @@ fn report_plan_failure(
             out,
             err,
             manifest,
+            ErrorCode::FrozenLocked,
             &BackendError::FrozenLocked {
                 set: update_name.to_owned(),
             },
@@ -542,7 +555,7 @@ fn report_plan_failure(
             out,
             err,
             manifest,
-            CODE_UPDATE_FAILED,
+            ErrorCode::UpdateFailed,
             &DxError::failure(unavailable.coded()),
         ),
     }
@@ -593,7 +606,7 @@ fn run_refresh(
             out,
             err,
             manifest,
-            CODE_UPDATE_FAILED,
+            ErrorCode::UpdateFailed,
             &failure,
         ),
     };
@@ -604,7 +617,6 @@ fn run_refresh(
                 &run,
                 runner,
                 workspace,
-                update_name,
                 &update_selector,
                 request.target_manifest(),
                 kept,
@@ -618,7 +630,7 @@ fn run_refresh(
                 &env,
                 workspace,
                 &update_selector,
-                "updater",
+                &step::label(&argv),
                 kept,
             );
             finish(result, refreshed("resolver-owned"))
@@ -631,7 +643,7 @@ fn run_refresh(
                     &run.env,
                     workspace,
                     &update_selector,
-                    "updater",
+                    &step::label(&run.argv),
                     kept,
                 )
             });
@@ -690,7 +702,6 @@ fn refresh_staged(
     run: &StagedRun,
     runner: &dyn dx_process::Runner,
     workspace: &Path,
-    set: &str,
     subject: &str,
     manifest: &str,
     kept: &str,
@@ -709,16 +720,21 @@ fn refresh_staged(
         }
     };
     let dir = manifest.rsplit_once('/').map_or(".", |(dir, _)| dir);
-    let next = format!("run `go mod tidy` in {dir}, then `dx update {set}`");
+    let next = match run.tool {
+        StagedTool::GoModDownload => {
+            format!("; if go.mod itself is out of date, run `go mod tidy` in {dir} first")
+        }
+        StagedTool::MixDeps | StagedTool::Rebar3 => String::new(),
+    };
     match super::staged::run_staged_core(run, workspace, subject, "refresh", &mut launch) {
         Ok(differing) => super::staged::write_outputs(workspace, differing).map_err(|error| {
             DxError::new(
                 error.kind(),
-                format!("failed to refresh {subject}: {error} ({kept}); {next}"),
+                format!("failed to refresh {subject}: {error} ({kept}){next}"),
             )
         })?,
         Err(super::staged::StagedError { message, .. }) => {
-            return Err(DxError::failure(format!("{message} ({kept}); {next}")));
+            return Err(DxError::failure(format!("{message} ({kept}){next}")));
         }
     }
     run.refresh.iter().try_for_each(|refresh| {
@@ -728,7 +744,7 @@ fn refresh_staged(
             &refresh.env,
             workspace,
             subject,
-            "updater",
+            &step::label(&refresh.argv),
             kept,
         )
     })
@@ -750,20 +766,12 @@ fn launch_refresh(
             (key.as_str(), value.as_str())
         })
         .collect();
-    match runner.run(argv, cwd, &env_refs) {
-        Err(error) => Err(DxError::failure(format!(
-            "failed to refresh {subject}: failed to launch {tool}: {error} ({kept})"
-        ))),
-        Ok(status) => match status.code {
-            Some(0) => Ok(()),
-            Some(code) => Err(DxError::failure(format!(
-                "failed to refresh {subject}: {tool} exited {code} ({kept})"
-            ))),
-            None => Err(DxError::failure(format!(
-                "failed to refresh {subject}: {tool} terminated by signal ({kept})"
-            ))),
-        },
-    }
+    step::failure(tool, &runner.run(argv, cwd, &env_refs)).map_or(Ok(()), |failure| {
+        Err(DxError::failure(format!(
+            "failed to refresh {subject}: {} ({kept})",
+            failure.text
+        )))
+    })
 }
 
 fn edited_notice(edit: &DepEdit<'_>, manifest: &str, message: &str) -> NoticeEvent {
@@ -817,34 +825,26 @@ fn refresh_failed(
     out: &mut dyn Write,
     err: &mut dyn Write,
     manifest: &str,
-    code: &str,
+    code: ErrorCode,
     error: &DxError,
 ) -> i32 {
-    let message = error.message();
-    dx_output::write_stderr(err, format_args!("dx: {code}: {message}\n"));
-    if invocation.output == OutputMode::Json {
-        if let Err(exit) = emit_built(
+    let noticed = if invocation.output == OutputMode::Json {
+        emit_built(
             out,
             notice_event(&edited_notice(edit, manifest, &edit.edited)),
-        ) {
-            return exit;
-        }
-        if let Err(exit) = emit_built(out, error_event(code, message, None, None, Some("execute")))
-        {
-            return exit;
-        }
-        let finished = command_finished(
-            error.exit_code(),
-            &FinishedCounts {
-                results_complete: Some(false),
-                ..FinishedCounts::default()
-            },
-        );
-        if let Err(exit) = emit_event(out, &finished) {
-            return exit;
-        }
-    }
-    error.exit_code()
+        )
+    } else {
+        Ok(())
+    };
+    let mut failure = Failure::new(code, error.message(), error.exit_code())
+        .with_next(format!(
+            "fix the error above and run `{}`.",
+            edit.target.refresh_command()
+        ))
+        .without_usage();
+    failure.phase = Some("execute");
+    let reported = report_failure(invocation.output, out, err, &failure);
+    noticed.err().unwrap_or(reported)
 }
 
 fn backend_failed(
@@ -853,6 +853,7 @@ fn backend_failed(
     out: &mut dyn Write,
     err: &mut dyn Write,
     manifest: &str,
+    code: ErrorCode,
     error: &BackendError,
 ) -> i32 {
     refresh_failed(
@@ -861,7 +862,7 @@ fn backend_failed(
         out,
         err,
         manifest,
-        error.code(),
+        code,
         &DxError::failure(format!(
             "failed to refresh {}: {error} ({})",
             edit.selector, edit.kept
@@ -1116,7 +1117,7 @@ mod tests {
         }
     }
     use super::*;
-    use dx_exec_core::common::{CODE_INVALID_RESULT, CODE_UPDATE_WIDEN_FAILED};
+    use dx_exec_core::common::CODE_INVALID_RESULT;
     use dx_plan::args;
     use dx_testing::cli;
     #[cfg(unix)]
@@ -1128,7 +1129,7 @@ mod tests {
         command: "update",
         noun: "widen",
         notice_code: "update_widened",
-        failure_code: CODE_UPDATE_WIDEN_FAILED,
+        failure_code: ErrorCode::UpdateWidenFailed,
         noop_note: "pinned module lock; no-op success",
     };
 
@@ -1172,7 +1173,7 @@ mod tests {
             &mut out,
             &mut err,
             "manifest",
-            CODE_UPDATE_FAILED,
+            ErrorCode::UpdateFailed,
             &DxError::failure(""),
         );
         assert_eq!(code, dx_process::operational_code());
@@ -1199,7 +1200,7 @@ mod tests {
             &mut dx_test_scratch::FailingWriter(ErrorKind::BrokenPipe),
             &mut err,
             "manifest",
-            CODE_UPDATE_FAILED,
+            ErrorCode::UpdateFailed,
             &DxError::failure("failed to refresh cargo:anyhow"),
         );
         assert_eq!(code, dx_process::broken_pipe_code());

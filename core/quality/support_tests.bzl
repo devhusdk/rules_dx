@@ -490,6 +490,11 @@ def support_unit_tests(name):
                 "support: unknown capability 'audit' for tool 'keep_sorted'",
             ),
             expect_equal(
+                "a capability the tool lacks is rejected",
+                support_record_error({"artifact": "missing", "capability": "format", "classes": ["text"], "context": "owned", "execution": "direct", "family": "text", "fix": "supported", "platforms": ["linux_x86_64"], "state": "known", "tool": "keep_sorted", "transport": "single"}),
+                "support: tool 'keep_sorted' has no 'format' capability",
+            ),
+            expect_equal(
                 "unclassified class is rejected",
                 support_record_error({"artifact": "missing", "capability": "lint", "classes": ["not_a_class"], "context": "owned", "execution": "direct", "family": "text", "fix": "supported", "platforms": ["linux_x86_64"], "state": "known", "tool": "keep_sorted", "transport": "single"}),
                 "support: tool 'keep_sorted' names unclassified class 'not_a_class'",

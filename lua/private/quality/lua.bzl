@@ -11,7 +11,7 @@ TOOLS = {
         "config": real_config_flag("//config:config_luals"),
         "fallback": "@rules_dx//config:tool_luals_default",
         "kind": "setting",
-        "resources": "heavy",
+        "resources": "medium",
         "shard": "lua",
     },
     "selene": {

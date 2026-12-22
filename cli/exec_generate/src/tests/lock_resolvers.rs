@@ -188,6 +188,75 @@ fn apply_runs_the_built_launcher_without_bazel_run() {
         ]
     );
 }
+
+fn composer_beside_cargo(name: &str, cargo_hub: &str) -> (Harness, &'static str) {
+    let (mut harness, hub) = Harness::composer_lock(name);
+    harness.intended = Some(intended_witness("default", true, "", ""));
+    let composer =
+        fs::read_to_string(harness.workspace.join("MODULE.bazel")).expect("MODULE.bazel");
+    harness.write_source(
+        "MODULE.bazel",
+        &format!(
+            "{composer}crate = use_extension(\"@rules_rs//rs:extensions.bzl\", \"crate\")\ncrate.from_cargo(name = \"{cargo_hub}\", cargo_lock = \"//rs:Cargo.lock\", cargo_toml = \"//rs:Cargo.toml\")\nuse_repo(crate, \"{cargo_hub}\")\n"
+        ),
+    );
+    (harness, hub.resolver.as_deref().expect("resolver"))
+}
+
+#[test]
+fn apply_reports_a_broken_cargo_manifest_once_and_does_the_other_steps() {
+    let workspace = "[workspace]\nmembers = [\"a\", \"b\"]\n";
+    let package = "[package]\nname = \"a\"\n";
+    for (name, root, member, blamed, wrote) in [
+        ("root", "[workspace\n", package, "rs/Cargo.toml", None),
+        (
+            "member",
+            workspace,
+            "[package\n",
+            "rs/a/Cargo.toml",
+            Some("wrote rs/b/BUILD.bazel"),
+        ),
+    ] {
+        let (harness, resolver) =
+            composer_beside_cargo(&format!("apply-broken-cargo-{name}"), "crates");
+        for (rel, text) in [
+            ("rs/Cargo.toml", root),
+            ("rs/a/Cargo.toml", member),
+            ("rs/b/Cargo.toml", "[package]\nname = \"b\"\n"),
+        ] {
+            harness.write_source(rel, text);
+        }
+        let (code, out, err) = harness.run(&["generate", "--apply"]);
+        assert_eq!(code, 1i32, "{name}: {out}{err}");
+        let (blaming, others): (Vec<_>, Vec<_>) = dx_notes(&err)
+            .into_iter()
+            .partition(|note| note.contains(blamed));
+        assert_eq!(blaming.len(), 1, "{name}: {err}");
+        assert!(
+            blaming[0].contains("run dx generate --apply again"),
+            "{name}: {err}"
+        );
+        assert_eq!(others, Vec::from_iter(wrote), "{name}: {err}");
+        assert_eq!(
+            harness.resolver_runs(resolver).len(),
+            1,
+            "{name}: {out}{err}"
+        );
+    }
+}
+
+#[test]
+fn apply_reports_unusable_dependency_sets_once() {
+    let (harness, resolver) = composer_beside_cargo("apply-unusable-sets", "web");
+    harness.write_source("rs/Cargo.toml", "[package]\nname = \"a\"\n");
+    let (code, out, err) = harness.run(&["generate", "--apply"]);
+    assert_eq!(code, 1i32, "{out}{err}");
+    let notes = dx_notes(&err);
+    assert_eq!(notes.len(), 1, "{err}");
+    assert!(notes[0].contains("duplicate"), "{err}");
+    assert!(harness.resolver_runs(resolver).is_empty(), "{out}{err}");
+}
+
 fn two_sets(name: &str) -> Harness {
     let mut harness = Harness::new(name);
     let mut module = Vec::new();

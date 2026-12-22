@@ -93,7 +93,7 @@ pub(super) fn read_failed(rel: &str) -> impl Fn(io::Error) -> DependencySetsErro
 
 pub(super) fn toml_table(rel: &str, text: &str) -> Result<toml::Table, DependencySetsError> {
     toml::from_str(text).map_err(|error| DependencySetsError::InvalidToml {
-        detail: error.to_string(),
+        detail: error.to_string().trim_end().to_owned(),
         rel: rel.to_owned(),
     })
 }

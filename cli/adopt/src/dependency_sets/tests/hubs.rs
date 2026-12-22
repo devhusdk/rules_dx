@@ -2,12 +2,13 @@ use super::{NPM_EXT, UV_EXT, found, two_uv};
 use crate::dependency_sets::layouts::{check_cabal_layout, check_opam_layout};
 use crate::dependency_sets::validation::validate_package;
 use crate::dependency_sets::{
-    DependencySetsError, Ecosystem, MODULE_BAZEL, ResolvedSet, STACK_LOCK, check_backend_settings,
-    check_files, discover, load, missing_opam_lock, unbuilt_cargo_packages,
+    DependencySet, DependencySetsError, Ecosystem, MODULE_BAZEL, ResolvedSet, STACK_LOCK,
+    check_backend_settings, check_files, discover, discover_with_dirs, load, missing_opam_lock,
+    unbuilt_cargo_packages,
 };
 use crate::{AdoptError, SourceTree, plan_pnpm_settings};
 use std::fs;
-use std::io::ErrorKind;
+use std::io::{self, ErrorKind};
 use std::path::Path;
 
 const CRATE_EXT: &str = "crate = use_extension(\"@rules_rs//rs:extensions.bzl\", \"crate\")\n";
@@ -87,14 +88,14 @@ fn cargo_member_globs_expand_and_skip_excluded_matches() {
         ]
     );
     assert_eq!(
-        unbuilt_cargo_packages(&SourceTree::changing(root)).expect("packages"),
-        [
+        unbuilt(root),
+        Ok(dx_testing::cli::strings(&[
             "rs/crates/a",
             "rs/crates/b",
             "rs/tools/x/cli",
             "rs/pinned",
             "rs/deep/a"
-        ]
+        ]))
     );
 }
 
@@ -167,10 +168,9 @@ fn unbuilt_cargo_packages_lists_member_dirs_without_a_build_file() {
     ] {
         drop(dx_testing::write_at(root, rel, text));
     }
-    let tree = SourceTree::changing(root);
-    assert_eq!(unbuilt_cargo_packages(&tree).expect("packages"), ["new"]);
+    assert_eq!(unbuilt(root), Ok(vec!["new".to_owned()]));
     fs::remove_file(root.join(MODULE_BAZEL)).expect("rm");
-    assert_eq!(unbuilt_cargo_packages(&tree), Ok(Vec::new()));
+    assert_eq!(unbuilt(root), Ok(Vec::new()));
 }
 
 type Paths = Result<Vec<String>, String>;
@@ -195,12 +195,29 @@ fn manifests_of(root: &Path, name: &str) -> Paths {
     Ok(registry.find(name).expect(name).manifests.clone())
 }
 
+fn cargo_set(root: &Path) -> Result<DependencySet, String> {
+    let registry = load(root).map_err(blamed)?.expect("hubs");
+    Ok(registry.find("crates").expect("crates").clone())
+}
+
 fn cargo_manifests(root: &Path) -> Paths {
-    manifests_of(root, "crates")
+    let set = cargo_set(root)?;
+    set.unread
+        .map_or(Ok(set.manifests), |error| Err(blamed(error)))
+}
+
+fn cargo_hub(root: &Path) -> Paths {
+    check_backend_settings(root, &ResolvedSet::of(&cargo_set(root)?))
+        .map(|()| Vec::new())
+        .map_err(blamed)
 }
 
 fn unbuilt(root: &Path) -> Paths {
-    unbuilt_cargo_packages(&SourceTree::changing(root)).map_err(blamed)
+    unbuilt_cargo_packages(&SourceTree::changing(root))
+        .map_err(blamed)?
+        .into_iter()
+        .map(|package| package.map_err(blamed))
+        .collect()
 }
 
 fn uv_parents(root: &Path) -> Paths {
@@ -237,6 +254,20 @@ const BROKEN_MANIFESTS: &[Manifest] = &[
         broken: Err("rs/Cargo.toml"),
         bytes: b"[workspace]\nmembers = [\"[\"]\n",
         read: cargo_manifests,
+        rel: "rs/Cargo.toml",
+    },
+    Manifest {
+        absent: &[],
+        broken: Err("rs/Cargo.toml"),
+        bytes: b"[workspace\n",
+        read: cargo_hub,
+        rel: "rs/Cargo.toml",
+    },
+    Manifest {
+        absent: &[],
+        broken: Err("rs/Cargo.toml"),
+        bytes: b"[workspace\n",
+        read: unbuilt,
         rel: "rs/Cargo.toml",
     },
     Manifest {
@@ -300,7 +331,7 @@ const BROKEN_MANIFESTS: &[Manifest] = &[
 #[test]
 fn a_broken_manifest_is_not_treated_as_absent() {
     let module = format!(
-        "{CRATE_EXT}crate.from_cargo(name = \"crates\", cargo_lock = \"//rs:Cargo.lock\", cargo_toml = \"//rs:Cargo.toml\")\nhex = use_extension(\"//elixir:extensions.bzl\", \"hex\")\nhex.lock(name = \"hexes\", lock = \"//ex:hex.lock.json\")\ndub = use_extension(\"@rules_dx//d:extensions.bzl\", \"dub\")\ndub.lock(name = \"dubs\", lock = \"//d:dub.lock.json\")\n{NPM_EXT}npm.npm_translate_lock(name = \"npm\", pnpm_lock = \"//web:pnpm-lock.yaml\")\n"
+        "{CRATE_EXT}crate.from_cargo(name = \"crates\", cargo_lock = \"//rs:Cargo.lock\", cargo_toml = \"//rs:Cargo.toml\")\nuse_repo(crate, \"crates\")\nhex = use_extension(\"//elixir:extensions.bzl\", \"hex\")\nhex.lock(name = \"hexes\", lock = \"//ex:hex.lock.json\")\ndub = use_extension(\"@rules_dx//d:extensions.bzl\", \"dub\")\ndub.lock(name = \"dubs\", lock = \"//d:dub.lock.json\")\n{NPM_EXT}npm.npm_translate_lock(name = \"npm\", pnpm_lock = \"//web:pnpm-lock.yaml\")\n"
     );
     for case in BROKEN_MANIFESTS {
         let scratch = dx_test_scratch::tempdir("dx-dependency-sets-broken-");
@@ -331,6 +362,46 @@ fn a_broken_manifest_is_not_treated_as_absent() {
             Ok(dx_testing::cli::strings(case.absent)),
             "{shown} removed"
         );
+    }
+}
+
+#[test]
+fn a_cargo_workspace_dx_cannot_read_keeps_every_set() {
+    let module = format!(
+        "{CRATE_EXT}crate.from_cargo(name = \"crates\", cargo_lock = \"//rs:Cargo.lock\", cargo_toml = \"//rs:Cargo.toml\")\n{NPM_EXT}npm.npm_translate_lock(name = \"web\", pnpm_lock = \"//web:pnpm-lock.yaml\")\n"
+    );
+    for (cargo_toml, named) in [
+        ("[workspace\n", ["rs/Cargo.toml", "line 1"]),
+        (
+            "[workspace]\nmembers = [\"[\"]\n",
+            ["rs/Cargo.toml", "workspace.members"],
+        ),
+        (
+            "[workspace]\nmembers = [\"crates/*\"]\n",
+            ["rs/crates", "no access"],
+        ),
+    ] {
+        let registry = discover_with_dirs(
+            &module,
+            &|rel: &str| match rel {
+                "rs/Cargo.toml" => Ok(cargo_toml.to_owned()),
+                _ => Err(ErrorKind::NotFound.into()),
+            },
+            &|_: &str| Err(io::Error::other("no access")),
+            &|_: &str| Ok(Vec::new()),
+        )
+        .expect(cargo_toml)
+        .expect(cargo_toml);
+        assert_eq!(registry.names(), ["crates", "web"], "{cargo_toml}");
+        let unread: Vec<String> = registry
+            .sets
+            .iter()
+            .filter_map(|set| Some(format!("{}: {}", set.name, set.unread.as_ref()?)))
+            .collect();
+        assert_eq!(unread.len(), 1, "{unread:?}");
+        for part in ["crates: "].iter().chain(&named) {
+            assert!(unread[0].contains(part), "{part}: {unread:?}");
+        }
     }
 }
 
@@ -500,6 +571,7 @@ fn cabal_layout_compares_freeze_and_sidecar_versions() {
         manifests: vec!["hs/cabal.project".to_owned()],
         name: "hackage".to_owned(),
         repository: None,
+        unread: None,
     };
     fs::write(root.join("hs/cabal.lock.json"), sidecar("0.3.21")).expect("sidecar");
     check_cabal_layout(root, &set).unwrap();
@@ -557,6 +629,7 @@ fn cpan_workspace(lock: &str) -> (dx_test_scratch::TempDir, ResolvedSet) {
         manifests: vec![manifest],
         name: "perl_cpan".to_owned(),
         repository: None,
+        unread: None,
     };
     (scratch, set)
 }

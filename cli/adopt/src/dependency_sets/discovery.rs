@@ -92,13 +92,20 @@ fn cargo_maven_sets(
         let (Some(cargo_lock), Some(cargo_toml)) = (cargo.cargo_lock, cargo.cargo_toml) else {
             continue;
         };
-        let manifests = cargo_manifests(&path(cargo_toml)?, read, dirs)?;
-        sets.push(hub_set(
-            cargo.name,
-            Ecosystem::Cargo,
-            manifests,
-            vec![path(cargo_lock)?],
-        )?);
+        let cargo_toml = path(cargo_toml)?;
+        let (manifests, unread) = match cargo_manifests(&cargo_toml, read, dirs) {
+            Ok(manifests) => (manifests, None),
+            Err(error) => (vec![cargo_toml], Some(error)),
+        };
+        sets.push(DependencySet {
+            unread,
+            ..hub_set(
+                cargo.name,
+                Ecosystem::Cargo,
+                manifests,
+                vec![path(cargo_lock)?],
+            )?
+        });
     }
     let from_tomls = module.maven_from_tomls();
     for install in module.maven_installs().map_err(hub)? {
@@ -418,7 +425,7 @@ pub(super) fn cargo_manifests(
                 .literal_separator(true)
                 .build()
                 .map_err(|error| DependencySetsError::InvalidToml {
-                    detail: error.to_string(),
+                    detail: format!("workspace.members: {error}"),
                     rel: cargo_toml.to_owned(),
                 })?;
             glob_dirs(&dir, &glob, dirs)?
@@ -531,29 +538,43 @@ fn names_in(
 }
 
 #[inline]
-pub fn unbuilt_cargo_packages(tree: &SourceTree) -> Result<Vec<String>, DependencySetsError> {
+pub fn unbuilt_cargo_packages(
+    tree: &SourceTree,
+) -> Result<Vec<Result<String, DependencySetsError>>, DependencySetsError> {
     let Some(registry) = tree.dependency_sets()? else {
         return Ok(Vec::new());
     };
     let workspace = tree.root();
-    let mut dirs = Vec::new();
-    let manifests = registry
+    let mut packages = Vec::new();
+    let cargo_sets = registry
         .sets
         .iter()
-        .filter(|set| set.ecosystem == Ecosystem::Cargo)
-        .flat_map(|set| &set.manifests);
-    for manifest in manifests {
-        let dir = manifest_dir(slice::from_ref(manifest));
-        let built = ["BUILD.bazel", "BUILD"]
-            .iter()
-            .any(|name| workspace.join(in_dir(&dir, name)).exists());
-        if built || dirs.contains(&dir) {
+        .filter(|set| set.ecosystem == Ecosystem::Cargo);
+    for set in cargo_sets {
+        if let Some(error) = set.unread.as_ref() {
+            packages.push(Err(error.clone()));
             continue;
         }
-        let parsed = optional_toml(manifest, fs::read_to_string(workspace.join(manifest)))?;
-        if parsed.is_some_and(|table| table.contains_key("package")) {
-            dirs.push(dir);
+        for manifest in &set.manifests {
+            let dir = manifest_dir(slice::from_ref(manifest));
+            let built = ["BUILD.bazel", "BUILD"]
+                .iter()
+                .any(|name| workspace.join(in_dir(&dir, name)).exists());
+            if built {
+                continue;
+            }
+            let package =
+                match optional_toml(manifest, fs::read_to_string(workspace.join(manifest))) {
+                    Ok(parsed) if parsed.is_some_and(|table| table.contains_key("package")) => {
+                        Ok(dir)
+                    }
+                    Ok(_) => continue,
+                    Err(error) => Err(error),
+                };
+            if !packages.contains(&package) {
+                packages.push(package);
+            }
         }
     }
-    Ok(dirs)
+    Ok(packages)
 }

@@ -1,3 +1,4 @@
+use core::fmt::Display;
 use dx_adopt::SourceTree;
 use dx_adopt::dependency_sets;
 use dx_adopt::dependency_sets::Ecosystem;
@@ -65,6 +66,10 @@ impl<'tree> Wiring<'tree> {
     }
 }
 
+pub(super) fn unread(what: &str, error: &dyn Display) -> String {
+    format!("{what} not read; fix this, then run dx generate --apply again: {error}")
+}
+
 pub(super) fn wire_module<'tree>(
     request: &GenerateRequest,
     env: &mut Env<'tree>,
@@ -80,7 +85,7 @@ pub(super) fn wire_module<'tree>(
     let unlocked = match dx_adopt::unlocked_manifests(workspace) {
         Ok(unlocked) => unlocked,
         Err(error) => {
-            wiring.failed(env.err, format!("lock hubs not read: {error}"));
+            wiring.failed(env.err, unread("lock hubs", &error));
             return (wiring, None);
         }
     };
@@ -142,17 +147,18 @@ pub(super) fn seed_cargo_builds(
     wiring: &mut Wiring<'_>,
 ) {
     let workspace = tree.root();
-    let dirs = match dependency_sets::unbuilt_cargo_packages(tree) {
-        Ok(dirs) => dirs,
-        Err(error) => {
-            wiring.failed(err, format!("Cargo packages not read: {error}"));
-            return;
-        }
+    let Ok(packages) = dependency_sets::unbuilt_cargo_packages(tree) else {
+        return;
     };
-    for dir in dirs {
-        if dir == "." {
-            continue;
-        }
+    for package in packages {
+        let dir = match package {
+            Ok(dir) if dir == "." => continue,
+            Ok(dir) => dir,
+            Err(error) => {
+                wiring.failed(err, unread("Cargo packages", &error));
+                continue;
+            }
+        };
         let build = format!("{dir}/BUILD.bazel");
         if !apply {
             wiring.pending(
@@ -177,7 +183,7 @@ pub(super) fn wire_pnpm_settings(
     let paths = match dx_adopt::plan_pnpm_settings(tree) {
         Ok(paths) => paths,
         Err(error) => {
-            wiring.failed(err, format!("pnpm settings not planned: {error}"));
+            wiring.failed(err, unread("pnpm settings", &error));
             return;
         }
     };

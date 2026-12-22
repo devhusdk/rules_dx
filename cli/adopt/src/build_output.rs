@@ -540,6 +540,34 @@ mod tests {
     }
 
     #[test]
+    fn a_cargo_manifest_that_is_not_utf_8_still_names_its_build_script() {
+        let root = temp();
+        let rel = format!("crate/{}", manifest_of("cargo").expect("hub"));
+        drop(dx_testing::write_at(
+            &root,
+            &rel,
+            b"[package]\nbuild = \"build/script.rs\"\ndescription = \"\xff\"\n",
+        ));
+        let found = names(&root, &["crate/build/script.rs"]);
+        assert!(found.is_empty(), "{found:?}");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn an_unreadable_cargo_manifest_is_an_error_not_build_output() {
+        let root = temp();
+        let rel = format!("crate/{}", manifest_of("cargo").expect("hub"));
+        let manifest = root.join(&rel);
+        fs::create_dir_all(root.join("crate")).expect("dir");
+        std::os::unix::fs::symlink(&manifest, &manifest).expect("link to itself");
+        let found = classify(&root, &[("crate/build/script.rs".to_owned(), true)]);
+        assert!(
+            matches!(found, Err(AdoptError::ReadFile { ref path, .. }) if *path == rel),
+            "{found:?}"
+        );
+    }
+
+    #[test]
     fn build_output_in_a_cargo_workspace_root_is_rejected() {
         let root = temp();
         fs::write(

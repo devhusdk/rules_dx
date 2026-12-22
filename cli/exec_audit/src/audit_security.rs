@@ -334,6 +334,11 @@ fn assess_target(ctx: &TargetCtx<'_>, target: &AuditTarget<'_>, acc: &mut Securi
         offline,
     } = *ctx;
     let AuditTarget::Configured(set) = *target;
+    if let Some(error) = set.unread.as_ref()
+        && acc.incomplete.is_none()
+    {
+        acc.incomplete = Some(format!("failed to assess {}: {error}", set.name));
+    }
     if set.ecosystem == Ecosystem::Bazel {
         assess_bazel_set(workspace, set, acc);
         return;

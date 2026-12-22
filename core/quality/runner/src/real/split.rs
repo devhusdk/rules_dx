@@ -437,6 +437,7 @@ fn split_stage_in(
                 match_newlines: fixer.match_newlines,
                 outputs_only: fixer.outputs_only,
                 quiet_stderr: fixer.quiet_stderr,
+                results: tool_env::fix_results(tool_id),
                 command: planned_command(tool_id, tool, &fixer.invocation, root)?,
                 ..Fix::default()
             };
@@ -486,7 +487,7 @@ fn split_stage_in(
             .and_then(Option::as_ref)
             .map_or((tool_id, tool), |own| (own.0, &own.1));
         step.command = planned_command(step_tool_id, step_tool, found, root)?;
-        step.result_codes = tool_env::result_codes(step_tool_id);
+        step.results = tool_env::check_results(step_tool_id);
         step.files = checked.get(at).cloned().flatten();
         step.rendered = rendered.get(at).cloned().flatten();
         step.if_ok = if_ok.get(at).copied().unwrap_or_default();

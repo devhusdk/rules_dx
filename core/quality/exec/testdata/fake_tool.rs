@@ -123,6 +123,13 @@ fn run(args: &[String]) -> io::Result<i32> {
             )?;
             Ok(1)
         }
+        "launcher" => {
+            writeln!(
+                io::stderr(),
+                "Error: Could not find or load main class org.apache.avro.tool.Main"
+            )?;
+            Ok(1)
+        }
         "flip" => rewrite(files, flip),
         "list" => list(files),
         "stat" => stat(files),

@@ -4,6 +4,7 @@ mod fixes;
 mod hosted;
 mod notebook;
 mod plan_capture;
+mod results;
 mod runfiles;
 mod scratch_tree;
 mod semanticdb;
@@ -14,7 +15,7 @@ mod tokens;
 
 use crate::execute;
 use crate::schema::{
-    Capture, CleanReport, Command, FILES, Fix, Plan, Runfiles, SCRATCH, Stage, Step,
+    Capture, CleanReport, Command, FILES, Fix, Plan, Results, Runfiles, SCRATCH, Stage, Step,
 };
 use alloc::collections::BTreeMap;
 use core::iter;
@@ -101,7 +102,7 @@ fn step(command: Command) -> Step {
         command,
         if_ok: false,
         rendered: None,
-        result_codes: Vec::new(),
+        results: Results::default(),
         stdout_to: None,
     }
 }
@@ -131,6 +132,7 @@ fn fix(mode: &str, batch_budget: u64) -> Fix {
         match_newlines: false,
         outputs_only: false,
         quiet_stderr: false,
+        results: Results::default(),
     }
 }
 

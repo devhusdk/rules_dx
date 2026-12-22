@@ -1,8 +1,10 @@
 use alloc::collections::BTreeMap;
 use core::fmt;
+use core::ops::RangeInclusive;
 use serde_json::{Map, Value};
+use std::path::Path;
 
-pub const SCHEMA_VERSION: u64 = 32;
+pub const SCHEMA_VERSION: u64 = 33;
 pub const SCRATCH: &str = "${scratch}";
 pub const EXECROOT: &str = "${execroot}";
 pub const SCRATCH_JSON: &str = "${scratch_json}";
@@ -12,6 +14,9 @@ pub const FILES: &str = "${files}";
 pub const FILES_JOINED: &str = "${files_joined:";
 pub const FILES_COMMA_JOINED: &str = "${files_joined:,}";
 pub const FILE_DIRS: &str = "${file_dirs}";
+
+const LAST_NTSTATUS: i32 = -0x1_0000;
+const SHELL_FAILURES: RangeInclusive<i32> = 126..=159;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Malformed(pub String);
@@ -158,6 +163,102 @@ impl CleanReport {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[non_exhaustive]
+pub enum Report {
+    Files,
+    Json,
+    #[default]
+    None,
+}
+
+impl Report {
+    #[inline]
+    pub fn from_name(name: &str) -> Result<Self, Malformed> {
+        [Self::Files, Self::Json, Self::None]
+            .into_iter()
+            .find(|known| known.name() == name)
+            .ok_or_else(|| bad(format!("unknown report {name:?}")))
+    }
+
+    #[inline]
+    #[must_use]
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::Files => "files",
+            Self::Json => "json",
+            Self::None => "none",
+        }
+    }
+
+    fn is_in(self, output: &[u8], files: &[String]) -> bool {
+        match self {
+            Self::Files => {
+                let text = String::from_utf8_lossy(output);
+                files
+                    .iter()
+                    .filter_map(|file| Path::new(file).file_name()?.to_str())
+                    .any(|name| text.contains(name))
+            }
+            Self::Json => {
+                output
+                    .trim_ascii_start()
+                    .first()
+                    .is_some_and(|first| matches!(first, b'{' | b'['))
+                    && serde_json::Deserializer::from_slice(output)
+                        .into_iter::<Value>()
+                        .all(|document| document.is_ok())
+            }
+            Self::None => true,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Results {
+    pub codes: Vec<i32>,
+    pub report: Report,
+}
+
+impl Results {
+    #[inline]
+    #[must_use]
+    pub fn crash(&self, code: Option<i32>, outputs: &[&[u8]], files: &[String]) -> Option<String> {
+        let Some(exit) = code else {
+            return Some("was killed by a signal".to_owned());
+        };
+        if exit <= LAST_NTSTATUS {
+            return Some(format!("crashed with {exit:#X}"));
+        }
+        if self.codes.is_empty() && SHELL_FAILURES.contains(&exit) {
+            return Some(format!("crashed with exit code {exit}"));
+        }
+        if !self.codes.is_empty() && !self.codes.contains(&exit) {
+            return Some(format!("exited {exit}, not a result code {:?}", self.codes));
+        }
+        let reported = exit == 0i32
+            || outputs
+                .iter()
+                .any(|output| self.report.is_in(output, files));
+        (!reported).then(|| format!("exited {exit} without a report"))
+    }
+
+    fn from_value(value: &Value) -> Result<Self, Malformed> {
+        let doc = object(value, "results")?;
+        Ok(Self {
+            codes: codes(field(doc, "codes")?, "codes")?,
+            report: Report::from_name(&text(field(doc, "report")?, "report")?)?,
+        })
+    }
+
+    fn to_value(&self) -> Value {
+        document(vec![
+            ("codes", code_array(&self.codes)),
+            ("report", Value::String(self.report.name().to_owned())),
+        ])
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Fix {
     pub accept: Vec<i32>,
@@ -170,6 +271,7 @@ pub struct Fix {
     pub match_newlines: bool,
     pub outputs_only: bool,
     pub quiet_stderr: bool,
+    pub results: Results,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
@@ -184,7 +286,7 @@ pub struct Step {
     pub files: Option<Vec<String>>,
     pub if_ok: bool,
     pub rendered: Option<Rendered>,
-    pub result_codes: Vec<i32>,
+    pub results: Results,
     pub stdout_to: Option<StdoutTo>,
 }
 
@@ -436,6 +538,7 @@ impl Fix {
                 .collect::<Result<_, _>>()?,
             outputs_only: flag(field(doc, "outputs_only")?, "outputs_only")?,
             quiet_stderr: flag(field(doc, "quiet_stderr")?, "quiet_stderr")?,
+            results: Results::from_value(field(doc, "results")?)?,
         })
     }
 
@@ -457,6 +560,7 @@ impl Fix {
             ("match_newlines", Value::Bool(self.match_newlines)),
             ("outputs_only", Value::Bool(self.outputs_only)),
             ("quiet_stderr", Value::Bool(self.quiet_stderr)),
+            ("results", self.results.to_value()),
         ])
     }
 }
@@ -497,7 +601,7 @@ impl Step {
             } else {
                 Some(Rendered::from_value(rendered)?)
             },
-            result_codes: codes(field(doc, "result_codes")?, "result_codes")?,
+            results: Results::from_value(field(doc, "results")?)?,
             stdout_to: if stdout_to.is_null() {
                 None
             } else {
@@ -520,7 +624,7 @@ impl Step {
                     .as_ref()
                     .map_or(Value::Null, Rendered::to_value),
             ),
-            ("result_codes", code_array(&self.result_codes)),
+            ("results", self.results.to_value()),
             (
                 "stdout_to",
                 self.stdout_to

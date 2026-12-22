@@ -3,7 +3,7 @@ use crate::host::Host;
 use crate::oci;
 use crate::schema::{
     Capture, CleanReport, Command, Convergence, EXECROOT, FILE_DIRS, FILES, FILES_JOINED, Fix,
-    Plan, Rendered, Run, SCRATCH, SCRATCH_URL, Stage, Step,
+    Plan, Rendered, Results, Run, SCRATCH, SCRATCH_URL, Stage, Step,
 };
 use crate::scratch::{Scratch, ShortTmp};
 use crate::semanticdb;
@@ -25,7 +25,13 @@ use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
-const JVM_START_FAILURE: &[u8] = b"Error occurred during initialization of VM";
+const JVM_START_FAILURES: &[&[u8]] = &[
+    b"Error occurred during initialization of VM",
+    b"Error: A JNI error has occurred",
+    b"Error: Could not create the Java Virtual Machine",
+    b"Error: Could not find or load main class",
+    b"Error: Unable to access jarfile",
+];
 
 pub(crate) const TIMEOUT: Duration = spawn::TIMEOUT;
 
@@ -514,7 +520,7 @@ impl Engine<'_> {
                 paths.push(path);
             }
             let spawned = self.spawn(tool, &step.command, scratch, &paths)?;
-            tool_error(tool, &step.result_codes, &spawned.out)?;
+            finished(tool, "check", &step.results, &spawned.out, &paths)?;
             passed &= spawned.out.code == Some(0i32);
             runs.push(Self::record(
                 tool,
@@ -748,6 +754,7 @@ impl Engine<'_> {
         if let Some(line) = crash_line(&fix.crash, &out.stderr) {
             return Err(failed(tool, format!("fixer crashed: {line}")));
         }
+        finished(tool, "fixer", &fix.results, &out, files)?;
         let accepted = out.code.is_some_and(|code| fix.accept.contains(&code))
             && (!fix.quiet_stderr || out.stderr.is_empty());
         if fix.outputs_only && !accepted {
@@ -828,7 +835,7 @@ impl Engine<'_> {
                 continue;
             }
             let spawned = self.spawn(tool, &step.command, scratch, files)?;
-            tool_error(tool, &step.result_codes, &spawned.out)?;
+            finished(tool, "check", &step.results, &spawned.out, files)?;
             passed = spawned.out.code == Some(0i32);
             failing |= !passed;
             if let Some(stdout_to) = step.stdout_to.as_ref().filter(|_| passed) {
@@ -925,23 +932,29 @@ fn write_made(tool: &str, path: &str, bytes: &[u8]) -> Result<(), ExecError> {
     fs::write(target, bytes).map_err(|err| failed(tool, format!("write {path}: {err}")))
 }
 
-fn tool_error(tool: &str, result_codes: &[i32], out: &Output) -> Result<(), ExecError> {
-    let exit = match out.code {
-        None => "was killed by a signal".to_owned(),
-        Some(code) if result_codes.is_empty() || result_codes.contains(&code) => return Ok(()),
-        Some(code) => format!("exited {code}, not a result code {result_codes:?}"),
+fn finished(
+    tool: &str,
+    role: &str,
+    results: &Results,
+    out: &Output,
+    files: &[String],
+) -> Result<(), ExecError> {
+    let Some(crash) = results.crash(out.code, &[&out.stdout, &out.stderr], files) else {
+        return Ok(());
     };
     let output = printed(out);
     if output.is_empty() {
-        return Err(failed(tool, format!("check {exit}")));
+        return Err(failed(tool, format!("{role} {crash}")));
     }
-    Err(failed(tool, format!("check {exit}: {output}")))
+    Err(failed(tool, format!("{role} {crash}: {output}")))
 }
 
 fn jvm_started(tool: &str, out: &Output) -> Result<(), ExecError> {
-    let refused = [&out.stdout, &out.stderr]
-        .into_iter()
-        .any(|bytes| bytes.starts_with(JVM_START_FAILURE));
+    let refused = [&out.stdout, &out.stderr].into_iter().any(|bytes| {
+        JVM_START_FAILURES
+            .iter()
+            .any(|failure| bytes.starts_with(failure))
+    });
     if out.code == Some(0i32) || !refused {
         return Ok(());
     }

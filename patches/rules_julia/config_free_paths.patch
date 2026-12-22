@@ -86,14 +86,15 @@ Upstream: held (periareon/rules_julia)
  """
  function make_launcher(args::Vector{String}, root::String, cwd::String)
      launcher = launcher_path(hash(join(args, '\0')))
-@@ -274,6 +299,42 @@
+@@ -274,6 +299,43 @@
  end
  
  """
 +    number_configurations(args, launcher) -> Vector{String}
 +
 +Return the command line `args` for a run in `<launcher>/cwd`, with a number in
-+place of each configuration that Bazel names in a path (`bazel-out/<number>/bin`),
++place of each entry of `bazel-out`, which are the configurations of Bazel
++(`bazel-out/<number>/bin`) and plain files such as `bazel-out/stable-status.txt`,
 +also in the file that `--manifest` names.
 +
 +The names of two configurations can differ in length, and a string of another
@@ -107,14 +108,14 @@ Upstream: held (periareon/rules_julia)
 +    mkdir(out)
 +    names = String[]
 +    function number(path)
-+        name = String(split(path, '/')[2])
++        name = basename(path)
 +        if name ∉ names
 +            push!(names, name)
 +            symlink(joinpath(target, name), joinpath(out, string(length(names); pad = 4)))
 +        end
-+        return "bazel-out/" * string(findfirst(==(name), names); pad = 4) * "/"
++        return "bazel-out/" * string(findfirst(==(name), names); pad = 4)
 +    end
-+    numbered(text) = replace(text, r"bazel-out/[^/]+/" => number)
++    numbered(text) = replace(text, r"bazel-out/[^/\n]+" => number)
 +    args = numbered.(args)
 +    i = findfirst(==("--manifest"), args)
 +    if i !== nothing
@@ -129,7 +130,7 @@ Upstream: held (periareon/rules_julia)
      fixed_heap_addresses!()
  
  On Linux, re-run the current process with address space randomization off,
-@@ -287,7 +348,10 @@
+@@ -287,7 +349,10 @@
  lengths. The installation path and the working directory are among those
  strings and lie in Bazel's output base, so the run is from `make_launcher`.
  Child processes, such as the one `Base.require` starts to precompile a
@@ -141,7 +142,7 @@ Upstream: held (periareon/rules_julia)
  
  The collector picks its next heap target from allocation and collection rates
  it measures in time, so the run gets `COLLECTOR_FLAGS`, which make it collect
-@@ -318,8 +382,11 @@
+@@ -318,8 +383,11 @@
      # element is the empty string after the final one.
      argv = String.(split(read("/proc/self/cmdline", String), '\0'))
      pop!(argv)
@@ -154,7 +155,7 @@ Upstream: held (periareon/rules_julia)
      launcher = try
          make_launcher(args, dirname(Sys.BINDIR), pwd())
      catch err
-@@ -339,7 +406,8 @@
+@@ -339,7 +407,8 @@
      end
      status = try
          julia = joinpath(launcher, "julia", "bin", "julia")
@@ -287,7 +288,7 @@ Upstream: held (periareon/rules_julia)
              @test all(contains("_rules."), files)
          finally
              rm(dir_a; force = true, recursive = true)
-@@ -79,6 +84,30 @@
+@@ -79,6 +84,37 @@
          end
      end
  
@@ -301,13 +302,20 @@ Upstream: held (periareon/rules_julia)
 +            file = "bazel-out/$configuration/bin/a.jl"
 +            mkpath(joinpath(root, "exec", dirname(file)))
 +            write(joinpath(root, "exec", file), "a")
-+            write(joinpath(root, "exec", "in"), "a.jl $file\n")
++            write(joinpath(root, "exec", "bazel-out", "status.txt"), "b")
++            write(
++                joinpath(root, "exec", "in"),
++                "status.txt bazel-out/status.txt\na.jl $file\n",
++            )
 +            mkpath(joinpath(root, "cwd"))
 +            symlink(joinpath(root, "exec", "in"), joinpath(root, "cwd", "in"))
 +            symlink(joinpath(root, "exec", "bazel-out"), joinpath(root, "cwd", "bazel-out"))
 +            args = number_configurations(["--out=$file", "--manifest", "in"], root)
 +            manifest = read(joinpath(root, "cwd", args[3]), String)
-+            @test read(joinpath(root, "cwd", split(manifest)[2]), String) == "a"
++            lines = split.(split(manifest, '\n'; keepempty = false))
++            @test first.(lines) == ["status.txt", "a.jl"]
++            contents = [read(joinpath(root, "cwd", line[2]), String) for line in lines]
++            @test contents == ["b", "a"]
 +            return args, manifest
 +        end
 +        if Sys.islinux()

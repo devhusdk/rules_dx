@@ -18,15 +18,10 @@ pub fn plan_managed(
     }
     let repo = super::rules_dx_repo();
     let roots = match *scope {
-        dx_setup::SetupScope::Repository => {
-            let mut roots = dx_env_plan::scope_targets(&dx_env_plan::EnvScope::Repository, repo);
-            for root in dx_codegen::scope_targets(&dx_codegen::CodegenScope::Repository, repo) {
-                if !roots.contains(&root) {
-                    roots.push(root);
-                }
-            }
-            roots
-        }
+        dx_setup::SetupScope::Repository => vec![
+            dx_env_plan::repository_target(repo),
+            dx_codegen::repository_target(repo),
+        ],
         dx_setup::SetupScope::Exact(ref label) => vec![label.clone()],
     };
     let argv = managed_argv(command, &roots, bazel_options, bep_path, startup_options)?;

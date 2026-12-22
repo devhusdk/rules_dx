@@ -134,8 +134,7 @@ nested_bazel_test(
     srcs = ["e2e_consumer_test.rs"],
     args = [
         "--exact",
-        "tests::loading_an_internal_bzl_fails_as_not_visible",
-        "tests::a_dependency_that_sets_a_root_only_tag_warns_once",
+        "tests::the_root_only_tags_of_a_dependency_are_ignored",
         "tests::dx_check_passes_with_the_prebuilt_dx",
     ],
     crate_name = "e2e_consumer_test",
@@ -567,6 +566,7 @@ rust_test(
         "remote_cache_rc.sh",
         "test_timings.sh",
         "//.github:workflows",
+        "//tools/ci/check_job:scripts",
         "//tools/ci/evidence:scripts",
         "//tools/prebuilt:build.sh",
         "//tools/prebuilt:release.sh",

@@ -4,6 +4,7 @@ load("//core/quality:fixtures.bzl", "real_source_target")
 load("//deploy:defs.bzl", "github_deploy")
 load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//rust/tests:defs_tests.bzl", "rust_msvc_opt_pdb_tests")
+load("//tools/testing:binary_exit_test.bzl", "binary_exit_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load("//tools/visibility:visibility.bzl", "VIS_CLI")
 
@@ -295,6 +296,14 @@ rust_test(
     ],
 )
 
+binary_exit_test(
+    name = "dx_man_exit_test",
+    args = [],
+    binary = ":dx_man",
+    exit_code = 2,
+    output = "usage: dx_man <output-file>",
+)
+
 rust_test(
     name = "dx_cli_test",
     size = "small",
@@ -522,6 +531,7 @@ rust_test(
         "//cli/archive:dx_archive",
         "//cli/audit:dx_audit",
         "//cli/ecosystems:dx_ecosystems",
+        "//cli/error:dx_error",
         "//cli/exec_audit:dx_exec_audit",
         "//cli/exec_core:dx_exec_core",
         "//cli/exec_reports:dx_exec_reports",
@@ -550,6 +560,7 @@ rust_test(
         "tests/exec/error_boundary_launcher_tests/unix.rs",
         "tests/exec/help_launcher_tests.rs",
         "tests/exec/launchers.rs",
+        "tests/exec/multicall_launcher_tests.rs",
         "tests/exec/startup_defaults_launcher_tests.rs",
         "tests/exec/stream_output_tests.rs",
         "tests/exec/stream_probe_tests.rs",

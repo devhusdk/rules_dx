@@ -3,6 +3,8 @@
 load("@dx_crates//dx_testing:data.bzl", "aliases")
 load("//rust:defs.bzl", "rust_test")
 
+visibility("private")
+
 def testing_rust_test(name, srcs = None, deps = [], **kwargs):
     rust_test(
         name = name,

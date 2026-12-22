@@ -5,6 +5,8 @@ load("//cli/exec_os:defs.bzl", "ExecOsInfo")
 load("//core:platform_key.bzl", "path_list_separator")
 load("//tools/testing:analysis_actions.bzl", "actions_with_mnemonic")
 
+visibility("private")
+
 def _impl(ctx):
     env = analysistest.begin(ctx)
     actions = actions_with_mnemonic(env, "TsProto")

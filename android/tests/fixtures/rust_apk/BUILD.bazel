@@ -306,7 +306,12 @@ android_check(
         ],
     )
     for name, signer, unsigned, tags in [
-        ("sign_test", ":sign", ":unsigned.apk", ["row:android"]),
+        (
+            "sign_test",
+            ":sign",
+            ":unsigned.apk",
+            ["row:android"],
+        ),
         ("sign_app_test", ":sign_app", ":app_apk_unsigned_file", []),
         (
             "consumer_sign_test",

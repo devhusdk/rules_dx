@@ -4,6 +4,8 @@ load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("//cc/private/toolchain/msvc:exec.bzl", "MSVC_EXEC_ONLY")
 load("//core:platform_analysistest.bzl", "platform_analysistest")
 
+visibility("private")
+
 _GateInfo = provider(doc = "The constraints MSVC_EXEC_ONLY resolved to.", fields = ["labels"])
 
 def _probe_impl(ctx):

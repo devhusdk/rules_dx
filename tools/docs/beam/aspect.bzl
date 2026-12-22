@@ -7,6 +7,8 @@ load("//tools/docs/elixir:defs.bzl", "elixir_shard_action")
 load("//tools/docs/erlang:defs.bzl", "erlang_shard_action")
 load("//tools/docs/ir:shard.bzl", "DocsShardInfo", "docs_shard_groups")
 
+visibility(["//core/quality/testdata"])
+
 def _beam_docs_shard(target, ctx):
     if ErlangAppInfo not in target or DocsShardInfo in target:
         return None

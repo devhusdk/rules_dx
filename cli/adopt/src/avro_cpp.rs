@@ -339,12 +339,13 @@ mod tests {
 
     #[test]
     fn only_a_visible_use_of_avro_in_the_main_module_fires() {
+        type Files<'a> = &'a [(&'a str, &'a str)];
         const NESTED: (&str, &str) = ("sub/MODULE.bazel", "module(name = \"sub\")\n");
         const RULES_CC: &str = "bazel_dep(name = \"rules_cc\", version = \"0.2.0\")\n";
         const SCHEMA: &str = "{\"type\": \"string\"}\n";
         let with_rules_cc = format!("{MODULE}{RULES_CC}");
         let with_include = format!("{MODULE}include(\"//:deps.MODULE.bazel\")\n");
-        let cases: &[(&str, &str, &[(&str, &str)], bool)] = &[
+        let cases: &[(&str, &str, Files<'_>, bool)] = &[
             (
                 "a nested package",
                 MODULE,

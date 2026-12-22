@@ -4,6 +4,8 @@ load("//core/quality:sources.bzl", "language_helper_admits")
 load("//tools/docs/jvm:shard.bzl", "JAVA_TOOLCHAIN", "jvm_docs_aspect_result")
 load("//tools/docs/scala:version.bzl", "SCALA_VERSION_ATTRS", "unsupported_scala_version")
 
+visibility(["//core/quality/testdata", "//tools/docs/jvm"])
+
 def _real_scala_docs_aspect_impl(target, ctx):
     if unsupported_scala_version(ctx):
         return []

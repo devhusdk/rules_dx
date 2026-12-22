@@ -103,7 +103,7 @@ let private lintAll (options: Options) =
                 | Some path -> Lint.ConfigurationParam.FromFile path
                 | None -> Lint.ConfigurationParam.Default }
 
-    let checker = FSharpChecker.Create()
+    let checker = FSharpChecker.Create(keepAssemblyContents = true)
 
     let arguments =
         [| yield "--noframework"

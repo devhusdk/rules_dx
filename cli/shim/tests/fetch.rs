@@ -346,9 +346,7 @@ mod tests {
         let dir = dest.parent().expect("dir");
         fs::create_dir_all(dir).expect("mkdir");
         fs::set_permissions(dir, fs::Permissions::from_mode(0o555)).expect("chmod");
-        if fs::write(dir.join("probe"), b"").is_ok() {
-            return;
-        }
+        dx_test_scratch::obey_permissions();
         let err = install(&server.url(VERSION, ASSET), &dest, &ChecksumSource::Sidecar)
             .expect_err("read-only");
         fs::set_permissions(dir, fs::Permissions::from_mode(0o755)).expect("chmod");

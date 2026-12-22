@@ -136,5 +136,6 @@ Two platform names build WebAssembly: `wasip1_wasm32` for modules that run outsi
 | [C](../cc/README.md#webassembly) | Builds and tests | Code that needs no C library |
 | [C++](../cc/README.md#webassembly) | Code that needs no C++ standard library | Code that needs no C library |
 | [Dart](../dart/README.md#web) | No | Builds |
+| [Go](../go/README.md#webassembly) | Builds and tests | Builds |
 | [Rust](../rust/README.md#webassembly) | Builds and tests | Builds, and tests with `rust_wasm_bindgen_test` |
 | [Zig](../zig/README.md#webassembly) | Builds and tests | Builds |

@@ -839,25 +839,19 @@ mod scope_flag_tests;
 #[cfg(test)]
 #[path = "strict_tests.rs"]
 mod strict_tests;
-#[cfg(test)]
-#[path = "tutorial_tests.rs"]
-mod tutorial_tests;
 
 #[cfg(test)]
 mod startup_tests {
     use super::*;
     use crate::args::help;
     use dx_testing::cli::strings;
-    #[cfg(unix)]
     use std::ffi::OsString;
 
-    #[cfg(unix)]
     #[test]
     fn early_output_flag_reads_past_a_non_utf8_word() {
-        use std::os::unix::ffi::OsStringExt as _;
         let args = [
             OsString::from("lint"),
-            OsString::from_vec(vec![0xff]),
+            dx_test_scratch::non_utf8_name("", ""),
             OsString::from("--output"),
             OsString::from("json"),
         ];

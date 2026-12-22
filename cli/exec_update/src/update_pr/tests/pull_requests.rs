@@ -904,7 +904,7 @@ fn a_tool_that_needs_a_newer_other_tool_is_published_after_it_without_help() {
 }
 
 #[test]
-fn a_pin_with_another_checksum_source_or_none_is_named_and_merged_with_the_others() {
+fn the_digest_sources_of_each_pin_are_named_and_pins_merge_together() {
     let quality = |tool: &str| format!("{}#{tool}", pins::QUALITY_FILE);
     let lua = "lua/pins.json".to_owned();
     let items: Vec<Item> = [
@@ -930,16 +930,23 @@ fn a_pin_with_another_checksum_source_or_none_is_named_and_merged_with_the_other
     })
     .collect();
     let release = "https://github.com/o/r/releases/download/2.0.0";
+    let own = "own download compared with nothing";
     let named = [
         format!(
-            "- pins:{} 1.0.0 -> 2.0.0: windows_x86_64\n",
+            "- pins:{} 1.0.0 -> 2.0.0: file: linux_x86_64; {own}: windows_x86_64\n",
             quality("lychee")
         ),
         format!(
-            "- pins:{} 1.0.0 -> 2.0.0: linux_x86_64, windows_x86_64\n",
+            "- pins:{} 1.0.0 -> 2.0.0: file: linux_x86_64\n",
+            quality("ruff")
+        ),
+        format!(
+            "- pins:{} 1.0.0 -> 2.0.0: {own}: linux_x86_64, windows_x86_64\n",
             quality("taplo")
         ),
-        format!("- pins:{lua} 1.0.0 -> 2.0.0: {release}/b.zip\n"),
+        format!(
+            "- pins:{lua} 1.0.0 -> 2.0.0: GitHub digest: {release}/a.zip; {own}: {release}/b.zip\n"
+        ),
     ];
     let digests = |url: &str| {
         match url {
@@ -954,7 +961,10 @@ fn a_pin_with_another_checksum_source_or_none_is_named_and_merged_with_the_other
         "source than before:\n\n- pins:{} 1.0.0 -> 2.0.0: linux_x86_64 (sums -> file)\n",
         quality("ruff")
     );
-    for (tools, lines) in [(items.as_slice(), named.as_slice()), (&items[1..2], &[])] {
+    for (tools, lines) in [
+        (items.as_slice(), named.as_slice()),
+        (&items[1..2], &named[1..2]),
+    ] {
         let fx = fixture("[]");
         let lock = fx.work.join(pins::QUALITY_LOCK);
         let lua_pins = fx.work.join(&lua);
@@ -1038,7 +1048,6 @@ fn a_pin_with_another_checksum_source_or_none_is_named_and_merged_with_the_other
             let listed = format!("- pins:{} 1.0.0 -> 2.0.0", item.candidate.package);
             assert!(text.contains(&listed), "{text}");
         }
-        assert_eq!(text.contains("compared with nothing"), !lines.is_empty());
         assert!(text.ends_with(&lines.concat()), "{text}");
         assert!(text.contains(&changed), "{text}");
     }

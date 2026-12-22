@@ -33,6 +33,7 @@ use dx_update::discover::cabal;
 use dx_update::edit::ConfiguredKind;
 use dx_update::edit::DepTarget;
 use dx_update::pins;
+use dx_update::pins::DigestSources;
 use std::env;
 use std::io;
 use std::io::Write;
@@ -47,6 +48,7 @@ pub(crate) struct EditVerb {
 }
 
 pub(crate) struct DepEdit<'input> {
+    pub digest_sources: DigestSources,
     pub edited: String,
     pub kept: String,
     pub selector: &'input str,
@@ -384,25 +386,30 @@ pub(crate) fn write_and_refresh(
             .map_or("the manifests", |&(_, _, name)| name.as_str());
         return write_failure(invocation, out, err, edit, manifest, &error);
     }
-    if let Some(guard) = pins_guard
-        && let Err(error) = regenerate_pins(
+    let mut sources = edit.digest_sources.clone();
+    if let Some(guard) = pins_guard {
+        match regenerate_pins(
             runner,
             workspace,
             &invocation.bazel_head(),
             &request.package,
-        )
-    {
-        let failure = with_rollback(error, &guard.restore(workspace));
-        return report_dx_error(
-            invocation.output,
-            out,
-            err,
-            verb.failure_code,
-            &DxError::new(
-                failure.kind(),
-                format!("failed to {} {}: {failure}", verb.noun, edit.selector),
-            ),
-        );
+        ) {
+            Ok(Some(locked)) if !locked.is_empty() => sources = locked,
+            Ok(_) => {}
+            Err(error) => {
+                let failure = with_rollback(error, &guard.restore(workspace));
+                return report_dx_error(
+                    invocation.output,
+                    out,
+                    err,
+                    verb.failure_code,
+                    &DxError::new(
+                        failure.kind(),
+                        format!("failed to {} {}: {failure}", verb.noun, edit.selector),
+                    ),
+                );
+            }
+        }
     }
     let manifest = planned
         .iter()
@@ -414,7 +421,8 @@ pub(crate) fn write_and_refresh(
         .join(", ");
     let manifest_ref = manifest.as_str();
     if !request.needs_update_refresh() {
-        return report_edit_only(edit, invocation, out, err, manifest_ref, verbose);
+        let edited = format!("{}{}", edit.edited, sources.note());
+        return report_edit_only(edit, &edited, invocation, (out, err), manifest_ref, verbose);
     }
     let Some((update_name, planned_refresh)) =
         refresh_plan(workspace, invocation, request, Some((runner, query_runner)))
@@ -467,7 +475,7 @@ pub(crate) fn regenerate_pins(
     workspace: &Path,
     head: &dx_process::BazelHead,
     package: &str,
-) -> Result<bool, DxError> {
+) -> Result<Option<DigestSources>, DxError> {
     let mut generators = Vec::new();
     if let (pins::QUALITY_FILE, Some(tool)) = pins::split(package) {
         generators.push(vec![pins::QUALITY_LOCK_TARGET, "--", "--tool", tool]);
@@ -478,7 +486,10 @@ pub(crate) fn regenerate_pins(
     for args in &generators {
         run_generator(runner, workspace, head, args)?;
     }
-    Ok(!generators.is_empty())
+    if generators.is_empty() {
+        return Ok(None);
+    }
+    pins::locked_sources(workspace, package).map(Some)
 }
 
 fn run_generator(
@@ -504,9 +515,9 @@ fn run_generator(
 
 fn report_edit_only(
     edit: &DepEdit<'_>,
+    edited: &str,
     invocation: &Invocation,
-    out: &mut dyn Write,
-    err: &mut dyn Write,
+    (out, err): (&mut dyn Write, &mut dyn Write),
     manifest: &str,
     verbose: bool,
 ) -> i32 {
@@ -516,11 +527,10 @@ fn report_edit_only(
         Err(error) => {
             return operational(invocation, out, err, verb.failure_code, &error.to_string());
         }
-        Ok(Some(follow_up)) => format!("{} ({follow_up})", edit.edited),
-        Ok(None) => format!(
-            "{} (then run preset flag-diff review plus `bazel build //...`)",
-            edit.edited
-        ),
+        Ok(Some(follow_up)) => format!("{edited} ({follow_up})"),
+        Ok(None) => {
+            format!("{edited} (then run preset flag-diff review plus `bazel build //...`)")
+        }
     };
     if invocation.output == OutputMode::Json {
         if let Err(exit) = emit_built(out, notice_event(&edited_notice(edit, manifest, &message))) {
@@ -1097,6 +1107,48 @@ mod tests {
             }
         }
 
+        #[test]
+        fn a_pins_bump_says_where_the_digests_come_from() {
+            let env = TestEnv::new("pins-digests");
+            let url = "https://example.com/tool-1.0.0.zip";
+            let text =
+                format!(r#"{{"cells":{{"linux_x86_64":{{"urls":["{url}"]}}}},"version":"1.0.0"}}"#);
+            dx_test_scratch::write_file(&env.workspace, "pins.json", &text);
+            let no_requests = |asked: &str| Err(DxError::failure(format!("unexpected {asked}")));
+            let digest_sources =
+                pins::digest_sources(&env.workspace, "pins.json", &no_requests).unwrap();
+            let target = DepTarget {
+                set: UpdateSet::Pins,
+                package: "pins.json".to_owned(),
+                manifest: None,
+                configured: None,
+            };
+            for output in ["--output=text", "--output=json"] {
+                let words = ["update", "pins:pins.json", "1.0.0", "--apply", output];
+                let invocation = args::parse(&cli::strings(&words)).expect("parse");
+                let mut out = Vec::new();
+                let io = EditIo {
+                    workspace: &env.workspace,
+                    runner: &ExitZero,
+                    query_runner: &NoQuery,
+                    out: &mut out,
+                    err: &mut Vec::new(),
+                };
+                let bumped = DepEdit {
+                    digest_sources: digest_sources.clone(),
+                    ..edit(&target)
+                };
+                let planned = [("pins.json".to_owned(), text.clone())];
+                assert_eq!(
+                    write_and_refresh(&bumped, &invocation, io, &planned, true),
+                    0i32
+                );
+                let said = String::from_utf8(out).unwrap();
+                let source = format!("digest sources: own download compared with nothing: {url}");
+                assert!(said.contains(&source), "{output}: {said}");
+            }
+        }
+
         fn bump(workspace: &Path, runner: &dyn dx_process::Runner, package: &str) -> i32 {
             bump_with_errors(workspace, runner, package).0
         }
@@ -1192,6 +1244,7 @@ mod tests {
             fs::create_dir_all(env.workspace.join("core")).unwrap();
             fs::write(env.workspace.join(pins::DATA_FILE), "").unwrap();
             fs::write(env.workspace.join("pins.json"), "{}\n").unwrap();
+            dx_test_scratch::write_file(&env.workspace, pins::QUALITY_LOCK, "{}\n");
             let runner = Regenerates {
                 seen: RefCell::default(),
                 code,
@@ -1350,6 +1403,7 @@ mod tests {
 
     fn edit(target: &DepTarget) -> DepEdit<'_> {
         DepEdit {
+            digest_sources: DigestSources::default(),
             verb: &VERB,
             target,
             selector: "cargo:anyhow",

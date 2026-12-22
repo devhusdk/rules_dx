@@ -3,6 +3,8 @@ use crate::discover::{Fetch, github, release_cmp};
 use alloc::collections::BTreeSet;
 use dx_error::DxError;
 
+pub(super) const GITHUB: &str = "https://github.com/";
+
 const ARCHIVE_EXTENSIONS: [&str; 5] = [".tar.gz", ".tar.xz", ".tar.bz2", ".tgz", ".zip"];
 
 pub(super) struct Tags<'pin> {
@@ -41,7 +43,7 @@ impl<'pin> Tags<'pin> {
     }
 
     pub(super) fn of_url(url: &'pin str, version: &'pin str) -> Option<Self> {
-        let path = url.strip_prefix("https://github.com/")?;
+        let path = url.strip_prefix(GITHUB)?;
         let parts: Vec<&str> = path.split('/').collect();
         let (owner, repo, tag) = match *parts.as_slice() {
             [owner, repo, "releases", "download", tag, _] => (owner, repo, tag),

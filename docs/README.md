@@ -17,7 +17,7 @@ Read these in order:
 ## By task
 
 - Start a project: [Tutorial](tutorial.md), [`dx init`](cli/commands/init.md).
-- Build and test: [Build, test, coverage](cli/commands/build-test-coverage.md).
+- Build, test and run: [Build](cli/commands/build.md), [Test](cli/commands/test.md), [Coverage](cli/commands/coverage.md), [Run](cli/commands/run.md).
 - Format, lint and typecheck: [Quality](cli/commands/quality.md), [Quality tools](cli/commands/quality-tools.md).
 - Add a dependency: [Generate](cli/commands/generate.md), [Sync](cli/commands/sync.md).
 - Set up CI: [GitHub CI](github-ci.md).
@@ -46,7 +46,10 @@ Read these in order:
 - [Command flags](https://devhusdk.github.io/rules_dx/docs/command-flags.html)
 - [Error codes](https://devhusdk.github.io/rules_dx/docs/error-codes.html)
 - [Scope defaults](cli/commands/scope-defaults.md)
-- [Build, test, coverage](cli/commands/build-test-coverage.md)
+- [Build](cli/commands/build.md)
+- [Test](cli/commands/test.md)
+- [Coverage](cli/commands/coverage.md)
+- [Run](cli/commands/run.md)
 - [Deploy](cli/commands/deploy.md)
 - [Bench](cli/commands/bench.md)
 - [Quality](cli/commands/quality.md)

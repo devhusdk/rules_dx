@@ -5,6 +5,7 @@ load("@dx_crates//dx_deploy_tools:data.bzl", "all_crate_deps")
 load("@rules_pkg//pkg:tar.bzl", "pkg_tar")
 load("@rules_python//python:packaging.bzl", "py_wheel_rule")
 load("@rules_shell//shell:sh_binary.bzl", "sh_binary")
+load("//cli/launcher:subcommand_binary.bzl", "subcommand_binary")
 load("//core:failure_test.bzl", "failure_test")
 load("//core:platform_key.bzl", "on_windows", "platform_constraints")
 load("//core/quality:fixtures.bzl", "real_source_target")
@@ -12,7 +13,6 @@ load("//java:defs.bzl", "java_library")
 load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//tools/testing:binary_exit_test.bzl", "binary_exit_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
-load("//tools/testing:subcommand_test.bzl", "subcommand_test")
 load(":api_compat_tests.bzl", "api_compat_unit_tests")
 load(":archive.bzl", "archive_deploy")
 load(":archive_tests.bzl", "archive_unit_tests", "consumer_archive_unit_tests")
@@ -386,33 +386,45 @@ rust_binary(
     ],
 )
 
-[rust_binary(
-    name = name,
-    srcs = ["src/bin_{}.rs".format(name)],
-    crate_name = name,
-    crate_root = "src/bin_{}.rs".format(name),
-    visibility = ["//visibility:public"],
-    deps = [":dx_deploy_tools"],
-) for name in [
-    "archiver",
-    "cloudflare_verify",
-    "hasher",
-    "npm_packer",
-    "size_checker",
-]]
+subcommand_binary(
+    name = "archiver",
+    args_as = "named",
+    entry = "dx_deploy_tools::entry::archiver",
+    lib = ":dx_deploy_tools",
+    stderr = "usage: archiver",
+)
 
-[subcommand_test(
-    name = name + "_subcommand_test",
-    binary = ":" + name,
-    stderr = stderr,
-    subcommand = name,
-) for name, stderr in {
-    "archiver": "usage: archiver",
-    "cloudflare_verify": "usage: cloudflare_verify",
-    "hasher": "usage: hasher",
-    "npm_packer": "usage: npm_pack",
-    "size_checker": "usage: size_checker",
-}.items()]
+subcommand_binary(
+    name = "cloudflare_verify",
+    args_as = "named",
+    entry = "dx_deploy_tools::cloudflare_pages_verify_main",
+    lib = ":dx_deploy_tools",
+    stderr = "usage: cloudflare_verify",
+)
+
+subcommand_binary(
+    name = "hasher",
+    args_as = "named",
+    entry = "dx_deploy_tools::entry::hasher",
+    lib = ":dx_deploy_tools",
+    stderr = "usage: hasher",
+)
+
+subcommand_binary(
+    name = "npm_packer",
+    args_as = "named",
+    entry = "dx_deploy_tools::npm_pack_main",
+    lib = ":dx_deploy_tools",
+    stderr = "usage: npm_pack",
+)
+
+subcommand_binary(
+    name = "size_checker",
+    args_as = "named",
+    entry = "dx_deploy_tools::entry::size_checker",
+    lib = ":dx_deploy_tools",
+    stderr = "usage: size_checker",
+)
 
 rust_test(
     name = "dx_deploy_tools_test",

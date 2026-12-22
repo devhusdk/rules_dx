@@ -36,8 +36,7 @@ pub use crate::probes::{
     leak_flags, leak_targets, leaks_build_host, passwd_home, status_id, verdict, wasm_machine,
 };
 pub use crate::qualify::{
-    isolation_check, lock_differs, preflight, qualify, source_tree, windows_own_run_accounts,
-    windows_run_account,
+    isolation_check, preflight, qualify, source_tree, windows_own_run_accounts, windows_run_account,
 };
 pub use crate::session::{DxRun, Outcome, Probe, Session};
 pub use crate::startup::{

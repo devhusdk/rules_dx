@@ -37,7 +37,7 @@ struct Checked {
 
 fn check(
     kind: &str,
-    deployment: &str,
+    min_os: &str,
     cell: [&str; 4],
     archs: &str,
     loads: &str,
@@ -59,7 +59,7 @@ fn check(
     let text = report.to_string_lossy().into_owned();
     let mut argv = vec![kind, text.as_str()];
     argv.extend_from_slice(&cell);
-    argv.extend_from_slice(&[deployment, "16.4.0.16F6", "18.5"]);
+    argv.extend_from_slice(&[min_os, "16.4.0.16F6", "18.5"]);
     argv.extend_from_slice(inputs);
     let tools = Tools {
         developer_dir: None,
@@ -103,7 +103,7 @@ fn a_simulator_archive_records_its_cell() {
     );
     assert_eq!(
         written(&checked),
-        "cell=simulator/arm64\nsdk=iphonesimulator\nsdk_version=18.5\ndeployment=17.0\nxcode=16.4.0.16F6\narchive=libledger.a arch=arm64 platform=iphonesimulator minos=17.0\n"
+        "cell=simulator/arm64\nsdk=iphonesimulator\nsdk_version=18.5\nmin_os=17.0\nxcode=16.4.0.16F6\narchive=libledger.a arch=arm64 platform=iphonesimulator minos=17.0\n"
     );
     for call in [
         "lipo -archs /out/libledger.a",
@@ -138,7 +138,7 @@ fn wrong_library_slices_fail_without_a_report() {
         (
             "arm64",
             SIM_LOADS.replace("minos 17.0", "minos 18.2"),
-            "library archive libledger.a needs iOS 18.2, above the app deployment 17.0",
+            "library archive libledger.a needs iOS 18.2, above the app min_os 17.0",
         ),
         (
             "arm64",
@@ -176,7 +176,7 @@ fn an_imported_framework_binary_records_its_cell() {
     );
     assert_eq!(
         written(&checked),
-        "cell=simulator/arm64\nsdk=iphonesimulator\nsdk_version=18.5\ndeployment=17.0\nxcode=16.4.0.16F6\narchive=libledger.a arch=arm64 platform=iphonesimulator minos=17.0\nframework=Share arch=arm64 platform=iphonesimulator minos=17.0\n"
+        "cell=simulator/arm64\nsdk=iphonesimulator\nsdk_version=18.5\nmin_os=17.0\nxcode=16.4.0.16F6\narchive=libledger.a arch=arm64 platform=iphonesimulator minos=17.0\nframework=Share arch=arm64 platform=iphonesimulator minos=17.0\n"
     );
     for call in [
         "lipo -archs /vendor/Share.framework/Share",
@@ -191,7 +191,7 @@ fn an_imported_framework_binary_records_its_cell() {
 }
 
 #[test]
-fn a_newer_framework_binary_fails_the_app_deployment() {
+fn a_newer_framework_binary_fails_the_app_min_os() {
     let checked = check(
         "apple_ios_app",
         "17.0",
@@ -202,7 +202,7 @@ fn a_newer_framework_binary_fails_the_app_deployment() {
     );
     rejects(
         &checked,
-        "framework binary Share needs iOS 18.0, above the app deployment 17.0",
+        "framework binary Share needs iOS 18.0, above the app min_os 17.0",
     );
 }
 
@@ -234,7 +234,7 @@ fn a_macos_archive_records_its_cell_and_names_macos() {
     );
     rejects(
         &checked,
-        "library archive libledger.a needs macOS 15.0, above the app deployment 14.0",
+        "library archive libledger.a needs macOS 15.0, above the app min_os 14.0",
     );
 }
 
@@ -309,7 +309,7 @@ fn a_device_cell_records_its_cell() {
     );
     assert_eq!(
         written(&checked),
-        "cell=device/arm64\nsdk=iphoneos\nsdk_version=18.5\ndeployment=17.0\nxcode=16.4.0.16F6\narchive=libshare.a arch=arm64 platform=iphoneos minos=17.0\n"
+        "cell=device/arm64\nsdk=iphoneos\nsdk_version=18.5\nmin_os=17.0\nxcode=16.4.0.16F6\narchive=libshare.a arch=arm64 platform=iphoneos minos=17.0\n"
     );
 
     checked = check(
@@ -322,7 +322,7 @@ fn a_device_cell_records_its_cell() {
     );
     rejects(
         &checked,
-        "library archive libshare.a needs iOS 18.0, above the app deployment 17.0",
+        "library archive libshare.a needs iOS 18.0, above the app min_os 17.0",
     );
 }
 
@@ -337,7 +337,7 @@ fn a_linked_program_is_checked_under_its_own_name() {
         (
             "minos 17.0",
             "minos 18.5",
-            "binary hello.a needs iOS 18.5, above the binary deployment 17.0",
+            "binary hello.a needs iOS 18.5, above the binary min_os 17.0",
         ),
         (
             "platform 7",

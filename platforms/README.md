@@ -76,7 +76,7 @@ When two groups cover the same OS, add a key for that OS.
 
 ## Set the oldest OS version
 
-`min_os` on a binary or test sets the oldest version of Android, iOS or macOS it runs on. It covers everything the target links:
+`min_os` on a binary, test or app sets the oldest version of Android, iOS or macOS it runs on. It covers everything the target links:
 
 ```starlark
 load("@rules_dx//cc:defs.bzl", "cc_binary")
@@ -114,8 +114,6 @@ android_apk(
     deps = [":native"],
 )
 ```
-
-The Apple app rules take `deployment` instead of `min_os`.
 
 How many platforms a rule takes, and what it makes for each:
 

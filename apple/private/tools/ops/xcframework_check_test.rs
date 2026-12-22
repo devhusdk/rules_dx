@@ -210,7 +210,7 @@ fn a_truthful_xcframework_records_every_slice_and_is_published() {
         "xcframework=Share
 bundle_id=com.example.share
 version=1.4
-deployment=17.0
+min_os=17.0
 xcode=16.4.0.16F6
 resources=rates.txt
 slice=device/arm64 library=ios-arm64 platform=iphoneos minos=17.0 install_name=@rpath/Share.framework/Share
@@ -295,12 +295,12 @@ fn a_slice_built_for_the_other_platform_fails() {
 }
 
 #[test]
-fn a_slice_above_the_framework_deployment_fails() {
+fn a_slice_above_the_framework_min_os_fails() {
     let mut tree = Tree::new();
     tree.set(&format!("{DEVICE}/Share.arm64.loads"), &loads("2", "18.0"));
     rejects(
         &check(&tree),
-        "slice device/arm64 needs iOS 18.0, above the framework deployment 17.0",
+        "slice device/arm64 needs iOS 18.0, above the framework min_os 17.0",
     );
 
     tree.set(

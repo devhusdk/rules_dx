@@ -7,8 +7,8 @@ visibility("private")
 
 _ios_cell_subject = platform_config_subject_rule(ios_cell_transition, {
     "arch": attr.string(doc = "Target architecture."),
-    "deployment": attr.string(doc = "Minimum iOS deployment version."),
     "environment": attr.string(doc = "device or simulator."),
+    "min_os": attr.string_dict(doc = "Oldest iOS version the cell runs on."),
     "xcode_version": attr.string(doc = "Xcode version."),
 })
 

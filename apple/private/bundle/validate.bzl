@@ -1,6 +1,9 @@
 """Validation of the Apple bundle attributes."""
 
+load("//apple/private/provisioning:defs.bzl", "ceiling_for")
 load("//apple/private/provisioning:validate.bzl", "provisioning_version_is_dotted")
+load("//core/modules:platforms.bzl", "MIN_OS_FLOOR")
+load("//platforms/private:min_os.bzl", "min_os_below", "min_os_error", "min_os_value")
 
 visibility(["//apple/private/ios", "//apple/private/macos", "//apple/private/signing", "//apple/tests"])
 
@@ -27,4 +30,21 @@ def bundle_version_errors(kind, version):
         return [kind + ": bundle version must not be empty"]
     if not provisioning_version_is_dotted(version):
         return [kind + ": bundle version '" + version + "' is not a dotted version"]
+    return []
+
+def min_os_version(os, min_os):
+    """Returns the version of os a target builds for: its min_os entry, or the floor when it has none or one that is not a version."""
+    if type(min_os) != "dict":
+        fail(min_os_error(min_os))
+    return min_os_value(os, min_os.get(os, "")) or MIN_OS_FLOOR[os]
+
+def min_os_errors(kind, os, sdk, min_os):
+    """Returns the error of a rejected min_os dict as a list."""
+    error = min_os_error(min_os, [os])
+    if error:
+        return ["{}: {}".format(kind, error)]
+    version = min_os_version(os, min_os)
+    ceiling = ceiling_for(sdk)
+    if ceiling and min_os_below(os, ceiling, version):
+        return ["{}: min_os {} {} is above the Xcode 16 '{}' ceiling {}".format(kind, os, version, sdk, ceiling)]
     return []

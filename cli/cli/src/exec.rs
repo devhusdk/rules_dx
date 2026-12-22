@@ -2,7 +2,6 @@ mod auto_sync;
 #[cfg(test)]
 mod changed_coverage_tests;
 
-pub mod first_run;
 mod generate;
 pub(crate) mod ide_refresh;
 mod lock_tools;
@@ -13,7 +12,6 @@ mod managed_prepare;
 mod managed_staging;
 pub mod preset_sync;
 mod profile_report;
-pub mod remote_cache;
 mod run;
 mod sync_prune;
 mod test_filter;

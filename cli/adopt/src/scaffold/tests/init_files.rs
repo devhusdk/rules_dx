@@ -173,13 +173,6 @@ fn staged_release_consumer_is_a_generate_fixed_point() {
         crate::detected_families(&crate::SourceTree::changing(root))
     })
     .expect("generate");
-    if let Some(build) = planned.get("BUILD.bazel") {
-        assert_eq!(
-            String::from_utf8_lossy(build),
-            template,
-            "generate would rewrite the root BUILD.bazel"
-        );
-    }
     assert!(
         crate::unlocked_manifests(root)
             .expect("unlocked")

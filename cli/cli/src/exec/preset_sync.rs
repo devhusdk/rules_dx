@@ -77,7 +77,6 @@ mod tests {
         let root = scratch.path();
         assert_eq!(run("build", root), "");
         assert!(root.join(PRESET).is_file());
-        assert!(root.join(".dx/BUILD.bazel").is_file());
     }
 
     #[test]
@@ -128,11 +127,20 @@ mod tests {
             let root = scratch.path();
             dx_test_scratch::write(root, "pkg/notes.txt", "").unwrap();
             assert_eq!(run("build", root), "");
-            let policy = || fs::read_to_string(root.join(".dx/BUILD.bazel")).expect("policy");
-            assert!(!policy().contains("\"python\""), "{}", policy());
+            let families = || {
+                let rc = fs::read_to_string(root.join(PRESET)).expect("rc");
+                rc.lines()
+                    .find_map(|line| line.strip_prefix("common --repo_env=DX_FAMILIES="))
+                    .expect("the families line")
+                    .split(',')
+                    .map(str::to_owned)
+                    .collect::<Vec<String>>()
+            };
+            let python = "python".to_owned();
+            assert!(!families().contains(&python), "{:?}", families());
             dx_test_scratch::write(root, "pkg/a.py", "").unwrap();
             assert_eq!(run(command, root), "");
-            assert!(policy().contains("\"python\""), "{command}: {}", policy());
+            assert!(families().contains(&python), "{command}: {:?}", families());
         }
     }
 

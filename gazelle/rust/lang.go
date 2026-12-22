@@ -138,7 +138,6 @@ func (*rustLang) KnownDirectives() []string {
 }
 
 func (l *rustLang) Configure(c *config.Config, rel string, file *rule.File) {
-	common.ConfigureOwnedConfigs(c, rel)
 	common.ConfigureExcludes(c, rel, file)
 	corpus := false
 	cratesHub := ""

@@ -2,9 +2,10 @@
 
 load("@dx_lang_settings//:defs.bzl", "SCALA_VERSION", "SCALA_VERSIONS", "SETTINGS_OFF")
 load("//core/modules:versions.bzl", "PYTHON_VERSION")
+load(":config_flag.bzl", "config_flag_default")
 load(":config_flags.bzl", "CONFIG_FLAG_DEFAULTS")
 load(":tool_defaults.bzl", "TOOL_DEFAULTS")
-load(":tool_flag.bzl", "tool_flag_default")
+load(":tool_flag.bzl", "shipped_tool", "tool_flag_default")
 
 visibility(["//config/tests", "//tools/prebuilt", "@llvm//..."])
 
@@ -21,6 +22,9 @@ def runtime_reset_scala(version, versions, carried):
     if not others:
         return {}
     return {Label("@rules_scala_config//:scala_version"): others[0] if carried else version}
+
+def _other_than(default, values):
+    return [value for value in values if value != default][0]
 
 def unknown_langs(tables, off):
     """Returns the names in off that tables has no language for."""
@@ -100,13 +104,13 @@ RUNTIME_RESET_SETTINGS = {
     Label("//config:" + name): str(tool_flag_default(name))
     for name in TOOL_DEFAULTS
 } | {
-    Label("//config:" + name): str(Label(default))
-    for name, default in CONFIG_FLAG_DEFAULTS.items()
+    Label("//config:" + name): str(config_flag_default(name))
+    for name in CONFIG_FLAG_DEFAULTS
 } | {
     "extra_toolchains": [],
     Label("//config:buf_breaking_against"): str(Label("//config:buf_breaking_none")),
     Label("//config:target_toolchains"): [],
-    Label("//config:workspace"): str(Label("//config:default_workspace_policy")),
+    Label("//config:workspace"): str(Label("@dx_workspace//:policy")),
     Label("//cuda:gpu_compute_capability"): "",
     Label("//cuda:gpu_driver"): "",
     Label("//cuda/private/toolchain:static_runtime"): False,
@@ -123,16 +127,16 @@ RUNTIME_RESET_SETTINGS = {
 } | runtime_reset_langs(LANG_RESET, SETTINGS_OFF)
 
 RUNTIME_RESET_CARRIED = {
-    Label("//config:" + name): str(Label("//config:off_tool"))
+    Label("//config:" + name): str(_other_than(tool_flag_default(name), [Label("//config:off_tool"), shipped_tool(name)]))
     for name in TOOL_DEFAULTS
 } | {
-    Label("//config:" + name): str(Label("//.dx:policy" if default == "//config:no_config" else "//config:no_config"))
-    for name, default in CONFIG_FLAG_DEFAULTS.items()
+    Label("//config:" + name): str(_other_than(config_flag_default(name), [Label("//config:no_config"), Label("//config:default_workspace_policy")]))
+    for name in CONFIG_FLAG_DEFAULTS
 } | {
     "extra_toolchains": [str(Label("//msix/tests:fake_toolchain"))],
     Label("//config:buf_breaking_against"): str(Label("//core/quality/tests/fixtures/buf_breaking:base.binpb")),
     Label("//config:target_toolchains"): [str(Label("//msix/tests:fake_toolchain"))],
-    Label("//config:workspace"): str(Label("//.dx:policy")),
+    Label("//config:workspace"): str(Label("//config:default_workspace_policy")),
     Label("//cuda:gpu_compute_capability"): "12.0",
     Label("//cuda:gpu_driver"): "13.4",
     Label("//cuda/private/toolchain:static_runtime"): True,

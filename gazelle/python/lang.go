@@ -234,9 +234,6 @@ func mergeRefs(refs []common.ImportRef) []common.ImportRef {
 }
 
 func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep common.Reporter) language.GenerateResult {
-	if args.Rel == ".dx" || strings.HasPrefix(args.Rel, ".dx/") {
-		return language.GenerateResult{}
-	}
 	var sources []string
 	stubs := make(map[string]bool)
 	for _, name := range args.RegularFiles {

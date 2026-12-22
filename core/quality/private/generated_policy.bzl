@@ -1,4 +1,4 @@
-"""The policy macro that //config and the generated .dx/BUILD.bazel files call."""
+"""The policy macro that //config and @dx_workspace call."""
 
 load("//core/quality:policy.bzl", "quality_family", "workspace_policy")
 load("//core/quality:sources.bzl", "CAPABILITIES")

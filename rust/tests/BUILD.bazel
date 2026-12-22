@@ -38,6 +38,7 @@ real_source_target(
         "crate_build_script_tests.bzl",
         "crate_directories_tests.bzl",
         "cross_link_tests.bzl",
+        "fuzz_crt_tests.bzl",
         "fuzz_link_tests.bzl",
         "defs_tests.bzl",
         "dep_srcs_tests.bzl",

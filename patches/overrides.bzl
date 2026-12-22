@@ -138,7 +138,8 @@ OVERRIDES = json.decode("""[
       "windows_support/dx_msvc_layout.patch",
       "windows_support/dx_cc_extension.patch",
       "windows_support/asan_packages.patch",
-      "windows_support/drop_downloads.patch"
+      "windows_support/drop_downloads.patch",
+      "windows_support/unused_msvc_files.patch"
     ],
     "version": "0.5.0"
   },

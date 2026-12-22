@@ -328,6 +328,7 @@ single_version_override(
         "//patches/windows_support:dx_cc_extension.patch",
         "//patches/windows_support:asan_packages.patch",
         "//patches/windows_support:drop_downloads.patch",
+        "//patches/windows_support:unused_msvc_files.patch",
     ],
     version = "0.5.0",
 )
@@ -1174,6 +1175,7 @@ dx_pins.archive(
         "//patches/windows_support:dx_cc_extension.patch",
         "//patches/windows_support:asan_packages.patch",
         "//patches/windows_support:drop_downloads.patch",
+        "//patches/windows_support:unused_msvc_files.patch",
     ],
     pins = "//cc:pins.json",
     starlark = "BUILD.bazel",

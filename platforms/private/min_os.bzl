@@ -2,7 +2,7 @@
 
 load("//core/modules:platforms.bzl", "MIN_OS_FLOOR")
 
-visibility(["//core/...", "//platforms/..."])
+visibility(["//apple/private/bundle", "//core/...", "//platforms/..."])
 
 def _numbers(os, version):
     """Returns the numbers of a version, or [] when it is not a version of os. 17, 17.0 and 17.0.0 give the same numbers."""

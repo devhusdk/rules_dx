@@ -35,7 +35,6 @@ apple_ios_xcframework(
     hdrs = ["shared_core.h"],
     bundle_id = "com.example.sharedcore",
     bundle_name = "SharedCore",
-    deployment = "17.0",
     library = ":core_rust",
     platforms = [
         "ios_arm64",

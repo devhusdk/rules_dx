@@ -1,8 +1,8 @@
 """The iOS cells apps and frameworks build for."""
 
 load("//apple/private/bundle:defs.bzl", "CC_COMPILER", "XCODE_CC")
+load("//apple/private/bundle:validate.bzl", "min_os_version")
 load("//core:platform.bzl", "platforms_transition")
-load("//core/modules:platforms.bzl", "MIN_OS_FLOOR")
 load(":validate.bzl", "IOS_PLATFORMS", "IOS_PLATFORM_NAMES")
 
 visibility(["//apple/tests"])
@@ -78,7 +78,7 @@ def cell_platforms(environment, arch, current):
         return []
     return [str(platform)]
 
-def cell_settings(settings, environment, arch, deployment, xcode, platforms):
+def cell_settings(settings, environment, arch, min_os, xcode, platforms):
     """Returns the build settings beside the platforms that build one cell, unchanged on an iOS platform."""
     unchanged = {key: settings[key] for key in CELL_SETTINGS}
     if platform_for(environment, arch) == None:
@@ -87,13 +87,13 @@ def cell_settings(settings, environment, arch, deployment, xcode, platforms):
     if not platforms:
         return changed
     changed[_PLATFORM_TYPE_SETTING] = "ios"
-    changed[_MINIMUM_OS_SETTING] = deployment or MIN_OS_FLOOR["ios"]
+    changed[_MINIMUM_OS_SETTING] = min_os_version("ios", min_os)
     if xcode != "":
         changed[_XCODE_SETTING] = xcode
     return changed
 
 ios_cell_transition = platforms_transition(
-    implementation = lambda settings, attr, platforms: cell_settings(settings, attr.environment, attr.arch, attr.deployment, attr.xcode_version, platforms),
+    implementation = lambda settings, attr, platforms: cell_settings(settings, attr.environment, attr.arch, attr.min_os, attr.xcode_version, platforms),
     inputs = CELL_SETTINGS,
     outputs = CELL_SETTINGS,
     platforms = lambda attr, current: cell_platforms(attr.environment, attr.arch, current),

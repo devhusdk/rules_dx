@@ -100,7 +100,7 @@ def resolved_xcode(ctx, kind, owner):
 def check_cell(ctx, kind, cell, sdk, mach_o_platform, platform, platform_type, mnemonic, xcode_config, xcode, inputs):
     """Runs the library check over one cell and returns its report."""
     arch = cell.split("/")[1]
-    deployment = str(xcode_config.minimum_os_for_platform_type(platform_type))
+    min_os = str(xcode_config.minimum_os_for_platform_type(platform_type))
     report = ctx.actions.declare_file(ctx.label.name + ".txt")
     args = ctx.actions.args()
     args.add("apple_ops")
@@ -112,7 +112,7 @@ def check_cell(ctx, kind, cell, sdk, mach_o_platform, platform, platform_type, m
         sdk,
         mach_o_platform,
         arch,
-        deployment,
+        min_os,
         xcode,
         str(xcode_config.sdk_version_for_platform(platform)),
     ])

@@ -1,4 +1,4 @@
-"""Xcode version and deployment ceilings shared by the Apple app and library rules."""
+"""Xcode version and SDK ceilings shared by the Apple app and library rules."""
 
 load(":validate.bzl", _XCODE_LINEAGE = "XCODE_LINEAGE")
 
@@ -13,7 +13,7 @@ _SDK_CEILINGS = {
 }
 
 def ceiling_for(sdk):
-    """Returns the Xcode 16 deployment ceiling for one SDK, or empty."""
+    """Returns the newest OS version one Xcode 16 SDK builds for, or empty."""
     return _SDK_CEILINGS[sdk] if sdk in _SDK_CEILINGS else ""
 
 def version_matches(declared, resolved):

@@ -9,10 +9,11 @@ DISPATCH = Label("//gazelle/dispatch")
 
 _VISIBILITY = """    visibility = [
         "@rules_dx//cli/adopt:__pkg__",
-        "@rules_dx//cli/cli:__pkg__",
+        "@rules_dx//cli/exec_generate:__pkg__",
         "@rules_dx//cli/prebuilt:__pkg__",
         "@rules_dx//dx:__pkg__",
         "@rules_dx//gazelle:__subpackages__",
+        "@rules_dx//patches/gazelle/tests:__pkg__",
         "@rules_dx//tools/ci:__pkg__",
         "@rules_dx//tools/testing/consumer:__pkg__",
     ],
@@ -28,7 +29,7 @@ def hub_languages(labels):
 
 def builds_from_source(plan, modules):
     """Returns whether gazelle builds from source, ignoring every pin and asset."""
-    return plan.root or any([m.name != "rules_dx" and m.tags.language for m in modules])
+    return plan.root or any([m.tags.language for m in modules])
 
 def _gazelle_binary(name, labels, visibility):
     languages = "".join(['        "%s",\n' % label for label in hub_languages(labels)])

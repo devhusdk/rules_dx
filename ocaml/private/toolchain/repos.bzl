@@ -1,7 +1,8 @@
 """OCaml toolchain hub and dune package BUILD files."""
 
 load("//core:cell_archive.bzl", "cell_repo")
-load("//core:toolchain_hub.bzl", "exec_alias_hub", "pins_hub")
+load("//core:exec_alias_hub.bzl", "exec_alias_hub")
+load("//core:toolchain_hub.bzl", "pins_hub")
 load(":pins.bzl", "OCAML_CELLS")
 
 visibility(["//core/private", "//ocaml/private", "//ocaml/tests"])
@@ -11,14 +12,8 @@ HUB_NAME = "dx_ocaml_toolchains"
 EXEC_TOOLCHAIN_TYPE = str(Label("//ocaml:exec_toolchain_type"))
 
 EMITTERS = {
-    "sys": struct(
-        exec_compatible_with = [],
-        target_compatible_with = [str(Label("//ocaml/private/toolchain/platform/executor:sys"))],
-    ),
-    "vm": struct(
-        exec_compatible_with = [],
-        target_compatible_with = [str(Label("//ocaml/private/toolchain/platform/executor:vm"))],
-    ),
+    "sys": [str(Label("//ocaml/private/toolchain:emitter_sys"))],
+    "vm": [str(Label("//ocaml/private/toolchain:emitter_vm"))],
 }
 
 EMPTY_DEFAULT_ALIASES = ["stdlib_cmis"]
@@ -62,6 +57,7 @@ def hub_build():
             HUB_NAME,
             OCAML_CELLS.keys(),
             {"ocamlrun": "//:ocamlrun"} | {alias: CELL_ALIASES[alias] for alias in sorted(CELL_ALIASES)},
+            "ocaml",
             alias_defaults = {alias: ":none" for alias in EMPTY_DEFAULT_ALIASES},
         ),
         _NONE,

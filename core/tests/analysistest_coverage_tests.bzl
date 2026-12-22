@@ -2,9 +2,11 @@
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("//core:platform_analysistest.bzl", "platform_target_test")
-load("//core/testing:defs.bzl", "actions_test", "target_test")
+load("//core/testing:defs.bzl", "actions_test", "coverage_subject_settings", "target_test")
 
-_COVERAGE = {"//command_line_option:collect_code_coverage": True}
+visibility("private")
+
+_COVERAGE = coverage_subject_settings()
 
 def _subject_impl(ctx):
     return [coverage_common.instrumented_files_info(ctx, source_attributes = ["srcs"])]

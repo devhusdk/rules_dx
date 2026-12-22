@@ -24,6 +24,7 @@ load("//core/quality:registry_tests.bzl", "registry_unit_tests")
 load("//core/quality:sources_tests.bzl", "sources_registry_tests")
 load("//core/quality:tools_gen_tests.bzl", "tools_gen_unit_tests")
 load("//core/quality:tools_tests.bzl", "tools_unit_tests")
+load("//core/quality:unavailable_tool_tests.bzl", "unavailable_tool_tests")
 load("//core/quality:unset_upstream_tests.bzl", "unset_upstream_analysis_tests")
 load("//core/quality/private:generated_policy.bzl", "dx_generated_policy")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
@@ -194,6 +195,7 @@ write_file(
 
 diff_test(
     name = "fixture_real_rust_converters_test",
+    size = "small",
     file1 = ":fixture_real_rust_converters",
     file2 = ":no_converters",
 )
@@ -201,6 +203,8 @@ diff_test(
 overlap_unit_tests(name = "overlap_tests")
 
 tools_unit_tests(name = "tools_unit")
+
+unavailable_tool_tests(name = "unavailable_tool")
 
 clang_syntax_analysis_tests(name = "clang_syntax_analysis")
 

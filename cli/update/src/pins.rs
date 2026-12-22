@@ -1,3 +1,5 @@
+mod ubuntu;
+
 use crate::discover::{Candidate, Fetch, Findings, LookupError, github, ruby};
 use alloc::collections::BTreeMap;
 use dx_error::DxError;
@@ -162,6 +164,9 @@ pub fn newest_version(
     rubygems_base: &str,
     fetch: &dyn Fetch,
 ) -> Result<String, DxError> {
+    if let Some(suite) = ubuntu::suite(pins) {
+        return ubuntu::latest(pins, suite, fetch);
+    }
     let (_, cell) = first_cell(pins)?;
     let url = first_url(cell)?;
     if cell["type"] == "gem" {
@@ -180,12 +185,16 @@ pub fn rewrite(
     text: &str,
     archive: Option<&str>,
     latest: &str,
-    download: &dyn Fn(&str) -> Result<String, DxError>,
+    fetch: &dyn Fetch,
 ) -> Result<Option<String>, DxError> {
     let mut pins: Value =
         serde_json::from_str(text).map_err(|error| DxError::failure(error.to_string()))?;
+    let download = |url: &str| fetch.download_sha256(url);
     let Some(found) = archive else {
-        return rewrite_cells(pins, latest, download);
+        if let Some(suite) = ubuntu::suite(&pins) {
+            return ubuntu::rewrite(&pins, suite, latest, fetch);
+        }
+        return rewrite_cells(pins, latest, &download);
     };
     let entry = pins
         .get_mut("archives")
@@ -201,7 +210,7 @@ pub fn rewrite(
         return Ok(None);
     }
     let mut digests = BTreeMap::new();
-    move_entry(entry, &old, latest, &mut digests, download)?;
+    move_entry(entry, &old, latest, &mut digests, &download)?;
     let _unused = entry.insert("version".to_owned(), Value::String(latest.to_owned()));
     render(&pins).map(Some)
 }
@@ -343,8 +352,6 @@ fn gem_name<'input>(url: &'input str, version: &str) -> Result<&'input str, DxEr
 mod tests {
     use super::*;
     use core::cell::RefCell;
-    #[cfg(all(unix, not(target_os = "macos")))]
-    use std::ffi::OsStr;
 
     const PINS: &str = r#"{
   "cells": {
@@ -438,6 +445,18 @@ mod tests {
         }
     }
 
+    struct Downloads<'run>(&'run dyn Fn(&str) -> Result<String, DxError>);
+
+    impl Fetch for Downloads<'_> {
+        fn download_sha256(&self, url: &str) -> Result<String, DxError> {
+            (self.0)(url)
+        }
+
+        fn get(&self, url: &str) -> Result<String, DxError> {
+            Err(DxError::failure(format!("unexpected {url}")))
+        }
+    }
+
     fn parse(text: &str) -> Value {
         serde_json::from_str(text).unwrap()
     }
@@ -471,7 +490,9 @@ mod tests {
             seen.borrow_mut().push(url.to_owned());
             Ok("bb".repeat(32))
         };
-        let out = rewrite(PINS, None, "1.2.0", &download).unwrap().unwrap();
+        let out = rewrite(PINS, None, "1.2.0", &Downloads(&download))
+            .unwrap()
+            .unwrap();
         let want = PINS
             .replace("1.0.0", "1.2.0")
             .replace("\"aa\"", &format!("\"{}\"", "bb".repeat(32)));
@@ -482,7 +503,10 @@ mod tests {
     #[test]
     fn rewrite_to_the_same_version_changes_nothing() {
         let download = |_: &str| Err(DxError::failure("no download"));
-        assert_eq!(rewrite(PINS, None, "1.0.0", &download).unwrap(), None);
+        assert_eq!(
+            rewrite(PINS, None, "1.0.0", &Downloads(&download)).unwrap(),
+            None
+        );
     }
 
     #[test]
@@ -549,7 +573,7 @@ mod tests {
     #[test]
     fn a_failed_download_fails_the_rewrite() {
         let download = |_: &str| Err(DxError::failure("HTTP 404"));
-        drop(rewrite(PINS, None, "1.2.0", &download).expect_err("expected an error"));
+        drop(rewrite(PINS, None, "1.2.0", &Downloads(&download)).expect_err("expected an error"));
     }
 
     #[test]
@@ -565,13 +589,12 @@ mod tests {
         assert_eq!(listed(root), vec!["a/ok/pins.json"]);
     }
 
-    #[cfg(all(unix, not(target_os = "macos")))]
+    #[cfg(not(target_os = "macos"))]
     #[test]
     fn listed_skips_directories_whose_names_are_not_utf8() {
-        use std::os::unix::ffi::OsStrExt as _;
         let scratch = dx_test_scratch::tempdir("pins_bytes");
         let root = scratch.path();
-        let odd = root.join(OsStr::from_bytes(b"bad\xff"));
+        let odd = root.join(dx_test_scratch::non_utf8_name("bad", ""));
         fs::create_dir_all(&odd).unwrap();
         fs::write(odd.join("lang.json"), r#"{"pins":["pins.json"]}"#).unwrap();
         assert_eq!(listed(root), Vec::<String>::new());
@@ -647,7 +670,7 @@ mod tests {
             );
             Ok("bb".repeat(32))
         };
-        let out = rewrite(ARCHIVES, Some("lib"), "2.1.0", &download)
+        let out = rewrite(ARCHIVES, Some("lib"), "2.1.0", &Downloads(&download))
             .unwrap()
             .unwrap();
         let pins = parse(&out);
@@ -660,24 +683,35 @@ mod tests {
             parse(ARCHIVES)["archives"]["lib_tool"]
         );
         assert_eq!(
-            rewrite(ARCHIVES, Some("lib"), "2.0.0", &download).unwrap(),
+            rewrite(ARCHIVES, Some("lib"), "2.0.0", &Downloads(&download)).unwrap(),
             None
         );
         drop(
-            rewrite(ARCHIVES, Some("missing"), "2.1.0", &download).expect_err("expected an error"),
+            rewrite(ARCHIVES, Some("missing"), "2.1.0", &Downloads(&download))
+                .expect_err("expected an error"),
         );
         drop(
-            rewrite(ARCHIVES, Some("unversioned"), "2.1.0", &download)
-                .expect_err("expected an error"),
+            rewrite(
+                ARCHIVES,
+                Some("unversioned"),
+                "2.1.0",
+                &Downloads(&download),
+            )
+            .expect_err("expected an error"),
         );
     }
 
     #[test]
     fn rewrite_moves_the_strip_prefix_of_cells() {
         let text = r#"{"cells":{"linux_x86_64":{"sha256":"aa","strip_prefix":"tool-1.0.0-linux","urls":["https://github.com/Org/Tool/releases/download/v1.0.0/tool-1.0.0-linux.tar.xz"]}},"version":"1.0.0"}"#;
-        let out = rewrite(text, None, "1.2.0", &|_: &str| Ok("bb".repeat(32)))
-            .unwrap()
-            .unwrap();
+        let out = rewrite(
+            text,
+            None,
+            "1.2.0",
+            &Downloads(&|_: &str| Ok("bb".repeat(32))),
+        )
+        .unwrap()
+        .unwrap();
         assert_eq!(
             parse(&out)["cells"]["linux_x86_64"]["strip_prefix"],
             "tool-1.2.0-linux"

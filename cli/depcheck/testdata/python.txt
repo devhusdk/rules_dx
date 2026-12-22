@@ -1,0 +1,338 @@
+-- python/category/pyproject.toml --
+-- python/category_ok/pyproject.toml --
+[project]
+name = "hello"
+version = "0.0.0"
+requires-python = ">=3.12"
+dependencies = ["pytest>=7"]
+
+[dependency-groups]
+dev = ["test-helper==1.0.0"]
+-- python/category/src/hello.py --
+"""Prod pytest unused in src; used only by tests (category error)."""
+
+
+def greet(name):
+    return f"Hello, {name}!"
+-- python/category/tests/test_hello.py --
+"""Prod dep used only here must fail with a category error."""
+
+import pytest
+import test_helper
+
+
+def test_greet():
+    assert test_helper.check("world")
+    assert pytest is not None
+-- python/category/uv.lock --
+-- python/category_ok/uv.lock --
+version = 1
+revision = 3
+requires-python = ">=3.12"
+
+[[package]]
+name = "pytest"
+version = "8.0.0"
+source = { registry = "https://pypi.org/simple" }
+
+[[package]]
+name = "test-helper"
+version = "1.0.0"
+source = { registry = "https://pypi.org/simple" }
+-- python/category_ok/src/hello.py --
+"""Multi-category: pytest used in src and tests."""
+
+import pytest
+import test_helper
+
+
+def greet(name):
+    assert pytest is not None
+    assert test_helper.check(name)
+    return f"Hello, {name}!"
+-- python/category_ok/tests/test_hello.py --
+"""Correctly categorized dev use plus multi-category prod use."""
+
+import pytest
+import test_helper
+from hello import greet
+
+
+def test_greet():
+    assert test_helper.check("world")
+    assert pytest is not None
+    assert "Hello" in greet("world")
+-- python/exception/pyproject.toml --
+[project]
+name = "hello"
+version = "0.0.0"
+requires-python = ">=3.12"
+dependencies = ["pytest>=7", "build-plugin==0.3.0"]
+-- python/exception/src/hello.py --
+"""pytest used directly; build-plugin via script (non-import)."""
+
+import pytest
+
+
+def greet(name):
+    assert pytest is not None
+    return f"Hello, {name}!"
+
+
+def version():
+    return "0.0.0"
+-- python/exception/uv.lock --
+version = 1
+revision = 3
+requires-python = ">=3.12"
+
+[[package]]
+name = "pytest"
+version = "8.0.0"
+source = { registry = "https://pypi.org/simple" }
+
+[[package]]
+name = "build-plugin"
+version = "0.3.0"
+source = { registry = "https://pypi.org/simple" }
+-- python/ok_used/pyproject.toml --
+-- python/stale/pyproject.toml --
+[project]
+name = "hello"
+version = "0.0.0"
+requires-python = ">=3.12"
+dependencies = ["pytest>=7", "coverage==7.16.0"]
+-- python/ok_used/src/hello.py --
+"""Seed library with direct dependency uses."""
+
+import coverage
+import pytest
+
+
+def greet(name):
+    """Return a greeting, exercising both direct deps."""
+    assert pytest is not None
+    assert coverage is not None
+    return f"Hello, {name}!"
+-- python/ok_used/src/main.py --
+"""Entry point."""
+
+from hello import greet
+
+
+def main():
+    print(greet("world"))
+
+
+if __name__ == "__main__":
+    main()
+-- python/ok_used/uv.lock --
+# Fixture lock (hermetic): pytest 8.0.0 satisfies ">=7" even though
+# newer 8.3.0 exists in the registry. The checker never queries the
+# registry, so this passes consistency offline.
+version = 1
+revision = 3
+requires-python = ">=3.12"
+
+[[package]]
+name = "pytest"
+version = "8.0.0"
+source = { registry = "https://pypi.org/simple" }
+
+[[package]]
+name = "coverage"
+version = "7.16.0"
+source = { registry = "https://pypi.org/simple" }
+
+[[package]]
+name = "iniconfig"
+version = "2.0.0"
+source = { registry = "https://pypi.org/simple" }
+-- python/platform_optional/pyproject.toml --
+[project]
+name = "hello"
+version = "0.0.0"
+requires-python = ">=3.12"
+dependencies = ["pytest>=7", "win-only==1.0.0; sys_platform == 'win32'"]
+
+[project.optional-dependencies]
+myfeat = ["optional-feat==1.0.0"]
+-- python/platform_optional/src/hello.py --
+"""Platform/optional uses counted without exceptions."""
+
+import sys
+
+import optional_feat
+import pytest
+import win_only
+
+
+def greet(name):
+    assert pytest is not None
+    return f"Hello, {name}!"
+
+
+def platform():
+    if sys.platform == "win32":
+        return win_only.label()
+    return "posix"
+
+
+def feat():
+    return optional_feat.label()
+-- python/platform_optional/uv.lock --
+version = 1
+revision = 3
+requires-python = ">=3.12"
+
+[[package]]
+name = "pytest"
+version = "8.0.0"
+source = { registry = "https://pypi.org/simple" }
+
+[[package]]
+name = "win-only"
+version = "1.0.0"
+source = { registry = "https://pypi.org/simple" }
+
+[[package]]
+name = "optional-feat"
+version = "1.0.0"
+source = { registry = "https://pypi.org/simple" }
+-- python/platform_optional_unused/pyproject.toml --
+[project]
+name = "hello"
+version = "0.0.0"
+requires-python = ">=3.12"
+dependencies = ["pytest>=7"]
+
+[project.optional-dependencies]
+myfeat = ["unused-opt==1.0.0"]
+-- python/platform_optional_unused/src/hello.py --
+"""Unused optional still fails (optional is not proof)."""
+
+import pytest
+
+
+def greet(name):
+    assert pytest is not None
+    return f"Hello, {name}!"
+-- python/platform_optional_unused/uv.lock --
+version = 1
+revision = 3
+requires-python = ">=3.12"
+
+[[package]]
+name = "pytest"
+version = "8.0.0"
+source = { registry = "https://pypi.org/simple" }
+
+[[package]]
+name = "unused-opt"
+version = "1.0.0"
+source = { registry = "https://pypi.org/simple" }
+-- python/stale/src/hello.py --
+"""All declarations used, but lock is stale."""
+
+import coverage
+import pytest
+
+
+def greet(name):
+    assert pytest is not None
+    assert coverage is not None
+    return f"Hello, {name}!"
+-- python/stale/uv.lock --
+# Stale lock: manifest requires coverage==7.16.0 but lock pins
+# 7.0.0. Every declaration is used, yet consistency must fail.
+version = 1
+revision = 3
+requires-python = ">=3.12"
+
+[[package]]
+name = "pytest"
+version = "8.0.0"
+source = { registry = "https://pypi.org/simple" }
+
+[[package]]
+name = "coverage"
+version = "7.0.0"
+source = { registry = "https://pypi.org/simple" }
+-- python/transitive_shared/pkg_a/lib.py --
+"""Package A uses the shared helper, not pytest directly."""
+
+from pkg_b import label
+
+
+def run():
+    return label()
+-- python/transitive_shared/pkg_b/lib.py --
+"""Package B owns the pytest use; workspace scope counts it."""
+
+import pytest
+
+
+def label():
+    assert pytest is not None
+    return "shared-helper"
+-- python/transitive_shared/pyproject.toml --
+[project]
+name = "hello"
+version = "0.0.0"
+requires-python = ">=3.12"
+dependencies = ["pytest>=7"]
+-- python/transitive_shared/uv.lock --
+version = 1
+revision = 3
+requires-python = ">=3.12"
+
+[[package]]
+name = "pytest"
+version = "8.0.0"
+source = { registry = "https://pypi.org/simple" }
+
+[[package]]
+name = "iniconfig"
+version = "2.0.0"
+source = { registry = "https://pypi.org/simple" }
+-- python/unused/pyproject.toml --
+[project]
+name = "hello"
+version = "0.0.0"
+requires-python = ">=3.12"
+dependencies = ["pytest>=7", "coverage==7.16.0", "unused-pkg==2.0.0"]
+-- python/unused/src/hello.py --
+"""Consistent lock, one unused declaration."""
+
+import coverage
+import pytest
+
+
+def greet(name):
+    assert pytest is not None
+    assert coverage is not None
+    return f"Hello, {name}!"
+-- python/unused/uv.lock --
+version = 1
+revision = 3
+requires-python = ">=3.12"
+
+[[package]]
+name = "pytest"
+version = "8.0.0"
+source = { registry = "https://pypi.org/simple" }
+
+[[package]]
+name = "coverage"
+version = "7.16.0"
+source = { registry = "https://pypi.org/simple" }
+
+[[package]]
+name = "unused-pkg"
+version = "2.0.0"
+source = { registry = "https://pypi.org/simple" }
+
+[[package]]
+name = "iniconfig"
+version = "2.0.0"
+source = { registry = "https://pypi.org/simple" }

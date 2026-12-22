@@ -5,6 +5,8 @@ load("//ocaml/private:providers.bzl", _OCamlCmtInfo = "OCamlCmtInfo")
 load("//tools/docs/ir:shard.bzl", "DocsShardInfo", "docs_shard_groups")
 load("//tools/docs/ocaml:defs.bzl", "ODOC_CONFIG", "ocaml_odoc_available", "ocaml_shard_action", "ocaml_typed_trees")
 
+visibility(["//core/quality/testdata"])
+
 def _ocaml_docs_shard(target, ctx):
     if _OCamlCmtInfo not in target or DocsShardInfo in target:
         return None

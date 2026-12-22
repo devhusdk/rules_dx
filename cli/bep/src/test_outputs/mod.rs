@@ -5,8 +5,9 @@ use std::collections::{HashMap, HashSet};
 use std::io::BufRead;
 use std::path::PathBuf;
 
+use super::ledger::configuration_id;
 use super::proto::build_event::Payload;
-use super::proto::build_event_id::{ConfigurationId, Id, TestResultId, TestSummaryId};
+use super::proto::build_event_id::{Id, TestResultId, TestSummaryId};
 use super::proto::file::File as FileKind;
 use super::proto::{
     BuildEvent, File, TargetConfigured, TestResult, TestSize, TestStatus, TestSummary,
@@ -136,12 +137,6 @@ struct TestScan {
 
 fn non_zero(value: i32) -> Option<u64> {
     Some(count(i64::from(value))).filter(|counted| *counted > 0)
-}
-
-fn configuration_of(configuration: Option<&ConfigurationId>) -> Option<String> {
-    configuration
-        .map(|config| config.id.clone())
-        .filter(|id| !id.is_empty())
 }
 
 #[must_use]
@@ -279,7 +274,7 @@ fn scan_event(scan: &mut TestScan, event: BuildEvent, number: u64) -> Result<(),
                 }
             }
             let target = UnbuiltTest {
-                configuration: configuration_of(target.configuration.as_ref()),
+                configuration: configuration_id(target.configuration.as_ref()),
                 label: target.label,
             };
             if success {
@@ -361,7 +356,7 @@ fn scan_result(
     scan.pending.push(PendingResult {
         attempt: index.attempt,
         cached: (result.cached_locally || cached_remotely).then_some(true),
-        configuration: configuration_of(result_id.configuration.as_ref()),
+        configuration: configuration_id(result_id.configuration.as_ref()),
         duration_millis,
         files,
         label: result_id.label,
@@ -593,7 +588,7 @@ fn rule_language(kind: &str) -> String {
 
 fn parse_summary(summary_id: TestSummaryId, summary: &TestSummary) -> PendingSummary {
     PendingSummary {
-        configuration: configuration_of(summary_id.configuration.as_ref()),
+        configuration: configuration_id(summary_id.configuration.as_ref()),
         label: summary_id.label,
         overall_status: (summary.overall_status() != TestStatus::NoStatus)
             .then(|| summary.overall_status().as_str_name().to_owned()),

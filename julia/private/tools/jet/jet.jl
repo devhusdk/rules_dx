@@ -1,3 +1,16 @@
+function option(args, name)
+    index = findfirst(==(name), args)
+    (index === nothing || index == length(args)) && return nothing
+    return args[index+1]
+end
+
+# Why: loading JET takes seconds, and a usage error does not need it.
+const OPTIONS = map(name -> option(ARGS, name), ("--config", "--scratch", "--report"))
+if any(isnothing, OPTIONS)
+    println(stderr, "usage: jet.jl --config CONFIG --scratch DIR --report OUT")
+    exit(2)
+end
+
 using TOML
 using JET
 
@@ -50,20 +63,7 @@ function add_include(scratch, include_path)
     isdir(staged) && push!(LOAD_PATH, staged)
 end
 
-function option(args, name)
-    index = findfirst(==(name), args)
-    (index === nothing || index == length(args)) && return nothing
-    return args[index+1]
-end
-
-function main(args)
-    config = option(args, "--config")
-    scratch = option(args, "--scratch")
-    report = option(args, "--report")
-    if config === nothing || scratch === nothing || report === nothing
-        println(stderr, "usage: jet.jl --config CONFIG --scratch DIR --report OUT")
-        return 2
-    end
+function main(config, scratch, report)
     settings = TOML.parsefile(config)
     foreach(inc -> add_include(scratch, inc), get(settings, "includes", String[]))
     lines = String[]
@@ -71,11 +71,9 @@ function main(args)
         result = JET.report_file(
             joinpath(scratch, root);
             analyze_from_definitions = true,
-            ignore_missing_comparison = true,
             toplevel_logger = nothing,
         )
         for found in JET.get_reports(result)
-            found isa JET.ToplevelWarningReport && continue
             push!(lines, report_line(found))
         end
     end
@@ -84,7 +82,7 @@ function main(args)
 end
 
 try
-    exit(main(ARGS))
+    exit(main(OPTIONS...))
 catch err
     println(stderr, "jet.jl: error: $(sprint(showerror, err))")
     exit(2)

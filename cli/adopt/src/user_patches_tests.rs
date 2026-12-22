@@ -56,7 +56,7 @@ const LLVM: Module = Module {
 
 const INCLUDE: &str = "third_party/rules_dx/rules_dx.MODULE.bazel";
 
-const INCLUDING: &str = "module(name = \"app\")\n\nbazel_dep(name = \"rules_dx\", version = \"1.0.0\")\ninclude(\"//third_party/rules_dx:rules_dx.MODULE.bazel\")\n";
+const INCLUDING: &str = "module(name = \"app\")\n\nbazel_dep(name = \"rules_dx\", version = \"1.0.0\")\n\ninclude(\"//third_party/rules_dx:rules_dx.MODULE.bazel\")\n";
 
 const FOO_INCLUDE: &str = "# Managed by dx generate: the patches rules_dx gives its users, pinned to the versions it tests.\n\nsingle_version_override(\n    module_name = \"foo\",\n    patch_strip = 1,\n    patches = [\"//third_party/rules_dx:foo.fix.patch\"],\n    version = \"2.0.0\",\n)\n";
 
@@ -187,6 +187,19 @@ fn removes_files_it_did_not_write() {
 }
 
 #[test]
+fn a_managed_file_it_cannot_read_stops_the_plan() {
+    for name in [".gitattributes", "BUILD.bazel", "foo.fix.patch"] {
+        let dir = tempdir("user_patches_unreadable");
+        write(dir.path(), MODULE_FILE, CONSUMER).unwrap();
+        let path = format!("{DIR}/{name}");
+        write(dir.path(), &path, "").unwrap();
+        fs::write(dir.path().join(&path), b"caf\xe9\n").unwrap();
+        let error = plan_with(dir.path(), &[FOO]).expect_err(name);
+        assert!(error.to_string().contains(&path), "{error}");
+    }
+}
+
+#[test]
 fn plans_nothing_outside_a_consumer() {
     let (_dir, plan) = plan_for("module(name = \"rules_dx\")\n", &[FOO]);
     assert_eq!(plan, UserPatches::default());
@@ -255,12 +268,13 @@ fn warns_when_the_consumer_asks_for_a_newer_version() {
 #[test]
 fn drops_the_include_patches_and_merged_labels_when_the_fix_ships() {
     let mine = "single_version_override(\n    module_name = \"foo\",\n    patch_strip = 1,\n    patches = [\"//third_party:mine.patch\"],\n    version = \"2.0.0\",\n)\n";
-    let (dir, plan) = plan_for(&format!("{CONSUMER}{mine}"), &[FOO, GO]);
+    let module = format!("{CONSUMER}\n{mine}");
+    let (dir, plan) = plan_for(&module, &[FOO, GO]);
     apply(dir.path(), &plan);
     assert_eq!(
         module_text(&plan),
         format!(
-            "{INCLUDING}single_version_override(\n    module_name = \"foo\",\n    patch_strip = 1,\n    patches = [\n        \"//third_party:mine.patch\",\n        \"//third_party/rules_dx:foo.fix.patch\",\n    ],\n    version = \"2.0.0\",\n)\n"
+            "{INCLUDING}\nsingle_version_override(\n    module_name = \"foo\",\n    patch_strip = 1,\n    patches = [\n        \"//third_party:mine.patch\",\n        \"//third_party/rules_dx:foo.fix.patch\",\n    ],\n    version = \"2.0.0\",\n)\n"
         )
     );
     let plan_4 = plan_with(dir.path(), &[]).expect("plan");
@@ -274,7 +288,7 @@ fn drops_the_include_patches_and_merged_labels_when_the_fix_ships() {
             "third_party/rules_dx/rules_go.root_sdk_toolchains.patch",
         ]
     );
-    assert_eq!(module_text(&plan_4), format!("{CONSUMER}{mine}"));
+    assert_eq!(module_text(&plan_4), module);
 }
 
 #[test]
@@ -335,6 +349,39 @@ fn keeps_a_go_sdk_the_consumer_downloads() {
 fn without_include_drops_only_the_include_line() {
     assert_eq!(without_include(INCLUDING), CONSUMER);
     assert_eq!(without_include(CONSUMER), CONSUMER);
+}
+
+#[test]
+fn sets_the_include_apart_with_blank_lines() {
+    let head = CONSUMER.trim_end();
+    let include = "include(\"//third_party/rules_dx:rules_dx.MODULE.bazel\")";
+    let dep = "bazel_dep(name = \"other\", version = \"1.0.0\")\n";
+    for (module, want) in [
+        (head.to_owned(), format!("{head}\n\n{include}")),
+        (
+            format!("{head}\n{dep}"),
+            format!("{head}\n\n{include}\n\n{dep}"),
+        ),
+        (
+            format!("{head}\n\n{dep}"),
+            format!("{head}\n\n{include}\n\n{dep}"),
+        ),
+        (
+            format!("{head}  # pinned\n{dep}"),
+            format!("{head}  # pinned\n\n{include}\n\n{dep}"),
+        ),
+        (
+            CONSUMER.replace('\n', "\r\n"),
+            INCLUDING.replace('\n', "\r\n"),
+        ),
+    ] {
+        let (_dir, plan) = plan_for(&module, &[FOO]);
+        assert_eq!(module_text(&plan), want);
+    }
+    assert_eq!(
+        without_include(&INCLUDING.replace('\n', "\r\n")),
+        CONSUMER.replace('\n', "\r\n")
+    );
 }
 
 fn shipped(name: &str) -> &'static Module {

@@ -1,7 +1,7 @@
 """Analysis tests pinning the frozen quality settings defaults."""
 
 load("//core/quality:curated_defaults.bzl", "CURATED_DEFAULTS")
-load("//core/quality:policy.bzl", "CAPABILITIES")
+load("//core/quality:sources.bzl", "CAPABILITIES")
 load("//core/quality/private:native_config_impl.bzl", "CONFIG_REQUIRED_TOOLS", "base_dirs", "config_tool_ids")
 load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
 load(":config_flags.bzl", "CONFIG_FLAG_DEFAULTS")

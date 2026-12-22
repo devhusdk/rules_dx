@@ -1,3 +1,4 @@
+load("@bazel_skylib//rules:select_file.bzl", "select_file")
 load("@rules_dx//apple:defs.bzl", "apple_simulator_boot", "apple_simulator_install", "apple_simulator_launch")
 load("@rules_dx//flutter:defs.bzl", "flutter_ios_app")
 load("//core:platform_key.bzl", "platform_constraints")
@@ -27,6 +28,13 @@ flutter_ios_app(
     visibility = ["//visibility:private"],
 )
 
+select_file(
+    name = "ios_app_ipa",
+    srcs = ":ios_app",
+    subpath = ".ipa",
+    visibility = ["//visibility:private"],
+)
+
 apple_simulator_boot(
     name = "ios_boot",
     simulator = "iPhone 16",
@@ -49,9 +57,9 @@ rust_test(
     size = "small",
     srcs = ["ios/inspect_app_test.rs"],
     crate_root = "ios/inspect_app_test.rs",
-    data = [":ios_install_app"],
+    data = [":ios_app_ipa"],
     env = {
-        "DX_IOS_APP": "$(rootpath :ios_install_app)",
+        "DX_IOS_APP": "$(rootpath :ios_app_ipa)",
         "DX_IOS_BUNDLE_ID": "dk.devhus.flutterapp",
     },
     tags = ["block-network"],
@@ -68,12 +76,12 @@ rust_test(
     srcs = ["ios/simulator_smoke_test.rs"],
     crate_root = "ios/simulator_smoke_test.rs",
     data = [
-        ":ios_install_app",
+        ":ios_app_ipa",
         "//apple:declared_simulator",
     ],
     env = {
         "DX_IOS_SIMULATOR_FILE": "$(rootpath //apple:declared_simulator)",
-        "DX_SIMCTL_APP": "$(rootpath :ios_install_app)",
+        "DX_SIMCTL_APP": "$(rootpath :ios_app_ipa)",
         "DX_SIMCTL_BUNDLE_ID": "dk.devhus.flutterapp",
         "DX_SIMCTL_DEVICE_TYPE": "iPhone 16",
     },
@@ -86,6 +94,7 @@ rust_test(
         "//apple/private/tools/ops",
         "//cli/archive:dx_archive",
         "//cli/test_scratch:dx_test_scratch",
+        "//cli/test_wait:dx_test_wait",
         "//tools/testing:dx_testing",
     ],
 )

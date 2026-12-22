@@ -1,5 +1,7 @@
 """Hands the sh toolchain's shell to the nested harness as a rustc env file."""
 
+visibility("private")
+
 _SH_TOOLCHAIN = "@rules_shell//shell:toolchain_type"
 
 def _sh_rustc_env_impl(ctx):

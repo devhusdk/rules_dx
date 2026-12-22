@@ -1,4 +1,4 @@
-"""Tests that Rustc, Clippy, CargoBuildScriptRun, GenProtoDescriptorSet and ProstGenProto actions under --experimental_output_paths=strip are path mapped, with no configuration path left in argv, the same in the exec configuration, and that the sandboxed ProstGenProto finds the libraries rustfmt loads."""
+"""Tests that Rustc, Clippy, RustdocTest, CargoBuildScriptRun, GenProtoDescriptorSet and ProstGenProto actions under --experimental_output_paths=strip are path mapped, with no configuration path left in argv or env, the same in the exec configuration, and that the sandboxed ProstGenProto finds the libraries rustfmt loads."""
 
 load("@bazel_skylib//lib:unittest.bzl", "asserts")
 load("@bazel_skylib//rules:build_test.bzl", "build_test")
@@ -8,13 +8,15 @@ load("//core:target_toolchain.bzl", "TARGET_TOOLCHAINS", "target_toolchains")
 load("//core/testing:defs.bzl", "target_test")
 load("//rust/private/quality:rust_clippy.bzl", "dx_clippy_aspect")
 
-def _config_paths(argv):
-    """Returns the arguments that name an output path in a configuration directory other than the mapped `cfg`."""
+visibility(["//rust/tests/conformance", "//rust/tests/fixtures/ambiguous_libs", "//rust/tests/fixtures/cc_optout", "//rust/tests/fixtures/consumer_native", "//rust/tests/fixtures/native_call", "//rust/tests/fixtures/prost_path_mapping"])
+
+def _config_paths(values):
+    """Returns the arguments or environment values that name an output path in a configuration directory other than the mapped `cfg`."""
     found = []
-    for arg in argv:
-        for part in arg.split("bazel-out/")[1:]:
+    for value in values:
+        for part in value.split("bazel-out/")[1:]:
             if not part.startswith("cfg/"):
-                found.append(arg)
+                found.append(value)
                 break
     return found
 
@@ -25,12 +27,13 @@ def _actions(target, mnemonics):
     return {a.mnemonic: a for a in target.actions if a.mnemonic in mnemonics}
 
 def _assert_mapped(env, actions, what):
-    """Fails unless every action is path mapped with no configuration path left in argv."""
+    """Fails unless every action is path mapped with no configuration path left in argv or env."""
     asserts.true(env, len(actions) > 0, "no %s action" % what)
     for action in actions:
         mapped = len([arg for arg in action.argv if "bazel-out/cfg/" in arg]) > 0
         asserts.true(env, mapped, "%s is not path mapped: %s" % (action.mnemonic, action.argv))
         asserts.equals(env, [], _config_paths(action.argv), "%s is path mapped but keeps configuration paths" % action.mnemonic)
+        asserts.equals(env, [], _config_paths(action.env.values()), "%s env names a configuration path, which Bazel does not map" % action.mnemonic)
 
 def _path_mapping_impl(env, target):
     _assert_mapped(env, _actions(target, _RUSTC).values(), "Rustc or RustcMetadata")
@@ -63,10 +66,7 @@ path_mapping_unmapped_test = target_test(
 )
 
 def _path_mapping_build_script_impl(env, target):
-    actions = _actions(target, ["CargoBuildScriptRun"]).values()
-    _assert_mapped(env, actions, "CargoBuildScriptRun")
-    for action in actions:
-        asserts.equals(env, [], _config_paths(action.env.values()), "CargoBuildScriptRun env names a configuration path, which Bazel does not map")
+    _assert_mapped(env, _actions(target, ["CargoBuildScriptRun"]).values(), "CargoBuildScriptRun")
 
 path_mapping_build_script_test = target_test(
     _path_mapping_build_script_impl,
@@ -92,6 +92,22 @@ path_mapping_clippy_test = target_test(
     _path_mapping_clippy_impl,
     config_settings = _PATH_MAPPING_SETTINGS,
     extra_target_under_test_aspects = [dx_clippy_aspect],
+)
+
+path_mapping_clippy_generated_config_test = target_test(
+    _path_mapping_clippy_impl,
+    config_settings = _PATH_MAPPING_SETTINGS | {
+        str(Label("@rules_rust//rust/settings:clippy.toml")): str(Label("//rust/tests/conformance:generated_clippy_config")),
+    },
+    extra_target_under_test_aspects = [dx_clippy_aspect],
+)
+
+def _path_mapping_doc_test_impl(env, target):
+    _assert_mapped(env, _actions(target, ["RustdocTest"]).values(), "RustdocTest")
+
+path_mapping_doc_test = target_test(
+    _path_mapping_doc_test_impl,
+    config_settings = _PATH_MAPPING_SETTINGS,
 )
 
 _ExecPairInfo = provider(doc = "A crate in the target and in the exec configuration.", fields = ["target", "exec"])
@@ -133,6 +149,19 @@ path_mapping_build_script_exec_test = target_test(
     _path_mapping_build_script_exec_impl,
     config_settings = _PATH_MAPPING_SETTINGS | {"//command_line_option:collect_code_coverage": False},
 )
+
+def _path_mapping_doc_test_exec_impl(env, subject):
+    _assert_same_in_exec(env, subject, ["RustdocTest"])
+
+path_mapping_doc_test_exec_test = target_test(
+    _path_mapping_doc_test_exec_impl,
+    config_settings = _PATH_MAPPING_SETTINGS | {"//command_line_option:collect_code_coverage": False},
+)
+
+def path_mapping_doc_test_exec_pair_test(name, doc_test, size = "small"):
+    """Fails when doc_test runs rustdoc differently in the exec configuration."""
+    _exec_pair(name = name + "_pair", crate = doc_test, exec_crate = doc_test, testonly = True)
+    path_mapping_doc_test_exec_test(name = name, target_under_test = name + "_pair", size = size)
 
 def path_mapping_exec_pair_test(name, crate, size = "small"):
     """Fails when crate compiles differently as an exec tool."""
@@ -204,8 +233,8 @@ build_script_flag_files = rule(
     attrs = {"build_script": attr.label(mandatory = True, providers = [BuildInfo], doc = "The build script target.")},
 )
 
-def path_mapping_tests(name, library, binary, proc_macro, env_file_library, source_path_env_library, generated_path_env_library, size = "small"):
-    """Fails when an rlib, binary, proc macro, crate with a generated env file or with a source file path in rustc_env, or the Clippy run of a library or binary, is not path mapped cleanly, when a crate with a generated file path in rustc_env is, or when a crate compiles differently as an exec tool."""
+def path_mapping_tests(name, library, binary, proc_macro, env_file_library, source_path_env_library, generated_path_env_library, doc_test, size = "small"):
+    """Fails when an rlib, binary, proc macro, crate with a generated env file or with a source file path in rustc_env, doc test, or the Clippy run of a library or binary, is not path mapped cleanly, when a crate with a generated file path in rustc_env is, or when a crate or doc test compiles differently as an exec tool."""
     path_mapping_test(name = name + "_library", target_under_test = library, size = size)
     path_mapping_test(name = name + "_binary", target_under_test = binary, size = size)
     path_mapping_test(name = name + "_proc_macro", target_under_test = proc_macro, size = size)
@@ -214,7 +243,10 @@ def path_mapping_tests(name, library, binary, proc_macro, env_file_library, sour
     path_mapping_unmapped_test(name = name + "_generated_path_env", target_under_test = generated_path_env_library, size = size)
     path_mapping_clippy_test(name = name + "_library_clippy", target_under_test = library, size = size)
     path_mapping_clippy_test(name = name + "_binary_clippy", target_under_test = binary, size = size)
-    tests = [name + "_library", name + "_binary", name + "_proc_macro", name + "_env_file", name + "_source_path_env", name + "_generated_path_env", name + "_library_clippy", name + "_binary_clippy"]
+    path_mapping_clippy_generated_config_test(name = name + "_generated_clippy_config", target_under_test = library, size = size)
+    path_mapping_doc_test(name = name + "_doc_test", target_under_test = doc_test, size = size)
+    path_mapping_doc_test_exec_pair_test(name = name + "_doc_test_exec", doc_test = doc_test, size = size)
+    tests = [name + "_library", name + "_binary", name + "_proc_macro", name + "_env_file", name + "_source_path_env", name + "_generated_path_env", name + "_library_clippy", name + "_binary_clippy", name + "_generated_clippy_config", name + "_doc_test", name + "_doc_test_exec"]
     for kind, crate in [("library", library), ("binary", binary), ("source_path_env", source_path_env_library)]:
         path_mapping_exec_pair_test(name = name + "_" + kind + "_exec", crate = crate, size = size)
         tests.append(name + "_" + kind + "_exec")

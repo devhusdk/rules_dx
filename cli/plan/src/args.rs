@@ -24,13 +24,15 @@ pub use parser::{
     BREAKING_AGAINST_OPTION, ci_ignores_env, early_output_flag, is_discovery_exempt,
     json_output_intent, parse, parse_with, parse_with_ci,
 };
-pub use test_tags::{
-    COVERAGE_EXCLUDED_TAGS, TagFilter, exclude_tags, require_tags, takes_coverage,
-};
+pub use test_tags::{COVERAGE_EXCLUDED_TAGS, exclude_tags, require_tags};
 
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 #[non_exhaustive]
 pub enum ArgsError {
+    #[error(
+        "option \"--all-platforms\" takes the platforms from each target; it cannot be combined with the Bazel option --platforms"
+    )]
+    AllPlatformsWithPlatforms,
     #[error("unknown --color {value:?}: want auto|always|never")]
     BadColor { value: String },
     #[error("unknown --fail-on {value:?}: want info|warning|error")]
@@ -58,7 +60,7 @@ pub enum ArgsError {
     )]
     InvalidScope { scope: String },
     #[error(
-        "missing command: want security|license|lint|typecheck|format|generate|build|test|coverage|bench|run|deploy|check|clean|update|sync|init|upgrade|status|watch|completion|docs|worktree|fuzz|config|fetch|lock"
+        "missing command: want security|license|lint|typecheck|format|generate|build|test|coverage|bench|run|deploy|check|clean|update|sync|init|upgrade|status|watch|completion|docs|worktree|fuzz|config|fetch|lock|explain"
     )]
     MissingCommand,
     #[error("missing value for {option:?}")]

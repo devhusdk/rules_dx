@@ -21,8 +21,7 @@ final class AnnotationText {
 
   private AnnotationText() {}
 
-  /** Each documented annotation of an element, followed by a space. */
-  /* default */ static String documented(final Element element) {
+  static String documented(final Element element) {
     final StringBuilder out = new StringBuilder();
     for (final AnnotationMirror mirror : AnnotationFacts.annotationsOf(element)) {
       if (isDocumented(mirror)) {

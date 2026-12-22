@@ -1,27 +1,25 @@
 # Java
 
 This directory helps you build, run and test Java code with rules_dx.
-
-Load its rules in a `BUILD.bazel` file, the file that declares what Bazel
-builds, from `@rules_dx//java:defs.bzl`.
-`extensions.bzl` holds the module extension: the part you call from
-`MODULE.bazel` to set up toolchains and dependencies.
-The tests live in `tests/`. The [Java page](https://devhusdk.github.io/rules_dx/docs/languages/java.html) shows
-setup, every rule and the tools dx runs.
-
-Run the Java tests from a rules_dx checkout:
-
-```sh
-dx test //java/...
-```
+The [Java page](https://devhusdk.github.io/rules_dx/docs/languages/java.html) shows setup, every rule and the tools dx runs.
 
 ## Dependencies
 
-List the artifacts in a rules_jvm_external `maven_install.json` and run
-`dx generate --apply`. It writes the targets and their `deps`. Each artifact
-is the label `@maven//:<group>_<artifact>`, with dots and dashes turned into
-underscores, for example `@maven//:com_google_guava_guava`. See
-[generate](https://github.com/devhusdk/rules_dx/blob/main/docs/cli/commands/generate.md).
+List your Maven artifacts in `libs.versions.toml` at the root:
+
+```toml
+[libraries]
+guava = "com.google.guava:guava:33.4.0-jre"
+```
+
+Then run `dx generate --apply`. It writes `maven_install.json`, adds the
+`@maven` hub to `MODULE.bazel` and fills in the `deps` of your targets. A hub
+is one Bazel repository that holds a target for every locked artifact.
+
+Each artifact is the label `@maven//:<group>_<artifact>`, with dots and dashes
+turned into underscores, for example `@maven//:com_google_guava_guava`. If you
+already pin a `maven_install.json` with rules_jvm_external, `dx generate`
+reads that one.
 
 ### Writing targets
 
@@ -49,8 +47,9 @@ from the host. Windows on Arm runs the x86_64 plugin.
 | Lint | `pmd`, `spotbugs`, `typos` |
 | Typecheck | `javac` |
 
-`pmd` reads a ruleset bound with `dx_tool_config(tool = "pmd")`. Without one, it reports unused
-private methods, fields, locals, parameters and assignments as info. See the
+`pmd` reads a ruleset bound with `dx_tool_config(tool = "pmd")`. It carries only the Java rules, so the
+ruleset can name only those. Without one, it reports unused private methods, fields, locals, parameters
+and assignments as info. See the
 [quality config table](https://github.com/devhusdk/rules_dx/blob/main/docs/cli/commands/quality.md).
 
 ### Shipped config
@@ -73,8 +72,10 @@ overrides the shipped setting for that check.
 `-Xlint:all,-processing,-serial -parameters -Werror`. Error Prone runs with
 these checks as errors: `EmptyCatch`, `CatchAndPrintStackTrace`,
 `InterruptedExceptionSwallowed`, `ReturnValueIgnored`, `CheckReturnValue`,
-`FutureReturnValueIgnored`, `ReferenceEquality`, `UnusedVariable` and
-`UnusedMethod`.
+`FutureReturnValueIgnored`, `ReferenceEquality`, `UnusedVariable`,
+`UnusedMethod`, `MissingOverride`, `MissingCasesInEnumSwitch`,
+`StringSplitter`, `DefaultCharset`, `JdkObsolete`, `JavaUtilDate`,
+`FieldCanBeFinal` and `ThrowSpecificExceptions`.
 
 On one target, set `warnings_as_errors = False` to drop `-Werror` and report
 those checks as warnings. To do it for the whole repository, add this line to

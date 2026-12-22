@@ -37,6 +37,7 @@ rust_test(
     deps = [
         "//cc/private/tools/context:cc_context",
         "//cli/test_scratch:dx_test_scratch",
+        "//cli/test_wait:dx_test_wait",
         "//tools/testing:dx_testing",
         "//tools/testing/lsp:dx_lsp",
         "@dx_crates//serde_json",
@@ -55,6 +56,7 @@ rust_test(
     },
     deps = [
         "//cli/test_scratch:dx_test_scratch",
+        "//cli/test_wait:dx_test_wait",
         "//tools/testing:dx_testing",
         "//tools/testing/lsp:dx_lsp",
         "@dx_crates//serde_json",

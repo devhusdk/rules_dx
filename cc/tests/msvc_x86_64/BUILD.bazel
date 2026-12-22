@@ -31,7 +31,6 @@ consumer_archive(
     format = "zip",
     min_runtime = "windows-10",
     notice = "//deploy/tests/fixtures/consumer_archive:consumer_notice_files",
-    platform = "//tools/platforms:windows_x86_64",
     runtime = [
         "//cc/private/toolchain:msvc_vcruntime",
         "//cc/private/toolchain:windows_ucrt",

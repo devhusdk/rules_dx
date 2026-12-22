@@ -1,0 +1,244 @@
+-- csharp/category/paket.dependencies --
+-- csharp/category_ok/paket.dependencies --
+-- fsharp/category/paket.dependencies --
+-- fsharp/category_ok/paket.dependencies --
+source https://api.nuget.org/v3/index.json
+framework: net10.0
+
+nuget Greet 1.0.0
+group Test
+  nuget TestHelper 1.0.0
+-- csharp/category/paket.lock --
+-- csharp/category_ok/paket.lock --
+-- fsharp/category/paket.lock --
+-- fsharp/category_ok/paket.lock --
+RESTRICTION: == net10.0
+NUGET
+  remote: https://api.nuget.org/v3/index.json
+    Greet (1.0.0)
+    TestHelper (1.0.0)
+-- csharp/category/src/Hello.cs --
+namespace Hello {
+  public static class Greeter {
+    public static string HelloName(string name) { return "hello " + name; }
+  }
+}
+-- csharp/category/test/HelloTest.cs --
+-- csharp/category_ok/test/HelloTest.cs --
+using Greet;
+using TestHelper;
+
+public static class HelloTest {
+  public static void Test() { GreeterLib.Greet("world"); TestHelperLib.Check("world"); }
+}
+-- csharp/category_ok/src/Hello.cs --
+using Greet;
+using TestHelper;
+
+namespace Hello {
+  public static class Greeter {
+    public static string HelloName(string name) { return GreeterLib.Greet(name) + TestHelperLib.Check(name); }
+  }
+}
+-- csharp/exception/paket.dependencies --
+-- fsharp/exception/paket.dependencies --
+source https://api.nuget.org/v3/index.json
+framework: net10.0
+
+nuget Greet 1.0.0
+nuget BuildPlugin 0.3.0
+-- csharp/exception/paket.lock --
+-- fsharp/exception/paket.lock --
+RESTRICTION: == net10.0
+NUGET
+  remote: https://api.nuget.org/v3/index.json
+    Greet (1.0.0)
+    BuildPlugin (0.3.0)
+-- csharp/exception/src/Hello.cs --
+-- csharp/ok_used/src/Hello.cs --
+-- csharp/platform_optional_unused/src/Hello.cs --
+-- csharp/stale/src/Hello.cs --
+-- csharp/unused/src/Hello.cs --
+using Greet;
+
+namespace Hello {
+  public static class Greeter {
+    public static string HelloName(string name) { return GreeterLib.Greet(name); }
+  }
+}
+-- csharp/ok_used/paket.dependencies --
+-- csharp/stale/paket.dependencies --
+-- csharp/transitive_shared/paket.dependencies --
+-- fsharp/ok_used/paket.dependencies --
+-- fsharp/stale/paket.dependencies --
+-- fsharp/transitive_shared/paket.dependencies --
+source https://api.nuget.org/v3/index.json
+framework: net10.0
+
+nuget Greet 1.0.0
+-- csharp/ok_used/paket.lock --
+-- fsharp/ok_used/paket.lock --
+RESTRICTION: == net10.0
+NUGET
+  remote: https://api.nuget.org/v3/index.json
+    Greet (1.0.0)
+-- csharp/ok_used/src/Program.cs --
+-- csharp/stale/src/Program.cs --
+using Greet;
+
+public static class Program {
+  public static void Main() { System.Console.WriteLine(GreeterLib.Greet("world")); }
+}
+-- csharp/platform_optional/paket.dependencies --
+-- fsharp/platform_optional/paket.dependencies --
+source https://api.nuget.org/v3/index.json
+framework: net10.0
+
+nuget Greet 1.0.0
+nuget WinOnly 1.0.0 // platform
+nuget OptionalFeat 1.0.0 // optional
+-- csharp/platform_optional/paket.lock --
+-- fsharp/platform_optional/paket.lock --
+RESTRICTION: == net10.0
+NUGET
+  remote: https://api.nuget.org/v3/index.json
+    Greet (1.0.0)
+    WinOnly (1.0.0)
+    OptionalFeat (1.0.0)
+-- csharp/platform_optional/src/Hello.cs --
+using Greet;
+using OptionalFeat;
+
+namespace Hello {
+  public static class Greeter {
+    public static string HelloName(string name) { return GreeterLib.Greet(name) + OptionalFeatLib.Label(); }
+  }
+}
+-- csharp/platform_optional/src/HelloWindows.cs --
+using WinOnly;
+
+public static class HelloWindows {
+  public static string Platform() { return WinOnlyLib.Label(); }
+}
+-- csharp/platform_optional_unused/paket.dependencies --
+-- fsharp/platform_optional_unused/paket.dependencies --
+source https://api.nuget.org/v3/index.json
+framework: net10.0
+
+nuget Greet 1.0.0
+nuget WinOnly 1.0.0 // platform
+-- csharp/platform_optional_unused/paket.lock --
+-- fsharp/platform_optional_unused/paket.lock --
+RESTRICTION: == net10.0
+NUGET
+  remote: https://api.nuget.org/v3/index.json
+    Greet (1.0.0)
+    WinOnly (1.0.0)
+-- csharp/stale/paket.lock --
+-- fsharp/stale/paket.lock --
+RESTRICTION: == net10.0
+NUGET
+  remote: https://api.nuget.org/v3/index.json
+    Greet (0.9.0)
+-- csharp/transitive_shared/paket.lock --
+-- fsharp/transitive_shared/paket.lock --
+RESTRICTION: == net10.0
+NUGET
+  remote: https://api.nuget.org/v3/index.json
+    Greet (1.0.0)
+    Transitive (2.0.0)
+-- csharp/transitive_shared/pkg_a/A.cs --
+using Greet;
+
+public static class A {
+  public static string Get() { return GreeterLib.Greet("a"); }
+}
+-- csharp/transitive_shared/pkg_b/B.cs --
+using Greet;
+
+public static class B {
+  public static string Get() { return GreeterLib.Greet("b"); }
+}
+-- csharp/unused/paket.dependencies --
+-- fsharp/unused/paket.dependencies --
+source https://api.nuget.org/v3/index.json
+framework: net10.0
+
+nuget Greet 1.0.0
+nuget UnusedExtra 9.0.0
+-- csharp/unused/paket.lock --
+-- fsharp/unused/paket.lock --
+RESTRICTION: == net10.0
+NUGET
+  remote: https://api.nuget.org/v3/index.json
+    Greet (1.0.0)
+    UnusedExtra (9.0.0)
+-- fsharp/category/src/Hello.fs --
+namespace Hello {
+  public static class Greeter {
+    public static string HelloName(string name) { return "hello " + name }
+  }
+}
+-- fsharp/category/test/HelloTest.fs --
+-- fsharp/category_ok/test/HelloTest.fs --
+open Greet
+open TestHelper
+
+public static class HelloTest {
+  public static void Test() { GreeterLib.Greet("world") TestHelperLib.Check("world") }
+}
+-- fsharp/category_ok/src/Hello.fs --
+open Greet
+open TestHelper
+
+namespace Hello {
+  public static class Greeter {
+    public static string HelloName(string name) { return GreeterLib.Greet(name) + TestHelperLib.Check(name) }
+  }
+}
+-- fsharp/exception/src/Hello.fs --
+-- fsharp/ok_used/src/Hello.fs --
+-- fsharp/platform_optional_unused/src/Hello.fs --
+-- fsharp/stale/src/Hello.fs --
+-- fsharp/unused/src/Hello.fs --
+open Greet
+
+namespace Hello {
+  public static class Greeter {
+    public static string HelloName(string name) { return GreeterLib.Greet(name) }
+  }
+}
+-- fsharp/ok_used/src/Program.fs --
+-- fsharp/stale/src/Program.fs --
+open Greet
+
+public static class Program {
+  public static void Main() { System.Console.WriteLine(GreeterLib.Greet("world")) }
+}
+-- fsharp/platform_optional/src/Hello.fs --
+open Greet
+open OptionalFeat
+
+namespace Hello {
+  public static class Greeter {
+    public static string HelloName(string name) { return GreeterLib.Greet(name) + OptionalFeatLib.Label() }
+  }
+}
+-- fsharp/platform_optional/src/HelloWindows.fs --
+open WinOnly
+
+public static class HelloWindows {
+  public static string Platform() { return WinOnlyLib.Label() }
+}
+-- fsharp/transitive_shared/pkg_a/A.fs --
+open Greet
+
+public static class A {
+  public static string Get() { return GreeterLib.Greet("a") }
+}
+-- fsharp/transitive_shared/pkg_b/B.fs --
+open Greet
+
+public static class B {
+  public static string Get() { return GreeterLib.Greet("b") }
+}

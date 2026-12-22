@@ -70,7 +70,7 @@ const OPA_FMT_CHECK_ARGS: &[&str] = &["fmt"];
 
 const OPA_FMT_FIX_ARGS: &[&str] = &["fmt", "-w"];
 
-const OPA_CHECK_ARGS: &[&str] = &["check", "--format", "json", "--max-errors=-1"];
+const OPA_CHECK_ARGS: &[&str] = &["check", "--strict", "--format", "json", "--max-errors=-1"];
 
 const ERLFMT_CHECK_ARGS: &[&str] = &["--check"];
 

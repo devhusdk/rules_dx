@@ -31,15 +31,6 @@ pub fn upgrade_retry_command(to: &str, intent: &UpgradeIntent) -> String {
 
 #[must_use]
 #[inline]
-pub fn upgrade_recovery_message(to: &str, intent: &UpgradeIntent) -> String {
-    format!(
-        "recovery: rerun `{}` (idempotent)",
-        upgrade_retry_command(to, intent)
-    )
-}
-
-#[must_use]
-#[inline]
 pub fn base_changes(
     old: &BTreeMap<String, Vec<u8>>,
     new: &BTreeMap<String, Vec<u8>>,
@@ -240,8 +231,8 @@ mod tests {
     fn recovery_reruns_the_same_upgrade() {
         let check = UpgradeIntent::default();
         assert_eq!(
-            upgrade_recovery_message("2.0.0", &check),
-            "recovery: rerun `dx upgrade --to 2.0.0` (idempotent)"
+            upgrade_retry_command("2.0.0", &check),
+            "dx upgrade --to 2.0.0"
         );
         let apply = UpgradeIntent {
             apply: true,

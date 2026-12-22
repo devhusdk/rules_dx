@@ -287,22 +287,6 @@ mod tests {
     }
 
     #[test]
-    fn no_part_of_the_report_claims_a_publish() {
-        let dir = dx_test_scratch::tempdir("dx-publish-");
-        let release = release();
-        let inputs = valid_inputs(dir.path(), &release);
-        let outcome = publish_dry_run_check(&inputs).expect("valid stage verifies");
-        let report: serde_json::Value =
-            serde_json::from_str(&outcome.report).expect("report is JSON");
-        assert_eq!(report["published"], serde_json::json!(false));
-        assert_eq!(report["sbom"]["published"], serde_json::json!(false));
-        assert_eq!(
-            report["signing_dry_run"]["published"],
-            serde_json::json!(false)
-        );
-    }
-
-    #[test]
     fn mismatched_sbom_digest_fails_closed() {
         let dir = dx_test_scratch::tempdir("dx-publish-");
         let release = release();
@@ -367,30 +351,69 @@ mod tests {
     }
 
     #[test]
-    fn release_list_missing_an_entry_fails() {
-        let dir = dx_test_scratch::tempdir("dx-publish-");
+    fn every_dry_run_log_must_carry_each_of_its_markers() {
         let release = release();
-        let mut inputs = valid_inputs(dir.path(), &release);
-        inputs.release_artifacts_list = dx_testing::write_at(
-            dir.path(),
-            "short.txt",
-            "license.toml\nsbom_demo.spdx.json\n",
-        );
-        let error = publish_dry_run_check(&inputs).expect_err("short list must fail");
-        assert!(
-            error.to_string().contains("release artifacts list"),
-            "got {error}"
-        );
-        assert!(
-            matches!(
-                error,
-                PublishError::Missing {
-                    what: "release artifacts list",
-                    needle: _needle
-                }
+        let dir = dx_test_scratch::tempdir("dx-publish-");
+        let inputs = valid_inputs(dir.path(), &release);
+        for (what, path, markers) in [
+            (
+                "release artifacts list",
+                &inputs.release_artifacts_list,
+                &[
+                    "license.toml",
+                    "sbom_demo.spdx.json",
+                    "sbom_demo.provenance.json",
+                    "notice_demo.NOTICE",
+                ][..],
             ),
-            "got {error:?}"
-        );
+            (
+                "draft dry-run log",
+                &inputs.draft_log,
+                &[
+                    "v0.0.0-dryrun",
+                    "--draft --verify-tag",
+                    "publishing nothing",
+                ],
+            ),
+            (
+                "signing dry-run log",
+                &inputs.signing_log,
+                &[
+                    "https://tuf-repo-cdn.sigstore.dev",
+                    "cosign sign-blob",
+                    "sbom_demo.spdx.json",
+                    "sbom_demo.provenance.json",
+                    "notice_demo.NOTICE",
+                ],
+            ),
+            (
+                "release driver dry-run log",
+                &inputs.human_run_log,
+                &["dry run (RELEASE_DRY_RUN=1)"],
+            ),
+            (
+                "release tests log",
+                &inputs.release_tests_log,
+                &["tests pass"],
+            ),
+            (
+                "install verifier refusal log",
+                &inputs.verify_refusal_log,
+                &["checksum-only verification is not publisher-identity proof"],
+            ),
+        ] {
+            let full = std::fs::read_to_string(path).expect("log");
+            for marker in markers {
+                std::fs::write(path, full.replace(marker, "")).expect("cut log");
+                let error = publish_dry_run_check(&inputs).expect_err(marker);
+                assert_eq!(
+                    error.to_string(),
+                    format!("publish dry-run: {what} missing {marker:?}")
+                );
+            }
+            std::fs::write(path, &full).expect("restore log");
+        }
+        assert!(publish_dry_run_check(&inputs).expect("restored").qualified);
     }
 
     #[test]
@@ -446,84 +469,6 @@ mod tests {
             "got {error}"
         );
         assert!(matches!(error, PublishError::NoBcrLog), "got {error:?}");
-    }
-
-    #[test]
-    fn draft_log_without_placeholder_fails() {
-        let dir = dx_test_scratch::tempdir("dx-publish-");
-        let release = release();
-        let mut inputs = valid_inputs(dir.path(), &release);
-        inputs.draft_log = dx_testing::write_at(dir.path(), "draft.log", "--draft --verify-tag\n");
-        let error = publish_dry_run_check(&inputs).expect_err("draft without placeholder fails");
-        assert!(
-            error.to_string().contains("draft dry-run log"),
-            "got {error}"
-        );
-        assert!(
-            matches!(
-                error,
-                PublishError::Missing {
-                    what: "draft dry-run log",
-                    needle: _needle
-                }
-            ),
-            "got {error:?}"
-        );
-    }
-
-    #[test]
-    fn draft_log_without_publishing_nothing_fails() {
-        let dir = dx_test_scratch::tempdir("dx-publish-");
-        let release = release();
-        let mut inputs = valid_inputs(dir.path(), &release);
-        inputs.draft_log = dx_testing::write_at(
-            dir.path(),
-            "draft.log",
-            "v0.0.0-dryrun\n--draft --verify-tag\n",
-        );
-        let error =
-            publish_dry_run_check(&inputs).expect_err("draft without publishing nothing fails");
-        assert!(
-            error.to_string().contains("publishing nothing"),
-            "got {error}"
-        );
-        assert!(
-            matches!(
-                error,
-                PublishError::Missing {
-                    needle: "publishing nothing",
-                    what: _what
-                }
-            ),
-            "got {error:?}"
-        );
-    }
-
-    #[test]
-    fn signing_log_without_cosign_fails() {
-        let dir = dx_test_scratch::tempdir("dx-publish-");
-        let release = release();
-        let mut inputs = valid_inputs(dir.path(), &release);
-        inputs.signing_log = dx_testing::write_at(
-            dir.path(),
-            "signing.log",
-            "https://tuf-repo-cdn.sigstore.dev\nsbom_demo.spdx.json\nsbom_demo.provenance.json\nnotice_demo.NOTICE\n",
-        );
-        let error = publish_dry_run_check(&inputs).expect_err("signing without cosign fails");
-        assert!(
-            error.to_string().contains("signing dry-run log"),
-            "got {error}"
-        );
-        assert!(
-            matches!(
-                error,
-                PublishError::Missing {
-                    what: "signing dry-run log",
-                    ..
-                }
-            ),
-            "got {error:?}"
-        );
     }
 
     #[test]

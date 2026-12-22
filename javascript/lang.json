@@ -51,6 +51,26 @@
     "windows_arm64",
     "windows_x86_64"
   ],
+  "toolchains": {
+    "type": "@rules_dx//javascript:toolchain_type",
+    "target": "@nodejs_{go}//:toolchain",
+    "platforms": [
+      "linux_arm64",
+      "linux_x86_64",
+      "macos_arm64",
+      "macos_x86_64",
+      "windows_arm64",
+      "windows_x86_64"
+    ],
+    "extra": [
+      {
+        "name": "runtime",
+        "type": "@rules_dx//javascript:runtime_toolchain_type",
+        "side": "target",
+        "target": "@nodejs_{go}//:toolchain"
+      }
+    ]
+  },
   "pins": [],
   "quality": {
     "bzl": "javascript/private/quality:js.bzl",

@@ -70,6 +70,15 @@ mod tests {
             &["core/drop.bzl", "core/package_metadata.bzl"],
         ),
         (
+            "core/portable_git/repo.bzl",
+            &[
+                "core/host.bzl",
+                "core/pins/dx_portable_git.bzl",
+                "core/pins/dx_seven_zip.bzl",
+                "core/seven_zip.bzl",
+            ],
+        ),
+        (
             "core/quality/artifacts/tool_repo.bzl",
             &["core/quality/artifacts/acquire.bzl"],
         ),

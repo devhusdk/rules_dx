@@ -148,6 +148,34 @@ link = rule(implementation = _impl)
         assert_eq!(found.stdout.trim(), own.stdout.trim());
     }
 
+    #[cfg(windows)]
+    #[test]
+    fn a_cmd_genrule_builds_with_the_pinned_bash() {
+        let case = nested::case("genrule_shell");
+        case.shutdown_server();
+        case.write("MODULE.bazel", "module(name = \"genrule_shell\")\n");
+        case.write(
+            "BUILD.bazel",
+            r#"genrule(
+    name = "shell",
+    outs = ["shell.txt"],
+    cmd = "echo built > $@",
+)
+"#,
+        );
+        let mut command = case.bazel_command(&["build", "//:shell"]);
+        let _shell = command.env("BAZEL_SH", dx_testing::env_rlocation("DX_MSYS2_BASH"));
+        let build = case.capture(command, "nested bazel");
+        assert!(build.status.success(), "{}", build.combined());
+        let info = case.bazel(&["info", "bazel-bin"]);
+        assert!(info.status.success(), "{}", info.combined());
+        let output = PathBuf::from(info.stdout.trim()).join("shell.txt");
+        assert_eq!(
+            fs::read_to_string(&output).expect("genrule output"),
+            "built\n"
+        );
+    }
+
     #[cfg(target_os = "linux")]
     fn assert_nested_environment(case: &nested::Case) {
         let tmpdir = PathBuf::from(env::var_os("TEST_TMPDIR").expect("TEST_TMPDIR"));

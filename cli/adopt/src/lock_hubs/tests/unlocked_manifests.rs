@@ -74,7 +74,7 @@ fn a_pubspec_without_its_lock_is_unlocked() {
 fn a_rockspec_without_its_lock_is_unlocked() {
     assert_eq!(
         unlocked(&[("app-1.0-1.rockspec", "")]),
-        [expand("<luarocks:manifest>")]
+        [manifest_of("luarocks").expect("hub")]
     );
     assert_eq!(
         unlocked(&[("app-1.0-1.rockspec", ""), (expand("<luarocks:lock>"), "")]),

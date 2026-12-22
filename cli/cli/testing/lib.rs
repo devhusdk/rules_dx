@@ -44,6 +44,12 @@ use std::path::PathBuf;
 use std::process;
 
 #[must_use]
+pub fn runs_git(argv: &[String]) -> bool {
+    argv.first()
+        .is_some_and(|program| Path::new(program).file_stem() == Some("git".as_ref()))
+}
+
+#[must_use]
 pub fn invocation(words: &[&str]) -> Invocation {
     args::parse(&cli::strings(words)).expect("parse")
 }
@@ -229,7 +235,7 @@ impl QueryRunner for ScriptQuery {
     }
 
     fn run_query(&self, argv: &[String], _cwd: &Path) -> io::Result<QueryResult> {
-        if argv.first().map(String::as_str) == Some("git")
+        if runs_git(argv)
             && argv.iter().any(|arg| {
                 [
                     "--is-inside-work-tree",
@@ -246,7 +252,7 @@ impl QueryRunner for ScriptQuery {
             }
             return Ok(outputs.remove(0));
         }
-        if argv.first().map(String::as_str) == Some("git") {
+        if runs_git(argv) {
             self.git_calls.borrow_mut().push(argv.to_vec());
             let mut outputs = self.git_outputs.borrow_mut();
             if outputs.is_empty() {
@@ -428,6 +434,7 @@ impl<C: Cli> Harness<C> {
         let workspace = workspace_guard.path().to_path_buf();
         let temp = temp_guard.path().to_path_buf();
         let cwd = workspace.clone();
+        dx_test_git::pin_git();
         dx_testing::empty_git_repo(&workspace);
         let output_base = temp.join("output-base");
         std::fs::create_dir_all(output_base.join("external")).expect("output base");

@@ -436,7 +436,6 @@ fn main() {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use dx_process_core::capture::init_git_program;
     use dx_test_scratch::read_file;
     use std::fs;
 
@@ -573,7 +572,6 @@ mod tests {
     fn repository() -> dx_test_scratch::TempDir {
         let dir = dx_test_scratch::tempdir("dx-release-");
         fixture(dir.path());
-        init_git_program(dx_test_git::git_program());
         dx_test_git::init_main(dir.path(), dir.path());
         dx_test_git::commit_all(dir.path(), dir.path(), "starters");
         dir

@@ -21,39 +21,34 @@ const MAX_SIGNATURE_CANDIDATES: usize = 16;
 const DOWNLOAD_LIMIT: u64 = 1 << 30;
 const MARKER: &str = ".dx-complete";
 
-const RELEASES: &str = "https://github.com/git-for-windows/git/releases/download";
-
 pub const PINS: [Pin; 2] = [
     Pin {
         arch: "x86_64",
-        asset: "PortableGit-2.56.1.2-64-bit.7z.exe",
-        sha256: "61c3b2828a05e801c8b0f70abfd6df3d8af8c25dfd117d96aadb28f6f326f391",
-        tag: "v2.56.1.windows.2",
-        version: "2.56.1.2",
+        sha256: env!("DX_PORTABLE_GIT_X86_64_SHA256"),
+        url: env!("DX_PORTABLE_GIT_X86_64_URL"),
+        version: env!("DX_PORTABLE_GIT_VERSION"),
     },
     Pin {
         arch: "aarch64",
-        asset: "PortableGit-2.56.1.2-arm64.7z.exe",
-        sha256: "6f417e0941afd7fb2db81ffea2984bb77b8df23e595cb183bc38fb3b6d43e30e",
-        tag: "v2.56.1.windows.2",
-        version: "2.56.1.2",
+        sha256: env!("DX_PORTABLE_GIT_ARM64_SHA256"),
+        url: env!("DX_PORTABLE_GIT_ARM64_URL"),
+        version: env!("DX_PORTABLE_GIT_VERSION"),
     },
 ];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Pin {
     pub arch: &'static str,
-    pub asset: &'static str,
     pub sha256: &'static str,
-    pub tag: &'static str,
+    pub url: &'static str,
     pub version: &'static str,
 }
 
 impl Pin {
     #[must_use]
     #[inline]
-    pub fn url(&self) -> String {
-        format!("{RELEASES}/{}/{}", self.tag, self.asset)
+    pub fn asset(&self) -> &'static str {
+        self.url.rsplit('/').next().unwrap_or(self.url)
     }
 }
 
@@ -127,12 +122,13 @@ fn stage(
     dx_atomic_fs::discard_dir(staging);
     fs::create_dir_all(staging)
         .map_err(|error| format!("cannot create {}: {error}", staging.display()))?;
-    let archive = staging.join(pin.asset);
+    let archive = staging.join(pin.asset());
     let sha256 = download(&archive)?;
     if !sha256.eq_ignore_ascii_case(pin.sha256) {
         return Err(format!(
             "{} has SHA-256 {sha256}, expected {}",
-            pin.asset, pin.sha256
+            pin.asset(),
+            pin.sha256
         ));
     }
     let content = staging.join("root");
@@ -144,7 +140,7 @@ fn stage(
         if !tool.is_file() {
             return Err(format!(
                 "{} does not contain {}",
-                pin.asset,
+                pin.asset(),
                 tool.strip_prefix(&content).unwrap_or(&tool).display()
             ));
         }
@@ -208,6 +204,6 @@ pub fn provision(env_get: EnvGet<'_>) -> Result<PortableGit, String> {
 fn fetch(pin: &Pin, dest: &Path) -> Result<String, String> {
     let client = Client::new(Settings::default()).map_err(|error| error.to_string())?;
     client
-        .download_to(&pin.url(), &[], dest, DOWNLOAD_LIMIT)
+        .download_to(pin.url, &[], dest, DOWNLOAD_LIMIT)
         .map_err(|error| error.to_string())
 }

@@ -2,7 +2,7 @@
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("//core:conformance.bzl", "dx_wrapper_contract_tests")
-load("//core/testing:defs.bzl", "actions_test", "expect_equal")
+load("//core/testing:defs.bzl", "actions_test", "coverage_subject_settings", "expect_equal")
 load("//julia/private:platforms.bzl", "JULIA_PLATFORMS")
 load("//tools/testing:analysis_actions.bzl", "file_writes_named")
 
@@ -52,7 +52,7 @@ def _coverage_impl(ctx):
 _coverage_on_test = analysistest.make(
     _coverage_impl,
     attrs = {"expect_runner": attr.bool(default = True), "source": attr.string()},
-    config_settings = {"//command_line_option:collect_code_coverage": True},
+    config_settings = coverage_subject_settings(),
     extra_target_under_test_aspects = [_julia_flags_aspect],
 )
 

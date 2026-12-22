@@ -85,21 +85,8 @@
   "pins": [
     "pins.json"
   ],
-  "entry_points": [
-    "swift_interop_hint",
-    "swift_library",
-    "swift_library_group",
-    "swift_binary",
-    "swift_test",
-    "swift_fuzz_test",
-    "swift_bench",
-    "swift_doc_shard"
-  ],
   "quality": {
     "bzl": "swift/private/quality:swift.bzl",
-    "classes": [
-      "swift"
-    ],
     "defaults": {
       "audit": [],
       "format": [
@@ -114,25 +101,13 @@
     "file_extensions": [
       ".swift"
     ],
-    "aspects": {
-      "format": [
-        "real_swift_format_aspect"
-      ],
-      "lint": [
-        "real_swift_lint_aspect"
-      ],
-      "typecheck": [
-        "real_swift_typecheck_aspect"
-      ]
-    }
+    "capabilities": [
+      "format",
+      "lint",
+      "typecheck"
+    ]
   },
   "docs": {
-    "bzl": "tools/docs/swift:aspect.bzl",
-    "file_extensions": [
-      ".swift"
-    ],
-    "aspects": [
-      "real_swift_docs_aspect"
-    ]
+    "bzl": "tools/docs/swift:aspect.bzl"
   }
 }

@@ -3469,6 +3469,12 @@ crate.annotation(
     gen_binaries = ["deadnix"],
     repositories = ["dx_quality_crates"],
 )
+crate.annotation(
+    build_script_env = {"OPT_LEVEL": "3"},
+    crate = "tree-sitter",
+    repositories = ["dx_quality_crates"],
+    rustc_flags = ["-Copt-level=3"],
+)
 crate.annotation_select(
     build_script_env = {
         "AR_x86_64_pc_windows_msvc": "$(DX_BS_MSVC_LIB)",

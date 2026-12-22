@@ -31,7 +31,7 @@ dx config [<tool> | diff <tool> | override <tool>] [--output text|json]
 | `dx config diff <tool>` | Prints a unified diff from the base to the root file. The `dx: override of base` header line is ignored. Prints nothing when the copy is unchanged. |
 | `dx config override <tool>` | Copies the base to the tool's root file and adds a `dx: override of base <sha>` comment on top. `<sha>` is the git blob sha of the base. A format without comments, such as JSON for Biome, gets no header, so `dx upgrade` leaves that copy alone. This is the only form that writes. |
 
-The copy does not refer to the base, so an editor plugin with its own tool binary reads it without dx. `dx config override <tool>` refuses when the root file already exists. Remove it first.
+The copy does not refer to the base, so an editor plugin with its own tool binary reads it without dx. `dx config override <tool>` refuses when the root file already exists. Remove it first. It also refuses for a tool whose root config dx does not read, such as `tsc`.
 
 ### Output
 

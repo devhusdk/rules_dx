@@ -2,7 +2,10 @@ load("@rules_cc//cc:defs.bzl", "cc_binary", "cc_import")
 load("@rules_dx//cc:defs.bzl", "cc_library")
 load("@rules_dx//core:platform_key.bzl", "on_windows")
 
-_C17 = on_windows(["/clang:-std=c17"], ["-std=c17"])
+_C17 = on_windows(
+    ["/clang:-std=c17"],
+    ["-std=c17"],
+)
 
 exports_files(["abi.h"])
 

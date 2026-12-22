@@ -6,6 +6,8 @@ load("//core/modules:versions.bzl", "JAVA_MAJOR")
 load("//core/testing:defs.bzl", "target_test")
 load("//tools/testing:analysis_actions.bzl", "actions_with_mnemonic")
 
+visibility(["//java/private/toolchain"])
+
 def _multiplex_sandboxing_impl(env, target):
     toolchain = target[java_common.JavaToolchainInfo]
     asserts.true(env, toolchain._javac_supports_multiplex_workers, "JavaBuilder is not a multiplex worker")

@@ -1,11 +1,13 @@
 use crate::xcode::CODESIGN;
 use alloc::collections::BTreeSet;
+use dx_error::exit_byte;
+use dx_error::tool::{Failure, missing, reject, usage};
 use std::collections::HashMap;
 use std::fs;
 use std::fs::File;
 use std::path::{Path, PathBuf};
 
-use crate::util::{Env, Failure, exit_code, missing, reject, usage};
+use crate::util::Env;
 use crate::xcode::{OPENSSL, PLUTIL, SECURITY, Tools};
 
 #[derive(Debug)]
@@ -549,7 +551,7 @@ pub fn codesign(tools: &Tools<'_>, args: &[&str]) -> Result<(), Failure> {
         });
     }
     Err(Failure {
-        code: exit_code(out.code),
+        code: exit_byte(out.code),
         message: "codesign failed".to_owned(),
     })
 }

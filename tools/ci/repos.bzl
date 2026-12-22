@@ -1,5 +1,7 @@
 """Snapshots of the sources of this module that tests read instead of the checkout."""
 
+visibility("private")
+
 _MAX_DIRS = 1000000
 
 SNAP_SUFFIX = ".snap"

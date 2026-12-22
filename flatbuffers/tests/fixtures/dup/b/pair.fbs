@@ -1,0 +1,11 @@
+include "../a/common.fbs";
+include "common.fbs";
+
+namespace dx.dup;
+
+table Pair {
+  other: dx.dup.a.A;
+  own: dx.dup.b.B;
+}
+
+root_type Pair;

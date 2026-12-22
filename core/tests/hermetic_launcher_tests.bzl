@@ -3,6 +3,8 @@
 load("@bazel_skylib//lib:unittest.bzl", "asserts")
 load("//core:platform_analysistest.bzl", "platform_target_test")
 
+visibility("private")
+
 _TEMPLATE = "@hermetic_launcher//launcher:template_toolchain_type"
 _FINALIZER = "@hermetic_launcher//launcher:finalizer_toolchain_type"
 

@@ -4,7 +4,7 @@ load("//android/private/platforms:defs.bzl", "api_floor")
 load("//android/private/platforms:validate.bzl", "TUPLES", "android_cxx_runtime_errors")
 load("//android/private/sdk:archives.bzl", "ANDROID_NDK_CLANG_VERSION")
 load("//android/private/sdk:repos.bzl", "NDK_PREBUILT", "PLATFORM_CONSTRAINTS", "ndk_repositories")
-load("//core:cells.bzl", "unsupported_constraint")
+load("//core:cells.bzl", "unsupported")
 
 visibility(["//android", "//android/tests"])
 
@@ -15,9 +15,6 @@ def toolchain_repo_errors(api_level, cxx_runtime):
         errors.append("android_ndk_toolchain: api_level " + str(api_level) + " is below " + str(api_floor()))
     errors.extend(android_cxx_runtime_errors(cxx_runtime))
     return errors
-
-_INCOMPATIBLE = str(Label("@platforms//:incompatible"))
-_ANDROID_UNSUPPORTED = str(unsupported_constraint("android"))
 
 _TUPLE_BUILD = """
 filegroup(
@@ -123,7 +120,7 @@ def toolchain_build(ndks, api_level, cxx_runtime):
     chunks.extend([
         "filegroup(",
         '    name = "no_ndk_host",',
-        '    target_compatible_with = ["%s", "%s"],' % (_INCOMPATIBLE, _ANDROID_UNSUPPORTED),
+        "    target_compatible_with = %s," % unsupported("android"),
         ")",
         "",
         "alias(",

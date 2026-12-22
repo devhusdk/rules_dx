@@ -4,6 +4,8 @@ load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("//tools/testing:action_input.bzl", "LINUX_X86_64", "action_input_test")
 load("//tools/testing:analysis_actions.bzl", "single_action")
 
+visibility("private")
+
 def php_autoload_input_test(name, target, file, present):
     """Checks whether the autoload action of target reads file."""
     action_input_test(name, target, "PhpAutoload", file, present)

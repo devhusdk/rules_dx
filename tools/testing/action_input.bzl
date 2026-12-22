@@ -4,6 +4,8 @@ load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("//core:platform_key.bzl", "platform_constraints")
 load("//tools/testing:analysis_actions.bzl", "actions_with_mnemonic")
 
+visibility(["//..."])
+
 LINUX_X86_64 = platform_constraints("linux_x86_64")
 
 def _impl(ctx):

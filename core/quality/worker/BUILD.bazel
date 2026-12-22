@@ -10,7 +10,10 @@ rust_library(
     srcs = ["src/lib.rs"],
     crate_name = "quality_worker",
     crate_root = "src/lib.rs",
-    deps = ["@dx_crates//serde_json"],
+    deps = [
+        "//cli/error:dx_error",
+        "@dx_crates//serde_json",
+    ],
 )
 
 rust_test(
@@ -24,6 +27,7 @@ rust_test(
     crate_name = "quality_worker",
     crate_root = "src/lib.rs",
     deps = [
+        "//cli/error:dx_error",
         "//cli/test_scratch:dx_test_scratch",
         "@dx_crates//serde_json",
     ],

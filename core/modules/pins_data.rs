@@ -23,6 +23,8 @@ const QUALITY_PREFIX: &str = "dx_quality_";
 
 const DATA_PACKAGE: &str = "//core/pins";
 
+const VISIBILITY: &str = "\nvisibility(\"//...\")\n";
+
 const DATA_NAMES: &str = "PINS_DATA_NAMES in core/modules/BUILD.bazel";
 
 const BINDINGS: [&str; 2] = ["dx_pins.", "dx_pins_dev."];
@@ -236,6 +238,7 @@ fn render(tables: &Tables<'_>) -> Result<Rendered, String> {
         )
         .map_err(|error| error.to_string())?;
     }
+    main.push_str(VISIBILITY);
     render_table(&mut main, "PINS", &tables.pins)?;
     main.push_str("\nDATA = {");
     for name in data.keys() {
@@ -245,10 +248,12 @@ fn render(tables: &Tables<'_>) -> Result<Rendered, String> {
     render_table(&mut main, "ARCHIVES", &tables.archives)?;
     render_table(&mut main, "TOOLCHAINS", &tables.toolchains)?;
     let mut quality_text = header(AGGREGATE);
+    quality_text.push_str(VISIBILITY);
     render_decoded(&mut quality_text, "QUALITY_DATA", &quality)?;
     let mut files = BTreeMap::new();
     for (name, value) in data {
         let mut text = header(ENTRY);
+        text.push_str(VISIBILITY);
         render_value(&mut text, "DATA", value)?;
         let _previous = files.insert(name.to_owned(), text);
     }
@@ -386,6 +391,9 @@ dx_pins.archive(name = "dx_arch", key = "one", pins = "//a:pins.json")
         assert_eq!(rendered.data.keys().collect::<Vec<_>>(), ["dx_data"]);
         let data = rendered.data.get("dx_data").expect("dx_data file");
         assert!(data.contains("DATA = {\n    \"archives\": {\n"), "{data}");
+        for text in [data, &rendered.main, &rendered.quality] {
+            assert!(text.contains("\n\nvisibility(\"//...\")\n\n"), "{text}");
+        }
         assert!(!data.contains("load("), "{data}");
         assert!(!data.contains(AGGREGATE), "{data}");
         assert!(rendered.main.starts_with("\"\"\"Generated from every "));

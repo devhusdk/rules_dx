@@ -7,6 +7,8 @@ load("//core:platform_key.bzl", "on_windows", "platform_constraints")
 load("//core/modules:platforms.bzl", "GLIBC_FLOOR")
 load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
 
+visibility("private")
+
 _CLANG_MAJOR = LLVM_CLANG_VERSION.split(".")[0]
 
 EXPECTED_IDENTITY_OBSERVATIONS = """subject //cc/tests:identity_under_test

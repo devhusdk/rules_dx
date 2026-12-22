@@ -5,6 +5,8 @@ load("//core/quality/testdata:request_args.bzl", "quality_requests")
 load("//core/testing:defs.bzl", "target_test")
 load("//powershell/private/quality:powershell.bzl", "real_powershell_lint_aspect")
 
+visibility("private")
+
 _PKG = "powershell/tests/quality"
 
 def _one_write(env, writes, suffix):

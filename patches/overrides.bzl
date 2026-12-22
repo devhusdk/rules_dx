@@ -318,6 +318,14 @@ OVERRIDES = json.decode("""[
     "version": "7.2"
   },
   {
+    "name": "bazel_features",
+    "patch_strip": 1,
+    "patches": [
+      "bazel_features/fork_version.patch"
+    ],
+    "version": "1.58.0"
+  },
+  {
     "name": "rules_swift",
     "patch_strip": 1,
     "patches": [

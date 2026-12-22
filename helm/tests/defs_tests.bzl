@@ -4,6 +4,8 @@ load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("//core/testing:defs.bzl", "target_test")
 load("//helm/private:providers.bzl", "HelmChartInfo")
 
+visibility("private")
+
 def _chart_provider_impl(ctx):
     env = analysistest.begin(ctx)
     info = analysistest.target_under_test(env)[HelmChartInfo]

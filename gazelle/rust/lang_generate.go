@@ -903,11 +903,15 @@ func (c cargoCallExpr) BzlExpr() bzl.Expr {
 
 func (c cargoCallExpr) Merge(bzl.Expr) bzl.Expr { return c.BzlExpr() }
 
-func sourceFiles(c *config.Config, rel string) ([]string, error) {
+func sourceFiles(c *config.Config, rel string, needed func(dir string) bool) ([]string, error) {
 	var files []string
 	err := common.WalkDir(c, rel, func(name string, entry fs.DirEntry, err error) error {
 		if err != nil {
-			return err
+			if name == rel || needed(relativeTo(rel, name)) {
+				return err
+			}
+			common.NoteSkipped(languageName, name, err)
+			return nil
 		}
 		if entry.IsDir() && name != rel {
 			if strings.HasPrefix(entry.Name(), ".") || entry.Name() == "bazel-bin" || entry.Name() == "bazel-out" {
@@ -917,7 +921,7 @@ func sourceFiles(c *config.Config, rel string) ([]string, error) {
 				return fs.SkipDir
 			}
 		}
-		if !entry.IsDir() && strings.HasSuffix(entry.Name(), ".rs") {
+		if strings.HasSuffix(entry.Name(), ".rs") && isRegular(c, name, entry) {
 			files = append(files, name)
 		}
 		return nil

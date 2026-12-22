@@ -1,6 +1,7 @@
 package common
 
 import (
+	"fmt"
 	"sort"
 	"strings"
 	"sync"
@@ -48,6 +49,12 @@ func (s *ErrorSink) Add(entries ...GenerationError) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.entries = append(s.entries, entries...)
+}
+
+func (s *ErrorSink) failFor(language string) FailFunc {
+	return func(pkg PackageRef, format string, args ...interface{}) {
+		s.Add(GenerationError{Language: language, Package: pkg, Message: fmt.Sprintf(format, args...)})
+	}
 }
 
 func (s *ErrorSink) Reset() {

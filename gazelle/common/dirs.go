@@ -118,6 +118,11 @@ func IsFile(c *config.Config, rel string) bool {
 	return exists && !dir
 }
 
+func RegularFile(name string) bool {
+	info, err := os.Stat(name)
+	return err == nil && info.Mode().IsRegular()
+}
+
 func Exists(c *config.Config, rel string) bool {
 	exists, _ := pathKind(c, rel)
 	return exists

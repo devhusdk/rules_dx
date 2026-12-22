@@ -12,6 +12,7 @@ import (
 	"slices"
 	"sort"
 	"strings"
+	"sync"
 
 	"github.com/bazel-contrib/bazel-gazelle/v2/label"
 	"github.com/bazel-contrib/bazel-gazelle/v2/rule"
@@ -374,6 +375,18 @@ type FailFunc = func(pkg PackageRef, format string, args ...interface{})
 
 func FailRead(fail FailFunc, languageName, pkg, file string, err error) {
 	fail(InPackage(pkg), "%s: %s: read %s: %v", languageName, pkg, file, err)
+}
+
+var noted sync.Map
+
+func NoteSkipped(languageName, name string, err error) {
+	if errors.Is(err, fs.ErrNotExist) {
+		return
+	}
+	note := fmt.Sprintf("%s: skipped %s: %v\n", languageName, name, err)
+	if _, repeated := noted.LoadOrStore(note, true); !repeated {
+		fmt.Fprint(os.Stderr, note)
+	}
 }
 
 func ReadReported(fail FailFunc, languageName, dir, pkg, file string) ([]byte, bool) {

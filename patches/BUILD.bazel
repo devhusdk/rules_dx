@@ -5,19 +5,19 @@ load("@rules_dx//python:defs.bzl", "python_test")
 load("@rules_py//py:defs.bzl", "py_binary")
 load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
-load(":users.bzl", "USER_MODULES", "user_patches_data", "user_patches_rs")
+load(":users.bzl", "USER_PATCHES", "user_patches_rs")
 
 # gazelle:resolve python link_directory //core/quality/tools/python:link_directory
 # gazelle:resolve python pytest @dx_quality_pypi//pytest
 
-_USER_PATCHES = ["//patches/{}:patches".format(package) for package in sorted(USER_MODULES.values())]
+_AUDITED_PATCHES = USER_PATCHES + [
+    "//patches/rules_rust:patches",
+    "//patches/rules_scala:patches",
+]
 
 _PATCH_DIRS = subpackages(include = ["*"])
 
-exports_files([
-    "README.md",
-    "users.bzl",
-])
+exports_files(["README.md"])
 
 rust_binary(
     name = "module_patches",
@@ -36,12 +36,16 @@ rust_test(
 )
 
 run_binary(
-    name = "module_patches_json",
+    name = "module_patches_data",
     srcs = ["//:MODULE.bazel"],
-    outs = ["module_patches.json"],
+    outs = [
+        "module_patches.bzl",
+        "module_patches.json",
+    ],
     args = [
         "$(execpath //:MODULE.bazel)",
         "$(execpath module_patches.json)",
+        "$(execpath module_patches.bzl)",
     ],
     tool = ":module_patches",
 )
@@ -63,25 +67,16 @@ python_test(
     deps = ["@dx_quality_pypi//pytest"],
 )
 
-py_binary(
-    name = "users",
-    srcs = ["users.py"],
-    main = "users.py",
-)
-
 python_test(
-    name = "users_unit_test",
+    name = "applied_patches_test",
     size = "small",
-    srcs = [
-        "users.py",
-        "users_test.py",
-    ],
-    data = [":module_patches.json"] + _USER_PATCHES,
+    srcs = ["applied_patches_test.py"],
+    data = [":module_patches.json"] + USER_PATCHES,
     dep_group = "dx-python-tools-test",
     env = {
         "MODULE_PATCHES": "$(rootpath :module_patches.json)",
         "PATCH_DIRS": " ".join(_PATCH_DIRS),
-        "USER_PATCHES": " ".join(["$(rootpaths {})".format(label) for label in _USER_PATCHES]),
+        "USER_PATCHES": " ".join(["$(rootpaths {})".format(label) for label in USER_PATCHES]),
     },
     imports = ["."],
     deps = ["@dx_quality_pypi//pytest"],
@@ -124,25 +119,9 @@ python_test(
     name = "reproducible_repos_test",
     size = "small",
     srcs = ["reproducible_repos_test.py"],
-    data = [
-        ":module_patches.json",
-        "//patches/bazel_linux_packages:patches",
-        "//patches/gcc_toolchain:patches",
-        "//patches/rules_dart:patches",
-        "//patches/rules_flutter:patches",
-        "//patches/rules_scala:patches",
-    ],
+    data = _AUDITED_PATCHES,
     dep_group = "dx-python-tools-test",
-    env = {
-        "MODULE_PATCHES": "$(rootpath :module_patches.json)",
-        "PATCHES": " ".join([
-            "$(rootpaths //patches/bazel_linux_packages:patches)",
-            "$(rootpaths //patches/gcc_toolchain:patches)",
-            "$(rootpaths //patches/rules_dart:patches)",
-            "$(rootpaths //patches/rules_flutter:patches)",
-            "$(rootpaths //patches/rules_scala:patches)",
-        ]),
-    },
+    env = {"PATCHES": " ".join(["$(rootpaths {})".format(label) for label in _AUDITED_PATCHES])},
     imports = ["."],
     deps = ["@dx_quality_pypi//pytest"],
 )
@@ -176,13 +155,11 @@ genrule(
     tools = [":render"],
 )
 
-user_patches_data(name = "shipped_generated")
-
 write_source_files(
     name = "update_generated",
     files = {
         "README.md": ":readme_generated",
-        "shipped.bzl": ":shipped_generated",
+        "overrides.bzl": ":module_patches.bzl",
     },
 )
 
@@ -210,7 +187,7 @@ real_source_target(
     starlark_srcs = [
         "BUILD.bazel",
         "users.bzl",
-        "shipped.bzl",
+        "overrides.bzl",
     ],
     tags = ["corpus"],
 )

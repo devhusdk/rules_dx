@@ -3,7 +3,7 @@
 load("//core:quality_pins.bzl", "ODOC_VERSION")
 load("//core/quality:unavailable_tool.bzl", "DxUnavailableToolInfo")
 load("//ocaml/private:providers.bzl", "OCamlCmtInfo")
-load("//tools/docs/ir:shard.bzl", "DocsShardInfo")
+load("//tools/docs/ir:shard.bzl", "DocsShardInfo", "extract_shard_action")
 
 visibility(["//..."])
 
@@ -68,24 +68,8 @@ def ocaml_shard_action(ctx, trees, package, config, stem, odoc, extract_tool):
         )
         html.append(pages)
 
-    shard = ctx.actions.declare_file(stem + ".ir.pb")
-    extract = ctx.actions.args()
-    extract.add("ocaml_extract")
-    for pages in html:
-        extract.add("--html", pages.path)
-    extract.add("--package", package)
-    if config:
-        extract.add("--config", config)
-    extract.add("--out", shard)
-    ctx.actions.run(
-        executable = extract_tool,
-        arguments = [extract],
-        inputs = html,
-        outputs = [shard],
-        mnemonic = "DxDocsOCamlExtract",
-        toolchain = None,
-        progress_message = "Extracting OCaml API docs for %{label}",
-    )
+    flags = [("--html", pages.path) for pages in html] + [("--package", package)] + ([("--config", config)] if config else [])
+    shard = extract_shard_action(ctx, extract_tool, stem, "ocaml_extract", "OCaml", flags, html)
     return struct(shard = shard, html = html)
 
 def _ocaml_doc_shard_impl(ctx):

@@ -27,6 +27,12 @@ real_source_target(
 
 dx_runner_attr_test(
     name = "sum_bench_default_size",
-    expected = {"size": "small"},
+    expected = {
+        "size": "small",
+        "tags": [
+            "dx-bench",
+            "no-typecheck",
+        ],
+    },
     runner = "sum_bench",
 )

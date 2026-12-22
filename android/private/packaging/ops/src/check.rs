@@ -4,7 +4,9 @@ use std::io::{self, Cursor, Write as _};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use crate::util::{Captured, Failure, Outcome, capture, reject, scratch_beside, usage};
+use dx_error::tool::{Failure, Outcome, reject, usage};
+
+use crate::util::{Captured, capture, scratch_beside};
 
 const PACKAGE_LIMITS: dx_archive::Limits = dx_archive::Limits {
     max_entries: 1 << 20,

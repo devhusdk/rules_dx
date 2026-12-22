@@ -5,14 +5,6 @@ load("//tools/visibility:visibility.bzl", "VIS_TOOLS")
 
 package(default_visibility = VIS_TOOLS)
 
-exports_files(
-    [
-        "ide_acquisition.bzl",
-        "ide_tool.bzl",
-    ],
-    visibility = VIS_TOOLS,
-)
-
 rust_binary(
     name = "ide_acquisition_check",
     testonly = True,

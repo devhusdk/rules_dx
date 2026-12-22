@@ -152,7 +152,7 @@ fn module_patches(module: &ModuleFile) -> Result<serde_json::Value, String> {
         if let Some(value) = call.arg("patches") {
             collect(call, value, &mut applied)?;
         }
-        if call.name.ends_with("_override") {
+        if !call.name.contains('.') && call.name.ends_with("_override") {
             let name = text(call, "module_name")?
                 .ok_or_else(|| at(call, &format!("{} has no module_name", call.name)))?;
             if call.arg("patch_cmds").is_some() {
@@ -162,7 +162,8 @@ fn module_patches(module: &ModuleFile) -> Result<serde_json::Value, String> {
                 ));
             }
             let dep = deps.get(name);
-            let version = text(call, "version")?.or_else(|| dep.and_then(|found| found.version));
+            let resolved = dep.and_then(|found| found.version);
+            let version = text(call, "version")?.or(resolved);
             overrides.extend(row(call, name, version, dep.is_none_or(|found| found.dev))?);
         } else if let Some(name) = call.name.strip_suffix(".patch") {
             let version = extension_host(module, name)
@@ -183,15 +184,45 @@ fn module_patches(module: &ModuleFile) -> Result<serde_json::Value, String> {
     }))
 }
 
+fn overrides_bzl(found: &serde_json::Value) -> String {
+    let patched: Vec<&serde_json::Value> = found
+        .get("overrides")
+        .and_then(serde_json::Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter(|entry| {
+            entry
+                .get("patches")
+                .and_then(serde_json::Value::as_array)
+                .is_some_and(|applied| !applied.is_empty())
+        })
+        .collect();
+    format!(
+        r#""""Generated from MODULE.bazel by //patches:module_patches; refresh with `bazel run //patches:update_generated`."""
+
+visibility("private")
+
+OVERRIDES = json.decode("""{:#}""")
+"#,
+        json!(patched)
+    )
+}
+
 fn run(args: &[String]) -> Result<(), String> {
-    let [module_path, out] = args else {
-        return Err("usage: module_patches <MODULE.bazel> <out.json>".to_owned());
+    let [module_path, json_out, bzl_out] = args else {
+        return Err("usage: module_patches <MODULE.bazel> <out.json> <out.bzl>".to_owned());
     };
     let source =
         fs::read_to_string(module_path).map_err(|error| format!("{module_path}: {error}"))?;
     let module = ModuleFile::parse(&source).map_err(|error| format!("MODULE.bazel: {error}"))?;
     let found = module_patches(&module)?;
-    fs::write(out, format!("{found:#}\n")).map_err(|error| format!("{out}: {error}"))
+    for (out, text) in [
+        (json_out, format!("{found:#}\n")),
+        (bzl_out, overrides_bzl(&found)),
+    ] {
+        fs::write(out, text).map_err(|error| format!("{out}: {error}"))?;
+    }
+    Ok(())
 }
 
 fn main() -> ExitCode {
@@ -271,6 +302,19 @@ single_version_override(
     }
 
     #[test]
+    fn the_bzl_holds_the_overrides_that_have_patches() {
+        let found = good(MODULE);
+        let text = overrides_bzl(&found);
+        let (_, rest) = text.split_once("json.decode(\"\"\"").expect("opens");
+        let (data, _) = rest.split_once("\"\"\")").expect("closes");
+        let decoded: serde_json::Value = serde_json::from_str(data).expect("decodes");
+        assert_eq!(
+            decoded,
+            json!([found["overrides"][0], found["overrides"][1]])
+        );
+    }
+
+    #[test]
     fn a_dev_dependency_is_opt_in() {
         let source = MODULE.replace(
             "version = \"3.0\")",
@@ -330,8 +374,14 @@ foo.patch(patches = ["//patches/foo:a.patch"], strip = 1)
         let source = r#"
 dx_pins.archive(name = "a", patches = ["@rules_dx//patches/a:x.patch", "//other:y.patch"])
 crate.annotation(patches = {"b": ["//patches/b:z.patch"]})
+go_deps.module_override(patches = ["//patches/c:w.patch"], path = "example.com/c")
 "#;
-        assert_eq!(good(source)["applied"], json!(["a/x.patch", "b/z.patch"]));
+        let found = good(source);
+        assert_eq!(
+            found["applied"],
+            json!(["a/x.patch", "b/z.patch", "c/w.patch"])
+        );
+        assert_eq!(found["overrides"], json!([]));
     }
 
     #[test]

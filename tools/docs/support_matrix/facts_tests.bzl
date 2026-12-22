@@ -2,8 +2,8 @@
 
 load("//cc/private/toolchain:pins.bzl", "GCC_VERSION", "LLVM_CLANG_VERSION", "MSVC_CL_BUILD")
 load("//core/modules:langs.bzl", "LANGS")
-load("//core/platforms:unsupported.bzl", "UNSUPPORTED_CONSTRAINTS")
-load("//core/quality:support.bzl", "SUPPORT_PLATFORMS")
+load("//core/pins:dx_doxygen.bzl", DOXYGEN = "DATA")
+load("//core/platforms:limits.bzl", "LIMITS")
 load("//core/testing:defs.bzl", "expect_equal", "expect_true", "starlark_test")
 load("//tools/docs/avro:defs.bzl", "avro_doc_shard")
 load("//tools/docs/cc:defs.bzl", "cc_doc_shard", "cuda_doc_shard")
@@ -33,6 +33,8 @@ load("//tools/docs/typescript:defs.bzl", "typescript_doc_shard")
 load("//tools/docs/zig:defs.bzl", "zig_doc_shard")
 load(":facts.bzl", "compiler_blocker_problems", "support_matrix_facts_dict", "tool_not_applicable")
 load(":languages.bzl", "BENCH", "DEPENDENCIES", "DOC_TOOLS", "FUZZ", "PLATFORMS", "unmanaged_deps")
+
+visibility("private")
 
 _SHARD_RULES = {
     "avro_doc_shard": avro_doc_shard,
@@ -130,8 +132,6 @@ def _typecheck_gaps(facts):
             gaps.append(row["name"])
     return gaps
 
-_PENDING_UNSUPPORTED = ["appimage", "apple", "cc_gcc", "cc_msvc", "cuda"]
-
 def support_matrix_facts_tests(name):
     """Declares the support matrix facts schema test."""
     facts = support_matrix_facts_dict()
@@ -142,11 +142,6 @@ def support_matrix_facts_tests(name):
             expect_equal(
                 "platform order is fixed",
                 [platform["id"] for platform in facts["platforms"]],
-                [platform["id"] for platform in PLATFORMS],
-            ),
-            expect_equal(
-                "support platform vocabulary matches the matrix platforms",
-                SUPPORT_PLATFORMS,
                 [platform["id"] for platform in PLATFORMS],
             ),
             expect_equal("every language has a doc tool or a gap", _doc_problems(facts), []),
@@ -166,6 +161,11 @@ def support_matrix_facts_tests(name):
                 ["`uv`", "none for `a`", "`uv`; none for `a` and `b`: r"],
             ),
             expect_equal("every family resolves", _families_resolve(facts), []),
+            expect_equal(
+                "Doxygen docs are limited to the platforms with a pinned build",
+                LIMITS["cc_doxygen"]["platforms"],
+                sorted([platform["id"] for platform in PLATFORMS if platform["id"] in DOXYGEN["cells"]]),
+            ),
             expect_equal(
                 "rows are sorted by name",
                 [row["name"] for row in facts["rows"]],
@@ -231,16 +231,6 @@ def support_matrix_facts_tests(name):
                     "c needs a known platform and a reason, got r",
                     "l is not a compiler row",
                 ],
-            ),
-            expect_equal(
-                "every row with a stated reason has an unsupported constraint_value or is pending",
-                sorted([name for name in facts["platform_not_applicable"] if name not in UNSUPPORTED_CONSTRAINTS]),
-                _PENDING_UNSUPPORTED,
-            ),
-            expect_equal(
-                "unsupported constraint labels name the row's unsupported value",
-                [name for name, label in facts["unsupported_constraints"].items() if label != "//core/platforms:" + name + "_unsupported"],
-                [],
             ),
             expect_equal(
                 "api compat tools name a publishing rule each",

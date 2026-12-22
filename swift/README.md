@@ -1,19 +1,33 @@
 # Swift
 
 This directory helps you build, run and test Swift code with rules_dx.
+The [Swift page](https://devhusdk.github.io/rules_dx/docs/languages/swift.html) shows setup, every rule and the tools dx runs.
 
-Load its rules in a `BUILD.bazel` file, the file that declares what Bazel
-builds, from `@rules_dx//swift:defs.bzl`.
-`extensions.bzl` holds the module extension: the part you call from
-`MODULE.bazel` to set up toolchains and dependencies.
-The tests live in `tests/`. The [Swift page](https://devhusdk.github.io/rules_dx/docs/languages/swift.html) shows
-setup, every rule and the tools dx runs.
+## Dependencies
 
-Run the Swift tests from a rules_dx checkout:
+### Swift packages
 
-```sh
-dx test //swift/...
-```
+List your packages in `Package.swift`. Then:
+
+1. In `MODULE.bazel`, declare the lock that step 2 writes:
+
+   ```starlark
+   swiftpm = use_extension("@rules_dx//swift:extensions.bzl", "swiftpm")
+   swiftpm.lock(
+       name = "swiftpkg",
+       lock = "//:swiftpm.lock.json",
+   )
+   use_repo(swiftpm, "swiftpkg")
+   ```
+
+   `@swiftpkg` is a hub: one Bazel repository that holds a target for every
+   locked package.
+2. Run `dx generate --apply` on Linux or macOS. It writes
+   `swiftpm.lock.json` and `Package.resolved` beside `Package.swift`.
+3. Put a product in `deps` as `@swiftpkg//<package>:<product>`, for example
+   `@swiftpkg//swift-argument-parser:ArgumentParser`.
+
+A package must be on github.com and must not depend on other packages.
 
 ## Quality
 
@@ -100,8 +114,16 @@ type from another module are not documented.
 
 `swift_library`, `swift_binary` and `swift_test` build for Linux with no
 `--platforms` or `--extra_execution_platforms` flags. To build for another
-platform, pass `platforms = ["//your:platform"]` to the rule. It takes one
-label. Leave it empty to use the current target platform.
+platform, list [platform names](../platforms/README.md) or the label of your own
+platform in `platforms`:
+
+```starlark
+swift_binary(
+    name = "tool",
+    srcs = ["main.swift"],
+    platforms = ["linux_arm64"],
+)
+```
 
 Builds write no index store; build with
 `--features=swift.index_while_building` to get one for your editor.

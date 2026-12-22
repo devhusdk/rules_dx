@@ -1883,6 +1883,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "dx_exec_clean"
+version = "0.0.0"
+dependencies = [
+ "serde_json",
+ "tracing",
+]
+
+[[package]]
 name = "dx_exec_core"
 version = "0.0.0"
 dependencies = [
@@ -1901,6 +1909,17 @@ name = "dx_exec_docs"
 version = "0.0.0"
 
 [[package]]
+name = "dx_exec_fuzz"
+version = "0.0.0"
+dependencies = [
+ "serde_json",
+]
+
+[[package]]
+name = "dx_exec_lock"
+version = "0.0.0"
+
+[[package]]
 name = "dx_exec_quality"
 version = "0.0.0"
 dependencies = [
@@ -1913,6 +1932,14 @@ name = "dx_exec_reports"
 version = "0.0.0"
 dependencies = [
  "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "dx_exec_security"
+version = "0.0.0"
+dependencies = [
+ "base64 0.23.1",
  "serde_json",
 ]
 
@@ -2140,6 +2167,10 @@ version = "0.0.0"
 dependencies = [
  "thiserror 2.0.20",
 ]
+
+[[package]]
+name = "dx_rc"
+version = "0.0.0"
 
 [[package]]
 name = "dx_release_tools"

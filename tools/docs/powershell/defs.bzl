@@ -1,7 +1,7 @@
 """PowerShell API reference shards parsed by the pinned pwsh runtime."""
 
 load("//core:rlocation.bzl", "repo_relative_path")
-load("//tools/docs/ir:shard.bzl", "DocsShardInfo")
+load("//tools/docs/ir:shard.bzl", "DocsShardInfo", "extract_shard_action")
 
 visibility(["//..."])
 
@@ -56,22 +56,11 @@ def powershell_shard_action(ctx, files, manifest, package, config, stem, pwsh, s
         },
     )
 
-    shard = ctx.actions.declare_file(stem + ".ir.pb")
-    args = ctx.actions.args()
-    args.add("powershell_extract")
-    args.add("--api", api_json)
-    args.add("--out", shard)
-    args.add("--package", package)
-    if config:
-        args.add("--config", config)
-    ctx.actions.run(
-        executable = extract_tool,
-        arguments = [args],
-        inputs = [api_json],
-        outputs = [shard],
-        mnemonic = "DxDocsPowershellExtract",
-        progress_message = "Extracting PowerShell API docs for %{label}",
-    )
+    flags = [
+        ("--api", api_json),
+        ("--package", package),
+    ] + ([("--config", config)] if config else [])
+    shard = extract_shard_action(ctx, extract_tool, stem, "powershell_extract", "PowerShell", flags, [api_json])
     return struct(api_json = api_json, shard = shard, srcs_manifest = srcs_manifest)
 
 def _powershell_doc_shard_impl(ctx):

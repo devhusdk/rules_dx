@@ -51,7 +51,7 @@ _go_binary_forward = dx_executable_forward_rule(
     "executable",
     dx_forward_spec(
         upstream_providers = [[_GoArchive]],
-        optional_providers = [_GoArchive],
+        quiet_providers = [_GoArchive],
         extra_attrs = _CGO_ATTRS,
     ),
 )
@@ -62,7 +62,7 @@ _go_forward_test = dx_executable_forward_rule(
     dx_forward_spec(
         upstream_providers = [[_GoArchive]],
         extra_attrs = dict(dx_lcov_merger_attr(), **_CGO_ATTRS),
-        optional_providers = [_GoArchive],
+        quiet_providers = [_GoArchive],
         runtime = "mandatory",
     ),
 )

@@ -11,8 +11,6 @@ load(":runfiles_tests.bzl", "js_runfiles_probe")
 
 package(default_visibility = ["//visibility:private"])
 
-exports_files(["defs_tests.bzl"])
-
 javascript_wrapper_contract_tests(name = "wrapper_contract_tests")
 
 dev_hub_tests(
@@ -96,6 +94,46 @@ rust_test(
         "//cli/test_scratch:dx_test_scratch",
         "//javascript/private/quality/launcher:dx_js_launcher",
         "//tools/testing:dx_testing",
+    ],
+)
+
+test_suite(
+    name = "fixture_tests",
+    testonly = True,
+    tests = [
+        "//javascript/tests/fixtures/args:args_test",
+        "//javascript/tests/fixtures/bench:sum_bench_default_size",
+        "//javascript/tests/fixtures/entries:helper_test",
+        "//javascript/tests/fixtures/fuzz:parse_fuzz_attrs",
+        "//javascript/tests/fixtures/fuzz:parse_fuzz_run_attrs",
+        "//javascript/tests/fixtures/fuzz:parse_fuzz_run_test",
+        "//javascript/tests/fixtures/hello:env_forward_test",
+        "//javascript/tests/fixtures/hello:plain_coverage_test",
+        "//javascript/tests/fixtures/hello:plain_test",
+        "//javascript/tests/fixtures/hello:real_path_coverage_test",
+        "//javascript/tests/fixtures/hello:real_path_test",
+        "//javascript/tests/fixtures/named_main:main_outside_srcs_quality_test",
+        "//javascript/tests/fixtures/named_main:named_main_test",
+        "//javascript/tests/fixtures/nested_package:coverage_test",
+        "//javascript/tests/fixtures/nested_package:greet_test",
+        "//javascript/tests/fixtures/skip_tags:plain_test",
+        "//javascript/tests/fixtures/skip_tags:skip_tags_build_test",
+        "//javascript/tests/fixtures/skip_tags:tagged_ts_test",
+        "//javascript/tests/fixtures/skip_tags:tags_test",
+        "//javascript/tests/fixtures/typecheck:default_config_exit_test",
+        "//javascript/tests/fixtures/typecheck:default_config_stdout_test",
+        "//javascript/tests/fixtures/typecheck:loose_exit_test",
+        "//javascript/tests/fixtures/typecheck:loose_stdout_test",
+        "//javascript/tests/fixtures/typecheck:mixed_mdx_exit_test",
+        "//javascript/tests/fixtures/typecheck:mixed_mdx_stdout_test",
+        "//javascript/tests/fixtures/typecheck:mixed_vue_exit_test",
+        "//javascript/tests/fixtures/typecheck:mixed_vue_stdout_test",
+        "//javascript/tests/fixtures/typecheck:nested_default_config_exit_test",
+        "//javascript/tests/fixtures/typecheck:nested_default_config_stdout_test",
+        "//javascript/tests/fixtures/typecheck:npm_import_exit_test",
+        "//javascript/tests/fixtures/typecheck:npm_import_stdout_test",
+        "//javascript/tests/fixtures/typecheck:ts_dep_exit_test",
+        "//javascript/tests/fixtures/typecheck:ts_dep_stdout_test",
     ],
 )
 

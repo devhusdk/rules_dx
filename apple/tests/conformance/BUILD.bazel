@@ -1,4 +1,4 @@
-load("//apple:defs.bzl", "apple_ios_app", "apple_ios_lib", "apple_macos_app")
+load("//apple:defs.bzl", "apple_ios_app", "apple_macos_app")
 
 # gazelle:exclude format_dirty.m
 # gazelle:exclude greet.rs
@@ -78,11 +78,12 @@ dx_conformance_suite(
     },
 )
 
-apple_ios_lib(
+rust_static_library(
     name = "ios_greet",
     srcs = ["greet.rs"],
     allow_unsafe_code = True,
-    platforms = ["ios_sim_arm64"],
+    edition = "2024",
+    target_compatible_with = ["@platforms//os:ios"],
 )
 
 apple_ios_app(

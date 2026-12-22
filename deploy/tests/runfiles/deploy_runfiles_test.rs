@@ -130,6 +130,13 @@ mod tests {
         .expect("launcher runs");
         assert_success(&run);
         assert_released_the_real_archive(out);
+        let app = fs::read_to_string(input("DX_APP").path).expect("app name");
+        let header = format!("archive_deploy: staged {app} (build_mode: <unset>)");
+        assert!(
+            run.stdout.lines().any(|line| line == header),
+            "no report header '{header}'\n{}",
+            run.stdout
+        );
     }
 
     #[test]

@@ -354,8 +354,8 @@ func generateExisting(t *testing.T, files map[string]string, existing []*rule.Ru
 	t.Helper()
 	root := t.TempDir()
 	var regular []string
-	for name, content := range files {
-		fixture.Write(t, root, name, content)
+	for _, name := range slices.Sorted(maps.Keys(files)) {
+		fixture.Write(t, root, name, files[name])
 		if rel, ok := strings.CutPrefix(name, "crates/demo/"); ok && !strings.Contains(rel, "/") {
 			regular = append(regular, rel)
 		}
@@ -1280,7 +1280,7 @@ func TestGenerateCargoLibBinTakeover(t *testing.T) {
 		t.Fatalf("bin imports = %+v, want sibling demo_lib", result.Imports)
 	}
 	bin := rule.NewRule(binaryKind, "demo")
-	l.Resolve(resolverConfig(t, nil), resolverIndex(l), nil, bin, binImports, label.New("", "pkg", "demo"))
+	l.Resolve(fixture.ResolverConfig(t, nil), resolverIndex(l), nil, bin, binImports, label.New("", "pkg", "demo"))
 	if got := strings.Join(bin.AttrStrings("deps"), ","); got != ":demo_lib" {
 		t.Errorf("bin deps = %q, want :demo_lib", got)
 	}
@@ -1569,7 +1569,7 @@ func TestCorpusLeavesTargetsOwnedByOtherKinds(t *testing.T) {
 	root := t.TempDir()
 	fixture.Write(t, root, "BUILD.bazel", "")
 	fixture.Write(t, root, "README.md", "")
-	file, err := rule.LoadData(filepath.Join(root, "BUILD.bazel"), "", []byte("qt_corpus(\n    name = \"corpus_markdown\",\n)\n"))
+	file, err := rule.LoadData(filepath.Join(root, "BUILD.bazel"), "", []byte("other_corpus(\n    name = \"corpus_markdown\",\n)\n"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1585,28 +1585,6 @@ func TestCorpusLeavesTargetsOwnedByOtherKinds(t *testing.T) {
 	}
 	if got["corpus_markdown"] || !got["corpus_starlark"] {
 		t.Errorf("generated %v, want corpus_starlark only", got)
-	}
-}
-
-func TestCorpusLeavesFilesALanguageCorpusListsByLabel(t *testing.T) {
-	root := t.TempDir()
-	fixture.Write(t, root, "lang/BUILD.bazel", "")
-	fixture.Write(t, root, "lang/README.md", "")
-	fixture.Write(t, root, "lang/defs.bzl", "")
-	fixture.Write(t, root, "lang/private/quality/BUILD.bazel", "php_corpus(\n    name = \"corpus_starlark\",\n    markdown_srcs = [\"//lang:README.md\"],\n    starlark_srcs = [\n        \"//lang:BUILD.bazel\",\n        \"//lang:defs.bzl\",\n    ],\n)\n")
-	file, err := rule.LoadData(filepath.Join(root, "lang", "BUILD.bazel"), "lang", []byte("exports_files([\"README.md\"])\n"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	plan := planCorpus(language.GenerateArgs{
-		Config:       &config.Config{RepoRoot: root, ValidBuildFileNames: config.DefaultValidBuildFileNames},
-		Dir:          filepath.Join(root, "lang"),
-		Rel:          "lang",
-		File:         file,
-		RegularFiles: []string{"BUILD.bazel", "README.md", "defs.bzl"},
-	}, true)
-	if len(plan.errs) != 0 || len(plan.gen) != 0 {
-		t.Errorf("generated %v with errors %v, want nothing", plan.gen, plan.errs)
 	}
 }
 

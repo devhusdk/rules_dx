@@ -721,20 +721,18 @@ func withoutExcluded(files []string, args language.GenerateArgs) []string {
 }
 
 func ownedByAncestorCrate(c *config.Config, rel string) bool {
-	if c == nil || rel == "" {
+	if c == nil {
 		return false
 	}
-	for dir := path.Dir(rel); ; dir = path.Dir(dir) {
-		if dir == "." {
-			dir = ""
-		}
+	for dir := range common.Parents(rel) {
 		for _, marker := range []string{cargoManifestFile, "src/lib.rs", "src/main.rs"} {
 			if common.IsFile(c, path.Join(dir, marker)) {
 				return true
 			}
 		}
-		if dir == "" || common.HasBuildFile(c, dir) {
+		if common.HasBuildFile(c, dir) {
 			return false
 		}
 	}
+	return false
 }

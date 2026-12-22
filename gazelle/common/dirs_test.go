@@ -191,3 +191,37 @@ func TestWalkDirStops(t *testing.T) {
 		t.Errorf("callback error = %v, want %v", err, boom)
 	}
 }
+
+func TestParentsAndAncestors(t *testing.T) {
+	for rel, want := range map[string][]string{"": nil, "a": {""}, "a/b/c": {"a/b", "a", ""}} {
+		if got := slices.Collect(Parents(rel)); !slices.Equal(got, want) {
+			t.Errorf("Parents(%q) = %q, want %q", rel, got, want)
+		}
+		if got := slices.Collect(Ancestors(rel)); !slices.Equal(got, append([]string{rel}, want...)) {
+			t.Errorf("Ancestors(%q) = %q, want %q and its parents", rel, got, rel)
+		}
+	}
+	for dir := range Ancestors("a/b") {
+		if dir == "a" {
+			break
+		}
+	}
+}
+
+func TestCachedLoadsOncePerRun(t *testing.T) {
+	for name, tc := range map[string]struct {
+		c    *config.Config
+		want int
+	}{"cached": {cachedConfig(t.TempDir()), 2}, "uncached": {&config.Config{}, 3}} {
+		loads := 0
+		for _, key := range []string{"a", "b", "a"} {
+			got := Cached(tc.c, "kind", key, func() string { loads++; return key })
+			if got != key {
+				t.Errorf("%s: Cached(%q) = %q", name, key, got)
+			}
+		}
+		if loads != tc.want {
+			t.Errorf("%s: %d loads, want %d", name, loads, tc.want)
+		}
+	}
+}

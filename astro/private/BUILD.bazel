@@ -1,7 +1,6 @@
 # gazelle:ignore
 load("@bazel_lib//lib:copy_to_bin.bzl", "copy_to_bin")
 load("//core/quality:fixtures.bzl", "real_source_target")
-load("//javascript/private:frameworks.bzl", "dx_framework_jest_files")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
 package(default_visibility = [
@@ -13,7 +12,6 @@ package(default_visibility = [
 exports_files([
     "astro_tool.mjs",
     "defs.bzl",
-    "jest.config.cjs",
     "jest_transform.mjs",
 ])
 
@@ -22,9 +20,9 @@ copy_to_bin(
     srcs = ["astro_tool.mjs"],
 )
 
-dx_framework_jest_files(
-    name = "jest_config",
-    transform = "jest_transform.mjs",
+copy_to_bin(
+    name = "jest_transform",
+    srcs = ["jest_transform.mjs"],
 )
 
 real_source_target(

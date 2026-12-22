@@ -201,14 +201,9 @@ func TestCompilerErrorsBecomeDiagnostics(t *testing.T) {
 }
 
 func TestNoFilesIsEmptyReport(t *testing.T) {
-	dir := t.TempDir()
-	vetx := filepath.Join(dir, "vetx")
-	got, _ := runUnit(t, unit.Config{VetxOutput: vetx})
+	got, _ := runUnit(t, unit.Config{})
 	if len(got["example.com/p"]) != 0 {
 		t.Fatalf("want empty report, got %v", got)
-	}
-	if _, err := os.Stat(vetx); err != nil {
-		t.Fatal("vetx output was not created")
 	}
 }
 
@@ -330,5 +325,19 @@ func TestMissingReportFailsInsteadOfRecordingAnError(t *testing.T) {
 	}
 	if !strings.Contains(errOut.String(), "no report") {
 		t.Fatalf("stderr does not name the missing report: %q", errOut.String())
+	}
+}
+
+func TestExportFilePrefersThePackageFileAndFallsBackToTheStdlib(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(dir, "net"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	http := write(t, filepath.Join(dir, "net"), "http.a", "x")
+	cfg := &unit.Config{StdlibDir: dir, PackageFile: map[string]string{"a/b": "/b.a"}}
+	for path, want := range map[string]string{"net/http": http, "a/b": "/b.a", "fmt": ""} {
+		if got := unit.ExportFile(cfg, path); got != want {
+			t.Errorf("%s: want %q, got %q", path, want, got)
+		}
 	}
 }

@@ -342,16 +342,15 @@ single_version_override(
 )
 
 # floor: equals tested; dev only, the kcov source build links libdw and libelf
-bazel_dep(name = "elfutils", version = "0.195", dev_dependency = True)
+bazel_dep(name = "elfutils", version = "0.195.bcr.1", dev_dependency = True)
 single_version_override(
     module_name = "elfutils",
     patch_strip = 1,
     patches = [
         "//patches/elfutils:musl.patch",
-        "//patches/elfutils:aarch64_config.patch",
         "//patches/elfutils:package_metadata.patch",
     ],
-    version = "0.195",
+    version = "0.195.bcr.1",
 )
 
 # floor: equals tested; dev only, the repository contents cache test reads its source

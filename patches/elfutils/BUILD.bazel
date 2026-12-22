@@ -2,7 +2,6 @@ load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
 exports_files([
-    "aarch64_config.patch",
     "musl.patch",
     "package_metadata.patch",
 ])

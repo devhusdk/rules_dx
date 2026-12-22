@@ -1,7 +1,7 @@
 use dx_adopt::StatusCheck;
 use dx_exec_reports::skipped_targets::unsupported_on;
 use dx_output::FamilyToolsEvent;
-use dx_unsupported::{LANGUAGES, TOOLS, Tool};
+use dx_unsupported::{LANGUAGES, LIMITS, Subject, TOOLS, Tool};
 
 fn unsupported(name: String, detail: String, platforms: &[&str]) -> StatusCheck {
     StatusCheck {
@@ -18,12 +18,17 @@ fn is_selected(tool: &Tool, selected: &[FamilyToolsEvent]) -> bool {
     })
 }
 
+fn subjects() -> impl Iterator<Item = &'static Subject> {
+    let limits = LIMITS.iter().filter(|limit| !limit.platforms.is_empty());
+    LANGUAGES.iter().chain(limits)
+}
+
 pub(crate) fn unsupported_checks(host: &str, selected: &[FamilyToolsEvent]) -> Vec<StatusCheck> {
-    let languages = LANGUAGES.iter().filter_map(|language| {
+    let rules = subjects().filter_map(|subject| {
         Some(unsupported(
-            format!("unsupported.{}", language.name),
-            unsupported_on(language.title, language.reasons, host)?,
-            language.platforms,
+            format!("unsupported.{}", subject.name),
+            unsupported_on(subject.title, subject.reasons, host)?,
+            subject.platforms,
         ))
     });
     let tools = TOOLS
@@ -36,7 +41,7 @@ pub(crate) fn unsupported_checks(host: &str, selected: &[FamilyToolsEvent]) -> V
                 tool.platforms,
             ))
         });
-    languages.chain(tools).collect()
+    rules.chain(tools).collect()
 }
 
 #[cfg(test)]
@@ -51,20 +56,30 @@ mod tests {
     }
 
     #[test]
-    fn every_language_gap_says_why_only_on_its_host() {
-        for language in LANGUAGES {
-            let name = format!("unsupported.{}", language.name);
-            for &(host, reason) in language.reasons {
+    fn every_language_and_rule_gap_says_why_only_on_its_host() {
+        for subject in subjects() {
+            let name = format!("unsupported.{}", subject.name);
+            for &(host, reason) in subject.reasons {
                 let checks = unsupported_checks(host, &[]);
                 let found = check_named(&checks, &name).expect("gap");
                 assert_eq!(found.status, "ok");
                 assert!(found.detail.contains(host), "{}", found.detail);
                 assert!(found.detail.ends_with(reason), "{}", found.detail);
-                for platform in language.platforms {
+                for platform in subject.platforms {
                     assert!(found.hint.contains(platform), "{}", found.hint);
                 }
             }
-            for host in language.platforms {
+            for host in subject.platforms {
+                assert_eq!(check_named(&unsupported_checks(host, &[]), &name), None);
+            }
+        }
+    }
+
+    #[test]
+    fn a_limit_that_is_not_about_the_host_is_not_listed() {
+        for limit in LIMITS.iter().filter(|limit| limit.platforms.is_empty()) {
+            let name = format!("unsupported.{}", limit.name);
+            for &(host, _) in limit.reasons {
                 assert_eq!(check_named(&unsupported_checks(host, &[]), &name), None);
             }
         }

@@ -150,14 +150,14 @@ def library_min_os_error(settings, min_os, target_os):
     current = str(settings[_MIN_OS_SETTINGS[target_os]] or MIN_OS_FLOOR[target_os])
     if not min_os_below(target_os, current, min_os[target_os]):
         return ""
-    return "min_os: the library needs {os} {want}, but builds for {os} {current}: set min_os = {{\"{os}\": \"{want}\"}} on the app, binary or test that uses it".format(
+    return "min_os: the library needs {os} {want}, but builds for {os} {current}: set min_os = {{\"{os}\": \"{want}\"}} on the app, binary or test that uses it, and tag the library manual so that //... skips it".format(
         os = target_os,
         want = min_os[target_os],
         current = current,
     )
 
 def moved_platform_transition(implementation = _no_settings, inputs = [], outputs = [], library = False):
-    """Returns the rule transition of a wrapper holding PLATFORMS_ATTRS: it moves the target to its platform, sets its min_os, or for a library checks it, and applies implementation(settings, attr, platforms)."""
+    """Returns the rule transition of a wrapper holding PLATFORMS_ATTRS: it moves the target to its platform, sets its min_os and applies implementation(settings, attr, platforms). A library that stays on the platform of its consumer checks its min_os instead."""
 
     def _impl(settings, attr, moved):
         current_os = platform_os(settings[_PLATFORMS])
@@ -165,10 +165,10 @@ def moved_platform_transition(implementation = _no_settings, inputs = [], output
             current_os = PLATFORMS[HOST]["os"]
         target_os = platform_os(moved) if moved else current_os
         min_os = getattr(attr, "min_os", {})
-        minimums = min_os_settings(settings, {} if library else min_os, current_os, target_os)
+        minimums = min_os_settings(settings, {} if library and not moved else min_os, current_os, target_os)
         error = library_min_os_error(minimums, min_os, target_os) if library else ""
         if error:
-            fail(error)
+            fail("{}: {}".format(attr.name, error))
         return implementation(settings, attr, moved) | minimums
 
     return platforms_transition(

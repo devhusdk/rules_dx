@@ -214,7 +214,7 @@ def min_os_unit_tests(name, size):
             expect_equal(
                 "a library that needs a newer version fails",
                 library_min_os_error(above, _NEWER, "ios"),
-                'min_os: the library needs ios 99.0, but builds for ios 98.0: set min_os = {"ios": "99.0"} on the app, binary or test that uses it',
+                'min_os: the library needs ios 99.0, but builds for ios 98.0: set min_os = {"ios": "99.0"} on the app, binary or test that uses it, and tag the library manual so that //... skips it',
             ),
             expect_equal("a library compares an unset version as the floor", [library_min_os_error(_UNSET, _NEWER, os) != "" for os in MIN_OS_FLOOR], [True] * len(MIN_OS_FLOOR)),
             expect_equal("a library that runs on the version builds", [library_min_os_error(above, {"ios": version}, "ios") for version in [floor, "98"]], ["", ""]),
@@ -237,12 +237,14 @@ def min_os_analysis_tests(name, size):
     build_app(name = name + "_ios_app_at_floor", deps = below, min_os = {"ios": floor + ".0"}, platforms = ios)
     build_app(name = name + "_ios_app_with_library", deps = [":" + name + "_library"], platforms = ios)
     build_app(name = name + "_newer_ios_app", deps = below, min_os = {"ios": "99.0"}, platforms = ios)
+    build_library(name = name + "_newer_ios_library", deps = below, min_os = {"ios": "99.0"}, platforms = ios)
     build_library(name = name + "_web_library", deps = below, platforms = ["web"])
     build_app(name = name + "_ios_app_with_web", deps = [":" + name + "_web_library"], platforms = ios)
     cases = {
         "host": (["leaf", "library", "app", "app_for_newer_ios"], "none", "unset"),
         "ios": (["ios_library", "ios_app", "ios_app_at_floor", "ios_app_with_library"], "none", floor),
         "newer": (["ios_app", "newer_ios_app"], leaf, floor + ",99.0"),
+        "newer_library": (["newer_ios_app", "newer_ios_library"], "none", "99.0"),
         "web": (["web_library", "ios_app_with_web"], "none", "unset"),
     }
     observations = []

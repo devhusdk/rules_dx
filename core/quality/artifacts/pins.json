@@ -2759,7 +2759,7 @@
       }
     },
     "opa": {
-      "version": "1.22.2",
+      "version": "1.23.3",
       "release_page": "https://github.com/open-policy-agent/opa/releases/tag/v{version}",
       "licenses": [
         {

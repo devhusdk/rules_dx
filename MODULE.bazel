@@ -401,6 +401,7 @@ single_version_override(
     patches = [
         "//patches/gazelle:sdk_path_host_cache_only.patch",
         "//patches/gazelle:package_metadata_license.patch",
+        "//patches/gazelle:read_by_label.patch",
     ],
     version = "0.54.0",
 )

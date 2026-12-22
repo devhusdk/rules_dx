@@ -1,14 +1,28 @@
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
+load(":go_deps_tests.bzl", "local_replace_test", "read_by_label_test")
 
 exports_files(glob(
     ["*.patch"],
     allow_empty = True,
 ))
 
+local_replace_test(
+    name = "local_replace_test",
+    size = "small",
+)
+
+read_by_label_test(
+    name = "read_by_label_test",
+    size = "small",
+)
+
 real_source_target(
     name = "corpus_starlark",
-    starlark_srcs = ["BUILD.bazel"],
+    starlark_srcs = [
+        "BUILD.bazel",
+        "go_deps_tests.bzl",
+    ],
     tags = ["corpus"],
 )
 

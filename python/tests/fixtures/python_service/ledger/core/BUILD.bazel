@@ -7,7 +7,7 @@ load("//core/quality:fixtures.bzl", "real_source_target")
 load("//python:defs.bzl", "python_binary", "python_library", "python_test")
 
 package(default_visibility = [
-    "//python/tests/analysis:__pkg__",
+    "//python/tests/fixtures/analysis:__pkg__",
     "//python/tests/fixtures/python_service:__subpackages__",
 ])
 

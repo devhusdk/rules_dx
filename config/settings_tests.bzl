@@ -13,11 +13,7 @@ _CANONICAL_PREFIX = "@@"
 EXPECTED_OBSERVATIONS = """subject //config:settings_under_test
 field prebuilt=True
 field python_version=3.12
-field workspace={prefix}//.dx:policy
-aspect_field aspect_seen=True
-aspect_field has_subject=True
-aspect_field subject_label=//config:settings_under_test
-aspect_field transitive_count=0""".format(prefix = _CANONICAL_PREFIX)
+field workspace={prefix}//.dx:policy""".format(prefix = _CANONICAL_PREFIX)
 
 def settings_tests(name):
     starlark_test(
@@ -25,17 +21,12 @@ def settings_tests(name):
         mode = "analysis",
         subjects = [":settings_under_test"],
         expected_observations = EXPECTED_OBSERVATIONS,
-        ignored_observations = ["aspect_field field_count="],
     )
 
 EXEC_EXPECTED_OBSERVATIONS = """subject //config:exec_settings_under_test
 field exec_prebuilt=False
 field exec_python_version=3.12
-field exec_workspace={prefix}//config:default_workspace_policy
-aspect_field aspect_seen=True
-aspect_field has_subject=True
-aspect_field subject_label=//config:exec_settings_under_test
-aspect_field transitive_count=0""".format(prefix = _CANONICAL_PREFIX)
+field exec_workspace={prefix}//config:default_workspace_policy""".format(prefix = _CANONICAL_PREFIX)
 
 def exec_settings_tests(name):
     starlark_test(
@@ -43,7 +34,6 @@ def exec_settings_tests(name):
         mode = "analysis",
         subjects = [":exec_settings_under_test"],
         expected_observations = EXEC_EXPECTED_OBSERVATIONS,
-        ignored_observations = ["aspect_field field_count="],
     )
 
 def tool_flag_scope_tests(name):
@@ -90,10 +80,6 @@ def _expected_workspace_observations():
     lines = ["subject //config:workspace_policy_under_test"]
     lines += ["field %s=%s" % (key, fields[key]) for key in sorted(fields.keys())]
     lines += [
-        "aspect_field aspect_seen=True",
-        "aspect_field has_subject=True",
-        "aspect_field subject_label=//config:workspace_policy_under_test",
-        "aspect_field transitive_count=0",
     ]
     return "\n".join(lines)
 
@@ -103,7 +89,6 @@ def workspace_policy_tests(name):
         mode = "analysis",
         subjects = [":workspace_policy_under_test"],
         expected_observations = _expected_workspace_observations(),
-        ignored_observations = ["aspect_field field_count="],
     )
 
 def config_flag_tests(name):

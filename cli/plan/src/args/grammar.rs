@@ -1103,6 +1103,7 @@ command_args! {
         here: HereFlag,
     };
     Lock => 26, NoScopeTail, { output: OutputFlag, check: CheckFlag, };
+    Explain => 27, NoPassthroughTail, {};
 }
 
 fn report_request(raw: &str) -> Result<ReportRequest, dx_error::DxError> {

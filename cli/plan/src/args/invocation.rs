@@ -769,7 +769,6 @@ mod tests {
     use super::*;
     use crate::args;
     use crate::args::COVERAGE_EXCLUDED_TAGS;
-    use crate::args::TagFilter;
     use std::fs;
     use std::path::PathBuf;
 
@@ -964,28 +963,26 @@ mod tests {
         assert_eq!(coverage.targets, ["//..."]);
         assert_eq!(coverage.reports, check.reports);
         assert_eq!(
-            coverage.bazel_options.last().map(String::as_str),
-            Some("--allow_analysis_cache_discard")
+            coverage.bazel_options,
+            [
+                format!(
+                    "--test_tag_filters=-audit,-{}",
+                    COVERAGE_EXCLUDED_TAGS.join(",-")
+                ),
+                "--allow_analysis_cache_discard".to_owned(),
+            ]
         );
         let test = request.test.expect("test phase");
         assert_eq!(test.command, Command::Test);
         assert_eq!(test.targets, ["//..."]);
         assert_eq!(test.reports, []);
-        let tags = |options: &[String]| TagFilter::from_options(options);
-        for excluded in COVERAGE_EXCLUDED_TAGS {
-            let carrying = vec![excluded.to_owned()];
-            assert!(tags(&test.bazel_options).admits(&carrying), "{excluded}");
-            assert!(
-                !tags(&coverage.bazel_options).admits(&carrying),
-                "{excluded}"
-            );
-        }
-        let plain = vec!["small".to_owned()];
-        assert!(!tags(&test.bazel_options).admits(&plain));
-        assert!(tags(&coverage.bazel_options).admits(&plain));
-        let audit = vec!["audit".to_owned(), "no-coverage".to_owned()];
-        assert!(!tags(&test.bazel_options).admits(&audit));
-        assert!(!tags(&coverage.bazel_options).admits(&audit));
+        assert_eq!(
+            test.bazel_options,
+            [format!(
+                "--test_tag_filters={},-audit",
+                COVERAGE_EXCLUDED_TAGS.join(",")
+            )]
+        );
     }
 
     #[test]

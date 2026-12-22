@@ -6,15 +6,12 @@ load("@dx_crates//modules_tests:data.bzl", "all_crate_deps")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
-load(":consumer_deps.bzl", "consumer_deps_json")
 load(":versions_rs.bzl", "versions_rs")
 load(":versions_tests.bzl", "versions_contract_tests")
 
 package(default_visibility = ["//:__subpackages__"])
 
 versions_contract_tests(name = "versions_contract")
-
-consumer_deps_json(name = "consumer_deps_json")
 
 versions_rs(name = "versions_rs")
 
@@ -42,9 +39,9 @@ rust_test(
     crate_name = "consumer_deps_test",
     crate_root = "consumer_deps_test.rs",
     data = [
-        ":consumer_deps_json",
         "//:MODULE.bazel",
         "//:MODULE.bazel.lock",
+        "//dotnet/private/deps:paket.lock",
         "//go/private/deps:go.sum",
         "//tools/testing/hermetic:module_fragments",
     ],
@@ -388,7 +385,6 @@ real_source_target(
     name = "corpus_starlark",
     starlark_srcs = [
         "BUILD.bazel",
-        "consumer_deps.bzl",
         "cuda.bzl",
         "langs.bzl",
         "lock_registry.bzl",

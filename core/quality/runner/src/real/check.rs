@@ -1,9 +1,8 @@
-use quality_adapter::parsers::cue::parse_cue_vet;
-use quality_adapter::parsers::pkl::parse_pkl_eval;
 use quality_adapter::parsers::terraform_validate::{
     parse_terraform_init, parse_terraform_validate,
 };
 use quality_finding::common::FileFinding;
+use quality_parse::{cue_module_root, cue_module_roots};
 use quality_preflight::terraform_preflight::MODE_INIT;
 use std::path::{Path, PathBuf};
 
@@ -11,9 +10,10 @@ use quality_commands::commands;
 
 use super::{
     ChildOutput, Invocation, RealBackend, RealTool, RunnerError, Scratch, StagedScratch,
-    TERRAFORM_EMPTY_MIRROR_REL, TERRAFORM_PLUGIN_DIRS_ENV, ZANUDA_SHIPPED, config_lines,
-    dependency_failure, execution, parse_staged, parsed, spawn_argv,
+    TERRAFORM_EMPTY_MIRROR_REL, TERRAFORM_PLUGIN_DIRS_ENV, ZANUDA_SHIPPED, config_lines, execution,
+    owned_findings, parse_known, parse_staged, parsed, spawn_argv,
 };
+use alloc::collections::BTreeMap;
 
 pub(super) const TOOL_DEFS: &[&ToolDef] = &[
     &super::bicep::TOOL,
@@ -43,78 +43,34 @@ pub(super) struct ToolDef {
 impl RealBackend {
     pub(super) fn check_cue_vet(
         &self,
-        tool_id: &str,
-        tool: &RealTool,
-        staged: &StagedScratch,
+        call: &CheckCall<'_>,
     ) -> Result<Vec<FileFinding>, RunnerError> {
-        use alloc::collections;
         use std::fs;
-        let scratch = &staged.scratch;
+        let staged = call.staged;
         let modules = cue_module_roots(
             staged
                 .pairs
                 .iter()
-                .chain(staged.resolve_pairs.iter())
+                .chain(&staged.resolve_pairs)
                 .map(|row| row.0.as_str()),
         );
-        let mut groups: collections::BTreeSet<(String, String, String)> =
-            collections::BTreeSet::new();
-        for row in &staged.pairs {
-            let ws = &row.0;
-            let absolute = &row.1;
-            if cue_module_file(ws) {
-                continue;
-            }
-            let text = fs::read_to_string(absolute)
-                .map_err(|err| execution(tool_id, format!("read {ws}: {err}")))?;
-            let _unused = groups.insert(cue_vet_group(&modules, ws, &text));
+        let mut groups: BTreeMap<_, Vec<_>> = BTreeMap::new();
+        for row in staged.pairs.iter().filter(|row| !cue_module_file(&row.0)) {
+            let text = fs::read_to_string(&row.1)
+                .map_err(|err| execution(call.tool_id, format!("read {}: {err}", row.0)))?;
+            groups
+                .entry(cue_vet_group(&modules, &row.0, &text))
+                .or_default()
+                .push(row);
         }
-        let owned_paths: Vec<String> = staged
-            .pairs
-            .iter()
-            .map(|row| row.1.to_string_lossy().into_owned())
-            .collect();
-        let owned: Vec<&str> = owned_paths.iter().map(String::as_str).collect();
-        let mut known_paths: Vec<String> = owned.iter().map(|path| (*path).to_owned()).collect();
-        for row in &staged.resolve_pairs {
-            let absolute = &row.1;
-            let text = absolute.to_string_lossy().into_owned();
-            if !known_paths.contains(&text) {
-                known_paths.push(text);
-            }
-        }
-        let known: Vec<&str> = known_paths.iter().map(String::as_str).collect();
-        let mut findings = Vec::new();
-        let mut reported = Vec::new();
-        for row in &groups {
-            let root = &row.0;
-            let dir = &row.1;
-            let package = &row.2;
+        let mut found = Vec::new();
+        for ((root, dir, package), members) in &groups {
             let target = PathBuf::from(cue_vet_spec(root, dir, package));
-            let invocation = commands::cue_vet(&tool.binary, &[target.as_path()], root);
-            let out = self.run(tool_id, tool, &invocation, scratch)?;
-            let cwd = scratch.root().join(root);
-            let found = parsed(
-                tool_id,
-                parse_cue_vet(&out.stdout, &out.stderr, out.code, &owned, &known, &cwd),
-            )?;
-            for item in found {
-                if owned.contains(&item.file.as_str()) {
-                    findings.push(item);
-                } else {
-                    reported.push(item.file);
-                }
-            }
+            let invocation = commands::cue_vet(&call.tool.binary, &[target.as_path()], root);
+            let out = self.run(call.tool_id, call.tool, &invocation, &staged.scratch)?;
+            found.extend(parse_known(call, "cue_vet", out, members)?);
         }
-        if findings.is_empty() && !reported.is_empty() {
-            return Err(dependency_failure(
-                tool_id,
-                "cue vet failed in dependencies before the owned files were checked",
-                &staged.resolve_pairs,
-                &reported,
-            ));
-        }
-        Ok(findings)
+        owned_findings(call, found)
     }
 
     pub(super) fn check_files<B, P>(
@@ -186,70 +142,38 @@ impl RealBackend {
 
     pub(super) fn check_pkl_eval(
         &self,
-        tool_id: &str,
-        tool: &RealTool,
-        staged: &StagedScratch,
+        call: &CheckCall<'_>,
     ) -> Result<Vec<FileFinding>, RunnerError> {
         use std::fs;
-        let scratch = &staged.scratch;
-        let owned_paths: Vec<String> = staged
-            .pairs
-            .iter()
-            .map(|row| row.1.to_string_lossy().into_owned())
-            .collect();
-        let owned: Vec<&str> = owned_paths.iter().map(String::as_str).collect();
-        let mut known_paths: Vec<String> = owned.iter().map(|path| (*path).to_owned()).collect();
-        for row in &staged.resolve_pairs {
-            let absolute = &row.1;
-            let text = absolute.to_string_lossy().into_owned();
-            if !known_paths.contains(&text) {
-                known_paths.push(text);
-            }
+        let scratch = &call.staged.scratch;
+        let mut found = Vec::new();
+        for row in &call.staged.pairs {
+            let text = fs::read_to_string(&row.1)
+                .map_err(|err| execution(call.tool_id, format!("read {}: {err}", row.0)))?;
+            let invocation = commands::pkl_eval(
+                &call.tool.binary,
+                &row.1,
+                scratch.root(),
+                pkl_load_only(&text),
+            );
+            let out = self.run(call.tool_id, call.tool, &invocation, scratch)?;
+            found.extend(parse_known(call, "pkl_eval", out, &[row])?);
         }
-        let known: Vec<&str> = known_paths.iter().map(String::as_str).collect();
-        let mut findings: Vec<FileFinding> = Vec::new();
-        let mut reported = Vec::new();
-        for row in &staged.pairs {
-            let ws = &row.0;
-            let absolute = &row.1;
-            let text = fs::read_to_string(absolute)
-                .map_err(|err| execution(tool_id, format!("read {ws}: {err}")))?;
-            let load_only = pkl_load_only(&text);
-            let invocation = commands::pkl_eval(&tool.binary, absolute, scratch.root(), load_only);
-            let out = self.run(tool_id, tool, &invocation, scratch)?;
-            let found = parsed(
-                tool_id,
-                parse_pkl_eval(&out.stdout, &out.stderr, out.code, &known),
-            )?;
-            for item in found {
-                if owned.contains(&item.file.as_str()) {
-                    if !findings.contains(&item) {
-                        findings.push(item);
-                    }
-                } else {
-                    reported.push(item.file);
-                }
-            }
-        }
-        if findings.is_empty() && !reported.is_empty() {
-            return Err(dependency_failure(
-                tool_id,
-                "pkl eval failed in dependencies before the owned files were checked",
-                &staged.resolve_pairs,
-                &reported,
-            ));
-        }
-        Ok(findings)
+        owned_findings(call, found)
     }
 
     pub(super) fn check_terraform_validate(
         &self,
-        tool_id: &str,
-        tool: &RealTool,
-        staged: &StagedScratch,
+        call: &CheckCall<'_>,
     ) -> Result<Vec<FileFinding>, RunnerError> {
         use std::env;
         use std::fs;
+        let CheckCall {
+            staged,
+            tool,
+            tool_id,
+            ..
+        } = *call;
         let scratch = &staged.scratch;
         let cwd =
             env::current_dir().map_err(|err| execution(tool_id, format!("current dir: {err}")))?;
@@ -285,7 +209,6 @@ impl RealBackend {
             .cloned()
             .collect();
         let mut findings: Vec<FileFinding> = Vec::new();
-        let mut reported = Vec::new();
         for (dir, members) in group_by_parent(scratch.root(), &sources) {
             let abs_dir = if dir == "." {
                 scratch.root().to_path_buf()
@@ -311,11 +234,7 @@ impl RealBackend {
                 first,
             );
             if !refused.is_empty() {
-                for item in refused {
-                    if !findings.contains(&item) {
-                        findings.push(item);
-                    }
-                }
+                findings.extend(refused);
                 continue;
             }
             let init = commands::terraform_init(&tool.binary, &abs_dir, &mirror_refs);
@@ -332,25 +251,9 @@ impl RealBackend {
                     parse_terraform_validate(&validated.stdout, validated.code, &abs_dir, &known),
                 )?;
             }
-            for item in found {
-                if owned.contains(&item.file) {
-                    if !findings.contains(&item) {
-                        findings.push(item);
-                    }
-                } else {
-                    reported.push(item.file);
-                }
-            }
+            findings.extend(found);
         }
-        if findings.is_empty() && !reported.is_empty() {
-            return Err(dependency_failure(
-                tool_id,
-                "terraform reported errors in dependencies before the owned files were checked",
-                &staged.resolve_pairs,
-                &reported,
-            ));
-        }
-        Ok(findings)
+        owned_findings(call, findings)
     }
 
     pub(super) fn check_zanuda(
@@ -440,7 +343,7 @@ impl RealBackend {
     }
 }
 
-pub(super) type DirGroups = alloc::collections::BTreeMap<String, Vec<(String, String, String)>>;
+pub(super) type DirGroups = BTreeMap<String, Vec<(String, String, String)>>;
 
 pub(super) fn all_tool_defs() -> impl Iterator<Item = &'static ToolDef> {
     TOOL_DEFS
@@ -515,31 +418,13 @@ pub(super) fn group_by_parent(root: &Path, pairs: &[(String, PathBuf)]) -> DirGr
     groups
 }
 
-pub(super) fn cue_module_roots<'name>(names: impl Iterator<Item = &'name str>) -> Vec<String> {
-    names
-        .filter_map(|ws| {
-            if ws == "cue.mod/module.cue" {
-                Some(String::new())
-            } else {
-                ws.strip_suffix("/cue.mod/module.cue").map(str::to_owned)
-            }
-        })
-        .collect()
-}
-
 pub(super) fn cue_module_file(ws: &str) -> bool {
     ws.starts_with("cue.mod/") || ws.contains("/cue.mod/")
 }
 
 pub(super) fn cue_vet_group(modules: &[String], ws: &str, text: &str) -> (String, String, String) {
     let dir = ws.rsplit_once('/').map_or("", |(dir, _)| dir).to_owned();
-    let root = modules
-        .iter()
-        .filter(|root| root.is_empty() || dir == **root || dir.starts_with(&format!("{root}/")))
-        .max_by_key(|root| root.len())
-        .cloned()
-        .unwrap_or_else(|| dir.clone());
-    (root, dir, cue_package_clause(text))
+    (cue_module_root(modules, ws), dir, cue_package_clause(text))
 }
 
 pub(super) fn cue_vet_spec(root: &str, dir: &str, package: &str) -> String {

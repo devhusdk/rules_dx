@@ -148,6 +148,16 @@ pub(super) fn run(args: Vec<String>, code: i32, stderr: Vec<u8>) -> Run {
     }
 }
 
+pub(super) fn step_run(planned: &Plan, step: usize, code: i32) -> Run {
+    let stage = &planned.stages[0];
+    let check = &stage.checks[step];
+    Run {
+        batch: check.files.clone().unwrap_or_else(|| stage.files.clone()),
+        step: u64::try_from(step).unwrap(),
+        ..run(check.command.argv[1..].to_vec(), code, Vec::new())
+    }
+}
+
 pub(super) fn capture(runs: Vec<Run>) -> Capture {
     Capture {
         runs,

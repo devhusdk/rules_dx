@@ -1,7 +1,6 @@
 use alloc::collections::BTreeSet;
 use quality_adapter::parsers::bicep::bicep_build_compile_error;
 use quality_adapter::parsers::container_structure_test::parse_container_structure_test;
-use quality_adapter::parsers::opa::parse_opa_check;
 use quality_adapter::parsers::trivy_config::{Reported, parse_trivy_report, parse_trivy_source};
 use quality_adapter::parsers::trivy_image_config::parse_trivy_image_config;
 use quality_commands::commands;
@@ -15,8 +14,8 @@ use super::helm::rendered_message;
 use super::split::SplitCheck;
 use super::{
     Path, PathBuf, RealBackend, RealTool, RunnerError, Scratch, config_lines, deadnix_reports,
-    dependency_failure, execution, lines_of, lychee_online, parse_child, parse_child_in, parsed,
-    yamlfmt_document_start,
+    execution, lines_of, lychee_online, owned_findings, parse_child, parse_child_in, parse_known,
+    parsed, yamlfmt_document_start,
 };
 
 pub(super) const TOOLS: &[ToolDef] = &[
@@ -30,7 +29,7 @@ pub(super) const TOOLS: &[ToolDef] = &[
             let strs: Vec<&str> = names.iter().map(String::as_str).collect();
             let cwd_rel = RealBackend::cwd_rel(call.tool_id, call.tool.config_rel.as_deref());
             if call.capability == "typecheck" {
-                return backend.check_cue_vet(call.tool_id, call.tool, call.staged);
+                return backend.check_cue_vet(call);
             }
             let invocation = commands::cue_check(&tool.binary, &refs);
             let out = backend.run(tool_id, tool, &invocation, scratch)?;
@@ -73,8 +72,7 @@ pub(super) const TOOLS: &[ToolDef] = &[
             let pairs = &call.staged.pairs;
             let resolve_pairs = &call.staged.resolve_pairs;
             let scratch = &call.staged.scratch;
-            let (refs, names) = super::single_run::paths(call);
-            let strs: Vec<&str> = names.iter().map(String::as_str).collect();
+            let (refs, _) = super::single_run::paths(call);
             if capability == "format" {
                 let mut findings = Vec::new();
                 for pair in pairs {
@@ -110,26 +108,8 @@ pub(super) const TOOLS: &[ToolDef] = &[
                 }
                 let invocation = commands::opa_check(&tool.binary, &all);
                 let out = backend.run(tool_id, tool, &invocation, scratch)?;
-                let owned_known: Vec<String> = all
-                    .iter()
-                    .map(|path| path.to_string_lossy().into_owned())
-                    .collect();
-                let known: Vec<&str> = owned_known.iter().map(String::as_str).collect();
-                let mut findings = parsed(
-                    tool_id,
-                    parse_opa_check(&out.stdout, &out.stderr, out.code, &known),
-                )?;
-                let reported: Vec<String> = findings.iter().map(|item| item.file.clone()).collect();
-                findings.retain(|found| strs.contains(&found.file.as_str()));
-                if findings.is_empty() && !reported.is_empty() {
-                    return Err(dependency_failure(
-                        tool_id,
-                        "opa check failed in dependencies before the owned files were type checked",
-                        resolve_pairs,
-                        &reported,
-                    ));
-                }
-                Ok(findings)
+                let checked: Vec<_> = pairs.iter().collect();
+                owned_findings(call, parse_known(call, "opa_check", out, &checked)?)
             }
         },
     },
@@ -142,7 +122,7 @@ pub(super) const TOOLS: &[ToolDef] = &[
             let (refs, names) = super::single_run::paths(call);
             let strs: Vec<&str> = names.iter().map(String::as_str).collect();
             if call.capability == "typecheck" {
-                return backend.check_pkl_eval(call.tool_id, call.tool, call.staged);
+                return backend.check_pkl_eval(call);
             }
             let invocation = commands::pkl_check(&tool.binary, &refs);
             let out = backend.run(tool_id, tool, &invocation, scratch)?;
@@ -196,7 +176,7 @@ pub(super) const TOOLS: &[ToolDef] = &[
             let strs: Vec<&str> = names.iter().map(String::as_str).collect();
             let cwd_rel = RealBackend::cwd_rel(call.tool_id, call.tool.config_rel.as_deref());
             if call.capability == "typecheck" {
-                return backend.check_terraform_validate(call.tool_id, call.tool, call.staged);
+                return backend.check_terraform_validate(call);
             }
             let invocation = commands::terraform_check(&tool.binary, &refs);
             let out = backend.run(tool_id, tool, &invocation, scratch)?;

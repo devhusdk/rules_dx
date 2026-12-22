@@ -1,6 +1,5 @@
 use super::check::{
-    cue_module_file, cue_module_roots, cue_vet_group, cue_vet_spec, group_by_parent, pkl_load_only,
-    terraform_mirrors,
+    cue_module_file, cue_vet_group, cue_vet_spec, group_by_parent, pkl_load_only, terraform_mirrors,
 };
 use super::config_tools::{
     ARM_DIR_REL, DOCKER_ARCHIVE_REL, OCI_LAYOUT_DIR_REL, helm_chart_root, preflight_binary,
@@ -13,11 +12,12 @@ use super::staging::qml_import_roots_of_texts;
 use super::tool_env::Made;
 use super::{Invocation, PKL_LSP_HOME_REL, RealBackend, RealTool, RunnerError, execution};
 use crate::FileInput;
-use alloc::collections::BTreeSet;
+use alloc::collections::{BTreeMap, BTreeSet};
 use core::str::from_utf8;
 use quality_commands::commands;
 use quality_commands::launch::ResolvedTool;
 use quality_exec_schema::schema::{EXECROOT, Rendered, SCRATCH, SCRATCH_JSON, StdoutTo};
+use quality_parse::cue_module_roots;
 use quality_preflight::api_spec_preflight;
 use quality_preflight::terraform_preflight;
 use serde_json::Value;
@@ -310,7 +310,7 @@ pub(super) fn plan(
         "thrift" => thrift_steps(input, files, root, &mut made)?,
         "trivy_image_config" => trivy_steps(input, files, root, &mut made)?,
         "container_structure_test" => structure_test_steps(input, files, root, &mut made)?,
-        "cue" => cue_steps(input, files, around)?,
+        "cue" => return cue(input, files, around),
         "opa" => vec![opa_check_step(input, files, around.resolves)],
         "pkl" => pkl_steps(input, files, around.sources)?,
         "taplo" => taplo_steps(input, files, around.sources)?,
@@ -383,7 +383,9 @@ pub(super) fn plan(
         }
     };
     let checked = match tool_id {
-        "capnp" | "flatc" | "thrift" => files.iter().map(|name| Some(vec![name.clone()])).collect(),
+        "capnp" | "flatc" | "pkl" | "thrift" => {
+            files.iter().map(|name| Some(vec![name.clone()])).collect()
+        }
         "regal" => vec![Some(files.to_vec())],
         _ => Vec::new(),
     };
@@ -905,30 +907,38 @@ fn opa_check_step(input: &CheckInput<'_>, files: &[String], resolves: &[String])
     commands::opa_check(&input.tool.binary, &refs)
 }
 
-fn cue_steps(
+fn cue(
     input: &CheckInput<'_>,
     files: &[String],
     around: &Surroundings<'_>,
-) -> Result<Vec<Invocation>, RunnerError> {
+) -> Result<Explicit, RunnerError> {
     const TOOL: &str = "cue";
     let modules = cue_module_roots(
         files
             .iter()
-            .map(String::as_str)
-            .chain(around.resolves.iter().map(String::as_str)),
+            .chain(around.resolves)
+            .chain(around.siblings)
+            .map(String::as_str),
     );
-    let mut groups = BTreeSet::new();
+    let mut groups: BTreeMap<_, Vec<String>> = BTreeMap::new();
     for name in files.iter().filter(|name| !cue_module_file(name)) {
         let bytes = source(TOOL, name, around.sources)?;
-        let _unused = groups.insert(cue_vet_group(&modules, name, &text(TOOL, name, bytes)?));
+        groups
+            .entry(cue_vet_group(&modules, name, &text(TOOL, name, bytes)?))
+            .or_default()
+            .push(name.clone());
     }
-    Ok(groups
-        .iter()
-        .map(|entry| {
-            let target = cue_vet_spec(&entry.0, &entry.1, &entry.2);
-            commands::cue_vet(&input.tool.binary, &[Path::new(&target)], &entry.0)
-        })
-        .collect())
+    let mut explicit = Explicit::default();
+    for ((root, dir, package), members) in groups {
+        let target = cue_vet_spec(&root, &dir, &package);
+        explicit.invocations.push(commands::cue_vet(
+            &input.tool.binary,
+            &[Path::new(&target)],
+            &root,
+        ));
+        explicit.checked.push(Some(members));
+    }
+    Ok(explicit)
 }
 
 fn pkl_steps(

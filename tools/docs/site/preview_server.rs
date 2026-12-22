@@ -50,7 +50,6 @@ pub(crate) fn search_query(browser: &mut Browser, term: &str) {
         wait_for(
             browser,
             "return document.querySelectorAll('#mdbook-searchresults li').length > 0",
-            30
         )
         .unwrap_or_else(|error| panic!("poll the search results: {error}")),
         "searching for {term:?} returned no result"

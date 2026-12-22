@@ -4,7 +4,7 @@ Upstream: bazel-contrib/rules_cuda#568, bazel-contrib/rules_cuda#567
 @@ -1,9 +1,10 @@
  """Entry point for extensions used by bzlmod."""
  
- load("//cuda:platform_alias_extension.bzl", "platform_alias_repo")
+ load("//cuda:platform_alias_extension.bzl", "platform_alias_repo", "version_alias_repo")
 +load("//cuda/private:component.bzl", "cuda_component")
  load("//cuda/private:platforms.bzl", "SUPPORTED_PLATFORMS")
  load("//cuda/private:redist_json_helper.bzl", "redist_json_helper")

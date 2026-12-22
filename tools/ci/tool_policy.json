@@ -84,7 +84,6 @@
       "sources/google_java_format",
       "sources/ktfmt",
       "sources/pkl_lsp",
-      "sources/pmd",
       "sources/spotbugs",
       "sources/tree_sitter",
       "sources/tree_sitter_pkl",

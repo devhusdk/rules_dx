@@ -23,15 +23,18 @@ def _ruby_impl(module_ctx):
     toolchains = []
     for mod in module_ctx.modules:
         for tag in mod.tags.lock:
-            (direct_dev if module_ctx.is_dev_dependency(tag) else direct).append(ruby_gems_repos(module_ctx, tag, _GEMFILE))
+            hub = ruby_gems_repos(module_ctx, tag, _GEMFILE)
+            if mod.is_root:
+                (direct_dev if module_ctx.is_dev_dependency(tag) else direct).append(hub)
         for toolchain in mod.tags.toolchain:
             if toolchain.name in toolchains:
                 continue
             if not mod.is_root and toolchain.name != "ruby":
                 fail("ruby.toolchain: only the root module may name the toolchain, got " + toolchain.name)
             toolchains.append(toolchain.name)
-            names = [toolchain.name, "dx_%s_toolchains" % toolchain.name]
-            (direct_dev if module_ctx.is_dev_dependency(toolchain) else direct).extend(names)
+            if mod.is_root:
+                names = [toolchain.name, "dx_%s_toolchains" % toolchain.name]
+                (direct_dev if module_ctx.is_dev_dependency(toolchain) else direct).extend(names)
     ruby_seven_zip(name = "dx_ruby_seven_zip")
     for name in toolchains:
         rb_register_toolchains(

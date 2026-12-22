@@ -23,10 +23,12 @@ def dx_infer_main(kind, name, main, srcs, candidates, srcs_only = False):
 def _external(label):
     return type(label) != "string" or label.startswith("@") or label.startswith("//")
 
+def _without_colon(label):
+    return label.removeprefix(":") if type(label) == "string" else label
+
 def dx_entry_quality_srcs(main, srcs, extra = None):
     """Returns the sources an executable owns: main, then srcs, then extra, once each."""
-    owned = []
+    owned = {}
     for src in ([main] if main != None and not _external(main) else []) + list(srcs or []) + list(extra or []):
-        if src not in owned:
-            owned.append(src)
-    return owned
+        owned.setdefault(_without_colon(src), src)
+    return owned.values()

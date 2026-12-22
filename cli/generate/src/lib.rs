@@ -18,6 +18,8 @@ use dx_path::state;
 
 use crate::tools_gen::{TOOL_CONFIGS, ToolConfig};
 
+pub type ShippedConfigs<'configs> = &'configs [(&'configs str, &'configs str)];
+
 pub const POLICY_LABEL: &str = "//.dx:policy";
 
 const CLIPPY_FILES: [&str; 2] = [".clippy.toml", "clippy.toml"];
@@ -155,6 +157,8 @@ pub enum GenerateError {
         build: String,
         source: dx_merge::Error,
     },
+    #[error("no shipped config `{path}`")]
+    MissingConfig { path: String },
     #[error(
         "{build} exports `{file}` with visibility [{visibility}], which //.dx cannot see; \
          add \"//.dx:__pkg__\" to that visibility"
@@ -180,11 +184,29 @@ pub enum GenerateError {
     Selection(#[from] SelectionProblem),
 }
 
-struct Tool {
+struct Tool<'configs> {
     config: &'static ToolConfig,
+    shipped: &'configs str,
 }
 
-impl Tool {
+impl<'configs> Tool<'configs> {
+    fn new(
+        config: &'static ToolConfig,
+        configs: ShippedConfigs<'configs>,
+    ) -> Result<Self, GenerateError> {
+        let shipped = match config.shipped {
+            "" => "",
+            path => configs
+                .iter()
+                .find(|entry| entry.0 == path)
+                .map(|entry| entry.1)
+                .ok_or_else(|| GenerateError::MissingConfig {
+                    path: path.to_owned(),
+                })?,
+        };
+        Ok(Self { config, shipped })
+    }
+
     fn root_file<'input>(&self, root_files: &'input BTreeSet<String>) -> Option<&'input str> {
         root_file(self.config, root_files)
     }
@@ -291,7 +313,10 @@ pub fn bound_configs(
 }
 
 #[inline]
-pub fn render(inputs: &Inputs) -> Result<BTreeMap<String, Vec<u8>>, GenerateError> {
+pub fn render(
+    inputs: &Inputs,
+    configs: ShippedConfigs<'_>,
+) -> Result<BTreeMap<String, Vec<u8>>, GenerateError> {
     let selection = dx_config::effective(inputs.config.as_ref())?;
     let detected = with_named(inputs.config.as_ref(), &inputs.families);
     let selected = selected_tools(&selection, &detected);
@@ -304,20 +329,20 @@ pub fn render(inputs: &Inputs) -> Result<BTreeMap<String, Vec<u8>>, GenerateErro
         })
         .map(|(id, family)| (id.as_str(), family))
         .collect();
-    let mut tools: Vec<Tool> = TOOL_CONFIGS
+    let mut tools: Vec<Tool<'_>> = TOOL_CONFIGS
         .iter()
         .filter(|config| selected.contains(config.id))
-        .map(|config| Tool { config })
-        .collect();
+        .map(|config| Tool::new(config, configs))
+        .collect::<Result<_, _>>()?;
     tools.sort_by_key(|tool| tool.config.id);
 
     let mut out = BTreeMap::new();
     for tool in &tools {
         if let Some(base) = base_path(tool.config) {
-            let _unused2 = out.insert(base, tool.config.shipped.as_bytes().to_vec());
+            let _unused2 = out.insert(base, tool.shipped.as_bytes().to_vec());
         }
     }
-    let bound: Vec<(&Tool, &str)> = tools
+    let bound: Vec<(&Tool<'_>, &str)> = tools
         .iter()
         .filter(|tool| !tool.config.suffixes.is_empty())
         .filter_map(|tool| Some((tool, tool.root_file(&inputs.root_files)?)))
@@ -396,7 +421,7 @@ fn dx_build(
     repo: &str,
     families: &BTreeMap<&str, &dx_config::FamilySelection>,
     disabled: &BTreeSet<String>,
-    bound: &[(&Tool, &str)],
+    bound: &[(&Tool<'_>, &str)],
     referenced: &BTreeMap<&str, Vec<String>>,
 ) -> String {
     let mut text = String::from(
@@ -482,10 +507,10 @@ fn dx_build(
 
 fn bazelrc(
     repo: &str,
-    tools: &[Tool],
+    tools: &[Tool<'_>],
     selected: &BTreeSet<&str>,
     detected: &BTreeSet<String>,
-    bound: &[(&Tool, &str)],
+    bound: &[(&Tool<'_>, &str)],
     clippy_toml: Option<&str>,
 ) -> String {
     let mut text = dx_preset::render_with(repo, Some(true));
@@ -521,7 +546,6 @@ fn bazelrc(
     for tool in tools.iter().filter(|tool| tool.config.kind == "flags") {
         writeln!(text, "\n# The {} config.", tool.config.id).unwrap_or_default();
         let lines = tool
-            .config
             .shipped
             .lines()
             .map(str::trim)

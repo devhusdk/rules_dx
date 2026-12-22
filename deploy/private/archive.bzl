@@ -5,8 +5,8 @@ load("//core:platform_key.bzl", "SHARED_LIBRARY_SUFFIXES")
 load("//core:resources.bzl", "dx_check_resources")
 load("//core:rlocation.bzl", "rlocation_path")
 load("//core/testing:providers.bzl", "display_label")
-load(":config.bzl", "DEPLOY_TOOL", "deploy_attrs", "deploy_config", "deployment_budget")
-load(":deployment.bzl", "deployment")
+load(":config.bzl", "deploy_attrs", "deploy_config")
+load(":deployment.bzl", "tool_deployment")
 load(":native_runtime.bzl", "NativeRuntimeInfo")
 load(":validate_archive.bzl", "consumer_identity_error")
 load(":validate_resources.bzl", "resource_path_error")
@@ -135,28 +135,27 @@ def archive_deploy(name, app, build_mode = "release", size_budget = None, sbom =
         **attrs
     )
 
-    config_target = name + "_config"
     _archive_config(
-        name = config_target,
+        name = name + "_config",
         app_name = ":" + app_name_target,
         checksum = ":" + checksum_target,
         tarball = ":" + archive_target,
         **attrs
     )
 
-    deployment(
+    tool_deployment(
         name = name,
-        sbom = sbom,
         app = app,
         data = [
             ":" + app_name_target,
             ":" + archive_target,
             ":" + checksum_target,
         ],
-        config = ":" + config_target,
-        deploy = DEPLOY_TOOL,
+        artifacts = [":" + archive_target],
+        attrs = attrs,
         build_mode = build_mode,
-        **(deployment_budget(name, size_budget, [":" + archive_target]) | attrs)
+        sbom = sbom,
+        size_budget = size_budget,
     )
 
 def consumer_identity_text(name, arch, os, linkage, min_runtime, runtimes = []):

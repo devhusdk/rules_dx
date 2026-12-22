@@ -1,6 +1,8 @@
 """Haskell toolchain pin and settings tests."""
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts", "unittest")
+load("@rules_cc//cc:find_cc_toolchain.bzl", "use_cc_toolchain")
+load("@rules_cc//cc/common:cc_common.bzl", "cc_common")
 load("//core:cells.bzl", "unsupported")
 load("//core:platform_key.bzl", "strip_exe")
 load("//core/modules:platforms.bzl", "GLIBC_FLOOR")
@@ -535,3 +537,23 @@ _cabal_tool_inputs_test = analysistest.make(
 def cabal_tool_inputs_test(name, library, **kwargs):
     """Asserts a Cabal action stages the C toolchain only as its own input and Python only as runfiles."""
     _cabal_tool_inputs_test(name = name, size = "small", target_under_test = library, **kwargs)
+
+def _haskell_repl_tools_test_impl(ctx):
+    env = unittest.begin(ctx)
+    runfiles = {f.path: True for f in _runfiles(ctx.attr.repl)}
+    compiler = strip_exe(ctx.attr.cc_toolchain[cc_common.CcToolchainInfo].compiler_executable)
+    asserts.true(env, ctx.executable.cc_wrapper.path in runfiles, "cc_wrapper is no runfile")
+    asserts.true(env, compiler in [strip_exe(path) for path in runfiles], "%s is no runfile" % compiler)
+    asserts.equals(env, [], [f.path for f in ctx.files.cc_toolchain if f.path not in runfiles][:10], "the C toolchain's files missing from the runfiles")
+    return unittest.end(env)
+
+haskell_repl_tools_test = unittest.make(
+    _haskell_repl_tools_test_impl,
+    attrs = {
+        "cc_toolchain": attr.label(cfg = "exec", default = "@rules_cc//cc:current_cc_toolchain", doc = "The C toolchain cc_wrapper falls back to."),
+        "cc_wrapper": attr.label(cfg = "exec", default = "@rules_haskell//haskell:cc_wrapper", doc = "The C compiler GHC runs.", executable = True),
+        "repl": attr.label(mandatory = True, doc = "The haskell_repl under test."),
+    },
+    doc = "Asserts a REPL's runfiles hold cc_wrapper and the C toolchain of the execution platform.",
+    toolchains = [_HASKELL_TOOLCHAIN] + use_cc_toolchain(),
+)

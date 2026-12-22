@@ -3,7 +3,7 @@ load("//core:platform_key.bzl", "on_os")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//haskell:defs.bzl", "haskell_binary", "haskell_library", "haskell_test")
 load("//haskell/private:defs.bzl", "HASKELL_COMPATIBLE_WITH")
-load("//haskell/tests:toolchain_tests.bzl", "ghc_profiling_inputs_tests")
+load("//haskell/tests:toolchain_tests.bzl", "ghc_profiling_inputs_tests", "haskell_repl_tools_test")
 
 cc_library(
     name = "probe_c",
@@ -33,6 +33,13 @@ ghc_profiling_inputs_tests(
     name = "ghc_profiling_inputs",
     size = "small",
     target = ":probe_upstream",
+    target_compatible_with = HASKELL_COMPATIBLE_WITH,
+)
+
+haskell_repl_tools_test(
+    name = "repl_tools_test",
+    size = "small",
+    repl = ":probe_upstream@repl",
     target_compatible_with = HASKELL_COMPATIBLE_WITH,
 )
 

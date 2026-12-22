@@ -1,31 +1,5 @@
-Stage GHC, the C toolchain and Python fewer times per action. runghc is a provider with GHC's files instead of a Python program with its own runfiles, cc_wrapper's runfiles leave out the C toolchain that the actions already list, and Cabal actions take python3 from cabal_wrapper's runfiles. The REPL still gets the C toolchain from the Haskell toolchain, and c2hs, hsc2hs and doctest list it themselves.
+Stage GHC, the C toolchain and Python fewer times per action. runghc is a provider with GHC's files instead of a Python program with its own runfiles, cc_wrapper's runfiles leave out the C toolchain that the actions already list, and Cabal actions take python3 from cabal_wrapper's runfiles. The REPL still gets the C toolchain from the Haskell toolchain, and hsc2hs lists it itself.
 Upstream: held (tweag/rules_haskell)
---- a/haskell/c2hs.bzl
-+++ b/haskell/c2hs.bzl
-@@ -1,5 +1,6 @@
- """Support for c2hs"""
- 
-+load("@bazel_skylib//lib:dicts.bzl", "dicts")
- load("@bazel_skylib//lib:paths.bzl", "paths")
- load("@bazel_skylib//lib:sets.bzl", "sets")
- load("@rules_cc//cc:find_cc_toolchain.bzl", "use_cc_toolchain")
-@@ -72,6 +73,7 @@ def _c2hs_library_impl(ctx):
-     hs.actions.run_shell(
-         inputs = depset(transitive = [
-             depset(cc.hdrs),
-+            cc.files,
-             depset([chs_file]),
-             depset(dep_chi_files),
-             depset(hs.toolchain.bindir),
-@@ -101,7 +103,7 @@ def _c2hs_library_impl(ctx):
-             ),
-         mnemonic = "HaskellC2Hs",
-         arguments = [args],
--        env = hs.env,
-+        env = dicts.add(hs.env, cc.env),
-     )
- 
-     idir = paths.join(
 --- a/haskell/cabal.bzl
 +++ b/haskell/cabal.bzl
 @@ -7,6 +7,7 @@ load("@bazel_tools//tools/build_defs/repo:utils.bzl", "maybe", "read_netrc", "us
@@ -142,16 +116,6 @@ Upstream: held (tweag/rules_haskell)
      ],
      fragments = ["apple", "cpp"],
      doc = """\
---- a/haskell/doctest.bzl
-+++ b/haskell/doctest.bzl
-@@ -135,6 +135,7 @@ def _haskell_doctest_single(target, ctx):
-             hs_info.extra_source_files,
-             hs_info.hs_libraries,
-             cc_info.compilation_context.headers,
-+            cc.files,
-             depset(get_ghci_library_files(hs, cc_libraries_info, cc.transitive_libraries)),
-             depset(
-                 toolchain.doctest +
 --- a/haskell/private/actions/process_hsc_file.bzl
 +++ b/haskell/private/actions/process_hsc_file.bzl
 @@ -66,6 +66,7 @@ def process_hsc_file(hs, cc, hsc_flags, hsc_inputs, hsc_file):

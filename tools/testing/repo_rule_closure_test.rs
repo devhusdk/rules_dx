@@ -96,7 +96,7 @@ mod tests {
         ),
         (
             "haskell/private/toolchain/hackage_package.bzl",
-            &["haskell/private/toolchain/packages.bzl"],
+            &["core/cells.bzl", "haskell/private/toolchain/packages.bzl"],
         ),
         (
             "haskell/private/toolchain/repos.bzl",

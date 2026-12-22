@@ -11,6 +11,7 @@ mod tests {
     use std::fs;
     use std::path::{Path, PathBuf};
     use std::process::Command;
+    use std::sync::LazyLock;
 
     const USER_SITE: &str = "DX_USER_SITE";
     const DEMO_SITE: &str = "DX_DEMO_SITE";
@@ -31,6 +32,9 @@ mod tests {
         "dx_docs_typescript_extract",
         "dx_docs_component_extract",
     ];
+
+    static USER_PAGES: LazyLock<BTreeMap<String, Page>> =
+        LazyLock::new(|| site_pages(&site(USER_SITE)));
 
     struct Run {
         code: i32,
@@ -270,8 +274,20 @@ mod tests {
     }
 
     #[test]
-    fn the_rendered_user_site_passes_the_rendered_output_check() {
-        let _unused1 = check_rendered(&site(USER_SITE), &["--landing"]).expect_ok();
+    fn the_user_site_passes_the_rendered_check_without_agent_text_or_demo_api() {
+        let _unused1 = check_rendered(
+            &site(USER_SITE),
+            &[
+                "--landing",
+                "--forbid",
+                "Treat warnings as errors",
+                "--forbid",
+                "docs_fixture",
+                "--forbid",
+                "GENERATED_VERSION",
+            ],
+        )
+        .expect_ok();
     }
 
     #[test]
@@ -336,8 +352,7 @@ mod tests {
     #[test]
     fn markdown_is_rendered_not_dumped() {
         let root = site(USER_SITE);
-        let pages = site_pages(&root);
-        let docs = page(&pages, "docs/cli/commands/docs.html");
+        let docs = page(&USER_PAGES, "docs/cli/commands/docs.html");
         assert!(
             docs.headings.iter().any(|heading| heading == "dx docs"),
             "{:?}",
@@ -350,7 +365,7 @@ mod tests {
         );
         assert!(docs.tables > 0, "the docs page must render a table");
         assert!(
-            page(&pages, "docs/cli/commands/completion.html").list_items > 0,
+            page(&USER_PAGES, "docs/cli/commands/completion.html").list_items > 0,
             "the completion page must render a list"
         );
         let mut raw = Vec::new();
@@ -366,21 +381,8 @@ mod tests {
     }
 
     #[test]
-    fn no_agent_instructions_or_demo_api_are_published() {
-        let root = site(USER_SITE);
-        let _unused3 = check_rendered(
-            &root,
-            &[
-                "--forbid",
-                "Treat warnings as errors",
-                "--forbid",
-                "docs_fixture",
-                "--forbid",
-                "GENERATED_VERSION",
-            ],
-        )
-        .expect_ok();
-        let agents: Vec<String> = every_html(&root)
+    fn no_agent_instruction_page_is_published() {
+        let agents: Vec<String> = every_html(&site(USER_SITE))
             .into_iter()
             .filter(|route| {
                 Path::new(route)
@@ -448,15 +450,14 @@ mod tests {
     #[test]
     fn every_page_links_to_every_other_page_it_names() {
         let root = site(USER_SITE);
-        let pages = site_pages(&root);
-        let commands = linked_routes(&root, page(&pages, "docs/cli/commands/index.html"));
+        let commands = linked_routes(&root, page(&USER_PAGES, "docs/cli/commands/index.html"));
         for linked in ["docs.html", "quality.html", "scope-defaults.html"] {
             assert!(
                 commands.contains(&format!("docs/cli/commands/{linked}")),
                 "the command reference never links {linked}"
             );
         }
-        let index = linked_routes(&root, page(&pages, "index.html"));
+        let index = linked_routes(&root, page(&USER_PAGES, "index.html"));
         for linked in [
             "docs/README.html",
             "docs/cli/commands/README.html",
@@ -471,8 +472,7 @@ mod tests {
 
     #[test]
     fn internal_links_stay_relative_so_the_site_serves_from_any_base() {
-        let root = site(USER_SITE);
-        for (route, page) in site_pages(&root) {
+        for (route, page) in &*USER_PAGES {
             for value in page.assets.iter().filter(|value| is_internal(value)) {
                 assert!(
                     !value.starts_with('/'),
@@ -484,9 +484,7 @@ mod tests {
 
     #[test]
     fn the_404_page_resolves_its_assets_from_any_base_url() {
-        let root = site(USER_SITE);
-        let pages = site_pages(&root);
-        let not_found = page(&pages, "404.html");
+        let not_found = page(&USER_PAGES, "404.html");
         assert_eq!(
             not_found.base.as_deref(),
             Some("./"),
@@ -506,9 +504,7 @@ mod tests {
 
     #[test]
     fn command_pages_carry_meaningful_titles_and_headings() {
-        let root = site(USER_SITE);
-        let pages = site_pages(&root);
-        for (route, page) in pages.iter().filter(|&(route, _)| route != "toc.html") {
+        for (route, page) in USER_PAGES.iter().filter(|&(route, _)| route != "toc.html") {
             assert!(
                 page.title.ends_with("rules_dx"),
                 "{route} title must name the book: {:?}",
@@ -516,7 +512,7 @@ mod tests {
             );
         }
         assert_eq!(
-            page(&pages, "docs/cli/commands/docs.html").title,
+            page(&USER_PAGES, "docs/cli/commands/docs.html").title,
             "Docs - rules_dx"
         );
     }
@@ -524,8 +520,7 @@ mod tests {
     #[test]
     fn the_landing_page_renders_search_and_keyboard_navigation() {
         let root = site(USER_SITE);
-        let pages = site_pages(&root);
-        let index = page(&pages, "index.html");
+        let index = page(&USER_PAGES, "index.html");
         for id in [
             "mdbook-search-toggle",
             "mdbook-sidebar",
@@ -561,8 +556,7 @@ mod tests {
 
     #[test]
     fn every_page_declares_a_mobile_viewport_and_a_language() {
-        let root = site(USER_SITE);
-        for (route, page) in site_pages(&root) {
+        for (route, page) in &*USER_PAGES {
             assert_eq!(
                 (page.viewport.as_deref(), page.lang.as_deref()),
                 (Some("width=device-width, initial-scale=1"), Some("en")),
@@ -574,15 +568,14 @@ mod tests {
     #[test]
     fn example_pages_render_their_own_route_and_links() {
         let root = site(USER_SITE);
-        let pages = site_pages(&root);
         assert!(
-            page(&pages, "examples/gitlab-ci/index.html")
+            page(&USER_PAGES, "examples/gitlab-ci/index.html")
                 .headings
                 .iter()
                 .any(|heading| heading == "GitLab CI example"),
             "the example page must render its own heading"
         );
-        let examples = linked_routes(&root, page(&pages, "examples/index.html"));
+        let examples = linked_routes(&root, page(&USER_PAGES, "examples/index.html"));
         for target in ["docs-ci", "gitlab-ci"] {
             assert!(
                 examples.contains(&format!("examples/{target}/index.html")),
@@ -833,15 +826,14 @@ mod tests {
     #[test]
     fn the_user_site_publishes_one_api_section_per_public_crate() {
         let root = site(USER_SITE);
-        let pages = site_pages(&root);
-        let sections: BTreeSet<&str> = page(&pages, "api.html")
+        let sections: BTreeSet<&str> = page(&USER_PAGES, "api.html")
             .headings
             .iter()
             .filter_map(|heading| heading.strip_prefix("Rust crate "))
             .collect();
         assert_eq!(sections, BTreeSet::from(PUBLIC_RUST_CRATES));
         assert!(
-            linked_routes(&root, page(&pages, "index.html")).contains("api.html"),
+            linked_routes(&root, page(&USER_PAGES, "index.html")).contains("api.html"),
             "the landing page never links the API reference"
         );
     }
@@ -849,8 +841,7 @@ mod tests {
     #[test]
     fn every_user_fn_page_renders_its_signature_and_source() {
         let root = site(USER_SITE);
-        let pages = site_pages(&root);
-        let fn_pages: Vec<(&String, Element)> = pages
+        let fn_pages: Vec<(&String, Element)> = USER_PAGES
             .keys()
             .filter(|route| route.starts_with("api/rust/dx_site_build/"))
             .map(|route| (route, main_element(&root, route)))
@@ -956,13 +947,12 @@ mod tests {
     fn a_site_missing_a_route_is_refused_by_the_rendered_check() {
         let scratch_tmp = dx_test_scratch::tempdir("rendered-missing-route");
         let scratch = scratch_tmp.path().to_path_buf();
-        copy_tree(&site(USER_SITE), &scratch);
-        let removed = "docs/cli/commands/docs.html";
+        copy_tree(&site(DEMO_SITE), &scratch);
+        let removed = "api/rust/docs_fixture/add.html";
         let pages = site_pages(&scratch);
         assert!(
-            linked_routes(&scratch, page(&pages, "docs/cli/commands/README.html"))
-                .contains(removed),
-            "the command reference must link the page this test removes"
+            linked_routes(&scratch, page(&pages, "api.html")).contains(removed),
+            "the API index must link the page this test removes"
         );
         let mut expected: Vec<String> = pages
             .values()
@@ -979,8 +969,8 @@ mod tests {
             })
             .collect();
         expected.sort();
-        fs::remove_file(scratch.join(removed)).expect("remove a command page");
-        let run = check_rendered(&scratch, &["--landing"]);
+        fs::remove_file(scratch.join(removed)).expect("remove an API page");
+        let run = check_rendered(&scratch, &[]);
         let mut refusals = run.refusals();
         refusals.sort_unstable();
         assert_eq!(
@@ -998,24 +988,23 @@ mod tests {
     fn a_site_with_a_dangling_anchor_is_refused_by_the_rendered_check() {
         let scratch_tmp = dx_test_scratch::tempdir("rendered-missing-anchor");
         let scratch = scratch_tmp.path().to_path_buf();
-        copy_tree(&site(USER_SITE), &scratch);
+        copy_tree(&site(DEMO_SITE), &scratch);
         rewrite_start_tags(&scratch.join("index.html"), |attributes| {
             relink(
                 attributes,
-                "docs/README.html",
-                "docs/index.html#no-such-anchor",
+                "https://example.com/docs",
+                "api.html#no-such-anchor",
             );
         });
-        check_rendered(&scratch, &["--landing"]).expect_refusal(&[
-            "index.html links to missing anchor 'docs/index.html#no-such-anchor'",
-        ]);
+        check_rendered(&scratch, &[])
+            .expect_refusal(&["index.html links to missing anchor 'api.html#no-such-anchor'"]);
     }
 
     #[test]
     fn a_site_that_demotes_its_navigation_widgets_is_refused() {
         let scratch_tmp = dx_test_scratch::tempdir("rendered-missing-widgets");
         let scratch = scratch_tmp.path().to_path_buf();
-        copy_tree(&site(USER_SITE), &scratch);
+        copy_tree(&site(DEMO_SITE), &scratch);
         rewrite_start_tags(&scratch.join("index.html"), |attributes| {
             if attributes
                 .get("id")
@@ -1024,7 +1013,7 @@ mod tests {
                 let _unused = attributes.remove("id");
             }
         });
-        check_rendered(&scratch, &["--landing"]).expect_refusal(&[
+        check_rendered(&scratch, &[]).expect_refusal(&[
             "index.html has no search toggle",
             "index.html has no sidebar toggle",
         ]);
@@ -1034,23 +1023,22 @@ mod tests {
     fn a_site_without_its_stylesheet_is_refused() {
         let scratch_tmp = dx_test_scratch::tempdir("rendered-missing-css");
         let scratch = scratch_tmp.path().to_path_buf();
-        copy_tree(&site(USER_SITE), &scratch);
+        copy_tree(&site(DEMO_SITE), &scratch);
         fs::remove_file(asset(&scratch, "css/general.css").expect("find the stylesheet"))
             .expect("remove the stylesheet");
-        check_rendered(&scratch, &["--landing"])
-            .expect_refusal(&["rendered site has no css/general.css"]);
+        check_rendered(&scratch, &[]).expect_refusal(&["rendered site has no css/general.css"]);
     }
 
     #[test]
     fn a_site_with_a_root_relative_link_is_refused() {
         let scratch_tmp = dx_test_scratch::tempdir("rendered-root-relative");
         let scratch = scratch_tmp.path().to_path_buf();
-        copy_tree(&site(USER_SITE), &scratch);
+        copy_tree(&site(DEMO_SITE), &scratch);
         rewrite_start_tags(&scratch.join("index.html"), |attributes| {
-            relink(attributes, "docs/README.html", "/rules_dx/docs/README.html");
+            relink(attributes, "https://example.com/docs", "/rules_dx/api.html");
         });
-        check_rendered(&scratch, &["--landing"])
-            .expect_refusal(&["index.html links to missing '/rules_dx/docs/README.html'"]);
+        check_rendered(&scratch, &[])
+            .expect_refusal(&["index.html links to missing '/rules_dx/api.html'"]);
     }
 
     #[test]

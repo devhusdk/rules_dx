@@ -4,6 +4,8 @@ load("//cc/private/toolchain:hub.bzl", "CC_TOOLCHAIN_TYPE", "cc_hub", "cc_hub_bo
 load("//core:toolchain.bzl", "hub_checks")
 load("//core/testing:defs.bzl", "expect_equal", "expect_true", "starlark_test")
 
+visibility("private")
+
 _FIRST = [
     "gcc_linux_x86_64",
     "gcc_linux_x86_64_to_arm64",

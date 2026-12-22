@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"rules_dx/go/private/tools/analysis/unit"
 	"strings"
 	"testing"
 )
@@ -17,8 +18,8 @@ func write(t *testing.T, dir, name, body string) string {
 	return path
 }
 
-func base(files ...string) *config {
-	return &config{ImportPath: "example.com/p", GoFiles: files, GOOS: "linux", GOARCH: "amd64", GoVersion: "go1.22", Cgo: false}
+func base(files ...string) *unit.Config {
+	return &unit.Config{ImportPath: "example.com/p", GoFiles: files, GOOS: "linux", GOARCH: "amd64", GoVersion: "go1.22", Cgo: false}
 }
 
 func rules(res result) map[string]int {
@@ -140,23 +141,5 @@ func TestRunWritesReportAndRejectsBadConfig(t *testing.T) {
 	}
 	if err = run(write(t, dir, "bad.json", "{"), out); err == nil {
 		t.Fatal("expected config error")
-	}
-}
-
-func TestStdlibDirLookup(t *testing.T) {
-	dir := t.TempDir()
-	if err := os.MkdirAll(filepath.Join(dir, "std", "net"), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	want := write(t, filepath.Join(dir, "std", "net"), "http.a", "x")
-	cfg := &config{StdlibDir: filepath.Join(dir, "std"), PackageFile: map[string]string{"a/b": "/b.a"}}
-	if got, ok := packageFile(cfg, "net/http"); !ok || got != want {
-		t.Fatalf("got %q %v", got, ok)
-	}
-	if got, ok := packageFile(cfg, "a/b"); !ok || got != "/b.a" {
-		t.Fatalf("got %q %v", got, ok)
-	}
-	if _, ok := packageFile(cfg, "fmt"); ok {
-		t.Fatal("fmt should be missing")
 	}
 }

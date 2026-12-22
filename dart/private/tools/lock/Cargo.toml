@@ -5,7 +5,7 @@ version = "0.0.0"
 edition = "2024"
 
 [lib]
-name = "pub_lock"
+name = "dart_lock"
 path = "src/resolve.rs"
 
 [[test]]

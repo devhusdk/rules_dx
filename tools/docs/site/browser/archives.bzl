@@ -2,6 +2,8 @@
 
 load("//core:fetch.bzl", "fetch_pinned")
 
+visibility("private")
+
 def _firefox_repo_impl(ctx):
     fetch_pinned(
         ctx,

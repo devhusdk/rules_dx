@@ -4,7 +4,8 @@ load("//config:config_flags.bzl", "CONFIG_FLAG_DEFAULTS")
 load("//core/quality:native_config.bzl", "DxNativeConfigInfo")
 load("//core/quality/private:native_config_impl.bzl", "policy_config_targets")
 load("//core/testing:providers.bzl", "DxSubjectInfo")
-load(":policy.bzl", "CAPABILITIES", "QualityPolicyInfo")
+load(":policy.bzl", "QualityPolicyInfo")
+load(":sources.bzl", "CAPABILITIES")
 
 visibility(["//config/...", "//core/..."])
 

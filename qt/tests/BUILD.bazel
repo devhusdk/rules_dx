@@ -41,7 +41,7 @@ cc_binary(
         ["-fPIC"],
     ),
     data = ["@dx_qt//:qml_imports"],
-    # The Qt cells export their include paths as external ones, which a consumer without this feature compiles without (cl.exe then misses QCoreApplication).
+    # Why: the Qt cells export external include paths, and without this feature cl.exe does not find QCoreApplication.
     features = ["external_include_paths"],
     linkstatic = False,
     local_defines = ['DX_QT_PINNED_VERSION=\\"' + QT_VERSION + '\\"'],
@@ -537,18 +537,13 @@ rust_test(
         "@dx_qt//:uic",
     ],
     target_compatible_with = ["@platforms//os:macos"],
-    deps = ["//tools/testing:dx_testing"],
+    deps = ["//tools/testing:dx_testing_artifacts"],
 )
 
 starlark_test(
     name = "hub_load_test",
     size = "small",
     expected_observations = """subject +qt+dx_qt//:linux_x86_64
-aspect_field aspect_seen=True
-aspect_field field_count=0
-aspect_field has_subject=False
-aspect_field subject_label=+qt+dx_qt//:linux_x86_64
-aspect_field transitive_count=0
 """,
     mode = "analysis",
     subjects = ["@dx_qt//:linux_x86_64"],
@@ -607,7 +602,7 @@ qt_cc_test(
             "@platforms//os:" + os,
             "@platforms//cpu:" + cpu,
         ],
-        deps = [
+        deps = (["//cli/os_sys_core:dx_os_sys_core"] if os == "macos" else []) + [
             "//cli/test_scratch:dx_test_scratch",
             "//deploy/private:dx_deploy_tools",
             "//tools/testing:dx_testing",

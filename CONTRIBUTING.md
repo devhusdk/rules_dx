@@ -108,7 +108,13 @@ Commit the lock. Check that it matches a from-scratch record without writing:
 dx run //tools/testing:locks -- --check
 ```
 
-`dx` registers a git merge driver for the lock. When two branches edit different entries of `MODULE.bazel.lock`, the merge combines them. When both edit the same entry, the merge drops that entry, exits 0 and prints a hint; run `dx check --apply` to regenerate it and commit the result. A `lockFileVersion` that differs between the three sides stops the merge with the same hint. Without a built `dx`, the driver takes the incoming lock whole and prints the same hint.
+When a merge or rebase stops on `MODULE.bazel.lock`, solve the other conflicts first. Then take either side of the lock and write it again:
+
+```bash
+git checkout --theirs MODULE.bazel.lock
+dx check --apply
+git add MODULE.bazel.lock
+```
 
 ## Use the remote cache
 
@@ -133,7 +139,7 @@ Use these steps when you or an agent start from a fresh Linux checkout, such as 
    dx --version
    ```
 
-   With a read-only key in `BUILDBUDDY_API_KEY` and `remote.buildbuddy.io` reachable, the first build and every later one read the remote cache, as [Use the remote cache](#use-the-remote-cache) says. Without the remote cache, on 4 CPUs and 8 GB of memory, the first build takes about 9 minutes. It uses up to 4.5 GB of memory and about 7 GB of disk.
+   With a read-only key in `BUILDBUDDY_API_KEY`, `DX_REMOTE_CACHE_READ_ONLY=1` in the environment and `remote.buildbuddy.io` reachable, the first build and every later one read the remote cache, as [Use the remote cache](#use-the-remote-cache) says. Without the remote cache, on 4 CPUs and 8 GB of memory, the first build takes about 9 minutes. It uses up to 4.5 GB of memory and about 7 GB of disk.
 
    With the read-only remote cache, on 4 CPUs and 15 GB of memory, the first build takes about 3 minutes.
 
@@ -169,11 +175,11 @@ Without a key, leave `--config=bb` and `--config=ci` off. With a key, `dx` alrea
 bazel run //tools/new_language -- <lang> [title]
 ```
 
-It creates `<lang>/` with `defs.bzl`, `extensions.bzl`, `BUILD.bazel`, `lang.json`, `pins.json`, `private/` and `tests/`. Fill in `lang.json` and add the language to `tools/docs/languages/pages.bzl`. If `lang.json` lists `unsupported` platforms, add `lang_unsupported(name = "<lang>_unsupported")` to `core/platforms/BUILD.bazel` and the language to `UNSUPPORTED_CONSTRAINTS` in `core/platforms/unsupported.bzl`. The build generates the list dx reads.
+It creates `<lang>/` with `defs.bzl`, `extensions.bzl`, `BUILD.bazel`, `lang.json`, `pins.json`, `private/` and `tests/`. Fill in `lang.json` and add the language to `tools/docs/languages/pages.bzl`. If it does not run on a platform, give the reason under `unsupported` in `lang.json`, or `"unknown"` when nobody has found it yet. `lang_support("<lang>", <pinned cells>)` in `core/platform_support.bzl` makes the targets incompatible there, and dx shows the reason. The other helpers in that file and in `core/cells.bzl` take `"<lang>"` for the same purpose.
 
 ## Bump a Bazel module
 
-A Bazel module is a dependency declared with `bazel_dep` in `MODULE.bazel`. For every module that consumers get, the oldest supported version (the floor) equals the version rules_dx tests with. Each one has a `<DEP>_VERSION` in `core/modules/versions.bzl`, and a `# floor: equals tested` line sits right above its `bazel_dep`. Tools parse that line, so keep it as written.
+A Bazel module is a dependency declared with `bazel_dep` in `MODULE.bazel`. For every module that consumers get, the oldest supported version (the floor) equals the version rules_dx tests with. A `# floor: equals tested` line sits right above its `bazel_dep`. Tools parse that line, so keep it as written.
 
 To bump one, run this. It moves the floor and the tested version together:
 
@@ -187,22 +193,22 @@ Then run the check:
 bazel test //core/modules:consumer_deps_test
 ```
 
-It fails when a floor and its tested version differ, or when a consumer `module_fragment.bazel` file pins a module above its floor.
+It fails when a `single_version_override` differs from its `bazel_dep` version, or when a consumer `module_fragment.bazel` file pins another version than `MODULE.bazel`.
 
 ## Run the quality tests
 
-These cover the `dx check`, `dx lint`, `dx typecheck` and `dx format` machinery in `core/quality/`:
+These cover the `dx check`, `dx lint`, `dx typecheck` and `dx format` machinery:
+
+```sh
+bazel test //core/quality/...
+```
+
+These suites each run one part of them:
 
 ```sh
 bazel test //core/quality/testdata:real_results
 bazel test //core/quality/testdata:tool_overrides
 bazel test //core/quality/testdata:runner_matrix
-bazel test //core/quality/testdata:aspects
-bazel test //core/quality/testdata:structure
-bazel test //core/quality/tests/all_languages:consumer_policy
-bazel test //core/quality:rust_policy
-bazel test //core/quality:scripts
-bazel test //core/quality/tests:starlark_units //core/quality/tests/all_languages:starlark_units
 ```
 
 ## File an issue
@@ -230,4 +236,4 @@ Filters: [user issues](https://github.com/devhusdk/rules_dx/issues?q=is%3Aissue+
 
 ## The dx you run here
 
-Put the [global shim](docs/cli/commands/README.md#global-shim) on your PATH as `dx`, never the full dx binary. In this repository the shim builds `//cli/cli:dx` and runs `bazel-bin/cli/cli/dx`, so each `dx` command runs dx built from the current checkout. It skips Bazel when the checkout, rc files, environment and built binary have not changed since a build that left the binary as it was. In the main checkout, `dx worktree ...` runs dx built from the committed `HEAD` in a copy under the dx cache, because Bazel does not run in the main checkout.
+Put the [global shim](docs/cli/commands/README.md#global-shim) on your PATH as `dx`, never the full dx binary. In this repository the shim builds `//cli/cli:dx` and runs `bazel-bin/cli/cli/dx`, so each `dx` command runs dx built from the current checkout. It skips Bazel when the checkout, rc files, environment and built binary have not changed since the last build. `dx worktree ...` is different: in every checkout it runs one shared dx, built from the main checkout's committed `HEAD` in a copy under the dx cache. To try a change to `dx worktree` itself, run `bazel run //cli/cli:dx -- worktree ...` in your slot.

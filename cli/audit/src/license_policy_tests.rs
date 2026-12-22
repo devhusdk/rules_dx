@@ -264,178 +264,61 @@ fn out_of_range_versions_do_not_inherit_acceptance() {
 }
 
 #[test]
-fn license_exceptions_narrow_per_set_cargo() {
-    let cargo_exception = |versions: &str| LicenseException {
-        expires: "2027-03-01".to_owned(),
-        license: "GPL-3.0-only".to_owned(),
-        line: 0,
-        package: "serde".to_owned(),
-        reason: "Legal approved.".to_owned(),
-        set: "cargo".to_owned(),
-        versions: versions.to_owned(),
-    };
-    let cargo_finding = |version: &str| LicenseFinding {
-        license: "GPL-3.0-only".to_owned(),
-        package: "serde".to_owned(),
-        set: "cargo".to_owned(),
-        version: version.to_owned(),
-    };
-    assert!(license_exception_covers(
-        &cargo_exception(">=1.2.0, <2.0.0"),
-        &cargo_finding("1.9.0")
-    ));
-    assert!(!license_exception_covers(
-        &cargo_exception(">=1.2.0, <2.0.0"),
-        &cargo_finding("2.0.0")
-    ));
-    assert!(license_exception_covers(
-        &cargo_exception("*"),
-        &cargo_finding("9.9.9")
-    ));
-    assert!(!license_exception_covers(
-        &cargo_exception("1.0.0 || 2.0.0"),
-        &cargo_finding("1.0.0")
-    ));
-    let npm_finding = LicenseFinding {
-        license: "GPL-3.0-only".to_owned(),
-        package: "react".to_owned(),
+fn license_exceptions_read_versions_in_the_syntax_of_their_set() {
+    for (set, package, versions, version, covered) in [
+        ("cargo", "serde", ">=1.2.0, <2.0.0", "1.9.0", true),
+        ("cargo", "serde", ">=1.2.0, <2.0.0", "2.0.0", false),
+        ("cargo", "serde", "*", "9.9.9", true),
+        ("cargo", "serde", "1.0.0 || 2.0.0", "1.0.0", false),
+        ("npm", "react", "1.2.7 || >=1.2.9 <2.0.0", "1.2.9", true),
+        ("npm", "react", "1.2.7 || >=1.2.9 <2.0.0", "1.2.8", false),
+        ("npm", "react", "1.2.3 - 2.3.4", "2.0.0", true),
+        ("npm", "react", "1.2.3 - 2.3.4", "2.3.5", false),
+        ("go", "example.com/mod", ">=v1.0.0, <v2.0.0", "v1.5.0", true),
+        (
+            "go",
+            "example.com/mod",
+            ">=v1.0.0, <v2.0.0",
+            "v2.0.0",
+            false,
+        ),
+        ("maven", "junit:junit", "[4.0,5.0)", "4.13.2", true),
+        ("maven", "junit:junit", "[5.0,6.0)", "4.13.2", false),
+        ("maven", "junit:junit", "1.0", "1.0.0", true),
+        ("maven", "junit:junit", ">=1.0.0", "1.2.0", false),
+        ("nuget", "Newtonsoft.Json", "[12.0,13.0.2)", "13.0.1", true),
+        ("nuget", "Newtonsoft.Json", "[13.0.2,14.0)", "13.0.1", false),
+        ("nuget", "Newtonsoft.Json", "1.0", "1.0.0", true),
+        ("nuget", "Newtonsoft.Json", "1.*", "1.5.0", false),
+    ] {
+        let accepted = LicenseException {
+            package: package.to_owned(),
+            set: set.to_owned(),
+            versions: versions.to_owned(),
+            ..exception()
+        };
+        let found = LicenseFinding {
+            package: package.to_owned(),
+            set: set.to_owned(),
+            version: version.to_owned(),
+            ..finding()
+        };
+        assert_eq!(
+            license_exception_covers(&accepted, &found),
+            covered,
+            "{set}: {versions} against {version}"
+        );
+    }
+}
+
+#[test]
+fn a_license_exception_covers_only_its_own_set() {
+    let other_set = LicenseFinding {
         set: "npm".to_owned(),
-        version: "1.5.0".to_owned(),
+        ..finding()
     };
-    assert!(!license_exception_covers(
-        &cargo_exception(">=1.0.0, <2.0.0"),
-        &npm_finding
-    ));
-}
-
-#[test]
-fn license_exceptions_narrow_per_set_npm() {
-    let npm_exception = |versions: &str| LicenseException {
-        expires: "2027-03-01".to_owned(),
-        license: "GPL-3.0-only".to_owned(),
-        line: 0,
-        package: "react".to_owned(),
-        reason: "Legal approved.".to_owned(),
-        set: "npm".to_owned(),
-        versions: versions.to_owned(),
-    };
-    let npm_finding = |version: &str| LicenseFinding {
-        license: "GPL-3.0-only".to_owned(),
-        package: "react".to_owned(),
-        set: "npm".to_owned(),
-        version: version.to_owned(),
-    };
-    assert!(license_exception_covers(
-        &npm_exception("1.2.7 || >=1.2.9 <2.0.0"),
-        &npm_finding("1.2.9")
-    ));
-    assert!(!license_exception_covers(
-        &npm_exception("1.2.7 || >=1.2.9 <2.0.0"),
-        &npm_finding("1.2.8")
-    ));
-    assert!(license_exception_covers(
-        &npm_exception("1.2.3 - 2.3.4"),
-        &npm_finding("2.0.0")
-    ));
-    assert!(!license_exception_covers(
-        &npm_exception("1.2.3 - 2.3.4"),
-        &npm_finding("2.3.5")
-    ));
-}
-
-#[test]
-fn license_exceptions_narrow_per_set_go() {
-    let go_exception = LicenseException {
-        expires: "2027-03-01".to_owned(),
-        license: "GPL-3.0-only".to_owned(),
-        line: 0,
-        package: "example.com/mod".to_owned(),
-        reason: "Legal approved.".to_owned(),
-        set: "go".to_owned(),
-        versions: ">=v1.0.0, <v2.0.0".to_owned(),
-    };
-    let go_covered = LicenseFinding {
-        license: "GPL-3.0-only".to_owned(),
-        package: "example.com/mod".to_owned(),
-        set: "go".to_owned(),
-        version: "v1.5.0".to_owned(),
-    };
-    let go_missed = LicenseFinding {
-        version: "v2.0.0".to_owned(),
-        ..go_covered.clone()
-    };
-    assert!(license_exception_covers(&go_exception, &go_covered));
-    assert!(!license_exception_covers(&go_exception, &go_missed));
-}
-
-#[test]
-fn license_exceptions_narrow_per_set_maven() {
-    let maven_exception = |versions: &str| LicenseException {
-        expires: "2027-03-01".to_owned(),
-        license: "GPL-3.0-only".to_owned(),
-        line: 0,
-        package: "junit:junit".to_owned(),
-        reason: "Legal approved.".to_owned(),
-        set: "maven".to_owned(),
-        versions: versions.to_owned(),
-    };
-    let maven_finding = |version: &str| LicenseFinding {
-        license: "GPL-3.0-only".to_owned(),
-        package: "junit:junit".to_owned(),
-        set: "maven".to_owned(),
-        version: version.to_owned(),
-    };
-    assert!(license_exception_covers(
-        &maven_exception("[4.0,5.0)"),
-        &maven_finding("4.13.2")
-    ));
-    assert!(!license_exception_covers(
-        &maven_exception("[5.0,6.0)"),
-        &maven_finding("4.13.2")
-    ));
-    assert!(license_exception_covers(
-        &maven_exception("1.0"),
-        &maven_finding("1.0.0")
-    ));
-    assert!(!license_exception_covers(
-        &maven_exception(">=1.0.0"),
-        &maven_finding("1.2.0")
-    ));
-}
-
-#[test]
-fn license_exceptions_narrow_per_set_nuget() {
-    let nuget_exception = |versions: &str| LicenseException {
-        expires: "2027-03-01".to_owned(),
-        license: "GPL-3.0-only".to_owned(),
-        line: 0,
-        package: "Newtonsoft.Json".to_owned(),
-        reason: "Legal approved.".to_owned(),
-        set: "nuget".to_owned(),
-        versions: versions.to_owned(),
-    };
-    let nuget_finding = |version: &str| LicenseFinding {
-        license: "GPL-3.0-only".to_owned(),
-        package: "Newtonsoft.Json".to_owned(),
-        set: "nuget".to_owned(),
-        version: version.to_owned(),
-    };
-    assert!(license_exception_covers(
-        &nuget_exception("[12.0,13.0.2)"),
-        &nuget_finding("13.0.1")
-    ));
-    assert!(!license_exception_covers(
-        &nuget_exception("[13.0.2,14.0)"),
-        &nuget_finding("13.0.1")
-    ));
-    assert!(license_exception_covers(
-        &nuget_exception("1.0"),
-        &nuget_finding("1.0.0")
-    ));
-    assert!(!license_exception_covers(
-        &nuget_exception("1.*"),
-        &nuget_finding("1.5.0")
-    ));
+    assert!(license_exception_covers(&exception(), &finding()));
+    assert!(!license_exception_covers(&exception(), &other_set));
 }
 
 const fn doc_example() -> &'static str {

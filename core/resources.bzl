@@ -27,7 +27,7 @@ def dx_node_resources(_os_name, _inputs_size):
     return {"cpu": 1, "memory": 640}
 
 def dx_jvm_lint_resources(_os_name, _inputs_size):
-    """Resource set for actions whose heaviest tool is a JVM linter on serial GC and the C1 compiler alone, measured below 480 MB on about one core with -Xmx384m."""
+    """Resource set for actions whose heaviest tool is a JVM linter or formatter on serial GC, measured below 480 MB on about one core with -Xmx384m."""
     return {"cpu": 1, "memory": 640}
 
 def dx_heavy_resources(_os_name, _inputs_size):

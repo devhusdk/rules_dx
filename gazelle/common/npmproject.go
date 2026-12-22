@@ -118,27 +118,15 @@ func NearestTSConfig(c *config.Config, rel string) string {
 	return "//" + dir + ":tsconfig"
 }
 
-func TSConfigParents(repoRoot, rel string) ([]string, error) {
-	data, err := ReadSource(filepath.Join(repoRoot, filepath.FromSlash(rel), "tsconfig.json"))
+func TSConfigParents(c *config.Config, rel string) ([]string, error) {
+	repoRoot, configDir := c.RepoRoot, filepath.Join(c.RepoRoot, filepath.FromSlash(rel))
+	doc, err := readTSConfig(c, filepath.Join(configDir, "tsconfig.json"))
 	if err != nil {
 		return nil, err
 	}
-	var raw struct {
-		Extends json.RawMessage `json:"extends"`
-	}
-	if err := unmarshalJSONC(data, &raw); err != nil {
-		return nil, err
-	}
-	var list []string
-	var one string
-	if json.Unmarshal(raw.Extends, &one) == nil {
-		list = []string{one}
-	} else {
-		_ = json.Unmarshal(raw.Extends, &list)
-	}
 	var out []string
-	for _, ext := range list {
-		base, ok := pathExtendsBase(filepath.Join(repoRoot, filepath.FromSlash(rel)), ext)
+	for _, ext := range doc.extends {
+		base, ok := pathExtendsBase(configDir, ext)
 		if !ok {
 			continue
 		}

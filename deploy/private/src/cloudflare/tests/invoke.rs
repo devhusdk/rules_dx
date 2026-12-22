@@ -1,5 +1,6 @@
 use super::{ACCOUNT, SITE, TOKEN, launch, site};
-use crate::cloudflare::invoke::{pages_main_with, pages_runfiles_root};
+use crate::Env;
+use crate::cloudflare::invoke::{cloudflare_pages_main, pages_main_with, pages_runfiles_root};
 use crate::test_support::stub_tool;
 use std::ffi::OsString;
 use std::fs;
@@ -186,6 +187,30 @@ fn main_gates_the_upload_on_live_approval_and_token() {
             run_gated(vars, files),
             (code, out, err.to_owned(), false),
             "{vars:?} {files:?}"
+        );
+    }
+}
+
+#[test]
+fn the_entry_reads_the_site_and_the_account_from_its_environment() {
+    let runfiles = site(&[("demo/site/index.html", "<html></html>")]);
+    let other = "f".repeat(32);
+    let cases = [
+        ("demo/site", ACCOUNT, 0i32),
+        ("demo/site", other.as_str(), 1i32),
+        ("demo/gone", ACCOUNT, 1i32),
+    ];
+    for (site_rloc, account, want) in cases {
+        let env = Env::from([
+            ("CLOUDFLARE_ACCOUNT_ID", OsString::from(account)),
+            ("RUNFILES_DIR", runfiles.path().as_os_str().to_owned()),
+        ]);
+        let mut pinned = launch("feature/x");
+        pinned.site_rloc = site_rloc;
+        assert_eq!(
+            cloudflare_pages_main(&env, &pinned, &["prog".to_owned()]),
+            want,
+            "{site_rloc} {account}"
         );
     }
 }

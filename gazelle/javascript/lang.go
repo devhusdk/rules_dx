@@ -21,7 +21,6 @@ const (
 	testKind        = "javascript_test"
 	binaryKind      = "javascript_binary"
 	linkKind        = "npm_link_all_packages"
-	jsLibraryKind   = "js_library"
 	packageKind     = "npm_package"
 	packageJSONName = "package_json"
 	packageName     = "pkg"
@@ -34,10 +33,6 @@ var javascriptKinds = map[string]rule.KindInfo{
 	testKind:    testKindInfo(),
 	binaryKind:  binaryKindInfo(),
 	linkKind:    {},
-	jsLibraryKind: {
-		NonEmptyAttrs:  map[string]bool{"srcs": true},
-		MergeableAttrs: map[string]bool{"srcs": true},
-	},
 	packageKind: {
 		MergeableAttrs: map[string]bool{"srcs": true},
 	},
@@ -74,20 +69,19 @@ func newLang() *common.SingleLang {
 	return common.NewSingleLang(common.SingleLangSpec{
 		LanguageName: languageName,
 		LibraryKind:  libraryKind,
-		ExtraKinds:   []string{testKind, binaryKind, linkKind, jsLibraryKind, packageKind},
+		ExtraKinds:   []string{testKind, binaryKind, linkKind, packageKind},
 		KindDefs: map[string]string{
-			linkKind:      linkDefs,
-			jsLibraryKind: "@aspect_rules_js//js:defs.bzl",
-			packageKind:   "@aspect_rules_js//npm:defs.bzl",
+			linkKind:    linkDefs,
+			packageKind: "@aspect_rules_js//npm:defs.bzl",
 		},
 		Kinds:       javascriptKinds,
 		DefsPackage: "javascript:defs.bzl",
 		ImportAttr:  "srcs",
 		IsImportSource: func(src string) bool {
-			return isSupported(src) || common.IsAssetSource(src)
+			return common.HasExt(src, SupportedExts) || common.IsAssetSource(src)
 		},
 		Identity: func(src string) string {
-			if isSupported(src) {
+			if common.HasExt(src, SupportedExts) {
 				return ModuleName(src)
 			}
 			return src
@@ -129,19 +123,10 @@ func configureExt(c *config.Config, rel string, f *rule.File, rep common.Reporte
 	c.Exts[npmHubKey] = true
 }
 
-func isSupported(name string) bool {
-	for _, ext := range SupportedExts {
-		if strings.HasSuffix(name, ext) {
-			return true
-		}
-	}
-	return false
-}
-
 func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep common.Reporter) language.GenerateResult {
 	var sources []string
 	for _, name := range args.RegularFiles {
-		if isSupported(name) {
+		if common.HasExt(name, SupportedExts) {
 			sources = append(sources, name)
 		}
 	}
@@ -288,8 +273,6 @@ func mergeStale(file *rule.File, result language.GenerateResult) language.Genera
 		switch r.Kind() {
 		case linkKind:
 			return false
-		case jsLibraryKind:
-			return file.Pkg == "" && r.Name() == packageJSONName
 		case packageKind:
 			return r.Name() == packageName
 		case testKind:

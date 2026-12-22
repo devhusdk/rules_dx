@@ -32,7 +32,7 @@ func Parse(content []byte) (declares, imports []string) {
 			p.statement(c)
 		}
 	}
-	return keys(p.decl), keys(p.imps)
+	return slices.Sorted(maps.Keys(p.decl)), slices.Sorted(maps.Keys(p.imps))
 }
 
 type parser struct {
@@ -41,10 +41,6 @@ type parser struct {
 	aliases map[string]string
 	decl    map[string]struct{}
 	imps    map[string]struct{}
-}
-
-func keys(m map[string]struct{}) []string {
-	return slices.Sorted(maps.Keys(m))
 }
 
 func (p *parser) resetScope(ns string) {

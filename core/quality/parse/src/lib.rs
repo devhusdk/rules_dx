@@ -72,6 +72,7 @@ use quality_adapter::parsers::zig_fmt::parse_zig_fmt;
 use quality_adapter::parsers::zizmor::parse_zizmor;
 use quality_adapter::zig_guard::zig_guard;
 use quality_adapter::{PlacementText, column_width, line_col_to_byte, place_finding_with};
+use quality_exec_schema::paths::lexical_normal;
 use quality_exec_schema::schema::{ParseStage, Run};
 use quality_exec_schema::scratch::Scratch;
 use quality_exec_schema::{Root, detokenized};
@@ -121,7 +122,7 @@ use quality_preflight::{cloudformation_preflight, sqlfluff_preflight};
 use quality_result::proto::Diagnostic;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fs;
-use std::path::{Component, MAIN_SEPARATOR, Path, PathBuf};
+use std::path::{MAIN_SEPARATOR, Path, PathBuf};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Output {
@@ -613,22 +614,6 @@ fn without_scratch_root(message: &str, root: &Path) -> String {
     let native = format!("{}{MAIN_SEPARATOR}", root.display());
     let forward = native.replace('\\', "/");
     message.replace(&native, "").replace(&forward, "")
-}
-
-fn lexical_normal(path: &Path) -> PathBuf {
-    let mut out = PathBuf::new();
-    for part in path.components() {
-        match part {
-            Component::CurDir => {}
-            Component::ParentDir => {
-                let _unused = out.pop();
-            }
-            other @ (Component::Prefix(_) | Component::RootDir | Component::Normal(_)) => {
-                out.push(other.as_os_str());
-            }
-        }
-    }
-    out
 }
 
 fn gplint(tool_id: &str, out: &Output, batch: &Batch<'_>) -> Result<Vec<FileFinding>, Failure> {

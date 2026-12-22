@@ -86,7 +86,7 @@ impl WorkspaceStamp {
             .as_deref()
     }
 
-    pub(crate) fn keyed(&self, argv: &[String], settings: &Head) -> Option<Keyed<'_>> {
+    fn keyed(&self, argv: &[String], settings: &Head) -> Option<Keyed<'_>> {
         let stamped = self.stamped.as_ref()?;
         let text = format!("{}\n{}", argv.join("\0"), settings.text);
         Some(Keyed {
@@ -97,7 +97,7 @@ impl WorkspaceStamp {
         })
     }
 
-    pub(crate) fn settings(
+    fn settings(
         &self,
         startup: &[String],
         options: &[String],
@@ -108,13 +108,13 @@ impl WorkspaceStamp {
         settings_head(&self.workspace, &stamped.bounds, startup, options, &host)
     }
 
-    pub(crate) fn workspace(&self) -> &Path {
+    fn workspace(&self) -> &Path {
         &self.workspace
     }
 }
 
 #[derive(Debug)]
-pub(crate) struct Keyed<'stamp> {
+struct Keyed<'stamp> {
     racy: bool,
     request: String,
     stamp: &'stamp WorkspaceStamp,
@@ -122,7 +122,7 @@ pub(crate) struct Keyed<'stamp> {
 }
 
 impl Keyed<'_> {
-    pub(crate) fn publish(&self, name: &str, body: &[u8]) {
+    fn publish(&self, name: &str, body: &[u8]) {
         let Some(path) = self.shared_path(name) else {
             return;
         };
@@ -135,14 +135,14 @@ impl Keyed<'_> {
         prune(dir, &path);
     }
 
-    pub(crate) fn read_shared(&self, name: &str) -> Option<Vec<u8>> {
+    fn read_shared(&self, name: &str) -> Option<Vec<u8>> {
         let path = self.shared_path(name)?;
         let body = fs::read(&path).ok()?;
         touch(&path);
         Some(body)
     }
 
-    pub(crate) fn request(&self) -> &str {
+    fn request(&self) -> &str {
         &self.request
     }
 
@@ -157,11 +157,11 @@ impl Keyed<'_> {
         )
     }
 
-    pub(crate) fn workspace_key(&self) -> &str {
+    fn workspace_key(&self) -> &str {
         &self.stamped.key
     }
 
-    pub(crate) const fn writable(&self) -> bool {
+    const fn writable(&self) -> bool {
         !self.racy
     }
 }
@@ -248,7 +248,7 @@ fn local_key(keyed: &Keyed<'_>) -> String {
     dx_digest::sha256_hex(format!("{}\n{}", keyed.request(), keyed.workspace_key()).as_bytes())
 }
 
-pub(crate) fn touch(path: &Path) {
+fn touch(path: &Path) {
     drop(
         fs::File::options()
             .write(true)

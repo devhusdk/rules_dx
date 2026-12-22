@@ -6,6 +6,8 @@ load("//core:rlocation.bzl", "external_path", "repo_relative_path", "rlocation_p
 load("//core:target_toolchain.bzl", "target_toolchains")
 load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
 
+visibility("private")
+
 def _data_path_checks():
     root = struct(repo_name = "", package = "")
     pkg = struct(repo_name = "", package = "pkg")
@@ -51,8 +53,8 @@ def _claim_checks():
 def _single_platform_checks():
     return [
         expect_equal("one platform", single_platform_error("dx_x", ["//p:a"]), ""),
-        expect_equal("no platform", single_platform_error("dx_x", []), "dx_x: platforms takes exactly one platform label, got 0"),
-        expect_equal("two platforms", single_platform_error("dx_x", ["//p:a", "//p:b"]), "dx_x: platforms takes exactly one platform label, got 2"),
+        expect_equal("no platform", single_platform_error("dx_x", []), "dx_x: platforms takes exactly one platform, got 0"),
+        expect_equal("two platforms", single_platform_error("dx_x", ["//p:a", "//p:b"]), "dx_x: platforms takes exactly one platform, got 2"),
     ]
 
 def _target_toolchains_checks():

@@ -24,14 +24,11 @@ import java.util.regex.Pattern;
 /** Runs kotlinc on a target's sources without keeping classes and renders a JSON log. */
 public final class KotlincCheck {
 
-  /**
-   * Code of the error reported when {@code -Werror} turned warnings into a failure. kotlinc reports
-   * that error without a position or a name, and the runner's parser looks for this exact code.
-   */
-  /* default */ static final String WERROR_CODE = "kotlinc.warnings.as.errors";
+  /** Code of the error {@code -Werror} reports, which kotlinc gives no name. */
+  static final String WERROR_CODE = "kotlinc.warnings.as.errors";
 
   /** Code of a diagnostic kotlinc gave no internal name. */
-  /* default */ static final String GENERIC_CODE = "kotlinc";
+  static final String GENERIC_CODE = "kotlinc";
 
   /** The named. */
   private static final Pattern NAMED =
@@ -72,7 +69,6 @@ public final class KotlincCheck {
     }
   }
 
-  /** The kotlinc command line: its options and the sources, with srcjars extracted under work. */
   private static List<String> arguments(
       final Request request, final Path work, final Map<String, String> names) throws IOException {
     final Path classes = Files.createDirectory(work.resolve("classes"));
@@ -182,7 +178,7 @@ public final class KotlincCheck {
     /** The errors. */
     private boolean errors;
 
-    /* default */ Collector(final List<Entry> entries, final Map<String, String> names) {
+    Collector(final List<Entry> entries, final Map<String, String> names) {
       this.entries = entries;
       this.names = names;
     }
@@ -247,24 +243,26 @@ public final class KotlincCheck {
 
     private Position locate(final Object location) throws ReflectiveOperationException {
       if (location == null) {
-        return new Position("", 0, 0);
+        return Position.nowhere();
       }
       final Class<?> type = location.getClass();
       final String path = (String) type.getMethod("getPath").invoke(location);
       final long line = ((Number) type.getMethod("getLine").invoke(location)).longValue();
       final long column = ((Number) type.getMethod("getColumn").invoke(location)).longValue();
       if (path == null || line <= 0 || column <= 0) {
-        return new Position("", 0, 0);
+        return Position.nowhere();
       }
-      return new Position(names.getOrDefault(path, relative(path)), line, column);
+      return new Position(names.getOrDefault(path, relativeToWorkingDirectory(path)), line, column);
     }
   }
 
-  /** Where a diagnostic points; the empty file means nowhere. */
-  private record Position(String file, long line, long column) {}
+  private record Position(String file, long line, long column) {
+    private static Position nowhere() {
+      return new Position("", 0, 0);
+    }
+  }
 
-  /** kotlinc reports absolute paths; the runner matches the working-directory-relative ones. */
-  private static String relative(final String path) {
+  private static String relativeToWorkingDirectory(final String path) {
     final Path cwd = Path.of("").toAbsolutePath();
     final Path absolute;
     try {

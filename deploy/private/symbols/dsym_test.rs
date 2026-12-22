@@ -1,5 +1,6 @@
 mod known_source;
 
+use dx_symbols::{CliError, SymbolsError};
 use dx_testing::env_file;
 use std::path::PathBuf;
 
@@ -98,6 +99,12 @@ fn missing_dsym_fails_and_writes_nothing() {
         manifest.to_str().unwrap(),
     ];
     let error = dx_symbols::entry::try_dsym(&args.map(str::to_owned)).unwrap_err();
-    assert!(error.contains("cannot read dSYM"), "{error}");
+    assert!(
+        matches!(
+            error,
+            CliError::Symbols(SymbolsError::DsymUnreadable { .. })
+        ),
+        "{error:?}"
+    );
     assert!(!manifest.exists());
 }

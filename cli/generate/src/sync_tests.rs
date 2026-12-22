@@ -3,9 +3,10 @@ use std::thread;
 use dx_test_scratch::{TempDir, read_file, tempdir, write};
 
 use super::*;
+use crate::render_tests::policy_in;
 
 const DX_TOML: &str = "";
-const RUFF_BASE: &str = ".dx/config/ruff/base.toml";
+const RUFF_BASE: &str = ".dx/local/config/ruff/base.toml";
 
 fn sync_with(root: &Path, families: &[&str], count: &mut usize) -> Result<SyncReport, SyncError> {
     let mut detect = || {
@@ -94,7 +95,7 @@ fn removing_a_tool_deletes_its_base() {
         "{report:?}"
     );
     assert!(!dir.path().join(RUFF_BASE).exists());
-    assert!(!dir.path().join(".dx/config/ruff").exists());
+    assert!(!dir.path().join(".dx/local/config/ruff").exists());
 }
 
 #[test]
@@ -112,7 +113,7 @@ fn editing_dx_toml_rerenders() {
 }
 
 fn runs_typecheck(root: &Path) -> bool {
-    crate::policy_families(&read_file(root, ".dx/BUILD.bazel"))["python"].contains_key("typecheck")
+    policy_in(&read_file(root, ".dx/BUILD.bazel")).families["python"].contains_key("typecheck")
 }
 
 #[test]
@@ -230,6 +231,30 @@ fn a_referenced_dx_file_dx_does_not_render_is_kept_with_a_warning() {
     write(root, "eslint.config.mjs", "export default [];\n").unwrap();
     let rerun = run(root, &mut 0);
     assert_eq!(rerun.deleted.len(), 3, "{rerun:?}");
+}
+
+#[test]
+fn a_kept_base_a_root_ruff_toml_extends_is_bound_from_the_first_run() {
+    let dir = workspace();
+    let root = dir.path();
+    write(root, ".dx/config/ruff/base.toml", "line-length = 100\n").unwrap();
+    write(
+        root,
+        "ruff.toml",
+        "extend = \".dx/config/ruff/base.toml\"\n",
+    )
+    .unwrap();
+    let report = run(root, &mut 0);
+    assert_eq!(report.deleted, Vec::<String>::new());
+    assert_eq!(
+        report.warnings,
+        [
+            "dx: warning: ruff.toml references .dx/config/ruff/base.toml, which dx does not render; kept it"
+        ]
+    );
+    let build = read_file(root, DX_BUILD);
+    assert!(build.contains("\"//.dx:config/ruff/base.toml\""), "{build}");
+    assert_eq!(run(root, &mut 0).written, Vec::<String>::new());
 }
 
 #[test]

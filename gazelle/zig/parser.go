@@ -1,7 +1,8 @@
 package zig
 
 import (
-	"sort"
+	"maps"
+	"slices"
 	"strings"
 )
 
@@ -92,10 +93,5 @@ func sortedUnique(names []string) []string {
 	for _, name := range names {
 		set[name] = struct{}{}
 	}
-	out := make([]string, 0, len(set))
-	for name := range set {
-		out = append(out, name)
-	}
-	sort.Strings(out)
-	return out
+	return slices.Sorted(maps.Keys(set))
 }

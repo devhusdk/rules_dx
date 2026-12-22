@@ -1,5 +1,6 @@
 use core::fmt::Display;
 use dx_bep::{Foreign, OutputAccount, OutputEvents};
+use dx_error::code::ErrorCode;
 use dx_exec_core::common::own_account;
 use dx_plan::plan::{DOCS_SHARD_OUTPUT_GROUP, DOCS_TOOLS_OUTPUT_GROUP};
 use dx_plan::resolve::QueryRunner;
@@ -7,7 +8,7 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-pub(crate) const CODE_INDEX_FAILED: &str = "docs_index_failed";
+pub(crate) const CODE_INDEX_FAILED: &str = ErrorCode::DocsIndexFailed.name();
 
 const INDEX_DIR: &str = ".dx/local/docs";
 

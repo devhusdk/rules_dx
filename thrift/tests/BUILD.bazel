@@ -1,8 +1,9 @@
 # gazelle:ignore
+# gazelle:resolve cc color_types.h //thrift/tests:shapes_cc
 # gazelle:resolve cc common_types.h //thrift/tests:shapes_cc
+# gazelle:resolve cc leaf_types.h //thrift/tests:group_cc
 # gazelle:resolve cc shape_types.h //thrift/tests:shapes_cc
 
-load("@bazel_skylib//rules:build_test.bzl", "build_test")
 load("//cc:defs.bzl", "cc_test")
 load("//core:platform_key.bzl", "on_windows")
 load("//core/codegen:codegen_tests.bzl", "codegen_shard_argv_test")
@@ -40,8 +41,9 @@ cc_test(
 codegen_shard_argv_test(
     name = "shapes_cc_shard_argv_test",
     entries = [
-        "gen/thrift/tests/fixtures/api/api|gen||thrift/tests/fixtures/api/_thrift_cc/api",
-        "gen/thrift/tests/fixtures/base/base|gen||thrift/tests/fixtures/base/_thrift_cc/base",
+        "gen/thrift/tests/fixtures/api/color.thrift|gen||thrift/tests/fixtures/api/api_thrift_cc/thrift/tests/fixtures/api/color.thrift",
+        "gen/thrift/tests/fixtures/api/shape.thrift|gen||thrift/tests/fixtures/api/api_thrift_cc/thrift/tests/fixtures/api/shape.thrift",
+        "gen/thrift/tests/fixtures/base/common.thrift|gen||thrift/tests/fixtures/base/base_thrift_cc/thrift/tests/fixtures/base/common.thrift",
     ],
     language = "cpp",
     output = "thrift/tests/shapes_cc.dxcodegen.pb",
@@ -88,6 +90,7 @@ codegen_shard_argv_test(
     name = "shapes_rs_shard_argv_test",
     entries = [
         "gen/lib.rs|gen||thrift/tests/shapes_rs_generated_thrift_rs/lib.rs",
+        "gen/color.rs|gen||thrift/tests/shapes_rs_generated_thrift_rs/color.rs",
         "gen/common.rs|gen||thrift/tests/shapes_rs_generated_thrift_rs/common.rs",
         "gen/shape.rs|gen||thrift/tests/shapes_rs_generated_thrift_rs/shape.rs",
     ],
@@ -138,7 +141,11 @@ module_srcs(
 
 thrift_library(
     name = "group",
-    deps = ["//thrift/tests/fixtures/base"],
+    deps = [
+        ":thrift_library_tests_leaf",
+        "//thrift/tests/fixtures/api",
+        "//thrift/tests/fixtures/base",
+    ],
 )
 
 thrift_cc_library(
@@ -146,16 +153,28 @@ thrift_cc_library(
     deps = [":group"],
 )
 
+cc_test(
+    name = "cc_relative_include_test",
+    srcs = ["cc_relative_include_test.cc"],
+    copts = on_windows(
+        ["/std:c++17"],
+        ["-std=c++17"],
+    ),
+    linkstatic = True,
+    deps = [":group_cc"],
+)
+
 thrift_java_library(
     name = "group_java",
     deps = [":group"],
 )
 
-build_test(
-    name = "group_codegen_test",
-    size = "small",
-    targets = [
-        ":group_cc",
-        ":group_java",
-    ],
+java_test(
+    name = "JavaGroupTest",
+    srcs = ["JavaRoundtripTest.java"],
+    main_class = "thrift.tests.JavaRoundtripTest",
+    tags = ["no-lint"],
+    test_class = "thrift.tests.JavaRoundtripTest",
+    use_testrunner = False,
+    deps = [":group_java"],
 )

@@ -24,7 +24,7 @@
     "capnproto_rust_library"
   ],
   "quality": {
-    "bzl": "core/quality:families/generation.bzl",
+    "bzl": "core/quality:families/capnproto.bzl",
     "family": "capnp",
     "classes": [
       "capnp"

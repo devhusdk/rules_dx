@@ -2,8 +2,6 @@
 
 load("@bazel_skylib//lib:unittest.bzl", "asserts")
 load("//core:conformance.bzl", "dx_wrapper_contract_tests")
-load("//core:rlocation.bzl", "runfiles_path")
-load("//core:wrapper.bzl", "dx_quality_srcs")
 load("//core/testing:defs.bzl", "expect_equal", "target_test")
 load("//lua/private:defs.bzl", "LuaEntryInfo")
 load(
@@ -12,6 +10,8 @@ load(
     "lua_executable_name",
     "module_name",
 )
+
+visibility(["//lua/tests/runtime"])
 
 def lua_wrapper_contract_tests(name, **kwargs):
     """Instantiates the lua wrapper contract test."""
@@ -69,16 +69,6 @@ def lua_wrapper_contract_tests(name, **kwargs):
                 "inspect",
             ),
             expect_equal(
-                "main repository files key under the workspace name",
-                runfiles_path("_main", "lua/x.lua"),
-                "_main/lua/x.lua",
-            ),
-            expect_equal(
-                "external files key under their canonical repository",
-                runfiles_path("_main", "../lua+/src/x.lua"),
-                "lua+/src/x.lua",
-            ),
-            expect_equal(
                 "the entry file lists main, the source repository and sorted modules",
                 entry_lines(
                     "_main/a/main.lua",
@@ -99,20 +89,6 @@ def lua_wrapper_contract_tests(name, **kwargs):
                 "windows executables end in .exe",
                 lua_executable_name("app", "launcher.exe"),
                 "app.exe",
-            ),
-            expect_equal(
-                "main leads the owned sources",
-                dx_quality_srcs(
-                    "main.lua",
-                    [
-                        "main.lua",
-                        "u.lua",
-                    ],
-                ),
-                [
-                    "main.lua",
-                    "u.lua",
-                ],
             ),
         ],
         file_classes = ["lua"],

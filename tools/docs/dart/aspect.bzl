@@ -2,8 +2,11 @@
 
 load("@rules_dart//dart:providers.bzl", _DartInfo = "DartInfo")
 load("//core:rlocation.bzl", "repo_relative_path")
+load("//core/quality:sources.bzl", "language_helper_admits")
 load("//tools/docs/dart:defs.bzl", "dart_shard_action")
-load("//tools/docs/ir:shard.bzl", "DocsShardInfo")
+load("//tools/docs/ir:shard.bzl", "DocsShardInfo", "docs_shard_groups")
+
+visibility(["//core/quality/testdata"])
 
 _DART_TOOLCHAIN = "@rules_dart//dart:exec_tools_toolchain_type"
 
@@ -22,14 +25,12 @@ def _dart_docs_shard(target, ctx):
     return dart_shard_action(ctx, info, own.package_name, "_dx_docs/" + ctx.label.name, ctx.executable._dart_doc, ctx.executable._dart_extract).shard
 
 def _real_dart_docs_aspect_impl(target, ctx):
-    shard = _dart_docs_shard(target, ctx)
-    if not shard:
-        return []
-    return [OutputGroupInfo(dx_results = depset([shard]), dx_docs_shards = depset([shard]))]
+    return docs_shard_groups(_dart_docs_shard(target, ctx))
 
 real_dart_docs_aspect = aspect(
     implementation = _real_dart_docs_aspect_impl,
     doc = "Puts the Dart docs shard of a target in dx_results and dx_docs_shards.",
+    propagation_predicate = language_helper_admits("dart"),
     attrs = {
         "_dart_doc": attr.label(
             cfg = "exec",

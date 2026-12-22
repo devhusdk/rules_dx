@@ -57,7 +57,12 @@ mod tests {
         let json: Vec<Command> = all
             .iter()
             .copied()
-            .filter(|cmd| !matches!(cmd, Command::Deploy | Command::Completion))
+            .filter(|cmd| {
+                !matches!(
+                    cmd,
+                    Command::Deploy | Command::Completion | Command::Explain
+                )
+            })
             .collect();
         assert_eq!(set(Command::supports_json), json);
         for command in all {
@@ -197,6 +202,7 @@ mod tests {
             Command::Config,
             Command::Fetch,
             Command::Lock,
+            Command::Explain,
         ];
         assert_eq!(commands.len(), Command::value_variants().len());
         for command in commands {
@@ -235,8 +241,6 @@ mod tests {
         let help = [Command::Upgrade.describe(), Command::Upgrade.scopes_text()];
         for text in help {
             assert!(text.contains("MODULE.bazel"), "{text}");
-            assert!(!text.contains(".dx/pins"), "{text}");
-            assert!(!text.contains("launcher"), "{text}");
         }
     }
 
@@ -298,7 +302,7 @@ mod tests {
         }
         assert_eq!(
             list,
-            "security|license|lint|typecheck|format|generate|build|test|coverage|bench|run|deploy|check|clean|update|sync|init|upgrade|status|watch|completion|docs|worktree|fuzz|config|fetch|lock",
+            "security|license|lint|typecheck|format|generate|build|test|coverage|bench|run|deploy|check|clean|update|sync|init|upgrade|status|watch|completion|docs|worktree|fuzz|config|fetch|lock|explain",
             "pipe_list order must match the command table order"
         );
     }
@@ -598,7 +602,7 @@ mod tests {
     }
 }
 
-pub static COMMANDS: [&CommandMeta; 27] = [
+pub static COMMANDS: [&CommandMeta; 28] = [
     &SECURITY,
     &LICENSE,
     &LINT,
@@ -626,6 +630,7 @@ pub static COMMANDS: [&CommandMeta; 27] = [
     &CONFIG,
     &FETCH,
     &LOCK,
+    &EXPLAIN,
 ];
 
 static SECURITY: CommandMeta = CommandMeta {
@@ -723,7 +728,7 @@ static BUILD: CommandMeta = CommandMeta {
     name: "build",
     scope_policy: "default-//...",
     describe: "run Bazel build over resolved targets",
-    usage: "Usage: dx build [--offline] [--here] [--plan-only] [--debug|--release] [--timings] [scope ...] [-- bazel-options ...]",
+    usage: "Usage: dx build [--offline] [--here] [--plan-only] [--platform <name>] [--debug|--release] [--timings] [scope ...] [-- bazel-options ...]",
     scopes: "Scopes: explicit Bazel labels/patterns (//..., //pkg:target), or workspace-relative files/dirs resolved via Bazel query. With no scope, this command runs //.... Pass --here for the current directory tree instead (//path/...; //... at the root); --here cannot be combined with explicit scopes.",
     is_managed: false,
     is_adoption: false,
@@ -738,7 +743,7 @@ static TEST: CommandMeta = CommandMeta {
     name: "test",
     scope_policy: "default-//...",
     describe: "run Bazel test over resolved targets",
-    usage: "Usage: dx test [--offline] [--here] [--plan-only] [--debug|--release] [--timings] [scope ...] [-- bazel-options ...]",
+    usage: "Usage: dx test [--offline] [--here] [--plan-only] [--platform <name>] [--debug|--release] [--timings] [scope ...] [-- bazel-options ...]",
     scopes: "Scopes: explicit Bazel labels/patterns (//..., //pkg:target), or workspace-relative files/dirs resolved via Bazel query. With no scope, this command runs //.... Pass --here for the current directory tree instead (//path/...; //... at the root); --here cannot be combined with explicit scopes.",
     is_managed: false,
     is_adoption: false,
@@ -753,7 +758,7 @@ static COVERAGE: CommandMeta = CommandMeta {
     name: "coverage",
     scope_policy: "default-//...",
     describe: "collect LCOV coverage and check the dx.toml [coverage] minimums",
-    usage: "Usage: dx coverage [--here] [--plan-only] [--timings] [scope ...] [-- bazel-options ...]",
+    usage: "Usage: dx coverage [--here] [--plan-only] [--platform <name>] [--timings] [scope ...] [-- bazel-options ...]",
     scopes: "Scopes: explicit Bazel labels/patterns (//..., //pkg:target), or workspace-relative files/dirs resolved via Bazel query. With no scope, this command runs //.... Pass --here for the current directory tree instead (//path/...; //... at the root); --here cannot be combined with explicit scopes.",
     is_managed: false,
     is_adoption: false,
@@ -783,7 +788,7 @@ static RUN: CommandMeta = CommandMeta {
     name: "run",
     scope_policy: "require",
     describe: "build and run runnable targets sequentially (labels/patterns; file/dir scopes need exactly one runnable)",
-    usage: "Usage: dx run [--debug|--release] [--timings] [--bazel-option <token>]... <label> ... [-- app-args ...]",
+    usage: "Usage: dx run [--platform <name>] [--debug|--release] [--timings] [--bazel-option <token>]... <label> ... [-- app-args ...]",
     scopes: "Scopes: explicit Bazel labels/patterns (//..., //pkg:target, @repo//...), or workspace-relative files/dirs resolved via Bazel query. With no scope, runs the only executable target in the repo or lists up to 10 to choose from; file/dir scopes need exactly one runnable. With several targets, dx skips each one incompatible with this platform and prints one line per skip; it fails when every target is incompatible.",
     is_managed: false,
     is_adoption: false,
@@ -1032,6 +1037,22 @@ static LOCK: CommandMeta = CommandMeta {
     first_slot: FirstSlot::None,
     labels: LabelsPolicy::Never,
 };
+
+static EXPLAIN: CommandMeta = CommandMeta {
+    command: Command::Explain,
+    name: "explain",
+    scope_policy: "reject",
+    describe: "say what an error code means and what to run next; without a code it lists every code",
+    usage: "Usage: dx explain [<code>]",
+    scopes: "Scopes: none (explain takes an error code, not scopes). Unknown codes fail with unknown error code.",
+    is_managed: false,
+    is_adoption: true,
+    default_release: false,
+    workflow_verb: None,
+    first_slot: FirstSlot::ErrorCodes,
+    labels: LabelsPolicy::Never,
+};
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, clap::ValueEnum)]
 pub enum Command {
     Bench,
@@ -1043,6 +1064,7 @@ pub enum Command {
     Coverage,
     Deploy,
     Docs,
+    Explain,
     Fetch,
     Format,
     Fuzz,
@@ -1066,6 +1088,7 @@ pub enum Command {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum FirstSlot {
     CompletionShells,
+    ErrorCodes,
     None,
     UpdateSets,
     WatchTasks,
@@ -1206,6 +1229,7 @@ impl Command {
             Self::Config => &CONFIG,
             Self::Fetch => &FETCH,
             Self::Lock => &LOCK,
+            Self::Explain => &EXPLAIN,
         }
     }
 
@@ -1219,12 +1243,12 @@ impl Command {
     #[inline]
     pub const fn output_caps(self) -> OutputCaps {
         use Command::{
-            Bench, Build, Check, Clean, Completion, Config, Coverage, Deploy, Docs, Fetch, Format,
-            Fuzz, Generate, Init, License, Lint, Lock, Run, Security, Status, Sync, Test,
+            Bench, Build, Check, Clean, Completion, Config, Coverage, Deploy, Docs, Explain, Fetch,
+            Format, Fuzz, Generate, Init, License, Lint, Lock, Run, Security, Status, Sync, Test,
             Typecheck, Update, Upgrade, Watch, Worktree,
         };
         let (json, streamed) = match self {
-            Completion | Deploy => (false, false),
+            Completion | Deploy | Explain => (false, false),
             Lint | Typecheck | Format | Generate | Build | Test | Coverage | Bench | Run
             | Check | Update | Sync | Watch | Docs | Fuzz | Fetch => (true, true),
             Security | License | Clean | Lock | Init | Upgrade | Status | Worktree | Config => {

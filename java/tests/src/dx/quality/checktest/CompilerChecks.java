@@ -42,13 +42,7 @@ public final class CompilerChecks {
     return lines;
   }
 
-  /**
-   * Runs the strict flags over a clean and a dirty fixture.
-   *
-   * <p>The clean one must pass with no diagnostics, which also fails on a flag the compiler does
-   * not know or has deprecated. The dirty one must fail with {@code message}, and that run must not
-   * complain about a flag either.
-   */
+  /** Checks that the strict flags pass clean code, fail dirty code and are all known flags. */
   public static void strictFlagsCheck(
       final Check check,
       final String prefix,
@@ -83,13 +77,7 @@ public final class CompilerChecks {
     return Path.of(System.getenv("TEST_SRCDIR"), path).toString();
   }
 
-  /**
-   * Runs the shipped wartremover config over a clean fixture, a bug fixture and a style fixture.
-   *
-   * <p>The bug and style fixtures must fail. The environment names the plugin jar ({@code
-   * WARTREMOVER_JAR}) and the config file ({@code WARTS_CONFIG}); {@code extras} is the file of
-   * this Scala major.
-   */
+  /** Checks the shipped wartremover config, with {@code extras} for this Scala major. */
   public static void wartremoverCheck(
       final Check check,
       final Path dir,

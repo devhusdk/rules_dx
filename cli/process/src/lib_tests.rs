@@ -1007,16 +1007,6 @@ fn empty_home_falls_back_to_userprofile() {
 }
 
 #[test]
-fn output_base_of_value_ignores_unset_and_empty() {
-    assert_eq!(output_base_of_value(None), None);
-    assert_eq!(
-        output_base_of_value(Some(OsString::from(format!("{ROOT}/x/ob/execroot/_main")))),
-        Some(PathBuf::from(format!("{ROOT}/x/ob")))
-    );
-    assert_eq!(output_base_of_value(Some(OsString::new())), None);
-}
-
-#[test]
 fn override_display_joins_relative_and_keeps_absolute() {
     let base = Path::new("/base");
     assert_eq!(

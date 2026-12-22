@@ -7,6 +7,7 @@
 #include <thrift/protocol/TBinaryProtocol.h>
 #include <thrift/transport/TBufferTransports.h>
 
+#include "color_types.h"
 #include "common_types.h"
 #include "shape_types.h"
 
@@ -28,6 +29,7 @@ bool round_trip() {
   shape.name = "circle";
   shape.origin.x = kOriginX;
   shape.origin.y = kOriginY;
+  shape.tint = dx::api::Color::BLUE;
 
   const auto buffer = std::make_shared<TMemoryBuffer>();
   TBinaryProtocol output(buffer);
@@ -37,7 +39,7 @@ bool round_trip() {
   TBinaryProtocol input(buffer);
   read.read(&input);
   return read.name == "circle" && Near(read.origin.x, kOriginX) &&
-         Near(read.origin.y, kOriginY);
+         Near(read.origin.y, kOriginY) && read.tint == dx::api::Color::BLUE;
 }
 
 } // namespace

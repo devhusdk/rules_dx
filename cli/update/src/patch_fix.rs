@@ -10,10 +10,6 @@ pub const README: &str = "patches/README.md";
 
 pub const GENERATED_TARGET: &str = "//patches:update_generated";
 
-pub const USERS: &str = "patches/users.bzl";
-
-const MODULE_LIST: &str = "USER_MODULES";
-
 const BCR_MERGED: &str = "the BCR";
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -124,58 +120,6 @@ pub fn drop_readme_row(readme: &str, patch: &Patch) -> String {
 
 #[must_use]
 #[inline]
-pub fn drop_users_module(users: &str, module: &str) -> String {
-    without_entry(users, &[MODULE_LIST], module)
-}
-
-fn without_entry(text: &str, lists: &[&str], key: &str) -> String {
-    let quoted = format!("\"{key}\"");
-    let mut out = String::with_capacity(text.len());
-    let mut block: Option<(&str, &str, Vec<&str>)> = None;
-    for line in text.split_inclusive('\n') {
-        if let Some((ref mut header, ref mut close, ref mut kept)) = block {
-            if line.trim_end() == *close {
-                if kept.is_empty() {
-                    let (name, _) = header.split_once(" = ").unwrap_or((header, ""));
-                    out.push_str(name);
-                    out.push_str(if *close == "}" { " = {}\n" } else { " = []\n" });
-                } else {
-                    out.push_str(header);
-                    for entry in kept.iter() {
-                        out.push_str(entry);
-                    }
-                    out.push_str(line);
-                }
-                block = None;
-            } else {
-                let entry = line.trim_start();
-                let listed = entry
-                    .strip_prefix(quoted.as_str())
-                    .is_some_and(|rest| rest.starts_with(',') || rest.starts_with(':'));
-                if !listed {
-                    kept.push(line);
-                }
-            }
-            continue;
-        }
-        let opened = lists.iter().find_map(|name| {
-            let rest = line.trim_end().strip_prefix(name)?.strip_prefix(" = ")?;
-            match rest {
-                "[" => Some("]"),
-                "{" => Some("}"),
-                _ => None,
-            }
-        });
-        match opened {
-            Some(close) => block = Some((line, close, Vec::new())),
-            None => out.push_str(line),
-        }
-    }
-    out
-}
-
-#[must_use]
-#[inline]
 pub fn overrides_with_patches(module: &ModuleFile) -> BTreeMap<String, Vec<Patch>> {
     let mut found: BTreeMap<String, Vec<Patch>> = BTreeMap::new();
     for patch in patches(module) {
@@ -201,8 +145,6 @@ mod tests {
     use super::*;
 
     const MODULE: &str = "bazel_dep(name = \"m\", version = \"1.0.0\")\n\nsingle_version_override(\n    module_name = \"m\",\n    patch_strip = 1,\n    patches = [\n        \"//patches/m:a.patch\",\n        \"//patches/m:b.patch\",\n        \"@other//patches:c.patch\",\n    ],\n    version = \"1.0.0\",\n)\n\nsingle_version_override(\n    module_name = \"plain\",\n    version = \"2.0.0\",\n)\n";
-
-    const USERS_BZL: &str = "USER_MODULES = {\n    \"m\": \"m\",\n    \"mm\": \"mm\",\n}\n\ndef _impl(ctx):\n    \"m\",\n";
 
     fn module() -> ModuleFile {
         ModuleFile::parse(MODULE).expect("parses")
@@ -275,18 +217,6 @@ mod tests {
         assert_eq!(
             drop_readme_row(readme, patch),
             "| Module | Version | Patches | Why |\n| `m` | 1.0.0 | `b.patch` | b |\n| `n` | 1.0.0 | `a.patch` | n |\n",
-        );
-    }
-
-    #[test]
-    fn dropping_a_module_takes_it_off_the_users_list() {
-        assert_eq!(
-            drop_users_module(USERS_BZL, "m"),
-            "USER_MODULES = {\n    \"mm\": \"mm\",\n}\n\ndef _impl(ctx):\n    \"m\",\n",
-        );
-        assert_eq!(
-            drop_users_module("USER_MODULES = {\n    \"m\": \"m\",\n}\n", "m"),
-            "USER_MODULES = {}\n",
         );
     }
 }

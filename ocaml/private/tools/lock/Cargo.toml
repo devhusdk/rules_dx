@@ -5,7 +5,7 @@ version = "0.0.0"
 edition = "2024"
 
 [lib]
-name = "opam_lock"
+name = "ocaml_lock"
 path = "src/resolve.rs"
 
 [[test]]

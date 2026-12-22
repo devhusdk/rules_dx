@@ -4,10 +4,12 @@ mod completion;
 
 mod config;
 mod copilot_md;
+mod explain;
 mod init;
 mod init_files;
 mod status;
 mod status_tools;
+mod status_unsupported;
 #[cfg(test)]
 mod test_support;
 mod upgrade;
@@ -86,6 +88,7 @@ pub fn execute_adoption(invocation: &Invocation, env: AdoptEnv<'_>) -> i32 {
         Command::Status => status::execute_status(invocation, workspace, out, err),
         Command::Config => config::execute_config(invocation, workspace, out, err),
         Command::Completion => completion::execute_completion(invocation, out, err),
+        Command::Explain => explain::execute_explain(invocation, out, err),
         Command::Security
         | Command::License
         | Command::Lint
@@ -237,6 +240,11 @@ mod tests {
             &["upgrade", "--to=2.0.0", "--output=json"],
             &["completion", "bash"],
         ]);
+    }
+
+    #[test]
+    fn explain_output_truncation_fails_at_each_document_boundary() {
+        truncation_fails_at_each_document_boundary(&[&["explain"], &["explain", "lock_stale"]]);
     }
 
     #[test]

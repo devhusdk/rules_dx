@@ -15,7 +15,7 @@ use documentation_ir::tool::{
     FlagError, PathIoError, WriteShardError, flags as parse_flags, path_io,
     run_process as run_tool, write_shard,
 };
-use documentation_ir::{Error as IrError, escape_segment, validate_shard};
+use documentation_ir::{Error as IrError, escape_segment, is_valid_package, sorted_shard};
 use prost::{DecodeError, Message as _};
 use prost_types::field_descriptor_proto::{Label, Type};
 use prost_types::{
@@ -500,7 +500,7 @@ fn type_name(field: &FieldDescriptorProto) -> String {
 
 fn convert(descriptor: &[u8], options: &Options) -> Result<DocIr, ProtobufExtractError> {
     let package = options.package.as_str();
-    if package.is_empty() || package.contains(':') || package.chars().any(char::is_whitespace) {
+    if !is_valid_package(package) {
         return Err(ProtobufExtractError::InvalidPackage {
             package: package.to_owned(),
         });
@@ -550,14 +550,7 @@ fn convert(descriptor: &[u8], options: &Options) -> Result<DocIr, ProtobufExtrac
             package: package.to_owned(),
         });
     }
-    symbols.sort_by(|left, right| left.id.cmp(&right.id));
-    let shard = DocIr {
-        language: LANGUAGE.to_owned(),
-        package: package.to_owned(),
-        symbols,
-    };
-    validate_shard(&shard).map_err(ProtobufExtractError::InvalidIr)?;
-    Ok(shard)
+    sorted_shard(LANGUAGE, package, symbols).map_err(ProtobufExtractError::InvalidIr)
 }
 
 fn proto_index(index: usize) -> i32 {

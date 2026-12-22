@@ -49,7 +49,7 @@ _cc_binary_forward = dx_executable_forward_rule(
     "executable",
     dx_forward_spec(
         upstream_providers = [[CcInfo]],
-        optional_providers = [CcInfo],
+        quiet_providers = [CcInfo],
         upstream_aspects = [dx_msvc_crt_aspect],
         validate = dx_msvc_crt_validate,
         cfg = dx_msvc_crt_reset_transition,
@@ -142,7 +142,7 @@ _cc_forward_test = dx_executable_forward_rule(
         extra_attrs = CC_TEST_COVERAGE_ATTRS | {
             "_coverage_probe": attr.label(default = "//cc/private:coverage_probe", cfg = _cc_coverage_transition),
         },
-        optional_providers = [CcInfo],
+        quiet_providers = [CcInfo],
         upstream_cfg = _cc_coverage_transition,
         coverage_providers = _cc_test_coverage,
         toolchains = CC_TEST_COVERAGE_TOOLCHAINS,

@@ -546,12 +546,6 @@ pub fn progress_stderr<R: BufRead>(reader: R) -> Result<String, BepError> {
 }
 
 #[inline]
-pub fn stream_started(path: &Path) -> io::Result<bool> {
-    Ok(started_event(path)?
-        .is_some_and(|event| matches!(event.payload, Some(build_event::Payload::Started(_)))))
-}
-
-#[inline]
 pub fn stream_build_tool_version(path: &Path) -> io::Result<Option<String>> {
     Ok(started_event(path)?.and_then(|event| match event.payload {
         Some(build_event::Payload::Started(started)) if !started.build_tool_version.is_empty() => {
@@ -827,28 +821,27 @@ mod tests {
         fixture::stream(json).into_inner()
     }
 
-    fn started_in(bytes: &[u8]) -> io::Result<bool> {
-        let dir = dx_test_scratch::scratch("dx-bep-").map_err(io::Error::other)?;
+    fn version_in(bytes: &[u8]) -> Option<String> {
+        let dir = dx_test_scratch::tempdir("dx-bep-");
         let path = dir.path().join("bep.bin");
-        fs::write(&path, bytes)?;
-        stream_started(&path)
+        fs::write(&path, bytes).expect("write");
+        stream_build_tool_version(&path).expect("read")
     }
 
     #[test]
-    fn stream_started_reads_only_real_started_events() {
-        let missing = stream_started(Path::new("/nonexistent/dx/bep.bin")).unwrap_err();
+    fn build_tool_version_comes_only_from_a_whole_started_event() {
+        let missing = stream_build_tool_version(Path::new("/nonexistent/dx/bep.bin")).unwrap_err();
         assert_eq!(missing.kind(), ErrorKind::NotFound);
-        assert!(!started_in(b"").unwrap());
+        assert_eq!(version_in(b""), None);
         let aborted = encoded(r#"{"id":{"started":{}},"aborted":{"reason":"INTERNAL"}}"#);
-        assert!(!started_in(&aborted).unwrap());
-        let started = encoded(r#"{"id":{"started":{}},"started":{"uuid":"x"}}"#);
-        assert!(started_in(&started).unwrap());
+        assert_eq!(version_in(&aborted), None);
+        let started = encoded(r#"{"id":{"started":{}},"started":{"buildToolVersion":"9.0.0"}}"#);
+        assert_eq!(version_in(&started).as_deref(), Some("9.0.0"));
         let cut = started.get(..started.len() - 1).expect("cut");
-        assert!(!started_in(cut).unwrap());
-        let after_progress = encoded(
-            "{\"id\":{\"progress\":{}},\"progress\":{}}\n{\"id\":{\"started\":{}},\"started\":{}}",
-        );
-        assert!(started_in(&after_progress).unwrap());
+        assert_eq!(version_in(cut), None);
+        let mut after_progress = encoded(r#"{"id":{"progress":{}},"progress":{}}"#);
+        after_progress.extend(started);
+        assert_eq!(version_in(&after_progress).as_deref(), Some("9.0.0"));
     }
 
     #[test]
@@ -949,25 +942,14 @@ mod tests {
     }
 
     #[test]
-    fn build_tool_version_comes_from_the_started_event() {
-        let dir = dx_test_scratch::tempdir("dx-bep-");
-        let path = dir.path().join("bep.bin");
-        let mut bytes = vec![0x02, 0xff, 0xfe];
-        bytes.extend(encoded(
+    fn build_tool_version_skips_undecodable_events_and_an_unset_version() {
+        let mut undecodable_first = vec![0x02, 0xff, 0xfe];
+        undecodable_first.extend(encoded(
             r#"{"id":{"started":{}},"started":{"buildToolVersion":"9.0.0"}}"#,
         ));
-        fs::write(&path, bytes).expect("write");
-        assert_eq!(
-            stream_build_tool_version(&path).unwrap().as_deref(),
-            Some("9.0.0")
-        );
-        fs::write(
-            &path,
-            encoded("{\"id\":{\"started\":{}},\"started\":{}}\n{\"id\":{\"progress\":{}}}"),
-        )
-        .expect("write");
-        assert_eq!(stream_build_tool_version(&path).unwrap(), None);
-        drop(stream_build_tool_version(Path::new("/nonexistent/dx/bep.bin")).unwrap_err());
+        assert_eq!(version_in(&undecodable_first).as_deref(), Some("9.0.0"));
+        let unset = encoded("{\"id\":{\"started\":{}},\"started\":{}}\n{\"id\":{\"progress\":{}}}");
+        assert_eq!(version_in(&unset), None);
     }
 
     fn on_windows<T>(windows: T, other: T) -> T {
@@ -1507,9 +1489,6 @@ mod tests {
     #[test]
     fn stream_readers_report_a_read_error_instead_of_spinning() {
         let dir = dx_test_scratch::tempdir("dx-bep-");
-        if let Ok(started) = stream_started(dir.path()) {
-            assert!(!started, "a directory holds no started event");
-        }
         if let Ok(version) = stream_build_tool_version(dir.path()) {
             assert_eq!(version, None);
         }

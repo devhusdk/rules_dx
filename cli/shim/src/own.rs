@@ -28,8 +28,8 @@ pub(crate) fn dx(workspace: &Path) -> Result<PathBuf, LaunchError> {
         return Ok(bin);
     }
     head::build(workspace, &args, "cannot build dx")?;
-    if let Some(seen) = before.filter(|seen| built(&bin).as_ref() == Some(seen)) {
-        inputs.write_local(&seen);
+    if let Some(built) = built(&bin) {
+        inputs.write_local(&built);
     }
     Ok(bin)
 }
@@ -37,10 +37,7 @@ pub(crate) fn dx(workspace: &Path) -> Result<PathBuf, LaunchError> {
 fn built(bin: &Path) -> Option<Vec<u8>> {
     let real = fs::canonicalize(bin).ok()?;
     let meta = fs::metadata(&real).ok().filter(fs::Metadata::is_file)?;
-    let (stamp, racy) = file_stamp(&real, &meta);
-    if racy {
-        return None;
-    }
+    let stamp = file_stamp(&real, &meta).0;
     let mut record = real.into_os_string().into_encoded_bytes();
     record.push(b'\n');
     record.extend_from_slice(stamp.as_bytes());

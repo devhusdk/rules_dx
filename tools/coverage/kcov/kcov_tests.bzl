@@ -4,6 +4,8 @@ load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("//core:platform_analysistest.bzl", "platform_analysistest", "platform_target_test")
 load(":kcov.bzl", "dx_kcov_attrs", "dx_kcov_test_coverage")
 
+visibility(["//fortran/tests/fixtures/calc", "//zig/tests/fixtures/calc"])
+
 def _kcov_env_impl(ctx):
     env = analysistest.begin(ctx)
     target = analysistest.target_under_test(env)

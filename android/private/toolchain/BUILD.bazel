@@ -4,10 +4,7 @@ load(":cc_toolchain_config.bzl", "ndk_cc_toolchain_config")
 
 package(default_visibility = ["//:__subpackages__"])
 
-exports_files([
-    "cc_toolchain_config.bzl",
-    "repos.bzl",
-])
+exports_files(["cc_toolchain_config.bzl"])
 
 ndk_cc_toolchain_config(
     name = "fake_config",

@@ -5,7 +5,7 @@ load("//core:no_coverage.bzl", "no_coverage_transition")
 load("//core:rlocation.bzl", "rlocation_path")
 load("//core:wrapper.bzl", "dx_forwarded_run_environment")
 
-visibility(["//csharp/private", "//fsharp/private"])
+visibility(["//dotnet/private"])
 
 DxDotnetCoverageInfo = provider(
     doc = "Instrumented first-party .NET assemblies under one target.",

@@ -1,5 +1,7 @@
 """Real upstream mdBook rendering of the documentation site."""
 
+visibility(["//docs", "//examples", "//tools/docs"])
+
 _MDBOOK = "//tools/docs/site/mdbook:mdbook"
 
 DocsSiteInfo = provider(

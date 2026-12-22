@@ -7,6 +7,19 @@ use crate::NpmLock;
 use crate::UvProject;
 use crate::load_with_includes;
 
+type LockCase = (
+    fn(&ModuleFile) -> Vec<(&str, &str)>,
+    &'static str,
+    &'static [(&'static str, &'static str)],
+);
+
+fn pairs<'life_a, T>(
+    found: Result<Vec<T>, ModuleError>,
+    pair: fn(&T) -> (&'life_a str, &'life_a str),
+) -> Vec<(&'life_a str, &'life_a str)> {
+    found.expect("tags").iter().map(pair).collect()
+}
+
 #[test]
 fn extensions_lists_literal_use_extension_calls() {
     let source = "a = use_extension(\"@a//:e.bzl\", \"ext\")\nb = use_extension(extension_bzl_file = \"//:l.bzl\", extension_name = \"l\")\nc = use_extension(F, \"c\")\n";
@@ -30,6 +43,169 @@ fn extension_bindings_and_use_repos_follow_the_binding() {
     assert_eq!(module.use_repos("rust"), [("a", 2), ("b", 2)]);
     assert_eq!(module.use_repos("other"), [("c", 5)]);
     assert_eq!(module.use_repos("missing"), Vec::<(&str, usize)>::new());
+}
+
+#[test]
+fn lock_tags_follow_their_extensions() {
+    let cases: [LockCase; 15] = [
+        (
+            |file| pairs(file.ansible_collections(), |entry| (entry.name, entry.lock)),
+            r#"ansible = use_extension("//ansible:extensions.bzl", "ansible")
+ansible.lock(name = "cols", lock = "//app:lock.json")
+"#,
+            &[("cols", "//app:lock.json")],
+        ),
+        (
+            |file| pairs(file.bicep_locks(), |entry| (entry.name, entry.lock)),
+            r#"bicep = use_extension("//bicep:extensions.bzl", "bicep")
+bicep.lock(name = "bicep", lock = "//infra:bicep.lock.json")
+"#,
+            &[("bicep", "//infra:bicep.lock.json")],
+        ),
+        (
+            |file| pairs(file.composer_locks(), |entry| (entry.name, entry.lock)),
+            r#"composer = use_extension("@rules_dx//php:extensions.bzl", "composer")
+composer.lock(name = "vendor", lock = "//php:composer.lock.json")
+other = use_extension("//php:extensions.bzl", "composer")
+other.lock(name = "x", lock = "//x:composer.lock.json")
+"#,
+            &[("vendor", "//php:composer.lock.json")],
+        ),
+        (
+            |file| pairs(file.cpan_installs(), |entry| (entry.name, entry.lock)),
+            r#"cpan = use_extension("@rules_dx//perl:extensions.bzl", "cpan")
+cpan.lock(name = "tools", lock = "//perl:cpan.lock.json")
+other = use_extension("//perl:extensions.bzl", "cpan")
+other.lock(name = "dev", lock = "//x:l.json")
+old = use_extension("@rules_perl//perl/cpan:extensions.bzl", "cpan")
+old.install(name = "gone", lock = "//y:l.json")
+"#,
+            &[("tools", "//perl:cpan.lock.json"), ("dev", "//x:l.json")],
+        ),
+        (
+            |file| pairs(file.fpm_locks(), |entry| (entry.name, entry.lock)),
+            r#"fpm = use_extension("@rules_dx//fortran:extensions.bzl", "fpm")
+fpm.lock(name = "fpm_deps", lock = "//f:fpm.lock")
+other = use_extension("//f:repos.bzl", "fpm")
+other.lock(name = "x", lock = "//x:fpm.lock")
+"#,
+            &[("fpm_deps", "//f:fpm.lock")],
+        ),
+        (
+            |file| pairs(file.haskell_packages(), |entry| (entry.name, entry.lock)),
+            r#"cabal = use_extension("//haskell:extensions.bzl", "cabal")
+cabal.lock(name = "hackage", lock = "//app:cabal.lock.json")
+"#,
+            &[("hackage", "//app:cabal.lock.json")],
+        ),
+        (
+            |file| pairs(file.julia_manifests(), |entry| (entry.name, entry.lockfile)),
+            r#"julia = use_extension("@rules_dx//julia:extensions.bzl", "julia")
+julia.from_manifest(name = "deps", lockfile = "//julia:Manifest.bazel.json")
+"#,
+            &[("deps", "//julia:Manifest.bazel.json")],
+        ),
+        (
+            |file| pairs(file.julia_manifests(), |entry| (entry.name, entry.lockfile)),
+            r#"pkg = use_extension("@rules_julia//julia/pkg:extensions.bzl", "pkg")
+pkg.from_manifest(name = "deps", lockfile = "//julia:Manifest.bazel.json")
+pkg.pkg_annotation(dep = "X")
+other = use_extension("//julia:extensions.bzl", "pkg")
+other.from_manifest(name = "x", lockfile = "//x:Manifest.bazel.json")
+"#,
+            &[("deps", "//julia:Manifest.bazel.json")],
+        ),
+        (
+            |file| pairs(file.luarocks_locks(), |entry| (entry.name, entry.lock)),
+            r#"luarocks = use_extension("@rules_dx//lua:extensions.bzl", "luarocks")
+luarocks.lock(name = "rocks", lock = "//lua:luarocks.lock.json")
+other = use_extension("//lua:extensions.bzl", "luarocks")
+other.lock(name = "x", lock = "//x:luarocks.lock.json")
+"#,
+            &[("rocks", "//lua:luarocks.lock.json")],
+        ),
+        (
+            |file| pairs(file.mix_locks(), |entry| (entry.name, entry.lock)),
+            r#"hex = use_extension("//elixir:extensions.bzl", "hex")
+hex.lock(name = "deps", lock = "//app:hex.lock.json")
+other = use_extension("//other:repos.bzl", "elixir")
+other.mix(name = "x", lock = "//x:mix.lock")
+"#,
+            &[("deps", "//app:hex.lock.json")],
+        ),
+        (
+            |file| pairs(file.nuget_locks(), |entry| (entry.name, entry.lock)),
+            r#"nuget = use_extension("//csharp:extensions.bzl", "nuget")
+nuget.lock(name = "nuget", lock = "//third_party/dotnet:nuget.lock.json")
+"#,
+            &[("nuget", "//third_party/dotnet:nuget.lock.json")],
+        ),
+        (
+            |file| pairs(file.opam_packages(), |entry| (entry.name, entry.lock)),
+            r#"opam = use_extension("//ocaml:extensions.bzl", "opam")
+opam.lock(name = "app", lock = "//app:app.opam.locked")
+opam.annotation(package = "x", build_file = "//x:BUILD")
+"#,
+            &[("app", "//app:app.opam.locked")],
+        ),
+        (
+            |file| pairs(file.pub_locks(), |entry| (entry.name, entry.lock)),
+            r#"pub = use_extension("@rules_dart//dart/pub:extensions.bzl", "pub")
+pub.from_lock(name = "deps", lock = "//dart:pubspec.lock")
+flutter = use_extension("@rules_flutter//flutter:extensions.bzl", "flutter")
+flutter.pub(name = "app", lock = "//app:pubspec.lock")
+flutter.toolchain(flutter_version = "3")
+flutter_pub = use_extension("@rules_flutter//flutter/pub:extensions.bzl", "pub")
+flutter_pub.from_lock(name = "ui", lock = "//ui:pubspec.lock")
+other = use_extension("//dart:extensions.bzl", "pub")
+other.from_lock(name = "x", lock = "//x:pubspec.lock")
+own_flutter = use_extension("@rules_dx//flutter:extensions.bzl", "pub")
+own_flutter.from_lock(name = "y", lock = "//y:pubspec.lock")
+wrong = use_extension("@rules_flutter//flutter:extensions.bzl", "pub")
+wrong.from_lock(name = "no", lock = "//no:pubspec.lock")
+"#,
+            &[
+                ("deps", "//dart:pubspec.lock"),
+                ("ui", "//ui:pubspec.lock"),
+                ("x", "//x:pubspec.lock"),
+                ("y", "//y:pubspec.lock"),
+            ],
+        ),
+        (
+            |file| pairs(file.ruby_locks(), |entry| (entry.name, entry.lock)),
+            r#"ruby = use_extension("@rules_dx//ruby:extensions.bzl", "ruby")
+ruby.toolchain(name = "ruby")
+ruby.lock(name = "gems", lock = "//g:ruby.lock.json")
+ruby.lock(name = "tools", lock = "//t:ruby.lock.json")
+own = use_extension("//ruby:extensions.bzl", "ruby")
+own.lock(name = "own", lock = "//o:ruby.lock.json")
+other = use_extension("//x:extensions.bzl", "ruby")
+other.lock(name = "no", lock = "//no:ruby.lock.json")
+"#,
+            &[
+                ("gems", "//g:ruby.lock.json"),
+                ("tools", "//t:ruby.lock.json"),
+                ("own", "//o:ruby.lock.json"),
+            ],
+        ),
+        (
+            |file| pairs(file.swiftpm_locks(), |entry| (entry.name, entry.lock)),
+            r#"swiftpm = use_extension("@rules_dx//swift:extensions.bzl", "swiftpm")
+swiftpm.lock(name = "swiftpm", lock = "//app:swiftpm.lock.json")
+own = use_extension("//swift:extensions.bzl", "swiftpm")
+own.lock(name = "own", lock = "//y:swiftpm.lock.json")
+other = use_extension("//x:extensions.bzl", "swiftpm")
+other.lock(name = "z", lock = "//z:l.json")
+"#,
+            &[
+                ("swiftpm", "//app:swiftpm.lock.json"),
+                ("own", "//y:swiftpm.lock.json"),
+            ],
+        ),
+    ];
+    for (read, source, expected) in cases {
+        assert_eq!(read(&parse(source)), expected, "{source}");
+    }
 }
 
 #[test]
@@ -99,74 +275,25 @@ fn uv_projects_follow_every_rules_dx_uv_extension() {
 }
 
 #[test]
-fn go_deps_files_follow_the_gazelle_extension() {
-    let file = parse(
-        "go_deps = use_extension(\"@gazelle//:extensions.bzl\", \"go_deps\")\ngo_deps.from_file(go_mod = \"//third_party/go:go.mod\")\ngo_deps.from_file(go_work = \"//:go.work\")\n",
-    );
-    assert_eq!(
-        file.go_deps_files().expect("files"),
-        [GoModFile {
-            go_mod: "//third_party/go:go.mod",
-            line: 2,
-        }]
-    );
-}
-
-#[test]
-fn go_deps_files_follow_the_rules_dx_go_extension() {
-    let file = parse(
-        "go = use_extension(\"@rules_dx//go:extensions.bzl\", \"go\")\ngo.from_file(go_mod = \"//third_party/go:go.mod\")\n",
-    );
-    assert_eq!(
-        file.go_deps_files().expect("files"),
-        [GoModFile {
-            go_mod: "//third_party/go:go.mod",
-            line: 2,
-        }]
-    );
-}
-
-#[test]
-fn ruby_locks_follow_the_rules_dx_and_own_ruby_extensions() {
-    let file = parse(
-        "ruby = use_extension(\"@rules_dx//ruby:extensions.bzl\", \"ruby\")\nruby.toolchain(name = \"ruby\")\nruby.lock(name = \"gems\", lock = \"//g:ruby.lock.json\")\nruby.lock(name = \"tools\", lock = \"//t:ruby.lock.json\")\nown = use_extension(\"//ruby:extensions.bzl\", \"ruby\")\nown.lock(name = \"own\", lock = \"//o:ruby.lock.json\")\nother = use_extension(\"//x:extensions.bzl\", \"ruby\")\nother.lock(name = \"no\", lock = \"//no:ruby.lock.json\")\n",
-    );
-    let names: Vec<_> = file
-        .ruby_locks()
-        .expect("locks")
-        .iter()
-        .map(|lock| (lock.name, lock.lock))
-        .collect();
-    assert_eq!(
-        names,
-        [
-            ("gems", "//g:ruby.lock.json"),
-            ("tools", "//t:ruby.lock.json"),
-            ("own", "//o:ruby.lock.json")
-        ]
-    );
-}
-
-#[test]
-fn pub_locks_follow_the_rules_dart_rules_flutter_and_own_extensions() {
-    let file = parse(
-        "pub = use_extension(\"@rules_dart//dart/pub:extensions.bzl\", \"pub\")\npub.from_lock(name = \"deps\", lock = \"//dart:pubspec.lock\")\nflutter = use_extension(\"@rules_flutter//flutter:extensions.bzl\", \"flutter\")\nflutter.pub(name = \"app\", lock = \"//app:pubspec.lock\")\nflutter.toolchain(flutter_version = \"3\")\nflutter_pub = use_extension(\"@rules_flutter//flutter/pub:extensions.bzl\", \"pub\")\nflutter_pub.from_lock(name = \"ui\", lock = \"//ui:pubspec.lock\")\nother = use_extension(\"//dart:extensions.bzl\", \"pub\")\nother.from_lock(name = \"x\", lock = \"//x:pubspec.lock\")\nown_flutter = use_extension(\"@rules_dx//flutter:extensions.bzl\", \"pub\")\nown_flutter.from_lock(name = \"y\", lock = \"//y:pubspec.lock\")\nwrong = use_extension(\"@rules_flutter//flutter:extensions.bzl\", \"pub\")\nwrong.from_lock(name = \"no\", lock = \"//no:pubspec.lock\")\n",
-    );
-    let found: Vec<_> = file
-        .pub_locks()
-        .expect("locks")
-        .iter()
-        .map(|entry| (entry.name, entry.lock))
-        .collect();
-    assert_eq!(
-        found,
-        [
-            ("deps", "//dart:pubspec.lock"),
-            ("ui", "//ui:pubspec.lock"),
-            ("x", "//x:pubspec.lock"),
-            ("y", "//y:pubspec.lock")
-        ]
-    );
+fn go_deps_files_follow_the_gazelle_and_rules_dx_extensions() {
+    for source in [
+        r#"go_deps = use_extension("@gazelle//:extensions.bzl", "go_deps")
+go_deps.from_file(go_mod = "//third_party/go:go.mod")
+go_deps.from_file(go_work = "//:go.work")
+"#,
+        r#"go = use_extension("@rules_dx//go:extensions.bzl", "go")
+go.from_file(go_mod = "//third_party/go:go.mod")
+"#,
+    ] {
+        assert_eq!(
+            parse(source).go_deps_files().expect("files"),
+            [GoModFile {
+                go_mod: "//third_party/go:go.mod",
+                line: 2,
+            }],
+            "{source}"
+        );
+    }
 }
 
 #[test]
@@ -205,182 +332,12 @@ fn hub_tags_follow_the_rules_dx_extensions() {
 }
 
 #[test]
-fn julia_manifests_follow_the_rules_julia_pkg_extension() {
-    let file = parse(
-        "pkg = use_extension(\"@rules_julia//julia/pkg:extensions.bzl\", \"pkg\")\npkg.from_manifest(name = \"deps\", lockfile = \"//julia:Manifest.bazel.json\")\npkg.pkg_annotation(dep = \"X\")\nother = use_extension(\"//julia:extensions.bzl\", \"pkg\")\nother.from_manifest(name = \"x\", lockfile = \"//x:Manifest.bazel.json\")\n",
-    );
-    let found: Vec<_> = file
-        .julia_manifests()
-        .expect("manifests")
-        .iter()
-        .map(|entry| (entry.name, entry.lockfile))
-        .collect();
-    assert_eq!(found, [("deps", "//julia:Manifest.bazel.json")]);
-}
-
-#[test]
-fn composer_locks_follow_the_rules_dx_extension() {
-    let file = parse(
-        "composer = use_extension(\"@rules_dx//php:extensions.bzl\", \"composer\")\ncomposer.lock(name = \"vendor\", lock = \"//php:composer.lock.json\")\nother = use_extension(\"//php:extensions.bzl\", \"composer\")\nother.lock(name = \"x\", lock = \"//x:composer.lock.json\")\n",
-    );
-    let found: Vec<_> = file
-        .composer_locks()
-        .expect("locks")
-        .iter()
-        .map(|entry| (entry.name, entry.lock))
-        .collect();
-    assert_eq!(found, [("vendor", "//php:composer.lock.json")]);
-}
-
-#[test]
-fn fpm_locks_follow_the_rules_dx_extension() {
-    let file = parse(
-        "fpm = use_extension(\"@rules_dx//fortran:extensions.bzl\", \"fpm\")\nfpm.lock(name = \"fpm_deps\", lock = \"//f:fpm.lock\")\nother = use_extension(\"//f:repos.bzl\", \"fpm\")\nother.lock(name = \"x\", lock = \"//x:fpm.lock\")\n",
-    );
-    let found: Vec<_> = file
-        .fpm_locks()
-        .expect("locks")
-        .iter()
-        .map(|entry| (entry.name, entry.lock))
-        .collect();
-    assert_eq!(found, [("fpm_deps", "//f:fpm.lock")]);
-}
-
-#[test]
-fn luarocks_locks_follow_the_rules_dx_extension() {
-    let file = parse(
-        "luarocks = use_extension(\"@rules_dx//lua:extensions.bzl\", \"luarocks\")\nluarocks.lock(name = \"rocks\", lock = \"//lua:luarocks.lock.json\")\nother = use_extension(\"//lua:extensions.bzl\", \"luarocks\")\nother.lock(name = \"x\", lock = \"//x:luarocks.lock.json\")\n",
-    );
-    let found: Vec<_> = file
-        .luarocks_locks()
-        .expect("locks")
-        .iter()
-        .map(|entry| (entry.name, entry.lock))
-        .collect();
-    assert_eq!(found, [("rocks", "//lua:luarocks.lock.json")]);
-}
-
-#[test]
-fn swiftpm_locks_follow_the_rules_dx_extension() {
-    let file = parse(
-        "swiftpm = use_extension(\"@rules_dx//swift:extensions.bzl\", \"swiftpm\")\nswiftpm.lock(name = \"swiftpm\", lock = \"//app:swiftpm.lock.json\")\nown = use_extension(\"//swift:extensions.bzl\", \"swiftpm\")\nown.lock(name = \"own\", lock = \"//y:swiftpm.lock.json\")\nother = use_extension(\"//x:extensions.bzl\", \"swiftpm\")\nother.lock(name = \"z\", lock = \"//z:l.json\")\n",
-    );
-    let found: Vec<_> = file
-        .swiftpm_locks()
-        .expect("locks")
-        .iter()
-        .map(|entry| (entry.name, entry.lock))
-        .collect();
-    assert_eq!(
-        found,
-        [
-            ("swiftpm", "//app:swiftpm.lock.json"),
-            ("own", "//y:swiftpm.lock.json")
-        ]
-    );
-}
-
-#[test]
-fn cpan_installs_follow_the_rules_dx_extension() {
-    let file = parse(
-        "cpan = use_extension(\"@rules_dx//perl:extensions.bzl\", \"cpan\")\ncpan.lock(name = \"tools\", lock = \"//perl:cpan.lock.json\")\nother = use_extension(\"//perl:extensions.bzl\", \"cpan\")\nother.lock(name = \"dev\", lock = \"//x:l.json\")\nold = use_extension(\"@rules_perl//perl/cpan:extensions.bzl\", \"cpan\")\nold.install(name = \"gone\", lock = \"//y:l.json\")\n",
-    );
-    let found: Vec<_> = file
-        .cpan_installs()
-        .expect("installs")
-        .iter()
-        .map(|install| (install.name, install.lock))
-        .collect();
-    assert_eq!(
-        found,
-        [("tools", "//perl:cpan.lock.json"), ("dev", "//x:l.json"),]
-    );
-}
-
-#[test]
-fn opam_packages_follow_the_ocaml_extension() {
-    let file = parse(
-        "opam = use_extension(\"//ocaml:extensions.bzl\", \"opam\")\nopam.lock(name = \"app\", lock = \"//app:app.opam.locked\")\nopam.annotation(package = \"x\", build_file = \"//x:BUILD\")\n",
-    );
-    let found: Vec<_> = file
-        .opam_packages()
-        .expect("packages")
-        .iter()
-        .map(|entry| (entry.name, entry.lock))
-        .collect();
-    assert_eq!(found, [("app", "//app:app.opam.locked")]);
-}
-
-#[test]
-fn haskell_packages_follow_the_haskell_extension() {
-    let file = parse(
-        "cabal = use_extension(\"//haskell:extensions.bzl\", \"cabal\")\ncabal.lock(name = \"hackage\", lock = \"//app:cabal.lock.json\")\n",
-    );
-    let found: Vec<_> = file
-        .haskell_packages()
-        .expect("packages")
-        .iter()
-        .map(|entry| (entry.name, entry.lock))
-        .collect();
-    assert_eq!(found, [("hackage", "//app:cabal.lock.json")]);
-}
-
-#[test]
-fn ansible_and_bicep_tags_follow_their_extensions() {
-    let file = parse(
-        "ansible = use_extension(\"//ansible:extensions.bzl\", \"ansible\")\nansible.lock(name = \"cols\", lock = \"//app:lock.json\")\nbicep = use_extension(\"//bicep:extensions.bzl\", \"bicep\")\nbicep.lock(name = \"bicep\", lock = \"//infra:bicep.lock.json\")\n",
-    );
-    let collections: Vec<_> = file
-        .ansible_collections()
-        .expect("collections")
-        .iter()
-        .map(|entry| (entry.name, entry.lock))
-        .collect();
-    assert_eq!(collections, [("cols", "//app:lock.json")]);
-    let locks: Vec<_> = file
-        .bicep_locks()
-        .expect("locks")
-        .iter()
-        .map(|entry| (entry.name, entry.lock))
-        .collect();
-    assert_eq!(locks, [("bicep", "//infra:bicep.lock.json")]);
-}
-
-#[test]
-fn nuget_locks_are_the_nuget_extension_lock_tags() {
-    let file = parse(
-        "nuget = use_extension(\"//csharp:extensions.bzl\", \"nuget\")\nnuget.lock(name = \"nuget\", lock = \"//third_party/dotnet:nuget.lock.json\")\n",
-    );
-    let locks: Vec<_> = file
-        .nuget_locks()
-        .expect("locks")
-        .iter()
-        .map(|entry| (entry.name, entry.lock))
-        .collect();
-    assert_eq!(locks, [("nuget", "//third_party/dotnet:nuget.lock.json")]);
-}
-
-#[test]
 fn build_files_parse_with_load_statements() {
     let text = "load(\"@rules_perl//perl/cpan:cpan_compiler.bzl\", \"cpan_compiler\")\ncpan_compiler(name = \"compiler\", lockfile = \"l.json\")\n";
     let _unused = ModuleFile::parse(text).unwrap_err();
     let file = ModuleFile::parse_build(text).expect("parses");
     let call = file.calls_named("cpan_compiler").next().expect("call");
     assert_eq!(call.str("name"), Some("compiler"));
-}
-
-#[test]
-fn mix_locks_follow_the_elixir_mix_tag() {
-    let file = parse(
-        "hex = use_extension(\"//elixir:extensions.bzl\", \"hex\")\nhex.lock(name = \"deps\", lock = \"//app:hex.lock.json\")\nother = use_extension(\"//other:repos.bzl\", \"elixir\")\nother.mix(name = \"x\", lock = \"//x:mix.lock\")\n",
-    );
-    let found: Vec<_> = file
-        .mix_locks()
-        .expect("locks")
-        .iter()
-        .map(|entry| (entry.name, entry.lock))
-        .collect();
-    assert_eq!(found, [("deps", "//app:hex.lock.json")]);
 }
 
 #[test]
@@ -400,18 +357,4 @@ fn a_parse_failure_is_a_parse_variant() {
     let error = load_with_includes("bazel_dep(", &read).expect_err("fails");
     assert!(matches!(error, LoadError::Parse(_)), "{error:?}");
     assert_eq!(error.into_error(|_| 9), 9);
-}
-
-#[test]
-fn julia_manifests_follow_the_rules_dx_julia_extension() {
-    let file = parse(
-        "julia = use_extension(\"@rules_dx//julia:extensions.bzl\", \"julia\")\njulia.from_manifest(name = \"deps\", lockfile = \"//julia:Manifest.bazel.json\")\n",
-    );
-    let found: Vec<_> = file
-        .julia_manifests()
-        .expect("manifests")
-        .iter()
-        .map(|entry| (entry.name, entry.lockfile))
-        .collect();
-    assert_eq!(found, [("deps", "//julia:Manifest.bazel.json")]);
 }

@@ -16,7 +16,8 @@ mod tests {
     }
 
     fn has_extension(path: &Path, wanted: &str) -> bool {
-        path.extension().is_some_and(|extension| extension == wanted)
+        path.extension()
+            .is_some_and(|extension| extension == wanted)
     }
 
     #[test]

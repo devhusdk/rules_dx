@@ -5,10 +5,12 @@ use core::time::Duration;
 use dx_adopt::dependency_sets::{self, Ecosystem, Selection};
 use dx_audit::locks;
 use dx_error::DxError;
+use dx_error::code::ErrorCode;
 use dx_exec_core::common::{
     CODE_OFFLINE_REQUIRED, Env, check_stdout_write, dependency_sets_failed, emit_built,
     operational, pre_exec,
 };
+use dx_exec_core::failure::report_problems;
 use dx_output::{
     FinishedCounts, NoticeEvent, OutputMode, command_finished, command_started, error_event,
     notice_event,
@@ -39,7 +41,6 @@ const OPAM_SNAPSHOT_ENV: &str = "DX_OPAM_SNAPSHOT_DIR";
 
 pub(crate) const CODE_UPDATE_OUTDATED: &str = "update_outdated";
 pub(crate) const CODE_UPDATE_OUTDATED_UNSUPPORTED: &str = "update_outdated_unsupported";
-pub(crate) const CODE_UPDATE_OUTDATED_LOOKUP: &str = "update_outdated_lookup_failed";
 pub(crate) const CODE_UPDATE_OUTDATED_UNKNOWN: &str = "update_outdated_unknown";
 pub(crate) const CODE_UPDATE_OUTDATED_OVERRIDDEN: &str = "update_outdated_overridden";
 
@@ -57,6 +58,8 @@ const MANIFEST_ACCEPT: &str = "application/vnd.oci.image.index.v1+json, applicat
 const ARCHIVE_LIMIT: u64 = 2 * 1024 * 1024 * 1024;
 
 const DOCUMENT_LIMIT: u64 = 10 * 1024 * 1024;
+
+const UNPACKED_LIMIT: u64 = 64 * 1024 * 1024;
 
 const COMMAND_MODE: &str = "default";
 
@@ -159,6 +162,17 @@ impl Fetch for HttpFetch {
         self.client()?
             .text(url, &[], DOCUMENT_LIMIT)
             .map_err(http_error)
+    }
+
+    fn get_gzip(&self, url: &str) -> Result<String, DxError> {
+        let packed = self
+            .client()?
+            .bytes(url, &[], DOCUMENT_LIMIT)
+            .map_err(http_error)?;
+        let text = dx_archive::gunzip(packed.as_slice(), UNPACKED_LIMIT)
+            .map_err(|error| DxError::failure(format!("cannot unpack {url}: {error}")))?;
+        String::from_utf8(text)
+            .map_err(|error| DxError::failure(format!("{url} is not UTF-8: {error}")))
     }
 }
 
@@ -322,16 +336,16 @@ fn run(invocation: &Invocation, env: Env<'_>, fetch: &(dyn Fetch + Sync)) -> i32
     } {
         return code;
     }
-    for error in &found.errors {
-        dx_output::write_stderr(
-            err,
-            format_args!(
-                "dx: {CODE_UPDATE_OUTDATED_LOOKUP}: {}:{} ({})\n",
-                error.set, error.package, error.reason
-            ),
-        );
-    }
+    report_lookups(err, ErrorCode::UpdateOutdatedLookupFailed, &found.errors);
     exit
+}
+
+pub(crate) fn report_lookups(err: &mut dyn Write, code: ErrorCode, errors: &[LookupError]) {
+    let problems: Vec<String> = errors
+        .iter()
+        .map(|error| format!("{}:{} ({})", error.set, error.package, error.reason))
+        .collect();
+    report_problems(err, code, &problems);
 }
 
 fn opam_snapshot_dir(workspace: &Path) -> Result<PathBuf, DxError> {
@@ -1175,7 +1189,7 @@ fn emit_json(
         emit_built(
             out,
             error_event(
-                CODE_UPDATE_OUTDATED_LOOKUP,
+                ErrorCode::UpdateOutdatedLookupFailed.name(),
                 &format!("{}:{}: {}", error.set, error.package, error.reason),
                 None,
                 None,
@@ -1444,6 +1458,37 @@ pub(crate) mod tests {
             "HTTP/1.1 500 Internal Server Error\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
         );
         assert_eq!(plain_fetch().get(&url), Err(DxError::failure("HTTP 500")));
+    }
+
+    #[test]
+    fn http_fetch_unpacks_a_gzip_file() {
+        let packed = dx_archive::gzip(b"Package: a\n").unwrap();
+        let (base, _) = dx_testing::http::serve(move |target| {
+            let body = match target {
+                "/packed.gz" => packed.clone(),
+                "/plain.gz" => b"Package: a\n".to_vec(),
+                _ => return None,
+            };
+            Some(dx_testing::http::Reply {
+                body,
+                content_type: "application/x-gzip",
+            })
+        })
+        .unwrap();
+        let fetch = plain_fetch();
+        assert_eq!(
+            fetch.get_gzip(&format!("{base}/packed.gz")),
+            Ok("Package: a\n".to_owned())
+        );
+        drop(
+            fetch
+                .get_gzip(&format!("{base}/plain.gz"))
+                .expect_err("not a gzip file"),
+        );
+        assert_eq!(
+            fetch.get_gzip(&format!("{base}/gone.gz")),
+            Err(DxError::failure("HTTP 404"))
+        );
     }
 
     #[test]

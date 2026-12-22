@@ -17,11 +17,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 
-/**
- * Self-checking test for {@link KotlincCheck}; exits non-zero on the first failed expectation.
- *
- * <p>Each argument is the runfiles path of one compiler jar.
- */
+/** Tests {@link KotlincCheck} with the compiler jars given as arguments. */
 public final class KotlincCheckTest {
   /** The compiler. */
   private static final List<String> COMPILER = new ArrayList<>();

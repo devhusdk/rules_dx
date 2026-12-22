@@ -1,10 +1,21 @@
 """Unit tests for pipeline construction."""
 
 load("//core/testing:defs.bzl", "expect_equal", "expect_false", "expect_true", "starlark_test")
-load(":adapters.bzl", "SYNTHETIC_ADAPTERS", "SYNTHETIC_CLASS_TO_FAMILY", "adapter_supported_classes")
-load(":pipeline.bzl", "aspect_capability_blocked", "aspect_direct_maps_or_error", "drop_pipeline_tool", "filter_pipeline_by_tools", "harness_pipeline", "ordered_pipeline_paths", "pipeline_stages", "pipeline_tool_error", "prune_tool_generated_sources", "resolve_pipeline", "restrict_pipeline_classes", "stage_sources", "upstream_tags")
+load(":pipeline.bzl", "aspect_capability_blocked", "aspect_direct_maps_or_error", "drop_pipeline_tool", "filter_pipeline_by_tools", "harness_pipeline", "ordered_pipeline_paths", "pipeline_stages", "prune_tool_generated_sources", "resolve_pipeline", "restrict_pipeline_classes", "stage_sources", "upstream_tags")
+load(":policy.bzl", "pipeline_tool_error")
 
 visibility(["//core/quality/tests"])
+
+_ADAPTERS = {
+    "fmt-a": {"format": ["rust"]},
+    "lint-a": {"lint": ["python", "rust"]},
+    "lint-b": {"lint": ["rust"]},
+}
+
+_CLASS_TO_FAMILY = {
+    "python": "python",
+    "rust": "rust",
+}
 
 _LINT_SELECTIONS = {
     "python": ["lint-a"],
@@ -32,28 +43,13 @@ def pipeline_unit_tests(name):
         mode = "unit",
         checks = [
             expect_equal(
-                "adapter_supported_classes returns sorted lint support",
-                adapter_supported_classes("lint-a", "lint"),
-                ["python", "rust"],
-            ),
-            expect_equal(
-                "adapter_supported_classes returns [] for unsupported capability",
-                adapter_supported_classes("lint-a", "format"),
-                [],
-            ),
-            expect_equal(
-                "adapter_supported_classes returns rust-only format support",
-                adapter_supported_classes("fmt-a", "format"),
-                ["rust"],
-            ),
-            expect_equal(
                 "pipeline_tool_error is empty when every selected tool has an adapter",
-                pipeline_tool_error(_LINT_SELECTIONS, SYNTHETIC_ADAPTERS),
+                pipeline_tool_error(_LINT_SELECTIONS, _ADAPTERS),
                 "",
             ),
             expect_equal(
                 "pipeline_tool_error names a selected tool without an adapter, also in a family no target class has",
-                pipeline_tool_error({"python": ["lint-a"], "unused": ["lint-z"]}, SYNTHETIC_ADAPTERS),
+                pipeline_tool_error({"python": ["lint-a"], "unused": ["lint-z"]}, _ADAPTERS),
                 "pipeline: unknown tool 'lint-z': not in the ruleset adapter registry",
             ),
             expect_equal(
@@ -62,8 +58,8 @@ def pipeline_unit_tests(name):
                     ["rust", "python"],
                     "lint",
                     {"python": ["lint-b"], "rust": []},
-                    SYNTHETIC_CLASS_TO_FAMILY,
-                    SYNTHETIC_ADAPTERS,
+                    _CLASS_TO_FAMILY,
+                    _ADAPTERS,
                 ),
                 [],
             ),
@@ -73,8 +69,8 @@ def pipeline_unit_tests(name):
                     ["markdown", "rust"],
                     "lint",
                     _LINT_SELECTIONS,
-                    SYNTHETIC_CLASS_TO_FAMILY,
-                    SYNTHETIC_ADAPTERS,
+                    _CLASS_TO_FAMILY,
+                    _ADAPTERS,
                 ),
                 [
                     {"classes": ["rust"], "tool": "lint-a"},
@@ -87,8 +83,8 @@ def pipeline_unit_tests(name):
                     ["rust", "rust"],
                     "format",
                     _FORMAT_SELECTIONS,
-                    SYNTHETIC_CLASS_TO_FAMILY,
-                    SYNTHETIC_ADAPTERS,
+                    _CLASS_TO_FAMILY,
+                    _ADAPTERS,
                 ),
                 [{"classes": ["rust"], "tool": "fmt-a"}],
             ),
@@ -98,8 +94,8 @@ def pipeline_unit_tests(name):
                     ["rust", "python"],
                     "lint",
                     _LINT_SELECTIONS,
-                    SYNTHETIC_CLASS_TO_FAMILY,
-                    SYNTHETIC_ADAPTERS,
+                    _CLASS_TO_FAMILY,
+                    _ADAPTERS,
                 ),
                 [
                     {"classes": ["python", "rust"], "tool": "lint-a"},
@@ -112,15 +108,15 @@ def pipeline_unit_tests(name):
                     ["python", "rust"],
                     "lint",
                     _LINT_SELECTIONS,
-                    SYNTHETIC_CLASS_TO_FAMILY,
-                    SYNTHETIC_ADAPTERS,
+                    _CLASS_TO_FAMILY,
+                    _ADAPTERS,
                 ),
                 pipeline_stages(
                     ["rust", "python"],
                     "lint",
                     _LINT_SELECTIONS,
-                    SYNTHETIC_CLASS_TO_FAMILY,
-                    SYNTHETIC_ADAPTERS,
+                    _CLASS_TO_FAMILY,
+                    _ADAPTERS,
                 ),
             ),
             expect_equal(
@@ -129,8 +125,8 @@ def pipeline_unit_tests(name):
                     ["rust", "python"],
                     "format",
                     _FORMAT_SELECTIONS,
-                    SYNTHETIC_CLASS_TO_FAMILY,
-                    SYNTHETIC_ADAPTERS,
+                    _CLASS_TO_FAMILY,
+                    _ADAPTERS,
                 ),
                 [{"classes": ["rust"], "tool": "fmt-a"}],
             ),
@@ -140,8 +136,8 @@ def pipeline_unit_tests(name):
                     ["markdown"],
                     "lint",
                     _LINT_SELECTIONS,
-                    SYNTHETIC_CLASS_TO_FAMILY,
-                    SYNTHETIC_ADAPTERS,
+                    _CLASS_TO_FAMILY,
+                    _ADAPTERS,
                 ),
                 [],
             ),
@@ -151,8 +147,8 @@ def pipeline_unit_tests(name):
                     ["rust", "python"],
                     "typecheck",
                     _EMPTY_SELECTIONS,
-                    SYNTHETIC_CLASS_TO_FAMILY,
-                    SYNTHETIC_ADAPTERS,
+                    _CLASS_TO_FAMILY,
+                    _ADAPTERS,
                 ),
                 [],
             ),
@@ -178,8 +174,8 @@ def pipeline_unit_tests(name):
                     _DIRECT_SOURCES,
                     "lint",
                     _LINT_SELECTIONS,
-                    SYNTHETIC_CLASS_TO_FAMILY,
-                    SYNTHETIC_ADAPTERS,
+                    _CLASS_TO_FAMILY,
+                    _ADAPTERS,
                 ),
                 [
                     {
@@ -201,8 +197,8 @@ def pipeline_unit_tests(name):
                     {"rust": ["src/lib.rs"]},
                     "format",
                     _FORMAT_SELECTIONS,
-                    SYNTHETIC_CLASS_TO_FAMILY,
-                    SYNTHETIC_ADAPTERS,
+                    _CLASS_TO_FAMILY,
+                    _ADAPTERS,
                 ),
                 [
                     {
@@ -219,8 +215,8 @@ def pipeline_unit_tests(name):
                     {"markdown": ["doc.md"]},
                     "lint",
                     _LINT_SELECTIONS,
-                    SYNTHETIC_CLASS_TO_FAMILY,
-                    SYNTHETIC_ADAPTERS,
+                    _CLASS_TO_FAMILY,
+                    _ADAPTERS,
                 ),
                 [],
             ),

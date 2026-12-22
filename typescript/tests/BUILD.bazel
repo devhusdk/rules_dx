@@ -40,6 +40,18 @@ build_test(
     ],
 )
 
+build_test(
+    name = "modes_build_test",
+    size = "small",
+    targets = [
+        "//typescript/tests/fixtures/modes:chosen",
+        "//typescript/tests/fixtures/modes:coupled",
+        "//typescript/tests/fixtures/modes:isolated",
+        "//typescript/tests/fixtures/modes:loose",
+        "//typescript/tests/fixtures/modes:ok",
+    ],
+)
+
 test_suite(
     name = "windows_ts_actions",
     tests = [
@@ -991,7 +1003,22 @@ dx_wrapper_contract_tests(
             {},
         ),
     ],
-    include_forwarder_checks = False,
+)
+
+test_suite(
+    name = "fixture_tests",
+    testonly = True,
+    tests = [
+        "//typescript/tests/fixtures/args:args_test",
+        "//typescript/tests/fixtures/bench:sum_bench_default_size",
+        "//typescript/tests/fixtures/fuzz:parse_fuzz_attrs",
+        "//typescript/tests/fixtures/fuzz:parse_fuzz_run_attrs",
+        "//typescript/tests/fixtures/fuzz:parse_fuzz_run_test",
+        "//typescript/tests/fixtures/playwright:hello_test",
+        "//typescript/tests/fixtures/root_dir/app:app_gate_exit_test",
+        "//typescript/tests/fixtures/root_dir/app:app_gate_manual_test",
+        "//typescript/tests/fixtures/typecheck_config:config_test",
+    ],
 )
 
 module_srcs(name = "module_srcs")

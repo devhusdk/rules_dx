@@ -1,112 +1,15 @@
 #[cfg(test)]
+mod extract_driver;
+
+#[cfg(test)]
 mod tests {
-    use dx_testing::CommandExt as _;
-    use std::fs;
-    use std::path::{Path, PathBuf};
-    use std::process::Command;
+    use crate::extract_driver::Driver;
 
     use documentation_ir::proto::SymbolKind;
     use documentation_ir::validate_shard;
     use shard_test_support::{ids, line_of, shard, symbol};
 
     const SHAPES: &str = "scala:shapes:dx.fixture.shapes.";
-
-    struct Driver {
-        _scratch: dx_test_scratch::TempDir,
-        dir: PathBuf,
-    }
-
-    impl Driver {
-        fn classpath(&self, jars: &[&str]) -> PathBuf {
-            let path = self.dir.join("classpath.txt");
-            let text = jars
-                .iter()
-                .map(|jar| format!("{jar}\n"))
-                .collect::<Vec<_>>()
-                .concat();
-            fs::write(&path, text).expect("write the classpath");
-            path
-        }
-
-        fn manifest(&self, files: &[PathBuf]) -> PathBuf {
-            let path = self.dir.join("srcs.tsv");
-            let text = files
-                .iter()
-                .map(|file| format!("{}\t{}\t0\n", file.display(), file.display()))
-                .collect::<Vec<_>>()
-                .concat();
-            fs::write(&path, text).expect("write the manifest");
-            path
-        }
-
-        fn new(name: &str) -> Self {
-            let scratch = dx_test_scratch::tempdir(name);
-            let dir = scratch.path().to_path_buf();
-            Self {
-                _scratch: scratch,
-                dir,
-            }
-        }
-
-        fn out(&self) -> PathBuf {
-            self.dir.join("out.api.json")
-        }
-
-        fn run(&self, manifest: &Path, classpath: &Path) -> (i32, String) {
-            self.run_owning(manifest, classpath, &[])
-        }
-
-        fn run_owning(
-            &self,
-            manifest: &Path,
-            classpath: &Path,
-            own_jars: &[&str],
-        ) -> (i32, String) {
-            self.run_tool("DX_SCALADOC_EXTRACT", manifest, classpath, own_jars)
-        }
-
-        fn run_tool(
-            &self,
-            tool: &str,
-            manifest: &Path,
-            classpath: &Path,
-            own_jars: &[&str],
-        ) -> (i32, String) {
-            let own_jars_file = self.dir.join("own_jars.txt");
-            let text = own_jars
-                .iter()
-                .map(|jar| format!("{jar}\n"))
-                .collect::<Vec<_>>()
-                .concat();
-            fs::write(&own_jars_file, text).expect("write the own jars");
-            let output = Command::new(dx_testing::env_file(tool))
-                .arg("--srcs-manifest")
-                .arg(manifest)
-                .arg("--classpath-file")
-                .arg(classpath)
-                .arg("--own-jars-file")
-                .arg(&own_jars_file)
-                .arg("--release")
-                .arg("11")
-                .arg("--out")
-                .arg(self.out())
-                .run_output()
-                .expect("run scaladoc_extract");
-            (
-                output.status.code().unwrap_or(-1),
-                String::from_utf8_lossy(&output.stderr).into_owned(),
-            )
-        }
-
-        fn run_with(&self, tool: &str, manifest: &Path, classpath: &Path) -> (i32, String) {
-            self.run_tool(tool, manifest, classpath, &[])
-        }
-
-        fn source(&self, name: &str, text: &str) -> PathBuf {
-            dx_test_scratch::write(&self.dir, name, text).unwrap();
-            self.dir.join(name)
-        }
-    }
 
     #[test]
     fn the_shapes_shard_maps_every_public_symbol() {
@@ -260,7 +163,7 @@ mod tests {
 
     #[test]
     fn the_adapter_fails_on_a_type_error_and_writes_nothing() {
-        let driver = Driver::new("scala-broken");
+        let driver = Driver::new("scala-broken", "DX_SCALADOC_EXTRACT");
         let source = driver.source(
             "Broken.scala",
             "package broken\n\n/** Broken. */\nobject Broken {\n  def value: Missing = ???\n}\n",
@@ -273,7 +176,7 @@ mod tests {
 
     #[test]
     fn the_adapter_drops_the_library_own_jars_from_the_classpath() {
-        let driver = Driver::new("scala-own");
+        let driver = Driver::new("scala-own", "DX_SCALADOC_EXTRACT");
         let manifest = driver.manifest(&[dx_testing::env_file("DX_SHAPE_SCALA")]);
         let (code, stderr) =
             driver.run_owning(&manifest, &driver.classpath(&["own.jar"]), &["own.jar"]);
@@ -283,8 +186,8 @@ mod tests {
 
     #[test]
     fn the_adapter_fails_on_a_missing_source_or_classpath_jar() {
-        let driver = Driver::new("scala-missing");
-        let nope = driver.dir.join("Nope.scala");
+        let driver = Driver::new("scala-missing", "DX_SCALADOC_EXTRACT");
+        let nope = driver.dir().join("Nope.scala");
         let (code, stderr) = driver.run(&driver.manifest(&[nope]), &driver.classpath(&[]));
         assert_eq!(code, 1i32, "{stderr}");
         assert!(stderr.contains("missing source"), "{stderr}");
@@ -300,7 +203,7 @@ mod tests {
 
     #[test]
     fn an_empty_public_api_fails_and_writes_nothing() {
-        let driver = Driver::new("scala-empty");
+        let driver = Driver::new("scala-empty", "DX_SCALADOC_EXTRACT");
         let source = driver.source(
             "Hidden.scala",
             "package hidden\n\nprivate[hidden] class Hidden\n",
@@ -314,17 +217,13 @@ mod tests {
 
     #[test]
     fn the_release_jar_fails_on_an_empty_public_api_and_writes_nothing() {
-        let driver = Driver::new("scala-release-empty");
+        let driver = Driver::new("scala-release-empty", "DX_SCALADOC_EXTRACT_RELEASE");
         let source = driver.source(
             "Hidden.scala",
             "package hidden\n\nprivate[hidden] class Hidden\n",
         );
         let manifest = driver.manifest(&[source]);
-        let (code, stderr) = driver.run_with(
-            "DX_SCALADOC_EXTRACT_RELEASE",
-            &manifest,
-            &driver.classpath(&[]),
-        );
+        let (code, stderr) = driver.run(&manifest, &driver.classpath(&[]));
         assert_eq!(code, 1i32, "{stderr}");
         assert!(stderr.contains("no public declarations"), "{stderr}");
         assert!(!driver.out().exists());

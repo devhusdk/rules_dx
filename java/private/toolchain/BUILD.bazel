@@ -26,6 +26,7 @@ java_package_configuration(
 _JAVA_RUNTIME = "@rules_java//toolchains:remotejdk_" + JAVA_MAJOR
 
 _JAVABUILDER_PINS = [
+    "dx_javabuilder_blaze_javac_main",
     "dx_javabuilder_build_request",
     "dx_javabuilder_jacoco_processor",
 ]
@@ -71,6 +72,7 @@ _VERSIONS = [
 patched_jar(
     name = "JavaBuilder_deploy",
     srcs = [
+        "@dx_javabuilder_blaze_javac_main//file",
         "@dx_javabuilder_build_request//file",
         "@dx_javabuilder_jacoco_processor//file",
     ],

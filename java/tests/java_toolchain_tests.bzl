@@ -31,8 +31,8 @@ def _patched_jar_runtime_impl(ctx):
     asserts.true(env, "remotejdk%s_" % JAVA_MAJOR in java, "PatchJar runs %s, not remotejdk_%s" % (java, JAVA_MAJOR))
     return analysistest.end(env)
 
-# Bazel's default exec JDK is remotejdk_11, which rejects the `--release 21` PatchJar compiles
-# with, so a consumer without the rules_dx bazelrc must still get the pinned runtime.
+# Bazel's default exec JDK is remotejdk_11, which cannot compile for the Java 21 that PatchJar
+# targets, so a consumer without the rules_dx bazelrc must still get the pinned runtime.
 patched_jar_runtime_test = analysistest.make(
     _patched_jar_runtime_impl,
     config_settings = {"//command_line_option:tool_java_runtime_version": "remotejdk_11"},

@@ -3,6 +3,7 @@ load("//tools/testing:module_srcs.bzl", "module_srcs")
 
 exports_files([
     "build_request_work_dir.patch",
+    "declared_class_path.patch",
     "jacoco_processor_work_dir.patch",
 ])
 

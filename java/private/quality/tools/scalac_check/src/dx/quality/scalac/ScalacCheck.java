@@ -19,16 +19,16 @@ import java.util.concurrent.ConcurrentHashMap;
 public final class ScalacCheck {
 
   /** Code of the error reported when {@code -Werror} turned warnings into a failure. */
-  /* default */ static final String WERROR_CODE = "scalac.warnings.as.errors";
+  static final String WERROR_CODE = "scalac.warnings.as.errors";
 
   /** Code of the dependency analyzer warning about a direct dependency the sources never use. */
-  /* default */ static final String UNUSED_DEP_CODE = "scalac.unused.dep";
+  static final String UNUSED_DEP_CODE = "scalac.unused.dep";
 
   /** Code of the dependency analyzer warning about a used dependency the rule does not list. */
-  /* default */ static final String MISSING_DEP_CODE = "scalac.missing.dep";
+  static final String MISSING_DEP_CODE = "scalac.missing.dep";
 
   /** Code of every scalac diagnostic: Scala 2 has no diagnostic ids. */
-  /* default */ static final String GENERIC_CODE = "scalac";
+  static final String GENERIC_CODE = "scalac";
 
   /** The analyzer option. */
   private static final String ANALYZER_OPTION = "-P:dependency-analyzer:";
@@ -77,7 +77,6 @@ public final class ScalacCheck {
     }
   }
 
-  /** The scalac options: the request's own, the class output, the plugins and the warts. */
   private static List<String> arguments(final Request request, final Path work) throws IOException {
     final Path classes = Files.createDirectory(work.resolve("classes"));
     final List<String> args = new ArrayList<>(request.all("scalacopt"));
@@ -108,8 +107,7 @@ public final class ScalacCheck {
     return args;
   }
 
-  /** The wart names in a config file: one per line. */
-  /* default */ static List<String> wartNames(final Path file) throws IOException {
+  static List<String> wartNames(final Path file) throws IOException {
     final List<String> names = new ArrayList<>();
     for (final String line : Files.readAllLines(file)) {
       final String name = line.strip();
@@ -120,13 +118,7 @@ public final class ScalacCheck {
     return names;
   }
 
-  /**
-   * The analyzer's direct-jars and direct-targets options from the {@code direct} request values.
-   *
-   * <p>Each value is a jar and a label split by the last tab; labels never hold a tab. Both are
-   * already escaped for the plugin's {@code ;} lists, and the two lists stay aligned by index.
-   */
-  /* default */ static List<String> directOptions(final List<String> direct) throws IOException {
+  static List<String> directOptions(final List<String> direct) throws IOException {
     final List<String> jars = new ArrayList<>();
     final List<String> targets = new ArrayList<>();
     for (final String value : direct) {
@@ -167,12 +159,7 @@ public final class ScalacCheck {
     }
   }
 
-  /**
-   * Returns the exit code for the collected entries. Unused and missing dependency warnings have no
-   * position, so when they are the only warnings, the warnings-as-errors failure they caused is
-   * dropped.
-   */
-  /* default */ static int settle(final List<Entry> entries) {
+  static int settle(final List<Entry> entries) {
     boolean onlyDeps = true;
     for (final Entry entry : entries) {
       if (Objects.equals(entry.severity(), "warning")
@@ -192,9 +179,7 @@ public final class ScalacCheck {
     return 0;
   }
 
-  /** The code of a scalac diagnostic: the analyzer and -Werror messages have their own. */
-  /* default */ static String codeOf(
-      final String severity, final String file, final String message) {
+  static String codeOf(final String severity, final String file, final String message) {
     if (Objects.equals(severity, "error") && file.isEmpty() && message.contains("-Werror")) {
       return WERROR_CODE;
     }
@@ -208,10 +193,7 @@ public final class ScalacCheck {
     return GENERIC_CODE;
   }
 
-  /**
-   * scalac reports the paths it was given; the runner matches the working-directory-relative ones.
-   */
-  /* default */ static String relative(final String path) {
+  static String relativeToWorkingDirectory(final String path) {
     final String cwd = Path.of("").toAbsolutePath().toString() + File.separator;
     return path.startsWith(cwd) ? path.substring(cwd.length()) : path;
   }

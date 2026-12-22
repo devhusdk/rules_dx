@@ -438,7 +438,7 @@ def real_pipeline_unit_tests(name):
             ),
             expect_equal(
                 "skip notes name the tool and the stub's message or the reason when known",
-                real_skip_notes(["hlint", "kubeconform", "zanuda"], {"zanuda": "windows_arm64: no build"}, {"hlint": "", "kubeconform": "off here"}),
+                real_skip_notes(["hlint", "kubeconform", "zanuda"], {"zanuda": "windows_arm64: no build"}, {"kubeconform": "off here"}),
                 [
                     "hlint: skipped, no pinned artifact for this execution platform",
                     "kubeconform: skipped, off here",
@@ -991,10 +991,8 @@ def rustc_request_analysis_tests(name):
 def _unsupported_platform_impl(env, target):
     """Checks hlint on an exec platform without a pin analyzes and drops its stage with a note."""
     groups = target[OutputGroupInfo]
-    asserts.true(env, hasattr(groups, "dx_skips"), "want a dx_skips output group")
-    asserts.false(env, hasattr(groups, "dx_results"), "the hlint stage should be dropped")
-    if hasattr(groups, "dx_skips"):
-        asserts.equals(env, 1, len(groups.dx_skips.to_list()))
+    asserts.equals(env, 1, len(groups.dx_skips.to_list()), "want one skip note")
+    asserts.equals(env, [], groups.dx_results.to_list(), "the stage of the unavailable tool should be dropped")
 
 UNSUPPORTED_PLATFORM_CONFIG = "foreign_exec_tools"
 

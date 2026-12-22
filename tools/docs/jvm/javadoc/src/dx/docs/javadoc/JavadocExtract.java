@@ -60,7 +60,7 @@ public final class JavadocExtract {
       return 1;
     }
     final Optional<Set<String>> classpath =
-        ExtractInputs.readClasspath(options.get(CLASSPATH_FILE), options.get(OWN_JARS_FILE));
+        ExtractInputs.readSortedClasspath(options.get(CLASSPATH_FILE), options.get(OWN_JARS_FILE));
     if (classpath.isEmpty()) {
       return 1;
     }
@@ -74,7 +74,6 @@ public final class JavadocExtract {
         .execute();
   }
 
-  /** Fills {@code options} from the arguments; returns what is wrong with them, or null. */
   private static String parse(final String[] args, final Map<String, String> options) {
     for (int index = 0; index < args.length; index += 2) {
       if (index + 1 >= args.length) {

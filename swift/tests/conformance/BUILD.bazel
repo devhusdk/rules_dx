@@ -88,9 +88,8 @@ dx_conformance_suite(
         "stale": "Package.stale.resolved",
     },
     not_applicable = {
-        "cross_test:macos_arm64": "swift cross-compiles to linux only from a linux host",
-        "cross_test:windows_arm64": "swift cross-compiles to linux only from a linux host",
-        "cross_test:windows_x86_64": "swift cross-compiles to linux only from a linux host",
+        "cross_test:windows_arm64": "swift cross-compiles to linux only from a linux or macos host",
+        "cross_test:windows_x86_64": "swift cross-compiles to linux only from a linux or macos host",
     },
     passing_test = ":pass_subject_test",
     quality = {

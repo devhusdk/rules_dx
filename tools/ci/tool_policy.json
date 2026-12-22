@@ -378,6 +378,7 @@
     "swift/pins.json": [
       "cells",
       "swift_linux",
+      "swift_macos",
       "swift_windows"
     ],
     "thrift/pins.json": [

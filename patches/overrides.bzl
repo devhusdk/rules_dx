@@ -335,7 +335,8 @@ OVERRIDES = json.decode("""[
     "name": "bazel_linux_packages",
     "patch_strip": 1,
     "patches": [
-      "bazel_linux_packages/compressed_downloads.patch"
+      "bazel_linux_packages/compressed_downloads.patch",
+      "bazel_linux_packages/macos_host.patch"
     ],
     "version": "0.5.0"
   },

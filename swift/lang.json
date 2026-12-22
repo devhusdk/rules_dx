@@ -55,7 +55,17 @@
     ],
     "side": "both",
     "pairs": "all",
-    "target": "@dx_swift_toolchain_impl//:swift_toolchain_{exec_swift}_{swift}",
+    "cross": [
+      [
+        "macos_arm64",
+        "linux_arm64"
+      ],
+      [
+        "macos_arm64",
+        "linux_x86_64"
+      ]
+    ],
+    "target": "@dx_swift_toolchain_impl//:swift_toolchain_{platform}",
     "target_settings": [
       "@rules_dx//config:toolchains_on"
     ],

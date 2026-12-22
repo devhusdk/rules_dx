@@ -4,6 +4,7 @@ load("@llvm_prebuilt_runtimes//:index.bzl", "PREBUILT_RUNTIMES_KEY")
 load("@rules_cc//cc:defs.bzl", "cc_binary", "cc_library", "cc_shared_library")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("//core:platform_key.bzl", "platform_constraints")
+load("//core/modules:platforms.bzl", "GLIBC_FLOOR")
 load("//rust:defs.bzl", "rust_test")
 load("//tools/testing/hermetic:defs.bzl", "nested_bazel_test")
 load(
@@ -309,8 +310,10 @@ build_test(
     targets = [":mingw_fuzzer_windows_x86_64"],
 )
 
+_LINUX_RUNTIMES = "linux_x86_64_gnu." + GLIBC_FLOOR
+
 _PARITY_BUILTINS = {
-    "linux_x86_64_gnu.2.28": "lib/libclang_rt.builtins.a",
+    _LINUX_RUNTIMES: "lib/libclang_rt.builtins.a",
     "windows_aarch64_msvc": "lib/clang_rt.builtins.lib",
     "windows_x86_64_msvc": "lib/clang_rt.builtins.lib",
     "windows_x86_64_msvc_static_crt": "lib/clang_rt.builtins.lib",
@@ -358,11 +361,12 @@ nested_bazel_test(
     srcs = ["prebuilt_runtimes_consumer_test.rs"],
     data = [
         "//tools/testing/consumer:guard_module_srcs",
-        "@llvm//prebuilt/runtimes:linux_x86_64_gnu.2.28",
+        "@llvm//prebuilt/runtimes:" + _LINUX_RUNTIMES,
     ],
     env = {
-        "DX_RUNTIMES_ARCHIVE": "$(rootpath @llvm//prebuilt/runtimes:linux_x86_64_gnu.2.28)",
+        "DX_RUNTIMES_ARCHIVE": "$(rootpath @llvm//prebuilt/runtimes:{})".format(_LINUX_RUNTIMES),
         "DX_RUNTIMES_KEY": PREBUILT_RUNTIMES_KEY,
+        "DX_RUNTIMES_PLATFORM": _LINUX_RUNTIMES,
     },
     target_compatible_with = [
         "@platforms//cpu:x86_64",

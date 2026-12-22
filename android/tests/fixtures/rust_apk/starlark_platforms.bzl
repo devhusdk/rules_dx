@@ -1,5 +1,7 @@
 """Test-only wrapper that sets rules_android's Starlark android_platforms flag around a target."""
 
+visibility("private")
+
 _STARLARK_PLATFORMS = "@rules_android//flags:android_platforms"
 
 def _starlark_platforms_transition_impl(_settings, attr):

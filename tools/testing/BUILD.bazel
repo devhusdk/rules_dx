@@ -82,7 +82,6 @@ rust_library(
         "//cli/process_core:dx_process_core",
         "//cli/test_scratch:dx_test_scratch",
         "//cli/test_wait:dx_test_wait",
-        "//tools/bazelrc:dx_preset",
         "@dx_crates//object",
         "@dx_crates//serde_json",
     ],
@@ -138,7 +137,6 @@ rust_test(
         "//cli/process_core:dx_process_core",
         "//cli/test_scratch:dx_test_scratch",
         "//cli/test_wait:dx_test_wait",
-        "//tools/bazelrc:dx_preset",
         "@dx_crates//object",
         "@dx_crates//serde_json",
     ],
@@ -262,9 +260,9 @@ testing_rust_test(
 testing_rust_test(
     name = "dx_generated_fresh_test",
     data = [
-        "//:module_srcs",
         "//.dx:BUILD.bazel",
         "//.dx:bazelrc",
+        "//:module_srcs",
     ],
     deps = [
         ":dx_testing",
@@ -356,15 +354,13 @@ rust_test(
     env = CONSUMER_MAVEN_ENV,
     deps = [
         ":dx_testing",
-        "//tools/testing/nested:dx_nested",
+        "//tools/testing/nested:dx_nested_core",
         "@dx_crates//serde_json",
     ],
 )
 
 nested_bazel_test(
     name = "nested_bazel_harness_test",
-    size = "large",
-    timeout = "moderate",
     srcs = ["nested_bazel_harness_test.rs"],
     crate_name = "nested_bazel_harness_test",
     crate_root = "nested_bazel_harness_test.rs",
@@ -383,7 +379,7 @@ nested_bazel_test(
         "//cli/path:dx_path",
         "//cli/test_scratch:dx_test_scratch",
         "//cli/test_wait:dx_test_wait",
-        "//tools/testing/nested:dx_nested",
+        "//tools/testing/nested:dx_nested_core",
         "@dx_crates//serde_json",
     ],
 )
@@ -396,7 +392,7 @@ nested_bazel_test(
     data = ["//cli/cli:dx"],
     deps = [
         ":dx_testing",
-        "//tools/testing/nested:dx_nested",
+        "//tools/testing/nested:dx_nested_core",
     ],
 )
 
@@ -408,7 +404,7 @@ nested_bazel_test(
     data = ["//cli/cli:dx"],
     deps = [
         ":dx_testing",
-        "//tools/testing/nested:dx_nested",
+        "//tools/testing/nested:dx_nested_core",
         "@dx_crates//serde_json",
     ],
 )
@@ -434,6 +430,7 @@ rust_binary(
     crate_name = "determinism_check",
     crate_root = "determinism_check.rs",
     deps = [
+        "//cli/host_env:dx_host_env",
         "//cli/process:dx_process",
         "//cli/process_core:dx_process_core",
         "//tools/testing/exec_log:dx_testing_exec_log",
@@ -553,6 +550,7 @@ rust_test(
     deps = [
         ":dx_testing",
         "//cli/host_env:dx_host_env",
+        "//cli/os_sys:dx_os_sys",
         "//cli/path:dx_path",
         "//cli/test_scratch:dx_test_scratch",
         "//tools/testing/image:dx_testing_image",

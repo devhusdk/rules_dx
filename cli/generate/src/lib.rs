@@ -12,7 +12,7 @@ pub use dx_tool_configs as tools_gen;
 use alloc::collections::{BTreeMap, BTreeSet};
 
 pub use crate::references::dx_paths;
-pub use crate::sync::{SyncError, SyncReport, plan, plan_with, sync};
+pub use crate::sync::{SyncError, SyncReport, plan, plan_with, sync, sync_files};
 use dx_config::{DxConfig, SelectionProblem};
 use dx_path::state;
 
@@ -543,9 +543,9 @@ fn bazelrc(
             text.push('\n');
         }
     }
-    if dx_families::rust_settings_off(detected.iter().map(String::as_str)) {
-        text.push_str(&dx_preset::render_rust_off());
-    }
+    text.push_str(&dx_preset::render_build_settings_off(
+        &dx_families::build_settings_off(detected.iter().map(String::as_str)),
+    ));
     if dx_families::cc_toolchains_off(detected.iter().map(String::as_str)) {
         text.push_str(&dx_preset::render_cc_off(repo));
     }

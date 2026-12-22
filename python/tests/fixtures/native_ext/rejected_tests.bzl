@@ -5,6 +5,8 @@ load("//cc/private/toolchain/msvc:unavailable.bzl", "UNSUPPORTED")
 load("//config:cross_tests.bzl", "cross_tests_compatible_with")
 load("//core:failure_test.bzl", "failure_test_rule")
 
+visibility("private")
+
 _CASES = {
     "gcc": ("windows_x86_64", GCC_UNSUPPORTED),
     "msvc": ("linux_x86_64", UNSUPPORTED),

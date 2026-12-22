@@ -401,16 +401,10 @@ const SANDBOX_FLAGS: [Flag; 5] = [
     ),
 ];
 
-const OUTPUT_PATH_FLAGS: [Flag; 2] = [
-    (
-        "common --experimental_output_paths=strip",
-        "Drop the configuration from output paths of actions that support it.",
-    ),
-    (
-        "common --noexperimental_use_platforms_in_output_dir_legacy_heuristic",
-        "Name a platform's output directory after its whole label, so two platforms with the same name never share one.",
-    ),
-];
+const OUTPUT_PATH_FLAGS: [Flag; 1] = [(
+    "common --experimental_output_paths=strip",
+    "Drop the configuration from output paths of actions that support it.",
+)];
 
 const REMOTE_CACHE_FLAGS: [Flag; 7] = [
     (
@@ -542,7 +536,7 @@ const CC_OFF_FLAGS: [&str; 5] = [
     "common:macos --repo_env=BAZEL_NO_APPLE_CPP_TOOLCHAIN=1",
 ];
 
-const RUST_OFF_FLAG: &str = "common --repo_env=DX_RUST_SETTINGS=off";
+const SETTINGS_OFF_FLAG: &str = "common --repo_env=DX_LANG_SETTINGS_OFF=";
 
 const USER_BAZELRC: &str = "user.bazelrc";
 
@@ -656,8 +650,14 @@ pub fn render_cc_off(repo: &str) -> String {
 
 #[must_use]
 #[inline]
-pub fn render_rust_off() -> String {
-    format!("\n# No family sets a rules_rust setting.\n{RUST_OFF_FLAG}\n")
+pub fn render_build_settings_off(languages: &[String]) -> String {
+    if languages.is_empty() {
+        return String::new();
+    }
+    format!(
+        "\n# No family uses the rule sets of these languages.\n{SETTINGS_OFF_FLAG}{}\n",
+        languages.join(",")
+    )
 }
 
 #[must_use]
@@ -1041,6 +1041,26 @@ mod tests {
             pins.contains(&format!("\"default_version\": \"{version}\"")),
             "{line} does not match python/pins.json"
         );
+    }
+
+    #[test]
+    fn macos_flags_build_for_the_minimum_macos() {
+        let table = include_str!("../../../platforms/platforms.json");
+        let versions: BTreeSet<&str> = MACOS_FLAGS
+            .iter()
+            .filter_map(|(line, _)| line.rsplit_once('='))
+            .filter(|(name, _)| {
+                name.ends_with("macos_minimum_os") || name.ends_with("MACOSX_DEPLOYMENT_TARGET")
+            })
+            .map(|(_, version)| version)
+            .collect();
+        assert_eq!(versions.len(), 1, "{versions:?}");
+        for version in versions {
+            assert!(
+                table.contains(&format!("\"macos\": \"{version}\"")),
+                "macOS {version} does not match min_os in platforms/platforms.json"
+            );
+        }
     }
 
     #[test]

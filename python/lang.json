@@ -19,6 +19,7 @@
     "Pipfile.lock": "pypi"
   },
   "setup": {
+    "build_settings": true,
     "flags": [
       "common --modify_execution_info=PySdist.*=+block-network",
       "build --test_env=PYTHONWARNINGS=error"
@@ -53,6 +54,15 @@
     "windows_arm64",
     "windows_x86_64"
   ],
+  "limits": {
+    "python_fuzz": {
+      "title": "python_fuzz_test",
+      "platforms": [
+        "linux_x86_64"
+      ],
+      "reason": "Atheris, the Python fuzzing engine, ships wheels for Linux x86_64 only"
+    }
+  },
   "pins": [
     "pins.json"
   ],

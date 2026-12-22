@@ -1,37 +1,47 @@
-use crate::manifests::{Manifests, core_families, json_decode_line, pretty, str_at};
+use crate::manifests::{Manifests, core_families, json_decode_rows, pretty, str_at};
 use alloc::collections::BTreeMap;
 use core::fmt::Write as _;
 use serde_json::{Map, Value};
 
 pub(super) const REFRESH: &str = "Generated from every <lang>/lang.json by //core/modules:lang_projections; refresh with `bazel run //core/modules:update_lang_projections`.";
 
-fn by_manifest_name(manifests: &BTreeMap<String, Value>) -> Result<Value, String> {
+const STARLARK_KEYS: [&str; 7] = [
+    "limits",
+    "platforms",
+    "quality",
+    "setup",
+    "title",
+    "unmanaged_lockfiles",
+    "unsupported",
+];
+
+fn by_manifest_name(manifests: &BTreeMap<String, Value>) -> Result<Map<String, Value>, String> {
     let mut found = Map::new();
     for manifest in manifests.values() {
         let mut entry = manifest.clone();
         let object = entry.as_object_mut().ok_or("lang.json is not an object")?;
-        let _previous_1 = object.remove("$schema");
         let name = object
             .get("name")
             .and_then(Value::as_str)
             .ok_or("lang.json has no name")?
             .to_owned();
+        object.retain(|key, _| STARLARK_KEYS.contains(&key.as_str()));
         if found.insert(name.clone(), entry).is_some() {
             return Err(format!("lang.json name {name} is used twice"));
         }
     }
-    Ok(Value::Object(found))
+    Ok(found)
 }
 
 pub(super) fn langs_bzl(manifests: &Manifests, core: &Value) -> Result<String, String> {
-    let langs_line = json_decode_line("LANGS", &by_manifest_name(&manifests.languages)?)?;
-    let core_line = json_decode_line("CORE_FAMILIES", &Value::Object(core_families(core)?))?;
-    let others_line = json_decode_line(
+    let langs_line = json_decode_rows("LANGS", &by_manifest_name(&manifests.languages)?)?;
+    let core_line = json_decode_rows("CORE_FAMILIES", &core_families(core)?)?;
+    let others_line = json_decode_rows(
         "NON_LANGUAGES",
         &by_manifest_name(&manifests.non_languages)?,
     )?;
     Ok(format!(
-        "\"\"\"{REFRESH}\"\"\"\n\nvisibility([\"//ansible/...\", \"//core/...\", \"//haskell/...\", \"//julia/...\", \"//ruby/...\", \"//tools/...\"])\n\n{langs_line}\n{core_line}\n{others_line}"
+        "\"\"\"{REFRESH}\"\"\"\n\nvisibility([\"//ansible/...\", \"//config\", \"//core/...\", \"//haskell/...\", \"//julia/...\", \"//ruby/...\", \"//tools/...\"])\n\n{langs_line}\n{core_line}\n{others_line}"
     ))
 }
 

@@ -10,8 +10,7 @@ This page fixes how languages lock, fetch and resolve third-party packages. Tool
 
 ## Registry
 
-- Each ecosystem has one entry under `setup.hubs` in the `lang.json` of its first language below; the others name only it.
-- The entry holds `ecosystem`, `manifest`, `lock`, `state`, `extension`, `tag`, `hub`, `resolver` and `imports`, and optionally `sources` and `toolchain_inputs`.
+- Each ecosystem has one entry under `setup.hubs` in the `lang.json` of one language. Every language that uses it lists its name in `ecosystems`.
 - `hub` is a repository name, or `*` for one repository per package.
 - Code reads these values only through the generated registry.
 - An ecosystem with no hub extension is not in `ecosystems`; a language with empty `ecosystems` has no set.
@@ -32,34 +31,9 @@ An ecosystem is upstream class when all three hold, else dx class.
 2. That file holds a digest for every archive.
 3. Gazelle resolves imports from that file.
 
-Upstream class, as ecosystem (languages): manifest; lock; hub.
-
-- `cargo` (rust): `Cargo.toml`; `Cargo.lock`; `crates`.
-- `uv` (python): `pyproject.toml`; `uv.lock`; `pypi`.
-- `npm` (javascript, typescript, astro, mdx, svelte, vue): `package.json`; `pnpm-lock.yaml`; `npm`.
-- `pub` (dart, flutter): `pubspec.yaml`; `pubspec.lock`; resolver `@rules_dx//dart/private/tools/lock`; `pub_deps`.
-- `go` (go): `go.mod`; `go.sum`; `*`.
-- `maven` (java, kotlin, scala): `libs.versions.toml`; `maven_install.json`; resolver `@rules_dx//java/private/tools/lock`; `maven`.
-- `julia` (julia): `Project.toml`; `Manifest.bazel.json`; `julia`.
-
-dx class, as ecosystem (languages): manifest; state; hub. The lock is `<ecosystem>.lock.json`.
-
-- `nuget` (csharp, fsharp, dotnet): `paket.dependencies`; `paket.lock`; `nuget`.
-- `ruby` (ruby): `Gemfile`; `Gemfile.lock`; `gems`.
-- `composer` (php): `composer.json`; `composer.lock`; `composer`.
-- `luarocks` (lua): `*.rockspec`; none; `rocks`.
-- `dub` (d): `dub.json`; `dub.lock.json`, state `dub.selections.json`; resolver `@rules_dx//d/private/tools/lock`; `dub`.
-- `zig` (zig): `build.zig.zon`; none; `zig`.
-- `hex` (elixir, erlang): `mix.exs`, else `rebar.config`; `mix.lock`, else `rebar.lock`; `hex`.
-- `cpan` (perl): `cpanfile`; `cpanfile.snapshot`; `cpan`.
-- `cabal` (haskell): `cabal.project`; `cabal.project.freeze`; `hackage`.
-- `opam` (ocaml): `*.opam`; `*.opam.locked`; `opam`.
-- `swiftpm` (swift): `Package.swift`; `Package.resolved`; `swiftpkg`.
-- `fpm` (fortran): `fpm.toml`; none; `fpm`.
-- `powershell` (powershell): `PSGallery.requirements.psd1`; none; `psgallery`.
-- `ansible` (ansible): `requirements.yml`; none; `ansible_collections`.
-- `bicep` (bicep): `*.bicep`; none; `bicep`.
-- `terraform` (terraform): `*.tf` and `*.tf.json`; `terraform.lock.json`, state `.terraform.lock.hcl`; resolver `@rules_dx//terraform/private/tools/lock`; `dx_terraform_providers`.
+- Upstream class: `cargo`, `go`, `julia`, `maven`, `npm`, `pub` and `uv`. The `pnpm` hub has no lock.
+- The others are dx class. Their lock is `<ecosystem>.lock.json`.
+- `hex` reads `mix.exs` and `mix.lock`, else `rebar.config` and `rebar.lock`.
 
 ## Manifest
 
@@ -105,13 +79,14 @@ dx class, as ecosystem (languages): manifest; state; hub. The lock is `<ecosyste
 
 ## Stanza
 
-- `dx init --apply` and `dx generate --apply` write the `use_extension`, tag and `use_repo` lines for each set whose lock no stanza names.
+- `dx init --apply` and `dx generate --apply` write the `use_extension`, tag and `use_repo` lines for a set at the workspace root whose lock exists and no stanza names. `uv`, `npm` and `pub` sets in other directories get them too.
 - The stanza names only `@rules_dx` labels and adds no `bazel_dep`.
 
 ## Lock step
 
 - `resolver` labels one runnable rules_dx target. dx runs `bazel run <resolver> -- --dir <set directory>`, plus `--check` to compare only.
 - A `dx_subcommand` resolver target runs `dx <lang>_lock` from the prebuilt dx, each `path_args` entry as `<flag>=<absolute path>`.
+- A lock tool is the `resolver` label in `lang.json` and one `lock_tool()` call (`cli/lock/lock_tool.bzl`) in that package. The `dx <lang>_lock` subcommand, its prebuilt label and the package's access to the lock crates follow from the label.
 - No user BUILD file declares a lock, pin, resolve or digest target. Gazelle writes one `dx_lock_check` target per set, `<set>_lock_check`, in the nearest package at or above the lock.
 - `dx generate --apply` runs the step for a set with a missing or stale lock, `dx update` to move versions, and the `<set>_lock_check` validation action fails a build that reaches a stale lock.
 - A dx class lock is stale when an `inputs` file has another sha256. For upstream class the resolver's frozen mode decides.
@@ -125,10 +100,12 @@ dx class, as ecosystem (languages): manifest; state; hub. The lock is `<ecosyste
 ## Imports
 
 - Gazelle resolves a third-party import through the lock of the nearest set at or above it.
-- `# gazelle:dx_external` only renames a hub or turns an ecosystem off.
-- `imports` is `name`, where the ecosystem's fixed rule maps an import to a package name, or `provides`, where the longest matching entry wins.
-- Every dx class ecosystem uses `provides`. One Gazelle parser reads every dx lock.
-- An import of a locked package needs no `# gazelle:resolve` line. An import no lock provides fails generation and names the manifest to edit.
+- `# gazelle:dx_external` names a lock elsewhere, renames a hub or turns an ecosystem off.
+- `imports` is `provides` when the lock lists each package's import names. The longest matching entry wins. One Gazelle parser reads these locks; `gazelle/common/external.go` lists the exceptions.
+- `imports` is `name` otherwise, and the language's Gazelle code maps an import to a package name.
+- `cabal` is `name` without a mapping, because a solver plan has no module names. A Hackage import needs `# gazelle:resolve haskell`.
+- No Gazelle language reads the `terraform` or `opam` lock: `provides` holds provider addresses and findlib names, not modules.
+- A Gazelle language reads the lock by naming its ecosystem in `External`. A locked import then needs no `# gazelle:resolve` line, and an import no lock provides fails generation and names the manifest to edit.
 
 ## Checks
 

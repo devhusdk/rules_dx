@@ -26,6 +26,7 @@ single_version_override(
         "//patches/rules_rs:preview_tools_link_rustc_lib.patch",
         "//patches/rules_rs:sync_unwind_apple_aarch64.patch",
         "//patches/rules_rs:share_registry_spokes.patch",
+        "//patches/rules_rs:patched_out_dependencies.patch",
     ],
     version = "0.2.7",
 )
@@ -50,6 +51,7 @@ rules_rust.patch(
         "//patches/rules_rust:prost_metadata_subdir.patch",
         "//patches/rules_rust:prost_tonic_runtime_optional.patch",
         "//patches/rules_rust:proc_macro_exec_forward.patch",
+        "//patches/rules_rust:rust_analyzer_generated_srcs.patch",
         "//patches/rules_rust:dep_srcs_inputs.patch",
         "//patches/rules_rust:cc_common_bzl_library.patch",
         "//patches/rules_rust:clippy_no_linker_inputs.patch",
@@ -331,29 +333,25 @@ single_version_override(
 )
 
 # floor: equals tested; dev only, the kcov source build links libdw and libelf
-bazel_dep(name = "elfutils", version = "0.195", dev_dependency = True)
+bazel_dep(name = "elfutils", version = "0.195.bcr.1", dev_dependency = True)
 single_version_override(
     module_name = "elfutils",
     patch_strip = 1,
     patches = [
         "//patches/elfutils:musl.patch",
-        "//patches/elfutils:aarch64_config.patch",
         "//patches/elfutils:package_metadata.patch",
         "//patches/elfutils:unused_lock_result.patch",
     ],
-    version = "0.195",
+    version = "0.195.bcr.1",
 )
 
-# floor: equals tested; dev only, the repository contents cache test reads its source
-bazel_dep(name = "rules_m4", version = "0.3.1", dev_dependency = True)
+# floor: equals tested; dev only, elfutils asks for 0.3.1, which the repository contents cache cannot keep
+bazel_dep(name = "rules_m4", version = "0.3.2", dev_dependency = True)
 single_version_override(
     module_name = "rules_m4",
     patch_strip = 1,
-    patches = [
-        "//patches/rules_m4:repo_contents_cache.patch",
-        "//patches/rules_m4:void_pure_attribute.patch",
-    ],
-    version = "0.3.1",
+    patches = ["//patches/rules_m4:void_pure_attribute.patch"],
+    version = "0.3.2",
 )
 
 # floor: equals tested; libz-sys and the kcov source build link it; 1.4 fixes CVE-2026-85091 and six other memory-safety bugs
@@ -668,9 +666,9 @@ scala_config.settings(scala_versions = [
 ])
 use_repo(scala_config, "dx_scala_toolchains", "rules_scala_config")
 
-dx_rust_settings = use_repo_rule("//config:rust_settings.bzl", "dx_rust_settings")
+dx_lang_settings = use_repo_rule("//config:lang_settings.bzl", "dx_lang_settings")
 
-dx_rust_settings(name = "dx_rust_settings")
+dx_lang_settings(name = "dx_lang_settings")
 
 dx_isolation_host = use_repo_rule("//tools/testing/hermetic:host_facts.bzl", "dx_isolation_host")
 
@@ -944,7 +942,14 @@ use_repo(dx_msys2_sh, "dx_msys2_sh")
 
 register_toolchains("@dx_msys2_sh//:all")
 
-bazel_dep(name = "bazel_features", version = "1.57.0")
+# floor: equals tested
+bazel_dep(name = "bazel_features", version = "1.58.0")
+single_version_override(
+    module_name = "bazel_features",
+    patch_strip = 1,
+    patches = ["//patches/bazel_features:fork_version.patch"],
+    version = "1.58.0",
+)
 
 ruby_coverage = use_extension("//ruby:extensions.bzl", "ruby_coverage")
 use_repo(ruby_coverage, "dx_ruby_bench_gems", "dx_ruby_coverage_gems")
@@ -993,9 +998,7 @@ dx_pins.pin(
 dx_pins.pin(
     name = "dx_msys2",
     build = "//core/msys2:bash.BUILD.bazel",
-    exec_aliases = ["bash"],
     pins = "//core/msys2:pins.json",
-    served_by = {"windows_arm64": "windows_x86_64"},
 )
 dx_pins.pin(
     name = "dx_powershell_toolchains",
@@ -1011,6 +1014,10 @@ dx_pins.pin(
     ],
     pins = "//lua:pins.json",
     served_by = {"windows_arm64": "windows_x86_64"},
+)
+dx_pins.data(
+    name = "dx_jammy",
+    pins = "//core/jammy:pins.json",
 )
 dx_pins.data(
     name = "dx_patchelf",
@@ -1096,7 +1103,6 @@ dx_pins.data(
 dx_pins.pin(
     name = "dx_swift_format",
     build = "//swift/private:swift_format.BUILD.bazel",
-    exec_aliases = ["binary"],
     pins = "//swift:pins.json",
 )
 dx_pins.data(
@@ -1606,6 +1612,7 @@ dx_pins.archive(
     patches = [
         "//patches/rules_fortran:toolchain_type_alias.patch",
         "//patches/rules_fortran:cc_common_bzl_library.patch",
+        "//patches/rules_fortran:deterministic_paths.patch",
     ],
     pins = "//fortran:pins.json",
     starlark = "BUILD.bazel",
@@ -1952,6 +1959,8 @@ dx_pins.archive(
     patches = [
         "//patches/julia:deterministic_image_fields.patch",
         "//patches/julia:deterministic_objectid.patch",
+        "//patches/julia:dead_nbits_stores.patch",
+        "//patches/julia:nonnull_for_analyzer.patch",
     ],
     pins = "//julia:pins.json",
 )
@@ -2082,7 +2091,7 @@ use_repo(
     "dx_luacov_reporter_lcov",
     "dx_luafilesystem",
     "dx_luals",
-    "dx_msys2",
+    "dx_msys2__windows_x86_64",
     "dx_ocaml_dune",
     "dx_opam_repository",
     "dx_paket",
@@ -2097,7 +2106,7 @@ use_repo(
     "dx_rebar3",
     "dx_selene_src",
     "dx_sorbet",
-    "dx_swift_format",
+    "dx_swift_format__macos_arm64",
     "dx_thrift_commons_lang3",
     "dx_thrift_slf4j",
     "dx_wartremover_2_13_18",
@@ -3387,6 +3396,13 @@ crate.annotation_select(
     version = "0.17.14",
 )
 crate.annotation(
+    crate = "starlark_syntax",
+    patch_args = ["-p1"],
+    patches = ["@rules_dx//patches/starlark_syntax:fewer_dependencies.patch"],
+    repositories = ["dx_crates"],
+    version = "0.14.2",
+)
+crate.annotation(
     crate = "cxx-qt-gen",
     patch_args = ["-p1"],
     patches = ["@rules_dx//patches/cxx-qt-gen:generated_code_lints.patch"],
@@ -3727,6 +3743,7 @@ _fixture_repo(
 dx_pins.archive(
     name = "dx_flatbuffers",
     license = "Apache-2.0",
+    patches = ["//patches/flatbuffers:include_root.patch"],
     pins = "//flatbuffers:pins.json",
 )
 dx_pins.archive(
@@ -3753,6 +3770,7 @@ dx_pins.archive(
         "//patches/capnproto:repo_relative_labels.patch",
         "//patches/capnproto:no_virtual_includes.patch",
         "//patches/capnproto:compile_warnings.patch",
+        "//patches/capnproto:rooted_includes.patch",
     ],
     pins = "//capnproto:pins.json",
 )

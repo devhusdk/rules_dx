@@ -23,6 +23,7 @@
       "type": "object",
       "additionalProperties": false,
       "properties": {
+        "build_settings": {"type": "boolean"},
         "cc_toolchains": {"type": "boolean"},
         "licenses": {
           "type": "array",
@@ -79,6 +80,19 @@
         "macos_arm64": {"type": "string", "minLength": 1},
         "windows_arm64": {"type": "string", "minLength": 1},
         "windows_x86_64": {"type": "string", "minLength": 1}
+      }
+    },
+    "limits": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["title", "reason"],
+        "properties": {
+          "title": {"type": "string", "minLength": 1},
+          "platforms": {"$ref": "#/$defs/strings"},
+          "reason": {"type": "string", "minLength": 1}
+        }
       }
     },
     "pins": {"$ref": "#/$defs/strings"},

@@ -35,6 +35,22 @@ _COMPILERS = {
     "vm": TOOLS["compiler"],
 }
 
+_COMPILE_STDLIB = {
+    "sys": [STDLIB + "/*.cmi", STDLIB + "/*.cmx"],
+    "vm": [STDLIB + "/*.cmi"],
+}
+
+_LINK_STDLIB = {
+    "sys": [
+        STDLIB + "/libasmrun*.a",
+        STDLIB + "/std_exit.cmx",
+        STDLIB + "/std_exit.o",
+        STDLIB + "/stdlib.a",
+        STDLIB + "/stdlib.cmxa",
+    ],
+    "vm": [STDLIB + "/std_exit.cmo", STDLIB + "/stdlib.cma"],
+}
+
 def toolchain_fields(info, extra):
     """Returns the fields of one ToolchainInfo with the extra fields added."""
     fields = {key: getattr(info, key) for key in dir(info) if key not in ("to_json", "to_proto")}
@@ -115,21 +131,30 @@ def _native_fields(ctx, base):
             variables = cc_common.empty_variables(),
         ),
     ))
+    native_files = depset(drivers, transitive = [cc.all_files])
     return {
-        "cc_files": depset(drivers, transitive = [base["cc_files"], cc.all_files]),
+        "cc_files": depset(transitive = [base["cc_files"], native_files]),
         "cc_link_env_vars": env,
         "cc_toolchain": "clang",
+        "native_files": native_files,
     }
 
 def _dx_ocaml_toolchain_impl(ctx):
     upstream = ctx.attr.adapter[platform_common.ToolchainInfo]
     launcher = _compile_launcher(ctx)
+    compiler_files = depset([launcher, ctx.executable._dx, ctx.file.compiler] + ctx.files.runtime_libs)
+    compiler_env = {"DX_OCAML_COMPILER": ctx.file.compiler.path, "OCAMLLIB": _compiler_stdlib(ctx)}
     extra = {
-        "cc_files": depset([launcher, ctx.executable._dx, ctx.file.compiler] + ctx.files.stdlib + ctx.files.runtime_libs),
-        "cc_link_env_vars": {"DX_OCAML_COMPILER": ctx.file.compiler.path, "OCAMLLIB": _compiler_stdlib(ctx)},
+        "cc_files": depset(ctx.files.stdlib, transitive = [compiler_files]),
+        "cc_link_env_vars": compiler_env,
+        "compile_stdlib": depset(ctx.files.compile_stdlib),
         "compiler": launcher,
+        "compiler_env": compiler_env,
+        "compiler_files": compiler_files,
         "dllibs": ctx.files.dllibs,
         "dllibs_path": ctx.files.dllibs[0].dirname,
+        "link_stdlib": depset(ctx.files.link_stdlib),
+        "native_files": depset(),
         "sigcompiler": launcher,
         "vmruntime": ctx.executable.vmruntime,
     }
@@ -145,6 +170,8 @@ dx_ocaml_toolchain = rule(
         "compiler": attr.label(allow_single_file = True, mandatory = True, doc = "The compiler; the lib directory beside its bin directory is searched when linking."),
         "dllibs": attr.label_list(allow_files = True, mandatory = True, doc = "Stub libraries ocamlrun loads."),
         "stdlib": attr.label(allow_files = True, mandatory = True, doc = "The standard library tree the compiler finds beside its bin directory; every compile action stages it."),
+        "compile_stdlib": attr.label(allow_files = True, mandatory = True, doc = "The standard library files a compile reads."),
+        "link_stdlib": attr.label(allow_files = True, mandatory = True, doc = "The standard library files an executable link reads."),
         "native": attr.bool(default = False, doc = "Whether ocamlopt assembles and links with the C toolchain."),
         "runtime_libs": attr.label_list(allow_files = True, default = [], doc = "Shared libraries the compiler loads; every compile action stages them."),
         "vmruntime": attr.label(allow_single_file = True, executable = True, cfg = "exec", mandatory = True, doc = "The ocamlrun interpreter."),
@@ -185,11 +212,15 @@ def dx_ocaml_dist(name, emitters, licenses, version_file):
             version = ":version",
             **(NATIVE_RUNTIMES if emitter == "sys" else {})
         )
+        native.filegroup(name = emitter + "_compile_stdlib", srcs = native.glob(_COMPILE_STDLIB[emitter]))
+        native.filegroup(name = emitter + "_link_stdlib", srcs = native.glob(_LINK_STDLIB[emitter]))
         dx_ocaml_toolchain(
             name = emitter,
             adapter = ":" + emitter + "_adapter",
+            compile_stdlib = ":" + emitter + "_compile_stdlib",
             compiler = compiler,
             dllibs = [":stublibs"],
+            link_stdlib = ":" + emitter + "_link_stdlib",
             native = emitter == "sys",
             runtime_libs = [":runtime_libs"],
             stdlib = ":stdlib",

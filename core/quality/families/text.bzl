@@ -7,20 +7,17 @@ visibility("public")
 TOOLS = {
     "ast_grep": {
         "config": real_config_flag("//config:config_ast_grep"),
-        "engine": "split",
         "kind": "file",
         "resources": "tiny",
         "shard": "text",
     },
     "keep_sorted": {
-        "engine": "split",
         "kind": "file",
         "resources": "tiny",
         "shard": "text",
     },
     "typos": {
         "config": real_config_flag("//config:config_typos"),
-        "engine": "split",
         "kind": "file",
         "resources": "tiny",
         "shard": "text",

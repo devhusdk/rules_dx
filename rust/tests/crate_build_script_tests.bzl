@@ -2,6 +2,8 @@
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 
+visibility(["//rust/tests/fixtures/native_call"])
+
 _BuildScriptRunsInfo = provider(
     doc = "The CargoBuildScriptRun actions of a target and of its direct deps.",
     fields = {"deps": "Actions of the direct deps.", "own": "Actions of the target."},

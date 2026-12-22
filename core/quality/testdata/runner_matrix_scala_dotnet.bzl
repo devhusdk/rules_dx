@@ -1,5 +1,7 @@
 """Scala plus .NET cohort matrix cells."""
 
+visibility("private")
+
 SCALA_DOTNET_CASES = [
     {
         "name": "matrix_scala_scalafix_profile",

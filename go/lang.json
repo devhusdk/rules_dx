@@ -60,19 +60,8 @@
     }
   },
   "pins": [],
-  "entry_points": [
-    "go_library",
-    "go_binary",
-    "go_test",
-    "go_fuzz_test",
-    "go_bench",
-    "go_doc_shard"
-  ],
   "quality": {
     "bzl": "go/private/quality:go.bzl",
-    "classes": [
-      "go"
-    ],
     "defaults": {
       "audit": [],
       "format": [
@@ -91,25 +80,13 @@
     "file_extensions": [
       ".go"
     ],
-    "aspects": {
-      "format": [
-        "real_go_format_aspect"
-      ],
-      "lint": [
-        "real_go_lint_aspect"
-      ],
-      "typecheck": [
-        "real_go_typecheck_aspect"
-      ]
-    }
+    "capabilities": [
+      "format",
+      "lint",
+      "typecheck"
+    ]
   },
   "docs": {
-    "bzl": "tools/docs/go:aspect.bzl",
-    "file_extensions": [
-      ".go"
-    ],
-    "aspects": [
-      "real_go_docs_aspect"
-    ]
+    "bzl": "tools/docs/go:aspect.bzl"
   }
 }

@@ -1,6 +1,7 @@
 use super::super::PhaseCollector;
 use super::super::UMBRELLA_PHASES;
 use super::super::execute_test_phase;
+use super::super::stop_cause;
 use super::support::umbrella_invocation;
 use crate::exec::test_support::Harness;
 use crate::exec::test_support::TestResultArgs;
@@ -235,4 +236,20 @@ fn phase_kind_stops_on_selection_host_cancel_or_failed_generate() {
     assert!(PhaseKind::Compile.continues(false));
     assert!(!PhaseKind::Compile.continues(true));
     assert_eq!(PhaseKind::Compile.stop_reason(), "failed to compile");
+}
+
+#[test]
+fn a_cancelled_shared_build_is_the_reason_later_phases_are_skipped() {
+    assert_eq!(
+        stop_cause("format", PhaseKind::Cancelled, false),
+        "build was cancelled"
+    );
+    assert_eq!(
+        stop_cause("format", PhaseKind::Cancelled, true),
+        "format was cancelled"
+    );
+    assert_eq!(
+        stop_cause("format", PhaseKind::Host, false),
+        "format failed to run its tools"
+    );
 }

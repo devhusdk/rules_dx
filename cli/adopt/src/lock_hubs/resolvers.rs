@@ -4,15 +4,17 @@ use super::paths::root_match;
 use crate::AdoptError;
 use crate::dependency_sets;
 use crate::source_tree::SourceTree;
+use dx_atomic_fs::path_io::if_exists;
 use std::fs;
 use std::path::Path;
 
 pub(crate) fn pinned_by_rules_jvm_external(root: &Path, locks: &[String]) -> bool {
     locks.first().is_some_and(|lock| {
-        fs::read(root.join(lock))
-            .ok()
-            .and_then(|bytes| serde_json::from_slice::<serde_json::Value>(&bytes).ok())
-            .is_some_and(|value| value.get("__INPUT_ARTIFACTS_HASH").is_some())
+        if_exists(fs::read(root.join(lock))).map_or(true, |found| {
+            found.is_some_and(|bytes| {
+                String::from_utf8_lossy(&bytes).contains("\"__INPUT_ARTIFACTS_HASH\"")
+            })
+        })
     })
 }
 

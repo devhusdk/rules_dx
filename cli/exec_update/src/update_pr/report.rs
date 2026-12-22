@@ -85,7 +85,7 @@ pub(super) fn emit(
             (Err(reason), true) => emit_built(
                 out,
                 error_event(
-                    ErrorCode::UpdatePrFailed.name(),
+                    ErrorCode::UpdatePrFailed,
                     &format!("{}: {reason}", outcome.branch),
                     None,
                     None,

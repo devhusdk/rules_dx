@@ -283,6 +283,7 @@ func (*rustLang) Embeds(*rule.Rule, label.Label) []label.Label { return nil }
 
 func (l *rustLang) GenerateRules(args language.GenerateArgs) language.GenerateResult {
 	l.generated.Add(args.Rel)
+	defer common.OriginalKinds(args, l.Kinds())()
 	return l.generateRules(args)
 }
 
@@ -432,30 +433,28 @@ func (l *rustLang) finish(args language.GenerateArgs, walked []string, result la
 	corpus := &corpusPlan{}
 	if corpusEnabled(args.Config) {
 		corpus = planCorpus(args, hasOtherGen)
-		for _, e := range corpus.errs {
-			l.fail(common.InPackage(args.Rel), "%v", e)
-		}
+		l.errors = append(l.errors, corpus.errs...)
 	}
 	result.Gen = append(result.Gen, corpus.gen...)
 	for range corpus.gen {
 		result.Imports = append(result.Imports, targetImports{})
 	}
 	common.MarkFixtureTestonly(args, result.Gen...)
-	if err := common.CheckClaims(args.File, args.OtherGen, generatedClaims(args.Config, args.Rel, result.Gen)); err != nil {
+	if err := common.CheckClaims(args.File, args.OtherGen, generatedClaims(args.Rel, result.Gen)); err != nil {
 		l.fail(common.InPackage(args.Rel), "rust: %s: %v", args.Rel, err)
 		return language.GenerateResult{}
 	}
-	return mergeStale(args.File, args.Rel, walked, result)
+	return mergeStale(args, walked, result)
 }
 
 func setCoverageLib(c *config.Config, file *rule.File, gen []*rule.Rule) {
-	if mapped, ok := c.KindMap[testKind]; ok {
+	if _, mapped := c.KindMap[testKind]; mapped {
 		if file == nil {
 			return
 		}
 		existing := make(map[string]*rule.Rule)
 		for _, r := range file.Rules {
-			if r.Kind() == mapped.KindName {
+			if r.Kind() == testKind {
 				existing[r.Name()] = r
 			}
 		}

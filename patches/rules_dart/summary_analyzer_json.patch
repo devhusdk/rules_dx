@@ -1,4 +1,4 @@
-Upstream: aran/rules_dart#18, aran/rules_dart#19, aran/rules_dart#20
+Upstream: aran/rules_dart#19, held (aran/rules_dart)
 
 diff --git a/dart/private/dart_summary.bzl b/dart/private/dart_summary.bzl
 --- a/dart/private/dart_summary.bzl

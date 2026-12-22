@@ -7,7 +7,7 @@ load("//core/quality/private:native_config_impl.bzl", "CONFIG_TOOL_ALIASES", "ta
 load("//core/quality/testdata:all_languages.bzl", "merge_inherited_sources", "real_haskell_lint_aspect", "real_ocaml_lint_aspect", "real_policy_error", "real_rust_typecheck_aspect", "real_skip_notes", "real_tool_table_error", "real_tool_table_shape_error", "real_typecheck_aspect", "real_unavailable_tools")
 load("//core/quality/testdata:config_subject.bzl", "config_subject_rule")
 load("//core/quality/testdata:platform_subject.bzl", "platform_subject_rule")
-load("//core/testing:defs.bzl", "expect_equal", "starlark_test", "target_test")
+load("//core/testing:defs.bzl", "coverage_subject_settings", "expect_equal", "starlark_test", "target_test")
 load("//go/private:go_analysis.bzl", "go_lang_version")
 load("//rust/private/quality:rust.bzl", RUST_TOOLCHAIN = "TOOLCHAIN")
 load("//rust/private/quality:rust_clippy.bzl", "DxClippyInfo")
@@ -16,7 +16,7 @@ load(":adapters.bzl", "REAL_ADAPTERS", "REAL_CLASS_TO_FAMILY")
 load(":families/core.bzl", _CORE_SHARD_SPECS = "SHARD_SPECS", _CORE_TOOLS = "TOOLS")
 load(":pipeline.bzl", "filter_pipeline_by_tools", "ordered_pipeline_paths", "pipeline_stages", "prune_tool_generated_sources", "real_request_doc", "real_request_mapping", "real_request_stage", "real_request_tool", "real_request_tool_env", "real_request_tool_file", "resolve_pipeline")
 load(":policy.bzl", "family_section_error")
-load(":real_core.bzl", "real_config", "real_in_main_repo", "real_merged_output_groups", "real_target_tool")
+load(":real_core.bzl", "real_config", "real_in_main_repo", "real_jvm_entry", "real_merged_output_groups", "real_target_tool")
 load(":unavailable_tool.bzl", "DxUnavailableToolInfo")
 
 visibility(["//core/quality/testdata", "//core/quality/tests/all_languages"])
@@ -94,6 +94,8 @@ _FILE_TOOL = {"capabilities": ["lint"], "kind": "file", "resources": "light", "s
 _TOOLCHAIN_TOOL = {"capabilities": ["lint"], "kind": "toolchain", "resources": "heavy", "shard": "rust", "toolchain_file": "clippy_driver"}
 
 _OWNER = real_target_tool("sentinel_rules", "sentinel_defs", "sentinel_tool")
+
+_ENTRY = real_jvm_entry("a.B.main", lambda _tool: depset())
 
 _SETTING_TOOL = {"capabilities": ["format"], "kind": "setting", "resources": "light", "shard": "core"}
 
@@ -552,12 +554,12 @@ def real_pipeline_unit_tests(name):
             ),
             expect_equal(
                 "jvm_entry stays off file tools",
-                _shape_error({"pmd": _FILE_TOOL | {"jvm_entry": "a.B.main"}}),
+                _shape_error({"pmd": _FILE_TOOL | {"jvm_entry": _ENTRY}}),
                 "real aspects: table tool 'pmd' sets jvm_entry outside the executable kind",
             ),
             expect_equal(
                 "an executable tool may set jvm_entry",
-                _shape_error({"pmd": _FILE_TOOL | {"jvm_entry": "a.B.main", "kind": "executable"}}),
+                _shape_error({"pmd": _FILE_TOOL | {"jvm_entry": _ENTRY, "kind": "executable"}}),
                 "",
             ),
             expect_equal(
@@ -1000,7 +1002,7 @@ _unsupported_platform_test = target_test(_unsupported_platform_impl)
 
 _unsupported_platform_coverage_test = target_test(
     _unsupported_platform_impl,
-    config_settings = {"//command_line_option:collect_code_coverage": True},
+    config_settings = coverage_subject_settings(),
 )
 
 _haskell_subject = config_subject_rule([real_haskell_lint_aspect], [OutputGroupInfo])

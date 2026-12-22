@@ -1,0 +1,40 @@
+Upstream: none (rules_dx only: aliases the toolchain type and the version flag to rules_dx)
+diff --git a/julia/BUILD.bazel b/julia/BUILD.bazel
+--- a/julia/BUILD.bazel
++++ b/julia/BUILD.bazel
+@@ -3,8 +3,9 @@ load("//julia/private:toolchain.bzl", "current_julia_toolchain")
+ 
+ exports_files(glob(["*.bzl"]))
+ 
+-toolchain_type(
++alias(
+     name = "toolchain_type",
++    actual = "@rules_dx//julia:toolchain_type",
+     visibility = ["//visibility:public"],
+ )
+ 
+diff --git a/julia/settings/settings.bzl b/julia/settings/settings.bzl
+--- a/julia/settings/settings.bzl
++++ b/julia/settings/settings.bzl
+@@ -8,7 +8,7 @@ load(
+     "@bazel_skylib//rules:common_settings.bzl",
+     "string_flag",
+ )
+-load("//julia/private:versions.bzl", "JULIA_DEFAULT_VERSION", "JULIA_VERSIONS")
++load("//julia/private:versions.bzl", "JULIA_VERSIONS")
+ 
+ def julia_minor_version(version):
+     """Return the `<major>.<minor>` prefix of a Julia version string.
+@@ -69,10 +69,9 @@ def version(name = "version"):
+     Args:
+         name (str): The name of the flag.
+     """
+-    string_flag(
++    native.alias(
+         name = name,
+-        values = JULIA_VERSIONS.keys(),
+-        build_setting_default = JULIA_DEFAULT_VERSION,
++        actual = "@rules_dx//julia/private/runtime:version",
+     )
+ 
+     for ver in JULIA_VERSIONS.keys():

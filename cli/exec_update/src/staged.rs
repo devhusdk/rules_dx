@@ -42,12 +42,12 @@ impl Drop for Scratch {
 
 pub(super) struct ToolRun {
     pub launched: io::Result<dx_process::ChildStatus>,
-    pub wrote: Option<Vec<String>>,
+    pub wrote: Option<String>,
 }
 
 pub(super) struct StagedError {
     pub(super) message: String,
-    pub(super) code: Option<&'static str>,
+    pub(super) code: Option<ErrorCode>,
 }
 
 pub(super) type LaunchTool<'input> = dyn FnMut(&[String], &[(String, String)]) -> ToolRun + 'input;
@@ -119,11 +119,10 @@ pub(super) fn run_staged_core(
     if let Some(wrote) = ran.wrote {
         return Err(StagedError {
             message: format!(
-                "failed to {verb} {name}: {} (restored); {} must only write into its scratch output folder",
-                wrote.join(", "),
+                "failed to {verb} {name}: {wrote}; {} must only write into its scratch output folder",
                 run.tool_name()
             ),
-            code: Some(ErrorCode::CheckWrote.name()),
+            code: Some(ErrorCode::CheckWrote),
         });
     }
     if let Some(failure) = step::failure(run.tool_name(), &ran.launched) {

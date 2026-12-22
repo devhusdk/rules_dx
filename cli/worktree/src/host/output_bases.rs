@@ -8,9 +8,14 @@ use std::fs::Metadata;
 use std::path::{Component, Path, PathBuf};
 
 const INSTALL_BASE_FILE: &str = "A-server.jar";
+const OWNER_FILE: &str = "DO_NOT_BUILD_HERE";
 
 fn real_dir(path: &Path) -> bool {
     fs::symlink_metadata(path).is_ok_and(|meta| meta.is_dir())
+}
+
+pub(crate) fn has_owner(dir: &Path) -> bool {
+    dir.join(OWNER_FILE).exists()
 }
 
 fn read_output_base(dir: PathBuf) -> Option<OutputBase> {
@@ -18,7 +23,7 @@ fn read_output_base(dir: PathBuf) -> Option<OutputBase> {
     if !shaped {
         return None;
     }
-    let text = fs::read_to_string(dir.join("DO_NOT_BUILD_HERE")).ok()?;
+    let text = fs::read_to_string(dir.join(OWNER_FILE)).ok()?;
     let workspace = PathBuf::from(text.trim());
     workspace
         .is_absolute()

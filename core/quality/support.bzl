@@ -1,6 +1,6 @@
 """Explicit tool support records."""
 
-load("//core:quality_pins_data.bzl", "QUALITY_DATA")
+load("//core:quality_pins_data.bzl", "quality_data")
 load("//core/quality/artifacts:hub.bzl", "EMULATED_TOOLS", "PLATFORM_FALLBACKS", "TOOL_PLATFORMS")
 load(":adapters.bzl", "REAL_ADAPTERS", "REAL_CLASS_TO_FAMILY")
 load(":tool_defs.bzl", "is_canonical_token")
@@ -24,7 +24,7 @@ SUPPORT_PLATFORMS = TOOL_PLATFORMS + sorted(PLATFORM_FALLBACKS.keys())
 def _pinned_platforms():
     """Maps each tool to the platforms of its pinned artifacts."""
     pinned = {}
-    for artifact in [a for t in QUALITY_DATA["dx_quality_tools"].values() for a in t.values()]:
+    for artifact in [a for t in quality_data()["dx_quality_tools"].values() for a in t.values()]:
         pinned.setdefault(artifact["tool"], []).append(artifact["os"] + "_" + artifact["cpu"])
     return pinned
 

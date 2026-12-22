@@ -58,23 +58,20 @@ config_setting(
 )
 
 config_setting(
-    name = "clang_cl",
+    name = "msvc_libcxx",
     constraint_values = [
+        "@llvm//constraints/cxxstdlib:libcxx",
         "@llvm//constraints/windows/abi:msvc",
         "@platforms//os:windows",
     ],
-    flag_values = {"//cc:compiler": "llvm"},
-    visibility = ["//visibility:public"],
 )
 
-config_setting(
-    name = "clang_cl_msvcstl",
-    constraint_values = [
-        "@llvm//constraints/cxxstdlib:msvcstl",
-        "@llvm//constraints/windows/abi:msvc",
-        "@platforms//os:windows",
+selects.config_setting_group(
+    name = "clang_cl_libcxx",
+    match_all = [
+        ":msvc_libcxx",
+        "//cc:llvm_selected",
     ],
-    flag_values = {"//cc:compiler": "llvm"},
     visibility = ["//visibility:public"],
 )
 

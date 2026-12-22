@@ -4,20 +4,21 @@ load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
 load("@rules_cc//cc/common:objc_info.bzl", "ObjcInfo")
 load("//cc/private:defs.bzl", "CC_COVERAGE_INPUTS", "CC_STRICT_WARNINGS", "cc_coverage_features", "cc_coverage_mismatch", "cc_coverage_settings", "cc_coverage_unsupported", "cc_param_file_features")
+load("//cc/private/toolchain:select.bzl", "cc_toolchain_files")
 load("//cc/private/toolchain/launcher:defs.bzl", "msvcstl_launcher_settings")
 load("//core:conformance.bzl", "dx_wrapper_contract_tests")
 load("//core:msvc_crt.bzl", "MSVC_CRT_FROM_RUST", "msvc_coverage_copts", "msvc_crt_reset_settings", "msvc_crt_static_settings")
 load("//core:target_toolchain.bzl", "TARGET_TOOLCHAINS", "target_toolchains")
 load("//core/quality:sources.bzl", "QualitySourcesInfo")
 load("//core/testing:defs.bzl", "actions_test", "expect_equal", "target_test")
-load(":resolved_toolchain.bzl", "built_cc", "built_compilers")
+load(":resolved_toolchain.bzl", "BuiltCcInfo", "built_cc", "built_compilers")
 
 _STRICT = CC_STRICT_WARNINGS
 
 _CXX_ONLY = ["old-style-cast", "useless-cast", "overloaded-virtual", "non-virtual-dtor", "suggest-override", "zero-as-null-pointer-constant"]
 
-def _coverage_inputs(features, collect, compiler, compiler_flag):
-    return dict(zip(CC_COVERAGE_INPUTS, [features, collect, compiler, compiler_flag]))
+def _coverage_inputs(features, collect, compiler, compiler_flag, target_compiler_flag = ""):
+    return dict(zip(CC_COVERAGE_INPUTS, [features, collect, compiler, compiler_flag, target_compiler_flag]))
 
 def cc_wrapper_contract_tests(name, size = "small"):
     """Instantiates C, C++ and Objective-C wrapper contract tests."""
@@ -44,6 +45,8 @@ def cc_wrapper_contract_tests(name, size = "small"):
             expect_equal("coverage settings off keep features", cc_coverage_settings(_coverage_inputs(["a"], False, "", "")), {"//command_line_option:features": ["a"]}),
             expect_equal("coverage settings on add llvm maps", cc_coverage_settings(_coverage_inputs([], True, "", "")), {"//command_line_option:features": ["llvm_coverage_map_format", "-gcc_coverage_map_format"]}),
             expect_equal("coverage settings follow the gcc flag", cc_coverage_settings(_coverage_inputs(["a"], True, "", "gcc")), {"//command_line_option:features": ["a"]}),
+            expect_equal("coverage settings follow the gcc target flag", cc_coverage_settings(_coverage_inputs(["a"], True, "", "llvm", "gcc")), {"//command_line_option:features": ["a"]}),
+            expect_equal("the target flag overrides a gcc flag", cc_coverage_settings(_coverage_inputs([], True, "", "gcc", "llvm")), {"//command_line_option:features": ["llvm_coverage_map_format", "-gcc_coverage_map_format"]}),
             expect_equal("llvm coverage supported", cc_coverage_unsupported("clang"), ""),
             expect_equal("unknown compiler not blocked", cc_coverage_unsupported("icx"), ""),
             expect_equal("gcc coverage supported", cc_coverage_unsupported("gcc"), ""),
@@ -296,3 +299,69 @@ def cc_macos_no_dylib_test(name, target):
         target_under_test = target,
         target_compatible_with = ["@platforms//os:macos"],
     )
+
+_ExecToolBuildsInfo = provider(
+    doc = "The builds below a target built with another compiler and below the same target built with LLVM, and the exec tool to compare.",
+    fields = ["other", "baseline", "tool"],
+)
+
+def _exec_tool_builds_impl(ctx):
+    return [_ExecToolBuildsInfo(
+        other = ctx.attr.other[BuiltCcInfo].builds,
+        baseline = ctx.attr.baseline[BuiltCcInfo].builds,
+        tool = str(ctx.attr.tool.label),
+    )]
+
+_exec_tool_builds = rule(
+    implementation = _exec_tool_builds_impl,
+    doc = "Collects the builds below a target built with another compiler and below the same target built with LLVM.",
+    attrs = {
+        "baseline": attr.label(doc = "The target built with LLVM.", aspects = [built_cc], mandatory = True),
+        "other": attr.label(doc = "The target built with another compiler.", aspects = [built_cc], mandatory = True),
+        "tool": attr.label(doc = "The exec tool to compare.", cfg = "exec", mandatory = True),
+    },
+)
+
+def _tool_builds(builds, tool):
+    return sorted({(build.bin_dir, build.compiler): None for build in builds.to_list() if build.label == tool}.keys())
+
+def _exec_tool_shared_impl(env, target):
+    info = target[_ExecToolBuildsInfo]
+    other = _tool_builds(info.other, info.tool)
+    baseline = _tool_builds(info.baseline, info.tool)
+    asserts.true(env, other, "the target built with another compiler has no exec tool")
+    asserts.equals(env, baseline, other, "output directories and compilers of the exec tool")
+
+_exec_tool_shared_test = target_test(_exec_tool_shared_impl)
+
+def cc_exec_tool_shared_test(name, tool, compiler, platform, **kwargs):
+    """Asserts a target built with compiler builds its exec tool in the output directory and with the compiler of an LLVM build."""
+    native.genrule(
+        name = name + "_user",
+        testonly = True,
+        outs = [name + "_user.txt"],
+        cmd = "$(execpath {}) > $@".format(tool),
+        tools = [tool],
+        tags = ["manual"],
+        **kwargs
+    )
+    for suffix, selected in [("_other", compiler), ("_baseline", "llvm")]:
+        cc_toolchain_files(
+            name = name + suffix,
+            testonly = True,
+            compiler = selected,
+            platforms = [platform],
+            srcs = [name + "_user"],
+            tags = ["manual"],
+            **kwargs
+        )
+    _exec_tool_builds(
+        name = name + "_builds",
+        testonly = True,
+        other = name + "_other",
+        baseline = name + "_baseline",
+        tool = tool,
+        tags = ["manual"],
+        **kwargs
+    )
+    _exec_tool_shared_test(name = name, size = "small", target_under_test = name + "_builds", **kwargs)

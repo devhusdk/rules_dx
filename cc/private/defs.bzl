@@ -60,6 +60,8 @@ _LLVM_COVERAGE_FEATURES = ["llvm_coverage_map_format", "-gcc_coverage_map_format
 
 _COMPILER_FLAG = str(Label("//cc:compiler"))
 
+_TARGET_COMPILER_FLAG = str(Label("//cc:target_compiler"))
+
 def cc_coverage_features(features, collect_code_coverage, compiler = ""):
     """Returns the features a cc_test builds with: LLVM coverage maps only under coverage."""
     if not collect_code_coverage:
@@ -70,14 +72,14 @@ def cc_coverage_features(features, collect_code_coverage, compiler = ""):
         return features
     return features + [f for f in _LLVM_COVERAGE_FEATURES if f not in features]
 
-CC_COVERAGE_INPUTS = ["//command_line_option:features", "//command_line_option:collect_code_coverage", "//command_line_option:compiler", _COMPILER_FLAG]
+CC_COVERAGE_INPUTS = ["//command_line_option:features", "//command_line_option:collect_code_coverage", "//command_line_option:compiler", _COMPILER_FLAG, _TARGET_COMPILER_FLAG]
 
 def cc_coverage_settings(settings):
     """Returns the features setting a transition over CC_COVERAGE_INPUTS gives C and C++ code built for coverage."""
     features = cc_coverage_features(
         settings["//command_line_option:features"],
         settings["//command_line_option:collect_code_coverage"],
-        "gcc" if settings[_COMPILER_FLAG] == "gcc" else settings["//command_line_option:compiler"] or "",
+        "gcc" if (settings[_TARGET_COMPILER_FLAG] or settings[_COMPILER_FLAG]) == "gcc" else settings["//command_line_option:compiler"] or "",
     )
     return {"//command_line_option:features": features}
 

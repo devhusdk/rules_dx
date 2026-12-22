@@ -40,8 +40,7 @@ _BUILD_SCRIPT_CC_ENV = Label("//rust:build_script_cc_env")
 _NO_COVERAGE_FEATURES = ["-coverage", "-gcc_coverage_map_format", "-llvm_coverage_map_format"]
 _MSVC = Label("//core/platforms:msvc")
 MSVC_LINK_FLAGS = ["-Clink-arg=kernel32.lib", "-Clink-arg=ntdll.lib"]
-_CLANG_CL = Label("//core/platforms:clang_cl")
-_CLANG_CL_MSVCSTL = Label("//core/platforms:clang_cl_msvcstl")
+_CLANG_CL_LIBCXX = Label("//core/platforms:clang_cl_libcxx")
 CLANG_CL_LINK_FLAGS = ["-Clink-arg=-DEFAULTLIB:libc++.lib"]
 _MSVC_OPT = Label("//core/platforms:msvc_opt")
 
@@ -96,8 +95,7 @@ def rust_libstdcxx_upstream(kwargs, link):
             _MSVC: MSVC_LINK_FLAGS,
             "//conditions:default": [],
         }) + select({
-            _CLANG_CL_MSVCSTL: [],
-            _CLANG_CL: CLANG_CL_LINK_FLAGS,
+            _CLANG_CL_LIBCXX: CLANG_CL_LINK_FLAGS,
             "//conditions:default": [],
         }) + select({
             _MSVC_OPT: _MSVC_OPT_LINK_FLAGS,
@@ -111,8 +109,7 @@ def rust_libstdcxx_upstream(kwargs, link):
             _LIBSTDCXX: [_UNWIND],
             "//conditions:default": [],
         }) + select({
-            _CLANG_CL_MSVCSTL: [],
-            _CLANG_CL: [_LIBCXX_MSVC],
+            _CLANG_CL_LIBCXX: [_LIBCXX_MSVC],
             "//conditions:default": [],
         })
     return out

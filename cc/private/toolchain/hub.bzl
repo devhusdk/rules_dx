@@ -10,8 +10,8 @@ visibility(["//cc/tests"])
 
 CC_TOOLCHAIN_TYPE = "@bazel_tools//tools/cpp:toolchain_type"
 
-_GCC = str(Label("//cc/private/toolchain:gcc_selected"))
-_MSVC = str(Label("//cc/private/toolchain:msvc_selected"))
+_GCC = str(Label("//cc:gcc_selected"))
+_MSVC = str(Label("//cc:msvc_selected"))
 _MSVC_EXEC_TOOLCHAIN_TYPE = str(Label("//cc/private/toolchain/msvc:exec_toolchain_type"))
 _ON = str(Label("//config:toolchains_on"))
 _GATE = str(Label("//config:toolchains_gate"))

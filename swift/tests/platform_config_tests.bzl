@@ -3,6 +3,8 @@
 load("//swift/private:defs.bzl", "SWIFT_PLATFORM_ATTRS", "swift_platforms_transition")
 load("//tools/testing:platform_config.bzl", "platform_config_subject_rule", "platform_config_test")
 
+visibility("private")
+
 _swift_platforms_subject = platform_config_subject_rule(swift_platforms_transition, SWIFT_PLATFORM_ATTRS)
 
 def swift_platform_config_test(name, size):

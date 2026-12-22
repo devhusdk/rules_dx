@@ -36,9 +36,7 @@ final class SymbolWalker {
   /** The declarations already visited. */
   private final Set<Element> seen = new HashSet<>();
 
-  /** Creates a walker over {@code environment} that reports into {@code sink}. */
-  /* default */ SymbolWalker(
-      final DocletEnvironment environment, final Names names, final SymbolSink sink) {
+  SymbolWalker(final DocletEnvironment environment, final Names names, final SymbolSink sink) {
     this.environment = environment;
     this.elements = EnvironmentFacts.elementsOf(environment);
     this.trees = EnvironmentFacts.treesOf(environment);
@@ -47,8 +45,7 @@ final class SymbolWalker {
     this.sink = sink;
   }
 
-  /** Visits every documented package and top-level type. */
-  /* default */ void walk() {
+  void walk() {
     final Set<Element> roots = new LinkedHashSet<>();
     roots.addAll(environment.getSpecifiedElements());
     roots.addAll(environment.getIncludedElements());

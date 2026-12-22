@@ -5,7 +5,6 @@ extern crate alloc;
 use alloc::collections::BTreeMap;
 use core::fmt;
 use std::fs;
-use std::io::{self, Write as _};
 
 use dx_lock::{Archive, Error, HttpFetch, Lock, Package, Resolution, Resolver, Scratch, Spec};
 
@@ -329,8 +328,7 @@ fn read_references(scratch: &Scratch) -> Result<Vec<Reference>, Error> {
 #[must_use]
 pub fn run_process(args: &[String]) -> i32 {
     let Some(hub) = dx_families::hub("bicep") else {
-        drop(writeln!(io::stderr(), "bicep has no registry entry"));
-        return 2i32;
+        return dx_lock::missing_hub("bicep");
     };
     let spec = Spec::from(hub);
     dx_lock::run_process(&spec, &Bicep::new(&Site::new()), args)

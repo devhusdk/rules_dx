@@ -4,8 +4,7 @@ package dx.docs.javadoc;
 final class Preformatted {
   private Preformatted() {}
 
-  /** The block as a fenced code block, set off by blank lines. */
-  /* default */ static String fenced(final String raw) {
+  static String fenced(final String raw) {
     final String block = dedent(raw);
     final String fence = "`".repeat(Math.max(3, Markdown.longestBacktickRun(block) + 1));
     return "\n\n" + fence + "\n" + block + "\n" + fence + "\n\n";

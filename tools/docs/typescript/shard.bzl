@@ -2,6 +2,8 @@
 
 load("//tools/docs/ir:shard.bzl", "extract_shard_action")
 
+visibility(["//tools/docs/javascript"])
+
 TYPEDOC_JSON_SCHEMA = "2.0"
 
 def typedoc_arguments(tsconfig, package, json, entry_points, options, base_path = "."):

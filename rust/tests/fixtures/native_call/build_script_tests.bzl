@@ -6,8 +6,11 @@ load("@rules_dx//core:failure_test.bzl", "failure_test_rule")
 load("@rules_dx//core:msvc_crt.bzl", "MSVC_CRT_FROM_RUST", "MSVC_STATIC_CRT")
 load("@rules_dx//core:platform_analysistest.bzl", "platform_analysistest")
 load("@rules_dx//core:platform_key.bzl", "platform_constraints")
+load("@rules_dx//core/testing:defs.bzl", "coverage_subject_settings")
 load("@rules_dx//rust/tests:crate_build_script_tests.bzl", "build_script_env", "build_script_runs", "build_script_runs_aspect")
 load("@rules_dx//tools/testing:analysis_actions.bzl", "actions_with_mnemonic", "single_action")
+
+visibility("private")
 
 def _relative(value):
     if value.startswith("${pwd}/"):
@@ -173,10 +176,7 @@ def _msvc_coverage_impl(ctx):
 
 _msvc_coverage_test = platform_analysistest(
     _msvc_coverage_impl,
-    config_settings = {
-        "//command_line_option:collect_code_coverage": True,
-        "//command_line_option:features": ["-coverage", "-gcc_coverage_map_format"],
-    },
+    config_settings = coverage_subject_settings() | {"//command_line_option:features": ["-coverage", "-gcc_coverage_map_format"]},
 )
 
 _GCC_ATTRS = {"gcc": attr.string(default = "dx_gcc_linux_x86_64")}

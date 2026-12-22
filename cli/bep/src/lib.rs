@@ -4,6 +4,7 @@ pub mod ledger;
 pub mod log_tail;
 pub mod metrics;
 pub mod outputs;
+pub mod shards;
 pub mod test_outputs;
 use std::fs::File;
 use std::io;
@@ -719,67 +720,6 @@ pub(crate) fn testlog_path_under(
     Ok(path)
 }
 
-#[must_use]
-#[inline]
-pub fn is_shard_artifact(path: &Path, suffix: &str) -> bool {
-    path.as_os_str()
-        .as_encoded_bytes()
-        .ends_with(suffix.as_bytes())
-}
-
-#[must_use]
-#[inline]
-pub fn exec_matches(artifact_path: &Path, exec_path: &str) -> bool {
-    if exec_path.is_empty() {
-        return false;
-    }
-    bytes_suffix_matches(
-        artifact_path.as_os_str().as_encoded_bytes(),
-        exec_path.as_bytes(),
-    )
-}
-
-#[must_use]
-#[inline]
-pub fn suffix_matches(artifact: &str, exec_path: &str) -> bool {
-    bytes_suffix_matches(artifact.as_bytes(), exec_path.as_bytes())
-}
-
-fn bytes_suffix_matches(artifact: &[u8], exec_path: &[u8]) -> bool {
-    if artifact == exec_path {
-        return true;
-    }
-    artifact
-        .strip_suffix(exec_path)
-        .is_some_and(|head| head.ends_with(b"/"))
-}
-
-#[inline]
-pub fn non_shard_artifact_paths(
-    outputs: &[TargetOutput],
-    suffix: &str,
-) -> Result<Vec<String>, BepError> {
-    let mut paths = Vec::new();
-    let mut seen = BTreeSet::new();
-    for output in outputs {
-        for artifact in &output.artifacts {
-            if !is_shard_artifact(&artifact.exec_path, suffix) {
-                let path =
-                    artifact
-                        .exec_path
-                        .to_str()
-                        .ok_or_else(|| BepError::NonUtf8ArtifactPath {
-                            path: artifact.exec_path.display().to_string(),
-                        })?;
-                if seen.insert(path) {
-                    paths.push(path.to_owned());
-                }
-            }
-        }
-    }
-    Ok(paths)
-}
-
 #[cfg(test)]
 pub(crate) mod fixture {
     use std::io::Cursor;
@@ -802,10 +742,10 @@ pub(crate) mod fixture {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::shards::non_shard_artifact_paths;
     use core::iter;
     use dx_path::host::Os;
-    #[cfg(unix)]
-    use std::ffi::OsString;
+    use dx_test_scratch::non_utf8_name;
     use std::fs;
 
     const IDENTITY: TestOutputIdentity = TestOutputIdentity {
@@ -893,22 +833,8 @@ mod tests {
         );
     }
 
-    #[cfg(unix)]
-    fn non_utf8(prefix: &str, byte: u8, suffix: &str) -> PathBuf {
-        use std::os::unix::ffi::OsStringExt as _;
-        let mut bytes = prefix.as_bytes().to_vec();
-        bytes.push(byte);
-        bytes.extend_from_slice(suffix.as_bytes());
-        PathBuf::from(OsString::from_vec(bytes))
-    }
-
-    #[cfg(unix)]
     #[test]
     fn non_shard_artifact_paths_reject_non_utf8_paths_by_name() {
-        let artifact = |exec_path: PathBuf| CollectedArtifact {
-            exec_path,
-            bytes: Vec::new(),
-        };
         let output = TargetOutput {
             label: "//a:t".to_owned(),
             aspect: None,
@@ -916,10 +842,10 @@ mod tests {
             success: true,
             declared: true,
             incomplete: false,
-            artifacts: vec![
-                artifact(non_utf8("out/", 0xff, "/lib.rs")),
-                artifact(non_utf8("out/", 0xfe, "/lib.rs")),
-            ],
+            artifacts: vec![CollectedArtifact {
+                exec_path: PathBuf::from(non_utf8_name("out/", "/lib.rs")),
+                bytes: Vec::new(),
+            }],
         };
         let error = non_shard_artifact_paths(&[output], ".shard.pb").unwrap_err();
         assert_eq!(
@@ -929,16 +855,6 @@ mod tests {
             }
         );
         assert!(error.to_string().contains("out/\u{fffd}/lib.rs"));
-    }
-
-    #[cfg(unix)]
-    #[test]
-    fn exec_matches_keeps_non_utf8_paths_distinct() {
-        let artifact = non_utf8("out/", 0xff, "/lib.rs");
-        assert!(exec_matches(&artifact, "lib.rs"));
-        assert!(!exec_matches(&artifact, "\u{fffd}/lib.rs"));
-        assert!(!exec_matches(&artifact, "out/\u{fffd}/lib.rs"));
-        assert!(!exec_matches(&non_utf8("out/", 0xff, ""), "out/\u{fffd}"));
     }
 
     #[test]
@@ -993,22 +909,6 @@ mod tests {
             "/out"
         };
         want_path(root, &rel.split('/').collect::<Vec<_>>())
-    }
-
-    #[test]
-    fn shard_helpers_split_on_suffix_and_component_boundaries() {
-        assert!(is_shard_artifact(Path::new("/out/a.dxenv.pb"), ".dxenv.pb"));
-        assert!(!is_shard_artifact(Path::new("/out/a.pb"), ".dxenv.pb"));
-        assert!(!is_shard_artifact(
-            Path::new("/out/a.dxenv.pb.txt"),
-            ".dxenv.pb"
-        ));
-        assert!(exec_matches(Path::new("/out/rustc"), "rustc"));
-        assert!(!exec_matches(Path::new("/out/xrustc"), "rustc"));
-        assert!(!exec_matches(Path::new("/out/rustc"), ""));
-        assert!(suffix_matches("bin/rustc", "bin/rustc"));
-        assert!(suffix_matches("bazel-out/bin/rustc", "bin/rustc"));
-        assert!(!suffix_matches("bazel-out/xbin/rustc", "bin/rustc"));
     }
 
     #[test]

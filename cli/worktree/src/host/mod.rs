@@ -160,6 +160,7 @@ pub trait Host: Sync {
     #[must_use]
     fn remove_tree(&self, path: &Path) -> bool;
     fn repository_caches(&self, workspaces: &[PathBuf]) -> Vec<PathBuf>;
+    fn sees_host_processes(&self) -> bool;
     fn server_footprint(&self, server: &Server) -> u64;
     fn server_idle(&self, server: &Server) -> Option<bool>;
     fn server_last_used(&self, server: &Server) -> Option<u64>;

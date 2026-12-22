@@ -195,11 +195,6 @@ mod tests {
             "hubs are read while other repositories fetch, so they stay uncached",
         ),
         (
-            "tools/testing/hermetic/host_facts.bzl",
-            "dx_isolation_host",
-            "lists host directories, which are environment inputs",
-        ),
-        (
             "haskell/private/toolchain/hub.bzl",
             "haskell_hub",
             "writes the hub for the host os and arch",
@@ -551,7 +546,7 @@ mod tests {
         let mut found = Vec::new();
         for file in cached_rule_files(files) {
             let mut actual = load_set(file, files);
-            actual.remove(SHARED_LOAD);
+            actual.retain(|load| load != SHARED_LOAD);
             let allowed: BTreeSet<String> = expected
                 .iter()
                 .filter(|pair| pair.0 == file.as_str())

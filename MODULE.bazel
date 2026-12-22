@@ -389,6 +389,7 @@ single_version_override(
         "//patches/rules_go:stdlib_unrecorded_ldflags.patch",
         "//patches/rules_go:stdlib_without_tools.patch",
         "//patches/rules_go:package_metadata.patch",
+        "//patches/rules_go:cc_common_bzl_library.patch",
     ],
     version = "0.66.0",
 )
@@ -658,6 +659,7 @@ single_version_override(
         "//patches/rules_android:python_explicit_init.patch",
         "//patches/rules_android:r8_globals_deterministic.patch",
         "//patches/rules_android:registered_toolchains_lazy.patch",
+        "//patches/rules_android:sdk_from_toolchain.patch",
         "//patches/rules_android:zipper_genrules.patch",
     ],
     version = "0.8.2",
@@ -689,10 +691,6 @@ use_repo(scala_config, "dx_scala_toolchains", "rules_scala_config")
 dx_rust_settings = use_repo_rule("//config:rust_settings.bzl", "dx_rust_settings")
 
 dx_rust_settings(name = "dx_rust_settings")
-
-dx_isolation_host = use_repo_rule("//tools/testing/hermetic:host_facts.bzl", "dx_isolation_host")
-
-dx_isolation_host(name = "dx_isolation_host")
 
 scala = use_extension("//scala/private/toolchain:deps_extension.bzl", "scala")
 use_repo(
@@ -3704,8 +3702,6 @@ override_repo(
     dx_avro_cpp = "avro-cpp",
 )
 
-_android_sdk_extension = use_extension("@rules_android//rules/android_sdk_repository:rule.bzl", "android_sdk_repository_extension")
-
 android = use_extension("//android:extensions.bzl", "android")
 android.configure(extra_packages = ["platform-tools"])
 use_repo(
@@ -3715,11 +3711,6 @@ use_repo(
     "dx_android_ndk_windows_x86_64",
     "dx_android_sdk",
     "dx_androidsdk",
-)
-
-override_repo(
-    _android_sdk_extension,
-    androidsdk = "dx_androidsdk",
 )
 
 rules_java_toolchains = use_extension("@rules_java//java:extensions.bzl", "toolchains")

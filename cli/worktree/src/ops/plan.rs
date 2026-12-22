@@ -635,20 +635,19 @@ pub(super) fn drop_config(
     .unwrap_or(Some("busy"))
 }
 
+pub(super) fn install_base_in_use(servers: &[Server], dir: &Path) -> bool {
+    servers.iter().any(|server| {
+        server
+            .install_base
+            .as_deref()
+            .is_none_or(|used| same_path(used, dir))
+    })
+}
+
 pub(super) fn unused_install_bases(servers: &[Server], roots: &[PathBuf]) -> Vec<PathBuf> {
-    if servers.iter().any(|server| server.install_base.is_none()) {
-        return Vec::new();
-    }
     scan_install_bases(roots)
         .into_iter()
-        .filter(|dir| {
-            !servers.iter().any(|server| {
-                server
-                    .install_base
-                    .as_deref()
-                    .is_some_and(|used| same_path(used, dir))
-            })
-        })
+        .filter(|dir| !install_base_in_use(servers, dir))
         .collect()
 }
 
@@ -662,7 +661,11 @@ pub(super) fn orphaned(host: &dyn Host, base: &OutputBase, min_unused: u64) -> b
 }
 
 pub(super) fn occupied(host: &dyn Host, base: &OutputBase) -> bool {
-    Snapshot::new(host).inside(&base.dir) == Some(true)
+    server_hidden(host, base) || Snapshot::new(host).inside(&base.dir) == Some(true)
+}
+
+fn server_hidden(host: &dyn Host, base: &OutputBase) -> bool {
+    !host.sees_host_processes() && !is_gone(&base.dir.join("server").join("server.pid.txt"))
 }
 
 pub(super) fn base_in_use(servers: &[Server], base: &OutputBase) -> bool {

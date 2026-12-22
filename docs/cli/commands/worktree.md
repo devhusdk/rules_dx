@@ -201,7 +201,11 @@ do not count, and for `add` the shells that started it do not either.
 - When dx cannot read the process list, it treats the holder as alive.
 - When `/proc` is mounted with `hidepid`, dx does not see the hidden processes and cannot warn you.
 - From inside a container or sandbox, dx cannot see the host's processes, so it releases and
-  deletes nothing.
+  deletes no slot of another holder.
+- From inside a container or sandbox, dx keeps every output base whose Bazel server still runs or was
+  killed. To delete the base of a killed server, run `dx worktree prune --apply` on the host.
+- From inside a container or sandbox, a workspace that is not mounted there counts as gone. A cleanup
+  there empties its output base when no Bazel server runs on it and it was unused for a day.
 
 ## Files copied into a slot
 
@@ -428,6 +432,9 @@ The disk is low when less than 10 percent and less than 20 GiB is free, or less 
 
 - output bases of free slots;
 - output bases of removed checkouts, last used 24 or more hours ago;
+- output bases of leased slots that nothing used for 8 hours, the longest unused first, until the disk is
+  no longer low. The lease, the checkout and its files stay. The next build in the slot starts from
+  an empty output base;
 - output bases kept inside a slot and last used 30 or more days ago;
 - the config directories, downloads and Bazel versions `prune` lists.
 
@@ -441,8 +448,16 @@ its `lock` file stay. On Linux and macOS, an output base that another process us
 Linux that includes a container that mounts it at another path.
 
 At most once a day, whatever the free space, the same commands also delete Bazel installs and
-versions unused for 7 days, downloads unused for 30 days, and output bases unused for 7 days
-whose workspace is gone. They print what they removed.
+versions unused for 7 days, downloads unused for 30 days, output bases of free slots, and output
+bases unused for 7 days whose workspace is gone. They print what they removed.
+
+They delete a Bazel install already after a day without use when its output user root has a more
+recently used install of the same version. A build in any output base dx knows counts as use of the
+install it ran with.
+
+When dx cannot read one of your processes, both cleanups do less: low disk deletes no output base
+of a leased slot, and the daily cleanup deletes no output base at all. That is always so on Windows and
+inside a container, and on Linux while a command you started with `sudo` runs.
 
 ## Remote cache
 

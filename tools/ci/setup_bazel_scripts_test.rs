@@ -1,6 +1,5 @@
 #[cfg(test)]
 mod tests {
-    use core::time::Duration;
     use dx_testing::CommandExt as _;
     use std::fs;
     use std::os::unix::fs::symlink;
@@ -93,13 +92,13 @@ mod tests {
         dx_testing::shell_script(
             &work.join("bin/sleep"),
             &format!(
-                "[ \"$1\" != 1 ] || echo x >> {}/full_waits\nexec /bin/sleep \"$@\"\n",
+                "[ \"$1\" != 1 ] || echo x >> {}/full_waits\n",
                 work.display()
             ),
         );
         dx_testing::shell_script(
             &work.join("bin/sudo"),
-            "case \"$*\" in\n  *\"$ANDROID_HOME\"*) while [ ! -e \"$ANDROID_GO\" ]; do sleep 0.1; done ;;\n  *\"rm -rf\"*\"$FAIL_DELETE\"*) exit 1 ;;\n  *\"rm -rf\"*Xcode*) while [ -n \"$XCODE_HOLD\" ] && [ ! -e \"$XCODE_HOLD\" ]; do sleep 0.1; done ;;\nesac\nexec \"$@\"\n",
+            "case \"$*\" in\n  *\"$ANDROID_HOME\"*) \"$DX_PROCESS_PROBE\" --hold --gate=\"$ANDROID_GO\" ;;\n  *\"rm -rf\"*\"$FAIL_DELETE\"*) exit 1 ;;\n  *\"rm -rf\"*Xcode*) [ -z \"$XCODE_HOLD\" ] || \"$DX_PROCESS_PROBE\" --hold --gate=\"$XCODE_HOLD\" ;;\nesac\nexec \"$@\"\n",
         );
         dx_testing::shell_script(
             &work.join("bin/taskpolicy"),
@@ -134,6 +133,10 @@ mod tests {
                 "DX_LSREGISTER",
                 work.join("bin/lsregister").display().to_string(),
             ),
+            (
+                "DX_PROCESS_PROBE",
+                dx_testing::process_probe().display().to_string(),
+            ),
             ("STALE_LISTINGS", "0".to_owned()),
             ("LS_FAIL_UNREGISTER", String::new()),
             ("XCODE_HOLD", String::new()),
@@ -161,11 +164,9 @@ mod tests {
 
     fn cleanup_status(work: &Path) -> String {
         let pid = dx_testing::read(&work.join("temp/dx-free-disk/pid"));
-        let waited = Command::new("tail")
-            .args(["--pid", pid.trim(), "-f", "/dev/null"])
-            .run_output()
-            .expect("wait for the cleanup");
-        dx_testing::assert_success(&waited);
+        let pid = pid.trim().parse().expect("cleanup pid");
+        let gone = dx_test_wait::pid_gone(pid, dx_test_wait::time_left());
+        assert!(gone.is_ok(), "{gone:?}");
         dx_testing::read(&work.join("temp/dx-free-disk/status"))
             .trim()
             .to_owned()
@@ -325,7 +326,7 @@ mod tests {
             .collect();
         let moved = dx_test_wait::path_appears(
             &work.join("temp/dx-free-disk/xcode.moved"),
-            Duration::from_secs(30),
+            dx_test_wait::time_left(),
         );
         assert!(moved.is_ok(), "{moved:?}");
         let mut waiter = command("DX_FREE_MACOS_SH", &["wait-xcode"], work, &vars)
@@ -340,7 +341,7 @@ mod tests {
         } else {
             (work.join("listing_calls"), "the wait listing Xcode again")
         };
-        let polled = dx_test_wait::watch_until(&log, event, Duration::from_secs(30), || {
+        let polled = dx_test_wait::watch_until(&log, event, dx_test_wait::time_left(), || {
             fs::read_to_string(&log).is_ok_and(|text| text.lines().count() >= listings.max(1))
         });
         assert!(polled.is_ok(), "{polled:?}");
@@ -513,8 +514,8 @@ mod tests {
     #[test]
     fn the_warning_report_does_not_wait_for_a_running_cleanup() {
         let scratch = dx_test_scratch::tempdir("free_disk_report_running");
-        let mut cleanup = Command::new("sleep")
-            .arg("600")
+        let mut cleanup = Command::new(dx_testing::process_probe())
+            .arg("--hold")
             .spawn()
             .expect("spawn the cleanup");
         cleanup_state(scratch.path(), cleanup.id(), None);

@@ -3252,6 +3252,9 @@
           "source": "https://github.com/apple/tree-sitter-pkl/blob/v{version}/LICENSE.txt"
         }
       ],
+      "patches": [
+        "//patches/tree_sitter_pkl:unused_clang_cl.patch"
+      ],
       "repo": "jvm_tree_sitter_pkl",
       "sha256": "28e2ba932d889997488ab15635039b5f016292c12872a1f717f4ff11c4176ef8",
       "strip_prefix": "tree-sitter-pkl-{version}",

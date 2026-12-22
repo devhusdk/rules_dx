@@ -2,8 +2,7 @@
 
 load("//cli/prebuilt:extension.bzl", _dx_prebuilt = "dx_prebuilt")
 load("//cli/prebuilt:gazelle.bzl", _dx_gazelle = "dx_gazelle")
-load("//core:pins_data.bzl", "ARCHIVES", "DATA", "PINS", "TOOLCHAINS")
-load("//core:quality_pins_data.bzl", "QUALITY_DATA")
+load("//core:pins_data.bzl", "ARCHIVES", "DATA", "PINS", "QUALITY_NAMES", "TOOLCHAINS")
 load("//core/modules:quality_members.bzl", "QUALITY_MEMBERS")
 load("//core/quality:bundle_repo.bzl", _dx_quality_repo = "dx_quality_repo")
 load(":archive_starlark.bzl", "archive_starlark")
@@ -34,9 +33,12 @@ java_import(
 
 _REFRESH = "run `dx run //core/modules:update_pins_data` to regenerate core/pins_data.bzl"
 
+def _check_name(names, tag, kind):
+    if tag.name not in names:
+        fail("dx_pins.{} {} is not in core/pins_data.bzl; {}".format(kind, tag.name, _REFRESH))
+
 def _entry(table, tag, kind):
-    if tag.name not in table:
-        fail("dx_pins.{} {} is not in core/pins_data.bzl or quality_pins_data.bzl; {}".format(kind, tag.name, _REFRESH))
+    _check_name(table, tag, kind)
     return table[tag.name]
 
 def _dx_pins_impl(mctx):
@@ -44,7 +46,7 @@ def _dx_pins_impl(mctx):
     starlark = {}
     for mod in mctx.modules:
         for tag in mod.tags.data:
-            _entry(DATA | QUALITY_DATA, tag, "data")
+            _check_name(DATA.keys() + QUALITY_NAMES, tag, "data")
         for tag in mod.tags.pin:
             pins = _entry(PINS, tag, "pin")
             if tag.build == None:
@@ -89,6 +91,7 @@ def _dx_pins_impl(mctx):
                 extract_to = pin.get("output", ""),
                 file_labels = {label: path for path, label in tag.files.items()},
                 files = files,
+                inner = tag.inner,
                 license = tag.license,
                 license_texts = tag.license_texts,
                 patches = tag.patches,
@@ -112,6 +115,7 @@ dx_pins = module_extension(
                 "bzl_srcs": attr.bool(doc = "Adds @<name>//:dx_bzl_srcs, a public filegroup of every Starlark file, for starlark_doc_extract deps."),
                 "dropped": attr.string_list(doc = "Paths deleted after extraction."),
                 "files": attr.string_keyed_label_dict(allow_files = True, doc = "Repository path to a file written after pruning, before patching."),
+                "inner": attr.string_list(doc = "Archives inside the downloaded one, such as data.tar.gz of a .deb, extracted into the repository and then deleted."),
                 "key": attr.string(doc = "Entry under archives; defaults to name."),
                 "license": attr.string(doc = "SPDX id of the archive's licence. Set, every target carries package metadata with license_texts as its texts, so a prebuilt built from it ships them."),
                 "license_texts": attr.string_list(doc = "Repository paths of the licence texts; empty means the licence-named files at the archive root."),
@@ -123,7 +127,7 @@ dx_pins = module_extension(
             },
         ),
         "data": tag_class(
-            doc = "One pins.json read at load time only: no repository is made and the content is exported as DATA[name] from //core:pins_data.bzl, or as QUALITY_DATA[name] from quality_pins_data.bzl for dx_quality_* tags.",
+            doc = "One pins.json read at load time only: no repository is made and the content is exported as DATA[name] from //core:pins_data.bzl, or as quality_data()[name] from quality_pins_data.bzl for dx_quality_* tags.",
             attrs = {
                 "name": attr.string(mandatory = True, doc = "Key of the content in DATA."),
                 "pins": attr.label(mandatory = True, allow_single_file = True, doc = "JSON file of version, cells and archives."),

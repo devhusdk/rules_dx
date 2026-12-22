@@ -173,6 +173,7 @@ func TestGenerateErrors(t *testing.T) {
 		{"foreign stdlib uuid", map[string]string{"Project.toml": project("Demo", "Test", testUUID), "src/Demo.jl": ""}, "", "standard library Test has"},
 		{"bad test target", map[string]string{"Project.toml": project("Demo") + "[targets]\ntest = [\"Test\"]\n", "src/Demo.jl": ""}, "", "not in [extras]"},
 		{"bad test project", map[string]string{"Project.toml": project("Demo"), "src/Demo.jl": "", "test/runtests.jl": "", "test/Project.toml": "[deps]\nX = 1\n"}, "", "test/Project.toml: [deps] X"},
+		{"unreadable test project", map[string]string{"Project.toml": project("Demo"), "src/Demo.jl": "", "test/runtests.jl": "", "test/Project.toml/x": ""}, "", "pkg/test/Project.toml: "},
 		{"claim conflict", map[string]string{"Project.toml": project("Demo"), "src/Demo.jl": ""}, `filegroup(name = "Demo")`, "target name"},
 	}
 	for _, tc := range cases {
@@ -268,4 +269,14 @@ func TestResolveUnresolved(t *testing.T) {
 	if !strings.Contains(msg, `unresolved import "Missing"`) || !strings.Contains(msg, "# gazelle:resolve julia <Name> <label>") {
 		t.Errorf("errors = %q", msg)
 	}
+}
+
+func TestResolveLockedPackage(t *testing.T) {
+	fixture.CheckLockedImports(t, NewLanguage(), fixture.LockedImports{
+		Kind:    LibraryKind,
+		Lock:    common.LockName("julia"),
+		Content: `{"Example": {"version": "0.5.5"}}`,
+		Imports: common.WrapImportSet([]string{"Example"}),
+		Deps:    "@julia//:Example",
+	})
 }

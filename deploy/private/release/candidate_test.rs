@@ -45,6 +45,8 @@ bazel_dep(name = \"rules_dx\", dev_dependency = True)\n\
 include(\"//third_party/rules_dx:rules_dx.MODULE.bazel\")\n\
 local_path_override(\n    module_name = \"rules_dx\",\n    path = \"../..\",\n)\n";
 
+    const COMMITTED_CONFIG: &str = "-Wcommitted\n";
+
     const FILLED_PINS: &[u8] = b"SHA256 = {\"dx\": \"abc\"}\n";
 
     const DEFS_PATH: &str = "lib/defs.bzl";
@@ -243,6 +245,12 @@ local_path_override(\n    module_name = \"rules_dx\",\n    path = \"../..\",\n)\
         dx_testing::write(&consumer.join("MODULE.bazel"), CONSUMER_MODULE);
         dx_testing::write(&consumer.join("BUILD.bazel"), "");
         dx_testing::write(&consumer.join("tool.py"), "print(1)\n");
+        let configs = fixture.repo.join("core/quality/configs");
+        for config in dx_generate::tools_gen::TOOL_CONFIGS {
+            if !config.shipped.is_empty() {
+                dx_testing::write(&configs.join(config.shipped), COMMITTED_CONFIG);
+            }
+        }
         for (path, data) in extra {
             dx_testing::write(&consumer.join(path), data);
         }
@@ -259,6 +267,24 @@ local_path_override(\n    module_name = \"rules_dx\",\n    path = \"../..\",\n)\
         fixture.head = dx_test_git::git_ok(&fixture.repo, &fixture.repo, &["rev-parse", "HEAD"])
             .trim()
             .to_owned();
+    }
+
+    #[test]
+    fn the_consumer_rc_has_the_clippy_flags_of_the_commit() {
+        let mut fixture = Fixture::new();
+        commit_consumer(&mut fixture, &[("lib.rs", "")]);
+        let archive = fixture.archive("flags.tar.gz");
+        let rc = dx_deploy_tools::archive_read_member(
+            &archive,
+            &format!("rules_dx-{VERSION}/e2e/.dx/bazelrc"),
+        )
+        .expect("rc");
+        let rc = String::from_utf8(rc).expect("utf8");
+        let flags: Vec<&str> = rc
+            .lines()
+            .filter_map(|line| line.strip_prefix("common --@rules_dx//config:clippy_flag="))
+            .collect();
+        assert_eq!(flags, ["-Wcommitted", "-Dwarnings"]);
     }
 
     #[test]
@@ -1061,7 +1087,7 @@ local_path_override(\n    module_name = \"rules_dx\",\n    path = \"../..\",\n)\
         ));
         fixture.push_tag(&fixture.foreign);
         let before = fixture.refs();
-        assert!(before.1.contains(TAG));
+        assert!(before[1].contains(TAG));
         let output = fixture.ls_remote(&fixture.canonical).expect("ls-remote");
         assert_eq!(output, "");
         let error = release_remote_error(&fixture.candidate(), Ok(output)).expect_err("no tag");

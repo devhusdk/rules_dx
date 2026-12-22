@@ -6,25 +6,9 @@ load("//tools/visibility:visibility.bzl", "VIS_TOOLS")
 package(default_visibility = VIS_TOOLS)
 
 rust_binary(
-    name = "blocker_refs",
-    srcs = ["src/blocker_refs.rs"],
-    crate_name = "blocker_refs",
-    crate_root = "src/blocker_refs.rs",
-    deps = [],
-)
-
-rust_test(
-    name = "blocker_refs_test",
-    size = "small",
-    crate = ":blocker_refs",
-    deps = [],
-)
-
-rust_binary(
     name = "producers_bin",
     testonly = True,
     srcs = [
-        "src/evidence_inputs.rs",
         "src/main.rs",
         "src/release_cell.rs",
         "src/test_log_tails.rs",
@@ -34,7 +18,6 @@ rust_binary(
     deps = [
         "//cli/bep:dx_bep",
         "//cli/process_core:dx_process_core",
-        "//tools/ci/evidence_inputs",
         "//tools/testing:dx_testing",
     ],
 )

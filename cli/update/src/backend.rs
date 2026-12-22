@@ -19,6 +19,7 @@ use dx_adopt::dependency_sets::HexBackend;
 use dx_adopt::dependency_sets::NpmBackend;
 use dx_adopt::dependency_sets::{self, Ecosystem, ResolvedSet, Selection};
 use dx_adopt::lock_hubs;
+use dx_atomic_fs::path_io::PathIoError;
 use dx_error::DxError;
 use dx_error::code::ErrorCode;
 use dx_path::host::Os;
@@ -249,15 +250,15 @@ pub enum BackendError {
 impl BackendError {
     #[must_use]
     #[inline]
-    pub const fn code(&self) -> &'static str {
+    pub const fn code(&self) -> ErrorCode {
         match *self {
-            Self::Unsupported { .. } => "unsupported",
-            Self::OfflineRequired { .. } => ErrorCode::OfflineRequired.name(),
-            Self::FrozenLocked { .. } => ErrorCode::FrozenLocked.name(),
-            Self::NonUtf8Path { .. } => ErrorCode::InvalidPath.name(),
-            Self::BackendUnavailable { .. } => ErrorCode::BackendUnavailable.name(),
-            Self::NoCacheDir { .. } => ErrorCode::NoCacheDir.name(),
-            Self::Hubs { .. } => ErrorCode::SetupHubs.name(),
+            Self::Unsupported { .. } => ErrorCode::UpdateSetUnsupported,
+            Self::OfflineRequired { .. } => ErrorCode::OfflineRequired,
+            Self::FrozenLocked { .. } => ErrorCode::FrozenLocked,
+            Self::NonUtf8Path { .. } => ErrorCode::InvalidPath,
+            Self::BackendUnavailable { .. } => ErrorCode::BackendUnavailable,
+            Self::NoCacheDir { .. } => ErrorCode::NoCacheDir,
+            Self::Hubs { .. } => ErrorCode::SetupHubs,
         }
     }
 
@@ -271,7 +272,7 @@ impl BackendError {
             | Self::FrozenLocked { .. }
             | Self::NonUtf8Path { .. }
             | Self::BackendUnavailable { .. }
-            | Self::NoCacheDir { .. } => format!("{}: {self}", self.code()),
+            | Self::NoCacheDir { .. } => format!("{}: {self}", self.code().name()),
         }
     }
 }
@@ -451,11 +452,10 @@ pub fn cargo_binary_label(repo: &str) -> String {
     format!("@{repo}//rust:cargo_binary")
 }
 
-#[must_use]
 #[inline]
-pub fn cargo_tool_labels(workspace: &Path) -> (String, String) {
-    let repo = dx_module_bazel::rules_dx_repo(workspace);
-    (cargo_binary_label(&repo), rustc_binary_label(&repo))
+pub fn cargo_tool_labels(workspace: &Path) -> Result<(String, String), PathIoError> {
+    let repo = dx_module_bazel::rules_dx_repo(workspace)?;
+    Ok((cargo_binary_label(&repo), rustc_binary_label(&repo)))
 }
 
 #[must_use]

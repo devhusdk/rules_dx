@@ -2,6 +2,7 @@ package cc
 
 import (
 	"context"
+	"maps"
 	"path"
 	"path/filepath"
 	"slices"
@@ -10,6 +11,7 @@ import (
 
 	"github.com/devhusdk/rules_dx/gazelle/common"
 	"github.com/devhusdk/rules_dx/gazelle/common/fixture"
+	"github.com/devhusdk/rules_dx/gazelle/common/treetest"
 
 	"github.com/bazel-contrib/bazel-gazelle/v2/label"
 	"github.com/bazel-contrib/bazel-gazelle/v2/rule"
@@ -127,7 +129,7 @@ func importNames(specs []resolve.ImportSpec) string {
 }
 
 func TestResolveSameNamedHeadersByPath(t *testing.T) {
-	l := NewLanguage().(*common.SingleLang)
+	l := NewLanguage().(*ccLang)
 	l.Before(context.Background())
 	index := resolve.NewRuleIndex(func(*rule.Rule, string) resolve.Resolver { return l })
 	for _, lib := range []struct{ pkg, hdr string }{{"a", "config.h"}, {"b", "config.h"}, {"a/sub", "x.h"}} {
@@ -167,11 +169,8 @@ func TestGenerateRootPackage(t *testing.T) {
 func cudaFixture(t *testing.T, build string, archs []string, files map[string]string) (language.Language, language.GenerateResult) {
 	t.Helper()
 	root := t.TempDir()
-	var regular []string
-	for name, content := range files {
-		fixture.Write(t, root, "pkg/demo/"+name, content)
-		regular = append(regular, name)
-	}
+	dir := filepath.Join(root, "pkg", "demo")
+	regular := treetest.Write(t, dir, files)
 	cfg := &config.Config{RepoRoot: root, Exts: map[string]interface{}{}}
 	if archs != nil {
 		cfg.Exts[archsDirective] = archs
@@ -191,7 +190,7 @@ func cudaFixture(t *testing.T, build string, archs []string, files map[string]st
 		resolver.Configure(cfg, "pkg/demo", f)
 	}
 	lang := NewLanguage()
-	res := lang.GenerateRules(language.GenerateArgs{Config: cfg, Dir: filepath.Join(root, "pkg", "demo"), Rel: "pkg/demo", File: f, RegularFiles: regular})
+	res := lang.GenerateRules(language.GenerateArgs{Config: cfg, Dir: dir, Rel: "pkg/demo", File: f, RegularFiles: regular})
 	return lang, res
 }
 
@@ -280,12 +279,10 @@ func TestImportsIndexCudaLibraryHeaders(t *testing.T) {
 func androidLib(t *testing.T, files map[string]string) *rule.Rule {
 	t.Helper()
 	full := make(map[string]string, len(files))
-	regular := make([]string, 0, len(files))
 	for name, content := range files {
 		full["pkg/demo/"+name] = content
-		regular = append(regular, name)
 	}
-	result := fixture.Generate(t, NewLanguage(), full, regular)
+	result := fixture.Generate(t, NewLanguage(), full, slices.Sorted(maps.Keys(files)))
 	if len(result.Gen) != 1 {
 		t.Fatalf("generated %d rules, want 1", len(result.Gen))
 	}

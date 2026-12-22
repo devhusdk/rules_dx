@@ -1,0 +1,25 @@
+load("@rules_dx//rust:defs.bzl", "rust_build_script", "rust_library")
+
+rust_library(
+    name = "edition_bump",
+    srcs = ["src/lib.rs"],
+    crate_name = "edition_bump",
+    crate_root = "src/lib.rs",
+    edition = "2021",
+    visibility = ["//visibility:public"],
+    deps = [":edition_bump_build_script"],
+)
+
+rust_build_script(
+    name = "edition_bump_build_script",
+    srcs = ["build.rs"],
+    crate_features = [],
+    crate_name = "edition_bump_build_script",
+    crate_root = "build.rs",
+    edition = "2021",
+    emit_warnings = True,
+    pkg_name = "edition_bump",
+    use_cc_toolchain = 1,
+    use_default_shell_env = 0,
+    version = "1.0.0",
+)

@@ -2,7 +2,6 @@ use super::audit_live_tests::*;
 use super::test_support::*;
 use alloc::collections::BTreeMap;
 use core::iter;
-use dx_audit::advisory::CODE_ADVISORY_REFRESH_FAILED;
 use dx_audit::exception::SecurityProblem;
 use dx_audit::license_expr::Tier;
 use dx_audit::license_policy;
@@ -869,7 +868,7 @@ fn advisory_loader_rejects_unusable_advisory_data() {
             _ => matches!(error, AuditError::AdvisoryFetch { .. }),
         };
         assert!(expected, "{variant}: {error}");
-        assert_eq!(error.code(), CODE_ADVISORY_REFRESH_FAILED, "{variant}");
+        assert_eq!(error.code(), ErrorCode::AdvisoryRefreshFailed, "{variant}");
     }
 }
 
@@ -1513,16 +1512,16 @@ fn audit_security_and_offline_errors_are_typed() {
     let lock_missing = AuditError::LockMissing {
         rel: dx_ecosystems::Ecosystem::Cargo.lockfiles()[0].clone(),
     };
-    assert_eq!(missing.code(), "offline_required");
-    assert_eq!(lock_missing.code(), "audit_failed");
-    assert_eq!(security.code(), "audit_failed");
+    assert_eq!(missing.code(), ErrorCode::OfflineRequired);
+    assert_eq!(lock_missing.code(), ErrorCode::AuditFailed);
+    assert_eq!(security.code(), ErrorCode::AuditFailed);
     assert_eq!(
         AuditError::OfflineRequired {
             set: "cargo".to_owned(),
             detail: missing.to_string(),
         }
         .code(),
-        "offline_required"
+        ErrorCode::OfflineRequired
     );
 }
 
@@ -1543,20 +1542,21 @@ fn audit_sarif_write_failures_are_fail_closed() {
         .expect("parse");
         let (code, out_text, err_text) = harness.execute_with(&invocation, &runner);
         assert_eq!(code, 1i32, "{out_text}{err_text} {format}");
+        let parent = harness.workspace.join("missing-dir");
         assert_eq!(
             stderr_diagnostics(&err_text),
             [(
                 "report_failed",
                 format!(
                     "failed to write sarif report to {}: parent directory {} does not exist",
-                    harness.workspace.join(path).display(),
-                    harness.workspace.join("missing-dir").display()
+                    parent.join("out.sarif").display(),
+                    parent.display()
                 )
                 .as_str()
             )]
         );
         assert!(
-            !harness.workspace.join("missing-dir").exists(),
+            !parent.exists(),
             "missing parent is never created: {format}"
         );
     }

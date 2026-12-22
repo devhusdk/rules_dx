@@ -134,6 +134,20 @@ link = rule(implementation = _impl)
         );
     }
 
+    #[test]
+    fn a_program_that_finds_bazel_on_path_uses_the_server_of_the_test() {
+        let case = nested::case("path");
+        case.write("MODULE.bazel", "module(name = \"path\")\n");
+        let own = case.bazel(&["info", "server_pid"]);
+        assert!(own.status.success(), "{}", own.combined());
+        let real = fs::canonicalize(case.root()).expect("real workspace path");
+        let mut command = case.command(&case.wrapper(), &[]);
+        let _configured = command.current_dir(real).args(["info", "server_pid"]);
+        let found = case.capture(command, "bazel");
+        assert!(found.status.success(), "{}", found.combined());
+        assert_eq!(found.stdout.trim(), own.stdout.trim());
+    }
+
     #[cfg(target_os = "linux")]
     fn assert_nested_environment(case: &nested::Case) {
         let tmpdir = PathBuf::from(env::var_os("TEST_TMPDIR").expect("TEST_TMPDIR"));

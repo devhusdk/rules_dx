@@ -33,17 +33,39 @@ fn the_windows_root_sits_on_the_shared_drive_when_there_is_one() {
 }
 
 #[test]
-fn only_windows_resets_the_home_and_pins_the_output_base() {
-    let home = Path::new("/h");
-    let root = Path::new("/h/w");
+fn only_windows_resets_the_home() {
     assert!(!resets_home(Os::Linux));
     assert!(!resets_home(Os::Macos));
     assert!(resets_home(Os::Windows));
-    assert_eq!(output_base_flag(Os::Linux, home, root), None);
-    assert_eq!(output_base_flag(Os::Macos, home, root), None);
+}
+
+#[test]
+fn only_windows_pins_the_output_base_and_every_directory_of_a_workspace_shares_it() {
+    let home = Path::new("/h");
+    let dir = dx_test_scratch::tempdir("nested-output-base-");
+    let outer = dir.path().join("outer");
+    let inner = outer.join("inner");
+    let package = inner.join("pkg");
+    fs::create_dir_all(&package).expect("mkdir");
+    for root in [&outer, &inner] {
+        fs::write(root.join("MODULE.bazel"), "").expect("write");
+    }
+    for (from, root) in [(&outer, &outer), (&inner, &inner), (&package, &inner)] {
+        assert_eq!(output_base_flag(Os::Linux, home, from), None);
+        assert_eq!(output_base_flag(Os::Macos, home, from), None);
+        assert_eq!(
+            output_base_flag(Os::Windows, home, from),
+            Some(windows_output_base(home, root))
+        );
+    }
+}
+
+#[test]
+fn a_verbatim_workspace_path_has_the_same_output_base() {
+    let home = Path::new(r"D:\n1");
     assert_eq!(
-        output_base_flag(Os::Windows, home, root),
-        Some(windows_output_base(home, root))
+        windows_output_base(home, Path::new(r"\\?\D:\n1\w\ws")),
+        windows_output_base(home, Path::new(r"D:\n1\w\ws"))
     );
 }
 

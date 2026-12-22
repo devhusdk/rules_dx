@@ -104,9 +104,7 @@ A newer run of a pull request cancels the older run. A push to the default branc
 
 ### Scope
 
-Every event runs `check` and `build` on `//...`.
-
-- `build` still runs: `check` builds only what its phases and the tests need, not every target in scope.
+Every event runs `check` and `build` on `//...`. `check` builds only what its phases and the tests need; `build` covers every other target.
 
 ## Read a failure
 

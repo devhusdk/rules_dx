@@ -13,14 +13,6 @@ dx check --report results=results.json
 
 `dx check` runs `dx generate`, `dx format`, `dx lint` and `dx typecheck` in that order. By default it only reports. `--apply` writes the fixes, then checks again without writing.
 
-## When to use
-
-Locally, run `dx check` on the paths you changed:
-
-```sh
-dx check --apply //pkg/...
-```
-
 ## Usage
 
 ```text
@@ -59,27 +51,27 @@ A scope picks what to check. Pass a label such as `//pkg:target` (one Bazel targ
 - `--here` uses the current directory tree.
 - `--here` does not combine with scopes.
 - The format, lint and typecheck phases leave out `filegroup`, `genquery`, `genrule`, `starlark_doc_extract` and `test_suite` targets, which report no findings.
-- With a scope narrower than `//...`, a check adds the tools of a language only when a target in scope takes a file of that language as a source. A file that a target lists only in `data` or `compile_data`, such as a test fixture, does not count. Neither does a file that only a `filegroup` or a `genrule` in scope holds. A source of a target that the checks also visit, through `crate` or `aspect_hints`, does count. When Bazel cannot load the scope, dx uses every file in the scope's packages instead. dx keeps the answers of those queries in `.dx/local/query_memo` and asks Bazel again when a workspace file, an option or the environment changes.
-- The set of languages whose tools dx fetches only grows. A check uses the languages of its scope plus every language that an earlier check in the same worktree used. `dx test`, `dx build` and every other Bazel command that dx runs pass the same set, so a later command does not fetch the tools again or analyze the workspace again. `dx clean` empties the set. A new worktree of a `dx worktree` pool starts with the set of the pool's last check. Languages that the running dx does not ship, such as one recorded on another branch, are dropped from the set.
+- With a scope narrower than `//...`, dx fetches the tools only for the languages that targets in scope take as sources. Files listed only in `data`, a `filegroup` or a `genrule` do not count.
+- dx also keeps using the tools of every language an earlier check in the same worktree used, so later commands do not fetch or analyze them again. `dx clean` empties that set.
 - The generate phase writes only the `BUILD` files of packages in scope. A file or `//pkg:target` is its own package. `//pkg/...` or a directory is the tree under it.
 - A path that dx cannot check fails the run with exit `2` before the format, lint and typecheck phases, also when other paths in the scope can be checked. A file that no target uses reports `no_owner`. A directory with no `BUILD` file in it or below it reports `invalid_scope`. The message names the path. With `--apply`, the generate phase first writes the `BUILD` files, so a new source file that it adds to a target is checked in the same run.
 - A file selects the targets that use it. dx reports every finding of those targets, also in their other files, and `--apply` writes those fixes. A target tagged `manual` that uses the file only through an aspect, such as a lint tool, is left out unless no other target uses the file.
-- A `# gazelle:exclude` directive stops Gazelle from generating rules in the directory, but not from checking its `BUILD`, `.bzl`, and `MODULE.bazel` files: the package that declares the directive lists them in its `corpus_starlark` target, so they are formatted and linted like any other Starlark file. A directory in `.bazelignore` is not covered. A package that is listed this way needs `exports_files` for those files, and Bazel names the missing one when it is not exported.
+- A `# gazelle:exclude` directive does not exclude a directory from checks: its `BUILD`, `.bzl` and `MODULE.bazel` files are still formatted and linted. A package under that directory needs `exports_files` for these files, and Bazel names a missing one. To leave a directory out, list it in `.bazelignore`.
 
 Read [Scope defaults](scope-defaults.md) for details.
 
 ## Phases
 
 - Every phase runs, even after an earlier phase reports findings. The run still exits nonzero.
-- Each lock that a rules_dx lock step writes, `<ecosystem>.lock.json`, `pubspec.lock` and a dx-written `maven_install.json`, has a `<set>_lock_check` target that `dx generate --apply` adds. Building it compares the lock with its manifest, offline, as a Bazel validation action, so `dx check`, `dx build` and `bazel build` of a scope that reaches it fail on a stale or missing lock with `lock of <set> is stale; run dx generate --apply`. A `maven_install.json` that rules_jvm_external pins is skipped. A `pubspec.lock` or `maven_install.json` without the dx marker is stale until one `dx generate --apply`. When the scope reaches the workspace root or a Cargo manifest or lock, `generate` also runs `bazel mod tidy --lockfile_mode=error`, which evaluates only the module extensions that your `MODULE.bazel` uses, so a check does not fetch the modules whose extensions only your dependencies use. A stale `MODULE.bazel.lock` prints `dx: MODULE.bazel.lock is stale; run dx generate --apply`, fails the run, and is left as it was. At the workspace root, a `MODULE.bazel` that tidy would rewrite prints `dx: MODULE.bazel is not tidy: bazel mod tidy rewrites it; run dx generate --apply`, fails the run, and is restored. `--apply` keeps the tidied file at the root, then runs `bazel mod deps --lockfile_mode=update`, which evaluates every module extension, and writes the refreshed lock.
+- A stale or missing dependency lock fails the check with `lock of <set> is stale; run dx generate --apply`. This covers `<ecosystem>.lock.json`, `pubspec.lock` and a `maven_install.json` that dx writes, not one that rules_jvm_external pins.
+- When the scope reaches the workspace root or a Cargo manifest or lock, a stale `MODULE.bazel.lock` or an untidy root `MODULE.bazel` also fails the check. `dx generate --apply` fixes both.
 - Without `--apply`, `format`, `lint` and `typecheck` share one Bazel build. Each phase still reports only its own targets, findings and exit code.
-- A check of `//...` reads the Bazel server's heap ceiling with `bazel info max-heap-size`. Below 8.5 GB, when Bazel does not report it, or in CI (`CI` is `true`, `1` or `yes`), dx passes `--notrack_incremental_state --nokeep_state_after_build --discard_analysis_cache` to every phase after `generate`, so a phase does not keep the analysis of the phases before it and drops its own analysis once execution starts. A plain `dx check` runs `generate` without them, so it reuses the packages an earlier Bazel command on the same server loaded. Otherwise dx passes none of them, so Bazel keeps its analysis cache and a rerun on the same server reuses it. The default 8 GiB heap of a [`dx worktree`](worktree.md) slot is large enough.
+- A check of `//...` in CI, or on a Bazel server with a heap below 8.5 GB, drops Bazel's analysis cache in the phases after `generate` to save memory. With a larger heap, a rerun on the same server reuses the cache.
 - The run stops when the scope is bad, `generate` fails, Bazel cannot run, or you cancel.
 - With `--apply`, the run also stops when a phase fails to compile. The remaining phases are skipped.
 - With `--apply`, dx runs `generate` again after `typecheck` when a phase wrote a file.
 - A check of `//...`, named or by default, ends with a `test` phase that runs every test. A check of a narrower scope has no `test` phase. `--apply` skips it.
 - With `--coverage`, a `coverage` phase runs every test that takes coverage once, under coverage. The `test` phase runs only the tests tagged `no-coverage`, `dx-no-coverage-collector`, `manual` or `resources:nested_bazel:1`, and builds only what they need. The `coverage` phase builds every other target. No test runs in both phases.
-- Bazel throws away its analysis cache, the configured targets it keeps between commands, when coverage turns on. The `coverage` phase passes `--allow_analysis_cache_discard`, so this switch does not fail the phase when you pass `--allow_analysis_cache_discard=false`. Any other changed option still fails it with `bazel_analysis_discarded`.
 - The `coverage` phase applies the minimums in `dx.toml [coverage]`, the same gate `dx coverage` applies. The changed-line minimum compares against the merge base of `HEAD` with `[git] base` in `dx.toml`, else the default branch. See [Coverage minimums](build-test-coverage.md#coverage-minimums).
 - A `test` or `coverage` phase with no tests is skipped.
 - The `test` and `coverage` phases print a failed test as soon as it finishes, with the last 40 lines of its `test.log`, as in [`dx test`](build-test-coverage.md#output). They print `dx: <phase>: <finished>/<total> tests finished, <failed> failed, <elapsed>` on stderr every 60 seconds.

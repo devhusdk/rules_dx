@@ -266,6 +266,14 @@ erlang_erlc_opts`,
 			},
 		},
 		{
+			name: "package metadata under a comment stays", lang: "dart",
+			build: "# Used by release.sh\ndart_package_metadata(\n    name = \"pubspec-metadata\",\n    package_name = \"demo\",\n)\n",
+			steps: []fixture.Step{
+				{Write: files{"pubspec.yaml": "name: demo\n", "lib/demo.dart": "int a() => 1;\n"}, Want: files{"demo": "dart_library"}},
+				{Remove: []string{"pubspec.yaml", "lib/demo.dart"}, Want: files{"demo": "", "pubspec-metadata": "dart_package_metadata"}},
+			},
+		},
+		{
 			name: "the package metadata stays for a macro call that names it", lang: "dart",
 			build: "publish(\n    name = \"p\",\n    metadata = \":pubspec-metadata\",\n    srcs = [\"p.txt\"],\n    out = \"p.zip\",\n)\n",
 			steps: []fixture.Step{
@@ -473,6 +481,38 @@ erlang_erlc_opts`,
 				},
 				{Remove: []string{"a.js"}, Want: files{"a": "", "b": "bundle"}},
 			},
+		},
+		{
+			name: "a binary under a comment outlives its entry point", lang: "javascript",
+			build: "# Used by release.sh\njavascript_binary(\n    name = \"main_bin\",\n    data = [\":cli\"],\n    main = \"cli.js\",\n)\n",
+			steps: []fixture.Step{
+				{Write: files{"cli.js": "export {};\n"}, Want: files{"main_bin.main": `"cli.js"`}},
+				{Remove: []string{"cli.js"}, Want: files{"cli": "", "main_bin.main": `"cli.js"`}},
+			},
+		},
+		{
+			name: "a source that a macro of a macro writes stays, bundle", lang: "javascript",
+			build: "load(\"//x:defs.bzl\", \"bundle\")\n\nbundle(name = \"a\")\n\njavascript_library(\n    name = \"a_lib\",\n    srcs = [\"a.map.js\"],\n)\n",
+			steps: []fixture.Step{{
+				Write: files{"../../x/defs.bzl": "def _emit(name, out):\n    native.genrule(name = name, outs = [out, name + \".map.js\"], cmd = \"\")\n\ndef bundle(name):\n    _emit(name = name, out = name + \".js\")\n\ndef bundle_test(name):\n    bundle(name)\n\ndef bundle_binary(name):\n    bundle_test(name = name)\n"},
+				Want:  files{"a_lib.srcs": `["a.map.js"]`},
+			}},
+		},
+		{
+			name: "a source that a macro of a macro writes stays, bundle_test", lang: "javascript",
+			build: "load(\"//x:defs.bzl\", \"bundle_test\")\n\nbundle_test(name = \"a\")\n\njavascript_library(\n    name = \"a_lib\",\n    srcs = [\"a.map.js\"],\n)\n",
+			steps: []fixture.Step{{
+				Write: files{"../../x/defs.bzl": "def _emit(name, out):\n    native.genrule(name = name, outs = [out, name + \".map.js\"], cmd = \"\")\n\ndef bundle(name):\n    _emit(name = name, out = name + \".js\")\n\ndef bundle_test(name):\n    bundle(name)\n\ndef bundle_binary(name):\n    bundle_test(name = name)\n"},
+				Want:  files{"a_lib.srcs": `["a.map.js"]`},
+			}},
+		},
+		{
+			name: "a source that a macro of a macro writes stays, bundle_binary", lang: "javascript",
+			build: "load(\"//x:defs.bzl\", \"bundle_binary\")\n\nbundle_binary(name = \"a\")\n\njavascript_library(\n    name = \"a_lib\",\n    srcs = [\"a.map.js\"],\n)\n",
+			steps: []fixture.Step{{
+				Write: files{"../../x/defs.bzl": "def _emit(name, out):\n    native.genrule(name = name, outs = [out, name + \".map.js\"], cmd = \"\")\n\ndef bundle(name):\n    _emit(name = name, out = name + \".js\")\n\ndef bundle_test(name):\n    bundle(name)\n\ndef bundle_binary(name):\n    bundle_test(name = name)\n"},
+				Want:  files{"a_lib.srcs": `["a.map.js"]`},
+			}},
 		},
 		{
 			name: "a source that the macro writes stays", lang: "javascript",

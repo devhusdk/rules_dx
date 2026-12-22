@@ -79,10 +79,11 @@ func (m *macroOutputs) mayWrite(name string) bool {
 	})
 }
 
+func (m *macroOutputs) external(from label.Label) bool {
+	return from.Repo != "" && from.Repo != "@" && from.Repo != m.args.Config.RepoName
+}
+
 func (m *macroOutputs) load(from label.Label) *starlarkFile {
-	if from.Repo != "" && from.Repo != "@" && from.Repo != m.args.Config.RepoName {
-		return nil
-	}
 	rel := path.Join(from.Pkg, from.Name)
 	return Cached(m.args.Config, "starlark", rel, func() *starlarkFile {
 		content, err := os.ReadFile(absPath(m.args.Config, rel))
@@ -101,13 +102,16 @@ func (m *macroOutputs) statement(stmt build.Expr, in *starlarkFile) {
 	m.body(&build.DefStmt{Function: build.Function{Body: []build.Expr{stmt}}}, make(map[string]string), in, 0)
 }
 
-func (m *macroOutputs) writesNothing(kind string) bool {
+func (m *macroOutputs) languageKind(kind string) bool {
 	_, own := m.kinds[kind]
-	return own || registeredKinds()[kind] || declaresOutputs(kind)
+	return own || registeredKinds()[kind]
 }
 
 func (m *macroOutputs) call(call *build.CallExpr, in *starlarkFile, env map[string]string, depth int) {
-	kind := ""
+	if slices.Contains(m.patterns, anyName) {
+		return
+	}
+	kind, trusted := "", depth == 0
 	switch fn := call.X.(type) {
 	case *build.Ident:
 		if _, bound := env[fn.Name]; bound {
@@ -128,7 +132,7 @@ func (m *macroOutputs) call(call *build.CallExpr, in *starlarkFile, env map[stri
 		if slices.Contains(pureFunctions, fn.Name) {
 			return
 		}
-		kind, in = fn.Name, &starlarkFile{}
+		kind, trusted, in = fn.Name, true, &starlarkFile{}
 	default:
 		m.patterns = append(m.patterns, anyName)
 		return
@@ -151,35 +155,55 @@ func (m *macroOutputs) call(call *build.CallExpr, in *starlarkFile, env map[stri
 	if named != "" {
 		m.patterns = append(m.patterns, named)
 	}
-	if declared || m.writesNothing(kind) {
-		return
-	}
-	m.expand(call, kind, named, in, env, depth)
-}
-
-func (m *macroOutputs) expand(call *build.CallExpr, kind, named string, in *starlarkFile, env map[string]string, depth int) {
-	for ; in != nil && depth < maxMacroDepth; depth++ {
-		if def := in.defs[kind]; def != nil {
-			m.body(def, bind(def, call, env), in, depth+1)
+	if m.languageKind(kind) {
+		if trusted {
 			return
 		}
-		if made, ok := in.assigns[kind].(*build.CallExpr); ok {
-			switch {
-			case callsNamed(made, "rule") && !hasOutputAttrs(made):
-				return
-			case callsNamed(made, "macro") && named != "":
-				m.patterns = append(m.patterns, named+anyName)
-				return
-			}
-			break
+		trusted = true
+	}
+	trusted = trusted && (declared || m.languageKind(kind) || declaresOutputs(kind))
+	if !m.expand(call, kind, named, forwarded, in, env, depth) && !trusted {
+		m.patterns = append(m.patterns, anyName)
+	}
+}
+
+func (m *macroOutputs) expand(call *build.CallExpr, kind, named string, forwarded bool, in *starlarkFile, env map[string]string, depth int) bool {
+	for loaded := false; in != nil && depth < maxMacroDepth; depth++ {
+		if def := in.defs[kind]; def != nil {
+			m.body(def, bind(def, call, env), in, depth+1)
+			return true
 		}
-		loaded, ok := in.loads[kind]
+		if value, assigned := in.assigns[kind]; assigned {
+			made, _ := value.(*build.CallExpr)
+			switch {
+			case in.builtin(made, "rule") && !hasOutputAttrs(made, forwarded):
+			case in.builtin(made, "macro") && named != "":
+				m.patterns = append(m.patterns, named+anyName)
+			default:
+				m.patterns = append(m.patterns, anyName)
+			}
+			return true
+		}
+		symbol, ok := in.loads[kind]
+		if !ok && !loaded || ok && m.external(symbol.from) {
+			return false
+		}
 		if !ok {
 			break
 		}
-		in, kind = m.load(loaded.from), loaded.name
+		in, kind, loaded = m.load(symbol.from), symbol.name, true
 	}
 	m.patterns = append(m.patterns, anyName)
+	return true
+}
+
+func (f *starlarkFile) builtin(call *build.CallExpr, name string) bool {
+	if call == nil {
+		return false
+	}
+	fn, ok := call.X.(*build.Ident)
+	_, loaded := f.loads[name]
+	return ok && fn.Name == name && !loaded && f.defs[name] == nil
 }
 
 func (m *macroOutputs) body(def *build.DefStmt, env map[string]string, in *starlarkFile, depth int) {
@@ -320,7 +344,7 @@ func bind(def *build.DefStmt, call *build.CallExpr, caller map[string]string) ma
 	return env
 }
 
-func hasOutputAttrs(made *build.CallExpr) bool {
+func hasOutputAttrs(made *build.CallExpr, forwarded bool) bool {
 	for _, arg := range made.List {
 		switch key, value := keyword(arg); key {
 		case "":
@@ -337,7 +361,11 @@ func hasOutputAttrs(made *build.CallExpr) bool {
 					return true
 				}
 				fn, ok := attr.X.(*build.DotExpr)
-				return !ok || strings.HasPrefix(fn.Name, "output")
+				if !ok || !strings.HasPrefix(fn.Name, "output") {
+					return !ok
+				}
+				key, ok := kv.Key.(*build.StringExpr)
+				return forwarded || !ok || key.Value != "out" && key.Value != "outs"
 			}) {
 				return true
 			}

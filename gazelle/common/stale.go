@@ -24,7 +24,7 @@ func dropOrphans(args language.GenerateArgs, result language.GenerateResult, kin
 		again = false
 		for _, want := range written {
 			existing := ExistingRule(args.File, want.Kind(), want.Name())
-			if existing == nil || removed[want.Name()] || ExistingRule(&rule.File{Rules: result.Gen}, want.Kind(), want.Name()) != nil || !SameAttrs(existing, want) {
+			if existing == nil || removed[want.Name()] || ExistingRule(&rule.File{Rules: result.Gen}, want.Kind(), want.Name()) != nil || !SameAttrs(args.File, existing, want) {
 				continue
 			}
 			refs := siblings(args, existing)

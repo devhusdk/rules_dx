@@ -128,7 +128,7 @@ func HasOwnMain(args language.GenerateArgs, kinds map[string]rule.KindInfo, r *r
 var binaryAttrs = []string{"main", "name", "testonly", "tsconfig"}
 
 func (e *Entries) editedBinary(r *rule.Rule, target string) bool {
-	if slices.ContainsFunc(r.AttrKeys(), func(attr string) bool {
+	if commented(e.args.File, r) || slices.ContainsFunc(r.AttrKeys(), func(attr string) bool {
 		return KeptAttr(r, attr) || !e.kinds[r.Kind()].MergeableAttrs[attr] && !slices.Contains(binaryAttrs, attr)
 	}) {
 		return true

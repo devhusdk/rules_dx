@@ -351,7 +351,7 @@ func configGoes(args language.GenerateArgs) bool {
 	}
 	want := newConfig()
 	common.CarryAttr(args.File, want, "deps")
-	return common.SameAttrs(cfg, want)
+	return common.SameAttrs(args.File, cfg, want)
 }
 
 func usesGoneConfig(args language.GenerateArgs, r *rule.Rule) bool {

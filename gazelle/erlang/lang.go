@@ -264,11 +264,11 @@ func mergeStale(args language.GenerateArgs, result language.GenerateResult, kind
 			return gone(r)
 		case NifKind:
 			return gone(r) || slices.ContainsFunc(result.Gen, func(gen *rule.Rule) bool {
-				return gen.Kind() == NifKind && common.SameAttrs(r, gen)
+				return gen.Kind() == NifKind && common.SameAttrs(args.File, r, gen)
 			})
 		case TestAppKind, BytecodeKind:
 			return (gone(r) || r.Kind() == TestAppKind && !compilesApp(args)) && slices.ContainsFunc(written, func(want *rule.Rule) bool {
-				return want.Kind() == r.Kind() && want.Name() == r.Name() && common.SameAttrs(r, want)
+				return want.Kind() == r.Kind() && want.Name() == r.Name() && common.SameAttrs(args.File, r, want)
 			})
 		}
 		return false

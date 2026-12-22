@@ -20,8 +20,9 @@ func TestMayBeOutput(t *testing.T) {
 quiet = rule(implementation = _impl, attrs = {"deps": attr.label_list()})
 writes = rule(implementation = _impl, attrs = {"made": attr.output()})
 boxed = macro(implementation = _impl)
+copied = rule(implementation = _impl, attrs = {"out": attr.output()})
 `,
-		"defs.bzl": `load("@ext//:defs.bzl", "unseen")
+		"defs.bzl": `load("@ext//:defs.bzl", "unseen", "unseen_test")
 load(":rules.bzl", "boxed", "quiet", "writes")
 
 def named(name, suffix = ".txt", **kwargs):
@@ -45,13 +46,34 @@ def passed(name, make):
 
 def external(name):
     unseen(name = name)
+
+def external_test(name):
+    unseen_test(name = name)
+
+def external_out(name):
+    unseen(name = name, out = name + ".js")
+
+def emit(name, out):
+    native.genrule(name = name, outs = [out, name + ".map.js"], cmd = "")
+
+def bundle(name):
+    emit(name = name, out = name + ".js")
+
+def mapped_binary(name):
+    native.genrule(name = name + "_map", outs = [name + ".map.js"], cmd = "")
+
+def mapped_test(name):
+    mapped_binary(name = name)
+
+def wrapped(name):
+    mapped_test(name = name)
 `,
 	} {
 		if err := os.WriteFile(filepath.Join(root, name), []byte(content), 0o644); err != nil {
 			t.Fatal(err)
 		}
 	}
-	const defs = "load(\":defs.bzl\", \"external\", \"loops\", \"named\", \"outer\", \"passed\", \"rebound\")\nload(\"//:rules.bzl\", \"boxed\", \"quiet\", \"writes\")\nload(\"//:gone.bzl\", \"lost\")\n"
+	const defs = "load(\":defs.bzl\", \"bundle\", \"emit\", \"external\", \"external_out\", \"external_test\", \"mapped_binary\", \"mapped_test\", \"wrapped\", \"loops\", \"named\", \"outer\", \"passed\", \"rebound\")\nload(\"//:rules.bzl\", \"boxed\", \"copied\", \"quiet\", \"writes\")\nload(\"//:gone.bzl\", \"lost\", \"lost_test\")\n"
 	const declared = "genrule(\n    name = \"texts\",\n    outs = [\"a.txt\"],\n)\n\nwrite_file(\n    name = \"b\",\n    out = \"b.txt\",\n)\n"
 	cases := []struct {
 		name, build, entry string
@@ -79,6 +101,19 @@ def external(name):
 		{name: "variable assigned twice", build: defs + "rebound(name = \"s\")\n", entry: "s.txt", want: true},
 		{name: "function passed to a macro", build: defs + "passed(name = \"s\", make = lost)\n", entry: "s.txt", want: true},
 		{name: "macro that calls another repository", build: defs + "external(name = \"s\")\n", entry: "s.txt", want: true},
+		{name: "macro that writes more than its out", build: defs + "emit(name = \"s\", out = \"s.js\")\n", entry: "s.map.js", want: true},
+		{name: "macro with an out, another file", build: defs + "emit(name = \"s\", out = \"s.js\")\n", entry: "t.js"},
+		{name: "macro of a macro with an out", build: defs + "bundle(name = \"s\")\n", entry: "s.map.js", want: true},
+		{name: "macro of a macro with an out, another file", build: defs + "bundle(name = \"s\")\n", entry: "t.js"},
+		{name: "macro named like a program", build: defs + "mapped_binary(name = \"s\")\n", entry: "s.map.js", want: true},
+		{name: "macro named like a test", build: defs + "mapped_test(name = \"s\")\n", entry: "s.map.js", want: true},
+		{name: "macro of a macro named like a test", build: defs + "wrapped(name = \"s\")\n", entry: "s.map.js", want: true},
+		{name: "macro named like a test, another file", build: defs + "mapped_test(name = \"s\")\n", entry: "t.js"},
+		{name: "macro that calls a test of another repository", build: defs + "external_test(name = \"s\")\n", entry: "s.txt", want: true},
+		{name: "macro that calls another repository with an out", build: defs + "external_out(name = \"s\")\n", entry: "s.txt", want: true},
+		{name: "rule with an out", build: defs + "copied(name = \"s\", out = \"s.txt\")\n", entry: "s.txt", want: true},
+		{name: "rule with another out", build: defs + "copied(name = \"s\", out = \"s.txt\")\n", entry: "t.txt"},
+		{name: "test in a missing file", build: defs + "lost_test(name = \"s\")\n", entry: "s.txt", want: true},
 		{name: "macro in a missing file", build: defs + "lost(name = \"s\")\n", entry: "s.txt", want: true},
 		{name: "rule without output attributes", build: defs + "quiet(name = \"s\")\n", entry: "s.txt"},
 		{name: "rule with an output attribute", build: defs + "writes(name = \"s\", made = \"s.txt\")\n", entry: "s.txt", want: true},

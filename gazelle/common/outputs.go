@@ -68,11 +68,11 @@ func undeclaredOutputs(args language.GenerateArgs, kinds map[string]rule.KindInf
 	}
 	followed := make(map[string]bool)
 	for _, r := range args.File.Rules {
-		if followed[r.Kind()] || len(declaredOutputs(r)) > 0 || m.writesNothing(r.Kind()) {
+		if followed[r.Kind()] || m.languageKind(r.Kind()) {
 			continue
 		}
-		followed[r.Kind()] = true
-		if len(calls[r.Kind()]) == 0 {
+		followed[r.Kind()] = len(calls[r.Kind()]) > 0
+		if len(calls[r.Kind()]) == 0 && len(declaredOutputs(r)) == 0 && !declaresOutputs(r.Kind()) {
 			m.patterns = append(m.patterns, anyName)
 		}
 		for _, call := range calls[r.Kind()] {

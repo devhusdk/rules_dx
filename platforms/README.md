@@ -139,3 +139,11 @@ Two platform names build WebAssembly: `wasip1_wasm32` for modules that run outsi
 | [Go](../go/README.md#webassembly) | Builds and tests | Builds |
 | [Rust](../rust/README.md#webassembly) | Builds and tests | Builds, and tests with `rust_wasm_bindgen_test` |
 | [Zig](../zig/README.md#webassembly) | Builds and tests | Builds |
+
+A rule of any other language fails and names the platform it cannot build for.
+
+What is missing, and why:
+
+- C++ has no standard library on `wasip1_wasm32`: the LLVM toolchain does not build one for WASI yet.
+- `web_wasm32` has no C library, because a browser has no system calls for one to use.
+- Dart has no `wasip1_wasm32`: the WebAssembly that its compiler writes needs a JavaScript host.

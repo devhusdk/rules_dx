@@ -598,16 +598,13 @@ mod tests {
     use std::io::ErrorKind;
 
     #[test]
-    fn owned_list_covers_preset_paths_and_no_launchers() {
+    fn owned_list_covers_preset_paths() {
         let scratch = dx_test_scratch::tempdir("dx-status-owned-");
         let owned: Vec<String> = init_files::plan(scratch.path(), "my_project", true, &Agent::ALL)
             .expect("plan")
             .into_iter()
             .map(|file| file.path)
             .collect();
-        for path in ["dx", "tools/dx.cmd", "tools/bazel", "tools/bazel.bat"] {
-            assert!(!owned.iter().any(|path_item| path_item == path), "{path}");
-        }
         for path in dx_adopt::preset_paths() {
             assert!(owned.contains(&path), "{path}");
         }

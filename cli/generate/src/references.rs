@@ -183,13 +183,13 @@ mod tests {
     fn dx_paths_finds_each_dx_token_once() {
         let text = "export { default } from \"./.dx/config/eslint/extra.mjs\";\n\
                     extend = '.dx/config/ruff/base.toml' # .dx/config/ruff/base.toml\n\
-                    other.dx/x ../.dx/up \u{e9}.dx/pins";
+                    other.dx/x ../.dx/up \u{e9}.dx/bazelrc";
         assert_eq!(
             super::dx_paths(text),
             [
                 ".dx/config/eslint/extra.mjs",
                 ".dx/config/ruff/base.toml",
-                ".dx/pins"
+                ".dx/bazelrc"
             ]
         );
     }

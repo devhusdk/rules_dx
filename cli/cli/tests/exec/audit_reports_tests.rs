@@ -321,7 +321,7 @@ fn an_internal_license_scope_skips_the_review_and_notice_tables() {
 }
 
 #[test]
-fn a_repo_wide_internal_policy_covers_sub_scopes_and_affected_labels() {
+fn a_repo_wide_internal_policy_covers_sub_scopes_and_named_labels() {
     let policy = "[policy]\nblocked = [\"AGPL-3.0-only\"]\n[policy.distributed]\nallow = []\nreview = []\ndeny = []\n[distribution]\ninternal = [\"//...\"]\n";
     let mut actual: Vec<(&str, &str, i32, Vec<String>)> = Vec::new();
     for scope in [

@@ -2,8 +2,7 @@ use core::fmt;
 use std::io;
 use std::path::Path;
 
-use super::selection::fetch_options;
-use super::{CachedInfo, LazyGraphQuery, QueryResult, QueryRunner};
+use super::{CachedInfo, LazyGraphQuery, QueryResult, QueryRunner, fetch_options};
 use crate::args::BuildMode;
 use crate::plan;
 

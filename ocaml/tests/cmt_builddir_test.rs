@@ -1,7 +1,5 @@
 #[cfg(test)]
 mod tests {
-    use core::time::Duration;
-
     use dx_testing::{
         command_for, env_file, env_files, path_text, run_command, scratch_dir, write,
     };
@@ -36,7 +34,7 @@ mod tests {
             .args(["-I", "+compiler-libs", "ocamlcommon.cma"])
             .arg(&script)
             .args(&trees);
-        let run = run_command(&mut command, Duration::from_secs(60)).expect("ocaml runs");
+        let run = run_command(&mut command).expect("ocaml runs");
         assert!(run.status.success(), "ocaml failed: {}", run.combined());
         assert_eq!(run.stdout, "/dx/root\n".repeat(trees.len()), "{trees:?}");
     }

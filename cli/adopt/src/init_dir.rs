@@ -2,8 +2,8 @@ use std::fs;
 use std::io::ErrorKind;
 use std::path::Path;
 
-use dx_path::host::is_reserved_device;
 use dx_path::state::DX_DIR;
+use dx_portable_name::is_reserved_device;
 
 use super::{AdoptError, DX_VERSION};
 use crate::Ownership;

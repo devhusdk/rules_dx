@@ -368,7 +368,7 @@ mod tests {
         write(root.path(), "MODULE.bazel", "").unwrap();
         write(root.path(), "pkg/notes.txt", "").unwrap();
         let tree = SourceTree::settled(root.path());
-        assert!(!tree.sync_generated().unwrap().written.is_empty());
+        assert_ne!(tree.sync_generated().unwrap().written, Vec::<String>::new());
         assert_eq!(tree.sync_generated().unwrap(), SyncReport::default());
         let planned = tree.generated().unwrap();
         for (rel, bytes) in planned.iter() {

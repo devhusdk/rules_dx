@@ -4,8 +4,6 @@ extern crate alloc;
 mod lib_tests;
 
 use alloc::collections::BTreeSet;
-use core::error::Error;
-use core::fmt;
 use std::path::Path;
 
 use documentation_ir::json::{JsonError, boolean, field, number, string, strings};
@@ -21,72 +19,32 @@ const FORMAT: u64 = 1;
 const KEY_CONFIG: &str = "julia.config";
 const KEY_INCOMPLETE: &str = "julia.incomplete";
 
-#[derive(Debug)]
+#[derive(Debug, thiserror::Error)]
 enum JuliaExtractError {
+    #[error("{at} has an empty path or name")]
     EmptyPathOrName { at: String },
+    #[error("invalid IR: {0}")]
     InvalidIr(documentation_ir::Error),
+    #[error("invalid package '{package}'")]
     InvalidPackage { package: String },
-    Json(JsonError),
-    Malformed(serde_json::Error),
+    #[error(transparent)]
+    Json(#[from] JsonError),
+    #[error("Documenter JSON is malformed: {0}")]
+    Malformed(#[source] serde_json::Error),
+    #[error("Documenter JSON lists no public Julia API of package '{package}'")]
     NoPublicApi { package: String },
+    #[error("{at} is not an object")]
     NotObject { at: String },
+    #[error("Documenter JSON 'objects' is not a list")]
     ObjectsNotList,
+    #[error(transparent)]
     Read(PathIoError),
+    #[error("{at} has unknown kind '{kind}'")]
     UnknownKind { at: String, kind: String },
+    #[error("Documenter JSON format {found} is not supported, expected {FORMAT}")]
     UnsupportedFormat { found: u64 },
+    #[error(transparent)]
     Write(WriteShardError),
-}
-
-impl fmt::Display for JuliaExtractError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match *self {
-            Self::Read(ref error) => fmt::Display::fmt(error, f),
-            Self::InvalidPackage { ref package } => write!(f, "invalid package '{package}'"),
-            Self::Malformed(ref error) => write!(f, "Documenter JSON is malformed: {error}"),
-            Self::NotObject { ref at } => write!(f, "{at} is not an object"),
-            Self::ObjectsNotList => f.write_str("Documenter JSON 'objects' is not a list"),
-            Self::Json(ref error) => fmt::Display::fmt(error, f),
-            Self::UnsupportedFormat { found } => write!(
-                f,
-                "Documenter JSON format {found} is not supported, expected {FORMAT}"
-            ),
-            Self::UnknownKind { ref at, ref kind } => {
-                write!(f, "{at} has unknown kind '{kind}'")
-            }
-            Self::EmptyPathOrName { ref at } => write!(f, "{at} has an empty path or name"),
-            Self::NoPublicApi { ref package } => write!(
-                f,
-                "Documenter JSON lists no public Julia API of package '{package}'"
-            ),
-            Self::InvalidIr(ref error) => write!(f, "invalid IR: {error}"),
-            Self::Write(ref error) => fmt::Display::fmt(error, f),
-        }
-    }
-}
-
-impl Error for JuliaExtractError {
-    fn source(&self) -> Option<&(dyn Error + 'static)> {
-        match *self {
-            Self::Read(ref error) => Some(error),
-            Self::Malformed(ref error) => Some(error),
-            Self::Json(ref error) => Some(error),
-            Self::Write(ref error) => Some(error),
-            Self::InvalidPackage { .. }
-            | Self::NotObject { .. }
-            | Self::ObjectsNotList
-            | Self::UnsupportedFormat { .. }
-            | Self::UnknownKind { .. }
-            | Self::EmptyPathOrName { .. }
-            | Self::NoPublicApi { .. }
-            | Self::InvalidIr(_) => None,
-        }
-    }
-}
-
-impl From<JsonError> for JuliaExtractError {
-    fn from(error: JsonError) -> Self {
-        Self::Json(error)
-    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

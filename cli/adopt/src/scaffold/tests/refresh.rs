@@ -7,7 +7,7 @@ use crate::scaffold::apply::refresh_scaffold;
 use crate::scaffold::editor::EditorTools;
 use crate::scaffold::entries;
 use crate::scaffold::merge::merge_owned;
-use crate::scaffold::plan::DEVCONTAINER_JSON;
+use crate::scaffold::plan::devcontainer_json;
 use crate::scaffold::plan::plan_init_files_at;
 use crate::scaffold::plan::plan_init_files_full;
 use crate::scaffold::workflow::CONSUMER_WORKFLOW_PIN;
@@ -69,7 +69,7 @@ fn devcontainer_refresh_changes_only_the_pins() {
     let root = scratch.path();
     fs::create_dir_all(root.join(".devcontainer")).expect("dir");
     let path = root.join(".devcontainer/devcontainer.json");
-    let old = DEVCONTAINER_JSON
+    let old = devcontainer_json()
         .replace(
             "b1e3b08610ae0b2599f57c3a492eebc93d1d26dbaefb4a0bad0caa7149e4ec95",
             &"0".repeat(64),
@@ -81,7 +81,7 @@ fn devcontainer_refresh_changes_only_the_pins() {
         );
     fs::write(&path, &old).expect("write");
     drop(refreshed(root));
-    let expected = DEVCONTAINER_JSON.replace(
+    let expected = devcontainer_json().replace(
         "  \"mounts\"",
         "  // mine\n  \"customizations\": {\"vscode\": {}},\n  \"mounts\"",
     );

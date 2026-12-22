@@ -405,7 +405,7 @@ fn a_pubspec_it_cannot_read_is_reported_once_beside_the_other_locks() {
         let pubspec = if at_root {
             let module =
                 fs::read_to_string(harness.workspace.join("MODULE.bazel")).expect("MODULE.bazel");
-            harness.write_source("MODULE.bazel", &module.replace("//dart:", "//:"));
+            harness.write_source("MODULE.bazel", &module.replace("\"//dart:", "\"//:"));
             "pubspec.yaml"
         } else {
             "dart/pubspec.yaml"

@@ -16,6 +16,12 @@ _CROSS_LINT = "cross_lint"
 
 _CROSS_LINT_ON = Label("//rust/private/quality:cross_lint_on")
 
+_LOCATION_FUNCTIONS = [
+    prefix + suffix
+    for prefix in ["location", "execpath", "rootpath", "rlocationpath"]
+    for suffix in ["", "s"]
+]
+
 _NO_COVERAGE = "no-coverage"
 
 _COVERAGE_ON = Label("//core:coverage_on")
@@ -67,18 +73,25 @@ def cross_lint_branches(value):
     """Returns select branches that pick value under the per-host lint transition, for a select whose other keys match platform keys."""
     return {Label("//rust/private/quality:%s_%s" % (_CROSS_LINT, host)): value for host in CLIPPY_HOSTS}
 
-def _compile_data(kwargs):
-    """Returns the data labels whose location rustc_env expands; rustc needs them to compile the crate."""
-    data, rustc_env = kwargs.get("data"), kwargs.get("rustc_env")
-    if type(data) != "list" or type(rustc_env) != "dict":
+def _location_labels(value):
+    """Returns the Labels that $(rlocationpath <label>) and the other location functions in value name."""
+    calls = [part.partition(")")[0].partition(" ") for part in value.split("$(")[1:]]
+    return [native.package_relative_label(label.strip()) for function, _, label in calls if function in _LOCATION_FUNCTIONS]
+
+def compile_data(data, rustc_env):
+    """Returns the data labels rustc needs to compile the crate: those whose location rustc_env expands, or all of data when rustc_env is a select, whose values a macro cannot read."""
+    if type(rustc_env) == "select":
+        return data
+    if type(data) != "list":
         return []
-    return [label for label in data if any([" %s)" % label in value for value in rustc_env.values()])]
+    named = [label for value in (rustc_env or {}).values() for label in _location_labels(value)]
+    return [label for label in data if native.package_relative_label(label) in named]
 
 def cross_lint_compile_only(kwargs):
-    """Returns kwargs with env, args, link_deps and the data rustc_env does not name emptied under the per-host lint transition; selects stay as given, and so does data when env or args is a select."""
+    """Returns kwargs with env, args, link_deps and the data rustc_env does not name emptied under the per-host lint transition; selects stay as given, and so does data when env, args or rustc_env is a select."""
     out = dict(kwargs)
     selected = [key for key in ("env", "args") if type(out.get(key)) == "select"]
-    for key, empty in (("data", _compile_data(kwargs)), ("env", {}), ("args", []), ("link_deps", [])):
+    for key, empty in (("data", compile_data(kwargs.get("data"), kwargs.get("rustc_env"))), ("env", {}), ("args", []), ("link_deps", [])):
         value = out.get(key)
         if value == None or type(value) == "select" or (key == "data" and selected):
             continue

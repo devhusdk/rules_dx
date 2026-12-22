@@ -9,7 +9,7 @@ fn plain_after(init: &[&str], steps: &[&[&str]]) -> bool {
     let scratch = dx_test_scratch::tempdir("dx-worktree-index-");
     let repo = scratch.path();
     let git = |args: &[&str]| drop(dx_test_git::git_ok(repo, repo, args));
-    git(&[&["init", "--quiet"], init].concat());
+    git(&[&["init", "--quiet"][..], init].concat());
     fs::create_dir_all(repo.join("dir")).expect("dir");
     for name in ["a.txt", "dir/b.txt", "dir/bc.txt", "dir/new.txt"] {
         fs::write(repo.join(name), "hello\n").expect(name);

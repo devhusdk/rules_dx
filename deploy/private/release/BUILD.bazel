@@ -611,6 +611,7 @@ inventory_file_tests(
 
 inventory_file_tests(
     name = "release_tool_inventory_test",
+    size = "small",
     absent = [
         "allocative",
         "dx_audit",

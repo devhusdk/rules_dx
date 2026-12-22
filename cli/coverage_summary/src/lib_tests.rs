@@ -137,7 +137,7 @@ fn a_pass_with_a_minimum_names_the_counts() {
         beside_clean_run(&render(&cell)),
         (
             Vec::new(),
-            vec!["coverage 9/10 lines meets minimum 80% in cell x"]
+            vec!["coverage 9/10 lines meets minimum 80% on x"]
         )
     );
 }

@@ -261,6 +261,9 @@ pub(crate) fn exit_codes(command: Command) -> String {
         failure,
         infrastructure,
     ];
+    if matches!(command, Command::Coverage | Command::Test) {
+        codes.push("4 no tests in the scope you named (Bazel's code)");
+    }
     if keeps_bazel_code(command) {
         codes.push("Bazel failures preserve Bazel's code");
     }

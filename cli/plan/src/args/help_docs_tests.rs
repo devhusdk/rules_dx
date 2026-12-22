@@ -1,5 +1,5 @@
 use super::super::command::Command;
-use super::super::grammar::cli_command;
+use super::super::grammar::{cli_command, usage_of};
 use super::super::help::exit_codes;
 use clap::ValueEnum as _;
 
@@ -116,6 +116,25 @@ fn every_command_lists_the_infrastructure_code_in_its_help_and_on_its_page() {
                 .split("; ")
                 .any(|entry| entry.starts_with("3 "));
             !in_help || !page(**command).contains("\n| `3` |")
+        })
+        .map(|command| command.name())
+        .collect();
+    assert_eq!(missing, Vec::<&str>::new());
+}
+
+#[test]
+fn every_usage_line_that_lists_its_flags_names_unsafe_when_the_command_takes_it() {
+    let missing: Vec<&str> = cli_command()
+        .get_subcommands()
+        .filter(|sub| long_flags(sub).contains(&"unsafe"))
+        .filter_map(|sub| {
+            Command::value_variants()
+                .iter()
+                .find(|command| command.name() == sub.get_name())
+        })
+        .filter(|command| {
+            let usage = usage_of(**command);
+            !usage.contains("[flags]") && !mentions(&usage, "unsafe")
         })
         .map(|command| command.name())
         .collect();

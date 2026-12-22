@@ -5,7 +5,7 @@ load("//core:pins.bzl", "lock_problems")
 load("//core:repo.bzl", "hub_repo")
 load(":archives.bzl", "dist_repo")
 load(":opam.bzl", "pick_annotation")
-load(":pins.bzl", "OCAML_CELLS")
+load(":pins.bzl", "OCAML_CELLS", "OCAML_VERSION")
 load(":repos.bzl", "HUB_NAME", "dist_repository_name", "dune_package_build", "hub_build")
 
 visibility(["//ocaml"])
@@ -36,8 +36,13 @@ def _declare_packages(mctx, tag, annotations):
     lock_repo(name = tag.name, lock = json.encode(lock), builds = builds)
 
 def _ocaml_impl(mctx):
-    for cell in sorted(OCAML_CELLS.keys()):
-        dist_repo(name = dist_repository_name(cell), cell = cell)
+    for name, cell in sorted(OCAML_CELLS.items()):
+        dist_repo(
+            name = dist_repository_name(name),
+            emitters = cell.emitters,
+            packages = json.encode(cell.packages),
+            version = OCAML_VERSION,
+        )
     hub_repo(name = HUB_NAME, files = {"BUILD.bazel": hub_build()})
     return mctx.extension_metadata(reproducible = True)
 

@@ -1,7 +1,6 @@
-"""The `scala_config` extension: the Scala config repo and toolchain hub."""
+"""The `scala_config` extension: the Scala config repo and the hub of the Scala toolchain implementations."""
 
 load("//core:hub.bzl", "render_select")
-load("//core:toolchain_hub.bzl", "toolchain_target")
 
 visibility(["//scala", "//scala/tests"])
 
@@ -89,10 +88,7 @@ _config_repository = repository_rule(
 )
 
 def hub_build(versions):
-    """Returns the hub BUILD whose toolchains select the Scala version."""
-    toolchains_on = str(Label("//config:toolchains_on"))
-    toolchain_type = str(Label("//scala/private/toolchain/hub:toolchain_type"))
-    testing_toolchain_type = str(Label("//scala/private/toolchain/hub:testing_toolchain_type"))
+    """Returns the hub BUILD whose toolchain implementations select the Scala version."""
     impls = {"semanticdb": {}, "upstream": {}, "testing": {}}
     for v in versions:
         suffix = _suffix(v)
@@ -103,13 +99,8 @@ def hub_build(versions):
         impls["testing"][version_setting] = str(Label("@rules_scala_toolchains//testing:testing_toolchain" + suffix + "_impl"))
 
     out = ['package(default_visibility = ["//visibility:public"])\n']
-    for name, settings, kind in [
-        ("semanticdb", [toolchains_on], toolchain_type),
-        ("upstream", [], toolchain_type),
-        ("testing", [], testing_toolchain_type),
-    ]:
-        out.append('alias(\n    name = "{}_impl",\n    actual = {},\n)\n'.format(name, render_select(impls[name].items())))
-        out.append(toolchain_target(name = name, toolchain = ":" + name + "_impl", toolchain_type = kind, target_settings = settings))
+    for name, by_version in impls.items():
+        out.append('alias(\n    name = "{}_impl",\n    actual = {},\n)\n'.format(name, render_select(by_version.items())))
     return "\n".join(out)
 
 def _hub_impl(rctx):
@@ -118,7 +109,7 @@ def _hub_impl(rctx):
 
 _hub_repository = repository_rule(
     implementation = _hub_impl,
-    doc = "Writes the Scala toolchain hub for the given Scala versions.",
+    doc = "Writes the hub of the Scala toolchain implementations for the given Scala versions.",
     attrs = {
         "scala_versions": attr.string_list(mandatory = True, doc = "Every Scala version that gets toolchains."),
     },

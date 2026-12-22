@@ -122,7 +122,6 @@ fn finding(rule: &str, path: &str, message: String) -> DiagnosticEvent {
 mod tests {
     use super::*;
     use core::cell::RefCell;
-    use core::time::Duration;
     use dx_plan::resolve::QueryResult;
     use dx_process_core::capture;
     use std::io;
@@ -143,7 +142,7 @@ mod tests {
                 .push(argv.get(1).cloned().unwrap_or_default());
             let mut command = Command::new(&argv[0]);
             let _unused1 = command.args(&argv[1..]).current_dir(cwd);
-            let output = capture::run_captured(&mut command, Duration::from_secs(60))
+            let output = capture::run_captured(&mut command, dx_test_wait::time_left())
                 .map_err(io::Error::other)?;
             Ok(QueryResult {
                 code: output.code,

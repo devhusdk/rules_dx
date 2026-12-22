@@ -153,6 +153,10 @@ func TestParseImportsOptional(t *testing.T) {
 		{"finallyOnly", "try:\n    import fast\nfinally:\n    pass\n", map[string]bool{"fast": false}},
 		{"fallbackRequired", "try:\n    import fast\nexcept ImportError:\n    import slow\nelse:\n    import extra\n", map[string]bool{"fast": true, "slow": false, "extra": false}},
 		{"nested", "try:\n    try:\n        import fast\n    except ValueError:\n        pass\nexcept ImportError:\n    pass\n", map[string]bool{"fast": true}},
+		{"suppress", "with contextlib.suppress(ImportError):\n    import fast\nimport slow\n", map[string]bool{"fast": true, "slow": false}},
+		{"suppressAmongItems", "with open(p) as f, suppress(OSError, ModuleNotFoundError):\n    import fast\n", map[string]bool{"fast": true}},
+		{"suppressOther", "with suppress(OSError):\n    import fast\n", map[string]bool{"fast": false}},
+		{"withoutSuppress", "with guard(ImportError):\n    import fast\n", map[string]bool{"fast": false}},
 		{"requiredWins", "import fast\ntry:\n    import fast\nexcept ImportError:\n    pass\n", map[string]bool{"fast": false}},
 		{"requiredWinsAfter", "try:\n    import fast\nexcept ImportError:\n    pass\nimport fast\n", map[string]bool{"fast": false}},
 	}

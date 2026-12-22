@@ -1,3 +1,4 @@
+load("@dx_crates//dx_adopt:data.bzl", "all_crate_deps")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
@@ -86,7 +87,7 @@ rust_library(
         "//tools/testing/consumer:__pkg__",
         "//tools/testing/nested:__pkg__",
     ],
-    deps = [
+    deps = all_crate_deps(normal = True) + [
         "//cli/atomic_fs:dx_atomic_fs",
         "//cli/depcheck:depcheck_lib",
         "//cli/dx_config",
@@ -109,13 +110,6 @@ rust_library(
         "//core/modules:dx_versions",
         "//patches:dx_user_patches",
         "//tools/bazelrc:dx_preset",
-        "@dx_crates//globset",
-        "@dx_crates//notify",
-        "@dx_crates//notify-debouncer-mini",
-        "@dx_crates//semver",
-        "@dx_crates//serde_json",
-        "@dx_crates//thiserror",
-        "@dx_crates//toml",
     ],
 )
 
@@ -257,7 +251,10 @@ rust_test(
         "//tools/ci:__pkg__",
         "//tools/docs/support_matrix:__pkg__",
     ],
-    deps = [
+    deps = all_crate_deps(
+        normal = True,
+        normal_dev = True,
+    ) + [
         "//cli/atomic_fs:dx_atomic_fs",
         "//cli/depcheck:depcheck_lib",
         "//cli/digest:dx_digest",
@@ -285,13 +282,6 @@ rust_test(
         "//patches:dx_user_patches",
         "//tools/bazelrc:dx_preset",
         "//tools/testing:dx_testing",
-        "@dx_crates//globset",
-        "@dx_crates//notify",
-        "@dx_crates//notify-debouncer-mini",
-        "@dx_crates//semver",
-        "@dx_crates//serde_json",
-        "@dx_crates//thiserror",
-        "@dx_crates//toml",
     ],
 )
 

@@ -384,9 +384,15 @@ nested_bazel_test(
     ],
 )
 
-sha256_test(name = "prebuilt_runtimes_sha256_test")
+sha256_test(
+    name = "prebuilt_runtimes_sha256_test",
+    size = "small",
+)
 
-key_test(name = "prebuilt_runtimes_key_test")
+key_test(
+    name = "prebuilt_runtimes_key_test",
+    size = "small",
+)
 
 test_suite(
     name = "prebuilt_runtimes_test",

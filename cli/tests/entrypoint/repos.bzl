@@ -2,6 +2,8 @@
 
 load("//cli/prebuilt:pins.bzl", "DX_VERSION")
 
+visibility("private")
+
 _BUILD_BAZEL = '''genrule(
     name = "consumer_dx_probe",
     srcs = [

@@ -1,6 +1,6 @@
 use super::test_reports_shared_tests::{MINIMAL_LCOV, MINIMAL_TEST_XML};
 use super::test_support::{
-    Harness, event, events_of_kind, json_events, stderr_diagnostics, test_result_line,
+    Harness, event, events_of_kind, json_events, next_steps, stderr_diagnostics, test_result_line,
     write_bep_artifact,
 };
 use std::fs;
@@ -46,6 +46,7 @@ fn coverage_fails_when_only_collectorless_tests_ran() {
         err.contains("dx: no_coverage_collector: no coverage collector for //z:t"),
         "{err}"
     );
+    assert_eq!(next_steps(&err).len(), 1, "{err}");
     assert!(!err.contains("incomplete_results"), "{err}");
 }
 

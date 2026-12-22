@@ -1,19 +1,7 @@
 # Lua
 
 This directory helps you build, run and test Lua code with rules_dx.
-
-Load its rules in a `BUILD.bazel` file, the file that declares what Bazel
-builds, from `@rules_dx//lua:defs.bzl`.
-`extensions.bzl` holds the module extension: the part you call from
-`MODULE.bazel` to set up toolchains and dependencies.
-The tests live in `tests/`. The [Lua page](https://devhusdk.github.io/rules_dx/docs/languages/lua.html) shows
-setup, every rule and the tools dx runs.
-
-Run the Lua tests from a rules_dx checkout:
-
-```sh
-dx test //lua/...
-```
+The [Lua page](https://devhusdk.github.io/rules_dx/docs/languages/lua.html) shows setup, every rule and the tools dx runs.
 
 ## Dependencies
 
@@ -185,7 +173,7 @@ format = ["+stylua"]
 ```
 
 The [config reference](../docs/cli/commands/config.md#dxtoml) covers
-`dx.toml`. Bind each tool's config with the rule of the same name from
+`dx.toml`. Bind a tool's config with `dx_tool_config` from
 `@rules_dx//core:defs.bzl`.
 
 ### Format with StyLua
@@ -195,14 +183,13 @@ Bind a `dx_tool_config(tool = "stylua")` to set indent width or quote style.
 
 ### Lint with selene
 
-rules_dx builds `selene` 0.32.0 from source with the Lua 5.2 to 5.5 parsers.
-The default config uses `std = "lua53+lua54"`. Bind a `dx_tool_config(tool = "selene")` to
-change lints or the standard library. selene has no autofix.
+selene parses Lua 5.2 to 5.5. The default config uses `std = "lua53+lua54"`.
+Bind a `dx_tool_config(tool = "selene")` to change lints or the standard
+library. selene has no autofix.
 
 ### Type check with LuaLS
 
-`luals` runs `lua-language-server --check`, pinned to 3.19.2. It runs on
-Linux x86_64 only.
+`luals` runs `lua-language-server --check`.
 
 - Modules of `deps` are staged as a library and never reported. Only the
   target's own sources are.
@@ -216,18 +203,16 @@ Linux x86_64 only.
 ## Coverage
 
 Lua tests write LCOV under `bazel coverage` and `dx coverage` through
-luacov. rules_dx brings luacov 0.17.0 and luacov-reporter-lcov 0.2 and adds
-them to a `lua_test` only under coverage, so `bazel test` never fetches
-them. Each record names a file by its path from the repository root.
+luacov, which rules_dx brings. Each record names a file by its path from the
+repository root.
 
 Tag a test `no-coverage` to skip it.
 
 ## API docs
 
 `dx docs` documents a `lua_library` with `lua_doc_shard(name, lib, package)`
-from `@rules_dx//core:defs.bzl`. It runs the pinned LDoc 1.5.0 on
-the pinned Lua over the library's own sources and writes a DocIr shard.
-Nothing needs to be installed.
+from `@rules_dx//core:defs.bzl`. It runs LDoc over the library's own
+sources. Nothing needs to be installed.
 
 Document modules with `@module` and functions with LDoc tags. Local
 functions are left out.

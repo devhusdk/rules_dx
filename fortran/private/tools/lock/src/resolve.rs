@@ -57,16 +57,6 @@ impl<'download> Fpm<'download> {
             manifest: spec.manifest.first().cloned().unwrap_or_default(),
         }
     }
-
-    #[inline]
-    #[must_use]
-    pub fn spec(hub: &dx_families::Hub) -> Spec {
-        Spec {
-            ecosystem: hub.ecosystem.clone(),
-            manifest: vec![hub.manifest.clone()],
-            state: hub.state.iter().cloned().collect(),
-        }
-    }
 }
 
 impl fmt::Debug for Fpm<'_> {
@@ -124,11 +114,6 @@ impl Resolver for Fpm<'_> {
             groups: BTreeMap::new(),
             packages: packages.into_values().collect(),
         })
-    }
-
-    #[inline]
-    fn sources(&self) -> Vec<String> {
-        Vec::new()
     }
 }
 
@@ -255,7 +240,7 @@ pub fn run_process(args: &[String]) -> i32 {
     let Some(hub) = dx_families::hub("fpm") else {
         return dx_lock::missing_hub("fpm");
     };
-    let spec = Fpm::spec(hub);
+    let spec = Spec::from(hub);
     let github = HttpFetch::new();
     dx_lock::run_process(&spec, &Fpm::new(&spec, &github), args)
 }

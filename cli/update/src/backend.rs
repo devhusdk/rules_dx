@@ -20,6 +20,7 @@ use dx_adopt::dependency_sets::NpmBackend;
 use dx_adopt::dependency_sets::{self, Ecosystem, ResolvedSet, Selection};
 use dx_adopt::lock_hubs;
 use dx_error::DxError;
+use dx_error::code::ErrorCode;
 use dx_path::host::Os;
 use dx_process::rc;
 use dx_process::root_lock;
@@ -251,12 +252,12 @@ impl BackendError {
     pub const fn code(&self) -> &'static str {
         match *self {
             Self::Unsupported { .. } => "unsupported",
-            Self::OfflineRequired { .. } => "offline_required",
-            Self::FrozenLocked { .. } => "frozen_locked",
-            Self::NonUtf8Path { .. } => "invalid_path",
-            Self::BackendUnavailable { .. } => "backend_unavailable",
-            Self::NoCacheDir { .. } => "no_cache_dir",
-            Self::Hubs { .. } => "setup_hubs",
+            Self::OfflineRequired { .. } => ErrorCode::OfflineRequired.name(),
+            Self::FrozenLocked { .. } => ErrorCode::FrozenLocked.name(),
+            Self::NonUtf8Path { .. } => ErrorCode::InvalidPath.name(),
+            Self::BackendUnavailable { .. } => ErrorCode::BackendUnavailable.name(),
+            Self::NoCacheDir { .. } => ErrorCode::NoCacheDir.name(),
+            Self::Hubs { .. } => ErrorCode::SetupHubs.name(),
         }
     }
 

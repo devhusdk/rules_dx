@@ -3,9 +3,11 @@ use std::fs;
 use std::io::Error;
 use std::path::{Path, PathBuf};
 
+use dx_error::tool::{Failure, Outcome, reject, usage};
+
 use crate::signing::value;
-use crate::util::{Failure, Outcome, reject, unzip, usage};
-use crate::xcode::{CODESIGN, Tools, components};
+use crate::util::{in_work_dir, unzip};
+use crate::xcode::{CODESIGN, Tools, components, newest};
 
 pub const PREFIX: &str = "apple_macos_app";
 
@@ -178,16 +180,6 @@ pub fn parse_loads(text: &str) -> Loads {
         }
     }
     found
-}
-
-fn newest(versions: &[String]) -> &str {
-    versions.iter().fold("", |best, version| {
-        if best.is_empty() || components(version) > components(best) {
-            version
-        } else {
-            best
-        }
-    })
 }
 
 fn quote(text: &str) -> String {
@@ -421,15 +413,5 @@ fn verify(tools: &Tools<'_>, args: &[String], scratch: &Path) -> Result<(), Fail
 
 #[inline]
 pub fn run(tools: &Tools<'_>, args: &[String]) -> Outcome {
-    let identity = args.first().map_or("", String::as_str);
-    let scratch = PathBuf::from(format!("{identity}.scratch"));
-    dx_atomic_fs::discard_dir(&scratch);
-    let result = verify(tools, args, &scratch);
-    dx_atomic_fs::discard_dir(&scratch);
-    if result.is_err()
-        && let Some(out) = args.get(1)
-    {
-        dx_atomic_fs::discard_file(out);
-    }
-    result.map(|()| 0)
+    in_work_dir(args, |scratch| verify(tools, args, scratch))
 }

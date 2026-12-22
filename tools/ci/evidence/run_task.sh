@@ -1,0 +1,56 @@
+#!/usr/bin/env bash
+set -eo pipefail
+evidence="${RUNNER_TEMP:?}/evidence"
+bep="${RUNNER_TEMP}/bep"
+relocated_base="${RUNNER_TEMP}/relocated-base"
+mkdir -p "${evidence}" "${bep}"
+read -ra patterns <<< "${DX_SCOPE:?}"
+read -ra flags <<< "${DX_FLAGS-}"
+startup=()
+profile=("--profile=${evidence}/profile.gz" --noslim_profile --experimental_profile_include_target_label --experimental_profile_include_primary_output)
+common=(--noshow_progress --skip_incompatible_explicit_targets)
+downloads=(--remote_download_outputs=minimal "--remote_download_regex=.*/testlogs/.*")
+stateless=(--notrack_incremental_state --nokeep_state_after_build)
+
+build_or_test() {
+  local name=$1 exec_log=$2
+  local tests=()
+  if [[ ${DX_TASK:?} == test ]]; then
+    tests=(--keep_going "--build_event_binary_file=${bep}/${name}.bin" --nobuild_event_binary_file_path_conversion --nozip_undeclared_test_outputs "--test_timeout=${DX_TEST_TIMEOUT:?}")
+  fi
+  bazel "${startup[@]}" "${DX_TASK}" "${common[@]}" "${tests[@]}" "${profile[@]}" "${downloads[@]}" "${stateless[@]}" ${exec_log:+"--execution_log_compact_file=${evidence}/${exec_log}"} "${patterns[@]}" "${flags[@]}" 2>&1 | tee "${evidence}/${name}.log"
+}
+
+case "${DX_TASK:?}" in
+  build_scripts)
+    exec bash "${BASH_SOURCE[0]%/*}/build_scripts.sh"
+    ;;
+  check)
+    export BAZEL_CONFIG="${BAZEL_CONFIG-} ${flags[*]}"
+    export DX_PROFILE_DIR="${evidence}/dx-profiles"
+    export SCOPE="--output=json ${patterns[*]}"
+    tools/ci/disk_watch.sh tools/ci/check.sh 2>&1 | tee "${evidence}/evidence.log"
+    ;;
+  coverage)
+    export DX_PROFILE_DIR="${evidence}/dx-profiles"
+    bazel run --noshow_progress "${profile[@]}" //cli/cli:dx -- coverage "${patterns[@]}" ${flags[@]:+-- "${flags[@]}"} 2>&1 | tee "${evidence}/evidence.log"
+    ;;
+  *)
+    if [[ ${DX_RELOCATE-} != true ]]; then
+      build_or_test evidence ""
+      exit 0
+    fi
+    build_or_test evidence first.exec.log
+    if [[ ${DX_TASK} == build ]]; then
+      bazel shutdown
+      bazel test --noshow_progress //tools/testing:action_replay_tests 2>&1 | tee "${evidence}/replay.log"
+    fi
+    rm -rf "${relocated_base}"
+    startup=("--output_base=${relocated_base}")
+    profile=()
+    stateless=()
+    build_or_test relocated relocated.exec.log
+    bazel "${startup[@]}" shutdown
+    bazel run --noshow_progress //tools/testing:determinism_check -- relocated "${evidence}/first.exec.log" "${evidence}/relocated.exec.log" 2>&1 | tee "${evidence}/relocation.txt"
+    ;;
+esac

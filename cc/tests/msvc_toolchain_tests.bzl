@@ -8,6 +8,8 @@ load("//cc/private/toolchain/msvc:layout.bzl", "msvc_layout")
 load("//cc/private/toolchain/msvc:subject.bzl", "msvc_toolchain_subject")
 load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
 
+visibility("private")
+
 _ROOT = "cc\\tests\\fixtures\\msvc_layout\\"
 _VC = "sysroot\\Contents\\VC\\Tools\\MSVC\\14.44.35207\\"
 _SDK = "sysroot\\base\\c\\"
@@ -40,11 +42,6 @@ def _expected(label, cpu, target_system, machine, tool_dir, bin_dirs, lib_arch):
         "field tool.cpp_compile=" + tool + "/cl.exe",
         "field tool.dll_link=" + tool + "/link.exe",
         "field tool.exe_link=" + tool + "/link.exe",
-        "aspect_field aspect_seen=True",
-        "aspect_field field_count=21",
-        "aspect_field has_subject=True",
-        "aspect_field subject_label=//cc/tests:" + label,
-        "aspect_field transitive_count=0",
     ])
 
 _VC_BIN = _VC + "bin\\"

@@ -160,30 +160,15 @@ pub fn query_wildcards_and_named(resolved: &ResolvedScope) -> (Option<String>, O
 #[must_use]
 #[inline]
 pub fn test_support_query(resolved: &ResolvedScope) -> Option<String> {
-    let (patterns, labels): (Vec<String>, Vec<String>) = resolved
-        .targets
-        .iter()
-        .filter(|target| !resolved.kept.contains(target))
-        .cloned()
-        .partition(|target| is_pattern(target));
-    if patterns.is_empty() {
-        return None;
-    }
-    let mut scope = format!("set({})", quote_set(&patterns));
-    if !resolved.excluded.is_empty() {
-        scope = format!("({scope} except set({}))", quote_set(&resolved.excluded));
-    }
-    let mut expression = format!(
-        "let s = {scope} in ((attr(testonly, 1, $s) except tests($s)) except kind(\"^test_suite rule$\", $s))"
+    let (wildcards, named) = query_wildcards_and_named(resolved);
+    let support = format!(
+        "let s = {} in ((attr(testonly, 1, $s) except tests($s)) except kind(\"^test_suite rule$\", $s))",
+        wildcards?
     );
-    let named: Vec<String> = labels
-        .into_iter()
-        .chain(resolved.kept.iter().cloned())
-        .collect();
-    if !named.is_empty() {
-        expression = format!("({expression} except set({}))", quote_set(&named));
-    }
-    Some(expression)
+    Some(match named {
+        Some(set) => format!("({support} except {set})"),
+        None => support,
+    })
 }
 
 #[cfg(test)]

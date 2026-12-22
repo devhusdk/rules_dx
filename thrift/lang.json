@@ -19,17 +19,8 @@
   "pins": [
     "pins.json"
   ],
-  "entry_points": [
-    "thrift_library",
-    "thrift_cc_library",
-    "thrift_java_library",
-    "thrift_rust_library"
-  ],
   "quality": {
-    "bzl": "core/quality:families/generation.bzl",
-    "classes": [
-      "thrift"
-    ],
+    "bzl": "core/quality:families/thrift.bzl",
     "defaults": {
       "audit": [],
       "format": [],
@@ -42,13 +33,9 @@
     "file_extensions": [
       ".thrift"
     ],
-    "aspects": {
-      "lint": [
-        "real_thrift_lint_aspect"
-      ],
-      "typecheck": [
-        "real_thrift_typecheck_aspect"
-      ]
-    }
+    "capabilities": [
+      "lint",
+      "typecheck"
+    ]
   }
 }

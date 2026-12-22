@@ -3,6 +3,8 @@
 load("//core/quality:sources.bzl", "language_helper_admits")
 load("//tools/docs/jvm:shard.bzl", "JAVA_TOOLCHAIN", "KOTLIN_TOOLCHAIN", "jvm_docs_aspect_result")
 
+visibility(["//core/quality/testdata"])
+
 def _real_kotlin_docs_aspect_impl(target, ctx):
     if ctx.toolchains[KOTLIN_TOOLCHAIN] == None:
         return []

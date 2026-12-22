@@ -331,6 +331,28 @@ build_test(
     ],
 )
 
+test_suite(
+    name = "fixture_tests",
+    testonly = True,
+    tests = [
+        "//rust/tests/fixtures/cc_optout:cc_optout_build_script_exec_test",
+        "//rust/tests/fixtures/cc_optout:cc_optout_build_script_path_mapping_test",
+        "//rust/tests/fixtures/cc_optout:cc_optout_test",
+        "//rust/tests/fixtures/consumer_std:consumer_std_output_test",
+        "//rust/tests/fixtures/consumer_std:consumer_std_test",
+        "//rust/tests/fixtures/consumer_wasi:acquisition",
+        "//rust/tests/fixtures/consumer_wasi:consumer_wasi_lib_test",
+        "//rust/tests/fixtures/consumer_wasi:consumer_wasi_module_coverage_options_test",
+        "//rust/tests/fixtures/consumer_wasi:consumer_wasi_run_test",
+        "//rust/tests/fixtures/consumer_wasi:guest_test",
+        "//rust/tests/fixtures/cxx_identity:bridge_test",
+        "//rust/tests/fixtures/cxx_identity:cxx_identity_test",
+        "//rust/tests/fixtures/wasi_guest:compile_failures_test",
+        "//rust/tests/fixtures/wasi_guest:wasi_guest_analysis_test",
+        "//rust/tests/fixtures/wasi_guest:wasi_guest_test",
+    ],
+)
+
 module_srcs(name = "module_srcs")
 
 rust_test(

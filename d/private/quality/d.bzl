@@ -8,17 +8,14 @@ visibility(["//core/quality/testdata", "//d/tests", "//tools/testing/conformance
 TOOLS = {
     "dscanner": {
         "config": real_config_flag("//config:config_dscanner"),
-        "engine": "split",
         "kind": "file",
         "resources": "tiny",
         "shard": "d",
     },
     "ldc": {
-        "engine": "split",
         "kind": "upstream",
         "resources": "heavy",
         "shard": "d",
-        "split_typecheck": True,
     },
 }
 

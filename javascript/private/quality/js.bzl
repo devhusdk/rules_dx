@@ -9,7 +9,6 @@ visibility(["//avro/tests/conformance", "//core/quality/testdata", "//php/tests/
 TOOLS = {
     "eslint": {
         "config": real_config_flag("//config:config_eslint"),
-        "engine": "split",
         "env": [["JS_BINARY__NO_CD_BINDIR", "1"]],
         "extra": "files",
         "kind": "executable",
@@ -18,7 +17,6 @@ TOOLS = {
     },
     "gplint": {
         "config": real_config_flag("//config:config_gplint"),
-        "engine": "split",
         "env": [["JS_BINARY__NO_CD_BINDIR", "1"]],
         "extra": "files",
         "kind": "executable",
@@ -27,17 +25,14 @@ TOOLS = {
     },
     "graphql_eslint": {
         "config": real_config_flag("//config:config_graphql_eslint"),
-        "engine": "split",
         "env": [["JS_BINARY__NO_CD_BINDIR", "1"]],
         "extra": "files",
         "kind": "executable",
         "resources": "heavy",
         "shard": "graphql_eslint",
-        "split_typecheck": True,
     },
     "prettier": {
         "config": real_config_flag("//config:config_prettier"),
-        "engine": "split",
         "env": [["JS_BINARY__NO_CD_BINDIR", "1"]],
         "extra": "files",
         "kind": "executable",
@@ -46,7 +41,6 @@ TOOLS = {
     },
     "redocly": {
         "config": real_config_flag("//config:config_redocly"),
-        "engine": "split",
         "env": [["JS_BINARY__NO_CD_BINDIR", "1"]],
         "extra": "files",
         "kind": "executable",
@@ -55,7 +49,6 @@ TOOLS = {
     },
     "remark": {
         "config": real_config_flag("//config:config_remark"),
-        "engine": "split",
         "env": [["JS_BINARY__NO_CD_BINDIR", "1"]],
         "extra": "files",
         "kind": "executable",
@@ -64,7 +57,6 @@ TOOLS = {
     },
     "stylelint": {
         "config": real_config_flag("//config:config_stylelint"),
-        "engine": "split",
         "env": [["JS_BINARY__NO_CD_BINDIR", "1"]],
         "extra": "files",
         "kind": "executable",
@@ -72,11 +64,9 @@ TOOLS = {
         "shard": "stylelint",
     },
     "tsc": {
-        "engine": "split",
         "kind": "upstream",
         "resources": "heavy",
         "shard": "js",
-        "split_typecheck": True,
     },
 }
 

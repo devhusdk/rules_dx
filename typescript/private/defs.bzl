@@ -300,11 +300,20 @@ def typescript_config(name, **kwargs):
     """Declares a tsconfig.json target over ts_config; takes the same attributes and provides TsConfigInfo."""
     _ts_config(name = name, **kwargs)
 
+_TS_PROJECT_ATTR = {
+    "ts_project": attr.label(
+        doc = "The private ts_project that compiles srcs; type checking and typed linting read it.",
+        mandatory = True,
+        providers = [_TsConfigInfo],
+    ),
+}
+
 _typescript_binary_forward = dx_executable_forward_rule(
     _TYPESCRIPT,
     "executable",
     dx_forward_spec(
         upstream_providers = [[DefaultInfo]],
+        extra_attrs = _TS_PROJECT_ATTR,
     ),
 )
 
@@ -371,11 +380,12 @@ def typescript_binary(name, *, srcs = None, main = None, deps = None, data = Non
         name = name,
         upstream = name + "_upstream",
         srcs = srcs,
+        ts_project = name + "_ts",
         visibility = visibility,
         **typescript_binary_forward_kwargs(data, kwargs)
     )
 
-_typescript_test = node_test_forward_rule("typescript_*", _DX_TS_SOURCE_EXTS, _DX_TS_SOURCE_SPECS)
+_typescript_test = node_test_forward_rule("typescript_*", _DX_TS_SOURCE_EXTS, _DX_TS_SOURCE_SPECS, _TS_PROJECT_ATTR)
 
 def typescript_test_rejection(runner, node_modules, main, kwargs):
     """Returns the rejection for bad typescript_test arguments, or None."""
@@ -440,7 +450,7 @@ def typescript_test(name, *, srcs = None, main = None, runner = "jest", node_mod
         upstream = _jest_test
         upstream_kwargs = node_jest_upstream_attrs(node_modules, kwargs, native.package_relative_label(package_json) if package_json else None)
     a = node_test_wrap_args(name, srcs, [":" + name + "_ts"] + list(deps or []) + list(data or []), package_json, upstream_kwargs, env_inherit, kwargs)
-    dx_wrap_test(name, upstream, _typescript_test, None, visibility = visibility, quality_srcs = srcs, upstream_kwargs = a.upstream_kwargs, extra_forward_kwargs = a.extra_forward_kwargs, **a.kwargs)
+    dx_wrap_test(name, upstream, _typescript_test, None, visibility = visibility, quality_srcs = srcs, upstream_kwargs = a.upstream_kwargs, extra_forward_kwargs = a.extra_forward_kwargs | {"ts_project": name + "_ts"}, **a.kwargs)
 
 def typescript_entry_rejection(rule, main):
     """Returns the rejection for a bench or fuzz entry that is not a .ts, .mts or .cts file of the package, or None."""

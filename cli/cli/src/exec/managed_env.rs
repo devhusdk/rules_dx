@@ -2,12 +2,9 @@ use super::managed_staging::ensure_generation_dir;
 use alloc::collections::BTreeMap;
 use dx_atomic_fs::lease::SharedLease;
 use dx_exec_core::common::{ExecError, collect_targets};
+use dx_setup::{ENV_ARTIFACTS_DIR, ENV_VALUES_FILE};
 use std::fs;
 use std::path::Path;
-
-pub(crate) const ENV_ARTIFACTS_DIR: &str = "artifacts";
-
-pub(crate) const ENV_VALUES_FILE: &str = "values.json";
 
 pub(crate) type ManagedEnvCollection = (Vec<dx_bep::TargetOutput>, dx_env_plan::CollectedPlan);
 
@@ -290,14 +287,10 @@ mod tests {
             .join(ENVIRONMENTS_DIR_NAME)
             .join(id.as_str());
         set_mode(&dir.join("artifacts"), 0o555);
+        dx_test_scratch::obey_permissions();
         let replaced = stage_env_generation(&workspace, &id, &[env_entry("k", "v", &second)]);
         let linked = stage_env_generation(&workspace, &id, &[env_entry("fresh", "v", &second)]);
         set_mode(&dir.join("artifacts"), 0o755);
-        if dx_test_scratch::running_as_root() {
-            drop(replaced.expect("root replaces"));
-            drop(linked.expect("root links"));
-            return;
-        }
         let message = replaced.expect_err("cannot replace").to_string();
         assert!(message.contains("cannot replace"), "{message}");
         let message_2 = linked.expect_err("cannot link").to_string();

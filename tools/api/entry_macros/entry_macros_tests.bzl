@@ -1,6 +1,6 @@
 """Checks where the public macros of every language put min_os and platforms."""
 
-load("//android:defs.bzl", "android_java_library", "android_kotlin_library")
+load("//android:defs.bzl", "android_resources")
 load("//appimage:defs.bzl", "appimage_package")
 load("//apple:defs.bzl", "apple_ios_app_test")
 load("//astro:defs.bzl", "astro_build", "astro_doc_shard", "astro_library", "astro_test")
@@ -66,8 +66,7 @@ def _refuses(macro, **kwargs):
     return struct(kwargs = kwargs, macro = macro, takes = False)
 
 ENTRY_MACROS = {
-    "android_java_library": _refuses(android_java_library, srcs = ["A.java"], custom_package = "a"),
-    "android_kotlin_library": _refuses(android_kotlin_library, srcs = ["A.kt"], custom_package = "a"),
+    "android_resources": _refuses(android_resources, custom_package = "a", manifest = "AndroidManifest.xml", resource_files = ["res/values/a.xml"]),
     "appimage_package": _refuses(appimage_package, app_name = "a", binary = ":a", desktop = "a.desktop", icon = "a.svg", notice = ["NOTICE.txt"], version = "1.0"),
     "apple_ios_app_test": _refuses(apple_ios_app_test, app = ":a", deployment = "17.0", device_type = "iPhone 16", os_version = "18.5", deps = [":a_tests"]),
     "astro_build": _refuses(astro_build, srcs = ["a.astro"], config = "a.config.mjs", node_modules = "//:node_modules"),

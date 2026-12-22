@@ -1,5 +1,6 @@
 use dx_bep::{EventGap, EventLedger, for_each_event};
-use dx_exec_core::common::{CODE_TARGETS_SKIPPED, emit_built};
+use dx_error::notice::NoticeCode;
+use dx_exec_core::common::emit_built;
 use dx_output::{NoticeEvent, OutputMode, notice_event};
 use dx_platform_names::PLATFORM_LABEL_PREFIXES;
 use dx_platforms::UNSUPPORTED_HOSTS;
@@ -124,7 +125,7 @@ pub fn skipped_notice(
     );
     match output {
         OutputMode::Json => {
-            let mut notice = NoticeEvent::info(CODE_TARGETS_SKIPPED, message);
+            let mut notice = NoticeEvent::info(NoticeCode::TargetsSkipped, message);
             notice.labels = Some(labels);
             emit_built(out, notice_event(&notice))?;
         }

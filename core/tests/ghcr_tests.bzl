@@ -3,6 +3,8 @@
 load("//core:ghcr.bzl", "ghcr_headers")
 load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
 
+visibility("private")
+
 def _fake_rctx(token_json):
     calls = []
     files = {}

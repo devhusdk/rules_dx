@@ -6,6 +6,8 @@ load("//php/private/toolchain:php.bzl", _PHP_EXEC_TOOLCHAIN = "EXEC_TOOLCHAIN_TY
 load("//tools/docs/ir:shard.bzl", "DocsShardInfo", "docs_shard_groups")
 load("//tools/docs/php:defs.bzl", "php_shard_action")
 
+visibility(["//core/quality/testdata"])
+
 def _php_docs_shard(target, ctx):
     if _PhpInfo not in target or DocsShardInfo in target:
         return None

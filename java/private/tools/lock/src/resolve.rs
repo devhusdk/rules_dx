@@ -254,8 +254,7 @@ pub fn run_process(args: &[String]) -> i32 {
         }
     };
     let Some(hub) = dx_families::hub("maven") else {
-        writeln!(io::stderr().lock(), "maven has no registry entry").unwrap_or_default();
-        return 2;
+        return dx_lock::missing_hub("maven");
     };
     let request = Request {
         check: parsed.check,

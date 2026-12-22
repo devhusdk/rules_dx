@@ -4,6 +4,8 @@ load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("//core/testing:defs.bzl", "target_test")
 load("//php/private:providers.bzl", "PhpTestInfo")
 
+visibility(["//php/tests/fixtures/runfiles"])
+
 _COVERAGE = {"//command_line_option:collect_code_coverage": True}
 
 def _runfile_paths(env):

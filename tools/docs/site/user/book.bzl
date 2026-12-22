@@ -3,6 +3,8 @@
 load("//tools/docs/languages:pages.bzl", "LANGUAGE_TITLES")
 load(":render.bzl", "mdbook_index", "mdbook_page", "mdbook_section")
 
+visibility(["//docs", "//examples"])
+
 BOOK_TITLE = "rules_dx"
 
 BOOK_INTRO = (

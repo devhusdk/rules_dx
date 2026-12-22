@@ -45,9 +45,10 @@ static USAGE_COMMAND: OnceLock<Command> = OnceLock::new();
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Failure {
     pub code: String,
-    pub excerpt: Option<Excerpt>,
+    pub excerpt: Option<Box<Excerpt>>,
     pub exit: i32,
     pub message: String,
+    pub next: Option<String>,
     pub phase: Option<&'static str>,
     pub status: Option<i32>,
     pub usage: bool,
@@ -69,6 +70,7 @@ impl Failure {
             exit,
             status: None,
             excerpt: None,
+            next: None,
             phase: None,
             usage: true,
         }
@@ -158,7 +160,7 @@ impl Failure {
                 ..
             } => {
                 failure.status = *status;
-                failure.excerpt.clone_from(excerpt);
+                failure.excerpt = excerpt.clone().map(Box::new);
             }
             ResolveError::QueryFailed {
                 failure:
@@ -168,7 +170,7 @@ impl Failure {
                 ..
             } => {
                 failure.status = Some(*status);
-                failure.excerpt.clone_from(excerpt);
+                failure.excerpt = excerpt.clone().map(Box::new);
             }
             ResolveError::EmptyScope
             | ResolveError::RelativeLabel { .. }
@@ -195,12 +197,14 @@ impl Failure {
     }
 
     fn shows_usage(&self) -> bool {
-        self.usage
-            && matches!(
-                ErrorCode::parse(&self.code),
-                Some(ErrorCode::InvalidArguments | ErrorCode::CompletionFailed)
-            )
-            && self.exit == pre_exec_code()
+        self.usage && self.code == CODE_INVALID_ARGUMENTS && self.exit == pre_exec_code()
+    }
+
+    #[inline]
+    #[must_use]
+    pub fn with_next(mut self, next: String) -> Self {
+        self.next = Some(next);
+        self
     }
 
     #[inline]
@@ -211,22 +215,34 @@ impl Failure {
     }
 }
 
+fn code_hint(code: &str) -> Option<String> {
+    bazel_hint::recorded()
+        .filter(|hint| hint.code == code)
+        .map(|hint| hint.next)
+        .or_else(|| guidance::next_action(code).map(str::to_owned))
+}
+
+pub(crate) fn code_step(code: &str) -> Option<String> {
+    code_hint(code).map(|hint| plain_step(&hint).to_owned())
+}
+
+pub(crate) fn plain_step(hint: &str) -> &str {
+    hint.strip_prefix("next: ").unwrap_or(hint)
+}
+
 fn next_hint(failure: &Failure) -> Option<String> {
     if failure.code == CODE_INVALID_ARGUMENTS {
         return None;
     }
-    bazel_hint::recorded()
-        .filter(|hint| hint.code == failure.code)
-        .map(|hint| hint.next)
-        .or_else(|| guidance::next_action(&failure.code).map(str::to_owned))
+    failure
+        .next
+        .as_ref()
+        .map(|next| format!("next: {next}"))
+        .or_else(|| code_hint(&failure.code))
 }
 
 fn next_step(failure: &Failure) -> Option<String> {
-    if failure.shows_usage() {
-        return None;
-    }
-    let hint = next_hint(failure)?;
-    Some(hint.strip_prefix("next: ").unwrap_or(&hint).to_owned())
+    next_hint(failure).map(|hint| plain_step(&hint).to_owned())
 }
 
 #[inline]
@@ -236,7 +252,7 @@ pub fn error_event_of(failure: &Failure) -> Result<serde_json::Value, i32> {
     let facts = FailureFacts {
         cause: cause.name(),
         status: failure.status,
-        excerpt: failure.excerpt.as_ref(),
+        excerpt: failure.excerpt.as_deref(),
         next: next.as_deref(),
     };
     failure_event(&failure.code, &failure.message, failure.phase, &facts)
@@ -357,7 +373,7 @@ pub fn report_failure(
     if let Some(signo) = interrupted() {
         return cancel(output, out, err, signo);
     }
-    if failure.shows_usage() || failure.code == CODE_INVALID_ARGUMENTS {
+    if failure.code == CODE_INVALID_ARGUMENTS {
         dx_output::write_stderr(err, format_args!("dx: {}\n", failure.message));
     } else {
         dx_output::write_stderr(
@@ -384,6 +400,23 @@ pub fn report_failure(
         return exit;
     }
     failure.exit
+}
+
+#[inline]
+pub fn report_next(err: &mut dyn Write, code: &str) {
+    if let Some(next) = guidance::next_action(code) {
+        dx_output::write_stderr(err, format_args!("{next}\n"));
+    }
+}
+
+#[inline]
+pub fn report_problems(err: &mut dyn Write, code: ErrorCode, problems: &[String]) {
+    for problem in problems {
+        dx_output::write_stderr(err, format_args!("dx: {}: {problem}\n", code.name()));
+    }
+    if !problems.is_empty() {
+        report_next(err, code.name());
+    }
 }
 
 #[cfg(test)]
@@ -578,7 +611,7 @@ mod tests {
         }));
         assert_eq!(failure.code, "query_failed");
         assert_eq!(failure.status, Some(7i32));
-        assert_eq!(failure.excerpt, Some(excerpt));
+        assert_eq!(failure.excerpt.as_deref(), Some(&excerpt));
         assert_eq!(failure.exit, pre_exec_code());
         let launch = Failure::resolve(&query_error(QueryFailure::Launch {
             detail: "not found".to_owned(),
@@ -719,10 +752,10 @@ mod tests {
     #[test]
     fn a_truncated_excerpt_is_marked_on_stderr() {
         let mut failure = Failure::new("query_failed", "query failed", pre_exec_code());
-        failure.excerpt = Some(Excerpt {
+        failure.excerpt = Some(Box::new(Excerpt {
             text: "ERROR: tail".to_owned(),
             truncated: true,
-        });
+        }));
         let mut err = Vec::new();
         let _unused2 = report_failure(
             OutputMode::Text { quiet: true },

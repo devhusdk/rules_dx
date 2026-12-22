@@ -1,5 +1,7 @@
 """Snapshots of the BUILD, .bzl and config files of the root module that tests read."""
 
+visibility(["@dx_test_tags_sources//..."])
+
 def _json(ctx, out, inputs, tool):
     args = ctx.actions.args()
     args.add(out)

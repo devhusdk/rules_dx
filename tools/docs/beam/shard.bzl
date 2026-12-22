@@ -2,7 +2,7 @@
 
 load("//core/coreutils:defs.bzl", "coreutils")
 load("//erlang/private:providers.bzl", "ErlangAppInfo")
-load("//tools/docs/ir:shard.bzl", "extract_shard_action", "srcs_manifest")
+load("//tools/docs/ir:shard.bzl", "extract_shard_action", "scratch_path", "srcs_manifest")
 
 visibility(["//tools/docs/elixir", "//tools/docs/erlang"])
 
@@ -31,15 +31,11 @@ def beam_shard_action(ctx, language, srcs, dep_beams, package, stem, runner, ext
     applets = coreutils(ctx)
     args = ctx.actions.args()
     inputs = srcs + dep_beams + [manifest]
-    outputs = [json]
-    scratch = None
     if language == "elixir":
-        scratch = ctx.actions.declare_directory(stem + ".beam_scratch")
-        outputs.append(scratch)
         for f in dep_beams:
             args.add("--pa", f.path if f.is_directory else f.dirname)
         args.add("--srcs", manifest)
-        args.add("--scratch", scratch.path + "/beams")
+        args.add("--scratch", scratch_path(json, stem, ".beam_scratch"))
         args.add("--out", json)
     else:
         inputs.append(driver)
@@ -50,7 +46,7 @@ def beam_shard_action(ctx, language, srcs, dep_beams, package, stem, runner, ext
         executable = runner,
         arguments = [args],
         inputs = depset(inputs, transitive = [applets.files]),
-        outputs = outputs,
+        outputs = [json],
         env = {"LANG": "C.UTF-8", "LC_ALL": "C.UTF-8", "PATH": applets.path},
         mnemonic = "DxDocs" + language.capitalize(),
         progress_message = "Reading " + language.capitalize() + " API docs for %{label}",
@@ -58,4 +54,4 @@ def beam_shard_action(ctx, language, srcs, dep_beams, package, stem, runner, ext
         toolchain = None,
     )
     shard = extract_shard_action(ctx, extract_tool, stem, "beam_extract", language.capitalize(), [("--json", json), ("--package", package)], [json])
-    return struct(shard = shard, json = json, manifest = manifest, scratch = scratch)
+    return struct(shard = shard, json = json, manifest = manifest)

@@ -91,7 +91,7 @@ def swift_test_coverage_test(name, target_under_test, **kwargs):
         size = "small",
         target_under_test = target_under_test,
         tools_from = on_os("", linux = "dx_swift", macos = "_macos", windows = "dx_swift_windows"),
-        **kwargs
+        **kwargs,
     )
 
 def _warnings_impl(ctx):

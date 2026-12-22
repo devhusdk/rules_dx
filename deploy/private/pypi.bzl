@@ -128,7 +128,7 @@ def pypi_deploy(name, wheel, sdist = None, registry_url = PYPI_DEFAULT_REGISTRY_
         registry_url = registry_url,
         sdist = sdist,
         wheel = wheel,
-        **attrs
+        **attrs,
     )
 
     tool_deployment(name, [wheel] + ([sdist] if sdist else []), build_mode, sbom, size_budget, attrs)

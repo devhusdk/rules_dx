@@ -107,7 +107,7 @@ def octopus_deploy(name, srcs, project, package = "", channel = "Default", versi
         srcs = srcs,
         space = space,
         version = version,
-        **attrs
+        **attrs,
     )
 
     tool_deployment(name, [srcs], build_mode, sbom, size_budget, attrs)

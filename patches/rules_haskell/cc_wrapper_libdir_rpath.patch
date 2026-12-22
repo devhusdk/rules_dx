@@ -1,0 +1,68 @@
+Upstream: held (tweag/rules_haskell)
+Why: GHC resolves the links to its libdir, so a shared library held a path in Bazel's repository contents cache, which differs between machines; name the libdir relative to $ORIGIN, for the execroot and for runfiles
+--- a/haskell/private/cc_wrapper.py.tpl
++++ b/haskell/private/cc_wrapper.py.tpl
+@@ -584,7 +584,10 @@
+         # Look it up before the runfiles variables are removed below.
+         install_name_tool = create_runfiles().Rlocation(INSTALL_NAME_TOOL)
+     else:
+-        rpaths = [origin_rpath(rpath, output) for rpath in shorten_rpaths(rpaths, libraries, output)]
++        rpaths = shorten_rpaths(rpaths, libraries, output)
++        if "-shared" in args:
++            rpaths = [entry for rpath in rpaths for entry in libdir_rpaths(rpath, output)]
++        rpaths = [origin_rpath(rpath, output) for rpath in rpaths]
+ 
+     args.extend(rpath_args(rpaths))
+     # See note in cabal_wrapper.py
+@@ -615,6 +618,51 @@
+     return os.path.join("$ORIGIN", os.path.relpath(rpath, os.path.dirname(os.path.abspath(output))))
+ 
+ 
++def libdir_rpaths(rpath, output):
++    """Make an absolute rpath into GHC's libdir relative to $ORIGIN.
++
++    GHC names its libdir by the place its links resolve to, such as an entry of
++    Bazel's repository contents cache. That path differs between machines and
++    changes when the repository is fetched again.
++
++    Returns:
++      One rpath for the layout of the execroot and one for that of a runfiles
++      tree, or the given rpath if it is not in GHC's libdir.
++
++    """
++    libdir = os.environ.get("RULES_HASKELL_LIBDIR_PATH")
++    if not libdir or not os.path.isabs(rpath) or is_temporary_output(output):
++        return [rpath]
++    execroot = os.path.abspath(os.environ.get("RULES_HASKELL_EXEC_ROOT", "."))
++    # Cabal builds pass an absolute libdir, others one relative to the execroot.
++    libdir = os.path.join(execroot, libdir)
++    # A sandbox links each file, so resolve a file rather than the directory.
++    resolved = os.path.dirname(os.path.realpath(os.path.join(libdir, "settings")))
++    rpath = os.path.normpath(rpath)
++    if os.path.commonpath([rpath, resolved]) == resolved:
++        rpath = os.path.normpath(os.path.join(libdir, os.path.relpath(rpath, resolved)))
++    if os.path.commonpath([rpath, libdir]) != libdir:
++        return [rpath]
++    directory, outdir = [
++        os.path.relpath(path, execroot)
++        for path in [rpath, os.path.dirname(os.path.abspath(output))]
++    ]
++    return [
++        os.path.join("$ORIGIN", os.path.relpath(directory, outdir)),
++        os.path.join("$ORIGIN", os.path.relpath(runfiles_path(directory), runfiles_path(outdir))),
++    ]
++
++
++def runfiles_path(path):
++    """The place in a runfiles tree of a path relative to the execroot."""
++    components = path.split(os.sep)
++    if components[0] == "bazel-out":
++        components = components[3:]
++    if components[:1] == ["external"]:
++        return os.path.join(*components[1:])
++    return os.path.join("_main", *components)
++
++
+ def shorten_rpaths(rpaths, libraries, output):
+     """Avoid redundant rpaths.
+ 

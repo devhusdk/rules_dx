@@ -57,5 +57,5 @@ def stage_schemas(ctx, rule, kind, prefix, resolves, info, implicit_deps = [], *
         staged = depset(stage.staged, transitive = [d.staged for d in deps]),
         transitive_srcs = depset(direct, transitive = [d.transitive_srcs for d in deps]),
         transitive_imports = depset(own, transitive = [d.transitive_imports for d in deps]),
-        **fields
+        **fields,
     )

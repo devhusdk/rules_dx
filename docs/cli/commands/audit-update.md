@@ -639,7 +639,8 @@ JSON emits an `add_declared` notice for an insert, an `update_widened` notice pe
 The sections below also cover `swiftpm`, `opam`, `cabal`, `ansible` and `bicep` sets.
 
 - Hub arguments must be literal. A computed argument, two sets with one name, or two sets that own one manifest or lock exit `2` before anything runs.
-- With no hubs, `dx update` exits `2` with `no dependency sets`, and `dx security` fails and prints an example hub.
+- With no hubs, `dx update` exits `2` with `no dependency sets`.
+- With no hubs and no lock file that dx knows, `dx security` and `dx license` have no dependencies to check in the whole workspace (`//...`), so they pass. `dx security` still scans for secrets. If the workspace has such a lock file, or you name another scope, they exit `2` and print an example hub. `MODULE.bazel.lock` does not count.
 
 ### npm
 

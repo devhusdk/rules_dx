@@ -189,7 +189,7 @@ def python_fuzz_test(name, *, srcs = None, visibility = None, tags = None, **kwa
         visibility = visibility,
         fuzz_rule = native_binary,
         fuzz_kwargs = {"src": ":" + name + "_bin", "out": name + "_fuzz", "target_compatible_with": compatible},
-        **kwargs
+        **kwargs,
     )
 
 def python_bench(name, *, srcs = None, args = None, tags = None, deps = None, **kwargs):

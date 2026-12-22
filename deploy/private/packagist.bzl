@@ -55,7 +55,7 @@ def packagist_deploy(name, package, composer_json, repository_url, build_mode = 
         deploy_name = name,
         package = package,
         repository_url = repository_url,
-        **attrs
+        **attrs,
     )
 
     tool_deployment(name, [composer_json], build_mode, sbom, size_budget, attrs)

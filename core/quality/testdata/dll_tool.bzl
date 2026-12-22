@@ -35,6 +35,6 @@ dll_dirs_test = analysistest.make(
     extra_target_under_test_aspects = [real_python_lint_aspect],
     config_settings = dict(
         {str(Label(flag)): value for flag, value in TEST_CONFIGS["default"].items()},
-        **{str(Label("//config:tool_ruff")): str(Label("//core/quality/testdata:dll_ruff"))}
+        **{str(Label("//config:tool_ruff")): str(Label("//core/quality/testdata:dll_ruff"))},
     ),
 )

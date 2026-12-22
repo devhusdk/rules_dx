@@ -593,7 +593,7 @@ def quality_data():
           }
         ],
         "release_page": "https://github.com/bazel-contrib/buildtools/releases/tag/v{version}",
-        "version": "10.2.0"
+        "version": "10.3.0"
       },
       "cargo_deny": {
         "cells": {
@@ -4949,23 +4949,23 @@ def quality_data():
         "cpu": "arm64",
         "delivery_class": "standalone",
         "executable": "buildifier-linux-arm64",
-        "executable_sha256": "e33b41bdb36eca5dfa69647333f4f148272654b98cddcea12f38fac5ec0a00ff",
+        "executable_sha256": "fd1aac1714bd0beb9a905b780151e305ec550f0acf2e039677015f06703dea25",
         "interpreter": null,
         "licenses": [
           {
             "name": "Apache-2.0",
-            "source": "https://github.com/bazel-contrib/buildtools/blob/v10.2.0/LICENSE"
+            "source": "https://github.com/bazel-contrib/buildtools/blob/v10.3.0/LICENSE"
           }
         ],
         "linkage": "static",
         "needed_shared_libraries": [],
         "os": "linux",
         "runtime_files": [],
-        "sha256": "e33b41bdb36eca5dfa69647333f4f148272654b98cddcea12f38fac5ec0a00ff",
-        "size": 9657532,
+        "sha256": "fd1aac1714bd0beb9a905b780151e305ec550f0acf2e039677015f06703dea25",
+        "size": 9845469,
         "tool": "buildifier",
-        "upstream_version": "10.2.0",
-        "url": "https://github.com/bazel-contrib/buildtools/releases/download/v10.2.0/buildifier-linux-arm64"
+        "upstream_version": "10.3.0",
+        "url": "https://github.com/bazel-contrib/buildtools/releases/download/v10.3.0/buildifier-linux-arm64"
       },
       "linux_x86_64": {
         "abi_floor": {
@@ -4980,23 +4980,23 @@ def quality_data():
         "cpu": "x86_64",
         "delivery_class": "standalone",
         "executable": "buildifier-linux-amd64",
-        "executable_sha256": "470844069d710d0b7740e55007071c63e4d00be89a833dce5d1a91790e84dc28",
+        "executable_sha256": "5593d3228f4b1d81a43d6f9672dccd9c09bb760352e5c990250475f03f541e0a",
         "interpreter": null,
         "licenses": [
           {
             "name": "Apache-2.0",
-            "source": "https://github.com/bazel-contrib/buildtools/blob/v10.2.0/LICENSE"
+            "source": "https://github.com/bazel-contrib/buildtools/blob/v10.3.0/LICENSE"
           }
         ],
         "linkage": "static",
         "needed_shared_libraries": [],
         "os": "linux",
         "runtime_files": [],
-        "sha256": "470844069d710d0b7740e55007071c63e4d00be89a833dce5d1a91790e84dc28",
-        "size": 10125846,
+        "sha256": "5593d3228f4b1d81a43d6f9672dccd9c09bb760352e5c990250475f03f541e0a",
+        "size": 10327287,
         "tool": "buildifier",
-        "upstream_version": "10.2.0",
-        "url": "https://github.com/bazel-contrib/buildtools/releases/download/v10.2.0/buildifier-linux-amd64"
+        "upstream_version": "10.3.0",
+        "url": "https://github.com/bazel-contrib/buildtools/releases/download/v10.3.0/buildifier-linux-amd64"
       },
       "macos_arm64": {
         "abi_floor": {
@@ -5011,23 +5011,23 @@ def quality_data():
         "cpu": "arm64",
         "delivery_class": "standalone",
         "executable": "buildifier-darwin-arm64",
-        "executable_sha256": "d9c9c3a2826d1d8f592a9d463e62aed7f4dcacc5ab48e8de6be53c420b34b971",
+        "executable_sha256": "acd6c073fe7fba522e01493d624bef9ce10fb9792fc49edf8447a8e17983b2ac",
         "interpreter": null,
         "licenses": [
           {
             "name": "Apache-2.0",
-            "source": "https://github.com/bazel-contrib/buildtools/blob/v10.2.0/LICENSE"
+            "source": "https://github.com/bazel-contrib/buildtools/blob/v10.3.0/LICENSE"
           }
         ],
         "linkage": "static",
         "needed_shared_libraries": [],
         "os": "macos",
         "runtime_files": [],
-        "sha256": "d9c9c3a2826d1d8f592a9d463e62aed7f4dcacc5ab48e8de6be53c420b34b971",
-        "size": 9747106,
+        "sha256": "acd6c073fe7fba522e01493d624bef9ce10fb9792fc49edf8447a8e17983b2ac",
+        "size": 9941250,
         "tool": "buildifier",
-        "upstream_version": "10.2.0",
-        "url": "https://github.com/bazel-contrib/buildtools/releases/download/v10.2.0/buildifier-darwin-arm64"
+        "upstream_version": "10.3.0",
+        "url": "https://github.com/bazel-contrib/buildtools/releases/download/v10.3.0/buildifier-darwin-arm64"
       },
       "macos_x86_64": {
         "abi_floor": {
@@ -5042,23 +5042,23 @@ def quality_data():
         "cpu": "x86_64",
         "delivery_class": "standalone",
         "executable": "buildifier-darwin-amd64",
-        "executable_sha256": "9e78881e91266e3567ed6d590f6c19bb5cd8cfa7aa80c7e1b6e479264d1051b8",
+        "executable_sha256": "3a1d2225c7f7c98a0056b854b6bb7dd284d26dc100f49ccdbbc3a68365fcf38c",
         "interpreter": null,
         "licenses": [
           {
             "name": "Apache-2.0",
-            "source": "https://github.com/bazel-contrib/buildtools/blob/v10.2.0/LICENSE"
+            "source": "https://github.com/bazel-contrib/buildtools/blob/v10.3.0/LICENSE"
           }
         ],
         "linkage": "static",
         "needed_shared_libraries": [],
         "os": "macos",
         "runtime_files": [],
-        "sha256": "9e78881e91266e3567ed6d590f6c19bb5cd8cfa7aa80c7e1b6e479264d1051b8",
-        "size": 10212352,
+        "sha256": "3a1d2225c7f7c98a0056b854b6bb7dd284d26dc100f49ccdbbc3a68365fcf38c",
+        "size": 10413200,
         "tool": "buildifier",
-        "upstream_version": "10.2.0",
-        "url": "https://github.com/bazel-contrib/buildtools/releases/download/v10.2.0/buildifier-darwin-amd64"
+        "upstream_version": "10.3.0",
+        "url": "https://github.com/bazel-contrib/buildtools/releases/download/v10.3.0/buildifier-darwin-amd64"
       },
       "windows_arm64": {
         "abi_floor": {
@@ -5073,23 +5073,23 @@ def quality_data():
         "cpu": "arm64",
         "delivery_class": "standalone",
         "executable": "buildifier-windows-arm64.exe",
-        "executable_sha256": "bf213d214296346f859a6f1135168161cf86d7c1ca49df41426790a139b574e8",
+        "executable_sha256": "bfe33b852eec55b5e2903effb036d78cd10c3e5dd070376ad9434719eef1f6de",
         "interpreter": null,
         "licenses": [
           {
             "name": "Apache-2.0",
-            "source": "https://github.com/bazel-contrib/buildtools/blob/v10.2.0/LICENSE"
+            "source": "https://github.com/bazel-contrib/buildtools/blob/v10.3.0/LICENSE"
           }
         ],
         "linkage": "static",
         "needed_shared_libraries": [],
         "os": "windows",
         "runtime_files": [],
-        "sha256": "bf213d214296346f859a6f1135168161cf86d7c1ca49df41426790a139b574e8",
-        "size": 9591296,
+        "sha256": "bfe33b852eec55b5e2903effb036d78cd10c3e5dd070376ad9434719eef1f6de",
+        "size": 9769472,
         "tool": "buildifier",
-        "upstream_version": "10.2.0",
-        "url": "https://github.com/bazel-contrib/buildtools/releases/download/v10.2.0/buildifier-windows-arm64.exe"
+        "upstream_version": "10.3.0",
+        "url": "https://github.com/bazel-contrib/buildtools/releases/download/v10.3.0/buildifier-windows-arm64.exe"
       },
       "windows_x86_64": {
         "abi_floor": {
@@ -5104,23 +5104,23 @@ def quality_data():
         "cpu": "x86_64",
         "delivery_class": "standalone",
         "executable": "buildifier-windows-amd64.exe",
-        "executable_sha256": "ae9b0632ff4bc56607b9c8512716b7fd63371387136005d25e94ec668f89361d",
+        "executable_sha256": "65e88c94e1c332d7db7853f8c6e017af70970d732eaa0df5062af4e2992fbab3",
         "interpreter": null,
         "licenses": [
           {
             "name": "Apache-2.0",
-            "source": "https://github.com/bazel-contrib/buildtools/blob/v10.2.0/LICENSE"
+            "source": "https://github.com/bazel-contrib/buildtools/blob/v10.3.0/LICENSE"
           }
         ],
         "linkage": "static",
         "needed_shared_libraries": [],
         "os": "windows",
         "runtime_files": [],
-        "sha256": "ae9b0632ff4bc56607b9c8512716b7fd63371387136005d25e94ec668f89361d",
-        "size": 10277888,
+        "sha256": "65e88c94e1c332d7db7853f8c6e017af70970d732eaa0df5062af4e2992fbab3",
+        "size": 10475008,
         "tool": "buildifier",
-        "upstream_version": "10.2.0",
-        "url": "https://github.com/bazel-contrib/buildtools/releases/download/v10.2.0/buildifier-windows-amd64.exe"
+        "upstream_version": "10.3.0",
+        "url": "https://github.com/bazel-contrib/buildtools/releases/download/v10.3.0/buildifier-windows-amd64.exe"
       }
     },
     "cargo_deny": {

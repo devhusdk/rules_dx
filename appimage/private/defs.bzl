@@ -113,5 +113,5 @@ def appimage_package(name, platforms = [], target_compatible_with = None, **kwar
         name = name,
         platforms = [str(label) for label in platform_labels(platforms)],
         target_compatible_with = _LINUX_ONLY + (target_compatible_with or []),
-        **kwargs
+        **kwargs,
     )

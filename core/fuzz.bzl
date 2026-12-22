@@ -61,7 +61,7 @@ def dx_fuzz_binary_select(name, *, tags = None, visibility = None, testonly = Tr
         tags = inner_tags,
         target_compatible_with = (target_compatible_with or []) + not_windows,
         visibility = ["//visibility:private"],
-        **kwargs
+        **kwargs,
     )
     dx_fuzz_binary(
         name = name + "_noasan",
@@ -70,7 +70,7 @@ def dx_fuzz_binary_select(name, *, tags = None, visibility = None, testonly = Tr
         tags = inner_tags,
         target_compatible_with = (target_compatible_with or []) + windows,
         visibility = ["//visibility:private"],
-        **noasan_kwargs
+        **noasan_kwargs,
     )
     native.alias(
         name = name,
@@ -120,7 +120,7 @@ def dx_fuzz_target(name, rule, *, tags = None, visibility = None, engine = "libf
         testonly = True,
         tags = merge_tags(tags, "dx-fuzz"),
         visibility = visibility,
-        **attrs
+        **attrs,
     )
     dx_fuzz_runner(name, fuzz or ":" + name, engine = engine, target = target, harness = harness, visibility = visibility)
 
@@ -135,7 +135,7 @@ def dx_libfuzzer_inputs(name, driver_rule, driver_tags, **driver_kwargs):
         testonly = True,
         tags = driver_tags,
         visibility = ["//visibility:private"],
-        **driver_kwargs
+        **driver_kwargs,
     )
     driver = select({
         Label("@llvm//config:fuzzer_enabled"): [],
@@ -167,7 +167,7 @@ def dx_fuzz_test(
         visibility = ["//visibility:private"],
         testonly = True,
         tags = tags,
-        **(build | binary_kwargs)
+        **(build | binary_kwargs),
     )
     if fuzz_rule == None:
         fuzz_rule = dx_fuzz_binary_select

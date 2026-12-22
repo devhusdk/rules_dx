@@ -801,8 +801,8 @@ fn hook_create_on_low_disk_keeps_the_leased_base_and_drops_other_free_bases() {
     let input = serde_json::json!({"name": "agent one", "cwd": fixture.main});
     let created = hook::create(&pool, &host, &me, &input).expect("create");
     assert_eq!(created.slot, right_value.slot, "the warmest free slot");
-    assert!(base_b.exists(), "the leased slot keeps its base");
-    assert!(!base_a.exists());
+    assert!(!emptied(&base_b), "the leased slot keeps its base");
+    assert!(emptied(&base_a));
 }
 
 fn bypassing(session: &str, pid: u32) -> Who {

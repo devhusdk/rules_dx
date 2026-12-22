@@ -7,7 +7,7 @@ import (
 	"github.com/bazelbuild/buildtools/build"
 )
 
-var sourceAttrs = []string{"srcs", "hdrs", "main", "crate_root"}
+var sourceAttrs = []string{"srcs", "hdrs", "moc_hdrs", "main", "crate_root"}
 
 func ruleSources(r *rule.Rule) []string {
 	var out []string

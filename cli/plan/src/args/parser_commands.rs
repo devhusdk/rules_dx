@@ -21,7 +21,8 @@ fn assert_unsupported(words: &[&str], option: &str) {
     }
 }
 
-const OWNED_OPTIONS: [(&str, &[&str], &[&str]); 10] = [
+const OWNED_OPTIONS: [(&str, &[&str], &[&str]); 11] = [
+    ("--all-platforms", &["--all-platforms"], &["build"]),
     ("--breaking-against", &["--breaking-against"], &["lint"]),
     (
         "--plan-only",
@@ -1626,6 +1627,47 @@ fn platform_becomes_the_bazel_platforms_option() {
     let mut plain = parse(&strings(&["build"])).expect("no platform");
     plain.build_for_platform();
     assert_eq!(plain.raw_bazel_options(), Vec::<String>::new());
+}
+
+#[test]
+fn all_platforms_takes_no_other_platform_and_no_timings() {
+    let mut plain = parse(&strings(&["build", "--all-platforms", "--", "--jobs=4"]))
+        .expect("all platforms alone");
+    assert!(plain.all_platforms);
+    plain.build_for_platform();
+    assert_eq!(plain.raw_bazel_options(), ["--jobs=4"]);
+    for (words, named) in [
+        (
+            ["build", "--all-platforms", "--platform=linux_arm64"].as_slice(),
+            "--platform",
+        ),
+        (&["build", "--all-platforms", "--timings"], "--timings"),
+        (
+            &[
+                "build",
+                "--all-platforms",
+                "--",
+                "--platforms=//tools:board",
+            ],
+            "--platforms",
+        ),
+        (
+            &[
+                "build",
+                "--all-platforms",
+                "--",
+                "--platforms",
+                "//tools:board",
+            ],
+            "--platforms",
+        ),
+    ] {
+        let text = parse(&strings(words)).expect_err(named).to_string();
+        assert!(
+            text.contains("--all-platforms") && text.contains(named),
+            "{words:?}: {text}"
+        );
+    }
 }
 
 #[test]

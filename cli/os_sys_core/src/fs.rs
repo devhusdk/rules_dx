@@ -10,6 +10,11 @@ use std::io;
 use std::os::fd::{AsFd, AsRawFd as _};
 use std::path::{Path, PathBuf};
 
+const OUTPUT_BASE_LOCK: &str = "lock";
+const OUTPUT_BASE_OWNER: &str = "DO_NOT_BUILD_HERE";
+const OUTPUT_BASE_REPOSITORIES: &str = "external";
+const REMOVED_REPOSITORIES: &str = "external.removed";
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct Space {
@@ -182,6 +187,72 @@ pub fn remove_install_base(dir: &Path, remove: impl FnOnce(&Path) -> bool) -> bo
         return false;
     };
     try_lock_exclusive(&file).unwrap_or(false) && remove(dir) && std::fs::remove_file(&lock).is_ok()
+}
+
+#[inline]
+pub fn lock_output_base(dir: &Path) -> io::Result<Option<File>> {
+    let lock = File::options()
+        .read(true)
+        .write(true)
+        .create(true)
+        .truncate(false)
+        .open(dir.join(OUTPUT_BASE_LOCK))?;
+    Ok(try_lock_exclusive(&lock)?.then_some(lock))
+}
+
+#[inline]
+pub fn empty_output_base(
+    dir: &Path,
+    unused: impl FnOnce() -> bool,
+    remove: impl Fn(&Path) -> bool,
+) -> bool {
+    match lock_output_base(dir) {
+        Ok(Some(_lock)) => unused() && remove_contents(dir, remove),
+        Ok(None) => false,
+        Err(error) => error.kind() == io::ErrorKind::NotFound,
+    }
+}
+
+fn remove_contents(dir: &Path, remove: impl Fn(&Path) -> bool) -> bool {
+    let mut emptied = set_repositories_aside(dir, &remove);
+    let Ok(entries) = std::fs::read_dir(dir).and_then(Iterator::collect::<io::Result<Vec<_>>>)
+    else {
+        return false;
+    };
+    for entry in entries {
+        let name = entry.file_name();
+        if [
+            OUTPUT_BASE_LOCK,
+            OUTPUT_BASE_OWNER,
+            OUTPUT_BASE_REPOSITORIES,
+        ]
+        .iter()
+        .any(|kept| name == *kept)
+        {
+            continue;
+        }
+        let path = entry.path();
+        emptied &= if entry.file_type().is_ok_and(|kind| kind.is_dir()) {
+            remove(&path)
+        } else {
+            remove_entry(&path)
+        };
+    }
+    emptied && remove_entry(&dir.join(OUTPUT_BASE_OWNER))
+}
+
+fn set_repositories_aside(dir: &Path, remove: &impl Fn(&Path) -> bool) -> bool {
+    let removed = dir.join(REMOVED_REPOSITORIES);
+    (!removed.exists() || remove(&removed))
+        && std::fs::rename(dir.join(OUTPUT_BASE_REPOSITORIES), &removed)
+            .map_or_else(|error| error.kind() == io::ErrorKind::NotFound, |()| true)
+}
+
+fn remove_entry(path: &Path) -> bool {
+    let removed = std::fs::remove_file(path);
+    #[cfg(windows)]
+    let removed = removed.or_else(|_| std::fs::remove_dir(path));
+    removed.map_or_else(|error| error.kind() == io::ErrorKind::NotFound, |()| true)
 }
 
 #[cfg(any(target_os = "linux", target_vendor = "apple"))]

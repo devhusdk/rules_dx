@@ -1344,21 +1344,22 @@ fn bicep_scan(
             &staged_path(input.scratch_root, name),
         ));
         explicit.gates.push(Gate::default());
+        let template = format!("{index}.json");
         explicit
             .stdout_to
-            .push(Some(format!("{SCRATCH}/{ARM_DIR_REL}/{index}.json")));
+            .push(Some(format!("{SCRATCH}/{ARM_DIR_REL}/{template}")));
+        explicit.invocations.push(commands::trivy_config_check(
+            &input.tool.binary,
+            &arm_dir.join(&template),
+            cache,
+            severities,
+        ));
+        explicit.gates.push(Gate {
+            if_ok: true,
+            optional: false,
+        });
+        explicit.stdout_to.push(None);
     }
-    explicit.invocations.push(commands::trivy_config_check(
-        &input.tool.binary,
-        &arm_dir,
-        cache,
-        severities,
-    ));
-    explicit.gates.push(Gate {
-        if_ok: false,
-        optional: true,
-    });
-    explicit.stdout_to.push(None);
     explicit.made.dirs.push(format!("{SCRATCH}/{ARM_DIR_REL}"));
     explicit
 }

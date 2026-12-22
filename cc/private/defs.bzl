@@ -12,6 +12,7 @@ load("//core:msvc_crt.bzl", "dx_msvc_crt_aspect", "dx_msvc_crt_reset_transition"
 load("//core:native_coverage.bzl", "dx_native_coverage_attrs", "dx_native_coverage_toolchains", "dx_native_test_coverage")
 load("//core:native_test.bzl", "native_test")
 load("//core:platform_key.bzl", "on_windows")
+load("//core:wasi_test.bzl", "dx_is_wasi_test", "dx_wasi_test_rule", "dx_wrap_wasi_test")
 load("//core:wrapper.bzl", "dx_append_flags", "dx_executable_forward_rule", "dx_forward_spec", "dx_language_spec", "dx_lcov_merger_attr", "dx_library_forward_rule", "dx_private_dep_rule", "dx_upstream_tags", "dx_warnings_as_errors", "dx_wrap", "dx_wrap_binary", "dx_wrap_test")
 load("//core/quality:sources.bzl", "QualitySourcesInfo", "UPSTREAM_CC_CLASS_EXTENSIONS")
 
@@ -148,6 +149,12 @@ _cc_forward_test = dx_executable_forward_rule(
         toolchains = CC_TEST_COVERAGE_TOOLCHAINS,
         runtime = "mandatory",
     ),
+)
+
+_cc_wasi_forward_test = dx_wasi_test_rule(
+    _CC,
+    upstream_providers = [[CcInfo]],
+    quiet_providers = [CcInfo],
 )
 
 _CC_WARNINGS = select({
@@ -295,6 +302,10 @@ def cc_binary(name, *, srcs = None, visibility = None, **kwargs):
 def cc_test(name, *, srcs = None, visibility = None, **kwargs):
     """Minimal wrapper over cc_test."""
     kwargs = _cc_kwargs(kwargs, srcs)
+    if dx_is_wasi_test("cc_test", name, kwargs.get("platforms")):
+        kwargs.setdefault("linkstatic", True)
+        dx_wrap_wasi_test(name, _cc_test, _cc_wasi_forward_test, srcs, visibility = visibility, **kwargs)
+        return
     caller_env = kwargs.pop("env", None) or {}
     gcc_env = select({
         Label("@rules_cc//cc/compiler:gcc"): {"ASAN_OPTIONS": "verify_asan_link_order=0"},

@@ -1,5 +1,3 @@
-//! Crate root.
-
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use core::ptr;

@@ -116,6 +116,10 @@ module_srcs(
 
 real_source_target(
     name = "corpus_markdown",
+    markdown_siblings = [
+        "//docs:cli/commands/fuzz.md",
+        "//docs:cli/commands/quality.md",
+    ],
     markdown_srcs = ["README.md"],
     tags = ["corpus"],
 )

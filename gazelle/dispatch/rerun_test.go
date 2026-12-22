@@ -275,6 +275,46 @@ func TestRunsAgainAfterFilesChange(t *testing.T) {
 			},
 		},
 		{
+			name: "a binary follows its renamed entry point", lang: "javascript",
+			build: "javascript_binary(\n    name = \"main_bin\",\n    data = [\":old\"],\n    main = \"main.js\",\n    node_modules = \"//:node_modules\",\n)\n",
+			steps: []fixture.Step{
+				{Write: files{"main.js": "export {};\n"}, Want: files{"main_bin.main": `"main.js"`, "main_bin.data": `[":main"]`, "main_bin.node_modules": `"//:node_modules"`}},
+				{Write: files{"main.mjs": "export {};\n"}, Remove: []string{"main.js"}, Want: files{"main.srcs": `["main.mjs"]`, "main_bin.main": `"main.mjs"`, "main_bin.data": `[":main"]`}},
+			},
+		},
+		{
+			name: "a binary keeps an entry point of its own", lang: "javascript",
+			build: "javascript_binary(\n    name = \"main_bin\",\n    data = [\":cli\", \":main\"],\n    main = \"cli.js\",\n)\n",
+			steps: []fixture.Step{
+				{Write: files{"main.js": "export {};\n", "cli.js": "export {};\n"}, Want: files{"main_bin.main": `"cli.js"`, "main_bin.data": `[":cli",":main"]`}},
+				{Replace: `main = "cli.js"`, New: `main = "//x:made.js"`, Want: files{"main_bin.main": `"//x:made.js"`, "main_bin.data": `[":cli",":main"]`}},
+				{Replace: `main = "//x:made.js"`, New: `main = "cli.js"`, Remove: []string{"cli.js"}, Want: files{"main_bin.main": `"main.js"`, "main_bin.data": `[":main"]`}},
+			},
+		},
+		{
+			name: "a binary keeps an entry point of its own", lang: "python",
+			build: "python_binary(\n    name = \"main_bin\",\n    main = \"cli.py\",\n    deps = [\":cli\", \":main\"],\n)\n",
+			steps: []fixture.Step{
+				{Write: files{"main.py": "", "cli.py": ""}, Want: files{"main_bin.main": `"cli.py"`, "main_bin.deps": `[":cli",":main"]`}},
+			},
+		},
+		{
+			name: "a binary follows its renamed entry point", lang: "typescript",
+			steps: []fixture.Step{
+				{Write: files{"../../tsconfig.json": "{}\n", "main.ts": "export {};\n"}, Want: files{"main_bin.srcs": `["main.ts"]`, "main_bin.main": `"main.ts"`}},
+				{Write: files{"main.mts": "export {};\n"}, Remove: []string{"main.ts"}, Want: files{"main_bin.srcs": `["main.mts"]`, "main_bin.main": `"main.mts"`}},
+			},
+		},
+		{
+			name: "a binary keeps an entry point of its own", lang: "typescript",
+			build: "typescript_binary(\n    name = \"main_bin\",\n    srcs = [\"cli.ts\"],\n    main = \"cli.ts\",\n)\n",
+			steps: []fixture.Step{
+				{Write: files{"../../tsconfig.json": "{}\n", "main.ts": "export {};\n", "cli.ts": "export {};\n"}, Want: files{"main_bin.srcs": `["cli.ts"]`, "main_bin.main": `"cli.ts"`}},
+				{Replace: `main = "cli.ts"`, New: `visibility = []`, Want: files{"main_bin.srcs": `["cli.ts"]`, "main_bin.main": ""}},
+				{Remove: []string{"cli.ts"}, Want: files{"main_bin.srcs": `["main.ts"]`, "main_bin.main": `"main.ts"`}},
+			},
+		},
+		{
 			name: "a Rust binding goes when the library has two schemas", lang: "flatbuffers",
 			steps: []fixture.Step{
 				{

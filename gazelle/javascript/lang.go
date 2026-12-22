@@ -55,13 +55,10 @@ func testKindInfo() rule.KindInfo {
 
 func binaryKindInfo() rule.KindInfo {
 	return rule.KindInfo{
-		MatchAttrs:    []string{"main"},
-		NonEmptyAttrs: map[string]bool{"data": true},
-		MergeableAttrs: map[string]bool{
-			"data":         true,
-			"node_modules": true,
-		},
-		ResolveAttrs: map[string]bool{"data": true},
+		MatchAttrs:     []string{"main"},
+		NonEmptyAttrs:  map[string]bool{"data": true},
+		MergeableAttrs: map[string]bool{"data": true, "main": true},
+		ResolveAttrs:   map[string]bool{"data": true},
 	}
 }
 
@@ -235,7 +232,7 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 		libraries = append(libraries, ":"+p.name)
 		result.Gen = append(result.Gen, r)
 		result.Imports = append(result.Imports, common.WrapRefImportSet(p.refs))
-		if p.entry && !common.CoveredBinary(args.File, binaryKind, common.BinaryName(p.name), servesEntry(p.src)) {
+		if p.entry && !common.CoveredBinary(args.File, binaryKind, common.BinaryName(p.name), servesEntry(p.src)) && !common.HasOwnMain(args, common.ExistingRule(args.File, binaryKind, common.BinaryName(p.name)), IsEntryFile) {
 			bin := rule.NewRule(binaryKind, common.BinaryName(p.name))
 			bin.SetAttr("main", p.src)
 			bin.SetAttr("data", []string{":" + p.name})
@@ -286,7 +283,7 @@ func mergeStale(args language.GenerateArgs, result language.GenerateResult) lang
 		case testKind:
 			return r.AttrString("runner") == ""
 		case binaryKind:
-			return common.GeneratedBinary(r, "data")
+			return common.GeneratedBinary(r, "data") && !common.HasOwnMain(args, r, IsEntryFile)
 		}
 		return true
 	})

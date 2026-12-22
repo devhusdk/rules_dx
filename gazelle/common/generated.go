@@ -99,6 +99,27 @@ func ListedFiles(args language.GenerateArgs, r *rule.Rule, attr string) []string
 	return files
 }
 
+func HasOwnMain(args language.GenerateArgs, r *rule.Rule, isEntry func(name string) bool) bool {
+	if r == nil {
+		return false
+	}
+	srcs := ExprSources(args.File, r.Attr("main"))
+	if len(srcs) == 0 {
+		srcs = ExprSources(args.File, r.Attr("srcs"))
+	}
+	if len(srcs) != 1 {
+		return false
+	}
+	name, _ := LocalSource(args.Rel, srcs[0])
+	switch NewEntries(args, nil).classify(srcs[0]) {
+	case MissingEntry:
+		return false
+	case FileEntry:
+		return !isEntry(name)
+	}
+	return true
+}
+
 func ConsumesGenerated(args language.GenerateArgs) func(*rule.Rule) bool {
 	entries := NewEntries(args, nil)
 	return func(r *rule.Rule) bool { return slices.ContainsFunc(ruleSources(args.File, r), entries.generated) }

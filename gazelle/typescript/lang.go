@@ -29,7 +29,7 @@ const (
 var typescriptKinds = map[string]rule.KindInfo{
 	libraryKind: libraryKindInfo(),
 	testKind:    common.LibraryKindInfo("node_modules"),
-	binaryKind:  common.LibraryKindInfo(),
+	binaryKind:  common.LibraryKindInfo("main"),
 	configKind:  configKindInfo(),
 	packageKind: {
 		NonEmptyAttrs:  map[string]bool{"srcs": true},
@@ -293,7 +293,7 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 			continue
 		}
 		if p.entry {
-			if !common.CoveredBinary(args.File, binaryKind, common.BinaryName(p.name), servesEntry(p.src)) {
+			if !common.CoveredBinary(args.File, binaryKind, common.BinaryName(p.name), servesEntry(p.src)) && !common.HasOwnMain(args, common.ExistingRule(args.File, binaryKind, common.BinaryName(p.name)), IsEntryFile) {
 				bin := rule.NewRule(binaryKind, common.BinaryName(p.name))
 				bin.SetAttr("srcs", []string{p.src})
 				bin.SetAttr("main", p.src)

@@ -1,4 +1,4 @@
-use crate::spawn::shell_signal;
+use crate::spawn::{Output, shell_signal};
 use alloc::collections::BTreeMap;
 use core::fmt;
 use core::ops::RangeInclusive;
@@ -16,6 +16,13 @@ pub const FILES_JOINED: &str = "${files_joined:";
 pub const FILES_COMMA_JOINED: &str = "${files_joined:,}";
 pub const FILE_DIRS: &str = "${file_dirs}";
 
+const JVM_START_FAILURES: &[&[u8]] = &[
+    b"Error occurred during initialization of VM",
+    b"Error: A JNI error has occurred",
+    b"Error: Could not create the Java Virtual Machine",
+    b"Error: Could not find or load main class",
+    b"Error: Unable to access jarfile",
+];
 const LAST_NTSTATUS: i32 = -0x1_0000;
 const SHELL_FAILURES: RangeInclusive<i32> = 126..=159;
 
@@ -222,6 +229,22 @@ pub struct Results {
 }
 
 impl Results {
+    #[inline]
+    pub fn exit_code(&self, role: &str, out: &Output, files: &[String]) -> Result<i32, String> {
+        if jvm_refused(out) {
+            return Err("the JVM did not start".to_owned());
+        }
+        if go_crashed(out) {
+            return Err(format!("{role} crashed in the Go runtime"));
+        }
+        let exit = out
+            .exit
+            .clone()
+            .map_err(|signal| format!("{role} was killed by {signal}"))?;
+        self.crash(exit, &[&out.stdout, &out.stderr], files)
+            .map_or(Ok(exit), |crash| Err(format!("{role} {crash}")))
+    }
+
     #[inline]
     #[must_use]
     pub fn crash(&self, exit: i32, outputs: &[&[u8]], files: &[String]) -> Option<String> {
@@ -957,6 +980,27 @@ fn object<'doc>(value: &'doc Value, what: &str) -> Result<&'doc Map<String, Valu
     value
         .as_object()
         .ok_or_else(|| bad(format!("{what} is not an object")))
+}
+
+fn jvm_refused(out: &Output) -> bool {
+    out.exit != Ok(0i32)
+        && [&out.stdout, &out.stderr].into_iter().any(|bytes| {
+            JVM_START_FAILURES
+                .iter()
+                .any(|failure| bytes.starts_with(failure))
+        })
+}
+
+fn go_crashed(out: &Output) -> bool {
+    let mut lines = out
+        .stderr
+        .split(|&byte| byte == b'\n')
+        .map(<[u8]>::trim_ascii_end);
+    out.exit != Ok(0i32)
+        && lines.any(|line| line.starts_with(b"panic: ") || line.starts_with(b"fatal error: "))
+        && lines.any(|line| {
+            line == b"runtime stack:" || line.starts_with(b"goroutine ") && line.ends_with(b"]:")
+        })
 }
 
 fn text(value: &Value, what: &str) -> Result<String, Malformed> {

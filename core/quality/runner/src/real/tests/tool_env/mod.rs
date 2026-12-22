@@ -1,6 +1,7 @@
 mod analyzer_cases;
 mod case_tools;
 mod clean_runs;
+mod finding_runs;
 mod formatter_cases;
 mod plan_asserts;
 mod recording;

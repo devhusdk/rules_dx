@@ -148,6 +148,8 @@ impl World {
             runner,
             serial: 0,
         };
+        // Why: only a change of a host file that an earlier run recorded has to rerun generate.
+        world.fetch_sdk();
         world.converge();
         world
     }
@@ -223,6 +225,15 @@ impl World {
         dx_test_scratch::write_settled(self.outside.path(), rel, text).expect("write");
     }
 
+    fn fetch_sdk(&self) {
+        let text = format!("sdk{}\n", self.serial);
+        self.write_outside("sdk.conf", &text);
+        host_inputs::fetch(
+            &self.harness.query.output_base,
+            &host_inputs::file_input(&self.outside.path().join("sdk.conf"), &text),
+        );
+    }
+
     fn edit(&mut self) -> (String, Expect) {
         let link = self.workspace().join("py/bazel-out");
         if self.base_linked {
@@ -233,7 +244,7 @@ impl World {
             return ("unlink py/bazel-out".to_owned(), Expect::Miss);
         }
         let python = self.files("py", ".py");
-        match self.rng.below(23) {
+        match self.rng.below(24) {
             0 => {
                 let modules: Vec<String> = python
                     .iter()
@@ -427,6 +438,17 @@ impl World {
                 );
                 (
                     format!("point the downloader config at {word}"),
+                    Expect::Miss,
+                )
+            }
+            22 => {
+                self.serial += 1;
+                self.fetch_sdk();
+                (
+                    format!(
+                        "change a fetched repository's host file to sdk{}",
+                        self.serial
+                    ),
                     Expect::Miss,
                 )
             }

@@ -2,7 +2,6 @@
 mod tests {
     use core::iter;
     use core::sync::atomic::{AtomicUsize, Ordering};
-    use core::time::Duration;
     use std::collections::BTreeSet;
     use std::path::PathBuf;
 
@@ -63,7 +62,7 @@ mod tests {
         let lib = path_text(stdlib.parent().expect("stdlib directory"));
         let mut command = command_for(&env_file("OCAMLC"), &[("OCAMLLIB", &lib)]).expect("command");
         let _configured = command.args(args);
-        dx_testing::run_command(&mut command, Duration::from_secs(60)).expect("ocamlc runs")
+        dx_testing::run_command(&mut command).expect("ocamlc runs")
     }
 
     fn real_warnings() -> Set {

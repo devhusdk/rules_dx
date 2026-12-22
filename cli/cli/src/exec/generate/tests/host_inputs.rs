@@ -79,9 +79,9 @@ fn host_inputs_come_from_both_locks_and_every_fetched_repository() {
 fn an_unreadable_record_is_an_error() {
     let (guard, base) = output_base("dx-host-inputs-unreadable-");
     fs::write(base.join("MODULE.bazel.lock"), "{").expect("lock");
-    assert!(super::super::host_inputs::recorded(guard.path(), &base).is_err());
+    super::super::host_inputs::recorded(guard.path(), &base).expect_err("broken lock");
     let missing = guard.path().join("missing");
-    assert!(super::super::host_inputs::recorded(guard.path(), &missing).is_err());
+    super::super::host_inputs::recorded(guard.path(), &missing).expect_err("no output base");
 }
 
 #[test]

@@ -1000,6 +1000,25 @@ mod tests {
     }
 
     #[test]
+    fn upper_case_extensions_and_nested_bazel_named_directories_count() {
+        let dir = workspace(&["App.TS", "tools/bazel-lint/a.go"], true);
+        let extensions = file_extensions(&SourceTree::changing(dir.path()));
+        assert!(extensions.contains(".ts"), "{extensions:?}");
+        assert!(extensions.contains(".go"), "{extensions:?}");
+    }
+
+    #[test]
+    fn a_bazelignore_with_a_non_utf8_byte_still_applies() {
+        let dir = workspace(&["node_modules/x/index.ts"], true);
+        fs::write(
+            dir.path().join(".bazelignore"),
+            b"# caf\xe9\nnode_modules\n",
+        )
+        .unwrap();
+        assert!(!file_extensions(&SourceTree::changing(dir.path())).contains(".ts"));
+    }
+
+    #[test]
     fn bazelignore_dirs_are_skipped() {
         let dir = workspace(&["vendor/A.java", ".bazelignore"], true);
         write(dir.path(), ".bazelignore", "# vendored\nvendor/\n").unwrap();

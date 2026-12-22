@@ -564,7 +564,7 @@ fn generate_diff_reports_an_empty_create_instead_of_an_unappliable_patch() {
     assert_eq!(
         stderr_diagnostics(&err),
         [(
-            CODE_DIFF_FAILED,
+            ErrorCode::DiffFailed.name(),
             "failed to render generate patch: cannot create empty \"new/BUILD.bazel\": a unified diff has no hunk for a file with no content"
         )],
         "{err}"

@@ -1,3 +1,4 @@
+use crate::discover::swiftpm;
 use crate::edit::request::EditError;
 use crate::edit::request::WidenVersion;
 use dx_adopt::lock_hubs::manifest_of;
@@ -34,15 +35,13 @@ pub(crate) fn plan_package_swift(
         let Some(url) = swift_string_after(call, "url:") else {
             continue;
         };
-        let identity = url
-            .0
-            .trim_end_matches('/')
-            .rsplit('/')
-            .next()
-            .unwrap_or("")
-            .trim_end_matches(".git")
-            .to_ascii_lowercase();
-        if identity == package.to_ascii_lowercase() {
+        let location = swiftpm::name(url.0);
+        let declared = if package.contains('/') {
+            location.as_str()
+        } else {
+            location.rsplit('/').next().unwrap_or("")
+        };
+        if declared.eq_ignore_ascii_case(package) {
             hits.push((start, call));
         }
     }

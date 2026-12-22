@@ -61,8 +61,11 @@ A scope is a dependency set name, a package or a target. A target is something B
 - Overlapping paths select every owner. `//...` and `MODULE.bazel` select every set.
 - Each set reads its whole lock file.
 - A scope that owns no set exits `2`.
-- With no dependency set in `MODULE.bazel`, and no lock file that dx knows in the workspace, a run on the whole workspace passes. `dx security` still scans for secrets. `MODULE.bazel.lock` does not count as such a lock file.
-- With no dependency set, but with such a lock file or another scope than `//...`, both commands exit `2` and print an example.
+- With no dependency set in `MODULE.bazel`, a run on `//...` passes only if dx finds none of the files and hubs below. `dx security` still scans for secrets. If dx finds one, both commands exit `2` and name it. Any other scope exits `2` too.
+  - A lock file of an ecosystem in [Dependency Sets](dependency-sets.md), or `poetry.lock`, `Pipfile.lock`, `pdm.lock`, `bun.lock`, `npm-shrinkwrap.json`, `gradle.lockfile`, `rebar.lock`, `stack.yaml.lock` or `vcpkg.json`.
+  - A manifest of an ecosystem in [Dependency Sets](dependency-sets.md), `requirements*.txt` or `*.cabal`, if it declares an external dependency or dx cannot parse it.
+  - A Maven, Cargo or npm hub without a lock file.
+- That search skips git-ignored files, `node_modules` and the packages in `exclude` of [`dx.toml`](config.md). It does not know `pom.xml`, `build.gradle`, `.csproj`, `Pipfile`, `Chart.yaml` or Terraform files, so a workspace with only those passes unchecked.
 
 ## Output
 
@@ -102,7 +105,7 @@ Both commands share these.
 | `0` | Success. |
 | `1` | A finding at or above `--fail-on`, an unassessed package or missing advisory data in `dx security`, an expired or unmatched exception, a `security.toml`, `license.toml` or `Cargo.toml` that dx cannot read or parse, a failed `--verify`, or another operational failure. |
 | `2` | Usage error, a scope that owns no set, a workspace with [no dependency set](#scopes) that does not pass, an `--accept` that matches no finding, or an `invalid_config` error for dependency sets in `MODULE.bazel` that dx cannot load. |
-| `3` | dx could not read `MODULE.bazel`, or `--accept` could not read or write `security.toml` or `license.toml`, for example because of file permissions. |
+| `3` | dx could not read `MODULE.bazel` or a directory it searches for lock files, or `--accept` could not read or write `security.toml` or `license.toml`, for example because of file permissions. |
 
 ## Vulnerabilities
 
@@ -114,7 +117,7 @@ Both commands share these.
 - A version dx cannot parse marks the package unassessed with `unsupported version syntax`, and the run exits `1`.
 - The run fails when the lock file that holds a set's versions is missing, unreadable or has merge conflict markers.
 - An `npm` set reads `pnpm-lock.yaml` (`lockfileVersion` 9.0). dx also parses `package-lock.json` (`lockfileVersion` 3) and `yarn.lock`. Each finding names its lock file.
-- A lock file without a dependency set (`poetry.lock`, `pubspec.lock`, `composer.lock` and others) is a warning finding with the rule `vuln/unowned-lock`. An `[[uncovered]]` entry whose `set` is the file path silences it.
+- A lock file without a dependency set (`Cargo.lock`, `poetry.lock`, `composer.lock` and others) is a warning finding with the rule `vuln/unowned-lock`, which fails the run by default. An `[[uncovered]]` entry whose `set` is the file path silences it.
 - Each advisory has a kind: `vulnerability`, `unsound`, `unmaintained` or `notice`. Only kinds in `fail_on` of `security.toml` fail the run. By default every kind fails.
 - Critical, high and unscored advisories are errors, medium and moderate ones are warnings and low ones are info. `--fail-on` decides which fail the run.
 

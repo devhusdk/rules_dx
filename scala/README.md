@@ -39,7 +39,7 @@ such a warning. Other attributes pass through to `rules_scala`.
 `scalafmt` runs the shipped config. To change it, run
 `dx config override scalafmt` and edit the `.scalafmt.conf` it writes at the
 workspace root. See the
-[quality config table](https://github.com/devhusdk/rules_dx/blob/main/docs/cli/commands/quality.md).
+[quality config table](https://devhusdk.github.io/rules_dx/docs/quality-configs.html#native-files).
 
 ### Shipped config
 

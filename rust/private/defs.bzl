@@ -270,6 +270,7 @@ _rust_forward_test = dx_executable_forward_rule(
 
 _rust_wasi_forward_test = dx_wasi_test_rule(
     _RUST,
+    filter_argument = True,
     provides = _DX_FORWARD_PROVIDES,
     required_providers = _DX_RUST_CRATE_PROVIDERS,
     upstream_providers = [

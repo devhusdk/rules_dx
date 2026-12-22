@@ -352,6 +352,7 @@ def _wasi_test_impl(env, target):
     run_env = target[RunEnvironmentInfo].environment
     asserts.true(env, run_env.get("DX_TEST_BINARY", "").endswith(".wasm"), "DX_TEST_BINARY is not a .wasm file")
     asserts.true(env, "DX_WASI_RUNTIME" in run_env, "DX_WASI_RUNTIME is not set")
+    asserts.equals(env, "TESTBRIDGE_TEST_ONLY", run_env.get("DX_WASI_FILTER_ARGUMENT"))
 
 _wasi_test_test = target_test(_wasi_test_impl)
 

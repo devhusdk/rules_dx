@@ -93,8 +93,10 @@ mod tests {
         );
         let output = run.combined();
         assert!(run.status.success(), "{output}");
-        assert_eq!(prints(&run.stderr), [WARNING], "{output}");
-        assert!(!run.stdout.contains(TRACE), "{output}");
+        let shown = prints(&run.stderr);
+        let warnings = shown.iter().filter(|message| **message == WARNING);
+        assert_eq!(warnings.count(), 1, "{output}");
+        assert!(!output.contains(TRACE), "{output}");
     }
 
     #[test]

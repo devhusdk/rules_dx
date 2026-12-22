@@ -477,6 +477,7 @@ real_source_target(
         "//apple/tests/fixtures/simulator_test:BUILD.bazel",
         "//apple/tests/fixtures/swift_app/main:BUILD.bazel",
         "//apple/tests/fixtures/swift_app:BUILD.bazel",
+        "//apple/tests/fixtures/swift_module_import:BUILD.bazel",
         "//apple/tests/fixtures/xcframework_share:BUILD.bazel",
         "//cc/tests/fixtures/bench:BUILD.bazel",
         "//cc/tests/fixtures/binary_args:BUILD.bazel",

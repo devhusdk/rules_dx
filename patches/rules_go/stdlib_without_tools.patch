@@ -1,0 +1,21 @@
+Upstream: held (bazel-contrib/rules_go)
+The standard library directory keeps a copy of the SDK tools that no action reads.
+--- a/go/tools/builders/stdlib.go
++++ b/go/tools/builders/stdlib.go
+@@ -180,9 +180,14 @@
+ 		return err
+ 	}
+ 	if fipsSnapshot() {
+-		return installFIPSSnapshotArchives(goenv, output, buildFlags, *race, *msan, fipsPackageList)
++		if err := installFIPSSnapshotArchives(goenv, output, buildFlags, *race, *msan, fipsPackageList); err != nil {
++			return err
++		}
+ 	}
+-	return nil
++
++	// Only the go commands above need the tools in the new GOROOT. Later actions
++	// run the ones in the SDK, so keep the copy out of the output directory.
++	return os.RemoveAll(filepath.Join(output, "pkg", "tool"))
+ }
+ 
+ // installFIPSSnapshotArchives places the archives of the GOFIPS140 snapshot

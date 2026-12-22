@@ -2,6 +2,7 @@ use crate::test_env;
 use crate::test_env::TestEnv;
 use crate::update_outdated::tests::DirFetch;
 use crate::update_pr::Rules;
+use crate::update_pr::export;
 use crate::update_pr::pull_request::publish;
 use crate::update_pr::run;
 use crate::update_pr::tests::fixtures::Fixture;
@@ -11,10 +12,12 @@ use crate::update_pr::tests::fixtures::fixture;
 use crate::update_pr::tests::fixtures::plans;
 use crate::update_pr::tests::fixtures::rules;
 use crate::update_pr::tests::fixtures::scope;
+use crate::update_pr::tests::fixtures::set_plans;
 use dx_adopt::dependency_sets::Ecosystem;
 use dx_error::DxError;
 use dx_plan::args;
 use dx_update::policy::Level;
+use dx_update::pr::Scope;
 use dx_update::pr::body;
 use std::fs;
 use std::path::Path;
@@ -138,6 +141,113 @@ fn an_exported_group_counts_toward_the_cap() {
     assert!(!out.path().join("dx-update/other").exists());
 }
 
+fn commit_at(work: &Path, parent: &str, seconds: u32, title: &str) -> String {
+    let git = |args: &[&str]| dx_test_git::git_ok(work, work, args).trim().to_owned();
+    let tree = git(&["rev-parse", "HEAD^{tree}"]);
+    let who = format!("dx <dx@example.com> {seconds} +0000");
+    let object = work.join(".git/dated-commit");
+    fs::write(
+        &object,
+        format!("tree {tree}\nparent {parent}\nauthor {who}\ncommitter {who}\n\n{title}\n"),
+    )
+    .expect("write");
+    git(&[
+        "hash-object",
+        "-t",
+        "commit",
+        "-w",
+        object.to_str().expect("utf8"),
+    ])
+}
+
+#[test]
+fn a_cut_run_leaves_whole_updates_of_the_groups_that_waited_longest() {
+    let sets = ["fresh", "merged", "never", "open"];
+    for (day, order) in [
+        (0, ["fresh", "never", "open", "merged"]),
+        (1, ["merged", "never", "open", "fresh"]),
+        (2, ["never", "open", "merged", "fresh"]),
+    ] {
+        let fx = fixture(STALE);
+        let git = |args: &[&str]| dx_test_git::git_ok(&fx.work, &fx.work, args);
+        let first = git(&["rev-parse", "HEAD"]).trim().to_owned();
+        for (set, seconds) in [("open", 1_000_000), ("fresh", 3_000_000)] {
+            let commit = commit_at(&fx.work, &first, seconds, "Update");
+            let _set = git(&[
+                "update-ref",
+                &format!("refs/remotes/origin/dx-update/{set}"),
+                &commit,
+            ]);
+        }
+        let merged = commit_at(
+            &fx.work,
+            &first,
+            2_000_000,
+            "Update merged dependencies (#7)",
+        );
+        let _moved = git(&["reset", "--hard", &merged]);
+        let out = dx_test_scratch::tempdir("dx-exec-update-test-export-");
+        let folder = |set: &str| out.path().join("dx-update").join(set);
+        let mut started: Vec<String> = Vec::new();
+        let mut step = |words: &[String]| -> Result<(), DxError> {
+            if words != ["check"] {
+                if let Some((set, _)) = words[1].split_once(':') {
+                    started.push(set.to_owned());
+                    fs::write(fx.work.join(set), "new\n").expect("write");
+                }
+                return Ok(());
+            }
+            let (running, done) = started.split_last().expect("a group");
+            assert!(!folder(running).exists(), "{running}");
+            assert!(record(out.path(), "dx-update/npm")["close"].is_string());
+            for set in done {
+                assert!(record(out.path(), &format!("dx-update/{set}"))["title"].is_string());
+                let patch = folder(set).join("changes.patch");
+                let stat = git(&["apply", "--numstat", patch.to_str().expect("utf8")]);
+                assert_eq!(stat.trim(), format!("1\t0\t{set}"));
+            }
+            Ok(())
+        };
+        let rules = Rules {
+            day,
+            ..exporting(out.path(), 5)
+        };
+        let scope = Scope::new(sets.into_iter().chain(["npm"]).map(str::to_owned).collect());
+        let outcomes = publish(
+            &fx.work,
+            &fx.tools,
+            &set_plans(&sets),
+            &scope,
+            &rules,
+            &[],
+            &mut step,
+        )
+        .expect("publish");
+        assert!(outcomes.iter().all(|outcome| outcome.result.is_ok()));
+        assert_eq!(started, order, "day {day}");
+    }
+}
+
+#[test]
+fn an_export_cut_while_the_patch_is_written_leaves_no_record() {
+    let out = dx_test_scratch::tempdir("dx-exec-update-test-export-");
+    let cut = |args: &[&str]| -> Result<String, DxError> {
+        let file = args
+            .iter()
+            .find_map(|arg| arg.strip_prefix("--output="))
+            .expect("an output file");
+        fs::write(file, "diff --git").expect("write");
+        Err(DxError::failure("killed"))
+    };
+    let branch = "dx-update/cargo";
+    let record = serde_json::json!({ "title": "Update" });
+    let result = export::update(out.path(), &cut, (branch, "HEAD"), &record);
+    assert_eq!(result, Err(DxError::failure("killed")));
+    let folder = out.path().join(branch);
+    assert!(folder.join("changes.patch").exists());
+    assert!(!folder.join("update.json").exists());
+}
+
 #[test]
 fn a_failed_check_exports_nothing() {
     let fx = fixture("[]");
@@ -155,7 +265,7 @@ fn a_failed_check_exports_nothing() {
     let error = got[0].result.as_ref().expect_err("a failed check");
     assert_eq!(
         error.message(),
-        "cargo:serde 1.0.0 -> 2.0.0 failed the check: check failed"
+        "the check fails without the updates: check failed"
     );
     assert!(!out.path().join("dx-update").exists());
 }

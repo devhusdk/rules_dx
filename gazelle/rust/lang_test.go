@@ -213,6 +213,34 @@ func TestGenerateSkipsModulesOfAncestorCrate(t *testing.T) {
 	}
 }
 
+func TestGenerateSkipsExcludedCrateRoots(t *testing.T) {
+	for _, regular := range [][]string{nil, {"Cargo.toml"}} {
+		args := fixture.Args(t, "demo", map[string]string{
+			"demo/Cargo.toml":      "[package]\nname = \"demo\"\n",
+			"demo/src/lib.rs":      "mod wire_gen;\n",
+			"demo/src/wire_gen.rs": "",
+			"demo/tests/fast.rs":   "",
+			"demo/tests/slow.rs":   "",
+		}, regular)
+		file, err := rule.LoadData(filepath.Join(args.Dir, "BUILD.bazel"), args.Rel, []byte("# gazelle:exclude tests/slow.rs\n# gazelle:exclude src/*_gen.rs\n"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		args.File = file
+		args.Config.Exts = map[string]interface{}{}
+		l := &rustLang{}
+		l.Configure(args.Config, args.Rel, file)
+		got := map[string][]string{}
+		for _, r := range l.GenerateRules(withSubdirs(args)).Gen {
+			got[r.Name()] = r.AttrStrings("srcs")
+		}
+		want := map[string][]string{"demo": {"src/lib.rs", "src/wire_gen.rs"}, "fast_test": {"tests/fast.rs"}}
+		if len(l.errors) != 0 || !reflect.DeepEqual(got, want) {
+			t.Errorf("manifest %v: generated %v, want %v (errors %v)", regular, got, want, l.errors)
+		}
+	}
+}
+
 func TestGenerateStaleRules(t *testing.T) {
 	f := rule.EmptyFile("BUILD.bazel", "crates/demo")
 	f.Rules = append(f.Rules,

@@ -7,6 +7,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/bazel-contrib/bazel-gazelle/v2/label"
@@ -138,6 +139,7 @@ func (*rustLang) KnownDirectives() []string {
 
 func (l *rustLang) Configure(c *config.Config, rel string, file *rule.File) {
 	common.ConfigureOwnedConfigs(c, rel)
+	common.ConfigureExcludes(c, rel, file)
 	corpus := false
 	cratesHub := ""
 	if raw, ok := c.Exts[languageName]; ok {
@@ -305,7 +307,8 @@ func (l *rustLang) generateRules(args language.GenerateArgs) language.GenerateRe
 		return l.finish(args, walked, language.GenerateResult{})
 	}
 
-	roots := DiscoverCrateRoots(args.Rel, files)
+	excluded := func(name string) bool { return common.Excluded(args.Config, name) }
+	roots := DiscoverCrateRoots(args.Rel, slices.DeleteFunc(slices.Clone(files), excluded))
 	if args.Rel == "" && args.Config != nil {
 		roots.RootName = args.Config.RepoName
 	}

@@ -214,6 +214,9 @@ func (l *rustLang) generateCargo(args language.GenerateArgs, walked, files []str
 	publicLibs := common.ShouldSetVisibility(args)
 	for _, target := range manifest.targets {
 		root := path.Join(args.Rel, target.path)
+		if common.Excluded(args.Config, root) {
+			continue
+		}
 		if !existsSet[root] {
 			if (target.kind == libraryKind && target.path == "src/lib.rs") || (target.kind == binaryKind && target.path == "src/main.rs") {
 				continue
@@ -580,7 +583,11 @@ func claimSources(owners map[string]sourceOwner, owner string, shared bool, tree
 func generatedClaims(rel string, gen []*rule.Rule) []common.Claimant {
 	claimants := make([]common.Claimant, 0, len(gen))
 	for _, r := range gen {
-		claimants = append(claimants, common.Claimant{Name: r.Name(), Source: rel, Kind: r.Kind()})
+		source := path.Join(rel, r.AttrString("crate_root"))
+		if crate := r.AttrString("crate"); crate != "" {
+			source = "unit tests of " + crate
+		}
+		claimants = append(claimants, common.Claimant{Name: r.Name(), Source: source, Kind: r.Kind()})
 	}
 	return claimants
 }

@@ -87,6 +87,7 @@ With `--output json`:
 
 - `command_started` has `mode` `check`, or `default` with `--apply`.
 - One `change` per file has `path`, `kind` (`create` or `modify`), `edit_count`, and `effect` (`proposed`, `applied` or `refused`). A refused change has a `reason`.
+- Each ignored import emits an `info` notice `ignored_import` with `path`, `language` and `import`.
 - A Bazel failure emits `bazel_failed`.
 - A language extension failure emits one `generation_failed` error per entry, with `language`. An unresolved or ambiguous import also has `kind` (`unresolved_import` or `ambiguous_import`), `import`, and `fix` with the `BUILD` `file` and the `directive` to add. `message` holds the same text.
 - `command_finished` has `results_complete`, `exit_code` and `changes` counts.

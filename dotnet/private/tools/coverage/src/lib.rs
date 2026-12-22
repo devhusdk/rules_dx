@@ -121,6 +121,84 @@ mod tests {
         assert!(inside.starts_with("_main/a.txt "), "{inside}");
     }
 
+    fn mirror(base: &Path, assemblies: &[String]) -> io::Result<PathBuf> {
+        let mut listed = Runfiles::default();
+        list_folder(&base.join("runfiles"), "", &mut listed)?;
+        let copies = plan::copy_set(&listed.entries, assemblies);
+        let root = base.join("mirror");
+        build_mirror(&root, &listed.entries, &copies)?;
+        link_not_utf8(&root, listed.not_utf8)?;
+        Ok(root)
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_dangling_link_no_assembly_needs_stays_a_link_in_the_mirror() {
+        let scratch = dx_test_scratch::tempdir("dangling");
+        let base = scratch.path();
+        dx_test_scratch::write_file(base, "runfiles/_main/p/t.dll", "assembly");
+        let gone = base.join("gone");
+        std::os::unix::fs::symlink(&gone, base.join("runfiles/_main/p/data")).unwrap();
+        let root = mirror(base, &["_main/p/t.dll".to_owned()]).unwrap();
+        let data = fs::read_link(root.join("_main/p/data")).unwrap();
+        assert_eq!(fs::read_link(data).unwrap(), gone);
+        assert_eq!(
+            fs::read_to_string(root.join("_main/p/t.dll")).unwrap(),
+            "assembly"
+        );
+    }
+
+    #[test]
+    fn names_that_are_not_utf8_keep_their_place_in_the_mirror() {
+        let scratch = dx_test_scratch::tempdir("not_utf8");
+        let base = scratch.path();
+        let runfiles = base.join("runfiles");
+        let package = runfiles.join("_main/p");
+        fs::create_dir_all(&package).unwrap();
+        let file =
+            dx_test_scratch::create_non_utf8(&package, "f", ".txt", |path| fs::write(path, "file"))
+                .unwrap();
+        let folder = dx_test_scratch::create_non_utf8(&package, "d", "", |path| {
+            fs::create_dir(path)?;
+            fs::write(path.join("inner.txt"), "inner")
+        })
+        .unwrap();
+        let root = mirror(base, &[]).unwrap();
+        for (path, text) in [(file, "file"), (folder.join("inner.txt"), "inner")] {
+            let place = root.join(path.strip_prefix(&runfiles).unwrap());
+            assert_eq!(fs::read_to_string(place).unwrap(), text);
+        }
+    }
+
+    #[test]
+    fn an_assembly_that_cannot_be_read_is_named_in_the_error() {
+        let scratch = dx_test_scratch::tempdir("unreadable");
+        let base = scratch.path();
+        let assembly = base.join("gone").join("t.dll");
+        let entries = [Entry {
+            rlocation: "_main/p/t.dll".to_owned(),
+            target: Some(assembly.to_string_lossy().into_owned()),
+        }];
+        let copies = plan::copy_set(&entries, &["_main/p/t.dll".to_owned()]);
+        let error = build_mirror(&base.join("mirror"), &entries, &copies).unwrap_err();
+        assert_eq!(error.kind(), io::ErrorKind::NotFound);
+        assert!(
+            error.to_string().contains(&*assembly.to_string_lossy()),
+            "{error}"
+        );
+    }
+
+    #[test]
+    fn a_runfiles_folder_that_cannot_be_listed_is_named_in_the_error() {
+        let scratch = dx_test_scratch::tempdir("unlisted");
+        let error = mirror(scratch.path(), &[]).unwrap_err();
+        let folder = scratch.path().join("runfiles");
+        assert!(
+            error.to_string().contains(&*folder.to_string_lossy()),
+            "{error}"
+        );
+    }
+
     #[test]
     fn maps_exit_codes() {
         assert_eq!(outcome(0), Outcome::Passed);
@@ -135,7 +213,7 @@ use alloc::collections::BTreeSet;
 use dx_path::host::Os;
 use dx_process_core::lifecycle::run_command_streamed;
 use std::env;
-use std::fs::{self, File};
+use std::fs::{self, DirEntry, File};
 use std::io::{self, Write as _};
 use std::path::{Path, PathBuf};
 use std::process::{self, Command};
@@ -162,6 +240,12 @@ struct CoverletRun<'run> {
     target: &'run str,
     target_args: &'run [String],
     test_assembly: &'run str,
+}
+
+#[derive(Debug, Default)]
+struct Runfiles {
+    entries: Vec<Entry>,
+    not_utf8: Vec<(PathBuf, PathBuf)>,
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -263,7 +347,43 @@ const fn outcome(code: i32) -> Outcome {
     }
 }
 
-fn runfiles_entries() -> Result<(Vec<Entry>, Option<PathBuf>), String> {
+fn unreadable(path: &Path, error: &io::Error) -> io::Error {
+    io::Error::new(error.kind(), format!("{}: {error}", path.display()))
+}
+
+fn list_folder(folder: &Path, prefix: &str, found: &mut Runfiles) -> io::Result<()> {
+    let at = |error: io::Error| unreadable(folder, &error);
+    let mut items = fs::read_dir(folder)
+        .map_err(at)?
+        .collect::<io::Result<Vec<_>>>()
+        .map_err(at)?;
+    items.sort_by_key(DirEntry::file_name);
+    for item in items {
+        let path = item.path();
+        let Ok(name) = item.file_name().into_string() else {
+            let place = Path::new(prefix).join(item.file_name());
+            found.not_utf8.push((place, path));
+            continue;
+        };
+        let rlocation = format!("{prefix}{name}");
+        let is_folder = match fs::metadata(&path) {
+            Ok(metadata) => metadata.is_dir(),
+            Err(_) if path.is_symlink() => false,
+            Err(error) => return Err(unreadable(&path, &error)),
+        };
+        if is_folder {
+            list_folder(&path, &format!("{rlocation}/"), found)?;
+        } else if rlocation != "MANIFEST" {
+            found.entries.push(Entry {
+                rlocation,
+                target: Some(path.to_string_lossy().into_owned()),
+            });
+        }
+    }
+    Ok(())
+}
+
+fn runfiles() -> Result<(Runfiles, Option<PathBuf>), String> {
     let dir = env::var_os("RUNFILES_DIR")
         .or_else(|| env::var_os("TEST_SRCDIR"))
         .map(PathBuf::from);
@@ -278,21 +398,19 @@ fn runfiles_entries() -> Result<(Vec<Entry>, Option<PathBuf>), String> {
     if let Some(found) = manifest {
         let text = fs::read_to_string(&found)
             .map_err(|error| format!("cannot read {}: {error}", found.display()))?;
-        return Ok((plan::parse_manifest(&text), dir));
+        let listed = Runfiles {
+            entries: plan::parse_manifest(&text),
+            not_utf8: Vec::new(),
+        };
+        return Ok((listed, dir));
     }
     let Some(root) = dir else {
         return Err("no runfiles: set RUNFILES_DIR or RUNFILES_MANIFEST_FILE".to_owned());
     };
-    let entries = dx_tool_sys::tree::files(&root)
-        .map_err(|error| format!("cannot list the runfiles: {error}"))?
-        .into_iter()
-        .filter(|(name, _)| name != "MANIFEST")
-        .map(|(rlocation, path)| Entry {
-            rlocation,
-            target: Some(path.to_string_lossy().into_owned()),
-        })
-        .collect();
-    Ok((entries, Some(root)))
+    let mut listed = Runfiles::default();
+    list_folder(&root, "", &mut listed)
+        .map_err(|error| format!("cannot list the runfiles: {error}"))?;
+    Ok((listed, Some(root)))
 }
 
 fn resolve(entries: &[Entry], rlocation: &str) -> Result<PathBuf, String> {
@@ -321,7 +439,13 @@ fn link(src: &Path, dst: &Path) -> io::Result<()> {
 }
 
 fn writable_copy(src: &Path, dst: &Path) -> io::Result<()> {
-    io::copy(&mut File::open(src)?, &mut File::create(dst)?).map(drop)
+    File::open(src)
+        .and_then(|mut from| io::copy(&mut from, &mut File::create(dst)?))
+        .map(drop)
+        .map_err(|error| {
+            let message = format!("copy {} to {}: {error}", src.display(), dst.display());
+            io::Error::new(error.kind(), message)
+        })
 }
 
 fn build_mirror(root: &Path, entries: &[Entry], copies: &BTreeSet<String>) -> io::Result<()> {
@@ -352,6 +476,23 @@ fn build_mirror(root: &Path, entries: &[Entry], copies: &BTreeSet<String>) -> io
     let manifest = plan::render_manifest(entries, &root_str);
     fs::write(root.join("MANIFEST"), &manifest)?;
     fs::write(manifest_beside(root), &manifest)
+}
+
+fn link_not_utf8(root: &Path, not_utf8: Vec<(PathBuf, PathBuf)>) -> io::Result<()> {
+    for (place, src) in not_utf8 {
+        let dst = root.join(place);
+        if let Some(parent) = dst.parent() {
+            fs::create_dir_all(parent)?;
+        }
+        link(&src, &dst)?;
+        writeln!(
+            io::stderr().lock(),
+            "dx: {} is not a UTF-8 name, so the runfiles manifest for this coverage run omits it",
+            src.display()
+        )
+        .unwrap_or_default();
+    }
+    Ok(())
 }
 
 fn manifest_root(root: &str, os: Os) -> String {
@@ -407,7 +548,7 @@ fn run_coverlet(root: &Path, tmp: &Path, config: &Config, args: &[String]) -> Re
 
 fn run() -> Result<i32, String> {
     let target_args: Vec<String> = env::args().skip(1).collect();
-    let (entries, runfiles_dir) = runfiles_entries()?;
+    let (Runfiles { entries, not_utf8 }, runfiles_dir) = runfiles()?;
     let config_rlocation = env::var("DX_COVERLET_CONFIG")
         .map_err(|error| format!("DX_COVERLET_CONFIG is not set: {error}"))?;
     let config_path = resolve(&entries, &config_rlocation)?;
@@ -431,6 +572,7 @@ fn run() -> Result<i32, String> {
     assemblies.push(config.test_assembly.clone());
     let copies = plan::copy_set(&entries, &assemblies);
     build_mirror(&root, &entries, &copies)
+        .and_then(|()| link_not_utf8(&root, not_utf8))
         .map_err(|error| format!("cannot mirror runfiles into {}: {error}", root.display()))?;
 
     let in_mirror = |rlocation: &str| root.join(rlocation).to_string_lossy().into_owned();

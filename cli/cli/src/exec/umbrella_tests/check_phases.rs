@@ -564,6 +564,7 @@ fn fix_applies_generate_mutation_after_clean_quality() {
 #[test]
 fn check_warns_once_about_an_untracked_file_it_may_not_read_and_carries_on() {
     use std::os::unix::fs::PermissionsExt as _;
+    dx_test_scratch::obey_permissions();
     let harness = Harness::umbrella_clean("umbrella-unreadable-untracked");
     dx_test_git::init_main(&harness.workspace, &harness.workspace);
     let words = ["check", "//...", "--output=json"];
@@ -590,10 +591,6 @@ fn check_warns_once_about_an_untracked_file_it_may_not_read_and_carries_on() {
         .iter()
         .filter(|(warning, _)| *warning == "unreadable_file")
         .count();
-    if dx_test_scratch::running_as_root() {
-        assert_eq!((named.len(), warned), (0, 0), "{out}{err}");
-        return;
-    }
     assert_eq!(named, ["left.yaml"], "{out}");
     assert_eq!(warned, 1, "{err}");
 }

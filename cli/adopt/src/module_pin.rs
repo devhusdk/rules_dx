@@ -235,7 +235,7 @@ mod tests {
         let dir = fixture(&[("text", "a\n")]);
         let root = dir.path();
         fs::write(root.join("latin1"), b"caf\xe9").expect("latin1");
-        fs::create_dir_all(root.join("folder")).expect("folder");
+        create_dir_all(root.join("folder")).expect("folder");
         for (rel, want) in [
             ("text", Some("a\n")),
             ("absent", None),
@@ -269,7 +269,7 @@ mod tests {
         )
         .expect("latin1");
         let folder = fixture(&[]);
-        fs::create_dir_all(folder.path().join(MODULE_FILE)).expect("folder");
+        create_dir_all(folder.path().join(MODULE_FILE)).expect("folder");
         for (name, plans_nothing) in PLANNERS {
             let run = |dir: &TempDir| plans_nothing(&SourceTree::changing(dir.path()));
             assert_eq!(run(&absent), Ok(true), "{name}");

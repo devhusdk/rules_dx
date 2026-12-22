@@ -92,7 +92,7 @@ _zig_binary_forward = dx_executable_forward_rule(
 )
 
 def _zig_test_coverage(ctx, upstream):
-    """Runs the upstream Zig test under kcov on Linux, or reads its sancov PCs on macOS."""
+    """Runs the upstream Zig test under kcov on Linux, or reads its sancov PCs on macOS and Windows."""
     deps = [dep[_ZigModuleInfo].transitive_inputs for dep in ctx.attr.deps if _ZigModuleInfo in dep]
     sources = [f for f in depset(ctx.files.srcs, transitive = deps).to_list() if f.extension == "zig"]
     kcov = dx_kcov_test_coverage(ctx, upstream, sources, ["upstream", "deps"])
@@ -132,7 +132,7 @@ def zig_binary(name, *, srcs = None, main = None, visibility = None, allow_relea
     dx_wrap_binary(name, _zig_binary, _zig_binary_forward, srcs, visibility = visibility, upstream_kwargs = upstream, extra_forward_kwargs = {"allow_release_fast": allow_release_fast}, quality_srcs = dx_entry_quality_srcs(main, srcs), main = main, **kwargs)
 
 def zig_test(name, *, srcs = None, main = None, visibility = None, allow_release_fast = False, **kwargs):
-    """Minimal wrapper over zig_test in ReleaseSafe. main is name.zig, else the single src; coverage builds add -fllvm, and -ffuzz on macOS."""
+    """Minimal wrapper over zig_test in ReleaseSafe. main is name.zig, else the single src; coverage builds add -fllvm, -ffuzz on macOS, and sancov guards with DWARF on Windows."""
     kwargs = dx_without_warnings_attr(kwargs)
     main = dx_infer_main("zig_test", name, main, srcs, dx_main_candidates(name, ".zig"))
     upstream = dict(
@@ -140,11 +140,13 @@ def zig_test(name, *, srcs = None, main = None, visibility = None, allow_release
         main = main,
         zigopts = ["-j1"] + kwargs.get("zigopts", []) + select({
             Label("//zig:sancov_build"): ["-fllvm", "-ffuzz"],
+            Label("//zig:sancov_windows_build"): ["-fllvm", "-fsanitize-coverage-trace-pc-guard", "-gdwarf32"],
             Label("//zig:kcov_build"): ["-fllvm"],
             "//conditions:default": [],
         }),
         test_runner = select({
             Label("//zig:sancov_build"): Label("//zig/private:coverage_runner.zig"),
+            Label("//zig:sancov_windows_build"): Label("//zig/private:coverage_runner.zig"),
             "//conditions:default": kwargs.get("test_runner"),
         }),
         dsymutil = select({

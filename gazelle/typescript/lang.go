@@ -204,7 +204,7 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 		result.Imports = append(result.Imports, common.WrapRefImportSet(nil))
 	}
 	if len(sources) == 0 {
-		return mergeStale(args.File, result)
+		return mergeStale(args, result)
 	}
 	modules := make(map[string]bool, len(sources))
 	for _, src := range sources {
@@ -275,9 +275,9 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 				continue
 			}
 			if jest == nil {
-				var msg string
-				if jest, msg = common.NewJestSetup(args.Config, args.Rel); jest == nil {
-					rep.Fail(common.InPackage(args.Rel), "typescript: %s: %s generates a jest test; %s", args.Rel, p.src, msg)
+				var err error
+				if jest, err = common.NewJestSetup(args.Config, args.Rel); err != nil {
+					rep.Fail(common.InPackage(args.Rel), "typescript: %s: %s generates a jest test; %v", args.Rel, p.src, err)
 					return language.GenerateResult{}
 				}
 			}
@@ -317,7 +317,12 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 		result.Gen = append(result.Gen, r)
 		result.Imports = append(result.Imports, common.WrapRefImportSet(p.refs))
 	}
-	if common.IsPnpmWorkspaceMember(args.Config, args.Rel) {
+	member, err := common.IsPnpmWorkspaceMember(args.Config, args.Rel)
+	if err != nil {
+		common.FailManifest(rep, languageName, err)
+		return language.GenerateResult{}
+	}
+	if member {
 		pkg := rule.NewRule(packageKind, packageName)
 		pkg.SetAttr("srcs", append([]string{npmManifestFile}, libraries...))
 		pkg.SetAttr("visibility", []string{"//visibility:public"})
@@ -325,7 +330,7 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 		result.Imports = append(result.Imports, common.WrapRefImportSet(nil))
 	}
 	common.MarkFixtureTestonly(args, result.Gen...)
-	return mergeStale(args.File, result)
+	return mergeStale(args, result)
 }
 
 func setTSConfig(r *rule.Rule, tsconfig string) {
@@ -382,8 +387,8 @@ func importedEntries(rel string, plans []plan) map[string]bool {
 	return out
 }
 
-func mergeStale(file *rule.File, result language.GenerateResult) language.GenerateResult {
-	return common.MergeStaleOwned(file, result, typescriptKinds, func(r *rule.Rule) bool {
+func mergeStale(args language.GenerateArgs, result language.GenerateResult) language.GenerateResult {
+	return common.MergeStaleOwned(args, result, typescriptKinds, func(r *rule.Rule) bool {
 		switch r.Kind() {
 		case configKind:
 			return r.Name() == configName

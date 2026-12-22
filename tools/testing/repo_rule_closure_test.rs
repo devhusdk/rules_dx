@@ -47,11 +47,7 @@ mod tests {
         ),
         (
             "appimage/private/repos.bzl",
-            &[
-                "appimage/private/pins.bzl",
-                "core/host.bzl",
-                "core/pins/dx_appimage.bzl",
-            ],
+            &["appimage/private/pins.bzl", "core/pins/dx_appimage.bzl"],
         ),
         (
             "cc/private/toolchain/gcc_repo/archives.bzl",

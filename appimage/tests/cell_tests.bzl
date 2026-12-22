@@ -11,7 +11,6 @@ def _action_impl(ctx):
     env = analysistest.begin(ctx)
     action = single_action(env, "DxAppImage")
     asserts.equals(env, None, action.env.get("PATH"))
-    asserts.equals(env, "C", action.env.get("LC_ALL"))
     asserts.true(env, "appimage_packer" in action.argv, str(action.argv))
     asserts.true(env, ctx.attr.arch in action.argv, "arch " + ctx.attr.arch + " missing from " + str(action.argv))
     runtimes = [f.basename for f in action.inputs.to_list() if f.basename.startswith("runtime-")]

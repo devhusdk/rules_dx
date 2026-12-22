@@ -38,7 +38,6 @@ rust_library(
     visibility = VIS_CLI_DEPLOY_QUALITY_TOOLS + [
         "//android/private/packaging/ops:__pkg__",
         "//api_spec/private/codegen:__pkg__",
-        "//appimage/private/tools/packer:__pkg__",
         "//apple/private/tools/ops:__pkg__",
         "//capnproto/private/tools/capnpc_rust_dx:__pkg__",
         "//cc/private/tools/context:__pkg__",

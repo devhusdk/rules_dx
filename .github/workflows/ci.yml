@@ -70,6 +70,12 @@ jobs:
         run: bash tools/ci/check_job/pin_base.sh
       - name: Print disk at the start of the job
         run: df -h
+      - name: Take the prebuilt drafts from the drafts job
+        if: ${{ github.job == 'check-update' }}
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: draft-distdir
+          path: ${{ runner.temp }}/dx-prebuilt-distdir
       - id: setup
         uses: ./.github/actions/setup-check
         env:
@@ -137,6 +143,7 @@ jobs:
         run: df -h
   check-update:
     name: *name
+    needs: drafts
     if: ${{ github.event.action != 'closed' && (startsWith(github.head_ref || github.ref_name, 'dx-update/') || (github.head_ref || github.ref_name) == 'locks/refresh') }}
     concurrency: *concurrency
     timeout-minutes: *timeout
@@ -148,3 +155,24 @@ jobs:
       actions: read
       contents: read
     steps: *steps
+  drafts:
+    name: drafts (the pinned prebuilt drafts, for jobs whose token only reads)
+    if: ${{ github.event.action != 'closed' && (startsWith(github.head_ref || github.ref_name, 'dx-update/') || (github.head_ref || github.ref_name) == 'locks/refresh') }}
+    runs-on: ubuntu-slim
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: Download the prebuilt drafts the pins name
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash tools/prebuilt/distdir.sh
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: draft-distdir
+          path: ${{ runner.temp }}/dx-prebuilt-distdir
+          if-no-files-found: error
+          retention-days: 7

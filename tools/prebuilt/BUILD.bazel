@@ -9,6 +9,7 @@ load(":reproducible_tests.bzl", "prebuilt_reproducible_behaviour_test")
 exports_files(
     [
         "build.sh",
+        "distdir.sh",
         "release.sh",
     ],
     visibility = ["//tools/ci:__pkg__"],
@@ -83,6 +84,22 @@ rust_test(
     ],
 )
 
+rust_test(
+    name = "distdir_test",
+    size = "small",
+    srcs = ["distdir_test.rs"],
+    crate_name = "distdir_test",
+    crate_root = "distdir_test.rs",
+    data = ["distdir.sh"],
+    env = {"DX_PREBUILT_DISTDIR_SH": "$(rootpath distdir.sh)"},
+    target_compatible_with = ["@platforms//os:linux"],
+    deps = [
+        "//cli/test_scratch:dx_test_scratch",
+        "//tools/testing:dx_testing",
+        "@dx_crates//serde_json",
+    ],
+)
+
 rust_binary(
     name = "stage",
     srcs = ["stage.rs"],
@@ -140,6 +157,7 @@ real_source_target(
     name = "corpus_shell",
     shell_srcs = [
         "build.sh",
+        "distdir.sh",
         "release.sh",
     ],
     tags = [

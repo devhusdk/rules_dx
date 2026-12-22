@@ -125,6 +125,7 @@ jobs:
         uses: ./.github/actions/setup-bazel
         with:
           build-dx: ${{ inputs.android && matrix.platform == 'linux_x86_64' }}
+          prebuilt-distdir: true
           windows-symlinks: ${{ inputs.windows_symlinks }}
       - if: ${{ inputs.task == 'check' }}
         uses: ./.github/actions/setup-check

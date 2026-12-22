@@ -221,6 +221,35 @@ mod tests {
     }
 
     #[test]
+    fn the_drafts_arrive_before_bazel_and_only_their_step_gets_the_token() {
+        let action =
+            ci_workflow::document(".github/actions/setup-bazel/action.yml").expect("action parses");
+        let steps = action
+            .pointer("/runs")
+            .map(ci_workflow::steps_of)
+            .unwrap_or_default();
+        let holders: Vec<usize> = (0..steps.len())
+            .filter(|&at| steps[at].pointer("/env/GH_TOKEN").is_some())
+            .collect();
+        let installs = steps
+            .iter()
+            .position(|step| {
+                step.get("uses")
+                    .and_then(Value::as_str)
+                    .is_some_and(|uses| uses.starts_with("bazel-contrib/setup-bazel@"))
+            })
+            .expect("the step that installs Bazel");
+        let [download] = holders[..] else {
+            panic!("one step downloads the drafts, not {holders:?}");
+        };
+        assert_eq!(
+            ci_workflow::step_code(&steps[download]),
+            ["bash tools/prebuilt/distdir.sh"]
+        );
+        assert!(download < installs, "{download} {installs}");
+    }
+
+    #[test]
     fn the_root_only_rc_sets_no_startup_option() {
         let action =
             ci_workflow::document(".github/actions/setup-bazel/action.yml").expect("action parses");

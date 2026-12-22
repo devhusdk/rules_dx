@@ -2,7 +2,7 @@
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("//core:conformance.bzl", "dx_wrapper_contract_tests")
-load("//core/testing:defs.bzl", "coverage_subject_settings")
+load("//core/testing:defs.bzl", "actions_test", "coverage_subject_settings")
 load("//tools/testing:analysis_actions.bzl", "file_writes_named")
 
 visibility(["//julia/tests/fixtures/hello"])
@@ -66,6 +66,24 @@ def julia_coverage_test(name, target, source):
     """Asserts a Julia test gets the coverage config listing source under coverage, and only then."""
     _coverage_on_test(name = name, size = "small", target_under_test = target, source = source)
     _coverage_off_test(name = name + "_off", size = "small", target_under_test = target)
+
+def _shared_directories_impl(env, actions):
+    copies = {}
+    for action in actions:
+        for out in action.outputs.to_list():
+            if out.is_directory:
+                copies[out.path.partition("/share/julia/")[2]] = [
+                    f.path.partition("/share/julia/")[2]
+                    for f in action.inputs.to_list()
+                    if "/share/julia/" in f.path
+                ]
+    asserts.equals(env, {name: [name] for name in ["Compiler", "base", "stdlib", "terminfo"]}, copies)
+
+_shared_directories_test = actions_test(_shared_directories_impl)
+
+def julia_shared_directories_test(name, target):
+    """Asserts the source-built Julia tree copies each shared directory from one input."""
+    _shared_directories_test(name = name, size = "small", target_under_test = target)
 
 def julia_wrapper_contract_tests(name):
     """Declares the Julia wrapper contract tests."""

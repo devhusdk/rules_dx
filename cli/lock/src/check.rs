@@ -202,7 +202,7 @@ mod tests {
 
     #[test]
     fn a_json_lock_is_fresh_only_with_the_recorded_inputs() {
-        let dir = tempfile::tempdir().expect("tempdir");
+        let dir = dx_test_scratch::tempdir("dx-lock-check-");
         let manifest = write(dir.path(), "composer.json", b"{}");
         let state = write(dir.path(), "composer.lock", b"state");
         let lock = json_lock(
@@ -227,8 +227,8 @@ mod tests {
 
     #[test]
     fn a_cabal_lock_is_stale_once_the_ghc_version_moves() {
-        let set = tempfile::tempdir().expect("tempdir");
-        let toolchain = tempfile::tempdir().expect("tempdir");
+        let set = dx_test_scratch::tempdir("dx-lock-check-");
+        let toolchain = dx_test_scratch::tempdir("dx-lock-check-");
         let project = write(set.path(), "cabal.project", b"packages: .\n");
         let ghc = write(toolchain.path(), "ghc_version", b"9.10.3\n");
         let lock = json_lock(
@@ -246,7 +246,7 @@ mod tests {
 
     #[test]
     fn a_missing_lock_is_stale() {
-        let dir = tempfile::tempdir().expect("tempdir");
+        let dir = dx_test_scratch::tempdir("dx-lock-check-");
         let manifest = write(dir.path(), "pubspec.yaml", b"name: app\n");
         assert_eq!(
             fresh("composer", None, core::slice::from_ref(&manifest)),
@@ -257,7 +257,7 @@ mod tests {
 
     #[test]
     fn marker_locks_compare_the_manifest_digest() {
-        let dir = tempfile::tempdir().expect("tempdir");
+        let dir = dx_test_scratch::tempdir("dx-lock-check-");
         let manifest = write(dir.path(), "pubspec.yaml", b"name: app\n");
         let digest = dx_digest::sha256_hex(b"name: app\n");
         let pub_lock = format!("# Generated\n{PUB_MARKER}{digest}\npackages: {{}}\n");
@@ -303,14 +303,14 @@ mod tests {
 
     #[test]
     fn a_missing_input_is_an_error() {
-        let dir = tempfile::tempdir().expect("tempdir");
+        let dir = dx_test_scratch::tempdir("dx-lock-check-");
         let error = fresh("composer", None, &[dir.path().join("gone.json")]).unwrap_err();
         assert!(error.to_string().contains("gone.json"), "{error}");
     }
 
     #[test]
     fn the_process_writes_the_stamp_only_when_fresh() {
-        let dir = tempfile::tempdir().expect("tempdir");
+        let dir = dx_test_scratch::tempdir("dx-lock-check-");
         let manifest = write(dir.path(), "composer.json", b"{}");
         let lock = write(
             dir.path(),

@@ -8,9 +8,10 @@ use dx_adopt::module_lock;
 use dx_adopt::module_lock::LockCheckError;
 use dx_ecosystems::UpdateSet;
 use dx_error::DxError;
+use dx_error::code::ErrorCode;
 use dx_exec_core::common::{
-    CODE_FROZEN_LOCKED, CODE_OFFLINE_REQUIRED, CODE_UPDATE_FAILED, CODE_UPDATE_SET_SUCCESS,
-    check_stdout_write, dependency_sets_failed, emit_built, emit_event, operational,
+    CODE_UPDATE_SET_SUCCESS, check_stdout_write, dependency_sets_failed, emit_built, emit_event,
+    operational,
 };
 use dx_exec_core::failure::{Failure, report_failure};
 use dx_exec_reports::uv_tools;
@@ -35,7 +36,7 @@ use std::path::Path;
 
 pub(crate) struct EditVerb {
     pub command: &'static str,
-    pub failure_code: &'static str,
+    pub failure_code: ErrorCode,
     pub noop_note: &'static str,
     pub notice_code: &'static str,
     pub noun: &'static str,
@@ -222,7 +223,7 @@ pub(crate) fn preflight(
             invocation,
             out,
             err,
-            CODE_FROZEN_LOCKED,
+            ErrorCode::FrozenLocked,
             &format!(
                 "cannot {} {selector} while frozen: frozen forbids manifest and lock resolution changes (no manifest changes performed)",
                 verb.noun,
@@ -238,7 +239,7 @@ pub(crate) fn preflight(
             invocation,
             out,
             err,
-            CODE_OFFLINE_REQUIRED,
+            ErrorCode::OfflineRequired,
             &format!(
                 "cannot refresh {selector} without network: re-run without --offline once connected (no {} performed)",
                 verb.noun,
@@ -520,7 +521,7 @@ fn report_plan_failure(
             out,
             err,
             manifest,
-            CODE_UPDATE_FAILED,
+            ErrorCode::UpdateFailed,
             &DxError::failure(format!("unsupported refresh: {reason}")),
         ),
         BackendError::OfflineRequired { .. } => backend_failed(
@@ -529,6 +530,7 @@ fn report_plan_failure(
             out,
             err,
             manifest,
+            ErrorCode::OfflineRequired,
             &BackendError::OfflineRequired {
                 set: update_name.to_owned(),
             },
@@ -539,6 +541,7 @@ fn report_plan_failure(
             out,
             err,
             manifest,
+            ErrorCode::FrozenLocked,
             &BackendError::FrozenLocked {
                 set: update_name.to_owned(),
             },
@@ -552,7 +555,7 @@ fn report_plan_failure(
             out,
             err,
             manifest,
-            CODE_UPDATE_FAILED,
+            ErrorCode::UpdateFailed,
             &DxError::failure(unavailable.coded()),
         ),
     }
@@ -603,7 +606,7 @@ fn run_refresh(
             out,
             err,
             manifest,
-            CODE_UPDATE_FAILED,
+            ErrorCode::UpdateFailed,
             &failure,
         ),
     };
@@ -822,7 +825,7 @@ fn refresh_failed(
     out: &mut dyn Write,
     err: &mut dyn Write,
     manifest: &str,
-    code: &str,
+    code: ErrorCode,
     error: &DxError,
 ) -> i32 {
     let noticed = if invocation.output == OutputMode::Json {
@@ -850,6 +853,7 @@ fn backend_failed(
     out: &mut dyn Write,
     err: &mut dyn Write,
     manifest: &str,
+    code: ErrorCode,
     error: &BackendError,
 ) -> i32 {
     refresh_failed(
@@ -858,7 +862,7 @@ fn backend_failed(
         out,
         err,
         manifest,
-        error.code(),
+        code,
         &DxError::failure(format!(
             "failed to refresh {}: {error} ({})",
             edit.selector, edit.kept
@@ -1112,7 +1116,7 @@ mod tests {
         }
     }
     use super::*;
-    use dx_exec_core::common::{CODE_INVALID_RESULT, CODE_UPDATE_WIDEN_FAILED};
+    use dx_exec_core::common::CODE_INVALID_RESULT;
     use dx_plan::args;
     use dx_testing::cli;
     use std::io::{self, ErrorKind};
@@ -1121,7 +1125,7 @@ mod tests {
         command: "update",
         noun: "widen",
         notice_code: "update_widened",
-        failure_code: CODE_UPDATE_WIDEN_FAILED,
+        failure_code: ErrorCode::UpdateWidenFailed,
         noop_note: "pinned module lock; no-op success",
     };
 
@@ -1165,7 +1169,7 @@ mod tests {
             &mut out,
             &mut err,
             "manifest",
-            CODE_UPDATE_FAILED,
+            ErrorCode::UpdateFailed,
             &DxError::failure(""),
         );
         assert_eq!(code, dx_process::operational_code());
@@ -1192,7 +1196,7 @@ mod tests {
             &mut dx_test_scratch::FailingWriter(ErrorKind::BrokenPipe),
             &mut err,
             "manifest",
-            CODE_UPDATE_FAILED,
+            ErrorCode::UpdateFailed,
             &DxError::failure("failed to refresh cargo:anyhow"),
         );
         assert_eq!(code, dx_process::broken_pipe_code());

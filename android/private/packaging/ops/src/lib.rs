@@ -6,8 +6,8 @@ pub mod check;
 pub mod sign;
 pub mod util;
 
+use dx_error::tool::{report, usage};
 use std::env;
-use std::io::{self, Write as _};
 use std::process::ExitCode;
 
 #[inline]
@@ -32,16 +32,10 @@ pub fn run(args: &[String]) -> u8 {
         "sign-aab" => (sign::PREFIX, sign::run_aab(rest)),
         _ => (
             "dx-android-ops",
-            Err(util::usage(
+            Err(usage(
                 "usage: android_ops <adb|apk-set|check|sign-apk|sign-aab> ...",
             )),
         ),
     };
-    match outcome {
-        Ok(code) => code,
-        Err(failure) => {
-            drop(writeln!(io::stderr(), "{prefix}: {}", failure.message));
-            failure.code
-        }
-    }
+    report(prefix, outcome)
 }

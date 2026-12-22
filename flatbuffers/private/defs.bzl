@@ -4,7 +4,7 @@ load("//core:stage.bzl", "stage_schemas")
 load("//core:wrapper.bzl", "dx_quality_sources")
 load("//core/testing:providers.bzl", "display_label")
 
-visibility(["//flatbuffers", "//flatbuffers/tests"])
+visibility(["//core/quality", "//flatbuffers", "//flatbuffers/tests"])
 
 FlatBuffersInfo = provider(
     doc = "FlatBuffers schemas of one library and its transitive dependencies.",

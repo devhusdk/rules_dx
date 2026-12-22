@@ -2,6 +2,8 @@
 
 load("//core/testing:defs.bzl", "starlark_test")
 
+visibility("private")
+
 EXPECTED_OBSERVATIONS = """subject //core/tests:subject_under_test
 file subject_under_test.txt
 field left=40

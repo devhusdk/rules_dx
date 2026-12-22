@@ -52,7 +52,7 @@ missing library and a truncated image.
 Build for arm64:
 
 ```sh
-bazel build //appimage/tests/fixtures/appimage_app/app --platforms=//tools/platforms:linux_arm64
+dx build --platform linux_arm64 //appimage/tests/fixtures/appimage_app/app
 ```
 
 For the supported hosts, see [Supported tuples](https://github.com/devhusdk/rules_dx/blob/main/appimage/README.md#supported-tuples).

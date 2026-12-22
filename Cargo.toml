@@ -152,7 +152,7 @@ members = [
   "tools/docs/jvm",
   "tools/docs/lua/extract",
   "lua/private/tools/lock",
-  "java/private/tools/lock/src",
+  "java/private/tools/lock",
   "core/modules",
   "csharp/private/tools/lock",
   "tools/docs/ocaml/extract",

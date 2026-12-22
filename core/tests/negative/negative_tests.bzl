@@ -3,6 +3,8 @@
 load("//core:failure_test.bzl", "failure_test")
 load("//core/testing:defs.bzl", "expect_equal", "starlark_binary")
 
+visibility("private")
+
 def _red_manifest(name):
     """Exposes one red runner's harness manifest so a demo can stage it."""
     native.filegroup(

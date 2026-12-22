@@ -20,6 +20,16 @@ def check_schema_imports(ctx, kind, schemas):
         if seen != entry.file:
             fail(kind + " codegen " + str(ctx.label) + ": two different files claim the import path " + entry.path + ": " + seen.path + " and " + entry.file.path)
 
+def check_schema_outputs(ctx, kind, schemas, output):
+    """Returns the closure of schemas by output(import path) and fails when two of them generate one file name."""
+    outputs = {}
+    for entry in depset(transitive = [info.transitive_imports for info in schemas]).to_list():
+        name = output(entry.path)
+        seen = outputs.setdefault(name, entry)
+        if seen.path != entry.path:
+            fail(kind + " codegen " + str(ctx.label) + ": " + seen.path + " and " + entry.path + " both generate " + name + "; rename one")
+    return outputs
+
 def stage_schemas(ctx, rule, kind, prefix, resolves, info, implicit_deps = [], **fields):
     """Stages the srcs of a schema library and returns its info: own schemas, their import root and the closure with deps and implicit_deps."""
     direct = ctx.files.srcs

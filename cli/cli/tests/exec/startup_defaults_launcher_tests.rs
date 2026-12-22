@@ -127,6 +127,32 @@ fn startup_argument_failures_report_structured_json() {
 }
 
 #[test]
+fn a_completion_request_is_answered_before_the_arguments_are_parsed() {
+    let scratch = dx_test_scratch::tempdir("dx-completion-request-");
+    let root = scratch.path();
+    let (status, out, err) = run_dx(
+        root,
+        &["--", "dx", "lin"],
+        &[("COMPLETE", "bash"), ("_CLAP_COMPLETE_INDEX", "1")],
+    );
+    assert_eq!(status.code(), Some(0i32), "{status}: {err}");
+    assert_eq!(out.lines().collect::<Vec<_>>(), ["lint"]);
+    let (unknown_status, unknown_out, unknown_err) = run_dx(
+        root,
+        &["lint", "--output=json"],
+        &[("COMPLETE", "nosuchshell")],
+    );
+    assert_eq!(
+        unknown_status.code(),
+        Some(2i32),
+        "{unknown_status}: {unknown_err}"
+    );
+    let message = assert_startup_outcome(&unknown_out, "completion_failed", 2);
+    assert!(message.contains("unknown shell `nosuchshell`"), "{message}");
+    scratch.close().expect("cleanup");
+}
+
+#[test]
 fn text_mode_argument_failures_are_rejected_by_the_parser() {
     let no_env = |_: &str| None;
     let json_env = |name: &str| (name == DX_OUTPUT_ENV).then(|| "json".to_owned());
@@ -492,13 +518,17 @@ fn worktree_release_relative_path_uses_the_working_directory() {
         ],
     );
     assert_eq!(
-        (out, err),
+        (out.as_str(), err.lines().next()),
         (
-            String::new(),
-            format!(
-                "dx: not_a_slot: {expected} is not a dx worktree slot or a worktree of this repository; pass a path from dx worktree list\n"
+            "",
+            Some(
+                format!(
+                    "dx: not_a_slot: {expected} is not a dx worktree slot or a worktree of this repository; pass a path from dx worktree list"
+                )
+                .as_str()
             )
         ),
         "release reaches the slot lookup with the path read from the working directory"
     );
+    assert_eq!(dx_testing::cli::next_steps(&err).len(), 1usize, "{err}");
 }

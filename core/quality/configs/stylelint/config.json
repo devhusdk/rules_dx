@@ -89,7 +89,67 @@
 		"value-no-vendor-prefix": true
 	},
 	"overrides": [
-		{ "files": ["*.scss"], "customSyntax": "postcss-scss" },
-		{ "files": ["*.less"], "customSyntax": "postcss-less" }
+		{
+			"files": ["*.scss"],
+			"customSyntax": "postcss-scss",
+			"plugins": ["stylelint-scss"],
+			"rules": {
+				"annotation-no-unknown": [
+					true,
+					{ "ignoreAnnotations": ["default", "global"] }
+				],
+				"at-rule-no-unknown": null,
+				"at-rule-prelude-no-invalid": null,
+				"declaration-property-value-no-unknown": [
+					true,
+					{ "ignoreProperties": { "/.+/": ["/\\(/"] } }
+				],
+				"function-no-unknown": null,
+				"media-query-no-invalid": null,
+				"nesting-selector-no-missing-scoping-root": [
+					true,
+					{ "ignoreAtRules": ["mixin"] }
+				],
+				"no-invalid-position-at-import-rule": [
+					true,
+					{ "ignoreAtRules": ["use", "forward"] }
+				],
+				"no-invalid-position-declaration": [
+					true,
+					{ "ignoreAtRules": ["mixin"] }
+				],
+				"scss/at-extend-no-missing-placeholder": true,
+				"scss/at-mixin-no-risky-nesting-selector": true,
+				"scss/at-rule-no-unknown": true,
+				"scss/declaration-nested-properties-no-divided-groups": true,
+				"scss/dimension-no-non-numeric-values": true,
+				"scss/dollar-variable-no-missing-interpolation": true,
+				"scss/function-quote-no-quoted-strings-inside": true,
+				"scss/function-unquote-no-unquoted-strings-inside": true,
+				"scss/load-no-partial-leading-underscore": true,
+				"scss/load-partial-extension": "never",
+				"scss/no-duplicate-load-rules": true,
+				"scss/no-duplicate-mixins": true,
+				"scss/no-global-function-names": true,
+				"scss/no-unused-private-members": true,
+				"scss/operator-no-unspaced": true,
+				"value-no-invalid": null
+			}
+		},
+		{
+			"files": ["*.less"],
+			"customSyntax": "postcss-less",
+			"rules": {
+				"at-rule-no-unknown": [true, { "ignoreAtRules": ["plugin"] }],
+				"at-rule-prelude-no-invalid": null,
+				"declaration-property-value-no-unknown": [
+					true,
+					{ "ignoreProperties": { "/.+/": ["/\\(/"] } }
+				],
+				"function-no-unknown": null,
+				"media-query-no-invalid": null,
+				"value-no-invalid": null
+			}
+		}
 	]
 }

@@ -43,7 +43,7 @@ fn check(file: &Path, built_key: &str, pin: &Pin) -> Result<(), String> {
         return Ok(());
     }
     differences.push(
-        "to pin what this branch builds: gh workflow run prebuilt.yml --ref <branch>".to_owned(),
+        "to pin what this branch builds: gh workflow run prebuilt.yml --ref main -f branch=<branch>".to_owned(),
     );
     Err(differences.join("\n"))
 }
@@ -82,8 +82,7 @@ mod tests {
     use dx_test_scratch::{tempdir, write_file};
     use std::path::Path;
 
-    const NEXT: &str =
-        "to pin what this branch builds: gh workflow run prebuilt.yml --ref <branch>";
+    const NEXT: &str = "to pin what this branch builds: gh workflow run prebuilt.yml --ref main -f branch=<branch>";
 
     fn pin(sha256: String, key: &str) -> Pin {
         Pin {

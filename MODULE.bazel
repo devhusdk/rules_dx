@@ -1687,6 +1687,7 @@ dx_pins.archive(
         "//patches/rules_julia:deterministic_collector.patch",
         "//patches/rules_julia:sysimage_memory.patch",
         "//patches/rules_julia:launcher_links_libraries.patch",
+        "//patches/rules_julia:config_free_paths.patch",
     ],
     pins = "//julia:pins.json",
     starlark = "BUILD.bazel",

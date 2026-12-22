@@ -8,7 +8,7 @@ visibility("public")
 
 HASKELL_CELLS = lang_cells("haskell")
 
-PLATFORM_SUPPORT = lang_support("haskell", CELLS, HASKELL_CELLS, "//haskell/private/toolchain")
+PLATFORM_SUPPORT = lang_support("haskell", CELLS)
 
 HASKELL_COMPATIBLE_WITH = compatible_with(PLATFORM_SUPPORT)
 

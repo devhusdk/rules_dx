@@ -1,4 +1,5 @@
 load("//cc/private/toolchain:unavailable.bzl", "cc_toolchain_unavailable")
+load("//core:cells.bzl", "compat_cases")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load(":exec.bzl", "msvc_exec_flag", "msvc_exec_probe")
@@ -15,10 +16,10 @@ cc_toolchain_unavailable(
     name = "unsupported",
     error = UNSUPPORTED,
     tags = ["manual"],
-    target_compatible_with = select({
-        ":analysis_failures_allowed": [],
-        "//conditions:default": ["@platforms//:incompatible"],
-    }),
+    target_compatible_with = select(compat_cases(
+        [":analysis_failures_allowed"],
+        "cc_msvc",
+    )),
     visibility = [
         "//cc/private/toolchain:__pkg__",
         "@dx_cc_toolchains//:__pkg__",

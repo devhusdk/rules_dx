@@ -1,5 +1,7 @@
 """The registered Go SDK's standard library package list, embedded by the Go Gazelle extension."""
 
+visibility("private")
+
 def _go_stdlib_packages_impl(ctx):
     out = ctx.actions.declare_file(ctx.label.name + ".txt")
     ctx.actions.symlink(output = out, target_file = ctx.toolchains["@rules_go//go:toolchain"].sdk.package_list)

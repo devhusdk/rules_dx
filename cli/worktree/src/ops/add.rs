@@ -566,7 +566,7 @@ pub(super) fn remove_fresh_slot(pool: &Pool, host: &dyn Host, slot: u32) {
         ],
     ));
     let _removed = host.remove_tree(&path);
-    drop(git::run(&pool.main, &["worktree", "prune"]));
+    git::forget_worktree(&pool.main, &path);
 }
 
 pub(super) fn lease_once(

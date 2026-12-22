@@ -2,8 +2,6 @@
 
 visibility("//...")
 
-_INCOMPATIBLE = Label("@platforms//:incompatible")
-
 def cell_setting(package, cell):
     """Returns the config_setting label that matches one cell."""
     return Label(package + ":cell_" + cell)
@@ -12,31 +10,28 @@ def unknown_cells(pinned, cells):
     """Returns the cells that are not pinned."""
     return [cell for cell in cells if cell not in pinned]
 
-def unsupported_constraint(lang):
-    """Returns the constraint_value that no platform sets, marking the named language as unsupported."""
-    return Label("//core/platforms:" + lang + "_unsupported")
+def unsupported(lang):
+    """Returns the target_compatible_with labels no platform meets, the second of which tells dx whose lang.json reason to print."""
+    return [str(Label("@platforms//:incompatible")), str(Label("//core/platforms:" + lang + "_unsupported"))]
 
-def compat_cases(settings, unsupported = None):
-    """Returns the target_compatible_with select cases that accept only the given config settings."""
-    default = [_INCOMPATIBLE]
-    if unsupported:
-        default.append(unsupported_constraint(unsupported))
-    return {setting: [] for setting in settings} | {"//conditions:default": default}
+def compat_cases(settings, lang):
+    """Returns the target_compatible_with select cases that accept only the given config settings of a language."""
+    return {setting: [] for setting in settings} | {"//conditions:default": unsupported(lang)}
 
 def tool_cases(settings, tool, fallback):
     """Returns the select cases that name the tool on the given config settings and the fallback elsewhere."""
     return {setting: tool for setting in settings} | {"//conditions:default": fallback}
 
-def cell_cases(package, cells, unsupported = None, settings = {}):
-    """Returns the select cases that accept only the given cells."""
-    return compat_cases([settings.get(cell, cell_setting(package, cell)) for cell in sorted(cells)], unsupported)
+def cell_cases(package, cells, lang, settings = {}):
+    """Returns the select cases that accept only the given cells of a language."""
+    return compat_cases([settings.get(cell, cell_setting(package, cell)) for cell in sorted(cells)], lang)
 
-def cells_compatible_with(pinned, package, cells, unsupported = None, settings = {}):
-    """Returns a target_compatible_with select for the given cells."""
+def cells_compatible_with(pinned, package, cells, lang, settings = {}):
+    """Returns a target_compatible_with select for the given cells of a language."""
     unknown = unknown_cells(pinned, cells)
     if unknown:
         fail("unknown cells: " + ", ".join(unknown))
-    return select(cell_cases(package, cells, unsupported, settings))
+    return select(cell_cases(package, cells, lang, settings))
 
 def cell_settings(name, cells):
     """Declares one config_setting per cell, named name_<cell>."""

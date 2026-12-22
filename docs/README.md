@@ -38,6 +38,7 @@ Read these in order:
 - [Corporate proxy and custom CA](proxy-and-ca.md)
 - [GitHub CI](github-ci.md)
 - [Support matrix](https://devhusdk.github.io/rules_dx/docs/support-matrix.html)
+- [Supported surface](https://devhusdk.github.io/rules_dx/docs/supported-surface.html)
 - [Quality configs](https://devhusdk.github.io/rules_dx/docs/quality-configs.html)
 - [Block lint suppression comments](ast-grep.md)
 - [Bazel preset](https://devhusdk.github.io/rules_dx/docs/bazel-preset.html)
@@ -66,6 +67,7 @@ Read these in order:
 - [Watch](cli/commands/watch.md)
 - [Worktree](cli/commands/worktree.md)
 - [Windows](cli/commands/windows.md)
+- [Platforms](https://github.com/devhusdk/rules_dx/blob/main/platforms/README.md)
 - [Examples](https://github.com/devhusdk/rules_dx/blob/main/examples/README.md)
 - [Docs site](https://devhusdk.github.io/rules_dx/)
 

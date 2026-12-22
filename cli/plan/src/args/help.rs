@@ -475,6 +475,17 @@ mod tests {
     }
 
     #[test]
+    fn help_names_no_page_that_only_rules_dx_has() {
+        for entry in super::super::command::COMMANDS {
+            let text = render_command_help(entry.command);
+            let local = text
+                .split(|ch: char| ch.is_whitespace() || matches!(ch, '(' | '`'))
+                .find(|word| word.starts_with("docs/"));
+            assert_eq!(local, None, "{}", entry.name);
+        }
+    }
+
+    #[test]
     fn reject_scope_commands_do_not_render_a_targets_positional() {
         use super::super::command::COMMANDS;
         for entry in COMMANDS.iter().filter(|entry| {

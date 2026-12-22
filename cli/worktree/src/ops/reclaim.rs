@@ -14,11 +14,12 @@ use std::path::{Path, PathBuf};
 
 use super::apply::drop_download;
 use super::plan::{
-    base_in_use, drop_binary, drop_config, free_slot_bases, unpinned_bazel, unused_install_bases,
+    base_in_use, drop_binary, drop_config, free_slot_bases, orphaned, unpinned_bazel,
+    unused_install_bases,
 };
 use super::release::{bases_of, stop_server};
 use super::slot::size;
-use super::{BASE_DEPTH, Reclaim, STALE_AFTER_SECS, Trigger, Warning};
+use super::{BASE_DEPTH, DAY_SECS, Reclaim, STALE_AFTER_SECS, Trigger, Warning};
 
 pub(super) const PRUNE_ADVICE: &str = "; run dx worktree prune --apply";
 
@@ -139,7 +140,7 @@ pub(super) fn reclaim_host_wide(
     let mut kept: Vec<u32> = Vec::new();
     for base in bases
         .iter()
-        .filter(|base| !base.workspace.exists() && !base_in_use(&servers, base))
+        .filter(|base| orphaned(host, base, DAY_SECS) && !base_in_use(&servers, base))
     {
         if !disk_low(host, &base.dir) {
             continue;

@@ -1,9 +1,10 @@
 use std::fs;
 use std::path::Path;
 
-use crate::util::{
-    Env, Failure, Outcome, exit_code, has_extension, missing, reject, scratch, unzip, usage,
-};
+use dx_error::exit_byte;
+use dx_error::tool::{Failure, Outcome, missing, reject, usage};
+
+use crate::util::{Env, has_extension, scratch, unzip};
 use crate::xcode::{Tools, XCRUN};
 
 pub const PREFIX: &str = "dx-apple-simctl";
@@ -36,12 +37,47 @@ pub fn list(tools: &Tools<'_>, what: &[&str], noun: &str) -> Result<String, Fail
             listed.stderr.trim()
         ))),
         Some(code) => Err(Failure {
-            code: exit_code(Some(code)),
+            code: exit_byte(Some(code)),
             message: format!(
                 "xcrun simctl cannot list {noun}: {}{}",
                 listed.stdout, listed.stderr
             ),
         }),
+    }
+}
+
+#[must_use]
+#[inline]
+pub fn runtime_id(version: &str) -> String {
+    format!(
+        "com.apple.CoreSimulator.SimRuntime.iOS-{}",
+        version.replace('.', "-")
+    )
+}
+
+#[inline]
+pub fn template(tools: &Tools<'_>, device_type: &str, runtime: &str) -> Result<String, Failure> {
+    let name = format!("dx-template {device_type} iOS {runtime}");
+    let runtime_id = runtime_id(runtime);
+    let listing = list(tools, &["devices"], "simulators")?;
+    let found: Vec<(&str, bool)> = listing
+        .lines()
+        .filter_map(|line| {
+            let (device_name, udid) = device(line)?;
+            (device_name == name).then(|| (udid, line.trim_end().ends_with("(Booted)")))
+        })
+        .collect();
+    match found.as_slice() {
+        [(udid, true)] => Ok((*udid).to_owned()),
+        [(udid, false)] => Err(usage(format!(
+            "the simulator {name:?} ({udid}) is not booted; boot it with xcrun simctl bootstatus {udid} -b"
+        ))),
+        [] => Err(usage(format!(
+            "no simulator named {name:?} on {runtime_id}; create it with udid=$(xcrun simctl create {name:?} {device_type:?} {runtime_id}) && xcrun simctl bootstatus \"$udid\" -b"
+        ))),
+        _ => Err(usage(format!(
+            "more than one simulator is named {name:?} on {runtime_id}"
+        ))),
     }
 }
 
@@ -72,7 +108,7 @@ fn install(tools: &Tools<'_>, env: Env<'_>, udid: &str, app: &str) -> Outcome {
         return Err(usage("the built .ipa or .app is missing"));
     }
     if has_extension(app, "app") {
-        return Ok(exit_code(
+        return Ok(exit_byte(
             tools.xcrun_inherit(&["simctl", "install", udid, app]),
         ));
     }
@@ -96,7 +132,7 @@ fn install(tools: &Tools<'_>, env: Env<'_>, udid: &str, app: &str) -> Outcome {
         return Err(usage(format!("{app} holds no Payload/*.app bundle")));
     };
     let bundle_text = bundle.to_string_lossy();
-    Ok(exit_code(tools.xcrun_inherit(&[
+    Ok(exit_byte(tools.xcrun_inherit(&[
         "simctl",
         "install",
         udid,
@@ -111,7 +147,7 @@ pub fn run(tools: &Tools<'_>, args: &[String], env: Env<'_>) -> Outcome {
     };
     let udid = udid(tools, env)?;
     match (op.as_str(), rest) {
-        ("boot", &[]) => Ok(exit_code(tools.xcrun_inherit(&[
+        ("boot", &[]) => Ok(exit_byte(tools.xcrun_inherit(&[
             "simctl",
             "bootstatus",
             &udid,
@@ -121,7 +157,7 @@ pub fn run(tools: &Tools<'_>, args: &[String], env: Env<'_>) -> Outcome {
         ("launch", &[]) => {
             let bundle_id = env("DX_SIMCTL_BUNDLE_ID")
                 .ok_or_else(|| usage("DX_SIMCTL_BUNDLE_ID names the installed app"))?;
-            Ok(exit_code(tools.xcrun_inherit(&[
+            Ok(exit_byte(tools.xcrun_inherit(&[
                 "simctl",
                 "launch",
                 "--terminate-running-process",

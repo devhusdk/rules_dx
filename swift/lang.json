@@ -44,6 +44,16 @@
     "windows_arm64",
     "windows_x86_64"
   ],
+  "limits": {
+    "swift_fuzz": {
+      "title": "swift_fuzz_test",
+      "platforms": [
+        "linux_arm64",
+        "linux_x86_64"
+      ],
+      "reason": "rules_dx links the libFuzzer and AddressSanitizer of the Swift toolchain on Linux only"
+    }
+  },
   "toolchains": {
     "type": "@rules_swift//toolchains:toolchain_type",
     "platforms": [
@@ -75,21 +85,8 @@
   "pins": [
     "pins.json"
   ],
-  "entry_points": [
-    "swift_interop_hint",
-    "swift_library",
-    "swift_library_group",
-    "swift_binary",
-    "swift_test",
-    "swift_fuzz_test",
-    "swift_bench",
-    "swift_doc_shard"
-  ],
   "quality": {
     "bzl": "swift/private/quality:swift.bzl",
-    "classes": [
-      "swift"
-    ],
     "defaults": {
       "audit": [],
       "format": [
@@ -104,25 +101,13 @@
     "file_extensions": [
       ".swift"
     ],
-    "aspects": {
-      "format": [
-        "real_swift_format_aspect"
-      ],
-      "lint": [
-        "real_swift_lint_aspect"
-      ],
-      "typecheck": [
-        "real_swift_typecheck_aspect"
-      ]
-    }
+    "capabilities": [
+      "format",
+      "lint",
+      "typecheck"
+    ]
   },
   "docs": {
-    "bzl": "tools/docs/swift:aspect.bzl",
-    "file_extensions": [
-      ".swift"
-    ],
-    "aspects": [
-      "real_swift_docs_aspect"
-    ]
+    "bzl": "tools/docs/swift:aspect.bzl"
   }
 }

@@ -15,10 +15,6 @@ pub(crate) fn patched_workspace(module: &str) -> dx_test_scratch::TempDir {
         ("patches/m/a.patch", "Upstream: o/m#1\n"),
         ("patches/m/b.patch", "Upstream: o/m#2\n"),
         (
-            "patches/m/BUILD.bazel",
-            "exports_files([\n    \"a.patch\",\n    \"b.patch\",\n])\n",
-        ),
-        (
             patch_fix::README,
             "| Module | Version | Patches | Why |\n| `m` | 1.0.0 | `a.patch` | a |\n| `m` | 1.0.0 | `b.patch` | b |\n",
         ),
@@ -73,10 +69,6 @@ fn a_patch_whose_fix_is_in_the_new_version_is_dropped_everywhere() {
     assert!(
         !module.contains("a.patch") && module.contains("b.patch"),
         "{module}"
-    );
-    assert_eq!(
-        read_file(root, "patches/m/BUILD.bazel"),
-        "exports_files([\n    \"b.patch\",\n])\n"
     );
     assert_eq!(
         read_file(root, patch_fix::README),

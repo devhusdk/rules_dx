@@ -169,7 +169,7 @@ fn bazels(vars: &[(OsString, OsString)]) -> Vec<String> {
     let on_path = ["bazel", "bazelisk"]
         .into_iter()
         .flat_map(|command| lookup::commands_in(path, command, Os::host()));
-    [Some(launcher_argv0().as_ref()), var("BAZELISK")]
+    [Some(OsStr::new(launcher_argv0())), var("BAZELISK")]
         .into_iter()
         .flatten()
         .map(PathBuf::from)

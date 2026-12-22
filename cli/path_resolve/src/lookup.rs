@@ -17,7 +17,7 @@ fn matches_in<S>(path: &OsStr, names: &[S]) -> impl Iterator<Item = PathBuf>
 where
     S: AsRef<Path>,
 {
-    search_dirs(path).filter_map(|dir| {
+    search_dirs(path).filter_map(move |dir| {
         names
             .iter()
             .map(|name| dir.join(name))

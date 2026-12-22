@@ -153,3 +153,43 @@ nothing. To declare a docs target yourself, use `zig_doc_shard` from
 ## Platforms
 
 See the [support matrix](https://devhusdk.github.io/rules_dx/docs/support-matrix.html).
+
+### WebAssembly
+
+To build a module, set `platforms`:
+
+```starlark
+load("@rules_dx//zig:defs.bzl", "zig_binary", "zig_test")
+
+zig_binary(
+    name = "tool",
+    platforms = ["wasip1_wasm32"],
+)
+
+zig_test(
+    name = "tool_test",
+    data = ["input.txt"],
+    env = {"INPUT": "$(rlocationpath input.txt)"},
+    platforms = ["wasip1_wasm32"],
+)
+
+zig_binary(
+    name = "page",
+    platforms = ["web_wasm32"],
+    zigopts = [
+        "-fno-entry",
+        "-rdynamic",
+    ],
+)
+```
+
+`tool` is a WASI module. `tool_test` runs under the pinned Wasmtime. It sees
+only the `env` entries, `env_inherit` variables and `data` files you declare.
+Open a data file with `std.Io.Dir.cwd()` and its `$(rlocationpath)`, without a
+`/` in front.
+
+A test is for WASI or for other platforms, not both: write one `zig_test` for
+each. It measures no coverage.
+
+`page` is a module for the browser. It has no `main`: `-fno-entry` allows that,
+and `-rdynamic` exports each `export fn`. No `zig_test` runs there.

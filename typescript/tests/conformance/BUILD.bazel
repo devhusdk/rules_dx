@@ -32,6 +32,15 @@ typescript_library(
     tsconfig = "tsconfig.json",
 )
 
+typescript_library(
+    name = "lock_type_dirty",
+    srcs = ["lock_type_dirty.ts"],
+    declaration = True,
+    tags = ["manual"],
+    tsconfig = "tsconfig.json",
+    deps = ["//:node_modules/clsx"],
+)
+
 typescript_binary(
     name = "hello",
     srcs = ["main.ts"],

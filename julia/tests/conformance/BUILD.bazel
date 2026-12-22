@@ -26,6 +26,13 @@ julia_library(
     tags = ["manual"],
 )
 
+julia_library(
+    name = "LockTypeDirty",
+    srcs = ["lock_type_dirty/LockTypeDirty.jl"],
+    tags = ["manual"],
+    deps = ["@julia_app_deps//:OrderedCollections"],
+)
+
 julia_binary(
     name = "hello",
     srcs = ["main.jl"],

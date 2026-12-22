@@ -8,6 +8,7 @@ import (
 	"github.com/bazel-contrib/bazel-gazelle/v2/label"
 	"github.com/bazel-contrib/bazel-gazelle/v2/rule"
 	"github.com/bazelbuild/bazel-gazelle/config"
+	"github.com/bazelbuild/bazel-gazelle/language"
 
 	"github.com/devhusdk/rules_dx/gazelle/common"
 )
@@ -19,79 +20,76 @@ func IntegrationTestName(stem string) string {
 	return common.UnitTestName(stem)
 }
 
-func isSiblingLabel(c *config.Config, pkg, value, name string) bool {
-	return common.CanonicalLabel(label.New(c.RepoName, pkg, ""), value) == label.New("", pkg, name)
+func siblingName(c *config.Config, pkg, value string) (string, bool) {
+	target := common.CanonicalLabel(label.New(c.RepoName, pkg, ""), value)
+	return target.Name, target == label.New("", pkg, target.Name)
 }
 
-func separateTestNames(c *config.Config, file *rule.File, gen []*rule.Rule) {
-	byName := make(map[string][]*rule.Rule, len(gen))
-	roots := make(map[string]string, len(gen))
+func isSiblingLabel(c *config.Config, pkg, value, name string) bool {
+	sibling, ok := siblingName(c, pkg, value)
+	return ok && sibling == name
+}
+
+func separateTestNames(args language.GenerateArgs, files []string, edition string, names adoption, gen []*rule.Rule) {
+	used := make(map[string]bool, len(gen))
+	var settled, integration, unit []*rule.Rule
 	for _, r := range gen {
-		byName[r.Name()] = append(byName[r.Name()], r)
-		if unitTestOf(r) == "" {
-			roots[r.Name()] = r.AttrString("crate_root")
+		switch {
+		case r.Kind() != testKind || names.adopted[r]:
+			used[r.Name()] = true
+			settled = append(settled, r)
+		case unitTestOf(r) == "":
+			integration = append(integration, r)
+		default:
+			unit = append(unit, r)
 		}
 	}
-	existing := make(map[string]*rule.Rule)
-	if file != nil {
-		for _, r := range file.Rules {
-			existing[r.Name()] = r
-		}
+	stays := remainingRules(args, files, edition, names.rivals, gen, settled)
+	mayBeOutput := common.MayBeOutput(args, rustKinds)
+	dangling := func(old *rule.Rule) bool {
+		crate, sibling := siblingName(args.Config, args.Rel, old.AttrString("crate"))
+		return sibling && !used[crate] && existingRule(args.File, crate) == nil && !mayBeOutput(crate)
 	}
-	mappedTestKind := c.KindMap[testKind].KindName
-	holds := func(r *rule.Rule, name string) bool {
-		old := existing[name]
-		if old == nil || r.Kind() != testKind || (old.Kind() != testKind && old.Kind() != mappedTestKind) {
+	free := func(name string, reportKind bool) bool {
+		if used[name] {
 			return false
 		}
-		root := r.AttrString("crate_root")
-		if of := unitTestOf(r); of != "" {
-			if isSiblingLabel(c, file.Pkg, old.AttrString("crate"), of) {
-				return true
-			}
-			root = roots[of]
+		old := existingRule(args.File, name)
+		if old != nil && old.Kind() != testKind {
+			return reportKind
 		}
-		return root != "" && effectiveCrateRoot(old) == root
+		return old == nil || !old.ShouldKeep() && (dangling(old) || !stays(old))
 	}
-	keeper := func(name string) *rule.Rule {
-		claimants := byName[name]
-		for _, r := range claimants {
-			if holds(r, name) {
-				return r
-			}
-		}
-		if existing[name] != nil {
-			return nil
-		}
-		for _, r := range claimants {
-			if unitTestOf(r) == "" {
-				return r
-			}
-		}
-		return claimants[0]
-	}
-	clashing := make(map[string]bool)
-	for name, claimants := range byName {
-		clashing[name] = len(claimants) > 1
-	}
-	for _, r := range gen {
-		old := r.Name()
-		if r.Kind() != testKind || !clashing[old] || keeper(old) == r {
+	var clashing []*rule.Rule
+	for _, r := range slices.Concat(integration, unit) {
+		if !free(r.Name(), true) {
+			clashing = append(clashing, r)
 			continue
 		}
+		used[r.Name()] = true
+	}
+	for _, r := range clashing {
 		qualifier := "_integration"
 		if unitTestOf(r) != "" {
 			qualifier = "_unit"
 		}
-		stem, name := strings.TrimSuffix(old, "_test"), old
-		for len(byName[name]) > 0 || (existing[name] != nil && !holds(r, name)) {
+		stem := strings.TrimSuffix(r.Name(), "_test")
+		for !free(r.Name(), false) {
 			stem += qualifier
-			name = common.UnitTestName(stem)
+			r.SetName(common.UnitTestName(stem))
 		}
-		byName[old] = slices.DeleteFunc(byName[old], func(other *rule.Rule) bool { return other == r })
-		byName[name] = append(byName[name], r)
-		r.SetName(name)
+		used[r.Name()] = true
 	}
+}
+
+func existingRule(file *rule.File, name string) *rule.Rule {
+	if file == nil {
+		return nil
+	}
+	if i := slices.IndexFunc(file.Rules, func(r *rule.Rule) bool { return r.Name() == name }); i >= 0 {
+		return file.Rules[i]
+	}
+	return nil
 }
 
 func BuildScriptName(packageName string) (string, error) {

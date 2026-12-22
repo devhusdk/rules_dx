@@ -690,6 +690,12 @@ action_replay_test(
     ],
 )
 
+action_replay_test(
+    name = "android_manifest_action_replay_test",
+    mnemonics = ["MergeManifests"],
+    targets = ["//android/tests:manifest_values"],
+)
+
 test_suite(
     name = "action_replay_tests",
     tests = [

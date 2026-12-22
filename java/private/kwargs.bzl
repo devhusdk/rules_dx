@@ -15,6 +15,14 @@ JAVA_ERROR_PRONE_CHECKS = [
     "ReferenceEquality",
     "UnusedVariable",
     "UnusedMethod",
+    "MissingOverride",
+    "MissingCasesInEnumSwitch",
+    "StringSplitter",
+    "DefaultCharset",
+    "JdkObsolete",
+    "JavaUtilDate",
+    "FieldCanBeFinal",
+    "ThrowSpecificExceptions",
 ]
 
 def java_javacopts_with_warnings_as_errors(kwargs):

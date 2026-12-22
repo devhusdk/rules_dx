@@ -185,16 +185,16 @@ rust_test(
         "//core/quality/configs/detekt:files",
         "//core/quality/configs/pmd:files",
         "//core/quality/configs/wartremover:files",
+        "@dx_pmd//:net_sourceforge_pmd_pmd_java",
         "@dx_wartremover_2_13_18//jar",
         "@dx_wartremover_3_3_9//jar",
         "@jvm_detekt//file",
-        "@jvm_pmd_dist//:import",
     ],
     env = {
         "DETEKT_JAR": "$(rootpath @jvm_detekt//file)",
         "WARTREMOVER_2_13_JAR": "$(rootpath @dx_wartremover_2_13_18//jar)",
         "WARTREMOVER_3_JAR": "$(rootpath @dx_wartremover_3_3_9//jar)",
-        "PMD_JARS": "$(rootpaths @jvm_pmd_dist//:import)",
+        "PMD_JAR": "$(rootpath @dx_pmd//:net_sourceforge_pmd_pmd_java)",
     },
     deps = [
         "//tools/testing:dx_testing",

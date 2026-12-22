@@ -69,6 +69,9 @@ rules_rust.patch(
         "//patches/rules_rust:clippy_metadata_output.patch",
         "//patches/rules_rust:package_metadata.patch",
         "//patches/rules_rust:msvc_strip_no_pdb.patch",
+        "//patches/rules_rust:env_path_mapping.patch",
+        "//patches/rules_rust:ambiguous_lib_names.patch",
+        "//patches/rules_rust:wasm_bindgen_path_mapping.patch",
     ],
     strip = 1,
 )
@@ -318,10 +321,7 @@ single_version_override(
         "//patches/windows_support:rules_dx_hosts.patch",
         "//patches/windows_support:hostarm64_packages.patch",
         "//patches/windows_support:dx_msvc_layout.patch",
-        "//patches/windows_support:pins.patch",
-        "//patches/windows_support:reproducible_extensions.patch",
         "//patches/windows_support:dx_cc_extension.patch",
-        "//patches/windows_support:license_ids.patch",
         "//patches/windows_support:asan_packages.patch",
         "//patches/windows_support:drop_downloads.patch",
     ],
@@ -372,8 +372,8 @@ single_version_override(
     version = "0.3.2",
 )
 
-# floor: equals tested; libz-sys and the kcov source build link it; 1.4 fixes CVE-2026-85091 and six other memory-safety bugs
-bazel_dep(name = "zlib", version = "1.4")
+# floor: equals tested; dev only, the kcov source build links it; 1.4 fixes CVE-2026-85091 and six other memory-safety bugs
+bazel_dep(name = "zlib", version = "1.4", dev_dependency = True)
 
 # floor: equals tested
 bazel_dep(name = "rules_go", version = "0.66.0")
@@ -403,6 +403,7 @@ single_version_override(
     patches = [
         "//patches/gazelle:sdk_path_host_cache_only.patch",
         "//patches/gazelle:package_metadata_license.patch",
+        "//patches/gazelle:no_exec_go_tools.patch",
     ],
     version = "0.54.0",
 )
@@ -761,16 +762,18 @@ use_repo(
 
 nuget = use_extension("//csharp:extensions.bzl", "nuget")
 nuget.lock(
-    name = "nuget",
+    name = "dx_nuget",
     lock = "//dotnet/private/deps:nuget.lock.json",
 )
 use_repo(
     nuget,
-    "nuget",
-    "nuget.docs_csharp",
-    "nuget.docs_fsharp",
-    "nuget.fsharplint",
-    "nuget.referencetrimmer",
+    **{
+        "nuget": "dx_nuget",
+        "nuget.docs_csharp": "dx_nuget.docs_csharp",
+        "nuget.docs_fsharp": "dx_nuget.docs_fsharp",
+        "nuget.fsharplint": "dx_nuget.fsharplint",
+        "nuget.referencetrimmer": "dx_nuget.referencetrimmer",
+    }
 )
 
 paket = use_extension("//dotnet/private/deps:extension.bzl", "paket")
@@ -869,7 +872,21 @@ maven_tools.install(
         "https://repo1.maven.org/maven2",
     ],
 )
-use_repo(maven_tools, "dx_dokka", "dx_scalafix")
+maven_tools.from_toml(
+    name = "dx_pmd",
+    libs_versions_toml = "//java/private/deps:pmd/libs.versions.toml",
+)
+maven_tools.install(
+    name = "dx_pmd",
+    excluded_artifacts = ["net.sourceforge.pmd:pmd-designer"],
+    fail_if_repin_required = True,
+    lock_file = "//java/private/deps:pmd/maven_install.json",
+    repositories = [
+        "https://maven-central.storage-download.googleapis.com/maven2",
+        "https://repo1.maven.org/maven2",
+    ],
+)
+use_repo(maven_tools, "dx_dokka", "dx_pmd", "dx_scalafix")
 
 osx = use_extension("@llvm//extensions:osx.bzl", "osx")
 osx.frameworks(names = [
@@ -1138,10 +1155,7 @@ dx_pins.archive(
         "//patches/windows_support:rules_dx_hosts.patch",
         "//patches/windows_support:hostarm64_packages.patch",
         "//patches/windows_support:dx_msvc_layout.patch",
-        "//patches/windows_support:pins.patch",
-        "//patches/windows_support:reproducible_extensions.patch",
         "//patches/windows_support:dx_cc_extension.patch",
-        "//patches/windows_support:license_ids.patch",
         "//patches/windows_support:asan_packages.patch",
         "//patches/windows_support:drop_downloads.patch",
     ],
@@ -1305,9 +1319,7 @@ dx_pins.archive(
     name = "rules_dotnet",
     dropped = ["MODULE.bazel"],
     patches = [
-        "//patches/rules_dotnet:bootstrap_module.patch",
-        "//patches/rules_dotnet:toolchain_aliases.patch",
-        "//patches/rules_dotnet:toolchain_type_alias.patch",
+        "//patches/rules_dotnet:rules_dx_toolchains.patch",
         "//patches/rules_dotnet:target_runtime.patch",
         "//patches/rules_dotnet:fsharp_pdb_path.patch",
         "//patches/rules_dotnet:exec_compiler_wrapper.patch",
@@ -1569,7 +1581,6 @@ dx_pins.archive(
         "//patches/rules_haskell:cc_wrapper_darwin_ffi.patch",
         "//patches/rules_haskell:cabal_binary_dep_data.patch",
         "//patches/rules_haskell:cabal_static_exe.patch",
-        "//patches/rules_haskell:cabal_ghcversion_relpath.patch",
         "//patches/rules_haskell:ghc_xcode_env.patch",
         "//patches/rules_haskell:llvm_backend.patch",
         "//patches/rules_haskell:toolchain_type_alias.patch",
@@ -1578,6 +1589,7 @@ dx_pins.archive(
         "//patches/rules_haskell:cabal_setup_cc.patch",
         "//patches/rules_haskell:merge_objects_target.patch",
         "//patches/rules_haskell:cabal_output_root_paths.patch",
+        "//patches/rules_haskell:stub_coverage_flags.patch",
     ],
     pins = "//haskell:pins.json",
     starlark = "BUILD.bazel",
@@ -1643,8 +1655,7 @@ dx_pins.archive(
     patches = [
         "//patches/rules_julia:in_process_resolve_test.patch",
         "//patches/rules_julia:locate_installed_package.patch",
-        "//patches/rules_julia:toolchain_type_alias.patch",
-        "//patches/rules_julia:version_alias.patch",
+        "//patches/rules_julia:rules_dx_aliases.patch",
         "//patches/rules_julia:cc_common_bzl_library.patch",
         "//patches/rules_julia:julia_1_13.patch",
         "//patches/rules_julia:artifact_platforms.patch",
@@ -1791,7 +1802,6 @@ dx_pins.archive(
         "//patches/rules_ruby:rubyinstaller_archive.patch",
         "//patches/rules_ruby:share_package.patch",
         "//patches/rules_ruby:toolchains_hub.patch",
-        "//patches/rules_ruby:toolchain_type_alias.patch",
         "//patches/rules_ruby:runfiles_dir_launcher.patch",
     ],
     pins = "//ruby:pins.json",
@@ -2219,11 +2229,14 @@ use_repo(
 
 ruby = use_extension("//ruby:extensions.bzl", "ruby")
 ruby.toolchain(name = "ruby")
-ruby.lock(
+use_repo(ruby, "dx_ruby_toolchains", "ruby")
+
+ruby_dev = use_extension("//ruby:extensions.bzl", "ruby", dev_dependency = True)
+ruby_dev.lock(
     name = "gems",
     lock = "//ruby/private/deps:ruby.lock.json",
 )
-use_repo(ruby, "dx_ruby_toolchains", "gems", "ruby")
+use_repo(ruby_dev, "gems")
 
 # floor: equals tested
 bazel_dep(name = "rules_swift", version = "4.5.0")
@@ -3159,13 +3172,13 @@ dx_quality_uv.project(
 )
 dx_quality_uv.project(
     hub_name = "dx_quality_pypi",
-    lock = "//core/quality/tools/python/sqlfluff:uv.lock",
-    pyproject = "//core/quality/tools/python/sqlfluff:pyproject.toml",
+    lock = "//core/quality/tools/python/sqlfluff_deps:uv.lock",
+    pyproject = "//core/quality/tools/python/sqlfluff_deps:pyproject.toml",
 )
 dx_quality_uv.project(
     hub_name = "dx_quality_pypi",
-    lock = "//core/quality/tools/python/docstrfmt:uv.lock",
-    pyproject = "//core/quality/tools/python/docstrfmt:pyproject.toml",
+    lock = "//core/quality/tools/python/docstrfmt_deps:uv.lock",
+    pyproject = "//core/quality/tools/python/docstrfmt_deps:pyproject.toml",
 )
 dx_quality_uv.project(
     hub_name = "dx_quality_pypi",
@@ -3359,12 +3372,6 @@ crate.annotation(
     crate = "heapless",
     gen_build_script = "on",
     repositories = ["dx_crates"],
-)
-crate.annotation(
-    crate = "libz-sys",
-    gen_build_script = "off",
-    repositories = ["dx_crates"],
-    deps = ["@zlib"],
 )
 crate.annotation_select(
     build_script_env = {
@@ -3792,10 +3799,10 @@ use_repo(
 
 powershell = use_extension("//powershell:extensions.bzl", "powershell")
 powershell.lock(
-    name = "psgallery",
+    name = "dx_psgallery",
     lock = "//powershell/private/deps:powershell.lock.json",
 )
-use_repo(powershell, "psgallery")
+use_repo(powershell, "dx_psgallery")
 
 dx_tools = use_extension("//core/quality/artifacts:extension.bzl", "dx_tools")
 dx_tools.platform(
@@ -4072,7 +4079,6 @@ use_repo(
     "jvm_google_java_format",
     "jvm_ktfmt",
     "jvm_pkl_lsp",
-    "jvm_pmd_dist",
     "jvm_spotbugs_dist",
     "jvm_tree_sitter",
     "jvm_tree_sitter_pkl",

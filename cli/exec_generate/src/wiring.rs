@@ -418,10 +418,20 @@ pub(super) fn fill_cargo_lock(
     env: &mut Env<'_>,
     wiring: &mut Wiring<'_>,
 ) {
+    let repo = match dx_module_bazel::rules_dx_repo(env.workspace) {
+        Ok(repo) => repo,
+        Err(error) => {
+            wiring.failed(
+                env.err,
+                format!("{} not written: {error}", Ecosystem::Cargo.lockfile()),
+            );
+            return;
+        }
+    };
     let manifest = env.workspace.join(manifest_of(Ecosystem::Cargo));
     let argv = backend::cargo_run_argv(
         &lock_tools::keep_analysis_state(request.bazel_head()),
-        &dx_module_bazel::rules_dx_repo(env.workspace),
+        &repo,
         &manifest.display().to_string(),
         &["generate-lockfile"],
     );

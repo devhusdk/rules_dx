@@ -73,7 +73,6 @@ def _strict_deps_impl(ctx):
 _strict_deps_test = analysistest.make(
     _strict_deps_impl,
     attrs = {"indirect": attr.string(mandatory = True)},
-    config_settings = {"//command_line_option:experimental_strict_java_deps": "default"},
 )
 
 def java_strict_deps_test(name, library, indirect, size):

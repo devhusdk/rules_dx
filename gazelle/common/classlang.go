@@ -105,21 +105,21 @@ func (s ClassLangSpec) Spec() SingleLangSpec {
 		spec.Identity = identity
 	}
 	if s.PackageIDs {
-		spec.Source = func(path string) ([]string, SourceAPI) {
+		spec.Source = func(path string) ([]string, SourceAPI, error) {
 			src, ok := parsed[path]
 			if ok {
 				delete(parsed, path)
 			} else {
-				content, err := ReadSource(path)
-				if err != nil {
-					return nil, SourceAPI{}
+				content, err := ReadOptional(path)
+				if content == nil {
+					return nil, SourceAPI{}, err
 				}
 				src = s.Parse(content)
 			}
 			if src.PackageErr != nil || src.Package == "" {
-				return nil, src.API
+				return nil, src.API, nil
 			}
-			return []string{src.Package, src.Package + "." + identity(filepath.Base(path))}, src.API
+			return []string{src.Package, src.Package + "." + identity(filepath.Base(path))}, src.API, nil
 		}
 	}
 	return spec

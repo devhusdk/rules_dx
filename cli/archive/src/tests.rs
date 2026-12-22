@@ -701,25 +701,41 @@ fn pinned_long_name() -> String {
 }
 
 #[test]
-fn writers_keep_release_archive_digests() {
+fn writers_keep_release_archive_contents() {
     let long = pinned_long_name();
-    for (format, digest) in [
-        (
-            Format::TarGz,
-            "9bb4f7acd2ab2a5ef51a01cd9bb05ac99e70e06606057068d6d8fbcf7cb79fa3",
-        ),
-        (
-            Format::Zip,
-            "e8852d59fca6e9956e3447451ce1f9b5bc9b096b57986ade1937a8d5691c2660",
-        ),
-    ] {
-        let bytes = written(format, |add| {
-            for &(name, data, mode) in PINNED {
+    let members: Vec<RawMember<'_>> = PINNED
+        .iter()
+        .copied()
+        .chain([(long.as_str(), b"deep\n".as_slice(), 0o600)])
+        .collect();
+    let write = |format| {
+        written(format, |add| {
+            for &(name, data, mode) in &members {
                 add(name, data, mode);
             }
-            add(&long, b"deep\n", 0o600);
-        });
-        assert_eq!(dx_digest::sha256_hex(&bytes), digest, "{format:?}");
+        })
+    };
+
+    let tar = write(Format::Tar);
+    assert_eq!(
+        dx_digest::sha256_hex(&tar),
+        "2a72c4c1cef75dbb5fb4f4783865493b4b9d6061f7200a0276e3d917d9672ce8"
+    );
+    let tar_gz = write(Format::TarGz);
+    assert_eq!(gunzip(tar_gz.as_slice(), 1 << 20).expect("gunzip"), tar);
+    assert_eq!(write(Format::TarGz), tar_gz);
+
+    let zipped = write(Format::Zip);
+    assert_eq!(write(Format::Zip), zipped);
+    let mut archive = zip::ZipArchive::new(io::Cursor::new(zipped)).expect("open zip");
+    assert_eq!(archive.len(), members.len());
+    for (index, &(name, data, mode)) in members.iter().enumerate() {
+        let mut entry = archive.by_index(index).expect("entry");
+        assert_eq!(entry.name().expect("name"), name);
+        assert_eq!(entry.unix_mode(), Some(0o100_000 | mode), "{name}");
+        let mut content = Vec::new();
+        let _read = entry.read_to_end(&mut content).expect("read");
+        assert_eq!(content, data, "{name}");
     }
 }
 

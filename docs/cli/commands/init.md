@@ -256,7 +256,9 @@ for one platform. Sections:
   would add, measured against the merged file, so a repo that already has the snippet shows
   none. A Rust toolchain (your `rust.toolchain` tag, or a registered repo from your own
   `rules_rust` extension) is hard. A `toolchains_llvm` / `cc_configure` registration is
-  advisory, like `python.toolchain`: yours wins and nothing needs to change.
+  advisory: yours wins and nothing needs to change. A `python.toolchain` tag of
+  `rules_python` is advisory too, but rules_dx's Python is used until you
+  [register yours](https://github.com/devhusdk/rules_dx/blob/main/python/README.md#toolchain).
   Bazel prefers root-module registrations in listed order, first wins, and
   `--extra_toolchains` beats all of them. Registrations of repos dx cannot link to an
   ecosystem are never flagged.

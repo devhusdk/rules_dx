@@ -152,17 +152,26 @@ pub(super) fn umbrella_with_broken_capture(
     rewrite: Rewrite,
     words: &[&str],
 ) -> (Harness, i32, String, String) {
+    let (code, out, err) = run_with_broken_capture(&harness, &harness.runner(), rewrite, words);
+    (harness, code, out, err)
+}
+
+pub(super) fn run_with_broken_capture<R: Runner>(
+    harness: &Harness,
+    runner: &R,
+    rewrite: Rewrite,
+    words: &[&str],
+) -> (i32, String, String) {
     let mut out = RewriteOnWrite {
-        capture: capture_path(&harness, "lint", 2),
+        capture: capture_path(harness, "lint", 2),
         done: false,
         out: Vec::new(),
         rewrite,
     };
     let mut err = Vec::new();
-    let inv = umbrella_invocation(&harness, words);
-    let code = harness.run_streams(&inv, &harness.runner(), &mut out, &mut err);
+    let inv = umbrella_invocation(harness, words);
+    let code = harness.run_streams(&inv, runner, &mut out, &mut err);
     (
-        harness,
         code,
         String::from_utf8(out.out).expect("stdout"),
         String::from_utf8(err).expect("stderr"),

@@ -130,6 +130,7 @@ TOOLCHAINS = [
     "perl",
     "php",
     "powershell",
+    "python",
     "ruby",
     "rust",
     "swift",

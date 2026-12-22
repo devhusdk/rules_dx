@@ -1,12 +1,10 @@
-"""The rules_dx python extension: one interpreter toolchain hub with no version target setting."""
+"""The rules_dx python extension: the pinned interpreters and one hub that names the default version's toolchains per platform."""
 
 load("@rules_py//py/private/interpreter:repository.bzl", "python_interpreter")
-load("//core:toolchain_hub.bzl", "toolchain_target")
+load("//core:platform_key.bzl", "arch_name")
 load(":pbs_stripped.bzl", "PBS_STRIPPED")
 
 visibility(["//python", "//python/tests"])
-
-_TOOLCHAINS_ON = str(Label("//config:toolchains_on"))
 
 PLATFORMS = {
     "aarch64-apple-darwin": struct(os = "macos", cpu = "aarch64", sys_platform = "darwin", platform_tag = "darwin"),
@@ -28,9 +26,14 @@ py_exec_tools_toolchain(
     precompiler = "{precompiler}",
 )"""
 
-_PY_CC_TOOLCHAIN = """
+_PLATFORM_TOOLCHAINS = """
+alias(
+    name = "runtime_{slug}",
+    actual = "@{repo}//:runtime",
+)
+
 dx_py_cc_toolchain(
-    name = "{name}",
+    name = "py_cc_{slug}",
     base = "@{repo}//:py_cc_toolchain",
     platform_machine = "{platform_machine}",
     platform_tag = "{platform_tag}",
@@ -46,39 +49,19 @@ def _hub_impl(rctx):
         _RULES_PYTHON_EXEC_TOOLS.format(precompiler = str(Label("@rules_python//tools/precompiler:precompiler"))),
     ]
     for triple, platform in sorted(PLATFORMS.items()):
-        repo = _repo_name(version, triple)
-        constraints = [
-            "@platforms//os:" + platform.os,
-            "@platforms//cpu:" + platform.cpu,
-        ]
-        settings = [_TOOLCHAINS_ON]
-        lines.append(_PY_CC_TOOLCHAIN.format(
-            name = repo + "_py_cc_toolchain",
-            repo = repo,
+        lines.append(_PLATFORM_TOOLCHAINS.format(
             platform_machine = platform.cpu,
             platform_tag = platform.platform_tag,
+            repo = _repo_name(version, triple),
+            slug = "{}_{}".format(platform.os, arch_name(platform.cpu)),
             sys_platform = platform.sys_platform,
         ))
-        for suffix, toolchain, toolchain_type, target_side in [
-            ("", "@{}//:runtime".format(repo), "@bazel_tools//tools/python:toolchain_type", True),
-            ("_py_cc", ":{}_py_cc_toolchain".format(repo), "@rules_python//python/cc:toolchain_type", True),
-            ("_exec_tools", "@{}//:runtime".format(repo), "@rules_py//py/private/toolchain:exec_tools_toolchain_type", False),
-            ("_rules_python_exec_tools", ":rules_python_exec_tools", "@rules_python//python:exec_tools_toolchain_type", False),
-        ]:
-            lines.append("\n" + toolchain_target(
-                name = repo + suffix,
-                toolchain = toolchain,
-                toolchain_type = toolchain_type,
-                exec_compatible_with = None if target_side else constraints,
-                target_compatible_with = constraints if target_side else None,
-                target_settings = settings if target_side else [_TOOLCHAINS_ON],
-            ).rstrip("\n"))
     rctx.file("BUILD.bazel", "\n".join(lines) + "\n")
     return rctx.repo_metadata(reproducible = True)
 
 _hub = repository_rule(
     implementation = _hub_impl,
-    attrs = {"python_version": attr.string(mandatory = True, doc = "Pinned Python version the hub registers toolchains for.")},
+    attrs = {"python_version": attr.string(mandatory = True, doc = "Pinned Python version of the toolchains the hub names.")},
 )
 
 def _impl(module_ctx):

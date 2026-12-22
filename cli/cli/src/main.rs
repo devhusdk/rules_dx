@@ -26,7 +26,6 @@ use dx_exec_core::common::flush_out;
 use dx_exec_update::COMMIT_JSON_ENV;
 use dx_http::Client;
 use dx_http::Settings;
-use dx_merge::lock;
 #[cfg(unix)]
 use dx_os_sys::errno::Guard;
 #[cfg(unix)]
@@ -364,7 +363,6 @@ fn run_as_tool() -> Option<i32> {
         Tool::SiteBuild => dx_site_build::run_process(&lossy(args)),
         Tool::SiteCheck => dx_site_check::run_process(&lossy(args)),
         Tool::LockCheck => dx_lock::check::run_check_process(&lossy(args)),
-        Tool::LockMerge => lock::run_process(&lossy(args)),
         Tool::BufDiff => unified_diff::run_process(&args.collect::<Vec<_>>()),
         Tool::LuaLock => lua_lock::run_process(&lossy(args)),
         Tool::DLock => dub_lock::run_process(&lossy(args)),

@@ -166,7 +166,6 @@ rust_binary(
         "//cli/exec_update:dx_exec_update",
         "//cli/http:dx_http",
         "//cli/lock:dx_lock",
-        "//cli/merge:dx_merge",
         "//cli/ocaml_cc_driver",
         "//cli/output:dx_output",
         "//cli/path:dx_path",

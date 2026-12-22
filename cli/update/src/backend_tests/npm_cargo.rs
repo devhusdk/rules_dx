@@ -7,8 +7,7 @@ use dx_adopt::dependency_sets::{Ecosystem, ResolvedSet, Selection};
 use dx_path::host::Os;
 use dx_process::{BazelHead, rc};
 use std::env;
-#[cfg(unix)]
-use std::ffi::OsStr;
+use std::path::PathBuf;
 
 fn ws_arg() -> String {
     ws().to_string_lossy().into_owned()
@@ -51,15 +50,12 @@ fn npm_run(head: &BazelHead, run: &[&str], dir: &str, command: &[&str]) -> Vec<S
     .concat()
 }
 
-#[cfg(unix)]
 #[test]
 fn non_utf8_set_directory_is_refused_before_any_tool_runs() {
-    use std::os::unix::ffi::OsStrExt as _;
-    use std::path::Path;
-    let workspace = Path::new(OsStr::from_bytes(b"/ws\xff"));
+    let workspace = PathBuf::from(dx_test_scratch::non_utf8_name("/ws", ""));
     let set = npm_set("frontend", "apps/web");
     let err = plan_configured(
-        workspace,
+        &workspace,
         &set,
         &Selection::Full,
         false,
@@ -69,7 +65,11 @@ fn non_utf8_set_directory_is_refused_before_any_tool_runs() {
     )
     .expect_err("non-UTF-8 dir");
     assert_eq!(err.code(), "invalid_path");
-    assert!(err.to_string().contains("/ws\u{fffd}/apps/web"), "{err}");
+    let shown = PathBuf::from("/ws\u{fffd}").join("apps/web");
+    assert!(
+        err.to_string().contains(&shown.display().to_string()),
+        "{err}"
+    );
 }
 
 #[test]

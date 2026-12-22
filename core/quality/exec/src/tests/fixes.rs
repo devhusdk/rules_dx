@@ -3,7 +3,6 @@ use crate::engine::ExecError;
 use crate::execute;
 use crate::schema::{Capture, CleanReport, Convergence, FixGroup, PathTool};
 use alloc::collections::BTreeMap;
-use core::time::Duration;
 use dx_testing::fake_tool;
 use std::env;
 
@@ -33,7 +32,7 @@ fn noisy_fix_run(mode: &str, quiet: bool, crash: &[&str]) -> Result<Capture, Exe
     let mut only = stage(&["a.toml"], Some(noisy));
     only.checks = Vec::new();
     let planned = plan(&root, &[("a.toml", "low")], vec![only]);
-    execute(&planned, &root, &root, Duration::from_secs(60), None)
+    execute(&planned, &root, &root, dx_test_wait::time_left(), None)
 }
 
 #[test]

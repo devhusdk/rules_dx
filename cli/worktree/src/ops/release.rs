@@ -59,9 +59,7 @@ pub fn release(
         }
         None => release_external(pool, host, path, force)?,
     };
-    released
-        .warnings
-        .extend(reclaim(pool, host, None).map(|reclaimed| reclaimed.warning));
+    released.warnings.extend(reclaim(pool, host, None));
     released.warnings.extend(sweep(pool, host));
     Ok(released)
 }

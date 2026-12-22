@@ -22,9 +22,11 @@ done < "$log"
 echo "start $$ $*" >> "$log"
 n=$((starts + 1))
 trap 'echo "interrupted $$" >> "$log"; kill "$child" 2>/dev/null; wait "$child"; exit 8' INT TERM
-pause="${FAKE_BAZEL_SLEEP_MS:-0}"
-case " $* " in *" build "*) pause="${FAKE_BAZEL_BUILD_SLEEP_MS:-$pause}" ;; esac
-"$FAKE_PROBE" --started="$log.up.$n" --alive-lock="$log.alive.$n" --sleep-ms="$pause" --gate="$FAKE_BAZEL_GATE" &
+hold=
+for verb in $FAKE_BAZEL_HOLD; do
+  case " $* " in *" $verb "*) hold=--hold ;; esac
+done
+"$FAKE_PROBE" --started="$log.up.$n" --alive-lock="$log.alive.$n" $hold --gate="$FAKE_BAZEL_GATE" &
 child=$!
 echo "child $child" >> "$log"
 wait "$child"
@@ -89,7 +91,7 @@ impl Probe {
     }
 
     fn exit(&mut self) -> ExitStatus {
-        match dx_test_wait::child_exits(&mut self.child, Duration::from_secs(30)) {
+        match dx_test_wait::child_exits(&mut self.child, dx_test_wait::time_left()) {
             Ok(status) => {
                 self.exited = self.signalled.map(|at| at.elapsed());
                 status
@@ -235,7 +237,7 @@ impl Probe {
             |probe| &mut probe.child,
             &log,
             what,
-            Duration::from_secs(30),
+            dx_test_wait::time_left(),
             done,
         );
         match waited {
@@ -402,7 +404,7 @@ fn edits_during_a_slow_command_queue_exactly_one_more_iteration() {
     let mut probe = Probe::start(
         "dx-watch-probe-slow-",
         &["watch", "build", "//...", "--", "--jobs=4", "--apply"],
-        &[("FAKE_BAZEL_SLEEP_MS", "300000")],
+        &[("FAKE_BAZEL_HOLD", "build")],
     );
     probe.until("the first command", |probe| probe.children_up(1));
     for name in ["one.rs", "two.rs", "three.rs"] {
@@ -556,7 +558,7 @@ fn ctrl_c_during_a_command_stops_it_its_descendants_and_the_watch() {
         let mut probe = Probe::start(
             "dx-watch-probe-ctrl-c-",
             &["watch", "build", "//..."],
-            &[("FAKE_BAZEL_SLEEP_MS", "30000")],
+            &[("FAKE_BAZEL_HOLD", "build")],
         );
         probe.until("the command's descendant", |probe| probe.children_up(1));
         assert!(probe.child_alive(1));
@@ -625,10 +627,7 @@ fn watch_run_stops_the_running_app_tree_before_each_relaunch() {
     let mut probe = Probe::start(
         "dx-watch-probe-run-",
         &["watch", "run", "//app:bin", "--", "--help"],
-        &[
-            ("FAKE_BAZEL_SLEEP_MS", "30000"),
-            ("FAKE_BAZEL_BUILD_SLEEP_MS", "0"),
-        ],
+        &[("FAKE_BAZEL_HOLD", "run")],
     );
     probe.until("the app", |probe| probe.children_up(2));
     for round in 2..=3 {

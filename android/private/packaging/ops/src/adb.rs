@@ -2,9 +2,10 @@ use std::env;
 use std::path::PathBuf;
 use std::process::Command;
 
+use dx_error::tool::{Outcome, missing, usage};
 use dx_process_core::lifecycle::run_command_streamed;
 
-use crate::util::{Outcome, apks_in, missing, usage};
+use crate::util::apks_in;
 
 pub(crate) const PREFIX: &str = "dx-android-adb";
 

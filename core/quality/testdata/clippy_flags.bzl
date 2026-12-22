@@ -1,5 +1,7 @@
 """Clippy flags of the shipped config, generated from core/quality/configs/clippy."""
 
+visibility("private")
+
 CLIPPY_FLAGS = [
     "-Wclippy::assert_is_empty",
     "-Wclippy::assigning_clones",

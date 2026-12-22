@@ -840,8 +840,8 @@ fn refresh_failed(
         ))
         .without_usage();
     failure.phase = Some("execute");
-    let exit = report_failure(invocation.output, out, err, &failure);
-    noticed.err().unwrap_or(exit)
+    let reported = report_failure(invocation.output, out, err, &failure);
+    noticed.err().unwrap_or(reported)
 }
 
 fn backend_failed(

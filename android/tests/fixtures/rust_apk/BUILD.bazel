@@ -224,8 +224,6 @@ android_check(
     resources = ["string/app_name"],
 )
 
-# rules_android 0.8.0 prefers its Starlark android_platforms flag over the native option.
-# A narrower Starlark value from outside must not drop the bundle's own ABIs.
 starlark_platforms(
     name = "app_apk_aab_file_x86_64_flag",
     src = ":app_apk_aab_file",
@@ -276,6 +274,7 @@ android_check(
     rust_test(
         name = name,
         srcs = [
+            "sign_refusal_support.rs",
             "sign_support.rs",
             "sign_test.rs",
         ],
@@ -337,10 +336,11 @@ android_sign(
         name = name,
         size = size,
         srcs = [
-            "sign_aab_test.rs",
+            name + ".rs",
+            "sign_aab_support.rs",
             "sign_support.rs",
-        ],
-        crate_root = "sign_aab_test.rs",
+        ] + refusal_srcs,
+        crate_root = name + ".rs",
         data = [
             signer,
             unsigned,
@@ -357,15 +357,21 @@ android_sign(
         },
         toolchains = ["@rules_java//toolchains:current_java_runtime"],
         deps = [
-            "//cli/os_sys_core:dx_os_sys_core",
             "//cli/path:dx_path",
             "//cli/test_scratch:dx_test_scratch",
             "//tools/testing:dx_testing",
-        ],
+        ] + refusal_deps,
     )
-    for name, size, signer, unsigned in [
-        ("sign_aab_test", "small", ":sign_test_bundle", ":test_bundle.aab"),
-        ("sign_app_aab_test", "medium", ":sign_app_aab", ":app_apk_aab_file"),
+    for name, size, signer, unsigned, refusal_srcs, refusal_deps in [
+        (
+            "sign_aab_test",
+            "small",
+            ":sign_test_bundle",
+            ":test_bundle.aab",
+            ["sign_refusal_support.rs"],
+            ["//cli/os_sys_core:dx_os_sys_core"],
+        ),
+        ("sign_app_aab_test", "medium", ":sign_app_aab", ":app_apk_aab_file", [], []),
     ]
 ]
 

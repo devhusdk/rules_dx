@@ -2,6 +2,8 @@
 
 load("//core:platform_key.bzl", "exe_name", "strip_exe")
 
+visibility("public")
+
 COREUTILS_TOOLCHAIN_TYPE = Label("//core/coreutils:toolchain_type")
 
 COREUTILS_APPLETS = [

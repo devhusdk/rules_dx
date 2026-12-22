@@ -1,5 +1,7 @@
 """Rule factory that exposes one output group a docs aspect builds for a target."""
 
+visibility(["//tools/docs/julia", "//tools/docs/ruby", "//tools/docs/rust"])
+
 def _docs_shard_files_impl(ctx):
     return [DefaultInfo(files = ctx.attr.target[OutputGroupInfo][ctx.attr.group])]
 

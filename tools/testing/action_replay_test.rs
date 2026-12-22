@@ -259,11 +259,16 @@ mod tests {
             .unwrap_or_else(|| PathBuf::from(program))
     }
 
+    #[cfg(unix)]
     fn program_command(root: &Path, program: &str) -> Command {
         let mut command = Command::new(staged_program(root, program));
-        #[cfg(unix)]
         let _named = std::os::unix::process::CommandExt::arg0(&mut command, program);
         command
+    }
+
+    #[cfg(not(unix))]
+    fn program_command(root: &Path, program: &str) -> Command {
+        Command::new(staged_program(root, program))
     }
 
     fn replay(

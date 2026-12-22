@@ -75,14 +75,14 @@ func testOwners(file *rule.File, other []*rule.Rule, t *TestSpec, tests []string
 		if !isTestKind(t, r.Kind()) || t.generatedTest(r) {
 			continue
 		}
-		srcs := r.AttrStrings("srcs")
+		srcs := LocalSources(file, r, "srcs")
 		if r.Kind() == t.Kind && r.Attr("srcs") != nil && len(srcs) == 0 {
 			for _, src := range tests {
 				owned[src] = true
 			}
 			continue
 		}
-		for _, src := range LocalSources(file, r, "srcs") {
+		for _, src := range srcs {
 			if isTest[src] {
 				owned[src] = true
 			}

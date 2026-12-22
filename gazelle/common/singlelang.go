@@ -254,6 +254,7 @@ func (l *SingleLang) GenerateRules(args language.GenerateArgs) language.Generate
 		}
 	}
 	keepGeneratedSources(args, l.spec.Kinds, result.Gen)
+	markComputed(args, l.spec.Kinds, result.Gen)
 	if ShouldSetVisibility(args) {
 		for _, r := range result.Gen {
 			if (r.Kind() == l.spec.LibraryKind || slices.Contains(l.spec.IndexKinds, r.Kind())) && r.Attr("visibility") == nil {

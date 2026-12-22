@@ -159,6 +159,7 @@ func (l *protoLang) resolveBinding(c *config.Config, ix *resolve.RuleIndex, r *r
 	if !ok {
 		return
 	}
+	defer common.KeepComputed(r, from.Pkg)
 	spec := l.ResolveSpecFor(c, r, from)
 	deps := map[string]bool{}
 	for _, dep := range base {

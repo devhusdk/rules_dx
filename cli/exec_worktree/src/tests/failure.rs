@@ -15,7 +15,10 @@ fn stopped_error_reports_cancelled_with_128_plus_signal() {
     assert_eq!(code, 143i32);
     assert_eq!(
         String::from_utf8(err).expect("utf8"),
-        "dx: cancelled: stopped by signal 15\n"
+        format!(
+            "dx: cancelled: stopped by signal 15\n{}\n",
+            ErrorCode::Cancelled.next()
+        )
     );
 }
 

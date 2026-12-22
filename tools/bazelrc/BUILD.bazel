@@ -28,6 +28,7 @@ rust_test(
     size = "small",
     compile_data = [
         "//:.bazelrc",
+        "//platforms:platforms.json",
         "//python:pins.json",
     ],
     crate = ":dx_preset",

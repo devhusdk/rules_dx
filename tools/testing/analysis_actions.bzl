@@ -23,6 +23,25 @@ def launch_descriptor_lines(env):
             lines = action.content.splitlines()
     return lines
 
+def _runtime_launcher_impl(ctx):
+    env = analysistest.begin(ctx)
+    lines = launch_descriptor_lines(env)
+    asserts.true(env, len(lines) >= 2, str(lines))
+    if len(lines) >= 2:
+        asserts.true(env, lines[0].startswith("program=") and strip_exe(lines[0]).endswith("cli/runtime/dx_runtime"), str(lines))
+        asserts.equals(env, "env=DX_RUNTIME_TOOL\t" + ctx.attr.tool, lines[1])
+    for line in ctx.attr.lines:
+        asserts.true(env, line in lines, "no {} line in {}".format(line, lines))
+    return analysistest.end(env)
+
+runtime_launcher_test = analysistest.make(
+    _runtime_launcher_impl,
+    attrs = {
+        "lines": attr.string_list(mandatory = True, doc = "Lines the descriptor must hold."),
+        "tool": attr.string(mandatory = True, doc = "The dx-runtime tool the launcher runs."),
+    },
+)
+
 def file_writes_named(env, suffix):
     """Returns the FileWrite actions whose first output basename ends with the suffix."""
     return [a for a in actions_with_mnemonic(env, "FileWrite") if a.outputs.to_list()[0].basename.endswith(suffix)]
@@ -46,7 +65,8 @@ def _shard_argv_impl(ctx):
         return analysistest.end(env)
     argv = action.argv
     asserts.true(env, strip_exe(argv[0]).endswith("/" + ctx.attr._writer), "action runs " + argv[0])
-    flags = flag_values(argv[1:])
+    asserts.equals(env, ctx.attr._writer, argv[1], "the subcommand")
+    flags = flag_values(argv[2:])
     group_flag = "--" + ctx.attr._group
     asserts.equals(env, [ctx.attr.producer], flags.get("--producer"), "--producer")
     asserts.equals(env, [getattr(ctx.attr, ctx.attr._group)], flags.get(group_flag), group_flag)

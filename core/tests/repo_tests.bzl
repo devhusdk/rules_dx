@@ -116,7 +116,11 @@ def _cell_fake():
     def download_and_extract(url, sha256, stripPrefix, type, **_options):
         calls.append(["download_and_extract", url, sha256, stripPrefix, type])
         files["bin/tool"] = True
+        files["share/doc"] = True
         return struct(success = True)
+
+    def delete(path):
+        calls.append(["delete", path])
 
     def file(path, content, **_options):
         calls.append(["file", path, content])
@@ -124,6 +128,7 @@ def _cell_fake():
     return struct(
         name = "fake",
         calls = calls,
+        delete = delete,
         download_and_extract = download_and_extract,
         file = file,
         path = lambda p: struct(exists = p in files),
@@ -134,6 +139,7 @@ def _cell_fetch_checks():
     rctx = _cell_fake()
     cell_fetch(rctx, "tool", {
         "binary": "bin/tool",
+        "dropped": ["share/doc"],
         "files": {"etc/tool.conf": "tmp = /tmp\n"},
         "overlays": [{"sha256": "def", "type": "tar.zst", "urls": ["https://a.test/extra.pkg.tar.zst"]}],
         "sha256": "abc",
@@ -142,10 +148,11 @@ def _cell_fetch_checks():
     }, "filegroup()")
     msys2 = PINS["dx_msys2"]["cells"]["windows_x86_64"]
     return [
-        expect_equal("cell_fetch extracts each overlay over the cell after its archive, then writes the cell's files", rctx.calls, [
+        expect_equal("cell_fetch extracts each overlay over the cell after its archive, then writes the cell's files and deletes the dropped paths", rctx.calls, [
             ["download_and_extract", ["https://a.test/base.tar.zst"], "abc", "base", ""],
             ["download_and_extract", ["https://a.test/extra.pkg.tar.zst"], "def", "", "tar.zst"],
             ["file", "etc/tool.conf", "tmp = /tmp\n"],
+            ["delete", "share/doc"],
             ["file", "REPO.bazel", ""],
             ["file", "BUILD.bazel", "filegroup()"],
         ]),

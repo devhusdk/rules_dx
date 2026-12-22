@@ -46,7 +46,7 @@ dx format [--apply] [--diff] [--unsafe] [--here] [scope ...] [-- bazel-options .
 
 ## Scopes
 
-No scope means `//...`, every target in the workspace. A Bazel target is one buildable unit, such as a library or a test. Pass Bazel labels such as `//cli:dx` or patterns such as `//cli/...`, or workspace-relative files and dirs. `--here` cannot be combined with explicit scopes. A file checks the targets that use it, and dx reports every finding of those targets, in all of their files. `--apply` writes their fixes too. A file that a `.bazelrc` flag names is checked through its owning targets only, and dx prints a `next:` line telling you to run `dx check` to re-check everything that reads it. With `--output=json` the same message is an info `notice` with code `config_readers_unchecked`. Targets that do not fit the target platform are skipped, even when named. See [Scope defaults](scope-defaults.md).
+No scope means `//...`, every target in the workspace. A Bazel target is one buildable unit, such as a library or a test. Pass Bazel labels such as `//cli:dx` or patterns such as `//cli/...`, or workspace-relative files and dirs. `--here` cannot be combined with explicit scopes. A file checks the targets that use it, and dx reports every finding of those targets, in all of their files. `--apply` writes their fixes too. A file that a `.bazelrc` flag names is checked through its owning targets only, and dx prints a `next:` line telling you to run `dx check` to re-check everything that reads it. With `--output=json` the same message is an info `notice` with code `config_readers_unchecked`. An untracked YAML file you have no permission to read is skipped with a warning that names it; with `--output=json` it is also a warning `notice` with code `unreadable_file`. The same file fails the command once git tracks it, or if git cannot list the files of your repository. Targets that do not fit the target platform are skipped, even when named. See [Scope defaults](scope-defaults.md).
 
 ## Bazel options
 
@@ -61,7 +61,7 @@ In a workspace with Rust, all three commands set `--@rules_dx//config:clippy_out
 - Every workspace: `--check_direct_dependencies=error`, so a `MODULE.bazel` that asks for an older version than the build resolves fails. On Linux, `--linkopt` and `--host_linkopt` get `-Wno-unused-command-line-argument`. On Linux and macOS, `--sandbox_default_allow_network=false` cuts the network from sandboxed actions; tag a target that needs it `requires-network`.
 - Rust: `--@rules_dx//config:extra_rustc_flags=--deny=warnings` and `--@rules_dx//config:extra_exec_rustc_flags=--deny=warnings` make rustc warnings errors, for exec tools too. `--@rules_dx//config:transitive_srcs_in_inputs=true` adds the sources of dependencies to rustc inputs, so sandboxed, remote and local builds give the same crate.
 - Python: tests run with `PYTHONWARNINGS=error`.
-- Java: `--javacopt=-Xlint:all` and `--experimental_strict_java_deps=error`.
+- Java: `--javacopt=-Xlint:all`.
 
 To change one, set the flag again in `.bazelrc` after the `.dx/bazelrc` import.
 
@@ -122,6 +122,7 @@ dx has no suppression of its own. Use the tool's native inline form:
 | `0` | Success. |
 | `1` | Findings at or above `--fail-on`; any proposed change in a check; an incomplete result set; a target that did not converge; a conflicting or unapplied fix; a failed report write; build output or a large file in the change (`lint` without `--apply`). |
 | `2` | Usage or scope error, such as a file that no target uses or a directory without a `BUILD` file, or `git` failed in the build output check. |
+| `3` | `lint --breaking-against` could not find the merge base with `REF`, get `buf`, or write its temporary files. |
 | Bazel's code | Bazel failed. |
 | `128`+N | A signal stopped dx. |
 

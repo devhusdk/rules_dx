@@ -91,8 +91,9 @@ func mergeSets(a, b map[string]bool) map[string]bool {
 
 func (l *SingleLang) ruleUses(c *config.Config, r *rule.Rule, pkg string) map[string]map[string]bool {
 	out := make(map[string]map[string]bool)
-	for _, src := range r.AttrStrings(l.spec.ImportAttr) {
-		if !l.spec.IsImportSource(src) {
+	for _, listed := range r.AttrStrings(l.spec.ImportAttr) {
+		src, local := LocalSource(pkg, listed)
+		if !local || !l.spec.IsImportSource(src) {
 			continue
 		}
 		uses, err := l.sourceUses(filepath.Join(c.RepoRoot, filepath.FromSlash(pkg), src))

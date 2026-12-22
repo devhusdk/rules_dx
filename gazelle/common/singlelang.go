@@ -250,6 +250,7 @@ func (*SingleLang) Embeds(*rule.Rule, label.Label) []label.Label { return nil }
 
 func (l *SingleLang) GenerateRules(args language.GenerateArgs) language.GenerateResult {
 	l.generated.Add(args.Rel)
+	defer OriginalKinds(args, l.spec.Kinds)()
 	if args.File == nil {
 		if owner, ok := AncestorOwner(args.Config, args.Rel); ok {
 			var unreported discardReporter
@@ -295,7 +296,7 @@ func (l *SingleLang) Fail(pkg PackageRef, format string, args ...interface{}) {
 }
 
 func (l *SingleLang) FailRead(pkg, file string, err error) {
-	l.fail(InPackage(pkg), "%s: %s: read %s: %v", l.spec.LanguageName, pkg, file, err)
+	FailRead(l.fail, l.spec.LanguageName, pkg, file, err)
 }
 
 func (l *SingleLang) Failed() bool { return len(l.errors) > 0 }

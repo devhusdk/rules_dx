@@ -424,9 +424,31 @@ pub fn render(facts: &Facts, platforms: &BTreeMap<String, RowPlatforms>) -> Stri
          A tool runs on every platform its row supports unless a note says otherwise. \
          \"Dead code\" names the tool and rule that report unused code, `no` when none runs yet, or `none` when the language has no such tool.\n\n",
     );
+    writeln!(
+        out,
+        "The tools that dx downloads for this run on Linux hosts with glibc {} or newer.{} \
+         A language toolchain can need a newer glibc; its README says so.\n",
+        facts.host_glibc_floor,
+        host_glibc_exceptions(facts)
+    )
+    .unwrap_or_default();
     out.push_str(&quality_table(facts));
     out.push_str(&not_applicable_section(facts));
     out.push_str(&api_compat_section(facts));
+    out
+}
+
+fn host_glibc_exceptions(facts: &Facts) -> String {
+    let mut out = String::new();
+    for (tool, needs) in &facts.host_glibc_exceptions {
+        for (platform, glibc) in needs {
+            write!(
+                out,
+                " `{tool}` on `{platform}` needs glibc {glibc} or newer."
+            )
+            .unwrap_or_default();
+        }
+    }
     out
 }
 
@@ -493,6 +515,8 @@ mod tests {
       "sections": ["languages", "targets", "compilers", "formats"],
       "bench": {"go": "go_bench"},
       "glibc_floor": "2.17",
+      "host_glibc_exceptions": {"gofumpt": {"linux_arm64": "2.38"}},
+      "host_glibc_floor": "2.31",
       "limited_rules": {"Go fuzzing": {"macos_arm64": "no fuzz driver"}},
       "conformance": {
         "platforms": {"go": ["linux_x86_64"]},
@@ -572,6 +596,12 @@ mod tests {
         );
         assert!(page.contains("`macos_x86_64` (reason: unknown)"), "{page}");
         assert!(page.contains("glibc 2.17 or newer"), "{page}");
+        assert!(
+            page.contains(
+                "glibc 2.31 or newer. `gofumpt` on `linux_arm64` needs glibc 2.38 or newer. A language toolchain"
+            ),
+            "{page}"
+        );
         assert!(
             page.contains(
                 "| `ios_arm64` | `go` | yes | no | `macos_arm64`: no toolchain |\n| `web_wasm32` | `core` | yes | yes | none |\n"

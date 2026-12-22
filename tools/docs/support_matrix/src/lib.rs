@@ -173,6 +173,9 @@ pub struct Facts {
     pub fuzz: BTreeMap<String, String>,
     pub glibc_floor: String,
     #[serde(default)]
+    pub host_glibc_exceptions: BTreeMap<String, BTreeMap<String, String>>,
+    pub host_glibc_floor: String,
+    #[serde(default)]
     pub limited_rules: BTreeMap<String, BTreeMap<String, String>>,
     #[serde(default)]
     pub not_applicable: BTreeMap<String, BTreeMap<String, String>>,

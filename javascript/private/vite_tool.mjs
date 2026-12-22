@@ -7,6 +7,7 @@ import { pathToFileURL } from "node:url";
 import { stripVTControlCharacters } from "node:util";
 
 const DIAGNOSTICS = 1;
+const BIN = `/${process.env.BAZEL_BINDIR}/`;
 
 process.env.ASTRO_TELEMETRY_DISABLED = "1";
 process.env.NO_COLOR = "1";
@@ -79,7 +80,14 @@ function formatMessage(prefix, root, message) {
 	return lines.join("\n");
 }
 
-function* pathsInBuildTree(root, file) {
+function pathInBin(file) {
+	const at = file.lastIndexOf(BIN);
+	return at < 0 ? undefined : file.slice(at + BIN.length);
+}
+
+function* pathsInBuildTree(root, bin, file) {
+	const inBin = pathInBin(file);
+	if (inBin !== undefined) yield path.posix.join(bin, inBin);
 	const modules = file.indexOf("/node_modules/");
 	if (modules >= 0) {
 		const parents = root.split("/");
@@ -94,21 +102,30 @@ function* pathsInBuildTree(root, file) {
 	}
 }
 
-function keepBuildTreePaths(root) {
+function keepBuildTreePaths(root, bin) {
 	return {
 		name: "vite-tool:keep-build-tree-paths",
 		enforce: "pre",
 		async resolveId(source, importer, options) {
-			const resolved = await this.resolve(source, importer, {
-				...options,
-				skipSelf: true,
-			});
+			const resolve = (specifier) =>
+				this.resolve(specifier, importer, { ...options, skipSelf: true });
+			let resolved = await resolve(source);
+			if (!resolved) {
+				const dir =
+					source.startsWith(".") && importer
+						? path.posix.dirname(importer)
+						: "";
+				const inBin = pathInBin(path.posix.join(dir, source));
+				if (inBin !== undefined) {
+					resolved = await resolve(path.posix.join(bin, inBin));
+				}
+			}
 			if (!resolved || resolved.external) return resolved;
 			const [file] = resolved.id.split(/[?#]/, 1);
 			if (!path.isAbsolute(file) || file.startsWith(`${root}/`)) {
 				return resolved;
 			}
-			for (const local of pathsInBuildTree(root, file)) {
+			for (const local of pathsInBuildTree(root, bin, file)) {
 				if (!fs.existsSync(local)) continue;
 				const target = await this.resolve(local, undefined, { skipSelf: true });
 				if (target?.id === file) {
@@ -120,13 +137,32 @@ function keepBuildTreePaths(root) {
 	};
 }
 
+function hashSvelteStylesFrom(rootDir) {
+	return {
+		name: "vite-tool:hash-svelte-styles",
+		configResolved({ plugins }) {
+			const svelte = plugins.find(
+				({ name }) => name === "vite-plugin-svelte:config",
+			);
+			if (svelte) svelte.api.options.compilerOptions.rootDir ??= rootDir;
+		},
+	};
+}
+
 async function buildVite(prefix, outDir, config, ssrEntry) {
 	const root = process.cwd();
+	const bin = path.resolve(
+		root,
+		path.relative(process.env.VITE_TOOL_PACKAGE || ".", "."),
+	);
 	const vite = await importPackage("vite");
 	await reportErrors(prefix, root, () =>
 		vite.build({
 			root,
-			plugins: [keepBuildTreePaths(vite.normalizePath(root))],
+			plugins: [
+				keepBuildTreePaths(vite.normalizePath(root), vite.normalizePath(bin)),
+				hashSvelteStylesFrom(bin),
+			],
 			configFile: path.resolve(root, config),
 			cacheDir: path.join(scratchDir(), "vite"),
 			logLevel: "warn",
@@ -170,13 +206,16 @@ function materialize(root, out) {
 		}
 		if (path.relative(execroot, dir) === "") break;
 	}
-	return copy;
+	const bin = path.join(copy, ".bazel-bin");
+	fs.symlinkSync(path.join(execroot, bindir), bin, "junction");
+	return { root: copy, bin };
 }
 
 async function buildAstro(prefix, outDir, config) {
 	const astro = await importPackage("astro");
 	const scratch = scratchDir();
-	const root = materialize(process.cwd(), path.relative("", outDir));
+	const { root, bin } = materialize(process.cwd(), path.relative("", outDir));
+	const posix = (dir) => dir.split(path.sep).join("/");
 	await reportErrors(prefix, root, () =>
 		astro.build({
 			root,
@@ -187,7 +226,10 @@ async function buildAstro(prefix, outDir, config) {
 			telemetry: false,
 			vite: {
 				cacheDir: path.join(scratch, "vite"),
-				plugins: [keepBuildTreePaths(root.split(path.sep).join("/"))],
+				plugins: [
+					keepBuildTreePaths(posix(root), posix(bin)),
+					hashSvelteStylesFrom(root),
+				],
 				build: { rolldownOptions: { cwd: root } },
 			},
 		}),

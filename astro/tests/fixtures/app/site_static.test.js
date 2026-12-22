@@ -12,6 +12,11 @@ describe("astro_build site", () => {
 		expect(html).toMatch(/\.site-header\[data-astro-cid-[a-z0-9]+\]/);
 	});
 
+	test("renders the components of another package", () => {
+		expect(html).toMatch(/<p class="badge"[^>]*>Linked package<\/p>/);
+		expect(html).toMatch(/<p class="notice"[^>]*>Relative import<\/p>/);
+	});
+
 	test("emits a hashed image that exists in the tree", () => {
 		const match = /src="\/(_astro\/logo\.[\w-]+\.png)"/.exec(html);
 		expect(match).not.toBeNull();

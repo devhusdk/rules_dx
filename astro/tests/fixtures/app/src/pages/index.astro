@@ -1,4 +1,6 @@
 ---
+import Badge from "astro-shared-fixture";
+import Notice from "../../../shared/Notice.astro";
 import logo from "../assets/logo.png";
 import Card from "../components/Card.astro";
 import Counter from "../components/Counter";
@@ -16,5 +18,7 @@ import Header from "../components/Header.astro";
     <Card count={2} heading="Counter">
       <Counter client:load start={2} />
     </Card>
+    <Badge label="Linked package" />
+    <Notice text="Relative import" />
   </body>
 </html>

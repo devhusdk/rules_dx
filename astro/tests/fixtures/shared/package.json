@@ -1,0 +1,6 @@
+{
+	"name": "astro-shared-fixture",
+	"private": true,
+	"type": "module",
+	"exports": "./Badge.astro"
+}

@@ -126,6 +126,7 @@ go_test(
         "moduledeps_test.go",
         "naming_test.go",
         "npmhub_test.go",
+        "outputs_test.go",
         "policyconfig_test.go",
         "registry_test.go",
         "remedy_test.go",

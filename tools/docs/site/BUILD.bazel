@@ -29,7 +29,6 @@ exports_files(
         "demo/demo_prose.md",
         "demo/book.toml",
         "demo/guide.md",
-        "demo/guide_steps.txt",
     ],
     visibility = ["//visibility:private"],
 )

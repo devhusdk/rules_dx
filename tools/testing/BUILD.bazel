@@ -363,8 +363,6 @@ rust_test(
 
 nested_bazel_test(
     name = "nested_bazel_harness_test",
-    size = "large",
-    timeout = "moderate",
     srcs = ["nested_bazel_harness_test.rs"],
     crate_name = "nested_bazel_harness_test",
     crate_root = "nested_bazel_harness_test.rs",

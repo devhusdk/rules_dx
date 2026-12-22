@@ -88,7 +88,7 @@ fn json_decodes(text: &str) -> (String, BTreeMap<String, Value>) {
 }
 
 #[test]
-fn langs_bzl_drops_the_schema_key() {
+fn langs_bzl_keeps_the_keys_starlark_reads() {
     let (skeleton, decoded) = json_decodes(&langs_bzl(&sample_manifests(), &no_core()).unwrap());
     assert_eq!(
         skeleton,
@@ -100,13 +100,22 @@ fn langs_bzl_drops_the_schema_key() {
              NON_LANGUAGES = json.decode(...)\n"
         )
     );
-    let mut langs = sample();
-    let _py = langs.insert("py".to_owned(), without(langs["py"].clone(), &["$schema"]));
+    let py = &sample()["py"];
     assert_eq!(
         decoded,
         BTreeMap::from([
             ("CORE_FAMILIES".to_owned(), serde_json::json!({})),
-            ("LANGS".to_owned(), serde_json::to_value(langs).unwrap()),
+            (
+                "LANGS".to_owned(),
+                serde_json::json!({
+                    "bare": {},
+                    "py": {
+                        "platforms": py["platforms"],
+                        "quality": py["quality"],
+                        "setup": py["setup"],
+                    },
+                })
+            ),
             ("NON_LANGUAGES".to_owned(), serde_json::json!({})),
         ])
     );
@@ -342,7 +351,7 @@ fn langs_bzl_keeps_the_non_languages_apart() {
     assert_eq!(decoded["LANGS"].get("image"), None);
     assert_eq!(
         decoded["NON_LANGUAGES"],
-        serde_json::json!({"image": without(image, &["$schema"])})
+        serde_json::json!({"image": without(image, &["$schema", "name"])})
     );
 }
 

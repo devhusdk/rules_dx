@@ -26,7 +26,7 @@ load("//core/quality:families/thrift.bzl", _THRIFT_MEMBER = "MEMBER", _real_thri
 load("//core/quality:families/typst.bzl", _TYPST_MEMBER = "MEMBER", _real_typst_format_aspect = "real_typst_format_aspect", _real_typst_lint_aspect = "real_typst_lint_aspect")
 load("//core/quality:families/xml.bzl", _XML_MEMBER = "MEMBER", _real_xml_lint_aspect = "real_xml_lint_aspect")
 load("//core/quality:families/yaml.bzl", _YAML_MEMBER = "MEMBER", _real_yaml_format_aspect = "real_yaml_format_aspect", _real_yaml_lint_aspect = "real_yaml_lint_aspect")
-load("//core/quality:real_core.bzl", "real_merged_config", "real_upstream_direct_sources", _real_policy_error = "real_policy_error", _real_quality_resource_set = "real_quality_resource_set", _real_shard_result_stems = "real_shard_result_stems", _real_skip_notes = "real_skip_notes", _real_tool_table_error = "real_tool_table_error", _real_tool_table_shape_error = "real_tool_table_shape_error", _real_unavailable_tools = "real_unavailable_tools", _real_wired_capabilities = "real_wired_capabilities")
+load("//core/quality:real_core.bzl", "real_merged_config", "real_upstream_direct_sources", _real_policy_error = "real_policy_error", _real_shard_result_stems = "real_shard_result_stems", _real_skip_notes = "real_skip_notes", _real_tool_table_error = "real_tool_table_error", _real_tool_table_shape_error = "real_tool_table_shape_error", _real_unavailable_tools = "real_unavailable_tools", _real_wired_capabilities = "real_wired_capabilities")
 load("//d/private/quality:d.bzl", _D_MEMBER = "MEMBER", _real_d_format_aspect = "real_d_format_aspect", _real_d_lint_aspect = "real_d_lint_aspect", _real_d_typecheck_aspect = "real_d_typecheck_aspect")
 load("//dart/private/quality:dart.bzl", _DART_MEMBER = "MEMBER", _real_dart_format_aspect = "real_dart_format_aspect", _real_dart_lint_aspect = "real_dart_lint_aspect", _real_dart_typecheck_aspect = "real_dart_typecheck_aspect")
 load("//dockerfile/private/quality:dockerfile.bzl", _DOCKERFILE_MEMBER = "MEMBER", _real_dockerfile_lint_aspect = "real_dockerfile_lint_aspect")
@@ -433,10 +433,6 @@ def real_policy_error(policy, capability, what):
 def upstream_direct_sources(target, ctx):
     """Derives directly owned sources for an ordinary upstream native target."""
     return real_upstream_direct_sources(_CFG.source_recognizers, target, ctx)
-
-def real_quality_resource_set(tools):
-    """Returns the resource_set callback for the costliest tier among the launched tools."""
-    return _real_quality_resource_set(_CFG, tools)
 
 def real_tool_table_error():
     """Validates the real tool table and that a built shard runs every tool capability."""

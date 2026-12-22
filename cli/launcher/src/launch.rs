@@ -229,7 +229,6 @@ pub(crate) fn descriptor_path(exe: &Path) -> PathBuf {
         .unwrap_or_default()
 }
 
-/// The index of `bin` in the last `bazel-out/<config>/bin` of `parts`.
 fn bin_index(parts: &[String]) -> Option<usize> {
     (2..parts.len()).rev().find(|&index| {
         parts.get(index).is_some_and(|part| part == "bin")
@@ -254,8 +253,6 @@ fn output_key(path: &Path) -> Option<String> {
     }
 }
 
-/// The copy of the runfile `key` at its exec path, if an action staged one, under the exec root
-/// that holds the runfiles `source` at `<exec root>/bazel-out/<config>/bin/...`.
 pub(crate) fn exec_path_copy(source: &Path, key: &str) -> Option<PathBuf> {
     let components: Vec<Component<'_>> = source.components().collect();
     let parts: Vec<String> = components

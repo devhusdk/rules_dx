@@ -61,22 +61,13 @@ func (*goLang) Imports(_ *config.Config, r *rule.Rule, _ *rule.File) []resolve.I
 	return []resolve.ImportSpec{{Lang: languageName, Imp: importpath}}
 }
 
-func isSupported(name string) bool {
-	for _, ext := range SupportedExts {
-		if strings.HasSuffix(name, ext) {
-			return true
-		}
-	}
-	return false
-}
-
 func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep common.Reporter) language.GenerateResult {
 	var sources []string
 	var testSources []string
 	var benchSources []string
 	files := make(map[string]File)
 	for _, name := range args.RegularFiles {
-		if !isSupported(name) {
+		if !common.HasExt(name, SupportedExts) {
 			continue
 		}
 		content, err := os.ReadFile(filepath.Join(args.Dir, name))

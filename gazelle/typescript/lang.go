@@ -178,15 +178,7 @@ func carryDeclarationSrcs(file *rule.File, gen *rule.Rule) {
 }
 
 func isSupported(name string) bool {
-	if IsDeclaration(name) {
-		return false
-	}
-	for _, ext := range SupportedExts {
-		if strings.HasSuffix(name, ext) {
-			return true
-		}
-	}
-	return false
+	return !IsDeclaration(name) && common.HasExt(name, SupportedExts)
 }
 
 type plan struct {

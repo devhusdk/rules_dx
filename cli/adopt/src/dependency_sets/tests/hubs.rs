@@ -14,6 +14,8 @@ const CRATE_EXT: &str = "crate = use_extension(\"@rules_rs//rs:extensions.bzl\",
 const MAVEN_EXT: &str =
     "maven = use_extension(\"@rules_jvm_external//:extensions.bzl\", \"maven\")\n";
 
+const OPAM_MODULE: &str = "opam = use_extension(\"//ocaml:extensions.bzl\", \"opam\")\nopam.lock(name = \"app_opam\", lock = \"//ocaml/app:opam.lock.json\")\n";
+
 const CPAN_SNAPSHOT: &str = "# carton snapshot format: version 1.0\nDISTRIBUTIONS\n  Try-Tiny-0.31\n    pathname: E/ET/ETHER/Try-Tiny-0.31.tar.gz\n";
 
 #[test]
@@ -216,18 +218,37 @@ fn uv_projects_are_named_by_hub_and_directory() {
 }
 
 #[test]
-fn opam_packages_become_opam_sets() {
-    let module = "opam = use_extension(\"//ocaml:extensions.bzl\", \"opam\")\nopam.lock(name = \"app_opam\", lock = \"//ocaml/app:opam.lock.json\")\n";
-    let lock = r#"{"ecosystem": "opam", "inputs": {"app.opam": "00", "app.opam.locked": "11"}, "packages": []}"#;
-    let registry = found(module, &[("ocaml/app/opam.lock.json", lock)]);
-    let set = registry.find("app_opam").expect("set");
-    assert_eq!(set.ecosystem, Ecosystem::Opam);
-    assert_eq!(set.manifests, ["ocaml/app/app.opam"]);
-    assert_eq!(
-        set.locks,
-        ["ocaml/app/app.opam.locked", "ocaml/app/opam.lock.json"]
-    );
-    check_opam_layout(&ResolvedSet::of(set)).unwrap();
+fn opam_sets_name_the_files_beside_their_lock_whatever_the_lock_holds() {
+    let whole = r#"{"ecosystem": "opam", "inputs": {"app.opam": "00", "app.opam.locked": "11"}, "packages": []}"#;
+    let locks: [(&str, Option<&[u8]>); 4] = [
+        ("whole", Some(whole.as_bytes())),
+        ("missing", None),
+        ("merge conflict", Some(b"<<<<<<< HEAD\n{}\n")),
+        ("not UTF-8", Some(b"\xff\xfe")),
+    ];
+    for (case, lock) in locks {
+        let scratch = dx_test_scratch::tempdir("dx-dependency-sets-opam-");
+        let root = scratch.path();
+        let app = root.join("ocaml/app");
+        fs::create_dir_all(app.join("nested.opam")).expect(case);
+        for name in [".opam", "README.md", "app.opam", "app.opam.locked"] {
+            fs::write(app.join(name), "").expect(case);
+        }
+        if let Some(bytes) = lock {
+            fs::write(app.join("opam.lock.json"), bytes).expect(case);
+        }
+        fs::write(root.join(MODULE_BAZEL), OPAM_MODULE).expect(case);
+        let registry = load(root).expect(case).expect(case);
+        let set = registry.find("app_opam").expect(case);
+        assert_eq!(set.ecosystem, Ecosystem::Opam, "{case}");
+        assert_eq!(set.manifests, ["ocaml/app/app.opam"], "{case}");
+        assert_eq!(
+            set.locks,
+            ["ocaml/app/app.opam.locked", "ocaml/app/opam.lock.json"],
+            "{case}"
+        );
+        assert_eq!(check_opam_layout(&ResolvedSet::of(set)), Ok(()), "{case}");
+    }
 }
 
 #[test]

@@ -68,8 +68,9 @@ fn a_process_working_below_a_directory_is_found() {
     let scan = || scan_own_namespace(process::id());
     assert_ne!(scan().inside(dir.path()), Some(true));
     let mut child = dx_test_scratch::KillOnDrop::new(
-        Command::new("cat")
-            .stdin(Stdio::piped())
+        Command::new(dx_testing::process_probe())
+            .arg("--hold")
+            .stdin(Stdio::null())
             .current_dir(&sub)
             .spawn()
             .expect("spawn"),
@@ -379,10 +380,11 @@ fn a_git_process_working_in_a_directory_is_ignored() {
     let dir = dx_test_scratch::tempdir("dx-worktree-host-");
     let bin = dx_test_scratch::tempdir("dx-worktree-host-");
     let git = bin.path().join("git");
-    symlink("/bin/cat", &git).expect("link");
+    symlink(dx_testing::process_probe(), &git).expect("link");
     let mut child = dx_test_scratch::KillOnDrop::new(
         Command::new(&git)
-            .stdin(Stdio::piped())
+            .arg("--hold")
+            .stdin(Stdio::null())
             .current_dir(dir.path())
             .spawn()
             .expect("spawn"),

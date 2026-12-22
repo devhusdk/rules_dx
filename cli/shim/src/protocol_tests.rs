@@ -1,10 +1,8 @@
-#[cfg(unix)]
 mod non_utf8 {
     use super::*;
-    use std::os::unix::ffi::OsStringExt as _;
 
     fn bad() -> OsString {
-        OsString::from_vec(vec![b'/', 0xff, 0xfe])
+        dx_test_scratch::non_utf8_name("/", "")
     }
 
     fn env_of(name: &'static str) -> impl Fn(&str) -> Option<OsString> {

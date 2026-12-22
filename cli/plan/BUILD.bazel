@@ -210,12 +210,6 @@ rust_test(
     crate_name = "dx_plan",
     crate_root = "src/lib.rs",
     data = [
-        "//:MODULE.bazel",
-        "//core/modules:versions.bzl",
-        "//core/quality:BUILD.bazel",
-        "//core/quality:adapters.bzl",
-        "//deploy/private/offline:offline.bzl",
-        "//deploy/private/offline/bootstrap:src/lib.rs",
         "//gazelle/common:testdata/intended_manifest.json",
         "//gazelle/common:testdata/intended_manifest_failed.json",
         "//tools/testing/process_probe",

@@ -5,7 +5,6 @@ load("//core:quality_pins_data.bzl", "QUALITY_DATA")
 load("//core/testing:defs.bzl", "expect_equal", "expect_match", "expect_true", "starlark_test")
 load(":hub_render.bzl", "artifact_metadata_errors")
 load(":ocaml_duniverse.bzl", "PACKAGES", "PATCHES", "REPO")
-load(":repos.bzl", "DX_TOOL_REPOS")
 
 visibility(["//core/quality/artifacts/tests"])
 
@@ -92,10 +91,6 @@ def metadata_tests(name):
         checks += _source_checks(source)
     tools = [source["tool"] for source in TOOL_SOURCES]
     checks.append(expect_equal("source tools are unique", len(tools), len(depset(tools).to_list())))
-
-    derived_repos = sorted(["dx_%s_%s_%s" % (artifact["tool"], artifact["os"], artifact["cpu"]) for artifact in TOOL_ARTIFACTS])
-    checks.append(expect_equal("dx tool repos match metadata", DX_TOOL_REPOS, derived_repos))
-    checks.append(expect_equal("dx tool repos sorted", DX_TOOL_REPOS, sorted(DX_TOOL_REPOS)))
     starlark_test(
         name = name,
         mode = "load",

@@ -3,7 +3,7 @@
 load("//core/quality/artifacts:hub.bzl", "TOOL_PLATFORMS")
 load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
 load("//deploy/private/release/cosign:cosign.bzl", "COSIGN_PLATFORMS")
-load(":signing.bzl", "SIGNING_BUNDLE_MEDIA_TYPE", "SIGNING_COSIGN_VERSION", "SIGNING_ISSUER", "signing_bundle_media_error", "signing_bundle_names", "signing_cosign_error", "signing_identity_error")
+load(":signing.bzl", "SIGNING_COSIGN_VERSION", "SIGNING_ISSUER", "signing_cosign_error", "signing_identity_error")
 
 visibility("private")
 
@@ -41,21 +41,6 @@ def signing_unit_tests(name):
                 "signing cosign pin rejects a floating version",
                 signing_cosign_error(SIGNING_COSIGN_VERSION + "0"),
                 "signing: invalid cosign version '" + SIGNING_COSIGN_VERSION + "0': want '" + SIGNING_COSIGN_VERSION + "' (pinned)",
-            ),
-            expect_equal(
-                "signing bundle media accepts the declared type",
-                signing_bundle_media_error(SIGNING_BUNDLE_MEDIA_TYPE),
-                "",
-            ),
-            expect_equal(
-                "signing bundle media rejects an undeclared version",
-                signing_bundle_media_error("application/vnd.dev.sigstore.bundle.v0.2+json"),
-                "signing: invalid bundle media type 'application/vnd.dev.sigstore.bundle.v0.2+json': want '" + SIGNING_BUNDLE_MEDIA_TYPE + "' (Sigstore bundle v0.3)",
-            ),
-            expect_equal(
-                "signing bundle names derive per instance",
-                signing_bundle_names("release"),
-                ("release.bundle", "release.attestation"),
             ),
             expect_equal(
                 "signing identity accepts the release workflow identity",

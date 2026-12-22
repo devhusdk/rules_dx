@@ -7,9 +7,11 @@ load("//tools/docs/ir:shard.bzl", "DocsShardInfo")
 visibility(["//..."])
 
 def _component_doc_shard_impl(ctx):
-    shard = ctx.actions.declare_file(ctx.label.name + ".ir.pb")
-    info = component_shard_action(ctx, ctx.executable._extract, ctx.file.meta, shard, ctx.attr.language, ctx.attr.package, ctx.attr.source_prefix, ctx.attr.config)
-    return [DefaultInfo(files = depset([shard])), info]
+    shard = component_shard_action(ctx, ctx.executable._extract, ctx.label.name, ctx.file.meta, ctx.attr.language, ctx.attr.package, ctx.attr.source_prefix, ctx.attr.config)
+    return [
+        DefaultInfo(files = depset([shard])),
+        DocsShardInfo(language = ctx.attr.language, package = ctx.attr.package, shard = shard),
+    ]
 
 component_doc_shard = rule(
     doc = "Converts one project's dx-component-meta/1 JSON into a DocIr shard.",

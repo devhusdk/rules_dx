@@ -114,10 +114,7 @@ _ALLOW_UNSUPPORTED_COMPILER = select({
 _STATIC_MSVCRT = on_windows(["static_link_msvcrt_no_debug", "static_link_msvcrt_debug"], [])
 
 def _cuda_features(features):
-    features = features or []
-    if type(features) == "select":
-        return features + _ALLOW_UNSUPPORTED_COMPILER + _STATIC_MSVCRT
-    return list(features) + _ALLOW_UNSUPPORTED_COMPILER + _STATIC_MSVCRT
+    return (features or []) + _ALLOW_UNSUPPORTED_COMPILER + _STATIC_MSVCRT
 
 _NVCC_WARNINGS = ["-Wreorder", "-Wdefault-stream-launch", "-Wmissing-launch-bounds", "-Wext-lambda-captures-this", "--display-error-number"]
 
@@ -136,10 +133,7 @@ def _cuda_library_compatible_with(target_compatible_with):
 
 def cuda_target_compatible_with(target_compatible_with):
     """Returns the target constraints of a dx CUDA target."""
-    extra = target_compatible_with if target_compatible_with != None else []
-    if type(extra) == "select":
-        return extra + CUDA_COMPATIBLE_WITH
-    return list(extra) + CUDA_COMPATIBLE_WITH
+    return (target_compatible_with or []) + CUDA_COMPATIBLE_WITH
 
 def cuda_split_srcs(srcs):
     """Splits sources into the nvcc part and the host C/C++ part."""

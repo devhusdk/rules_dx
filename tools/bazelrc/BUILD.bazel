@@ -165,18 +165,6 @@ exports_files(
     visibility = VIS_TOOLS,
 )
 
-test_suite(
-    name = "all",
-    tests = [
-        ":bazel_flags_test",
-        ":committed_preset_test",
-        ":contributor_remote_cache_test",
-        ":dx_preset_test",
-        ":host_platform_config_test",
-        ":remote_cache_rc_test",
-    ],
-)
-
 real_source_target(
     name = "corpus_starlark",
     starlark_srcs = [

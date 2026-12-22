@@ -100,8 +100,16 @@ type from another module are not documented.
 
 `swift_library`, `swift_binary` and `swift_test` build for Linux with no
 `--platforms` or `--extra_execution_platforms` flags. To build for another
-platform, pass `platforms = ["//your:platform"]` to the rule. It takes one
-label. Leave it empty to use the current target platform.
+platform, list [platform names](../platforms/README.md) or the label of your own
+platform in `platforms`:
+
+```starlark
+swift_binary(
+    name = "tool",
+    srcs = ["main.swift"],
+    platforms = ["linux_arm64"],
+)
+```
 
 Builds write no index store; build with
 `--features=swift.index_while_building` to get one for your editor.

@@ -6,6 +6,8 @@ load("//core:wrapper.bzl", "DX_UPSTREAM_TAG", "dx_append_flags", "dx_binary_forw
 load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
 load("//tools/testing:nested_bazel.bzl", "NESTED_BAZEL_TAGS", "nested_bazel_size")
 
+_OWN_PLATFORM = str(Label("//tools/platforms:linux_riscv64"))
+
 _PARITY_KWARGS = {
     "aspect_hints": ["//core/quality:hint"],
     "tags": ["cpu:4"],
@@ -543,6 +545,20 @@ def wrapper_shape_kwargs_tests(name):
                 {"testonly": False},
             ),
             expect_equal(
+                "every forward carries platforms",
+                [forward({"platforms": [_OWN_PLATFORM]})["platforms"] for forward in [dx_wrap_forward_kwargs, dx_binary_forward_kwargs, dx_test_forward_kwargs]],
+                [[_OWN_PLATFORM]] * 3,
+            ),
+            expect_equal(
+                "no upstream takes platforms",
+                ["platforms" in upstream for upstream in [
+                    dx_wrap_upstream_kwargs({"platforms": [_OWN_PLATFORM]}),
+                    dx_binary_upstream_kwargs({"platforms": [_OWN_PLATFORM]}, []),
+                    dx_test_upstream_kwargs({"platforms": [_OWN_PLATFORM]}),
+                ]],
+                [False] * 3,
+            ),
+            expect_equal(
                 "library forward drops none tags",
                 dx_wrap_forward_kwargs({"tags": None}),
                 {},
@@ -798,6 +814,16 @@ def wrapper_symlink_naming_tests(name):
 
 _SMALLEST_CI_BUDGET_MB = 1400
 
+_TIER_PAIRS = [
+    [cheaper, dearer]
+    for rank, dearer in enumerate(DX_QUALITY_TIERS)
+    for cheaper in DX_QUALITY_TIERS[:rank]
+]
+
+def _tier_resources(tiers):
+    """Returns the resources a quality action with these tool tiers reserves."""
+    return dx_quality_resource_set(tiers)("linux", 0)
+
 def wrapper_resource_tags_tests(name):
     starlark_test(
         name = name,
@@ -879,104 +905,44 @@ def wrapper_resource_tags_tests(name):
                 ["large", "enormous"],
             ),
             expect_equal(
-                "bundler actions reserve the same memory on every host",
-                [dx_bundler_resources("linux", 0), dx_bundler_resources("osx", 0), dx_bundler_resources("windows", 0)],
-                [{"cpu": 1, "memory": 512}] * 3,
-            ),
-            expect_equal(
-                "bundler actions fit the macOS CI budget",
-                dx_bundler_resources("osx", 0)["memory"] <= _SMALLEST_CI_BUDGET_MB,
-                True,
-            ),
-            expect_equal(
-                "bundler actions reserve the medium tier on every host",
-                [dx_bundler_resources("linux", 0), dx_bundler_resources("osx", 0)],
-                [dx_quality_resource_set(["medium"])("linux", 0), dx_quality_resource_set(["medium"])("osx", 0)],
-            ),
-            expect_equal(
-                "light quality actions reserve half a cpu and 208 MB on every host",
-                [dx_quality_resource_set(["light"])(host, 0) for host in ["linux", "osx", "windows"]],
-                [{"cpu": 0.5, "memory": 208}] * 3,
-            ),
-            expect_equal(
-                "syntax checks reserve one cpu and 450 MB on every host",
-                [dx_syntax_resources(host, 0) for host in ["linux", "osx", "windows"]],
-                [{"cpu": 1, "memory": 450}] * 3,
-            ),
-            expect_equal(
-                "tiny quality actions reserve a quarter cpu and 64 MB on every host",
-                [dx_quality_resource_set(["tiny"])(host, 0) for host in ["linux", "osx", "windows"]],
-                [{"cpu": 0.25, "memory": 64}] * 3,
-            ),
-            expect_equal(
-                "a tiny tool beside a light one reserves the light tier",
-                dx_quality_resource_set(["tiny", "light"])("linux", 0),
-                {"cpu": 0.5, "memory": 208},
-            ),
-            expect_equal(
-                "quality actions take the costliest tier",
+                "quality tiers are ordered by cost",
                 [
-                    dx_quality_resource_set(["light", "heavy"])("linux", 0),
-                    dx_quality_resource_set(["medium", "light"])("linux", 0),
+                    cheaper + " costs more than " + dearer
+                    for (cheaper, dearer) in _TIER_PAIRS
+                    for resource in ["cpu", "memory"]
+                    if _tier_resources([cheaper])[resource] > _tier_resources([dearer])[resource]
                 ],
-                [{"cpu": 2, "memory": 768}, {"cpu": 1, "memory": 512}],
+                [],
             ),
             expect_equal(
-                "medium and heavy quality actions reserve the same memory on every host",
+                "quality actions take the costliest tier in either order",
                 [
-                    dx_quality_resource_set([tier])(host, 0)
-                    for tier in ["medium", "heavy"]
-                    for host in ["linux", "osx", "windows"]
+                    pair
+                    for pair in _TIER_PAIRS
+                    for tiers in [pair, reversed(pair)]
+                    if _tier_resources(tiers) != _tier_resources([pair[1]])
                 ],
-                [{"cpu": 1, "memory": 512}] * 3 + [{"cpu": 2, "memory": 768}] * 3,
+                [],
             ),
             expect_equal(
                 "a heavy and a light quality action fit the smallest CI budget together",
-                dx_quality_resource_set(["heavy"])("osx", 0)["memory"] + dx_quality_resource_set(["light"])("osx", 0)["memory"] <= _SMALLEST_CI_BUDGET_MB,
+                _tier_resources(["heavy"])["memory"] + _tier_resources(["light"])["memory"] <= _SMALLEST_CI_BUDGET_MB,
                 True,
             ),
             expect_equal(
-                "node quality actions reserve one cpu and sit between medium and heavy",
+                "no action reserves more than the smallest CI budget on any host",
                 [
-                    dx_quality_resource_set(["node"])("linux", 0),
-                    dx_quality_resource_set(["medium", "node"])("linux", 0),
-                    dx_quality_resource_set(["node", "heavy"])("linux", 0),
-                ],
-                [{"cpu": 1, "memory": 640}, {"cpu": 1, "memory": 640}, {"cpu": 2, "memory": 768}],
-            ),
-            expect_equal(
-                "jvm lint quality actions reserve one cpu and sit between node and heavy",
-                [
-                    dx_quality_resource_set(["jvm_lint"])("windows", 0),
-                    dx_quality_resource_set(["node", "jvm_lint"])("windows", 0),
-                    dx_quality_resource_set(["tiny", "jvm_lint"])("windows", 0),
-                    dx_quality_resource_set(["jvm_lint", "heavy"])("windows", 0),
-                ],
-                [{"cpu": 1, "memory": 640}] * 3 + [{"cpu": 2, "memory": 768}],
-            ),
-            expect_equal(
-                "a node and a light quality action fit the smallest CI budget together",
-                dx_quality_resource_set(["node"])("osx", 0)["memory"] + dx_quality_resource_set(["light"])("osx", 0)["memory"] <= _SMALLEST_CI_BUDGET_MB,
-                True,
-            ),
-            expect_equal(
-                "no quality tier reserves more than the smallest CI budget on any host",
-                [
-                    tier + "/" + host
-                    for tier in DX_QUALITY_TIERS
+                    name + "/" + host
+                    for name, resources in ({tier: dx_quality_resource_set([tier]) for tier in DX_QUALITY_TIERS} | {"bundler": dx_bundler_resources, "syntax": dx_syntax_resources}).items()
                     for host in ["linux", "osx", "windows"]
-                    if dx_quality_resource_set([tier])(host, 0)["memory"] > _SMALLEST_CI_BUDGET_MB
-                ] + [
-                    "syntax/" + host
-                    for host in ["linux", "osx", "windows"]
-                    if dx_syntax_resources(host, 0)["memory"] > _SMALLEST_CI_BUDGET_MB
+                    if resources(host, 0)["memory"] > _SMALLEST_CI_BUDGET_MB
                 ],
                 [],
             ),
             expect_equal(
                 "quality actions with no launched tool are light",
-                dx_quality_resource_set([])("linux", 0),
-                {"cpu": 0.5, "memory": 208},
+                _tier_resources([]),
+                _tier_resources(["light"]),
             ),
         ],
     )

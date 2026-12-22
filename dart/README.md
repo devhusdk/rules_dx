@@ -179,6 +179,29 @@ the toolchains: the build fails instead of using the default SDK.
 Dart builds on Linux x86_64 and arm64, macOS arm64 and Windows x86_64 and
 arm64.
 
+### Web
+
+To compile a program for the browser or Node, set `platforms`:
+
+```python
+load("@rules_dx//dart:defs.bzl", "dart_binary")
+
+dart_binary(
+    name = "app_js",
+    main = "main.dart",
+    platforms = ["web"],
+)
+
+dart_binary(
+    name = "app_wasm",
+    main = "main.dart",
+    platforms = ["web_wasm32"],
+)
+```
+
+`web` builds JavaScript and `web_wasm32` builds WebAssembly. Write one
+`dart_binary` for each.
+
 ### Cross-compiling
 
 Build for another platform with `--platforms`:

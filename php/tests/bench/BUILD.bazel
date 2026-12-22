@@ -1,5 +1,5 @@
 load("@rules_dx//php:defs.bzl", "php_bench")
-load("//php/private/quality:corpus.bzl", "php_corpus")
+load("//core/quality:fixtures.bzl", "real_source_target")
 load(":bench_tests.bzl", "php_runner_attr_test")
 
 package(
@@ -12,7 +12,7 @@ php_bench(
     srcs = ["SumBench.php"],
 )
 
-php_corpus(
+real_source_target(
     name = "corpus_starlark",
     testonly = True,
     starlark_srcs = [

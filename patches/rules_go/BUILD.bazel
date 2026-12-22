@@ -3,6 +3,7 @@ load("//tools/testing:module_srcs.bzl", "module_srcs")
 
 exports_files([
     "builder_cc_copy_windows.patch",
+    "cc_common_bzl_library.patch",
     "default_sdk_version.patch",
     "package_metadata.patch",
     "pure_attribute_target_scope.patch",

@@ -384,6 +384,7 @@ single_version_override(
         "//patches/rules_go:stdlib_unrecorded_ldflags.patch",
         "//patches/rules_go:stdlib_without_tools.patch",
         "//patches/rules_go:package_metadata.patch",
+        "//patches/rules_go:cc_common_bzl_library.patch",
     ],
     version = "0.66.0",
 )

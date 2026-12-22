@@ -394,9 +394,9 @@ OVERRIDES = json.decode("""[
       "rules_oci/windows_wrappers.patch",
       "rules_oci/windows_shell_runfiles.patch",
       "rules_oci/windows_exec_copy.patch",
-      "rules_oci/windows_wrapper_args.patch",
       "rules_oci/windows_push.patch",
-      "rules_oci/windows_load.patch"
+      "rules_oci/windows_load.patch",
+      "rules_oci/windows_script_command.patch"
     ],
     "version": "2.3.5"
   },
@@ -443,7 +443,8 @@ OVERRIDES = json.decode("""[
     "name": "aspect_rules_ts",
     "patch_strip": 1,
     "patches": [
-      "aspect_rules_ts/exec_platform_os.patch"
+      "aspect_rules_ts/exec_platform_os.patch",
+      "aspect_rules_ts/validator_options_file.patch"
     ],
     "version": "3.10.1"
   },

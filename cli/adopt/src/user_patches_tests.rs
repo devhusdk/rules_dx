@@ -69,15 +69,6 @@ fn plan_for(module: &str, modules: &[Module]) -> (dx_test_scratch::TempDir, User
     (dir, plan)
 }
 
-fn apply(root: &Path, plan: &UserPatches) {
-    for edit in &plan.edits {
-        write(root, &edit.path, &edit.new).unwrap();
-    }
-    for path in &plan.removals {
-        fs::remove_file(root.join(path)).unwrap();
-    }
-}
-
 fn edited<'src>(plan: &'src UserPatches, path: &str) -> &'src str {
     &plan
         .edits
@@ -124,7 +115,7 @@ fn writes_the_include_and_the_patches_once() {
         "# Managed by dx generate; it rewrites this directory.\n\nexports_files([\"foo.fix.patch\"])\n"
     );
     assert_eq!(plan.edits[2].new, FOO.patches[0].text);
-    apply(dir.path(), &plan);
+    assert_eq!(apply(dir.path(), &plan).expect("applied"), paths(&plan));
     assert_eq!(
         plan_with(dir.path(), &[FOO]).expect("plan"),
         UserPatches::default()
@@ -184,6 +175,16 @@ fn removes_files_it_did_not_write() {
     write(dir.path(), "third_party/rules_dx/old.patch", "x\n").unwrap();
     let plan = plan_with(dir.path(), &[FOO]).expect("plan");
     assert_eq!(plan.removals, ["third_party/rules_dx/old.patch"]);
+    let wrote = apply(dir.path(), &plan).expect("applied");
+    assert_eq!(
+        wrote.last().map(String::as_str),
+        Some("removed:third_party/rules_dx/old.patch")
+    );
+    assert!(!dir.path().join("third_party/rules_dx/old.patch").exists());
+    assert_eq!(
+        plan_with(dir.path(), &[FOO]).expect("plan"),
+        UserPatches::default()
+    );
 }
 
 #[test]
@@ -230,7 +231,7 @@ fn adds_its_patches_to_an_override_at_the_same_version() {
     );
     assert_eq!(module_text(&plan), want);
     assert!(!paths(&plan).contains(&INCLUDE), "{plan:?}");
-    apply(dir.path(), &plan);
+    assert_eq!(apply(dir.path(), &plan).expect("applied"), paths(&plan));
     assert_eq!(
         plan_with(dir.path(), &[FOO]).expect("plan"),
         UserPatches::default()
@@ -270,7 +271,7 @@ fn drops_the_include_patches_and_merged_labels_when_the_fix_ships() {
     let mine = "single_version_override(\n    module_name = \"foo\",\n    patch_strip = 1,\n    patches = [\"//third_party:mine.patch\"],\n    version = \"2.0.0\",\n)\n";
     let module = format!("{CONSUMER}\n{mine}");
     let (dir, plan) = plan_for(&module, &[FOO, GO]);
-    apply(dir.path(), &plan);
+    assert_eq!(apply(dir.path(), &plan).expect("applied"), paths(&plan));
     assert_eq!(
         module_text(&plan),
         format!(
@@ -288,7 +289,21 @@ fn drops_the_include_patches_and_merged_labels_when_the_fix_ships() {
             "third_party/rules_dx/rules_go.root_sdk_toolchains.patch",
         ]
     );
-    assert_eq!(module_text(&plan_4), module);
+    let _wrote = apply(dir.path(), &plan_4).expect("applied");
+    assert_eq!(
+        fs::read_to_string(dir.path().join(MODULE_FILE)).expect("module"),
+        module
+    );
+    assert_eq!(
+        fs::read_dir(dir.path().join(DIR))
+            .expect("directory")
+            .count(),
+        0
+    );
+    assert_eq!(
+        plan_with(dir.path(), &[]).expect("plan"),
+        UserPatches::default()
+    );
 }
 
 #[test]

@@ -172,7 +172,7 @@ A tool that does not run on your platform is still a valid choice.
 
 ### dx.toml `[coverage]`
 
-`dx coverage` and the coverage phase of `dx check --coverage` both apply these minimums. A minimum left out is not checked. See [Build, test, and coverage](build-test-coverage.md#coverage-minimums).
+`dx coverage` and the coverage phase of `dx check --coverage` both apply these minimums. A minimum left out is not checked. See [Coverage](coverage.md#coverage-minimums).
 
 | Key | Type | Default | Meaning |
 |---|---|---|---|

@@ -6,12 +6,12 @@ use clap::ValueEnum as _;
 const README: &str = include_str!("../../../../docs/cli/commands/README.md");
 const AUDIT: &str = include_str!("../../../../docs/cli/commands/audit.md");
 const BENCH: &str = include_str!("../../../../docs/cli/commands/bench.md");
-const BUILD_TEST_COVERAGE: &str =
-    include_str!("../../../../docs/cli/commands/build-test-coverage.md");
+const BUILD: &str = include_str!("../../../../docs/cli/commands/build.md");
 const CHECK: &str = include_str!("../../../../docs/cli/commands/check.md");
 const CLEAN: &str = include_str!("../../../../docs/cli/commands/clean.md");
 const COMPLETION: &str = include_str!("../../../../docs/cli/commands/completion.md");
 const CONFIG: &str = include_str!("../../../../docs/cli/commands/config.md");
+const COVERAGE: &str = include_str!("../../../../docs/cli/commands/coverage.md");
 const DEPLOY: &str = include_str!("../../../../docs/cli/commands/deploy.md");
 const DOCS: &str = include_str!("../../../../docs/cli/commands/docs.md");
 const EXPLAIN: &str = include_str!("../../../../docs/cli/commands/explain.md");
@@ -21,8 +21,10 @@ const GENERATE: &str = include_str!("../../../../docs/cli/commands/generate.md")
 const INIT: &str = include_str!("../../../../docs/cli/commands/init.md");
 const LOCK: &str = include_str!("../../../../docs/cli/commands/lock.md");
 const QUALITY: &str = include_str!("../../../../docs/cli/commands/quality.md");
+const RUN: &str = include_str!("../../../../docs/cli/commands/run.md");
 const STATUS: &str = include_str!("../../../../docs/cli/commands/status.md");
 const SYNC: &str = include_str!("../../../../docs/cli/commands/sync.md");
+const TEST: &str = include_str!("../../../../docs/cli/commands/test.md");
 const UPDATE: &str = include_str!("../../../../docs/cli/commands/update.md");
 const UPGRADE: &str = include_str!("../../../../docs/cli/commands/upgrade.md");
 const WATCH: &str = include_str!("../../../../docs/cli/commands/watch.md");
@@ -31,11 +33,12 @@ const WORKTREE: &str = include_str!("../../../../docs/cli/commands/worktree.md")
 fn page(command: Command) -> &'static str {
     match command {
         Command::Bench => BENCH,
-        Command::Build | Command::Coverage | Command::Run | Command::Test => BUILD_TEST_COVERAGE,
+        Command::Build => BUILD,
         Command::Check => CHECK,
         Command::Clean => CLEAN,
         Command::Completion => COMPLETION,
         Command::Config => CONFIG,
+        Command::Coverage => COVERAGE,
         Command::Deploy => DEPLOY,
         Command::Docs => DOCS,
         Command::Explain => EXPLAIN,
@@ -46,8 +49,10 @@ fn page(command: Command) -> &'static str {
         Command::Init => INIT,
         Command::License | Command::Security => AUDIT,
         Command::Lock => LOCK,
+        Command::Run => RUN,
         Command::Status => STATUS,
         Command::Sync => SYNC,
+        Command::Test => TEST,
         Command::Update => UPDATE,
         Command::Upgrade => UPGRADE,
         Command::Watch => WATCH,

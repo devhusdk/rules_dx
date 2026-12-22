@@ -4,7 +4,7 @@ This page helps you add, change or drop a patch that rules_dx applies to another
 
 ## Add a patch to a module
 
-1. Put the patch file in `patches/<module>/`, for example `patches/rules_rust/my_fix.patch`, and add it to `exports_files` in that directory's `BUILD.bazel`.
+1. Put the patch file in `patches/<module>/`, for example `patches/rules_rust/my_fix.patch`.
    Start the file with an `Upstream:` line above the diff that names the upstream pull request, or the issue when there is no pull request yet:
 
    ```text
@@ -26,7 +26,7 @@ Bazel applies a `single_version_override` only in the root module and reads its 
 
 Root-only entries (patches that only make sense in the rules_dx repository itself) are listed in `ROOT_ONLY_PATCHES` in `patches/users.bzl` and are not applied for users: `dx generate` leaves them out of `rules_dx.MODULE.bazel`.
 
-Give the package of a module you patch for the first time a `patches` filegroup of `glob(["*.patch"], allow_empty = True)`. An override cannot use `patch_cmds`; write a patch. A module that rules_dx depends on only as a `dev_dependency`, or has no `bazel_dep` on, is patched in a consumer only when its `MODULE.bazel` has a `bazel_dep` on it.
+Give the package of a module you patch for the first time `exports_files(glob(["*.patch"], allow_empty = True))` and a `patches` filegroup of the same glob. An override cannot use `patch_cmds`; write a patch. A module that rules_dx depends on only as a `dev_dependency`, or has no `bazel_dep` on, is patched in a consumer only when its `MODULE.bazel` has a `bazel_dep` on it.
 
 In a patch, write the rules_dx repository as `@@//`; `dx generate` rewrites it to `@@rules_dx+//` in the copy.
 
@@ -227,12 +227,10 @@ hermeticbuild/rules_rust, so rules_dx patches them in two places:
 | `apple_support` | 2.14.0 | `http_dmg_reproducible.patch` | `http_dmg` returns `repo_metadata(reproducible = True)` when `sha256` or `integrity` pins the image, as `http_archive` does, so the repository contents cache keeps one extracted copy of each pinned disk image for every output base instead of extracting it again in each (bazelbuild/apple_support#717; drop when a apple_support release has it) |
 | `apple_support` | 2.14.0 | `zip7_macos_x86_64.patch` | `http_dmg` downloads the x86_64 7-Zip archive on an Intel Mac. 7-Zip 26.06 ships separate arm64 and x86_64 macOS archives, and apple_support 2.14.0 uses the arm64 one on both, so extracting a `.dmg` on an Intel Mac fails with `Bad CPU type in executable` |
 | `rules_apple` | 5.5.0 | `llvm_coverage_map.patch` | Under coverage, `register_binary_linking_action` requests `llvm_coverage_map_format` and disables `gcc_coverage_map_format`, as rules_swift does for its binaries, so bundles with Swift deps link the clang profile runtime (upstream: bazelbuild/rules_apple#3161; drop when a rules_apple release has it). |
-| `elfutils` | 0.195 | `musl.patch` | libdwfl compiles without argp, fts and GNU `strerror_r` on musl, so `//tools/coverage/kcov:kcov_static` links fully static. Stays rules_dx only: musl is unsupported upstream and elfutils takes patches by mailing list |
-| `elfutils` | 0.195 | `aarch64_config.patch` | `lib/config.h` sets `HAVE_SYS_USER_REGS` on aarch64 Linux and `HAVE_USER_PACK_MASK` when the kernel headers are Linux 5.0 or later, so the aarch64 backend compiles (upstream: bazelbuild/bazel-central-registry#12144; drop when an elfutils BCR overlay has it) |
-| `elfutils` | 0.195 | `package_metadata.patch` | The overlay's packages default to a `package_metadata` with a `license` of the source's `COPYING` texts, so the source bundle of a prebuilt tool whose closure holds one of the module's targets carries the module's licence text (`docs/design/tool-prebuilts.md`) (held for bazelbuild/bazel-central-registry) |
-| `elfutils` | 0.195 | `unused_lock_result.patch` | The `lib/locks.h` macros read the pthread result when `NDEBUG` drops the assert, so an optimized build has no unused variable warning per lock call (held for bazelbuild/bazel-central-registry) |
-| `rules_m4` | 0.3.1 | `repo_contents_cache.patch` | `m4_repository` returns `repo_metadata(reproducible = True)`: it downloads only sha256-pinned archives, so the repository contents cache keeps the 18 MB GNU M4 source that the elfutils build pulls in (upstream: jmillikin/rules_m4#27; drop when a rules_m4 release has it) |
-| `rules_m4` | 0.3.1 | `void_pure_attribute.patch` | `m4_repository` drops the `pure` attribute from GNU M4's void signal handler, which clang warns that it ignores (held for jmillikin/rules_m4) |
+| `elfutils` | 0.195.bcr.1 | `musl.patch` | libdwfl compiles without argp, fts and GNU `strerror_r` on musl, so `//tools/coverage/kcov:kcov_static` links fully static. Stays rules_dx only: musl is unsupported upstream and elfutils takes patches by mailing list |
+| `elfutils` | 0.195.bcr.1 | `package_metadata.patch` | The overlay's packages default to a `package_metadata` with a `license` of the source's `COPYING` texts, so the source bundle of a prebuilt tool whose closure holds one of the module's targets carries the module's licence text (`docs/design/tool-prebuilts.md`) (held for bazelbuild/bazel-central-registry) |
+| `elfutils` | 0.195.bcr.1 | `unused_lock_result.patch` | The `lib/locks.h` macros read the pthread result when `NDEBUG` drops the assert, so an optimized build has no unused variable warning per lock call (held for bazelbuild/bazel-central-registry) |
+| `rules_m4` | 0.3.2 | `void_pure_attribute.patch` | `m4_repository` drops the `pure` attribute from GNU M4's void signal handler, which clang warns that it ignores (held for jmillikin/rules_m4) |
 | `rules_go` | 0.66.0 | `root_sdk_toolchains.patch` | Other modules' Go SDKs register no toolchains for an exec platform the root SDK covers, so each configuration analyzes only the root SDK's Go toolchains (upstream: bazel-contrib/rules_go#4810; drop when a rules_go release has it) |
 | `rules_go` | 0.66.0 | `default_sdk_version.patch` | rules_go's `go_default_sdk` names its Go version in `MODULE.bazel` instead of reading it from `go.mod`, and `go.mod` is exported, so the `go_sdk` extension reads no file: a remote repo contents cache hit for `@rules_go` is not materialized just to evaluate it, which cost 0.8 to 3.4 s in the first command of a CI job. `//patches/rules_go/tests:default_sdk_version_test` keeps the version equal to the `toolchain` line of `go.mod` |
 | `rules_go` | 0.66.0 | `tool_nogo_bootstrap.patch` | `go_tool_transition` sets `bootstrap_nogo` only when the root module registers a nogo with `go_sdk.nogo`. Without one the setting changes nothing, but it gave every Go tool built for the exec platform, such as `protoc-gen-go` and `go-protoc-bin`, its own exec configuration that analyzed the Go SDK and the LLVM C++ toolchain again |
@@ -269,7 +267,7 @@ rules_dx applies these patches in its own repository rules, so consumers get the
 
 - `rules_cuda`: `coverage_keep.patch`, `toolchain_type_alias.patch`, `bazel_tools_bzl_srcs.patch`, `dlink_external_includes.patch`, `msvc_external_include_paths.patch`, `link_variant_outputs.patch`, `component_closure.patch`, `msvc_action_tmp.patch`
 - `rules_d`: `toolchain_type_alias.patch`, `cc_common_bzl_library.patch`
-- `rules_fortran`: `toolchain_type_alias.patch`, `cc_common_bzl_library.patch`
+- `rules_fortran`: `toolchain_type_alias.patch`, `cc_common_bzl_library.patch`, `deterministic_paths.patch`
 - `rules_dotnet`: `bootstrap_module.patch`, `toolchain_aliases.patch`, `toolchain_type_alias.patch`, `target_runtime.patch`, `fsharp_pdb_path.patch`, `exec_compiler_wrapper.patch`, `cc_common_bzl_library.patch`, `host_rid_setting.patch`, `runfiles_dir_launcher.patch`
 - `rules_haskell`: `coverage_wrapper_no_report.patch`, `prune_dropped_files.patch`, `hermetic_haskell.patch`, `cabal_rules.patch`, `cabal_mingw_transition.patch`, `cc_wrapper_windows_exe.patch`, `cc_toolchain_config_info.patch`, `cabal_llvm_ar.patch`, `cc_wrapper_darwin_ffi.patch`, `cabal_binary_dep_data.patch`, `cabal_static_exe.patch`, `cabal_ghcversion_relpath.patch`, `ghc_xcode_env.patch`, `llvm_backend.patch`, `toolchain_type_alias.patch`, `cabal_windows_relocatable.patch`, `cc_toolchain_inputs.patch`, `cc_wrapper_external_cc.patch`, `toolchain_profiling_libdir.patch`, `cabal_setup_cc.patch`, `merge_objects_target.patch`, `cabal_output_root_paths.patch`
 - `rules_julia`: `in_process_resolve_test.patch`, `locate_installed_package.patch`, `julia_1_13.patch`, `artifact_platforms.patch`, `toolchain_type_alias.patch`, `version_alias.patch`, `cc_common_bzl_library.patch`, `deterministic_collector.patch`, `sysimage_memory.patch`
@@ -286,7 +284,7 @@ rules_dx applies these patches in its own repository rules, so consumers get the
 
 ## julia
 
-`MODULE.bazel` patches the Julia 1.13.4 source archive for `//julia/private/runtime:libjulia_internal`: `deterministic_objectid.patch` gives a mutable object outside any image an `objectid` from a counter while Julia writes an image and drops that id when the collector frees the object. `deterministic_image_fields.patch` takes a module's `build_id` from creation order, name and parent while Julia writes an image, zeroes the padding of a new `Core.Binding`, and keeps inference timings out of the image.
+`MODULE.bazel` patches the Julia 1.13.4 source archive for `//julia/private/runtime:libjulia_internal`: `deterministic_objectid.patch` gives a mutable object outside any image an `objectid` from a counter while Julia writes an image and drops that id when the collector frees the object. `deterministic_image_fields.patch` takes a module's `build_id` from creation order, name and parent while Julia writes an image, zeroes the padding of a new `Core.Binding`, and keeps inference timings out of the image. `dead_nbits_stores.patch` removes assignments to a parameter that the half and bfloat intrinsics never read again, which GCC warns about once per intrinsic. `nonnull_for_analyzer.patch` leaves `JL_NONNULL` empty outside the Clang static analyzer, like the other annotations in that header. With it, clang warned about each pointer in `julia.h` without a nullability annotation, over 1,000 times per file.
 
 ## kcov
 

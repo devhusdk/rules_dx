@@ -248,6 +248,22 @@ pub fn lines<'input>(
 }
 
 #[inline]
+pub fn expect_harmless(
+    tool: &'static str,
+    line: &str,
+    harmless: &[&str],
+) -> Result<(), ParseError> {
+    let text = line.trim();
+    if text.is_empty() || harmless.iter().any(|start| text.starts_with(start)) {
+        return Ok(());
+    }
+    Err(ParseError::shape(
+        tool,
+        format!("unrecognised output: {text}"),
+    ))
+}
+
+#[inline]
 pub fn located<'input>(
     tool: &'static str,
     line: &'input str,
@@ -357,10 +373,12 @@ pub fn numbered(
     line: &str,
     text: Option<&str>,
 ) -> Result<u64, ParseError> {
-    text.ok_or_else(|| missing(tool, what, line))?
+    let number: i64 = text
+        .ok_or_else(|| missing(tool, what, line))?
         .trim()
         .parse()
-        .map_err(|error| ParseError::shape(tool, format!("malformed {what}: {line}: {error}")))
+        .map_err(|error| ParseError::shape(tool, format!("malformed {what}: {line}: {error}")))?;
+    Ok(number.max(1).unsigned_abs())
 }
 
 #[must_use]
@@ -913,11 +931,26 @@ mod tests {
     use std::path::Path;
 
     use super::{
-        FileFinding, ParseError, Spelling, code_name, columned, finding, known, known_native_for,
-        known_relative, lines, located, missing, numbered, path_row_col, percent_decoded, prefixed,
-        prefixed_for, require_findings, row_col, uri_path,
+        FileFinding, ParseError, Spelling, code_name, columned, expect_harmless, finding, known,
+        known_native_for, known_relative, lines, located, missing, numbered, path_row_col,
+        percent_decoded, prefixed, prefixed_for, require_findings, row_col, uri_path,
     };
     use crate::{ColumnEncoding, Finding, TextPosition, ToolSeverity};
+
+    #[test]
+    fn a_line_that_is_not_known_to_be_harmless_is_an_error() {
+        const HARMLESS: &[&str] = &["Proceeding with analysis", "done in"];
+        for (line, harmless) in [
+            ("", true),
+            ("  Proceeding with analysis...", true),
+            (" done in 0m0.08s", true),
+            ("not done in time", false),
+            ("dialyzer: something new", false),
+        ] {
+            let result = expect_harmless("dialyzer", line, HARMLESS);
+            assert_eq!(result.err().is_none(), harmless, "{line}");
+        }
+    }
 
     #[test]
     fn a_percent_sign_that_starts_no_escape_stays_as_written() {
@@ -1155,6 +1188,17 @@ mod tests {
                     .to_string()
                     .contains(&format!("malformed {field}")),
                 "{rest} must fail as a missing {field}"
+            );
+        }
+    }
+
+    #[test]
+    fn numbered_puts_a_position_outside_the_file_on_the_first_line() {
+        for (text, want) in [("-1", 1), ("0", 1), ("1", 1), ("7", 7)] {
+            assert_eq!(
+                numbered("elvis", "line", "l", Some(text)).expect("read"),
+                want,
+                "{text}"
             );
         }
     }

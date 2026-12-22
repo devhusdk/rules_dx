@@ -1,4 +1,4 @@
-"""Pinned Qt cells, runtime closure and license identities."""
+"""Pinned Qt cells, runtime closures and identities."""
 
 load("//core/pins:dx_qt.bzl", "DATA")
 load(":layout_linux.bzl", LINUX_LAYOUT = "LAYOUT")
@@ -15,10 +15,6 @@ _PINS = DATA
 RUNTIME_REPOSITORIES = ["AppStream", "BaseOS"]
 
 CLOSURES = ["core", "display", "gui"]
-
-QT_LIBRARY_LICENSE = "LicenseRef-Qt-Commercial OR LGPL-3.0-only OR GPL-2.0-only OR GPL-3.0-only"
-
-QT_TOOL_LICENSE = "LicenseRef-Qt-Commercial OR GPL-3.0-only WITH Qt-GPL-exception-1.0"
 
 RUNTIME_PLUGINS = LINUX_LAYOUT.runtime_plugins
 

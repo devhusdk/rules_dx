@@ -12,17 +12,76 @@ match `paths` in the nearest `tsconfig.json` resolve to local targets.
 
 ### Writing targets
 
-`typescript_binary` compiles `srcs` and runs the compiled `main`. `main`
-defaults to the only source, and must be a `.ts`, `.mts` or `.cts` file in
-`srcs`. The binary also takes `deps`, `data`, `args`, `env`, `tsconfig`,
-`transpiler` and `declaration`. Do not set `entry_point`: it comes from
-`main`, and setting it fails.
+`typescript_binary` compiles `srcs` and runs the compiled `main`, which must be
+a `.ts`, `.mts` or `.cts` file in `srcs`. Without `main`, it runs the source
+named after the target, such as `<name>.ts`, or its only source. The binary
+also takes `deps`, `data`, `args`, `env`, `tsconfig`, `transpiler` and
+`declaration`. Do not set `entry_point`: it comes from `main`, and setting it
+fails.
 
 `typescript_test` runs `jest` by default and needs `node_modules`. To run the
 file with Node instead, set `runner = "node"` and a `main`. On Windows, Jest
 coverage uses the v8 provider. Coverage reports name the `.ts` sources, not the
 compiled `.js` files; a `transpiler` other than `tsc` must write source maps
 for that.
+
+### Protocol Buffers
+
+`typescript_proto_library` generates a module with type declarations for each
+`.proto` file of a `proto_library`, and for the protos it imports. The
+`proto_library` can be in any package, or in another Bazel module. Add
+`@bufbuild/protobuf` to `package.json`, then:
+
+```starlark
+load("@protobuf//bazel:proto_library.bzl", "proto_library")
+load("@rules_dx//typescript:defs.bzl", "typescript_binary")
+load("@rules_dx//typescript:proto.bzl", "typescript_proto_library")
+
+proto_library(
+    name = "user_proto",
+    srcs = ["user.proto"],
+)
+
+typescript_proto_library(
+    name = "user_proto_ts",
+    proto = ":user_proto",
+    deps = ["//:node_modules/@bufbuild/protobuf"],
+)
+
+typescript_binary(
+    name = "app",
+    srcs = ["app.ts"],
+    deps = [
+        ":user_proto_ts",
+        "//:node_modules/@bufbuild/protobuf",
+    ],
+)
+```
+
+Import the module from the directory of the `.proto` file:
+
+```ts
+import { create } from "@bufbuild/protobuf";
+import { UserSchema } from "./user_pb.js";
+```
+
+- With `strip_import_prefix` or `import_prefix`, the module is in
+  `_virtual_imports/<proto_library name>/`, under its new import path.
+- For a proto of another Bazel module, the module is in
+  `external/<canonical repo name>/` at the workspace root.
+- `deps` needs `@bufbuild/protobuf` from a `package.json` in the package of
+  each `.proto` file or above it. For a proto of another Bazel module, that is
+  the root `package.json`. A link anywhere else fails at analysis, the step
+  where Bazel reads BUILD files before it runs anything.
+
+The modules are ES modules. If your packages are CommonJS, make every
+generated module CommonJS in your `.bazelrc`:
+
+```text
+common --@rules_dx//config:typescript_proto_import_style=legacy_commonjs
+```
+
+One build generates one style. It cannot mix the two.
 
 ## Quality
 

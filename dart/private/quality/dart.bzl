@@ -2,7 +2,7 @@
 
 load("//core/quality:dart_context.bzl", "DART_ANALYZE", "DART_FORMAT", "dart_config_packages", "dart_external_root", "dart_merge_packages", "dart_package_entry", "dart_pubspec_stubs")
 load("//core/quality:family_hooks.bzl", "stage")
-load("//core/quality:real_core.bzl", "real_config", "real_config_targets", "real_context", "real_make_aspect", "real_member", "real_resolve_list", "real_search_list", "real_target_tool")
+load("//core/quality:real_core.bzl", "real_config", "real_config_targets", "real_context", "real_make_aspect", "real_member", "real_resolve_list", "real_run_tool", "real_search_list", "real_target_tool")
 load("//dart/private:dart_config.bzl", "DartConfigInfo")
 load("//dart/private:providers.bzl", "DartAnalyzableInfo", "DartInfo", "DartSummaryAnalyzerInfo")
 
@@ -37,7 +37,6 @@ SHARD_SPECS = {
 _DART_PACKAGE_CONFIG_REL = ".dart_tool/package_config.json"
 _DART_OPTIONS_REL = "analysis_options.yaml"
 _DART_FETCHED_PACKAGES_REL = "fetched_packages.txt"
-_SUMMARY_ANALYZER = "summary_analyzer"
 
 def _dart_info(target, what):
     if DartAnalyzableInfo in target:
@@ -144,7 +143,7 @@ def _dart_hook(target, ctx, _resolved, capability, what, _shared):
             ctx.actions.write(fetched, fetched_names)
             reserved.append((_DART_FETCHED_PACKAGES_REL, "the fetched package list collides with the staged source " + _DART_FETCHED_PACKAGES_REL))
             search_lists.append(real_search_list(summaries.files, _exec_path))
-            run_tools.append((_SUMMARY_ANALYZER, summaries.tool))
+            run_tools.append(real_run_tool(summaries.tool))
             tool_options = {"args": [summaries.tool.executable]}
         for f in embedders + config_files:
             ws_path = _dart_ws_path(f)

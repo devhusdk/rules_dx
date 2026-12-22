@@ -23,6 +23,7 @@ QualityToolsInfo = provider(
     doc = "Quality tools a rule carries, keyed by tool ID.",
     fields = {
         "tools": "Dict[str, FilesToRunProvider]: tool ID to executable.",
+        "files": "Dict[str, depset[File]]: tool ID to its default outputs.",
         "runfiles": "Dict[str, depset[File]]: tool ID to its executable's runfiles, which a tool that finds files beside itself reads at their exec paths.",
         "unavailable": "List[str]: tool IDs whose executable is an unavailable stub on this platform.",
     },

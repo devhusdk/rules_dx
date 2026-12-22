@@ -18,6 +18,7 @@ use dx_cli::state_loss_output::StateLossOutput;
 use dx_cli::{ActionTally, Env, execute, print_actions};
 use dx_docs_dart_extract::doc;
 use dx_error::code::ErrorCode;
+use dx_error::notice::NoticeCode;
 use dx_exec_core::common::{Failure, flush_out, report_failure};
 use dx_exec_notices::{first_run, remote_cache};
 use dx_exec_update::COMMIT_JSON_ENV;
@@ -46,7 +47,6 @@ use dx_process::slot_pool::worktree_lane;
 use dx_process::{discover_real, operational_code, pre_exec_code, stdout_io_code};
 use dx_process_core::bazel_prints;
 use dx_process_core::groups;
-use dx_process_core::groups::CODE_ORPHAN_PROCESS_GROUP_STOPPED;
 use dx_process_core::groups::Reaped;
 use dx_process_core::heartbeat;
 use dx_process_core::lifecycle::{self, EnvPolicy, StreamOutput, StreamSpec, StreamStdin};
@@ -454,7 +454,7 @@ fn report_reaped(invocation: &Invocation, reaped: &[Reaped], err: &mut dyn Write
         if invocation.output == OutputMode::Json {
             let event = dx_output::notice_value(&NoticeEvent {
                 related_command: Some(invocation.command.name().to_owned()),
-                ..NoticeEvent::warning(CODE_ORPHAN_PROCESS_GROUP_STOPPED, message)
+                ..NoticeEvent::warning(NoticeCode::OrphanProcessGroupStopped, message)
             });
             drop(dx_output::lifecycle::write_event(&mut pending, &event));
         }

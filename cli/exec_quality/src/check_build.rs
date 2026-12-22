@@ -5,11 +5,11 @@ use crate::{Marked, finished_build, launch_build};
 use alloc::collections::{BTreeMap, BTreeSet};
 use dx_adopt::SourceTree;
 use dx_bep::{Foreign, aspect_key, target_key};
+use dx_error::notice::NoticeCode;
 use dx_exec_core::common::{
     BAZEL_INTERRUPTED, BazelEnd, BuildReadout, Env, PhaseKind, emit_built, own_account,
     read_output_events, resolve_failed, server_died, stopped_bazel,
 };
-use dx_exec_core::notice_codes::CODE_UNREADABLE_FILE;
 use dx_exec_reports::build_failures::read_build_failures;
 use dx_output::{ActionCounts, MnemonicCpu, NoticeEvent, OutputMode, notice_event};
 use dx_plan::args::{Command, QualityRequest, UmbrellaRequest};
@@ -56,13 +56,16 @@ impl Notified {
             let message = format!(
                 "skipped {path}, which git does not track: {reason}; make it readable or delete it"
             );
-            dx_output::write_stderr(err, format_args!("dx: {CODE_UNREADABLE_FILE}: {message}\n"));
+            dx_output::write_stderr(
+                err,
+                format_args!("dx: {}: {message}\n", NoticeCode::UnreadableFile.name()),
+            );
             if output == OutputMode::Json {
                 emit_built(
                     out,
                     notice_event(&NoticeEvent {
                         path: Some(path.clone()),
-                        ..NoticeEvent::warning(CODE_UNREADABLE_FILE, message)
+                        ..NoticeEvent::warning(NoticeCode::UnreadableFile, message)
                     }),
                 )?;
             }

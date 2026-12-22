@@ -1,6 +1,7 @@
 use dx_adopt::SourceTree;
 use dx_adopt::dependency_sets;
 use dx_adopt::dependency_sets::Ecosystem;
+use dx_error::notice::NoticeCode;
 use dx_exec_core::common;
 use dx_exec_core::common::Env;
 use dx_exec_reports::{lock_tools, uv_tools};
@@ -36,20 +37,23 @@ impl<'tree> Wiring<'tree> {
         self.wrote();
         self.say(
             err,
-            dx_output::NoticeEvent::warning("wiring_failed", message),
+            dx_output::NoticeEvent::warning(NoticeCode::WiringFailed, message),
         );
     }
 
     pub(super) fn info(&mut self, err: &mut dyn Write, message: String) {
         self.wrote();
-        self.say(err, dx_output::NoticeEvent::info("wiring", message));
+        self.say(
+            err,
+            dx_output::NoticeEvent::info(NoticeCode::Wiring, message),
+        );
     }
 
     pub(super) fn pending(&mut self, err: &mut dyn Write, message: String) {
         self.pending = true;
         self.say(
             err,
-            dx_output::NoticeEvent::warning("wiring_pending", message),
+            dx_output::NoticeEvent::warning(NoticeCode::WiringPending, message),
         );
     }
 

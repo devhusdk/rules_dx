@@ -1,6 +1,5 @@
 use crate::bazel_hint;
-use crate::common::{CODE_INVALID_RESULT, emit_event, flush_out, stdout_output_code};
-use crate::guidance;
+use crate::common::{emit_event, flush_out, stdout_output_code};
 use dx_adopt::dependency_sets::DependencySetsError;
 use dx_error::code::{Cause, ErrorCode};
 use dx_output::{
@@ -17,22 +16,6 @@ use std::panic;
 use std::panic::PanicHookInfo;
 use std::sync::OnceLock;
 use std::thread;
-
-pub const CODE_INVALID_SCOPE: &str = ErrorCode::InvalidScope.name();
-pub const CODE_NO_TESTS: &str = ErrorCode::NoTests.name();
-pub const CODE_BAZEL_FAILED: &str = ErrorCode::BazelFailed.name();
-pub const CODE_TESTS_FAILED: &str = ErrorCode::TestsFailed.name();
-pub const CODE_APPLICATION_FAILED: &str = ErrorCode::ApplicationFailed.name();
-pub const CODE_ANALYSIS_FAILED: &str = ErrorCode::AnalysisFailed.name();
-pub const CODE_DISK_FULL: &str = ErrorCode::DiskFull.name();
-pub const CODE_SERVER_CRASHED: &str = ErrorCode::ServerCrashed.name();
-pub const CODE_SERVER_OUT_OF_MEMORY: &str = ErrorCode::ServerOutOfMemory.name();
-pub const CODE_LOCKFILE_DRIFT: &str = ErrorCode::LockfileDrift.name();
-pub const CODE_STALE_GENERATED: &str = ErrorCode::StaleGenerated.name();
-pub const CODE_FETCH_FAILED: &str = ErrorCode::FetchFailed.name();
-pub const CODE_NO_TOOLCHAIN: &str = ErrorCode::NoToolchain.name();
-pub const CODE_MODULE_NOT_FOUND: &str = ErrorCode::ModuleNotFound.name();
-pub const CODE_PATH_TOO_LONG: &str = ErrorCode::PathTooLong.name();
 
 static USAGE_COMMAND: OnceLock<Command> = OnceLock::new();
 
@@ -216,15 +199,14 @@ impl Failure {
     }
 }
 
-fn code_hint(code: &str) -> Option<String> {
+fn code_hint(code: ErrorCode) -> String {
     bazel_hint::recorded()
         .filter(|hint| hint.code == code)
-        .map(|hint| hint.next)
-        .or_else(|| guidance::next_action(code).map(str::to_owned))
+        .map_or_else(|| code.next().to_owned(), |hint| hint.next)
 }
 
-pub(crate) fn code_step(code: &str) -> Option<String> {
-    code_hint(code).map(|hint| plain_step(&hint).to_owned())
+pub(crate) fn code_step(code: ErrorCode) -> String {
+    plain_step(&code_hint(code)).to_owned()
 }
 
 pub(crate) fn plain_step(hint: &str) -> &str {
@@ -235,11 +217,12 @@ fn next_hint(failure: &Failure) -> Option<String> {
     if failure.code == ErrorCode::InvalidArguments {
         return None;
     }
-    failure
-        .next
-        .as_ref()
-        .map(|next| format!("next: {next}"))
-        .or_else(|| code_hint(failure.code.name()))
+    Some(
+        failure
+            .next
+            .as_ref()
+            .map_or_else(|| code_hint(failure.code), |next| format!("next: {next}")),
+    )
 }
 
 fn next_step(failure: &Failure) -> Option<String> {
@@ -256,14 +239,14 @@ pub fn error_event_of(failure: &Failure) -> Result<serde_json::Value, i32> {
         excerpt: failure.excerpt.as_deref(),
         next: next.as_deref(),
     };
-    failure_event(failure.code.name(), &failure.message, failure.phase, &facts)
+    failure_event(failure.code, &failure.message, failure.phase, &facts)
         .or_else(|error| {
             failure_event(
-                CODE_INVALID_RESULT,
+                ErrorCode::InvalidResult,
                 &error.to_string(),
                 failure.phase,
                 &FailureFacts {
-                    cause: Cause::of(CODE_INVALID_RESULT).name(),
+                    cause: ErrorCode::InvalidResult.cause().name(),
                     status: failure.status,
                     excerpt: None,
                     next: None,
@@ -422,10 +405,8 @@ pub fn report_failure(
 }
 
 #[inline]
-pub fn report_next(err: &mut dyn Write, code: &str) {
-    if let Some(next) = guidance::next_action(code) {
-        dx_output::write_stderr(err, format_args!("{next}\n"));
-    }
+pub fn report_next(err: &mut dyn Write, code: ErrorCode) {
+    dx_output::write_stderr(err, format_args!("{}\n", code.next()));
 }
 
 #[inline]
@@ -434,7 +415,7 @@ pub fn report_problems(err: &mut dyn Write, code: ErrorCode, problems: &[String]
         dx_output::write_stderr(err, format_args!("dx: {}: {problem}\n", code.name()));
     }
     if !problems.is_empty() {
-        report_next(err, code.name());
+        report_next(err, code);
     }
 }
 
@@ -588,7 +569,7 @@ mod tests {
         let written = events(&out);
         assert_eq!(written.len(), 2, "{written:?}");
         assert_eq!(written[0]["event"], "error");
-        assert_eq!(written[0]["code"], CODE_INVALID_RESULT);
+        assert_eq!(written[0]["code"], ErrorCode::InvalidResult.name());
         assert_eq!(written[1]["event"], "command_finished");
         assert_eq!(written[1]["exit_code"], pre_exec_code());
     }

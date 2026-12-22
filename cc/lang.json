@@ -72,6 +72,15 @@
       ],
       "reason": "it keeps the PDB file of Windows programs; use split_debug_info on Linux and dsym on macOS"
     },
+    "cc_doxygen": {
+      "title": "Doxygen (C, C++ and CUDA API docs)",
+      "platforms": [
+        "linux_x86_64",
+        "macos_arm64",
+        "windows_x86_64"
+      ],
+      "reason": "Doxygen publishes no official build for Linux arm64 or Windows arm64"
+    },
     "cc_msvc": {
       "title": "MSVC",
       "platforms": [

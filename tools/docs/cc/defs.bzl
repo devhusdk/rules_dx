@@ -135,14 +135,6 @@ def _cc_shard_rule(language, what):
         provides = [DocsShardInfo],
     )
 
-docs_cc_shard = _cc_shard_rule("cc", "C or C++")
+cc_doc_shard = _cc_shard_rule("cc", "C or C++")
 
-docs_cuda_shard = _cc_shard_rule("cuda", "CUDA")
-
-def cc_doc_shard(name, lib, package = "", **kwargs):
-    """Declares the DocIr shard of one C or C++ library."""
-    docs_cc_shard(name = name, lib = lib, package = package, **kwargs)
-
-def cuda_doc_shard(name, lib, package = "", **kwargs):
-    """Declares the DocIr shard of one CUDA library."""
-    docs_cuda_shard(name = name, lib = lib, package = package, **kwargs)
+cuda_doc_shard = _cc_shard_rule("cuda", "CUDA")

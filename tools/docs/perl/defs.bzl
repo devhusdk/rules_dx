@@ -84,7 +84,7 @@ def _perl_doc_shard_impl(ctx):
         DocsShardInfo(language = "perl", package = package, shard = action.shard),
     ]
 
-docs_perl_shard = rule(
+perl_doc_shard = rule(
     doc = "Converts one Perl library's public API into a DocIr shard from its POD.",
     implementation = _perl_doc_shard_impl,
     attrs = {
@@ -107,12 +107,3 @@ docs_perl_shard = rule(
     provides = [DocsShardInfo],
     toolchains = [config_common.toolchain_type(_PERL_TOOLCHAIN, mandatory = False)],
 )
-
-def perl_doc_shard(name, lib, package = "", **kwargs):
-    """Declares the DocIr shard of one Perl library."""
-    docs_perl_shard(
-        name = name,
-        lib = lib,
-        package = package,
-        **kwargs
-    )

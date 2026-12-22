@@ -108,7 +108,7 @@ def _ocaml_doc_shard_impl(ctx):
         DocsShardInfo(language = "ocaml", package = package, shard = action.shard),
     ]
 
-docs_ocaml_shard = rule(
+ocaml_doc_shard = rule(
     doc = "Converts the public API of one OCaml module or signature into a DocIr shard with odoc.",
     implementation = _ocaml_doc_shard_impl,
     attrs = {
@@ -132,13 +132,3 @@ docs_ocaml_shard = rule(
     },
     provides = [DocsShardInfo],
 )
-
-def ocaml_doc_shard(name, lib, package = "", config = ODOC_CONFIG, **kwargs):
-    """Declares the DocIr shard of one OCaml module or signature."""
-    docs_ocaml_shard(
-        name = name,
-        lib = lib,
-        package = package,
-        config = config,
-        **kwargs
-    )

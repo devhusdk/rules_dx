@@ -80,7 +80,7 @@ def _julia_doc_shard_impl(ctx):
         DocsShardInfo(language = "julia", package = package, shard = action.shard),
     ]
 
-docs_julia_shard = rule(
+julia_doc_shard = rule(
     doc = "Converts one Julia library's public API into a DocIr shard with Documenter.jl.",
     implementation = _julia_doc_shard_impl,
     attrs = {
@@ -104,13 +104,3 @@ docs_julia_shard = rule(
     },
     provides = [DocsShardInfo],
 )
-
-def julia_doc_shard(name, lib, module = "", package = "", **kwargs):
-    """Declares the DocIr shard of one Julia library."""
-    docs_julia_shard(
-        name = name,
-        lib = lib,
-        module = module,
-        package = package,
-        **kwargs
-    )

@@ -83,7 +83,7 @@ def _protobuf_doc_shard_impl(ctx):
         DocsShardInfo(language = "protobuf", package = package, shard = action.shard),
     ]
 
-docs_protobuf_shard = rule(
+api_spec_protobuf_doc_shard = rule(
     doc = "Converts one proto_library's messages, enums and services into a DocIr shard with protoc.",
     implementation = _protobuf_doc_shard_impl,
     attrs = {
@@ -107,12 +107,3 @@ docs_protobuf_shard = rule(
     provides = [DocsShardInfo],
     toolchains = [config_common.toolchain_type(PROTO_TOOLCHAIN, mandatory = False)],
 )
-
-def api_spec_protobuf_doc_shard(name, proto, package = "", **kwargs):
-    """Declares the DocIr shard of one proto_library."""
-    docs_protobuf_shard(
-        name = name,
-        proto = proto,
-        package = package,
-        **kwargs
-    )

@@ -80,7 +80,7 @@ def _php_doc_shard_impl(ctx):
         DocsShardInfo(language = "php", package = package, shard = action.shard),
     ]
 
-docs_php_shard = rule(
+php_doc_shard = rule(
     doc = "Converts one PHP library's public API into a DocIr shard with phpDocumentor.",
     implementation = _php_doc_shard_impl,
     attrs = {
@@ -108,12 +108,3 @@ docs_php_shard = rule(
     provides = [DocsShardInfo],
     toolchains = [EXEC_TOOLCHAIN_TYPE],
 )
-
-def php_doc_shard(name, lib, package = "", **kwargs):
-    """Declares the DocIr shard of one PHP library."""
-    docs_php_shard(
-        name = name,
-        lib = lib,
-        package = package,
-        **kwargs
-    )

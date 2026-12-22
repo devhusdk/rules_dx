@@ -67,7 +67,7 @@ def _avro_doc_shard_impl(ctx):
         DocsShardInfo(language = "avro", package = package, shard = action.shard),
     ]
 
-docs_avro_shard = rule(
+avro_doc_shard = rule(
     doc = "Converts one avro_library's records, enums, fixed types and protocol messages into a DocIr shard.",
     implementation = _avro_doc_shard_impl,
     attrs = {
@@ -86,12 +86,3 @@ docs_avro_shard = rule(
     },
     provides = [DocsShardInfo],
 )
-
-def avro_doc_shard(name, avro, package = "", **kwargs):
-    """Declares the DocIr shard of one avro_library."""
-    docs_avro_shard(
-        name = name,
-        avro = avro,
-        package = package,
-        **kwargs
-    )

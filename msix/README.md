@@ -1,19 +1,7 @@
 # MSIX
 
 This directory helps you package a Windows binary as an MSIX with rules_dx.
-
-Load its rules in a `BUILD.bazel` file, the file that declares what Bazel
-builds, from `@rules_dx//msix:defs.bzl`.
-`extensions.bzl` holds the module extension: the part you call from
-`MODULE.bazel` to set up toolchains and dependencies.
-The tests live in `tests/`. The [MSIX page](https://devhusdk.github.io/rules_dx/docs/languages/msix.html) shows
-setup, every rule and the tools dx runs.
-
-Run the MSIX tests from a rules_dx checkout:
-
-```sh
-dx test //msix/...
-```
+The [MSIX page](https://devhusdk.github.io/rules_dx/docs/languages/msix.html) shows setup, every rule and the tools dx runs.
 
 ## Packaging
 
@@ -106,8 +94,8 @@ Every `.exe` and `.dll` must match the package arch, or the build fails with
 ### Build
 
 ```sh
-bazel build //pkg:app
-bazel build //pkg:app --platforms=@rules_dx//tools/platforms:windows_arm64_no_msvc
+dx build //pkg:app
+dx build --platform windows_arm64 //pkg:app
 ```
 
 The package digest changes between builds. The digests of the packaged

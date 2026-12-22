@@ -7,6 +7,8 @@ load("//avro/private:providers.bzl", "AvroInfo")
 load("//core:failure_test.bzl", "failure_test")
 load("//core/testing:defs.bzl", "target_test")
 
+visibility("private")
+
 def _closure_impl(env, target):
     info = target[AvroInfo]
     asserts.equals(env, ["top.avdl"], [f.basename for f in info.direct_srcs])

@@ -1,7 +1,7 @@
 """The rules_dx tools a release ships prebuilt, and how a consumer finds each one."""
 
 load("//core/modules:lock_tools.bzl", "LOCK_TOOLS")
-load("//core/modules:platforms.bzl", "EMULATED_BY", "HOST_PLATFORMS", "PLATFORMS")
+load("//core/modules:platforms.bzl", "EMULATED_BY", "GLIBC_FLOOR", "HOST_PLATFORMS", "PLATFORMS")
 load("//core/modules:versions.bzl", "ERROR_PRONE_JVM_FLAGS", "JVM_CHECK_HEAP_FLAGS")
 
 visibility(["//cli/...", "//core/quality", "//core/quality/tools/python_bundle", "//tools/ci", "//tools/prebuilt"])
@@ -101,7 +101,9 @@ DX_SUBCOMMANDS = {
     "capnpc_rust_dx": "@rules_dx//capnproto/private/tools/capnpc_rust_dx:capnpc_rust_dx_subcommand",
     "capture": "@rules_dx//core/quality/capture:capture",
     "cloudflare_verify": "@rules_dx//deploy/private:cloudflare_verify",
+    "codegen_shard_writer": "@rules_dx//cli/codegen_shard:codegen_shard_writer",
     "compile_check": "@rules_dx//cli/compile_check:compile_check",
+    "env_shard_writer": "@rules_dx//core/env/private/tools/env_shard:env_shard_writer",
     "hasher": "@rules_dx//deploy/private:hasher",
     "lock_check": "@rules_dx//cli/lock:lock_check",
     "npm_packer": "@rules_dx//deploy/private:npm_packer",
@@ -202,7 +204,7 @@ def target_tools():
     return sorted([tool for tool, entry in TOOLS.items() if entry.role == "target"])
 
 def _runtimes_platforms():
-    """The llvm names of the hosts, Windows with its MSVC ABI and dynamic or static CRT, each also with musl where the host has it."""
+    """The llvm names of the hosts: Linux with the glibc floor, Windows with its MSVC ABI and dynamic or static CRT, each also with musl where the host has it."""
     names = []
     for key in HOST_PLATFORMS:
         row = PLATFORMS[key]
@@ -210,7 +212,7 @@ def _runtimes_platforms():
             names.append(row["names"]["release"] + "_msvc")
             names.append(row["names"]["release"] + "_msvc_static_crt")
             continue
-        names.append(row["names"].get("llvm", row["names"]["release"]))
+        names.append(row["names"]["release"] + ("_gnu." + GLIBC_FLOOR if row["os"] == "linux" else ""))
         if "musl" in row["libc"]:
             names.append(row["names"]["release"] + "_musl")
     return sorted(names)

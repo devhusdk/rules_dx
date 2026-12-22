@@ -6,6 +6,8 @@ load("//rust:defs.bzl", "rust_test")
 load(":compile_log.bzl", "compile_failures_test")
 load(":defs.bzl", "COMPILER_PRODUCERS")
 
+visibility("private")
+
 _STARTERS = "consumers/cc_fixture/"
 
 def _renamed_impl(ctx):

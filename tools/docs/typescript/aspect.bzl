@@ -7,6 +7,8 @@ load("//core/quality:sources.bzl", "language_helper_admits")
 load("//tools/docs/ir:shard.bzl", "DocsShardInfo", "docs_shard_groups")
 load("//tools/docs/typescript:shard.bzl", "TYPEDOC_JSON_SCHEMA", "typedoc_arguments", "typescript_shard_action")
 
+visibility(["//core/quality/testdata"])
+
 _TS_ENTRY_EXTENSIONS = ["ts", "tsx", "mts", "cts"]
 
 _TS_TEST_MARKERS = [".test.", ".spec.", "_test."]

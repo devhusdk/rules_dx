@@ -6,6 +6,8 @@ load("//core/quality:sources.bzl", "language_helper_admits")
 load("//tools/docs/ir:shard.bzl", "DocsShardInfo", "docs_shard_groups")
 load("//tools/docs/protobuf:defs.bzl", "PROTO_TOOLCHAIN", "protobuf_shard_action")
 
+visibility(["//core/quality/testdata"])
+
 def _protobuf_docs_shard(target, ctx):
     if ProtoInfo not in target or DocsShardInfo in target:
         return None

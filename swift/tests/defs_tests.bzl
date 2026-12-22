@@ -5,9 +5,11 @@ load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
 load("@rules_swift//swift:providers.bzl", "SwiftInfo")
 load("//core:msvc_crt.bzl", "MSVC_CRT_FROM_RUST", "MSVC_STATIC_CRT")
 load("//core:platform_key.bzl", "on_os", "strip_exe")
-load("//core/testing:defs.bzl", "target_test")
+load("//core/testing:defs.bzl", "coverage_subject_settings", "target_test")
 load("//swift/private:providers.bzl", "SwiftDocsInfo")
 load("//tools/testing:analysis_actions.bzl", "actions_with_mnemonic")
+
+visibility(["//swift/tests/fixtures/hello", "//swift/tests/fixtures/swift_app/ledger/cli", "//swift/tests/fixtures/swift_app/ledger/core"])
 
 def _library_impl(ctx):
     env = analysistest.begin(ctx)
@@ -77,9 +79,7 @@ def _coverage_impl(ctx):
 _coverage_test = analysistest.make(
     _coverage_impl,
     attrs = {"tools_from": attr.string(doc = "A substring the coverage tool paths must contain.")},
-    config_settings = {
-        "//command_line_option:collect_code_coverage": True,
-    },
+    config_settings = coverage_subject_settings(),
 )
 
 def swift_test_coverage_test(name, target_under_test, **kwargs):

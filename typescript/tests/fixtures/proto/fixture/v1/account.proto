@@ -1,0 +1,23 @@
+syntax = "proto3";
+
+package fixture.v1;
+
+import "gazelle/protobuf/tests/roundtrip/api/v1/user.proto";
+
+// Looks up accounts.
+service AccountService {
+  // Returns the account with the given identifier.
+  rpc GetAccount(GetAccountRequest) returns (GetAccountResponse);
+}
+
+// Request for one account.
+message GetAccountRequest {
+  // Identifier of the account.
+  string id = 1;
+}
+
+// One account.
+message GetAccountResponse {
+  // User that owns the account.
+  gazelle.protobuf.tests.roundtrip.api.v1.User owner = 1;
+}

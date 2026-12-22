@@ -6,6 +6,8 @@ load("//core/testing:defs.bzl", "target_test")
 load("//rego/private:providers.bzl", "RegoInfo")
 load("//tools/testing:analysis_actions.bzl", "file_writes_named")
 
+visibility("private")
+
 def _transitive_context_impl(env, target):
     info = target[RegoInfo]
     asserts.equals(env, ["app.rego", "lib.rego"], sorted([f.basename for f in info.transitive_srcs.to_list()]))

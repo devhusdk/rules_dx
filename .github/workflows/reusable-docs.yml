@@ -69,6 +69,7 @@ concurrency:
 
 jobs:
   docs-check:
+    name: docs-check
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:

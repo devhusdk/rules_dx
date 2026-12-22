@@ -14,6 +14,7 @@ env:
 
 jobs:
   python-tools:
+    name: python-tools
     runs-on: ubuntu-latest
     timeout-minutes: 60
     defaults:
@@ -35,6 +36,7 @@ jobs:
           if-no-files-found: error
 
   go:
+    name: go
     runs-on: ubuntu-latest
     timeout-minutes: 60
     defaults:
@@ -56,6 +58,7 @@ jobs:
           if-no-files-found: error
 
   jars:
+    name: jars
     runs-on: ubuntu-latest
     timeout-minutes: 60
     defaults:
@@ -77,6 +80,7 @@ jobs:
           if-no-files-found: error
 
   haskell:
+    name: haskell
     strategy:
       fail-fast: false
       matrix:

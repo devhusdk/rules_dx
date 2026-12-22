@@ -35,6 +35,10 @@ env:
   GIT_CONFIG_KEY_0: init.defaultBranch
   GIT_CONFIG_VALUE_0: main
 
+concurrency:
+  group: release-cells-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
   cell:
     name: cell (${{ matrix.platform }})
@@ -81,6 +85,7 @@ jobs:
         uses: ./.github/actions/free-disk-report
 
   verify:
+    name: verify
     needs: cell
     if: ${{ !cancelled() }}
     runs-on: ubuntu-latest

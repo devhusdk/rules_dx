@@ -26,6 +26,8 @@ LOAD = re.compile(
 )
 LOAD_ITEM = re.compile(r"(?:(\w+)\s*=\s*)?\"(\w+)\"")
 ALIAS = re.compile(r"^(\w+)\s*=\s*(\w+)\s*$", re.MULTILINE)
+EXPORT = re.compile(r"^(?:def (?=\w+\()|(?=\w+ = ))([a-z]\w*)", re.MULTILINE)
+EXTENSION_FILES = ("extensions.bzl", "repositories.bzl")
 LINK = re.compile(r"\]\(([^)\s#?]+)")
 STRING = re.compile(r'"""(.*?)"""|"((?:[^"\\\n]|\\.)*)"', re.DOTALL)
 MAX_DESCRIBE_DEPTH = 6
@@ -151,30 +153,27 @@ def core_exports(root: Path, name: str) -> bool:
     )
 
 
-def shard_owner(root: Path, shard: str) -> str | None:
-    """Return the first language whose lang.json lists shard as an entry point."""
+def shard_owner(root: Path, shard: str) -> tuple[str | None, str]:
+    """Return the first language that exports shard, if any, and the defining file."""
     for lang in languages(root):
-        if shard in json.loads(read(root, f"{lang}/lang.json") or "")["entry_points"]:
-            return lang
-    return None
+        bzl = entry_points(root, lang).get(shard)
+        if bzl is not None:
+            return lang, bzl
+    return None, shard_bzl(root, shard)
 
 
-def defines(text: str | None, name: str) -> bool:
-    """Return True when the Starlark text defines or assigns name at top level."""
-    pattern = rf"^({re.escape(name)}\s*=|def {re.escape(name)}\()"
-    return re.search(pattern, text or "", re.MULTILINE) is not None
-
-
-def entry_bzl(root: Path, lang: str, name: str) -> str:
-    """Return the top-level <lang>/*.bzl that defines name, preferring defs.bzl."""
-    defs = f"{lang}/defs.bzl"
-    if defines(read(root, defs), name):
-        return defs
-    for bzl in sorted(child.name for child in (root / lang).iterdir()):
-        path = f"{lang}/{bzl}"
-        if bzl.endswith(".bzl") and defines(read(root, path), name):
-            return path
-    return defs
+def entry_points(root: Path, lang: str) -> dict[str, str]:
+    """Return the rules and macros a language exports, each with its .bzl file."""
+    files = sorted(
+        path.name
+        for path in (root / lang).glob("*.bzl")
+        if not path.name.endswith(EXTENSION_FILES)
+    )
+    return {
+        name: f"{lang}/{bzl}"
+        for bzl in sorted(files, key=lambda bzl: bzl != "defs.bzl")
+        for name in EXPORT.findall(read(root, f"{lang}/{bzl}") or "")
+    }
 
 
 def read(root: Path, path: str) -> str | None:
@@ -516,10 +515,7 @@ def api_docs(
     if shard is None or shard == "":
         out.append("There is no API doc tool for this language yet.\n")
         return with_readme(out, extra, "API docs")
-    owner = shard_owner(root, shard)
-    source = (
-        entry_bzl(root, owner, shard) if owner is not None else shard_bzl(root, shard)
-    )
+    owner, source = shard_owner(root, shard)
     path = source if owner is not None or not core_exports(root, shard) else CORE_DEFS
     out.append(
         f"`dx docs` builds the API docs with `{row['doc']}`; "
@@ -596,7 +592,7 @@ def page(root: Path, lang: str, rows: Mapping[str, Row]) -> str:
     meta = json.loads(read(root, f"{lang}/lang.json") or "")
     defs = f"{lang}/defs.bzl"
     title = meta["title"]
-    names = meta["entry_points"]
+    files = entry_points(root, lang)
     out = [
         f"# {title}\n",
         (f"<!-- Generated from {lang}/lang.json and {defs}. Do not edit. -->\n"),
@@ -613,9 +609,16 @@ def page(root: Path, lang: str, rows: Mapping[str, Row]) -> str:
         if body:
             out.append(body + "\n")
     out.append("## Rules\n")
-    files = {name: entry_bzl(root, lang, name) for name in names}
-    if names:
-        shown = ", ".join(f'"{n}"' for n in [n for n in names if files[n] == defs][:3])
+    if files:
+        common = ("_library", "_binary", "_test")
+        loadable = [name for name, bzl in files.items() if bzl == defs]
+        loadable.sort(
+            key=lambda name: (
+                name.removeprefix(lang) not in common,
+                not name.endswith(common),
+            )
+        )
+        shown = ", ".join(f'"{name}"' for name in loadable[:3])
         out.append(
             "`load` brings rules into a `BUILD.bazel` file."
             f" Load the ones you use from `@rules_dx//{lang}:defs.bzl`:\n"
@@ -623,12 +626,12 @@ def page(root: Path, lang: str, rows: Mapping[str, Row]) -> str:
         out.append(f'```python\nload("@rules_dx//{lang}:defs.bzl", {shown})\n```\n')
     else:
         out.append("None.\n")
-    for name in names:
+    for name, bzl in files.items():
         out.append(f"### `{name}`\n")
-        if files[name] != defs:
-            directory, filename = os.path.split(files[name])
+        if bzl != defs:
+            directory, filename = os.path.split(bzl)
             out.append(f"Load it from `@rules_dx//{directory}:{filename}`.\n")
-        out.extend(render(name, describe(root, files[name], name)))
+        out.extend(render(name, describe(root, bzl, name)))
     out.append("## Tools and package files\n")
     out.append(f"dx runs these tools and reads these package files for {title}:\n")
     out.append(

@@ -1,4 +1,7 @@
+use crate::archive::basename;
+use crate::config::{stderr_line, stdout_line};
 use crate::env_source::names_match;
+use crate::stage::copy_verified;
 use crate::{Env, deploy_outdir, resolve_runfile, resolve_runfile_anchored};
 use alloc::collections::BTreeMap;
 use alloc::fmt;
@@ -94,6 +97,24 @@ impl OwnerGate {
         ))
     }
 
+    pub(crate) fn live_secrets(
+        &self,
+        var: impl Fn(&str) -> String,
+        version: Option<&str>,
+    ) -> Option<Secrets> {
+        if let Some(refusal) = version.and_then(|value| placeholder_refusal(self.tool, value)) {
+            stderr_line(format_args!("{refusal}"));
+            return None;
+        }
+        match self.authorize(var) {
+            Ok(secrets) => Some(secrets),
+            Err(error) => {
+                stderr_line(format_args!("{error}"));
+                None
+            }
+        }
+    }
+
     pub(crate) fn refusal(&self, var: impl Fn(&str) -> String) -> Option<String> {
         let (tool, action, approved) = (self.tool, self.action, self.approved);
         if self.credentials.iter().any(|key| var(key).is_empty()) {
@@ -177,6 +198,37 @@ impl DeployRun {
             return Some(None);
         }
         self.resolve(rloc).map(Some)
+    }
+
+    pub(crate) fn stage_single(
+        &self,
+        file: &Path,
+        dir_name: &str,
+        role: &str,
+        (package, version): (&str, &str),
+    ) -> i32 {
+        let tool = self.tool;
+        let staged = basename(file).and_then(|base| {
+            let dir = self.outdir.join(dir_name);
+            fs::create_dir_all(&dir)?;
+            let dest = dir.join(base);
+            drop(copy_verified(file, &dest)?);
+            Ok(dest)
+        });
+        match staged {
+            Ok(dest) => {
+                stdout_line(format_args!(
+                    "{tool}: staged {package} {version} (build_mode: {})",
+                    deploy_build_mode(&self.env)
+                ));
+                stdout_line(format_args!("  {role}: {}", dest.display()));
+                0
+            }
+            Err(error) => {
+                stderr_line(format_args!("{tool}: {error}"));
+                1
+            }
+        }
     }
 
     #[inline]
@@ -276,6 +328,34 @@ pub(crate) fn scrubbed_command(
 
 pub(crate) fn run_publish(cmd: &mut Command) -> Result<Captured, RunError> {
     capture::run_captured(cmd, PUBLISH_TIMEOUT)
+}
+
+pub(crate) fn upload_with_cli(
+    cmd: &mut Command,
+    (tool, cli): (&str, &str),
+    secret: &str,
+    (package, version): (&str, &str),
+) -> i32 {
+    let out = match run_publish(cmd) {
+        Ok(out) => out,
+        Err(error) => {
+            stderr_line(format_args!(
+                "{tool}: {}",
+                pages_redact(&error.to_string(), secret)
+            ));
+            return 1;
+        }
+    };
+    print_redacted(&out, secret);
+    if !out.success() {
+        stderr_line(format_args!(
+            "{tool}: {cli} failed with {}",
+            exit_text(&out)
+        ));
+        return 1;
+    }
+    stdout_line(format_args!("{tool}: uploaded {package} {version}"));
+    0
 }
 
 pub(crate) fn exit_text(out: &Captured) -> String {

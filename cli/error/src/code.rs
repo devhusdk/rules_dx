@@ -1,3 +1,5 @@
+use crate::docs_url;
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Cause {
     Analysis,
@@ -56,7 +58,7 @@ macro_rules! error_codes {
     ($($code:ident = $name:literal {
         cause: $cause:ident,
         summary: $summary:literal,
-        explanation: $explanation:literal,
+        explanation: $explanation:expr,
         next: $next:literal,
     })+) => {
         #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -297,7 +299,11 @@ error_codes! {
     FetchFailed = "fetch_failed" {
         cause: Bazel,
         summary: "Bazel could not download a file the build needs.",
-        explanation: "The first build downloads toolchains and dependencies. No network, a proxy, an unknown company certificate or a dead URL stops it. `docs/proxy-and-ca.md` shows how to set up a proxy and a certificate.",
+        explanation: concat!(
+            "The first build downloads toolchains and dependencies. No network, a proxy, an unknown company certificate or a dead URL stops it. ",
+            docs_url!("proxy-and-ca"),
+            " shows how to set up a proxy and a certificate."
+        ),
         next: "check the network and proxy settings (HTTPS_PROXY) and run the command again.",
     }
     FrozenLocked = "frozen_locked" {
@@ -848,6 +854,17 @@ mod tests {
             assert_eq!(ErrorCode::parse(code.name()), Some(code));
         }
         assert_eq!(ErrorCode::parse("no_such_code"), None);
+    }
+
+    #[test]
+    fn an_explanation_names_no_page_that_only_rules_dx_has() {
+        for &code in ErrorCode::ALL {
+            let local = code
+                .explanation()
+                .split(|ch: char| ch.is_whitespace() || matches!(ch, '(' | '`'))
+                .find(|word| word.starts_with("docs/"));
+            assert_eq!(local, None, "{}", code.name());
+        }
     }
 
     #[test]

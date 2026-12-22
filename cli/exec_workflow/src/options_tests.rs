@@ -1,4 +1,5 @@
-use crate::exec::test_support::{Harness, graph_rule, graph_rule_of_kind, invocation};
+use crate::test_support::Harness;
+use dx_cli_testing::{graph_rule, graph_rule_of_kind, invocation};
 use dx_plan::resolve::rule_graph::QUERY_FLAGS;
 
 #[test]

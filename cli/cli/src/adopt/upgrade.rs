@@ -88,7 +88,7 @@ fn fail(
 }
 
 fn upgrade_failed(message: &str, exit: i32) -> Failure {
-    Failure::new(ErrorCode::UpgradeFailed.name(), message, exit)
+    Failure::new(ErrorCode::UpgradeFailed, message, exit)
 }
 
 fn module_lines(edit: &dx_adopt::ModuleEdit, to: &str) -> Vec<String> {
@@ -354,12 +354,8 @@ fn preview_upgrade(preview: &Preview<'_>, out: &mut dyn Write, err: &mut dyn Wri
             return exit;
         }
     }
-    let failure = Failure::new(
-        ErrorCode::UpgradePending.name(),
-        &message,
-        operational_code(),
-    )
-    .with_next(format!("run `{retry}`."));
+    let failure = Failure::new(ErrorCode::UpgradePending, &message, operational_code())
+        .with_next(format!("run `{retry}`."));
     fail(invocation, out, err, &failure)
 }
 

@@ -56,38 +56,18 @@
     "variants": {
       "emitter": {
         "sys": {
-          "constraints": [
-            "@rules_dx//ocaml/private/toolchain/platform/executor:sys"
+          "target_settings": [
+            "@rules_dx//ocaml/private/toolchain:emitter_sys"
           ]
         },
         "vm": {
-          "constraints": [
-            "@rules_dx//ocaml/private/toolchain/platform/executor:vm"
+          "target_settings": [
+            "@rules_dx//ocaml/private/toolchain:emitter_vm"
           ]
         }
       }
     },
     "extra": [
-      {
-        "name": "profile",
-        "type": "@rules_dx//ocaml:profile_toolchain_type",
-        "side": "both",
-        "target": "@dx_ocaml_toolchains__{os}_{cpu}//:{emitter}_profile",
-        "variants": {
-          "emitter": {
-            "sys": {
-              "constraints": [
-                "@rules_dx//ocaml/private/toolchain/platform/executor:sys"
-              ]
-            },
-            "vm": {
-              "constraints": [
-                "@rules_dx//ocaml/private/toolchain/platform/executor:vm"
-              ]
-            }
-          }
-        }
-      },
       {
         "name": "vm",
         "type": "@rules_dx//ocaml:exec_toolchain_type",

@@ -2,6 +2,7 @@
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("//tools/testing:action_input.bzl", "LINUX_X86_64", "action_input_test")
+load("//tools/testing:path_mapping.bzl", "path_mapped_actions_rule")
 
 visibility("private")
 
@@ -84,5 +85,17 @@ def ocaml_archive_test(name, target, members, outs):
         target_under_test = target,
         members = members,
         outs = outs,
+        target_compatible_with = LINUX_X86_64,
+    )
+
+_bytecode_path_mapped_test = path_mapped_actions_rule({_EMITTER: "vm"})
+
+def ocaml_bytecode_path_mapped_test(name, target, mnemonic):
+    """Checks the bytecode action with mnemonic is path mapped."""
+    _bytecode_path_mapped_test(
+        name = name,
+        size = "small",
+        target_under_test = target,
+        mnemonics = [mnemonic],
         target_compatible_with = LINUX_X86_64,
     )

@@ -1,9 +1,9 @@
 """The module extension of the prebuilt grpc-java protoc plugin that java_grpc_library runs."""
 
 load("//core:cell_archive.bzl", "cell_repo")
+load("//core:exec_alias_hub.bzl", "exec_alias_hub")
 load("//core:pins_data.bzl", "DATA", "PINS")
 load("//core:repo.bzl", "hub_repo")
-load("//core:toolchain_hub.bzl", "exec_alias_hub")
 load(":repo.bzl", "grpc_java_plugin_repo")
 
 visibility("private")
@@ -19,7 +19,7 @@ def _grpc_java_plugin_impl(mctx):
             patchelf = json.encode(DATA["dx_patchelf"]["cells"]),
             pin = json.encode(pin),
         )
-    hub_repo(name = NAME, files = {"BUILD.bazel": exec_alias_hub(NAME, cells.keys(), ["plugin"], served_by = {"windows_arm64": "windows_x86_64"})})
+    hub_repo(name = NAME, files = {"BUILD.bazel": exec_alias_hub(NAME, cells.keys(), ["plugin"], "java", served_by = {"windows_arm64": "windows_x86_64"})})
     return mctx.extension_metadata(reproducible = True)
 
 grpc_java_plugin = module_extension(

@@ -1,6 +1,7 @@
 """The Erlang/OTP toolchain hub and cell repository names."""
 
 load("//core:cell_archive.bzl", "cell_repo")
+load("//core:cells.bzl", "compat_cases")
 load(":pins.bzl", "CELLS")
 
 visibility(["//erlang/tests"])
@@ -27,9 +28,7 @@ def nif_header_cases(cells):
 
 def nif_compatible_cases(cells):
     """Returns the hub select cases that make erl_nif incompatible outside the pinned cells."""
-    cases = {"@rules_dx//erlang/private/toolchain:cell_" + cell: [] for cell in sorted(cells)}
-    cases["//conditions:default"] = ["@platforms//:incompatible"]
-    return cases
+    return compat_cases(["@rules_dx//erlang/private/toolchain:cell_" + cell for cell in sorted(cells)], "erlang")
 
 HEX_BUILD = """load("@rules_dx//erlang/private:app.bzl", "erlang_app")
 

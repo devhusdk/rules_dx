@@ -1,8 +1,9 @@
 """Shared toolchain target renderer and hub check tests."""
 
+load("//core:exec_alias_hub.bzl", "exec_alias_hub")
 load("//core:pins.bzl", "is_sha256")
 load("//core:toolchain.bzl", "digest_problems", "hub_checks")
-load("//core:toolchain_hub.bzl", "exec_alias_hub", "pins_hub", "toolchain_target")
+load("//core:toolchain_hub.bzl", "pins_hub", "toolchain_target")
 load("//core/msys2/sh:extensions.bzl", "sh_toolchain_build")
 load("//core/testing:build_text.bzl", "build_targets")
 load("//core/testing:defs.bzl", "expect_equal", "expect_false", "expect_true", "load_tests")
@@ -100,16 +101,7 @@ toolchain(
     visibility = ["//visibility:public"],
 )
 """),
-        expect_equal("both hub with exec aliases", pins_hub("t", ["linux_x86_64"], "//t:type", "both", ["bin"]), """toolchain(
-    name = "t__linux_x86_64",
-    exec_compatible_with = ["@platforms//os:linux", "@platforms//cpu:x86_64"],
-    target_compatible_with = ["@platforms//os:linux", "@platforms//cpu:x86_64"],
-    toolchain = "@t__linux_x86_64//:toolchain",
-    toolchain_type = "//t:type",
-    visibility = ["//visibility:public"],
-)
-
-config_setting(
+        expect_equal("an alias without a default is incompatible for the language's reason", exec_alias_hub("t", ["linux_x86_64"], {"bin": "//:bin", "lib": "//:a/lib"}, "lua", alias_defaults = {"lib": ":none"}), """config_setting(
     name = "linux_x86_64_exec",
     constraint_values = ["@platforms//os:linux", "@platforms//cpu:x86_64"],
 )
@@ -117,18 +109,13 @@ config_setting(
 alias(
     name = "bin",
     actual = select({":linux_x86_64_exec": "@t__linux_x86_64//:bin"}),
-    target_compatible_with = select({":linux_x86_64_exec": [], "//conditions:default": ["@platforms//:incompatible"]}),
+    target_compatible_with = select({":linux_x86_64_exec": [], "//conditions:default": ["@@platforms//:incompatible", "@@//core/platforms:lua_unsupported"]}),
     visibility = ["//visibility:public"],
-)
-"""),
-        expect_equal("an alias default replaces the incompatible branch", exec_alias_hub("t", ["macos_arm64"], {"lib": "//:a/lib"}, alias_defaults = {"lib": ":none"}), """config_setting(
-    name = "macos_arm64_exec",
-    constraint_values = ["@platforms//os:osx", "@platforms//cpu:aarch64"],
 )
 
 alias(
     name = "lib",
-    actual = select({":macos_arm64_exec": "@t__macos_arm64//:a/lib", "//conditions:default": ":none"}),
+    actual = select({":linux_x86_64_exec": "@t__linux_x86_64//:a/lib", "//conditions:default": ":none"}),
     visibility = ["//visibility:public"],
 )
 """),
@@ -165,7 +152,7 @@ toolchain(
     visibility = ["//visibility:public"],
 )
 """),
-        expect_equal("a served platform selects the repository of its pinned cell", exec_alias_hub("t", ["windows_x86_64"], ["bin"], served_by = {"windows_arm64": "windows_x86_64"}), """config_setting(
+        expect_equal("a served platform selects the repository of its pinned cell", exec_alias_hub("t", ["windows_x86_64"], ["bin"], "ruby", served_by = {"windows_arm64": "windows_x86_64"}), """config_setting(
     name = "windows_arm64_exec",
     constraint_values = ["@platforms//os:windows", "@platforms//cpu:aarch64"],
 )
@@ -178,7 +165,7 @@ config_setting(
 alias(
     name = "bin",
     actual = select({":windows_arm64_exec": "@t__windows_x86_64//:bin", ":windows_x86_64_exec": "@t__windows_x86_64//:bin"}),
-    target_compatible_with = select({":windows_arm64_exec": [], ":windows_x86_64_exec": [], "//conditions:default": ["@platforms//:incompatible"]}),
+    target_compatible_with = select({":windows_arm64_exec": [], ":windows_x86_64_exec": [], "//conditions:default": ["@@platforms//:incompatible", "@@//core/platforms:ruby_unsupported"]}),
     visibility = ["//visibility:public"],
 )
 """),

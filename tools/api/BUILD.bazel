@@ -166,7 +166,6 @@ _UPSTREAM_BZL = [
     "@rules_perl//perl:platforms_bzl",
     "@rules_pkg//pkg:rules_pkg_lib",
     "@rules_powershell//powershell:defs_bzl",
-    "@rules_ocaml//:dx_bzl_srcs",
     "@rules_py//py:defs",
     "@rules_py//py/private/interpreter:repository",
     "@rules_py//uv:extensions",

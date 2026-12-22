@@ -15,37 +15,12 @@ def _exec_constraints(cells, os_constraints, cell_constraints):
         if cell not in cell_constraints
     } | {cell: cell_constraints[cell].exec_compatible_with for cell in cells if cell in cell_constraints}
 
-def exec_alias_hub(name, cells, exec_aliases, os_constraints = {}, alias_defaults = {}, repository = None, cell_constraints = {}, served_by = {}):
-    """Returns an alias per exec_aliases target selecting the exec platform cell."""
-    serving = {cell: cell for cell in cells} | served_by
-    cells = serving.keys()
-    constraints = _exec_constraints(cells, os_constraints, cell_constraints)
-    parts = [
-        'config_setting(\n    name = "{}_exec",\n    constraint_values = {},\n)\n'.format(cell, repr(constraints[cell]))
-        for cell in sorted(cells)
-    ]
-    aliases = exec_aliases if type(exec_aliases) == "dict" else {target: "//:" + target for target in exec_aliases}
-
-    incompatible = repr({":{}_exec".format(cell): [] for cell in sorted(cells)} | {"//conditions:default": ["@platforms//:incompatible"]})
-    parts.extend([
-        'alias(\n    name = "{}",\n    actual = select({}),\n{}    visibility = ["//visibility:public"],\n)\n'.format(
-            alias,
-            repr(
-                {":{}_exec".format(cell): "@{}{}".format(repository or cell_repo(name, serving[cell]), aliases[alias]) for cell in sorted(cells)} |
-                ({"//conditions:default": alias_defaults[alias]} if alias in alias_defaults else {}),
-            ),
-            "" if alias in alias_defaults else "    target_compatible_with = select({}),\n".format(incompatible),
-        )
-        for alias in aliases
-    ])
-    return "\n".join(parts)
-
-def pins_hub(name, cells, toolchain_type, compatible_with = "exec", exec_aliases = [], os_constraints = {}, repository = None, target_settings = None, cell_constraints = {}):
-    """Returns the hub BUILD file of a pin: one toolchain() per cell and the exec_alias_hub of exec_aliases."""
+def pins_hub(name, cells, toolchain_type, compatible_with = "exec", os_constraints = {}, repository = None, target_settings = None, cell_constraints = {}):
+    """Returns the hub BUILD file of a pin: one toolchain() per cell."""
     constraints = _exec_constraints(cells, os_constraints, cell_constraints)
     target_constraints = constraints | {cell: cell_constraints[cell].target_compatible_with for cell in cells if cell in cell_constraints}
     sides = ["exec", "target"] if compatible_with == "both" else [compatible_with]
-    parts = [
+    return "\n".join([
         toolchain_target(
             name = cell_repo(name, cell),
             toolchain = "@{}//:toolchain".format(repository or cell_repo(name, cell)),
@@ -58,7 +33,4 @@ def pins_hub(name, cells, toolchain_type, compatible_with = "exec", exec_aliases
             }
         )
         for cell in sorted(cells)
-    ]
-    if exec_aliases:
-        parts.append(exec_alias_hub(name, cells, exec_aliases, os_constraints, repository = repository, cell_constraints = cell_constraints))
-    return "\n".join(parts)
+    ])

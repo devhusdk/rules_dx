@@ -222,7 +222,7 @@ cc_library(
 ocaml_module(
     name = "binding",
     struct = "binding.ml",
-    cc_deps = {":stub": "static"},
+    cc_deps = [":stub"],
 )
 ```
 

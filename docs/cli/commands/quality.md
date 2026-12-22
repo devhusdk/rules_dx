@@ -312,6 +312,13 @@ The Kubernetes lint (`kubeconform`, `helm` and `trivy_config` on manifests and c
 
 `dart` takes its config from `core/quality/configs/dart/`. It turns on `strict-casts`, `strict-inference` and `strict-raw-types` and every lint of the pinned analyzer except deprecated ones, incompatible pairs, `do_not_use_environment`, `one_member_abstracts` and the Flutter-codebase rules `diagnostic_describe_all_properties` and `flutter_style_todos`.
 
+`dart` also fails on these comments in the lint check, each as an error.
+
+| Rule | Pattern |
+| --- | --- |
+| `guard/ignore_for_file` | `// ignore_for_file:`. Put `// ignore: <code>` on the line it applies to |
+| `guard/ignore_type` | `// ignore: type=lint` or another `type=`. Name the diagnostic codes |
+
 `spotbugs` runs at max effort, and the shipped filter XML sets the confidence threshold. A bound `dx_tool_config(tool = "spotbugs")` is used as an `-exclude` filter with `-low`, so it exposes every low-confidence finding.
 
 `credo` takes its config from `core/quality/configs/credo/`. It runs Credo in strict mode with the warning, refactor, readability and design checks, including `IoInspect`, `Dbg`, `IoPuts`, `UnsafeToAtom`, `UnsafeExec`, `MixEnv`, `LeakyEnvironment`, `Specs`, `ImplTrue`, `WithCustomTaggedTuple`, `SkipTestWithoutComment`, `TagTODO`, `TagFIXME` and `UnusedVariableNames`. It leaves out checks for pipe, alias and module layout style, and `ABCSize`, `ModuleDependencies`, `DuplicatedCode`, `VariableRebinding` and `CondInsteadOfIfElse`.

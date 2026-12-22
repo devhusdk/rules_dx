@@ -1,5 +1,6 @@
 use super::*;
 use alloc::collections::BTreeMap;
+use dx_test_wait::time_left;
 
 fn probe(flags: &[&str]) -> Command {
     let mut command = Command::new(dx_testing::process_probe());
@@ -12,7 +13,7 @@ fn captures_both_streams_and_the_exit_code() {
     let _fork = dx_testing::forking();
     let captured = run_captured(
         &mut probe(&["--stdout-text=out", "--stderr-text=err", "--exit-code=3"]),
-        Duration::from_secs(30),
+        time_left(),
     )
     .expect("runs");
     assert_eq!(captured.code, Some(3i32));
@@ -26,7 +27,7 @@ fn checked_run_reports_stderr_of_a_failure() {
     let _fork = dx_testing::forking();
     let error = run_checked(
         &mut probe(&["--stderr-text=  boom\n", "--exit-code=2"]),
-        Duration::from_secs(30),
+        time_left(),
     )
     .expect_err("non-zero exit fails");
     assert_eq!(error.stderr(), "boom");
@@ -37,23 +38,23 @@ fn checked_run_reports_stderr_of_a_failure() {
 #[test]
 fn a_failure_without_stderr_names_the_exit_code() {
     let _fork = dx_testing::forking();
-    let error = run_checked(&mut probe(&["--exit-code=4"]), Duration::from_secs(30))
-        .expect_err("non-zero exit fails");
+    let error =
+        run_checked(&mut probe(&["--exit-code=4"]), time_left()).expect_err("non-zero exit fails");
     assert!(error.to_string().ends_with("failed with exit 4"), "{error}");
 }
 
 #[test]
 fn checked_run_returns_output_of_a_success() {
     let _fork = dx_testing::forking();
-    let captured = run_checked(&mut probe(&["--stdout-text=ok"]), Duration::from_secs(30))
-        .expect("zero exit passes");
+    let captured =
+        run_checked(&mut probe(&["--stdout-text=ok"]), time_left()).expect("zero exit passes");
     assert_eq!(captured.stdout_text(), "ok");
 }
 
 #[test]
 fn a_sleeping_child_times_out_and_is_stopped() {
     let _fork = dx_testing::forking();
-    let error = run_captured(&mut probe(&["--sleep-ms=60000"]), Duration::from_millis(50))
+    let error = run_captured(&mut probe(&["--hold"]), Duration::from_millis(50))
         .expect_err("a sleeping child must time out");
     assert!(
         matches!(error, RunError::TimedOut { command: ref _command, timeout: ref _timeout }),
@@ -92,7 +93,7 @@ fn a_spawn_error_names_what_is_missing() {
             ),
         ),
     ] {
-        let error = run_captured(&mut command, Duration::from_secs(5)).expect_err("cannot spawn");
+        let error = run_captured(&mut command, time_left()).expect_err("cannot spawn");
         assert!(
             matches!(error, RunError::Spawn { command: ref _command, source: ref _source }),
             "{error}"
@@ -159,7 +160,7 @@ fn input_reaches_stdin_of_the_child() {
 fn a_foreground_child_still_times_out_and_is_stopped() {
     let _fork = dx_testing::forking();
     let error = run_captured_with(
-        &mut probe(&["--sleep-ms=60000"]),
+        &mut probe(&["--hold"]),
         None,
         Duration::from_millis(50),
         RunOptions::default().with_foreground(),
@@ -174,11 +175,7 @@ fn a_foreground_child_still_times_out_and_is_stopped() {
 #[test]
 fn captured_output_is_unbounded() {
     let _fork = dx_testing::forking();
-    let captured = run_captured(
-        &mut probe(&["--stdout-bytes=70000"]),
-        Duration::from_secs(60),
-    )
-    .expect("runs");
+    let captured = run_captured(&mut probe(&["--stdout-bytes=70000"]), time_left()).expect("runs");
     assert_eq!(captured.stdout.len(), 70_000);
 }
 

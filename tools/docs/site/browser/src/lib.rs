@@ -474,8 +474,15 @@ fn active_port(home: &Path) -> io::Result<u16> {
         .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error))
 }
 
+fn read_log(log: &Path) -> String {
+    match fs::read(log) {
+        Ok(bytes) => String::from_utf8_lossy(&bytes).into_owned(),
+        Err(error) => format!("cannot read {}: {error}", log.display()),
+    }
+}
+
 fn missing_libraries(log: &Path) -> String {
-    let text = fs::read_to_string(log).unwrap_or_default();
+    let text = read_log(log);
     let mut libraries: Vec<&str> = Vec::new();
     for line in text.lines() {
         let Some((end, _)) = line.split_once(MISSING_LIBRARY_MARK) else {
@@ -498,7 +505,7 @@ fn missing_libraries(log: &Path) -> String {
 }
 
 fn log_tail(log: &Path) -> String {
-    let text = fs::read_to_string(log).unwrap_or_default();
+    let text = read_log(log);
     let lines: Vec<&str> = text.lines().collect();
     lines
         .iter()

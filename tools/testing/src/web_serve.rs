@@ -1,5 +1,4 @@
 use crate::Drain;
-use core::time::Duration;
 use dx_test_scratch::KillOnDrop;
 use std::io::{BufRead as _, BufReader};
 use std::path::Path;
@@ -18,16 +17,17 @@ impl WebServer {
     #[inline]
     #[track_caller]
     pub fn start(serve: &Path, args: &[&str]) -> Self {
-        let mut child = Command::new(serve)
+        let spawned = Command::new(serve)
             .arg("--port=0")
             .args(args)
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
             .spawn()
             .unwrap_or_else(|error| panic!("spawn {}: {error}", serve.display()));
+        let mut child = KillOnDrop::new(spawned);
         let stderr = Drain::start(child.stderr.take().expect("piped stderr"));
         let stdout = child.stdout.take().expect("piped stdout");
-        let ready = dx_test_wait::within("the ready line", Duration::from_secs(30), move || {
+        let ready = dx_test_wait::within("the ready line", dx_test_wait::time_left(), move || {
             let mut line = String::new();
             BufReader::new(stdout)
                 .read_line(&mut line)
@@ -39,8 +39,7 @@ impl WebServer {
             Err(timeout) => timeout,
         };
         let Some(port) = ready_port(&line) else {
-            drop(child.kill());
-            drop(child.wait());
+            drop(child.stop());
             panic!(
                 "{} gave no ready line, only {line:?}; stderr:\n{}",
                 serve.display(),
@@ -48,10 +47,7 @@ impl WebServer {
             );
         };
         drop(stderr);
-        Self {
-            child: KillOnDrop::new(child),
-            port,
-        }
+        Self { child, port }
     }
 
     #[must_use]

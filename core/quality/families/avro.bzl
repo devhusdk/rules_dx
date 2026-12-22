@@ -8,12 +8,10 @@ visibility("public")
 TOOLS = {
     "avro_tools": {
         "flag": "avro",
-        "engine": "split",
         "fallback": "an avro-tools binary",
         "kind": "setting",
         "resources": "light",
         "shard": "avro",
-        "split_typecheck": True,
     },
 }
 

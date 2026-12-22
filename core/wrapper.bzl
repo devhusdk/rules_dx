@@ -80,18 +80,20 @@ def _drop_run_env(out):
     for key in _RUN_ENV_KEYS:
         out.pop(key, None)
 
+def dx_pick_kwargs(kwargs, keys):
+    """Returns the entries of kwargs at keys that are not None."""
+    return {key: kwargs[key] for key in keys if kwargs.get(key) != None}
+
+def _run_kwargs(kwargs):
+    """Returns args, env and env_inherit, plus data and toolchains only when args or env is set."""
+    out = dx_pick_kwargs(kwargs, ("args",) + _RUN_ENV_KEYS)
+    if "args" in out or "env" in out:
+        out.update(dx_pick_kwargs(kwargs, ("data", "toolchains")))
+    return out
+
 def dx_forwarded_test_kwargs(kwargs):
     """Extracts the standard test attributes a test forwarder preserves."""
-    out = {}
-    if "tags" in kwargs and kwargs["tags"] != None:
-        out["tags"] = list(kwargs["tags"])
-    for key in ("timeout", "shard_count", "size", "local", "exec_compatible_with", "flaky", "args") + _RUN_ENV_KEYS:
-        if key in kwargs and kwargs[key] != None:
-            out[key] = kwargs[key]
-    if ("args" in out or "env" in out) and kwargs.get("data", None) != None:
-        out["data"] = kwargs["data"]
-    if ("args" in out or "env" in out) and kwargs.get("toolchains", None) != None:
-        out["toolchains"] = kwargs["toolchains"]
+    out = dx_pick_kwargs(kwargs, ("tags", "timeout", "shard_count", "size", "local", "exec_compatible_with", "flaky")) | _run_kwargs(kwargs)
     if kwargs.get("exec_properties", None) != None:
         props = _dx_test_exec_properties(kwargs["exec_properties"])
         if props != None:
@@ -678,31 +680,11 @@ def dx_language_kwargs(kwargs, skip_tags = [], compatible_with = []):
 
 def dx_wrap_forward_kwargs(kwargs):
     """Returns the forwarder kwargs for one library shape."""
-    out = {}
-    for key in ("aspect_hints", "tags", "testonly", "target_compatible_with"):
-        if kwargs.get(key, None) != None:
-            out[key] = kwargs[key]
-    return out | platforms_kwargs(kwargs.get("platforms"))
-
-def dx_binary_run_kwargs(kwargs):
-    """Returns args, env and env_inherit, plus data and toolchains only when args or env is set, for a binary forwarder."""
-    out = {}
-    for key in ("args",) + _RUN_ENV_KEYS:
-        if kwargs.get(key, None) != None:
-            out[key] = kwargs[key]
-    if ("args" in out or "env" in out) and kwargs.get("data", None) != None:
-        out["data"] = kwargs["data"]
-    if ("args" in out or "env" in out) and kwargs.get("toolchains", None) != None:
-        out["toolchains"] = kwargs["toolchains"]
-    return out
+    return dx_pick_kwargs(kwargs, ("aspect_hints", "tags", "testonly", "target_compatible_with")) | platforms_kwargs(kwargs.get("platforms"))
 
 def dx_binary_forward_kwargs(kwargs):
     """Returns the forwarder kwargs for one binary shape: the library keys plus run kwargs."""
-    out = dx_wrap_forward_kwargs(kwargs)
-    if kwargs.get("exec_compatible_with", None) != None:
-        out["exec_compatible_with"] = kwargs["exec_compatible_with"]
-    out.update(dx_binary_run_kwargs(kwargs))
-    return out
+    return dx_wrap_forward_kwargs(kwargs) | dx_pick_kwargs(kwargs, ("exec_compatible_with",)) | _run_kwargs(kwargs)
 
 DX_UPSTREAM_TAG = "manual"
 
@@ -780,11 +762,7 @@ def dx_test_forward_kwargs(kwargs, run_env = True):
     cpu = dx_test_cpu(kwargs.get("size", None), kwargs.get("tags", None))
     if cpu:
         out["test_cpu"] = cpu
-    if kwargs.get("aspect_hints", None) != None:
-        out["aspect_hints"] = kwargs["aspect_hints"]
-    if kwargs.get("target_compatible_with", None) != None:
-        out["target_compatible_with"] = kwargs["target_compatible_with"]
-    return out | platforms_kwargs(kwargs.get("platforms"))
+    return out | dx_pick_kwargs(kwargs, ("aspect_hints", "target_compatible_with")) | platforms_kwargs(kwargs.get("platforms"))
 
 def dx_wrap_binary(name, upstream_rule, forward_rule, srcs, visibility = None, upstream_kwargs = None, extra_forward_kwargs = None, quality_srcs = None, upstream_visibility = None, **kwargs):
     """Instantiates one private upstream binary plus its public forwarder."""

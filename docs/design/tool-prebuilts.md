@@ -7,7 +7,7 @@ This page fixes how dx supplies a quality tool on a host where upstream ships no
 - The qualified hosts are `linux_x86_64`, `linux_arm64`, `macos_arm64` and `windows_x86_64`.
 - For `windows_arm64` the release natively builds `dx`, its launcher and runtime, `gazelle`, `go` and every other tool whose `platforms` in `cli/prebuilt/tools.bzl` include it. A tool without a `windows_arm64` build, such as deadnix, selene, topiary, progenitor or the Haskell tools, resolves to its `windows_x86_64` artifact and runs it emulated.
 - A support row lists a host only when a matrix case ran there.
-- An unlisted host carries an `unsupported` reason, and the tool attribute resolves to `dx_unavailable_tool` there.
+- An unlisted host carries an `unsupported` reason, and the tool attribute resolves to `dx_unavailable_tool` there, which prints that reason.
 
 ## Source order
 
@@ -61,14 +61,15 @@ Each tool and host takes the first rule that applies.
 
 ## Prebuilt releases
 
-`.github/workflows/prebuilt.yml` builds the recipes, uploads their assets and pins them. `//tools/prebuilt:release` does each step.
+`.github/workflows/prebuilt.yml` builds the recipes, uploads their assets and pins them. `//tools/prebuilt:release` does each step. Only a dispatch builds: dispatch it on `main` to pin what `main` builds, or on a branch to pin there first.
 
+- The `app` job runs before any build and fails when the update App is not configured.
 - The `build` job runs on every CI host. It tests `//tools/prebuilt:recipes_reproducible` and `recipe_tests`, then stages the host's assets with `//tools/prebuilt:stage`.
-- The `upload` job gathers every host's assets and refuses them when a tool lacks an asset or its `.SOURCE` has an `unlicensed` line. If a tool's sha256s match its pins, it makes no GitHub call. Otherwise it uploads the tool's assets to a draft release named `prebuilt-<tool>-<digest>`, from the sha256 of each asset. The draft is reused if it already exists. The job then pushes the new pins to the branch it built, with the update App token, so the push starts CI.
-- A pull request from a fork cannot upload, and the job fails. The job also fails when the update App is not configured.
+- The `upload` job gathers every host's assets and refuses them when a tool lacks an asset or its `.SOURCE` has an `unlicensed` line. Each tool has a release named `prebuilt-<tool>-<digest>`, from the sha256 of each asset. The job creates a missing one as a draft and adds the files that an existing one lacks, also when the pins do not change, so a new dispatch completes a half-uploaded release and restores a deleted one. The job then pushes the new pins on top of the branch it built, which may have moved since, with the update App token, so the push starts CI. If the branch changed the pins in the meantime, the job fails and pushes nothing: dispatch again.
 - A draft is not served at its download URL. So `setup-check` downloads each pinned draft into a directory, with a token that has `contents: write`, and every later Bazel command reads it as `--distdir`. That way a pull request tests the bytes it uploaded.
-- A push to `main` publishes the drafts that `main` pins under the same tag, so the pinned URLs become valid. As a backstop, `upload` runs on `main` too and pushes a pin fix there.
-- Closing a pull request deletes the drafts created for it, unless `main` or another open pull request pins them.
+- A push to `main` that changes the pins publishes the drafts that `main` pins under the same tag, so the pinned URLs become valid. A dispatch on `main` pushes the pins and publishes them itself. Nothing repeats a failed `publish`, and until it succeeds consumers cannot download the pinned files: run that job again, or dispatch on `main`.
+- Closing a pull request that changes the pins deletes the drafts created for its branch, unless `main` or another open pull request pins them.
+- `upload` and `prune` jobs of all branches run one at a time, so no draft is created twice or deleted while another job pins it. GitHub keeps one waiting job and cancels an older waiting one: run a cancelled `upload` again, its build is kept.
 - A version release rebuilds the pinned tools from scratch: the `prebuilt` job of `release.yml` runs `tools/prebuilt/build.sh` on every host with a fresh output base and no remote cache.
 - The `prebuilt-verify` job gathers every host's assets and runs `release verify`. It fails when an asset is not built, or when a tool's rebuilt sha256 differs from its pin in `cli/prebuilt/prebuilt.json`, naming the tool and both sha256s. Otherwise it writes `dx-prebuilt-sha256sums.txt`, the sha256 of each pinned binary.
 - The `attest` job signs `dx-prebuilt-sha256sums.txt` with the release's other manifests, so `gh attestation verify` accepts each prebuilt binary the release pins, though the release does not ship it. `fill_pins` verifies only the version release's own assets.
@@ -78,7 +79,7 @@ Each tool and host takes the first rule that applies.
 - `ARCHIVES` in `cli/prebuilt/tools.bzl` names each archive built from the patched tree, such as `dx-llvm-runtimes-<platform>.tar.zst`, and its platforms.
 - `//tools/prebuilt:recipes` holds a recipe per archive platform, `llvm_runtimes_<platform>`, which builds `@llvm//prebuilt/runtimes:<platform>`. The Linux and Windows archives build on `linux_x86_64` and the macOS ones on `macos_arm64`. Each Windows platform has two archives: `windows_<cpu>_msvc` links the dynamic MSVC CRT, and `windows_<cpu>_msvc_static_crt` links the static CRT for builds with `static_link_msvcrt`, such as the exec tools of a Windows host. Each ships with its source bundle and licence texts and passes its `prebuilt_reproducible_test` like a tool.
 - `prebuilt.yml` uploads and pins an archive like a tool. Its entry in `cli/prebuilt/prebuilt.json` also names the key that the recipe's `.SOURCE` records.
-- The key is the SHA-256 of the llvm module version, the LLVM version and the applied llvm patches, which the llvm extension computes from the root module's `llvm.prebuilt_runtimes` tag. The extension takes the archives only when the pinned key is its own, so a commit that changes an llvm patch builds the runtimes from source, and its `prebuilt.yml` run pins archives of the new key.
+- The key is the SHA-256 of the llvm module version, the LLVM version and the applied llvm patches, which the llvm extension computes from the root module's `llvm.prebuilt_runtimes` tag. The extension takes the archives only when the pinned key is its own, so a commit that changes an llvm patch builds the runtimes from source until a dispatch pins archives of the new key.
 
 ## Rule-set tools
 

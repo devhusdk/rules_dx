@@ -72,6 +72,7 @@ dx_format_test(
     args = [
         "check",
         "--config-path={config}",
+        # Why: with several files in one run, biome skips one it cannot check and still succeeds.
         "{src}",
     ],
     config = "//:biome.json",

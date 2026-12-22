@@ -162,7 +162,7 @@ fn watch_failed(
         invocation.output,
         out,
         err,
-        ErrorCode::WatchFailed.name(),
+        ErrorCode::WatchFailed,
         &DxError::infra(message),
     )
 }

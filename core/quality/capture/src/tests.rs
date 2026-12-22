@@ -319,12 +319,14 @@ fn relativize_keeps_a_path_that_only_shares_the_root_as_a_prefix() {
 
 #[test]
 fn relativize_handles_windows_roots_in_both_slash_styles_and_any_drive_case() {
-    let root = r"C:\w\exec";
     let text = br"C:\w\exec\src\a.cs(1,2) C:/w/exec/src/b.cs c:\w\exec\c.cs \\?\C:\w\exec\d.cs";
-    assert_eq!(
-        String::from_utf8(relativize(text, root)).unwrap(),
-        "src/a.cs(1,2) src/b.cs c.cs d.cs"
-    );
+    for root in [r"C:\w\exec", r"\\?\C:\w\exec"] {
+        assert_eq!(
+            String::from_utf8(relativize(text, root)).unwrap(),
+            "src/a.cs(1,2) src/b.cs c.cs d.cs",
+            "{root}"
+        );
+    }
 }
 
 #[test]

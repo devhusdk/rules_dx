@@ -1,6 +1,4 @@
-use alloc::fmt;
 use core::array;
-use core::error::Error;
 use core::time::Duration;
 use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
@@ -11,77 +9,29 @@ use dx_process_core::capture::{Captured, RunError};
 
 use crate::SymbolsError;
 
-#[derive(Debug)]
+#[derive(Debug, thiserror::Error)]
 #[non_exhaustive]
 pub enum CliError {
-    Encode(serde_json::Error),
-    Io(PathIoError),
+    #[error("cannot encode manifest: {0}")]
+    Encode(#[source] serde_json::Error),
+    #[error(transparent)]
+    Io(#[from] PathIoError),
+    #[error("{0} is required")]
     MissingFlag(&'static str),
+    #[error("{0} needs a value")]
     MissingValue(String),
+    #[error("{}: no such file", .0.display())]
     NoInput(PathBuf),
+    #[error("{} is not UTF-8", .0.display())]
     NotUtf8(PathBuf),
+    #[error("cannot run {}: {source}", .tool.display())]
     Run { source: RunError, tool: PathBuf },
-    Symbols(SymbolsError),
+    #[error(transparent)]
+    Symbols(#[from] SymbolsError),
+    #[error("{} failed: {stderr}", .tool.display())]
     ToolFailed { stderr: String, tool: PathBuf },
+    #[error("unknown flag {0}")]
     UnknownFlag(String),
-}
-
-impl fmt::Display for CliError {
-    #[inline]
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match *self {
-            Self::Encode(ref error) => write!(f, "cannot encode manifest: {error}"),
-            Self::Io(ref error) => error.fmt(f),
-            Self::MissingFlag(flag) => write!(f, "{flag} is required"),
-            Self::MissingValue(ref flag) => write!(f, "{flag} needs a value"),
-            Self::NoInput(ref path) => write!(f, "{}: no such file", path.display()),
-            Self::NotUtf8(ref path) => write!(f, "{} is not UTF-8", path.display()),
-            Self::Run {
-                ref source,
-                ref tool,
-            } => write!(f, "cannot run {}: {source}", tool.display()),
-            Self::Symbols(ref error) => error.fmt(f),
-            Self::ToolFailed {
-                ref stderr,
-                ref tool,
-            } => {
-                write!(f, "{} failed: {stderr}", tool.display())
-            }
-            Self::UnknownFlag(ref flag) => write!(f, "unknown flag {flag}"),
-        }
-    }
-}
-
-impl Error for CliError {
-    #[inline]
-    fn source(&self) -> Option<&(dyn Error + 'static)> {
-        match *self {
-            Self::Encode(ref error) => Some(error),
-            Self::Io(ref error) => Some(error),
-            Self::Run { ref source, .. } => Some(source),
-            Self::Symbols(ref error) => Some(error),
-            Self::MissingFlag(_)
-            | Self::MissingValue(_)
-            | Self::NoInput(_)
-            | Self::NotUtf8(_)
-            | Self::ToolFailed { .. }
-            | Self::UnknownFlag(_) => None,
-        }
-    }
-}
-
-impl From<SymbolsError> for CliError {
-    #[inline]
-    fn from(error: SymbolsError) -> Self {
-        Self::Symbols(error)
-    }
-}
-
-impl From<PathIoError> for CliError {
-    #[inline]
-    fn from(error: PathIoError) -> Self {
-        Self::Io(error)
-    }
 }
 
 pub(crate) fn parse_flags<const N: usize>(

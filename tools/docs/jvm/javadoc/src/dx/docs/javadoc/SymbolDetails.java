@@ -22,13 +22,11 @@ final class SymbolDetails {
   /** The printer for types and symbol keys. */
   private final Names names;
 
-  /** Creates a collector that prints types with {@code names}. */
-  /* default */ SymbolDetails(final Names names) {
+  SymbolDetails(final Names names) {
     this.names = names;
   }
 
-  /** The record entry for one declaration. */
-  /* default */ ApiRecordWriter.Symbol symbol(
+  ApiRecordWriter.Symbol symbol(
       final Element element,
       final SymbolHeader header,
       final TypeElement owner,

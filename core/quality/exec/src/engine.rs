@@ -17,7 +17,6 @@ use alloc::collections::{BTreeMap, BTreeSet};
 use core::fmt;
 use core::time::Duration;
 use core::{mem, slice};
-use quality_exec_schema::paths::directory_files;
 use quality_manifest::arm_template::resource_list;
 use quality_manifest::rendered::{document_batches, split_rendered};
 use std::env;
@@ -1077,16 +1076,13 @@ fn tool_files(stage: &Stage) -> Result<Vec<(String, PathBuf)>, ExecError> {
     let mut out = Vec::with_capacity(stage.tool_files.len());
     for pair in &stage.tool_files {
         let (rel, path) = (&pair.0, Path::new(&pair.1));
-        if path.is_dir() {
-            out.extend(directory_files(rel, path).map_err(|err| {
-                failed(
-                    &stage.tool,
-                    format!("cannot read tool directory {rel:?}: {err}"),
-                )
-            })?);
-        } else {
-            out.push((rel.clone(), path.to_path_buf()));
-        }
+        let files = dx_tool_sys::tree::files_as(rel, path).map_err(|err| {
+            failed(
+                &stage.tool,
+                format!("cannot stage tool file {rel:?}: {err}"),
+            )
+        })?;
+        out.extend(files);
     }
     Ok(out)
 }

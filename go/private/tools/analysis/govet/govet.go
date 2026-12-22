@@ -1,4 +1,3 @@
-/* Package govet provides the govet analyzer set. */
 package govet
 
 import (

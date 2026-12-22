@@ -774,7 +774,7 @@ func (c depsConcatExpr) Merge(other bzl.Expr) bzl.Expr {
 	selects := handSelects(other, c.gatedLabels())
 	gated := selectLabels(selects)
 	var extra []string
-	for _, dep := range unionStrings(c.extra, hand) {
+	for _, dep := range common.UnionStrings(c.extra, hand) {
 		if !gated[dep] {
 			extra = append(extra, dep)
 		}

@@ -4,6 +4,7 @@ use super::harness::run_with;
 use super::harness::strings_of;
 use crate::test_support::Harness;
 use crate::update_live::ScriptRunner;
+use std::fs;
 
 const CPAN_DIR: &str = "perl/third_party";
 
@@ -144,4 +145,38 @@ fn consumer_cpan_refusals_launch_nothing() {
     assert!(err_4.contains("update_set_unsupported"), "{err_4}");
     assert!(runner.launches.borrow().is_empty());
     assert_eq!(cpan_bytes(&harness), before);
+}
+
+#[test]
+fn consumer_cpan_apply_writes_a_stale_or_missing_lock() {
+    let harness = cpan_harness("cpan-relock");
+    let [_, _, lock] = cpan_files();
+    let at = harness.workspace.join(&lock);
+    let stale = fs::read_to_string(&at)
+        .expect("lock")
+        .replace("Text-CSV-2.06", "Text-CSV-2.05");
+    fs::write(&at, stale).expect("stale lock");
+    let runner = ScriptRunner::new(&[]);
+    let (check, _, err_check) = run_with(&["update", "cpan_deps"], &runner, &harness);
+    assert_eq!(check, 1i32, "{err_check}");
+    assert!(
+        err_check.contains("`dx update --apply cpan_deps`"),
+        "{err_check}"
+    );
+    let (code, out, err) = run_with(&["update", "--apply", "cpan_deps"], &runner, &harness);
+    assert_eq!(code, 0i32, "{out}{err}");
+    fs::remove_file(&at).expect("remove lock");
+    let (code_2, out_2, err_2) = run_with(&["update", "--apply", "cpan_deps"], &runner, &harness);
+    assert_eq!(code_2, 0i32, "{out_2}{err_2}");
+    let launches = runner.launches.borrow();
+    assert_eq!(launches.len(), 2, "{launches:?}");
+    for launch in launches.iter() {
+        assert!(
+            launch
+                .argv
+                .iter()
+                .any(|arg| arg == "@rules_dx//perl/private/tools/lock"),
+            "{launch:?}"
+        );
+    }
 }

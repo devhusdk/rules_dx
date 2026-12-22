@@ -1,7 +1,7 @@
 load("@dx_crates//php_lock:data.bzl", "all_crate_deps")
 load("//cli/launcher:defs.bzl", "dx_subcommand")
 load("//cli/launcher:subcommand_binary.bzl", "subcommand_binary")
-load("//php/private/quality:corpus.bzl", "php_corpus")
+load("//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
@@ -12,7 +12,7 @@ rust_library(
     srcs = ["src/resolve.rs"],
     crate_name = "php_lock",
     crate_root = "src/resolve.rs",
-    visibility = ["//cli/cli:__pkg__"],
+    visibility = ["//cli/lock_tools:__pkg__"],
     deps = all_crate_deps(normal = True) + [
         "//cli/archive:dx_archive",
         "//cli/digest:dx_digest",
@@ -67,14 +67,14 @@ rust_test(
     ],
 )
 
-php_corpus(
+real_source_target(
     name = "corpus_starlark",
     starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],
     visibility = ["//tools/ci:__pkg__"],
 )
 
-php_corpus(
+real_source_target(
     name = "corpus_toml",
     tags = ["corpus"],
     toml_srcs = ["Cargo.toml"],

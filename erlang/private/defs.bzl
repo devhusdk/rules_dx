@@ -6,7 +6,7 @@ load("//cc/private:defs.bzl", "CC_COVERAGE_TRANSITION")
 load("//cli/launcher:defs.bzl", "NATIVE_LAUNCHER_ATTRS", "write_native_launcher")
 load("//core:fuzz_bench.bzl", "merge_tags", "with_default_size")
 load("//core:native_coverage.bzl", "dx_native_coverage_attrs", "dx_native_coverage_tool_env", "dx_native_coverage_toolchains", "dx_native_test_coverage")
-load("//core:platform.bzl", "platforms_transition")
+load("//core:platform.bzl", "PLATFORMS_ATTRS", "moved_platform_transition", "platforms_transition")
 load("//core:platform_key.bzl", "SHARED_LIBRARY_SUFFIXES", "on_windows", "target_is_windows", "windows_os_attr")
 load("//core:rlocation.bzl", "runfiles_path")
 load("//core:wrapper.bzl", "dx_binary_forward_kwargs", "dx_binary_upstream_kwargs", "dx_executable_forward_rule", "dx_forward_data_attr", "dx_forward_spec", "dx_forwarded_run_environment", "dx_language_kwargs", "dx_language_spec", "dx_lcov_merger_attr", "dx_library_forward_rule", "dx_private_dep_rule", "dx_quality_sources", "dx_test_forward_kwargs", "dx_test_upstream_kwargs", "dx_upstream_tags", "dx_wrap", "dx_wrap_test")
@@ -140,11 +140,12 @@ _escript_binary = rule(
     implementation = _escript_binary_impl,
     doc = "Runs one escript archive on the resolved OTP runtime.",
     executable = True,
+    cfg = moved_platform_transition(),
     attrs = dict({
         "srcs": attr.label_list(allow_files = _EXTS, doc = "Direct Erlang sources owned by this binary."),
         "upstream": attr.label(executable = True, cfg = "target", mandatory = True, doc = "The escript archive."),
         "apps": attr.label_list(providers = [_ErlangAppInfo], doc = "The apps bundled into the archive; none may ship a NIF."),
-    }, **dict(NATIVE_LAUNCHER_ATTRS, **dx_forward_data_attr())),
+    }, **(NATIVE_LAUNCHER_ATTRS | dx_forward_data_attr() | PLATFORMS_ATTRS)),
     provides = [DefaultInfo, InstrumentedFilesInfo, QualitySourcesInfo],
     toolchains = [_RUNTIME_TOOLCHAIN_TYPE],
 )

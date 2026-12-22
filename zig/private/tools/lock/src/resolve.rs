@@ -77,15 +77,9 @@ impl<'a> Zig<'a> {
             .collect::<Vec<_>>();
         let members = read_members(&bytes, kind, &wanted)
             .map_err(|error| failed(format!("{url}: {error}")))?;
-        let tops: BTreeSet<&str> = members
-            .names
-            .iter()
-            .filter_map(|member| member.split_once('/').map(|(top, _)| top))
-            .collect();
-        let strip_prefix = match tops.iter().collect::<Vec<_>>()[..] {
-            [top] if members.names.iter().all(|member| member.contains('/')) => (**top).to_owned(),
-            _ => String::new(),
-        };
+        let strip_prefix = dx_archive::top_dir(&members.names)
+            .unwrap_or_default()
+            .to_owned();
         let path = |file: &str| {
             if strip_prefix.is_empty() {
                 file.to_owned()

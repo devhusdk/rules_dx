@@ -40,19 +40,6 @@ func dartFiles(args language.GenerateArgs, root string, excludes []string) ([]st
 	return out, err
 }
 
-func excludePatterns(f *rule.File) []string {
-	if f == nil {
-		return nil
-	}
-	var out []string
-	for _, d := range f.Directives {
-		if d.Key == "exclude" {
-			out = append(out, d.Value)
-		}
-	}
-	return out
-}
-
 func isExcluded(patterns []string, rel string) bool {
 	for _, p := range patterns {
 		if ok, _ := path.Match(p, rel); ok {
@@ -124,7 +111,7 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 		fail("%s: %v", pubManifestFile, err)
 		return language.GenerateResult{}
 	}
-	excludes := excludePatterns(args.File)
+	excludes := common.ExcludePatterns(args.File)
 	var lib, bin, test []string
 	for _, group := range []struct {
 		root string

@@ -3,8 +3,9 @@ use std::fs;
 use std::io::Error;
 use std::path::{Path, PathBuf};
 
+use crate::signing::value;
 use crate::util::{Failure, Outcome, reject, unzip, usage};
-use crate::xcode::{CODESIGN, PLUTIL, Tools, components};
+use crate::xcode::{CODESIGN, Tools, components};
 
 pub const PREFIX: &str = "apple_macos_app";
 
@@ -34,7 +35,7 @@ struct Check<'a> {
 
 impl Check<'_> {
     fn expect(&self, key: &str, plist: &Path, want: &str) -> Result<(), Failure> {
-        let got = self.value(key, plist).unwrap_or_default();
+        let got = value(self.tools, key, plist).unwrap_or_default();
         if got == want {
             Ok(())
         } else {
@@ -67,7 +68,7 @@ impl Check<'_> {
                 "framework {framework}.framework has no Info.plist"
             )));
         };
-        let inner = self.value("CFBundleExecutable", &plist).unwrap_or_default();
+        let inner = value(self.tools, "CFBundleExecutable", &plist).unwrap_or_default();
         if inner.is_empty() || !base.join(&inner).is_file() {
             return Err(reject(format!(
                 "framework {framework}.framework has no executable '{inner}'"
@@ -150,15 +151,6 @@ impl Check<'_> {
             let _unused3 = loads.insert(load.clone());
         }
         Ok(Some(minos.to_owned()))
-    }
-
-    fn value(&self, key: &str, plist: &Path) -> Option<String> {
-        let out = self.tools.tool(
-            PLUTIL,
-            &["-extract", key, "raw", "-o", "-", &plist.to_string_lossy()],
-        );
-        out.success()
-            .then(|| out.stdout.trim_end_matches('\n').to_owned())
     }
 }
 

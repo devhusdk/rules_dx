@@ -16,7 +16,6 @@ TOOLS = [
             suffixes = [".yaml"],
             files = ["analysis_options.yaml"],
             ext = "yaml",
-            extends_syntax = "include: {base}\n",
             comment = "#",
             init_order = 5,
             family = "dart",

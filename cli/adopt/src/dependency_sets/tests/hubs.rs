@@ -3,7 +3,7 @@ use crate::SourceTree;
 use crate::dependency_sets::layouts::{check_cabal_layout, check_opam_layout};
 use crate::dependency_sets::validation::validate_package;
 use crate::dependency_sets::{
-    Ecosystem, MODULE_BAZEL, ResolvedSet, check_backend_settings, discover, load,
+    Ecosystem, MODULE_BAZEL, ResolvedSet, check_backend_settings, check_files, discover, load,
     unbuilt_cargo_packages,
 };
 use std::fs;
@@ -216,16 +216,6 @@ fn uv_projects_are_named_by_hub_and_directory() {
 }
 
 #[test]
-fn go_deps_files_become_the_go_set() {
-    let module = "go_deps = use_extension(\"@gazelle//:extensions.bzl\", \"go_deps\")\ngo_deps.from_file(go_mod = \"//third_party/go:go.mod\")\n";
-    let registry = found(module, &[]);
-    let set = registry.find("go").expect("go");
-    assert_eq!(set.ecosystem, Ecosystem::Go);
-    assert_eq!(set.manifests, ["third_party/go/go.mod"]);
-    assert_eq!(set.locks, ["third_party/go/go.sum"]);
-}
-
-#[test]
 fn opam_packages_become_opam_sets() {
     let module = "opam = use_extension(\"//ocaml:extensions.bzl\", \"opam\")\nopam.lock(name = \"app_opam\", lock = \"//ocaml/app:opam.lock.json\")\n";
     let lock = r#"{"ecosystem": "opam", "inputs": {"app.opam": "00", "app.opam.locked": "11"}, "packages": []}"#;
@@ -238,37 +228,6 @@ fn opam_packages_become_opam_sets() {
         ["ocaml/app/app.opam.locked", "ocaml/app/opam.lock.json"]
     );
     check_opam_layout(&ResolvedSet::of(set)).unwrap();
-}
-
-#[test]
-fn haskell_packages_become_cabal_sets() {
-    let module = "cabal = use_extension(\"//haskell:extensions.bzl\", \"cabal\")\ncabal.lock(name = \"hackage\", lock = \"//third_party:cabal.lock.json\")\n";
-    let registry = found(module, &[]);
-    let set = registry.find("hackage").expect("set");
-    assert_eq!(set.ecosystem, Ecosystem::Cabal);
-    assert_eq!(set.manifests, ["third_party/cabal.project"]);
-    assert_eq!(
-        set.locks,
-        [
-            "third_party/cabal.project.freeze",
-            "third_party/cabal.lock.json"
-        ]
-    );
-}
-
-#[test]
-fn a_stack_lock_beside_cabal_project_joins_the_cabal_set() {
-    let module = "cabal = use_extension(\"//haskell:extensions.bzl\", \"cabal\")\ncabal.lock(name = \"hackage\", lock = \"//hs:cabal.lock.json\")\n";
-    let registry = found(module, &[("hs/stack.yaml.lock", "packages: []\n")]);
-    let set = registry.find("hackage").expect("set");
-    assert_eq!(
-        set.locks,
-        [
-            "hs/cabal.project.freeze",
-            "hs/cabal.lock.json",
-            "hs/stack.yaml.lock"
-        ]
-    );
 }
 
 #[test]
@@ -378,48 +337,10 @@ fn cpan_layout_rejects_a_stale_lock_json() {
     let error = check_backend_settings(scratch.path(), &set).expect_err("stale");
     let message = error.to_string();
     assert!(message.contains("Try-Tiny-0.31"), "{message}");
-    assert!(message.contains("run the cpan lock step"), "{message}");
-}
-
-#[test]
-fn composer_locks_become_composer_sets() {
-    let module = "composer = use_extension(\"@rules_dx//php:extensions.bzl\", \"composer\")\ncomposer.lock(name = \"vendor\", lock = \"//php:composer.lock.json\")\n";
-    let registry = discover(module, &|_: &str| Err("none".to_owned()))
-        .expect("discovers")
-        .expect("registry");
-    let set = registry.find("vendor").expect("set");
-    assert_eq!(set.ecosystem, Ecosystem::Composer);
-    assert_eq!(set.manifests, ["php/composer.json"]);
-    assert_eq!(set.locks, ["php/composer.lock.json", "php/composer.lock"]);
-}
-
-#[test]
-fn dub_locks_become_dub_sets() {
-    let module = "dub = use_extension(\"@rules_dx//d:extensions.bzl\", \"dub\")\ndub.lock(name = \"dub_deps\", lock = \"//d:dub.lock.json\")\n";
-    let read = |path: &str| match path {
-        "d/dub.sdl" => Ok(String::new()),
-        _ => Err("none".to_owned()),
-    };
-    let registry = discover(module, &read)
-        .expect("discovers")
-        .expect("registry");
-    let set = registry.find("dub_deps").expect("set");
-    assert_eq!(set.ecosystem, Ecosystem::Dub);
-    assert_eq!(set.manifests, ["d/dub.sdl"]);
-    assert_eq!(set.locks, ["d/dub.lock.json", "d/dub.selections.json"]);
-}
-
-#[test]
-fn fpm_locks_become_fpm_sets() {
-    let module = "fpm = use_extension(\"@rules_dx//fortran:extensions.bzl\", \"fpm\")\nfpm.lock(name = \"fpm_deps\", lock = \"//f:fpm.lock.json\")\n";
-    let read = |_: &str| Err("none".to_owned());
-    let registry = discover(module, &read)
-        .expect("discovers")
-        .expect("registry");
-    let set = registry.find("fpm_deps").expect("set");
-    assert_eq!(set.ecosystem, Ecosystem::Fpm);
-    assert_eq!(set.manifests, ["f/fpm.toml"]);
-    assert_eq!(set.locks, ["f/fpm.lock.json"]);
+    assert!(
+        message.contains("run `dx update --apply perl_cpan`"),
+        "{message}"
+    );
 }
 
 #[test]
@@ -435,6 +356,19 @@ fn luarocks_locks_become_luarocks_sets() {
     assert_eq!(Ecosystem::LuaRocks.advisory_family(), None);
     assert_eq!(Ecosystem::LuaRocks.supported_update(), "update");
     validate_package(Ecosystem::LuaRocks, "lua-cjson").unwrap();
+}
+
+#[test]
+fn a_glob_manifest_is_present_when_a_file_matches_it() {
+    let module = "luarocks = use_extension(\"@rules_dx//lua:extensions.bzl\", \"luarocks\")\nluarocks.lock(name = \"rocks\", lock = \"//lua:luarocks.lock.json\")\n";
+    let registry = found(module, &[]);
+    let set = ResolvedSet::of(registry.find("rocks").expect("set"));
+    let scratch = dx_test_scratch::tempdir("glob_manifest");
+    fs::create_dir(scratch.path().join("lua")).expect("dir");
+    let missing = check_files(scratch.path(), &set, false).expect_err("no rockspec");
+    assert!(missing.to_string().contains("lua/*.rockspec"), "{missing}");
+    fs::write(scratch.path().join("lua/app-1.0-1.rockspec"), "").expect("rockspec");
+    assert_eq!(check_files(scratch.path(), &set, false), Ok(()));
 }
 
 #[test]

@@ -806,6 +806,19 @@ pub fn read_zip_member(archive: &Path, name: &str, max_bytes: u64) -> io::Result
     Ok(Some(bytes))
 }
 
+#[must_use]
+#[inline]
+pub fn top_dir<'name, Names>(names: Names) -> Option<&'name str>
+where
+    Names: IntoIterator<Item = &'name String>,
+{
+    let mut tops = names
+        .into_iter()
+        .map(|name| name.split_once('/').map(|(top, _)| top));
+    let first = tops.next()??;
+    tops.all(|top| top == Some(first)).then_some(first)
+}
+
 #[inline]
 pub fn zip_names<Source>(source: Source) -> io::Result<Vec<String>>
 where

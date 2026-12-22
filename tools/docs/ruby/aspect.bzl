@@ -3,7 +3,7 @@
 load("@rules_ruby//ruby/private:providers.bzl", _RubyFilesInfo = "RubyFilesInfo")
 load("//core/quality:sources.bzl", "language_helper_admits")
 load("//tools/docs:shard_files.bzl", "docs_shard_files_rule")
-load("//tools/docs/ir:shard.bzl", "DocsShardInfo")
+load("//tools/docs/ir:shard.bzl", "DocsShardInfo", "docs_shard_groups")
 load("//tools/docs/ruby:defs.bzl", "ruby_shard_action")
 
 _RUBY_TOOLCHAIN = "@rules_ruby//ruby:toolchain_type"
@@ -20,10 +20,7 @@ def _ruby_docs_shard(target, ctx):
     return ruby_shard_action(ctx, own, target[_RubyFilesInfo].transitive_srcs, [], ctx.label.name, "_dx_docs/" + ctx.label.name, yard, ctx.file._ruby_yard_rb, ctx.file._ruby_driver, ctx.executable._ruby_extract).shard
 
 def _real_ruby_docs_aspect_impl(target, ctx):
-    shard = _ruby_docs_shard(target, ctx)
-    if not shard:
-        return []
-    return [OutputGroupInfo(dx_results = depset([shard]), dx_docs_shards = depset([shard]))]
+    return docs_shard_groups(_ruby_docs_shard(target, ctx))
 
 real_ruby_docs_aspect = aspect(
     implementation = _real_ruby_docs_aspect_impl,

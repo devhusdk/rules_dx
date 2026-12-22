@@ -64,25 +64,24 @@ Declare fuzz targets in a `BUILD` file, the file in each package directory that 
 - `<name>_bin` is the private program.
 - `<name>_run` is the runner dx calls.
 
-`args` and `target_compatible_with` go to `<name>`. `go_fuzz_test` also passes `size`, `timeout`, `env`, `data`, `flaky` and `shard_count` to `<name>`. Other attributes go to `<name>_bin`. Your `tags` are merged with `dx-fuzz`.
+`args` and `target_compatible_with` go to `<name>`. `go_fuzz_test` and `ocaml_fuzz_test` also pass `size`, `timeout`, `env`, `data`, `flaky`, `local` and `shard_count` to `<name>`. Other attributes go to `<name>_bin`. Your `tags` are merged with `dx-fuzz`.
 
 | Language | Macro | Load from | Notes |
 | --- | --- | --- | --- |
 | Go | `go_fuzz_test(name, target = "FuzzParse", srcs = ...)` | `@rules_dx//go:defs.bzl` | `target` is the fuzz function. |
 | C and C++ | `cc_fuzz_test(name, srcs)` | `@rules_dx//cc:defs.bzl` | A libFuzzer binary with AddressSanitizer. `srcs` define `LLVMFuzzerTestOneInput`. |
 | D | `d_fuzz_test(name, srcs)` | `@rules_dx//d:defs.bzl` | Builds with LDC's `-fsanitize=fuzzer,address` and the pinned LLVM's libFuzzer. `srcs` define `LLVMFuzzerTestOneInput`, for example through `ldc.libfuzzer`. |
-| Rust | `rust_fuzz_test(name, srcs, libfuzzer_sys = ..., crate_root = ...)` | `@rules_dx//rust:defs.bzl` | A `libfuzzer-sys` binary with AddressSanitizer. The source is `#![no_main]` and calls `fuzz_target!`. `libfuzzer_sys = "@<your_hub>//:libfuzzer-sys"` names the crate in your own crate hub, which also lets you use `arbitrary`. Linux x86_64 only. |
+| Rust | `rust_fuzz_test(name, srcs, libfuzzer_sys = ..., crate_root = ...)` | `@rules_dx//rust:defs.bzl` | A `libfuzzer-sys` binary with AddressSanitizer. The source is `#![no_main]` and calls `fuzz_target!`. `libfuzzer_sys = "@crates//libfuzzer-sys"` names the crate in your own crate hub. Linux, macOS and Windows x86_64. |
 | Python | `python_fuzz_test(name, srcs, main, deps = ["@pypi//atheris"])` | `@rules_dx//python:defs.bzl` | A binary that calls `atheris.Setup` and `atheris.Fuzz`. Linux x86_64 only. |
 | JavaScript | `javascript_fuzz_test(name, srcs, node_modules)` | `@rules_dx//javascript:defs.bzl` | Runs the `fuzz(data)` function the first source, or `main`, exports with [Jazzer.js](https://github.com/CodeIntelligenceTesting/jazzer.js). |
 | TypeScript | `typescript_fuzz_test(name, srcs, node_modules)` | `@rules_dx//typescript:defs.bzl` | Same as JavaScript. |
-| C# | `csharp_fuzz_test(name, srcs, deps)` | `@rules_dx//csharp:defs.bzl` | A harness that calls `Fuzzer.LibFuzzer.Run` from SharpFuzz. Each library in `deps` is instrumented at build time. NuGet packages are not. Linux only. |
-| F# | `fsharp_fuzz_test(name, srcs, deps)` | `@rules_dx//fsharp:defs.bzl` | Same as C# with an F# harness. Linux only. |
+| C# | `csharp_fuzz_test(name, srcs, deps)` | `@rules_dx//csharp:defs.bzl` | A harness that calls `Fuzzer.LibFuzzer.Run` from SharpFuzz. Each library in `deps` is instrumented at build time. NuGet packages are not. Linux and macOS. |
+| F# | `fsharp_fuzz_test(name, srcs, deps)` | `@rules_dx//fsharp:defs.bzl` | Same as C# with an F# harness. Linux and macOS. |
 | OCaml | `ocaml_fuzz_test(name, main, deps)` | `@rules_dx//ocaml:defs.bzl` | Runs Crowbar with fresh seeds until the budget is up. |
 | Java | `java_fuzz_test(name, srcs, target_class)` | `@rules_dx//java:defs.bzl` | A Jazzer binary. `target_class` has a static `fuzzerTestOneInput(byte[])`. |
 | Kotlin | `kotlin_fuzz_test(name, srcs, target_class)` | `@rules_dx//kotlin:defs.bzl` | Same as Java. The method is on an `object` and marked `@JvmStatic`. |
 | Scala | `scala_fuzz_test(name, srcs, target_class)` | `@rules_dx//scala:defs.bzl` | Same as Java. The method is on a top-level `object`. |
-
-Zig and Haskell have no fuzz macro.
+| Swift | `swift_fuzz_test(name, srcs)` | `@rules_dx//swift:defs.bzl` | A libFuzzer binary with AddressSanitizer. The source exports `LLVMFuzzerTestOneInput` with `@_cdecl`. Linux only. |
 
 For Jazzer.js, list `@jazzer.js/core` in `package.json` so `node_modules` links it. With pnpm, add `packageExtensions` that give `@jazzer.js/bug-detectors` the deps `@babel/core` and `@babel/types`, and give `@jazzer.js/instrumentor` the dep `@babel/types`. Jazzer.js runs on Linux, macOS arm64 and x64, and Windows x64.
 

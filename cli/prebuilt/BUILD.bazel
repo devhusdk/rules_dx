@@ -13,15 +13,7 @@ load(":hub_tests.bzl", "dx_prebuilt_hub_tests")
 load(":tools.bzl", "DX_SUBCOMMANDS", "PREBUILT_TOOLS", "TOOLS", "archive_lines", "python_hub_lines", "registry_lines", "target_tools")
 
 exports_files(
-    [
-        "bundle.bzl",
-        "extension.bzl",
-        "fail.bzl",
-        "hub.bzl",
-        "launcher.bzl",
-        "pins.bzl",
-        "tools.bzl",
-    ],
+    ["pins.bzl"],
     visibility = ["//visibility:public"],
 )
 

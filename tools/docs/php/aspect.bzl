@@ -3,7 +3,7 @@
 load("//core/quality:sources.bzl", "language_helper_admits")
 load("//php/private:providers.bzl", _PhpInfo = "PhpInfo")
 load("//php/private/toolchain:php.bzl", _PHP_EXEC_TOOLCHAIN = "EXEC_TOOLCHAIN_TYPE")
-load("//tools/docs/ir:shard.bzl", "DocsShardInfo")
+load("//tools/docs/ir:shard.bzl", "DocsShardInfo", "docs_shard_groups")
 load("//tools/docs/php:defs.bzl", "php_shard_action")
 
 def _php_docs_shard(target, ctx):
@@ -17,10 +17,7 @@ def _php_docs_shard(target, ctx):
     return php_shard_action(ctx, own, ctx.label.name, "_dx_docs/" + ctx.label.name, ctx.file._php_phar, ctx.file._php_driver, ctx.executable._php_extract).shard
 
 def _real_php_docs_aspect_impl(target, ctx):
-    shard = _php_docs_shard(target, ctx)
-    if not shard:
-        return []
-    return [OutputGroupInfo(dx_results = depset([shard]), dx_docs_shards = depset([shard]))]
+    return docs_shard_groups(_php_docs_shard(target, ctx))
 
 real_php_docs_aspect = aspect(
     implementation = _real_php_docs_aspect_impl,

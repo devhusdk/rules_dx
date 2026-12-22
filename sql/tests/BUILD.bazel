@@ -1,16 +1,17 @@
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("//core:failure_test.bzl", "failure_test")
+load("//core/tests:direct_sources.bzl", "dx_direct_sources_test")
 load("//sql:defs.bzl", "sql_library")
-load(":defs_tests.bzl", "dialect_unit_tests", "owns_sql_class_test")
+load(":defs_tests.bzl", "dialect_unit_tests")
 
 sql_library(
     name = "docs",
     srcs = ["fixtures/schema/schema.sql"],
 )
 
-owns_sql_class_test(
+dx_direct_sources_test(
     name = "owns_sql_class_test",
-    size = "small",
+    expected = {"sql": ["schema.sql"]},
     target_under_test = ":docs",
 )
 

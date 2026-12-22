@@ -679,7 +679,7 @@ func androidCheck(t *testing.T, build string, files map[string]string) (*dispatc
 }
 
 func apkBuild(attrs string) string {
-	return "android_rust_apk(\n    name = \"adopt_apk\",\n" + attrs + "    deps = [\":native\"],\n)\n"
+	return "android_apk(\n    name = \"adopt_apk\",\n" + attrs + "    deps = [\":native\"],\n)\n"
 }
 
 func wantAndroidErrors(t *testing.T, l *dispatchLang, want ...string) {
@@ -695,7 +695,7 @@ func wantAndroidErrors(t *testing.T, l *dispatchLang, want ...string) {
 }
 
 func TestAndroidCustomManifestMatches(t *testing.T) {
-	l, _ := androidCheck(t, apkBuild("    api_level = 33,\n    app_id = \"org.example.adoptandroid\",\n    manifest = \"src/main/AndroidManifest.xml\",\n"),
+	l, _ := androidCheck(t, apkBuild("    min_os = {\"android\": \"33\"},\n    app_id = \"org.example.adoptandroid\",\n    manifest = \"src/main/AndroidManifest.xml\",\n"),
 		map[string]string{"src/main/AndroidManifest.xml": androidTestManifest})
 	wantAndroidErrors(t, l)
 }
@@ -712,10 +712,10 @@ func TestAndroidCustomPackageWins(t *testing.T) {
 	wantAndroidErrors(t, l)
 }
 
-func TestAndroidApiLevelMismatchFails(t *testing.T) {
-	l, _ := androidCheck(t, apkBuild("    api_level = 31,\n    app_id = \"org.example.adoptandroid\",\n    manifest = \"AndroidManifest.xml\",\n"),
+func TestAndroidMinOSMismatchFails(t *testing.T) {
+	l, _ := androidCheck(t, apkBuild("    min_os = {\"android\": \"31\"},\n    app_id = \"org.example.adoptandroid\",\n    manifest = \"AndroidManifest.xml\",\n"),
 		map[string]string{"AndroidManifest.xml": androidTestManifest})
-	wantAndroidErrors(t, l, "declares minSdkVersion 33, but api_level is 31")
+	wantAndroidErrors(t, l, "declares minSdkVersion 33, but min_os is 31")
 }
 
 func TestAndroidMalformedManifestFails(t *testing.T) {
@@ -733,7 +733,7 @@ func TestAndroidGeneratedManifestSkipped(t *testing.T) {
 }
 
 func TestAndroidSelectSkipped(t *testing.T) {
-	l, _ := androidCheck(t, apkBuild("    app_id = select({\"//conditions:default\": \"org.example.other\"}),\n    api_level = select({\"//conditions:default\": 31}),\n    manifest = \"AndroidManifest.xml\",\n"),
+	l, _ := androidCheck(t, apkBuild("    app_id = select({\"//conditions:default\": \"org.example.other\"}),\n    min_os = select({\"//conditions:default\": {\"android\": \"31\"}}),\n    manifest = \"AndroidManifest.xml\",\n"),
 		map[string]string{"AndroidManifest.xml": androidTestManifest})
 	wantAndroidErrors(t, l)
 	l, _ = androidCheck(t, apkBuild("    app_id = \"org.example.other\",\n    manifest = select({\"//conditions:default\": \"AndroidManifest.xml\"}),\n"),

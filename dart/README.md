@@ -101,7 +101,7 @@ reports `COMPILE_TIME_ERROR` and `SYNTACTIC_ERROR` diagnostics. Lint reports
 
 To configure the analyzer and formatter, edit `analysis_options.yaml` at the
 workspace root; `dx generate` binds it to every Dart target. Start it with
-`include: .dx/config/dart/base.yaml` to keep the shipped config. Without the
+`dx config override dart`, which copies the shipped config there. Without the
 file, the shipped config applies.
 
 An `include: package:...` needs that package in Bazel. Wrap that config in a
@@ -123,7 +123,7 @@ include it cannot load or an unknown lint is an error.
 
 ### Shipped config
 
-`dx generate` writes the shipped config to `.dx/config/dart/base.yaml`. It
+`dx generate` writes the shipped config to `.dx/local/config/dart/base.yaml`. It
 uses the analyzer's own lint names.
 
 | Language modes | Lints |
@@ -178,6 +178,29 @@ the toolchains: the build fails instead of using the default SDK.
 
 Dart builds on Linux x86_64 and arm64, macOS arm64 and Windows x86_64 and
 arm64.
+
+### Web
+
+To compile a program for the browser or Node, set `platforms`:
+
+```python
+load("@rules_dx//dart:defs.bzl", "dart_binary")
+
+dart_binary(
+    name = "app_js",
+    main = "main.dart",
+    platforms = ["web"],
+)
+
+dart_binary(
+    name = "app_wasm",
+    main = "main.dart",
+    platforms = ["web_wasm32"],
+)
+```
+
+`web` builds JavaScript and `web_wasm32` builds WebAssembly. Write one
+`dart_binary` for each.
 
 ### Cross-compiling
 

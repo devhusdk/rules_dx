@@ -88,7 +88,7 @@ jobs:
       - name: Wait for the Bazel server to finish writing the profiles
         if: ${{ always() && steps.setup.outcome == 'success' }}
         timeout-minutes: 2
-        run: bazel shutdown
+        run: bazel version
       - name: Collect the Bazel server logs when dx check failed
         if: ${{ failure() && steps.setup.outcome == 'success' }}
         run: bash tools/ci/check_job/server_logs.sh
@@ -130,8 +130,4 @@ jobs:
           path: .dx
       - name: Print disk at the end of the job
         if: ${{ always() }}
-        run: |
-          df -h
-          if [ "$RUNNER_OS" = Linux ]; then
-            sudo du -xsh /var/tmp/dx-nested /home/runner/.cache /home/runner/work /mnt/dx 2>/dev/null || true
-          fi
+        run: df -h

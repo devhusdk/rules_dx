@@ -1,6 +1,7 @@
 """Analysis tests for protos outside the package of the generating rule."""
 
 load("//core:failure_test.bzl", "failure_test")
+load("//csharp:proto.bzl", "csharp_proto_library")
 load("//python:grpc.bzl", "python_grpc_library")
 load("//typescript/tests:proto_srcs.bzl", "ts_proto_srcs")
 
@@ -19,6 +20,14 @@ def proto_package_tests(name):
         tags = ["manual"],
         testonly = True,
     )
-    failure_test(name = name + "_py_test", target = ":" + name + "_py_srcs", expected_failure_substring = "must be in the package")
-    failure_test(name = name + "_ts_test", target = ":" + name + "_ts_srcs", expected_failure_substring = "must be in the package")
-    native.test_suite(name = name, tests = [":" + name + "_py_test", ":" + name + "_ts_test"])
+    csharp_proto_library(
+        name = name + "_cs",
+        proto = "//typescript/tests/fixtures/proto:user_proto",
+        tags = ["manual"],
+        testonly = True,
+    )
+    tests = []
+    for lang in ["cs", "py", "ts"]:
+        failure_test(name = name + "_" + lang + "_test", target = ":" + name + "_" + lang + "_srcs", expected_failure_substring = "must be in the package")
+        tests.append(":" + name + "_" + lang + "_test")
+    native.test_suite(name = name, tests = tests)

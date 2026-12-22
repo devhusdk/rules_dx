@@ -7,7 +7,6 @@ use dx_path::host::Os;
 pub enum Tool {
     AndroidOps,
     ApiSpecPreflight,
-    AppimageFile,
     AppimagePacker,
     AppleOps,
     ApplePostAction,
@@ -100,7 +99,6 @@ const TOOLS: Table = &[
     ("conda-ocaml-mkexe", Tool::OcamlCcDriver, ALL),
     ("conda-ocaml-ranlib", Tool::OcamlCcDriver, ALL),
     ("dx-ocaml-compile", Tool::OcamlCcDriver, ALL),
-    ("file", Tool::AppimageFile, UNIX),
     ("msvc_lib", Tool::MsvcLib, ALL),
     ("ghc", Tool::GhcMusl, ALL),
     ("ghc-iserv", Tool::GhcMusl, ALL),
@@ -139,7 +137,7 @@ const SUBCOMMANDS: Table = &[
     ("zig_extract", Tool::ZigExtract, ALL),
     ("android_ops", Tool::AndroidOps, ALL),
     ("apple_ops", Tool::AppleOps, UNIX),
-    ("appimage_packer", Tool::AppimagePacker, UNIX),
+    ("appimage_packer", Tool::AppimagePacker, ALL),
     ("qt_rust_bridge", Tool::QtRustBridge, ALL),
     ("beam_extract", Tool::BeamExtract, ALL),
     ("cc_extract", Tool::CcExtract, ALL),
@@ -252,24 +250,15 @@ mod tests {
     }
 
     #[test]
-    fn appimage_and_apple_tools_are_unix_only() {
+    fn only_the_apple_tool_is_unix_only() {
         for (name, tool, oses) in TOOLS.iter().chain(SUBCOMMANDS) {
-            let unix_only = matches!(
-                tool,
-                Tool::AppimageFile | Tool::AppimagePacker | Tool::AppleOps
-            );
-            assert_eq!(*oses == UNIX, unix_only, "{name}");
+            assert_eq!(*oses == UNIX, *tool == Tool::AppleOps, "{name}");
             assert!(*oses == UNIX || *oses == ALL, "{name}");
         }
         for os in ALL {
-            let expected = UNIX.contains(os);
-            assert_eq!(
-                tool_for(*os, OsStr::new("work/path/file")).is_some(),
-                expected
-            );
             assert_eq!(
                 subcommand_for(*os, OsStr::new("apple_ops")).is_some(),
-                expected
+                UNIX.contains(os)
             );
         }
     }

@@ -22,29 +22,26 @@ __global__ void __launch_bounds__(kBlock)
 }
 
 // Copies x and y to the device, runs `compute` on them and copies y back.
+// `compute` returns whether it succeeded.
 template <typename Compute>
 int RunOnDevice(int n, const float *x_values, float *y_values,
                 Compute compute) {
   const size_t bytes = static_cast<size_t>(n) * sizeof(float);
   float *device_x = nullptr;
   float *device_y = nullptr;
-  if (cudaMalloc(&device_x, bytes) != cudaSuccess) {
-    return 1;
-  }
-  if (cudaMalloc(&device_y, bytes) != cudaSuccess) {
-    cudaFree(device_x);
-    return 1;
-  }
-  cudaMemcpy(device_x, x_values, bytes, cudaMemcpyHostToDevice);
-  cudaMemcpy(device_y, y_values, bytes, cudaMemcpyHostToDevice);
-  int failed = compute(device_x, device_y);
-  if (cudaDeviceSynchronize() != cudaSuccess) {
-    failed = 1;
-  }
-  cudaMemcpy(y_values, device_y, bytes, cudaMemcpyDeviceToHost);
-  cudaFree(device_x);
-  cudaFree(device_y);
-  return failed;
+  const bool copied = cudaMalloc(&device_x, bytes) == cudaSuccess &&
+                      cudaMalloc(&device_y, bytes) == cudaSuccess &&
+                      cudaMemcpy(device_x, x_values, bytes,
+                                 cudaMemcpyHostToDevice) == cudaSuccess &&
+                      cudaMemcpy(device_y, y_values, bytes,
+                                 cudaMemcpyHostToDevice) == cudaSuccess;
+  const bool computed = copied && compute(device_x, device_y) &&
+                        cudaDeviceSynchronize() == cudaSuccess &&
+                        cudaMemcpy(y_values, device_y, bytes,
+                                   cudaMemcpyDeviceToHost) == cudaSuccess;
+  const bool freed_x = cudaFree(device_x) == cudaSuccess;
+  const bool freed_y = cudaFree(device_y) == cudaSuccess;
+  return computed && freed_x && freed_y ? 0 : 1;
 }
 
 } // namespace
@@ -63,12 +60,12 @@ extern "C" int dx_cublas_saxpy_gpu(int n, const float *x_values,
       n, x_values, y_values, [&](float *device_x, float *device_y) {
         cublasHandle_t handle = nullptr;
         if (cublasCreate(&handle) != CUBLAS_STATUS_SUCCESS) {
-          return 1;
+          return false;
         }
-        const int failed = cublasSaxpy(handle, n, &alpha, device_x, 1, device_y,
-                                       1) != CUBLAS_STATUS_SUCCESS;
-        cublasDestroy(handle);
-        return failed;
+        const bool computed = cublasSaxpy(handle, n, &alpha, device_x, 1,
+                                          device_y, 1) == CUBLAS_STATUS_SUCCESS;
+        const bool destroyed = cublasDestroy(handle) == CUBLAS_STATUS_SUCCESS;
+        return computed && destroyed;
       });
 }
 
@@ -76,9 +73,9 @@ extern "C" int dx_cublas_kernel_gpu(int n, const float *x_values,
                                     float *y_values, float alpha) {
   return RunOnDevice(
       n, x_values, y_values, [&](float *device_x, float *device_y) {
-        dx_cublas_kernel<<<(n + kBlock - 1) / kBlock, kBlock, 0, nullptr>>>(
-            n, device_x, device_y, alpha);
-        return 0;
+        dx_cublas_kernel<<<static_cast<unsigned int>((n + kBlock - 1) / kBlock),
+                           kBlock, 0, nullptr>>>(n, device_x, device_y, alpha);
+        return true;
       });
 }
 

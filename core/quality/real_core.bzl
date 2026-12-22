@@ -68,7 +68,7 @@ def real_skip_notes(tools, reasons, messages = {}):
     """Returns one skip note per unavailable tool: its stub's message, or the unsupported reason when known."""
     notes = []
     for tool in tools:
-        if messages.get(tool):
+        if tool in messages:
             notes.append(tool + ": skipped, " + messages[tool])
             continue
         note = tool + ": skipped, no pinned artifact for this execution platform"
@@ -109,8 +109,6 @@ def _real_tool_launch(cfg, target, ctx, stage_tools, delegated, has_toolchain, w
             binaries[tool] = quality_tool_single_file(getattr(ctx.attr, "_" + tool), flag)
             extra[tool] = tool_target[DefaultInfo].default_runfiles.files
         elif kind == "executable":
-            if DxUnavailableToolInfo in tool_target:
-                fail(what + ": " + tool + " is unavailable on this execution platform")
             binaries[tool] = quality_tool_executable(getattr(ctx.attr, "_" + tool), flag).executable
             if spec.get("extra") == "files":
                 extra[tool] = tool_target[DefaultInfo].files

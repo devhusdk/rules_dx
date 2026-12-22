@@ -123,6 +123,10 @@ alias(
 
 dx_unavailable_tool(
     name = "pypi_attestations_unsupported",
+    reasons = {
+        "macos_x86_64": "cryptography, which pypi-attestations needs, ships no Intel macOS wheel",
+        "windows_arm64": "cryptography, which pypi-attestations needs, ships no Windows arm64 wheel",
+    },
     tool = "pypi_attestations",
 )
 

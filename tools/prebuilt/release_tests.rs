@@ -1,7 +1,7 @@
 use super::{
-    Asset, Built, GitHub, Pin, Pins, Release, Releases, built, built_for, checked,
-    created_for_pull, distdir, parse_pins, parse_registry, pin_texts, prune, publish, push,
-    release_name, render_pins, upload, verify,
+    Asset, Built, GitHub, Pin, Pins, Release, Releases, built, built_for, checked, distdir,
+    parse_pins, parse_registry, pin_texts, prune, publish, push, release_name, render_pins, upload,
+    verify,
 };
 use dx_test_scratch::{tempdir, write_file};
 use std::collections::BTreeMap;
@@ -326,8 +326,7 @@ fn upload_creates_a_missing_release_and_fills_one_that_lacks_assets() {
             ],
         ),
     ));
-    let pins =
-        upload(&mut gh, &built, &Pins::new(), &built_for("pull request #7")).expect("upload");
+    let pins = upload(&mut gh, &built, &Pins::new(), &built_for("topic")).expect("upload");
     assert_eq!(pins, built.pins);
     assert_eq!(
         gh.calls,
@@ -335,7 +334,7 @@ fn upload_creates_a_missing_release_and_fills_one_that_lacks_assets() {
             "releases".to_owned(),
             format!(
                 "create {deadnix} [{}] dx-deadnix-linux-x86_64 dx-deadnix-linux-x86_64.SOURCE dx-deadnix-linux-x86_64.source.tar.gz dx-deadnix-linux-x86_64.licenses.tar.gz dx-deadnix-macos-arm64 dx-deadnix-macos-arm64.SOURCE dx-deadnix-macos-arm64.source.tar.gz dx-deadnix-macos-arm64.licenses.tar.gz",
-                built_for("pull request #7")
+                built_for("topic")
             ),
             format!(
                 "upload {maven} dx-maven-resolver-any.jar.source.tar.gz dx-maven-resolver-any.jar.licenses.tar.gz"
@@ -422,14 +421,14 @@ fn distdir_downloads_the_pinned_binaries_of_drafts_only() {
 }
 
 #[test]
-fn prune_deletes_the_drafts_of_the_closed_pull_request_that_no_open_branch_pins() {
+fn prune_deletes_the_drafts_of_the_closed_branch_that_no_open_branch_pins() {
     let mut gh = Fake::default();
-    let mine = built_for("pull request #7");
+    let mine = built_for("topic");
     for (tag, draft, body) in [
         ("prebuilt-a-1", true, mine.as_str()),
         ("prebuilt-a-2", true, mine.as_str()),
         ("prebuilt-a-3", false, mine.as_str()),
-        ("prebuilt-a-4", true, &built_for("pull request #8")),
+        ("prebuilt-a-4", true, &built_for("topic-2")),
         ("prebuilt-a-5", true, &built_for("main")),
     ] {
         drop(
@@ -441,10 +440,10 @@ fn prune_deletes_the_drafts_of_the_closed_pull_request_that_no_open_branch_pins(
         render_pins(&[("a".to_owned(), pin("prebuilt-a-2", &[]))].into()),
         "{}".to_owned(),
     ];
-    assert_eq!(prune(&mut gh, 7).expect("prune"), ["prebuilt-a-1"]);
+    assert_eq!(prune(&mut gh, &mine).expect("prune"), ["prebuilt-a-1"]);
     assert_eq!(gh.calls, ["releases", "delete prebuilt-a-1"]);
     gh.open = vec!["[]".to_owned()];
-    drop(prune(&mut gh, 7).expect_err("a pins file that is not an object"));
+    drop(prune(&mut gh, &mine).expect_err("a pins file that is not an object"));
 }
 
 #[test]
@@ -454,13 +453,6 @@ fn a_ref_without_a_pins_file_pins_nothing() {
         Ok(vec!["{}\n".to_owned()])
     );
     drop(pin_texts(r#"{"pins0": {}}"#).expect_err("a ref without its text"));
-}
-
-#[test]
-fn notes_name_the_pull_request_they_were_built_for() {
-    assert_eq!(created_for_pull(&built_for("pull request #42")), Some(42));
-    assert_eq!(created_for_pull(&built_for("main")), None);
-    assert_eq!(created_for_pull("pull request #42"), None);
 }
 
 #[test]
@@ -518,7 +510,7 @@ fn git(dir: &Path, args: &[&str]) -> String {
 }
 
 #[test]
-fn push_commits_changed_pins_to_the_branch_and_nothing_otherwise() {
+fn push_commits_changed_pins_on_top_of_the_moved_branch_and_nothing_otherwise() {
     let scratch = tempdir("release-push");
     let origin = scratch.path().join("origin.git");
     let work = scratch.path().join("work");
@@ -529,24 +521,24 @@ fn push_commits_changed_pins_to_the_branch_and_nothing_otherwise() {
     ));
     drop(git(&work, &["init", "--quiet"]));
     write_file(&work, super::PINS, "{}\n");
-    drop(git(&work, &["add", "."]));
-    drop(git(
-        &work,
-        &[
-            "-c",
-            "user.name=t",
-            "-c",
-            "user.email=t@t",
-            "commit",
-            "--quiet",
-            "-m",
-            "base",
-        ],
-    ));
     drop(git(
         &work,
         &["remote", "add", "origin", &origin.display().to_string()],
     ));
+    let commit = |subject: &str| {
+        drop(git(&work, &["add", "."]));
+        let identity = ["-c", "user.name=t", "-c", "user.email=t@t"];
+        let args = ["commit", "--quiet", "-m", subject];
+        drop(git(&work, &[&identity[..], &args].concat()));
+    };
+    commit("base");
+    write_file(&work, "later.txt", "later\n");
+    commit("later");
+    drop(git(
+        &work,
+        &["push", "--quiet", "origin", "HEAD:refs/heads/topic"],
+    ));
+    drop(git(&work, &["checkout", "--quiet", "--detach", "HEAD~1"]));
     let unchanged = push(&work, "topic");
     write_file(&work, super::PINS, "{\"a\": {}}\n");
     let changed = push(&work, "topic");
@@ -554,6 +546,9 @@ fn push_commits_changed_pins_to_the_branch_and_nothing_otherwise() {
     assert_eq!(changed, Ok(true));
     let pushed = git(&origin, &["show", &format!("topic:{}", super::PINS)]);
     assert_eq!(pushed, "{\"a\": {}}\n");
-    let subject = git(&origin, &["log", "-1", "--format=%s", "topic"]);
-    assert_eq!(subject.trim(), super::COMMIT_MESSAGE);
+    let subjects = git(&origin, &["log", "--format=%s", "topic"]);
+    assert_eq!(
+        subjects.lines().collect::<Vec<_>>(),
+        [super::COMMIT_MESSAGE, "later", "base"]
+    );
 }

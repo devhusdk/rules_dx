@@ -19,16 +19,21 @@ const SIDECARS: [&str; 3] = [".SOURCE", ".source.tar.gz", ".licenses.tar.gz"];
 const BUILT_FOR: &str =
     "Prebuilt tool binaries with their sources and licence texts, first built for ";
 
-const PULL_REQUEST: &str = "pull request #";
-
 const COMMIT_MESSAGE: &str = "prebuilt: pin the tool releases this commit builds";
+
+const COMMITTER: [&str; 4] = [
+    "-c",
+    "user.name=github-actions[bot]",
+    "-c",
+    "user.email=41898282+github-actions[bot]@users.noreply.github.com",
+];
 
 const TIMEOUT: Duration = Duration::from_mins(30);
 
 const USAGE: &str = "usage: release upload --assets DIR --repo OWNER/NAME --built-for SOURCE [--push BRANCH] [--publish SHA]
        release publish --repo OWNER/NAME --target SHA
        release distdir --repo OWNER/NAME --dir DIR --rc FILE
-       release prune --repo OWNER/NAME --pr NUMBER
+       release prune --repo OWNER/NAME --built-for SOURCE
        release verify --assets DIR --manifest FILE";
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -303,14 +308,6 @@ fn built_for(source: &str) -> String {
     format!("{BUILT_FOR}{source}.")
 }
 
-fn created_for_pull(body: &str) -> Option<u64> {
-    body.strip_prefix(BUILT_FOR)?
-        .strip_prefix(PULL_REQUEST)?
-        .strip_suffix('.')?
-        .parse()
-        .ok()
-}
-
 fn file_name(path: &Path) -> String {
     path.file_name()
         .map(|name| name.to_string_lossy().into_owned())
@@ -398,17 +395,14 @@ fn distdir(
     Ok(downloaded)
 }
 
-fn prune(gh: &mut dyn GitHub, pull: u64) -> Result<Vec<String>, String> {
+fn prune(gh: &mut dyn GitHub, notes: &str) -> Result<Vec<String>, String> {
     let mut referenced = BTreeSet::new();
     for text in gh.open_pins()? {
         referenced.extend(parse_pins(&text)?.into_values().map(|pin| pin.release));
     }
     let mut deleted = Vec::new();
     for (tag, release) in gh.releases()? {
-        if release.draft
-            && created_for_pull(&release.body) == Some(pull)
-            && !referenced.contains(&tag)
-        {
+        if release.draft && release.body == notes && !referenced.contains(&tag) {
             gh.delete(&tag)?;
             deleted.push(tag);
         }
@@ -437,21 +431,19 @@ fn push(dir: &Path, branch: &str) -> Result<bool, String> {
     if unchanged {
         return Ok(false);
     }
-    let _committed = checked(git(
+    let commit = ["commit", "--quiet", "--message", COMMIT_MESSAGE, "--", PINS];
+    let _committed = checked(git(dir, &[&COMMITTER[..], &commit].concat()))?;
+    let _fetched = checked(git(
         dir,
         &[
-            "-c",
-            "user.name=github-actions[bot]",
-            "-c",
-            "user.email=41898282+github-actions[bot]@users.noreply.github.com",
-            "commit",
+            "fetch",
             "--quiet",
-            "--message",
-            COMMIT_MESSAGE,
-            "--",
-            PINS,
+            "origin",
+            &format!("refs/heads/{branch}"),
         ],
     ))?;
+    let rebase = ["rebase", "--quiet", "--onto", "FETCH_HEAD", "HEAD~1"];
+    let _rebased = checked(git(dir, &[&COMMITTER[..], &rebase].concat()))?;
     let _pushed = checked(git(
         dir,
         &[
@@ -719,12 +711,10 @@ fn run(args: &[String]) -> Result<String, String> {
             Ok(format!("downloaded the drafts: {}", downloaded.join(" ")))
         }
         "prune" => {
-            let pull = required(&options, "pr")?
-                .parse()
-                .map_err(|err| format!("--pr: {err}"))?;
+            let notes = built_for(required(&options, "built-for")?);
             Ok(format!(
                 "deleted: {}",
-                prune(&mut github()?, pull)?.join(" ")
+                prune(&mut github()?, &notes)?.join(" ")
             ))
         }
         "verify" => {

@@ -61,14 +61,14 @@ Each tool and host takes the first rule that applies.
 
 ## Prebuilt releases
 
-`.github/workflows/prebuilt.yml` builds the recipes, uploads their assets and pins them. `//tools/prebuilt:release` does each step.
+`.github/workflows/prebuilt.yml` builds the recipes, uploads their assets and pins them. `//tools/prebuilt:release` does each step. Only a dispatch builds: dispatch it on `main` to pin what `main` builds, or on a branch to pin there first.
 
 - The `build` job runs on every CI host. It tests `//tools/prebuilt:recipes_reproducible` and `recipe_tests`, then stages the host's assets with `//tools/prebuilt:stage`.
-- The `upload` job gathers every host's assets and refuses them when a tool lacks an asset or its `.SOURCE` has an `unlicensed` line. If a tool's sha256s match its pins, it makes no GitHub call. Otherwise it uploads the tool's assets to a draft release named `prebuilt-<tool>-<digest>`, from the sha256 of each asset. The draft is reused if it already exists. The job then pushes the new pins to the branch it built, with the update App token, so the push starts CI.
-- A pull request from a fork cannot upload, and the job fails. The job also fails when the update App is not configured.
+- The `upload` job gathers every host's assets and refuses them when a tool lacks an asset or its `.SOURCE` has an `unlicensed` line. If a tool's sha256s match its pins, it makes no GitHub call. Otherwise it uploads the tool's assets to a draft release named `prebuilt-<tool>-<digest>`, from the sha256 of each asset. The draft is reused if it already exists. The job then pushes the new pins on top of the branch it built, which may have moved since, with the update App token, so the push starts CI.
+- The `upload` job fails when the update App is not configured.
 - A draft is not served at its download URL. So `setup-check` downloads each pinned draft into a directory, with a token that has `contents: write`, and every later Bazel command reads it as `--distdir`. That way a pull request tests the bytes it uploaded.
-- A push to `main` publishes the drafts that `main` pins under the same tag, so the pinned URLs become valid. As a backstop, `upload` runs on `main` too and pushes a pin fix there.
-- Closing a pull request deletes the drafts created for it, unless `main` or another open pull request pins them.
+- A push to `main` that changes the pins publishes the drafts that `main` pins under the same tag, so the pinned URLs become valid. A dispatch on `main` pushes the pins and publishes them itself.
+- Closing a pull request that changes the pins deletes the drafts created for its branch, unless `main` or another open pull request pins them.
 - A version release rebuilds the pinned tools from scratch: the `prebuilt` job of `release.yml` runs `tools/prebuilt/build.sh` on every host with a fresh output base and no remote cache.
 - The `prebuilt-verify` job gathers every host's assets and runs `release verify`. It fails when an asset is not built, or when a tool's rebuilt sha256 differs from its pin in `cli/prebuilt/prebuilt.json`, naming the tool and both sha256s. Otherwise it writes `dx-prebuilt-sha256sums.txt`, the sha256 of each pinned binary.
 - The `attest` job signs `dx-prebuilt-sha256sums.txt` with the release's other manifests, so `gh attestation verify` accepts each prebuilt binary the release pins, though the release does not ship it. `fill_pins` verifies only the version release's own assets.

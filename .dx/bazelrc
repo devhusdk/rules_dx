@@ -66,12 +66,6 @@ coverage --instrument_test_targets
 # On Linux, make the host the rules_dx platform of this host, so host and per-platform builds of a target share one configuration.
 common:linux --host_platform=@rules_dx//tools/platforms:host_platform
 
-# On Linux, keep clang quiet about compile flags it ignores at link time.
-build:linux --linkopt=-Wno-unused-command-line-argument
-
-# On Linux, keep it quiet for host tools too.
-build:linux --host_linkopt=-Wno-unused-command-line-argument
-
 # On Linux, sandboxed actions have no network unless tagged requires-network.
 build:linux --sandbox_default_allow_network=false
 

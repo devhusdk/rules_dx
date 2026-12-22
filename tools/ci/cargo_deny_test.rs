@@ -236,9 +236,14 @@ mod tests {
             .filter_map(|graph| graph.get("Krate"))
             .map(|krate| format!("{}@{}", text(krate, "name"), text(krate, "version")))
             .collect();
+        let code = fields["code"].as_str().unwrap_or_default();
+        let advice = if code == "duplicate" {
+            "; update the parent or add a skip in tools/ci/deny.toml"
+        } else {
+            ""
+        };
         Some(format!(
-            "{severity}[{}]: {} {crates:?}",
-            fields["code"].as_str().unwrap_or_default(),
+            "{severity}[{code}]: {} {crates:?}{advice}",
             fields["message"].as_str().unwrap_or_default()
         ))
     }

@@ -8,7 +8,6 @@ lock_tool(
     name = "ocaml_lock",
     all_crate_deps = all_crate_deps,
     rustc_env = {"OPAM_REPOSITORY_COMMIT": OPAM_REPOSITORY_COMMIT},
-    test_compatible_with = ["@platforms//os:linux"],
     test_files = {
         "FMT_LITE": "testdata/fmt-lite.txt",
         "GOLDEN": "testdata/golden.lock.json",

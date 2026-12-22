@@ -54,6 +54,13 @@ ruby_test(
     deps = [":hello_lib"],
 )
 
+ruby_test(
+    name = "strict_warnings_test",
+    size = "small",
+    srcs = ["strict_warnings_test.rb"],
+    main = "strict_warnings_test.rb",
+)
+
 instrumented_files_test(
     name = "hello_lib_instrumented_files_test",
     size = "small",

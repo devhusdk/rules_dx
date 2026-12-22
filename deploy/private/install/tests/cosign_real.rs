@@ -2,6 +2,7 @@
 mod tests {
     use core::fmt::Write as _;
     use dx_deploy_tools::Env;
+    use dx_deploy_tools::signing::{CosignPin, check_pin};
     use dx_testing::CommandExt as _;
     use dx_testing::env_file;
     use dx_testing::exit_codes::stderr;
@@ -79,16 +80,10 @@ mod tests {
     }
 
     #[test]
-    fn pinned_cosign_reports_the_pinned_git_version() {
-        let want = env::var("DX_COSIGN_VERSION").expect("DX_COSIGN_VERSION");
-        let output = run(&[cosign(), "version".to_owned()]);
-        let text = format!(
-            "{}{}",
-            String::from_utf8_lossy(&output.stdout),
-            stderr(&output)
-        );
-        assert!(output.status.success(), "{text}");
-        assert!(dx_release_tools::signing_version_ok(&text, &want), "{text}");
+    fn pinned_cosign_passes_the_check_before_signing() {
+        let version = env::var("DX_COSIGN_VERSION").expect("DX_COSIGN_VERSION");
+        let sha256 = env::var("DX_COSIGN_SHA256").expect("DX_COSIGN_SHA256");
+        check_pin(&CosignPin::new(&cosign(), &version, &sha256)).expect("pinned cosign");
     }
 
     #[test]

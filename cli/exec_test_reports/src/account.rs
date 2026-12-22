@@ -1,10 +1,11 @@
 use super::{
-    ActionCounts, ArtifactReader, BTreeMap, CODE_TESTS_FILTERED, Invocation, JunitCase,
-    JunitMessage, NoticeEvent, OutputLocations, OutputMode, Path, PlannedReport, QueryRunner,
-    ReportError, TestCase, TestEvents, TestOutcome, TestResultFile, TestResultRecord, WorkflowVerb,
-    Write, emit_built, notice_event, parse_test_xml, test_result_record,
+    ActionCounts, ArtifactReader, BTreeMap, Invocation, JunitCase, JunitMessage, NoticeEvent,
+    OutputLocations, OutputMode, Path, PlannedReport, QueryRunner, ReportError, TestCase,
+    TestEvents, TestOutcome, TestResultFile, TestResultRecord, WorkflowVerb, Write, emit_built,
+    notice_event, parse_test_xml, test_result_record,
 };
 use core::fmt::Write as _;
+use dx_error::notice::NoticeCode;
 use dx_source_stamp::par_map;
 use std::fs::File;
 use std::io;
@@ -542,7 +543,7 @@ pub(super) fn filtered_notice(
         OutputMode::Json => {
             emit_built(
                 out,
-                notice_event(&NoticeEvent::info(CODE_TESTS_FILTERED, message)),
+                notice_event(&NoticeEvent::info(NoticeCode::TestsFiltered, message)),
             )?;
         }
         OutputMode::Text { quiet: _quiet } => {

@@ -1,12 +1,12 @@
 """Dart real quality aspects."""
 
-load("//core/quality:dart_context.bzl", "DART_ANALYZE", "DART_FORMAT", "dart_external_root", "dart_merge_packages", "dart_package_entries", "dart_pubspec_stubs")
+load("//core/quality:dart_context.bzl", "DART_ANALYZE", "DART_FORMAT", "dart_config_packages", "dart_external_root", "dart_merge_packages", "dart_package_entry", "dart_pubspec_stubs")
 load("//core/quality:family_hooks.bzl", "stage")
 load("//core/quality:real_core.bzl", "real_config", "real_config_flag", "real_config_targets", "real_context", "real_make_aspect", "real_member", "real_resolve_list", "real_search_list", "real_target_tool")
 load("//dart/private:dart_config.bzl", "DartConfigInfo")
 load("//dart/private:providers.bzl", "DartAnalyzableInfo", "DartInfo", "DartSummaryAnalyzerInfo")
 
-visibility(["//core/quality/testdata", "//flutter/tests/conformance", "//tools/testing/conformance", "@dx_quality//..."])
+visibility(["//core/quality/testdata", "//dart/tests", "//flutter/tests/conformance", "//tools/testing/conformance", "@dx_quality//..."])
 
 TOOLS = {
     "dart": {
@@ -59,6 +59,19 @@ def _dart_info(target, what):
         return target[DartInfo]
     fail(what + ": dart needs a dart_library, dart_binary or dart_test target")
 
+def _lines(ctx):
+    args = ctx.actions.args()
+    args.set_param_file_format("multiline")
+    return args
+
+def _write_pubspec_stub(ctx, output, stub):
+    """Writes a stub pubspec that depends on every other package; its own name is commented out, because pub forbids a dependency on itself, so all stubs share one depset of names."""
+    lines = _lines(ctx)
+    lines.add(stub.header)
+    if stub.own_name_first != None:
+        lines.add_joined(stub.own_name_first, join_with = "\n", format_each = "  %s: any", format_joined = "dependencies:\n#%s")
+    ctx.actions.write(output, lines)
+
 def _dart_context(target, ctx, what, capability, config_packages = []):
     """Writes the package config that gives each Dart file the language version Dart itself would use, and returns it with the packages it lists."""
     info = _dart_info(target, what)
@@ -67,15 +80,17 @@ def _dart_context(target, ctx, what, capability, config_packages = []):
     if mode == DART_ANALYZE:
         packages = dart_merge_packages(packages, config_packages)
     config = ctx.actions.declare_file(target.label.name + "-dart-package-config-" + capability + ".json")
-    ctx.actions.write(output = config, content = json.encode({"configVersion": 2, "packages": dart_package_entries(packages, mode)}))
+    entries = _lines(ctx)
+    entries.add_joined(dart_config_packages(packages, mode), join_with = ",", map_each = dart_package_entry, format_joined = '{"configVersion":2,"packages":[%s]}', omit_if_empty = False)
+    ctx.actions.write(config, entries)
     options = ctx.actions.declare_file(target.label.name + "-dart-analysis-options-" + capability + ".yaml")
     ctx.actions.write(output = options, content = "")
     stubs = []
     if mode == DART_ANALYZE:
-        for index, (path, content) in enumerate(dart_pubspec_stubs(packages)):
-            stub = ctx.actions.declare_file("%s-dart-pubspec-%s-%d.yaml" % (target.label.name, capability, index))
-            ctx.actions.write(output = stub, content = content)
-            stubs.append((path, stub))
+        for index, stub in enumerate(dart_pubspec_stubs(packages)):
+            output = ctx.actions.declare_file("%s-dart-pubspec-%s-%d.yaml" % (target.label.name, capability, index))
+            _write_pubspec_stub(ctx, output, stub)
+            stubs.append((stub.path, output))
     return (packages, config, options, stubs)
 
 def _dart_ws_path(f):
@@ -137,11 +152,9 @@ def _dart_hook(target, ctx, _resolved, capability, what, _shared):
             resolve_lists.append(real_resolve_list(depset([f for f in dart_info.srcs if not f.short_path.startswith("../")]), map_each = _dart_src_line))
             embedders = []
             fetched = ctx.actions.declare_file(target.label.name + "-dart-fetched-packages-" + capability + ".txt")
-            ctx.actions.write(output = fetched, content = "".join(sorted({
-                pkg.package_name + "\n": True
-                for pkg in packages
-                if getattr(pkg, "fetched_identity", None) != None
-            }.keys())))
+            fetched_names = _lines(ctx)
+            fetched_names.add_all(sorted({pkg.package_name: True for pkg in packages if getattr(pkg, "fetched_identity", None) != None}))
+            ctx.actions.write(fetched, fetched_names)
             reserved.append((_DART_FETCHED_PACKAGES_REL, "the fetched package list collides with the staged source " + _DART_FETCHED_PACKAGES_REL))
             search_lists.append(real_search_list(summaries.files, _exec_path))
             run_tools.append((_SUMMARY_ANALYZER, summaries.tool))

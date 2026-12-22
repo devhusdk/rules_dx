@@ -6,9 +6,7 @@ load("//erlang/private/toolchain:pins.bzl", "CELLS")
 
 visibility(["//elixir/private", "//erlang/private/tools", "//erlang/tests"])
 
-ERLANG_CELLS = lang_cells("erlang")
-
-PLATFORM_SUPPORT = lang_support("erlang", CELLS, ERLANG_CELLS, "//erlang/private/toolchain")
+PLATFORM_SUPPORT = lang_support("erlang", CELLS, lang_cells("erlang"), "//erlang/private/toolchain")
 
 ERLANG_COMPATIBLE_WITH = compatible_with(PLATFORM_SUPPORT)
 

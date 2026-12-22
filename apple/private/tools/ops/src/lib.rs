@@ -16,8 +16,8 @@ pub mod util;
 pub mod xcframework_check;
 pub mod xcode;
 
+use dx_os_sys_core::process::{Presence, own_group, probe};
 use std::env;
-use std::io::Error;
 use std::path::PathBuf;
 use std::process::ExitCode;
 
@@ -134,15 +134,11 @@ pub fn run(args: &[String]) -> u8 {
     }
 }
 
-fn own_group() -> i32 {
-    // SAFETY: getpgrp has no arguments and cannot fail.
-    unsafe { libc::getpgrp() }
-}
-
 fn group_alive(group: i32) -> bool {
-    // SAFETY: kill with signal 0 only checks that the group exists.
-    let rc = unsafe { libc::kill(-group, 0) };
-    rc == 0 || Error::last_os_error().raw_os_error() == Some(libc::EPERM)
+    matches!(
+        probe(group.saturating_neg()),
+        Presence::Reachable | Presence::NotPermitted
+    )
 }
 
 fn create_test_simulator() -> u8 {

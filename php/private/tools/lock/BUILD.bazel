@@ -1,9 +1,9 @@
 load("@dx_crates//php_lock:data.bzl", "all_crate_deps")
 load("//cli/launcher:defs.bzl", "dx_subcommand")
-load("//php/private/quality:corpus.bzl", "php_corpus")
-load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
+load("//cli/launcher:subcommand_binary.bzl", "subcommand_binary")
+load("//core/quality:fixtures.bzl", "real_source_target")
+load("//rust:defs.bzl", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
-load("//tools/testing:subcommand_test.bzl", "subcommand_test")
 
 package(default_visibility = ["//visibility:private"])
 
@@ -12,7 +12,7 @@ rust_library(
     srcs = ["src/resolve.rs"],
     crate_name = "php_lock",
     crate_root = "src/resolve.rs",
-    visibility = ["//cli/cli:__pkg__"],
+    visibility = ["//cli/lock_tools:__pkg__"],
     deps = all_crate_deps(normal = True) + [
         "//cli/archive:dx_archive",
         "//cli/digest:dx_digest",
@@ -22,19 +22,10 @@ rust_library(
     ],
 )
 
-rust_binary(
+subcommand_binary(
     name = "php_lock",
-    srcs = ["src/main.rs"],
-    crate_name = "php_lock",
-    crate_root = "src/main.rs",
-    visibility = ["//visibility:public"],
-    deps = [":php_lock_lib"],
-)
-
-subcommand_test(
-    name = "php_lock_subcommand_test",
-    binary = ":php_lock",
-    subcommand = "php_lock",
+    entry = "php_lock::run_process",
+    lib = ":php_lock_lib",
 )
 
 dx_subcommand(
@@ -76,14 +67,14 @@ rust_test(
     ],
 )
 
-php_corpus(
+real_source_target(
     name = "corpus_starlark",
     starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],
     visibility = ["//tools/ci:__pkg__"],
 )
 
-php_corpus(
+real_source_target(
     name = "corpus_toml",
     tags = ["corpus"],
     toml_srcs = ["Cargo.toml"],

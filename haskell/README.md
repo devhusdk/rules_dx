@@ -52,11 +52,17 @@ with `haskell_cabal_binary`. Haddock is off for these packages.
 
 ## Quality
 
-| Command | Tool | When it runs |
-| --- | --- | --- |
-| `dx format` | `ormolu` 0.9.0.0 | by default |
-| `dx lint` | `hlint` 3.10 | by default |
-| `dx typecheck` | `ghc -fno-code` | when a `haskell` family sets `typecheck = ["ghc"]` |
+Only `typos` checks Haskell by default. Turn on the Haskell tools in
+`dx.toml`:
+
+```toml
+[families.haskell]
+format = ["+ormolu"]
+lint = ["+hlint"]
+typecheck = ["+ghc"]
+```
+
+`ormolu` formats, `hlint` lints and `ghc` typechecks with `ghc -fno-code`.
 
 The [quality commands page](../docs/cli/commands/quality.md) covers the
 flags and family setup.
@@ -82,8 +88,7 @@ The warning set passes `-Weverything` and turns off
 is an error. The build prints the warning, and the `ghc` typecheck reports
 it as a finding.
 
-`dx lint` runs hlint with every hint
-group the pinned hlint ships except `codeworld`, `testing`, `monomorphic`,
+`hlint` runs every hint group the pinned hlint ships except `codeworld`, `testing`, `monomorphic`,
 `partial-strict`, `dollar`, `use-lens` and `generalise-for-conciseness`, and
 bans the partial functions `head`, `tail`, `init`, `last`, `fromJust`, `!!`,
 `read`, `error`, `undefined`, `foldl1`, `foldr1`, `maximum`, `minimum` and

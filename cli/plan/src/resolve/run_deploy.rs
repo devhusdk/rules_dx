@@ -152,6 +152,7 @@ mod tests {
             }
         );
         assert!(err.to_string().contains("no executable target"), "{err}");
+        assert!(err.to_string().contains("explicit runnable label"), "{err}");
     }
 
     #[test]
@@ -254,6 +255,41 @@ mod tests {
     }
 
     #[test]
+    fn run_files_and_dirs_share_one_query_and_one_probe() {
+        let scratch = dx_test_scratch::tempdir("dx-resolve-run-test-run-shared-probe-");
+        let workspace = scratch.path().to_path_buf();
+        for package in ["app", "svc", "tools"] {
+            write(&workspace, &format!("{package}/BUILD.bazel"), "").unwrap();
+        }
+        write(&workspace, "app/main.py", "x = 1\n").unwrap();
+        let query = FakeQuery::new(vec![
+            FakeQuery::ok(&graph_stdout(&[graph_rule(
+                "//app:lib",
+                &["//app:main.py"],
+                &[],
+            )])),
+            FakeQuery::ok("//svc:lib\n//tools:bin\n"),
+            FakeQuery::ok("@@//app:lib|False\n@@//svc:lib|False\n@@//tools:bin|True\n"),
+        ]);
+        let got = resolve_run(
+            &strings(&["app/main.py", "svc", "tools"]),
+            &workspace,
+            &query,
+            &[],
+        )
+        .expect("resolve");
+        assert_eq!(got, strings(&["//tools:bin"]));
+        assert_eq!(
+            query.expressions(),
+            [
+                packages_expression(&strings(&["//app:main.py"])),
+                "kind('rule', //svc/... + //tools/...)".to_owned(),
+                "set(\"//app:lib\" \"//svc:lib\" \"//tools:bin\")".to_owned(),
+            ]
+        );
+    }
+
+    #[test]
     fn runnable_query_failures_are_query_failed() {
         let scratch = dx_test_scratch::tempdir("dx-resolve-run-test-run-query-fail-");
         let workspace = scratch.path().to_path_buf();
@@ -330,59 +366,6 @@ mod tests {
         )
         .expect("dedup");
         assert_eq!(got_second, strings(&["//a:bin", "//a:other"]));
-    }
-
-    #[test]
-    fn run_file_alias_is_fail_closed_with_explicit_label_hint() {
-        let scratch = dx_test_scratch::tempdir("dx-resolve-run-test-alias-");
-        let workspace = scratch.path().to_path_buf();
-        write(&workspace, "app/BUILD.bazel", "").unwrap();
-        write(&workspace, "app/main.py", "x = 1\n").unwrap();
-        let query = FakeQuery::new(vec![
-            FakeQuery::ok(&graph_stdout(&[graph_rule(
-                "//app:lib",
-                &["//app:main.py"],
-                &[],
-            )])),
-            FakeQuery::ok("@@//app:lib|False\n"),
-        ]);
-        let err =
-            resolve_run(&strings(&["app/main.py"]), &workspace, &query, &[]).expect_err("alias");
-        assert_eq!(
-            err,
-            ResolveError::NoRunnable {
-                scopes: strings(&["app/main.py"]),
-            }
-        );
-        assert!(
-            err.to_string().contains("explicit runnable label"),
-            "alias fail-closed must hint explicit label: {err}"
-        );
-    }
-
-    #[test]
-    fn run_file_resolves_custom_executable_without_binary_suffix() {
-        let scratch = dx_test_scratch::tempdir("dx-resolve-run-test-custom-");
-        let workspace = scratch.path().to_path_buf();
-        write(&workspace, "pkg/BUILD.bazel", "").unwrap();
-        write(&workspace, "pkg/a.py", "x = 1\n").unwrap();
-        let query = FakeQuery::new(vec![
-            FakeQuery::ok(&graph_stdout(&[graph_rule(
-                "//pkg:custom_run",
-                &["//pkg:a.py"],
-                &[],
-            )])),
-            FakeQuery::ok("@@//pkg:custom_run|True\n"),
-        ]);
-        let got = resolve_run(&strings(&["pkg/a.py"]), &workspace, &query, &[]).expect("custom");
-        assert_eq!(got, strings(&["//pkg:custom_run"]));
-        let calls = query.calls();
-        assert_eq!(calls.len(), 2);
-        assert_eq!(
-            calls[0].0.last(),
-            Some(&packages_expression(&strings(&["//pkg:a.py"])))
-        );
-        assert_eq!(calls[1].0[3], "cquery");
     }
 
     #[test]
@@ -501,16 +484,16 @@ use std::path::Path;
 
 use super::classify::classify_run_scopes;
 use super::packages::PackageCache;
-use super::query::run_partial_query_file;
+use super::query::{query_file_option, run_partial_query_file, write_query_file};
 use super::rule_graph::is_pattern;
 use super::types::KEEP_GOING_PARTIAL;
 use super::{
-    QueryFailure, QueryRunner, ResolveError, SelectionContext, exclude, files_graph,
-    owners_in_graph, parse_owners, quote_set, resolve, run_label_query,
+    QueryFailure, QueryRunner, ResolveError, exclude, files_graph, owners_in_graph, parse_owners,
+    quote_set, resolve, run_label_query,
 };
+use crate::plan;
 use core::str;
 use std::collections::HashSet;
-use std::io::Write;
 
 const CHOOSE_RUNNABLE_CAP: usize = 10;
 
@@ -558,6 +541,25 @@ fn executable_probe_expr() -> String {
     "str(target.label) + '|' + str(target.files_to_run.executable != None)".to_owned()
 }
 
+fn starlark_cquery_argv(
+    starlark: &str,
+    label: &str,
+    startup_options: &[String],
+) -> Result<Vec<String>, ResolveError> {
+    let required = [
+        "--output=starlark".to_owned(),
+        format!("--starlark:expr={starlark}"),
+    ];
+    plan::bazel_argv("cquery", &[], &required, &[], &[], startup_options).map_err(|error| {
+        ResolveError::query(
+            label,
+            QueryFailure::Prepare {
+                detail: error.to_string(),
+            },
+        )
+    })
+}
+
 fn normalize_cquery_label(raw: &str) -> String {
     raw.strip_prefix("@@").unwrap_or(raw).to_owned()
 }
@@ -572,20 +574,9 @@ fn filter_executables(
         return Ok(Vec::new());
     }
     let expression = format!("set({})", quote_set(candidates));
-    let required = vec![
-        "--output=starlark".to_owned(),
-        format!("--starlark:expr={}", executable_probe_expr()),
-    ];
-    let selection = SelectionContext::unconfigured(startup_options);
-    let prepare =
-        |detail: String| ResolveError::query(&expression, QueryFailure::Prepare { detail });
-    let mut file = tempfile::NamedTempFile::new()
-        .map_err(|error| prepare(format!("cannot write the query file: {error}")))?;
-    Write::write_all(&mut file, expression.as_bytes())
-        .map_err(|error| prepare(format!("cannot write the query file: {error}")))?;
-    let argv = selection
-        .selection_query_file_argv("cquery", &required, file.path())
-        .map_err(|error| prepare(error.to_string()))?;
+    let file = write_query_file(&expression, &expression)?;
+    let mut argv = starlark_cquery_argv(&executable_probe_expr(), &expression, startup_options)?;
+    argv.push(query_file_option(&file));
     let result = ResolveError::run(runner, &argv, workspace, &expression)?;
     let malformed = |detail: &str| {
         ResolveError::query(
@@ -670,31 +661,26 @@ pub fn resolve_run(
         }
         return Ok(targets);
     }
-    let mut candidates: Vec<String> = classified.labels;
+    let mut rules: Vec<String> = Vec::new();
     if !classified.files.is_empty() {
         let graph = files_graph(&classified.files, workspace, runner, startup_options)?;
-        let owners = owners_in_graph(&classified.files, &graph)?;
-        candidates.extend(filter_executables(
-            &owners,
+        rules.extend(owners_in_graph(&classified.files, &graph)?);
+    }
+    if !classified.patterns.is_empty() {
+        rules.extend(run_label_query(
+            &dir_runnable_expression(&classified.patterns.join(" + ")),
             workspace,
             runner,
             startup_options,
         )?);
     }
-    for pattern in &classified.patterns {
-        let all = run_label_query(
-            &dir_runnable_expression(pattern),
-            workspace,
-            runner,
-            startup_options,
-        )?;
-        candidates.extend(filter_executables(
-            &all,
-            workspace,
-            runner,
-            startup_options,
-        )?);
-    }
+    let mut candidates: Vec<String> = classified.labels;
+    candidates.extend(filter_executables(
+        &rules,
+        workspace,
+        runner,
+        startup_options,
+    )?);
     candidates.sort();
     candidates.dedup();
     if candidates.is_empty() {
@@ -845,20 +831,9 @@ fn deploy_starlark_expr() -> String {
 }
 
 fn deploy_query_argv(label: &str, startup_options: &[String]) -> Result<Vec<String>, ResolveError> {
-    let required = vec![
-        "--output=starlark".to_owned(),
-        format!("--starlark:expr={}", deploy_starlark_expr()),
-    ];
-    SelectionContext::unconfigured(startup_options)
-        .selection_argv("cquery", &required, label)
-        .map_err(|error| {
-            ResolveError::query(
-                label,
-                QueryFailure::Prepare {
-                    detail: error.to_string(),
-                },
-            )
-        })
+    let mut argv = starlark_cquery_argv(&deploy_starlark_expr(), label, startup_options)?;
+    argv.extend(["--".to_owned(), label.to_owned()]);
+    Ok(argv)
 }
 
 #[inline]

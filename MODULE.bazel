@@ -350,6 +350,7 @@ single_version_override(
         "//patches/elfutils:musl.patch",
         "//patches/elfutils:aarch64_config.patch",
         "//patches/elfutils:package_metadata.patch",
+        "//patches/elfutils:unused_lock_result.patch",
     ],
     version = "0.195",
 )
@@ -359,7 +360,10 @@ bazel_dep(name = "rules_m4", version = "0.3.1", dev_dependency = True)
 single_version_override(
     module_name = "rules_m4",
     patch_strip = 1,
-    patches = ["//patches/rules_m4:repo_contents_cache.patch"],
+    patches = [
+        "//patches/rules_m4:repo_contents_cache.patch",
+        "//patches/rules_m4:void_pure_attribute.patch",
+    ],
     version = "0.3.1",
 )
 
@@ -3027,13 +3031,6 @@ use_repo(
     "nodejs_windows_arm64",
 )
 
-typescript = use_extension("@aspect_rules_ts//ts:extensions.bzl", "typescript")
-typescript.deps(
-    integrity = "sha512-y2TvuxSZPDyQakkFRPZHKFm+KKVqIisdg9/CZwm9ftvKXLP8NRWj38/ODjNbr43SsoXqNuAisEf1GdCxqWcdBw==",
-    version = "6.0.3",
-)
-use_repo(typescript, "npm_typescript")
-
 pnpm = use_extension("@aspect_rules_js//npm:extensions.bzl", "pnpm")
 use_repo(pnpm, "pnpm")
 
@@ -3766,6 +3763,7 @@ dx_pins.archive(
         "//patches/capnproto:dynamic_cstddef.patch",
         "//patches/capnproto:repo_relative_labels.patch",
         "//patches/capnproto:no_virtual_includes.patch",
+        "//patches/capnproto:compile_warnings.patch",
     ],
     pins = "//capnproto:pins.json",
 )

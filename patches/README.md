@@ -14,7 +14,7 @@ This page helps you add, change or drop a patch that rules_dx applies to another
    Name several with commas. An issue can stay next to its pull request; the fix counts as released when the pull requests and commits are. When the fix landed upstream without a pull request, name its commit with the full sha: `Upstream: aran/rules_flutter@b12fd3fbfb130bb1b90ba03c790f3a8ce101363f`. When the fix will never go upstream, say why: `Upstream: none (rules_dx only: gates the toolchains behind //config:toolchains_on)`. When the fix is ready for a repository but not posted there yet, name the repository as `held (owner/repo)`, alone or next to the refs for other repositories: `Upstream: bazelbuild/rules_rust#4100, held (hermeticbuild/rules_rust)`. The patch doesn't count as released while a part is held. A `bazelbuild/bazel-central-registry#N` ref counts as released once the pull request merges, so bump the module to the `.bcr.N` version it adds.
 2. Add its label, such as `//patches/rules_rust:my_fix.patch`, to the `patches` list of the module's `single_version_override` in `MODULE.bazel`. A `rules_rust` patch goes in the `patches` list of the `rules_rust.patch` tag instead, because rules_rs creates the `rules_rust` repository; its Version is the rules_rs version.
 3. Add a row to the table below. Leave the Version cell as it is; the next step fills it in.
-4. Refresh this page and `patches/shipped.bzl`, the patches dx embeds for `dx generate`:
+4. Refresh this page and `patches/overrides.bzl`, the patch list dx reads for `dx generate`:
 
    ```sh
    bazel run //patches:update_generated
@@ -24,15 +24,13 @@ This page helps you add, change or drop a patch that rules_dx applies to another
 
 Bazel applies a `single_version_override` only in the root module and reads its patches from the root repository, so `dx generate --apply` copies the patches into a consumer's `third_party/rules_dx/`, writes the same overrides into `third_party/rules_dx/rules_dx.MODULE.bazel`, and includes that file from the consumer's `MODULE.bazel`.
 
-Root-only entries (patches that only make sense in the rules_dx repository itself) are not applied for users: `dx generate` leaves them out of `rules_dx.MODULE.bazel`.
+Root-only entries (patches that only make sense in the rules_dx repository itself) are listed in `ROOT_ONLY_PATCHES` in `patches/users.bzl` and are not applied for users: `dx generate` leaves them out of `rules_dx.MODULE.bazel`.
 
-A patch that fits the release consumers get but not the version the root pins goes in `CONSUMER_ONLY_PATCHES` in `patches/users.bzl` instead of `MODULE.bazel`, and the module's root-only patches go in `ROOT_ONLY_PATCHES`.
-
-Every module whose override has patches goes in `USER_MODULES` in `patches/users.bzl`; `bazel run //patches:update_generated` fails until it is there, and fails on an entry that matches no patch `MODULE.bazel` applies. Give its package a `patches` filegroup of `glob(["*.patch"], allow_empty = True)`. An override cannot use `patch_cmds`; write a patch. A module that rules_dx depends on only as a `dev_dependency`, or has no `bazel_dep` on, is patched in a consumer only when its `MODULE.bazel` has a `bazel_dep` on it.
+Give the package of a module you patch for the first time a `patches` filegroup of `glob(["*.patch"], allow_empty = True)`. An override cannot use `patch_cmds`; write a patch. A module that rules_dx depends on only as a `dev_dependency`, or has no `bazel_dep` on, is patched in a consumer only when its `MODULE.bazel` has a `bazel_dep` on it.
 
 In a patch, write the rules_dx repository as `@@//`; `dx generate` rewrites it to `@@rules_dx+//` in the copy.
 
-When the upstream fix is in a release rules_dx uses, delete the patch file, its label, its row and its `patches/users.bzl` entry, then run `bazel run //patches:update_generated` again. `dx update --pr` does this when it bumps the module, and `dx check` warns about a patch whose fix is in the version you bump to.
+When the upstream fix is in a release rules_dx uses, delete the patch file, its label and its row, then run `bazel run //patches:update_generated` again. `dx update --pr` does this when it bumps the module, and `dx check` warns about a patch whose fix is in the version you bump to.
 
 Some upstream fixes are carried as rules_dx code instead of a patch, such as extra toolchain args. Mark such a carry with a `# Upstream: owner/repo#N` comment line in its `BUILD.bazel` or `.bzl` file, above the code to delete. The weekly check reads these lines like patch headers. When the fix is in a release, bump the module and delete the carry and its marker.
 
@@ -227,7 +225,9 @@ hermeticbuild/rules_rust, so rules_dx patches them in two places:
 | `elfutils` | 0.195 | `musl.patch` | libdwfl compiles without argp, fts and GNU `strerror_r` on musl, so `//tools/coverage/kcov:kcov_static` links fully static. Stays rules_dx only: musl is unsupported upstream and elfutils takes patches by mailing list |
 | `elfutils` | 0.195 | `aarch64_config.patch` | `lib/config.h` sets `HAVE_SYS_USER_REGS` on aarch64 Linux and `HAVE_USER_PACK_MASK` when the kernel headers are Linux 5.0 or later, so the aarch64 backend compiles (upstream: bazelbuild/bazel-central-registry#12144; drop when an elfutils BCR overlay has it) |
 | `elfutils` | 0.195 | `package_metadata.patch` | The overlay's packages default to a `package_metadata` with a `license` of the source's `COPYING` texts, so the source bundle of a prebuilt tool whose closure holds one of the module's targets carries the module's licence text (`docs/design/tool-prebuilts.md`) (held for bazelbuild/bazel-central-registry) |
+| `elfutils` | 0.195 | `unused_lock_result.patch` | The `lib/locks.h` macros read the pthread result when `NDEBUG` drops the assert, so an optimized build has no unused variable warning per lock call (held for bazelbuild/bazel-central-registry) |
 | `rules_m4` | 0.3.1 | `repo_contents_cache.patch` | `m4_repository` returns `repo_metadata(reproducible = True)`: it downloads only sha256-pinned archives, so the repository contents cache keeps the 18 MB GNU M4 source that the elfutils build pulls in (upstream: jmillikin/rules_m4#27; drop when a rules_m4 release has it) |
+| `rules_m4` | 0.3.1 | `void_pure_attribute.patch` | `m4_repository` drops the `pure` attribute from GNU M4's void signal handler, which clang warns that it ignores (held for jmillikin/rules_m4) |
 | `rules_go` | 0.66.0 | `root_sdk_toolchains.patch` | Other modules' Go SDKs register no toolchains for an exec platform the root SDK covers, so each configuration analyzes only the root SDK's Go toolchains (upstream: bazel-contrib/rules_go#4810; drop when a rules_go release has it) |
 | `rules_go` | 0.66.0 | `default_sdk_version.patch` | rules_go's `go_default_sdk` names its Go version in `MODULE.bazel` instead of reading it from `go.mod`, and `go.mod` is exported, so the `go_sdk` extension reads no file: a remote repo contents cache hit for `@rules_go` is not materialized just to evaluate it, which cost 0.8 to 3.4 s in the first command of a CI job. `//patches/rules_go/tests:default_sdk_version_test` keeps the version equal to the `toolchain` line of `go.mod` (upstream: bazel-contrib/rules_go#4814; drop when a rules_go release has it) |
 | `rules_go` | 0.66.0 | `tool_nogo_bootstrap.patch` | `go_tool_transition` sets `bootstrap_nogo` only when the root module registers a nogo with `go_sdk.nogo`. Without one the setting changes nothing, but it gave every Go tool built for the exec platform, such as `protoc-gen-go` and `go-protoc-bin`, its own exec configuration that analyzed the Go SDK and the LLVM C++ toolchain again (upstream: bazel-contrib/rules_go#4856; drop when a rules_go release has it) |
@@ -296,7 +296,7 @@ rules_dx applies these patches in its own repository rules, so consumers get the
 
 ## capnproto
 
-`dynamic_cstddef.patch`, `repo_relative_labels.patch` and `no_virtual_includes.patch` apply to the `dx_capnproto` source archive. `repo_relative_labels.patch` replaces the `@capnp-cpp//` labels in the Bazel files with repository-relative ones. `no_virtual_includes.patch` puts the source directory on the include path in place of `include_prefix`. `include_prefix` gives each header a second path, which without symlinks is a copy, and `#pragma once` then lets the header in twice.
+`dynamic_cstddef.patch`, `repo_relative_labels.patch`, `no_virtual_includes.patch` and `compile_warnings.patch` apply to the `dx_capnproto` source archive. `repo_relative_labels.patch` replaces the `@capnp-cpp//` labels in the Bazel files with repository-relative ones. `no_virtual_includes.patch` puts the source directory on the include path in place of `include_prefix`. `include_prefix` gives each header a second path, which without symlinks is a copy, and `#pragma once` then lets the header in twice. `compile_warnings.patch` casts the raw memory copies of class objects to `void*`, calls `WSASocketW` instead of the deprecated `WSASocketA`, and adds a missing `override`, so clang compiles the archive without warnings.
 
 ## ring (crate annotation)
 

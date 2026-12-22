@@ -1,10 +1,9 @@
 use crate::util::Output;
+use dx_os_sys_core::process::owner_only_files;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use crate::signing::{
-    Flags, absolute, caller, describe, hardened, outside_bazel_out, private_files, text, value,
-};
+use crate::signing::{Flags, absolute, caller, describe, hardened, outside_bazel_out, text, value};
 use crate::util::{Env, Failure, Outcome, exit_code, has_extension, reject, scratch, usage};
 use crate::xcode::{DITTO, SPCTL, Tools};
 
@@ -179,7 +178,7 @@ fn staple_and_assess(tools: &Tools<'_>, app: &str, name: &str) -> Result<(), Fai
 
 #[inline]
 pub fn run(tools: &Tools<'_>, args: &[String], env: Env<'_>) -> Outcome {
-    private_files();
+    owner_only_files();
     let Some((bundle_id, flag_args)) = args.split_first() else {
         return Err(usage("run the notarize launcher with bazel run"));
     };

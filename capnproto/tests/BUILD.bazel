@@ -58,12 +58,12 @@ cc_test(
 codegen_shard_argv_test(
     name = "shapes_cc_shard_argv_test",
     entries = [
-        "gen/capnproto/tests/fixtures/api/kind.capnp.h|gen||capnproto/tests/fixtures/api/_capnp_cc/capnproto/tests/fixtures/api/kind.capnp.h",
-        "gen/capnproto/tests/fixtures/api/shape.capnp.h|gen||capnproto/tests/fixtures/api/_capnp_cc/capnproto/tests/fixtures/api/shape.capnp.h",
-        "gen/capnproto/tests/fixtures/api/kind.capnp.c++|gen||capnproto/tests/fixtures/api/_capnp_cc/capnproto/tests/fixtures/api/kind.capnp.c++",
-        "gen/capnproto/tests/fixtures/api/shape.capnp.c++|gen||capnproto/tests/fixtures/api/_capnp_cc/capnproto/tests/fixtures/api/shape.capnp.c++",
-        "gen/capnproto/tests/fixtures/base/common.capnp.h|gen||capnproto/tests/fixtures/base/_capnp_cc/capnproto/tests/fixtures/base/common.capnp.h",
-        "gen/capnproto/tests/fixtures/base/common.capnp.c++|gen||capnproto/tests/fixtures/base/_capnp_cc/capnproto/tests/fixtures/base/common.capnp.c++",
+        "gen/capnproto/tests/fixtures/api/kind.capnp.h|gen||capnproto/tests/fixtures/api/api_capnp_cc/capnproto/tests/fixtures/api/kind.capnp.h",
+        "gen/capnproto/tests/fixtures/api/shape.capnp.h|gen||capnproto/tests/fixtures/api/api_capnp_cc/capnproto/tests/fixtures/api/shape.capnp.h",
+        "gen/capnproto/tests/fixtures/api/kind.capnp.c++|gen||capnproto/tests/fixtures/api/api_capnp_cc/capnproto/tests/fixtures/api/kind.capnp.c++",
+        "gen/capnproto/tests/fixtures/api/shape.capnp.c++|gen||capnproto/tests/fixtures/api/api_capnp_cc/capnproto/tests/fixtures/api/shape.capnp.c++",
+        "gen/capnproto/tests/fixtures/base/common.capnp.h|gen||capnproto/tests/fixtures/base/base_capnp_cc/capnproto/tests/fixtures/base/common.capnp.h",
+        "gen/capnproto/tests/fixtures/base/common.capnp.c++|gen||capnproto/tests/fixtures/base/base_capnp_cc/capnproto/tests/fixtures/base/common.capnp.c++",
     ],
     language = "cpp",
     output = "capnproto/tests/shapes_cc.dxcodegen.pb",

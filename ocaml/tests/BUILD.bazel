@@ -15,8 +15,6 @@ load("//rust:defs.bzl", "rust_test")
 load(":quality_tests.bzl", "ocaml_tools_tests")
 load(":toolchain_tests.bzl", "ocaml_metadata_tests")
 
-exports_files(["defs_tests.bzl"])
-
 ocaml_tools_tests(
     name = "pins_test",
     size = "small",

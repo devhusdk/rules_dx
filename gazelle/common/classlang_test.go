@@ -21,13 +21,13 @@ const (
 	clsKind     = "cls_library"
 )
 
-func clsParsePackage(content []byte) (string, error) {
+func clsParsePackage(content []byte) string {
 	for _, line := range strings.Split(string(content), "\n") {
 		if pkg, ok := strings.CutPrefix(line, "package "); ok {
-			return strings.TrimSpace(pkg), nil
+			return strings.TrimSpace(pkg)
 		}
 	}
-	return "", nil
+	return ""
 }
 
 func clsParseImports(content []byte) []string {
@@ -41,8 +41,7 @@ func clsParseImports(content []byte) []string {
 }
 
 func clsParse(content []byte) ParsedSource {
-	pkg, err := clsParsePackage(content)
-	return ParsedSource{Package: pkg, PackageErr: err, Main: strings.Contains(string(content), "main()"), Imports: clsParseImports(content)}
+	return ParsedSource{Package: clsParsePackage(content), Main: strings.Contains(string(content), "main()"), Imports: clsParseImports(content)}
 }
 
 func clsSpec() ClassLangSpec {
@@ -57,7 +56,6 @@ func clsSpec() ClassLangSpec {
 		ClassIDs:       true,
 		PackageIDs:     true,
 		Parse:          clsParse,
-		ParsePackage:   clsParsePackage,
 		IsStdLib:       func(name string) bool { return strings.HasPrefix(name, "std.") },
 	}
 }
@@ -178,31 +176,59 @@ func TestClassLangParsesEachSourceOnce(t *testing.T) {
 	}
 }
 
-func TestClassLangIndexReusesTheGeneratedPackage(t *testing.T) {
+func TestClassLangIndexReusesTheGeneratedParse(t *testing.T) {
 	spec := clsSpec()
-	packageParses := 0
-	spec.ParsePackage = func(content []byte) (string, error) {
-		packageParses++
-		return clsParsePackage(content)
+	parses := map[string]int{}
+	spec.Parse = func(content []byte) ParsedSource {
+		parses[string(content)]++
+		src := clsParse(content)
+		src.API.Uses = map[string]map[string]bool{src.Package: {"used": true}}
+		return src
 	}
+	spec.Tests = &TestSpec{Kind: "cls_test", Name: func(src string) (string, error) { return SnakeName(src, spec.Exts) }}
 	l := NewClassLang(spec)
 	l.Before(context.Background())
 	root := t.TempDir()
 	dir := filepath.Join(root, "pkg", "demo")
-	dotFile(t, root, "pkg/demo/Demo.cls", "package demo\n")
-	result := l.GenerateRules(language.GenerateArgs{Config: &config.Config{RepoRoot: root}, Dir: dir, Rel: "pkg/demo", RegularFiles: []string{"Demo.cls"}})
-	if l.Failed() || len(result.Gen) != 1 {
+	lib, test := "package demo\n", "package demo.test\n"
+	dotFile(t, root, "pkg/demo/Demo.cls", lib)
+	dotFile(t, root, "pkg/demo/DemoTest.cls", test)
+	result := l.GenerateRules(language.GenerateArgs{Config: &config.Config{RepoRoot: root}, Dir: dir, Rel: "pkg/demo", RegularFiles: []string{"Demo.cls", "DemoTest.cls"}})
+	if l.Failed() || len(result.Gen) != 2 {
 		t.Fatalf("failed = %v errors = %v gen = %d", l.Failed(), l.Errors(), len(result.Gen))
 	}
 	f := &rule.File{Path: filepath.Join(dir, "BUILD.bazel"), Pkg: "pkg/demo"}
 	want := []string{"Demo", "demo", "demo.Demo"}
-	for i, wantParses := range []int{0, 1} {
+	for i, wantParses := range []int{1, 2} {
 		var got []string
 		for _, imp := range l.Imports(config.New(), result.Gen[0], f) {
 			got = append(got, imp.Imp)
 		}
-		if !reflect.DeepEqual(got, want) || packageParses != wantParses {
-			t.Errorf("index %d = %v after %d package parses, want %v after %d", i, got, packageParses, want, wantParses)
+		if !l.sourceUses(filepath.Join(dir, "Demo.cls"))["demo"]["used"] || !l.sourceUses(filepath.Join(dir, "DemoTest.cls"))["demo.test"]["used"] {
+			t.Errorf("index %d: the uses of a parsed source are missing: %v", i, l.uses)
+		}
+		if !reflect.DeepEqual(got, want) || parses[lib] != wantParses || parses[test] != 1 {
+			t.Errorf("index %d = %v after %v parses, want %v after %d of the library and 1 of the test", i, got, parses, want, wantParses)
+		}
+	}
+}
+
+func TestClassLangSourceIDs(t *testing.T) {
+	root := t.TempDir()
+	dotFile(t, root, "Foo.cls", "package com.a\n")
+	dotFile(t, root, "Bare.cls", "\n")
+	dotFile(t, root, "Bad.cls", "package bad\n")
+	spec := clsSpec()
+	spec.Parse = func(content []byte) ParsedSource {
+		src := clsParse(content)
+		if src.Package == "bad" {
+			src.PackageErr = errors.New("two packages")
+		}
+		return src
+	}
+	for name, want := range map[string][]string{"Foo.cls": {"com.a", "com.a.Foo"}, "Bare.cls": nil, "Bad.cls": nil, "Missing.cls": nil} {
+		if got, _ := spec.Spec().Source(filepath.Join(root, name)); !reflect.DeepEqual(got, want) {
+			t.Errorf("Source(%s) ids = %v, want %v", name, got, want)
 		}
 	}
 }

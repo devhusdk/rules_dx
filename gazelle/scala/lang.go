@@ -31,7 +31,6 @@ func NewLanguage() language.Language {
 		ClassIDs:       true,
 		PackageIDs:     true,
 		Parse:          Parse,
-		ParsePackage:   ParsePackage,
 		IsStdLib:       IsStdLib,
 		Candidates:     common.JVMCandidates,
 		External:       "maven",

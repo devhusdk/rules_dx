@@ -52,23 +52,12 @@ RELEASE_MATRIX = [
     _cell("windows", "arm64", "windows-10"),
 ]
 
-def release_matrix_names():
-    """Returns the ordered release cell names."""
-    return [cell["name"] for cell in RELEASE_MATRIX]
-
 def release_matrix_cell(name):
     """Returns one release cell by name, or None."""
     for cell in RELEASE_MATRIX:
         if cell["name"] == name:
             return cell
     return None
-
-def release_matrix_error(name):
-    """Validates one matrix cell name."""
-    if release_matrix_cell(name) == None:
-        return ("release_matrix: unknown artifact '" + str(name) +
-                "': want one of " + ", ".join(release_matrix_names()))
-    return ""
 
 def release_cell_archive(cell):
     """Returns the archive file name of one release cell."""

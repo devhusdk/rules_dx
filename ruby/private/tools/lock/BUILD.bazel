@@ -1,8 +1,8 @@
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("//cli/launcher:defs.bzl", "dx_subcommand")
-load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
+load("//cli/launcher:subcommand_binary.bzl", "subcommand_binary")
+load("//rust:defs.bzl", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
-load("//tools/testing:subcommand_test.bzl", "subcommand_test")
 
 package(default_visibility = ["//visibility:private"])
 
@@ -12,7 +12,7 @@ rust_library(
     compile_data = ["//ruby:pins.json"],
     crate_name = "ruby_lock",
     crate_root = "src/resolve.rs",
-    visibility = ["//cli/cli:__pkg__"],
+    visibility = ["//cli/lock_tools:__pkg__"],
     deps = [
         "//cli/archive:dx_archive",
         "//cli/digest:dx_digest",
@@ -22,18 +22,10 @@ rust_library(
     ],
 )
 
-rust_binary(
+subcommand_binary(
     name = "ruby_lock",
-    srcs = ["src/main.rs"],
-    crate_root = "src/main.rs",
-    visibility = ["//visibility:public"],
-    deps = [":ruby_lock_lib"],
-)
-
-subcommand_test(
-    name = "ruby_lock_subcommand_test",
-    binary = ":ruby_lock",
-    subcommand = "ruby_lock",
+    entry = "ruby_lock::run_process",
+    lib = ":ruby_lock_lib",
 )
 
 dx_subcommand(

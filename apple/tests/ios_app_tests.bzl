@@ -20,7 +20,7 @@ load(
     "ios_xcframework_resource_errors",
 )
 load("//apple/private/ios:simulator.bzl", "simulator_errors")
-load("//core/testing:defs.bzl", "expect_contains", "expect_equal", "starlark_test")
+load("//core/testing:defs.bzl", "expect_contains", "expect_equal", "load_tests")
 
 def _app(**kwargs):
     base = ios_default_app(kwargs.get("environment", "simulator"))
@@ -210,17 +210,14 @@ def _app_checks():
         ios_app_errors(_app(environment = "device", arch = "x86_64")),
         "apple_ios: device builds need arch 'arm64'; 'x86_64' runs on the simulator",
     ))
-    _dev = str(Label("@apple_support//platforms:ios_arm64"))
-    _sim = str(Label("@apple_support//platforms:ios_sim_arm64"))
-    _sim_x86 = str(Label("@apple_support//platforms:ios_x86_64"))
-    _want = ", ".join([_dev, _sim, _sim_x86])
-    _need_device = "apple_framework: framework needs the device platform " + _dev
+    _want = "ios_arm64, ios_sim_arm64, ios_sim_x86_64"
+    _need_device = "apple_framework: framework needs the device platform ios_arm64"
     _need_sim = "apple_framework: framework needs at least one simulator platform"
     _host = str(Label("@platforms//host"))
     checks.append(expect_equal(
         "no slices fail",
         ios_slice_errors([]),
-        ["apple_framework: platforms needs at least one iOS platform label"],
+        ["apple_framework: platforms needs at least one iOS platform"],
     ))
     checks.append(expect_equal(
         "non-iOS platform fails",
@@ -234,7 +231,7 @@ def _app_checks():
     checks.append(expect_equal(
         "duplicate slices fail",
         ios_slice_errors(["device/arm64", "simulator/arm64", "simulator/arm64"]),
-        ["apple_framework: duplicate platform '" + _sim + "'"],
+        ["apple_framework: duplicate platform 'ios_sim_arm64'"],
     ))
     checks.append(expect_equal(
         "device-only slices fail",
@@ -312,12 +309,12 @@ def _app_checks():
     checks.append(expect_contains(
         "duplicate framework slice fails",
         ios_xcframework_errors(_framework(slices = ["device/arm64", "simulator/arm64", "device/arm64"])),
-        "apple_framework: duplicate platform '" + str(Label("@apple_support//platforms:ios_arm64")) + "'",
+        "apple_framework: duplicate platform 'ios_arm64'",
     ))
     checks.append(expect_contains(
         "non-iOS framework platform fails",
         ios_xcframework_errors(_framework(slices = ["device/arm64", str(Label("@platforms//host"))])),
-        "apple_framework: platform '" + str(Label("@platforms//host")) + "' is not an iOS platform: want " + ", ".join([str(Label("@apple_support//platforms:" + n)) for n in ["ios_arm64", "ios_sim_arm64", "ios_x86_64"]]),
+        "apple_framework: platform '" + str(Label("@platforms//host")) + "' is not an iOS platform: want ios_arm64, ios_sim_arm64, ios_sim_x86_64",
     ))
     checks.append(expect_equal("declared simulator test is clean", ios_test_errors("iPhone 16", "18.5", "17.0"), []))
     checks.append(expect_equal(
@@ -362,11 +359,4 @@ def _app_checks():
     ))
     return checks
 
-def apple_ios_app_tests(name, size):
-    """Declares the simulator app and framework inventory pin test."""
-    starlark_test(
-        name = name,
-        size = size,
-        mode = "load",
-        checks = _app_checks(),
-    )
+apple_ios_app_tests = load_tests(_app_checks)

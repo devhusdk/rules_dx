@@ -2,7 +2,6 @@ package common
 
 import (
 	"bytes"
-	"path/filepath"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -405,25 +404,6 @@ func JVMCandidates(name string) []string {
 			return out
 		}
 	}
-}
-
-func JVMQualifiedIDs(path string, parsePackage func(content []byte) (string, error), identity func(name string) string) []string {
-	content, err := ReadSource(path)
-	if err != nil {
-		return nil
-	}
-	pkg, err := parsePackage(content)
-	if err != nil {
-		return nil
-	}
-	return jvmIDs(path, pkg, identity)
-}
-
-func jvmIDs(path, pkg string, identity func(name string) string) []string {
-	if pkg == "" {
-		return nil
-	}
-	return []string{pkg, pkg + "." + identity(filepath.Base(path))}
 }
 
 func NormalizeDotted(dotted string, isStdLib func(string) bool) string {

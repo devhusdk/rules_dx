@@ -74,13 +74,13 @@ dx: upgrade_pending: pin <pin> can move to <to> (run `dx upgrade --to <to> --app
 
 When the pin is already `<to>`, the message is `rules_dx in MODULE.bazel can move to <to>` if `MODULE.bazel` still differs, else `pin <to> has stale files`. In JSON, the listed lines join the `upgrade_pending` message, separated by `; `.
 
-`--apply` prints `pinned <to> (upgrade from <pin>)`, or `pinned <to> (upgrade current)` on a rerun, then `wrote <path>` for each changed file. During a handoff it prints only `wrote <path>` lines. Then one line per tool whose base file under `.dx/config/` changed:
+`--apply` prints `pinned <to> (upgrade from <pin>)`, or `pinned <to> (upgrade current)` on a rerun, then `wrote <path>` for each changed file. During a handoff it prints only `wrote <path>` lines. Then one line per tool whose base file under `.dx/local/config/` changed:
 
 ```text
-<tool>: base changed|added|removed (.dx/config/<dir>/base.<ext>)
+<tool>: base changed|added|removed (.dx/local/config/<dir>/base.<ext>)
 ```
 
-A root file made by `dx config override <tool>` gets the base change through a three-way merge of your file, the old base named in its `dx: override of base <sha>` comment, and the new base. The comment then names the new base. A conflict leaves `<<<<<<< your file` markers, prints `<file>: merge conflict, resolve the markers` and fails with `upgrade_failed` after every other write. When the old base is neither the pre-upgrade base nor in git history, stderr gets `<file>: base <sha> not in history; compare with dx config diff <tool>` and the file is left alone.
+A root file made by `dx config override <tool>` gets the base change through a three-way merge of your file, the old base named in its `dx: override of base <sha>` comment, and the new base. The comment then names the new base. A conflict leaves `<<<<<<< your file` markers, prints `<file>: merge conflict, resolve the markers` and fails with `upgrade_failed` after every other write. When the old base is neither the pre-upgrade base nor in git history, stderr gets `<file>: base <sha> not in history; compare with dx config diff <tool>` and the file is left alone. This happens when you change the version in `MODULE.bazel` by hand, so use `dx upgrade` instead.
 
 Refusals write nothing and emit `upgrade_failed`: no single `bazel_dep(name = "rules_dx", ...)` with a literal version, or a file that cannot be refreshed. If the lockfile refresh fails, `MODULE.bazel` and `MODULE.bazel.lock` are restored. If the `--to` binary cannot start, the error names the command to finish by hand.
 

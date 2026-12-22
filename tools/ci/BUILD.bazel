@@ -467,7 +467,7 @@ rust_test(
         normal_dev = True,
     ) + [
         "//cli/path:dx_path",
-        "//cli/process:dx_process",
+        "//cli/rc:dx_rc",
         "//tools/bazelrc:dx_preset",
         "//tools/ci/ci_workflow",
         "//tools/testing:dx_testing",

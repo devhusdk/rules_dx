@@ -473,6 +473,19 @@ def starlark_test(name, *, mode, checks = [], subjects = [], expected_observatio
         **kwargs
     )
 
+def load_tests(*check_functions):
+    """Makes a macro that declares one load-mode starlark_test over the checks the functions return."""
+
+    def tests(name, **kwargs):
+        starlark_test(
+            name = name,
+            mode = "load",
+            checks = [check for function in check_functions for check in function()],
+            **kwargs
+        )
+
+    return tests
+
 def starlark_binary(name, *, mode, checks = [], subjects = [], expected_observations = "", windows_expected_observations = "", ignored_observations = [], file_checks = {}, file_blocks = {}, file_line_endings = {}, **kwargs):
     """Instantiates the harness of starlark_test as a non-test executable."""
     if mode not in _BINARIES:

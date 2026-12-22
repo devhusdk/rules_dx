@@ -3,7 +3,7 @@
 load("//core:host.bzl", "host_cell_of")
 load("//core:platform_key.bzl", "exe_name", "strip_exe")
 load("//core:seven_zip.bzl", "seven_zip_extractors", "seven_zip_host_error", "seven_zip_reads_rpm")
-load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
+load("//core/testing:defs.bzl", "expect_equal", "load_tests")
 
 _SHA256 = "0" * 64
 
@@ -39,10 +39,4 @@ def _checks():
         expect_equal("executable names", [exe_name("dx", True), exe_name("dx", False), strip_exe("7zr.exe"), strip_exe("7zzs"), strip_exe(".exe")], ["dx.exe", "dx", "7zr", "7zzs", ""]),
     ]
 
-def seven_zip_tests(name):
-    """Declares the shared 7-Zip pin test."""
-    starlark_test(
-        name = name,
-        mode = "load",
-        checks = _checks(),
-    )
+seven_zip_tests = load_tests(_checks)

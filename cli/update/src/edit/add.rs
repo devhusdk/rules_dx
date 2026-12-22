@@ -214,12 +214,6 @@ impl AddRequest {
 
     #[must_use]
     #[inline]
-    pub fn refresh_selector(&self) -> String {
-        self.target.refresh_selector()
-    }
-
-    #[must_use]
-    #[inline]
     pub const fn set(&self) -> UpdateSet {
         self.target.set
     }

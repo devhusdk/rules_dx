@@ -2,6 +2,7 @@
 
 load("//core:cell_archive.bzl", "cell_repo")
 load("//core:jammy_runtime.bzl", "JAMMY_RUNTIME", "jammy_closure")
+load(":archives.bzl", "IMPORT_FLAGS")
 load(":pins.bzl", "LDC_CELLS")
 
 visibility(["//d/tests", "//tools/ci"])
@@ -47,7 +48,7 @@ def cross_build(cross):
     """Renders the BUILD file of one cross cell."""
     target_flags = [flag for flag in LDC_CELLS[cross.target].compiler_flags if not flag.startswith("-mtriple=")]
     return CROSS_BUILD.format(
-        compiler_flags = repr(target_flags + ["-mtriple=" + cross.triple]),
+        compiler_flags = repr(target_flags + ["-mtriple=" + cross.triple] + IMPORT_FLAGS),
         host = ldc_repository_name(cross.host),
         target = ldc_repository_name(cross.target),
     )

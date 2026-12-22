@@ -218,7 +218,7 @@ class TestStage:
         ]
 
     def test_main_writes_the_manifest_and_dumps(self) -> None:
-        """The staging flags stage, write the manifest and dump the package."""
+        """The staging flags write the manifest and the dump, and empty the root."""
         path = self.source("pkg/__init__.py", '"""Doc."""\n')
         sources = self.base / "sources.txt"
         sources.write_text(f"{path}\tpkg/__init__.py\t0\n", encoding="utf-8")
@@ -242,4 +242,6 @@ class TestStage:
             manifest.read_text(encoding="utf-8")
             == f"{self.root}/pkg/__init__.py\tpkg/__init__.py\t0\n"
         )
-        assert out.exists()
+        document = json.loads(out.read_text(encoding="utf-8"))
+        assert document["module"]["docstring"]["value"] == "Doc."
+        assert not list(pathlib.Path(self.root).iterdir())

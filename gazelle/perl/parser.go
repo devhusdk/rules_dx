@@ -1,7 +1,8 @@
 package perl
 
 import (
-	"sort"
+	"maps"
+	"slices"
 	"strings"
 	"sync"
 
@@ -34,12 +35,7 @@ func ParseImports(content []byte) []string {
 			return true
 		})
 	}
-	out := make([]string, 0, len(set))
-	for name := range set {
-		out = append(out, name)
-	}
-	sort.Strings(out)
-	return out
+	return slices.Sorted(maps.Keys(set))
 }
 
 func collectUse(tree *treesitter.Tree, n *treesitter.Node, set map[string]struct{}) {

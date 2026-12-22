@@ -24,8 +24,6 @@ def _files(config):
     return ", ".join(["`*%s`" % suffix if suffix.startswith(".") else "`%s`" % suffix for suffix in config.suffixes])
 
 def _base(config):
-    if config.extends_syntax:
-        return "extends"
     if config.ext:
         return "override copy"
     return "none"

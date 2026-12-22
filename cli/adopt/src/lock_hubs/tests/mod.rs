@@ -104,7 +104,9 @@ fn arg(value: &Value) -> Arg {
                 .map(|entry| (text(&entry.0), text(&entry.1)))
                 .collect(),
         ),
-        Value::Computed { .. } | Value::Ident(_) => panic!("{value:?} is not a literal"),
+        Value::Computed { .. } | Value::Ident(_) | Value::Int(_) => {
+            panic!("{value:?} is not a literal")
+        }
     }
 }
 

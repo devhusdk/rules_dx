@@ -165,7 +165,7 @@ of plain `require` calls, found with a Lua parser.
   module and is left out.
 - `lua_binary` targets stay hand-written. Sources that a hand-written
   `lua_binary` lists in `main` or `srcs` are left out of the generated
-  library.
+  library. Without `main`, the binary runs `<name>.lua`, or its only src.
 - Standard library modules and `runfiles` need no dep.
 - A third-party module resolves through the lock. You need no directive.
 - `require` inside `pcall` or `xpcall` is optional and is skipped, as are
@@ -176,14 +176,12 @@ of plain `require` calls, found with a Lua parser.
 
 ## Quality
 
-Lua sources form the `lua` class, so `dx check` sees them. Select the tools
-in a `lua` family in `dx.toml`:
+`selene` and `typos` lint Lua and `luals` typechecks it by default. Turn on
+the `stylua` formatter in `dx.toml`:
 
 ```toml
 [families.lua]
-format = ["stylua"]
-lint = ["selene"]
-typecheck = ["luals"]
+format = ["+stylua"]
 ```
 
 The [config reference](../docs/cli/commands/config.md#dxtoml) covers

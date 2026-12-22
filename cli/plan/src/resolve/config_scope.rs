@@ -2,12 +2,12 @@ use std::path::Path;
 
 use alloc::collections::{BTreeMap, BTreeSet};
 use dx_path::label::Label;
-use serde::{Deserialize, Serialize};
+use serde::Deserialize;
 
 use super::classify::normalize_rel;
 use super::inert::{Inert, query_inert};
 use super::packages::PackageCache;
-use super::query::remembered_partial_query_file;
+use super::query::run_partial_query_file;
 use super::{QueryFailure, QueryRunner, ResolveError, quote_set};
 
 const EVERYTHING: &str = "//...";
@@ -248,22 +248,22 @@ fn scoped_sources(
     startup_options: &[String],
 ) -> Result<Found, ResolveError> {
     let rules_dx_root = dx_adopt::is_rules_dx_root(workspace);
-    let query = |expression: String| {
-        remembered_partial_query_file(
+    let query = |expression: String| -> Result<(bool, Records), ResolveError> {
+        let result = run_partial_query_file(
             &expression,
             &INPUT_FLAGS,
             SOURCES_LABEL,
             workspace,
             runner,
             startup_options,
-            |stdout| Records::parse(stdout, rules_dx_root),
-        )
+        )?;
+        let records = Records::parse(&result.stdout, rules_dx_root)?;
+        Ok((result.code == Some(0i32), records))
     };
-    let mut in_scope = query(format!("set({})", quote_set(scopes)))?;
-    let loaded = in_scope.complete;
-    let inert = core::mem::take(&mut in_scope.value.inert);
-    let mut members = in_scope.value.names.clone();
-    let mut graph = vec![in_scope.value];
+    let (loaded, mut in_scope) = query(format!("set({})", quote_set(scopes)))?;
+    let inert = core::mem::take(&mut in_scope.inert);
+    let mut members = in_scope.names.clone();
+    let mut graph = vec![in_scope];
     let mut asked = BTreeSet::new();
     let mut resolved = true;
     loop {
@@ -278,10 +278,10 @@ fn scoped_sources(
         if pending.is_empty() {
             break;
         }
-        let found = query(format!("set({})", quote_set(&pending)))?;
-        resolved &= found.complete;
+        let (complete, records) = query(format!("set({})", quote_set(&pending)))?;
+        resolved &= complete;
         asked.extend(pending);
-        graph.push(found.value);
+        graph.push(records);
     }
     let sources: BTreeSet<String> = graph
         .iter()
@@ -455,7 +455,7 @@ fn is_local(label: &str) -> bool {
     label.starts_with("//")
 }
 
-#[derive(Debug, Default, Deserialize, Serialize)]
+#[derive(Debug, Default)]
 struct Records {
     classes: BTreeMap<String, String>,
     data_only: BTreeMap<String, BTreeSet<String>>,

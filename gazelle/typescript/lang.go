@@ -178,15 +178,7 @@ func carryDeclarationSrcs(file *rule.File, gen *rule.Rule) {
 }
 
 func isSupported(name string) bool {
-	if IsDeclaration(name) {
-		return false
-	}
-	for _, ext := range SupportedExts {
-		if strings.HasSuffix(name, ext) {
-			return true
-		}
-	}
-	return false
+	return !IsDeclaration(name) && common.HasExt(name, SupportedExts)
 }
 
 type plan struct {
@@ -207,9 +199,8 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 	}
 	sort.Strings(sources)
 	var result language.GenerateResult
-	repoRoot := args.Config.RepoRoot
 	if common.IsFile(args.Config, path.Join(args.Rel, "tsconfig.json")) {
-		parents, err := common.TSConfigParents(repoRoot, args.Rel)
+		parents, err := common.TSConfigParents(args.Config, args.Rel)
 		if err != nil {
 			rep.Fail(common.InPackage(args.Rel), "typescript: %s: read tsconfig.json: %v", args.Rel, err)
 			return language.GenerateResult{}
@@ -282,7 +273,7 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 	}
 
 	plain := common.CustomRunnerTests(args.File, args.OtherGen, testKind, "jest")
-	tsconfig := common.NearestTSConfig(repoRoot, args.Rel)
+	tsconfig := common.NearestTSConfig(args.Config, args.Rel)
 	if tsconfig == "" && !allHaveTSConfig(args.File, plans) {
 		rep.Fail(common.InPackage(args.Rel), "typescript: %s: no tsconfig.json here or above; add tsconfig.json at the repo root", args.Rel)
 		return language.GenerateResult{}
@@ -296,7 +287,7 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 			}
 			if jest == nil {
 				var msg string
-				if jest, msg = common.NewJestSetup(repoRoot, args.Rel); jest == nil {
+				if jest, msg = common.NewJestSetup(args.Config, args.Rel); jest == nil {
 					rep.Fail(common.InPackage(args.Rel), "typescript: %s: %s generates a jest test; %s", args.Rel, p.src, msg)
 					return language.GenerateResult{}
 				}

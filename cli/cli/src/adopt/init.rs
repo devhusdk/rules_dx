@@ -970,24 +970,6 @@ mod tests {
     }
 
     #[test]
-    fn init_apply_writes_no_launcher_files() {
-        let scratch = dx_test_scratch::tempdir("dx-adopt-init-no-launcher-");
-        let root = scratch.path().to_path_buf();
-        let (code, _out, _err) = run(&invocation(&["init", "--apply"]), &root);
-        assert_eq!(code, 0i32);
-        for path in [
-            "dx",
-            "tools/dx.cmd",
-            "tools/bazel",
-            "tools/bazel.bat",
-            ".dx/pins",
-            ".editorconfig",
-        ] {
-            assert!(!root.join(path).exists(), "{path}");
-        }
-    }
-
-    #[test]
     fn init_check_reports_an_invalid_module_version_as_drift() {
         let scratch = dx_test_scratch::tempdir("dx-adopt-init-check-pin-");
         let root = scratch.path().to_path_buf();
@@ -1133,19 +1115,21 @@ mod tests {
 
     #[test]
     fn init_notes_a_gitignore_that_hides_dx_config() {
-        let scratch = dx_test_scratch::tempdir("dx-adopt-init-gitignore-config-");
-        let root = scratch.path().to_path_buf();
-        dx_test_git::init_main(&root, &root);
-        fs::write(root.join(".gitignore"), ".dx/\n").expect("seed");
-        let (code, _out, err) = run(&invocation(&["init", "--apply"]), &root);
-        assert_eq!(code, 0i32, "{err}");
-        assert_eq!(
-            dx_notes(&err),
-            [
-                ".gitignore hides .dx; ignore /.dx/local/ instead of .dx/ so the generated .dx files are committed"
-            ],
-            "{err}"
-        );
+        for hidden in [".dx/\n", "/.dx/bazelrc\n"] {
+            let scratch = dx_test_scratch::tempdir("dx-adopt-init-gitignore-config-");
+            let root = scratch.path().to_path_buf();
+            dx_test_git::init_main(&root, &root);
+            fs::write(root.join(".gitignore"), hidden).expect("seed");
+            let (code, _out, err) = run(&invocation(&["init", "--apply"]), &root);
+            assert_eq!(code, 0i32, "{hidden}: {err}");
+            assert_eq!(
+                dx_notes(&err),
+                [
+                    ".gitignore hides generated .dx files; ignore only /.dx/local/ so the others are committed"
+                ],
+                "{hidden}: {err}"
+            );
+        }
     }
 
     #[test]

@@ -138,6 +138,8 @@ test_suite(
     name = "fixture_tests",
     testonly = True,
     tests = [
+        "//swift/tests/fixtures/bench:parse_bench_run_test",
+        "//swift/tests/fixtures/bench:sized_bench_attrs",
         "//swift/tests/fixtures/warnings:warnings_as_errors_test",
     ],
 )

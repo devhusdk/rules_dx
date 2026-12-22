@@ -1,5 +1,5 @@
 use super::{Machine, SYSTEM_RC, cache_and_gc, local_cache, ws_policy};
-use crate::rc::{BazelRcPolicy, MAX_IMPORT_DEPTH, default_disk_cache, user_cache_dir};
+use crate::rc::{BazelRcPolicy, default_disk_cache, user_cache_dir};
 use std::env::consts::OS;
 use std::path::{Path, PathBuf};
 
@@ -250,12 +250,12 @@ fn import_cycle_terminates() {
 #[test]
 fn deep_import_chain_stops_at_the_depth_cap() {
     let mut machine = Machine::local().file("/ws/.bazelrc", "import /ws/0.bazelrc\n");
-    for index in 0..=MAX_IMPORT_DEPTH {
+    for index in 0..=dx_rc::MAX_IMPORT_DEPTH {
         let path = format!("/ws/{index}.bazelrc");
         let next = format!("import /ws/{}.bazelrc\n", index + 1);
         machine = machine.file(&path, &next);
     }
-    let last = format!("/ws/{}.bazelrc", MAX_IMPORT_DEPTH + 1);
+    let last = format!("/ws/{}.bazelrc", dx_rc::MAX_IMPORT_DEPTH + 1);
     machine = machine.file(&last, "build --disk_cache=/deep\n");
     assert_eq!(machine.policy().disk_cache, Some(local_cache()));
 }

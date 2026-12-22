@@ -1,10 +1,10 @@
 # gazelle:ignore
 load("@bazel_lib//lib:write_source_files.bzl", "write_source_files")
-load("//rust:defs.bzl", "rust_binary", "rust_test")
+load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load(":fixtures.bzl", "real_source_target")
 load(":native_config.bzl", "dx_tool_config")
-load(":suite_membership.bzl", "suite_membership_test")
+load(":unsupported_rs.bzl", "unsupported_rs")
 
 package(default_visibility = ["//:__subpackages__"])
 
@@ -23,7 +23,6 @@ exports_files([
     "policy.bzl",
     "quality_tool.bzl",
     "real_core.bzl",
-    "registry.bzl",
     "sources.bzl",
     "support.bzl",
     "taxonomy.bzl",
@@ -79,34 +78,14 @@ rust_binary(
     ],
 )
 
-rust_binary(
-    name = "suite_membership_check",
-    testonly = True,
-    srcs = ["suite_membership_check.rs"],
-    visibility = [
-        "//core/quality/testdata:__pkg__",
-        "//core/quality/tests:__pkg__",
-        "//core/quality/tests/adapters:__pkg__",
-        "//core/quality/tests/all_languages:__pkg__",
-    ],
-    deps = ["//tools/testing:dx_testing"],
-)
+unsupported_rs(name = "unsupported_rs")
 
-test_suite(
-    name = "rust_policy",
-    tests = [
-        ":preset_settings_test",
-        ":preset_settings_test_upstream",
-    ],
-)
-
-test_suite(
-    name = "scripts",
-    tests = [
-        ":buildifier_config_test",
-        ":buildifier_config_test_upstream",
-        ":suite_membership_test",
-    ],
+rust_library(
+    name = "dx_unsupported",
+    srcs = [":unsupported_rs"],
+    crate_name = "dx_unsupported",
+    crate_root = ":unsupported_rs",
+    visibility = ["//cli/exec_reports:__pkg__"],
 )
 
 dx_tool_config(
@@ -138,7 +117,6 @@ real_source_target(
         "curated_defaults_tests.bzl",
         "dart_context.bzl",
         "dart_context_tests.bzl",
-        "default_policy.bzl",
         "dx_config_gen.bzl",
         "dx_quality_tests.bzl",
         "families/core.bzl",
@@ -183,7 +161,6 @@ real_source_target(
         "oci_image_hooks_tests.bzl",
         "overlap_tests.bzl",
         "overlaps.bzl",
-        "parity.bzl",
         "parity_tests.bzl",
         "pipeline.bzl",
         "pipeline_tests.bzl",
@@ -194,12 +171,10 @@ real_source_target(
         "quality_tool_tests.bzl",
         "real_core.bzl",
         "real_pipeline_tests.bzl",
-        "registry.bzl",
         "registry_tests.bzl",
         "source_libraries.bzl",
         "sources.bzl",
         "sources_tests.bzl",
-        "suite_membership.bzl",
         "support.bzl",
         "support_tests.bzl",
         "taxonomy.bzl",
@@ -212,7 +187,7 @@ real_source_target(
         "tools_tests.bzl",
         "unavailable_tool.bzl",
         "unset_upstream_tests.bzl",
-        "wrapper_owners.bzl",
+        "unsupported_rs.bzl",
     ],
     tags = ["corpus"],
 )
@@ -235,5 +210,3 @@ filegroup(
 )
 
 module_srcs(name = "module_srcs")
-
-suite_membership_test(name = "suite_membership_test")

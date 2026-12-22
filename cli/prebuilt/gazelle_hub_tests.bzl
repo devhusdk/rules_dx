@@ -1,7 +1,7 @@
 """Tests for the @dx_gazelle language list, source decision and hub BUILD text."""
 
 load("//core/testing:build_text.bzl", "build_targets", "parse_build")
-load("//core/testing:defs.bzl", "expect_contains", "expect_equal", "expect_false", "expect_true", "starlark_test")
+load("//core/testing:defs.bzl", "expect_contains", "expect_equal", "expect_false", "expect_true", "load_tests")
 load(":gazelle_hub.bzl", "DISPATCH", "builds_from_source", "hub_languages", "prebuilt_build", "render_hub_build")
 load(":hub.bzl", "FROM_SOURCE", "PREBUILT_FLAG", "plan_assets", "plan_root", "release_pins")
 load(":pins.bzl", "URL_TEMPLATE")
@@ -78,10 +78,4 @@ def _checks():
         expect_true("a partial hub loads gazelle_binary", ["@gazelle//:def.bzl", "gazelle_binary"] in [call.args for call in parse_build(partial).calls if call.kind == "load"]),
     ]
 
-def dx_gazelle_hub_tests(name):
-    """Declares the @dx_gazelle hub test."""
-    starlark_test(
-        name = name,
-        mode = "load",
-        checks = _checks(),
-    )
+dx_gazelle_hub_tests = load_tests(_checks)

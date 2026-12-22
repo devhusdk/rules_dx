@@ -40,8 +40,8 @@ def resolve(branches):
     return struct(names = names, oses = oses)
 
 def config_label(name):
-    """Returns the hub config_setting that matches one platform name."""
-    return Label("@dx_platforms//:{}_config".format(name))
+    """Returns the config_setting that matches one platform name."""
+    return Label("//platforms:is_" + name)
 
 def os_label(os):
     """Returns the config_setting that matches every platform of one OS."""

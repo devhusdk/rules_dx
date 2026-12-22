@@ -171,29 +171,6 @@ def named_source_library(class_id, doc, srcs_doc, name_error = None):
         },
     )
 
-PATH_SOURCE_CLASSES = {
-    "github_workflow": {
-        "dirs": [".github/workflows"],
-        "extensions": [".yml", ".yaml"],
-    },
-}
-
-def path_source_class(path):
-    """Returns the path-matched class for a workspace-relative path, or ""."""
-    for class_id in sorted(PATH_SOURCE_CLASSES.keys()):
-        row = PATH_SOURCE_CLASSES[class_id]
-        for d in row["dirs"]:
-            if not path.startswith(d + "/"):
-                continue
-            for ext in row["extensions"]:
-                if path.endswith(ext) and len(path) > len(d) + 1 + len(ext):
-                    return class_id
-    return ""
-
-def is_known_semantic_class(class_id):
-    """Reports whether a class ID is in the registry."""
-    return class_id in KNOWN_SEMANTIC_FILE_CLASSES
-
 def sources_schema_error(classes = None):
     """Validates the class-registry schema."""
     ids = KNOWN_SEMANTIC_FILE_CLASSES if classes == None else classes

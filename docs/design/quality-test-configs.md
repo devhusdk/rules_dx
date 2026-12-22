@@ -22,7 +22,7 @@ This page fixes how tests under `core/quality` choose build settings. The test m
 - `core/quality/testdata/config_subject.bzl` defines the only transition for quality tests. It takes a configuration name and writes that entry's settings.
 - The transition has no inputs. It never reads the incoming value of a setting, so a test has the same configuration under every command line.
 - The consumer policy tests, the real result tests and the per-fixture result rules use this transition. No package declares its own transition or its own `_results` rule.
-- Per-test attributes such as `policy`, `compiler`, `clippy_flags`, `tool_govet` and `tool_dialyzer` do not exist. A case names a configuration.
+- Per-test attributes such as `policy`, `compiler`, `clippy_flags`, `tool_golint` and `tool_dialyzer` do not exist. A case names a configuration.
 
 ## Analysis tests
 

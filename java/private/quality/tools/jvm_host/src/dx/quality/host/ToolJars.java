@@ -22,8 +22,11 @@ public final class ToolJars {
   private static final Pattern SIGNATURE =
       Pattern.compile("META-INF/[^/]+\\.(SF|RSA|DSA|EC)", Pattern.CASE_INSENSITIVE);
 
-  /** The time of every entry written, so that equal jars give equal bytes. */
-  private static final LocalDateTime WRITTEN = LocalDateTime.of(1980, 1, 1, 0, 0);
+  /**
+   * The time of every entry written, so that equal jars give equal bytes. For 1980-01-01 00:00 the
+   * JDK would also store a time that depends on the host's time zone.
+   */
+  private static final LocalDateTime WRITTEN = LocalDateTime.of(2010, 1, 1, 0, 0);
 
   private ToolJars() {}
 

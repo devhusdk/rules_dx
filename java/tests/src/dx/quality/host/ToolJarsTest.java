@@ -1,13 +1,17 @@
 package dx.quality.host;
 
 import java.io.ByteArrayOutputStream;
+import java.io.FileDescriptor;
+import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.PrintStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.TimeZone;
 import java.util.concurrent.TimeUnit;
 import java.util.jar.JarFile;
 import java.util.stream.Collectors;
@@ -21,6 +25,18 @@ public final class ToolJarsTest {
 
   /** Runs the test. */
   public static void main(final String... args) throws IOException {
+    try {
+      test();
+    } finally {
+      System.setErr(
+          new PrintStream(
+              new FileOutputStream(FileDescriptor.err),
+              /* autoFlush= */ true,
+              StandardCharsets.UTF_8));
+    }
+  }
+
+  private static void test() throws IOException {
     final String exiting = Exiting.class.getName().replace('.', '/') + ".class";
     final Entry directory = new Entry("META-INF/", "");
     final Entry manifest =
@@ -41,15 +57,14 @@ public final class ToolJarsTest {
 
     final List<Entry> entries =
         List.of(directory, manifest, signature, block, service, plain, versioned);
-    final Path first = Files.createTempDirectory("jars").resolve("tool.jar");
-    final Path second = Files.createTempDirectory("jars").resolve("tool.jar");
-    ToolJars.write(
-        List.of(
-            "input=" + jar(entries, 1),
-            "output=" + first,
-            "input=" + jar(entries, 2),
-            "output=" + second));
-    expect(Files.mismatch(first, second) == -1, "equal entries give equal jars", names(first));
+    final Path first = written(entries, 1, "UTC");
+    for (final String zone :
+        List.of("Etc/GMT+12", "America/New_York", "Europe/Copenhagen", "Pacific/Kiritimati")) {
+      expect(
+          Files.mismatch(first, written(entries, 2, zone)) == -1,
+          "equal entries give equal jars in every time zone",
+          zone);
+    }
     final List<Entry> written = read(first);
     expect(
         written.size() == 5
@@ -65,6 +80,21 @@ public final class ToolJarsTest {
         code == 5,
         "the class for this Java version exits the tool only",
         code + output.toString(StandardCharsets.UTF_8));
+  }
+
+  /** Writes a tool's jar on a host in the time zone {@code zone}. */
+  private static Path written(final List<Entry> entries, final long time, final String zone)
+      throws IOException {
+    final Path input = jar(entries, time);
+    final Path output = Files.createTempDirectory("jars").resolve("tool.jar");
+    final TimeZone host = TimeZone.getDefault();
+    TimeZone.setDefault(TimeZone.getTimeZone(zone));
+    try {
+      ToolJars.write(List.of("input=" + input, "output=" + output));
+    } finally {
+      TimeZone.setDefault(host);
+    }
+    return output;
   }
 
   private static String classFile(final Class<?> type) throws IOException {

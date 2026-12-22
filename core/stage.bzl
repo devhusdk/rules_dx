@@ -2,6 +2,16 @@
 
 visibility(["//capnproto/...", "//core/codegen", "//flatbuffers/...", "//thrift/..."])
 
+SCHEMA_INFO_FIELDS = {
+    "direct_srcs": "List[File]: schemas owned by this library.",
+    "direct_staged": "List[File]: the staged copy of each of direct_srcs, in the same order.",
+    "stage_root": "string: exec path of the import root direct_staged lives under.",
+    "stage_roots": "depset[string]: import roots of this library and every dependency.",
+    "staged": "depset[File]: staged schemas under stage_roots.",
+    "transitive_srcs": "depset[File]: schemas of this library and every dependency.",
+    "transitive_imports": "depset[struct(path, file, staged)]: every schema an import can reach, with its path from the import root and its staged copy.",
+}
+
 def stage_own(ctx, prefix, entries):
     """Symlinks each entry to <package>/<prefix>/<entry.path> and returns struct(root, staged)."""
     staged = []

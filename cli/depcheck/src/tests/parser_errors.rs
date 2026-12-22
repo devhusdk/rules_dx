@@ -217,25 +217,24 @@ fn a_broken_lock_is_never_blamed_on_the_manifest() {
     }
 }
 
+type Refuse = fn(&Path) -> Option<DepcheckError>;
+
 #[test]
 fn a_conflicted_file_is_refused_with_its_line() {
     let dir = dx_test_scratch::tempdir("dx-depcheck-");
     let file = dir.path().join("conflicted");
-    let refusal = |ours: &str, theirs: &str, parse: fn(&Path) -> Option<DepcheckError>| {
+    let refusal = |ours: &str, theirs: &str, parse: Refuse| {
         dx_testing::write(
             &file,
-            &format!("<<<<<<< HEAD\n{ours}\n=======\n{theirs}\n>>>>>>> branch\n"),
+            format!("<<<<<<< HEAD\n{ours}\n=======\n{theirs}\n>>>>>>> branch\n"),
         );
         parse(&file).map(|error| error.to_string())
     };
     let want = "merge conflict marker on line 1; resolve the conflict first";
-    for (name, ours, theirs, parse) in [
-        (
-            "paren",
-            "    rake (13.0.6)",
-            "    rake (13.1.0)",
-            (|path| parse_paren_lock(path).err()) as fn(&Path) -> Option<DepcheckError>,
-        ),
+    let cases: [(&str, &str, &str, Refuse); 4] = [
+        ("paren", "    rake (13.0.6)", "    rake (13.1.0)", |path| {
+            parse_paren_lock(path).err()
+        }),
         (
             "perl",
             "    provides:\n      Moo 2.005004",
@@ -254,7 +253,8 @@ fn a_conflicted_file_is_refused_with_its_line() {
             "depends: [\"fmt\" {= \"0.10.0\"}]",
             |path| parse_ocaml_lock(path).err(),
         ),
-    ] {
+    ];
+    for (name, ours, theirs, parse) in cases {
         assert_eq!(
             refusal(ours, theirs, parse),
             Some(format!("unreadable lock: {want}")),

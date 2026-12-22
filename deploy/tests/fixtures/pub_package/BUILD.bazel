@@ -21,6 +21,22 @@ pub_deploy(
     version = "1.0.0",
 )
 
+filegroup(
+    name = "flutter_package",
+    srcs = [
+        "flutter/CHANGELOG.md",
+        "flutter/lib/dx_pub_flutter_fixture.dart",
+        "flutter/pubspec.yaml",
+    ],
+)
+
+pub_deploy(
+    name = "dx_pub_flutter_fixture",
+    srcs = [":flutter_package"],
+    version = "1.1.0",
+    visibility = ["//deploy/private:__pkg__"],
+)
+
 deploy_analysis_test(
     name = "pub_fixture_analysis",
     artifacts = ["//deploy/tests/fixtures/pub_package:package"],

@@ -890,9 +890,18 @@ mod tests {
         .unwrap();
         let opted = marks();
         assert!(opted.contains(&dx_families::tool_mark("vale")), "{opted:?}");
-        write(dir.path(), "dx.toml", "[families.nope]\n").unwrap();
-        let _failure =
-            consumer_quality_marks(&SourceTree::changing(dir.path()), &whole).unwrap_err();
+        for rejected in [
+            "[families.nope]\n",
+            "[families.rust]\nlint = [\"yamllint\"]\n",
+        ] {
+            write(dir.path(), "dx.toml", rejected).unwrap();
+            let failure =
+                consumer_quality_marks(&SourceTree::changing(dir.path()), &whole).unwrap_err();
+            assert!(
+                matches!(failure, AdoptError::DxConfig { .. }),
+                "{rejected}: {failure:?}"
+            );
+        }
     }
 
     #[test]

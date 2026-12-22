@@ -1,7 +1,7 @@
 """Unit tests for the single-sourced registry."""
 
 load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
-load(":adapters.bzl", "REAL_ADAPTERS", "adapter_registry_schema_error", "not_applicable_error")
+load(":adapters.bzl", "REAL_ADAPTERS", "adapter_registry_schema_error", "family_tools", "not_applicable_error")
 load(":curated_defaults.bzl", "CURATED_DEFAULTS")
 load(":taxonomy.bzl", "CLASS_TO_FAMILY", "CORE_TAXONOMY", "LANG_JSON_FAMILIES", "TAXONOMY", "TAXONOMY_CLASSES", "taxonomy_schema_error")
 
@@ -72,6 +72,21 @@ def registry_unit_tests(name):
                     if tool not in REAL_ADAPTERS
                 ],
                 [],
+            ),
+            expect_equal(
+                "a family supports the tools with an adapter for one of its classes",
+                family_tools(
+                    {
+                        "typos": {"lint": ["c", "cpp", "yaml"]},
+                        "clang": {"format": ["cpp"], "lint": ["cpp"]},
+                    },
+                    {"c": "cc", "cpp": "cc", "toml": "toml", "yaml": "yaml"},
+                ),
+                {
+                    "cc": {"audit": [], "format": ["clang"], "lint": ["clang", "typos"], "typecheck": []},
+                    "toml": {"audit": [], "format": [], "lint": [], "typecheck": []},
+                    "yaml": {"audit": [], "format": [], "lint": ["typos"], "typecheck": []},
+                },
             ),
             expect_equal(
                 "not-applicable validation accepts and rejects",

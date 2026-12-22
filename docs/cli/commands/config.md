@@ -137,7 +137,15 @@ Replaces the curated tools of one family. A capability you leave out keeps the c
 | `audit` | array of strings | curated | Tool ids that audit the family, for `dx security` and `dx license`. Their policy lives in `security.toml` and `license.toml`. |
 | `disabled` | boolean | `false` | Turns the whole family off. |
 
-A plain list replaces the curated tools: `lint = ["clippy"]`. A list whose entries all start with `+` or `-` edits the curated tools instead, so tools added to the curated set later still reach you: `lint = ["+yamllint", "-typos"]`. Mixing the two forms fails the run. An unknown tool id fails the run.
+A plain list replaces the curated tools: `lint = ["clippy"]`. A list whose entries all start with `+` or `-` edits the curated tools instead, so tools added to the curated set later still reach you: `lint = ["+pydoclint", "-typos"]` under `[families.python]`. Mixing the two forms fails the run.
+
+Each family supports its own tools for each capability. Any other tool id fails the run, and the error lists the ones you can use:
+
+```text
+family `yaml` in dx.toml has no `format` tool `yamllint`; choose from `yamlfmt`
+```
+
+A tool that does not run on your platform is still a valid choice.
 
 ### dx.toml `[scope]`
 

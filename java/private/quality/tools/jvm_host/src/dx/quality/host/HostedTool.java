@@ -95,6 +95,7 @@ public final class HostedTool {
       OUT.route(OutputStream.nullOutputStream());
       ERR.route(OutputStream.nullOutputStream());
       System.setProperties(savedProperties);
+      ToolFile.closeAll();
     }
   }
 

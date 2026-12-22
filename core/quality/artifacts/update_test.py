@@ -590,6 +590,22 @@ class TestPins:
 class TestLock:
     """Cover lock."""
 
+    def test_the_checked_in_lock_is_what_the_update_writes_for_the_pins(self) -> None:
+        """Check that the checked-in lock has the pinned cells in the written form.
+
+        Returns
+        -------
+        None
+
+        """
+        path = pathlib.Path(__file__).resolve().parent / "lock.json"
+        text = path.read_text(encoding="utf-8")
+        locked = json.loads(text)
+        assert text == update.lock_content(locked)
+        assert {tool: set(cells) for tool, cells in locked.items()} == {
+            tool: set(spec["platforms"]) for tool, spec in update.TOOLS.items()
+        }
+
     def test_lock_is_sorted_json_keyed_by_tool_and_platform(self) -> None:
         """Check that lock is sorted json keyed by tool and platform.
 

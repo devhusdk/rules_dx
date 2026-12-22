@@ -69,6 +69,9 @@ rules_rust.patch(
         "//patches/rules_rust:clippy_metadata_output.patch",
         "//patches/rules_rust:package_metadata.patch",
         "//patches/rules_rust:msvc_strip_no_pdb.patch",
+        "//patches/rules_rust:env_path_mapping.patch",
+        "//patches/rules_rust:ambiguous_lib_names.patch",
+        "//patches/rules_rust:wasm_bindgen_path_mapping.patch",
     ],
     strip = 1,
 )
@@ -318,10 +321,7 @@ single_version_override(
         "//patches/windows_support:rules_dx_hosts.patch",
         "//patches/windows_support:hostarm64_packages.patch",
         "//patches/windows_support:dx_msvc_layout.patch",
-        "//patches/windows_support:pins.patch",
-        "//patches/windows_support:reproducible_extensions.patch",
         "//patches/windows_support:dx_cc_extension.patch",
-        "//patches/windows_support:license_ids.patch",
         "//patches/windows_support:asan_packages.patch",
         "//patches/windows_support:drop_downloads.patch",
     ],
@@ -372,8 +372,8 @@ single_version_override(
     version = "0.3.2",
 )
 
-# floor: equals tested; libz-sys and the kcov source build link it; 1.4 fixes CVE-2026-85091 and six other memory-safety bugs
-bazel_dep(name = "zlib", version = "1.4")
+# floor: equals tested; dev only, the kcov source build links it; 1.4 fixes CVE-2026-85091 and six other memory-safety bugs
+bazel_dep(name = "zlib", version = "1.4", dev_dependency = True)
 
 # floor: equals tested
 bazel_dep(name = "rules_go", version = "0.66.0")
@@ -1137,10 +1137,7 @@ dx_pins.archive(
         "//patches/windows_support:rules_dx_hosts.patch",
         "//patches/windows_support:hostarm64_packages.patch",
         "//patches/windows_support:dx_msvc_layout.patch",
-        "//patches/windows_support:pins.patch",
-        "//patches/windows_support:reproducible_extensions.patch",
         "//patches/windows_support:dx_cc_extension.patch",
-        "//patches/windows_support:license_ids.patch",
         "//patches/windows_support:asan_packages.patch",
         "//patches/windows_support:drop_downloads.patch",
     ],
@@ -1304,9 +1301,7 @@ dx_pins.archive(
     name = "rules_dotnet",
     dropped = ["MODULE.bazel"],
     patches = [
-        "//patches/rules_dotnet:bootstrap_module.patch",
-        "//patches/rules_dotnet:toolchain_aliases.patch",
-        "//patches/rules_dotnet:toolchain_type_alias.patch",
+        "//patches/rules_dotnet:rules_dx_toolchains.patch",
         "//patches/rules_dotnet:target_runtime.patch",
         "//patches/rules_dotnet:fsharp_pdb_path.patch",
         "//patches/rules_dotnet:exec_compiler_wrapper.patch",
@@ -1577,6 +1572,7 @@ dx_pins.archive(
         "//patches/rules_haskell:cabal_setup_cc.patch",
         "//patches/rules_haskell:merge_objects_target.patch",
         "//patches/rules_haskell:cabal_output_root_paths.patch",
+        "//patches/rules_haskell:stub_coverage_flags.patch",
     ],
     pins = "//haskell:pins.json",
     starlark = "BUILD.bazel",
@@ -1642,8 +1638,7 @@ dx_pins.archive(
     patches = [
         "//patches/rules_julia:in_process_resolve_test.patch",
         "//patches/rules_julia:locate_installed_package.patch",
-        "//patches/rules_julia:toolchain_type_alias.patch",
-        "//patches/rules_julia:version_alias.patch",
+        "//patches/rules_julia:rules_dx_aliases.patch",
         "//patches/rules_julia:cc_common_bzl_library.patch",
         "//patches/rules_julia:julia_1_13.patch",
         "//patches/rules_julia:artifact_platforms.patch",
@@ -1790,7 +1785,6 @@ dx_pins.archive(
         "//patches/rules_ruby:rubyinstaller_archive.patch",
         "//patches/rules_ruby:share_package.patch",
         "//patches/rules_ruby:toolchains_hub.patch",
-        "//patches/rules_ruby:toolchain_type_alias.patch",
         "//patches/rules_ruby:runfiles_dir_launcher.patch",
     ],
     pins = "//ruby:pins.json",
@@ -3158,13 +3152,13 @@ dx_quality_uv.project(
 )
 dx_quality_uv.project(
     hub_name = "dx_quality_pypi",
-    lock = "//core/quality/tools/python/sqlfluff:uv.lock",
-    pyproject = "//core/quality/tools/python/sqlfluff:pyproject.toml",
+    lock = "//core/quality/tools/python/sqlfluff_deps:uv.lock",
+    pyproject = "//core/quality/tools/python/sqlfluff_deps:pyproject.toml",
 )
 dx_quality_uv.project(
     hub_name = "dx_quality_pypi",
-    lock = "//core/quality/tools/python/docstrfmt:uv.lock",
-    pyproject = "//core/quality/tools/python/docstrfmt:pyproject.toml",
+    lock = "//core/quality/tools/python/docstrfmt_deps:uv.lock",
+    pyproject = "//core/quality/tools/python/docstrfmt_deps:pyproject.toml",
 )
 dx_quality_uv.project(
     hub_name = "dx_quality_pypi",
@@ -3358,12 +3352,6 @@ crate.annotation(
     crate = "heapless",
     gen_build_script = "on",
     repositories = ["dx_crates"],
-)
-crate.annotation(
-    crate = "libz-sys",
-    gen_build_script = "off",
-    repositories = ["dx_crates"],
-    deps = ["@zlib"],
 )
 crate.annotation_select(
     build_script_env = {

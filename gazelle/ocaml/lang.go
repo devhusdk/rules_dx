@@ -95,7 +95,7 @@ func sourceClaimed(args language.GenerateArgs, file string) bool {
 			continue
 		}
 		for _, attr := range []string{"main", "srcs", "struct"} {
-			if r.AttrString(attr) == file || slices.Contains(r.AttrStrings(attr), file) {
+			if slices.Contains(common.LocalSources(args.File, r, attr), file) {
 				return true
 			}
 		}

@@ -697,7 +697,7 @@ func (l *rustLang) Resolve(c *config.Config, ix *resolve.RuleIndex, _ *repo.Remo
 	}
 	switch existing := r.Attr("deps"); existing.(type) {
 	case nil:
-		r.SetAttr("deps", selectKeepingList{items: labels})
+		r.SetAttr("deps", common.KeepSelects(from.Pkg, labels))
 	case *bzl.ListExpr:
 		r.SetAttr("deps", depsConcatExpr{extra: common.UnionStrings(r.AttrStrings("deps"), labels), policy: policy})
 	default:

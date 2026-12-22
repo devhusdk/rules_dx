@@ -557,7 +557,7 @@ mod tests {
         let scratch = dx_test_scratch::tempdir("dx-probe-abandoned");
         let dir = scratch.path().join("test");
         let started = scratch.path().join("probe.started");
-        fs::create_dir(&dir).expect("scratch directory");
+        fs::create_dir_all(&dir).expect("scratch directory");
         let mut child = KillOnDrop::new(
             Command::new(probe())
                 .arg(format!("--started={}", started.display()))

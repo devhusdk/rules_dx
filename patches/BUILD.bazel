@@ -14,10 +14,7 @@ _USER_PATCHES = ["//patches/{}:patches".format(package) for package in sorted(US
 
 _PATCH_DIRS = subpackages(include = ["*"])
 
-exports_files([
-    "README.md",
-    "users.bzl",
-])
+exports_files(["README.md"])
 
 rust_binary(
     name = "module_patches",

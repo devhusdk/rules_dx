@@ -6,11 +6,6 @@ package(
     default_visibility = ["//:__subpackages__"],
 )
 
-exports_files([
-    "aspect_subjects.bzl",
-    "config_subjects.bzl",
-])
-
 string_flag(
     name = "config_value",
     build_setting_default = "plain",

@@ -67,11 +67,6 @@ exports_files(
     visibility = ["//cc/tests/gcc_linux_x86_64:__pkg__"],
 )
 
-exports_files(
-    ["windows_extensions.bzl"],
-    visibility = ["//cli/prebuilt:__pkg__"],
-)
-
 native_runtime(
     name = "gcc_linux_glibc",
     redistribution = "os_supplied",

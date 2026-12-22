@@ -15,11 +15,7 @@ package(default_visibility = VIS_TOOLS)
 exports_files(
     [
         "BUILD.bazel",
-        "render.bzl",
-        "site.bzl",
-        "site_tests.bzl",
         "user/api.bzl",
-        "user/book.bzl",
     ],
     visibility = VIS_TOOLS,
 )

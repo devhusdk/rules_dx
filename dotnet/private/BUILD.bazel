@@ -23,13 +23,9 @@ real_source_target(
 )
 
 exports_files([
-    "benchmarkdotnet.bzl",
     "csharpier.BUILD.bazel",
     "fantomas.BUILD.bazel",
     "libfuzzer_dotnet.BUILD.bazel",
-    "sharpfuzz.bzl",
-    "sharpfuzz_check.bzl",
-    "symbols.bzl",
 ])
 
 module_srcs(

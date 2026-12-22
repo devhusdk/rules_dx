@@ -3,7 +3,6 @@ load("//tools/testing:module_srcs.bzl", "module_srcs")
 
 exports_files(
     [
-        "archives.bzl",
         "cc_toolchain_config.bzl",
         "defs.bzl",
     ],

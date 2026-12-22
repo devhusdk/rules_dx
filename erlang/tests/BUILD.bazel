@@ -12,8 +12,6 @@ load(":toolchain_tests.bzl", "erlang_cell_tests", "erlang_metadata_tests")
 
 package(default_visibility = ["//visibility:private"])
 
-exports_files(["defs_tests.bzl"])
-
 erlang_wrapper_contract_tests(
     name = "wrapper_contract_tests",
     size = "small",

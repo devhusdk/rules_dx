@@ -11,10 +11,8 @@ package(default_visibility = [
 
 exports_files([
     "BenchMain.cs",
-    "coverage_check.bzl",
     "defs.bzl",
     "kwargs.bzl",
-    "proto.bzl",
 ])
 
 real_source_target(

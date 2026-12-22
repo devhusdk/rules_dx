@@ -426,15 +426,8 @@ test_suite(
 
 exports_files([
     "cold_start_byte_budget.json",
-    "consumer_deps.bzl",
-    "cuda.bzl",
-    "rust.bzl",
-    "python.bzl",
     "langs.bzl",
     "lock.schema.json",
-    "lock_registry.bzl",
-    "quality_members.bzl",
-    "platform_keys.bzl",
     "platforms.bzl",
     "toolchain_indexes.bzl",
     "versions.bzl",

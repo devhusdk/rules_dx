@@ -11,8 +11,8 @@ load("//haskell/private/toolchain:lock.bzl", "pin_problems")
 load("//haskell/private/toolchain:package_db.bzl", "bindist_path", "glob_matches", "hs_library_patterns", "package_conf", "package_dirs", "package_imports")
 load("//haskell/private/toolchain:packages.bzl", "cabal_libraries", "components", "is_sha256", "package_build", "package_deps", "render_deps", "tool_labels")
 load("//haskell/private/toolchain:pins.bzl", "ALL_CELLS", "CELLS", "GHC_VERSION", "MUSL_CELLS", "OS_LIBRARY_CELLS", "qualified_cells")
-load("//haskell/private/toolchain:repos.bzl", "CLOSURE_DIR", "MUSL_TOOL_ARGS", "NO_HOST_TOOL", "cell_matches_host", "cell_pin", "closure_library_dirs", "cross_libdir_moves", "decode_cell", "drop_host_sdk_dirs", "dropped_import_libs", "ghc_flag_attrs", "ghc_library_dir_name", "ghc_settings", "host_cxx_library_dirs", "host_path", "links_extra_libraries", "llvm_toolchain_attrs", "musl_argv", "musl_config", "runtime_urls", "stub_build", "toolchain_libraries")
-load("//tools/testing:analysis_actions.bzl", "actions_with_mnemonic")
+load("//haskell/private/toolchain:repos.bzl", "CLOSURE_DIR", "LIBDIR", "MUSL_TOOL_ARGS", "NO_HOST_TOOL", "cell_matches_host", "cell_pin", "closure_library_dirs", "cross_libdir_moves", "decode_cell", "drop_host_sdk_dirs", "dropped_import_libs", "ghc_flag_attrs", "ghc_library_dir_name", "ghc_settings", "host_cxx_library_dirs", "host_path", "libdir_directory_attrs", "links_extra_libraries", "llvm_toolchain_attrs", "musl_argv", "musl_config", "runtime_urls", "stub_build", "toolchain_libraries")
+load("//tools/testing:analysis_actions.bzl", "actions_with_mnemonic", "single_action")
 
 visibility(["//haskell/tests/fixtures/runtime"])
 
@@ -230,6 +230,8 @@ def _checks():
         expect_equal("the hub holds no toolchain", hub_files()["BUILD.bazel"], ""),
         expect_equal("a cross cell sets the C and C++ compiler targets", (cross_settings["C compiler flags"], cross_settings["C++ compiler flags"]), ("--target=aarch64-linux-gnu", "--target=aarch64-linux-gnu")),
         expect_equal("the native code generator needs no llvm tools", llvm_toolchain_attrs(False), ""),
+        expect_equal("cabal actions list GHC's libdir as directories", libdir_directory_attrs(CELLS["linux_x86_64"], [LIBDIR, CLOSURE_DIR]), "\n    libdir_directories = [\"lib\", \"dx_closure\"],"),
+        expect_equal("cabal actions on a windows host list GHC's single files", libdir_directory_attrs(CELLS["windows_x86_64"], [LIBDIR, CLOSURE_DIR]), ""),
         expect_equal("macos links need no PE or ELF flags", ghc_flag_attrs(CELLS["macos_arm64"]), ""),
         expect_equal("linux cabal links drop the debug sections that hold GHC's link options", ghc_flag_attrs(CELLS["linux_x86_64"]), "\n    cabalopts = [\"--ghc-option=-optl-Wl,--strip-debug\"],"),
         expect_equal("only the linux cells drop debug sections in cabal links", sorted([name for name, cell in ALL_CELLS.items() if "--strip-debug" in ghc_flag_attrs(cell)]), sorted([name for name in ALL_CELLS if name.startswith("linux_")])),
@@ -427,3 +429,36 @@ def ghc_profiling_inputs_tests(name, target, size, target_compatible_with):
     _ghc_profiling_inputs_off_test(name = name + "_off", size = size, target_under_test = target, target_compatible_with = target_compatible_with)
     _ghc_profiling_inputs_on_test(name = name + "_on", size = size, target_under_test = target, target_compatible_with = target_compatible_with)
     native.test_suite(name = name, tests = [name + "_off", name + "_on"])
+
+def _check_ghc_libdir(env, files):
+    names = [f.owner.name for f in files if "dx_haskell_toolchains" in f.owner.repo_name]
+    directories = env.ctx.attr.directories
+    asserts.equals(env, directories, LIBDIR in names, "GHC's libdir as a directory")
+    asserts.equals(env, not directories, any([name.endswith(".hi") for name in names]), "GHC's single interface files")
+
+def _cabal_ghc_libdir_test_impl(ctx):
+    env = analysistest.begin(ctx)
+    action = single_action(env, "HaskellCabalLibrary")
+    if action:
+        _check_ghc_libdir(env, action.inputs.to_list())
+    return analysistest.end(env)
+
+def _runghc_ghc_libdir_test_impl(ctx):
+    env = analysistest.begin(ctx)
+    _check_ghc_libdir(env, analysistest.target_under_test(env)[DefaultInfo].default_runfiles.files.to_list())
+    return analysistest.end(env)
+
+_LIBDIR_ATTRS = {"directories": attr.bool(mandatory = True, doc = "Whether GHC's libdir is one directory instead of single files.")}
+
+_cabal_ghc_libdir_test = analysistest.make(_cabal_ghc_libdir_test_impl, attrs = _LIBDIR_ATTRS)
+
+_runghc_ghc_libdir_test = analysistest.make(_runghc_ghc_libdir_test_impl, attrs = _LIBDIR_ATTRS)
+
+def ghc_libdir_inputs_tests(name, library, **kwargs):
+    """Asserts a Cabal action and its runghc take GHC's libdir as one directory, and as single files on Windows."""
+    directories = select({
+        "@platforms//os:windows": False,
+        "//conditions:default": True,
+    })
+    _cabal_ghc_libdir_test(name = name + "_action", size = "small", directories = directories, target_under_test = library, **kwargs)
+    _runghc_ghc_libdir_test(name = name + "_runghc", size = "small", directories = directories, target_under_test = "@rules_haskell//haskell:runghc", **kwargs)

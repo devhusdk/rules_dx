@@ -86,7 +86,7 @@ haskell_toolchain(
     name = "toolchain-impl",
     docdir_path = "doc",
     fully_static_link = {fully_static_link},
-    libdir = [":lib"],
+    libdir = [":libdir"],
     libraries = {library_labels},{llvm}{ghc_flags}
     locale = "{locale}",
     static_runtime = {static_runtime},
@@ -100,7 +100,7 @@ filegroup(
 )
 
 filegroup(
-    name = "lib",
+    name = "libdir",
     srcs = ["{libdir}/settings"],
 )
 
@@ -116,7 +116,7 @@ filegroup(
 
 filegroup(
     name = "ghc_files",
-    srcs = [":bin", ":lib"],
+    srcs = [":bin", ":libdir"],
 )
 
 cc_library(
@@ -283,7 +283,7 @@ haskell_toolchain(
     name = "toolchain-impl",
     docdir_path = "doc",
     fully_static_link = {fully_static_link},
-    libdir = [":lib"],
+    libdir = [":libdir"],{libdir_directories}
     libraries = {toolchain_libraries},{llvm}{ghc_flags}
     locale = "{locale}",
     static_runtime = {static_runtime},
@@ -297,8 +297,8 @@ filegroup(
 )
 {musl}
 filegroup(
-    name = "lib",
-    srcs = glob(["{libdir}/**", "{closure}/**"{host_closure}]){mingw},
+    name = "libdir",
+    srcs = glob({libdir_globs}){mingw},
 )
 
 filegroup(
@@ -313,7 +313,7 @@ filegroup(
 
 filegroup(
     name = "ghc_files",
-    srcs = [":{tools}", ":lib"],
+    srcs = [":{tools}", ":libdir"],
 )
 
 {gmp}
@@ -391,6 +391,12 @@ def llvm_toolchain_attrs(llvm_backend):
     if not llvm_backend:
         return ""
     return "".join(["\n    {} = \"{}\",".format(name, tool) for name, tool in sorted(LLVM_TOOLS.items())])
+
+def libdir_directory_attrs(host, directories):
+    """Returns the haskell_toolchain attributes that make Cabal actions list GHC's libdir as whole directories; none on a Windows host, where a symlink to a directory that is not downloaded yet can become a file link."""
+    if host.exe_suffix == ".exe":
+        return ""
+    return "\n    libdir_directories = {},".format(repr(directories))
 
 def ghc_flag_attrs(cell, ghcversion_file = ""):
     """Returns the haskell_toolchain attributes that keep sandbox paths and the link time out of the GHC outputs of the target cell; ELF Cabal links drop debug sections, because Cabal strips GHC's link options only after the linker hashed them into the build id."""
@@ -706,18 +712,19 @@ def _ghc_repo_impl(rctx):
     rctx.file(VERSION_FILE, rctx.attr.version + "\n")
     rctx.file("REPO.bazel", "")
     imports = _package_imports(rctx)
+    libdir_directories = [LIBDIR, CLOSURE_DIR] + ([HOST_CLOSURE_DIR] if rctx.attr.target and host.runtime else [])
     rctx.file("BUILD.bazel", _GHC_BUILD.format(
         cc = _MINGW_CC_BUILD.format(mingw = 'glob(["mingw/**"])') if mingw_cc else "",
         cc_loads = _MINGW_CC_LOADS if mingw_cc else "",
         closure = CLOSURE_DIR,
         exe_suffix = host.exe_suffix,
         ghc_exe = "srcs = [\":musl_tools\"],\n    output_group = \"ghc\"," if apks else "srcs = [\"bin/ghc{}\"],".format(host.exe_suffix),
-        host_closure = ", \"{}/**\"".format(HOST_CLOSURE_DIR) if rctx.attr.target and host.runtime else "",
         gmp = (_GMP_IMPORT if cell.runtime or apks else _GMP_EMPTY).format(
             closure = CLOSURE_DIR,
             static = "\n    static_library = \"{}/lib/libgmp.a\",".format(CLOSURE_DIR) if apks else "",
         ),
-        libdir = LIBDIR,
+        libdir_directories = libdir_directory_attrs(host, libdir_directories),
+        libdir_globs = repr([directory + "/**" for directory in libdir_directories]),
         libraries = imports.build,
         llvm = llvm_toolchain_attrs(rctx.attr.llvm_backend),
         ghc_flags = ghc_flag_attrs(cell, _ghcversion_file(rctx, library_dir)),

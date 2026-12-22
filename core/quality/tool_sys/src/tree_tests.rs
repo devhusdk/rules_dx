@@ -1,8 +1,11 @@
-use crate::tree::copy;
+use crate::tree::{copy, files, files_as};
 use dx_os_sys_core::fs::{is_executable, is_link, link_entry, link_file, set_executable};
 use dx_test_scratch::{read_file, tempdir, write_file};
+#[cfg(target_os = "linux")]
+use std::ffi::OsStr;
 use std::fs;
-use std::io::ErrorKind;
+use std::io::{self, ErrorKind};
+use std::path::{Path, PathBuf};
 
 #[test]
 fn a_copy_stands_alone_and_keeps_executable_files() {
@@ -80,4 +83,68 @@ fn an_error_names_the_entry_that_failed() {
     }
     let error = copy(&missing, &to).expect_err("a missing source");
     assert_eq!(error.kind(), ErrorKind::NotFound);
+}
+
+#[test]
+fn files_are_listed_through_links_in_name_order() {
+    let scratch = tempdir("dx-tree-files-");
+    let root = scratch.path();
+    for name in ["real/deep/tool", "tree/b", "tree/a/z", "tree/a.txt"] {
+        write_file(root, name, name);
+    }
+    let tree = root.join("tree");
+    fs::create_dir_all(tree.join("empty")).expect("empty folder");
+    link_entry(&root.join("real"), &tree.join("linked")).expect("folder link");
+    link_entry(&root.join("real/deep/tool"), &tree.join("tool")).expect("file link");
+    let read = |found: Vec<(String, PathBuf)>| -> Vec<(String, String)> {
+        found
+            .into_iter()
+            .map(|(name, path)| (name, fs::read_to_string(path).expect("listed file")))
+            .collect()
+    };
+    let want = [
+        ("a/z", "tree/a/z"),
+        ("a.txt", "tree/a.txt"),
+        ("b", "tree/b"),
+        ("linked/deep/tool", "real/deep/tool"),
+        ("tool", "real/deep/tool"),
+    ];
+    let named =
+        |prefix: &str| want.map(|(name, body)| (format!("{prefix}{name}"), body.to_owned()));
+    assert_eq!(read(files(&tree).expect("files")), named(""));
+    assert_eq!(read(files_as("out", &tree).expect("a tree")), named("out/"));
+    assert_eq!(
+        read(files_as("out", &tree.join("b")).expect("a file")),
+        [("out".to_owned(), "tree/b".to_owned())]
+    );
+}
+
+#[test]
+fn a_listing_error_names_the_entry_that_failed() {
+    let scratch = tempdir("dx-tree-unlisted-");
+    let root = scratch.path();
+    write_file(root, "file", "file");
+    let (file, missing) = (root.join("file"), root.join("missing"));
+    let fails_at = |listed: io::Result<Vec<(String, PathBuf)>>, failed: &Path| {
+        let error = listed.expect_err("a failed listing").to_string();
+        let named = format!("{}: ", failed.display());
+        assert!(error.starts_with(&named), "{error}");
+    };
+    fails_at(files(&file), &file);
+    fails_at(files(&missing), &missing);
+    fails_at(files_as("out", &missing), &missing);
+    #[cfg(unix)]
+    {
+        let dangling = root.join("links/deep/dangling");
+        fs::create_dir_all(root.join("links/deep")).expect("folder");
+        link_file(&missing, &dangling).expect("dangling link");
+        fails_at(files(&root.join("links")), &dangling);
+    }
+    #[cfg(target_os = "linux")]
+    {
+        use std::os::unix::ffi::OsStrExt as _;
+        let unnamed = root.join("names").join(OsStr::from_bytes(b"\xff"));
+        fs::create_dir_all(&unnamed).expect("folder");
+        fails_at(files(&root.join("names")), &unnamed);
+    }
 }

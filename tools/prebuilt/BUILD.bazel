@@ -23,6 +23,7 @@ rust_binary(
         "//cli/archive:dx_archive",
         "//cli/audit:dx_audit",
         "//cli/digest:dx_digest",
+        "//core/quality/tool_sys:dx_tool_sys",
     ],
 )
 

@@ -39,6 +39,28 @@ def _detect_binary_prefix(rctx, target_arch):
         return triple_prefix
     return ""
 
+_UNUSED_TOOLS = ["gprofng", "gprofng-gmon", "lto-dump"] + [
+    name + "-" + view
+    for view in ["archive", "collect-app", "display-html", "display-src", "display-text"]
+    for name in ["gp", "gprofng"]
+]
+
+_UNUSED_DIRECTORIES = [
+    "share/info",
+    "share/locale",
+    "share/man/man1",
+    "sysroot/usr/share/doc",
+    "sysroot/usr/share/i18n",
+    "sysroot/usr/share/info",
+    "sysroot/usr/share/locale",
+    "sysroot/usr/share/man",
+]
+
+def _delete_unused(rctx, binary_prefix):
+    """Deletes the profile viewer, the LTO dump tool, the manuals and the translations, which no filegroup of the BUILD file names."""
+    for path in ["bin/" + binary_prefix + tool for tool in _UNUSED_TOOLS] + _UNUSED_DIRECTORIES:
+        rctx.delete(path)
+
 _GLIBC_LINKER_SCRIPTS = ["sysroot/usr/lib/libc.so", "sysroot/usr/lib/libm.so"]
 
 def _sysroot_relative_linker_scripts(rctx):
@@ -87,6 +109,7 @@ def _gcc_toolchain_impl(rctx):
     binary_prefix = rctx.attr.binary_prefix
     if binary_prefix == AUTO_BINARY_PREFIX:
         binary_prefix = _detect_binary_prefix(rctx, target_arch)
+    _delete_unused(rctx, binary_prefix)
     tool_paths, path_env = _render_tool_paths(rctx, toolchain_root, binary_prefix)
     rctx.file("tool_paths.bzl", "tool_paths = {}".format(str(tool_paths)))
 

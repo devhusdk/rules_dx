@@ -10,27 +10,20 @@ load("//tools/visibility:visibility.bzl", "VIS_CLI")
 
 package(default_visibility = VIS_CLI)
 
-_EXEC_TEST_DATA = [
-    ":dx",
-    "//:MODULE.bazel",
-    "//cli/prebuilt:dx_hub_targets",
-    "//core/modules:versions.bzl",
-    "//rust/tests/fixtures/consumer_web:BUILD.bazel",
-    "//rust/tests/fixtures/consumer_web:src/browser_test.rs",
-    "//rust/tests/fixtures/consumer_web:src/lib.rs",
-    "//rust/tests/fixtures/consumer_web:src/main.rs",
-    "//tools/testing/process_probe",
-    "@dx_tools//:gitleaks",
-    "@dx_tools//:lychee",
-]
-
 _EXEC_TEST_ENV = {
     "DX_ADVISORY_BASE": "file:///dx-test-advisory-mirror-absent",
+    "RUST_TEST_THREADS": "16",
+}
+
+_LAUNCHER_TEST_DATA = [
+    ":dx",
+    "//cli/prebuilt:dx_hub_targets",
+    "//tools/testing/process_probe",
+]
+
+_LAUNCHER_TEST_ENV = _EXEC_TEST_ENV | {
     "DX_HUB_TARGETS": "$(rlocationpath //cli/prebuilt:dx_hub_targets)",
     "DX_PROCESS_PROBE": "$(rootpath //tools/testing/process_probe)",
-    "DX_TEST_GITLEAKS": "$(rootpath @dx_tools//:gitleaks)",
-    "DX_TEST_LYCHEE": "$(rootpath @dx_tools//:lychee)",
-    "RUST_TEST_THREADS": "16",
 }
 
 rust_library(
@@ -55,9 +48,6 @@ rust_library(
         "src/exec.rs",
         "src/exec/auto_sync.rs",
         "src/exec/first_run.rs",
-        "src/exec/generate/locks.rs",
-        "src/exec/generate/mod.rs",
-        "src/exec/generate/wiring.rs",
         "src/exec/ide_refresh.rs",
         "src/exec/managed.rs",
         "src/exec/managed_codegen.rs",
@@ -94,6 +84,7 @@ rust_library(
         "//cli/exec_core:dx_exec_core",
         "//cli/exec_docs:dx_exec_docs",
         "//cli/exec_fuzz:dx_exec_fuzz",
+        "//cli/exec_generate:dx_exec_generate",
         "//cli/exec_lock:dx_exec_lock",
         "//cli/exec_quality:dx_exec_quality",
         "//cli/exec_reports:dx_exec_reports",
@@ -116,7 +107,6 @@ rust_library(
         "//cli/process_core:dx_process_core",
         "//cli/setup:dx_setup",
         "//cli/shim:dx_shim",
-        "//cli/source_stamp:dx_source_stamp",
         "//cli/tool_resolve:dx_tool_resolve",
         "//cli/update:dx_update",
         "//cli/worktree:dx_worktree",
@@ -323,14 +313,6 @@ rust_test(
         "src/exec/auto_sync.rs",
         "src/exec/changed_coverage_tests.rs",
         "src/exec/first_run.rs",
-        "src/exec/generate/locks.rs",
-        "src/exec/generate/mod.rs",
-        "src/exec/generate/tests/differential.rs",
-        "src/exec/generate/tests/exit_and_witness.rs",
-        "src/exec/generate/tests/lock_resolvers.rs",
-        "src/exec/generate/tests/lock_wiring.rs",
-        "src/exec/generate/tests/mod.rs",
-        "src/exec/generate/wiring.rs",
         "src/exec/ide_refresh.rs",
         "src/exec/managed.rs",
         "src/exec/managed_codegen.rs",
@@ -350,6 +332,7 @@ rust_test(
         "src/exec/umbrella_tests/fix_failures.rs",
         "src/exec/umbrella_tests/fix_verify.rs",
         "src/exec/umbrella_tests/generate_rerun.rs",
+        "src/exec/umbrella_tests/locks.rs",
         "src/exec/umbrella_tests/mod.rs",
         "src/exec/umbrella_tests/phases.rs",
         "src/exec/umbrella_tests/reports.rs",
@@ -374,8 +357,8 @@ rust_test(
     coverage_lib = ":dx_cli",
     crate_name = "dx_cli",
     crate_root = "src/lib.rs",
-    data = glob(["src/**/*.rs"]) + _EXEC_TEST_DATA + ["@dx_gazelle//:gazelle"],
-    env = _EXEC_TEST_ENV | {"DX_GAZELLE": "$(rootpath @dx_gazelle//:gazelle)"},
+    data = glob(["src/**/*.rs"]) + _LAUNCHER_TEST_DATA,
+    env = _LAUNCHER_TEST_ENV,
     shard_count = 8,
     tags = ["resources:cpu:2"],
     deps = [
@@ -397,6 +380,7 @@ rust_test(
         "//cli/exec_core:dx_exec_core",
         "//cli/exec_docs:dx_exec_docs",
         "//cli/exec_fuzz:dx_exec_fuzz",
+        "//cli/exec_generate:dx_exec_generate",
         "//cli/exec_lock:dx_exec_lock",
         "//cli/exec_quality:dx_exec_quality",
         "//cli/exec_reports:dx_exec_reports",
@@ -422,7 +406,6 @@ rust_test(
         "//cli/process_core:dx_process_core",
         "//cli/setup:dx_setup",
         "//cli/shim:dx_shim",
-        "//cli/source_stamp:dx_source_stamp",
         "//cli/test_git:dx_test_git",
         "//cli/test_scratch:dx_test_scratch",
         "//cli/test_wait:dx_test_wait",
@@ -434,7 +417,6 @@ rust_test(
         "//tools/testing:dx_testing",
         "@dx_crates//base64",
         "@dx_crates//clap",
-        "@dx_crates//serde",
         "@dx_crates//serde-sarif",
         "@dx_crates//serde_json",
         "@dx_crates//sevenz-rust2",
@@ -463,6 +445,7 @@ rust_library(
         "//cli/exec_core:dx_exec_core",
         "//cli/exec_quality:dx_exec_quality",
         "//cli/exec_quality:dx_exec_quality_testing",
+        "//cli/families:dx_families",
         "//cli/path:dx_path",
         "//cli/plan:dx_plan",
         "//cli/process:dx_process",
@@ -497,8 +480,8 @@ rust_test(
     ],
     crate_name = "exec_audit_test",
     crate_root = "tests/exec/audit.rs",
-    data = _EXEC_TEST_DATA,
-    env = _EXEC_TEST_ENV,
+    data = ["@dx_tools//:gitleaks"],
+    env = _EXEC_TEST_ENV | {"DX_TEST_GITLEAKS": "$(rootpath @dx_tools//:gitleaks)"},
     shard_count = 4,
     deps = [
         ":dx_cli",
@@ -545,9 +528,9 @@ rust_test(
     ],
     crate_name = "exec_launchers_test",
     crate_root = "tests/exec/launchers.rs",
-    data = _EXEC_TEST_DATA + ["//tools/testing/stub_tool"],
+    data = _LAUNCHER_TEST_DATA + ["//tools/testing/stub_tool"],
     env = dict(
-        _EXEC_TEST_ENV,
+        _LAUNCHER_TEST_ENV,
         DX_STUB_TOOL = "$(rlocationpath //tools/testing/stub_tool)",
     ),
     shard_count = 4,
@@ -598,8 +581,8 @@ rust_test(
     ],
     crate_name = "exec_output_test",
     crate_root = "tests/exec/output.rs",
-    data = _EXEC_TEST_DATA,
-    env = _EXEC_TEST_ENV,
+    data = ["@dx_tools//:lychee"],
+    env = _EXEC_TEST_ENV | {"DX_TEST_LYCHEE": "$(rootpath @dx_tools//:lychee)"},
     shard_count = 4,
     deps = [
         ":dx_cli",
@@ -643,7 +626,6 @@ rust_test(
     ],
     crate_name = "exec_quality_test",
     crate_root = "tests/exec/quality.rs",
-    data = _EXEC_TEST_DATA,
     env = _EXEC_TEST_ENV,
     shard_count = 4,
     deps = [
@@ -692,7 +674,6 @@ rust_test(
     ],
     crate_name = "exec_test_reports_test",
     crate_root = "tests/exec/test_reports.rs",
-    data = _EXEC_TEST_DATA,
     env = _EXEC_TEST_ENV,
     shard_count = 4,
     deps = [
@@ -747,7 +728,6 @@ rust_test(
     ],
     crate_name = "exec_update_test",
     crate_root = "tests/exec/update.rs",
-    data = _EXEC_TEST_DATA,
     env = _EXEC_TEST_ENV,
     shard_count = 4,
     deps = [

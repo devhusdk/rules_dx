@@ -2,7 +2,7 @@ use super::disk_usage::{du_bytes, walk_bytes};
 use super::footprint::{descendant_bytes, swap_bytes};
 use super::output_bases::{output_base_idle, output_base_used};
 use super::roots::{default_output_roots, rc_output_roots, remember_dirs, remember_roots};
-use super::scan::scan;
+use super::scan::{scan, sees_host_processes};
 #[cfg(windows)]
 use super::servers::server_from;
 use super::servers::{find_bazel, shutdown_argv, shutdown_spec};
@@ -170,6 +170,11 @@ impl Host for System {
     #[inline]
     fn remove_tree(&self, path: &Path) -> bool {
         dx_process::remove_tree(path)
+    }
+
+    #[inline]
+    fn sees_host_processes(&self) -> bool {
+        sees_host_processes()
     }
 
     #[inline]

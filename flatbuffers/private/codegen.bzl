@@ -32,7 +32,7 @@ def _run_flatc(ctx, schemas, flags, staged, out_dir, outputs, mnemonic, progress
     )
 
 def _generate_cc(ctx, target, schemas):
-    subdir = "_fbs_obj" if ctx.attr.gen_object_api else "_fbs"
+    subdir = target.label.name + ("_fbs_obj" if ctx.attr.gen_object_api else "_fbs")
     flags = ["--cpp", "--keep-prefix"] + (["--gen-object-api"] if ctx.attr.gen_object_api else [])
     headers = []
     staged_by_dir = {}

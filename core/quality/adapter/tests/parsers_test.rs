@@ -1403,7 +1403,7 @@ mod tests {
         code: Option<i32>,
         files: &[&str],
     ) -> Result<Vec<FileFinding>, ParseError> {
-        shfmt::parse_shfmt(input, code, files)
+        shfmt::parse_shfmt(input, b"", code, files)
     }
 
     fn fuzz_spotbugs(

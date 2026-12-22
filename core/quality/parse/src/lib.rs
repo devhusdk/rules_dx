@@ -446,7 +446,7 @@ pub fn parse_output(
         "scalafmt" => parse_scalafmt(&out.stdout, &out.stderr, out.code, names, cwd),
         "selene" => parse_selene(&out.stdout, out.code, names),
         "shellcheck" => parse_shellcheck(&out.stdout, out.code, names),
-        "shfmt" => parse_shfmt(&out.stdout, out.code, names),
+        "shfmt" => parse_shfmt(&out.stdout, &out.stderr, out.code, names),
         "sorbet" => parse_sorbet(&out.stderr, out.code, names),
         "spotbugs" => parse_spotbugs(&out.stdout, out.code, names),
         "sqlfluff" => {

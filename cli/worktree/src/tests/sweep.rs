@@ -1,7 +1,7 @@
+use crate::bazelisk::Bazelisk;
 use crate::host::Host as _;
 use crate::host::Server;
 use crate::ops;
-use alloc::sync::Arc;
 use core::sync::atomic::Ordering;
 use core::time::Duration;
 use dx_error::notice::NoticeCode;
@@ -15,7 +15,7 @@ use super::*;
 
 const MESSAGE_BASES: &str = "removed 1 Bazel install base(s) unused for 7 days";
 
-fn at(secs: u64) -> SystemTime {
+pub(super) fn at(secs: u64) -> SystemTime {
     UNIX_EPOCH
         .checked_add(Duration::from_secs(secs))
         .expect("in range")
@@ -154,42 +154,6 @@ fn the_sweep_counts_a_build_as_use_of_its_install_base() {
 }
 
 #[test]
-fn the_sweep_keeps_an_install_base_whose_server_starts_during_it() {
-    let fixture = Fixture::new();
-    let pool = fixture.pool();
-    let (host, _home) = bazelisk_host(&fixture, "9.1.0\n");
-    let roots = roots_of(&fixture, &host);
-    let now = host.now();
-    let _newest = labelled_base(&roots, "newest", "9.1.0", now);
-    let bases = [
-        labelled_base(&roots, "a", "9.1.0", now - 2 * DAY),
-        labelled_base(&roots, "b", "9.1.0", now - 2 * DAY),
-    ];
-    let servers = Arc::clone(&host.servers);
-    let started = bases.clone();
-    *host.on_remove.lock().expect("hook") = Some(Box::new(move || {
-        let mut running = servers.lock().expect("servers");
-        for (pid, base) in (7..).zip(started) {
-            running.push(Server {
-                pid,
-                rss_bytes: 0,
-                workspace: None,
-                output_base: None,
-                output_user_root: None,
-                heap_ceiling: None,
-                install_base: Some(base),
-            });
-        }
-    }));
-    let _swept = ops::sweep(&pool, &host).expect("a sweep message");
-    assert_eq!(
-        bases.iter().filter(|base| base.exists()).count(),
-        1,
-        "only the base being deleted when the servers start goes"
-    );
-}
-
-#[test]
 fn the_sweep_drops_bazel_versions_unused_for_a_week() {
     let fixture = Fixture::new();
     let pool = fixture.pool();
@@ -217,6 +181,43 @@ fn the_sweep_drops_bazel_versions_unused_for_a_week() {
         "a version whose install base Bazel touched a day ago stays"
     );
     assert!(fetched.exists(), "a version fetched 3 days ago stays");
+}
+
+#[test]
+fn a_bazel_version_dx_cannot_resolve_stops_only_the_cleanup_of_unused_versions() {
+    for (checkout, variable) in [("last_green\n", None), ("9.1.0\n", Some("last_green"))] {
+        let fixture = Fixture::new();
+        let pool = fixture.pool();
+        let (host, home) = bazelisk_host(&fixture, checkout);
+        *host.bazelisk.lock().expect("bazelisk") =
+            Some(Bazelisk::new(home.clone(), variable.map(str::to_owned)));
+        let roots = roots_of(&fixture, &host);
+        let now = host.now();
+        let _newest = labelled_base(&roots, "newest", "9.1.0", now);
+        let replaced = labelled_base(&roots, "replaced", "9.1.0", now - DAY);
+        let orphan = orphan_base(&host, &roots, "orphan", &fixture.cache.join("gone"));
+        let unused = [
+            labelled_base(&roots, "unused", "9.0.0", now - 8 * DAY),
+            bazel_binary(&home, "bazelbuild", "9.0.0", "aa"),
+        ];
+        let warning = ops::sweep(&pool, &host).expect("a sweep message");
+        let named_by = variable.map_or_else(
+            || pool.main.display().to_string(),
+            |_| "USE_BAZEL_VERSION".to_owned(),
+        );
+        assert_eq!(
+            warning.message,
+            format!(
+                "removed 1 Bazel install base(s) replaced by a newer one of the same version; \
+                 removed 1 orphaned output base(s); \
+                 kept the unused Bazel versions, because dx cannot resolve the one named by {named_by}"
+            )
+        );
+        assert!(!replaced.exists() && emptied(&orphan), "{named_by}");
+        for dir in &unused {
+            assert!(dir.exists(), "{named_by}: {}", dir.display());
+        }
+    }
 }
 
 #[test]

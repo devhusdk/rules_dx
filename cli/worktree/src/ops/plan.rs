@@ -322,7 +322,7 @@ pub(super) fn plan_installs(
     roots: &[PathBuf],
 ) -> Result<Vec<PruneBase>, WorktreeError> {
     let mut installs = Vec::new();
-    for dir in unused_install_bases(servers, roots) {
+    for dir in unused_install_bases(host, servers, roots) {
         installs.push(PruneBase {
             bytes: measure(host, &dir)?,
             workspace: dir.clone(),
@@ -350,24 +350,51 @@ pub(super) fn unpinned_bazel(pool: &Pool, host: &dyn Host) -> Vec<Binary> {
     let Some(tool) = host.bazelisk() else {
         return Vec::new();
     };
-    bazel_pins(pool, tool.pinned.as_deref())
-        .map(|pins| bazelisk::unpinned(&tool.home, &pins, host.now()))
-        .unwrap_or_default()
+    let pins = bazel_pins(pool, tool.pinned.as_deref());
+    if !pins.complete() {
+        return Vec::new();
+    }
+    bazelisk::unpinned(&tool.home, &pins.known, host.now())
 }
 
-pub(super) fn bazel_pins(pool: &Pool, pinned: Option<&str>) -> Option<Vec<Pin>> {
-    let mut pins = Vec::new();
+#[derive(Debug, Default)]
+pub(super) struct Pins {
+    pub known: Vec<Pin>,
+    pub unresolved: Vec<String>,
+}
+
+impl Pins {
+    fn add(&mut self, pin: Option<Pin>, named_by: impl FnOnce() -> String) {
+        match pin {
+            Some(pin) => self.known.push(pin),
+            None => self.unresolved.push(named_by()),
+        }
+    }
+
+    pub(super) const fn complete(&self) -> bool {
+        self.unresolved.is_empty() && !self.known.is_empty()
+    }
+}
+
+pub(super) fn bazel_pins(pool: &Pool, pinned: Option<&str>) -> Pins {
+    let mut pins = Pins::default();
     if let Some(value) = pinned {
-        pins.push(bazelisk::pin(value)?);
+        pins.add(bazelisk::pin(value), || "USE_BAZEL_VERSION".to_owned());
     }
     for each in pool.pools() {
-        for checkout in each.checkouts().ok()? {
+        let Ok(checkouts) = each.checkouts() else {
+            pins.add(None, || each.main.display().to_string());
+            continue;
+        };
+        for checkout in checkouts {
             if !checkout.bare && checkout.path.is_dir() {
-                pins.push(bazelisk::checkout_pin(&checkout.path)?);
+                pins.add(bazelisk::checkout_pin(&checkout.path), || {
+                    checkout.path.display().to_string()
+                });
             }
         }
     }
-    (!pins.is_empty()).then_some(pins)
+    pins
 }
 
 pub(super) fn drop_binary(host: &dyn Host, binary: &Binary) -> bool {
@@ -644,7 +671,14 @@ pub(super) fn install_base_in_use(servers: &[Server], dir: &Path) -> bool {
     })
 }
 
-pub(super) fn unused_install_bases(servers: &[Server], roots: &[PathBuf]) -> Vec<PathBuf> {
+pub(super) fn unused_install_bases(
+    host: &dyn Host,
+    servers: &[Server],
+    roots: &[PathBuf],
+) -> Vec<PathBuf> {
+    if !host.sees_host_processes() {
+        return Vec::new();
+    }
     scan_install_bases(roots)
         .into_iter()
         .filter(|dir| !install_base_in_use(servers, dir))

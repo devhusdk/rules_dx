@@ -194,7 +194,7 @@ pub fn lock_output_base(dir: &Path) -> io::Result<Option<File>> {
     let lock = File::options()
         .read(true)
         .write(true)
-        .create(true)
+        .create(!is_link(dir))
         .truncate(false)
         .open(dir.join(OUTPUT_BASE_LOCK))?;
     Ok(try_lock_exclusive(&lock)?.then_some(lock))
@@ -207,9 +207,10 @@ pub fn empty_output_base(
     remove: impl Fn(&Path) -> bool,
 ) -> bool {
     match lock_output_base(dir) {
+        Ok(Some(_lock)) if is_link(dir) => unused() && remove_entry(dir),
         Ok(Some(_lock)) => unused() && remove_contents(dir, remove),
         Ok(None) => false,
-        Err(error) => error.kind() == io::ErrorKind::NotFound,
+        Err(error) => error.kind() == io::ErrorKind::NotFound && !dir.exists(),
     }
 }
 

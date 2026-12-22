@@ -488,3 +488,42 @@ fn an_output_base_that_is_gone_counts_as_emptied() {
         |_path| false
     ));
 }
+
+#[test]
+fn only_the_link_of_a_linked_output_base_goes() {
+    let names = |dir: &Path| {
+        let mut names: Vec<_> = fs::read_dir(dir)
+            .expect("target")
+            .map(|entry| entry.expect("entry").file_name())
+            .collect();
+        names.sort();
+        names
+    };
+    for (before, unused, goes) in [
+        (LockBefore::Free, true, true),
+        (LockBefore::Free, false, false),
+        (LockBefore::HeldShared, true, false),
+        (LockBefore::Missing, true, false),
+    ] {
+        let scratch = dx_test_scratch::tempdir("dx-output-base-linked-");
+        let target = scratch.path().join("target");
+        let link = scratch.path().join("link");
+        let lock = target.join("lock");
+        fs::create_dir_all(target.join("external")).expect("target");
+        fs::write(target.join("DO_NOT_BUILD_HERE"), "/workspace").expect("owner");
+        if !matches!(before, LockBefore::Missing) {
+            fs::write(&lock, "").expect("lock");
+        }
+        link_dir(&target, &link).expect("link");
+        let kept = names(&target);
+        let holder = matches!(before, LockBefore::HeldShared).then(|| hold_shared(&lock));
+        let gone = empty_output_base(&link, || unused, |path| fs::remove_dir_all(path).is_ok());
+        drop(holder);
+        assert_eq!(
+            (gone, is_link(&link)),
+            (goes, !goes),
+            "{before:?}, unused: {unused}"
+        );
+        assert_eq!(names(&target), kept, "{before:?}, unused: {unused}");
+    }
+}

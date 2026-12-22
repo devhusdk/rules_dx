@@ -3,10 +3,12 @@ use crate::ops;
 use crate::pool::Pool;
 use alloc::sync::Arc;
 use core::sync::atomic::Ordering;
-use dx_os_sys::fs::lock_output_base;
+use dx_os_sys::fs::{is_link, link_dir, lock_output_base};
+use std::fs;
 use std::path::Path;
 use std::sync::Mutex;
 
+use super::sweep::at;
 use super::*;
 
 #[derive(Clone, Copy, Debug)]
@@ -145,6 +147,96 @@ fn no_cleanup_touches_a_base_that_a_client_or_server_takes_meanwhile() {
             Late::Server,
         ] {
             a_base_taken_during_the_cleanup_stays(cleanup, late);
+        }
+    }
+}
+
+#[test]
+fn a_cleanup_removes_only_the_link_of_a_linked_base_and_only_while_no_server_uses_it() {
+    for cleanup in [
+        Cleanup::LowDiskOrphan,
+        Cleanup::PruneOrphan,
+        Cleanup::SweepOrphan,
+    ] {
+        for served in [false, true] {
+            let fixture = Fixture::new();
+            let pool = fixture.pool();
+            let (host, _home) = bazelisk_host(&fixture, "9.1.0\n");
+            let roots = fixture.cache.join("bazel-root");
+            fs::create_dir_all(&roots).expect("roots");
+            host.roots.lock().expect("roots").push(roots.clone());
+            let target = output_base(
+                &fixture.cache.join("elsewhere"),
+                "a",
+                &fixture.cache.join("gone"),
+            );
+            let link = roots.join("a");
+            link_dir(&target, &link).expect("link");
+            let _unused = host
+                .base_used
+                .lock()
+                .expect("base used")
+                .insert(link.clone(), host.now() - 8 * DAY);
+            if served {
+                host.servers.lock().expect("servers").push(Server {
+                    pid: 71,
+                    rss_bytes: 0,
+                    workspace: None,
+                    output_base: Some(target.clone()),
+                    output_user_root: None,
+                    heap_ceiling: None,
+                    install_base: None,
+                });
+            }
+            clean_up(cleanup, &pool, &host, &fixture.main);
+            assert_eq!(is_link(&link), served, "{cleanup:?}");
+            assert!(
+                target.join("external").exists() && target.join("DO_NOT_BUILD_HERE").exists(),
+                "{cleanup:?} served: {served}"
+            );
+        }
+    }
+}
+
+#[test]
+fn no_cleanup_drops_an_install_base_that_a_server_may_use() {
+    for cleanup in [
+        Cleanup::LowDiskOrphan,
+        Cleanup::PruneOrphan,
+        Cleanup::SweepOrphan,
+    ] {
+        for (contained, kept) in [(false, 1), (true, 2)] {
+            let fixture = Fixture::new();
+            let pool = fixture.pool();
+            let (host, _home) = bazelisk_host(&fixture, "9.1.0\n");
+            host.contained.store(contained, Ordering::SeqCst);
+            let roots = fixture.cache.join("bazel-root");
+            host.roots.lock().expect("roots").push(roots.clone());
+            let unused = at(host.now() - 8 * DAY);
+            let bases = ["a", "b"].map(|name| install_base_at(&roots, name, unused));
+            let servers = Arc::clone(&host.servers);
+            let started = bases.clone();
+            *host.on_remove.lock().expect("hook") = Some(Box::new(move || {
+                let mut running = servers.lock().expect("servers");
+                for (pid, base) in (71..).zip(started) {
+                    running.push(Server {
+                        pid,
+                        rss_bytes: 0,
+                        workspace: None,
+                        output_base: None,
+                        output_user_root: None,
+                        heap_ceiling: None,
+                        install_base: Some(base),
+                    });
+                }
+            }));
+            clean_up(cleanup, &pool, &host, &fixture.main);
+            assert_eq!(
+                bases.iter().filter(|base| base.exists()).count(),
+                kept,
+                "{cleanup:?} contained: {contained}: only the base being deleted when the servers \
+                 start goes, and none where dx cannot see the servers of the host"
+            );
         }
     }
 }

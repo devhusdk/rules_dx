@@ -15,8 +15,8 @@ use std::path::{Path, PathBuf};
 
 use super::apply::drop_download;
 use super::plan::{
-    base_in_use, drop_binary, drop_config, free_slot_bases, last_activity, occupied, orphaned,
-    unpinned_bazel, unused_install_bases,
+    base_in_use, drop_binary, drop_config, free_slot_bases, install_base_in_use, last_activity,
+    occupied, orphaned, unpinned_bazel, unused_install_bases,
 };
 use super::release::{bases_of, stop_server};
 use super::slot::size;
@@ -74,6 +74,14 @@ pub(super) fn drop_base(host: &dyn Host, base: &OutputBase, trash: Option<&Trash
         },
         |dir| trash.is_some_and(|trash| trash.take(host, dir)) || host.remove_tree(dir),
     )
+}
+
+pub(super) fn drop_install_base(host: &dyn Host, dir: &Path) -> bool {
+    remove_install_base(dir, |install| {
+        host.servers_checked()
+            .is_some_and(|servers| !install_base_in_use(&servers, install))
+            && host.remove_tree(install)
+    })
 }
 
 pub(super) fn drop_bases(host: &dyn Host, owned: &[&OutputBase]) -> bool {
@@ -202,8 +210,8 @@ pub(super) fn reclaim_locked(
         }
     }
     let mut installs = 0usize;
-    for dir in unused_install_bases(&servers, &roots) {
-        if disk_low(host, &dir) && remove_install_base(&dir, |dir| host.remove_tree(dir)) {
+    for dir in unused_install_bases(host, &servers, &roots) {
+        if disk_low(host, &dir) && drop_install_base(host, &dir) {
             installs = installs.saturating_add(1);
         }
     }

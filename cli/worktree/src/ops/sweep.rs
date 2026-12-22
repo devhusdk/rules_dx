@@ -3,7 +3,6 @@ use crate::host::{Host, OutputBase, Snapshot, download_stores, scan_downloads, s
 use crate::pool::Pool;
 use core::hash::Hash;
 use dx_error::notice::NoticeCode;
-use dx_os_sys::fs::remove_install_base;
 use std::collections::HashMap;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -11,10 +10,9 @@ use std::time::UNIX_EPOCH;
 
 use super::apply::drop_download;
 use super::plan::{
-    bazel_pins, drop_binary, free_slot_bases, install_base_in_use, orphaned, unpinned_bazel,
-    unused_install_bases,
+    bazel_pins, drop_binary, free_slot_bases, orphaned, unpinned_bazel, unused_install_bases,
 };
-use super::reclaim::{drop_base, drop_unused_bases, slot_numbers};
+use super::reclaim::{drop_base, drop_install_base, drop_unused_bases, slot_numbers};
 use super::{DAY_SECS, STALE_AFTER_SECS, Trigger, Warning};
 
 const UNUSED_AFTER_SECS: u64 = 7 * DAY_SECS;
@@ -33,7 +31,7 @@ pub(crate) fn sweep(pool: &Pool, host: &dyn Host) -> Option<Warning> {
     let pins = bazel_pins(
         pool,
         host.bazelisk().and_then(|tool| tool.pinned).as_deref(),
-    )?;
+    );
     let roots = host.output_roots(&servers);
     let bases = scan_output_bases(&roots);
     let builds = last_builds(host, &bases);
@@ -46,10 +44,10 @@ pub(crate) fn sweep(pool: &Pool, host: &dyn Host) -> Option<Warning> {
     );
     let unused = |used: u64| now.saturating_sub(used) >= UNUSED_AFTER_SECS;
     let known: Vec<String> = labels.keys().cloned().collect();
-    let pinned = bazelisk::pinned_labels(&pins, &known);
+    let pinned = bazelisk::pinned_labels(&pins.known, &known);
     let mut installs = 0usize;
     let mut replaced = 0usize;
-    for dir in unused_install_bases(&servers, &roots) {
+    for dir in unused_install_bases(host, &servers, &roots) {
         let Some(used) = install_used(&dir, &builds) else {
             continue;
         };
@@ -60,17 +58,15 @@ pub(crate) fn sweep(pool: &Pool, host: &dyn Host) -> Option<Warning> {
             .is_some_and(|last| used < *last);
         let counter = if newer && now.saturating_sub(used) >= REPLACED_AFTER_SECS {
             &mut replaced
-        } else if unused(used) && !key.is_some_and(|(_, label)| pinned.contains(&label)) {
+        } else if pins.complete()
+            && unused(used)
+            && !key.is_some_and(|(_, label)| pinned.contains(&label))
+        {
             &mut installs
         } else {
             continue;
         };
-        let drop_unused = |install: &Path| {
-            host.servers_checked()
-                .is_some_and(|running| !install_base_in_use(&running, install))
-                && host.remove_tree(install)
-        };
-        if host.interrupted().is_none() && remove_install_base(&dir, drop_unused) {
+        if host.interrupted().is_none() && drop_install_base(host, &dir) {
             *counter = counter.saturating_add(1);
         }
     }
@@ -145,6 +141,12 @@ pub(crate) fn sweep(pool: &Pool, host: &dyn Host) -> Option<Warning> {
         parts.push(format!(
             "removed the output bases of free slot(s) {}",
             slot_numbers(&free)
+        ));
+    }
+    if !pins.unresolved.is_empty() {
+        parts.push(format!(
+            "kept the unused Bazel versions, because dx cannot resolve the one named by {}",
+            pins.unresolved.join(", ")
         ));
     }
     (!parts.is_empty()).then(|| Warning {

@@ -3,17 +3,21 @@ load("@bazel_lib//lib:write_source_files.bzl", "write_source_files")
 load("@bazel_skylib//rules:diff_test.bzl", "diff_test")
 load("@bazel_skylib//rules:write_file.bzl", "write_file")
 load("@dx_crates//modules_tests:data.bzl", "all_crate_deps")
+load("@dx_langs//:langs.bzl", "LANGS", "NON_LANGUAGES")
 load("//core:platform.bzl", "PLATFORM_LABELS", "PLATFORM_LABEL_PREFIXES")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//platforms/private:names.bzl", "OS_NAMES", "PLATFORMS", "full_name")
 load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
+load(":lang_data_tests.bzl", "lang_data_tests")
 load(":versions_rs.bzl", "versions_rs")
 load(":versions_tests.bzl", "versions_contract_tests")
 
 package(default_visibility = ["//:__subpackages__"])
 
 versions_contract_tests(name = "versions_contract")
+
+lang_data_tests(name = "lang_data")
 
 versions_rs(name = "versions_rs")
 
@@ -119,64 +123,7 @@ rust_test(
 
 filegroup(
     name = "lang_json",
-    srcs = [
-        "//android:lang.json",
-        "//ansible:lang.json",
-        "//api_spec:lang.json",
-        "//appimage:lang.json",
-        "//apple:lang.json",
-        "//asciidoc:lang.json",
-        "//astro:lang.json",
-        "//avro:lang.json",
-        "//bicep:lang.json",
-        "//capnproto:lang.json",
-        "//cc:lang.json",
-        "//cloudformation:lang.json",
-        "//cmake:lang.json",
-        "//csharp:lang.json",
-        "//cuda:lang.json",
-        "//d:lang.json",
-        "//dart:lang.json",
-        "//dockerfile:lang.json",
-        "//dotnet:lang.json",
-        "//elixir:lang.json",
-        "//erlang:lang.json",
-        "//flatbuffers:lang.json",
-        "//flutter:lang.json",
-        "//fortran:lang.json",
-        "//fsharp:lang.json",
-        "//go:lang.json",
-        "//haskell:lang.json",
-        "//helm:lang.json",
-        "//java:lang.json",
-        "//javascript:lang.json",
-        "//julia:lang.json",
-        "//kotlin:lang.json",
-        "//kubernetes:lang.json",
-        "//lua:lang.json",
-        "//make:lang.json",
-        "//mdx:lang.json",
-        "//msix:lang.json",
-        "//ocaml:lang.json",
-        "//perl:lang.json",
-        "//php:lang.json",
-        "//powershell:lang.json",
-        "//python:lang.json",
-        "//qt:lang.json",
-        "//rego:lang.json",
-        "//rst:lang.json",
-        "//ruby:lang.json",
-        "//rust:lang.json",
-        "//scala:lang.json",
-        "//sql:lang.json",
-        "//svelte:lang.json",
-        "//swift:lang.json",
-        "//terraform:lang.json",
-        "//thrift:lang.json",
-        "//typescript:lang.json",
-        "//vue:lang.json",
-        "//zig:lang.json",
-    ],
+    srcs = ["//{}:lang.json".format(name) for name in LANGS | NON_LANGUAGES],
 )
 
 TOOLCHAINS = [
@@ -208,13 +155,16 @@ rust_test(
     crate_name = "toolchains_test",
     crate_root = "toolchains_test.rs",
     data = [
-        ":lang_json",
         ":lang_projections",
         "//:MODULE.bazel",
         "//core/quality:core_aspects.json",
         "//platforms:platforms.json",
+        "@dx_langs//:languages.json",
     ] + ["//toolchains/{}:BUILD.bazel".format(name) for name in TOOLCHAINS],
-    env = {"DX_LANG_PROJECTIONS": "$(rlocationpath :lang_projections)"},
+    env = {
+        "DX_LANGUAGES_JSON": "$(rlocationpath @dx_langs//:languages.json)",
+        "DX_LANG_PROJECTIONS": "$(rlocationpath :lang_projections)",
+    },
     deps = [
         "//cli/test_scratch:dx_test_scratch",
         "//tools/testing:dx_testing",
@@ -249,11 +199,11 @@ rust_test(
     crate_name = "lang_projections",
     crate_root = "lang_projections.rs",
     data = [
-        ":lang_json",
         "//platforms:platforms.json",
+        "@dx_langs//:languages.json",
     ],
     env = {
-        "DX_LANG_JSON": "$(rlocationpaths :lang_json)",
+        "DX_LANGUAGES_JSON": "$(rlocationpath @dx_langs//:languages.json)",
         "DX_PLATFORMS_JSON": "$(rlocationpath //platforms:platforms.json)",
     },
     deps = [
@@ -304,17 +254,16 @@ run_binary(
     name = "all_languages_generated",
     testonly = True,
     srcs = [
-        ":lang_json",
         "//core/quality:core_aspects.json",
         "//core/quality/testdata:all_languages.bzl",
+        "@dx_langs//:languages.json",
     ],
     outs = ["generated/all_languages.bzl"],
     args = [
         "all_languages.bzl=$(execpath generated/all_languages.bzl)",
         "all_languages_src=$(execpath //core/quality/testdata:all_languages.bzl)",
         "core_aspects=$(execpath //core/quality:core_aspects.json)",
-        "--",
-        "$(execpaths :lang_json)",
+        "languages_json=$(execpath @dx_langs//:languages.json)",
     ],
     tool = ":lang_projections",
 )
@@ -322,15 +271,14 @@ run_binary(
 run_binary(
     name = "lang_projections_generated",
     srcs = [
-        ":lang_json",
         "//core/quality:core_aspects.json",
         "//platforms:platforms.json",
+        "@dx_langs//:languages.json",
     ],
     outs = [
         "generated/conformance_quality.bzl",
         "generated/ecosystems_languages.json",
         "generated/families_languages.json",
-        "generated/langs.bzl",
         "generated/lock_registry.bzl",
         "generated/lock_registry.json",
         "generated/platform_keys.bzl",
@@ -343,7 +291,7 @@ run_binary(
         "core_aspects=$(execpath //core/quality:core_aspects.json)",
         "ecosystems_languages.json=$(execpath generated/ecosystems_languages.json)",
         "families_languages.json=$(execpath generated/families_languages.json)",
-        "langs.bzl=$(execpath generated/langs.bzl)",
+        "languages_json=$(execpath @dx_langs//:languages.json)",
         "lock_registry.bzl=$(execpath generated/lock_registry.bzl)",
         "lock_registry.json=$(execpath generated/lock_registry.json)",
         "quality_members.bzl=$(execpath generated/quality_members.bzl)",
@@ -351,10 +299,7 @@ run_binary(
         "platforms.bzl=$(execpath generated/platforms.bzl)",
         "platforms.rs=$(execpath generated/platforms.rs)",
         "platforms_json=$(execpath //platforms:platforms.json)",
-    ] + ["toolchains/{0}=$(execpath generated/toolchains_{0}.BUILD.bazel)".format(name) for name in TOOLCHAINS] + [
-        "--",
-        "$(execpaths :lang_json)",
-    ],
+    ] + ["toolchains/{0}=$(execpath generated/toolchains_{0}.BUILD.bazel)".format(name) for name in TOOLCHAINS],
     tool = ":lang_projections",
 )
 
@@ -487,7 +432,6 @@ write_source_files(
         "//tools/testing/conformance:update_quality",
     ],
     files = {
-        "langs.bzl": "generated/langs.bzl",
         "lock_registry.bzl": "generated/lock_registry.bzl",
         "quality_members.bzl": "generated/quality_members.bzl",
         "platform_keys.bzl": "generated/platform_keys.bzl",
@@ -504,7 +448,9 @@ write_source_files(
 )
 
 exports_files([
-    "langs.bzl",
+    "extensions.bzl",
+    "lang_data.bzl",
+    "langs_repo.bzl",
     "lock.schema.json",
     "platforms.bzl",
     "toolchain_indexes.bzl",
@@ -516,7 +462,10 @@ real_source_target(
     starlark_srcs = [
         "BUILD.bazel",
         "cuda.bzl",
-        "langs.bzl",
+        "extensions.bzl",
+        "lang_data.bzl",
+        "lang_data_tests.bzl",
+        "langs_repo.bzl",
         "lock_registry.bzl",
         "lock_tools.bzl",
         "quality_members.bzl",

@@ -1,8 +1,10 @@
 extern crate alloc;
 
+mod html;
 mod markdown;
 mod module;
 mod page;
+mod upstream;
 
 use alloc::collections::{BTreeMap, BTreeSet};
 use alloc::fmt::Write as _;
@@ -18,6 +20,7 @@ use stardoc_output_proto::stardoc_output::ModuleInfo;
 use markdown::link_text;
 use module::Symbol;
 use page::Section;
+use upstream::Upstream;
 
 #[derive(Debug, PartialEq, Eq)]
 struct Options {
@@ -28,6 +31,9 @@ struct Options {
     modules: Vec<String>,
     source_url: String,
     summary: String,
+    upstream: String,
+    upstream_map: String,
+    upstream_notes: String,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -70,6 +76,11 @@ enum ApiError {
     Collision { first: String, second: String },
     #[error("cannot create '{}': {source}", .path.display())]
     CreateDir { path: PathBuf, source: io::Error },
+    #[error("cannot parse '{path}': {source}")]
+    Json {
+        path: String,
+        source: serde_json::Error,
+    },
     #[error("'{path}' is not a starlark_doc_extract output: {source}")]
     Decode {
         path: String,
@@ -85,6 +96,8 @@ enum ApiError {
     UnusedCommon { name: String },
     #[error("'{path}' is not UTF-8: {source}")]
     NotText { path: String, source: FromUtf8Error },
+    #[error("upstream attributes: '{name}' {reason}")]
+    StaleUpstream { name: String, reason: &'static str },
     #[error("the API reference cannot show '{name}' of '{file}'")]
     Unsupported { file: String, name: String },
 }
@@ -96,7 +109,7 @@ pub fn run_process(args: &[String]) -> i32 {
 }
 
 const fn usage() -> &'static str {
-    "usage: starlark_api --module FILE... --guide DIR=TITLE... --group DIR=TITLE... --common FILE --source-url URL --summary FILE --api FILE --api-tree DIR"
+    "usage: starlark_api --module FILE... --guide DIR=TITLE... --group DIR=TITLE... --common FILE --source-url URL --upstream FILE --upstream-map FILE --upstream-notes FILE --summary FILE --api FILE --api-tree DIR"
 }
 
 fn parse(args: &[String]) -> Result<Options, OptionsError> {
@@ -111,6 +124,9 @@ fn parse(args: &[String]) -> Result<Options, OptionsError> {
             "--summary",
             "--api",
             "--api-tree",
+            "--upstream",
+            "--upstream-map",
+            "--upstream-notes",
         ],
     )?;
     let modules = flags.many("--module");
@@ -141,20 +157,23 @@ fn parse(args: &[String]) -> Result<Options, OptionsError> {
         modules,
         source_url: flags.one("--source-url")?,
         summary: flags.one("--summary")?,
+        upstream: flags.one("--upstream")?,
+        upstream_map: flags.one("--upstream-map")?,
+        upstream_notes: flags.one("--upstream-notes")?,
     })
 }
 
 fn run(options: &Options) -> Result<(), ApiError> {
-    let mut modules = Vec::new();
-    for path in &options.modules {
-        let bytes = path_io::read(Path::new(path))?;
-        modules.push(
-            ModuleInfo::decode(bytes.as_slice()).map_err(|source| ApiError::Decode {
-                path: path.clone(),
-                source,
-            })?,
-        );
-    }
+    let modules = options
+        .modules
+        .iter()
+        .map(|path| module_info(path))
+        .collect::<Result<Vec<ModuleInfo>, ApiError>>()?;
+    let upstream = Upstream {
+        mapping: json(&options.upstream_map)?,
+        module: module_info(&options.upstream)?,
+        notes: json(&options.upstream_notes)?,
+    };
     let common =
         String::from_utf8(path_io::read(Path::new(&options.common))?).map_err(|source| {
             ApiError::NotText {
@@ -162,7 +181,13 @@ fn run(options: &Options) -> Result<(), ApiError> {
                 source,
             }
         })?;
-    let rendered = render(&modules, &options.groups, &common, &options.source_url)?;
+    let rendered = render(
+        &modules,
+        &options.groups,
+        &common,
+        &options.source_url,
+        &upstream,
+    )?;
     let tree = Path::new(&options.api_tree);
     for (route, text) in &rendered.pages {
         let path = tree.join(route);
@@ -179,13 +204,31 @@ fn run(options: &Options) -> Result<(), ApiError> {
     Ok(())
 }
 
+fn module_info(path: &str) -> Result<ModuleInfo, ApiError> {
+    let bytes = path_io::read(Path::new(path))?;
+    ModuleInfo::decode(bytes.as_slice()).map_err(|source| ApiError::Decode {
+        path: path.to_owned(),
+        source,
+    })
+}
+
+fn json<T: serde::de::DeserializeOwned>(path: &str) -> Result<T, ApiError> {
+    let bytes = path_io::read(Path::new(path))?;
+    serde_json::from_slice(&bytes).map_err(|source| ApiError::Json {
+        path: path.to_owned(),
+        source,
+    })
+}
+
 fn render(
     modules: &[ModuleInfo],
     titles: &BTreeMap<String, Title>,
     common: &str,
     source_url: &str,
+    upstream: &Upstream,
 ) -> Result<Rendered, ApiError> {
-    let groups = groups(modules, titles)?;
+    let mut groups = groups(modules, titles)?;
+    upstream::join(&mut groups, upstream)?;
     let common_names = common_names(common, &groups)?;
     let sources = Sources {
         common: &common_names,
@@ -274,7 +317,10 @@ fn common_names(page: &str, groups: &[Group<'_>]) -> Result<Vec<String>, ApiErro
         .iter()
         .flat_map(|group| &group.symbols)
         .filter(|symbol| symbol.makes_targets())
-        .flat_map(|symbol| &symbol.params)
+        .flat_map(|symbol| {
+            let forwarded = symbol.forwarded.iter().flat_map(|found| &found.params);
+            symbol.params.iter().chain(forwarded)
+        })
         .map(|param| param.name.as_str())
         .collect();
     let names: Vec<String> = page

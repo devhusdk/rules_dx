@@ -1,4 +1,4 @@
-use crate::manifests::{manifests, read_manifest};
+use crate::manifests::{read_languages, read_manifest};
 use crate::platforms::{PlatformTable, platform_table};
 use crate::toolchains::{ToolchainRow, toolchain_rows, toolchains_build};
 use alloc::collections::{BTreeMap, BTreeSet};
@@ -17,31 +17,24 @@ fn runfile(key: &str) -> PathBuf {
     dx_testing::rlocation(key).unwrap_or_else(|error| panic!("{key}: {error}"))
 }
 
-fn lang_json_paths() -> Vec<PathBuf> {
-    env::var("DX_LANG_JSON")
-        .expect("DX_LANG_JSON")
-        .split(' ')
-        .map(runfile)
-        .collect()
-}
-
 fn committed() -> Committed {
     let table = read_manifest(&runfile(
         &env::var("DX_PLATFORMS_JSON").expect("DX_PLATFORMS_JSON"),
     ))
     .expect("platforms.json");
     let platforms = platform_table(&table).expect("platform table");
-    let toolchains: BTreeMap<String, (Value, Vec<ToolchainRow>)> = manifests(&lang_json_paths())
-        .expect("lang.json")
-        .languages
-        .into_iter()
-        .filter(|(_, manifest)| manifest.get("toolchains").is_some())
-        .map(|(lang, manifest)| {
-            let rows = toolchain_rows(&lang, &manifest, &platforms)
-                .unwrap_or_else(|error| panic!("{error}"));
-            (lang, (manifest, rows))
-        })
-        .collect();
+    let toolchains: BTreeMap<String, (Value, Vec<ToolchainRow>)> = read_languages(&runfile(
+        &env::var("DX_LANGUAGES_JSON").expect("DX_LANGUAGES_JSON"),
+    ))
+    .expect("languages.json")
+    .into_iter()
+    .filter(|(_, manifest)| manifest.get("toolchains").is_some())
+    .map(|(lang, manifest)| {
+        let rows =
+            toolchain_rows(&lang, &manifest, &platforms).unwrap_or_else(|error| panic!("{error}"));
+        (lang, (manifest, rows))
+    })
+    .collect();
     assert!(
         !toolchains.is_empty(),
         "no lang.json has a toolchains block"
@@ -244,16 +237,4 @@ fn packages_load_nothing_but_platform_constraints() {
             );
         }
     }
-}
-
-#[test]
-fn every_lang_json_is_a_language_or_a_non_language() {
-    let paths = lang_json_paths();
-    let found = manifests(&paths).expect("lang.json");
-    assert!(found.non_languages.contains_key("appimage"));
-    assert!(!found.languages.contains_key("appimage"));
-    assert_eq!(
-        found.languages.len() + found.non_languages.len(),
-        paths.len()
-    );
 }

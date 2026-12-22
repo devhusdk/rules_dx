@@ -1,6 +1,6 @@
 """Writes the platforms each language, limited rule and tool runs on, and why not on the others, as a Rust source file."""
 
-load("//core/modules:langs.bzl", "LANGS", "NON_LANGUAGES")
+load("@dx_langs//:langs.bzl", "LANGS", "NON_LANGUAGES")
 load("//core/platforms:limits.bzl", "LIMITS")
 load("//core/quality/artifacts:hub.bzl", "UNSUPPORTED_TOOLS")
 load(":support.bzl", "SUPPORT_RECORDS", "tool_platforms")

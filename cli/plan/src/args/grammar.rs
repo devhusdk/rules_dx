@@ -895,7 +895,7 @@ flag_group! {
 
 flag_group! {
     BasesFlag, {
-        #[arg(long, overrides_with = "bases", help = "List every free slot's output base, or delete them with --apply (prune only)")]
+        #[arg(long, overrides_with = "bases", help = "List every free slot's output base that Bazel placed, or delete them with --apply (prune only)")]
         bases: bool,
     }
 }

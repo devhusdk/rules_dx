@@ -74,6 +74,9 @@ starlark_api(
     languages = LANGUAGE_TITLES,
     modules = ["//tools/api:starlark_docs"],
     source_url = "https://github.com/devhusdk/rules_dx/blob/main/",
+    upstream = "//tools/api:upstream_rules.binaryproto",
+    upstream_map = "//tools/docs/supported_surface:upstream.json",
+    upstream_notes = "//tools/docs/starlark:upstream-notes.json",
 )
 
 mdbook_book(

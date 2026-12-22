@@ -2,9 +2,10 @@
 
 load("@rules_cc//cc/common:cc_common.bzl", "cc_common")
 load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
-load("//apple/private/provisioning:defs.bzl", "version_matches")
+load("//apple/private/xcode:version.bzl", "XCODE_VERSION", "version_matches")
 load("//cc:defs.bzl", "cc_objc_library")
 load("//core:resources.bzl", "dx_heavy_resources")
+load(":validate.bzl", "sdk_errors")
 
 visibility(["//apple/private/ios", "//apple/private/macos", "//apple/private/signing", "//apple/tests", "//flutter/private"])
 
@@ -82,26 +83,39 @@ def flat_resources(files):
             names.append(file.basename)
     return sorted(names)
 
-def resolved_xcode(ctx, kind, owner):
-    """Returns the Xcode config and version, failing when none or another one resolved."""
+def any_xcode(ctx, kind, owner):
+    """Returns the Xcode config and version Bazel resolved, failing when it resolved none."""
     xcode_config = ctx.attr._xcode_config[apple_common.XcodeVersionConfig]
     if xcode_config.xcode_version() == None:
         fail("{}: no Xcode resolved for this build; building the {} needs a macOS host with Xcode".format(kind, owner))
-    xcode = str(xcode_config.xcode_version())
-    if ctx.attr.xcode_version and not version_matches(ctx.attr.xcode_version, xcode):
-        fail("{}: {} selects Xcode {} but Bazel resolved {}; pass --xcode_version={}".format(
+    return xcode_config, str(xcode_config.xcode_version())
+
+def resolved_xcode(ctx, kind, owner):
+    """Returns the Xcode config and version, failing when none or another one than the selected resolved."""
+    xcode_config, xcode = any_xcode(ctx, kind, owner)
+    if not version_matches(XCODE_VERSION, xcode):
+        fail("{}: the {} builds with Xcode {} but Bazel resolved {}; pass --xcode_version={}".format(
             kind,
             owner,
-            ctx.attr.xcode_version,
+            XCODE_VERSION,
             xcode,
-            ctx.attr.xcode_version,
+            XCODE_VERSION,
         ))
     return xcode_config, xcode
+
+def checked_sdk(kind, os, min_os, xcode_config, platform):
+    """Returns the SDK version of one platform, failing when min_os is newer."""
+    sdk = str(xcode_config.sdk_version_for_platform(platform))
+    errors = sdk_errors(kind, os, min_os, sdk, str(xcode_config.xcode_version()))
+    if errors:
+        fail("; ".join(errors))
+    return sdk
 
 def run_cell_check(actions, dx, report, kind, cell, sdk, mach_o_platform, platform, platform_type, mnemonic, xcode_config, xcode, inputs, toolchain = None):
     """Checks that the Mach-O files of one cell are built for its platform, arch and oldest OS version, and writes report."""
     arch = cell.split("/")[1]
     min_os = str(xcode_config.minimum_os_for_platform_type(platform_type))
+    sdk_version = checked_sdk(kind, str(platform_type), min_os, xcode_config, platform)
     args = actions.args()
     args.add("apple_ops")
     args.add("library-check")
@@ -114,7 +128,7 @@ def run_cell_check(actions, dx, report, kind, cell, sdk, mach_o_platform, platfo
         arch,
         min_os,
         xcode,
-        str(xcode_config.sdk_version_for_platform(platform)),
+        sdk_version,
     ])
     args.add_all(inputs)
     env = {"PATH": NO_PATH}

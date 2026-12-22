@@ -1,8 +1,8 @@
 """Analysis checks that Apple bundle links pull in the clang profile runtime only under coverage."""
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
-load("//apple/private/bundle:pins.bzl", "XCODE_VERSION")
 load("//apple/private/ios:cell.bzl", "MULTI_CPUS")
+load("//apple/private/xcode:version.bzl", "XCODE_VERSION")
 load("//core/testing:defs.bzl", "coverage_subject_settings")
 load("//tools/testing:analysis_actions.bzl", "actions_with_mnemonic")
 

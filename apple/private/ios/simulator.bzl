@@ -4,6 +4,7 @@ load("@bazel_skylib//rules:common_settings.bzl", "BuildSettingInfo")
 load("//apple/private/bundle:validate.bzl", "bundle_id_errors")
 load("//apple/private/xcode:launcher.bzl", "APPLE_OPS_LAUNCHER_ATTRS", "apple_ops_launcher")
 load("//apple/private/xcode:license.bzl", "XCODE_LICENSE_ATTR")
+load("//apple/private/xcode:version.bzl", "xcode_transition")
 
 visibility(["//apple", "//apple/tests"])
 
@@ -42,6 +43,7 @@ def _simctl_impl(ctx):
 _simctl = rule(
     implementation = _simctl_impl,
     doc = "A launcher that runs one simctl operation on one simulator.",
+    cfg = xcode_transition,
     attrs = {
         "app": attr.label(
             doc = "App target whose single built ipa or app output is installed.",
@@ -111,6 +113,7 @@ def _declared_simulator_impl(ctx):
 declared_simulator = rule(
     implementation = _declared_simulator_impl,
     doc = "Writes the declared iOS simulator runtime and the resolved Xcode version to a file.",
+    cfg = xcode_transition,
     attrs = {
         "_runtime": attr.label(
             default = Label("//apple:simulator_runtime"),

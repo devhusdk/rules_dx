@@ -2,7 +2,7 @@
 
 load("//apple/private/bundle:validate.bzl", "bundle_id_errors", "bundle_version_errors", "min_os_errors", "min_os_version")
 load("//apple/private/provisioning:validate.bzl", "provisioning_version_below", "provisioning_version_is_dotted")
-load(":validate.bzl", "IOS_PLATFORM_NAMES", "ios_arch_errors", "ios_environment_errors", "ios_sdk_for", "ios_xcode_errors")
+load(":validate.bzl", "IOS_PLATFORM_NAMES", "ios_arch_errors", "ios_environment_errors")
 
 visibility(["//apple/tests"])
 
@@ -70,15 +70,13 @@ def ios_default_app(environment):
         resources = [],
         srcs = [],
         version = "",
-        xcode_version = "",
     )
 
 def ios_app_errors(config):
     """Returns one error string per rejected field of one app composition."""
     errors = list(ios_environment_errors(config.environment))
     errors.extend(ios_arch_errors(config.environment, config.arch))
-    errors.extend(min_os_errors("apple_app", "ios", ios_sdk_for(config.environment), config.min_os))
-    errors.extend(ios_xcode_errors(config.xcode_version))
+    errors.extend(min_os_errors("apple_app", "ios", config.min_os))
     errors.extend(bundle_id_errors("apple_app", config.bundle_id))
     errors.extend(bundle_version_errors("apple_app", config.version))
     errors.extend(ios_app_resource_errors(config.resources))
@@ -98,7 +96,7 @@ def ios_test_errors(device_type, os_version, min_os):
         errors.append("apple_app_test: os_version names the installed simulator runtime, like '18.5'")
     elif not provisioning_version_is_dotted(os_version):
         errors.append("apple_app_test: os_version '" + os_version + "' is not a dotted version")
-    errors.extend(min_os_errors("apple_app_test", "ios", "iphonesimulator", min_os))
+    errors.extend(min_os_errors("apple_app_test", "ios", min_os))
     if len(errors) == 0 and provisioning_version_below(os_version, min_os_version("ios", min_os)):
         errors.append("apple_app_test: simulator runtime iOS " + os_version + " is below min_os " + min_os_version("ios", min_os))
     return errors
@@ -168,7 +166,6 @@ def ios_default_xcframework():
         resources = [],
         slices = [],
         version = "",
-        xcode_version = "",
     )
 
 def ios_xcframework_errors(config):
@@ -178,8 +175,7 @@ def ios_xcframework_errors(config):
     errors.extend(ios_slice_errors(config.slices))
     errors.extend(ios_xcframework_resource_errors(config.resources))
     errors.extend(ios_xcframework_header_errors(config.hdrs))
-    errors.extend(min_os_errors("apple_framework", "ios", "iphoneos", config.min_os))
-    errors.extend(ios_xcode_errors(config.xcode_version))
+    errors.extend(min_os_errors("apple_framework", "ios", config.min_os))
     if config.library == "":
         errors.append("apple_framework: framework composes one Rust static library in library")
     return errors

@@ -1,3 +1,5 @@
+load("@apple_support//xcode:xcode_config.bzl", "xcode_config")
+load("@apple_support//xcode:xcode_version.bzl", "xcode_version")
 load("@bazel_skylib//rules:build_test.bzl", "build_test")
 load("@bazel_skylib//rules:write_file.bzl", "write_file")
 load("@rules_apple//apple:macos.bzl", "macos_bundle", "macos_framework")
@@ -24,6 +26,7 @@ load(":macos_gate_tests.bzl", "apple_macos_gate_tests")
 load(":platform_config_tests.bzl", "apple_platform_config_test")
 load(":signing_tests.bzl", "apple_signing_tests")
 load(":toolchain_tests.bzl", "apple_ios_tests")
+load(":xcode_tests.bzl", "apple_xcode_tests")
 
 apple_ios_tests(
     name = "ios_metadata",
@@ -35,6 +38,26 @@ ios_binary_check_tests(name = "ios_binary_check")
 apple_license_tests(
     name = "xcode_license_metadata",
     size = "small",
+)
+
+apple_xcode_tests(
+    name = "xcode_metadata",
+    size = "small",
+)
+
+xcode_version(
+    name = "xcode_16_2",
+    default_ios_sdk_version = "18.2",
+    default_macos_sdk_version = "15.2",
+    version = "16.2.0.16C5032a",
+    visibility = ["//visibility:public"],
+)
+
+xcode_config(
+    name = "older_xcodes",
+    default = ":xcode_16_2",
+    versions = [":xcode_16_2"],
+    visibility = ["//visibility:public"],
 )
 
 xcode_license(
@@ -74,6 +97,7 @@ real_source_target(
         "platform_config_tests.bzl",
         "signing_tests.bzl",
         "toolchain_tests.bzl",
+        "xcode_tests.bzl",
     ],
     tags = ["corpus"],
     visibility = ["//visibility:public"],
@@ -227,7 +251,6 @@ apple_ios_app(
     platforms = ["ios_sim_arm64"],
     tags = ["manual"],
     version = "1.0",
-    xcode_version = "16.4",
 )
 
 cell_failure_test(
@@ -338,7 +361,6 @@ apple_ios_app(
     platforms = ["ios_sim_arm64"],
     tags = ["manual"],
     version = "1.0",
-    xcode_version = "16.4",
 )
 
 cell_failure_test(
@@ -374,22 +396,12 @@ cell_failure_test(
     target = ":simulator_app_library",
 )
 
-apple_ios_app(
-    name = "older_xcode_app",
-    bundle_id = "com.example.share",
-    library = ":share_stub",
-    platforms = ["ios_sim_arm64"],
-    tags = ["manual"],
-    version = "1.0",
-    xcode_version = "16.2",
-)
-
 cell_failure_test(
     name = "older_xcode_app_test",
     size = "small",
-    config = "simulator",
-    expected_failure_substring = "app selects Xcode 16.2 but Bazel resolved 16.4",
-    target = ":older_xcode_app_library",
+    config = "simulator_older_xcode",
+    expected_failure_substring = "but Bazel resolved 16.2.0.16C5032a; pass --xcode_version=",
+    target = ":simulator_app_library",
 )
 
 apple_ios_app(
@@ -747,7 +759,6 @@ apple_ios_xcframework(
     ],
     tags = ["manual"],
     version = "1.0",
-    xcode_version = "16.4",
 )
 
 cell_failure_test(
@@ -802,6 +813,14 @@ library_cell_test(
     size = "small",
     report = "archive_app_library.txt",
     target_under_test = ":archive_app_library",
+)
+
+cell_failure_test(
+    name = "archive_app_newer_than_sdk_test",
+    size = "small",
+    config = "simulator_future_os",
+    expected_failure_substring = "apple_ios_app: min_os ios 99.0 is newer than the SDK 18.5 of Xcode 16.4",
+    target = ":archive_app_library",
 )
 
 apple_macos_app_tests(
@@ -878,7 +897,7 @@ apple_macos_app(
     name = "high_min_os",
     srcs = ["main.m"],
     bundle_id = "com.example.ledger",
-    min_os = {"macos": "16.0"},
+    min_os = {"macos": "99.0"},
     tags = ["manual"],
     version = "1.0",
 )
@@ -886,8 +905,9 @@ apple_macos_app(
 failure_test(
     name = "high_min_os_test",
     size = "small",
-    expected_failure_substring = "apple_macos_app: min_os macos 16.0 is above the Xcode 16 'macosx' ceiling 15.0",
-    target = ":high_min_os_selection",
+    expected_failure_substring = "apple_macos_app: min_os macos 99.0 is newer than the SDK",
+    target = ":high_min_os",
+    target_compatible_with = ["@platforms//os:macos"],
 )
 
 apple_macos_app(
@@ -939,22 +959,6 @@ failure_test(
 )
 
 apple_macos_app(
-    name = "old_xcode_app",
-    srcs = ["main.m"],
-    bundle_id = "com.example.ledger",
-    tags = ["manual"],
-    version = "1.0",
-    xcode_version = "15.4",
-)
-
-failure_test(
-    name = "old_xcode_app_test",
-    size = "small",
-    expected_failure_substring = "apple_macos_app: xcode '15.4' is outside 16",
-    target = ":old_xcode_app_selection",
-)
-
-apple_macos_app(
     name = "stub_app",
     bundle_id = "com.example.ledger",
     library = ":ledger_stub",
@@ -987,21 +991,28 @@ cell_failure_test(
     target_compatible_with = ["@platforms//os:linux"],
 )
 
-apple_macos_app(
-    name = "macos_older_xcode_app",
-    bundle_id = "com.example.ledger",
-    library = ":ledger_stub",
-    tags = ["manual"],
-    version = "1.0",
-    xcode_version = "16.2",
-)
-
 cell_failure_test(
     name = "macos_older_xcode_app_test",
     size = "small",
-    config = "macos",
-    expected_failure_substring = "selects Xcode 16.2 but Bazel resolved",
-    target = ":macos_older_xcode_app_library",
+    config = "macos_older_xcode",
+    expected_failure_substring = "but Bazel resolved 16.2.0.16C5032a; pass --xcode_version=",
+    target = ":stub_app_library",
+)
+
+apple_macos_app(
+    name = "macos_archive_app",
+    bundle_id = "com.example.ledger",
+    library = ":share_archive",
+    tags = ["manual"],
+    version = "1.0",
+)
+
+cell_failure_test(
+    name = "macos_archive_app_newer_than_sdk_test",
+    size = "small",
+    config = "macos_future_os",
+    expected_failure_substring = "apple_macos_app: min_os macos 99.0 is newer than the SDK 15.5 of Xcode 16.4",
+    target = ":macos_archive_app_library",
 )
 
 signing_probe(

@@ -64,10 +64,6 @@ def simulator_app_providers(ctx, bundle):
     return providers
 
 CELL_ATTRS = {
-    "xcode_version": attr.string(
-        doc = "Xcode version the build must belong to, or empty to skip the check.",
-        default = "",
-    ),
     "_arm64": attr.label(default = "@platforms//cpu:aarch64"),
     "_dx": attr.label(
         default = Label("@dx_prebuilt//dx:apple_ops"),

@@ -4,8 +4,9 @@ The job lists and steps live in the YAML; this table says when each workflow run
 
 | Workflow | Trigger | Purpose |
 | --- | --- | --- |
-| `ci.yml` | pull request, merge queue, push to `main`, dispatch, called by `nightly.yml` | One `check (<host>)` job per host runs `dx check //...`. `linux_x86_64` adds `--coverage`. Each Windows host also runs `check (<host>, symlinks off)`. A pull request from a fork reads the remote cache and does not write it. For `dx-update/*` and `locks/refresh`, the `check-update` job runs the same steps under the same names with a token that can only read. The `drafts` job hands it the prebuilt drafts that the pins name. |
+| `ci.yml` | pull request, merge queue, push to `main`, dispatch, called by `nightly.yml` | One `check (<host>)` job per host runs `dx check //...`. `linux_x86_64` adds `--coverage`. Each Windows host also runs `check (<host>, symlinks off)`. A pull request from a fork reads the remote cache and does not write it. |
 | `prebuilt.yml` | dispatch; push to `main` and closed pull request that change `cli/prebuilt/prebuilt.json` | A dispatch builds the prebuilt tools on every host, a push publishes the drafts `main` pins, and a closed pull request deletes its drafts. `docs/design/tool-prebuilts.md` describes the steps. |
+| `prebuilt-drafts.yml` | called by `ci.yml`, `evidence.yml` and `prebuilt.yml` | Downloads the draft releases that `cli/prebuilt/prebuilt.json` pins once per run and hands them to every host as an artifact, so those jobs need no token that can write. |
 | `nightly.yml` | 02:41 UTC, dispatch | Calls `ci.yml` and the check-only `reusable-docs.yml`. A failure opens the issue `nightly CI failed` or comments on it; the next pass closes it. |
 | `audit.yml` | 03:17 UTC, dispatch | Issue upkeep, and the daily `dx-update.yml` dispatch. |
 | `evidence.yml` | dispatch, or the `/evidence` comment | Runs a scope on chosen hosts and posts `evidence/<platform>/...` commit statuses. |

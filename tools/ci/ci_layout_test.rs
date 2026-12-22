@@ -9,7 +9,6 @@ mod tests {
     const ROUND: &str = ".github/workflows/tested-merge-round.yml";
     const EXPECTED: &[&str] = &[
         ".github/workflows/ci.yml:check",
-        ".github/workflows/ci.yml:check-update",
         ".github/workflows/ci.yml:drafts",
         ".github/workflows/docs.yml:docs",
         ".github/workflows/prebuilt.yml:app",
@@ -286,61 +285,63 @@ mod tests {
     }
 
     #[test]
-    fn a_branch_of_an_update_gets_the_whole_check_with_a_token_that_only_reads() {
+    fn every_change_is_checked_with_a_token_that_only_reads() {
         let document = ci_workflow::document(".github/workflows/ci.yml").expect("ci.yml parses");
         let jobs = ci_workflow::jobs_of(&document);
-        let started = |action: &str, head: &str, reference: &str| -> Vec<(&str, u8)> {
-            let context = [
-                ("github.event.action", action),
-                ("github.head_ref", head),
-                ("github.ref_name", reference),
-            ];
+        let started = |action: &str| -> Vec<(&str, u8)> {
             jobs.iter()
-                .filter(|&&(_, job)| truthy(&evaluate(text_at(job, "/if"), &context)))
+                .filter(|&&(_, job)| {
+                    truthy(&evaluate(
+                        text_at(job, "/if"),
+                        &[("github.event.action", action)],
+                    ))
+                })
                 .map(|&(name, job)| {
                     let grants = granted(&document, job).as_object().expect("permissions");
                     (name, grants.values().map(level).max().unwrap_or_default())
                 })
                 .collect()
         };
-        for branch in ["dx-update/tool", "locks/refresh"] {
-            for (head, reference) in [(branch, "7/merge"), ("", branch)] {
-                assert_eq!(
-                    started("synchronize", head, reference),
-                    [("check-update", 1), ("drafts", 2)],
-                    "{branch}"
-                );
-            }
-            assert_eq!(started("closed", branch, "7/merge"), []);
+        for action in ["synchronize", ""] {
+            assert_eq!(started(action), [("check", 1), ("drafts", 2)], "{action}");
         }
-        for (head, reference) in [("fix", "7/merge"), ("", "main"), ("", "locks/other")] {
-            assert_eq!(started("", head, reference), [("check", 2)], "{reference}");
-        }
-        assert_eq!(started("closed", "fix", "7/merge"), []);
-        let shared = |name: &str| -> Value {
-            let mut job = ci_workflow::job(".github/workflows/ci.yml", name).expect("a job");
-            let fields = job.as_object_mut().expect("a mapping");
-            for own in ["if", "permissions"] {
-                drop(fields.remove(own).expect("a field of its own"));
-            }
-            job
-        };
-        let mut update = shared("check-update");
-        let needs = update.as_object_mut().expect("a mapping").remove("needs");
-        assert_eq!(needs, Some(Value::from("drafts")));
-        assert_eq!(update, shared("check"));
+        assert_eq!(started("closed"), []);
     }
 
     #[test]
-    fn a_drafts_job_runs_only_the_download_with_its_write_token() {
-        for path in [".github/workflows/ci.yml", ".github/workflows/prebuilt.yml"] {
-            let steps = ci_workflow::steps(path, "drafts").expect("drafts steps");
-            let code: Vec<&str> = steps.iter().flat_map(ci_workflow::step_code).collect();
-            assert_eq!(code, ["bash tools/prebuilt/distdir.sh"], "{path}");
-            for step in &steps {
-                let uses = step["uses"].as_str().unwrap_or("actions/");
-                assert!(uses.starts_with("actions/"), "{path} drafts uses {uses}");
-            }
+    fn the_drafts_are_downloaded_once_by_a_job_that_runs_nothing_else() {
+        const DRAFTS: &str = ".github/workflows/prebuilt-drafts.yml";
+        let steps = ci_workflow::steps(DRAFTS, "download").expect("download steps");
+        let code: Vec<&str> = steps.iter().flat_map(ci_workflow::step_code).collect();
+        assert_eq!(code, ["bash tools/prebuilt/distdir.sh"]);
+        for step in &steps {
+            let uses = step["uses"].as_str().unwrap_or("actions/");
+            assert!(uses.starts_with("actions/"), "{uses}");
+        }
+        let artifact = steps
+            .iter()
+            .find_map(|step| step.pointer("/with/path").map(|_| &step["with"]))
+            .expect("the upload of the directory");
+        for (path, job) in [
+            (".github/workflows/ci.yml", "check"),
+            (".github/workflows/evidence.yml", "evidence"),
+            (".github/workflows/prebuilt.yml", "build"),
+        ] {
+            let caller = ci_workflow::job(path, "drafts").expect("drafts job");
+            assert_eq!(text_at(&caller, "/uses"), format!("./{DRAFTS}"), "{path}");
+            let taker = ci_workflow::job(path, job).expect("a job that takes the drafts");
+            assert_eq!(taker["needs"], "drafts", "{path} {job}");
+            assert_eq!(taker["permissions"]["contents"], "read", "{path} {job}");
+            let job_steps = ci_workflow::steps_of(&taker);
+            let download = job_steps.iter().position(|step| {
+                step["with"]["name"] == artifact["name"] && step["with"]["path"] == artifact["path"]
+            });
+            let setup = job_steps.iter().position(|step| {
+                step["uses"]
+                    .as_str()
+                    .is_some_and(|uses| uses.starts_with("./.github/actions/setup-"))
+            });
+            assert!(download.is_some() && download < setup, "{path} {job}");
         }
     }
 

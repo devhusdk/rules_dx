@@ -30,7 +30,7 @@ inputs:
     required: false
     default: ""
   prebuilt-distdir:
-    description: true downloads the draft releases that cli/prebuilt/prebuilt.json pins, before the first Bazel command, into a directory every Bazel command of the job reads as --distdir, so a pull request tests the prebuilt bytes it uploaded before main publishes them. Reading a draft takes a GITHUB_TOKEN with contents write. A job without it first downloads the draft-distdir artifact of a drafts job to dx-prebuilt-distdir in the runner's temp directory.
+    description: true downloads the draft releases that cli/prebuilt/prebuilt.json pins, before the first Bazel command, into a directory every Bazel command of the job reads as --distdir, so a pull request tests the prebuilt bytes it uploaded before main publishes them. A job of several hosts first takes the draft-distdir artifact of prebuilt-drafts.yml into dx-prebuilt-distdir in the runner's temp directory, and nothing is downloaded again. Without it, reading a draft takes a GITHUB_TOKEN with contents write.
     required: false
     default: "false"
   windows-symlinks:

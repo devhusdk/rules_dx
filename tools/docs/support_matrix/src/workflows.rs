@@ -191,6 +191,9 @@ pub fn workflow_platforms(
     };
     let mut platforms = Vec::new();
     for (id, job) in jobs {
+        if field(job, "uses").is_string() {
+            continue;
+        }
         let Some(runs_on) = field(job, "runs-on").as_str() else {
             return Err(error(path, Problem::NoRunsOn { job: id.clone() }));
         };
@@ -428,7 +431,7 @@ jobs:
     #[test]
     fn skips_jobs_that_run_no_bazel() {
         let runners = hosts();
-        let extra = "jobs:\n  finish:\n    runs-on: ubuntu-slim\n";
+        let extra = "jobs:\n  drafts:\n    uses: ./.github/workflows/drafts.yml\n  finish:\n    runs-on: ubuntu-slim\n";
         assert_eq!(
             workflow_platforms("evidence.yml", extra, &runners).expect("platforms"),
             Vec::<String>::new()

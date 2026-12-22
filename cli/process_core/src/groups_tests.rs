@@ -5,6 +5,8 @@ use crate::lifecycle::{
     run_streamed_in,
 };
 #[cfg(unix)]
+use crate::procs_tests::zombie_child;
+#[cfg(unix)]
 use core::cell::Cell;
 #[cfg(unix)]
 use dx_test_scratch::KillOnDrop;
@@ -105,6 +107,22 @@ fn a_lease_for_a_finished_group_is_dropped_quietly() {
     fs::write(dir.join("424244-0.lock"), format!("{line}\n")).expect("lease");
     assert_eq!(reap_in(&dir), Vec::<Reaped>::new());
     assert!(!dir.join("424244-0.lock").exists());
+}
+
+#[cfg(unix)]
+#[test]
+fn a_lease_for_a_group_of_zombies_is_dropped_without_a_stop() {
+    let _fork = dx_testing::forking();
+    let scratch = dx_test_scratch::tempdir("dx-groups-zombie-");
+    let dir = scratch.path().join("groups");
+    fs::create_dir_all(&dir).expect("dir");
+    let mut child = zombie_child(Command::new(dx_testing::process_probe()).process_group(0));
+    let line = lease_line(child.id().cast_signed()).expect("line");
+    fs::write(dir.join("424254-0.lock"), format!("{line}\n")).expect("lease");
+    let reaped = reap_in(&dir);
+    drop(child.wait());
+    assert_eq!(reaped, Vec::<Reaped>::new());
+    assert!(!dir.join("424254-0.lock").exists());
 }
 
 #[test]

@@ -126,7 +126,8 @@ pub fn plan_loaded_deps(tree: &SourceTree) -> Result<LockHubs, AdoptError> {
     Ok(LockHubs { edit, notes })
 }
 
-fn included_modules(root: &Path, text: &str) -> Result<Vec<ModuleFile>, AdoptError> {
+#[inline]
+pub fn included_modules(root: &Path, text: &str) -> Result<Vec<ModuleFile>, AdoptError> {
     let read_include = |label: &str| -> Result<String, AdoptError> {
         let rel = include_rel("", label).map_err(refuse)?;
         read_to_string(root.join(rel))

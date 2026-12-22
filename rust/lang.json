@@ -15,6 +15,7 @@
     "Cargo.lock"
   ],
   "setup": {
+    "build_settings": true,
     "cc_toolchains": true,
     "flags": [
       "build --@rules_dx//config:clippy_output_diagnostics=true",

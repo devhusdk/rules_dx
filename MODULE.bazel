@@ -677,9 +677,9 @@ scala_config.settings(scala_versions = [
 ])
 use_repo(scala_config, "dx_scala_toolchains", "rules_scala_config")
 
-dx_rust_settings = use_repo_rule("//config:rust_settings.bzl", "dx_rust_settings")
+dx_lang_settings = use_repo_rule("//config:lang_settings.bzl", "dx_lang_settings")
 
-dx_rust_settings(name = "dx_rust_settings")
+dx_lang_settings(name = "dx_lang_settings")
 
 dx_isolation_host = use_repo_rule("//tools/testing/hermetic:host_facts.bzl", "dx_isolation_host")
 

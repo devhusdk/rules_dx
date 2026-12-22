@@ -134,14 +134,7 @@ mod tests {
         ),
         (
             "erlang/private/toolchain/archives.bzl",
-            &[
-                "core/deb_closure.bzl",
-                "core/fetch.bzl",
-                "core/jammy_runtime.bzl",
-                "core/pins/dx_erlang.bzl",
-                "core/private/platform_constraints.bzl",
-                "erlang/private/toolchain/pins.bzl",
-            ],
+            &["core/deb_closure.bzl", "core/fetch.bzl"],
         ),
         (
             "fortran/private/toolchain/repos.bzl",

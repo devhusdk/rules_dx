@@ -1,6 +1,6 @@
 """Pinned Erlang/OTP runtime and native closure identities."""
 
-load("//core:jammy_runtime.bzl", "JAMMY_RUNTIME", "jammy_deb_urls")
+load("//core:jammy_runtime.bzl", "JAMMY_RUNTIME")
 load("//core/pins:dx_erlang.bzl", "DATA")
 load("//core/private:platform_constraints.bzl", "cell_constraints")
 
@@ -26,8 +26,6 @@ HEX_SOURCES = {
 }
 
 GLIBC_FLOOR = "2.35"
-
-runtime_urls = jammy_deb_urls
 
 def _cell(cell):
     return _PINS["cells"][cell]
@@ -77,11 +75,3 @@ OTP_DIALYZER_UNPORTED_CELLS = []
 DIALYZER_PLT_CORE = ["erts", "kernel", "stdlib"]
 
 DIALYZER_PLT_APPS = ["compiler", "crypto", "syntax_tools", "sasl", "public_key", "ssl", "inets", "tools", "runtime_tools", "eunit"]
-
-DROPPED_PATHS = ["Install", "misc"]
-
-WINDOWS_DROPPED_PATHS = ["doc", "vc_redist.exe"]
-
-DROPPED_APPLICATIONS = ["wx"]
-
-DROPPED_APPLICATION_DIRS = ["doc", "examples", "src"]

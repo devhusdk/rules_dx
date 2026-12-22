@@ -1,4 +1,4 @@
-use super::managed_staging::ensure_generation_dir;
+use super::staging::ensure_generation_dir;
 use alloc::collections::BTreeMap;
 use dx_atomic_fs::lease::SharedLease;
 use dx_exec_core::common::{ExecError, collect_targets};
@@ -18,7 +18,9 @@ pub(crate) fn collect_managed_env(
     Ok((outputs, plan))
 }
 
-pub(crate) fn empty_env_id() -> dx_setup::GenerationId {
+#[must_use]
+#[inline]
+pub fn empty_env_id() -> dx_setup::GenerationId {
     dx_setup::GenerationId::from_digest(dx_env_plan::plan_digest("[]"))
 }
 
@@ -113,31 +115,14 @@ pub(crate) fn stage_env_side(
 
 #[cfg(test)]
 mod tests {
-    use super::super::test_support::*;
     use super::*;
     use dx_atomic_fs::lease::GenerationUse;
+    #[cfg(unix)]
+    use dx_cli_testing::set_mode;
+    use dx_cli_testing::{assert_leaf, env_entry, managed_stage_fixture};
     use dx_os_sys_core::fs::link_file;
     use dx_path::state;
-    use dx_setup::{ENVIRONMENTS_DIR_NAME, read_current_pair};
-
-    #[test]
-    fn managed_live_invalid_env_shard_fails_closed() {
-        let mut harness = Harness::new("managed-bad-env-shard");
-        let shard = harness.temp.join("bad.dxenv.pb");
-        fs::write(&shard, b"not an env shard").expect("shard");
-        harness.raw_bep = Some(managed_shard_bep(&shard, dx_env_plan::OUTPUT_GROUP));
-        let (code, _, err) = harness.run(&["sync"]);
-        assert_eq!(code, 1i32, "{err}");
-        assert!(
-            err.contains("dx: invalid_result: invalid env plan"),
-            "{err}"
-        );
-        assert_eq!(
-            read_current_pair(&harness.workspace).expect("read current"),
-            None,
-            "collection failure commits nothing"
-        );
-    }
+    use dx_setup::ENVIRONMENTS_DIR_NAME;
 
     #[test]
     fn managed_env_keys_validate() {

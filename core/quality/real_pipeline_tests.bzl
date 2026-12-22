@@ -4,7 +4,7 @@ load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("//config:cross_tests.bzl", "cross_tests_compatible_with")
 load("//core:platform_analysistest.bzl", "platform_analysistest", "platform_target_test")
 load("//core/quality/private:native_config_impl.bzl", "CONFIG_TOOL_ALIASES", "takes_config")
-load("//core/quality/testdata:all_languages.bzl", "merge_inherited_sources", "real_haskell_lint_aspect", "real_ocaml_lint_aspect", "real_policy_error", "real_quality_resource_set", "real_rust_typecheck_aspect", "real_skip_notes", "real_tool_table_error", "real_tool_table_shape_error", "real_typecheck_aspect", "real_unavailable_tools", "real_wired_tools")
+load("//core/quality/testdata:all_languages.bzl", "merge_inherited_sources", "real_haskell_lint_aspect", "real_ocaml_lint_aspect", "real_policy_error", "real_quality_resource_set", "real_rust_typecheck_aspect", "real_skip_notes", "real_tool_table_error", "real_tool_table_shape_error", "real_typecheck_aspect", "real_unavailable_tools")
 load("//core/quality/testdata:config_subject.bzl", "config_subject_rule")
 load("//core/quality/testdata:platform_subject.bzl", "platform_subject_rule")
 load("//core/testing:defs.bzl", "expect_equal", "starlark_test", "target_test")
@@ -120,12 +120,13 @@ def real_pipeline_unit_tests(name):
         checks = [
             expect_equal(
                 "each core shard carries only the tool attrs of its own capability, so a run fetches no other tool",
-                [_core_tool_attrs(shard) for shard in ["real_format", "real_lint", "real_typecheck"]],
                 [
-                    ["_buildifier", "_taplo", "_tombi"],
-                    ["_actionlint", "_buildifier", "_lychee", "_markdown_check", "_notebook_outputs", "_taplo", "_tombi", "_zizmor"],
-                    ["_taplo"],
+                    (shard, attr)
+                    for shard in ["real_format", "real_lint", "real_typecheck"]
+                    for attr in _core_tool_attrs(shard)
+                    if not REAL_ADAPTERS[attr.removeprefix("_")].get(_CORE_SHARD_SPECS[shard]["capability"])
                 ],
+                [],
             ),
             expect_equal(
                 "the core shards every scoped check attaches carry no biome, docstrfmt, typos or vale attr",
@@ -177,17 +178,6 @@ def real_pipeline_unit_tests(name):
                 [],
             ),
             expect_equal(
-                "pipeline_stages gives a jupyter target ruff stages under a jupyter family",
-                pipeline_stages(
-                    ["jupyter"],
-                    "lint",
-                    {"jupyter": ["ruff"]},
-                    REAL_CLASS_TO_FAMILY,
-                    REAL_ADAPTERS,
-                ),
-                [{"classes": ["jupyter"], "tool": "ruff"}],
-            ),
-            expect_equal(
                 "notebook_outputs is opt-in: absent under a ruff-only family",
                 [
                     pipeline_stages(
@@ -211,21 +201,6 @@ def real_pipeline_unit_tests(name):
                 ],
             ),
             expect_equal(
-                "each family the lint selections name owns its own classes",
-                {
-                    families: sorted([class_id for class_id, family_id in REAL_CLASS_TO_FAMILY.items() if family_id in families.split(",")])
-                    for families in ["go", "javascript,json,typescript", "markdown", "rust", "starlark", "toml"]
-                },
-                {
-                    "go": ["go"],
-                    "javascript,json,typescript": ["javascript", "json", "json5", "jsonc", "jsx", "tsx", "typescript"],
-                    "markdown": ["markdown"],
-                    "rust": ["rust"],
-                    "starlark": ["starlark"],
-                    "toml": ["toml"],
-                },
-            ),
-            expect_equal(
                 "real_policy_error passes a policy whose families each disable or select, and reports the first bad family by name whatever the dict order",
                 [
                     real_policy_error(struct(families = {"b": struct(lint = [], disabled = ["lint"]), "a": struct(lint = [], disabled = ["lint"])}), "lint", "t"),
@@ -236,23 +211,6 @@ def real_pipeline_unit_tests(name):
                     "",
                     "t: policy: family 'a' leaves capability 'lint' unconfigured; select tools or disable 'lint'",
                     "t: policy: family 'a' leaves capability 'lint' unconfigured; select tools or disable 'lint'",
-                ],
-            ),
-            expect_equal(
-                "pipeline_stages builds one lint stage per tool in tool order",
-                pipeline_stages(
-                    ["toml", "rust", "markdown", "starlark"],
-                    "lint",
-                    _LINT_SELECTIONS,
-                    REAL_CLASS_TO_FAMILY,
-                    REAL_ADAPTERS,
-                ),
-                [
-                    {"classes": ["starlark"], "tool": "buildifier"},
-                    {"classes": ["rust"], "tool": "clippy"},
-                    {"classes": ["markdown"], "tool": "markdown_check"},
-                    {"classes": ["toml"], "tool": "taplo"},
-                    {"classes": ["markdown"], "tool": "vale"},
                 ],
             ),
             expect_equal(
@@ -268,19 +226,6 @@ def real_pipeline_unit_tests(name):
                     {"classes": ["starlark"], "tool": "buildifier"},
                     {"classes": ["rust"], "tool": "rustfmt"},
                     {"classes": ["toml"], "tool": "taplo"},
-                ],
-            ),
-            expect_equal(
-                "pipeline_stages builds one rustc typecheck stage",
-                pipeline_stages(
-                    ["toml", "starlark", "rust"],
-                    "typecheck",
-                    _TYPECHECK_SELECTIONS,
-                    REAL_CLASS_TO_FAMILY,
-                    REAL_ADAPTERS,
-                ),
-                [
-                    {"classes": ["rust"], "tool": "rustc"},
                 ],
             ),
             expect_equal(
@@ -334,19 +279,6 @@ def real_pipeline_unit_tests(name):
                 [{"classes": ["typescript"], "tool": "eslint"}],
             ),
             expect_equal(
-                "pipeline_stages unions biome across javascript, json, and typescript families",
-                pipeline_stages(
-                    ["javascript", "json", "typescript"],
-                    "lint",
-                    _LINT_SELECTIONS,
-                    REAL_CLASS_TO_FAMILY,
-                    REAL_ADAPTERS,
-                ),
-                [
-                    {"classes": ["javascript", "json", "typescript"], "tool": "biome"},
-                ],
-            ),
-            expect_equal(
                 "pipeline_stages omits typecheck with no rust sources",
                 pipeline_stages(
                     ["toml", "starlark"],
@@ -380,7 +312,7 @@ def real_pipeline_unit_tests(name):
                 [],
             ),
             expect_equal(
-                "resolve_pipeline carries exact per-stage source subsets",
+                "resolve_pipeline builds one lint stage per tool in tool order with its exact sources",
                 resolve_pipeline(
                     ["toml", "rust", "markdown", "starlark"],
                     _DIRECT_SOURCES,
@@ -477,11 +409,6 @@ def real_pipeline_unit_tests(name):
                 "",
             ),
             expect_equal(
-                "the table wires eslint for lint but not rustfmt",
-                ["eslint" in real_wired_tools()["lint"], "rustfmt" in real_wired_tools()["lint"]],
-                [True, False],
-            ),
-            expect_equal(
                 "an optional pin with no file is unavailable, a single file or an override is not",
                 real_unavailable_tools(
                     {"hlint": _FILE_TOOL | {"fallback": "x"}, "ormolu": _FILE_TOOL | {"fallback": "x"}, "biome": _FILE_TOOL},
@@ -510,10 +437,11 @@ def real_pipeline_unit_tests(name):
                 ["swift_lint"],
             ),
             expect_equal(
-                "skip notes name the tool and the reason when known",
-                real_skip_notes(["hlint", "zanuda"], {"zanuda": "windows_arm64: no build"}),
+                "skip notes name the tool and the stub's message or the reason when known",
+                real_skip_notes(["hlint", "kubeconform", "zanuda"], {"zanuda": "windows_arm64: no build"}, {"kubeconform": "off here"}),
                 [
                     "hlint: skipped, no pinned artifact for this execution platform",
+                    "kubeconform: skipped, off here",
                     "zanuda: skipped, no pinned artifact for this execution platform (windows_arm64: no build)",
                 ],
             ),
@@ -641,21 +569,6 @@ def real_pipeline_unit_tests(name):
                 "a target_tool owner names its rules, defs and tool",
                 _shape_error({"qmlformat": _SETTING_TOOL | {"target_tool": struct(rules = "r", defs = "d")}}),
                 "real aspects: table tool 'qmlformat' has no wrapper owner: target_tool must be real_target_tool(rules, defs, tool)",
-            ),
-            expect_equal(
-                "perlcritic is an owned target_tool with lint",
-                _shape_error({"perlcritic": _SETTING_TOOL | {"capabilities": ["lint"], "target_tool": _OWNER}}),
-                "",
-            ),
-            expect_equal(
-                "zig_ast_check is an owned target_tool",
-                _shape_error({"zig_ast_check": _SETTING_TOOL | {"capabilities": ["lint"], "target_tool": _OWNER}}),
-                "",
-            ),
-            expect_equal(
-                "perltidy is an owned target_tool",
-                _shape_error({"perltidy": _SETTING_TOOL | {"target_tool": _OWNER}}),
-                "",
             ),
             expect_equal(
                 "fallback stays off executable tools",

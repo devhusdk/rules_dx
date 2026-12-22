@@ -6,7 +6,7 @@ load("//core:rlocation.bzl", "runfiles_path")
 load("//erlang:defs.bzl", "ErlangAppInfo")
 load(":launcher.bzl", "elixir_descriptor", "elixir_root_key", "launcher_key")
 
-visibility("private")
+visibility(["//tools/docs/elixir"])
 
 def _elixir_driver_impl(ctx):
     otp = ctx.toolchains[Label("//erlang:exec_toolchain_type")].otpinfo

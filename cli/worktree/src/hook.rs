@@ -274,7 +274,7 @@ fn free_branch(
     checkouts: &[git::Checkout],
     remote: Option<&HashSet<String>>,
 ) -> String {
-    let base = git::default_base(main).ok();
+    let base = git::default_base(main).ok().map(|found| found.commit);
     (1usize..=usize::MAX)
         .map(|n| {
             if n == 1 {
@@ -294,10 +294,10 @@ fn free_branch(
             if git::branch_exists(main, candidate) {
                 return base
                     .as_deref()
-                    .is_none_or(|parent| !git::branch_behind(main, candidate, parent));
+                    .is_none_or(|commit| !git::branch_behind(main, candidate, commit));
             }
             let on_origin = remote.map_or_else(
-                || git::ref_exists(main, &format!("origin/{candidate}")),
+                || git::commit_of(main, &format!("origin/{candidate}")).is_some(),
                 |set| set.contains(candidate),
             );
             !on_origin

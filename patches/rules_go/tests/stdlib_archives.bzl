@@ -2,6 +2,8 @@
 
 load("@rules_go//go:def.bzl", "go_context")
 
+visibility("private")
+
 def _impl(ctx):
     libs = go_context(ctx).stdlib.libs
     return DefaultInfo(files = libs, runfiles = ctx.runfiles(transitive_files = libs))

@@ -4,6 +4,8 @@ load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("//core:platform_key.bzl", "strip_exe")
 load("//tools/testing:analysis_actions.bzl", "actions_with_mnemonic")
 
+visibility(["//tools/docs/avro/fixture", "//tools/docs/d/fixture", "//tools/docs/dart/fixture", "//tools/docs/fortran/fixture", "//tools/docs/lua/fixture", "//tools/docs/perl/fixture", "//tools/docs/site", "//tools/docs/zig/fixture"])
+
 def _is_shim(arg, subcommand):
     return strip_exe(arg).endswith("/" + subcommand)
 

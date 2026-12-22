@@ -7,6 +7,8 @@ load("//core:toolchain.bzl", "digest_problems", "pin_checks")
 load("//core/modules:platforms.bzl", "HOST_PLATFORMS")
 load("//core/testing:defs.bzl", "expect_equal", "expect_true", "load_tests")
 
+visibility("private")
+
 def _archive(pin):
     return struct(
         archive = pin["urls"][0].rpartition("/")[2],

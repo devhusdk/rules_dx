@@ -73,6 +73,7 @@ rust_test(
     target_compatible_with = ["@platforms//os:linux"],
     deps = [
         "//cli/test_scratch:dx_test_scratch",
+        "//deploy/private:dx_deploy_tools",
         "//tools/testing:dx_testing",
     ],
 )
@@ -283,6 +284,7 @@ rust_test(
     target_compatible_with = ["@platforms//os:linux"],
     deps = [
         "//cli/test_scratch:dx_test_scratch",
+        "//deploy/private:dx_deploy_tools",
         "//tools/testing:dx_testing",
     ],
 )
@@ -303,6 +305,7 @@ rust_test(
     target_compatible_with = ["@platforms//os:linux"],
     deps = [
         "//cli/test_scratch:dx_test_scratch",
+        "//deploy/private:dx_deploy_tools",
         "//tools/testing:dx_testing",
     ],
 )
@@ -317,7 +320,6 @@ consumer_archive(
     app = ":consumer_app",
     min_runtime = "glibc-2.17",
     notice = ":consumer_notice_files",
-    platform = "//tools/platforms:linux_x86_64",
     resources = [":stray_files"],
     tags = ["manual"],
 )
@@ -335,7 +337,6 @@ consumer_archive(
     app = ":consumer_app",
     min_runtime = "glibc-2.17",
     notice = ":two_notice_files",
-    platform = "//tools/platforms:linux_x86_64",
     tags = ["manual"],
 )
 
@@ -349,19 +350,19 @@ platform(
 
 consumer_archive(
     name = "consumer_bad_arch",
-    app = ":consumer_app",
+    app = ":consumer_notice_files",
     min_runtime = "glibc-2.17",
     notice = ":consumer_notice_files",
-    platform = "//tools/platforms:linux_riscv64",
+    platforms = ["//tools/platforms:linux_riscv64"],
     tags = ["manual"],
 )
 
 consumer_archive(
     name = "consumer_bad_os",
-    app = ":consumer_app",
+    app = ":consumer_notice_files",
     min_runtime = "glibc-2.17",
     notice = ":consumer_notice_files",
-    platform = ":freebsd_x86_64",
+    platforms = [":freebsd_x86_64"],
     tags = ["manual"],
 )
 
@@ -371,7 +372,6 @@ consumer_archive(
     linkage = "shared",
     min_runtime = "glibc-2.17",
     notice = ":consumer_notice_files",
-    platform = "//tools/platforms:linux_x86_64",
     tags = ["manual"],
 )
 
@@ -381,7 +381,6 @@ consumer_archive(
     format = "rar",
     min_runtime = "glibc-2.17",
     notice = ":consumer_notice_files",
-    platform = "//tools/platforms:linux_x86_64",
     tags = ["manual"],
 )
 
@@ -390,7 +389,6 @@ consumer_archive(
     app = ":consumer_app",
     min_runtime = "glibc-2.17",
     notice = ":consumer_notice_files",
-    platform = "//tools/platforms:linux_x86_64",
     runtime = [":consumer_app"],
     tags = ["manual"],
 )
@@ -399,7 +397,6 @@ consumer_archive(
     name = "consumer_no_notice",
     app = ":consumer_app",
     min_runtime = "glibc-2.17",
-    platform = "//tools/platforms:linux_x86_64",
     tags = ["manual"],
 )
 
@@ -408,7 +405,6 @@ consumer_archive(
     app = ":consumer_app",
     min_runtime = "glibc-2.17",
     notice = ":consumer_notice_files",
-    platform = "//tools/platforms:linux_x86_64",
     resources = [":consumer_empty_files"],
     tags = ["manual"],
 )
@@ -418,7 +414,6 @@ consumer_archive(
     app = ":consumer_app",
     min_runtime = "glibc-2.17",
     notice = ":consumer_notice_files",
-    platform = "//tools/platforms:linux_x86_64",
     runtime = [":demo_build_runtime"],
     tags = ["manual"],
 )
@@ -428,7 +423,6 @@ consumer_archive(
     app = ":consumer_app",
     min_runtime = "glibc-2.17",
     notice = ":consumer_notice_files",
-    platform = "//tools/platforms:linux_x86_64",
     runtime = [":demo_runtime_no_notice"],
     tags = ["manual"],
 )
@@ -438,7 +432,6 @@ consumer_archive(
     app = ":consumer_app",
     min_runtime = "glibc-2.17",
     notice = ":consumer_notice_files",
-    platform = "//tools/platforms:linux_x86_64",
     runtime = [":demo_os_runtime_files"],
     tags = ["manual"],
 )
@@ -448,7 +441,6 @@ consumer_archive(
     app = ":consumer_app",
     min_runtime = "glibc-2.17",
     notice = ":consumer_notice_files",
-    platform = "//tools/platforms:linux_x86_64",
     runtime = [":demo_runtime_no_version"],
     tags = ["manual"],
 )
@@ -530,7 +522,6 @@ consumer_archive(
     app = ":consumer_app",
     min_runtime = "glibc-2.17",
     notice = ":consumer_notice_files",
-    platform = "//tools/platforms:linux_x86_64",
     runtime = ["libplain.so"],
     tags = ["manual"],
 )
@@ -580,7 +571,7 @@ rust_test(
     },
     target_compatible_with = ["@platforms//os:linux"],
     deps = [
-        "//cli/test_scratch:dx_test_scratch",
+        "//deploy/private:dx_deploy_tools",
         "//tools/testing:dx_testing",
     ],
 )

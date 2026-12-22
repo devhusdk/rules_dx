@@ -1,5 +1,5 @@
 <!-- Foreign SDK-style project marker: one pinned module dep (FSharp.Core
-     11.0.102, matching third_party/dotnet/paket.lock plus @paket.main hub).
+     11.0.102, matching dotnet/private/deps/paket.lock plus @paket.main hub).
      The F# Gazelle extension reads only `.fs` sources; generation never
      writes this file. -->
 <Project Sdk="Microsoft.NET.Sdk">

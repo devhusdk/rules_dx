@@ -2,6 +2,8 @@
 
 visibility(["//ansible/...", "//bicep/...", "//cc/...", "//cloudformation/...", "//cmake/...", "//core/...", "//d/...", "//dart/...", "//dockerfile/...", "//dotnet/...", "//erlang/...", "//fortran/...", "//go/...", "//haskell/...", "//java/...", "//javascript/...", "//julia/...", "//kubernetes/...", "//lua/...", "//make/...", "//ocaml/...", "//perl/...", "//powershell/...", "//python/...", "//rego/...", "//ruby/...", "//rust/...", "//sql/...", "//swift/...", "//terraform/...", "//zig/..."])
 
+QUALITY_CRATES_UNSUPPORTED = {"windows_arm64": "rules_dx builds it for Windows x86_64 only; a Windows arm64 build is untested"}
+
 ROW_PLATFORMS = ["linux_arm64", "linux_x86_64", "macos_arm64", "windows_arm64", "windows_x86_64"]
 
 def row(state = "supported", transport = "batched", context = "owned", platforms = ROW_PLATFORMS, **fields):
@@ -12,7 +14,6 @@ def config(
         suffixes = [],
         files = [],
         ext = "",
-        extends_syntax = "",
         shared = False,
         config_dir = "",
         comment = "",
@@ -38,7 +39,6 @@ def config(
     return struct(
         comment = comment,
         ext = ext,
-        extends_syntax = extends_syntax,
         extensions = extensions,
         extras = extras,
         family = family,

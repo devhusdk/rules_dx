@@ -1,15 +1,17 @@
 """Explicit platform-keyed tool repository selection."""
 
-load("//core/modules:platforms.bzl", "EMULATED_BY", "HOST_PLATFORMS", "PLATFORMS")
+load("//core/modules:platforms.bzl", "EMULATED_BY", "HOST_PLATFORMS", "PLATFORMS", "SUPPORTED_PLATFORMS")
 
 visibility(["//core/...", "//deploy/..."])
 
-TOOL_PLATFORMS = [
-    "linux_x86_64",
-    "linux_arm64",
-    "macos_arm64",
-    "windows_x86_64",
-]
+def _x86_64_first(platform):
+    """Returns the sort key that groups platforms by OS, with x86_64 first."""
+    return (PLATFORMS[platform]["os"], 0 if PLATFORMS[platform]["cpu"] == "x86_64" else 1)
+
+TOOL_PLATFORMS = sorted(
+    [platform for platform in SUPPORTED_PLATFORMS if platform not in EMULATED_BY],
+    key = _x86_64_first,
+)
 
 ARTIFACT_PLATFORMS = TOOL_PLATFORMS + [platform for platform in HOST_PLATFORMS if platform not in TOOL_PLATFORMS]
 

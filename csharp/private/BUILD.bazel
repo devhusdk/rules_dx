@@ -12,14 +12,12 @@ package(default_visibility = [
 exports_files([
     "BenchMain.cs",
     "defs.bzl",
-    "kwargs.bzl",
 ])
 
 real_source_target(
     name = "corpus_starlark",
     starlark_srcs = [
         "BUILD.bazel",
-        "coverage_check.bzl",
         "defs.bzl",
         "kwargs.bzl",
         "proto.bzl",

@@ -93,6 +93,7 @@ const EXAMPLES: &[(Command, &[&str])] = &[
         &["config", "config hlint", "config diff hlint"],
     ),
     (Command::Fetch, &["fetch //...", "fetch --vendor //..."]),
+    (Command::Explain, &["explain", "explain lock_stale"]),
 ];
 
 const ENV_LINE: &str = "Environment: NO_COLOR=<non-empty> disables color; \
@@ -264,6 +265,7 @@ pub const fn runs_bazel(command: Command) -> bool {
             | Command::Update
             | Command::Upgrade
             | Command::Completion
+            | Command::Explain
             | Command::Init
             | Command::Worktree
     )
@@ -622,7 +624,8 @@ mod tests {
             | Command::Worktree
             | Command::Fuzz
             | Command::Config
-            | Command::Fetch => Vec::new(),
+            | Command::Fetch
+            | Command::Explain => Vec::new(),
         }
     }
 

@@ -9,7 +9,9 @@ use super::{
 use core::fmt::Write as _;
 use core::iter;
 use dx_error::DxError;
+use dx_error::code::ErrorCode;
 use dx_exec_core::common::check_stdout_write;
+use dx_exec_core::failure::{report_next, report_problems};
 use dx_lcov::Disposition;
 use dx_lcov::LcovError;
 use std::fs;
@@ -230,10 +232,16 @@ pub(super) fn announce_incomplete(
     if output == OutputMode::Json {
         emit_built(
             out,
-            dx_output::error_event("incomplete_results", detail, None, None, None),
+            dx_output::error_event(
+                ErrorCode::IncompleteResults.name(),
+                detail,
+                None,
+                None,
+                None,
+            ),
         )?;
     } else {
-        dx_output::write_stderr(err, format_args!("dx: incomplete_results: {detail}\n"));
+        report_problems(err, ErrorCode::IncompleteResults, &[detail.to_owned()]);
     }
     Ok(())
 }
@@ -286,6 +294,9 @@ pub(super) fn coverage_threshold(
         }
     } else {
         dx_output::write_stderr(err, format_args!("dx: {summary}\n"));
+        if errors == 0 && !threshold_ok {
+            report_next(err, CODE_COVERAGE_BELOW_MINIMUM);
+        }
     }
     Ok(threshold_ok)
 }
@@ -434,6 +445,9 @@ pub(super) fn coverage_sources(
             }
             OutputMode::Diff => {}
         }
+    }
+    if enforce && !errors.is_empty() && matches!(output, OutputMode::Text { .. }) {
+        report_next(err, CODE_COVERAGE_SOURCES_INCOMPLETE);
     }
     Ok(errors.is_empty())
 }

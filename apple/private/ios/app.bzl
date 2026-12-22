@@ -25,9 +25,10 @@ load(
     "MACH_O_PLATFORMS",
     "MULTI_CPUS",
     "ios_platform",
+    "simulator_app_providers",
     "target_cell",
 )
-load(":defs.bzl", "AppleIosLibInfo", "ios_cell_transition", "ios_platform_errors", "ios_platforms", "platform_slices", "single_cell")
+load(":defs.bzl", "ios_cell_transition", "ios_platform_errors", "ios_platforms", "platform_slices", "single_cell")
 load(":validate.bzl", "ios_arch_errors", "ios_environment_errors", "ios_sdk_for")
 
 visibility(["//apple", "//apple/tests"])
@@ -131,12 +132,6 @@ def _library_cell_impl(ctx):
     if got != want:
         fail("apple_ios_app: app declares {} but this build targets {}; build the app target, which selects its cell".format(want, got))
     library = ctx.attr.library[0] if ctx.attr.library else None
-    if library != None and AppleIosLibInfo in library and library[AppleIosLibInfo].cell != want:
-        fail("apple_ios_app: library {} declares {} but the app builds {}".format(
-            display(library.label),
-            library[AppleIosLibInfo].cell,
-            want,
-        ))
     xcode_config, xcode = resolved_xcode(ctx, "apple_ios_app", "app")
     inputs = []
     cc_infos = []
@@ -219,12 +214,6 @@ def _framework_cell_impl(ctx):
     if got not in ctx.attr.slices:
         fail("apple_ios_xcframework: this build targets {}, outside the framework slices {}".format(got, ", ".join(ctx.attr.slices)))
     library = ctx.attr.library
-    if AppleIosLibInfo in library and library[AppleIosLibInfo].cell != got:
-        fail("apple_ios_xcframework: library {} declares {} but this slice builds {}".format(
-            display(library.label),
-            library[AppleIosLibInfo].cell,
-            got,
-        ))
     xcode_config, xcode = resolved_xcode(ctx, "apple_ios_xcframework", "framework")
     environment = got.split("/")[0]
     report = check_cell(
@@ -349,28 +338,9 @@ _device_app = rule(
 )
 
 def _simulator_app_impl(ctx):
-    bundle = single_target(ctx.attr.bundle)
-    source = bundle[DefaultInfo].files_to_run.executable
-    default_info = DefaultInfo(
-        files = bundle[DefaultInfo].files,
-        runfiles = bundle[DefaultInfo].default_runfiles,
-    )
-    if source != None:
-        runner = ctx.actions.declare_file(ctx.label.name)
-        ctx.actions.symlink(output = runner, target_file = source, is_executable = True)
-        default_info = DefaultInfo(
-            files = depset([runner], transitive = [bundle[DefaultInfo].files]),
-            runfiles = ctx.runfiles(files = [runner]).merge(bundle[DefaultInfo].default_runfiles),
-            executable = runner,
-        )
-    providers = [
-        default_info,
-        bundle[AppleBundleInfo],
+    return simulator_app_providers(ctx, single_target(ctx.attr.bundle)) + [
         dx_quality_sources(ctx.files.srcs + ctx.files.hdrs, _QUALITY_SPECS, str(ctx.label)),
     ]
-    if OutputGroupInfo in bundle:
-        providers.append(bundle[OutputGroupInfo])
-    return providers
 
 def _simulator_cell_impl(settings, attr):
     xcode = attr.xcode_version if attr.xcode_version != "" else settings[_XCODE_VERSION]

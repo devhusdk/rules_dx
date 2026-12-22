@@ -56,10 +56,5 @@ def dx_generate_tests(name, size = "small"):
             "field go_deps_files=0",
             "field go_sdk_files=0",
             "field launcher_files=0",
-            "aspect_field aspect_seen=True",
-            "aspect_field field_count=3",
-            "aspect_field has_subject=True",
-            "aspect_field subject_label=//dx:" + name + "_runfiles_subject",
-            "aspect_field transitive_count=0",
         ]),
     )

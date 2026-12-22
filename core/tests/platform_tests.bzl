@@ -8,14 +8,16 @@ load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
 load("//tools/platforms:defs.bzl", "HOST_PLATFORM")
 load(":platform_subject.bzl", "platform_subject", "platforms_subject")
 
+visibility("private")
+
 def platform_probe_tests(name):
     platform_subject(
         name = name + "_arm64_subject",
-        platform = "//tools/platforms:linux_arm64",
+        platforms = [str(Label("//tools/platforms:linux_arm64"))],
     )
     platform_subject(
         name = name + "_amd64_subject",
-        platform = "//tools/platforms:linux_x86_64",
+        platforms = [str(Label("//tools/platforms:linux_x86_64"))],
     )
     starlark_test(
         name = name,
@@ -24,19 +26,9 @@ def platform_probe_tests(name):
         expected_observations = """subject //core/tests:{n}_amd64_subject
 field cpu=x86_64
 field os=linux
-aspect_field aspect_seen=True
-aspect_field field_count=2
-aspect_field has_subject=True
-aspect_field subject_label=//core/tests:{n}_amd64_subject
-aspect_field transitive_count=0
 subject //core/tests:{n}_arm64_subject
 field cpu=aarch64
-field os=linux
-aspect_field aspect_seen=True
-aspect_field field_count=2
-aspect_field has_subject=True
-aspect_field subject_label=//core/tests:{n}_arm64_subject
-aspect_field transitive_count=0""".format(n = name),
+field os=linux""".format(n = name),
     )
 
 def platforms_transition_tests(name):
@@ -55,18 +47,8 @@ def platforms_transition_tests(name):
         subjects = [":" + name + "_split_subject", ":" + name + "_one_subject"],
         expected_observations = """subject //core/tests:{n}_one_subject
 field configurations=linux_aarch64
-aspect_field aspect_seen=True
-aspect_field field_count=1
-aspect_field has_subject=True
-aspect_field subject_label=//core/tests:{n}_one_subject
-aspect_field transitive_count=0
 subject //core/tests:{n}_split_subject
-field configurations=linux_aarch64,linux_x86_64
-aspect_field aspect_seen=True
-aspect_field field_count=1
-aspect_field has_subject=True
-aspect_field subject_label=//core/tests:{n}_split_subject
-aspect_field transitive_count=0""".format(n = name),
+field configurations=linux_aarch64,linux_x86_64""".format(n = name),
     )
 
 _PLATFORMS_ALIASES = ["@platforms//cpu:arm", "@platforms//cpu:arm64", "@platforms//os:macos"]

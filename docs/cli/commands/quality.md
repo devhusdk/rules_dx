@@ -59,7 +59,7 @@ In a workspace with Rust, all three commands set `--@rules_dx//config:clippy_out
 `.dx/bazelrc` also sets these flags:
 
 - Every workspace: `--check_direct_dependencies=error`, so a `MODULE.bazel` that asks for an older version than the build resolves fails. On Linux, `--linkopt` and `--host_linkopt` get `-Wno-unused-command-line-argument`. On Linux and macOS, `--sandbox_default_allow_network=false` cuts the network from sandboxed actions; tag a target that needs it `requires-network`.
-- Rust: `--@rules_dx//config:extra_rustc_flags=--deny=warnings` and `--@rules_dx//config:extra_exec_rustc_flags=--deny=warnings` make rustc warnings errors, for exec tools too. `--@rules_dx//config:pipelined_compilation=true` turns on pipelining. `--@rules_dx//config:transitive_srcs_in_inputs=true` adds the sources of dependencies to rustc inputs, so sandboxed, remote and local builds give the same crate.
+- Rust: `--@rules_dx//config:extra_rustc_flags=--deny=warnings` and `--@rules_dx//config:extra_exec_rustc_flags=--deny=warnings` make rustc warnings errors, for exec tools too. `--@rules_dx//config:transitive_srcs_in_inputs=true` adds the sources of dependencies to rustc inputs, so sandboxed, remote and local builds give the same crate.
 - Python: tests run with `PYTHONWARNINGS=error`.
 - Java: `--javacopt=-Xlint:all` and `--experimental_strict_java_deps=error`.
 
@@ -79,7 +79,7 @@ When files need changes, text prints `N file(s) need changes. Apply them with: d
 
 `--diff` prints the patch on stdout. `Not applied:` and `Conflict:` lines go to stderr.
 
-JSON prints one `change` per file with `path`, `kind`, `edit_count` and `effect` (`proposed`, `applied` or `refused`). A refused change has a `reason`: `stale_source`, `unreadable_source`, `invalid_edits`, `write_failed`, `incomplete_collection`, `conflicting_digests`, `conflicting_candidates` or `outside_workspace`. A fix to a linked file is written to the file the link points to; `outside_workspace` means the link points outside the workspace, so the fix is not written. A check with proposed changes adds an info `notice` with code `changes_proposed`; its `message` is the `--apply` command. A tool that was skipped on this host adds a warning `notice` with code `tool_skipped`; its `message` names the tool and the reason, as the text-mode `dx: note:` line does. Findings from several targets print once with a `count` and every target in `origins`.
+JSON prints one `change` per file with `path`, `kind`, `edit_count` and `effect` (`proposed`, `applied` or `refused`). A refused change has a `reason`: `stale_source`, `unreadable_source`, `invalid_edits`, `write_failed`, `incomplete_collection`, `conflicting_digests`, `conflicting_candidates` or `outside_workspace`. A fix to a linked file is written to the file the link points to; `outside_workspace` means the link points outside the workspace, so the fix is not written. A check with proposed changes adds an info `notice` with code `changes_proposed`; its `message` is the `--apply` command. A skipped tool adds a warning `notice` with code `tool_skipped`; its `message` names the tool and the reason, as the text-mode `dx: note:` line does. Findings from several targets print once with a `count` and every target in `origins`.
 
 A stdout SARIF report (`--report sarif=-`) works only with text output and moves findings to stderr. Relative destinations anchor at the workspace root. Colliding destinations and missing parent dirs exit `2`.
 
@@ -170,7 +170,9 @@ To change a rule, edit the tool's root config file. See
 
 ### Default tools
 
-[Quality configs](https://devhusdk.github.io/rules_dx/docs/quality-configs.html#default-tools) lists the format, lint and typecheck tools each family runs by default. Families outside that table are opt-in.
+[Quality configs](https://devhusdk.github.io/rules_dx/docs/quality-configs.html#default-tools) lists the format, lint and typecheck tools each family runs by default. A family outside that table, such as `csharp` or `ruby`, runs no tool until you list some under `[families.<id>]`.
+
+dx finds a family by its file names and turns off every tool that no found family runs. Some families, such as `kubernetes`, have no file name of their own. Their targets skip the tools that are off, and dx prints a note for each. Add an empty `[families.kubernetes]` to `dx.toml` to run them, or set `disabled = true` there to drop the notes.
 
 ## Tools
 
@@ -225,10 +227,10 @@ The `actionlint`, `ruff`, `terraform`, `hadolint`, `opa`, `regal`, `ormolu` and 
 | `dscanner` | Lint D | |
 | `ldc` | Typecheck D | |
 | `fortitude` | Lint Fortran | |
-| `flang` | Typecheck Fortran (opt-in) | |
+| `flang` | Typecheck Fortran | |
 | `swift_format` | Format Swift | |
 | `swift_lint` | Lint Swift | |
-| `swiftc` | Typecheck Swift (opt-in) | |
+| `swiftc` | Typecheck Swift | |
 
 `clang_syntax` replays each compile action with `-fsyntax-only`, using the command line Bazel configured. A library with no compile action (header-only) has each workspace header parsed on its own, like `parse_headers` (`.h` as C, `.hh`, `.hpp` and `.hxx` as C++); other libraries check headers only through their compile actions (`--features=parse_headers` adds one per header). Toolchains without a readable command line (clang-cl, params files) fail with an explicit error. Select it with `typecheck = ["clang_syntax"]` on the `cc` family. It is the default typecheck of the `objc` family. It has no fix support.
 
@@ -246,7 +248,7 @@ The shipped clang-tidy config is `core/quality/configs/clang_tidy/config.clang-t
 
 `phpstan` takes its config from `core/quality/configs/phpstan/config.neon`. It sets no level and registers every rule and check parameter of levels 0 to max and of `phpstan-strict-rules` and `phpstan-deprecation-rules` one by one, so a PHPStan upgrade adds no check. It leaves out `disallowedShortTernary` and the checks PHPStan only enables in bleeding edge. Add a rule with a `services` entry tagged `phpstan.rules.rule`.
 
-`clippy` takes its config from `core/quality/configs/clippy/`. It runs `clippy::all` and `pedantic` as warnings, which `-Dwarnings` turns into errors, plus these listed `restriction` and `nursery` lints: `as_pointer_underscore`, `as_ptr_cast_mut`, `as_underscore`, `assertions_on_result_states`, `branches_sharing_code`, `cfg_not_test`, `clear_with_drain`, `clone_on_ref_ptr`, `coerce_container_to_any`, `collection_is_never_read`, `debug_assert_with_mut_call`, `default_union_representation`, `deref_by_slicing`, `derive_partial_eq_without_eq`, `disallowed_script_idents`, `doc_link_code`, `empty_drop`, `empty_enum_variants_with_brackets`, `empty_enums`, `empty_structs_with_brackets`, `equatable_if_let`, `float_cmp_const`, `fn_to_numeric_cast_any`, `future_not_send`, `if_then_some_else_none`, `imprecise_flops`, `iter_on_empty_collections`, `iter_on_single_items`, `iter_with_drain`, `large_include_file`, `large_stack_frames`, `lossy_float_literal`, `map_with_unused_argument_over_ranges`, `missing_asserts_for_indexing`, `mixed_read_write_in_expression`, `mutex_atomic`, `mutex_integer`, `needless_collect`, `needless_pass_by_ref_mut`, `needless_raw_strings`, `needless_type_cast`, `non_send_fields_in_send_ty`, `non_zero_suggestions`, `or_fun_call`, `partial_pub_fields`, `path_buf_push_overwrite`, `pathbuf_init_then_push`, `pointer_format`, `precedence_bits`, `rc_buffer`, `read_zero_byte_vec`, `redundant_clone`, `redundant_test_prefix`, `redundant_type_annotations`, `renamed_function_params`, `rest_pat_in_fully_bound_structs`, `return_and_then`, `same_name_method`, `search_is_some`, `set_contains_or_insert`, `shadow_unrelated`, `significant_drop_in_scrutinee`, `single_option_map`, `str_to_string`, `string_lit_as_bytes`, `string_lit_chars_any`, `suboptimal_flops`, `suspicious_xor_used_as_pow`, `too_long_first_doc_paragraph`, `trailing_empty_array`, `trait_duplication_in_bounds`, `transmute_undefined_repr`, `trivial_regex`, `tuple_array_conversions`, `type_repetition_in_bounds`, `uninhabited_references`, `unnecessary_rest_pattern`, `unnecessary_safety_comment`, `unnecessary_self_imports`, `unnecessary_struct_initialization`, `unneeded_field_pattern`, `unused_peekable`, `unused_rounding`, `unused_trait_names`, `use_self`, `useless_let_if_seq`, `verbose_file_reads`, `volatile_composites`, `while_float`, `dbg_macro`. It denies `unwrap_used`, `expect_used`, `panic`, `unreachable`, `todo`, `unimplemented`, `exit`, `indexing_slicing`, `unwrap_in_result`, `panic_in_result_fn`, `get_unwrap`, `string_slice`, `fallible_impl_from`, `let_underscore_must_use`, `let_underscore_untyped`, `undocumented_unsafe_blocks`, `allow_attributes_without_reason`, `allow_attributes`, `match_wildcard_for_single_variants`, `let_underscore_future`, `unchecked_time_subtraction`, `large_futures`, `try_err`, `infinite_loop`, `cast_possible_truncation`, `cast_possible_wrap`, `cast_sign_loss`, `mem_forget`, `rc_mutex`, `multiple_unsafe_ops_per_block`, `string_add`, `create_dir`, `iter_over_hash_type`, `map_err_ignore`, `unused_result_ok`, `unsafe_code`, `unsafe_op_in_unsafe_fn`, `unused_must_use`, `missing_docs`, `unused_results`. It also warns on the rustc lints `rust_2018_idioms`, `unused_qualifications`, `unreachable_pub`, `missing_debug_implementations`, `missing_copy_implementations`, `trivial_casts`, `trivial_numeric_casts`, `unused_import_braces`, `unused_lifetimes`, `unit_bindings`, `single_use_lifetimes`, `variant_size_differences`, `non_ascii_idents`, `meta_variable_misuse`, `let_underscore_drop`, `explicit_outlives_requirements`, `keyword_idents`, `unused_macro_rules`, `unused_extern_crates`, `unnameable_types`, `redundant_lifetimes`, `redundant_imports`, `ffi_unwind_calls`, `impl_trait_redundant_captures`, `macro_use_extern_crate`, `missing_unsafe_on_extern`, `unsafe_attr_outside_unsafe`, `elided_lifetimes_in_paths`, `deref_into_dyn_supertrait`, `closure_returning_async_block`. It allows the clippy lints `missing_errors_doc`, `missing_panics_doc`, `struct_excessive_bools`, `too_many_lines`, `unnecessary_wraps`. `rust_test` and `testonly` crates skip `unwrap_used`, `expect_used`, `panic`, `unreachable`, `exit`, `indexing_slicing`, `unwrap_in_result`, `panic_in_result_fn`, `get_unwrap` and `string_slice`. Mark a needed exception with `#[expect(<lint>, reason = "...")]` on the item. When the workspace root has a `clippy.toml` or `.clippy.toml`, `.dx/bazelrc` points `@rules_dx//config:clippy_toml` at it, so its settings apply to every crate.
+`clippy` takes its config from `core/quality/configs/clippy/`. The default clippy lints stay on. The config adds single `pedantic`, `restriction`, `nursery` and rustc lints by name, never a whole group, and `-Dwarnings` turns every warning into an error. It leaves out the `pedantic` lints `missing_errors_doc`, `missing_panics_doc`, `struct_excessive_bools`, `too_many_lines` and `unnecessary_wraps`. `rust_test` and `testonly` crates skip `unwrap_used`, `expect_used`, `panic`, `unreachable`, `exit`, `indexing_slicing`, `unwrap_in_result`, `panic_in_result_fn`, `get_unwrap` and `string_slice`. Mark a needed exception with `#[expect(<lint>, reason = "...")]` on the item. When the workspace root has a `clippy.toml` or `.clippy.toml`, `.dx/bazelrc` points `@rules_dx//config:clippy_toml` at it, so its settings apply to every crate.
 
 Set `allow_unsafe_code = True` on a `rust_library`, `rust_binary`, `rust_test`, `rust_proc_macro`, `rust_shared_library`, `rust_static_library` or `rust_build_script` to let that crate use `unsafe` code. Clippy still requires a `// SAFETY:` comment on each `unsafe` block. Setting both `allow_unsafe_code` and `lint_config` is an error.
 
@@ -304,11 +306,11 @@ The Kubernetes lint (`kubeconform`, `helm` and `trivy_config` on manifests and c
 
 `luals` takes its config from `core/quality/configs/luals/`. It names each diagnostic it runs in `diagnostics.severity` and `diagnostics.neededFileStatus`, all as errors on every file. The list covers the pinned server's type-check, unbalanced, unused, luadoc, global, ambiguity, await, duplicate, redefined, strict and conventions diagnostics, including `incomplete-signature-doc`, `missing-global-doc` and `missing-local-export-doc`. `trailing-space` is left to the formatter, the `codestyle` diagnostics stay off, and `no-unknown` stays off. `selene` denies `high_cyclomatic_complexity` at its default maximum of 40.
 
-`hlint` takes its config from `core/quality/configs/hlint/`. It turns on every hint group the pinned hlint ships except `codeworld`, `testing`, `monomorphic`, `partial-strict`, `dollar`, `use-lens` and `generalise-for-conciseness`, and bans the functions `head`, `tail`, `init`, `last`, `fromJust`, `!!`, `read`, `error`, `undefined`, `unsafePerformIO`, `unsafeCoerce`, `trace`, `traceShow`, `traceM`, `foldl1`, `foldr1`, `maximum`, `minimum` and `genericIndex`, the modules `Debug.Trace`, `System.IO.Unsafe` and `Unsafe.Coerce`, and every `OPTIONS_GHC` flag; set compiler flags in `ghcopts`. These bans are errors.
+`hlint` takes its config from `core/quality/configs/hlint/`. The default hlint hints stay on. The config adds single hints by name, such as `Avoid partial function`, `Use null` and `Use pure`, never a whole hint group. It leaves out the hints of the `extra` group, which suggest functions from the `extra` package. It bans the functions `head`, `tail`, `init`, `last`, `fromJust`, `!!`, `read`, `error`, `undefined`, `unsafePerformIO`, `unsafeCoerce`, `trace`, `traceShow`, `traceM`, `foldl1`, `foldr1`, `maximum`, `minimum` and `genericIndex`, the modules `Debug.Trace`, `System.IO.Unsafe` and `Unsafe.Coerce`, and every `OPTIONS_GHC` flag; set compiler flags in `ghcopts`. These bans are errors.
 
 `zanuda` takes its config from `core/quality/configs/zanuda/`. It enables every lint of the pinned zanuda except `top_file_license`, `on_offer_prologue`, `on_offer_epilogue`, `mutability_check` and `no_docs_parsetree`. A test reads the pinned lint list.
 
-`dart` takes its config from `core/quality/configs/dart/`. It turns on `strict-casts`, `strict-inference` and `strict-raw-types` and every lint of the pinned analyzer except incompatible pairs, `do_not_use_environment`, `one_member_abstracts` and the Flutter-codebase rules `diagnostic_describe_all_properties` and `flutter_style_todos`.
+`dart` takes its config from `core/quality/configs/dart/`. It turns on `strict-casts`, `strict-inference` and `strict-raw-types` and every lint of the pinned analyzer except deprecated ones, incompatible pairs, `do_not_use_environment`, `one_member_abstracts` and the Flutter-codebase rules `diagnostic_describe_all_properties` and `flutter_style_todos`.
 
 `spotbugs` runs at max effort, and the shipped filter XML sets the confidence threshold. A bound `dx_tool_config(tool = "spotbugs")` is used as an `-exclude` filter with `-low`, so it exposes every low-confidence finding.
 
@@ -384,7 +386,7 @@ With warnings as errors on, `erlc` compiles with `-Werror`, `+warn_untyped_recor
 | `ghc` | Typecheck Haskell | |
 | `topiary` | Format OCaml | |
 | `zanuda` | Lint OCaml | `windows_x86_64`, `windows_arm64` |
-| `ocaml` | Typecheck OCaml (opt-in) | |
+| `ocaml` | Typecheck OCaml | |
 | `dart` | Format, lint and typecheck Dart | |
 | `psscriptanalyzer` | Format and lint PowerShell | |
 | `shfmt` | Format shell | |
@@ -496,12 +498,7 @@ Schema languages have no formatter, so `--apply` has nothing to fix for them.
 
 ### FlatBuffers
 
-Select `flatc` in a `flatbuffers` family in `dx.toml`. The family is opt-in. See the [config reference](config.md#dxtoml).
-
-```toml
-[families.flatbuffers]
-lint = ["flatc"]
-```
+`flatc` lints `flatbuffers_library` schemas by default:
 
 ```python
 load("@rules_dx//flatbuffers:defs.bzl", "flatbuffers_library")
@@ -549,7 +546,7 @@ trivy config and terraform typecheck read a Terraform file (`.tf` or `.tf.json`)
 
 ### Change a rule
 
-Edit the tool's own root file. Where the Base column of the [tool table](https://devhusdk.github.io/rules_dx/docs/quality-configs.html#native-files) says `extends`, the file extends the dx base, so your edit is the only thing you keep. Where it says `override copy`, the root file is a copy of the base, and you edit the copy.
+Edit the tool's own root file. Where the Base column of the [tool table](https://devhusdk.github.io/rules_dx/docs/quality-configs.html#native-files) says `override copy`, `dx config override <tool>` writes that file as a copy of the shipped config, and you edit the copy.
 
 rules_dx ships one strict config per tool. To change it, point the tool at your own config: edit the tool's root file, bind a `dx_tool_config`, or set `--@rules_dx//config:config_<tool>` to a `dx_tool_config` target of that tool. The flag applies when your policy uses the default shipped bases or extends the default policy. A hand-written `workspace_policy` without `shipped_bases` ignores it. [Quality configs](https://devhusdk.github.io/rules_dx/docs/quality-configs.html) lists each shipped config.
 

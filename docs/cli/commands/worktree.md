@@ -348,7 +348,8 @@ variables and print text. No hook asks for permission or blocks `dx deploy --app
 | `guard` | `tool_input.command` | Blocks commands that would disturb another agent, as listed below. |
 | `bazel` | nothing; the Bazel arguments follow `--` | Exits `77` for `bazel clean` in a slot. `dx` runs it before its own Bazel calls. |
 
-`create`, `remove` and `stop` exit `1` on any failure, including empty or invalid stdin.
+`create`, `remove` and `stop` exit `1` on any failure, including empty or invalid stdin. They print
+the error code, what went wrong and a `next:` line.
 `guard` exits `0` on empty or invalid stdin.
 
 `guard` exits `2`, which blocks the command, for:

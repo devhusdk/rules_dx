@@ -337,16 +337,6 @@ func TestMergeStaleCleansBinary(t *testing.T) {
 	}
 }
 
-func TestMergeStaleOwnsLegacyTSConfig(t *testing.T) {
-	file := rule.EmptyFile("BUILD.bazel", "")
-	rule.NewRule(legacyConfigKind, configName).Insert(file)
-	rule.NewRule(legacyConfigKind, "other").Insert(file)
-	result := mergeStale(file, language.GenerateResult{})
-	if len(result.Empty) != 1 || result.Empty[0].Kind() != legacyConfigKind || result.Empty[0].Name() != configName {
-		t.Errorf("Empty = %v, want only ts_config(tsconfig) removed", result.Empty)
-	}
-}
-
 func TestImportsIndexesNonTestOnly(t *testing.T) {
 	lang := NewLanguage()
 	lib := rule.NewRule(libraryKind, "demo")

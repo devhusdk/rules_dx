@@ -1,4 +1,5 @@
 use core::cell::RefCell;
+use dx_process_core::state_loss::verb;
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -6,7 +7,6 @@ use std::path::{Path, PathBuf};
 use super::rule_graph::is_main_graph_query;
 use super::types::KEEP_GOING_PARTIAL;
 use super::{QueryResult, QueryRunner};
-use dx_source_stamp::QueryMemo;
 
 const FETCH: &str = "fetch";
 
@@ -27,9 +27,6 @@ impl<'a> MemoizedGraphQuery<'a> {
     #[inline]
     pub fn invalidate(&self) {
         self.cache.borrow_mut().clear();
-        if let Some(memo) = self.inner.query_memo() {
-            memo.restamp();
-        }
     }
 
     #[inline]
@@ -68,16 +65,6 @@ impl QueryRunner for MemoizedGraphQuery<'_> {
     }
 
     #[inline]
-    fn memo_argv(&self, argv: &[String]) -> Option<Vec<String>> {
-        self.inner.memo_argv(argv)
-    }
-
-    #[inline]
-    fn query_memo(&self) -> Option<&QueryMemo> {
-        self.inner.query_memo()
-    }
-
-    #[inline]
     fn run_query(&self, argv: &[String], cwd: &Path) -> io::Result<QueryResult> {
         let Some(wanted) = cache_key(argv) else {
             let result = self.inner.run_query(argv, cwd);
@@ -109,13 +96,6 @@ impl QueryRunner for MemoizedGraphQuery<'_> {
         }
         Ok(result)
     }
-}
-
-fn verb(argv: &[String]) -> Option<&str> {
-    argv.iter()
-        .skip(1)
-        .map(String::as_str)
-        .find(|arg| !arg.starts_with('-'))
 }
 
 fn cache_key(argv: &[String]) -> Option<Vec<String>> {

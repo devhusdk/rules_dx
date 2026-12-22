@@ -12,15 +12,19 @@ use dx_output::{
 use dx_plan::args::grammar::advertises_passthrough;
 use dx_plan::args::{Command, Invocation};
 
+use super::init::CODE_INIT_FAILED;
 use super::init_files;
 use super::init_files::Drift;
 use super::operational;
 use super::status_tools;
+use super::status_unsupported::unsupported_checks;
 use crate::exec::remote_cache;
 use alloc::collections::BTreeSet;
 use dx_adopt::FileSnapshot;
 use dx_adopt::Ownership;
+use dx_error::code::ErrorCode;
 use dx_exec_core::common;
+use dx_exec_core::common::CODE_INVALID_RESULT;
 use dx_plan::args::grammar;
 use dx_plan::plan;
 use dx_plan::reports;
@@ -30,7 +34,7 @@ use std::env;
 use std::fs;
 use std::path::Path;
 
-pub(crate) const CODE_STATUS_CHECK_FAILED: &str = "status_check_failed";
+pub(crate) const CODE_STATUS_CHECK_FAILED: &str = ErrorCode::StatusCheckFailed.name();
 
 struct Bindings {
     configs: Vec<ConfigFileEvent>,
@@ -455,7 +459,13 @@ fn emit_status_json(
                 }
             }
             Err(error) => {
-                return operational(invocation, out, err, "invalid_result", &error.to_string());
+                return operational(
+                    invocation,
+                    out,
+                    err,
+                    CODE_INVALID_RESULT,
+                    &error.to_string(),
+                );
             }
         }
     }
@@ -467,7 +477,13 @@ fn emit_status_json(
                 }
             }
             Err(error) => {
-                return operational(invocation, out, err, "invalid_result", &error.to_string());
+                return operational(
+                    invocation,
+                    out,
+                    err,
+                    CODE_INVALID_RESULT,
+                    &error.to_string(),
+                );
             }
         }
     }
@@ -479,7 +495,13 @@ fn emit_status_json(
                 }
             }
             Err(error) => {
-                return operational(invocation, out, err, "invalid_result", &error.to_string());
+                return operational(
+                    invocation,
+                    out,
+                    err,
+                    CODE_INVALID_RESULT,
+                    &error.to_string(),
+                );
             }
         }
     }
@@ -559,15 +581,20 @@ pub(crate) fn execute_status(
         match owned_files(workspace) {
             Ok(files) => files,
             Err(error) => {
-                return common::report_dx_error(invocation.output, out, err, "init_failed", &error);
+                return common::report_dx_error(
+                    invocation.output,
+                    out,
+                    err,
+                    CODE_INIT_FAILED,
+                    &error,
+                );
             }
         }
     } else {
         Vec::new()
     };
     let mut bound = bindings(workspace);
-    let mut checks =
-        dx_adopt::observed_status_checks(workspace, dx_adopt::read_version_pin(workspace), tools);
+    let mut checks = dx_adopt::observed_status_checks(workspace, tools);
     checks.append(&mut bound.problems);
     checks.push(init_check(workspace));
     if let Some(check) = lease_check(workspace) {
@@ -578,6 +605,9 @@ pub(crate) fn execute_status(
     checks.push(remote_cache_check(workspace, &env_get, &|state| {
         state.reachable(cache_dir.as_deref())
     }));
+    if let Some(host) = plan::host_platform_key() {
+        checks.extend(unsupported_checks(&host, &bound.tools));
+    }
     if invocation.output == OutputMode::Json {
         return emit_status_json(invocation, &checks, &bound, &records, &owned, out, err);
     }
@@ -599,16 +629,13 @@ mod tests {
     use std::io::ErrorKind;
 
     #[test]
-    fn owned_list_covers_preset_paths_and_no_launchers() {
+    fn owned_list_covers_preset_paths() {
         let scratch = dx_test_scratch::tempdir("dx-status-owned-");
         let owned: Vec<String> = init_files::plan(scratch.path(), "my_project", true, &Agent::ALL)
             .expect("plan")
             .into_iter()
             .map(|file| file.path)
             .collect();
-        for path in ["dx", "tools/dx.cmd", "tools/bazel", "tools/bazel.bat"] {
-            assert!(!owned.iter().any(|path_item| path_item == path), "{path}");
-        }
         for path in dx_adopt::preset_paths() {
             assert!(owned.contains(&path), "{path}");
         }
@@ -840,7 +867,7 @@ mod tests {
     }
 
     #[test]
-    fn status_reports_pin_and_checks() {
+    fn status_reports_a_matching_rules_dx_version() {
         let inv = invocation(&["status"]);
         let scratch = dx_test_scratch::tempdir("dx-adopt-status-status-");
         let root = scratch.path().to_path_buf();
@@ -848,7 +875,7 @@ mod tests {
         let (code, out, _err) = run(&inv, &root);
         assert_eq!(code, 0i32);
         assert_eq!(
-            check_line(&out, "pin").map(|line| line.0),
+            check_line(&out, "module").map(|line| line.0),
             Some("ok"),
             "{out}"
         );
@@ -882,9 +909,9 @@ mod tests {
             .iter()
             .find(|event| {
                 event["event"] == serde_json::json!("status")
-                    && event["name"] == serde_json::json!("pin")
+                    && event["name"] == serde_json::json!("module")
             })
-            .expect("pin status event");
+            .expect("module status event");
         assert_eq!(status["severity"], serde_json::json!("info"));
         assert!(err.is_empty(), "{err:?}");
     }
@@ -997,68 +1024,44 @@ mod tests {
         assert_eq!(config["file"], "ruff.toml");
     }
 
-    fn assert_pin_warns(words: &[&str], root: &Path, hint: &str) {
-        let inv = invocation(words);
-        let (code, out, err) = run(&inv, root);
-        assert_eq!(code, 1i32, "words: {words:?}: {err}");
-        assert_eq!(
-            stderr_diagnostics(&err),
-            [(CODE_STATUS_CHECK_FAILED, "failed checks: module (see hint)")],
-            "{err}"
-        );
-        if words.contains(&"--output=json") {
-            let events = json_events(&out);
-            let pin = events
-                .iter()
-                .find(|event| event["name"] == serde_json::json!("pin"))
-                .expect("pin status event");
-            assert_eq!(pin["severity"], serde_json::json!("warning"));
-            assert_eq!(pin["hint"], serde_json::json!(hint));
-        } else {
-            let pin = check_line(&out, "pin").expect("pin line");
-            assert_eq!(pin.0, "warn", "{out}");
-            assert_eq!(pin.2, hint, "{out}");
-        }
-    }
-
-    #[test]
-    fn status_other_version_pin_warns() {
+    fn assert_module_fails(module: &str, hint: &str) {
         for words in [vec!["status"], vec!["status", "--output=json"]] {
-            let scratch = dx_test_scratch::tempdir("dx-adopt-status-mismatch-");
-            let root = scratch.path().to_path_buf();
-            fs::write(
-                root.join("MODULE.bazel"),
-                "bazel_dep(name = \"rules_dx\", version = \"9.9.9\")\n",
-            )
-            .expect("module");
-            assert_pin_warns(&words, &root, "dx upgrade");
-        }
-    }
-
-    #[test]
-    fn status_missing_pin_warns() {
-        for words in [vec!["status"], vec!["status", "--output=json"]] {
-            let scratch = dx_test_scratch::tempdir("dx-adopt-status-missing-");
-            let root = scratch.path().to_path_buf();
-            fs::write(root.join("MODULE.bazel"), "module(name = \"demo\")\n").expect("module");
-            assert_pin_warns(&words, &root, "dx init --apply");
-        }
-    }
-
-    #[test]
-    fn status_empty_or_invalid_pin_points_at_the_upgrade_that_rewrites_it() {
-        let hint = format!("dx upgrade --to {MODULE_VERSION}");
-        for pin in ["", "v1"] {
-            for words in [vec!["status"], vec!["status", "--output=json"]] {
-                let scratch = dx_test_scratch::tempdir("dx-adopt-status-invalid-");
-                let root = scratch.path().to_path_buf();
-                fs::write(
-                    root.join("MODULE.bazel"),
-                    format!("bazel_dep(name = \"rules_dx\", version = \"{pin}\")\n"),
-                )
-                .expect("module");
-                assert_pin_warns(&words, &root, &hint);
+            let scratch = dx_test_scratch::tempdir("dx-adopt-status-module-");
+            fs::write(scratch.path().join("MODULE.bazel"), module).expect("module");
+            let (code, out, err) = run(&invocation(&words), scratch.path());
+            assert_eq!(code, 1i32, "{words:?}: {module}: {err}");
+            assert_eq!(
+                stderr_diagnostics(&err),
+                [(CODE_STATUS_CHECK_FAILED, "failed checks: module (see hint)")],
+                "{err}"
+            );
+            if words.contains(&"--output=json") {
+                let events = json_events(&out);
+                let check = events
+                    .iter()
+                    .find(|event| event["name"] == serde_json::json!("module"))
+                    .expect("module status event");
+                assert_eq!(check["severity"], serde_json::json!("error"));
+                assert_eq!(check["hint"], serde_json::json!(hint));
+            } else {
+                let check = check_line(&out, "module").expect("module line");
+                assert_eq!((check.0, check.2), ("error", hint), "{out}");
             }
+        }
+    }
+
+    #[test]
+    fn status_without_a_rules_dx_dependency_points_at_init() {
+        assert_module_fails("module(name = \"demo\")\n", "dx init");
+    }
+
+    #[test]
+    fn status_points_a_wrong_rules_dx_version_at_the_upgrade_that_rewrites_it() {
+        for version in ["9.9.9", "", "v1"] {
+            assert_module_fails(
+                &format!("bazel_dep(name = \"rules_dx\", version = \"{version}\")\n"),
+                &format!("dx upgrade --to {MODULE_VERSION}"),
+            );
         }
     }
 
@@ -1100,7 +1103,7 @@ mod tests {
     }
 
     #[test]
-    fn status_files_lists_every_planned_file_and_flags_a_stale_dx_key() {
+    fn status_files_lists_every_planned_file_and_flags_a_stale_pin() {
         let scratch = dx_test_scratch::tempdir("dx-adopt-status-files-");
         let root = scratch.path().to_path_buf();
         let (init_code, _init_out, init_err) = run(&invocation(&["init", "--apply"]), &root);
@@ -1122,21 +1125,23 @@ mod tests {
                 file.path
             );
         }
-        let settings = root.join(".vscode/settings.json");
-        let mut value: serde_json::Value =
-            serde_json::from_str(&fs::read_to_string(&settings).expect("settings")).expect("json");
-        value["files.watcherExclude"]["**/bazel-*/**"] = serde_json::json!(false);
-        fs::write(&settings, value.to_string()).expect("edit");
+        let ci = root.join(".github/workflows/ci.yml");
+        let fresh = fs::read_to_string(&ci).expect("ci");
+        let old = fresh.replace(dx_adopt::CONSUMER_WORKFLOW_PIN, "0.0.1");
+        fs::write(&ci, old).expect("edit");
         let (_edit_code, edited_out, _edit_err) = run(&invocation(&["status", "--files"]), &root);
-        assert_eq!(state_of(&edited_out, ".vscode/settings.json"), "keys stale");
+        assert_eq!(
+            state_of(&edited_out, ".github/workflows/ci.yml"),
+            "pin stale"
+        );
         let (_json_code, json_out, _json_err) =
             run(&invocation(&["status", "--files", "--output=json"]), &root);
         let events = json_events(&json_out);
         let owned = test_support::events_of_kind(&events, "owned_file");
         assert_eq!(owned.len(), planned.len());
         assert!(owned.iter().any(|event| {
-            event["path"] == ".vscode/settings.json"
-                && event["owns"] == "keys"
+            event["path"] == ".github/workflows/ci.yml"
+                && event["owns"] == "pin"
                 && event["state"] == "stale"
         }));
     }
@@ -1268,29 +1273,6 @@ mod tests {
     }
 
     #[test]
-    fn health_findings_report_check_failed() {
-        for words in [vec!["status"], vec!["status", "--output=json"]] {
-            let inv = invocation(&words);
-            let scratch = dx_test_scratch::tempdir("dx-adopt-status-bare-");
-            let root = scratch.path().to_path_buf();
-            fs::create_dir_all(root.join(".dx")).expect("dx");
-            fs::write(root.join("MODULE.bazel"), "module(name = \"app\")\n").expect("module");
-            let (code, out, err) = run(&inv, &root);
-            assert_eq!(code, 1i32, "words: {words:?}");
-            assert_eq!(error_codes(&err), [CODE_STATUS_CHECK_FAILED], "{err}");
-            let pin_hint = if words.contains(&"--output=json") {
-                json_events(&out)
-                    .into_iter()
-                    .find(|event| event["name"] == "pin")
-                    .and_then(|event| event["hint"].as_str().map(str::to_owned))
-            } else {
-                check_line(&out, "pin").map(|line| line.2.to_owned())
-            };
-            assert_eq!(pin_hint.as_deref(), Some("dx init --apply"), "{out}");
-        }
-    }
-
-    #[test]
     fn status_files_with_an_unloadable_dx_toml_fails_with_init_failed() {
         let scratch = dx_test_scratch::tempdir("dx-adopt-status-files-config-");
         let root = scratch.path().to_path_buf();
@@ -1299,26 +1281,6 @@ mod tests {
         let (code, _out, err) = run(&invocation(&["status", "--files"]), &root);
         assert_eq!(code, 1i32, "{err}");
         assert_eq!(error_codes(&err), ["init_failed"], "{err}");
-    }
-
-    #[test]
-    fn a_pin_mismatch_does_not_mask_other_findings() {
-        let inv = invocation(&["status"]);
-        let scratch = dx_test_scratch::tempdir("dx-adopt-status-both-");
-        let root = scratch.path().to_path_buf();
-        fs::write(
-            root.join("MODULE.bazel"),
-            "bazel_dep(name = \"rules_dx\", version = \"9.9.9\")\n",
-        )
-        .expect("module");
-        let (code, out, err) = run(&inv, &root);
-        assert_eq!(code, 1i32);
-        assert_eq!(error_codes(&err), [CODE_STATUS_CHECK_FAILED], "{err}");
-        assert_eq!(
-            check_line(&out, "pin").map(|line| line.0),
-            Some("warn"),
-            "{out}"
-        );
     }
 
     #[test]
@@ -1349,7 +1311,7 @@ mod tests {
     }
 
     #[test]
-    fn status_reports_capabilities_alongside_a_pin_warning() {
+    fn status_reports_capabilities_alongside_a_failed_check() {
         let inv = invocation(&["status", "--output=json", "--capabilities"]);
         let scratch = dx_test_scratch::tempdir("dx-adopt-status-cap-fail-");
         let root = scratch.path().to_path_buf();
@@ -1361,11 +1323,11 @@ mod tests {
         let (code, out, _) = run(&inv, &root);
         assert_eq!(code, 1i32);
         let events = json_events(&out);
-        let pin = events
+        let module = events
             .iter()
-            .find(|event| event["name"] == serde_json::json!("pin"))
-            .expect("pin status event");
-        assert_eq!(pin["severity"], serde_json::json!("warning"));
+            .find(|event| event["name"] == serde_json::json!("module"))
+            .expect("module status event");
+        assert_eq!(module["severity"], serde_json::json!("error"));
         let kinds = event_kinds(&events);
         assert!(kinds.contains(&"capability"), "{kinds:?}");
         assert_eq!(kinds[kinds.len() - 1], "command_finished");

@@ -6,9 +6,9 @@ load("//core:resources.bzl", "DX_QUALITY_TIERS", "dx_quality_resource_set", "dx_
 load("//core/modules:quality_members.bzl", "QUALITY_ATTR_ASPECTS")
 load("//core/quality:adapters.bzl", "REAL_ADAPTERS", "REAL_CLASS_TO_FAMILY")
 load("//core/quality:pipeline.bzl", "aspect_capability_blocked", "aspect_direct_maps", "aspect_direct_maps_or_error", "filter_pipeline_by_tools", "harness_pipeline", "ordered_pipeline_paths", "pipeline_inputs_for_paths", "real_request_doc", "real_request_mapping", "real_request_stage", "real_request_tool", "real_request_tool_env", "real_request_tool_file", "resolve_pipeline", "restrict_pipeline_classes")
-load("//core/quality:policy.bzl", "CAPABILITIES", "QualityPolicyInfo", "family_section_error")
+load("//core/quality:policy.bzl", "QualityPolicyInfo", "family_section_error")
 load("//core/quality:quality_tool.bzl", "quality_tool_binary", "quality_tool_executable", "quality_tool_single_file")
-load("//core/quality:sources.bzl", "QualitySourcesInfo", "QualityToolsInfo", "check_direct_sources", "holds_workspace_source", "quality_admits", "upstream_source_class")
+load("//core/quality:sources.bzl", "CAPABILITIES", "QualitySourcesInfo", "QualityToolsInfo", "check_direct_sources", "holds_workspace_source", "quality_admits", "upstream_source_class")
 load("//core/quality:support.bzl", "support_unpinned_tools", "support_unsupported_reasons")
 load("//core/quality:unavailable_tool.bzl", "DxUnavailableToolInfo")
 load("//core/quality/private:native_config_impl.bzl", "CONFIG_TOOL_ALIASES", "DxNativeConfigInfo", "bound_config_targets", "collect_native_configs", "missing_required_config_error", "native_config_scratch_rel", "policy_config_targets", "staged_config_rel", "takes_config")
@@ -64,10 +64,13 @@ def real_unavailable_tools(tools, stage_tools, delegated, pinned_counts, marked 
         if tool not in delegated and (marked.get(tool, False) or (tools[tool]["kind"] == "file" and "fallback" in tools[tool] and pinned_counts.get(tool, 1) == 0))
     ])
 
-def real_skip_notes(tools, reasons):
-    """Returns one skip note per unavailable tool, naming the unsupported reason when known."""
+def real_skip_notes(tools, reasons, messages = {}):
+    """Returns one skip note per unavailable tool: its stub's message, or the unsupported reason when known."""
     notes = []
     for tool in tools:
+        if tool in messages:
+            notes.append(tool + ": skipped, " + messages[tool])
+            continue
         note = tool + ": skipped, no pinned artifact for this execution platform"
         if tool in reasons:
             note += " (" + reasons[tool] + ")"
@@ -106,8 +109,6 @@ def _real_tool_launch(cfg, target, ctx, stage_tools, delegated, has_toolchain, w
             binaries[tool] = quality_tool_single_file(getattr(ctx.attr, "_" + tool), flag)
             extra[tool] = tool_target[DefaultInfo].default_runfiles.files
         elif kind == "executable":
-            if DxUnavailableToolInfo in tool_target:
-                fail(what + ": " + tool + " is unavailable on this execution platform")
             binaries[tool] = quality_tool_executable(getattr(ctx.attr, "_" + tool), flag).executable
             if spec.get("extra") == "files":
                 extra[tool] = tool_target[DefaultInfo].files
@@ -223,14 +224,17 @@ _REAL_BASE_ATTRS = {
         cfg = "exec",
         allow_files = True,
     ),
-    "_jvm_host": attr.label(
-        default = "@dx_prebuilt//:jvm_host",
+    "_quality_parse": attr.label(
+        default = "@dx_prebuilt//:quality_parse",
         executable = True,
         cfg = "exec",
         allow_files = True,
     ),
-    "_quality_parse": attr.label(
-        default = "@dx_prebuilt//:quality_parse",
+}
+
+_JVM_HOST_ATTRS = {
+    "_jvm_host": attr.label(
+        default = "@dx_prebuilt//:jvm_host",
         executable = True,
         cfg = "exec",
         allow_files = True,
@@ -432,8 +436,9 @@ def _exec_run(ctx, kind, pairs, hosted, tools):
     )
 
 def _real_attrs_for(table, tools):
-    """Builds one shard attr set from the attrs in the tool table."""
-    return _REAL_BASE_ATTRS | {
+    """Builds one shard attr set from the attrs in the tool table; only a shard that hosts a JVM tool depends on the JVM host, whose toolchain fetches a JDK."""
+    host = _JVM_HOST_ATTRS if any(["jvm_entry" in table[tool] for tool in tools]) else {}
+    return _REAL_BASE_ATTRS | host | {
         "_" + tool: _TOOL_FLAG_ATTRS["tool_" + real_tool_flag(table[tool], tool)]
         for tool in tools
         if table[tool]["kind"] in _FLAG_KINDS
@@ -649,10 +654,6 @@ def real_in_main_repo(ctx):
     """Propagation predicate that keeps a quality aspect out of external repositories, where it reports nothing."""
     return ctx.rule.label.repo_name == ""
 
-def real_wired_tools(cfg):
-    """Maps each capability to the sorted tool names the table wires for it."""
-    return {capability: list(tools) for capability, tools in cfg.wired.items()}
-
 _UNPINNED = {capability: support_unpinned_tools(capability) for capability in CAPABILITIES}
 
 def _first_policy_error(cfg, policy, capability, family_ids):
@@ -842,7 +843,12 @@ def _real_pipeline_action(cfg, target, ctx, capability, allowed_tools, output_su
     stage_tools = [stage["tool"] for stage in resolved]
     delegated = {tool: True for tool, found in contexts.items() if found.delegated}
     pinned_counts = {tool: len(_tool_binary(cfg, ctx, tool)[DefaultInfo].files.to_list()) for tool in stage_tools if cfg.tools[tool]["kind"] == "file" and "fallback" in cfg.tools[tool]}
-    marked = {tool: True for tool in stage_tools if cfg.tools[tool]["kind"] in ["executable", "file", "setting"] and DxUnavailableToolInfo in _tool_binary(cfg, ctx, tool)}
+    stubs = {
+        tool: _tool_binary(cfg, ctx, tool)[DxUnavailableToolInfo].message
+        for tool in stage_tools
+        if cfg.tools[tool]["kind"] in ["executable", "file", "setting"] and DxUnavailableToolInfo in _tool_binary(cfg, ctx, tool)
+    }
+    marked = {tool: True for tool in stubs}
     target_unavailable = getattr(target[QualityToolsInfo], "unavailable", []) if QualityToolsInfo in target else []
     for tool in stage_tools:
         if "target_tool" in cfg.tools[tool] and tool in target_unavailable and _tool_binary(cfg, ctx, tool)[DefaultInfo].files_to_run.executable == None:
@@ -851,7 +857,7 @@ def _real_pipeline_action(cfg, target, ctx, capability, allowed_tools, output_su
     skip_groups = {}
     if len(unavailable) > 0:
         resolved = [stage for stage in resolved if stage["tool"] not in unavailable]
-        notes = real_skip_notes(unavailable, support_unsupported_reasons(unavailable))
+        notes = real_skip_notes(unavailable, support_unsupported_reasons(unavailable), stubs)
         note_file = ctx.actions.declare_file(target.label.name + "-real-" + capability + output_suffix + "-skips.txt")
         ctx.actions.write(note_file, "\n".join(notes) + "\n")
         skip_groups = {"dx_skips": depset([note_file])}
@@ -1171,7 +1177,7 @@ def _target_pairs(live, target, ctx, capability):
         return live.idle
     return live.recognized
 
-_BUNDLE_SHARED_ATTRS = _REAL_BASE_ATTRS.keys() + ["unsafe_fixes"]
+_BUNDLE_SHARED_ATTRS = _REAL_BASE_ATTRS.keys() + _JVM_HOST_ATTRS.keys() + ["unsafe_fixes"]
 
 def _bundle_shards(capability, members):
     """Lists the (cfg, shard name) pairs of the capability, in member order."""

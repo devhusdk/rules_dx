@@ -65,10 +65,6 @@ def erlang_bytecode_kwargs(kwargs):
     base = rest.pop("erlc_opts", None)
     return erlang_kwargs(rest), base, flag
 
-def nif_library_name(name):
-    """Returns the name of the shared library target one NIF links."""
-    return "_lib" + name + ".so"
-
 def release_priv_path(package_path, short_path):
     """Returns where one priv file lands below priv in a release: its path below the app's priv directory."""
     rel = short_path.removeprefix(package_path + "/") if package_path else short_path

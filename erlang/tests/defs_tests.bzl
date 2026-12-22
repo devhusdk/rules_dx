@@ -8,7 +8,7 @@ load("//core:failure_test.bzl", "failure_test")
 load("//core:platform_analysistest.bzl", "platform_target_test")
 load("//core/testing:defs.bzl", "coverage_subject_settings", "expect_contains", "expect_equal")
 load("//erlang/private:defs.bzl", "ERLANG_COMPATIBLE_WITH", "ERLANG_SOURCE_GLOBS", "LOCAL_NODE_ARGS", "app_sources", "ct_run_args", "ct_suite_source", "escript_nif_message", "lcov_apps_dirs", "native_priv_files", "nif_linkopts", "nif_priv_path", "otp_launch_descriptor")
-load("//erlang/private:kwargs.bzl", "beam_app_forward_kwargs", "erlang_bytecode_kwargs", "erlang_erlc_kwargs", "erlang_kwargs", "nif_library_name", "nif_priv", "release_priv_path")
+load("//erlang/private:kwargs.bzl", "beam_app_forward_kwargs", "erlang_bytecode_kwargs", "erlang_erlc_kwargs", "erlang_kwargs", "nif_priv", "release_priv_path")
 load("//erlang/private:providers.bzl", "BeamInfo")
 load("//tools/testing:analysis_actions.bzl", "actions_with_mnemonic", "launch_descriptor_lines")
 
@@ -53,7 +53,6 @@ def erlang_wrapper_contract_tests(name, size):
                 "test/kv_store_SUITE.erl",
             ),
             expect_equal("nifs land in the app priv directory", nif_priv_path("kv_checksum_nif"), "priv/kv_checksum_nif.so"),
-            expect_equal("the nif rule finds the library the macro links", nif_library_name("kv_checksum_nif"), "_libkv_checksum_nif.so"),
             expect_equal("nifs land in priv after globbed and extra files", nif_priv({"extra_priv": ["x.txt"]}, ["//n:nif"], _glob), ["priv/**/*!x.txt", "x.txt", "//n:nif"]),
             expect_equal("label extra_priv is not excluded from the glob", nif_priv({"extra_priv": ["//p:f"]}, [], lambda patterns, exclude = [], **_k: exclude), ["//p:f"]),
             expect_equal("release priv keeps subdirectories", release_priv_path("apps/web", "apps/web/priv/static/app.js"), "static/app.js"),

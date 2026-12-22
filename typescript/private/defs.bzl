@@ -10,7 +10,7 @@ load("//core:fuzz.bzl", "dx_fuzz_test")
 load("//core:fuzz_bench.bzl", "merge_tags", "with_default_size")
 load("//core:node_test.bzl", "node_jest_upstream_attrs", "node_test_forward_rule", "node_test_runner_rejection", "node_test_wrap_args")
 load("//core:rlocation.bzl", "external_path")
-load("//core:wrapper.bzl", "dx_binary_forward_kwargs", "dx_binary_upstream_kwargs", "dx_executable_forward_rule", "dx_forward_spec", "dx_language_spec", "dx_library_forward_rule", "dx_upstream_tags", "dx_without_warnings_attr", "dx_wrap_test", "dx_wrap_upstream_kwargs")
+load("//core:wrapper.bzl", "dx_binary_forward_kwargs", "dx_binary_upstream_kwargs", "dx_declare_library", "dx_executable_forward_rule", "dx_forward_spec", "dx_language_spec", "dx_library_forward_rule", "dx_upstream_tags", "dx_without_warnings_attr", "dx_wrap_test", "dx_wrap_upstream_kwargs")
 load("//core/quality:pipeline.bzl", "upstream_tags")
 load("//core/quality:sources.bzl", "QualitySourcesInfo")
 load("//javascript:defs.bzl", "javascript_binary")
@@ -282,7 +282,8 @@ def _typescript_wrap_library(name, srcs = None, declaration_srcs = None, visibil
         **upstream_kwargs
     )
     forward_kwargs = typescript_forward_kwargs(scoped)
-    _typescript_library_forward(
+    dx_declare_library(
+        _typescript_library_forward,
         name = name,
         upstream = name + "_upstream",
         srcs = list(srcs or []),

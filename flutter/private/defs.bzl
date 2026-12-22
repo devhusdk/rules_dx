@@ -123,7 +123,7 @@ def flutter_application(name, *, srcs = None, main = None, visibility = None, **
 def flutter_web_app(name, *, application, visibility = None, **kwargs):
     """Thin wrapper over flutter_web_app, the web bundle of a flutter_application."""
     kwargs = dx_language_kwargs(kwargs, compatible_with = FLUTTER_COMPATIBLE_WITH)
-    dx_wrap_binary(name, _flutter_web_app, _flutter_web_forward, None, visibility = visibility, upstream_kwargs = dict(kwargs, application = application), **kwargs)
+    dx_wrap_binary(name, _flutter_web_app, _flutter_web_forward, None, visibility = visibility, upstream_kwargs = dict(kwargs, application = application), extra_forward_kwargs = {"sets_min_os": True}, **kwargs)
 
 def flutter_web_bundle(name, *, application, **kwargs):
     """Thin wrapper over flutter_web_bundle, for dart2js or canvaskit builds."""

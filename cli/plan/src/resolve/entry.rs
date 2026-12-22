@@ -132,7 +132,7 @@ fn expand(
         let graph = files_graph(&classified.files, workspace, runner, startup_options)?;
         let file_owners = owners_in_graph(&classified.files, &graph)?;
         targets.extend(match wanted {
-            FileTargets::Owners => file_owners,
+            FileTargets::Owners => graph.without_forwarded(file_owners),
             FileTargets::Tests => tests_for_owners(file_owners, &graph)?,
         });
     }
@@ -304,6 +304,38 @@ mod tests {
         let scope = strings(&["pkg/a.py"]);
         let owners = resolve(&scope, &workspace, &BazelPackages::new(&rules), &[]).expect("owners");
         assert_eq!(owners.targets, strings(&["//pkg:lib"]));
+        let tests =
+            resolve_for_test(&scope, &workspace, &BazelPackages::new(&rules), &[]).expect("tests");
+        assert_eq!(tests.targets, strings(&["//pkg:unit"]));
+    }
+
+    #[test]
+    fn a_file_of_a_library_with_min_os_builds_its_stand_in_and_runs_every_test() {
+        let scratch = dx_test_scratch::tempdir("dx-resolve-library-min-os-");
+        let workspace = scratch.path().to_path_buf();
+        write(&workspace, "pkg/BUILD.bazel", "").unwrap();
+        write(&workspace, "pkg/a.swift", "let x = 1\n").unwrap();
+        let forward = |name: &str, tags: &[&str]| {
+            serde_json::json!({"type": "RULE", "rule": {
+                "name": name,
+                "ruleClass": "_swift_library_forward",
+                "ruleInput": ["//pkg:a.swift", "//pkg:lib_upstream"],
+                "attribute": [
+                    {"name": "upstream", "stringValue": "//pkg:lib_upstream"},
+                    {"name": "tags", "stringListValue": tags},
+                ],
+            }})
+            .to_string()
+        };
+        let rules = [
+            graph_rule("//pkg:lib_upstream", &["//pkg:a.swift"], &["manual"]),
+            forward("//pkg:lib", &["manual"]),
+            forward("//pkg:lib_min_os", &[]),
+            graph_rule_of_kind("//pkg:unit", "swift_test", &["//pkg:lib"], &[]),
+        ];
+        let scope = strings(&["pkg/a.swift"]);
+        let owners = resolve(&scope, &workspace, &BazelPackages::new(&rules), &[]).expect("owners");
+        assert_eq!(owners.targets, strings(&["//pkg:lib_min_os"]));
         let tests =
             resolve_for_test(&scope, &workspace, &BazelPackages::new(&rules), &[]).expect("tests");
         assert_eq!(tests.targets, strings(&["//pkg:unit"]));

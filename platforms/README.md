@@ -80,7 +80,9 @@ cc_binary(
 
 An OS you leave out keeps its default. The defaults are also the lowest versions rules_dx supports. They are under `min_os` in [platforms.json](platforms.json).
 
-On a library, `min_os` only checks. A library that needs a newer version than the build is incompatible: `bazel build //...` skips it, and any app, binary or test that uses it for an older version. `dx build` on one of them by name fails and says why. Set `min_os` on the app, binary or test that uses the library.
+On a library, `min_os` only checks. An app, binary or test that builds the library for an older version fails with an error that names the library and the version it needs. Set `min_os` on that app, binary or test.
+
+A library with `min_os` is tagged `manual`. `//...` builds and lints it at its own `min_os` through the target `<name>_min_os`. Depend on `<name>`, never on `<name>_min_os`.
 
 A library that lists its own `platforms` builds for its `min_os` when it moves to its platform.
 

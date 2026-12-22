@@ -148,7 +148,7 @@ fn fuzz_targets(
         Ok(scope) => scope,
         Err(error) => return Err(resolve_failed(invocation.output, out, err, &error)),
     };
-    let expression = format!("attr(tags, \"dx-fuzz\", {})", exclude::query_set(&scope));
+    let expression = exclude::tagged_query(&scope, "dx-fuzz", str::to_owned);
     let labels = match run_label_query_file(
         &expression,
         "dx-fuzz targets",
@@ -405,6 +405,26 @@ mod tests {
             ["command_started", "error", "command_finished"]
         );
         assert_eq!(events[1]["code"], "fuzz_failed");
+    }
+
+    #[test]
+    fn a_pattern_leaves_out_manual_targets_and_a_label_does_not() {
+        let fuzz = r#"attr(tags, "[\[ ]dx-fuzz[,\]]", "#;
+        let manual = r#"attr(tags, "[\[ ]manual[,\]]", "#;
+        let cases = [
+            (
+                "//...",
+                format!(r#"{fuzz}set("//...")) except {manual}set("//..."))"#),
+            ),
+            ("//fixture:x", format!(r#"{fuzz}set("//fixture:x"))"#)),
+        ];
+        for (scope, want) in cases {
+            let harness = Harness::new("fuzz-manual");
+            harness.query.outputs.borrow_mut().push(labels(""));
+            let run = harness.probe_with(&invocation(&["fuzz", scope]), &[]);
+            assert_eq!(run.code, 0i32, "{run:?}");
+            assert_eq!(*harness.query.expressions.borrow(), [want]);
+        }
     }
 
     #[test]

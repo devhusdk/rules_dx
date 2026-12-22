@@ -82,4 +82,20 @@ impl RuleGraph {
         owners.dedup();
         owners
     }
+
+    pub(crate) fn without_forwarded(&self, mut owners: Vec<String>) -> Vec<String> {
+        let upstreams_of = |owner: &String| self.upstreams.get(owner).into_iter().flatten();
+        let forwarded: HashSet<String> = owners
+            .iter()
+            .filter(|owner| !self.manual.contains(*owner))
+            .flat_map(upstreams_of)
+            .cloned()
+            .collect();
+        owners.retain(|owner| {
+            !self.manual.contains(owner)
+                || !(forwarded.contains(owner)
+                    || upstreams_of(owner).any(|upstream| forwarded.contains(upstream)))
+        });
+        owners
+    }
 }

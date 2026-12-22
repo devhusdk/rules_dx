@@ -113,3 +113,39 @@ fn file_owners_keep_manual_rules_whose_own_label_attribute_names_the_file() {
         "only an aspect's private attribute marks the file as aspect-carried"
     );
 }
+
+fn forward(name: &str, upstream: &str, tags: &[&str]) -> String {
+    serde_json::json!({"type": "RULE", "rule": {
+        "name": name,
+        "ruleClass": "_swift_library_forward",
+        "ruleInput": ["//a:a.swift", upstream],
+        "attribute": [
+            {"name": "upstream", "stringValue": upstream},
+            {"name": "tags", "stringListValue": tags},
+        ],
+    }})
+    .to_string()
+}
+
+#[test]
+fn manual_owners_whose_upstream_a_regular_owner_forwards_are_left_out() {
+    let graph = graph(&[
+        rule("//a:lib_upstream", &["//a:a.swift"], &["manual"]),
+        forward("//a:lib", "//a:lib_upstream", &["manual"]),
+        forward("//a:lib_min_os", "//a:lib_upstream", &[]),
+        rule("//a:hand_upstream", &["//a:a.swift"], &["manual"]),
+        forward("//a:hand", "//a:hand_upstream", &["manual"]),
+        rule("//a:plain_upstream", &["//a:a.swift"], &[]),
+        forward("//a:plain", "//a:plain_upstream", &[]),
+    ]);
+    assert_eq!(
+        graph.without_forwarded(graph.file_owners(&strings(&["//a:a.swift"]))),
+        [
+            "//a:hand",
+            "//a:hand_upstream",
+            "//a:lib_min_os",
+            "//a:plain",
+            "//a:plain_upstream"
+        ]
+    );
+}

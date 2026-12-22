@@ -50,7 +50,8 @@ None. A scope is a usage error.
 | `lease` | Inside a `dx worktree` slot: holder and branch. |
 | `remote_cache` | The `dx.toml` `[cache]` URL, where the key came from (never the key), whether the host answers, and the remote cache hits of the last build. `warn` when the key is missing, the cache is off, or the host does not answer. |
 | `unsupported.<lang>` | One `ok` record per language that does not run on this host, with the reason. The hint lists the platforms it runs on. A reason of `unknown` means nobody has found out why yet. |
-| `unsupported.<rule>` | The same for each rule or compiler that runs on fewer platforms than its language, such as `unsupported.cc_msvc`. |
+| `unsupported.<rule>` | The same for each rule or compiler that runs on fewer platforms than its language, such as `unsupported.cc_msvc`, and for each target that some builds skip on every platform, such as `unsupported.cuda_without_gpu`. |
+| `unsupported.tool_<tool>` | The same for each pinned tool with no release for this host. |
 | `unsupported.<family>.<tool>` | The same for each tool this host lacks, from the detected, enabled families. |
 | `dx.toml` | `warn` when `dx.toml` does not parse or its tool configs cannot be bound. |
 | `workspace` | `warn` when dx cannot list the workspace root. |

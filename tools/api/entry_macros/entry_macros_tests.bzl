@@ -263,13 +263,16 @@ def _declare(name, row):
 def _check(name, row, targets):
     if not row.takes:
         return expect_false(name + ": the public rule has min_os", "min_os" in targets[name])
+    public = name + row.on
+    is_library = targets[public].get("sets_min_os") == False
+    holders = [public, public + "_min_os"] if is_library else [public]
     return expect_equal(
-        name + ": min_os and platforms reach one target",
+        name + ": min_os and platforms reach the public target, and the one //... builds for a library",
         {
-            "min_os": [target for target, rule in targets.items() if rule.get("min_os") == _MIN_OS],
-            "platforms": [target for target, rule in targets.items() if list(rule.get("platforms") or []) == _PLATFORMS],
+            "min_os": sorted([target for target, rule in targets.items() if rule.get("min_os") == _MIN_OS]),
+            "platforms": sorted([target for target, rule in targets.items() if list(rule.get("platforms") or []) == _PLATFORMS]),
         },
-        {"min_os": [name + row.on], "platforms": [name + row.on]},
+        {"min_os": holders, "platforms": holders},
     )
 
 def entry_macros_tests(name, size):

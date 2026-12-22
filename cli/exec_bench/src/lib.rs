@@ -224,16 +224,7 @@ fn baseline_from_zip(archive: &Path, name: &str) -> Result<Vec<u8>, DxError> {
 }
 
 fn bench_expression(resolved: &ResolvedScope) -> String {
-    let tests = format!("tests({})", exclude::query_set(resolved));
-    let tagged = format!("attr(tags, \"[\\[ ]dx-bench[,\\]]\", {tests})");
-    let (Some(wildcards), named_set) = exclude::query_wildcards_and_named(resolved) else {
-        return tagged;
-    };
-    let mut manual = format!("attr(tags, \"[\\[ ]manual[,\\]]\", tests({wildcards}))");
-    if let Some(named) = named_set {
-        manual = format!("({manual} except tests({named}))");
-    }
-    format!("{tagged} except {manual}")
+    exclude::tagged_query(resolved, "dx-bench", |set| format!("tests({set})"))
 }
 
 fn parse_bench_file(bytes: &[u8]) -> Result<Vec<Measurement>, DxError> {

@@ -63,6 +63,7 @@ real_source_target(
     testonly = True,
     starlark_srcs = [
         "BUILD.bazel",
+        "linted_library.bzl",
         "platforms_tests.bzl",
         "subject.bzl",
     ],

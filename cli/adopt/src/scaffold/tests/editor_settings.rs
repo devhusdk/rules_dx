@@ -29,10 +29,10 @@ fn editor_settings_are_pretty_and_only_for_the_repo_families() {
         value,
         json!({
             "evenBetterToml.schema.associations": {"/dx\\.toml$": SCHEMA_URL},
-            "files.watcherExclude": {"**/.dx/local/ide/**": true, "**/bazel-*/**": true},
+            "files.watcherExclude": {"**/.cache/dx/ide/**": true, "**/bazel-*/**": true},
             "java.configuration.updateBuildConfiguration": "manual",
-            "java.jdt.ls.java.home": "${workspaceFolder}/.dx/local/ide/jdk/home",
-            "search.exclude": {"**/.dx/local/ide/**": true, "**/bazel-*/**": true},
+            "java.jdt.ls.java.home": "${workspaceFolder}/.cache/dx/ide/jdk/home",
+            "search.exclude": {"**/.cache/dx/ide/**": true, "**/bazel-*/**": true},
         })
     );
 }
@@ -54,8 +54,8 @@ fn go_files_get_the_gopls_view() {
         none,
         json!({
             "evenBetterToml.schema.associations": {"/dx\\.toml$": SCHEMA_URL},
-            "files.watcherExclude": {"**/.dx/local/ide/**": true, "**/bazel-*/**": true},
-            "search.exclude": {"**/.dx/local/ide/**": true, "**/bazel-*/**": true},
+            "files.watcherExclude": {"**/.cache/dx/ide/**": true, "**/bazel-*/**": true},
+            "search.exclude": {"**/.cache/dx/ide/**": true, "**/bazel-*/**": true},
         })
     );
 }
@@ -83,7 +83,7 @@ fn ruff_configuration_follows_the_root_file() {
     let settings: Value = from_str(&render_editor_settings(&py, &none)).expect("json");
     assert_eq!(
         settings["ruff.configuration"],
-        "${workspaceFolder}/.dx/local/config/ruff/base.toml"
+        "${workspaceFolder}/.cache/dx/config/ruff/base.toml"
     );
     fs::write(root.path().join("ruff.toml"), "").expect("write");
     let tools = EditorTools::detect(&SourceTree::changing(root.path())).expect("detect");
@@ -104,11 +104,11 @@ fn eslint_stylelint_and_biome_follow_root_files_or_the_base() {
     let base = settings_of(&[".ts", ".css"], &EditorTools::default());
     assert_eq!(
         base["eslint.options"]["overrideConfigFile"],
-        "${workspaceFolder}/.dx/local/config/eslint/base.mjs"
+        "${workspaceFolder}/.cache/dx/config/eslint/base.mjs"
     );
     assert_eq!(
         base["stylelint.configFile"],
-        "${workspaceFolder}/.dx/local/config/stylelint/base.json"
+        "${workspaceFolder}/.cache/dx/config/stylelint/base.json"
     );
     assert!(base.get("biome.configurationPath").is_none());
     let tools = EditorTools {
@@ -220,11 +220,11 @@ fn editor_settings_use_plugin_paths() {
     let parsed: Value = from_str(&settings).expect("valid JSON");
     assert_eq!(
         parsed["python.defaultInterpreterPath"],
-        Value::from("${workspaceFolder}/.dx/local/ide/python/python")
+        Value::from("${workspaceFolder}/.cache/dx/ide/python/python")
     );
     assert_eq!(
         parsed["clangd.path"],
-        Value::from("${workspaceFolder}/.dx/local/bin/clangd")
+        Value::from("${workspaceFolder}/.cache/dx/bin/clangd")
     );
     assert_eq!(
         settings,
@@ -260,7 +260,7 @@ fn selected_tools_point_at_the_synced_binaries() {
     let mut files = all_families();
     let _: bool = files.insert(".sh".to_owned());
     let value = editor_settings_value(&files, &EditorTools::default());
-    let bin = "${workspaceFolder}/.dx/local/bin";
+    let bin = "${workspaceFolder}/.cache/dx/bin";
     assert_eq!(value["ruff.path"], json!([format!("{bin}/ruff")]));
     assert_eq!(value["biome.lsp.bin"], format!("{bin}/biome"));
     assert_eq!(
@@ -290,7 +290,7 @@ fn scala_workspace_gets_metals_java_home() {
     let value = editor_settings_value(&extensions, &EditorTools::default());
     assert_eq!(
         value["metals.javaHome"],
-        Value::from("${workspaceFolder}/.dx/local/ide/jdk/home")
+        Value::from("${workspaceFolder}/.cache/dx/ide/jdk/home")
     );
     assert!(value.get("java.jdt.ls.java.home").is_none());
 }
@@ -332,23 +332,23 @@ fn editor_settings_point_only_at_plugin_outputs() {
 
 #[test]
 fn rust_analyzer_settings_match_rules_rust_setup_shape() {
-    let excludes = json!({"**/bazel-*/**": true, "**/.dx/local/ide/**": true});
+    let excludes = json!({"**/bazel-*/**": true, "**/.cache/dx/ide/**": true});
     let discover_argv = json!([
         format!(
-            "${{workspaceFolder}}/.dx/local/ide/{}/{}",
+            "${{workspaceFolder}}/.cache/dx/ide/{}/{}",
             dx_ide::RUST_ANALYZER_DIR,
             dx_ide::DISCOVER_FILE
         ),
-        "--bazel_startup_option=--output_base=${workspaceFolder}/.dx/local/ide/rust",
+        "--bazel_startup_option=--output_base=${workspaceFolder}/.cache/dx/ide/rust",
         "{arg}"
     ]);
     let check_argv = json!([
         format!(
-            "${{workspaceFolder}}/.dx/local/ide/{}/{}",
+            "${{workspaceFolder}}/.cache/dx/ide/{}/{}",
             dx_ide::RUST_ANALYZER_DIR,
             dx_ide::FLYCHECK_FILE
         ),
-        "--output-base=${workspaceFolder}/.dx/local/ide/rust_check",
+        "--output-base=${workspaceFolder}/.cache/dx/ide/rust_check",
         "--saved-file",
         "$saved_file"
     ]);

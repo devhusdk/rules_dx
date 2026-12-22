@@ -4,7 +4,7 @@ extern crate alloc;
 mod tests {
     use alloc::collections::BTreeMap;
     use configparser::ini::Ini;
-    use dx_path::state::{DX_DIR, PRESET};
+    use dx_path::state::{CACHE_DIR, DX_DIR, LOCAL_DIR, PRESET};
     use dx_rc::{Line, load_rc};
     use dx_testing::{read_runfiles, runfiles_root};
     use dx_tool_configs::{TOOL_CONFIGS, ToolConfig};
@@ -299,26 +299,26 @@ mod tests {
 
     #[test]
     fn dx_state_dir_is_ignored_by_git_bazel_and_editors() {
-        let dir = DX_DIR;
         let gitignore = read_runfiles(".gitignore");
         let bazelignore = read_runfiles(".bazelignore");
         let biome = read_runfiles("biome.json");
-        let local = format!("{dir}/local");
         assert!(
-            ignored_dir(&gitignore, &local),
-            ".gitignore never ignores {local}/"
+            ignored_dir(&gitignore, LOCAL_DIR),
+            ".gitignore never ignores {LOCAL_DIR}/"
         );
         assert!(
             bazelignore
                 .lines()
                 .map(str::trim)
-                .any(|line| line == local || line.starts_with(&format!("{local}/"))),
-            ".bazelignore never ignores {local}/"
+                .any(|line| !line.is_empty() && Path::new(LOCAL_DIR).starts_with(line)),
+            ".bazelignore never ignores {LOCAL_DIR}/"
         );
-        assert!(
-            biome_force_ignored(&biome).contains(&format!("!!**/{dir}")),
-            "biome.json files.includes never force-ignores {dir}"
-        );
+        for dir in [DX_DIR, CACHE_DIR] {
+            assert!(
+                biome_force_ignored(&biome).contains(&format!("!!**/{dir}")),
+                "biome.json files.includes never force-ignores {dir}"
+            );
+        }
     }
 
     #[test]

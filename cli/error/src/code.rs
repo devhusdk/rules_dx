@@ -227,8 +227,8 @@ error_codes! {
     CleanFailed = "clean_failed" {
         cause: Operational,
         summary: "dx could not remove its files from the workspace.",
-        explanation: "`dx clean` removes the state dx can rebuild, such as the `.dx` directory. A file it may not delete, or one another program holds open, stops it.",
-        next: "check that the workspace and .dx are readable and writable and run the command again.",
+        explanation: "`dx clean` removes the state dx can rebuild, which it keeps in `.cache/dx`. A file it may not delete, or one another program holds open, stops it.",
+        next: "check that the workspace and .cache/dx are readable and writable and run the command again.",
     }
     CollectionFailed = "collection_failed" {
         cause: Collection,
@@ -441,7 +441,7 @@ error_codes! {
     ManagedCommitFailed = "managed_commit_failed" {
         cause: Operational,
         summary: "dx could not save the environment it built.",
-        explanation: "`dx sync` builds your development environment and then puts it in the `.dx` directory in one step. The last step failed, so the old environment stays in place.",
+        explanation: "`dx sync` builds your development environment and then puts it in the `.cache/dx` directory in one step. The last step failed, so the old environment stays in place.",
         next: "run `dx sync` again; if it still fails, check that .dx is writable.",
     }
     ModuleNotFound = "module_not_found" {

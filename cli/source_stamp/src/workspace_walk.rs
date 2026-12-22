@@ -1,7 +1,7 @@
 use alloc::collections::BTreeSet;
 use core::fmt::Write as _;
 use core::num::NonZeroUsize;
-use std::ffi::{OsStr, OsString};
+use std::ffi::OsString;
 use std::io;
 use std::path::{Path, PathBuf};
 use std::time::UNIX_EPOCH;
@@ -83,12 +83,9 @@ impl Bounds {
     }
 
     fn skips(&self, real: &Path) -> bool {
-        let parts: Vec<&OsStr> = real.iter().collect();
         self.walked(real)
-            || parts.contains(&OsStr::new(".git"))
-            || parts
-                .windows(2)
-                .any(|pair| pair == [OsStr::new(DX_DIR), OsStr::new("local")])
+            || real.iter().any(|part| part == ".git")
+            || real.ancestors().any(is_local_state)
     }
 
     fn builds_into(&self, dir: &Path) -> bool {
@@ -97,6 +94,14 @@ impl Bounds {
             fs::canonicalize(named).is_ok_and(|real| real == self.workspace)
         })
     }
+}
+
+fn is_local_state(dir: &Path) -> bool {
+    dir.ends_with(LOCAL_DIR)
+        && dir
+            .ancestors()
+            .nth(2)
+            .is_some_and(|root| root.join("MODULE.bazel").is_file())
 }
 
 #[inline]
@@ -527,14 +532,14 @@ mod tests {
         write(&root, "MODULE.bazel", "module(name = \"w\")\n").unwrap();
         write(&root, "pkg/a.py", "x = 1\n").unwrap();
         write(&root, ".git/info/exclude", "").unwrap();
-        write(&root, ".dx/local/state", "").unwrap();
+        write(&root, ".cache/dx/state", "").unwrap();
         write(dir, "up/note.txt", "one\n").unwrap();
         write(dir, "up/other/DO_NOT_BUILD_HERE", "/elsewhere\n").unwrap();
         write(dir, "up/other/execroot/_main/bazel-out/x", "").unwrap();
         let links = [
             ("root", root.clone()),
             ("up", dir.join("up")),
-            ("local", root.join(".dx/local")),
+            ("local", root.join(".cache/dx")),
             ("git", root.join(".git")),
         ];
         for (name, target) in &links {
@@ -548,7 +553,7 @@ mod tests {
         };
         let before = stamps();
         assert!(before.iter().all(|found| !found.1), "{before:?}");
-        for rel in ["pkg/a.py", ".dx/local/state", ".git/info/new"] {
+        for rel in ["pkg/a.py", ".cache/dx/state", ".git/info/new"] {
             write(&root, rel, "two\n").unwrap();
             assert_eq!(stamps(), before, "{rel} is not read through a link");
         }

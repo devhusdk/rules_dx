@@ -124,21 +124,21 @@ A new `.claude/settings.json` also carries a `permissions.allow` list for the re
 
 ## Ignore files and editor settings
 
-The `.gitignore` lists `target/`, `/bazel-*`, `node_modules/`, `__pycache__/`, `*.pyc`, `.gradle/`, `/build/`, `/.dx/local/` and `/.vscode/.rules_rust_analyzer/`.
+The `.gitignore` lists `target/`, `/bazel-*`, `node_modules/`, `__pycache__/`, `*.pyc`, `.gradle/`, `/build/`, `/.cache/dx/` and `/.vscode/.rules_rust_analyzer/`.
 
-The `.bazelignore` lists `.dx/local`. An existing `.bazelignore` is left alone. If it lists neither `.dx` nor `.dx/local`, `dx init --apply` prints this to stderr:
+The `.bazelignore` lists `.cache/dx`. An existing `.bazelignore` is left alone. If it lists neither `.cache` nor `.cache/dx`, `dx init --apply` prints this to stderr:
 
 ```text
-dx: .bazelignore lacks .dx/local; add the dx lines so Bazel skips dx state
+dx: .bazelignore lacks .cache/dx; add the dx lines so Bazel skips dx state
 ```
 
 If the `.gitignore` ignores a generated `.dx` file, it prints:
 
 ```text
-dx: .gitignore hides generated .dx files; ignore only /.dx/local/ so the others are committed
+dx: .gitignore hides generated .dx files; ignore only /.cache/dx/ so the others are committed
 ```
 
-The editor settings point at the managed interpreter and tools, with host-native names. For Rust, they point rust-analyzer at the `rules_rust` discover and flycheck launchers that `dx sync` copies to `.dx/local/ide/rust_analyzer/`. Discover and flycheck each use their own Bazel output base under `.dx/local/ide/`. An output base is the directory where Bazel keeps its build outputs. The file watcher and search exclude `bazel-*` and `.dx/local/ide/`. The settings configure language servers, not debuggers. See [Supported Surface](README.md#supported-surface).
+The editor settings point at the managed interpreter and tools, with host-native names. For Rust, they point rust-analyzer at the `rules_rust` discover and flycheck launchers that `dx sync` copies to `.cache/dx/ide/rust_analyzer/`. Discover and flycheck each use their own Bazel output base under `.cache/dx/ide/`. An output base is the directory where Bazel keeps its build outputs. The file watcher and search exclude `bazel-*` and `.cache/dx/ide/`. The settings configure language servers, not debuggers. See [Supported Surface](README.md#supported-surface).
 
 ## Output
 
@@ -220,10 +220,10 @@ A file that dx creates and whose format has comments starts with a one-line `dx:
 | `.bazelversion` | pin | Written when missing. Only a `devhusdk/` version is updated. Another version is kept. |
 | `.gitignore` | lines | Written when missing. An existing file gets each line of the list above that no line covers appended. |
 | `.bazelignore` | lines | Written when missing. |
-| `.envrc` | once | Written when missing. Never rewritten. Holds `PATH_add .dx/local/bin` and `watch_file .dx/local/current`; it never runs dx. When the file exists, `dx init --apply` prints those two lines to add to it. |
+| `.envrc` | once | Written when missing. Never rewritten. Holds `PATH_add .cache/dx/bin` and `watch_file .cache/dx/current`; it never runs dx. When the file exists, `dx init --apply` prints those two lines to add to it. |
 | `.vscode/extensions.json` | once | Written when missing. Never rewritten. |
 | `.dx/BUILD.bazel` | whole | Generated from `dx.toml` (see the [config reference](config.md#dxtoml)): the workspace policy for the families found in the tree, and a `dx_tool_config` target for each root tool config. `.dx/bazelrc` selects the policy with `--@rules_dx//config:workspace=//.dx:policy` and each config with `--@rules_dx//config:config_<tool>=//.dx:<tool>`. A flag in your root `.bazelrc` after the import wins. |
-| `.dx/local/config/` | whole | Generated from `dx.toml`, not committed: a `base.<ext>` for each tool of a family found in the tree. dx removes the files under `.dx` that it does not generate. |
+| `.cache/dx/config/` | whole | Generated from `dx.toml`, not committed: a `base.<ext>` for each tool of a family found in the tree. dx removes the files under `.dx` that it does not generate. |
 | `BUILD.bazel` | once | Written when the root has neither `BUILD` nor `BUILD.bazel`. When the root has tool configs such as `ruff.toml`, dx keeps a marked `# dx:begin exports` block in it and leaves the rest alone. |
 | `.devcontainer/devcontainer.json` | pin | Written when missing. Only the `image` and the bazel feature version are updated, and only while they still name the image and feature dx wrote. Another image or feature is kept. |
 | `.gitattributes` | once | Written when missing. Never rewritten. `.gitattributes` sets `* text=auto eol=lf` and CRLF for `*.bat`, `*.cmd` and `*.ps1`. |
@@ -358,7 +358,7 @@ missing or out of date. Plain `bazel` skips the import while the file does not e
   commented, names `.dx/bazelrc`.
 - `dx check` fails when git tracks a `.bazelrc` that imports `.dx/bazelrc` and
   does not track `.dx/bazelrc`, when the tracked copy is stale or edited, or
-  when git tracks a file in `.dx/local/`.
+  when git tracks a file in `.cache/dx/`.
 - If the root `.bazelrc` repeats lines the preset owns, or is a symlink, apply
   prints a note and adds no import.
 - Warnings are errors by default in the rules_dx wrappers. Add

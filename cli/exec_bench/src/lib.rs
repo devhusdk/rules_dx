@@ -449,7 +449,7 @@ pub fn execute_bench(invocation: &Invocation, mut env: Env<'_>) -> i32 {
             out,
             err,
             ErrorCode::ReportFailed,
-            &format!("could not write .dx/local/bench/last.json: {error}"),
+            &format!("could not write .cache/dx/bench/last.json: {error}"),
         );
     }
     if let Some(known) = baseline.as_ref() {

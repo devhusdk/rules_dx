@@ -139,7 +139,7 @@ fn untracked_and_gitignored_files_are_counted_without_any_repository() {
     write(root.path(), ".gitignore", "build.log\n").unwrap();
     write(root.path(), "build.log", "x\n").unwrap();
     write(root.path(), "new/file.txt", "x\n").unwrap();
-    write(root.path(), ".dx/local/state", "x\n").unwrap();
+    write(root.path(), ".cache/dx/state", "x\n").unwrap();
     let table = fresh(root.path());
     assert_eq!(paths(&table), [".gitignore", "build.log", "new/file.txt"]);
 }

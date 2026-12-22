@@ -198,8 +198,8 @@ flutter_android_app(
         let here = table(&case, &[]);
         assert!(
             here.keys()
-                .any(|label| label.contains("launcher_windows_x86_64")),
-            "the scope misses the launcher toolchains: {:?}",
+                .any(|label| label.contains("exec_probe_windows_x86_64")),
+            "the scope misses the execution probes: {:?}",
             here.keys().collect::<Vec<_>>()
         );
         let info = case.bazel(&["info", "output_base"]);

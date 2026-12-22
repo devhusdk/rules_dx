@@ -1,0 +1,40 @@
+load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("//java:defs.bzl", "java_binary")
+load("//rust:defs.bzl", "rust_test")
+load(":defs.bzl", "source_launcher_binary")
+
+package(default_testonly = True)
+
+java_binary(
+    name = "app",
+    srcs = ["App.java"],
+    jvm_flags = ["-Dlauncher.attribute=set"],
+    main_class = "launcher.App",
+)
+
+source_launcher_binary(
+    name = "source_launcher_app",
+    binary = ":app",
+    target_compatible_with = ["@platforms//os:windows"],
+)
+
+rust_test(
+    name = "launcher_test",
+    size = "small",
+    srcs = ["launcher_test.rs"],
+    crate_name = "launcher_test",
+    crate_root = "launcher_test.rs",
+    data = [":source_launcher_app"],
+    env = {"LAUNCHER_APP": "$(rootpath :source_launcher_app)"},
+    target_compatible_with = ["@platforms//os:windows"],
+    deps = ["//tools/testing:dx_testing"],
+)
+
+real_source_target(
+    name = "corpus_starlark",
+    starlark_srcs = [
+        "BUILD.bazel",
+        "defs.bzl",
+    ],
+    tags = ["corpus"],
+)

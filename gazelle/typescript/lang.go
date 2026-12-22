@@ -157,16 +157,12 @@ func ownedDeclarations(file *rule.File, other []*rule.Rule) map[string]bool {
 }
 
 func carryDeclarationSrcs(file *rule.File, gen *rule.Rule) {
-	if file == nil {
+	existing := common.ExistingRule(file, gen.Kind(), gen.Name())
+	if existing == nil {
 		return
 	}
-	for _, r := range file.Rules {
-		if r.Kind() == gen.Kind() && r.Name() == gen.Name() {
-			if expr := r.Attr("declaration_srcs"); expr != nil {
-				gen.SetAttr("declaration_srcs", expr)
-			}
-			return
-		}
+	if expr := existing.Attr("declaration_srcs"); expr != nil {
+		gen.SetAttr("declaration_srcs", expr)
 	}
 }
 
@@ -328,11 +324,7 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 		result.Gen = append(result.Gen, pkg)
 		result.Imports = append(result.Imports, common.WrapRefImportSet(nil))
 	}
-	if common.FixtureTestonly(args.Config, args.Rel) {
-		for _, r := range result.Gen {
-			r.SetAttr("testonly", true)
-		}
-	}
+	common.MarkFixtureTestonly(args, result.Gen...)
 	return mergeStale(args.File, result)
 }
 

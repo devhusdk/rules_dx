@@ -26,6 +26,7 @@ public static class Program
         public List<string> Srcs = new List<string>();
         public List<string> Defines = new List<string>();
         public bool AllowUnsafe;
+        public bool NullableAnnotations;
         public List<string> References = new List<string>();
         public List<string> FrameworkRefs = new List<string>();
         public string OwnRef = "";
@@ -98,6 +99,7 @@ public static class Program
         context.Srcs = Strings(root, "srcs");
         context.Defines = Strings(root, "defines");
         context.AllowUnsafe = root.GetProperty("allow_unsafe_blocks").GetBoolean();
+        context.NullableAnnotations = root.GetProperty("nullable_annotations").GetBoolean();
         context.References = DependencyRefs(root);
         context.FrameworkRefs = Strings(root, "framework_refs");
         context.OwnRef = root.GetProperty("own_ref").GetString();
@@ -167,7 +169,7 @@ public static class Program
             Environment.SetEnvironmentVariable("PATH", fakeRoot + Path.PathSeparator + Environment.GetEnvironmentVariable("PATH"));
             string cwd = Directory.GetCurrentDirectory();
             string configPath = Path.Combine(work, "docfx.json");
-            File.WriteAllText(configPath, DocfxConfig(context, cwd, api), new UTF8Encoding(false));
+            File.WriteAllText(configPath, DocfxConfig(context, CopySources(context, Path.Combine(work, "src")), cwd, api), new UTF8Encoding(false));
             Logger.ResetCount();
             DiagnosticListener listener = new DiagnosticListener();
             Logger.RegisterListener(listener);
@@ -233,7 +235,22 @@ public static class Program
         }
     }
 
-    private static string DocfxConfig(Context context, string cwd, string api)
+    // Why: docfx compiles the sources itself and has no setting for the nullable context, so each copy states it.
+    // CS8632 is off because #nullable restore goes back to docfx's own default, which is disabled.
+    private static string CopySources(Context context, string directory)
+    {
+        Directory.CreateDirectory(directory);
+        string nullable = context.NullableAnnotations ? "enable" : "disable";
+        for (int i = 0; i < context.Srcs.Count; i++)
+        {
+            string src = context.Srcs[i];
+            string head = "#nullable " + nullable + " annotations\n#pragma warning disable CS8632\n#line 1 \"" + src.Replace('\\', '/') + "\"\n";
+            File.WriteAllText(Path.Combine(directory, i.ToString(CultureInfo.InvariantCulture) + ".cs"), head + File.ReadAllText(src), new UTF8Encoding(false));
+        }
+        return directory;
+    }
+
+    private static string DocfxConfig(Context context, string sources, string cwd, string api)
     {
         using MemoryStream stream = new MemoryStream();
         using (Utf8JsonWriter writer = new Utf8JsonWriter(stream))
@@ -241,7 +258,7 @@ public static class Program
             writer.WriteStartObject();
             writer.WriteStartArray("metadata");
             writer.WriteStartObject();
-            WriteMapping(writer, "src", cwd, context.Srcs);
+            WriteMapping(writer, "src", sources, new List<string> { "*.cs" });
             if (context.References.Count > 0)
             {
                 WriteMapping(writer, "references", cwd, context.References);

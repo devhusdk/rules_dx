@@ -1819,10 +1819,19 @@ func TestAncestorOwnerReadsEveryAttribute(t *testing.T) {
 	cfg, root := externalConfig(t)
 	cfg.ValidBuildFileNames = []string{"BUILD.bazel"}
 	dotFile(t, root, "suite/BUILD.bazel", "suite(\n    name = \"conformance\",\n    quality = {\"lint_source\": \"lib/dirty.rb\"},\n)\n")
-	if owner, ok := AncestorOwner(cfg, "suite/lib"); !ok || owner != "//suite:conformance" {
-		t.Errorf("AncestorOwner(suite/lib) = %q, %v; want //suite:conformance", owner, ok)
+	for _, cached := range []bool{false, true} {
+		if cached {
+			CacheDirs(cfg)
+		}
+		if owner, ok := AncestorOwner(cfg, "suite/lib"); !ok || owner != "//suite:conformance" {
+			t.Errorf("cached=%v: AncestorOwner(suite/lib) = %q, %v; want //suite:conformance", cached, owner, ok)
+		}
+		if owner, ok := AncestorOwner(cfg, "suite/other"); ok {
+			t.Errorf("cached=%v: AncestorOwner(suite/other) = %q, want none", cached, owner)
+		}
 	}
-	if owner, ok := AncestorOwner(cfg, "suite/other"); ok {
-		t.Errorf("AncestorOwner(suite/other) = %q, want none", owner)
+	dotFile(t, root, "suite/BUILD.bazel", "")
+	if owner, ok := AncestorOwner(cfg, "suite/lib"); !ok || owner != "//suite:conformance" {
+		t.Errorf("AncestorOwner(suite/lib) read suite/BUILD.bazel again: %q, %v", owner, ok)
 	}
 }

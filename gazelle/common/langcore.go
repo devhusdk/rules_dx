@@ -426,14 +426,16 @@ func GenerateSingleDir(args language.GenerateArgs, kinds map[string]rule.KindInf
 		}
 	}
 	libName, _ := dirLibraryName(args, spec)
-	claimed := handwrittenSources(args.File, kinds, func(kind, name string) bool {
-		return !spec.OwnsByName || name == libName
-	})
-	for src := range handwrittenTestSources(args.File, spec.Tests) {
-		claimed[src] = true
+	if len(sources) > 0 || len(headers) > 0 {
+		claimed := handwrittenSources(args.File, kinds, func(kind, name string) bool {
+			return !spec.OwnsByName || name == libName
+		})
+		for src := range handwrittenTestSources(args.File, spec.Tests) {
+			claimed[src] = true
+		}
+		sources = slices.DeleteFunc(sources, func(name string) bool { return claimed[name] })
+		headers = slices.DeleteFunc(headers, func(name string) bool { return claimed[name] })
 	}
-	sources = slices.DeleteFunc(sources, func(name string) bool { return claimed[name] })
-	headers = slices.DeleteFunc(headers, func(name string) bool { return claimed[name] })
 	sort.Strings(sources)
 	sort.Strings(headers)
 	sort.Strings(tests)

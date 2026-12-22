@@ -20,13 +20,14 @@ type dirListing struct {
 }
 
 type dirCache struct {
-	mu   sync.Mutex
-	dirs map[string]dirListing
+	mu     sync.Mutex
+	dirs   map[string]dirListing
+	claims map[string][]pathClaim
 }
 
 func CacheDirs(c *config.Config) {
 	if _, ok := c.Exts[dirCacheKey].(*dirCache); !ok {
-		c.Exts[dirCacheKey] = &dirCache{dirs: map[string]dirListing{}}
+		c.Exts[dirCacheKey] = &dirCache{dirs: map[string]dirListing{}, claims: map[string][]pathClaim{}}
 	}
 }
 

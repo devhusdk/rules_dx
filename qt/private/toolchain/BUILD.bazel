@@ -2,7 +2,8 @@
 
 load("//qt/private:corpus.bzl", "qt_corpus")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
-load(":cell_json.bzl", "qt_cell_data")
+load(":cell_json.bzl", "qt_cell_json")
+load(":repos.bzl", "qualified_cells")
 
 package(default_visibility = ["//visibility:public"])
 
@@ -28,7 +29,13 @@ exports_files([
     "windows_x86_64.bzl",
 ])
 
-qt_cell_data()
+[
+    qt_cell_json(
+        name = cell + "_cell",
+        cell = cell,
+    )
+    for cell in qualified_cells()
+]
 
 qt_corpus(
     name = "corpus_starlark",

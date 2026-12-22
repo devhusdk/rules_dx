@@ -551,8 +551,13 @@ mod tests {
     #[test]
     fn chart_paths_cannot_escape() {
         let mut fx = fixture(CHART);
-        fx.files[0].path = "../Chart.yaml".to_owned();
+        fx.files.push(HelmFile {
+            path: "../escaped.yaml".to_owned(),
+            rloc: "Chart.yaml".to_owned(),
+        });
         let helm = fake_helm(fx.dir.path(), 0);
         assert_eq!(run(&fx, &helm, "1.2.3", &[]), 1i32);
+        assert_eq!(calls(&fx), "");
+        assert!(!fx.dir.path().join("out/escaped.yaml").exists());
     }
 }

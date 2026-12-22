@@ -64,6 +64,7 @@ pub(crate) struct FakeHost {
     pub boot: Mutex<Option<String>>,
     pub busy_probe: Mutex<Option<PathBuf>>,
     pub clock: AtomicU64,
+    pub contained: AtomicBool,
     pub disk_cache: Mutex<Option<PathBuf>>,
     pub disk_calls: Mutex<Vec<PathBuf>>,
     pub disks: Mutex<Vec<(PathBuf, DiskSpace)>>,
@@ -119,6 +120,14 @@ impl FakeHost {
         self.disk_calls.lock().expect("disk").clone()
     }
 
+    fn is_stuck(&self, path: &Path) -> bool {
+        self.stuck
+            .lock()
+            .expect("stuck")
+            .iter()
+            .any(|held| path.starts_with(held))
+    }
+
     pub(crate) fn kill(&self, pid: u32) {
         let _unused8 = self.alive.lock().expect("alive").remove(&pid);
     }
@@ -130,6 +139,7 @@ impl FakeHost {
     pub(crate) fn new() -> Self {
         Self {
             clock: AtomicU64::new(1_000_000),
+            contained: AtomicBool::new(false),
             linger: Mutex::new(None),
             pauses: AtomicU64::new(0),
             scan_script: Mutex::new(VecDeque::new()),
@@ -367,7 +377,7 @@ impl Host for FakeHost {
     }
 
     fn move_tree(&self, from: &Path, to: &Path) -> bool {
-        !self.stuck.lock().expect("stuck").contains(from) && fs::rename(from, to).is_ok()
+        !self.is_stuck(from) && fs::rename(from, to).is_ok()
     }
 
     fn now(&self) -> u64 {
@@ -431,7 +441,7 @@ impl Host for FakeHost {
         if let Some(hook) = pending {
             hook();
         }
-        if self.stuck.lock().expect("stuck").contains(path) {
+        if self.is_stuck(path) {
             fs::create_dir_all(path).expect("stuck path");
             return false;
         }
@@ -455,6 +465,10 @@ impl Host for FakeHost {
                 )
             })
             .collect()
+    }
+
+    fn sees_host_processes(&self) -> bool {
+        !self.contained.load(Ordering::SeqCst)
     }
 
     fn server_footprint(&self, server: &Server) -> u64 {
@@ -964,6 +978,18 @@ pub(crate) fn orphan_base(host: &FakeHost, roots: &Path, name: &str, workspace: 
         .expect("base used")
         .insert(base.clone(), host.now() - 8 * DAY);
     base
+}
+
+pub(crate) fn name_a_server(base: &Path) {
+    let server = base.join("server");
+    fs::create_dir_all(&server).expect("server dir");
+    fs::write(server.join("server.pid.txt"), "71").expect("server pid");
+}
+
+pub(crate) fn emptied(base: &Path) -> bool {
+    fs::read_dir(base)
+        .expect("output base")
+        .all(|entry| entry.expect("entry").file_name() == "lock")
 }
 
 pub(crate) fn tagged_cache(slot: &Path, name: &str) -> PathBuf {

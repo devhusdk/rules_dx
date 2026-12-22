@@ -52,6 +52,15 @@ fn a_quiet_stderr_fix_keeps_the_file_when_the_fixer_writes_to_stderr() {
 }
 
 #[test]
+fn a_fixer_whose_jvm_did_not_start_fails_the_stage() {
+    let err = noisy_fix_run("jvm", false, &[]).expect_err("no JVM");
+    assert_eq!(
+        err.0,
+        "fake: the JVM did not start: Error occurred during initialization of VM\nUnable to load lib/modules"
+    );
+}
+
+#[test]
 fn a_crash_pattern_fails_the_stage_with_the_matching_stderr_line() {
     let err =
         noisy_fix_run("crash", false, &["* never *", "# errors occurred:"]).expect_err("crash");

@@ -291,6 +291,7 @@ OVERRIDES = json.decode("""[
     "patches": [
       "rules_android/bundle_keystore_properties.patch",
       "rules_android/create_system_jar_extract.patch",
+      "rules_android/dex_forwarded_deps.patch",
       "rules_android/java8_dex_runfiles.patch",
       "rules_android/jvm_no_initial_heap.patch",
       "rules_android/public_bzl_library.patch",
@@ -374,7 +375,8 @@ OVERRIDES = json.decode("""[
       "rules_flutter/lock_extension.patch",
       "rules_flutter/registered_toolchains_lazy.patch",
       "rules_flutter/fetch_spokes_in_parallel.patch",
-      "rules_flutter/fetch_library_dependencies_in_parallel.patch"
+      "rules_flutter/fetch_library_dependencies_in_parallel.patch",
+      "rules_flutter/web_sdk_without_dart_bin.patch"
     ],
     "version": "0.4.1"
   },

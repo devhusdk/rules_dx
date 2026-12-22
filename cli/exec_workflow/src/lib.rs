@@ -7,6 +7,7 @@ pub use run::execute_run_until;
 use dx_adopt::SourceTree;
 use dx_error::DxError;
 use dx_error::code::ErrorCode;
+use dx_error::notice::NoticeCode;
 use dx_exec_core::common::ActionTally;
 use dx_exec_core::common::{
     Env, bazel_failure_code, check_stdout_write, emit_bazel_exit, emit_built, emit_event,
@@ -764,7 +765,7 @@ pub(crate) fn announce_profile(
                 let notice = NoticeEvent {
                     related_command: Some(invocation.command.name().to_owned()),
                     path: Some(trace.to_owned()),
-                    ..NoticeEvent::warning(profile_report::CODE_PROFILE_UNREADABLE, message)
+                    ..NoticeEvent::warning(NoticeCode::TimingsUnreadable, message)
                 };
                 return emit_built(out, notice_event(&notice));
             }
@@ -789,7 +790,7 @@ pub(crate) fn announce_profile(
         let notice = NoticeEvent {
             related_command: Some(invocation.command.name().to_owned()),
             path: Some(report_file.display().to_string()),
-            ..NoticeEvent::info(profile_report::CODE_PROFILE_REPORT, value.to_string())
+            ..NoticeEvent::info(NoticeCode::TimingsReport, value.to_string())
         };
         return emit_built(out, notice_event(&notice));
     }

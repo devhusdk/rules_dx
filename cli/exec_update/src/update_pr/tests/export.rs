@@ -153,7 +153,10 @@ fn a_failed_check_exports_nothing() {
     )
     .expect("publish");
     let error = got[0].result.as_ref().expect_err("a failed check");
-    assert_eq!(error.message(), "check failed");
+    assert_eq!(
+        error.message(),
+        "cargo:serde 1.0.0 -> 2.0.0 failed the check: check failed"
+    );
     assert!(!out.path().join("dx-update").exists());
 }
 

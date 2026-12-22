@@ -27,6 +27,8 @@ pub const QUALITY_LOCK: &str = "core/quality/artifacts/lock.json";
 
 pub const QUALITY_LOCK_TARGET: &str = "//core/quality/artifacts:update";
 
+type Download<'run> = dyn Fn(&str, &str, &str) -> Result<String, DxError> + 'run;
+
 struct Newest {
     published: Option<String>,
     version: String,
@@ -268,10 +270,38 @@ pub fn uncompared(
     Ok(found)
 }
 
+#[inline]
+pub fn changed_sources(
+    workspace: &Path,
+    package: &str,
+    before: &dyn Fn(&str) -> Result<String, DxError>,
+) -> Result<Vec<String>, DxError> {
+    let (QUALITY_FILE, Some(tool)) = split(package) else {
+        return Ok(Vec::new());
+    };
+    let old = parsed(QUALITY_LOCK, &before(QUALITY_LOCK)?)?;
+    let new = read(workspace, QUALITY_LOCK)?;
+    Ok(new
+        .get(tool)
+        .and_then(Value::as_object)
+        .into_iter()
+        .flatten()
+        .filter_map(|(platform, entry)| {
+            let was = old.get(tool)?.get(platform)?["checksum_source"].as_str()?;
+            let is = entry["checksum_source"].as_str()?;
+            (was != is).then(|| format!("{platform} ({was} -> {is})"))
+        })
+        .collect())
+}
+
 fn read(workspace: &Path, path: &str) -> Result<Value, DxError> {
     let text = fs::read_to_string(workspace.join(path))
         .map_err(|error| DxError::from_io(format!("cannot read {path}"), &error))?;
-    serde_json::from_str(&text).map_err(|error| DxError::failure(format!("{path}: {error}")))
+    parsed(path, &text)
+}
+
+fn parsed(path: &str, text: &str) -> Result<Value, DxError> {
+    serde_json::from_str(text).map_err(|error| DxError::failure(format!("{path}: {error}")))
 }
 
 fn newest_version(
@@ -315,12 +345,17 @@ pub fn rewrite(
         return tools::rewrite(text, quality, archive, latest, fetch);
     }
     let asked = asked_once(fetch);
-    let download = |url: &str| {
+    let download = |pinned: &str, old: &str, url: &str| {
         let digest = fetch.download_sha256(url)?;
         match published::sha256(url, latest, &asked)? {
             Some(listed) if !listed.eq_ignore_ascii_case(&digest) => Err(DxError::failure(
                 format!("{url} has sha256 {digest}, but its publisher lists {listed}"),
             )),
+            None if published::sha256(pinned, old, &asked)?.is_some() => {
+                Err(DxError::failure(format!(
+                    "no checksum is published for {url}, but one is for {pinned}"
+                )))
+            }
             Some(_) | None => Ok(digest),
         }
     };
@@ -352,7 +387,7 @@ pub fn rewrite(
 fn rewrite_cells(
     mut pins: Value,
     latest: &str,
-    download: &dyn Fn(&str) -> Result<String, DxError>,
+    download: &Download<'_>,
 ) -> Result<Option<String>, DxError> {
     let old = version_of(&pins)?.to_owned();
     if old == latest {
@@ -381,7 +416,7 @@ fn move_entry(
     old: &str,
     latest: &str,
     digests: &mut BTreeMap<String, String>,
-    download: &dyn Fn(&str) -> Result<String, DxError>,
+    download: &Download<'_>,
 ) -> Result<(), DxError> {
     let pinned = first_url(entry.get("urls"))?;
     let mut spellings = vec![(old.to_owned(), latest.to_owned())];
@@ -407,7 +442,7 @@ fn move_entry(
     let digest = if let Some(digest) = digests.get(&first) {
         digest.clone()
     } else {
-        let digest = download(&first)?;
+        let digest = download(pinned, old, &first)?;
         drop(digests.insert(first, digest.clone()));
         digest
     };
@@ -591,7 +626,7 @@ mod tests {
 
     struct Upstream<'run> {
         digest: &'run str,
-        page: Option<(&'run str, String)>,
+        pages: Vec<(&'run str, String)>,
     }
 
     impl Fetch for Upstream<'_> {
@@ -600,10 +635,11 @@ mod tests {
         }
 
         fn get(&self, url: &str) -> Result<String, DxError> {
-            match self.page {
-                Some((wanted, ref page)) if wanted == url => Ok(page.clone()),
-                Some(_) | None => Err(DxError::failure(format!("unexpected {url}"))),
-            }
+            self.pages
+                .iter()
+                .find(|&&(wanted, _)| wanted == url)
+                .map(|(_, page)| page.clone())
+                .ok_or_else(|| DxError::failure(format!("unexpected {url}")))
         }
     }
 
@@ -821,6 +857,39 @@ mod tests {
         }
     }
 
+    #[test]
+    fn a_platform_with_another_checksum_source_is_named() {
+        let scratch = dx_test_scratch::tempdir("pins_sources");
+        let path = scratch.path().join(QUALITY_LOCK);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(
+            path,
+            r#"{"jq": {
+                "a": {"checksum_source": "file"},
+                "b": {"checksum_source": "file"},
+                "c": {"checksum_source": "file"},
+                "d": {"checksum_source": "file"}
+            }}"#,
+        )
+        .unwrap();
+        let old = |_: &str| {
+            Ok(r#"{"jq": {
+                "a": {"checksum_source": "sums"},
+                "b": {"checksum_source": "file"},
+                "c": {"checksum_source": null}
+            }}"#
+            .to_owned())
+        };
+        for (package, named) in [
+            (format!("{QUALITY_FILE}#jq"), &["a (sums -> file)"][..]),
+            (format!("{QUALITY_FILE}#yq"), &[]),
+            ("a/pins.json#jq".to_owned(), &[]),
+        ] {
+            let found = changed_sources(scratch.path(), &package, &old);
+            assert_eq!(found.unwrap(), named, "{package}");
+        }
+    }
+
     fn uncompared_in(
         file: &str,
         text: &str,
@@ -835,42 +904,54 @@ mod tests {
     }
 
     #[test]
-    fn a_download_must_match_the_digest_its_publisher_lists() {
+    fn a_download_must_match_the_digest_its_publisher_lists_and_still_have_one() {
         let good = "ab".repeat(32);
         let swapped = "cd".repeat(32);
         let asset = "https://github.com/o/r/releases/download/lib-v1.0.0%2B1/a.1.0.0%2B1.tar.gz";
         let release = "https://api.github.com/repos/o/r/releases/tags/lib-v2.0.0%2B1";
+        let old_release = "https://api.github.com/repos/o/r/releases/tags/lib-v1.0.0%2B1";
         let gems = "https://rubygems.org/api/v1/versions/tool.json";
-        for (url, page, listed, unlisted) in [
+        let builds = "https://builds.hex.pm/builds/otp/builds.txt";
+        for (url, page, old_page, listed, unlisted, old_listed) in [
             (
                 asset,
                 release,
+                old_release,
                 r#"{"assets":[{"name":"a","digest":"sha256:ee"},{"name":"a.2.0.0+1.tar.gz","digest":"sha256:{digest}"}]}"#,
                 r#"{"assets":[{"name":"a.2.0.0+1.tar.gz","digest":null}]}"#,
+                r#"{"assets":[{"name":"a.1.0.0+1.tar.gz","digest":"sha256:aa"}]}"#,
             ),
             (
                 "https://rubygems.org/downloads/tool-1.0.0-x86_64-linux.gem",
                 gems,
+                gems,
                 r#"[{"number":"2.0.0","platform":"ruby","sha":"ee"},{"number":"2.0.0","platform":"x86_64-linux","sha":"{digest}"}]"#,
                 r#"[{"number":"2.0.0","platform":"ruby","sha":"ee"}]"#,
+                r#"[{"number":"1.0.0","platform":"x86_64-linux","sha":"aa"}]"#,
             ),
             (
                 "https://rubygems.org/downloads/tool-1.0.0.gem",
                 gems,
+                gems,
                 r#"[{"number":"2.0.0","platform":"java","sha":"ee"},{"number":"2.0.0","platform":"ruby","sha":"{digest}"}]"#,
                 "[]",
+                r#"[{"number":"1.0.0","platform":"ruby","sha":"aa"}]"#,
             ),
             (
                 "https://builds.hex.pm/builds/otp/OTP-1.0.0.tar.gz",
-                "https://builds.hex.pm/builds/otp/builds.txt",
+                builds,
+                builds,
                 "OTP-2.0.0-rc1 c0ffee 2026-01-01T00:00:00Z ee\nOTP-2.0.0 c0ffee 2026-01-02T00:00:00Z {digest}\n",
                 "OTP-2.0.0-rc1 c0ffee 2026-01-01T00:00:00Z ee\n",
+                "OTP-1.0.0 c0ffee 2025-01-01T00:00:00Z aa\n",
             ),
             (
                 "https://dl.static-php.dev/bulk/php-1.0.0.tar.gz",
                 "https://dl.static-php.dev/bulk/php-2.0.0.tar.gz.sha256",
+                "https://dl.static-php.dev/bulk/php-1.0.0.tar.gz.sha256",
                 "{digest}  php-2.0.0.tar.gz\n",
                 "",
+                "aa  php-1.0.0.tar.gz\n",
             ),
         ] {
             let text = format!(
@@ -880,30 +961,53 @@ mod tests {
                 .replace("1.0.0", "2.0.0")
                 .replace("\"aa\"", &format!("\"{good}\""));
             let moved_url = url.replace("1.0.0", "2.0.0");
-            for (digest, answer, named) in [
-                (&good, Some(listed.replace("{digest}", &good)), Some(vec![])),
+            let dropped = if page == old_page {
+                old_listed
+            } else {
+                unlisted
+            };
+            for (digest, answer, old_answer, named) in [
+                (
+                    &good,
+                    Some(listed.replace("{digest}", &good)),
+                    old_listed,
+                    Some(vec![]),
+                ),
                 (
                     &good,
                     Some(listed.replace("{digest}", &good.to_uppercase())),
+                    unlisted,
                     Some(vec![]),
                 ),
-                (&swapped, Some(listed.replace("{digest}", &good)), None),
+                (
+                    &swapped,
+                    Some(listed.replace("{digest}", &good)),
+                    old_listed,
+                    None,
+                ),
                 (
                     &good,
                     Some(unlisted.to_owned()),
+                    unlisted,
                     Some(vec![moved_url.clone()]),
                 ),
-                (&good, None, None),
+                (&good, Some(dropped.to_owned()), old_listed, None),
+                (&good, None, unlisted, None),
             ] {
-                let shown = format!("{url} {digest} {answer:?}");
+                let shown = format!("{url} {digest} {answer:?} {old_answer}");
+                let answered = answer.is_some();
                 let upstream = Upstream {
                     digest,
-                    page: answer.map(|answer| (page, answer)),
+                    pages: answer
+                        .map(|answer| (page, answer))
+                        .into_iter()
+                        .chain((page != old_page).then(|| (old_page, old_answer.to_owned())))
+                        .collect(),
                 };
                 let moved = rewrite("a/pins.json", &text, None, "2.0.0", &upstream);
                 let Some(named) = named else {
                     let error = moved.expect_err(&shown);
-                    assert!(error.message().contains(&moved_url) || upstream.page.is_none());
+                    assert!(error.message().contains(&moved_url) || !answered);
                     continue;
                 };
                 let moved = moved.unwrap().unwrap();
@@ -927,7 +1031,7 @@ mod tests {
         let digest = "ab".repeat(32);
         let upstream = Upstream {
             digest: &digest,
-            page: None,
+            pages: vec![],
         };
         let moved = rewrite(
             "a/pins.json",

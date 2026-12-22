@@ -1189,6 +1189,20 @@ def _keep_github_source(lock: Spec, locked: Spec) -> None:
                 entry["checksum_source"] = source
 
 
+def _dropped_source(lock: Spec, locked: Spec) -> str | None:
+    for tool, cells in lock.items():
+        for key, entry in cells.items():
+            source = locked.get(tool, {}).get(key, {}).get("checksum_source")
+            if entry["checksum_source"] is None and source is not None:
+                return (
+                    f"update: no checksum is published for {tool} on {key} "
+                    f"({entry['url']}), but the locked download was compared "
+                    f"with: {source}; delete that entry from {LOCK_NAME} to "
+                    "accept an unchecked download"
+                )
+    return None
+
+
 def _single_member(
     spec: Spec, workdir: pathlib.Path, inner: bytes, fmt: str
 ) -> tuple[Spec, pathlib.Path, str]:
@@ -1493,6 +1507,9 @@ def main(argv: Sequence[str]) -> None:
         _keep_github_source(lock, locked)
     else:
         compare_github_digests(collected)
+        error = _dropped_source(lock, locked)
+        if error is not None:
+            sys.exit(error)
     content = lock_content(lock)
     if verify_only:
         if not path.exists():

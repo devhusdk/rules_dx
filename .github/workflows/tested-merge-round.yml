@@ -7,8 +7,12 @@ on:
         description: "Pull request to test together with main and merge."
         type: number
         required: true
+      sha:
+        description: "The commit that CI pushed as the head of the pull request, or the commit that the round before tested. The round stops when the head is another commit."
+        type: string
+        required: true
       last:
-        description: "Leave the pull request open with a comment when main moves during this round."
+        description: "Leave the pull request open with a comment when main changes a file of it during this round."
         type: boolean
         required: true
     secrets:
@@ -20,8 +24,11 @@ on:
         required: false
     outputs:
       main_moved:
-        description: "true when the checks passed but main moved, so the pull request needs another round."
+        description: "true when the checks passed but main changed a file of the pull request, so it needs another round."
         value: ${{ jobs.merge.outputs.main_moved }}
+      sha:
+        description: "The commit that this round tested, which is the head of the pull request."
+        value: ${{ jobs.prepare.outputs.sha }}
 
 permissions:
   contents: read
@@ -60,6 +67,7 @@ jobs:
         id: start
         env:
           BASE: ${{ github.ref_name }}
+          EXPECTED: ${{ inputs.sha }}
           GH_REPO: ${{ github.repository }}
           GH_TOKEN: ${{ steps.app.outputs.token }}
           PR: ${{ inputs.number }}
@@ -127,7 +135,7 @@ jobs:
         with:
           app-id: ${{ secrets.DX_UPDATE_APP_ID }}
           private-key: ${{ secrets.DX_UPDATE_APP_PRIVATE_KEY }}
-      - name: Merge the commit if every check on it passed and main has not moved
+      - name: Merge the commit if every check on it passed and main changed no file of it
         id: merge
         env:
           BASE: ${{ github.ref_name }}

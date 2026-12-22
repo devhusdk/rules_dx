@@ -35,6 +35,7 @@ rust_test(
         "publish_updates.sh",
         "start_round.sh",
         "unlabelled_issues.sh",
+        "update_paths.sh",
         "//:MODULE.bazel",
     ],
     env = {

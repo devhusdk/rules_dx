@@ -478,15 +478,15 @@ For each set, dx:
 1. Resets the branch to the base commit.
 2. Drops released patches in a workspace with `patches/upstream.py`, as in rules_dx itself. See [Patches](#patches).
 3. Widens each package. One that fails is undone and left out. Then runs `dx update --apply <set>`. Built-in sets are only widened. When that changes `MODULE.bazel`, dx also refreshes `MODULE.bazel.lock`.
-4. Runs `dx check`, which also runs the tests.
+4. Runs `dx check`, which also runs the tests. When it fails and the set updates several packages, dx looks for the packages that break it by checking the updates in halves, and leaves those out.
 5. Commits. If `origin` has the same files on the same base and a pull request is open, it does not push. It edits the title and body when they differ and prints `updated the text of #<n>`, or else `unchanged #<n>`.
 6. Pushes with `--force-with-lease`. If the base moved or a newer version appeared, it rebuilds and pushes again.
 7. Edits the open pull request or creates one.
 8. Sets auto-merge by `--automerge`.
 
-A left-out package prints `<set>:<package> <old> -> <new> was not applied: <reason>`, the body lists it, and the exit code is `1`. The rest of the set is still published.
+A left-out package prints `<set>:<package> <old> -> <new> was not applied: <reason>` or `... failed the check: <reason>`, the body lists it, and the exit code is `1`. The rest of the set is still published.
 
-A set in which every package fails, or that fails a later step, is reset and not pushed; the next set runs. When one package makes `dx check` fail, give it its own pull request with `dx update --pr <set>:<package>`; the set then leaves it out. The base branch is checked out again at the end.
+A set in which every package fails, or whose base commit fails `dx check` without the updates, is reset and not pushed; the next set runs. The base branch is checked out again at the end.
 
 Auto-merge:
 
@@ -496,7 +496,7 @@ Auto-merge:
 - For a `0.x` version, a minor bump counts as major.
 - A refresh that raises a pull request above the level turns auto-merge off.
 - A version with no publish date is kept, and the body says `age unknown`. For `pins` it is a failed lookup instead.
-- A `pins` update is merged like any other package. The body names each download that was compared with no checksum or digest.
+- A `pins` update is merged like any other package. The body names each download that was compared with no checksum or digest, and each quality tool whose checksum comes from another source than before. An update fails when the pinned download has a published checksum and the new one has none.
 
 The body lists each package as `old -> new` with:
 

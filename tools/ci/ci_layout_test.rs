@@ -5,9 +5,11 @@ mod tests {
     use serde_json::Value;
 
     const TESTED_MERGE: &str = ".github/workflows/tested-merge.yml";
+    const PUBLISH: &str = ".github/workflows/publish-updates.yml";
     const ROUND: &str = ".github/workflows/tested-merge-round.yml";
     const EXPECTED: &[&str] = &[
         ".github/workflows/ci.yml:check",
+        ".github/workflows/ci.yml:check-update",
         ".github/workflows/docs.yml:docs",
         ".github/workflows/prebuilt.yml:app",
         ".github/workflows/prebuilt.yml:build",
@@ -244,6 +246,7 @@ mod tests {
     #[test]
     fn the_commit_that_was_checked_is_the_commit_that_is_merged() {
         let context = [
+            ("inputs.sha", "pushed"),
             ("needs.check.result", "failure"),
             ("needs.prepare.outputs.main", "base"),
             ("needs.prepare.outputs.sha", "tested"),
@@ -256,11 +259,71 @@ mod tests {
                 .map(|text| evaluate(text, &context))
                 .collect()
         };
+        assert_eq!(found("prepare", "/env/EXPECTED"), ["pushed"]);
         assert_eq!(found("check", "/with/ref"), ["tested"]);
         assert_eq!(found("merge", "/with/ref"), Vec::<Value>::new());
         assert_eq!(found("merge", "/env/SHA"), ["tested"]);
         assert_eq!(found("merge", "/env/MAIN"), ["base"]);
         assert_eq!(found("merge", "/env/RESULT"), ["failure"]);
+        let round = ci_workflow::workflow_call(ROUND).expect("the inputs and outputs");
+        assert_eq!(
+            evaluate(
+                text_at(&round, "/outputs/sha/value"),
+                &[("jobs.prepare.outputs.sha", "tested")]
+            ),
+            "tested"
+        );
+        let publish = ci_workflow::job(PUBLISH, "merge").expect("merge job");
+        assert_eq!(
+            evaluate(
+                text_at(&publish, "/with/sha"),
+                &[("matrix.update.sha", "pushed")]
+            ),
+            "pushed"
+        );
+    }
+
+    #[test]
+    fn a_branch_of_an_update_gets_the_whole_check_with_a_token_that_only_reads() {
+        let document = ci_workflow::document(".github/workflows/ci.yml").expect("ci.yml parses");
+        let jobs = ci_workflow::jobs_of(&document);
+        let started = |action: &str, head: &str, reference: &str| -> Vec<(&str, u8)> {
+            let context = [
+                ("github.event.action", action),
+                ("github.head_ref", head),
+                ("github.ref_name", reference),
+            ];
+            jobs.iter()
+                .filter(|&&(_, job)| truthy(&evaluate(text_at(job, "/if"), &context)))
+                .map(|&(name, job)| {
+                    let grants = granted(&document, job).as_object().expect("permissions");
+                    (name, grants.values().map(level).max().unwrap_or_default())
+                })
+                .collect()
+        };
+        for branch in ["dx-update/tool", "locks/refresh"] {
+            for (head, reference) in [(branch, "7/merge"), ("", branch)] {
+                assert_eq!(
+                    started("synchronize", head, reference),
+                    [("check-update", 1)],
+                    "{branch}"
+                );
+            }
+            assert_eq!(started("closed", branch, "7/merge"), []);
+        }
+        for (head, reference) in [("fix", "7/merge"), ("", "main"), ("", "locks/other")] {
+            assert_eq!(started("", head, reference), [("check", 2)], "{reference}");
+        }
+        assert_eq!(started("closed", "fix", "7/merge"), []);
+        let shared = |name: &str| -> Value {
+            let mut job = ci_workflow::job(".github/workflows/ci.yml", name).expect("a job");
+            let fields = job.as_object_mut().expect("a mapping");
+            for own in ["if", "permissions"] {
+                drop(fields.remove(own).expect("a field of its own"));
+            }
+            job
+        };
+        assert_eq!(shared("check-update"), shared("check"));
     }
 
     #[test]
@@ -302,7 +365,7 @@ mod tests {
         for path in [
             ".github/workflows/dx-update.yml",
             ".github/workflows/lock-refresh.yml",
-            ".github/workflows/publish-updates.yml",
+            PUBLISH,
             TESTED_MERGE,
             ROUND,
         ] {
@@ -373,6 +436,15 @@ mod tests {
         let mut done = None;
         let mut seen = 0;
         while let [(name, round)] = next(done)[..] {
+            let pushed = done.map_or_else(
+                || "inputs.sha".to_owned(),
+                |before| format!("needs.{before}.outputs.sha"),
+            );
+            assert_eq!(
+                evaluate(text_at(round, "/with/sha"), &[(&pushed, "pushed")]),
+                "pushed",
+                "{name}"
+            );
             if let Some(before) = done {
                 let output = format!("needs.{before}.outputs.main_moved");
                 let runs = |moved| evaluate(text_at(round, "/if"), &[(&output, moved)]);
@@ -451,6 +523,14 @@ mod tests {
                 }
                 assert!(self.eat(")"), "unclosed format");
                 return Value::String(text);
+            }
+            if token == "startsWith" {
+                assert!(self.eat("("), "startsWith without arguments");
+                let text = string_of(&self.or()).to_lowercase();
+                assert!(self.eat(","), "startsWith with one argument");
+                let start = string_of(&self.or()).to_lowercase();
+                assert!(self.eat(")"), "unclosed startsWith");
+                return Value::Bool(text.starts_with(&start));
             }
             if token == "(" || token == "fromJSON" {
                 assert!(token == "(" || self.eat("("), "fromJSON without arguments");
@@ -588,6 +668,14 @@ mod tests {
             (
                 "${{ format('{0}-{1}', matrix.platform, 'e') }}",
                 "linux_x86_64-e",
+            ),
+            (
+                "${{ startsWith(matrix.platform, 'LINUX_') && 'f' || 'g' }}",
+                "f",
+            ),
+            (
+                "${{ startsWith(matrix.platform, 'x86_64') && 'f' || 'g' }}",
+                "g",
             ),
         ] {
             assert_eq!(evaluate(expression, &context), wanted, "{expression}");

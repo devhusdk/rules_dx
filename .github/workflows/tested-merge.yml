@@ -7,6 +7,10 @@ on:
         description: "Pull request to test together with main and merge."
         type: number
         required: true
+      sha:
+        description: "The commit that CI pushed as the head of the pull request. Any other head is not tested."
+        type: string
+        required: true
     secrets:
       BUILDBUDDY_API_KEY:
         required: false
@@ -30,6 +34,7 @@ jobs:
     uses: ./.github/workflows/tested-merge-round.yml
     with:
       number: ${{ inputs.number }}
+      sha: ${{ inputs.sha }}
       last: false
     secrets:
       BUILDBUDDY_API_KEY: ${{ secrets.BUILDBUDDY_API_KEY }}
@@ -44,6 +49,7 @@ jobs:
     uses: ./.github/workflows/tested-merge-round.yml
     with:
       number: ${{ inputs.number }}
+      sha: ${{ needs.first.outputs.sha }}
       last: false
     secrets:
       BUILDBUDDY_API_KEY: ${{ secrets.BUILDBUDDY_API_KEY }}
@@ -58,6 +64,7 @@ jobs:
     uses: ./.github/workflows/tested-merge-round.yml
     with:
       number: ${{ inputs.number }}
+      sha: ${{ needs.second.outputs.sha }}
       last: true
     secrets:
       BUILDBUDDY_API_KEY: ${{ secrets.BUILDBUDDY_API_KEY }}

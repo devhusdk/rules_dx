@@ -319,6 +319,7 @@ mod tests {
             building,
             [
                 ".github/workflows/ci.yml check",
+                ".github/workflows/ci.yml check-update",
                 ".github/workflows/dx-update.yml build",
                 ".github/workflows/evidence.yml evidence",
                 ".github/workflows/lock-refresh.yml build",

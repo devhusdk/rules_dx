@@ -27,6 +27,15 @@ change() {
   mv "${github}/changed" "${github}/$1.json"
 }
 
+push_late() {
+  local branch sha
+  if [[ -e ${github}/late-$1 ]]; then
+    read -r branch sha < "${github}/late-$1"
+    rm "${github}/late-$1"
+    git -C "${origin}" update-ref "refs/heads/${branch}" "${sha}"
+  fi
+}
+
 while (($# > 0)); do
   case "$1" in
     --jq | --head | --base | --comment | --body | --match-head-commit)
@@ -74,6 +83,7 @@ case "${words[*]}" in
     change "${target}" '.comments += [env.TEXT]' "${given[body]}"
     ;;
   "pr merge "*)
+    push_late merge
     branch="$(jq -r .headRefName "${github}/${target}.json")"
     head="$(git -C "${origin}" rev-parse "refs/heads/${branch}")"
     if [[ ${given[match-head-commit]-${head}} != "${head}" ]]; then
@@ -90,13 +100,14 @@ case "${words[*]}" in
     jq -nr --arg sha "${sha}" "{sha: \$sha} | ${filter}"
     ;;
   "api repos/owner/repo/merges")
+    push_late merges
     branch="refs/heads/${given[base]}"
     if git -C "${origin}" merge-base --is-ancestor "${given[head]}" "${branch}"; then exit 0; fi
     message="${given[commit_message]}"
     parents=(-p "${branch}" -p "${given[head]}")
     sha="$(join "${branch}" "${given[head]}")"
     git -C "${origin}" update-ref "${branch}" "${sha}"
-    jq -nr --arg sha "${sha}" "{sha: \$sha} | ${filter}"
+    git -C "${origin}" log -1 --format='%H %P' "${sha}" | jq -Rr "split(\" \") | {sha: .[0], parents: .[1:] | map({sha: .})} | ${filter}"
     ;;
   "api repos/owner/repo/pulls")
     number=1

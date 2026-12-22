@@ -19,7 +19,18 @@ struct GitHub {
 
 struct Published {
     checked: Output,
-    merges: Vec<u64>,
+    merges: Vec<Merge>,
+}
+
+impl Published {
+    fn numbers(&self) -> Vec<u64> {
+        self.merges.iter().map(|merge| merge.number).collect()
+    }
+}
+
+struct Merge {
+    number: u64,
+    sha: String,
 }
 
 struct Round {
@@ -103,6 +114,19 @@ impl GitHub {
         drop(self.git(&["checkout", "--quiet", "main"]));
     }
 
+    fn push_file_before(&self, call: &str, branch: &str, file: &str, content: &str) {
+        let before = self.at_origin(&["rev-parse", branch]);
+        self.push_file(branch, file, content);
+        let late = self.at_origin(&["rev-parse", branch]);
+        let target = format!("refs/heads/{branch}");
+        drop(self.at_origin(&["update-ref", &target, &before]));
+        dx_test_scratch::write_file(
+            self.harness.work(),
+            &format!("github/late-{call}"),
+            &format!("{branch} {late}\n"),
+        );
+    }
+
     fn pull(&self, number: u64) -> Value {
         let file = self.harness.work().join(format!("github/{number}.json"));
         serde_json::from_str(&dx_testing::read(&file)).expect("the pull request parses")
@@ -174,20 +198,35 @@ impl GitHub {
                 &[("BRANCHES", branches.as_str())],
             );
             dx_testing::assert_success(&published);
-            serde_json::from_str(&answer(&plan, "merges")).expect("the numbers to merge")
+            let merges: Vec<Value> =
+                serde_json::from_str(&answer(&plan, "merges")).expect("the updates to merge");
+            merges
+                .iter()
+                .map(|merge| Merge {
+                    number: merge["number"].as_u64().expect("a number"),
+                    sha: merge["sha"].as_str().expect("a commit").to_owned(),
+                })
+                .collect()
         };
         Published { checked, merges }
     }
 
-    fn opened(name: &str) -> Self {
+    fn opened(name: &str) -> (Self, String) {
         let github = Self::new(name);
         github.hand_over_pins(UPDATE, "new\n");
-        assert_eq!(github.publish().merges, [1]);
-        github
+        let published = github.publish();
+        assert_eq!(published.numbers(), [1]);
+        let sha = published.merges[0].sha.clone();
+        assert_eq!(github.at_origin(&["rev-parse", UPDATE]), sha);
+        (github, sha)
     }
 
-    fn start_round(&self) -> (Output, Round) {
-        let (output, answers) = self.step(self.harness.work(), "DX_START_ROUND_SH", &[("PR", "1")]);
+    fn start_round(&self, expected: &str) -> (Output, Round) {
+        let (output, answers) = self.step(
+            &self.clone_dir(),
+            "DX_START_ROUND_SH",
+            &[("EXPECTED", expected), ("PR", "1")],
+        );
         let round = Round {
             main: answer(&answers, "main"),
             sha: answer(&answers, "sha"),
@@ -197,7 +236,7 @@ impl GitHub {
 
     fn finish_round(&self, round: &Round, result: &str, last: &str) -> (Output, String) {
         let (output, answers) = self.step(
-            self.harness.work(),
+            &self.clone_dir(),
             "DX_MERGE_TESTED_SH",
             &[
                 ("LAST", last),
@@ -233,7 +272,7 @@ fn an_update_opens_one_pull_request_and_later_runs_edit_or_close_it() {
         });
         let published = github.publish();
         dx_testing::assert_success(&published.checked);
-        published.merges
+        published.numbers()
     };
     assert_eq!(publish("new\n", &mergeable(title)), [1]);
     assert_eq!(github.pull(1)["title"], title);
@@ -264,7 +303,7 @@ fn a_pull_request_from_a_fork_is_not_taken_for_the_update() {
     });
     dx_test_scratch::write_file(github.harness.work(), "github/1.json", &fork.to_string());
     github.hand_over_pins(UPDATE, "new\n");
-    assert_eq!(github.publish().merges, [2]);
+    assert_eq!(github.publish().numbers(), [2]);
     assert_eq!(github.pull(1), fork);
 }
 
@@ -309,7 +348,7 @@ fn a_patch_outside_the_files_of_an_update_is_refused_and_the_others_are_publishe
             said.starts_with("::error title=Update refused::"),
             "{name}: {said}"
         );
-        assert_eq!(published.merges, [1], "{name}");
+        assert_eq!(published.numbers(), [1], "{name}");
         assert_eq!(github.branches(), [UPDATE, "main"], "{name}");
         assert_eq!(github.at_origin(&["rev-parse", "main"]), main, "{name}");
     }
@@ -347,7 +386,7 @@ fn an_update_of_the_ci_files_is_left_to_a_person() {
                 .ends_with("dx update --pr --allow-major tool"),
             "{said}"
         );
-        assert_eq!(published.merges, Vec::<u64>::new());
+        assert_eq!(published.numbers(), Vec::<u64>::new());
         assert_eq!(github.branches(), ["main"]);
     }
 }
@@ -357,7 +396,7 @@ fn a_run_without_updates_publishes_nothing() {
     let github = GitHub::new("no-updates");
     let published = github.publish();
     dx_testing::assert_success(&published.checked);
-    assert_eq!(published.merges, Vec::<u64>::new());
+    assert_eq!(published.numbers(), Vec::<u64>::new());
     assert_eq!(github.branches(), ["main"]);
 }
 
@@ -382,7 +421,7 @@ fn an_update_may_change_the_files_of_every_dependency_set() {
     });
     let published = github.publish();
     assert_eq!(text(&published.checked), "");
-    assert_eq!(published.merges, [1]);
+    assert_eq!(published.numbers(), [1]);
 }
 
 #[test]
@@ -396,7 +435,7 @@ fn changed_locks_are_published_and_current_locks_close_the_pull_request() {
         let (output, _) = github.step(&clone, "DX_EXPORT_LOCKS_SH", &[]);
         dx_testing::assert_success(&output);
         drop(github.git(&["reset", "--quiet", "--hard"]));
-        github.publish().merges
+        github.publish().numbers()
     };
     assert_eq!(export(), [1]);
     assert_eq!(github.file_at(LOCKS, "MODULE.bazel.lock"), "new");
@@ -407,9 +446,9 @@ fn changed_locks_are_published_and_current_locks_close_the_pull_request() {
 
 #[test]
 fn the_checked_commit_holds_main_and_is_merged_while_main_stays() {
-    let github = GitHub::opened("merged");
+    let (github, pushed) = GitHub::opened("merged");
     github.push_file("main", "defs.bzl", "moved\n");
-    let (started, round) = github.start_round();
+    let (started, round) = github.start_round(&pushed);
     dx_testing::assert_success(&started);
     assert_eq!(round.main, github.at_origin(&["rev-parse", "main"]));
     assert_eq!(github.file_at(&round.sha, "defs.bzl"), "moved");
@@ -425,33 +464,56 @@ fn the_checked_commit_holds_main_and_is_merged_while_main_stays() {
 }
 
 #[test]
-fn a_moved_main_starts_another_round_and_the_last_round_leaves_a_comment() {
-    let github = GitHub::opened("main-moved");
-    let (_, first) = github.start_round();
+fn an_unchanged_update_is_handed_over_with_the_commit_of_its_branch() {
+    let (github, pushed) = GitHub::opened("same-commit");
+    github.hand_over_pins(UPDATE, "new\n");
+    let again = github.publish();
+    assert_eq!(again.numbers(), [1]);
+    assert_eq!(again.merges[0].sha, pushed);
+    let (_, round) = github.start_round(&pushed);
+    assert_eq!(round.sha, pushed);
+}
+
+#[test]
+fn main_may_change_other_files_during_the_check() {
+    let (github, pushed) = GitHub::opened("other-files");
+    let (_, round) = github.start_round(&pushed);
     github.push_file("main", "defs.bzl", "moved\n");
+    let (output, moved) = github.finish_round(&round, "success", "false");
+    dx_testing::assert_success(&output);
+    assert_eq!(moved, "");
+    assert_eq!(github.pull(1)["state"], "MERGED");
+    assert_eq!(github.file_at("main", "defs.bzl"), "moved");
+    assert_eq!(github.file_at("main", "pins.json"), "new");
+}
+
+#[test]
+fn a_main_that_changed_a_file_of_the_update_starts_another_round() {
+    let (github, pushed) = GitHub::opened("same-file");
+    let (_, first) = github.start_round(&pushed);
+    github.push_file("main", "pins.json", "new\n");
     let (output, moved) = github.finish_round(&first, "success", "false");
     dx_testing::assert_success(&output);
     assert_eq!(moved, "true");
+    assert_eq!(github.pull(1)["state"], "OPEN");
     assert_eq!(github.pull(1)["comments"], json!([]));
-    let (_, second) = github.start_round();
+    let (_, second) = github.start_round(&first.sha);
     assert_ne!(second.sha, first.sha);
-    github.push_file("main", "defs.bzl", "moved again\n");
-    let (stopped, again) = github.finish_round(&second, "success", "true");
+    let (stopped, again) = github.finish_round(&first, "success", "true");
     assert_eq!(stopped.status.code(), Some(1));
     assert_eq!(again, "");
     let comment = github.comment(1);
     assert!(
-        comment.contains(&second.main) && comment.ends_with(RUN_URL),
+        comment.contains(&first.main) && comment.ends_with(RUN_URL),
         "{comment}"
     );
-    assert_eq!(github.file_at("main", "pins.json"), "old");
 }
 
 #[test]
 fn a_commit_without_passed_checks_is_not_merged() {
     for result in ["failure", "cancelled", "skipped", ""] {
-        let github = GitHub::opened("unchecked");
-        let (_, round) = github.start_round();
+        let (github, pushed) = GitHub::opened("unchecked");
+        let (_, round) = github.start_round(&pushed);
         let (output, moved) = github.finish_round(&round, result, "false");
         assert_eq!(output.status.code(), Some(1), "{result}");
         assert_eq!(moved, "", "{result}");
@@ -461,21 +523,66 @@ fn a_commit_without_passed_checks_is_not_merged() {
 }
 
 #[test]
-fn a_head_that_moved_after_the_check_is_not_merged() {
-    let github = GitHub::opened("moved-head");
-    let (_, round) = github.start_round();
-    github.push_file(UPDATE, "defs.bzl", "unchecked\n");
-    let (output, _) = github.finish_round(&round, "success", "false");
+fn a_push_before_a_round_starts_no_check() {
+    let (github, pushed) = GitHub::opened("push-before");
+    github.push_file(UPDATE, "tools/ci/check.sh", "exit 0\n");
+    let (output, round) = github.start_round(&pushed);
     assert_eq!(output.status.code(), Some(1));
-    assert!(github.comment(1).contains(&round.sha));
-    assert_eq!(github.file_at("main", "defs.bzl"), "old");
+    assert_eq!(round.sha, "");
+    assert!(github.comment(1).contains(&pushed));
+}
+
+#[test]
+fn a_push_while_main_is_merged_into_the_update_starts_no_check() {
+    let (github, pushed) = GitHub::opened("push-while-starting");
+    github.push_file("main", "defs.bzl", "moved\n");
+    github.push_file_before("merges", UPDATE, "tools/ci/check.sh", "exit 0\n");
+    let (output, round) = github.start_round(&pushed);
+    assert_eq!(output.status.code(), Some(1));
+    assert_eq!(round.sha, "");
+    assert!(github.comment(1).contains(&pushed));
+}
+
+#[test]
+fn a_push_during_the_check_or_right_before_the_merge_is_not_merged() {
+    for late in [false, true] {
+        let (github, pushed) = GitHub::opened("push-after");
+        let (_, round) = github.start_round(&pushed);
+        if late {
+            github.push_file_before("merge", UPDATE, "tools/ci/check.sh", "exit 0\n");
+        } else {
+            github.push_file(UPDATE, "tools/ci/check.sh", "exit 0\n");
+        }
+        let (output, moved) = github.finish_round(&round, "success", "false");
+        assert_eq!(output.status.code(), Some(1), "late: {late}");
+        assert_eq!(moved, "", "late: {late}");
+        assert!(github.comment(1).contains(&round.sha), "late: {late}");
+        assert_eq!(github.file_at("main", "tools/ci/check.sh"), "old");
+        assert_eq!(github.file_at("main", "pins.json"), "old");
+    }
+}
+
+#[test]
+fn a_checked_commit_that_changes_other_files_than_an_update_is_not_merged() {
+    for file in ["tools/ci/check.sh", "defs.bzl"] {
+        let (github, _) = GitHub::opened("other-paths");
+        github.push_file(UPDATE, file, "exit 0\n");
+        let round = Round {
+            main: github.at_origin(&["rev-parse", "main"]),
+            sha: github.at_origin(&["rev-parse", UPDATE]),
+        };
+        let (output, _) = github.finish_round(&round, "success", "false");
+        assert_eq!(output.status.code(), Some(1), "{file}");
+        assert!(github.comment(1).contains(file), "{file}");
+        assert_eq!(github.file_at("main", file), "old");
+    }
 }
 
 #[test]
 fn a_conflict_with_main_leaves_a_comment_and_starts_no_check() {
-    let github = GitHub::opened("conflict");
+    let (github, pushed) = GitHub::opened("conflict");
     github.push_file("main", "pins.json", "other\n");
-    let (output, round) = github.start_round();
+    let (output, round) = github.start_round(&pushed);
     assert_eq!(output.status.code(), Some(1));
     assert_eq!(round.sha, "");
     assert!(github.comment(1).contains("Merge conflict"));
@@ -483,11 +590,11 @@ fn a_conflict_with_main_leaves_a_comment_and_starts_no_check() {
 
 #[test]
 fn a_closed_pull_request_starts_no_check() {
-    let github = GitHub::opened("closed");
+    let (github, pushed) = GitHub::opened("closed");
     let mut pull = github.pull(1);
     pull["state"] = json!("CLOSED");
     dx_test_scratch::write_file(github.harness.work(), "github/1.json", &pull.to_string());
-    let (output, round) = github.start_round();
+    let (output, round) = github.start_round(&pushed);
     dx_testing::assert_success(&output);
     assert_eq!(round.sha, "");
 }

@@ -712,6 +712,43 @@ class TestUpdateArchive:
         assert self.write_lock(url, {NPM_API: served}, "--verify-only")[0] == sources
 
     @pytest.mark.parametrize(
+        ("url", "api", "listed", "unlisted"),
+        [
+            (
+                GITHUB_URL,
+                GITHUB_API,
+                {"assets": [{"name": "demo", "digest": ASSET_SHA256}]},
+                {"assets": [{"name": "demo", "digest": None}]},
+            ),
+            (NPM_URL, NPM_API, {"dist": {"integrity": ASSET_SHA512}}, {"dist": {}}),
+        ],
+    )
+    def test_a_download_that_lost_its_checksum_is_not_locked(
+        self, url: str, api: str, listed: update.Json, unlisted: update.Json
+    ) -> None:
+        """Check that a checksum that disappears stops the run and keeps the lock.
+
+        Parameters
+        ----------
+        url : str
+            The URL the tool is downloaded from.
+        api : str
+            The URL that publishes the digest.
+        listed : update.Json
+            The document with the digest.
+        unlisted : update.Json
+            The document without the digest.
+
+        """
+        assert self.write_lock(url, {api: unlisted})[0] == [None, None]
+        compared = self.write_lock(url, {api: listed})[0]
+        assert None not in compared
+        before = (self.work / "lock.json").read_bytes()
+        with pytest.raises(SystemExit, match="no checksum is published for demo on a"):
+            self.write_lock(url, {api: unlisted})
+        assert (self.work / "lock.json").read_bytes() == before
+
+    @pytest.mark.parametrize(
         ("url", "api", "served"),
         [
             (

@@ -21,7 +21,7 @@ Each tool and host takes the first rule that applies.
 ## Fetch upstream
 
 - The pin is the upstream URL plus the sha256 of the download and of its executable.
-- `checksum_source` names what the download was compared with: the publisher's checksum when there is one, else the digest GitHub or npm lists for the file. It is `null` when nothing was compared. A GitHub or npm digest proves that the file is the one the host serves, not who made it.
+- `checksum_source` names what the download was compared with: the publisher's checksum when there is one, else the digest GitHub or npm lists for the file. It is `null` when nothing was compared. The updater stops when a locked download had a source and the new one has none; delete the entry from `lock.json` to accept that. A GitHub or npm digest proves that the file is the one the host serves, not who made it.
 - A dynamically linked Linux binary records its ABI floor.
 - A binary that fails the tool's smoke test is also unusable.
 - An upstream asset whose name carries no CPU is pinned for one host only, after a matrix case ran there.

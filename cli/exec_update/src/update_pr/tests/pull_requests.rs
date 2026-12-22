@@ -693,6 +693,112 @@ fn an_update_that_fails_is_left_out_and_the_others_are_published() {
 }
 
 #[test]
+fn an_update_that_fails_the_check_is_left_out_and_the_others_are_published() {
+    let names = ["a", "b", "c", "d", "e"];
+    let items: Vec<Item> = names
+        .iter()
+        .map(|name| {
+            let mut item = bazel_items().remove(0);
+            (*name).clone_into(&mut item.candidate.package);
+            item
+        })
+        .collect();
+    let change = |name: &str| format!("bazel:{name} 0.1.0 -> 0.2.0");
+    let lock = Ecosystem::Cargo.lockfile();
+    for (failing, unapplied, base_fails) in [
+        (&["c"][..], &[][..], false),
+        (&["a", "e"], &[], false),
+        (&["b"], &["d"], false),
+        (&names, &[], false),
+        (&["c"], &[], true),
+    ] {
+        let fx = fixture("[]");
+        let work = &fx.work;
+        let mut checks = 0_usize;
+        let mut step = |words: &[String]| {
+            let read = || fs::read_to_string(work.join(lock)).expect("read");
+            if words == ["check"] {
+                checks += 1;
+                let text = read();
+                let broken = text.lines().skip(1).any(|row| failing.contains(&row));
+                assert_eq!(broken, failing.iter().any(|name| work.join(name).exists()));
+                return if broken || base_fails {
+                    Err(DxError::failure("broken"))
+                } else {
+                    Ok(())
+                };
+            }
+            let name = words[1].strip_prefix("bazel:").expect("a package");
+            if unapplied.contains(&name) {
+                return Err(DxError::failure("half done"));
+            }
+            fs::write(work.join(lock), format!("{}{name}\n", read())).expect("write");
+            fs::write(work.join(name), "").expect("write");
+            Ok(())
+        };
+        let outcomes = publish(
+            work,
+            &fx.tools,
+            &plan(&items, &[]),
+            &Scope::new(vec!["bazel".into()]),
+            &rules(),
+            &[],
+            &mut step,
+        )
+        .expect("publish");
+        let mut errors: Vec<String> = outcomes
+            .iter()
+            .filter_map(|outcome| Some(outcome.result.as_ref().err()?.message().to_owned()))
+            .collect();
+        errors.sort();
+        if base_fails {
+            assert_eq!(errors, ["the check fails without the updates: broken"]);
+            assert_eq!(checks, 2);
+            assert!(fx.created().is_empty(), "{:?}", fx.calls());
+            continue;
+        }
+        let mut expected: Vec<String> = failing
+            .iter()
+            .map(|name| format!("{} failed the check: broken", change(name)))
+            .collect();
+        expected.extend(
+            unapplied
+                .iter()
+                .map(|name| format!("{} was not applied: half done", change(name))),
+        );
+        expected.sort();
+        assert_eq!(errors, expected);
+        let kept: Vec<&str> = names
+            .into_iter()
+            .filter(|name| !failing.contains(name) && !unapplied.contains(name))
+            .collect();
+        if kept.is_empty() {
+            assert!(fx.created().is_empty(), "{:?}", fx.calls());
+            continue;
+        }
+        let git = |args: &[&str]| dx_test_git::git_ok(&fx.origin, &fx.origin, args);
+        let files = git(&["ls-tree", "--name-only", "dx-update/bazel"]);
+        let added: Vec<&str> = files.lines().filter(|&file| file != lock).collect();
+        assert_eq!(added, kept);
+        let locked = git(&["show", &format!("dx-update/bazel:{lock}")]);
+        assert_eq!(locked.lines().skip(1).collect::<Vec<_>>(), kept);
+        let body = fx
+            .calls()
+            .into_iter()
+            .find_map(|call| match call {
+                ForgeCall::Create { body, .. } => Some(body),
+                _ => None,
+            })
+            .expect("a pull request");
+        let (listed, dropped) = body.split_once("\nLeft out").expect("a left out list");
+        for name in names {
+            assert_eq!(listed.contains(&change(name)), kept.contains(&name));
+            assert_eq!(dropped.contains(&change(name)), !kept.contains(&name));
+        }
+    }
+}
+
+#[test]
 fn an_unchanged_pull_request_still_names_what_is_left_out() {
     let fx = fixture(r#"[{"number":7,"headRefName":"dx-update/bazel"}]"#);
     let items = bazel_items();
@@ -797,7 +903,7 @@ fn a_tool_that_needs_a_newer_other_tool_is_published_after_it_without_help() {
 }
 
 #[test]
-fn a_pin_nothing_was_compared_with_is_named_and_merged_with_the_others() {
+fn a_pin_with_another_checksum_source_or_none_is_named_and_merged_with_the_others() {
     let quality = |tool: &str| format!("{}#{tool}", pins::QUALITY_FILE);
     let lua = "lua/pins.json".to_owned();
     let items: Vec<Item> = [
@@ -843,10 +949,30 @@ fn a_pin_nothing_was_compared_with_is_named_and_merged_with_the_others() {
         other => no_network(other),
     }
     };
+    let changed = format!(
+        "source than before:\n\n- pins:{} 1.0.0 -> 2.0.0: linux_x86_64 (sums -> file)\n",
+        quality("ruff")
+    );
     for (tools, lines) in [(items.as_slice(), named.as_slice()), (&items[1..2], &[])] {
         let fx = fixture("[]");
         let lock = fx.work.join(pins::QUALITY_LOCK);
         let lua_pins = fx.work.join(&lua);
+        fs::create_dir_all(lock.parent().expect("parent")).expect("mkdir");
+        fs::write(
+            &lock,
+            r#"{
+                "lychee": {
+                    "linux_x86_64": {"checksum_source": "file"},
+                    "windows_x86_64": {"checksum_source": null}
+                },
+                "ruff": {"linux_x86_64": {"checksum_source": "sums"}},
+                "taplo": {"linux_x86_64": {"checksum_source": null}}
+            }"#,
+        )
+        .expect("write");
+        for args in [&["add", "-A"][..], &["commit", "-q", "-m", "lock"]] {
+            drop(dx_test_git::git_ok(&fx.work, &fx.work, args));
+        }
         let mut step = |_: &[String]| {
             for file in [&lock, &lua_pins] {
                 fs::create_dir_all(file.parent().expect("parent")).expect("mkdir");
@@ -913,6 +1039,7 @@ fn a_pin_nothing_was_compared_with_is_named_and_merged_with_the_others() {
         }
         assert_eq!(text.contains("compared with nothing"), !lines.is_empty());
         assert!(text.ends_with(&lines.concat()), "{text}");
+        assert!(text.contains(&changed), "{text}");
     }
 }
 

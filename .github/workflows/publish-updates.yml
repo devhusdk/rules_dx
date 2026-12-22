@@ -65,12 +65,13 @@ jobs:
       fail-fast: false
       max-parallel: 1
       matrix:
-        number: ${{ fromJSON(needs.publish.outputs.merges) }}
+        update: ${{ fromJSON(needs.publish.outputs.merges) }}
     permissions:
       contents: read
     uses: ./.github/workflows/tested-merge.yml
     with:
-      number: ${{ matrix.number }}
+      number: ${{ matrix.update.number }}
+      sha: ${{ matrix.update.sha }}
     secrets:
       BUILDBUDDY_API_KEY: ${{ secrets.BUILDBUDDY_API_KEY }}
       DX_UPDATE_APP_ID: ${{ secrets.DX_UPDATE_APP_ID }}

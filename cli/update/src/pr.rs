@@ -140,7 +140,24 @@ pub fn left_out<'input>(failed: impl IntoIterator<Item = &'input Candidate>) -> 
     if lines.is_empty() {
         return lines;
     }
-    format!("\nLeft out, because applying them failed; the output of the run says why:\n\n{lines}")
+    format!("\nLeft out, because applying or checking them failed; the output of the run says why:\n\n{lines}")
+}
+
+#[inline]
+pub fn changed_sources(
+    plan: &GroupPlan,
+    workspace: &Path,
+    before: &dyn Fn(&str) -> Result<String, DxError>,
+) -> Result<String, DxError> {
+    let lines = pin_lines(plan, |package| {
+        pins::changed_sources(workspace, package, before)
+    })?;
+    if lines.is_empty() {
+        return Ok(lines);
+    }
+    Ok(format!(
+        "\nThe checksums of these downloads come from another source than before:\n\n{lines}"
+    ))
 }
 
 #[inline]
@@ -149,23 +166,31 @@ pub fn uncompared(
     workspace: &Path,
     fetch: &dyn Fetch,
 ) -> Result<String, DxError> {
-    let mut lines = String::new();
-    for item in &plan.items {
-        let cand = &item.candidate;
-        if cand.set != pins::SET {
-            continue;
-        }
-        let downloads = pins::uncompared(workspace, &cand.package, fetch)?;
-        if !downloads.is_empty() {
-            writeln!(lines, "- {}: {}", change(cand), downloads.join(", ")).unwrap_or_default();
-        }
-    }
+    let lines = pin_lines(plan, |package| pins::uncompared(workspace, package, fetch))?;
     if lines.is_empty() {
         return Ok(lines);
     }
     Ok(format!(
         "\nNo checksum or digest is published for these downloads, so their sha256 was taken from the downloaded file and compared with nothing:\n\n{lines}"
     ))
+}
+
+fn pin_lines(
+    plan: &GroupPlan,
+    downloads: impl Fn(&str) -> Result<Vec<String>, DxError>,
+) -> Result<String, DxError> {
+    let mut lines = String::new();
+    for item in &plan.items {
+        let cand = &item.candidate;
+        if cand.set != pins::SET {
+            continue;
+        }
+        let found = downloads(&cand.package)?;
+        if !found.is_empty() {
+            writeln!(lines, "- {}: {}", change(cand), found.join(", ")).unwrap_or_default();
+        }
+    }
+    Ok(lines)
 }
 
 #[must_use]

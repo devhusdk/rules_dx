@@ -26,6 +26,7 @@ use dx_update::pr::Item;
 use dx_update::pr::Scope;
 use dx_update::pr::body;
 use dx_update::pr::change;
+use dx_update::pr::changed_sources;
 use dx_update::pr::leave_out;
 use dx_update::pr::left_out;
 use dx_update::pr::lock_numstat;
@@ -166,13 +167,13 @@ fn shows(pr: &OpenPr, title: &str, text: &str) -> bool {
 fn apply_each(
     root: &Path,
     git: &Git<'_>,
-    group: &GroupPlan,
+    planned: &[Item],
     patches: &PatchDrops,
     step: &mut Step<'_>,
     failed: &mut Failed,
-) -> Result<GroupPlan, DxError> {
+) -> Result<Vec<Item>, DxError> {
     let mut items: Vec<Item> = Vec::new();
-    for item in &group.items {
+    for item in planned {
         let ch = &item.candidate;
         let applied = patches.drop_fixed(root, ch).and_then(|()| {
             step(&[
@@ -183,8 +184,7 @@ fn apply_each(
             ])
         });
         if let Err(error) = applied {
-            let reason = format!("{} was not applied: {}", change(ch), error.message());
-            failed.push((ch.clone(), DxError::new(error.kind(), reason)));
+            failed.push(failure(item, "was not applied", &error));
             let _restored = git(&["checkout", "--", "."])?;
             let _cleaned = git(&["clean", "-fd"])?;
         } else {
@@ -193,15 +193,13 @@ fn apply_each(
         }
     }
     let _unstaged = git(&["reset", "--quiet"])?;
-    if items.is_empty()
-        && let Some((_, error)) = failed.pop()
-    {
-        return Err(error);
-    }
-    Ok(GroupPlan {
-        items,
-        ..group.clone()
-    })
+    Ok(items)
+}
+
+fn failure(item: &Item, what: &str, error: &DxError) -> (Candidate, DxError) {
+    let candidate = item.candidate.clone();
+    let reason = format!("{} {what}: {}", change(&candidate), error.message());
+    (candidate, DxError::new(error.kind(), reason))
 }
 
 pub(super) fn apply_updates(
@@ -212,10 +210,57 @@ pub(super) fn apply_updates(
     step: &mut Step<'_>,
     failed: &mut Failed,
 ) -> Result<GroupPlan, DxError> {
-    let applied = apply_each(root, git, group, patches, step, failed)?;
+    let mut kept: Vec<Item> = Vec::new();
+    let mut parts = vec![group.items.clone()];
+    let mut base_passes = false;
+    while let Some(part) = parts.pop() {
+        let _staged = git(&["add", "-A"])?;
+        let before = git(&["write-tree"])?;
+        let applied = apply_each(root, git, &part, patches, step, failed)?;
+        if applied.is_empty() {
+            continue;
+        }
+        let Err(error) = finish(root, &applied, patches, step) else {
+            kept.extend(applied);
+            continue;
+        };
+        let _changed = git(&["add", "-A"])?;
+        let _restored = git(&["read-tree", "--reset", "-u", before.trim()])?;
+        if let [ref item] = *applied.as_slice() {
+            failed.push(failure(item, "failed the check", &error));
+            continue;
+        }
+        if !base_passes {
+            step(&["check".to_owned()]).map_err(|base| {
+                let reason = format!("the check fails without the updates: {}", base.message());
+                DxError::new(base.kind(), reason)
+            })?;
+            base_passes = true;
+        }
+        let (first, second) = applied.split_at(applied.len() / 2);
+        parts.extend([second.to_vec(), first.to_vec()]);
+    }
+    let _unstaged = git(&["reset", "--quiet"])?;
+    if kept.is_empty()
+        && let Some((_, error)) = failed.pop()
+    {
+        return Err(error);
+    }
+    Ok(GroupPlan {
+        items: kept,
+        ..group.clone()
+    })
+}
+
+fn finish(
+    root: &Path,
+    items: &[Item],
+    patches: &PatchDrops,
+    step: &mut Step<'_>,
+) -> Result<(), DxError> {
     let mut sets: Vec<&str> = Vec::new();
     let mut edits_module = false;
-    for item in &applied.items {
+    for item in items {
         let ch = &item.candidate;
         match builtin_registry(ch) {
             Some(registry) => {
@@ -231,15 +276,10 @@ pub(super) fn apply_updates(
     for set in sets {
         step(&["update".to_owned(), "--apply".to_owned(), set.to_owned()])?;
     }
-    if applied
-        .items
-        .iter()
-        .any(|item| patches.patched(&item.candidate))
-    {
+    if items.iter().any(|item| patches.patched(&item.candidate)) {
         step(&["run".to_owned(), patch_fix::GENERATED_TARGET.to_owned()])?;
     }
-    step(&["check".to_owned()])?;
-    Ok(applied)
+    step(&["check".to_owned()])
 }
 
 fn commit_all(git: &Git<'_>, group: &GroupPlan) -> Result<(), DxError> {
@@ -311,6 +351,8 @@ fn publish_one(
     let numstat = git(&["diff", "--numstat", sha, "HEAD"])?;
     let skipped = failed.iter().map(|(candidate, _)| candidate);
     let mut text = body(&group, &lock_numstat(&numstat, locks));
+    let before = |path: &str| git(&["show", &format!("{sha}:{path}")]);
+    text.push_str(&changed_sources(&group, root, &before)?);
     text.push_str(&uncompared(&group, root, rules.fetch)?);
     text.push_str(&left_out(skipped));
     if let Some(ref dir) = rules.export {

@@ -48,7 +48,7 @@ fn root_labels<'value>(value: &'value Value, out: &mut BTreeSet<&'value str>) {
                 root_labels(entry, out);
             }
         }
-        Value::Computed { .. } | Value::Ident(_) => {}
+        Value::Computed { .. } | Value::Ident(_) | Value::Int(_) => {}
     }
 }
 

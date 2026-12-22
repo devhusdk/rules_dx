@@ -3,8 +3,8 @@ use crate::archive::basename;
 use crate::config::GithubConfig;
 use crate::config::{stderr_line, stdout_line};
 use crate::run::{
-    DeployRun, OwnerGate, PUBLISH_CHILD_ENV_KEEP, exit_text, pages_redact, placeholder_refusal,
-    run_publish, scrubbed_command,
+    DeployRun, OwnerGate, PUBLISH_CHILD_ENV_KEEP, exit_text, pages_redact, run_publish,
+    scrubbed_command,
 };
 use base64::Engine as _;
 use base64::engine::general_purpose;
@@ -377,16 +377,10 @@ pub(crate) fn homebrew_tap_main(env: &Env, launch: &HomebrewLaunch<'_>, argv: &[
     };
     let formula = homebrew_render_formula(launch, &release.tag, &formula_assets);
     if OwnerGate::requested(|key: &str| env.or_empty(key)) {
-        if let Some(error) = placeholder_refusal("homebrew_tap_deploy", &release.tag) {
-            stderr_line(format_args!("{error}"));
+        let Some(secrets) =
+            HOMEBREW_TAP_GATE.live_secrets(|key: &str| env.or_empty(key), Some(&release.tag))
+        else {
             return 1;
-        }
-        let secrets = match HOMEBREW_TAP_GATE.authorize(|key: &str| env.or_empty(key)) {
-            Ok(secrets) => secrets,
-            Err(error) => {
-                stderr_line(format_args!("{error}"));
-                return 1;
-            }
         };
         let checked = run
             .outdir()

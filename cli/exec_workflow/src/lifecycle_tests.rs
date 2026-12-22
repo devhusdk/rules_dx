@@ -1,6 +1,6 @@
-use crate::exec::test_support::{
-    Harness, TestResultArgs, invocation, test_result_full_line, test_result_line,
-    write_bep_artifact,
+use crate::test_support::Harness;
+use dx_cli_testing::{
+    TestResultArgs, invocation, test_result_full_line, test_result_line, write_bep_artifact,
 };
 use dx_plan::args;
 use dx_plan::args::AGENT_QUIET_FLAGS;

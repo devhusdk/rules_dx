@@ -523,6 +523,7 @@ fn collect_set(acc: &mut Acc, cx: &Ctx<'_>) {
         name,
         prereleases,
         fetch,
+        ..
     } = *cx;
     match target.set.ecosystem {
         Ecosystem::Cargo => {
@@ -616,6 +617,7 @@ fn collect_bazel(acc: &mut Acc, cx: &Ctx<'_>) {
         name,
         prereleases,
         fetch,
+        ..
     } = *cx;
     let _unused9 = acc.registries.insert(name.to_owned(), Registry::Bcr);
     for manifest in &target.set.manifests {
@@ -646,6 +648,7 @@ fn collect_maven(acc: &mut Acc, cx: &Ctx<'_>) {
         name,
         prereleases,
         fetch,
+        ..
     } = *cx;
     let _unused10 = acc.registries.insert(name.to_owned(), Registry::Maven);
     let resolved: BTreeMap<String, String> =
@@ -706,6 +709,7 @@ fn collect_composer(acc: &mut Acc, cx: &Ctx<'_>) {
         name,
         prereleases,
         fetch,
+        ..
     } = *cx;
     let _unused11 = acc.registries.insert(name.to_owned(), Registry::Packagist);
     let texts = read_texts(workspace, name, &target.set.manifests, &mut acc.read_errors);
@@ -777,6 +781,7 @@ fn collect_swiftpm(acc: &mut Acc, cx: &Ctx<'_>) {
         name,
         prereleases,
         fetch,
+        ..
     } = *cx;
     let _unused13 = acc.registries.insert(name.to_owned(), Registry::SwiftUrl);
     let Some(lock_name) = hub_name(
@@ -840,6 +845,7 @@ fn collect_julia(acc: &mut Acc, cx: &Ctx<'_>) {
         name,
         prereleases,
         fetch,
+        ..
     } = *cx;
     let _unused15 = acc
         .registries
@@ -873,6 +879,7 @@ fn collect_dub(acc: &mut Acc, cx: &Ctx<'_>) {
         name,
         prereleases,
         fetch,
+        ..
     } = *cx;
     let _unused16 = acc.registries.insert(name.to_owned(), Registry::CodeDlang);
     let Some(lock_name) = hub_name(
@@ -910,6 +917,7 @@ fn collect_luarocks(acc: &mut Acc, cx: &Ctx<'_>) {
         name,
         prereleases,
         fetch,
+        ..
     } = *cx;
     let _unused17 = acc
         .registries
@@ -959,6 +967,7 @@ fn collect_pub_dev(acc: &mut Acc, cx: &Ctx<'_>) {
         name,
         prereleases,
         fetch,
+        ..
     } = *cx;
     let _unused18 = acc.registries.insert(name.to_owned(), Registry::PubDev);
     let texts = read_texts(workspace, name, &target.set.locks, &mut acc.read_errors);
@@ -983,6 +992,7 @@ fn collect_hex(acc: &mut Acc, cx: &Ctx<'_>) {
         name,
         prereleases,
         fetch,
+        ..
     } = *cx;
     let _unused19 = acc.registries.insert(name.to_owned(), Registry::Hex);
     let texts = read_texts(workspace, name, &target.set.locks, &mut acc.read_errors);

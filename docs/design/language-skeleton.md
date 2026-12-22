@@ -11,7 +11,7 @@ This page fixes the shape of every language directory. A language directory is a
 ## Entries
 
 - `docs/design/layout.md` lists the entries of a language directory.
-- `defs.bzl` and `extensions.bzl` hold the public API. A rule, extension or repository rule that loads a rule set or a dependency the rest of the language does not need gets its own public file, such as `python/grpc.bzl`. Then only its users load that dependency.
+- `defs.bzl` and `extensions.bzl` hold the public API, and `repositories.bzl` public repository rules.
 - A language has at most one pin file. The manifest `pins` field is `["pins.json"]` or empty.
 - A repository `BUILD` template is `<lang>/private/<repo>.BUILD.bazel`.
 - A public platform, constraint value or flag is a target in `<lang>/BUILD.bazel`. No public package sits below it.
@@ -72,7 +72,7 @@ Name | Holds
 - `MODULE.bazel` registers whole packages, such as `//toolchains/<lang>:all`. Bazel registers the targets of a package in name order, so where order matters the names carry it.
 - Only `dx_pins` in `//core:extensions.bzl` uses `pins.json`, through one `dx_pins.pin` tag per file in `MODULE.bazel`. It loads the checked-in `//core:pins_data.bzl` and `//core:quality_pins_data.bzl` (the `dx_quality_*` data) instead of reading the files, so it records no file input. `dx update` regenerates it when it bumps a pin. After editing a `pins.json` or a `dx_pins` tag by hand, run `dx run //core/modules:update_pins_data`.
 - A `dx_pins.pin` tag with `build` declares one repository per platform. When the `<lang>` extension declares the repositories, the tag leaves `build` out and the extension reads the pins from `//core:pins_data.bzl`.
-- An extension that consumers use is in `extensions.bzl` or another public file of its directory. An extension that only rules_dx uses stays in `private/`.
+- Every `use_extension` on a rules_dx label names `//<dir>:extensions.bzl`.
 - Every toolchain and SDK a public rule resolves is declared without `dev_dependency`. A consumer adds no `register_toolchains` line.
 - The `<lang>` extension declares the default repos when no module sets a tag. Its consumer tag only picks another pinned version.
 - An SDK under a license is declared for every consumer. Only `dx_licenses` in `//core:extensions.bzl` accepts it. An unaccepted fetch fails and names the id.

@@ -15,7 +15,7 @@ load("//core:no_coverage.bzl", "no_coverage_transition")
 load("//core:platform.bzl", "PLATFORMS_ATTRS")
 load("//core:resources.bzl", "dx_heavy_resources", "dx_test_cpu", "dx_without_cpu_tags")
 load("//core:wrapper.bzl", "dx_quality_sources", "dx_test_cpu_attr")
-load("//core/quality:sources.bzl", "UPSTREAM_CC_CLASS_EXTENSIONS", "single_target")
+load("//core/quality:sources.bzl", "UPSTREAM_CC_CLASS_EXTENSIONS")
 load("//platforms/private:target.bzl", "platforms_kwargs")
 load(":app_validate.bzl", "ios_app_errors", "ios_test_coverage_kwargs", "ios_test_errors", "ios_test_source_errors", "ios_xcframework_errors", "ios_xcframework_header_name_errors")
 load(":cell.bzl", "APPLE_BUILD_HOST", "TARGET_PLATFORM", "ios_platform", "simulator_app_providers")
@@ -245,7 +245,7 @@ AppleIosDeviceAppInfo = provider(
 )
 
 def _device_app_impl(ctx):
-    bundle = single_target(ctx.attr.bundle)
+    bundle = ctx.attr.bundle
     ipas = [file for file in bundle[DefaultInfo].files.to_list() if file.extension == "ipa"]
     if len(ipas) != 1:
         fail("apple_ios_app: '{}' built {} .ipa outputs, want exactly one".format(display(bundle.label), len(ipas)))
@@ -295,7 +295,7 @@ _device_app = rule(
 )
 
 def _simulator_app_impl(ctx):
-    return simulator_app_providers(ctx, single_target(ctx.attr.bundle)) + [
+    return simulator_app_providers(ctx, ctx.attr.bundle) + [
         dx_quality_sources(ctx.files.srcs + ctx.files.hdrs, _QUALITY_SPECS, str(ctx.label)),
     ]
 

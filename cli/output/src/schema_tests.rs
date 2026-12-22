@@ -12,6 +12,7 @@ use crate::{
     owned_file_event, report_event, selection_event, slot_event, status_event, summary_event,
     test_outcome_event, with_correlation,
 };
+use dx_error::code::ErrorCode;
 use jsonschema::draft202012;
 use serde_json::{Value, json};
 
@@ -298,10 +299,17 @@ fn detail_samples() -> Vec<Value> {
         status: Some(2i32),
     };
     vec![
-        error_event("code", "m", None, None, None).expect("error"),
-        error_event("code", "m", Some("a"), Some("--f"), Some("p")).expect("error"),
+        error_event(ErrorCode::BazelFailed, "m", None, None, None).expect("error"),
+        error_event(
+            ErrorCode::BazelFailed,
+            "m",
+            Some("a"),
+            Some("--f"),
+            Some("p"),
+        )
+        .expect("error"),
         generation_error_event(
-            "code",
+            ErrorCode::GenerationFailed,
             "m",
             Some("a"),
             Some("p"),
@@ -313,7 +321,7 @@ fn detail_samples() -> Vec<Value> {
             },
         )
         .expect("error"),
-        failure_event("code", "m", Some("p"), &facts).expect("failure"),
+        failure_event(ErrorCode::BazelFailed, "m", Some("p"), &facts).expect("failure"),
     ]
 }
 

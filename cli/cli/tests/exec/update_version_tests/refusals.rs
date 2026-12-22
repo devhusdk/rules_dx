@@ -6,7 +6,6 @@ use crate::test_support::Harness;
 use crate::test_support::event;
 use crate::test_support::json_events;
 use dx_error::code::ErrorCode;
-use dx_exec_core::common::CODE_FROZEN_LOCKED;
 use std::fs;
 
 #[test]
@@ -106,7 +105,7 @@ fn frozen_widen_needed_fails_before_any_manifest_write() {
         ]);
         assert_eq!(code, 1i32, "{selector}: {out}{err}");
         assert!(
-            err.contains(&format!("dx: {CODE_FROZEN_LOCKED}: ")),
+            err.contains(&format!("dx: {}: ", ErrorCode::FrozenLocked.name())),
             "{selector}: {err}"
         );
         assert!(
@@ -127,7 +126,10 @@ fn frozen_widen_needed_fails_before_any_manifest_write() {
             "{selector}: frozen launches nothing"
         );
         let events = json_events(&out);
-        assert_eq!(event(&events, "error")["code"], CODE_FROZEN_LOCKED);
+        assert_eq!(
+            event(&events, "error")["code"],
+            ErrorCode::FrozenLocked.name()
+        );
         let finished = events.last().expect("finished");
         assert_eq!(finished["event"], "command_finished");
         assert_eq!(finished["exit_code"], 1i32);

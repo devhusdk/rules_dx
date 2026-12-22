@@ -3,6 +3,7 @@ package golang
 import (
 	"context"
 	"os"
+	"path"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -397,7 +398,7 @@ func TestGoImportPathUsesModfile(t *testing.T) {
 	} {
 		root := t.TempDir()
 		fixture.Write(t, root, "go.mod", tc.gomod)
-		got, ok := goImportPath(&config.Config{RepoRoot: root}, "pkg/demo")
+		got, ok := goImportPath(&config.Config{RepoRoot: root}, "pkg/demo", newLang())
 		if got != tc.want || ok != tc.ok {
 			t.Errorf("goImportPath(%q) = %q,%v, want %q,%v", tc.gomod, got, ok, tc.want, tc.ok)
 		}
@@ -948,14 +949,14 @@ func TestGoRootHint(t *testing.T) {
 	for mod, want := range cases {
 		root := t.TempDir()
 		fixture.Write(t, root, "go.mod", mod)
-		if got := goRootHint(language.GenerateArgs{Config: &config.Config{RepoRoot: root}, Dir: root}); got != want {
+		if got := goRootHint(language.GenerateArgs{Config: &config.Config{RepoRoot: root}, Dir: root}, newLang()); got != want {
 			t.Errorf("goRootHint(%q) = %q, want %q", mod, got, want)
 		}
 	}
-	if got := goRootHint(language.GenerateArgs{Rel: "pkg", Config: &config.Config{RepoRoot: t.TempDir()}}); got != "" {
+	if got := goRootHint(language.GenerateArgs{Rel: "pkg", Config: &config.Config{RepoRoot: t.TempDir()}}, newLang()); got != "" {
 		t.Errorf("goRootHint(pkg) = %q, want empty", got)
 	}
-	if got := goRootHint(language.GenerateArgs{}); got != "" {
+	if got := goRootHint(language.GenerateArgs{}, newLang()); got != "" {
 		t.Errorf("goRootHint(nil config) = %q, want empty", got)
 	}
 }
@@ -1000,5 +1001,54 @@ func TestGenerateJSWasmFileDropsSyscallJS(t *testing.T) {
 	}
 	if got := importNames(t, result.Imports[0]); len(got) != 0 {
 		t.Errorf("library imports = %v, want none (syscall/js is stdlib)", got)
+	}
+}
+
+func TestGenerateReportsAnUnreadableGoMod(t *testing.T) {
+	for _, rel := range []string{"", "pkg/demo"} {
+		t.Run("in //"+rel, func(t *testing.T) {
+			fixture.CheckReads(t, NewLanguage, "go.mod", func(t *testing.T) language.GenerateArgs {
+				return fixture.Args(t, rel, map[string]string{
+					"go.mod":                  "module example.com/demo\n",
+					path.Join(rel, "demo.go"): "package demo\n",
+				}, []string{"demo.go"})
+			})
+		})
+	}
+}
+
+func TestGenerateIgnoresTheGoModOfABinary(t *testing.T) {
+	args := fixture.Args(t, "cmd/demo", map[string]string{
+		"go.mod":           "module example.com/demo\n",
+		"cmd/demo/main.go": "package main\n\nfunc main() {}\n",
+	}, []string{"main.go"})
+	args.Config.Exts = map[string]interface{}{}
+	common.CacheDirs(args.Config)
+	if !common.IsFile(args.Config, "go.mod") {
+		t.Fatal("go.mod is not a file")
+	}
+	fixture.ReplaceWithDirectory(t, filepath.Join(args.Config.RepoRoot, "go.mod"))
+	lang := NewLanguage()
+	if result := lang.GenerateRules(args); len(result.Gen) != 1 || result.Gen[0].Kind() != BinaryKind {
+		t.Errorf("generated %+v, want one %s", result.Gen, BinaryKind)
+	}
+	fixture.WantRefusals(t, lang, nil)
+}
+
+func TestEveryPackageReportsAnUnreadableGoMod(t *testing.T) {
+	cfg := config.New()
+	cfg.RepoRoot = t.TempDir()
+	fixture.Write(t, cfg.RepoRoot, "go.mod", "module example.com/demo\n")
+	common.CacheDirs(cfg)
+	if !common.IsFile(cfg, "go.mod") {
+		t.Fatal("go.mod is not a file")
+	}
+	fixture.ReplaceWithDirectory(t, filepath.Join(cfg.RepoRoot, "go.mod"))
+	for _, rel := range []string{"first", "second"} {
+		lang := newLang()
+		goImportPath(cfg, rel, lang)
+		if len(lang.Errors()) != 1 {
+			t.Errorf("%s: errors = %q, want one", rel, lang.Errors())
+		}
 	}
 }

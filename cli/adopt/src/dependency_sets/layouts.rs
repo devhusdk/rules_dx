@@ -337,16 +337,26 @@ pub(super) fn check_ansible_layout(set: &ResolvedSet) -> Result<(), DependencySe
     })
 }
 
+#[inline]
+#[must_use]
+pub fn missing_opam_lock(set: &ResolvedSet) -> Option<String> {
+    set.manifests
+        .iter()
+        .map(|manifest| format!("{manifest}.locked"))
+        .find(|lock| !set.locks.contains(lock))
+        .or_else(|| {
+            let locked = set.locks.iter().any(|lock| lock.ends_with(".opam.locked"));
+            (!locked).then(|| in_dir(&set.dir, "*.opam.locked"))
+        })
+}
+
 pub(super) fn check_opam_layout(set: &ResolvedSet) -> Result<(), DependencySetsError> {
-    for manifest in &set.manifests {
-        let lock = format!("{manifest}.locked");
-        if !set.locks.contains(&lock) {
-            return Err(DependencySetsError::MissingPinnedLock {
-                ecosystem: set.ecosystem.name(),
-                name: set.name.clone(),
-                path: lock,
-            });
-        }
+    match missing_opam_lock(set) {
+        None => Ok(()),
+        Some(path) => Err(DependencySetsError::MissingPinnedLock {
+            ecosystem: set.ecosystem.name(),
+            name: set.name.clone(),
+            path,
+        }),
     }
-    Ok(())
 }

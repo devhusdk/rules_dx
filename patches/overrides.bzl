@@ -108,7 +108,8 @@ OVERRIDES = json.decode("""[
       "llvm/package_metadata.patch",
       "llvm/prebuilt_runtimes_static_crt.patch",
       "llvm/runtime_consumer_debug_crt.patch",
-      "llvm/with_cfg_fixed_values.patch"
+      "llvm/with_cfg_fixed_values.patch",
+      "llvm/runtime_consumer_exec_reset.patch"
     ],
     "version": "0.8.28"
   },

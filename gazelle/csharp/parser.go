@@ -1,6 +1,7 @@
 package csharp
 
 import (
+	"fmt"
 	"maps"
 	"slices"
 	"strings"
@@ -107,7 +108,7 @@ func treePackage(tree *treesitter.Tree) (string, error) {
 	}
 	for _, name := range names {
 		if name != names[0] {
-			return "", errDuplicatePackage(names[0])
+			return "", fmt.Errorf("csharp: duplicate namespace declaration %s", names[0])
 		}
 	}
 	return names[0], nil
@@ -147,14 +148,6 @@ func collectNamespaces(tree *treesitter.Tree, n *treesitter.Node, prefix string,
 	}
 	return declaresTypes
 }
-
-type duplicatePackageError struct{ first string }
-
-func (e *duplicatePackageError) Error() string {
-	return "csharp: duplicate namespace declaration " + e.first
-}
-
-func errDuplicatePackage(first string) error { return &duplicatePackageError{first: first} }
 
 func treeDefinesMain(tree *treesitter.Tree) bool {
 	found := false

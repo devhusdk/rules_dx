@@ -1,30 +1,9 @@
-"""Platform providers, the transition that moves a target to its platform, and current_target."""
+"""The transition that moves a target to its platform."""
 
 load("@dx_platforms//:host.bzl", "HOST")
 load(":names.bzl", "PLATFORMS", "full_name", "matches", "platforms_error")
 
 visibility(["//platforms/..."])
-
-DxPlatformInfo = provider(
-    doc = "The platform a target built for and the platforms it lists.",
-    fields = {
-        "name": "Platform name the target built for; empty means the host.",
-        "platforms": "Platform names from the target's platforms attr; empty means any.",
-    },
-)
-
-DxTargetInfo = provider(
-    doc = "What a family's target toolchain adds for its platforms.",
-    fields = {
-        "check": "Executable run on library and binary outputs, or None.",
-        "java_deps": "Neverlink JavaInfo for OS-only JVM targets.",
-        "link_flags": "Link flags added to the CcInfo of static libraries.",
-        "min_os_floor": "Dict from OS to the minimum version used when min_os is empty.",
-        "runner": "Executable that runs binaries and tests for the platform, or None.",
-    },
-)
-
-TARGET_TOOLCHAIN = Label("//platforms:target_toolchain_type")
 
 _PLATFORMS = "//command_line_option:platforms"
 _CURRENT = str(Label("//platforms:current"))
@@ -87,18 +66,4 @@ platform_transition = transition(
     implementation = _transition_impl,
     inputs = [_PLATFORMS, _CURRENT] + MIN_OS_FLAGS.values(),
     outputs = [_PLATFORMS, _CURRENT] + MIN_OS_FLAGS.values(),
-)
-
-_EMPTY = DxTargetInfo(check = None, java_deps = [], link_flags = [], min_os_floor = {}, runner = None)
-
-def _current_target_impl(ctx):
-    toolchain = ctx.toolchains[TARGET_TOOLCHAIN]
-    if toolchain == None:
-        return [_EMPTY]
-    return [toolchain.dx_target]
-
-current_target = rule(
-    implementation = _current_target_impl,
-    doc = "Returns the DxTargetInfo of the target toolchain for the current platform, or an empty one.",
-    toolchains = [config_common.toolchain_type(TARGET_TOOLCHAIN, mandatory = False)],
 )

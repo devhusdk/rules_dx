@@ -1,4 +1,4 @@
-"""Unit and analysis tests for platform names, platform_select, the hub and platform_transition."""
+"""Unit and analysis tests for platform names, platform_select and platform_transition."""
 
 load("@dx_platforms//:host.bzl", "HOST")
 load("//core:failure_test.bzl", "failure_test_rule")
@@ -6,22 +6,12 @@ load("//core:platform_support.bzl", "lang_cells")
 load("//core/modules:platforms.bzl", TABLE = "PLATFORMS")
 load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
 load("//platforms:defs.bzl", "PLATFORM_NAMES", "platform_select")
-load("//platforms/private:extension.bzl", "registration_error")
-load("//platforms/private:hub.bzl", "hub_entries", "render_hub")
 load("//platforms/private:names.bzl", "full_name", "host_name", "matches", "platforms_error")
 load("//platforms/private:select.bzl", "os_label", "resolve")
 load("//platforms/private:target.bzl", "current_error", "min_os_error", "move_to", "transition_error")
 load(":subject.bzl", "moved_subject", "platform_subject")
 
-_FAMILY = "@rules_dx//platforms:"
-
 _unknown_current_test = failure_test_rule(config_settings = {str(Label("//platforms:current")): "android"})
-
-_SIM_TAG = {
-    "constraint_values": ["@platforms//os:ios", "@platforms//cpu:arm64", "@apple_support//constraints:simulator"],
-    "module": "rules_dx_apple",
-    "parent": "@apple_support//platforms:ios_sim_arm64",
-}
 
 def names_unit_tests(name, size):
     """Checks host names, entry matching and platforms list errors."""
@@ -78,7 +68,7 @@ def select_unit_tests(name, size):
         size = size,
         mode = "unit",
         checks = [
-            expect_equal("full name keys use the hub", resolved.names, {"ios_sim_arm64": "s"}),
+            expect_equal("full name keys", resolved.names, {"ios_sim_arm64": "s"}),
             expect_equal("os beats group", resolved.oses["ios"], "i"),
             expect_equal("group covers macos", resolved.oses["macos"], "a"),
             expect_equal("os key", resolved.oses["windows"], "w"),
@@ -88,51 +78,6 @@ def select_unit_tests(name, size):
             expect_equal("full names that cover an os drop its arm", [web_names.names, web_names.oses], [{"web_wasm32": "full"}, {}]),
             expect_equal("posix group", sorted(resolve({"posix": 1}).oses.keys()), ["android", "ios", "linux", "macos"]),
             expect_equal("os arm label", str(os_label("linux")).endswith("//platforms:os_linux"), True),
-        ],
-    )
-
-def hub_unit_tests(name, size):
-    """Checks the hub entries for core, stub and registered names, and tag errors."""
-    stubs = hub_entries({})
-    real = hub_entries({"ios_sim_arm64": _SIM_TAG})
-    no_parent = hub_entries({"android_arm64": _SIM_TAG | {"parent": "", "constraint_values": ["@platforms//os:android", "@platforms//cpu:arm64"]}})
-    starlark_test(
-        name = name,
-        size = size,
-        mode = "unit",
-        checks = [
-            expect_equal("core name", stubs["linux_arm64"].platform, ["@platforms//os:linux", "@platforms//cpu:aarch64"]),
-            expect_equal("core name has no parent", stubs["wasip1_wasm32"].parent, ""),
-            expect_equal("stub apple name", stubs["ios_arm64"].platform, ["@platforms//os:ios", "@platforms//cpu:aarch64", _FAMILY + "needs_rules_dx_apple"]),
-            expect_equal("stub android name", stubs["android_x86_64"].platform[-1], _FAMILY + "needs_rules_dx_android"),
-            expect_equal("registered name", real["ios_sim_arm64"].platform, [_FAMILY + "family_ok"]),
-            expect_equal("registered parent", real["ios_sim_arm64"].parent, "@apple_support//platforms:ios_sim_arm64"),
-            expect_equal("registered config", real["ios_sim_arm64"].config, _SIM_TAG["constraint_values"]),
-            expect_equal("other apple names stay stubs", real["ios_arm64"].platform[-1], _FAMILY + "needs_rules_dx_apple"),
-            expect_equal(
-                "registered without parent",
-                no_parent["android_arm64"].platform,
-                ["@platforms//os:android", "@platforms//cpu:arm64", _FAMILY + "family_ok"],
-            ),
-            expect_equal("one platform and config per name", render_hub({}).count("\nplatform("), len(PLATFORM_NAMES)),
-            expect_equal("render names the parent", "parents = [\"@apple_support//platforms:ios_sim_arm64\"]" in render_hub({"ios_sim_arm64": _SIM_TAG}), True),
-            expect_equal("tag for a family name", registration_error("ios_arm64", ["@platforms//os:ios"], "rules_dx_apple", {}), ""),
-            expect_equal(
-                "tag for a core name",
-                registration_error("linux_x86_64", ["@platforms//os:ios"], "m", {}),
-                "dx.platform: linux_x86_64 is a core platform; only family platforms are registered",
-            ),
-            expect_equal("tag for an unknown name", registration_error("ios", ["@platforms//os:ios"], "m", {}), "dx.platform: unknown platform ios"),
-            expect_equal(
-                "tag without constraint_values",
-                registration_error("ios_arm64", [], "m", {}),
-                "dx.platform: ios_arm64 needs constraint_values, which platform_select matches on",
-            ),
-            expect_equal(
-                "tag registered twice",
-                registration_error("ios_sim_arm64", ["@platforms//os:ios"], "other", {"ios_sim_arm64": _SIM_TAG}),
-                "dx.platform: ios_sim_arm64 is registered by both rules_dx_apple and other",
-            ),
         ],
     )
 
@@ -214,11 +159,11 @@ def transition_analysis_tests(name, size):
             continue
         label = "//platforms/tests:{}_{}".format(name, subject)
         observations.append("subject " + label)
-        for key in ["current", "min_os_android", "runner", "value"]:
-            observations.append("field {}={}".format(key, fields.get(key, "None")))
+        for key in ["current", "min_os_android", "value"]:
+            observations.append("field {}={}".format(key, fields[key]))
         observations += [
             "aspect_field aspect_seen=True",
-            "aspect_field field_count=4",
+            "aspect_field field_count=3",
             "aspect_field has_subject=True",
             "aspect_field subject_label=" + label,
             "aspect_field transitive_count=0",
@@ -249,6 +194,9 @@ def select_analysis_tests(name, size):
         ("riscv_default", riscv, {"default": "default", "linux": "linux"}, "linux"),
         ("riscv_group", riscv, {"posix": "posix", "wasm": "wasm"}, "posix"),
         ("full_name_beats_os", linux, {"default": "default", "linux": "linux", "linux_x86_64": "x86_64"}, "x86_64"),
+        ("android_name", str(Label("//platforms:android_x86_64")), {"android_arm64": "arm64", "android_x86_64": "x86_64", "default": "default"}, "x86_64"),
+        ("ios_device", str(Label("//platforms:ios_arm64")), {"default": "default", "ios_arm64": "device", "ios_sim_arm64": "simulator"}, "device"),
+        ("ios_simulator", str(Label("//platforms:ios_sim_arm64")), {"default": "default", "ios_arm64": "device", "ios_sim_arm64": "simulator"}, "simulator"),
         ("os_beats_sibling", linux, {"linux": "linux", "linux_arm64": "arm64"}, "linux"),
     ]
     observations = []

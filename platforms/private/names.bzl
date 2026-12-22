@@ -26,10 +26,11 @@ GROUPS = {
     "wasm": ["wasip1", "web"],
 }
 
-STUB_MARKS = {
-    "android": "needs_rules_dx_android",
-    "apple": "needs_rules_dx_apple",
-}
+def name_constraints(name):
+    """Returns the constraints that tell the platform apart from every other platform name; the table gives an iOS device and simulator the same ones."""
+    if PLATFORMS[name].os != "ios":
+        return PLATFORMS[name].constraints
+    return PLATFORMS[name].constraints + ["@apple_support//constraints:" + ("device" if name == "ios_arm64" else "simulator")]
 
 def host_name(os_name, arch):
     """Returns the platform name of a host, or "" when rules_dx has no name for it."""

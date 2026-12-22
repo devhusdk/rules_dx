@@ -8,7 +8,7 @@ mod tests {
     use dx_families::hub;
     use dx_lock::{Download, Error, Outcome};
     use dx_lock_testing::{FixtureFetch, NoFetch};
-    use fpm_lock::{Fpm, read_archive};
+    use fortran_lock::{Fpm, read_archive};
     use std::fs;
     use std::path::Path;
 

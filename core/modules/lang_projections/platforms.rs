@@ -91,6 +91,16 @@ pub(super) fn platform_table(table: &Value) -> Result<PlatformTable, String> {
         if supported && !host {
             return Err(format!("{name} is supported but not a host"));
         }
+        let reason = row
+            .get("unsupported")
+            .map(|declared| str_at(declared, &format!("{name} unsupported")))
+            .transpose()?
+            .unwrap_or_default();
+        if (host && !supported) == reason.is_empty() {
+            return Err(format!(
+                "{name}: a host that is not supported says why in unsupported, and no other platform does"
+            ));
+        }
         if host {
             found.host.push(name.clone());
         }

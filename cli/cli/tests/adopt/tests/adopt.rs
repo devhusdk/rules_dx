@@ -103,9 +103,6 @@ fn init_in_an_empty_dir() {
     ] {
         assert!(root.join(file).is_file(), "missing {file}");
     }
-    for file in [".dx/pins", "dx", "tools/dx.cmd"] {
-        assert!(!root.join(file).exists(), "init wrote {file}");
-    }
     for file in [
         "dx.toml",
         "security.toml",
@@ -259,19 +256,7 @@ fn fresh_clone_regenerates_dx_on_first_command() {
         assert!(!text.trim().is_empty(), "{} is empty", path.display());
     }
     let paths: Vec<String> = after.keys().map(|path| dx_path::posix(path)).collect();
-    assert_eq!(
-        paths,
-        [
-            ".dx/BUILD.bazel",
-            ".dx/bazelrc",
-            ".dx/config/buildifier/base.json",
-            ".dx/config/gitleaks/base.toml",
-            ".dx/config/lychee/base.toml",
-            ".dx/config/typos/base.toml",
-            ".dx/config/yamlfmt/base.yaml",
-            ".dx/config/yamllint/base.yaml",
-        ]
-    );
+    assert_eq!(paths, [".dx/BUILD.bazel", ".dx/bazelrc"]);
 }
 
 #[test]

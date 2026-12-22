@@ -126,13 +126,12 @@ own rules: the current namespace and the `use` aliases.
 
 ## Quality
 
-PHP sources form the `php` class, so `dx check` sees them. Select the tools
-in a `php` family in `dx.toml`:
+No tool checks PHP until you turn it on in `dx.toml`:
 
 ```toml
 [families.php]
 format = ["prettier"]
-lint = ["phpcs"]
+lint = ["phpcs", "typos"]
 typecheck = ["phpstan"]
 ```
 

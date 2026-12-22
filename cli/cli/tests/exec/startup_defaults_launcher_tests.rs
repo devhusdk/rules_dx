@@ -1,5 +1,5 @@
+use dx_adopt::MODULE_VERSION;
 use dx_adopt::defaults::DX_OUTPUT_ENV;
-use dx_adopt::{DX_VERSION, MODULE_VERSION};
 use dx_plan::args::{ArgsError, parse_with};
 use dx_plan::disk::WARN_BELOW_ENV;
 use std::fs;
@@ -96,8 +96,6 @@ fn assert_startup_outcome(out: &str, code: &str, exit: i32) -> String {
 fn sample_workspace(name: &str) -> dx_test_scratch::TempDir {
     let scratch = dx_test_scratch::tempdir(name);
     fs::write(scratch.path().join("MODULE.bazel"), sample_module()).expect("module");
-    fs::create_dir_all(scratch.path().join(".dx")).expect("dx");
-    fs::write(scratch.path().join(".dx/pins"), format!("{DX_VERSION}\n")).expect("pin");
     scratch
 }
 
@@ -300,7 +298,6 @@ fn init_and_completion_run_without_a_workspace() {
         [("generate", "//...")]
     );
     assert!(root.join("demo/MODULE.bazel").is_file());
-    assert!(!root.join("demo/.dx/pins").exists());
     let (status_5, out_3, err_5) = run_dx(
         root,
         &[

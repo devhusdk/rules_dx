@@ -163,7 +163,7 @@ fn apk_tools(args: &[String]) -> Result<(PathBuf, PathBuf, PathBuf), Failure> {
     }
     if !runnable(&java) {
         return Err(missing(
-            "no java runtime: select one with --java_runtime_version",
+            "no java runtime: select one with --tool_java_runtime_version",
         ));
     }
     Ok((zipalign, jar, java))
@@ -332,7 +332,7 @@ fn aab_tools(args: &[String]) -> Result<(PathBuf, PathBuf, PathBuf), Failure> {
     let keytool = home.join("bin").join(host_filename("keytool"));
     if !runnable(&jarsigner) || !runnable(&keytool) {
         return Err(missing(
-            "no jarsigner: select a full JDK with --java_runtime_version",
+            "no jarsigner: select a full JDK with --tool_java_runtime_version",
         ));
     }
     Ok((bundletool, jarsigner, keytool))

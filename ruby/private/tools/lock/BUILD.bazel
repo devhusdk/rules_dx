@@ -12,7 +12,7 @@ rust_library(
     compile_data = ["//ruby:pins.json"],
     crate_name = "ruby_lock",
     crate_root = "src/resolve.rs",
-    visibility = ["//cli/cli:__pkg__"],
+    visibility = ["//cli/lock_tools:__pkg__"],
     deps = [
         "//cli/archive:dx_archive",
         "//cli/digest:dx_digest",

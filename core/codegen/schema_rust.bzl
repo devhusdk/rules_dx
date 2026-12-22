@@ -1,7 +1,6 @@
 """The Rust crate macro shared by the schema codegen rules of thrift, capnproto and flatbuffers."""
 
 load("@rules_rust//rust:defs.bzl", "rust_library")
-load(":codegen.bzl", "codegen_rust_library_kwargs")
 
 visibility(["//capnproto/private", "//flatbuffers/private", "//thrift/private"])
 
@@ -17,4 +16,13 @@ def schema_rust_library(srcs_rule, runtime, name, library, crate_name, deps, cod
         visibility = kwargs.get("visibility"),
         **srcs_attrs
     )
-    rust_library(**codegen_rust_library_kwargs(name, ":" + generated, crate_name, [runtime], deps or [], kwargs))
+    rust_library(**({
+        "crate_name": (crate_name or name).replace("-", "_"),
+        "crate_root": None,
+        "edition": "2021",
+        "rustc_flags": ["--cap-lints=allow"],
+    } | kwargs | {
+        "deps": [runtime] + (deps or []) + kwargs.get("deps", []),
+        "name": name,
+        "srcs": [":" + generated] + kwargs.get("srcs", []),
+    }))

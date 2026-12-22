@@ -1,6 +1,7 @@
 load("@bazel_skylib//rules:common_settings.bzl", "string_flag")
 load("@rules_dx//haskell:defs.bzl", "haskell_binary", "haskell_library", "haskell_test")
 load("//core/quality:fixtures.bzl", "real_source_target")
+load("//tools/testing/hermetic:compile_log.bzl", "compile_failures_test")
 
 package(default_visibility = [
     "//core/quality/tests/all_languages:__pkg__",
@@ -75,6 +76,11 @@ haskell_library(
     srcs = ["src/ReportWithoutSplit.hs"],
     tags = ["manual"],
     deps = ["@dx_haskell_toolchains//lib:base"],
+)
+
+compile_failures_test(
+    name = "compile_failures_test",
+    cases = {":report_without_split": ("HaskellBuildLibrary", "Could not find module")},
 )
 
 real_source_target(

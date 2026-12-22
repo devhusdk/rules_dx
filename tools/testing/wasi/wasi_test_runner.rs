@@ -1,9 +1,8 @@
 extern crate alloc;
 
-use alloc::collections::BTreeMap;
+use alloc::collections::{BTreeMap, BTreeSet};
 use std::env;
 use std::io::{self, Write as _};
-use std::path::PathBuf;
 use std::process::ExitCode;
 
 fn var(name: &str) -> Result<String, String> {
@@ -15,13 +14,8 @@ fn run() -> Result<i32, String> {
     let runtime = dx_testing::resolve_runfiles(&var("DX_WASI_RUNTIME")?);
     let env: BTreeMap<String, String> = serde_json::from_str(&var("DX_WASI_ENV")?)
         .map_err(|error| format!("DX_WASI_ENV must be a JSON object: {error}"))?;
-    let preopen_hosts: BTreeMap<String, String> =
-        serde_json::from_str(&var("DX_WASI_PREOPENS")?)
-            .map_err(|error| format!("DX_WASI_PREOPENS must be a JSON object: {error}"))?;
-    let preopens: Vec<(String, PathBuf)> = preopen_hosts
-        .into_iter()
-        .map(|(guest, host)| (guest, PathBuf::from(host)))
-        .collect();
+    let data: BTreeSet<String> = serde_json::from_str(&var("DX_WASI_DATA")?)
+        .map_err(|error| format!("DX_WASI_DATA must be a JSON list: {error}"))?;
     let mut args: Vec<String> = env::args().skip(1).collect();
     if let Some(filter) = env::var("TESTBRIDGE_TEST_ONLY")
         .ok()
@@ -29,7 +23,7 @@ fn run() -> Result<i32, String> {
     {
         args.push(filter);
     }
-    wasi_run::run_and_print(&runtime, &module, &args, &env, &preopens)
+    wasi_run::run_and_print(&runtime, &module, &args, &env, &data)
 }
 
 fn main() -> ExitCode {

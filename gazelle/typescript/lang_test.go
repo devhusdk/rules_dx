@@ -1233,3 +1233,42 @@ func TestMissingPackageHintNamesOwningManifest(t *testing.T) {
 		t.Fatal("typescript must name the package.json to add an undeclared import to")
 	}
 }
+
+func TestGenerateReportsBrokenNpmManifests(t *testing.T) {
+	member := map[string]string{"pnpm-lock.yaml": "", "pkg/demo/package.json": "{}"}
+	jest := map[string]string{"package.json": jestManifest}
+	for _, tc := range []struct {
+		name  string
+		base  map[string]string
+		files map[string]string
+		src   string
+		want  []string
+	}{
+		{"missing workspace files", member, nil, "app.ts", nil},
+		{"unreadable pnpm-workspace.yaml", member, map[string]string{"pnpm-workspace.yaml/child": ""}, "app.ts", []string{"(pnpm-workspace.yaml)"}},
+		{"malformed workspace package.json", member, map[string]string{"package.json": "{"}, "app.ts", []string{"(package.json)"}},
+		{"unsupported workspaces", member, map[string]string{"package.json": `{"workspaces": 3}`}, "app.ts", []string{`"workspaces" is neither`}},
+		{"valid jest setup", jest, nil, "app.test.ts", nil},
+		{"malformed jest package.json", jest, map[string]string{"package.json": "{"}, "app.test.ts", []string{"cannot read the manifest: "}},
+		{"malformed owning package.json", jest, map[string]string{"pkg/demo/package.json": "{"}, "app.test.ts", []string{"(pkg/demo/package.json)"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			root := t.TempDir()
+			fixture.Write(t, root, "tsconfig.json", "{}\n")
+			fixture.Write(t, root, "pkg/demo/"+tc.src, "export const x = 1;\n")
+			fixture.WriteAll(t, root, tc.base)
+			fixture.WriteAll(t, root, tc.files)
+			l := newLang()
+			result := l.GenerateRules(language.GenerateArgs{
+				Config:       &config.Config{RepoRoot: root},
+				Dir:          filepath.Join(root, "pkg", "demo"),
+				Rel:          "pkg/demo",
+				RegularFiles: []string{tc.src},
+			})
+			fixture.WantErrors(t, l.Errors(), tc.want...)
+			if generated := len(result.Gen) > 0; generated != (len(tc.want) == 0) {
+				t.Errorf("generated %v with errors %q", result.Gen, l.Errors())
+			}
+		})
+	}
+}

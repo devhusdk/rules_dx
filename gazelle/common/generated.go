@@ -12,7 +12,7 @@ import (
 	"github.com/bazelbuild/buildtools/build"
 )
 
-var sourceAttrs = []string{"srcs", "hdrs", "moc_hdrs", "main", "crate_root"}
+var sourceAttrs = []string{"srcs", "hdrs", "moc_hdrs", "main", "crate_root", "src"}
 
 func ruleSources(file *rule.File, r *rule.Rule) []string {
 	var out []string
@@ -99,9 +99,41 @@ func ListedFiles(args language.GenerateArgs, r *rule.Rule, attr string) []string
 	return files
 }
 
+func HasOwnMain(args language.GenerateArgs, kinds map[string]rule.KindInfo, r *rule.Rule, isEntry func(name string) bool) bool {
+	if r == nil {
+		return false
+	}
+	main := r.Attr("main")
+	if _, literal := main.(*build.StringExpr); main != nil && !literal {
+		return true
+	}
+	srcs := ExprSources(args.File, main)
+	if len(srcs) == 0 {
+		srcs = ExprSources(args.File, r.Attr("srcs"))
+	}
+	if len(srcs) != 1 {
+		return false
+	}
+	name, _ := LocalSource(args.Rel, srcs[0])
+	if strings.Contains(name, "/") || !isEntry(name) {
+		return true
+	}
+	entries := NewEntries(args, kinds)
+	return entries.classify(srcs[0]) != FileEntry && !entries.Gone(srcs[0])
+}
+
 func ConsumesGenerated(args language.GenerateArgs) func(*rule.Rule) bool {
 	entries := NewEntries(args, nil)
 	return func(r *rule.Rule) bool { return slices.ContainsFunc(ruleSources(args.File, r), entries.generated) }
+}
+
+func consumesUndeclared(args language.GenerateArgs, kinds map[string]rule.KindInfo) func(*rule.Rule) bool {
+	entries := NewEntries(args, kinds)
+	return func(r *rule.Rule) bool {
+		return slices.ContainsFunc(ruleSources(args.File, r), func(src string) bool {
+			return entries.classify(src) == MissingEntry && !entries.Gone(src)
+		})
+	}
 }
 
 func regenerated(file *rule.File, gen []*rule.Rule) iter.Seq2[*rule.Rule, *rule.Rule] {

@@ -14,8 +14,9 @@ use dx_error::ErrorKind;
 use super::init_files;
 use super::init_files::InitFile;
 use super::init_files::Mode;
+use super::pinned_lock::{put_back, refresh_with_pinned_bazel};
 use super::wiring;
-use super::{from_adopt, summaries_suppressed};
+use super::{AdoptEnv, from_adopt, summaries_suppressed};
 use alloc::collections::BTreeMap;
 use alloc::collections::BTreeSet;
 use dx_adopt::AdoptError;
@@ -26,9 +27,12 @@ use dx_exec_core::failure::{Failure, report_failure};
 use dx_module_bazel::ModuleFile;
 use dx_plan::args::Ci;
 use dx_process::operational_code;
+use dx_process::root_lock::ROOT_LOCK;
 use std::fs;
 use std::path::Path;
 use std::path::PathBuf;
+
+const BAZEL_PIN: &str = ".bazelversion";
 
 const DX_RUNNER: &str = "dx";
 
@@ -295,12 +299,22 @@ fn collect_init_notes(
     Ok(notes)
 }
 
-pub(crate) fn execute_init(
-    invocation: &Invocation,
-    workspace: &Path,
-    out: &mut dyn Write,
-    err: &mut dyn Write,
-) -> i32 {
+fn locked_pin(root: &Path) -> Option<Vec<u8>> {
+    if !root.join(ROOT_LOCK).exists() {
+        return None;
+    }
+    fs::read(root.join(BAZEL_PIN)).ok()
+}
+
+pub(crate) fn execute_init(invocation: &Invocation, env: AdoptEnv<'_>) -> i32 {
+    let AdoptEnv {
+        workspace,
+        runner,
+        query_runner,
+        out,
+        err,
+        ..
+    } = env;
     let target = match Target::resolve(invocation, workspace) {
         Ok(target) => target,
         Err(error) => return invalid_module_code(invocation, out, err, &error),
@@ -336,7 +350,8 @@ pub(crate) fn execute_init(
         Err(code) => return code,
     };
     let mut applied = Applied::default();
-    let result = init_files::apply(
+    let old_pin = locked_pin(root);
+    let mut result = init_files::apply(
         root,
         &target.prefix,
         &planned,
@@ -357,11 +372,26 @@ pub(crate) fn execute_init(
         }
         Ok(())
     });
-    let runner = DX_RUNNER;
+    if let Some(old) = old_pin.filter(|old| locked_pin(root).as_ref() != Some(old)) {
+        let mut refreshed = Vec::new();
+        result = result
+            .and_then(|()| {
+                refresh_with_pinned_bazel(invocation, root, runner, query_runner, &mut refreshed)
+                    .map(drop)
+            })
+            .map_err(|error| put_back(root, BAZEL_PIN, &old, None, &error));
+        let written = |rel: &str| format!("{}{rel}", target.prefix);
+        applied
+            .wrote
+            .extend(refreshed.iter().map(|rel| written(rel)));
+        if result.is_err() {
+            applied.wrote.retain(|rel| *rel != written(BAZEL_PIN));
+        }
+    }
     let mut steps = Vec::new();
     if result.is_ok() {
         steps.push(sync_step(
-            runner,
+            DX_RUNNER,
             applied
                 .refused
                 .contains(&format!("{}.envrc", target.prefix)),
@@ -385,7 +415,7 @@ pub(crate) fn execute_init(
         && let Err(exit) = check_stdout_write(write!(
             out,
             "{}",
-            next_steps(runner, target.blocker.is_some())
+            next_steps(DX_RUNNER, target.blocker.is_some())
         ))
     {
         return exit;
@@ -659,14 +689,17 @@ fn check_init(
 #[cfg(test)]
 mod tests {
 
-    use super::{DX_RUNNER, license_ids, next_steps};
+    use super::{BAZEL_PIN, DX_RUNNER, license_ids, next_steps};
     use crate::agents;
     use crate::execute_adoption;
-    use crate::test_support::{Truncated, env, invocation, run};
+    use crate::test_support::{
+        APPLIED_LOCK, Bazels, STALE_BAZEL, Truncated, env, invocation, run, run_bazels,
+    };
     use alloc::collections::BTreeSet;
     use dx_adopt::licenses;
     use dx_adopt::licenses::LICENSE_EXTENSION_LINE;
     use dx_process::pre_exec_code;
+    use dx_process::root_lock::ROOT_LOCK;
     use dx_testing::cli::next_steps as next_lines;
     use dx_testing::cli::{dx_notes, stderr_diagnostics};
     use dx_worktree::setup;
@@ -1719,5 +1752,94 @@ mod tests {
         assert_eq!(code, 0i32, "{err}");
         assert_eq!(wrote(&out), [".github/workflows/ci.yml"], "{out}");
         assert_eq!(fs::read_to_string(&ci).expect("read"), fresh);
+    }
+
+    #[test]
+    fn a_moved_bazel_pin_takes_the_lock_along_or_stays_put() {
+        let init_in = |dir: &str| {
+            let mut words = vec!["init", "--apply", "--no-generate"];
+            words.extend((!dir.is_empty()).then_some(dir));
+            invocation(&words)
+        };
+        let [top, nested] = ["", "app"].map(|dir| {
+            let scratch = dx_test_scratch::tempdir("dx-adopt-init-bazel-");
+            assert_eq!(run(&init_in(dir), scratch.path()).0, 0i32, "{dir:?}");
+            scratch
+        });
+        let current = fs::read_to_string(top.path().join(BAZEL_PIN)).expect("bazel pin");
+        for (dir, pin, locked, bazelisk, exit, refreshes, error) in [
+            ("", STALE_BAZEL, true, "bazel", 0i32, true, None),
+            ("app", STALE_BAZEL, true, "bazel", 0i32, true, None),
+            (
+                "",
+                STALE_BAZEL,
+                true,
+                "bazel",
+                1i32,
+                true,
+                Some("refreshing MODULE.bazel.lock failed (exit 1)"),
+            ),
+            (
+                "",
+                STALE_BAZEL,
+                true,
+                "missing",
+                0i32,
+                false,
+                Some("but `bazel` is 0.0.1-dx1"),
+            ),
+            ("", STALE_BAZEL, false, "missing", 1i32, false, None),
+            ("", "8.4.0\n", true, "missing", 1i32, false, None),
+        ] {
+            let case = format!("{dir:?} {pin:?} {locked} {bazelisk} {exit}");
+            let scratch = if dir.is_empty() { &top } else { &nested };
+            let inv = init_in(dir);
+            let root = scratch.path().join(dir);
+            let read = |name: &str| fs::read_to_string(root.join(name)).ok();
+            fs::write(root.join(BAZEL_PIN), pin).expect("bazel pin");
+            let old_lock = locked.then_some("{}\n");
+            if let Some(text) = old_lock {
+                fs::write(root.join(ROOT_LOCK), text).expect("lock");
+            } else {
+                fs::remove_file(root.join(ROOT_LOCK)).expect("no lock");
+            }
+
+            let bazels = Bazels {
+                exit,
+                ..Bazels::only(bazelisk)
+            };
+            let (code, out, err) = run_bazels(&inv, scratch.path(), &bazels);
+            assert_eq!(code, i32::from(error.is_some()), "{case}: {err}");
+            let pins: Vec<String> = bazels
+                .refreshes
+                .borrow()
+                .iter()
+                .map(|entry| entry.1.clone())
+                .collect();
+            assert_eq!(
+                pins,
+                vec![current.clone(); usize::from(refreshes)],
+                "{case}"
+            );
+            if let Some(reason) = error {
+                assert!(err.contains(reason), "{case}: {err}");
+                assert!(err.contains(".bazelversion restored"), "{case}: {err}");
+            }
+            let moved = pin == STALE_BAZEL && error.is_none();
+            let kept_pin = if moved { current.as_str() } else { pin };
+            assert_eq!(read(BAZEL_PIN).as_deref(), Some(kept_pin), "{case}");
+            let refreshed = refreshes && error.is_none();
+            let kept_lock = if refreshed {
+                Some(APPLIED_LOCK)
+            } else {
+                old_lock
+            };
+            assert_eq!(read(ROOT_LOCK).as_deref(), kept_lock, "{case}");
+            for (name, want) in [(BAZEL_PIN, moved), (ROOT_LOCK, refreshed)] {
+                let path = Path::new(dir).join(name);
+                let listed = wrote(&out).iter().any(|rel| Path::new(rel) == path);
+                assert_eq!(listed, want, "{case} {name}: {out}");
+            }
+        }
     }
 }

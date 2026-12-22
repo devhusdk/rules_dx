@@ -548,12 +548,13 @@ def _module_fake(cell, module):
             module = module,
             prefix = cell_repository_name(cell),
             requires = [_REQUIRED],
+            seven_zip = json.encode({"linux_x86_64": {"archive": "7z.tar.xz", "binary": "7zzs", "sha256": "0" * 64, "url": "https://example.com/7z.tar.xz"}}),
         ),
         calls = calls,
         copy = lambda _source, target, **_options: calls.append("copy " + target),
         delete = lambda _path: None,
         download = lambda **_options: struct(wait = lambda: None),
-        download_and_extract = lambda **_options: None,
+        download_and_extract = lambda **options: calls.append("fetch " + options["url"]),
         execute = execute,
         file = lambda *_content, **_options: None,
         name = "fake",
@@ -568,7 +569,8 @@ def _module_checks():
     ctx = _module_fake("linux_x86_64", "qttools")
     qt_cell(ctx)
     return [
-        expect_equal("a module unpacks its own archive before it waits for the module it requires", ctx.calls, [
+        expect_equal("a module fetches the 7-Zip its attribute names and unpacks its own archive before it waits for the module it requires", ctx.calls, [
+            "fetch https://example.com/7z.tar.xz",
             "unpack " + CELLS["linux_x86_64"].archives["qttools"].archive,
             "wait for the required module",
             "copy lib",

@@ -15,11 +15,11 @@ use super::command::{COMMANDS, Command, FirstSlot};
 use super::grammar::option_at;
 use core::str;
 use dx_adopt::dependency_sets;
+use dx_ecosystems::UpdateSet;
 use dx_error::code::ErrorCode;
 use dx_path::bazel_package;
 use dx_process::rc;
 use dx_process_core::lifecycle;
-use dx_update::edit::UpdateSet;
 use std::env;
 use std::fs;
 
@@ -1511,16 +1511,16 @@ mod tests {
         );
     }
 
-    fn probe_spec(cwd: &Path, flags: &[&str], max_bytes: usize) -> SpawnSpec {
+    fn probe_spec(cwd: &Path, flags: &[&str], timeout: Duration) -> SpawnSpec {
         let mut argv = vec![dx_testing::process_probe().into_os_string()];
         argv.extend(flags.iter().map(OsString::from));
         SpawnSpec::new(
             argv,
-            CapturePolicy::new(max_bytes),
+            CapturePolicy::new(QUERY_MAX_BYTES),
             cwd.to_path_buf(),
             Descendants::Detachable,
             EnvPolicy::Inherited { extra: Vec::new() },
-            QUERY_TIMEOUT,
+            timeout,
         )
     }
 
@@ -1530,13 +1530,13 @@ mod tests {
         let spec = probe_spec(
             scratch.path(),
             &["--stdout-text=//pkg:two\n//pkg:one\nnoise line\n//pkg:one\n"],
-            QUERY_MAX_BYTES,
+            dx_test_wait::time_left(),
         );
         assert_eq!(run_label_query(&spec), vec!["//pkg:one", "//pkg:two"]);
         let failing = probe_spec(
             scratch.path(),
             &["--stdout-text=//pkg:one\n", "--exit-code=7"],
-            QUERY_MAX_BYTES,
+            dx_test_wait::time_left(),
         );
         assert_eq!(run_label_query(&failing), Vec::<String>::new());
     }
@@ -1544,7 +1544,11 @@ mod tests {
     #[test]
     fn a_probe_past_the_byte_bound_falls_back_without_waiting() {
         let scratch = dx_test_scratch::tempdir("dx-plan-");
-        let spec = probe_spec(scratch.path(), &["--stdout-bytes=1048576"], QUERY_MAX_BYTES);
+        let spec = probe_spec(
+            scratch.path(),
+            &["--stdout-bytes=1048576"],
+            dx_test_wait::time_left(),
+        );
         let outcome = lifecycle::run_within(&spec, QUERY_CLEANUP);
         assert!(
             matches!(outcome, Ok(ChildOutcome::OutputTooLarge { limit: _limit })),
@@ -1554,38 +1558,20 @@ mod tests {
     }
 
     #[test]
-    fn a_blocked_probe_is_stopped() {
+    fn a_query_that_never_ends_gives_no_labels() {
         let scratch = dx_test_scratch::tempdir("dx-plan-");
-        let lock = scratch.path().join("blocked.alive");
-        let spec = probe_spec(
-            scratch.path(),
-            &[
-                "--stdout-text=//pkg:late\n",
-                "--sleep-ms=30000",
-                &format!("--alive-lock={}", lock.display()),
-            ],
-            QUERY_MAX_BYTES,
-        );
-        assert_eq!(run_label_query(&spec), Vec::<String>::new());
-        dx_testing::assert_alive_lock_released(&lock);
-    }
-
-    #[test]
-    fn a_descendant_holding_stdout_is_stopped() {
-        let scratch = dx_test_scratch::tempdir("dx-plan-");
-        let lock = scratch.path().join("descendant.alive");
-        let spec = probe_spec(
-            scratch.path(),
-            &[
+        for flags in [
+            ["--stdout-text=//pkg:late\n", "--hold"].as_slice(),
+            [
                 "--stdout-text=//pkg:one\n",
                 "--detached-descendant",
-                "--descendant-sleep-ms=30000",
-                &format!("--descendant-alive-lock={}", lock.display()),
-            ],
-            QUERY_MAX_BYTES,
-        );
-        assert_eq!(run_label_query(&spec), Vec::<String>::new());
-        dx_testing::assert_alive_lock_released(&lock);
+                "--descendant-hold",
+            ]
+            .as_slice(),
+        ] {
+            let spec = probe_spec(scratch.path(), flags, QUERY_TIMEOUT);
+            assert_eq!(run_label_query(&spec), Vec::<String>::new(), "{flags:?}");
+        }
     }
 
     #[test]

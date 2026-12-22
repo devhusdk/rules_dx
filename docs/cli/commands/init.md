@@ -6,8 +6,9 @@ In an empty directory, with `dx` installed as in the [tutorial](../../tutorial.m
 
 ```sh
 dx init --apply
-dx test //...
 ```
+
+Then add your code and run [`dx generate --apply`](generate.md).
 
 In an existing tree, check first, then write:
 
@@ -36,7 +37,7 @@ dx init [--apply] [--agents <list>] [--ci <provider>] [--no-generate] [--accept-
 | `--apply` | Write the files instead of only checking. |
 | `--agents <list>` | Add the files of these agent tools, as a comma list: `claude`, `codex`, `gemini`, `copilot`. |
 | `--ci <provider>` | Write the CI files of this provider: `github`, `gitlab` or `none`. |
-| `--no-generate` | With `--apply`, stop after the writes and skip `dx generate`. |
+| `--no-generate` | With `--apply`, write the files and the [patches from rules_dx](generate.md#patches-from-rules_dx), then stop before the rest of `dx generate`. |
 | `--accept-license <id>` | With `--apply`, accept this license id in `MODULE.bazel`. Repeatable. |
 | `-o, --output text\|json` | Choose the output format. |
 | `--workspace <dir>` | Use this workspace directory. |
@@ -49,13 +50,15 @@ dx init [--apply] [--agents <list>] [--ci <provider>] [--no-generate] [--accept-
 
 One optional directory, relative to the workspace. It defaults to the current directory. `--apply` creates it when it is missing. Bazel labels and patterns are not scopes. A second directory is a usage error.
 
-The module name is the directory name, lowercased, with every run of other characters folded to `_`. For the current directory it is `my_project`. An absolute path, a `..` segment, or a name with no `[a-z0-9]` character fails before any file is written.
+The module name is the directory name, lowercased, with every run of other characters folded to `_`. For the current directory it is `my_project`. An absolute path, a `..` segment, or a name with no letter `a` to `z` fails before any file is written.
 
 ## New and existing trees
 
-A directory is fresh when it is missing or holds only `.git`, `README*`, `LICENSE*`, `.gitignore`, `.gitattributes`, `.editorconfig`, `.github/` or `.gitlab-ci.yml`. In a fresh directory, init also writes a `MODULE.bazel` that depends on `rules_dx` and a `.bazelversion`. `MODULE.bazel` is the file where a Bazel module declares its name and dependencies.
+A directory is fresh when it is missing or holds only `.git`, `README*`, `LICENSE*`, `.gitignore`, `.gitattributes`, `.editorconfig`, `.github/` or `.gitlab-ci.yml`. In a fresh directory, init also writes a `MODULE.bazel` that depends on `rules_dx`. `MODULE.bazel` is the file where a Bazel module declares its name and dependencies.
 
-A tree with other files keeps its own `MODULE.bazel`. If it has none, init writes the same `MODULE.bazel` and `.bazelversion` as in a fresh directory.
+A tree with other files keeps its own `MODULE.bazel`. If it has none, init writes the same `MODULE.bazel` as in a fresh directory.
+
+rules_dx needs its own patched Bazel, which `.bazelversion` names. Init writes that file when it is missing. When it names another Bazel, init keeps it, and [`dx status`](status.md) prints the version to write.
 
 You choose no language up front. dx wires each language when its sources appear.
 
@@ -79,6 +82,7 @@ When a language in the tree needs a license id on this host that is neither give
 
 ```text
 dx: init_failed: dx init: cc needs license visual-studio-build-tools; accept it with --accept-license visual-studio-build-tools
+next: fix the problem above and run the command again.
 ```
 
 ## CI files
@@ -158,10 +162,11 @@ When only absent paths remain, it prints this to stderr and exits `0`:
 init absent: <paths> (run `dx init --apply` to recreate)
 ```
 
-Otherwise it prints the parts that apply of this line to stderr, then the `dx init --apply` command to run, or `dx init <dir> --apply` when you gave a directory:
+Otherwise it prints the parts that apply of this line to stderr, then the command to run. It names your directory when you gave one, `dx init <dir> --apply`:
 
 ```text
 dx: init_failed: init drift: missing <paths>; stale <paths>; absent <paths>; <path> lacks hooks: <hooks>; CLAUDE.md lacks @AGENTS.md; invalid rules_dx version in MODULE.bazel ("<pin>")
+next: run `dx init --apply`.
 ```
 
 `--apply` adds the missing hooks to an existing hooks file. It does not fix an invalid `rules_dx` version: `dx upgrade --to <this dx version> --apply` rewrites the pin.
@@ -212,7 +217,7 @@ A file that dx creates and whose format has comments starts with a one-line `dx:
 | `.dx/bazelrc` | whole | Generated from `dx.toml`; commit it like a lockfile. [`dx check`](check.md) fails when the committed copy is missing or differs. Rewritten when it differs, by `dx init --apply`, `dx upgrade --apply` and every other dx command except `status`, `completion` and `worktree`. It sets `--@rules_dx//config:tool_<tool>=@rules_dx//config:off_tool` for each tool no selected family runs, so Bazel never fetches it. When the tree or `dx.toml` has a language and no language there needs a C or C++ toolchain, it also sets `--repo_env=DX_CC_TOOLCHAINS=off` and turns off Bazel's host C and C++ toolchain detection on Linux and macOS, so Bazel registers and fetches no C or C++ toolchain there. Add `[families.cc]` to `dx.toml` to keep them, for example for a Python sdist with native code. When the tree or `dx.toml` has a language and none is Rust, it sets `--repo_env=DX_RUST_SETTINGS=off`, so a C or C++ build does not fetch rules_rust. |
 | `.bazelrc` | lines | Created when missing. A `try-import %workspace%/.dx/bazelrc` line is added at the top when no line names it, and `try-import %workspace%/user.bazelrc` at the bottom when no line names it. Other lines stay. |
 | `MODULE.bazel` | lines | Written in a fresh directory. |
-| `.bazelversion` | once | Written in a fresh directory only. |
+| `.bazelversion` | pin | Written when missing. Only a `devhusdk/` version is updated. Another version is kept. |
 | `.gitignore` | lines | Written when missing. An existing file gets each line of the list above that no line covers appended. |
 | `.bazelignore` | lines | Written when missing. |
 | `.envrc` | once | Written when missing. Never rewritten. Holds `PATH_add .dx/local/bin` and `watch_file .dx/local/current`; it never runs dx. When the file exists, `dx init --apply` prints those two lines to add to it. |
@@ -315,7 +320,7 @@ The `MODULE.bazel` dep may carry only a literal version. With no such dep, two o
 
 In the rules_dx repository itself, and when `MODULE.bazel` has a `local_path_override`, `git_override` or `archive_override` for `rules_dx`, `dx` never downloads a release. It builds dx from source with `bazel run`. The [global shim](README.md#global-shim) section says which build each command runs in the rules_dx repository.
 
-With nothing installed, `bazel run @rules_dx//:dx -- <args>` runs dx.
+In a repo where `dx init --apply` has run, `bazel run @rules_dx//dx/launch:dx -- <args>` runs dx with nothing installed. Before that, Bazel lacks the [patches from rules_dx](generate.md#patches-from-rules_dx) and fails.
 
 Set `DX_RELEASE_BASE_URL` to download from a mirror: `<url>/v<version>/dx-<os>-<arch>`, `https://` or `http://` to `127.0.0.1`, `[::1]` or `localhost`.
 

@@ -7,19 +7,14 @@ visibility(["//core/quality/testdata", "//tools/testing/conformance", "@dx_quali
 
 TOOLS = {
     "opa": {
-        "engine": "split",
         "kind": "file",
         "resources": "tiny",
-        "shard": "rego",
-        "split_typecheck": True,
     },
     "regal": {
         "config": real_config_flag("//config:config_regal"),
         "env": [["REGAL_DISABLE_VERSION_CHECK", "1"]],
-        "engine": "split",
         "kind": "file",
         "resources": "light",
-        "shard": "rego",
     },
 }
 
@@ -27,17 +22,14 @@ SHARD_SPECS = {
     "real_rego_format": {
         "capability": "format",
         "doc": "Additive Rego format family aspect (opa fmt).",
-        "shard": "rego",
     },
     "real_rego_lint": {
         "capability": "lint",
         "doc": "Additive Rego lint family aspect (regal lint).",
-        "shard": "rego",
     },
     "real_rego_typecheck": {
         "capability": "typecheck",
         "doc": "Additive Rego typecheck family aspect (opa check).",
-        "shard": "rego",
     },
 }
 
@@ -55,6 +47,7 @@ HOOKS = {
 _CFG = real_config(
     tools = TOOLS,
     shard_specs = SHARD_SPECS,
+    shard = "rego",
     hook_order = HOOK_ORDER,
     context_hooks = HOOKS,
 )

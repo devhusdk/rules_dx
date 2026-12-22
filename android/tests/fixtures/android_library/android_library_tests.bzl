@@ -7,6 +7,8 @@ load("//android/private/quality:android_sdk.bzl", "android_sdk_aspect")
 load("//java/tests:jvm_aspects.bzl", "jvm_check_aspect")
 load("//kotlin/tests:kotlin_aspects.bzl", "KtJvmInfo", "kotlinc_check_aspect")
 
+visibility("private")
+
 def _providers_impl(ctx):
     env = analysistest.begin(ctx)
     target = analysistest.target_under_test(env)

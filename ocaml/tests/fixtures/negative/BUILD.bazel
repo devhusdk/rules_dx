@@ -1,9 +1,11 @@
 load("//cc:defs.bzl", "cc_library")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//ocaml:defs.bzl", "ocaml_binary", "ocaml_module")
+load("//ocaml/private/rules:binary.bzl", binary_rule = "ocaml_binary")
+load("//ocaml/private/rules:library.bzl", library_rule = "ocaml_library")
 load("//ocaml/private/rules:module.bzl", module_rule = "ocaml_module")
 load("//ocaml/private/rules:signature.bzl", signature_rule = "ocaml_signature")
-load("//ocaml/tests/fixtures/negative:negative_tests.bzl", "ocaml_compile_input_test", "ocaml_hermetic_link_test", "ocaml_link_archive_test")
+load("//ocaml/tests/fixtures/negative:negative_tests.bzl", "ocaml_archive_test", "ocaml_bytecode_path_mapped_test", "ocaml_compile_input_test", "ocaml_hermetic_link_test", "ocaml_link_archive_test")
 load("//tools/testing:action_input.bzl", "LINUX_X86_64", "action_input_test")
 load("//tools/testing:path_mapping.bzl", "path_mapped_actions_test")
 
@@ -173,4 +175,116 @@ path_mapped_actions_test(
     ],
     target_compatible_with = LINUX_X86_64,
     target_under_test = ":rule_signature",
+)
+
+library_rule(
+    name = "rule_pair",
+    manifest = [
+        ":rule_declared_dep",
+        ":rule_clean",
+    ],
+    tags = ["manual"],
+)
+
+ocaml_archive_test(
+    name = "rule_archive_orders_members_by_dependency_test",
+    outs = [
+        "rule_pair.a",
+        "rule_pair.cmxa",
+    ],
+    members = [
+        "Rule_clean.cmx",
+        "Rule_declared_dep.cmx",
+    ],
+    target = ":rule_pair",
+)
+
+library_rule(
+    name = "rule_single",
+    archive_name = "single",
+    manifest = [":rule_declared_dep"],
+    tags = ["manual"],
+)
+
+ocaml_archive_test(
+    name = "rule_archive_leaves_out_dependencies_test",
+    outs = [
+        "single.a",
+        "single.cmxa",
+    ],
+    members = ["Rule_declared_dep.cmx"],
+    target = ":rule_single",
+)
+
+library_rule(
+    name = "rule_signatures",
+    manifest = [":rule_signature"],
+    tags = ["manual"],
+)
+
+ocaml_archive_test(
+    name = "rule_archive_without_modules_has_no_object_archive_test",
+    outs = ["rule_signatures.cmxa"],
+    members = [],
+    target = ":rule_signatures",
+)
+
+module_rule(
+    name = "rule_binding",
+    testonly = True,
+    cc_deps = [":stub"],
+    struct = "binding.ml",
+    tags = ["manual"],
+)
+
+binary_rule(
+    name = "rule_app",
+    testonly = True,
+    main = ":rule_binding",
+    tags = ["manual"],
+)
+
+ocaml_hermetic_link_test(
+    name = "rule_native_link_uses_hermetic_c_tools_test",
+    target = ":rule_app",
+)
+
+ocaml_link_archive_test(
+    name = "rule_native_link_passes_static_stub_test",
+    archive = "libstub_upstream.a",
+    target = ":rule_app",
+)
+
+action_input_test(
+    name = "rule_link_reads_no_module_interface_test",
+    file = "Rule_binding.cmi",
+    mnemonic = "LinkOCamlExecutable",
+    present = False,
+    target = ":rule_app",
+)
+
+action_input_test(
+    name = "rule_link_stages_no_stdlib_interface_test",
+    file = "lib/ocaml/stdlib.cmi",
+    mnemonic = "LinkOCamlExecutable",
+    present = False,
+    target = ":rule_app",
+)
+
+ocaml_bytecode_path_mapped_test(
+    name = "rule_bytecode_module_is_path_mapped_test",
+    mnemonic = "CompileOCamlModule",
+    target = ":rule_declared_dep",
+)
+
+ocaml_bytecode_path_mapped_test(
+    name = "rule_bytecode_archive_is_path_mapped_test",
+    mnemonic = "ArchiveOCamlLibrary",
+    target = ":rule_pair",
+)
+
+ocaml_bytecode_path_mapped_test(
+    name = "rule_bytecode_link_is_path_mapped_test",
+    mnemonic = "LinkOCamlExecutable",
+    target = ":rule_app",
 )

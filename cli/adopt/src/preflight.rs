@@ -9,6 +9,7 @@ use dx_module_bazel::{
 };
 use dx_path::label::repo_of;
 
+use crate::module_pin::{read_if_exists, read_listed};
 use crate::preset_fragment::{PRESET_FILE, collision_lines, render};
 
 pub const RULES_DX_DEPS: &[(&str, &str)] = &[
@@ -22,7 +23,6 @@ pub const RULES_DX_DEPS: &[(&str, &str)] = &[
     ("google_benchmark", "1.10.0"),
     ("libpfm", "4.11.0.bcr.2"),
     ("rules_python", "2.5.2"),
-    ("zlib", "1.4"),
     ("rules_go", "0.66.0"),
     ("gazelle", "0.54.0"),
     ("rules_shell", "0.10.0"),
@@ -37,7 +37,7 @@ pub const RULES_DX_DEPS: &[(&str, &str)] = &[
     ("bazel_worker_api", "0.0.11"),
     ("bazel_lib", "3.9.0"),
     ("rules_jvm_external", "7.2"),
-    ("bazel_features", "1.57.0"),
+    ("bazel_features", "1.58.0"),
     ("rules_swift", "4.5.0"),
     ("bazel_linux_packages", "0.5.0"),
     ("rules_dart", "0.12.1"),
@@ -137,8 +137,16 @@ pub(crate) fn full_consumer_setup() -> String {
 #[inline]
 pub fn preflight(root: &Path, snippet: &str) -> Preflight {
     let mut result = Preflight::default();
-    let Ok(text) = fs::read_to_string(root.join("MODULE.bazel")) else {
-        return result;
+    let text = match read_if_exists(root, "MODULE.bazel") {
+        Ok(Some(text)) => text,
+        Ok(None) => return result,
+        Err(error) => {
+            result.applicable = true;
+            result
+                .notes
+                .push(format!("MODULE.bazel not compared: {error}"));
+            return result;
+        }
     };
     let read_include = |label: &str| -> Result<String, DxError> {
         let rel = include_rel("", label).map_err(DxError::failure)?;
@@ -178,12 +186,18 @@ pub fn preflight(root: &Path, snippet: &str) -> Preflight {
     result
         .findings
         .extend(toolchain_conflicts(&sources, snippet_module.as_ref()));
-    result.findings.extend(bazelrc_conflicts(root));
+    match rules_dx_repo(root) {
+        Ok(repo) => {
+            let findings = bazelrc_conflicts(root, &repo, &mut result.notes);
+            result.findings.extend(findings);
+        }
+        Err(error) => result.notes.push(format!("bazelrc not compared: {error}")),
+    }
     result
 }
 
-fn bazelrc_conflicts(root: &Path) -> Vec<Finding> {
-    let owned = collision_lines(&render(&rules_dx_repo(root)));
+fn bazelrc_conflicts(root: &Path, repo: &str, notes: &mut Vec<String>) -> Vec<Finding> {
+    let owned = collision_lines(&render(repo));
     let mut out = Vec::new();
     let mut pending = vec![".bazelrc".to_owned()];
     let mut seen = BTreeSet::new();
@@ -191,8 +205,13 @@ fn bazelrc_conflicts(root: &Path) -> Vec<Finding> {
         if rel == PRESET_FILE || !seen.insert(rel.clone()) {
             continue;
         }
-        let Ok(text) = fs::read_to_string(root.join(&rel)) else {
-            continue;
+        let text = match read_listed(root, &rel) {
+            Ok(Some(text)) => text,
+            Ok(None) => continue,
+            Err(error) => {
+                notes.push(format!("bazelrc not compared: {error}"));
+                continue;
+            }
         };
         for (index, raw) in text.lines().enumerate() {
             let line = raw.trim();
@@ -633,6 +652,52 @@ mod tests {
         assert_eq!(
             (found[0].file.as_str(), found[0].line, found[0].hard),
             ("extra.bazelrc", 2, false)
+        );
+    }
+
+    #[test]
+    fn a_non_utf8_byte_does_not_hide_a_bazelrc_conflict() {
+        let dir = scratch(&[("MODULE.bazel", "module(name = \"app\")\n")]);
+        fs::write(
+            dir.path().join(".bazelrc"),
+            b"# caf\xe9\nbuild --verbose_failures\n",
+        )
+        .expect("bazelrc");
+        let plan = preflight(dir.path(), &snippet());
+        let found: Vec<_> = plan
+            .findings
+            .iter()
+            .map(|finding| (finding.file.as_str(), finding.line))
+            .collect();
+        assert_eq!(found, [(".bazelrc", 2)], "{plan:?}");
+        assert!(plan.notes.is_empty(), "{plan:?}");
+    }
+
+    #[test]
+    fn an_unreadable_module_is_noted_and_not_taken_for_an_absent_one() {
+        let dir = scratch(&[]);
+        fs::write(dir.path().join("MODULE.bazel"), b"# caf\xe9\n").expect("module");
+        let plan = preflight(dir.path(), &snippet());
+        assert!(plan.applicable && plan.findings.is_empty(), "{plan:?}");
+        assert_eq!(plan.notes.len(), 1, "{plan:?}");
+        assert!(
+            plan.notes[0].starts_with("MODULE.bazel not compared: "),
+            "{plan:?}"
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_bazelrc_that_cannot_be_read_is_noted() {
+        let dir = scratch(&[("MODULE.bazel", "module(name = \"app\")\n")]);
+        let rc = dir.path().join(".bazelrc");
+        std::os::unix::fs::symlink(&rc, &rc).expect("symlink loop");
+        let plan = preflight(dir.path(), &snippet());
+        assert_eq!(plan.notes.len(), 1, "{plan:?}");
+        assert!(
+            plan.notes[0].starts_with("bazelrc not compared: ")
+                && plan.notes[0].contains(".bazelrc"),
+            "{plan:?}"
         );
     }
 

@@ -28,10 +28,23 @@ When the build is for none of the listed platforms, the target builds for the fi
 | `ios` | `ios_arm64` |
 | `linux` | `linux_x86_64` |
 | `macos` | `macos_arm64` |
+| `wasip1` | `wasip1_wasm32` |
 | `web` | `web_wasm32` |
 | `windows` | `windows_x86_64` |
 
 The [support matrix](https://devhusdk.github.io/rules_dx/docs/support-matrix.html) lists the names, and the hosts that can't build for them.
+
+On Linux, `dx` runs only on distributions that use glibc. It does not run on musl distributions such as Alpine.
+
+## Build for every listed platform
+
+`dx build` builds a target for one platform. In CI, build each target for every platform it lists:
+
+```sh
+dx build --all-platforms //...
+```
+
+[`dx build`](../docs/cli/commands/build-test-coverage.md#platforms) lists what it does with failures and skipped targets.
 
 ## Pick values per platform
 
@@ -94,4 +107,17 @@ How many platforms a rule takes, and what it makes for each:
 
 ## Run tests
 
-A test runs on the platform it builds for, so it needs an execution platform of that kind. A `rust_test` with `platforms = ["wasip1_wasm32"]` needs none: it runs under Wasmtime on the host.
+A test runs on the platform it builds for, so it needs an execution platform of that kind. A test with `platforms = ["wasip1_wasm32"]` needs none: it runs under Wasmtime on the host.
+
+## Build WebAssembly
+
+Two platform names build WebAssembly: `wasip1_wasm32` for modules that run outside a browser, and `web_wasm32` for the browser.
+
+| Language | `wasip1_wasm32` | `web_wasm32` |
+| --- | --- | --- |
+| [C](../cc/README.md#webassembly) | Builds and tests | Code that needs no C library |
+| [C++](../cc/README.md#webassembly) | Code that needs no C++ standard library | Code that needs no C library |
+| [Dart](../dart/README.md#web) | No | Builds |
+| [Go](../go/README.md#webassembly) | Builds and tests | Builds |
+| [Rust](../rust/README.md#webassembly) | Builds and tests | Builds, and tests with `rust_wasm_bindgen_test` |
+| [Zig](../zig/README.md#webassembly) | Builds and tests | Builds |

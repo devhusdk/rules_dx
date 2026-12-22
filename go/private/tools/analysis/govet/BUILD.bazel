@@ -8,7 +8,11 @@ exports_files(
 
 go_library(
     name = "govet",
-    srcs = ["govet.go"],
+    srcs = [
+        "exitdefer.go",
+        "govet.go",
+        "insecuretls.go",
+    ],
     importpath = "rules_dx/go/private/tools/analysis/govet",
     visibility = ["//go/private/tools/analysis/dx_go:__pkg__"],
     deps = [
@@ -40,6 +44,7 @@ go_library(
         "@org_golang_x_tools//go/analysis/passes/httpresponse",
         "@org_golang_x_tools//go/analysis/passes/ifaceassert",
         "@org_golang_x_tools//go/analysis/passes/inline",
+        "@org_golang_x_tools//go/analysis/passes/inspect",
         "@org_golang_x_tools//go/analysis/passes/loopclosure",
         "@org_golang_x_tools//go/analysis/passes/lostcancel",
         "@org_golang_x_tools//go/analysis/passes/modernize",
@@ -67,18 +72,25 @@ go_library(
         "@org_golang_x_tools//go/analysis/passes/unusedresult",
         "@org_golang_x_tools//go/analysis/passes/unusedwrite",
         "@org_golang_x_tools//go/analysis/passes/waitgroup",
+        "@org_golang_x_tools//go/ast/inspector",
+        "@org_golang_x_tools//go/types/typeutil",
     ],
 )
 
 go_test(
     name = "govet_test",
     size = "small",
-    srcs = ["govet_test.go"],
+    srcs = [
+        "analyzers_test.go",
+        "govet_test.go",
+    ],
     embed = [":govet"],
     deps = [
         "//go/private/tools/analysis/unit",
         "@org_golang_x_tools//go/analysis",
+        "@org_golang_x_tools//go/analysis/passes/inspect",
         "@org_golang_x_tools//go/analysis/passes/shadow",
+        "@org_golang_x_tools//go/ast/inspector",
     ],
 )
 

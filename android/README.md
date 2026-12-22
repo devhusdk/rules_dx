@@ -1,25 +1,15 @@
 # Android
 
 This directory helps you fetch a pinned Android SDK and build Android apps with rules_dx.
-
-Load its rules in a `BUILD.bazel` file, the file that declares what Bazel
-builds, from `@rules_dx//android:defs.bzl`. The [Android page](https://devhusdk.github.io/rules_dx/docs/languages/android.html) shows
-setup, every rule and the tools dx runs.
+The [Android page](https://devhusdk.github.io/rules_dx/docs/languages/android.html) shows setup, every rule and the tools dx runs.
 
 ## Setup
 
-Add this to your root `MODULE.bazel`. It accepts the Android SDK license
-and makes `rules_android` build with the pinned SDK:
+Add this to your root `MODULE.bazel`. It accepts the Android SDK license:
 
 ```python
 dx_licenses = use_extension("@rules_dx//core:extensions.bzl", "dx_licenses")
 dx_licenses.accept(ids = ["android-sdk-license"])
-
-android = use_extension("@rules_dx//android:extensions.bzl", "android")
-use_repo(android, "dx_android_sdk", "dx_androidsdk")
-
-android_sdk_repository = use_extension("@rules_dx//android:extensions.bzl", "android_sdk_repository")
-override_repo(android_sdk_repository, androidsdk = "dx_androidsdk")
 ```
 
 Only the root module's `dx_licenses.accept` tags count. A tag in a dependency's
@@ -40,6 +30,7 @@ build --tool_java_language_version=17
 To change the defaults, add one `android.configure` tag:
 
 ```python
+android = use_extension("@rules_dx//android:extensions.bzl", "android")
 android.configure(
     api_level = 33,
     extra_packages = ["platform-tools"],
@@ -55,7 +46,8 @@ android.configure(
 
 The `dx_android_sdk` repository has the targets `ndk`, `zipalign`,
 `apksigner_jar`, `bundletool_jar`, `android_jar`, `adb` and `emulator` for
-your own rules. `adb` and `emulator` are empty until you list their package.
+your own rules. Name it in `use_repo(android, "dx_android_sdk")` to use them.
+`adb` and `emulator` are empty until you list their package.
 
 Only the tag in your root module counts. Without one, the defaults apply,
 plus the `extra_packages` your dependencies ask for.
@@ -63,6 +55,28 @@ plus the `extra_packages` your dependencies ask for.
 Builds run on Linux x86_64, macOS arm64, Windows x86_64 and Windows arm64.
 Google ships no SDK for Linux arm64, so Bazel skips the Android targets
 there, and no emulator for Windows arm64.
+
+To build with the SDK in `ANDROID_HOME` instead, declare it as a toolchain
+in your root `BUILD.bazel`. It needs build-tools 35.0.0 or newer:
+
+```python
+toolchain(
+    name = "android_sdk",
+    toolchain = "@androidsdk//:sdk",
+    toolchain_type = "@rules_android//toolchains/android_sdk:toolchain_type",
+)
+```
+
+Then register it in your root `MODULE.bazel`:
+
+```python
+bazel_dep(name = "rules_android", version = "0.8.2")
+
+android_sdk_repository = use_extension("@rules_dx//android:extensions.bzl", "android_sdk_repository")
+use_repo(android_sdk_repository, "androidsdk")
+
+register_toolchains("//:android_sdk")
+```
 
 `rules_android` resolves its Maven dependencies from the
 `rules_android_maven` install. rules_dx locks its own copy. Add your own

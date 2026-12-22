@@ -1,4 +1,6 @@
-use super::common::{FileFinding, ParseError, as_text, code_name, finding, prefixed, row_col};
+use super::common::{
+    FileFinding, ParseError, as_text, code_name, excerpt, finding, prefixed, row_col,
+};
 use crate::ToolSeverity;
 use crate::{ColumnEncoding, TextPosition};
 
@@ -20,7 +22,11 @@ pub fn parse_jsonnet_lint(
         Some(2) if printed.trim().is_empty() => problems(errors, files),
         _ => Err(ParseError::shape(
             TOOL,
-            format!("unexpected exit {} with output", code_name(code)),
+            format!(
+                "unexpected exit {} with output: {}",
+                code_name(code),
+                excerpt(errors)
+            ),
         )),
     }
 }
@@ -56,7 +62,7 @@ fn problems(stderr: &str, files: &[&str]) -> Result<Vec<FileFinding>, ParseError
     if findings.is_empty() {
         return Err(ParseError::shape(
             TOOL,
-            "exit 2 with no located problems".to_owned(),
+            format!("exit 2 with no located problems: {}", excerpt(stderr)),
         ));
     }
     Ok(findings)

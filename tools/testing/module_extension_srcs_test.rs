@@ -43,9 +43,9 @@ fn root_labels<'value>(value: &'value Value, out: &mut BTreeSet<&'value str>) {
             }
         }
         Value::Dict(ref entries) => {
-            for &(ref key, ref entry) in entries {
-                root_labels(key, out);
-                root_labels(entry, out);
+            for entry in entries {
+                root_labels(&entry.0, out);
+                root_labels(&entry.1, out);
             }
         }
         Value::Computed { .. } | Value::Ident(_) | Value::Int(_) => {}

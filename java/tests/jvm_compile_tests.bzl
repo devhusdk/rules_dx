@@ -3,6 +3,8 @@
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("//tools/testing:analysis_actions.bzl", "actions_with_mnemonic")
 
+visibility(["//java/tests/fixtures/java_app/billing", "//java/tests/fixtures/java_app/cli", "//kotlin/tests/fixtures/kotlin_app/grades"])
+
 def _flag_values(argv, flag):
     """Returns the arguments after flag up to the next argument that starts with --."""
     if flag not in argv:
@@ -71,7 +73,6 @@ def _strict_deps_impl(ctx):
 _strict_deps_test = analysistest.make(
     _strict_deps_impl,
     attrs = {"indirect": attr.string(mandatory = True)},
-    config_settings = {"//command_line_option:experimental_strict_java_deps": "default"},
 )
 
 def java_strict_deps_test(name, library, indirect, size):

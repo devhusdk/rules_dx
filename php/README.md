@@ -1,19 +1,7 @@
 # PHP
 
 This directory helps you build, run and test PHP code with rules_dx.
-
-Load its rules in a `BUILD.bazel` file, the file that declares what Bazel
-builds, from `@rules_dx//php:defs.bzl`.
-`extensions.bzl` holds the module extension: the part you call from
-`MODULE.bazel` to set up toolchains and dependencies.
-The tests live in `tests/`. The [PHP page](https://devhusdk.github.io/rules_dx/docs/languages/php.html) shows
-setup, every rule and the tools dx runs.
-
-Run the PHP tests from a rules_dx checkout:
-
-```sh
-dx test //php/...
-```
+The [PHP page](https://devhusdk.github.io/rules_dx/docs/languages/php.html) shows setup, every rule and the tools dx runs.
 
 ## Dependencies
 
@@ -96,6 +84,22 @@ The lock refuses:
 
 Do not depend on `phpunit/phpunit` from the lock. `php_test` uses the pinned
 PHPUnit phar.
+
+## Tests
+
+`php_test` runs PHPUnit with every PHP error level reported. Besides a failed
+assertion, these fail the test:
+
+- a PHP deprecation, notice or warning, also one from a dependency;
+- a risky test, such as one without assertions;
+- output the test does not expect;
+- an empty suite.
+
+The `failOn` settings of a `config` file do not change this.
+
+A test that expects a deprecation with `expectUserDeprecationMessage()` also
+needs PHPUnit's `#[IgnoreDeprecations]` attribute. The test still fails when the
+deprecation is missing.
 
 ## Generate
 

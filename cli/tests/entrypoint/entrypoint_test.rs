@@ -266,9 +266,13 @@ fn consumer_status_reports_each_check_and_fails_on_errors() {
                 event["message"].as_str().unwrap_or_default()
             )
         });
+        let next = run
+            .error()
+            .and_then(|event| event["next"].as_str())
+            .unwrap_or_default();
         let stderr = error
             .as_ref()
-            .map(|error| format!("dx: {error}\n"))
+            .map(|error| format!("dx: {error}\nnext: {next}\n"))
             .unwrap_or_default();
         let availability = run
             .tools_record()
@@ -456,14 +460,16 @@ fn consumer_init_writes_what_check_plans_and_rechecks_clean() {
         .iter()
         .map(|path| format!("myproj/{path}"))
         .collect();
+    let (patches, scaffold): (BTreeSet<String>, BTreeSet<String>) = wrote(&dir_apply)
+        .into_iter()
+        .map(str::to_owned)
+        .partition(|path| path.starts_with("myproj/third_party/rules_dx/"));
+    assert!(
+        patches.contains("myproj/third_party/rules_dx/rules_dx.MODULE.bazel"),
+        "--no-generate still writes the patches rules_dx needs: {dir_apply}"
+    );
     assert_eq!(
-        (
-            wrote(&dir_apply)
-                .into_iter()
-                .map(str::to_owned)
-                .collect::<BTreeSet<_>>(),
-            exits(&dir_apply)
-        ),
+        (scaffold, exits(&dir_apply)),
         (in_dir, vec!["0"]),
         "a new directory gets every planned file: {dir_apply}"
     );
@@ -477,17 +483,17 @@ fn consumer_init_writes_what_check_plans_and_rechecks_clean() {
     let kept: BTreeSet<&str> = planned
         .iter()
         .copied()
-        .filter(|path| !matches!(*path, "MODULE.bazel" | ".bazelversion"))
+        .filter(|path| *path != "MODULE.bazel")
         .collect();
     assert_eq!(
         (wrote(&apply), exits(&apply)),
         (kept, vec!["0"]),
-        "a tree with its own MODULE.bazel keeps it and its Bazel version: {apply}"
+        "a tree with its own MODULE.bazel keeps it and gets every other file: {apply}"
     );
     assert_eq!(
         read("DX_SCAFFOLD_MODULE").unwrap(),
         format!(
-            "# dx: yours; dx adds its missing lines\nmodule(name = \"myproj\")\n\nbazel_dep(name = \"rules_dx\", version = \"{}\")\n",
+            "# dx: yours; dx adds its missing lines\nmodule(name = \"myproj\")\n\nbazel_dep(name = \"rules_dx\", version = \"{}\")\n\ninclude(\"//third_party/rules_dx:rules_dx.MODULE.bazel\")\n",
             release()
         )
     );

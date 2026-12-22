@@ -14,8 +14,7 @@ final class PathOption implements Doclet.Option {
   /** Receives the path the option was given. */
   private final Consumer<Path> sink;
 
-  /** Creates an option called {@code name} that hands its path to {@code sink}. */
-  /* default */ PathOption(final String name, final Consumer<Path> sink) {
+  PathOption(final String name, final Consumer<Path> sink) {
     this.name = name;
     this.sink = sink;
   }

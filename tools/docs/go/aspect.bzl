@@ -5,6 +5,8 @@ load("//core/quality:sources.bzl", "language_helper_admits")
 load("//tools/docs/go:defs.bzl", "go_shard_action")
 load("//tools/docs/ir:shard.bzl", "DocsShardInfo", "docs_shard_groups")
 
+visibility(["//core/quality/testdata"])
+
 def _go_docs_shard(target, ctx):
     if GoInfo not in target or DocsShardInfo in target:
         return None

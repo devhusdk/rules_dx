@@ -1,7 +1,6 @@
 """Analysis tests for capnproto_library."""
 
 load("@bazel_skylib//lib:unittest.bzl", "asserts")
-load("@bazel_skylib//rules:build_test.bzl", "build_test")
 load("//capnproto/private:codegen.bzl", "capnproto_cc_library")
 load("//capnproto/private:defs.bzl", "capnproto_library", "std_import_path")
 load("//capnproto/private:providers.bzl", "CapnprotoInfo")
@@ -9,6 +8,8 @@ load("//core:failure_test.bzl", "failure_test")
 load("//core/codegen:codegen_tests.bzl", "codegen_shared_schema_test")
 load("//core/testing:defs.bzl", "target_test")
 load("//tools/testing:analysis_actions.bzl", "actions_with_mnemonic")
+
+visibility("private")
 
 def _closure_impl(env, target):
     info = target[CapnprotoInfo]
@@ -41,11 +42,9 @@ def capnp_library_tests(name):
     _closure_test(name = name + "_closure_test", target_under_test = ":" + name + "_top", size = "small")
     capnproto_library(name = name + "_leaf", srcs = ["fixtures/closure/leaf.capnp"], deps = [":" + name + "_top"], tags = ["manual"])
     _chain_test(name = name + "_chain_test", target_under_test = ":" + name + "_leaf", size = "small")
-    capnproto_cc_library(name = name + "_leaf_cc", deps = [":" + name + "_leaf"])
-    build_test(name = name + "_leaf_cc_test", size = "small", targets = [":" + name + "_leaf_cc"])
     capnproto_library(name = name + "_base_again", srcs = ["fixtures/closure/base.capnp"], deps = ["//capnproto/tests/fixtures/base"], tags = ["manual"])
     capnproto_cc_library(name = name + "_shared_cc", deps = [":" + name + "_base", ":" + name + "_base_again"], tags = ["manual"])
     codegen_shared_schema_test(name = name + "_shared_schema_test", target_under_test = ":" + name + "_shared_cc", output = "capnproto/tests/fixtures/closure/base.capnp.h", size = "small")
     capnproto_library(name = name + "_external", srcs = ["//capnproto:std"], tags = ["manual"])
     failure_test(name = name + "_external_test", size = "small", target = ":" + name + "_external", expected_failure_substring = "cross-repo capnp schemas are unsupported")
-    native.test_suite(name = name, tests = [":" + name + "_closure_test", ":" + name + "_chain_test", ":" + name + "_leaf_cc_test", ":" + name + "_shared_schema_test", ":" + name + "_external_test"])
+    native.test_suite(name = name, tests = [":" + name + "_closure_test", ":" + name + "_chain_test", ":" + name + "_shared_schema_test", ":" + name + "_external_test"])

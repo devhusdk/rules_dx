@@ -1,8 +1,10 @@
-use crate::util::Failure;
 use std::path::Path;
 
+use dx_error::exit_byte;
+use dx_error::tool::{Failure, Outcome, missing, reject, usage};
+
 use crate::signing::app_bundles;
-use crate::util::{Env, Outcome, exit_code, missing, reject, scratch, usage};
+use crate::util::{Env, scratch};
 use crate::xcode::{DITTO, PLUTIL, Tools};
 
 pub const PREFIX: &str = "apple_macos_app";
@@ -28,7 +30,7 @@ pub fn run(tools: &Tools<'_>, args: &[String], env: Env<'_>) -> Outcome {
         }
         Some(code) => {
             return Err(Failure {
-                code: exit_code(Some(code)),
+                code: exit_byte(Some(code)),
                 message: format!("{zipped} does not unpack: {}", unpacked.stderr.trim()),
             });
         }
@@ -55,5 +57,5 @@ pub fn run(tools: &Tools<'_>, args: &[String], env: Env<'_>) -> Outcome {
     let binary_path = app.join("Contents/MacOS").join(executable);
     let binary = binary_path.to_string_lossy().into_owned();
     let forwarded: Vec<&str> = rest.iter().map(String::as_str).collect();
-    Ok(exit_code(tools.run_program(&binary, &forwarded)))
+    Ok(exit_byte(tools.run_program(&binary, &forwarded)))
 }

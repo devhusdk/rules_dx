@@ -152,7 +152,6 @@ Use these steps when you or an agent start from a fresh Linux checkout, such as 
    ```sh
    ~/.cache/dx/bazelisk/*/bazel shutdown
    cd "$(dx worktree add <branch> --create=origin/main --path-only)"
-   dx --version
    ```
 
    The slot gets a copy of your `user.bazelrc`. The copy leaves out `startup` lines that set `--output_base`.
@@ -175,7 +174,7 @@ Without a key, leave `--config=bb` and `--config=ci` off. With a key, `dx` alrea
 bazel run //tools/new_language -- <lang> [title]
 ```
 
-It creates `<lang>/` with `defs.bzl`, `extensions.bzl`, `BUILD.bazel`, `lang.json`, `pins.json`, `private/` and `tests/`. Fill in `lang.json` and add the language to `tools/docs/languages/pages.bzl`. If it does not run on a platform, give the reason under `unsupported` in `lang.json`, or `"unknown"` when nobody has found it yet. `lang_support("<lang>", <pinned cells>)` in `core/platform_support.bzl` makes the targets incompatible there, and dx shows the reason. If you use another helper from that file or from `core/cells.bzl`, pass `unsupported = "<lang>"`.
+It creates `<lang>/` with `defs.bzl`, `extensions.bzl`, `BUILD.bazel`, `lang.json`, `pins.json`, `private/` and `tests/`. Fill in `lang.json` and add the language to `tools/docs/languages/pages.bzl`. If it does not run on a platform, give the reason under `unsupported` in `lang.json`, or `"unknown"` when nobody has found it yet. `lang_support("<lang>", <pinned cells>)` in `core/platform_support.bzl` makes the targets incompatible there, and dx shows the reason. The other helpers in that file and in `core/cells.bzl` take `"<lang>"` for the same purpose.
 
 ## Bump a Bazel module
 

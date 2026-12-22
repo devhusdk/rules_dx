@@ -1,19 +1,7 @@
 # C#
 
 This directory helps you build, run and test C# code with rules_dx.
-
-Load its rules in a `BUILD.bazel` file, the file that declares what Bazel
-builds, from `@rules_dx//csharp:defs.bzl`.
-`extensions.bzl` holds the module extension: the part you call from
-`MODULE.bazel` to set up toolchains and dependencies.
-The tests live in `tests/`. The [C# page](https://devhusdk.github.io/rules_dx/docs/languages/csharp.html) shows
-setup, every rule and the tools dx runs.
-
-Run the C# tests from a rules_dx checkout:
-
-```sh
-dx test //csharp/...
-```
+The [C# page](https://devhusdk.github.io/rules_dx/docs/languages/csharp.html) shows setup, every rule and the tools dx runs.
 
 ## Dependencies
 
@@ -41,6 +29,15 @@ List your packages in a `paket.dependencies` file. Then:
 `csharp_proto_library` needs Google.Protobuf. Add
 `nuget Google.Protobuf 3.37.0` to `paket.dependencies` and put
 `@nuget//google.protobuf` in `deps`.
+
+## Null checks
+
+Every `csharp_*` target compiles with nullable reference types on: the
+compiler warns where a value that can be null goes to a place that does not
+allow null, and by default a warning fails the build. Write `string?` for a
+string that may be null.
+
+To turn this off for one target, set `nullable = "disable"` on it.
 
 ## Generate
 

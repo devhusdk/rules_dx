@@ -1,19 +1,7 @@
 # OCaml
 
 This directory helps you build, run and test OCaml code with rules_dx.
-
-Load its rules in a `BUILD.bazel` file, the file that declares what Bazel
-builds, from `@rules_dx//ocaml:defs.bzl`.
-`extensions.bzl` holds the module extension: the part you call from
-`MODULE.bazel` to set up toolchains and dependencies.
-The tests live in `tests/`. The [OCaml page](https://devhusdk.github.io/rules_dx/docs/languages/ocaml.html) shows
-setup, every rule and the tools dx runs.
-
-Run the OCaml tests from a rules_dx checkout:
-
-```sh
-dx test //ocaml/...
-```
+The [OCaml page](https://devhusdk.github.io/rules_dx/docs/languages/ocaml.html) shows setup, every rule and the tools dx runs.
 
 ## Dependencies
 
@@ -118,7 +106,9 @@ and every warning is an error.
 | --- | --- |
 | `+a` minus 4 (fragile match), 42 (disambiguated name) and 70 (missing interface) | Every lint except `top_file_license`, `on_offer_prologue`, `on_offer_epilogue`, `mutability_check` and `no_docs_parsetree` |
 
-A target that sets its own `-w` replaces the rules_dx warning set.
+A target whose `opts` list sets `-w`, `-warn-error` or `-alert` fails to load.
+To use your own warning flags, for example on third-party code, set
+`warnings_as_errors = False`.
 
 ## Coverage
 

@@ -3,6 +3,7 @@ package javascript
 import (
 	"path"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 
@@ -132,7 +133,11 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 	}
 	sort.Strings(sources)
 	var result language.GenerateResult
-	member := common.IsPnpmWorkspaceMember(args.Config, args.Rel)
+	member, err := common.IsPnpmWorkspaceMember(args.Config, args.Rel)
+	if err != nil {
+		common.FailManifest(rep, languageName, err)
+		return language.GenerateResult{}
+	}
 	if common.IsFile(args.Config, path.Join(args.Rel, npmLockFile)) || member {
 		link := rule.NewRule(linkKind, "node_modules")
 		result.Gen = append(result.Gen, link)
@@ -150,7 +155,7 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 		if member {
 			result = addPackage(result, nil)
 		}
-		return mergeStale(args.File, result)
+		return mergeStale(args, result)
 	}
 
 	type plan struct {
@@ -206,9 +211,8 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 				continue
 			}
 			if jest == nil {
-				var msg string
-				if jest, msg = common.NewJestSetup(args.Config, args.Rel); jest == nil {
-					rep.Fail(common.InPackage(args.Rel), "javascript: %s: %s generates a jest test; %s", args.Rel, p.src, msg)
+				if jest, err = common.NewJestSetup(args.Config, args.Rel); err != nil {
+					rep.Fail(common.InPackage(args.Rel), "javascript: %s: %s generates a jest test; %v", args.Rel, p.src, err)
 					return language.GenerateResult{}
 				}
 			}
@@ -235,12 +239,10 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 	if member {
 		result = addPackage(result, libraries)
 	}
-	if common.FixtureTestonly(args.Config, args.Rel) {
-		for _, r := range result.Gen {
-			r.SetAttr("testonly", true)
-		}
-	}
-	return mergeStale(args.File, result)
+	common.MarkFixtureTestonly(args, slices.DeleteFunc(slices.Clone(result.Gen), func(r *rule.Rule) bool {
+		return r.Kind() == linkKind
+	})...)
+	return mergeStale(args, result)
 }
 
 func addPackage(result language.GenerateResult, libraries []string) language.GenerateResult {
@@ -268,8 +270,8 @@ func servesEntry(entry string) func(*rule.Rule) bool {
 	return func(r *rule.Rule) bool { return r.AttrString("main") == entry }
 }
 
-func mergeStale(file *rule.File, result language.GenerateResult) language.GenerateResult {
-	return common.MergeStaleOwned(file, result, javascriptKinds, func(r *rule.Rule) bool {
+func mergeStale(args language.GenerateArgs, result language.GenerateResult) language.GenerateResult {
+	return common.MergeStaleOwned(args, result, javascriptKinds, func(r *rule.Rule) bool {
 		switch r.Kind() {
 		case linkKind:
 			return false

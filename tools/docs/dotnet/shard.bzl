@@ -8,6 +8,8 @@ load("//core/quality:sources.bzl", "language_helper_admits", "single_target")
 load("//dotnet/private:symbols.bzl", "fsharp_compile_defines")
 load("//tools/docs/ir:shard.bzl", "extract_shard_action", "srcs_manifest")
 
+visibility("private")
+
 DotnetDocsInfo = provider(
     doc = "The compile facts of one rules_dotnet library that its API docs are read from.",
     fields = {
@@ -90,6 +92,7 @@ def _context_json(info, language, refs_file):
         "defines": sorted(info.defines),
         "framework_ref_names": framework_names,
         "framework_refs": [ref.path for ref in info.framework_refs],
+        "nullable_annotations": info.nullable in ("annotations", "enable"),
         "own_ref": info.own_ref.path,
         "refs_file": refs_file.path,
         "srcs": sorted([src.path for src in info.srcs]),
@@ -100,8 +103,6 @@ def dotnet_docs_problem(info, language):
     label = {"csharp": "C#", "fsharp": "F#"}[language]
     if info.language != language:
         return "{}_doc_shard needs a {}_library".format(language, language)
-    if language == "csharp" and info.nullable != "disable":
-        return "csharp_doc_shard reads docs with docfx, which ignores nullable = \"{}\"; set nullable = \"disable\" and enable nullable with #nullable enable in the source files".format(info.nullable)
     if language == "fsharp" and not info.xml_docs:
         return "fsharp_doc_shard reads the XML documentation file; set generate_documentation_file = True"
     if not info.srcs:

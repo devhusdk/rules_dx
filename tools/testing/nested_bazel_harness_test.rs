@@ -224,8 +224,10 @@ link = rule(implementation = _impl)
         let yesterday = SystemTime::now()
             .checked_sub(Duration::from_hours(24))
             .expect("yesterday");
-        for repo in cached_repos(shared) {
-            dx_test_scratch::set_modified(&repo, yesterday).expect("mtime");
+        let stamp = shared.join(".collected");
+        fs::write(&stamp, "").expect("stamp");
+        for file in cached_repos(shared).into_iter().chain([stamp]) {
+            dx_test_scratch::set_modified(&file, yesterday).expect("mtime");
         }
         let scratch = dx_test_scratch::tempdir("full");
         let full = config(&[

@@ -33,8 +33,11 @@ This page fixes which tests may run Bazel inside a test, and how they run.
 - Servers share the install base, disk cache, repository cache and repo contents cache in the root.
 - The root holds 32 GB, or `DX_NESTED_SHARED_LIMIT` bytes: a half for the repo contents cache, a quarter for the disk cache, and an eighth each for repository downloads and install bases.
 - Each part is collected least recently used first and keeps what a running command or test uses. A starting test collects the install bases. A test that ends collects the repo contents and the downloads, because its server stops before Bazel collects them. Bazel's collectors start after 1 idle second, because an idle nested server stops before their default delay. They collect the disk cache and what a dead server left behind.
-- A test that ends deletes at most 1 GB and 256 entries from each cache, or one larger entry, so that it stays within its timeout. It keeps entries that were used within 3 hours and repositories that the output base of a running test links to. A cache can stay over its share until later tests end.
-- The test picks the entries without a lock. Then it takes Bazel's lock for a few entries at a time and moves them to Bazel's trash. An entry that a command used after the pick stays.
+- One test at a time collects, at most once in 5 minutes. It holds a lock on `.collected`, whose modification time is the start of the last collection. Any other test that ends skips the collection and lists no cache.
+- The system drops the lock when a test is killed. The next collection first deletes the trash that a killed test or an interrupted Bazel collector left in either cache.
+- A collection deletes at most 1 GB and 256 entries from each cache, or one larger entry, so that the test stays within its timeout. It keeps entries that were used within 3 hours and repositories that the output base of a running test links to. A cache can stay over its share until later collections.
+- The collection picks the entries without a lock. For a few repositories at a time it waits for Bazel's lock and moves them to Bazel's trash. Commands hold that lock only while they lease or add a repository. A repository that a command leased or used after the pick stays.
+- Commands hold the lock of the downloads until they end, so the collection does not take it. It deletes the file of a download and leaves its directory. A command that misses the file downloads it again.
 - In CI the root starts empty in every job. No GitHub cache holds it.
 
 ## Remote cache

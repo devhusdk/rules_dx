@@ -1,5 +1,6 @@
 use crate::bazelrc::bazelrc;
 use crate::capture::capture;
+use crate::collect::STAMP;
 use crate::command::{HOST_SYSTEM_DIRS, NO_PATH};
 use crate::config::Config;
 use crate::layout::{OUTPUT_ROOTS, REPOSITORY_CACHE, USER_ROOT, reset};
@@ -133,13 +134,13 @@ fn a_dropped_server_leaves_the_shared_caches_within_the_limit() {
     let shared = dir.path().join("shared");
     let server = Server::acquire(Config {
         limit: 800,
-        shared: Some(shared),
+        shared: Some(shared.clone()),
         ..config(&dir.path().join("base"), &bazel)
     })
     .expect("server");
     let downloads = server.repository_cache().join("content_addressable/sha256");
     let cached = ["a", "b"].map(|digest| downloads.join(digest).join("file"));
-    for file in &cached {
+    for file in cached.iter().chain([&shared.join(STAMP)]) {
         fs::create_dir_all(file.parent().expect("parent")).expect("mkdir");
         fs::write(file, [0u8; 100]).expect("write");
         dx_test_scratch::set_modified(file, SystemTime::UNIX_EPOCH + Duration::from_hours(1))

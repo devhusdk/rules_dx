@@ -1,18 +1,18 @@
 use crate::layout::{REPO_CONTENTS, REPOSITORY_CACHE};
 use crate::shared::{self, Shares, TRASH};
-use core::iter;
 use core::time::Duration;
-use dx_os_sys::fs::try_lock_exclusive;
+use dx_os_sys::fs::{lock_exclusive, try_lock_exclusive};
 use std::collections::HashSet;
 use std::ffi::{OsStr, OsString};
 use std::fs;
-use std::fs::{DirEntry, File};
+use std::fs::{DirEntry, File, Metadata, TryLockError};
 use std::io;
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 use std::process;
 use std::time::SystemTime;
 
+pub(crate) const STAMP: &str = ".collected";
 const REPO_LAYOUT: &str = "v3";
 const REPO_LEASES: &str = "_leases";
 const RECORDED_INPUTS: &str = "recorded_inputs";
@@ -21,6 +21,7 @@ const DOWNLOADS: &str = "content_addressable";
 const DOWNLOAD: &str = "file";
 const GC_LOCK: &str = "gc_lock";
 const EXTERNAL: &str = "external";
+const INTERVAL: Duration = Duration::from_mins(5);
 const RECENT: Duration = Duration::from_hours(3);
 const MOST_BYTES: u64 = 1 << 30i32;
 const MOST_ENTRIES: usize = 256;
@@ -31,8 +32,6 @@ type Names = HashSet<OsString>;
 struct Entry {
     last_used: SystemTime,
     path: PathBuf,
-    record: PathBuf,
-    recorded_size: Option<PathBuf>,
     size: u64,
 }
 
@@ -42,147 +41,200 @@ impl Entry {
             .file_name()
             .is_some_and(|name| names.contains(name))
     }
-
-    fn move_to(&self, garbage: &Path) -> io::Result<()> {
-        shared::move_entry(&self.path, garbage)?;
-        for file in iter::once(&self.record).chain(&self.recorded_size) {
-            if let Err(error) = fs::remove_file(file)
-                && error.kind() != ErrorKind::NotFound
-            {
-                return Err(error);
-            }
-        }
-        Ok(())
-    }
 }
 
-struct Cache<'a> {
-    dir: PathBuf,
-    entries: fn(&Path) -> Vec<Entry>,
-    leased: fn(&Path) -> Result<Names, String>,
-    root: &'a Path,
-    share: u64,
+struct Budget {
+    bytes: u64,
+    entries: usize,
 }
 
-impl<'a> Cache<'a> {
-    fn repos(root: &'a Path, share: u64) -> Self {
-        Self {
-            dir: root.join(REPO_CONTENTS).join(REPO_LAYOUT),
-            entries: cached_repos,
-            leased: leased_repos,
-            root,
-            share,
-        }
-    }
+impl Budget {
+    const WHOLE: Self = Self {
+        bytes: MOST_BYTES,
+        entries: MOST_ENTRIES,
+    };
 
-    fn downloads(root: &'a Path, share: u64) -> Self {
-        Self {
-            dir: root.join(REPOSITORY_CACHE).join(DOWNLOADS),
-            entries: cached_downloads,
-            leased: |_| Ok(Names::new()),
-            root,
-            share,
+    const fn spend(&mut self, size: u64) -> bool {
+        let fits = self.entries == Self::WHOLE.entries || (self.entries > 0 && size <= self.bytes);
+        if fits {
+            self.bytes = self.bytes.saturating_sub(size);
+            self.entries = self.entries.saturating_sub(1);
         }
-    }
-
-    fn trim(&self) -> Result<(), String> {
-        if !within(self.root, &self.dir) {
-            return Ok(());
-        }
-        let victims = self.victims();
-        if victims.is_empty() {
-            return Ok(());
-        }
-        let trash = self.dir.join(TRASH);
-        fs::create_dir_all(&trash)
-            .map_err(|error| format!("cannot create {}: {error}", trash.display()))?;
-        if !within(self.root, &trash) {
-            return Ok(());
-        }
-        for batch in victims.chunks(MOST_LOCKED) {
-            for garbage in self.discard(batch, &trash)? {
-                shared::remove(&garbage);
-            }
-        }
-        Ok(())
-    }
-
-    fn victims(&self) -> Vec<Entry> {
-        let mut entries = (self.entries)(&self.dir);
-        let mut excess = entries
-            .iter()
-            .fold(0u64, |sum, entry| sum.saturating_add(entry.size))
-            .saturating_sub(self.share);
-        if excess == 0 {
-            return Vec::new();
-        }
-        let used = linked_repos(self.root);
-        let now = SystemTime::now();
-        entries.retain(|entry| {
-            !entry.is_in(&used)
-                && now
-                    .duration_since(entry.last_used)
-                    .is_ok_and(|age| age >= RECENT)
-        });
-        entries.sort_by_key(|entry| entry.last_used);
-        let mut room = entries
-            .first()
-            .map_or(0, |oldest| oldest.size.max(MOST_BYTES));
-        entries
-            .into_iter()
-            .take(MOST_ENTRIES)
-            .take_while(|entry| {
-                let goes = excess > 0 && entry.size <= room;
-                excess = excess.saturating_sub(entry.size);
-                room = room.saturating_sub(entry.size);
-                goes
-            })
-            .collect()
-    }
-
-    fn discard(&self, batch: &[Entry], trash: &Path) -> Result<Vec<PathBuf>, String> {
-        let lock_path = self.dir.join(GC_LOCK);
-        let lock = shared::open(&lock_path)?;
-        let locked = try_lock_exclusive(&lock)
-            .map_err(|error| format!("cannot lock {}: {error}", lock_path.display()))?;
-        if !locked {
-            return Ok(Vec::new());
-        }
-        let mut used = (self.leased)(&self.dir)?;
-        used.extend(linked_repos(self.root));
-        let tag = format!("gc-{}-{}", shared::epoch_nanos(), process::id());
-        let mut moved = Vec::new();
-        for (index, entry) in batch
-            .iter()
-            .filter(|entry| {
-                !entry.is_in(&used) && shared::last_used(&entry.record) == entry.last_used
-            })
-            .enumerate()
-        {
-            let garbage = trash.join(format!("{tag}-{index}"));
-            if let Err(error) = entry.move_to(&garbage) {
-                shared::warn(&format!(
-                    "nested bazel: cannot collect {}: {error}",
-                    entry.path.display()
-                ));
-            }
-            moved.push(garbage);
-        }
-        drop(lock);
-        Ok(moved)
+        fits
     }
 }
 
 pub(crate) fn collect(root: &Path, limit: u64) {
-    let shares = Shares::of(limit);
-    for cache in [
-        Cache::repos(root, shares.repo_contents),
-        Cache::downloads(root, shares.downloads),
-    ] {
-        if let Err(error) = cache.trim() {
-            shared::warn(&format!("nested bazel: {error}"));
+    let warn = |error: String| shared::warn(&format!("nested bazel: {error}"));
+    match start(root, SystemTime::now()) {
+        Ok(None) => {}
+        Ok(Some(running)) => {
+            let shares = Shares::of(limit);
+            let trimmed = [
+                trim_repos(root, shares.repo_contents),
+                trim_downloads(root, shares.downloads),
+            ];
+            drop(running);
+            trimmed.into_iter().filter_map(Result::err).for_each(warn);
+        }
+        Err(error) => warn(error),
+    }
+}
+
+fn start(root: &Path, now: SystemTime) -> Result<Option<File>, String> {
+    let path = root.join(STAMP);
+    let failed = |error: io::Error| format!("cannot stamp {}: {error}", path.display());
+    let stamp = shared::open(&path)?;
+    match stamp.try_lock() {
+        Ok(()) => {}
+        Err(TryLockError::WouldBlock) => return Ok(None),
+        Err(TryLockError::Error(error)) => return Err(failed(error)),
+    }
+    let last = stamp
+        .metadata()
+        .and_then(|meta| meta.modified())
+        .map_err(failed)?;
+    if now.duration_since(last).is_ok_and(|age| age < INTERVAL) {
+        return Ok(None);
+    }
+    stamp.set_modified(now).map_err(failed)?;
+    Ok(Some(stamp))
+}
+
+fn repos(root: &Path) -> PathBuf {
+    root.join(REPO_CONTENTS).join(REPO_LAYOUT)
+}
+
+fn downloads(root: &Path) -> PathBuf {
+    root.join(REPOSITORY_CACHE).join(DOWNLOADS)
+}
+
+fn trim_repos(root: &Path, share: u64) -> Result<(), String> {
+    let cache = repos(root);
+    let Some(budget) = empty_trash(root, &cache)? else {
+        return Ok(());
+    };
+    let victims = victims(root, cached_repos(&cache), share, budget);
+    for batch in victims.chunks(MOST_LOCKED) {
+        for garbage in discard_repos(root, &cache, batch)? {
+            shared::remove(&garbage);
         }
     }
+    Ok(())
+}
+
+fn trim_downloads(root: &Path, share: u64) -> Result<(), String> {
+    let cache = downloads(root);
+    if let Some(budget) = empty_trash(root, &cache)? {
+        delete_downloads(&victims(root, cached_downloads(&cache), share, budget));
+    }
+    Ok(())
+}
+
+fn empty_trash(root: &Path, cache: &Path) -> Result<Option<Budget>, String> {
+    if !within(root, cache) {
+        return Ok(None);
+    }
+    let trash = cache.join(TRASH);
+    fs::create_dir_all(&trash)
+        .map_err(|error| format!("cannot create {}: {error}", trash.display()))?;
+    if !within(root, &trash) {
+        return Ok(None);
+    }
+    let mut budget = Budget::WHOLE;
+    for garbage in shared::dirs(&trash) {
+        if !budget.spend(shared::usage(&garbage)) {
+            return Ok(None);
+        }
+        shared::remove(&garbage);
+    }
+    Ok(Some(budget))
+}
+
+fn victims(root: &Path, mut entries: Vec<Entry>, share: u64, mut budget: Budget) -> Vec<Entry> {
+    let mut excess = entries
+        .iter()
+        .fold(0u64, |sum, entry| sum.saturating_add(entry.size))
+        .saturating_sub(share);
+    if excess == 0 {
+        return Vec::new();
+    }
+    let used = linked_repos(root);
+    let now = SystemTime::now();
+    entries.retain(|entry| {
+        !entry.is_in(&used)
+            && now
+                .duration_since(entry.last_used)
+                .is_ok_and(|age| age >= RECENT)
+    });
+    entries.sort_by_key(|entry| entry.last_used);
+    entries
+        .into_iter()
+        .take_while(|entry| {
+            let goes = excess > 0 && budget.spend(entry.size);
+            excess = excess.saturating_sub(entry.size);
+            goes
+        })
+        .collect()
+}
+
+fn discard_repos(root: &Path, cache: &Path, batch: &[Entry]) -> Result<Vec<PathBuf>, String> {
+    let lock_path = cache.join(GC_LOCK);
+    let lock = shared::open(&lock_path)?;
+    lock_exclusive(&lock)
+        .map_err(|error| format!("cannot lock {}: {error}", lock_path.display()))?;
+    let mut used = leased_repos(cache)?;
+    used.extend(linked_repos(root));
+    let tag = format!("gc-{}-{}", shared::epoch_nanos(), process::id());
+    let mut moved = Vec::new();
+    for (index, entry) in batch
+        .iter()
+        .filter(|entry| {
+            !entry.is_in(&used)
+                && shared::last_used(&entry.path.with_extension(RECORDED_INPUTS)) == entry.last_used
+        })
+        .enumerate()
+    {
+        let garbage = cache.join(TRASH).join(format!("{tag}-{index}"));
+        if let Err(error) = move_repo(&entry.path, &garbage) {
+            warn_kept(&entry.path, &error);
+        }
+        moved.push(garbage);
+    }
+    drop(lock);
+    Ok(moved)
+}
+
+fn move_repo(repo: &Path, garbage: &Path) -> io::Result<()> {
+    shared::move_entry(repo, garbage)?;
+    for extension in [RECORDED_INPUTS, RECORDED_SIZE] {
+        delete_file(&repo.with_extension(extension))?;
+    }
+    Ok(())
+}
+
+fn delete_downloads(victims: &[Entry]) {
+    for entry in victims {
+        if shared::last_used(&entry.path) == entry.last_used
+            && let Err(error) = delete_file(&entry.path)
+        {
+            warn_kept(&entry.path, &error);
+        }
+    }
+}
+
+fn delete_file(path: &Path) -> io::Result<()> {
+    fs::remove_file(path).or_else(|error| match error.kind() {
+        ErrorKind::NotFound => Ok(()),
+        _ => Err(error),
+    })
+}
+
+fn warn_kept(path: &Path, error: &io::Error) {
+    shared::warn(&format!(
+        "nested bazel: cannot collect {}: {error}",
+        path.display()
+    ));
 }
 
 fn within(root: &Path, dir: &Path) -> bool {
@@ -204,16 +256,13 @@ fn cached_repos(cache: &Path) -> Vec<Entry> {
         .map(|record| (record.with_extension(""), record))
         .filter(|(path, _)| is_dir(path))
         .map(|(path, record)| {
-            let recorded_size = path.with_extension(RECORDED_SIZE);
-            let size = fs::read_to_string(&recorded_size)
+            let size = fs::read_to_string(path.with_extension(RECORDED_SIZE))
                 .ok()
                 .and_then(|text| text.trim().parse().ok());
             Entry {
                 last_used: shared::last_used(&record),
                 size: size.unwrap_or_else(|| shared::usage(&path)),
                 path,
-                record,
-                recorded_size: Some(recorded_size),
             }
         })
         .collect()
@@ -273,15 +322,15 @@ fn linked_repos(root: &Path) -> Names {
 fn cached_downloads(cache: &Path) -> Vec<Entry> {
     shared::dirs(cache)
         .iter()
-        .flat_map(|digest| shared::dirs(digest))
-        .map(|path| (path.join(DOWNLOAD), path))
-        .filter(|(record, _)| fs::symlink_metadata(record).is_ok_and(|meta| meta.is_file()))
-        .map(|(record, path)| Entry {
-            last_used: shared::last_used(&record),
-            size: shared::usage(&path),
-            path,
-            record,
-            recorded_size: None,
+        .flat_map(|digests| shared::dirs(digests))
+        .map(|digest| digest.join(DOWNLOAD))
+        .filter_map(|path| {
+            let meta = fs::symlink_metadata(&path).ok().filter(Metadata::is_file)?;
+            Some(Entry {
+                last_used: shared::last_used(&path),
+                size: meta.len(),
+                path,
+            })
         })
         .collect()
 }
@@ -290,6 +339,7 @@ fn cached_downloads(cache: &Path) -> Vec<Entry> {
 mod tests {
     use super::*;
     use dx_os_sys::fs::link_dir;
+    use std::thread;
 
     const LIMIT: u64 = 400;
 
@@ -308,12 +358,9 @@ mod tests {
         age(path, hours);
     }
 
-    fn repos(root: &Path) -> PathBuf {
-        Cache::repos(root, 0).dir
-    }
-
-    fn downloads(root: &Path) -> PathBuf {
-        Cache::downloads(root, 0).dir
+    fn collect_when_due(root: &Path, limit: u64) {
+        write(&root.join(STAMP), 0, 1);
+        collect(root, limit);
     }
 
     fn repo(root: &Path, id: &str, bytes: u64, hours: u64) -> PathBuf {
@@ -329,6 +376,10 @@ mod tests {
         path
     }
 
+    fn all_victims(root: &Path, entries: Vec<Entry>) -> Vec<Entry> {
+        victims(root, entries, 0, Budget::WHOLE)
+    }
+
     fn files(repo: &Path) -> [bool; 3] {
         [
             repo.join("BUILD.bazel"),
@@ -339,8 +390,8 @@ mod tests {
     }
 
     fn download(root: &Path, digest: &str, bytes: u64, hours: u64) -> PathBuf {
-        let path = downloads(root).join("sha256").join(digest);
-        write(&path.join(DOWNLOAD), bytes, hours);
+        let path = downloads(root).join("sha256").join(digest).join(DOWNLOAD);
+        write(&path, bytes, hours);
         path
     }
 
@@ -361,17 +412,24 @@ mod tests {
         let downloaded = [("a", 20, 5), ("b", 20, 6), ("c", 50, 4)]
             .map(|(digest, bytes, hours)| download(root, digest, bytes, hours));
 
-        collect(root, LIMIT * 2);
+        collect_when_due(root, LIMIT * 2);
         assert_eq!(files(&measured), [true; 3]);
         assert!(downloaded.iter().all(|path| path.exists()));
 
-        collect(root, LIMIT);
+        collect_when_due(root, LIMIT);
         assert_eq!(files(&measured), [false; 3]);
         assert_eq!(repos_left.map(|path| path.exists()), [true, true]);
-        assert_eq!(downloaded.map(|path| path.exists()), [false, false, true]);
-        for cache in [repos(root), downloads(root)] {
-            assert_eq!(shared::usage(&cache.join(TRASH)), 0);
-        }
+        assert_eq!(
+            downloaded.each_ref().map(|path| path.exists()),
+            [false, false, true]
+        );
+        assert!(
+            downloaded
+                .iter()
+                .filter_map(|path| path.parent())
+                .all(is_dir)
+        );
+        assert_eq!(shared::usage(&repos(root).join(TRASH)), 0);
     }
 
     #[test]
@@ -382,7 +440,7 @@ mod tests {
             let name = hours.to_string();
             [repo(root, &name, 1, hours), download(root, &name, 1, hours)]
         });
-        collect(root, 0);
+        collect_when_due(root, 0);
         assert_eq!(
             cached.map(|paths| paths.map(|path| path.exists())),
             [[true; 2], [false; 2]]
@@ -405,12 +463,52 @@ mod tests {
                 .map(|(size, hours)| measured_repo(root, &hours.to_string(), *size, hours))
                 .collect();
             for expected in [left, 0] {
-                collect(root, 0);
+                collect_when_due(root, 0);
                 let kept: Vec<bool> = newest_first.iter().map(|path| path.exists()).collect();
                 let newest: Vec<bool> = (0..sizes.len()).map(|index| index < expected).collect();
                 assert_eq!(kept, newest);
             }
         }
+    }
+
+    #[test]
+    fn trash_that_a_killed_collection_left_goes_first_and_within_the_same_bound() {
+        let dir = dx_test_scratch::tempdir("dx-nested-collect-");
+        let root = dir.path();
+        let trashes = [repos(root), downloads(root)].map(|cache| cache.join(TRASH));
+        for trash in &trashes {
+            write(&trash.join("staged"), 0, 0);
+            for index in 0..MOST_ENTRIES + 2 {
+                write(&trash.join(index.to_string()).join("f"), 1, 0);
+            }
+        }
+        let cached = [repo(root, "a", 1, 4), download(root, "a", 1, 4)];
+        for (left, kept) in [(2, true), (0, false)] {
+            collect_when_due(root, 0);
+            for trash in &trashes {
+                assert_eq!(shared::dirs(trash).len(), left);
+                assert!(trash.join("staged").exists());
+            }
+            assert_eq!(cached.each_ref().map(|path| path.exists()), [kept; 2]);
+        }
+    }
+
+    #[test]
+    fn a_collection_starts_once_in_an_interval_and_only_while_no_other_runs() {
+        let dir = dx_test_scratch::tempdir("dx-nested-collect-");
+        let root = dir.path();
+        let last = SystemTime::UNIX_EPOCH + Duration::from_hours(24);
+        let stamp = root.join(STAMP);
+        write(&stamp, 0, 0);
+        dx_test_scratch::set_modified(&stamp, last).expect("mtime");
+        let start_after = |elapsed: Duration| start(root, last + elapsed).expect("stamp");
+        assert!(start_after(Duration::from_mins(4)).is_none());
+        let running = start_after(INTERVAL);
+        assert!(running.is_some());
+        assert!(start_after(INTERVAL * 2).is_none());
+        drop(running);
+        assert!(start_after(INTERVAL).is_none());
+        assert!(start_after(INTERVAL * 2).is_some());
     }
 
     #[derive(Debug, Clone, Copy)]
@@ -419,7 +517,6 @@ mod tests {
         DownloadCommand,
         LiveLease,
         Nobody,
-        RepoCommand,
         UnreadableLease,
     }
 
@@ -430,7 +527,6 @@ mod tests {
             let entry = repo.strip_prefix(repos(root)).expect("entry");
             match self {
                 Self::Nobody => None,
-                Self::RepoCommand => Some(locked(&repos(root).join(GC_LOCK))),
                 Self::DownloadCommand => Some(locked(&downloads(root).join(GC_LOCK))),
                 Self::DeadLease | Self::LiveLease => {
                     let lock = locked(&lease);
@@ -447,28 +543,38 @@ mod tests {
     }
 
     #[test]
-    fn entries_that_a_running_command_uses_stay() {
+    fn repositories_that_a_running_command_leases_stay() {
         for (holder, expected) in [
-            (Holder::Nobody, ([false, false], false)),
-            (Holder::DeadLease, ([false, false], false)),
-            (Holder::LiveLease, ([true, false], false)),
-            (Holder::UnreadableLease, ([true, true], false)),
-            (Holder::RepoCommand, ([true, true], false)),
-            (Holder::DownloadCommand, ([false, false], true)),
+            (Holder::Nobody, [false, false]),
+            (Holder::DeadLease, [false, false]),
+            (Holder::LiveLease, [true, false]),
+            (Holder::UnreadableLease, [true, true]),
+            (Holder::DownloadCommand, [false, false]),
         ] {
             let dir = dx_test_scratch::tempdir("dx-nested-collect-");
             let root = dir.path();
             let cached = ["a", "b"].map(|id| repo(root, id, 1, 4));
             let downloaded = download(root, "a", 1, 4);
             let held = holder.hold(root, &cached[0]);
-            collect(root, 0);
-            assert_eq!(
-                (cached.map(|path| path.exists()), downloaded.exists()),
-                expected,
-                "{holder:?}"
-            );
+            collect_when_due(root, 0);
+            assert_eq!(cached.map(|path| path.exists()), expected, "{holder:?}");
+            assert!(!downloaded.exists(), "{holder:?}");
             drop(held);
         }
+    }
+
+    #[test]
+    fn a_collection_waits_for_a_command_that_holds_the_lock() {
+        let dir = dx_test_scratch::tempdir("dx-nested-collect-");
+        let root = dir.path();
+        let cached = repo(root, "a", 1, 4);
+        let held = locked(&repos(root).join(GC_LOCK));
+        thread::scope(|scope| {
+            let _collection = scope.spawn(|| collect_when_due(root, 0));
+            assert!(cached.exists());
+            drop(held);
+        });
+        assert!(!cached.exists());
     }
 
     #[test]
@@ -491,10 +597,10 @@ mod tests {
         let external = output.join("base").join(EXTERNAL);
         fs::create_dir_all(&external).expect("mkdir");
         link_dir(&cached[0], &external.join("repo")).expect("link");
-        collect(root, 0);
+        collect_when_due(root, 0);
         assert_eq!(cached.each_ref().map(|path| path.exists()), [true, false]);
         fs::remove_dir_all(&output).expect("the test ends");
-        collect(root, 0);
+        collect_when_due(root, 0);
         assert!(!cached[0].exists());
         drop(lease);
     }
@@ -503,16 +609,21 @@ mod tests {
     fn an_entry_used_after_the_listing_stays() {
         let dir = dx_test_scratch::tempdir("dx-nested-collect-");
         let root = dir.path();
+        let cache = repos(root);
         let cached = ["leased", "touched", "unused"].map(|id| repo(root, id, 1, 5));
-        let cache = Cache::repos(root, 0);
-        let listed = cache.victims();
-        assert_eq!(listed.len(), cached.len());
+        let downloaded = ["touched", "unused"].map(|digest| download(root, digest, 1, 5));
+        let listed = all_victims(root, cached_repos(&cache));
+        let listed_downloads = all_victims(root, cached_downloads(&downloads(root)));
+        assert_eq!((listed.len(), listed_downloads.len()), (3, 2));
         let held = Holder::LiveLease.hold(root, &cached[0]);
         age(&cached[1].with_extension(RECORDED_INPUTS), 4);
-        let trash = cache.dir.join(TRASH);
-        fs::create_dir_all(&trash).expect("trash");
-        assert_eq!(cache.discard(&listed, &trash).expect("discard").len(), 1);
+        age(&downloaded[0], 4);
+        fs::create_dir_all(cache.join(TRASH)).expect("trash");
+        let moved = discard_repos(root, &cache, &listed).expect("discard");
+        assert_eq!(moved.len(), 1);
         assert_eq!(cached.map(|path| path.exists()), [true, true, false]);
+        delete_downloads(&listed_downloads);
+        assert_eq!(downloaded.map(|path| path.exists()), [true, false]);
         drop(held);
     }
 
@@ -520,35 +631,37 @@ mod tests {
     fn a_failed_rename_leaves_the_entry_whole() {
         let dir = dx_test_scratch::tempdir("dx-nested-collect-");
         let root = dir.path();
+        let cache = repos(root);
         let cached = measured_repo(root, "a", 1, 4);
-        let cache = Cache::repos(root, 0);
-        let listed = cache.victims();
-        let trash = root.join("trash");
-        assert_eq!(cache.discard(&listed, &trash).expect("discard").len(), 1);
-        assert_eq!(files(&cached), [true; 3]);
-        fs::create_dir_all(&trash).expect("trash");
-        assert_eq!(cache.discard(&listed, &trash).expect("discard").len(), 1);
-        assert_eq!(files(&cached), [false; 3]);
+        let listed = all_victims(root, cached_repos(&cache));
+        for kept in [true, false] {
+            let moved = discard_repos(root, &cache, &listed).expect("discard");
+            assert_eq!(moved.len(), 1);
+            assert_eq!(files(&cached), [kept; 3]);
+            fs::create_dir_all(cache.join(TRASH)).expect("trash");
+        }
     }
 
     #[test]
     fn nothing_behind_a_link_is_collected() {
-        for rel in [
-            "repo-contents",
-            "repo-contents/v3",
-            "repo-contents/v3/a",
-            "repo-contents/v3/a/a",
-            "repo-contents/v3/_trash",
+        for (rel, trash_stays) in [
+            ("repo-contents", true),
+            ("repo-contents/v3", true),
+            ("repo-contents/v3/a", false),
+            ("repo-contents/v3/a/a", false),
+            ("repo-contents/v3/_trash", true),
         ] {
             let dir = dx_test_scratch::tempdir("dx-nested-collect-");
             let root = dir.path().join("root");
             let cached = measured_repo(&root, "a", 1, 4);
-            fs::create_dir_all(repos(&root).join(TRASH)).expect("trash");
+            let garbage = repos(&root).join(TRASH).join("gc-a");
+            fs::create_dir_all(&garbage).expect("trash");
             let outside = dir.path().join("outside");
             fs::rename(root.join(rel), &outside).expect("move");
             link_dir(&outside, &root.join(rel)).expect("link");
-            collect(&root, 0);
+            collect_when_due(&root, 0);
             assert_eq!(files(&cached), [true; 3], "{rel}");
+            assert_eq!(garbage.exists(), trash_stays, "{rel}");
         }
     }
 }

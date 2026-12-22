@@ -11,6 +11,8 @@ load("//php/private/toolchain:cells.bzl", "PHP_CELLS")
 load("//php/private/toolchain:php.bzl", "TOOLCHAIN_TYPE")
 load("//php/private/toolchain:repos.bzl", "runtime_build")
 
+visibility("private")
+
 _PHP = PINS["dx_php"]
 
 PHP_VERSION = _PHP["version"]

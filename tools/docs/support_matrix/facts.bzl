@@ -3,10 +3,13 @@
 load("//cc/private/toolchain:bindings.bzl", "CC_COMPILERS", "cc_compiler_identity")
 load("//cc/private/toolchain:pins.bzl", "CC_COMPILER_VERSIONS")
 load("//core/modules:langs.bzl", "LANGS", "NON_LANGUAGES")
+load("//core/modules:platforms.bzl", "GLIBC_FLOOR")
 load("//core/quality:adapters.bzl", "NOT_APPLICABLE", "REAL_ADAPTERS", "REAL_CLASS_TO_FAMILY")
 load("//core/quality:support.bzl", "SUPPORT_RECORDS")
 load("//tools/testing/conformance:defs.bzl", "ConformanceManifestInfo")
-load(":languages.bzl", "API_COMPAT_TOOLS", "BENCH", "COMPILER_BLOCKERS", "COMPILER_PLATFORM_PROBES", "COMPILER_PROBES", "DEAD_CODE", "DEPENDENCIES", "DOC_TOOLS", "FUZZ", "LANGUAGES", "NOT_LANGUAGES", "PLATFORMS", "PLATFORM_NOT_APPLICABLE", "ROWS", "SECTIONS", "UNSUPPORTED_HOSTS")
+load(":languages.bzl", "API_COMPAT_TOOLS", "BENCH", "COMPILER_BLOCKERS", "COMPILER_PLATFORM_PROBES", "COMPILER_PROBES", "DEAD_CODE", "DEPENDENCIES", "DOC_TOOLS", "FUZZ", "LANGUAGES", "NOT_LANGUAGES", "PLATFORMS", "PLATFORM_NOT_APPLICABLE", "ROWS", "SECTIONS", "TARGET_PLATFORMS", "UNSUPPORTED_HOSTS")
+
+visibility("private")
 
 _CAPABILITIES = ["lint", "format", "typecheck"]
 
@@ -179,6 +182,7 @@ def support_matrix_facts_dict():
         "compiler_blockers": COMPILER_BLOCKERS,
         "dependencies": DEPENDENCIES,
         "fuzz": FUZZ,
+        "glibc_floor": GLIBC_FLOOR,
         "not_applicable": NOT_APPLICABLE,
         "not_languages": sorted(NOT_LANGUAGES),
         "platform_not_applicable": PLATFORM_NOT_APPLICABLE,
@@ -200,6 +204,7 @@ def support_matrix_facts_dict():
             for row in sorted(ROWS, key = lambda row: row["name"])
         ],
         "sections": SECTIONS,
+        "target_platforms": TARGET_PLATFORMS,
         "tool_not_applicable": tool_na,
         "support": sorted(support, key = lambda record: (record["family"], record["capability"], record["tool"])),
         "unsupported_hosts": UNSUPPORTED_HOSTS,

@@ -1,5 +1,7 @@
 """The rules_dx files an analysis-only nested consumer reads, and empty placeholders for the rest."""
 
+visibility(["//tools/testing/consumer"])
+
 ANALYSIS_BASENAMES = [
     ".bazelignore",
     ".bazelversion",

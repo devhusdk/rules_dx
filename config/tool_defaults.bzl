@@ -1,5 +1,7 @@
 """Default label of each quality tool label_flag in //config."""
 
+visibility(["//cli/generate", "//core/quality", "//core/quality/testdata", "//rego/private"])
+
 TOOL_DEFAULTS = {
     "tool_actionlint": "@dx_tools//:actionlint",
     "tool_ansible_lint": "@dx_prebuilt//:python_tool_ansible_lint_tool",

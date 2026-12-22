@@ -86,6 +86,7 @@ A failed check emits `status_check_failed` naming the checks. When `--files` can
 
 ```text
 dx: status_check_failed: failed checks: module, tools (see hint)
+next: follow the hint of each failed check and run `dx status` again.
 ```
 
 `dx --version` prints the binary version and exits `0`.

@@ -3,9 +3,9 @@
 load("@rules_dart//dart:defs.bzl", _dart_binary = "dart_binary", _dart_codegen = "dart_codegen", _dart_js_binary = "dart_js_binary", _dart_library = "dart_library", _dart_package_metadata = "dart_package_metadata", _dart_test = "dart_test", _dart_wasm_binary = "dart_wasm_binary")
 load("@rules_dart//dart:providers.bzl", "DartAnalyzableInfo", "DartCompileInfo", "DartInfo")
 load("//core:entry.bzl", "dx_entry_quality_srcs", "dx_infer_main", "dx_main_candidates")
-load("//core:fuzz_bench.bzl", "merge_tags", "with_default_size")
+load("//core:fuzz_bench.bzl", "dx_lib_bench_test")
 load("//core:platform_support.bzl", "compatible_with")
-load("//core:wrapper.bzl", "DX_EXEC_PROVIDES", "dx_executable_forward_rule", "dx_forward_spec", "dx_language_kwargs", "dx_language_spec", "dx_lcov_merger_attr", "dx_library_forward_rule", "dx_private_dep_rule", "dx_upstream", "dx_upstream_tags", "dx_without_warnings_attr", "dx_wrap", "dx_wrap_binary", "dx_wrap_test")
+load("//core:wrapper.bzl", "DX_EXEC_PROVIDES", "dx_executable_forward_rule", "dx_forward_spec", "dx_language_kwargs", "dx_language_spec", "dx_lcov_merger_attr", "dx_library_forward_rule", "dx_private_dep_rule", "dx_upstream", "dx_without_warnings_attr", "dx_wrap", "dx_wrap_binary", "dx_wrap_test")
 load("//core/quality:sources.bzl", "QualitySourcesInfo", "QualityToolsInfo")
 load("//dart/private:dart_config.bzl", _dart_config = "dart_config")
 load("//dart/private:platforms.bzl", DART_SUPPORT = "PLATFORM_SUPPORT")
@@ -128,17 +128,4 @@ _dart_benchmark_lib = dx_private_dep_rule(
 
 def dart_bench(name, *, srcs = None, main = None, deps = None, tags = None, **kwargs):
     """A dart_test run by dx bench: `main` calls runBenchmarks from package:dx_bench with BenchmarkBase objects."""
-    _dart_benchmark_lib(
-        name = name + "_dx_bench",
-        testonly = True,
-        tags = dx_upstream_tags(tags),
-        visibility = ["//visibility:private"],
-    )
-    dart_test(
-        name = name,
-        main = main,
-        srcs = srcs,
-        deps = (deps or []) + [":" + name + "_dx_bench"],
-        tags = merge_tags(tags, "dx-bench"),
-        **with_default_size(kwargs)
-    )
+    dx_lib_bench_test(name, _dart_benchmark_lib, dart_test, dict(kwargs, srcs = srcs, main = main, deps = deps), tags = tags)

@@ -8,6 +8,8 @@ load("//core/testing:defs.bzl", "target_test")
 load("//cuda/private:defs.bzl", "cuda_gpu_env")
 load("//cuda/private/toolchain:check.bzl", "in_component")
 
+visibility("private")
+
 _COMPILER = "@rules_cuda//cuda:compiler"
 
 def _clang_transition_impl(_settings, _attr):

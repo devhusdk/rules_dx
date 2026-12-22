@@ -3,6 +3,8 @@
 load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
 load("//go/private:cgo.bzl", "cgo_toolchain_error")
 
+visibility("private")
+
 _MSG_TAIL = " rules_go would build the package without cgo. Select a gcc or clang toolchain with the GNU ABI, or set cgo = False."
 
 def cgo_toolchain_tests(name):

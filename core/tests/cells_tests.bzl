@@ -14,6 +14,8 @@ load("//ocaml/private/toolchain:pins.bzl", "OCAML_CELLS")
 load("//php/private/toolchain:cells.bzl", "PHP_CELLS")
 load("//qt/private/toolchain:pins.bzl", qt_cells = "CELLS")
 
+visibility("private")
+
 _DEFAULT = "//conditions:default"
 
 _PACKAGE = "//core/tests"

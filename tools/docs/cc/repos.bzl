@@ -2,6 +2,8 @@
 
 load("//core:toolchain_hub.bzl", "exec_alias_hub")
 
+visibility(["//tools/docs/support_matrix"])
+
 UNSUPPORTED_REASON = "Doxygen publishes no official build for this host"
 
 UNSUPPORTED_MARKER = "doxygen_unsupported.txt"

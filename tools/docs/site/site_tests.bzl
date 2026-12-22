@@ -5,6 +5,8 @@ load(":render.bzl", "mdbook_chapters_error", "mdbook_index", "mdbook_index_text"
 load(":site.bzl", "site_api_name", "site_records_name", "site_summary_name")
 load(":user/book.bzl", "USER_BOOK")
 
+visibility("private")
+
 _BOOK = [
     mdbook_index("rules_dx", "Intro."),
     mdbook_section("Quickstart"),

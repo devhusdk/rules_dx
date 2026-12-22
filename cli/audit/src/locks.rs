@@ -62,6 +62,7 @@ mod locks_uv;
 use crate::vuln::LockedPackage;
 use dx_error::DxError;
 use dx_gomod::GoReplacementTarget;
+use dx_lock::is_conflict_marker;
 
 pub use locks_bazel::*;
 pub use locks_cabal::*;
@@ -187,13 +188,6 @@ pub(crate) fn conflict_free(input: &str) -> Result<&str, DxError> {
                 index.saturating_add(1)
             )))
         })
-}
-
-pub(crate) fn is_conflict_marker(line: &str) -> bool {
-    ["<<<<<<<", "|||||||", "=======", ">>>>>>>"]
-        .into_iter()
-        .filter_map(|marker| line.strip_prefix(marker))
-        .any(|rest| rest.is_empty() || rest.starts_with(' '))
 }
 
 pub(crate) fn sort_unique(out: &mut Vec<LockedPackage>) {

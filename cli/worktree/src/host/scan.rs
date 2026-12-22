@@ -15,7 +15,7 @@ use std::process;
 #[cfg(target_os = "linux")]
 pub(super) mod linux;
 #[cfg(target_os = "linux")]
-pub(super) use self::linux::scan;
+pub(super) use self::linux::{scan, sees_host_processes};
 
 #[cfg(any(target_os = "linux", target_os = "macos"))]
 type Found = Vec<(u32, Seen)>;
@@ -60,6 +60,11 @@ pub(super) fn scan() -> Processes {
         }
     });
     by_lineage(found, &ancestors)
+}
+
+#[cfg(not(target_os = "linux"))]
+pub(super) const fn sees_host_processes() -> bool {
+    true
 }
 
 #[cfg(not(any(target_os = "linux", target_os = "macos")))]

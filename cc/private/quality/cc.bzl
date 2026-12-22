@@ -49,36 +49,28 @@ _qml_context_aspect = aspect(
 TOOLS = {
     "clang_format": {
         "config": real_config_flag("//config:config_clang_format"),
-        "engine": "split",
         "kind": "file",
         "resources": "light",
         "shard": "cc",
     },
     "clang_syntax": {
-        "engine": "split",
         "kind": "upstream",
         "resources": "heavy",
         "shard": "cc",
-        "split_typecheck": True,
     },
     "clang_tidy": {
         "config": real_config_flag("//config:config_clang_tidy"),
-        "engine": "split",
         "kind": "upstream",
         "resources": "heavy",
         "shard": "cc",
-        "split_typecheck": True,
     },
     "nvcc_syntax": {
-        "engine": "split",
         "kind": "upstream",
         "resources": "heavy",
         "shard": "cc",
-        "split_typecheck": True,
     },
     "qmlformat": {
         "config": real_config_flag("//config:config_qmlformat"),
-        "engine": "split",
         "fallback": "@rules_dx//config:tool_qmlformat_fallback",
         "kind": "setting",
         "resources": "light",
@@ -86,12 +78,10 @@ TOOLS = {
     },
     "qmllint": {
         "config": real_config_flag("//config:config_qmllint"),
-        "engine": "split",
         "fallback": "@rules_dx//config:tool_qmllint_default",
         "kind": "setting",
         "resources": "tiny",
         "shard": "cc",
-        "split_typecheck": True,
     },
 }
 

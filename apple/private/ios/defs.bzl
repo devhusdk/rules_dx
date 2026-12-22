@@ -13,12 +13,9 @@ _PLATFORM_TYPE_SETTING = "//command_line_option:apple_platform_type"
 
 _MINIMUM_OS_SETTING = "//command_line_option:ios_minimum_os"
 
-_XCODE_SETTING = "//command_line_option:xcode_version"
-
 CELL_SETTINGS = [
     _PLATFORM_TYPE_SETTING,
     _MINIMUM_OS_SETTING,
-    _XCODE_SETTING,
 ] + XCODE_CC.keys()
 
 def ios_platforms():
@@ -77,7 +74,7 @@ def cell_platforms(environment, arch, current):
         return []
     return [str(platform)]
 
-def cell_settings(settings, environment, arch, min_os, xcode, platforms):
+def cell_settings(settings, environment, arch, min_os, platforms):
     """Returns the build settings beside the platforms that build one cell, unchanged on an iOS platform."""
     unchanged = {key: settings[key] for key in CELL_SETTINGS}
     if platform_for(environment, arch) == None:
@@ -87,12 +84,10 @@ def cell_settings(settings, environment, arch, min_os, xcode, platforms):
         return changed
     changed[_PLATFORM_TYPE_SETTING] = "ios"
     changed[_MINIMUM_OS_SETTING] = min_os_version("ios", min_os)
-    if xcode != "":
-        changed[_XCODE_SETTING] = xcode
     return changed
 
 ios_cell_transition = platforms_transition(
-    implementation = lambda settings, attr, platforms: cell_settings(settings, attr.environment, attr.arch, attr.min_os, attr.xcode_version, platforms),
+    implementation = lambda settings, attr, platforms: cell_settings(settings, attr.environment, attr.arch, attr.min_os, platforms),
     inputs = CELL_SETTINGS,
     outputs = CELL_SETTINGS,
     platforms = lambda attr, current: cell_platforms(attr.environment, attr.arch, current),

@@ -2,7 +2,7 @@
 
 load("@apple_support//configs:platforms.bzl", "APPLE_PLATFORMS_CONSTRAINTS")
 load("//apple/private/ios:defs.bzl", "CELL_SETTINGS", "cell_platforms", "cell_settings", "ios_platform_errors", "platform_for", "platform_slice", "single_cell", "split_platform")
-load("//apple/private/ios:validate.bzl", "ios_arch_errors", "ios_arches", "ios_environment_errors", "ios_environments", "ios_sdk_for", "ios_xcode_errors")
+load("//apple/private/ios:validate.bzl", "ios_arch_errors", "ios_arches", "ios_environment_errors", "ios_environments", "ios_sdk_for")
 load("//cc/private/toolchain:apple_platforms.bzl", "APPLE_PLATFORMS", "apple_constraints")
 load("//core/testing:defs.bzl", "expect_equal", "load_tests")
 
@@ -25,7 +25,6 @@ _TARGET_COMPILER = str(Label("//cc:target_compiler"))
 _ORDER = [
     "//command_line_option:apple_platform_type",
     "//command_line_option:ios_minimum_os",
-    "//command_line_option:xcode_version",
     _COMPILER,
     _TARGET_COMPILER,
 ]
@@ -35,15 +34,14 @@ def _settings(platform, compiler = "gcc", target_compiler = "gcc"):
         "//command_line_option:apple_platform_type": "macos",
         "//command_line_option:ios_minimum_os": None,
         "//command_line_option:platforms": [platform],
-        "//command_line_option:xcode_version": None,
         _COMPILER: compiler,
         _TARGET_COMPILER: target_compiler,
     }
 
-def _cell(settings, environment, arch, min_os, xcode):
+def _cell(settings, environment, arch, min_os):
     current = settings["//command_line_option:platforms"]
     platforms = cell_platforms(environment, arch, current)
-    built = dict(cell_settings(settings, environment, arch, min_os, xcode, platforms))
+    built = dict(cell_settings(settings, environment, arch, min_os, platforms))
     built["//command_line_option:platforms"] = platforms or [str(platform) for platform in current]
     return built
 
@@ -117,18 +115,6 @@ def _ios_checks():
         ["apple_ios: arch 'armv7' is outside simulator: want arm64, x86_64"],
     ))
     checks.append(expect_equal("unknown environment arch is clean", ios_arch_errors("watch", "arm64"), []))
-    checks.append(expect_equal("empty xcode is clean", ios_xcode_errors(""), []))
-    checks.append(expect_equal("lineage xcode is clean", ios_xcode_errors("16.2"), []))
-    checks.append(expect_equal(
-        "old xcode fails",
-        ios_xcode_errors("15.4"),
-        ["apple_ios: xcode '15.4' is outside 16"],
-    ))
-    checks.append(expect_equal(
-        "freeform xcode fails",
-        ios_xcode_errors("sixteen"),
-        ["apple_ios: xcode_version 'sixteen' is not a dotted version"],
-    ))
     checks.append(expect_equal("device platform", str(platform_for("device", "arm64")), str(_IOS_DEVICE)))
     checks.append(expect_equal("simulator arm64 platform", str(platform_for("simulator", "arm64")), str(_IOS_SIM)))
     checks.append(expect_equal("simulator x86_64 platform", str(platform_for("simulator", "x86_64")), str(_IOS_X86)))
@@ -137,36 +123,34 @@ def _ios_checks():
     for platform in [_IOS_DEVICE, _IOS_SIM, _IOS_X86]:
         checks.append(expect_equal(
             "an iOS platform keeps its settings but builds with Xcode: " + str(platform),
-            _cell(_settings(platform), "device", "arm64", {"ios": "18.0"}, "16.4"),
+            _cell(_settings(platform), "device", "arm64", {"ios": "18.0"}),
             _plain(_settings(platform, "llvm", "")),
         ))
     checks.append(expect_equal(
         "a macOS build moves to the simulator cell",
-        _cell(_settings(_MACOS), "simulator", "x86_64", {"ios": "18"}, "16.4"),
+        _cell(_settings(_MACOS), "simulator", "x86_64", {"ios": "18"}),
         {
             "//command_line_option:apple_platform_type": "ios",
             "//command_line_option:ios_minimum_os": "18.0",
             "//command_line_option:platforms": [str(_IOS_X86)],
-            "//command_line_option:xcode_version": "16.4",
             _COMPILER: "llvm",
             _TARGET_COMPILER: "",
         },
     ))
     checks.append(expect_equal(
         "a Linux build moves to the device cell at the floor",
-        _cell(_settings(_LINUX), "device", "arm64", {}, ""),
+        _cell(_settings(_LINUX), "device", "arm64", {}),
         {
             "//command_line_option:apple_platform_type": "ios",
             "//command_line_option:ios_minimum_os": "17.0",
             "//command_line_option:platforms": [str(_IOS_DEVICE)],
-            "//command_line_option:xcode_version": None,
             _COMPILER: "llvm",
             _TARGET_COMPILER: "",
         },
     ))
     checks.append(expect_equal(
         "an invalid cell keeps its settings",
-        _cell(_settings(_MACOS), "device", "x86_64", {}, ""),
+        _cell(_settings(_MACOS), "device", "x86_64", {}),
         _plain(_settings(_MACOS)),
     ))
     checks.append(expect_equal("cell settings", CELL_SETTINGS, _ORDER))

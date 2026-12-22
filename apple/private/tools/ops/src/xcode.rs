@@ -150,7 +150,7 @@ pub fn developer_dir(
         .find(|dir| installed(dir, version))
         .ok_or_else(|| {
             missing(format!(
-                "Xcode {version} is not installed under {}; install it or select another xcode_version",
+                "Xcode {version} is not installed under {}; install it or select another one with apple.xcode",
                 applications.display()
             ))
         })

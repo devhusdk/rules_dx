@@ -1,0 +1,15 @@
+[package]
+license = "Apache-2.0"
+name = "dx_exec_clean"
+version = "0.0.0"
+edition = "2024"
+
+[lib]
+name = "dx_exec_clean"
+path = "src/lib.rs"
+
+[dependencies]
+tracing = "0.1"
+
+[dev-dependencies]
+serde_json = "1"

@@ -9,6 +9,7 @@
 #include <iterator>
 #include <sstream>
 #include <string>
+#include <type_traits>
 #include <vector>
 
 #include "cuda/private/gpu/gpu_device.h"
@@ -60,7 +61,6 @@ const char *CallName(ProbeCall call) {
   return "gpu probe";
 }
 
-// Crosses the probe pipe, so it holds only plain integers.
 struct Versions {
   ProbeCall call;
   int status;
@@ -68,11 +68,11 @@ struct Versions {
   int driver;
   int device_count;
 };
+static_assert(std::is_trivially_copyable_v<Versions>,
+              "the probe pipe carries a record as raw bytes");
 
-// Runs in the probe child. Each record is sent before the call it names, so
-// after a crash the parent knows which call was reached.
-void ReadVersions(const dx_gpu_probe_sink *sink,
-                  unsigned /*selector*/) noexcept {
+void ReadVersionsInProbeChild(const dx_gpu_probe_sink *sink,
+                              unsigned) noexcept {
   Versions versions{ProbeCall::kRuntimeGetVersion, cudaSuccess, 0, 0, 0};
   dx_gpu_probe_write(sink, &versions, sizeof(versions));
   int runtime = 0;
@@ -94,7 +94,7 @@ void ProbeDevice(dx_gpu::Probe *probe) {
   Versions versions{ProbeCall::kProbeStart, cudaSuccess, probe->runtime,
                     probe->driver, probe->device_count};
   const unsigned long code =
-      dx_gpu_probe(0, &ReadVersions, &versions, sizeof(versions));
+      dx_gpu_probe(0, &ReadVersionsInProbeChild, &versions, sizeof(versions));
   probe->runtime = versions.runtime;
   probe->driver = versions.driver;
   probe->device_count = versions.device_count;
@@ -149,7 +149,7 @@ extern "C" bool dx_gpu_check(const char *name, const float *want,
 
 int main(int argc, char **argv) {
   try {
-    if (dx_gpu_probe_child(argc, argv, &ReadVersions) != 0) {
+    if (dx_gpu_ran_as_probe_child(argc, argv, &ReadVersionsInProbeChild) != 0) {
       return 0;
     }
     dx_gpu_install_fault_handler();

@@ -3,6 +3,8 @@
 load("//core:entry.bzl", "dx_entry_quality_srcs", "dx_infer_main", "dx_main_candidates")
 load("//core/testing:defs.bzl", "expect_equal", "load_tests")
 
+visibility("private")
+
 def _checks():
     candidates = dx_main_candidates("x/tool", ".dart", ["bin"])
     return [

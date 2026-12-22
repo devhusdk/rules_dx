@@ -2,7 +2,7 @@
 mod tests {
     use base64::Engine as _;
     use base64::engine::general_purpose::STANDARD;
-    use dx_nested as nested;
+    use dx_nested_core as nested;
     use dx_plan::resolve::fetch_options;
     use dx_testing::env_file;
     use std::collections::BTreeSet;

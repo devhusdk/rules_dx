@@ -7,15 +7,11 @@ import org.jetbrains.dokka.base.generation.SingleModuleGeneration
 import org.jetbrains.dokka.generation.Generation
 import org.jetbrains.dokka.plugability.DokkaContext
 
-/** What one in-process run extracts and where it reports. */
 internal object Job {
-    /** The source map of the run, set before Dokka starts. */
     @Volatile var files: SourceMap? = null
 
-    /** The symbols the run extracted, or null when it did not get that far. */
     @Volatile var symbols: List<ApiRecordWriter.Symbol>? = null
 
-    /** The problems the run found while extracting. */
     @Volatile var problems: List<String> = emptyList()
 }
 

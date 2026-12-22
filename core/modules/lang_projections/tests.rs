@@ -436,6 +436,7 @@ fn helper_aspects_get_no_shard_and_no_conformance_subject() {
         format!(
             "\"\"\"{REFRESH}\"\"\"\n\n\
              load(\"//core/quality/testdata:config_subject.bzl\", \"config_subject_rule\")\n\n\
+             visibility([\"//...\"])\n\n\
              QUALITY_SUBJECTS = {{\n}}\n"
         )
     );
@@ -554,6 +555,7 @@ fn conformance_quality_bzl_lists_format_and_lint_subjects() {
             "\"\"\"{REFRESH}\"\"\"\n\n\
              load(\"//core/quality/testdata:config_subject.bzl\", \"config_subject_rule\")\n\
              load(\"//py/private/quality:py.bzl\", \"real_py_format_aspect\", \"real_py_lint_aspect\")\n\n\
+             visibility([\"//...\"])\n\n\
              py_format_subject = config_subject_rule([real_py_format_aspect])\n\n\
              py_lint_subject = config_subject_rule([real_py_lint_aspect])\n\n\
              QUALITY_SUBJECTS = {{\n    \
@@ -590,6 +592,8 @@ pub(super) fn sample_platforms() -> Value {
     serde_json::json!({
         "os": {"linux": ["@platforms//os:linux"], "web": ["@platforms//os:none", "@platforms//cpu:wasm32"]},
         "cpu": {"arm64": "@platforms//cpu:aarch64", "wasm32": "@platforms//cpu:wasm32"},
+        "glibc": "2.17",
+        "min_os": {"linux": "5.4"},
         "platforms": {
             "linux_arm64": {"os": "linux", "cpu": "arm64", "owner": "core", "host": true, "supported": true, "rust": "aarch64-unknown-linux-gnu", "c": "aarch64-unknown-linux-gnu", "names": {"gnu": "gnu", "triple": "arm64-gnu"}},
             "web_wasm32": {"os": "web", "cpu": "wasm32", "owner": "core", "host": false, "supported": false, "rust": "wasm32-unknown-unknown", "c": "wasm32-unknown-unknown", "names": {"gnu": "mac", "triple": "aarch64-mac"}}
@@ -629,6 +633,8 @@ fn platforms_bzl_resolves_constraints_once_and_lists_hosts() {
              OS_CONSTRAINTS = json.decode(...)\n\n\
              CPU_CONSTRAINTS = json.decode(...)\n\n\
              EMULATED_BY = json.decode(...)\n\n\
+             GLIBC_FLOOR = \"2.17\"\n\n\
+             MIN_OS_FLOOR = json.decode(...)\n\n\
              HOST_PLATFORMS = [\"linux_arm64\"]\n\n\
              SUPPORTED_PLATFORMS = [\"linux_arm64\"]\n"
         )
@@ -656,6 +662,10 @@ fn platforms_bzl_resolves_constraints_once_and_lists_hosts() {
             ),
             ("EMULATED_BY".to_owned(), serde_json::json!({})),
             (
+                "MIN_OS_FLOOR".to_owned(),
+                sample_platforms()["min_os"].clone()
+            ),
+            (
                 "OS_CONSTRAINTS".to_owned(),
                 sample_platforms()["os"].clone()
             ),
@@ -664,7 +674,7 @@ fn platforms_bzl_resolves_constraints_once_and_lists_hosts() {
     );
     assert_eq!(
         platforms_rs(&sample_platforms()).unwrap(),
-        "//! Platforms the rules support and the ones that can host the toolchain.\n\n/// Platforms that can host the toolchain.\npub const HOST_PLATFORMS: [&str; 1] = [\"linux_arm64\"];\n/// Platforms the rules support.\npub const SUPPORTED_PLATFORMS: [&str; 1] = [\"linux_arm64\"];\n/// Rust target triples of every platform and libc variant, sorted.\npub const RUST_TRIPLES: [&str; 2] = [\"aarch64-unknown-linux-gnu\", \"wasm32-unknown-unknown\"];\n"
+        "//! Platforms the rules support and the ones that can host the toolchain.\n\n/// Platforms that can host the toolchain.\npub const HOST_PLATFORMS: [&str; 1] = [\"linux_arm64\"];\n/// Platforms the rules support.\npub const SUPPORTED_PLATFORMS: [&str; 1] = [\"linux_arm64\"];\n/// Hosts that no language supports, with the reason.\npub const UNSUPPORTED_HOSTS: [(&str, &str); 0] = [];\n/// Rust target triples of every platform and libc variant, sorted.\npub const RUST_TRIPLES: [&str; 2] = [\"aarch64-unknown-linux-gnu\", \"wasm32-unknown-unknown\"];\n"
     );
 }
 
@@ -751,6 +761,8 @@ fn rust_triples_include_libc_variants() {
          pub const HOST_PLATFORMS: [&str; 2] = [\"linux_arm64\", \"linux_x86_64\"];\n\
          /// Platforms the rules support.\n\
          pub const SUPPORTED_PLATFORMS: [&str; 2] = [\"linux_arm64\", \"linux_x86_64\"];\n\
+         /// Hosts that no language supports, with the reason.\n\
+         pub const UNSUPPORTED_HOSTS: [(&str, &str); 0] = [];\n\
          /// Rust target triples of every platform and libc variant, sorted.\n\
          pub const RUST_TRIPLES: [&str; 3] = [\"aarch64-unknown-linux-gnu\", \"r\", \"wasm32-unknown-unknown\"];\n"
     );
@@ -769,6 +781,28 @@ fn platform_table_rejects_unknown_cpus_and_guest_support() {
 }
 
 #[test]
+fn a_minimum_os_is_a_version_of_a_listed_os() {
+    for (floors, error) in [
+        (
+            serde_json::json!({"haiku": "1"}),
+            "platforms.json min_os haiku is not in the os table",
+        ),
+        (
+            serde_json::json!({"linux": 5}),
+            "platforms.json min_os linux is not a string",
+        ),
+        (
+            serde_json::json!("5.4"),
+            "platforms.json min_os is not an object",
+        ),
+    ] {
+        let mut table = sample_platforms();
+        table["min_os"] = floors;
+        assert_eq!(platform_table(&table).err().unwrap(), error);
+    }
+}
+
+#[test]
 fn an_unsupported_host_says_why() {
     let mut table = sample_platforms();
     table["platforms"]["linux_arm64"]["supported"] = serde_json::json!(false);
@@ -776,7 +810,11 @@ fn an_unsupported_host_says_why() {
     table["platforms"]["linux_arm64"]["unsupported"] = serde_json::json!("");
     assert!(platform_table(&table).is_err());
     table["platforms"]["linux_arm64"]["unsupported"] = serde_json::json!("no runner");
-    assert!(platform_table(&table).is_ok());
+    let rendered = platforms_rs(&table).unwrap();
+    assert!(
+        rendered.contains("= [(\"linux_arm64\", \"no runner\")];"),
+        "{rendered}"
+    );
     table["platforms"]["linux_arm64"]["supported"] = serde_json::json!(true);
     assert!(platform_table(&table).is_err());
 }

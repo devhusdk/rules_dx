@@ -5,6 +5,8 @@ load("//core:platform_key.bzl", "macos_os_attr", "target_is_macos", "target_is_w
 load("//core:rlocation.bzl", "rlocation_path")
 load("//core:wrapper.bzl", "dx_forwarded_run_environment")
 
+visibility(["//zig/private"])
+
 def dx_sancov_attrs():
     """Returns the attributes sancov coverage needs."""
     return {

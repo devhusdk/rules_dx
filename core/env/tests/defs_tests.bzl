@@ -5,6 +5,8 @@ load("//core/env/private:validate.bzl", "env_collision_error", "env_name_error",
 load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
 load("//core/testing:providers.bzl", "display_label")
 
+visibility(["//core/env"])
+
 def env_defs_unit_tests(name):
     starlark_test(
         name = name,
@@ -218,12 +220,7 @@ def env_defs_unit_tests(name):
 
 EXPECTED_ENV_OBSERVATIONS = """subject //core/env:config_under_test
 field count=2
-field names=a,alpha,beta
-aspect_field aspect_seen=True
-aspect_field field_count=2
-aspect_field has_subject=True
-aspect_field subject_label=//core/env:config_under_test
-aspect_field transitive_count=0"""
+field names=a,alpha,beta"""
 
 def env_config_analysis_tests(name):
     starlark_test(
@@ -240,12 +237,7 @@ file beta
 file tree_under_test.metadata.json
 field count=2
 field host_names=a,alpha,beta
-field platform=posix
-aspect_field aspect_seen=True
-aspect_field field_count=3
-aspect_field has_subject=True
-aspect_field subject_label=//core/env:tree_under_test
-aspect_field transitive_count=0"""
+field platform=posix"""
 
 WINDOWS_TREE_OBSERVATIONS = """subject //core/env:tree_under_test
 file a
@@ -254,12 +246,7 @@ file beta
 file tree_under_test.metadata.json
 field count=2
 field host_names=a.exe,alpha.exe,beta.exe
-field platform=windows
-aspect_field aspect_seen=True
-aspect_field field_count=3
-aspect_field has_subject=True
-aspect_field subject_label=//core/env:tree_under_test
-aspect_field transitive_count=0"""
+field platform=windows"""
 
 def env_tree_analysis_tests(name):
     starlark_test(

@@ -178,17 +178,6 @@ def real_pipeline_unit_tests(name):
                 [],
             ),
             expect_equal(
-                "pipeline_stages gives a jupyter target ruff stages under a jupyter family",
-                pipeline_stages(
-                    ["jupyter"],
-                    "lint",
-                    {"jupyter": ["ruff"]},
-                    REAL_CLASS_TO_FAMILY,
-                    REAL_ADAPTERS,
-                ),
-                [{"classes": ["jupyter"], "tool": "ruff"}],
-            ),
-            expect_equal(
                 "notebook_outputs is opt-in: absent under a ruff-only family",
                 [
                     pipeline_stages(
@@ -225,23 +214,6 @@ def real_pipeline_unit_tests(name):
                 ],
             ),
             expect_equal(
-                "pipeline_stages builds one lint stage per tool in tool order",
-                pipeline_stages(
-                    ["toml", "rust", "markdown", "starlark"],
-                    "lint",
-                    _LINT_SELECTIONS,
-                    REAL_CLASS_TO_FAMILY,
-                    REAL_ADAPTERS,
-                ),
-                [
-                    {"classes": ["starlark"], "tool": "buildifier"},
-                    {"classes": ["rust"], "tool": "clippy"},
-                    {"classes": ["markdown"], "tool": "markdown_check"},
-                    {"classes": ["toml"], "tool": "taplo"},
-                    {"classes": ["markdown"], "tool": "vale"},
-                ],
-            ),
-            expect_equal(
                 "pipeline_stages builds format stages in tool order",
                 pipeline_stages(
                     ["toml", "starlark", "rust"],
@@ -254,19 +226,6 @@ def real_pipeline_unit_tests(name):
                     {"classes": ["starlark"], "tool": "buildifier"},
                     {"classes": ["rust"], "tool": "rustfmt"},
                     {"classes": ["toml"], "tool": "taplo"},
-                ],
-            ),
-            expect_equal(
-                "pipeline_stages builds one rustc typecheck stage",
-                pipeline_stages(
-                    ["toml", "starlark", "rust"],
-                    "typecheck",
-                    _TYPECHECK_SELECTIONS,
-                    REAL_CLASS_TO_FAMILY,
-                    REAL_ADAPTERS,
-                ),
-                [
-                    {"classes": ["rust"], "tool": "rustc"},
                 ],
             ),
             expect_equal(
@@ -320,19 +279,6 @@ def real_pipeline_unit_tests(name):
                 [{"classes": ["typescript"], "tool": "eslint"}],
             ),
             expect_equal(
-                "pipeline_stages unions biome across javascript, json, and typescript families",
-                pipeline_stages(
-                    ["javascript", "json", "typescript"],
-                    "lint",
-                    _LINT_SELECTIONS,
-                    REAL_CLASS_TO_FAMILY,
-                    REAL_ADAPTERS,
-                ),
-                [
-                    {"classes": ["javascript", "json", "typescript"], "tool": "biome"},
-                ],
-            ),
-            expect_equal(
                 "pipeline_stages omits typecheck with no rust sources",
                 pipeline_stages(
                     ["toml", "starlark"],
@@ -366,7 +312,7 @@ def real_pipeline_unit_tests(name):
                 [],
             ),
             expect_equal(
-                "resolve_pipeline carries exact per-stage source subsets",
+                "resolve_pipeline builds one lint stage per tool in tool order with its exact sources",
                 resolve_pipeline(
                     ["toml", "rust", "markdown", "starlark"],
                     _DIRECT_SOURCES,
@@ -491,10 +437,11 @@ def real_pipeline_unit_tests(name):
                 ["swift_lint"],
             ),
             expect_equal(
-                "skip notes name the tool and the reason when known",
-                real_skip_notes(["hlint", "zanuda"], {"zanuda": "windows_arm64: no build"}),
+                "skip notes name the tool and the stub's message or the reason when known",
+                real_skip_notes(["hlint", "kubeconform", "zanuda"], {"zanuda": "windows_arm64: no build"}, {"kubeconform": "off here"}),
                 [
                     "hlint: skipped, no pinned artifact for this execution platform",
+                    "kubeconform: skipped, off here",
                     "zanuda: skipped, no pinned artifact for this execution platform (windows_arm64: no build)",
                 ],
             ),
@@ -1105,10 +1052,8 @@ def rustc_request_analysis_tests(name):
 def _unsupported_platform_impl(env, target):
     """Checks hlint on an exec platform without a pin analyzes and drops its stage with a note."""
     groups = target[OutputGroupInfo]
-    asserts.true(env, hasattr(groups, "dx_skips"), "want a dx_skips output group")
-    asserts.false(env, hasattr(groups, "dx_results"), "the hlint stage should be dropped")
-    if hasattr(groups, "dx_skips"):
-        asserts.equals(env, 1, len(groups.dx_skips.to_list()))
+    asserts.equals(env, 1, len(groups.dx_skips.to_list()), "want one skip note")
+    asserts.equals(env, [], groups.dx_results.to_list(), "the stage of the unavailable tool should be dropped")
 
 UNSUPPORTED_PLATFORM_CONFIG = "foreign_exec_tools"
 

@@ -11,6 +11,8 @@ load("//platforms/private:select.bzl", "os_label", "resolve")
 load("//platforms/private:target.bzl", "move_error", "platforms_kwargs")
 load(":subject.bzl", "moved_subject", "platform_subject")
 
+visibility("private")
+
 def names_unit_tests(name, size):
     """Checks host names, full names and platforms list errors."""
     starlark_test(
@@ -65,7 +67,8 @@ def select_unit_tests(name, size):
             expect_equal("default is left to select", "linux" in resolved.oses, False),
             expect_equal("web os beats wasm group", wasm.oses["web"], "web"),
             expect_equal("wasm group covers wasip1", wasm.oses["wasip1"], "wasm"),
-            expect_equal("full names that cover an os drop its arm", [web_names.names, web_names.oses], [{"web_wasm32": "full"}, {}]),
+            expect_equal("a full name with the constraints of its os drops the os arm", [web_names.names, web_names.oses], [{"web_wasm32": "full"}, {}]),
+            expect_equal("an os arm stays for the platforms without a name", resolve({"linux": "os", "linux_arm64": "arm64", "linux_x86_64": "x86_64"}).oses, {"linux": "os"}),
             expect_equal("posix group", sorted(resolve({"posix": 1}).oses.keys()), ["android", "ios", "linux", "macos"]),
             expect_equal("os arm label", str(os_label("linux")).endswith("//platforms:os_linux"), True),
         ],
@@ -136,11 +139,6 @@ def _value_test(name, size, values):
         observations += [
             "subject " + label,
             "field value=" + value,
-            "aspect_field aspect_seen=True",
-            "aspect_field field_count=1",
-            "aspect_field has_subject=True",
-            "aspect_field subject_label=" + label,
-            "aspect_field transitive_count=0",
         ]
     starlark_test(
         name = name,

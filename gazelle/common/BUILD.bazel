@@ -138,7 +138,10 @@ go_test(
         "testdata/intended_manifest_failed.json",
     ],
     embed = [":common"],
-    deps = ["//gazelle/common/linktest"],
+    deps = [
+        "//gazelle/common/linktest",
+        "//gazelle/common/treetest",
+    ],
 )
 
 go_test(

@@ -5,6 +5,8 @@ load("@rules_cc//cc:cc_toolchain_config_lib.bzl", "action_config", "tool", "tool
 load("@rules_cc//cc:defs.bzl", "cc_toolchain")
 load("@rules_cc//cc/common:cc_common.bzl", "cc_common")
 
+visibility(["//core/tests/target_toolchains"])
+
 def _impl(ctx):
     return cc_common.create_cc_toolchain_config_info(
         ctx = ctx,

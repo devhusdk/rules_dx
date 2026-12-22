@@ -2,6 +2,8 @@
 
 load("//rust:defs.bzl", "rust_test")
 
+visibility(["//..."])
+
 _UNKNOWN_FLAG = "--dx-unknown-flag"
 
 def subcommand_test(name, binary, subcommand, args = [_UNKNOWN_FLAG], stderr = _UNKNOWN_FLAG, **kwargs):

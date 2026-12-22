@@ -1,12 +1,13 @@
 use crate::xcode::CODESIGN;
 use alloc::collections::BTreeSet;
+use dx_error::exit_byte;
+use dx_error::tool::{Failure, missing, reject, usage};
 use std::collections::HashMap;
-use std::env;
 use std::fs;
 use std::fs::File;
 use std::path::{Path, PathBuf};
 
-use crate::util::{Env, Failure, exit_code, missing, reject, usage};
+use crate::util::Env;
 use crate::xcode::{OPENSSL, PLUTIL, SECURITY, Tools};
 
 #[derive(Debug)]
@@ -178,25 +179,6 @@ impl Drop for Keychain<'_> {
 #[inline]
 pub fn text(path: &Path) -> String {
     path.to_string_lossy().into_owned()
-}
-
-#[inline]
-pub fn caller(env: Env<'_>) -> PathBuf {
-    env("BUILD_WORKING_DIRECTORY")
-        .map(PathBuf::from)
-        .or_else(|| env::current_dir().ok())
-        .unwrap_or_default()
-}
-
-#[must_use]
-#[inline]
-pub fn absolute(path: &str, base: &Path) -> PathBuf {
-    let candidate = Path::new(path);
-    if candidate.is_absolute() {
-        candidate.to_path_buf()
-    } else {
-        base.join(candidate)
-    }
 }
 
 #[inline]
@@ -569,7 +551,7 @@ pub fn codesign(tools: &Tools<'_>, args: &[&str]) -> Result<(), Failure> {
         });
     }
     Err(Failure {
-        code: exit_code(out.code),
+        code: exit_byte(out.code),
         message: "codesign failed".to_owned(),
     })
 }

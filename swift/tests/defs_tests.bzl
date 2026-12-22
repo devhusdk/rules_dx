@@ -9,6 +9,8 @@ load("//core/testing:defs.bzl", "target_test")
 load("//swift/private:providers.bzl", "SwiftDocsInfo")
 load("//tools/testing:analysis_actions.bzl", "actions_with_mnemonic")
 
+visibility(["//swift/tests/fixtures/hello", "//swift/tests/fixtures/swift_app/ledger/cli", "//swift/tests/fixtures/swift_app/ledger/core"])
+
 def _library_impl(ctx):
     env = analysistest.begin(ctx)
     target = analysistest.target_under_test(env)

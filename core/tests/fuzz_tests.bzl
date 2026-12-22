@@ -1,7 +1,7 @@
 """Analysis tests of the sanitizer settings `dx_fuzz_binary_select` picks per platform and of the DLLs next to a fuzz binary."""
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
-load("//core:fuzz.bzl", "DxFuzzBinaryInfo", "dx_fuzz_binary", "dx_fuzz_binary_select")
+load("//core:fuzz.bzl", "DxFuzzBinaryInfo", "dx_fuzz_binary_select")
 load("//core:platform_analysistest.bzl", "platform_analysistest")
 load("//tools/testing:stub_target.bzl", "stub_target")
 
@@ -44,6 +44,6 @@ def fuzz_binary_tests(name):
     _windows_test(name = name + "_windows_test", size = "small", target_under_test = ":" + name + "_subject", want_asan = False, want_fuzzer = False)
     _linux_test(name = name + "_linux_test", size = "small", target_under_test = ":" + name + "_subject", want_asan = True, want_fuzzer = True)
     stub_target(name = name + "_dll", testonly = True, out = "sanitizer.dll")
-    dx_fuzz_binary(name = name + "_with_dll", testonly = True, binary = ":" + name + "_stub", runtime_dlls = [":" + name + "_dll"])
+    dx_fuzz_binary_select(name = name + "_with_dll", binary = ":" + name + "_stub", runtime_dlls = [":" + name + "_dll"])
     _dlls_test(name = name + "_dlls_test", size = "small", target_under_test = ":" + name + "_with_dll", dll = "sanitizer.dll")
     native.test_suite(name = name, tests = [":" + name + "_windows_test", ":" + name + "_linux_test", ":" + name + "_dlls_test"])

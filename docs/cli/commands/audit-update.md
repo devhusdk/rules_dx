@@ -100,7 +100,7 @@ Reports:
 | Code | Meaning |
 | --- | --- |
 | `0` | Success. |
-| `1` | A finding at or above `--fail-on`, an unassessed package, `offline_required`, an expired or unmatched exception, a `security.toml` or `license.toml` that dx cannot read or parse, a failed `--verify`, or another operational failure. |
+| `1` | A finding at or above `--fail-on`, an unassessed package, `offline_required`, an expired or unmatched exception, a `security.toml`, `license.toml` or `Cargo.toml` that dx cannot read or parse, a failed `--verify`, or another operational failure. |
 | `2` | Usage error, a scope that owns no set, an `--accept` that matches no finding, or an `invalid_config` error for dependency sets in `MODULE.bazel` that dx cannot load. |
 | `3` | `--accept` could not read or write `security.toml` or `license.toml`, for example because of file permissions. |
 
@@ -382,7 +382,7 @@ Text prints `dx: <code>: <message>` on stderr per failure, then a count of updat
 | `2` | Usage or scope error, an unknown set, or an `invalid_config` error for dependency sets in `MODULE.bazel` that dx cannot load. |
 | `3` | A read or write failure, or a `git` that cannot start or times out. |
 
-A missing or non-UTF-8 manifest, `.bazelversion`, workflow directory or commit JSON file, a refused edit, a dirty working tree, a `git` that exits nonzero, and a GitHub request that is refused all exit `1`.
+A manifest that dx cannot parse, a missing or non-UTF-8 manifest, `.bazelversion`, workflow directory or commit JSON file, a refused edit, a dirty working tree, a `git` that exits nonzero, and a GitHub request that is refused all exit `1`.
 
 ### Outdated
 

@@ -1,5 +1,6 @@
 use dx_adopt::dependency_sets::{DependencySet, Ecosystem, discover};
 use dx_module_bazel::{Call, ModuleFile, Value};
+use std::io::ErrorKind;
 
 const MODULE_BAZEL: &str = include_str!("../../../MODULE.bazel");
 
@@ -16,8 +17,7 @@ const REQUIRED_NAMES: &[&str] = &[
 ];
 
 fn sets() -> Vec<DependencySet> {
-    let read = |rel: &str| Err(format!("{rel} is not a test input"));
-    discover(MODULE_BAZEL, &read)
+    discover(MODULE_BAZEL, &|_: &str| Err(ErrorKind::NotFound.into()))
         .expect("root MODULE.bazel hubs load")
         .expect("root MODULE.bazel declares hubs")
         .sets

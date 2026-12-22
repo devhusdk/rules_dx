@@ -27,6 +27,7 @@ pub use self::npm::npm_ignore_workspace;
 pub use self::selectors::{owning_sets, resolve};
 pub use self::types::{
     DependencySet, DependencySetsError, Registry, ResolvedSet, ResolvedTarget, Selection,
+    UnreadCargo,
 };
 pub use dx_ecosystems::{Ecosystem, SUPPORTED_ECOSYSTEMS};
 

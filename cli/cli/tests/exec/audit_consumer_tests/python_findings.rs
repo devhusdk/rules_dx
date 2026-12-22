@@ -7,6 +7,7 @@ use crate::test_support::{event_codes, event_kinds, json_events};
 use dx_adopt::dependency_sets;
 use dx_adopt::dependency_sets::Ecosystem;
 use std::fs;
+use std::io::ErrorKind;
 
 fn frontend_lock() -> String {
     format!("apps/frontend/{}", Ecosystem::Uv.lockfile())
@@ -514,7 +515,7 @@ fn consumer_license_reports_no_packages_and_exits_zero() {
 
 #[test]
 fn configured_and_builtin_selection_agree_on_names_and_scopes() {
-    let registry = dependency_sets::discover(&uv_module(), &|rel| Err(rel.to_owned()))
+    let registry = dependency_sets::discover(&uv_module(), &|_| Err(ErrorKind::NotFound.into()))
         .expect("registry")
         .expect("present");
     for selector in [
@@ -542,7 +543,7 @@ fn configured_and_builtin_selection_agree_on_names_and_scopes() {
 
 #[test]
 fn excluded_sets_and_secret_paths_are_skipped_unless_named() {
-    let registry = dependency_sets::discover(&uv_module(), &|rel| Err(rel.to_owned()))
+    let registry = dependency_sets::discover(&uv_module(), &|_| Err(ErrorKind::NotFound.into()))
         .expect("registry")
         .expect("present");
     let excludes = vec!["//services/...".to_owned()];

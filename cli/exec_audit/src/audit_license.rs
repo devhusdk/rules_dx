@@ -244,6 +244,9 @@ impl Collected {
         let mut collected = Self::default();
         for target in sets {
             let AuditTarget::Configured(set) = *target;
+            if let Some(error) = set.unread.as_ref() {
+                collected.note_incomplete(&set.name, error);
+            }
             match (
                 set.ecosystem == Ecosystem::Bazel,
                 set.ecosystem.license_audit(),

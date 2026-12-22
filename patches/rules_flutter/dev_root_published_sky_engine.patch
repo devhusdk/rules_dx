@@ -1,0 +1,68 @@
+Upstream: held (aran/rules_flutter)
+Why: The dev root of a release takes `sky_engine` from the published `sky_engine.zip`, as a Flutter install does. The copy in the engine sources names `dart:` libraries that are not there, so an analyzer run on a Flutter package resolves no `dart:core` and `dart_apitool` misses removed APIs
+
+diff -ruN a/flutter/extensions.bzl b/flutter/extensions.bzl
+--- a/flutter/extensions.bzl
++++ b/flutter/extensions.bzl
+@@ -450,6 +450,7 @@
+             ),
+             engine_json = sdk.engine + "//:flutter_engine.json" if sdk.engine else None,
+             sha256 = flutter_source_sha256(sdk.version) if released else "",
++            sky_engine_sha256 = ARTIFACT_CHECKSUMS[sdk.version]["sky_engine.zip"] if released else "",
+         )
+ 
+         # The outline stripper for this SDK's Dart. A release engine's is
+diff -ruN a/flutter/private/flutter_dev_root_repo.bzl b/flutter/private/flutter_dev_root_repo.bzl
+--- a/flutter/private/flutter_dev_root_repo.bzl
++++ b/flutter/private/flutter_dev_root_repo.bzl
+@@ -34,7 +34,7 @@
+ """
+ 
+ load("//flutter/private:archives.bzl", "archive", "archive_repo")
+-load("//flutter/private:artifact_urls.bzl", "flutter_source_tarball_url")
++load("//flutter/private:artifact_urls.bzl", "engine_artifact_url", "flutter_source_tarball_url")
+ load("//flutter/private:framework_source.bzl", "framework_root", "read_framework", "unusable_message", "write_failing_stub")
+ load("//flutter/private:sdk_defines.bzl", "sdk_engine_revision")
+ 
+@@ -186,7 +186,7 @@
+     },
+ )
+ 
+-def flutter_dev_root_repo(name, flutter_version = "", framework_json = None, sky_engine = None, engine_json = None, sha256 = ""):
++def flutter_dev_root_repo(name, flutter_version = "", framework_json = None, sky_engine = None, engine_json = None, sha256 = "", sky_engine_sha256 = ""):
+     """Declares the FLUTTER_ROOT-shaped tree `@rules_flutter//flutter/pub` resolves against.
+ 
+     Args:
+@@ -205,6 +205,8 @@
+             flutter_framework_package, which fetches the same archive. The
+             caller reads it through `flutter_source_sha256()`, which refuses a
+             version with no recorded checksum.
++        sky_engine_sha256: Checksum of the release engine's `sky_engine.zip`,
++            for a release's own tree.
+     """
+     if framework_json:
+         _flutter_dev_root_framework_repo(
+@@ -232,14 +234,16 @@
+             # pub's view of the SDK from drifting away from the real one.
+             archive(artifact, url, sha256, strip_prefix = root + "packages", output = "packages"),
+         ] + ([] if engine_json else [
+-            # sky_engine lives with the engine sources in the monorepo, but a
+-            # real install materializes it under bin/cache/pkg, which is where
+-            # pub looks. Another engine's tree takes that engine's.
++            # The published package, as a real install has it under
++            # bin/cache/pkg, which is where pub looks. The one in the engine's
++            # sources lacks the `dart:` libraries its `_embedder.yaml` names,
++            # so an analyzer that reads it finds no `dart:core`. Another
++            # engine's tree takes that engine's.
+             archive(
+-                artifact,
+-                url,
+-                sha256,
+-                strip_prefix = root + "engine/src/flutter/sky/packages/sky_engine",
++                "sky_engine.zip",
++                engine_artifact_url(sdk_engine_revision({}, flutter_version), "sky_engine.zip"),
++                sky_engine_sha256,
++                strip_prefix = "sky_engine",
+                 output = "bin/cache/pkg/sky_engine",
+             ),
+         ]),

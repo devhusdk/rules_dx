@@ -229,6 +229,32 @@ rust_test(
     ],
 )
 
+rust_test(
+    name = "pub_flutter_api_test",
+    size = "small",
+    srcs = ["pub_flutter_api_test.rs"],
+    crate_name = "pub_flutter_api_test",
+    data = [
+        "//deploy/tests/fixtures/pub_package:dx_pub_flutter_fixture_config",
+        "@dx_prebuilt//dx:deploy_tool",
+    ],
+    env = {
+        "DX_DEPLOY_TOOL": "$(rlocationpath @dx_prebuilt//dx:deploy_tool)",
+        "DX_PUB_CONFIG": "$(rlocationpath //deploy/tests/fixtures/pub_package:dx_pub_flutter_fixture_config)",
+    },
+    tags = ["block-network"],
+    target_compatible_with = select({
+        "//core/platforms:flutter": [],
+        "//conditions:default": ["@platforms//:incompatible"],
+    }),
+    deps = [
+        "//cli/archive:dx_archive",
+        "//cli/test_scratch:dx_test_scratch",
+        "//tools/testing:dx_testing",
+        "@dx_crates//serde_json",
+    ],
+)
+
 subcommand_binary(
     name = "archiver",
     args_as = "named",

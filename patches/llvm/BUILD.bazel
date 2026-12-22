@@ -36,6 +36,7 @@ exports_files([
     "prebuilt_runtimes_pins.patch",
     "package_metadata.patch",
     "prebuilt_runtimes_static_crt.patch",
+    "unused_runtime_link_args.patch",
 ])
 
 real_source_target(

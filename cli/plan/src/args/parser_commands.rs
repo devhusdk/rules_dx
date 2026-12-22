@@ -3,6 +3,7 @@ use super::super::scope_error;
 use super::super::{ArgsError, Command, assert_usage};
 use super::parse;
 use crate::plan::rules_dx_label;
+use crate::resolve::{DeployTarget, ResolveError, resolve_deploy};
 use clap::ValueEnum as _;
 use core::iter;
 use dx_output::{OutputMode, Threshold};
@@ -1021,7 +1022,8 @@ fn platforms_reject_unknown_hosts_and_fixes() {
 }
 
 #[test]
-fn the_published_scope_policy_is_what_the_parser_does() {
+fn the_published_scope_policy_is_what_the_command_does() {
+    let named = |name: &str| parse(&strings(&[name, "cargo"])).expect(name);
     for command in Command::value_variants() {
         let name = command.name();
         let bare = parse(&strings(&[name]));
@@ -1031,7 +1033,41 @@ fn the_published_scope_policy_is_what_the_parser_does() {
                 assert!(bare.is_ok(), "dx {name} ({policy}): {bare:?}");
                 assert!(scoped.is_ok(), "dx {name} ({policy}): {scoped:?}");
             }
-            "reject" if !matches!(command, Command::Config | Command::Explain) => assert_eq!(
+            policy @ ("optional-name" | "selector-default-all") => {
+                let several = parse(&strings(&[name, "cargo", "npm"]));
+                assert!(bare.is_ok(), "dx {name} ({policy}): {bare:?}");
+                assert_eq!(named(name).targets, ["cargo"], "dx {name} ({policy})");
+                assert_eq!(
+                    several.is_ok(),
+                    policy == "selector-default-all",
+                    "dx {name} ({policy}): {several:?}"
+                );
+            }
+            "require-label" => {
+                let resolve = |words: &[&str]| {
+                    resolve_deploy(&parse(&strings(words)).expect(name).targets, false)
+                };
+                assert_eq!(
+                    resolve(&[name]),
+                    Err(ResolveError::DeployCount { count: 0 }),
+                    "dx {name}"
+                );
+                assert_eq!(
+                    resolve(&[name, "//pkg:target"]),
+                    Ok(DeployTarget::Label("//pkg:target".to_owned())),
+                    "dx {name}"
+                );
+            }
+            "require" if command != &Command::Run => assert!(
+                matches!(bare, Err(ArgsError::MissingValue { .. })),
+                "dx {name}: {bare:?}"
+            ),
+            "require" => {}
+            "reject" if matches!(command, Command::Config | Command::Explain) => {
+                assert!(bare.is_ok(), "dx {name}: {bare:?}");
+                assert_eq!(named(name).targets, ["cargo"], "dx {name}");
+            }
+            "reject" => assert_eq!(
                 scoped,
                 Err(ArgsError::UnsupportedOption {
                     command: name,
@@ -1039,7 +1075,6 @@ fn the_published_scope_policy_is_what_the_parser_does() {
                 }),
                 "dx {name}"
             ),
-            "reject" | "require" | "require-label" | "optional-name" | "selector-default-all" => {}
             policy => panic!("dx {name} has the unknown policy {policy:?}"),
         }
     }

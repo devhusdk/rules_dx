@@ -145,7 +145,7 @@ fn git_runs_the_chosen_program_in_the_given_directory() {
     let scratch = dx_test_scratch::tempdir("dx-process-git-");
     let program = dx_testing::process_probe();
     let mut command = git_with(&program, scratch.path());
-    let _: &mut Command = command.args(["--print-exe", "--print-cwd"]);
+    let _: &mut Command = command.args(["--print-cwd", "--print-exe"]);
     let ran = run_checked(&mut command, time_left()).expect("the probe is no git");
     let lines: Vec<_> = ran
         .stdout_text()
@@ -154,7 +154,7 @@ fn git_runs_the_chosen_program_in_the_given_directory() {
         .collect();
     assert_eq!(
         lines,
-        [program.as_path(), scratch.path()].map(|path| fs::canonicalize(path).expect("path"))
+        [scratch.path(), program.as_path()].map(|path| fs::canonicalize(path).expect("path"))
     );
 }
 

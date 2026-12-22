@@ -8899,6 +8899,61 @@ FAMILY_TOOL_ROWS = json.decode(r"""{
           "transport": "batched"
         }
       ]
+    },
+    {
+      "adapters": {
+        "lint": [
+          "swift"
+        ]
+      },
+      "concerns": {
+        "lint": "lint"
+      },
+      "config": {
+        "binds_base": true,
+        "comment": "",
+        "config_dir": "",
+        "config_source": "dx",
+        "ext": "",
+        "extensions": [],
+        "extras": [],
+        "family": "",
+        "files": [],
+        "init_order": 0,
+        "kind": "file",
+        "pyproject_table": "",
+        "references": [],
+        "rule_keys": [],
+        "shared": false,
+        "ships_config": true,
+        "stage_native": false,
+        "suffixes": [
+          ".yml"
+        ],
+        "suppression_extensions": [],
+        "suppressions": []
+      },
+      "id": "swiftlint",
+      "severity": {
+        "categories": {},
+        "default": null,
+        "floor": null
+      },
+      "support": [
+        {
+          "capability": "lint",
+          "classes": [
+            "swift"
+          ],
+          "context": "owned",
+          "family": "swift",
+          "fix": "check_only",
+          "platforms": ["linux_arm64", "linux_x86_64", "macos_arm64", "windows_arm64", "windows_x86_64"],
+          "state": "supported",
+          "tool": "swiftlint",
+          "transport": "batched"
+        }
+      ]
     }
   ],
   "terraform": [

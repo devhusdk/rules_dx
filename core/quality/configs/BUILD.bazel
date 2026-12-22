@@ -95,6 +95,7 @@ filegroup(
         "//core/quality/configs/stylua:files",
         "//core/quality/configs/swift_format:files",
         "//core/quality/configs/swift_lint:files",
+        "//core/quality/configs/swiftlint:files",
         "//core/quality/configs/taplo:files",
         "//core/quality/configs/tflint:files",
         "//core/quality/configs/tombi:files",

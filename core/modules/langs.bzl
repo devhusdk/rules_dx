@@ -3932,6 +3932,7 @@ LANGS = json.decode("""{
         ],
         "lint": [
           "swift_lint",
+          "swiftlint",
           "typos"
         ],
         "typecheck": []
@@ -3988,7 +3989,8 @@ LANGS = json.decode("""{
     },
     "tools": [
       "swift_format",
-      "swift_lint"
+      "swift_lint",
+      "swiftlint"
     ]
   },
   "terraform": {

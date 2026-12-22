@@ -513,6 +513,12 @@ label_flag(
 )
 
 label_flag(
+    name = "config_swiftlint",
+    build_setting_default = CONFIG_FLAG_DEFAULTS["config_swiftlint"],
+    scope = "target",
+)
+
+label_flag(
     name = "config_taplo",
     build_setting_default = CONFIG_FLAG_DEFAULTS["config_taplo"],
     scope = "target",
@@ -697,6 +703,8 @@ filegroup(name = "no_swift_format")
 quality_tool_flag(name = "tool_swift_lint")
 
 filegroup(name = "no_swift_lint")
+
+quality_tool_flag(name = "tool_swiftlint")
 
 quality_tool_flag(name = "tool_zig_ast_check")
 

@@ -31,6 +31,16 @@ const LATEXINDENT_CHECK_ARGS: &[&str] = &["-k"];
 
 const LATEXINDENT_FIX_ARGS: &[&str] = &["-w"];
 
+const SWIFTLINT_ARGS: &[&str] = &[
+    "lint",
+    "--strict",
+    "--quiet",
+    "--no-cache",
+    "--disable-sourcekit",
+    "--reporter",
+    "json",
+];
+
 const ZIG_AST_CHECK_ARGS: &[&str] = &["ast-check", "--color", "off"];
 
 const ZIG_FMT_CHECK_ARGS: &[&str] = &["fmt", "--check", "--color", "off"];
@@ -281,6 +291,11 @@ pub fn swift_lint(binary: &Path, files: &[&Path], config: Option<&Path>) -> Invo
         files,
         "",
     )
+}
+
+#[must_use]
+pub fn swiftlint(binary: &Path, files: &[&Path], config: Option<&Path>) -> Invocation {
+    optional_flag(binary, SWIFTLINT_ARGS, "--config", config, &[], files, "")
 }
 
 #[must_use]

@@ -68,6 +68,7 @@ CONFIG_FLAG_DEFAULTS = {
     "config_stylua": "//core/quality/configs/stylua:config",
     "config_swift_format": "//core/quality/configs/swift_format:config",
     "config_swift_lint": "//core/quality/configs/swift_lint:config",
+    "config_swiftlint": "//core/quality/configs/swiftlint:config",
     "config_taplo": "//core/quality/configs/taplo:config",
     "config_tflint": "//core/quality/configs/tflint:config",
     "config_tombi": "//core/quality/configs/tombi:config",

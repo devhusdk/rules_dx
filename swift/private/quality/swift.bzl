@@ -29,6 +29,13 @@ TOOLS = {
         "shard": "swift",
         "split_typecheck": True,
     },
+    "swiftlint": {
+        "config": real_config_flag("//config:config_swiftlint"),
+        "engine": "split",
+        "kind": "file",
+        "resources": "tiny",
+        "shard": "swift",
+    },
 }
 
 SHARD_SPECS = {
@@ -45,7 +52,7 @@ SHARD_SPECS = {
     },
     "real_swift_lint": {
         "capability": "lint",
-        "doc": "Additive Swift lint family aspect (swift-lint).",
+        "doc": "Additive Swift lint family aspect (swift-lint, SwiftLint).",
         "shard": "swift",
     },
 }

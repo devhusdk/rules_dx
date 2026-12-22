@@ -35,7 +35,8 @@
   },
   "tools": [
     "swift_format",
-    "swift_lint"
+    "swift_lint",
+    "swiftlint"
   ],
   "platforms": [
     "linux_arm64",
@@ -97,6 +98,7 @@
       ],
       "lint": [
         "swift_lint",
+        "swiftlint",
         "typos"
       ],
       "typecheck": []

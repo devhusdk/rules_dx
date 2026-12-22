@@ -181,6 +181,8 @@ NATIVE_CASES = [
     },
     split_case("swift_lint", "lint", "swift", "clean", "//swift/tests/conformance:conformance", "swift/tests/conformance/Greet.swift", "DoNotUseSemicolons"),
     split_case("swift_lint", "lint", "swift", "dirty", "//swift/tests/conformance:lint_dirty", "swift/tests/conformance/LintDirty.swift", "DoNotUseSemicolons"),
+    split_case("swiftlint", "lint", "swift", "clean", "//swift/tests/conformance:conformance", "swift/tests/conformance/Greet.swift", "identical_operands"),
+    split_case("swiftlint", "lint", "swift", "dirty", "//swift/tests/conformance:lint_dirty", "swift/tests/conformance/LintDirty.swift", "identical_operands"),
     split_case("cmakelint", "lint", "cmake", "clean", "//cmake/tests/conformance:conformance", "cmake/tests/conformance/clean/CMakeLists.txt", "Do not mix upper and lower case commands"),
     split_case("cmakelint", "lint", "cmake", "dirty", "//cmake/tests/conformance:lint_dirty", "cmake/tests/conformance/lint_dirty/CMakeLists.txt", "Do not mix upper and lower case commands"),
     split_case("zig_ast_check", "lint", "zig", "clean", "//zig/tests/conformance:conformance", "zig/tests/conformance/greet.zig", "unused local constant"),

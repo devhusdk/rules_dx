@@ -1880,6 +1880,17 @@ FILE_FAMILY_CASES = [
         config = "//core/quality/configs/swift_lint:config.json",
     ),
     matrix_case(
+        name = "matrix_swiftlint_lint_profile",
+        capability = "lint",
+        tool = "swiftlint",
+        binary = "@dx_tools//:swiftlint",
+        source_class = "swift",
+        generated = {
+            "matrix/swift_profile_swiftlint.swift": "func tuned(_ clef: String, _ pitch: Int) -> Bool {\n  return clef == \"𝄞\" && pitch == pitch\n}\n",
+        },
+        config = "//core/quality/configs/swiftlint:config.yml",
+    ),
+    matrix_case(
         name = "matrix_swift_format_profile",
         capability = "format",
         tool = "swift_format",

@@ -122,6 +122,7 @@
       "tools/shellcheck",
       "tools/shfmt",
       "tools/stylua",
+      "tools/swiftlint",
       "tools/taplo",
       "tools/terraform",
       "tools/tflint",

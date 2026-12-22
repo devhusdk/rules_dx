@@ -144,7 +144,18 @@ fn output_tokenizes_each_spelling_of_each_root_and_restores_the_roots_of_the_rep
         Root::execroot("/x"),
         Root::short_tmp("/t"),
     ];
-    let cases: [TokenCase<'_>; 13] = [
+    let macos = [
+        Root::execroot("/private/var/tmp/_bazel/execroot/_main"),
+        Root::scratch("/private/var/folders/T/dx-scratch-1"),
+    ];
+    let cases: [TokenCase<'_>; 14] = [
+        (
+            &macos,
+            &unix_replay,
+            r#"/private/var/folders/T/dx-scratch-1/a.swift "/var/folders/T/dx-scratch-1/b.swift" /var/tmp/_bazel/execroot/_main/c.swift"#,
+            r#"${scratch}/a.swift "${scratch}/b.swift" ${execroot}/c.swift"#,
+            r#"/w/dx-scratch-7/a.swift "/w/dx-scratch-7/b.swift" /x/c.swift"#,
+        ),
         (
             &windows,
             &windows_replay,

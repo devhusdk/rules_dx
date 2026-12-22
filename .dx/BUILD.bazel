@@ -512,6 +512,7 @@ dx_generated_policy(
             "format": ["swift_format"],
             "lint": [
                 "swift_lint",
+                "swiftlint",
                 "typos",
             ],
         },

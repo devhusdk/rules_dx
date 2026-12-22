@@ -109,6 +109,7 @@ const FLAGGED_TOOLS: &[(&str, &[&str])] = &[
     ("stylua", &[]),
     ("swift_format", &[]),
     ("swift_lint", &[]),
+    ("swiftlint", &[]),
     ("taplo", &[]),
     ("terraform", &[]),
     ("tflint", &[]),

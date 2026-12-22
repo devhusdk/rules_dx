@@ -2,6 +2,8 @@ use crate::procs::*;
 use core::time::Duration;
 #[cfg(unix)]
 use dx_os_sys::process::await_exit_unreaped;
+#[cfg(unix)]
+use std::process::Child;
 use std::process::{self, Command, ExitStatus};
 
 #[test]
@@ -131,20 +133,23 @@ fn the_command_line_table_has_this_process() {
 }
 
 #[cfg(unix)]
-#[test]
-fn an_unreaped_child_is_a_zombie() {
-    let _fork = dx_testing::forking();
-    let mut child = Command::new(dx_testing::process_probe())
-        .spawn()
-        .expect("spawn");
-    let pid = child.id();
-    let raw = i32::try_from(pid).expect("pid fits");
+pub(crate) fn zombie_child(command: &mut Command) -> Child {
+    let child = command.spawn().expect("spawn");
+    let raw = child.id().cast_signed();
     dx_test_wait::within("the child exiting", Duration::from_secs(30), move || {
         await_exit_unreaped(raw)
     })
     .unwrap()
     .expect("waitid");
-    assert!(zombie(pid), "no zombie");
+    child
+}
+
+#[cfg(unix)]
+#[test]
+fn an_unreaped_child_is_a_zombie() {
+    let _fork = dx_testing::forking();
+    let mut child = zombie_child(&mut Command::new(dx_testing::process_probe()));
+    assert!(zombie(child.id()), "no zombie");
     assert!(!zombie(process::id()));
     let _: ExitStatus = child.wait().expect("wait");
 }

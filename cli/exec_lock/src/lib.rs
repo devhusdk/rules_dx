@@ -1,5 +1,6 @@
+use dx_error::code::ErrorCode;
+use dx_error::notice::NoticeCode;
 use dx_exec_core::common::{
-    CODE_LOCK_CURRENT, CODE_LOCK_FAILED, CODE_LOCK_MISSING, CODE_LOCK_STALE, CODE_LOCK_UPDATED,
     Env, check_stdout_write, emit_built, emit_event, emit_started, operational,
 };
 use dx_output::OutputMode;
@@ -10,7 +11,7 @@ use dx_process::root_lock;
 use dx_process::root_lock::{Freshness, ROOT_LOCK, RootLock};
 
 enum Outcome {
-    Done(&'static str, String),
+    Done(NoticeCode, String),
     Failed(String),
     Missing,
     Stale(i32),
@@ -43,7 +44,7 @@ pub fn execute_lock(invocation: &Invocation, env: Env<'_>) -> i32 {
     let outcome = if invocation.check {
         match root_lock::check(runner, workspace, &head) {
             Ok(Freshness::Current) => {
-                Outcome::Done(CODE_LOCK_CURRENT, format!("{ROOT_LOCK} is current"))
+                Outcome::Done(NoticeCode::LockCurrent, format!("{ROOT_LOCK} is current"))
             }
             Ok(Freshness::Absent) => Outcome::Missing,
             Ok(Freshness::Stale { code }) => Outcome::Stale(code),
@@ -53,10 +54,10 @@ pub fn execute_lock(invocation: &Invocation, env: Env<'_>) -> i32 {
     } else {
         match root_lock::refresh(runner, workspace, &head) {
             Ok(RootLock::Rewritten) => {
-                Outcome::Done(CODE_LOCK_UPDATED, format!("updated {ROOT_LOCK}"))
+                Outcome::Done(NoticeCode::LockUpdated, format!("updated {ROOT_LOCK}"))
             }
             Ok(RootLock::Unchanged) => {
-                Outcome::Done(CODE_LOCK_CURRENT, format!("{ROOT_LOCK} is current"))
+                Outcome::Done(NoticeCode::LockCurrent, format!("{ROOT_LOCK} is current"))
             }
             Ok(RootLock::Absent) => Outcome::Missing,
             Ok(_) => Outcome::Failed(format!("{ROOT_LOCK} not updated: unknown result")),
@@ -90,19 +91,21 @@ pub fn execute_lock(invocation: &Invocation, env: Env<'_>) -> i32 {
             invocation,
             out,
             err,
-            CODE_LOCK_MISSING,
+            ErrorCode::LockMissing,
             &format!("{ROOT_LOCK} does not exist"),
         ),
         Outcome::Stale(code) => operational(
             invocation,
             out,
             err,
-            CODE_LOCK_STALE,
+            ErrorCode::LockStale,
             &format!(
                 "{ROOT_LOCK} is stale: bazel mod deps --lockfile_mode=error exited {code}; run dx lock"
             ),
         ),
-        Outcome::Failed(message) => operational(invocation, out, err, CODE_LOCK_FAILED, &message),
+        Outcome::Failed(message) => {
+            operational(invocation, out, err, ErrorCode::LockFailed, &message)
+        }
     }
 }
 

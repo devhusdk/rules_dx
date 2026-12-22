@@ -1,9 +1,12 @@
 package swift
 
 import (
+	"path/filepath"
 	"testing"
 
 	"github.com/bazel-contrib/bazel-gazelle/v2/rule"
+	"github.com/bazelbuild/bazel-gazelle/language"
+	"github.com/devhusdk/rules_dx/gazelle/common/fixture"
 )
 
 func TestImportsUsesModuleName(t *testing.T) {
@@ -34,4 +37,18 @@ func TestModuleName(t *testing.T) {
 			t.Errorf("ModuleName(%q) = %q, want %q", in, got, want)
 		}
 	}
+}
+
+func TestGenerateReportsAnUnreadableSourceOfAHandwrittenRule(t *testing.T) {
+	fixture.CheckReads(t, NewLanguage, "pkg/demo/App.swift", func(t *testing.T) language.GenerateArgs {
+		args := fixture.Args(t, "pkg/demo", map[string]string{
+			"pkg/demo/App.swift": "import UIKit\n@main\nclass App: UIResponder, UIApplicationDelegate {}\n",
+		}, []string{"App.swift"})
+		file, err := rule.LoadData(filepath.Join(args.Dir, "BUILD.bazel"), args.Rel, []byte("swift_library(\n    name = \"phone\",\n    srcs = [\"App.swift\"],\n    module_name = \"Phone\",\n)\n"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		args.File = file
+		return args
+	})
 }

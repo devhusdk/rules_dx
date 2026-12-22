@@ -4,7 +4,6 @@ load("//tools/testing:module_srcs.bzl", "module_srcs")
 
 package(default_visibility = [
     "//avro:__subpackages__",
-    "//tools/ci:__pkg__",
     "@dx_prebuilt//:__pkg__",
 ])
 

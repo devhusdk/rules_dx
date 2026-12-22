@@ -55,6 +55,7 @@ function Read-ArgvLog {
 function Test-ArgvSign {
     param([string]$Label, [string]$LogName, [hashtable]$Extra, [int]$ExpectedExit, [int]$ExpectedCalls, [hashtable]$SignArguments)
     $log = Join-Path $work $LogName
+    # Why: the log does not exist before the first call
     Remove-Item -LiteralPath $log -ErrorAction SilentlyContinue
     $environment = @{ DX_MSIX_SIGNTOOL = $env:DX_MSIX_ARGV_SIGNTOOL; DX_MSIX_ARGV_FILE = $log } + $Extra
     $result = Invoke-Sign -Arguments $SignArguments -Package $env:DX_MSIX_PACKAGE -Environment $environment

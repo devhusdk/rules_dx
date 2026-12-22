@@ -44,10 +44,7 @@ use dx_update::discover::Fetch;
 use dx_update::discover::Findings;
 use dx_update::discover::LookupError;
 use dx_update::discover::Registry;
-use dx_update::discover::containers;
-use dx_update::discover::github;
 use dx_update::patch_fix;
-use dx_update::pins;
 use dx_update::policy::Level;
 use dx_update::policy::Policy;
 use dx_update::policy::filter;
@@ -61,9 +58,6 @@ use report::report_outcomes;
 use std::io::Write;
 use std::path::Path;
 use std::path::PathBuf;
-
-pub(crate) const CODE_UPDATE_PR: &str = "update_pr";
-pub(crate) const CODE_UPDATE_PR_SKIPPED: &str = "update_pr_skipped";
 
 pub(super) const BOT_NAME: &str = "github-actions[bot]";
 pub(super) const BOT_EMAIL: &str = "41898282+github-actions[bot]@users.noreply.github.com";
@@ -193,7 +187,10 @@ fn run(
         proc_root,
         edit_commit_json,
     } = env;
-    let (builtins, selectors) = split_builtin(&invocation.targets);
+    let (mut builtins, selectors) = split_builtin(&invocation.targets);
+    if invocation.targets.is_empty() {
+        builtins.leave_modules();
+    }
     let only_builtins = !invocation.targets.is_empty() && selectors.is_empty();
     let resolved = match load_resolved(workspace, &selectors, only_builtins) {
         Ok(resolved) => resolved,
@@ -227,7 +224,13 @@ fn run(
         .iter()
         .filter(|candidate| registry_for(&registries, candidate) == Some(Registry::Bcr))
         .collect();
-    let (patches, checked) = patch_drop::find(runner, workspace, temp_dir, &bcr);
+    let (patches, checked) = patch_drop::find(
+        runner,
+        &invocation.bazel_startup_options,
+        workspace,
+        temp_dir,
+        &bcr,
+    );
     if let Err(error) = checked {
         found.errors.push(LookupError {
             set: patch_fix::UPSTREAM_TARGET.to_owned(),
@@ -260,7 +263,7 @@ fn run(
         Ok(items) => items,
         Err(exit) => return exit,
     };
-    let plans = plan(&items, &package_set_names(&resolved));
+    let plans = plan(&items, &package_set_names(&resolved, &builtins));
     let locks = lock_paths(&resolved);
     let full_sets = full_set_names(&resolved, &builtins);
     let scope = scope_of(full_sets, &found);
@@ -299,7 +302,7 @@ fn run(
                 invocation.output,
                 out,
                 err,
-                ErrorCode::UpdatePrFailed.name(),
+                ErrorCode::UpdatePrFailed,
                 &reason,
             );
         }
@@ -333,11 +336,15 @@ fn lock_paths(resolved: &[dependency_sets::ResolvedTarget]) -> Vec<String> {
         .collect()
 }
 
-fn package_set_names(resolved: &[dependency_sets::ResolvedTarget]) -> Vec<String> {
+fn package_set_names(
+    resolved: &[dependency_sets::ResolvedTarget],
+    builtins: &Builtins,
+) -> Vec<String> {
     resolved
         .iter()
         .filter(|target| matches!(target.request, Selection::Packages(_)))
         .map(|target| target.set.name.clone())
+        .chain(builtins.package_sets())
         .collect()
 }
 
@@ -345,21 +352,12 @@ fn full_set_names(
     resolved: &[dependency_sets::ResolvedTarget],
     builtins: &Builtins,
 ) -> Vec<String> {
-    let mut full_sets: Vec<String> = resolved
+    resolved
         .iter()
         .filter(|target| matches!(target.request, Selection::Full))
         .map(|target| target.set.name.clone())
-        .collect();
-    if builtins.selects_all_actions() {
-        full_sets.push(github::ACTIONS_SET.to_owned());
-    }
-    if builtins.selects_all_containers() {
-        full_sets.push(containers::SET.to_owned());
-    }
-    if builtins.selects_all_pins() {
-        full_sets.push(pins::SET.to_owned());
-    }
-    full_sets
+        .chain(builtins.full_sets())
+        .collect()
 }
 
 fn load_resolved(

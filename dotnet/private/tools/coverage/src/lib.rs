@@ -159,7 +159,7 @@ mod tests {
             dx_test_scratch::create_non_utf8(&package, "f", ".txt", |path| fs::write(path, "file"))
                 .unwrap();
         let folder = dx_test_scratch::create_non_utf8(&package, "d", "", |path| {
-            fs::create_dir(path)?;
+            fs::create_dir_all(path)?;
             fs::write(path.join("inner.txt"), "inner")
         })
         .unwrap();

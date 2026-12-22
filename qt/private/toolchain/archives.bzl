@@ -25,7 +25,6 @@ _CELL_PREFIX = "dx_qt_"
 
 _EXTRACT = "_extract"
 
-# Outside _EXTRACT, so it stays in the repository: Windows can refuse to delete a program that has just run.
 _SEVEN_ZIP = "_dx_7zip"
 
 _KINDS = {

@@ -175,6 +175,14 @@ cc_library(
 )
 
 cc_library(
+    name = "external_type_dirty",
+    srcs = ["external_type_dirty.c"],
+    aspect_hints = [":tidy_config"],
+    tags = ["manual"],
+    deps = ["@c_app_cjson//:cjson"],
+)
+
+cc_library(
     name = "tidy_crt",
     srcs = ["tidy_crt.c"],
     aspect_hints = [":tidy_config"],

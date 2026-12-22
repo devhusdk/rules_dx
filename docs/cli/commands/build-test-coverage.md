@@ -241,7 +241,7 @@ dx drops command lines and never reports environment variables.
 
 ## Keeping `.dx/local` in step
 
-After `dx build`, `dx test`, `dx coverage`, `dx run` or `dx check` succeeds in a workspace that `dx sync` has set up, dx runs `dx sync` again with the targets the last `dx sync` was given. Bazel's action cache decides what to rebuild, so a sync with nothing changed is quick and writes nothing. When the selected setup changes, dx prints `dx: synced .dx/local (codegen changed)` on stderr.
+After `dx build`, `dx test`, `dx coverage`, `dx run` or `dx check` succeeds in a workspace that `dx sync` has set up, dx runs `dx sync` again with the targets the last `dx sync` was given. The sync uses the build mode and the Bazel options of the command it follows. Bazel's action cache decides what to rebuild, so a sync with nothing changed is quick and writes nothing. When the selected setup changes, dx prints `dx: synced .dx/local (codegen changed)` on stderr.
 
 A failed sync prints `dx: warning: sync_failed: <reason>; next: dx sync` and keeps the exit code.
 

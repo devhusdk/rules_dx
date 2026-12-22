@@ -411,12 +411,19 @@ pub fn report_failure(
 }
 
 #[inline]
+pub fn report_next(err: &mut dyn Write, code: &str) {
+    if let Some(next) = guidance::next_action(code) {
+        dx_output::write_stderr(err, format_args!("{next}\n"));
+    }
+}
+
+#[inline]
 pub fn report_problems(err: &mut dyn Write, code: ErrorCode, problems: &[String]) {
     for problem in problems {
         dx_output::write_stderr(err, format_args!("dx: {}: {problem}\n", code.name()));
     }
     if !problems.is_empty() {
-        dx_output::write_stderr(err, format_args!("{}\n", code.next()));
+        report_next(err, code.name());
     }
 }
 

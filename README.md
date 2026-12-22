@@ -128,8 +128,8 @@ fetches no Go SDK. It builds from source instead when:
 
 - `rules_dx` is the root module,
 - no gazelle binary is pinned, or
-- a module other than `rules_dx` adds a `dx_gazelle.language`, because the
-  release binary holds only the languages `rules_dx` registers.
+- a module adds a `dx_gazelle.language`, because the release binary holds only
+  the languages of `rules_dx`.
 
 The root module can override it:
 

@@ -238,6 +238,13 @@ once its server has idled for 2 minutes:
   filesystem that holds the cache, at least 1 GiB. A size you set in a bazelrc
   or on the command line wins. The files take about 3% more on disk than the
   limit. On a network filesystem, `dx` leaves the 80 GB limit in place.
+- Free disk space: when a command ends and the disk of the repository contents
+  cache has less than 50 GB free, Bazel deletes the least recently used entries
+  until it has, without waiting for the server to idle
+  (`--repo_contents_cache_gc_min_free_space`). It keeps the entries a running
+  command uses. When `dx` runs Bazel, the limit is an eighth of the size of the
+  filesystem if that is less, at least 1 GiB. A value you set in a bazelrc or on
+  the command line wins.
 
 ## Environment
 

@@ -37,6 +37,7 @@ const REPO_CONTENTS_CACHE_FLAG: &str = "--repo_contents_cache";
 const REPOSITORY_CACHE_FLAG: &str = "--repository_cache";
 const OUTPUT_USER_ROOT_FLAG: &str = "--output_user_root";
 const REPO_CONTENTS_GC_MAX_SIZE_FLAG: &str = "--repo_contents_cache_gc_max_size";
+const REPO_CONTENTS_GC_FREE_FLOOR_FLAG: &str = "--repo_contents_cache_gc_min_free_space";
 const SHM_DIR: &str = "/dev/shm";
 const SHM_MIN_FREE_BYTES: u64 = 8 << 30u32;
 const WORKER_LIMIT_FLAG: &str = "--experimental_total_worker_memory_limit_mb";
@@ -607,10 +608,7 @@ impl BazelRcPolicy {
     #[must_use]
     #[inline]
     pub fn verb_options(&self, bazel_command: &str, user_options: &[String]) -> Vec<String> {
-        let mut options: Vec<String> = self
-            .repo_contents_cache_gc_option(user_options)
-            .into_iter()
-            .collect();
+        let mut options = self.repo_contents_cache_gc_options(bazel_command, user_options);
         if !matches!(bazel_command, "build" | "test" | "coverage" | "run") {
             return options;
         }
@@ -665,16 +663,44 @@ impl BazelRcPolicy {
 }
 
 impl BazelRcPolicy {
-    fn repo_contents_cache_gc_option(&self, user_options: &[String]) -> Option<String> {
-        let space = self.repo_contents_space?;
-        if options_set(user_options, REPO_CONTENTS_GC_MAX_SIZE_FLAG)
-            || sections::any_user_line_sets(&self.rc_lines, &[REPO_CONTENTS_GC_MAX_SIZE_FLAG])
-        {
-            return None;
+    fn repo_contents_cache_gc_options(
+        &self,
+        bazel_command: &str,
+        user_options: &[String],
+    ) -> Vec<String> {
+        let Some(space) = self.repo_contents_space else {
+            return Vec::new();
+        };
+        let user_sets = |flag: &str| {
+            options_set(user_options, flag) || sections::any_user_line_sets(&self.rc_lines, &[flag])
+        };
+        let mut options = Vec::new();
+        if !user_sets(REPO_CONTENTS_GC_MAX_SIZE_FLAG) {
+            let gib = ((space.total >> 2u32) >> 30u32).max(1);
+            options.push(format!("{REPO_CONTENTS_GC_MAX_SIZE_FLAG}={gib}G"));
         }
-        let gib = ((space.total >> 2u32) >> 30u32).max(1);
-        Some(format!("{REPO_CONTENTS_GC_MAX_SIZE_FLAG}={gib}G"))
+        if !user_sets(REPO_CONTENTS_GC_FREE_FLOOR_FLAG) {
+            let effective =
+                sections::effective_options(&self.rc_lines, bazel_command, user_options);
+            let floor = space.total >> 3u32;
+            if last_flag_value(&effective, REPO_CONTENTS_GC_FREE_FLOOR_FLAG)
+                .and_then(byte_size)
+                .is_some_and(|preset| floor < preset)
+            {
+                let gib = (floor >> 30u32).max(1);
+                options.push(format!("{REPO_CONTENTS_GC_FREE_FLOOR_FLAG}={gib}G"));
+            }
+        }
+        options
     }
+}
+
+fn byte_size(value: &str) -> Option<u64> {
+    let (digits, shift) = [("K", 10u32), ("M", 20u32), ("G", 30u32), ("T", 40u32)]
+        .into_iter()
+        .find_map(|(unit, shift)| value.strip_suffix(unit).map(|digits| (digits, shift)))
+        .unwrap_or((value, 0u32));
+    digits.parse::<u64>().ok()?.checked_mul(1u64 << shift)
 }
 
 fn repo_contents_cache_dir(
@@ -683,7 +709,8 @@ fn repo_contents_cache_dir(
     workspace: &Path,
     os: Os,
 ) -> Option<PathBuf> {
-    if sections::any_user_line_sets(lines, &[REPO_CONTENTS_GC_MAX_SIZE_FLAG]) {
+    let user_sets = |flag: &str| sections::any_user_line_sets(lines, &[flag]);
+    if user_sets(REPO_CONTENTS_GC_MAX_SIZE_FLAG) && user_sets(REPO_CONTENTS_GC_FREE_FLOOR_FLAG) {
         return None;
     }
     let options = sections::effective_options(lines, "build", &[]);

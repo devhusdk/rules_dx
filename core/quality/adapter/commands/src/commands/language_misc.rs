@@ -140,6 +140,8 @@ pub fn pkl_lsp_check(
         OsString::from("pkl"),
         OsString::from("--"),
         java.as_os_str().to_owned(),
+        OsString::from("-XX:+UseSerialGC"),
+        OsString::from("-XX:TieredStopAtLevel=1"),
         user_home,
         OsString::from("--enable-native-access=ALL-UNNAMED"),
         OsString::from("-cp"),

@@ -39,7 +39,7 @@ TOOLS = {
         "engine": "split",
         "extra": "runfiles",
         "kind": "executable",
-        "resources": "heavy",
+        "resources": "jvm_lint",
         "shard": "pkl",
     },
     "spotbugs": {

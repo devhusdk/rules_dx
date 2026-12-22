@@ -54,7 +54,7 @@ def _assert_unmapped(env, actions, what):
     asserts.true(env, len(actions) > 0, "no %s action" % what)
     for action in actions:
         mapped = [arg for arg in action.argv if "bazel-out/cfg/" in arg]
-        asserts.equals(env, [], mapped, "%s is path mapped although its env names a generated file by its configuration path" % action.mnemonic)
+        asserts.equals(env, [], mapped, "%s is path mapped although it names a generated file by its configuration path" % action.mnemonic)
 
 def _path_mapping_unmapped_impl(env, target):
     _assert_unmapped(env, _actions(target, _RUSTC).values(), "Rustc or RustcMetadata")

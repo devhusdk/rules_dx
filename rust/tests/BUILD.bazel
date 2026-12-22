@@ -1,10 +1,11 @@
 load("@bazel_skylib//rules:build_test.bzl", "build_test")
+load("@bazel_skylib//rules:copy_file.bzl", "copy_file")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("//cc:defs.bzl", "cc_test")
 load("//core:failure_test.bzl", "failure_test")
 load("//core:platform_key.bzl", "except_on")
 load("//core/modules:platforms.bzl", "HOST_PLATFORMS")
-load("//rust:defs.bzl", "rust_binary", "rust_static_library", "rust_test")
+load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_static_library", "rust_test")
 load("//rust/private/quality:lint_test.bzl", "lint_binary")
 load("//tools/ide:ide_acquisition.bzl", "ide_acquisition_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
@@ -16,6 +17,7 @@ load(":dep_srcs_tests.bzl", "crate_exports_macros_test", "dep_srcs_inputs_test",
 load(":identity_subject.bzl", "toolchain_identity_subject")
 load(":linkopts_tests.bzl", "linkopts_tests")
 load(":musl_toolchain_tests.bzl", "musl_toolchain_tests")
+load(":path_mapping_tests.bzl", "path_mapping_unmapped_test")
 load(":proc_macro_exec_tests.bzl", "proc_macro_exec_tests")
 load(":raw_crt_link_tests.bzl", "raw_crt_link_tests")
 load(":rust_clippy_tests.bzl", "rust_clippy_test_suite")
@@ -174,9 +176,30 @@ linkopts_tests(
     script = "link.lds",
 )
 
-rust_static_library(
-    name = "two_frameworks",
-    srcs = ["two_frameworks.rs"],
+copy_file(
+    name = "generated_link_script",
+    src = "link.lds",
+    out = "generated_link.lds",
+)
+
+rust_test(
+    name = "generated_linker_input_test",
+    size = "small",
+    srcs = ["crt_link.rs"],
+    additional_linker_inputs = ["generated_link.lds"],
+    linkopts = ["-Wl,-T,$(execpath generated_link.lds)"],
+    target_compatible_with = ["@platforms//os:linux"],
+)
+
+path_mapping_unmapped_test(
+    name = "generated_linker_input_unmapped_test",
+    size = "small",
+    target_under_test = ":generated_linker_input_test_upstream",
+)
+
+rust_library(
+    name = "frameworks",
+    srcs = ["frameworks.rs"],
     allow_unsafe_code = True,
     linkopts = [
         "-framework",
@@ -185,6 +208,13 @@ rust_static_library(
         "CoreFoundation",
     ],
     target_compatible_with = ["@platforms//os:macos"],
+)
+
+rust_static_library(
+    name = "two_frameworks",
+    srcs = ["two_frameworks.rs"],
+    target_compatible_with = ["@platforms//os:macos"],
+    deps = [":frameworks"],
 )
 
 cc_test(

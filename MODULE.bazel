@@ -70,6 +70,7 @@ rules_rust.patch(
         "//patches/rules_rust:package_metadata.patch",
         "//patches/rules_rust:msvc_strip_no_pdb.patch",
         "//patches/rules_rust:staticlib_user_link_flags.patch",
+        "//patches/rules_rust:linkopts_path_mapping.patch",
     ],
     strip = 1,
 )

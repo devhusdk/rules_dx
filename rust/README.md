@@ -347,9 +347,6 @@ rust_binary(
 )
 ```
 
-Use a file from your source tree. A generated one is not found when the program
-links.
-
 ### Browser
 
 `rust_wasm_bindgen_binary` builds for `wasm32-unknown-unknown` and emits

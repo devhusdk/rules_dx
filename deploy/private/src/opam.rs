@@ -607,4 +607,51 @@ mod tests {
             "packages/demo/demo.1.0.0/opam"
         );
     }
+
+    #[test]
+    fn a_live_run_without_approval_opens_no_pull_request() {
+        let scratch = crate::test_support::scratch_dir();
+        let dir = scratch.path();
+        let opam = dx_testing::path_text(&stub_opam(dir, "succeed"));
+        let text = "opam-version: \"2.0\"\nname: \"demo\"\nversion: \"1.0.0\"\n";
+        let file = dx_testing::path_text(&dx_testing::write_at(dir, "demo.opam", text));
+        let argv = ["prog".to_owned(), dx_testing::path_text(&dir.join("out"))];
+        crate::test_support::assert_needs_approval(
+            "opam::tests::a_live_run_without_approval_opens_no_pull_request",
+            &OPAM_GATE,
+            dir,
+            |env| opam_main(env, &opam, &file, "demo", "demo", "1.0.0", &argv),
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn dry_run_lints_the_pinned_file_and_stops_at_the_first_problem() {
+        use crate::test_support::{launch_env, logging_script, script_calls};
+
+        let scratch = crate::test_support::scratch_dir();
+        let dir = scratch.path();
+        let opam = dir.join("opam");
+        let text = "opam-version: \"2.0\"\nname: \"demo\"\nversion: \"1.0.0\"\n";
+        let file = dx_testing::path_text(&dx_testing::write_at(dir, "demo.opam", text));
+        let argv = ["prog".to_owned(), dx_testing::path_text(&dir.join("out"))];
+        for (name, script, opam_rloc, version, code, lints) in [
+            ("passes", "exit 0", "opam", "1.0.0", 0, 1),
+            ("lint fails", "exit 1", "opam", "1.0.0", 1, 1),
+            ("other version", "exit 0", "opam", "2.0.0", 1, 0),
+            ("no opam", "exit 0", "", "1.0.0", 1, 0),
+        ] {
+            logging_script(&opam, script);
+            let before = script_calls(&opam).len();
+            let env = launch_env(dir, dir, &[]);
+            assert_eq!(
+                opam_main(&env, opam_rloc, &file, "demo", "demo", version, &argv),
+                code,
+                "{name}"
+            );
+            let calls = script_calls(&opam);
+            assert_eq!(calls.len() - before, lints, "{name}: {calls:?}");
+            assert!(calls.iter().all(|call| call.ends_with(&file)), "{calls:?}");
+        }
+    }
 }

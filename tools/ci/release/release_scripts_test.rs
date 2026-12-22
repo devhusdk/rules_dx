@@ -189,4 +189,50 @@ mod tests {
             "links glibc instead of musl",
         );
     }
+
+    fn gmp_sources(mirrors: &str) -> (Harness, Output) {
+        let harness = Harness::new("gmp", "");
+        for path in [
+            "haskell/private/toolchain/lgpl-3.0.txt",
+            "haskell/pins.json",
+            "haskell-out/keep",
+        ] {
+            dx_test_scratch::write_file(harness.work(), path, "");
+        }
+        dx_test_scratch::write_file(harness.work(), "pinned", "pinned");
+        let sha256 = dx_testing::sha256_file(&harness.work().join("pinned")).expect("hash");
+        harness.stub(
+            "jq",
+            &format!(
+                "case \"$*\" in\n  *.sha256*) echo {sha256} ;;\n  *) printf '%s\\n' {mirrors} ;;\nesac\n"
+            ),
+        );
+        harness.stub(
+            "curl",
+            "while [ \"$1\" != -o ]; do shift; done\ncase \"$3\" in\n  down) exit 22 ;;\n  *) printf '%s' \"$3\" > \"$2\" ;;\nesac\n",
+        );
+        let done = harness.run("DX_HASKELL_GMP_SOURCES_SH", &[]);
+        (harness, done)
+    }
+
+    #[test]
+    fn a_gmp_source_comes_from_the_first_mirror_that_serves_the_pinned_bytes() {
+        let (harness, done) = gmp_sources("down changed pinned never");
+        dx_testing::assert_success(&done);
+        for source in ["source.tar.xz", "source.patch", "ghc-source.tar.xz"] {
+            assert_eq!(
+                harness.read(&format!("haskell-out/dx-haskell-gmp-{source}")),
+                "pinned"
+            );
+        }
+        let (refused, unserved) = gmp_sources("down changed");
+        assert_refused(
+            &unserved,
+            "url served dx-haskell-gmp-source.tar.xz with its sha256",
+        );
+        let asset = refused
+            .work()
+            .join("haskell-out/dx-haskell-gmp-source.tar.xz");
+        assert!(!asset.exists());
+    }
 }

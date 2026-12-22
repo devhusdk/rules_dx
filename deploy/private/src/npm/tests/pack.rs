@@ -640,6 +640,15 @@ fn npm_verify_and_pack_report_feed_problems() {
         assert_eq!(error.kind(), io::ErrorKind::InvalidData, "{field}");
     }
 
+    let sha = dx_digest::sha256_file_hex(&tgz).expect("sha");
+    let other_bytes = scratch.path().join("other_bytes.feed.json");
+    fs::write(&other_bytes, body.replace(&sha, &"0".repeat(64))).expect("write feed");
+    let changed = npm_verify_pack(&tgz, &other_bytes).expect_err("checksum mismatch");
+    assert!(
+        changed.to_string().contains("checksum mismatch"),
+        "{changed}"
+    );
+
     let wrong_members = scratch.path().join("wrong_members.feed.json");
     fs::write(
         &wrong_members,

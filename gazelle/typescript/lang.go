@@ -6,6 +6,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/bazel-contrib/bazel-gazelle/v2/label"
 	"github.com/bazel-contrib/bazel-gazelle/v2/rule"
 	"github.com/bazelbuild/bazel-gazelle/config"
 	"github.com/bazelbuild/bazel-gazelle/language"
@@ -23,6 +24,7 @@ const (
 	configKind   = "typescript_config"
 	packageKind  = "npm_package"
 	configName   = "tsconfig"
+	tsconfigFile = "tsconfig.json"
 	packageName  = "pkg"
 )
 
@@ -40,7 +42,8 @@ var typescriptKinds = map[string]rule.KindInfo{
 func configKindInfo() rule.KindInfo {
 	return rule.KindInfo{
 		MatchAttrs:     []string{"src"},
-		MergeableAttrs: map[string]bool{"deps": true},
+		NonEmptyAttrs:  map[string]bool{"src": true},
+		MergeableAttrs: map[string]bool{"src": true, "deps": true},
 	}
 }
 
@@ -183,18 +186,17 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 	}
 	sort.Strings(sources)
 	var result language.GenerateResult
-	if common.IsFile(args.Config, path.Join(args.Rel, "tsconfig.json")) {
+	if common.IsFile(args.Config, path.Join(args.Rel, tsconfigFile)) {
 		parents, err := common.TSConfigParents(args.Config, args.Rel)
 		if err != nil {
 			rep.Fail(common.InPackage(args.Rel), "typescript: %s: read tsconfig.json: %v", args.Rel, err)
 			return language.GenerateResult{}
 		}
-		cfg := rule.NewRule(configKind, configName)
-		cfg.SetAttr("src", "tsconfig.json")
+		cfg := newConfig()
+		common.CarryAttr(args.File, cfg, "src")
 		if len(parents) > 0 {
 			cfg.SetAttr("deps", parents)
 		}
-		cfg.SetAttr("visibility", []string{"//visibility:public"})
 		result.Gen = append(result.Gen, cfg)
 		result.Imports = append(result.Imports, common.WrapRefImportSet(nil))
 	}
@@ -258,7 +260,7 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 
 	plain := common.CustomRunnerTests(args.File, args.OtherGen, testKind, "jest")
 	tsconfig := common.NearestTSConfig(args.Config, args.Rel)
-	if tsconfig == "" && !allHaveTSConfig(args.File, plans) {
+	if tsconfig == "" && !allHaveTSConfig(args, plans) {
 		rep.Fail(common.InPackage(args.Rel), "typescript: %s: no tsconfig.json here or above; add tsconfig.json at the repo root", args.Rel)
 		return language.GenerateResult{}
 	}
@@ -335,11 +337,44 @@ func setTSConfig(r *rule.Rule, tsconfig string) {
 	r.SetAttr("declaration", true)
 }
 
-func allHaveTSConfig(file *rule.File, plans []plan) bool {
+func newConfig() *rule.Rule {
+	cfg := rule.NewRule(configKind, configName)
+	cfg.SetAttr("src", tsconfigFile)
+	cfg.SetAttr("visibility", []string{"//visibility:public"})
+	return cfg
+}
+
+func configGoes(args language.GenerateArgs) bool {
+	cfg := common.ExistingRule(args.File, configKind, configName)
+	if cfg == nil || common.Excluded(args.Config, path.Join(args.Rel, tsconfigFile)) || !common.NewEntries(args, typescriptKinds).Gone(tsconfigFile) {
+		return false
+	}
+	want := newConfig()
+	common.CarryAttr(args.File, want, "deps")
+	return common.SameAttrs(args.File, cfg, want)
+}
+
+func usesGoneConfig(args language.GenerateArgs, r *rule.Rule) bool {
+	config := r.AttrString("tsconfig")
+	if config == "" || common.KeptAttr(r, "tsconfig") {
+		return false
+	}
+	target := common.CanonicalLabel(label.New(args.Config.RepoName, args.Rel, ""), config)
+	if target.Repo != "" || target.Name != configName || common.IsFile(args.Config, path.Join(target.Pkg, tsconfigFile)) {
+		return false
+	}
+	if target.Pkg != args.Rel {
+		args.Rel, args.Dir = target.Pkg, filepath.Join(args.Config.RepoRoot, filepath.FromSlash(target.Pkg))
+		args.File = common.BuildFile(args.Config, target.Pkg)
+	}
+	return configGoes(args)
+}
+
+func allHaveTSConfig(args language.GenerateArgs, plans []plan) bool {
 	set := map[string]bool{}
-	if file != nil {
-		for _, r := range file.Rules {
-			if r.Attr("tsconfig") != nil {
+	if args.File != nil {
+		for _, r := range args.File.Rules {
+			if r.Attr("tsconfig") != nil && !usesGoneConfig(args, r) {
 				set[r.Name()] = true
 			}
 		}
@@ -383,10 +418,24 @@ func importedEntries(rel string, plans []plan) map[string]bool {
 }
 
 func mergeStale(args language.GenerateArgs, result language.GenerateResult) language.GenerateResult {
+	if tsconfig := common.NearestTSConfig(args.Config, args.Rel); tsconfig != "" && args.File != nil {
+		for _, r := range args.File.Rules {
+			if _, managed := typescriptKinds[r.Kind()]; !managed || !usesGoneConfig(args, r) {
+				continue
+			}
+			if common.ExistingRule(&rule.File{Rules: result.Gen}, r.Kind(), r.Name()) != nil {
+				r.DelAttr("tsconfig")
+			} else {
+				r.SetAttr("tsconfig", tsconfig)
+			}
+		}
+	}
 	result = common.DropPackageWithoutManifest(args, typescriptKinds, result, packageKind, packageName)
 	return common.MergeStaleOwned(args, result, typescriptKinds, func(r *rule.Rule) bool {
 		switch r.Kind() {
-		case configKind, packageKind:
+		case configKind:
+			return r.Name() == configName && configGoes(args)
+		case packageKind:
 			return false
 		case testKind:
 			return r.AttrString("runner") == ""
@@ -403,7 +452,7 @@ func generatedBinary(r *rule.Rule) bool {
 		return false
 	}
 	srcs := r.AttrStrings("srcs")
-	return len(srcs) == 1 && IsEntryFile(srcs[0]) && ModuleName(srcs[0]) == target
+	return len(srcs) == 1 && (!IsEntryFile(srcs[0]) || ModuleName(srcs[0]) == target)
 }
 
 func init() { common.RegisterLanguage(NewLanguage) }

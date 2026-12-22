@@ -3,6 +3,7 @@ use crate::families::detected_families;
 use alloc::collections::{BTreeMap, BTreeSet};
 use alloc::sync::Arc;
 use core::fmt;
+use dx_atomic_fs::path_io::if_exists;
 use dx_generate::{ShippedConfigs, SyncError, SyncReport};
 use dx_path::state;
 use dx_process_core::capture;
@@ -206,10 +207,10 @@ impl SourceTree {
         listing
     }
 
-    pub(crate) fn tracked(&self) -> BTreeSet<String> {
+    pub(crate) fn tracked(&self) -> Option<BTreeSet<String>> {
         self.run_ls_files(capture::git_isolated(&self.root), &["--cached"])
             .map(|listed| paths(&listed).collect())
-            .unwrap_or_default()
+            .or_else(|| outside_repository(&self.root).then(BTreeSet::new))
     }
 
     fn held(&self) -> MutexGuard<'_, Held> {
@@ -272,6 +273,13 @@ impl SourceTree {
         .ok()?;
         Some(out.stdout)
     }
+}
+
+fn outside_repository(root: &Path) -> bool {
+    root.canonicalize().is_ok_and(|dir| {
+        dir.ancestors()
+            .all(|above| matches!(if_exists(above.join(".git").symlink_metadata()), Ok(None)))
+    })
 }
 
 fn paths(listed: &[u8]) -> impl Iterator<Item = String> {

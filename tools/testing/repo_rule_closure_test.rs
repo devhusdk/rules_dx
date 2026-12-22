@@ -208,7 +208,6 @@ mod tests {
     ];
 
     const PENDING_LANGUAGE_LOADS: &[(&str, &str)] = &[
-        ("core/quality/families/php.bzl", "php/private/providers.bzl"),
         (
             "core/quality/families/thrift.bzl",
             "thrift/private/defs.bzl",

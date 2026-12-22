@@ -57,7 +57,7 @@ QUALITY_MEMBERS = {
     "ocaml": {"bzl": "@rules_dx//ocaml/private/quality:ocaml.bzl", "capabilities": ["format", "lint", "typecheck"]},
     "oci_image": {"bzl": "@rules_dx//core/quality:families/oci_image.bzl", "capabilities": ["lint", "typecheck"]},
     "perl": {"bzl": "@rules_dx//perl/private/quality:perl.bzl", "capabilities": ["format", "lint"]},
-    "php": {"bzl": "@rules_dx//core/quality:families/php.bzl", "capabilities": ["lint", "typecheck"]},
+    "php": {"bzl": "@rules_dx//php/private/quality:php.bzl", "capabilities": ["lint", "typecheck"]},
     "pkl": {"bzl": "@rules_dx//core/quality:families/pkl.bzl", "capabilities": ["format", "typecheck"]},
     "powershell": {"bzl": "@rules_dx//powershell/private/quality:powershell.bzl", "capabilities": ["format", "lint"]},
     "protobuf": {"bzl": "@rules_dx//core/quality:families/core.bzl", "capabilities": ["format", "lint", "typecheck"]},

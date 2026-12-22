@@ -1,10 +1,9 @@
 use dx_output::{ColorMode, OutputMode, Threshold, dx_text_visible};
-use dx_platform_names::PLATFORM_NAMES;
 use dx_process_core::bazel_prints::QUIET_EVENT_FILTERS;
 use dx_process_core::state_loss;
 
 use super::Command;
-use super::build_mode::{BuildMode, resolve_build_mode};
+use super::build_mode::{BuildMode, resolve_build_mode, split_after_last_config};
 use crate::args::Agent;
 use crate::args::Ci;
 use crate::plan;
@@ -349,6 +348,7 @@ pub struct Invocation {
     pub piped: bool,
     pub plan_only: bool,
     pub platform: Option<String>,
+    pub all_platforms: bool,
     pub platforms: Vec<String>,
     pub poll: bool,
     pub port: Option<u16>,
@@ -488,15 +488,12 @@ impl Invocation {
 
     #[inline]
     pub fn build_for_platform(&mut self) {
-        let Some(platform) = &self.platform else {
+        if let Some(platform) = &self.platform {
+            self.bazel_options
+                .insert(0, plan::platform_option(platform));
+        } else if !self.all_platforms {
             return;
-        };
-        let label = if PLATFORM_NAMES.contains(&platform.as_str()) {
-            plan::rules_dx_label(&format!("platforms:{platform}"))
-        } else {
-            platform.clone()
-        };
-        self.bazel_options.insert(0, format!("--platforms={label}"));
+        }
         state_loss::expect_switch("--platforms");
     }
 
@@ -573,9 +570,8 @@ impl Invocation {
     #[must_use]
     #[inline]
     pub fn quiet_bazel_options(&self) -> Vec<String> {
-        let mut options = self.agent_quiet_flags();
-        options.extend(self.bazel_options.iter().cloned());
-        options
+        let (through_config, rest) = split_after_last_config(&self.bazel_options);
+        [through_config, &self.agent_quiet_flags(), rest].concat()
     }
 
     #[must_use]
@@ -840,6 +836,7 @@ mod tests {
             unsafe_fixes: false,
             online: false,
             platform: None,
+            all_platforms: false,
             platforms: Vec::new(),
             coverage_minimums: dx_config::CoverageConfig::default(),
             targets: targets.iter().map(ToString::to_string).collect(),
@@ -1383,6 +1380,29 @@ mod tests {
         assert_eq!(session.quiet_bazel_options(), want);
         let plain = parsed(&["build", "--", "--jobs=4"]);
         assert_eq!(plain.raw_bazel_options(), plain.quiet_bazel_options());
+    }
+
+    #[test]
+    fn a_callers_config_does_not_override_the_quiet_flags() {
+        for config in [&["--config=ci"][..], &["--config", "ci"]] {
+            let session = |before: &[&str]| {
+                let mut words = vec!["test", "--output=json", "--"];
+                words.extend(before);
+                words.extend(config);
+                words.push("--jobs=4");
+                agent(&words).quiet_bazel_options()
+            };
+            for before in [&[][..], &["--keep_going"], &["--config=first"]] {
+                let mut want: Vec<String> = before
+                    .iter()
+                    .chain(config)
+                    .map(ToString::to_string)
+                    .collect();
+                want.extend(quiet_flags());
+                want.push("--jobs=4".to_owned());
+                assert_eq!(session(before), want);
+            }
+        }
     }
 
     #[test]

@@ -1839,7 +1839,7 @@ def quality_data():
           }
         ],
         "release_page": "https://github.com/open-policy-agent/opa/releases/tag/v{version}",
-        "version": "1.22.2"
+        "version": "1.23.3"
       },
       "ormolu": {
         "cells": {
@@ -3118,7 +3118,7 @@ def quality_data():
           }
         ],
         "release_page": "https://github.com/bytecodealliance/wasmtime/releases/tag/v{version}",
-        "version": "50.0.1"
+        "version": "50.0.5"
       },
       "yamlfmt": {
         "cells": {
@@ -10292,23 +10292,23 @@ def quality_data():
         "cpu": "arm64",
         "delivery_class": "standalone",
         "executable": "opa_linux_arm64_static",
-        "executable_sha256": "8fc1c524f93b4369eb207961aba213d990604205fc49fe3ba923dfc125c8a422",
+        "executable_sha256": "74ebcc877967025eefbf609436ae620470ddb6a504547d577b717c5610fc85c5",
         "interpreter": null,
         "licenses": [
           {
             "name": "Apache-2.0",
-            "source": "https://github.com/open-policy-agent/opa/blob/v1.22.2/LICENSE"
+            "source": "https://github.com/open-policy-agent/opa/blob/v1.23.3/LICENSE"
           }
         ],
         "linkage": "static",
         "needed_shared_libraries": [],
         "os": "linux",
         "runtime_files": [],
-        "sha256": "8fc1c524f93b4369eb207961aba213d990604205fc49fe3ba923dfc125c8a422",
-        "size": 60179132,
+        "sha256": "74ebcc877967025eefbf609436ae620470ddb6a504547d577b717c5610fc85c5",
+        "size": 61021073,
         "tool": "opa",
-        "upstream_version": "1.22.2",
-        "url": "https://github.com/open-policy-agent/opa/releases/download/v1.22.2/opa_linux_arm64_static"
+        "upstream_version": "1.23.3",
+        "url": "https://github.com/open-policy-agent/opa/releases/download/v1.23.3/opa_linux_arm64_static"
       },
       "linux_x86_64": {
         "abi_floor": {
@@ -10323,23 +10323,23 @@ def quality_data():
         "cpu": "x86_64",
         "delivery_class": "standalone",
         "executable": "opa_linux_amd64_static",
-        "executable_sha256": "24e344d1fc394cd93dc75666f584cfb97c6981f7255af25f8d2979834317317b",
+        "executable_sha256": "eb9f15fa31dcef64b0becae753dbd3e27ec6fe7641748614d4ea7903af50bd1c",
         "interpreter": null,
         "licenses": [
           {
             "name": "Apache-2.0",
-            "source": "https://github.com/open-policy-agent/opa/blob/v1.22.2/LICENSE"
+            "source": "https://github.com/open-policy-agent/opa/blob/v1.23.3/LICENSE"
           }
         ],
         "linkage": "static",
         "needed_shared_libraries": [],
         "os": "linux",
         "runtime_files": [],
-        "sha256": "24e344d1fc394cd93dc75666f584cfb97c6981f7255af25f8d2979834317317b",
-        "size": 63991773,
+        "sha256": "eb9f15fa31dcef64b0becae753dbd3e27ec6fe7641748614d4ea7903af50bd1c",
+        "size": 64895610,
         "tool": "opa",
-        "upstream_version": "1.22.2",
-        "url": "https://github.com/open-policy-agent/opa/releases/download/v1.22.2/opa_linux_amd64_static"
+        "upstream_version": "1.23.3",
+        "url": "https://github.com/open-policy-agent/opa/releases/download/v1.23.3/opa_linux_amd64_static"
       },
       "macos_arm64": {
         "abi_floor": {
@@ -10354,23 +10354,23 @@ def quality_data():
         "cpu": "arm64",
         "delivery_class": "standalone",
         "executable": "opa_darwin_arm64_static",
-        "executable_sha256": "c7767cb68c21c3ea9866a76a2d6703d132a25ddad3cd1c1213925e2802ed1dce",
+        "executable_sha256": "25bb390076004088c21f5f8ecf99ff75f3d7510a208217301d8d009bc7d384f1",
         "interpreter": null,
         "licenses": [
           {
             "name": "Apache-2.0",
-            "source": "https://github.com/open-policy-agent/opa/blob/v1.22.2/LICENSE"
+            "source": "https://github.com/open-policy-agent/opa/blob/v1.23.3/LICENSE"
           }
         ],
         "linkage": "dynamic",
         "needed_shared_libraries": [],
         "os": "macos",
         "runtime_files": [],
-        "sha256": "c7767cb68c21c3ea9866a76a2d6703d132a25ddad3cd1c1213925e2802ed1dce",
-        "size": 62273090,
+        "sha256": "25bb390076004088c21f5f8ecf99ff75f3d7510a208217301d8d009bc7d384f1",
+        "size": 63105906,
         "tool": "opa",
-        "upstream_version": "1.22.2",
-        "url": "https://github.com/open-policy-agent/opa/releases/download/v1.22.2/opa_darwin_arm64_static"
+        "upstream_version": "1.23.3",
+        "url": "https://github.com/open-policy-agent/opa/releases/download/v1.23.3/opa_darwin_arm64_static"
       },
       "macos_x86_64": {
         "abi_floor": {
@@ -10385,23 +10385,23 @@ def quality_data():
         "cpu": "x86_64",
         "delivery_class": "standalone",
         "executable": "opa_darwin_amd64",
-        "executable_sha256": "d0b8203cd6c4540c0e0664fee80b13ca4e89b37f1646d73efd6f6417ff635957",
+        "executable_sha256": "dd9596c39197c7aed6d828c96e44dab7014897f0dc50de1cb2f9c62a7fb8198d",
         "interpreter": null,
         "licenses": [
           {
             "name": "Apache-2.0",
-            "source": "https://github.com/open-policy-agent/opa/blob/v1.22.2/LICENSE"
+            "source": "https://github.com/open-policy-agent/opa/blob/v1.23.3/LICENSE"
           }
         ],
         "linkage": "dynamic",
         "needed_shared_libraries": [],
         "os": "macos",
         "runtime_files": [],
-        "sha256": "d0b8203cd6c4540c0e0664fee80b13ca4e89b37f1646d73efd6f6417ff635957",
-        "size": 64427840,
+        "sha256": "dd9596c39197c7aed6d828c96e44dab7014897f0dc50de1cb2f9c62a7fb8198d",
+        "size": 65341264,
         "tool": "opa",
-        "upstream_version": "1.22.2",
-        "url": "https://github.com/open-policy-agent/opa/releases/download/v1.22.2/opa_darwin_amd64"
+        "upstream_version": "1.23.3",
+        "url": "https://github.com/open-policy-agent/opa/releases/download/v1.23.3/opa_darwin_amd64"
       },
       "windows_x86_64": {
         "abi_floor": {
@@ -10416,23 +10416,23 @@ def quality_data():
         "cpu": "x86_64",
         "delivery_class": "standalone",
         "executable": "opa_windows_amd64.exe",
-        "executable_sha256": "ef8bd2e56a329f91192053da7e4adfb09fbfdaee07de588d6c10b939d581bc64",
+        "executable_sha256": "1e437b6baad831479e3a87a269095cfd2886c1e0c2fe50b017137e25beee650e",
         "interpreter": null,
         "licenses": [
           {
             "name": "Apache-2.0",
-            "source": "https://github.com/open-policy-agent/opa/blob/v1.22.2/LICENSE"
+            "source": "https://github.com/open-policy-agent/opa/blob/v1.23.3/LICENSE"
           }
         ],
         "linkage": "dynamic",
         "needed_shared_libraries": [],
         "os": "windows",
         "runtime_files": [],
-        "sha256": "ef8bd2e56a329f91192053da7e4adfb09fbfdaee07de588d6c10b939d581bc64",
-        "size": 64445952,
+        "sha256": "1e437b6baad831479e3a87a269095cfd2886c1e0c2fe50b017137e25beee650e",
+        "size": 65368064,
         "tool": "opa",
-        "upstream_version": "1.22.2",
-        "url": "https://github.com/open-policy-agent/opa/releases/download/v1.22.2/opa_windows_amd64.exe"
+        "upstream_version": "1.23.3",
+        "url": "https://github.com/open-policy-agent/opa/releases/download/v1.23.3/opa_windows_amd64.exe"
       }
     },
     "ormolu": {
@@ -16122,45 +16122,45 @@ def quality_data():
             {
               "is_executable": false,
               "mode": "0o755",
-              "name": "wasmtime-v50.0.1-aarch64-linux",
+              "name": "wasmtime-v50.0.5-aarch64-linux",
               "size": 0
             },
             {
-              "is_executable": false,
-              "mode": "0o644",
-              "name": "wasmtime-v50.0.1-aarch64-linux/LICENSE",
-              "size": 12243
-            },
-            {
               "is_executable": true,
               "mode": "0o755",
-              "name": "wasmtime-v50.0.1-aarch64-linux/wasmtime-min",
-              "size": 3354152
-            },
-            {
-              "is_executable": true,
-              "mode": "0o755",
-              "name": "wasmtime-v50.0.1-aarch64-linux/wasmtime",
-              "size": 67138616
+              "name": "wasmtime-v50.0.5-aarch64-linux/wasmtime-min",
+              "size": 3372504
             },
             {
               "is_executable": false,
               "mode": "0o644",
-              "name": "wasmtime-v50.0.1-aarch64-linux/README.md",
+              "name": "wasmtime-v50.0.5-aarch64-linux/README.md",
               "size": 7674
+            },
+            {
+              "is_executable": true,
+              "mode": "0o755",
+              "name": "wasmtime-v50.0.5-aarch64-linux/wasmtime",
+              "size": 66469904
+            },
+            {
+              "is_executable": false,
+              "mode": "0o644",
+              "name": "wasmtime-v50.0.5-aarch64-linux/LICENSE",
+              "size": 12243
             }
           ]
         },
         "checksum_source": "maintainer-established byte identity (upstream publishes no asset digests)",
         "cpu": "arm64",
         "delivery_class": "standalone",
-        "executable": "wasmtime-v50.0.1-aarch64-linux/wasmtime",
-        "executable_sha256": "c453a1ce8ea2b1d5808d1cd011625e7137444f0fbe68f2cf01ce3087e88295ad",
+        "executable": "wasmtime-v50.0.5-aarch64-linux/wasmtime",
+        "executable_sha256": "e8c4b73ea86531be60eb9ddc959182b2832cbc61d52b8f702bb7bc764d097490",
         "interpreter": "/lib/ld-linux-aarch64.so.1",
         "licenses": [
           {
             "name": "Apache-2.0 WITH LLVM-exception",
-            "source": "https://github.com/bytecodealliance/wasmtime/blob/v50.0.1/LICENSE"
+            "source": "https://github.com/bytecodealliance/wasmtime/blob/v50.0.5/LICENSE"
           }
         ],
         "linkage": "dynamic",
@@ -16174,11 +16174,11 @@ def quality_data():
         ],
         "os": "linux",
         "runtime_files": [],
-        "sha256": "d737e077416d78fbfb0a008229ec27d6a0fd5a4924874b8c38b293c850cf4094",
-        "size": 10773820,
+        "sha256": "ad5dae562d7463387d55d68222604c8e3f36f8aa3496d8f9d032dabd46059c57",
+        "size": 10767200,
         "tool": "wasmtime",
-        "upstream_version": "50.0.1",
-        "url": "https://github.com/bytecodealliance/wasmtime/releases/download/v50.0.1/wasmtime-v50.0.1-aarch64-linux.tar.xz"
+        "upstream_version": "50.0.5",
+        "url": "https://github.com/bytecodealliance/wasmtime/releases/download/v50.0.5/wasmtime-v50.0.5-aarch64-linux.tar.xz"
       },
       "linux_x86_64": {
         "abi_floor": {
@@ -16192,45 +16192,45 @@ def quality_data():
             {
               "is_executable": false,
               "mode": "0o755",
-              "name": "wasmtime-v50.0.1-x86_64-linux",
+              "name": "wasmtime-v50.0.5-x86_64-linux",
               "size": 0
             },
             {
-              "is_executable": false,
-              "mode": "0o644",
-              "name": "wasmtime-v50.0.1-x86_64-linux/LICENSE",
-              "size": 12243
-            },
-            {
               "is_executable": true,
               "mode": "0o755",
-              "name": "wasmtime-v50.0.1-x86_64-linux/wasmtime-min",
-              "size": 3288080
-            },
-            {
-              "is_executable": true,
-              "mode": "0o755",
-              "name": "wasmtime-v50.0.1-x86_64-linux/wasmtime",
-              "size": 67964264
+              "name": "wasmtime-v50.0.5-x86_64-linux/wasmtime-min",
+              "size": 3308312
             },
             {
               "is_executable": false,
               "mode": "0o644",
-              "name": "wasmtime-v50.0.1-x86_64-linux/README.md",
+              "name": "wasmtime-v50.0.5-x86_64-linux/README.md",
               "size": 7674
+            },
+            {
+              "is_executable": true,
+              "mode": "0o755",
+              "name": "wasmtime-v50.0.5-x86_64-linux/wasmtime",
+              "size": 67436640
+            },
+            {
+              "is_executable": false,
+              "mode": "0o644",
+              "name": "wasmtime-v50.0.5-x86_64-linux/LICENSE",
+              "size": 12243
             }
           ]
         },
         "checksum_source": "maintainer-established byte identity (upstream publishes no asset digests)",
         "cpu": "x86_64",
         "delivery_class": "standalone",
-        "executable": "wasmtime-v50.0.1-x86_64-linux/wasmtime",
-        "executable_sha256": "983e57573a320cf44c93ccaa571a25640cf38b15e8e14160aa7bb919336caae8",
+        "executable": "wasmtime-v50.0.5-x86_64-linux/wasmtime",
+        "executable_sha256": "70358d6dcc1a9fa3750bf882c27ef4436a5196b6551d2d98d59c2eb9e9bef0a4",
         "interpreter": "/lib64/ld-linux-x86-64.so.2",
         "licenses": [
           {
             "name": "Apache-2.0 WITH LLVM-exception",
-            "source": "https://github.com/bytecodealliance/wasmtime/blob/v50.0.1/LICENSE"
+            "source": "https://github.com/bytecodealliance/wasmtime/blob/v50.0.5/LICENSE"
           }
         ],
         "linkage": "dynamic",
@@ -16244,11 +16244,11 @@ def quality_data():
         ],
         "os": "linux",
         "runtime_files": [],
-        "sha256": "685466455dd42a14774a86c36c8f2e45cbb9bd6d92a850139315df60a75498a5",
-        "size": 11577424,
+        "sha256": "867b5220e10a53ede88101008873b8c3904cd17e09190b564e97bd83e1550d8d",
+        "size": 11578308,
         "tool": "wasmtime",
-        "upstream_version": "50.0.1",
-        "url": "https://github.com/bytecodealliance/wasmtime/releases/download/v50.0.1/wasmtime-v50.0.1-x86_64-linux.tar.xz"
+        "upstream_version": "50.0.5",
+        "url": "https://github.com/bytecodealliance/wasmtime/releases/download/v50.0.5/wasmtime-v50.0.5-x86_64-linux.tar.xz"
       },
       "macos_arm64": {
         "abi_floor": {
@@ -16262,56 +16262,56 @@ def quality_data():
             {
               "is_executable": false,
               "mode": "0o755",
-              "name": "wasmtime-v50.0.1-aarch64-macos",
+              "name": "wasmtime-v50.0.5-aarch64-macos",
               "size": 0
             },
             {
-              "is_executable": false,
-              "mode": "0o644",
-              "name": "wasmtime-v50.0.1-aarch64-macos/LICENSE",
-              "size": 12243
-            },
-            {
               "is_executable": true,
               "mode": "0o755",
-              "name": "wasmtime-v50.0.1-aarch64-macos/wasmtime-min",
-              "size": 2771712
-            },
-            {
-              "is_executable": true,
-              "mode": "0o755",
-              "name": "wasmtime-v50.0.1-aarch64-macos/wasmtime",
-              "size": 56827680
+              "name": "wasmtime-v50.0.5-aarch64-macos/wasmtime-min",
+              "size": 2790592
             },
             {
               "is_executable": false,
               "mode": "0o644",
-              "name": "wasmtime-v50.0.1-aarch64-macos/README.md",
+              "name": "wasmtime-v50.0.5-aarch64-macos/README.md",
               "size": 7674
+            },
+            {
+              "is_executable": true,
+              "mode": "0o755",
+              "name": "wasmtime-v50.0.5-aarch64-macos/wasmtime",
+              "size": 56377184
+            },
+            {
+              "is_executable": false,
+              "mode": "0o644",
+              "name": "wasmtime-v50.0.5-aarch64-macos/LICENSE",
+              "size": 12243
             }
           ]
         },
         "checksum_source": "maintainer-established byte identity (upstream publishes no asset digests)",
         "cpu": "arm64",
         "delivery_class": "standalone",
-        "executable": "wasmtime-v50.0.1-aarch64-macos/wasmtime",
-        "executable_sha256": "249ec535c752c84a1a386a31ddfc3c7611f4819363bf5d3840d7dfabd1046534",
+        "executable": "wasmtime-v50.0.5-aarch64-macos/wasmtime",
+        "executable_sha256": "3784d26396d48bd6c52dcf07cb9d0d857e56702f2aa6632f5d06e59abdcd86cb",
         "interpreter": null,
         "licenses": [
           {
             "name": "Apache-2.0 WITH LLVM-exception",
-            "source": "https://github.com/bytecodealliance/wasmtime/blob/v50.0.1/LICENSE"
+            "source": "https://github.com/bytecodealliance/wasmtime/blob/v50.0.5/LICENSE"
           }
         ],
         "linkage": "dynamic",
         "needed_shared_libraries": [],
         "os": "macos",
         "runtime_files": [],
-        "sha256": "960e5216c7ebd7e9b45e6561d15821b8b801b7d54aee28c7b91921aeb30c65c8",
-        "size": 9463036,
+        "sha256": "5f277605d254c4592847412eb0d48ddc33e9b098508d9308c745d962874ccb5c",
+        "size": 9457836,
         "tool": "wasmtime",
-        "upstream_version": "50.0.1",
-        "url": "https://github.com/bytecodealliance/wasmtime/releases/download/v50.0.1/wasmtime-v50.0.1-aarch64-macos.tar.xz"
+        "upstream_version": "50.0.5",
+        "url": "https://github.com/bytecodealliance/wasmtime/releases/download/v50.0.5/wasmtime-v50.0.5-aarch64-macos.tar.xz"
       },
       "macos_x86_64": {
         "abi_floor": {
@@ -16325,56 +16325,56 @@ def quality_data():
             {
               "is_executable": false,
               "mode": "0o755",
-              "name": "wasmtime-v50.0.1-x86_64-macos",
+              "name": "wasmtime-v50.0.5-x86_64-macos",
               "size": 0
             },
             {
-              "is_executable": false,
-              "mode": "0o644",
-              "name": "wasmtime-v50.0.1-x86_64-macos/LICENSE",
-              "size": 12243
-            },
-            {
               "is_executable": true,
               "mode": "0o755",
-              "name": "wasmtime-v50.0.1-x86_64-macos/wasmtime-min",
-              "size": 2954752
-            },
-            {
-              "is_executable": true,
-              "mode": "0o755",
-              "name": "wasmtime-v50.0.1-x86_64-macos/wasmtime",
-              "size": 60403072
+              "name": "wasmtime-v50.0.5-x86_64-macos/wasmtime-min",
+              "size": 2974824
             },
             {
               "is_executable": false,
               "mode": "0o644",
-              "name": "wasmtime-v50.0.1-x86_64-macos/README.md",
+              "name": "wasmtime-v50.0.5-x86_64-macos/README.md",
               "size": 7674
+            },
+            {
+              "is_executable": true,
+              "mode": "0o755",
+              "name": "wasmtime-v50.0.5-x86_64-macos/wasmtime",
+              "size": 59907392
+            },
+            {
+              "is_executable": false,
+              "mode": "0o644",
+              "name": "wasmtime-v50.0.5-x86_64-macos/LICENSE",
+              "size": 12243
             }
           ]
         },
         "checksum_source": "maintainer-established byte identity (upstream publishes no asset digests)",
         "cpu": "x86_64",
         "delivery_class": "standalone",
-        "executable": "wasmtime-v50.0.1-x86_64-macos/wasmtime",
-        "executable_sha256": "bfc0dc34bc670749d8cb218b4ebd8ff4606d415abd9ba550b9cde73c82eff410",
+        "executable": "wasmtime-v50.0.5-x86_64-macos/wasmtime",
+        "executable_sha256": "980d0c012a1b61c5839646a1efb97724bad14de6beab315e933e2842d9ab9b31",
         "interpreter": null,
         "licenses": [
           {
             "name": "Apache-2.0 WITH LLVM-exception",
-            "source": "https://github.com/bytecodealliance/wasmtime/blob/v50.0.1/LICENSE"
+            "source": "https://github.com/bytecodealliance/wasmtime/blob/v50.0.5/LICENSE"
           }
         ],
         "linkage": "dynamic",
         "needed_shared_libraries": [],
         "os": "macos",
         "runtime_files": [],
-        "sha256": "ea1818fa8cbb51524847ab2ad22197e0051594fdc96cbd0cc2afb65832e11925",
-        "size": 10713600,
+        "sha256": "d6d008feeef8ceb2fd879fd34aef328411d41f69b328fc586c407e8545dcebfc",
+        "size": 10731264,
         "tool": "wasmtime",
-        "upstream_version": "50.0.1",
-        "url": "https://github.com/bytecodealliance/wasmtime/releases/download/v50.0.1/wasmtime-v50.0.1-x86_64-macos.tar.xz"
+        "upstream_version": "50.0.5",
+        "url": "https://github.com/bytecodealliance/wasmtime/releases/download/v50.0.5/wasmtime-v50.0.5-x86_64-macos.tar.xz"
       },
       "windows_arm64": {
         "abi_floor": {
@@ -16388,56 +16388,56 @@ def quality_data():
             {
               "is_executable": false,
               "mode": "0o755",
-              "name": "wasmtime-v50.0.1-aarch64-windows/",
+              "name": "wasmtime-v50.0.5-aarch64-windows/",
               "size": 0
             },
             {
               "is_executable": false,
               "mode": "0o644",
-              "name": "wasmtime-v50.0.1-aarch64-windows/LICENSE",
+              "name": "wasmtime-v50.0.5-aarch64-windows/LICENSE",
               "size": 12243
             },
             {
               "is_executable": false,
               "mode": "0o644",
-              "name": "wasmtime-v50.0.1-aarch64-windows/README.md",
+              "name": "wasmtime-v50.0.5-aarch64-windows/README.md",
               "size": 7674
             },
             {
               "is_executable": true,
               "mode": "0o644",
-              "name": "wasmtime-v50.0.1-aarch64-windows/wasmtime-min.exe",
-              "size": 1840640
+              "name": "wasmtime-v50.0.5-aarch64-windows/wasmtime-min.exe",
+              "size": 1856512
             },
             {
               "is_executable": true,
               "mode": "0o644",
-              "name": "wasmtime-v50.0.1-aarch64-windows/wasmtime.exe",
-              "size": 35011072
+              "name": "wasmtime-v50.0.5-aarch64-windows/wasmtime.exe",
+              "size": 35001344
             }
           ]
         },
         "checksum_source": "maintainer-established byte identity (upstream publishes no asset digests)",
         "cpu": "arm64",
         "delivery_class": "standalone",
-        "executable": "wasmtime-v50.0.1-aarch64-windows/wasmtime.exe",
-        "executable_sha256": "da66d8efbe7be2f63e206fd48383237e30ecb51c64d6ee560174e932b2969974",
+        "executable": "wasmtime-v50.0.5-aarch64-windows/wasmtime.exe",
+        "executable_sha256": "bd25f37e3202fcbbdfba412c42589fc3589112defb623850e8967481bd33b374",
         "interpreter": null,
         "licenses": [
           {
             "name": "Apache-2.0 WITH LLVM-exception",
-            "source": "https://github.com/bytecodealliance/wasmtime/blob/v50.0.1/LICENSE"
+            "source": "https://github.com/bytecodealliance/wasmtime/blob/v50.0.5/LICENSE"
           }
         ],
         "linkage": "dynamic",
         "needed_shared_libraries": [],
         "os": "windows",
         "runtime_files": [],
-        "sha256": "2fe15ad13e1ed2f975ff530a335aa6cc8cd63548517321fc9e96ab1dec9db046",
-        "size": 12021994,
+        "sha256": "8762c2f2450e4b21034130f158b2ad0a569d57451173f2b732b56257df202e64",
+        "size": 12039530,
         "tool": "wasmtime",
-        "upstream_version": "50.0.1",
-        "url": "https://github.com/bytecodealliance/wasmtime/releases/download/v50.0.1/wasmtime-v50.0.1-aarch64-windows.zip"
+        "upstream_version": "50.0.5",
+        "url": "https://github.com/bytecodealliance/wasmtime/releases/download/v50.0.5/wasmtime-v50.0.5-aarch64-windows.zip"
       },
       "windows_x86_64": {
         "abi_floor": {
@@ -16451,56 +16451,56 @@ def quality_data():
             {
               "is_executable": false,
               "mode": "0o755",
-              "name": "wasmtime-v50.0.1-x86_64-windows/",
+              "name": "wasmtime-v50.0.5-x86_64-windows/",
               "size": 0
             },
             {
               "is_executable": false,
               "mode": "0o644",
-              "name": "wasmtime-v50.0.1-x86_64-windows/LICENSE",
+              "name": "wasmtime-v50.0.5-x86_64-windows/LICENSE",
               "size": 12243
             },
             {
               "is_executable": false,
               "mode": "0o644",
-              "name": "wasmtime-v50.0.1-x86_64-windows/README.md",
+              "name": "wasmtime-v50.0.5-x86_64-windows/README.md",
               "size": 7674
             },
             {
               "is_executable": true,
               "mode": "0o644",
-              "name": "wasmtime-v50.0.1-x86_64-windows/wasmtime-min.exe",
-              "size": 2010624
+              "name": "wasmtime-v50.0.5-x86_64-windows/wasmtime-min.exe",
+              "size": 2022912
             },
             {
               "is_executable": true,
               "mode": "0o644",
-              "name": "wasmtime-v50.0.1-x86_64-windows/wasmtime.exe",
-              "size": 39474688
+              "name": "wasmtime-v50.0.5-x86_64-windows/wasmtime.exe",
+              "size": 39531520
             }
           ]
         },
         "checksum_source": "maintainer-established byte identity (upstream publishes no asset digests)",
         "cpu": "x86_64",
         "delivery_class": "standalone",
-        "executable": "wasmtime-v50.0.1-x86_64-windows/wasmtime.exe",
-        "executable_sha256": "d10847f5cbcdabcb455ca46a5c8d6999fd56955cdd058e46d8028fb9d0b9ed42",
+        "executable": "wasmtime-v50.0.5-x86_64-windows/wasmtime.exe",
+        "executable_sha256": "386e6d2be8804560c2d4fa65d0fbedf565d5bd7a98bdc3517968ddb29d899332",
         "interpreter": null,
         "licenses": [
           {
             "name": "Apache-2.0 WITH LLVM-exception",
-            "source": "https://github.com/bytecodealliance/wasmtime/blob/v50.0.1/LICENSE"
+            "source": "https://github.com/bytecodealliance/wasmtime/blob/v50.0.5/LICENSE"
           }
         ],
         "linkage": "dynamic",
         "needed_shared_libraries": [],
         "os": "windows",
         "runtime_files": [],
-        "sha256": "c3646ee2de8cfcefe532e75852e1fd2728d78c3fcc43251794803a698d1c30ca",
-        "size": 13126016,
+        "sha256": "8b576915ba7ad4dda44ecb9dbba85de86a1c5c2f30f879d5d3324eb8949469e4",
+        "size": 13163485,
         "tool": "wasmtime",
-        "upstream_version": "50.0.1",
-        "url": "https://github.com/bytecodealliance/wasmtime/releases/download/v50.0.1/wasmtime-v50.0.1-x86_64-windows.zip"
+        "upstream_version": "50.0.5",
+        "url": "https://github.com/bytecodealliance/wasmtime/releases/download/v50.0.5/wasmtime-v50.0.5-x86_64-windows.zip"
       }
     },
     "yamlfmt": {

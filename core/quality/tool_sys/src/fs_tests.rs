@@ -4,6 +4,12 @@ use std::fs;
 use std::io::ErrorKind;
 use std::path::Path;
 
+fn make_read_only(path: &Path) {
+    let mut permissions = fs::metadata(path).expect("entry").permissions();
+    permissions.set_readonly(true);
+    fs::set_permissions(path, permissions).expect("read-only");
+}
+
 #[test]
 fn make_writable_clears_read_only_entries_but_not_through_links() {
     let scratch = dx_test_scratch::tempdir("dx-writable-tree-");
@@ -13,14 +19,10 @@ fn make_writable_clears_read_only_entries_but_not_through_links() {
     fs::create_dir_all(&tree).expect("tree");
     fs::create_dir_all(&outside).expect("outside");
     let read_only = |path: &Path| fs::metadata(path).expect("entry").permissions().readonly();
-    let set_read_only = |path: &Path| {
-        fs::write(path, "x").expect("file");
-        let mut permissions = fs::metadata(path).expect("file").permissions();
-        permissions.set_readonly(true);
-        fs::set_permissions(path, permissions).expect("read-only");
-    };
-    set_read_only(&tree.join("f"));
-    set_read_only(&kept);
+    for file in [&tree.join("f"), &kept] {
+        fs::write(file, "x").expect("file");
+        make_read_only(file);
+    }
     link_dir(&outside, &tree.join("link")).expect("link");
     make_writable(&tree);
     assert!(!read_only(&tree.join("f")));
@@ -39,11 +41,6 @@ fn make_writable_ignores_a_missing_path() {
 #[test]
 fn remove_tree_takes_read_only_trees_and_missing_paths() {
     let scratch = dx_test_scratch::tempdir("dx-remove-tree-");
-    let read_only = |path: &Path| {
-        let mut permissions = fs::metadata(path).expect("entry").permissions();
-        permissions.set_readonly(true);
-        fs::set_permissions(path, permissions).expect("read-only");
-    };
     for (name, locked) in [
         ("open", vec![]),
         ("nested", vec!["a/b/file", "a/b"]),
@@ -53,7 +50,7 @@ fn remove_tree_takes_read_only_trees_and_missing_paths() {
         fs::create_dir_all(tree.join("a/b")).expect("dirs");
         fs::write(tree.join("a/b/file"), "x").expect("file");
         for entry in locked {
-            read_only(&tree.join(entry));
+            make_read_only(&tree.join(entry));
         }
         for state in ["present", "missing"] {
             remove_tree(&tree).unwrap_or_else(|error| panic!("{name} {state}: {error}"));
@@ -72,14 +69,21 @@ fn remove_tree_keeps_what_a_link_points_to() {
     fs::create_dir_all(&outside).expect("outside");
     fs::create_dir_all(&tree).expect("tree");
     fs::write(&kept, "x").expect("file");
-    let mut permissions = fs::metadata(&kept).expect("file").permissions();
-    permissions.set_readonly(true);
-    fs::set_permissions(&kept, permissions).expect("read-only");
     link_dir(&outside, &tree.join("link")).expect("link");
+    for entry in [&kept, &outside, &tree] {
+        make_read_only(entry);
+    }
+    let modes = || {
+        [&outside, &kept].map(|path| {
+            fs::metadata(path)
+                .expect("linked entry stays")
+                .permissions()
+        })
+    };
+    let before = modes();
     remove_tree(&tree).expect("remove");
     assert!(!tree.exists());
-    let left = fs::metadata(&kept).expect("the linked file stays");
-    assert!(left.permissions().readonly(), "and keeps its mode");
+    assert_eq!(modes(), before, "what a link points to keeps its mode");
     make_writable(&outside);
     scratch.close().expect("cleanup");
 }
@@ -89,9 +93,7 @@ fn remove_tree_leaves_a_file_alone_and_names_it() {
     let scratch = dx_test_scratch::tempdir("dx-remove-tree-file-");
     let file = scratch.path().join("file");
     fs::write(&file, "x").expect("file");
-    let mut permissions = fs::metadata(&file).expect("file").permissions();
-    permissions.set_readonly(true);
-    fs::set_permissions(&file, permissions).expect("read-only");
+    make_read_only(&file);
     let error = remove_tree(&file).expect_err("a file is not a tree");
     assert_eq!(error.kind(), ErrorKind::NotADirectory);
     assert!(

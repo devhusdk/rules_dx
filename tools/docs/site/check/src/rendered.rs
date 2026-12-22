@@ -2,7 +2,6 @@
 #[path = "rendered_tests.rs"]
 mod rendered_tests;
 use alloc::collections::BTreeMap;
-use core::error::Error;
 use core::fmt::{self, Write as _};
 
 use std::path::{Path, PathBuf};
@@ -35,46 +34,17 @@ pub struct Page {
     pub viewport: Option<String>,
 }
 
-#[derive(Debug)]
+#[derive(Debug, thiserror::Error)]
 pub enum AssetError {
+    #[error("rendered site has no {logical}: {source}")]
     List {
         logical: String,
         source: PathIoError,
     },
-    Missing {
-        logical: String,
-    },
-    Several {
-        logical: String,
-    },
-}
-
-impl fmt::Display for AssetError {
-    #[inline]
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match *self {
-            Self::List {
-                ref logical,
-                ref source,
-            } => {
-                write!(f, "rendered site has no {logical}: {source}")
-            }
-            Self::Missing { ref logical } => write!(f, "rendered site has no {logical}"),
-            Self::Several { ref logical } => {
-                write!(f, "rendered site has several {logical} files")
-            }
-        }
-    }
-}
-
-impl Error for AssetError {
-    #[inline]
-    fn source(&self) -> Option<&(dyn Error + 'static)> {
-        match *self {
-            Self::List { ref source, .. } => Some(source),
-            Self::Missing { .. } | Self::Several { .. } => None,
-        }
-    }
+    #[error("rendered site has no {logical}")]
+    Missing { logical: String },
+    #[error("rendered site has several {logical} files")]
+    Several { logical: String },
 }
 
 #[derive(Debug)]

@@ -8,11 +8,11 @@ load("//core/quality:bundles.bzl", "format", "lint")
 load("//core/quality:native_config.bzl", "DxNativeConfigInfo")
 load("//core/quality:real_core.bzl", "quality_execution_requirements")
 load("//core/testing:defs.bzl", "expect_equal", "starlark_test", "target_test")
+load("//core/testing:test_configs.bzl", "TEST_CONFIGS")
 load("//thrift:defs.bzl", "ThriftInfo")
 load(":all_languages.bzl", "real_avro_lint_aspect", "real_capnp_lint_aspect", "real_dotnet_lint_aspect", "real_erlang_typecheck_aspect", "real_format_aspect", "real_js_graphql_eslint_typecheck_aspect", "real_jsonnet_format_aspect", "real_kubernetes_lint_aspect", "real_lint_aspect", "real_lua_lint_aspect", "real_nix_lint_aspect", "real_python_format_aspect", "real_python_lint_aspect", "real_rego_typecheck_aspect", "real_rust_format_aspect", "real_rust_lint_aspect", "real_terraform_typecheck_aspect", "real_text_lint_aspect", "real_thrift_lint_aspect", "real_typecheck_aspect", "real_typst_format_aspect", "real_xml_lint_aspect")
 load(":exec_os.bzl", "ExecOsInfo")
 load(":request_args.bzl", "action_requests", "config_free", "quality_requests")
-load(":test_configs.bzl", "TEST_CONFIGS")
 
 visibility("private")
 

@@ -3,7 +3,7 @@
 load("//core/quality:quality_tool.bzl", "dx_quality_tool")
 load(":tool_defaults.bzl", "TOOL_DEFAULTS")
 
-visibility(["//config", "//core/quality/testdata"])
+visibility(["//config", "//core/testing"])
 
 TOOL_FALLBACKS = {
     "tool_asciidoctor": "//javascript/private/quality/bin:asciidoctor",

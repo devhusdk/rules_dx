@@ -5,7 +5,7 @@ load("//config:tool_defaults.bzl", "TOOL_DEFAULTS")
 load("//config:tool_flag.bzl", "tool_flag_default")
 load(":clippy_flags.bzl", "CLIPPY_FLAGS")
 
-visibility("private")
+visibility(["//core/quality/testdata"])
 
 MAX_TEST_CONFIGS = 24
 

@@ -413,7 +413,7 @@ filegroup(
     ],
 )
 
-_SHIPPED_TEST_PACKAGES = [
+_MODULE_SRCS_TEST_PACKAGES = [
     "api_spec/tests",
     "appimage/tests",
     "apple/tests",
@@ -426,7 +426,6 @@ _SHIPPED_TEST_PACKAGES = [
     "cc/tests/gcc_linux_x86_64",
     "cc/tests/msvc_x86_64",
     "cli/tests/entrypoint",
-    "core/env/tests",
     "core/quality/artifacts/tests",
     "core/quality/artifacts/tests/hub",
     "core/quality/testdata",
@@ -473,7 +472,7 @@ module_srcs(
         "license.toml",
         "security.toml",
         ":lang_json",
-    ] + ["//{}:module_srcs".format(package) for package in _SHIPPED_TEST_PACKAGES],
+    ] + ["//{}:module_srcs".format(package) for package in _MODULE_SRCS_TEST_PACKAGES],
 )
 
 filegroup(

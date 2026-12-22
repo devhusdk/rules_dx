@@ -1,6 +1,6 @@
 """Default label of each per-tool config label_flag in //config: the config rules_dx ships, else //config:no_config."""
 
-visibility(["//core/quality", "//core/quality/testdata"])
+visibility(["//core/quality", "//core/testing"])
 
 CONFIG_FLAG_DEFAULTS = {
     "config_ansible_lint": "//core/quality/configs/ansible_lint:config",

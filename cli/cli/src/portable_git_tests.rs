@@ -4,8 +4,8 @@ use base64::engine::general_purpose::STANDARD;
 use core::cell::Cell;
 use std::env;
 
-const SFX: &str = "TVotc3R1Yi1jb250YWlucy1uby1zaWduYXR1cmU3eryvJxwABPr7f/sPAAAAAAAAAHMAAAAAAAAA5wd2wQEAA2Jhc2gAAQACZ2l0AAEEBgACCQgHCgG0Lue0TQR/6wAHCwIAASEhARYBISEBFgwEAwAICgHcggW+fGGOUQAABQIROwB1AHMAcgAvAGIAaQBuAC8AYgBhAHMAaAAuAGUAeABlAAAAYwBtAGQALwBnAGkAdAAuAGUAeABlAAAAAAA=";
-const SFX_SHA256: &str = "cfe305c37a03444ea40cabcffbd67c261e6390567923686695062b2de0b50b80";
+const SFX: &str = "TVotc3R1Yi1jb250YWlucy1uby1zaWduYXR1cmU3eryvJxwABIK7nK4aAAAAAAAAAKgAAAAAAAAA6mj8PAEAA2Jhc2gAAQAGd3JhcHBlcgABAAJnaXQAAQQGAAMJCAsHCgG0Lue0PsAhBk0Ef+sABwsDAAEhIQEWASEhARYBISEBFgwEBwMACAoB3IIFvtKEVM98YY5RAAAFAxFhAHUAcwByAC8AYgBpAG4ALwBiAGEAcwBoAC4AZQB4AGUAAABjAG0AZAAvAGcAaQB0AC4AZQB4AGUAAAB1AGMAcgB0ADYANAAvAGIAaQBuAC8AZwBpAHQALgBlAHgAZQAAAAAA";
+const SFX_SHA256: &str = "148b60fa773848f72622ebd9745e5ce3fe63a812e59c421612ac518c99c1aacf";
 const ESCAPING: &str = "TVotc3R1Yi1jb250YWlucy1uby1zaWduYXR1cmU3eryvJxwABL7Cv3gHAAAAAAAAAEYAAAAAAAAAe46MmQEAAmJhZAABBAYAAQkHCgGWt3CYAAcLAQABISEBFgwDAAgKAfs5K4IAAAUBER0ALgAuAC8AZQBzAGMAYQBwAGUALgB0AHgAdAAAAAAA";
 
 fn bytes(encoded: &str) -> Vec<u8> {
@@ -16,9 +16,17 @@ fn fixture_pin() -> Pin {
     Pin {
         arch: "x86_64",
         asset: "PortableGit-1.0.0.1-64-bit.7z.exe",
+        prefix: "ucrt64",
         sha256: SFX_SHA256,
         tag: "v1.0.0.windows.1",
         version: "1.0.0.1",
+    }
+}
+
+fn portable_git() -> PortableGit {
+    PortableGit {
+        prefix: "ucrt64",
+        root: PathBuf::from("/pg"),
     }
 }
 
@@ -62,7 +70,8 @@ fn extract_finds_the_archive_after_the_executable_stub() {
     let dest = dir.path().join("out");
     extract_sfx(&sfx, &dest).expect("extract");
     assert_eq!(fs::read(dest.join("usr/bin/bash.exe")).unwrap(), b"bash");
-    assert_eq!(fs::read(dest.join("cmd/git.exe")).unwrap(), b"git");
+    assert_eq!(fs::read(dest.join("cmd/git.exe")).unwrap(), b"wrapper");
+    assert_eq!(fs::read(dest.join("ucrt64/bin/git.exe")).unwrap(), b"git");
 }
 
 #[test]
@@ -97,7 +106,11 @@ fn ensure_fetches_once_and_reuses_the_cache() {
         cache.path().join("portable-git").join("1.0.0.1-x86_64")
     );
     assert!(first.bash().is_file());
-    assert!(first.git().is_file());
+    assert_eq!(fs::read(first.git_for(None)).unwrap(), b"git");
+    assert_eq!(
+        fs::read(first.git_for(Some(OsStr::new("UCRT64")))).unwrap(),
+        b"wrapper"
+    );
     let second = ensure(cache.path(), &fixture_pin(), &download).expect("second");
     assert_eq!(second, first);
     assert_eq!(calls.get(), 1);
@@ -114,9 +127,21 @@ fn ensure_refuses_a_download_with_the_wrong_checksum() {
     let calls = Cell::new(0);
     let wrong = "0".repeat(64);
     let error = ensure(cache.path(), &fixture_pin(), &writes_sfx(&wrong, &calls)).unwrap_err();
-    assert!(error.contains("expected cfe305c3"), "{error}");
+    assert!(error.contains("expected 148b60fa"), "{error}");
     let portable = cache.path().join("portable-git");
     assert_eq!(fs::read_dir(portable).unwrap().count(), 0);
+}
+
+#[test]
+fn ensure_refuses_an_archive_without_the_real_git() {
+    let cache = dx_test_scratch::tempdir("dx-portable-git-");
+    let calls = Cell::new(0);
+    let pin = Pin {
+        prefix: "clangarm64",
+        ..fixture_pin()
+    };
+    let error = ensure(cache.path(), &pin, &writes_sfx(SFX_SHA256, &calls)).unwrap_err();
+    assert!(error.contains("does not contain clangarm64"), "{error}");
 }
 
 #[test]
@@ -144,10 +169,23 @@ fn ensure_replaces_an_unfinished_install() {
 }
 
 #[test]
+fn git_starts_without_its_wrapper_only_when_git_sets_up_its_own_path() {
+    let git = portable_git();
+    let real = Path::new("/pg/ucrt64/bin/git.exe");
+    assert_eq!(git.git_for(None), real);
+    assert_eq!(git.git_for(Some(OsStr::new(""))), real);
+    for shell in ["MSYS", "MINGW64", "UCRT64", "CLANGARM64"] {
+        assert_eq!(
+            git.git_for(Some(OsStr::new(shell))),
+            Path::new("/pg/cmd/git.exe"),
+            "{shell}"
+        );
+    }
+}
+
+#[test]
 fn bazel_env_sets_the_shell_and_orders_path() {
-    let git = PortableGit {
-        root: PathBuf::from("/pg"),
-    };
+    let git = portable_git();
     let existing = env::join_paths(["/win/System32", "/msvc"]).unwrap();
     let env = git.bazel_env(Some(existing)).unwrap();
     let get = |name: &str| {
@@ -176,9 +214,7 @@ fn bazel_env_sets_the_shell_and_orders_path() {
 
 #[test]
 fn bazel_env_works_without_an_existing_path() {
-    let git = PortableGit {
-        root: PathBuf::from("/pg"),
-    };
+    let git = portable_git();
     let env = git.bazel_env(None).unwrap();
     let Some(&(_, EnvChange::Set(ref path))) = env.iter().find(|entry| entry.0 == "PATH") else {
         panic!("PATH must be set");

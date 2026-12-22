@@ -505,9 +505,9 @@ def rust_fuzz_test(name, *, srcs, deps = None, visibility = None, tags = None, r
                 Label("//rust/private:fuzz_libfuzzer"),
             ],
         ),
-        "runtime_dlls": on_windows([Label("@dx_msvc_asan//:asan_dll_x64")], []),
         "rustc_flags": _FUZZ_RUSTC_FLAGS + on_windows(["-Clink-arg=/SUBSYSTEM:CONSOLE"], []) + (rustc_flags or []),
         "rustc_env": dict(rustc_env or {}, RUSTC_BOOTSTRAP = "1"),
         "target_compatible_with": FUZZ_COMPATIBLE_WITH,
     }
-    dx_fuzz_test(name, rust_binary, binary_kwargs, tags = tags, visibility = visibility, **kwargs)
+    fuzz_kwargs = {"runtime_dlls": on_windows([Label("@dx_msvc_asan//:asan_dll_x64")], [])}
+    dx_fuzz_test(name, rust_binary, binary_kwargs, tags = tags, visibility = visibility, fuzz_kwargs = fuzz_kwargs, **kwargs)

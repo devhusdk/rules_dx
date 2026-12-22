@@ -2248,6 +2248,7 @@ single_version_override(
         "//patches/rules_swift:windows_standalone_toolchain.patch",
         "//patches/rules_swift:windows_toolchain_registration.patch",
         "//patches/rules_swift:windows_msvc_runtime_library.patch",
+        "//patches/rules_swift:registered_toolchains_lazy.patch",
     ],
     version = "4.5.0",
 )
@@ -2317,7 +2318,10 @@ use_repo(
     "dx_swift_windows_x86_64",
 )
 
-register_toolchains("//toolchains/swift:all")
+register_toolchains(
+    "//toolchains/swift:all",
+    "//swift/private/toolchain:all",
+)
 
 swiftpm = use_extension("//swift:extensions.bzl", "swiftpm", dev_dependency = True)
 swiftpm.lock(

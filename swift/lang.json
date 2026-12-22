@@ -55,7 +55,7 @@
     }
   },
   "toolchains": {
-    "type": "@rules_swift//toolchains:toolchain_type",
+    "type": "@rules_dx//swift/private/toolchain:toolchain_type",
     "platforms": [
       "linux_arm64",
       "linux_x86_64"
@@ -72,7 +72,7 @@
     "extra": [
       {
         "name": "windows",
-        "type": "@rules_swift//toolchains:toolchain_type",
+        "type": "@rules_dx//swift/private/toolchain:toolchain_type",
         "side": "both",
         "platforms": [
           "windows_arm64",

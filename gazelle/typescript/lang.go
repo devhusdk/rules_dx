@@ -28,7 +28,7 @@ const (
 
 var typescriptKinds = map[string]rule.KindInfo{
 	libraryKind: libraryKindInfo(),
-	testKind:    common.LibraryKindInfo("data", "node_modules"),
+	testKind:    common.LibraryKindInfo("node_modules"),
 	binaryKind:  common.LibraryKindInfo(),
 	configKind:  configKindInfo(),
 	packageKind: {

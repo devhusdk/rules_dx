@@ -90,7 +90,7 @@ cc_test(
 
 cc_library(
     name = "spaced",
-    srcs = ["dir with space/spaced.cc"],
+    srcs = ["dir with space/spaced lib.cc"],
     hdrs = ["dir with space/spaced.h"],
     copts = ["'-DDX_SPACED_COPT=\"c \\\"d\\\"\"'"],
     defines = ["'DX_SPACED_DEFINE=\"a \\\"b\\\"\"'"],
@@ -99,7 +99,7 @@ cc_library(
 
 cc_test(
     name = "spaced_test",
-    srcs = ["spaced_test.cc"],
+    srcs = ["spaced test.cc"],
     deps = [":spaced"],
 )
 

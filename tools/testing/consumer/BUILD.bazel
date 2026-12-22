@@ -282,6 +282,7 @@ write_file(
 
 diff_test(
     name = "prebuilt_guard_crate_deps_test",
+    size = "small",
     file1 = ":prebuilt_guard_crate_deps",
     file2 = ":no_guard_crate_deps",
 )

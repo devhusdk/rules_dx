@@ -1,6 +1,7 @@
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
+use dx_exec_core::common::ActionTally;
 use dx_exec_core::notice_codes::CODE_REMOTE_CACHE_OFF;
 use dx_output::{NoticeEvent, OutputMode, write_stderr};
 use dx_plan::args::{Command, Invocation};
@@ -8,8 +9,6 @@ use dx_process::rc::BazelRcPolicy;
 use dx_process::remote_cache::{RemoteCache, RemoteStatus};
 use serde_json::{Value, json};
 use std::fs;
-
-use super::ActionTally;
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 #[non_exhaustive]
@@ -47,7 +46,7 @@ pub fn warn_if_off(
     pending: &mut Vec<u8>,
     err: &mut dyn Write,
 ) {
-    if !super::first_run::bazel_backed(invocation.command) {
+    if !crate::first_run::bazel_backed(invocation.command) {
         return;
     }
     let verb = if invocation.command == Command::Coverage {
@@ -116,7 +115,7 @@ pub fn last_run(workspace: &Path) -> Option<LastRun> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::test_support::parsed;
+    use dx_cli_testing::invocation as parsed;
     use dx_process::remote_cache::RemoteState;
 
     fn policy(env: &[(&str, &str)]) -> BazelRcPolicy {

@@ -1,3 +1,6 @@
+using namespace System.Management.Automation.Language
+
+Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
 function Set-ModuleSearchPath {
@@ -153,6 +156,138 @@ function Get-LintPasses([string]$Settings) {
     return , $passes
 }
 
+$PesterBlocks = @('AfterAll', 'BeforeAll', 'BeforeDiscovery', 'Context', 'Describe', 'InModuleScope')
+
+function Get-SoleCommand($Statement) {
+    if ($Statement -is [PipelineAst] -and $Statement.PipelineElements.Count -eq 1 -and $Statement.PipelineElements[0] -is [CommandAst]) {
+        return $Statement.PipelineElements[0]
+    }
+}
+
+function Find-CommandArgument([CommandAst]$Command, [string[]]$Name) {
+    $elements = $Command.CommandElements
+    for ($i = 1; $i -lt $elements.Count; $i++) {
+        $element = $elements[$i]
+        if ($element -isnot [CommandParameterAst] -or $Name -notcontains $element.ParameterName) {
+            continue
+        }
+        $value = $element.Argument
+        if ($null -eq $value -and $i + 1 -lt $elements.Count) {
+            $value = $elements[$i + 1]
+        }
+        if ($null -ne $value) {
+            return @{ Extent = $element.Extent; Text = $value.Extent.Text.Trim([char[]]@("'", '"')) }
+        }
+    }
+}
+
+function Test-StrictMode($Statement) {
+    $command = Get-SoleCommand $Statement
+    if ($null -eq $command -or $command.GetCommandName() -ne 'Set-StrictMode') {
+        return $false
+    }
+    $version = Find-CommandArgument -Command $command -Name 'Version'
+    return $null -ne $version -and $version.Text -in '3', '3.0', 'Latest'
+}
+
+function Test-StopPreference($Statement) {
+    if ($Statement -isnot [AssignmentStatementAst] -or $Statement.Operator -ne 'Equals' -or $Statement.Left.Extent.Text -ne '$ErrorActionPreference') {
+        return $false
+    }
+    return $Statement.Right.Extent.Text.Trim([char[]]@("'", '"')) -eq 'Stop'
+}
+
+function Test-Definition($Statement) {
+    if ($Statement -is [FunctionDefinitionAst] -or $Statement -is [TypeDefinitionAst]) {
+        return $true
+    }
+    $command = Get-SoleCommand $Statement
+    return $null -ne $command -and $PesterBlocks -contains $command.GetCommandName()
+}
+
+function Find-MissingPreamble([ScriptBlockAst]$Script) {
+    $statements = foreach ($block in $Script.BeginBlock, $Script.ProcessBlock, $Script.EndBlock) {
+        if ($null -ne $block) {
+            $block.Statements
+        }
+    }
+    $body = @($statements | Where-Object { $null -ne $_ -and -not (Test-Definition $_) })
+    $strict = $false
+    $stop = $false
+    foreach ($statement in $body) {
+        if (Test-StrictMode $statement) {
+            $strict = $true
+        } elseif (Test-StopPreference $statement) {
+            $stop = $true
+        } else {
+            break
+        }
+    }
+    if ($body.Count -gt 0 -and -not ($strict -and $stop)) {
+        return $body[0].Extent
+    }
+}
+
+function Get-ReasonedLine([Token[]]$Tokens) {
+    $lines = [System.Collections.Generic.HashSet[int]]::new()
+    foreach ($token in $Tokens) {
+        if ($token.Kind -ne 'Comment' -or -not $token.Text.Trim([char[]]'<#> ')) {
+            continue
+        }
+        $extent = $token.Extent
+        [void]$lines.Add($extent.StartLineNumber)
+        if (-not $extent.StartScriptPosition.Line.Substring(0, $extent.StartColumnNumber - 1).Trim()) {
+            [void]$lines.Add($extent.EndLineNumber + 1)
+        }
+    }
+    return , $lines
+}
+
+function ConvertTo-GuardFinding([string]$Rule, [IScriptExtent]$Extent, [string]$Message) {
+    return [ordered]@{
+        rule     = "guard/$Rule"
+        severity = 'Error'
+        line     = [int]$Extent.StartLineNumber
+        column   = [int]$Extent.StartColumnNumber
+        message  = $Message
+    }
+}
+
+function Get-GuardFinding([string]$Path) {
+    $tokens = $null
+    $errors = $null
+    $script = [Parser]::ParseFile([System.IO.Path]::GetFullPath($Path), [ref]$tokens, [ref]$errors)
+    if (@($errors | Where-Object { $_.ErrorId -notin 'ModuleNotFoundDuringParse', 'TypeNotFound' }).Count -gt 0) {
+        return
+    }
+    if ([System.IO.Path]::GetExtension($Path) -eq '.ps1') {
+        $extent = Find-MissingPreamble $script
+        if ($null -ne $extent) {
+            ConvertTo-GuardFinding -Rule 'script_preamble' -Extent $extent -Message 'start the script with `Set-StrictMode -Version Latest` and `$ErrorActionPreference = ''Stop''`'
+        }
+    }
+    $reasoned = Get-ReasonedLine $tokens
+    foreach ($node in $script.FindAll({ $args[0] -is [CommandAst] -or $args[0] -is [AttributeAst] }, $true)) {
+        if ($node -is [AttributeAst]) {
+            if ($node.TypeName.Name -notmatch '(^|\.)SuppressMessage(Attribute)?$') {
+                continue
+            }
+            $reasons = @($node.NamedArguments | Where-Object { $_.ArgumentName -eq 'Justification' -and $_.Argument.Extent.Text.Trim([char[]]@("'", '"', ' ')) })
+            if ($reasons.Count -eq 0) {
+                ConvertTo-GuardFinding -Rule 'reasonless_suppression' -Extent $node.Extent -Message 'a `SuppressMessageAttribute` needs a reason: add `Justification = ''<why>''`'
+            }
+            continue
+        }
+        $action = Find-CommandArgument -Command $node -Name 'ErrorAction', 'ea'
+        if ($null -eq $action -or $action.Text -notin 'SilentlyContinue', 'Ignore') {
+            continue
+        }
+        if (-not ($reasoned.Contains($node.Extent.StartLineNumber) -or $reasoned.Contains($action.Extent.StartLineNumber))) {
+            ConvertTo-GuardFinding -Rule 'silenced_error' -Extent $action.Extent -Message "``-ErrorAction $($action.Text)`` hides errors: say why in a comment on the same line or the line above"
+        }
+    }
+}
+
 function Main {
     $settings = $null
     $mode = 'lint'
@@ -217,7 +352,7 @@ function Main {
                             column   = [int]$_.Column
                             message  = [string]$_.Message
                         }
-                    })
+                    }) + @(Get-GuardFinding $path)
             }
         }
         $report = [ordered]@{ analyzer = $version; files = @($files) }

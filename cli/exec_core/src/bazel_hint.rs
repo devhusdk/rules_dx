@@ -4,6 +4,7 @@ use crate::failure::{
 };
 use dx_error::code::ErrorCode;
 use dx_error::docs_url;
+use dx_module_bazel::RULES_DX;
 
 const PROXY_DOCS: &str = docs_url!("proxy-and-ca");
 
@@ -123,10 +124,17 @@ fn module_not_found(stderr: &str) -> Option<Hint> {
     } else {
         format!("{name} {version}")
     };
+    let checkout = if name == RULES_DX {
+        format!(
+            ", or, for an unpublished version, get a rules_dx checkout and add `local_path_override(module_name = \"{RULES_DX}\", path = \"<the checkout>\")` to MODULE.bazel"
+        )
+    } else {
+        String::new()
+    };
     Some(Hint {
         code: CODE_MODULE_NOT_FOUND,
         next: format!(
-            "next: module {module} is not in the configured registries; check its name and version in MODULE.bazel and the --registry settings, then run the command again."
+            "next: module {module} is not in the configured registries; check its name and version in MODULE.bazel and the --registry settings{checkout}, then run the command again."
         ),
     })
 }
@@ -313,6 +321,7 @@ fn first_url(stderr: &str) -> Option<&str> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use dx_module_bazel::ModuleFile;
 
     fn code(stderr: &str) -> Option<&'static str> {
         classify(stderr).map(|hint| hint.code)
@@ -573,6 +582,25 @@ mod tests {
                 "next: module nonexistent_mod 1.0 is not in the configured registries; check its name and version in MODULE.bazel and the --registry settings, then run the command again."
             )
         );
+    }
+
+    #[test]
+    fn a_missing_rules_dx_names_the_registries_then_an_override_that_module_bazel_accepts() {
+        let hint = classify(
+            "ERROR: Error computing the main repository mapping: in module dependency chain <root> -> rules_dx@1.2.3: module rules_dx@1.2.3 not found in registries:\n* https://bcr.bazel.build/modules/rules_dx/1.2.3/MODULE.bazel: not found",
+        )
+        .expect("a missing module has a hint");
+        assert_eq!(hint.code, "module_not_found");
+        let (advice, rest) = hint.next.split_once('`').expect("a line to paste");
+        assert!(advice.contains("--registry"), "{advice}");
+        let (snippet, _) = rest.split_once('`').expect("the line ends");
+        let module = ModuleFile::parse(snippet).expect("the line parses");
+        let [call] = module.calls() else {
+            panic!("one call expected: {snippet}");
+        };
+        assert_eq!(call.name, "local_path_override");
+        assert_eq!(call.str("module_name"), Some(RULES_DX));
+        assert!(call.str("path").is_some(), "{snippet}");
     }
 
     #[test]

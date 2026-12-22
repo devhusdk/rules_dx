@@ -91,6 +91,7 @@ fn read_only(path: &Path) {
     let mut permissions = std::fs::metadata(path).expect("entry").permissions();
     permissions.set_readonly(true);
     std::fs::set_permissions(path, permissions).expect("read-only");
+    dx_test_scratch::obey_permissions();
 }
 
 #[test]

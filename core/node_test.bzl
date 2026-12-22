@@ -75,7 +75,7 @@ def node_test_env(env_inherit):
 
 _COMPONENT_EXTENSIONS = ["astro", "mdx", "svelte", "vue"]
 
-def node_test_forward_rule(what, allow_files, quality_specs):
+def node_test_forward_rule(what, allow_files, quality_specs, extra_attrs = {}):
     """Creates the test forwarder rule for one Node test wrapper family."""
 
     def _impl(ctx):
@@ -99,7 +99,7 @@ def node_test_forward_rule(what, allow_files, quality_specs):
         attrs = dx_forward_attrs(
             allow_files = allow_files,
             upstream_providers = [[DefaultInfo]],
-            extra_attrs = dx_lcov_merger_attr() | dx_forward_data_attr() | dx_run_env_attrs() | dx_test_cpu_attr() | PLATFORMS_ATTRS,
+            extra_attrs = dx_lcov_merger_attr() | dx_forward_data_attr() | dx_run_env_attrs() | dx_test_cpu_attr() | PLATFORMS_ATTRS | extra_attrs,
         ),
     )
 

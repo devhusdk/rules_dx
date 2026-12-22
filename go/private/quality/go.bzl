@@ -12,36 +12,30 @@ TOOLS = {
         "config": real_config_flag("//config:config_errcheck"),
         "kind": "upstream",
         "resources": "heavy",
-        "shard": "go",
     },
     "gofumpt": {
         "fallback": "a gofumpt binary",
         "kind": "setting",
         "resources": "tiny",
-        "shard": "go",
     },
     "gotype": {
         "kind": "upstream",
         "resources": "heavy",
-        "shard": "go",
     },
     "govet": {
         "config": real_config_flag("//config:config_govet"),
         "kind": "upstream",
         "resources": "heavy",
-        "shard": "go",
     },
     "modfmt": {
         "fallback": "a modfmt binary",
         "kind": "setting",
         "resources": "light",
-        "shard": "go",
     },
     "staticcheck": {
         "config": real_config_flag("//config:config_staticcheck"),
         "kind": "upstream",
         "resources": "heavy",
-        "shard": "go",
     },
 }
 
@@ -49,21 +43,18 @@ SHARD_SPECS = {
     "real_go_format": {
         "capability": "format",
         "doc": "Additive Go format family aspect (gofumpt).",
-        "shard": "go",
         "toolchains": [config_common.toolchain_type(GO_TOOLCHAIN_TYPE, mandatory = False)],
     },
     "real_go_lint": {
         "capability": "lint",
         "doc": "Additive Go lint family aspect (errcheck, go vet and staticcheck in one dx_golint pass over rules_go packages).",
         "requires": [go_analysis_aspect],
-        "shard": "go",
         "toolchains": [config_common.toolchain_type(GO_TOOLCHAIN_TYPE, mandatory = False)],
     },
     "real_go_typecheck": {
         "capability": "typecheck",
         "doc": "Additive Go typecheck family aspect (delegated dx_gotype over rules_go packages).",
         "requires": [go_analysis_aspect],
-        "shard": "go",
         "toolchains": [config_common.toolchain_type(GO_TOOLCHAIN_TYPE, mandatory = False)],
     },
 }
@@ -101,6 +92,7 @@ HOOKS = {
 _CFG = real_config(
     tools = TOOLS,
     shard_specs = SHARD_SPECS,
+    shard = "go",
     hook_order = HOOK_ORDER,
     context_hooks = HOOKS,
 )

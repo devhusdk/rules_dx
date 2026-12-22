@@ -10,7 +10,7 @@ load("//core/testing:host_placeholder.bzl", "host_placeholder_test")
 load("//ocaml/private:defs.bzl", "launcher_descriptor", "owned_sources", "toolchain_choice")
 load("//ocaml/private:dune.bzl", "dx_dune_bootstrap", "sdk_root", "xcode_env")
 load("//ocaml/private:kwargs.bzl", "OCAML_COMPATIBLE_WITH", "ocaml_coverage_kwargs", "ocaml_default_module_name", "ocaml_link_kwargs", "ocaml_test_upstream_kwargs", "ocaml_with_defaults")
-load("//ocaml/private:providers.bzl", "WARNINGS_AS_ERRORS_OPTS", "WARNING_OPTS", "bin_annot_opts", "cmt_entries", "warning_opts")
+load("//ocaml/private:providers.bzl", "WARNINGS_AS_ERRORS_OPTS", "WARNING_OPTS", "bin_annot_opts", "cmt_entries", "own_warning_flags", "warning_opts")
 load("//rust:defs.bzl", "rust_test")
 load(":quality_tests.bzl", "ocaml_tools_tests")
 load(":toolchain_tests.bzl", "ocaml_metadata_tests")
@@ -473,14 +473,33 @@ dx_wrapper_contract_tests(
             ["-bin-annot"] + WARNING_OPTS,
         ),
         expect_equal(
-            "a target's own -w replaces the default warnings",
-            warning_opts([
+            "a target that opts out of warnings_as_errors may change the warnings",
+            warning_opts(
+                [
+                    "-w",
+                    "-27",
+                ],
+                warnings_as_errors = False,
+            ),
+            WARNING_OPTS + [
                 "-w",
                 "-27",
+            ],
+        ),
+        expect_equal(
+            "every flag that changes the warnings is refused",
+            own_warning_flags([
+                "-g",
+                "-w",
+                "-26",
+                "-warn-error=-a",
+                "-alert",
+                "-deprecated",
             ]),
             [
                 "-w",
-                "-27",
+                "-warn-error=-a",
+                "-alert",
             ],
         ),
         expect_equal(

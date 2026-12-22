@@ -422,9 +422,9 @@ Built-in selectors also run with no selector, except `bcr:newest`:
 - `github-actions` checks every remote `uses:` pin in `.github/workflows`. `github-actions:<owner>/<repo>` checks one repo. A pin is read from its tag (`@v4`) or from a trailing comment (`@<sha> # v4.1.0`).
 - `bazel` checks the Bazel modules and `.bazelversion`. `bazel:<module>` checks one module, and `bazel:.bazelversion` only `.bazelversion`. Both skip the patched Bazel that `dx init` pins, which `dx upgrade` moves.
 - `containers` compares each `oci.pull` digest in `MODULE.bazel` with the current digest of the image's `latest` tag. `containers:<name>` checks one pull. Apply a new digest with `dx update containers:<name> sha256:<digest> --apply`.
-- `pins` checks each `pins.json` a top-level `<dir>/lang.json` lists. A file with `cells` is one package, `pins:<path>`, against the latest GitHub release or gem. Each `archives` entry whose GitHub URL names a release tag holding its `version` is one package, `pins:<path>#<archive>`; other entries are skipped. A file with a `suite` pins Ubuntu packages, and its version is the date of the `snapshot.ubuntu.com` archive they come from; it is listed when a pinned package changed since. `pins:<path>` also checks a `pins.json` that no `lang.json` lists, such as `core/jammy/pins.json`. In a rules_dx checkout, `pins` also checks the quality tools in `core/quality/artifacts/pins.json`: each tool is one package, `pins:<path>#<tool>`, against the latest release on GitHub or PyPI, whichever its `release_page` names. A tag may write the version with another separator or with none, such as `2026-09-27` for `20260927`. A newer version with no publish date is a failed lookup. A GitHub release is as new as its newest asset, so an asset that is replaced starts `--min-age` again. A download must match the SHA-256 its publisher lists: the digest of a GitHub release asset, the checksum rubygems.org lists, the build list of `builds.hex.pm`, or the `.sha256` file of `archive.apache.org` and `dl.static-php.dev`. A download that does not match is an error. A download with no listed SHA-256 is pinned as it is, and the pull request names it.
+- `pins` checks each `pins.json` a top-level `<dir>/lang.json` lists. A file with `cells` is one package, `pins:<path>`, against the latest GitHub release or gem. Each `archives` or `tools` entry is one package, `pins:<path>#<name>`. dx follows the first of its URLs that names a GitHub release tag holding its `version`, wherever that URL is in the list. An entry with no such URL is skipped, and the output names it with the reason. So is every other top-level key that holds a SHA-256 or a version, such as `playwright` in `typescript/pins.json`: change it by hand. A file with a `suite` pins Ubuntu packages, and its version is the date of the `snapshot.ubuntu.com` archive they come from; it is listed when a pinned package changed since. `pins:<path>` also checks a `pins.json` that no `lang.json` lists, such as `core/jammy/pins.json`. In a rules_dx checkout, `pins` also checks the quality tools in `core/quality/artifacts/pins.json`: each tool is one package, `pins:<path>#<tool>`, against the latest release on GitHub or PyPI, whichever its `release_page` names. A tag may write the version with another separator or with none, such as `2026-09-27` for `20260927`. A newer version with no publish date is a failed lookup. A GitHub release is as new as its newest asset, so an asset that is replaced starts `--min-age` again. A download must match the SHA-256 its publisher lists: the digest of a GitHub release asset, the checksum rubygems.org lists, the build list of `builds.hex.pm`, or the `.sha256` file of `archive.apache.org` and `dl.static-php.dev`. A download that does not match is an error. A download with no listed SHA-256 is pinned as it is. `--apply` and the pull request say where each digest comes from: `GitHub digest`, `publisher checksum` or `own download compared with nothing`. For a quality tool, the source is the `checksum_source` in `core/quality/artifacts/lock.json`, when it has one.
 - `bcr:newest` is for a rules_dx checkout. It writes `core/modules/bcr_newest.json`: the newest stable version in the Bazel Central Registry (BCR) of each `bazel_dep` in `MODULE.bazel`. Modules with a `local_path_override`, `git_override` or `archive_override` are left out.
-- Pins with no readable version, repos with no release, modules that are not in the Bazel Central Registry, and quality tools released elsewhere print `<set>:<package>: unknown (<reason>)` and an `update_outdated_unknown` warning. The exit code is unchanged.
+- Pins with no readable version, repos with no release, modules that are not in the Bazel Central Registry, quality tools released elsewhere, and `pins.json` entries and keys dx cannot follow print `<set>:<package>: unknown (<reason>)` and an `update_outdated_unknown` warning, with `--outdated` and with `--pr`. The exit code is unchanged.
 - Set `GH_TOKEN` or `GITHUB_TOKEN` to raise GitHub's limit of 60 requests an hour. The token goes to `api.github.com` only.
 
 Text prints one line per package: declared version, newest version, publish time and the apply command. Ruby lines say `edit Gemfile, then bundle lock`. JSON emits `command_started`, one `update_outdated` notice per package (`scope` is `<set>:<package>`, `related_command` is `dx update <set>:<package> <version>`, absent for Ruby), one `update_outdated_lookup_failed` error per failed lookup, and `command_finished`.
@@ -474,6 +474,8 @@ A `<set>:<package>` selector gives each picked package its own pull request on `
 dx update --pr --allow-major --automerge=none bazel:rules_php
 ```
 
+The sets run one after another. The one that waited longest goes first: dx compares the last commit on `origin/dx-update/<set>` and the last merged `Update <set> dependencies` commit, and a set with neither goes before the others. Each day another set takes the first place, so a set that fails every day cannot keep the others from their turn.
+
 For each set, dx:
 
 1. Resets the branch to the base commit.
@@ -485,9 +487,11 @@ For each set, dx:
 7. Edits the open pull request or creates one.
 8. Sets auto-merge by `--automerge`.
 
+After the first failed check, dx also runs `dx check` once on the base commit. When that fails too, the error says `the check fails without the updates`, and dx tries only the sets that fix an advisory or drop a patch.
+
 A left-out package prints `<set>:<package> <old> -> <new> was not applied: <reason>` or `... failed the check: <reason>`, the body lists it, and the exit code is `1`. The rest of the set is still published.
 
-A set in which every package fails, or whose base commit fails `dx check` without the updates, is reset and not pushed; the next set runs. The base branch is checked out again at the end.
+A set in which every package fails is reset and not pushed; the next set runs. The base branch is checked out again at the end.
 
 Auto-merge:
 
@@ -497,7 +501,7 @@ Auto-merge:
 - For a `0.x` version, a minor bump counts as major.
 - A refresh that raises a pull request above the level turns auto-merge off.
 - A version with no publish date is kept, and the body says `age unknown`. For `pins` it is a failed lookup instead.
-- A `pins` update is merged like any other package. The body names each download that was compared with no checksum or digest, and each quality tool whose checksum comes from another source than before. An update fails when the pinned download has a published checksum and the new one has none.
+- A `pins` update is merged like any other package. The body says where the digest of each download comes from, and names each quality tool whose checksum comes from another source than before. An update fails when the pinned download has a published checksum and the new one has none.
 
 The body lists each package as `old -> new` with:
 
@@ -527,7 +531,7 @@ dx update --pr --export=/tmp/updates
 - `<dir>/<branch>/update.json` holds the `title` and `body` of the pull request, and `merge`: whether `--automerge` allows its merge. dx turns on no auto-merge.
 - For a pull request with no updates left, `update.json` only holds `close`, the comment to close it with.
 
-`<dir>` must be an absolute path outside the workspace. Each set prints `exported to <dir>/<branch>`. A set that fails writes nothing.
+`<dir>` must be an absolute path outside the workspace. Each set prints `exported to <dir>/<branch>`. A set that fails writes no `update.json`. dx writes `update.json` last, so a folder without one is not a whole update: ignore it. When the run is stopped, the sets that finished keep their files.
 
 #### Stale pull requests
 
@@ -545,8 +549,7 @@ After the sets, dx closes open `dx-update/<set>` pull requests on the base branc
 In a workspace with `patches/upstream.py`, dx reads the `Upstream:` line of each patch that a `single_version_override` applies to a module it bumps. It runs `//patches:upstream` to look the fixes up. When every fix the line names is merged in the BCR, or is in a release at or below the new version, dx:
 
 - deletes the patch file;
-- removes its label from the override's `patches` list, and drops `patches` and `patch_strip` when the list is empty;
-- removes its row from `patches/README.md`.
+- removes its label from the override's `patches` list, and drops `patches` and `patch_strip` when the list is empty.
 
 Each pull request that bumps a patched module also runs `//patches:update_generated`, before `dx check`. When `//patches:upstream` fails or dx does not find Bazel, dx keeps every patch, reports a failed lookup and exits `1`. When dx cannot start Bazel for another reason, such as file permissions, it does the same and exits `3`.
 

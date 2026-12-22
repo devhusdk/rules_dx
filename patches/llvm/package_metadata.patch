@@ -1,4 +1,5 @@
 Upstream: held (hermeticbuild/hermetic-llvm)
+Why: Each repository the runtimes build from defaults to a `package_metadata` with a `license` of its licence texts: the module's `LICENSE` and the glibc notices it vendors, llvm-project's `LICENSE.TXT`, the glibc source's `COPYING.LIB` and `LICENSES`, the glibc headers' `COPYING.LIB`, musl's `COPYRIGHT` and the Linux headers' `COPYING` with the `GPL-2.0` and `Linux-syscall-note` texts it names, which the header archives lack and the patch vendors from Linux 4.19.325. So the source bundle of the prebuilt runtimes archives carries every licence text they are built from (`docs/design/tool-prebuilts.md`) (upstream: held (hermeticbuild/hermetic-llvm))
 
 diff -ruN a/3rd_party/libc/glibc/BUILD.bazel b/3rd_party/libc/glibc/BUILD.bazel
 --- a/3rd_party/libc/glibc/BUILD.bazel

@@ -9,7 +9,7 @@ load("//core:platform_analysistest.bzl", "platform_actions_test")
 load("//core:platform_key.bzl", "arch_name")
 load("//core/testing:defs.bzl", "expect_equal", "expect_true", "load_tests", "starlark_test")
 load("//tools/testing:analysis_actions.bzl", "actions_with_mnemonic")
-load(":archives.bzl", "swift_linux_unused")
+load(":archives.bzl", "SWIFT_HOST_LIBS", "swift_linux_impl", "swift_linux_unused")
 load(":extensions.bzl", "swift_toolchain_build")
 load(":repos.bzl", "SWIFT_LINUX_CPUS", "swift_libs_build", "swift_linux_stub_build", "swift_linux_stub_filegroups", "swift_macos_stub_build", "swift_toolchain_pair")
 load(":windows.bzl", "SWIFT_WINDOWS", "swift_windows_stub_build")
@@ -155,6 +155,44 @@ def _macos_checks():
 
 swift_macos_repo_test = load_tests(_macos_checks)
 
+def _linux_fetch_fake(target_only, events):
+    def path(target):
+        if type(target) == "Label":
+            events.append("look up " + target.name)
+            return struct(dirname = struct(get_child = lambda child: struct(get_child = lambda lib: child + "/" + lib)))
+        return struct(exists = False, readdir = lambda: [])
+
+    def copy(src, _dest, watch_src = "auto"):
+        events.append(("copy " if watch_src == "no" else "copy and watch ") + src)
+
+    def ignore(*_args, **_kwargs):
+        return None
+
+    return struct(
+        attr = struct(cell = "linux_x86_64", libs = Label("//swift/private/toolchain:BUILD.bazel"), sha256 = "abc", target_only = target_only, urls = ["https://a.test/swift.tar.gz"], version = "1.0"),
+        copy = copy,
+        delete = ignore,
+        download_and_extract = lambda **_kwargs: events.append("extract"),
+        file = ignore,
+        name = "fake",
+        path = path,
+        repo_metadata = ignore,
+        symlink = ignore,
+        watch = lambda path: events.append("watch " + path),
+    )
+
+def _linux_fetch_checks():
+    checks = []
+    for target_only in [False, True]:
+        events = []
+        swift_linux_impl(_linux_fetch_fake(target_only, events))
+        checks.append(expect_equal(
+            "the Linux toolchain finds and watches every host library before it extracts, target_only = " + str(target_only),
+            events,
+            ["look up BUILD.bazel"] + ["watch host_libs/" + lib for lib in SWIFT_HOST_LIBS] + ["extract"] + ["copy host_libs/" + lib for lib in SWIFT_HOST_LIBS],
+        ))
+    return checks
+
 _STUB_FILEGROUPS = ["files", "swift_target_inputs", "swift_tool_inputs", "linux_dynamic_runtime", "linux_static_runtime"]
 
 def _stub_paths(cpu):
@@ -216,7 +254,7 @@ def swift_linux_repo_test(name, size):
         name = name,
         size = size,
         mode = "load",
-        checks = [expect_true("linux cpus", len(SWIFT_LINUX_CPUS) == 2)] + _linux_stub_checks(),
+        checks = [expect_true("linux cpus", len(SWIFT_LINUX_CPUS) == 2)] + _linux_stub_checks() + _linux_fetch_checks(),
         file_checks = {
             "//swift/private/toolchain:archives.bzl": "\n".join([
                 "name = \"files\",",

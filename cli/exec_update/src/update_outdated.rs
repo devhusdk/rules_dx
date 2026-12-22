@@ -1165,6 +1165,31 @@ fn ecosystem_of(ecosystems: &BTreeMap<String, Ecosystem>, candidate: &Candidate)
         .unwrap_or(Ecosystem::Bazel)
 }
 
+pub(crate) fn emit_unknown(
+    out: &mut dyn Write,
+    skipped: &[LookupError],
+    json: bool,
+) -> Result<(), i32> {
+    for unknown in skipped {
+        let scope = format!("{}:{}", unknown.set, unknown.package);
+        if json {
+            emit_built(
+                out,
+                notice_event(&NoticeEvent {
+                    scope: Some(vec![scope]),
+                    ..NoticeEvent::warning(
+                        NoticeCode::UpdateOutdatedUnknown,
+                        format!("{}: {}", unknown.package, unknown.reason),
+                    )
+                }),
+            )?;
+        } else {
+            check_stdout_write(writeln!(out, "{scope}: unknown ({})", unknown.reason))?;
+        }
+    }
+    Ok(())
+}
+
 fn emit_json(
     out: &mut dyn Write,
     found: &Findings,
@@ -1198,18 +1223,7 @@ fn emit_json(
     for set in unsupported {
         emit_built(out, unsupported_notice(set))?;
     }
-    for unknown in &found.unknown {
-        emit_built(
-            out,
-            notice_event(&NoticeEvent {
-                scope: Some(vec![format!("{}:{}", unknown.set, unknown.package)]),
-                ..NoticeEvent::warning(
-                    NoticeCode::UpdateOutdatedUnknown,
-                    format!("{}: {}", unknown.package, unknown.reason),
-                )
-            }),
-        )?;
-    }
+    emit_unknown(out, &found.unknown, true)?;
     for over in &found.overridden {
         emit_built(
             out,
@@ -1295,13 +1309,7 @@ fn emit_text(
             "{set}: --outdated does not cover this set yet"
         ))?;
     }
-    for unknown in &found.unknown {
-        check_stdout_write(writeln!(
-            out,
-            "{}:{}: unknown ({})",
-            unknown.set, unknown.package, unknown.reason
-        ))?;
-    }
+    emit_unknown(out, &found.unknown, false)?;
     for over in &found.overridden {
         check_stdout_write(writeln!(
             out,

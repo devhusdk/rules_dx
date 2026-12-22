@@ -1,4 +1,5 @@
 Upstream: held (bazelbuild/rules_swift)
+Why: `extract_windows_installer.ps1` leaves out what a toolchain that builds for Windows on one CPU never reads: the Windows SDK, XCTest and Testing files of the other CPUs, the clang runtimes of the other CPUs and of Android, and the tools for ELF, Mach-O and WebAssembly (`dsymutil`, `ld.lld`, `ld64.lld`, `LTO.dll`, `swift-autolink-extract` and `wasm-ld`). It does not unpack the SDK cabinets of the other CPUs.
 --- a/swift/internal/extensions/extract_windows_installer.ps1
 +++ b/swift/internal/extensions/extract_windows_installer.ps1
 @@ -13,6 +13,9 @@

@@ -1,4 +1,5 @@
 Upstream: held (JuliaLang/julia)
+Why: Zeroes each allocation while Julia writes an image, because the image also stores bytes that no code has set: the unused slots of a `Memory` and the padding of a struct.
 --- a/src/gc-stock.c
 +++ b/src/gc-stock.c
 @@ -427,6 +427,12 @@

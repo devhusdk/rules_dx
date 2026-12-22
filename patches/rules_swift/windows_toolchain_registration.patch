@@ -1,4 +1,5 @@
 Upstream: bazelbuild/rules_swift#2043
+Why: The `swift` extension declares that toolchain for Windows exec platforms, and pairs the Android and WebAssembly SDKs with the Linux and macOS toolchains only (bazelbuild/rules_swift#2043; drop when a rules_swift release has it)
 diff --git a/swift/extensions.bzl b/swift/extensions.bzl
 --- a/swift/extensions.bzl
 +++ b/swift/extensions.bzl

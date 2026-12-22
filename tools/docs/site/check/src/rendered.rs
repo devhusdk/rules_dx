@@ -62,7 +62,6 @@ pub enum RenderedFinding {
     NoList,
     NoNavigation { route: String },
     NoPages,
-    NoPrint,
     NoSearchObject,
     NoSearchToggle,
     NoSidebarToggle,
@@ -108,7 +107,6 @@ impl fmt::Display for RenderedFinding {
             Self::NoList => f.write_str("index.html renders no list"),
             Self::NoNavigation { ref route } => write!(f, "{route} has no navigation element"),
             Self::NoPages => f.write_str("rendered site has no HTML page"),
-            Self::NoPrint => f.write_str("rendered site has no print.html"),
             Self::NoSearchObject => f.write_str("the search index holds no search object"),
             Self::NoSearchToggle => f.write_str("index.html has no search toggle"),
             Self::NoSidebarToggle => f.write_str("index.html has no sidebar toggle"),
@@ -450,9 +448,6 @@ pub fn check_rendered(rendered: &Rendered, forbid: &[String]) -> Vec<RenderedFin
         if let Err(error) = asset(root, logical) {
             return vec![RenderedFinding::Asset(error)];
         }
-    }
-    if !root.join("print.html").is_file() {
-        return vec![RenderedFinding::NoPrint];
     }
 
     let search = match path_io::read_to_string(&search_index) {

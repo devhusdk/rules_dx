@@ -1,4 +1,5 @@
 Upstream: hermeticbuild/rules_rs#410
+Why: A crate's `[package.metadata.bazel] link_deps`, such as the `cxx_cc` library that `cxx` declares for its C++ half, reach the crate's `link_deps` as its `deps` already do, so a C++ binary that links a `cxx` bridge resolves the `cxxbridge1$` symbols
 --- a/rs/private/repository_utils.bzl
 +++ b/rs/private/repository_utils.bzl
 @@ -328,7 +328,7 @@

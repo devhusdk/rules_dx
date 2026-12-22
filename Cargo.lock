@@ -5559,6 +5559,13 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "6ce2be8dc25455e1f91df71bfa12ad37d7af1092ae736f3a6cd0e37bc7810596"
 
 [[package]]
+name = "starlark_api"
+version = "0.0.0"
+dependencies = [
+ "thiserror 2.0.20",
+]
+
+[[package]]
 name = "starlark_map"
 version = "0.14.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"

@@ -1,4 +1,5 @@
 Upstream: held (bazel-contrib/bazel-gazelle)
+Why: `go_deps` reads the `go.mod` and `go.work` files of other modules by label, resolves their path only for a local `replace`, and looks for a `go.work.sum` only when a sum is in no `go.sum`. A path in a repository that came from the remote repo contents cache writes the whole repository to disk, so `go_deps` wrote five modules one after the other before analysis could start, 10.6 s on a Windows runner and 1.4 s on Linux (held for bazel-contrib/bazel-gazelle)
 --- a/internal/bzlmod/go_deps.bzl
 +++ b/internal/bzlmod/go_deps.bzl
 @@ -376,6 +376,7 @@

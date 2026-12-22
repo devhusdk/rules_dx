@@ -20,7 +20,7 @@ use dx_versions::{
 
 use super::preflight::preflight;
 use super::scaffold::is_older_dx_bazel_pin;
-use super::{MODULE_VERSION, read_module_dependency, render_consumer_module_setup};
+use super::{MODULE_VERSION, read_module_dependency};
 use crate::AdoptError;
 use crate::module_pin::read_listed;
 use crate::version::version_move_hint;
@@ -557,7 +557,7 @@ fn exec_tools_check(root: &Path) -> StatusCheck {
 
 fn init_plan_check(root: &Path) -> StatusCheck {
     let hint = "dx init";
-    let plan = preflight(root, &render_consumer_module_setup());
+    let plan = preflight(root);
     if !plan.applicable {
         return check(
             "init_plan",
@@ -567,26 +567,15 @@ fn init_plan_check(root: &Path) -> StatusCheck {
             hint,
         );
     }
-    let hard: Vec<String> = plan
-        .hard()
-        .map(|finding| format!("{} ({}:{})", finding.subject, finding.file, finding.line))
-        .collect();
-    if hard.is_empty() && !plan.notes.is_empty() {
-        check("init_plan", "warn", plan.notes.join("; "), hint)
-    } else if hard.is_empty() {
+    if plan.notes.is_empty() {
         check(
             "init_plan",
             "ok",
-            "none: no hard conflicts with the init snippet".to_owned(),
+            "available: MODULE.bazel and .bazelrc can be compared".to_owned(),
             hint,
         )
     } else {
-        check(
-            "init_plan",
-            "warn",
-            format!("{} hard conflicts: {}", hard.len(), hard.join(", ")),
-            hint,
-        )
+        check("init_plan", "warn", plan.notes.join("; "), hint)
     }
 }
 
@@ -648,7 +637,6 @@ mod tests {
 
     use super::super::{MODULE_VERSION, StatusCheck};
     use super::{init_plan_check, render_status_text, toolchain_check};
-    use crate::preflight::full_consumer_setup;
 
     fn own_toolchain_setup() -> String {
         format!(
@@ -811,7 +799,9 @@ node.toolchain(node_version = pinned)
             java.detail,
             "not applicable: MODULE.bazel declares no rust toolchain of its own"
         );
-        let legacy = run(&full_consumer_setup());
+        let legacy = run(
+            "my = use_extension(\"@rules_rust//rust:extensions.bzl\", \"rust\")\nmy.toolchain(versions = [\"1.80.0\"])\n",
+        );
         assert_eq!(legacy.status, "ok", "{}", legacy.detail);
         assert!(
             legacy.detail.starts_with("not applicable:"),
@@ -1228,7 +1218,7 @@ node.toolchain(node_version = pinned)
     }
 
     #[test]
-    fn init_plan_check_reports_hard_conflicts_only() {
+    fn init_plan_check_warns_about_what_it_cannot_compare() {
         let scratch = dx_test_scratch::tempdir("dx-status-init-plan-");
         let dir = scratch.path();
         let run = |module: Option<&str>| {
@@ -1243,13 +1233,12 @@ node.toolchain(node_version = pinned)
         };
         let none = run(None);
         assert!(none.status == "ok" && none.detail.starts_with("not applicable"));
-        let adopted = run(Some(&format!(
-            "module(name = \"app\")\n{}",
-            full_consumer_setup()
-        )));
+        let compared = run(Some(
+            "module(name = \"app\")\nsingle_version_override(module_name = \"rules_cc\", version = \"0.1.0\")\n",
+        ));
         assert!(
-            adopted.status == "ok" && adopted.detail.starts_with("none"),
-            "{adopted:?}"
+            compared.status == "ok" && compared.detail.starts_with("available"),
+            "{compared:?}"
         );
         fs::write(dir.join("MODULE.bazel"), b"# caf\xe9\n").expect("module");
         let unread = init_plan_check(dir);

@@ -295,7 +295,7 @@ const FIX_SPECS: &[FixSpec] = &[
     },
 ];
 
-const SINGLE_FILE_FIXERS: &[&str] = &["opa", "latexindent", "bicep"];
+const SINGLE_FILE_FIXERS: &[&str] = &["opa", "latexindent", "bicep", "buf"];
 
 enum FixConfig {
     BiomeDir,

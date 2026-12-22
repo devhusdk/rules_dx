@@ -28,11 +28,15 @@ def _tool_files_to_run(target, binary, tool, owner, what):
     """Returns the flag's tool, else the one the target carries, with its runfiles."""
     ftr = binary[DefaultInfo].files_to_run
     if ftr != None and ftr.executable != None:
-        return struct(files_to_run = ftr, runfiles = binary[DefaultInfo].default_runfiles.files)
+        return struct(files = binary[DefaultInfo].files, files_to_run = ftr, runfiles = binary[DefaultInfo].default_runfiles.files)
     if QualityToolsInfo in target and tool in target[QualityToolsInfo].tools:
         info = target[QualityToolsInfo]
-        return struct(files_to_run = info.tools[tool], runfiles = info.runfiles[tool])
+        return struct(files = info.files[tool], files_to_run = info.tools[tool], runfiles = info.runfiles[tool])
     fail(what + ": " + tool + " has no executable; use " + owner.rules + " from " + owner.defs + ", or set --@rules_dx//config:tool_" + tool + "=" + owner.tool)
+
+def real_run_tool(files_to_run, files = depset()):
+    """A tool the exec launches: its FilesToRunProvider and the default outputs that come with it."""
+    return struct(files = files, files_to_run = files_to_run)
 
 def real_tool_flag(spec, tool):
     """The name after tool_ of the //config flag a table tool reads."""
@@ -110,7 +114,7 @@ def _real_tool_launch(cfg, target, ctx, stage_tools, delegated, has_toolchain, w
             if spec.get("extra") == "files":
                 extra[tool] = tool_target[DefaultInfo].files
             if spec.get("run_tool", True):
-                run_tools.append((tool, tool_target[DefaultInfo].files_to_run))
+                run_tools.append(real_run_tool(tool_target[DefaultInfo].files_to_run, tool_target[DefaultInfo].files))
             hosted_jars = quality_tool_hosted_jars(getattr(ctx.attr, "_" + tool))
             if "jvm_entry" in spec and hosted_jars:
                 hosted[tool] = struct(binary = binaries[tool], entry = spec["jvm_entry"], classpath = hosted_jars)
@@ -118,13 +122,13 @@ def _real_tool_launch(cfg, target, ctx, stage_tools, delegated, has_toolchain, w
             found = _tool_files_to_run(target, tool_target, tool, spec["target_tool"], what)
             binaries[tool] = found.files_to_run.executable
             extra[tool] = found.runfiles
-            run_tools.append((tool, found.files_to_run))
+            run_tools.append(real_run_tool(found.files_to_run, found.files))
         else:
             ftr = tool_target[DefaultInfo].files_to_run
             if ftr == None or ftr.executable == None:
                 fail(_fallback_error(what, cfg, tool, "has no executable"))
             binaries[tool] = ftr.executable
-            run_tools.append((tool, ftr))
+            run_tools.append(real_run_tool(ftr, tool_target[DefaultInfo].files))
         pairs = [real_request_tool_env(pair[0], pair[1]) for pair in spec.get("env", [])]
         if len(pairs) > 0:
             env[tool] = pairs
@@ -294,10 +298,12 @@ def _worker_args(ctx):
 def _split_actions(ctx, splits):
     """Runs split shards as one plan, exec and parse per toolchain; a multi-shard batch writes under its shard names.
 
-    Shards whose tools run in the JVM host get their own exec. The plan names a tool's binary and
-    toolchain files but never opens them, so it leaves out the source files among them. The actions of a
-    toolchain share every generated input and tool, so Bazel's path mapping, which looks at no source
-    file, takes the same decision for each and the paths one writes are the paths the next one sees.
+    Shards whose tools run in the JVM host get their own exec. Only the exec launches the tools. The plan
+    names a tool's binary and toolchain files and the parse reads the tool's captured output, so both leave
+    out the source files among them and declare no tool: Bazel keys a worker on its action's tools, and
+    one plan worker and one parse worker then serve every tool. The actions of a toolchain share every
+    generated file but the runfiles trees of the tools, so Bazel's path mapping, which looks at no
+    source file, takes the same decision for each and the paths one writes are the paths the next one sees.
     """
     capability = splits[0].shard.capability
     batch = "" if len(splits) == 1 else "+".join([split.shard.name for split in splits]) + "/"
@@ -326,7 +332,6 @@ def _split_actions(ctx, splits):
         ctx.actions.run(
             executable = ctx.executable._quality_plan,
             inputs = plan_inputs,
-            tools = tools,
             outputs = [plans[index] for index in indexes] + [parse_plans[index] for index in indexes],
             arguments = ["quality_plan", plan_args],
             mnemonic = "DxQualityPlan",
@@ -362,8 +367,7 @@ def _split_actions(ctx, splits):
             parse_args.add("--shard", splits[index].shard.name)
         ctx.actions.run(
             executable = ctx.executable._quality_parse,
-            inputs = depset([captures[index] for index in indexes] + [parse_plans[index] for index in indexes], transitive = [inputs]),
-            tools = tools,
+            inputs = depset([captures[index] for index in indexes] + [parse_plans[index] for index in indexes], transitive = [plan_inputs]),
             outputs = [outs[index] for index in indexes],
             arguments = ["quality_parse", parse_args],
             mnemonic = "DxQualityParse",
@@ -920,6 +924,8 @@ def _real_pipeline_action(cfg, target, ctx, capability, allowed_tools, output_su
         if len(found.env) > 0:
             tool_env_entries.setdefault(tool, []).extend(found.env)
         run_tools = run_tools + found.run_tools
+    for run_tool in run_tools:
+        inputs.extend([f for f in [run_tool.files_to_run.executable] + run_tool.files.to_list() if not f.is_source])
     if "buf" in stage_tools and capability == "lint" and hasattr(ctx.attr, "_breaking_against"):
         images = ctx.files._breaking_against
         if len(images) > 1:
@@ -1037,7 +1043,7 @@ def _real_pipeline_action(cfg, target, ctx, capability, allowed_tools, output_su
         prefix = prefix,
         tiers = [cfg.tools[tool]["resources"] for tool in sorted(tool_binaries.keys())],
         toolchain = cfg.toolchain.type if has_toolchain else None,
-        tools = [ftr for (_, ftr) in run_tools],
+        tools = [run_tool.files_to_run for run_tool in run_tools],
         hosted = launch.hosted,
     )
     groups = dict(skip_groups)

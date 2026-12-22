@@ -368,6 +368,17 @@ fn a_patch_that_does_not_apply_is_refused() {
 }
 
 #[test]
+fn an_update_cut_before_its_record_is_not_published() {
+    let github = GitHub::new("cut-update");
+    github.hand_over_pins(UPDATE, "new\n");
+    fs::remove_file(github.updates().join(UPDATE).join("update.json")).expect("cut the update");
+    let published = github.publish();
+    dx_testing::assert_success(&published.checked);
+    assert_eq!(published.numbers(), Vec::<u64>::new());
+    assert_eq!(github.branches(), ["main"]);
+}
+
+#[test]
 fn an_update_of_the_ci_files_is_left_to_a_person() {
     for file in [".github/workflows/ci.yml", "tools/ci/check.sh"] {
         let github = GitHub::new("needs-person");

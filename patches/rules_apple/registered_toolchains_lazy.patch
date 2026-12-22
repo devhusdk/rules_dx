@@ -1,4 +1,5 @@
 Upstream: none (rules_dx only: rules_dx owns the xplat and mac tools toolchain types and registers their toolchains through //apple/private/toolchain)
+Why: rules_apple registers its xplat and mac tools toolchains only as dev dependencies and their toolchain types are aliases to `@rules_dx//apple/private/toolchain`, which registers the toolchains, so a build without Apple targets does not fetch the rules_apple archive for toolchain resolution. Stays rules_dx only: toolchain types alias to rules_dx, which registers the toolchains
 
 diff -ruN a/apple/internal/BUILD b/apple/internal/BUILD
 --- a/apple/internal/BUILD

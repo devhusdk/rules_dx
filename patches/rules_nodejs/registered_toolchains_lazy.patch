@@ -1,4 +1,5 @@
 Upstream: none (rules_dx only: rules_dx owns the Node.js toolchain types and registers their toolchains through //toolchains/javascript)
+Why: rules_nodejs registers `@nodejs_toolchains` only as dev dependencies, and its toolchain types are aliases to types in `@rules_dx//javascript`. `@rules_dx//toolchains/javascript` registers the toolchains, so a build without Node.js targets fetches neither rules_nodejs nor the hub for toolchain resolution. There is no toolchain for Linux on s390x or ppc64le, which rules_dx does not support. Stays rules_dx only: toolchain types alias to rules_dx, which registers the toolchains
 
 diff --git a/MODULE.bazel b/MODULE.bazel
 --- a/MODULE.bazel

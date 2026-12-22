@@ -1,4 +1,5 @@
 Upstream: hermeticbuild/hermetic-llvm#1074
+Why: The glibc sources that the stage0 toolchain compiles (`c_nonshared`, `Scrt1.o`) search their own `include` and `sysdeps` directories with `-I`, in glibc's own order, ahead of the glibc repository root, so the generic `bits/` headers at the root (`bits/wordsize.h` and the other `#error` stubs, `bits/stat.h`) no longer shadow the `sysdeps` ones, with or without the sandbox (upstream: hermeticbuild/hermetic-llvm#1074; drop when a hermetic-llvm release has it)
 
 diff --git a/3rd_party/libc/glibc/BUILD.bazel b/3rd_party/libc/glibc/BUILD.bazel
 --- a/3rd_party/libc/glibc/BUILD.bazel

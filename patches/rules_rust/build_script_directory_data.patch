@@ -1,4 +1,5 @@
 Upstream: held (hermeticbuild/rules_rust), held (bazelbuild/rules_rust)
+Why: The build script runner links each file of a source directory in `data` into a real directory of `CARGO_MANIFEST_DIR`, as it does for files listed one by one. It linked the directory itself, which a build script that walks its sources without following symlinks skips, and which Windows without symlinks could not copy
 diff --git a/cargo/private/cargo_build_script_runner/cargo_manifest_dir.rs b/cargo/private/cargo_build_script_runner/cargo_manifest_dir.rs
 --- a/cargo/private/cargo_build_script_runner/cargo_manifest_dir.rs
 +++ b/cargo/private/cargo_build_script_runner/cargo_manifest_dir.rs

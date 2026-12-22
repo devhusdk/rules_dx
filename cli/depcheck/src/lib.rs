@@ -4,6 +4,7 @@ pub mod ecosystem;
 
 mod consistency;
 mod dep_key;
+mod mdx;
 mod missing;
 mod toml_util;
 mod types;

@@ -1,4 +1,5 @@
 Upstream: none (rules_dx only: loads the reset table from the rules_dx root module, and hermetic-llvm declined an API for outside settings in hermeticbuild/hermetic-llvm#895; drop when Bazel lets a toolchain edge declare a transition, so the cc toolchain no longer carries settings the runtimes do not read)
+Why: The runtimes build once per platform and stage, not again for each value of a rules_dx setting (`workspace`, the `tool_*` quality tool flags and the CUDA, Fortran, Haskell, OCaml and conformance ones) or a rules_dart, rules_flutter, rules_go, rules_py, rules_rust, rules_rust_wasm_bindgen, rules_scala or rules_zig setting that the targets reaching them carry, since the runtime transitions reset the settings in `//config:runtime_reset.bzl` to their defaults. Stays rules_dx only: it loads that table from the root module
 
 diff --git a/tests/runtime_reset/runtime_reset_test.bzl b/tests/runtime_reset/runtime_reset_test.bzl
 --- a/tests/runtime_reset/runtime_reset_test.bzl

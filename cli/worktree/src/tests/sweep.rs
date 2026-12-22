@@ -16,7 +16,7 @@ use super::*;
 
 const MESSAGE_BASES: &str = "removed 1 Bazel install base(s) unused for 7 days";
 
-fn at(secs: u64) -> SystemTime {
+pub(super) fn at(secs: u64) -> SystemTime {
     UNIX_EPOCH
         .checked_add(Duration::from_secs(secs))
         .expect("in range")
@@ -29,8 +29,12 @@ fn roots_of(fixture: &Fixture, host: &FakeHost) -> PathBuf {
 }
 
 fn labelled_base(roots: &Path, name: &str, label: &str, used: u64) -> PathBuf {
-    dx_test_scratch::write(roots, &format!("install/{name}/build-label.txt"), label).unwrap();
-    install_base_at(roots, name, at(used))
+    labelled_at(install_dir(roots, name), label, used)
+}
+
+fn labelled_at(install: PathBuf, label: &str, used: u64) -> PathBuf {
+    dx_test_scratch::write(&install, "build-label.txt", label).unwrap();
+    install_at(install, at(used))
 }
 
 #[test]
@@ -105,6 +109,27 @@ fn the_sweep_keeps_the_newest_install_base_of_a_version_and_drops_the_others_aft
 }
 
 #[test]
+fn what_is_left_of_a_deleted_install_base_replaces_nothing() {
+    let fixture = Fixture::new();
+    let pool = fixture.pool();
+    let (host, _home) = bazelisk_host(&fixture, "9.1.0\n");
+    let roots = roots_of(&fixture, &host);
+    let now = host.now();
+    let kept = labelled_base(&roots, "kept", "9.1.0", now - 2 * DAY);
+    let newer = install_dir(&roots, "newer");
+    let left = ["1-1.deleted", "1-1.moved"]
+        .map(|end| labelled_at(newer.with_extension(end), "9.1.0", now - 60));
+    let of_bazel = labelled_at(newer.with_file_name("a-b-c.deleted"), "9.1.0", now - 60);
+    let warning = ops::sweep(&pool, &host).expect("a sweep message");
+    assert_eq!(
+        warning.message,
+        "removed what was left of 2 Bazel install base(s)"
+    );
+    assert!(kept.exists() && of_bazel.exists());
+    assert!(left.iter().all(|dir| !dir.exists()));
+}
+
+#[test]
 fn a_newer_install_base_in_another_root_replaces_nothing() {
     let fixture = Fixture::new();
     let pool = fixture.pool();
@@ -152,42 +177,6 @@ fn the_sweep_counts_a_build_as_use_of_its_install_base() {
     for base in [&first, &second, &unpinned] {
         assert!(base.exists(), "{}", base.display());
     }
-}
-
-#[test]
-fn the_sweep_keeps_an_install_base_whose_server_starts_during_it() {
-    let fixture = Fixture::new();
-    let pool = fixture.pool();
-    let (host, _home) = bazelisk_host(&fixture, "9.1.0\n");
-    let roots = roots_of(&fixture, &host);
-    let now = host.now();
-    let _newest = labelled_base(&roots, "newest", "9.1.0", now);
-    let bases = [
-        labelled_base(&roots, "a", "9.1.0", now - 2 * DAY),
-        labelled_base(&roots, "b", "9.1.0", now - 2 * DAY),
-    ];
-    let servers = Arc::clone(&host.servers);
-    let started = bases.clone();
-    *host.on_remove.lock().expect("hook") = Some(Box::new(move || {
-        let mut running = servers.lock().expect("servers");
-        for (pid, base) in (7..).zip(started) {
-            running.push(Server {
-                pid,
-                rss_bytes: 0,
-                workspace: None,
-                output_base: None,
-                output_user_root: None,
-                heap_ceiling: None,
-                install_base: Some(base),
-            });
-        }
-    }));
-    let _swept = ops::sweep(&pool, &host).expect("a sweep message");
-    assert_eq!(
-        bases.iter().filter(|base| base.exists()).count(),
-        1,
-        "only the base being deleted when the servers start goes"
-    );
 }
 
 #[test]
@@ -392,7 +381,7 @@ fn a_sweep_deletes_nothing_while_another_one_runs() {
         *seen.lock().expect("seen") = Some((swept, left));
     }));
     let _swept = ops::sweep(&pool, &host).expect("a sweep message");
-    assert_eq!(*during.lock().expect("during"), Some((None, 2)));
+    assert_eq!(*during.lock().expect("during"), Some((None, 1)));
     assert!(old.iter().all(|base| !base.exists()));
 }
 

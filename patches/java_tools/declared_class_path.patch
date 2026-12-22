@@ -1,4 +1,5 @@
 Upstream: held (bazelbuild/bazel)
+Why: Makes javac use only the jars Bazel passes. Before, javac also looked for the files that a jar's `Class-Path` manifest attribute names, and a Java library that depends on `scala-compiler.jar` got a `bad path element` warning, or an error with `-Werror`, for each missing one.
 JavaBuilder sets the javac option expandJarClassPaths=false so that javac ignores the Class-Path
 attribute of a jar's manifest, but no JDK reads that option. javac looks for the named files next to
 the jar and JavaBuilder's own -Xlint:path reports each one that is missing as a "bad path element",

@@ -460,7 +460,7 @@ mod tests {
         write_panic_hint(&mut err);
         let text = String::from_utf8(err).unwrap();
         assert!(text.contains("issues/new?template=bug_report.md"));
-        assert!(text.contains("dx version"));
+        assert!(text.contains("dx --version"));
     }
 
     #[test]

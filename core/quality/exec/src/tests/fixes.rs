@@ -63,7 +63,7 @@ fn a_fixer_whose_jvm_did_not_start_fails_the_stage() {
 #[test]
 fn a_fixer_that_crashed_fails_the_stage_and_one_that_refused_keeps_the_file() {
     let mut cases = vec![
-        ("crash", &[][..], Report::None, false),
+        ("crash", &[0, 1][..], Report::None, false),
         ("crash", &[0, 1], Report::Files, false),
         ("crash", &[0, 1], Report::Json, true),
         ("crash", &[0, 2], Report::None, true),
@@ -71,16 +71,19 @@ fn a_fixer_that_crashed_fails_the_stage_and_one_that_refused_keeps_the_file() {
         ("error", &[0, 70], Report::Files, true),
         ("error", &[0, 1], Report::None, true),
         ("panic", &[0, 2], Report::None, true),
-        ("fatal", &[], Report::None, true),
+        ("fatal", &[0, 2], Report::None, true),
+        ("bogus", &[0, 1, 2], Report::None, true),
+        ("bogus", &[0, 64], Report::None, false),
     ];
     if cfg!(unix) {
-        cases.push(("abort", &[], Report::None, true));
+        cases.push(("abort", &[0], Report::None, true));
     }
     for (index, (mode, codes, report, crashed)) in cases.into_iter().enumerate() {
         let root = temp(&format!("fixer_crash_{index}"));
         let mut failing = fix(mode, 24_000);
         failing.results = Results {
             codes: codes.to_vec(),
+            phrases: Vec::new(),
             report,
         };
         let mut only = stage(&["a.toml"], Some(failing));

@@ -1,4 +1,5 @@
 Upstream: hermeticbuild/rules_rust#164, bazelbuild/rules_rust#4608
+Why: Every rustc action passes its link output by path and gets a private `--out-dir`, `_rustc/<output name>` next to the output, for the temporaries rustc names after the crate. Two crates with the same `crate_name` in one package, such as `:wasm_hello_bin` and the binary of `:wasm_hello_web` in `rust/tests/fixtures/wasm_bindgen`, no longer delete each other's `*.rcgu.o` files when actions run unsandboxed, as they do on Windows
 diff --git a/rust/private/rustc.bzl b/rust/private/rustc.bzl
 index 204cca8..18f2dcb 100644
 --- a/rust/private/rustc.bzl

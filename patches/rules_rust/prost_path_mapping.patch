@@ -1,4 +1,5 @@
 Upstream: held (hermeticbuild/rules_rust)
+Why: `ProstGenProto` names its output root, package info and the package info of each dependency as files in its arguments, instead of a `bin_dir` string and a written list of paths, and has `supports-path-mapping`, so a Prost crate that both a target and an exec tool reach is generated once under `--experimental_output_paths=strip` instead of once per configuration. The path-mapped action runs sandboxed, where Windows finds rustc's DLLs only on `PATH`, because rules_rs keeps them in the rustc repository and not beside `rustfmt.exe`; so the wrapper puts the directory of each DLL in the rustfmt toolchain's `rustc_lib` first on rustfmt's `PATH` (upstream: held, hermeticbuild/rules_rust; drop when a rules_rs release has it)
 
 --- a/extensions/prost/private/prost.bzl
 +++ b/extensions/prost/private/prost.bzl

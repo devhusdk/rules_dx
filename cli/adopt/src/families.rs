@@ -446,7 +446,6 @@ fn selected_tools(selection: &dx_config::Selection) -> BTreeSet<String> {
                 .iter()
                 .chain(&family.format)
                 .chain(&family.typecheck)
-                .chain(&family.audit)
         })
         .cloned()
         .collect()

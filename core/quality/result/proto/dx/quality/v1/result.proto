@@ -16,6 +16,7 @@ enum Severity {
 
 // Pipeline capability that produced the result. Zero is invalid.
 enum Capability {
+  reserved 4;
   // No capability recorded; invalid.
   CAPABILITY_UNSPECIFIED = 0;
   // Lint analysis.
@@ -24,8 +25,6 @@ enum Capability {
   CAPABILITY_TYPECHECK = 2;
   // Formatting.
   CAPABILITY_FORMAT = 3;
-  // Dependency and security audit.
-  CAPABILITY_AUDIT = 4;
   // Unused dependency detection.
   CAPABILITY_UNUSED = 5;
 }

@@ -487,7 +487,12 @@ def support_unit_tests(name):
             expect_equal(
                 "unknown capability is rejected",
                 support_record_error({"artifact": "missing", "capability": "audit", "classes": ["text"], "context": "owned", "execution": "direct", "family": "text", "fix": "supported", "platforms": ["linux_x86_64"], "state": "known", "tool": "keep_sorted", "transport": "single"}),
-                "support: tool 'keep_sorted' has no 'audit' capability",
+                "support: unknown capability 'audit' for tool 'keep_sorted'",
+            ),
+            expect_equal(
+                "capability the tool lacks is rejected",
+                support_record_error({"artifact": "missing", "capability": "typecheck", "classes": ["text"], "context": "owned", "execution": "direct", "family": "text", "fix": "supported", "platforms": ["linux_x86_64"], "state": "known", "tool": "keep_sorted", "transport": "single"}),
+                "support: tool 'keep_sorted' has no 'typecheck' capability",
             ),
             expect_equal(
                 "unclassified class is rejected",

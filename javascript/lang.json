@@ -59,7 +59,6 @@
       "jsx"
     ],
     "defaults": {
-      "audit": [],
       "format": [
         "biome"
       ],

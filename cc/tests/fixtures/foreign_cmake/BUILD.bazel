@@ -27,7 +27,6 @@ exports_files(
 )
 
 _THIRD_PARTY = [
-    "no-audit",
     "no-coverage",
     "no-format",
     "no-lint",

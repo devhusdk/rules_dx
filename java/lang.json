@@ -55,7 +55,6 @@
   "quality": {
     "bzl": "java/private/quality:jvm.bzl",
     "defaults": {
-      "audit": [],
       "format": [
         "google_java_format"
       ],

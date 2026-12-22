@@ -27,7 +27,6 @@
     "bzl": "cc/private/quality:cc.bzl",
     "family": "qml",
     "defaults": {
-      "audit": [],
       "format": [],
       "lint": [
         "qmllint",

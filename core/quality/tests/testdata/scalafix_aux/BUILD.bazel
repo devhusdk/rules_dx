@@ -16,10 +16,7 @@ exports_files(
 
 quality_family(
     name = "scala_family",
-    disabled = [
-        "audit",
-        "format",
-    ],
+    disabled = ["format"],
     family_id = "scala",
     lint = ["scalafix"],
     typecheck = ["scalac"],

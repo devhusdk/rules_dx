@@ -1234,10 +1234,7 @@ tool_override_subject(
 
 quality_family(
     name = "qml_family",
-    disabled = [
-        "audit",
-        "typecheck",
-    ],
+    disabled = ["typecheck"],
     family_id = "qml",
     format = ["qmlformat"],
     lint = ["qmllint"],
@@ -1245,7 +1242,6 @@ quality_family(
 
 quality_family(
     name = "tool_override_erlang_family",
-    disabled = ["audit"],
     family_id = "erlang",
     format = ["erlfmt"],
     lint = ["elvis"],
@@ -1257,7 +1253,6 @@ quality_family(
 
 quality_family(
     name = "tool_override_elixir_family",
-    disabled = ["audit"],
     family_id = "elixir",
     format = ["mix_format"],
     lint = ["credo"],
@@ -1269,10 +1264,7 @@ quality_family(
 
 quality_family(
     name = "tool_override_perl_family",
-    disabled = [
-        "audit",
-        "typecheck",
-    ],
+    disabled = ["typecheck"],
     family_id = "perl",
     format = ["perltidy"],
     lint = ["perlcritic"],
@@ -1280,7 +1272,6 @@ quality_family(
 
 quality_family(
     name = "tool_override_swift_family",
-    disabled = ["audit"],
     family_id = "swift",
     format = ["swift_format"],
     lint = ["swift_lint"],
@@ -1289,7 +1280,6 @@ quality_family(
 
 quality_family(
     name = "tool_override_zig_family",
-    disabled = ["audit"],
     family_id = "zig",
     format = ["zig_fmt"],
     lint = ["zig_ast_check"],
@@ -1298,7 +1288,6 @@ quality_family(
 
 quality_family(
     name = "tool_override_julia_family",
-    disabled = ["audit"],
     family_id = "julia",
     format = ["julia_format"],
     lint = ["julialint"],
@@ -1307,7 +1296,6 @@ quality_family(
 
 quality_family(
     name = "tool_override_php_family",
-    disabled = ["audit"],
     family_id = "php",
     format = ["prettier"],
     lint = ["phpcs"],
@@ -1316,10 +1304,7 @@ quality_family(
 
 quality_family(
     name = "tool_override_powershell_family",
-    disabled = [
-        "audit",
-        "typecheck",
-    ],
+    disabled = ["typecheck"],
     family_id = "powershell",
     format = ["psscriptanalyzer"],
     lint = ["psscriptanalyzer"],
@@ -1327,7 +1312,6 @@ quality_family(
 
 quality_family(
     name = "tool_override_dart_family",
-    disabled = ["audit"],
     family_id = "dart",
     format = ["dart"],
     lint = ["dart"],
@@ -1336,7 +1320,6 @@ quality_family(
 
 quality_family(
     name = "tool_override_lua_family",
-    disabled = ["audit"],
     family_id = "lua",
     format = ["stylua"],
     lint = ["selene"],
@@ -1345,7 +1328,6 @@ quality_family(
 
 quality_family(
     name = "tool_override_ruby_family",
-    disabled = ["audit"],
     family_id = "ruby",
     format = ["rubocop"],
     lint = ["rubocop"],

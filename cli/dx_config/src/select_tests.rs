@@ -21,7 +21,6 @@ fn curated_tools_are_known_tools() {
             .iter()
             .chain(family.format)
             .chain(family.typecheck)
-            .chain(family.audit)
         {
             assert!(TOOLS.contains(tool), "{} uses unknown {tool}", family.id);
         }

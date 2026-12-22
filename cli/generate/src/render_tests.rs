@@ -616,7 +616,6 @@ fn the_policy_target_lists_the_selected_tools_of_each_family() {
             })
             .map(|(id, family)| {
                 let all = [
-                    ("audit", &family.audit),
                     ("format", &family.format),
                     ("lint", &family.lint),
                     ("typecheck", &family.typecheck),
@@ -833,7 +832,6 @@ fn a_flagged_tool_is_off_exactly_when_no_detected_family_runs_it() {
                     .iter()
                     .chain(&family.format)
                     .chain(&family.typecheck)
-                    .chain(&family.audit)
                     .map(String::as_str)
             })
             .collect();

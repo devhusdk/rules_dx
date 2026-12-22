@@ -52,7 +52,6 @@
   "quality": {
     "bzl": "julia/private/quality:julia.bzl",
     "defaults": {
-      "audit": [],
       "format": [],
       "lint": [
         "julialint",

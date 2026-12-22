@@ -122,7 +122,10 @@ policy_subject(
 
 dx_generated_policy(
     name = "fixture_merged_generated_policy",
-    families = {"python": {"lint": ["ruff"]}},
+    families = {"python": {
+        "disabled": ["format"],
+        "lint": ["ruff"],
+    }},
 )
 
 policy_subject(

@@ -203,6 +203,11 @@ impl ModuleFile {
             .copied()
             .filter(|repo| !imported.iter().any(|entry| entry.0 == *repo))
             .collect();
+        if let Some(repo) = missing.iter().find(|repo| self.defines_repo(repo)) {
+            return Err(ModuleError::NoInsertPoint {
+                reason: format!("{repo} already names another repository"),
+            });
+        }
         let eol = line_ending(&self.source);
         let mut text = String::new();
         if !self.source.is_empty() && !self.source.ends_with('\n') {

@@ -183,6 +183,7 @@ rust_test(
         "src/lock_hubs/tests/lookups.rs",
         "src/lock_hubs/tests/mod.rs",
         "src/lock_hubs/tests/pnpm_tooling.rs",
+        "src/lock_hubs/tests/repo_names.rs",
         "src/lock_hubs/tests/resolver_sets.rs",
         "src/lock_hubs/tests/unlocked_manifests.rs",
         "src/lock_hubs/unlocked.rs",

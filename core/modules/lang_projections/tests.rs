@@ -593,6 +593,7 @@ pub(super) fn sample_platforms() -> Value {
         "os": {"linux": ["@platforms//os:linux"], "web": ["@platforms//os:none", "@platforms//cpu:wasm32"]},
         "cpu": {"arm64": "@platforms//cpu:aarch64", "wasm32": "@platforms//cpu:wasm32"},
         "glibc": "2.17",
+        "min_os": {"linux": "5.4"},
         "platforms": {
             "linux_arm64": {"os": "linux", "cpu": "arm64", "owner": "core", "host": true, "supported": true, "rust": "aarch64-unknown-linux-gnu", "c": "aarch64-unknown-linux-gnu", "names": {"gnu": "gnu", "triple": "arm64-gnu"}},
             "web_wasm32": {"os": "web", "cpu": "wasm32", "owner": "core", "host": false, "supported": false, "rust": "wasm32-unknown-unknown", "c": "wasm32-unknown-unknown", "names": {"gnu": "mac", "triple": "aarch64-mac"}}
@@ -633,6 +634,7 @@ fn platforms_bzl_resolves_constraints_once_and_lists_hosts() {
              CPU_CONSTRAINTS = json.decode(...)\n\n\
              EMULATED_BY = json.decode(...)\n\n\
              GLIBC_FLOOR = \"2.17\"\n\n\
+             MIN_OS_FLOOR = json.decode(...)\n\n\
              HOST_PLATFORMS = [\"linux_arm64\"]\n\n\
              SUPPORTED_PLATFORMS = [\"linux_arm64\"]\n"
         )
@@ -659,6 +661,10 @@ fn platforms_bzl_resolves_constraints_once_and_lists_hosts() {
                 sample_platforms()["cpu"].clone()
             ),
             ("EMULATED_BY".to_owned(), serde_json::json!({})),
+            (
+                "MIN_OS_FLOOR".to_owned(),
+                sample_platforms()["min_os"].clone()
+            ),
             (
                 "OS_CONSTRAINTS".to_owned(),
                 sample_platforms()["os"].clone()
@@ -772,6 +778,28 @@ fn platform_table_rejects_unknown_cpus_and_guest_support() {
     guest_table["platforms"]["web_wasm32"]["supported"] = serde_json::json!(true);
     let guest_error = platform_table(&guest_table).err().unwrap();
     assert_eq!(guest_error, "web_wasm32 is supported but not a host");
+}
+
+#[test]
+fn a_minimum_os_is_a_version_of_a_listed_os() {
+    for (floors, error) in [
+        (
+            serde_json::json!({"haiku": "1"}),
+            "platforms.json min_os haiku is not in the os table",
+        ),
+        (
+            serde_json::json!({"linux": 5}),
+            "platforms.json min_os linux is not a string",
+        ),
+        (
+            serde_json::json!("5.4"),
+            "platforms.json min_os is not an object",
+        ),
+    ] {
+        let mut table = sample_platforms();
+        table["min_os"] = floors;
+        assert_eq!(platform_table(&table).err().unwrap(), error);
+    }
 }
 
 #[test]

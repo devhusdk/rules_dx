@@ -136,6 +136,7 @@ rust_test(
         "src/tests/add.rs",
         "src/tests/bazel_versions.rs",
         "src/tests/external.rs",
+        "src/tests/gone.rs",
         "src/tests/mod.rs",
         "src/tests/open.rs",
         "src/tests/prune.rs",

@@ -563,6 +563,24 @@ LANGS = json.decode("""{
       "cc_doc_shard"
     ],
     "family": "core",
+    "limits": {
+      "cc_gcc": {
+        "platforms": [
+          "linux_arm64",
+          "linux_x86_64"
+        ],
+        "reason": "the pinned GCC runs on and builds for Linux x86_64 and Linux arm64 only",
+        "title": "GCC"
+      },
+      "cc_msvc": {
+        "platforms": [
+          "windows_arm64",
+          "windows_x86_64"
+        ],
+        "reason": "Microsoft cl.exe runs on and builds for Windows x86_64 and Windows arm64 only",
+        "title": "MSVC"
+      }
+    },
     "lockfiles": [],
     "manifests": [],
     "name": "cc",
@@ -827,6 +845,16 @@ LANGS = json.decode("""{
       "cuda_doc_shard"
     ],
     "family": "core",
+    "limits": {
+      "cuda_windows": {
+        "platforms": [
+          "windows_arm64",
+          "windows_x86_64"
+        ],
+        "reason": "nvcc compiles CUDA for Windows with Microsoft cl.exe, which runs on Windows only",
+        "title": "CUDA for Windows"
+      }
+    },
     "lockfiles": [],
     "manifests": [],
     "name": "cuda",
@@ -1177,6 +1205,17 @@ LANGS = json.decode("""{
     ],
     "entry_points": [],
     "family": "core",
+    "limits": {
+      "dotnet_fuzz": {
+        "platforms": [
+          "linux_arm64",
+          "linux_x86_64",
+          "macos_arm64"
+        ],
+        "reason": "rules_dx builds the libfuzzer-dotnet driver for Linux and macOS only",
+        "title": ".NET fuzzing"
+      }
+    },
     "lockfiles": [
       "paket.lock"
     ],
@@ -3629,6 +3668,25 @@ LANGS = json.decode("""{
       "rust_docs_site"
     ],
     "family": "core",
+    "limits": {
+      "rust_browser_test": {
+        "platforms": [
+          "linux_x86_64"
+        ],
+        "reason": "rules_dx runs browser tests in Firefox on Linux x86_64 only",
+        "title": "rust_wasm_bindgen_test"
+      },
+      "rust_fuzz": {
+        "platforms": [
+          "linux_arm64",
+          "linux_x86_64",
+          "macos_arm64",
+          "windows_x86_64"
+        ],
+        "reason": "rules_dx links the Microsoft AddressSanitizer runtime for Windows x86_64 only",
+        "title": "rust_fuzz_test"
+      }
+    },
     "lockfiles": [
       "Cargo.lock"
     ],
@@ -3686,7 +3744,6 @@ LANGS = json.decode("""{
         "build --@rules_dx//config:clippy_output_diagnostics=true",
         "build --@rules_dx//config:rustc_output_diagnostics=true",
         "build:windows --@rules_dx//config:toolchain_linker_preference=rust",
-        "build --@rules_dx//config:pipelined_compilation=true",
         "build --@rules_dx//config:transitive_srcs_in_inputs=true",
         "build --@rules_dx//config:extra_rustc_flags=--deny=warnings",
         "build --@rules_dx//config:extra_exec_rustc_flags=--deny=warnings",
@@ -4030,6 +4087,12 @@ LANGS = json.decode("""{
       "terraform_provider"
     ],
     "family": "core",
+    "limits": {
+      "terraform_provider": {
+        "reason": "the Terraform lock file has no archive of the provider for this platform",
+        "title": "This Terraform provider"
+      }
+    },
     "lockfiles": [
       "terraform.lock.json",
       ".terraform.lock.hcl"
@@ -4186,6 +4249,17 @@ LANGS = json.decode("""{
       "typescript_doc_shard"
     ],
     "family": "core",
+    "limits": {
+      "typescript_playwright": {
+        "platforms": [
+          "linux_arm64",
+          "linux_x86_64",
+          "macos_arm64"
+        ],
+        "reason": "rules_dx has no Chromium pin for this platform",
+        "title": "typescript_playwright_test"
+      }
+    },
     "lockfiles": [
       "pnpm-lock.yaml"
     ],
@@ -4462,6 +4536,16 @@ LANGS = json.decode("""{
               }
             }
           }
+        },
+        {
+          "name": "wasm",
+          "platforms": [
+            "wasip1_wasm32",
+            "web_wasm32"
+          ],
+          "side": "target",
+          "target": "@rules_dx//zig/private/wasm:{platform}",
+          "type": "@rules_dx//zig:target_toolchain_type"
         }
       ],
       "platforms": [

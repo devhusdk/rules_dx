@@ -58,7 +58,8 @@ const GPLINT_PREFIX: &[&str] = &["-f", "json", "-i", "dx-gplint-no-ignore"];
 
 const STYLELINT_PREFIX: &[&str] = &["--formatter", "json"];
 
-pub(super) const RUBOCOP_ARGS: &[&str] = &["--format", "json", "--cache", "false"];
+pub(super) const RUBOCOP_ARGS: &[&str] =
+    &["--format", "json", "--cache", "false", "--except", "Layout"];
 
 const RUBOCOP_FORMAT_CHECK_ARGS: &[&str] = &[
     "--format",
@@ -72,9 +73,15 @@ const RUBOCOP_FORMAT_CHECK_ARGS: &[&str] = &[
 
 const RUBOCOP_FORMAT_FIX_ARGS: &[&str] = &["--fix-layout", "--cache", "false"];
 
-const RUBOCOP_SAFE_FIX_ARGS: &[&str] = &["--autocorrect", "--cache", "false"];
+const RUBOCOP_SAFE_FIX_ARGS: &[&str] = &["--autocorrect", "--cache", "false", "--except", "Layout"];
 
-const RUBOCOP_UNSAFE_FIX_ARGS: &[&str] = &["--autocorrect-all", "--cache", "false"];
+const RUBOCOP_UNSAFE_FIX_ARGS: &[&str] = &[
+    "--autocorrect-all",
+    "--cache",
+    "false",
+    "--except",
+    "Layout",
+];
 
 pub const REDOCLY_MAX_PROBLEMS: &str = "1000000";
 

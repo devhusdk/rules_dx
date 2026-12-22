@@ -90,6 +90,7 @@
       "sources/tree_sitter_pkl",
       "sources/write_good",
       "tools/actionlint",
+      "tools/ast_grep",
       "tools/bicep",
       "tools/biome",
       "tools/buf",

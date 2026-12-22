@@ -2,6 +2,7 @@ use super::init_files;
 use super::init_files::Drift;
 use super::{AdoptEnv, Invocation, execute_adoption};
 use dx_error::DxError;
+use dx_plan::resolve::{QueryResult, QueryRunner};
 use dx_process::{ChildStatus, Runner};
 use std::cell::RefCell;
 use std::collections::VecDeque;
@@ -21,6 +22,12 @@ impl Runner for NoRunner {
 
     fn run(&self, _argv: &[String], _cwd: &Path, _env: &[(&str, &str)]) -> io::Result<ChildStatus> {
         Ok(ChildStatus::exited(0))
+    }
+}
+
+impl QueryRunner for NoRunner {
+    fn run_query(&self, _argv: &[String], _cwd: &Path) -> io::Result<QueryResult> {
+        Err(io::Error::from(ErrorKind::NotFound))
     }
 }
 
@@ -109,7 +116,8 @@ pub(crate) fn env<'a>(
     AdoptEnv {
         workspace: root,
         runner: &NoRunner,
-        refresh_ide: &|| None,
+        query_runner: &NoRunner,
+        refresh_ide: &|_bazel: &str| None,
         registry: &no_registry,
         out,
         err,

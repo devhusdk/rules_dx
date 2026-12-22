@@ -404,6 +404,7 @@ single_version_override(
         "//patches/gazelle:sdk_path_host_cache_only.patch",
         "//patches/gazelle:package_metadata_license.patch",
         "//patches/gazelle:no_exec_go_tools.patch",
+        "//patches/gazelle:read_by_label.patch",
     ],
     version = "0.54.0",
 )
@@ -761,16 +762,18 @@ use_repo(
 
 nuget = use_extension("//csharp:extensions.bzl", "nuget")
 nuget.lock(
-    name = "nuget",
+    name = "dx_nuget",
     lock = "//dotnet/private/deps:nuget.lock.json",
 )
 use_repo(
     nuget,
-    "nuget",
-    "nuget.docs_csharp",
-    "nuget.docs_fsharp",
-    "nuget.fsharplint",
-    "nuget.referencetrimmer",
+    **{
+        "nuget": "dx_nuget",
+        "nuget.docs_csharp": "dx_nuget.docs_csharp",
+        "nuget.docs_fsharp": "dx_nuget.docs_fsharp",
+        "nuget.fsharplint": "dx_nuget.fsharplint",
+        "nuget.referencetrimmer": "dx_nuget.referencetrimmer",
+    }
 )
 
 paket = use_extension("//dotnet/private/deps:extension.bzl", "paket")
@@ -1919,11 +1922,17 @@ dx_pins.archive(
 )
 dx_pins.archive(
     name = "cosign_linux_arm64",
+    build = "//deploy/private/release/cosign:cosign.BUILD.bazel",
+    inner = ["data.tar.gz"],
     pins = "//deploy/private/release:pins.json",
+    required = ["usr/bin/cosign-linux-arm64"],
 )
 dx_pins.archive(
     name = "cosign_linux_x86_64",
+    build = "//deploy/private/release/cosign:cosign.BUILD.bazel",
+    inner = ["data.tar.gz"],
     pins = "//deploy/private/release:pins.json",
+    required = ["usr/bin/cosign-linux-amd64"],
 )
 dx_pins.archive(
     name = "cosign_macos_arm64",
@@ -2195,11 +2204,14 @@ use_repo(
 
 ruby = use_extension("//ruby:extensions.bzl", "ruby")
 ruby.toolchain(name = "ruby")
-ruby.lock(
+use_repo(ruby, "dx_ruby_toolchains", "ruby")
+
+ruby_dev = use_extension("//ruby:extensions.bzl", "ruby", dev_dependency = True)
+ruby_dev.lock(
     name = "gems",
     lock = "//ruby/private/deps:ruby.lock.json",
 )
-use_repo(ruby, "dx_ruby_toolchains", "gems", "ruby")
+use_repo(ruby_dev, "gems")
 
 # floor: equals tested
 bazel_dep(name = "rules_swift", version = "4.5.0")
@@ -2318,6 +2330,7 @@ single_version_override(
         "//patches/rules_flutter:registered_toolchains_lazy.patch",
         "//patches/rules_flutter:fetch_spokes_in_parallel.patch",
         "//patches/rules_flutter:fetch_library_dependencies_in_parallel.patch",
+        "//patches/rules_flutter:web_sdk_without_dart_bin.patch",
     ],
     version = "0.4.1",
 )
@@ -2782,6 +2795,7 @@ use_repo(cabal_dev, "haskell_app_hackage", "haskell_bench_hackage", "haskell_exe
 d = use_extension("//d:extensions.bzl", "d")
 use_repo(
     d,
+    "dx_d_toolchains",
     "dx_d_toolchains__linux_arm64",
     "dx_d_toolchains__linux_arm64_to_linux_x86_64",
     "dx_d_toolchains__linux_x86_64",
@@ -3762,10 +3776,10 @@ use_repo(
 
 powershell = use_extension("//powershell:extensions.bzl", "powershell")
 powershell.lock(
-    name = "psgallery",
+    name = "dx_psgallery",
     lock = "//powershell/private/deps:powershell.lock.json",
 )
-use_repo(powershell, "psgallery")
+use_repo(powershell, "dx_psgallery")
 
 dx_tools = use_extension("//core/quality/artifacts:extension.bzl", "dx_tools")
 dx_tools.platform(

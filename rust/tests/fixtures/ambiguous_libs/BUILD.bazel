@@ -11,6 +11,7 @@ package(
     cc_library(
         name = copy + "/native",
         srcs = [copy + ".c"],
+        hdrs = [copy + ".h"],
         features = ["treat_warnings_as_errors"],
     )
     for copy in ("first", "second")

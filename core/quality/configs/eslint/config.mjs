@@ -1,12 +1,17 @@
-import react from "@eslint-react/eslint-plugin";
+import { createRequire } from "node:module";
+import { fileURLToPath } from "node:url";
 import astro from "eslint-plugin-astro";
-import * as mdx from "eslint-plugin-mdx";
-import reactHooks from "eslint-plugin-react-hooks";
 import svelte from "eslint-plugin-svelte";
 import vue from "eslint-plugin-vue";
 import { defineConfig } from "eslint/config";
 import globals from "globals";
 import tseslint from "typescript-eslint";
+
+const require = createRequire(import.meta.url);
+const loadOnFirstUse = (name) =>
+	require(fileURLToPath(import.meta.resolve(name)));
+
+const mdxPreset = () => loadOnFirstUse("eslint-plugin-mdx").flat;
 
 const typed = process.env.DX_ESLINT_TYPED === "1";
 const typescriptFiles = ["**/*.ts", "**/*.tsx", "**/*.mts", "**/*.cts"];
@@ -411,14 +416,22 @@ const mdxFiles = ["**/*.mdx"];
 
 const mdxRules = [
 	{
-		...mdx.flat,
 		files: mdxFiles,
-		languageOptions: {
-			...mdx.flat.languageOptions,
-			parserOptions: {
-				...mdx.flat.languageOptions.parserOptions,
-				ignoreRemarkConfig: true,
-			},
+		get plugins() {
+			return mdxPreset().plugins;
+		},
+		get processor() {
+			return mdxPreset().processor;
+		},
+		get languageOptions() {
+			const { languageOptions } = mdxPreset();
+			return {
+				...languageOptions,
+				parserOptions: {
+					...languageOptions.parserOptions,
+					ignoreRemarkConfig: true,
+				},
+			};
 		},
 		rules: { "no-unused-expressions": "error" },
 	},
@@ -436,7 +449,10 @@ const reactFiles = ["**/*.jsx", "**/*.tsx"];
 const reactRules = [
 	{
 		files: reactFiles,
-		plugins: { "@eslint-react": react },
+		get plugins() {
+			const { default: react } = loadOnFirstUse("@eslint-react/eslint-plugin");
+			return { "@eslint-react": react };
+		},
 		languageOptions: { parserOptions: { ecmaFeatures: { jsx: true } } },
 		rules: {
 			"@eslint-react/dom-no-dangerously-set-innerhtml": "error",
@@ -495,7 +511,9 @@ const reactRules = [
 	},
 	{
 		files: reactFiles,
-		plugins: { "react-hooks": reactHooks },
+		get plugins() {
+			return { "react-hooks": loadOnFirstUse("eslint-plugin-react-hooks") };
+		},
 		rules: {
 			"react-hooks/config": "error",
 			"react-hooks/error-boundaries": "error",

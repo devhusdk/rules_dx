@@ -1,7 +1,8 @@
-pub(crate) mod agents;
-pub(crate) mod claude_md;
-mod completion;
+extern crate alloc;
 
+mod agents;
+mod claude_md;
+mod completion;
 mod config;
 mod copilot_md;
 mod explain;
@@ -13,10 +14,10 @@ mod status_unsupported;
 #[cfg(test)]
 mod test_support;
 mod upgrade;
-pub(crate) mod watch;
 mod wiring;
+
 use dx_error::DxError;
-use dx_plan::resolve::QueryRunner;
+use dx_update::discover::Fetch;
 use std::path::Path;
 
 use std::io::Write;
@@ -29,7 +30,8 @@ pub(crate) use dx_exec_core::common::{operational, pre_exec};
 pub struct AdoptEnv<'input> {
     pub err: &'input mut dyn Write,
     pub out: &'input mut dyn Write,
-    pub query_runner: Option<&'input dyn QueryRunner>,
+    pub refresh_ide: &'input dyn Fn() -> Option<DxError>,
+    pub registry: &'input dyn Fetch,
     pub runner: &'input dyn dx_process::Runner,
     pub workspace: &'input Path,
 }
@@ -42,7 +44,9 @@ impl std::fmt::Debug for AdoptEnv<'_> {
     }
 }
 
-pub(crate) fn from_adopt(prefix: &str, error: &dx_adopt::AdoptError) -> DxError {
+#[inline]
+#[must_use]
+pub fn from_adopt(prefix: &str, error: &dx_adopt::AdoptError) -> DxError {
     use dx_adopt::AdoptError as AdoptFailure;
     let message = match *error {
         AdoptFailure::NotADirectory { ref path } => format!("{prefix}{path} is not a directory"),
@@ -66,7 +70,9 @@ pub(crate) fn from_adopt(prefix: &str, error: &dx_adopt::AdoptError) -> DxError 
     }
 }
 
-const fn summaries_suppressed(invocation: &Invocation) -> bool {
+#[inline]
+#[must_use]
+pub const fn summaries_suppressed(invocation: &Invocation) -> bool {
     invocation.quiet || matches!(invocation.output, OutputMode::Text { quiet: true })
 }
 
@@ -74,17 +80,24 @@ const fn summaries_suppressed(invocation: &Invocation) -> bool {
 #[inline]
 pub fn execute_adoption(invocation: &Invocation, env: AdoptEnv<'_>) -> i32 {
     let AdoptEnv {
-        workspace,
-        runner,
-        query_runner,
-        out,
         err,
+        out,
+        refresh_ide,
+        registry,
+        runner,
+        workspace,
     } = env;
     match invocation.command {
         Command::Init => init::execute_init(invocation, workspace, out, err),
-        Command::Upgrade => {
-            upgrade::execute_upgrade(invocation, workspace, runner, query_runner, out, err)
-        }
+        Command::Upgrade => upgrade::execute_upgrade(
+            invocation,
+            workspace,
+            runner,
+            registry,
+            refresh_ide,
+            out,
+            err,
+        ),
         Command::Status => status::execute_status(invocation, workspace, out, err),
         Command::Config => config::execute_config(invocation, workspace, out, err),
         Command::Completion => completion::execute_completion(invocation, out, err),
@@ -117,7 +130,7 @@ pub fn execute_adoption(invocation: &Invocation, env: AdoptEnv<'_>) -> i32 {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::adopt::test_support::{Truncated, env, invocation, run};
+    use crate::test_support::{Truncated, env, invocation, run};
     use dx_adopt::MODULE_VERSION;
     use std::fs;
 

@@ -11,7 +11,6 @@ use core::time::Duration;
 use dx_cli::after_first_line::AfterFirstLine;
 use dx_cli::exec;
 use dx_cli::exec::AUDIT_TODAY_ENV;
-use dx_cli::exec::preset_sync;
 use dx_cli::portable_git;
 use dx_cli::shim_flags;
 use dx_cli::state_loss_output::StateLossOutput;
@@ -677,7 +676,7 @@ fn run() -> i32 {
         write_stderr(&mut err, format_args!("{warning}\n"));
     }
     let tree = exec::source_tree(&invocation, &workspace);
-    preset_sync::sync_preset(&invocation, &tree, &mut err);
+    dx_exec_preset::sync_preset(&invocation, &tree, &mut err);
     plan::set_rust_settings(&workspace);
     if let Some(notice) = first_run::first_run_notice(&invocation, &workspace, &env_get) {
         write_stderr(&mut err, format_args!("{notice}\n"));

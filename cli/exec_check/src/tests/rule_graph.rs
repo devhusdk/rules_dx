@@ -1,10 +1,10 @@
 use super::support::SHARED_BUILD_LAUNCHES;
 use super::support::fix_apply_with_staged_verify;
 use super::support::launched_phases;
-use crate::exec::test_support::Harness;
-use crate::exec::test_support::graph_rule;
-use crate::exec::test_support::intended_witness;
-use crate::exec::test_support::plan_summaries;
+use crate::test_support::Harness;
+use dx_cli_testing::graph_rule;
+use dx_cli_testing::intended_witness;
+use dx_cli_testing::plan_summaries;
 use dx_plan::resolve::rule_graph::QUERY_FLAGS;
 use std::path::PathBuf;
 

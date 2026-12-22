@@ -205,6 +205,45 @@ pub(crate) fn fake_env(vars: &[(&str, Option<&str>)]) -> Env {
         .collect()
 }
 
+#[cfg(unix)]
+pub(crate) fn launch_env(runfiles: &Path, bin: &Path, vars: &[(&str, &str)]) -> Env {
+    let search_path = dx_testing::path_text(Path::new(&dx_testing::path_with_system_tools(bin)));
+    let runfiles_dir = dx_testing::path_text(runfiles);
+    vars.iter()
+        .copied()
+        .chain([
+            ("PATH", search_path.as_str()),
+            ("RUNFILES_DIR", runfiles_dir.as_str()),
+        ])
+        .collect()
+}
+
+#[cfg(unix)]
+pub(crate) fn live_env(runfiles: &Path, bin: &Path, vars: &[(&str, &str)]) -> Env {
+    launch_env(runfiles, bin, &[vars, &[("DX_DEPLOY_LIVE", "1")]].concat())
+}
+
+#[cfg(unix)]
+pub(crate) fn logging_script(path: &Path, body: &str) {
+    dx_testing::executable_script(
+        path,
+        &format!("#!/bin/sh\nprintf '%s\\n' \"$*\" >> \"$0.calls\"\n{body}\n"),
+    );
+}
+
+#[cfg(unix)]
+pub(crate) fn script_calls(path: &Path) -> Vec<String> {
+    let mut log = path.as_os_str().to_owned();
+    log.push(".calls");
+    match fs::read_to_string(&log) {
+        Ok(text) => text.lines().map(str::to_owned).collect(),
+        Err(error) => {
+            assert_eq!(error.kind(), std::io::ErrorKind::NotFound, "{error}");
+            Vec::new()
+        }
+    }
+}
+
 pub(crate) fn runfiles_env(vars: &[(&str, Option<&str>)]) -> Env {
     let process = Env::process();
     let runfiles = ["RUNFILES_DIR", "RUNFILES_MANIFEST_FILE", "TEST_SRCDIR"]

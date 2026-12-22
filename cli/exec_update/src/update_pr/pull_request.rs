@@ -27,10 +27,10 @@ use dx_update::pr::Scope;
 use dx_update::pr::body;
 use dx_update::pr::change;
 use dx_update::pr::changed_sources;
+use dx_update::pr::digest_sources;
 use dx_update::pr::leave_out;
 use dx_update::pr::left_out;
 use dx_update::pr::lock_numstat;
-use dx_update::pr::uncompared;
 use std::path::Path;
 
 pub(super) type Git<'input> = dyn Fn(&[&str]) -> Result<String, DxError> + 'input;
@@ -353,7 +353,7 @@ fn publish_one(
     let mut text = body(&group, &lock_numstat(&numstat, locks));
     let before = |path: &str| git(&["show", &format!("{sha}:{path}")]);
     text.push_str(&changed_sources(&group, root, &before)?);
-    text.push_str(&uncompared(&group, root, rules.fetch)?);
+    text.push_str(&digest_sources(&group, root, rules.fetch)?);
     text.push_str(&left_out(skipped));
     if let Some(ref dir) = rules.export {
         let record = serde_json::json!({

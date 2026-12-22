@@ -1,4 +1,5 @@
 Upstream: none (rules_dx only: locks the python extension per platform)
+Why: The `python` extension is not reproducible, so the lockfile keeps its result. Stays rules_dx only: upstream keeps the extension reproducible
 --- a/python/private/python.bzl
 +++ b/python/private/python.bzl
 @@ -484,7 +484,7 @@

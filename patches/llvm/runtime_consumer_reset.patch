@@ -1,4 +1,5 @@
 Upstream: hermeticbuild/hermetic-llvm#1022
+Why: The wrappers that carry a runtime to the exec configuration of its consumer reset the settings in `//config:runtime_reset.bzl` and the coverage and Go race settings too, so consumers that differ only in those share one copy of each wrapper (upstream: hermeticbuild/hermetic-llvm#1022; drop when an llvm release has it)
 
 diff --git a/tests/runtime_consumer_reset/BUILD.bazel b/tests/runtime_consumer_reset/BUILD.bazel
 new file mode 100644

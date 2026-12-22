@@ -23,9 +23,6 @@ impl PatchDrops {
                 DxError::from_io(format!("cannot delete {}", patch.path), &error)
             })?;
             edit(root, MODULE, |text| patch_fix::drop_patch(text, patch))?;
-            edit(root, patch_fix::README, |text| {
-                Ok(patch_fix::drop_readme_row(text, patch))
-            })?;
         }
         Ok(())
     }

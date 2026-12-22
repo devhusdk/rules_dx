@@ -263,21 +263,16 @@ fn init_plan_event_shape() {
         hint: "h".to_owned(),
         kind: "override_conflict".to_owned(),
         line: 3,
-        strength: "advisory".to_owned(),
         subject: "rules_rust".to_owned(),
     };
     let event = init_plan_event(&finding).expect("event");
     assert_eq!(event["event"], "init_plan");
     assert_eq!(event["schema"], schema());
     assert_eq!(event["line"], 3u64);
-    assert_eq!(event["strength"], "advisory");
     assert_eq!(event["path"], "MODULE.bazel");
     assert_eq!(event.get("file"), None);
     finding.line = 0;
     assert_eq!(init_plan_event(&finding).expect("event").get("line"), None);
-    finding.strength = "bogus".to_owned();
-    let _error17 = init_plan_event(&finding).expect_err("expected an error");
-    finding.strength = "hard".to_owned();
     finding.file = String::new();
     let _error18 = init_plan_event(&finding).expect_err("expected an error");
 }

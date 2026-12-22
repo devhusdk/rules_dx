@@ -1,4 +1,5 @@
 Upstream: hermeticbuild/rules_rust#135, bazelbuild/rules_rust#3993
+Why: The trailing link flag of a native static library is its archive path, not `-l<name>`, so a `lib<name>.so` next to the archive is never linked when Rustc runs unsandboxed, as it does in the nested consumer tests under `--spawn_strategy=local`. Consumers whose Rustc runs sandboxed, the default, never see the `.so`; the Native section of `rust/README.md` covers unsandboxed builds
 diff --git a/rust/private/rustc.bzl b/rust/private/rustc.bzl
 index a7550ee..82bc794 100644
 --- a/rust/private/rustc.bzl

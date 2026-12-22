@@ -1,4 +1,5 @@
 Upstream: hermeticbuild/hermetic-llvm#1065, hermeticbuild/hermetic-llvm#1066
+Why: The `glibc`, `kernel_headers` and `gcc` extensions take a root-module `versions` tag, and only the listed versions get repositories and `select()` branches. rules_dx lists the glibc, Linux UAPI header and libstdc++ versions its platforms use, so a query that follows every branch no longer downloads the other versions (upstream: hermeticbuild/hermetic-llvm#1066; drop when an llvm release has it)
 
 diff --git a/3rd_party/gcc/extension/BUILD.bazel b/3rd_party/gcc/extension/BUILD.bazel
 index d5aed6a..3ef3405 100644

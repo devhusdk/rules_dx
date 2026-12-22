@@ -1,4 +1,5 @@
 Upstream: aspect-build/rules_ts#1014, aspect-build/rules_ts#1015
+Why: `ts_project` turns workers off and `ts_proto_library` writes backslash plugin paths when the execution platform is Windows, not the host, so the host OS never reaches analysis and both rules hash the same on every host
 diff -ruN a/ts/BUILD.bazel b/ts/BUILD.bazel
 --- a/ts/BUILD.bazel
 +++ b/ts/BUILD.bazel

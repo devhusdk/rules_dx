@@ -1,4 +1,5 @@
 Upstream: held (aspect-build/rules_py)
+Why: The `python_interpreters` extension takes the python-build-standalone 20260303 index from a copy of `core/modules/toolchain_indexes.bzl` that the patch adds when the lockfile has none, so a first evaluation does not download `SHA256SUMS` for consumers, who cannot set `configure(sha256sums)`; other releases and build configs still download it. The extension's `bzl_library` lists the index (aspect-build/rules_py#1709 only serves the root module; upstream: held (aspect-build/rules_py))
 diff --git a/py/private/interpreter/BUILD.bazel b/py/private/interpreter/BUILD.bazel
 --- a/py/private/interpreter/BUILD.bazel
 +++ b/py/private/interpreter/BUILD.bazel

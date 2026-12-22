@@ -183,6 +183,8 @@ struct Manifest {
     commands: BTreeMap<String, String>,
     docs: Option<DocsFiles>,
     #[serde(default)]
+    ecosystems: Vec<String>,
+    #[serde(default)]
     name: String,
     #[serde(default)]
     platforms: Vec<String>,
@@ -632,6 +634,32 @@ where
         .collect();
     found.sort();
     found
+}
+
+#[inline]
+#[must_use]
+pub fn source_extensions(language: &str) -> BTreeSet<String> {
+    extensions_sharing_ecosystem(shipped(), language)
+}
+
+fn extensions_sharing_ecosystem(manifests: Vec<Manifest>, language: &str) -> BTreeSet<String> {
+    let ecosystems: BTreeSet<String> = manifests
+        .iter()
+        .filter(|manifest| manifest.name == language)
+        .flat_map(|manifest| manifest.ecosystems.iter().cloned())
+        .collect();
+    manifests
+        .into_iter()
+        .filter(|manifest| {
+            manifest.name == language
+                || manifest
+                    .ecosystems
+                    .iter()
+                    .any(|ecosystem| ecosystems.contains(ecosystem))
+        })
+        .filter_map(|manifest| manifest.quality)
+        .flat_map(|quality| quality.files.file_extensions)
+        .collect()
 }
 
 #[inline]

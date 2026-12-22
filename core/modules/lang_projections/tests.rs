@@ -422,7 +422,7 @@ fn languages_tables_keep_only_languages_with_entries() {
         families,
         serde_json::json!({
             "core": no_core(),
-            "languages": [without(sample()["py"].clone(), &["$schema", "depcheck", "ecosystems", "semver"])],
+            "languages": [without(sample()["py"].clone(), &["$schema", "depcheck", "semver"])],
         })
     );
 }

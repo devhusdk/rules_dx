@@ -16,6 +16,7 @@ use crate::patch_drop::PatchDrops;
 use crate::update_outdated::Builtins;
 use crate::update_outdated::Collected;
 use crate::update_outdated::collect;
+use crate::update_outdated::emit_unknown;
 use crate::update_outdated::registry_fetch;
 use crate::update_outdated::registry_for;
 use crate::update_outdated::split_builtin;
@@ -263,6 +264,9 @@ fn run(
         patches.urgent(candidate) || advisories.fixed(candidate)
     });
     found.merge(advisories.found);
+    if let Err(exit) = emit_unknown(out, &found.unknown, json) {
+        return exit;
+    }
     for skip in &skipped {
         if let Err(exit) = emit_skip(out, json, &skip.candidate, &skip.reason) {
             return exit;

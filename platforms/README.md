@@ -90,6 +90,8 @@ cc_binary(
 
 An OS you leave out keeps its default. The defaults are also the lowest versions rules_dx supports. They are under `min_os` in [platforms.json](platforms.json).
 
+For iOS, the build checks each C, C++, Rust and Swift binary and test after linking. It fails when the program is built for another platform or needs a newer iOS version.
+
 On a library, `min_os` only checks. The build fails when the binary, test or app that uses the library runs on an older version. `bazel build //...` also builds the library alone, for the default version, so tag a library that needs a newer one `manual`. A library that lists its own `platforms` needs no tag: `min_os` sets the version when the library moves to its platform.
 
 ## Package for several platforms

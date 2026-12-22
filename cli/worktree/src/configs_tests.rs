@@ -262,11 +262,10 @@ fn low_disk_reclaim_drops_stale_configs_of_other_slots_only() {
         .expect("low disk");
     assert!(
         reclaimed
-            .warning
             .message
             .contains("removed 1 stale config dir(s) inside a slot"),
         "{}",
-        reclaimed.warning.message
+        reclaimed.message
     );
     assert!(!other.exists());
     assert!(building.exists(), "the slot that builds keeps its configs");

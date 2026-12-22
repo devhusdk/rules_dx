@@ -190,6 +190,7 @@ OVERRIDES = json.decode("""[
       "rules_go/stdlib_unrecorded_ldflags.patch",
       "rules_go/stdlib_without_tools.patch",
       "rules_go/package_metadata.patch",
+      "rules_go/wasm_platforms.patch",
       "rules_go/cc_common_bzl_library.patch"
     ],
     "version": "0.66.0"
@@ -226,7 +227,8 @@ OVERRIDES = json.decode("""[
     "patch_strip": 1,
     "patches": [
       "rules_apple/llvm_coverage_map.patch",
-      "rules_apple/registered_toolchains_lazy.patch"
+      "rules_apple/registered_toolchains_lazy.patch",
+      "rules_apple/python_explicit_init.patch"
     ],
     "version": "5.5.0"
   },

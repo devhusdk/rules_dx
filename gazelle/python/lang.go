@@ -379,7 +379,7 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 		refs := p.refs
 		if p.test {
 			if plain[p.name] && !p.plain {
-				old := existingRule(args.File, testKind, p.name)
+				old := common.ExistingRule(args.File, testKind, p.name)
 				if !p.tests || old == nil || keepsRunner(old) || old.Attr("main") != nil || !slices.Equal(old.AttrStrings("srcs"), p.srcs) {
 					continue
 				}
@@ -391,7 +391,7 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 			}
 		}
 		r := rule.NewRule(kind, p.name)
-		existing := existingRule(args.File, kind, p.name)
+		existing := common.ExistingRule(args.File, kind, p.name)
 		srcs := keptSources(args, existing, owned, p.srcs)
 		refs = dropLocalRefs(refs, srcs[len(p.srcs):], pkgDotted)
 		if expr := existingSrcsExpr(existing); expr != nil {
@@ -425,11 +425,11 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 		if r.Kind() == ruffKind {
 			continue
 		}
-		if hints := withRuffHint(args.Config, existingRule(args.File, r.Kind(), r.Name()), ruff, args.Rel); len(hints) > 0 {
+		if hints := withRuffHint(args.Config, common.ExistingRule(args.File, r.Kind(), r.Name()), ruff, args.Rel); len(hints) > 0 {
 			r.SetAttr("aspect_hints", hints)
 		}
-		if r.Kind() != testKind && common.FixtureTestonly(args.Config, args.Rel) && existingRule(args.File, r.Kind(), r.Name()) == nil {
-			r.SetAttr("testonly", true)
+		if r.Kind() != testKind {
+			common.MarkFixtureTestonly(args, r)
 		}
 	}
 	return mergeStale(args.Dir, args.File, result)
@@ -446,7 +446,7 @@ func keepIgnoredDeps(args language.GenerateArgs, r *rule.Rule, refs []common.Imp
 	}) {
 		return
 	}
-	old := existingRule(args.File, r.Kind(), r.Name())
+	old := common.ExistingRule(args.File, r.Kind(), r.Name())
 	if old == nil || old.Attr("deps") == nil {
 		return
 	}

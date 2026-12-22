@@ -4,7 +4,7 @@ use dx_path::host::Os;
 use dx_plan::args::{Command, Invocation};
 use std::fs;
 
-pub const FIRST_RUN_NOTICE: &str = "dx: first run in this workspace; Bazel will fetch toolchains and dependencies and this can take several minutes";
+const FIRST_RUN_NOTICE: &str = "dx: first run in this workspace; Bazel will fetch toolchains and dependencies and this can take several minutes";
 
 const ROOT_FLAGS: [&str; 2] = ["--output_user_root", "--output_base"];
 
@@ -73,8 +73,7 @@ fn output_root_detectable(os: Os) -> bool {
     os != Os::Windows
 }
 
-#[inline]
-pub fn first_run(
+fn first_run(
     workspace: &Path,
     startup_options: &[String],
     env_get: &dyn Fn(&str) -> Option<String>,
@@ -151,8 +150,8 @@ pub const fn bazel_backed(command: Command) -> bool {
 #[cfg(unix)]
 mod tests {
     use super::*;
-    use alloc::collections::BTreeMap;
     use dx_output::OutputMode;
+    use std::collections::BTreeMap;
 
     #[test]
     fn output_root_detection_is_skipped_only_on_windows() {

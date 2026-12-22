@@ -8,7 +8,7 @@ on:
       - "docs/**"
       - "examples/**/README.md"
       - "tools/docs/**"
-      # The API reference of PUBLIC_RUST_CRATES in tools/docs/site/user/api.bzl.
+      # Why: the site has the API reference of PUBLIC_RUST_CRATES in tools/docs/site/user/api.bzl.
       - "cli/tool_resolve/src/**"
       - "deploy/private/src/**"
       - "deploy/private/offline/bootstrap/src/**"

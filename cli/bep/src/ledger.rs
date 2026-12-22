@@ -178,13 +178,13 @@ fn tracks(wanted: Option<&[&str]>, id: &Id) -> bool {
     wanted.is_none_or(|allowed| allowed.contains(&kind_name(id)))
 }
 
-fn configuration_id(configuration: Option<&ConfigurationId>) -> Option<String> {
+pub(crate) fn configuration_id(configuration: Option<&ConfigurationId>) -> Option<String> {
     configuration
         .map(|config| config.id.clone())
         .filter(|id| !id.is_empty())
 }
 
-fn non_empty(text: &str) -> Option<String> {
+pub(crate) fn non_empty(text: &str) -> Option<String> {
     (!text.is_empty()).then(|| text.to_owned())
 }
 

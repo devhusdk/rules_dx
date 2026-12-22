@@ -42,10 +42,10 @@ mod system_tests;
 pub(crate) use self::downloads::{download_stores, download_used, scan_downloads};
 pub use self::output_bases::has_output_base;
 pub(crate) use self::output_bases::{
-    find_output_bases, linked_output_bases, scan_install_bases, scan_output_bases,
+    find_output_bases, has_owner, linked_output_bases, scan_install_bases, scan_output_bases,
 };
 pub use self::paths::same_path;
-pub(crate) use self::paths::{path_key, resolved};
+pub(crate) use self::paths::{is_gone, path_key, resolved};
 pub(crate) use self::processes::Snapshot;
 pub use self::processes::{Foreign, Mounted, Processes, Seen};
 pub use self::roots::{default_output_roots, rc_output_roots};
@@ -160,6 +160,7 @@ pub trait Host: Sync {
     #[must_use]
     fn remove_tree(&self, path: &Path) -> bool;
     fn repository_caches(&self, workspaces: &[PathBuf]) -> Vec<PathBuf>;
+    fn sees_host_processes(&self) -> bool;
     fn server_footprint(&self, server: &Server) -> u64;
     fn server_idle(&self, server: &Server) -> Option<bool>;
     fn server_last_used(&self, server: &Server) -> Option<u64>;

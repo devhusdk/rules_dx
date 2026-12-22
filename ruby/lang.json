@@ -55,41 +55,22 @@
   "pins": [
     "pins.json"
   ],
-  "entry_points": [
-    "ruby_library",
-    "ruby_binary",
-    "ruby_test",
-    "ruby_bench",
-    "ruby_doc_shard"
-  ],
   "quality": {
     "bzl": "ruby/private/quality:ruby.bzl",
-    "classes": [
-      "ruby"
-    ],
     "file_extensions": [
       ".rb",
       ".rbs"
     ],
-    "aspects": {
-      "format": [
-        "real_ruby_format_aspect"
-      ],
-      "lint": [
-        "real_ruby_lint_aspect"
-      ],
-      "typecheck": [
-        "real_ruby_typecheck_aspect"
-      ]
-    }
+    "capabilities": [
+      "format",
+      "lint",
+      "typecheck"
+    ]
   },
   "docs": {
     "bzl": "tools/docs/ruby:aspect.bzl",
     "file_extensions": [
       ".rb"
-    ],
-    "aspects": [
-      "real_ruby_docs_aspect"
     ]
   }
 }

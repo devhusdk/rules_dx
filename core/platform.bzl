@@ -1,10 +1,12 @@
 """Reads the operating system and cpu of a Bazel platform label for rules that record them."""
 
 load("//core:platform_key.bzl", "target_has", "windows_os_attr")
-load("//core/modules:platforms.bzl", "HOST_PLATFORMS")
+load("//core/modules:platforms.bzl", "HOST_PLATFORMS", "PLATFORMS")
 load("//tools/platforms:defs.bzl", "HOST_PLATFORM", "moved_host_platform")
 
 visibility(["//android/...", "//appimage/...", "//apple/...", "//cc/...", "//core/...", "//deploy/...", "//dotnet/private/...", "//erlang/...", "//flutter/private/...", "//msix/...", "//ocaml/...", "//platforms/...", "//python/...", "//qt/...", "//rust/...", "//swift/...", "//tools/docs/support_matrix/...", "//tools/testing/conformance/..."])
+
+package_relative_label = native.package_relative_label
 
 DxProbePlatformInfo = provider(
     doc = "Operating system and cpu of the platform a probe was built for.",
@@ -27,6 +29,10 @@ PLATFORM_LABELS = {name: moved_host_platform(name) for name in HOST_PLATFORMS} |
 PLATFORM_LABEL_PREFIXES = {
     str(Label("//tools/platforms:" + name) if name in HOST_PLATFORMS else label).partition("//")[2]: name
     for name, label in PLATFORM_LABELS.items()
+} | {
+    str(Label("//tools/platforms:" + name + "_" + libc)).partition("//")[2]: name + "_" + libc
+    for name in HOST_PLATFORMS
+    for libc in PLATFORMS[name]["libc"]
 }
 
 def platform_error(entry):
@@ -41,7 +47,7 @@ def platform_labels(platforms):
         error = platform_error(entry)
         if error:
             fail(error)
-    return [PLATFORM_LABELS.get(entry) or native.package_relative_label(entry) for entry in platforms]
+    return [PLATFORM_LABELS.get(entry) or package_relative_label(entry) for entry in platforms]
 
 _PLATFORMS = "//command_line_option:platforms"
 

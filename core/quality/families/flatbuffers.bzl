@@ -8,12 +8,10 @@ visibility("public")
 
 TOOLS = {
     "flatc": {
-        "engine": "split",
         "fallback": "a flatc binary",
         "kind": "setting",
         "resources": "tiny",
         "shard": "flatbuffers",
-        "split_typecheck": True,
     },
 }
 

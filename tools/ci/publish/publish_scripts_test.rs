@@ -112,11 +112,15 @@ mod tests {
         );
     }
 
+    const RELEASED_DX: &str = "dx";
+    const RELEASED_DX_SHA256: &str =
+        "4aefa7ecdcdf90ce93a0bd2d69088f05fde22796806d2e224ca2fb84e3d7eda6";
+
     fn release(platforms: &[&str]) -> Harness {
         Harness::new("checksums")
             .with("jq", &format!("*) printf '%s\\n' {} ;;", platforms.join(" ")))
-            .with("tar", "*) echo dx ;;")
-            .with("unzip", "*) echo dx ;;")
+            .with("tar", &format!("*) echo {RELEASED_DX} ;;"))
+            .with("unzip", &format!("*) echo {RELEASED_DX} ;;"))
             .with(
                 "bazel",
                 "'info execution_root') echo \"$PWD\" ;;\ncquery*:python_bundle_assets) echo bundles.txt ;;",
@@ -207,10 +211,10 @@ mod tests {
             if platform.starts_with("windows_") {
                 harness = with_archive(harness, &format!("{asset}.zip"));
                 harness = with_archive(harness, &format!("{asset}-pdb.zip"));
-                harness = harness.file(&format!("out/dx-shim-{cell}.exe"), "shim");
+                harness = harness.file(&format!("out/dx-shim-{cell}.exe"), RELEASED_DX_SHA256);
             } else {
                 harness = with_archive(harness, &format!("{asset}.tar.gz"));
-                harness = harness.file(&format!("out/dx-shim-{cell}"), "shim");
+                harness = harness.file(&format!("out/dx-shim-{cell}"), RELEASED_DX_SHA256);
             }
         }
         for asset in others.iter().map(|entry| entry[2]).chain([
@@ -243,6 +247,32 @@ mod tests {
             assert!(
                 uploaded.lines().any(|file| file == *asset),
                 "{asset} in files.list"
+            );
+        }
+    }
+
+    #[test]
+    fn a_released_shim_must_hold_the_hash_of_its_dx() {
+        let run = |shim: &str| {
+            let mut harness = release(&["linux_x86_64"]).file("out/dx-shim-linux-x86_64", shim);
+            for name in [
+                "dx-gazelle-linux-x86_64",
+                "dx-linux-x86_64.tar.gz",
+                "dx-linux-x86_64.tar.gz.sha256",
+                "dx-linux-x86_64.tar.gz.spdx.json",
+            ] {
+                harness = harness.file(&format!("out/{name}"), "x");
+            }
+            collect(&harness, "abc")
+        };
+        assert_refused(
+            &run(&format!("\0{RELEASED_DX_SHA256}\0")),
+            "want a non-empty out/dx-launcher-linux-x86_64",
+        );
+        for other in ["\0", &RELEASED_DX_SHA256.replace('0', "1")] {
+            assert_refused(
+                &run(other),
+                "out/dx-shim-linux-x86_64 does not hold the sha256 of out/dx-linux-x86_64",
             );
         }
     }

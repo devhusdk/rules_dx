@@ -63,14 +63,12 @@ pub fn unsupported_reason(message: &str, host: &str) -> Option<String> {
 fn target_platform(message: &str) -> Option<(&'static str, &'static str)> {
     let (_, printed) = message.rsplit_once("target platform (")?;
     let (_, label) = printed.split_once("//")?;
-    let matching = || {
-        PLATFORM_LABEL_PREFIXES
-            .iter()
-            .filter(|entry| label.starts_with(entry.0))
-    };
-    let &(_, name) = matching().max_by_key(|entry| entry.0.len())?;
-    let &(_, row) = matching().min_by_key(|entry| entry.0.len())?;
-    Some((name, row))
+    let mut matching: Vec<_> = PLATFORM_LABEL_PREFIXES
+        .iter()
+        .filter(|entry| label.starts_with(entry.0))
+        .collect();
+    matching.sort_by_key(|entry| entry.0.len());
+    Some((matching.last()?.1, matching.first()?.1))
 }
 
 fn reason_on(reasons: Reasons, row: &str) -> Option<&'static str> {

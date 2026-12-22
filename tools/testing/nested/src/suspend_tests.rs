@@ -1,6 +1,5 @@
 use crate::suspend::suspend;
 use crate::testkit::probe_command;
-use core::time::Duration;
 use dx_os_sys::process;
 use std::io::BufRead;
 use std::io::BufReader;
@@ -20,8 +19,8 @@ impl Echo {
     #[track_caller]
     fn reply(&self) -> String {
         self.replies
-            .recv_timeout(Duration::from_secs(10))
-            .expect("the echo child answers within 10s")
+            .recv_timeout(dx_test_wait::time_left())
+            .expect("the echo child answers")
     }
 
     fn send(&mut self, text: &str) {
@@ -67,9 +66,10 @@ fn stopped(pid: u32) {
     #[cfg(unix)]
     {
         let raw = i32::try_from(pid).expect("pid");
-        let stop = dx_test_wait::within("the child stopping", Duration::from_secs(10), move || {
-            process::await_stop(raw)
-        });
+        let stop =
+            dx_test_wait::within("the child stopping", dx_test_wait::time_left(), move || {
+                process::await_stop(raw)
+            });
         assert!(
             matches!(stop, Ok(Ok(Some(_)))),
             "the child never stopped: {stop:?}"

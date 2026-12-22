@@ -2,7 +2,6 @@ package zig
 
 import (
 	"fmt"
-	"path/filepath"
 	"strings"
 	"sync"
 
@@ -25,9 +24,9 @@ var ManifestFile = common.ManifestName("zig")
 
 var grammar = sync.OnceValue(func() *ts.Language { return zig.Language() })
 
-func rootHint(args language.GenerateArgs) string {
-	content, err := common.ReadSource(filepath.Join(args.Dir, ManifestFile))
-	if err != nil {
+func rootHint(args language.GenerateArgs, rep common.Reporter) string {
+	content, ok := common.ReadReported(rep.Fail, languageName, args.Dir, args.Rel, ManifestFile)
+	if !ok {
 		return ""
 	}
 	return manifestName(content)

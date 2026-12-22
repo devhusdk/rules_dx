@@ -1,4 +1,5 @@
 use crate::WorktreeError;
+use dx_error::notice::NoticeCode;
 
 use crate::configs::stale_configs;
 use crate::host::{
@@ -20,7 +21,7 @@ use super::plan::{
 use super::release::{bases_of, stop_server};
 use super::slot::size;
 use super::trash::Trash;
-use super::{BASE_DEPTH, DAY_SECS, RELEASE_IDLE_SECS, Reclaim, STALE_AFTER_SECS, Trigger, Warning};
+use super::{BASE_DEPTH, DAY_SECS, RELEASE_IDLE_SECS, STALE_AFTER_SECS, Trigger, Warning};
 
 pub(super) const PRUNE_ADVICE: &str = "; run dx worktree prune --apply";
 
@@ -143,29 +144,20 @@ fn drop_idle_held_bases(
     dropped
 }
 
-pub(crate) fn reclaim(pool: &Pool, host: &dyn Host, keep: Option<u32>) -> Option<Reclaim> {
-    match reclaim_if_low(pool, host, keep) {
-        Ok(reclaimed) => reclaimed,
-        Err(error) => Some(Reclaim {
-            removed: false,
-            skipped: false,
-            warning: reclaim_failed(&error),
-        }),
-    }
-}
-
-pub(crate) fn reclaim_failed(error: &WorktreeError) -> Warning {
-    Warning {
-        code: "disk_low",
-        message: format!("low disk, cannot reclaim output bases: {error}"),
-    }
+pub(crate) fn reclaim(pool: &Pool, host: &dyn Host, keep: Option<u32>) -> Option<Warning> {
+    reclaim_if_low(pool, host, keep).unwrap_or_else(|error| {
+        Some(Warning {
+            code: NoticeCode::DiskLow,
+            message: format!("low disk, cannot reclaim output bases: {error}"),
+        })
+    })
 }
 
 pub(crate) fn reclaim_if_low(
     pool: &Pool,
     host: &dyn Host,
     keep: Option<u32>,
-) -> Result<Option<Reclaim>, WorktreeError> {
+) -> Result<Option<Warning>, WorktreeError> {
     let Some(low) = low_disk(host, &pool.base) else {
         return Ok(None);
     };
@@ -178,32 +170,19 @@ pub(super) fn reclaim_locked(
     pool: &Pool,
     host: &dyn Host,
     keep: Option<u32>,
-    low: (PathBuf, DiskSpace),
-    _lock: &ExclusiveLease,
-) -> Reclaim {
-    reclaim_host_wide(Some((pool, keep)), host, low)
-}
-
-pub(crate) fn reclaim_unpooled(host: &dyn Host, low: (PathBuf, DiskSpace)) -> Reclaim {
-    reclaim_host_wide(None, host, low)
-}
-
-pub(super) fn reclaim_host_wide(
-    slots_of: Option<(&Pool, Option<u32>)>,
-    host: &dyn Host,
     (disk, before): (PathBuf, DiskSpace),
-) -> Reclaim {
+    _lock: &ExclusiveLease,
+) -> Warning {
     let servers = host.servers();
     let roots = host.output_roots(&servers);
     let mut bases = scan_output_bases(&roots);
     let checked = host.servers_checked();
-    let pool_of = slots_of.map(|(pool, _)| pool);
-    let scratch = match (pool_of, checked.as_deref()) {
-        (Some(pool), Some(listed)) => scratch_bases(pool, listed, &bases),
-        _ => Vec::new(),
-    };
+    let scratch = checked
+        .as_deref()
+        .map(|listed| scratch_bases(pool, listed, &bases))
+        .unwrap_or_default();
     if let Some(listed) = checked.as_deref() {
-        let hidden = hidden_bases(pool_of, listed, &roots, &bases, &scratch);
+        let hidden = hidden_bases(pool, listed, &roots, &bases, &scratch);
         bases.extend(hidden);
     }
     let now = host.now();
@@ -252,62 +231,53 @@ pub(super) fn reclaim_host_wide(
         }
     }
     let mut configs = 0usize;
-    if let Some((pool, keep)) = slots_of {
-        for record in pool.records() {
-            if Some(record.slot) == keep {
-                continue;
-            }
-            for base in bases_of(&bases, &pool.slot_path(record.slot)) {
-                for dir in stale_configs(base, now) {
-                    if host.interrupted().is_none()
-                        && disk_low(host, &dir)
-                        && drop_config(pool, host, record.slot, base, &dir).is_none()
-                    {
-                        configs = configs.saturating_add(1);
-                    }
+    for record in pool.records() {
+        if Some(record.slot) == keep {
+            continue;
+        }
+        for base in bases_of(&bases, &pool.slot_path(record.slot)) {
+            for dir in stale_configs(base, now) {
+                if host.interrupted().is_none()
+                    && disk_low(host, &dir)
+                    && drop_config(pool, host, record.slot, base, &dir).is_none()
+                {
+                    configs = configs.saturating_add(1);
                 }
             }
         }
     }
     let mut versions = 0usize;
-    for binary in pool_of
-        .map(|pool| unpinned_bazel(pool, host))
-        .unwrap_or_default()
-    {
+    for binary in unpinned_bazel(pool, host) {
         if host.interrupted().is_none() && disk_low(host, &binary.dir) && drop_binary(host, &binary)
         {
             versions = versions.saturating_add(1);
         }
     }
-    if let Some((pool, keep)) = slots_of {
-        let left: Vec<(u32, OutputBase)> = scratch
-            .iter()
-            .filter(|(_, base)| has_owner(&base.dir))
-            .cloned()
-            .collect();
-        let picked = free_slot_bases(pool, host, &bases, &left, Trigger::LowDisk, |record| {
-            Some(record.slot) == keep
-        });
-        for (slot, owned) in picked {
-            let dropped = pool.while_quiet(slot, || {
-                if pool.record(slot).is_none_or(|record| record.held) {
-                    None
-                } else if stop_server(host, &pool.slot_path(slot)) {
-                    Some(false)
-                } else {
-                    drop_bases(host, &owned).then_some(true)
-                }
-            });
-            match dropped.flatten() {
-                Some(true) => slots.push(slot),
-                Some(false) => kept.push(slot),
-                None => {}
+    let left: Vec<(u32, OutputBase)> = scratch
+        .iter()
+        .filter(|(_, base)| has_owner(&base.dir))
+        .cloned()
+        .collect();
+    let picked = free_slot_bases(pool, host, &bases, &left, Trigger::LowDisk, |record| {
+        Some(record.slot) == keep
+    });
+    for (slot, owned) in picked {
+        let dropped = pool.while_quiet(slot, || {
+            if pool.record(slot).is_none_or(|record| record.held) {
+                None
+            } else if stop_server(host, &pool.slot_path(slot)) {
+                Some(false)
+            } else {
+                drop_bases(host, &owned).then_some(true)
             }
+        });
+        match dropped.flatten() {
+            Some(true) => slots.push(slot),
+            Some(false) => kept.push(slot),
+            None => {}
         }
     }
-    let idle = slots_of.map_or_else(Vec::new, |(pool, keep)| {
-        drop_idle_held_bases(pool, host, keep, &servers, &bases)
-    });
+    let idle = drop_idle_held_bases(pool, host, keep, &servers, &bases);
     let after = host.disk_space(&disk).unwrap_or(before);
     let mut message = format!("low disk at {}: {} free", disk.display(), size(before.free));
     let mut removed = Vec::new();
@@ -344,15 +314,14 @@ pub(super) fn reclaim_host_wide(
             RELEASE_IDLE_SECS.div_euclid(3600)
         ));
     }
-    let reclaimed = !removed.is_empty();
-    if reclaimed {
+    if removed.is_empty() {
+        message.push_str("; nothing to reclaim");
+    } else {
         message = format!(
             "{message}; removed {}; {} free now",
             removed.join(" and "),
             size(after.free)
         );
-    } else {
-        message.push_str("; nothing to reclaim");
     }
     if !kept.is_empty() {
         message = format!(
@@ -363,13 +332,9 @@ pub(super) fn reclaim_host_wide(
     if is_low(after) {
         message.push_str(PRUNE_ADVICE);
     }
-    Reclaim {
-        removed: reclaimed,
-        skipped: !kept.is_empty(),
-        warning: Warning {
-            code: "disk_low",
-            message,
-        },
+    Warning {
+        code: NoticeCode::DiskLow,
+        message,
     }
 }
 
@@ -391,18 +356,17 @@ pub(super) fn scratch_bases(
 }
 
 pub(super) fn hidden_bases(
-    pool: Option<&Pool>,
+    pool: &Pool,
     servers: &[Server],
     roots: &[PathBuf],
     scanned: &[OutputBase],
     scratch: &[(u32, OutputBase)],
 ) -> Vec<OutputBase> {
-    let slots: Vec<PathBuf> = pool.map_or_else(Vec::new, |pool| {
-        pool.records()
-            .iter()
-            .map(|record| pool.slot_path(record.slot))
-            .collect()
-    });
+    let slots: Vec<PathBuf> = pool
+        .records()
+        .iter()
+        .map(|record| pool.slot_path(record.slot))
+        .collect();
     let mut known: HashSet<String> = scanned
         .iter()
         .chain(scratch.iter().map(|(_, base)| base))

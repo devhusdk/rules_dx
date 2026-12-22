@@ -1,4 +1,5 @@
 use dx_error::DxError;
+use dx_error::code::ErrorCode;
 use std::ffi::OsString;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -6,7 +7,7 @@ use std::path::{Path, PathBuf};
 use serde::Deserialize;
 
 use crate::advisory;
-use crate::advisory::{CACHE_REL, CODE_ADVISORY_REFRESH_FAILED, TRIVY_DIR};
+use crate::advisory::{CACHE_REL, TRIVY_DIR};
 use crate::exception::RiskException;
 use crate::vuln;
 use core::time::Duration;
@@ -197,7 +198,8 @@ pub fn trivy_cache(
             .map(|day| Some(day.join(TRIVY_DIR)))
             .ok_or_else(|| {
                 DxError::infra(format!(
-                    "{CODE_ADVISORY_REFRESH_FAILED}: no trivy database under {} and --offline forbids downloading one; run once without --offline",
+                    "{}: no trivy database under {} and --offline forbids downloading one; run once without --offline",
+                    ErrorCode::AdvisoryRefreshFailed.name(),
                     root.join(CACHE_REL).display()
                 ))
             });
@@ -238,7 +240,8 @@ fn install(
     download(&swap.stage)?;
     if !installed(&swap.stage) {
         return Err(DxError::infra(format!(
-            "{CODE_ADVISORY_REFRESH_FAILED}: the trivy database download left no db/metadata.json in {}",
+            "{}: the trivy database download left no db/metadata.json in {}",
+            ErrorCode::AdvisoryRefreshFailed.name(),
             swap.stage.display()
         )));
     }

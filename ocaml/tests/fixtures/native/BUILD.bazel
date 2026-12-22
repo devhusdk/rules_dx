@@ -29,7 +29,7 @@ cc_test(
 
 ocaml_module(
     name = "stub_binding",
-    cc_deps = {":stub": "static"},
+    cc_deps = [":stub"],
     struct = "stub_binding.ml",
 )
 
@@ -69,6 +69,12 @@ sys_cell_test(
     name = "library_default_test",
     size = "small",
     target = "//ocaml/tests/fixtures/runtime:library_default_test",
+)
+
+sys_cell_test(
+    name = "threads_test",
+    size = "small",
+    target = "//ocaml/tests/fixtures/runtime:threads_test",
 )
 
 sys_cell_test(

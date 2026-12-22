@@ -365,6 +365,10 @@ pub(crate) fn write_and_refresh(
         .iter()
         .map(|(target, bytes, _)| (target.as_path(), *bytes))
         .collect();
+    let pins_guard = (request.set == UpdateSet::Pins).then(|| {
+        let manifests = planned.iter().map(|(manifest, _)| manifest.as_str());
+        FileGuard::take(workspace, manifests.chain([pins::QUALITY_LOCK]))
+    });
     if let Err((failed, _)) = dx_atomic_fs::write_atomic_all(&batch) {
         let manifest = targets
             .iter()
@@ -372,18 +376,21 @@ pub(crate) fn write_and_refresh(
             .map_or("the manifests", |&(_, _, name)| name.as_str());
         return write_failure(invocation, out, err, edit, manifest);
     }
-    if request.set == UpdateSet::Pins
-        && let Err(error) = regenerate_pins_data(runner, workspace, &invocation.bazel_head())
+    if let Some(guard) = pins_guard
+        && let Err(error) = regenerate_pins(
+            runner,
+            workspace,
+            &invocation.bazel_head(),
+            &request.package,
+        )
     {
+        let failure = with_rollback(error, &guard.restore(workspace));
         return operational(
             invocation,
             out,
             err,
             verb.failure_code,
-            &format!(
-                "failed to {} {}: {error} ({})",
-                verb.noun, edit.selector, edit.kept
-            ),
+            &format!("failed to {} {}: {failure}", verb.noun, edit.selector),
         );
     }
     let manifest = planned
@@ -444,24 +451,43 @@ pub(crate) fn write_and_refresh(
     )
 }
 
-fn regenerate_pins_data(
+pub(crate) fn regenerate_pins(
     runner: &dyn dx_process::Runner,
     workspace: &Path,
     head: &dx_process::BazelHead,
-) -> Result<(), DxError> {
-    if !workspace.join(pins::DATA_FILE).is_file() {
-        return Ok(());
+    package: &str,
+) -> Result<bool, DxError> {
+    let mut generators = Vec::new();
+    if let (pins::QUALITY_FILE, Some(tool)) = pins::split(package) {
+        generators.push(vec![pins::QUALITY_LOCK_TARGET, "--", "--tool", tool]);
     }
-    let target = pins::DATA_TARGET;
-    let mut argv = head.argv("run");
-    argv.push(target.to_owned());
+    if workspace.join(pins::DATA_FILE).is_file() {
+        generators.push(vec![pins::DATA_TARGET]);
+    }
+    for args in &generators {
+        run_generator(runner, workspace, head, args)?;
+    }
+    Ok(!generators.is_empty())
+}
+
+fn run_generator(
+    runner: &dyn dx_process::Runner,
+    workspace: &Path,
+    head: &dx_process::BazelHead,
+    args: &[&str],
+) -> Result<(), DxError> {
+    let generator = args.join(" ");
+    let mut command = head.argv("run");
+    command.extend(args.iter().map(|&arg| arg.to_owned()));
     let status = runner
-        .run(&argv, workspace, &[])
-        .map_err(|error| DxError::from_io(format!("cannot run {target}"), &error))?;
+        .run(&command, workspace, &[])
+        .map_err(|error| DxError::from_io(format!("cannot run {generator}"), &error))?;
     match status.code {
         Some(0) => Ok(()),
-        Some(code) => Err(DxError::failure(format!("{target} exited {code}"))),
-        None => Err(DxError::failure(format!("{target} terminated by signal"))),
+        Some(code) => Err(DxError::failure(format!("{generator} exited {code}"))),
+        None => Err(DxError::failure(format!(
+            "{generator} terminated by signal"
+        ))),
     }
 }
 
@@ -1026,6 +1052,7 @@ mod tests {
         use super::*;
         use crate::test_env::NoQuery;
         use crate::test_env::TestEnv;
+        use crate::test_env::generator_of;
         use core::cell::RefCell;
         use std::fs;
 
@@ -1047,28 +1074,33 @@ mod tests {
             }
         }
 
-        fn pins_target() -> DepTarget {
-            DepTarget {
-                set: UpdateSet::Pins,
-                package: "php".to_owned(),
-                manifest: None,
-                configured: None,
-            }
+        fn bump(workspace: &Path, runner: &dyn dx_process::Runner, package: &str) -> i32 {
+            bump_with_errors(workspace, runner, package).0
         }
 
-        fn bump(workspace: &Path, runner: &Regenerates) -> i32 {
-            let target = pins_target();
+        fn bump_with_errors(
+            workspace: &Path,
+            runner: &dyn dx_process::Runner,
+            package: &str,
+        ) -> (i32, String) {
+            let target = DepTarget {
+                set: UpdateSet::Pins,
+                package: package.to_owned(),
+                manifest: None,
+                configured: None,
+            };
             let invocation =
                 args::parse(&cli::strings(&["update", "pins:php", "9.9.9", "--apply"]))
                     .expect("parse");
+            let mut err = Vec::new();
             let io = EditIo {
                 workspace,
                 runner,
                 query_runner: &NoQuery,
                 out: &mut Vec::new(),
-                err: &mut Vec::new(),
+                err: &mut err,
             };
-            write_and_refresh(
+            let exit = write_and_refresh(
                 &edit(&target),
                 &invocation,
                 io,
@@ -1077,7 +1109,8 @@ mod tests {
                     "{\"version\": \"9.9.9\"}\n".to_owned(),
                 )],
                 false,
-            )
+            );
+            (exit, String::from_utf8(err).unwrap())
         }
 
         #[test]
@@ -1094,7 +1127,7 @@ mod tests {
                 seen: RefCell::default(),
                 code: 0,
             };
-            assert_eq!(bump(&env.workspace, &runner), 0i32);
+            assert_eq!(bump(&env.workspace, &runner, "php"), 0i32);
             let seen = runner.seen.borrow();
             assert_eq!(seen.len(), 1, "{seen:?}");
             assert_eq!(
@@ -1126,9 +1159,87 @@ mod tests {
                 code: 3,
             };
             assert_eq!(
-                bump(&env.workspace, &runner),
+                bump(&env.workspace, &runner, "php"),
                 dx_process::operational_code()
             );
+        }
+
+        fn bump_quality_tool(code: i32) -> (i32, Vec<Vec<String>>) {
+            let env = TestEnv::new("pins-quality-tool");
+            fs::create_dir_all(env.workspace.join("core")).unwrap();
+            fs::write(env.workspace.join(pins::DATA_FILE), "").unwrap();
+            fs::write(env.workspace.join("pins.json"), "{}\n").unwrap();
+            let runner = Regenerates {
+                seen: RefCell::default(),
+                code,
+            };
+            let package = format!("{}#ruff", pins::QUALITY_FILE);
+            let exit = bump(&env.workspace, &runner, &package);
+            let runs = runner.seen.into_inner().into_iter();
+            let generators = runs.map(|(command, _)| generator_of(&command));
+            (exit, generators.collect())
+        }
+
+        #[test]
+        fn a_quality_tool_bump_locks_that_tool_before_it_regenerates_pins_data() {
+            let lock = cli::strings(&[pins::QUALITY_LOCK_TARGET, "--", "--tool", "ruff"]);
+            let data = cli::strings(&[pins::DATA_TARGET]);
+            assert_eq!(bump_quality_tool(0), (0i32, vec![lock, data]));
+        }
+
+        #[test]
+        fn a_quality_tool_that_does_not_lock_fails_the_bump_before_pins_data() {
+            let (exit, runs) = bump_quality_tool(3);
+            assert_eq!(exit, dx_process::operational_code());
+            assert_eq!(runs.len(), 1, "{runs:?}");
+        }
+
+        struct LocksThenFails;
+
+        impl dx_process::Runner for LocksThenFails {
+            fn run(
+                &self,
+                argv: &[String],
+                cwd: &Path,
+                _env: &[(&str, &str)],
+            ) -> io::Result<dx_process::ChildStatus> {
+                let locks = argv.iter().any(|arg| arg == pins::QUALITY_LOCK_TARGET);
+                if locks {
+                    fs::write(cwd.join(pins::QUALITY_LOCK), "new lock\n")?;
+                }
+                Ok(dx_process::ChildStatus::exited(i32::from(!locks)))
+            }
+        }
+
+        #[test]
+        fn a_failed_bump_puts_the_pins_and_the_lock_back() {
+            let env = TestEnv::new("pins-rollback");
+            let lock = env.workspace.join(pins::QUALITY_LOCK);
+            let manifest = env.workspace.join("pins.json");
+            fs::create_dir_all(lock.parent().unwrap()).unwrap();
+            fs::write(env.workspace.join(pins::DATA_FILE), "").unwrap();
+            fs::write(&lock, "old lock\n").unwrap();
+            fs::write(&manifest, "{}\n").unwrap();
+            let package = format!("{}#ruff", pins::QUALITY_FILE);
+            let lock_fails = Regenerates {
+                seen: RefCell::default(),
+                code: 3,
+            };
+            let failing: [(&dyn dx_process::Runner, &str); 2] = [
+                (&lock_fails, "; pins.json (restored)"),
+                (
+                    &LocksThenFails,
+                    "; core/quality/artifacts/lock.json, pins.json (restored)",
+                ),
+            ];
+            for (runner, restored) in failing {
+                let (exit, err) = bump_with_errors(&env.workspace, runner, &package);
+                assert_eq!(exit, dx_process::operational_code());
+                assert!(err.contains(restored), "{err}");
+                assert!(!err.contains("kept"), "{err}");
+                assert_eq!(fs::read_to_string(&manifest).unwrap(), "{}\n");
+                assert_eq!(fs::read_to_string(&lock).unwrap(), "old lock\n");
+            }
         }
 
         #[test]
@@ -1139,7 +1250,7 @@ mod tests {
                 seen: RefCell::default(),
                 code: 0,
             };
-            assert_eq!(bump(&env.workspace, &runner), 0i32);
+            assert_eq!(bump(&env.workspace, &runner, "php"), 0i32);
             assert!(runner.seen.borrow().is_empty());
         }
     }

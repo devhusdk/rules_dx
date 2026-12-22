@@ -24,7 +24,8 @@ OVERRIDES = json.decode("""[
       "rules_rs/sync_unwind_apple_aarch64.patch",
       "rules_rs/share_registry_spokes.patch",
       "rules_rs/patched_out_dependencies.patch",
-      "rules_rs/crate_directories.patch"
+      "rules_rs/crate_directories.patch",
+      "rules_rs/crate_license_texts.patch"
     ],
     "version": "0.2.7"
   },

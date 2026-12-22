@@ -182,7 +182,15 @@ crate_exports_macros_test(
 crate_directories_test(
     name = "crate_directories_test",
     size = "small",
+    input = "tests",
     target_under_test = "@dx_crates//anyhow-1.0.104",
+)
+
+crate_directories_test(
+    name = "crate_license_texts_test",
+    size = "small",
+    input = "src/zlib/LICENSE",
+    target_under_test = "@dx_crates//libz-sys-1.1.33",
 )
 
 dep_srcs_inputs_test(

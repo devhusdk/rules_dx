@@ -28,6 +28,7 @@ single_version_override(
         "//patches/rules_rs:share_registry_spokes.patch",
         "//patches/rules_rs:patched_out_dependencies.patch",
         "//patches/rules_rs:crate_directories.patch",
+        "//patches/rules_rs:crate_license_texts.patch",
     ],
     version = "0.2.7",
 )

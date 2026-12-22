@@ -3,7 +3,7 @@
 load("@rules_kotlin//kotlin:jvm.bzl", _kt_jvm_binary = "kt_jvm_binary", _kt_jvm_library = "kt_jvm_library", _kt_jvm_test = "kt_jvm_test")
 load("@rules_kotlin//kotlin/internal:defs.bzl", "KtJvmInfo")
 load("@rules_kotlin//kotlin/internal:opts.bzl", "KotlincOptions")
-load("//core:wrapper.bzl", "dx_language_spec", "dx_warnings_as_errors", "dx_without_warnings_attr", "dx_wrap", "dx_wrap_binary", "dx_wrap_test")
+load("//core:wrapper.bzl", "dx_language_spec", "dx_pick_kwargs", "dx_warnings_as_errors", "dx_without_warnings_attr", "dx_wrap", "dx_wrap_binary", "dx_wrap_test")
 load("//java/private:defs.bzl", "java_deploy_jar_target", "java_jmh_test")
 load("//java/private:forward.bzl", "jvm_binary_forward_rule", "jvm_library_forward_rule", "jvm_test_forward_rule")
 load("//java/private:jazzer.bzl", "jazzer_fuzz", "jazzer_target_class")
@@ -67,7 +67,7 @@ def _kotlin_declare_warnings_as_errors_opts(name, kwargs):
     """Declares the per-target options rule when kotlinc_opts or warnings_as_errors is set."""
     if not kotlin_has_own_opts(kwargs):
         return
-    extra = {key: kwargs[key] for key in ("tags", "testonly", "target_compatible_with") if kwargs.get(key) != None}
+    extra = dx_pick_kwargs(kwargs, ("tags", "testonly", "target_compatible_with"))
     if kwargs.get("kotlinc_opts") != None:
         extra["opts"] = kwargs["kotlinc_opts"]
     _, warning_flags = dx_warnings_as_errors(kwargs, True, False)

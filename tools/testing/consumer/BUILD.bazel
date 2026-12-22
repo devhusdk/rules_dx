@@ -107,6 +107,12 @@ rust_test(
     deps = ["//tools/testing:dx_testing"],
 )
 
+ANALYSIS_TEST_PACKAGES = [
+    "//tools/bazelrc:__pkg__",
+    "//tools/ci:__pkg__",
+    "//tools/testing:__pkg__",
+]
+
 rust_library(
     name = "repo_owners",
     testonly = True,
@@ -135,7 +141,7 @@ rust_library(
     ],
     crate_name = "consumer_network",
     crate_root = "consumer_network.rs",
-    visibility = ["//tools/ci:__pkg__"],
+    visibility = ANALYSIS_TEST_PACKAGES,
     deps = [
         ":prebuilt_guard",
         "//tools/testing:dx_testing",
@@ -174,6 +180,7 @@ rust_test(
     deps = [
         ":prebuilt_guard",
         ":repo_owners",
+        "//cli/families:dx_families",
         "//cli/module_bazel:dx_module_bazel",
         "//cli/path:dx_path",
         "//tools/testing:dx_testing",
@@ -185,10 +192,7 @@ analysis_srcs(
     name = "guard_module_srcs",
     testonly = True,
     srcs = ["//:module_srcs"],
-    visibility = [
-        "//patches/llvm/tests:__pkg__",
-        "//tools/ci:__pkg__",
-    ],
+    visibility = ANALYSIS_TEST_PACKAGES + ["//patches/llvm/tests:__pkg__"],
 )
 
 filegroup(
@@ -196,7 +200,7 @@ filegroup(
     testonly = True,
     srcs = [":guard_module_srcs"],
     output_group = "placeholder",
-    visibility = ["//tools/ci:__pkg__"],
+    visibility = ANALYSIS_TEST_PACKAGES,
 )
 
 PREBUILT_GUARD_DATA = [

@@ -10,8 +10,6 @@ visibility(["//android/private/library", "//android/private/packaging", "//andro
 
 ANDROID_NDK_RELEASE = "r27"
 
-ANDROID_API_LEVEL = 31
-
 DEFAULT_PLATFORM_LEVEL = 34
 
 SDK_PLATFORM = "android-%d" % DEFAULT_PLATFORM_LEVEL
@@ -384,9 +382,7 @@ def request_errors(request):
     errors = []
     if not request.enabled:
         return errors
-    if request.api_level != 0 and request.api_level < ANDROID_API_LEVEL:
-        errors.append("android: api_level " + str(request.api_level) + " is below " + str(ANDROID_API_LEVEL))
-    elif request.api_level != 0 and request.api_level not in PLATFORM_ARTIFACTS:
+    if request.api_level != 0 and request.api_level not in PLATFORM_ARTIFACTS:
         levels = ", ".join([str(level) for level in sorted(PLATFORM_ARTIFACTS.keys())])
         errors.append("android: api_level " + str(request.api_level) + " is not pinned; want one of " + levels)
     seen = []

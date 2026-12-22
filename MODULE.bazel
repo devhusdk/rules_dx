@@ -26,6 +26,7 @@ single_version_override(
         "//patches/rules_rs:preview_tools_link_rustc_lib.patch",
         "//patches/rules_rs:sync_unwind_apple_aarch64.patch",
         "//patches/rules_rs:share_registry_spokes.patch",
+        "//patches/rules_rs:patched_out_dependencies.patch",
     ],
     version = "0.2.7",
 )
@@ -50,6 +51,7 @@ rules_rust.patch(
         "//patches/rules_rust:prost_metadata_subdir.patch",
         "//patches/rules_rust:prost_tonic_runtime_optional.patch",
         "//patches/rules_rust:proc_macro_exec_forward.patch",
+        "//patches/rules_rust:rust_analyzer_generated_srcs.patch",
         "//patches/rules_rust:dep_srcs_inputs.patch",
         "//patches/rules_rust:cc_common_bzl_library.patch",
         "//patches/rules_rust:clippy_no_linker_inputs.patch",
@@ -98,6 +100,12 @@ single_version_override(
 
 # floor: equals tested; 0.39.0 path maps its CcAutoconf actions
 bazel_dep(name = "rules_cc_autoconf", version = "0.39.0")
+single_version_override(
+    module_name = "rules_cc_autoconf",
+    patch_strip = 1,
+    patches = ["//patches/rules_cc_autoconf:cc_toolchain_type.patch"],
+    version = "0.39.0",
+)
 
 # floor: equals tested; dev only, consumers opt in through the avro_cc extension
 bazel_dep(name = "avro-cpp", version = "1.12.0.bcr.1", dev_dependency = True)
@@ -227,6 +235,7 @@ single_version_override(
     patches = [
         "//patches/rules_foreign_cc:cmake_4_1_to_4_5.patch",
         "//patches/rules_foreign_cc:deterministic_ar.patch",
+        "//patches/rules_foreign_cc:cmake_runtime_files.patch",
     ],
     version = "0.17.0",
 )
@@ -342,29 +351,25 @@ single_version_override(
 )
 
 # floor: equals tested; dev only, the kcov source build links libdw and libelf
-bazel_dep(name = "elfutils", version = "0.195", dev_dependency = True)
+bazel_dep(name = "elfutils", version = "0.195.bcr.1", dev_dependency = True)
 single_version_override(
     module_name = "elfutils",
     patch_strip = 1,
     patches = [
         "//patches/elfutils:musl.patch",
-        "//patches/elfutils:aarch64_config.patch",
         "//patches/elfutils:package_metadata.patch",
         "//patches/elfutils:unused_lock_result.patch",
     ],
-    version = "0.195",
+    version = "0.195.bcr.1",
 )
 
-# floor: equals tested; dev only, the repository contents cache test reads its source
-bazel_dep(name = "rules_m4", version = "0.3.1", dev_dependency = True)
+# floor: equals tested; dev only, elfutils asks for 0.3.1, which the repository contents cache cannot keep
+bazel_dep(name = "rules_m4", version = "0.3.2", dev_dependency = True)
 single_version_override(
     module_name = "rules_m4",
     patch_strip = 1,
-    patches = [
-        "//patches/rules_m4:repo_contents_cache.patch",
-        "//patches/rules_m4:void_pure_attribute.patch",
-    ],
-    version = "0.3.1",
+    patches = ["//patches/rules_m4:void_pure_attribute.patch"],
+    version = "0.3.2",
 )
 
 # floor: equals tested; libz-sys and the kcov source build link it; 1.4 fixes CVE-2026-85091 and six other memory-safety bugs
@@ -634,6 +639,7 @@ single_version_override(
     patches = [
         "//patches/grpc-java:proto_lang_toolchain.patch",
         "//patches/grpc-java:prebuilt_plugin.patch",
+        "//patches/grpc-java:register_toolchains_dev.patch",
     ],
     version = "1.84.0",
 )
@@ -652,6 +658,7 @@ single_version_override(
         "//patches/rules_android:public_bzl_library.patch",
         "//patches/rules_android:python_explicit_init.patch",
         "//patches/rules_android:r8_globals_deterministic.patch",
+        "//patches/rules_android:registered_toolchains_lazy.patch",
         "//patches/rules_android:zipper_genrules.patch",
     ],
     version = "0.8.2",
@@ -956,7 +963,14 @@ use_repo(dx_msys2_sh, "dx_msys2_sh")
 
 register_toolchains("@dx_msys2_sh//:all")
 
-bazel_dep(name = "bazel_features", version = "1.57.0")
+# floor: equals tested
+bazel_dep(name = "bazel_features", version = "1.58.0")
+single_version_override(
+    module_name = "bazel_features",
+    patch_strip = 1,
+    patches = ["//patches/bazel_features:fork_version.patch"],
+    version = "1.58.0",
+)
 
 ruby_coverage = use_extension("//ruby:extensions.bzl", "ruby_coverage")
 use_repo(ruby_coverage, "dx_ruby_bench_gems", "dx_ruby_coverage_gems")
@@ -1619,6 +1633,7 @@ dx_pins.archive(
     patches = [
         "//patches/rules_fortran:toolchain_type_alias.patch",
         "//patches/rules_fortran:cc_common_bzl_library.patch",
+        "//patches/rules_fortran:deterministic_paths.patch",
     ],
     pins = "//fortran:pins.json",
     starlark = "BUILD.bazel",
@@ -1739,6 +1754,11 @@ dx_pins.archive(
 dx_pins.archive(
     name = "dx_ocaml_dune",
     build = "//ocaml/private:dune.BUILD.bazel",
+    dropped = [
+        "bench",
+        "doc",
+        "test",
+    ],
     key = "dune",
     pins = "//ocaml:pins.json",
 )
@@ -1965,6 +1985,8 @@ dx_pins.archive(
     patches = [
         "//patches/julia:deterministic_image_fields.patch",
         "//patches/julia:deterministic_objectid.patch",
+        "//patches/julia:dead_nbits_stores.patch",
+        "//patches/julia:nonnull_for_analyzer.patch",
     ],
     pins = "//julia:pins.json",
 )
@@ -3400,6 +3422,13 @@ crate.annotation_select(
     version = "0.17.14",
 )
 crate.annotation(
+    crate = "starlark_syntax",
+    patch_args = ["-p1"],
+    patches = ["@rules_dx//patches/starlark_syntax:fewer_dependencies.patch"],
+    repositories = ["dx_crates"],
+    version = "0.14.2",
+)
+crate.annotation(
     crate = "cxx-qt-gen",
     patch_args = ["-p1"],
     patches = ["@rules_dx//patches/cxx-qt-gen:generated_code_lints.patch"],
@@ -3453,6 +3482,12 @@ crate.annotation(
     crate = "deadnix",
     gen_binaries = ["deadnix"],
     repositories = ["dx_quality_crates"],
+)
+crate.annotation(
+    build_script_env = {"OPT_LEVEL": "3"},
+    crate = "tree-sitter",
+    repositories = ["dx_quality_crates"],
+    rustc_flags = ["-Copt-level=3"],
 )
 crate.annotation_select(
     build_script_env = {
@@ -3652,7 +3687,7 @@ _fixture_repo(
     path = "rust/tests/fixtures/wasm_bindgen/repo",
 )
 
-_android_ndk_toolchain_repo = use_repo_rule("//android:repositories.bzl", "android_ndk_toolchain_repo")
+_android_ndk_toolchain_repo = use_repo_rule("//android/private/toolchain:repos.bzl", "android_ndk_toolchain_repo")
 
 _android_ndk_toolchain_repo(
     name = "android_ndk_toolchain",
@@ -3660,9 +3695,7 @@ _android_ndk_toolchain_repo(
     cxx_runtime = "static",
 )
 
-register_toolchains(
-    "@android_ndk_toolchain//:all",
-)
+register_toolchains("//android/private/toolchain:all")
 
 avro_cc = use_extension("//avro:extensions.bzl", "avro_cc")
 use_repo(avro_cc, "dx_avro_cpp")

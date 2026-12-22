@@ -1,5 +1,6 @@
 #[cfg(test)]
 mod tests {
+    use consumer_network::prebuilt_guard_test::assert_reads_only_analysis_inputs;
     use dx_nested::Case;
     use dx_nested::compose;
     use std::collections::BTreeSet;
@@ -87,10 +88,11 @@ on_platform = rule(
 
     #[test]
     fn host_named_platform_shares_the_host_configuration() {
-        let case = dx_testing::must(
-            Case::consumer("host_platform_config", USER_PATCHES),
-            "create the consumer",
+        let rules = dx_testing::must(
+            dx_testing::rules_dx_runfiles(),
+            "find the rules_dx runfiles",
         );
+        let case = Case::consumer_at("host_platform_config", &rules, USER_PATCHES);
         let _include = dx_testing::must(
             compose::write_user_patches(case.root()),
             "write the rules_dx patches",
@@ -100,6 +102,7 @@ on_platform = rule(
         case.write("hello.c", "int main(void) { return 0; }\n");
         let on_host = configured(&case, "//:hello");
         let mut through_platform = configured(&case, "//:hello_on_host");
+        assert_reads_only_analysis_inputs(&case, &rules);
         assert!(
             through_platform.iter().any(|(name, _)| name == "//:hello"),
             "//:hello_on_host does not reach //:hello: {through_platform:?}"

@@ -7,6 +7,8 @@ use std::fs;
 use std::fs::Metadata;
 use std::path::{Component, Path, PathBuf};
 
+const INSTALL_BASE_FILE: &str = "A-server.jar";
+
 fn real_dir(path: &Path) -> bool {
     fs::symlink_metadata(path).is_ok_and(|meta| meta.is_dir())
 }
@@ -17,11 +19,10 @@ fn read_output_base(dir: PathBuf) -> Option<OutputBase> {
         return None;
     }
     let text = fs::read_to_string(dir.join("DO_NOT_BUILD_HERE")).ok()?;
-    let workspace = text.trim();
-    (!workspace.is_empty()).then(|| OutputBase {
-        workspace: PathBuf::from(workspace),
-        dir,
-    })
+    let workspace = PathBuf::from(text.trim());
+    workspace
+        .is_absolute()
+        .then_some(OutputBase { dir, workspace })
 }
 
 fn push_new(bases: &mut Vec<OutputBase>, base: OutputBase) {
@@ -135,7 +136,7 @@ pub(crate) fn scan_install_bases(roots: &[PathBuf]) -> Vec<PathBuf> {
                 .and_then(|meta| meta.modified().ok())
                 .and_then(|time| time.elapsed().ok())
                 .is_some_and(|age| age >= INSTALL_BASE_MIN_AGE);
-            if settled && !installs.contains(&dir) {
+            if settled && dir.join(INSTALL_BASE_FILE).is_file() && !installs.contains(&dir) {
                 installs.push(dir);
             }
         }

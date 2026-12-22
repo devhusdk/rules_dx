@@ -2,7 +2,7 @@ use crate::parse::extension_arg;
 use crate::text::{check_safe, line_end, line_ending, splice, text_at};
 use crate::types::{Call, MavenInstall, ModuleError, RepinPolicy, Str, Value};
 use crate::{DX_MAVEN_EXTENSION, MAVEN_MODULE, ModuleFile, RULES_DX};
-use alloc::collections::BTreeSet;
+use alloc::collections::BTreeMap;
 
 impl ModuleFile {
     #[inline]
@@ -137,10 +137,10 @@ impl ModuleFile {
     }
 
     #[inline]
-    pub fn maven_unlocked(&self) -> Result<BTreeSet<&str>, ModuleError> {
+    pub fn maven_unlocked(&self) -> Result<BTreeMap<&str, usize>, ModuleError> {
         let installs = self.maven_installs()?;
         let proxies = self.maven_proxies();
-        let mut hubs: BTreeSet<&str> = self
+        let mut hubs: BTreeMap<&str, usize> = self
             .calls
             .iter()
             .filter(|call| {
@@ -148,11 +148,11 @@ impl ModuleFile {
                     ["artifact", "from_toml"].contains(&tag) && proxies.contains(&proxy)
                 })
             })
-            .map(|call| call.str("name").unwrap_or("maven"))
+            .map(|call| (call.str("name").unwrap_or("maven"), call.line))
             .collect();
         for install in &installs {
             if !matches!(self.maven_artifacts_of(install.name), Ok(found) if found.is_empty()) {
-                let _new = hubs.insert(install.name);
+                let _earlier = hubs.insert(install.name, install.line);
             }
         }
         for install in &installs {

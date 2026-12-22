@@ -5,6 +5,7 @@ use super::{
     selection_event,
 };
 use crate::diagnostics::Excerpt;
+use dx_error::Location;
 use dx_error::code::ErrorCode;
 use serde_json::Value;
 use std::collections::BTreeMap;
@@ -24,6 +25,7 @@ fn failure_events_carry_cause_status_and_excerpt() {
         &FailureFacts {
             cause: "query",
             excerpt: Some(&excerpt),
+            location: Some(&Location::new("app/BUILD.bazel").with_line(Some(3))),
             next: Some("free disk space."),
             status: Some(7i32),
         },
@@ -35,6 +37,8 @@ fn failure_events_carry_cause_status_and_excerpt() {
     assert_eq!(event["excerpt"], "ERROR: boom");
     assert_eq!(event["truncated"], true);
     assert_eq!(event["next"], "free disk space.");
+    assert_eq!(event["file"], "app/BUILD.bazel");
+    assert_eq!(event["line"], 3u64);
     let bare = failure_event(
         ErrorCode::InvalidScope,
         "bad scope",
@@ -42,6 +46,7 @@ fn failure_events_carry_cause_status_and_excerpt() {
         &FailureFacts {
             cause: "input",
             excerpt: None,
+            location: None,
             next: None,
             status: None,
         },
@@ -52,6 +57,23 @@ fn failure_events_carry_cause_status_and_excerpt() {
     assert_eq!(bare.get("excerpt"), None);
     assert_eq!(bare.get("truncated"), None);
     assert_eq!(bare.get("next"), None);
+    assert_eq!(bare.get("file"), None);
+    assert_eq!(bare.get("line"), None);
+    let whole_file = failure_event(
+        ErrorCode::InvalidConfig,
+        "unknown tool",
+        None,
+        &FailureFacts {
+            cause: "input",
+            excerpt: None,
+            location: Some(&Location::new("dx.toml")),
+            next: None,
+            status: None,
+        },
+    )
+    .expect("event");
+    assert_eq!(whole_file["file"], "dx.toml");
+    assert_eq!(whole_file.get("line"), None);
     let _error41 = failure_event(
         ErrorCode::InvalidScope,
         "y",
@@ -59,6 +81,7 @@ fn failure_events_carry_cause_status_and_excerpt() {
         &FailureFacts {
             cause: "",
             excerpt: None,
+            location: None,
             next: None,
             status: None,
         },

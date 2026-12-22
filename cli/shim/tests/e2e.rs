@@ -532,9 +532,7 @@ mod tests {
         }
 
         fn output(&self, cwd: &Path, args: &[&str]) -> Output {
-            let mut path = self.bin.path().as_os_str().to_owned();
-            path.push(":");
-            path.push(env::var_os("PATH").unwrap_or_default());
+            let path = dx_test_git::path_with_git([self.bin.path().to_path_buf()]);
             self.fixture
                 .command(cwd, args)
                 .env("PATH", path)

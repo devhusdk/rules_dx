@@ -14,7 +14,7 @@ mod validation;
 mod tests;
 pub use self::backends::{HexBackend, NpmBackend, hex_backend, npm_backend};
 pub use self::discovery::{
-    discover, discover_with_dirs, load, unbuilt_cargo_packages, unlocked_hubs,
+    UnlockedHub, discover, discover_with_dirs, load, unbuilt_cargo_packages, unlocked_hubs,
 };
 pub use self::file_checks::{check_backend_settings, check_files};
 pub use self::hubs::{

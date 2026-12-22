@@ -76,9 +76,7 @@ impl EditorTools {
     #[inline]
     pub(crate) fn detect(tree: &SourceTree) -> Result<Self, AdoptError> {
         let root = tree.root();
-        let config = dx_config::load(root).map_err(|error| AdoptError::DxConfig {
-            detail: error.to_string(),
-        })?;
+        let config = dx_config::load(root)?;
         let root_file = |names: &[&str]| {
             names
                 .iter()
@@ -86,14 +84,15 @@ impl EditorTools {
                 .map(|name| (*name).to_owned())
                 .unwrap_or_default()
         };
-        let selected =
-            dx_generate::selected_configs(config.as_ref(), &crate::detected_families(tree)?)
-                .map_err(|error| AdoptError::DxConfig {
-                    detail: error.to_string(),
-                })?
-                .iter()
-                .map(|tool| tool.id.to_owned())
-                .collect();
+        let families =
+            crate::detected_families(tree).map_err(|error| AdoptError::path_io(root, &error))?;
+        let selected = dx_generate::selected_configs(config.as_ref(), &families)
+            .map_err(|error| AdoptError::DxConfig {
+                detail: error.into(),
+            })?
+            .iter()
+            .map(|tool| tool.id.to_owned())
+            .collect();
         Ok(Self {
             biome_config: root_file(&["biome.json", "biome.jsonc"]),
             eslint_config: root_file(&[

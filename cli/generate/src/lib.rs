@@ -13,6 +13,7 @@ use alloc::collections::{BTreeMap, BTreeSet};
 pub use crate::references::dx_paths;
 pub use crate::sync::{SyncError, SyncReport, plan, plan_with, sync, sync_files};
 use dx_config::{DxConfig, Selection, SelectionProblem};
+use dx_error::DxError;
 use dx_path::state;
 use serde_json::{Map, Value};
 
@@ -36,6 +37,16 @@ pub enum GenerateError {
     MissingConfig { path: String },
     #[error(transparent)]
     Selection(#[from] SelectionProblem),
+}
+
+impl From<GenerateError> for DxError {
+    #[inline]
+    fn from(error: GenerateError) -> Self {
+        match error {
+            GenerateError::MissingConfig { .. } => Self::failure(error.to_string()),
+            GenerateError::Selection(problem) => problem.into(),
+        }
+    }
 }
 
 struct Tool<'configs> {

@@ -1,8 +1,9 @@
 use std::collections::BTreeMap;
 use std::fs::{self, File};
-use std::io::{self, ErrorKind, Read, Write as _};
+use std::io::{self, Read, Write as _};
 use std::path::Path;
 
+use dx_atomic_fs::StagedFile;
 use dx_path::state;
 use dx_tree_digest::digest_table::StatCache;
 
@@ -22,12 +23,12 @@ pub(crate) fn copies(checkout: &Path) -> Copies {
         .collect()
 }
 
-struct Tee {
+struct Tee<'file> {
     source: File,
-    target: File,
+    target: &'file mut File,
 }
 
-impl Read for Tee {
+impl Read for Tee<'_> {
     fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
         let read = self.source.read(buf)?;
         self.target.write_all(buf.get(..read).unwrap_or_default())?;
@@ -35,12 +36,10 @@ impl Read for Tee {
     }
 }
 
-pub(crate) fn create(file: &Path) -> io::Result<Option<File>> {
-    match File::create_new(file) {
-        Ok(created) => Ok(Some(created)),
-        Err(error) if error.kind() == ErrorKind::AlreadyExists => Ok(None),
-        Err(error) => Err(error),
-    }
+pub(crate) fn create(file: &Path, text: &str) -> io::Result<bool> {
+    let mut staged = StagedFile::create(file)?;
+    staged.file_mut().write_all(text.as_bytes())?;
+    staged.commit_new()
 }
 
 pub(crate) fn replace(file: &Path, before: &str, after: &str) -> io::Result<bool> {
@@ -55,11 +54,11 @@ pub(crate) fn replace(file: &Path, before: &str, after: &str) -> io::Result<bool
 
 pub(crate) fn copy(from: &Path, to: &Path) -> io::Result<Option<String>> {
     let source = File::open(from)?;
-    let Some(target) = create(to)? else {
-        return Ok(None);
-    };
+    let mut staged = StagedFile::create(to)?;
+    let target = staged.file_mut();
     target.set_permissions(source.metadata()?.permissions())?;
-    dx_digest::sha256_reader_hex(Tee { source, target }).map(Some)
+    let digest = dx_digest::sha256_reader_hex(Tee { source, target })?;
+    Ok(staged.commit_new()?.then_some(digest))
 }
 
 pub(crate) fn remember(checkout: &Path, files: &[(&str, String)]) -> io::Result<()> {

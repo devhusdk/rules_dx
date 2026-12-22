@@ -1,4 +1,4 @@
-use super::{clean_runner, error_event, run_with};
+use super::{clean_runner, error_event, json_events, run_with};
 use crate::audit_live_tests::{AuditRunner, Reported, reported};
 use crate::test_support::Harness;
 use dx_adopt::dependency_sets::Ecosystem;
@@ -64,13 +64,26 @@ fn a_lock_file_without_a_hub_is_an_error() {
     }
 }
 
-fn assert_uncovered(harness: &Harness, named: &str) {
+fn assert_uncovered(harness: &Harness, path: &str) {
+    assert_uncovered_at(harness, path, (path, None));
+}
+
+fn assert_uncovered_at(harness: &Harness, named: &str, place: (&str, Option<u64>)) {
     for family in ["security", "license"] {
         let (code, out) = audit(harness, &clean_runner(), &[family, "//..."]);
         assert_eq!(code, 2i32, "{family} {named}: {out}");
         let (name, message) = error_event(&out);
         assert_eq!(name, ErrorCode::InvalidArguments.name(), "{family}: {out}");
         assert!(message.contains(named), "{family} {named}: {message}");
+        let event = json_events(&out)
+            .into_iter()
+            .find(|event| event["event"] == "error")
+            .expect("error event");
+        let found = (
+            event["file"].as_str().expect("file"),
+            event.get("line").and_then(serde_json::Value::as_u64),
+        );
+        assert_eq!(found, place, "{family}: {out}");
     }
 }
 
@@ -110,39 +123,39 @@ fn a_hub_without_a_lock_is_an_error() {
             format!(
                 "{maven}maven.install(name = \"jars\", artifacts = [\"junit:junit:4.13.2\"])\n"
             ),
-            Some("jars"),
+            Some(("jars", 2)),
         ),
         (
             format!("{maven}maven.install(name = \"jars\", artifacts = JARS)\n"),
-            Some("jars"),
+            Some(("jars", 2)),
         ),
         (
             format!(
                 "{maven}maven.install(name = \"jars\")\nmaven.artifact(name = \"jars\", group = \"junit\", artifact = \"junit\", version = \"4.13.2\")\n"
             ),
-            Some("jars"),
+            Some(("jars", 3)),
         ),
         (
             format!(
                 "{maven}maven.from_toml(name = \"jars\", libs_versions_toml = \"//:libs.versions.toml\")\n"
             ),
-            Some("jars"),
+            Some(("jars", 2)),
         ),
         (format!("{maven}maven.install(name = \"jars\")\n"), None),
         (
             format!("{cargo}crate.from_cargo(name = \"crates\", cargo_toml = \"//:Cargo.toml\")\n"),
-            Some("crates"),
+            Some(("crates", 2)),
         ),
         (
             format!("{npm}npm.npm_translate_lock(name = \"modules\")\n"),
-            Some("modules"),
+            Some(("modules", 2)),
         ),
     ];
     for (module, hub) in cases {
         let harness = hubless("unlocked");
         harness.write_source("MODULE.bazel", &module);
         match hub {
-            Some(name) => assert_uncovered(&harness, name),
+            Some((name, line)) => assert_uncovered_at(&harness, name, ("MODULE.bazel", Some(line))),
             None => assert_clean(&harness, &module),
         }
     }
@@ -201,7 +214,6 @@ fn a_manifest_is_an_error_only_when_it_declares_dependencies() {
         ),
         ("rebar.config", "{deps, [{cowboy, \"2.12.0\"}]}.\n", true),
         ("rebar.config", "{erl_opts, [debug_info]}.\n", false),
-        ("package.json", "{", true),
     ] {
         let harness = hubless("manifest");
         let path = format!("app/{manifest}");
@@ -212,6 +224,13 @@ fn a_manifest_is_an_error_only_when_it_declares_dependencies() {
             assert_clean(&harness, text);
         }
     }
+}
+
+#[test]
+fn a_manifest_dx_cannot_parse_is_an_error_at_its_line() {
+    let harness = hubless("unparsable");
+    harness.write_source("app/package.json", "{\n");
+    assert_uncovered_at(&harness, "app/package.json", ("app/package.json", Some(2)));
 }
 
 #[cfg(unix)]

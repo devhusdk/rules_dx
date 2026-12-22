@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use crate::advisory::{self, CACHE_REL};
 use crate::advisory_fetch;
 use crate::vuln::{self, Advisory};
-use dx_error::DxError;
+use dx_error::{DxError, Location};
 
 #[cfg(test)]
 #[path = "advisory_live_tests.rs"]
@@ -42,13 +42,18 @@ impl From<&AdvisoryLoadError> for DxError {
     fn from(load_error: &AdvisoryLoadError) -> Self {
         let message = load_error.to_string();
         match *load_error {
-            AdvisoryLoadError::Read { ref error, .. } => Self::from_io(message, error),
+            AdvisoryLoadError::Read { ref rel, ref error } => {
+                Self::from_io(message, error).with_location(Some(Location::new(rel.as_str())))
+            }
+            AdvisoryLoadError::Utf8 { ref rel, .. } => {
+                Self::failure(message).with_location(Some(Location::new(rel.as_str())))
+            }
             AdvisoryLoadError::Fetch { .. } | AdvisoryLoadError::OfflineRequired { .. } => {
                 Self::infra(message)
             }
-            AdvisoryLoadError::Parse { .. }
-            | AdvisoryLoadError::Unsupported { .. }
-            | AdvisoryLoadError::Utf8 { .. } => Self::failure(message),
+            AdvisoryLoadError::Parse { .. } | AdvisoryLoadError::Unsupported { .. } => {
+                Self::failure(message)
+            }
         }
     }
 }

@@ -1,6 +1,6 @@
 use dx_adopt::module_lock;
 use dx_adopt::module_lock::LockCheckError;
-use dx_error::{DxError, ErrorKind};
+use dx_error::{DxError, ErrorKind, Location};
 use dx_exec_core::common::last_stderr_line;
 use dx_path::host::Os;
 use dx_path_resolve::lookup;
@@ -23,7 +23,8 @@ pub(super) fn read_lock(workspace: &Path) -> Result<Option<Vec<u8>>, DxError> {
         Err(error) => Err(DxError::new(
             ErrorKind::Infra,
             format!("cannot read {ROOT_LOCK}: {error}"),
-        )),
+        )
+        .with_location(Some(Location::new(ROOT_LOCK)))),
     }
 }
 
@@ -34,17 +35,18 @@ pub(super) fn refresh_lock(
     bazel: &str,
     locked: bool,
 ) -> Result<(), DxError> {
+    let place = || Some(Location::new(ROOT_LOCK));
     let mode = if locked { "update" } else { "off" };
     let head = invocation.bazel_head().with_options(Vec::new());
     let mut argv = with_program(bazel, head.argv("mod"));
     argv.extend(["deps".to_owned(), format!("--lockfile_mode={mode}")]);
-    let (kind, detail) = match runner.run(&argv, workspace, &[]) {
+    let (kind, detail, place) = match runner.run(&argv, workspace, &[]) {
         Ok(status) if status.code == Some(0i32) && !locked => return Ok(()),
         Ok(status) if status.code == Some(0i32) => {
             match module_lock::check_general_only(&workspace.join(ROOT_LOCK)) {
                 Ok(()) => return Ok(()),
-                Err(LockCheckError::Unreadable(message)) => (ErrorKind::Infra, message),
-                Err(LockCheckError::Invalid(message)) => (ErrorKind::Failure, message),
+                Err(LockCheckError::Unreadable(message)) => (ErrorKind::Infra, message, place()),
+                Err(LockCheckError::Invalid(message)) => (ErrorKind::Failure, message, place()),
             }
         }
         Ok(status) => (
@@ -53,13 +55,14 @@ pub(super) fn refresh_lock(
                 Some(code) => format!("exit {code}"),
                 None => "killed by a signal".to_owned(),
             },
+            None,
         ),
-        Err(error) => (ErrorKind::Infra, error.to_string()),
+        Err(error) => (ErrorKind::Infra, error.to_string(), None),
     };
-    Err(DxError::new(
-        kind,
-        format!("refreshing {ROOT_LOCK} failed ({detail})"),
-    ))
+    Err(
+        DxError::new(kind, format!("refreshing {ROOT_LOCK} failed ({detail})"))
+            .with_location(place),
+    )
 }
 
 pub(super) fn put_back(
@@ -82,7 +85,7 @@ pub(super) fn put_back(
     } else {
         failed.join("; ")
     };
-    DxError::new(error.kind(), format!("{}; {outcome}", error.message()))
+    error.reworded(format!("{}; {outcome}", error.message()))
 }
 
 pub(super) fn refresh_with_pinned_bazel(

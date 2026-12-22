@@ -35,6 +35,13 @@ This page fixes how build actions, tests and launchers get a shell and POSIX too
 - Starlark cannot copy a file; a rule that needs a real copy calls `coreutils_copy`.
 - `grep`, `sed`, `awk`, `tar`, `gzip`, `find` and `xargs` are not coreutils and are not pinned. Code that needs them is rewritten in Rust.
 
+## Git
+
+- `//core/git` is the Git of every action and test: built from the pinned source on Linux and macOS, and PortableGit on Windows. `//core/git:files` lists all of its files.
+- A Rust test gets it from `//cli/test_git`. A program under test that starts `git` by name gets the `PATH` of `dx_test_git::path_with_git`.
+- The source build has no HTTP, no `git daemon` and no command written in Perl, Python or shell.
+- `.bazelrc` hides the machine's Git from the sandbox on Linux and macOS.
+
 ## Actions
 
 - An action runs the real program, not a launcher. The rule names the program by its path in the tool tree and lists the tree as inputs.
@@ -80,7 +87,7 @@ A build, a test or `dx` takes only Bazel, the kernel and these rows from the mac
 | The `en_US.UTF-8` locale | macOS | npm extraction, packaging and Java compiles of upstream rules | Every macOS has it. |
 | `JAVA_HOME`, else `java` on `PATH` | All | Coursier, for a `maven.install` with no lock file and for a repin | A repository rule gets no toolchain. No action uses this Java. |
 | An installed clang | Linux, Windows | rules_cuda, when it writes its toolchain repository | Only `--@rules_cuda//cuda:compiler=clang` uses it, and rules_dx CUDA targets refuse that setting. |
-| `git` | Linux, macOS | `dx`, and tests that make a repository | `dx` works on the user's checkout, with the user's Git. On Windows both use the PortableGit pinned in `core/portable_git/pins.json`. |
+| `git` | Linux, macOS | `dx` | `dx` works on the user's checkout, with the user's Git. On Windows it uses the PortableGit pinned in `core/portable_git/pins.json`. |
 | `df`, `ps`, `awk`, `mkfifo` and similar programs | Linux, macOS | Tests of the scripts in `tools/ci` | The scripts run on a CI machine without Bazel. |
 
 ## Checks

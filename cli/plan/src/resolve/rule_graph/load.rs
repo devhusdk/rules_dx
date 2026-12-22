@@ -77,7 +77,7 @@ impl RuleGraph {
         let unloaded = if result.code == Some(0i32) {
             None
         } else {
-            let failure = QueryFailure::exited(&result);
+            let failure = QueryFailure::exited(&result, workspace);
             let packages = broken_packages(workspace, &result.stderr)
                 .ok_or_else(|| ResolveError::query(expression, failure.clone()))?;
             Some(Unloaded {

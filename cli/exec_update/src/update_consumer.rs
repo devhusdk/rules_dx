@@ -7,7 +7,7 @@ use crate::step;
 use alloc::collections::BTreeMap;
 use dx_adopt::dependency_sets::{self, Ecosystem, ResolvedSet, ResolvedTarget, Selection};
 use dx_error::code::ErrorCode;
-use dx_error::{DxError, ErrorKind};
+use dx_error::{DxError, ErrorKind, Location};
 use dx_exec_core::common::{
     Env, check_stdout_write, dependency_sets_failed, emit_built, frozen_summary, network_env,
     offline_summary, windows_env,
@@ -178,7 +178,11 @@ fn settle_root_lock(
         root_lock::ROOT_LOCK,
         shell::join(&root_lock::argv(&head))
     );
-    Some(DxError::new(error.kind(), message))
+    let unread = matches!(error, root_lock::RefreshError::Read { .. });
+    Some(
+        DxError::new(error.kind(), message)
+            .with_location(unread.then(|| Location::new(root_lock::ROOT_LOCK))),
+    )
 }
 
 fn lock_refresh_head(invocation: &Invocation) -> dx_process::BazelHead {

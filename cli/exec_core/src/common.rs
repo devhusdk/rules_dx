@@ -30,7 +30,9 @@ use dx_plan::reports::Destination;
 use dx_plan::resolve;
 use dx_plan::resolve::QueryRunner;
 use dx_plan::resolve::ResolveError;
-use dx_process::{Runner, broken_pipe_code, operational_code, pre_exec_code, stdout_io_code};
+use dx_process::{
+    Runner, broken_pipe_code, operational_code, pre_exec_code, stderr_tail, stdout_io_code,
+};
 use dx_process_core::capture;
 use std::collections::BTreeSet;
 use std::env;
@@ -929,6 +931,7 @@ pub fn refusal_dx_error(
             error.message(),
             error.exit_code(),
         )
+        .with_location(error.location().cloned())
         .without_usage(),
     )
 }
@@ -970,6 +973,10 @@ pub fn bazel_exit_event(
     status: i32,
     phase: &'static str,
 ) -> Result<serde_json::Value, dx_output::OutputError> {
+    let location = match code {
+        ErrorCode::ApplicationFailed | ErrorCode::TestsFailed => None,
+        _ => stderr_tail::last_bazel_error(),
+    };
     let next = code_step(code);
     dx_output::failure_event(
         code,
@@ -979,6 +986,7 @@ pub fn bazel_exit_event(
             cause: code.cause().name(),
             status: Some(status),
             excerpt: None,
+            location: location.as_ref(),
             next: Some(&next),
         },
     )
@@ -1020,6 +1028,7 @@ pub fn report_failed(
         cause: ErrorCode::ReportFailed.cause().name(),
         status: None,
         excerpt: None,
+        location: None,
         next: Some(plain_step(next)),
     };
     emit_built(
@@ -1123,7 +1132,8 @@ pub fn report_dx_error(
         output,
         out,
         err,
-        &Failure::new(code, error.message(), error.exit_code()),
+        &Failure::new(code, error.message(), error.exit_code())
+            .with_location(error.location().cloned()),
     )
 }
 

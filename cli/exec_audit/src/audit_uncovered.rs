@@ -114,7 +114,7 @@ use crate::audit_secrets::ignored_paths;
 use dx_adopt::dependency_sets::{self, DependencySetsError};
 use dx_atomic_fs::path_io::if_exists;
 use dx_ecosystems::Ecosystem;
-use dx_error::docs_url;
+use dx_error::{DxError, Location, docs_url};
 use dx_path::state::is_dx_dir;
 use dx_plan::resolve::{QueryRunner, exclude};
 use std::collections::BTreeSet;
@@ -255,21 +255,27 @@ fn is_dependency_file(name: &str) -> bool {
         || dx_ecosystems::manifest_ecosystems(name).next().is_some()
 }
 
-fn unaudited(workspace: &Path, path: &str) -> Option<String> {
+fn unaudited(workspace: &Path, path: &str) -> Option<DxError> {
     let name = file_name(path);
+    let at = |message: String, line| {
+        DxError::failure(message).with_location(Some(Location::new(path).with_line(line)))
+    };
     if let Some(owner) = dx_ecosystems::lock_owner(name) {
-        return Some(format!(
-            "no dependency set covers the lock file {path} ({owner})"
+        return Some(at(
+            format!("no dependency set covers the lock file {path} ({owner})"),
+            None,
         ));
     }
     let file = workspace.join(path);
-    let declares = |owner: &str, answer: Result<bool, String>| match answer {
+    let declares = |owner: &str, answer: Result<bool, (String, Option<usize>)>| match answer {
         Ok(false) => None,
-        Ok(true) => Some(format!(
-            "no dependency set covers the dependencies that {path} ({owner}) declares"
+        Ok(true) => Some(at(
+            format!("no dependency set covers the dependencies that {path} ({owner}) declares"),
+            None,
         )),
-        Err(detail) => Some(format!(
-            "could not read the dependencies of {path} ({owner}): {detail}"
+        Err((detail, line)) => Some(at(
+            format!("could not read the dependencies of {path} ({owner}): {detail}"),
+            line,
         )),
     };
     if let Some(owner) = dx_ecosystems::unmanaged_manifest(name) {
@@ -279,21 +285,30 @@ fn unaudited(workspace: &Path, path: &str) -> Option<String> {
                     .map(str::trim)
                     .any(|line| !line.is_empty() && !line.starts_with('#'))
             })
-            .map_err(|error| error.to_string());
+            .map_err(|error| (error.to_string(), None));
         return declares(owner, answer);
     }
     dx_ecosystems::manifest_ecosystems(name).find_map(|ecosystem| {
-        let answer = dx_depcheck::declares_any(ecosystem, &file).map_err(|error| error.to_string());
+        let answer = dx_depcheck::declares_any(ecosystem, &file)
+            .map_err(|error| (error.to_string(), error.line()));
         declares(ecosystem.name(), answer)
     })
 }
 
-pub(super) fn first_unaudited(tree: &AuditTree<'_>) -> Result<Option<String>, DependencySetsError> {
-    if let Some((ecosystem, hub)) = dependency_sets::unlocked_hubs(tree.workspace)?.first() {
-        return Ok(Some(format!(
-            "the {} hub {hub} in MODULE.bazel has no lock file",
-            ecosystem.name()
-        )));
+pub(super) fn first_unaudited(tree: &AuditTree<'_>) -> Result<Option<DxError>, DependencySetsError> {
+    if let Some(hub) = dependency_sets::unlocked_hubs(tree.workspace)?
+        .into_iter()
+        .next()
+    {
+        let message = format!(
+            "the {} hub {} in {} has no lock file",
+            hub.ecosystem.name(),
+            hub.name,
+            hub.location.file()
+        );
+        return Ok(Some(
+            DxError::failure(message).with_location(Some(hub.location)),
+        ));
     }
     Ok(tree
         .files(&is_dependency_file)?

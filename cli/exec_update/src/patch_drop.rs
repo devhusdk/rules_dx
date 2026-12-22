@@ -1,5 +1,5 @@
 use alloc::collections::{BTreeMap, BTreeSet};
-use dx_error::DxError;
+use dx_error::{DxError, Location};
 use dx_module_bazel::{ModuleError, ModuleFile};
 use dx_process::Runner;
 use dx_update::discover::Candidate;
@@ -21,6 +21,7 @@ impl PatchDrops {
             let file = root.join(&patch.path);
             fs::remove_file(&file).map_err(|error| {
                 DxError::from_io(format!("cannot delete {}", patch.path), &error)
+                    .with_location(Some(Location::new(patch.path.as_str())))
             })?;
             edit(root, MODULE, |text| patch_fix::drop_patch(text, patch))?;
         }
@@ -46,24 +47,36 @@ fn edit(
     change: impl FnOnce(&str) -> Result<String, ModuleError>,
 ) -> Result<(), DxError> {
     let path = root.join(rel);
-    let text = fs::read_to_string(&path)
-        .map_err(|error| DxError::from_io(format!("cannot read {rel}"), &error))?;
-    let text_owned = change(&text).map_err(|error| DxError::failure(format!("{rel}: {error}")))?;
-    dx_atomic_fs::write_atomic(&path, text_owned.as_bytes())
-        .map_err(|error| DxError::from_io(format!("cannot write {rel}: {error}"), &error))
+    let text = fs::read_to_string(&path).map_err(|error| {
+        DxError::from_io(format!("cannot read {rel}"), &error)
+            .with_location(Some(Location::new(rel)))
+    })?;
+    let text_owned = change(&text).map_err(|error| {
+        DxError::failure(format!("{rel}: {error}"))
+            .with_location(Some(Location::new(rel).with_line(error.line())))
+    })?;
+    dx_atomic_fs::write_atomic(&path, text_owned.as_bytes()).map_err(|error| {
+        DxError::from_io(format!("cannot write {rel}: {error}"), &error)
+            .with_location(Some(Location::new(rel)))
+    })
 }
 
 fn root_module(workspace: &Path) -> Result<Option<ModuleFile>, DxError> {
     if !workspace.join(patch_fix::UPSTREAM_SCRIPT).is_file() {
         return Ok(None);
     }
-    let text = fs::read_to_string(workspace.join(MODULE))
-        .map_err(|error| DxError::from_io(format!("cannot read {MODULE}"), &error))?;
+    let text = fs::read_to_string(workspace.join(MODULE)).map_err(|error| {
+        DxError::from_io(format!("cannot read {MODULE}"), &error)
+            .with_location(Some(Location::new(MODULE)))
+    })?;
     parse(&text).map(Some)
 }
 
 fn parse(text: &str) -> Result<ModuleFile, DxError> {
-    ModuleFile::parse(text).map_err(|error| DxError::failure(format!("{MODULE}: {error}")))
+    ModuleFile::parse(text).map_err(|error| {
+        DxError::failure(format!("{MODULE}: {error}"))
+            .with_location(Some(Location::new(MODULE).with_line(error.line())))
+    })
 }
 
 pub(crate) fn find(

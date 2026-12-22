@@ -106,7 +106,8 @@ fn load_audit(
             return Err(Failure::invalid_arguments(&format!(
                 "{found}\n\n{}",
                 no_dependency_sets()
-            )));
+            ))
+            .with_location(found.location().cloned()));
         }
         return Ok(LoadedAudit {
             configured_sets: Vec::new(),

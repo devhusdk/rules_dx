@@ -146,9 +146,7 @@ fn output_dir(root: &Path, path: &str) -> Result<Option<String>, AdoptError> {
 }
 
 fn allowed(root: &Path) -> Result<Vec<String>, AdoptError> {
-    let config = dx_config::load(root).map_err(|error| AdoptError::DxConfig {
-        detail: error.to_string(),
-    })?;
+    let config = dx_config::load(root)?;
     Ok(config
         .map(|settings| settings.large_files.allow)
         .unwrap_or_default())

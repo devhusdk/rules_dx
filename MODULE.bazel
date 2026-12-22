@@ -379,7 +379,7 @@ single_version_override(
     version = "0.3.2",
 )
 
-# floor: equals tested; dev only, the kcov source build links it; 1.4 fixes CVE-2026-85091 and six other memory-safety bugs
+# floor: equals tested; dev only, the Git and kcov source builds link it; 1.4 fixes CVE-2026-85091 and six other memory-safety bugs
 bazel_dep(name = "zlib", version = "1.4", dev_dependency = True)
 
 # floor: equals tested
@@ -2224,6 +2224,12 @@ dx_pins_dev.archive(
     pins = "//cc:pins.json",
 )
 dx_pins_dev.archive(
+    name = "git_source",
+    build = "//core/git:git.BUILD.bazel",
+    license = "GPL-2.0-only",
+    pins = "//core/git:pins.json",
+)
+dx_pins_dev.archive(
     name = "kcov",
     build = "//tools/coverage/kcov:kcov.BUILD",
     license = "GPL-2.0-only",
@@ -2254,6 +2260,7 @@ use_repo(
     "cpp_app_fmt",
     "erlang_app_thoas",
     "foreign_cmake_zlib",
+    "git_source",
     "kcov",
     "lua_app_inspect",
     "shared_tasks_adler2",

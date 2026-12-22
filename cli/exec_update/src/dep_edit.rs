@@ -8,9 +8,9 @@ use dx_adopt::dependency_sets::Selection;
 use dx_adopt::module_lock;
 use dx_adopt::module_lock::LockCheckError;
 use dx_ecosystems::UpdateSet;
-use dx_error::DxError;
 use dx_error::code::ErrorCode;
 use dx_error::notice::NoticeCode;
+use dx_error::{DxError, Location};
 use dx_exec_core::common::{
     check_stdout_write, dependency_sets_failed, emit_built, emit_event, operational,
     report_dx_error,
@@ -270,13 +270,10 @@ pub(crate) fn preflight(
             out,
             err,
             verb.failure_code,
-            &DxError::new(
-                refusal.kind(),
-                format!(
-                    "cannot refresh {selector}: {refusal} (no {} performed)",
-                    verb.noun
-                ),
-            ),
+            &refusal.reworded(format!(
+                "cannot refresh {selector}: {refusal} (no {} performed)",
+                verb.noun
+            )),
         ));
     }
     if (target.is_configured_bazel()
@@ -328,9 +325,10 @@ fn write_failure(
     out: &mut dyn Write,
     err: &mut dyn Write,
     edit: &DepEdit<'_>,
-    manifest: &str,
+    manifest: Option<&str>,
     error: &io::Error,
 ) -> i32 {
+    let shown = manifest.unwrap_or("the manifests");
     report_dx_error(
         invocation.output,
         out,
@@ -338,11 +336,12 @@ fn write_failure(
         edit.verb.failure_code,
         &DxError::from_io(
             format!(
-                "failed to {} {}: cannot write {manifest}: {error}",
+                "failed to {} {}: cannot write {shown}: {error}",
                 edit.verb.noun, edit.selector
             ),
             error,
-        ),
+        )
+        .with_location(manifest.map(Location::new)),
     )
 }
 
@@ -367,7 +366,7 @@ pub(crate) fn write_and_refresh(
         match workspace::resolve_target_in_workspace(workspace, manifest) {
             Ok(target) => targets.push((target, text.as_bytes(), manifest)),
             Err(error) => {
-                return write_failure(invocation, out, err, edit, manifest, &error);
+                return write_failure(invocation, out, err, edit, Some(manifest.as_str()), &error);
             }
         }
     }
@@ -383,7 +382,7 @@ pub(crate) fn write_and_refresh(
         let manifest = targets
             .iter()
             .find(|(target, _, _)| *target == failed)
-            .map_or("the manifests", |&(_, _, name)| name.as_str());
+            .map(|&(_, _, name)| name.as_str());
         return write_failure(invocation, out, err, edit, manifest, &error);
     }
     let mut sources = edit.digest_sources.clone();
@@ -403,10 +402,10 @@ pub(crate) fn write_and_refresh(
                     out,
                     err,
                     verb.failure_code,
-                    &DxError::new(
-                        failure.kind(),
-                        format!("failed to {} {}: {failure}", verb.noun, edit.selector),
-                    ),
+                    &failure.reworded(format!(
+                        "failed to {} {}: {failure}",
+                        verb.noun, edit.selector
+                    )),
                 );
             }
         }
@@ -605,7 +604,7 @@ fn report_plan_failure(
             err,
             manifest,
             ErrorCode::UpdateFailed,
-            &DxError::failure(unavailable.coded()),
+            &DxError::failure(unavailable.coded()).with_location(unavailable.location().cloned()),
         ),
         unread @ BackendError::Read { .. } => refresh_failed(
             edit,
@@ -727,14 +726,16 @@ fn run_refresh(
                 if !request.is_configured_bazel() {
                     return Ok(());
                 }
-                module_lock::check_general_only(&workspace.join(&lock)).map_err(|error| match error
-                {
-                    LockCheckError::Unreadable(message) => {
-                        DxError::infra(format!("{message} ({kept})"))
+                module_lock::check_general_only(&workspace.join(&lock)).map_err(|error| {
+                    match error {
+                        LockCheckError::Unreadable(message) => {
+                            DxError::infra(format!("{message} ({kept})"))
+                        }
+                        LockCheckError::Invalid(message) => {
+                            DxError::failure(format!("{message} ({kept})"))
+                        }
                     }
-                    LockCheckError::Invalid(message) => {
-                        DxError::failure(format!("{message} ({kept})"))
-                    }
+                    .with_location(Some(Location::new(lock.as_str())))
                 })
             });
             let message = format!(
@@ -762,7 +763,7 @@ fn guard_locks(workspace: &Path, name: &str, dir_lock: Option<&str>) -> FileGuar
 
 fn with_rollback(failure: DxError, rollback: &Rollback) -> DxError {
     match rollback.summary() {
-        Some(summary) => DxError::new(failure.kind(), format!("{}; {summary}", failure.message())),
+        Some(summary) => failure.reworded(format!("{}; {summary}", failure.message())),
         None => failure,
     }
 }
@@ -812,16 +813,12 @@ fn refresh_staged(
     };
     match super::staged::run_staged_core(run, workspace, subject, "refresh", &mut launch) {
         Ok(differing) => super::staged::write_outputs(workspace, differing).map_err(|error| {
-            DxError::new(
-                error.kind(),
-                format!("failed to refresh {subject}: {error} ({kept}){next}"),
-            )
+            error.reworded(format!(
+                "failed to refresh {subject}: {error} ({kept}){next}"
+            ))
         })?,
         Err(super::staged::StagedError { error, .. }) => {
-            return Err(DxError::new(
-                error.kind(),
-                format!("{error} ({kept}){next}"),
-            ));
+            return Err(error.reworded(format!("{error} ({kept}){next}")));
         }
     }
     run.refresh.iter().try_for_each(|refresh| {
@@ -928,6 +925,7 @@ fn refresh_failed(
             "fix the error above and run `{}`.",
             edit.target.refresh_command()
         ))
+        .with_location(error.location().cloned())
         .without_usage();
     failure.phase = Some("execute");
     let reported = report_failure(invocation.output, out, err, &failure);

@@ -167,10 +167,7 @@ fn parse_release(set: &'static str, text: &str) -> Result<WidenVersion, VersionE
 }
 
 fn parse_digest(set: &'static str, text: &str) -> Result<WidenVersion, VersionError> {
-    let valid = text
-        .strip_prefix("sha256:")
-        .is_some_and(|hex| hex.len() == 64 && hex.bytes().all(|second| second.is_ascii_hexdigit()));
-    if valid {
+    if dx_digest::is_sha256_digest(text) {
         Ok(WidenVersion::Digest(text.to_ascii_lowercase()))
     } else {
         Err(VersionError::InvalidDigest {

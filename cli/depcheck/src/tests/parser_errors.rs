@@ -54,6 +54,16 @@ fn depcheck_errors_map_to_kinds() {
 }
 
 #[test]
+fn a_broken_file_is_reported_with_its_line() {
+    let dir = dx_test_scratch::tempdir("dx-depcheck-");
+    let file = dir.path().join("broken.toml");
+    dx_testing::write(&file, "name = 1\n[broken\n");
+    let lock = parse_rust_lock(&file).expect_err("lock");
+    let manifest = parse_rust_manifest(&file).expect_err("manifest");
+    assert_eq!((lock.line(), manifest.line()), (Some(2), Some(2)));
+}
+
+#[test]
 fn ecosystem_parse_covers_every_name() {
     for (text, eco) in [
         ("rust", Language::Rust),
@@ -206,7 +216,7 @@ fn a_broken_lock_is_never_blamed_on_the_manifest() {
         assert!(
             matches!(
                 malformed,
-                Some(DepcheckError::LockJson(_) | DepcheckError::LockToml(_))
+                Some(DepcheckError::LockJson(_) | DepcheckError::LockToml { .. })
             ),
             "{name}: {malformed:?}"
         );

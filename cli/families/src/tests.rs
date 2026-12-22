@@ -478,7 +478,7 @@ fn a_core_tool_runs_only_with_one_of_its_aspects() {
 #[test]
 fn only_linguist_ts_files_are_qt_translations() {
     let scratch = dx_test_scratch::tempdir("dx-families-");
-    std::fs::create_dir(scratch.path().join("module.ts")).expect("directory");
+    std::fs::create_dir_all(scratch.path().join("module.ts")).expect("directory");
     for (name, text, want) in [
         (
             "xml.ts",

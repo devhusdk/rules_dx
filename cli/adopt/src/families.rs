@@ -596,7 +596,7 @@ mod tests {
     #[test]
     fn a_disabled_family_adds_its_mark() {
         let config = config::parse("[families.go]\ndisabled = true\n").expect("config");
-        let paths = vec!["a/main.go".to_owned(), "b/lib.rs".to_owned()];
+        let paths = ["a/main.go".to_owned(), "b/lib.rs".to_owned()];
         let marks = project_quality_marks(paths.iter().map(String::as_str), "", Some(&config))
             .expect("marks");
         assert!(

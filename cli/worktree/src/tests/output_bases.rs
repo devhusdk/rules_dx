@@ -4,9 +4,10 @@ use crate::pool::Pool;
 use alloc::sync::Arc;
 use core::slice;
 use core::sync::atomic::Ordering;
-use dx_os_sys::fs::{is_link, link_dir, lock_output_base};
+use dx_os_sys::fs::{is_link, link_dir, lock_output_base, remove_install_base};
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::process;
 use std::sync::Mutex;
 use std::time;
 
@@ -459,6 +460,10 @@ fn installs_in(roots: &Path) -> Vec<PathBuf> {
         .collect()
 }
 
+fn is_whole(install: &Path) -> bool {
+    install.join("A-server.jar").exists() && install.join("embedded_tools").exists()
+}
+
 #[test]
 fn a_partly_deleted_install_base_loses_its_name_and_goes_at_a_later_cleanup() {
     for cleanup in [
@@ -505,25 +510,100 @@ fn an_install_base_that_a_server_takes_at_the_last_moment_keeps_its_name() {
         Cleanup::PruneOrphan,
         Cleanup::SweepOrphan,
     ] {
+        for collects in [false, true] {
+            let fixture = Fixture::new();
+            let pool = fixture.pool();
+            let (host, _home) = bazelisk_host(&fixture, "9.1.0\n");
+            host.collects.store(collects, Ordering::SeqCst);
+            let roots = fixture.cache.join("bazel-root");
+            host.roots.lock().expect("roots").push(roots.clone());
+            let install = install_base_at(&roots, "a", at(host.now() - 8 * DAY));
+            let servers = Arc::clone(&host.servers);
+            let used = install.clone();
+            *host.on_move.lock().expect("hook") = Some(Box::new(move || {
+                servers
+                    .lock()
+                    .expect("servers")
+                    .push(server_on(None, Some(used)));
+            }));
+            let _skipped = clean_up(cleanup, &pool, &host, &fixture.main);
+            assert!(is_whole(&install), "{cleanup:?}, collects: {collects}");
+        }
+    }
+}
+
+#[test]
+fn an_install_base_that_a_stopped_cleanup_moved_goes_only_when_nothing_uses_it() {
+    for cleanup in [
+        Cleanup::LowDiskOrphan,
+        Cleanup::PruneOrphan,
+        Cleanup::SweepOrphan,
+    ] {
         let fixture = Fixture::new();
         let pool = fixture.pool();
         let (host, _home) = bazelisk_host(&fixture, "9.1.0\n");
+        host.collects.store(true, Ordering::SeqCst);
         let roots = fixture.cache.join("bazel-root");
         host.roots.lock().expect("roots").push(roots.clone());
         let install = install_base_at(&roots, "a", at(host.now() - 8 * DAY));
+        let moved = install.with_extension(format!("{}-{}.moved", host.now(), process::id()));
+        host.stick(&moved);
+        let _stopped = clean_up(cleanup, &pool, &host, &fixture.main);
+        assert!(is_whole(&moved) && !install.exists(), "{cleanup:?}");
+
+        host.unstick();
+        let _extracted_again = install_base_at(&roots, "a", time::SystemTime::now());
+        host.servers
+            .lock()
+            .expect("servers")
+            .push(server_on(None, Some(install.clone())));
+        host.advance(DAY);
+        let _used = clean_up(cleanup, &pool, &host, &fixture.main);
+        assert!(is_whole(&moved) && is_whole(&install), "{cleanup:?}");
+
+        host.servers.lock().expect("servers").clear();
+        host.advance(DAY);
+        let _unused = clean_up(cleanup, &pool, &host, &fixture.main);
+        assert!(!moved.exists() && is_whole(&install), "{cleanup:?}");
+        assert!(install.with_extension("lock").exists(), "{cleanup:?}");
+    }
+}
+
+#[test]
+fn a_moved_install_base_that_a_server_or_another_cleanup_takes_meanwhile_stays_whole() {
+    for cleanup in [
+        Cleanup::LowDiskOrphan,
+        Cleanup::PruneOrphan,
+        Cleanup::SweepOrphan,
+    ] {
+        let fixture = Fixture::new();
+        let pool = fixture.pool();
+        let (host, _home) = bazelisk_host(&fixture, "9.1.0\n");
+        host.collects.store(true, Ordering::SeqCst);
+        let roots = fixture.cache.join("bazel-root");
+        host.roots.lock().expect("roots").push(roots.clone());
+        let [idle, taken, locked] = ["a", "b", "c"].map(|name| install_dir(&roots, name));
+        let [idle_moved, taken_moved, locked_moved] = [&idle, &taken, &locked].map(|install| {
+            install_at(
+                install.with_extension("1-2.moved"),
+                at(host.now() - 8 * DAY),
+            )
+        });
         let servers = Arc::clone(&host.servers);
-        let used = install.clone();
-        *host.on_move.lock().expect("hook") = Some(Box::new(move || {
+        let used = taken.clone();
+        *host.on_remove.lock().expect("hook") = Some(Box::new(move || {
             servers
                 .lock()
                 .expect("servers")
                 .push(server_on(None, Some(used)));
         }));
-        let _skipped = clean_up(cleanup, &pool, &host, &fixture.main);
-        assert!(
-            install.join("A-server.jar").exists() && install.join("embedded_tools").exists(),
-            "{cleanup:?}"
-        );
+        let _other_cleanup = remove_install_base(&locked, |_install| {
+            let _skipped = clean_up(cleanup, &pool, &host, &fixture.main);
+            false
+        });
+        assert!(!idle.exists() && !idle_moved.exists(), "{cleanup:?}");
+        assert!(is_whole(&taken) != is_whole(&taken_moved), "{cleanup:?}");
+        assert!(is_whole(&locked_moved), "{cleanup:?}");
     }
 }
 

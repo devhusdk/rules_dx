@@ -42,8 +42,8 @@ mod system_tests;
 pub(crate) use self::downloads::{download_stores, download_used, scan_downloads};
 pub use self::output_bases::has_output_base;
 pub(crate) use self::output_bases::{
-    aside_path, find_output_bases, has_owner, install_name, is_aside, is_install,
-    linked_output_bases, scan_install_bases, scan_output_bases,
+    aside_path, find_output_bases, has_owner, install_name, is_aside, is_install, is_moved,
+    linked_output_bases, moved_path, scan_install_bases, scan_output_bases,
 };
 pub use self::paths::same_path;
 pub(crate) use self::paths::{is_gone, path_key, resolved};

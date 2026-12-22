@@ -82,17 +82,21 @@ fn directories_that_only_look_like_install_bases_stay() {
             .push(project.clone());
         let installs = |place: &Path| {
             let whole = install_base_at(place, "whole", old);
-            let left = install_dir(place, "left").with_extension("1-2.deleted");
-            [whole, install_at(left, old)]
+            let left = install_dir(place, "left");
+            let [moved, deleted] =
+                ["1-2.moved", "1-2.deleted"].map(|end| install_at(left.with_extension(end), old));
+            [whole, moved, deleted]
         };
         let hash = install_dir(&root, "other");
         let mut others: Vec<PathBuf> = [
             "0123abcd",
             "0123abcd.1-2.deleted",
+            "0123abcd.1-2.moved",
             "A1B2C3D4E5F60718293A4B5C6D7E8F90",
             "bin",
             "f3b0c9d2-7a51-4c1e-9d3f-2b8e6a4c5d10.deleted",
             "old.deleted",
+            "old.moved",
         ]
         .map(|dir| hash.with_file_name(dir))
         .into_iter()
@@ -102,9 +106,12 @@ fn directories_that_only_look_like_install_bases_stay() {
                 "1-.deleted",
                 "1-2",
                 "1-2.deleted.bak",
+                "1-2.moved.bak",
                 "1.deleted",
+                "1.moved",
                 "a-2.deleted",
                 "deleted",
+                "moved",
             ]
             .map(|end| hash.with_extension(end)),
         )

@@ -63,6 +63,7 @@ pub(crate) struct FakeHost {
     pub base_used: Mutex<BTreeMap<PathBuf, u64>>,
     pub bazelisk: Mutex<Option<Bazelisk>>,
     pub blind: AtomicBool,
+    pub collects: AtomicBool,
     pub boot: Mutex<Option<String>>,
     pub busy_probe: Mutex<Option<PathBuf>>,
     pub clock: AtomicU64,
@@ -151,6 +152,7 @@ impl FakeHost {
             base_used: Mutex::new(BTreeMap::new()),
             bazelisk: Mutex::new(None),
             blind: AtomicBool::new(false),
+            collects: AtomicBool::new(false),
             starts: Mutex::new(BTreeMap::new()),
             boot: Mutex::new(None),
             busy_probe: Mutex::new(None),
@@ -393,7 +395,11 @@ impl Host for FakeHost {
         if let Some(hook) = pending {
             hook();
         }
-        !self.is_stuck(from) && fs::rename(from, to).is_ok()
+        let moved = !self.is_stuck(from) && fs::rename(from, to).is_ok();
+        if self.collects.load(Ordering::SeqCst) {
+            collect_as_bazel(to.parent().expect("parent"));
+        }
+        moved
     }
 
     fn now(&self) -> u64 {
@@ -1334,6 +1340,15 @@ pub(crate) fn install_dir(root: &Path, name: &str) -> PathBuf {
 
 pub(crate) fn install_base_at(root: &Path, name: &str, used: time::SystemTime) -> PathBuf {
     install_at(install_dir(root, name), used)
+}
+
+fn collect_as_bazel(installs: &Path) {
+    for entry in fs::read_dir(installs).expect("installs") {
+        let dir = entry.expect("entry").path();
+        if dir.extension().is_some_and(|end| end == "deleted") {
+            fs::remove_dir_all(dir).expect("collect");
+        }
+    }
 }
 
 pub(crate) fn install_at(dir: PathBuf, used: time::SystemTime) -> PathBuf {

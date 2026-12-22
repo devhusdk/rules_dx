@@ -164,8 +164,8 @@ each item again right before it deletes it. A kept item prints its reason:
 `server`, `recent` or `busy` for a config directory, and `pinned` for a Bazel version. A kept external worktree prints
 `kept external worktree <branch> (<reason>): <path>`. An unused Bazel install that a process dx cannot see may
 use prints `kept install base (hidden processes): <path>`. On macOS and Windows that is every unused install: a
-container runs there in a virtual machine, where dx cannot see its Bazel server. Bazel itself deletes installs
-unused for 30 days.
+container runs there in a virtual machine, where dx cannot see its Bazel server. With the `.dx/bazelrc` preset of
+`dx init`, Bazel itself deletes installs unused for 7 days.
 
 dx looks for Bazel installs only in Bazel's default output user root, in one that a `.bazelrc` names with
 `--output_user_root`, and in one that a running server uses. It deletes only what Bazel or dx named: 32 hex
@@ -477,8 +477,9 @@ its workspace and slot: the [reasons](#prune) `link` and `custom path`. On Linux
 another process uses stays as it is. On Linux that includes a container that mounts it at another path, and
 the same holds for a Bazel install.
 
-dx renames a Bazel install to `<name>.<time>-<process ID>.deleted` before it deletes it, so a cleanup that stops
-halfway leaves no broken install. The next cleanup deletes what is left.
+dx renames a Bazel install to `<name>.<time>-<process ID>.moved` and checks again that nothing uses it. Then it
+changes the ending to `.deleted` and deletes it, so a cleanup that stops halfway leaves no broken install. The next
+cleanup checks and deletes what is left.
 
 At most once a day, whatever the free space, the same commands also delete Bazel installs and
 versions unused for 7 days, downloads unused for 30 days, output bases of free slots, and output

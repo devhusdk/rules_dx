@@ -116,15 +116,16 @@ fn what_is_left_of_a_deleted_install_base_replaces_nothing() {
     let now = host.now();
     let kept = labelled_base(&roots, "kept", "9.1.0", now - 2 * DAY);
     let newer = install_dir(&roots, "newer");
-    let left = labelled_at(newer.with_extension("1-1.deleted"), "9.1.0", now - 60);
+    let left = ["1-1.deleted", "1-1.moved"]
+        .map(|end| labelled_at(newer.with_extension(end), "9.1.0", now - 60));
     let of_bazel = labelled_at(newer.with_file_name("a-b-c.deleted"), "9.1.0", now - 60);
     let warning = ops::sweep(&pool, &host).expect("a sweep message");
     assert_eq!(
         warning.message,
-        "removed what was left of 1 Bazel install base(s)"
+        "removed what was left of 2 Bazel install base(s)"
     );
     assert!(kept.exists() && of_bazel.exists());
-    assert!(!left.exists());
+    assert!(left.iter().all(|dir| !dir.exists()));
 }
 
 #[test]

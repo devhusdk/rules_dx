@@ -4,8 +4,8 @@ use dx_error::notice::NoticeCode;
 use crate::configs::stale_configs;
 use crate::host::{
     DiskSpace, Download, Host, OutputBase, Server, Snapshot, aside_path, download_stores,
-    find_output_bases, has_owner, is_aside, linked_output_bases, path_key, resolved,
-    scan_downloads, scan_output_bases,
+    find_output_bases, has_owner, install_name, is_aside, is_moved, linked_output_bases,
+    moved_path, path_key, resolved, scan_downloads, scan_output_bases,
 };
 
 use crate::pool::{Pool, Record};
@@ -86,14 +86,21 @@ pub(super) fn drop_install_base(host: &dyn Host, dir: &Path) -> bool {
     if is_aside(dir) {
         return unused(dir) && host.remove_tree(dir);
     }
-    let Some(aside) = aside_path(dir, host.now()) else {
+    let Some(name) = install_name(dir) else {
         return false;
     };
-    remove_install_base(dir, |install| {
-        unused(install)
-            && host.move_tree(install, &aside)
-            && (unused(&aside) || {
-                let _back = host.move_tree(&aside, install);
+    let left = is_moved(dir);
+    let moved = if left {
+        dir.to_path_buf()
+    } else {
+        moved_path(dir, host.now())
+    };
+    let aside = aside_path(&moved);
+    remove_install_base(&dir.with_file_name(name), |install| {
+        // Why: Bazel deletes every `*.deleted` directory at once, so only an install that passed this check gets such a name.
+        (left || (unused(install) && host.move_tree(install, &moved)))
+            && ((unused(&moved) && host.move_tree(&moved, &aside)) || {
+                let _back = host.move_tree(&moved, install);
                 false
             })
     }) && host.remove_tree(&aside)

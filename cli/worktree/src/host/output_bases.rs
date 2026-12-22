@@ -13,6 +13,7 @@ use std::process;
 
 const INSTALL_BASE_FILE: &str = "A-server.jar";
 const INSTALL_DIR: &str = "install";
+const MOVED: &str = "moved";
 const SET_ASIDE: &str = "deleted";
 const OWNER_FILE: &str = "DO_NOT_BUILD_HERE";
 
@@ -182,19 +183,29 @@ fn real_dirs_below(tops: &[&Path], dir: &Path) -> bool {
     })
 }
 
-// Why: a partly deleted install under its own name fails every Bazel command. Bazel names the installs it deletes the same way and finishes whatever it finds under such a name.
-pub(crate) fn aside_path(install: &Path, now: u64) -> Option<PathBuf> {
-    let name = install.file_name()?.to_str()?;
-    Some(install.with_file_name(format!("{name}.{now}-{}.{SET_ASIDE}", process::id())))
+pub(crate) fn moved_path(install: &Path, now: u64) -> PathBuf {
+    install.with_extension(format!("{now}-{}.{MOVED}", process::id()))
+}
+
+pub(crate) fn aside_path(moved: &Path) -> PathBuf {
+    moved.with_extension(SET_ASIDE)
+}
+
+pub(crate) fn is_moved(install: &Path) -> bool {
+    is_left_as(install, MOVED)
 }
 
 pub(crate) fn is_aside(install: &Path) -> bool {
+    is_left_as(install, SET_ASIDE)
+}
+
+fn is_left_as(install: &Path, end: &str) -> bool {
     let number = |text: &str| !text.is_empty() && text.bytes().all(|byte| byte.is_ascii_digit());
     let parts = install
         .file_name()
         .and_then(OsStr::to_str)
         .and_then(|name| name.split_once('.'))
-        .and_then(|(name, rest)| Some((name, rest.strip_suffix(SET_ASIDE)?.strip_suffix('.')?)));
+        .and_then(|(name, rest)| Some((name, rest.strip_suffix(end)?.strip_suffix('.')?)));
     parts.is_some_and(|(name, run)| {
         is_md5(name)
             && run
@@ -232,7 +243,7 @@ pub(crate) fn scan_install_bases(roots: &[PathBuf]) -> Vec<PathBuf> {
                         .and_then(|time| time.elapsed().ok())
                         .is_some_and(|age| age >= INSTALL_BASE_MIN_AGE)
             };
-            if (is_aside(&dir) || settled()) && !installs.contains(&dir) {
+            if (is_aside(&dir) || is_moved(&dir) || settled()) && !installs.contains(&dir) {
                 installs.push(dir);
             }
         }

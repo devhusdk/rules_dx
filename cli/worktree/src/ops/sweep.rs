@@ -1,7 +1,6 @@
 use crate::bazelisk;
 use crate::host::{
-    Host, OutputBase, Snapshot, download_stores, is_aside, is_install, scan_downloads,
-    scan_output_bases,
+    Host, OutputBase, Snapshot, download_stores, is_install, scan_downloads, scan_output_bases,
 };
 use crate::pool::Pool;
 use core::hash::Hash;
@@ -52,7 +51,7 @@ pub(crate) fn sweep(pool: &Pool, host: &dyn Host) -> Option<Warning> {
     let mut replaced = 0usize;
     let mut finished = 0usize;
     for dir in unused_install_bases(host, &servers, &roots) {
-        if is_aside(&dir) {
+        if !is_install(&dir) {
             if host.interrupted().is_none() && drop_install_base(host, &dir) {
                 finished = finished.saturating_add(1);
             }

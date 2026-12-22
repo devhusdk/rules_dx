@@ -1,6 +1,8 @@
 """The qt module extension."""
 
 load("//cli/prebuilt:launcher.bzl", "native_launcher_repos")
+load("//core:seven_zip.bzl", "seven_zip_extractors")
+load("//core/pins:dx_seven_zip.bzl", "DATA")
 load(":archives.bzl", "cell_repository_name", "is_base_module", "qt_cell_repo")
 load(":hub_repo.bzl", "qt_hub")
 load(":repos.bzl", "HUB_NAME", "LICENSE_TEXTS", "cell_constraints", "cell_spec", "consumer_cells", "default_request", "effective_cells", "hub_build", "module_repository_name", "no_match_error", "pin_errors", "qualified_cells", "request_errors")
@@ -102,6 +104,7 @@ def _qt_impl(module_ctx):
                 prefix = cells[cell],
                 requires = ["@" + module_repository_name(cell, required) + "//:BUILD.bazel" for required in MODULES[module].requires],
                 runtime_mirror = request.runtime_mirror,
+                seven_zip = json.encode(seven_zip_extractors(DATA["cells"])),
                 **windows
             )
     qt_hub(

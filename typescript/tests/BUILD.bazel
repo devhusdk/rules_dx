@@ -8,7 +8,7 @@ load("//javascript:defs.bzl", "javascript_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load("//typescript/private:defs.bzl", "dx_scoped_tsconfig_out", "dx_tsconfig_content", "dx_tsconfig_is_source", "dx_tsconfig_relpath", "typescript_binary_forward_kwargs", "typescript_binary_kwargs_rejection", "typescript_binary_main", "typescript_binary_rejection", "typescript_binary_upstream_kwargs", "typescript_compiled_entry", "typescript_compiled_path", "typescript_coverage_args", "typescript_declaration_srcs_rejection", "typescript_empty_library_rejection", "typescript_entry_rejection", "typescript_needs_typecheck_gate", "typescript_scoped_tsconfig_rejection", "typescript_srcs_rejection", "typescript_test_rejection", "typescript_transpiler", "typescript_upstream_srcs")
 load("//typescript/private:kwargs.bzl", "typescript_forward_kwargs", "typescript_inner_kwargs")
-load("//typescript/private/playwright:closure.bzl", "CLOSURE_DIR")
+load("//typescript/private/playwright:archives.bzl", "CLOSURE_DIR")
 load("//typescript/private/playwright:pins.bzl", "CHROMIUM_REVISION", "CHROMIUM_VERSION", "PLAYWRIGHT_VERSION")
 load(":playwright_tests.bzl", "playwright_compatibility_tests")
 load(":windows_tool_tests.bzl", "windows_select_stub_toolchains", "windows_tool_tests")
@@ -134,7 +134,6 @@ real_source_target(
     starlark_srcs = [
         "BUILD.bazel",
         "playwright_tests.bzl",
-        "proto_srcs.bzl",
         "windows_tool_tests.bzl",
     ],
     tags = ["corpus"],

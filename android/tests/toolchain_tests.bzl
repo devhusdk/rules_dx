@@ -72,17 +72,17 @@ def _packaging_checks():
     checks.append(expect_equal(
         "low min_os errors",
         min_os_errors({"android": "29"}),
-        ["android_apk: min_os 29 is below 31"],
+        ["android_apk: min_os android 29 is below 31"],
     ))
     checks.append(expect_equal(
         "min_os errors for a version that is no API level",
         min_os_errors({"android": "14.0"}),
-        ["android_apk: min_os '14.0' is not an Android API level"],
+        ['android_apk: min_os android "14.0" is not a version string such as "31"'],
     ))
     checks.append(expect_equal(
         "min_os errors for another OS",
         min_os_errors({"ios": "17.0"}),
-        ["android_apk: min_os names 'ios': want android"],
+        ["android_apk: min_os names ios: use android"],
     ))
     checks.append(expect_equal(
         "valid manifest errors",

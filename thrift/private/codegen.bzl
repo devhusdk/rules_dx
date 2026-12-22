@@ -41,8 +41,8 @@ def _generate_trees(ctx, schemas, generator, subdir, mnemonic):
         trees.append(tree)
     return trees
 
-def _generate_cc(ctx, _target, schemas):
-    trees = _generate_trees(ctx, schemas, "cpp:no_skeleton", "_thrift_cc", "ThriftCpp")
+def _generate_cc(ctx, target, schemas):
+    trees = _generate_trees(ctx, schemas, "cpp:no_skeleton", target.label.name + "_thrift_cc", "ThriftCpp")
     return struct(srcs = trees, hdrs = trees, includes = [tree.path for tree in trees], quote_includes = [])
 
 _cc_aspect = schema_cc_aspect(

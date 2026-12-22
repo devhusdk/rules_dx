@@ -120,13 +120,14 @@ def schema_cc_library(kind, info, cc_aspect, runtime, doc, attrs = {}):
         check_schema_imports(ctx, kind, [dep[info] for dep in ctx.attr.deps])
         aspect_infos = [dep[SchemaCcInfo] for dep in ctx.attr.deps]
         generated = [f for aspect_info in aspect_infos for f in aspect_info.generated]
+        plan_files = {f.path: f for f in [codegen_tree_file(g) for g in generated]}
         return [
             DefaultInfo(files = depset(generated)),
             cc_common.merge_cc_infos(
                 cc_infos = [ctx.attr._runtime[CcInfo]] + [aspect_info.cc_info for aspect_info in aspect_infos],
             ),
             dx_quality_sources([], [], str(ctx.label)),
-        ] + codegen_library_providers(ctx, kind, "cpp", [codegen_tree_file(f) for f in generated])
+        ] + codegen_library_providers(ctx, kind, "cpp", plan_files.values())
 
     return rule(
         implementation = _impl,

@@ -1,6 +1,5 @@
-load("//android/private/platforms:validate.bzl", "TUPLE_PLATFORMS")
+load("//android/private/platforms:validate.bzl", "TUPLES")
 load("//android/private/sdk:repos.bzl", "PLATFORM_CONSTRAINTS")
-load("//core:platform_key.bzl", "platform_constraints")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load(":cc_toolchain_config.bzl", "ndk_cc_toolchain_config")
@@ -35,12 +34,12 @@ toolchain(
     toolchain(
         name = "ndk_cc_toolchain_{}_{}".format(name, host),
         exec_compatible_with = constraints,
-        target_compatible_with = platform_constraints(platform),
+        target_compatible_with = info.constraints,
         target_settings = ["//config:toolchains_on"],
         toolchain = "@android_ndk_toolchain//:cc_toolchain_{}_{}".format(name, host),
         toolchain_type = "@bazel_tools//tools/cpp:toolchain_type",
     )
-    for name, platform in TUPLE_PLATFORMS.items()
+    for name, info in TUPLES.items()
     for host, constraints in PLATFORM_CONSTRAINTS.items()
 ]
 

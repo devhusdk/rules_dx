@@ -4114,7 +4114,7 @@ use_repo(
     "jvm_tree_sitter_pkl",
 )
 
-yard = use_extension("//tools/docs/ruby:extensions.bzl", "yard", dev_dependency = True)
+yard = use_extension("//tools/docs/ruby:extensions.bzl", "yard")
 use_repo(yard, "dx_yard")
 
 doxygen = use_extension("//tools/docs/cc:extensions.bzl", "doxygen")

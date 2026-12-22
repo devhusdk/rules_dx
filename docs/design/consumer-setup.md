@@ -62,7 +62,7 @@ cargo.annotation(
 ## Root module
 
 - No `register_toolchains` or `register_execution_platforms` call is `dev_dependency`. A test that needs another toolchain selects it with a transition.
-- A repo that only a `dev_dependency` usage brings in is named only under `tests/`, `tools/` and `examples/`. No `<lang>/tests/consumer/` names one.
+- No public `.bzl` file, and no file it loads, names a repo that only a `dev_dependency` usage brings in. No `<lang>/tests/consumer/` names one.
 
 ## Defaults
 

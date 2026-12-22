@@ -3,7 +3,7 @@
 load("//android/private/packaging:defs.bzl", "abi_transition_settings", "apk_manifest_text")
 load("//android/private/packaging:repos.bzl", "abi_errors", "abi_platforms", "app_id_errors", "manifest_lib_name")
 load("//android/private/packaging:validate.bzl", "android_aab_check_errors", "android_apk_errors", "android_apk_manifest_errors", "android_apk_set_errors", "android_release_sign_errors", "min_os_errors")
-load("//android/private/sdk:archives.bzl", "NDK_RUNTIME_LIBS")
+load("//android/private/sdk:archives.bzl", "NDK_RUNTIME_LIBS", "ndk_kept", "ndk_toolchain_build")
 load("//android/private/sdk:repos.bzl", "ANDROID_NDK_RELEASE", "BUILD_TOOLS", "BUILD_TOOLS_ARCHIVE_PREFIX", "BUILD_TOOLS_ARCHIVE_SEPARATOR", "BUILD_TOOLS_ARTIFACTS", "BUNDLETOOL_REPOSITORY", "DEFAULT_MIRROR", "DEFAULT_PLATFORM_LEVEL", "EMULATOR_ARTIFACTS", "NDK_ARTIFACTS", "NDK_PREBUILT", "NDK_TOOL_SUFFIX", "PLATFORM_ARTIFACTS", "PLATFORM_TOOLS_ARCHIVE_PREFIX", "PLATFORM_TOOLS_ARTIFACTS", "REQUIRED_LICENSES", "SDK_HOSTS", "app_sdk_layout", "app_sdk_substitutions", "artifact_errors", "build_tools_no_match_error", "canonical_id_for", "default_request", "hub_build", "no_match_error", "package_repositories", "request_errors", "select_request", "url_for")
 load("//android/private/toolchain:repos.bzl", "toolchain_repo_errors")
 load("//core/testing:defs.bzl", "expect_contains", "expect_equal", "expect_false", "load_tests")
@@ -216,6 +216,36 @@ def _request(**kwargs):
         "mirror",
     ]})
 
+def _deleted_ndk_inputs(host):
+    build = ndk_toolchain_build("extracted", host, NDK_PREBUILT[host], NDK_TOOL_SUFFIX[host])
+    named = [text.removesuffix("/**") for text in build.split("\"") if text.startswith("extracted/")]
+    kept = ndk_kept(host, "extracted/" + NDK_PREBUILT[host], NDK_TOOL_SUFFIX[host], ["aarch64", "x86_64"])
+    return [path for path in named if path not in kept and path + "/aarch64" not in kept]
+
+def _ndk_checks():
+    return [
+        expect_equal("an NDK repository keeps what its toolchain reads", {host: _deleted_ndk_inputs(host) for host in NDK_ARTIFACTS}, {host: [] for host in NDK_ARTIFACTS}),
+        expect_equal(
+            "an NDK repository keeps the clang runtimes of the Android CPUs rules_dx builds for",
+            [
+                path.rpartition("/")[2]
+                for path in ndk_kept("linux_x86_64", "ndk", "", [
+                    "aarch64",
+                    "arm",
+                    "i386",
+                    "libclang_rt.asan-aarch64-android.so",
+                    "libclang_rt.asan-arm-android.so",
+                    "libclang_rt.builtins-i686-android.a",
+                    "libclang_rt.builtins-x86_64-android.a",
+                    "libclang_rt.tsan-riscv64-android.a",
+                    "x86_64",
+                ])
+                if "/lib/linux/" in path
+            ],
+            ["aarch64", "libclang_rt.asan-aarch64-android.so", "libclang_rt.builtins-x86_64-android.a", "x86_64"],
+        ),
+    ]
+
 def _android_checks():
     checks = []
     checks.append(expect_equal("artifact errors", artifact_errors(), []))
@@ -366,7 +396,7 @@ def _android_checks():
     }))
     return checks
 
-android_metadata_tests = load_tests(_android_checks)
+android_metadata_tests = load_tests(_android_checks, _ndk_checks)
 
 def _toolchain_checks():
     checks = []

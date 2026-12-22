@@ -57,20 +57,16 @@ rust_test(
 )
 
 rust_test(
-    name = "evidence_inputs_test",
+    name = "evidence_workflow_test",
     size = "small",
-    srcs = [
-        "evidence_inputs_test.rs",
-        "evidence_rules/status.rs",
-    ],
-    crate_name = "evidence_inputs_test",
-    crate_root = "evidence_inputs_test.rs",
+    srcs = ["evidence_workflow_test.rs"],
+    crate_name = "evidence_workflow_test",
+    crate_root = "evidence_workflow_test.rs",
     data = [
         "//.github:workflows/evidence.yml",
     ],
     deps = [
         "//tools/ci/ci_workflow",
-        "//tools/ci/evidence_inputs",
         "@dx_crates//serde_json",
     ],
 )

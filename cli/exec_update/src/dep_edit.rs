@@ -12,10 +12,9 @@ use dx_exec_core::common::{
     CODE_FROZEN_LOCKED, CODE_OFFLINE_REQUIRED, CODE_UPDATE_FAILED, CODE_UPDATE_SET_SUCCESS,
     check_stdout_write, dependency_sets_failed, emit_built, emit_event, operational,
 };
+use dx_exec_core::failure::{Failure, report_failure};
 use dx_exec_reports::uv_tools;
-use dx_output::{
-    FinishedCounts, NoticeEvent, OutputMode, command_finished, error_event, notice_event,
-};
+use dx_output::{FinishedCounts, NoticeEvent, OutputMode, command_finished, notice_event};
 use dx_path_resolve::workspace;
 use dx_plan::args::Invocation;
 use dx_plan::resolve::QueryRunner;
@@ -826,31 +825,23 @@ fn refresh_failed(
     code: &str,
     error: &DxError,
 ) -> i32 {
-    let message = error.message();
-    dx_output::write_stderr(err, format_args!("dx: {code}: {message}\n"));
-    if invocation.output == OutputMode::Json {
-        if let Err(exit) = emit_built(
+    let noticed = if invocation.output == OutputMode::Json {
+        emit_built(
             out,
             notice_event(&edited_notice(edit, manifest, &edit.edited)),
-        ) {
-            return exit;
-        }
-        if let Err(exit) = emit_built(out, error_event(code, message, None, None, Some("execute")))
-        {
-            return exit;
-        }
-        let finished = command_finished(
-            error.exit_code(),
-            &FinishedCounts {
-                results_complete: Some(false),
-                ..FinishedCounts::default()
-            },
-        );
-        if let Err(exit) = emit_event(out, &finished) {
-            return exit;
-        }
-    }
-    error.exit_code()
+        )
+    } else {
+        Ok(())
+    };
+    let mut failure = Failure::new(code, error.message(), error.exit_code())
+        .with_next(format!(
+            "fix the error above and run `{}`.",
+            edit.target.refresh_command()
+        ))
+        .without_usage();
+    failure.phase = Some("execute");
+    let exit = report_failure(invocation.output, out, err, &failure);
+    noticed.err().unwrap_or(exit)
 }
 
 fn backend_failed(

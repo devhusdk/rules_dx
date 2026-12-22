@@ -9,6 +9,8 @@ load("//tools/docs/ir:shard.bzl", "DocsShardInfo", "docs_shard_groups")
 load("//tools/docs/javascript:tsconfig.bzl", "js_docs_tsconfig_aspect", "js_docs_tsconfigs")
 load("//tools/docs/typescript:shard.bzl", "TYPEDOC_JSON_SCHEMA", "typedoc_arguments", "typescript_shard_action")
 
+visibility(["//core/quality/testdata"])
+
 _TS_TEST_MARKERS = [".test.", ".spec.", "_test."]
 
 _JS_ENTRY_EXTENSIONS = ["js", "mjs", "cjs", "jsx"]

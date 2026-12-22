@@ -16,6 +16,8 @@ load("//rust/private/quality:target_lint.bzl", "cross_lint_branches")
 load(":pending.bzl", "PENDING")
 load(":quality.bzl", "QUALITY_SUBJECTS")
 
+visibility(["//..."])
+
 TESTS = ["build_test", "coverage_test", "cross_test", "fail_test", "format_error_test", "format_test", "lint_error_test", "lint_test", "lock_test", "pass_test", "runfiles_test"]
 
 _QUALITY_TESTS = {

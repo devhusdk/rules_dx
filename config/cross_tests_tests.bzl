@@ -4,6 +4,8 @@ load("@bazel_skylib//lib:unittest.bzl", "asserts")
 load("//core:platform_analysistest.bzl", "platform_target_test")
 load(":cross_tests.bzl", "cross_tests_settings")
 
+visibility("private")
+
 _MatchedInfo = provider(doc = "The cross_tests_settings variants whose select matched.", fields = ["matched"])
 
 # Each variant is the (host, runner) pair a test passes to cross_tests_compatible_with.

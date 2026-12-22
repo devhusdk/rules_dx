@@ -6,8 +6,9 @@ In an empty directory, with `dx` installed as in the [tutorial](../../tutorial.m
 
 ```sh
 dx init --apply
-dx test //...
 ```
+
+Then add your code and run [`dx generate --apply`](generate.md).
 
 In an existing tree, check first, then write:
 
@@ -49,7 +50,7 @@ dx init [--apply] [--agents <list>] [--ci <provider>] [--no-generate] [--accept-
 
 One optional directory, relative to the workspace. It defaults to the current directory. `--apply` creates it when it is missing. Bazel labels and patterns are not scopes. A second directory is a usage error.
 
-The module name is the directory name, lowercased, with every run of other characters folded to `_`. For the current directory it is `my_project`. An absolute path, a `..` segment, or a name with no `[a-z0-9]` character fails before any file is written.
+The module name is the directory name, lowercased, with every run of other characters folded to `_`. For the current directory it is `my_project`. An absolute path, a `..` segment, or a name with no letter `a` to `z` fails before any file is written.
 
 ## New and existing trees
 
@@ -79,6 +80,7 @@ When a language in the tree needs a license id on this host that is neither give
 
 ```text
 dx: init_failed: dx init: cc needs license visual-studio-build-tools; accept it with --accept-license visual-studio-build-tools
+next: fix the problem above and run the command again.
 ```
 
 ## CI files
@@ -158,10 +160,11 @@ When only absent paths remain, it prints this to stderr and exits `0`:
 init absent: <paths> (run `dx init --apply` to recreate)
 ```
 
-Otherwise it prints the parts that apply of this line to stderr, then the `dx init --apply` command to run, or `dx init <dir> --apply` when you gave a directory:
+Otherwise it prints the parts that apply of this line to stderr, then the command to run. It names your directory when you gave one, `dx init <dir> --apply`:
 
 ```text
 dx: init_failed: init drift: missing <paths>; stale <paths>; absent <paths>; <path> lacks hooks: <hooks>; CLAUDE.md lacks @AGENTS.md; invalid rules_dx version in MODULE.bazel ("<pin>")
+next: run `dx init --apply`.
 ```
 
 `--apply` adds the missing hooks to an existing hooks file. It does not fix an invalid `rules_dx` version: `dx upgrade --to <this dx version> --apply` rewrites the pin.
@@ -315,7 +318,7 @@ The `MODULE.bazel` dep may carry only a literal version. With no such dep, two o
 
 In the rules_dx repository itself, and when `MODULE.bazel` has a `local_path_override`, `git_override` or `archive_override` for `rules_dx`, `dx` never downloads a release. It builds dx from source with `bazel run`. The [global shim](README.md#global-shim) section says which build each command runs in the rules_dx repository.
 
-With nothing installed, `bazel run @rules_dx//:dx -- <args>` runs dx.
+With nothing installed, `bazel run @rules_dx//dx/launch:dx -- <args>` runs dx.
 
 Set `DX_RELEASE_BASE_URL` to download from a mirror: `<url>/v<version>/dx-<os>-<arch>`, `https://` or `http://` to `127.0.0.1`, `[::1]` or `localhost`.
 

@@ -1,5 +1,3 @@
-#[cfg(unix)]
-use super::support::blocked;
 use super::support::{
     INTERACTIVE, assert_cut_short, controlled_spec, finished, lock_and_marker, probe_argv,
 };
@@ -161,28 +159,24 @@ fn a_tight_budget_bounds_a_descendant_holding_stdout_after_exit() {
 fn timeout_kills_a_group_whose_leader_exits_on_term() {
     let _fork = dx_testing::forking();
     let scratch = dx_test_scratch::tempdir("dx-lifecycle-term-group");
-    let pidfile = scratch.path().join("child.pid");
-    let script = format!(
-        "sh -c 'trap \"\" TERM; echo $$ > {pid}; {block}' & wait",
-        pid = pidfile.display(),
-        block = blocked(scratch.path()),
-    );
+    let (lock, marker) = lock_and_marker(scratch.path(), "descendant");
     let spec = controlled_spec(
         scratch.path(),
-        vec!["sh".into(), "-c".into(), script.into()],
+        probe_argv(&[
+            "--spawn-descendant",
+            "--descendant-ignore-sigterm",
+            "--descendant-hold",
+            &format!("--descendant-alive-lock={}", lock.display()),
+            &format!("--descendant-marker={}", marker.display()),
+        ]),
         Duration::from_secs(3600),
     );
     assert_eq!(
-        run_within_until(&spec, INTERACTIVE, &|| pidfile.exists().then_some(15i32))
+        run_within_until(&spec, INTERACTIVE, &|| lock.exists().then_some(15i32))
             .expect("stop is an outcome"),
         ChildOutcome::TimedOut
     );
-    let pid: u32 = fs::read_to_string(&pidfile)
-        .expect("the descendant recorded its pid")
-        .trim()
-        .parse()
-        .expect("a pid");
-    dx_test_wait::pid_gone(pid, dx_test_wait::time_left()).unwrap();
+    assert_cut_short(&lock, &marker);
 }
 
 fn daemon_probe(cwd: &Path, lock: &Path, flags: &[&str], descendants: Descendants) -> SpawnSpec {
@@ -332,15 +326,15 @@ fn a_stop_probe_ends_a_prepared_command_before_its_deadline() {
 fn a_child_that_ignores_term_is_killed_after_the_graceful_wait() {
     let _fork = dx_testing::forking();
     let scratch = dx_test_scratch::tempdir("dx-lifecycle-");
-    let ready = scratch.path().join("trap.ready");
-    let script = format!(
-        "trap '' TERM; : > \"{}\"; {}",
-        ready.display(),
-        blocked(scratch.path())
-    );
+    let (lock, marker) = lock_and_marker(scratch.path(), "child");
     let spec = controlled_spec(
         scratch.path(),
-        vec!["/bin/sh".into(), "-c".into(), script.into()],
+        probe_argv(&[
+            "--ignore-sigterm",
+            "--hold",
+            &format!("--alive-lock={}", lock.display()),
+            &format!("--marker={}", marker.display()),
+        ]),
         Duration::from_secs(3600),
     );
     let budget = CleanupBudget {
@@ -349,10 +343,11 @@ fn a_child_that_ignores_term_is_killed_after_the_graceful_wait() {
         drain: Duration::from_secs(5),
     };
     assert_eq!(
-        run_within_until(&spec, budget, &|| ready.exists().then_some(15i32))
+        run_within_until(&spec, budget, &|| lock.exists().then_some(15i32))
             .expect("stop is an outcome"),
         ChildOutcome::TimedOut
     );
+    assert_cut_short(&lock, &marker);
 }
 
 #[test]

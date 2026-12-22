@@ -28,6 +28,7 @@ binary_exit_test(
 
 crate_allowlist_test(
     name = "crate_allowlist_test",
+    size = "small",
     allowed = QUALITY_PLAN_CRATES,
     required = [
         "quality_exec_schema",

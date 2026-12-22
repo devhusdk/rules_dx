@@ -349,11 +349,13 @@ rust_test(
         "//.github:actions/free-disk-report/report.sh",
         "//.github:actions/setup-bazel/build_dx.sh",
         "//.github:actions/setup-bazel/free_macos.sh",
+        "//tools/testing/process_probe",
     ],
     env = {
         "DX_BUILD_DX_SH": "$(rootpath //.github:actions/setup-bazel/build_dx.sh)",
         "DX_FREE_DISK_REPORT_SH": "$(rootpath //.github:actions/free-disk-report/report.sh)",
         "DX_FREE_MACOS_SH": "$(rootpath //.github:actions/setup-bazel/free_macos.sh)",
+        "DX_PROCESS_PROBE": "$(rootpath //tools/testing/process_probe)",
     },
     target_compatible_with = ["@platforms//os:linux"],
     deps = [
@@ -647,9 +649,15 @@ rust_test(
     srcs = ["disk_watch_test.rs"],
     crate_name = "disk_watch_test",
     crate_root = "disk_watch_test.rs",
-    data = ["disk_watch.sh"],
+    data = [
+        "disk_watch.sh",
+        "//tools/testing/process_probe",
+        "//tools/testing/stub_tool",
+    ],
     env = {
         "DX_DISK_WATCH_SCRIPT": "$(rootpath disk_watch.sh)",
+        "DX_PROCESS_PROBE": "$(rootpath //tools/testing/process_probe)",
+        "DX_STUB_TOOL": "$(rootpath //tools/testing/stub_tool)",
     },
     target_compatible_with = ["@platforms//os:linux"],
     deps = [

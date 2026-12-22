@@ -37,10 +37,7 @@ mod tests {
         command
     }
 
-    #[test]
-    fn dx_is_built_and_located_with_one_bazel_command() {
-        let scratch = dx_test_scratch::tempdir("build_dx");
-        let work = scratch.path();
+    fn build_dx(work: &Path, vars: &[(&str, &str)]) -> String {
         let out = work.join("out");
         fs::create_dir_all(out.join("cli/cli")).expect("out dir");
         fs::write(out.join("cli/cli/dx"), "dx binary").expect("dx");
@@ -49,19 +46,27 @@ mod tests {
             log = work.join("calls").display(),
             out = out.display()
         );
-        dx_testing::shell_script(&work.join("bazel_fake"), &fake);
-        let done = run(
-            "DX_BUILD_DX_SH",
-            &[],
+        let bazel = work.join("bazel_fake");
+        dx_testing::shell_script(&bazel, &fake);
+        let done = command("DX_BUILD_DX_SH", &[], work, vars)
+            .env("BAZEL_BIN", &bazel)
+            .run_output()
+            .expect("run build_dx.sh");
+        dx_testing::assert_success(&done);
+        dx_testing::read(&work.join("calls"))
+    }
+
+    #[test]
+    fn dx_is_built_and_located_with_one_bazel_command() {
+        let scratch = dx_test_scratch::tempdir("build_dx");
+        let work = scratch.path();
+        let calls = build_dx(
             work,
             &[
-                ("BAZEL_BIN", work.join("bazel_fake").to_str().unwrap()),
                 ("BAZEL_CONFIG", "--config=ci"),
                 ("BB_ARGS", "--remote_cache=x"),
             ],
         );
-        dx_testing::assert_success(&done);
-        let calls = dx_testing::read(&work.join("calls"));
         let words: Vec<&str> = calls.split_whitespace().collect();
         assert_eq!(calls.lines().count(), 1, "{calls}");
         assert_eq!(words.first(), Some(&"build"), "{calls}");
@@ -73,6 +78,21 @@ mod tests {
             dx_testing::read(&work.join("github_path")).trim_end(),
             work.join("temp/dx-path").to_str().unwrap()
         );
+    }
+
+    #[test]
+    fn the_dx_build_writes_its_profile_next_to_those_of_dx() {
+        let scratch = dx_test_scratch::tempdir("build_dx_profile");
+        let work = scratch.path();
+        let profiles = work.join("profiles");
+        let calls = build_dx(
+            work,
+            &[("DX_PROFILE_DIR", profiles.to_str().expect("utf-8 path"))],
+        );
+        let flag = format!("--profile={}/setup-dx.json.gz", profiles.display());
+        assert!(calls.split_whitespace().any(|word| word == flag), "{calls}");
+        assert!(profiles.is_dir(), "Bazel does not create the directory");
+        assert!(!build_dx(&work.join("other"), &[]).contains("--profile"));
     }
 
     fn mac(failing_delete: &str, work: &Path, apps_to_make: &[&str]) -> Mac {
@@ -93,13 +113,13 @@ mod tests {
         dx_testing::shell_script(
             &work.join("bin/sleep"),
             &format!(
-                "[ \"$1\" != 1 ] || echo x >> {}/full_waits\nexec /bin/sleep \"$@\"\n",
+                "[ \"$1\" != 1 ] || echo x >> {}/full_waits\n",
                 work.display()
             ),
         );
         dx_testing::shell_script(
             &work.join("bin/sudo"),
-            "case \"$*\" in\n  *\"$ANDROID_HOME\"*) while [ ! -e \"$ANDROID_GO\" ] && [ -d \"${ANDROID_GO%/*}\" ]; do sleep 0.1; done ;;\n  *\"rm -rf\"*\"$FAIL_DELETE\"*) exit 1 ;;\n  *\"rm -rf\"*Xcode*) while [ -n \"$XCODE_HOLD\" ] && [ ! -e \"$XCODE_HOLD\" ] && [ -d \"${XCODE_HOLD%/*}\" ]; do sleep 0.1; done ;;\nesac\nexec \"$@\"\n",
+            "case \"$*\" in\n  *\"$ANDROID_HOME\"*) \"$DX_PROCESS_PROBE\" --hold --gate=\"$ANDROID_GO\" ;;\n  *\"rm -rf\"*\"$FAIL_DELETE\"*) exit 1 ;;\n  *\"rm -rf\"*Xcode*) [ -z \"$XCODE_HOLD\" ] || \"$DX_PROCESS_PROBE\" --hold --gate=\"$XCODE_HOLD\" ;;\nesac\nexec \"$@\"\n",
         );
         dx_testing::shell_script(
             &work.join("bin/taskpolicy"),
@@ -134,6 +154,10 @@ mod tests {
                 "DX_LSREGISTER",
                 work.join("bin/lsregister").display().to_string(),
             ),
+            (
+                "DX_PROCESS_PROBE",
+                dx_testing::process_probe().display().to_string(),
+            ),
             ("STALE_LISTINGS", "0".to_owned()),
             ("LS_FAIL_UNREGISTER", String::new()),
             ("XCODE_HOLD", String::new()),
@@ -161,11 +185,9 @@ mod tests {
 
     fn cleanup_status(work: &Path) -> String {
         let pid = dx_testing::read(&work.join("temp/dx-free-disk/pid"));
-        let waited = Command::new("tail")
-            .args(["--pid", pid.trim(), "-f", "/dev/null"])
-            .run_output()
-            .expect("wait for the cleanup");
-        dx_testing::assert_success(&waited);
+        let pid = pid.trim().parse().expect("cleanup pid");
+        let gone = dx_test_wait::pid_gone(pid, dx_test_wait::time_left());
+        assert!(gone.is_ok(), "{gone:?}");
         dx_testing::read(&work.join("temp/dx-free-disk/status"))
             .trim()
             .to_owned()
@@ -514,8 +536,8 @@ mod tests {
     fn the_warning_report_does_not_wait_for_a_running_cleanup() {
         let scratch = dx_test_scratch::tempdir("free_disk_report_running");
         let mut cleanup = KillOnDrop::new(
-            Command::new("sleep")
-                .arg("600")
+            Command::new(dx_testing::process_probe())
+                .arg("--hold")
                 .spawn()
                 .expect("spawn the cleanup"),
         );

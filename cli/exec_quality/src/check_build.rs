@@ -35,7 +35,7 @@ pub struct SharedChecks {
 #[derive(Debug)]
 pub struct UmbrellaChecks {
     notified: bool,
-    shared: Option<SharedChecks>,
+    shared: SharedChecks,
 }
 
 impl UmbrellaChecks {
@@ -44,23 +44,50 @@ impl UmbrellaChecks {
     pub fn new(request: &UmbrellaRequest) -> Self {
         Self {
             notified: false,
-            shared: (!request.applies()).then(|| SharedChecks::new(request)),
+            shared: SharedChecks::new(joined_phases(request)),
         }
     }
 
     #[inline]
     pub fn replan(&mut self, request: &UmbrellaRequest) {
-        self.shared = (!request.applies()).then(|| SharedChecks::new(request));
+        self.shared = SharedChecks::new(joined_phases(request));
     }
 
     #[inline]
-    pub fn take_timing(&mut self) -> Option<BuildTiming> {
-        self.shared.as_mut().and_then(SharedChecks::take_timing)
+    pub fn sources_changed(&mut self) {
+        self.shared.restart();
     }
 
-    pub(crate) const fn split(&mut self) -> (Option<&mut SharedChecks>, &mut bool) {
-        (self.shared.as_mut(), &mut self.notified)
+    pub(crate) const fn split(&mut self) -> (&mut SharedChecks, &mut bool) {
+        (&mut self.shared, &mut self.notified)
     }
+
+    #[inline]
+    pub const fn take_timing(&mut self) -> Option<BuildTiming> {
+        self.shared.take_timing()
+    }
+
+    #[inline]
+    #[must_use]
+    pub fn verifying(request: &UmbrellaRequest, phases: &[Command]) -> Self {
+        Self {
+            notified: false,
+            shared: SharedChecks::new(
+                phases
+                    .iter()
+                    .filter_map(|phase| request.verify_quality_request(*phase).ok())
+                    .collect(),
+            ),
+        }
+    }
+}
+
+fn joined_phases(request: &UmbrellaRequest) -> Vec<QualityRequest> {
+    QUALITY_COMMANDS
+        .into_iter()
+        .filter(|phase| !request.applies() || *phase != Command::Format)
+        .filter_map(|phase| request.phase_quality_request(phase, Vec::new()).ok())
+        .collect()
 }
 
 const TOP_MNEMONICS: usize = 5;
@@ -84,6 +111,16 @@ pub(crate) struct ScopeMemo {
 }
 
 impl ScopeMemo {
+    fn ahead_of(pending: &[QualityRequest]) -> Self {
+        Self {
+            ahead: pending
+                .iter()
+                .map(|request| request.targets.clone())
+                .collect(),
+            ..Self::default()
+        }
+    }
+
     pub(crate) fn marks(
         &mut self,
         targets: &[String],
@@ -193,23 +230,24 @@ impl SharedChecks {
         &mut self.memo
     }
 
-    fn new(request: &UmbrellaRequest) -> Self {
-        let pending: Vec<QualityRequest> = QUALITY_COMMANDS
-            .into_iter()
-            .filter_map(|phase| request.phase_quality_request(phase, Vec::new()).ok())
-            .collect();
+    fn new(pending: Vec<QualityRequest>) -> Self {
         Self {
             build: None,
-            memo: ScopeMemo {
-                ahead: pending
-                    .iter()
-                    .map(|pending| pending.targets.clone())
-                    .collect(),
-                ..ScopeMemo::default()
-            },
+            memo: ScopeMemo::ahead_of(&pending),
             pending,
             timing: None,
         }
+    }
+
+    fn plans(&self, command: Command) -> bool {
+        self.pending
+            .iter()
+            .any(|pending| pending.command == command)
+    }
+
+    fn restart(&mut self) {
+        self.discard();
+        self.memo = ScopeMemo::ahead_of(&self.pending);
     }
 
     const fn take_timing(&mut self) -> Option<BuildTiming> {
@@ -224,6 +262,9 @@ impl SharedChecks {
         env: &mut Env<'_>,
         kind: &mut PhaseKind,
     ) -> Result<Option<SharedRead>, i32> {
+        if !self.plans(raw.command) {
+            return Ok(None);
+        }
         self.forget(raw.command);
         let mut actions = None;
         let joins = self

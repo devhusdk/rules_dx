@@ -24,6 +24,7 @@ exec_roots(
 
 runtime_reset_root_test(
     name = "runtime_reset_root",
+    size = "small",
     target_under_test = ":runtime_reset_exec_roots",
 )
 

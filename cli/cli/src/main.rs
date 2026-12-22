@@ -624,6 +624,7 @@ fn locate_workspace(invocation: &mut Invocation) -> Result<PathBuf, i32> {
         ));
     }
     plan::set_rules_dx_repo(&workspace);
+    invocation.build_for_platform();
     if let Some(note) = args::bare_scope_note(invocation, &workspace, &cwd) {
         eprintln!("{note}");
     }

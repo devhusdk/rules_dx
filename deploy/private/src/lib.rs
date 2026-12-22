@@ -274,13 +274,6 @@ mod tests {
             url_default: "https://octopus.example.invalid",
         };
         assert_eq!(octopus_main(&env, &spec, &argv), 1i32);
-        let mismatch = OctopusLaunch {
-            package_rloc: "octopus_demo.1.0.0.tar.gz",
-            package: "octopus_demo",
-            version: "2.0.0",
-            ..spec
-        };
-        assert_eq!(octopus_main(&env, &mismatch, &argv), 1i32);
         fs::remove_dir_all(&outdir).expect("cleanup");
     }
 

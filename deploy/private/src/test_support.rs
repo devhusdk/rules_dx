@@ -2,6 +2,7 @@ use crate::Env;
 use crate::http;
 use crate::tar_archive;
 use alloc::sync::Arc;
+use core::sync::atomic::{AtomicBool, Ordering};
 use dx_archive::ZipWriter;
 use dx_archive_testing::RawTar;
 use dx_test_scratch::TempDir;
@@ -221,6 +222,31 @@ pub(crate) fn launch_env(runfiles: &Path, bin: &Path, vars: &[(&str, &str)]) -> 
 #[cfg(unix)]
 pub(crate) fn live_env(runfiles: &Path, bin: &Path, vars: &[(&str, &str)]) -> Env {
     launch_env(runfiles, bin, &[vars, &[("DX_DEPLOY_LIVE", "1")]].concat())
+}
+
+pub(crate) struct HangupServer {
+    pub(crate) host: String,
+    connected: Arc<AtomicBool>,
+}
+
+impl HangupServer {
+    pub(crate) fn start() -> Self {
+        let listener = TcpListener::bind("127.0.0.1:0").expect("bind");
+        let host = listener.local_addr().expect("addr").to_string();
+        let connected = Arc::new(AtomicBool::new(false));
+        let seen = Arc::clone(&connected);
+        drop(thread::spawn(move || {
+            for stream in listener.incoming() {
+                seen.store(true, Ordering::SeqCst);
+                drop(stream);
+            }
+        }));
+        Self { host, connected }
+    }
+
+    pub(crate) fn reached(&self) -> bool {
+        self.connected.load(Ordering::SeqCst)
+    }
 }
 
 #[cfg(unix)]

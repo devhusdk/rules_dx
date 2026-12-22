@@ -1,6 +1,7 @@
+use dx_error::code::ErrorCode;
 use dx_exec_core::common::{
-    CODE_LOCK_CURRENT, CODE_LOCK_FAILED, CODE_LOCK_MISSING, CODE_LOCK_STALE, CODE_LOCK_UPDATED,
-    Env, check_stdout_write, emit_built, emit_event, emit_started, operational,
+    CODE_LOCK_CURRENT, CODE_LOCK_UPDATED, Env, check_stdout_write, emit_built, emit_event,
+    emit_started, operational,
 };
 use dx_output::OutputMode;
 use dx_output::{FinishedCounts, NoticeEvent, command_finished, notice_event};
@@ -90,19 +91,21 @@ pub fn execute_lock(invocation: &Invocation, env: Env<'_>) -> i32 {
             invocation,
             out,
             err,
-            CODE_LOCK_MISSING,
+            ErrorCode::LockMissing,
             &format!("{ROOT_LOCK} does not exist"),
         ),
         Outcome::Stale(code) => operational(
             invocation,
             out,
             err,
-            CODE_LOCK_STALE,
+            ErrorCode::LockStale,
             &format!(
                 "{ROOT_LOCK} is stale: bazel mod deps --lockfile_mode=error exited {code}; run dx lock"
             ),
         ),
-        Outcome::Failed(message) => operational(invocation, out, err, CODE_LOCK_FAILED, &message),
+        Outcome::Failed(message) => {
+            operational(invocation, out, err, ErrorCode::LockFailed, &message)
+        }
     }
 }
 

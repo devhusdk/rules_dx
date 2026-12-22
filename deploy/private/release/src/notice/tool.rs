@@ -213,7 +213,6 @@ mod tests {
         }
     }
 }
-use alloc::fmt;
 use std::path::{Path, PathBuf};
 
 use dx_atomic_fs::path_io::{self, PathIoError};
@@ -295,31 +294,14 @@ enum ParseError {
     UnknownKind,
 }
 
-#[derive(Debug)]
+#[derive(Debug, thiserror::Error)]
 enum ToolError {
-    Inventory(InventoryError),
-    Notice(crate::NoticeError),
-    TextList(PathIoError),
-}
-
-impl fmt::Display for ToolError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match *self {
-            Self::TextList(ref source) => write!(f, "{source}"),
-            Self::Inventory(ref source) => write!(f, "{source}"),
-            Self::Notice(ref source) => write!(f, "{source}"),
-        }
-    }
-}
-
-impl core::error::Error for ToolError {
-    fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
-        match *self {
-            Self::TextList(ref source) => Some(source),
-            Self::Inventory(ref source) => Some(source),
-            Self::Notice(ref source) => Some(source),
-        }
-    }
+    #[error("{0}")]
+    Inventory(#[source] InventoryError),
+    #[error("{0}")]
+    Notice(#[source] crate::NoticeError),
+    #[error("{0}")]
+    TextList(#[source] PathIoError),
 }
 
 fn spec_for(name: &str) -> Option<&'static KindSpec> {

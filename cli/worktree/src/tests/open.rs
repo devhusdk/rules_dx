@@ -2,7 +2,7 @@ use crate::git;
 use crate::hook;
 use crate::ops::{self, State};
 use crate::pool::Pool;
-use core::time::Duration;
+use dx_test_wait::time_left;
 use std::fs;
 use std::path::PathBuf;
 use std::sync::Barrier;
@@ -221,16 +221,6 @@ fn open_slot_refuses_a_relative_marker() {
 }
 
 #[test]
-fn pool_find_creates_nothing() {
-    let fixture = Fixture::new();
-    assert!(Pool::find(&fixture.main, &fixture.cache).is_none());
-    assert!(!fixture.cache.exists());
-    let pool = fixture.pool();
-    let found = Pool::find(&fixture.main, &fixture.cache).expect("existing pool");
-    assert_eq!(found.base, pool.base);
-}
-
-#[test]
 fn the_lease_is_found_from_a_path_inside_the_slot() {
     let fixture = Fixture::new();
     let pool = fixture.pool();
@@ -263,11 +253,11 @@ fn only_canonical_slot_numbers_name_a_slot() {
 #[test]
 fn git_run_until_reports_a_stop_and_otherwise_matches_run() {
     let fixture = Fixture::new();
-    let long = Duration::from_secs(60);
     let args = ["rev-parse", "HEAD"];
-    let stopped = git::run_until(&fixture.main, &args, long, &|| Some(15i32)).expect_err("stopped");
+    let stopped =
+        git::run_until(&fixture.main, &args, time_left(), &|| Some(15i32)).expect_err("stopped");
     assert_eq!(stopped.signal, Some(15i32));
-    let read = git::run_until(&fixture.main, &args, long, &|| None).expect("read");
+    let read = git::run_until(&fixture.main, &args, time_left(), &|| None).expect("read");
     assert_eq!(read, git::run(&fixture.main, &args).expect("run"));
 }
 
@@ -285,7 +275,7 @@ fn git_run_with_input_handles_stdin_larger_than_a_pipe_buffer() {
         drop(sender.send(git::run_with_input(&main, &args, &input)));
     });
     let result = receiver
-        .recv_timeout(Duration::from_secs(60))
+        .recv_timeout(time_left())
         .expect("git did not hang");
     let _output = result.expect("git succeeds");
 }

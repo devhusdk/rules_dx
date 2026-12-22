@@ -631,7 +631,7 @@ mod tests {
         let prefix = format!("dx: SSL_CERT_FILE={}: ", missing.display());
         let message = stderr(&output);
         assert!(message.starts_with(&prefix), "{message}");
-        assert!(message.contains("docs/proxy-and-ca.md"), "{message}");
+        assert!(message.contains("docs/proxy-and-ca.html"), "{message}");
         assert_eq!(fixture.server.hits(), 0usize);
     }
 

@@ -4,6 +4,7 @@ load("//tools/testing/conformance:defs.bzl", "dx_conformance_suite")
 
 # gazelle:exclude LintDirty.swift
 # gazelle:exclude FormatDirty.swift
+# gazelle:exclude TypeDirty.swift
 
 package(
     default_testonly = True,
@@ -30,6 +31,14 @@ swift_library(
     testonly = True,
     srcs = ["FormatDirty.swift"],
     module_name = "FormatDirty",
+    tags = ["manual"],
+)
+
+swift_library(
+    name = "type_dirty",
+    testonly = True,
+    srcs = ["TypeDirty.swift"],
+    module_name = "TypeDirty",
     tags = ["manual"],
 )
 

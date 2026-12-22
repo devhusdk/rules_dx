@@ -62,6 +62,36 @@ impl ModuleFile {
         self.calls.iter().filter(move |call| call.name == name)
     }
 
+    #[must_use]
+    #[inline]
+    pub fn defines_repo(&self, repo: &str) -> bool {
+        let rules: Vec<&str> = self
+            .calls_named("use_repo_rule")
+            .filter_map(|call| call.binding.as_deref())
+            .collect();
+        self.calls.iter().any(|call| match call.name.as_str() {
+            "bazel_dep" | "module" => match call.arg("repo_name") {
+                Some(value)
+                    if value
+                        .as_str_literal()
+                        .is_none_or(|literal| !literal.value.is_empty()) =>
+                {
+                    call.str("repo_name") == Some(repo)
+                }
+                _ => call.str("name") == Some(repo),
+            },
+            "use_repo" => {
+                call.named.iter().any(|entry| entry.0 == repo)
+                    || call.positional.iter().skip(1).any(|value| {
+                        value
+                            .as_str_literal()
+                            .is_some_and(|literal| literal.value == repo)
+                    })
+            }
+            rule => rules.contains(&rule) && call.str("name") == Some(repo),
+        })
+    }
+
     pub(crate) fn dx_tags<'life_a>(
         &'life_a self,
         lang: &str,
@@ -118,9 +148,6 @@ impl ModuleFile {
             ("rust", "cargo") => Some((RS_MODULE, "rs:extensions.bzl", "crate")),
             ("python", "uv") => Some((PY_MODULE, "uv:extensions.bzl", "uv")),
             ("javascript", "npm" | "pnpm") => Some((JS_MODULE, "npm:extensions.bzl", name)),
-            ("typescript", "typescript") => {
-                Some(("aspect_rules_ts", "ts:extensions.bzl", "typescript"))
-            }
             ("dart", "pub") => Some((DART_MODULE, "dart/pub:extensions.bzl", "pub")),
             _ => None,
         };

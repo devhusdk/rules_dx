@@ -6,6 +6,8 @@ load("//core:wrapper.bzl", "DX_UPSTREAM_TAG", "dx_binary_forward_kwargs", "dx_ex
 load("//core/quality:sources.bzl", "QualitySourcesInfo")
 load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
 
+visibility("private")
+
 def _fake_upstream_impl(ctx):
     providers = [coverage_common.instrumented_files_info(ctx, source_attributes = ["srcs"])]
     if not ctx.attr._executable:

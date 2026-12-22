@@ -7,6 +7,8 @@ load("@rules_shell//shell/toolchains:sh_toolchain.bzl", "sh_toolchain")
 load("//core:platform_analysistest.bzl", "platform_analysistest")
 load("//core:rlocation.bzl", "rlocation_path")
 
+visibility(["//astro/tests/fixtures/app_config", "//svelte/tests/fixtures/app", "//typescript/tests/fixtures/hello"])
+
 def _bin_relative(ctx, file):
     return file.path[len(ctx.bin_dir.path) + 1:]
 

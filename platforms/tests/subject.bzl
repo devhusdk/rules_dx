@@ -4,6 +4,8 @@ load("//core:wrapper.bzl", "dx_forward_spec", "dx_language_spec", "dx_library_fo
 load("//core/quality:sources.bzl", "QualitySourcesInfo")
 load("//core/testing:providers.bzl", "DxSubjectInfo")
 
+visibility("private")
+
 def _value_impl(ctx):
     return [DefaultInfo(files = depset([])), DxSubjectInfo(fields = {"value": ctx.attr.value})]
 

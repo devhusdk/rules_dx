@@ -2,8 +2,10 @@
 mod tests {
     use std::path::{Path, PathBuf};
 
+    use dart_lock::{MARKER, Outcome, Parsed, Request, lock, parse, pub_args};
+    use dx_families as _;
+    use dx_lock as _;
     use dx_lock_testing::TempDir;
-    use pub_lock::{MARKER, Outcome, Parsed, Request, lock, parse, pub_args};
 
     const PUBSPEC: &str = "name: app\nenvironment:\n  sdk: ^3.0.0\n";
 

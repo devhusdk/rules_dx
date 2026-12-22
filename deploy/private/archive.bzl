@@ -1,6 +1,6 @@
 """Credential-free release archives for dx deploy."""
 
-load("//core:platform.bzl", "PLATFORM_ATTRS", "platform_identity")
+load("//core:platform.bzl", "platform_identity", "platform_labels", "platforms_transition", "single_platform_attrs")
 load("//core:platform_key.bzl", "SHARED_LIBRARY_SUFFIXES")
 load("//core:resources.bzl", "dx_check_resources")
 load("//core:rlocation.bzl", "rlocation_path")
@@ -335,6 +335,7 @@ def _consumer_stage_impl(ctx):
 
 _consumer_stage = rule(
     implementation = _consumer_stage_impl,
+    cfg = platforms_transition(single = "consumer_archive"),
     doc = "Stages one consumer app with resources, NOTICE and IDENTITY.",
     attrs = {
         "app": attr.label(
@@ -379,7 +380,7 @@ _consumer_stage = rule(
             default = _ARCHIVER,
             executable = True,
         ),
-    } | PLATFORM_ATTRS,
+    } | single_platform_attrs("consumer_archive"),
 )
 
 def _consumer_tarball_impl(ctx):
@@ -429,7 +430,7 @@ _consumer_tarball = rule(
     },
 )
 
-def consumer_archive(name, app, min_runtime, linkage = "dynamic", resources = [], runtime = [], notice = None, license_file = None, check_imports = True, format = "tar.gz", platform = None, tags = None, target_compatible_with = None, visibility = None, testonly = None):
+def consumer_archive(name, app, min_runtime, linkage = "dynamic", resources = [], runtime = [], notice = None, license_file = None, check_imports = True, format = "tar.gz", platforms = [], tags = None, target_compatible_with = None, visibility = None, testonly = None):
     """Packages one consumer app as an archive with a sha256 file."""
     (tarball, checksum) = archive_filenames(name, format)
     stage_target = name + "_stage"
@@ -446,7 +447,7 @@ def consumer_archive(name, app, min_runtime, linkage = "dynamic", resources = []
         min_runtime = min_runtime,
         license_file = license_file,
         notice = notice,
-        platform = platform,
+        platforms = [str(label) for label in platform_labels(platforms)],
         resources = resources,
         runtime = runtime,
         tags = tags,

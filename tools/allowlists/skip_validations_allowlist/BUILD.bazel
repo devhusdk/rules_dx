@@ -1,0 +1,11 @@
+load("//tools/testing:module_srcs.bzl", "module_srcs")
+load("//tools/visibility:visibility.bzl", "VIS_TOOLS")
+
+package(default_visibility = VIS_TOOLS)
+
+package_group(
+    name = "skip_validations_allowlist",
+    packages = ["//tools/testing/hermetic"],
+)
+
+module_srcs(name = "module_srcs")

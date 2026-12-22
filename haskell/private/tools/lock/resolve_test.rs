@@ -4,13 +4,14 @@ mod tests {
 
     use alloc::collections::{BTreeMap, BTreeSet};
 
-    use cabal_lock::{
+    use dx_families as _;
+    use dx_lock::{Archive, Lock, Package, SCHEMA};
+    use dx_lock_testing::TempDir;
+    use haskell_lock::{
         Revisions, StackLock, StackPackage, check_stack_pins, fetch_packages, freeze_text,
         index_state, installed_versions, packages, pins_follow_ghc, plan_pins, remote_packages,
         remote_tarballs, revisions, stack_lock, stack_pins,
     };
-    use dx_lock::{Archive, Lock, Package, SCHEMA};
-    use dx_lock_testing::TempDir;
     use std::env;
     use std::fs;
 

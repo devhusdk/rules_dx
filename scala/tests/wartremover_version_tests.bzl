@@ -3,6 +3,8 @@
 load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
 load("//scala/private/quality:scalac_check.bzl", "wartremover_attr")
 
+visibility("private")
+
 def wartremover_version_tests(name):
     """Asserts that only the pinned Scala versions resolve a wartremover plugin."""
     starlark_test(

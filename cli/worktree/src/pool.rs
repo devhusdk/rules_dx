@@ -227,20 +227,23 @@ impl Pool {
         Ok(found)
     }
 
-    pub(crate) fn forget_missing(&self) -> Vec<u32> {
-        let mut gone = Vec::new();
+    pub(crate) fn forget_gone_records(&self) {
         for record in self.records() {
             if host::is_gone(&self.slot_path(record.slot)) {
                 self.remove(record.slot);
-                gone.push(record.slot);
             }
         }
-        for checkout in self.checkouts().unwrap_or_default() {
-            if self.slot_of(&checkout.path).is_some() {
-                git::forget_worktree(&self.main, &checkout.path);
-            }
-        }
-        gone
+    }
+
+    pub(crate) fn forget_missing(&self) -> Result<Vec<git::Checkout>, WorktreeError> {
+        self.forget_gone_records();
+        let mut checkouts = self.checkouts()?;
+        checkouts.retain(|checkout| {
+            self.slot_of(&checkout.path).is_none()
+                || !host::is_gone(&checkout.path)
+                || !git::remove_worktree(&self.main, &checkout.path)
+        });
+        Ok(checkouts)
     }
 
     #[inline]
@@ -565,6 +568,7 @@ pub fn main_checkout(dir: &Path) -> Result<PathBuf, WorktreeError> {
             "--path-format=absolute",
             "--git-common-dir",
             "--git-dir",
+            "--is-bare-repository",
         ],
     )
     .map_err(|error| {
@@ -580,7 +584,12 @@ pub fn main_checkout(dir: &Path) -> Result<PathBuf, WorktreeError> {
     let mut lines = dirs.lines();
     let common = PathBuf::from(lines.next().unwrap_or_default().trim());
     let git_dir = PathBuf::from(lines.next().unwrap_or_default().trim());
-    if git::checkouts(dir)?.first().is_some_and(|entry| entry.bare) {
+    let bare = if git_dir == common {
+        lines.next() == Some("true")
+    } else {
+        git::checkouts(dir)?.first().is_some_and(|entry| entry.bare)
+    };
+    if bare {
         return Err(WorktreeError::usage(
             "bare_repository",
             "dx worktree needs a repository with a main checkout, not a bare one; clone it without --bare and run dx worktree there",

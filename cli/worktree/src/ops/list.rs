@@ -1,5 +1,5 @@
 use crate::WorktreeError;
-use crate::git;
+use crate::git::{self, Checkout};
 use crate::host::{Host, OutputBase, Server, Snapshot, same_path, scan_output_bases};
 
 use crate::pool::{Pool, Record};
@@ -110,11 +110,12 @@ pub(super) fn slot_rows(
 pub(super) fn external_rows(
     pool: &Pool,
     host: &dyn Host,
+    checkouts: Vec<Checkout>,
     servers: &[Server],
     disk: bool,
 ) -> Result<Vec<Row>, WorktreeError> {
     let mut rows = Vec::new();
-    for checkout in pool.checkouts()? {
+    for checkout in checkouts {
         if same_path(&checkout.path, &pool.main) || pool.slot_of(&checkout.path).is_some() {
             continue;
         }
@@ -142,7 +143,7 @@ pub(super) fn external_rows(
 
 #[inline]
 pub fn list(pool: &Pool, host: &dyn Host, disk: bool) -> Result<Listing, WorktreeError> {
-    let _unused14 = pool.forget_missing();
+    let checkouts = pool.forget_missing()?;
     let servers = host.servers();
     let bases = if disk {
         scan_output_bases(&host.output_roots(&servers))
@@ -152,7 +153,7 @@ pub fn list(pool: &Pool, host: &dyn Host, disk: bool) -> Result<Listing, Worktre
     let records = pool.records();
     let prunable = prunable_slots(pool, host, &records, disk);
     let (mut rows, slot_disk) = slot_rows(pool, host, records, &prunable, &servers, &bases, disk)?;
-    rows.extend(external_rows(pool, host, &servers, disk)?);
+    rows.extend(external_rows(pool, host, checkouts, &servers, disk)?);
     let disk_cache_bytes = if disk {
         Some(disk_cache_bytes(host)?)
     } else {
@@ -197,7 +198,7 @@ pub(super) fn measure(host: &dyn Host, path: &Path) -> Result<u64, WorktreeError
 
 #[inline]
 pub fn path_of(pool: &Pool, branch: &str) -> Result<PathBuf, WorktreeError> {
-    let _unused15 = pool.forget_missing();
+    let checkouts = pool.forget_missing();
     if let Some(record) = pool
         .records()
         .iter()
@@ -205,7 +206,7 @@ pub fn path_of(pool: &Pool, branch: &str) -> Result<PathBuf, WorktreeError> {
     {
         return Ok(pool.slot_path(record.slot));
     }
-    for checkout in pool.checkouts()? {
+    for checkout in checkouts? {
         if checkout.branch.as_deref() == Some(branch) {
             return Ok(checkout.path);
         }

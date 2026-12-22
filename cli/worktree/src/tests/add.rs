@@ -18,11 +18,7 @@ fn add_warns_when_origin_cannot_be_fetched() {
     let host = FakeHost::new();
     host.live(10);
     let missing = fixture.main.parent().expect("root").join("missing.git");
-    drop(dx_test_git::git_ok(
-        &fixture.main,
-        &fixture.main,
-        &["remote", "set-url", "origin", &missing.to_string_lossy()],
-    ));
+    fixture.set_origin(&missing);
     let added = ops::add(&pool, &host, &who("s1", 10), &create("feature/a")).expect("add");
     assert_eq!(added.warnings.len(), 1, "{:?}", added.warnings);
     assert_eq!(added.warnings[0].code, "fetch_failed");
@@ -73,11 +69,7 @@ fn re_adding_a_held_branch_does_not_fetch_origin() {
     host.live(10);
     let first = ops::add(&pool, &host, &who("s1", 10), &create("feature/a")).expect("add");
     let missing = fixture.main.parent().expect("root").join("missing.git");
-    drop(dx_test_git::git_ok(
-        &fixture.main,
-        &fixture.main,
-        &["remote", "set-url", "origin", &missing.to_string_lossy()],
-    ));
+    fixture.set_origin(&missing);
     let again = ops::add(&pool, &host, &who("s1", 10), &existing("feature/a")).expect("re-add");
     assert!(again.reused);
     assert_eq!(again.path, first.path);
@@ -512,6 +504,58 @@ fn a_remote_branch_that_cannot_be_tracked_is_not_left_behind() {
     );
 }
 
+fn from_head(branch: &str) -> AddRequest {
+    AddRequest {
+        create: Some("HEAD".to_owned()),
+        ..existing(branch)
+    }
+}
+
+#[test]
+fn a_reused_slot_drops_dx_drift_when_it_stays_on_the_same_commit() {
+    let fixture = Fixture::new();
+    let pool = fixture.pool();
+    let host = FakeHost::new();
+    let me = who("s1", 10);
+    fs::create_dir_all(fixture.main.join(".dx")).expect("dx dir");
+    commit_in(&fixture.main, ".dx/bazelrc");
+    let old = ops::add(&pool, &host, &me, &from_head("feature/old")).expect("old slot");
+    fs::write(old.path.join(".dx/bazelrc"), "rendered again\n").expect("drift");
+    fs::write(old.path.join(".dx/BUILD.bazel"), "\n").expect("new render");
+    drop(dx_test_git::git_ok(
+        &old.path,
+        &old.path,
+        &["add", ".dx/BUILD.bazel"],
+    ));
+    let _released = ops::release(&pool, &host, &me, &old.path, true).expect("release");
+    let added = ops::add(&pool, &host, &me, &from_head("feature/a")).expect("add");
+    assert_eq!(added.path, old.path);
+    assert_eq!(
+        fs::read_to_string(added.path.join(".dx/bazelrc")).expect("bazelrc"),
+        "n\n"
+    );
+    assert!(!added.path.join(".dx/BUILD.bazel").exists());
+}
+
+#[test]
+fn add_prefers_the_free_slot_with_the_same_bazel_lock() {
+    let fixture = Fixture::new();
+    let pool = fixture.pool();
+    let host = FakeHost::new();
+    host.live(10);
+    let me = who("s1", 10);
+    let same = ops::add(&pool, &host, &me, &create("feature/same")).expect("same lock");
+    fs::write(fixture.main.join("MODULE.bazel.lock"), "{\"a\": 1}\n").expect("lock");
+    dx_test_git::commit_all(&fixture.main, &fixture.main, "lock");
+    let other = ops::add(&pool, &host, &me, &from_head("feature/other")).expect("other lock");
+    for added in [&same, &other] {
+        let _released = ops::release(&pool, &host, &me, &added.path, true).expect("release");
+        host.advance(10);
+    }
+    let added = ops::add(&pool, &host, &me, &create("feature/new")).expect("new");
+    assert_eq!(added.slot, same.slot);
+}
+
 #[test]
 fn a_reused_slot_starts_from_the_head_of_the_main_checkout() {
     let fixture = Fixture::new();
@@ -522,11 +566,7 @@ fn a_reused_slot_starts_from_the_head_of_the_main_checkout() {
     let _released = ops::release(&pool, &host, &me, &old.path, false).expect("release");
     fs::write(fixture.main.join("b.txt"), "b\n").expect("write");
     dx_test_git::commit_all(&fixture.main, &fixture.main, "b");
-    let from_head = AddRequest {
-        create: Some("HEAD".to_owned()),
-        ..existing("feature/a")
-    };
-    let added = ops::add(&pool, &host, &me, &from_head).expect("add");
+    let added = ops::add(&pool, &host, &me, &from_head("feature/a")).expect("add");
     assert_eq!(added.path, old.path);
     assert_eq!(
         dx_test_git::git_ok(&added.path, &added.path, &["rev-parse", "HEAD"]),
@@ -546,7 +586,9 @@ fn default_base_skips_an_origin_head_whose_target_is_gone() {
             "refs/remotes/origin/master",
         ],
     ));
-    let base = git::default_base(&fixture.main).expect("falls back to main");
+    let base = git::Refs::read(&fixture.main, &[])
+        .and_then(|refs| refs.default_base())
+        .expect("falls back to main");
     assert_eq!(base.name, "origin/main");
 }
 
@@ -567,8 +609,36 @@ fn default_base_refuses_when_origin_head_and_the_candidates_are_gone() {
         &fixture.main,
         &["update-ref", "-d", "refs/remotes/origin/main"],
     ));
-    let refused = git::default_base(&fixture.main).expect_err("no default branch");
+    let refused = git::Refs::read(&fixture.main, &[])
+        .and_then(|refs| refs.default_base())
+        .expect_err("no default branch");
     assert_eq!(refused.code, "no_default_branch");
+}
+
+#[test]
+fn branch_names_are_the_ones_git_accepts() {
+    for name in [
+        "a",
+        "a-",
+        "a]",
+        "a{b",
+        "@",
+        "@a",
+        "a@",
+        "\u{e9}",
+        "a/HEAD",
+        "refs/heads/a",
+        "feature/a.b",
+    ] {
+        assert!(git::is_branch_name(name), "{name:?}");
+    }
+    for name in [
+        "", "-", "-x", "HEAD", "@{-1}", "a@{b", "a b", "a\tb", "a\u{7f}", "a.lock", "a/b.lock",
+        "a.lock/b", ".a", "a/.b", "a.", "a..b", "/a", "a/", "a//b", "a~", "a^", "a:", "a?", "a*",
+        "a[", "a\\b",
+    ] {
+        assert!(!git::is_branch_name(name), "{name:?}");
+    }
 }
 
 #[test]

@@ -1,5 +1,5 @@
 use crate::WorktreeError;
-use crate::git;
+use crate::git::{self, Checkout, Refs};
 use crate::host::{
     DiskSpace, Host, MAX_SLOTS_ENV, OutputBase, Snapshot, same_path, scan_output_bases,
 };
@@ -20,7 +20,7 @@ use super::hold::{delete_surplus, describe_holder, hold, holder_alive, reclaimab
 use super::list::stop_check;
 
 use super::reclaim::{PRUNE_ADVICE, disk_low, drop_bases, is_low, low_disk, reclaim_locked};
-use super::release::{bases_of, stop_server};
+use super::release::{bases_of, remove_checkout, stop_server};
 use super::slot::{delete_slot, size};
 use super::sweep::sweep;
 use super::trash::Trash;
@@ -33,31 +33,36 @@ pub(super) fn resolve_start(
     pool: &Pool,
     branch: &str,
     create: Option<&str>,
-) -> Result<Start, WorktreeError> {
+) -> Result<(Start, Option<String>), WorktreeError> {
     let main = &pool.main;
     if let Some(requested) = create {
-        if git::branch_exists(main, branch) {
+        let found = git::requested(main, branch, requested);
+        if found.branch_exists {
             return Err(WorktreeError::usage(
                 "branch_exists",
                 &format!("branch {branch} already exists; run the command without --create"),
             ));
         }
-        return git::base(main, requested).map(Start::Create).ok_or_else(|| {
+        let base = found.base.ok_or_else(|| {
             WorktreeError::usage(
                 "unknown_ref",
                 &format!(
                     "--create base {requested} does not name a commit; pass --create=origin/<branch> or a commit"
                 ),
             )
-        });
+        })?;
+        return Ok((Start::Create(base), found.lock_digest));
     }
-    if let Some(commit) = git::commit_of(main, &format!("refs/heads/{branch}")) {
-        return Ok(Start::Local(commit));
-    }
-    if let Some(commit) = git::commit_of(main, &format!("origin/{branch}")) {
-        return Ok(Start::Remote(commit));
-    }
-    git::default_base(main).map(Start::Create)
+    let refs = Refs::read(main, &[branch])?;
+    let start = if let Some(commit) = refs.local(branch) {
+        Start::Local(commit.to_owned())
+    } else if let Some(commit) = refs.on_origin(branch) {
+        Start::Remote(commit.to_owned())
+    } else {
+        Start::Create(refs.default_base()?)
+    };
+    let digest = git::lock_digest(main, start.commit());
+    Ok((start, digest))
 }
 
 pub(super) fn rank(candidates: &mut Vec<&Record>, branch: &str, digest: Option<&str>) {
@@ -139,7 +144,7 @@ pub(super) fn reuse_held(
     branch: &str,
 ) -> Result<Option<Added>, WorktreeError> {
     let _lock = pool.lock()?;
-    let _unused1 = pool.forget_missing();
+    pool.forget_gone_records();
     let records = pool.records();
     let Some(record) = held_on(&records, branch).filter(|record| record.held_by(who)) else {
         return Ok(None);
@@ -165,7 +170,7 @@ pub fn add(
     who: &Who,
     request: &AddRequest,
 ) -> Result<Added, WorktreeError> {
-    check_branch(pool, &request.branch)?;
+    check_branch(&request.branch)?;
     if let Some(added) = reuse_held(pool, host, who, &request.branch)? {
         return Ok(added);
     }
@@ -173,8 +178,8 @@ pub fn add(
     lease(pool, host, who, request, &[], warnings)
 }
 
-pub(crate) fn check_branch(pool: &Pool, branch: &str) -> Result<(), WorktreeError> {
-    if branch.is_empty() || !git::succeeds(&pool.main, &["check-ref-format", "--branch", branch]) {
+pub(crate) fn check_branch(branch: &str) -> Result<(), WorktreeError> {
+    if !git::is_branch_name(branch) {
         return Err(WorktreeError::usage(
             "invalid_branch",
             &format!(
@@ -343,10 +348,11 @@ pub(super) fn adopt(
 
 pub(super) fn ensure_not_checked_out(
     pool: &Pool,
+    checkouts: &[Checkout],
     branch: &str,
     takeover: Option<&Record>,
 ) -> Result<(), WorktreeError> {
-    for checkout in pool.checkouts()? {
+    for checkout in checkouts {
         if checkout.branch.as_deref() == Some(branch)
             && !takeover
                 .is_some_and(|record| same_path(&checkout.path, &pool.slot_path(record.slot)))
@@ -537,36 +543,15 @@ pub(super) fn new_placeholder(
 }
 
 pub(super) fn free_failed_slot(pool: &Pool, slot: u32, placeholder: &Record) {
-    let path = pool.slot_path(slot);
     let mut freed = placeholder.clone();
     freed.free();
     drop(pool.write(&freed));
-    drop(git::run(
-        &pool.main,
-        &[
-            OsStr::new("worktree"),
-            OsStr::new("lock"),
-            OsStr::new("--reason"),
-            OsStr::new(FREE_LOCK_REASON),
-            path.as_os_str(),
-        ],
-    ));
+    git::lock_worktree(&pool.slot_path(slot), FREE_LOCK_REASON);
 }
 
 pub(super) fn remove_fresh_slot(pool: &Pool, host: &dyn Host, slot: u32) {
-    let path = pool.slot_path(slot);
     pool.remove(slot);
-    drop(git::run(
-        &pool.main,
-        &[
-            OsStr::new("worktree"),
-            OsStr::new("remove"),
-            OsStr::new("--force"),
-            path.as_os_str(),
-        ],
-    ));
-    let _removed = host.remove_tree(&path);
-    git::forget_worktree(&pool.main, &path);
+    let _removed = remove_checkout(pool, host, &pool.slot_path(slot));
 }
 
 pub(super) fn lease_once(
@@ -579,7 +564,7 @@ pub(super) fn lease_once(
     lock: ExclusiveLease,
 ) -> Result<Added, Missed> {
     let branch = request.branch.as_str();
-    let _unused2 = pool.forget_missing();
+    let checkouts = pool.forget_missing()?;
     let now = host.now();
     let records = pool.records();
     let takeover = match held_on(&records, branch) {
@@ -599,9 +584,8 @@ pub(super) fn lease_once(
             None => return Err(busy_error(pool, record.slot).into()),
         }
     }
-    ensure_not_checked_out(pool, branch, takeover)?;
-    let start = resolve_start(pool, branch, request.create.as_deref())?;
-    let digest = git::lock_digest(&pool.main, start.commit());
+    ensure_not_checked_out(pool, &checkouts, branch, takeover)?;
+    let (start, digest) = resolve_start(pool, branch, request.create.as_deref())?;
     let choice = choose(
         pool,
         host,
@@ -667,7 +651,7 @@ pub(super) fn lease_once(
         return Err(error.into());
     }
     let mut record = placeholder;
-    record.lock_digest = git::lock_digest(&path, "HEAD");
+    record.lock_digest = digest;
     pool.write(&record)?;
     delete_surplus(pool, host, slot, low_now);
     Ok(Added {
@@ -774,6 +758,7 @@ pub(super) fn switch_slot(
         start,
     } = *switch;
     let path = pool.slot_path(slot);
+    let mut args = vec!["switch", "--quiet"];
     stop_check(host)?;
     if fresh {
         fs::create_dir_all(&pool.base).map_err(WorktreeError::from)?;
@@ -793,31 +778,17 @@ pub(super) fn switch_slot(
             let _unused5 = stop_server(host, &path);
             stop_check(host)?;
         }
-        drop(git::run(
-            &pool.main,
-            &[
-                OsStr::new("worktree"),
-                OsStr::new("unlock"),
-                path.as_os_str(),
-            ],
-        ));
-        let _unused6 = git::run(&path, &["reset", "--hard", "--quiet"])?;
+        git::unlock_worktree(&path);
         clean_slot(host, &path)?;
+        args.push("--discard-changes");
     }
-    let _unused7 = match start {
-        Start::Local(_) => git::run(&path, &["switch", "--quiet", branch])?,
-        Start::Create(_) | Start::Remote(_) => git::run(
-            &path,
-            &[
-                "switch",
-                "--quiet",
-                "-c",
-                branch,
-                "--no-track",
-                start.commit(),
-            ],
-        )?,
-    };
+    match start {
+        Start::Local(_) => args.push(branch),
+        Start::Create(_) | Start::Remote(_) => {
+            args.extend(["-c", branch, "--no-track", start.commit()]);
+        }
+    }
+    let _unused6 = git::run(&path, &args)?;
     if matches!(start, Start::Remote(_)) {
         track_origin(&path, branch)?;
     }

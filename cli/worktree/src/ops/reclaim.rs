@@ -161,7 +161,7 @@ pub(crate) fn reclaim_if_low(
         return Ok(None);
     };
     let lock = pool.lock()?;
-    let _unused17 = pool.forget_missing();
+    drop(pool.forget_missing());
     Ok(Some(reclaim_locked(pool, host, keep, low, &lock)))
 }
 

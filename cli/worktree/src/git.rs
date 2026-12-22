@@ -3,6 +3,8 @@ use dx_process_core::capture;
 use std::collections::HashSet;
 use std::ffi::{OsStr, OsString};
 use std::fs;
+use std::fs::File;
+use std::io::Write as _;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
@@ -18,6 +20,10 @@ use super::host::is_gone;
 const WRITE_TIMEOUT: Duration = Duration::from_mins(30);
 
 const READ_TIMEOUT: Duration = Duration::from_secs(120);
+
+const LOCKED_FILE: &str = "locked";
+const LOCKFILE: &str = "MODULE.bazel.lock";
+const REMOTES: &str = "refs/remotes/";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) struct Checkout {
@@ -188,18 +194,37 @@ pub(super) fn checkouts(cwd: &Path) -> Result<Vec<Checkout>, WorktreeError> {
     )?))
 }
 
+pub(super) fn remove_worktree(main: &Path, path: &Path) -> bool {
+    run(
+        main,
+        &[
+            OsStr::new("worktree"),
+            OsStr::new("remove"),
+            OsStr::new("--force"),
+            OsStr::new("--force"),
+            path.as_os_str(),
+        ],
+    )
+    .is_ok()
+}
+
 pub(super) fn forget_worktree(main: &Path, path: &Path) {
     if is_gone(path) {
-        drop(run(
-            main,
-            &[
-                OsStr::new("worktree"),
-                OsStr::new("remove"),
-                OsStr::new("--force"),
-                OsStr::new("--force"),
-                path.as_os_str(),
-            ],
-        ));
+        let _removed = remove_worktree(main, path);
+    }
+}
+
+pub(super) fn lock_worktree(checkout: &Path, reason: &str) {
+    if let Some(dir) = git_dir(checkout)
+        && let Ok(mut file) = File::create_new(dir.join(LOCKED_FILE))
+    {
+        drop(file.write_all(format!("{reason}\n").as_bytes()));
+    }
+}
+
+pub(super) fn unlock_worktree(checkout: &Path) {
+    if let Some(dir) = git_dir(checkout) {
+        drop(fs::remove_file(dir.join(LOCKED_FILE)));
     }
 }
 
@@ -317,13 +342,18 @@ pub(super) fn operation_in_progress(
     checkout: &Path,
     stop: &dyn Fn() -> Option<i32>,
 ) -> Result<bool, WorktreeError> {
-    let text = run_until(
-        checkout,
-        &["rev-parse", "--absolute-git-dir"],
-        READ_TIMEOUT,
-        stop,
-    )?;
-    let dir = PathBuf::from(text.trim());
+    let dir = match git_dir(checkout) {
+        Some(dir) => dir,
+        None => PathBuf::from(
+            run_until(
+                checkout,
+                &["rev-parse", "--absolute-git-dir"],
+                READ_TIMEOUT,
+                stop,
+            )?
+            .trim(),
+        ),
+    };
     Ok([
         "rebase-merge",
         "rebase-apply",
@@ -395,25 +425,30 @@ pub(super) fn current_branch(checkout: &Path) -> Option<String> {
     }
 }
 
-fn head_ref(checkout: &Path) -> Option<HeadRef> {
+fn git_dir(checkout: &Path) -> Option<PathBuf> {
     let dot_git = checkout.join(".git");
-    let gitdir = if dot_git.is_dir() {
+    let dir = if dot_git.is_dir() {
         dot_git
     } else {
         let pointer = fs::read_to_string(&dot_git).ok()?;
         checkout.join(pointer.lines().next()?.strip_prefix("gitdir:")?.trim())
     };
-    let text = fs::read_to_string(gitdir.join("HEAD")).ok()?;
+    dir.join("HEAD").is_file().then_some(dir)
+}
+
+fn is_object_id(text: &str) -> bool {
+    text.len() >= 40 && text.bytes().all(|byte| byte.is_ascii_hexdigit())
+}
+
+fn head_ref(checkout: &Path) -> Option<HeadRef> {
+    let text = fs::read_to_string(git_dir(checkout)?.join("HEAD")).ok()?;
     let content = text.trim_end();
     match content.strip_prefix("ref:") {
         Some(target) => target
             .trim()
             .strip_prefix("refs/heads/")
             .map(|name| HeadRef::Branch(name.to_owned())),
-        None if content.len() >= 40 && content.bytes().all(|byte| byte.is_ascii_hexdigit()) => {
-            Some(HeadRef::Detached)
-        }
-        None => None,
+        None => is_object_id(content).then_some(HeadRef::Detached),
     }
 }
 
@@ -423,122 +458,157 @@ pub(super) struct Base {
     pub name: String,
 }
 
-pub(super) fn base(repo: &Path, name: &str) -> Option<Base> {
-    commit_of(repo, name).map(|commit| Base {
-        commit,
-        name: name.to_owned(),
-    })
+#[derive(Debug)]
+struct Ref {
+    commit: String,
+    name: String,
+    symref: String,
+    upstream: String,
 }
 
-pub(super) fn default_base(repo: &Path) -> Result<Base, WorktreeError> {
-    let head = line(
+#[derive(Debug, Default)]
+pub(super) struct Refs(Vec<Ref>);
+
+impl Refs {
+    pub(super) fn default_base(&self) -> Result<Base, WorktreeError> {
+        self.row(&remote_ref("HEAD"))
+            .filter(|head| !head.symref.is_empty())
+            .map(|head| (&head.symref, &head.commit))
+            .or_else(|| {
+                ["main", "master"]
+                    .into_iter()
+                    .find_map(|branch| self.row(&remote_ref(branch)))
+                    .map(|row| (&row.name, &row.commit))
+            })
+            .map(|(name, commit)| Base {
+                commit: commit.clone(),
+                name: name.strip_prefix(REMOTES).unwrap_or(name).to_owned(),
+            })
+            .ok_or_else(|| {
+                WorktreeError::refused(
+                    "no_default_branch",
+                    "cannot find the default branch: origin/HEAD, origin/main and origin/master are all missing; pass --create=<ref>",
+                )
+            })
+    }
+
+    pub(super) fn local(&self, branch: &str) -> Option<&str> {
+        self.row(&local_ref(branch)).map(|row| row.commit.as_str())
+    }
+
+    pub(super) fn on_origin(&self, branch: &str) -> Option<&str> {
+        self.row(&remote_ref(branch)).map(|row| row.commit.as_str())
+    }
+
+    pub(super) fn read(repo: &Path, branches: &[&str]) -> Result<Self, WorktreeError> {
+        let mut args = vec![
+            "for-each-ref".to_owned(),
+            "--format=%(refname)%00%(objectname)%00%(symref)%00%(upstream)".to_owned(),
+        ];
+        args.extend(["HEAD", "main", "master"].map(remote_ref));
+        for branch in branches {
+            args.extend([local_ref(branch), remote_ref(branch)]);
+        }
+        let mut rows = Vec::new();
+        for line in run(repo, &args)?.lines() {
+            let mut fields = line.split('\0').map(str::to_owned);
+            if let (Some(name), Some(commit), Some(symref), Some(upstream)) =
+                (fields.next(), fields.next(), fields.next(), fields.next())
+            {
+                rows.push(Ref {
+                    commit,
+                    name,
+                    symref,
+                    upstream,
+                });
+            }
+        }
+        Ok(Self(rows))
+    }
+
+    fn row(&self, name: &str) -> Option<&Ref> {
+        self.0.iter().find(|row| row.name == name)
+    }
+
+    pub(super) fn tracks_origin(&self, branch: &str) -> bool {
+        self.row(&local_ref(branch))
+            .is_some_and(|row| row.upstream == remote_ref(branch))
+    }
+}
+
+fn local_ref(branch: &str) -> String {
+    format!("refs/heads/{branch}")
+}
+
+fn remote_ref(branch: &str) -> String {
+    format!("{REMOTES}origin/{branch}")
+}
+
+fn object_ids<const N: usize>(repo: &Path, names: [&str; N]) -> [Option<String>; N] {
+    let mut found = [const { None }; N];
+    if names.iter().any(|name| name.contains('\n')) {
+        return found;
+    }
+    let listing = run_with_input(
         repo,
-        &[
-            "symbolic-ref",
-            "--quiet",
-            "--short",
-            "refs/remotes/origin/HEAD",
-        ],
+        &["cat-file", "--batch-check=%(objectname)"],
+        names.join("\n").as_bytes(),
     )
-    .ok();
-    head.as_deref()
-        .into_iter()
-        .chain(["origin/main", "origin/master"])
-        .find_map(|name| base(repo, name))
-        .ok_or_else(|| {
-            WorktreeError::refused(
-                "no_default_branch",
-                "cannot find the default branch: origin/HEAD, origin/main and origin/master are all missing; pass --create=<ref>",
-            )
-        })
+    .unwrap_or_default();
+    for (id, line) in found.iter_mut().zip(listing.lines()) {
+        *id = is_object_id(line).then(|| line.to_owned());
+    }
+    found
 }
 
-pub(super) fn commit_of(repo: &Path, name: &str) -> Option<String> {
-    line(
+pub(super) struct Requested {
+    pub base: Option<Base>,
+    pub branch_exists: bool,
+    pub lock_digest: Option<String>,
+}
+
+pub(super) fn requested(repo: &Path, branch: &str, base: &str) -> Requested {
+    let commit = format!("{base}^{{commit}}");
+    let [local, id, lock_digest] = object_ids(
         repo,
-        &[
-            "rev-parse",
-            "--verify",
-            "--quiet",
-            &format!("{name}^{{commit}}"),
-        ],
-    )
-    .ok()
+        [&local_ref(branch), &commit, &format!("{commit}:{LOCKFILE}")],
+    );
+    Requested {
+        base: id.map(|commit| Base {
+            commit,
+            name: base.to_owned(),
+        }),
+        branch_exists: local.is_some(),
+        lock_digest,
+    }
 }
 
-pub(super) fn branch_behind(repo: &Path, name: &str, commit: &str) -> bool {
-    commit_of(repo, &format!("refs/heads/{name}"))
-        .is_some_and(|tip| tip != commit && is_ancestor(repo, &tip, commit))
+pub(super) fn lock_digest(repo: &Path, commit: &str) -> Option<String> {
+    let [id] = object_ids(repo, [&format!("{commit}:{LOCKFILE}")]);
+    id
 }
 
-pub(super) fn branch_exists(repo: &Path, branch: &str) -> bool {
-    succeeds(
-        repo,
-        &[
-            "show-ref",
-            "--verify",
-            "--quiet",
-            &format!("refs/heads/{branch}"),
-        ],
-    )
-}
-
-pub(super) fn lock_digest(repo: &Path, reference: &str) -> Option<String> {
-    line(
-        repo,
-        &[
-            "rev-parse",
-            "--verify",
-            "--quiet",
-            &format!("{reference}:MODULE.bazel.lock"),
-        ],
-    )
-    .ok()
-    .filter(|id| !id.is_empty())
+pub(super) fn is_branch_name(name: &str) -> bool {
+    !name.starts_with('-')
+        && name != "HEAD"
+        && !name.ends_with('.')
+        && !name.contains("..")
+        && !name.contains("@{")
+        && !name.contains(|ch: char| ch.is_ascii_control() || " *:?[\\^~".contains(ch))
+        && name
+            .split('/')
+            .all(|part| !part.is_empty() && !part.starts_with('.') && !part.ends_with(".lock"))
 }
 
 pub(super) fn admin_dir(checkout: &Path) -> Option<PathBuf> {
-    if let Ok(text) = fs::read_to_string(checkout.join(".git"))
-        && let Some(target) = text
-            .lines()
-            .next()
-            .and_then(|first| first.strip_prefix("gitdir:"))
-    {
-        let dir = checkout.join(target.trim());
-        if dir.join("HEAD").is_file() {
-            return Some(dir);
-        }
-    }
-    line(checkout, &["rev-parse", "--absolute-git-dir"])
-        .ok()
-        .filter(|dir| !dir.is_empty())
-        .map(PathBuf::from)
+    git_dir(checkout).or_else(|| {
+        line(checkout, &["rev-parse", "--absolute-git-dir"])
+            .ok()
+            .filter(|dir| !dir.is_empty())
+            .map(PathBuf::from)
+    })
 }
 
 pub(super) fn is_ancestor(repo: &Path, rev: &str, base: &str) -> bool {
     succeeds(repo, &["merge-base", "--is-ancestor", rev, base])
-}
-
-pub(super) fn tracks_own_remote(repo: &Path, branch: &str) -> bool {
-    line(
-        repo,
-        &[
-            "for-each-ref",
-            "--format=%(upstream)",
-            &format!("refs/heads/{branch}"),
-        ],
-    )
-    .is_ok_and(|text| text == format!("refs/remotes/origin/{branch}"))
-}
-
-pub(super) fn upstream_gone(repo: &Path, branch: &str) -> bool {
-    line(
-        repo,
-        &[
-            "for-each-ref",
-            "--format=%(upstream:track)",
-            &format!("refs/heads/{branch}"),
-        ],
-    )
-    .is_ok_and(|text| text == "[gone]")
 }

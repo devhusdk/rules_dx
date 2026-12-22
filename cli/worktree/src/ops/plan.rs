@@ -2,7 +2,7 @@ use crate::WorktreeError;
 use crate::bazelisk::{self, Binary, Pin};
 use crate::cache;
 use crate::configs::{stale_configs, still_stale};
-use crate::git;
+use crate::git::{Checkout, Refs};
 use crate::host::{
     Host, OutputBase, Server, Snapshot, download_stores, is_gone, same_path, scan_install_bases,
     scan_output_bases,
@@ -253,12 +253,13 @@ pub(super) fn plan_releases(
 pub(super) fn plan_externals(
     pool: &Pool,
     host: &dyn Host,
+    checkouts: Vec<Checkout>,
     bases: &[OutputBase],
     default: Option<&str>,
 ) -> Result<(Vec<PruneExternal>, Vec<PruneKept>), WorktreeError> {
     let mut externals = Vec::new();
     let mut kept = Vec::new();
-    for checkout in pool.checkouts().unwrap_or_default() {
+    for checkout in checkouts {
         if same_path(&checkout.path, &pool.main) || pool.slot_of(&checkout.path).is_some() {
             continue;
         }
@@ -535,15 +536,19 @@ pub(super) fn plan_with_age(
     trigger: Trigger,
     download_age: u64,
 ) -> Result<PrunePlan, WorktreeError> {
-    let _unused16 = pool.forget_missing();
+    let checkouts = pool.forget_missing().unwrap_or_default();
     let now = host.now();
     let servers = host.servers();
     let roots = host.output_roots(&servers);
     let bases = scan_output_bases(&roots);
     let slots = plan_slots(pool, host, &bases, now)?;
     let releases = plan_releases(pool, host, &servers, &bases)?;
-    let default = git::default_base(&pool.main).ok().map(|base| base.commit);
-    let (externals, kept_externals) = plan_externals(pool, host, &bases, default.as_deref())?;
+    let default = Refs::read(&pool.main, &[])
+        .and_then(|refs| refs.default_base())
+        .ok()
+        .map(|base| base.commit);
+    let (externals, kept_externals) =
+        plan_externals(pool, host, checkouts, &bases, default.as_deref())?;
     let (mut base_rows, mut kept_bases) = plan_orphans(host, &servers, &bases)?;
     base_rows.extend(plan_installs(host, &servers, &roots)?);
     let (sources, kept_sources) = plan_sources(pool, host, &servers, &bases, trigger)?;

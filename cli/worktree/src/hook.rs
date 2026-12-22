@@ -273,9 +273,10 @@ fn free_branch(
     records: &[Record],
     checkouts: &[git::Checkout],
     remote: Option<&HashSet<String>>,
-) -> String {
-    let base = git::default_base(main).ok().map(|found| found.commit);
-    (1usize..=usize::MAX)
+) -> Result<String, WorktreeError> {
+    let refs = git::Refs::read(main, &[stem, &format!("{stem}-*")])?;
+    let base = refs.default_base().ok().map(|found| found.commit);
+    Ok((1usize..=usize::MAX)
         .map(|n| {
             if n == 1 {
                 stem.to_owned()
@@ -291,18 +292,18 @@ fn free_branch(
             {
                 return false;
             }
-            if git::branch_exists(main, candidate) {
+            if let Some(tip) = refs.local(candidate) {
                 return base
                     .as_deref()
-                    .is_none_or(|commit| !git::branch_behind(main, candidate, commit));
+                    .is_none_or(|commit| tip == commit || !git::is_ancestor(main, tip, commit));
             }
             let on_origin = remote.map_or_else(
-                || git::commit_of(main, &format!("origin/{candidate}")).is_some(),
+                || refs.on_origin(candidate).is_some(),
                 |set| set.contains(candidate),
             );
             !on_origin
         })
-        .unwrap_or_else(|| stem.to_owned())
+        .unwrap_or_else(|| stem.to_owned()))
 }
 
 fn recycle_gone(pool: &Pool, host: &dyn Host, who: &Who) -> Vec<u32> {
@@ -361,10 +362,9 @@ pub fn create(
     let freed = recycle_gone(pool, host, who);
     let warnings = ops::refresh(pool, host)?;
     let stem = branch_for(&name);
-    ops::check_branch(pool, &stem)?;
-    let has_origin = git::succeeds(&pool.main, &["remote", "get-url", "origin"]);
+    ops::check_branch(&stem)?;
     let fetched = !warnings.iter().any(|w| w.code == "fetch_failed");
-    let remote = if has_origin && fetched {
+    let remote = if fetched {
         let heads = git::remote_heads(&pool.main, &stem, &|| host.interrupted()).ok();
         if heads.is_none()
             && let Some(signo) = host.interrupted()
@@ -376,10 +376,9 @@ pub fn create(
         None
     };
     let lock = pool.lock()?;
-    let _unused1 = pool.forget_missing();
+    let checkouts = pool.forget_missing()?;
     let records = pool.records();
-    let checkouts = pool.checkouts()?;
-    let branch = free_branch(&pool.main, &stem, &records, &checkouts, remote.as_ref());
+    let branch = free_branch(&pool.main, &stem, &records, &checkouts, remote.as_ref())?;
     let owner = Who {
         agent: Some(branch.clone()),
         ..who.clone()

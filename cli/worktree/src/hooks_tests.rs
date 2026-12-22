@@ -766,11 +766,7 @@ fn create_returns_fetch_failed_when_origin_cannot_be_fetched() {
     let host = FakeHost::new();
     host.live(10);
     let missing = fixture.main.parent().expect("root").join("missing.git");
-    drop(dx_test_git::git_ok(
-        &fixture.main,
-        &fixture.main,
-        &["remote", "set-url", "origin", &missing.to_string_lossy()],
-    ));
+    fixture.set_origin(&missing);
     let input = serde_json::json!({"name": "agent one", "cwd": fixture.main});
     let created = hook::create(&pool, &host, &who("s1", 10), &input).expect("create");
     assert_eq!(created.warnings.len(), 1, "{:?}", created.warnings);
@@ -1259,11 +1255,7 @@ fn create_falls_back_to_local_refs_when_origin_is_unreachable() {
         &["fetch", "--quiet", "origin"],
     ));
     let missing = fixture.main.parent().expect("root").join("missing.git");
-    drop(dx_test_git::git_ok(
-        &fixture.main,
-        &fixture.main,
-        &["remote", "set-url", "origin", &missing.to_string_lossy()],
-    ));
+    fixture.set_origin(&missing);
     let pool = fixture.pool();
     let host = FakeHost::new();
     let input = serde_json::json!({"name": "agent two", "cwd": fixture.main});

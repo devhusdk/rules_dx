@@ -573,16 +573,13 @@ impl Fixture {
         let template = template();
         dx_testing::copy_tree(&template.join("origin.git"), &origin);
         dx_testing::copy_tree(&template.join("repo"), &main);
-        drop(dx_test_git::git_ok(
-            &main,
-            &main,
-            &["remote", "set-url", "origin", &origin.to_string_lossy()],
-        ));
-        Self {
+        let fixture = Self {
             _scratch: scratch,
             main,
             cache,
-        }
+        };
+        fixture.set_origin(&origin);
+        fixture
     }
 
     pub(crate) fn pool(&self) -> Pool {
@@ -605,12 +602,23 @@ impl Fixture {
             ],
         ));
         let main = fs::canonicalize(&sep).expect("canonical sep");
-        drop(dx_test_git::git_ok(
-            &main,
-            &main,
-            &["remote", "set-head", "origin", "main"],
-        ));
         Self { main, ..fixture }
+    }
+
+    pub(crate) fn set_origin(&self, url: &Path) {
+        let config = self.main.join(".git").join("config");
+        let lines: Vec<String> = fs::read_to_string(&config)
+            .expect("config")
+            .lines()
+            .map(|line| {
+                if line.trim_start().starts_with("url = ") {
+                    format!("\turl = \"{}\"", dx_path::posix(url))
+                } else {
+                    line.to_owned()
+                }
+            })
+            .collect();
+        fs::write(&config, format!("{}\n", lines.join("\n"))).expect("config");
     }
 
     pub(crate) fn submodule() -> Self {

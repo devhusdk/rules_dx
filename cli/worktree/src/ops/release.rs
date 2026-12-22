@@ -1,10 +1,9 @@
 use crate::WorktreeError;
-use crate::git;
+use crate::git::{self, Refs};
 use crate::host::{Host, OutputBase, Server, Snapshot, same_path, scan_output_bases};
 use crate::keep::{Keep, keep, touched_within};
 use crate::pool::{Health, Pool, Record, Who};
 use core::cell::Cell;
-use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
 
 use super::add::busy_error;
@@ -264,16 +263,7 @@ pub(super) fn free_held(
         drop_slot_bases(host, &slot_path);
     }
     let _unused11 = git::run(&slot_path, &["switch", "--quiet", "--detach"])?;
-    drop(git::run(
-        &pool.main,
-        &[
-            OsStr::new("worktree"),
-            OsStr::new("lock"),
-            OsStr::new("--reason"),
-            OsStr::new(FREE_LOCK_REASON),
-            slot_path.as_os_str(),
-        ],
-    ));
+    git::lock_worktree(&slot_path, FREE_LOCK_REASON);
     let mut freed = record.clone();
     freed.last_branch = record.branch.clone().or_else(|| record.last_branch.clone());
     freed.free();
@@ -309,6 +299,15 @@ pub(super) fn drop_slot_bases(host: &dyn Host, path: &Path) {
     let _removed = drop_bases(host, &idle);
 }
 
+pub(super) fn remove_checkout(pool: &Pool, host: &dyn Host, path: &Path) -> bool {
+    let unregistered = git::remove_worktree(&pool.main, path);
+    let gone = host.remove_tree(path);
+    if !unregistered {
+        git::forget_worktree(&pool.main, path);
+    }
+    gone
+}
+
 pub(super) fn teardown(
     pool: &Pool,
     host: &dyn Host,
@@ -332,24 +331,12 @@ pub(super) fn teardown(
     if let Some(found) = held() {
         return Ok(found);
     }
-    let arg = path.as_os_str();
-    drop(git::run(
-        &pool.main,
-        &[OsStr::new("worktree"), OsStr::new("unlock"), arg],
-    ));
-    let gone = trash.is_some_and(|trash| trash.take(host, path)) || {
-        drop(git::run(
-            &pool.main,
-            &[
-                OsStr::new("worktree"),
-                OsStr::new("remove"),
-                OsStr::new("--force"),
-                arg,
-            ],
-        ));
-        host.remove_tree(path)
+    let gone = if trash.is_some_and(|trash| trash.take(host, path)) {
+        git::forget_worktree(&pool.main, path);
+        true
+    } else {
+        remove_checkout(pool, host, path)
     };
-    git::forget_worktree(&pool.main, path);
     let stuck = owned
         .into_iter()
         .filter(|base| !drop_base(host, base, trash))
@@ -443,11 +430,16 @@ pub(super) fn external_plan_reason(
     let path = &checkout.path;
     let merged = || base.is_some_and(|reference| git::is_ancestor(path, "HEAD", reference));
     external_hold(pool, host, checkout)
-        .or_else(|| match checkout.branch.as_deref() {
-            Some(branch) if !git::tracks_own_remote(&pool.main, branch) => Some("local"),
-            Some(branch) if merged() || git::upstream_gone(&pool.main, branch) => None,
-            None if merged() => None,
-            Some(_) | None => Some("unmerged"),
+        .or_else(|| {
+            let mut upstream_gone = false;
+            if let Some(branch) = checkout.branch.as_deref() {
+                let refs = Refs::read(&pool.main, &[branch]).unwrap_or_default();
+                if !refs.tracks_origin(branch) {
+                    return Some("local");
+                }
+                upstream_gone = refs.on_origin(branch).is_none();
+            }
+            (!upstream_gone && !merged()).then_some("unmerged")
         })
         .or_else(|| external_recent(host, path))
 }

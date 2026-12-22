@@ -53,6 +53,7 @@ use crate::audit_reports::write_reports;
 use core::mem;
 use dx_adopt::dependency_sets;
 use dx_adopt::dependency_sets::ResolvedSet;
+use dx_audit::DEFAULT_SCOPE;
 use dx_audit::outcome;
 use dx_audit::outcome::AuditReport;
 use dx_exec_core::audit_policy;
@@ -91,10 +92,20 @@ fn load_audit(
 ) -> Result<LoadedAudit, Failure> {
     let maybe_registry =
         dependency_sets::load(workspace).map_err(|error| Failure::dependency_sets(&error))?;
-    let Some(registry) = maybe_registry else {
-        return Err(Failure::invalid_arguments(&no_dependency_sets()));
-    };
     let excludes = exclude::load(workspace).map_err(|error| Failure::resolve(&error))?;
+    let Some(registry) = maybe_registry else {
+        let whole_workspace = effective.iter().all(|scope| scope == DEFAULT_SCOPE);
+        let has_lock = audit_uncovered::has_lock(workspace)
+            .map_err(|error| Failure::invalid_arguments(&error.to_string()))?;
+        if !whole_workspace || has_lock {
+            return Err(Failure::invalid_arguments(&no_dependency_sets()));
+        }
+        return Ok(LoadedAudit {
+            configured_sets: Vec::new(),
+            excludes,
+            unowned: Vec::new(),
+        });
+    };
     let configured_sets = resolve_configured_audit_sets(&registry, effective, &excludes)
         .map_err(|error| Failure::invalid_arguments(&error.to_string()))?;
     let owned: Vec<&str> = registry

@@ -765,72 +765,45 @@ fn skip_names() -> BTreeSet<&'static str> {
     .collect()
 }
 
-fn source_suffixes(eco: Language) -> BTreeSet<&'static str> {
-    let mut suffixes: BTreeSet<&'static str> = [
-        ".rs",
-        ".py",
-        ".js",
-        ".ts",
-        ".mjs",
-        ".cjs",
-        ".mts",
-        ".cts",
-        ".vue",
-        ".svelte",
-        ".astro",
-        ".jsx",
-        ".tsx",
-        ".go",
-        ".java",
-        ".kt",
-        ".kts",
-        ".scala",
-        ".cs",
-        ".fs",
-        ".fsi",
-        ".fsx",
-        ".cc",
-        ".cpp",
-        ".cxx",
-        ".c",
-        ".h",
-        ".hpp",
-        ".rb",
-        ".pl",
-        ".pm",
-        ".t",
-        ".psgi",
-        ".zig",
-        ".jl",
-        ".dart",
-        ".php",
-        "analysis_options.yaml",
-        ".ex",
-        ".exs",
-        ".erl",
-        ".hrl",
-        ".f90",
-        ".f95",
-        ".f03",
-        ".f08",
-        ".F90",
-        ".f",
-        ".d",
-        ".di",
-        ".hs",
-        ".lhs",
-        ".swift",
-        ".ps1",
-        ".psm1",
-        ".lua",
-        "dune",
-    ]
-    .into_iter()
-    .collect();
-    if eco == Language::Ansible {
-        suffixes.extend([".yml", ".yaml"]);
-    }
+fn source_suffixes(eco: Language) -> BTreeSet<String> {
+    let mut suffixes = dx_families::source_extensions(eco.directory());
+    suffixes.extend(
+        suffixes_without_quality(eco)
+            .iter()
+            .map(|&suffix| suffix.to_owned()),
+    );
     suffixes
+}
+
+const fn suffixes_without_quality(eco: Language) -> &'static [&'static str] {
+    match eco {
+        Language::Csharp | Language::Fsharp => &[".fsi"],
+        Language::Dart => &["analysis_options.yaml"],
+        Language::Dlang => &[".di"],
+        Language::Fortran => &[".F90"],
+        Language::Haskell => &[".lhs"],
+        Language::Ocaml => &["dune"],
+        Language::Perl => &[".psgi", ".t"],
+        Language::Ansible
+        | Language::Cc
+        | Language::Elixir
+        | Language::Erlang
+        | Language::Go
+        | Language::Java
+        | Language::Js
+        | Language::Julia
+        | Language::Kotlin
+        | Language::Lua
+        | Language::Php
+        | Language::Powershell
+        | Language::Python
+        | Language::Ruby
+        | Language::Rust
+        | Language::Scala
+        | Language::Swift
+        | Language::Ts
+        | Language::Zig => &[],
+    }
 }
 
 fn source_text(bytes: &[u8]) -> String {

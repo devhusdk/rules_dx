@@ -235,6 +235,29 @@ fn docs_entries_merge_by_aspect_file() {
 }
 
 #[test]
+fn source_extensions_join_the_languages_of_one_ecosystem() {
+    for (language, want) in [
+        ("script", &[".component", ".script"][..]),
+        ("component", &[".component", ".script"]),
+        ("other", &[".other"]),
+        ("alone", &[".alone"]),
+        ("unknown", &[]),
+    ] {
+        let manifests = parse_manifests(&[
+            r#"{"name": "script", "ecosystems": ["one"], "quality": {"file_extensions": [".script"]}}"#,
+            r#"{"name": "component", "ecosystems": ["one"], "quality": {"file_extensions": [".component"]}}"#,
+            r#"{"name": "bare", "ecosystems": ["one"]}"#,
+            r#"{"name": "other", "ecosystems": ["two"], "quality": {"file_extensions": [".other"]}}"#,
+            r#"{"name": "alone", "quality": {"file_extensions": [".alone"]}}"#,
+            r#"{"name": "neighbor", "quality": {"file_extensions": [".neighbor"]}}"#,
+        ])
+        .expect("parse");
+        let found = extensions_sharing_ecosystem(manifests, language);
+        assert!(found.iter().map(String::as_str).eq(want.iter().copied()), "{language}: {found:?}");
+    }
+}
+
+#[test]
 fn every_docs_extension_has_one_aspect_file() {
     let mut owners: BTreeMap<&str, &str> = BTreeMap::new();
     for language in docs_languages() {

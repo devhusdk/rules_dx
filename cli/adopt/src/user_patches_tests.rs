@@ -590,3 +590,30 @@ fn a_failed_removal_keeps_what_was_done_before_it() {
     );
     assert_eq!(wrote, ["new.patch", "removed:old.patch"]);
 }
+
+#[test]
+fn a_failed_batch_reports_only_the_edits_it_wrote() {
+    let dir = tempdir("user-patches-partial");
+    let plan = UserPatches {
+        edits: ["first.patch", "parent", "parent/child.patch"]
+            .map(|path| ModuleEdit {
+                new: "new\n".to_owned(),
+                old: String::new(),
+                path: path.to_owned(),
+            })
+            .to_vec(),
+        notes: Vec::new(),
+        removals: vec!["first.patch".to_owned()],
+    };
+    let mut wrote = Vec::new();
+    let error = apply(dir.path(), &plan, &mut wrote).expect_err("parent becomes a directory");
+    assert!(
+        matches!(&error, AdoptError::WriteFile { path, .. } if path == "parent"),
+        "{error:?}"
+    );
+    assert_eq!(wrote, ["first.patch"]);
+    assert_eq!(
+        fs::read_to_string(dir.path().join("first.patch")).expect("kept"),
+        "new\n"
+    );
+}

@@ -422,12 +422,24 @@ fn apply_scaffold_refuses_a_file_parent_before_writing() {
 #[test]
 fn a_failed_apply_reports_only_the_files_it_wrote() {
     let unwritable = "n".repeat(300);
-    for (last, fails_on_write) in [("taken", false), (unwritable.as_str(), true)] {
+    for (paths, fails_on_write, written) in [
+        (["first", "sub/second", "taken", "outdated"], false, vec![]),
+        (
+            ["first", "sub/second", unwritable.as_str(), "outdated"],
+            true,
+            vec![],
+        ),
+        (
+            ["outdated", "first", "parent", "parent/child"],
+            true,
+            vec!["outdated", "first"],
+        ),
+    ] {
         let scratch = dx_test_scratch::tempdir("dx-adopt-failed-apply-");
         let root = scratch.path();
         fs::create_dir_all(root.join("taken")).expect("directory in the way");
         fs::write(root.join("outdated"), "old\n").expect("outdated");
-        let files = ["first", "sub/second", last, "outdated"].map(|path| ScaffoldFile {
+        let files = paths.map(|path| ScaffoldFile {
             content: "text\n".to_owned(),
             kind: FileKind::Generated,
             path: path.to_owned(),
@@ -446,7 +458,8 @@ fn a_failed_apply_reports_only_the_files_it_wrote() {
             })
             .map(|file| file.path.clone())
             .collect();
-        assert_eq!(applied.wrote, on_disk, "{error:?}");
+        assert_eq!(on_disk, written, "{error:?}");
+        assert_eq!(applied.wrote, written, "{error:?}");
         assert!(applied.refused.is_empty(), "{applied:?}");
     }
 }

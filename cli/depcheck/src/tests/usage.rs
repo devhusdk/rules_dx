@@ -435,6 +435,29 @@ fn find_usages_reads_only_source_suffixes() {
 }
 
 #[test]
+fn source_files_without_a_quality_extension_are_read() {
+    for (eco, file, text, dep) in [
+        (Language::Dlang, "a.di", "import silly;\n", "silly"),
+        (Language::Fortran, "a.F90", "use stdlib\n", "stdlib"),
+        (Language::Fsharp, "a.fsi", "open Argu\n", "Argu"),
+        (Language::Haskell, "A.lhs", "import Data.Text\n", "text"),
+        (Language::Perl, "app.psgi", "use Plack;\n", "Plack"),
+        (Language::Ocaml, "dune", "(libraries fmt)\n", "fmt"),
+        (
+            Language::Dart,
+            "analysis_options.yaml",
+            "include: package:lints/core.yaml\n",
+            "lints",
+        ),
+    ] {
+        let dir = dx_test_scratch::tempdir("dx-depcheck-");
+        dx_testing::write(&dir.path().join(file), text);
+        let found = find_usages(eco, dir.path(), &[dep.to_owned()]).expect("usages");
+        assert!(found[dep].src, "{file}");
+    }
+}
+
+#[test]
 fn a_package_used_only_in_a_module_or_component_file_is_used() {
     let script = "<script lang=\"ts\">\n  import pad from \"left-pad\";\n</script>\n";
     let deps = ["left-pad".to_owned(), "right-pad".to_owned()];
@@ -446,6 +469,10 @@ fn a_package_used_only_in_a_module_or_component_file_is_used() {
         (
             "A.astro",
             "---\nimport pad from \"left-pad\";\n---\n<p>hi</p>\n",
+        ),
+        (
+            "A.mdx",
+            "import pad from \"left-pad\";\n\n# Hi\n\n{pad(\"a\", 2)}\n",
         ),
     ] {
         let dir = dx_test_scratch::tempdir("dx-depcheck-");

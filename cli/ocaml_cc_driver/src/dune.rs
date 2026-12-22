@@ -5,7 +5,7 @@ use dx_process_core::lifecycle::{Exit, run_command_streamed_clean_env};
 use std::env;
 use std::fs;
 use std::io::Error;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 
 #[derive(Debug, PartialEq, Eq)]
@@ -38,17 +38,20 @@ pub(crate) struct Request {
     pub step: Step,
 }
 
-struct Scratch(tempfile::TempDir);
+pub(crate) struct Scratch {
+    dir: tempfile::TempDir,
+    path: PathBuf,
+}
 
 impl Scratch {
-    fn path(&self) -> &Path {
-        self.0.path()
+    pub(crate) fn path(&self) -> &Path {
+        &self.path
     }
 }
 
 impl Drop for Scratch {
     fn drop(&mut self) {
-        make_writable(self.0.path());
+        make_writable(self.dir.path());
     }
 }
 
@@ -165,12 +168,14 @@ pub(crate) fn copy_tree(from: &Path, to: &Path) -> Result<(), String> {
     Ok(())
 }
 
-fn scratch_dir() -> Result<Scratch, String> {
-    tempfile::Builder::new()
+pub(crate) fn scratch_in(parent: &Path) -> Result<Scratch, String> {
+    let dir = tempfile::Builder::new()
         .prefix("dx_dune.")
-        .tempdir()
-        .map(Scratch)
-        .map_err(|error| io("scratch directory", &error))
+        .tempdir_in(parent)
+        .map_err(|error| io("scratch directory", &error))?;
+    let path = fs::canonicalize(dir.path())
+        .map_err(|error| io(&dir.path().display().to_string(), &error))?;
+    Ok(Scratch { dir, path })
 }
 
 fn run(
@@ -379,7 +384,7 @@ fn install_library(
 
 pub(crate) fn execute(request: &Request) -> Result<(), String> {
     let root = env::current_dir().map_err(|error| io("current directory", &error))?;
-    let scratch = scratch_dir()?;
+    let scratch = scratch_in(&env::temp_dir())?;
     let ocaml_bin = root.join(&request.ocaml_bin);
     let env = step_env(&root, scratch.path(), &ocaml_bin)?;
     let jobs = request.jobs.as_str();

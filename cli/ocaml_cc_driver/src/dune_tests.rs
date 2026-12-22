@@ -156,3 +156,19 @@ fn prefix_map_encodes_separators() {
         "/dx/scratch=/c%+d:/dx/root=/a%.b"
     );
 }
+
+#[cfg(unix)]
+#[test]
+fn a_scratch_below_a_linked_temp_directory_has_its_resolved_path() {
+    let base = dx_test_scratch::tempdir("dx_dune_test-");
+    let real = fs::canonicalize(base.path()).unwrap().join("real");
+    let alias = base.path().join("alias");
+    fs::create_dir(&real).unwrap();
+    std::os::unix::fs::symlink(&real, &alias).unwrap();
+    let scratch = scratch_in(&alias).unwrap();
+    let path = scratch.path().to_owned();
+    assert_eq!(path.parent(), Some(real.as_path()));
+    assert!(path.is_dir());
+    drop(scratch);
+    assert!(!path.exists());
+}

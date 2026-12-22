@@ -86,6 +86,7 @@ def _env(ctx, tree):
         macos = macos,
         link_env = link_env,
         lld = not xcode,
+        reproducible = cc_common.is_enabled(feature_configuration = features, feature_name = "reproducible_linker_flag"),
     )
     if macos and not xcode:
         env["SDKROOT"] = _abs(sdk_root(cc.all_files.to_list()))

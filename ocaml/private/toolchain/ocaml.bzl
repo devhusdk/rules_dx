@@ -59,7 +59,7 @@ def toolchain_fields(info, extra):
 
 _NATIVE_CC_TOOLS = ["ar", "as", "cc", "ld", "mkdll", "mkexe", "ranlib"]
 
-def native_cc_env(cc, assembler, linker, archiver, path, macos = False, lib = None, link_env = {}, lld = False, stdlib = None):
+def native_cc_env(cc, assembler, linker, archiver, path, macos = False, lib = None, link_env = {}, lld = False, reproducible = False, stdlib = None):
     """Returns the CONDA_OCAML_* variables that point ocamlopt at the given C tools, and its PATH."""
     env = dict(link_env)
     if stdlib:
@@ -81,6 +81,9 @@ def native_cc_env(cc, assembler, linker, archiver, path, macos = False, lib = No
     if lld:
         env["CONDA_OCAML_MKEXE"] += " -fuse-ld=lld"
         env["CONDA_OCAML_MKDLL"] += " -fuse-ld=lld"
+    if reproducible:
+        env["CONDA_OCAML_MKEXE"] += " -Wl,-reproducible"
+        env["CONDA_OCAML_MKDLL"] += " -Wl,-reproducible"
     return env
 
 def cc_drivers(ctx):

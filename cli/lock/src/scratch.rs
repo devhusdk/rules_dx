@@ -4,6 +4,7 @@ use std::process::Command;
 
 use crate::Error;
 use dx_process_core::capture;
+use std::env;
 use std::ffi::OsStr;
 use std::fs;
 use std::io;
@@ -36,6 +37,11 @@ impl Scratch {
             for variable in variables {
                 configured = configured.env(variable, self.root.path().join(dir));
             }
+        }
+        if cfg!(windows)
+            && let Some(root) = env::var_os("SystemRoot")
+        {
+            let _kept = configured.env("SystemRoot", root);
         }
         command
     }

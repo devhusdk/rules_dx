@@ -22,13 +22,13 @@ lock_tool(
         "--java": "//java/private/quality/tools:jdk_java",
         "--resolver-jar": "@dx_prebuilt//:maven_resolver_deploy.jar",
     },
-    test_compatible_with = ["@platforms//os:linux"],
     test_data = [
         "//java/private/quality/tools:jdk",
         "//java/tests/fixtures/maven_lock:repo",
     ],
     test_deps = [
         "//cli/digest:dx_digest",
+        "//cli/path:dx_path",
         "//tools/testing:dx_testing",
     ],
     test_files = {

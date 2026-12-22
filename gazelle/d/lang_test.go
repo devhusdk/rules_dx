@@ -157,6 +157,7 @@ func TestStringImports(t *testing.T) {
 		"outside": {"enum t = import(\"../x.txt\");\n", "outside this directory"},
 		"missing": {"enum t = import(\"nope.txt\");\n", "missing from this directory"},
 		"dynamic": {"enum t = import(name);\n", "not a string literal"},
+		"binary":  {"enum t = import(\"nope.txt\");\nvoid main() {}\n", "missing from this directory"},
 	} {
 		lang := NewLanguage()
 		generate(t, lang, "pkg", map[string]string{"a.d": tc.src}, "")

@@ -1,8 +1,11 @@
 #[cfg(test)]
 mod tests {
+    #[cfg(target_os = "macos")]
+    use dx_apple_ops::xcode::{APPLICATIONS, XCODE_SELECT, XCRUN, developer_dir};
     use dx_os_sys_core::fs::{is_link, link_dir, link_file};
     use dx_process_core::capture::{DEFAULT_TIMEOUT, run_checked};
     use serde_json::{Map, Value};
+    #[cfg(target_os = "macos")]
     use std::collections::BTreeMap;
     use std::env;
     use std::fs;
@@ -94,48 +97,61 @@ mod tests {
         Ok(())
     }
 
-    fn stdout_line(command: &mut Command) -> Result<String, String> {
-        run_checked(command, DEFAULT_TIMEOUT)
-            .map(|out| out.stdout_text().trim().to_owned())
-            .map_err(|err| err.to_string())
-    }
-
-    fn xcode_query(args: &[&str]) -> Result<String, String> {
+    #[cfg(target_os = "macos")]
+    fn xcode_query(developer_dir: Option<&str>, args: &[&str]) -> Result<String, String> {
         static ANSWERS: Mutex<BTreeMap<Vec<String>, String>> = Mutex::new(BTreeMap::new());
-        let key: Vec<String> = args.iter().map(|&arg| arg.to_owned()).collect();
+        let key: Vec<String> = developer_dir
+            .iter()
+            .chain(args)
+            .map(|&part| part.to_owned())
+            .collect();
         let mut answers = ANSWERS.lock().map_err(|err| err.to_string())?;
         if let Some(answer) = answers.get(&key) {
             return Ok(answer.clone());
         }
         let (program, rest) = args.split_first().ok_or("empty Xcode query")?;
-        let answer = stdout_line(Command::new(program).args(rest))?;
+        let variable = developer_dir.map(|dir| ("DEVELOPER_DIR", dir));
+        let mut command = Command::new(program);
+        let _command = command.args(rest).envs(variable);
+        let output = run_checked(&mut command, DEFAULT_TIMEOUT).map_err(|err| err.to_string())?;
+        let answer = output.stdout_text().trim().to_owned();
         let _previous = answers.insert(key, answer.clone());
         Ok(answer)
     }
 
     #[cfg(target_os = "macos")]
     fn developer_dir_of(version: &str) -> Result<String, String> {
-        use dx_apple_ops::xcode::{APPLICATIONS, developer_dir};
-        let selected = xcode_query(&["/usr/bin/xcode-select", "--print-path"])?;
+        let selected = xcode_query(None, &[XCODE_SELECT, "--print-path"])?;
         developer_dir(version, Some(&selected), Path::new(APPLICATIONS))
             .map(|dir| dir.display().to_string())
             .map_err(|failure| failure.message)
     }
 
-    #[cfg(not(target_os = "macos"))]
-    fn developer_dir_of(version: &str) -> Result<String, String> {
-        Err(format!("Xcode {version} is requested off macOS"))
+    fn runs_xcode_tool(argv: &[String]) -> bool {
+        argv.iter().any(|arg| arg.contains("__BAZEL_XCODE_"))
     }
 
+    #[cfg(not(target_os = "macos"))]
+    fn xcode_env(
+        vars: &Map<String, Value>,
+        argv: &[String],
+    ) -> Result<Vec<(&'static str, String)>, String> {
+        if vars.contains_key("XCODE_VERSION_OVERRIDE") || runs_xcode_tool(argv) {
+            return Err("the action needs Xcode, which only macOS has".to_owned());
+        }
+        Ok(Vec::new())
+    }
+
+    #[cfg(target_os = "macos")]
     fn xcode_env(
         vars: &Map<String, Value>,
         argv: &[String],
     ) -> Result<Vec<(&'static str, String)>, String> {
         let mut env = Vec::new();
-        let xcode_tool = argv.iter().any(|arg| arg.contains("__BAZEL_XCODE_"));
+        let xcode_tool = runs_xcode_tool(argv);
         let developer_dir = match vars.get("XCODE_VERSION_OVERRIDE") {
             Some(version) => developer_dir_of(&text(version))?,
-            None if xcode_tool => xcode_query(&["/usr/bin/xcode-select", "--print-path"])?,
+            None if xcode_tool => xcode_query(None, &[XCODE_SELECT, "--print-path"])?,
             None => return Ok(env),
         };
         let sdk = match (
@@ -150,15 +166,8 @@ mod tests {
             _ => xcode_tool.then(|| "macosx".to_owned()),
         };
         if let Some(sdk) = sdk {
-            let selected = format!("DEVELOPER_DIR={developer_dir}");
-            let sdkroot = xcode_query(&[
-                "/usr/bin/env",
-                &selected,
-                "/usr/bin/xcrun",
-                "--sdk",
-                &sdk,
-                "--show-sdk-path",
-            ])?;
+            let query = [XCRUN, "--sdk", &sdk, "--show-sdk-path"];
+            let sdkroot = xcode_query(Some(&developer_dir), &query)?;
             env.push(("SDKROOT", sdkroot));
         }
         if xcode_tool && !vars.contains_key("ZERO_AR_DATE") {

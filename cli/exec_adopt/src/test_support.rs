@@ -113,7 +113,7 @@ pub(crate) fn env<'a>(
         workspace: root,
         runner: &NoRunner,
         query_runner: &NoRunner,
-        refresh_ide: &|| None,
+        refresh_ide: &|_bazel: &str| None,
         registry: &no_registry,
         out,
         err,

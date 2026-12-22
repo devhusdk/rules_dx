@@ -33,7 +33,7 @@ pub struct AdoptEnv<'input> {
     pub err: &'input mut dyn Write,
     pub out: &'input mut dyn Write,
     pub query_runner: &'input dyn QueryRunner,
-    pub refresh_ide: &'input dyn Fn() -> Option<DxError>,
+    pub refresh_ide: &'input dyn Fn(&str) -> Option<DxError>,
     pub registry: &'input dyn Fetch,
     pub runner: &'input dyn dx_process::Runner,
     pub workspace: &'input Path,

@@ -10,8 +10,10 @@ use dx_plan::resolve::{QueryResult, QueryRunner};
 use dx_error::notice::NoticeCode;
 use dx_exec_core::common::{emit_built, flush_out};
 use dx_plan::plan;
+use dx_process_core::{launcher_argv0, with_program};
 
 struct BazelBuild<'input> {
+    program: &'input str,
     query_runner: &'input dyn QueryRunner,
     startup: &'input [String],
     workspace: &'input Path,
@@ -26,6 +28,7 @@ impl BazelBuild<'_> {
     ) -> Result<Vec<String>, DxError> {
         let options = [self.query_runner.build_options(), options].concat();
         plan::bazel_argv(verb, &options, &[], &[], labels, self.startup)
+            .map(|argv| with_program(self.program, argv))
             .map_err(|error| DxError::infra(format!("could not build the {verb} argv: {error}")))
     }
 
@@ -53,8 +56,8 @@ impl BazelBuild<'_> {
     }
 
     fn info(&self, key: &str) -> Result<PathBuf, DxError> {
-        let mut argv =
-            dx_process::settingless_argv(dx_process::SettinglessVerb::Info, self.startup);
+        let head = dx_process::settingless_argv(dx_process::SettinglessVerb::Info, self.startup);
+        let mut argv = with_program(self.program, head);
         argv.push(key.to_owned());
         let text = stdout_of(self.query_runner.run_info(&argv, self.workspace))?;
         Ok(PathBuf::from(text.trim()))
@@ -104,9 +107,11 @@ impl dx_ide::Runner for BazelBuild<'_> {
 pub(crate) fn refresh(
     tree: &SourceTree,
     query_runner: &dyn QueryRunner,
+    program: &str,
     startup: &[String],
 ) -> Option<DxError> {
     let bazel = BazelBuild {
+        program,
         query_runner,
         startup,
         workspace: tree.root(),
@@ -132,7 +137,7 @@ pub(crate) fn refresh_and_warn(
     out: &mut dyn Write,
     err: &mut dyn Write,
 ) {
-    let Some(error) = refresh(tree, query_runner, startup) else {
+    let Some(error) = refresh(tree, query_runner, launcher_argv0(), startup) else {
         return;
     };
     let message = error.message();
@@ -191,6 +196,7 @@ mod tests {
         let bazel = Bazel::default();
         let files = with_analysis_query(&bazel, &options, BuildMode::Release, |query_runner| {
             let ide = BazelBuild {
+                program: "/opt/bazelisk",
                 query_runner,
                 startup: &[],
                 workspace: Path::new("/w"),
@@ -214,6 +220,9 @@ mod tests {
             launches.iter().map(|argv| verb(argv)).collect::<Vec<_>>(),
             ["build", "cquery", "info", "build", "cquery", "aquery"]
         );
+        for argv in &launches {
+            assert_eq!(argv[0], "/opt/bazelisk", "{argv:?}");
+        }
         let shared = [strings(&["--config=dx_build_release"]), options].concat();
         for argv in launches.iter().filter(|argv| verb(argv) != "info") {
             let given: Vec<&String> = argv.iter().filter(|arg| shared.contains(arg)).collect();

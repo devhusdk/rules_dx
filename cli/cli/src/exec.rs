@@ -292,10 +292,11 @@ fn execute_adoption(invocation: &Invocation, env: Env<'_>) -> i32 {
             err,
             out,
             query_runner,
-            refresh_ide: &|| {
+            refresh_ide: &|bazel: &str| {
                 ide_refresh::refresh(
                     &SourceTree::changing(workspace),
                     query_runner,
+                    bazel,
                     &invocation.bazel_startup_options,
                 )
             },

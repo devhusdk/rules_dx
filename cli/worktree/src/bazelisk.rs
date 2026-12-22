@@ -1,3 +1,4 @@
+use core::fmt::{self, Display, Formatter};
 use dx_path::host::Os;
 use std::collections::HashMap;
 use std::fs;
@@ -28,10 +29,30 @@ pub(crate) struct Binary {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct Pin {
+pub struct Pin {
     fork: String,
     newest: bool,
     version: String,
+}
+
+impl Pin {
+    #[must_use]
+    #[inline]
+    pub fn accepts(&self, version: &str) -> bool {
+        if self.newest {
+            version.starts_with(&self.version)
+        } else {
+            version == self.version
+        }
+    }
+}
+
+impl Display for Pin {
+    #[inline]
+    fn fmt(&self, formatter: &mut Formatter<'_>) -> fmt::Result {
+        let any = if self.newest { "x" } else { "" };
+        write!(formatter, "{}{any}", self.version)
+    }
 }
 
 struct Entry {
@@ -93,12 +114,15 @@ pub(crate) fn pin(value: &str) -> Option<Pin> {
         && !version
             .split(['.', '-'])
             .any(|part| part == "x" || part == "*");
-    let commit = version.len() == 40 && version.chars().all(|c| c.is_ascii_hexdigit());
-    if fixed || commit {
+    if fixed || commit(version) {
         make(version.to_owned(), false)
     } else {
         None
     }
+}
+
+fn commit(version: &str) -> bool {
+    version.len() == 40 && version.chars().all(|c| c.is_ascii_hexdigit())
 }
 
 pub(crate) fn checkout_pin(checkout: &Path) -> Option<Pin> {
@@ -121,10 +145,8 @@ pub(crate) fn checkout_pin(checkout: &Path) -> Option<Pin> {
 
 #[must_use]
 #[inline]
-pub fn pinned_version(checkout: &Path) -> Option<String> {
-    checkout_pin(checkout)
-        .filter(|pin| !pin.newest && pin.version.contains('.'))
-        .map(|pin| pin.version)
+pub fn release_pin(checkout: &Path) -> Option<Pin> {
+    checkout_pin(checkout).filter(|pin| !pin.version.is_empty() && !commit(&pin.version))
 }
 
 pub(crate) fn unpinned(home: &Path, pins: &[Pin], now: u64) -> Vec<Binary> {
@@ -155,9 +177,7 @@ pub(crate) fn unpinned(home: &Path, pins: &[Pin], now: u64) -> Vec<Binary> {
             let newest = entries
                 .iter_mut()
                 .filter(|entry| {
-                    entry.fork == pin.fork
-                        && release(&entry.version)
-                        && entry.version.starts_with(&pin.version)
+                    entry.fork == pin.fork && release(&entry.version) && pin.accepts(&entry.version)
                 })
                 .max_by_key(|entry| numbers(&entry.version));
             if let Some(entry) = newest {
@@ -165,7 +185,7 @@ pub(crate) fn unpinned(home: &Path, pins: &[Pin], now: u64) -> Vec<Binary> {
             }
         } else {
             for entry in &mut entries {
-                entry.keep |= entry.fork == pin.fork && entry.version == pin.version;
+                entry.keep |= entry.fork == pin.fork && pin.accepts(&entry.version);
             }
         }
     }
@@ -394,19 +414,35 @@ mod tests {
     }
 
     #[test]
-    fn only_an_exact_release_pins_a_version() {
+    fn a_release_pin_accepts_only_the_versions_it_names() {
         let scratch = dx_test_scratch::tempdir("dx-worktree-bazelisk-");
         let root = scratch.path();
-        assert_eq!(pinned_version(root), None);
-        for (value, want) in [
-            ("8.1.0\n", Some("8.1.0")),
-            ("devhusdk/9.4.0-dx14\n", Some("9.4.0-dx14")),
-            ("8.x\n", None),
-            ("latest\n", None),
-            ("0086084cb0ecdf744c824cffb3dedf28c914132d\n", None),
+        assert_eq!(release_pin(root), None);
+        for (value, name, accepted, refused) in [
+            ("8.1.0\n", "8.1.0", "8.1.0", "8.1.0-dx1"),
+            (
+                "devhusdk/9.4.0-dx14\n",
+                "9.4.0-dx14",
+                "9.4.0-dx14",
+                "9.4.0-dx1",
+            ),
+            ("8.x\n", "8.x", "8.10.0", "80.1.0"),
+            ("8.1.*\n", "8.1.x", "8.1.2", "8.10.0"),
+            ("devhusdk/9.x\n", "9.x", "9.4.0-dx14", "8.4.0"),
         ] {
             dx_test_scratch::write(root, ".bazelversion", value).unwrap();
-            assert_eq!(pinned_version(root).as_deref(), want, "{value:?}");
+            let pin = release_pin(root).expect(value);
+            assert_eq!(pin.to_string(), name);
+            assert!(pin.accepts(accepted), "{value:?} {accepted}");
+            assert!(!pin.accepts(refused), "{value:?} {refused}");
+        }
+        for value in [
+            "latest\n",
+            "last_green\n",
+            "0086084cb0ecdf744c824cffb3dedf28c914132d\n",
+        ] {
+            dx_test_scratch::write(root, ".bazelversion", value).unwrap();
+            assert_eq!(release_pin(root), None, "{value:?}");
         }
     }
 

@@ -47,7 +47,7 @@ Without `--to`, `dx upgrade` reads `modules/rules_dx/metadata.json` from the reg
 6. The dx block of an existing `AGENTS.md`.
 7. A stale `.dx/bazelrc` preset. `.bazelrc` is untouched.
 8. Missing dx entries in existing hooks files, and the `AGENTS.md` import in an existing `CLAUDE.md`.
-9. An existing `MODULE.bazel.lock` again, this time with the Bazel that `.bazelversion` names.
+9. An existing `MODULE.bazel.lock` again, with the Bazel that the refreshed `.bazelversion` names.
 10. Editor files in `.dx/local/ide/`. A failed refresh prints one `ide_refresh_failed` warning and keeps the exit code.
 
 Steps 1 and 2 are skipped when `rules_dx` is already at `--to`. Step 9 always runs, so when you stop `dx upgrade --apply`, run it again to finish the lock. No step creates a launcher, `AGENTS.md`, `CLAUDE.md`, `.vscode/settings.json` or `ci.yml`.
@@ -85,7 +85,7 @@ When the pin is already `<to>`, the message is `rules_dx in MODULE.bazel can mov
 
 A root file made by `dx config override <tool>` gets the base change through a three-way merge of your file, the old base named in its `dx: override of base <sha>` comment, and the new base. The comment then names the new base. A conflict leaves `<<<<<<< your file` markers, prints `<file>: merge conflict, resolve the markers` and fails with `upgrade_failed` after every other write. When the old base is neither the pre-upgrade base nor in git history, stderr gets `<file>: base <sha> not in history; compare with dx config diff <tool>` and the file is left alone. This happens when you change the version in `MODULE.bazel` by hand, so use `dx upgrade` instead.
 
-Refusals write nothing and emit `upgrade_failed`: no single `bazel_dep(name = "rules_dx", ...)` with a literal version, or a file that cannot be refreshed. If the lockfile refresh fails, `MODULE.bazel` and `MODULE.bazel.lock` are restored. If the `--to` binary cannot start, the error names the command to finish by hand.
+Refusals write nothing and emit `upgrade_failed`: no single `bazel_dep(name = "rules_dx", ...)` with a literal version, a file that cannot be refreshed, or a `MODULE.bazel.lock` with no matching Bazel. If the lockfile refresh fails, `MODULE.bazel` and `MODULE.bazel.lock` are restored. If the `--to` binary cannot start, the error names the command to finish by hand.
 
 A failure after the pin lands keeps the pin:
 
@@ -94,11 +94,27 @@ dx: upgrade_failed: pinned <to> but <step> not refreshed: <error>
 next: fix the error above and run `dx upgrade --to <to> --apply`.
 ```
 
-Step 9 asks each Bazel for its version before it runs one: `bazel`, then `$BAZELISK`, then every other `bazel` and `bazelisk` on `PATH`. When none is the version in `.bazelversion`, the lock keeps its bytes and the error names both versions:
+With a `MODULE.bazel.lock`, every step that starts Bazel uses one that matches `.bazelversion`. `dx upgrade` asks each for its version before it runs one: `bazel`, then `$BAZELISK`, then every other `bazel` and `bazelisk` on `PATH`. It asks before step 1, and again in step 9.
+
+| `.bazelversion` | Bazel that matches |
+| --- | --- |
+| `8.4.0`, `devhusdk/9.4.0-dx14` | That version. |
+| `8.x`, `8.4.x` | Any version that starts with `8.` or `8.4.`. |
+| `latest`, `last_green`, a commit, or no file | `bazel`, without a check. |
+
+When none matches, the lock keeps its bytes and the error names both versions. Before step 1 nothing is written:
+
+```text
+dx: upgrade_failed: upgrade refused: the workspace pins Bazel <version>, but `bazel` is <other>; put Bazelisk on PATH as `bazel` (nothing was written)
+```
+
+In step 9 the pin stays:
 
 ```text
 dx: upgrade_failed: pinned <to> but MODULE.bazel.lock not refreshed: the workspace pins Bazel <version>, but `bazel` is <other>; put Bazelisk on PATH as `bazel`
 ```
+
+`USE_BAZEL_VERSION` makes Bazelisk ignore `.bazelversion`. When it is set, the error tells you to unset it.
 
 When the refresh itself fails, `MODULE.bazel.lock` is restored.
 
@@ -111,6 +127,6 @@ JSON streams `command_started`, one `status` event named `pin` (severity `info`,
 | Code | Meaning |
 | --- | --- |
 | `0` | Moved, or already current. |
-| `1` | The pin can move (check), or the move was refused, including a `MODULE.bazel.lock` with an entry other than `general`, or no `bazel` is the version in `.bazelversion`. |
+| `1` | The pin can move (check), or the move was refused, including a `MODULE.bazel.lock` with an entry other than `general`, or no Bazel that matches `.bazelversion`. |
 | `2` | Usage error, including no `--to` when the registry cannot be reached. |
 | `3` | A file could not be read or written, or Bazel or the `--to` binary could not start. |

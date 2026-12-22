@@ -25,7 +25,7 @@ import "../styles/site.css";
     </Card>
     <Badge label="Linked package" />
     <Badge label={typedLabel.text} />
-    <p class="uppercase" id="locales">{locales.join()}</p>
+    <p class="uppercase" id="locales" set:text={locales.join()} />
     <p id="fields">{fieldNames.join()}</p>
     <Notice text="Relative import" />
   </body>

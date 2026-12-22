@@ -3,7 +3,7 @@ use std::path::Path;
 
 use super::common::{
     FileFinding, ParseError, as_text, code_name, finding, known_relative, strip_ansi,
-    unformatted_at,
+    unformatted_file,
 };
 use crate::ToolSeverity;
 
@@ -48,7 +48,7 @@ pub fn parse_mix_format(
         if listing && is_listed_path(*styled, line) {
             let file = known_relative(TOOL, files, cwd, line.trim())?;
             if !findings.iter().any(|found| found.file == file) {
-                findings.push(unformatted_at(TOOL, file, 1, 1, ColumnEncoding::Scalars));
+                findings.push(unformatted_file(TOOL, file));
             }
         }
     }
@@ -81,7 +81,7 @@ fn syntax_error(file: &str, reported: &str, rest: &[(bool, String)]) -> FileFind
         .find(|line| line.starts_with("** ("));
     let (line, column) = header
         .and_then(|header| position(header, reported))
-        .unwrap_or((1, 1));
+        .unwrap_or((0, 0));
     let message = rest
         .iter()
         .take_while(|pair| !pair.1.starts_with(FAILED_PREFIX))
@@ -105,7 +105,7 @@ fn position(header: &str, reported: &str) -> Option<(u64, u64)> {
     let at = header.rfind(&marker)?;
     let mut parts = header.get(at + marker.len()..)?.split(':');
     let line = parts.next()?.parse().ok()?;
-    let column = parts.next().and_then(|part| part.parse().ok()).unwrap_or(1);
+    let column = parts.next().and_then(|part| part.parse().ok()).unwrap_or(0);
     Some((line, column))
 }
 
@@ -211,10 +211,7 @@ mod tests {
             headless_findings[0].finding.message,
             "could not parse the file"
         );
-        assert_eq!(
-            headless_findings[0].finding.start,
-            TextPosition { line: 1, column: 1 }
-        );
+        assert_eq!(headless_findings[0].finding.start, TextPosition::FILE);
     }
 
     #[test]

@@ -163,7 +163,7 @@ mod tests {
         let workspace = scratch.path().to_path_buf();
         write(&workspace, "pkg/BUILD.bazel", "").unwrap();
         write(&workspace, "pkg/a.py", "x = 1\n").unwrap();
-        let query = FakeQuery::new(vec![FakeQuery::ok("\n")]);
+        let query = FakeQuery::new(vec![FakeQuery::ok("\n"), FakeQuery::ok("\n")]);
         let err =
             resolve_run(&strings(&["pkg/a.py"]), &workspace, &query, &[]).expect_err("no owner");
         assert_eq!(
@@ -182,10 +182,13 @@ mod tests {
         write(&workspace, "pkg/BUILD.bazel", "").unwrap();
         write(&workspace, "pkg/run.py", "x = 1\n").unwrap();
         write(&workspace, "pkg/orphan.py", "x = 1\n").unwrap();
-        let query = FakeQuery::new(vec![FakeQuery::ok(&graph_stdout(&[
-            graph_rule("//pkg:bin", &["//pkg:run.py"], &[]),
-            graph_rule("//pkg:lib", &["//pkg:run.py"], &[]),
-        ]))]);
+        let rules = || {
+            FakeQuery::ok(&graph_stdout(&[
+                graph_rule("//pkg:bin", &["//pkg:run.py"], &[]),
+                graph_rule("//pkg:lib", &["//pkg:run.py"], &[]),
+            ]))
+        };
+        let query = FakeQuery::new(vec![rules(), rules()]);
         let err = resolve_run(
             &strings(&["pkg/run.py", "pkg/orphan.py"]),
             &workspace,
@@ -200,7 +203,7 @@ mod tests {
                 labels: strings(&["//pkg:orphan.py"]),
             }
         );
-        assert_eq!(query.calls().len(), 1);
+        assert_eq!(query.calls().len(), 2);
     }
 
     #[test]
@@ -520,8 +523,8 @@ use super::query::{query_file_option, run_partial_query_file, write_query_file};
 use super::rule_graph::is_pattern;
 use super::types::KEEP_GOING_PARTIAL;
 use super::{
-    QueryFailure, QueryRunner, ResolveError, exclude, files_graph, owners_in_graph, parse_owners,
-    quote_set, resolve, run_label_query,
+    QueryFailure, QueryRunner, ResolveError, exclude, files_graph, parse_owners, quote_set,
+    resolve, run_label_query,
 };
 use crate::plan;
 use core::str;
@@ -536,7 +539,10 @@ const RELEASE_DEPLOYMENTS: &str = "release deployments";
 #[must_use]
 #[inline]
 pub fn release_deployments_query(universe: &str) -> String {
-    format!(r#"attr(tags, "[\[ ]release[,\]]", kind("^deployment rule$", {universe}))"#)
+    exclude::with_tag(
+        "release",
+        &format!(r#"kind("^deployment rule$", {universe})"#),
+    )
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -594,7 +600,7 @@ fn starlark_cquery_argv(
     .map_err(|error| {
         ResolveError::query(
             label,
-            QueryFailure::Prepare {
+            QueryFailure::Options {
                 detail: error.to_string(),
             },
         )
@@ -709,8 +715,8 @@ pub fn resolve_run(
     }
     let mut rules: Vec<String> = Vec::new();
     if !classified.files.is_empty() {
-        let graph = files_graph(&classified.files, workspace, runner, startup_options)?;
-        rules.extend(owners_in_graph(&classified.files, &graph)?);
+        let (_, owners) = files_graph(&classified.files, workspace, runner, startup_options)?;
+        rules.extend(owners);
     }
     if !classified.patterns.is_empty() {
         rules.extend(run_label_query(

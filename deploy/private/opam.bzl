@@ -1,8 +1,8 @@
 """Local-first opam-repository pull request opener for dx deploy."""
 
 load("//core:rlocation.bzl", "rlocation_path")
-load(":config.bzl", "DEPLOY_TOOL", "deploy_attrs", "deploy_config", "deployment_budget")
-load(":deployment.bzl", "deployment")
+load(":config.bzl", "deploy_attrs", "deploy_config")
+load(":deployment.bzl", "tool_deployment")
 load(":validate_opam.bzl", "opam_file_error", "opam_name_error", "opam_version_error")
 
 visibility("private")
@@ -57,22 +57,14 @@ def opam_deploy(name, package, version, opam_file, build_mode = "release", sbom 
         if error != "":
             fail(error + where)
 
-    config_target = name + "_config"
     _opam_config(
-        name = config_target,
+        name = name + "_config",
         deploy_name = name,
         opam = str(Label("//deploy/private/pins:opam")),
         opam_file = opam_file,
         package = package,
         version = version,
-        **attrs
+        **attrs,
     )
 
-    deployment(
-        name = name,
-        sbom = sbom,
-        config = ":" + config_target,
-        deploy = DEPLOY_TOOL,
-        build_mode = build_mode,
-        **(deployment_budget(name, size_budget, [opam_file]) | attrs)
-    )
+    tool_deployment(name, [opam_file], build_mode, sbom, size_budget, attrs)

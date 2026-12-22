@@ -1,11 +1,8 @@
-use dx_error::code::ErrorCode;
 use std::env;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-pub const CODE_ADVISORY_REFRESH_FAILED: &str = ErrorCode::AdvisoryRefreshFailed.name();
-
-pub const CACHE_REL: &str = ".dx/local/advisory";
+pub const CACHE_REL: &str = ".cache/dx/advisory";
 
 pub(crate) const SOURCE_BASE_ENV: &str = "DX_ADVISORY_BASE";
 
@@ -142,11 +139,6 @@ pub(crate) fn is_audit_date(value: &str) -> bool {
 mod tests {
     use super::*;
     use crate::vuln;
-
-    #[test]
-    fn refresh_failure_code_is_pinned() {
-        assert_eq!(CODE_ADVISORY_REFRESH_FAILED, "advisory_refresh_failed");
-    }
 
     #[test]
     fn advisory_sources_are_https_database_downloads_without_inventory() {

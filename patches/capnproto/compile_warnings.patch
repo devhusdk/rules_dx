@@ -1,4 +1,5 @@
 Upstream: held (capnproto/capnproto)
+Why: Casts the raw memory copies of class objects to `void*`, calls `WSASocketW` instead of the deprecated `WSASocketA`, and adds a missing `override`, so clang compiles the archive without warnings.
 --- a/src/capnp/dynamic.c++
 +++ b/src/capnp/dynamic.c++
 @@ -1505,7 +1505,7 @@

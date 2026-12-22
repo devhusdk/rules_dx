@@ -1,4 +1,5 @@
 Upstream: aspect-build/rules_js#3076, aspect-build/rules_js#3040
+Why: `npm_translate_lock` reads each package's pnpm `libc`, so on Linux an optional dependency such as `@rolldown/binding-linux-x64-musl` is linked, and its tarball fetched, only when the target platform has `@aspect_rules_js//platforms/libc:musl`; a platform with glibc or no libc constraint gets the glibc variant, matching the glibc Node.js builds. The rules_dx musl platforms carry that constraint (upstream: aspect-build/rules_js#3076, issue #3040; drop when an aspect_rules_js release has it)
 diff --git a/npm/extensions.bzl b/npm/extensions.bzl
 index 281dfb1..a9843d5 100644
 --- a/npm/extensions.bzl

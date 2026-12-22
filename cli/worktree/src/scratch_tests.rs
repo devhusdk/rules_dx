@@ -1,5 +1,5 @@
 use super::host::{Host as _, Server};
-use super::ops::{self, Reclaim};
+use super::ops::{self, Warning};
 use super::pool::Pool;
 use crate::tests::*;
 use alloc::sync::Arc;
@@ -9,12 +9,19 @@ use std::path::{Path, PathBuf};
 const MONTH: u64 = 30 * DAY;
 
 fn scratch_base(host: &FakeHost, slot: &Path, name: &str, idle: u64) -> PathBuf {
-    let base = output_base(&slot.join(".tmp"), name, &slot.join("fixture"));
+    let base = slot.join(".tmp").join(name);
+    output_base_at(&base, &slot.join("fixture"));
     let _unused = host
         .base_used
         .lock()
         .expect("base used")
         .insert(base.clone(), host.now().saturating_sub(idle));
+    base
+}
+
+fn foreign_base(fixture: &Fixture, host: &FakeHost, slot: &Path, idle: u64) -> PathBuf {
+    let base = scratch_base(host, slot, "ob_foreign", idle);
+    output_base_at(&base, &fixture.main);
     base
 }
 
@@ -54,7 +61,7 @@ fn root_base(fixture: &Fixture, host: &FakeHost, path: &Path) -> PathBuf {
     output_base(&roots, "own", path)
 }
 
-fn reclaim_low(pool: &Pool, host: &FakeHost, keep: Option<u32>) -> Reclaim {
+fn reclaim_low(pool: &Pool, host: &FakeHost, keep: Option<u32>) -> Warning {
     host.script_space(&[LOW]);
     ops::reclaim_if_low(pool, host, keep)
         .expect("reclaim")
@@ -70,22 +77,24 @@ fn low_disk_drops_a_free_slots_scratch_bases_with_its_other_bases_and_keeps_serv
     let own = root_base(&fixture, &host, &path);
     let idle = scratch_base(&host, &path, "ob_idle", 0);
     let served = scratch_base(&host, &path, "ob_served", MONTH);
+    let foreign = foreign_base(&fixture, &host, &path, 0);
     host.servers
         .lock()
         .expect("servers")
         .push(server_for(70, &served));
     let reclaimed = reclaim_low(&pool, &host, None);
-    let message = &reclaimed.warning.message;
-    assert!(!own.exists(), "{message}");
-    assert!(!idle.exists(), "{message}");
-    assert!(served.exists(), "{message}");
+    let message = &reclaimed.message;
+    assert!(emptied(&own), "{message}");
+    assert!(emptied(&idle), "{message}");
+    assert!(!emptied(&served), "{message}");
+    assert!(!emptied(&foreign), "{message}");
     assert!(
         message.contains(&format!(
             "; removed the output bases of free slot(s) {slot};"
         )),
         "{message}"
     );
-    assert!(!reclaimed.skipped, "{message}");
+    assert!(!message.contains("would not stop"), "{message}");
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -107,19 +116,21 @@ fn low_disk_drops_only_stale_idle_scratch_bases(claim: Claim) {
     let keep = matches!(claim, Claim::Leasing).then_some(slot);
     let own = root_base(&fixture, &host, &path);
     let fresh = scratch_base(&host, &path, "ob_fresh", MONTH - DAY);
-    let unknown = output_base(&path.join(".tmp"), "ob_unknown", &path);
+    let unknown = path.join(".tmp").join("ob_unknown");
+    output_base_at(&unknown, &path);
     let served = scratch_base(&host, &path, "ob_served", MONTH);
     host.servers
         .lock()
         .expect("servers")
         .push(server_for(70, &served));
     let stale = scratch_base(&host, &path, "ob_stale", MONTH);
+    let foreign = foreign_base(&fixture, &host, &path, MONTH);
     let reclaimed = reclaim_low(&pool, &host, keep);
     drop(busy);
-    let message = &reclaimed.warning.message;
-    assert!(!stale.exists(), "{claim:?}: {message}");
-    for kept in [&own, &fresh, &unknown, &served] {
-        assert!(kept.exists(), "{claim:?}: {} {message}", kept.display());
+    let message = &reclaimed.message;
+    assert!(emptied(&stale), "{claim:?}: {message}");
+    for kept in [&own, &foreign, &fresh, &unknown, &served] {
+        assert!(!emptied(kept), "{claim:?}: {} {message}", kept.display());
     }
     assert!(
         message.contains("; removed 1 stale output base(s) inside a slot;"),
@@ -157,9 +168,9 @@ fn a_server_that_starts_during_reclaim_keeps_its_scratch_base() {
         servers.lock().expect("servers").push(started);
     }));
     let reclaimed = reclaim_low(&pool, &host, None);
-    let message = &reclaimed.warning.message;
-    assert!(!first.exists(), "{message}");
-    assert!(second.exists(), "{message}");
+    let message = &reclaimed.message;
+    assert!(emptied(&first), "{message}");
+    assert!(!emptied(&second), "{message}");
     assert!(!message.contains("free slot(s)"), "{message}");
 }
 
@@ -199,7 +210,8 @@ fn scratch_bases_are_kept_when_reclaim_cannot_vouch_for_them() {
                 let elsewhere = fixture.cache.join("elsewhere");
                 std::fs::create_dir_all(&elsewhere).expect("elsewhere");
                 dx_os_sys_core::fs::link_dir(&elsewhere, &path.join(".tmp")).expect("link");
-                let base = output_base(&path.join(".tmp"), "ob_stale", &path);
+                let base = path.join(".tmp").join("ob_stale");
+                output_base_at(&base, &path);
                 linked::link_out(&path, &base);
                 base
             }
@@ -212,8 +224,12 @@ fn scratch_bases_are_kept_when_reclaim_cannot_vouch_for_them() {
             }
         };
         let reclaimed = reclaim_low(&pool, &host, None);
-        assert!(stale.exists(), "{blind:?}: {}", reclaimed.warning.message);
-        assert!(!reclaimed.removed, "{blind:?}");
+        let message = &reclaimed.message;
+        assert!(!emptied(&stale), "{blind:?}: {message}");
+        assert!(
+            message.contains("; nothing to reclaim;"),
+            "{blind:?}: {message}"
+        );
     }
 }
 
@@ -238,10 +254,10 @@ fn low_disk_drops_serverless_orphans_below_an_output_root_only_when_servers_are_
             .push(server_for(70, &served));
         host.ps_missing.store(!known, Ordering::SeqCst);
         let reclaimed = reclaim_low(&pool, &host, None);
-        let message = &reclaimed.warning.message;
-        assert_eq!(orphan.exists(), !known, "{known}: {message}");
+        let message = &reclaimed.message;
+        assert_eq!(emptied(&orphan), known, "{known}: {message}");
         for kept in [&served, &live, &deep] {
-            assert!(kept.exists(), "{known}: {} {message}", kept.display());
+            assert!(!emptied(kept), "{known}: {} {message}", kept.display());
         }
         assert_eq!(
             message.contains("; removed 1 orphaned output base(s);"),
@@ -258,7 +274,8 @@ fn low_disk_drops_stale_bases_two_levels_inside_any_slot() {
     let host = new_host();
     let (_slot, path) = add_slot(&pool, &host);
     let stale_at = |dir: &Path, name: &str, idle: u64| {
-        let base = output_base(dir, name, &path.join("fixture"));
+        let base = dir.join(name);
+        output_base_at(&base, &path.join("fixture"));
         let _unused = host
             .base_used
             .lock()
@@ -271,11 +288,11 @@ fn low_disk_drops_stale_bases_two_levels_inside_any_slot() {
     let fresh = stale_at(&path.join("out"), "ob_fresh", 0);
     let deep = stale_at(&path.join(".tmp").join("x"), "ob_deep", MONTH);
     let reclaimed = reclaim_low(&pool, &host, None);
-    let message = &reclaimed.warning.message;
-    assert!(!top.exists(), "{message}");
-    assert!(!nested.exists(), "{message}");
-    assert!(fresh.exists(), "{message}");
-    assert!(deep.exists(), "{message}");
+    let message = &reclaimed.message;
+    assert!(emptied(&top), "{message}");
+    assert!(emptied(&nested), "{message}");
+    assert!(!emptied(&fresh), "{message}");
+    assert!(!emptied(&deep), "{message}");
     assert!(
         message.contains("; removed 2 stale output base(s) inside a slot;"),
         "{message}"
@@ -322,9 +339,9 @@ mod linked {
                     .push(server_for(70, &base));
             }
             let reclaimed = reclaim_low(&pool, &host, None);
-            let message = &reclaimed.warning.message;
+            let message = &reclaimed.message;
             let dropped = matches!(linked, Linked::Free);
-            assert_eq!(base.exists(), !dropped, "{linked:?}: {message}");
+            assert_eq!(emptied(&base), dropped, "{linked:?}: {message}");
             assert_eq!(
                 message.contains(&format!(
                     "; removed the output bases of free slot(s) {slot};"
@@ -346,7 +363,8 @@ mod linked {
         let base = output_base(&fixture.cache.join("elsewhere"), "ob", &other);
         link_out(&path, &base);
         let reclaimed = reclaim_low(&pool, &host, None);
-        assert!(base.exists(), "{}", reclaimed.warning.message);
-        assert!(!reclaimed.removed, "{}", reclaimed.warning.message);
+        let message = &reclaimed.message;
+        assert!(!emptied(&base), "{message}");
+        assert!(message.contains("; nothing to reclaim;"), "{message}");
     }
 }

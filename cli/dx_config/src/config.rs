@@ -1,6 +1,9 @@
 use std::collections::BTreeMap;
+use std::fmt;
 use std::path::Path;
+use std::sync::{Mutex, MutexGuard, PoisonError};
 
+use dx_error::{DxError, Location, line_at};
 use schemars::JsonSchema;
 use serde::Deserialize;
 
@@ -122,8 +125,6 @@ pub enum CommitsPolicy {
 #[serde(deny_unknown_fields)]
 pub struct FamilyConfig {
     #[serde(default)]
-    pub audit: Option<Vec<String>>,
-    #[serde(default)]
     pub disabled: bool,
     #[serde(default)]
     pub format: Option<Vec<String>>,
@@ -140,18 +141,64 @@ pub struct Scope {
     pub exclude: Vec<String>,
 }
 
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub struct At(Option<(usize, usize)>);
+
+impl At {
+    fn of(text: &str, error: &toml::de::Error) -> Self {
+        let Some(span) = error.span() else {
+            return Self::default();
+        };
+        let before = text.get(..span.start).unwrap_or(text);
+        let line = line_at(text, span.start);
+        let column = before
+            .rsplit('\n')
+            .next()
+            .map_or(0, |last| last.chars().count())
+            + 1;
+        Self(Some((line, column)))
+    }
+}
+
+impl fmt::Display for At {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(FILE)?;
+        match self.0 {
+            Some((line, column)) => write!(f, ":{line}:{column}"),
+            None => Ok(()),
+        }
+    }
+}
+
 #[derive(Clone, Debug, Eq, PartialEq, thiserror::Error)]
 pub enum LoadProblem {
     #[error("dx.toml: {0}")]
     Convention(#[from] ConventionProblem),
     #[error("{at}: {message}")]
-    Invalid { at: String, message: String },
+    Invalid { at: At, message: String },
     #[error("{at}: invalid TOML: {message}")]
-    InvalidToml { at: String, message: String },
+    InvalidToml { at: At, message: String },
     #[error("dx.toml: `paths` is not supported yet")]
     PathsNotSupported,
     #[error("cannot read {path}: {message}")]
     Read { message: String, path: String },
+}
+
+impl LoadProblem {
+    #[must_use]
+    pub fn location(&self) -> Location {
+        let line = match *self {
+            Self::Invalid { at, .. } | Self::InvalidToml { at, .. } => at.0.map(|(line, _)| line),
+            Self::Convention(_) | Self::PathsNotSupported | Self::Read { .. } => None,
+        };
+        Location::new(FILE).with_line(line)
+    }
+}
+
+impl From<LoadProblem> for DxError {
+    fn from(problem: LoadProblem) -> Self {
+        Self::failure(problem.to_string()).with_location(Some(problem.location()))
+    }
 }
 
 pub fn load(workspace: &Path) -> Result<Option<DxConfig>, LoadProblem> {
@@ -174,27 +221,30 @@ pub fn load(workspace: &Path) -> Result<Option<DxConfig>, LoadProblem> {
     parse(&text).map(Some)
 }
 
-const FILE: &str = "dx.toml";
+pub(crate) const FILE: &str = "dx.toml";
 
-fn location(text: &str, error: &toml::de::Error) -> String {
-    let Some(span) = error.span() else {
-        return FILE.to_owned();
-    };
-    let before = text.get(..span.start).unwrap_or(text);
-    let line = before.matches('\n').count() + 1;
-    let column = before
-        .rsplit('\n')
-        .next()
-        .map_or(0, |last| last.chars().count())
-        + 1;
-    format!("{FILE}:{line}:{column}")
+static LAST_PARSED: Mutex<Option<(String, DxConfig)>> = Mutex::new(None);
+
+fn last_parsed() -> MutexGuard<'static, Option<(String, DxConfig)>> {
+    LAST_PARSED.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
 pub fn parse(text: &str) -> Result<DxConfig, LoadProblem> {
+    if let Some((last, config)) = last_parsed().as_ref()
+        && last == text
+    {
+        return Ok(config.clone());
+    }
+    let config = parse_text(text)?;
+    *last_parsed() = Some((text.to_owned(), config.clone()));
+    Ok(config)
+}
+
+fn parse_text(text: &str) -> Result<DxConfig, LoadProblem> {
     let table: toml::Table =
         text.parse()
             .map_err(|error: toml::de::Error| LoadProblem::InvalidToml {
-                at: location(text, &error),
+                at: At::of(text, &error),
                 message: error.message().to_owned(),
             })?;
     if table.contains_key("paths") {
@@ -202,7 +252,7 @@ pub fn parse(text: &str) -> Result<DxConfig, LoadProblem> {
     }
     let config: DxConfig =
         toml::from_str(text).map_err(|error: toml::de::Error| LoadProblem::Invalid {
-            at: location(text, &error),
+            at: At::of(text, &error),
             message: error.message().to_owned(),
         })?;
     for (key, percent) in [
@@ -211,14 +261,14 @@ pub fn parse(text: &str) -> Result<DxConfig, LoadProblem> {
     ] {
         if let Some(over) = percent.filter(|value| *value > 100) {
             return Err(LoadProblem::Invalid {
-                at: FILE.to_owned(),
+                at: At::default(),
                 message: format!("[coverage] {key} = {over} is not a whole percent from 0 to 100"),
             });
         }
     }
     if let Some(message) = cache_problem(&config.cache) {
         return Err(LoadProblem::Invalid {
-            at: FILE.to_owned(),
+            at: At::default(),
             message,
         });
     }

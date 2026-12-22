@@ -119,7 +119,7 @@ mod tests {
         dx_lock_testing::dir_with(&[("Gemfile", gemfile)])
     }
 
-    fn lock(dir: &Path, index: &Index, check: bool) -> Result<Outcome, Error> {
+    fn lock(dir: &Path, index: &dyn Download, check: bool) -> Result<Outcome, Error> {
         let hub = dx_families::hub("ruby").expect("ruby is registered");
         let spec = Spec::from(hub);
         run(
@@ -259,18 +259,179 @@ mod tests {
              rspec-support (3.13.8) sha256=53232a620ba8981650fadafc57fb110023390ba94e368c351224c065a086715c\n\n\
              BUNDLED WITH\n   2.6.9\n"
         );
-        assert!(written.ends_with("\nBUNDLED WITH\n   2.6.9\n"), "{written}");
     }
 
     #[test]
-    fn a_git_gem_fails() {
-        let dir =
-            set("source \"https://rubygems.org\"\ngem \"x\", git: \"https://example.com/x\"\n");
-        let error = lock(dir.path(), &Index::new(), false).expect_err("refused");
+    fn a_gemfile_that_cannot_be_locked_names_the_line() {
+        for (gemfile, want) in [
+            (
+                "source \"https://rubygems.org\"\ngem \"x\", git: \"https://example.com/x\"\n",
+                "line 2: gem x uses git:, which is not supported; only rubygems.org gems can be locked",
+            ),
+            (
+                "source \"https://gems.example.com\"\n",
+                "line 1: source https://gems.example.com is not https://rubygems.org",
+            ),
+            (
+                "source ENV[\"GEMS\"]\n",
+                "line 1: source is not a quoted URL",
+            ),
+            ("\ngem name\n", "line 2: gem has no quoted name"),
+            (
+                "gem \"x\", latest\n",
+                "line 1: gem x has the argument \"latest\"",
+            ),
+            (
+                "gem \"x\", \"~> one!\"\n",
+                "line 1: \"~> one!\" is not a gem requirement",
+            ),
+            (
+                "gemspec\n",
+                "line 1: gemspec is not supported; only source, ruby, group and gem lines can be locked",
+            ),
+            ("group :test\n", "line 1: group without do"),
+            ("end\n", "line 1: end without a group"),
+            ("group :test do\n", "a group has no end"),
+        ] {
+            let error = lock(set(gemfile).path(), &Index::new(), false).expect_err(want);
+            assert_eq!(error.to_string(), format!("Gemfile: {want}"));
+        }
+    }
+
+    #[test]
+    fn a_requirement_picks_the_newest_gem_it_allows() {
+        struct Versions(&'static [&'static str]);
+        impl Download for Versions {
+            fn bytes(&self, url: &str) -> Result<Vec<u8>, Error> {
+                let packed = gem("lib", &["lib/lib.rb"]);
+                if url != "https://rubygems.org/info/lib" {
+                    return Ok(packed);
+                }
+                let sha256 = dx_digest::sha256_hex(&packed);
+                let lines: Vec<String> = self
+                    .0
+                    .iter()
+                    .map(|version| format!("{version} |checksum:{sha256}\n"))
+                    .collect();
+                Ok(format!("---\n{}", lines.concat()).into_bytes())
+            }
+        }
+        let index = Versions(&[
+            "1.9",
+            "1.10",
+            "2.4.1",
+            "2.4.9",
+            "2.5.0",
+            "2.9",
+            "3.0.0.rc9",
+            "3.0.0.rc10",
+            "3.0.0",
+            "3.9",
+            "4.0",
+            "4.1.0.rc1",
+        ]);
+        for (requirement, version, clauses) in [
+            ("\"~> 1.9\"", "1.10", " (~> 1.9)"),
+            ("\"~> 2.4.1\"", "2.4.9", " (~> 2.4.1)"),
+            ("\"~> 2.3\"", "2.9", " (~> 2.3)"),
+            ("\"~> 3\"", "3.9", " (~> 3)"),
+            ("\"= 3.0\"", "3.0.0", " (= 3.0)"),
+            (
+                "\"< 3.0.0\", \">= 3.0.0.rc1\"",
+                "3.0.0.rc10",
+                " (>= 3.0.0.rc1, < 3.0.0)",
+            ),
+            (
+                "\"<= 3.0.0\", \">= 3.0.0.rc1\"",
+                "3.0.0",
+                " (>= 3.0.0.rc1, <= 3.0.0)",
+            ),
+            ("\">= 0\"", "4.0", ""),
+        ] {
+            let dir = set(&format!("gem \"lib\", {requirement}\n"));
+            assert_eq!(
+                lock(dir.path(), &index, false),
+                Ok(Outcome::Written),
+                "{requirement}"
+            );
+            let text = fs::read_to_string(dir.path().join("ruby.lock.json")).expect("lock");
+            let packages = Lock::from_json(&text).expect("lock parses").packages;
+            let found: Vec<&str> = packages
+                .iter()
+                .map(|package| package.version.as_str())
+                .collect();
+            assert_eq!(found, [version], "{requirement}");
+            let state = fs::read_to_string(dir.path().join("Gemfile.lock")).expect("state");
+            assert!(
+                state.contains(&format!("DEPENDENCIES\n  lib{clauses}\n\n")),
+                "{requirement}: {state}"
+            );
+        }
+    }
+
+    #[test]
+    fn only_gems_that_no_other_group_reaches_are_dev() {
+        let core = "gem \"rspec-core\"";
+        let support = "gem \"rspec-support\"";
+        for (gemfile, want) in [
+            (format!("{core}, group: :test\n"), [true, true]),
+            (
+                format!("{core}, groups: [:development, :test]\n"),
+                [true, true],
+            ),
+            (
+                format!("{core}, groups: [:test, :production]\n"),
+                [false, false],
+            ),
+            (
+                format!("group :test do\n  {core}\nend\n{support}\n"),
+                [true, false],
+            ),
+            (format!("{core}, require: false\n"), [false, false]),
+        ] {
+            let dir = set(&gemfile);
+            assert_eq!(
+                lock(dir.path(), &Index::new(), false),
+                Ok(Outcome::Written),
+                "{gemfile}"
+            );
+            let text = fs::read_to_string(dir.path().join("ruby.lock.json")).expect("lock");
+            let packages = Lock::from_json(&text).expect("lock parses").packages;
+            let dev: Vec<(&str, bool)> = packages
+                .iter()
+                .map(|package| (package.name.as_str(), package.dev))
+                .collect();
+            assert_eq!(
+                dev,
+                [("rspec-core", want[0]), ("rspec-support", want[1])],
+                "{gemfile}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_gem_that_differs_from_the_index_is_refused() {
+        struct Swapped(Index);
+        impl Download for Swapped {
+            fn bytes(&self, url: &str) -> Result<Vec<u8>, Error> {
+                if url == "https://rubygems.org/gems/modern-1.0.0.gem" {
+                    return Ok(gem("lib", &["lib/other.rb"]));
+                }
+                self.0.bytes(url)
+            }
+        }
+        let index = Index::new();
+        let stated = index.sha("modern-1.0.0");
+        let found = dx_digest::sha256_hex(&gem("lib", &["lib/other.rb"]));
+        let dir = set("gem \"modern\"\n");
+        let error = lock(dir.path(), &Swapped(index), false).expect_err("refused");
         assert_eq!(
             error.to_string(),
-            "Gemfile: line 2: gem x uses git:, which is not supported; only rubygems.org gems can be locked"
+            format!(
+                "gem modern 1.0.0: https://rubygems.org/gems/modern-1.0.0.gem has the sha256 {found}, the index states {stated}"
+            )
         );
+        assert!(!dir.path().join("Gemfile.lock").exists());
     }
 
     #[test]

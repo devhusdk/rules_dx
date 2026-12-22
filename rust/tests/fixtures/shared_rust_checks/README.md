@@ -19,9 +19,5 @@ bazel test @shared_consumer//... \
   //rust/tests/fixtures/shared_rust_checks:consumer_native_test
 ```
 
-`//tools/testing/hermetic:rust_wasi` builds the core from a fresh module
-whose rules_rs `toolchains.toolchain` adds the flag
-`--cfg=consumer_toolchain`.
-
 The `Pending` items: a recorded emulator run in CI, multi-ABI install, and
 iOS signing and export, which need a consumer provisioning profile.

@@ -305,6 +305,40 @@ def _is_under(path: pathlib.Path, root: pathlib.Path) -> bool:
     return any(lexical.is_relative_to(pathlib.PurePath(r)) for r in roots)
 
 
+def _remove_tree(path: pathlib.Path) -> None:
+    """Remove a directory tree that may be absent."""
+    if path.exists():
+        shutil.rmtree(path)
+
+
+def _stage_sources(args: argparse.Namespace) -> None:
+    """Stage the listed sources under the root and write their manifest."""
+    rows = [line.split("\t") for line in _lines(args.sources)]
+    target = StageTarget(
+        args.workspace, args.package, args.root, args.label, args.library
+    )
+    lines = stage(rows, _lines(args.imports), target)
+    pathlib.Path(args.manifest).write_text("".join(lines), encoding="utf-8")
+
+
+def _write_dump(args: argparse.Namespace) -> int:
+    """Write the dump of the package under the root and return the exit code."""
+    try:
+        text = dump(args.root, args.package, args.docstyle)
+    except (
+        RuntimeError,
+        OSError,
+        ValueError,
+        TypeError,
+        LookupError,
+        ImportError,
+    ) as error:
+        sys.stderr.write(f"griffe_dump: {error}\n")
+        return 1
+    pathlib.Path(args.out).write_text(text, encoding="utf-8")
+    return 0
+
+
 def main(argv: Sequence[str]) -> int:
     """Run the dump and return the exit code.
 
@@ -320,34 +354,18 @@ def main(argv: Sequence[str]) -> int:
 
     """
     args = _parse(argv)
-    if args.sources:
-        rows = [line.split("\t") for line in _lines(args.sources)]
-        target = StageTarget(
-            args.workspace, args.package, args.root, args.label, args.library
-        )
-        try:
-            lines = stage(rows, _lines(args.imports), target)
-        except StageError as error:
-            sys.stderr.write(f"{error}\n")
-            return 1
-        pathlib.Path(args.manifest).write_text("".join(lines), encoding="utf-8")
+    if not args.sources:
+        return _write_dump(args)
+    root = pathlib.Path(args.root)
+    _remove_tree(root)
     try:
-        text = dump(args.root, args.package, args.docstyle)
-    except (
-        RuntimeError,
-        OSError,
-        ValueError,
-        TypeError,
-        LookupError,
-        ImportError,
-    ) as error:
-        sys.stderr.write(f"griffe_dump: {error}\n")
+        _stage_sources(args)
+        return _write_dump(args)
+    except StageError as error:
+        sys.stderr.write(f"{error}\n")
         return 1
-    pathlib.Path(args.out).write_text(text, encoding="utf-8")
-    if args.sources:
-        shutil.rmtree(args.root)
-        pathlib.Path(args.root).mkdir()
-    return 0
+    finally:
+        _remove_tree(root)
 
 
 if __name__ == "__main__":

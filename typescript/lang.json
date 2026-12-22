@@ -42,17 +42,6 @@
   "pins": [
     "pins.json"
   ],
-  "entry_points": [
-    "typescript_library",
-    "typescript_proto_library",
-    "typescript_binary",
-    "typescript_test",
-    "typescript_bench",
-    "typescript_fuzz_test",
-    "typescript_playwright_test",
-    "typescript_config",
-    "typescript_doc_shard"
-  ],
   "quality": {
     "bzl": "javascript/private/quality:js.bzl",
     "classes": [
@@ -60,7 +49,6 @@
       "typescript"
     ],
     "defaults": {
-      "audit": [],
       "format": [
         "biome"
       ],
@@ -80,15 +68,6 @@
     ]
   },
   "docs": {
-    "bzl": "tools/docs/typescript:aspect.bzl",
-    "file_extensions": [
-      ".cts",
-      ".mts",
-      ".ts",
-      ".tsx"
-    ],
-    "aspects": [
-      "real_typescript_docs_aspect"
-    ]
+    "bzl": "tools/docs/typescript:aspect.bzl"
   }
 }

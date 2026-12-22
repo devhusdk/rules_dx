@@ -58,7 +58,10 @@ None of them needs a config file.
 
 | `detekt` | `kotlinc` |
 | --- | --- |
-| Every rule except `AbsentOrWrongFileLicense`; findings fail the check | Compiler warnings plus `-Wextra`, `-Xreport-all-warnings` and `-Werror` |
+| Every rule except `AbsentOrWrongFileLicense`; findings fail the check | Compiler warnings plus `-Wextra`, `-Xreport-all-warnings`, `-Werror` and, unless the target sets its own `kotlinc_opts`, `-Xjsr305=strict` |
+
+detekt runs without a classpath, so it skips the rules that need type
+information.
 
 ## Bench and fuzz
 

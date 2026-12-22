@@ -5,7 +5,7 @@ stage avro_tools classes=avro sources=matrix/avro/undefined.avsc
 completed_rounds 1
 convergence STABLE
 initial 1
-initial ERROR avro_tools error matrix/avro/undefined.avsc 0 0 fixable=false "Undefined schema: fixtures.Nope"
+initial ERROR avro_tools error matrix/avro/undefined.avsc - - fixable=false "Undefined schema: fixtures.Nope"
 terminal 1
-terminal ERROR avro_tools error matrix/avro/undefined.avsc 0 0 fixable=false "Undefined schema: fixtures.Nope"
+terminal ERROR avro_tools error matrix/avro/undefined.avsc - - fixable=false "Undefined schema: fixtures.Nope"
 replacements 0

@@ -45,11 +45,11 @@ A bare `dx worktree` runs `list`. Slots live in `<cache>/dx/worktrees/<repo>/<n>
 | Flag | What it does |
 | --- | --- |
 | `--create <ref>` | Start a new branch from `<ref>`. `add` only. |
-| `--force` | `add`: take a slot held by another holder. `release`: discard unpushed work or free another holder's slot. |
+| `--force` | `add`: take a slot held by another holder. `release`: give up unpushed work or free another holder's slot. |
 | `--path-only` | Print only the path on stdout. `add` only. |
 | `--disk` | Measure disk use per slot and mark surplus slots `prunable`. `list` only, slow. |
 | `--apply` | Delete what `prune` lists. `prune` only. |
-| `--bases` | List every free slot's output base, or delete them with `--apply`. `prune` only. |
+| `--bases` | List every free slot's output base that Bazel placed, or delete them with `--apply`. `prune` only. |
 | `--download-age=<days>` | List repository cache downloads unused for this many days. Default 30, max 36500. `prune` only. |
 | `-o, --output text\|json` | Choose the output format. |
 | `--workspace <dir>` | Use this workspace directory. |
@@ -82,17 +82,19 @@ If `git fetch origin` fails, it uses local refs and warns.
 It picks the slot in this order:
 
 1. Your own slot for `<branch>`. It is returned as is, apart from the
-   [slot settings](#files-copied-into-a-slot).
+   [slot settings](#files-copied-into-a-slot). While another `add` still sets that slot up, it exits
+   `1` with `slot_busy`; run it again.
 2. A free slot with no [work to keep](#work-dx-keeps). Here, unpushed commits on a local branch do
    not count, because the branch keeps them.
 3. A `reclaimable` slot: its holder is gone, it has no work to keep and nothing runs in it.
 4. A new slot, while the pool holds fewer than `DX_WORKTREE_MAX_SLOTS` slots (default
-   `24`, `0` for no limit). At the limit it exits `1` with `pool_full`: release a slot or
-   raise the limit.
+   `24`, `0` for no limit). At the limit it exits `1` with `pool_full`: release a slot, delete the
+   slots that `prune` lists, or raise the limit.
 
 It refuses a branch that is checked out outside the pool. It also refuses a branch in a slot another
 holder has, unless that slot is `reclaimable`. To take that slot over with its files as they are,
-pass `--force` or use [bypass mode](#bypass-mode).
+pass `--force` or use [bypass mode](#bypass-mode). When the directory with the branch is missing, `add` always
+refuses: move the directory back, or give up what git still has of it with `dx worktree release --force <path>`.
 
 After it switches the slot, `add` deletes free slots, oldest first, while the pool
 is over the limit. It skips a slot with work to keep or with a process, `dx` command or Bazel server in it.
@@ -102,7 +104,10 @@ is over the limit. It skips a slot with work to keep or with a process, `dx` com
 Frees the slot at `<path>`, the slot with that number, or the slot you are in. It stops the
 slot's Bazel server and detaches the checkout. The branch stays.
 
-- It refuses a slot with [work to keep](#work-dx-keeps). Pass `--force` to discard the work.
+- It refuses a slot with [work to keep](#work-dx-keeps). Pass `--force` to give the work up. The files then
+  stay, and `add` passes over the slot, until `dx worktree prune --apply` deletes it. This covers only the work
+  that is there now: when you commit or change something in the slot afterwards, `prune` keeps all of it until
+  you run `release --force` again.
 - It refuses another holder's slot, unless the slot is `reclaimable`, you pass `--force` or you
   are in [bypass mode](#bypass-mode).
 - It exits `1` with `slot_busy` while a `dx` command runs in the slot.
@@ -126,13 +131,19 @@ The columns are slot, branch, holder, state, server, disk use and path.
 | State | Meaning |
 | --- | --- |
 | `held` | A holder leases it. |
-| `free` | `add` can reuse it. |
+| `free` | `add` can reuse it. With a reason after it, such as `free (dirty)`, it holds work that `release --force` gave up, and `add` passes over it. |
 | `reclaimable` | Its holder is gone, so others can take or release it. |
 | `external` | A worktree outside the pool. |
 
+The reason `record unreadable` means that dx cannot read the file with the slot's [lease](#leases).
+
+The reason `missing` means that the slot's directory is not there. `list` only reads, so it never forgets such a
+slot. `add`, `release` and `prune --apply` forget it when git holds no [work](#work-dx-keeps) of it. A slot
+removed with `git worktree remove` is not listed.
+
 ` busy` follows the state while a `dx` command runs in the slot. ` prunable` follows it
-when the slot is free and idle for 30 days. `--disk` also marks the slots over the limit, fills the disk
-column and adds the size of the shared disk cache to the last line.
+when the slot is free and idle for 30 days, or when `release --force` gave up its work and nothing changed since. `--disk`
+also marks the slots over the limit, fills the disk column and adds the size of the shared disk cache to the last line.
 
 ### `path <branch>`
 
@@ -145,7 +156,7 @@ Lists what can be deleted, and exits `1` when it found something. `--apply` dele
 
 | Listed | When |
 | --- | --- |
-| Free slots | Idle for 30 days, over the slot limit, or left by a failed delete. |
+| Free slots | Idle for 30 days, over the slot limit, left by a failed delete, or with work that `release --force` gave up and that did not change since. |
 | Held slots, to release | Unused for 8 hours after the holder exited, or for 24 hours while it still runs. The checkout stays and its output base is deleted. |
 | External worktrees | Merged, not locked, not on a local branch, no Bazel server, and not changed in the last 24 hours. |
 | Output bases | Their checkout is gone, and they were last used 24 or more hours ago. `--bases` adds the output base of every free slot. |
@@ -153,23 +164,48 @@ Lists what can be deleted, and exits `1` when it found something. `--apply` dele
 | Stale config directories, such as `bazel-out/k8-fastbuild-ST-<hash>` | Nothing in them changed for 3 days, no link in the slot points to them, and the slot's Bazel server is not running. |
 | Repository cache downloads | Unused for 30 days, or for `--download-age` days. |
 | Bazel versions that Bazelisk downloaded | No checkout names them, and they are more than 24 hours old. |
+| Bazel installs in `install/` of an output user root | No Bazel server or other process uses them, and for an hour neither did a build in an output base dx knows. Linux only. |
 | dx source builds in `<cache>/dx/source` | Their main checkout is gone, and nothing used them in the last 24 hours. `--bases` adds the output bases of the others. |
 
-Bazel and Bazelisk download or rebuild a deleted item when a build needs it.
+Bazel and Bazelisk download or rebuild a deleted item when a build needs it. Deleting a dx source build leaves its
+directory with an empty `lock` file, so a build that starts meanwhile waits and then starts from nothing.
 
-`prune` never deletes a checkout with [work to keep](#work-dx-keeps) or one that a process works in. It checks
+`prune` never deletes a checkout that a process works in, or one with [work to keep](#work-dx-keeps) unless
+`release --force` gave exactly that work up. The line of such a slot says
+``with work that `release --force` gave up (<reason>)``, and its JSON event has a `reason`. `prune` checks
 each item again right before it deletes it. A kept item prints its reason:
-`in use`, `dirty`, `unpushed`, `ignored files`, `operation in progress` or `no checkout` for a slot,
-`server`, `recent` or `busy` for a config directory, and `pinned` for a Bazel version. A kept external worktree prints
-`kept external worktree <branch> (<reason>): <path>`.
+`in use`, `dirty`, `unpushed`, `ignored files`, `operation in progress`, `no checkout` or `missing` for a slot,
+`server`, `recent` or `busy` for a config directory, `pinned` or `busy` for a Bazel version, `busy` for a dx source
+build that is used again, and `unreadable` for one whose `checkout` file it cannot read. A kept external worktree prints
+`kept external worktree <branch> (<reason>): <path>`. An unused Bazel install that a process dx cannot see may
+use prints `kept install base (hidden processes): <path>`. On macOS and Windows that is every unused install: a
+container runs there in a virtual machine, where dx cannot see its Bazel server. With the `.dx/bazelrc` preset of
+`dx init`, Bazel itself deletes installs unused for 7 days.
+
+dx looks for Bazel installs only in Bazel's default output user root, in one that a `.bazelrc` names with
+`--output_user_root`, and in one that a running server uses. It deletes only what Bazel or dx named: 32 hex
+digits, or the name of a [halfway deleted install](#low-disk).
+
+dx empties an output base only when Bazel chose its directory, or when it is inside its own workspace or in the
+same slot as its workspace. It keeps the others and prints one of these reasons. For the output base of a free
+slot, it does so only with `--bases`.
+
+| Reason | The output base |
+| --- | --- |
+| `server` | has a Bazel server. |
+| `link` | is a link to another directory. |
+| `custom path` | is in a directory that `--output_base` names. Bazel does not record whether that was a link. |
+| `hidden processes` | may have a Bazel server that dx cannot see. |
+
+Delete such a directory yourself when nothing uses it.
 
 - A held slot counts as unused only when no `dx` command ran in it, its Bazel server was idle, no
   process works in it or has a file in it open, the tree is clean and every commit is on a remote.
 - `prune` releases no held slot when it cannot read one of your processes. That is always so on
   Windows, and on Linux while a command you started with `sudo` runs.
 - `prune` lists no Bazel version while a checkout names one it cannot resolve, such as
-  `last_green` or `latest-1`. It reads `.bazelversion`, `USE_BAZEL_VERSION` in `.bazeliskrc` and
-  the `USE_BAZEL_VERSION` variable.
+  `last_green` or `latest-1`, or has a version file it cannot read. It reads `.bazelversion`,
+  `USE_BAZEL_VERSION` in `.bazeliskrc` and the `USE_BAZEL_VERSION` variable.
 - `prune` looks for downloads in Bazel's own repository cache and in each `--repository_cache` that the
   `.bazelrc` of a workspace names. It looks for output bases in Bazel's output root and in each
   `--output_base` it has seen a server use.
@@ -177,19 +213,34 @@ each item again right before it deletes it. A kept item prints its reason:
 ## Work dx keeps
 
 `add`, `release` and `prune` keep a checkout when one of these is true. Only
-`release --force` discards the work. `release` exits `1` with the code in the table.
+`release --force` gives the work up. `release` exits `1` with the code in the table.
 
 | Code | The checkout |
 | --- | --- |
-| `dirty_slot` | has uncommitted changes. |
-| `unpushed_commits` | has a commit on no remote, also with a detached `HEAD`. |
-| `ignored_files` | has ignored files that dx cannot restore. |
+| `dirty_slot` | has uncommitted changes, here or in a submodule, or a file marked `--assume-unchanged` or `--skip-worktree`, whose changes git hides. `git ls-files -v` marks such a file with a small letter or `S`. |
+| `unpushed_commits` | has a commit on no remote, also with a detached `HEAD`, or a submodule with a stash or a commit on no remote branch. |
+| `ignored_files` | has ignored files that dx cannot restore, here or in a submodule, or files in a submodule directory that is not checked out. |
 | `operation_in_progress` | is in a rebase, merge, cherry-pick, revert or bisect. |
-| `not_a_checkout` | has no `.git`. |
+| `not_a_checkout` | has no `.git`. Or its directory is missing, and git still holds staged changes, an operation in progress, a commit on no branch, tag or remote, or work in a submodule. |
 
-These ignored files do not count: `bazel-*` links, files `.worktreeinclude` copied that you did not change, and
-`.dx/local/`, except your data in `advisory/`, `bench/`, `fuzz/`, `launcher/`, `timings/` and
-`remote_cache.bazelrc`.
+A submodule commit that only a tag holds counts as unpushed, because git does not record which tags the
+remote has. So a submodule whose remote has a tag outside its branches always keeps the slot. A commit
+that no branch holds counts as pushed only when the last `git fetch` in the submodule got it from `origin`.
+
+With `ignored_files`, `release` names the files that block it.
+
+These ignored files do not count:
+
+- `bazel-*` links.
+- Files that `add` copied into the slot and you did not change. `add` records the digest of each one. In a slot
+  without that record, a copy must match the file in the main checkout.
+- `.cache/dx/`, except your data in `advisory/`, `bench/`, `fuzz/`, `launcher/`, `timings/` and
+  `remote_cache.bazelrc`.
+- In `.dx/local/`, where an older dx kept its state: `dx_build`, `quality_set`, an empty `sync.lock` and the stat
+  caches, while each still has the form dx gives it. Other files there count, also those an older dx wrote, such as
+  `generate_clean` and `results.json`: nothing in them shows whether you changed them.
+
+A copy counts again when its original in the main checkout is gone.
 
 ## When a slot is in use
 
@@ -201,7 +252,18 @@ do not count, and for `add` the shells that started it do not either.
 - When dx cannot read the process list, it treats the holder as alive.
 - When `/proc` is mounted with `hidepid`, dx does not see the hidden processes and cannot warn you.
 - From inside a container or sandbox, dx cannot see the host's processes, so it releases and
-  deletes nothing.
+  deletes no slot of another holder.
+- From inside a container or sandbox, dx keeps every output base whose Bazel server still runs or was
+  killed. To delete the base of a killed server, run `dx worktree prune --apply` on the host.
+- From inside a container or sandbox, a workspace that is not mounted there counts as gone. A cleanup
+  there empties its output base when no Bazel server runs on it and it was unused for a day.
+- From inside a container or sandbox, dx deletes no Bazel install.
+- On macOS and Windows, dx cannot see a Bazel server in a container. On Windows it keeps every output base whose
+  server it cannot see and that did not shut down cleanly, also after a reboot. On macOS it does so for the output
+  bases of removed checkouts, and for each output base that a server in a Linux container used last.
+- On Linux, dx cannot see a Bazel server in a virtual machine, such as that of Docker Desktop. Don't share
+  Bazel's output root with one.
+- A WSL 2 distribution counts as a container: Docker containers that run outside it can mount its files.
 
 ## Files copied into a slot
 
@@ -218,6 +280,9 @@ The remote cache from `dx.toml` is not among them; only `dx` commands use it.
 - `startup` lines that set `--output_base` are not copied.
 - `add` fails when the file is larger than 1 MiB, or has the begin line without the end line.
 
+When `add` cannot copy or write these files, it takes the slot off the branch again. It deletes the branch only when
+this `add` created it and it has no new commits.
+
 ## Leases
 
 A slot belongs to one holder: the agent session, the agent and a process. Two
@@ -228,6 +293,11 @@ released, exits `1` and asks for `dx worktree add <branch>`. A gone
 holder keeps its slot for 30 minutes after its last activity. A slot from
 `hook create` goes to the first agent of the same session that runs
 `dx worktree add` or `release` in it. `dx status` in a slot shows the lease.
+
+dx keeps each lease in a file, `<n>.json`. When it cannot read one, for example because the file is cut off,
+the slot counts as in use: `add` and `prune` leave it alone, and they and `list` print a `record_unreadable`
+warning with the path of the file. `release` exits `1` with that code. Repair the file, or save what you need
+from the slot and run `dx worktree release --force <path>`.
 
 While a `dx` command runs in a slot, no `add`, `release` or `hook create`
 resets or frees it. While `add` switches a slot, other `dx` commands wait, then
@@ -247,7 +317,8 @@ Text prints these lines:
 
 `--output=json` streams `command_started`, one `slot` event per slot and
 `command_finished`. `add` and `list` add a `summary` event after the slots. Warnings are `notice`
-events, such as `fetch_failed` when `git fetch` failed and `bazel_unused` for the daily cleanup.
+events, such as `fetch_failed` when `git fetch` failed, `record_unreadable` for a [lease](#leases) that dx cannot
+read and `bazel_unused` for the daily cleanup.
 
 `slot` fields:
 
@@ -279,8 +350,9 @@ events, such as `fetch_failed` when `git fetch` failed and `bazel_unused` for th
 | Code | Meaning |
 | --- | --- |
 | `0` | Success. |
-| `1` | Operational failure: branch checked out elsewhere, a checkout `release` keeps, `slot_busy`, `busy`, `pool_busy`, `pool_full`, `lease_changed`, `no_home`, `disk_full`, `path` finds no checkout, `prune` found work without `--apply`, or a `hook` failure. |
+| `1` | Operational failure: branch checked out elsewhere, a checkout `release` keeps, `slot_busy`, `busy`, `pool_busy`, `pool_full`, `lease_changed`, `record_unreadable`, `no_home`, `disk_full`, `path` finds no checkout, `prune` found work without `--apply`, or a `hook` failure. |
 | `2` | Usage error: unknown subcommand or hook, wrong arguments, `invalid_branch`, `not_a_slot`, `not_a_repository`, `bare_repository`, `no_main_checkout`, a flag on the wrong subcommand, an unknown `--create` ref, `--create` of a branch that exists (`branch_exists`), `release` of another holder's slot without `--force`, or any other `dx` command in a slot leased to another session. |
+| `3` | dx could not create its temporary or profile directory. |
 | `77` | `hook bazel` refused the Bazel call. |
 | `128` plus signal | Ctrl-C, `SIGTERM` or `SIGHUP` stopped `add`, `release`, `list --disk`, `prune` or `hook create`. |
 
@@ -374,7 +446,7 @@ It also exports `DX_WORKTREE_HOLDER=<agent_id>` when the input has an `agent_id`
 - `release` frees another holder's slot (`slot_leased`).
 - Other `dx` commands run in a slot leased to another session.
 
-`release` still keeps uncommitted or unpushed work; pass `--force` to discard it.
+`release` still keeps uncommitted or unpushed work; pass `--force` to give it up.
 
 Hooks do the same when their input has `permission_mode` set to `bypassPermissions`: `guard`
 exits `0` for every command and prefixes a `dx` command with `export DX_AGENT_BYPASS=1`, and
@@ -428,16 +500,47 @@ The disk is low when less than 10 percent and less than 20 GiB is free, or less 
 
 - output bases of free slots;
 - output bases of removed checkouts, last used 24 or more hours ago;
+- output bases of leased slots that nothing used for 8 hours, the longest unused first, until the disk is
+  no longer low. The lease, the checkout and its files stay. The next build in the slot starts from
+  an empty output base;
 - output bases kept inside a slot and last used 30 or more days ago;
-- the config directories, downloads and Bazel versions `prune` lists.
+- the config directories, downloads, Bazel versions and Bazel installs `prune` lists.
 
 They print `dx worktree: low disk at <path>: <free> free; removed <what>; <free> free now`.
 When less than 1 GiB is still free, `add` exits `1` with `disk_full`. Run
 `dx worktree prune --apply --bases`.
 
+Each output base is emptied under Bazel's own lock on it, also by `release` and `prune`. A Bazel
+command that starts meanwhile waits and then builds from an empty output base. The directory and
+its `lock` file stay. dx never empties an output base that is a link or that `--output_base` puts outside
+its workspace and slot: the [reasons](#prune) `link` and `custom path`. On Linux and macOS, an output base that
+another process uses stays as it is. On Linux that includes a container that mounts it at another path, and
+the same holds for a Bazel install.
+
+dx renames a Bazel install to `<name>.<time>-<process ID>.moved` and checks again that nothing uses it. Then it
+changes the ending to `.deleted` and deletes it, so a cleanup that stops halfway leaves no broken install. The next
+cleanup checks and deletes what is left.
+
 At most once a day, whatever the free space, the same commands also delete Bazel installs and
-versions unused for 7 days, downloads unused for 30 days, and output bases unused for 7 days
-whose workspace is gone. They print what they removed.
+versions unused for 7 days, downloads unused for 30 days, output bases of free slots, and output
+bases unused for 7 days whose workspace is gone. They print what they removed. Only one such cleanup runs at a time.
+
+They delete a Bazel install already after a day without use when its output user root has a more
+recently used install of the same version. A build in any output base dx knows counts as use of the
+install it ran with.
+
+The daily cleanup counts the time since the last one as at most one day, so a clock that jumps ahead does not
+make everything look unused. When the clock is still wrong a day later, the next cleanup does count the jump.
+
+While dx cannot tell which Bazel version a checkout, `USE_BAZEL_VERSION` or another repository's pool needs, the
+daily cleanup keeps the versions and installs unused for 7 days and prints what it could not read or resolve. It
+also keeps and prints an install whose `build-label.txt` it cannot read. When such an install, or one
+without a label, was used in the last 7 days, it may belong to any Bazel version, so the daily cleanup keeps them all.
+
+When dx cannot read one of your processes, both cleanups do less: low disk deletes no output base
+of a leased slot, and the daily cleanup deletes no output base at all. That is always so on Windows and
+inside a container, and on Linux while a command you started with `sudo` runs. Both cleanups and
+`prune` then also keep every Bazel install.
 
 ## Remote cache
 

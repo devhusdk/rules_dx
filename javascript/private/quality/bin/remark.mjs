@@ -167,10 +167,12 @@ if (errors.length > 0) {
 }
 if (mode === "--check") {
   process.stdout.write(`${JSON.stringify(results.map(({ file, formatted }) => ({ file, formatted })))}\n`);
-  process.exit(errors.length > 0 ? 2 : results.every((result) => result.formatted) ? 0 : 1);
 }
 if (errors.length > 0) {
   process.exit(2);
+}
+if (mode === "--check") {
+  process.exit(results.every((result) => result.formatted) ? 0 : 1);
 }
 for (const result of results) {
   if (!result.formatted) {

@@ -40,9 +40,13 @@ How each package builds:
 - A package that does not build with dune needs
   `opam.annotation(package, build_file, strip_prefix)`.
 
-`@dx_ocaml_toolchains//:unix` and `:str` are the compiler's own `unix` and
-`str` libraries. Put them in the `deps` of your modules, or of packages you
-build by hand.
+The compiler comes with libraries you can put in the `deps` of your
+modules, or of packages you build by hand:
+
+- `@dx_ocaml_toolchains//:unix`: the `Unix` module.
+- `@dx_ocaml_toolchains//:str`: the `Str` module.
+- `@dx_ocaml_toolchains//:threads`: the `Thread` and `Event` modules. It
+  brings `unix` with it.
 
 ### Dune libraries
 
@@ -104,9 +108,12 @@ and every warning is an error.
 
 | Compiler warnings | `zanuda` |
 | --- | --- |
-| `+a` minus 4 (fragile match), 42 (disambiguated name) and 70 (missing interface) | Every lint except `top_file_license`, `on_offer_prologue`, `on_offer_epilogue`, `mutability_check` and `no_docs_parsetree` |
+| `+a` minus 4 (fragile match), 42 (disambiguated name) and 70 (missing interface) | Every lint except `top_file_license`, `on_offer_prologue` and `on_offer_epilogue` |
 
-A target that sets its own `-w` replaces the rules_dx warning set.
+A target whose `opts` list sets `-w`, `-warn-error` or `-alert` fails to load.
+To use your own warning flags, for example on third-party code, set
+`warnings_as_errors = False`. To turn off an option that the toolchain sets,
+add its `-no` form to `opts`, for example `-no-short-paths`.
 
 ## Coverage
 
@@ -116,7 +123,8 @@ bisect_ppx instrumenter on the hand-written `.ml` files of each
 
 A module that sets its own `ppx` is left alone. To cover such a module:
 
-1. Link `@rules_dx//ocaml:bisect_ppx_rewriter` into your ppxlib driver.
+1. Link `@rules_dx//ocaml:bisect_ppx_rewriter` into your ppxlib driver, the
+   `ocaml_binary` that `ppx` names.
 2. Set `coverage_ppx = True` on the module.
 
 Under coverage, the macro then adds only `-loc-filename <package>/<file>`
@@ -222,7 +230,7 @@ cc_library(
 ocaml_module(
     name = "binding",
     struct = "binding.ml",
-    cc_deps = {":stub": "static"},
+    cc_deps = [":stub"],
 )
 ```
 

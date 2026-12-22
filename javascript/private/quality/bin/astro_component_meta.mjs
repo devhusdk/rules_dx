@@ -37,17 +37,20 @@ async function main() {
 
   const files = [];
   const generated = new Map();
-  for (const entry of args.entries) {
+  const sources = args.entries.map((entry) => {
     const file = entryFile(entry);
-    const source = fs.readFileSync(file, "utf8");
-    const converted = await compiler.convertToTSX(source, { filename: file });
+    return { entry, file, source: fs.readFileSync(file, "utf8") };
+  });
+  const conversions = await Promise.all(sources.map(({ file, source }) => compiler.convertToTSX(source, { filename: file })));
+  const trees = await Promise.all(sources.map(({ source }) => compiler.parse(source, { position: true })));
+  for (const [index, { entry, file }] of sources.entries()) {
+    const converted = conversions[index];
     const problems = converted.diagnostics.filter((d) => d.severity === 1);
     if (problems.length > 0) {
       throw new Failure(2, problems.map((d) => `${entry}:${d.location?.line ?? 0}: ${clean(d.text)}`).join("\n"));
     }
     generated.set(`${file}.tsx`, { code: `${converted.code}\ndeclare const Fragment: any;\n`, trace: new TraceMap(converted.map) });
-    const tree = (await compiler.parse(source, { position: true })).ast;
-    files.push({ entry, file, tree });
+    files.push({ entry, file, tree: trees[index].ast });
   }
 
   const host = ts.createCompilerHost(options);
@@ -81,7 +84,7 @@ async function main() {
     if (!item) {
       throw new Failure(2, `${entry}: not part of the type-checked program`);
     }
-    checkTypes(ts, program, item, entry, (start = 0) => original(item, start));
+    checkTypes(ts, program, { source: item, entry, lineAt: (start = 0) => original(item, start) });
     const moduleSymbol = checker.getSymbolAtLocation(item);
     const exported = moduleSymbol && checker.getExportsOfModule(moduleSymbol).find((s) => s.name === "default");
     const propsParameter = exported && checker.getTypeOfSymbol(exported).getCallSignatures()[0]?.parameters[0];

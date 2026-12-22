@@ -1,0 +1,210 @@
+Upstream: held (hermeticbuild/hermetic-llvm)
+Why: A `dbg` build for the MSVC ABI links the debug CRT, so its runtimes build in `dbg` against the debug CRT too, though they build in the exec configuration, and it takes no prebuilt runtimes, which link the release CRTs. `dbg` builds for other targets keep sharing the optimized runtimes.
+
+diff --git a/runtimes/prebuilt.bzl b/runtimes/prebuilt.bzl
+--- a/runtimes/prebuilt.bzl
++++ b/runtimes/prebuilt.bzl
+@@ -40,6 +40,9 @@ def prebuilt_runtimes_settings(platforms = PREBUILT_RUNTIMES):
+             native.alias(
+                 name = "prebuilt_" + platform + "_target",
+                 actual = select({
++                    # The archives hold runtimes built for the release CRTs.
++                    "//toolchain/features/msvc:static_debug_crt_config": ":prebuilt_never",
++                    "//toolchain/features/msvc:debug_crt_config": ":prebuilt_never",
+                     "//toolchain/features/msvc:static_crt_config": ":prebuilt_" + platform + "_constraints" if static_crt else ":prebuilt_never",
+                     "//conditions:default": ":prebuilt_never" if static_crt else ":prebuilt_" + platform + "_constraints",
+                 }),
+diff --git a/tests/prebuilt_runtimes/prebuilt_runtimes_test.bzl b/tests/prebuilt_runtimes/prebuilt_runtimes_test.bzl
+--- a/tests/prebuilt_runtimes/prebuilt_runtimes_test.bzl
++++ b/tests/prebuilt_runtimes/prebuilt_runtimes_test.bzl
+@@ -99,6 +99,28 @@ _windows_static_crt_source_mode_test = analysistest.make(
+     },
+ )
+ 
++_dbg_test = analysistest.make(
++    _file_test_impl,
++    attrs = _file_test_attrs,
++    config_settings = _config(**{"//command_line_option:compilation_mode": "dbg"}),
++)
++
++_windows_debug_crt_test = analysistest.make(
++    _file_test_impl,
++    attrs = _file_test_attrs,
++    config_settings = {_PLATFORM: _WINDOWS_PLATFORM, "//command_line_option:compilation_mode": "dbg"},
++)
++
++_windows_static_debug_crt_test = analysistest.make(
++    _file_test_impl,
++    attrs = _file_test_attrs,
++    config_settings = {
++        _PLATFORM: _WINDOWS_PLATFORM,
++        "//command_line_option:compilation_mode": "dbg",
++        "//command_line_option:features": ["-dynamic_link_msvcrt", "static_link_msvcrt"],
++    },
++)
++
+ _windows_msvcstl_test = analysistest.make(
+     _file_test_impl,
+     attrs = _file_test_attrs,
+@@ -153,7 +175,9 @@ def prebuilt_runtimes_tests(name, with_index, with_empty_index, with_static_crt_
+         "no_libc_platform": (_no_libc_platform_test, with_index, "prebuilt.txt"),
+         "other_libc": (_other_libc_test, with_index, "source.txt"),
+         "empty_index": (_prebuilt_test, with_empty_index, "source.txt"),
++        "dbg": (_dbg_test, with_index, "prebuilt.txt"),
+         "windows": (_windows_test, with_index, "prebuilt.txt"),
++        "windows_debug_crt": (_windows_debug_crt_test, with_index, "source.txt"),
+         "windows_static_crt": (_windows_static_crt_test, with_index, "source.txt"),
+         "windows_msvcstl": (_windows_msvcstl_test, with_index, "source.txt"),
+         "windows_mingw": (_windows_mingw_test, with_index, "source.txt"),
+@@ -164,6 +188,7 @@ def prebuilt_runtimes_tests(name, with_index, with_empty_index, with_static_crt_
+     if with_static_crt_index:
+         tests["static_crt_index_static_crt"] = (_windows_static_crt_test, with_static_crt_index, "prebuilt.txt")
+         tests["static_crt_index_dynamic_crt"] = (_windows_test, with_static_crt_index, "source.txt")
++        tests["static_crt_index_static_debug_crt"] = (_windows_static_debug_crt_test, with_static_crt_index, "source.txt")
+         tests["static_crt_index_source_mode"] = (_windows_static_crt_source_mode_test, with_static_crt_index, "source.txt")
+     _exec_probe(
+         name = name + "_exec_probe",
+diff --git a/tests/runtime_consumers/BUILD.bazel b/tests/runtime_consumers/BUILD.bazel
+--- a/tests/runtime_consumers/BUILD.bazel
++++ b/tests/runtime_consumers/BUILD.bazel
+@@ -6,8 +6,11 @@ load(
+     "runtime_crt_probe",
+     "runtime_macos_minimum_os_probe",
+     "runtime_macos_minimum_os_test",
++    "runtime_mingw_debug_test",
+     "runtime_msvc_crt_test",
++    "runtime_msvc_debug_crt_test",
+     "runtime_other_os_crt_test",
++    "runtime_other_os_debug_test",
+     "runtime_other_os_macos_minimum_os_test",
+ )
+ 
+@@ -37,6 +40,21 @@ runtime_msvc_crt_test(
+     target_under_test = ":crt_probe",
+ )
+ 
++runtime_msvc_debug_crt_test(
++    name = "runtime_msvc_debug_crt_test",
++    target_under_test = ":crt_probe",
++)
++
++runtime_mingw_debug_test(
++    name = "runtime_mingw_debug_test",
++    target_under_test = ":crt_probe",
++)
++
++runtime_other_os_debug_test(
++    name = "runtime_other_os_debug_test",
++    target_under_test = ":crt_probe",
++)
++
+ runtime_other_os_crt_test(
+     name = "runtime_other_os_crt_test",
+     target_under_test = ":crt_probe",
+diff --git a/tests/runtime_consumers/runtime_consumers_test.bzl b/tests/runtime_consumers/runtime_consumers_test.bzl
+--- a/tests/runtime_consumers/runtime_consumers_test.bzl
++++ b/tests/runtime_consumers/runtime_consumers_test.bzl
+@@ -73,6 +73,8 @@ runtime_consumers_test = analysistest.make(
+ 
+ def _crt_probe_impl(ctx):
+     crt = "static_crt" if "static_link_msvcrt" in ctx.features else "dynamic_crt"
++    if ctx.var["COMPILATION_MODE"] == "dbg":
++        crt += "_debug"
+     out = ctx.actions.declare_file("{}.{}.txt".format(ctx.label.name, crt))
+     ctx.actions.write(out, "")
+     return [DefaultInfo(files = depset([out]))]
+@@ -102,6 +104,25 @@ runtime_msvc_crt_test = analysistest.make(
+     },
+ )
+ 
++def _debug_crt_test(expected, platform):
++    def _impl(ctx):
++        env = analysistest.begin(ctx)
++        files = analysistest.target_under_test(env)[DefaultInfo].files.to_list()
++        asserts.equals(env, [expected], [file.basename.split(".")[-2] for file in files])
++        return analysistest.end(env)
++
++    return analysistest.make(
++        _impl,
++        config_settings = {
++            "//command_line_option:compilation_mode": "dbg",
++            "//command_line_option:platforms": str(Label(platform)),
++        },
++    )
++
++runtime_msvc_debug_crt_test = _debug_crt_test("dynamic_crt_debug", "//platforms:windows_x86_64_msvc")
++runtime_mingw_debug_test = _debug_crt_test("dynamic_crt", "//platforms:windows_x86_64")
++runtime_other_os_debug_test = _debug_crt_test("dynamic_crt", "//platforms:linux_x86_64")
++
+ def _runtime_other_os_crt_test_impl(ctx):
+     env = analysistest.begin(ctx)
+     files = analysistest.target_under_test(env)[DefaultInfo].files.to_list()
+diff --git a/toolchain/runtimes/runtime_configuration.bzl b/toolchain/runtimes/runtime_configuration.bzl
+--- a/toolchain/runtimes/runtime_configuration.bzl
++++ b/toolchain/runtimes/runtime_configuration.bzl
+@@ -9,6 +9,7 @@ load("//toolchain/runtimes:with_cfg_runtimes_common.bzl", "runtime_reset_transit
+ _CONSUMER = "//toolchain/runtimes:consumer"
+ _CONSUMER_PLATFORMS = "//toolchain/runtimes:consumer_platforms"
+ 
++_COMPILATION_MODE = "//command_line_option:compilation_mode"
+ _FEATURES = "//command_line_option:features"
+ 
+ _HOST_PLATFORM = "//command_line_option:host_platform"
+@@ -18,6 +19,8 @@ _PLATFORMS = "//command_line_option:platforms"
+ 
+ _HOST_PLATFORM_ALIAS = "@@bazel_tools//tools:host_platform"
+ 
++_MSVC_ABI = str(Label("//constraints/windows/abi:msvc"))
++
+ _MSVC_CRT_FEATURES = [
+     "dynamic_link_msvcrt",
+     "-dynamic_link_msvcrt",
+@@ -43,6 +46,8 @@ def _record_consumer_impl(settings, attr):
+     shared = runtime_platform(attr.consumer_constraints)
+     # The runtime resets these anyway, so its wrappers need not split on them.
+     result = _RUNTIME_RESET | {_CONSUMER: json.encode({
++        # dbg selects the debug CRT, and a link takes one CRT for its code and its runtimes.
++        "debug_crt": attr.consumer_os == "windows" and _MSVC_ABI in attr.consumer_constraints and settings[_COMPILATION_MODE] == "dbg",
+         "macos_minimum_os": str(settings[_MACOS_MINIMUM_OS]) if attr.consumer_os == "macos" and settings[_MACOS_MINIMUM_OS] != None else None,
+         "msvc_crt": [feature for feature in settings[_FEATURES] if feature in _MSVC_CRT_FEATURES] if attr.consumer_os == "windows" else [],
+         "platforms": [shared] if shared else [_platform(platform, host_platform) for platform in settings[_PLATFORMS]],
+@@ -57,6 +62,7 @@ def _record_consumer_impl(settings, attr):
+ _record_consumer = transition(
+     implementation = _record_consumer_impl,
+     inputs = [
++        _COMPILATION_MODE,
+         _FEATURES,
+         _HOST_PLATFORM,
+         _IS_EXEC,
+@@ -67,9 +73,12 @@ _record_consumer = transition(
+ )
+ 
+ def _restore_consumer_impl(settings, _attr):
++    compilation_mode = settings[_COMPILATION_MODE]
+     features = settings[_FEATURES]
+     if settings[_CONSUMER]:
+         consumer = json.decode(settings[_CONSUMER])
++        if consumer["debug_crt"]:
++            compilation_mode = "dbg"
+         macos_minimum_os = consumer["macos_minimum_os"]
+         platforms = consumer["platforms"]
+         features = [feature for feature in features if feature not in _MSVC_CRT_FEATURES] + consumer["msvc_crt"]
+@@ -78,6 +87,7 @@ def _restore_consumer_impl(settings, _attr):
+         platforms = settings[_PLATFORMS]
+ 
+     return {
++        _COMPILATION_MODE: compilation_mode,
+         _CONSUMER: "",
+         _CONSUMER_PLATFORMS: ",".join([str(platform) for platform in platforms]),
+         _FEATURES: features,
+@@ -87,8 +97,8 @@ def _restore_consumer_impl(settings, _attr):
+ 
+ _restore_consumer = transition(
+     implementation = _restore_consumer_impl,
+-    inputs = [_CONSUMER, _FEATURES, _MACOS_MINIMUM_OS, _PLATFORMS],
+-    outputs = [_CONSUMER, _CONSUMER_PLATFORMS, _FEATURES, _MACOS_MINIMUM_OS, _PLATFORMS],
++    inputs = [_COMPILATION_MODE, _CONSUMER, _FEATURES, _MACOS_MINIMUM_OS, _PLATFORMS],
++    outputs = [_COMPILATION_MODE, _CONSUMER, _CONSUMER_PLATFORMS, _FEATURES, _MACOS_MINIMUM_OS, _PLATFORMS],
+ )
+ 
+ _FORWARDED_PROVIDERS = [CcInfo, CcSharedLibraryInfo, OutputGroupInfo]

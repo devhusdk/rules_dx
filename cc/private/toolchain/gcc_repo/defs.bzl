@@ -152,7 +152,7 @@ def gcc_declare_toolchain(
         gcc_version = gcc_version,
         gcc_versions = gcc_versions,
         target_arch = target_arch,
-        **kwargs
+        **kwargs,
     )
 
     hub_kwargs = {}
@@ -170,7 +170,7 @@ def gcc_declare_toolchain(
         target_arch = target_arch,
         target_settings = target_settings,
         toolchain_repo = toolchain_repo,
-        **hub_kwargs
+        **hub_kwargs,
     )
 
 _HUB_ALIASED_TARGETS = [

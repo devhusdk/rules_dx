@@ -4,7 +4,7 @@ load("@rules_rust//rust:defs.bzl", _rust_common = "rust_common")
 load("@rules_rust//rust/private:providers.bzl", "ProcMacroExecInfo")
 load("//core/quality:family_hooks.bzl", "upstream_files")
 load("//core/quality:pipeline.bzl", "generated_source_paths", "prune_tool_generated_sources")
-load("//core/quality:real_core.bzl", "real_config", "real_config_flag", "real_context", "real_make_aspect", "real_member")
+load("//core/quality:real_core.bzl", "real_config", "real_context", "real_make_aspect", "real_member")
 load("//rust/private:edition.bzl", "RUST_EDITION")
 load("//rust/private/quality:rust_clippy.bzl", "DxClippyInfo", "dx_clippy_aspect")
 load("//rust/private/quality:rust_rustc.bzl", "DxRustcInfo", "dx_rustc_aspect")
@@ -16,20 +16,16 @@ TOOLS = {
     "clippy": {
         "kind": "toolchain",
         "resources": "heavy",
-        "shard": "rust",
         "toolchain_file": "clippy_driver",
     },
     "rustc": {
         "kind": "toolchain",
         "resources": "heavy",
-        "shard": "rust",
         "toolchain_file": "rustc",
     },
     "rustfmt": {
-        "config": real_config_flag("//config:config_rustfmt"),
         "kind": "toolchain",
         "resources": "tiny",
-        "shard": "rust",
         "toolchain_file": "rustfmt",
     },
 }
@@ -38,23 +34,16 @@ _SHARD_TOOLCHAINS = rust_toolchain_toolchains(mandatory = False)
 
 SHARD_SPECS = {
     "real_rust_format": {
-        "capability": "format",
-        "doc": "Additive Rust format family aspect (toolchain rustfmt).",
-        "shard": "rust",
         "toolchains": _SHARD_TOOLCHAINS,
     },
     "real_rust_lint": {
-        "capability": "lint",
         "doc": "Additive Rust lint family aspect (delegated Clippy).",
         "requires": [dx_clippy_aspect],
-        "shard": "rust",
         "toolchains": _SHARD_TOOLCHAINS,
     },
     "real_rust_typecheck": {
-        "capability": "typecheck",
         "doc": "Additive Rust typecheck family aspect (delegated rustc).",
         "requires": [dx_rustc_aspect],
-        "shard": "rust",
         "toolchains": _SHARD_TOOLCHAINS,
     },
 }
@@ -181,6 +170,7 @@ TOOLCHAIN = struct(type = RUST_TOOLCHAIN_TYPE, file = _toolchain_file, files = [
 _CFG = real_config(
     tools = TOOLS,
     shard_specs = SHARD_SPECS,
+    shard = "rust",
     hook_order = HOOK_ORDER,
     context_hooks = HOOKS,
     source_recognizers = [RECOGNIZER],

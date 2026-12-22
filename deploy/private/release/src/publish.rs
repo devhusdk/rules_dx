@@ -104,7 +104,6 @@ mod tests {
             release_tests_log,
             module_bazel,
             verify_refusal_log,
-            approve: false,
         }
     }
 
@@ -122,7 +121,6 @@ mod tests {
         assert_ne!(outcome.sbom_digest, "");
         let report = report_of(&outcome);
         assert_eq!(report["schema"], serde_json::json!(REPORT_SCHEMA));
-        assert_eq!(report["approved"], serde_json::json!(false));
         assert_eq!(report["published"], serde_json::json!(false));
         assert!(report.get("would_publish").is_none());
         assert!(report.get("not_attempted").is_none());
@@ -289,24 +287,6 @@ mod tests {
     }
 
     #[test]
-    fn approved_flag_is_recorded_without_publishing() {
-        let dir = dx_test_scratch::tempdir("dx-publish-");
-        let release = release();
-        let mut inputs = valid_inputs(dir.path(), &release);
-        inputs.approve = true;
-        let outcome = publish_dry_run_check(&inputs).expect("approved stage verifies");
-        let report: serde_json::Value =
-            serde_json::from_str(&outcome.report).expect("report is JSON");
-        assert_eq!(report["approved"], serde_json::json!(true));
-        assert_eq!(report["published"], serde_json::json!(false));
-        assert_eq!(report["sbom"]["published"], serde_json::json!(false));
-        assert_eq!(
-            report["signing_dry_run"]["published"],
-            serde_json::json!(false)
-        );
-    }
-
-    #[test]
     fn mismatched_sbom_digest_fails_closed() {
         let dir = dx_test_scratch::tempdir("dx-publish-");
         let release = release();
@@ -371,30 +351,69 @@ mod tests {
     }
 
     #[test]
-    fn release_list_missing_an_entry_fails() {
-        let dir = dx_test_scratch::tempdir("dx-publish-");
+    fn every_dry_run_log_must_carry_each_of_its_markers() {
         let release = release();
-        let mut inputs = valid_inputs(dir.path(), &release);
-        inputs.release_artifacts_list = dx_testing::write_at(
-            dir.path(),
-            "short.txt",
-            "license.toml\nsbom_demo.spdx.json\n",
-        );
-        let error = publish_dry_run_check(&inputs).expect_err("short list must fail");
-        assert!(
-            error.to_string().contains("release artifacts list"),
-            "got {error}"
-        );
-        assert!(
-            matches!(
-                error,
-                PublishError::Missing {
-                    what: "release artifacts list",
-                    needle: _needle
-                }
+        let dir = dx_test_scratch::tempdir("dx-publish-");
+        let inputs = valid_inputs(dir.path(), &release);
+        for (what, path, markers) in [
+            (
+                "release artifacts list",
+                &inputs.release_artifacts_list,
+                &[
+                    "license.toml",
+                    "sbom_demo.spdx.json",
+                    "sbom_demo.provenance.json",
+                    "notice_demo.NOTICE",
+                ][..],
             ),
-            "got {error:?}"
-        );
+            (
+                "draft dry-run log",
+                &inputs.draft_log,
+                &[
+                    "v0.0.0-dryrun",
+                    "--draft --verify-tag",
+                    "publishing nothing",
+                ],
+            ),
+            (
+                "signing dry-run log",
+                &inputs.signing_log,
+                &[
+                    "https://tuf-repo-cdn.sigstore.dev",
+                    "cosign sign-blob",
+                    "sbom_demo.spdx.json",
+                    "sbom_demo.provenance.json",
+                    "notice_demo.NOTICE",
+                ],
+            ),
+            (
+                "release driver dry-run log",
+                &inputs.human_run_log,
+                &["dry run (RELEASE_DRY_RUN=1)"],
+            ),
+            (
+                "release tests log",
+                &inputs.release_tests_log,
+                &["tests pass"],
+            ),
+            (
+                "install verifier refusal log",
+                &inputs.verify_refusal_log,
+                &["checksum-only verification is not publisher-identity proof"],
+            ),
+        ] {
+            let full = std::fs::read_to_string(path).expect("log");
+            for marker in markers {
+                std::fs::write(path, full.replace(marker, "")).expect("cut log");
+                let error = publish_dry_run_check(&inputs).expect_err(marker);
+                assert_eq!(
+                    error.to_string(),
+                    format!("publish dry-run: {what} missing {marker:?}")
+                );
+            }
+            std::fs::write(path, &full).expect("restore log");
+        }
+        assert!(publish_dry_run_check(&inputs).expect("restored").qualified);
     }
 
     #[test]
@@ -450,84 +469,6 @@ mod tests {
             "got {error}"
         );
         assert!(matches!(error, PublishError::NoBcrLog), "got {error:?}");
-    }
-
-    #[test]
-    fn draft_log_without_placeholder_fails() {
-        let dir = dx_test_scratch::tempdir("dx-publish-");
-        let release = release();
-        let mut inputs = valid_inputs(dir.path(), &release);
-        inputs.draft_log = dx_testing::write_at(dir.path(), "draft.log", "--draft --verify-tag\n");
-        let error = publish_dry_run_check(&inputs).expect_err("draft without placeholder fails");
-        assert!(
-            error.to_string().contains("draft dry-run log"),
-            "got {error}"
-        );
-        assert!(
-            matches!(
-                error,
-                PublishError::Missing {
-                    what: "draft dry-run log",
-                    needle: _needle
-                }
-            ),
-            "got {error:?}"
-        );
-    }
-
-    #[test]
-    fn draft_log_without_publishing_nothing_fails() {
-        let dir = dx_test_scratch::tempdir("dx-publish-");
-        let release = release();
-        let mut inputs = valid_inputs(dir.path(), &release);
-        inputs.draft_log = dx_testing::write_at(
-            dir.path(),
-            "draft.log",
-            "v0.0.0-dryrun\n--draft --verify-tag\n",
-        );
-        let error =
-            publish_dry_run_check(&inputs).expect_err("draft without publishing nothing fails");
-        assert!(
-            error.to_string().contains("publishing nothing"),
-            "got {error}"
-        );
-        assert!(
-            matches!(
-                error,
-                PublishError::Missing {
-                    needle: "publishing nothing",
-                    what: _what
-                }
-            ),
-            "got {error:?}"
-        );
-    }
-
-    #[test]
-    fn signing_log_without_cosign_fails() {
-        let dir = dx_test_scratch::tempdir("dx-publish-");
-        let release = release();
-        let mut inputs = valid_inputs(dir.path(), &release);
-        inputs.signing_log = dx_testing::write_at(
-            dir.path(),
-            "signing.log",
-            "https://tuf-repo-cdn.sigstore.dev\nsbom_demo.spdx.json\nsbom_demo.provenance.json\nnotice_demo.NOTICE\n",
-        );
-        let error = publish_dry_run_check(&inputs).expect_err("signing without cosign fails");
-        assert!(
-            error.to_string().contains("signing dry-run log"),
-            "got {error}"
-        );
-        assert!(
-            matches!(
-                error,
-                PublishError::Missing {
-                    what: "signing dry-run log",
-                    ..
-                }
-            ),
-            "got {error:?}"
-        );
     }
 
     #[test]
@@ -606,7 +547,6 @@ mod tests {
         );
     }
 }
-use alloc::fmt;
 use std::path::{Path, PathBuf};
 
 use dx_atomic_fs::path_io::{self, PathIoError};
@@ -620,7 +560,6 @@ pub(crate) const SIGNING_TRUST_ROOT: &str = super::SIGNING_TRUST_ROOT;
 
 #[derive(Debug)]
 pub struct PublishDryRunInputs {
-    pub approve: bool,
     pub archives: PathBuf,
     pub bcr_logs: Vec<PathBuf>,
     pub draft_log: PathBuf,
@@ -649,98 +588,58 @@ pub struct PublishDryRunOutcome {
     pub verification: String,
 }
 
-#[derive(Debug)]
+#[derive(Debug, thiserror::Error)]
 pub enum PublishError {
-    Matrix(CellError),
+    #[error("publish dry-run: {0}")]
+    Matrix(#[source] CellError),
+    #[error("publish dry-run: {what} missing {needle:?}")]
     Missing {
         needle: &'static str,
         what: &'static str,
     },
+    #[error(
+        "publish dry-run: MODULE.bazel module() does not declare version {0:?}, the version dx prints"
+    )]
     ModuleVersion(String),
+    #[error("publish dry-run: no BCR dry-run log")]
     NoBcrLog,
-    Notice(NoticeError),
+    #[error("publish dry-run: NOTICE validation failed: {0}")]
+    Notice(#[source] NoticeError),
+    #[error("publish dry-run: {}", unreadable(.what, .source))]
     Read {
         source: PathIoError,
         what: &'static str,
     },
-    Render(dx_fingerprint::FingerprintError),
-    Sbom(SbomError),
+    #[error("publish dry-run: cannot render JSON: {0}")]
+    Render(#[source] dx_fingerprint::FingerprintError),
+    #[error("publish dry-run: SBOM validation failed: {0}")]
+    Sbom(#[source] SbomError),
+    #[error("publish dry-run: SBOM subject digest is empty")]
     SpdxEmptyDigest,
-    SpdxJson(serde_json::Error),
+    #[error("publish dry-run: SBOM SPDX is not JSON: {0}")]
+    SpdxJson(#[source] serde_json::Error),
+    #[error("publish dry-run: SBOM SPDX packages[0].checksums[0].checksumValue is missing")]
     SpdxNoDigest,
 }
 
-impl fmt::Display for PublishError {
-    #[inline]
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match *self {
-            Self::Read {
-                what,
-                source:
-                    PathIoError::Read {
-                        ref path,
-                        ref source,
-                    }
-                    | PathIoError::Write {
-                        ref path,
-                        ref source,
-                    }
-                    | PathIoError::List {
-                        ref path,
-                        ref source,
-                    }
-                    | PathIoError::Create {
-                        ref path,
-                        ref source,
-                    },
-            } => write!(
-                f,
-                "publish dry-run: cannot read {what} {}: {source}",
-                path.display()
-            ),
-            Self::Missing { what, needle } => {
-                write!(f, "publish dry-run: {what} missing {needle:?}")
-            }
-            Self::SpdxJson(ref source) => {
-                write!(f, "publish dry-run: SBOM SPDX is not JSON: {source}")
-            }
-            Self::SpdxNoDigest => f.write_str(
-                "publish dry-run: SBOM SPDX packages[0].checksums[0].checksumValue is missing",
-            ),
-            Self::SpdxEmptyDigest => f.write_str("publish dry-run: SBOM subject digest is empty"),
-            Self::Matrix(ref source) => write!(f, "publish dry-run: {source}"),
-            Self::Sbom(ref source) => {
-                write!(f, "publish dry-run: SBOM validation failed: {source}")
-            }
-            Self::Notice(ref source) => {
-                write!(f, "publish dry-run: NOTICE validation failed: {source}")
-            }
-            Self::NoBcrLog => f.write_str("publish dry-run: no BCR dry-run log"),
-            Self::ModuleVersion(ref version) => write!(
-                f,
-                "publish dry-run: MODULE.bazel module() does not declare version {version:?}, the version dx prints"
-            ),
-            Self::Render(ref source) => write!(f, "publish dry-run: cannot render JSON: {source}"),
+fn unreadable(what: &str, error: &PathIoError) -> String {
+    match *error {
+        PathIoError::Create {
+            ref path,
+            ref source,
         }
-    }
-}
-
-impl core::error::Error for PublishError {
-    #[inline]
-    fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
-        match *self {
-            Self::Read { ref source, .. } => Some(source),
-            Self::SpdxJson(ref source) => Some(source),
-            Self::Matrix(ref source) => Some(source),
-            Self::Sbom(ref source) => Some(source),
-            Self::Notice(ref source) => Some(source),
-            Self::Render(ref source) => Some(source),
-            Self::Missing { .. }
-            | Self::SpdxNoDigest
-            | Self::SpdxEmptyDigest
-            | Self::NoBcrLog
-            | Self::ModuleVersion(_) => None,
+        | PathIoError::List {
+            ref path,
+            ref source,
         }
+        | PathIoError::Read {
+            ref path,
+            ref source,
+        }
+        | PathIoError::Write {
+            ref path,
+            ref source,
+        } => format!("cannot read {what} {}: {source}", path.display()),
     }
 }
 
@@ -856,7 +755,7 @@ pub fn publish_dry_run_check(
     check_dry_run_logs(inputs)?;
     let sbom_digest = sbom_subject_digest(&inputs.spdx)?;
     let report =
-        render_dry_run_report(inputs, &verification, &sbom_digest).map_err(PublishError::Render)?;
+        render_dry_run_report(&verification, &sbom_digest).map_err(PublishError::Render)?;
     Ok(PublishDryRunOutcome {
         report,
         sbom_digest,
@@ -927,7 +826,6 @@ fn check_dry_run_logs(inputs: &PublishDryRunInputs) -> Result<(), PublishError> 
 }
 
 fn render_dry_run_report(
-    inputs: &PublishDryRunInputs,
     verification: &cell::Verification,
     sbom_digest: &str,
 ) -> Result<String, dx_fingerprint::FingerprintError> {
@@ -948,7 +846,6 @@ fn render_dry_run_report(
     let release_matrix: Vec<serde_json::Value> =
         verification.cells.iter().map(cell_entry).collect();
     crate::pretty_json(&serde_json::json!({
-        "approved": inputs.approve,
         "artifacts": artifacts,
         "bcr_shape": {
             "checked": true,

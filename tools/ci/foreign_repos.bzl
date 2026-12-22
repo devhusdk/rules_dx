@@ -2,6 +2,7 @@
 
 load("@llvm//platforms:common.bzl", "SUPPORTED_EXECS")
 load("@llvm//toolchain:selects.bzl", "platform_resource_dir")
+load("@rules_cc//cc:find_cc_toolchain.bzl", "CC_TOOLCHAIN_TYPE")
 load("@rules_perl//perl:platforms.bzl", PERL_PLATFORMS = "PLATFORMS")
 load("//cc/private/toolchain/msvc:repos.bzl", MSVC_HUB = "HUB_NAME", MSVC_RUNTIME = "RUNTIME_NAME", WINDOWS_SDK = "SDK_NAME")
 load("//core/modules:platforms.bzl", "PLATFORMS")
@@ -40,12 +41,12 @@ def reached_llvm_repo_message():
     })
 
 _TOOLCHAIN_TYPES = [
-    Label("@bazel_tools//tools/cpp:toolchain_type"),
+    CC_TOOLCHAIN_TYPE,
     Label("//d:toolchain_type"),
     Label("//perl:exec_toolchain_type"),
     Label("//perl:toolchain_type"),
+    Label("//python/private/toolchain:toolchain_type"),
     Label("@llvm//toolchain/reset:toolchain_type"),
-    Label("@rules_python//python:toolchain_type"),
     Label("@rules_rust//rust:toolchain_type"),
 ]
 

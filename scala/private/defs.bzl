@@ -39,7 +39,7 @@ def scala_test(name, *, srcs = None, visibility = None, **kwargs):
         srcs,
         visibility = visibility,
         upstream_kwargs = scala_scalacopts_with_warnings_as_errors(kwargs),
-        **dx_without_warnings_attr(kwargs)
+        **dx_without_warnings_attr(kwargs),
     )
 
 def scala_fuzz_test(name, *, srcs = None, target_class = None, deps = None, visibility = None, tags = None, **kwargs):

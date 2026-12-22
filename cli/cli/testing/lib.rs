@@ -36,12 +36,19 @@ pub use dx_testing::cli::{
 };
 use quality_result::proto;
 use quality_result::proto::FileSnapshot;
+use std::ffi::OsString;
 use std::io;
 #[cfg(unix)]
 use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
 use std::path::PathBuf;
 use std::process;
+
+#[must_use]
+pub fn runs_git(argv: &[String]) -> bool {
+    argv.first()
+        .is_some_and(|program| Path::new(program).file_stem() == Some("git".as_ref()))
+}
 
 #[must_use]
 pub fn invocation(words: &[&str]) -> Invocation {
@@ -126,6 +133,7 @@ pub struct ScriptQuery {
     pub images_outputs: RefCell<Vec<QueryResult>>,
     pub info: RefCell<Option<QueryResult>>,
     pub info_calls: RefCell<Vec<Vec<String>>>,
+    pub output_base: PathBuf,
     pub outputs: RefCell<Vec<QueryResult>>,
     pub standing_sources: RefCell<Option<QueryResult>>,
     pub test_support_expressions: RefCell<Vec<String>>,
@@ -215,15 +223,20 @@ impl QueryRunner for ScriptQuery {
 
     fn run_info(&self, argv: &[String], _cwd: &Path) -> io::Result<QueryResult> {
         self.info_calls.borrow_mut().push(argv.to_vec());
+        let stdout = if argv.last().is_some_and(|key| key == "output_base") {
+            self.output_base.display().to_string().into_bytes()
+        } else {
+            Vec::new()
+        };
         Ok(self.info.borrow().clone().unwrap_or(QueryResult {
             code: Some(0),
             stderr: Vec::new(),
-            stdout: Vec::new(),
+            stdout,
         }))
     }
 
     fn run_query(&self, argv: &[String], _cwd: &Path) -> io::Result<QueryResult> {
-        if argv.first().map(String::as_str) == Some("git")
+        if runs_git(argv)
             && argv.iter().any(|arg| {
                 [
                     "--is-inside-work-tree",
@@ -240,7 +253,7 @@ impl QueryRunner for ScriptQuery {
             }
             return Ok(outputs.remove(0));
         }
-        if argv.first().map(String::as_str) == Some("git") {
+        if runs_git(argv) {
             self.git_calls.borrow_mut().push(argv.to_vec());
             let mut outputs = self.git_outputs.borrow_mut();
             if outputs.is_empty() {
@@ -422,7 +435,10 @@ impl<C: Cli> Harness<C> {
         let workspace = workspace_guard.path().to_path_buf();
         let temp = temp_guard.path().to_path_buf();
         let cwd = workspace.clone();
+        dx_test_git::pin_git();
         dx_testing::empty_git_repo(&workspace);
+        let output_base = temp.join("output-base");
+        std::fs::create_dir_all(output_base.join("external")).expect("output base");
         Self {
             temp_guard,
             workspace_guard,
@@ -465,6 +481,7 @@ impl<C: Cli> Harness<C> {
                 images_outputs: RefCell::new(Vec::new()),
                 info: RefCell::new(None),
                 info_calls: RefCell::new(Vec::new()),
+                output_base,
                 outputs: RefCell::new(Vec::new()),
                 standing_sources: RefCell::new(None),
                 test_support_expressions: RefCell::new(Vec::new()),
@@ -511,6 +528,7 @@ impl<C: Cli> Harness<C> {
             free_disk_bytes: self.free_disk_bytes,
             seen: Rc::new(RefCell::new(Vec::new())),
             seen_env: Rc::clone(&self.seen_env),
+            vars: self.vars(),
         };
         let query = RepositoryOptionsQuery::new(&self.query, inv.raw_bazel_options());
         let mut env = self.env_with(&probe, out, err);
@@ -648,6 +666,7 @@ impl<C: Cli> Harness<C> {
                 seen_cwd: Rc::clone(&self.seen_cwd),
                 seen_env: Rc::clone(&self.seen_env),
                 skip_bep: self.skip_bep,
+                vars: self.vars(),
             };
         }
         let staged = self.staged_artifacts();
@@ -711,7 +730,18 @@ impl<C: Cli> Harness<C> {
             seen_cwd: Rc::clone(&self.seen_cwd),
             seen_env: Rc::clone(&self.seen_env),
             skip_bep: self.skip_bep,
+            vars: self.vars(),
         }
+    }
+
+    #[must_use]
+    pub fn home(&self) -> PathBuf {
+        self.temp.join("home")
+    }
+
+    #[must_use]
+    pub fn vars(&self) -> Vec<(OsString, OsString)> {
+        vec![("HOME".into(), self.home().into())]
     }
 
     pub fn staged_artifacts(&self) -> Vec<(PathBuf, Vec<u8>)> {
@@ -721,6 +751,38 @@ impl<C: Cli> Harness<C> {
             staged.push((self.temp.join(format!("{safe}.pb")), bytes.clone()));
         }
         staged
+    }
+
+    #[must_use]
+    pub fn composer_lock(name: &str) -> (Self, &'static dx_families::Hub) {
+        let mut harness = Self::new(name);
+        let hub = dx_families::hub("composer").expect("setup.hubs entry");
+        harness.write_source(
+            "MODULE.bazel",
+            &format!(
+                "{e} = use_extension(\"{x}\", \"{e}\")\n{e}.{tag}(name = \"web\", lock = \"//php:{lock}\")\n",
+                e = hub.ecosystem,
+                x = hub.extension,
+                tag = hub.tag.as_deref().expect("tag"),
+                lock = hub.lock.as_deref().expect("lock"),
+            ),
+        );
+        harness.write_source(&format!("php/{}", hub.manifest), "{}");
+        harness.write_source("BUILD.bazel", "");
+        harness.intended = Some(intended_witness("check", true, "", ""));
+        harness.generate_code = Some(0i32);
+        (harness, hub)
+    }
+
+    #[must_use]
+    pub fn resolver_runs(&self, resolver: &str) -> Vec<Vec<String>> {
+        self.build_argv
+            .borrow()
+            .iter()
+            .filter(|argv| argv.iter().any(|arg| arg == resolver))
+            .filter(|argv| argv.iter().any(|arg| arg == "--dir"))
+            .cloned()
+            .collect()
     }
 
     #[must_use]
@@ -882,6 +944,7 @@ struct ArgvProbe {
     free_disk_bytes: Option<u64>,
     seen: Rc<RefCell<Vec<Vec<String>>>>,
     seen_env: SeenEnv,
+    vars: Vec<(OsString, OsString)>,
 }
 
 impl Runner for ArgvProbe {
@@ -899,6 +962,10 @@ impl Runner for ArgvProbe {
                 .collect(),
         );
         Ok(ChildStatus::new(self.codes[launch.min(last)], None))
+    }
+
+    fn vars(&self) -> Vec<(OsString, OsString)> {
+        self.vars.clone()
     }
 }
 
@@ -920,6 +987,7 @@ pub struct FakeRunner {
     pub seen_cwd: Rc<RefCell<Vec<PathBuf>>>,
     pub seen_env: SeenEnv,
     pub skip_bep: bool,
+    pub vars: Vec<(OsString, OsString)>,
 }
 
 impl Runner for FakeRunner {
@@ -1000,6 +1068,10 @@ impl Runner for FakeRunner {
         };
         Ok(ChildStatus::new(code, None))
     }
+
+    fn vars(&self) -> Vec<(OsString, OsString)> {
+        self.vars.clone()
+    }
 }
 
 #[derive(Debug)]
@@ -1072,6 +1144,10 @@ impl<R: Runner> Runner for AspectRunner<R> {
             std::fs::write(bep, encode_bep(&lines.join("\n"))?)?;
         }
         Ok(ChildStatus::exited(i32::from(failed)))
+    }
+
+    fn vars(&self) -> Vec<(OsString, OsString)> {
+        self.inner.vars()
     }
 }
 
@@ -1237,6 +1313,32 @@ pub fn write_manifest_sources<C: Cli>(harness: &Harness<C>, manifest: &str) {
         std::fs::create_dir_all(file.parent().expect("parent")).expect("source dir");
         std::fs::write(file, "x\n".repeat(5)).expect("source");
     }
+}
+
+#[must_use]
+pub fn bazel_argv(verb: &str, options: &[&str], tail: &[&str]) -> Vec<String> {
+    [
+        &[
+            "bazel",
+            "--nohome_rc",
+            "--nosystem_rc",
+            verb,
+            "--config=dx_build_dev",
+        ],
+        options,
+        &[
+            "--track_incremental_state",
+            "--keep_state_after_build",
+            "--nodiscard_analysis_cache",
+            "--@rules_dx//config:clippy_output_diagnostics=true",
+            "--@rules_dx//config:rustc_output_diagnostics=true",
+        ],
+        tail,
+    ]
+    .concat()
+    .into_iter()
+    .map(str::to_owned)
+    .collect()
 }
 
 #[must_use]
@@ -1550,6 +1652,28 @@ pub fn aspect_events<C: Cli>(
     success: bool,
 ) -> Vec<(Option<&'static str>, String)> {
     target_aspect_events(harness, "//test:corpus", aspect, finding, success)
+}
+
+#[must_use]
+pub fn mixed_findings<C: Cli>(
+    name: &str,
+    lint_succeeds: bool,
+) -> (Harness<C>, Vec<(Option<&'static str>, String)>) {
+    let harness = Harness::umbrella_clean(name);
+    let mut events = aspect_events(&harness, FORMAT_ASPECT, "format finding", true);
+    events.extend(aspect_events(
+        &harness,
+        LINT_ASPECT,
+        "lint finding",
+        lint_succeeds,
+    ));
+    events.extend(aspect_events(&harness, TYPECHECK_ASPECT, "", true));
+    (harness, events)
+}
+
+pub fn umbrella_invocation<C: Cli>(harness: &Harness<C>, words: &[&str]) -> Invocation {
+    let parsed = args::parse_with_ci(&cli::strings(words), &|_| None, false).expect("parse");
+    args::apply_here(&parsed, &harness.workspace, &harness.cwd).expect("workspace")
 }
 
 pub fn target_aspect_events<C: Cli>(

@@ -258,26 +258,64 @@ mod tests {
     }
 
     #[test]
-    fn syntax_error_reports_position() {
-        match format_source(Lang::Ocaml, "let x = 1\nlet = = 2\n") {
-            Outcome::Syntax {
-                line,
-                column: _column,
-            } => assert_eq!(line, 2),
-            other @ (Outcome::Clean | Outcome::Changed(_) | Outcome::Error(_)) => {
-                panic!("unexpected {other:?}")
-            }
+    fn a_syntax_error_names_its_line_and_column() {
+        assert_eq!(
+            format_source(Lang::Ocaml, "let x = 1\nlet = = 2\n"),
+            Outcome::Syntax { line: 2, column: 5 }
+        );
+    }
+
+    #[test]
+    fn a_wrong_command_line_says_why() {
+        for (words, wanted) in [
+            (&[][..], "no input files"),
+            (&["--write"], "no input files"),
+            (&["--check", "a.ml"], "unknown flag `--check`"),
+            (&["--language"], "--language needs a value"),
+            (&["--language", "cobol", "a.ml"], "unknown language `cobol`"),
+        ] {
+            let error = parse_args(words.iter().map(ToString::to_string)).err();
+            assert_eq!(error.as_deref(), Some(wanted), "{words:?}");
         }
     }
 
     #[test]
-    fn unknown_extension_is_rejected() {
-        assert_eq!(Lang::from_path("a.mll"), None);
-        assert_eq!(Lang::from_path("a.mly"), None);
-        assert_eq!(Lang::from_path("a"), None);
-        assert!(
-            parse_args(["--language".to_owned(), "cobol".to_owned(), "a".to_owned()].into_iter())
-                .is_err()
-        );
+    fn only_write_changes_a_file_and_the_exit_code_tells_the_outcomes_apart() {
+        const DIRTY: &str = "let   x=1\n";
+        const TIDY: &str = "let x = 1\n";
+        for (case, name, source, write, code, left) in [
+            ("tidy", "a.ml", TIDY, false, 0, TIDY),
+            ("dirty", "a.ml", DIRTY, false, 1, DIRTY),
+            ("rewritten", "a.ml", DIRTY, true, 0, TIDY),
+            ("broken", "a.ml", "let = =\n", true, 2, "let = =\n"),
+            ("not OCaml", "a.mll", DIRTY, true, 2, DIRTY),
+        ] {
+            let scratch = dx_test_scratch::tempdir("topiary");
+            let path = scratch.path().join(name);
+            fs::write(&path, source).unwrap();
+            let args = Args {
+                files: vec![path.to_string_lossy().into_owned()],
+                language: None,
+                write,
+            };
+            assert_eq!(run(&args), code, "{case}");
+            assert_eq!(fs::read_to_string(&path).unwrap(), left, "{case}");
+        }
+    }
+
+    #[test]
+    fn a_missing_file_fails_and_the_next_one_is_still_written() {
+        let scratch = dx_test_scratch::tempdir("topiary_missing");
+        let next = scratch.path().join("b.ml");
+        fs::write(&next, "let   x=1\n").unwrap();
+        let args = Args {
+            files: [scratch.path().join("a.ml"), next.clone()]
+                .map(|path| path.to_string_lossy().into_owned())
+                .to_vec(),
+            language: None,
+            write: true,
+        };
+        assert_eq!(run(&args), 2);
+        assert_eq!(fs::read_to_string(&next).unwrap(), "let x = 1\n");
     }
 }

@@ -1,6 +1,5 @@
 use alloc::collections::BTreeMap;
 use regex::Regex;
-use std::fs;
 use std::path::Path;
 
 use crate::{DepInfo, DepcheckError};
@@ -9,12 +8,12 @@ use super::normalize_lower;
 
 #[inline]
 pub fn parse_dotnet_manifest(path: &Path) -> Result<BTreeMap<String, DepInfo>, DepcheckError> {
-    let text = fs::read_to_string(path).map_err(DepcheckError::ManifestIo)?;
+    let text = dx_conflict::read_to_string(path).map_err(DepcheckError::ManifestIo)?;
     let mut deps = BTreeMap::new();
     let mut group = "Main".to_owned();
     let group_re = Regex::new(r"(?i)^group\s+(\S+)").map_err(DepcheckError::ManifestRegex)?;
-    let nuget_re =
-        Regex::new(r"(?i)^nuget\s+(\S+)\s+(\S+)(.*)$").map_err(DepcheckError::ManifestRegex)?;
+    let nuget_re = Regex::new(r"(?i)^nuget\s+(\S+)(?:\s+([^\s/]\S*))?(.*)$")
+        .map_err(DepcheckError::ManifestRegex)?;
     let optional_re = Regex::new(r"(?i)//\s*optional\b").map_err(DepcheckError::ManifestRegex)?;
     let platform_re = Regex::new(r"(?i)//\s*platform\b").map_err(DepcheckError::ManifestRegex)?;
     for rawline in text.lines() {
@@ -34,7 +33,7 @@ pub fn parse_dotnet_manifest(path: &Path) -> Result<BTreeMap<String, DepInfo>, D
             continue;
         };
         let name = caps[1].to_owned();
-        let ver = caps[2].to_owned();
+        let ver = caps.get(2).map_or("*", |found| found.as_str()).to_owned();
         let rest = caps.get(3).map_or("", |found| found.as_str());
         let category = if ["main", "prod", "compile"].contains(&group.to_lowercase().as_str()) {
             "prod"

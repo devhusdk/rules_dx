@@ -1,13 +1,13 @@
 package swift
 
 import (
-	"path/filepath"
 	"slices"
 	"strings"
 
 	"github.com/devhusdk/rules_dx/gazelle/common"
 
 	"github.com/bazel-contrib/bazel-gazelle/v2/rule"
+	"github.com/bazelbuild/bazel-gazelle/language"
 )
 
 const (
@@ -15,10 +15,16 @@ const (
 	MacOSAppKind = "apple_macos_app"
 	appleDefs    = "apple:defs.bzl"
 	iosPlatform  = "ios_sim_arm64"
+	appSuffix    = "_app"
 	appVersion   = "1.0"
 )
 
-var appKindInfo = rule.KindInfo{NonEmptyAttrs: map[string]bool{"entry": true, "library": true, "srcs": true}}
+var appKindInfo = rule.KindInfo{
+	NonEmptyAttrs:  map[string]bool{"entry": true, "library": true, "srcs": true},
+	MergeableAttrs: map[string]bool{"entry": true},
+}
+
+var appKinds = map[string]rule.KindInfo{IOSAppKind: appKindInfo, MacOSAppKind: appKindInfo}
 
 func AppKind(src common.ParsedSource) string {
 	if !src.Main {
@@ -35,15 +41,15 @@ func AppKind(src common.ParsedSource) string {
 	return ""
 }
 
-func appEntries(dir string, files []string, parsed parseCache) (map[string]bool, string) {
+func appEntries(args language.GenerateArgs, parsed parseCache, rep common.Reporter) (map[string]bool, string) {
 	entries := make(map[string]bool)
 	kinds := make(map[string]bool)
-	for _, file := range files {
+	for _, file := range args.RegularFiles {
 		if !isSupported(file) || IsTestSource(file) || IsEntryFile(file) {
 			continue
 		}
-		content, err := common.ReadSource(filepath.Join(dir, file))
-		if err != nil {
+		content, ok := common.ReadReported(rep.Fail, languageName, args.Dir, args.Rel, file)
+		if !ok {
 			continue
 		}
 		if kind := AppKind(parsed.get(content)); kind != "" {
@@ -65,7 +71,7 @@ func BundleID(library string) string {
 }
 
 func appRule(kind, library string) *rule.Rule {
-	r := rule.NewRule(kind, library+"_app")
+	r := rule.NewRule(kind, library+appSuffix)
 	r.SetAttr("entry", ":"+library)
 	if kind == IOSAppKind {
 		r.SetAttr("platforms", []string{iosPlatform})

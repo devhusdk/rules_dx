@@ -2,8 +2,6 @@ use super::*;
 use dx_host_env::home_with;
 
 #[cfg(unix)]
-use std::fs::Permissions;
-#[cfg(unix)]
 use std::os::unix::fs::symlink;
 
 const ROOT: &str = if cfg!(windows) { "C:" } else { "" };
@@ -1257,69 +1255,16 @@ fn probe_returns_stdout_only_on_success() {
     assert_eq!(probe(&stub("fail"), ["x"]), None);
 }
 
-#[cfg(unix)]
 #[test]
-fn remove_tree_deletes_read_only_trees() {
-    use std::os::unix::fs::PermissionsExt as _;
+fn remove_tree_says_whether_the_path_is_gone() {
     let scratch = dx_test_scratch::tempdir("dx-remove-tree-");
-    let build = |name: &str| {
-        let dir = scratch.path().join(name).join("ro");
-        fs::create_dir_all(&dir).expect("dir");
-        let file = dir.join("f");
-        fs::write(&file, "x").expect("file");
-        fs::set_permissions(&file, Permissions::from_mode(0o444)).expect("file");
-        fs::set_permissions(&dir, Permissions::from_mode(0o555)).expect("dir");
-        scratch.path().join(name)
-    };
-    let plain = build("plain");
-    let tree = build("tree");
-    let blocked = fs::remove_dir_all(&plain).is_err();
-    assert!(remove_tree(&tree));
-    assert!(!tree.exists());
-    if blocked {
-        make_writable(&plain);
+    let tree = scratch.path().join("tree");
+    let file = scratch.path().join("file");
+    fs::create_dir_all(tree.join("sub")).expect("tree");
+    fs::write(&file, "x").expect("file");
+    for (path, gone) in [(&tree, true), (&tree, true), (&file, false)] {
+        assert_eq!(remove_tree(path), gone, "{}", path.display());
     }
-}
-
-#[cfg(windows)]
-#[test]
-fn remove_tree_reports_a_tree_held_open() {
-    use std::os::windows::fs::OpenOptionsExt as _;
-    let scratch = dx_test_scratch::tempdir("dx-remove-tree-held-");
-    let tree = scratch.path().join("tree");
-    fs::create_dir_all(&tree).expect("tree");
-    let held = fs::OpenOptions::new()
-        .write(true)
-        .create(true)
-        .truncate(true)
-        .share_mode(0)
-        .open(tree.join("f"))
-        .expect("hold a file open");
-    assert!(!remove_tree(&tree));
-    drop(held);
-    assert!(remove_tree(&tree));
-}
-
-#[cfg(unix)]
-#[test]
-fn remove_tree_never_chmods_a_symlink_target() {
-    use std::os::unix::fs::PermissionsExt as _;
-    let scratch = dx_test_scratch::tempdir("dx-remove-tree-link-");
-    let outside = scratch.path().join("outside");
-    fs::create_dir_all(&outside).expect("outside");
-    fs::set_permissions(&outside, Permissions::from_mode(0o555)).expect("outside");
-    let tree = scratch.path().join("tree");
-    fs::create_dir_all(&tree).expect("tree");
-    symlink(&outside, tree.join("link")).expect("link");
-    make_writable(&tree);
-    assert!(remove_tree(&tree));
-    assert!(outside.is_dir());
-    let mode = fs::metadata(&outside)
-        .expect("outside")
-        .permissions()
-        .mode();
-    assert_eq!(mode & 0o777, 0o555);
-    fs::set_permissions(&outside, Permissions::from_mode(0o755)).expect("restore");
 }
 
 fn os_argv(argv: Vec<String>) -> Vec<OsString> {
@@ -1362,7 +1307,7 @@ fn version_line_of_a_missing_tool_is_none() {
 #[test]
 fn first_line_within_ends_early_when_stopped() {
     let _fork = dx_testing::forking();
-    let argv = os_argv(probe_argv(&["--stdout-text=late", "--sleep-ms=5000"]));
+    let argv = os_argv(probe_argv(&["--stdout-text=late", "--hold"]));
     assert_eq!(first_line_within(argv, &|| Some(15i32)), None);
 }
 
@@ -1518,7 +1463,7 @@ fn only_a_preset_with_every_rust_setting_sets_them() {
         &rust.replace("build ", "# build "),
         "my_dx"
     ));
-    let preset = dx_preset::render_with("my_dx", Some(true));
+    let preset = dx_preset::render("my_dx");
     assert!(!preset_sets_settings(&preset, "my_dx"));
     assert!(!preset_sets_settings("", "my_dx"));
 }

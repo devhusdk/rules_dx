@@ -137,7 +137,7 @@ impl Context {
 fn collect_all() -> Result<(), String> {
     let coverage_dir = PathBuf::from(required("COVERAGE_DIR")?);
     let execroot = PathBuf::from(required("ROOT")?);
-    let runfiles_dir = env::var("RUNFILES_DIR").ok().map(|dir| {
+    let runfiles_dir = env::var("TEST_SRCDIR").ok().map(|dir| {
         let path = PathBuf::from(dir);
         if path.is_absolute() {
             path
@@ -248,7 +248,7 @@ fn collect_gcov(ctx: &Context, gcov: &str) -> Result<String, String> {
     };
     let notes = gcov::gcno_by_key(&manifest);
     let workspace = env::var("TEST_WORKSPACE").unwrap_or_default();
-    let gcdas = gcov::gcda_files(&ctx.coverage_dir);
+    let gcdas = gcov::gcda_files(&ctx.coverage_dir)?;
     let tool = ctx.tool(gcov);
     let mut report = gcov::Report::new();
     for gcda in gcdas {
@@ -427,7 +427,7 @@ fn required(name: &str) -> Result<String, String> {
 
 #[inline]
 #[must_use]
-pub fn run_process(_args: Vec<String>) -> i32 {
+pub fn run_process(_args: &[String]) -> i32 {
     match collect_all() {
         Ok(()) => 0,
         Err(message) => {

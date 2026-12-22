@@ -10,19 +10,20 @@ const TAG_NAME: &str = "CACHEDIR.TAG";
 const TAG_SIGNATURE: &[u8] = b"Signature: 8a477f597d28d172789f06886806bc55";
 
 pub(crate) fn slot_caches(slot: &Path) -> Vec<PathBuf> {
-    let mut found = tagged_children(&state::dx_dir(slot), &["local"]);
-    found.extend(tagged_children(
-        &state::local_dir(slot),
-        &state::LOCAL_ENTRIES,
-    ));
+    let local = state::local_dir(slot);
+    if !local
+        .ancestors()
+        .take_while(|step| *step != slot)
+        .all(is_real_dir)
+    {
+        return Vec::new();
+    }
+    let mut found = tagged_children(&local, &state::LOCAL_ENTRIES);
     found.sort();
     found
 }
 
 fn tagged_children(dir: &Path, skip: &[&str]) -> Vec<PathBuf> {
-    if !is_real_dir(dir) {
-        return Vec::new();
-    }
     let Ok(entries) = fs::read_dir(dir) else {
         return Vec::new();
     };
@@ -70,20 +71,37 @@ mod tests {
     #[test]
     fn finds_tagged_children_only() {
         let temp = dx_test_scratch::tempdir("dx-worktree-cache-");
-        let dx = temp.path().join(".dx");
-        tag(&dx.join("launcher"));
-        fs::create_dir_all(dx.join("plain")).unwrap();
-        assert_eq!(slot_caches(temp.path()), vec![dx.join("launcher")]);
+        let local = state::local_dir(temp.path());
+        tag(&local.join("launcher"));
+        fs::create_dir_all(local.join("plain")).unwrap();
+        assert_eq!(slot_caches(temp.path()), vec![local.join("launcher")]);
     }
 
     #[test]
     fn ignores_wrong_signature_and_short_tags() {
         let temp = dx_test_scratch::tempdir("dx-worktree-cache-");
-        let dx = temp.path().join(".dx");
-        fs::create_dir_all(dx.join("a")).unwrap();
-        fs::write(dx.join("a").join(TAG_NAME), "Signature: nope").unwrap();
-        fs::create_dir_all(dx.join("b")).unwrap();
-        fs::write(dx.join("b").join(TAG_NAME), "Sig").unwrap();
+        let local = state::local_dir(temp.path());
+        for (name, text) in [
+            ("a", "Signature: 00000000000000000000000000000000\n"),
+            ("b", "Sig"),
+        ] {
+            let _tag = dx_testing::write_at(&local.join(name), TAG_NAME, text);
+        }
+        assert_eq!(slot_caches(temp.path()), Vec::<PathBuf>::new());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn ignores_a_tag_that_is_a_symlink() {
+        let temp = dx_test_scratch::tempdir("dx-worktree-cache-");
+        let local = state::local_dir(temp.path());
+        let elsewhere = temp.path().join("elsewhere");
+        tag(&elsewhere);
+        for (name, target) in [("valid", TAG_NAME), ("dangling", "gone")] {
+            fs::create_dir_all(local.join(name)).unwrap();
+            std::os::unix::fs::symlink(elsewhere.join(target), local.join(name).join(TAG_NAME))
+                .unwrap();
+        }
         assert_eq!(slot_caches(temp.path()), Vec::<PathBuf>::new());
     }
 
@@ -98,21 +116,9 @@ mod tests {
     }
 
     #[test]
-    fn finds_tagged_caches_under_local() {
-        let temp = dx_test_scratch::tempdir("dx-worktree-cache-");
-        let local = state::local_dir(temp.path());
-        tag(&local.join("launcher"));
-        tag(&temp.path().join(".dx").join("ruff"));
-        assert_eq!(
-            slot_caches(temp.path()),
-            vec![local.join("launcher"), temp.path().join(".dx").join("ruff")]
-        );
-    }
-
-    #[test]
     fn does_not_descend_below_children() {
         let temp = dx_test_scratch::tempdir("dx-worktree-cache-");
-        tag(&temp.path().join(".dx").join("a").join("b"));
+        tag(&state::local_dir(temp.path()).join("a").join("b"));
         assert_eq!(slot_caches(temp.path()), Vec::<PathBuf>::new());
     }
 
@@ -121,18 +127,26 @@ mod tests {
         let temp = dx_test_scratch::tempdir("dx-worktree-cache-");
         let real = temp.path().join("elsewhere");
         tag(&real);
-        let dx = temp.path().join("slot").join(".dx");
-        fs::create_dir_all(&dx).unwrap();
-        dx_os_sys_core::fs::link_dir(&real, &dx.join("link")).unwrap();
+        let local = state::local_dir(&temp.path().join("slot"));
+        fs::create_dir_all(&local).unwrap();
+        dx_os_sys_core::fs::link_dir(&real, &local.join("link")).unwrap();
         assert_eq!(
             slot_caches(&temp.path().join("slot")),
             Vec::<PathBuf>::new()
         );
 
         let other = temp.path().join("other");
-        fs::create_dir_all(&other).unwrap();
-        dx_os_sys_core::fs::link_dir(real.parent().unwrap(), &other.join(".dx")).unwrap();
+        let linked = state::local_dir(&other);
+        fs::create_dir_all(linked.parent().unwrap()).unwrap();
+        dx_os_sys_core::fs::link_dir(real.parent().unwrap(), &linked).unwrap();
         tag(&real.join("c"));
         assert_eq!(slot_caches(&other), Vec::<PathBuf>::new());
+
+        let shared = temp.path().join("shared");
+        tag(&shared.join("dx").join("launcher"));
+        let third = temp.path().join("third");
+        fs::create_dir_all(&third).unwrap();
+        dx_os_sys_core::fs::link_dir(&shared, &third.join(state::CACHE_DIR)).unwrap();
+        assert_eq!(slot_caches(&third), Vec::<PathBuf>::new());
     }
 }

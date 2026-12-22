@@ -1,12 +1,14 @@
-use dx_path_core::host::Os;
+use dx_host::Os;
 use serde_json::Value;
 
 use crate::ToolSeverity;
 use crate::{ColumnEncoding, TextPosition};
 
-use super::common::{FileFinding, ParseError, as_text, finding, require_findings};
+use super::common::{FileFinding, ParseError, as_text, finding, require_error};
 
 const TOOL: &str = "ghc";
+
+const INCONSISTENT_FLAGS: u64 = 74335;
 
 #[inline]
 pub fn parse_ghc(
@@ -23,8 +25,9 @@ fn parse_ghc_for(
     files: &[&str],
     os: Os,
 ) -> Result<Vec<FileFinding>, ParseError> {
+    let text = as_text(TOOL, output)?;
     let mut found = Vec::new();
-    for raw in as_text(TOOL, output)?.lines() {
+    for raw in text.lines() {
         let Ok(Value::Object(object)) = serde_json::from_str::<Value>(raw.trim()) else {
             continue;
         };
@@ -65,12 +68,24 @@ fn parse_ghc_for(
             ))
         });
         let Some((path, line, column)) = located else {
-            if severity == ToolSeverity::Error {
-                return Err(ParseError::UnknownFile {
-                    path: "an error without a source span".to_owned(),
-                    tool: TOOL,
-                });
+            if object.get("code").and_then(Value::as_u64) == Some(INCONSISTENT_FLAGS) {
+                continue;
             }
+            let Some(file) = files.first().filter(|_| severity == ToolSeverity::Warning) else {
+                return Err(ParseError::shape(
+                    TOOL,
+                    format!("error without a source span: {message}"),
+                ));
+            };
+            found.push(finding(
+                TOOL,
+                file,
+                rule_id,
+                message,
+                severity,
+                TextPosition::FILE,
+                ColumnEncoding::ScalarsTabs { width: 8 },
+            ));
             continue;
         };
         let native = native_slashes(path, os);
@@ -98,17 +113,7 @@ fn parse_ghc_for(
             ColumnEncoding::ScalarsTabs { width: 8 },
         ));
     }
-    require_findings(TOOL, &found, code)?;
-    if code != Some(0i32)
-        && !found
-            .iter()
-            .any(|entry| entry.finding.severity == ToolSeverity::Error)
-    {
-        return Err(ParseError::shape(
-            TOOL,
-            "nonzero exit without a parsed error diagnostic".to_owned(),
-        ));
-    }
+    require_error(TOOL, &found, code, text)?;
     Ok(found)
 }
 
@@ -129,6 +134,12 @@ mod tests {
     fn line(file: &str, severity: &str, code: &str, message: &str) -> String {
         format!(
             "{{\"version\":\"1.1\",\"ghcVersion\":\"ghc-9.10.3\",\"span\":{{\"file\":\"{file}\",\"start\":{{\"line\":3,\"column\":7}},\"end\":{{\"line\":3,\"column\":9}}}},\"severity\":\"{severity}\",\"code\":{code},\"rendered\":\"x\",\"message\":[\"{message}\"],\"hints\":[]}}\n"
+        )
+    }
+
+    fn spanless(severity: &str, code: &str, message: &str) -> String {
+        format!(
+            "{{\"version\":\"1.1\",\"ghcVersion\":\"ghc-9.12.5\",\"span\":null,\"severity\":\"{severity}\",\"code\":{code},\"rendered\":\"x\",\"message\":[\"{message}\"],\"hints\":[]}}\n"
         )
     }
 
@@ -174,7 +185,7 @@ mod tests {
     fn ghc_werror_warning_with_a_nonzero_exit_and_no_error_fails() {
         let text = line(FILE, "Warning", "40910", "Defined but not used");
         let err = parse_ghc(text.as_bytes(), Some(1i32), &[FILE]).expect_err("failed");
-        assert!(err.to_string().contains("without a parsed error"));
+        assert!(err.to_string().contains("Defined but not used"), "{err}");
     }
 
     #[test]
@@ -196,19 +207,33 @@ mod tests {
     }
 
     #[test]
-    fn ghc_error_with_a_null_span_fails() {
-        let text = "{\"version\":\"1.1\",\"span\":null,\"severity\":\"Error\",\"code\":null,\"message\":[\"boom\"]}\n";
-        assert!(
-            parse_ghc(text.as_bytes(), Some(1i32), &[FILE])
-                .err()
-                .is_some()
-        );
+    fn ghc_error_with_a_null_span_fails_with_its_message() {
+        let text = spanless("Error", "82272", "module `B' cannot be found locally");
+        let err = parse_ghc(text.as_bytes(), Some(1i32), &[FILE]).expect_err("failed");
+        assert!(err.to_string().contains("module `B' cannot"), "{err}");
+    }
+
+    #[test]
+    fn ghc_warning_with_a_null_span_is_on_the_first_file() {
+        let unused = "The following packages were specified via -package or -package-id flags, but were not needed for compilation: - text-2.1.2";
+        let hpc =
+            "Hpc can't be used with `-fno-code' backend compiling to nothing. Ignoring -fhpc.";
+        for (code, message, wanted) in [("42258", unused, 1), ("74335", hpc, 0)] {
+            let text = spanless("Warning", code, message);
+            let found = parse_ghc(text.as_bytes(), Some(0i32), &[FILE, "hs/B.hs"]).expect("parsed");
+            assert_eq!(found.len(), wanted, "{message}");
+            for entry in found {
+                assert_eq!(entry.file, FILE);
+                assert_eq!(entry.finding.message, message);
+                assert_eq!(entry.finding.start, TextPosition::FILE);
+            }
+        }
     }
 
     #[test]
     fn ghc_nonzero_exit_without_json_fails() {
         let err = parse_ghc(b"ghc: panic\n", Some(1i32), &[FILE]).expect_err("failed");
-        assert!(err.to_string().contains("exit 1 with no diagnostics"));
+        assert!(err.to_string().contains("ghc: panic"), "{err}");
     }
 
     #[test]

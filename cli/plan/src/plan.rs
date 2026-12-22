@@ -9,6 +9,7 @@ pub mod workflow;
 use crate::args;
 
 use alloc::borrow::Cow;
+use dx_atomic_fs::path_io::PathIoError;
 use dx_error::DxError;
 use dx_process::rc;
 use dx_process::{ArgvPolicy, ProtectedFlag, SharedSettingGuards, WorkflowArgv};
@@ -32,7 +33,7 @@ pub use run_deploy::{
 };
 pub use run_temp::{
     bep_path, clean_for_stop, create_run_temp_dir, intended_path, patch_path, remove_on_stop,
-    remove_stale_run_dirs, results_path, run_id,
+    results_path, run_id,
 };
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -307,6 +308,17 @@ pub(crate) fn preset_sets_rust_settings(workspace: &Path, repo: &str) -> bool {
 
 #[must_use]
 #[inline]
+pub fn platform_option(platform: &str) -> String {
+    let label = if platform.contains([':', '/']) {
+        platform.to_owned()
+    } else {
+        rules_dx_label(&format!("platforms:{platform}"))
+    };
+    format!("--platforms={label}")
+}
+
+#[must_use]
+#[inline]
 pub fn rules_dx_label(rest: &str) -> String {
     format!("@{}//{rest}", rules_dx_repo())
 }
@@ -331,8 +343,9 @@ pub fn set_pattern_dir(dir: &Path) {
 }
 
 #[inline]
-pub fn set_rules_dx_repo(workspace: &Path) {
-    drop(RULES_DX_REPO.set(dx_module_bazel::rules_dx_repo(workspace)));
+pub fn set_rules_dx_repo(workspace: &Path) -> Result<(), PathIoError> {
+    drop(RULES_DX_REPO.set(dx_module_bazel::rules_dx_repo(workspace)?));
+    Ok(())
 }
 
 #[inline]
@@ -599,7 +612,7 @@ mod tests {
     }
 
     fn preset_with(families: &[&str]) -> String {
-        let mut text = dx_preset::render_with("rules_dx", Some(true));
+        let mut text = dx_preset::render("rules_dx");
         for (_, flags) in dx_families::setup_flags(families.iter().copied()) {
             for flag in flags {
                 text.push_str(&flag);

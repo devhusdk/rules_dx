@@ -129,8 +129,8 @@ cc_doc_shard(
 )
 ```
 
-Doxygen has no Linux arm64 or Windows arm64 build, so those hosts get no C or
-C++ API docs.
+The [support matrix](https://devhusdk.github.io/rules_dx/docs/support-matrix.html)
+lists the hosts that get no C or C++ API docs, and why.
 
 ## Toolchain
 
@@ -142,6 +142,28 @@ LLVM is the default compiler. To use your own compiler instead, see
 `copts`, `defines`, `features`, `includes` and `linkopts` reach the compiler
 exactly as you write them, `select()` values included. The language standard
 is never rewritten: `-std=c++23` compiles as C++23.
+
+### Builds without a sandbox
+
+Bazel normally runs each command in a sandbox, a separate directory with only
+the files the command declares. The way it runs a command is called a strategy,
+and the `local` strategy uses no sandbox.
+
+On Linux and macOS, a compile with LLVM or Xcode fails if `local` is the only
+strategy Bazel can use for it. This can happen with `--spawn_strategy=local`, or
+with `no-sandbox` but not `no-remote` in the `tags` of the target:
+
+```text
+CppCompile spawn, which requires sandboxing due to path mapping, cannot be executed with any of the available strategies
+```
+
+To fix it, add this line to `.bazelrc`:
+
+```text
+common --experimental_output_paths=off
+```
+
+You do not need this line for rules_xcodeproj.
 
 ### GCC
 

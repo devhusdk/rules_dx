@@ -40,6 +40,9 @@ fn tombi_fake(
     }
     let file = last_file(argv);
     let text = fs::read_to_string(&file)?;
+    let shown = Path::new(&file)
+        .strip_prefix(cwd)
+        .unwrap_or_else(|_| Path::new(&file));
     let command = argv[1].to_string_lossy().into_owned();
     let check = argv.iter().any(|arg| arg == "--check");
     if command == "format" && !check {
@@ -52,12 +55,12 @@ fn tombi_fake(
     }
     let entries = if command == "format" && text.contains("a=1") {
         serde_json::json!([{
-            "path": file, "level": "error", "code": "not-formatted",
+            "path": shown, "level": "error", "code": "not-formatted",
             "message": "File is not formatted", "range": null,
         }])
     } else if command == "lint" && text.contains("b = \n") {
         serde_json::json!([{
-            "path": file, "level": "error", "code": "syntax/expected-value",
+            "path": shown, "level": "error", "code": "syntax/expected-value",
             "message": "expected value",
             "range": {"start": {"line": 2u32, "column": 4u32}, "end": {"line": 2u32, "column": 5u32}},
         }])

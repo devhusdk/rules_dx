@@ -1,8 +1,8 @@
 """Local-first Packagist updater for dx deploy."""
 
 load("//core:rlocation.bzl", "rlocation_path")
-load(":config.bzl", "DEPLOY_TOOL", "deploy_attrs", "deploy_config", "deployment_budget")
-load(":deployment.bzl", "deployment")
+load(":config.bzl", "deploy_attrs", "deploy_config")
+load(":deployment.bzl", "tool_deployment")
 load(":validate_packagist.bzl", "packagist_composer_error", "packagist_name_error", "packagist_repository_error")
 
 visibility("private")
@@ -49,21 +49,13 @@ def packagist_deploy(name, package, composer_json, repository_url, build_mode = 
         if error != "":
             fail(error + where)
 
-    config_target = name + "_config"
     _packagist_config(
-        name = config_target,
+        name = name + "_config",
         composer_json = composer_json,
         deploy_name = name,
         package = package,
         repository_url = repository_url,
-        **attrs
+        **attrs,
     )
 
-    deployment(
-        name = name,
-        sbom = sbom,
-        config = ":" + config_target,
-        deploy = DEPLOY_TOOL,
-        build_mode = build_mode,
-        **(deployment_budget(name, size_budget, [composer_json]) | attrs)
-    )
+    tool_deployment(name, [composer_json], build_mode, sbom, size_budget, attrs)

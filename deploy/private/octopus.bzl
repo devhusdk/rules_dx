@@ -1,8 +1,8 @@
 """Octopus Deploy publisher for dx deploy."""
 
 load("//core:rlocation.bzl", "rlocation_path")
-load(":config.bzl", "DEPLOY_TOOL", "deploy_attrs", "deploy_config", "deploy_identity", "deployment_budget")
-load(":deployment.bzl", "deployment")
+load(":config.bzl", "deploy_attrs", "deploy_config", "deploy_identity")
+load(":deployment.bzl", "tool_deployment")
 load(":validate_octopus.bzl", "OCTOPUS_DEFAULT_REGISTRY_URL", "octopus_channel_error", "octopus_environment_error", "octopus_package_error", "octopus_package_id_error", "octopus_project_error", "octopus_registry_url_error", "octopus_space_error", "octopus_version_error")
 
 visibility("private")
@@ -96,9 +96,8 @@ def octopus_deploy(name, srcs, project, package = "", channel = "Default", versi
     if registry_error != "":
         fail(registry_error + " (in " + native.package_name() + ":" + name + ")")
 
-    config_target = name + "_config"
     _octopus_config(
-        name = config_target,
+        name = name + "_config",
         channel = channel,
         deploy_to = deploy_to,
         drop_name = name,
@@ -108,14 +107,7 @@ def octopus_deploy(name, srcs, project, package = "", channel = "Default", versi
         srcs = srcs,
         space = space,
         version = version,
-        **attrs
+        **attrs,
     )
 
-    deployment(
-        name = name,
-        sbom = sbom,
-        config = ":" + config_target,
-        deploy = DEPLOY_TOOL,
-        build_mode = build_mode,
-        **(deployment_budget(name, size_budget, [srcs]) | attrs)
-    )
+    tool_deployment(name, [srcs], build_mode, sbom, size_budget, attrs)

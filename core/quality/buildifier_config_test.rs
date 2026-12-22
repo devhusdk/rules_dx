@@ -1,11 +1,9 @@
 #[cfg(test)]
 mod tests {
-    use core::time::Duration;
     use dx_testing::{Run, env_file, env_files, path_text, read, run, run_command, write};
     use quality_adapter::parsers::buildifier::parse_buildifier;
     use quality_commands::commands::{Invocation, buildifier_check, buildifier_fix};
-    use quality_finding::ColumnEncoding;
-    use quality_finding::common::{FileFinding, unformatted_at};
+    use quality_finding::common::{FileFinding, unformatted_file};
     use std::path::Path;
     use std::process::Command;
 
@@ -17,7 +15,6 @@ mod tests {
             Command::new(program)
                 .args(args)
                 .current_dir(dir.join(&invocation.cwd_rel)),
-            Duration::from_secs(60),
         )
         .expect("run buildifier")
     }
@@ -42,13 +39,7 @@ mod tests {
         let flagged = run_invocation(&buildifier_check(&buildifier, &files, Some("")), &dir);
         let found = findings(&flagged, &path);
         assert!(
-            found.contains(&unformatted_at(
-                "buildifier",
-                &path,
-                1,
-                1,
-                ColumnEncoding::Scalars
-            )),
+            found.contains(&unformatted_file("buildifier", &path)),
             "check must report the unsorted list as unformatted: {found:?}"
         );
         assert!(

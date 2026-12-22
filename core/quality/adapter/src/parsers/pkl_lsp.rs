@@ -47,9 +47,6 @@ pub fn parse_pkl_lsp(
                 detail: err.to_string(),
                 tool: TOOL,
             })?;
-        if diagnostic.line == 0 || diagnostic.col == 0 {
-            return Err(ParseError::shape(TOOL, "zero position"));
-        }
         let checked = known_native(TOOL, files, &diagnostic.file)?;
         findings.push(FileFinding {
             file: checked.to_owned(),
@@ -151,12 +148,6 @@ mod tests {
         );
         assert!(
             parse_pkl_lsp(DIRTY.as_bytes(), Some(1i32), &["/s/other.pkl"])
-                .err()
-                .is_some()
-        );
-        let zero = DIRTY.replace("\"col\":5", "\"col\":0");
-        assert!(
-            parse_pkl_lsp(zero.as_bytes(), Some(1i32), &FILES)
                 .err()
                 .is_some()
         );

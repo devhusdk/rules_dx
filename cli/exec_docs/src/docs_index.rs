@@ -1,6 +1,5 @@
 use core::fmt::Display;
 use dx_bep::{Foreign, OutputAccount, OutputEvents};
-use dx_error::code::ErrorCode;
 use dx_exec_core::common::own_account;
 use dx_plan::plan::{DOCS_SHARD_OUTPUT_GROUP, DOCS_TOOLS_OUTPUT_GROUP};
 use dx_plan::resolve::QueryRunner;
@@ -8,9 +7,7 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-pub(crate) const CODE_INDEX_FAILED: &str = ErrorCode::DocsIndexFailed.name();
-
-const INDEX_DIR: &str = ".dx/local/docs";
+const INDEX_DIR: &str = ".cache/dx/docs";
 
 const BOOK_TOML: &str = "[book]\ntitle = \"API reference\"\nlanguage = \"en\"\nsrc = \"src\"\n";
 
@@ -194,10 +191,10 @@ mod tests {
     #[test]
     fn aggregate_gets_every_shard_once_in_order() {
         let shards = [PathBuf::from("/w/a/a.shard"), PathBuf::from("/w/b/b.shard")];
-        let options = aggregate_options(&shards, Path::new("/w/.dx/local/docs/work"));
+        let options = aggregate_options(&shards, Path::new("/w/.cache/dx/docs/work"));
         let listed: Vec<String> = options.shards.iter().map(|item| posix_str(item)).collect();
         assert_eq!(listed, ["/w/a/a.shard", "/w/b/b.shard"]);
-        assert_eq!(posix_str(&options.api_tree), "/w/.dx/local/docs/work/api");
+        assert_eq!(posix_str(&options.api_tree), "/w/.cache/dx/docs/work/api");
         assert!(options.source_url.is_empty(), "{options:?}");
     }
 

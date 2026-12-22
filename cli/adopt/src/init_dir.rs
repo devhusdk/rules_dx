@@ -2,16 +2,14 @@ use std::fs;
 use std::io::ErrorKind;
 use std::path::Path;
 
-use dx_path::host::is_reserved_device;
-use dx_path::state::DX_DIR;
+use dx_path::state::{CACHE_DIR, DX_DIR};
+use dx_portable_name::is_reserved_device;
 
 use super::{AdoptError, DX_VERSION};
 use crate::Ownership;
 use crate::scaffold::{FileKind, ScaffoldFile, with_header};
 
 pub const DEFAULT_INIT_MODULE: &str = "my_project";
-
-pub const FRESH_BAZEL_VERSION: &str = dx_preset::PRESET_BAZEL_PIN;
 
 fn segment_reason(segment: &str) -> Option<String> {
     if segment.is_empty() || segment == "." || segment == ".." {
@@ -113,7 +111,7 @@ pub fn fresh_blocker(root: &Path) -> Option<String> {
             .filter_map(|entry| {
                 let name = entry.file_name().to_string_lossy().into_owned();
                 let blocks = match name.as_str() {
-                    ".git" | ".bazelversion" | DX_DIR => false,
+                    ".git" | ".bazelversion" | CACHE_DIR | DX_DIR => false,
                     "MODULE.bazel" => !is_fresh_module(&entry.path()),
                     _ => !is_repo_file(&name),
                 };
@@ -154,32 +152,23 @@ fn is_fresh_module(path: &Path) -> bool {
     else {
         return false;
     };
-    plan_fresh_files(module)
-        .first()
-        .is_some_and(|file| file.content == text)
+    fresh_module_file(module).content == text
 }
 
 #[must_use]
 #[inline]
-pub fn plan_fresh_files(module: &str) -> Vec<ScaffoldFile> {
-    vec![
-        ScaffoldFile {
-            content: with_header(
-                Ownership::Lines,
-                "MODULE.bazel",
-                &format!(
-                    "module(name = \"{module}\")\n\nbazel_dep(name = \"rules_dx\", version = \"{DX_VERSION}\")\n"
-                ),
+pub fn fresh_module_file(module: &str) -> ScaffoldFile {
+    ScaffoldFile {
+        content: with_header(
+            Ownership::Lines,
+            "MODULE.bazel",
+            &format!(
+                "module(name = \"{module}\")\n\nbazel_dep(name = \"rules_dx\", version = \"{DX_VERSION}\")\n"
             ),
-            kind: FileKind::WriteOnce,
-            path: "MODULE.bazel".to_owned(),
-        },
-        ScaffoldFile {
-            content: format!("{FRESH_BAZEL_VERSION}\n"),
-            kind: FileKind::WriteOnce,
-            path: ".bazelversion".to_owned(),
-        },
-    ]
+        ),
+        kind: FileKind::WriteOnce,
+        path: "MODULE.bazel".to_owned(),
+    }
 }
 
 #[cfg(test)]
@@ -302,7 +291,7 @@ mod tests {
     fn fresh_survives_an_interrupted_init_but_not_an_edited_module() {
         let scratch = dx_test_scratch::tempdir("dx-init-interrupted-");
         let root = scratch.path();
-        let module = plan_fresh_files("demo")[0].content.clone();
+        let module = fresh_module_file("demo").content;
         fs::write(root.join("MODULE.bazel"), &module).expect("module");
         assert!(is_fresh_dir(root));
         fs::write(root.join(".bazelversion"), "9.0.0\n").expect("version");
@@ -314,8 +303,7 @@ mod tests {
 
     #[test]
     fn fresh_module_depends_on_rules_dx() {
-        let files = plan_fresh_files("demo");
-        let module = &files[0];
+        let module = fresh_module_file("demo");
         assert_eq!(module.path, "MODULE.bazel");
         assert!(!module.content.contains("include("));
         assert!(module.content.contains(&format!(
@@ -325,14 +313,6 @@ mod tests {
             module
                 .content
                 .starts_with("# dx: yours; dx adds its missing lines\nmodule(name = \"demo\")\n")
-        );
-    }
-
-    #[test]
-    fn fresh_workspace_pins_the_bazel_version() {
-        assert_eq!(
-            plan_fresh_files("demo")[1].content,
-            format!("{FRESH_BAZEL_VERSION}\n")
         );
     }
 }

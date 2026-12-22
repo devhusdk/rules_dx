@@ -19,21 +19,13 @@
     "windows_x86_64"
   ],
   "pins": [],
-  "entry_points": [
-    "kubernetes_library",
-    "kubernetes_schemas"
-  ],
   "quality": {
     "aspect_yaml_keys": [
       "apiVersion",
       "kind"
     ],
     "bzl": "kubernetes/private/quality:kubernetes.bzl",
-    "classes": [
-      "kubernetes"
-    ],
     "defaults": {
-      "audit": [],
       "format": [],
       "lint": [
         "kubeconform",
@@ -47,10 +39,8 @@
       ".yaml",
       ".yml"
     ],
-    "aspects": {
-      "lint": [
-        "real_kubernetes_lint_aspect"
-      ]
-    }
+    "capabilities": [
+      "lint"
+    ]
   }
 }

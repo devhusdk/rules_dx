@@ -18,19 +18,9 @@
     "windows_x86_64"
   ],
   "pins": [],
-  "entry_points": [
-    "avro_library",
-    "avro_cc_library",
-    "avro_java_library",
-    "avro_doc_shard"
-  ],
   "quality": {
-    "bzl": "core/quality:families/avro.bzl",
-    "classes": [
-      "avro"
-    ],
+    "bzl": "avro/private/quality:avro.bzl",
     "defaults": {
-      "audit": [],
       "format": [],
       "lint": [
         "avro_tools",
@@ -41,23 +31,16 @@
     "file_extensions": [
       ".avsc"
     ],
-    "aspects": {
-      "lint": [
-        "real_avro_lint_aspect"
-      ],
-      "typecheck": [
-        "real_avro_typecheck_aspect"
-      ]
-    }
+    "capabilities": [
+      "lint",
+      "typecheck"
+    ]
   },
   "docs": {
     "bzl": "tools/docs/avro:aspect.bzl",
     "file_extensions": [
       ".avdl",
       ".avsc"
-    ],
-    "aspects": [
-      "real_avro_docs_aspect"
     ]
   }
 }

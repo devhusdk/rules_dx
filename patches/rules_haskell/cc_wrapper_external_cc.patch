@@ -2,7 +2,7 @@ Upstream: tweag/rules_haskell#2537
 diff --git a/haskell/private/cc_wrapper.py.tpl b/haskell/private/cc_wrapper.py.tpl
 --- a/haskell/private/cc_wrapper.py.tpl
 +++ b/haskell/private/cc_wrapper.py.tpl
-@@ -1038,7 +1038,10 @@ def find_cc():
+@@ -1058,7 +1058,10 @@ def find_cc():
                  r = bazel_runfiles.CreateManifestBased(manifest_path)
              elif exe_path is not None and os.path.isfile(exe_path):
                  r = bazel_runfiles.CreateDirectoryBased(exe_path + ".runfiles")

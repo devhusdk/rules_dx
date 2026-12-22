@@ -10,20 +10,6 @@ TOOLS = {
         "env": [["CUE_REGISTRY", "none"]],
         "kind": "file",
         "resources": "light",
-        "shard": "cue",
-    },
-}
-
-SHARD_SPECS = {
-    "real_cue_format": {
-        "capability": "format",
-        "doc": "Additive CUE format family aspect (cue fmt).",
-        "shard": "cue",
-    },
-    "real_cue_typecheck": {
-        "capability": "typecheck",
-        "doc": "Additive CUE typecheck family aspect (cue vet -c=false).",
-        "shard": "cue",
     },
 }
 
@@ -35,7 +21,7 @@ HOOKS = {
 
 _CFG = real_config(
     tools = TOOLS,
-    shard_specs = SHARD_SPECS,
+    shard = "cue",
     hook_order = HOOK_ORDER,
     context_hooks = HOOKS,
 )

@@ -22,7 +22,7 @@ DxRegistryArtifactsInfo = provider(
     },
 )
 
-DEPLOY_TOOL = Label("@dx_prebuilt//:deploy_tool")
+DEPLOY_TOOL = Label("//deploy/private/tools:deploy_tool")
 
 def deploy_config(ctx, kind, values, runfiles):
     """Writes one deploy config and returns its DefaultInfo and DxDeployConfigInfo."""

@@ -47,6 +47,7 @@ fn record_of(line: &Line<'_>) -> Option<Record> {
             produced,
             manual: false,
             kind: None,
+            sets_min_os: false,
             upstream: Vec::new(),
         });
     }
@@ -72,6 +73,9 @@ fn record_of(line: &Line<'_>) -> Option<Record> {
         },
         produced,
         upstream: edge_labels(rule, &["upstream"]),
+        sets_min_os: rule
+            .attribute("sets_min_os")
+            .is_some_and(|sets| sets.boolean_value == Some(true)),
         manual,
         kind,
         name,
@@ -100,6 +104,25 @@ pub(super) fn parse_inputs(
     expression: &str,
 ) -> Result<BTreeMap<String, Vec<String>>, ResolveError> {
     Ok(parse_lines(bytes, expression, raw_inputs)?
+        .into_iter()
+        .flatten()
+        .collect())
+}
+
+fn platform_list(line: &Line<'_>) -> Option<(String, Vec<String>)> {
+    let rule = line.rule.as_ref()?;
+    let platforms = rule.attribute("platforms")?.string_list_value.texts();
+    Some((
+        rule.name.text()?.to_owned(),
+        platforms.map(str::to_owned).collect(),
+    ))
+}
+
+pub(super) fn parse_platform_lists(
+    bytes: &[u8],
+    expression: &str,
+) -> Result<Vec<(String, Vec<String>)>, ResolveError> {
+    Ok(parse_lines(bytes, expression, platform_list)?
         .into_iter()
         .flatten()
         .collect())
@@ -171,6 +194,8 @@ impl<'a> Rule<'a> {
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct Attribute<'a> {
+    #[serde(default)]
+    boolean_value: Option<bool>,
     #[serde(borrow, default)]
     name: Loose<'a>,
     #[serde(borrow, default)]

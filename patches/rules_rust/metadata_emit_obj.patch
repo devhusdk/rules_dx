@@ -1,7 +1,8 @@
 Upstream: hermeticbuild/rules_rust#141
+Why: The `-Zno-codegen` metadata action of a crate that also emits an object file, as an MSVC library with a build script does, passes the same `--emit=obj`, because the output types reach the crate's SVH; without it a Windows binary or test that links such a crate fails with E0460 or E0463
 --- a/rust/private/rustc.bzl
 +++ b/rust/private/rustc.bzl
-@@ -2373,7 +2373,7 @@
+@@ -2344,7 +2344,7 @@
  
      args_metadata = None
      if build_metadata:

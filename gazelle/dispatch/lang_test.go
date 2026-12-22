@@ -12,10 +12,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/bazel-contrib/bazel-gazelle/v2/label"
 	"github.com/bazelbuild/bazel-gazelle/config"
 	"github.com/bazelbuild/bazel-gazelle/language"
-	"github.com/bazelbuild/bazel-gazelle/resolve"
 	"github.com/bazelbuild/bazel-gazelle/rule"
 
 	"github.com/devhusdk/rules_dx/gazelle/common"
@@ -177,15 +175,31 @@ func TestAfterResolvingDepsEmitsInheritedIgnoreInScope(t *testing.T) {
 	}
 }
 
-func TestCollectUsedIgnoresMergesUsers(t *testing.T) {
-	parent := &common.IgnoreEntry{Value: "v", Path: "a", UsedBy: []string{"a/c"}}
-	twin := &common.IgnoreEntry{Value: "v", Path: "a", UsedBy: []string{"a/b"}}
-	one, two := testConfig(), testConfig()
-	one.Exts = map[string]interface{}{"cc": &common.IgnoreConfig{Ignores: []*common.IgnoreEntry{parent}}}
-	two.Exts = map[string]interface{}{"cc": &common.IgnoreConfig{Ignores: []*common.IgnoreEntry{parent, twin}}}
-	got := (&dispatchLang{configs: []*config.Config{one, two}}).collectUsedIgnores()
-	want := []common.IgnoredImport{{Path: "a", Language: "cc", Value: "v", UsedBy: []string{"a/b", "a/c"}}}
-	if !reflect.DeepEqual(got, want) {
+func TestCollectUsedIgnores(t *testing.T) {
+	entry := func(value, path string, usedBy ...string) *common.IgnoreEntry {
+		return &common.IgnoreEntry{Value: value, Path: path, UsedBy: usedBy}
+	}
+	ignores := func(langs map[string][]*common.IgnoreEntry) *config.Config {
+		cfg := testConfig()
+		cfg.Exts = map[string]interface{}{}
+		for lang, entries := range langs {
+			cfg.Exts[lang] = &common.IgnoreConfig{Ignores: entries}
+		}
+		return cfg
+	}
+	inherited := entry("v", "a", "a/c")
+	l := &dispatchLang{configs: []*config.Config{
+		ignores(map[string][]*common.IgnoreEntry{"vue": {inherited}, "cc": {entry("y", "b", "b"), entry("x", "b", "b"), entry("unused", "b")}}),
+		nil,
+		ignores(map[string][]*common.IgnoreEntry{"vue": {inherited, entry("v", "a", "a/b")}, "avro": {entry("z", "b", "b")}}),
+	}}
+	want := []common.IgnoredImport{
+		{Path: "a", Language: "vue", Value: "v", UsedBy: []string{"a/b", "a/c"}},
+		{Path: "b", Language: "avro", Value: "z", UsedBy: []string{"b"}},
+		{Path: "b", Language: "cc", Value: "x", UsedBy: []string{"b"}},
+		{Path: "b", Language: "cc", Value: "y", UsedBy: []string{"b"}},
+	}
+	if got := l.collectUsedIgnores(); !reflect.DeepEqual(got, want) {
 		t.Fatalf("ignores = %+v, want %+v", got, want)
 	}
 }
@@ -252,43 +266,6 @@ func TestAfterResolvingDepsWithoutManifestEnvWritesNothing(t *testing.T) {
 	}
 	if l.manifest != nil {
 		t.Fatalf("manifest recorder = %+v, want nil", l.manifest)
-	}
-}
-
-func TestCollectUsedIgnoresEmptyWithoutConfigs(t *testing.T) {
-	l := &dispatchLang{}
-	if got := l.collectUsedIgnores(); len(got) != 0 {
-		t.Fatalf("ignores = %v, want empty", got)
-	}
-}
-
-func TestCollectUsedIgnoresSortsAndFilters(t *testing.T) {
-	cfg := testConfig()
-	cfg.Exts = map[string]interface{}{}
-	cfg.Exts["cc"] = &common.IgnoreConfig{Ignores: []*common.IgnoreEntry{
-		{Value: "zlib", Path: "pkg/z.cc", UsedBy: []string{"pkg/z.cc"}},
-		{Value: "stale", Path: "pkg/s.cc"},
-	}}
-	cfg.Exts["vue"] = &common.IgnoreConfig{Ignores: []*common.IgnoreEntry{
-		{Value: "chart", Path: "pkg/a.vue", UsedBy: []string{"pkg/a.vue"}},
-	}}
-	cfg.Exts["python"] = &common.IgnoreConfig{Ignores: []*common.IgnoreEntry{
-		{Value: "requests", Path: "pkg/m.py", UsedBy: []string{"pkg/m.py"}},
-	}}
-	l := &dispatchLang{configs: []*config.Config{cfg, nil, cfg}}
-	want := []common.IgnoredImport{
-		{Path: "pkg/a.vue", Language: "vue", Value: "chart", UsedBy: []string{"pkg/a.vue"}},
-		{Path: "pkg/m.py", Language: "python", Value: "requests", UsedBy: []string{"pkg/m.py"}},
-		{Path: "pkg/z.cc", Language: "cc", Value: "zlib", UsedBy: []string{"pkg/z.cc"}},
-	}
-	got := l.collectUsedIgnores()
-	if len(got) != len(want) {
-		t.Fatalf("ignores = %+v, want %+v", got, want)
-	}
-	for i := range want {
-		if !reflect.DeepEqual(got[i], want[i]) {
-			t.Errorf("ignore %d = %+v, want %+v", i, got[i], want[i])
-		}
 	}
 }
 
@@ -367,91 +344,8 @@ func TestBeforeFailsClosedOnBadGenerateMode(t *testing.T) {
 	}
 }
 
-func TestCollectUsedIgnoresTieBreaksOnLanguageAndValue(t *testing.T) {
-	cfg := testConfig()
-	cfg.Exts = map[string]interface{}{}
-	cfg.Exts["cc"] = &common.IgnoreConfig{Ignores: []*common.IgnoreEntry{
-		{Value: "b", Path: "pkg/same", UsedBy: []string{"pkg/same"}},
-		{Value: "a", Path: "pkg/same", UsedBy: []string{"pkg/same"}},
-	}}
-	cfg.Exts["java"] = &common.IgnoreConfig{Ignores: []*common.IgnoreEntry{
-		{Value: "c", Path: "pkg/same", UsedBy: []string{"pkg/same"}},
-	}}
-	l := &dispatchLang{configs: []*config.Config{cfg}}
-	want := []common.IgnoredImport{
-		{Path: "pkg/same", Language: "cc", Value: "a", UsedBy: []string{"pkg/same"}},
-		{Path: "pkg/same", Language: "cc", Value: "b", UsedBy: []string{"pkg/same"}},
-		{Path: "pkg/same", Language: "java", Value: "c", UsedBy: []string{"pkg/same"}},
-	}
-	got := l.collectUsedIgnores()
-	if len(got) != len(want) {
-		t.Fatalf("ignores = %+v, want %+v", got, want)
-	}
-	for i := range want {
-		if !reflect.DeepEqual(got[i], want[i]) {
-			t.Errorf("ignore %d = %+v, want %+v", i, got[i], want[i])
-		}
-	}
-}
-
 type stubLang struct {
 	language.BaseLang
-}
-
-func TestSingleLanguageUnresolvedImportHints(t *testing.T) {
-	hinted := []string{
-		"astro", "cc", "csharp", "fsharp", "java", "javascript", "kotlin", "lua", "mdx",
-		"ownership", "perl", "php", "protobuf", "python", "avro", "capnproto",
-		"flatbuffers", "thrift", "rego", "ruby", "scala", "svelte", "vue",
-	}
-	composed := map[string]language.Language{}
-	for _, lang := range composedLanguages() {
-		composed[lang.Name()] = lang
-		if _, single := lang.(*common.SingleLang); single && !slices.Contains(hinted, lang.Name()) {
-			t.Errorf("%s shares the single-language driver but pins no unresolved-import hint", lang.Name())
-		}
-	}
-	emptyIndex := resolve.NewRuleIndex(func(*rule.Rule, string) resolve.Resolver { return nil })
-	emptyIndex.Finish()
-	resolverCfg := config.New()
-	resolver := &resolve.Configurer{}
-	resolver.RegisterFlags(nil, "update", resolverCfg)
-	if err := resolver.CheckFlags(nil, resolverCfg); err != nil {
-		t.Fatalf("resolver CheckFlags: %v", err)
-	}
-	resolver.Configure(resolverCfg, "app", nil)
-	for _, name := range hinted {
-		lang, ok := composed[name].(interface {
-			language.Language
-			failingLanguage
-		})
-		if !ok {
-			t.Errorf("%s is not composed into dispatch, or does not share the single-language driver", name)
-			continue
-		}
-		kinds := lang.Kinds()
-		if len(kinds) == 0 {
-			t.Errorf("%s declares no kinds", name)
-			continue
-		}
-		kind := ""
-		for k := range kinds {
-			if kind == "" || k < kind {
-				kind = k
-			}
-		}
-		lang.Before(context.Background())
-		from := label.New("", "app", "app")
-		lang.Resolve(resolverCfg, emptyIndex, nil, rule.NewRule(kind, "app"),
-			common.WrapImportSet([]string{"Missing"}), from)
-		prefix := name + ": " + from.String() + ": unresolved import \"Missing\"; "
-		suffix := "; or add \"# gazelle:dx_ignore_import " + name + " Missing\" to app/BUILD.bazel"
-		lang.AfterResolvingDeps(context.Background())
-		got := common.Errors.Take()
-		if len(got) != 1 || !strings.HasPrefix(got[0].Message, prefix) || !strings.HasSuffix(got[0].Message, suffix) || len(got[0].Message) <= len(prefix)+len(suffix) {
-			t.Errorf("%s unresolved import = %#v, want a hint between %q and %q", name, got, prefix, suffix)
-		}
-	}
 }
 
 func ignoreFile(values ...string) *rule.File {
@@ -685,7 +579,7 @@ func apkBuild(attrs string) string {
 func wantAndroidErrors(t *testing.T, l *dispatchLang, want ...string) {
 	t.Helper()
 	if len(l.errors) != len(want) {
-		t.Fatalf("errors = %q, want %d", l.errors, len(want))
+		t.Fatalf("errors = %q, want %d", common.Messages(l.errors), len(want))
 	}
 	for i, w := range want {
 		if !strings.Contains(l.errors[i].Message, w) {
@@ -722,6 +616,24 @@ func TestAndroidMalformedManifestFails(t *testing.T) {
 	l, _ := androidCheck(t, apkBuild("    app_id = \"org.example.adoptandroid\",\n    manifest = \"AndroidManifest.xml\",\n"),
 		map[string]string{"AndroidManifest.xml": "<manifest><uses-sdk></manifest>"})
 	wantAndroidErrors(t, l, "android: //app:adopt_apk: manifest AndroidManifest.xml: malformed manifest")
+}
+
+func TestAndroidReportsAnUnreadableManifest(t *testing.T) {
+	build := apkBuild("    app_id = \"org.example.adoptandroid\",\n    manifest = \"src/AndroidManifest.xml\",\n")
+	for _, tc := range []struct {
+		name  string
+		files map[string]string
+		want  []string
+	}{
+		{"readable", map[string]string{"src/AndroidManifest.xml": androidTestManifest}, nil},
+		{"missing", nil, nil},
+		{"unreadable", map[string]string{"src/AndroidManifest.xml/file": ""}, []string{"android: app: read src/AndroidManifest.xml: "}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			l, _ := androidCheck(t, build, tc.files)
+			wantAndroidErrors(t, l, tc.want...)
+		})
+	}
 }
 
 func TestAndroidGeneratedManifestSkipped(t *testing.T) {
@@ -766,9 +678,9 @@ func TestAndroidCheckWritesNothing(t *testing.T) {
 }
 
 func TestAndroidNilFile(t *testing.T) {
-	if errs := checkAndroid(language.GenerateArgs{Rel: "app"}); errs != nil {
-		t.Errorf("errors = %q, want none", errs)
-	}
+	l := &dispatchLang{}
+	checkAndroid(language.GenerateArgs{Rel: "app"}, l.fail)
+	wantAndroidErrors(t, l)
 }
 
 func TestAfterResolvingDepsRestoresBuildFilesOnFailure(t *testing.T) {

@@ -1,4 +1,4 @@
-use super::common::{FileFinding, ParseError, finding, lines, require_findings};
+use super::common::{FileFinding, ParseError, as_text, finding, lines, require_error};
 use crate::ToolSeverity;
 use crate::{ColumnEncoding, TextPosition};
 
@@ -105,7 +105,7 @@ pub fn parse_msvc_syntax(
             let Some(file) = files.first().copied() else {
                 continue;
             };
-            (file, (1, 1))
+            (file, (0, 0))
         };
         findings.push(finding(
             TOOL,
@@ -120,7 +120,7 @@ pub fn parse_msvc_syntax(
             ColumnEncoding::Scalars,
         ));
     }
-    require_findings(TOOL, &findings, code)?;
+    require_error(TOOL, &findings, code, as_text(TOOL, stdout)?)?;
     Ok(findings)
 }
 
@@ -200,7 +200,11 @@ mod tests {
     #[test]
     fn a_foreign_file_is_dropped_and_fails_closed() {
         let text = "C:\\other\\c.h(2): error C2143: syntax error\n";
-        assert!(parse(text, 2).err().is_some());
+        let warned = format!("src/a.cpp(7): warning C4100: unused\n{text}");
+        for failed in [text, &warned] {
+            let message = parse(failed, 2).expect_err("a failed run").to_string();
+            assert!(message.contains(text.trim()), "{message}");
+        }
         let warnings = parse(&text.replace("error", "warning"), 0).expect("parsed");
         assert!(warnings.is_empty(), "{warnings:?}");
     }

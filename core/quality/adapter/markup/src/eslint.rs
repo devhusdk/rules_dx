@@ -88,19 +88,9 @@ fn parse_eslint_json(
                     tool,
                 });
             }
-            let rule_id = match (message.rule_id.as_ref(), message.fatal) {
-                (Some(rule), _) if !rule.is_empty() => rule.clone(),
-                (Some(_) | None, _) if message.fatal == Some(true) => String::new(),
-                _ => {
-                    return Err(ParseError::Shape {
-                        detail: format!("ignored file {:?}", report.file_path),
-                        tool,
-                    });
-                }
-            };
-            if message.line < 1 || message.column < 1 {
+            if message.fatal == Some(false) {
                 return Err(ParseError::Shape {
-                    detail: format!("bad position {}:{}", message.line, message.column),
+                    detail: format!("ignored file {:?}", report.file_path),
                     tool,
                 });
             }
@@ -108,33 +98,15 @@ fn parse_eslint_json(
                 line: message.line,
                 column: message.column,
             };
-            let end = match (message.end_line, message.end_column) {
-                (Some(line), Some(column)) => {
-                    if line < 1 || column < 1 {
-                        return Err(ParseError::Shape {
-                            detail: "bad end position".to_owned(),
-                            tool,
-                        });
-                    }
-                    Some(TextPosition { column, line })
-                }
-                (None, None) => None,
-                _ => {
-                    return Err(ParseError::Shape {
-                        detail: "partial end position".to_owned(),
-                        tool,
-                    });
-                }
-            };
             findings.push(FileFinding {
                 file: checked.to_owned(),
                 finding: Finding {
                     tool_id: tool.to_owned(),
-                    rule_id,
+                    rule_id: message.rule_id.clone().unwrap_or_default(),
                     message: message.message.clone(),
                     severity: eslint_severity(tool, message.severity)?,
                     start,
-                    end,
+                    end: Some(TextPosition::reported(message.end_line, message.end_column)),
                     suggestions: Vec::new(),
                     encoding: ColumnEncoding::Utf16,
                     related: Vec::new(),
@@ -153,6 +125,8 @@ fn parse_eslint_json(
 
 #[cfg(test)]
 mod tests {
+    use quality_finding::Place;
+
     use super::*;
 
     const ESLINT_DIRTY: &str = r#"[{"filePath":"/s/dirty.js","messages":[{"ruleId":"no-unused-vars","severity":2,"message":"'unusedVar' is assigned a value but never used.","line":1,"column":7,"endLine":1,"endColumn":16}],"errorCount":1,"warningCount":0}]"#;
@@ -213,32 +187,47 @@ mod tests {
                 .err()
                 .is_some()
         );
-        let bad_pos = ESLINT_DIRTY.replace("\"line\":1,\"column\":7", "\"line\":0,\"column\":7");
-        assert!(
-            parse_eslint(bad_pos.as_bytes(), Some(1i32), &["/s/dirty.js"])
-                .err()
-                .is_some()
-        );
-        let bad_end = ESLINT_DIRTY.replace(
-            "\"endLine\":1,\"endColumn\":16",
-            "\"endLine\":0,\"endColumn\":16",
-        );
-        assert!(
-            parse_eslint(bad_end.as_bytes(), Some(1i32), &["/s/dirty.js"])
-                .err()
-                .is_some()
-        );
-        let partial_end = ESLINT_DIRTY.replace(",\"endColumn\":16", "");
-        assert!(
-            parse_eslint(partial_end.as_bytes(), Some(1i32), &["/s/dirty.js"])
-                .err()
-                .is_some()
-        );
         assert!(
             parse_eslint(b"not json", Some(1i32), &["/s/dirty.js"])
                 .err()
                 .is_some()
         );
+    }
+
+    #[test]
+    fn eslint_reports_messages_without_a_rule_or_a_full_position() {
+        let at = |line, column| Place::Range {
+            end: None,
+            start: TextPosition { column, line },
+        };
+        for (message, expected) in [
+            (
+                r#"{"ruleId":null,"message":"Unused eslint-disable directive (no problems were reported from 'no-console').","line":4,"column":1,"severity":2}"#,
+                at(4, 1),
+            ),
+            (
+                r#"{"ruleId":null,"fatal":true,"severity":2,"message":"Parsing error: Declaration or statement expected.","line":3,"column":0}"#,
+                at(3, 1),
+            ),
+            (
+                r#"{"ruleId":null,"fatal":true,"severity":2,"message":"Parsing error: Maximum call stack size exceeded"}"#,
+                Place::File,
+            ),
+            (
+                r#"{"ruleId":null,"fatal":true,"severity":2,"message":"Parsing error: Unexpected token","line":0,"column":7}"#,
+                Place::File,
+            ),
+        ] {
+            let report = format!(r#"[{{"filePath":"/s/a.ts","messages":[{message}]}}]"#);
+            let findings =
+                parse_eslint(report.as_bytes(), Some(1i32), &["/s/a.ts"]).expect("parsed");
+            assert_eq!(findings.len(), 1, "{message}");
+            let finding = &findings[0].finding;
+            assert_eq!(finding.place(), expected);
+            assert_eq!(finding.rule_id, "");
+            assert_eq!(finding.severity, ToolSeverity::Error);
+            assert!(message.contains(&finding.message), "{}", finding.message);
+        }
     }
 
     #[test]

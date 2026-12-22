@@ -1,4 +1,5 @@
 Upstream: held (hermeticbuild/rules_rs)
+Why: A dependency that a crate annotation's patch removes from the crate's `Cargo.toml` is no longer in the `deps` and `aliases` of its generated target, so it is not built. rules_rs resolves dependencies from the registry index, which a patch does not change (upstream: held, hermeticbuild/rules_rs; drop when a rules_rs release has it)
 diff --git a/rs/private/BUILD.bazel b/rs/private/BUILD.bazel
 --- a/rs/private/BUILD.bazel
 +++ b/rs/private/BUILD.bazel

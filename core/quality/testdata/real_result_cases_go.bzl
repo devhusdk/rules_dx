@@ -1,6 +1,6 @@
 """Real-result cases for Go tools."""
 
-load(":real_result_case_kinds.bzl", "split_case")
+load(":real_result_case_kinds.bzl", "gated_lint_case", "split_case")
 
 visibility("private")
 
@@ -25,6 +25,8 @@ GO_CASES = [
     _go_case("errcheck", "lint", "dirty", "//go/tests/fixtures/errcheck:dirty", ["unchecked error"], []),
     _go_case("govet", "lint", "clean", "//go/tests/fixtures/govet:clean", ["govet"], ["non-constant format string"]),
     _go_case("govet", "lint", "dirty", "//go/tests/fixtures/govet:dirty", ["non-constant format string"], []),
+    gated_lint_case("govet", "go", "gated", "//go/tests/fixtures/govet:gated", ["govet"], ["non-constant format string"]),
+    gated_lint_case("govet", "go", "gated_windows", "//go/tests/fixtures/govet:gated_windows", ["gated_windows.go", "non-constant format string"], []),
     _go_case("gotype", "typecheck", "clean", "//go/tests/fixtures/gotype:clean", ["gotype"], ["cannot use"]),
     _go_case("gotype", "typecheck", "dirty", "//go/tests/fixtures/gotype:broken", ["cannot use"], [], typecheck_subject = True),
     _go_case("gotype", "typecheck", "test_clean", "//go/tests/fixtures/gotype:external_test", ["gotype"], ["cannot use"]),
@@ -36,11 +38,19 @@ GO_CASES = [
     _go_case("staticcheck", "lint", "opt_in", "//go/tests/fixtures/staticcheck:initialisms_opt_in", ["ST1003", "HttpServer"], []),
     _go_case("staticcheck", "lint", "initialisms", "//go/tests/fixtures/staticcheck:initialisms_custom", ["staticcheck"], ["ST1003"]),
     _go_case("staticcheck", "lint", "unused_value", "//go/tests/fixtures/staticcheck:unused_value", ["SA4006", "this value of n is never used"], []),
+    _go_case("staticcheck", "lint", "ignored", "//go/tests/fixtures/staticcheck:ignored", ["staticcheck"], ["SA4006"]),
+    _go_case("staticcheck", "lint", "unexplained", "//go/tests/fixtures/staticcheck:unexplained", ["SA4006"], []),
+    _go_case("govet", "lint", "lintdirective", "//go/tests/fixtures/staticcheck:unexplained", ["write the rule and the reason"], []),
+    _go_case("govet", "lint", "lintdirective_clean", "//go/tests/fixtures/staticcheck:ignored", ["govet"], ["write the rule and the reason"]),
     _go_case("govet", "lint", "shadow", "//go/tests/fixtures/govet:shadowed", ["declaration of"], []),
     _go_case("govet", "lint", "shadow_excluded", "//go/tests/fixtures/govet:shadowed_excluded", ["govet"], ["declaration of"]),
     _go_case("govet", "lint", "forvar", "//go/tests/fixtures/govet:loopvar", ["copying variable is unneeded"], []),
     _go_case("govet", "lint", "errorlint", "//go/tests/fixtures/govet:errorlint", ["comparing with == will fail on wrapped errors"], []),
     _go_case("govet", "lint", "exhaustive", "//go/tests/fixtures/govet:exhaustive", ["missing cases in expression switch: Blue"], []),
+    _go_case("govet", "lint", "exitdefer", "//go/tests/fixtures/govet:exitdefer", ["the call deferred on line 14 never runs"], []),
+    _go_case("govet", "lint", "exitdefer_clean", "//go/tests/fixtures/govet:exitdefer_clean", ["govet"], ["never runs"]),
+    _go_case("govet", "lint", "insecuretls", "//go/tests/fixtures/govet:insecuretls", ["InsecureSkipVerify accepts any certificate"], []),
+    _go_case("govet", "lint", "insecuretls_clean", "//go/tests/fixtures/govet:insecuretls_clean", ["govet"], ["accepts any certificate"]),
     _go_case("govet", "lint", "noctx", "//go/tests/fixtures/govet:noctx", ["net/http.Get must not be called"], []),
     _go_case("govet", "lint", "bodyclose", "//go/tests/fixtures/govet:bodyclose", ["response body must be closed"], []),
     _go_case("govet", "lint", "sqlclosecheck", "//go/tests/fixtures/govet:sqlclosecheck", ["Rows/Stmt/NamedStmt was not closed"], []),

@@ -20,5 +20,5 @@ def run_protoc(actions, info, args, windows, **kwargs):
     actions.run(
         arguments = [args],
         inputs = descriptors,
-        **kwargs
+        **kwargs,
     )

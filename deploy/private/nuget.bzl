@@ -2,8 +2,8 @@
 
 load("//core:rlocation.bzl", "rlocation_path")
 load(":api_compat.bzl", "API_COMPAT_ATTRS", "api_compat_error")
-load(":config.bzl", "DEPLOY_TOOL", "deploy_attrs", "deploy_config", "deploy_identity", "deployment_budget")
-load(":deployment.bzl", "deployment")
+load(":config.bzl", "deploy_attrs", "deploy_config", "deploy_identity")
+load(":deployment.bzl", "tool_deployment")
 load(":validate_nuget.bzl", "NUGET_DEFAULT_REGISTRY_URL", "nuget_id_error", "nuget_nupkg_error", "nuget_registry_url_error", "nuget_version_error")
 
 visibility("private")
@@ -76,9 +76,8 @@ def nuget_deploy(name, nupkg, package = "", version = "", registry_url = NUGET_D
     if registry_error != "":
         fail(registry_error + " (in " + native.package_name() + ":" + name + ")")
 
-    config_target = name + "_config"
     _nuget_config(
-        name = config_target,
+        name = name + "_config",
         api_baseline = api_baseline,
         api_compat = api_compat,
         deploy_name = name,
@@ -86,14 +85,7 @@ def nuget_deploy(name, nupkg, package = "", version = "", registry_url = NUGET_D
         package = pkg,
         registry_url = registry_url,
         version = version,
-        **attrs
+        **attrs,
     )
 
-    deployment(
-        name = name,
-        sbom = sbom,
-        config = ":" + config_target,
-        deploy = DEPLOY_TOOL,
-        build_mode = build_mode,
-        **(deployment_budget(name, size_budget, [nupkg]) | attrs)
-    )
+    tool_deployment(name, [nupkg], build_mode, sbom, size_budget, attrs)

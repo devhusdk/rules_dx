@@ -387,7 +387,7 @@ fn release_remote_record_validates_or_fails() {
         ),
     ] {
         assert_eq!(
-            release_remote_record(&candidate, ls_remote),
+            release_remote_record(&candidate, RELEASE_REMOTE, ls_remote),
             OpRecord::new("tag-remote", "v1.2.3", state, &detail)
         );
     }
@@ -398,11 +398,15 @@ fn remote_tag_error_fails_closed_without_network_or_tag() {
     let candidate = candidate::Candidate::new("1.2.3", SHA).expect("candidate");
     let output = format!("{SHA}\trefs/tags/v1.2.3\n");
     assert_eq!(
-        release_remote_error(&candidate, Ok(output.clone())).expect("remote"),
+        release_remote_error(&candidate, RELEASE_REMOTE, Ok(output.clone())).expect("remote"),
         SHA
     );
-    let error = release_remote_error(&candidate, Err(ls_remote_failed("fatal: unable to access")))
-        .expect_err("no network");
+    let error = release_remote_error(
+        &candidate,
+        RELEASE_REMOTE,
+        Err(ls_remote_failed("fatal: unable to access")),
+    )
+    .expect_err("no network");
     assert!(matches!(error, TagError::RemoteUnreadable { .. }));
     assert_eq!(
         error.to_string(),
@@ -411,12 +415,13 @@ fn remote_tag_error_fails_closed_without_network_or_tag() {
         )
     );
     let other = candidate::Candidate::new("9.9.9", SHA).expect("candidate");
-    let error_third = release_remote_error(&other, Ok(output)).expect_err("missing tag");
+    let error_third =
+        release_remote_error(&other, RELEASE_REMOTE, Ok(output)).expect_err("missing tag");
     assert!(matches!(
         error_third,
         TagError::RemoteTag {
             source: CandidateError::NoRemoteTag { .. },
-            remote: _remote
+            ..
         }
     ));
     assert_eq!(
@@ -431,7 +436,8 @@ fn remote_tag_error_fails_closed_without_network_or_tag() {
 fn remote_tag_error_rejects_a_tag_pointing_elsewhere() {
     let candidate = candidate::Candidate::new("1.2.3", SHA).expect("candidate");
     let output = format!("{OTHER}\trefs/tags/v1.2.3\n");
-    let error = release_remote_error(&candidate, Ok(output)).expect_err("elsewhere");
+    let error =
+        release_remote_error(&candidate, RELEASE_REMOTE, Ok(output)).expect_err("elsewhere");
     assert!(matches!(error, TagError::RemoteMismatch { .. }));
     assert_eq!(
         error.to_string(),
@@ -439,8 +445,8 @@ fn remote_tag_error_rejects_a_tag_pointing_elsewhere() {
             "release: remote tag v1.2.3 points at {OTHER}, candidate is {SHA} (git ls-remote --tags {RELEASE_REMOTE})"
         )
     );
-    let error_fifth =
-        release_remote_error(&candidate, Ok("garbage\n".to_owned())).expect_err("malformed");
+    let error_fifth = release_remote_error(&candidate, RELEASE_REMOTE, Ok("garbage\n".to_owned()))
+        .expect_err("malformed");
     assert_eq!(
         error_fifth.to_string(),
         format!(
@@ -474,7 +480,7 @@ fn release_errors_keep_their_sources() {
     assert!(digest.source().is_some());
     let error_sixth = ReleaseError::from(TagError::RemoteUnreadable {
         tag: "v1.2.3".to_owned(),
-        remote: RELEASE_REMOTE,
+        remote: RELEASE_REMOTE.to_owned(),
         source: ls_remote_failed("fatal: offline"),
     });
     let git = error_sixth
@@ -531,5 +537,4 @@ fn release_error_passes_ledger_and_publish_messages_through() {
         "publish_dry_run_check: missing required --matrix <path>"
     );
     assert!(missing.source().is_none());
-    assert!(ReleaseError::BadApprove.source().is_none());
 }

@@ -1,14 +1,12 @@
 """The language list behind docs/support-matrix.md."""
 
+load("@dx_langs//:langs.bzl", "LANGS", "NON_LANGUAGES")
 load("//cc/private/toolchain:pins.bzl", "GCC_VERSION", "LLVM_CLANG_VERSION")
 load("//core:platform.bzl", "PLATFORM_LABELS")
-load("//core/modules:langs.bzl", "LANGS", "NON_LANGUAGES")
 load("//core/modules:lock_registry.bzl", "LOCK_REGISTRY")
 load("//core/modules:platforms.bzl", TABLE = "PLATFORMS")
-load("//core/pins:dx_doxygen.bzl", "DATA")
 load("//core/platforms:limits.bzl", "LIMITS")
 load("//core/quality:support.bzl", "SUPPORT_PLATFORMS")
-load("//tools/docs/cc:repos.bzl", DOXYGEN_UNSUPPORTED_REASON = "UNSUPPORTED_REASON")
 load("//tools/platforms:defs.bzl", "WINDOWS_MSVC_HOST_CONSTRAINTS")
 
 visibility("private")
@@ -212,12 +210,6 @@ ROWS = [
 
 NO_DOC = struct(tool = "", shard = "")
 
-_DOXYGEN_NOT_APPLICABLE = {
-    platform["id"]: DOXYGEN_UNSUPPORTED_REASON
-    for platform in PLATFORMS
-    if platform["id"] not in DATA["cells"]
-}
-
 def unmanaged_deps(unmanaged, deps, unmanaged_reason):
     """Returns the deps cell text with the lock files dx has no dependency set for, and why when a reason is given."""
     if not unmanaged:
@@ -265,7 +257,7 @@ LANGUAGES = [
         bench = "cc_bench",
         fuzz = "cc_fuzz_test",
         unmanaged_reason = "there is no vcpkg set",
-        doc = struct(tool = "doxygen", shard = "cc_doc_shard", not_applicable = _DOXYGEN_NOT_APPLICABLE),
+        doc = struct(tool = "doxygen", shard = "cc_doc_shard", not_applicable = LIMITS["cc_doxygen"]["unsupported"]),
         dead_code = ["clang_tidy misc-unused-parameters, misc-unused-using-decls"],
     ),
     _language(
@@ -279,7 +271,7 @@ LANGUAGES = [
     _language(
         "cuda",
         deps = "none: the CUDA toolkit is a pinned download",
-        doc = struct(tool = "doxygen", shard = "cuda_doc_shard", not_applicable = _DOXYGEN_NOT_APPLICABLE),
+        doc = struct(tool = "doxygen", shard = "cuda_doc_shard", not_applicable = LIMITS["cc_doxygen"]["unsupported"]),
         dead_code = ["none"],
     ),
     _language(
@@ -335,7 +327,7 @@ LANGUAGES = [
         "go",
         bench = "go_bench",
         fuzz = "go_fuzz_test",
-        deps = "`go`; cgo is not supported on `windows_x86_64` and `windows_arm64`: the hermetic Windows toolchain is MSVC ABI only, and cgo needs the MinGW (GNU) ABI",
+        deps = "`go`",
         doc = struct(tool = "go doc", shard = "go_doc_shard"),
         dead_code = ["staticcheck U1000"],
     ),
@@ -351,6 +343,7 @@ LANGUAGES = [
         bench = "java_bench",
         fuzz = "java_fuzz_test",
         deps = "`maven`",
+        unmanaged_reason = "`maven_install.json` is the supported lock file",
         doc = struct(tool = "javadoc", shard = "java_doc_shard"),
         dead_code = ["pmd UnusedLocalVariable, UnusedPrivateField, UnusedPrivateMethod, UnusedFormalParameter"],
     ),
@@ -359,6 +352,7 @@ LANGUAGES = [
         bench = "javascript_bench",
         fuzz = "javascript_fuzz_test",
         deps = "`npm`",
+        unmanaged_reason = "pnpm is the supported manager",
         doc = struct(tool = "typedoc", shard = "javascript_doc_shard"),
         dead_code = ["eslint no-unused-vars"],
     ),

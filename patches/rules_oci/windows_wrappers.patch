@@ -1,4 +1,5 @@
 Upstream: bazel-contrib/rules_oci#917
+Why: The layer descriptor action of `oci_image` and the action of `oci_image_index` list their shell script as a tool, and `oci_image_index` takes the sh toolchain, so a Windows exec platform can run both. `windows_script_command.patch` replaces the `.bat` wrappers this patch adds.
 diff --git a/oci/private/image.bzl b/oci/private/image.bzl
 --- a/oci/private/image.bzl
 +++ b/oci/private/image.bzl

@@ -1,4 +1,5 @@
 Upstream: hermeticbuild/rules_rust#176
+Why: The `*_without_process_wrapper` rules resolve the new `@rules_rust//rust:bootstrap_toolchain_type` instead of moving to a configuration with `bootstrap_setting` set, and use bootstrap allocator libraries that resolve it too, so `process_wrapper` builds in the configuration of the tools that run it instead of a copy of each exec configuration that analyzes the C++ toolchains again
 diff --git a/ffi/rs/BUILD.bazel b/ffi/rs/BUILD.bazel
 index 4a659ea86..faf54a3b7 100644
 --- a/ffi/rs/BUILD.bazel
@@ -71,7 +72,7 @@ diff --git a/rust/private/BUILD.bazel b/rust/private/BUILD.bazel
 index 41ac6b82d..585986c48 100644
 --- a/rust/private/BUILD.bazel
 +++ b/rust/private/BUILD.bazel
-@@ -82,8 +82,8 @@ rust_analyzer_detect_sysroot(
+@@ -86,8 +86,8 @@ rust_analyzer_detect_sysroot(
      visibility = ["//visibility:public"],
  )
  
@@ -150,7 +151,7 @@ index fd581eec5..50e795c7d 100644
      "BuildInfo",
      "CrateGroupInfo",
      "CrateInfo",
-@@ -1571,6 +1572,10 @@ _WITHOUT_PROCESS_WRAPPER_ATTRS = {
+@@ -1626,6 +1627,10 @@ _WITHOUT_PROCESS_WRAPPER_ATTRS = {
          default = 0,
          values = [0],
      ),
@@ -161,7 +162,7 @@ index fd581eec5..50e795c7d 100644
  }
  
  _RustBuiltWithoutProcessWrapperInfo = provider(
-@@ -1578,15 +1583,6 @@ _RustBuiltWithoutProcessWrapperInfo = provider(
+@@ -1633,15 +1638,6 @@ _RustBuiltWithoutProcessWrapperInfo = provider(
      fields = {},
  )
  
@@ -177,7 +178,7 @@ index fd581eec5..50e795c7d 100644
  def _rust_binary_without_process_wrapper_impl(ctx):
      providers = _rust_binary_impl(ctx)
      return providers + [_RustBuiltWithoutProcessWrapperInfo()]
-@@ -1596,16 +1592,12 @@ rust_binary_without_process_wrapper = rule(
+@@ -1651,16 +1647,12 @@ rust_binary_without_process_wrapper = rule(
      doc = "A variant of `rust_binary` that uses a minimal process wrapper for `Rustc` actions.",
      provides = COMMON_PROVIDERS + [_RustBuiltWithoutProcessWrapperInfo],
      attrs = _COMMON_ATTRS | _RUST_BINARY_ATTRS | {
@@ -195,7 +196,7 @@ index fd581eec5..50e795c7d 100644
      ] + use_cc_toolchain(mandatory = False),
  )
  
-@@ -1620,7 +1612,7 @@ rust_library_without_process_wrapper = rule(
+@@ -1675,7 +1667,7 @@ rust_library_without_process_wrapper = rule(
      attrs = _COMMON_ATTRS | _WITHOUT_PROCESS_WRAPPER_ATTRS,
      fragments = ["cpp"],
      toolchains = [
@@ -204,7 +205,7 @@ index fd581eec5..50e795c7d 100644
      ] + use_cc_toolchain(mandatory = False),
  )
  
-@@ -1634,7 +1626,7 @@ rust_static_library_without_process_wrapper = rule(
+@@ -1689,7 +1681,7 @@ rust_static_library_without_process_wrapper = rule(
      attrs = _COMMON_ATTRS | _WITHOUT_PROCESS_WRAPPER_ATTRS,
      fragments = ["cpp"],
      toolchains = [
@@ -264,7 +265,7 @@ diff --git a/rust/private/utils.bzl b/rust/private/utils.bzl
 index 4accc7427..d6a91fe18 100644
 --- a/rust/private/utils.bzl
 +++ b/rust/private/utils.bzl
-@@ -66,6 +66,9 @@ def find_toolchain(ctx):
+@@ -67,6 +67,9 @@ def find_toolchain(ctx):
      Returns:
          rust_toolchain: A Rust toolchain context.
      """

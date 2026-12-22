@@ -44,28 +44,43 @@
     "windows_arm64": "conda-forge ships no win-arm64 OCaml package",
     "windows_x86_64": "conda-forge win-64 OCaml stops at 5.3.0, below the pinned 5.5.2"
   },
+  "toolchains": {
+    "type": "@rules_dx//ocaml:toolchain_type",
+    "side": "both",
+    "platforms": [
+      "linux_arm64",
+      "linux_x86_64",
+      "macos_arm64"
+    ],
+    "target": "@dx_ocaml_toolchains__{os}_{cpu}//:sys",
+    "target_settings": [
+      "@rules_dx//ocaml/private/toolchain:emitter_sys"
+    ],
+    "extra": [
+      {
+        "name": "bytecode",
+        "type": "@rules_dx//ocaml:toolchain_type",
+        "side": "exec",
+        "target": "@dx_ocaml_toolchains__{os}_{cpu}//:vm",
+        "target_settings": [
+          "@rules_dx//ocaml/private/toolchain:emitter_vm"
+        ]
+      },
+      {
+        "name": "vm",
+        "type": "@rules_dx//ocaml:exec_toolchain_type",
+        "side": "exec",
+        "target": "@dx_ocaml_toolchains__{os}_{cpu}//:vm",
+        "target_settings": []
+      }
+    ]
+  },
   "pins": [
     "pins.json"
   ],
-  "entry_points": [
-    "ocaml_lex",
-    "ocaml_module",
-    "ocaml_signature",
-    "ocaml_library",
-    "ocaml_binary",
-    "ocaml_test",
-    "ocaml_fuzz_test",
-    "ocaml_bench",
-    "ocaml_dune_library",
-    "ocaml_doc_shard"
-  ],
   "quality": {
     "bzl": "ocaml/private/quality:ocaml.bzl",
-    "classes": [
-      "ocaml"
-    ],
     "defaults": {
-      "audit": [],
       "format": [
         "topiary"
       ],
@@ -78,26 +93,13 @@
       ".ml",
       ".mli"
     ],
-    "aspects": {
-      "format": [
-        "real_ocaml_format_aspect"
-      ],
-      "lint": [
-        "real_ocaml_lint_aspect"
-      ],
-      "typecheck": [
-        "real_ocaml_typecheck_aspect"
-      ]
-    }
+    "capabilities": [
+      "format",
+      "lint",
+      "typecheck"
+    ]
   },
   "docs": {
-    "bzl": "tools/docs/ocaml:aspect.bzl",
-    "file_extensions": [
-      ".ml",
-      ".mli"
-    ],
-    "aspects": [
-      "real_ocaml_docs_aspect"
-    ]
+    "bzl": "tools/docs/ocaml:aspect.bzl"
   }
 }

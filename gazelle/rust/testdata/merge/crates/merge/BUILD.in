@@ -6,6 +6,7 @@ rust_library(
         "old.rs",
         "extra/kept.rs",  # keep
     ],
+    aspect_hints = ["//core/quality:corpus_vale_config"],
     crate_name = "renamed",  # keep
     crate_root = "old.rs",
     data = ["asset.txt"],

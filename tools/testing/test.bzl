@@ -13,5 +13,5 @@ def testing_rust_test(name, srcs = None, deps = [], **kwargs):
         crate_name = name,
         crate_root = name + ".rs",
         deps = deps,
-        **kwargs
+        **kwargs,
     )

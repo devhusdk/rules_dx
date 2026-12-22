@@ -3,8 +3,8 @@ use crate::archive::basename;
 use crate::config::GithubConfig;
 use crate::config::{stderr_line, stdout_line};
 use crate::run::{
-    DeployRun, OwnerGate, PUBLISH_CHILD_ENV_KEEP, exit_text, pages_redact, placeholder_refusal,
-    run_publish, scrubbed_command,
+    DeployRun, OwnerGate, PUBLISH_CHILD_ENV_KEEP, exit_text, pages_redact, run_publish,
+    scrubbed_command,
 };
 use base64::Engine as _;
 use base64::engine::general_purpose;
@@ -377,16 +377,10 @@ pub(crate) fn homebrew_tap_main(env: &Env, launch: &HomebrewLaunch<'_>, argv: &[
     };
     let formula = homebrew_render_formula(launch, &release.tag, &formula_assets);
     if OwnerGate::requested(|key: &str| env.or_empty(key)) {
-        if let Some(error) = placeholder_refusal("homebrew_tap_deploy", &release.tag) {
-            stderr_line(format_args!("{error}"));
+        let Some(secrets) =
+            HOMEBREW_TAP_GATE.live_secrets(|key: &str| env.or_empty(key), Some(&release.tag))
+        else {
             return 1;
-        }
-        let secrets = match HOMEBREW_TAP_GATE.authorize(|key: &str| env.or_empty(key)) {
-            Ok(secrets) => secrets,
-            Err(error) => {
-                stderr_line(format_args!("{error}"));
-                return 1;
-            }
         };
         let checked = run
             .outdir()
@@ -566,6 +560,94 @@ mod tests {
     fn collect_refuses_a_release_without_platform_archives() {
         let error = homebrew_collect_assets(&[]).expect_err("empty");
         assert_eq!(error.kind(), io::ErrorKind::InvalidInput);
+    }
+
+    #[test]
+    fn collect_refuses_two_archives_for_one_platform() {
+        let scratch = scratch_dir();
+        let assets = ["a-darwin-arm64.tar.gz", "b-macos-aarch64.zip"].map(|name| {
+            let path = scratch.path().join(name);
+            fs::write(&path, name).expect("write archive");
+            path
+        });
+        let error = homebrew_collect_assets(&assets).expect_err("two");
+        assert!(error.to_string().contains("are both macos arm"), "{error}");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_live_run_writes_the_tap_only_when_every_gate_and_the_lookup_pass() {
+        let approved = [
+            ("HOMEBREW_TAP_PUBLISH_APPROVED", "1"),
+            ("HOMEBREW_TAP_API_TOKEN", "tok"),
+        ];
+        let found = "[ \"$2\" = -X ] || echo abc123";
+        for (case, tag, vars, gh_body, code, want) in [
+            (
+                "replaced",
+                "v1.2.3",
+                &approved[..],
+                found,
+                0,
+                &["GET", "PUT abc123"][..],
+            ),
+            (
+                "lookup fails",
+                "v1.2.3",
+                &approved,
+                "echo 'gh: Server Error (HTTP 500)' >&2; exit 1",
+                1,
+                &["GET"],
+            ),
+            (
+                "write fails",
+                "v1.2.3",
+                &approved,
+                "[ \"$2\" != -X ] && echo abc123",
+                1,
+                &["GET", "PUT abc123"],
+            ),
+            ("placeholder", "v0.0.0", &approved, found, 1, &[]),
+            ("no approval", "v1.2.3", &approved[1..], found, 1, &[]),
+            ("no token", "v1.2.3", &approved[..1], found, 1, &[]),
+        ] {
+            let scratch = scratch_dir();
+            let dir = scratch.path();
+            drop(dx_testing::write_at(dir, "t-darwin-arm64.tar.gz", "mac"));
+            drop(dx_testing::write_at(
+                dir,
+                "release.json",
+                format!(
+                    r#"{{"kind":"github","config":{{"deploy_name":"r","tag":"{tag}","asset_rlocs":["t-darwin-arm64.tar.gz"],"api_compat":"off","api_baseline":"registry","sign":"off"}}}}"#
+                ),
+            ));
+            logging_script(&dir.join("ruby"), "exit 0");
+            let gh = dir.join("gh");
+            logging_script(&gh, gh_body);
+            let mut launch = launch();
+            launch.gh_rloc = "gh";
+            launch.ruby_rloc = "ruby";
+            let argv = ["prog".to_owned(), dx_testing::path_text(&dir.join("out"))];
+            assert_eq!(
+                homebrew_tap_main(&live_env(dir, dir, vars), &launch, &argv),
+                code,
+                "{case}"
+            );
+            let calls: Vec<String> = script_calls(&gh)
+                .iter()
+                .map(|call| {
+                    let sha = call
+                        .split_once("-f sha=")
+                        .map_or("no sha", |(_, sent)| sent);
+                    if call.starts_with("api -X PUT ") {
+                        format!("PUT {sha}")
+                    } else {
+                        "GET".to_owned()
+                    }
+                })
+                .collect();
+            assert_eq!(calls, want, "{case}");
+        }
     }
 
     #[test]

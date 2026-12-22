@@ -1,0 +1,104 @@
+Upstream: none (rules_dx only: rules_dx registers the Rust toolchains through //toolchains/rust, and their types and settings live in rules_rs so that registering them does not fetch rules_rust)
+Why: rules_rs declares the Rust toolchain types, the channel flag and its settings in `//rs/toolchains/types`, which loads nothing from rules_rust, and registers only its bindgen toolchains; rules_dx registers the others through `//toolchains/rust`, so a build without Rust targets does not fetch rules_rust, prost, wasm-bindgen or the Rust toolchain hubs for toolchain resolution. The `rust_toolchain` targets have no fallback target triple, so a target rules_rs has no triple for fails instead of building for another one. Stays rules_dx only: toolchain types alias to types that rules_dx registers the toolchains for
+
+diff --git a/MODULE.bazel b/MODULE.bazel
+index 6638190..b9c0fd2 100644
+--- a/MODULE.bazel
++++ b/MODULE.bazel
+@@ -172,9 +172,6 @@ bazel_dep(name = "bazel_skylib_gazelle_plugin", version = "1.8.2", dev_dependenc
+ bazel_dep(name = "buildifier_prebuilt", version = "6.1.2", dev_dependency = True)
+ 
+ register_toolchains(
+-    "@default_rust_toolchains//...",
+-    "@rules_rust//extensions/prost:default_prost_toolchain",
+-    "@rules_rust//extensions/wasm_bindgen:default_wasm_bindgen_toolchain",
+     "@rules_rust_bindgen//:all",
+ )
+ 
+diff --git a/rs/toolchains/declare_rustc_toolchains.bzl b/rs/toolchains/declare_rustc_toolchains.bzl
+index 3858360..c79a7a2 100644
+--- a/rs/toolchains/declare_rustc_toolchains.bzl
++++ b/rs/toolchains/declare_rustc_toolchains.bzl
+@@ -108,10 +108,7 @@ def declare_rustc_toolchains(
+         }),
+     )
+ 
+-    # Allow wildcard analysis outside target_triples. The target_settings on
+-    # each toolchain prevent these defaults from being used for compilation.
+     rust_std_select["//conditions:default"] = "@rules_rs//rs/private:empty_stdlib"
+-    target_triple_select["//conditions:default"] = target_triples[0]
+ 
+     native.alias(
+         name = rust_std_label,
+diff --git a/rs/toolchains/types/BUILD.bazel b/rs/toolchains/types/BUILD.bazel
+new file mode 100644
+index 0000000..6879bd3
+--- /dev/null
++++ b/rs/toolchains/types/BUILD.bazel
+@@ -0,0 +1,66 @@
++load("@bazel_skylib//rules:common_settings.bzl", "string_flag")
++
++package(default_visibility = ["//visibility:public"])
++
++toolchain_type(name = "rust")
++
++toolchain_type(name = "rust_bootstrap")
++
++toolchain_type(name = "cargo")
++
++toolchain_type(name = "rustfmt")
++
++toolchain_type(name = "rust_analyzer")
++
++toolchain_type(name = "prost")
++
++toolchain_type(name = "wasm_bindgen")
++
++string_flag(
++    name = "channel",
++    build_setting_default = "stable",
++    scope = "universal",
++    values = [
++        "beta",
++        "nightly",
++        "stable",
++    ],
++)
++
++config_setting(
++    name = "channel_beta",
++    flag_values = {":channel": "beta"},
++)
++
++config_setting(
++    name = "channel_nightly",
++    flag_values = {":channel": "nightly"},
++)
++
++config_setting(
++    name = "channel_stable",
++    flag_values = {":channel": "stable"},
++)
++
++config_setting(
++    name = "bpfeb_target",
++    constraint_values = ["@platforms//cpu:bpfeb"],
++)
++
++config_setting(
++    name = "bpfel_target",
++    constraint_values = ["@platforms//cpu:bpfel"],
++)
++
++alias(
++    name = "bpf_target",
++    actual = select({
++        ":bpfeb_target": ":bpfeb_target",
++        "//conditions:default": ":bpfel_target",
++    }),
++)
++
++config_setting(
++    name = "uefi_target",
++    constraint_values = ["@platforms//os:uefi"],
++)

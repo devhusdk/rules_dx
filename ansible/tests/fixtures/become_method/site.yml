@@ -1,0 +1,9 @@
+---
+- name: Unknown become method
+  hosts: all
+  become: true
+  become_method: unknown
+  tasks:
+    - name: Report readiness
+      ansible.builtin.debug:
+        msg: ready

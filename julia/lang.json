@@ -41,31 +41,15 @@
     "linux_arm64",
     "linux_x86_64",
     "macos_arm64",
+    "windows_arm64",
     "windows_x86_64"
   ],
-  "unsupported": {
-    "windows_arm64": "julialang.org and rules_julia 0.8.0 ship no Windows arm64 Julia build"
-  },
   "pins": [
     "pins.json"
   ],
-  "entry_points": [
-    "julia_library",
-    "julia_binary",
-    "julia_test",
-    "julia_standalone_binary",
-    "julia_bench",
-    "julia_pkg_resolve",
-    "julia_pkg_resolve_test",
-    "julia_doc_shard"
-  ],
   "quality": {
     "bzl": "julia/private/quality:julia.bzl",
-    "classes": [
-      "julia"
-    ],
     "defaults": {
-      "audit": [],
       "format": [],
       "lint": [
         "julialint",
@@ -76,25 +60,13 @@
     "file_extensions": [
       ".jl"
     ],
-    "aspects": {
-      "format": [
-        "real_julia_format_aspect"
-      ],
-      "lint": [
-        "real_julia_lint_aspect"
-      ],
-      "typecheck": [
-        "real_julia_typecheck_aspect"
-      ]
-    }
+    "capabilities": [
+      "format",
+      "lint",
+      "typecheck"
+    ]
   },
   "docs": {
-    "bzl": "tools/docs/julia:aspect.bzl",
-    "file_extensions": [
-      ".jl"
-    ],
-    "aspects": [
-      "real_julia_docs_aspect"
-    ]
+    "bzl": "tools/docs/julia:aspect.bzl"
   }
 }

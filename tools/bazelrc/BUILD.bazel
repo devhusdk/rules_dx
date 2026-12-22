@@ -10,7 +10,6 @@ package(default_visibility = VIS_TOOLS)
 
 PRESET_SETTINGS = [
     "//config:toolchains",
-    "//config:warnings_as_errors",
 ]
 
 rust_library(
@@ -29,15 +28,15 @@ rust_test(
     compile_data = [
         "//:.bazelrc",
         "//platforms:platforms.json",
-        "//python:pins.json",
     ],
     crate = ":dx_preset",
+    env = {"DX_PRESET_SETTINGS": " ".join(PRESET_SETTINGS)},
     deps = [],
 )
 
 genquery(
     name = "preset_setting_repos",
-    expression = "filter('^@', loadfiles(deps(set({0})))) except filter('^@@?[^/]*(bazel_skylib|dx_platforms)[+]?//', loadfiles(deps(set({0}))))".format(" ".join(PRESET_SETTINGS)),
+    expression = "filter('^@', loadfiles(deps(set({0})))) except filter('^@@?[^/]*(bazel_skylib|dx_lang_settings|dx_langs|dx_platforms|dx_workspace)[+]?//', loadfiles(deps(set({0}))))".format(" ".join(PRESET_SETTINGS)),
     scope = PRESET_SETTINGS,
 )
 
@@ -83,10 +82,7 @@ rust_test(
         "//tools:buildbuddy-credential-helper.sh",
     ],
     env = {"DX_ROOT_BAZELRC": "$(rootpath //:.bazelrc)"},
-    deps = [
-        ":dx_preset",
-        "//tools/testing:dx_testing",
-    ],
+    deps = ["//tools/testing:dx_testing"],
 )
 
 nested_bazel_test(
@@ -129,7 +125,11 @@ nested_bazel_test(
     srcs = ["host_platform_config_test.rs"],
     crate_name = "host_platform_config_test",
     crate_root = "host_platform_config_test.rs",
-    data = ["//:module_srcs"],
+    data = [
+        "//tools/testing/consumer:guard_module_srcs",
+        "//tools/testing/consumer:guard_placeholder",
+    ],
+    env = {"DX_ANALYSIS_PLACEHOLDER": "$(rlocationpath //tools/testing/consumer:guard_placeholder)"},
     target_compatible_with = select({
         "@platforms//os:linux": [],
         "@platforms//os:macos": [],
@@ -137,6 +137,7 @@ nested_bazel_test(
     }),
     deps = [
         "//tools/testing:dx_testing",
+        "//tools/testing/consumer:consumer_network",
         "//tools/testing/nested:dx_nested",
         "@dx_crates//serde_json",
     ],

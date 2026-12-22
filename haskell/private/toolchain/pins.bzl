@@ -13,6 +13,8 @@ def _archive(name):
     pin = _PINS["archives"][name]
     return struct(sha256 = pin["sha256"], strip_prefix = pin.get("strip_prefix", ""), urls = pin["urls"])
 
+_BOOT_PACKAGES = _PINS["boot_packages"]
+
 def _deb(package, cell):
     return _PINS["archives"]["deb__%s__%s" % (package, cell)]
 
@@ -20,7 +22,7 @@ CELLS = {
     "linux_x86_64": struct(
         blocker = "",
         exe_suffix = "",
-        os_libraries = ["unix"],
+        boot_packages = _BOOT_PACKAGES["posix"],
         ghc_libdir_triple = "x86_64-linux",
         host = "linux_x86_64",
         deb_arch = "amd64",
@@ -52,7 +54,7 @@ CELLS = {
     "linux_arm64": struct(
         blocker = "",
         exe_suffix = "",
-        os_libraries = ["unix"],
+        boot_packages = _BOOT_PACKAGES["posix"],
         ghc_libdir_triple = "aarch64-linux",
         host = "linux_arm64",
         deb_arch = "arm64",
@@ -84,7 +86,7 @@ CELLS = {
     "macos_arm64": struct(
         blocker = "",
         exe_suffix = "",
-        os_libraries = ["unix"],
+        boot_packages = _BOOT_PACKAGES["posix"],
         ghc_libdir_triple = "aarch64-osx",
         host = "macos_arm64",
         deb_arch = "",
@@ -98,7 +100,7 @@ CELLS = {
     "windows_x86_64": struct(
         blocker = "",
         exe_suffix = ".exe",
-        os_libraries = ["Win32"],
+        boot_packages = _BOOT_PACKAGES["windows"],
         ghc_libdir_triple = "x86_64-windows",
         host = "windows_x86_64",
         deb_arch = "",
@@ -116,10 +118,19 @@ def qualified_cells(cells = CELLS):
     """Returns the cells that are not blocked."""
     return [cell for cell in sorted(cells.keys()) if cells[cell].blocker == ""]
 
-OS_LIBRARY_CELLS = {
-    library: [cell for cell in qualified_cells() if library in CELLS[cell].os_libraries]
-    for library in sorted({library: True for cell in CELLS.values() for library in cell.os_libraries})
-}
+def lock_platforms():
+    """Returns the target triple and the boot packages of the GHC of each cell, for which a cabal lock is solved."""
+    return {
+        cell: {
+            "packages": CELLS[cell].boot_packages,
+            "triple": CELLS[cell].ghc.strip_prefix.removeprefix("ghc-{}-".format(GHC_VERSION)),
+        }
+        for cell in qualified_cells()
+    }
+
+def lock_ghc():
+    """Returns the JSON of the GHC facts a cabal lock depends on."""
+    return json.encode({"platforms": lock_platforms(), "version": GHC_VERSION})
 
 def _apk(package, cell, license, libraries):
     pin = _PINS["archives"]["apk__%s__%s" % (package, cell)]
@@ -130,7 +141,7 @@ def _musl_cell(cell, glibc, arch):
     return struct(
         blocker = "",
         exe_suffix = "",
-        os_libraries = ["unix"],
+        boot_packages = glibc.boot_packages,
         ghc_libdir_triple = glibc.ghc_libdir_triple,
         host = glibc.host,
         deb_arch = "",

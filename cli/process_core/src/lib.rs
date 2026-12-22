@@ -8,6 +8,7 @@ pub mod groups;
 pub mod heartbeat;
 pub mod host;
 pub mod lifecycle;
+pub mod owned_dir;
 #[cfg(unix)]
 pub mod procs;
 #[cfg(windows)]
@@ -23,6 +24,7 @@ use core::sync::atomic::{AtomicI32, Ordering};
 use dx_path::host::Os;
 use std::env;
 use std::ffi::{OsStr, OsString};
+use std::io;
 use std::process::Command;
 use std::sync::OnceLock;
 
@@ -36,6 +38,9 @@ pub const WORKTREE_HOLDER_ENV: &str = "DX_WORKTREE_HOLDER";
 
 pub const WORKTREE_SESSION_ENV: &str = "DX_WORKTREE_SESSION";
 
+// Why: Windows opens a process ID that nobody has with this error. Every other error says nothing about the process.
+const ERROR_INVALID_PARAMETER: i32 = 87;
+
 static BAZEL_ENV: OnceLock<Vec<(&'static str, EnvChange)>> = OnceLock::new();
 
 static INTERRUPT: AtomicI32 = AtomicI32::new(0);
@@ -45,6 +50,15 @@ static INTERRUPT: AtomicI32 = AtomicI32::new(0);
 pub enum EnvChange {
     Remove,
     Set(OsString),
+}
+
+#[inline]
+#[must_use]
+pub fn alive_on_windows(opened: io::Result<io::Result<bool>>) -> bool {
+    match opened {
+        Ok(running) => running.unwrap_or(true),
+        Err(error) => error.raw_os_error() != Some(ERROR_INVALID_PARAMETER),
+    }
 }
 
 #[inline]
@@ -59,7 +73,7 @@ pub fn apply_bazel_env(command: &mut Command) {
 }
 
 fn apply_env_changes(command: &mut Command, changes: &[(&'static str, EnvChange)]) {
-    if command.get_program() != OsStr::new(launcher_argv0()) {
+    if !state_loss::is_bazel(command.get_program()) {
         return;
     }
     for &(key, ref change) in changes {
@@ -108,6 +122,15 @@ pub fn interrupted() -> Option<i32> {
 #[must_use]
 pub const fn launcher_argv0() -> &'static str {
     "bazel"
+}
+
+#[must_use]
+#[inline]
+pub fn with_program(program: &str, mut argv: Vec<String>) -> Vec<String> {
+    if let Some(first) = argv.first_mut() {
+        program.clone_into(first);
+    }
+    argv
 }
 
 #[inline]

@@ -10,6 +10,7 @@ pub(crate) mod pyproject;
 use super::gha::WORKFLOW_DIR;
 use super::version::{self, VersionError, WidenVersion};
 use crate::pins;
+use crate::pins::{DigestSources, Rewritten};
 use cargo::plan_cargo_toml;
 use dx_adopt::lock_hubs;
 use dx_ecosystems::UpdateSet;
@@ -28,7 +29,7 @@ pub struct UpdateRequest {
     manifest: Option<String>,
     package: String,
     raw_version: String,
-    resolved_pins: Option<String>,
+    resolved_pins: Option<Rewritten>,
     resolved_tag: Option<String>,
     selector: String,
     set: UpdateSet,
@@ -135,6 +136,27 @@ pub enum EditError {
     UnsupportedManifest { manifest: String, reason: String },
     #[error(transparent)]
     Version(#[from] VersionError),
+}
+
+impl EditError {
+    #[inline]
+    #[must_use]
+    pub const fn manifest(&self) -> Option<&str> {
+        match *self {
+            Self::Ambiguous { ref manifest, .. }
+            | Self::NotFound { ref manifest, .. }
+            | Self::UnsupportedManifest { ref manifest, .. } => Some(manifest.as_str()),
+            Self::BareSet { .. }
+            | Self::Empty
+            | Self::Hubs { .. }
+            | Self::InvalidPackage { .. }
+            | Self::NeedsSha { .. }
+            | Self::NotAPackage { .. }
+            | Self::PinsUnresolved { .. }
+            | Self::UnknownSelector { .. }
+            | Self::Version(_) => None,
+        }
+    }
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -354,7 +376,11 @@ impl UpdateRequest {
             | ConfiguredKind::Julia => parse_foreign_selector(set_name, kind, selector)?,
         };
         let set = kind.grammar();
-        let parsed = version::parse(set, version)?;
+        let parsed = if kind == ConfiguredKind::Uv {
+            version::parse_python("uv", version)?
+        } else {
+            version::parse(set, version)?
+        };
         Ok(Self {
             configured: Some(ConfiguredSet {
                 kind,
@@ -378,7 +404,11 @@ impl UpdateRequest {
             return Err(EditError::Empty);
         }
         let (set, package) = parse_selector(selector)?;
-        let parsed = version::parse(set, version)?;
+        let parsed = if package == ".bazelversion" {
+            version::parse_semver(set.name(), version)?
+        } else {
+            version::parse(set, version)?
+        };
         Ok(Self {
             configured: None,
             manifest: None,
@@ -411,13 +441,13 @@ impl UpdateRequest {
                 }
             }
             UpdateSet::Containers => plan_oci_pull(content, &self.package, &self.version),
-            UpdateSet::Pins => {
-                self.resolved_pins
-                    .clone()
-                    .ok_or_else(|| EditError::PinsUnresolved {
-                        package: self.package.clone(),
-                    })
-            }
+            UpdateSet::Pins => self
+                .resolved_pins
+                .as_ref()
+                .map(|resolved| resolved.text.clone())
+                .ok_or_else(|| EditError::PinsUnresolved {
+                    package: self.package.clone(),
+                }),
             UpdateSet::Cargo => plan_cargo_toml(manifest, content, &self.package, &self.version),
             UpdateSet::Npm => plan_package_json(content, &self.package, &self.version),
             UpdateSet::Go => plan_go_mod(manifest, content, &self.package, &self.version),
@@ -527,9 +557,18 @@ impl UpdateRequest {
 
     #[must_use]
     #[inline]
-    pub fn with_resolved_pins(&self, text: String) -> Self {
+    pub fn digest_sources(&self) -> DigestSources {
+        self.resolved_pins
+            .as_ref()
+            .map(|resolved| resolved.sources.clone())
+            .unwrap_or_default()
+    }
+
+    #[must_use]
+    #[inline]
+    pub fn with_resolved_pins(&self, resolved: Rewritten) -> Self {
         Self {
-            resolved_pins: Some(text),
+            resolved_pins: Some(resolved),
             ..self.clone()
         }
     }

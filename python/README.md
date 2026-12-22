@@ -24,14 +24,22 @@ An import whose top-level module matches a package in `uv.lock` resolves to
 `@pypi//<name>`. To use another hub name, add
 `# gazelle:dx_external python <path> <repo>` to a `BUILD` file.
 
+dx picks wheels that run on glibc 2.28 and macOS 14.0, whatever the build
+machine has. When a package only has wheels for a newer version, set that
+version in `.bazelrc`:
+
+```text
+common:linux --@@rules_py+//py:platform_version=2.39
+```
+
 ### Writing targets
 
 `python_test` runs pytest by default, so pytest must be in your project
 dependencies. To run a `main` script instead, set `runner = "plain"`.
-`dx generate` sets `runner = "plain"` for a test file that imports
-`unittest`, not `pytest`, and defines no bare `test` functions. Every other
-test gets `@pypi//pytest`. With either runner, `tempfile` writes under
-`TEST_TMPDIR`.
+`dx generate` sets `runner = "plain"` for a test file that calls
+`unittest.main()`, does not import `pytest`, and defines no bare `test`
+functions. Every other test gets `@pypi//pytest`. With either runner,
+`tempfile` writes under `TEST_TMPDIR`.
 
 `python_test` runs the interpreter with `-Werror`, so a warning fails the
 test. On one target, set `warnings_as_errors = False` to allow warnings.
@@ -124,7 +132,7 @@ Every `python_grpc_library` of the build uses that one tool.
 | Typecheck | `ty` |
 
 To change a `ruff` rule, edit `ruff.toml` at the workspace root; dx binds it.
-See [Tool config files](https://github.com/devhusdk/rules_dx/blob/main/docs/cli/commands/quality.md#tool-config-files).
+See [Tool config files](https://github.com/devhusdk/rules_dx/blob/main/docs/cli/commands/quality-tools.md#tool-config-files).
 To also check docstrings with `pydoclint`, add it in `dx.toml`:
 
 ```toml
@@ -145,6 +153,17 @@ python.toolchain(python_version = "3.12")
 A version rules_dx does not pin fails and lists the pinned ones. Only the root
 module's `python.toolchain` tag counts. A tag in a dependency's `MODULE.bazel`
 is ignored.
+
+rules_dx registers only its own Python. To use the interpreters of `rules_python`
+instead, register them in your root `MODULE.bazel`:
+
+```starlark
+python = use_extension("@rules_python//python/extensions:python.bzl", "python")
+python.toolchain(python_version = "3.12")
+use_repo(python, "pythons_hub")
+
+register_toolchains("@pythons_hub//:all")
+```
 
 ## Packaging
 

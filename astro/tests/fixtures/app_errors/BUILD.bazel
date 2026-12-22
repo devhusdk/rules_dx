@@ -1,0 +1,31 @@
+load("//core/quality:fixtures.bzl", "real_source_target")
+load("//javascript:defs.bzl", "javascript_test")
+
+package(
+    default_testonly = True,
+    default_visibility = ["//:__subpackages__"],
+)
+
+javascript_test(
+    name = "build_errors_test",
+    srcs = ["build_errors.test.js"],
+    data = glob([
+        "build_fail/**",
+        "import_fail/**",
+        "shared/**",
+    ]) + [
+        "//:node_modules/astro",
+        "//javascript/private:vite_tool_entry",
+    ],
+    env = {"VITE_TOOL": "$(rlocationpath //javascript/private:vite_tool_entry)"},
+    node_modules = "//:node_modules",
+    node_options = ["--experimental-vm-modules"],
+    package_json = "//:package_json",
+)
+
+real_source_target(
+    name = "corpus_starlark",
+    testonly = True,
+    starlark_srcs = ["BUILD.bazel"],
+    tags = ["corpus"],
+)

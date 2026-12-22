@@ -19,8 +19,8 @@ pub use diagnostics::{
 };
 pub use findings::{
     DiagnosticEvent, FindingRecord, NoticeEvent, Origin, PackageRef, Position, RelatedEvent,
-    Resolution, Snapshot, Span, diagnostic_event, finding_value, notice_event, notice_value,
-    sort_diagnostics,
+    Resolution, SkippedTarget, Snapshot, Span, diagnostic_event, finding_value, notice_event,
+    notice_value, skipped_event, sort_diagnostics,
 };
 pub use lifecycle::{
     ActionCounts, BuildFailureEvent, CapabilityEvent, ChangedLineCoverageEvent, ConfigFileEvent,
@@ -31,9 +31,9 @@ pub use lifecycle::{
     TestOutcome, build_failure_event, capability_event, capability_value,
     changed_line_coverage_event, command_finished, command_started, config_file_event,
     coverage_event, error_event, failure_event, family_tools_event, generation_error_event,
-    init_plan_event, nest_phase_event, operation_event, owned_file_event, quality_started,
-    read_event, report_event, schema, selection_event, slot_event, status_event, summary_event,
-    test_outcome_event, test_result_record, with_correlation, write_event,
+    init_plan_event, located_event, nest_phase_event, operation_event, owned_file_event,
+    quality_started, read_event, report_event, schema, selection_event, slot_event, status_event,
+    summary_event, test_outcome_event, test_result_record, with_correlation, write_event,
 };
 pub use modes::{
     OutputMode, OutputModeName, StdoutOwner, check_output_conflict, dx_text_visible, stdout_owner,

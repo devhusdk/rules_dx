@@ -39,20 +39,6 @@ fn declarations(stream: TokenStream) -> Vec<Declaration> {
     found
 }
 
-fn join(dir: &str, relative: &str) -> Option<String> {
-    let mut parts: Vec<&str> = dir.split('/').filter(|part| !part.is_empty()).collect();
-    for part in relative.split('/') {
-        match part {
-            "" | "." => {}
-            ".." => {
-                let _parent = parts.pop()?;
-            }
-            _ => parts.push(part),
-        }
-    }
-    Some(parts.join("/"))
-}
-
 pub(crate) fn other_platform_modules(
     cell: &str,
     paths: &BTreeSet<&str>,
@@ -109,6 +95,6 @@ fn resolve(parent: &str, declaration: &Declaration, paths: &BTreeSet<&str>) -> O
     );
     candidates
         .iter()
-        .filter_map(|candidate| join(dir, candidate))
+        .filter_map(|candidate| dx_path_core::join_relative(dir, candidate))
         .find(|candidate| paths.contains(candidate.as_str()))
 }

@@ -1,5 +1,5 @@
 use super::*;
-use quality_result::proto::Diagnostic;
+use quality_result::proto::{Convergence, Diagnostic};
 use std::fs;
 
 static BATCHED_SPAWNS: SpawnCount = SpawnCount::new();

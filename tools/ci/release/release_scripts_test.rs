@@ -121,14 +121,20 @@ mod tests {
     }
 
     #[test]
-    fn a_python_archive_has_exactly_one_launcher() {
-        let one = python(&["bin/mbake", "lib/bin/other"]);
+    fn a_python_archive_has_exactly_one_main_script() {
+        let one = python(&[
+            "site-packages/mbake_main.py",
+            "site-packages/mbake/other_main.py",
+        ]);
         dx_testing::assert_success(&one.run("DX_PYTHON_TOOLS_SH", &[]));
         assert!(one.read("calls").contains("determinism_check -- relocated"));
-        for entries in [&["bin/mbake", "bin/other"][..], &["bin/mbake.cmd"][..]] {
+        for entries in [
+            &["site-packages/mbake_main.py", "site-packages/other_main.py"][..],
+            &["site-packages/mbake/main.py"][..],
+        ] {
             assert_refused(
                 &python(entries).run("DX_PYTHON_TOOLS_SH", &[]),
-                "has no single bin/ launcher",
+                "has no single site-packages/ main script",
             );
         }
     }
@@ -171,7 +177,7 @@ mod tests {
         let harness = Harness::new("haskell", "printf '%s\\n' wrapper.sh hpc_lcov");
         dx_testing::shell_script(&harness.work().join("root/hpc_lcov"), "");
         harness.stub("readelf", readelf);
-        harness.run("DX_HASKELL_TOOLS_SH", &[("HOST", "linux-arm64")])
+        harness.run("DX_HASKELL_TOOLS_SH", &[("PLATFORM", "linux_arm64")])
     }
 
     #[test]
@@ -182,5 +188,51 @@ mod tests {
             &haskell("echo .note.ABI-tag"),
             "links glibc instead of musl",
         );
+    }
+
+    fn gmp_sources(mirrors: &str) -> (Harness, Output) {
+        let harness = Harness::new("gmp", "");
+        for path in [
+            "haskell/private/toolchain/lgpl-3.0.txt",
+            "haskell/pins.json",
+            "haskell-out/keep",
+        ] {
+            dx_test_scratch::write_file(harness.work(), path, "");
+        }
+        dx_test_scratch::write_file(harness.work(), "pinned", "pinned");
+        let sha256 = dx_testing::sha256_file(&harness.work().join("pinned")).expect("hash");
+        harness.stub(
+            "jq",
+            &format!(
+                "case \"$*\" in\n  *.sha256*) echo {sha256} ;;\n  *) printf '%s\\n' {mirrors} ;;\nesac\n"
+            ),
+        );
+        harness.stub(
+            "curl",
+            "while [ \"$1\" != -o ]; do shift; done\ncase \"$3\" in\n  down) exit 22 ;;\n  *) printf '%s' \"$3\" > \"$2\" ;;\nesac\n",
+        );
+        let done = harness.run("DX_HASKELL_GMP_SOURCES_SH", &[]);
+        (harness, done)
+    }
+
+    #[test]
+    fn a_gmp_source_comes_from_the_first_mirror_that_serves_the_pinned_bytes() {
+        let (harness, done) = gmp_sources("down changed pinned never");
+        dx_testing::assert_success(&done);
+        for source in ["source.tar.xz", "source.patch", "ghc-source.tar.xz"] {
+            assert_eq!(
+                harness.read(&format!("haskell-out/dx-haskell-gmp-{source}")),
+                "pinned"
+            );
+        }
+        let (refused, unserved) = gmp_sources("down changed");
+        assert_refused(
+            &unserved,
+            "url served dx-haskell-gmp-source.tar.xz with its sha256",
+        );
+        let asset = refused
+            .work()
+            .join("haskell-out/dx-haskell-gmp-source.tar.xz");
+        assert!(!asset.exists());
     }
 }

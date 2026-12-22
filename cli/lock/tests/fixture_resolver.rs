@@ -71,6 +71,9 @@ fn resolve(index_path: &str) -> Result<String, String> {
     for variable in [home, "XDG_CACHE_HOME", "XDG_CONFIG_HOME", "TMPDIR"] {
         drop(scratch_dir(variable, &cwd)?);
     }
+    if cfg!(windows) {
+        drop(env::var("SystemRoot").map_err(|error| format!("SystemRoot: {error}"))?);
+    }
     let read = |path: &Path| -> Result<Value, String> {
         let text =
             fs::read_to_string(path).map_err(|error| format!("{}: {error}", path.display()))?;

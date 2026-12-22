@@ -19,16 +19,9 @@
     "windows_x86_64"
   ],
   "pins": [],
-  "entry_points": [
-    "cloudformation_library"
-  ],
   "quality": {
     "bzl": "cloudformation/private/quality:cloudformation.bzl",
-    "classes": [
-      "cloudformation"
-    ],
     "defaults": {
-      "audit": [],
       "format": [],
       "lint": [
         "cfn_lint",
@@ -43,10 +36,8 @@
       ".json",
       ".template"
     ],
-    "aspects": {
-      "lint": [
-        "real_cloudformation_lint_aspect"
-      ]
-    }
+    "capabilities": [
+      "lint"
+    ]
   }
 }

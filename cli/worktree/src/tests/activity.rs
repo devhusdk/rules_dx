@@ -2,6 +2,8 @@
 use crate::host::Host as _;
 use crate::ops::{self, State};
 use core::sync::atomic::Ordering;
+use dx_error::code::ErrorCode;
+use dx_error::notice::NoticeCode;
 use std::fs;
 use std::path::PathBuf;
 #[cfg(any(target_os = "linux", target_os = "macos"))]
@@ -16,7 +18,7 @@ fn add_warns_when_the_holder_pid_is_gone() {
     let host = FakeHost::new();
     let added = ops::add(&pool, &host, &who("s1", 10), &create("feature/a")).expect("add");
     assert_eq!(added.warnings.len(), 1, "{:?}", added.warnings);
-    assert_eq!(added.warnings[0].code, "holder_gone");
+    assert_eq!(added.warnings[0].code, NoticeCode::HolderGone);
     assert_eq!(pool.records()[0].pid, Some(10));
     assert!(pool.records()[0].held);
 }
@@ -34,7 +36,7 @@ fn re_adding_a_held_branch_renews_a_dead_holder_pid() {
     let again = ops::add(&pool, &host, &who("s1", 11), &existing("feature/a")).expect("re-add");
     assert!(again.reused);
     assert_eq!(again.warnings.len(), 1, "{:?}", again.warnings);
-    assert_eq!(again.warnings[0].code, "holder_renewed");
+    assert_eq!(again.warnings[0].code, NoticeCode::HolderRenewed);
     let record = pool
         .records()
         .into_iter()
@@ -153,7 +155,7 @@ fn a_dead_holder_with_a_dirty_tree_keeps_its_slot() {
             .is_some_and(|reason| reason.contains("uncommitted"))
     );
     let refused = ops::add(&pool, &host, &who("s2", 20), &existing("feature/a")).expect_err("held");
-    assert_eq!(refused.code, "branch_held");
+    assert_eq!(refused.code, ErrorCode::BranchHeld);
     assert!(
         refused.message.contains("uncommitted"),
         "{}",
@@ -190,7 +192,7 @@ fn a_dead_holder_with_unpushed_commits_keeps_its_slot() {
             .is_some_and(|reason| reason.contains("not pushed"))
     );
     let refused = ops::add(&pool, &host, &who("s2", 20), &existing("feature/a")).expect_err("held");
-    assert_eq!(refused.code, "branch_held");
+    assert_eq!(refused.code, ErrorCode::BranchHeld);
     let second = ops::add(&pool, &host, &who("s2", 20), &create("feature/b")).expect("second");
     assert_eq!(second.slot, 2);
 }
@@ -222,7 +224,7 @@ fn a_dead_holder_with_unpushed_commits_and_a_dirty_tree_reports_the_dirty_tree()
         Some("holder gone, tree has uncommitted changes")
     );
     let refused = ops::add(&pool, &host, &who("s2", 20), &existing("feature/a")).expect_err("held");
-    assert_eq!(refused.code, "branch_held");
+    assert_eq!(refused.code, ErrorCode::BranchHeld);
     assert!(
         refused
             .message
@@ -298,31 +300,24 @@ fn add_skips_a_free_slot_with_a_process_in_it() {
 #[test]
 fn a_process_holding_a_file_open_in_a_slot_is_found() {
     use process::{Command, Stdio};
-    use std::io::{BufRead as _, BufReader};
     let slot = dx_test_scratch::tempdir("dx-worktree-activity-");
     let elsewhere = dx_test_scratch::tempdir("dx-worktree-activity-");
+    let open = slot.path().join("out.log");
     #[cfg(target_os = "linux")]
     let scan = || scan_own_namespace(process::id());
     #[cfg(target_os = "macos")]
     let scan = || crate::host::SYSTEM.processes();
     assert_ne!(scan().inside(slot.path()), Some(true));
     let mut child = dx_test_scratch::KillOnDrop::new(
-        Command::new("sh")
-            .arg("-c")
-            .arg("exec 3>\"$1\"; echo open; exec sleep 60")
-            .arg("sh")
-            .arg(slot.path().join("out.log"))
+        Command::new(dx_testing::process_probe())
+            .arg("--hold")
+            .arg(format!("--alive-lock={}", open.display()))
             .current_dir(elsewhere.path())
             .stdin(Stdio::null())
-            .stdout(Stdio::piped())
             .spawn()
             .expect("spawn"),
     );
-    let mut line = String::new();
-    let _read = BufReader::new(child.stdout.take().expect("stdout"))
-        .read_line(&mut line)
-        .expect("ready");
-    assert_eq!(line, "open\n");
+    dx_testing::wait_armed(&open);
     let found = scan().inside(slot.path());
     child.stop().expect("stop");
     assert_eq!(found, Some(true));
@@ -350,7 +345,7 @@ fn a_doubtful_scan_never_reuses_a_slot_with_work_in_it() {
     fs::write(second.path.join("notes.txt"), "y").expect("notes");
     host.max_slots.store(2, Ordering::SeqCst);
     let full = ops::add(&pool, &host, &me, &existing("feature/b")).expect_err("full");
-    assert_eq!(full.code, "pool_full");
+    assert_eq!(full.code, ErrorCode::PoolFull);
     assert!(first.path.join("wip.txt").exists());
     assert!(second.path.join("notes.txt").exists());
 }

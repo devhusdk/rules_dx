@@ -1,7 +1,7 @@
 use quality_finding::common::{
-    FileFinding, ParseError, code_name, json_position, json_text, known, point, unformatted_at,
+    FileFinding, ParseError, code_name, finding, json_position, json_text, known, unformatted_file,
 };
-use quality_finding::{ColumnEncoding, Finding, ToolSeverity};
+use quality_finding::{ColumnEncoding, ToolSeverity};
 
 const TOOL: &str = "psscriptanalyzer";
 
@@ -37,24 +37,15 @@ pub fn parse_psscriptanalyzer(
             if message.is_empty() {
                 return Err(ParseError::shape(TOOL, "missing message"));
             }
-            let (start, end) = point(
-                json_position(TOOL, diagnostic, "line")?,
-                json_position(TOOL, diagnostic, "column")?,
-            );
-            findings.push(FileFinding {
-                file: checked.to_owned(),
-                finding: Finding {
-                    tool_id: TOOL.to_owned(),
-                    rule_id: json_text(TOOL, diagnostic, "rule")?.to_owned(),
-                    message: message.to_owned(),
-                    severity,
-                    start,
-                    end,
-                    suggestions: Vec::new(),
-                    encoding: ColumnEncoding::Utf16,
-                    related: Vec::new(),
-                },
-            });
+            findings.push(finding(
+                TOOL,
+                checked,
+                json_text(TOOL, diagnostic, "rule")?.to_owned(),
+                message.to_owned(),
+                severity,
+                json_position(diagnostic),
+                ColumnEncoding::Utf16,
+            ));
         }
     }
     if let Some(missing) = files.iter().find(|file| !reported.contains(file)) {
@@ -106,31 +97,22 @@ pub fn parse_psscriptanalyzer_format(
                 if message.is_empty() {
                     return Err(ParseError::shape(TOOL, "missing message"));
                 }
-                let (start, end) = point(
-                    json_position(TOOL, error, "line")?,
-                    json_position(TOOL, error, "column")?,
-                );
-                findings.push(FileFinding {
-                    file: checked.to_owned(),
-                    finding: Finding {
-                        tool_id: TOOL.to_owned(),
-                        rule_id: "ParseError".to_owned(),
-                        message: message.to_owned(),
-                        severity: ToolSeverity::Error,
-                        start,
-                        end,
-                        suggestions: Vec::new(),
-                        encoding: ColumnEncoding::Utf16,
-                        related: Vec::new(),
-                    },
-                });
+                findings.push(finding(
+                    TOOL,
+                    checked,
+                    "ParseError".to_owned(),
+                    message.to_owned(),
+                    ToolSeverity::Error,
+                    json_position(error),
+                    ColumnEncoding::Utf16,
+                ));
             }
             continue;
         }
         match entry.get("formatted").and_then(serde_json::Value::as_bool) {
             Some(true) => {}
             Some(false) => {
-                findings.push(unformatted_at(TOOL, checked, 1, 1, ColumnEncoding::Utf16));
+                findings.push(unformatted_file(TOOL, checked));
             }
             None => return Err(ParseError::shape(TOOL, "missing formatted")),
         }

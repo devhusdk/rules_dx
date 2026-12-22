@@ -17,6 +17,7 @@ def _checks():
         expect_equal("a file on disk outside srcs is found", dx_infer_main("k", "x", None, ["other.dart"], ["entry_tests.bzl"]), "entry_tests.bzl"),
         expect_equal("srcs_only skips a file on disk outside srcs", dx_infer_main("k", "x", None, ["other.dart"], ["entry_tests.bzl"], srcs_only = True), "other.dart"),
         expect_equal("main is owned first and once", dx_entry_quality_srcs("a.pl", ["b.pl", "a.pl"]), ["a.pl", "b.pl"]),
+        expect_equal("main with a colon is owned once", dx_entry_quality_srcs(":a.pl", ["b.pl", "a.pl"]), [":a.pl", "b.pl"]),
         expect_equal("external main is skipped", dx_entry_quality_srcs("@gems//:rspec", ["a.rb"]), ["a.rb"]),
         expect_equal("label main is skipped", dx_entry_quality_srcs("//pkg:runner", None), []),
         expect_equal("select main is skipped", dx_entry_quality_srcs(select({"//conditions:default": "a.rb"}), ["b.rb"]), ["b.rb"]),

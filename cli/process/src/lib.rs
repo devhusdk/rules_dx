@@ -73,6 +73,7 @@ macro_rules! runner_tail {
     };
 }
 
+pub mod bazel_place;
 pub mod bazel_sh;
 pub mod rc;
 pub mod remote_cache;
@@ -87,7 +88,7 @@ extern crate alloc;
 use dx_error::DxError;
 use dx_error::code::ErrorCode;
 use dx_error::stdio::counted;
-use dx_os_sys::fs::{is_remote, make_writable, space as disk_usage};
+use dx_os_sys::fs::{is_remote, space as disk_usage};
 use std::ffi::{OsStr, OsString};
 use std::io;
 use std::path::{Path, PathBuf};
@@ -134,7 +135,7 @@ pub const RUSTC_DIAGNOSTICS_FLAG: &str = "--@rules_dx//config:rustc_output_diagn
 
 pub const BAZEL_SETTINGS: [&str; 2] = [CLIPPY_DIAGNOSTICS_FLAG, RUSTC_DIAGNOSTICS_FLAG];
 
-pub const BUG_REPORT_HINT: &str = "this is a dx bug; report it at https://github.com/devhusdk/rules_dx/issues/new?template=bug_report.md with the output of dx version";
+pub const BUG_REPORT_HINT: &str = "this is a dx bug; report it at https://github.com/devhusdk/rules_dx/issues/new?template=bug_report.md with the output of dx --version";
 
 pub const STARTUP_OPTIONS: &[&str] = &[
     "bazelrc",
@@ -1279,8 +1280,7 @@ fn first_line_within(argv: Vec<OsString>, stop: &dyn Fn() -> Option<i32>) -> Opt
 #[must_use]
 #[inline]
 pub fn remove_tree(path: &Path) -> bool {
-    if fs::remove_dir_all(path).is_err() {
-        make_writable(path);
+    if dx_tool_sys::fs::remove_tree(path).is_err() {
         dx_atomic_fs::discard_dir(path);
     }
     !path.exists()

@@ -204,6 +204,7 @@ mod tests {
     use crate::prune::fixtures::{
         digest, pair_env_gen, setup_pair, two_record_workspace, workspace_of,
     };
+    use std::collections::BTreeSet;
 
     fn link_dir(target: &Path, link: &Path) {
         dx_os_sys_core::fs::link_dir(target, link).expect("stage test link");
@@ -222,6 +223,10 @@ mod tests {
         fs::create_dir_all(dx_dir.join("environments").join("latest")).expect("unmanaged gen");
         fs::create_dir_all(dx_dir.join("generated").join("not-hex")).expect("unmanaged gen");
         fs::create_dir_all(dx_dir.join("setups").join("scratch")).expect("unmanaged record");
+        link_dir(
+            Path::new(&stale_hex),
+            &dx_dir.join(SETUPS_DIR_NAME).join(CURRENT_STAGE_NAME),
+        );
         let (spoofed_hex, _, _) = pair_env_gen('5', '6');
         let spoofed = dx_dir.join("setups").join(&spoofed_hex);
         fs::create_dir_all(&spoofed).expect("spoof record");
@@ -245,13 +250,15 @@ mod tests {
         assert!(hexes.contains(&current_hex.as_str()));
         assert!(!hexes.contains(&spoofed_hex.as_str()));
         assert_eq!(inventory.generations.len(), 4);
-        for refused in ["latest", "not-hex", "scratch", spoofed_hex.as_str()] {
-            assert!(
-                inventory.unmanaged_names.contains(&refused.to_owned()),
-                "refused names must contain {refused:?}: {:?}",
-                inventory.unmanaged_names
-            );
-        }
+        assert_eq!(
+            inventory
+                .unmanaged_names
+                .iter()
+                .map(String::as_str)
+                .collect::<BTreeSet<_>>(),
+            BTreeSet::from(["latest", "not-hex", "scratch", spoofed_hex.as_str()]),
+            "the pointer and its leftover stage are managed"
+        );
         let plan = inventory.plan();
         assert!(!plan.prune_setup_records.contains(&spoofed_hex));
         assert!(

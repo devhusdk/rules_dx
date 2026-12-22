@@ -15,6 +15,7 @@ mod tests {
     };
     use dx_lock_testing::{TempDir, args};
     use jsonschema::draft202012;
+    use serde_json::json;
 
     const SET_ROOT: &str = if cfg!(windows) { "C:\\set" } else { "/set" };
 
@@ -50,22 +51,31 @@ mod tests {
         }
     }
 
-    #[derive(Default)]
-    struct Remembers(RefCell<Vec<Option<Vec<String>>>>);
+    struct Remembers {
+        offered: RefCell<Vec<Option<Vec<String>>>>,
+        resolution: Resolution,
+    }
+
+    impl Remembers {
+        fn new(groups: BTreeMap<String, Vec<Package>>, packages: Vec<Package>) -> Self {
+            Self {
+                offered: RefCell::default(),
+                resolution: Resolution { groups, packages },
+            }
+        }
+    }
 
     impl Resolver for Remembers {
         fn resolve(&self, _: &Scratch, old: Option<&Lock>) -> Result<Resolution, Error> {
             let names = old.map(|lock| {
                 lock.packages
                     .iter()
+                    .chain(lock.groups.values().flatten())
                     .map(|package| package.name.clone())
                     .collect()
             });
-            self.0.borrow_mut().push(names);
-            Ok(Resolution {
-                groups: BTreeMap::new(),
-                packages: vec![package("alpha", "alpha-1.2.0.pkg")],
-            })
+            self.offered.borrow_mut().push(names);
+            Ok(self.resolution.clone())
         }
 
         fn sources(&self) -> Vec<String> {
@@ -154,7 +164,7 @@ mod tests {
         }
 
         fn sources(&self) -> Vec<String> {
-            vec!["*.part".to_owned()]
+            vec!["*.part".to_owned(), "fixture.json".to_owned()]
         }
     }
 
@@ -471,7 +481,7 @@ mod tests {
     #[test]
     fn the_resolver_gets_the_previous_lock_only_after_a_first_run() {
         let set = set();
-        let remembers = Remembers::default();
+        let remembers = Remembers::new(BTreeMap::new(), vec![package("alpha", "alpha-1.2.0.pkg")]);
         let _outcome = run(
             &spec(),
             &args(set.path(), false),
@@ -488,9 +498,156 @@ mod tests {
         )
         .expect("second run");
         assert_eq!(
-            *remembers.0.borrow(),
+            *remembers.offered.borrow(),
             [None, Some(vec!["alpha".to_owned()])]
         );
+    }
+
+    #[test]
+    fn an_upgrade_hides_only_the_named_packages_from_the_resolver() {
+        let both = || {
+            vec![
+                package("alpha", "alpha-1.2.0.pkg"),
+                package("delta", "delta-2.0.0.pkg"),
+            ]
+        };
+        for remembers in [
+            Remembers::new(BTreeMap::new(), both()),
+            Remembers::new(BTreeMap::from([("dev".to_owned(), both())]), Vec::new()),
+        ] {
+            let set = set();
+            let lock = |upgrade: &[&str]| {
+                run(
+                    &spec(),
+                    &Args {
+                        upgrade: upgrade.iter().map(|name| (*name).to_owned()).collect(),
+                        ..args(set.path(), false)
+                    },
+                    &remembers,
+                    &Archives::default(),
+                )
+            };
+            assert_eq!(lock(&[]), Ok(Outcome::Written));
+            let written = text(&set.path().join("fixture.lock.json"));
+            assert_eq!(lock(&["alpha"]), Ok(Outcome::Written));
+            assert_eq!(lock(&["alpha", "delta"]), Ok(Outcome::Written));
+            assert_eq!(lock(&[]), Ok(Outcome::Fresh));
+            assert_eq!(
+                *remembers.offered.borrow(),
+                [None, Some(vec!["delta".to_owned()]), Some(Vec::new())]
+            );
+            assert_eq!(text(&set.path().join("fixture.lock.json")), written);
+        }
+    }
+
+    #[test]
+    fn a_failed_download_leaves_the_set_as_it_was_and_a_later_run_recovers() {
+        let set = set();
+        let locked = |fetch: &dyn Fetch| run(&spec(), &args(set.path(), false), &registry(), fetch);
+        let files = || {
+            ["fixture.json", "fixture.lock.json", "fixture.state"]
+                .map(|name| text(&set.path().join(name)))
+        };
+        assert_eq!(locked(&Archives::default()), Ok(Outcome::Written));
+        fs::write(
+            set.path().join("fixture.json"),
+            r#"{"require": ["alpha", "delta"]}"#,
+        )
+        .expect("manifest");
+        let before = files();
+        let error = locked(&dx_lock_testing::NoFetch)
+            .expect_err("no archive")
+            .to_string();
+        assert_eq!(
+            error,
+            "package delta 2.0.0 has no archive to read:\nhttps://registry.example/delta-2.0.0.pkg: unexpected download of https://registry.example/delta-2.0.0.pkg"
+        );
+        assert_eq!(files(), before);
+        assert_eq!(locked(&Archives::default()), Ok(Outcome::Written));
+        assert_ne!(files(), before);
+        assert_eq!(locked(&dx_lock_testing::NoFetch), Ok(Outcome::Fresh));
+    }
+
+    #[test]
+    fn a_run_that_changes_nothing_rewrites_no_state_file() {
+        let set = set();
+        let locked = || {
+            run(
+                &spec(),
+                &args(set.path(), false),
+                &registry(),
+                &Archives::default(),
+            )
+        };
+        assert_eq!(locked(), Ok(Outcome::Written));
+        let state = set.path().join("fixture.state");
+        let modified = || {
+            fs::metadata(&state)
+                .and_then(|meta| meta.modified())
+                .expect("mtime")
+        };
+        let before = modified();
+        let manifest = set.path().join("fixture.json");
+        fs::write(&manifest, format!("{}\n", text(&manifest))).expect("manifest");
+        assert_eq!(locked(), Ok(Outcome::Written));
+        assert_eq!(modified(), before);
+    }
+
+    #[test]
+    fn a_damaged_or_foreign_lock_is_named_and_counts_as_stale() {
+        let set = set();
+        let _outcome = run(
+            &spec(),
+            &args(set.path(), false),
+            &registry(),
+            &Archives::default(),
+        )
+        .expect("first run");
+        let path = set.path().join("fixture.lock.json");
+        let golden: serde_json::Value = serde_json::from_str(&text(&path)).expect("json");
+        let check = || {
+            run(
+                &spec(),
+                &args(set.path(), true),
+                &registry(),
+                &Archives::default(),
+            )
+        };
+        for (pointer, value, want) in [
+            ("/schema", json!(2i32), "schema is 2; want 1"),
+            ("/inputs", json!({}), "inputs is empty"),
+            (
+                "/inputs/fixture.json",
+                json!("abc"),
+                "input fixture.json has no sha256",
+            ),
+            (
+                "/packages/0/archives/0/sha256",
+                json!(""),
+                "package alpha has an archive with no sha256",
+            ),
+            (
+                "/packages/0/version",
+                json!(""),
+                "package alpha has no version",
+            ),
+        ] {
+            let mut damaged = golden.clone();
+            *damaged.pointer_mut(pointer).expect(pointer) = value;
+            let damaged = damaged.to_string();
+            assert_eq!(
+                Lock::from_json(&damaged).expect_err(pointer).to_string(),
+                want
+            );
+            fs::write(&path, damaged).expect("damaged lock");
+            assert_eq!(check(), Ok(Outcome::Stale), "{pointer}");
+        }
+        let mut foreign = golden.clone();
+        foreign["ecosystem"] = json!("other");
+        fs::write(&path, foreign.to_string()).expect("foreign lock");
+        assert_eq!(check(), Ok(Outcome::Stale));
+        fs::write(&path, golden.to_string()).expect("golden lock");
+        assert_eq!(check(), Ok(Outcome::Fresh));
     }
 
     #[test]
@@ -637,6 +794,12 @@ mod tests {
         twice.archives.push(archive("beta-0.4.1.pkg"));
         let mut short = package("alpha", "alpha-1.2.0.pkg");
         short.archives[0].sha256 = "abc".to_owned();
+        let mut unversioned = package("alpha", "alpha-1.2.0.pkg");
+        unversioned.version.clear();
+        let mut unnamed_import = package("alpha", "alpha-1.2.0.pkg");
+        unnamed_import.provides = vec!["alpha".to_owned(), String::new()];
+        let mut nowhere = package("alpha", "alpha-1.2.0.pkg");
+        nowhere.archives[0].urls.clear();
         let mut odd = package("alpha", "alpha-1.2.0.pkg");
         odd.archives[0].platform = "plan9".to_owned();
         for (packages, want) in [
@@ -652,16 +815,22 @@ mod tests {
             ),
             (vec![short], "want 64 hex characters"),
             (vec![odd], "unknown platform plan9"),
+            (vec![unversioned], "package alpha has no version"),
+            (
+                vec![unnamed_import],
+                "package alpha provides an empty import name",
+            ),
+            (vec![nowhere], "package alpha has an archive with no URL"),
+            (
+                vec![package("alpha", "alpha 1.2.0.pkg")],
+                "\"https://registry.example/alpha 1.2.0.pkg\"; want https",
+            ),
             (
                 vec![
                     package("alpha", "alpha-1.2.0.pkg"),
                     package("alpha", "beta-0.4.1.pkg"),
                 ],
                 "package alpha is listed twice",
-            ),
-            (
-                vec![package("../alpha", "alpha-1.2.0.pkg")],
-                "has a name outside",
             ),
             (
                 vec![package("alpha", "missing.pkg")],
@@ -671,6 +840,62 @@ mod tests {
             let error = failure(packages);
             assert!(error.contains(want), "{error:?} does not hold {want:?}");
         }
+    }
+
+    #[test]
+    fn package_and_group_names_stay_path_safe() {
+        let problems = |groups: &[(&str, &str)], packages: &[&str]| {
+            let lock = Lock {
+                ecosystem: "fixture".to_owned(),
+                groups: groups
+                    .iter()
+                    .map(|&(group, name)| {
+                        (group.to_owned(), vec![package(name, "alpha-1.2.0.pkg")])
+                    })
+                    .collect(),
+                inputs: BTreeMap::new(),
+                packages: packages
+                    .iter()
+                    .map(|name| package(name, "alpha-1.2.0.pkg"))
+                    .collect(),
+                schema: 1,
+            };
+            lock.shape_problems()
+        };
+        for name in ["alpha", "@scope/a_b", "c++/d-e.f"] {
+            assert_eq!(problems(&[], &[name]), Vec::<String>::new());
+        }
+        for name in [
+            "", "/alpha", "alpha/", "a//b", ".", "a/./b", "../a", "a b", "a\\b",
+        ] {
+            assert_eq!(
+                problems(&[], &[name]),
+                [format!(
+                    "package {name:?} has a name outside letters, digits, `@`, `_`, `+`, `.`, `-` and `/`"
+                )]
+            );
+        }
+        for group in ["dev", "a_b", "v1.2-x"] {
+            assert_eq!(problems(&[(group, "alpha")], &[]), Vec::<String>::new());
+        }
+        for group in ["", "a/b", "a b"] {
+            assert_eq!(
+                problems(&[(group, "alpha")], &[]),
+                [format!(
+                    "group {group:?} has a name outside letters, digits, `_`, `.` and `-`"
+                )]
+            );
+        }
+        assert_eq!(
+            problems(&[("dev", "alpha")], &["alpha"]),
+            ["group dev sits next to top-level packages"]
+        );
+        assert_eq!(
+            problems(&[("dev", "a b")], &[]),
+            [
+                "group dev: package \"a b\" has a name outside letters, digits, `@`, `_`, `+`, `.`, `-` and `/`"
+            ]
+        );
     }
 
     #[test]
@@ -725,6 +950,7 @@ mod tests {
             ("a.part", "a.part"),
             ("other.txt", "other.txt"),
         ]);
+        fs::create_dir_all(dir.path().join("d.part")).expect("directory");
         let parts = Parts::default();
         let _outcome = run(
             &spec(),
@@ -857,6 +1083,49 @@ mod tests {
                 "the schema accepts a lock with {name}"
             );
         }
+    }
+
+    #[test]
+    fn a_conflicted_input_stops_the_run_before_the_resolver() {
+        let paket = "NUGET\n  remote: https://api.nuget.org/v3/index.json\n    Serilog (3.0)\n";
+        let gems = "GEM\r\n  specs:\r\n    rake (13.0.6)\r\n";
+        for (name, before, marker, line) in [
+            ("fixture.json", "", "<<<<<<< HEAD\n{}\n", 1),
+            ("paket.part", paket, "||||||| 1a2b3c4\n", 4),
+            ("fixture.state", gems, "<<<<<<<\r\n", 4),
+            ("fixture.state", "=======\n", ">>>>>>> branch", 2),
+        ] {
+            let set = dx_lock_testing::dir_with(&[
+                ("fixture.json", "{}"),
+                ("paket.part", paket),
+                ("fixture.state", gems),
+            ]);
+            fs::write(set.path().join(name), format!("{before}{marker}")).expect(name);
+            let parts = Parts::default();
+            assert_eq!(
+                run(
+                    &spec(),
+                    &args(set.path(), false),
+                    &parts,
+                    &Archives::default()
+                ),
+                Err(Error::new(format!(
+                    "{name} has a merge conflict marker on line {line}; resolve the conflict first"
+                )))
+            );
+            assert_eq!(*parts.0.borrow(), Vec::<String>::new(), "{name}: resolved");
+            assert!(!set.path().join("fixture.lock.json").exists(), "{name}");
+        }
+        let titled = dx_lock_testing::dir_with(&[("fixture.json", "Title\n=======\n")]);
+        assert_eq!(
+            run(
+                &spec(),
+                &args(titled.path(), false),
+                &Parts::default(),
+                &Archives::default()
+            ),
+            Ok(Outcome::Written)
+        );
     }
 
     #[test]

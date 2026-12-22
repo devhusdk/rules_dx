@@ -1,3 +1,4 @@
+use core::str::FromStr as _;
 use dx_ecosystems::UpdateSet;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -13,6 +14,19 @@ pub enum WidenVersion {
 }
 
 impl WidenVersion {
+    pub(crate) fn exact(&self) -> Option<String> {
+        match *self {
+            Self::Semver(ref version) => Some(version.to_string()),
+            Self::Release(ref version) => Some(version.clone()),
+            Self::Cpan(_)
+            | Self::Digest(_)
+            | Self::Gem(_)
+            | Self::GitCommit(_)
+            | Self::GitTag(_)
+            | Self::Opam(_) => None,
+        }
+    }
+
     #[must_use]
     #[inline]
     pub fn display(&self) -> String {
@@ -40,6 +54,14 @@ pub enum VersionError {
     )]
     InvalidGit { set: &'static str, version: String },
     #[error(
+        "invalid version {version:?} for set {set}: expected a Bazel module version (e.g. 1.2.3, 7.2 or 1.18.0.bcr.1)"
+    )]
+    InvalidModule { set: &'static str, version: String },
+    #[error(
+        "invalid version {version:?} for set {set}: expected a Python version (e.g. 1.2.3 or 25.0)"
+    )]
+    InvalidPython { set: &'static str, version: String },
+    #[error(
         "invalid release version {version:?} for set {set}: expected digits, letters, '.', '-', '_' or '+' starting with a digit"
     )]
     InvalidRelease { set: &'static str, version: String },
@@ -58,27 +80,78 @@ pub fn parse(set: UpdateSet, text: &str) -> Result<WidenVersion, VersionError> {
         return Err(VersionError::Empty);
     }
     match set {
-        UpdateSet::Bazel
-        | UpdateSet::Cargo
+        UpdateSet::Bazel => parse_module(set.name(), trimmed),
+        UpdateSet::Cargo
         | UpdateSet::Npm
         | UpdateSet::Go
-        | UpdateSet::Maven
         | UpdateSet::Pub
         | UpdateSet::SwiftPm
         | UpdateSet::Hex
-        | UpdateSet::Julia
-        | UpdateSet::NuGet => parse_semver(set.name(), trimmed),
+        | UpdateSet::Julia => parse_semver(set.name(), trimmed),
         UpdateSet::GithubActions => parse_git(set.name(), trimmed),
         UpdateSet::Ruby | UpdateSet::Composer | UpdateSet::Cabal => parse_gem(set.name(), trimmed),
         UpdateSet::Cpan => parse_cpan(set.name(), trimmed),
         UpdateSet::Opam => parse_opam(set.name(), trimmed),
         UpdateSet::Containers => parse_digest(set.name(), trimmed),
-        UpdateSet::Pins => parse_release(set.name(), trimmed),
+        UpdateSet::Maven | UpdateSet::NuGet | UpdateSet::Pins => parse_release(set.name(), trimmed),
     }
 }
 
+fn bare(text: &str) -> &str {
+    let mut candidate = text.trim();
+    candidate = candidate.strip_prefix("==").unwrap_or(candidate);
+    candidate = candidate.strip_prefix('=').unwrap_or(candidate);
+    candidate = candidate.strip_prefix('v').unwrap_or(candidate);
+    candidate.trim()
+}
+
+fn is_module_version(text: &str) -> bool {
+    let identifiers = |part: &str, hyphen: bool| {
+        part.split('.').all(|identifier| {
+            !identifier.is_empty()
+                && identifier
+                    .chars()
+                    .all(|ch| ch.is_ascii_alphanumeric() || (hyphen && ch == '-'))
+        })
+    };
+    let (version, build) = text
+        .split_once('+')
+        .map_or((text, None), |(version, build)| (version, Some(build)));
+    let (release, prerelease) = version
+        .split_once('-')
+        .map_or((version, None), |(release, rest)| (release, Some(rest)));
+    text.starts_with(|ch: char| ch.is_ascii_digit())
+        && identifiers(release, false)
+        && prerelease.is_none_or(|part| identifiers(part, true))
+        && build.is_none_or(|part| identifiers(part, true))
+}
+
+fn parse_module(set: &'static str, text: &str) -> Result<WidenVersion, VersionError> {
+    let candidate = bare(text);
+    if is_module_version(candidate) {
+        Ok(WidenVersion::Release(candidate.to_owned()))
+    } else {
+        Err(VersionError::InvalidModule {
+            set,
+            version: text.to_owned(),
+        })
+    }
+}
+
+pub(crate) fn parse_python(set: &'static str, text: &str) -> Result<WidenVersion, VersionError> {
+    pep440_rs::Version::from_str(bare(text)).map_or_else(
+        |_| {
+            Err(VersionError::InvalidPython {
+                set,
+                version: text.to_owned(),
+            })
+        },
+        |version| Ok(WidenVersion::Release(version.to_string())),
+    )
+}
+
 fn parse_release(set: &'static str, text: &str) -> Result<WidenVersion, VersionError> {
-    let bare_text = text.strip_prefix('v').unwrap_or(text);
+    let bare_text = bare(text);
     let valid = bare_text.starts_with(|ch: char| ch.is_ascii_digit())
         && bare_text
             .chars()
@@ -94,10 +167,7 @@ fn parse_release(set: &'static str, text: &str) -> Result<WidenVersion, VersionE
 }
 
 fn parse_digest(set: &'static str, text: &str) -> Result<WidenVersion, VersionError> {
-    let valid = text
-        .strip_prefix("sha256:")
-        .is_some_and(|hex| hex.len() == 64 && hex.bytes().all(|second| second.is_ascii_hexdigit()));
-    if valid {
+    if dx_digest::is_sha256_digest(text) {
         Ok(WidenVersion::Digest(text.to_ascii_lowercase()))
     } else {
         Err(VersionError::InvalidDigest {
@@ -107,19 +177,8 @@ fn parse_digest(set: &'static str, text: &str) -> Result<WidenVersion, VersionEr
     }
 }
 
-fn parse_semver(set: &'static str, text: &str) -> Result<WidenVersion, VersionError> {
-    let mut candidate = text.trim();
-    candidate = candidate.strip_prefix("==").unwrap_or(candidate);
-    candidate = candidate.strip_prefix('=').unwrap_or(candidate);
-    candidate = candidate.strip_prefix('v').unwrap_or(candidate);
-    candidate = candidate.trim();
-    if candidate.is_empty() {
-        return Err(VersionError::InvalidSemver {
-            set,
-            version: text.to_owned(),
-        });
-    }
-    candidate.parse::<semver::Version>().map_or_else(
+pub(crate) fn parse_semver(set: &'static str, text: &str) -> Result<WidenVersion, VersionError> {
+    bare(text).parse::<semver::Version>().map_or_else(
         |_| {
             Err(VersionError::InvalidSemver {
                 set,
@@ -146,8 +205,9 @@ fn parse_gem(set: &'static str, text: &str) -> Result<WidenVersion, VersionError
 }
 
 fn parse_opam(set: &'static str, text: &str) -> Result<WidenVersion, VersionError> {
-    let valid = text.starts_with(|ch: char| ch.is_ascii_digit())
-        && text
+    let number = text.strip_prefix('v').unwrap_or(text);
+    let valid = number.starts_with(|ch: char| ch.is_ascii_digit())
+        && number
             .chars()
             .all(|ch| ch.is_ascii_alphanumeric() || matches!(ch, '.' | '+' | '-' | '~' | '_'));
     if valid {
@@ -162,7 +222,10 @@ fn parse_opam(set: &'static str, text: &str) -> Result<WidenVersion, VersionErro
 
 fn parse_cpan(set: &'static str, text: &str) -> Result<WidenVersion, VersionError> {
     let digits = |part: &str| !part.is_empty() && part.chars().all(|ch| ch.is_ascii_digit());
-    let valid = text.strip_prefix('v').map_or_else(
+    let dotted_number = text
+        .strip_prefix('v')
+        .or_else(|| (text.split('.').count() > 2).then_some(text));
+    let valid = dotted_number.map_or_else(
         || match text.split_once('.') {
             None => digits(text),
             Some((whole, fraction)) => {
@@ -218,14 +281,7 @@ mod tests {
 
     #[test]
     fn semver_sets_require_exact_stable_shapes() {
-        for set in [
-            UpdateSet::Bazel,
-            UpdateSet::Cargo,
-            UpdateSet::Npm,
-            UpdateSet::Go,
-            UpdateSet::Maven,
-            UpdateSet::NuGet,
-        ] {
+        for set in [UpdateSet::Cargo, UpdateSet::Npm, UpdateSet::Go] {
             let parsed = parse(set, "1.2.3").expect("semver");
             assert_eq!(parsed.display(), "1.2.3");
             assert_eq!(parse(set, "v1.2.3").expect("v").display(), "1.2.3");
@@ -239,6 +295,31 @@ mod tests {
                 parse(set, "1.2"),
                 Err(VersionError::InvalidSemver { .. })
             ));
+        }
+    }
+
+    #[test]
+    fn bazel_accepts_what_a_module_version_allows() {
+        for version in [
+            "1.2.3",
+            "7.2",
+            "1.18.0.bcr.1",
+            "4.0.0-rc1",
+            "0.0.0-2024-01-01+b.1",
+        ] {
+            assert_eq!(
+                parse(UpdateSet::Bazel, version).expect("module version"),
+                WidenVersion::Release(version.to_owned())
+            );
+        }
+        for bad in ["latest", "1..2", "1.2_3", "1.2-", "1.2+", ">=1.2"] {
+            assert!(
+                matches!(
+                    parse(UpdateSet::Bazel, bad),
+                    Err(VersionError::InvalidModule { .. })
+                ),
+                "{bad:?}"
+            );
         }
     }
 

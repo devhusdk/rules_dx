@@ -1,59 +1,124 @@
-use crate::bazelisk;
-use crate::host::{Host, Snapshot, download_stores, scan_downloads, scan_output_bases};
+use crate::bazelisk::{self, modified};
+use crate::host::{
+    Host, OutputBase, Snapshot, download_stores, is_gone, is_install, scan_downloads,
+    scan_output_bases,
+};
 use crate::pool::Pool;
-use dx_os_sys::fs::remove_install_base;
+use core::hash::Hash;
+use dx_atomic_fs::lease::try_lock_file;
+use dx_atomic_fs::path_io::if_exists;
+use dx_error::notice::NoticeCode;
 use std::collections::HashMap;
-use std::fs;
+use std::fs::{self, File};
+use std::io::{self, Seek as _, Write as _};
 use std::path::{Path, PathBuf};
-use std::time::UNIX_EPOCH;
 
 use super::apply::drop_download;
 use super::plan::{
-    base_in_use, bazel_pins, drop_binary, orphaned, unpinned_bazel, unused_install_bases,
+    bazel_pins, drop_binary, free_slot_bases, orphan_kept_because, unpinned_bazel,
+    unused_install_bases,
 };
-use super::{DAY_SECS, STALE_AFTER_SECS, Warning};
+use super::reclaim::{drop_base, drop_install_base, drop_unused_bases, slot_numbers};
+use super::{DAY_SECS, STALE_AFTER_SECS, Trigger, Warning};
 
 const UNUSED_AFTER_SECS: u64 = 7 * DAY_SECS;
+const REPLACED_AFTER_SECS: u64 = DAY_SECS;
 const SWEEP_EVERY_SECS: u64 = DAY_SECS;
 const SWEEP_STAMP: &str = "bazel-sweep";
+const LABEL_FILE: &str = "build-label.txt";
+
+type RootLabel = (PathBuf, String);
+
+#[derive(Default)]
+struct Installs {
+    unknown: Vec<(PathBuf, Option<u64>)>,
+    uses: Vec<(RootLabel, u64)>,
+}
 
 pub(crate) fn sweep(pool: &Pool, host: &dyn Host) -> Option<Warning> {
-    let now = host.now();
-    if !due(&pool.base.parent()?.join(SWEEP_STAMP), now) {
-        return None;
-    }
+    let stamps = pool.base.parent().filter(|dir| dir.is_dir())?;
+    let stamp = try_lock_file(&stamps.join(SWEEP_STAMP), true).ok()??;
+    let warning = start(&stamp, host.now()).and_then(|now| sweep_at(pool, host, now));
+    let _released = stamp.unlock();
+    warning
+}
+
+fn sweep_at(pool: &Pool, host: &dyn Host, now: u64) -> Option<Warning> {
     let servers = host.servers_checked()?;
     let pins = bazel_pins(
         pool,
         host.bazelisk().and_then(|tool| tool.pinned).as_deref(),
-    )?;
+    );
     let roots = host.output_roots(&servers);
-    let labels = install_labels(&roots);
+    let bases = scan_output_bases(&roots);
+    let builds = last_builds(host, &bases);
+    let installed = installs_in(&roots, &builds);
+    let newest_in_root = newest(installed.uses.iter().cloned());
+    let labels = newest(
+        installed
+            .uses
+            .into_iter()
+            .map(|((_, label), used)| (label, used)),
+    );
     let unused = |used: u64| now.saturating_sub(used) >= UNUSED_AFTER_SECS;
+    let unknown: Vec<String> = installed
+        .unknown
+        .into_iter()
+        .filter(|&(_, used)| !used.is_some_and(unused))
+        .map(|(path, _)| path.display().to_string())
+        .collect();
     let known: Vec<String> = labels.keys().cloned().collect();
-    let pinned = bazelisk::pinned_labels(&pins, &known);
+    let pinned = bazelisk::pinned_labels(&pins.known, &known);
     let mut installs = 0usize;
-    for dir in unused_install_bases(&servers, &roots) {
-        if host.interrupted().is_some()
-            || build_label(&dir).is_some_and(|label| pinned.contains(&label))
-            || !modified(&dir).is_some_and(unused)
-        {
+    let mut replaced = 0usize;
+    let mut unread = Vec::new();
+    let mut finished = 0usize;
+    for dir in unused_install_bases(host, &servers, &roots) {
+        if !is_install(&dir) {
+            if host.interrupted().is_none() && drop_install_base(host, &dir) {
+                finished = finished.saturating_add(1);
+            }
             continue;
         }
-        if remove_install_base(&dir, |dir| host.remove_tree(dir)) {
-            installs = installs.saturating_add(1);
+        let Some(used) = install_used(&dir, &builds) else {
+            continue;
+        };
+        let Ok(key) = root_label(&dir) else {
+            if unused(used) {
+                unread.push(dir.join(LABEL_FILE).display().to_string());
+            }
+            continue;
+        };
+        let newer = key
+            .as_ref()
+            .and_then(|key| newest_in_root.get(key))
+            .is_some_and(|last| used < *last);
+        let counter = if newer && now.saturating_sub(used) >= REPLACED_AFTER_SECS {
+            &mut replaced
+        } else if pins.complete()
+            && unused(used)
+            && !key.is_some_and(|(_, label)| pinned.contains(&label))
+        {
+            &mut installs
+        } else {
+            continue;
+        };
+        if host.interrupted().is_none() && drop_install_base(host, &dir) {
+            *counter = counter.saturating_add(1);
         }
     }
     let mut versions = 0usize;
+    let mut maybe_used = 0usize;
     for binary in unpinned_bazel(pool, host) {
-        if host.interrupted().is_none()
-            && unused(bazelisk::last_used(&binary, &labels))
-            && drop_binary(host, &binary)
-        {
+        if !unused(bazelisk::last_used(&binary, &labels)) {
+            continue;
+        }
+        if !unknown.is_empty() {
+            maybe_used = maybe_used.saturating_add(1);
+        } else if host.interrupted().is_none() && drop_binary(host, &binary) {
             versions = versions.saturating_add(1);
         }
     }
-    let bases = scan_output_bases(&roots);
     let mut downloads = 0usize;
     let stores = download_stores(host, &roots, &bases);
     for entry in scan_downloads(&stores, &|| host.interrupted()) {
@@ -66,16 +131,25 @@ pub(crate) fn sweep(pool: &Pool, host: &dyn Host) -> Option<Warning> {
     }
     let snapshot = Snapshot::new(host);
     let mut orphans = 0usize;
-    for base in bases {
+    for base in &bases {
         if host.interrupted().is_none()
-            && orphaned(host, &base, UNUSED_AFTER_SECS)
-            && !base_in_use(&servers, &base)
+            && is_gone(&base.workspace)
+            && orphan_kept_because(host, base).is_none()
+            && host.base_last_used(&base.dir).is_some_and(unused)
             && snapshot.inside(&base.dir) == Some(false)
-            && host.remove_tree(&base.dir)
+            && drop_base(host, base, None)
         {
             orphans = orphans.saturating_add(1);
         }
     }
+    let free: Vec<u32> = free_slot_bases(pool, host, &bases, &[], Trigger::OnDemand, |_| false)
+        .into_iter()
+        .filter(|(slot, owned)| {
+            host.interrupted().is_none()
+                && drop_unused_bases(pool, host, *slot, owned, |record| !record.held)
+        })
+        .map(|(slot, _)| slot)
+        .collect();
     let mut removed = Vec::new();
     if installs > 0 {
         removed.push(format!("{installs} Bazel install base(s)"));
@@ -91,6 +165,16 @@ pub(crate) fn sweep(pool: &Pool, host: &dyn Host) -> Option<Warning> {
             UNUSED_AFTER_SECS / DAY_SECS
         ));
     }
+    if replaced > 0 {
+        parts.push(format!(
+            "removed {replaced} Bazel install base(s) replaced by a newer one of the same version"
+        ));
+    }
+    if finished > 0 {
+        parts.push(format!(
+            "removed what was left of {finished} Bazel install base(s)"
+        ));
+    }
     if downloads > 0 {
         parts.push(format!(
             "removed {downloads} repository cache download(s) unused for {} days",
@@ -100,43 +184,113 @@ pub(crate) fn sweep(pool: &Pool, host: &dyn Host) -> Option<Warning> {
     if orphans > 0 {
         parts.push(format!("removed {orphans} orphaned output base(s)"));
     }
+    if !free.is_empty() {
+        parts.push(format!(
+            "removed the output bases of free slot(s) {}",
+            slot_numbers(&free)
+        ));
+    }
+    if !pins.unresolved.is_empty() {
+        parts.push(format!(
+            "kept the Bazel versions and install bases unused for {} days, because dx cannot tell which version these need: {}",
+            UNUSED_AFTER_SECS / DAY_SECS,
+            pins.unresolved.join(", ")
+        ));
+    }
+    if !unread.is_empty() {
+        parts.push(format!(
+            "kept {} Bazel install base(s) whose version dx cannot read: {}",
+            unread.len(),
+            unread.join(", ")
+        ));
+    }
+    if maybe_used > 0 {
+        parts.push(format!(
+            "kept {maybe_used} Bazel version(s), because dx cannot tell which version these recently used install bases have: {}",
+            unknown.join(", ")
+        ));
+    }
     (!parts.is_empty()).then(|| Warning {
-        code: "bazel_unused",
+        code: NoticeCode::BazelUnused,
         message: parts.join("; "),
     })
 }
 
-fn due(stamp: &Path, now: u64) -> bool {
-    let recent = fs::read_to_string(stamp)
+fn start(mut stamp: &File, now: u64) -> Option<u64> {
+    let last = io::read_to_string(stamp)
         .ok()
         .and_then(|text| text.trim().parse::<u64>().ok())
-        .is_some_and(|last| last <= now && now.saturating_sub(last) < SWEEP_EVERY_SECS);
-    !recent && fs::write(stamp, now.to_string()).is_ok()
+        .filter(|&last| last <= now);
+    let due = last.map_or(now, |last| last.saturating_add(SWEEP_EVERY_SECS));
+    if due > now {
+        return None;
+    }
+    stamp
+        .set_len(0)
+        .and_then(|()| stamp.rewind())
+        .and_then(|()| stamp.write_all(now.to_string().as_bytes()))
+        .ok()?;
+    Some(due)
 }
 
-fn install_labels(roots: &[PathBuf]) -> HashMap<String, u64> {
-    let mut labels: HashMap<String, u64> = HashMap::new();
-    for root in roots {
-        let Ok(entries) = fs::read_dir(root.join("install")) else {
+fn newest<K: Eq + Hash>(uses: impl IntoIterator<Item = (K, u64)>) -> HashMap<K, u64> {
+    let mut newest = HashMap::new();
+    for (key, used) in uses {
+        let last = newest.entry(key).or_insert(used);
+        *last = used.max(*last);
+    }
+    newest
+}
+
+// Why: keyed by name, because the link of an output base that a container also uses can hold the container's path.
+pub(super) fn last_builds(host: &dyn Host, bases: &[OutputBase]) -> HashMap<PathBuf, u64> {
+    newest(bases.iter().filter_map(|base| {
+        let install = fs::read_link(base.dir.join("install")).ok()?;
+        Some((
+            PathBuf::from(install.file_name()?),
+            host.base_last_used(&base.dir)?,
+        ))
+    }))
+}
+
+pub(super) fn last_build(install: &Path, builds: &HashMap<PathBuf, u64>) -> Option<u64> {
+    builds.get(Path::new(install.file_name()?)).copied()
+}
+
+fn install_used(install: &Path, builds: &HashMap<PathBuf, u64>) -> Option<u64> {
+    let linked = modified(install)?;
+    Some(last_build(install, builds).map_or(linked, |used| used.max(linked)))
+}
+
+fn installs_in(roots: &[PathBuf], builds: &HashMap<PathBuf, u64>) -> Installs {
+    let mut found = Installs::default();
+    for dir in roots.iter().map(|root| root.join("install")) {
+        let Ok(entries) = if_exists(fs::read_dir(&dir)) else {
+            found.unknown.push((dir, None));
             continue;
         };
-        for dir in entries.filter_map(Result::ok).map(|entry| entry.path()) {
-            if let (Some(label), Some(used)) = (build_label(&dir), modified(&dir)) {
-                let newest = labels.entry(label).or_insert(used);
-                *newest = (*newest).max(used);
+        for entry in entries.into_iter().flatten() {
+            let Ok(install) = entry.map(|entry| entry.path()) else {
+                found.unknown.push((dir.clone(), None));
+                continue;
+            };
+            if install.is_file() || !is_install(&install) {
+                continue;
+            }
+            match (root_label(&install), install_used(&install, builds)) {
+                (Ok(Some(key)), Some(used)) => found.uses.push((key, used)),
+                (_, used) => found.unknown.push((install, used)),
             }
         }
     }
-    labels
+    found
 }
 
-fn build_label(install: &Path) -> Option<String> {
-    let text = fs::read_to_string(install.join("build-label.txt")).ok()?;
+fn root_label(install: &Path) -> io::Result<Option<RootLabel>> {
+    let text = if_exists(fs::read_to_string(install.join(LABEL_FILE)))?.unwrap_or_default();
     let label = text.trim();
-    (!label.is_empty()).then(|| label.to_owned())
-}
-
-fn modified(path: &Path) -> Option<u64> {
-    let time = fs::metadata(path).and_then(|meta| meta.modified()).ok()?;
-    Some(time.duration_since(UNIX_EPOCH).ok()?.as_secs())
+    Ok(install
+        .parent()
+        .filter(|_| !label.is_empty())
+        .map(|root| (root.to_path_buf(), label.to_owned())))
 }

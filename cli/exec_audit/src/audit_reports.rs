@@ -2,16 +2,14 @@ use crate::audit_cyclonedx;
 use crate::audit_families::FamilyRun;
 use crate::audit_spdx;
 use alloc::collections::BTreeMap;
+use dx_audit::AuditFamily;
 use dx_audit::outcome::AuditReport;
 use dx_audit::outcome::FamilyStatus;
 use dx_error::DxError;
+use dx_error::code::ErrorCode;
+use dx_error::notice::NoticeCode;
 use dx_exec_core::common;
-use dx_exec_core::common::CODE_AUDIT_ACCEPTED;
-use dx_exec_core::common::CODE_AUDIT_FAILED;
-use dx_exec_core::common::CODE_INVALID_ARGUMENTS;
-use dx_exec_core::common::CODE_INVALID_RESULT;
 use dx_exec_core::common::ReportWriteError;
-use dx_exec_core::common::audit_clean_code;
 use dx_exec_core::common::check_stdout_write;
 use dx_exec_core::common::emit_built;
 use dx_exec_core::common::emit_event;
@@ -32,7 +30,7 @@ use dx_output::OutputMode;
 use dx_output::Severity;
 use dx_output::command_finished;
 use dx_output::diagnostic_event;
-use dx_output::error_event;
+use dx_output::located_event;
 use dx_output::notice_event;
 use dx_output::report_event;
 use dx_plan::args::Invocation;
@@ -65,12 +63,12 @@ pub(crate) struct AuditSummary<'input> {
 }
 
 impl AuditSummary<'_> {
-    fn failure_code(&self, family_name: &str) -> &'static str {
+    fn failure_code(&self, family_name: &str) -> ErrorCode {
         self.run
             .family_codes
             .get(family_name)
             .copied()
-            .unwrap_or(CODE_AUDIT_FAILED)
+            .unwrap_or(ErrorCode::AuditFailed)
     }
     pub(crate) fn message(&self, family_name: &str, fallback: &str) -> String {
         self.run
@@ -90,14 +88,20 @@ pub(crate) fn report_accepted(
     let lines = match accepted {
         Ok(lines) => lines,
         Err(error) => {
-            return report_dx_error(invocation.output, out, err, CODE_INVALID_ARGUMENTS, &error);
+            return report_dx_error(
+                invocation.output,
+                out,
+                err,
+                ErrorCode::InvalidArguments,
+                &error,
+            );
         }
     };
     if invocation.output == OutputMode::Json {
         for line in lines {
             let notice = notice_event(&NoticeEvent {
                 related_command: Some(invocation.command.name().to_owned()),
-                ..NoticeEvent::info(CODE_AUDIT_ACCEPTED, line)
+                ..NoticeEvent::info(NoticeCode::AuditAccepted, line)
             });
             if let Err(exit) = emit_built(out, notice) {
                 return exit;
@@ -133,12 +137,10 @@ pub(crate) fn emit_diagnostics(
                     valid = false;
                     emit_built(
                         out,
-                        error_event(
-                            CODE_INVALID_RESULT,
+                        located_event(
+                            ErrorCode::InvalidResult,
                             &format!("invalid {} finding: {error}", diagnostic.tool),
                             None,
-                            None,
-                            Some("execute"),
                         ),
                     )?;
                 }
@@ -287,14 +289,23 @@ pub(crate) fn write_reports(
     Ok(reports_ok)
 }
 
-fn write_failed_family(err: &mut dyn Write, code: &str, family_name: &str, message: &str) {
+fn write_failed_family(err: &mut dyn Write, code: ErrorCode, family_name: &str, message: &str) {
     for line in message.lines() {
         dx_output::write_stderr(
             err,
-            format_args!("dx: {code}: audit {family_name}: {line}\n"),
+            format_args!("dx: {}: audit {family_name}: {line}\n", code.name()),
         );
     }
     report_next(err, code);
+}
+
+#[inline]
+#[must_use]
+pub const fn audit_clean_code(family: AuditFamily) -> NoticeCode {
+    match family {
+        AuditFamily::Security => NoticeCode::AuditSecurityClean,
+        AuditFamily::License => NoticeCode::AuditLicenseClean,
+    }
 }
 
 pub(crate) fn json_summary(
@@ -318,12 +329,10 @@ pub(crate) fn json_summary(
                 let code = summary.failure_code(family_name);
                 emit_built(
                     out,
-                    error_event(
+                    located_event(
                         code,
                         &format!("audit {family_name}: {message}"),
-                        None,
-                        None,
-                        Some("execute"),
+                        summary.run.family_locations.get(family_name),
                     ),
                 )?;
                 write_failed_family(err, code, family_name, &message);

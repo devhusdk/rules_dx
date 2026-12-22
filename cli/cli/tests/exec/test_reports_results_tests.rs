@@ -396,7 +396,7 @@ fn default_results_report_failure_fails_the_run() {
         )]),
         ..harness
     };
-    fs::create_dir_all(harness_23.workspace.join(".dx/local/results.json")).expect("block");
+    fs::create_dir_all(harness_23.workspace.join(".cache/dx/results.json")).expect("block");
     let (code, out, _) = harness_23.run(&["test", "--output=json"]);
     assert_eq!(code, 1i32, "{out}");
     let events = json_events(&out);
@@ -428,7 +428,7 @@ fn default_results_report_failure_keeps_the_bazel_code() {
         })]),
         ..harness
     };
-    fs::create_dir_all(harness_22.workspace.join(".dx/local/results.json")).expect("block");
+    fs::create_dir_all(harness_22.workspace.join(".cache/dx/results.json")).expect("block");
     let (code, out, _) = harness_22.run(&["test", "--output=json"]);
     assert_eq!(code, 3i32, "{out}");
     let events = json_events(&out);
@@ -452,7 +452,7 @@ fn results_document_run_id_matches_command_finished() {
     let events = json_events(&out);
     let finished = events.last().expect("command_finished");
     let run_id = finished["run_id"].as_str().expect("run_id in event");
-    let file = fs::read_to_string(harness_21.workspace.join(".dx/local/results.json"))
+    let file = fs::read_to_string(harness_21.workspace.join(".cache/dx/results.json"))
         .expect("results file");
     let document: serde_json::Value = serde_json::from_str(&file).expect("json");
     assert_eq!(document["run_id"], run_id);
@@ -484,7 +484,7 @@ fn explicit_results_report_carries_the_run_id() {
         fs::read_to_string(harness_20.workspace.join("elsewhere.json")).expect("results file");
     let document: serde_json::Value = serde_json::from_str(&file).expect("json");
     assert_eq!(document["run_id"], run_id);
-    assert!(!harness_20.workspace.join(".dx/local/results.json").exists());
+    assert!(!harness_20.workspace.join(".cache/dx/results.json").exists());
 }
 
 #[test]

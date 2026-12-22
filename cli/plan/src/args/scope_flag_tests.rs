@@ -21,7 +21,7 @@ fn plan_only_needs_a_scope_and_only_build_test_and_coverage_take_it() {
 }
 
 #[test]
-fn check_coverage_takes_only_the_whole_repository_scope() {
+fn check_coverage_takes_only_the_whole_repository_and_never_applies() {
     for words in [
         &["check", "--coverage"][..],
         &["check", "--coverage", "//..."],
@@ -31,15 +31,24 @@ fn check_coverage_takes_only_the_whole_repository_scope() {
             "{words:?}"
         );
     }
-    for words in [
-        &["check", "--coverage", "//a/..."][..],
-        &["check", "--coverage", "//...", "//a:x"],
-        &["check", "--coverage", "--here"],
+    for (words, error) in [
+        (
+            &["check", "--coverage", "//a/..."][..],
+            ArgsError::CoverageNeedsWholeRepo,
+        ),
+        (
+            &["check", "--coverage", "//...", "//a:x"],
+            ArgsError::CoverageNeedsWholeRepo,
+        ),
+        (
+            &["check", "--coverage", "--here"],
+            ArgsError::CoverageNeedsWholeRepo,
+        ),
+        (
+            &["check", "--coverage", "--apply"],
+            ArgsError::CoverageWithApply,
+        ),
     ] {
-        assert_eq!(
-            parse(&strings(words)),
-            Err(ArgsError::CoverageNeedsWholeRepo),
-            "{words:?}"
-        );
+        assert_eq!(parse(&strings(words)), Err(error), "{words:?}");
     }
 }

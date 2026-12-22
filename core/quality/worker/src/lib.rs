@@ -3,7 +3,7 @@
 extern crate alloc;
 
 use alloc::sync::Arc;
-use dx_error::tool::expand_arguments;
+use dx_tool_sys::args::expand_arguments;
 use serde_json::{Map, Value};
 use std::io::{self, BufRead, Write};
 use std::sync::Mutex;
@@ -17,8 +17,7 @@ const PERSISTENT: &str = "--persistent_worker";
 pub type Handler = fn(&[String]) -> Result<(), String>;
 
 fn handle(handler: Handler, args: &[String]) -> Result<(), String> {
-    let expanded = expand_arguments(args).map_err(|failure| failure.message)?;
-    handler(&expanded)
+    handler(&expand_arguments(args)?)
 }
 
 fn respond(handler: Handler, request: &Value) -> Value {

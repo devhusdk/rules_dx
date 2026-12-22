@@ -1,4 +1,5 @@
 Upstream: hermeticbuild/rules_rust#129, bazelbuild/rules_rust#4422
+Why: `toolchain_linker_preference` and `use_default_shell_env` have `scope = "universal"`, so exec tools keep reading them under that flag, and `use_default_shell_env` defaults to `False`
 diff --git a/cargo/settings/settings.bzl b/cargo/settings/settings.bzl
 index 951adda..051c119 100644
 --- a/cargo/settings/settings.bzl

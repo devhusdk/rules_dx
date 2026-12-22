@@ -1,18 +1,21 @@
 """Haskell toolchain pin and settings tests."""
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts", "unittest")
+load("@rules_cc//cc:find_cc_toolchain.bzl", "use_cc_toolchain")
+load("@rules_cc//cc/common:cc_common.bzl", "cc_common")
 load("//core:cells.bzl", "unsupported")
+load("//core:platform_key.bzl", "strip_exe")
 load("//core/modules:platforms.bzl", "GLIBC_FLOOR")
 load("//core/pins:dx_haskell.bzl", "DATA")
 load("//core/testing:build_text.bzl", "build_strings", "build_targets")
 load("//core/testing:defs.bzl", "expect_equal", "expect_false", "expect_true", "load_tests")
 load("//haskell/private/toolchain:hub.bzl", "alias_repository", "hub_files")
 load("//haskell/private/toolchain:lock.bzl", "pin_problems")
-load("//haskell/private/toolchain:package_db.bzl", "bindist_path", "glob_matches", "hs_library_patterns", "package_conf", "package_dirs", "package_imports")
-load("//haskell/private/toolchain:packages.bzl", "cabal_libraries", "components", "is_sha256", "package_build", "package_deps", "render_deps", "tool_labels")
-load("//haskell/private/toolchain:pins.bzl", "ALL_CELLS", "CELLS", "GHC_VERSION", "MUSL_CELLS", "OS_LIBRARY_CELLS", "qualified_cells")
-load("//haskell/private/toolchain:repos.bzl", "CLOSURE_DIR", "MUSL_TOOL_ARGS", "NO_HOST_TOOL", "cell_matches_host", "cell_pin", "closure_library_dirs", "cross_libdir_moves", "decode_cell", "drop_host_sdk_dirs", "dropped_import_libs", "ghc_flag_attrs", "ghc_library_dir_name", "ghc_settings", "host_cxx_library_dirs", "host_path", "links_extra_libraries", "llvm_toolchain_attrs", "musl_argv", "musl_config", "runtime_urls", "stub_build", "toolchain_libraries")
-load("//tools/testing:analysis_actions.bzl", "actions_with_mnemonic")
+load("//haskell/private/toolchain:package_db.bzl", "bindist_path", "boot_packages", "glob_matches", "hs_library_patterns", "package_conf", "package_dirs", "package_imports")
+load("//haskell/private/toolchain:packages.bzl", "cabal_libraries", "components", "is_sha256", "package_build", "package_deps", "render_labels", "tool_labels")
+load("//haskell/private/toolchain:pins.bzl", "ALL_CELLS", "CELLS", "GHC_VERSION", "MUSL_CELLS", "lock_platforms", "qualified_cells")
+load("//haskell/private/toolchain:repos.bzl", "CLOSURE_DIR", "LIBDIR", "MUSL_TOOL_ARGS", "NO_HOST_TOOL", "cell_matches_host", "cell_pin", "closure_library_dirs", "cross_libdir_moves", "decode_cell", "drop_host_sdk_dirs", "dropped_import_libs", "ghc_flag_attrs", "ghc_library_dir_name", "ghc_settings", "host_cxx_library_dirs", "host_path", "links_extra_libraries", "llvm_toolchain_attrs", "musl_argv", "musl_config", "profiling_dirs", "runtime_urls", "shared_profiling_files", "stub_build", "toolchain_libraries")
+load("//tools/testing:analysis_actions.bzl", "actions_with_mnemonic", "single_action")
 
 visibility(["//haskell/tests/fixtures/runtime"])
 
@@ -104,16 +107,27 @@ _DB_FILES = {
     "lib/x86_64-windows-ghc-9.10.3/base-4.20.2.0-f6da": ["libHSbase-4.20.2.0-f6da-ghc9.10.3.dll", "libHSbase-4.20.2.0-f6da.a"],
 }
 
+_DB_MOVED_FILES = {
+    "dx_profiling/x86_64-linux-ghc-9.10.3/rts-1.0.2": ["libHSrts-1.0.2_p.a"],
+    "lib/x86_64-linux-ghc-9.10.3/rts-1.0.2": ["libHSrts-1.0.2.a"],
+}
+
 def _package_db_checks():
     rts = package_conf(_DB_RTS_CONF)
     base = package_conf(_DB_BASE_CONF)
     imports = package_imports("r", [base, rts], "lib", {"lib/x86_64-linux-ghc-9.10.3/rts-1.0.2/include": ["Rts.h", "rts/Flags.h"]}, _DB_FILES)
     targets = build_targets(imports.build)
     rts_import = targets["rts"].kwargs
+    moved = build_targets(package_imports("r", [package_conf(profiling_dirs(_DB_RTS_CONF))], "lib", {}, _DB_MOVED_FILES).build)["rts"].kwargs
     return [
         expect_equal("a conf folds continuation lines and unquotes ld options", rts.ld_options, ["-Wl,-u,a", "-Wl,-u,b", "-Wl,-u,c"]),
         expect_equal("a conf splits list fields on whitespace", (rts.hs_libraries, base.depends), (["HSrts-1.0.2", "Cffi"], ["rts-1.0.2", "ghc-prim-0.12.0"])),
         expect_equal("a conf leaves fields it does not read out", hasattr(rts, "description"), False),
+        expect_equal(
+            "boot packages name their dependencies without the id of the build",
+            boot_packages([package_conf(_DB_BASE_CONF.replace(" ghc-prim-0.12.0", "")), rts]),
+            {"base": {"depends": ["rts"], "version": "4.20.2.0"}, "rts": {"depends": [], "version": "1.0.2"}},
+        ),
         expect_equal("pkgroot paths resolve inside the bindist", bindist_path("${pkgroot}/../lib/x/rts", "lib"), "lib/x/rts"),
         expect_equal("windows pkgroot paths resolve inside the bindist", bindist_path("${pkgroot}\\x\\rts", "lib"), "lib/x/rts"),
         expect_equal("topdir is the library dir", bindist_path("$topdir", "lib"), "lib"),
@@ -142,6 +156,10 @@ def _package_db_checks():
         expect_equal("an import takes the shared libraries of its flavours", rts_import["shared_libraries"], ["lib/x86_64-linux-ghc-9.10.3/libHSrts-1.0.2-ghc9.10.3.so", "lib/x86_64-linux-ghc-9.10.3/libHSrts-1.0.2_thr-ghc9.10.3.so", "lib/x86_64-linux-ghc-9.10.3/libffi.so", "lib/x86_64-linux-ghc-9.10.3/libffi.so.8"]),
         expect_equal("an import takes the static libraries of its flavours", rts_import["static_libraries"], ["lib/x86_64-linux-ghc-9.10.3/rts-1.0.2/libHSrts-1.0.2.a", "lib/x86_64-linux-ghc-9.10.3/rts-1.0.2/libHSrts-1.0.2_thr.a", "lib/x86_64-linux-ghc-9.10.3/rts-1.0.2/libCffi.a"]),
         expect_equal("an import takes the profiling libraries", rts_import["static_profiling_libraries"], ["lib/x86_64-linux-ghc-9.10.3/rts-1.0.2/libHSrts-1.0.2_p.a"]),
+        expect_equal("an import takes the profiling libraries moved out of the libdir", moved["static_profiling_libraries"], ["dx_profiling/x86_64-linux-ghc-9.10.3/rts-1.0.2/libHSrts-1.0.2_p.a"]),
+        expect_equal("an import takes the other libraries from the libdir", moved["static_libraries"], ["lib/x86_64-linux-ghc-9.10.3/rts-1.0.2/libHSrts-1.0.2.a"]),
+        expect_equal("every library dir of a continued field gains its profiling dir", package_conf(profiling_dirs(_DARWIN_RTS_CONF_WITHOUT_SDK)).library_dirs, ["${pkgroot}/../lib/aarch64-osx-ghc-9.10.3/rts-1.0.2", "${pkgroot}/../dx_profiling/aarch64-osx-ghc-9.10.3/rts-1.0.2"]),
+        expect_equal("shared library dirs gain no profiling dir", package_conf(profiling_dirs(_DB_RTS_CONF)).dynamic_library_dirs, rts.dynamic_library_dirs),
         expect_equal("a windows import takes its dll", targets["base"].kwargs["shared_libraries"], ["lib/x86_64-windows-ghc-9.10.3/base-4.20.2.0-f6da/libHSbase-4.20.2.0-f6da-ghc9.10.3.dll"]),
         expect_equal("an import carries its id, version and deps", (targets["base"].kind, targets["base"].kwargs["id"], targets["base"].kwargs["version"], targets["base"].kwargs["deps"]), ("haskell_import", "base-4.20.2.0-f6da", "4.20.2.0", ["rts-1.0.2", "ghc-prim-0.12.0"])),
         expect_equal("each package id other than its name gets an alias", {name: (call.kind, call.kwargs.get("actual")) for name, call in targets.items() if call.kind == "alias"}, {"base-4.20.2.0-f6da": ("alias", "base"), "rts-1.0.2": ("alias", "rts")}),
@@ -182,7 +200,7 @@ name: happy-lib
 version: 2.1.7
 
 common common-stanza
-  build-depends: tabular
+  build-depends: array
 
 common modules
   exposed-modules: Happy.Grammar
@@ -212,12 +230,34 @@ executable happy
   build-depends: base, grammar
 """
 
+_COMMON_STANZA_CABAL = """cabal-version: 3.0
+name: shared
+
+common core-user
+    build-depends: core
+
+common shared
+    import: core-user
+    exposed-modules: Shared
+
+library core
+  exposed-modules: Core
+
+library
+  build-depends: base
+  import: shared
+
+library alias
+  import: core-user
+"""
+
 def _checks():
     settings = ghc_settings(_SETTINGS)
     setting_values = _setting_values(settings)
     cross_settings = _setting_values(ghc_settings(_SETTINGS, "aarch64-linux-gnu"))
     hub = build_targets(hub_files()["lib/BUILD.bazel"])
     macos_stub = build_targets(stub_build(CELLS["macos_arm64"], CELLS["macos_arm64"], False, GHC_VERSION))
+    cross_stub = build_targets(stub_build(CELLS["linux_x86_64"], CELLS["linux_arm64"], False, GHC_VERSION))
     windows_stub = build_targets(stub_build(CELLS["windows_x86_64"], CELLS["windows_x86_64"], False, GHC_VERSION))
     windows_settings_text = ghc_settings(_SETTINGS.replace("\"Merge objects command\", \"/usr/bin/ld.gold\"", "\"Merge objects command\", \"\"").replace("\"ar command\", \"/usr/bin/ar\"", "\"ar command\", \"$topdir/../mingw//bin/llvm-ar.exe\"").replace("\"windres command\", \"/bin/false\"", "\"windres command\", \"$topdir/../mingw//bin/llvm-windres.exe\"").replace("\"C compiler link flags\", \"--target=x86_64-linux-gnu -fuse-ld=gold\"", "\"C compiler link flags\", \"-fuse-ld=lld --rtlib=compiler-rt -D_UCRT\""))
     windows_settings = _setting_values(windows_settings_text)
@@ -243,6 +283,7 @@ def _checks():
         expect_equal("a macos host aliases linux arm64 to its cross cell", build_targets(hub_files(host_os = "mac os x", host_arch = "aarch64")["lib/BUILD.bazel"])["gmp"].kwargs["actual"].args[0][":linux_arm64_platform"], "@dx_haskell_toolchains__macos_arm64_to_linux_arm64//:gmp"),
         expect_equal("a stub on another host declares a real toolchain", macos_stub["toolchain-impl"].kind, "haskell_toolchain"),
         expect_equal("a stub imports every library the hub aliases", macos_stub["toolchain-impl"].kwargs["libraries"], [":" + name for name in toolchain_libraries(CELLS["macos_arm64"])]),
+        expect_equal("only a toolchain for another platform cross-compiles", [stub["toolchain-impl"].kwargs["cross_compile"] for stub in [macos_stub, cross_stub]], [False, True]),
         expect_equal("a windows stub declares the mingw cc toolchain", windows_stub["cc-compiler-mingw64"].kind, "cc_toolchain"),
         expect_equal("a stub carries no incompatible targets", [value for value in build_strings(stub_build(CELLS["windows_x86_64"], CELLS["windows_x86_64"], False, GHC_VERSION)) if "incompatible" in value], []),
         expect_equal(
@@ -262,7 +303,6 @@ def _checks():
             "x86_64-linux-ghc-%s-fb32" % GHC_VERSION,
         ),
         expect_equal("a library dir without an ABI suffix still matches", ghc_library_dir_name(["settings", "x86_64-windows-ghc-" + GHC_VERSION], CELLS["windows_x86_64"], GHC_VERSION), "x86_64-windows-ghc-" + GHC_VERSION),
-        expect_equal("x86_64 musl cell targets x86_64 musl", MUSL_CELLS["linux_x86_64_musl"].target_compatible_with, ["@platforms//os:linux", "@platforms//cpu:x86_64", str(Label("@llvm//constraints/libc:musl"))]),
         expect_equal("x86_64 musl ghc runs under its own loader", musl_argv(musl_config(MUSL_CELLS["linux_x86_64_musl"], "lib/x86_64-linux-ghc-0709"), "/r", "/w", "ghc"), ["/r/dx_closure/lib/ld-musl-x86_64.so.1", "--library-path", "/r/dx_closure/lib:/r/lib/x86_64-linux-ghc-0709", "/r/bin/ghc", "-B/r/lib", "-pgmL/w/unlit", "-pgmi/w/ghc-iserv"]),
         expect_equal("arm64 musl ghc runs under the shipped loader", musl_argv(musl_config(MUSL_CELLS["linux_arm64_musl"], "lib/aarch64-linux-ghc-7c1e"), "/r", "/w", "ghc")[:3], ["/r/dx_closure/lib/ld-musl-aarch64.so.1", "--library-path", "/r/dx_closure/lib:/r/lib/aarch64-linux-ghc-7c1e"]),
         expect_equal("musl ghc-pkg names the global database", musl_argv(musl_config(MUSL_CELLS["linux_arm64_musl"], "lib/aarch64-linux-ghc-7c1e"), "/r", "/w", "ghc-pkg")[3:], ["/r/bin/ghc-pkg", "--global-package-db=/r/lib/package.conf.d"]),
@@ -306,6 +346,25 @@ def _checks():
         expect_true("an absolute path is a host path", host_path("(\"ar command\", \"/usr/bin/ar\")")),
         expect_false("a tooldir path is not a host path", host_path("(\"ar command\", \"$tooldir/ar\")")),
         expect_equal("nested import libraries are dropped", dropped_import_libs(["mingw/lib/libz.dll.a", "mingw/lib/libz.a", "mingw/x/y/libc++.dll.a"]), ["mingw/lib/libz.dll.a", "mingw/x/y/libc++.dll.a"]),
+        expect_equal("each cell a cabal lock is solved for has the triple of its GHC", {cell: platform["triple"] for cell, platform in lock_platforms().items()}, {
+            "linux_arm64": "aarch64-unknown-linux",
+            "linux_x86_64": "x86_64-unknown-linux",
+            "macos_arm64": "aarch64-apple-darwin",
+            "windows_x86_64": "x86_64-unknown-mingw32",
+        }),
+        expect_equal("only the windows GHC of a lock ships Win32", [cell for cell, platform in lock_platforms().items() if "Win32" in platform["packages"]], ["windows_x86_64"]),
+        expect_equal("boot packages only depend on boot packages", [
+            "{}: {}".format(name, dependency)
+            for platform in lock_platforms().values()
+            for name, package in platform["packages"].items()
+            for dependency in package["depends"]
+            if dependency not in platform["packages"]
+        ], []),
+        expect_equal(
+            "shared profiling files are dropped, and static profiling and shared files stay",
+            shared_profiling_files(["lib/base/Prelude.dyn_hi", "lib/base/Prelude.p_dyn_hi", "lib/base/Prelude.p_hi", "lib/libHSbase-ghc9.dylib", "lib/libHSbase_p-ghc9.dylib", "lib/libHSbase_p.a", "lib/libHSrts_thr-ghc9.so", "lib/libHSrts_thr_debug_p-ghc9.so"]),
+            ["lib/base/Prelude.p_dyn_hi", "lib/libHSbase_p-ghc9.dylib", "lib/libHSrts_thr_debug_p-ghc9.so"],
+        ),
         expect_equal("Win32 is compatible on the windows cell", hub["Win32"].kwargs["target_compatible_with"].args[0], {":windows_x86_64_platform": [], "//conditions:default": unsupported("haskell")}),
         expect_equal(
             "base is compatible on every qualified cell",
@@ -334,11 +393,27 @@ def _checks():
         {"name": "sub", "version": "1.0", "archives": [archive], "deps": [], "extra": {"cabal_components": ["lib", "lib:inner"]}},
     ]}
     package = lock["packages"][1]
-    build = build_targets(package_build("lib", "1.0", components(package), package_deps("hub", lock, package), tool_labels("hub", package), {"": {"deps": [], "empty": False}}, OS_LIBRARY_CELLS))["lib"].kwargs
+    cells = ["linux_x86_64", "windows_x86_64"]
+    build = build_targets(package_build("lib", "1.0", components(package), package_deps("hub", lock, package, cells), tool_labels("hub", package, cells), {"": {"deps": [], "empty": False}}))["lib"].kwargs
     libraries = cabal_libraries(_SUBLIBRARY_CABAL)
-    happy = build_targets(package_build("happy-lib", "2.1.7", ["lib", "exe:happy"], ["@hub_base//:base"], [], libraries, OS_LIBRARY_CELLS))
+    happy = build_targets(package_build("happy-lib", "2.1.7", ["lib", "exe:happy"], {"linux_x86_64": ["@hub_base//:base"]}, {"linux_x86_64": []}, libraries))
+    split_lock = {"schema": 1, "packages": [
+        {"name": "posix-only", "version": "1.0", "archives": [archive], "extra": {"cabal_components": ["exe:gen", "lib"], "cabal_deps": ["base"], "cabal_platforms": ["linux_x86_64"]}},
+        {"name": "top", "version": "1.0", "archives": [archive], "extra": {
+            "cabal_components": ["lib"],
+            "cabal_deps": ["base"],
+            "cabal_platform_deps": {"linux_x86_64": ["posix-only", "unix"], "windows_x86_64": ["Win32", "posix-only"]},
+            "cabal_platform_tools": {"linux_x86_64": ["posix-only:gen"]},
+        }},
+    ]}
+    posix_only, top = split_lock["packages"]
     checks += [
         expect_equal("cabal libraries name every library stanza with its sibling deps", {name: library["deps"] for name, library in libraries.items()}, {"grammar": [], "frontend": ["grammar"], "tabular": ["grammar"], "": ["frontend", "tabular"]}),
+        expect_equal("a library takes the sibling deps and the modules of the common stanzas it imports, also through another one", cabal_libraries(_COMMON_STANZA_CABAL), {
+            "": {"deps": ["core"], "empty": False},
+            "alias": {"deps": ["core"], "empty": True},
+            "core": {"deps": [], "empty": False},
+        }),
         expect_equal("libraries without modules are empty", sorted([name for name, library in libraries.items() if library["empty"]]), ["", "tabular"]),
         expect_equal("the package declares one target per library and executable", {name: target.kind for name, target in happy.items()}, {
             "empty_library": "haskell_cabal_args",
@@ -362,11 +437,24 @@ def _checks():
         expect_equal("executables see every library of the package", happy["happy-lib-exe-happy"].kwargs["deps"], ["@hub_base//:base", ":happy-lib", ":happy-lib-lib-frontend", ":happy-lib-lib-grammar", ":happy-lib-lib-tabular"]),
         expect_equal("package build renders tools", build["tools"], ["@hub_alex//:alex-exe-alex"]),
         expect_equal("package build resolves the mingw C toolchain on windows only", build["ghc_mingw"], struct(args = [], kind = "ghc_mingw_on_windows", kwargs = {})),
-        expect_equal("package build keeps the haskell platform guard", build["target_compatible_with"], struct(args = [], kind = "haskell_compatible_with", kwargs = {})),
+        expect_equal("package build keeps the haskell platform guard and allows the planned cells", build["target_compatible_with"].args, [
+            struct(args = [], kind = "haskell_compatible_with", kwargs = {}),
+            struct(args = [{
+                "@dx_haskell_toolchains//lib:linux_x86_64_platform": [],
+                "@dx_haskell_toolchains//lib:windows_x86_64_platform": [],
+                "//conditions:default": unsupported("haskell"),
+            }], kind = "select", kwargs = {}),
+        ]),
         expect_equal("lock deps point at their repositories and other deps at GHC boot packages", build["deps"], ["@dx_haskell_toolchains//lib:base", "@hub_alex//:alex", "@hub_sub//:sub-lib-inner"]),
-        expect_equal("an os library dep is selected on the cells that ship it", render_deps(["@dx_haskell_toolchains//lib:base", "@dx_haskell_toolchains//lib:unix"], OS_LIBRARY_CELLS), '["@dx_haskell_toolchains//lib:base"] + select({"@dx_haskell_toolchains//lib:linux_arm64_platform": ["@dx_haskell_toolchains//lib:unix"], "@dx_haskell_toolchains//lib:linux_x86_64_platform": ["@dx_haskell_toolchains//lib:unix"], "@dx_haskell_toolchains//lib:macos_arm64_platform": ["@dx_haskell_toolchains//lib:unix"], "//conditions:default": []})'),
-        expect_equal("a Win32 dep is selected on windows only", render_deps(["@dx_haskell_toolchains//lib:Win32"], OS_LIBRARY_CELLS), '[] + select({"@dx_haskell_toolchains//lib:windows_x86_64_platform": ["@dx_haskell_toolchains//lib:Win32"], "//conditions:default": []})'),
-        expect_false("lock deps alone do not name boot packages", "@dx_haskell_toolchains//lib:base" in package_deps("hub", lock, lock["packages"][1] | {"extra": {"cabal_components": ["lib"]}})),
+        expect_equal("a dep the lock does not plan for a cell is the GHC boot package there", package_deps("hub", split_lock, top, cells), {
+            "linux_x86_64": ["@dx_haskell_toolchains//lib:base", "@dx_haskell_toolchains//lib:unix", "@hub_posix-only//:posix-only"],
+            "windows_x86_64": ["@dx_haskell_toolchains//lib:Win32", "@dx_haskell_toolchains//lib:base", "@dx_haskell_toolchains//lib:posix-only"],
+        }),
+        expect_equal("a tool belongs to the cells whose plan has it", tool_labels("hub", top, cells), {"linux_x86_64": ["@hub_posix-only//:posix-only-exe-gen"], "windows_x86_64": []}),
+        expect_equal("a package has deps only on the cells it is planned for", package_deps("hub", split_lock, posix_only, cells), {"linux_x86_64": ["@dx_haskell_toolchains//lib:base"]}),
+        expect_equal("labels every cell has are no select", render_labels({"linux_x86_64": ["a", "b"], "windows_x86_64": ["a", "b"]}), '["a", "b"]'),
+        expect_equal("labels only some cells have are selected on them", render_labels({"linux_x86_64": ["a", "b"], "macos_arm64": ["a"], "windows_x86_64": ["a", "c"]}), '["a"] + select({"@dx_haskell_toolchains//lib:linux_x86_64_platform": ["b"], "@dx_haskell_toolchains//lib:windows_x86_64_platform": ["c"], "//conditions:default": []})'),
+        expect_false("lock deps alone do not name boot packages", "@dx_haskell_toolchains//lib:base" in package_deps("hub", lock, lock["packages"][1] | {"extra": {"cabal_components": ["lib"]}}, cells)["linux_x86_64"]),
     ]
     pinned = {"name": "pinned", "version": "1.0", "archives": [archive], "extra": {"cabal_revision": {"number": 2, "sha256": "b" * 64}}}
     checks += [
@@ -382,7 +470,6 @@ def _checks():
     checks += _package_db_checks()
     for name in sorted(CELLS.keys()):
         checks += _cell_checks(name)
-        checks.append(expect_equal(name + " runs GHC in the C locale, which every host has", CELLS[name].locale, "C"))
     return checks
 
 haskell_metadata_tests = load_tests(_checks)
@@ -401,8 +488,11 @@ ghc_pkg_inputs_test = unittest.make(
     toolchains = [_HASKELL_TOOLCHAIN],
 )
 
+def _is_profiling_file(f):
+    return f.extension == "p_hi" or f.basename.endswith("_p.a")
+
 def _profiling_inputs(action):
-    return [f.path for f in action.inputs.to_list() if f.extension == "p_hi" or f.basename.endswith("_p.a")]
+    return [f.path for f in action.inputs.to_list() if _is_profiling_file(f)]
 
 def _ghc_profiling_inputs_test_impl(ctx):
     env = analysistest.begin(ctx)
@@ -427,3 +517,154 @@ def ghc_profiling_inputs_tests(name, target, size, target_compatible_with):
     _ghc_profiling_inputs_off_test(name = name + "_off", size = size, target_under_test = target, target_compatible_with = target_compatible_with)
     _ghc_profiling_inputs_on_test(name = name + "_on", size = size, target_under_test = target, target_compatible_with = target_compatible_with)
     native.test_suite(name = name, tests = [name + "_off", name + "_on"])
+
+def _staged(f, inputs):
+    parts = f.path.split("/")
+    return any(["/".join(parts[:end]) in inputs for end in range(len(parts), 0, -1)])
+
+def _check_ghc_inputs(env, files):
+    inputs = {f.path: True for f in files}
+    names = {f.owner.name: True for f in files if "dx_haskell_toolchains" in f.owner.repo_name}
+    directories = [LIBDIR, CLOSURE_DIR]
+    asserts.equals(env, directories if env.ctx.attr.directories else [], [name for name in directories if name in names], "GHC's directories")
+    asserts.equals(env, not env.ctx.attr.directories, any([name.endswith(".hi") for name in names]), "GHC's single interface files")
+    ghc_files = env.ctx.files.ghc_files
+    profiling = [f for f in ghc_files if _is_profiling_file(f)]
+    asserts.true(env, len(profiling) > 0, "GHC ships no profiling files")
+    asserts.equals(env, len(profiling) if env.ctx.attr.profiling else 0, len([f for f in profiling if _staged(f, inputs)]), "GHC's profiling files among the inputs")
+    asserts.equals(env, [], [f.path for f in ghc_files if not _is_profiling_file(f) and f.extension != "p_dyn_hi" and not _staged(f, inputs)][:10], "GHC's other files missing from the inputs")
+
+def _action_ghc_inputs_test_impl(ctx):
+    env = analysistest.begin(ctx)
+    action = single_action(env, ctx.attr.mnemonic)
+    if action:
+        _check_ghc_inputs(env, action.inputs.to_list())
+    return analysistest.end(env)
+
+def _runghc_ghc_inputs_test_impl(ctx):
+    env = analysistest.begin(ctx)
+    _check_ghc_inputs(env, analysistest.target_under_test(env)[DefaultInfo].files.to_list())
+    return analysistest.end(env)
+
+_GHC_INPUTS_ATTRS = {
+    "directories": attr.bool(mandatory = True, doc = "Whether GHC's libdir is whole directories instead of single files."),
+    "ghc_files": attr.label(mandatory = True, doc = "Every file of the GHC distribution."),
+    "profiling": attr.bool(mandatory = True, doc = "Whether GHC's profiling files are inputs."),
+}
+
+_DBG = {"//command_line_option:compilation_mode": "dbg"}
+
+_ACTION_GHC_INPUTS_ATTRS = _GHC_INPUTS_ATTRS | {
+    "mnemonic": attr.string(mandatory = True, doc = "Mnemonic of the action whose inputs are checked."),
+}
+
+_action_ghc_inputs_test = analysistest.make(_action_ghc_inputs_test_impl, attrs = _ACTION_GHC_INPUTS_ATTRS)
+
+_action_ghc_inputs_dbg_test = analysistest.make(_action_ghc_inputs_test_impl, attrs = _ACTION_GHC_INPUTS_ATTRS, config_settings = _DBG)
+
+_runghc_ghc_inputs_test = analysistest.make(_runghc_ghc_inputs_test_impl, attrs = _GHC_INPUTS_ATTRS)
+
+_runghc_ghc_inputs_dbg_test = analysistest.make(_runghc_ghc_inputs_test_impl, attrs = _GHC_INPUTS_ATTRS, config_settings = _DBG)
+
+_GHC_INPUTS_KWARGS = {
+    "directories": select({
+        "@platforms//os:windows": False,
+        "//conditions:default": True,
+    }),
+    "ghc_files": "//haskell:ghc_files",
+    "size": "small",
+}
+
+def hsc2hs_inputs_test(name, library, **kwargs):
+    """Asserts the hsc2hs action takes all of GHC."""
+    _action_ghc_inputs_test(name = name, mnemonic = "HaskellHsc2hs", profiling = False, target_under_test = library, **(_GHC_INPUTS_KWARGS | kwargs))
+
+def ghc_libdir_inputs_tests(name, library, **kwargs):
+    """Asserts a Cabal action and its runghc take all of GHC as whole directories, on Windows as single files, and its profiling files only in dbg."""
+    kwargs = _GHC_INPUTS_KWARGS | kwargs
+    runghc = "@rules_haskell//haskell:runghc"
+    _action_ghc_inputs_test(name = name + "_action", mnemonic = "HaskellCabalLibrary", profiling = False, target_under_test = library, **kwargs)
+    _action_ghc_inputs_dbg_test(name = name + "_action_dbg", mnemonic = "HaskellCabalLibrary", profiling = True, target_under_test = library, **kwargs)
+    _runghc_ghc_inputs_test(name = name + "_runghc", profiling = False, target_under_test = runghc, **kwargs)
+    _runghc_ghc_inputs_dbg_test(name = name + "_runghc_dbg", profiling = True, target_under_test = runghc, **kwargs)
+
+def _runfiles(target):
+    return target[DefaultInfo].default_runfiles.files.to_list()
+
+def _cabal_tool_inputs_test_impl(ctx):
+    env = analysistest.begin(ctx)
+    cc_files = {f.short_path: True for f in ctx.files.cc_toolchain}
+    asserts.true(env, len(cc_files) > 0, "the C toolchain has no files")
+    asserts.equals(env, [], [f.path for f in _runfiles(ctx.attr.cc_wrapper) if f.short_path in cc_files][:10], "the C toolchain's files in cc_wrapper's runfiles")
+    action = single_action(env, "HaskellCabalLibrary")
+    if not action:
+        return analysistest.end(env)
+    inputs = [f.path for f in action.inputs.to_list()]
+    asserts.true(env, strip_exe(action.env["CC_WRAPPER_CC_PATH"]) in [strip_exe(path) for path in inputs], "the C compiler is no input")
+    wrapper, _, python_dir = action.env["PATH"].replace(";", ":").split(":")[0].partition(".runfiles/")
+    asserts.equals(env, "cabal_wrapper", strip_exe(wrapper).split("/")[-1], "the program whose runfiles hold python3")
+    asserts.true(env, python_dir in [f.short_path.removeprefix("../").rpartition("/")[0] for f in _runfiles(ctx.attr.cabal_wrapper)], "cabal_wrapper has no runfiles in %s" % python_dir)
+    python_repo = "external/%s/" % python_dir.split("/")[0]
+    asserts.equals(env, [], [path for path in inputs if path.startswith(python_repo)][:10], "Python's files among the inputs")
+    return analysistest.end(env)
+
+_cabal_tool_inputs_test = analysistest.make(
+    _cabal_tool_inputs_test_impl,
+    attrs = {
+        "cabal_wrapper": attr.label(cfg = "exec", default = "@rules_haskell//haskell:cabal_wrapper", doc = "The program that runs Cabal."),
+        "cc_toolchain": attr.label(cfg = "exec", default = "@rules_cc//cc:current_cc_toolchain", doc = "The C toolchain cc_wrapper falls back to."),
+        "cc_wrapper": attr.label(cfg = "exec", default = "@rules_haskell//haskell:cc_wrapper", doc = "The C compiler GHC runs."),
+    },
+)
+
+def cabal_tool_inputs_test(name, library, **kwargs):
+    """Asserts a Cabal action stages the C toolchain only as its own input and Python only as runfiles."""
+    _cabal_tool_inputs_test(name = name, size = "small", target_under_test = library, **kwargs)
+
+def _haskell_repl_tools_test_impl(ctx):
+    env = unittest.begin(ctx)
+    runfiles = {f.path: True for f in _runfiles(ctx.attr.repl)}
+    compiler = strip_exe(ctx.attr.cc_toolchain[cc_common.CcToolchainInfo].compiler_executable)
+    asserts.true(env, ctx.executable.cc_wrapper.path in runfiles, "cc_wrapper is no runfile")
+    asserts.true(env, compiler in [strip_exe(path) for path in runfiles], "%s is no runfile" % compiler)
+    asserts.equals(env, [], [f.path for f in ctx.files.cc_toolchain if f.path not in runfiles][:10], "the C toolchain's files missing from the runfiles")
+    return unittest.end(env)
+
+haskell_repl_tools_test = unittest.make(
+    _haskell_repl_tools_test_impl,
+    attrs = {
+        "cc_toolchain": attr.label(cfg = "exec", default = "@rules_cc//cc:current_cc_toolchain", doc = "The C toolchain cc_wrapper falls back to."),
+        "cc_wrapper": attr.label(cfg = "exec", default = "@rules_haskell//haskell:cc_wrapper", doc = "The C compiler GHC runs.", executable = True),
+        "repl": attr.label(mandatory = True, doc = "The haskell_repl under test."),
+    },
+    doc = "Asserts a REPL's runfiles hold cc_wrapper and the C toolchain of the execution platform.",
+    toolchains = [_HASKELL_TOOLCHAIN] + use_cc_toolchain(),
+)
+
+_MACH_O_TOOLS = ["llvm-install-name-tool", "llvm-nm", "llvm-otool"]
+
+_HOST_MACH_O_TOOLS = ["/usr/bin/codesign", "/usr/bin/install_name_tool", "/usr/bin/nm", "/usr/bin/otool"]
+
+def _ghc_mach_o_tools_test_impl(ctx):
+    env = analysistest.begin(ctx)
+    text = "\n".join([part for a in analysistest.target_actions(env) for part in [a.content or ""] + (a.argv or [])])
+    asserts.equals(env, [], [tool for tool in _HOST_MACH_O_TOOLS if tool in text])
+    for mnemonic in ctx.attr.mnemonics:
+        actions = actions_with_mnemonic(env, mnemonic)
+        asserts.true(env, len(actions) > 0, "no %s action" % mnemonic)
+        for action in actions:
+            names = [f.basename for f in action.inputs.to_list()]
+            asserts.equals(env, [], [tool for tool in _MACH_O_TOOLS if tool not in names], "%s has no pinned tool" % mnemonic)
+    return analysistest.end(env)
+
+_ghc_mach_o_tools_test = analysistest.make(
+    _ghc_mach_o_tools_test_impl,
+    attrs = {"mnemonics": attr.string_list()},
+)
+
+def ghc_mach_o_tools_tests(name, library, binary, size, target_compatible_with):
+    """Asserts GHC actions on macOS read and change Mach-O files with the pinned LLVM tools, not with the host's Xcode."""
+    macos = target_compatible_with + ["@platforms//os:macos"]
+    _ghc_mach_o_tools_test(name = name + "_library", size = size, target_under_test = library, mnemonics = ["HaskellBuildLibrary", "HaskellLinkDynamicLibrary"], target_compatible_with = macos)
+    _ghc_mach_o_tools_test(name = name + "_binary", size = size, target_under_test = binary, mnemonics = ["HaskellBuildBinary", "HaskellLinkBinary"], target_compatible_with = macos)
+    native.test_suite(name = name, tests = [name + "_binary", name + "_library"])

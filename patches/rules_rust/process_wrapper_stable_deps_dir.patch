@@ -1,4 +1,5 @@
 Upstream: hermeticbuild/rules_rust#168
+Why: On Windows, `process_wrapper` names the directory it merges the `-Ldependency=` directories into after a hash of the rustc command line before `${pwd}` substitution, not its process id and the time, so the name is the same in every execroot. rustc gives the linker the rlib paths in that directory and the linker writes them into the PDB, so with the old name every Windows Rust link with crate dependencies gave a different `.pdb`, `.exe` and `.dll` from the same inputs (upstream: hermeticbuild/rules_rust#167, hermeticbuild/rules_rust#168; drop when a rules_rs release has it)
 diff --git a/util/process_wrapper/main.rs b/util/process_wrapper/main.rs
 index 60a6a26..f468c8b 100644
 --- a/util/process_wrapper/main.rs
@@ -137,7 +138,7 @@ diff --git a/util/process_wrapper/options.rs b/util/process_wrapper/options.rs
 index dae8b41..9c8b505 100644
 --- a/util/process_wrapper/options.rs
 +++ b/util/process_wrapper/options.rs
-@@ -30,6 +30,9 @@ pub(crate) struct Options {
+@@ -31,6 +31,9 @@ pub(crate) struct Options {
      pub(crate) executable: String,
      // Contains arguments for the child process fetched from files.
      pub(crate) child_arguments: Vec<String>,
@@ -147,7 +148,7 @@ index dae8b41..9c8b505 100644
      // Absolute working directory used for `${pwd}` substitutions.
      pub(crate) working_dir: String,
      // Contains environment variables for the child process fetched from files.
-@@ -333,6 +336,7 @@ pub(crate) fn options() -> Result<Options, OptionError> {
+@@ -359,6 +362,7 @@ pub(crate) fn options() -> Result<Options, OptionError> {
  
      // Append all the arguments fetched from files to those provided via command line.
      child_args.append(&mut file_arguments);
@@ -155,7 +156,7 @@ index dae8b41..9c8b505 100644
      let child_args = prepare_args(
          child_args,
          &subst_mappings,
-@@ -350,6 +354,7 @@ pub(crate) fn options() -> Result<Options, OptionError> {
+@@ -376,6 +380,7 @@ pub(crate) fn options() -> Result<Options, OptionError> {
      Ok(Options {
          executable: exec_path.to_owned(),
          child_arguments: args.to_vec(),

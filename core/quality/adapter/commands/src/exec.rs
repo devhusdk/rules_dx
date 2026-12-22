@@ -1,7 +1,7 @@
 use dx_atomic_fs_core::{
     EntryKind, LinkPolicy, Mechanism, classify, materialize_file, write_scratch,
 };
-use dx_path_core::host::Os;
+use dx_host::Os;
 use quality_exec_schema::scratch::Scratch;
 use std::collections::HashSet;
 use std::ffi::{OsStr, OsString};

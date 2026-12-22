@@ -3,8 +3,8 @@
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("//core:failure_test.bzl", "failure_test")
 load("//core/quality:families/protobuf.bzl", "real_protobuf_lint_aspect")
-load("//core/quality/testdata:config_subject.bzl", "config_attr", "config_transition")
 load("//core/quality/testdata:request_args.bzl", "quality_requests")
+load("//core/testing:config_subject.bzl", "config_attr", "config_transition")
 
 visibility(["//core/..."])
 
@@ -79,5 +79,5 @@ def buf_breaking_analysis_tests(name, size):
         )
     _with_image_test(name = name + "_with_image", size = size, target_under_test = name + "_with_image_subject")
     _without_image_test(name = name + "_without_image", size = size, target_under_test = name + "_without_image_subject")
-    failure_test(name = name + "_two_images", size = size, target = name + "_two_images_subject", expected_failure_substring = "//config:buf_breaking_against must name one image file, got 2")
+    failure_test(name = name + "_two_images", size = size, target = name + "_two_images_subject", expected_failure_substring = "@rules_dx//config:buf_breaking_against must name one image file, got 2")
     native.test_suite(name = name, tests = [name + "_with_image", name + "_without_image", name + "_two_images"])

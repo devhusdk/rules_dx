@@ -1,5 +1,6 @@
 Upstream: held (hermeticbuild/hermetic-llvm)
-A runtime is built for a runtime platform that names only the constraints runtimes read, so consumers of platforms that differ only in other constraints, such as the rules_ocaml platforms, share each runtime.
+Why: A runtime is built for a runtime platform instead of the consumer platform label. `@llvm//toolchain/runtimes/platforms` declares one platform per set of values of the constraint settings the runtimes read (CPU, OS, libc, C++ standard library, PIE, FPU, Linux kernel, Windows ABI and CRT, WASI variant), generated from the llvm platform list plus the bare CPU and OS of each supported target, and the runtime transition maps a consumer to the one with the same value of each. Consumers of platforms that differ only in other constraints, such as the host platform, share each runtime, while a platform with another libc still gets its own. A platform that matches none keeps its own label (upstream: held (hermeticbuild/hermetic-llvm))
+A runtime is built for a runtime platform that names only the constraints runtimes read, so consumers of platforms that differ only in other constraints share each runtime.
 
 diff --git a/platforms/declare_platforms.bzl b/platforms/declare_platforms.bzl
 index 257d53c..6e1680a 100644
@@ -131,10 +132,10 @@ index 257d53c..6e1680a 100644
 +                platforms["{}_{}_{}".format(target_os, cpu, libc)] = constraints
 +    return platforms
 diff --git a/toolchain/runtimes/BUILD.bazel b/toolchain/runtimes/BUILD.bazel
-index 4c5a1e2..d94d441 100644
+index c0b4b27..9dac332 100644
 --- a/toolchain/runtimes/BUILD.bazel
 +++ b/toolchain/runtimes/BUILD.bazel
-@@ -401,8 +401,21 @@ bzl_library(
+@@ -409,8 +409,21 @@ bzl_library(
      srcs = ["runtime_configuration.bzl"],
      visibility = ["//visibility:public"],
      deps = [
@@ -166,18 +167,18 @@ index 0000000..d73b754
 +
 +declare_runtime_platforms()
 diff --git a/toolchain/runtimes/runtime_configuration.bzl b/toolchain/runtimes/runtime_configuration.bzl
-index cf2110e..17c5de2 100644
+index f2b7208..1d51a4a 100644
 --- a/toolchain/runtimes/runtime_configuration.bzl
 +++ b/toolchain/runtimes/runtime_configuration.bzl
 @@ -3,6 +3,7 @@
  load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
  load("@rules_cc//cc/common:cc_shared_library_info.bzl", "CcSharedLibraryInfo")
- load("//config:defs.bzl", "SANITIZERS")
+ load("//config:defs.bzl", "INSTRUMENTATION_SETTINGS")
 +load("//toolchain/runtimes:runtime_platforms.bzl", "consumer_constraints", "runtime_platform")
  load("//toolchain/runtimes:with_cfg_runtimes_common.bzl", "runtime_reset_transition_settings")
  
  _CONSUMER = "//toolchain/runtimes:consumer"
-@@ -36,11 +37,14 @@ def _platform(platform, host_platform):
+@@ -37,11 +38,14 @@ def _platform(platform, host_platform):
  
  def _record_consumer_impl(settings, attr):
      host_platform = settings[_HOST_PLATFORM]
@@ -185,7 +186,7 @@ index cf2110e..17c5de2 100644
 +    # share the runtime platform, and with it each runtime.
 +    shared = runtime_platform(attr.consumer_constraints)
      # The runtime resets these anyway, so its wrappers need not split on them.
-     result = runtime_reset_transition_settings() | {_CONSUMER: json.encode({
+     result = _RUNTIME_RESET | {_CONSUMER: json.encode({
          "macos_minimum_os": str(settings[_MACOS_MINIMUM_OS]) if attr.consumer_os == "macos" and settings[_MACOS_MINIMUM_OS] != None else None,
          "msvc_crt": [feature for feature in settings[_FEATURES] if feature in _MSVC_CRT_FEATURES] if attr.consumer_os == "windows" else [],
 -        "platforms": [_platform(platform, host_platform) for platform in settings[_PLATFORMS]],
@@ -193,7 +194,7 @@ index cf2110e..17c5de2 100644
      })}
  
      selected = _HOST_SANITIZER_SETTINGS if settings[_IS_EXEC] else _SANITIZER_SETTINGS
-@@ -104,6 +108,7 @@ _runtime_exec = rule(
+@@ -105,6 +109,7 @@ _runtime_exec = rule(
      cfg = _record_consumer,
      attrs = {
          "actual": attr.label(cfg = "exec", mandatory = True),
@@ -201,7 +202,7 @@ index cf2110e..17c5de2 100644
          "consumer_os": attr.string(doc = "The consumer OS when it reads the macOS minimum or the MSVC CRT, else empty."),
      },
  )
-@@ -146,6 +151,7 @@ def _runtime_target(*, rule, name, visibility, tags, testonly, kwargs):
+@@ -147,6 +152,7 @@ def _runtime_target(*, rule, name, visibility, tags, testonly, kwargs):
      _runtime_exec(
          name = name,
          actual = ":" + name + ".restore",

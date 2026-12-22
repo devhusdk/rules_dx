@@ -2,36 +2,21 @@ mod auto_sync;
 #[cfg(test)]
 mod changed_coverage_tests;
 
-pub mod first_run;
-mod generate;
-pub(crate) mod ide_refresh;
-mod lock_tools;
-mod managed;
-mod managed_codegen;
-mod managed_env;
-mod managed_prepare;
-mod managed_staging;
-pub mod preset_sync;
-mod profile_report;
-pub mod remote_cache;
-mod run;
-mod sync_prune;
-mod test_filter;
 #[cfg(test)]
 pub(crate) mod test_support;
-mod umbrella;
-mod workflow;
+mod watch;
 #[cfg(test)]
 mod worktree_tests;
-use crate::adopt;
-use crate::adopt::AdoptEnv;
-use crate::adopt::watch;
 use core::time::Duration;
 use dx_adopt::SourceTree;
+use dx_exec_adopt::AdoptEnv;
 use dx_exec_core::common;
 use dx_exec_core::common::LatchedOut;
+use dx_exec_sync::ide_refresh;
 use dx_output::OutputMode;
 use dx_process::runner::Holding;
+use dx_shipped_configs::SHIPPED_CONFIGS;
+use dx_update::discover::Fetch as _;
 use dx_worktree::pool::BusyHold;
 use dx_worktree::pool::POOL_LOCK_WAIT;
 use dx_worktree::pool::Who;
@@ -39,7 +24,6 @@ use dx_worktree::pool::{hold_busy, lease_for_workspace};
 use std::env;
 use std::path::Path;
 
-use dx_exec_core::common::remove_scratch;
 use dx_plan::args::{Command, Invocation};
 
 pub use dx_exec_core::audit_policy::AUDIT_TODAY_ENV;
@@ -48,7 +32,6 @@ pub use dx_exec_core::failure::{
     cancel, install_panic_events, install_panic_hint, set_usage_command,
 };
 pub use dx_exec_worktree::{hook_kind, run_worktree_hook};
-pub(crate) use managed_env::{ENV_ARTIFACTS_DIR, ENV_VALUES_FILE};
 
 pub(crate) fn execute_until(
     invocation: &Invocation,
@@ -56,7 +39,7 @@ pub(crate) fn execute_until(
     withdraw: &dyn Fn() -> bool,
 ) -> i32 {
     if invocation.command == Command::Run && !invocation.here {
-        return run::execute_run_until(invocation, env, withdraw);
+        return dx_exec_workflow::execute_run_until(invocation, env, withdraw);
     }
     execute(invocation, env)
 }
@@ -285,7 +268,50 @@ fn dispatch_command(invocation: &Invocation, mut env: Env<'_>) -> i32 {
     code
 }
 
+fn execute_adoption(invocation: &Invocation, env: Env<'_>) -> i32 {
+    let Env {
+        workspace,
+        runner,
+        query_runner,
+        out,
+        err,
+        ..
+    } = env;
+    dx_exec_adopt::execute_adoption(
+        invocation,
+        AdoptEnv {
+            err,
+            out,
+            query_runner,
+            refresh_ide: &|bazel: &str| {
+                ide_refresh::refresh(
+                    &SourceTree::changing(workspace),
+                    query_runner,
+                    bazel,
+                    &invocation.bazel_startup_options,
+                )
+            },
+            registry: &|url: &str| {
+                dx_exec_update::registry_fetch(workspace, &invocation.bazel_head()).get(url)
+            },
+            runner,
+            workspace,
+        },
+    )
+}
+
 fn init_then_generate(invocation: &Invocation, env: Env<'_>) -> i32 {
+    let adopt_code = execute_adoption(
+        invocation,
+        Env {
+            out: &mut *env.out,
+            err: &mut *env.err,
+            ..env
+        },
+    );
+    if adopt_code != 0i32 {
+        return adopt_code;
+    }
     let Env {
         workspace,
         runner,
@@ -302,26 +328,13 @@ fn init_then_generate(invocation: &Invocation, env: Env<'_>) -> i32 {
         proc_root,
         edit_commit_json,
     } = env;
-    let adopt_code = adopt::execute_adoption(
-        invocation,
-        AdoptEnv {
-            err: &mut *err,
-            out: &mut *out,
-            query_runner: Some(query_runner),
-            runner,
-            workspace,
-        },
-    );
-    if adopt_code != 0i32 {
-        return adopt_code;
-    }
     let dir = invocation.targets.first().map_or("", String::as_str);
     let root = workspace.join(dir);
     let tree = SourceTree::changing(&root);
     let mut generate = invocation.clone();
     generate.command = Command::Generate;
     generate.targets = Vec::new();
-    let generate_code = generate::execute_generate(
+    let generate_code = dx_exec_generate::execute_generate(
         &generate,
         Env {
             workspace: &root,
@@ -343,7 +356,9 @@ fn init_then_generate(invocation: &Invocation, env: Env<'_>) -> i32 {
     if generate_code != 0i32 {
         return generate_code;
     }
-    match dx_generate::sync(&root, &mut || dx_adopt::detected_families(&tree)) {
+    match dx_generate::sync(&root, SHIPPED_CONFIGS, &mut || {
+        dx_adopt::detected_families(&tree)
+    }) {
         Ok(_) => 0,
         Err(error) => {
             dx_output::write_stderr(
@@ -365,51 +380,25 @@ fn dispatch_inner(invocation: &Invocation, env: Env<'_>) -> i32 {
         | Command::Status
         | Command::Completion
         | Command::Explain
-        | Command::Config => {
-            let Env {
-                workspace,
-                runner,
-                query_runner,
-                out,
-                err,
-                temp_dir: _temp_dir,
-                tree: _tree,
-                pid: _pid,
-                nonce: _nonce,
-                ci: _ci,
-                audit_today: _audit_today,
-                actions: _actions,
-                proc_root: _proc_root,
-                edit_commit_json: _edit_commit_json,
-            } = env;
-            adopt::execute_adoption(
-                invocation,
-                AdoptEnv {
-                    err,
-                    out,
-                    query_runner: Some(query_runner),
-                    runner,
-                    workspace,
-                },
-            )
-        }
+        | Command::Config => execute_adoption(invocation, env),
         Command::Watch => watch::execute_watch(invocation, env),
-        Command::Check => umbrella::execute_umbrella(invocation, env),
+        Command::Check => dx_exec_check::execute_umbrella(invocation, env),
         Command::Bench => dx_exec_bench::execute_bench(invocation, env),
         Command::Build
         | Command::Test
         | Command::Coverage
         | Command::Run
         | Command::Deploy
-        | Command::Fetch => workflow::execute_workflow(invocation, env),
-        Command::Generate => generate::execute_generate(invocation, env),
+        | Command::Fetch => dx_exec_workflow::execute_workflow(invocation, env),
+        Command::Generate => dx_exec_generate::execute_generate(invocation, env),
         Command::Clean => dx_exec_clean::execute_clean(
             invocation,
             env,
+            &|name| env::var_os(name),
             dx_atomic_fs::commit::DEFAULT_COMMIT_LOCK_TIMEOUT,
         ),
         Command::Lock => dx_exec_lock::execute_lock(invocation, env),
-        Command::Sync => managed::execute_managed(invocation, env),
+        Command::Sync => dx_exec_sync::execute_managed(invocation, env),
         Command::Security if invocation.verify.is_some() => {
             dx_exec_security::execute_verify(invocation, env)
         }

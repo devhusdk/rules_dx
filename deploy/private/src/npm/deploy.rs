@@ -1,6 +1,6 @@
 use super::api_check::npm_api_check;
 use super::error::{NpmApiCheck, NpmApiSettings, NpmError};
-use super::pack::{npm_check_staged, npm_find_pack_inputs, npm_verify_pack};
+use super::pack::{npm_check_staged, npm_find_pack_inputs, npm_pack_version, npm_verify_pack};
 use super::policy::{npm_provenance_unavailable, npm_publish_args, npm_registry_host};
 use super::publish::{NPM_GATE, npm_run_publish};
 use crate::Env;
@@ -150,12 +150,16 @@ pub(crate) fn npm_deploy_main_checked(
     ));
     stdout_line(format_args!("  feed: {}", feed_dir.display()));
     if OwnerGate::requested(|key: &str| env.or_empty(key)) {
-        let secrets = match NPM_GATE.authorize(|key: &str| env.or_empty(key)) {
-            Ok(secrets) => secrets,
+        let version = match npm_pack_version(&tgz_path) {
+            Ok(version) => version,
             Err(error) => {
                 stderr_line(format_args!("{error}"));
                 return 1;
             }
+        };
+        let Some(secrets) = NPM_GATE.live_secrets(|key: &str| env.or_empty(key), Some(&version))
+        else {
+            return 1;
         };
         if let Some(error) = npm_provenance_unavailable(env, &provenance) {
             stderr_line(format_args!("{error}"));

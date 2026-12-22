@@ -1,7 +1,7 @@
 """Keyword helpers for the Erlang wrappers."""
 
 load("//core:platform_support.bzl", "compatible_with", "lang_support")
-load("//core:wrapper.bzl", "dx_language_kwargs", "dx_warnings_as_errors", "dx_without_warnings_attr")
+load("//core:wrapper.bzl", "dx_language_kwargs", "dx_pick_kwargs", "dx_platform_kwargs", "dx_warnings_as_errors", "dx_without_warnings_attr")
 load("//erlang/private/toolchain:pins.bzl", "CELLS")
 
 visibility(["//elixir/private", "//erlang/private/tools", "//erlang/tests"])
@@ -22,14 +22,10 @@ def nif_priv(kwargs, nifs, glob = None):
 
 def beam_app_forward_kwargs(testonly, nifs, tags, kwargs):
     """Returns the kwargs the public erlang_app and elixir_app forwarders keep."""
-    out = {"testonly": True} if testonly else {}
-    if nifs:
-        out["nifs"] = nifs
-    if tags != None:
-        out["tags"] = tags
-    if kwargs.get("target_compatible_with", None) != None:
-        out["target_compatible_with"] = kwargs["target_compatible_with"]
-    return out
+    return dx_pick_kwargs(
+        {"nifs": nifs or None, "tags": tags, "testonly": testonly or None},
+        ("nifs", "tags", "testonly"),
+    ) | dx_platform_kwargs(kwargs)
 
 def erlang_kwargs(kwargs):
     """Returns kwargs with the Erlang platform guard appended."""
@@ -37,14 +33,14 @@ def erlang_kwargs(kwargs):
 
 _WERROR = ["-Werror"]
 
-_WARNINGS = _WERROR + ["+warn_untyped_record", "+warn_unused_import"]
+_WARNINGS = _WERROR + ["+warn_untyped_record", "+warn_unused_import", "+warn_export_vars"]
 
-_APP_WARNINGS = _WARNINGS + ["+warn_export_all"]
+_APP_WARNINGS = _WARNINGS + ["+warn_export_all", "+warn_missing_spec"]
 
 _TEST_WARNINGS = _WARNINGS + ["+nowarn_export_all"]
 
 def erlc_warning_flags(test):
-    """Returns the erlc flags warnings_as_errors turns on: test code may export_all."""
+    """Returns the erlc flags warnings_as_errors turns on: test code may export_all and leave out specs."""
     return _TEST_WARNINGS if test else _APP_WARNINGS
 
 def _without_werror(opts):
@@ -68,10 +64,6 @@ def erlang_bytecode_kwargs(kwargs):
     rest, flag = dx_warnings_as_errors(kwargs, erlc_warning_flags(kwargs.get("testonly", False)))
     base = rest.pop("erlc_opts", None)
     return erlang_kwargs(rest), base, flag
-
-def nif_library_name(name):
-    """Returns the name of the shared library target one NIF links."""
-    return "_lib" + name + ".so"
 
 def release_priv_path(package_path, short_path):
     """Returns where one priv file lands below priv in a release: its path below the app's priv directory."""

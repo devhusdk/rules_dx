@@ -1,8 +1,8 @@
 """Local-first Conan publisher for dx deploy."""
 
 load("//core:rlocation.bzl", "rlocation_path")
-load(":config.bzl", "DEPLOY_TOOL", "deploy_attrs", "deploy_config", "deploy_identity", "deployment_budget")
-load(":deployment.bzl", "deployment")
+load(":config.bzl", "deploy_attrs", "deploy_config", "deploy_identity")
+load(":deployment.bzl", "tool_deployment")
 load(":validate_conan.bzl", "conan_name_error", "conan_remote_error", "conan_remote_url_error", "conan_version_error")
 
 visibility("private")
@@ -70,9 +70,8 @@ def conan_deploy(name, recipe, remote, remote_url, package = "", version = "", c
         if error != "":
             fail(error + where)
 
-    config_target = name + "_config"
     _conan_config(
-        name = config_target,
+        name = name + "_config",
         conan = conan or str(Label("//deploy/private/pins:conan")),
         conan_files = conan_files or (None if conan else str(Label("//deploy/private/pins:conan_files"))),
         deploy_name = name,
@@ -81,14 +80,7 @@ def conan_deploy(name, recipe, remote, remote_url, package = "", version = "", c
         remote = remote,
         remote_url = remote_url,
         version = version,
-        **attrs
+        **attrs,
     )
 
-    deployment(
-        name = name,
-        sbom = sbom,
-        config = ":" + config_target,
-        deploy = DEPLOY_TOOL,
-        build_mode = build_mode,
-        **(deployment_budget(name, size_budget, [recipe]) | attrs)
-    )
+    tool_deployment(name, [recipe], build_mode, sbom, size_budget, attrs)

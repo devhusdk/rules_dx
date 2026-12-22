@@ -30,6 +30,7 @@ func NewLanguage() language.Language {
 		IsImportSource: isSupported,
 		IsTestSource:   IsTestSource,
 		IsStdLib:       IsStdLib,
+		External:       "ruby",
 		UnresolvedHint: "add a local one-source library or an exact # gazelle:resolve mapping",
 		Generate:       generateRules,
 	})}
@@ -44,7 +45,7 @@ func (l *rubyLang) Imports(_ *config.Config, r *rule.Rule, f *rule.File) []resol
 		pkg = f.Pkg
 	}
 	var specs []resolve.ImportSpec
-	for _, src := range r.AttrStrings("srcs") {
+	for _, src := range common.LocalSources(f, r, "srcs") {
 		if !isSupported(src) || IsTestSource(src) {
 			continue
 		}

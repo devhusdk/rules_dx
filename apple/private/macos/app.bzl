@@ -4,23 +4,26 @@ load("@bazel_skylib//rules:write_file.bzl", "write_file")
 load("@rules_apple//apple:macos.bzl", "macos_application")
 load("@rules_apple//apple:providers.bzl", "AppleBinaryInfo", "AppleBundleInfo")
 load("@rules_apple//apple:versioning.bzl", "apple_bundle_version")
-load("@rules_cc//cc:objc_library.bzl", "objc_library")
 load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
-load("//apple/private/bundle:defs.bzl", "CC_COMPILER", "NO_PATH", "SIGNING_CERTIFICATE", "XCODE_CC", "cell_providers", "check_cell", "display", "flat_resources", "info_plist", "label_text", "library_archives", "resolved_xcode")
-load("//apple/private/bundle:pins.bzl", "MACOS_DEPLOYMENT", "XCODE_VERSION")
-load("//apple/private/xcode:license.bzl", "XCODE_LICENSE_ATTR")
+load("//apple/private/bundle:defs.bzl", "NO_PATH", "XCODE_CHECK_ATTRS", "app_objc_library", "app_transition", "cell_providers", "check_cell", "checked_sdk", "display", "flat_resources", "info_plist", "label_text", "library_archives", "platform_names", "resolved_xcode")
+load("//apple/private/bundle:validate.bzl", "min_os_version")
+load("//apple/private/ios:cell.bzl", "APPLE_BUILD_HOST")
 load("//cli/launcher:defs.bzl", "RUNTIME_LAUNCHER_ATTRS", "runtime_launcher")
-load("//core:platform.bzl", "platform_identity", "platform_labels", "single_platform_attrs")
-load("//core:platform_key.bzl", "arch_name", "macos_os_attr", "target_has", "target_is_macos")
+load("//core:platform.bzl", "PLATFORMS_ATTRS", "platform_identity", "platform_labels", "single_platform_attrs")
+load("//core:platform_key.bzl", "arch_name")
 load("//core:resources.bzl", "dx_heavy_resources")
 load("//core:rlocation.bzl", "repo_relative_path", "rlocation_path")
-load("//core:wrapper.bzl", "dx_quality_sources")
+load("//core:wrapper.bzl", "dx_quality_sources", "dx_with_validations")
+load("//core/modules:platforms.bzl", "PLATFORMS")
 load("//core/quality:sources.bzl", "UPSTREAM_CC_CLASS_EXTENSIONS")
-load(":validate.bzl", "MACOS_COMPATIBLE_WITH", "MACOS_SELECTION_COMPATIBLE_WITH", "macos_app_errors")
+load("//platforms/private:target.bzl", "platforms_kwargs")
+load(":validate.bzl", "MACOS_COMPATIBLE_WITH", "MACOS_SELECTION_COMPATIBLE_WITH", "macos_app_errors", "macos_target")
 
 visibility(["//apple", "//apple/tests"])
 
-_CELL = "macos/arm64"
+_PLATFORM = "macos_arm64"
+
+_ARCH = PLATFORMS[_PLATFORM]["cpu"]
 
 _QUALITY_SPECS = [(k, UPSTREAM_CC_CLASS_EXTENSIONS[k]) for k in ("c", "cpp", "objc", "objcpp")]
 
@@ -35,17 +38,16 @@ def _macos_selection_impl(ctx):
     failures = macos_app_errors(struct(
         arch = _macho_arch(ctx),
         bundle_id = ctx.attr.bundle_id,
-        deployment = ctx.attr.deployment,
         entitlements = ctx.attr.entitlements,
         entry = ctx.attr.entry,
         frameworks = list(ctx.attr.framework_imports),
         library = ctx.attr.library,
+        min_os = ctx.attr.min_os,
         plugins = list(ctx.attr.plugins),
         provisioning_profile = ctx.attr.provisioning_profile,
         resources = list(ctx.attr.resources),
         srcs = list(ctx.attr.srcs),
         version = ctx.attr.version,
-        xcode_version = ctx.attr.xcode_version,
     ))
     if len(failures) > 0:
         fail("; ".join(failures))
@@ -56,35 +58,20 @@ _macos_selection = rule(
     doc = "Fails analysis when a macOS app declaration is invalid.",
     attrs = {
         "bundle_id": attr.string(doc = "Reverse DNS bundle identifier of the app.", mandatory = True),
-        "deployment": attr.string(doc = "Minimum macOS version the app supports.", mandatory = True),
         "entitlements": attr.string(doc = "Entitlements label text, which building rejects.", mandatory = True),
         "entry": attr.string(doc = "Label text of the Swift @main module of the app.", mandatory = True),
         "framework_imports": attr.string_list(doc = "Label texts of embedded frameworks.", mandatory = True),
         "library": attr.string(doc = "Label text of the Rust library the app links.", mandatory = True),
+        "min_os": attr.string_dict(doc = "Oldest macOS version the app runs on, such as {\"macos\": \"15.0\"}. Empty means the floor.", mandatory = True),
         "plugins": attr.string_list(doc = "Label texts of plugins placed under PlugIns.", mandatory = True),
         "provisioning_profile": attr.string(doc = "Provisioning profile label text, which building rejects.", mandatory = True),
         "resources": attr.string_list(doc = "Label texts of resource files bundled into the app.", mandatory = True),
         "srcs": attr.string_list(doc = "Label texts of native sources, including the entry point.", mandatory = True),
         "version": attr.string(doc = "Bundle version string of the app.", mandatory = True),
-        "xcode_version": attr.string(doc = "Xcode version the app build is pinned to.", mandatory = True),
     } | single_platform_attrs("apple_macos_app"),
 )
 
-def _target_cell(ctx):
-    if not target_is_macos(ctx):
-        return ""
-    if target_has(ctx, ctx.attr._arm64):
-        return "macos/arm64"
-    if target_has(ctx, ctx.attr._x86_64):
-        return "macos/x86_64"
-    return "macos/unknown"
-
 def _macos_cell_impl(ctx):
-    got = _target_cell(ctx)
-    if got == "":
-        fail("apple_macos_app: library cell {} builds for no macOS platform here; build the app target so rules_apple selects the cell".format(_CELL))
-    if got != _CELL:
-        fail("apple_macos_app: app declares {} but this build targets {}; build the app target, which selects its cell".format(_CELL, got))
     xcode_config, xcode = resolved_xcode(ctx, "apple_macos_app", "app")
     inputs = []
     cc_infos = []
@@ -94,9 +81,10 @@ def _macos_cell_impl(ctx):
     report = check_cell(
         ctx,
         "apple_macos_app",
-        _CELL,
+        _PLATFORM,
         "macosx",
         "1",
+        _ARCH,
         apple_common.platform.macos,
         apple_common.platform_type.macos,
         "AppleMacosLibraryCell",
@@ -108,32 +96,12 @@ def _macos_cell_impl(ctx):
 
 _macos_cell = rule(
     implementation = _macos_cell_impl,
-    doc = "Checks and forwards the app library for the macOS arm64 cell.",
-    attrs = {
+    doc = "Checks and forwards the app library for macos_arm64.",
+    attrs = XCODE_CHECK_ATTRS | {
         "library": attr.label(
             doc = "Rust static library target linked into the app.",
             providers = [CcInfo],
         ),
-        "xcode_version": attr.string(
-            doc = "Xcode version the build must belong to, or empty to skip the check.",
-            default = "",
-        ),
-        "_arm64": attr.label(default = "@platforms//cpu:aarch64"),
-        "_dx": attr.label(
-            default = Label("@dx_prebuilt//dx:apple_ops"),
-            cfg = "exec",
-            executable = True,
-            doc = "dx, whose apple_ops subcommand runs the check.",
-        ),
-        "_macos": macos_os_attr(),
-        "_x86_64": attr.label(default = "@platforms//cpu:x86_64"),
-        "_xcode_config": attr.label(
-            default = configuration_field(
-                name = "xcode_config_label",
-                fragment = "apple",
-            ),
-        ),
-        "_xcode_license": XCODE_LICENSE_ATTR,
     },
     fragments = ["apple"],
 )
@@ -169,11 +137,13 @@ def _plugin_names(plugins):
     return sorted(names)
 
 def _macos_app_check_impl(ctx):
-    bundle = ctx.attr.app[0]
+    bundle = ctx.attr.app
     info = bundle[AppleBundleInfo]
     if info.archive.is_directory:
         fail("apple_macos_app: '{}' built a bundle directory; want a zipped .app".format(display(bundle.label)))
     xcode_config, xcode = resolved_xcode(ctx, "apple_macos_app", "app")
+    min_os = ctx.attr.min_os["macos"]
+    sdk_version = checked_sdk("apple_macos_app", "macos", min_os, xcode_config, apple_common.platform.macos)
     identity = ctx.actions.declare_file(ctx.label.name + ".app.identity.json")
     zipped = ctx.actions.declare_file(ctx.label.name + ".zip")
     args = ctx.actions.args()
@@ -188,10 +158,10 @@ def _macos_app_check_impl(ctx):
         info.executable_name,
         info.bundle_id,
         ctx.attr.version,
-        ctx.attr.deployment,
-        _macho_arch(ctx),
+        min_os,
+        _ARCH,
         xcode,
-        str(xcode_config.sdk_version_for_platform(apple_common.platform.macos)),
+        sdk_version,
         _lines(_framework_names(ctx.attr.frameworks)),
         _lines(_plugin_names(ctx.attr.plugins)),
         _lines(flat_resources(ctx.files.resources)),
@@ -209,14 +179,6 @@ def _macos_app_check_impl(ctx):
         resource_set = dx_heavy_resources,
         progress_message = "Checking the macOS app bundle of %{label}",
     )
-    groups = {}
-    validation = [identity]
-    if OutputGroupInfo in bundle:
-        for group in dir(bundle[OutputGroupInfo]):
-            groups[group] = getattr(bundle[OutputGroupInfo], group)
-        if "_validation" in groups:
-            validation = depset([identity], transitive = [groups["_validation"]])
-    groups["_validation"] = validation
     return [
         runtime_launcher(
             ctx,
@@ -226,41 +188,22 @@ def _macos_app_check_impl(ctx):
             files = depset([zipped, identity]),
         ),
         info,
-        OutputGroupInfo(**groups),
+        dx_with_validations(bundle[OutputGroupInfo] if OutputGroupInfo in bundle else None, [identity]),
         dx_quality_sources(ctx.files.srcs + ctx.files.hdrs, _QUALITY_SPECS, str(ctx.label)),
     ]
 
-_MACOS_CPUS = "//command_line_option:macos_cpus"
-
-_MACOS_MINIMUM_OS = "//command_line_option:macos_minimum_os"
-
-_XCODE_VERSION_SETTING = "//command_line_option:xcode_version"
-
-def _macos_cell_transition_impl(_settings, attr):
-    return XCODE_CC | {
-        SIGNING_CERTIFICATE: "-",
-        _MACOS_CPUS: ["arm64"],
-        _MACOS_MINIMUM_OS: attr.deployment,
-        _XCODE_VERSION_SETTING: attr.xcode_version,
-    }
-
-_macos_cell_transition = transition(
-    implementation = _macos_cell_transition_impl,
-    inputs = [],
-    outputs = [CC_COMPILER, SIGNING_CERTIFICATE, _MACOS_CPUS, _MACOS_MINIMUM_OS, _XCODE_VERSION_SETTING],
-)
+macos_app_transition = app_transition("macos", "//command_line_option:macos_cpus", lambda _attr: [_ARCH])
 
 _macos_app_check = rule(
     implementation = _macos_app_check_impl,
     doc = "Checks one upstream macOS application bundle and forwards it with its identity.",
-    attrs = {
+    cfg = macos_app_transition,
+    attrs = XCODE_CHECK_ATTRS | {
         "app": attr.label(
-            doc = "The upstream macos_application, built ad hoc signed for macos/arm64.",
-            cfg = _macos_cell_transition,
+            doc = "The upstream macos_application.",
             mandatory = True,
             providers = [AppleBundleInfo],
         ),
-        "deployment": attr.string(doc = "Minimum macOS version the app supports.", mandatory = True),
         "frameworks": attr.label_list(
             doc = "Frameworks the bundle must embed under Frameworks.",
             providers = [AppleBundleInfo],
@@ -270,27 +213,12 @@ _macos_app_check = rule(
         "resources": attr.label_list(doc = "Resource files the bundle must hold.", allow_files = True),
         "srcs": attr.label_list(doc = "Sources of the app entry point.", allow_files = True),
         "upstream": attr.label(
-            doc = "The app entry point objc_library, compiled for macos/arm64.",
-            cfg = _macos_cell_transition,
+            doc = "The objc_library of the app entry point.",
             mandatory = True,
             providers = [CcInfo],
         ),
         "version": attr.string(doc = "Bundle version string of the app.", mandatory = True),
-        "xcode_version": attr.string(doc = "Xcode version the app build is pinned to.", mandatory = True),
-        "_dx": attr.label(
-            default = Label("@dx_prebuilt//dx:apple_ops"),
-            cfg = "exec",
-            executable = True,
-            doc = "dx, whose apple_ops subcommand runs the check.",
-        ),
-        "_xcode_config": attr.label(
-            default = configuration_field(
-                name = "xcode_config_label",
-                fragment = "apple",
-            ),
-        ),
-        "_xcode_license": XCODE_LICENSE_ATTR,
-    } | single_platform_attrs("apple_macos_app") | RUNTIME_LAUNCHER_ATTRS,
+    } | PLATFORMS_ATTRS | RUNTIME_LAUNCHER_ATTRS,
     executable = True,
     fragments = ["apple"],
 )
@@ -308,36 +236,32 @@ def apple_macos_app(
         infoplists = [],
         bundle_id = "",
         version = "",
-        deployment = "",
+        min_os = {},
         platforms = [],
-        xcode_version = "",
         entitlements = None,
         provisioning_profile = None,
         tags = None,
         testonly = None,
         visibility = None):
     """Builds one upstream macOS application over a Rust library, checked and ad hoc signed."""
-    deployment = deployment or MACOS_DEPLOYMENT
-    xcode_version = xcode_version or XCODE_VERSION
     srcs = srcs or []
     deps = deps or []
     tags = tags or []
-    platforms = [str(label) for label in platform_labels(platforms)]
+    macos_version = min_os_version("macos", min_os)
     _macos_selection(
         name = name + "_selection",
-        platforms = platforms,
+        platforms = [str(label) for label in platform_labels(platforms)],
         bundle_id = bundle_id,
-        deployment = deployment,
         entitlements = label_text(entitlements),
         entry = label_text(entry),
         framework_imports = [label_text(framework) for framework in frameworks],
         library = label_text(library),
+        min_os = min_os,
         plugins = [label_text(plugin) for plugin in plugins],
         provisioning_profile = label_text(provisioning_profile),
         resources = [label_text(resource) for resource in resources],
         srcs = [label_text(src) for src in srcs],
         version = version,
-        xcode_version = xcode_version,
         tags = ["manual"],
         target_compatible_with = MACOS_SELECTION_COMPATIBLE_WITH,
         testonly = testonly,
@@ -350,22 +274,19 @@ def apple_macos_app(
         _macos_cell(
             name = name + "_library",
             library = library,
-            xcode_version = xcode_version,
             tags = ["manual"],
             testonly = testonly,
             target_compatible_with = MACOS_COMPATIBLE_WITH,
             visibility = ["//visibility:private"],
         )
         entry_deps.append(":" + name + "_library")
-    objc_library(
+    app_objc_library(
         name = name + "_entry",
         srcs = srcs,
         hdrs = hdrs,
         deps = entry_deps + deps,
-        tags = ["manual"],
         testonly = testonly,
         target_compatible_with = MACOS_COMPATIBLE_WITH,
-        visibility = ["//visibility:private"],
     )
     apple_bundle_version(
         name = name + "_version",
@@ -391,7 +312,7 @@ def apple_macos_app(
         bundle_name = name,
         frameworks = frameworks,
         infoplists = infoplists,
-        minimum_os_version = deployment,
+        minimum_os_version = macos_version,
         resources = resources,
         version = ":" + name + "_version",
         deps = [":" + name + "_entry"],
@@ -403,18 +324,17 @@ def apple_macos_app(
     _macos_app_check(
         name = name,
         app = ":" + name + "_bundle",
-        platforms = platforms,
-        deployment = deployment,
         frameworks = frameworks,
         hdrs = hdrs,
+        min_os = {"macos": macos_version},
         plugins = plugins,
         resources = resources,
         srcs = srcs,
         upstream = ":" + name + "_entry",
         version = version,
-        xcode_version = xcode_version,
         tags = tags,
         testonly = testonly,
-        target_compatible_with = MACOS_COMPATIBLE_WITH,
+        target_compatible_with = MACOS_COMPATIBLE_WITH + APPLE_BUILD_HOST,
         visibility = visibility,
+        **platforms_kwargs(macos_target(platform_names(platforms))),
     )

@@ -1,4 +1,5 @@
 Upstream: bazel-contrib/rules_oci#921, bazel-contrib/rules_oci#922
+Why: `oci_image` writes the base layout's `oci-layout` as a fresh file so regctl can rewrite it on Windows.
 --- a/oci/private/image.sh
 +++ b/oci/private/image.sh
 @@ -44,7 +44,7 @@

@@ -2,8 +2,12 @@
 
 load("@rules_cc//cc/common:cc_common.bzl", "cc_common")
 load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
-load("//apple/private/provisioning:defs.bzl", "version_matches")
+load("//apple/private/xcode:license.bzl", "XCODE_LICENSE_ATTR")
+load("//apple/private/xcode:version.bzl", "XCODE_VERSION", "version_matches")
+load("//cc:defs.bzl", "cc_objc_library")
+load("//core:platform.bzl", "PLATFORM_LABELS", "moved_platform_transition", "platform_labels")
 load("//core:resources.bzl", "dx_heavy_resources")
+load(":validate.bzl", "sdk_errors")
 
 visibility(["//apple/private/ios", "//apple/private/macos", "//apple/private/signing", "//apple/tests", "//flutter/private"])
 
@@ -13,11 +17,47 @@ _COMPILED_RESOURCES = ["metal", "mlmodel", "mlpackage", "storyboard", "xcstrings
 
 _GROUPED_RESOURCES = (".alticon", ".atlas", ".bundle", ".icon", ".lproj", ".mlpackage", ".scnassets", ".xcassets", ".xcdatamodel", ".xcdatamodeld", ".xcmappingmodel", ".xcstickers")
 
-SIGNING_CERTIFICATE = str(Label("@rules_apple//apple/build_settings:signing_certificate_name"))
+_SIGNING_CERTIFICATE = str(Label("@rules_apple//apple/build_settings:signing_certificate_name"))
 
-CC_COMPILER = str(Label("//cc:compiler"))
+_PLATFORM_NAMES = {label: name for name, label in PLATFORM_LABELS.items()}
 
-XCODE_CC = {CC_COMPILER: "llvm"}
+XCODE_CHECK_ATTRS = {
+    "_dx": attr.label(
+        default = Label("@dx_prebuilt//dx:apple_ops"),
+        cfg = "exec",
+        executable = True,
+        doc = "dx, whose apple_ops subcommand runs the check.",
+    ),
+    "_xcode_config": attr.label(
+        default = configuration_field(
+            name = "xcode_config_label",
+            fragment = "apple",
+        ),
+    ),
+    "_xcode_license": XCODE_LICENSE_ATTR,
+}
+
+_OBJC_WARNINGS = [
+    "-Wnullability-completeness",
+    "-Wnullable-to-nonnull-conversion",
+    "-Wimplicit-retain-self",
+    "-Wobjc-messaging-id",
+    "-Wdeprecated-implementations",
+]
+
+def app_objc_library(name, **kwargs):
+    """Declares the private objc_library an Apple bundle macro compiles its srcs in."""
+    cc_objc_library(
+        name = name,
+        copts = _OBJC_WARNINGS,
+        tags = ["manual"],
+        visibility = ["//visibility:private"],
+        **kwargs,
+    )
+
+def platform_names(platforms):
+    """Returns the rules_dx name of each platforms entry, or the label text of a caller's own platform."""
+    return [_PLATFORM_NAMES.get(label) or str(label) for label in platform_labels(platforms)]
 
 def display(label):
     """Returns a label as users write it in their own repository."""
@@ -62,28 +102,39 @@ def flat_resources(files):
             names.append(file.basename)
     return sorted(names)
 
-def resolved_xcode(ctx, kind, owner):
-    """Returns the Xcode config and version, failing when none or another one resolved."""
+def any_xcode(ctx, kind, owner):
+    """Returns the Xcode config and version Bazel resolved, failing when it resolved none."""
     xcode_config = ctx.attr._xcode_config[apple_common.XcodeVersionConfig]
     if xcode_config.xcode_version() == None:
         fail("{}: no Xcode resolved for this build; building the {} needs a macOS host with Xcode".format(kind, owner))
-    xcode = str(xcode_config.xcode_version())
-    if ctx.attr.xcode_version and not version_matches(ctx.attr.xcode_version, xcode):
-        fail("{}: {} selects Xcode {} but Bazel resolved {}; pass --xcode_version={}".format(
+    return xcode_config, str(xcode_config.xcode_version())
+
+def resolved_xcode(ctx, kind, owner):
+    """Returns the Xcode config and version, failing when none or another one than the selected resolved."""
+    xcode_config, xcode = any_xcode(ctx, kind, owner)
+    if not version_matches(XCODE_VERSION, xcode):
+        fail("{}: the {} builds with Xcode {} but Bazel resolved {}; pass --xcode_version={}".format(
             kind,
             owner,
-            ctx.attr.xcode_version,
+            XCODE_VERSION,
             xcode,
-            ctx.attr.xcode_version,
+            XCODE_VERSION,
         ))
     return xcode_config, xcode
 
-def check_cell(ctx, kind, cell, sdk, mach_o_platform, platform, platform_type, mnemonic, xcode_config, xcode, inputs):
-    """Runs the library check over one cell and returns its report."""
-    arch = cell.split("/")[1]
-    deployment = str(xcode_config.minimum_os_for_platform_type(platform_type))
-    report = ctx.actions.declare_file(ctx.label.name + ".txt")
-    args = ctx.actions.args()
+def checked_sdk(kind, os, min_os, xcode_config, platform):
+    """Returns the SDK version of one platform, failing when min_os is newer."""
+    sdk = str(xcode_config.sdk_version_for_platform(platform))
+    errors = sdk_errors(kind, os, min_os, sdk, str(xcode_config.xcode_version()))
+    if errors:
+        fail("; ".join(errors))
+    return sdk
+
+def run_cell_check(actions, dx, report, kind, cell, sdk, mach_o_platform, arch, platform, platform_type, mnemonic, xcode_config, xcode, inputs, toolchain = None):
+    """Checks that the Mach-O files of one cell are built for its platform, arch and oldest OS version, and writes report."""
+    min_os = str(xcode_config.minimum_os_for_platform_type(platform_type))
+    sdk_version = checked_sdk(kind, str(platform_type), min_os, xcode_config, platform)
+    args = actions.args()
     args.add("apple_ops")
     args.add("library-check")
     args.add(kind)
@@ -93,16 +144,16 @@ def check_cell(ctx, kind, cell, sdk, mach_o_platform, platform, platform_type, m
         sdk,
         mach_o_platform,
         arch,
-        deployment,
+        min_os,
         xcode,
-        str(xcode_config.sdk_version_for_platform(platform)),
+        sdk_version,
     ])
     args.add_all(inputs)
     env = {"PATH": NO_PATH}
     env.update(apple_common.apple_host_system_env(xcode_config))
     env.update(apple_common.target_apple_env(xcode_config, platform))
-    ctx.actions.run(
-        executable = ctx.executable._dx,
+    actions.run(
+        executable = dx,
         arguments = [args],
         inputs = inputs,
         outputs = [report],
@@ -110,8 +161,14 @@ def check_cell(ctx, kind, cell, sdk, mach_o_platform, platform, platform_type, m
         execution_requirements = xcode_config.execution_info(),
         mnemonic = mnemonic,
         resource_set = dx_heavy_resources,
-        progress_message = "Checking the {} library cell of %{{label}}".format(cell),
+        progress_message = "Checking the {} cell of %{{label}}".format(cell),
+        toolchain = toolchain,
     )
+
+def check_cell(ctx, kind, cell, sdk, mach_o_platform, arch, platform, platform_type, mnemonic, xcode_config, xcode, inputs):
+    """Runs the library check over one cell and returns its report."""
+    report = ctx.actions.declare_file(ctx.label.name + ".txt")
+    run_cell_check(ctx.actions, ctx.executable._dx, report, kind, cell, sdk, mach_o_platform, arch, platform, platform_type, mnemonic, xcode_config, xcode, inputs)
     return report
 
 def cell_providers(ctx, cc_infos, report):
@@ -149,11 +206,16 @@ def info_plist(package_type, extra = ""):
 </plist>
 """
 
-def _adhoc_signing_impl(_settings, _attr):
-    return XCODE_CC | {SIGNING_CERTIFICATE: "-"}
-
-adhoc_signing_transition = transition(
-    implementation = _adhoc_signing_impl,
-    inputs = [],
-    outputs = [CC_COMPILER, SIGNING_CERTIFICATE],
-)
+def app_transition(platform_type, cpus_setting, cpus, settings = {}):
+    """Returns the rule transition of an app wrapper holding PLATFORMS_ATTRS: the app builds for its platform and min_os with the selected Xcode, signed ad hoc, for the cpus(attr) rules_apple splits on."""
+    fixed = settings | {
+        _SIGNING_CERTIFICATE: "-",
+        str(Label("//cc:compiler")): "llvm",
+        str(Label("//cc:target_compiler")): "",
+        "//command_line_option:apple_platform_type": platform_type,
+        "//command_line_option:xcode_version": XCODE_VERSION,
+    }
+    return moved_platform_transition(
+        implementation = lambda _settings, attr, _moved: fixed | {cpus_setting: cpus(attr)},
+        outputs = fixed.keys() + [cpus_setting],
+    )

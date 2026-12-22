@@ -14,6 +14,10 @@
   "lockfiles": [
     "pnpm-lock.yaml"
   ],
+  "unmanaged_lockfiles": {
+    "bun.lock": "npm",
+    "npm-shrinkwrap.json": "npm"
+  },
   "setup": {
     "hubs": [
       {
@@ -51,18 +55,27 @@
     "windows_arm64",
     "windows_x86_64"
   ],
+  "toolchains": {
+    "type": "@rules_dx//javascript:toolchain_type",
+    "target": "@nodejs_{go}//:toolchain",
+    "platforms": [
+      "linux_arm64",
+      "linux_x86_64",
+      "macos_arm64",
+      "macos_x86_64",
+      "windows_arm64",
+      "windows_x86_64"
+    ],
+    "extra": [
+      {
+        "name": "runtime",
+        "type": "@rules_dx//javascript:runtime_toolchain_type",
+        "side": "target",
+        "target": "@nodejs_{go}//:toolchain"
+      }
+    ]
+  },
   "pins": [],
-  "entry_points": [
-    "javascript_library",
-    "javascript_wasm_bindgen_library",
-    "javascript_binary",
-    "javascript_test",
-    "javascript_bench",
-    "javascript_fuzz_test",
-    "javascript_web_app",
-    "javascript_web_bundle",
-    "javascript_doc_shard"
-  ],
   "quality": {
     "bzl": "javascript/private/quality:js.bzl",
     "classes": [
@@ -70,7 +83,6 @@
       "jsx"
     ],
     "defaults": {
-      "audit": [],
       "format": [
         "biome"
       ],
@@ -105,15 +117,6 @@
     }
   },
   "docs": {
-    "bzl": "tools/docs/javascript:aspect.bzl",
-    "file_extensions": [
-      ".cjs",
-      ".js",
-      ".jsx",
-      ".mjs"
-    ],
-    "aspects": [
-      "real_javascript_docs_aspect"
-    ]
+    "bzl": "tools/docs/javascript:aspect.bzl"
   }
 }

@@ -3,10 +3,10 @@ use dx_bep::{TestResultRecord, collect_test_events};
 use dx_error::DxError;
 use dx_error::code::ErrorCode;
 use dx_exec_core::common::{
-    CODE_INVALID_BEP, CODE_REPORT_FAILED, CODE_UNREADABLE_BEP, Env, check_stdout_write, kept_child,
-    operational, pre_exec, report_dx_error, resolve_failed, run_bazel, temp_path_not_utf8,
+    Env, check_stdout_write, kept_child, operational, pre_exec, report_dx_error, resolve_failed,
+    run_bazel, temp_path_not_utf8,
 };
-use dx_exec_core::failure::{CODE_NO_TESTS, report_problems};
+use dx_exec_core::failure::report_problems;
 use dx_http::Method;
 use dx_http::github::{self, GitHub};
 use dx_output::OutputMode;
@@ -25,7 +25,6 @@ use std::path::{Path, PathBuf};
 const SCHEMA: &str = "dx-bench/v1";
 const BENCH_FILE: &str = "dx-bench.json";
 const UNZIPPED_BENCH_FILE: &str = "test.outputs/dx-bench.json";
-const CODE_BENCH_COMPARE: &str = ErrorCode::BenchCompare.name();
 const MAX_ARTIFACT_BYTES: u64 = 256 << 20;
 const MAX_BENCH_BYTES: u64 = 16 << 20;
 
@@ -225,16 +224,7 @@ fn baseline_from_zip(archive: &Path, name: &str) -> Result<Vec<u8>, DxError> {
 }
 
 fn bench_expression(resolved: &ResolvedScope) -> String {
-    let tests = format!("tests({})", exclude::query_set(resolved));
-    let tagged = format!("attr(tags, \"[\\[ ]dx-bench[,\\]]\", {tests})");
-    let (Some(wildcards), named_set) = exclude::query_wildcards_and_named(resolved) else {
-        return tagged;
-    };
-    let mut manual = format!("attr(tags, \"[\\[ ]manual[,\\]]\", tests({wildcards}))");
-    if let Some(named) = named_set {
-        manual = format!("({manual} except tests({named}))");
-    }
-    format!("{tagged} except {manual}")
+    exclude::tagged_query(resolved, "dx-bench", |set| format!("tests({set})"))
 }
 
 fn parse_bench_file(bytes: &[u8]) -> Result<Vec<Measurement>, DxError> {
@@ -401,7 +391,7 @@ pub fn execute_bench(invocation: &Invocation, mut env: Env<'_>) -> i32 {
             invocation,
             env.out,
             env.err,
-            CODE_BENCH_COMPARE,
+            ErrorCode::BenchCompare,
             "--max-regression needs --compare",
         );
     }
@@ -447,7 +437,7 @@ pub fn execute_bench(invocation: &Invocation, mut env: Env<'_>) -> i32 {
     let events = match parsed {
         Ok(events) => events,
         Err(message) if bazel_code == 0i32 => {
-            return operational(invocation, out, err, CODE_INVALID_BEP, &message);
+            return operational(invocation, out, err, ErrorCode::InvalidBep, &message);
         }
         Err(_) => return bazel_code,
     };
@@ -458,8 +448,8 @@ pub fn execute_bench(invocation: &Invocation, mut env: Env<'_>) -> i32 {
             invocation,
             out,
             err,
-            CODE_REPORT_FAILED,
-            &format!("could not write .dx/local/bench/last.json: {error}"),
+            ErrorCode::ReportFailed,
+            &format!("could not write .cache/dx/bench/last.json: {error}"),
         );
     }
     if let Some(known) = baseline.as_ref() {
@@ -512,7 +502,7 @@ fn load_compare_baseline(
                 invocation.output,
                 env.out,
                 env.err,
-                CODE_BENCH_COMPARE,
+                ErrorCode::BenchCompare,
                 &compare_error,
             ))
         }
@@ -541,7 +531,7 @@ fn plan_bench(invocation: &Invocation, env: &mut Env<'_>) -> Result<(BuildPlan, 
             invocation,
             env.out,
             env.err,
-            CODE_NO_TESTS,
+            ErrorCode::NoTests,
             "no test tagged dx-bench matches the scope",
         ));
     }
@@ -551,7 +541,7 @@ fn plan_bench(invocation: &Invocation, env: &mut Env<'_>) -> Result<(BuildPlan, 
             invocation,
             env.out,
             env.err,
-            CODE_UNREADABLE_BEP,
+            ErrorCode::UnreadableBep,
             &temp_path_not_utf8(Os::host()),
         ));
     };
@@ -745,6 +735,45 @@ mod tests {
         assert!(baseline.find("//a:b", "x").is_some());
         assert!(baseline.find("//a:c", "x").is_none());
         let _unused = Baseline::parse(br#"{"schema":"other"}"#).unwrap_err();
+    }
+
+    #[test]
+    fn only_a_benchmark_slower_than_its_own_baseline_is_a_regression() {
+        let baseline = Baseline {
+            rows: vec![
+                (None, row("shared", 10.0)),
+                (Some("//a:b".to_owned()), row("own", 10.0)),
+                (Some("//a:b".to_owned()), row("shared", 40.0)),
+                (Some("//a:b".to_owned()), row("zero", 0.0)),
+                (Some("//a:c".to_owned()), row("other", 10.0)),
+            ],
+        };
+        for (name, label, bench, mean, want) in [
+            ("slower", "//a:b", "own", 15.0, Some("50.0")),
+            ("at the limit", "//a:b", "own", 12.0, None),
+            ("faster", "//a:b", "own", 5.0, None),
+            ("new", "//a:b", "new", 90.0, None),
+            ("of another target", "//a:b", "other", 90.0, None),
+            ("without a baseline time", "//a:b", "zero", 90.0, None),
+            ("own row first", "//a:b", "shared", 41.0, None),
+            (
+                "row without a target",
+                "//a:d",
+                "shared",
+                15.0,
+                Some("50.0"),
+            ),
+        ] {
+            let targets = [TargetResults {
+                label: label.to_owned(),
+                results: vec![row(bench, mean)],
+            }];
+            let expected: Vec<String> = want
+                .iter()
+                .map(|percent| format!("{label}: {bench} is {percent}% slower than the baseline"))
+                .collect();
+            assert_eq!(regressions(&targets, &baseline, 20), expected, "{name}");
+        }
     }
 
     #[test]

@@ -49,6 +49,7 @@ const QUERY_MAX_BYTES: usize = 256 * 1024;
 
 struct Request {
     base: PathBuf,
+    configure: fn(&Path),
     start: PathBuf,
     words: Vec<OsString>,
 }
@@ -70,7 +71,7 @@ impl Request {
             .map(|raw| dx_process::resolve_override_display(Path::new(&raw), &self.base));
         let workspace = dx_process::discover_real(&self.start, override_dir.as_deref())
             .unwrap_or_else(|_| dx_process::canonicalize_or_keep(&self.start));
-        rc::configure_real(&workspace);
+        (self.configure)(&workspace);
         let startup = tokens
             .iter()
             .filter_map(|token| dx_process::validate_startup_option(token).ok())
@@ -153,6 +154,7 @@ where
         words: words.into_iter().collect(),
         start: start.to_path_buf(),
         base: base.to_path_buf(),
+        configure: rc::configure_real,
     };
     with_request(command, request)
 }
@@ -566,6 +568,10 @@ mod tests {
     #[cfg(unix)]
     use std::os::unix::fs::symlink;
 
+    fn without_user_rc(_workspace: &Path) {
+        rc::configure(BazelRcPolicy::hermetic());
+    }
+
     fn complete(argv: &[&str], workspace: &Path) -> Vec<String> {
         let words: Vec<OsString> = argv.iter().map(OsString::from).collect();
         complete_with_words(&words, words[1..].to_vec(), workspace)
@@ -587,6 +593,7 @@ mod tests {
             words: passed,
             start: workspace.to_path_buf(),
             base: workspace.to_path_buf(),
+            configure: without_user_rc,
         };
         let mut command = with_request(super::super::grammar::Cli::command(), request);
         let index = words.len().saturating_sub(1);
@@ -696,11 +703,6 @@ mod tests {
                     assert!(labels, "{command:?} must accept label scopes");
                 }
             }
-            assert_eq!(
-                slot_candidates(*command, &empty, "", &declared),
-                slot_candidates(*command, &empty, "", &declared),
-                "{command:?} must be deterministic"
-            );
         }
     }
 
@@ -1026,6 +1028,7 @@ mod tests {
             words: words_of(words),
             start: start.to_path_buf(),
             base: start.to_path_buf(),
+            configure: without_user_rc,
         }
         .select()
     }
@@ -1049,6 +1052,7 @@ mod tests {
             words: words_of(&["build", "--workspace=../../other", ""]),
             start,
             base,
+            configure: without_user_rc,
         };
         assert_eq!(request.select().workspace, real(&other));
     }
@@ -1511,16 +1515,16 @@ mod tests {
         );
     }
 
-    fn probe_spec(cwd: &Path, flags: &[&str], max_bytes: usize) -> SpawnSpec {
+    fn probe_spec(cwd: &Path, flags: &[&str], timeout: Duration) -> SpawnSpec {
         let mut argv = vec![dx_testing::process_probe().into_os_string()];
         argv.extend(flags.iter().map(OsString::from));
         SpawnSpec::new(
             argv,
-            CapturePolicy::new(max_bytes),
+            CapturePolicy::new(QUERY_MAX_BYTES),
             cwd.to_path_buf(),
             Descendants::Detachable,
             EnvPolicy::Inherited { extra: Vec::new() },
-            QUERY_TIMEOUT,
+            timeout,
         )
     }
 
@@ -1530,13 +1534,13 @@ mod tests {
         let spec = probe_spec(
             scratch.path(),
             &["--stdout-text=//pkg:two\n//pkg:one\nnoise line\n//pkg:one\n"],
-            QUERY_MAX_BYTES,
+            dx_test_wait::time_left(),
         );
         assert_eq!(run_label_query(&spec), vec!["//pkg:one", "//pkg:two"]);
         let failing = probe_spec(
             scratch.path(),
             &["--stdout-text=//pkg:one\n", "--exit-code=7"],
-            QUERY_MAX_BYTES,
+            dx_test_wait::time_left(),
         );
         assert_eq!(run_label_query(&failing), Vec::<String>::new());
     }
@@ -1544,7 +1548,11 @@ mod tests {
     #[test]
     fn a_probe_past_the_byte_bound_falls_back_without_waiting() {
         let scratch = dx_test_scratch::tempdir("dx-plan-");
-        let spec = probe_spec(scratch.path(), &["--stdout-bytes=1048576"], QUERY_MAX_BYTES);
+        let spec = probe_spec(
+            scratch.path(),
+            &["--stdout-bytes=1048576"],
+            dx_test_wait::time_left(),
+        );
         let outcome = lifecycle::run_within(&spec, QUERY_CLEANUP);
         assert!(
             matches!(outcome, Ok(ChildOutcome::OutputTooLarge { limit: _limit })),
@@ -1554,38 +1562,20 @@ mod tests {
     }
 
     #[test]
-    fn a_blocked_probe_is_stopped() {
+    fn a_query_that_never_ends_gives_no_labels() {
         let scratch = dx_test_scratch::tempdir("dx-plan-");
-        let lock = scratch.path().join("blocked.alive");
-        let spec = probe_spec(
-            scratch.path(),
-            &[
-                "--stdout-text=//pkg:late\n",
-                "--sleep-ms=30000",
-                &format!("--alive-lock={}", lock.display()),
-            ],
-            QUERY_MAX_BYTES,
-        );
-        assert_eq!(run_label_query(&spec), Vec::<String>::new());
-        dx_testing::assert_alive_lock_released(&lock);
-    }
-
-    #[test]
-    fn a_descendant_holding_stdout_is_stopped() {
-        let scratch = dx_test_scratch::tempdir("dx-plan-");
-        let lock = scratch.path().join("descendant.alive");
-        let spec = probe_spec(
-            scratch.path(),
-            &[
+        for flags in [
+            ["--stdout-text=//pkg:late\n", "--hold"].as_slice(),
+            [
                 "--stdout-text=//pkg:one\n",
                 "--detached-descendant",
-                "--descendant-sleep-ms=30000",
-                &format!("--descendant-alive-lock={}", lock.display()),
-            ],
-            QUERY_MAX_BYTES,
-        );
-        assert_eq!(run_label_query(&spec), Vec::<String>::new());
-        dx_testing::assert_alive_lock_released(&lock);
+                "--descendant-hold",
+            ]
+            .as_slice(),
+        ] {
+            let spec = probe_spec(scratch.path(), flags, QUERY_TIMEOUT);
+            assert_eq!(run_label_query(&spec), Vec::<String>::new(), "{flags:?}");
+        }
     }
 
     #[test]

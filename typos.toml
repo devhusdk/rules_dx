@@ -1,6 +1,5 @@
 [default]
 locale = "en"
-# Lines ending in a `spellchecker:disable-line` comment are skipped.
 extend-ignore-re = ["~2E\\w+", "(?Rm)^.*(#|//)\\s*spellchecker:disable-line$"]
 
 [default.extend-words]
@@ -9,6 +8,7 @@ PAKET = "PAKET"
 Varifier = "Varifier"
 paket = "paket"
 Wwarnings = "Wwarnings"
+Wwarning = "Wwarning"
 Paket = "Paket"
 anc = "anc"
 udid = "udid"
@@ -32,6 +32,7 @@ squirl = "squirl"
 offen = "offen"
 dout = "dout"
 numer = "numer"
+EDE = "EDE"
 advices = "advices"
 Titel = "Titel"
 invokable = "invokable"

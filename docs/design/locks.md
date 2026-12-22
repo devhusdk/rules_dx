@@ -50,7 +50,8 @@ An ecosystem is upstream class when all three hold, else dx class.
 ## dx lock schema
 
 - `core/modules/lock.schema.json` is the schema of each `<ecosystem>.lock.json`.
-- `inputs` maps the manifest, state and source files to their sha256, and each file of the hub's `toolchain_inputs` too. The cabal hub names `@rules_dx//haskell:ghc_version`, written from the GHC version in `haskell/pins.json`, because the GHC fixes the boot packages the solve takes. A GHC bump therefore makes every cabal lock stale.
+- `inputs` maps the manifest, state and source files to their sha256, and each file of the hub's `toolchain_inputs` too. The cabal hub names `@rules_dx//haskell:ghc_version`, written from `haskell/pins.json`: the GHC version, and the target triple and boot packages of the GHC of each platform, because they fix what the solve takes. A GHC bump or a new platform therefore makes every cabal lock stale.
+- A cabal lock is solved once per platform that has a GHC, in one run on any host. The lock tool gives cabal the target triple and the boot packages of the platform from `haskell/pins.json`, and each solve starts from the versions the earlier ones chose. A CPAN lock is read from `cpanfile.snapshot`, so it is the same on every host, but the snapshot holds the prerequisites `carton install` found on one platform: a distribution's `Makefile.PL` can choose them by running Perl code.
 - `provides` lists a package's import names. `dev` marks a development-only package. `extra` holds other ecosystem data.
 - `packages` is sorted by `name` and keys are sorted: the same inputs and registry state give the same bytes.
 
@@ -102,10 +103,10 @@ An ecosystem is upstream class when all three hold, else dx class.
 - Gazelle resolves a third-party import through the lock of the nearest set at or above it.
 - `# gazelle:dx_external` names a lock elsewhere, renames a hub or turns an ecosystem off.
 - `imports` is `provides` when the lock lists each package's import names. The longest matching entry wins. One Gazelle parser reads these locks; `gazelle/common/external.go` lists the exceptions.
-- `imports` is `name` otherwise. The language's Gazelle code maps an import to a package name.
-- `cabal` is `name` without a mapping, because a solver plan has no module names. A Hackage import needs a `# gazelle:resolve haskell` line.
-- No Gazelle language reads the `terraform` lock. Its `provides` holds the provider address.
-- A Gazelle language reads the lock by naming its ecosystem in `External`. An import of a locked package then needs no `# gazelle:resolve` line, and an import no lock provides fails generation and names the manifest to edit.
+- `imports` is `name` otherwise, and the language's Gazelle code maps an import to a package name.
+- `cabal` is `name` without a mapping, because a solver plan has no module names. A Hackage import needs `# gazelle:resolve haskell`.
+- No Gazelle language reads the `terraform` or `opam` lock: `provides` holds provider addresses and findlib names, not modules.
+- A Gazelle language reads the lock by naming its ecosystem in `External`. A locked import then needs no `# gazelle:resolve` line, and an import no lock provides fails generation and names the manifest to edit.
 
 ## Checks
 

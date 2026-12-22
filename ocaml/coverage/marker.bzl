@@ -1,4 +1,4 @@
-"""Lets a prebuilt executable serve as the ppx of a rules_ocaml module."""
+"""Lets a prebuilt executable serve as the ppx of an OCaml module."""
 
 load("//ocaml/private/rules:providers.bzl", "OCamlExecutableInfo")
 
@@ -18,7 +18,7 @@ def _marker_impl(ctx):
 
 ocaml_executable_marker = rule(
     implementation = _marker_impl,
-    doc = "Re-exports an executable with the OCamlExecutableInfo provider so rules_ocaml accepts it as a ppx.",
+    doc = "Re-exports an executable with the OCamlExecutableInfo provider so the OCaml rules accept it as a ppx.",
     attrs = {
         "exe": attr.label(executable = True, cfg = "target", mandatory = True, doc = "The executable to re-export."),
     },

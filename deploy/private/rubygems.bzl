@@ -1,8 +1,8 @@
 """Local-first RubyGems publisher for dx deploy."""
 
 load("//core:rlocation.bzl", "rlocation_path")
-load(":config.bzl", "DEPLOY_TOOL", "deploy_attrs", "deploy_config", "deploy_identity", "deployment_budget")
-load(":deployment.bzl", "deployment")
+load(":config.bzl", "deploy_attrs", "deploy_config", "deploy_identity")
+load(":deployment.bzl", "tool_deployment")
 load(":validate_rubygems.bzl", "rubygems_name_error", "rubygems_version_error")
 
 visibility("private")
@@ -65,22 +65,14 @@ def rubygems_deploy(name, gem, package = "", version = "", ruby = None, ruby_fil
     attrs = deploy_attrs(tags, visibility, testonly, target_compatible_with)
     pkg, version = deploy_identity(name, package, version, rubygems_name_error, rubygems_version_error)
 
-    config_target = name + "_config"
     _rubygems_config(
-        name = config_target,
+        name = name + "_config",
         gem = gem,
         gem_name = pkg,
         ruby = ruby,
         ruby_files = ruby_files,
         version = version,
-        **attrs
+        **attrs,
     )
 
-    deployment(
-        name = name,
-        sbom = sbom,
-        config = ":" + config_target,
-        deploy = DEPLOY_TOOL,
-        build_mode = build_mode,
-        **(deployment_budget(name, size_budget, [gem]) | attrs)
-    )
+    tool_deployment(name, [gem], build_mode, sbom, size_budget, attrs)

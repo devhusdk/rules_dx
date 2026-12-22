@@ -1,0 +1,253 @@
+load("@bazel_lib//lib:run_binary.bzl", "run_binary")
+load("@bazel_skylib//rules:copy_file.bzl", "copy_file")
+load("@bazel_skylib//rules:expand_template.bzl", "expand_template")
+load("@rules_cc//cc:defs.bzl", "cc_binary")
+load("@rules_dx//core:platform_key.bzl", "on_aarch64", "on_os")
+
+package(default_visibility = ["//visibility:public"])
+
+_DIRS = [
+    "builtin",
+    "compiler-tricks",
+    "ewah",
+    "negotiator",
+    "odb",
+    "refs",
+    "reftable",
+    "trace2",
+    "xdiff",
+]
+
+_HEADER_DIRS = [
+    "compat",
+    "compat/fsmonitor",
+    "ewah",
+    "negotiator",
+    "odb",
+    "refs",
+    "reftable",
+    "sha1dc",
+    "sha256/block",
+    "trace2",
+    "xdiff",
+]
+
+_OTHER_PROGRAMS = [
+    "daemon.c",
+    "http.c",
+    "http-backend.c",
+    "http-fetch.c",
+    "http-push.c",
+    "http-walker.c",
+    "imap-send.c",
+    "remote-curl.c",
+    "scalar.c",
+    "sh-i18n--envsubst.c",
+    "shell.c",
+]
+
+_STRINGS = {
+    "BINDIR": "bin",
+    "DEFAULT_GIT_TEMPLATE_DIR": "share/git-core/templates",
+    "ETC_GITATTRIBUTES": "etc/gitattributes",
+    "ETC_GITCONFIG": "etc/gitconfig",
+    "FALLBACK_RUNTIME_PREFIX": "",
+    "GIT_EXEC_PATH": "libexec/git-core",
+    "GIT_HTML_PATH": "share/doc/git-doc",
+    "GIT_INFO_PATH": "share/info",
+    "GIT_LOCALE_PATH": "share/locale",
+    "GIT_MAN_PATH": "share/man",
+    "PAGER_ENV": "LESS=FRX LV=-c",
+    "SHA1DC_CUSTOM_INCLUDE_SHA1_C": "git-compat-util.h",
+    "SHA1DC_CUSTOM_INCLUDE_UBC_CHECK_C": "git-compat-util.h",
+    "SHELL_PATH": "/bin/sh",
+}
+
+_PAGES = glob(["Documentation/*.adoc"])
+
+_CONFIG_PAGES = glob([
+    "Documentation/*config.adoc",
+    "Documentation/config/*.adoc",
+])
+
+run_binary(
+    name = "command_list",
+    srcs = ["command-list.txt"] + _PAGES,
+    outs = ["command-list.h"],
+    args = [
+        "commands",
+        "$(execpath command-list.h)",
+        "$(execpath command-list.txt)",
+    ] + ["$(execpath %s)" % page for page in _PAGES],
+    tool = "@rules_dx//core/git:headers",
+)
+
+run_binary(
+    name = "config_list",
+    srcs = _CONFIG_PAGES,
+    outs = ["config-list.h"],
+    args = [
+        "config",
+        "$(execpath config-list.h)",
+    ] + ["$(execpath %s)" % page for page in _CONFIG_PAGES],
+    tool = "@rules_dx//core/git:headers",
+)
+
+run_binary(
+    name = "hook_list",
+    srcs = ["Documentation/githooks.adoc"],
+    outs = ["hook-list.h"],
+    args = [
+        "hooks",
+        "$(execpath hook-list.h)",
+        "$(execpath Documentation/githooks.adoc)",
+    ],
+    tool = "@rules_dx//core/git:headers",
+)
+
+expand_template(
+    name = "version_def",
+    out = "version-def.h",
+    substitutions = {
+        "@GIT_BUILT_FROM_COMMIT@": "",
+        "@GIT_USER_AGENT@": "git/{version}",
+        "@GIT_VERSION@": "{version}",
+    },
+    template = "version-def.h.in",
+)
+
+cc_binary(
+    name = "libexec/git-core/git",
+    srcs = glob(
+        ["*.c"],
+        exclude = _OTHER_PROGRAMS,
+    ) + glob(
+        ["*.h"],
+    ) + glob([
+        "%s/*.c" % dir
+        for dir in _DIRS
+    ]) + glob([
+        "%s/*.h" % dir
+        for dir in _HEADER_DIRS
+    ]) + [
+        "command-list.h",
+        "compat/fopen.c",
+        "compat/nonblock.c",
+        "compat/obstack.c",
+        "compat/open.c",
+        "compat/qsort_s.c",
+        "compat/simple-ipc/ipc-shared.c",
+        "compat/simple-ipc/ipc-unix-socket.c",
+        "compat/stub/procinfo.c",
+        "compat/terminal.c",
+        "config-list.h",
+        "hook-list.h",
+        "sha1dc/sha1.c",
+        "sha1dc/ubc_check.c",
+        "sha256/block/sha256.c",
+        "version-def.h",
+    ] + on_os(
+        [],
+        linux = ["compat/strlcpy.c"],
+        macos = [
+            "compat/memmem.c",
+            "compat/precompose_utf8.c",
+            "compat/regcomp_enhanced.c",
+        ],
+    ),
+    copts = [
+        "-O2",
+        "-w",
+    ],
+    includes = ["."],
+    linkopts = on_os(
+        [],
+        linux = ["-lpthread"],
+        macos = ["-liconv"],
+    ),
+    local_defines = [
+        "FREAD_READS_DIRECTORIES",
+        "HAVE_DEV_TTY",
+        "HAVE_GETDELIM",
+        "NO_CURL",
+        "NO_GETTEXT",
+        "NO_OPENSSL",
+        "RUNTIME_PREFIX",
+        "SHA1DC_INIT_SAFE_HASH_DEFAULT=0",
+        "SHA1DC_NO_STANDARD_INCLUDES",
+        "SHA1_DC",
+        "SHA256_BLK",
+        "SUPPORTS_SIMPLE_IPC",
+    ] + [
+        "%s='\"%s\"'" % (name, text)
+        for name, text in _STRINGS.items()
+    ] + on_aarch64(
+        ["GIT_HOST_CPU='\"aarch64\"'"],
+        ["GIT_HOST_CPU='\"x86_64\"'"],
+    ) + on_os(
+        [],
+        linux = [
+            "HAVE_ALLOCA_H",
+            "HAVE_CLOCK_GETTIME",
+            "HAVE_CLOCK_MONOTONIC",
+            "HAVE_GETRANDOM",
+            "HAVE_LINUX_MAGIC_H",
+            "HAVE_PATHS_H",
+            "HAVE_SYNC_FILE_RANGE",
+            "HAVE_SYSINFO",
+            "NO_ICONV",
+            "NO_STRLCPY",
+            "PROCFS_EXECUTABLE_PATH='\"/proc/self/exe\"'",
+        ],
+        macos = [
+            "HAVE_ARC4RANDOM",
+            "HAVE_BSD_SYSCTL",
+            "HAVE_NS_GET_EXECUTABLE_PATH",
+            "ICONV_RESTART_RESET",
+            "NO_MEMMEM",
+            "OPEN_RETURNS_EINTR",
+            "PRECOMPOSE_UNICODE",
+            "PROTECT_HFS_DEFAULT=1",
+            "USE_ENHANCED_BASIC_REGULAR_EXPRESSIONS",
+            "USE_ST_TIMESPEC",
+        ],
+    ),
+    deps = ["@zlib"],
+)
+
+[
+    copy_file(
+        name = "copy_" + program,
+        src = "libexec/git-core/git",
+        out = "libexec/git-core/" + program,
+        allow_symlink = True,
+        is_executable = True,
+    )
+    for program in [
+        "git-receive-pack",
+        "git-upload-pack",
+    ]
+]
+
+expand_template(
+    name = "template_exclude",
+    out = "share/git-core/templates/info/exclude",
+    substitutions = {},
+    template = "templates/info/exclude",
+)
+
+filegroup(
+    name = "files",
+    srcs = [
+        "libexec/git-core/git",
+        "libexec/git-core/git-receive-pack",
+        "libexec/git-core/git-upload-pack",
+        "share/git-core/templates/info/exclude",
+    ],
+)
+
+filegroup(
+    name = "git",
+    srcs = ["libexec/git-core/git"],
+    data = [":files"],
+)

@@ -1,4 +1,5 @@
 Upstream: held (hermeticbuild/rules_rust)
+Why: The `rust_generated_srcs` output group of `rust_analyzer_aspect` holds the generated files among a crate's own sources, so project discovery builds them. Without it a module written by a `genrule`, and the symlinks to the crate's other sources beside it, are named in `rust-project.json` but missing on disk until something else builds the crate (held for hermeticbuild/rules_rust)
 diff --git a/rust/private/rust_analyzer.bzl b/rust/private/rust_analyzer.bzl
 index 9cda327..f2555c5 100644
 --- a/rust/private/rust_analyzer.bzl

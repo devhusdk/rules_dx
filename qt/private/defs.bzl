@@ -12,6 +12,7 @@ load(
     "dx_forward_data_attr",
     "dx_forwarded_runtime_providers",
     "dx_lcov_merger_attr",
+    "dx_pick_kwargs",
     "dx_quality_sources",
     "dx_run_env_attrs",
     "dx_run_environment",
@@ -20,7 +21,9 @@ load(
     "dx_test_cpu_execution_info",
     "dx_upstream",
     "dx_upstream_tags",
+    "dx_without_platform_kwargs",
     "dx_wrap_binary",
+    "dx_wrap_forward_kwargs",
     "dx_wrap_test",
 )
 load("//core/quality:sources.bzl", "QualitySourcesInfo")
@@ -369,14 +372,8 @@ def _library(name, srcs, hdrs, moc_hdrs, forms, resources, resource_prefix, tran
         linkopts = upstream_linkopts,
         tags = dx_upstream_tags(tags),
         visibility = ["//visibility:private"],
-        **kwargs
+        **dx_without_platform_kwargs(kwargs),
     )
-    forward = {}
-    for key in ["aspect_hints", "testonly", "target_compatible_with"]:
-        if kwargs.get(key, None) != None:
-            forward[key] = kwargs[key]
-    if tags != None:
-        forward["tags"] = tags
     _qt_library_forward(
         name = name,
         srcs = srcs if owned else [],
@@ -387,7 +384,7 @@ def _library(name, srcs, hdrs, moc_hdrs, forms, resources, resource_prefix, tran
         generated = ":" + name + "_qt",
         upstream = ":" + name + "_upstream",
         visibility = visibility,
-        **forward
+        **dx_wrap_forward_kwargs(dict(kwargs, tags = tags)),
     )
 
 def qt_cc_library(
@@ -438,6 +435,10 @@ def qt_qml_module(
 def _uses_qml(modules):
     return len([module for module in modules if module in _QML_MODULES]) > 0
 
+def _qml_plugin_deps(qt, modules):
+    """Returns the library that Windows finds for the QtQml import plugin only next to the executable."""
+    return on_windows([qt + "//:qml_meta"], []) if _uses_qml(modules) else []
+
 _GUI_MODULES = ["gui", "quick", "widgets"]
 
 _WINDOWS_TEST_CONSOLE = Label("//qt/private:windows_test_console")
@@ -473,7 +474,7 @@ def _executable(rule_kind, name, srcs, hdrs, moc_hdrs, forms, resources, resourc
         visibility = ["//visibility:private"],
     )
     upstream_kwargs["copts"] = copts + _include_copts(name)
-    upstream_kwargs["deps"] = effective_deps + [":" + name + "_qt_frameworks"] + _windows_console(test or kwargs.get("testonly", False), modules)
+    upstream_kwargs["deps"] = effective_deps + [":" + name + "_qt_frameworks"] + _qml_plugin_deps(qt, modules) + _windows_console(test or kwargs.get("testonly", False), modules)
     wrap = dx_wrap_test if test else dx_wrap_binary
     wrap(
         name,
@@ -493,7 +494,7 @@ def _executable(rule_kind, name, srcs, hdrs, moc_hdrs, forms, resources, resourc
             "platforms": platforms,
         },
         quality_srcs = srcs,
-        **kwargs
+        **kwargs,
     )
 
 def qt_cc_binary(
@@ -572,7 +573,7 @@ def qt_rust_runtime(name, core, **kwargs):
         alwayslink = True,
         linkstatic = True,
         linkopts = kwargs.pop("linkopts", []),
-        **kwargs
+        **kwargs,
     )
 
 def qt_rust_cc_library(
@@ -594,24 +595,21 @@ def qt_rust_cc_library(
     qt = qt or QT_REPOSITORY
     _gate(kwargs)
     testonly = kwargs.get("testonly", None)
-    shared = {}
-    for key in ["testonly", "target_compatible_with"]:
-        if kwargs.get(key, None) != None:
-            shared[key] = kwargs[key]
+    shared = dx_pick_kwargs(kwargs, ("testonly", "target_compatible_with"))
     _qt_rust_bridge(
         name = name + "_bridge",
         bridges = bridges,
         generator = generator,
         tags = (kwargs.get("tags", None) or []) + ["manual"],
         visibility = visibility,
-        **shared
+        **shared,
     )
     _qt_rust_crate(
         name = name + "_crate",
         crate = rust,
         tags = kwargs.get("tags", None),
         visibility = visibility,
-        **shared
+        **shared,
     )
     _output_group(name + "_bridge_hdrs", ":" + name + "_bridge", "qt_rust_hdrs", testonly)
     _output_group(name + "_bridge_moc", ":" + name + "_bridge", "qt_rust_moc_hdrs", testonly)

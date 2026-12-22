@@ -4,8 +4,8 @@ load("//core:platform.bzl", "platform_identity", "platform_labels", "single_plat
 load("//core:rlocation.bzl", "rlocation_path")
 load("//deploy/private/release:signing.bzl", "SIGNING_COSIGN_VERSION")
 load("//deploy/private/release/cosign:cosign.bzl", "CosignInfo")
-load(":config.bzl", "DEPLOY_TOOL", "deploy_attrs", "deploy_config", "deployment_budget")
-load(":deployment.bzl", "deployment")
+load(":config.bzl", "deploy_attrs", "deploy_config")
+load(":deployment.bzl", "tool_deployment")
 load(":validate_oci.bzl", "OCI_DEFAULT_REGISTRY", "oci_image_error", "oci_platform", "oci_platform_error", "oci_registry_error", "oci_repository_error", "oci_tag_error")
 
 visibility(["//deploy/private/image_demo", "//deploy/private/sbom_demo"])
@@ -117,9 +117,8 @@ def oci_deploy(name, image_tar, platforms, image_tag = "latest", registry = OCI_
     if repo_error != "":
         fail(repo_error + " (in " + native.package_name() + ":" + name + ")")
 
-    config_target = name + "_config"
     _oci_config(
-        name = config_target,
+        name = name + "_config",
         image_tar = image_tar,
         registry = registry,
         repository = effective_repo,
@@ -130,14 +129,7 @@ def oci_deploy(name, image_tar, platforms, image_tag = "latest", registry = OCI_
         sbom = sbom,
         cosign = Label("//deploy/private/release/cosign") if sign != "off" else None,
         sign = sign,
-        **attrs
+        **attrs,
     )
 
-    deployment(
-        name = name,
-        sbom = sbom,
-        config = ":" + config_target,
-        deploy = DEPLOY_TOOL,
-        build_mode = build_mode,
-        **(deployment_budget(name, size_budget, [image_tar]) | attrs)
-    )
+    tool_deployment(name, [image_tar], build_mode, sbom, size_budget, attrs)

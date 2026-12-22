@@ -1,23 +1,17 @@
 """Keyword-argument defaults shared by the typescript wrappers."""
 
 load("//core:resources.bzl", "dx_without_cpu_tags")
+load("//core:wrapper.bzl", "dx_pick_kwargs", "dx_wrap_forward_kwargs")
 
 visibility(["//..."])
 
-def typescript_inner_kwargs(tags, kwargs):
+def typescript_inner_kwargs(kwargs):
     """Returns the tags minus cpu reservations and the target_compatible_with kwargs for inner targets."""
-    out = {}
-    inner_tags = tags if tags != None else kwargs.get("tags", None)
-    if inner_tags != None:
-        out["tags"] = dx_without_cpu_tags(inner_tags)
-    if kwargs.get("target_compatible_with", None) != None:
-        out["target_compatible_with"] = kwargs["target_compatible_with"]
+    out = dx_pick_kwargs(kwargs, ("tags", "target_compatible_with"))
+    if "tags" in out:
+        out["tags"] = dx_without_cpu_tags(out["tags"])
     return out
 
 def typescript_forward_kwargs(scoped):
     """Returns the kwargs the public typescript_library forwarder keeps."""
-    out = {}
-    for key in ("aspect_hints", "hdrs", "tags", "testonly", "target_compatible_with"):
-        if scoped.get(key, None) != None:
-            out[key] = scoped[key]
-    return out
+    return dx_wrap_forward_kwargs(scoped) | dx_pick_kwargs(scoped, ("hdrs",))

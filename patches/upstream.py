@@ -18,15 +18,13 @@ _COMMIT = re.compile(r"^([\w.-]+/[\w.-]+)@([0-9a-f]{40})$")
 _VERSION_TAG = re.compile(r"^v?\d")
 _PREFIXED_VERSION = re.compile(r"\d+\.\d+")
 _FIXED = re.compile(r"^fixed upstream in (\S+)$")
+_LOCAL = re.compile(r"^none \(rules_dx only: \S.*\)$")
 _HELD = re.compile(r"^held \([\w.-]+/[\w.-]+\)$")
-_CONSUMER_FIX = re.compile(r"Consumer fix: #(\d+)")
-_REPO = "devhusdk/rules_dx"
 _DIFF_START = ("--- ", "diff ")
 
 _RECENT = 20
 _NOT_FOUND = 404
 _UNPROCESSABLE = 422
-_ROW_CELLS = 4
 _RELEASED_MIN_ARGC = 3
 
 Json = Any
@@ -57,7 +55,6 @@ class Findings:
     closed: list[str] = field(default_factory=list)
     missing: list[str] = field(default_factory=list)
     bad: list[str] = field(default_factory=list)
-    consumer: list[str] = field(default_factory=list)
 
 
 def header(text: str) -> str | None:
@@ -85,8 +82,8 @@ def is_carry_file(name: str) -> bool:
 def refs(value: str) -> list[tuple[str, Ref]]:
     """Return [(repo, number or sha)] for a header value, or [] for none and held."""
     if value == "none" or value.startswith(("none ", "none(")):
-        if not re.match(r"^none \(.+\)$", value):
-            msg = f"'none' needs a reason in parentheses: {value!r}"
+        if not _LOCAL.match(value):
+            msg = f"not 'none (rules_dx only: <reason>)': {value!r}"
             raise ValueError(msg)
         return []
     found: list[tuple[str, Ref]] = []
@@ -330,44 +327,13 @@ def _classify(api: Api, name: str, value: str, findings: Findings) -> None:
             findings.closed.append(f"- `{name}`: [{label}]({link})")
 
 
-def consumer_fixes(text: str) -> list[tuple[str, int]]:
-    """Return [(row, issue number)] for each README table row naming a consumer fix."""
-    found: list[tuple[str, int]] = []
-    for line in text.splitlines():
-        cells = line.split(" | ", _ROW_CELLS - 1)
-        match = _CONSUMER_FIX.search(line)
-        if match and len(cells) == _ROW_CELLS and cells[0].startswith("| `"):
-            found.append((f"{cells[0][2:]} {cells[2]}", int(match.group(1))))
-    return found
-
-
-def closed_consumer_fixes(api: Api, root: str) -> list[str]:
-    """Return a report line for each README row whose consumer fix issue is closed."""
-    path = Path(root) / "README.md"
-    if not path.exists():
-        return []
-    rows = consumer_fixes(path.read_text(encoding="utf-8"))
-    states: dict[int, str] = {}
-    lines = []
-    for row, number in rows:
-        if number not in states:
-            issue = api.get(f"/repos/{_REPO}/issues/{number}")
-            states[number] = issue["state"] if issue else "missing"
-        if states[number] != "open":
-            lines.append(
-                f"- {row}: [#{number}](https://github.com/{_REPO}/issues/{number})"
-                f" is {states[number]}"
-            )
-    return lines
-
-
 def _relative(path: str, workspace: str) -> str:
     """Return path relative to workspace with forward slashes."""
     return os.path.relpath(path, workspace).replace(os.sep, "/")
 
 
 def collect(api: Api, root: str) -> Findings:
-    """Return the report lines of every patch, carry and README row under root."""
+    """Return the report lines of every patch and carry under root."""
     findings = Findings()
     workspace = str(Path(root).parent)
     for path in patch_files(root):
@@ -382,7 +348,6 @@ def collect(api: Api, root: str) -> Findings:
         values = carry_headers(Path(path).read_text(encoding="utf-8"))
         for value in values:
             _classify(api, name, value, findings)
-    findings.consumer = closed_consumer_fixes(api, root)
     return findings
 
 
@@ -400,13 +365,6 @@ def report(api: Api, root: str) -> str:
         ),
         ("No `Upstream:` header", findings.missing),
         ("Unreadable `Upstream:` header", findings.bad),
-        (
-            (
-                "Consumer fix issue closed while the patch is applied: "
-                "reclassify as Root only or name an open issue"
-            ),
-            findings.consumer,
-        ),
     ]
     out = []
     for title, lines in sections:

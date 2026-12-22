@@ -60,6 +60,7 @@ fn run_dx(dir: &Path, words: &[&str], envs: &[(&str, &str)]) -> (ExitStatus, Str
     let _unused = command
         .current_dir(dir)
         .env("BAZEL_SH", "bash")
+        .env("PATH", dx_test_git::path_with_git([]))
         .env(WARN_BELOW_ENV, "0");
     for entry in envs {
         let (name, value) = (&entry.0, &entry.1);
@@ -170,27 +171,85 @@ fn text_mode_argument_failures_are_rejected_by_the_parser() {
     ));
 }
 
+type FailingStart<'a> = (&'a str, i32, &'a [&'a str], &'a [(&'a str, &'a str)]);
+
 #[test]
-fn startup_workspace_failures_report_structured_json() {
-    let scratch = sample_workspace("dx-startup-json-ws-");
-    let missing = scratch
-        .path()
-        .join("no-such-dir")
-        .to_string_lossy()
-        .into_owned();
-    let (status, out, err) = run_dx(
-        scratch.path(),
-        &["status", "--output=json", "--workspace", &missing],
-        &[],
-    );
-    assert_eq!(status.code(), Some(2i32), "{status}: {err}");
-    let message = format!(
-        "cannot resolve workspace: --workspace {missing} has no MODULE.bazel (workspace_not_found)"
-    );
-    assert_eq!(
-        (assert_startup_outcome(&out, "unresolved_workspace", 2), err),
-        (message.clone(), format!("dx: {message}\n"))
-    );
+fn a_startup_failure_names_its_code_and_next_step_in_text_and_json() {
+    let scratch = sample_workspace("dx-startup-codes-");
+    let root = scratch.path();
+    let unreadable = root.join("unreadable");
+    fs::create_dir_all(unreadable.join("MODULE.bazel")).expect("a directory as the marker");
+    let text = |path: &Path| path.to_string_lossy().into_owned();
+    let home = text(root);
+    let missing = text(&root.join("no-such-dir"));
+    let below_a_file = text(&root.join("MODULE.bazel").join("profiles"));
+    let unreadable = text(&unreadable);
+    let broken_include = root.join("broken-include");
+    fs::create_dir_all(broken_include.join("dx.MODULE.bazel")).expect("a directory as the include");
+    fs::write(
+        broken_include.join("MODULE.bazel"),
+        "include(\"//:dx.MODULE.bazel\")\n",
+    )
+    .expect("a module file that includes a directory");
+    let broken_include = text(&broken_include);
+    let temp = ["TMPDIR", "TMP", "TEMP"].map(|name| (name, missing.as_str()));
+    let cases: [FailingStart<'_>; 6] = [
+        (
+            "unresolved_workspace",
+            2,
+            &["status", "--workspace", &missing],
+            &[],
+        ),
+        (
+            "unreadable_workspace",
+            2,
+            &["status", "--workspace", &unreadable],
+            &[],
+        ),
+        (
+            "unreadable_workspace",
+            2,
+            &["status", "--workspace", &broken_include],
+            &[],
+        ),
+        ("unwritable_temporary_directory", 3, &["status"], &temp),
+        (
+            "unwritable_profile_dir",
+            3,
+            &["status"],
+            &[
+                ("BAZEL_TEST", ""),
+                ("HOME", &home),
+                ("USERPROFILE", &home),
+                ("DX_PROFILE_DIR", &below_a_file),
+            ],
+        ),
+        (
+            "completion_failed",
+            2,
+            &["lint"],
+            &[("COMPLETE", "nosuchshell")],
+        ),
+    ];
+    for (code, exit, words, envs) in cases {
+        let json_words = [words, &["--output=json"]].concat();
+        let (json_status, json_out, json_err) = run_dx(root, &json_words, envs);
+        assert_eq!(json_status.code(), Some(exit), "{code}: {json_err}");
+        let message = assert_startup_outcome(&json_out, code, exit);
+        assert_eq!(
+            dx_testing::cli::stderr_diagnostics(&json_err),
+            [(code, message.as_str())]
+        );
+        let event: serde_json::Value =
+            serde_json::from_str(json_out.lines().next().unwrap_or_default()).expect("json");
+        let next = event["next"].as_str().expect("a next step");
+        let (status, out, err) = run_dx(root, words, envs);
+        assert_eq!(status.code(), Some(exit), "{code}: {err}");
+        assert_eq!(out, "", "{code}");
+        assert!(err.starts_with(&format!("dx: {code}: ")), "{err}");
+        assert_eq!(dx_testing::cli::next_steps(&err), [next], "{code}");
+    }
+    scratch.close().expect("cleanup");
 }
 
 #[test]

@@ -1,0 +1,538 @@
+use core::fmt::Display;
+use dx_adopt::SourceTree;
+use dx_adopt::dependency_sets;
+use dx_adopt::dependency_sets::Ecosystem;
+use dx_error::notice::NoticeCode;
+use dx_exec_core::common;
+use dx_exec_core::common::Env;
+use dx_exec_reports::{lock_tools, uv_tools};
+use dx_plan::args::GenerateRequest;
+use dx_update::backend;
+use std::fs;
+use std::io;
+use std::io::Write;
+use std::path::Path;
+
+#[derive(Default)]
+pub(super) struct Wiring<'tree> {
+    pub(super) failed: bool,
+    pub(super) notices: Vec<dx_output::NoticeEvent>,
+    pub(super) pending: bool,
+    writes_to: Option<&'tree SourceTree>,
+}
+
+impl<'tree> Wiring<'tree> {
+    pub(super) fn writing(tree: &'tree SourceTree) -> Self {
+        Self {
+            writes_to: Some(tree),
+            ..Self::default()
+        }
+    }
+
+    pub(super) const fn dirty(&self, apply: bool) -> bool {
+        self.failed || (!apply && self.pending)
+    }
+
+    pub(super) fn failed(&mut self, err: &mut dyn Write, message: String) {
+        self.failed = true;
+        self.wrote();
+        self.say(
+            err,
+            dx_output::NoticeEvent::warning(NoticeCode::WiringFailed, message),
+        );
+    }
+
+    pub(super) fn info(&mut self, err: &mut dyn Write, message: String) {
+        self.wrote();
+        self.say(
+            err,
+            dx_output::NoticeEvent::info(NoticeCode::Wiring, message),
+        );
+    }
+
+    pub(super) fn pending(&mut self, err: &mut dyn Write, message: String) {
+        self.pending = true;
+        self.say(
+            err,
+            dx_output::NoticeEvent::warning(NoticeCode::WiringPending, message),
+        );
+    }
+
+    pub(super) fn wrote(&self) {
+        if let Some(tree) = self.writes_to {
+            tree.forget();
+        }
+    }
+
+    fn say(&mut self, err: &mut dyn Write, notice: dx_output::NoticeEvent) {
+        dx_output::write_stderr(err, format_args!("dx: {}\n", notice.message));
+        self.notices.push(notice);
+    }
+}
+
+pub(super) fn unread(what: &str, error: &dyn Display) -> String {
+    format!("{what} not read; fix this, then run dx generate --apply again: {error}")
+}
+
+pub(super) fn wire_module<'tree>(
+    request: &GenerateRequest,
+    env: &mut Env<'tree>,
+) -> (Wiring<'tree>, Option<Vec<&'static str>>) {
+    let workspace = env.workspace;
+    let apply = request.applies();
+    let mut wiring = if apply {
+        Wiring::writing(env.tree)
+    } else {
+        Wiring::default()
+    };
+    wire_user_patches(workspace, apply, env.err, &mut wiring);
+    let unlocked = match dx_adopt::unlocked_manifests(workspace) {
+        Ok(unlocked) => unlocked,
+        Err(error) => {
+            wiring.failed(env.err, unread("lock hubs", &error));
+            return (wiring, None);
+        }
+    };
+    let mut seeded_cargo = false;
+    for manifest in &unlocked {
+        let lock = lock_for(manifest);
+        let failure = resolver_hub(manifest)
+            .and_then(|hub| dependency_sets::resolver_applies(workspace, hub, ".").err());
+        if let Some(error) = failure {
+            wiring.failed(env.err, unread(manifest, &error));
+        } else if !apply {
+            wiring.pending(
+                env.err,
+                format!("would create {lock}; run dx generate --apply"),
+            );
+        } else if *manifest == manifest_of(Ecosystem::Cargo) {
+            match dx_atomic_fs::write_atomic(&workspace.join(lock), b"") {
+                Ok(()) => {
+                    seeded_cargo = true;
+                    wiring.wrote();
+                }
+                Err(error) => {
+                    wiring.failed(env.err, format!("{lock} not created: {error}"));
+                }
+            }
+        } else if *manifest == manifest_of(Ecosystem::Npm) {
+            seed_pnpm_lock(request, env, &mut wiring);
+        } else if let Some(hub) = resolver_hub(manifest) {
+            seed_resolver_lock(request, env, &mut wiring, hub);
+        } else {
+            seed_uv_lock(request, env, &mut wiring);
+        }
+    }
+    let hubs = dx_adopt::plan_lock_hubs(env.tree).map(|hubs| (hubs.notes, hubs.edit));
+    if matches!(hubs, Ok((_, Some(_)))) && !has_root_build(workspace) {
+        wiring.pending(
+            env.err,
+            "the lock labels need a root BUILD.bazel; run dx init --apply".to_owned(),
+        );
+    }
+    wire(
+        workspace,
+        apply,
+        env.err,
+        &mut wiring,
+        "lock files",
+        "stanzas for the lock files at the root",
+        hubs,
+    );
+    let unread_locks = seed_cargo_builds(env.tree, apply, env.err, &mut wiring);
+    wire_pnpm_settings(env.tree, apply, env.err, &mut wiring);
+    wire_avro_cpp(env.tree, apply, env.err, &mut wiring);
+    if seeded_cargo
+        && !unread_locks
+            .iter()
+            .any(|lock| lock == Ecosystem::Cargo.lockfile())
+    {
+        fill_cargo_lock(request, env, &mut wiring);
+    }
+    (wiring, Some(unlocked))
+}
+
+pub(super) fn seed_cargo_builds(
+    tree: &SourceTree,
+    apply: bool,
+    err: &mut dyn Write,
+    wiring: &mut Wiring<'_>,
+) -> Vec<String> {
+    let workspace = tree.root();
+    let mut unread_locks = Vec::new();
+    let Ok(packages) = dependency_sets::unbuilt_cargo_packages(tree) else {
+        return unread_locks;
+    };
+    for package in packages {
+        let dir = match package {
+            Ok(dir) if dir == "." => continue,
+            Ok(dir) => dir,
+            Err(broken) => {
+                wiring.failed(err, unread("Cargo packages", &broken.error));
+                unread_locks.extend(broken.locks);
+                continue;
+            }
+        };
+        let build = format!("{dir}/BUILD.bazel");
+        if !apply {
+            wiring.pending(
+                err,
+                format!("would create {build}; run dx generate --apply"),
+            );
+        } else if let Err(error) = dx_atomic_fs::write_atomic(&workspace.join(&build), b"") {
+            wiring.failed(err, format!("{build} not created: {error}"));
+        } else {
+            wiring.info(err, format!("wrote {build}"));
+        }
+    }
+    unread_locks
+}
+
+pub(super) fn wire_pnpm_settings(
+    tree: &SourceTree,
+    apply: bool,
+    err: &mut dyn Write,
+    wiring: &mut Wiring<'_>,
+) {
+    let workspace = tree.root();
+    let paths = match dx_adopt::plan_pnpm_settings(tree) {
+        Ok(paths) => paths,
+        Err(error) => {
+            wiring.failed(err, unread("pnpm settings", &error));
+            return;
+        }
+    };
+    for path in paths {
+        if !apply {
+            wiring.pending(
+                err,
+                format!("would create {path} with allowBuilds; run dx generate --apply"),
+            );
+            continue;
+        }
+        match dx_atomic_fs::write_atomic(&workspace.join(&path), dx_adopt::PNPM_SETTINGS.as_bytes())
+        {
+            Ok(()) => wiring.info(err, format!("wrote {path}")),
+            Err(error) => wiring.failed(err, format!("{path} not created: {error}")),
+        }
+    }
+}
+
+pub(super) fn wire_avro_cpp(
+    tree: &SourceTree,
+    apply: bool,
+    err: &mut dyn Write,
+    wiring: &mut Wiring<'_>,
+) {
+    let workspace = tree.root();
+    let plan = match dx_adopt::plan_avro_cpp(tree) {
+        Ok(plan) => plan,
+        Err(error) => {
+            wiring.failed(err, format!("avro-cpp not wired: {error}"));
+            return;
+        }
+    };
+    for note in &plan.notes {
+        wiring.info(err, note.clone());
+    }
+    for edit in &plan.edits {
+        if !apply {
+            wiring.pending(
+                err,
+                format!(
+                    "{} would gain what avro_cc_library needs; run dx generate --apply",
+                    edit.path
+                ),
+            );
+        } else if let Err(error) = dx_adopt::write_edit_or_create(workspace, edit) {
+            wiring.failed(err, format!("avro-cpp not wired: {error}"));
+            return;
+        } else {
+            wiring.info(err, format!("wrote {}", edit.path));
+        }
+    }
+}
+
+pub(super) fn wire_user_patches(
+    workspace: &Path,
+    apply: bool,
+    err: &mut dyn Write,
+    wiring: &mut Wiring<'_>,
+) {
+    let plan = match dx_adopt::plan_user_patches(workspace) {
+        Ok(plan) => plan,
+        Err(error) => {
+            wiring.failed(err, format!("rules_dx patches not wired: {error}"));
+            return;
+        }
+    };
+    for note in &plan.notes {
+        wiring.info(err, note.clone());
+    }
+    if apply {
+        if let Err(error) = dx_adopt::write_edits_or_create(workspace, &plan.edits) {
+            wiring.failed(err, format!("rules_dx patches not wired: {error}"));
+            return;
+        }
+        for edit in &plan.edits {
+            wiring.info(err, format!("wrote {}", edit.path));
+        }
+    } else {
+        for edit in &plan.edits {
+            wiring.pending(
+                err,
+                format!(
+                    "{} does not match the rules_dx patches; run dx generate --apply",
+                    edit.path
+                ),
+            );
+        }
+    }
+    for path in &plan.removals {
+        if !apply {
+            wiring.pending(
+                err,
+                format!("{path} is not a rules_dx patch file any more; run dx generate --apply"),
+            );
+            continue;
+        }
+        match fs::remove_file(workspace.join(path)) {
+            Ok(()) => wiring.info(err, format!("removed {path}")),
+            Err(error) => wiring.failed(err, format!("{path} not removed: {error}")),
+        }
+    }
+}
+
+pub(super) fn lock_for(manifest: &str) -> &'static str {
+    if manifest == manifest_of(Ecosystem::Cargo) {
+        Ecosystem::Cargo.lockfile()
+    } else if manifest == manifest_of(Ecosystem::Npm) {
+        Ecosystem::Npm.lockfile()
+    } else if let Some(lock) = resolver_hub(manifest).and_then(|hub| hub.lock.as_deref()) {
+        lock
+    } else {
+        Ecosystem::Uv.lockfile()
+    }
+}
+
+pub(super) fn resolver_hub(manifest: &str) -> Option<&'static dx_families::Hub> {
+    dx_adopt::RESOLVER_LOCKS
+        .iter()
+        .filter_map(|ecosystem| dx_families::hub(ecosystem))
+        .find(|hub| hub.manifest == manifest && hub.resolver.is_some())
+}
+
+pub(super) fn seed_resolver_lock(
+    request: &GenerateRequest,
+    env: &mut Env<'_>,
+    wiring: &mut Wiring<'_>,
+    hub: &dx_families::Hub,
+) {
+    let (Some(lock), Some(resolver)) = (hub.lock.as_deref(), hub.resolver.as_deref()) else {
+        return;
+    };
+    let Some(dir) = env.workspace.to_str() else {
+        wiring.failed(env.err, format!("{lock} not created: non-UTF-8 path"));
+        return;
+    };
+    let head = lock_tools::keep_analysis_state(request.bazel_head());
+    if lock_tools::incompatible(env.query_runner, env.workspace, &head, resolver) {
+        wiring.info(
+            env.err,
+            format!("{lock} not created: {resolver} is incompatible with this platform"),
+        );
+        return;
+    }
+    let argv = backend::resolver_run_argv(&head, resolver, dir);
+    let run_env = backend::resolver_env(env.workspace, &head);
+    let run_env_2: Vec<(&str, &str)> = run_env
+        .iter()
+        .map(|pair| (pair.0.as_str(), pair.1.as_str()))
+        .collect();
+    report_seed(
+        env.workspace,
+        env.err,
+        wiring,
+        lock,
+        &hub.ecosystem,
+        env.runner.run(&argv, env.workspace, &run_env_2),
+    );
+}
+
+pub(super) fn manifest_of(ecosystem: Ecosystem) -> &'static str {
+    ecosystem.manifest_name()
+}
+
+pub(super) fn has_root_build(workspace: &Path) -> bool {
+    workspace.join("BUILD").exists() || workspace.join("BUILD.bazel").exists()
+}
+
+pub(super) fn seed_uv_lock(request: &GenerateRequest, env: &mut Env<'_>, wiring: &mut Wiring<'_>) {
+    let closure = uv_tools::configured_uv_closure(
+        env.runner,
+        env.query_runner,
+        env.workspace,
+        &request.bazel_startup_options,
+        false,
+    );
+    let argv = match backend::uv_lock_argv(Ecosystem::Uv.lockfile(), ".", &closure, false, false) {
+        Ok(argv) => argv,
+        Err(error) => {
+            wiring.failed(
+                env.err,
+                format!(
+                    "{} not created: {}",
+                    Ecosystem::Uv.lockfile(),
+                    error.coded()
+                ),
+            );
+            return;
+        }
+    };
+    let host = common::windows_env();
+    let pairs: Vec<(&str, &str)> = host.iter().map(|pair| (pair.0, pair.1.as_str())).collect();
+    report_seed(
+        env.workspace,
+        env.err,
+        wiring,
+        Ecosystem::Uv.lockfile(),
+        "uv lock",
+        env.runner.run_hermetic(&argv, env.workspace, &pairs),
+    );
+}
+
+pub(super) fn seed_pnpm_lock(
+    request: &GenerateRequest,
+    env: &mut Env<'_>,
+    wiring: &mut Wiring<'_>,
+) {
+    let tool = dx_adopt::plan_pnpm_tool(env.tree).map(|plan| (plan.notes, plan.edit));
+    wire(
+        env.workspace,
+        true,
+        env.err,
+        wiring,
+        "the pnpm tool",
+        "the pnpm tool",
+        tool,
+    );
+    let Some(dir) = env.workspace.to_str() else {
+        wiring.failed(
+            env.err,
+            format!("{} not created: non-UTF-8 path", Ecosystem::Npm.lockfile()),
+        );
+        return;
+    };
+    let command = ["install".to_owned(), "--lockfile-only".to_owned()];
+    let argv = backend::pnpm_run_argv(
+        &lock_tools::keep_analysis_state(request.bazel_head()),
+        false,
+        dir,
+        false,
+        &command,
+    );
+    report_seed(
+        env.workspace,
+        env.err,
+        wiring,
+        Ecosystem::Npm.lockfile(),
+        "pnpm install",
+        env.runner.run(&argv, env.workspace, &[]),
+    );
+}
+
+pub(super) fn fill_cargo_lock(
+    request: &GenerateRequest,
+    env: &mut Env<'_>,
+    wiring: &mut Wiring<'_>,
+) {
+    let repo = match dx_module_bazel::rules_dx_repo(env.workspace) {
+        Ok(repo) => repo,
+        Err(error) => {
+            wiring.failed(
+                env.err,
+                format!("{} not written: {error}", Ecosystem::Cargo.lockfile()),
+            );
+            return;
+        }
+    };
+    let manifest = env.workspace.join(manifest_of(Ecosystem::Cargo));
+    let argv = backend::cargo_run_argv(
+        &lock_tools::keep_analysis_state(request.bazel_head()),
+        &repo,
+        &manifest.display().to_string(),
+        &["generate-lockfile"],
+    );
+    report_seed(
+        env.workspace,
+        env.err,
+        wiring,
+        Ecosystem::Cargo.lockfile(),
+        "cargo generate-lockfile",
+        env.runner.run(&argv, env.workspace, &[]),
+    );
+}
+
+pub(super) fn report_seed(
+    workspace: &Path,
+    err: &mut dyn Write,
+    wiring: &mut Wiring<'_>,
+    lock: &str,
+    tool: &str,
+    status: io::Result<dx_process::ChildStatus>,
+) {
+    let written = fs::metadata(workspace.join(lock)).is_ok_and(|meta| meta.len() > 0);
+    match status {
+        Ok(status_inner) if status_inner.code == Some(0i32) && written => {
+            wiring.info(err, format!("wrote {lock}"));
+        }
+        Ok(status_inner) if status_inner.code == Some(0i32) => wiring.failed(
+            err,
+            format!("{lock} is still empty after {tool}; run dx generate --apply again"),
+        ),
+        Ok(status_inner) => wiring.failed(
+            err,
+            format!(
+                "{lock} not written: {tool} exited {}; run dx generate --apply again",
+                status_inner
+                    .code
+                    .map_or_else(|| "by signal".to_owned(), |code| code.to_string())
+            ),
+        ),
+        Err(error) => wiring.failed(err, format!("{lock} not written: {tool}: {error}")),
+    }
+}
+
+pub(super) fn wire(
+    workspace: &Path,
+    apply: bool,
+    err: &mut dyn Write,
+    wiring: &mut Wiring<'_>,
+    what: &str,
+    gain: &str,
+    plan: Result<(Vec<String>, Option<dx_adopt::ModuleEdit>), dx_adopt::AdoptError>,
+) {
+    let (notes, edit) = match plan {
+        Ok(plan_inner) => plan_inner,
+        Err(error) => {
+            wiring.failed(err, format!("{what} not wired: {error}"));
+            return;
+        }
+    };
+    for note in notes {
+        wiring.info(err, note);
+    }
+    let Some(edit_2) = edit else {
+        return;
+    };
+    if !apply {
+        wiring.pending(
+            err,
+            format!("{} would gain {gain}; run dx generate --apply", edit_2.path),
+        );
+    } else if let Err(error) = dx_adopt::write_module_edit(workspace, &edit_2) {
+        wiring.failed(err, format!("{what} not wired: {error}"));
+    } else {
+        wiring.info(err, format!("wrote {}", edit_2.path));
+    }
+}

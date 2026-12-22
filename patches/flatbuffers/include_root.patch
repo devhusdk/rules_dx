@@ -1,4 +1,5 @@
 Upstream: held (google/flatbuffers)
+Why: Adds `flatc --include-root`, so with `--keep-prefix` the generated C++ includes the header of a schema under that root by its path from the root, also when the schema includes it by a relative path. Each `flatbuffers_library` writes its headers to its own directory, so a relative include does not find the header of another library.
 --- a/include/flatbuffers/idl.h
 +++ b/include/flatbuffers/idl.h
 @@ -682,6 +682,7 @@

@@ -1,6 +1,5 @@
 extern crate alloc;
 
-pub mod host;
 pub mod proto_validate;
 pub mod spelling;
 pub mod uri;
@@ -8,8 +7,11 @@ pub mod verbatim;
 
 pub use spelling::spell;
 pub use spelling::{Spelling, manifest, msys, native, posix, posix_str};
-pub use uri::{UriError, uri, uri_to_path};
+pub use uri::{UriError, path_from_bytes, uri, uri_to_path};
 pub use verbatim::{verbatim, without_verbatim, without_verbatim_in, without_verbatim_str};
+
+use dx_host::drive_prefix;
+use idna_adapter as _;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PathProblem {
@@ -40,12 +42,6 @@ impl PathProblem {
 
 #[must_use]
 #[inline]
-pub const fn drive_prefix(path: &str) -> bool {
-    matches!(path.as_bytes(), [letter, b':', ..] if letter.is_ascii_alphabetic())
-}
-
-#[must_use]
-#[inline]
 pub fn is_absolute(path: &str) -> bool {
     path.starts_with('/') || drive_prefix(path)
 }
@@ -66,6 +62,25 @@ pub fn plain_relative(rel: &str) -> bool {
         && rel
             .split('/')
             .all(|part| !part.is_empty() && part != "." && part != "..")
+}
+
+#[must_use]
+#[inline]
+pub fn join_relative(dir: &str, relative: &str) -> Option<String> {
+    if relative.starts_with('/') {
+        return None;
+    }
+    let mut parts = Vec::new();
+    for part in dir.split('/').chain(relative.split('/')) {
+        match part {
+            "" | "." => {}
+            ".." => {
+                let _parent = parts.pop()?;
+            }
+            _ => parts.push(part),
+        }
+    }
+    Some(parts.join("/"))
 }
 
 #[inline]
@@ -102,6 +117,27 @@ pub fn reject_reason(path: &str) -> Option<&'static str> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_relative_path_joins_its_folder_and_never_leaves_the_root() {
+        for (dir, relative, joined) in [
+            ("a", "b.rs", Some("a/b.rs")),
+            ("", "b.rs", Some("b.rs")),
+            ("a/b", "./../c//d.rs", Some("a/c/d.rs")),
+            ("a", "../b/..", Some("")),
+            ("a", "", Some("a")),
+            ("a", "..b/...", Some("a/..b/...")),
+            ("a", "../../a/b.rs", None),
+            ("", "..", None),
+            ("a", "/b.rs", None),
+        ] {
+            assert_eq!(
+                join_relative(dir, relative).as_deref(),
+                joined,
+                "{dir:?} {relative:?}"
+            );
+        }
+    }
 
     #[test]
     fn valid_workspace_paths_pass() {
@@ -181,16 +217,6 @@ mod tests {
             Some(PathProblem::ControlCharacter),
             "an empty component is the least structural rung"
         );
-    }
-
-    #[test]
-    fn drive_prefix_is_the_two_byte_rule() {
-        for path in ["C:", "C:/a", "C:relative", "c:/lowercase", "Z:/a"] {
-            assert!(drive_prefix(path), "drive prefix missed: {path:?}");
-        }
-        for path in ["", "C", ":", "/C:/a", "1:/a", "src/a:b", "CC:/a"] {
-            assert!(!drive_prefix(path), "drive prefix accepted: {path:?}");
-        }
     }
 
     #[test]

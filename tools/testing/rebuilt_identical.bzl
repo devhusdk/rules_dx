@@ -1,26 +1,29 @@
-"""A test that builds a target in two configurations and compares the bytes of the outputs."""
+"""A test that builds a target in its own configuration and in one with another time zone, and compares the bytes of the outputs."""
 
 load("//core:no_coverage.bzl", "no_coverage_transition")
 load("//core:platform_key.bzl", "exe_name", "target_is_windows", "windows_os_attr")
 load("//core:rlocation.bzl", "rlocation_path", "runfiles_path")
 
-visibility(["//core/...", "//d/...", "//elixir/...", "//erlang/...", "//fortran/...", "//fsharp/...", "//julia/...", "//ocaml/...", "//ruby/...", "//rust/...", "//tools/..."])
+visibility(["//core/...", "//d/...", "//elixir/...", "//erlang/...", "//fortran/...", "//fsharp/...", "//julia/...", "//ocaml/...", "//ruby/...", "//rust/...", "//tools/...", "//zig/..."])
 
 _ACTION_ENV = "//command_line_option:action_env"
 
 _HOST_ACTION_ENV = "//command_line_option:host_action_env"
 
-_VARIANTS = {"first": ["TZ=UTC"], "second": ["TZ=America/New_York"]}
+_VARIANTS = {"first": [], "second": ["TZ=America/New_York"]}
 
 def _split_impl(settings, attr):
     return {
-        variant: {_ACTION_ENV: env, _HOST_ACTION_ENV: settings[_HOST_ACTION_ENV] + (env if attr.in_exec else [])}
+        variant: {
+            _ACTION_ENV: settings[_ACTION_ENV] + env,
+            _HOST_ACTION_ENV: settings[_HOST_ACTION_ENV] + (env if attr.in_exec else []),
+        }
         for variant, env in _VARIANTS.items()
     }
 
 _split = transition(
     implementation = _split_impl,
-    inputs = [_HOST_ACTION_ENV],
+    inputs = [_ACTION_ENV, _HOST_ACTION_ENV],
     outputs = [_ACTION_ENV, _HOST_ACTION_ENV],
 )
 
@@ -50,7 +53,7 @@ def _impl(ctx):
 
 rebuilt_identical_test = rule(
     implementation = _impl,
-    doc = "Builds target twice, each time in its own sandbox and output tree, and fails when the outputs differ.",
+    doc = "Builds target a second time, in its own sandbox and output tree, and fails when the outputs differ from the normal build.",
     test = True,
     attrs = {
         "in_exec": attr.bool(doc = "Vary the exec configuration too, for a target that builds its outputs in one, like a prebuilt recipe."),

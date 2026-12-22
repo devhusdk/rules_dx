@@ -1,6 +1,6 @@
 """Reads the recorded reasons that languages and tools do not run on a platform."""
 
-load("//core/modules:langs.bzl", "LANGS")
+load("@dx_langs//:langs.bzl", "LANGS")
 load("//core/modules:platforms.bzl", "PLATFORMS")
 load("//core/quality:support.bzl", "SUPPORT_RECORDS")
 load("//core/quality:unavailable_tool.bzl", "DxRecordedReasonsInfo")

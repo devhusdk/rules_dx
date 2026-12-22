@@ -1,5 +1,3 @@
-use core::error::Error;
-use core::fmt;
 use std::io::{self, Write as _};
 use std::path::{Path, PathBuf};
 
@@ -61,63 +59,31 @@ pub(crate) enum Outcome {
         changes: Vec<String>,
     },
     FirstRelease,
+    Incomplete {
+        previous: String,
+        changes: Vec<String>,
+        unchecked: Vec<String>,
+    },
     Skipped(String),
 }
 
-#[derive(Debug)]
+#[derive(Debug, thiserror::Error)]
 pub(crate) enum ApiCheckError {
+    #[error("{rule}: api compat: {reason} ({previous} -> {next})")]
     Breaking {
         rule: String,
         reason: String,
         previous: String,
         next: String,
     },
-    Client {
-        source: dx_http::Error,
-    },
-    Export {
-        source: PathIoError,
-    },
-    Git {
-        source: RunError,
-    },
-    Query {
-        url: String,
-        source: dx_http::Error,
-    },
-}
-
-impl fmt::Display for ApiCheckError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match *self {
-            Self::Breaking {
-                ref rule,
-                ref reason,
-                ref previous,
-                ref next,
-            } => write!(f, "{rule}: api compat: {reason} ({previous} -> {next})"),
-            Self::Client { ref source } => write!(f, "{source}"),
-            Self::Query {
-                ref url,
-                ref source,
-            } => {
-                write!(f, "cannot query {url}: {source}")
-            }
-            Self::Git { ref source } => write!(f, "{source}"),
-            Self::Export { ref source } => write!(f, "{source}"),
-        }
-    }
-}
-
-impl Error for ApiCheckError {
-    fn source(&self) -> Option<&(dyn Error + 'static)> {
-        match *self {
-            Self::Breaking { .. } => None,
-            Self::Client { ref source } | Self::Query { ref source, .. } => Some(source),
-            Self::Git { ref source } => Some(source),
-            Self::Export { ref source } => Some(source),
-        }
-    }
+    #[error("{source}")]
+    Client { source: dx_http::Error },
+    #[error("{source}")]
+    Export { source: PathIoError },
+    #[error("{source}")]
+    Git { source: RunError },
+    #[error("cannot query {url}: {source}")]
+    Query { url: String, source: dx_http::Error },
 }
 
 fn required_bump(previous: &str, next: &str) -> Option<Bump> {
@@ -140,6 +106,13 @@ fn breaking_refusal(mode: ApiCheckMode, bump: Option<Bump>, breaking: usize) -> 
     Some(format!(
         "{breaking} breaking API change(s) need a major version bump"
     ))
+}
+
+fn unchecked_refusal(mode: ApiCheckMode, bump: Option<Bump>, unchecked: usize) -> Option<String> {
+    if mode != ApiCheckMode::Fail || unchecked == 0 || bump == Some(Bump::Major) {
+        return None;
+    }
+    Some(format!("{unchecked} module(s) could not be checked"))
 }
 
 pub(crate) fn highest_below<'input, Versions>(versions: Versions, next: &str) -> Option<String>
@@ -198,7 +171,7 @@ pub(crate) fn conclude(
     if mode == ApiCheckMode::Off {
         return Ok(());
     }
-    let (previous, changes) = match outcome {
+    let (previous, changes, unchecked) = match outcome {
         Outcome::FirstRelease => {
             drop(writeln!(
                 io::stdout(),
@@ -210,7 +183,12 @@ pub(crate) fn conclude(
             drop(writeln!(io::stdout(), "api compat: skipped: {why}"));
             return Ok(());
         }
-        Outcome::Compared { previous, changes } => (previous, changes),
+        Outcome::Compared { previous, changes } => (previous, changes, Vec::new()),
+        Outcome::Incomplete {
+            previous,
+            changes,
+            unchecked,
+        } => (previous, changes, unchecked),
     };
     let count = changes.len();
     drop(writeln!(
@@ -227,11 +205,16 @@ pub(crate) fn conclude(
             count.saturating_sub(REPORT_LINES)
         ));
     }
+    for line in &unchecked {
+        drop(writeln!(io::stdout(), "api compat: {line}"));
+    }
     let bump = required_bump(
         previous.trim_start_matches('v'),
         next.trim_start_matches('v'),
     );
-    breaking_refusal(mode, bump, count).map_or(Ok(()), |reason| {
+    let refusal = breaking_refusal(mode, bump, count)
+        .or_else(|| unchecked_refusal(mode, bump, unchecked.len()));
+    refusal.map_or(Ok(()), |reason| {
         Err(ApiCheckError::Breaking {
             rule: rule.to_owned(),
             reason,
@@ -539,6 +522,31 @@ mod tests {
             ),
             Ok(())
         ));
+    }
+
+    #[test]
+    fn conclude_refuses_an_unchecked_module_without_calling_it_breaking() {
+        let incomplete = |changes: &[&str]| Outcome::Incomplete {
+            previous: "1.2.0".to_owned(),
+            changes: changes.iter().map(|change| (*change).to_owned()).collect(),
+            unchecked: vec!["could not check pkg.sub: new syntax".to_owned()],
+        };
+        let run = |mode, next, changes| {
+            conclude("x_deploy", mode, next, incomplete(changes)).map_err(|error| error.to_string())
+        };
+        assert_eq!(
+            run(ApiCheckMode::Fail, "1.3.0", &[]),
+            Err(
+                "x_deploy: api compat: 1 module(s) could not be checked (1.2.0 -> 1.3.0)"
+                    .to_owned()
+            )
+        );
+        assert_eq!(
+            run(ApiCheckMode::Fail, "1.3.0", &["gone"]),
+            Err("x_deploy: api compat: 1 breaking API change(s) need a major version bump (1.2.0 -> 1.3.0)".to_owned())
+        );
+        assert_eq!(run(ApiCheckMode::Fail, "2.0.0", &[]), Ok(()));
+        assert_eq!(run(ApiCheckMode::Warn, "1.3.0", &[]), Ok(()));
     }
 
     #[test]

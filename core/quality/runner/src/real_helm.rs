@@ -7,6 +7,7 @@ use quality_result::proto::Diagnostic;
 const CONFIG_REL: &str = "charts/schemas.kubeconform.json";
 const CONFIG: &str = r#"{"kubernetes_version":"1.31.0","skip_kinds":[],"core_dir":"schemas.kubeconform/core","crd_dir":"schemas.kubeconform/crd"}"#;
 const CONTEXT: &str = r#"{"schema_version":1,"chart_root":"charts/app","values":["charts/app/values.yaml"],"release":"rel","namespace":"ns"}"#;
+const BAD_VALUES: &str = "cannot unmarshal yaml document: error converting YAML to JSON: yaml: mapping values are not allowed in this context";
 const DEPLOY: &str = "apiVersion: apps/v1\nkind: Deployment\nmetadata:\n  name: web\nspec:\n  replicas: {{ .Values.replicas }}\n";
 
 thread_local! {
@@ -50,6 +51,14 @@ fn helm_fake(
         stderr: Vec::new(),
     };
     match words[1].as_str() {
+        "lint" | "template" if mode == 6 => {
+            let values = words.last().expect("values path");
+            Ok(ChildOutput {
+                code: Some(1),
+                stdout: Vec::new(),
+                stderr: format!("Error: failed to parse {values}: {BAD_VALUES}\n").into_bytes(),
+            })
+        }
         "lint" => Ok(ChildOutput {
             code: Some(if mode == 4 { 2 } else { 0 }),
             stdout: Vec::new(),
@@ -123,8 +132,8 @@ fn helm_tool(context: Option<&str>, companion: bool) -> RealTool {
     }
 }
 
-fn chart() -> BTreeMap<String, String> {
-    let mut files = single("charts/app/Chart.yaml", "name: renamed\nversion: 0.1.0\n");
+fn chart(chart_yaml: &str) -> BTreeMap<String, String> {
+    let mut files = single("charts/app/Chart.yaml", chart_yaml);
     let _deploy_old = files.insert(
         "charts/app/templates/deploy.yaml".to_owned(),
         DEPLOY.to_owned(),
@@ -137,10 +146,14 @@ fn chart() -> BTreeMap<String, String> {
 }
 
 fn run(mode: u8, tool: RealTool) -> Result<Vec<Diagnostic>, RunnerError> {
+    run_chart(mode, tool, "name: renamed\nversion: 0.1.0\n")
+}
+
+fn run_chart(mode: u8, tool: RealTool, chart_yaml: &str) -> Result<Vec<Diagnostic>, RunnerError> {
     MODE.with(|item| item.set(mode));
     LOG.with(|log| log.borrow_mut().clear());
     ENVS.with(|envs| envs.borrow_mut().clear());
-    backend_for("helm", tool, helm_fake).diagnose("helm", "lint", &chart())
+    backend_for("helm", tool, helm_fake).diagnose("helm", "lint", &chart(chart_yaml))
 }
 
 fn log() -> Vec<Vec<String>> {
@@ -218,7 +231,7 @@ fn helm_maps_invalid_rendered_documents_to_their_template() {
     assert_eq!(findings.len(), 1);
     assert_eq!(findings[0].path, "charts/app/templates/deploy.yaml");
     assert_eq!(findings[0].tool_id, "helm");
-    assert_eq!(findings[0].start_byte, Some(0));
+    assert_eq!(findings[0].start_byte, None);
 }
 
 #[test]
@@ -239,6 +252,35 @@ fn helm_template_failure_skips_kubeconform() {
     assert_eq!(findings.len(), 1);
     assert_eq!(findings[0].path, "charts/app/templates/deploy.yaml");
     assert_eq!(log().len(), 2);
+}
+
+#[test]
+fn helm_only_lints_a_library_chart() {
+    for (kind, verbs) in [
+        ("library", vec!["lint"]),
+        ("\"library\" # shared", vec!["lint"]),
+        ("application", vec!["lint", "template", "-output"]),
+    ] {
+        let findings = run_chart(
+            0,
+            helm_tool(Some(CONTEXT), true),
+            &format!("name: renamed\nversion: 0.1.0\ntype: {kind}\n"),
+        )
+        .expect("diagnosed");
+        assert_eq!(findings, Vec::<Diagnostic>::new());
+        let ran: Vec<String> = log().into_iter().map(|call| call[1].clone()).collect();
+        assert_eq!(ran, verbs, "{kind}");
+    }
+}
+
+#[test]
+fn helm_reports_a_broken_values_file_once_on_that_file() {
+    let findings = run(6, helm_tool(Some(CONTEXT), true)).expect("diagnosed");
+    let shown: Vec<(&str, &str)> = findings
+        .iter()
+        .map(|item| (item.path.as_str(), item.message.as_str()))
+        .collect();
+    assert_eq!(shown, [("charts/app/values.yaml", BAD_VALUES)]);
 }
 
 #[test]

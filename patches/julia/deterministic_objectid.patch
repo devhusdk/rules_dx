@@ -1,4 +1,5 @@
 Upstream: none (rules_dx only: JuliaLang/julia has no proposal for counter ids while writing an image)
+Why: Gives a mutable object outside any image an `objectid` from a counter while Julia writes an image and drops that id when the collector frees the object.
 --- a/src/builtins.c
 +++ b/src/builtins.c
 @@ -320,6 +320,49 @@

@@ -19,7 +19,6 @@ exports_files(
 
 quality_family(
     name = "fsharp_family",
-    disabled = ["audit"],
     family_id = "fsharp",
     format = ["fantomas"],
     lint = ["fsharplint"],
@@ -57,6 +56,9 @@ fsharp_library(
 fsharp_library(
     name = "lint_dirty",
     testonly = True,
-    srcs = ["LintDirty.fs"],
+    srcs = [
+        "Blocking.fs",
+        "LintDirty.fs",
+    ],
     deps = ["@nuget//fsharp.core"],
 )

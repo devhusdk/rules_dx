@@ -1,11 +1,14 @@
 """Ruby toolchain pin, host, line-ending and contract tests."""
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
+load("@bazel_skylib//rules:write_file.bzl", "write_file")
+load("@rules_ruby//ruby:defs.bzl", "rb_bundle_install")
 load("@rules_ruby//ruby/private:download.bzl", "install_via_rubyinstaller", "is_reproducible")
 load("@rules_ruby//ruby/private:providers.bzl", "BundlerInfo")
 load("//core:pins_data.bzl", "DATA", "PINS")
 load("//core:platform_key.bzl", "on_windows")
 load("//core/testing:defs.bzl", "expect_equal", "expect_true", "load_tests", "starlark_test", "target_test")
+load("//tools/testing:analysis_actions.bzl", "single_action")
 
 visibility("private")
 
@@ -60,7 +63,7 @@ def ruby_toolchain_contract_tests(name, size):
 def _ri_docs_impl(ctx):
     env = analysistest.begin(ctx)
     ri = analysistest.target_under_test(env)[DefaultInfo].default_runfiles.files.to_list()
-    asserts.true(env, [f for f in ri if "/dist/share/ri/" in f.short_path] != [], "ri runs without its documentation")
+    asserts.true(env, any([f.short_path.endswith("/dist/share/ri") for f in ri]), "ri runs without its documentation")
     shared = [f.short_path for f in ctx.files.toolchain_files if "/dist/share/" in f.short_path]
     asserts.equals(env, [], shared[:1])
     return analysistest.end(env)
@@ -86,6 +89,41 @@ def ruby_gems_frozen_tests(name, size):
     _frozen_test(
         name = name,
         target_under_test = "@gems//:gems",
+        size = size,
+    )
+
+def _generated_path_env_impl(ctx):
+    env = analysistest.begin(ctx)
+    action = single_action(env, "BundleInstall")
+    if action:
+        asserts.equals(env, [], [arg for arg in action.argv if "bazel-out/cfg/" in arg], "BundleInstall is path mapped although its env names a generated file by its configuration path")
+    return analysistest.end(env)
+
+_generated_path_env_test = analysistest.make(
+    _generated_path_env_impl,
+    config_settings = {"//command_line_option:experimental_output_paths": "strip"},
+)
+
+def ruby_generated_path_env_tests(name, size):
+    """Asserts a bundle install whose env names a generated file keeps the real output paths."""
+    write_file(
+        name = name + "_file",
+        out = name + ".txt",
+        tags = ["manual"],
+    )
+    rb_bundle_install(
+        name = name + "_install",
+        testonly = True,
+        data = [name + "_file"],
+        env = {"GENERATED": "$(execpath %s_file)" % name},
+        gemfile = "//ruby/private/deps:Gemfile",
+        gemfile_lock = "//ruby/private/deps:Gemfile.lock",
+        gems = [],
+        tags = ["manual"],
+    )
+    _generated_path_env_test(
+        name = name,
+        target_under_test = name + "_install",
         size = size,
     )
 

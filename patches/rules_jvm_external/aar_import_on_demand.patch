@@ -1,0 +1,36 @@
+Upstream: held (bazel-contrib/rules_jvm_external)
+Why: A Maven repository loads `aar_import` from `@rules_android` only when it has an AAR, so a build that uses only jars does not fetch `rules_android`
+
+diff --git a/private/rules/coursier.bzl b/private/rules/coursier.bzl
+--- a/private/rules/coursier.bzl
++++ b/private/rules/coursier.bzl
+@@ -291,7 +291,10 @@ def _relativize_and_symlink_file_in_maven_local(repository_ctx, absolute_path):
+         repository_ctx.symlink(absolute_path, repository_ctx.path(artifact_relative_path))
+     return artifact_relative_path
+ 
+-def _get_aar_import_statement_or_empty_str(repository_ctx):
++def _get_aar_import_statement_or_empty_str(repository_ctx, generated_imports):
++    if "aar_import(" not in generated_imports:
++        return ""
++
+     # Use the Starlark version of aar_import if requested, or if this version of Bazel
+     # does not have native aar_import.
+     if repository_ctx.attr.use_starlark_android_rules or not hasattr(native, "aar_import"):
+@@ -837,7 +840,7 @@ def _pinned_coursier_fetch_impl(repository_ctx):
+             visibilities = ",".join(["\"%s\"" % s for s in (["//visibility:public"] if not repository_ctx.attr.strict_visibility else repository_ctx.attr.strict_visibility_value)]),
+             repository_name = repository_ctx.name,
+             imports = generated_imports,
+-            aar_import_statement = _get_aar_import_statement_or_empty_str(repository_ctx),
++            aar_import_statement = _get_aar_import_statement_or_empty_str(repository_ctx, generated_imports),
+             unpinned_pin_target = unpinned_pin_target,
+         ) + pin_target,
+         executable = False,
+@@ -1574,7 +1577,7 @@ def _coursier_fetch_impl(repository_ctx):
+             visibilities = ",".join(["\"%s\"" % s for s in (["//visibility:public"] if not repository_ctx.attr.strict_visibility else repository_ctx.attr.strict_visibility_value)]),
+             repository_name = repository_name,
+             imports = generated_imports,
+-            aar_import_statement = _get_aar_import_statement_or_empty_str(repository_ctx),
++            aar_import_statement = _get_aar_import_statement_or_empty_str(repository_ctx, generated_imports),
+         ),
+         executable = False,
+     )

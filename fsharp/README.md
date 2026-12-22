@@ -57,7 +57,8 @@ List your packages in a `paket.dependencies` file. Then:
    locked package.
 2. Run `dx generate --apply`. It writes `nuget.lock.json` and `paket.lock`
    beside `paket.dependencies`.
-3. Depend on a package as `@nuget//<lowercase package id>`.
+3. Depend on a package as `@nuget//<lowercase package id>`. `dx generate`
+   adds the package whose id starts the namespace of an `open`.
 
 ## Quality
 
@@ -80,8 +81,14 @@ bazel run @rules_dx//dx/launch:dx -- typecheck //app/...
 ```
 
 `fsc` compiles each target a second time with the pinned F# compiler and
-reports its `FS` diagnostics. See the
-[quality config table](https://github.com/devhusdk/rules_dx/blob/main/docs/cli/commands/quality.md).
+reports its `FS` diagnostics. It checks every framework in a
+`target_frameworks` list. When `target_frameworks` is a `select()`, only the
+framework it resolves to is checked. It also turns on five warnings the
+compiler leaves off: FS1182 (unused value), FS3390 (malformed XML doc comment),
+FS3559 (type inferred as `obj`), FS3560 (copy-and-update that sets every field)
+and FS3582 (function that shadows a union case). List a code in `nowarn` to
+turn it off for one target. See the
+[quality config table](https://devhusdk.github.io/rules_dx/docs/quality-configs.html#native-files).
 
 ## Coverage
 

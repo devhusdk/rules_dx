@@ -38,20 +38,26 @@ None. A scope is a usage error.
 | --- | --- |
 | `toolchain` | Rust and `rules_rs` versions of a rules_rs `toolchains.toolchain` tag in `MODULE.bazel`. `ok` with `not applicable` when there is none. `warn` when the version is missing, unparsed, overridden or different from the tested versions. |
 | `toolchain.<lang>` | One record per language found in `MODULE.bazel`, for `python`, `go`, `node`, `jdk`, `dotnet` and `swift`, with the version from its extension tag (`python.toolchain`, `go_sdk.download`, `node.toolchain`, `dotnet.toolchain`, `swift.toolchain`). `warn` with `unknown` when no literal version is declared, as for `jdk`. |
-| `bazel` | `.bazelversion` and `bazel` or `bazelisk` on `PATH`. |
+| `bazel` | `.bazelversion` and `bazel` or `bazelisk` on `PATH`. `warn` names the version this `dx` needs when `.bazelversion` has an older `devhusdk/` version or a Bazel without the rules_dx patches. |
 | `module` | `rules_dx` version in `MODULE.bazel` (or an `include()`d file) against the `dx` version. A `single_version_override` version wins over `bazel_dep`. `error` when it is missing or another version: run `dx init` or `dx upgrade`. `warn` when another override sets it. |
-| `init_plan` | Read-only `dx init` plan. `warn` names hard conflicts. |
+| `init_plan` | Whether `dx init` can compare `MODULE.bazel` and `.bazelrc` for its [plan](init.md#init-plan). `warn` names what it could not read. |
 | `host` | Host is linux_x86_64, linux_arm64, macos_arm64, macos_x86_64, windows_x86_64 or windows_arm64. Says why when no language supports it. |
 | `exec_tools` | `warn` when `--host_compilation_mode=fastbuild` is not set for `build` or `dx_build_dev`. |
 | `tools` | Tools selected by `dx sync`. `warn` when none; `error` when a link or `values.json` is missing or corrupt. |
 | `shim` | `warn` when `DX_SHIM` is unset: dx ran directly, not through the [global shim](README.md#global-shim). |
 | `init` | Files `dx init` writes that are missing or out of date. |
-| `ide` | After `.dx/local/ide/state.json` exists: `ok`, or `error` with the failing plug-ins. Fix with `dx sync`. |
+| `ide` | After `.cache/dx/ide/state.json` exists: `ok`, or `error` with the failing plug-ins. Fix with `dx sync`. |
 | `lease` | Inside a `dx worktree` slot: holder and branch. |
 | `remote_cache` | The `dx.toml` `[cache]` URL, where the key came from (never the key), whether the host answers, and the remote cache hits of the last build. `warn` when the key is missing, the cache is off, or the host does not answer. |
+| `git` | `warn` when there is no `git` on `PATH`. Not on Windows, where dx brings its own Git. |
+| `proxy` | The proxy dx downloads through and the variable that names it, never its password. `error` when the value is not a proxy URL. `warn` when only `ALL_PROXY` or `HTTP_PROXY` is set, because Bazel reads `HTTPS_PROXY`. See [Corporate proxy and custom CA](../../proxy-and-ca.md). |
+| `ca` | The certificates dx trusts: those of the operating system, or the file in `SSL_CERT_FILE`. `error` when dx cannot read that file or it holds no certificate. |
+| `disk` | The least free space among the workspace, your home directory, a temporary directory you set and the Bazel directories in `--bazel-startup-option`. `warn` below 20 GiB, or below the bytes in `DX_DISK_WARN_BELOW_BYTES`. |
 | `unsupported.<lang>` | One `ok` record per language that does not run on this host, with the reason. The hint lists the platforms it runs on. A reason of `unknown` means nobody has found out why yet. |
+| `unsupported.<rule>` | The same for each rule or compiler that runs on fewer platforms than its language, such as `unsupported.cc_msvc`, and for each target that some builds skip on every platform, such as `unsupported.cuda_without_gpu`. |
+| `unsupported.tool_<tool>` | The same for each pinned tool with no release for this host. |
 | `unsupported.<family>.<tool>` | The same for each tool this host lacks, from the detected, enabled families. |
-| `dx.toml` | `warn` when `dx.toml` does not parse or its tool configs cannot be bound. |
+| `dx.toml` | `warn` when `dx.toml` does not parse or its tool selection is not valid. |
 | `workspace` | `warn` when dx cannot list the workspace root. |
 
 `ok` passes. `warn` does not fail. `error` fails, and its hint is the fix.
@@ -70,7 +76,7 @@ After the checks, text prints the bound root tool configs:
 config ruff: ruff.toml
 ```
 
-One `config <tool>: <root file>` line follows for each tool of a detected family whose root config file exists; `//.dx:<tool>` binds that file. One `tools <family> <capability>: <tool>, ...` line follows for each detected, enabled family and capability that has tools, after `skip_tools` and the `+`/`-` edits in `dx.toml`.
+One `config <tool>: <root file>` line follows for each tool of a detected family whose root config file exists; dx binds that file for the tool. One `tools <family> <capability>: <tool>, ...` line follows for each detected, enabled family and capability that has tools, after `skip_tools` and the `+`/`-` edits in `dx.toml`.
 
 With `--capabilities`, text adds one `capability <name>` line per command.
 

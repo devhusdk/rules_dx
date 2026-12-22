@@ -12,4 +12,5 @@ test("renders the app on the server", async () => {
 	expect(html).toMatch(/<img src="\/assets\/logo-[\w-]+\.png" alt="logo"/);
 	expect(html).toMatch(/Count: 2/);
 	expect(html).toContain("Last change: 0");
+	expect(html).toMatch(/<p class="badge [\w-]+">No changes yet<\/p>/);
 });

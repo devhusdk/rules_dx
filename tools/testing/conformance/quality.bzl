@@ -1,22 +1,20 @@
 """Generated from every <lang>/lang.json by //core/modules:lang_projections; refresh with `bazel run //core/modules:update_lang_projections`."""
 
 load("//ansible/private/quality:ansible.bzl", "real_ansible_format_aspect", "real_ansible_lint_aspect")
+load("//avro/private/quality:avro.bzl", "real_avro_lint_aspect")
 load("//bicep/private/quality:bicep.bzl", "real_bicep_format_aspect", "real_bicep_lint_aspect")
+load("//capnproto/private/quality:capnproto.bzl", "real_capnp_lint_aspect")
 load("//cc/private/quality:cc.bzl", "real_cc_format_aspect", "real_cc_lint_aspect")
 load("//cloudformation/private/quality:cloudformation.bzl", "real_cloudformation_lint_aspect")
 load("//cmake/private/quality:cmake.bzl", "real_cmake_format_aspect", "real_cmake_lint_aspect")
-load("//core/quality:families/avro.bzl", "real_avro_lint_aspect")
-load("//core/quality:families/capnproto.bzl", "real_capnp_lint_aspect")
-load("//core/quality:families/flatbuffers.bzl", "real_flatbuffers_lint_aspect")
-load("//core/quality:families/php.bzl", "real_php_lint_aspect")
 load("//core/quality:families/protobuf.bzl", "real_protobuf_format_aspect", "real_protobuf_lint_aspect")
-load("//core/quality:families/thrift.bzl", "real_thrift_lint_aspect")
-load("//core/quality/testdata:config_subject.bzl", "config_subject_rule")
-load("//d/private/quality:d.bzl", "real_d_format_aspect", "real_d_lint_aspect")
+load("//core/testing:config_subject.bzl", "config_subject_rule")
+load("//d/private/quality:d.bzl", "real_d_lint_aspect")
 load("//dart/private/quality:dart.bzl", "real_dart_format_aspect", "real_dart_lint_aspect")
 load("//dockerfile/private/quality:dockerfile.bzl", "real_dockerfile_lint_aspect")
 load("//dotnet/private/quality:dotnet.bzl", "real_dotnet_format_aspect", "real_dotnet_lint_aspect")
 load("//erlang/private/quality:beam.bzl", "real_elixir_format_aspect", "real_elixir_lint_aspect", "real_erlang_format_aspect", "real_erlang_lint_aspect")
+load("//flatbuffers/private/quality:flatbuffers.bzl", "real_flatbuffers_lint_aspect")
 load("//fortran/private/quality:fortran.bzl", "real_fortran_lint_aspect")
 load("//go/private/quality:go.bzl", "real_go_format_aspect", "real_go_lint_aspect")
 load("//haskell/private/quality:haskell.bzl", "real_haskell_format_aspect", "real_haskell_lint_aspect")
@@ -29,6 +27,7 @@ load("//lua/private/quality:lua.bzl", "real_lua_format_aspect", "real_lua_lint_a
 load("//make/private/quality:make.bzl", "real_make_format_aspect", "real_make_lint_aspect")
 load("//ocaml/private/quality:ocaml.bzl", "real_ocaml_format_aspect", "real_ocaml_lint_aspect")
 load("//perl/private/quality:perl.bzl", "real_perl_format_aspect", "real_perl_lint_aspect")
+load("//php/private/quality:php.bzl", "real_php_lint_aspect")
 load("//powershell/private/quality:powershell.bzl", "real_powershell_format_aspect", "real_powershell_lint_aspect")
 load("//python/private/quality:python.bzl", "real_python_format_aspect", "real_python_lint_aspect")
 load("//rego/private/quality:rego.bzl", "real_rego_format_aspect", "real_rego_lint_aspect")
@@ -38,6 +37,7 @@ load("//scala/private/quality:scala.bzl", "real_scala_format_aspect", "real_scal
 load("//sql/private/quality:sql.bzl", "real_sql_format_aspect", "real_sql_lint_aspect")
 load("//swift/private/quality:swift.bzl", "real_swift_format_aspect", "real_swift_lint_aspect")
 load("//terraform/private/quality:terraform.bzl", "real_terraform_format_aspect", "real_terraform_lint_aspect")
+load("//thrift/private/quality:thrift.bzl", "real_thrift_lint_aspect")
 load("//zig/private/quality:zig.bzl", "real_zig_format_aspect", "real_zig_lint_aspect")
 
 visibility(["//..."])
@@ -67,8 +67,6 @@ cloudformation_lint_subject = config_subject_rule([real_cloudformation_lint_aspe
 cmake_format_subject = config_subject_rule([real_cmake_format_aspect])
 
 cmake_lint_subject = config_subject_rule([real_cmake_lint_aspect])
-
-d_format_subject = config_subject_rule([real_d_format_aspect])
 
 d_lint_subject = config_subject_rule([real_d_lint_aspect])
 
@@ -211,7 +209,6 @@ QUALITY_SUBJECTS = {
         "lint": cmake_lint_subject,
     },
     "d": {
-        "format": d_format_subject,
         "lint": d_lint_subject,
     },
     "dart": {

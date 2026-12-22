@@ -36,6 +36,13 @@ and `dx update` read `cabal.project.freeze`.
 sublibrary of another package is recorded as `lib:<sub>`. Depend on it as
 `<pkg>:<sub>`; the hub builds it as `<pkg>-lib-<sub>`.
 
+The lock covers every platform that rules_dx has a GHC for, and it is the same
+on every host. A package that only some platforms need lists them in
+`cabal_platforms`. Dependencies and tools that differ between platforms are in
+`cabal_platform_deps` and `cabal_platform_tools`. All platforms use one version
+of a package. If the packages cannot be resolved for a platform, `dx generate`
+prints the reason and the hub has no targets for that platform.
+
 rules_dx does not resolve `stack.yaml.lock`. `dx update` on a set whose only
 lock is `stack.yaml.lock` tells you to resolve it first.
 
@@ -140,6 +147,10 @@ ship next to GHC, with their license texts in `dx_closure/licenses`:
 when it runs. Ship `libgmp.so.10` with any binary you distribute.
 `@rules_dx//haskell:licenses` has the license texts.
 
+On Linux, a program that loads the shared library of a `haskell_library`
+itself needs `@rules_dx//haskell:ghc_files` in its `data`. The library finds
+GMP and the GHC libraries there.
+
 The host needs glibc 2.28 or newer.
 
 ### Locale
@@ -164,5 +175,4 @@ string flag.
 The [support matrix](https://devhusdk.github.io/rules_dx/docs/support-matrix.html) lists the platforms. GHC
 9.12.5 has no Windows arm64 build.
 
-On other platforms, Haskell targets fail toolchain resolution: Bazel finds
-no Haskell toolchain for that platform.
+On other platforms, Haskell targets are skipped.

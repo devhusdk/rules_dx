@@ -1,4 +1,4 @@
-"""Analysis tests that Linux Cabal builds hand the C toolchain's target flags to GHC and hsc2hs."""
+"""Analysis tests that Linux Cabal builds hand the C toolchain's flags to GHC, hsc2hs and Cabal's own C checks."""
 
 load("@bazel_skylib//lib:unittest.bzl", "asserts")
 load("//config:cross_tests.bzl", "cross_tests_compatible_with")
@@ -32,6 +32,9 @@ def _binary_impl(env, actions):
 def _library_impl(env, actions):
     args = _extra_args(env, actions)
     asserts.true(env, "--ghc-option=-optc" + _TRIPLE in args, "want the compile flags in %s" % args)
+    resource_dirs = ["--gcc-option=" + arg.removeprefix("--ghc-option=-optc") for arg in args if arg.startswith("--ghc-option=-optc-resource-dir=")]
+    asserts.equals(env, 1, len(resource_dirs))
+    asserts.equals(env, resource_dirs, [arg for arg in args if arg.startswith("--gcc-option=")])
     asserts.false(env, "--ghc-option=-optl" + _TRIPLE in args, "want no executable link flags for the shared library in %s" % args)
 
 _CONFIG = {

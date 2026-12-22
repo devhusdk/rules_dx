@@ -160,7 +160,6 @@ pub fn inventory_licenses(
 ) -> Vec<LicensedPackage> {
     packages
         .iter()
-        .filter(|package| package.set == set)
         .map(|package| {
             let mut license = "UNKNOWN".to_owned();
             for entry in inventory {
@@ -175,7 +174,7 @@ pub fn inventory_licenses(
             LicensedPackage {
                 license,
                 name: package.name.clone(),
-                set: package.set.clone(),
+                set: set.to_owned(),
                 version: package.version.clone(),
             }
         })

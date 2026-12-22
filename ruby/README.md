@@ -26,6 +26,7 @@ List your gems in `Gemfile`. Then:
    rubygems.org API and writes `ruby.lock.json` and `Gemfile.lock` beside
    `Gemfile`.
 3. Depend on the whole bundle as `@gems`, or on one gem as `@gems//<name>`.
+   `dx generate` adds the gem that a `require` names.
 
 The hub downloads each gem by the sha256 in `ruby.lock.json` and installs the
 bundle as one tree with the pinned Bundler. Binaries and tests run the bundle
@@ -58,6 +59,15 @@ ruby_test(
     ],
 )
 ```
+
+### Warnings
+
+`ruby_test` turns on Ruby's `deprecated`, `experimental` and `performance`
+warnings. A warning that names a `.rb` file of your repository raises, so the
+test fails at that line. Warnings from gems and from Ruby itself are only
+printed. Child Rubies follow the same rule.
+
+A test that sets `RUBYOPT` in `env` replaces this setup.
 
 ## Generate
 
@@ -131,5 +141,5 @@ them on the load path only under coverage. Your `Gemfile` needs neither, and
 ## Platforms
 
 The [support matrix](https://devhusdk.github.io/rules_dx/docs/support-matrix.html) lists the platforms. The
-[quality commands page](../docs/cli/commands/quality.md) lists where each
+[quality tools page](../docs/cli/commands/quality-tools.md) lists where each
 quality tool runs.

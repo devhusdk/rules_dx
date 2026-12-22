@@ -19,11 +19,12 @@ def _shard_impl(ctx):
     action = dotnet_shard_action(ctx, info, package, ctx.label.name, ctx.executable._driver, ctx.executable._extract)
     return [
         DefaultInfo(files = depset([action.shard])),
-        OutputGroupInfo(api_json = depset([action.api_json]), scratch = depset([action.scratch]), srcs_manifest = depset([action.manifest])),
+        OutputGroupInfo(api_json = depset([action.api_json]), srcs_manifest = depset([action.manifest])),
         DocsShardInfo(language = language, package = package, shard = action.shard),
     ]
 
-def _dotnet_shard_rule(language, what, driver):
+def dotnet_shard_rule(language, what, driver):
+    """Returns the doc shard rule of one language that reads the API with the given driver."""
     return rule(
         doc = "Converts one " + what + " library's public API into a DocIr shard.",
         implementation = _shard_impl,
@@ -49,6 +50,6 @@ def _dotnet_shard_rule(language, what, driver):
         provides = [DocsShardInfo],
     )
 
-csharp_doc_shard = _dotnet_shard_rule("csharp", "C#", "//tools/docs/dotnet/csharp:csharp_api_upstream")
+csharp_doc_shard = dotnet_shard_rule("csharp", "C#", "//tools/docs/dotnet/csharp:csharp_api_upstream")
 
-fsharp_doc_shard = _dotnet_shard_rule("fsharp", "F#", "//tools/docs/dotnet/fsharp:fsharp_api_upstream")
+fsharp_doc_shard = dotnet_shard_rule("fsharp", "F#", "//tools/docs/dotnet/fsharp:fsharp_api_upstream")

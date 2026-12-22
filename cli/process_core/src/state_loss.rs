@@ -14,6 +14,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 const RESTART: &str = "server needs to be killed, because";
 const RESTART_OPTIONS: &str = "following startup options are different";
 const ONLY_IN: &str = "- Only in ";
+const OTHER_BAZEL: &str = "the running server was another Bazel version";
 const OTHER_VERSION: &str = "Killing running server because it is using another version";
 const UNRESPONSIVE: &str = "Killed non-responsive server process";
 const DISCARDING: &str = ", discarding analysis cache";
@@ -37,10 +38,14 @@ static LOSSES: Mutex<Vec<Loss>> = Mutex::new(Vec::new());
 static CALLS: AtomicUsize = AtomicUsize::new(0);
 static ANALYSES: AtomicUsize = AtomicUsize::new(0);
 const ANALYZING_VERBS: [&str; 6] = ["build", "test", "coverage", "run", "cquery", "aquery"];
+static BAZEL_MOVED: AtomicBool = AtomicBool::new(false);
 static SHIM_LAUNCHED: AtomicBool = AtomicBool::new(false);
 static SWITCHED: Mutex<Vec<String>> = Mutex::new(Vec::new());
 const CHANGED_ONE: (&str, &str) = ("Build option ", " has changed");
 const CHANGED_MANY: (&str, &str) = ("Build options ", " have changed");
+const OPTION_SEPARATORS: [&str; 3] = [", and ", " and ", ", "];
+const VALUES_START: &str = " ('";
+const VALUES_END: &str = "')";
 const COVERAGE_MODE: &str = "--collect_code_coverage";
 const COVERAGE_SWITCH: [&str; 3] = [
     COVERAGE_MODE,
@@ -156,10 +161,7 @@ fn classify(line: &str, following: &[&str]) -> Option<Event> {
     let (kind, detail) = if line.contains(RESTART) {
         (Kind::ServerRestarted, restart_detail(line, following))
     } else if line.contains(OTHER_VERSION) {
-        (
-            Kind::ServerRestarted,
-            "the running server was another Bazel version".to_owned(),
-        )
+        (Kind::ServerRestarted, OTHER_BAZEL.to_owned())
     } else if line.contains(UNRESPONSIVE) {
         (Kind::ServerRestarted, line.to_owned())
     } else if let Some(cause) = discard_cause(line) {
@@ -396,6 +398,9 @@ fn record(argv: &[String], owned: Owned, text: &str) {
         {
             continue;
         }
+        if event.detail == OTHER_BAZEL && BAZEL_MOVED.load(Ordering::Relaxed) {
+            continue;
+        }
         let loss = Loss {
             command: command.clone(),
             fails: owned.fails(event.kind),
@@ -404,6 +409,11 @@ fn record(argv: &[String], owned: Owned, text: &str) {
         stdio::eprint_line(format_args!("{}", loss.line()));
         losses.push(loss);
     }
+}
+
+#[inline]
+pub fn expect_other_bazel() {
+    BAZEL_MOVED.store(true, Ordering::Relaxed);
 }
 
 #[inline]
@@ -438,16 +448,34 @@ fn coverage_switch(detail: &str) -> bool {
 }
 
 fn changed_options(detail: &str) -> Option<Vec<&str>> {
-    let list = [CHANGED_ONE, CHANGED_MANY]
+    let mut list = [CHANGED_ONE, CHANGED_MANY]
         .iter()
         .find_map(|(head, tail)| detail.strip_prefix(head)?.strip_suffix(tail))?;
-    let names: Vec<&str> = list
-        .split(", ")
-        .flat_map(|part| part.split(" and "))
-        .map(|name| name.trim().trim_start_matches("and ").trim())
-        .filter(|name| !name.is_empty())
-        .collect();
-    (!names.is_empty() && names.iter().all(|name| name.starts_with("--"))).then_some(names)
+    let mut names = Vec::new();
+    while !list.is_empty() {
+        let (name, rest) = list.split_at(list.find([' ', ',']).unwrap_or(list.len()));
+        if !name.starts_with("--") {
+            return None;
+        }
+        names.push(name);
+        list = match rest.strip_prefix(VALUES_START) {
+            Some(values) => values
+                .match_indices(VALUES_END)
+                .find_map(|(at, end)| next_option(values.get(at.saturating_add(end.len())..)?))?,
+            None => next_option(rest)?,
+        };
+    }
+    (!names.is_empty()).then_some(names)
+}
+
+fn next_option(rest: &str) -> Option<&str> {
+    if rest.is_empty() {
+        return Some(rest);
+    }
+    OPTION_SEPARATORS
+        .iter()
+        .find_map(|separator| rest.strip_prefix(separator))
+        .filter(|next| next.starts_with("--"))
 }
 
 fn command_of(argv: &[String]) -> String {

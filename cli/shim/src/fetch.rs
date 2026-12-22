@@ -1,46 +1,33 @@
 use core::fmt::Display;
 use std::fs::{self, File};
 use std::io;
-use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 
 use crate::protocol::LaunchError;
 use dx_atomic_fs::StagedFile;
-use dx_error::stdio;
+use dx_error::{docs_url, stdio};
 use dx_http::{Client, Error as HttpError, Settings};
 #[cfg(unix)]
 use dx_os_sys::signals;
+use dx_process_core::shell;
+use dx_source_stamp::file_stamp;
 
 const MAX_BINARY_BYTES: u64 = 512 * 1024 * 1024;
-const MAX_SIDECAR_BYTES: u64 = 4 * 1024;
 
 const NO_FALLBACK: &str = "; no other dx version runs instead";
-const NEXT_STEP: &str = "; check network and proxy settings, see https://github.com/devhusdk/rules_dx/blob/main/docs/proxy-and-ca.md";
+const NEXT_STEP: &str = concat!(
+    "; check network and proxy settings, see ",
+    docs_url!("proxy-and-ca")
+);
 
 #[cfg(windows)]
 static INTERRUPT_PATH: std::sync::Mutex<Option<PathBuf>> = std::sync::Mutex::new(None);
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-#[non_exhaustive]
-pub enum ChecksumSource {
-    Pinned(String),
-    Sidecar,
-}
-
-impl ChecksumSource {
-    const fn pinned(&self) -> Option<&String> {
-        match *self {
-            Self::Pinned(ref hash) => Some(hash),
-            Self::Sidecar => None,
-        }
-    }
-}
-
 #[derive(Debug)]
 pub struct Request<'req> {
     asset: &'req str,
-    checksum: &'req ChecksumSource,
     dest: &'req Path,
+    sha256: &'req str,
     url: &'req str,
     version: &'req str,
 }
@@ -63,12 +50,12 @@ impl<'req> Request<'req> {
         asset: &'req str,
         url: &'req str,
         dest: &'req Path,
-        checksum: &'req ChecksumSource,
+        sha256: &'req str,
     ) -> Self {
         Self {
             asset,
-            checksum,
             dest,
+            sha256,
             url,
             version,
         }
@@ -120,33 +107,21 @@ impl PartFile {
 }
 
 #[inline]
-pub fn ensure(request: &Request<'_>) -> Result<PathBuf, LaunchError> {
-    if cached(request.dest, Some(request.checksum)) {
-        return Ok(request.dest.to_path_buf());
-    }
-    install(request)
-}
-
-#[inline]
-#[must_use]
-pub fn cached(dest: &Path, checksum: Option<&ChecksumSource>) -> bool {
-    if !dest.is_file() {
-        return false;
-    }
-    let Some(hash) = checksum.and_then(ChecksumSource::pinned) else {
-        return true;
+pub fn cached(dest: &Path, want: &str) -> Result<bool, LaunchError> {
+    let Some(stamp) = stamp(dest, want) else {
+        return Ok(false);
     };
-    let Some(want) = parse_hash(hash) else {
-        return false;
-    };
-    if let Ok(stamped) = fs::read_to_string(stamp_path(dest)) {
-        return dx_digest::verify(&want, stamped.trim());
+    if fs::read_to_string(stamp_path(dest)).is_ok_and(|seen| seen == stamp) {
+        return Ok(true);
     }
-    if file_matches(dest, &want) {
-        write_stamp(dest, &want);
-        return true;
+    let got = dx_digest::sha256_file_hex(dest).map_err(|error| {
+        LaunchError::failure(format!("cannot read {}: {error}", dest.display()))
+    })?;
+    if !dx_digest::verify(want, &got) {
+        return Err(LaunchError::failure(changed_message(dest, want, &got)));
     }
-    false
+    write_stamp(dest, &stamp);
+    Ok(true)
 }
 
 #[inline]
@@ -171,29 +146,24 @@ pub fn install(request: &Request<'_>) -> Result<PathBuf, LaunchError> {
     };
     fs::create_dir_all(dir).map_err(|error| not_writable(&error))?;
     let client = client(request.url)?;
-    let want = match *request.checksum {
-        ChecksumSource::Sidecar => sidecar(&client, request)?,
-        ChecksumSource::Pinned(ref hash) => parse_hash(hash).ok_or_else(|| {
-            LaunchError::failure(format!("bad pinned sha256 for {}: '{hash}'", request.url))
-        })?,
-    };
     dx_atomic_fs::remove_stale_staging(dest);
     let mut part = PartFile::create(dest).map_err(|error| not_writable(&error))?;
     let got = download(&client, request, &mut part)?;
-    if !dx_digest::verify(&want, &got) {
+    if !dx_digest::verify(request.sha256, &got) {
         return Err(LaunchError::failure(mismatch_message(
             request.url,
-            &want,
+            request.sha256,
             &got,
         )));
     }
     dx_os_sys::fs::set_file_executable(part.staged.file_mut(), true)
         .map_err(|error| not_writable(&error))?;
     let _installing = lock_installs(dir).map_err(|error| not_writable(&error))?;
-    remove_stamp(dest).map_err(|error| not_writable(&error))?;
-    part.persist(dest, &want)
+    part.persist(dest, request.sha256)
         .map_err(|error| not_writable(&error))?;
-    write_stamp(dest, &want);
+    if let Some(stamp) = stamp(dest, request.sha256) {
+        write_stamp(dest, &stamp);
+    }
     Ok(dest.to_path_buf())
 }
 
@@ -209,15 +179,21 @@ fn lock_installs(dir: &Path) -> io::Result<File> {
     Ok(lock)
 }
 
-#[inline]
-#[must_use]
-pub fn parse_hash(text: &str) -> Option<String> {
-    dx_digest::is_hex_any_case(text, dx_digest::DIGEST_LEN).then(|| text.to_ascii_lowercase())
+fn changed_message(path: &Path, want: &str, got: &str) -> String {
+    let remove = if cfg!(windows) {
+        format!("del \"{}\"", path.display())
+    } else {
+        format!("rm {}", shell::word(&path.to_string_lossy()))
+    };
+    format!(
+        "refusing to run {}: want sha256 {want}, got {got}; delete it with `{remove}`, then run dx again to download it",
+        path.display()
+    )
 }
 
 fn mismatch_message(url: &str, want: &str, got: &str) -> String {
     format!(
-        "sha256 mismatch for {url}: want '{want}', got {got}; refusing to run it; retry, and if it repeats a proxy may be rewriting downloads{NEXT_STEP}"
+        "refusing to run the download from {url}: want sha256 {want}, got {got}; run dx again, and if it repeats a proxy or mirror may be rewriting downloads{NEXT_STEP}"
     )
 }
 
@@ -233,20 +209,18 @@ fn file_matches(path: &Path, want: &str) -> bool {
     dx_digest::sha256_file_hex(path).is_ok_and(|got| dx_digest::verify(want, &got))
 }
 
-fn write_stamp(dest: &Path, sha256: &str) {
-    let stamp = stamp_path(dest);
-    if let Err(err) = dx_atomic_fs::write_atomic(&stamp, format!("{sha256}\n").as_bytes()) {
-        stdio::eprint_line(format_args!(
-            "dx: warning: cannot write {}: {err}",
-            stamp.display()
-        ));
-    }
+fn stamp(dest: &Path, sha256: &str) -> Option<String> {
+    let meta = fs::metadata(dest).ok().filter(fs::Metadata::is_file)?;
+    Some(format!("{sha256} {}\n", file_stamp(dest, &meta).0))
 }
 
-fn remove_stamp(dest: &Path) -> io::Result<()> {
-    match fs::remove_file(stamp_path(dest)) {
-        Err(err) if err.kind() != ErrorKind::NotFound => Err(err),
-        Ok(()) | Err(_) => Ok(()),
+fn write_stamp(dest: &Path, stamp: &str) {
+    let path = stamp_path(dest);
+    if let Err(err) = dx_atomic_fs::write_atomic(&path, stamp.as_bytes()) {
+        stdio::eprint_line(format_args!(
+            "dx: warning: cannot write {}: {err}",
+            path.display()
+        ));
     }
 }
 
@@ -259,7 +233,7 @@ fn client(url: &str) -> Result<Client, LaunchError> {
     .map_err(|error| LaunchError::failure(format!("{error}{NEXT_STEP}")))
 }
 
-fn fetch_message(request: &Request<'_>, staged: Option<&Path>, error: HttpError) -> String {
+fn fetch_message(request: &Request<'_>, staged: &Path, error: HttpError) -> String {
     match error {
         HttpError::Status { code: 404, url } => format!(
             "dx {} has no release asset {} (HTTP 404): {url}",
@@ -272,10 +246,9 @@ fn fetch_message(request: &Request<'_>, staged: Option<&Path>, error: HttpError)
         HttpError::TooLarge { url, limit } => {
             download_failed_message(request.version, &url, &format!("larger than {limit} bytes"))
         }
-        HttpError::Write { message, url: _url } => match staged {
-            Some(path) => format!("cannot write {}: {message}", path.display()),
-            None => message,
-        },
+        HttpError::Write { message, url: _url } => {
+            format!("cannot write {}: {message}", staged.display())
+        }
         HttpError::Blocked(message) => message,
         HttpError::Config(message) => format!("{message}{NEXT_STEP}"),
     }
@@ -289,17 +262,8 @@ fn download(
     let path = part.staged.path().to_path_buf();
     client
         .download_into(request.url, &[], part.staged.file_mut(), MAX_BINARY_BYTES)
-        .map_err(|error| fetch_message(request, Some(&path), error))
+        .map_err(|error| fetch_message(request, &path, error))
         .map_err(LaunchError::failure)
-}
-
-fn sidecar(client: &Client, request: &Request<'_>) -> Result<String, LaunchError> {
-    let url = format!("{}.sha256", request.url);
-    let text = client
-        .text(&url, &[], MAX_SIDECAR_BYTES)
-        .map_err(|error| LaunchError::failure(fetch_message(request, None, error)))?;
-    let first = text.split_whitespace().next().unwrap_or("");
-    parse_hash(first).ok_or_else(|| LaunchError::failure(format!("{url} holds no sha256")))
 }
 
 #[cfg(unix)]
@@ -342,16 +306,32 @@ fn clear_interrupt() {
 
 #[cfg(test)]
 mod tests {
-    use super::{download_failed_message, http_status_message, mismatch_message};
+    use super::{changed_message, download_failed_message, http_status_message, mismatch_message};
+    use std::path::Path;
 
-    const DOC: &str = "see https://github.com/devhusdk/rules_dx/blob/main/docs/proxy-and-ca.md";
+    const DOC: &str = "see https://devhusdk.github.io/rules_dx/docs/proxy-and-ca.html";
+
+    #[test]
+    fn a_changed_binary_names_the_command_that_deletes_it() {
+        let remove = if cfg!(windows) {
+            "del \"/a b/dx\""
+        } else {
+            "rm '/a b/dx'"
+        };
+        assert_eq!(
+            changed_message(Path::new("/a b/dx"), "aa", "bb"),
+            format!(
+                "refusing to run /a b/dx: want sha256 aa, got bb; delete it with `{remove}`, then run dx again to download it"
+            )
+        );
+    }
 
     #[test]
     fn mismatch_points_at_retry_and_proxies() {
         assert_eq!(
             mismatch_message("https://h/dx", "aa", "bb"),
             format!(
-                "sha256 mismatch for https://h/dx: want 'aa', got bb; refusing to run it; retry, and if it repeats a proxy may be rewriting downloads; check network and proxy settings, {DOC}"
+                "refusing to run the download from https://h/dx: want sha256 aa, got bb; run dx again, and if it repeats a proxy or mirror may be rewriting downloads; check network and proxy settings, {DOC}"
             )
         );
     }

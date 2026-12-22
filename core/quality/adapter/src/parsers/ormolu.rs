@@ -1,10 +1,24 @@
 use super::common::{
-    FileFinding, ParseError, as_text, code_name, finding, known_native, unformatted_at,
+    FileFinding, ParseError, as_text, code_name, excerpt, finding, known_native, unformatted_file,
 };
 use crate::ToolSeverity;
 use crate::{ColumnEncoding, TextPosition};
 
 const TOOL: &str = "ormolu";
+
+const OUTPUT_FAULTS: &[&str] = &[
+    "AST of input and AST of formatted code differ.",
+    "Formatting is not idempotent.",
+    "The comments of the output do not correspond to the comments of",
+];
+
+const ADVICE: &str = "Please, consider reporting the bug.";
+
+struct Block<'input> {
+    body: Vec<&'input str>,
+    file: &'input str,
+    start: Option<TextPosition>,
+}
 
 #[inline]
 pub fn parse_ormolu(
@@ -18,76 +32,98 @@ pub fn parse_ormolu(
     if !out.trim().is_empty() {
         return Err(ParseError::shape(TOOL, "unexpected stdout"));
     }
-    match code {
-        Some(0) if err.trim().is_empty() => Ok(Vec::new()),
-        Some(100) => unformatted_files(err, files),
-        Some(0) => Err(ParseError::shape(TOOL, "exit 0 with output")),
-        _ => failure(err, files, code),
-    }
-}
-
-fn unformatted_files(stderr: &str, files: &[&str]) -> Result<Vec<FileFinding>, ParseError> {
-    let mut findings: Vec<FileFinding> = Vec::new();
-    for line in stderr.lines() {
-        if line.is_empty() || line.starts_with(['@', ' ', '+', '-']) {
-            continue;
-        }
-        let file = known_native(TOOL, files, line.trim_end())?;
-        if !findings.iter().any(|entry| entry.file == file) {
-            findings.push(unformatted_at(TOOL, file, 1, 1, ColumnEncoding::Scalars));
-        }
-    }
-    if findings.is_empty() {
-        return Err(ParseError::shape(TOOL, "exit 100 without a file header"));
-    }
-    Ok(findings)
-}
-
-fn failure(
-    stderr: &str,
-    files: &[&str],
-    code: Option<i32>,
-) -> Result<Vec<FileFinding>, ParseError> {
-    let lines: Vec<&str> = stderr.lines().collect();
-    let mut findings = Vec::new();
-    for (index, line) in lines.iter().enumerate() {
-        if line.starts_with(' ') || line.trim().is_empty() {
-            continue;
-        }
-        let Some((file, row, column)) = locate(line, files) else {
-            continue;
+    if code == Some(0i32) {
+        return if err.trim().is_empty() {
+            Ok(Vec::new())
+        } else {
+            Err(ParseError::shape(TOOL, "exit 0 with output"))
         };
-        let message = lines
-            .iter()
-            .skip(index + 1)
-            .take_while(|next| next.starts_with(' '))
-            .map(|next| next.trim())
-            .collect::<Vec<_>>()
-            .join(" ");
-        findings.push(finding(
-            TOOL,
-            file,
-            String::new(),
-            if message.is_empty() {
-                "ormolu failed".to_owned()
-            } else {
-                message
-            },
-            ToolSeverity::Error,
-            TextPosition { line: row, column },
-            ColumnEncoding::ScalarsTabs { width: 8 },
-        ));
     }
-    if findings.is_empty() {
+    let findings: Vec<FileFinding> = blocks(err, files)?.iter().map(reported).collect();
+    let explained = match code {
+        Some(100i32) => !findings.is_empty(),
+        Some(_) => findings
+            .iter()
+            .any(|entry| entry.finding.severity == ToolSeverity::Error),
+        None => false,
+    };
+    if !explained {
         return Err(ParseError::shape(
             TOOL,
-            format!("exit {} without a located error", code_name(code)),
+            format!(
+                "exit {} is not explained by the output: {}",
+                code_name(code),
+                excerpt(err)
+            ),
         ));
     }
     Ok(findings)
 }
 
-fn locate<'input>(line: &str, files: &[&'input str]) -> Option<(&'input str, u64, u64)> {
+fn blocks<'input>(
+    stderr: &'input str,
+    files: &[&'input str],
+) -> Result<Vec<Block<'input>>, ParseError> {
+    let mut found: Vec<Block<'input>> = Vec::new();
+    for line in stderr.lines().map(str::trim_end) {
+        if line.is_empty() {
+            continue;
+        }
+        if let Some((file, start)) = locate(line, files) {
+            found.push(Block {
+                body: Vec::new(),
+                file,
+                start: Some(start),
+            });
+        } else if let Ok(file) = known_native(TOOL, files, line) {
+            found.push(Block {
+                body: Vec::new(),
+                file,
+                start: None,
+            });
+        } else if let Some(open) = found
+            .last_mut()
+            .filter(|open| open.start.is_some() || line.starts_with(['@', ' ', '+', '-']))
+        {
+            open.body.push(line.trim());
+        } else {
+            return Err(ParseError::shape(
+                TOOL,
+                format!("unrecognised output: {}", excerpt(stderr)),
+            ));
+        }
+    }
+    Ok(found)
+}
+
+fn reported(block: &Block<'_>) -> FileFinding {
+    let body = block.body.iter().copied();
+    let message: Vec<&str> = if block.start.is_some() {
+        body.collect()
+    } else {
+        body.skip_while(|line| !OUTPUT_FAULTS.contains(line))
+            .take_while(|line| *line != ADVICE)
+            .collect()
+    };
+    if block.start.is_none() && message.is_empty() {
+        return unformatted_file(TOOL, block.file);
+    }
+    finding(
+        TOOL,
+        block.file,
+        String::new(),
+        if message.is_empty() {
+            "ormolu failed".to_owned()
+        } else {
+            message.join(" ")
+        },
+        ToolSeverity::Error,
+        block.start.unwrap_or(TextPosition::FILE),
+        ColumnEncoding::ScalarsTabs { width: 8 },
+    )
+}
+
+fn locate<'input>(line: &str, files: &[&'input str]) -> Option<(&'input str, TextPosition)> {
     let file = files.iter().find(|file| {
         line.strip_prefix(**file)
             .is_some_and(|rest| rest.starts_with(':'))
@@ -101,9 +137,11 @@ fn locate<'input>(line: &str, files: &[&'input str]) -> Option<(&'input str, u64
         let row = parts.next()?;
         (row, parts.next()?.split(['-', ' ']).next()?)
     };
-    let row_number: u64 = row.parse().ok()?;
-    let column_number: u64 = column.parse().ok()?;
-    Some((file, row_number.max(1), column_number.max(1)))
+    let start = TextPosition {
+        line: row.parse().ok()?,
+        column: column.parse().ok()?,
+    };
+    Some((file, start))
 }
 
 #[cfg(test)]
@@ -174,6 +212,66 @@ mod tests {
                     .is_some(),
                 "{broken}"
             );
+        }
+    }
+
+    #[test]
+    fn ormolu_reports_what_it_did_to_every_file() {
+        const DIFF: &str = "@@ -1,2 +1,2 @@\n  module A where\n- a   = 1\n+ a = 1\n\n";
+        const REPORT: &str =
+            "  Please, consider reporting the bug.\n  To format anyway, use --unsafe.\n";
+        for (code, stderr, want) in [
+            (
+                5i32,
+                format!(
+                    "/s/a.hs\n{DIFF}  AST of input and AST of formatted code differ.\n    at /s/a.hs:2:1-5\n{REPORT}"
+                ),
+                Some(vec![(
+                    "/s/a.hs",
+                    "AST of input and AST of formatted code differ. at /s/a.hs:2:1-5",
+                )]),
+            ),
+            (
+                6i32,
+                format!("/s/a.hs\n{DIFF}  Formatting is not idempotent.\n  {ADVICE}\n"),
+                Some(vec![("/s/a.hs", "Formatting is not idempotent.")]),
+            ),
+            (
+                11i32,
+                format!(
+                    "/s/a.hs\n  Comment missing in the output: -- x\n\n  The comments of the output do not correspond to the comments of\n  the input.\n{REPORT}"
+                ),
+                Some(vec![(
+                    "/s/a.hs",
+                    "The comments of the output do not correspond to the comments of the input.",
+                )]),
+            ),
+            (
+                102i32,
+                format!("{BROKEN}/s/a.hs\n{DIFF}"),
+                Some(vec![
+                    (
+                        "/s/b.hs",
+                        "The GHC parser (in Haddock mode) failed: [GHC-58481] parse error on input `='",
+                    ),
+                    ("/s/a.hs", "file is not formatted"),
+                ]),
+            ),
+            (102i32, format!("/s/a.hs\n{DIFF}"), None),
+            (
+                7i32,
+                "The following GHC options were not recognized:\n  -XNope\n".to_owned(),
+                None,
+            ),
+            (100i32, format!("/s/a.hs\n{DIFF}/s/other.hs\n{DIFF}"), None),
+        ] {
+            let found = parse_ormolu(b"", stderr.as_bytes(), Some(code), &FILES).ok();
+            let seen = found.as_ref().map(|all| {
+                all.iter()
+                    .map(|entry| (entry.file.as_str(), entry.finding.message.as_str()))
+                    .collect::<Vec<_>>()
+            });
+            assert_eq!(seen, want, "{stderr}");
         }
     }
 

@@ -22,7 +22,7 @@ func generate(t *testing.T, files map[string]string, build string) (language.Gen
 	root := t.TempDir()
 	dir := filepath.Join(root, "pkg", "greet")
 	regular := treetest.Write(t, dir, files)
-	args := language.GenerateArgs{Config: &config.Config{RepoRoot: root, ValidBuildFileNames: config.DefaultValidBuildFileNames}, Dir: dir, Rel: "pkg/greet", RegularFiles: regular}
+	args := language.GenerateArgs{Config: &config.Config{RepoRoot: root, ValidBuildFileNames: config.DefaultValidBuildFileNames, Exts: map[string]interface{}{}}, Dir: dir, Rel: "pkg/greet", RegularFiles: regular}
 	if build != "" {
 		f, err := rule.LoadData(filepath.Join(dir, "BUILD.bazel"), "pkg/greet", []byte(build))
 		if err != nil {
@@ -30,6 +30,7 @@ func generate(t *testing.T, files map[string]string, build string) (language.Gen
 		}
 		args.File = f
 	}
+	common.ConfigureExcludes(args.Config, args.Rel, args.File)
 	lang := NewLanguage()
 	lm := lang.(language.LifecycleManager)
 	lm.Before(context.Background())
@@ -123,6 +124,9 @@ func TestGenerateErrors(t *testing.T) {
 		"missing part": {map[string]string{"pubspec.yaml": pubspec, "lib/a.dart": "part 'a.g.dart';\n"}, "", "hand-write the generator rule"},
 		"nested build": {map[string]string{"pubspec.yaml": pubspec, "lib/a.dart": "", "lib/sub/BUILD.bazel": "", "lib/sub/b.dart": ""}, "", "own BUILD file"},
 		"bad scheme":   {map[string]string{"pubspec.yaml": pubspec, "lib/a.dart": "import 'https://x/y.dart';\n"}, "", "unsupported URI"},
+		"no path":      {map[string]string{"pubspec.yaml": pubspec, "lib/a.dart": "import 'package:/x.dart';\n"}, "", "malformed URI"},
+		"outside":      {map[string]string{"pubspec.yaml": pubspec, "lib/a.dart": "import '../../x.dart';\n"}, "", "leaves the package"},
+		"missing file": {map[string]string{"pubspec.yaml": pubspec, "lib/a.dart": "import 'gone.dart';\n"}, "", "does not exist"},
 		"syntax":       {map[string]string{"pubspec.yaml": pubspec, "lib/a.dart": "import ;;; @@\n"}, "", "lib/a.dart"},
 		"bad pubspec":  {map[string]string{"pubspec.yaml": "version: 1\n", "lib/a.dart": ""}, "", "no name"},
 	} {
@@ -310,7 +314,7 @@ func TestDartFilesFollowsSymlinks(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			root := linkTree(t, tc.files, tc.links)
-			got, err := dartFiles(language.GenerateArgs{Config: &config.Config{RepoRoot: root}, Dir: filepath.Join(root, "pkg"), Rel: "pkg"}, "lib", nil)
+			got, err := dartFiles(language.GenerateArgs{Config: &config.Config{RepoRoot: root}, Dir: filepath.Join(root, "pkg"), Rel: "pkg"}, "lib")
 			if err != nil {
 				t.Fatal(err)
 			}

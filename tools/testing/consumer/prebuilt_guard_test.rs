@@ -4,9 +4,9 @@ use dx_nested_core::compose::Composed;
 use prebuilt_guard::{
     BundleTool, DOCS_FOREIGN, TargetRoot, allowlist, bundle_tools, command_roots,
     compiled_binaries, drop_jar_launchers, drop_rule_set_repos, eager_repos, foreign_docs_labels,
-    guard_aspects, guard_consumer, jvm_sources_query, lazy_repos, missing_target_repos, problems,
-    real_input, recorded_rules_dx_inputs, release_platform, stale_repos, stub_bundle, stub_url,
-    target_guard_build, target_guard_bzl, upstream_rust_repos, wrapper_build, wrapper_bzl,
+    guard_consumer, jvm_sources_query, lazy_repos, missing_target_repos, problems, real_input,
+    recorded_rules_dx_inputs, release_platform, stale_repos, stub_bundle, stub_url,
+    target_guard_build, target_guard_bzl, upstream_rust_repos, wrapper_build,
 };
 use std::env::consts::ARCH;
 use std::env::consts::OS;
@@ -17,6 +17,30 @@ use std::path::PathBuf;
 const GAZELLE_TOOLS: &[&str] = &["gazelle"];
 
 const JVM_LANGS: &[&str] = &["java", "kotlin", "scala"];
+
+const SETTINGS_LANGS: &[&str] = &["go", "python", "rust", "scala"];
+
+const NO_LANGUAGE_BUILD: &str = r#"load(":defs.bzl", "no_language")
+
+toolchain_type(
+    name = "toolchain_type",
+    tags = ["manual"],
+)
+
+no_language(
+    name = "no_language",
+    tags = ["manual"],
+)
+"#;
+
+const NO_LANGUAGE_BZL: &str = r#"def _no_language_impl(_ctx):
+    return []
+
+no_language = rule(
+    implementation = _no_language_impl,
+    toolchains = [config_common.toolchain_type("//dx_no_language:toolchain_type", mandatory = False)],
+)
+"#;
 
 struct HubNames {
     dx: String,
@@ -59,11 +83,11 @@ pub fn compiles_no_rules_dx_tool(var: &str) {
     roots.extend(guard.resolvers.iter().cloned());
     let target_roots = guard_roots(&tools, &targeted, &names, &bundle, &key, &langs, &mut roots);
     let (case, rules) = consumer_case(langs[0], &composed, &extra);
+    let eager_alone = eager_repos_in_turn(&case, &lazy, langs[0]);
     let listed = case.bazel(&[
         "query",
         "--color=no",
         "--curses=no",
-        "--nocheck_bzl_visibility",
         "--output=label",
         "kind(rule, //...) except attr(tags, \"\\bmanual\\b\", //...)",
     ]);
@@ -89,11 +113,7 @@ pub fn compiles_no_rules_dx_tool(var: &str) {
             "bazel query found no {package} rule in the {joined} consumer"
         );
     }
-    let (check, docs) = guard_aspects(&runfile("DX_GUARD_INPUTS"), &guard.marks)
-        .unwrap_or_else(|error| panic!("{error}"));
-    let check_labels: Vec<&str> = check.iter().map(String::as_str).collect();
-    let docs_labels: Vec<&str> = docs.iter().map(String::as_str).collect();
-    write_guard_packages(&case, &check_labels, &docs_labels, &targets, &target_roots);
+    write_guard_packages(&case, &targets, &target_roots);
     let query = format!("deps({})", roots.join(" + "));
     let run = cquery(&case, "--output=label_kind", &query);
     assert!(run.status.success(), "bazel cquery: {}", run.combined());
@@ -116,6 +136,7 @@ pub fn compiles_no_rules_dx_tool(var: &str) {
     problems.extend(missing_target_repos(&run.stdout, &target_roots));
     problems.extend(upstream_rust_repos(&run.stdout));
     let external = external_dir(&case);
+    problems.extend(eager_alone);
     problems.extend(eager_repos(&fetched_repos(&external), &lazy, &langs));
     problems.extend(placeholder_inputs(
         &case.root().join("MODULE.bazel.lock"),
@@ -137,16 +158,29 @@ pub fn compiles_no_rules_dx_tool(var: &str) {
 }
 
 fn cquery(case: &Case, output: &str, query: &str) -> dx_testing::Run {
-    case.bazel(&[
+    case.bazel(&cquery_args(&[output], query))
+}
+
+fn cquery_args<'arg>(flags: &[&'arg str], query: &'arg str) -> Vec<&'arg str> {
+    let mut args = vec![
         "cquery",
         "--color=no",
         "--curses=no",
         "--consistent_labels",
         "--nocheck_visibility",
-        "--nocheck_bzl_visibility",
-        output,
-        query,
-    ])
+    ];
+    args.extend(flags);
+    args.push(query);
+    args
+}
+
+fn settings_off(langs: &[&str]) -> Option<String> {
+    let off: Vec<&str> = SETTINGS_LANGS
+        .iter()
+        .copied()
+        .filter(|lang| !langs.contains(lang))
+        .collect();
+    (!langs.is_empty()).then(|| format!("--repo_env=DX_LANG_SETTINGS_OFF={}", off.join(",")))
 }
 
 fn consumer_case(first: &str, composed: &Composed, extra: &str) -> (Case, PathBuf) {
@@ -184,19 +218,8 @@ fn guard_roots(
     target_roots
 }
 
-fn write_guard_packages(
-    case: &Case,
-    check: &[&str],
-    docs: &[&str],
-    targets: &[&str],
-    target_roots: &[TargetRoot],
-) {
-    let wrapper = case.root().join("dx_prebuilt_guard");
-    dx_testing::write(
-        &wrapper.join("defs.bzl"),
-        wrapper_bzl("@rules_dx", check, docs),
-    );
-    dx_testing::write(&wrapper.join("BUILD.bazel"), wrapper_build(targets));
+fn write_guard_packages(case: &Case, targets: &[&str], target_roots: &[TargetRoot]) {
+    case.write("dx_prebuilt_guard/BUILD.bazel", &wrapper_build(targets));
     let target_guard = case.root().join("dx_target_guard");
     dx_testing::write(
         &target_guard.join("defs.bzl"),
@@ -224,6 +247,49 @@ fn assert_cquery_reaches(stdout: &str, command_labels: &[String]) {
             "bazel cquery left out {label}"
         );
     }
+}
+
+fn eager_repos_in_turn(
+    case: &Case,
+    lazy: &BTreeMap<String, BTreeSet<String>>,
+    root_lang: &str,
+) -> Vec<String> {
+    let package = case.root().join("dx_no_language");
+    dx_testing::write(&package.join("defs.bzl"), NO_LANGUAGE_BZL);
+    dx_testing::write(&package.join("BUILD.bazel"), NO_LANGUAGE_BUILD);
+    let external = external_dir(case);
+    let turns: [(&str, &[&str]); 3] = [
+        ("//dx_no_language:no_language", &[]),
+        ("//:all", &[root_lang]),
+        ("//java/...", &[root_lang, "java"]),
+    ];
+    let mut problems = Vec::new();
+    for (pattern, langs) in turns {
+        let off = settings_off(langs);
+        let mut flags = vec!["--output=label"];
+        flags.extend(off.as_deref());
+        let run = case.bazel(&cquery_args(&flags, pattern));
+        assert!(run.status.success(), "bazel cquery: {}", run.combined());
+        problems.extend(
+            eager_repos(&fetched_repos(&external), lazy, langs)
+                .into_iter()
+                .map(|problem| format!("{pattern} {problem}")),
+        );
+    }
+    problems
+}
+
+#[inline]
+pub fn assert_reads_only_analysis_inputs(case: &Case, rules: &Path) {
+    assert_eq!(
+        placeholder_inputs(
+            &case.root().join("MODULE.bazel.lock"),
+            &external_dir(case),
+            rules
+        ),
+        Vec::<String>::new(),
+        "the consumer reads a rules_dx file that analysis_srcs drops"
+    );
 }
 
 fn external_dir(case: &Case) -> PathBuf {
@@ -336,15 +402,7 @@ pub fn placeholder_inputs(lock: &Path, external: &Path, rules: &Path) -> Vec<Str
     } else {
         String::new()
     };
-    for path in external_entries(external) {
-        if path
-            .extension()
-            .is_some_and(|extension| extension == "marker")
-        {
-            recorded.push_str(&dx_testing::read(&path));
-            recorded.push('\n');
-        }
-    }
+    recorded.push_str(&recorded_inputs(external));
     recorded_rules_dx_inputs(&recorded)
         .into_iter()
         .filter(|entry| !real_input(&rules.join(&entry.0), entry.1, &placeholder))
@@ -355,6 +413,30 @@ pub fn placeholder_inputs(lock: &Path, external: &Path, rules: &Path) -> Vec<Str
             )
         })
         .collect()
+}
+
+fn recorded_inputs(external: &Path) -> String {
+    let mut recorded = String::new();
+    for path in external_entries(external) {
+        if let Some(file) = marker(&path).filter(|found| found.is_file()) {
+            recorded.push_str(&dx_testing::read(&file));
+            recorded.push('\n');
+        }
+    }
+    recorded
+}
+
+fn marker(entry: &Path) -> Option<PathBuf> {
+    // Why: Bazel moves the marker of a repo it caches next to the contents that external/<repo> links to.
+    if let Ok(contents) = fs::read_link(entry) {
+        let mut name = contents.into_os_string();
+        name.push(".recorded_inputs");
+        return Some(PathBuf::from(name));
+    }
+    entry
+        .extension()
+        .is_some_and(|extension| extension == "marker")
+        .then(|| entry.to_owned())
 }
 
 fn rooted(platform: &str, langs: &[&str]) -> bool {
@@ -393,8 +475,8 @@ fn stub_pins(
         };
         let stub = stubs.join(tool);
         if let Some(python) = bundle.iter().find(|python| &python.name == tool) {
-            let archive = stub_bundle(python, os == "windows")
-                .unwrap_or_else(|error| panic!("stub {tool} archive: {error}"));
+            let archive =
+                stub_bundle(python).unwrap_or_else(|error| panic!("stub {tool} archive: {error}"));
             fs::create_dir_all(&stubs)
                 .and_then(|()| fs::write(&stub, archive))
                 .unwrap_or_else(|error| panic!("write {}: {error}", stub.display()));
@@ -501,6 +583,35 @@ mod tests {
         assert!(rooted("any", &["kotlin"]));
         assert!(rooted("any", &["scala"]));
         assert!(rooted("any", &["go", "scala"]));
+    }
+
+    #[test]
+    fn recorded_inputs_cover_fetched_and_cached_repos() {
+        let dir = dx_test_scratch::tempdir("dx-guard-external-");
+        let external = dir.path().join("external");
+        dx_testing::write(
+            &external.join("@fetched.marker"),
+            "FILE:@@rules_dx+//a.rs 1\n",
+        );
+        dx_testing::write(
+            &external.join("fetched/file.txt"),
+            "FILE:@@rules_dx+//b.rs 1\n",
+        );
+        let cache = dir.path().join("cache");
+        dx_testing::write(&cache.join("entry/file.txt"), "");
+        dx_testing::write(
+            &cache.join("entry.recorded_inputs"),
+            "FILE:@@rules_dx+//c.rs 1\n",
+        );
+        dx_testing::write(&cache.join("local/file.txt"), "");
+        for (repo, contents) in [("cached", "entry"), ("overridden", "local")] {
+            dx_os_sys_core::fs::link_dir(&cache.join(contents), &external.join(repo))
+                .expect("link a repo");
+        }
+        let paths: Vec<String> = recorded_rules_dx_inputs(&recorded_inputs(&external))
+            .into_keys()
+            .collect();
+        assert_eq!(paths, ["a.rs", "c.rs"]);
     }
 
     #[test]

@@ -7,7 +7,7 @@ visibility("private")
 
 _BAZELIGNORE = """node_modules
 .claude/
-.dx/local
+.cache/dx
 .tmp
 
 bin
@@ -25,14 +25,15 @@ def _link(name):
     return struct(name = name, is_dir = True, is_link = True)
 
 _TREE = {
-    "": [_dir(".claude"), _dir(".dx"), _dir(".git"), _dir(".tmp"), _file("BUILD.bazel"), _file("MODULE.bazel"), _link("bazel-bin"), _link("bin"), _dir("cli"), _dir("rules_dx"), _dir("target"), _dir("tools")],
+    "": [_dir(".cache"), _dir(".claude"), _dir(".dx"), _dir(".git"), _dir(".tmp"), _file("BUILD.bazel"), _file("MODULE.bazel"), _link("bazel-bin"), _link("bin"), _dir("cli"), _dir("rules_dx"), _dir("target"), _dir("tools")],
     ".claude": [_dir("worktrees")],
     ".claude/worktrees": [_dir("x")],
     ".claude/worktrees/x": [_file("BUILD.bazel")],
-    ".dx": [_dir("local"), _file("results.json")],
-    ".dx/local": [_dir("leases")],
-    ".dx/local/leases": [_dir("process-groups")],
-    ".dx/local/leases/process-groups": [_file("1-0.lock")],
+    ".cache": [_dir("dx")],
+    ".dx": [_file("results.json")],
+    ".cache/dx": [_dir("leases")],
+    ".cache/dx/leases": [_dir("process-groups")],
+    ".cache/dx/leases/process-groups": [_file("1-0.lock")],
     ".git": [_file("HEAD")],
     ".tmp": [_file("defs.bzl")],
     "bazel-bin": [_file("BUILD.bazel")],
@@ -110,8 +111,8 @@ def _checks():
     edited = _walk(_with("tools/ci", _file("test.bzl")))
     rooted = _walk(_TREE, ["cli/entrypoint", "tools/ci"])
     return [
-        expect_equal("ignored paths", sorted(ignored.keys()), [".claude", ".dx/local", ".tmp", "bin", "cli/entrypoint/consumer_sets/repo", "node_modules", "rules_dx"]),
-        expect_true("ignored path", skipped(".dx/local", _dir("local"), ignored)),
+        expect_equal("ignored paths", sorted(ignored.keys()), [".cache/dx", ".claude", ".tmp", "bin", "cli/entrypoint/consumer_sets/repo", "node_modules", "rules_dx"]),
+        expect_true("ignored path", skipped(".cache/dx", _dir("dx"), ignored)),
         expect_true("git directory", skipped(".git", _dir(".git"), ignored)),
         expect_true("output symlink", skipped("bazel-rules_dx", _link("bazel-rules_dx"), ignored)),
         expect_true("root output file name", skipped("bazel-out", _file("bazel-out"), ignored)),
@@ -143,10 +144,10 @@ def _checks():
         ),
         expect_equal(
             "snapshot paths",
-            snapshot_paths([".bazelrc", "MODULE.bazel", "a/BUILD", "a/b.bzl", "a/x.rs", "docs/cli/commands/README.md", "docs/cli/commands/other.md", "go/README.md", "go/lang.json", "go/sub/lang.json", "rust/lang.json", "x.BUILD.bazel"]),
+            snapshot_paths([".bazelrc", ".dx/bazelrc", "MODULE.bazel", "a/BUILD", "a/b.bzl", "a/x.rs", "docs/README.md", "go/README.md", "go/lang.json", "go/sub/lang.json", "rust/lang.json", "x.BUILD.bazel"]),
             struct(
                 sources = ["a/BUILD", "a/b.bzl"],
-                files = [".bazelrc", "MODULE.bazel", "docs/cli/commands/README.md", "go/README.md", "go/lang.json", "rust/lang.json", "x.BUILD.bazel"],
+                files = [".bazelrc", ".dx/bazelrc", "MODULE.bazel", "go/README.md", "go/lang.json", "rust/lang.json", "x.BUILD.bazel"],
             ),
         ),
         expect_equal("linked files are not watched", _link_events(copies = False), ["link snap/a", "link snap/b", "link snap/c"]),
@@ -169,7 +170,7 @@ def _checks():
         expect_equal("rooted walk files", rooted.files, ["cli/entrypoint/consumer_sets/BUILD.bazel", "cli/entrypoint/surface.bzl", "tools/ci/BUILD.bazel", "tools/ci/repos.bzl"]),
     ] + _unchanged(
         "lease file",
-        ".dx/local/leases/process-groups",
+        ".cache/dx/leases/process-groups",
         _file("2-0.lock"),
     ) + _unchanged(
         "worktree file",

@@ -1,0 +1,174 @@
+Upstream: held (hermeticbuild/windows_support)
+Why: `@msvc_runtime` skips the Visual Studio packages whose files it deletes again after unpacking: other host and target architectures, OneCore, the vc_redist installers, the DIA SDK, FxCop and the IDE analysis. It also deletes the `enclave`, `store` and `uwp` library directories, which only UWP apps and enclaves link. `@dx_msvc_asan` keeps only the files its targets name, for the architectures the `cc` extension asks for.
+diff --git a/windows/private/extensions/msvc_asan.BUILD.bazel b/windows/private/extensions/msvc_asan.BUILD.bazel
+--- a/windows/private/extensions/msvc_asan.BUILD.bazel
++++ b/windows/private/extensions/msvc_asan.BUILD.bazel
+@@ -4,19 +4,10 @@ package(default_visibility = ["//visibility:public"])
+ 
+ [
+     filegroup(
+-        name = "asan_{}_{}".format(part, arch),
+-        srcs = glob(
+-            ["__MSVC_RUNTIME_DIR__/Contents/VC/Tools/MSVC/__MSVC_VERSION__/{}".format(path.format(arch = arch, rt = rt))],
+-            allow_empty = True,
+-        ),
++        name = name,
++        srcs = ["__MSVC_RUNTIME_DIR__/Contents/VC/Tools/MSVC/__MSVC_VERSION__/" + path],
+     )
+-    for part, path in (
+-        ("import_library", "lib/{arch}/clang_rt.asan_dynamic-{rt}.lib"),
+-        ("dynamic_runtime_thunk", "lib/{arch}/clang_rt.asan_dynamic_runtime_thunk-{rt}.lib"),
+-        ("static_runtime_thunk", "lib/{arch}/clang_rt.asan_static_runtime_thunk-{rt}.lib"),
+-        ("dll", "bin/Hostx64/{arch}/clang_rt.asan_dynamic-{rt}.dll"),
+-    )
+-    for arch, rt in (("x64", "x86_64"), ("arm64", "aarch64"))
++    for name, path in __ASAN_FILES__.items()
+ ]
+ 
+ filegroup(
+diff --git a/windows/private/extensions/msvc_runtime.bzl b/windows/private/extensions/msvc_runtime.bzl
+--- a/windows/private/extensions/msvc_runtime.bzl
++++ b/windows/private/extensions/msvc_runtime.bzl
+@@ -22,6 +22,24 @@ _ARCH_TO_REDIST_PACKAGE = {
+     "x64": "Microsoft.VisualCpp.CRT.Redist.X64",
+     "x86": "Microsoft.VisualCpp.CRT.Redist.X86",
+ }
++_PACKAGES_WITHOUT_EXPOSED_FILES = [
++    "microsoft.visualcpp.crt.redist.arm64",
++    "microsoft.visualcpp.crt.redist.x64",
++    "microsoft.visualcpp.dia.sdk",
++    "microsoft.visualstudio.staticanalysis.fxcop",
++    "microsoft.visualstudio.staticanalysis.ide",
++]
++_UNEXPOSED_LIBRARY_DIRS = ["enclave", "store", "uwp"]
++_ASAN_FILES = {
++    "import_library": "lib/{arch}/clang_rt.asan_dynamic-{rt}.lib",
++    "dynamic_runtime_thunk": "lib/{arch}/clang_rt.asan_dynamic_runtime_thunk-{rt}.lib",
++    "static_runtime_thunk": "lib/{arch}/clang_rt.asan_static_runtime_thunk-{rt}.lib",
++    "dll": "bin/Hostx64/{arch}/clang_rt.asan_dynamic-{rt}.dll",
++}
++_ASAN_RUNTIME_ARCH = {
++    "arm64": "aarch64",
++    "x64": "x86_64",
++}
+ 
+ def _check_msvc_license_requirements(ctx):
+     accepted = json.decode(ctx.read(ctx.attr.licenses)) if ctx.attr.licenses else []
+@@ -210,6 +228,31 @@ def _collect_vctools_packages(installer_manifest, architectures, host_tools = []
+ 
+     return vctools_packages
+ 
++def packages_with_exposed_files(packages, architectures, host_tools):
++    """Drops the packages whose files the msvc_runtime repository would delete after extracting them.
++
++    Args:
++        packages: dict of Visual Studio package id to package.
++        architectures: architectures whose libraries are kept.
++        host_tools: host architectures whose compiler tools are kept.
++
++    Returns:
++        The packages to download, in the order of `packages`.
++    """
++    unexposed = {"onecore": True}
++    for arch in _ARCH_TO_MSVC_COMPONENT:
++        if arch not in architectures:
++            unexposed[arch] = True
++            unexposed["target" + arch] = True
++        if arch not in host_tools:
++            unexposed["host" + arch] = True
++    return {
++        package_id: pkg
++        for package_id, pkg in packages.items()
++        if package_id.lower() not in _PACKAGES_WITHOUT_EXPOSED_FILES and
++           not [part for part in package_id.lower().split(".") if part in unexposed]
++    }
++
+ def _collect_asan_packages(installer_manifest, architectures):
+     # Only the ASan payloads: their manifest dependencies are the tools
+     # packages that the msvc_runtime repository already provides.
+@@ -280,6 +323,15 @@ def _keep_only_children(repository_ctx, directory, child_names):
+             continue
+         repository_ctx.delete(entry)
+ 
++def _keep_only_paths(repository_ctx, root, paths):
++    children = {}
++    for path in paths:
++        parts = path.split("/")
++        for depth in range(len(parts)):
++            children.setdefault("/".join([root] + parts[:depth]), {})[parts[depth]] = True
++    for directory, names in children.items():
++        _keep_only_children(repository_ctx, repository_ctx.path(directory), names.keys())
++
+ def _keep_only_children_ignoring_case(repository_ctx, directory, child_names):
+     # Payloads spell one directory both Hostx64 and HostX64; a case-insensitive extract keeps whichever came first.
+     entries = {_basename(entry): entry for entry in directory.readdir()}
+@@ -351,6 +403,9 @@ def _keep_exposed_runtime_files(repository_ctx, sysroot_dir, msvc_version, archi
+         repository_ctx.path("{}/Contents/VC/Tools/MSVC/{}/lib".format(sysroot_dir, msvc_version)),
+         architectures,
+     )
++    for arch in architectures:
++        for name in _UNEXPOSED_LIBRARY_DIRS:
++            repository_ctx.delete("{}/Contents/VC/Tools/MSVC/{}/lib/{}/{}".format(sysroot_dir, msvc_version, arch, name))
+     if host_tools:
+         bin_dir = "{}/Contents/VC/Tools/MSVC/{}/bin".format(sysroot_dir, msvc_version)
+         _keep_only_children_ignoring_case(repository_ctx, repository_ctx.path(bin_dir), ["Host" + host for host in host_tools])
+@@ -479,7 +534,11 @@ def _msvc_runtime_repository_impl(repository_ctx):
+         repository_ctx.attr.installer_manifest_url,
+         repository_ctx.attr.installer_manifest_integrity,
+     )
+-    packages = _collect_vctools_packages(installer_manifest.decoded_struct, repository_ctx.attr.architectures, repository_ctx.attr.host_tools)
++    packages = packages_with_exposed_files(
++        _collect_vctools_packages(installer_manifest.decoded_struct, architectures, repository_ctx.attr.host_tools),
++        architectures,
++        repository_ctx.attr.host_tools,
++    )
+ 
+     # Download/extract VSIX packages to look for the MSVC runtime pieces
+     all_downloaded_payloads_have_sha256 = _download_vsix_packages(repository_ctx, packages, sysroot_dir)
+@@ -559,10 +618,21 @@ def _msvc_asan_repository_impl(repository_ctx):
+     requested_version_dir = repository_ctx.path("{}/Contents/VC/Tools/MSVC/{}".format(sysroot_dir, msvc_version))
+     if not requested_version_dir.exists or not requested_version_dir.is_dir:
+         fail("failed to find Contents/VC/Tools/MSVC/{} in extracted MSVC AddressSanitizer payloads".format(msvc_version))
++    asan_files = {
++        "asan_{}_{}".format(part, arch): path.format(arch = arch, rt = _ASAN_RUNTIME_ARCH[arch])
++        for arch in repository_ctx.attr.architectures
++        for part, path in _ASAN_FILES.items()
++    }
++    _keep_only_paths(
++        repository_ctx,
++        sysroot_dir,
++        ["Contents/VC/Tools/MSVC/{}/{}".format(msvc_version, path) for path in list(asan_files.values()) + ["include/sanitizer"]],
++    )
+     repository_ctx.template(
+         "BUILD.bazel",
+         repository_ctx.attr._build_file,
+         substitutions = {
++            "__ASAN_FILES__": repr(asan_files),
+             "__MSVC_RUNTIME_DIR__": sysroot_dir,
+             "__MSVC_VERSION__": msvc_version,
+         },
+@@ -731,13 +801,14 @@ def msvc_runtime_repository(module_ctx, name, config, host_tools, licenses):
+         reproducible = bool(manifest_url and manifest_integrity),
+     )
+ 
+-def msvc_asan_repository(module_ctx, name, config, licenses):
++def msvc_asan_repository(module_ctx, name, config, architectures, licenses):
+     """Declares the MSVC AddressSanitizer runtime repository from a configure tag.
+ 
+     Args:
+         module_ctx: the module extension context.
+         name: name of the repository.
+         config: tag with the msvc_runtime.configure attributes.
++        architectures: architectures (`x64`, `arm64`) whose runtime is kept.
+         licenses: label of the JSON list of accepted license ids, or None.
+     """
+     manifest_url = config.visual_studio_installer_manifest_url
+@@ -756,7 +827,7 @@ def msvc_asan_repository(module_ctx, name, config, licenses):
+     _msvc_asan_repository(
+         name = name,
+         msvc_version = config.msvc_version,
+-        architectures = config.architectures,
++        architectures = architectures,
+         licenses = licenses,
+         installer_manifest_url = installer_manifest["url"],
+         installer_manifest_integrity = installer_manifest["integrity"],

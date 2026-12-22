@@ -1,9 +1,12 @@
-syntax = "proto3";
+edition = "2024";
 
 package app;
 
 import "api/user.proto";
+import option "options/audit.proto";
 
 message App {
+  option (options.owner) = "app";
+
   api.User owner = 1;
 }

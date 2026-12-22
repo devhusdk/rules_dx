@@ -15,7 +15,10 @@ fn stopped_error_reports_cancelled_with_128_plus_signal() {
     assert_eq!(code, 143i32);
     assert_eq!(
         String::from_utf8(err).expect("utf8"),
-        "dx: cancelled: stopped by signal 15\n"
+        format!(
+            "dx: cancelled: stopped by signal 15\n{}\n",
+            ErrorCode::Cancelled.next()
+        )
     );
 }
 
@@ -30,7 +33,7 @@ fn failures_report_the_code_of_the_worktree_error_and_its_next_step() {
             ErrorCode::IoFailed,
         ),
         (
-            WorktreeError::usage("not_a_slot", "/tmp/x is not a slot"),
+            WorktreeError::usage(ErrorCode::NotASlot, "/tmp/x is not a slot"),
             2i32,
             "dx: not_a_slot: /tmp/x is not a slot",
             ErrorCode::NotASlot,

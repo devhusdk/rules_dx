@@ -65,7 +65,7 @@ pub(crate) fn render_diff_patch(
 
 #[cfg(test)]
 mod tests {
-    use super::{PatchError, render_diff_patch};
+    use super::render_diff_patch;
     use alloc::collections::BTreeMap;
     use dx_exec_core::common::{FileChange, SourceRead};
 
@@ -101,53 +101,53 @@ mod tests {
     }
 
     #[test]
-    fn patch_errors_stay_typed_with_stable_display() {
-        assert_eq!(
-            PatchError::MissingSource {
-                path: "src/a.py".to_owned(),
-            }
-            .to_string(),
-            "cannot render patch without verified source for src/a.py"
-        );
-        assert_eq!(
-            PatchError::NonUtf8Source {
-                path: "src/a.py".to_owned(),
-            }
-            .to_string(),
-            "source for src/a.py is not UTF-8 text"
-        );
-        assert_eq!(
-            PatchError::Unappliable {
-                path: "src/a.py".to_owned(),
-            }
-            .to_string(),
-            "cannot apply recorded edits for src/a.py"
-        );
-        assert_eq!(
-            PatchError::NonUtf8Candidate {
-                path: "src/a.py".to_owned(),
-            }
-            .to_string(),
-            "candidate for src/a.py is not UTF-8 text"
-        );
-        assert_eq!(
-            PatchError::Render {
-                detail: "boom".to_owned(),
-            }
-            .to_string(),
-            "failed to render patch: boom"
-        );
-        let sources = BTreeMap::new();
-        let changes = vec![FileChange {
-            path: "src/missing.py".to_owned(),
-            original_digest: dx_digest::blake3(b"x"),
-            edits: vec![],
-        }];
-        assert_eq!(
-            render_diff_patch(&sources, &changes).expect_err("missing source"),
-            PatchError::MissingSource {
-                path: "src/missing.py".to_owned(),
-            }
-        );
+    fn a_patch_that_cannot_be_rendered_names_the_file_and_the_cause() {
+        let path = "src/a b.py";
+        let bytes = |text: &[u8]| Some(SourceRead::Bytes(text.to_vec()));
+        let split = "\u{e9}".as_bytes();
+        for (name, source, edits, want) in [
+            (
+                "no source",
+                None,
+                vec![],
+                "cannot render patch without verified source for src/a b.py",
+            ),
+            (
+                "stale source",
+                Some(SourceRead::Stale),
+                vec![],
+                "cannot render patch without verified source for src/a b.py",
+            ),
+            (
+                "binary source",
+                bytes(b"\xff\n"),
+                vec![],
+                "source for src/a b.py is not UTF-8 text",
+            ),
+            (
+                "edit past the end",
+                bytes(b"x\n"),
+                vec![(1, 9, String::new())],
+                "cannot apply recorded edits for src/a b.py",
+            ),
+            (
+                "edit inside a character",
+                bytes(split),
+                vec![(1, 2, String::new())],
+                "cannot apply recorded edits for src/a b.py",
+            ),
+        ] {
+            let sources: BTreeMap<String, SourceRead> = source
+                .into_iter()
+                .map(|read| (path.to_owned(), read))
+                .collect();
+            let changes = [FileChange {
+                path: path.to_owned(),
+                original_digest: dx_digest::blake3(b""),
+                edits,
+            }];
+            let error = render_diff_patch(&sources, &changes).expect_err(name);
+            assert_eq!(error.to_string(), want, "{name}");
+        }
     }
 }

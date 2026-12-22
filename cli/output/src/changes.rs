@@ -202,22 +202,6 @@ mod tests {
     }
 
     #[test]
-    fn change_shapes_validated() {
-        let change = modify();
-        let _unused9 = change_event(&change, ChangeEffect::Proposed, None, false).expect("change");
-        let mut no_digest = change;
-        no_digest.source_digest = None;
-        let _error1 = change_event(&no_digest, ChangeEffect::Proposed, None, false)
-            .expect_err("expected an error");
-        let _unused10 =
-            change_event(&create(), ChangeEffect::Applied, None, false).expect("create");
-        let mut create_digest = create();
-        create_digest.source_digest = Some(DIGEST.to_owned());
-        let _error2 = change_event(&create_digest, ChangeEffect::Proposed, None, false)
-            .expect_err("expected an error");
-    }
-
-    #[test]
     fn compact_records_hold_no_replacement_bodies() {
         let event = change_event(&modify(), ChangeEffect::Proposed, None, false).expect("modify");
         let keys: Vec<&str> = event
@@ -319,7 +303,8 @@ mod tests {
     }
 
     #[test]
-    fn create_shape_violations_fail() {
+    fn a_create_is_one_insertion_at_the_start_of_the_file() {
+        drop(change_event(&create(), ChangeEffect::Proposed, None, false).expect("one insertion"));
         let mut two_edits = create();
         two_edits.edits.push(Edit {
             end: 0,

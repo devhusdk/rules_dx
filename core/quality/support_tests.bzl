@@ -2,7 +2,7 @@
 
 load("//cli/prebuilt:tools.bzl", "DEV_SOURCE_FALLBACK", "TOOLS")
 load("//core:platform_support.bzl", "lang_cells")
-load("//core:quality_pins_data.bzl", "QUALITY_DATA")
+load("//core:quality_pins_data.bzl", "quality_data")
 load("//core/quality/artifacts:hub.bzl", "EMULATED_TOOLS", "PLATFORM_FALLBACKS")
 load("//core/quality/testdata:all_languages.bzl", "real_wired_capabilities")
 load("//core/quality/testdata:real_result_cases.bzl", "REAL_RESULT_CASES", "real_result_evidence")
@@ -27,7 +27,7 @@ def _without(wired, tool, capability):
 def _artifact_platforms():
     """Returns the pinned artifact platforms keyed by tool."""
     by_tool = {}
-    for artifact in [a for t in QUALITY_DATA["dx_quality_tools"].values() for a in t.values()]:
+    for artifact in [a for t in quality_data()["dx_quality_tools"].values() for a in t.values()]:
         by_tool.setdefault(artifact["tool"], []).append(artifact["os"] + "_" + artifact["cpu"])
     return by_tool
 
@@ -233,9 +233,9 @@ def _toolchain_platforms():
         "qmllint": [name for name, cell in QT_CELLS.items() if not getattr(cell, "blocker", "")],
     }
 
-_CONFIG_INFRA_DOC_TOOLS = ["ansible_lint", "cfn_lint", "checkmake", "chktex", "cue", "deadnix", "djlint", "flatc", "gersemi", "gplint", "hadolint", "helm", "jsonnet_lint", "jsonnetfmt", "keep_sorted", "kubeconform", "latexindent", "nixfmt", "opa", "pkl", "redocly", "regal", "shellcheck", "terraform", "thrift", "tflint", "trivy_config", "typstyle", "vale", "yamlfmt", "yamllint"]
+_CONFIG_INFRA_DOC_TOOLS = ["ansible_lint", "asciidoctor", "cfn_lint", "checkmake", "chktex", "cue", "deadnix", "djlint", "flatc", "gersemi", "gplint", "hadolint", "helm", "jsonnet_lint", "jsonnetfmt", "keep_sorted", "kubeconform", "latexindent", "nixfmt", "opa", "pkl", "redocly", "regal", "shellcheck", "terraform", "thrift", "tflint", "trivy_config", "typstyle", "vale", "yamlfmt", "yamllint"]
 
-_COMPLETE_TOOLS = ["ansible_lint", "capnp", "cfn_lint", "checkmake", "chktex", "clang_format", "credo", "cue", "dart", "deadnix", "djlint", "elvis", "erlfmt", "flatc", "gersemi", "gofumpt", "gplint", "hadolint", "helm", "hlint", "jsonnet_lint", "jsonnetfmt", "julia_format", "julialint", "keep_sorted", "kubeconform", "latexindent", "mix_format", "modfmt", "nixfmt", "opa", "ormolu", "pkl", "pkl_lsp", "psscriptanalyzer", "qmlformat", "qmllint", "redocly", "regal", "rubocop", "rustfmt", "shellcheck", "terraform", "thrift", "tflint", "trivy_config", "typstyle", "vale", "yamlfmt", "yamllint", "zig_fmt"]
+_COMPLETE_TOOLS = ["ansible_lint", "asciidoctor", "capnp", "cfn_lint", "checkmake", "chktex", "clang_format", "credo", "cue", "dart", "deadnix", "djlint", "elvis", "erlfmt", "flatc", "gersemi", "gofumpt", "gplint", "hadolint", "helm", "hlint", "jsonnet_lint", "jsonnetfmt", "julia_format", "julialint", "keep_sorted", "kubeconform", "latexindent", "mix_format", "modfmt", "nixfmt", "opa", "ormolu", "pkl", "pkl_lsp", "psscriptanalyzer", "qmlformat", "qmllint", "redocly", "regal", "rubocop", "rustfmt", "shellcheck", "terraform", "thrift", "tflint", "trivy_config", "typstyle", "vale", "yamlfmt", "yamllint", "zig_fmt"]
 
 def _toolchain_checks():
     """Checks toolchain-supplied claims stay inside the toolchain and cover all platforms."""
@@ -292,6 +292,7 @@ def _record_checks(wired, artifact_platforms):
 
 def support_unit_tests(name):
     wired = real_wired_capabilities()
+    terraform = {r["capability"]: r["platforms"] for r in SUPPORT_RECORDS if r["tool"] == "terraform"}
     starlark_test(
         name = name,
         mode = "unit",
@@ -390,8 +391,8 @@ def support_unit_tests(name):
             ),
             expect_equal(
                 "terraform typecheck record covers the format platforms",
-                [r["platforms"] for r in SUPPORT_RECORDS if r["tool"] == "terraform" and r["capability"] == "typecheck"],
-                [r["platforms"] for r in SUPPORT_RECORDS if r["tool"] == "terraform" and r["capability"] == "format"],
+                terraform["typecheck"],
+                terraform["format"],
             ),
             expect_equal(
                 "support fills in artifact and execution defaults",
@@ -487,7 +488,12 @@ def support_unit_tests(name):
             expect_equal(
                 "unknown capability is rejected",
                 support_record_error({"artifact": "missing", "capability": "audit", "classes": ["text"], "context": "owned", "execution": "direct", "family": "text", "fix": "supported", "platforms": ["linux_x86_64"], "state": "known", "tool": "keep_sorted", "transport": "single"}),
-                "support: tool 'keep_sorted' has no 'audit' capability",
+                "support: unknown capability 'audit' for tool 'keep_sorted'",
+            ),
+            expect_equal(
+                "a capability the tool lacks is rejected",
+                support_record_error({"artifact": "missing", "capability": "format", "classes": ["text"], "context": "owned", "execution": "direct", "family": "text", "fix": "supported", "platforms": ["linux_x86_64"], "state": "known", "tool": "keep_sorted", "transport": "single"}),
+                "support: tool 'keep_sorted' has no 'format' capability",
             ),
             expect_equal(
                 "unclassified class is rejected",

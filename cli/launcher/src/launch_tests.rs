@@ -2,6 +2,7 @@ use crate::launch::{
     Item, Plan, arguments, child_env, command, descriptor_candidates, descriptor_keys,
     descriptor_path, exec_path_copy, parse, plan, run, run_with, runfiles_env,
 };
+use core::slice;
 use dx_path_resolve::Resolver;
 use dx_testing::CommandExt as _;
 use std::env::current_dir;
@@ -480,25 +481,21 @@ fn command_sets_descriptor_env() {
     );
 }
 
-#[cfg(unix)]
 #[test]
 fn command_forwards_non_utf8_arguments() {
-    use std::os::unix::ffi::{OsStrExt as _, OsStringExt as _};
     let plan = Plan {
         args: Vec::new(),
         program: PathBuf::from("prog"),
     };
-    let raw = OsString::from_vec(vec![0x66, 0xff, 0x6f]);
+    let raw = dx_test_scratch::non_utf8_name("f", "o");
     let built = command(
         &plan,
         &[],
         &[],
         ("RUNFILES_DIR", PathBuf::from("/r")),
-        &[raw],
+        slice::from_ref(&raw),
     );
-    let args: Vec<_> = built.get_args().collect();
-    assert_eq!(args.len(), 1);
-    assert_eq!(args[0].as_bytes(), &[0x66, 0xff, 0x6f]);
+    assert_eq!(built.get_args().collect::<Vec<_>>(), [raw.as_os_str()]);
 }
 
 #[test]
@@ -543,19 +540,17 @@ fn env_dir_is_the_directory_of_the_runfiles_file() {
     assert!(out[0].1.ends_with("bin"));
 }
 
-#[cfg(unix)]
 #[test]
-fn real_program_resolves_symlinks() {
-    use std::os::unix::fs::symlink;
+fn real_program_resolves_directory_links() {
     let scratch = dx_test_scratch::tempdir("exec_launcher_real_program_");
     let tree = scratch.path().to_path_buf();
     fs::create_dir_all(tree.join("_main/real")).unwrap();
     fs::write(tree.join("_main/real/tool"), "").unwrap();
-    symlink(tree.join("_main/real/tool"), tree.join("_main/tool")).unwrap();
+    dx_os_sys_core::fs::link_dir(&tree.join("_main/real"), &tree.join("_main/linked")).unwrap();
     let resolver = Resolver::for_tree(&tree).unwrap();
-    let plain = parse("program=_main/tool\n").unwrap();
+    let plain = parse("program=_main/linked/tool\n").unwrap();
     assert!(!plain.real_program);
-    let real = parse("real_program=_main/tool\n").unwrap();
+    let real = parse("real_program=_main/linked/tool\n").unwrap();
     assert!(real.real_program);
     let planned = plan(&resolver, &real, &|_| None).unwrap();
     assert!(planned.program.ends_with("_main/real/tool"));
@@ -563,6 +558,20 @@ fn real_program_resolves_symlinks() {
         parse("program=a\nreal_program=b\n").unwrap_err().kind(),
         io::ErrorKind::InvalidData
     );
+}
+
+#[cfg(unix)]
+#[test]
+fn real_program_resolves_file_links() {
+    let scratch = dx_test_scratch::tempdir("exec_launcher_real_program_file_");
+    let tree = scratch.path().to_path_buf();
+    fs::create_dir_all(tree.join("_main/real")).unwrap();
+    fs::write(tree.join("_main/real/tool"), "").unwrap();
+    std::os::unix::fs::symlink(tree.join("_main/real/tool"), tree.join("_main/tool")).unwrap();
+    let resolver = Resolver::for_tree(&tree).unwrap();
+    let real = parse("real_program=_main/tool\n").unwrap();
+    let planned = plan(&resolver, &real, &|_| None).unwrap();
+    assert!(planned.program.ends_with("_main/real/tool"));
 }
 
 #[test]

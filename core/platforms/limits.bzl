@@ -1,43 +1,27 @@
-"""Where a rule or a part of a language runs and why only there; lang.json says it for whole languages."""
+"""The rules and parts of a language that run on fewer platforms than the language, from the limits of each lang.json."""
 
-load("//core/pins:dx_playwright.bzl", PLAYWRIGHT = "DATA")
+load("@dx_langs//:langs.bzl", "LANGS")
+load("//core:cells.bzl", "compat_cases")
+load("//core/modules:platforms.bzl", "PLATFORMS", "SUPPORTED_PLATFORMS")
 
 visibility("//...")
 
+def _limit(row):
+    platforms = row.get("platforms", [])
+    return {
+        "platforms": platforms,
+        "reason": row["reason"],
+        "title": row["title"],
+        "unsupported": {platform: row["reason"] for platform in SUPPORTED_PLATFORMS if platform not in platforms},
+    }
+
 LIMITS = {
-    "cc_msvc": {
-        "platforms": ["windows_arm64", "windows_x86_64"],
-        "reason": "Microsoft cl.exe runs on and builds for Windows x86_64 and Windows arm64 only",
-        "title": "MSVC",
-    },
-    "cuda_windows": {
-        "platforms": ["windows_arm64", "windows_x86_64"],
-        "reason": "nvcc compiles CUDA for Windows with Microsoft cl.exe, which runs on Windows only",
-        "title": "CUDA for Windows",
-    },
-    "dotnet_fuzz": {
-        "platforms": ["linux_arm64", "linux_x86_64", "macos_arm64"],
-        "reason": "rules_dx builds the libfuzzer-dotnet driver for Linux and macOS only",
-        "title": ".NET fuzzing",
-    },
-    "rust_browser_test": {
-        "platforms": ["linux_x86_64"],
-        "reason": "rules_dx runs browser tests in Firefox on Linux x86_64 only",
-        "title": "rust_wasm_bindgen_test",
-    },
-    "rust_fuzz": {
-        "platforms": ["linux_arm64", "linux_x86_64", "macos_arm64", "windows_x86_64"],
-        "reason": "rules_dx links the Microsoft AddressSanitizer runtime for Windows x86_64 only",
-        "title": "rust_fuzz_test",
-    },
-    "terraform_provider": {
-        "platforms": [],
-        "reason": "the Terraform lock file has no archive of the provider for this platform",
-        "title": "This Terraform provider",
-    },
-    "typescript_playwright": {
-        "platforms": sorted(PLAYWRIGHT["cells"]),
-        "reason": "rules_dx has no Chromium pin for this platform",
-        "title": "typescript_playwright_test",
-    },
+    name: _limit(row)
+    for manifest in LANGS.values()
+    for name, row in manifest.get("limits", {}).items()
 }
+
+def limit_by_os(name):
+    """Returns a target_compatible_with select that accepts the operating systems of a limit's platforms, on every CPU."""
+    systems = {PLATFORMS[platform]["os"]: None for platform in LIMITS[name]["platforms"]}
+    return select(compat_cases([Label("@platforms//os:" + system) for system in sorted(systems)], name))

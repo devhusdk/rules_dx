@@ -38,7 +38,7 @@ pub const TOOL_CONFIGS: &[ToolConfig] = &[
 """
 
 _CONFIG_STRUCT = """
-#[derive(Debug)]
+#[derive(Clone, Copy, Debug)]
 pub struct ToolConfig {
     pub binds_base: bool,
     pub comment: &'static str,
@@ -46,16 +46,13 @@ pub struct ToolConfig {
     pub config_source: &'static str,
     pub ext: &'static str,
     pub extensions: &'static [&'static str],
-    pub extras: &'static [&'static str],
     pub family: &'static str,
     pub files: &'static [&'static str],
     pub id: &'static str,
     pub init_order: u8,
     pub kind: &'static str,
     pub pyproject_table: &'static str,
-    pub references: &'static [&'static str],
     pub rule_keys: &'static [&'static str],
-    pub shared: bool,
     pub shipped: &'static str,
     pub ships_config: bool,
     pub stage_native: bool,
@@ -103,29 +100,20 @@ def configs_prefix(workspace_root, package):
     root = workspace_root + "/" if workspace_root else ""
     return "../" * depth + root + "core/quality/configs/"
 
-def _shipped(tool, prefix):
+def _shipped(tool):
     config = tool.config
-    ext = config.ext
-    if not ext and config.kind == "flags":
-        ext = "txt"
-    if not ext:
-        return '""'
-    path = "%s%s/config.%s" % (prefix, config.config_dir or tool.id, ext)
-    return 'include_str!("%s")' % path
+    return "%s/config.%s" % (config.config_dir or tool.id, config.ext) if config.ext else ""
 
-def _config_row(tool, prefix):
+def _config_row(tool):
     config = tool.config
     fields = [
         ("id", _str(tool.id)),
         ("suffixes", _strs(config.suffixes)),
         ("files", _strs(config.files)),
         ("ext", _str(config.ext)),
-        ("shared", _bool(config.shared)),
         ("config_dir", _str(config.config_dir)),
         ("comment", _str(config.comment)),
         ("pyproject_table", _str(config.pyproject_table)),
-        ("extras", _strs(config.extras)),
-        ("references", _strs(config.references)),
         ("kind", _str(config.kind)),
         ("ships_config", _bool(config.ships_config)),
         ("binds_base", _bool(config.binds_base)),
@@ -135,23 +123,44 @@ def _config_row(tool, prefix):
         ("extensions", _strs(config.extensions)),
         ("init_order", str(config.init_order)),
         ("rule_keys", _strs(config.rule_keys)),
-        ("shipped", _shipped(tool, prefix)),
+        ("shipped", _str(_shipped(tool))),
         ("suppressions", _strs(config.suppressions)),
         ("suppression_extensions", _strs(config.suppression_extensions)),
     ]
     return "    ToolConfig {\n" + "".join([_field(name, value) for name, value in sorted(fields)]) + "    },\n"
 
-def config_rust(prefix):
+def _configured_tools():
+    return sorted([tool for tool in TOOLS if tool.config.kind != "none"], key = lambda tool: (tool.config.init_order == 0, tool.config.init_order, tool.id))
+
+def config_rust():
     """Returns the full text of the generated dx tool-config table."""
-    tools = sorted([tool for tool in TOOLS if tool.config.kind != "none"], key = lambda tool: (tool.config.init_order == 0, tool.config.init_order, tool.id))
-    return _CONFIG_HEADER + "".join([_config_row(tool, prefix) for tool in tools]) + "];\n" + _CONFIG_STRUCT
+    return _CONFIG_HEADER + "".join([_config_row(tool) for tool in _configured_tools()]) + "];\n" + _CONFIG_STRUCT
 
 def config_tools_gen(name, out, visibility):
     """Declares the generated dx tool-config table as a build output."""
     write_file(
         name = name,
         out = out,
-        content = config_rust(configs_prefix(Label("//:BUILD.bazel").repo_root, native.package_name())).splitlines() + [""],
+        content = config_rust().splitlines() + [""],
+        visibility = visibility,
+    )
+
+_SHIPPED_HEADER = """// Generated from core/quality/tools.bzl.
+
+pub const SHIPPED_CONFIGS: &[(&str, &str)] = &[
+"""
+
+def shipped_configs_rust(prefix):
+    """Returns the full text of the generated table of shipped config paths and contents."""
+    paths = sorted({_shipped(tool): None for tool in _configured_tools() if _shipped(tool)})
+    return _SHIPPED_HEADER + "".join(['    (\n        "%s",\n        include_str!("%s%s"),\n    ),\n' % (path, prefix, path) for path in paths]) + "];\n"
+
+def shipped_configs_gen(name, out, visibility):
+    """Declares the generated table of shipped config contents as a build output."""
+    write_file(
+        name = name,
+        out = out,
+        content = shipped_configs_rust(configs_prefix(Label("//:BUILD.bazel").repo_root, native.package_name())).splitlines() + [""],
         visibility = visibility,
     )
 

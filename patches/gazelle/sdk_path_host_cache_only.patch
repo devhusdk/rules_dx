@@ -1,4 +1,5 @@
 Upstream: bazel-contrib/bazel-gazelle#2538
+Why: `go_repository_cache` resolves the Go SDK path only when `GO_REPOSITORY_USE_HOST_MODCACHE` or `GO_REPOSITORY_USE_HOST_CACHE` is `1`, the only cases that run `go env`. A path in a repository that came from the remote repo contents cache writes the whole repository to disk, so every build that loads `go_deps` wrote the full Go SDK, about 47 s on a Windows runner, though `go.env` records the SDK only as a label
 --- a/internal/env.bzl
 +++ b/internal/env.bzl
 @@ -59,19 +59,18 @@

@@ -46,7 +46,7 @@ Name | Holds
 - A rule with a common role uses its suffix: `library`, `binary`, `test`, `bench` or `fuzz_test`.
 - A provider name ends in `Info`. Lower-cased, it starts with the directory name without underscores.
 - A module extension that creates the language toolchain is named `<lang>`. Any other extension name starts with `<lang>_` or is an ecosystem id from the manifest.
-- The manifest `entry_points` field equals the set of rules and macros `defs.bzl` exports.
+- The entry points of a language are the rules and macros its `<lang>/*.bzl` files export, without the `extensions.bzl` and `repositories.bzl` files. The language page and the supported surface page read them from there.
 - The manifest `title` is the display name and differs from `name`.
 
 ## Executable macros
@@ -60,17 +60,18 @@ Name | Holds
 - `platforms` is a string list of platform labels. Unset or empty means the command-line platform.
 - No other parameter selects a target platform. `platform`, `target_platform`, `cells`, `os` and `arch` are not parameter names.
 - The rule applies the transition in `core/platform.bzl`. No file under `<lang>/private/` names `//command_line_option:platforms`.
-- `target_compatible_with` only marks compatibility. A macro derives it from the manifest `platforms` field through `core/modules/langs.bzl`.
-- The manifest `platforms` field lists host and CI cells. A target-OS list, such as the one in `swift/private/platforms/support.bzl` or `apple/private/ios/cell.bzl`, is outside this rule and not derived from the manifest.
+- A language that builds for the WebAssembly platforms sets `wasm = True` in its `dx_language_spec`. For every other language, `core/platform.bzl` fails a target that lists one.
+- `target_compatible_with` only marks compatibility. A macro derives it from the manifest `platforms` field through `@dx_langs//:langs.bzl`.
+- The manifest `platforms` field lists host and CI cells. A target-OS list, such as the one in `swift/private/platforms/support.bzl` or `flutter/private/platforms.bzl`, is outside this rule and not derived from the manifest.
 
 ## Toolchains
 
 - A language that defines its own toolchain declares `//<lang>:toolchain_type`.
 - The manifest `toolchains` field describes the `toolchain()` targets. `dx run //core/modules:update_lang_projections` writes them to `toolchains/<lang>/BUILD.bazel`, so Bazel picks a toolchain without fetching a repository.
-- A `toolchain()` that the field cannot describe stands in `<lang>/private/toolchain`, or in a template that a `dx_toolchains.package` tag adds to `@dx_toolchains`. An extension writes `toolchain()` targets to a hub of its own only when consumer tags or an upstream table decide which targets exist, as in `@dx_scala_toolchains`.
+- A `toolchain()` that the field cannot describe stands in `<lang>/private/toolchain`, or in a template that a `dx_toolchains.package` tag adds to `@dx_toolchains`. An extension writes `toolchain()` targets to a hub of its own only when consumer tags or an upstream table decide which targets exist, not what they hold.
 - A language that uses an upstream rule set's toolchain registers the upstream repository instead.
 - `MODULE.bazel` registers whole packages, such as `//toolchains/<lang>:all`. Bazel registers the targets of a package in name order, so where order matters the names carry it.
-- Only `dx_pins` in `//core:extensions.bzl` uses `pins.json`, through one `dx_pins.pin` tag per file in `MODULE.bazel`. It loads the checked-in `//core:pins_data.bzl` and `//core:quality_pins_data.bzl` (the `dx_quality_*` data) instead of reading the files, so it records no file input. `dx update` regenerates it when it bumps a pin. After editing a `pins.json` or a `dx_pins` tag by hand, run `dx run //core/modules:update_pins_data`.
+- Only `dx_pins` in `//core:extensions.bzl` uses `pins.json`, through one `dx_pins.pin` tag per file in `MODULE.bazel`. It loads the checked-in `//core:pins_data.bzl` instead of reading the files, so it records no file input. The `dx_quality_*` data is in `//core:quality_pins_data.bzl`, whose `quality_data()` decodes it on each call, so only its text stays in the memory of the Bazel server. `dx update` regenerates these files when it bumps a pin. After editing a `pins.json` or a `dx_pins` tag by hand, run `dx run //core/modules:update_pins_data`.
 - A `dx_pins.pin` tag with `build` declares one repository per platform. When the `<lang>` extension declares the repositories, the tag leaves `build` out and the extension reads the pins from `//core:pins_data.bzl`.
 - Every `use_extension` on a rules_dx label names `//<dir>:extensions.bzl`.
 - Every toolchain and SDK a public rule resolves is declared without `dev_dependency`. A consumer adds no `register_toolchains` line.
@@ -109,7 +110,7 @@ Name | Holds
 A new language takes these steps only.
 
 1. Run `dx run //tools/new_language -- <lang>` and fill in `<lang>/lang.json`. Delete `pins.json` or `extensions.bzl` if the language needs none.
-2. List `<lang>/defs.bzl` and `<lang>/extensions.bzl` in `_STARLARK_SRCS` in `tools/api/BUILD.bazel`.
-3. Add `<lang>/tests/conformance/BUILD.bazel`, and `<lang>/tests/consumer/` when the manifest has `entry_points`.
+2. List every public `.bzl` file of the language in `_STARLARK_SRCS` in `tools/api/BUILD.bazel`.
+3. Add `<lang>/tests/conformance/BUILD.bazel`, and `<lang>/tests/consumer/` when `defs.bzl` exports a rule or macro.
 4. Add the `dx_pins.pin`, `use_extension` and `register_toolchains` lines to `MODULE.bazel`.
 5. Run the generators.

@@ -2,7 +2,6 @@
 
 load("@rules_cuda//cuda:platform_alias_extension.bzl", "platform_alias_repo")
 load("@rules_cuda//cuda/private:component.bzl", "cuda_component")
-load("@rules_cuda//cuda/private:platforms.bzl", "SUPPORTED_PLATFORMS")
 load("@rules_cuda//cuda/private:repositories.bzl", "cuda_toolkit")
 load("//core:license.bzl", "accepted_ids", "unaccepted")
 load("//core/modules:cuda.bzl", "CUDA_PLATFORMS")
@@ -50,29 +49,27 @@ def _impl(module_ctx):
             )
             repos.setdefault(component, {})[platform] = repo
 
-    exact = {}
-    facade = {}
-    for component, by_platform in repos.items():
-        for name, alias in (("cuda_{}_toolchain_{}".format(component, version_label), exact), ("cuda_" + component, facade)):
-            platform_alias_repo(
-                name = name,
-                component_name = component,
-                versions = [version],
-                **{p.replace("-", "_") + "_repos": ({version: by_platform[p]} if p in by_platform else {}) for p in SUPPORTED_PLATFORMS}
-            )
-            alias[component] = "@" + name
+    components = {}
+    for component, platform_repos in repos.items():
+        name = "cuda_{}_{}".format(component, version_label)
+        platform_alias_repo(
+            name = name,
+            component_name = component,
+            platform_repos = platform_repos,
+        )
+        components[component] = "@" + name
 
-    impl_name = "dx_cuda_toolchain"
+    toolchain_name = "dx_cuda_toolchain"
     cuda_toolkit(
-        name = impl_name,
-        components_mapping = exact,
+        name = toolchain_name,
+        components_mapping = components,
         version = version,
     )
     cuda_toolkit(
         name = "cuda",
-        components_mapping = facade,
+        toolchain_components = {version: sorted(components)},
+        toolchain_repositories = {version: "@" + toolchain_name},
         version = version,
-        toolchain_repositories = {version: "@" + impl_name},
     )
     return module_ctx.extension_metadata(reproducible = True)
 

@@ -1,6 +1,6 @@
 """Reads generated BUILD text back into calls, so tests check targets and attributes, not substrings."""
 
-visibility(["//cli/prebuilt", "//core", "//core/tests", "//haskell/tests", "//msix/tests", "//ocaml/tests", "//qt/tests", "//swift/tests"])
+visibility(["//cli/prebuilt", "//core", "//core/tests", "//d/tests", "//haskell/tests", "//msix/tests", "//ocaml/tests", "//qt/tests", "//swift/tests"])
 
 _CONSTANTS = {"False": False, "None": None, "True": True}
 
@@ -104,12 +104,7 @@ def _frame(close, **fields):
     return dict(close = close, separated = True, **fields)
 
 def parse_build(text):
-    """Returns struct(calls, error) for BUILD text a hub generates.
-
-    calls holds each top-level call as struct(kind, args, kwargs). A value is a string, int, bool, None, list,
-    dict, or a call such as select. A concatenation such as srcs = [...] + glob([...]) is a call of kind "+" whose
-    args are the operands in order. error names the first construct outside that subset, and calls is then empty.
-    """
+    """Returns struct(calls, error) for generated BUILD text, with each call as struct(kind, args, kwargs) and a + chain as a call of kind "+"."""
     tokens, error = _tokens(text)
     if error:
         return struct(calls = [], error = error)
@@ -174,10 +169,7 @@ def parse_build(text):
     return struct(calls = calls, error = "")
 
 def build_targets(text):
-    """Returns {name: struct(kind, args, kwargs)} for the named top-level calls of generated BUILD text.
-
-    Fails when the text does not parse or a name repeats, since every later check would read the wrong target.
-    """
+    """Returns {name: struct(kind, args, kwargs)} for the named top-level calls of generated BUILD text."""
     parsed = parse_build(text)
     if parsed.error:
         fail("the generated BUILD text does not parse: " + parsed.error)
@@ -192,10 +184,7 @@ def build_targets(text):
     return targets
 
 def build_strings(text):
-    """Returns every string the calls of generated BUILD text pass, through lists, dict keys and values, and nested calls such as select.
-
-    Fails when the text does not parse.
-    """
+    """Returns every string the calls of generated BUILD text pass, through lists, dict keys and values, and nested calls such as select."""
     parsed = parse_build(text)
     if parsed.error:
         fail("the generated BUILD text does not parse: " + parsed.error)

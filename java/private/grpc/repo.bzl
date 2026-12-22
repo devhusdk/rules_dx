@@ -2,16 +2,14 @@
 
 load("//core:deb_closure.bzl", "deb_closure")
 load("//core:fetch.bzl", "fetch_pin")
+load("//core:ghcr.bzl", "fetch_cell")
 load("//core:host.bzl", "host_cell")
-load("//core:jammy_runtime.bzl", "jammy_packages")
 
 visibility("private")
 
 _CLOSURE_DIR = "closure"
 
 _CLOSURE_LIB = _CLOSURE_DIR + "/lib"
-
-_CLOSURE_PACKAGES = ["gcc-12-base", "libgcc-s1", "libstdc++6"]
 
 _PATCHELF = "_patchelf"
 
@@ -32,14 +30,14 @@ filegroup(
 )
 """
 
-def _link_closure(rctx, binary):
+def _link_closure(rctx, binary, packages):
     patchelf_pins = json.decode(rctx.attr.patchelf)
     host = host_cell(rctx)
     if host not in patchelf_pins:
         fail("{}: the Linux grpc-java plugin gets its RPATH from patchelf, which is pinned for {} hosts only, not {}".format(rctx.name, ", ".join(sorted(patchelf_pins)), host))
     patchelf_pin = patchelf_pins[host]
-    fetch_pin(rctx, patchelf_pin, output = _PATCHELF)
-    deb_closure(rctx, lambda package: package.urls, jammy_packages(rctx.attr.cell, _CLOSURE_PACKAGES), _CLOSURE_DIR)
+    fetch_cell(rctx, patchelf_pin, output = _PATCHELF)
+    deb_closure(rctx, lambda package: package.urls, packages, _CLOSURE_DIR)
     result = rctx.execute([rctx.path(_PATCHELF + "/" + patchelf_pin["binary"]), "--force-rpath", "--set-rpath", "$ORIGIN/" + _CLOSURE_LIB, binary])
     if result.return_code != 0:
         fail("{}: patchelf failed ({}):\n{}{}".format(rctx.name, result.return_code, result.stdout, result.stderr))
@@ -49,8 +47,9 @@ def _grpc_java_plugin_impl(rctx):
     pin = json.decode(rctx.attr.pin)
     binary = pin["binary"]
     fetch_pin(rctx, pin, download_as = binary, executable = True)
-    if rctx.attr.cell.startswith("linux_"):
-        _link_closure(rctx, binary)
+    packages = [struct(**package) for package in json.decode(rctx.attr.packages)]
+    if packages:
+        _link_closure(rctx, binary, packages)
     rctx.file("REPO.bazel", "")
     rctx.file("BUILD.bazel", _BUILD.format(binary = binary, closure = _CLOSURE_DIR, lib = _CLOSURE_LIB))
     return rctx.repo_metadata(reproducible = True)
@@ -59,7 +58,7 @@ grpc_java_plugin_repo = repository_rule(
     implementation = _grpc_java_plugin_impl,
     doc = "Downloads the prebuilt protoc-gen-grpc-java of one cell; on Linux it also unpacks the pinned Ubuntu libstdc++ and libgcc_s and points the binary's RPATH, which also serves libstdc++'s own lookup of libgcc_s, at them.",
     attrs = {
-        "cell": attr.string(mandatory = True, doc = "Platform key of the cell."),
+        "packages": attr.string(mandatory = True, doc = "JSON list of the .deb packages the binary loads libraries from."),
         "patchelf": attr.string(mandatory = True, doc = "JSON of the patchelf pins by host cell."),
         "pin": attr.string(mandatory = True, doc = "JSON object of the cell's binary, urls and sha256."),
     },

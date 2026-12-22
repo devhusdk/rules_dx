@@ -35,6 +35,9 @@ fn parse_errors_name_the_file() {
     write(root, "MODULE.bazel", "module(name = \"demo\")\n").unwrap();
     write(root, "app/BUILD.bazel", "load(\"//:defs.bzl\"\n").unwrap();
     let error = build_file_labels(&crate::SourceTree::changing(root)).expect_err("parse error");
+    let place = error.location().expect("BUILD location");
+    assert_eq!(place.file(), "app/BUILD.bazel");
+    assert!(place.line().is_some(), "{place:?}");
     assert!(error.message().starts_with("app/BUILD.bazel: "), "{error}");
     write(root, "MODULE.bazel", "module(name = \n").unwrap();
     let module_error =
@@ -43,4 +46,7 @@ fn parse_errors_name_the_file() {
         module_error.message().starts_with("MODULE.bazel: "),
         "{module_error}"
     );
+    let module_place = module_error.location().expect("module location");
+    assert_eq!(module_place.file(), "MODULE.bazel");
+    assert!(module_place.line().is_some(), "{module_place:?}");
 }

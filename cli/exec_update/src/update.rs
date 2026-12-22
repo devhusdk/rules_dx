@@ -1,18 +1,21 @@
 #[path = "update_consumer.rs"]
 mod update_consumer;
+use super::guard::{ApplyGuard, Rollback};
 use super::{step, update_add_missing, update_outdated, update_prune, update_unused};
 use alloc::collections::BTreeMap;
 use dx_adopt::dependency_sets;
 use dx_adopt::dependency_sets::Registry;
 use dx_error::code::ErrorCode;
+use dx_error::notice::NoticeCode;
+use dx_error::{DxError, ErrorKind, Location};
 use dx_exec_core::common::{
-    CODE_UPDATE_FAILED, CODE_UPDATE_SET_BLOCKED, CODE_UPDATE_SET_CURRENT, CODE_UPDATE_SET_PINNED,
-    CODE_UPDATE_SET_SUCCESS, Env, check_stdout_write, dependency_sets_failed, emit_built,
-    emit_event, pre_exec, report_dx_error,
+    Env, check_stdout_write, dependency_sets_failed, emit_built, emit_event, pre_exec,
+    report_dx_error,
 };
+use dx_exec_core::failure::{Failure, report_failure};
 use dx_output::{
-    FinishedCounts, NoticeEvent, OutputMode, command_finished, error_event, notice_event,
-    with_correlation,
+    FinishedCounts, NoticeEvent, OutputMode, command_finished, error_event, located_event,
+    notice_event, with_correlation,
 };
 use dx_plan::args::{Command, Invocation};
 use dx_plan::reports::plan_reports;
@@ -79,20 +82,22 @@ impl RunMode {
 
 struct FinishUpdate<'input> {
     attempted: Vec<SetOutcome>,
+    changed: BTreeMap<String, Vec<String>>,
     details: BTreeMap<String, SetDetail>,
     err: &'input mut dyn Write,
     invocation: &'input Invocation,
-    locks: BTreeMap<String, Vec<String>>,
     mode: RunMode,
     out: &'input mut dyn Write,
     packages: BTreeMap<String, Vec<String>>,
-    refresh_failure: Option<String>,
+    refresh_failure: Option<DxError>,
     selected: Vec<String>,
     verbose: bool,
 }
 
 pub(super) struct SetDetail {
-    failure_code: Option<&'static str>,
+    failure_code: Option<ErrorCode>,
+    infra: bool,
+    location: Option<Location>,
     message: String,
 }
 
@@ -113,71 +118,93 @@ pub(crate) fn execute_update(invocation: &Invocation, env: Env<'_>) -> i32 {
         Err(error) => return pre_exec(invocation.output, env.out, env.err, &error.to_string()),
     }
     let verbose = invocation.chatty();
-    let mode = RunMode::of(invocation);
-    if let Some(registry) = match dependency_sets::load(env.workspace) {
-        Ok(registry) => registry,
+    let registry = match dependency_sets::load(env.workspace) {
+        Ok(Some(registry)) => registry,
+        Ok(None) => {
+            let failure = no_sets(env.workspace);
+            return report_failure(invocation.output, env.out, env.err, &failure);
+        }
         Err(error) => {
             return dependency_sets_failed(invocation.output, env.out, env.err, &error);
         }
-    } {
-        if invocation.prune
-            && let Err(code) = prune_unused(
-                invocation,
-                env.workspace,
-                env.query_runner,
-                &registry,
-                env.out,
-                env.err,
-            )
-        {
-            return code;
-        }
-        let fetch = update_outdated::registry_fetch(env.workspace, &invocation.bazel_head());
-        if invocation.add_missing
-            && let Err(code) = add_missing(
-                invocation,
-                env.workspace,
-                env.query_runner,
-                &registry,
-                &fetch,
-                env.out,
-                env.err,
-            )
-        {
-            return code;
-        }
-        if invocation.applies()
-            && !invocation.offline
-            && !invocation.frozen
-            && let Err(code) = add_named(
-                invocation,
-                env.workspace,
-                &registry,
-                &fetch,
-                env.out,
-                env.err,
-            )
-        {
-            return code;
-        }
-        return update_consumer::execute_configured(invocation, env, &registry, verbose, mode);
+    };
+    if !invocation.applies() {
+        return update_consumer::execute_configured(invocation, env, &registry, None, verbose);
     }
-    let message = no_sets_message(env.workspace);
-    pre_exec(invocation.output, env.out, env.err, &message)
+    let guard = match dependency_sets::resolve(&registry, &invocation.targets) {
+        Ok(resolved) => ApplyGuard::take(env.workspace, &resolved),
+        Err(error) => {
+            return dependency_sets_failed(invocation.output, env.out, env.err, &error);
+        }
+    };
+    let edited = edit_manifests(
+        invocation,
+        env.workspace,
+        env.query_runner,
+        &registry,
+        env.out,
+        env.err,
+    );
+    if let Err(code) = edited {
+        report_restored(env.err, &guard.restore_all(env.workspace));
+        return code;
+    }
+    update_consumer::execute_configured(invocation, env, &registry, Some(&guard), verbose)
 }
 
-pub(super) fn no_sets_message(workspace: &Path) -> String {
+fn edit_manifests(
+    invocation: &Invocation,
+    workspace: &Path,
+    query_runner: &dyn QueryRunner,
+    registry: &Registry,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+) -> Result<(), i32> {
+    if invocation.prune {
+        prune_unused(invocation, workspace, query_runner, registry, out, err)?;
+    }
+    let fetch = update_outdated::registry_fetch(workspace, &invocation.bazel_head());
+    if invocation.add_missing {
+        add_missing(
+            invocation,
+            workspace,
+            query_runner,
+            registry,
+            &fetch,
+            out,
+            err,
+        )?;
+    }
+    if !invocation.offline && !invocation.frozen {
+        add_named(invocation, workspace, registry, &fetch, out, err)?;
+    }
+    Ok(())
+}
+
+fn report_restored(err: &mut dyn Write, rollback: &Rollback) {
+    if let Some(summary) = rollback.summary() {
+        dx_output::write_stderr(err, format_args!("dx: update_restored: {summary}\n"));
+    }
+}
+
+pub(super) fn no_sets(workspace: &Path) -> Failure {
     let unlocked = match dx_adopt::unlocked_manifests(workspace) {
         Ok(unlocked) => unlocked,
-        Err(error) => return format!("lock hubs not read: {error}"),
+        Err(error) => {
+            let message = format!("lock hubs not read: {error}");
+            return Failure {
+                message,
+                ..Failure::dependency_sets(&error.into())
+            };
+        }
     };
     if unlocked.is_empty() {
-        "no dependency sets".to_owned()
+        Failure::invalid_arguments("no dependency sets")
     } else {
-        format!(
+        Failure::invalid_arguments(&format!(
             "no lock yet for {}; run dx generate --apply",
             unlocked.join(", ")
-        )
+        ))
     }
 }
 
@@ -200,7 +227,15 @@ fn prune_unused(
         &invocation.bazel_startup_options,
     ) {
         Ok(unused) => unused,
-        Err(error) => return Err(pre_exec(invocation.output, out, err, &error.to_string())),
+        Err(error) => {
+            return Err(report_dx_error(
+                invocation.output,
+                out,
+                err,
+                ErrorCode::UpdateFailed,
+                &error,
+            ));
+        }
     };
     match update_prune::prune(workspace, &unused) {
         Ok(removed) => {
@@ -219,7 +254,7 @@ fn prune_unused(
             invocation.output,
             out,
             err,
-            CODE_UPDATE_FAILED,
+            ErrorCode::UpdateFailed,
             &error,
         )),
     }
@@ -274,7 +309,7 @@ fn add_named(
 
 fn report_added(
     invocation: &Invocation,
-    added: Result<Vec<update_add_missing::Added>, dx_error::DxError>,
+    added: Result<Vec<update_add_missing::Added>, DxError>,
     out: &mut dyn Write,
     err: &mut dyn Write,
 ) -> Result<(), i32> {
@@ -295,7 +330,7 @@ fn report_added(
             invocation.output,
             out,
             err,
-            CODE_UPDATE_FAILED,
+            ErrorCode::UpdateFailed,
             &error,
         )),
     }
@@ -311,7 +346,7 @@ fn finish_update(finish: FinishUpdate<'_>) -> i32 {
         mut details,
         verbose,
         mode,
-        locks,
+        changed,
         packages,
         refresh_failure,
     } = finish;
@@ -323,13 +358,13 @@ fn finish_update(finish: FinishUpdate<'_>) -> i32 {
                 invocation.output,
                 out,
                 err,
-                CODE_UPDATE_FAILED,
-                &dx_error::DxError::failure(error.to_string()),
+                ErrorCode::UpdateFailed,
+                &DxError::failure(error.to_string()),
             );
         }
     };
-    let recovery = recovery::plan(&report, mode.retry_mode(), &locks, &packages);
-    if let Some(message) = refresh_failure {
+    let recovery = recovery::plan(&report, mode.retry_mode(), &changed, &packages);
+    if let Some(failure) = refresh_failure {
         let set = root_lock::ROOT_LOCK.to_owned();
         report.outcomes.push(ReportedOutcome {
             set: set.clone(),
@@ -339,13 +374,28 @@ fn finish_update(finish: FinishUpdate<'_>) -> i32 {
         let _unused1 = details.insert(
             set,
             SetDetail {
-                message,
+                message: failure.message().to_owned(),
                 failure_code: None,
+                infra: failure.kind() == ErrorKind::Infra,
+                location: failure.location().cloned(),
             },
         );
     }
-    if invocation.output == OutputMode::Json {
-        emit_update_json(out, err, &report, &details, verbose, recovery.as_ref())
+    let exit = if details.values().any(|detail| detail.infra) {
+        dx_error::EXIT_INFRA
+    } else {
+        report::exit_code(&report)
+    };
+    let emitted = if invocation.output == OutputMode::Json {
+        emit_update_json(
+            out,
+            err,
+            &report,
+            &details,
+            verbose,
+            recovery.as_ref(),
+            exit,
+        )
     } else {
         emit_update_text(
             out,
@@ -356,7 +406,8 @@ fn finish_update(finish: FinishUpdate<'_>) -> i32 {
             recovery.as_ref(),
             mode,
         )
-    }
+    };
+    emitted.err().unwrap_or(exit)
 }
 
 pub(super) fn record_named(
@@ -375,6 +426,8 @@ pub(super) fn record_named(
         SetDetail {
             message,
             failure_code: None,
+            infra: false,
+            location: None,
         },
     );
 }
@@ -391,10 +444,12 @@ pub(super) fn record_backend_error(
     record_named(attempted, details, name, status, message);
     if let Some(detail) = details.get_mut(name) {
         detail.failure_code = failure_code;
+        detail.infra = matches!(*error, BackendError::Read { .. });
+        detail.location = error.location().cloned();
     }
 }
 
-fn unavailable_message(name: &str) -> String {
+pub(super) fn unavailable_message(name: &str) -> String {
     format!(
         "cannot check {name}: no check tool is set up for it; refresh with `dx update --apply {name}`"
     )
@@ -411,6 +466,7 @@ fn backend_error_status(error: &BackendError, verb: &str, name: &str) -> Status 
         | BackendError::NonUtf8Path { .. }
         | BackendError::BackendUnavailable { .. }
         | BackendError::NoCacheDir { .. }
+        | BackendError::Read { .. }
         | BackendError::Hubs { .. } => (
             SetStatus::Failed,
             format!("failed to {verb} {name}: {error}"),
@@ -436,7 +492,7 @@ fn emit_settled_json(
 ) -> Result<(), i32> {
     let (code, fallback) = match status {
         ReportedStatus::Current => (
-            CODE_UPDATE_SET_CURRENT,
+            NoticeCode::UpdateSetCurrent,
             format!("{set_name} lockfile current"),
         ),
         ReportedStatus::Updated
@@ -444,7 +500,7 @@ fn emit_settled_json(
         | ReportedStatus::Unsupported
         | ReportedStatus::Failed
         | ReportedStatus::Blocked => (
-            CODE_UPDATE_SET_PINNED,
+            NoticeCode::UpdateSetPinned,
             format!("{set_name} pins are manual; nothing to resolve"),
         ),
     };
@@ -481,7 +537,7 @@ fn emit_outcome_json(
             let built = notice_event(&NoticeEvent {
                 related_command: Some("update".to_owned()),
                 scope: Some(vec![set_name.to_owned()]),
-                ..NoticeEvent::info(CODE_UPDATE_SET_SUCCESS, message)
+                ..NoticeEvent::info(NoticeCode::UpdateSetSuccess, message)
             })
             .map(|event| with_correlation(event.clone(), &correlation).unwrap_or(event));
             emit_built(out, built)?;
@@ -497,7 +553,7 @@ fn emit_outcome_json(
             emit_built(
                 out,
                 error_event(
-                    ErrorCode::UpdateSetUnsupported.name(),
+                    ErrorCode::UpdateSetUnsupported,
                     &message,
                     None,
                     None,
@@ -521,13 +577,16 @@ fn emit_outcome_json(
             let code = details
                 .get(set_name)
                 .and_then(|detail| detail.failure_code)
-                .unwrap_or(CODE_UPDATE_FAILED);
+                .unwrap_or(ErrorCode::UpdateFailed);
+            let location = details
+                .get(set_name)
+                .and_then(|detail| detail.location.as_ref());
             emit_built(
                 out,
-                error_event(code, &message, None, None, Some("execute"))
+                located_event(code, &message, location)
                     .map(|event| with_correlation(event.clone(), &correlation).unwrap_or(event)),
             )?;
-            dx_output::write_stderr(err, format_args!("dx: {code}: {message}\n"));
+            dx_output::write_stderr(err, format_args!("dx: {}: {message}\n", code.name()));
         }
         ReportedStatus::Blocked => {
             let message = format!("blocked {set_name} (depends on a failed update)");
@@ -536,7 +595,7 @@ fn emit_outcome_json(
                 notice_event(&NoticeEvent {
                     related_command: Some("update".to_owned()),
                     scope: Some(vec![set_name.to_owned()]),
-                    ..NoticeEvent::warning(CODE_UPDATE_SET_BLOCKED, message.clone())
+                    ..NoticeEvent::warning(NoticeCode::UpdateSetBlocked, message.clone())
                 })
                 .map(|event| with_correlation(event.clone(), &correlation).unwrap_or(event)),
             )?;
@@ -555,27 +614,27 @@ fn emit_update_json(
     details: &BTreeMap<String, SetDetail>,
     verbose: bool,
     recovery: Option<&RecoveryPlan>,
-) -> i32 {
-    let exit = report::exit_code(report);
+    exit: i32,
+) -> Result<(), i32> {
     for outcome in &report.outcomes {
-        if let Err(exit_5) = emit_outcome_json(out, err, outcome, details, verbose) {
-            return exit_5;
-        }
+        emit_outcome_json(out, err, outcome, details, verbose)?;
     }
     if let Some(plan) = recovery {
-        if let Err(exit_4) = emit_built(
+        emit_built(
             out,
             notice_event(&NoticeEvent {
                 related_command: Some("update".to_owned()),
                 scope: Some(plan.retry_sets.clone()),
-                ..NoticeEvent::warning(recovery::RECOVERY_CODE, plan.message.clone())
+                ..NoticeEvent::warning(NoticeCode::UpdateRecovery, plan.message.clone())
             }),
-        ) {
-            return exit_4;
-        }
+        )?;
         dx_output::write_stderr(
             err,
-            format_args!("dx: {}: {}\n", recovery::RECOVERY_CODE, plan.message),
+            format_args!(
+                "dx: {}: {}\n",
+                NoticeCode::UpdateRecovery.name(),
+                plan.message
+            ),
         );
     }
     let finished = command_finished(
@@ -585,10 +644,7 @@ fn emit_update_json(
             ..FinishedCounts::default()
         },
     );
-    if let Err(exit_3) = emit_event(out, &finished) {
-        return exit_3;
-    }
-    exit
+    emit_event(out, &finished)
 }
 
 fn emit_update_text(
@@ -599,16 +655,13 @@ fn emit_update_text(
     verbose: bool,
     recovery: Option<&RecoveryPlan>,
     mode: RunMode,
-) -> i32 {
-    let exit = report::exit_code(report);
+) -> Result<(), i32> {
     for outcome in &report.outcomes {
         match outcome.status {
             ReportedStatus::Updated | ReportedStatus::Current | ReportedStatus::Pinned => {
                 if verbose && let Some(detail) = details.get(outcome.set.as_str()) {
                     let message = &detail.message;
-                    if let Err(exit_2) = check_stdout_write(writeln!(out, "{message}")) {
-                        return exit_2;
-                    }
+                    check_stdout_write(writeln!(out, "{message}"))?;
                 }
             }
             ReportedStatus::Unsupported => {
@@ -625,20 +678,18 @@ fn emit_update_text(
             }
             ReportedStatus::Failed => {
                 if let Some(detail) = details.get(outcome.set.as_str()) {
-                    let code = detail.failure_code.unwrap_or(CODE_UPDATE_FAILED);
+                    let code = detail.failure_code.unwrap_or(ErrorCode::UpdateFailed);
                     let message = &detail.message;
-                    dx_output::write_stderr(err, format_args!("dx: {code}: {message}\n"));
+                    dx_output::write_stderr(err, format_args!("dx: {}: {message}\n", code.name()));
                 }
             }
             ReportedStatus::Blocked => {
-                if verbose
-                    && let Err(exit_inner) = check_stdout_write(writeln!(
+                if verbose {
+                    check_stdout_write(writeln!(
                         out,
                         "blocked {} (depends on a failed update)",
                         outcome.set
-                    ))
-                {
-                    return exit_inner;
+                    ))?;
                 }
             }
         }
@@ -646,16 +697,17 @@ fn emit_update_text(
     if let Some(plan) = recovery {
         dx_output::write_stderr(
             err,
-            format_args!("dx: {}: {}\n", recovery::RECOVERY_CODE, plan.message),
+            format_args!(
+                "dx: {}: {}\n",
+                NoticeCode::UpdateRecovery.name(),
+                plan.message
+            ),
         );
     }
-    if verbose
-        && let Err(exit_next) =
-            check_stdout_write(writeln!(out, "{}", status_summary(report, mode)))
-    {
-        return exit_next;
+    if verbose {
+        check_stdout_write(writeln!(out, "{}", status_summary(report, mode)))?;
     }
-    exit
+    Ok(())
 }
 
 fn status_summary(report: &UpdateReport, mode: RunMode) -> String {
@@ -685,10 +737,13 @@ mod update_check;
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::test_env::{
+        CannotStart, Content, ExitZero, HUBS, Hub, LAUNCH_ERRORS, TestEnv, UNUSABLE_MANIFESTS, UV,
+    };
     use dx_adopt::dependency_sets::{DependencySet, Ecosystem};
-    use dx_error::DxError;
     use dx_plan::args::parse;
     use dx_plan::resolve::QueryResult;
+    use dx_process::{BazelHead, ChildStatus, Runner};
     use std::fs;
     #[cfg(unix)]
     use std::fs::Permissions;
@@ -722,6 +777,7 @@ mod tests {
                 locks: vec![lock_path],
                 scopes: Vec::new(),
                 repository: None,
+                unread: None,
             }],
         };
         (dir, registry)
@@ -770,6 +826,137 @@ mod tests {
         assert_runtime_failure(code, dx_error::EXIT_FAILURE, &out, &err);
     }
 
+    #[test]
+    fn a_prune_that_cannot_use_a_manifest_exits_by_cause() {
+        for (unreadable, expected) in [
+            (false, dx_error::EXIT_FAILURE),
+            (true, dx_error::EXIT_INFRA),
+        ] {
+            let (dir, registry) = workspace("{", "");
+            if unreadable {
+                let manifest = dir.path().join(&registry.sets[0].manifests[0]);
+                fs::remove_file(&manifest).unwrap();
+                fs::create_dir_all(&manifest).unwrap();
+            }
+            let (mut out, mut err) = (Vec::new(), Vec::new());
+            let code = prune_unused(
+                &json_invocation("--prune"),
+                dir.path(),
+                &NoQuery,
+                &registry,
+                &mut out,
+                &mut err,
+            )
+            .expect_err("fails");
+            assert_runtime_failure(code, expected, &out, &err);
+        }
+    }
+
+    #[test]
+    fn an_update_that_cannot_use_a_manifest_exits_by_cause() {
+        for flags in [&[][..], &["--apply"], &["--apply", "--prune"]] {
+            for (name, manifest, expected) in UNUSABLE_MANIFESTS {
+                let test = TestEnv::new("unusable-manifest");
+                test.cargo_set(&manifest, "version = 4\n");
+                let args: Vec<String> = ["update", "--output=json"]
+                    .iter()
+                    .chain(flags)
+                    .map(|&arg| arg.to_owned())
+                    .collect();
+                let invocation = parse(&args).expect("parse");
+                let (mut out, mut err) = (Vec::new(), Vec::new());
+                let code = execute_update(&invocation, test.env(&ExitZero, &mut out, &mut err));
+                let output = String::from_utf8_lossy(&out);
+                assert_runtime_failure(code, expected, &out, &err);
+                assert!(
+                    output.contains(&format!("\"exit_code\":{expected}")),
+                    "{name} {flags:?}: {output}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn a_uv_update_that_cannot_use_a_manifest_exits_by_cause() {
+        for flags in [&[][..], &["--apply"], &["--apply", "--prune"]] {
+            for (name, manifest, expected) in UNUSABLE_MANIFESTS {
+                let test = TestEnv::new("unusable-uv");
+                test.hub_set(&UV, &manifest);
+                let (code, output) = update_json(&test, &ExitZero, flags);
+                assert_eq!(code, expected, "{name} {flags:?}: {output}");
+            }
+            let test = TestEnv::new("unusable-uv-parent");
+            test.uv_set_below_a_directory_manifest();
+            let (code, output) = update_json(&test, &ExitZero, flags);
+            assert_eq!(code, dx_error::EXIT_INFRA, "parent {flags:?}: {output}");
+        }
+    }
+
+    fn update_json(test: &TestEnv, runner: &dyn Runner, flags: &[&str]) -> (i32, String) {
+        let args = [&["update", "--output=json"], flags].concat();
+        let invocation = parse(&dx_testing::cli::strings(&args)).expect("parse");
+        let (mut out, mut err) = (Vec::new(), Vec::new());
+        let code = execute_update(&invocation, test.env(runner, &mut out, &mut err));
+        (code, String::from_utf8_lossy(&out).into_owned())
+    }
+
+    struct CannotRefreshRootLock(io::ErrorKind);
+
+    impl Runner for CannotRefreshRootLock {
+        fn run(
+            &self,
+            argv: &[String],
+            _cwd: &Path,
+            _env: &[(&str, &str)],
+        ) -> io::Result<ChildStatus> {
+            if argv == root_lock::argv(&BazelHead::default()) {
+                return Err(io::Error::from(self.0));
+            }
+            Ok(ChildStatus::exited(0))
+        }
+    }
+
+    #[test]
+    fn an_update_that_cannot_start_a_tool_exits_by_cause() {
+        let bazel_only = |hub: &&Hub| !matches!(hub.ecosystem, Ecosystem::Julia | Ecosystem::Uv);
+        for (kind, expected) in LAUNCH_ERRORS {
+            let runners: [(&str, &dyn Runner); 2] = [
+                ("tool", &CannotStart(kind)),
+                ("root lock", &CannotRefreshRootLock(kind)),
+            ];
+            for hub in HUBS.iter().filter(bazel_only) {
+                for (name, runner) in runners {
+                    let test = TestEnv::new("cannot-start");
+                    test.hub_set(hub, &Content::Bytes(b""));
+                    dx_test_scratch::write_file(&test.workspace, root_lock::ROOT_LOCK, "{}");
+                    let (code, output) = update_json(&test, runner, &["--apply"]);
+                    assert_eq!(
+                        code, expected,
+                        "{name} {:?} {kind:?}: {output}",
+                        hub.ecosystem
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn an_update_that_cannot_read_a_manifest_exits_3_for_every_hub() {
+        for hub in HUBS {
+            for flags in [&[][..], &["--apply"], &["--apply", "--prune"]] {
+                let test = TestEnv::new("unreadable-manifest");
+                test.hub_set(hub, &Content::Directory);
+                let (code, output) = update_json(&test, &ExitZero, flags);
+                assert_eq!(
+                    code,
+                    dx_error::EXIT_INFRA,
+                    "{:?} {flags:?}: {output}",
+                    hub.ecosystem
+                );
+            }
+        }
+    }
+
     #[cfg(unix)]
     #[test]
     fn a_failed_prune_is_a_runtime_error_on_stdout() {
@@ -783,9 +970,7 @@ mod tests {
             .join(format!("web/{}", Ecosystem::Npm.manifest_name()));
         let parent = manifest.parent().expect("manifest dir");
         fs::set_permissions(parent, Permissions::from_mode(0o555)).unwrap();
-        if fs::write(parent.join("probe"), b"").is_ok() {
-            return;
-        }
+        dx_test_scratch::obey_permissions();
         let (mut out, mut err) = (Vec::new(), Vec::new());
         let code = prune_unused(
             &json_invocation("--prune"),

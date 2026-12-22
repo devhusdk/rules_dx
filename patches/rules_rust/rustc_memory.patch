@@ -1,21 +1,61 @@
-Upstream: none (measured for rules_dx; rustc declares CPUs but no memory)
+Upstream: none (rules_dx only: the memory steps come from peaks measured on the Rust targets of rules_dx)
+Why: `Rustc` actions declare memory by the number of crates they read, which stays the same when a crate names a directory instead of its files. They declared none, so Bazel assumed 250 MB for compiles that peak between 400 and 1500 MB and ran too many at once when memory was short. Not applied when `--@rules_rust//rust/settings:codegen_units` is set, which still declares CPUs only
+--- a/rust/private/rustc.bzl
++++ b/rust/private/rustc.bzl
+@@ -2545,7 +2545,7 @@ def rustc_compile(
+             mnemonic = mnemonic,
+             progress_message = progress_message or "Compiling Rust {} %{{label}} ({})".format(crate_info.type, mnemonic),
+             toolchain = toolchain,
+-            resource_set = get_rustc_resource_set(rust_toolchain),
++            resource_set = get_rustc_resource_set(rust_toolchain, dep_info),
+             execution_requirements = {"supports-path-mapping": ""} if args.supports_path_mapping else None,
+         )
+         if args_metadata:
+@@ -2573,7 +2573,7 @@ def rustc_compile(
+             mnemonic = mnemonic,
+             progress_message = progress_message or "Compiling Rust (without process_wrapper) {} %{{label}} ({})".format(crate_info.type, mnemonic),
+             toolchain = toolchain,
+-            resource_set = get_rustc_resource_set(rust_toolchain),
++            resource_set = get_rustc_resource_set(rust_toolchain, dep_info),
+             execution_requirements = {"supports-path-mapping": ""} if args.supports_path_mapping else None,
+         )
+ 
 --- a/rust/private/rustc_resource_set.bzl
 +++ b/rust/private/rustc_resource_set.bzl
-@@ -1,4 +1,12 @@
+@@ -1,5 +1,22 @@
  """Resource set definitions for Rustc actions"""
-+
-+def _resource_set_by_inputs(os_name, inputs_size):
-+    """The peak of rustc follows the number of crates and native libraries it reads."""
-+    if inputs_size <= 1800:
-+        return {"cpu": 1, "memory": 250}
-+    if inputs_size <= 3200:
-+        return {"cpu": 1, "memory": 448}
-+    return {"cpu": 1, "memory": 600 if os_name == "osx" else 768}
  
++def _resource_set_few_crates(_os_name, _inputs):
++    return {"cpu": 1, "memory": 250}
++
++def _resource_set_some_crates(_os_name, _inputs):
++    return {"cpu": 1, "memory": 448}
++
++def _resource_set_many_crates(os_name, _inputs):
++    return {"cpu": 1, "memory": 600 if os_name == "osx" else 768}
++
++def _resource_set_by_crates(crates):
++    """The peak of rustc follows the number of crates it reads."""
++    if crates <= 130:
++        return _resource_set_few_crates
++    if crates <= 250:
++        return _resource_set_some_crates
++    return _resource_set_many_crates
++
  def _resource_set_cpu_1(_os_name, _inputs):
      return {"cpu": 1}
-@@ -283,10 +291,10 @@
+ 
+@@ -276,17 +293,18 @@ def is_codegen_units_enabled(toolchain):
+ 
+     return True
+ 
+-def get_rustc_resource_set(toolchain):
++def get_rustc_resource_set(toolchain, dep_info):
+     """Get the `ctx.actions.run.resource_set` for the `Rustc` action.
+ 
+     Args:
          toolchain (rust_toolchain): The current rust_toolchain toolchain.
++        dep_info (DepInfo): The dependencies of the crate the action compiles.
  
      Returns:
 -        Optional[Callable]: A resource set appropriate for the current configuration.
@@ -23,7 +63,7 @@ Upstream: none (measured for rules_dx; rustc declares CPUs but no memory)
      """
      if not is_codegen_units_enabled(toolchain):
 -        return None
-+        return _resource_set_by_inputs
++        return _resource_set_by_crates(len(dep_info.transitive_crate_outputs.to_list()))
  
      codegen_units = toolchain._codegen_units
  

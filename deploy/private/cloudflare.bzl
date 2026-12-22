@@ -2,8 +2,8 @@
 
 load("@bazel_skylib//lib:shell.bzl", "shell")
 load("//core:rlocation.bzl", "rlocation_path")
-load(":config.bzl", "DEPLOY_TOOL", "deploy_attrs", "deploy_config", "deployment_budget")
-load(":deployment.bzl", "deployment")
+load(":config.bzl", "deploy_attrs", "deploy_config")
+load(":deployment.bzl", "tool_deployment")
 load(":validate_cloudflare.bzl", "cloudflare_pages_error")
 
 visibility("private")
@@ -64,7 +64,6 @@ def cloudflare_pages_deploy(name, account_id, project, branch, production_branch
         fail(error + " (in " + native.package_name() + ":" + name + ")")
 
     check_target = name + "_check"
-    config_target = name + "_config"
 
     native.genrule(
         name = check_target,
@@ -79,11 +78,11 @@ def cloudflare_pages_deploy(name, account_id, project, branch, production_branch
             "$(execpath " + site + ")",
             "$@",
         ]),
-        **attrs
+        **attrs,
     )
 
     _cloudflare_config(
-        name = config_target,
+        name = name + "_config",
         account_id = account_id,
         branch = branch,
         deploy_name = name,
@@ -91,15 +90,15 @@ def cloudflare_pages_deploy(name, account_id, project, branch, production_branch
         project = project,
         site = site,
         wrangler = wrangler,
-        **attrs
+        **attrs,
     )
 
-    deployment(
+    tool_deployment(
         name = name,
-        sbom = sbom,
-        config = ":" + config_target,
         data = [":" + check_target],
-        deploy = DEPLOY_TOOL,
+        artifacts = [site],
+        attrs = attrs,
         build_mode = build_mode,
-        **(deployment_budget(name, size_budget, [site]) | attrs)
+        sbom = sbom,
+        size_budget = size_budget,
     )

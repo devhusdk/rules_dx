@@ -1,4 +1,5 @@
 Upstream: none (rules_dx only: ProtoInfo comes from @rules_dx//core/proto, the same provider the patched protobuf exports)
+Why: `cc_shared_library` loads `ProtoInfo` from `@rules_dx//core/proto`, the same provider the patched protobuf exports, so a build without proto targets does not fetch protobuf. Stays rules_dx only: it loads ProtoInfo from `@rules_dx//core/proto`
 
 diff --git a/cc/private/rules_impl/cc_shared_library.bzl b/cc/private/rules_impl/cc_shared_library.bzl
 index 8566333..a9c5ca9 100644

@@ -3,9 +3,10 @@ use std::env;
 use std::ffi::OsString;
 use std::fs::File;
 use std::io::{self, Write as _};
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::{Command, ExitCode};
 
+use dx_path_resolve::launched_test_binary;
 use dx_process_core::capture::run_checked;
 use dx_process_core::lifecycle::run_command_streamed;
 
@@ -70,7 +71,7 @@ pub fn main() -> ExitCode {
 }
 
 fn run() -> Result<ExitCode, String> {
-    let binary = test_binary()?;
+    let binary = launched_test_binary()?;
     let args: Vec<OsString> = env::args_os().skip(1).collect();
     let Some(shard) = Shard::from_env()? else {
         return status(&binary, args);
@@ -102,18 +103,6 @@ fn run() -> Result<ExitCode, String> {
         }
     }
     Ok(code)
-}
-
-fn test_binary() -> Result<PathBuf, String> {
-    let key = env::var("DX_TEST_BINARY")
-        .map_err(|error| format!("DX_TEST_BINARY is not set: {error}"))?;
-    let resolver = dx_path_resolve::Resolver::for_process()
-        .map_err(|error| format!("cannot open runfiles: {error}"))?;
-    resolver
-        .lookup(&key)
-        .ok()
-        .filter(|path| path.exists())
-        .ok_or_else(|| format!("{key} is not in the runfiles"))
 }
 
 fn status(binary: &Path, args: Vec<OsString>) -> Result<ExitCode, String> {
@@ -199,5 +188,86 @@ mod tests {
             batches(&["toolongname", "a"], 4),
             [vec!["toolongname"], vec!["a"]]
         );
+    }
+
+    #[cfg(unix)]
+    mod launched {
+        use super::*;
+        use dx_testing::CommandExt as _;
+        use std::collections::BTreeSet;
+        use std::process::{self, Output};
+
+        const RUNNER: &str = "DX_SHARD_TEST_RUNNER";
+
+        const FAKE_TESTS: &str = r#"#!/bin/sh
+here=${0%/*}
+case "$*" in
+  *--list*) exec /bin/cat "$here/names" ;;
+esac
+printf 'batch\n' >> "$here/$TEST_SHARD_INDEX.ran"
+printf '%s\n' "$@" >> "$here/$TEST_SHARD_INDEX.ran"
+case "$*" in
+  *broken*) exit 101 ;;
+esac
+"#;
+
+        #[test]
+        fn as_the_runner() {
+            if env::var_os(RUNNER).is_some() {
+                process::exit(i32::from(main() != ExitCode::SUCCESS));
+            }
+        }
+
+        fn launch(dir: &Path, names: &[String], index: &str) -> Output {
+            let tests = dir.join("tests");
+            dx_testing::executable_script(&tests, FAKE_TESTS);
+            dx_testing::write(
+                &dir.join("names"),
+                format!("{}: test\n", names.join(": test\n")),
+            );
+            Command::new(env::current_exe().unwrap())
+                .args(["tests::launched::as_the_runner", "--exact"])
+                .env_remove("RUNFILES_MANIFEST_FILE")
+                .env(RUNNER, "1")
+                .env("DX_TEST_BINARY", &tests)
+                .env("RUNFILES_DIR", dir)
+                .env("TEST_SHARD_INDEX", index)
+                .env(
+                    "TEST_SHARD_STATUS_FILE",
+                    dir.join(format!("{index}.status")),
+                )
+                .env("TEST_TOTAL_SHARDS", "2")
+                .run_output()
+                .unwrap()
+        }
+
+        #[test]
+        fn the_shards_run_every_test_once_and_an_early_failure_is_kept() {
+            let scratch = dx_test_scratch::tempdir("shards");
+            let dir = scratch.path();
+            let mut names: Vec<String> = (0..600)
+                .map(|number| format!("case_{number:0>100}"))
+                .collect();
+            names.push("case_broken".to_owned());
+            names.swap(0, 600);
+            let mut ran = Vec::new();
+            for (index, passed) in [("0", false), ("1", true)] {
+                let output = launch(dir, &names, index);
+                assert_eq!(output.status.success(), passed, "shard {index}: {output:?}");
+                assert!(dir.join(format!("{index}.status")).exists());
+                let log = dx_testing::read(&dir.join(format!("{index}.ran")));
+                assert!(log.matches("batch\n").count() > 1, "shard {index}");
+                ran.extend(
+                    log.lines()
+                        .filter(|line| line.starts_with("case_"))
+                        .map(str::to_owned),
+                );
+            }
+            assert_eq!(ran.len(), names.len());
+            assert_eq!(
+                ran.into_iter().collect::<BTreeSet<_>>(),
+                names.into_iter().collect()
+            );
+        }
     }
 }

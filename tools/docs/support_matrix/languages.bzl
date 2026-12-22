@@ -1,15 +1,12 @@
 """The language list behind docs/support-matrix.md."""
 
+load("@dx_langs//:langs.bzl", "LANGS", "NON_LANGUAGES")
 load("//cc/private/toolchain:pins.bzl", "GCC_VERSION", "LLVM_CLANG_VERSION")
-load("//cc/private/toolchain:unavailable.bzl", "GCC_REASON")
-load("//cc/private/toolchain/msvc:unavailable.bzl", MSVC_REASON = "REASON")
 load("//core:platform.bzl", "PLATFORM_LABELS")
-load("//core/modules:langs.bzl", "LANGS", "NON_LANGUAGES")
 load("//core/modules:lock_registry.bzl", "LOCK_REGISTRY")
 load("//core/modules:platforms.bzl", TABLE = "PLATFORMS")
-load("//core/pins:dx_doxygen.bzl", "DATA")
+load("//core/platforms:limits.bzl", "LIMITS")
 load("//core/quality:support.bzl", "SUPPORT_PLATFORMS")
-load("//tools/docs/cc:repos.bzl", DOXYGEN_UNSUPPORTED_REASON = "UNSUPPORTED_REASON")
 load("//tools/platforms:defs.bzl", "WINDOWS_MSVC_HOST_CONSTRAINTS")
 
 visibility("private")
@@ -213,26 +210,8 @@ ROWS = [
 
 NO_DOC = struct(tool = "", shard = "")
 
-_DOXYGEN_NOT_APPLICABLE = {
-    platform["id"]: DOXYGEN_UNSUPPORTED_REASON
-    for platform in PLATFORMS
-    if platform["id"] not in DATA["cells"]
-}
-
-def _outside(os, reason):
-    return {platform["id"]: reason for platform in PLATFORMS if platform["os"] != os}
-
 def unmanaged_deps(unmanaged, deps, unmanaged_reason):
-    """Appends the lock files dx has no dependency set for to a deps cell.
-
-    Args:
-        unmanaged: the unmanaged_lockfiles of a lang.json.
-        deps: the dependency sets the cell already names, or None.
-        unmanaged_reason: why those lock files have no set, or None.
-
-    Returns:
-        The deps cell text.
-    """
+    """Returns the deps cell text with the lock files dx has no dependency set for, and why when a reason is given."""
     if not unmanaged:
         return deps
     none = "none for " + " and ".join(["`" + lock + "`" for lock in unmanaged])
@@ -240,7 +219,7 @@ def unmanaged_deps(unmanaged, deps, unmanaged_reason):
         none += ": " + unmanaged_reason
     return deps + "; " + none if deps else none
 
-def _language(name, bench = None, fuzz = None, deps = None, unmanaged_reason = None, doc = None, dead_code = None, not_applicable = None):
+def _language(name, bench = None, fuzz = None, deps = None, unmanaged_reason = None, doc = None, dead_code = None):
     deps = unmanaged_deps(LANGS.get(name, {}).get("unmanaged_lockfiles"), deps, unmanaged_reason)
     return struct(
         name = name,
@@ -249,7 +228,6 @@ def _language(name, bench = None, fuzz = None, deps = None, unmanaged_reason = N
         deps = deps,
         doc = doc,
         dead_code = dead_code,
-        not_applicable = not_applicable,
     )
 
 LANGUAGES = [
@@ -279,16 +257,8 @@ LANGUAGES = [
         bench = "cc_bench",
         fuzz = "cc_fuzz_test",
         unmanaged_reason = "there is no vcpkg set",
-        doc = struct(tool = "doxygen", shard = "cc_doc_shard", not_applicable = _DOXYGEN_NOT_APPLICABLE),
+        doc = struct(tool = "doxygen", shard = "cc_doc_shard", not_applicable = LIMITS["cc_doxygen"]["unsupported"]),
         dead_code = ["clang_tidy misc-unused-parameters, misc-unused-using-decls"],
-    ),
-    _language(
-        "cc_gcc",
-        not_applicable = _outside("linux", GCC_REASON),
-    ),
-    _language(
-        "cc_msvc",
-        not_applicable = _outside("windows", MSVC_REASON),
     ),
     _language(
         "csharp",
@@ -301,7 +271,7 @@ LANGUAGES = [
     _language(
         "cuda",
         deps = "none: the CUDA toolkit is a pinned download",
-        doc = struct(tool = "doxygen", shard = "cuda_doc_shard", not_applicable = _DOXYGEN_NOT_APPLICABLE),
+        doc = struct(tool = "doxygen", shard = "cuda_doc_shard", not_applicable = LIMITS["cc_doxygen"]["unsupported"]),
         dead_code = ["none"],
     ),
     _language(
@@ -357,7 +327,7 @@ LANGUAGES = [
         "go",
         bench = "go_bench",
         fuzz = "go_fuzz_test",
-        deps = "`go`; cgo is not supported on `windows_x86_64` and `windows_arm64`: the hermetic Windows toolchain is MSVC ABI only, and cgo needs the MinGW (GNU) ABI",
+        deps = "`go`",
         doc = struct(tool = "go doc", shard = "go_doc_shard"),
         dead_code = ["staticcheck U1000"],
     ),
@@ -373,6 +343,7 @@ LANGUAGES = [
         bench = "java_bench",
         fuzz = "java_fuzz_test",
         deps = "`maven`",
+        unmanaged_reason = "`maven_install.json` is the supported lock file",
         doc = struct(tool = "javadoc", shard = "java_doc_shard"),
         dead_code = ["pmd UnusedLocalVariable, UnusedPrivateField, UnusedPrivateMethod, UnusedFormalParameter"],
     ),
@@ -381,6 +352,7 @@ LANGUAGES = [
         bench = "javascript_bench",
         fuzz = "javascript_fuzz_test",
         deps = "`npm`",
+        unmanaged_reason = "pnpm is the supported manager",
         doc = struct(tool = "typedoc", shard = "javascript_doc_shard"),
         dead_code = ["eslint no-unused-vars"],
     ),
@@ -542,10 +514,22 @@ BENCH = _view("bench")
 FUZZ = _view("fuzz")
 DEPENDENCIES = _view("deps")
 DEAD_CODE = _view("dead_code")
-PLATFORM_NOT_APPLICABLE = _view("not_applicable") | {
+
+_ROW_NAMES = [row["name"] for row in ROWS]
+
+PLATFORM_NOT_APPLICABLE = {
     name: manifest["unsupported"]
     for name, manifest in (LANGS | NON_LANGUAGES).items()
     if "unsupported" in manifest
+} | {
+    name: limit["unsupported"]
+    for name, limit in LIMITS.items()
+    if name in _ROW_NAMES
+}
+LIMITED_RULES = {
+    limit["title"]: limit["unsupported"]
+    for name, limit in LIMITS.items()
+    if limit["platforms"] and name not in _ROW_NAMES
 }
 DOC_TOOLS = {
     lang.name: (None if lang.doc == NO_DOC else {"tool": lang.doc.tool, "shard": lang.doc.shard, "not_applicable": getattr(lang.doc, "not_applicable", {})})

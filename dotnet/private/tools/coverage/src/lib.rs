@@ -17,12 +17,15 @@ mod tests {
     }
 
     #[test]
-    fn rejects_incomplete_or_unknown_config() {
-        assert!(
-            matches!(parse_config("workspace\t_main\n"), Err(ref message) if !message.is_empty())
-        );
-        assert!(matches!(parse_config("bogus\tx\n"), Err(ref message) if !message.is_empty()));
-        assert!(matches!(parse_config("no tab\n"), Err(ref message) if !message.is_empty()));
+    fn an_unusable_config_names_its_key_or_line() {
+        for (text, wanted) in [
+            ("workspace\t_main\n", "config is missing upstream"),
+            ("workspace\t\n", "config is missing workspace"),
+            ("bogus\tx\n", "unknown config key: bogus"),
+            ("no tab\n", "malformed config line: no tab"),
+        ] {
+            assert_eq!(parse_config(text), Err(wanted.to_owned()), "{text:?}");
+        }
     }
 
     #[test]
@@ -71,12 +74,17 @@ mod tests {
             output: "o.info",
             target_args: &[],
         });
-        assert_eq!(args.len(), 7);
-        assert_eq!(quote_arg(""), "\"\"");
+        assert_eq!(
+            args,
+            [
+                "t.dll", "--target", "t.sh", "--format", "lcov", "--output", "o.info"
+            ]
+        );
     }
 
     #[test]
     fn quotes_target_args_by_windows_command_line_rules() {
+        assert_eq!(quote_arg(""), "\"\"");
         assert_eq!(quote_arg("C:\\x\\y"), "C:\\x\\y");
         assert_eq!(
             quote_arg("C:\\Program Files\\x"),
@@ -121,12 +129,200 @@ mod tests {
         assert!(inside.starts_with("_main/a.txt "), "{inside}");
     }
 
+    fn mirror(base: &Path, assemblies: &[String]) -> io::Result<PathBuf> {
+        let mut listed = Runfiles::default();
+        list_folder(&base.join("runfiles"), "", &mut listed)?;
+        let copies = plan::copy_set(&listed.entries, assemblies);
+        let root = base.join("mirror");
+        build_mirror(&root, &listed.entries, &copies)?;
+        link_not_utf8(&root, listed.not_utf8)?;
+        Ok(root)
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_dangling_link_no_assembly_needs_stays_a_link_in_the_mirror() {
+        let scratch = dx_test_scratch::tempdir("dangling");
+        let base = scratch.path();
+        dx_test_scratch::write_file(base, "runfiles/_main/p/t.dll", "assembly");
+        let gone = base.join("gone");
+        std::os::unix::fs::symlink(&gone, base.join("runfiles/_main/p/data")).unwrap();
+        let root = mirror(base, &["_main/p/t.dll".to_owned()]).unwrap();
+        let data = fs::read_link(root.join("_main/p/data")).unwrap();
+        assert_eq!(fs::read_link(data).unwrap(), gone);
+        assert_eq!(
+            fs::read_to_string(root.join("_main/p/t.dll")).unwrap(),
+            "assembly"
+        );
+    }
+
+    #[test]
+    fn names_that_are_not_utf8_keep_their_place_in_the_mirror() {
+        let scratch = dx_test_scratch::tempdir("not_utf8");
+        let base = scratch.path();
+        let runfiles = base.join("runfiles");
+        let package = runfiles.join("_main/p");
+        fs::create_dir_all(&package).unwrap();
+        let file =
+            dx_test_scratch::create_non_utf8(&package, "f", ".txt", |path| fs::write(path, "file"))
+                .unwrap();
+        let folder = dx_test_scratch::create_non_utf8(&package, "d", "", |path| {
+            fs::create_dir_all(path)?;
+            fs::write(path.join("inner.txt"), "inner")
+        })
+        .unwrap();
+        let root = mirror(base, &[]).unwrap();
+        for (path, text) in [(file, "file"), (folder.join("inner.txt"), "inner")] {
+            let place = root.join(path.strip_prefix(&runfiles).unwrap());
+            assert_eq!(fs::read_to_string(place).unwrap(), text);
+        }
+    }
+
+    #[test]
+    fn an_assembly_that_cannot_be_read_is_named_in_the_error() {
+        let scratch = dx_test_scratch::tempdir("unreadable");
+        let base = scratch.path();
+        let assembly = base.join("gone").join("t.dll");
+        let entries = [Entry {
+            rlocation: "_main/p/t.dll".to_owned(),
+            target: Some(assembly.to_string_lossy().into_owned()),
+        }];
+        let copies = plan::copy_set(&entries, &["_main/p/t.dll".to_owned()]);
+        let error = build_mirror(&base.join("mirror"), &entries, &copies).unwrap_err();
+        assert_eq!(error.kind(), io::ErrorKind::NotFound);
+        assert!(
+            error.to_string().contains(&*assembly.to_string_lossy()),
+            "{error}"
+        );
+    }
+
+    #[test]
+    fn a_runfiles_folder_that_cannot_be_listed_is_named_in_the_error() {
+        let scratch = dx_test_scratch::tempdir("unlisted");
+        let error = mirror(scratch.path(), &[]).unwrap_err();
+        let folder = scratch.path().join("runfiles");
+        assert!(
+            error.to_string().contains(&*folder.to_string_lossy()),
+            "{error}"
+        );
+    }
+
     #[test]
     fn maps_exit_codes() {
         assert_eq!(outcome(0), Outcome::Passed);
         assert_eq!(outcome(1), Outcome::TestsFailed(1));
         assert_eq!(outcome(2), Outcome::TestsFailed(2));
         assert_eq!(outcome(101), Outcome::CoverletFailed(101));
+    }
+
+    #[cfg(unix)]
+    mod launched {
+        use super::*;
+        use dx_testing::CommandExt as _;
+        use std::process::Output;
+
+        const LAUNCHER: &str = "DX_COVERLET_TEST_LAUNCHER";
+
+        const FAKE_COVERLET: &str = r#"#!/bin/sh
+printf 'instrumented' >> "$RUNFILES_DIR/_main/p/lib.dll"
+while [ "$1" != --output ]; do shift; done
+printf "$DX_FAKE_REPORT" "$RUNFILES_DIR/_main" > "$2"
+exit "$DX_FAKE_EXIT"
+"#;
+
+        const REPORT: &str =
+            "SF:%s/p/A.cs\nDA:3,1\nend_of_record\nSF:/usr/src/B.cs\nDA:1,1\nend_of_record\n";
+
+        const COVERED: &str = "SF:p/A.cs\nDA:3,1\nend_of_record\n";
+
+        #[test]
+        fn as_the_launcher() {
+            if env::var_os(LAUNCHER).is_some() {
+                let _code = main();
+            }
+        }
+
+        fn launch(dir: &Path, envs: &[(&str, &str)]) -> Output {
+            let files = dir.join("files/_main/p");
+            dx_testing::executable_script(&dir.join("files/coverlet/tool.sh"), FAKE_COVERLET);
+            dx_testing::executable_script(&files.join("t.sh"), "#!/bin/sh\nexit 7\n");
+            dx_testing::write(&files.join("t.dll"), "test");
+            dx_testing::write(&files.join("lib.dll"), "library");
+            dx_testing::write(
+                &files.join("t.coverlet"),
+                "workspace\t_main\nupstream\t_main/p/t.sh\ncoverlet\tcoverlet/tool.sh\ntest_assembly\t_main/p/t.dll\ninstrument\t_main/p/lib.dll\n",
+            );
+            Command::new(env::current_exe().unwrap())
+                .args(["tests::launched::as_the_launcher", "--exact"])
+                .env_remove("COVERAGE_DIR")
+                .env_remove("RUNFILES_MANIFEST_FILE")
+                .env_remove("VERBOSE_COVERAGE")
+                .env(LAUNCHER, "1")
+                .env("DX_COVERLET_CONFIG", "_main/p/t.coverlet")
+                .env("RUNFILES_DIR", dir.join("files"))
+                .env("TEST_TMPDIR", dir.join("tmp"))
+                .envs(envs.iter().copied())
+                .run_output()
+                .unwrap()
+        }
+
+        #[test]
+        fn the_report_and_the_exit_code_follow_coverlet() {
+            for (case, exit, report, code, error, covered) in [
+                ("passed", "0", REPORT, 0, "", Some(COVERED)),
+                ("a test failed", "1", REPORT, 1, "", Some(COVERED)),
+                (
+                    "coverlet failed",
+                    "101",
+                    REPORT,
+                    101,
+                    "dx: coverlet failed\n",
+                    None,
+                ),
+                (
+                    "nothing covered",
+                    "0",
+                    "",
+                    1,
+                    "dx: coverlet wrote no SF: records for _main/p/lib.dll\n",
+                    Some(""),
+                ),
+            ] {
+                let scratch = dx_test_scratch::tempdir("coverlet");
+                let dir = scratch.path();
+                let coverage = dir.join("coverage");
+                let output = launch(
+                    dir,
+                    &[
+                        ("COVERAGE_DIR", &*coverage.to_string_lossy()),
+                        ("DX_FAKE_EXIT", exit),
+                        ("DX_FAKE_REPORT", report),
+                    ],
+                );
+                assert_eq!(output.status.code(), Some(code), "{case}: {output:?}");
+                assert_eq!(String::from_utf8_lossy(&output.stderr), error, "{case}");
+                assert_eq!(
+                    fs::read_to_string(coverage.join("coverlet.dat"))
+                        .ok()
+                        .as_deref(),
+                    covered,
+                    "{case}"
+                );
+                assert_eq!(
+                    dx_testing::read(&dir.join("files/_main/p/lib.dll")),
+                    "library",
+                    "{case}: coverlet instruments a copy"
+                );
+            }
+        }
+
+        #[test]
+        fn a_run_without_coverage_is_the_test_itself() {
+            let scratch = dx_test_scratch::tempdir("coverlet_off");
+            let output = launch(scratch.path(), &[]);
+            assert_eq!(output.status.code(), Some(7), "{output:?}");
+            assert!(!scratch.path().join("tmp").exists());
+        }
     }
 }
 
@@ -135,7 +331,7 @@ use alloc::collections::BTreeSet;
 use dx_path::host::Os;
 use dx_process_core::lifecycle::run_command_streamed;
 use std::env;
-use std::fs::{self, File};
+use std::fs::{self, DirEntry, File};
 use std::io::{self, Write as _};
 use std::path::{Path, PathBuf};
 use std::process::{self, Command};
@@ -162,6 +358,12 @@ struct CoverletRun<'run> {
     target: &'run str,
     target_args: &'run [String],
     test_assembly: &'run str,
+}
+
+#[derive(Debug, Default)]
+struct Runfiles {
+    entries: Vec<Entry>,
+    not_utf8: Vec<(PathBuf, PathBuf)>,
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -263,27 +465,43 @@ const fn outcome(code: i32) -> Outcome {
     }
 }
 
-fn walk(root: &Path, dir: &Path, out: &mut Vec<Entry>) -> io::Result<()> {
-    for item in fs::read_dir(dir)? {
-        let path = item?.path();
-        if path.is_dir() {
-            walk(root, &path, out)?;
+fn unreadable(path: &Path, error: &io::Error) -> io::Error {
+    io::Error::new(error.kind(), format!("{}: {error}", path.display()))
+}
+
+fn list_folder(folder: &Path, prefix: &str, found: &mut Runfiles) -> io::Result<()> {
+    let at = |error: io::Error| unreadable(folder, &error);
+    let mut items = fs::read_dir(folder)
+        .map_err(at)?
+        .collect::<io::Result<Vec<_>>>()
+        .map_err(at)?;
+    items.sort_by_key(DirEntry::file_name);
+    for item in items {
+        let path = item.path();
+        let Ok(name) = item.file_name().into_string() else {
+            let place = Path::new(prefix).join(item.file_name());
+            found.not_utf8.push((place, path));
             continue;
+        };
+        let rlocation = format!("{prefix}{name}");
+        let is_folder = match fs::metadata(&path) {
+            Ok(metadata) => metadata.is_dir(),
+            Err(_) if path.is_symlink() => false,
+            Err(error) => return Err(unreadable(&path, &error)),
+        };
+        if is_folder {
+            list_folder(&path, &format!("{rlocation}/"), found)?;
+        } else if rlocation != "MANIFEST" {
+            found.entries.push(Entry {
+                rlocation,
+                target: Some(path.to_string_lossy().into_owned()),
+            });
         }
-        let rel = path.strip_prefix(root).unwrap_or(&path);
-        let rlocation = rel.to_string_lossy().replace('\\', "/");
-        if rlocation == "MANIFEST" {
-            continue;
-        }
-        out.push(Entry {
-            rlocation,
-            target: Some(path.to_string_lossy().into_owned()),
-        });
     }
     Ok(())
 }
 
-fn runfiles_entries() -> Result<(Vec<Entry>, Option<PathBuf>), String> {
+fn runfiles() -> Result<(Runfiles, Option<PathBuf>), String> {
     let dir = env::var_os("RUNFILES_DIR")
         .or_else(|| env::var_os("TEST_SRCDIR"))
         .map(PathBuf::from);
@@ -298,15 +516,19 @@ fn runfiles_entries() -> Result<(Vec<Entry>, Option<PathBuf>), String> {
     if let Some(found) = manifest {
         let text = fs::read_to_string(&found)
             .map_err(|error| format!("cannot read {}: {error}", found.display()))?;
-        return Ok((plan::parse_manifest(&text), dir));
+        let listed = Runfiles {
+            entries: plan::parse_manifest(&text),
+            not_utf8: Vec::new(),
+        };
+        return Ok((listed, dir));
     }
     let Some(root) = dir else {
         return Err("no runfiles: set RUNFILES_DIR or RUNFILES_MANIFEST_FILE".to_owned());
     };
-    let mut entries = Vec::new();
-    walk(&root, &root, &mut entries)
-        .map_err(|error| format!("cannot walk {}: {error}", root.display()))?;
-    Ok((entries, Some(root)))
+    let mut listed = Runfiles::default();
+    list_folder(&root, "", &mut listed)
+        .map_err(|error| format!("cannot list the runfiles: {error}"))?;
+    Ok((listed, Some(root)))
 }
 
 fn resolve(entries: &[Entry], rlocation: &str) -> Result<PathBuf, String> {
@@ -331,30 +553,21 @@ fn link(src: &Path, dst: &Path) -> io::Result<()> {
     } else {
         std::os::windows::fs::symlink_file(src, dst)
     };
-    linked.or_else(|_| copy_tree(src, dst))
-}
-
-#[cfg(windows)]
-fn copy_tree(src: &Path, dst: &Path) -> io::Result<()> {
-    if !src.is_dir() {
-        return fs::copy(src, dst).map(|_| ());
-    }
-    fs::create_dir_all(dst)?;
-    for entry in fs::read_dir(src)? {
-        let item = entry?;
-        copy_tree(&item.path(), &dst.join(item.file_name()))?;
-    }
-    Ok(())
+    linked.or_else(|_| dx_tool_sys::tree::copy(src, dst))
 }
 
 fn writable_copy(src: &Path, dst: &Path) -> io::Result<()> {
-    io::copy(&mut File::open(src)?, &mut File::create(dst)?).map(drop)
+    File::open(src)
+        .and_then(|mut from| io::copy(&mut from, &mut File::create(dst)?))
+        .map(drop)
+        .map_err(|error| {
+            let message = format!("copy {} to {}: {error}", src.display(), dst.display());
+            io::Error::new(error.kind(), message)
+        })
 }
 
 fn build_mirror(root: &Path, entries: &[Entry], copies: &BTreeSet<String>) -> io::Result<()> {
-    if root.exists() {
-        fs::remove_dir_all(root)?;
-    }
+    dx_tool_sys::fs::remove_tree(root)?;
     fs::create_dir_all(root)?;
     let plan = plan::plan(entries, copies);
     let place = |rlocation: &str| -> io::Result<PathBuf> {
@@ -379,6 +592,23 @@ fn build_mirror(root: &Path, entries: &[Entry], copies: &BTreeSet<String>) -> io
     let manifest = plan::render_manifest(entries, &root_str);
     fs::write(root.join("MANIFEST"), &manifest)?;
     fs::write(manifest_beside(root), &manifest)
+}
+
+fn link_not_utf8(root: &Path, not_utf8: Vec<(PathBuf, PathBuf)>) -> io::Result<()> {
+    for (place, src) in not_utf8 {
+        let dst = root.join(place);
+        if let Some(parent) = dst.parent() {
+            fs::create_dir_all(parent)?;
+        }
+        link(&src, &dst)?;
+        writeln!(
+            io::stderr().lock(),
+            "dx: {} is not a UTF-8 name, so the runfiles manifest for this coverage run omits it",
+            src.display()
+        )
+        .unwrap_or_default();
+    }
+    Ok(())
 }
 
 fn manifest_root(root: &str, os: Os) -> String {
@@ -434,7 +664,7 @@ fn run_coverlet(root: &Path, tmp: &Path, config: &Config, args: &[String]) -> Re
 
 fn run() -> Result<i32, String> {
     let target_args: Vec<String> = env::args().skip(1).collect();
-    let (entries, runfiles_dir) = runfiles_entries()?;
+    let (Runfiles { entries, not_utf8 }, runfiles_dir) = runfiles()?;
     let config_rlocation = env::var("DX_COVERLET_CONFIG")
         .map_err(|error| format!("DX_COVERLET_CONFIG is not set: {error}"))?;
     let config_path = resolve(&entries, &config_rlocation)?;
@@ -458,6 +688,7 @@ fn run() -> Result<i32, String> {
     assemblies.push(config.test_assembly.clone());
     let copies = plan::copy_set(&entries, &assemblies);
     build_mirror(&root, &entries, &copies)
+        .and_then(|()| link_not_utf8(&root, not_utf8))
         .map_err(|error| format!("cannot mirror runfiles into {}: {error}", root.display()))?;
 
     let in_mirror = |rlocation: &str| root.join(rlocation).to_string_lossy().into_owned();

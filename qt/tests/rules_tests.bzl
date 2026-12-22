@@ -1,16 +1,18 @@
 """Unit and analysis tests for the Qt rules."""
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
+load("@dx_platforms//:host.bzl", "HOST")
 load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
 load("//cc/private:clang_syntax.bzl", "ClangSyntaxInfo", "clang_syntax_aspect")
-load("//core:failure_test.bzl", "failure_test")
+load("//core:failure_test.bzl", "failure_test_rule")
 load("//core:msvc_crt.bzl", "DxMsvcCrtInfo", "dx_msvc_crt_aspect")
+load("//core:platform_analysistest.bzl", "platform_analysistest")
 load("//core:platform_key.bzl", "platform_constraints")
 load("//core/modules:platforms.bzl", "HOST_PLATFORMS")
 load("//core/quality:native_config.bzl", "DxClangTidyProfileInfo")
 load("//core/quality:sources.bzl", "QualitySourcesInfo")
 load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
-load("//qt/private:defs.bzl", "QT_BUNDLE_COMPATIBLE_WITH", "QT_BUNDLE_MACOS_RUNPATH", "QT_COMPATIBLE_WITH", "QT_CONF", "qt_bundle_members", "qt_consumer_identity", "qt_framework_path", "qt_identifier", "qt_library_stem", "qt_module_path", "qt_package_path", "qt_qmldir", "qt_qrc", "qt_runtime_members")
+load("//qt/private:defs.bzl", "QT_BUNDLE_MACOS_RUNPATH", "QT_CONF", "qt_bundle_members", "qt_consumer_identity", "qt_framework_path", "qt_identifier", "qt_library_stem", "qt_module_path", "qt_package_path", "qt_qmldir", "qt_qrc", "qt_runtime_members")
 load("//qt/private:platform.bzl", "QT_PLATFORMS", "qt_host_cell", "qt_platform_labels", "qt_platform_settings", "qt_platforms")
 load("//qt/private:providers.bzl", "QtInfo")
 load("//qt/private:validate.bzl", "qt_uri_error")
@@ -19,21 +21,29 @@ load("//tools/platforms:defs.bzl", "HOST_PLATFORM")
 
 visibility("private")
 
-_LINUX = select({
-    "@platforms//cpu:aarch64": ["@platforms//os:linux"],
-    "@platforms//cpu:x86_64": ["@platforms//os:linux"],
-    "//conditions:default": ["@platforms//:incompatible"],
-})
-
-_MACOS_ARM64 = platform_constraints("macos_arm64")
-
-_LINUX_X86_64 = platform_constraints("linux_x86_64")
-
-_WINDOWS = ["@platforms//os:windows"]
-
-_COMPILER = str(Label("//cc:compiler"))
+_TARGET_COMPILER = str(Label("//cc:target_compiler"))
 
 _FEATURES = "//command_line_option:features"
+
+def _on_hosts(hosts):
+    return platform_constraints(HOST) if HOST in hosts else ["@platforms//:incompatible"]
+
+_HOST_COMPATIBLE_WITH = _on_hosts(QT_PLATFORMS)
+
+_LINUX = _on_hosts(["linux_arm64", "linux_x86_64"])
+
+_LINUX_X86_64 = _on_hosts(["linux_x86_64"])
+
+_MACOS_ARM64 = _on_hosts(["macos_arm64"])
+
+_WINDOWS = _on_hosts([cell for cell in QT_PLATFORMS if cell.startswith("windows_")])
+
+_HOST_SETTINGS = {"//command_line_option:platforms": QT_PLATFORMS[HOST]} if HOST in QT_PLATFORMS else {}
+
+_failure_test = failure_test_rule(_HOST_SETTINGS)
+
+def _host_test(impl, config_settings = {}, **kwargs):
+    return platform_analysistest(impl, config_settings = _HOST_SETTINGS | config_settings, **kwargs)
 
 def _shared_target_names(labels):
     owners = {}
@@ -41,8 +51,19 @@ def _shared_target_names(labels):
         owners.setdefault(label.name, {})[str(label)] = True
     return sorted([name for name, labels_of_name in owners.items() if len(labels_of_name) > 1])
 
+def _system_includes(argv):
+    found = []
+    for i, arg in enumerate(argv):
+        for flag in ["-isystem", "/external:I"]:
+            if arg == flag:
+                found += argv[i + 1:i + 2]
+            elif arg.startswith(flag):
+                found.append(arg.removeprefix(flag))
+    return found
+
 def _unit_checks():
     return [
+        expect_equal("system includes as one or two arguments", _system_includes(["-Ia", "-isystem", "b", "-isystemc", "/external:Id", "/external:W0", "/external:I", "e"]), ["b", "c", "d", "e"]),
         expect_equal("host cell linux x86_64", qt_host_cell(platform_constraints("linux_x86_64")), "linux_x86_64"),
         expect_equal("host cell macos aarch64", qt_host_cell(["@platforms//cpu:aarch64", "@platforms//os:osx"]), "macos_arm64"),
         expect_equal("host cell unqualified os", qt_host_cell(["@platforms//os:freebsd", "@platforms//cpu:x86_64"]), ""),
@@ -53,10 +74,10 @@ def _unit_checks():
         expect_equal("host without a cell keeps", qt_platforms(struct(platforms = []), True, ""), []),
         expect_equal("macos host build takes the shared platform", qt_platforms(struct(platforms = []), True, "macos_arm64"), [str(Label("//tools/platforms:macos_arm64"))]),
         expect_equal("platforms a build reaches have distinct target names", _shared_target_names([Label(p) for p in QT_PLATFORMS.values()] + [Label("//tools/platforms:" + name) for name in HOST_PLATFORMS] + [HOST_PLATFORM]), []),
-        expect_equal("windows qt platform builds with msvc", qt_platform_settings({_COMPILER: "", _FEATURES: []}, [QT_PLATFORMS["windows_x86_64"]]), {_COMPILER: "msvc", _FEATURES: []}),
-        expect_equal("linux qt platform keeps compiler", qt_platform_settings({_COMPILER: "gcc", _FEATURES: []}, [QT_PLATFORMS["linux_x86_64"]]), {_COMPILER: "gcc", _FEATURES: []}),
-        expect_equal("current platform keeps compiler", qt_platform_settings({_COMPILER: "clang", _FEATURES: []}, []), {_COMPILER: "clang", _FEATURES: []}),
-        expect_equal("qt platform restores static cpp runtimes", qt_platform_settings({_COMPILER: "", _FEATURES: ["a", "-static_link_cpp_runtimes", "b"]}, []), {_COMPILER: "", _FEATURES: ["a", "b"]}),
+        expect_equal("windows qt platform builds with msvc", qt_platform_settings({_TARGET_COMPILER: "", _FEATURES: []}, [QT_PLATFORMS["windows_x86_64"]]), {_TARGET_COMPILER: "msvc", _FEATURES: []}),
+        expect_equal("linux qt platform keeps compiler", qt_platform_settings({_TARGET_COMPILER: "gcc", _FEATURES: []}, [QT_PLATFORMS["linux_x86_64"]]), {_TARGET_COMPILER: "gcc", _FEATURES: []}),
+        expect_equal("current platform keeps compiler", qt_platform_settings({_TARGET_COMPILER: "clang", _FEATURES: []}, []), {_TARGET_COMPILER: "clang", _FEATURES: []}),
+        expect_equal("qt platform restores static cpp runtimes", qt_platform_settings({_TARGET_COMPILER: "", _FEATURES: ["a", "-static_link_cpp_runtimes", "b"]}, []), {_TARGET_COMPILER: "", _FEATURES: ["a", "b"]}),
         expect_equal("consumer identity linux_arm64", qt_consumer_identity("linux_arm64"), struct(arch = "aarch64", os = "linux", min_runtime = "glibc-2.39")),
         expect_equal("consumer identity linux_x86_64", qt_consumer_identity("linux_x86_64"), struct(arch = "x86_64", os = "linux", min_runtime = "glibc-2.34")),
         expect_equal("consumer identity macos_arm64", qt_consumer_identity("macos_arm64"), struct(arch = "aarch64", os = "macos", min_runtime = "macos-14.4")),
@@ -424,7 +445,7 @@ def _module_test_impl(ctx):
     asserts.true(env, CcInfo in target, "CcInfo is not forwarded")
     return analysistest.end(env)
 
-_module_test = analysistest.make(_module_test_impl)
+_module_test = _host_test(_module_test_impl)
 
 def _platforms_test_impl(ctx):
     env = analysistest.begin(ctx)
@@ -450,10 +471,10 @@ def _rust_module_test_impl(ctx):
             if "model_upstream" in owner:
                 asserts.equals(env, None, library.dynamic_library, "model_upstream links as a dylib: " + owner)
         for flag in linker_input.user_link_flags:
-            asserts.false(env, "-undefined" in flag, "dynamic_lookup flag on " + owner)
+            asserts.false(env, "dynamic_lookup" in flag, "dynamic_lookup flag on " + owner)
     return analysistest.end(env)
 
-_rust_module_test = analysistest.make(_rust_module_test_impl)
+_rust_module_test = _host_test(_rust_module_test_impl)
 
 def _library_link_test_impl(ctx):
     env = analysistest.begin(ctx)
@@ -469,14 +490,14 @@ def _library_link_test_impl(ctx):
                 else:
                     asserts.true(env, library.dynamic_library != None, "gui_upstream has no dylib: " + owner)
         for flag in linker_input.user_link_flags:
-            asserts.false(env, "-undefined" in flag, "dynamic_lookup flag on " + owner)
+            asserts.false(env, "dynamic_lookup" in flag, "dynamic_lookup flag on " + owner)
     asserts.true(env, found, "gui_upstream is not in the linking context")
     if ctx.attr.static:
         for action in analysistest.target_actions(env):
             asserts.false(env, action.mnemonic == "CppLink", "unexpected CppLink action")
     return analysistest.end(env)
 
-_library_link_test = analysistest.make(_library_link_test_impl, attrs = {"static": attr.bool()})
+_library_link_test = _host_test(_library_link_test_impl, attrs = {"static": attr.bool()})
 
 def _crt_static_test_impl(ctx):
     env = analysistest.begin(ctx)
@@ -484,7 +505,7 @@ def _crt_static_test_impl(ctx):
     asserts.equals(env, ctx.attr.crt_static, target[DxMsvcCrtInfo].crt_static, "Rustc +crt-static under " + str(target.label))
     return analysistest.end(env)
 
-_crt_static_test = analysistest.make(
+_crt_static_test = _host_test(
     _crt_static_test_impl,
     attrs = {"crt_static": attr.bool(doc = "Whether a Rustc action below the target keeps +crt-static.")},
     config_settings = {str(Label("@rules_rust//rust/settings:extra_rustc_flag")): ["-Ctarget-feature=+crt-static"]},
@@ -505,7 +526,7 @@ def _bridge_test_impl(ctx):
     asserts.equals(env, "", actions[0].env.get("CLANG_FORMAT_BINARY"), "the bridge must not run a host clang-format")
     return analysistest.end(env)
 
-_bridge_test = analysistest.make(_bridge_test_impl)
+_bridge_test = _host_test(_bridge_test_impl)
 
 def _bridge_generator_test_impl(ctx):
     env = analysistest.begin(ctx)
@@ -527,21 +548,21 @@ def _compile_test_impl(ctx):
     argv = _argv(env, "CppCompile")
     asserts.true(env, "-DDX_QT_SELECTED=1" in argv, "selected copt missing: " + str(argv))
     asserts.true(env, "-Iqt/tests" in argv, "package include missing: " + str(argv))
-    system = [argv[i + 1] for i in range(len(argv) - 1) if argv[i] in ["-isystem", "/external:I"]]
+    system = _system_includes(argv)
     asserts.true(env, len([d for d in system if d.endswith("/include/QtCore")]) > 0, "Qt headers are not system includes: " + str(argv))
     asserts.equals(env, [], [arg for arg in argv if arg.startswith(("-I", "/I")) and arg.endswith("/include/QtCore")])
     return analysistest.end(env)
 
-_compile_test = analysistest.make(_compile_test_impl)
+_compile_test = _host_test(_compile_test_impl)
 
 def _runtime_compile_test_impl(ctx):
     env = analysistest.begin(ctx)
     argv = _argv(env, "CppCompile")
-    system = [argv[i + 1] for i in range(len(argv) - 1) if argv[i] in ["-isystem", "/external:I"]]
+    system = _system_includes(argv)
     asserts.true(env, len([d for d in system if d.endswith("/include/QtCore")]) > 0, "the CXX-Qt runtime compiles without the Qt headers: " + str(argv))
     return analysistest.end(env)
 
-_runtime_compile_test = analysistest.make(_runtime_compile_test_impl)
+_runtime_compile_test = _host_test(_runtime_compile_test_impl)
 
 def _moc_test_impl(ctx):
     env = analysistest.begin(ctx)
@@ -554,7 +575,7 @@ def _moc_test_impl(ctx):
     asserts.equals(env, ["moc_fixtures_widgets_ticker.cpp", "moc_fixtures_widgets_ticker.cpp.json"], sorted(outputs))
     return analysistest.end(env)
 
-_moc_test = analysistest.make(_moc_test_impl)
+_moc_test = _host_test(_moc_test_impl)
 
 def _uic_test_impl(ctx):
     env = analysistest.begin(ctx)
@@ -563,7 +584,7 @@ def _uic_test_impl(ctx):
     asserts.true(env, len([arg for arg in argv if arg.endswith("qt/tests/_qt/form/ui_dialog.h")]) > 0, str(argv))
     return analysistest.end(env)
 
-_uic_test = analysistest.make(_uic_test_impl)
+_uic_test = _host_test(_uic_test_impl)
 
 def _widgets_test_impl(ctx):
     env = analysistest.begin(ctx)
@@ -572,7 +593,7 @@ def _widgets_test_impl(ctx):
         asserts.true(env, len([h for h in headers if h.endswith(want)]) > 0, "missing " + want)
     return analysistest.end(env)
 
-_widgets_test = analysistest.make(_widgets_test_impl)
+_widgets_test = _host_test(_widgets_test_impl)
 
 def _lrelease_test_impl(ctx):
     env = analysistest.begin(ctx)
@@ -583,7 +604,7 @@ def _lrelease_test_impl(ctx):
     asserts.true(env, "de.qm" in embedded, str(embedded))
     return analysistest.end(env)
 
-_lrelease_test = analysistest.make(_lrelease_test_impl)
+_lrelease_test = _host_test(_lrelease_test_impl)
 
 def _runpath_test_impl(ctx):
     env = analysistest.begin(ctx)
@@ -591,7 +612,7 @@ def _runpath_test_impl(ctx):
     asserts.equals(env, ctx.attr.bundled, ctx.attr.flag in argv, str(argv))
     return analysistest.end(env)
 
-_runpath_test = analysistest.make(_runpath_test_impl, attrs = {
+_runpath_test = _host_test(_runpath_test_impl, attrs = {
     "bundled": attr.bool(mandatory = True),
     "flag": attr.string(mandatory = True),
 })
@@ -605,7 +626,7 @@ def _frameworks_test_impl(ctx):
     asserts.equals(env, ctx.attr.files, files)
     return analysistest.end(env)
 
-_frameworks_test = analysistest.make(_frameworks_test_impl, attrs = {
+_frameworks_test = _host_test(_frameworks_test_impl, attrs = {
     "files": attr.string_list(),
     "flags": attr.string_list(),
 })
@@ -646,7 +667,7 @@ def _tidy_profile_test_impl(ctx):
     info = analysistest.target_under_test(env)[ClangSyntaxInfo]
     want = ctx.attr.profile[DxClangTidyProfileInfo] if ctx.attr.profile else None
     if want:
-        asserts.equals(env, want.config.path, info.tidy_config)
+        asserts.true(env, info.tidy_config.endswith("/bin/" + want.config.short_path), info.tidy_config)
         asserts.equals(env, want.disabled_checks, info.tidy_disabled_checks)
     else:
         asserts.true(env, info.tidy_config != "", "want the shipped config")
@@ -654,7 +675,7 @@ def _tidy_profile_test_impl(ctx):
         asserts.equals(env, [], info.tidy_disabled_checks)
     return analysistest.end(env)
 
-_tidy_profile_test = analysistest.make(
+_tidy_profile_test = _host_test(
     _tidy_profile_test_impl,
     attrs = {"profile": attr.label(providers = [DxClangTidyProfileInfo])},
     extra_target_under_test_aspects = [clang_syntax_aspect],
@@ -669,24 +690,28 @@ def qt_rules_tests(name):
     )
     _tidy_profile_test(
         name = name + "_tidy_profile_qt",
+        size = "small",
         profile = "//qt/private:clang_tidy_profile",
         target_under_test = ":selected",
-        target_compatible_with = QT_COMPATIBLE_WITH,
+        target_compatible_with = _HOST_COMPATIBLE_WITH,
     )
     _tidy_profile_test(
         name = name + "_tidy_profile_qt_test",
+        size = "small",
         profile = "//qt/private:clang_tidy_profile_test",
         target_under_test = ":gui",
-        target_compatible_with = QT_COMPATIBLE_WITH,
+        target_compatible_with = _HOST_COMPATIBLE_WITH,
     )
     _tidy_profile_test(
         name = name + "_tidy_profile_plain",
+        size = "small",
         target_under_test = ":plain",
     )
     _module_test(
         name = name + "_module",
+        size = "small",
         target_under_test = "//qt/tests/fixtures/qt_app/tally",
-        target_compatible_with = QT_COMPATIBLE_WITH,
+        target_compatible_with = _HOST_COMPATIBLE_WITH,
     )
     _platforms_test(
         name = name + "_platforms",
@@ -695,38 +720,45 @@ def qt_rules_tests(name):
     )
     _runtime_compile_test(
         name = name + "_runtime_compile",
+        size = "small",
         target_under_test = "@dx_qt//:cxx_qt",
-        target_compatible_with = QT_COMPATIBLE_WITH,
+        target_compatible_with = _HOST_COMPATIBLE_WITH,
     )
     _runtime_compile_test(
         name = name + "_probe_compile",
+        size = "small",
         target_under_test = ":probe",
-        target_compatible_with = QT_COMPATIBLE_WITH,
+        target_compatible_with = _HOST_COMPATIBLE_WITH,
     )
     _compile_test(
         name = name + "_compile",
+        size = "small",
         target_under_test = ":selected_upstream",
-        target_compatible_with = QT_COMPATIBLE_WITH,
+        target_compatible_with = _HOST_COMPATIBLE_WITH,
     )
     _moc_test(
         name = name + "_moc",
+        size = "small",
         target_under_test = ":selected_qt",
-        target_compatible_with = QT_COMPATIBLE_WITH,
+        target_compatible_with = _HOST_COMPATIBLE_WITH,
     )
     _uic_test(
         name = name + "_uic",
+        size = "small",
         target_under_test = ":form_qt",
-        target_compatible_with = QT_COMPATIBLE_WITH,
+        target_compatible_with = _HOST_COMPATIBLE_WITH,
     )
     _widgets_test(
         name = name + "_widgets",
+        size = "small",
         target_under_test = ":form",
-        target_compatible_with = QT_COMPATIBLE_WITH,
+        target_compatible_with = _HOST_COMPATIBLE_WITH,
     )
     _lrelease_test(
         name = name + "_lrelease",
+        size = "small",
         target_under_test = ":translated_qt",
-        target_compatible_with = QT_COMPATIBLE_WITH,
+        target_compatible_with = _HOST_COMPATIBLE_WITH,
     )
     _runpath_test(
         name = name + "_runpath",
@@ -737,6 +769,7 @@ def qt_rules_tests(name):
     )
     _runpath_test(
         name = name + "_macos_runpath",
+        size = "small",
         bundled = True,
         flag = QT_BUNDLE_MACOS_RUNPATH,
         target_under_test = ":plain_app_upstream",
@@ -751,6 +784,7 @@ def qt_rules_tests(name):
     )
     _runpath_test(
         name = name + "_macos_test_runpath",
+        size = "small",
         bundled = False,
         flag = QT_BUNDLE_MACOS_RUNPATH,
         target_under_test = ":plain_test_upstream",
@@ -758,6 +792,7 @@ def qt_rules_tests(name):
     )
     _library_link_test(
         name = name + "_macos_library_link",
+        size = "small",
         static = True,
         target_under_test = ":gui_upstream",
         target_compatible_with = _MACOS_ARM64,
@@ -770,6 +805,7 @@ def qt_rules_tests(name):
     )
     _frameworks_test(
         name = name + "_frameworks",
+        size = "small",
         files = ["qt/tests/frameworks_fixture/QtFake.framework/Versions/A/QtFake"],
         flags = ["-Wl,-rpath,@loader_path/frameworks_fixture"],
         target_under_test = ":frameworks_fixture",
@@ -781,6 +817,7 @@ def qt_rules_tests(name):
     )
     _frameworks_test(
         name = name + "_macos_frameworks",
+        size = "small",
         files = ["qt/tests/plain_app_qt_frameworks/QtCore.framework/Versions/A/" + path for path in ["QtCore", "Resources/Info.plist", "Resources/PrivacyInfo.xcprivacy", "Resources/QtCore.prl", "_CodeSignature/CodeResources"]],
         flags = ["-Wl,-rpath,@loader_path/plain_app_qt_frameworks"],
         target_under_test = ":plain_app_qt_frameworks",
@@ -788,37 +825,41 @@ def qt_rules_tests(name):
     )
     _bundle_test(
         name = name + "_bundle",
+        size = "small",
         target_under_test = "//qt/tests/fixtures/qt_tasks/app:runtime",
         target_compatible_with = _LINUX,
     )
     _macos_bundle_test(
         name = name + "_macos_bundle",
+        size = "small",
         target_under_test = "//qt/tests/fixtures/qt_tasks/app:runtime",
         target_compatible_with = _MACOS_ARM64,
     )
     _rust_module_test(
         name = name + "_rust_module",
+        size = "small",
         target_under_test = "//qt/tests/fixtures/qt_rust/model",
-        target_compatible_with = QT_COMPATIBLE_WITH,
+        target_compatible_with = _HOST_COMPATIBLE_WITH,
     )
     _crt_static_test(
         name = name + "_rust_dynamic_crt",
         size = "small",
         crt_static = False,
         target_under_test = "//qt/tests/fixtures/qt_rust/model:model_crate",
-        target_compatible_with = QT_COMPATIBLE_WITH + _WINDOWS,
+        target_compatible_with = _WINDOWS,
     )
     _crt_static_test(
         name = name + "_rust_static_crt",
         size = "small",
         crt_static = True,
         target_under_test = "//qt/tests/fixtures/qt_rust/model:model_rust",
-        target_compatible_with = QT_COMPATIBLE_WITH + _WINDOWS,
+        target_compatible_with = _WINDOWS,
     )
     _bridge_test(
         name = name + "_bridge",
+        size = "small",
         target_under_test = "//qt/tests/fixtures/qt_rust/model:model_bridge",
-        target_compatible_with = QT_COMPATIBLE_WITH,
+        target_compatible_with = _HOST_COMPATIBLE_WITH,
     )
     _bridge_generator_test(
         name = name + "_bridge_generator",
@@ -836,11 +877,12 @@ def qt_rules_tests(name):
         "rust_foreign": "bridge '" + str(Label("//qt/tests/fixtures/other:bridge.rs")) + "' must be in package qt/tests; give it its own target",
     }
     for fixture in sorted(failures.keys()):
-        failure_test(
+        _failure_test(
             name = name + "_" + fixture,
-            target = ":" + fixture,
+            size = "small",
+            target_under_test = ":" + fixture,
             expected_failure_substring = failures[fixture],
-            target_compatible_with = QT_BUNDLE_COMPATIBLE_WITH if fixture.startswith("bundle_") else QT_COMPATIBLE_WITH,
+            target_compatible_with = _HOST_COMPATIBLE_WITH,
         )
     native.test_suite(
         name = name,

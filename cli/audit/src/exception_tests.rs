@@ -455,12 +455,18 @@ fn security_toml_rejects_missing_and_unknown_keys() {
     let text = "[[exception]]\npackage = \"p\"\n";
     assert!(matches!(
         load(text),
-        Err(SecurityProblem::InvalidToml { message: _message })
+        Err(SecurityProblem::InvalidToml {
+            line: _line,
+            message: _message
+        })
     ));
     let text_2 = format!("{}\nextra = 1\n", security_toml(&[sample()]));
     assert!(matches!(
         load(&text_2),
-        Err(SecurityProblem::InvalidToml { message: _message })
+        Err(SecurityProblem::InvalidToml {
+            line: _line,
+            message: _message
+        })
     ));
 }
 
@@ -490,7 +496,10 @@ fn security_toml_loads_uncovered_acceptances() {
     let text_3 = format!("{text}extra = 1\n");
     assert!(matches!(
         load(&text_3),
-        Err(SecurityProblem::InvalidToml { message: _message })
+        Err(SecurityProblem::InvalidToml {
+            line: _line,
+            message: _message
+        })
     ));
 }
 
@@ -522,14 +531,6 @@ fn uncovered_acceptances_need_a_reason_and_a_live_expiry() {
         validate_uncovered(&acceptance, "2026-10-24"),
         Err(ExceptionProblem::MissingUncoveredField { field: "reason" })
     );
-}
-
-#[test]
-fn line_of_counts_newlines_before_offset() {
-    assert_eq!(line_of("a\nb\nc", 0), 1);
-    assert_eq!(line_of("a\nb\nc", 2), 2);
-    assert_eq!(line_of("a\nb\nc", 4), 3);
-    assert_eq!(line_of("a", 99), 1);
 }
 
 #[test]
@@ -630,6 +631,9 @@ fn unknown_kinds_are_rejected() {
     let withdrawn = load("fail_on = [\"withdrawn\"]\n");
     assert!(matches!(
         withdrawn,
-        Err(SecurityProblem::InvalidToml { message: _message })
+        Err(SecurityProblem::InvalidToml {
+            line: _line,
+            message: _message
+        })
     ));
 }

@@ -129,26 +129,25 @@
             }
           }
         }
+      },
+      {
+        "name": "wasm",
+        "type": "@rules_dx//zig:target_toolchain_type",
+        "side": "target",
+        "platforms": [
+          "wasip1_wasm32",
+          "web_wasm32"
+        ],
+        "target": "@rules_dx//zig/private/wasm:{platform}"
       }
     ]
   },
   "pins": [
     "pins.json"
   ],
-  "entry_points": [
-    "zig_library",
-    "zig_binary",
-    "zig_test",
-    "zig_bench",
-    "zig_doc_shard"
-  ],
   "quality": {
     "bzl": "zig/private/quality:zig.bzl",
-    "classes": [
-      "zig"
-    ],
     "defaults": {
-      "audit": [],
       "format": [
         "zig_fmt"
       ],
@@ -161,25 +160,13 @@
     "file_extensions": [
       ".zig"
     ],
-    "aspects": {
-      "format": [
-        "real_zig_format_aspect"
-      ],
-      "lint": [
-        "real_zig_lint_aspect"
-      ],
-      "typecheck": [
-        "real_zig_typecheck_aspect"
-      ]
-    }
+    "capabilities": [
+      "format",
+      "lint",
+      "typecheck"
+    ]
   },
   "docs": {
-    "bzl": "tools/docs/zig:aspect.bzl",
-    "file_extensions": [
-      ".zig"
-    ],
-    "aspects": [
-      "real_zig_docs_aspect"
-    ]
+    "bzl": "tools/docs/zig:aspect.bzl"
   }
 }

@@ -3,7 +3,7 @@
 load("//core:pins_data.bzl", "PINS")
 load("//php/private:providers.bzl", "PhpInfo")
 load("//php/private/toolchain:php.bzl", "EXEC_TOOLCHAIN_TYPE")
-load("//tools/docs/ir:shard.bzl", "DocsShardInfo", "direct_srcs", "direct_srcs_aspect", "extract_shard_action", "srcs_manifest")
+load("//tools/docs/ir:shard.bzl", "DocsShardInfo", "direct_srcs", "direct_srcs_aspect", "extract_shard_action", "scratch_path", "srcs_manifest")
 
 visibility(["//..."])
 
@@ -16,7 +16,6 @@ def php_shard_action(ctx, own, package, stem, phar, driver, extract_tool):
 
     php = ctx.toolchains[EXEC_TOOLCHAIN_TYPE].php
     php_json = ctx.actions.declare_file(stem + ".php.json")
-    scratch = ctx.actions.declare_directory(stem + ".php_home")
     args = ctx.actions.args()
     args.add("-n")
     args.add("-d", "memory_limit=2G")
@@ -26,14 +25,14 @@ def php_shard_action(ctx, own, package, stem, phar, driver, extract_tool):
     args.add("--phar", phar)
     args.add("--tool-version", PINS["dx_php"]["tools"]["phpdocumentor"]["version"])
     args.add("--own", manifest)
-    args.add("--scratch", scratch.path)
+    args.add("--scratch", scratch_path(php_json, stem, ".php_home"))
     args.add("--out", php_json)
     ctx.actions.run(
         executable = php.interpreter,
         arguments = [args],
         inputs = depset(own + [manifest, driver, phar]),
         tools = php.files,
-        outputs = [php_json, scratch],
+        outputs = [php_json],
         mnemonic = "DxDocsPhpDocumentor",
         toolchain = EXEC_TOOLCHAIN_TYPE,
         progress_message = "Reading PHP API docs for %{label}",

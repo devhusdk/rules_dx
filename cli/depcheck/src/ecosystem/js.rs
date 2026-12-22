@@ -270,7 +270,7 @@ fn collect_packages(
 
 #[inline]
 pub fn parse_pnpm_lock(path: &Path) -> Result<PnpmLock, DepcheckError> {
-    let text = fs::read_to_string(path).map_err(DepcheckError::LockIo)?;
+    let text = dx_conflict::read_to_string(path).map_err(DepcheckError::LockIo)?;
     let value: Yaml = yaml_serde::from_str(&text).map_err(|err| lock_error(err.to_string()))?;
     let Some(root) = value.as_mapping() else {
         return Err(lock_error("pnpm lock must be a mapping"));
@@ -304,7 +304,7 @@ pub fn parse_pnpm_lock(path: &Path) -> Result<PnpmLock, DepcheckError> {
     Ok(lock)
 }
 
-fn is_local(text: &str) -> bool {
+pub(crate) fn is_local(text: &str) -> bool {
     LOCAL_PREFIXES.iter().any(|prefix| text.starts_with(prefix))
 }
 

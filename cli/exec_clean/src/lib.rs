@@ -3,15 +3,20 @@ use dx_atomic_fs::commit::{ManagedRoot, acquire_commit_lock};
 use dx_atomic_fs::lease;
 use dx_atomic_fs::managed::{EntryKind, classify, remove_managed};
 use dx_error::DxError;
+use dx_error::code::ErrorCode;
+use dx_error::notice::NoticeCode;
 use dx_exec_core::common;
 use dx_exec_core::common::{
-    CODE_BAZEL_FAILED, CODE_CLEAN_FAILED, CODE_CLEAN_REMOVED, Env, check_stdout_write, emit_built,
-    emit_event, emit_started, operational, report_dx_error, run_bazel_output,
+    Env, check_stdout_write, emit_built, emit_event, emit_started, operational, report_dx_error,
+    run_bazel_output,
 };
 use dx_output::{FinishedCounts, NoticeEvent, command_finished, notice_event};
+use dx_path::host::Os;
 use dx_path::state::{CLEAN_ENTRIES, LEASES, LOCAL_DIR, local_dir};
 use dx_plan::args::Invocation;
+use dx_shim::protocol::{EnvGet, cache_root};
 use dx_worktree::bazel;
+use dx_worktree::host::same_path;
 use std::fs;
 use std::io;
 use std::path::Path;
@@ -37,7 +42,12 @@ fn bazel_clean_argv(invocation: &Invocation) -> Option<Vec<String>> {
 
 #[must_use]
 #[inline]
-pub fn execute_clean(invocation: &Invocation, env: Env<'_>, lock_timeout: Duration) -> i32 {
+pub fn execute_clean(
+    invocation: &Invocation,
+    env: Env<'_>,
+    env_get: EnvGet<'_>,
+    lock_timeout: Duration,
+) -> i32 {
     let Env {
         workspace,
         runner,
@@ -64,10 +74,10 @@ pub fn execute_clean(invocation: &Invocation, env: Env<'_>, lock_timeout: Durati
     if json && let Err(exit) = emit_started(invocation, out) {
         return exit;
     }
-    let removed = match remove_local_state(workspace, lock_timeout) {
+    let removed = match remove_local_state(workspace, env_get, lock_timeout) {
         Ok(removed) => removed,
         Err(error) => {
-            return report_dx_error(invocation.output, out, err, CODE_CLEAN_FAILED, &error);
+            return report_dx_error(invocation.output, out, err, ErrorCode::CleanFailed, &error);
         }
     };
     let total: u64 = removed.iter().map(|entry| entry.bytes).sum();
@@ -77,7 +87,7 @@ pub fn execute_clean(invocation: &Invocation, env: Env<'_>, lock_timeout: Durati
                 related_command: Some("clean".to_owned()),
                 path: Some(entry.path.clone()),
                 ..NoticeEvent::info(
-                    CODE_CLEAN_REMOVED,
+                    NoticeCode::CleanRemoved,
                     format!("removed {} ({} bytes)", entry.path, entry.bytes),
                 )
             };
@@ -88,7 +98,7 @@ pub fn execute_clean(invocation: &Invocation, env: Env<'_>, lock_timeout: Durati
         let summary = format!("removed {} paths ({total} bytes)", removed.len());
         let notice = NoticeEvent {
             related_command: Some("clean".to_owned()),
-            ..NoticeEvent::info(CODE_CLEAN_REMOVED, summary)
+            ..NoticeEvent::info(NoticeCode::CleanRemoved, summary)
         };
         if let Err(exit) = emit_built(out, notice_event(&notice)) {
             return exit;
@@ -114,7 +124,7 @@ pub fn execute_clean(invocation: &Invocation, env: Env<'_>, lock_timeout: Durati
             Ok(0i32) => {}
             Ok(code) => {
                 let message = format!("`bazel clean` exited with {code}");
-                return operational(invocation, out, err, CODE_BAZEL_FAILED, &message);
+                return operational(invocation, out, err, ErrorCode::BazelFailed, &message);
             }
             Err(exit) => return exit,
         }
@@ -133,10 +143,23 @@ pub fn execute_clean(invocation: &Invocation, env: Env<'_>, lock_timeout: Durati
     0
 }
 
-fn remove_local_state(workspace: &Path, lock_timeout: Duration) -> Result<Vec<Removed>, DxError> {
+fn remove_local_state(
+    workspace: &Path,
+    env_get: EnvGet<'_>,
+    lock_timeout: Duration,
+) -> Result<Vec<Removed>, DxError> {
     let local = local_dir(workspace);
     if !local.is_dir() {
         return Ok(Vec::new());
+    }
+    let user_cache =
+        cache_root(env_get, Os::host()).map_err(|error| DxError::failure(error.message))?;
+    if user_cache.is_some_and(|root| same_path(&root, &local)) {
+        return Err(DxError::failure(format!(
+            "{} is also the dx cache that every workspace shares; \
+             set DX_CACHE_DIR to another directory in every shell, then run dx clean again",
+            local.display()
+        )));
     }
     let _lock = acquire_commit_lock(&ManagedRoot::new(local.clone()), lock_timeout)
         .map_err(|error| DxError::failure(error.to_string()))?;
@@ -236,6 +259,7 @@ mod tests {
     use dx_exec_core::common::Env;
     use dx_plan::args::Invocation;
     use dx_worktree::bazel::SLOT_CLEAN;
+    use std::ffi::OsString;
     use std::fs;
     use std::path::PathBuf;
 
@@ -244,14 +268,14 @@ mod tests {
 
     impl Cli for Clean {
         fn execute(invocation: &Invocation, env: Env<'_>) -> i32 {
-            super::execute_clean(invocation, env, DEFAULT_COMMIT_LOCK_TIMEOUT)
+            super::execute_clean(invocation, env, &|_name| None, DEFAULT_COMMIT_LOCK_TIMEOUT)
         }
     }
 
     type Harness = dx_cli_testing::Harness<Clean>;
 
     fn local(harness: &Harness, name: &str) -> PathBuf {
-        harness.workspace.join(".dx/local").join(name)
+        harness.workspace.join(".cache/dx").join(name)
     }
 
     fn fill(harness: &Harness, name: &str) {
@@ -305,8 +329,44 @@ mod tests {
             assert!(local(&harness, name).join("data").exists(), "{name} lost");
         }
         assert_eq!(next_steps(&out), ["dx sync"], "{out}");
-        assert!(out.contains("removed .dx/local/bin ("), "{out}");
+        assert!(out.contains("removed .cache/dx/bin ("), "{out}");
         assert!(harness.build_argv.borrow().is_empty(), "no Bazel launch");
+    }
+
+    #[test]
+    fn clean_keeps_the_cache_every_workspace_shares() {
+        let harness = Harness::new("clean-shared");
+        fill(&harness, "bin");
+        let workspace = harness.workspace.to_str().expect("utf8").to_owned();
+        let elsewhere = format!("{workspace}/cache");
+        let clean = |vars: &[(&str, &str)]| {
+            let invocation = harness
+                .parse_words(&["clean", "--output=json"], false)
+                .expect("invocation");
+            let runner = harness.runner();
+            let mut out = Vec::new();
+            let mut err = Vec::new();
+            let code = super::execute_clean(
+                &invocation,
+                harness.env(&runner, &mut out, &mut err),
+                &|name| {
+                    vars.iter()
+                        .find(|(key, _value)| *key == name)
+                        .map(|(_key, value)| OsString::from(*value))
+                },
+                DEFAULT_COMMIT_LOCK_TIMEOUT,
+            );
+            (code, String::from_utf8(out).expect("stdout"))
+        };
+        let home = [("HOME", workspace.as_str()), ("USERPROFILE", &workspace)];
+        let (code, out) = clean(&home);
+        assert_eq!(code, 1i32, "{out}");
+        assert_eq!(event(&json_events(&out), "error")["code"], "clean_failed");
+        assert!(local(&harness, "bin").join("data").exists(), "{out}");
+        let [unix, windows] = home;
+        let (moved_code, moved_out) = clean(&[unix, windows, ("DX_CACHE_DIR", &elsewhere)]);
+        assert_eq!(moved_code, 0i32, "{moved_out}");
+        assert!(!local(&harness, "bin").exists(), "{moved_out}");
     }
 
     #[test]
@@ -318,14 +378,37 @@ mod tests {
     }
 
     #[test]
-    fn clean_leaves_the_files_outside_dx_local() {
+    fn clean_leaves_the_files_outside_its_cache() {
         let harness = Harness::new("clean-outside");
         fill(&harness, "bin");
         let committed = harness.workspace.join(".dx/advisory.toml");
-        fs::write(&committed, "keep").expect("committed file");
+        dx_testing::write(&committed, "keep");
         let (code, out, err) = harness.run(&["clean"]);
         assert_eq!(code, 0i32, "{out}{err}");
         assert!(committed.exists());
+    }
+
+    #[test]
+    fn clean_removes_a_link_and_keeps_what_it_points_at() {
+        let harness = Harness::new("clean-links");
+        let outside = harness.workspace.join("my files");
+        dx_testing::write(&outside.join("data"), "keep");
+        fill(&harness, "ide");
+        for link in [local(&harness, "bin"), local(&harness, "ide").join("deep")] {
+            dx_os_sys_core::fs::link_dir(&outside, &link).expect("link");
+        }
+        let (code, out, err) = harness.run(&["clean"]);
+        assert_eq!(code, 0i32, "{out}{err}");
+        for name in ["bin", "ide"] {
+            assert!(
+                fs::symlink_metadata(local(&harness, name)).is_err(),
+                "{name} survived"
+            );
+        }
+        assert_eq!(
+            fs::read_to_string(outside.join("data")).expect("linked file"),
+            "keep"
+        );
     }
 
     #[test]
@@ -359,8 +442,8 @@ mod tests {
         let notices: Vec<_> = events_of_kind(&events, "notice");
         assert_eq!(notices.len(), 3, "{out}");
         assert!(notices.iter().all(|n| n["code"] == "clean_removed"));
-        assert_eq!(notices[0]["path"], ".dx/local/bin");
-        assert_eq!(notices[0]["message"], "removed .dx/local/bin (1 bytes)");
+        assert_eq!(notices[0]["path"], ".cache/dx/bin");
+        assert_eq!(notices[0]["message"], "removed .cache/dx/bin (1 bytes)");
         assert_eq!(notices[2]["message"], "removed 2 paths (2 bytes)");
         assert_eq!(events.last().expect("finished")["exit_code"], 0i32);
     }
@@ -384,6 +467,7 @@ mod tests {
         let code = super::execute_clean(
             &invocation,
             harness.env(&runner, &mut out, &mut err),
+            &|_name| None,
             Duration::from_millis(200),
         );
         let out = String::from_utf8(out).expect("stdout");

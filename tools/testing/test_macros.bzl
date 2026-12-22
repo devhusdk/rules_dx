@@ -5,10 +5,7 @@ load("//rust:defs.bzl", "rust_test")
 visibility(["//cc/...", "//cuda/...", "//java/...", "//javascript/...", "//kotlin/..."])
 
 def dx_format_test(name, tool, srcs, args, config = None, data = [], env = {}, **kwargs):
-    """Runs a formatter tool over srcs as a test.
-
-    `{srcs}` in args stands for all of srcs in one run of the tool, `{src}` for one file per run.
-    """
+    """Runs a formatter as a test; in args, {srcs} is all of srcs in one run and {src} is one file per run."""
     env = dict(env)
     env["DX_FORMAT_TOOL"] = "$(rootpath %s)" % tool
     env["DX_FORMAT_ARGS"] = " ".join(args)
@@ -23,7 +20,7 @@ def dx_format_test(name, tool, srcs, args, config = None, data = [], env = {}, *
         data = extra + data,
         env = env,
         deps = [Label("//tools/testing:dx_testing")],
-        **kwargs
+        **kwargs,
     )
 
 def dx_diagnostics_test(name, language, data, env, **kwargs):
@@ -33,7 +30,7 @@ def dx_diagnostics_test(name, language, data, env, **kwargs):
         data = data,
         env = env,
         deps = [Label("//tools/testing:dx_testing")] + ([Label("//cli/test_scratch:dx_test_scratch")] if language == "java" else []),
-        **kwargs
+        **kwargs,
     )
 
 CLANG_FORMAT_ARGS = ["--dry-run", "--Werror", "--style=file:{config}", "{srcs}"]

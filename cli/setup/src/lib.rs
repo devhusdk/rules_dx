@@ -22,6 +22,10 @@ pub const CURRENT_LINK_NAME: &str = state::CURRENT;
 
 pub const CURRENT_STAGE_NAME: &str = state::CURRENT_NEXT;
 
+pub const ENV_ARTIFACTS_DIR: &str = "artifacts";
+
+pub const ENV_VALUES_FILE: &str = "values.json";
+
 pub const ENVIRONMENTS_DIR_NAME: &str = GenerationUse::Environment.dir_name();
 
 pub const ENVIRONMENT_LINK_NAME: &str = "environment";
@@ -286,10 +290,10 @@ fn read_record_side(current: &Path, link: &str) -> Result<(PathBuf, GenerationId
 }
 
 fn foreign_parent(workspace_root: &Path) -> Option<PathBuf> {
-    let dx = state::dx_dir(workspace_root);
+    let cache = workspace_root.join(state::CACHE_DIR);
     let local = state::local_dir(workspace_root);
     let setups = local.join(SETUPS_DIR_NAME);
-    [dx, local, setups]
+    [cache, local, setups]
         .into_iter()
         .find(|dir| fs::metadata(dir).is_ok_and(|meta| !meta.is_dir()))
 }

@@ -6,8 +6,6 @@ mod js;
 mod keep_sorted;
 #[path = "../real/tests/python.rs"]
 mod python;
-#[path = "../real/tests/replay.rs"]
-mod replay;
 #[path = "../real/tests/shell.rs"]
 mod shell;
 #[path = "../real/tests/tombi.rs"]
@@ -18,10 +16,7 @@ mod tool_env;
 use super::real_core::*;
 use super::real_fixtures::*;
 use super::*;
-use crate::{full_selection, run_convergence, synthetic::per_path};
-use quality_result::MAX_COMPLETED_ROUNDS;
 use quality_result::encode_validated;
-use quality_result::proto::Convergence;
 
 use common::*;
 use shared::{file_args, ok_output, trimmed};

@@ -1,24 +1,25 @@
 """Constructors for quality tool rows: tool(), row(), config() and severity()."""
 
-visibility(["//ansible/...", "//bicep/...", "//cc/...", "//cloudformation/...", "//cmake/...", "//core/...", "//d/...", "//dart/...", "//dockerfile/...", "//dotnet/...", "//erlang/...", "//fortran/...", "//go/...", "//haskell/...", "//java/...", "//javascript/...", "//julia/...", "//kubernetes/...", "//lua/...", "//make/...", "//ocaml/...", "//perl/...", "//powershell/...", "//python/...", "//rego/...", "//ruby/...", "//rust/...", "//sql/...", "//swift/...", "//terraform/...", "//zig/..."])
+load("//core/modules:platforms.bzl", "HOST_PLATFORMS", "SUPPORTED_PLATFORMS")
+
+visibility(["//ansible/...", "//bicep/...", "//cc/...", "//cloudformation/...", "//cmake/...", "//core/...", "//d/...", "//dart/...", "//dockerfile/...", "//dotnet/...", "//erlang/...", "//fortran/...", "//go/...", "//haskell/...", "//java/...", "//javascript/...", "//julia/...", "//kubernetes/...", "//lua/...", "//make/...", "//ocaml/...", "//perl/...", "//php/...", "//powershell/...", "//python/...", "//rego/...", "//ruby/...", "//rust/...", "//sql/...", "//swift/...", "//terraform/...", "//tools/...", "//zig/..."])
 
 QUALITY_CRATES_UNSUPPORTED = {"windows_arm64": "rules_dx builds it for Windows x86_64 only; a Windows arm64 build is untested"}
 
-ROW_PLATFORMS = ["linux_arm64", "linux_x86_64", "macos_arm64", "windows_arm64", "windows_x86_64"]
-
-def row(state = "supported", transport = "batched", context = "owned", platforms = ROW_PLATFORMS, **fields):
+def row(state = "supported", transport = "batched", context = "owned", platforms = SUPPORTED_PLATFORMS, **fields):
     """Returns one support record on every platform unless platforms narrows it; tool() adds the id."""
+    unknown = [platform for platform in platforms if platform not in HOST_PLATFORMS]
+    if unknown:
+        fail("row: platforms outside HOST_PLATFORMS: %s" % ", ".join(unknown))
     return dict(fields, state = state, transport = transport, context = context, platforms = platforms)
 
 def config(
         suffixes = [],
         files = [],
         ext = "",
-        shared = False,
         config_dir = "",
         comment = "",
         pyproject_table = "",
-        extras = [],
         references = [],
         kind = "file",
         ships_config = False,
@@ -40,7 +41,6 @@ def config(
         comment = comment,
         ext = ext,
         extensions = extensions,
-        extras = extras,
         family = family,
         files = files,
         init_order = init_order,
@@ -48,7 +48,6 @@ def config(
         pyproject_table = pyproject_table,
         references = references,
         rule_keys = rule_keys,
-        shared = shared,
         stage_native = stage_native,
         suffixes = suffixes,
         suppression_extensions = suppression_extensions,
@@ -93,4 +92,33 @@ def tool(id, adapters, support = [], config = _NO_CONFIG, severity = _NO_SEVERIT
         id = id,
         severity = severity,
         support = [dict(record, tool = id) for record in support],
+    )
+
+def _changed(fields, defaults):
+    """Returns the fields whose value differs from defaults."""
+    return {name: value for name, value in fields.items() if name not in defaults or defaults[name] != value}
+
+def _fields(value):
+    """Returns a struct's fields as a dict."""
+    return {name: getattr(value, name) for name in dir(value)}
+
+def pack_tool(tool):
+    """Returns a tool as JSON values, without the fields that hold their default; unpack_tool() puts those back."""
+    optional = {
+        "concerns": _changed(tool.concerns, {capability: capability for capability in tool.adapters}),
+        "config": _changed(_fields(tool.config), _fields(_NO_CONFIG)),
+        "severity": _changed(_fields(tool.severity), _fields(_NO_SEVERITY)),
+        "support": [_changed(record, row(tool = tool.id)) for record in tool.support],
+    }
+    return {"adapters": tool.adapters, "id": tool.id} | {name: value for name, value in optional.items() if value}
+
+def unpack_tool(packed):
+    """Returns the tool that pack_tool() packed."""
+    return struct(
+        adapters = packed["adapters"],
+        concerns = {capability: capability for capability in packed["adapters"]} | packed.get("concerns", {}),
+        config = struct(**(_fields(_NO_CONFIG) | packed.get("config", {}))),
+        id = packed["id"],
+        severity = struct(**(_fields(_NO_SEVERITY) | packed.get("severity", {}))),
+        support = [row(tool = packed["id"]) | record for record in packed.get("support", [])],
     )

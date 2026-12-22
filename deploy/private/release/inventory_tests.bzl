@@ -1,5 +1,6 @@
 """Tests for the shipped crate inventory."""
 
+load("//core:license_text.bzl", "license_text_path")
 load("//core:package_metadata.bzl", "license_text_name")
 load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
 load("//deploy/private:native_runtime.bzl", "native_runtime")
@@ -65,14 +66,14 @@ def inventory_unit_tests(name):
                 [False, False, False],
             ),
             expect_equal(
+                "license_text_path keeps texts at any depth and every file of a license directory",
+                [license_text_path(n) for n in ["LICENSE", "LICENSES/MIT.txt", "src/zlib/LICENSE", "src/lib.rs", "docs/MYLICENSE"]],
+                [True, True, True, False, False],
+            ),
+            expect_equal(
                 "license_text_member keeps root texts and LICENSES/ files only",
                 [license_text_member(n) for n in ["LICENSE", "LICENSES/MIT.txt", "LICENSES/a/MIT.txt", "src/LICENSE", "README.md"]],
                 [True, True, False, False, False],
-            ),
-            expect_equal(
-                "license_text_member keeps a bundled text only for its crate",
-                [license_text_member(n, c) for (n, c) in [("src/zlib/LICENSE", "libz-sys"), ("src/zlib/LICENSE", ""), ("src/zlib/LICENSE", "serde"), ("src/LICENSE", "libz-sys")]],
-                [True, False, False, False],
             ),
             expect_equal(
                 "crate_name_tag reads the crate-name tag",

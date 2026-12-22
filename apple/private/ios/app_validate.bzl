@@ -1,8 +1,8 @@
 """Checks for iOS application, test and XCFramework declarations."""
 
-load("//apple/private/bundle:validate.bzl", "bundle_id_errors", "bundle_version_errors")
+load("//apple/private/bundle:validate.bzl", "bundle_id_errors", "bundle_version_errors", "min_os_errors", "min_os_version")
 load("//apple/private/provisioning:validate.bzl", "provisioning_version_below", "provisioning_version_is_dotted")
-load(":validate.bzl", "IOS_PLATFORM_NAMES", "ios_arch_errors", "ios_deployment_errors", "ios_environment_errors", "ios_xcode_errors")
+load(":validate.bzl", "IOS_PLATFORMS")
 
 visibility(["//apple/tests"])
 
@@ -29,9 +29,9 @@ def ios_entitlement_errors(entitlements):
         return []
     return ["apple_app: entitlements '" + entitlements + "' must be an .entitlements file"]
 
-def ios_signing_errors(environment, provisioning_profile):
+def ios_signing_errors(platform, provisioning_profile):
     """Returns one error string per rejected app signing selection."""
-    if environment == "device":
+    if IOS_PLATFORMS[platform].variant == "device":
         if provisioning_profile == "":
             return ["apple_app: device builds need provisioning_profile, a .mobileprovision file"]
         if not provisioning_profile.endswith(".mobileprovision"):
@@ -55,43 +55,36 @@ def ios_test_source_errors(srcs, deps):
         return ["apple_app_test: srcs or deps needs the XCTest cases"]
     return []
 
-def ios_default_app(environment):
-    """Returns the default simulator application composition for one environment."""
+def ios_default_app(platform):
+    """Returns the default simulator application composition for one platform."""
     return struct(
-        arch = "arm64",
         bundle_id = "",
-        deployment = "",
         entitlements = "",
         entry = "",
-        environment = environment,
         frameworks = [],
         library = "",
+        min_os = {},
+        platform = platform,
         provisioning_profile = "",
         resources = [],
         srcs = [],
         version = "",
-        xcode_version = "",
     )
 
 def ios_app_errors(config):
     """Returns one error string per rejected field of one app composition."""
-    errors = list(ios_environment_errors(config.environment))
-    errors.extend(ios_arch_errors(config.environment, config.arch))
-    if config.deployment == "":
-        errors.append("apple_app: deployment names the minimum iOS version")
-    errors.extend(ios_deployment_errors(config.environment, config.deployment))
-    errors.extend(ios_xcode_errors(config.xcode_version))
+    errors = min_os_errors("apple_app", "ios", config.min_os)
     errors.extend(bundle_id_errors("apple_app", config.bundle_id))
     errors.extend(bundle_version_errors("apple_app", config.version))
     errors.extend(ios_app_resource_errors(config.resources))
     errors.extend(ios_entitlement_errors(config.entitlements))
-    errors.extend(ios_signing_errors(config.environment, config.provisioning_profile))
+    errors.extend(ios_signing_errors(config.platform, config.provisioning_profile))
     errors.extend(ios_entry_errors(config.srcs, config.entry))
     if config.library == "" and len(config.frameworks) == 0 and config.entry == "":
         errors.append("apple_app: app composes one qualified Rust library cell in library or XCFramework imports in frameworks, or a Swift @main module in entry")
     return errors
 
-def ios_test_errors(device_type, os_version, deployment):
+def ios_test_errors(device_type, os_version, min_os):
     """Returns one error string per rejected simulator test selection."""
     errors = []
     if device_type == "":
@@ -100,38 +93,29 @@ def ios_test_errors(device_type, os_version, deployment):
         errors.append("apple_app_test: os_version names the installed simulator runtime, like '18.5'")
     elif not provisioning_version_is_dotted(os_version):
         errors.append("apple_app_test: os_version '" + os_version + "' is not a dotted version")
-    if deployment == "":
-        errors.append("apple_app_test: deployment names the minimum iOS version of the host app")
-    else:
-        errors.extend(ios_deployment_errors("simulator", deployment))
-        if len(errors) == 0 and provisioning_version_below(os_version, deployment):
-            errors.append("apple_app_test: simulator runtime iOS " + os_version + " is below the app deployment " + deployment)
+    errors.extend(min_os_errors("apple_app_test", "ios", min_os))
+    if len(errors) == 0 and provisioning_version_below(os_version, min_os_version("ios", min_os)):
+        errors.append("apple_app_test: simulator runtime iOS " + os_version + " is below min_os " + min_os_version("ios", min_os))
     return errors
 
-def ios_slice_errors(slices):
+def ios_slice_errors(platforms):
     """Returns one error string per rejected framework platform selection."""
-    if len(slices) == 0:
+    if len(platforms) == 0:
         return ["apple_framework: platforms needs at least one iOS platform"]
     errors = []
+    variants = {}
     seen = {}
-    has_device = False
-    has_simulator = False
-    want = ", ".join(IOS_PLATFORM_NAMES.values())
-    for slice in slices:
-        if slice not in IOS_PLATFORM_NAMES:
-            errors.append("apple_framework: platform '" + slice + "' is not an iOS platform: want " + want)
-            continue
-        if slice in seen:
-            errors.append("apple_framework: duplicate platform '" + IOS_PLATFORM_NAMES[slice] + "'")
-            continue
-        seen[slice] = True
-        if slice.startswith("device/"):
-            has_device = True
+    for name in platforms:
+        if name not in IOS_PLATFORMS:
+            errors.append("apple_framework: platform '" + name + "' is not an iOS platform: want " + ", ".join(IOS_PLATFORMS.keys()))
+        elif name in seen:
+            errors.append("apple_framework: duplicate platform '" + name + "'")
         else:
-            has_simulator = True
-    if not has_device:
-        errors.append("apple_framework: framework needs the device platform " + IOS_PLATFORM_NAMES["device/arm64"])
-    if not has_simulator:
+            seen[name] = True
+            variants[IOS_PLATFORMS[name].variant] = True
+    if "device" not in variants:
+        errors.append("apple_framework: framework needs the device platform ios_arm64")
+    if "simulator" not in variants:
         errors.append("apple_framework: framework needs at least one simulator platform")
     return errors
 
@@ -167,26 +151,22 @@ def ios_default_xcframework():
     return struct(
         bundle_id = "",
         bundle_name = "",
-        deployment = "",
         hdrs = [],
         library = "",
+        min_os = {},
+        platforms = [],
         resources = [],
-        slices = [],
         version = "",
-        xcode_version = "",
     )
 
 def ios_xcframework_errors(config):
     """Returns one error string per rejected field of one framework composition."""
     errors = list(bundle_id_errors("apple_framework", config.bundle_id))
     errors.extend(bundle_version_errors("apple_framework", config.version))
-    errors.extend(ios_slice_errors(config.slices))
+    errors.extend(ios_slice_errors(config.platforms))
     errors.extend(ios_xcframework_resource_errors(config.resources))
     errors.extend(ios_xcframework_header_errors(config.hdrs))
-    if config.deployment == "":
-        errors.append("apple_framework: deployment names the minimum iOS version")
-    errors.extend(ios_deployment_errors("device", config.deployment))
-    errors.extend(ios_xcode_errors(config.xcode_version))
+    errors.extend(min_os_errors("apple_framework", "ios", config.min_os))
     if config.library == "":
         errors.append("apple_framework: framework composes one Rust static library in library")
     return errors

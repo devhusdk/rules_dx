@@ -47,7 +47,8 @@ fn guard_consumer(
     }
     let tree = dx_adopt::SourceTree::settled(scratch);
     let mut marks = dx_adopt::file_extensions(&tree);
-    marks.extend(dx_adopt::content_marks(&tree));
+    let content = dx_adopt::content_marks(&tree).map_err(|error| error.to_string())?;
+    marks.extend(content.found);
     let table = json!({
         "commands": commands(langs),
         "consumer": composed.to_value(),

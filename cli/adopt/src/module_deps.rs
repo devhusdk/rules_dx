@@ -26,6 +26,14 @@ pub(crate) fn rules_dx_repo(root: &Path) -> Result<String, AdoptError> {
     })
 }
 
+pub(crate) fn module_text(root: &Path) -> Result<String, AdoptError> {
+    dx_module_bazel::read_module(&root.join("MODULE.bazel")).map_err(|error| {
+        AdoptError::LoadModuleFile {
+            detail: error.to_string(),
+        }
+    })
+}
+
 fn load_calls(root: &Path, call_name: &str) -> BTreeSet<String> {
     let Ok(text) = read_to_string(root.join("MODULE.bazel")) else {
         return BTreeSet::new();

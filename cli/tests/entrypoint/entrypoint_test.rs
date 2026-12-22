@@ -460,14 +460,16 @@ fn consumer_init_writes_what_check_plans_and_rechecks_clean() {
         .iter()
         .map(|path| format!("myproj/{path}"))
         .collect();
+    let (patches, scaffold): (BTreeSet<String>, BTreeSet<String>) = wrote(&dir_apply)
+        .into_iter()
+        .map(str::to_owned)
+        .partition(|path| path.starts_with("myproj/third_party/rules_dx/"));
+    assert!(
+        patches.contains("myproj/third_party/rules_dx/rules_dx.MODULE.bazel"),
+        "--no-generate still writes the patches rules_dx needs: {dir_apply}"
+    );
     assert_eq!(
-        (
-            wrote(&dir_apply)
-                .into_iter()
-                .map(str::to_owned)
-                .collect::<BTreeSet<_>>(),
-            exits(&dir_apply)
-        ),
+        (scaffold, exits(&dir_apply)),
         (in_dir, vec!["0"]),
         "a new directory gets every planned file: {dir_apply}"
     );
@@ -491,7 +493,7 @@ fn consumer_init_writes_what_check_plans_and_rechecks_clean() {
     assert_eq!(
         read("DX_SCAFFOLD_MODULE").unwrap(),
         format!(
-            "# dx: yours; dx adds its missing lines\nmodule(name = \"myproj\")\n\nbazel_dep(name = \"rules_dx\", version = \"{}\")\n",
+            "# dx: yours; dx adds its missing lines\nmodule(name = \"myproj\")\n\nbazel_dep(name = \"rules_dx\", version = \"{}\")\n\ninclude(\"//third_party/rules_dx:rules_dx.MODULE.bazel\")\n",
             release()
         )
     );

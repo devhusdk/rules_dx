@@ -215,6 +215,45 @@ func TestClassLangIndexReusesTheGeneratedParse(t *testing.T) {
 	}
 }
 
+func TestRuleUsesReadsOnlyLocalFiles(t *testing.T) {
+	for _, tc := range []struct {
+		src  string
+		want []string
+	}{
+		{"Gen.cls", []string{"app/Gen.cls"}},
+		{"sub/Gen.cls", []string{"app/sub/Gen.cls"}},
+		{":Gen.cls", []string{"app/Gen.cls"}},
+		{"//app:Gen.cls", []string{"app/Gen.cls"}},
+		{"//other:Gen.cls", nil},
+		{"@repo//app:Gen.cls", nil},
+		{":gen", nil},
+	} {
+		t.Run(tc.src, func(t *testing.T) {
+			root := t.TempDir()
+			var read []string
+			l := NewSingleLang(SingleLangSpec{
+				ImportAttr:     "srcs",
+				IsImportSource: func(name string) bool { return HasExt(name, []string{".cls"}) },
+				Source: func(path string) ([]string, SourceAPI, error) {
+					rel, err := filepath.Rel(root, path)
+					if err != nil {
+						t.Fatal(err)
+					}
+					read = append(read, filepath.ToSlash(rel))
+					_, err = ReadOptional(path)
+					return nil, SourceAPI{}, err
+				},
+			})
+			r := rule.NewRule(clsKind, "app")
+			r.SetAttr("srcs", []string{tc.src})
+			l.ruleUses(&config.Config{RepoRoot: root}, r, "app")
+			if !slices.Equal(read, tc.want) || l.Failed() {
+				t.Errorf("read %q with errors %q, want %q without errors", read, l.Errors(), tc.want)
+			}
+		})
+	}
+}
+
 func TestClassLangSourceIDs(t *testing.T) {
 	root := t.TempDir()
 	dotFile(t, root, "Foo.cls", "package com.a\n")

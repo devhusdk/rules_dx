@@ -431,14 +431,15 @@ pub(super) fn external_plan_reason(
     let merged = || base.is_some_and(|reference| git::is_ancestor(path, "HEAD", reference));
     external_hold(pool, host, checkout)
         .or_else(|| {
-            let mut upstream_gone = false;
-            if let Some(branch) = checkout.branch.as_deref() {
+            let upstream_gone = if let Some(branch) = checkout.branch.as_deref() {
                 let refs = Refs::read(&pool.main, &[branch]).unwrap_or_default();
                 if !refs.tracks_origin(branch) {
                     return Some("local");
                 }
-                upstream_gone = refs.on_origin(branch).is_none();
-            }
+                refs.on_origin(branch).is_none()
+            } else {
+                false
+            };
             (!upstream_gone && !merged()).then_some("unmerged")
         })
         .or_else(|| external_recent(host, path))

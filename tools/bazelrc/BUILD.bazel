@@ -36,7 +36,7 @@ rust_test(
 
 genquery(
     name = "preset_setting_repos",
-    expression = "filter('^@', loadfiles(deps(set({0})))) except filter('^@@?[^/]*(bazel_skylib|dx_lang_settings|dx_platforms|dx_workspace)[+]?//', loadfiles(deps(set({0}))))".format(" ".join(PRESET_SETTINGS)),
+    expression = "filter('^@', loadfiles(deps(set({0})))) except filter('^@@?[^/]*(bazel_skylib|dx_lang_settings|dx_langs|dx_platforms|dx_workspace)[+]?//', loadfiles(deps(set({0}))))".format(" ".join(PRESET_SETTINGS)),
     scope = PRESET_SETTINGS,
 )
 

@@ -125,6 +125,7 @@ _UPSTREAM_BZL = [
     "@bazel_skylib//rules:run_binary",
     "@dx_apple_xcode//:version.bzl",
     "@dx_lang_settings//:defs.bzl",
+    "@dx_langs//:langs.bzl",
     "@dx_platforms//:host.bzl",
     "@dx_windows_support//windows:extensions",
     "@gazelle//:extensions",

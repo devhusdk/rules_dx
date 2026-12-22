@@ -69,6 +69,8 @@ const LLVM_RUNTIMES_TAG: &str = "prebuilt_runtimes";
 
 const LLVM_RUNTIMES_INDEX: &str = "//cli/prebuilt:prebuilt.json";
 
+const LLVM_PROJECT_REPO: &str = "llvm-project";
+
 #[derive(Debug, Default, Eq, PartialEq)]
 pub struct UserPatches {
     pub edits: Vec<ModuleEdit>,
@@ -577,9 +579,13 @@ fn dependency<'src>(all: &[&'src Call], module: &'src str) -> (Option<&'src Call
     (dep, repo)
 }
 
-fn tagged(all: &[&Call], bzl: &str, extension: &str, ours: &str, tag: &str) -> bool {
-    let bindings: Vec<&str> = all
-        .iter()
+fn other_bindings<'src>(
+    all: &[&'src Call],
+    bzl: &str,
+    extension: &str,
+    ours: &str,
+) -> Vec<&'src str> {
+    all.iter()
         .filter(|call| call.name == "use_extension")
         .filter(|call| {
             first_str(call, 0, "extension_bzl_file") == Some(bzl)
@@ -587,7 +593,11 @@ fn tagged(all: &[&Call], bzl: &str, extension: &str, ours: &str, tag: &str) -> b
         })
         .filter_map(|call| call.binding.as_deref())
         .filter(|binding| *binding != ours)
-        .collect();
+        .collect()
+}
+
+fn tagged(all: &[&Call], bzl: &str, extension: &str, ours: &str, tag: &str) -> bool {
+    let bindings = other_bindings(all, bzl, extension, ours);
     all.iter().any(|call| {
         bindings
             .iter()
@@ -624,6 +634,11 @@ fn llvm_runtimes_text(
         "{LLVM_BINDING} = use_extension(\"{bzl}\", \"{LLVM_MODULE}\", dev_dependency = True)\n{LLVM_BINDING}.{LLVM_RUNTIMES_TAG}(\n    index = \"@{index_repo}{LLVM_RUNTIMES_INDEX}\",\n    patches = {LLVM_PATCHES},\n)"
     )
     .unwrap_or_default();
+    // Why: the extension asks the root module for this repository, so `bazel mod tidy` would add
+    // the import to this file and the next `dx check` would report the file as changed.
+    if other_bindings(&all, &bzl, LLVM_MODULE, LLVM_BINDING).is_empty() {
+        writeln!(text, "use_repo({LLVM_BINDING}, \"{LLVM_PROJECT_REPO}\")").unwrap_or_default();
+    }
     text
 }
 

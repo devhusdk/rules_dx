@@ -8,7 +8,6 @@ LANGS = json.decode("""{
     "entry_points": [
       "android_java_library",
       "android_kotlin_library",
-      "android_native_library",
       "android_apk",
       "android_apk_set",
       "android_check",

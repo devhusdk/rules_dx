@@ -334,38 +334,39 @@ builds an APK from Rust, C++ and Java sources.
 
 ## Native libraries
 
-`android_native_library` builds one shared library from Rust and C sources
-for each platform:
+Set `platforms` on a [language rule](../platforms/README.md) to build it for
+Android. `cc_binary` with `linkshared` links Rust and C into one shared
+library:
 
 ```python
-load("@rules_dx//android:defs.bzl", "android_native_library")
+load("@rules_dx//cc:defs.bzl", "cc_binary", "cc_library")
+load("@rules_dx//rust:defs.bzl", "rust_static_library")
 
-android_native_library(
-    name = "native_lib",
-    rust_srcs = ["src/lib.rs"],
-    c_srcs = ["native.c"],
+cc_library(
+    name = "native",
+    srcs = ["native.c"],
     hdrs = ["native.h"],
+)
+
+rust_static_library(
+    name = "core",
+    srcs = ["src/lib.rs"],
+    alwayslink = True,
+    deps = [":native"],
+)
+
+cc_binary(
+    name = "core_arm64",
+    linkshared = True,
+    platforms = ["android_arm64"],
+    deps = [":core"],
 )
 ```
 
-| Target | Builds |
-| --- | --- |
-| `:native_lib_device` | The library for `android_arm64` |
-| `:native_lib_emulator` | The library for `android_x86_64` |
-| `:native_lib` | Both |
-
-- `platforms`: default `android_arm64` and `android_x86_64`, the only two
-  supported.
-- `api_level`: the NDK level to compile and link against. Default 31, the
-  lowest supported.
-- `edition`: defaults to the repo Rust edition.
-- `crate_features`, `rustc_flags`, `copts`, and `linkopts`: reach the
-  Rust and C actions. Build scripts stay on the host toolchain.
-- `compatible_with`, `deprecation`, `exec_compatible_with`, `features`,
-  `restricted_to`, `tags`, `target_compatible_with`, and `testonly`:
-  reach every generated target.
-
-An unknown platform or an `api_level` below 31 fails at analysis.
+`:core_arm64` is one `.so` for `android_arm64`. `alwayslink` keeps the
+`#[no_mangle]` functions of `:core` exported. Declare a second target with
+`android_x86_64` for the emulator. An APK needs neither: `android_apk` takes
+`:core` in `deps` and builds it for each of its own `platforms`.
 
 ## Work on these rules
 

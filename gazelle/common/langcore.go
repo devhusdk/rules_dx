@@ -12,6 +12,7 @@ import (
 	"slices"
 	"sort"
 	"strings"
+	"sync"
 
 	"github.com/bazel-contrib/bazel-gazelle/v2/label"
 	"github.com/bazel-contrib/bazel-gazelle/v2/rule"
@@ -370,6 +371,20 @@ func ReadOptional(path string) ([]byte, error) {
 	return content, err
 }
 
+type FailFunc = func(pkg PackageRef, format string, args ...interface{})
+
+func FailRead(fail FailFunc, languageName, pkg, file string, err error) {
+	fail(InPackage(pkg), "%s: %s: read %s: %v", languageName, pkg, file, err)
+}
+
+func ReadReported(fail FailFunc, languageName, dir, pkg, file string) ([]byte, bool) {
+	content, err := ReadOptional(filepath.Join(dir, filepath.FromSlash(file)))
+	if err != nil {
+		FailRead(fail, languageName, pkg, file, err)
+	}
+	return content, content != nil
+}
+
 type ManifestError struct {
 	Path string
 	Err  error
@@ -416,20 +431,6 @@ func ReadImports(args language.GenerateArgs, languageName string, files []string
 	return slices.Sorted(maps.Keys(names))
 }
 
-type KindAttr struct {
-	Name  string
-	Value any
-}
-
-type KindVariant struct {
-	Kind         string
-	DefsPackage  string
-	Selects      func(root string) bool
-	IsPlatform   func(root string) bool
-	Attrs        func(pkg string) []KindAttr
-	NeedsPackage string
-}
-
 type ParsedSource struct {
 	Package    string
 	PackageErr error
@@ -440,7 +441,7 @@ type ParsedSource struct {
 }
 
 type SingleDirSpec struct {
-	Variant      *KindVariant
+	Android      bool
 	OwnsByName   bool
 	LanguageName string
 	LibraryKind  string
@@ -490,10 +491,13 @@ func GenerateSingleDir(args language.GenerateArgs, kinds map[string]rule.KindInf
 			headers = append(headers, name)
 		}
 	}
-	libName, _ := dirLibraryName(args, spec)
+	libName := sync.OnceValue(func() string {
+		name, _ := dirLibraryName(args, spec)
+		return name
+	})
 	if len(sources) > 0 || len(headers) > 0 {
 		claimed := handwrittenSources(args.File, kinds, func(kind, name string) bool {
-			return !spec.OwnsByName || name == libName
+			return !spec.OwnsByName || name == libName()
 		})
 		for src := range handwrittenTestSources(args.File, spec.Tests) {
 			claimed[src] = true
@@ -588,11 +592,7 @@ func GenerateSingleDir(args language.GenerateArgs, kinds map[string]rule.KindInf
 	}
 	var claimants []Claimant
 	if hasLib {
-		libKinds := []string{spec.LibraryKind}
-		if spec.Variant != nil {
-			libKinds = append(libKinds, spec.Variant.Kind)
-		}
-		claimants = append(claimants, Claimant{Name: lib.name, Source: args.Rel, Kind: lib.kind, Kinds: libKinds})
+		claimants = append(claimants, Claimant{Name: lib.name, Source: args.Rel, Kind: lib.kind, Kinds: []string{spec.LibraryKind}})
 	}
 	for _, p := range plans {
 		testKinds := append([]string{spec.Tests.Kind}, spec.Tests.AltKinds...)
@@ -646,13 +646,13 @@ func GenerateSingleDir(args language.GenerateArgs, kinds map[string]rule.KindInf
 	return MergeStaleOwned(args, result, kinds, owns)
 }
 
-func handwrittenLibraryTests(args language.GenerateArgs, spec SingleDirSpec, libName string) map[string]bool {
+func handwrittenLibraryTests(args language.GenerateArgs, spec SingleDirSpec, libName func() string) map[string]bool {
 	file := args.File
 	if file == nil || !spec.OwnsByName || spec.Tests == nil {
 		return nil
 	}
 	handwritten := slices.ContainsFunc(file.Rules, func(r *rule.Rule) bool {
-		return r.Kind() == spec.LibraryKind && r.Name() != libName && HasSourceOnDisk(args, r)
+		return r.Kind() == spec.LibraryKind && r.Name() != libName() && HasSourceOnDisk(args, r)
 	})
 	if !handwritten {
 		return nil
@@ -880,31 +880,13 @@ func generateDirLibrary(args language.GenerateArgs, spec SingleDirSpec, sources,
 		rep.Fail(InPackage(args.Rel), "%s: %s: mixed packages %s in one directory; split the directory before adopting generation", spec.LanguageName, args.Rel, strings.Join(names, ", "))
 		return dirLibrary{}, false
 	}
-	libraryKind := spec.LibraryKind
-	variant := spec.Variant
-	chosen := false
-	if variant != nil {
-		for _, root := range raw {
-			if variant.Selects(root) && !mappedByOverride(args.Config, spec.LanguageName, spec.Candidates, root) {
-				chosen = true
-				break
-			}
-		}
+	fromSDK := func(root string, isSDK func(string) bool) bool {
+		return spec.Android && isSDK(root) && !mappedByOverride(args.Config, spec.LanguageName, spec.Candidates, root)
 	}
-	var pkg string
-	if chosen {
-		libraryKind = variant.Kind
-		for p := range packages {
-			pkg = p
-		}
-		if pkg == "" {
-			rep.Fail(InPackage(args.Rel), "%s: %s: %s", spec.LanguageName, args.Rel, variant.NeedsPackage)
-			return dirLibrary{}, false
-		}
-	}
+	android := slices.ContainsFunc(raw, func(root string) bool { return fromSDK(root, IsAndroidSDKPlatform) })
 	var imports []string
 	for _, root := range raw {
-		if chosen && variant.IsPlatform(root) && !mappedByOverride(args.Config, spec.LanguageName, spec.Candidates, root) {
+		if android && fromSDK(root, IsAndroidPlatformImport) {
 			continue
 		}
 		if skipStdLib(args, spec.LanguageName, spec.IsStdLib, spec.Candidates, root) {
@@ -933,23 +915,21 @@ func generateDirLibrary(args language.GenerateArgs, spec SingleDirSpec, sources,
 	makeRule := spec.MakeRule
 	if makeRule == nil {
 		makeRule = func(ruleName string, srcs []string, _ []string) *rule.Rule {
-			r := rule.NewRule(libraryKind, ruleName)
+			r := rule.NewRule(spec.LibraryKind, ruleName)
 			r.SetAttr("srcs", srcs)
 			return r
 		}
 	}
 	lib := makeRule(name, ordered, headers)
-	lib.SetKind(libraryKind)
+	lib.SetKind(spec.LibraryKind)
 	if spec.Extend != nil {
 		if err := spec.Extend(lib, args.RegularFiles, contents); err != nil {
 			rep.Fail(InPackage(args.Rel), "%s: %s: %v", spec.LanguageName, args.Rel, err)
 			return dirLibrary{}, false
 		}
 	}
-	if chosen {
-		for _, a := range variant.Attrs(pkg) {
-			lib.SetAttr(a.Name, a.Value)
-		}
+	if android {
+		lib.SetAttr("platforms", []string{"android"})
 	}
 	return dirLibrary{name: name, kind: lib.Kind(), rule: lib, imports: imports, empty: len(sources) == 0 && len(headers) == 0}, true
 }

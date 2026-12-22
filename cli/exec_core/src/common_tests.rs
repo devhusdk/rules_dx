@@ -929,7 +929,7 @@ fn report_failed_writes_the_line_and_only_json_emits_the_event() {
     let json_text = String::from_utf8(json_err).unwrap();
     assert_eq!(json_text, text);
     let event: serde_json::Value = serde_json::from_slice(&json_out).unwrap();
-    assert_eq!(event["code"], CODE_REPORT_FAILED);
+    assert_eq!(event["code"], ErrorCode::ReportFailed.name());
     assert_eq!(event["message"], "boom");
     let step = event["next"].as_str().expect("next");
     assert_eq!(format!("next: {step}"), EVIDENCE_GAP_NEXT);
@@ -992,7 +992,7 @@ fn emit_built_ends_the_stream_when_an_event_fails_to_build() {
         .collect();
     assert_eq!(lines.len(), 2, "{lines:?}");
     assert_eq!(lines[0]["event"], "error");
-    assert_eq!(lines[0]["code"], CODE_INVALID_RESULT);
+    assert_eq!(lines[0]["code"], ErrorCode::InvalidResult.name());
     assert_eq!(lines[1]["event"], "command_finished");
     assert_eq!(lines[1]["results_complete"], false);
     assert_eq!(lines[1]["exit_code"], operational_code());

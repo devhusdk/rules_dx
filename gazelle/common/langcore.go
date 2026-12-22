@@ -980,7 +980,7 @@ func ResolveSingle(c *config.Config, ix *resolve.RuleIndex, r *rule.Rule, raw an
 	if r.Kind() != spec.WantKind {
 		return
 	}
-	defer KeepComputed(r, from.Pkg)
+	defer KeepComputed(r, from)
 	deps := make(map[string]bool)
 	add := func(dep label.Label) {
 		if dep == from || (spec.SkipDep != nil && spec.SkipDep(dep)) {
@@ -1084,13 +1084,8 @@ func ResolveSingle(c *config.Config, ix *resolve.RuleIndex, r *rule.Rule, raw an
 	for _, dep := range spec.Implicit {
 		deps[dep] = true
 	}
-	if len(deps) == 0 {
-		return
-	}
-	labels := slices.Sorted(maps.Keys(deps))
-	have := r.AttrStrings(spec.Attr)
-	if union := UnionStrings(have, labels); !slices.Equal(union, have) {
-		r.SetAttr(spec.Attr, union)
+	if union := UnionLabels(from, r.AttrStrings(spec.Attr), slices.Sorted(maps.Keys(deps))); len(union) > 0 {
+		r.SetAttr(spec.Attr, KeepSelects(from, union))
 	}
 }
 

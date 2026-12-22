@@ -452,7 +452,8 @@ func keepIgnoredDeps(args language.GenerateArgs, r *rule.Rule, refs []common.Imp
 		r.SetAttr("deps", expr)
 		return
 	}
-	r.SetAttr("deps", common.UnionStrings(r.AttrStrings("deps"), common.ListedStrings(expr)))
+	from := label.New(args.Config.RepoName, args.Rel, r.Name())
+	r.SetAttr("deps", common.UnionLabels(from, common.ListedStrings(expr), r.AttrStrings("deps")))
 }
 
 var bareTestFunc = regexp.MustCompile(`(?m)^(?:async\s+)?def\s+test`)

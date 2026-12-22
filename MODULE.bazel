@@ -404,6 +404,7 @@ single_version_override(
         "//patches/gazelle:sdk_path_host_cache_only.patch",
         "//patches/gazelle:package_metadata_license.patch",
         "//patches/gazelle:no_exec_go_tools.patch",
+        "//patches/gazelle:read_by_label.patch",
     ],
     version = "0.54.0",
 )
@@ -1951,11 +1952,17 @@ dx_pins.archive(
 )
 dx_pins.archive(
     name = "cosign_linux_arm64",
+    build = "//deploy/private/release/cosign:cosign.BUILD.bazel",
+    inner = ["data.tar.gz"],
     pins = "//deploy/private/release:pins.json",
+    required = ["usr/bin/cosign-linux-arm64"],
 )
 dx_pins.archive(
     name = "cosign_linux_x86_64",
+    build = "//deploy/private/release/cosign:cosign.BUILD.bazel",
+    inner = ["data.tar.gz"],
     pins = "//deploy/private/release:pins.json",
+    required = ["usr/bin/cosign-linux-amd64"],
 )
 dx_pins.archive(
     name = "cosign_macos_arm64",

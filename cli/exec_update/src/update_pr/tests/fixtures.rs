@@ -255,7 +255,6 @@ fn open_prs(listing: &str) -> Vec<OpenPr> {
             cross_repository: pr["isCrossRepository"] == true,
             head: pr["headRefName"].as_str().expect("head").to_owned(),
             number: pr["number"].as_u64().expect("number"),
-            sha: pr["headRefOid"].as_str().unwrap_or_default().to_owned(),
             title: String::new(),
         })
         .collect()
@@ -348,6 +347,7 @@ pub(super) fn no_network(url: &str) -> Result<String, DxError> {
 pub(super) fn rules() -> Rules<'static> {
     Rules {
         automerge: Some(Level::Patch),
+        export: None,
         fetch: &no_network,
         max_prs: 5,
         patches: PatchDrops::default(),

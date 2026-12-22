@@ -80,6 +80,7 @@ rust_library(
         "//deploy/private/release:__pkg__",
         "//tools/ci:__pkg__",
         "//tools/ci/fill_pins:__pkg__",
+        "//tools/ci/maintenance:__pkg__",
         "//tools/docs/support_matrix:__pkg__",
         "//tools/testing:__pkg__",
         "//tools/testing/consumer:__pkg__",

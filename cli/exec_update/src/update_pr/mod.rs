@@ -1,11 +1,10 @@
-mod auto_merge;
 mod command;
+mod export;
 mod pull_request;
 mod report;
 #[cfg(test)]
 mod tests;
 
-pub use auto_merge::plan_merges;
 pub(super) use command::program;
 
 use crate::github::Forge;
@@ -93,6 +92,7 @@ impl Tools {
 
 struct Rules<'run> {
     automerge: Option<Level>,
+    export: Option<PathBuf>,
     fetch: &'run dyn Fetch,
     max_prs: usize,
     patches: PatchDrops,
@@ -103,7 +103,6 @@ type Step<'input> = dyn FnMut(&[String]) -> Result<(), DxError> + 'input;
 struct Outcome {
     branch: String,
     result: Result<String, DxError>,
-    untested: bool,
 }
 
 struct Advisories<'input> {
@@ -192,6 +191,22 @@ fn run(
         proc_root,
         edit_commit_json,
     } = env;
+    let export = match invocation
+        .export
+        .as_deref()
+        .map(|dir| export::directory(workspace, dir))
+        .transpose()
+    {
+        Ok(export) => export,
+        Err(problem) => {
+            return report_failure(
+                invocation.output,
+                out,
+                err,
+                &Failure::invalid_arguments(&problem),
+            );
+        }
+    };
     let (mut builtins, selectors) = split_builtin(&invocation.targets);
     if invocation.targets.is_empty() {
         builtins.leave_modules();
@@ -261,6 +276,7 @@ fn run(
     }
     let rules = Rules {
         automerge: Level::limit(invocation.automerge.as_deref().unwrap_or("patch")),
+        export,
         fetch,
         max_prs: invocation.max_prs.map_or(DEFAULT_MAX_PRS, usize::from),
         patches,

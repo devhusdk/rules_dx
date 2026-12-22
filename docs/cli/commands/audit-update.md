@@ -302,7 +302,7 @@ dx update --apply crates:anyhow 1.0.100
 ```text
 dx update [--apply [--prune] [--add-missing]] [--offline] [--frozen] [selector ...]
 dx update --outdated [--fail-on info|warning|error] [selector ...]
-dx update --pr [--automerge=none|patch|minor|all] [--min-age=<days>] [--allow-major] [--max-prs=<n>] [--frozen] [selector ...]
+dx update --pr [--automerge=none|patch|minor|all] [--min-age=<days>] [--allow-major] [--max-prs=<n>] [--export=<dir>] [--frozen] [selector ...]
 dx update [--apply] [--offline] [--frozen] <set:package> <version>
 dx update --apply <set:package>
 ```
@@ -320,6 +320,7 @@ dx update --apply <set:package>
 | `--min-age=<days>` | Skips versions published fewer than this many days ago. Default `7`. `0` turns it off. At most `36500`. Needs `--pr`. |
 | `--allow-major` | Includes major version updates. Needs `--pr`. |
 | `--max-prs=<n>` | Opens no new pull request once `n` `dx-update/` pull requests are open. Default `5`. Needs `--pr`. |
+| `--export=<dir>` | Writes each update to this directory and changes nothing on GitHub. Needs `--pr`. See [Export](#export). |
 | `--offline` | Runs without network. A set that needs a download fails with `offline_required`. |
 | `--frozen` | Keeps manifests and locks unchanged. `--apply` fails with `frozen_locked` when a resolver would write. |
 | `--fail-on info\|warning\|error` | Only `--outdated` reads it. Unused and missing dependencies are warnings, so `warning` (the default) and `info` exit `1` when any is listed. |
@@ -488,7 +489,7 @@ A set in which every package fails, or that fails a later step, is reset and not
 Auto-merge:
 
 - It turns on auto-merge with the squash method. The repository must allow auto-merge, or the line ends with `auto-merge not enabled: ...` and the exit code is unchanged.
-- The base branch must require a status check or a workflow, in branch protection or in a ruleset. When it requires none, or GitHub does not say, auto-merge is off, the line ends with `auto-merge left off: ...` and the exit code is unchanged. When it requires none, JSON emits the notice as `update_pr_untested` instead of `update_pr`, with the branch as `scope`, so a workflow can test that pull request before it merges it.
+- The base branch must require a status check or a workflow, in branch protection or in a ruleset. When it requires none, or GitHub does not say, auto-merge is off, the line ends with `auto-merge left off: ...` and the exit code is unchanged.
 - It also sets auto-merge on an `unchanged` pull request, so one that was opened before the check was required gets it on the next run.
 - For a `0.x` version, a minor bump counts as major.
 - A refresh that raises a pull request above the level turns auto-merge off.
@@ -510,6 +511,22 @@ Skips:
 - A push refused for workflow files prints `skipped: token cannot push workflow files`.
 - Skips do not change the exit code.
 - If the token may not create pull requests, the run fails and names the setting "Allow GitHub Actions to create and approve pull requests".
+
+#### Export
+
+`dx check` runs the code of the new versions, so a CI job that can write to the repository should not run it. With `--export=<dir>`, dx applies, checks and commits each set as above, then writes files instead of pushing. The token only needs to read. A later job, with a token that can write and without running the new code, can publish them:
+
+```bash
+dx update --pr --export=/tmp/updates
+```
+
+- `<dir>/<branch>/changes.patch` is the update as a patch on the base commit, for `git apply --index`.
+- `<dir>/<branch>/update.json` holds the `title` and `body` of the pull request, and `merge`: whether `--automerge` allows its merge. dx turns on no auto-merge.
+- For a pull request with no updates left, `update.json` only holds `close`, the comment to close it with.
+
+`<dir>` must be an absolute path outside the workspace. Each set prints `exported to <dir>/<branch>`. A set that fails writes nothing.
+
+#### Stale pull requests
 
 After the sets, dx closes open `dx-update/<set>` pull requests on the base branch for whole sets this run covers but that have no updates left. It deletes the branch, comments `dx update: no updates left for this group.` and prints `closed #<n>`. Pull requests from forks are left alone.
 

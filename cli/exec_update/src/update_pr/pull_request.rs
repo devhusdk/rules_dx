@@ -1,4 +1,5 @@
 use super::ACTIONS_PR_REFUSAL;
+use super::AUTO_MERGE_HINT;
 use super::BOT_EMAIL;
 use super::BOT_NAME;
 use super::Outcome;
@@ -7,10 +8,10 @@ use super::Step;
 use super::Target;
 use super::Tools;
 use super::WORKFLOW_SKIP;
-use super::auto_merge::AutoMerge;
-use super::auto_merge::disable;
 use super::command::program;
 use super::command::push;
+use super::export;
+use crate::github::Forge;
 use crate::github::OpenPr;
 use crate::patch_drop::PatchDrops;
 use crate::update_outdated::builtin_registry;
@@ -31,9 +32,36 @@ use dx_update::pr::lock_numstat;
 use dx_update::pr::uncompared;
 use std::path::Path;
 
-type Git<'input> = dyn Fn(&[&str]) -> Result<String, DxError> + 'input;
+pub(super) type Git<'input> = dyn Fn(&[&str]) -> Result<String, DxError> + 'input;
 
 pub(super) type Failed = Vec<(Candidate, DxError)>;
+
+const NO_UPDATES_LEFT: &str = "dx update: no updates left for this group.";
+
+pub(super) fn enable_auto_merge(forge: &dyn Forge, number: u64) -> String {
+    match forge.set_auto_merge(number, true) {
+        Ok(()) => String::new(),
+        Err(error) => format!("; auto-merge not enabled: {error} ({AUTO_MERGE_HINT})"),
+    }
+}
+
+fn disable_auto_merge(forge: &dyn Forge, number: u64) {
+    if let Err(error) = forge.set_auto_merge(number, false) {
+        tracing::info!(%error, %number, "cannot disable auto-merge");
+    }
+}
+
+fn auto_merge_when_checked(forge: &dyn Forge, number: u64, base: &str, opened: bool) -> String {
+    let reason = match forge.requires_check(base) {
+        Ok(true) => return enable_auto_merge(forge, number),
+        Ok(false) => format!("{base} requires no check, so the update could merge untested"),
+        Err(error) => format!("cannot tell whether {base} requires a check: {error}"),
+    };
+    if !opened {
+        disable_auto_merge(forge, number);
+    }
+    format!("; auto-merge left off: {reason}")
+}
 
 pub(super) fn publish(
     root: &Path,
@@ -73,7 +101,6 @@ pub(super) fn publish(
             outcomes.push(Outcome {
                 branch: group.branch.clone(),
                 result: Ok(format!("skipped: --max-prs={} reached", rules.max_prs)),
-                untested: false,
             });
             continue;
         }
@@ -85,10 +112,12 @@ pub(super) fn publish(
             locks,
         };
         let mut failed = Failed::new();
-        let published = publish_one(root, tools, group, &ctx, step, &mut failed);
-        let untested = published.as_ref().is_ok_and(|done| done.untested);
-        let result = published.map(|done| done.message);
-        if existing.is_none() && result.as_ref().is_ok_and(|text| text.starts_with("opened")) {
+        let result = publish_one(root, tools, group, &ctx, step, &mut failed);
+        if existing.is_none()
+            && result
+                .as_ref()
+                .is_ok_and(|text| text.starts_with("opened") || text.starts_with("exported"))
+        {
             open_count += 1;
         }
         if result.is_err() {
@@ -101,24 +130,24 @@ pub(super) fn publish(
         outcomes.push(Outcome {
             branch: group.branch.clone(),
             result,
-            untested,
         });
         outcomes.extend(failed.into_iter().map(|(_, error)| Outcome {
             branch: group.branch.clone(),
             result: Err(error),
-            untested: false,
         }));
     }
     let _unused1 = git(&["checkout", &base])?;
     for OpenPr { number, head, .. } in stale {
-        let result = tools
-            .forge
-            .close(number, &head, "dx update: no updates left for this group.")
-            .map(|()| format!("closed #{number}"));
+        let result = match rules.export {
+            Some(ref dir) => export::close(dir, &head, NO_UPDATES_LEFT),
+            None => tools
+                .forge
+                .close(number, &head, NO_UPDATES_LEFT)
+                .map(|()| format!("closed #{number}")),
+        };
         outcomes.push(Outcome {
             branch: head,
             result,
-            untested: false,
         });
     }
     Ok(outcomes)
@@ -255,20 +284,6 @@ fn remote_unchanged(git: &Git<'_>, branch: &str, sha: &str) -> bool {
     same_tree && same_parent
 }
 
-struct Published {
-    message: String,
-    untested: bool,
-}
-
-impl Published {
-    fn settled(message: &str) -> Self {
-        Self {
-            message: message.to_owned(),
-            untested: false,
-        }
-    }
-}
-
 fn publish_one(
     root: &Path,
     tools: &Tools,
@@ -276,7 +291,7 @@ fn publish_one(
     target: &Target<'_>,
     step: &mut Step<'_>,
     failed: &mut Failed,
-) -> Result<Published, DxError> {
+) -> Result<String, DxError> {
     let Target {
         base,
         sha,
@@ -289,7 +304,7 @@ fn publish_one(
     let _unused3 = git(&["checkout", "-B", branch, sha])?;
     let group = apply_updates(root, &git, planned, &rules.patches, step, failed)?;
     if git(&["status", "--porcelain"])?.trim().is_empty() {
-        return Ok(Published::settled("nothing to change"));
+        return Ok("nothing to change".to_owned());
     }
     let _unused4 = git(&["add", "-A"])?;
     commit_all(&git, &group)?;
@@ -298,10 +313,18 @@ fn publish_one(
     let mut text = body(&group, &lock_numstat(&numstat, locks));
     text.push_str(&uncompared(&group, root, rules.fetch)?);
     text.push_str(&left_out(skipped));
+    if let Some(ref dir) = rules.export {
+        let record = serde_json::json!({
+            "body": text,
+            "merge": automerge(rules.automerge, &group),
+            "title": group.title,
+        });
+        return export::update(dir, &git, (branch, sha), &record);
+    }
     refresh_tracking(&git, branch);
     let unchanged = existing.is_some() && remote_unchanged(&git, branch, sha);
     if !unchanged && !push(tools, root, branch)? {
-        return Ok(Published::settled(WORKFLOW_SKIP));
+        return Ok(WORKFLOW_SKIP.to_owned());
     }
     let forge = tools.forge.as_ref();
     let (number, done) = if let Some(pr) = existing {
@@ -329,18 +352,11 @@ fn publish_one(
         (created.number, format!("opened {}", created.url))
     };
     if automerge(rules.automerge, &group) {
-        let decision = AutoMerge::decide(forge, number, base, existing.is_none());
-        let message = match decision.reason(base) {
-            Some(reason) => format!("{done}; {reason}"),
-            None => done,
-        };
-        return Ok(Published {
-            message,
-            untested: matches!(decision, AutoMerge::Untested),
-        });
+        let note = auto_merge_when_checked(forge, number, base, existing.is_none());
+        return Ok(format!("{done}{note}"));
     }
     if existing.is_some() && !unchanged {
-        disable(forge, number);
+        disable_auto_merge(forge, number);
     }
-    Ok(Published::settled(&done))
+    Ok(done)
 }

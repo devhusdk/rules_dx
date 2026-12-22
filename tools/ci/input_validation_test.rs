@@ -12,14 +12,14 @@ mod tests {
     use serde_json::Value;
 
     const CI_WORKFLOW: &str = ".github/workflows/ci.yml";
+    const UPDATE_CHECK_WORKFLOW: &str = ".github/workflows/tested-merge-round.yml";
     const HOSTS_WORKFLOW: &str = ".github/workflows/hosts.yml";
     const CONSUMER_WORKFLOW: &str = ".github/workflows/reusable-consumer.yml";
-    const HOST_WORKFLOWS: [&str; 5] = [
+    const HOST_WORKFLOWS: [&str; 4] = [
         ".github/workflows/evidence.yml",
         ".github/workflows/release-cells.yml",
         ".github/workflows/release-consumer.yml",
         ".github/workflows/release.yml",
-        ".github/workflows/tested-merge.yml",
     ];
     const ACTIONLINT_CONFIG: &str = ".github/actionlint.yaml";
     const INPUTS: [&str; 4] = [
@@ -713,10 +713,12 @@ mod tests {
             host_drift(&workflows, &consumer, &actionlint),
             Vec::<String>::new()
         );
-        assert_eq!(
-            host_copies(CI_WORKFLOW, &read_runfiles(CI_WORKFLOW)),
-            Vec::<String>::new()
-        );
+        for path in [CI_WORKFLOW, UPDATE_CHECK_WORKFLOW] {
+            assert_eq!(
+                host_copies(path, &read_runfiles(path)),
+                Vec::<String>::new()
+            );
+        }
     }
 
     #[test]
@@ -760,7 +762,6 @@ mod tests {
                 (".github/workflows/release-cells.yml", "cell"),
                 (".github/workflows/release-consumer.yml", "consumer"),
                 (".github/workflows/release.yml", "prebuilt"),
-                (".github/workflows/tested-merge.yml", "check"),
             ]
             .map(|(path, job)| format!("{path} job {job} {problem}"))
             .to_vec()

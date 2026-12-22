@@ -20,7 +20,6 @@ pub(super) struct OpenPr {
     pub cross_repository: bool,
     pub head: String,
     pub number: u64,
-    pub sha: String,
     pub title: String,
 }
 
@@ -240,7 +239,6 @@ fn open_pr(pr: &serde_json::Value, repo: &str) -> Option<OpenPr> {
         cross_repository: !source.is_some_and(|name| name.eq_ignore_ascii_case(repo)),
         head: head.get("ref")?.as_str()?.to_owned(),
         number: pr.get("number")?.as_u64()?,
-        sha: head.get("sha")?.as_str()?.to_owned(),
         title: text("title")?,
     })
 }

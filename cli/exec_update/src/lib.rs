@@ -21,7 +21,6 @@ use dx_plan::args::{Command, Invocation};
 
 pub use patch_drop::released_in_bumps;
 pub use update_outdated::registry_fetch;
-pub use update_pr::plan_merges;
 pub use update_version::COMMIT_JSON_ENV;
 
 #[inline]

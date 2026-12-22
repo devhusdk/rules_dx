@@ -16,11 +16,11 @@ fn github(api: &str, token: Option<&str>) -> GitHub {
 }
 
 #[test]
-fn an_open_pull_request_is_read_with_its_text_and_commit() {
+fn an_open_pull_request_is_read_with_its_text() {
     let answer = |body: serde_json::Value, repo: serde_json::Value| {
         serde_json::json!({
             "body": body,
-            "head": {"ref": "dx-update/cargo", "repo": repo, "sha": "c0ffee"},
+            "head": {"ref": "dx-update/cargo", "repo": repo},
             "number": 4i32,
             "title": "deps: update cargo",
         })
@@ -30,7 +30,6 @@ fn an_open_pull_request_is_read_with_its_text_and_commit() {
         cross_repository,
         head: "dx-update/cargo".to_owned(),
         number: 4,
-        sha: "c0ffee".to_owned(),
         title: "deps: update cargo".to_owned(),
     };
     let named = |name: &str| serde_json::json!({ "full_name": name });

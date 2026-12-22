@@ -1,18 +1,10 @@
 load("@dx_crates//dx_exec_update:data.bzl", "all_crate_deps")
 load("//core/quality:fixtures.bzl", "real_source_target")
-load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
+load("//rust:defs.bzl", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load("//tools/visibility:visibility.bzl", "VIS_CLI")
 
 package(default_visibility = VIS_CLI)
-
-rust_binary(
-    name = "plan_merges",
-    srcs = ["src/bin_plan_merges.rs"],
-    crate_name = "plan_merges",
-    crate_root = "src/bin_plan_merges.rs",
-    deps = [":dx_exec_update"],
-)
 
 rust_library(
     name = "dx_exec_update",
@@ -28,8 +20,8 @@ rust_library(
         "src/update_add_missing.rs",
         "src/update_consumer.rs",
         "src/update_outdated.rs",
-        "src/update_pr/auto_merge.rs",
         "src/update_pr/command.rs",
+        "src/update_pr/export.rs",
         "src/update_pr/mod.rs",
         "src/update_pr/pull_request.rs",
         "src/update_pr/report.rs",
@@ -86,13 +78,13 @@ rust_test(
         "src/update_consumer.rs",
         "src/update_consumer_tests.rs",
         "src/update_outdated.rs",
-        "src/update_pr/auto_merge.rs",
         "src/update_pr/command.rs",
+        "src/update_pr/export.rs",
         "src/update_pr/mod.rs",
         "src/update_pr/pull_request.rs",
         "src/update_pr/report.rs",
-        "src/update_pr/tests/auto_merge.rs",
         "src/update_pr/tests/command.rs",
+        "src/update_pr/tests/export.rs",
         "src/update_pr/tests/fixtures.rs",
         "src/update_pr/tests/mod.rs",
         "src/update_pr/tests/pull_requests.rs",

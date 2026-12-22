@@ -77,11 +77,7 @@ pub(super) fn emit(
                 notice_event(&NoticeEvent {
                     scope: Some(vec![outcome.branch.clone()]),
                     ..NoticeEvent::info(
-                        if outcome.untested {
-                            NoticeCode::UpdatePrUntested
-                        } else {
-                            NoticeCode::UpdatePr
-                        },
+                        NoticeCode::UpdatePr,
                         format!("{}: {message}", outcome.branch),
                     )
                 }),

@@ -138,21 +138,6 @@ fn auto_merge_is_on_only_when_the_base_requires_a_check() {
             if let Some((_, reason)) = fail {
                 assert!(result.contains(reason), "{result}");
             }
-            let mut out = Vec::new();
-            emit(&mut out, &outcomes, true, 0).expect("emit");
-            let notice: serde_json::Value = serde_json::Deserializer::from_slice(&out)
-                .into_iter()
-                .next()
-                .expect("a notice")
-                .expect("json");
-            let untested = !required && fail.is_none();
-            let code = if untested {
-                "update_pr_untested"
-            } else {
-                "update_pr"
-            };
-            assert_eq!(notice["code"], code, "{notice}");
-            assert_eq!(notice["scope"], serde_json::json!(["dx-update/cargo"]));
         }
         let merges: Vec<_> = runs.iter().filter_map(|_| merge).collect();
         assert_eq!(fx.merges(), merges, "{listing} {required} {fail:?}");
@@ -279,6 +264,7 @@ fn the_cap_skips_new_groups_only() {
     let mut step = editing(fx.work.clone(), None);
     let rules = Rules {
         automerge: None,
+        export: None,
         fetch: &no_network,
         max_prs: 1,
         patches: PatchDrops::default(),
@@ -303,6 +289,7 @@ fn the_cap_ignores_stale_pull_requests() {
     let mut step = editing(fx.work.clone(), None);
     let rules = Rules {
         automerge: None,
+        export: None,
         fetch: &no_network,
         max_prs: 1,
         patches: PatchDrops::default(),
@@ -335,6 +322,7 @@ fn the_cap_ignores_groups_with_nothing_to_change() {
     };
     let rules = Rules {
         automerge: None,
+        export: None,
         fetch: &no_network,
         max_prs: 1,
         patches: PatchDrops::default(),
@@ -892,6 +880,7 @@ fn a_pin_nothing_was_compared_with_is_named_and_merged_with_the_others() {
         };
         let all = Rules {
             automerge: Some(Level::Major),
+            export: None,
             fetch: &digests,
             max_prs: 5,
             patches: PatchDrops::default(),
@@ -934,6 +923,7 @@ fn a_rule_set_minor_and_a_bcr_bump_open_two_pull_requests() {
     let mut step = editing(fx.work.clone(), None);
     let none = Rules {
         automerge: None,
+        export: None,
         fetch: &no_network,
         max_prs: 5,
         patches: PatchDrops::default(),

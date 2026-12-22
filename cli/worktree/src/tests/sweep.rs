@@ -9,6 +9,7 @@ use std::fs;
 #[cfg(unix)]
 use std::os::unix::fs::symlink;
 use std::path::{Path, PathBuf};
+use std::sync::Mutex;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use super::*;
@@ -311,6 +312,157 @@ fn the_sweep_keeps_and_names_an_unused_install_base_whose_label_it_cannot_read()
         )
     );
     assert!(unread.exists() && !unlabelled.exists());
+}
+
+type Unlabelled = (&'static str, fn(&Path, u64) -> PathBuf);
+
+#[test]
+fn the_sweep_keeps_every_bazel_version_while_a_recent_install_base_has_an_unknown_one() {
+    let cases: &[Unlabelled] = &[
+        ("not UTF-8", |roots, used| {
+            let install = labelled_base(roots, "unread", "9.0.0", used);
+            fs::write(install.join("build-label.txt"), b"9.0.0 \xff").expect("label");
+            install
+        }),
+        ("empty label", |roots, used| {
+            labelled_base(roots, "empty", "\n", used)
+        }),
+        ("no label file", |roots, used| {
+            install_base_at(roots, "unlabelled", at(used))
+        }),
+        #[cfg(unix)]
+        ("unreadable install directory", |roots, _used| {
+            fs::create_dir_all(roots).expect("roots");
+            let installs = roots.join("install");
+            symlink(&installs, &installs).expect("link to itself");
+            installs
+        }),
+    ];
+    for &(name, install) in cases {
+        let fixture = Fixture::new();
+        let pool = fixture.pool();
+        let (host, home) = bazelisk_host(&fixture, "9.1.0\n");
+        let roots = roots_of(&fixture, &host);
+        let version = bazel_binary(&home, "bazelbuild", "9.0.0", "bb");
+        let unknown = install(&roots, host.now() - 6 * DAY);
+        let warning = ops::sweep(&pool, &host).expect("a sweep message");
+        assert_eq!(
+            warning.message,
+            format!(
+                "kept 1 Bazel version(s), because dx cannot tell which version these recently \
+                 used install bases have: {}",
+                unknown.display()
+            ),
+            "{name}"
+        );
+        assert!(version.exists(), "{name}");
+        fs::remove_dir_all(&unknown)
+            .or_else(|_| fs::remove_file(&unknown))
+            .expect("remove install base");
+        host.advance(DAY);
+        let next = ops::sweep(&pool, &host).expect("a sweep message");
+        assert_eq!(
+            next.message, "removed 1 Bazel version(s) unused for 7 days",
+            "{name}"
+        );
+        assert!(!version.exists(), "{name}");
+    }
+}
+
+#[test]
+fn a_sweep_deletes_nothing_while_another_one_runs() {
+    let fixture = Fixture::new();
+    let pool = fixture.pool();
+    let (host, _home) = bazelisk_host(&fixture, "9.1.0\n");
+    let roots = roots_of(&fixture, &host);
+    let old = [
+        labelled_base(&roots, "a", "9.0.0", host.now() - 8 * DAY),
+        labelled_base(&roots, "b", "8.0.0", host.now() - 8 * DAY),
+    ];
+    let other_pool = fixture.pool();
+    let (other, _other_home) = bazelisk_host(&fixture, "9.1.0\n");
+    let _roots = roots_of(&fixture, &other);
+    other.advance(DAY);
+    let during = Arc::new(Mutex::new(None));
+    let seen = Arc::clone(&during);
+    let bases = old.clone();
+    *host.on_remove.lock().expect("hook") = Some(Box::new(move || {
+        let swept = ops::sweep(&other_pool, &other);
+        let left = bases.iter().filter(|base| base.exists()).count();
+        *seen.lock().expect("seen") = Some((swept, left));
+    }));
+    let _swept = ops::sweep(&pool, &host).expect("a sweep message");
+    assert_eq!(*during.lock().expect("during"), Some((None, 2)));
+    assert!(old.iter().all(|base| !base.exists()));
+}
+
+type Way = (&'static str, fn(&Path));
+
+#[test]
+fn the_sweep_keeps_a_bazel_version_downloaded_again_during_it() {
+    let ways: [Way; 2] = [
+        ("while the download runs", |metadata| {
+            fs::remove_file(metadata).expect("metadata");
+        }),
+        ("after the download", |metadata| {
+            set_time(metadata, 40 * DAY);
+        }),
+    ];
+    for (name, download_again) in ways {
+        let fixture = Fixture::new();
+        let pool = fixture.pool();
+        let (host, home) = bazelisk_host(&fixture, "9.1.0\n");
+        let first = bazel_binary(&home, "bazelbuild", "9.0.0", "aa");
+        let second = bazel_binary(&home, "bazelbuild", "8.0.0", "bb");
+        let metadata = home.join("downloads/metadata/bazelbuild/bazel-8.0.0-linux-x86_64");
+        *host.on_remove.lock().expect("hook") = Some(Box::new(move || download_again(&metadata)));
+        let warning = ops::sweep(&pool, &host).expect("a sweep message");
+        assert_eq!(
+            warning.message, "removed 1 Bazel version(s) unused for 7 days",
+            "{name}"
+        );
+        assert!(!first.exists() && second.exists(), "{name}");
+    }
+}
+
+#[test]
+fn a_clock_that_jumps_a_week_ahead_ages_nothing_by_more_than_a_day() {
+    let fixture = Fixture::new();
+    let pool = fixture.pool();
+    let (host, home) = bazelisk_host(&fixture, "9.1.0\n");
+    let roots = roots_of(&fixture, &host);
+    let now = host.now();
+    assert_eq!(ops::sweep(&pool, &host), None);
+    let old = labelled_base(&roots, "old", "8.0.0", now - 6 * DAY);
+    let install = labelled_base(&roots, "idle", "9.0.0", now - 5 * DAY);
+    let version = bazel_binary(&home, "bazelbuild", "7.0.0", "aa");
+    set_time(
+        &home.join("downloads/metadata/bazelbuild/bazel-7.0.0-linux-x86_64"),
+        now - 5 * DAY,
+    );
+    let fetched = download(&roots, "fetched", &[("file", now - 28 * DAY)]);
+    let orphan = output_base(&roots, "orphan", &fixture.cache.join("gone"));
+    let _used = host
+        .base_used
+        .lock()
+        .expect("base used")
+        .insert(orphan.clone(), now - 5 * DAY);
+    host.advance(8 * DAY);
+    let jumped = ops::sweep(&pool, &host).expect("a sweep message");
+    assert_eq!(jumped.message, MESSAGE_BASES);
+    assert!(!old.exists());
+    for dir in [&install, &version, &fetched] {
+        assert!(dir.exists(), "{}", dir.display());
+    }
+    assert!(!emptied(&orphan));
+    host.advance(DAY);
+    let next = ops::sweep(&pool, &host).expect("a sweep message");
+    assert_eq!(
+        next.message,
+        "removed 1 Bazel install base(s) and 1 Bazel version(s) unused for 7 days; \
+         removed 1 repository cache download(s) unused for 30 days; \
+         removed 1 orphaned output base(s)"
+    );
 }
 
 #[test]

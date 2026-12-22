@@ -2925,7 +2925,7 @@
       }
     },
     "wasmtime": {
-      "version": "50.0.1",
+      "version": "50.0.5",
       "release_page": "https://github.com/bytecodealliance/wasmtime/releases/tag/v{version}",
       "licenses": [
         {

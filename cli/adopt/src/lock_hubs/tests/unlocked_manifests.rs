@@ -221,7 +221,7 @@ fn a_manifest_it_cannot_read_or_parse_is_an_error_only_while_it_decides() {
         }
         match (unlocked_manifests(dir.path()), want) {
             (Ok(found), Some(wanted)) => assert_eq!(found, wanted, "{shown}"),
-            (Err(AdoptError::ReadFile { path, .. }), None) => {
+            (Err(AdoptError::ParseFile { path, .. }), None) => {
                 assert_eq!(path, manifest, "{shown}");
             }
             (other, _) => panic!("{shown}: {other:?}"),

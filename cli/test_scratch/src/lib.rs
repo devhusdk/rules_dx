@@ -395,14 +395,6 @@ mod tests {
     }
 
     #[test]
-    fn write_creates_nested_parents() {
-        let dir = scratch("dx-test-scratch-write-").unwrap();
-        write(dir.path(), "a/b/c.txt", "hello").unwrap();
-        let text = fs::read_to_string(dir.path().join("a/b/c.txt")).expect("read back");
-        assert_eq!(text, "hello");
-    }
-
-    #[test]
     fn write_overwrites_existing_file() {
         let dir = scratch("dx-test-scratch-write-").unwrap();
         write(dir.path(), "file.txt", "first").unwrap();

@@ -1091,6 +1091,37 @@ fn visit_entries_refuses_a_cut_gzip_trailer() {
 }
 
 #[test]
+fn a_cut_archive_never_gives_a_short_member() {
+    const SPACED: &[RawMember<'_>] = &[
+        ("dir a/\u{3b3}.txt", &[b'x'; 700], 0o644),
+        ("tool", b"tool data", 0o755),
+    ];
+    let whole: Vec<(String, Vec<u8>)> = SPACED
+        .iter()
+        .map(|&(name, data, _)| (name.to_owned(), data.to_vec()))
+        .collect();
+    for format in [Format::Tar, Format::TarGz, Format::Zip] {
+        let bytes = written(format, |add| {
+            for &(name, data, mode) in SPACED {
+                add(name, data, mode);
+            }
+        });
+        assert_eq!(
+            visit_all(format, &bytes, Limits::default()).expect("whole"),
+            whole,
+            "{format:?}"
+        );
+        for end in 0..bytes.len() {
+            let Ok(seen) = visit_all(format, &bytes[..end], Limits::default()) else {
+                continue;
+            };
+            assert_eq!(format, Format::Tar, "accepted {end} of {}", bytes.len());
+            assert!(whole.starts_with(&seen), "{end} of {}", bytes.len());
+        }
+    }
+}
+
+#[test]
 fn tar_stream_refuses_a_reader_of_the_wrong_size() {
     for (size, data) in [(5u64, &b"abc"[..]), (2, &b"abc"[..])] {
         let mut stream = TarStream::new(Vec::new());

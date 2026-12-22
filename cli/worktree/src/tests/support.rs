@@ -461,6 +461,7 @@ impl Host for FakeHost {
                             .then(|| fs::read_to_string(path).ok())
                             .flatten()
                     },
+                    true,
                     &[],
                     dx_path::host::Os::host(),
                 )

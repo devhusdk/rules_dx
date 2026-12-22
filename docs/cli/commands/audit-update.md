@@ -102,7 +102,7 @@ Reports:
 | `0` | Success. |
 | `1` | A finding at or above `--fail-on`, an unassessed package, `offline_required`, an expired or unmatched exception, a `security.toml`, `license.toml` or `Cargo.toml` that dx cannot read or parse, a failed `--verify`, or another operational failure. |
 | `2` | Usage error, a scope that owns no set, an `--accept` that matches no finding, or an `invalid_config` error for dependency sets in `MODULE.bazel` that dx cannot load. |
-| `3` | `--accept` could not read or write `security.toml` or `license.toml`, for example because of file permissions. |
+| `3` | dx could not read `MODULE.bazel`, or `--accept` could not read or write `security.toml` or `license.toml`, for example because of file permissions. |
 
 ### Vulnerabilities
 
@@ -380,7 +380,7 @@ Text prints `dx: <code>: <message>` on stderr per failure, then a count of updat
 | `0` | Success. |
 | `1` | A set is unsupported, failed or blocked; a pending widen without `--apply`; a failed lookup; an unused or missing dependency at `--fail-on`; a refreshed `MODULE.bazel.lock` with an entry other than `general`; or another operational failure. |
 | `2` | Usage or scope error, an unknown set, or an `invalid_config` error for dependency sets in `MODULE.bazel` that dx cannot load. |
-| `3` | A read or write failure, or a `git` that cannot start or times out. |
+| `3` | A read or write failure, a tool that dx finds but cannot start, or a `git` that cannot start or times out. |
 
 A manifest that dx cannot parse, a missing or non-UTF-8 manifest, `.bazelversion`, workflow directory or commit JSON file, a refused edit, a dirty working tree, a `git` that exits nonzero, and a GitHub request that is refused all exit `1`.
 
@@ -452,8 +452,9 @@ Unused and missing dependencies:
 | Code | Meaning |
 | --- | --- |
 | `0` | Lookups finished, also with outdated packages. |
-| `1` | A lookup failed, or an unused or missing entry at `--fail-on`. |
-| `2` | Usage error. |
+| `1` | A lookup failed, dx could not parse a manifest or lock, or an unused or missing entry at `--fail-on`. |
+| `2` | Usage or scope error, or an `invalid_config` error for dependency sets in `MODULE.bazel` that dx cannot load. |
+| `3` | dx could not read a manifest, lock or source file, or could not start Bazel, for example because of file permissions. |
 
 ### Pull requests
 
@@ -515,8 +516,9 @@ After the sets, dx closes open `dx-update/<set>` pull requests on the base branc
 | Code | Meaning |
 | --- | --- |
 | `0` | Every set published, unchanged or closed, or nothing outdated. |
-| `1` | A set, a package, a close or a lookup failed. |
-| `2` | Usage error. |
+| `1` | A set, a package, a check, a test, a close or a lookup failed, or dx could not parse a manifest or lock. |
+| `2` | Usage or scope error, or an `invalid_config` error for dependency sets in `MODULE.bazel` that dx cannot load. |
+| `3` | dx could not read or write a file or start Bazel, for example because of file permissions, could not start `git`, could not download the advisories, or could not reach GitHub. |
 
 #### Patches
 
@@ -526,7 +528,7 @@ In a workspace with `patches/upstream.py`, dx reads the `Upstream:` line of each
 - removes its label from the override's `patches` list, and drops `patches` and `patch_strip` when the list is empty;
 - removes its row from `patches/README.md`.
 
-Each pull request that bumps a patched module also runs `//patches:update_generated`, before `dx check`. When `//patches:upstream` fails, dx keeps every patch, reports a failed lookup and exits `1`.
+Each pull request that bumps a patched module also runs `//patches:update_generated`, before `dx check`. When `//patches:upstream` fails or dx does not find Bazel, dx keeps every patch, reports a failed lookup and exits `1`. When dx cannot start Bazel for another reason, such as file permissions, it does the same and exits `3`.
 
 ### Widen or add one package
 
@@ -572,9 +574,9 @@ A missing package goes into the same manifest in the same shape: a `bazel_dep` a
 
 Refresh:
 
-- `cargo`, `go`, `maven`, `npm` and `nuget` refresh through `dx update --apply <set>`. A failed refresh keeps the widen, puts the set's locks back, names the command that failed and the one to run next, and exits `1`.
+- `cargo`, `go`, `maven`, `npm` and `nuget` refresh through `dx update --apply <set>`. A failed refresh keeps the widen, puts the set's locks back, names the command that failed and the one to run next, and exits `1`. If dx could not start the command, for example because of file permissions, it exits `3`.
 - A set whose lock is a `MODULE.bazel.lock` refreshes it with `bazel mod deps --lockfile_mode=update`. When an extension then locks an entry other than `general`, so the lock would differ per host, the run names the extension, keeps the widen, puts the lock back and exits `1`.
-- `bazel`, `containers` and `github-actions` refresh nothing, and `pins` refreshes only what the table names. Review the diff and run `bazel build //...`. When the `pins` refresh fails, dx puts `pins.json` and `lock.json` back and exits `1`.
+- `bazel`, `containers` and `github-actions` refresh nothing, and `pins` refreshes only what the table names. Review the diff and run `bazel build //...`. When the `pins` refresh fails, dx puts `pins.json` and `lock.json` back and exits `1`, or `3` if it could not start Bazel.
 - When a widen is pending, a set that needs a refresh fails before widening: `offline_required` under `--offline`, `frozen_locked` under `--frozen`.
 
 Duplicate declarations, a missing or computed version or name, and a `MODULE.bazel` dx cannot parse fail without writing. Without a version or `--pr`, `dx update` never touches a `bazel_dep` or its override.
@@ -586,6 +588,7 @@ JSON emits an `add_declared` notice for an insert, an `update_widened` notice pe
 | `0` | Success. |
 | `1` | A pending widen without `--apply`, or an operational failure. |
 | `2` | Usage or scope error, an unknown set, or an `invalid_config` error for dependency sets in `MODULE.bazel` that dx cannot load. |
+| `3` | dx could not read or write a file, or could not start a tool, for example because of file permissions. |
 
 ## Dependency Sets
 

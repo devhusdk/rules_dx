@@ -250,17 +250,17 @@ pub(crate) fn exit_codes(command: Command) -> String {
     } else {
         "1 operational failures"
     };
-    let mut codes = vec!["0 success", "2 usage/scope/owner errors", failure];
-    if !matches!(
-        command,
-        Command::Completion | Command::Explain | Command::Worktree
-    ) {
-        codes.push(if runs_tests(command) {
-            "3 failed tests (Bazel's code) and infrastructure failures such as a host I/O error"
-        } else {
-            "3 infrastructure failures such as a host I/O error"
-        });
-    }
+    let infrastructure = if runs_tests(command) {
+        "3 failed tests (Bazel's code) and infrastructure failures such as a host I/O error"
+    } else {
+        "3 infrastructure failures such as a host I/O error"
+    };
+    let mut codes = vec![
+        "0 success",
+        "2 usage/scope/owner errors",
+        failure,
+        infrastructure,
+    ];
     if keeps_bazel_code(command) {
         codes.push("Bazel failures preserve Bazel's code");
     }

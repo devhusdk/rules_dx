@@ -542,6 +542,7 @@ fn repository_caches(workspace: &Path) -> Vec<PathBuf> {
         &|name| env::var(name).ok(),
         workspace,
         &|path| fs::read_to_string(path).ok(),
+        dx_process::rc::current().read_user_rc,
         &[],
         Os::host(),
     )

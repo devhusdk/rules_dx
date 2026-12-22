@@ -1,4 +1,3 @@
-use core::time::Duration;
 use std::env;
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
@@ -6,8 +5,6 @@ use std::process::Command;
 
 use dx_path::host::{Os, host_filename_for};
 use dx_process_core::capture;
-
-const GIT_DEADLINE: Duration = Duration::from_secs(120);
 
 #[inline]
 pub fn isolate_git<'cmd>(cmd: &'cmd mut Command, sandbox: &Path) -> &'cmd mut Command {
@@ -80,7 +77,7 @@ pub fn git(root: &Path, sandbox: &Path, args: &[&str]) -> Result<String, String>
             "tag.gpgsign=false",
         ])
         .args(args);
-    match capture::run_git_command(&mut cmd, GIT_DEADLINE) {
+    match capture::run_git_command(&mut cmd, dx_test_wait::time_left()) {
         Ok(stdout) => Ok(String::from_utf8_lossy(&stdout).trim().to_owned()),
         Err(capture::GitError::Exit {
             code,

@@ -238,6 +238,28 @@ rust_test(
     ],
 )
 
+rust_test(
+    name = "launcher_test",
+    size = "small",
+    srcs = ["launcher_test.rs"],
+    data = [
+        "launcher.jl",
+        "@rules_julia//julia:current_julia_toolchain",
+        "@rules_julia//julia/private:rules_julia_common.jl",
+    ],
+    env = {
+        "DX_JULIA": "$(JULIA_RLOCATIONPATH)",
+        "DX_LAUNCHER": "$(rlocationpath launcher.jl)",
+        "DX_RULES_JULIA_COMMON": "$(rlocationpath @rules_julia//julia/private:rules_julia_common.jl)",
+    },
+    target_compatible_with = _LINUX_X86_64,
+    toolchains = ["@rules_julia//julia:current_julia_toolchain"],
+    deps = [
+        "//cli/test_scratch:dx_test_scratch",
+        "//tools/testing:dx_testing",
+    ],
+)
+
 julia_depots(
     name = "greet_depots",
     testonly = True,

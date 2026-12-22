@@ -1,5 +1,5 @@
 use super::host::{Host as _, Server};
-use super::ops::{self, Reclaim};
+use super::ops::{self, Warning};
 use super::pool::Pool;
 use crate::tests::*;
 use alloc::sync::Arc;
@@ -54,7 +54,7 @@ fn root_base(fixture: &Fixture, host: &FakeHost, path: &Path) -> PathBuf {
     output_base(&roots, "own", path)
 }
 
-fn reclaim_low(pool: &Pool, host: &FakeHost, keep: Option<u32>) -> Reclaim {
+fn reclaim_low(pool: &Pool, host: &FakeHost, keep: Option<u32>) -> Warning {
     host.script_space(&[LOW]);
     ops::reclaim_if_low(pool, host, keep)
         .expect("reclaim")
@@ -75,7 +75,7 @@ fn low_disk_drops_a_free_slots_scratch_bases_with_its_other_bases_and_keeps_serv
         .expect("servers")
         .push(server_for(70, &served));
     let reclaimed = reclaim_low(&pool, &host, None);
-    let message = &reclaimed.warning.message;
+    let message = &reclaimed.message;
     assert!(emptied(&own), "{message}");
     assert!(emptied(&idle), "{message}");
     assert!(!emptied(&served), "{message}");
@@ -85,7 +85,7 @@ fn low_disk_drops_a_free_slots_scratch_bases_with_its_other_bases_and_keeps_serv
         )),
         "{message}"
     );
-    assert!(!reclaimed.skipped, "{message}");
+    assert!(!message.contains("would not stop"), "{message}");
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -116,7 +116,7 @@ fn low_disk_drops_only_stale_idle_scratch_bases(claim: Claim) {
     let stale = scratch_base(&host, &path, "ob_stale", MONTH);
     let reclaimed = reclaim_low(&pool, &host, keep);
     drop(busy);
-    let message = &reclaimed.warning.message;
+    let message = &reclaimed.message;
     assert!(emptied(&stale), "{claim:?}: {message}");
     for kept in [&own, &fresh, &unknown, &served] {
         assert!(!emptied(kept), "{claim:?}: {} {message}", kept.display());
@@ -157,7 +157,7 @@ fn a_server_that_starts_during_reclaim_keeps_its_scratch_base() {
         servers.lock().expect("servers").push(started);
     }));
     let reclaimed = reclaim_low(&pool, &host, None);
-    let message = &reclaimed.warning.message;
+    let message = &reclaimed.message;
     assert!(emptied(&first), "{message}");
     assert!(!emptied(&second), "{message}");
     assert!(!message.contains("free slot(s)"), "{message}");
@@ -212,8 +212,12 @@ fn scratch_bases_are_kept_when_reclaim_cannot_vouch_for_them() {
             }
         };
         let reclaimed = reclaim_low(&pool, &host, None);
-        assert!(!emptied(&stale), "{blind:?}: {}", reclaimed.warning.message);
-        assert!(!reclaimed.removed, "{blind:?}");
+        let message = &reclaimed.message;
+        assert!(!emptied(&stale), "{blind:?}: {message}");
+        assert!(
+            message.contains("; nothing to reclaim;"),
+            "{blind:?}: {message}"
+        );
     }
 }
 
@@ -238,7 +242,7 @@ fn low_disk_drops_serverless_orphans_below_an_output_root_only_when_servers_are_
             .push(server_for(70, &served));
         host.ps_missing.store(!known, Ordering::SeqCst);
         let reclaimed = reclaim_low(&pool, &host, None);
-        let message = &reclaimed.warning.message;
+        let message = &reclaimed.message;
         assert_eq!(emptied(&orphan), known, "{known}: {message}");
         for kept in [&served, &live, &deep] {
             assert!(!emptied(kept), "{known}: {} {message}", kept.display());
@@ -271,7 +275,7 @@ fn low_disk_drops_stale_bases_two_levels_inside_any_slot() {
     let fresh = stale_at(&path.join("out"), "ob_fresh", 0);
     let deep = stale_at(&path.join(".tmp").join("x"), "ob_deep", MONTH);
     let reclaimed = reclaim_low(&pool, &host, None);
-    let message = &reclaimed.warning.message;
+    let message = &reclaimed.message;
     assert!(emptied(&top), "{message}");
     assert!(emptied(&nested), "{message}");
     assert!(!emptied(&fresh), "{message}");
@@ -322,7 +326,7 @@ mod linked {
                     .push(server_for(70, &base));
             }
             let reclaimed = reclaim_low(&pool, &host, None);
-            let message = &reclaimed.warning.message;
+            let message = &reclaimed.message;
             let dropped = matches!(linked, Linked::Free);
             assert_eq!(emptied(&base), dropped, "{linked:?}: {message}");
             assert_eq!(
@@ -346,7 +350,8 @@ mod linked {
         let base = output_base(&fixture.cache.join("elsewhere"), "ob", &other);
         link_out(&path, &base);
         let reclaimed = reclaim_low(&pool, &host, None);
-        assert!(!emptied(&base), "{}", reclaimed.warning.message);
-        assert!(!reclaimed.removed, "{}", reclaimed.warning.message);
+        let message = &reclaimed.message;
+        assert!(!emptied(&base), "{message}");
+        assert!(message.contains("; nothing to reclaim;"), "{message}");
     }
 }

@@ -494,7 +494,7 @@ fn octopus_rerun_hint(step: OctopusStep, name: &str, spec: &OctopusDrop<'_>) -> 
 
 fn octopus_live_refusal(version: &str, server: &str) -> Option<String> {
     if let Some(refusal) = placeholder_refusal("octopus_deploy", version) {
-        return Some(refusal);
+        return Some(refusal.to_string());
     }
     if server.is_empty() || server == "https://octopus.example.invalid" {
         return Some(
@@ -530,12 +530,8 @@ fn octopus_live_main(env: &Env, package: &Path, spec: &OctopusDrop<'_>) -> i32 {
         drop(writeln!(io::stderr(), "{refusal}"));
         return 1;
     }
-    let secrets = match OCTOPUS_GATE.authorize(|key: &str| env.or_empty(key)) {
-        Ok(secrets) => secrets,
-        Err(error) => {
-            drop(writeln!(io::stderr(), "{error}"));
-            return 1;
-        }
+    let Some(secrets) = OCTOPUS_GATE.live_secrets(|key: &str| env.or_empty(key), None) else {
+        return 1;
     };
     let client = match http::client() {
         Ok(client) => client,

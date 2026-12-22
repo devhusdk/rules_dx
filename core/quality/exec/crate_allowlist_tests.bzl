@@ -13,6 +13,7 @@ visibility([
 
 _SHARED_CRATES = [
     "dx_os_sys_core",
+    "dx_portable_name",
     "quality_exec_schema",
     "quality_manifest",
     "quality_notebook",

@@ -11,6 +11,7 @@ pub use uri::{UriError, uri, uri_to_path};
 pub use verbatim::{verbatim, without_verbatim, without_verbatim_in, without_verbatim_str};
 
 use dx_host::drive_prefix;
+use idna_adapter as _;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PathProblem {

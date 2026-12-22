@@ -439,7 +439,7 @@ mod tests {
     fn scope_dir_only_resolves_without_query() {
         let scratch = dx_test_scratch::tempdir("dx-resolve-test-test-scope-dir-");
         let workspace = scratch.path().to_path_buf();
-        fs::create_dir_all(workspace.join("app")).expect("dir");
+        dx_test_scratch::write(&workspace, "app/BUILD.bazel", "").expect("build file");
         let query = NeverQuery;
         let got = resolve_for_test_with_selection(
             &strings(&["app"]),

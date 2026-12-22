@@ -8,6 +8,7 @@ load("//rust/private/quality:lint_test.bzl", "lint_binary")
 load("//tools/ide:ide_acquisition.bzl", "ide_acquisition_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load(":crate_build_script_tests.bzl", "raw_build_script_coverage_env_test", "raw_build_script_prefix_map_test")
+load(":crate_directories_tests.bzl", "crate_directories_test")
 load(":cross_link_tests.bzl", "cross_link_tests", "crt_link_tests", "pdb_link_tests")
 load(":cross_lint_fixtures.bzl", "cross_lint_fixture")
 load(":defs_tests.bzl", "rust_wrapper_registry_tests")
@@ -31,6 +32,7 @@ real_source_target(
     starlark_srcs = [
         "BUILD.bazel",
         "crate_build_script_tests.bzl",
+        "crate_directories_tests.bzl",
         "cross_link_tests.bzl",
         "fuzz_link_tests.bzl",
         "host_build_test.bzl",
@@ -175,6 +177,12 @@ crate_exports_macros_test(
     size = "small",
     exports_macros = False,
     target_under_test = "@dx_crates//aho-corasick-1.1.5",
+)
+
+crate_directories_test(
+    name = "crate_directories_test",
+    size = "small",
+    target_under_test = "@dx_crates//anyhow-1.0.104",
 )
 
 dep_srcs_inputs_test(

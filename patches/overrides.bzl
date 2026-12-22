@@ -23,7 +23,8 @@ OVERRIDES = json.decode("""[
       "rules_rs/preview_tools_link_rustc_lib.patch",
       "rules_rs/sync_unwind_apple_aarch64.patch",
       "rules_rs/share_registry_spokes.patch",
-      "rules_rs/patched_out_dependencies.patch"
+      "rules_rs/patched_out_dependencies.patch",
+      "rules_rs/crate_directories.patch"
     ],
     "version": "0.2.7"
   },

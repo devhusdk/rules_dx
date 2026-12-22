@@ -27,6 +27,7 @@ single_version_override(
         "//patches/rules_rs:sync_unwind_apple_aarch64.patch",
         "//patches/rules_rs:share_registry_spokes.patch",
         "//patches/rules_rs:patched_out_dependencies.patch",
+        "//patches/rules_rs:crate_directories.patch",
     ],
     version = "0.2.7",
 )
@@ -65,6 +66,7 @@ rules_rust.patch(
         "//patches/rules_rust:rustc_memory.patch",
         "//patches/rules_rust:crate_hash_short_path.patch",
         "//patches/rules_rust:build_script_path_mapping.patch",
+        "//patches/rules_rust:build_script_directory_data.patch",
         "//patches/rules_rust:prost_path_mapping.patch",
         "//patches/rules_rust:clippy_metadata_output.patch",
         "//patches/rules_rust:package_metadata.patch",

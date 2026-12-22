@@ -530,7 +530,7 @@ fn fix_applies_generate_mutation_after_clean_quality() {
         &harness,
         staged,
         Some(intended_witness("check", true, "", "")),
-        4,
+        3,
         &["check", "--apply", "--output=text"],
     );
     assert_eq!(code, 0i32, "{out}{err}");
@@ -553,7 +553,7 @@ fn fix_applies_generate_mutation_after_clean_quality() {
     );
     assert_eq!(
         launched_phases(&harness),
-        ["generate", "format", "lint", "typecheck", "generate"],
+        ["generate", "format", "lint+typecheck", "generate"],
         "the apply launches plus one verification launch of generate"
     );
 }

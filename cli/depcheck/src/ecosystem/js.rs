@@ -304,7 +304,7 @@ pub fn parse_pnpm_lock(path: &Path) -> Result<PnpmLock, DepcheckError> {
     Ok(lock)
 }
 
-fn is_local(text: &str) -> bool {
+pub(crate) fn is_local(text: &str) -> bool {
     LOCAL_PREFIXES.iter().any(|prefix| text.starts_with(prefix))
 }
 

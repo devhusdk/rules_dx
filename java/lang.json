@@ -14,6 +14,9 @@
   "lockfiles": [
     "maven_install.json"
   ],
+  "unmanaged_lockfiles": {
+    "gradle.lockfile": "maven"
+  },
   "setup": {
     "flags": [
       "build --javacopt=-Xlint:all"

@@ -16,7 +16,11 @@
   ],
   "unmanaged_lockfiles": {
     "poetry.lock": "pypi",
-    "Pipfile.lock": "pypi"
+    "Pipfile.lock": "pypi",
+    "pdm.lock": "pypi"
+  },
+  "unmanaged_manifests": {
+    "requirements*.txt": "pypi"
   },
   "setup": {
     "build_settings": true,

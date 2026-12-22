@@ -17,6 +17,9 @@
   "unmanaged_lockfiles": {
     "stack.yaml.lock": "hackage"
   },
+  "unmanaged_manifests": {
+    "*.cabal": "hackage"
+  },
   "setup": {
     "cc_toolchains": true,
     "hubs": [

@@ -19,6 +19,11 @@
       "minProperties": 1,
       "additionalProperties": {"type": "string", "minLength": 1}
     },
+    "unmanaged_manifests": {
+      "type": "object",
+      "minProperties": 1,
+      "additionalProperties": {"type": "string", "minLength": 1}
+    },
     "setup": {
       "type": "object",
       "additionalProperties": false,

@@ -3,10 +3,7 @@ package dx.quality.scalac;
 import dx.quality.worker.Worker;
 import java.util.List;
 
-/**
- * Entry point: {@code ScalacMain @params}, or a Bazel persistent worker with {@code
- * --persistent_worker}.
- */
+/** Runs the scalac check once or as a Bazel persistent worker. */
 public final class ScalacMain {
   private ScalacMain() {}
 

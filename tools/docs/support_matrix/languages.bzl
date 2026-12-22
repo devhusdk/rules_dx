@@ -1,15 +1,17 @@
 """The language list behind docs/support-matrix.md."""
 
 load("//cc/private/toolchain:pins.bzl", "GCC_VERSION", "LLVM_CLANG_VERSION")
-load("//core/modules:langs.bzl", "LANGS")
+load("//core:platform.bzl", "PLATFORM_LABELS")
+load("//core/modules:langs.bzl", "LANGS", "NON_LANGUAGES")
 load("//core/modules:lock_registry.bzl", "LOCK_REGISTRY")
-load("//core/modules:platforms.bzl", "SUPPORTED_PLATFORMS", TABLE = "PLATFORMS")
+load("//core/modules:platforms.bzl", TABLE = "PLATFORMS")
 load("//core/pins:dx_doxygen.bzl", "DATA")
+load("//core/platforms:limits.bzl", "LIMITS")
+load("//core/quality:support.bzl", "SUPPORT_PLATFORMS")
 load("//tools/docs/cc:repos.bzl", DOXYGEN_UNSUPPORTED_REASON = "UNSUPPORTED_REASON")
 load("//tools/platforms:defs.bzl", "WINDOWS_MSVC_HOST_CONSTRAINTS")
 
-def _display_order(name):
-    return (TABLE[name]["os"], 0 if TABLE[name]["cpu"] == "x86_64" else 1)
+visibility("private")
 
 PLATFORMS = [
     {
@@ -18,8 +20,12 @@ PLATFORMS = [
         "id": name,
         "os": TABLE[name]["os"],
     }
-    for name in sorted(SUPPORTED_PLATFORMS, key = _display_order)
+    for name in SUPPORT_PLATFORMS
 ]
+
+UNSUPPORTED_HOSTS = {name: row["unsupported"] for name, row in TABLE.items() if "unsupported" in row}
+
+TARGET_PLATFORMS = {name: TABLE[name]["owner"] for name in PLATFORM_LABELS if not TABLE[name]["host"]}
 
 SECTIONS = ["languages", "targets", "compilers", "formats"]
 
@@ -213,16 +219,7 @@ _DOXYGEN_NOT_APPLICABLE = {
 }
 
 def unmanaged_deps(unmanaged, deps, unmanaged_reason):
-    """Appends the lock files dx has no dependency set for to a deps cell.
-
-    Args:
-        unmanaged: the unmanaged_lockfiles of a lang.json.
-        deps: the dependency sets the cell already names, or None.
-        unmanaged_reason: why those lock files have no set, or None.
-
-    Returns:
-        The deps cell text.
-    """
+    """Returns the deps cell text with the lock files dx has no dependency set for, and why when a reason is given."""
     if not unmanaged:
         return deps
     none = "none for " + " and ".join(["`" + lock + "`" for lock in unmanaged])
@@ -230,7 +227,7 @@ def unmanaged_deps(unmanaged, deps, unmanaged_reason):
         none += ": " + unmanaged_reason
     return deps + "; " + none if deps else none
 
-def _language(name, bench = None, fuzz = None, deps = None, unmanaged_reason = None, doc = None, dead_code = None, not_applicable = None):
+def _language(name, bench = None, fuzz = None, deps = None, unmanaged_reason = None, doc = None, dead_code = None):
     deps = unmanaged_deps(LANGS.get(name, {}).get("unmanaged_lockfiles"), deps, unmanaged_reason)
     return struct(
         name = name,
@@ -239,7 +236,6 @@ def _language(name, bench = None, fuzz = None, deps = None, unmanaged_reason = N
         deps = deps,
         doc = doc,
         dead_code = dead_code,
-        not_applicable = not_applicable,
     )
 
 LANGUAGES = [
@@ -248,11 +244,6 @@ LANGUAGES = [
     ),
     _language(
         "appimage",
-        not_applicable = {
-            "macos_arm64": "AppImage is a Linux format",
-            "windows_x86_64": "AppImage is a Linux format",
-            "windows_arm64": "AppImage is a Linux format",
-        },
     ),
     _language(
         "apple",
@@ -276,22 +267,6 @@ LANGUAGES = [
         unmanaged_reason = "there is no vcpkg set",
         doc = struct(tool = "doxygen", shard = "cc_doc_shard", not_applicable = _DOXYGEN_NOT_APPLICABLE),
         dead_code = ["clang_tidy misc-unused-parameters, misc-unused-using-decls"],
-    ),
-    _language(
-        "cc_gcc",
-        not_applicable = {
-            "macos_arm64": "The GCC backend builds only for Linux",
-            "windows_arm64": "The GCC backend builds only for Linux",
-            "windows_x86_64": "The GCC backend builds only for Linux",
-        },
-    ),
-    _language(
-        "cc_msvc",
-        not_applicable = {
-            "linux_arm64": "Microsoft cl.exe runs only on Windows",
-            "linux_x86_64": "Microsoft cl.exe runs only on Windows",
-            "macos_arm64": "Microsoft cl.exe runs only on Windows",
-        },
     ),
     _language(
         "csharp",
@@ -545,7 +520,23 @@ BENCH = _view("bench")
 FUZZ = _view("fuzz")
 DEPENDENCIES = _view("deps")
 DEAD_CODE = _view("dead_code")
-PLATFORM_NOT_APPLICABLE = _view("not_applicable") | {name: LANGS[name]["unsupported"] for name in LANGS if "unsupported" in LANGS[name]}
+
+_ROW_NAMES = [row["name"] for row in ROWS]
+
+PLATFORM_NOT_APPLICABLE = {
+    name: manifest["unsupported"]
+    for name, manifest in (LANGS | NON_LANGUAGES).items()
+    if "unsupported" in manifest
+} | {
+    name: limit["unsupported"]
+    for name, limit in LIMITS.items()
+    if name in _ROW_NAMES
+}
+LIMITED_RULES = {
+    limit["title"]: limit["unsupported"]
+    for name, limit in LIMITS.items()
+    if limit["platforms"] and name not in _ROW_NAMES
+}
 DOC_TOOLS = {
     lang.name: (None if lang.doc == NO_DOC else {"tool": lang.doc.tool, "shard": lang.doc.shard, "not_applicable": getattr(lang.doc, "not_applicable", {})})
     for lang in LANGUAGES

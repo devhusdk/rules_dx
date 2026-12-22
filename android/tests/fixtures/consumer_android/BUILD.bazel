@@ -1,4 +1,4 @@
-load("//android:defs.bzl", "android_adb_install", "android_adb_log", "android_adb_start", "android_check", "android_rust_apk", "android_sign")
+load("//android:defs.bzl", "android_adb_install", "android_adb_log", "android_adb_start", "android_apk", "android_check", "android_sign")
 load("//cc:defs.bzl", "cc_library")
 
 # gazelle:dx_rust_corpus false
@@ -46,10 +46,10 @@ cc_library(
     alwayslink = True,
 )
 
-android_rust_apk(
+android_apk(
     name = "consumer_android_apk",
-    api_level = 31,
     app_id = "com.example.consumer_android",
+    min_os = {"android": "31"},
     platforms = [
         "android_arm64",
         "android_x86_64",

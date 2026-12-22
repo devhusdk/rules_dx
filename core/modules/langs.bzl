@@ -1,6 +1,6 @@
 """Generated from every <lang>/lang.json by //core/modules:lang_projections; refresh with `bazel run //core/modules:update_lang_projections`."""
 
-visibility(["//core/...", "//haskell/...", "//ruby/...", "//tools/..."])
+visibility(["//ansible/...", "//core/...", "//haskell/...", "//julia/...", "//ruby/...", "//tools/..."])
 
 LANGS = json.decode("""{
   "android": {
@@ -8,8 +8,7 @@ LANGS = json.decode("""{
     "entry_points": [
       "android_java_library",
       "android_kotlin_library",
-      "android_native_library",
-      "android_rust_apk",
+      "android_apk",
       "android_apk_set",
       "android_check",
       "android_sign",
@@ -125,7 +124,11 @@ LANGS = json.decode("""{
     "tools": [
       "ansible_lint",
       "yamlfmt"
-    ]
+    ],
+    "unsupported": {
+      "windows_arm64": "cryptography, which ansible-core needs, ships no Windows arm64 wheel",
+      "windows_x86_64": "ansible-lint does not find its ansible commands on Windows"
+    }
   },
   "api_spec": {
     "docs": {
@@ -200,7 +203,6 @@ LANGS = json.decode("""{
       "apple_ios_app",
       "apple_ios_app_test",
       "apple_ios_xcframework",
-      "apple_ios_lib",
       "apple_ios_export",
       "apple_macos_app",
       "apple_macos_sign",
@@ -373,7 +375,7 @@ LANGS = json.decode("""{
           "real_avro_typecheck_aspect"
         ]
       },
-      "bzl": "core/quality:families/generation.bzl",
+      "bzl": "core/quality:families/avro.bzl",
       "classes": [
         "avro"
       ],
@@ -502,7 +504,7 @@ LANGS = json.decode("""{
           "real_capnp_typecheck_aspect"
         ]
       },
-      "bzl": "core/quality:families/generation.bzl",
+      "bzl": "core/quality:families/capnproto.bzl",
       "classes": [
         "capnp"
       ],
@@ -561,6 +563,24 @@ LANGS = json.decode("""{
       "cc_doc_shard"
     ],
     "family": "core",
+    "limits": {
+      "cc_gcc": {
+        "platforms": [
+          "linux_arm64",
+          "linux_x86_64"
+        ],
+        "reason": "the pinned GCC runs on and builds for Linux x86_64 and Linux arm64 only",
+        "title": "GCC"
+      },
+      "cc_msvc": {
+        "platforms": [
+          "windows_arm64",
+          "windows_x86_64"
+        ],
+        "reason": "Microsoft cl.exe runs on and builds for Windows x86_64 and Windows arm64 only",
+        "title": "MSVC"
+      }
+    },
     "lockfiles": [],
     "manifests": [],
     "name": "cc",
@@ -825,6 +845,20 @@ LANGS = json.decode("""{
       "cuda_doc_shard"
     ],
     "family": "core",
+    "limits": {
+      "cuda_windows": {
+        "platforms": [
+          "windows_arm64",
+          "windows_x86_64"
+        ],
+        "reason": "nvcc compiles CUDA for Windows with Microsoft cl.exe, which runs on Windows only",
+        "title": "CUDA for Windows"
+      },
+      "cuda_without_gpu": {
+        "reason": "the flags that declare the GPU are not set; pass --@rules_dx//cuda:gpu_compute_capability=<X.Y> and --@rules_dx//cuda:gpu_driver=<X.Y>",
+        "title": "A GPU cuda_test without a declared GPU"
+      }
+    },
     "lockfiles": [],
     "manifests": [],
     "name": "cuda",
@@ -1175,6 +1209,17 @@ LANGS = json.decode("""{
     ],
     "entry_points": [],
     "family": "core",
+    "limits": {
+      "dotnet_fuzz": {
+        "platforms": [
+          "linux_arm64",
+          "linux_x86_64",
+          "macos_arm64"
+        ],
+        "reason": "rules_dx builds the libfuzzer-dotnet driver for Linux and macOS only",
+        "title": ".NET fuzzing"
+      }
+    },
     "lockfiles": [
       "paket.lock"
     ],
@@ -1458,7 +1503,7 @@ LANGS = json.decode("""{
           "real_flatbuffers_typecheck_aspect"
         ]
       },
-      "bzl": "core/quality:families/generation.bzl",
+      "bzl": "core/quality:families/flatbuffers.bzl",
       "classes": [
         "flatbuffers"
       ],
@@ -1622,7 +1667,8 @@ LANGS = json.decode("""{
       "fortitude"
     ],
     "unsupported": {
-      "windows_arm64": "flang-releases v21.1.8 ships no Windows arm64 build"
+      "windows_arm64": "flang-releases v21.1.8 ships no Windows arm64 build",
+      "windows_x86_64": "the flang-releases v21.1.8 Windows x86_64 build ships no flang-21.exe, and flang-rt does not compile with clang-cl"
     }
   },
   "fsharp": {
@@ -2220,6 +2266,8 @@ LANGS = json.decode("""{
       "julia_test",
       "julia_standalone_binary",
       "julia_bench",
+      "julia_pkg_resolve",
+      "julia_pkg_resolve_test",
       "julia_doc_shard"
     ],
     "family": "core",
@@ -3253,6 +3301,15 @@ LANGS = json.decode("""{
       "python_doc_shard"
     ],
     "family": "python",
+    "limits": {
+      "python_fuzz": {
+        "platforms": [
+          "linux_x86_64"
+        ],
+        "reason": "Atheris, the Python fuzzing engine, ships wheels for Linux x86_64 only",
+        "title": "python_fuzz_test"
+      }
+    },
     "lockfiles": [
       "uv.lock"
     ],
@@ -3592,6 +3649,29 @@ LANGS = json.decode("""{
       "rust_docs_site"
     ],
     "family": "core",
+    "limits": {
+      "rust_browser_test": {
+        "platforms": [
+          "linux_x86_64"
+        ],
+        "reason": "rules_dx runs browser tests in Firefox on Linux x86_64 only",
+        "title": "rust_wasm_bindgen_test"
+      },
+      "rust_fuzz": {
+        "platforms": [
+          "linux_arm64",
+          "linux_x86_64",
+          "macos_arm64",
+          "windows_x86_64"
+        ],
+        "reason": "rules_dx links the Microsoft AddressSanitizer runtime for Windows x86_64 only",
+        "title": "rust_fuzz_test"
+      },
+      "rust_fuzz_without_asan": {
+        "reason": "AddressSanitizer is off; build the rust_fuzz_test itself, which turns it on, or pass --@@llvm+//config:asan",
+        "title": "The _bin program of a rust_fuzz_test without AddressSanitizer"
+      }
+    },
     "lockfiles": [
       "Cargo.lock"
     ],
@@ -3649,7 +3729,6 @@ LANGS = json.decode("""{
         "build --@rules_dx//config:clippy_output_diagnostics=true",
         "build --@rules_dx//config:rustc_output_diagnostics=true",
         "build:windows --@rules_dx//config:toolchain_linker_preference=rust",
-        "build --@rules_dx//config:pipelined_compilation=true",
         "build --@rules_dx//config:transitive_srcs_in_inputs=true",
         "build --@rules_dx//config:extra_rustc_flags=--deny=warnings",
         "build --@rules_dx//config:extra_exec_rustc_flags=--deny=warnings",
@@ -3794,7 +3873,10 @@ LANGS = json.decode("""{
     "title": "SQL",
     "tools": [
       "sqlfluff"
-    ]
+    ],
+    "unsupported": {
+      "windows_arm64": "unknown"
+    }
   },
   "svelte": {
     "docs": {
@@ -3990,6 +4072,12 @@ LANGS = json.decode("""{
       "terraform_provider"
     ],
     "family": "core",
+    "limits": {
+      "terraform_provider": {
+        "reason": "the Terraform lock file has no archive of the provider for this platform",
+        "title": "This Terraform provider"
+      }
+    },
     "lockfiles": [
       "terraform.lock.json",
       ".terraform.lock.hcl"
@@ -4092,7 +4180,7 @@ LANGS = json.decode("""{
           "real_thrift_typecheck_aspect"
         ]
       },
-      "bzl": "core/quality:families/generation.bzl",
+      "bzl": "core/quality:families/thrift.bzl",
       "classes": [
         "thrift"
       ],
@@ -4146,6 +4234,17 @@ LANGS = json.decode("""{
       "typescript_doc_shard"
     ],
     "family": "core",
+    "limits": {
+      "typescript_playwright": {
+        "platforms": [
+          "linux_arm64",
+          "linux_x86_64",
+          "macos_arm64"
+        ],
+        "reason": "rules_dx has no Chromium pin for this platform",
+        "title": "typescript_playwright_test"
+      }
+    },
     "lockfiles": [
       "pnpm-lock.yaml"
     ],
@@ -4424,74 +4523,14 @@ LANGS = json.decode("""{
           }
         },
         {
-          "name": "legacy_default",
-          "platforms": [],
+          "name": "wasm",
+          "platforms": [
+            "wasip1_wasm32",
+            "web_wasm32"
+          ],
           "side": "target",
-          "target": "@rules_zig//zig/target:{triple}",
-          "type": "@rules_dx//zig:target_toolchain_type",
-          "variants": {
-            "triple": {
-              "x86_32-linux-gnu": {
-                "constraints": [
-                  "@platforms//os:linux",
-                  "@platforms//cpu:x86_32"
-                ]
-              }
-            }
-          }
-        },
-        {
-          "name": "legacy_abi",
-          "platforms": [],
-          "side": "target",
-          "target": "@rules_zig//zig/target:{triple}",
-          "type": "@rules_dx//zig:target_toolchain_type",
-          "variants": {
-            "triple": {
-              "ppc-linux-gnu": {
-                "constraints": [
-                  "@platforms//os:linux",
-                  "@platforms//cpu:ppc",
-                  "@rules_dx//zig:abi_gnu"
-                ]
-              },
-              "ppc-linux-musl": {
-                "constraints": [
-                  "@platforms//os:linux",
-                  "@platforms//cpu:ppc",
-                  "@rules_dx//zig:abi_musl"
-                ]
-              },
-              "ppc-linux-none": {
-                "constraints": [
-                  "@platforms//os:linux",
-                  "@platforms//cpu:ppc",
-                  "@rules_dx//zig:abi_none"
-                ]
-              },
-              "x86_32-linux-gnu": {
-                "constraints": [
-                  "@platforms//os:linux",
-                  "@platforms//cpu:x86_32",
-                  "@rules_dx//zig:abi_gnu"
-                ]
-              },
-              "x86_32-linux-musl": {
-                "constraints": [
-                  "@platforms//os:linux",
-                  "@platforms//cpu:x86_32",
-                  "@rules_dx//zig:abi_musl"
-                ]
-              },
-              "x86_32-linux-none": {
-                "constraints": [
-                  "@platforms//os:linux",
-                  "@platforms//cpu:x86_32",
-                  "@rules_dx//zig:abi_none"
-                ]
-              }
-            }
-          }
+          "target": "@rules_dx//zig/private/wasm:{platform}",
+          "type": "@rules_dx//zig:target_toolchain_type"
         }
       ],
       "platforms": [
@@ -4529,28 +4568,24 @@ CORE_FAMILIES = json.decode("""{
         "zizmor"
       ],
       "typecheck": []
-    },
-    "owner": "other"
+    }
   },
   "css": {
     "classes": [
       "css",
       "less",
       "scss"
-    ],
-    "owner": "javascript"
+    ]
   },
   "cue": {
     "classes": [
       "cue"
-    ],
-    "owner": "core"
+    ]
   },
   "gherkin": {
     "classes": [
       "gherkin"
-    ],
-    "owner": "core"
+    ]
   },
   "go_module": {
     "classes": [
@@ -4565,8 +4600,7 @@ CORE_FAMILIES = json.decode("""{
         "typos"
       ],
       "typecheck": []
-    },
-    "owner": "other"
+    }
   },
   "graphql": {
     "classes": [
@@ -4581,8 +4615,7 @@ CORE_FAMILIES = json.decode("""{
         "typos"
       ],
       "typecheck": []
-    },
-    "owner": "javascript"
+    }
   },
   "html": {
     "classes": [
@@ -4597,14 +4630,12 @@ CORE_FAMILIES = json.decode("""{
         "typos"
       ],
       "typecheck": []
-    },
-    "owner": "javascript"
+    }
   },
   "html_template": {
     "classes": [
       "html_template"
-    ],
-    "owner": "core"
+    ]
   },
   "json": {
     "classes": [
@@ -4621,14 +4652,12 @@ CORE_FAMILIES = json.decode("""{
         "biome"
       ],
       "typecheck": []
-    },
-    "owner": "other"
+    }
   },
   "jsonnet": {
     "classes": [
       "jsonnet"
-    ],
-    "owner": "core"
+    ]
   },
   "jupyter": {
     "classes": [
@@ -4642,14 +4671,12 @@ CORE_FAMILIES = json.decode("""{
         "typos"
       ],
       "typecheck": []
-    },
-    "owner": "core"
+    }
   },
   "latex": {
     "classes": [
       "latex"
-    ],
-    "owner": "core"
+    ]
   },
   "markdown": {
     "classes": [
@@ -4664,8 +4691,7 @@ CORE_FAMILIES = json.decode("""{
         "typos"
       ],
       "typecheck": []
-    },
-    "owner": "other"
+    }
   },
   "nix": {
     "classes": [
@@ -4679,8 +4705,7 @@ CORE_FAMILIES = json.decode("""{
         "typos"
       ],
       "typecheck": []
-    },
-    "owner": "core"
+    }
   },
   "objc": {
     "classes": [
@@ -4698,8 +4723,7 @@ CORE_FAMILIES = json.decode("""{
       "typecheck": [
         "clang_syntax"
       ]
-    },
-    "owner": "cc"
+    }
   },
   "oci_image": {
     "classes": [
@@ -4714,14 +4738,12 @@ CORE_FAMILIES = json.decode("""{
       "typecheck": [
         "container_structure_test"
       ]
-    },
-    "owner": "deploy"
+    }
   },
   "pkl": {
     "classes": [
       "pkl"
-    ],
-    "owner": "core"
+    ]
   },
   "protobuf": {
     "classes": [
@@ -4737,14 +4759,12 @@ CORE_FAMILIES = json.decode("""{
         "typos"
       ],
       "typecheck": []
-    },
-    "owner": "other"
+    }
   },
   "rst": {
     "classes": [
       "rst"
-    ],
-    "owner": "rst"
+    ]
   },
   "shell": {
     "classes": [
@@ -4760,8 +4780,7 @@ CORE_FAMILIES = json.decode("""{
         "typos"
       ],
       "typecheck": []
-    },
-    "owner": "other"
+    }
   },
   "starlark": {
     "classes": [
@@ -4777,8 +4796,7 @@ CORE_FAMILIES = json.decode("""{
         "typos"
       ],
       "typecheck": []
-    },
-    "owner": "other"
+    }
   },
   "text": {
     "classes": [
@@ -4792,8 +4810,7 @@ CORE_FAMILIES = json.decode("""{
         "typos"
       ],
       "typecheck": []
-    },
-    "owner": "other"
+    }
   },
   "toml": {
     "classes": [
@@ -4809,14 +4826,12 @@ CORE_FAMILIES = json.decode("""{
         "typos"
       ],
       "typecheck": []
-    },
-    "owner": "other"
+    }
   },
   "typst": {
     "classes": [
       "typst"
-    ],
-    "owner": "core"
+    ]
   },
   "xml": {
     "classes": [
@@ -4830,8 +4845,7 @@ CORE_FAMILIES = json.decode("""{
         "xml_check"
       ],
       "typecheck": []
-    },
-    "owner": "core"
+    }
   },
   "yaml": {
     "classes": [
@@ -4846,14 +4860,34 @@ CORE_FAMILIES = json.decode("""{
         "yamllint"
       ],
       "typecheck": []
-    },
-    "owner": "core"
+    }
   }
 }""")
 
-NON_LANGUAGE_PLATFORMS = json.decode("""{
-  "appimage": [
-    "linux_arm64",
-    "linux_x86_64"
-  ]
+NON_LANGUAGES = json.decode("""{
+  "appimage": {
+    "ecosystems": [],
+    "entry_points": [
+      "AppImageInfo",
+      "appimage_package"
+    ],
+    "family": "core",
+    "lockfiles": [],
+    "manifests": [],
+    "name": "appimage",
+    "pins": [
+      "pins.json"
+    ],
+    "platforms": [
+      "linux_arm64",
+      "linux_x86_64"
+    ],
+    "title": "AppImage",
+    "tools": [],
+    "unsupported": {
+      "macos_arm64": "AppImage is a Linux format",
+      "windows_arm64": "AppImage is a Linux format",
+      "windows_x86_64": "AppImage is a Linux format"
+    }
+  }
 }""")

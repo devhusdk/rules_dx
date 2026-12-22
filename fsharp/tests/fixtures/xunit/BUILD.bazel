@@ -41,7 +41,7 @@ fsharp_test(
 
 dx_dotnet_coverage_tests(
     name = "fsharp_coverage_test",
-    library = "xunit_upstream",
+    library = "xunit",
     source = "fsharp/tests/fixtures/xunit/Greeter.fs",
     target = ":greeter_test",
 )

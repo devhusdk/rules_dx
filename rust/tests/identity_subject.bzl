@@ -3,6 +3,8 @@
 load("//core/testing:providers.bzl", "DxSubjectInfo")
 load("//rust/private/toolchain:bindings.bzl", "rust_toolchain_rustc", "rust_toolchain_toolchains", "rust_toolchain_tools")
 
+visibility("private")
+
 def _configuration_free(ctx, path):
     prefix = ctx.bin_dir.path + "/"
     return path[len(prefix):] if path.startswith(prefix) else path

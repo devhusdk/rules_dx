@@ -2,6 +2,7 @@
 #[path = "common_tests.rs"]
 mod tests;
 use crate::bazel_hint;
+use crate::failure::{code_step, plain_step, report_next};
 use crate::guidance;
 use core::cell::{Cell, RefCell};
 use core::fmt;
@@ -13,6 +14,7 @@ use core::time::Duration;
 use dx_adopt::SourceTree;
 use dx_bep::ArtifactReader;
 use dx_digest::blake3 as digest;
+use dx_error::code::{Cause, ErrorCode};
 use dx_output::{
     ActionCounts, ChangeEvent, ChangeKind, DiagnosticEvent, FindingRecord, NoticeEvent, OutputMode,
     Severity, Span, command_started, notice_event, write_event,
@@ -42,7 +44,7 @@ use std::sync::Mutex;
 pub use crate::failure::{
     CODE_ANALYSIS_FAILED, CODE_APPLICATION_FAILED, CODE_BAZEL_FAILED, CODE_DISK_FULL,
     CODE_INVALID_ARGUMENTS, CODE_INVALID_CONFIG, CODE_SERVER_CRASHED, CODE_SERVER_OUT_OF_MEMORY,
-    CODE_TESTS_FAILED, Cause, Failure, emit_failure_events, report_failure,
+    CODE_TESTS_FAILED, Failure, emit_failure_events, report_failure,
 };
 
 pub use crate::notice_codes::*;
@@ -67,49 +69,49 @@ pub const REASON_CONFLICTING_CANDIDATES: &str = "conflicting_candidates";
 
 pub const REASON_OUTSIDE_WORKSPACE: &str = "outside_workspace";
 
-pub const CODE_LAUNCH_FAILED: &str = "launch_failed";
+pub const CODE_LAUNCH_FAILED: &str = ErrorCode::LaunchFailed.name();
 
-pub const CODE_BAZEL_SIGNALLED: &str = "bazel_signalled";
+pub const CODE_BAZEL_SIGNALLED: &str = ErrorCode::BazelSignalled.name();
 
 pub const CODE_DISK_LOW: &str = "disk_low";
 
 pub const CODE_SCOPE_EXCLUDED: &str = "scope_excluded";
-pub const CODE_UNREADABLE_BEP: &str = "unreadable_bep";
-pub const CODE_INVALID_BEP: &str = "invalid_bep";
-pub const CODE_DIFF_FAILED: &str = "diff_failed";
-pub const CODE_REPORT_FAILED: &str = "report_failed";
-pub const CODE_COLLECTION_FAILED: &str = "collection_failed";
-pub const CODE_VERIFICATION_FAILED: &str = "verification_failed";
-pub const CODE_NOT_CONVERGED: &str = "not_converged";
-pub const CODE_COVERAGE_BELOW_MINIMUM: &str = "coverage_below_minimum";
+pub const CODE_UNREADABLE_BEP: &str = ErrorCode::UnreadableBep.name();
+pub const CODE_INVALID_BEP: &str = ErrorCode::InvalidBep.name();
+pub const CODE_DIFF_FAILED: &str = ErrorCode::DiffFailed.name();
+pub const CODE_REPORT_FAILED: &str = ErrorCode::ReportFailed.name();
+pub const CODE_COLLECTION_FAILED: &str = ErrorCode::CollectionFailed.name();
+pub const CODE_VERIFICATION_FAILED: &str = ErrorCode::VerificationFailed.name();
+pub const CODE_NOT_CONVERGED: &str = ErrorCode::NotConverged.name();
+pub const CODE_COVERAGE_BELOW_MINIMUM: &str = ErrorCode::CoverageBelowMinimum.name();
 
-pub const CODE_NO_COVERAGE_COLLECTOR: &str = "no_coverage_collector";
+pub const CODE_NO_COVERAGE_COLLECTOR: &str = ErrorCode::NoCoverageCollector.name();
 
 pub const CODE_COVERAGE_EMPTY: &str = "coverage_empty";
 
-pub const CODE_COVERAGE_SOURCES_INCOMPLETE: &str = "coverage_sources_incomplete";
+pub const CODE_COVERAGE_SOURCES_INCOMPLETE: &str = ErrorCode::CoverageSourcesIncomplete.name();
 pub const CODE_COVERAGE_SOURCES: &str = "coverage_sources";
-pub const CODE_CHANGED_LINE_BELOW_MINIMUM: &str = "changed_line_coverage_below_minimum";
-pub const CODE_CHANGED_LINE_INCOMPLETE: &str = "changed_line_coverage_incomplete";
-pub const CODE_CHANGED_LINE_UNAVAILABLE: &str = "changed_line_coverage_unavailable";
-pub const CODE_COMMITS_UNAVAILABLE: &str = "commits_unavailable";
-pub const CODE_CLEAN_FAILED: &str = "clean_failed";
+pub const CODE_CHANGED_LINE_BELOW_MINIMUM: &str = ErrorCode::ChangedLineBelowMinimum.name();
+pub const CODE_CHANGED_LINE_INCOMPLETE: &str = ErrorCode::ChangedLineIncomplete.name();
+pub const CODE_CHANGED_LINE_UNAVAILABLE: &str = ErrorCode::ChangedLineUnavailable.name();
+pub const CODE_COMMITS_UNAVAILABLE: &str = ErrorCode::CommitsUnavailable.name();
+pub const CODE_CLEAN_FAILED: &str = ErrorCode::CleanFailed.name();
 pub const CODE_CLEAN_REMOVED: &str = "clean_removed";
 pub const CODE_LOCK_CURRENT: &str = "lock_current";
 pub const CODE_LOCK_UPDATED: &str = "lock_updated";
-pub const CODE_LOCK_STALE: &str = "lock_stale";
-pub const CODE_LOCK_MISSING: &str = "lock_missing";
-pub const CODE_LOCK_FAILED: &str = "lock_failed";
-pub const CODE_INVALID_RESULT: &str = "invalid_result";
-pub const CODE_GENERATION_FAILED: &str = "generation_failed";
-pub const CODE_MANAGED_COMMIT_FAILED: &str = "managed_commit_failed";
-pub const CODE_MANAGED_NO_CAPABILITY: &str = "no_capability";
-pub const CODE_AUDIT_FAILED: &str = "audit_failed";
-pub const CODE_UPDATE_FAILED: &str = "update_failed";
-pub const CODE_UPDATE_WIDEN_FAILED: &str = "update_widen_failed";
-pub const CODE_OFFLINE_REQUIRED: &str = "offline_required";
-pub const CODE_FROZEN_LOCKED: &str = "frozen_locked";
-pub const CODE_BACKEND_UNAVAILABLE: &str = "backend_unavailable";
+pub const CODE_LOCK_STALE: &str = ErrorCode::LockStale.name();
+pub const CODE_LOCK_MISSING: &str = ErrorCode::LockMissing.name();
+pub const CODE_LOCK_FAILED: &str = ErrorCode::LockFailed.name();
+pub const CODE_INVALID_RESULT: &str = ErrorCode::InvalidResult.name();
+pub const CODE_GENERATION_FAILED: &str = ErrorCode::GenerationFailed.name();
+pub const CODE_MANAGED_COMMIT_FAILED: &str = ErrorCode::ManagedCommitFailed.name();
+pub const CODE_MANAGED_NO_CAPABILITY: &str = ErrorCode::NoCapability.name();
+pub const CODE_AUDIT_FAILED: &str = ErrorCode::AuditFailed.name();
+pub const CODE_UPDATE_FAILED: &str = ErrorCode::UpdateFailed.name();
+pub const CODE_UPDATE_WIDEN_FAILED: &str = ErrorCode::UpdateWidenFailed.name();
+pub const CODE_OFFLINE_REQUIRED: &str = ErrorCode::OfflineRequired.name();
+pub const CODE_FROZEN_LOCKED: &str = ErrorCode::FrozenLocked.name();
+pub const CODE_BACKEND_UNAVAILABLE: &str = ErrorCode::BackendUnavailable.name();
 pub const BAZEL_BUILD_FAILED: i32 = 1;
 pub const BAZEL_USAGE: i32 = 2;
 pub const BAZEL_TESTS_FAILED: i32 = 3;
@@ -998,6 +1000,7 @@ pub fn bazel_exit_event(
     status: i32,
     phase: &'static str,
 ) -> Result<serde_json::Value, dx_output::OutputError> {
+    let next = code_step(code);
     dx_output::failure_event(
         code,
         message,
@@ -1006,7 +1009,7 @@ pub fn bazel_exit_event(
             cause: Cause::of(code).name(),
             status: Some(status),
             excerpt: None,
-            next: None,
+            next: next.as_deref(),
         },
     )
 }
@@ -1047,7 +1050,7 @@ pub fn report_failed(
         cause: Cause::Report.name(),
         status: None,
         excerpt: None,
-        next: None,
+        next: Some(plain_step(next)),
     };
     emit_built(
         out,
@@ -1152,16 +1155,6 @@ pub fn report_dx_error(
         err,
         &Failure::new(code, error.message(), error.exit_code()),
     )
-}
-
-#[inline]
-pub fn emit_startup_outcome(
-    out: &mut dyn Write,
-    code: &str,
-    message: &str,
-    exit: i32,
-) -> Result<(), i32> {
-    emit_failure_events(out, &Failure::new(code, message, exit))
 }
 
 #[inline]
@@ -1376,8 +1369,11 @@ fn app_exit(
 pub fn app_signalled_line(err: &mut dyn Write, label: &str, signo: i32) {
     dx_output::write_stderr(
         err,
-        format_args!("dx: application_failed: bazel run {label} terminated by signal {signo}\n"),
+        format_args!(
+            "dx: {CODE_APPLICATION_FAILED}: bazel run {label} terminated by signal {signo}\n"
+        ),
     );
+    report_next(err, CODE_APPLICATION_FAILED);
 }
 
 #[inline]
@@ -1449,9 +1445,7 @@ pub fn remove_scratch(path: &Path) {
     }
 }
 
-#[inline]
-#[must_use]
-pub const fn temp_var(os: Os) -> &'static str {
+const fn temp_var(os: Os) -> &'static str {
     match os {
         Os::Windows => "TMP or TEMP",
         _ => "TMPDIR",

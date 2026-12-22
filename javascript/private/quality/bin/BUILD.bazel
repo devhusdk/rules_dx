@@ -22,7 +22,10 @@ js_library(
 
 js_library(
     name = "mdx_tsc_mjs",
-    srcs = ["mdx_tsc.mjs"],
+    srcs = [
+        "mdx_tsc.mjs",
+        "tsc_common.mjs",
+    ],
     visibility = ["//javascript/tests:__pkg__"],
 )
 
@@ -61,6 +64,7 @@ js_binary(
 js_binary(
     name = "mdx_tsc",
     data = [
+        "tsc_common.mjs",
         "//javascript/private/quality:node_modules/@mdx-js/language-service",
         "//javascript/private/quality:node_modules/@mdx-js/mdx",
         "//javascript/private/quality:node_modules/@volar/typescript",
@@ -81,6 +85,7 @@ js_build_tool(
 js_binary(
     name = "vue_tsc",
     data = [
+        "tsc_common.mjs",
         "//javascript/private/quality:node_modules/typescript",
         "//javascript/private/quality:node_modules/vue-tsc",
     ],
@@ -97,6 +102,7 @@ js_build_tool(
 js_binary(
     name = "astro_tsc",
     data = [
+        "tsc_common.mjs",
         "//javascript/private/quality:node_modules/@astrojs/language-server",
         "//javascript/private/quality:node_modules/typescript",
     ],
@@ -113,6 +119,7 @@ js_build_tool(
 js_binary(
     name = "svelte_tsc",
     data = [
+        "tsc_common.mjs",
         "//javascript/private/quality:node_modules/svelte",
         "//javascript/private/quality:node_modules/svelte-check",
         "//javascript/private/quality:node_modules/typescript",
@@ -192,6 +199,7 @@ js_binary(
         "//javascript/private/quality:node_modules/stylelint-config-recess-order",
         "//javascript/private/quality:node_modules/stylelint-config-standard",
         "//javascript/private/quality:node_modules/stylelint-order",
+        "//javascript/private/quality:node_modules/stylelint-scss",
     ],
     entry_point = "stylelint.mjs",
 )

@@ -2,6 +2,8 @@
 
 load("@rules_dotnet//dotnet/private:providers.bzl", "DotnetBinaryInfo")
 
+visibility(["//dotnet/private/quality/tools/fsharplint", "//dotnet/private/quality/tools/roslyn_worker", "//tools/docs/dotnet", "//tools/docs/dotnet/csharp", "//tools/docs/dotnet/fsharp"])
+
 DOTNET_TOOL_FRAMEWORK = "net10.0"
 
 def _pin_impl(_settings, _attr):

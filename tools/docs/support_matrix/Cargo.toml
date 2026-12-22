@@ -24,3 +24,7 @@ path = "src/row_tests.rs"
 [[test]]
 name = "generate_test"
 path = "src/generate_test.rs"
+
+[[test]]
+name = "row_tests_test"
+path = "src/row_tests_test.rs"

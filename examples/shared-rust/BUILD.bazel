@@ -1,4 +1,4 @@
-load("@rules_dx//android:defs.bzl", "android_adb_install", "android_adb_log", "android_adb_start", "android_rust_apk")
+load("@rules_dx//android:defs.bzl", "android_adb_install", "android_adb_log", "android_adb_start", "android_apk")
 load("//cc:defs.bzl", "cc_library", "cc_test")
 load("//cli/web_server:server.bzl", "javascript_web_server")
 load("//core:failure_test.bzl", "failure_test")
@@ -147,7 +147,7 @@ cc_library(
     alwayslink = True,
 )
 
-android_rust_apk(
+android_apk(
     name = "tasks_apk",
     app_id = "com.example.dxsharedtasks",
     assets = [

@@ -1,24 +1,12 @@
 # Apple
 
 This directory helps you build and package apps for Apple platforms with rules_dx.
-
-Load its rules in a `BUILD.bazel` file, the file that declares what Bazel
-builds, from `@rules_dx//apple:defs.bzl`.
-`extensions.bzl` holds the module extension: the part you call from
-`MODULE.bazel` to set up toolchains and dependencies.
-The tests live in `tests/`. The [Apple page](https://devhusdk.github.io/rules_dx/docs/languages/apple.html) shows
-setup, every rule and the tools dx runs.
-
-Run the Apple tests from a rules_dx checkout:
-
-```sh
-dx test //apple/...
-```
+The [Apple page](https://devhusdk.github.io/rules_dx/docs/languages/apple.html) shows setup, every rule and the tools dx runs.
 
 ## Setup
 
 Building for Apple platforms needs a macOS host with Xcode. Other hosts
-skip the app, library and XCFramework targets.
+skip the app and XCFramework targets.
 
 Accept the Xcode and Apple SDKs Agreement once in your root `MODULE.bazel`.
 Without it every Apple rule fails analysis, the step where Bazel reads
@@ -29,86 +17,19 @@ dx_licenses = use_extension("@rules_dx//core:extensions.bzl", "dx_licenses")
 dx_licenses.accept(ids = ["apple-xcode-license"])
 ```
 
+Only the root module's `dx_licenses.accept` tags count. A tag in a dependency's
+`MODULE.bazel` is ignored.
+
 rules_dx registers the Xcode C/C++ toolchain. You add no
 `register_toolchains` line and no Apple-specific tag.
 
-`xcode_version` on an app, library or XCFramework rule picks the Xcode to
+`xcode_version` on an app or XCFramework rule picks the Xcode to
 build with. The default is 16.4. The signing and simulator launchers
 instead use the Xcode that Bazel selects, which you can set with
 `--xcode_version`. They look for it in `DEVELOPER_DIR` and under
 `/Applications`.
 
 ## Packaging
-
-### iOS libraries
-
-Build one Rust static library for one iOS cell. A cell is one target
-kind and arch, such as `simulator/arm64`.
-
-```python
-load("@rules_dx//apple:defs.bzl", "apple_ios_lib")
-
-apple_ios_lib(
-    name = "share",
-    srcs = ["share.rs"],
-    hdrs = ["share_api.h"],
-    platforms = ["ios_sim_arm64"],
-    deployment = "17.0",
-    xcode_version = "16.4",
-    frameworks = ["Foundation"],
-    crate_features = ["share"],
-    rustc_flags = ["--cfg", "dx_ios"],
-)
-```
-
-Build it on a macOS host with Xcode:
-
-```sh
-bazel build //:share
-```
-
-The build writes the static archive and `<name>_cell.txt`. The text file
-records the cell, SDK, deployment target, Xcode, and the archive's
-Mach-O platform and minimum OS.
-
-`srcs`, `deps`, `proc_macro_deps`, `crate_root`, `crate_name`, and
-`edition` pass to `rust_static_library`. Targets that depend on the
-library get the archive, `hdrs`, and one `-Wl,-framework,<name>` link
-flag per framework through `CcInfo`, the provider that C and C++ rules
-read.
-
-The cells:
-
-| Cell | Triple | SDK |
-| --- | --- | --- |
-| `device/arm64` | `aarch64-apple-ios` | `iphoneos` |
-| `simulator/arm64` | `aarch64-apple-ios-sim` | `iphonesimulator` |
-| `simulator/x86_64` | `x86_64-apple-ios` | `iphonesimulator` |
-
-`bazel_dep(name = "rules_dx")` brings the Rust toolchains for these triples.
-
-`platforms` takes exactly one of `ios_arm64`, `ios_sim_arm64` and
-`ios_sim_x86_64`.
-
-On its own, the library builds for its own cell at `deployment`
-(default 17.0, the lowest iOS the SDK supports). Inside an app or
-framework, it builds in that app's cell. Linux hosts skip it.
-
-The build fails when:
-
-- `platforms` is empty, lists more than one platform, or names one that
-  is not an iOS platform;
-- a device triple, SDK, or arch is set on a simulator cell, or the reverse;
-- `deployment` is below 17.0 or above the Xcode 16 ceiling (18.0), or
-  above the iOS version of the build;
-- Xcode is outside lineage 16, or another Xcode resolved;
-- the library links no static archive;
-- the archive carries another arch or platform, or needs a newer iOS
-  than the deployment;
-- the app or framework builds another cell than the library declares.
-
-One `apple_ios_lib` serves one cell. Use it in an app of that cell or
-in an `apple_ios_xcframework` with that one slice.
 
 ### Simulator apps
 
@@ -189,8 +110,6 @@ The build fails before linking when:
 - the library links no static archive or lacks `CcInfo`;
 - an archive misses the cell's arch, is built for another platform
   (`iphoneos`, `macosx`), or needs a newer iOS than `deployment`;
-- a library builds for another cell than the app declares (the app
-  picks its own cell);
 - no Xcode resolves, as on a Linux host, or Bazel resolved a different
   Xcode than `xcode_version`;
 - `srcs` and `entry` are both empty or both set, `deployment`,

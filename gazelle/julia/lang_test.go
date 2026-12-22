@@ -269,3 +269,13 @@ func TestResolveUnresolved(t *testing.T) {
 		t.Errorf("errors = %q", msg)
 	}
 }
+
+func TestResolveLockedPackage(t *testing.T) {
+	fixture.CheckLockedImports(t, NewLanguage(), fixture.LockedImports{
+		Kind:    LibraryKind,
+		Lock:    common.LockName("julia"),
+		Content: `{"Example": {"version": "0.5.5"}}`,
+		Imports: common.WrapImportSet([]string{"Example"}),
+		Deps:    "@julia//:Example",
+	})
+}

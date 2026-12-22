@@ -1,6 +1,6 @@
-"""Xcode version and deployment floors shared by the Apple app and library rules."""
+"""Xcode version and deployment ceilings shared by the Apple app and library rules."""
 
-load(":validate.bzl", "SDK_FLOORS", _XCODE_LINEAGE = "XCODE_LINEAGE")
+load(":validate.bzl", _XCODE_LINEAGE = "XCODE_LINEAGE")
 
 visibility(["//apple/private/bundle", "//apple/private/ios", "//apple/private/macos"])
 
@@ -11,10 +11,6 @@ _SDK_CEILINGS = {
     "iphonesimulator": "18.0",
     "macosx": "15.0",
 }
-
-def deployment_floor(sdk):
-    """Returns the minimum deployment target for one SDK, or empty."""
-    return SDK_FLOORS[sdk] if sdk in SDK_FLOORS else ""
 
 def ceiling_for(sdk):
     """Returns the Xcode 16 deployment ceiling for one SDK, or empty."""

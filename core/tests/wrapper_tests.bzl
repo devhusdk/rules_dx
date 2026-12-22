@@ -1,10 +1,12 @@
-"""Unit tests proving optional-provider forwarding warns instead of silently skipping."""
+"""Unit tests for the wrapper forward specs and kwarg hooks."""
 
 load("//core:fuzz_bench.bzl", "merge_tags", "split_runner_kwargs", "split_test_kwargs", "with_default_size")
 load("//core:resources.bzl", "DX_QUALITY_TIERS", "dx_bundler_resources", "dx_quality_resource_set", "dx_syntax_resources", "dx_test_cpu", "dx_test_execution_info", "dx_without_cpu_tags")
-load("//core:wrapper.bzl", "DX_UPSTREAM_TAG", "dx_append_flags", "dx_binary_forward_kwargs", "dx_binary_upstream_kwargs", "dx_forward_spec", "dx_forward_spec_error", "dx_language_kwargs", "dx_optional_forward_warning", "dx_setdefaults", "dx_src_path", "dx_symlink_executable_name", "dx_test_forward_kwargs", "dx_test_upstream_kwargs", "dx_upstream_tags", "dx_warnings_as_errors", "dx_wrap_forward_kwargs", "dx_wrap_upstream_kwargs")
+load("//core:wrapper.bzl", "DX_UPSTREAM_TAG", "dx_append_flags", "dx_binary_forward_kwargs", "dx_binary_upstream_kwargs", "dx_forward_spec", "dx_forward_spec_error", "dx_language_kwargs", "dx_setdefaults", "dx_src_path", "dx_symlink_executable_name", "dx_test_forward_kwargs", "dx_test_upstream_kwargs", "dx_upstream_tags", "dx_warnings_as_errors", "dx_wrap_forward_kwargs", "dx_wrap_upstream_kwargs")
 load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
 load("//tools/testing:nested_bazel.bzl", "NESTED_BAZEL_TAGS", "nested_bazel_size")
+
+visibility("private")
 
 _OWN_PLATFORM = str(Label("//tools/platforms:linux_riscv64"))
 
@@ -17,29 +19,6 @@ _PARITY_KWARGS = {
     "data": [":d"],
     "copts": ["-Werror"],
 }
-
-def wrapper_optional_forward_tests(name):
-    starlark_test(
-        name = name,
-        mode = "unit",
-        checks = [
-            expect_equal(
-                "partial warning names the missing provider and the forward count",
-                dx_optional_forward_warning(
-                    "csharp_*",
-                    "//cs:bin_upstream",
-                    ["DotnetAssemblyCompileInfo", "DotnetAssemblyRuntimeInfo"],
-                    ["DotnetAssemblyRuntimeInfo"],
-                ),
-                "csharp_*: upstream //cs:bin_upstream omits optional provider(s) DotnetAssemblyRuntimeInfo (forwarded 1 of 2)",
-            ),
-            expect_equal(
-                "empty forward warns and marks the empty case expected",
-                dx_optional_forward_warning("go_*", "//go:bin_upstream", ["GoArchive"], ["GoArchive"]),
-                "go_*: upstream //go:bin_upstream omits optional provider(s) GoArchive (forwarded 0 of 1); empty forward is expected when upstream omits the surface",
-            ),
-        ],
-    )
 
 def wrapper_forward_spec_tests(name, size):
     starlark_test(

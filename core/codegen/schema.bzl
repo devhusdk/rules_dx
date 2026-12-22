@@ -5,9 +5,11 @@ load("@rules_cc//cc/common:cc_common.bzl", "cc_common")
 load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
 load("@rules_java//java/common:java_common.bzl", "java_common")
 load("@rules_java//java/common:java_info.bzl", "JavaInfo")
-load("//core:stage.bzl", "check_schema_imports")
+load("//core:stage.bzl", "check_schema_imports", "check_schema_outputs")
 load("//core:wrapper.bzl", "dx_quality_sources")
 load(":codegen.bzl", "CODEGEN_LIBRARY_ATTRS", "codegen_library_providers", "codegen_package_file", "codegen_srcjar", "codegen_tree_file")
+
+visibility(["//avro/private", "//capnproto/private", "//flatbuffers/private", "//thrift/private"])
 
 SCHEMA_JAVA_TOOLCHAIN = "@bazel_tools//tools/jdk:toolchain_type"
 
@@ -70,37 +72,6 @@ def schema_java_compile(ctx, srcjar, jar_name, deps):
         javac_opts = ["-Xlint:none", "-nowarn"],
     )
 
-def schema_java_aspect_outputs(ctx, target, info, aspect_info, subdir, generator, java_args, mnemonic, progress_message, tools = None):
-    """Returns the JavaInfo of one schema library's closure and its srcjar, None for a library without schemas."""
-    dep_infos = [dep[aspect_info].java_info for dep in ctx.rule.attr.deps]
-    runtime = ctx.attr._runtime[JavaInfo]
-    if not info.direct_srcs:
-        return java_common.merge(dep_infos + [runtime]), None
-    name = target.label.name
-    tree = ctx.actions.declare_directory(subdir + "/" + name + "_src")
-    ctx.actions.run(
-        executable = generator,
-        toolchain = None,
-        tools = tools or [],
-        inputs = info.staged,
-        outputs = [tree],
-        arguments = [java_args(ctx, info, tree)],
-        mnemonic = mnemonic,
-        progress_message = progress_message + " " + str(target.label),
-    )
-    srcjar = codegen_srcjar(ctx, [tree], subdir + "/" + name + ".srcjar", mnemonic + "Srcjar")
-    return schema_java_compile(ctx, srcjar, subdir + "/" + name + ".jar", dep_infos + [runtime]), srcjar
-
-def schema_java_library_providers(ctx, schema_kind, aspect_info):
-    """Providers of a <schema>_java_library: its deps' srcjars, their JavaInfo with the runtime, and the codegen plan."""
-    aspect_infos = [dep[aspect_info] for dep in ctx.attr.deps]
-    srcjars = [info.srcjar for info in aspect_infos if info.srcjar]
-    return [
-        DefaultInfo(files = depset(srcjars)),
-        java_common.merge([info.java_info for info in aspect_infos] + [ctx.attr._runtime[JavaInfo]]),
-        dx_quality_sources([], [], str(ctx.label)),
-    ] + codegen_library_providers(ctx, schema_kind, "java", [codegen_package_file(f) for f in srcjars])
-
 def schema_cc_aspect(info, generate, attrs, runtime = None, copts = []):
     """Aspect generating each schema library's C++ once; generate(ctx, target, schemas) returns struct(srcs, hdrs, includes, quote_includes). Without a runtime the C++ is headers only and is not compiled."""
 
@@ -144,20 +115,24 @@ def schema_cc_aspect(info, generate, attrs, runtime = None, copts = []):
         toolchains = use_cc_toolchain() if runtime else [],
     )
 
-def schema_cc_library(kind, info, cc_aspect, runtime, doc, attrs = {}):
-    """Rule merging the C++ that cc_aspect generated for its deps with the runtime."""
+def schema_cc_library(kind, info, cc_aspect, runtime, doc, attrs = {}, header = None):
+    """Rule merging the C++ that cc_aspect generated for its deps with the runtime; header(import path) names the header of a schema when the generated code includes it without its directory."""
 
     def _impl(ctx):
-        check_schema_imports(ctx, kind, [dep[info] for dep in ctx.attr.deps])
+        schemas = [dep[info] for dep in ctx.attr.deps]
+        check_schema_imports(ctx, kind, schemas)
+        if header:
+            check_schema_outputs(ctx, kind, schemas, header)
         aspect_infos = [dep[SchemaCcInfo] for dep in ctx.attr.deps]
         generated = [f for aspect_info in aspect_infos for f in aspect_info.generated]
+        plan_files = {f.path: f for f in [codegen_tree_file(g) for g in generated]}
         return [
             DefaultInfo(files = depset(generated)),
             cc_common.merge_cc_infos(
                 cc_infos = [ctx.attr._runtime[CcInfo]] + [aspect_info.cc_info for aspect_info in aspect_infos],
             ),
             dx_quality_sources([], [], str(ctx.label)),
-        ] + codegen_library_providers(ctx, kind, "cpp", [codegen_tree_file(f) for f in generated])
+        ] + codegen_library_providers(ctx, kind, "cpp", plan_files.values())
 
     return rule(
         implementation = _impl,

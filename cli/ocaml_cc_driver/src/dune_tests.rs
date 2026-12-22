@@ -163,7 +163,7 @@ fn a_scratch_below_a_linked_temp_directory_has_its_resolved_path() {
     let base = dx_test_scratch::tempdir("dx_dune_test-");
     let real = fs::canonicalize(base.path()).unwrap().join("real");
     let alias = base.path().join("alias");
-    fs::create_dir(&real).unwrap();
+    fs::create_dir_all(&real).unwrap();
     std::os::unix::fs::symlink(&real, &alias).unwrap();
     let scratch = scratch_in(&alias).unwrap();
     let path = scratch.path().to_owned();
@@ -171,4 +171,13 @@ fn a_scratch_below_a_linked_temp_directory_has_its_resolved_path() {
     assert!(path.is_dir());
     drop(scratch);
     assert!(!path.exists());
+}
+
+#[test]
+fn a_dune_workspace_file_of_the_tree_is_never_replaced() {
+    let scratch = dx_test_scratch::tempdir("dx_dune_test-");
+    let own = scratch.path().join("dune-workspace");
+    fs::write(&own, "(lang dune 3.0)\n").unwrap();
+    let _error = fix_library_default(scratch.path()).expect_err("expected an error");
+    assert_eq!(fs::read_to_string(&own).unwrap(), "(lang dune 3.0)\n");
 }

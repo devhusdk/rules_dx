@@ -69,7 +69,6 @@ load(":validate_tests.bzl", "validate_unit_tests")
 load(":verify_test.bzl", "deploy_verify_test")
 
 package(default_visibility = [
-    "//:__pkg__",
     "//deploy:__subpackages__",
     "//tools/ci:__pkg__",
 ])
@@ -1929,6 +1928,7 @@ real_source_target(
         "packagist.bzl",
         "packagist_tests.bzl",
         "sbom.bzl",
+        "single_file.bzl",
         "standard_attrs_tests.bzl",
         "image_providers.bzl",
         "image_quality.bzl",

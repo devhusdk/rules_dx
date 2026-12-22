@@ -60,6 +60,9 @@ def unused_deps_map(target, ctx, attrs, known):
     for dep in getattr(attrs, "deps", []) + getattr(attrs, "associates", []):
         if JavaInfo not in dep:
             continue
+        if JvmAndroidSdkInfo in dep:
+            known = known + [android_sdk_jars(dep)]
+            continue
         line = '{"dep": %s, "jars": [%%s]}' % json.encode(str(dep.label)).replace("%", "%%")
         content.add_joined(dep[JavaInfo].compile_jars, map_each = _jar_json, join_with = ",", format_joined = line, omit_if_empty = True)
     content.add_all(depset(transitive = known), map_each = _known_line)

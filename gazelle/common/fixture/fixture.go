@@ -4,6 +4,7 @@ import (
 	"context"
 	"io/fs"
 	"os"
+	"path"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -83,18 +84,38 @@ func CheckRootLibrary(t *testing.T, lang language.Language, kind string, files m
 	}
 }
 
-func Refusal(t testing.TB, lang language.Language) string {
+func refusals(t testing.TB, lang language.Language) []string {
 	t.Helper()
 	lm, ok := lang.(language.LifecycleManager)
 	if !ok {
 		t.Fatalf("%T does not implement language.LifecycleManager", lang)
 	}
 	lm.AfterResolvingDeps(context.Background())
-	got := common.Errors.Take()
-	if len(got) != 1 {
-		t.Fatalf("refusals = %#v, want exactly one", got)
+	return common.Messages(common.Errors.Take())
+}
+
+func WantRefusals(t testing.TB, lang language.Language, want []string) {
+	t.Helper()
+	WantMessages(t, refusals(t, lang), want)
+}
+
+func WantMessages(t testing.TB, got, want []string) {
+	t.Helper()
+	if len(got) != len(want) {
+		t.Fatalf("messages = %q, want %q", got, want)
 	}
-	return got[0].Message
+	for i := range want {
+		WantRefusal(t, got[i], want[i])
+	}
+}
+
+func Refusal(t testing.TB, lang language.Language) string {
+	t.Helper()
+	got := refusals(t, lang)
+	if len(got) != 1 {
+		t.Fatalf("refusals = %q, want exactly one", got)
+	}
+	return got[0]
 }
 
 func Refuse(t testing.TB, lang language.Language, files map[string]string, regular []string) string {
@@ -104,6 +125,48 @@ func Refuse(t testing.TB, lang language.Language, files map[string]string, regul
 		t.Fatalf("generated %d rules, want 0 with a recorded failure", len(result.Gen))
 	}
 	return Refusal(t, lang)
+}
+
+func ReplaceWithDirectory(t testing.TB, name string) {
+	t.Helper()
+	if err := os.Remove(name); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(name, 0o755); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func CheckReads(t *testing.T, newLang func() language.Language, file string, setup func(t *testing.T) language.GenerateArgs) {
+	t.Helper()
+	for _, tc := range []struct {
+		name   string
+		change func(t testing.TB, name string)
+		want   []string
+	}{
+		{"readable", func(testing.TB, string) {}, nil},
+		{"missing", func(t testing.TB, name string) {
+			if err := os.Remove(name); err != nil {
+				t.Fatal(err)
+			}
+		}, nil},
+		{"unreadable", ReplaceWithDirectory, []string{": read " + path.Base(file) + ": "}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			args := setup(t)
+			if args.Config.Exts == nil {
+				args.Config.Exts = map[string]interface{}{}
+			}
+			common.CacheDirs(args.Config)
+			if !common.IsFile(args.Config, file) {
+				t.Fatalf("%s is not a file", file)
+			}
+			tc.change(t, filepath.Join(args.Config.RepoRoot, filepath.FromSlash(file)))
+			lang := newLang()
+			lang.GenerateRules(args)
+			WantRefusals(t, lang, tc.want)
+		})
+	}
 }
 
 func ParsedPackage(parsed common.ParsedSource) (string, error) {
@@ -176,6 +239,44 @@ func CheckMavenInstall(t *testing.T, newLanguage func() language.Language, kind 
 				Deps:       tc.want,
 			})
 		})
+	}
+}
+
+func CheckUnreadableSource(t *testing.T, newLanguage func() language.Language, kind, attr, src string) {
+	t.Helper()
+	for _, tc := range []struct {
+		name  string
+		files map[string]string
+		want  []string
+	}{
+		{"missing", nil, nil},
+		{"unreadable", map[string]string{"pkg/" + src + "/child": ""}, []string{"read " + src + ":"}},
+	} {
+		t.Run(attr+" "+tc.name, func(t *testing.T) {
+			root := t.TempDir()
+			WriteAll(t, root, tc.files)
+			f := rule.EmptyFile(filepath.Join(root, "pkg", "BUILD.bazel"), "pkg")
+			r := rule.NewRule(kind, "pkg")
+			r.SetAttr(attr, []string{src})
+			r.Insert(f)
+			common.Errors.Reset()
+			lang := newLanguage()
+			lang.Imports(&config.Config{RepoRoot: root}, r, f)
+			lang.(language.LifecycleManager).AfterResolvingDeps(context.Background())
+			WantErrors(t, common.Messages(common.Errors.Take()), tc.want...)
+		})
+	}
+}
+
+func WantErrors(t testing.TB, got []string, want ...string) {
+	t.Helper()
+	if len(got) != len(want) {
+		t.Fatalf("errors = %q, want one for each of %q", got, want)
+	}
+	for i, w := range want {
+		if !strings.Contains(got[i], w) {
+			t.Errorf("error %d = %q, want it to contain %q", i, got[i], w)
+		}
 	}
 }
 

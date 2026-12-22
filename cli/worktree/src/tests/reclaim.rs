@@ -5,6 +5,7 @@ use crate::ops::PruneKeptBase;
 use crate::ops::{self, State};
 use core::sync::atomic::Ordering;
 use core::time::Duration;
+use dx_error::notice::NoticeCode;
 use std::fs;
 use std::path::PathBuf;
 use std::time::SystemTime;
@@ -228,7 +229,7 @@ fn low_disk_add_leases_the_warmest_slot_and_drops_other_free_bases_oldest_first(
     let warnings: Vec<&ops::Warning> = held
         .warnings
         .iter()
-        .filter(|warning| warning.code == "disk_low")
+        .filter(|warning| warning.code == NoticeCode::DiskLow)
         .collect();
     assert_eq!(warnings.len(), 1);
     assert_eq!(
@@ -295,7 +296,7 @@ fn low_disk_add_keeps_the_base_of_the_slot_it_leases() {
     let warnings: Vec<&ops::Warning> = right_value
         .warnings
         .iter()
-        .filter(|warning| warning.code == "disk_low")
+        .filter(|warning| warning.code == NoticeCode::DiskLow)
         .collect();
     assert_eq!(warnings.len(), 1, "{:?}", right_value.warnings);
     assert_eq!(
@@ -326,7 +327,7 @@ fn full_disk_add_drops_the_leased_slot_base_as_a_last_resort() {
     let warnings: Vec<&ops::Warning> = right_value
         .warnings
         .iter()
-        .filter(|warning| warning.code == "disk_low")
+        .filter(|warning| warning.code == NoticeCode::DiskLow)
         .collect();
     assert_eq!(warnings.len(), 1, "{:?}", right_value.warnings);
     assert_eq!(
@@ -359,9 +360,8 @@ fn low_disk_reclaim_keeps_a_free_slot_base_whose_server_will_not_stop() {
         .expect("low disk");
     assert_eq!(host.shutdown_paths(), vec![left_value.path]);
     assert!(!emptied(&base), "a base with a running server stays");
-    assert!(reclaimed.skipped, "the skip is reported");
     assert_eq!(
-        reclaimed.warning.message,
+        reclaimed.message,
         format!(
             "low disk at {}: 5.0 GiB free; nothing to reclaim; kept the output bases of free slot(s) {} (server would not stop); run dx worktree prune --apply",
             pool.base.display(),
@@ -494,7 +494,7 @@ fn prune_lists_caches_on_low_disk() {
 }
 
 #[test]
-fn reclaim_keeps_the_workspace_slot() {
+fn reclaim_keeps_the_slot_it_is_told_to_keep() {
     let fixture = Fixture::new();
     let pool = fixture.pool();
     let host = FakeHost::new();
@@ -509,16 +509,14 @@ fn reclaim_keeps_the_workspace_slot() {
     let _unused112 = ops::release(&pool, &host, &me, &right_value.path, true).expect("release b");
     let base_a = output_base(&roots, "a", &left_value.path);
     let base_b = output_base(&roots, "b", &right_value.path);
-    host.script_space(&[LOW, LOW, LOW, OK]);
-    let message = crate::reclaim_for_build_with(&left_value.path, &fixture.cache, &host)
-        .expect("a reclaim message");
-    assert!(
-        !emptied(&base_a),
-        "the workspace being built keeps its base"
-    );
+    host.script_space(&[LOW, LOW, OK]);
+    let warning = ops::reclaim_if_low(&pool, &host, Some(left_value.slot))
+        .expect("reclaim")
+        .expect("low disk");
+    assert!(!emptied(&base_a), "the kept slot keeps its base");
     assert!(emptied(&base_b));
     assert_eq!(
-        message,
+        warning.message,
         format!(
             "low disk at {}: 5.0 GiB free; removed the output bases of free slot(s) {}; 50.0 GiB free now",
             pool.base.display(),
@@ -528,62 +526,11 @@ fn reclaim_keeps_the_workspace_slot() {
 }
 
 #[test]
-fn reclaim_for_build_skips_plenty_or_unknown_disk() {
-    let fixture = Fixture::new();
-    let _pool = fixture.pool();
-    let host = FakeHost::new();
-    let roots = fixture.cache.join("bazel-root");
-    host.roots.lock().expect("roots").push(roots.clone());
-    let orphan = orphan_base(&host, &roots, "orphan", &fixture.cache.join("gone"));
-    host.script_space(&[OK]);
-    assert_eq!(
-        crate::reclaim_for_build_with(&fixture.main, &fixture.cache, &host),
-        None
-    );
-    host.script_space(&[]);
-    assert_eq!(
-        crate::reclaim_for_build_with(&fixture.main, &fixture.cache, &host),
-        None
-    );
-    assert_eq!(host.root_scans.load(Ordering::SeqCst), 0);
-    assert!(!emptied(&orphan));
-}
-
-#[test]
-fn reclaim_for_build_without_a_pool_drops_orphans_and_creates_no_pool() {
-    let fixture = Fixture::new();
-    let host = FakeHost::new();
-    let roots = fixture
-        .main
-        .parent()
-        .expect("parent")
-        .join("unpooled-roots");
-    host.roots.lock().expect("roots").push(roots.clone());
-    let orphan = orphan_base(&host, &roots, "orphan", &fixture.main.join("gone"));
-    host.script_space(&[LOW, LOW, OK]);
-    let message = crate::reclaim_for_build_with(&fixture.main, &fixture.cache, &host)
-        .expect("a reclaim message");
-    assert_eq!(
-        message,
-        format!(
-            "low disk at {}: 5.0 GiB free; removed 1 orphaned output base(s); 50.0 GiB free now",
-            fixture.cache.display()
-        )
-    );
-    assert!(emptied(&orphan));
-    assert!(!fixture.cache.exists());
-    assert!(host.root_scans.load(Ordering::SeqCst) >= 1);
-}
-
-#[test]
 fn low_disk_reclaim_drops_install_bases_no_server_uses() {
     let fixture = Fixture::new();
+    let pool = fixture.pool();
     let host = FakeHost::new();
-    let roots = fixture
-        .main
-        .parent()
-        .expect("parent")
-        .join("unpooled-roots");
+    let roots = fixture.cache.join("bazel-root");
     host.roots.lock().expect("roots").push(roots.clone());
     let stale = install_base(&roots, "stale");
     let used = install_base(&roots, "used");
@@ -598,13 +545,14 @@ fn low_disk_reclaim_drops_install_bases_no_server_uses() {
         install_base: Some(used.clone()),
     });
     host.script_space(&[LOW, LOW, OK]);
-    let message = crate::reclaim_for_build_with(&fixture.main, &fixture.cache, &host)
-        .expect("a reclaim message");
+    let warning = ops::reclaim_if_low(&pool, &host, None)
+        .expect("reclaim")
+        .expect("low disk");
     assert_eq!(
-        message,
+        warning.message,
         format!(
             "low disk at {}: 5.0 GiB free; removed 1 unused install base(s); 50.0 GiB free now",
-            fixture.cache.display()
+            pool.base.display()
         )
     );
     assert!(!stale.exists());
@@ -616,118 +564,18 @@ fn low_disk_reclaim_drops_install_bases_no_server_uses() {
 }
 
 #[test]
-fn reclaim_for_build_without_a_pool_keeps_orphans_a_server_uses() {
-    let fixture = Fixture::new();
-    let host = FakeHost::new();
-    let roots = fixture
-        .main
-        .parent()
-        .expect("parent")
-        .join("unpooled-roots");
-    host.roots.lock().expect("roots").push(roots.clone());
-    let gone = fixture.main.join("gone");
-    let orphan = orphan_base(&host, &roots, "orphan", &gone);
-    host.servers.lock().expect("servers").push(Server {
-        pid: 42,
-        rss_bytes: 0,
-        workspace: Some(gone),
-        output_base: Some(orphan.clone()),
-        output_user_root: None,
-        heap_ceiling: None,
-        install_base: None,
-    });
-    host.script_space(&[LOW]);
-    assert_eq!(
-        crate::reclaim_for_build_with(&fixture.main, &fixture.cache, &host),
-        None
-    );
-    assert!(!emptied(&orphan));
-    assert!(!fixture.cache.exists());
-}
-
-#[test]
-fn reclaim_for_build_without_a_pool_skips_plenty_or_unknown_disk() {
-    let fixture = Fixture::new();
-    let host = FakeHost::new();
-    let roots = fixture
-        .main
-        .parent()
-        .expect("parent")
-        .join("unpooled-roots");
-    host.roots.lock().expect("roots").push(roots.clone());
-    let orphan = orphan_base(&host, &roots, "orphan", &fixture.main.join("gone"));
-    host.script_space(&[OK]);
-    assert_eq!(
-        crate::reclaim_for_build_with(&fixture.main, &fixture.cache, &host),
-        None
-    );
-    host.script_space(&[]);
-    assert_eq!(
-        crate::reclaim_for_build_with(&fixture.main, &fixture.cache, &host),
-        None
-    );
-    assert_eq!(host.root_scans.load(Ordering::SeqCst), 0);
-    assert!(!emptied(&orphan));
-    assert!(!fixture.cache.exists());
-}
-
-#[test]
-fn reclaim_for_build_without_a_pool_keeps_the_workspace_base() {
-    let fixture = Fixture::new();
-    let host = FakeHost::new();
-    let roots = fixture
-        .main
-        .parent()
-        .expect("parent")
-        .join("unpooled-roots");
-    host.roots.lock().expect("roots").push(roots.clone());
-    let own = output_base(&roots, "own", &fixture.main);
-    host.script_space(&[LOW]);
-    assert_eq!(
-        crate::reclaim_for_build_with(&fixture.main, &fixture.cache, &host),
-        None
-    );
-    assert!(!emptied(&own));
-    assert_eq!(host.root_scans.load(Ordering::SeqCst), 1);
-}
-
-#[test]
-fn reclaim_for_build_is_quiet_when_nothing_is_reclaimed() {
-    let fixture = Fixture::new();
-    let _pool = fixture.pool();
-    let host = FakeHost::new();
-    host.script_space(&[LOW]);
-    assert_eq!(
-        crate::reclaim_for_build_with(&fixture.main, &fixture.cache, &host),
-        None
-    );
-    assert_eq!(host.root_scans.load(Ordering::SeqCst), 1);
-}
-
-#[test]
-fn reclaim_for_build_reports_a_removed_free_base() {
+fn low_disk_keeps_the_base_of_the_main_checkout() {
     let fixture = Fixture::new();
     let pool = fixture.pool();
     let host = FakeHost::new();
-    host.live(10);
     let roots = fixture.cache.join("bazel-root");
     host.roots.lock().expect("roots").push(roots.clone());
-    let me = who("s1", 10);
-    let left_value = ops::add(&pool, &host, &me, &create("feature/a")).expect("a");
-    let _unused113 = ops::release(&pool, &host, &me, &left_value.path, true).expect("release");
-    let base = output_base(&roots, "a", &left_value.path);
-    host.script_space(&[LOW, LOW, LOW, OK]);
-    let message = crate::reclaim_for_build_with(&fixture.main, &fixture.cache, &host)
-        .expect("a reclaim message");
-    assert_eq!(
-        message,
-        format!(
-            "low disk at {}: 5.0 GiB free; removed the output bases of free slot(s) {}; 50.0 GiB free now",
-            pool.base.display(),
-            left_value.slot
-        )
-    );
-    assert!(emptied(&base));
+    let own = output_base(&roots, "own", &fixture.main);
+    host.script_space(&[LOW]);
+    let _warning = ops::reclaim_if_low(&pool, &host, None)
+        .expect("reclaim")
+        .expect("low disk");
+    assert!(!emptied(&own));
 }
 
 #[test]
@@ -783,9 +631,8 @@ fn low_disk_keeps_orphan_bases_a_server_still_uses() {
         .expect("reclaim")
         .expect("warning");
     assert!(!emptied(&orphan));
-    assert!(!reclaimed.removed);
     assert_eq!(
-        reclaimed.warning.message,
+        reclaimed.message,
         format!(
             "low disk at {}: 5.0 GiB free; nothing to reclaim; run dx worktree prune --apply",
             pool.base.display()
@@ -824,7 +671,7 @@ fn release_on_low_disk_drops_the_least_recently_used_free_base_first() {
         vec![ch.path, right_value.path.clone()]
     );
     assert_eq!(released.warnings.len(), 1);
-    assert_eq!(released.warnings[0].code, "disk_low");
+    assert_eq!(released.warnings[0].code, NoticeCode::DiskLow);
     assert_eq!(
         released.warnings[0].message,
         format!(
@@ -855,9 +702,8 @@ fn low_disk_on_another_output_root_reclaims_bases_on_that_root() {
         .expect("warning");
     assert!(emptied(&orphan));
     assert!(emptied(&base));
-    assert!(reclaimed.removed);
     assert_eq!(
-        reclaimed.warning.message,
+        reclaimed.message,
         format!(
             "low disk at {}: 3.0 GiB free; removed 1 orphaned output base(s) and the output bases of free slot(s) {}; 3.0 GiB free now; run dx worktree prune --apply",
             roots.display(),
@@ -900,7 +746,7 @@ fn low_disk_on_another_output_root_keeps_bases_on_a_root_with_room() {
     assert!(!emptied(&base_a), "a base on a disk with room stays");
     assert_eq!(host.shutdown_count(), shutdowns + 1);
     assert_eq!(
-        reclaimed.warning.message,
+        reclaimed.message,
         format!(
             "low disk at {}: 3.0 GiB free; removed 1 orphaned output base(s) and the output bases of free slot(s) {}; 3.0 GiB free now; run dx worktree prune --apply",
             low.display(),
@@ -933,33 +779,6 @@ fn low_disk_on_another_output_root_lists_only_its_free_bases_in_prune() {
     assert_eq!(plan.bases.len(), 1, "{:?}", plan.bases);
     assert_eq!(plan.bases[0].dir, base_a);
     assert_eq!(plan.bases[0].owner, ops::BaseOwner::Slot(left_value.slot));
-}
-
-#[test]
-fn low_disk_on_another_output_root_reclaims_before_a_build() {
-    let fixture = Fixture::new();
-    let pool = fixture.pool();
-    let host = FakeHost::new();
-    host.live(10);
-    let roots = fixture.cache.join("bazel-root");
-    host.roots.lock().expect("roots").push(roots.clone());
-    let me = who("s1", 10);
-    let left_value = ops::add(&pool, &host, &me, &create("feature/a")).expect("a");
-    let _unused122 = ops::release(&pool, &host, &me, &left_value.path, true).expect("release");
-    let base = output_base(&roots, "a", &left_value.path);
-    host.script_disk(&fixture.cache, OK);
-    host.script_disk(&roots, ROOT_LOW);
-    let message = crate::reclaim_for_build_with(&fixture.main, &fixture.cache, &host)
-        .expect("a reclaim message");
-    assert_eq!(
-        message,
-        format!(
-            "low disk at {}: 3.0 GiB free; removed the output bases of free slot(s) {}; 3.0 GiB free now; run dx worktree prune --apply",
-            roots.display(),
-            left_value.slot
-        )
-    );
-    assert!(emptied(&base));
 }
 
 #[test]
@@ -1235,7 +1054,6 @@ fn reclaim_drops_stale_downloads_before_free_slot_bases() {
     let reclaimed = ops::reclaim_if_low(&pool, &host, None)
         .expect("reclaim")
         .expect("low");
-    assert!(reclaimed.removed);
     assert!(
         !oldest.exists(),
         "the least recently used download goes first"
@@ -1244,7 +1062,7 @@ fn reclaim_drops_stale_downloads_before_free_slot_bases() {
     assert!(recent.exists());
     assert!(!emptied(&base), "the free slot keeps its output base");
     assert_eq!(
-        reclaimed.warning.message,
+        reclaimed.message,
         format!(
             "low disk at {}: 5.0 GiB free; removed 1 repository cache download(s); 50.0 GiB free now",
             pool.base.display()
@@ -1282,7 +1100,6 @@ fn low_disk_reclaim_holds_the_slot_gate_while_it_deletes_a_free_slot_base() {
     let reclaimed = ops::reclaim_if_low(&pool, &host, None)
         .expect("reclaim")
         .expect("low disk");
-    assert!(reclaimed.removed, "{}", reclaimed.warning.message);
-    assert!(emptied(&base));
+    assert!(emptied(&base), "{}", reclaimed.message);
     assert_eq!(probed(&host), vec![true, true]);
 }

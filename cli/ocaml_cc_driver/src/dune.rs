@@ -4,9 +4,16 @@ use dx_os_sys_core::fs::make_writable;
 use dx_process_core::lifecycle::{Exit, run_command_streamed_clean_env};
 use std::env;
 use std::fs;
-use std::io::Error;
+use std::io::{Error, Write as _};
 use std::path::{Path, PathBuf};
 use std::process::Command;
+
+const FIXED_LIBRARY_DEFAULT: &str = "(lang dune 3.0)
+(env
+ (_
+  (link_flags
+   (:standard -set-runtime-default standard_library_default=/dx/root/lib/ocaml))))
+";
 
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) enum Step {
@@ -306,6 +313,13 @@ fn step_env(
     Ok(env)
 }
 
+pub(crate) fn fix_library_default(workspace: &Path) -> Result<(), String> {
+    let path = workspace.join("dune-workspace");
+    fs::File::create_new(&path)
+        .and_then(|mut file| file.write_all(FIXED_LIBRARY_DEFAULT.as_bytes()))
+        .map_err(|error| io(&path.display().to_string(), &error))
+}
+
 fn require_file(path: &Path, message: &str) -> Result<(), String> {
     if path.is_file() {
         Ok(())
@@ -408,6 +422,7 @@ pub(crate) fn execute(request: &Request) -> Result<(), String> {
         } => {
             let dir = scratch.path().join("ws");
             copy_tree(&root.join(workspace), &dir)?;
+            fix_library_default(&dir)?;
             let goal = format!("./{target}");
             run(
                 &root.join(dune),

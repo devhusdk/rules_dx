@@ -99,7 +99,7 @@ fn generate_check_only_reports_the_lock_stanzas() {
     assert_eq!(module, "module(name = \"app\")\n");
 }
 
-fn module_lock_workspace(name: &str, mode: &str, recorded: &str) -> Harness {
+pub(super) fn module_lock_workspace(name: &str, mode: &str, recorded: &str) -> Harness {
     let mut harness = Harness::new(name);
     harness.write_source("MODULE.bazel", "module(name = \"app\")\n");
     harness.write_source("BUILD.bazel", "");
@@ -109,7 +109,7 @@ fn module_lock_workspace(name: &str, mode: &str, recorded: &str) -> Harness {
     harness
 }
 
-fn write_settled(harness: &Harness, path: &str, text: &str) {
+pub(super) fn write_settled(harness: &Harness, path: &str, text: &str) {
     dx_test_scratch::write_settled(&harness.workspace, path, text).expect("write");
 }
 
@@ -226,19 +226,24 @@ fn a_clean_record_keeps_the_notes_around_the_lock_checks() {
     for note in ["before", "lock", "after"] {
         wiring.info(&mut err, note.to_owned());
     }
-    let mut owned = NoticeEvent::info("ancestor_owned", "listed by //pkg:all");
+    let mut owned = NoticeEvent::info(NoticeCode::AncestorOwned, "listed by //pkg:all");
     owned.path = Some("pkg/sub".to_owned());
     owned.labels = Some(vec!["//pkg:all".to_owned()]);
-    let body = clean_body(&wiring, 1..2, core::slice::from_ref(&owned));
+    let host = BTreeSet::from(["FILE:/etc/sdk.conf ENOENT".to_owned()]);
+    let body = clean_body(&wiring, 1..2, core::slice::from_ref(&owned), host.clone());
     let recorded = recorded_run(&body).expect("a clean record");
     assert_eq!(recorded.before, ["before"]);
     assert_eq!(recorded.after, ["after"]);
-    let notices: Vec<NoticeEvent> = recorded
-        .notices
-        .into_iter()
-        .map(NoticeEvent::from)
-        .collect();
-    assert_eq!(notices, [owned]);
+    assert_eq!(recorded.host, host);
+    assert_eq!(recorded.notices, [owned]);
+    let renamed = String::from_utf8(body)
+        .expect("a text record")
+        .replace("ancestor_owned", "no_such_code");
+    assert_eq!(
+        recorded_run(renamed.as_bytes()),
+        None,
+        "a record with a code this dx does not know"
+    );
     assert_eq!(
         recorded_run(b"clean\n[[\"before\"],[\"after\"]]"),
         None,

@@ -65,7 +65,8 @@ def _shard_argv_impl(ctx):
         return analysistest.end(env)
     argv = action.argv
     asserts.true(env, strip_exe(argv[0]).endswith("/" + ctx.attr._writer), "action runs " + argv[0])
-    flags = flag_values(argv[1:])
+    asserts.equals(env, ctx.attr._writer, argv[1], "the subcommand")
+    flags = flag_values(argv[2:])
     group_flag = "--" + ctx.attr._group
     asserts.equals(env, [ctx.attr.producer], flags.get("--producer"), "--producer")
     asserts.equals(env, [getattr(ctx.attr, ctx.attr._group)], flags.get(group_flag), group_flag)

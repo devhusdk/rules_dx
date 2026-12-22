@@ -187,5 +187,5 @@ runs:
         ACTION_PATH: ${{ github.action_path }}
         DX_BUILD_DX_FLAGS: ${{ inputs.build-dx-flags }}
         DX_PREBUILT_DISTDIR: ${{ inputs.prebuilt-distdir }}
-        GH_TOKEN: ${{ github.token }}
+        GH_TOKEN: ${{ inputs.prebuilt-distdir == 'true' && github.token || '' }}
       run: bash "$(cygpath -u "$ACTION_PATH" 2>/dev/null || echo "$ACTION_PATH")/build_dx.sh"

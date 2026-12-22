@@ -2,7 +2,7 @@
 
 load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
 load(":adapters.bzl", "REAL_ADAPTERS")
-load(":compile_check.bzl", "COMPILE_CHECK_TOOLS", "flang_check_argv", "ghc_check_argv", "ldc_check_argv", "ocaml_aliases", "ocaml_check_argv", "swiftc_check_argv", "zig_check_argv", "zig_replayable")
+load(":compile_check.bzl", "COMPILE_CHECK_TOOLS", "flang_check_argv", "ghc_check_argv", "ldc_check_argv", "ocaml_aliases", "ocaml_check_argv", "replay_requirements", "swiftc_check_argv", "zig_check_argv", "zig_replayable")
 
 visibility(["//core/quality/tests"])
 
@@ -13,7 +13,6 @@ _ZIG = "external/zig/zig"
 _SWIFT_WORKER = "bazel-out/exec/bin/external/rules_swift+/tools/worker/worker"
 _SWIFTC = "external/toolchain/usr/bin/swiftc"
 _OCAMLC = "external/ocaml/bin/ocamlc.opt"
-_OCAMLOPT = "external/ocaml/bin/ocamlopt.opt"
 _STAGED = "bazel-out/k8/bin/p/__obazl/M"
 
 def compile_check_unit_tests(name):
@@ -131,26 +130,13 @@ def compile_check_unit_tests(name):
             ),
             expect_equal(
                 "ocaml replays a single implementation into scratch, stopping after typing",
-                ocaml_check_argv([_OCAMLC, "-bin-annot", "-I", "in", "-c", "-impl", "p/m.ml", "-o", "out/M.cmo"], "tmp").steps,
-                [[_OCAMLC, "-stop-after", "typing", "-error-style", "short", "-color", "never", "-I", "in", "-c", "-impl", "p/m.ml", "-o", "tmp/M.cmo"]],
+                ocaml_check_argv([_OCAMLC, "-bin-annot", "-I", "in", "-c", "-impl", "p/m.ml", "-o", "out/M.cmo"], "tmp").argv,
+                [_OCAMLC, "-stop-after", "typing", "-error-style", "short", "-color", "never", "-I", "in", "-c", "-impl", "p/m.ml", "-o", "tmp/M.cmo"],
             ),
             expect_equal(
                 "ocaml replays a signature as -intf with a cmi in scratch",
-                ocaml_check_argv([_OCAMLC, "-c", "-o", "out/M.cmi", "-intf", "p/m.mli"], "tmp").steps,
-                [[_OCAMLC, "-stop-after", "typing", "-error-style", "short", "-color", "never", "-c", "-intf", "p/m.mli", "-o", "tmp/M.cmi"]],
-            ),
-            expect_equal(
-                "ocaml splits the two-file form so nothing is written next to the sources",
-                ocaml_check_argv([_OCAMLC, "-bin-annot", "-I", "in", "-I", "bazel-out/k8/bin/p/__obazl", "-c", _STAGED + ".mli", _STAGED + ".ml"], "tmp").steps,
-                [
-                    [_OCAMLC, "-stop-after", "typing", "-error-style", "short", "-color", "never", "-I", "in", "-I", "bazel-out/k8/bin/p/__obazl", "-c", "-intf", _STAGED + ".mli", "-o", "tmp/M.cmi"],
-                    [_OCAMLC, "-stop-after", "typing", "-error-style", "short", "-color", "never", "-I", "tmp", "-I", "in", "-I", "bazel-out/k8/bin/p/__obazl", "-c", "-impl", _STAGED + ".ml", "-o", "tmp/M.cmo"],
-                ],
-            ),
-            expect_equal(
-                "ocaml native replays name a cmx",
-                ocaml_check_argv([_OCAMLOPT, "-c", _STAGED + ".mli", _STAGED + ".ml"], "tmp").steps[1][-1],
-                "tmp/M.cmx",
+                ocaml_check_argv([_OCAMLC, "-c", "-o", "out/M.cmi", "-intf", "p/m.mli"], "tmp").argv,
+                [_OCAMLC, "-stop-after", "typing", "-error-style", "short", "-color", "never", "-c", "-intf", "p/m.mli", "-o", "tmp/M.cmi"],
             ),
             expect_equal(
                 "ocaml reports the implementation as the source",
@@ -183,8 +169,8 @@ def compile_check_unit_tests(name):
                 True,
             ),
             expect_equal(
-                "ocaml sources naming different modules are rejected",
-                ocaml_check_argv([_OCAMLC, "-c", "bazel-out/p/__obazl/A.mli", "bazel-out/p/__obazl/B.ml"], "tmp").error != "",
+                "ocaml sources without -impl or -intf are rejected",
+                ocaml_check_argv([_OCAMLC, "-c", "p/m.mli", "p/m.ml"], "tmp").error != "",
                 True,
             ),
             expect_equal(
@@ -226,6 +212,16 @@ def compile_check_unit_tests(name):
                 "zig cc_common relink argv (no .zig root module) is rejected by the rewrite",
                 zig_check_argv([_ZIG, "build-lib", "-fPIC", "-fcompiler-rt", "-femit-bin=out/a.a", "out/a.bc"], "").error != "",
                 True,
+            ),
+            expect_equal(
+                "the replay of a path mapped command line is path mapped",
+                replay_requirements(["bazel-out/cfg/bin/tools/ocamlc", "-c", "a.ml"]),
+                {"supports-path-mapping": ""},
+            ),
+            expect_equal(
+                "the replay of any other command line is not path mapped",
+                replay_requirements([_OCAMLC, "-I", _STAGED, "-c", "a.ml"]),
+                {},
             ),
             expect_equal(
                 "zig relink argv is not replayable",

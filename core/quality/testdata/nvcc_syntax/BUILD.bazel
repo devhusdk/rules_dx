@@ -82,3 +82,10 @@ cuda_library(
     tags = ["manual"],
     deps = [":dep"],
 )
+
+cuda_library(
+    name = "unchecked_malloc",
+    srcs = ["unchecked_malloc.cu"],
+    gpu_archs = ["sm_89"],
+    tags = ["manual"],
+)

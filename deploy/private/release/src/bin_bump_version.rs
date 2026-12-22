@@ -365,7 +365,8 @@ fn run(args: &[String], workspace: Option<PathBuf>) -> Result<String, BumpError>
 fn refresh_lock(workspace: Option<&Path>) -> Result<(), BumpError> {
     let root = workspace.ok_or(BumpError::Workspace)?;
     let head = dx_process::BazelHead::new(Vec::new(), Vec::new(), Vec::new());
-    let runner = dx_process::runner::BinaryLauncher::new(true, |_| {});
+    let runner =
+        dx_process::runner::BinaryLauncher::new(dx_process::runner::InheritStdout::Always, |_| {});
     dx_process::root_lock::refresh(&runner, root, &head)
         .map(|_| ())
         .map_err(|error| BumpError::Lock(error.to_string()))

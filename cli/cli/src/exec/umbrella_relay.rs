@@ -1,8 +1,8 @@
 use super::{phase_correlation, selection_stop_message};
 use core::{mem, slice};
 use dx_error::code::ErrorCode;
-use dx_exec_core::common::{CODE_COLLECTION_FAILED, emit_built, emit_event};
-use dx_exec_core::failure::{CODE_INVALID_SCOPE, report_problems};
+use dx_exec_core::common::{emit_built, emit_event};
+use dx_exec_core::failure::report_problems;
 use dx_output::{
     FinishedCounts, OutputMode, command_finished, command_started, error_event, nest_phase_event,
     read_event, with_correlation,
@@ -48,7 +48,7 @@ impl<'input> Relay<'input> {
         if let Some(phase_err) = selection_stop.filter(|_| !self.saw_error) {
             let message = selection_stop_message(self.phase, code, phase_err);
             if let Ok(event) = self.nest(error_event(
-                CODE_INVALID_SCOPE,
+                ErrorCode::InvalidScope,
                 &message,
                 None,
                 None,
@@ -70,7 +70,7 @@ impl<'input> Relay<'input> {
             emit_built(
                 self.out,
                 error_event(
-                    CODE_COLLECTION_FAILED,
+                    ErrorCode::CollectionFailed,
                     &message,
                     None,
                     None,

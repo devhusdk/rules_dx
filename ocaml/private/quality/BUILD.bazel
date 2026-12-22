@@ -9,6 +9,7 @@ package(default_visibility = ["//visibility:public"])
 
 exports_files(glob(["patches/*.patch"]) + [
     "cmt_list.bzl",
+    "duniverse.bzl",
     "ocaml.bzl",
     "ocaml_tools.bzl",
     "repos.bzl",
@@ -81,6 +82,7 @@ real_source_target(
         "ocaml.bzl",
         "ocaml_tools.bzl",
         "cmt_list.bzl",
+        "duniverse.bzl",
         "repos.bzl",
     ],
     tags = ["corpus"],

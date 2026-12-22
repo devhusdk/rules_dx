@@ -4,10 +4,8 @@ mod tests {
     use dx_process_core::capture::run_captured;
     use std::fs;
     use std::process::Command;
-    use std::time::Duration;
 
     const PROBE: &str = "DX_SCOPE_EXECUTED";
-    const TIMEOUT: Duration = Duration::from_secs(60);
 
     fn args(items: &[&str]) -> Vec<String> {
         items.iter().map(|item| (*item).to_owned()).collect()
@@ -89,7 +87,7 @@ mod tests {
                 .env("BAZEL_CONFIG", "--config=ci")
                 .env("BB_ARGS", "")
                 .env("PATH", path),
-            TIMEOUT,
+            dx_test_wait::time_left(),
         )
         .unwrap();
         assert_eq!(
@@ -122,7 +120,7 @@ mod tests {
                     .env("BUILD_WORKING_DIRECTORY", dir)
                     .env("DX_DOCS_SCOPE", scope)
                     .env("PATH", scratch.path()),
-                TIMEOUT,
+                dx_test_wait::time_left(),
             )
             .unwrap();
             let stderr = String::from_utf8_lossy(&done.stderr);

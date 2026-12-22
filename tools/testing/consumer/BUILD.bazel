@@ -7,7 +7,7 @@ load("//tools/testing:analysis_srcs.bzl", "analysis_srcs")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load("//tools/testing/conformance:defs.bzl", "CASE_FILTER")
 load("//tools/testing/hermetic:defs.bzl", "nested_bazel_test")
-load(":fixtures.bzl", "GO_GUARD_LANGS", "JAVA_GUARD_LANGS", "RUST_GUARD_LANGS", "consumer_fixture_tests")
+load(":fixtures.bzl", "FAKE_GENERATE_DATA", "FAKE_GENERATE_ENV", "GO_GUARD_LANGS", "JAVA_GUARD_LANGS", "RUST_GUARD_LANGS", "consumer_fixture_tests")
 
 exports_files(["consumer_module.tmpl"])
 
@@ -27,6 +27,29 @@ rust_test(
 consumer_fixture_tests(
     name = "fixture_tests",
     size = "small",
+)
+
+rust_test(
+    name = "tutorial_test",
+    size = "small",
+    srcs = ["tutorial_test.rs"],
+    data = FAKE_GENERATE_DATA + [
+        "//core/quality/configs/ruff:config.toml",
+        "//docs:tutorial.md",
+        "@dx_tools//:ruff",
+    ],
+    env = FAKE_GENERATE_ENV | {
+        "DX_RUFF": "$(rootpath @dx_tools//:ruff)",
+        "DX_RUFF_CONFIG": "$(rootpath //core/quality/configs/ruff:config.toml)",
+        "DX_TUTORIAL": "$(rootpath //docs:tutorial.md)",
+    },
+    deps = [
+        "//cli/plan:dx_plan",
+        "//cli/rc:dx_rc",
+        "//cli/test_git:dx_test_git",
+        "//cli/test_scratch:dx_test_scratch",
+        "//tools/testing:dx_testing",
+    ],
 )
 
 rust_library(
@@ -283,6 +306,7 @@ write_file(
 
 diff_test(
     name = "prebuilt_guard_crate_deps_test",
+    size = "small",
     file1 = ":prebuilt_guard_crate_deps",
     file2 = ":no_guard_crate_deps",
 )

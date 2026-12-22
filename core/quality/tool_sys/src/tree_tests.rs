@@ -50,6 +50,7 @@ fn a_copy_replaces_links_and_read_only_files() {
     link_file(&root.join("outside"), &root.join("to/linked")).expect("link");
     #[cfg(unix)]
     link_file(&root.join("missing"), &root.join("to/dangling")).expect("dangling link");
+    dx_test_scratch::obey_permissions();
     copy(&root.join("from"), &root.join("to")).expect("copy over");
     for name in ["dangling", "linked", "locked"] {
         assert_eq!(read_file(root, &format!("to/{name}")), "new", "{name}");

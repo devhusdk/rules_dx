@@ -12,13 +12,11 @@ TOOLS = {
         "config": real_config_flag("//config:config_kubeconform"),
         "kind": "file",
         "resources": "light",
-        "shard": "kubernetes",
     },
     "kubeconform": {
         "config": real_config_flag("//config:config_kubeconform"),
         "kind": "file",
         "resources": "light",
-        "shard": "kubernetes",
     },
     "trivy_config": {
         "flag": "trivy",
@@ -26,7 +24,6 @@ TOOLS = {
         "config": real_config_flag("//config:config_trivy_config"),
         "kind": "file",
         "resources": "light",
-        "shard": "kubernetes",
     },
 }
 
@@ -34,7 +31,6 @@ SHARD_SPECS = {
     "real_kubernetes_lint": {
         "capability": "lint",
         "doc": "Additive Kubernetes lint family aspect (kubeconform, helm).",
-        "shard": "kubernetes",
     },
 }
 
@@ -80,6 +76,7 @@ HOOKS = {"helm": _helm_hook, "trivy_config": _trivy_hook}
 _CFG = real_config(
     tools = TOOLS,
     shard_specs = SHARD_SPECS,
+    shard = "kubernetes",
     hook_order = HOOK_ORDER,
     context_hooks = HOOKS,
 )

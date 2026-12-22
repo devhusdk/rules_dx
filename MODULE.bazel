@@ -404,6 +404,7 @@ single_version_override(
         "//patches/gazelle:sdk_path_host_cache_only.patch",
         "//patches/gazelle:package_metadata_license.patch",
         "//patches/gazelle:no_exec_go_tools.patch",
+        "//patches/gazelle:read_by_label.patch",
     ],
     version = "0.54.0",
 )
@@ -2818,6 +2819,7 @@ use_repo(cabal_dev, "haskell_app_hackage", "haskell_bench_hackage", "haskell_exe
 d = use_extension("//d:extensions.bzl", "d")
 use_repo(
     d,
+    "dx_d_toolchains",
     "dx_d_toolchains__linux_arm64",
     "dx_d_toolchains__linux_arm64_to_linux_x86_64",
     "dx_d_toolchains__linux_x86_64",

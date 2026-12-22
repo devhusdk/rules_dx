@@ -67,7 +67,11 @@ func corpusLoads(rulesRepo string) rule.LoadInfo {
 
 type corpusPlan struct {
 	gen  []*rule.Rule
-	errs []error
+	errs []common.GenerationError
+}
+
+func (p *corpusPlan) fail(pkg common.PackageRef, format string, args ...interface{}) {
+	p.errs = append(p.errs, common.GenerationError{Language: languageName, Package: pkg, Message: fmt.Sprintf(format, args...)})
 }
 
 func planCorpus(args language.GenerateArgs, hasOtherGen bool) *corpusPlan {
@@ -106,7 +110,7 @@ func planCorpus(args language.GenerateArgs, hasOtherGen bool) *corpusPlan {
 	}
 	foreign, err := foreignCorpusFiles(args.Config, rel)
 	if err != nil {
-		plan.errs = append(plan.errs, err)
+		plan.fail(common.InPackage(rel), "%v", err)
 	}
 	for src := range foreign {
 		fixtureOwned[src] = true
@@ -143,7 +147,7 @@ func planCorpus(args language.GenerateArgs, hasOtherGen bool) *corpusPlan {
 	}
 	_ = common.WalkDir(args.Config, rel, func(name string, entry fs.DirEntry, err error) error {
 		if err != nil {
-			plan.errs = append(plan.errs, fmt.Errorf("rust: cannot read corpus directory %s: %w", filepath.Join(args.Config.RepoRoot, filepath.FromSlash(name)), err))
+			plan.fail(common.InPackage(rel), "rust: cannot read corpus directory %s: %v", filepath.Join(args.Config.RepoRoot, filepath.FromSlash(name)), err)
 			return nil
 		}
 		if entry.IsDir() {
@@ -180,7 +184,7 @@ func planCorpus(args language.GenerateArgs, hasOtherGen bool) *corpusPlan {
 		return nil
 	})
 	if args.File != nil {
-		for _, label := range excludedStarlark(args) {
+		for _, label := range excludedStarlark(args, plan.fail) {
 			add("starlark", label)
 		}
 	}
@@ -286,12 +290,9 @@ func relativeTo(base, rel string) string {
 	return strings.TrimPrefix(strings.TrimPrefix(rel, base), "/")
 }
 
-func bazelIgnored(root string) map[string]bool {
+func bazelIgnored(root string, fail common.FailFunc) map[string]bool {
 	ignored := map[string]bool{}
-	data, err := os.ReadFile(filepath.Join(root, ".bazelignore"))
-	if err != nil {
-		return ignored
-	}
+	data, _ := common.ReadReported(fail, languageName, root, "", ".bazelignore")
 	for _, line := range strings.Split(string(data), "\n") {
 		line = strings.TrimSpace(line)
 		if line != "" && !strings.HasPrefix(line, "#") {
@@ -363,7 +364,7 @@ func starlarkSrcs(pkgDir string) *starlarkOwner {
 	return owner
 }
 
-func excludedStarlark(args language.GenerateArgs) []string {
+func excludedStarlark(args language.GenerateArgs, fail common.FailFunc) []string {
 	var labels []string
 	var ignored map[string]bool
 	packages := map[string]string{".": "."}
@@ -394,7 +395,7 @@ func excludedStarlark(args language.GenerateArgs) []string {
 		}
 		top := path.Join(args.Rel, directive.Value)
 		if ignored == nil {
-			ignored = bazelIgnored(args.Config.RepoRoot)
+			ignored = bazelIgnored(args.Config.RepoRoot, fail)
 		}
 		_ = common.WalkDir(args.Config, top, func(name string, entry fs.DirEntry, err error) error {
 			if err != nil {

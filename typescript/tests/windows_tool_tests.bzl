@@ -25,7 +25,7 @@ def _windows_launcher_impl(ctx):
         "if defined RUNFILES_MANIFEST_FILE if exist \"%RUNFILES_MANIFEST_FILE%\" goto run\r\n",
         "set \"RUNFILES_MANIFEST_FILE=%~f0.runfiles_manifest\"\r\n",
         "if exist \"%~f0.runfiles\\MANIFEST\" set \"RUNFILES_MANIFEST_FILE=%~f0.runfiles\\MANIFEST\"\r\n",
-        "if exist \"%RUNFILES_MANIFEST_FILE%\" goto run\r\nset \"RUNFILES_MANIFEST_FILE=\"\r\nset \"RUNFILES_DIR=%~f0.runfiles\"\r\n",
+        "if exist \"%RUNFILES_MANIFEST_FILE%\" goto run\r\nset \"RUNFILES_MANIFEST_FILE=\"\r\nif exist \"%~f0.runfiles\" set \"RUNFILES_DIR=%~f0.runfiles\"\r\n",
     ]:
         asserts.true(env, line in content, "missing line: " + line)
     asserts.equals(env, 1, content.count("set \"RUNFILES_DIR="), "RUNFILES_DIR is set only on the fallback that unsets RUNFILES_MANIFEST_FILE: " + content)

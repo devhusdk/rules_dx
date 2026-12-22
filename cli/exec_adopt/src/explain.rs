@@ -46,7 +46,7 @@ fn headline(code: ErrorCode) -> String {
 
 #[cfg(test)]
 mod tests {
-    use crate::adopt::test_support::{invocation, run};
+    use crate::test_support::{invocation, run};
     use dx_error::code::ErrorCode;
     use dx_testing::cli::next_steps;
 

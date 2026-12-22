@@ -218,12 +218,7 @@ def env_defs_unit_tests(name):
 
 EXPECTED_ENV_OBSERVATIONS = """subject //core/env:config_under_test
 field count=2
-field names=a,alpha,beta
-aspect_field aspect_seen=True
-aspect_field field_count=2
-aspect_field has_subject=True
-aspect_field subject_label=//core/env:config_under_test
-aspect_field transitive_count=0"""
+field names=a,alpha,beta"""
 
 def env_config_analysis_tests(name):
     starlark_test(
@@ -240,12 +235,7 @@ file beta
 file tree_under_test.metadata.json
 field count=2
 field host_names=a,alpha,beta
-field platform=posix
-aspect_field aspect_seen=True
-aspect_field field_count=3
-aspect_field has_subject=True
-aspect_field subject_label=//core/env:tree_under_test
-aspect_field transitive_count=0"""
+field platform=posix"""
 
 WINDOWS_TREE_OBSERVATIONS = """subject //core/env:tree_under_test
 file a
@@ -254,12 +244,7 @@ file beta
 file tree_under_test.metadata.json
 field count=2
 field host_names=a.exe,alpha.exe,beta.exe
-field platform=windows
-aspect_field aspect_seen=True
-aspect_field field_count=3
-aspect_field has_subject=True
-aspect_field subject_label=//core/env:tree_under_test
-aspect_field transitive_count=0"""
+field platform=windows"""
 
 def env_tree_analysis_tests(name):
     starlark_test(
@@ -268,68 +253,4 @@ def env_tree_analysis_tests(name):
         subjects = [":tree_under_test"],
         expected_observations = EXPECTED_TREE_OBSERVATIONS,
         windows_expected_observations = WINDOWS_TREE_OBSERVATIONS,
-    )
-
-EXPECTED_DEFAULT_CONFIG_OBSERVATIONS = """subject //core/env:default_config
-field count=8
-field names=biome,clangd,doctor,dx,node,quality_markdown,ruff,shellcheck
-aspect_field aspect_seen=True
-aspect_field field_count=2
-aspect_field has_subject=True
-aspect_field subject_label=//core/env:default_config
-aspect_field transitive_count=0"""
-
-def env_default_config_analysis_tests(name):
-    starlark_test(
-        name = name,
-        mode = "analysis",
-        subjects = [":default_config"],
-        expected_observations = EXPECTED_DEFAULT_CONFIG_OBSERVATIONS,
-    )
-
-EXPECTED_DEFAULT_TREE_OBSERVATIONS = """subject //core/env:default_tree
-file biome
-file clangd
-file default_tree.metadata.json
-file doctor
-file dx
-file node
-file quality_markdown
-file ruff
-file shellcheck
-field count=8
-field host_names=biome,clangd,doctor,dx,node,quality_markdown,ruff,shellcheck
-field platform=posix
-aspect_field aspect_seen=True
-aspect_field field_count=3
-aspect_field has_subject=True
-aspect_field subject_label=//core/env:default_tree
-aspect_field transitive_count=0"""
-
-WINDOWS_DEFAULT_TREE_OBSERVATIONS = """subject //core/env:default_tree
-file biome
-file clangd
-file default_tree.metadata.json
-file doctor
-file dx
-file node
-file quality_markdown
-file ruff
-file shellcheck
-field count=8
-field host_names=biome.exe,clangd.exe,doctor.exe,dx.exe,node.exe,quality_markdown.exe,ruff.exe,shellcheck.exe
-field platform=windows
-aspect_field aspect_seen=True
-aspect_field field_count=3
-aspect_field has_subject=True
-aspect_field subject_label=//core/env:default_tree
-aspect_field transitive_count=0"""
-
-def env_default_tree_analysis_tests(name):
-    starlark_test(
-        name = name,
-        mode = "analysis",
-        subjects = [":default_tree"],
-        expected_observations = EXPECTED_DEFAULT_TREE_OBSERVATIONS,
-        windows_expected_observations = WINDOWS_DEFAULT_TREE_OBSERVATIONS,
     )

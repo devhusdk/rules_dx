@@ -14,6 +14,12 @@ _ARGS = {
     "os": "args.collect::<Vec<_>>()",
 }
 
+_BY_ARGV0 = """\
+    if let Some(status) = %{argv0_entry}(env::args_os()) {
+        process::exit(status);
+    }
+"""
+
 _MAIN = """\
 use std::env;
 use std::process;
@@ -23,7 +29,7 @@ fn exit(code: impl Into<i32>) -> ! {
 }
 
 fn main() {
-    let mut args = env::args_os().skip(1);
+%{by_argv0}    let mut args = env::args_os().skip(1);
     if args.next().is_none_or(|arg| arg != "%{subcommand}") {
         eprintln!("%{subcommand}: the first argument must be %{subcommand}");
         exit(2);
@@ -32,14 +38,15 @@ fn main() {
 }
 """
 
-def subcommand_binary(name, entry, lib, subcommand = None, args_as = "lossy", target_compatible_with = None, test_args = None, stderr = None):
-    """Declares the binary that runs `entry` of the crate `lib` for `subcommand` (default `name`), and its subcommand_test. `entry` gets the arguments as Strings ("lossy"), as Strings after the subcommand ("named") or as OsStrings ("os")."""
+def subcommand_binary(name, entry, lib, subcommand = None, args_as = "lossy", argv0_entry = None, target_compatible_with = None, test_args = None, stderr = None):
+    """Declares the binary that runs `entry` of the crate `lib` for `subcommand` (default `name`), and its subcommand_test. `entry` gets the arguments as Strings ("lossy"), as Strings after the subcommand ("named") or as OsStrings ("os"). `argv0_entry` gets all of env::args_os() first and returns the exit code when the program name is one of its own."""
     subcommand = subcommand or name
     main = name + "_main.rs"
+    by_argv0 = _BY_ARGV0.replace("%{argv0_entry}", argv0_entry) if argv0_entry else ""
     write_file(
         name = name + "_main",
         out = main,
-        content = [_MAIN.replace("%{subcommand}", subcommand).replace("%{entry}", entry).replace("%{args}", _ARGS[args_as])],
+        content = [_MAIN.replace("%{by_argv0}", by_argv0).replace("%{subcommand}", subcommand).replace("%{entry}", entry).replace("%{args}", _ARGS[args_as])],
         newline = "unix",
         visibility = ["//visibility:private"],
     )

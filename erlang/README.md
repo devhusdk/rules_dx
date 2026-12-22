@@ -19,10 +19,25 @@ dx test //erlang/...
 
 ### Locked Hex packages
 
-1. Run `dx update --apply`. It turns `rebar.lock` into `hex.lock.json`.
-2. Depend on a package through the `hex` hub, for example `@hex//cowboy`.
-   A hub is one Bazel repository that holds a target for every locked
-   package.
+You need a `rebar.config` with its `rebar.lock`. Then:
+
+1. In `MODULE.bazel`, declare the lock that step 2 writes:
+
+   ```starlark
+   hex = use_extension("@rules_dx//elixir:extensions.bzl", "hex")
+   hex.lock(
+       name = "hex",
+       lock = "//:hex.lock.json",
+   )
+   use_repo(hex, "hex")
+   ```
+
+   `@hex` is a hub: one Bazel repository that holds a target for every
+   locked package.
+2. Run `dx update --apply`. It writes `hex.lock.json` from `rebar.lock`.
+3. Depend on a package as `@hex//<name>`, for example `@hex//cowboy`.
+   `rebar.lock` does not say which package needs which, so list the packages
+   it needs in `deps` too.
 
 The lock is also a `hex` dependency set for `dx security`, `dx license` and
 `dx update`. `dx update` refreshes it with the pinned rebar3.
@@ -46,6 +61,17 @@ The lock is also a `hex` dependency set for `dx security`, `dx license` and
 
 `dx generate` writes no test rules and does not read `rebar.config`
 dependencies. Write those by hand.
+
+## Quality
+
+No tool checks Erlang until you turn it on in `dx.toml`:
+
+```toml
+[families.erlang]
+format = ["erlfmt"]
+lint = ["elvis", "typos"]
+typecheck = ["dialyzer"]
+```
 
 ## Bench and fuzz
 

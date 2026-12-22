@@ -6,7 +6,7 @@ All three files live in the workspace root, the directory that holds `MODULE.baz
 
 ## `dx config`
 
-Lists the config file each tool reads and the base dx writes for it under `.dx/config/`.
+Lists the config file each tool reads and the base dx writes for it under `.dx/local/config/`.
 
 ```sh
 dx config
@@ -20,7 +20,7 @@ dx config --output json
 dx config [<tool> | diff <tool> | override <tool>] [--output text|json]
 ```
 
-`<tool>` is a tool id, such as `ruff` or `hlint`. A tool's root file is its config file in the workspace root, such as `ruff.toml`. The base is the file dx renders for it, such as `.dx/config/ruff/base.toml`.
+`<tool>` is a tool id, such as `ruff` or `hlint`. A tool's root file is its config file in the workspace root, such as `ruff.toml`. The base is the file dx renders for it, such as `.dx/local/config/ruff/base.toml`.
 
 ### Forms
 
@@ -29,27 +29,24 @@ dx config [<tool> | diff <tool> | override <tool>] [--output text|json]
 | `dx config` | Prints one line per tool your workspace uses. |
 | `dx config <tool>` | Prints every file the tool reads, in order: the root file when there is one, then the base. Works for any tool with a base. |
 | `dx config diff <tool>` | Prints a unified diff from the base to the root file. The `dx: override of base` header line is ignored. Prints nothing when the copy is unchanged. |
-| `dx config override <tool>` | Copies the base to the tool's root file and adds a `dx: override of base <sha>` comment on top. `<sha>` is the git blob sha of the base. This is the only form that writes. |
+| `dx config override <tool>` | Copies the base to the tool's root file and adds a `dx: override of base <sha>` comment on top. `<sha>` is the git blob sha of the base. A format without comments, such as JSON for Biome, gets no header, so `dx upgrade` leaves that copy alone. This is the only form that writes. |
 
-`dx config override <tool>` refuses when:
-
-- the tool can extend its base. dx prints the line to add to your root file instead.
-- the root file already exists. Remove it first.
+The copy does not refer to the base, so an editor plugin with its own tool binary reads it without dx. `dx config override <tool>` refuses when the root file already exists. Remove it first.
 
 ### Output
 
 `dx config` prints one line per tool:
 
 ```text
-ruff  ruff.toml  extends .dx/config/ruff/base.toml  edited
-taplo  -  dx base .dx/config/taplo/base.toml
+ruff  ruff.toml  override of .dx/local/config/ruff/base.toml  edited
+taplo  -  dx base .dx/local/config/taplo/base.toml
 ```
 
 | Column | Meaning |
 | --- | --- |
 | Tool | The tool id. |
 | Root file | The root file, or `-` when the workspace has none. |
-| Relation | `extends <base>`: the root file extends the base. `override of <base>`: the root file replaces the base. `dx base <base>`: the tool reads the base itself. |
+| Relation | `override of <base>`: the root file replaces the base. `dx base <base>`: the tool reads the base itself. |
 | `edited` | Shown when the root file starts with a `dx: override of base <sha>` comment. |
 
 With `--output json`, dx prints `command_started`, one `config_file` event per file, then `command_finished`. Each `config_file` event has:
@@ -59,7 +56,7 @@ With `--output json`, dx prints `command_started`, one `config_file` event per f
 | `tool` | The tool id. |
 | `file` | The file path. |
 | `role` | `root` or `base`. |
-| `base` | The relation, such as `extends .dx/config/ruff/base.toml`, or `dx base`. |
+| `base` | The relation, such as `override of .dx/local/config/ruff/base.toml`, or `dx base`. |
 | `edited` | `true` when the root file has the override comment. |
 | `patch` | `dx config diff` only: the unified diff as one string, empty when unchanged. |
 
@@ -130,7 +127,7 @@ exclude = ["//third_party/..."]
 
 ### dx.toml `[families.<id>]`
 
-Replaces the curated tools of one family. A capability you leave out keeps the curated tools. The curated tools are listed in [Quality configs](https://devhusdk.github.io/rules_dx/docs/quality-configs.html#default-tools).
+Replaces the curated tools of one family. A capability you leave out keeps the curated tools. The curated tools are listed in [Quality configs](https://devhusdk.github.io/rules_dx/docs/quality-configs.html#default-tools). A family that is not listed there has none, so nothing checks it until you add its table.
 
 | Key | Type | Default | Meaning |
 |---|---|---|---|

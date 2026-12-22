@@ -79,7 +79,7 @@ When files need changes, text prints `N file(s) need changes. Apply them with: d
 
 `--diff` prints the patch on stdout. `Not applied:` and `Conflict:` lines go to stderr.
 
-JSON prints one `change` per file with `path`, `kind`, `edit_count` and `effect` (`proposed`, `applied` or `refused`). A refused change has a `reason`: `stale_source`, `unreadable_source`, `invalid_edits`, `write_failed`, `incomplete_collection`, `conflicting_digests`, `conflicting_candidates` or `outside_workspace`. A fix to a linked file is written to the file the link points to; `outside_workspace` means the link points outside the workspace, so the fix is not written. A check with proposed changes adds an info `notice` with code `changes_proposed`; its `message` is the `--apply` command. A tool that was skipped on this host adds a warning `notice` with code `tool_skipped`; its `message` names the tool and the reason, as the text-mode `dx: note:` line does. Findings from several targets print once with a `count` and every target in `origins`.
+JSON prints one `change` per file with `path`, `kind`, `edit_count` and `effect` (`proposed`, `applied` or `refused`). A refused change has a `reason`: `stale_source`, `unreadable_source`, `invalid_edits`, `write_failed`, `incomplete_collection`, `conflicting_digests`, `conflicting_candidates` or `outside_workspace`. A fix to a linked file is written to the file the link points to; `outside_workspace` means the link points outside the workspace, so the fix is not written. A check with proposed changes adds an info `notice` with code `changes_proposed`; its `message` is the `--apply` command. A skipped tool adds a warning `notice` with code `tool_skipped`; its `message` names the tool and the reason, as the text-mode `dx: note:` line does. Findings from several targets print once with a `count` and every target in `origins`.
 
 A stdout SARIF report (`--report sarif=-`) works only with text output and moves findings to stderr. Relative destinations anchor at the workspace root. Colliding destinations and missing parent dirs exit `2`.
 
@@ -170,7 +170,9 @@ To change a rule, edit the tool's root config file. See
 
 ### Default tools
 
-[Quality configs](https://devhusdk.github.io/rules_dx/docs/quality-configs.html#default-tools) lists the format, lint and typecheck tools each family runs by default. Families outside that table are opt-in.
+[Quality configs](https://devhusdk.github.io/rules_dx/docs/quality-configs.html#default-tools) lists the format, lint and typecheck tools each family runs by default. A family outside that table, such as `csharp` or `ruby`, runs no tool until you list some under `[families.<id>]`.
+
+dx finds a family by its file names and turns off every tool that no found family runs. Some families, such as `kubernetes`, have no file name of their own. Their targets skip the tools that are off, and dx prints a note for each. Add an empty `[families.kubernetes]` to `dx.toml` to run them, or set `disabled = true` there to drop the notes.
 
 ## Tools
 
@@ -225,10 +227,10 @@ The `actionlint`, `ruff`, `terraform`, `hadolint`, `opa`, `regal`, `ormolu` and 
 | `dscanner` | Lint D | |
 | `ldc` | Typecheck D | |
 | `fortitude` | Lint Fortran | |
-| `flang` | Typecheck Fortran (opt-in) | |
+| `flang` | Typecheck Fortran | |
 | `swift_format` | Format Swift | |
 | `swift_lint` | Lint Swift | |
-| `swiftc` | Typecheck Swift (opt-in) | |
+| `swiftc` | Typecheck Swift | |
 
 `clang_syntax` replays each compile action with `-fsyntax-only`, using the command line Bazel configured. A library with no compile action (header-only) has each workspace header parsed on its own, like `parse_headers` (`.h` as C, `.hh`, `.hpp` and `.hxx` as C++); other libraries check headers only through their compile actions (`--features=parse_headers` adds one per header). Toolchains without a readable command line (clang-cl, params files) fail with an explicit error. Select it with `typecheck = ["clang_syntax"]` on the `cc` family. It is the default typecheck of the `objc` family. It has no fix support.
 
@@ -384,7 +386,7 @@ With warnings as errors on, `erlc` compiles with `-Werror`, `+warn_untyped_recor
 | `ghc` | Typecheck Haskell | |
 | `topiary` | Format OCaml | |
 | `zanuda` | Lint OCaml | `windows_x86_64`, `windows_arm64` |
-| `ocaml` | Typecheck OCaml (opt-in) | |
+| `ocaml` | Typecheck OCaml | |
 | `dart` | Format, lint and typecheck Dart | |
 | `psscriptanalyzer` | Format and lint PowerShell | |
 | `shfmt` | Format shell | |
@@ -496,12 +498,7 @@ Schema languages have no formatter, so `--apply` has nothing to fix for them.
 
 ### FlatBuffers
 
-Select `flatc` in a `flatbuffers` family in `dx.toml`. The family is opt-in. See the [config reference](config.md#dxtoml).
-
-```toml
-[families.flatbuffers]
-lint = ["flatc"]
-```
+`flatc` lints `flatbuffers_library` schemas by default:
 
 ```python
 load("@rules_dx//flatbuffers:defs.bzl", "flatbuffers_library")
@@ -549,7 +546,7 @@ trivy config and terraform typecheck read a Terraform file (`.tf` or `.tf.json`)
 
 ### Change a rule
 
-Edit the tool's own root file. Where the Base column of the [tool table](https://devhusdk.github.io/rules_dx/docs/quality-configs.html#native-files) says `extends`, the file extends the dx base, so your edit is the only thing you keep. Where it says `override copy`, the root file is a copy of the base, and you edit the copy.
+Edit the tool's own root file. Where the Base column of the [tool table](https://devhusdk.github.io/rules_dx/docs/quality-configs.html#native-files) says `override copy`, `dx config override <tool>` writes that file as a copy of the shipped config, and you edit the copy.
 
 rules_dx ships one strict config per tool. To change it, point the tool at your own config: edit the tool's root file, bind a `dx_tool_config`, or set `--@rules_dx//config:config_<tool>` to a `dx_tool_config` target of that tool. The flag applies when your policy uses the default shipped bases or extends the default policy. A hand-written `workspace_policy` without `shipped_bases` ignores it. [Quality configs](https://devhusdk.github.io/rules_dx/docs/quality-configs.html) lists each shipped config.
 

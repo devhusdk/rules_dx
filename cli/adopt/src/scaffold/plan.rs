@@ -177,12 +177,12 @@ pub(super) fn plan_init_files_full(
         },
         ScaffoldFile {
             content: render_editor_settings(extensions, tools),
-            kind: FileKind::VscodeKeys,
+            kind: FileKind::WriteOnce,
             path: ".vscode/settings.json".to_owned(),
         },
         ScaffoldFile {
             content: render_editor_recommendations(extensions, tools),
-            kind: FileKind::VscodeRecommendations,
+            kind: FileKind::WriteOnce,
             path: ".vscode/extensions.json".to_owned(),
         },
     ];

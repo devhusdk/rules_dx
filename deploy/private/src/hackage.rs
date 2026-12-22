@@ -377,7 +377,7 @@ pub(crate) fn hackage_main(
         };
         let Some(cabal) = which_on_path(env, "cabal") else {
             stderr_line(format_args!(
-                "hackage_deploy: 'cabal' CLI not found on PATH"
+                "hackage_deploy: 'cabal' CLI not found on PATH; install it, or run dx deploy without --apply to only stage the files"
             ));
             return 1;
         };

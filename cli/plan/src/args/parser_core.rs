@@ -63,7 +63,8 @@ fn plain_words(command: Command) -> Vec<String> {
         | Command::Worktree
         | Command::Fuzz
         | Command::Config
-        | Command::Fetch => {}
+        | Command::Fetch
+        | Command::Explain => {}
     }
     words
 }

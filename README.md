@@ -35,8 +35,8 @@ dx --help
 dx build //...
 ```
 
-On a fresh clone, run `dx` once first. Any `dx` command writes the
-gitignored `.dx/bazelrc` file that plain `bazel` reads.
+Commit `.dx/bazelrc`, the generated flags that plain `bazel` reads, so a fresh
+clone builds with them. `dx check` fails when it is missing from git or stale.
 
 The `.bazelversion` that `dx init --apply` writes pins the patched Bazel
 that rules_dx needs. Bazelisk downloads it.

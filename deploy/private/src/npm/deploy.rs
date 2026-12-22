@@ -9,7 +9,7 @@ use crate::archive::basename;
 use crate::config::{stderr_line, stdout_line};
 use crate::http;
 use crate::run::{DeployRun, OwnerGate, deploy_build_mode};
-use std::fs;
+use dx_atomic_fs::path_io;
 
 #[cfg(test)]
 pub(crate) fn npm_deploy_main(
@@ -122,21 +122,20 @@ pub(crate) fn npm_deploy_main_checked(
         .unwrap_or(&tgz_base)
         .to_owned();
     let feed_dir = outdir.join(format!("{stem}-feed"));
-    if fs::create_dir_all(&feed_dir).is_err() {
-        stderr_line(format_args!(
-            "npm_deploy: cannot create {}",
-            feed_dir.display()
-        ));
+    if let Err(error) = path_io::create_dir_all(&feed_dir) {
+        stderr_line(format_args!("npm_deploy: {error}"));
         return 1;
     }
     for (src, base) in [(&tgz_path, &tgz_base), (&feed_path, &feed_base)] {
-        if dx_atomic_fs::copy_scratch(src, &outdir.join(base)).is_err() {
-            stderr_line(format_args!("npm_deploy: cannot copy {}", src.display()));
-            return 1;
-        }
-        if dx_atomic_fs::copy_scratch(src, &feed_dir.join(base)).is_err() {
-            stderr_line(format_args!("npm_deploy: cannot copy {}", src.display()));
-            return 1;
+        for dir in [outdir, feed_dir.as_path()] {
+            if let Err(error) = dx_atomic_fs::copy_scratch(src, &dir.join(base)) {
+                stderr_line(format_args!(
+                    "npm_deploy: cannot copy {} into {}: {error}",
+                    src.display(),
+                    dir.display()
+                ));
+                return 1;
+            }
         }
     }
     let build_mode = deploy_build_mode(env);

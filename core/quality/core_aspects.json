@@ -65,7 +65,6 @@
     {
       "bzl": "core/quality:families/core.bzl",
       "family": "core",
-      "owner": "other",
       "classes": [
         "github_workflow"
       ],
@@ -159,7 +158,6 @@
     {
       "bzl": "core/quality:families/cue.bzl",
       "family": "cue",
-      "owner": "core",
       "classes": [
         "cue"
       ],
@@ -178,7 +176,6 @@
     {
       "bzl": "core/quality:families/html_template.bzl",
       "family": "html_template",
-      "owner": "core",
       "classes": [
         "html_template"
       ],
@@ -205,7 +202,6 @@
     {
       "bzl": "core/quality:families/jsonnet.bzl",
       "family": "jsonnet",
-      "owner": "core",
       "classes": [
         "jsonnet"
       ],
@@ -225,7 +221,6 @@
     {
       "bzl": "core/quality:families/latex.bzl",
       "family": "latex",
-      "owner": "core",
       "classes": [
         "latex"
       ],
@@ -246,7 +241,6 @@
     {
       "bzl": "core/quality:families/nix.bzl",
       "family": "nix",
-      "owner": "core",
       "classes": [
         "nix"
       ],
@@ -277,7 +271,6 @@
     {
       "bzl": "core/quality:families/oci_image.bzl",
       "family": "oci_image",
-      "owner": "deploy",
       "classes": [
         "oci_image"
       ],
@@ -306,7 +299,6 @@
     {
       "bzl": "core/quality:families/pkl.bzl",
       "family": "pkl",
-      "owner": "core",
       "classes": [
         "pkl"
       ],
@@ -325,7 +317,6 @@
     {
       "bzl": "core/quality:families/shell.bzl",
       "family": "shell",
-      "owner": "other",
       "classes": [
         "shell"
       ],
@@ -360,7 +351,6 @@
     {
       "bzl": "core/quality:families/text.bzl",
       "family": "text",
-      "owner": "other",
       "classes": [
         "text"
       ],
@@ -385,7 +375,6 @@
     {
       "bzl": "core/quality:families/typst.bzl",
       "family": "typst",
-      "owner": "core",
       "classes": [
         "typst"
       ],
@@ -404,7 +393,6 @@
     {
       "bzl": "core/quality:families/xml.bzl",
       "family": "xml",
-      "owner": "core",
       "classes": [
         "xml"
       ],
@@ -433,7 +421,6 @@
     {
       "bzl": "core/quality:families/yaml.bzl",
       "family": "yaml",
-      "owner": "core",
       "classes": [
         "yaml"
       ],
@@ -468,7 +455,6 @@
     {
       "bzl": "core/quality:families/core.bzl",
       "family": "css",
-      "owner": "javascript",
       "classes": [
         "css",
         "less",
@@ -478,7 +464,6 @@
     {
       "bzl": "core/quality:families/core.bzl",
       "family": "gherkin",
-      "owner": "core",
       "classes": [
         "gherkin"
       ]
@@ -486,7 +471,6 @@
     {
       "bzl": "core/quality:families/core.bzl",
       "family": "go_module",
-      "owner": "other",
       "classes": [
         "go_module"
       ],
@@ -504,7 +488,6 @@
     {
       "bzl": "core/quality:families/core.bzl",
       "family": "graphql",
-      "owner": "javascript",
       "classes": [
         "graphql"
       ],
@@ -526,7 +509,6 @@
     {
       "bzl": "core/quality:families/core.bzl",
       "family": "html",
-      "owner": "javascript",
       "classes": [
         "html"
       ],
@@ -548,7 +530,6 @@
     {
       "bzl": "core/quality:families/core.bzl",
       "family": "json",
-      "owner": "other",
       "classes": [
         "json",
         "json5",
@@ -571,7 +552,6 @@
     {
       "bzl": "core/quality:families/core.bzl",
       "family": "jupyter",
-      "owner": "core",
       "classes": [
         "jupyter"
       ],
@@ -588,7 +568,6 @@
     {
       "bzl": "core/quality:families/core.bzl",
       "family": "markdown",
-      "owner": "other",
       "classes": [
         "markdown"
       ],
@@ -609,7 +588,6 @@
     {
       "bzl": "core/quality:families/core.bzl",
       "family": "objc",
-      "owner": "cc",
       "classes": [
         "objc",
         "objcpp"
@@ -630,7 +608,6 @@
     {
       "bzl": "core/quality:families/core.bzl",
       "family": "protobuf",
-      "owner": "other",
       "classes": [
         "protobuf"
       ],
@@ -649,7 +626,6 @@
     {
       "bzl": "core/quality:families/core.bzl",
       "family": "rst",
-      "owner": "rst",
       "classes": [
         "rst"
       ]
@@ -657,7 +633,6 @@
     {
       "bzl": "core/quality:families/core.bzl",
       "family": "starlark",
-      "owner": "other",
       "classes": [
         "starlark"
       ],
@@ -685,7 +660,6 @@
     {
       "bzl": "core/quality:families/core.bzl",
       "family": "toml",
-      "owner": "other",
       "classes": [
         "toml"
       ],

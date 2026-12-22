@@ -15,6 +15,32 @@ Run the Swift tests from a rules_dx checkout:
 dx test //swift/...
 ```
 
+## Dependencies
+
+### Swift packages
+
+List your packages in `Package.swift`. Then:
+
+1. In `MODULE.bazel`, declare the lock that step 2 writes:
+
+   ```starlark
+   swiftpm = use_extension("@rules_dx//swift:extensions.bzl", "swiftpm")
+   swiftpm.lock(
+       name = "swiftpkg",
+       lock = "//:swiftpm.lock.json",
+   )
+   use_repo(swiftpm, "swiftpkg")
+   ```
+
+   `@swiftpkg` is a hub: one Bazel repository that holds a target for every
+   locked package.
+2. Run `dx generate --apply` on Linux or macOS. It writes
+   `swiftpm.lock.json` and `Package.resolved` beside `Package.swift`.
+3. Put a product in `deps` as `@swiftpkg//<package>:<product>`, for example
+   `@swiftpkg//swift-argument-parser:ArgumentParser`.
+
+A package must be on github.com and must not depend on other packages.
+
 ## Quality
 
 ### Format and lint
@@ -100,8 +126,16 @@ type from another module are not documented.
 
 `swift_library`, `swift_binary` and `swift_test` build for Linux with no
 `--platforms` or `--extra_execution_platforms` flags. To build for another
-platform, pass `platforms = ["//your:platform"]` to the rule. It takes one
-label. Leave it empty to use the current target platform.
+platform, list [platform names](../platforms/README.md) or the label of your own
+platform in `platforms`:
+
+```starlark
+swift_binary(
+    name = "tool",
+    srcs = ["main.swift"],
+    platforms = ["linux_arm64"],
+)
+```
 
 Builds write no index store; build with
 `--features=swift.index_while_building` to get one for your editor.

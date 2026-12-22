@@ -5,7 +5,6 @@ use api_spec_codegen::oapi_codegen;
 use api_spec_codegen::preflight;
 use collect_native::apple_post;
 use core::iter;
-use core::iter::Peekable;
 use core::mem;
 use core::sync::atomic::{AtomicUsize, Ordering};
 use core::time::Duration;
@@ -21,12 +20,12 @@ use dx_cli::startup;
 use dx_cli::state_loss_output::StateLossOutput;
 use dx_cli::{ActionTally, Env, execute, print_actions};
 use dx_docs_dart_extract::doc;
+use dx_error::code::ErrorCode;
 use dx_exec_core::common;
 use dx_exec_core::common::flush_out;
 use dx_exec_update::COMMIT_JSON_ENV;
 use dx_http::Client;
 use dx_http::Settings;
-use dx_merge::lock;
 #[cfg(unix)]
 use dx_os_sys::errno::Guard;
 #[cfg(unix)]
@@ -46,7 +45,6 @@ use dx_plan::plan::{create_run_temp_dir, remove_on_stop};
 use dx_plan::platform;
 use dx_plan::resolve;
 use dx_plan::resolve::{QueryResult, QueryRunner};
-use dx_process::Runner as _;
 use dx_process::runner::BinaryLauncher;
 use dx_process::slot_pool::worktree_lane;
 use dx_process::{discover_real, operational_code, pre_exec_code, stdout_io_code};
@@ -57,7 +55,6 @@ use dx_process_core::groups::Reaped;
 use dx_process_core::heartbeat;
 use dx_process_core::lifecycle::{self, EnvPolicy, StreamOutput, StreamSpec, StreamStdin};
 use dx_process_core::state_loss;
-use dx_source_stamp::QueryMemo;
 use dx_tool_resolve::cli;
 use dx_worktree::pool::lease_for_dir;
 use env_shard::writer;
@@ -240,24 +237,30 @@ fn die_by_signal(signo: i32) {
 #[cfg(not(unix))]
 fn die_by_signal(_signo: i32) {}
 
-fn startup_failure(stderr_text: &str, code: &str, message: &str, exit: i32, json: bool) -> i32 {
+fn startup_failure(
+    stderr_text: &str,
+    code: ErrorCode,
+    message: &str,
+    exit: i32,
+    json: bool,
+) -> i32 {
     write_stderr(&mut io::stderr(), format_args!("{stderr_text}\n"));
     if !json {
         return exit;
     }
     let stdout = io::stdout();
     let mut out = stdout.lock();
-    if let Err(io_exit) = common::emit_startup_outcome(&mut out, code, message, exit) {
+    if let Err(io_exit) = common::emit_startup_outcome(&mut out, code.name(), message, exit) {
         return io_exit;
     }
     exit
 }
 
-fn usage_error(code: &str, message: &str, json: bool, command: Option<Command>) -> i32 {
+fn usage_error(message: &str, json: bool, command: Option<Command>) -> i32 {
     let usage = command.map_or_else(help::usage_banner, |cand| cand.usage().to_owned());
     startup_failure(
         &format!("dx: {message}\n{usage}"),
-        code,
+        ErrorCode::InvalidArguments,
         message,
         pre_exec_code(),
         json,
@@ -279,21 +282,23 @@ fn main() {
 fn run_as_tool() -> Option<i32> {
     use dx_cli::multicall::{Tool, subcommand_for, tool_for};
     use dx_path::host::Os;
-    let mut args = env::args_os().peekable();
+    let mut args = env::args_os();
     let argv0 = args.next()?;
-    let tool = if let Some(tool) = tool_for(Os::host(), &argv0) {
-        tool
-    } else {
-        let tool = subcommand_for(Os::host(), args.peek()?)?;
-        let _subcommand = args.next();
-        tool
-    };
-    let lossy = |remaining: Peekable<ArgsOs>| -> Vec<String> {
+    let lossy = |remaining: ArgsOs| -> Vec<String> {
         remaining
             .map(|arg| arg.to_string_lossy().into_owned())
             .collect()
     };
-    let named = |name: &str, remaining: Peekable<ArgsOs>| -> Vec<String> {
+    let tool = if let Some(tool) = tool_for(Os::host(), &argv0) {
+        tool
+    } else {
+        let name = args.next()?;
+        if let Some(run) = name.to_str().and_then(dx_lock_tools::lock_tool) {
+            return Some(run(&lossy(args)));
+        }
+        subcommand_for(Os::host(), &name)?
+    };
+    let named = |name: &str, remaining: ArgsOs| -> Vec<String> {
         iter::once(name.to_owned())
             .chain(lossy(remaining))
             .collect()
@@ -364,28 +369,9 @@ fn run_as_tool() -> Option<i32> {
         Tool::SiteBuild => dx_site_build::run_process(&lossy(args)),
         Tool::SiteCheck => dx_site_check::run_process(&lossy(args)),
         Tool::LockCheck => dx_lock::check::run_check_process(&lossy(args)),
-        Tool::LockMerge => lock::run_process(&lossy(args)),
         Tool::BufDiff => unified_diff::run_process(&args.collect::<Vec<_>>()),
-        Tool::LuaLock => lua_lock::run_process(&lossy(args)),
-        Tool::DLock => dub_lock::run_process(&lossy(args)),
-        Tool::ZigLock => zig_lock::run_process(&lossy(args)),
-        Tool::BicepLock => bicep_lock::run_process(&lossy(args)),
-        Tool::TerraformLock => terraform_lock::run_process(&lossy(args)),
         Tool::TerraformPreflight => terraform_preflight::run_process(&lossy(args)),
         Tool::ToolResolve => cli::run_process(&lossy(args)),
-        Tool::AnsibleLock => ansible_lock::run_process(&lossy(args)),
-        Tool::ElixirLock => hex_lock::run_process(&lossy(args)),
-        Tool::FortranLock => fpm_lock::run_process(&lossy(args)),
-        Tool::OcamlLock => opam_lock::run_process(&lossy(args)),
-        Tool::PerlLock => perl_lock::run_process(&lossy(args)),
-        Tool::PhpLock => php_lock::run_process(&lossy(args)),
-        Tool::PowershellLock => powershell_lock::run_process(&lossy(args)),
-        Tool::RubyLock => ruby_lock::run_process(&lossy(args)),
-        Tool::JavaLock => maven_lock::run_process(&lossy(args)),
-        Tool::CsharpLock => nuget_lock::run_process(&lossy(args)),
-        Tool::DartLock => pub_lock::run_process(&lossy(args)),
-        Tool::HaskellLock => cabal_lock::run_process(&lossy(args)),
-        Tool::SwiftLock => swift_lock::run_process(&lossy(args)),
         Tool::Archiver => dx_deploy_tools::entry::archiver(&named("archiver", args)),
         Tool::Hasher => dx_deploy_tools::entry::hasher(&named("hasher", args)),
         Tool::SizeChecker => dx_deploy_tools::entry::size_checker(&named("size_checker", args)),
@@ -452,7 +438,7 @@ fn resolve_workspace(invocation: &Invocation, cwd: &Path) -> Result<PathBuf, i32
                 let message = format!("cannot resolve workspace: {error}");
                 Err(startup_failure(
                     &format!("dx: {message}"),
-                    "unresolved_workspace",
+                    ErrorCode::UnresolvedWorkspace,
                     &message,
                     pre_exec_code(),
                     invocation.output == OutputMode::Json,
@@ -476,7 +462,7 @@ fn make_run_dir(
             let message = startup::temp_dir_failure(temp_base, &error);
             Err(startup_failure(
                 &format!("dx: {message}"),
-                "unwritable_temporary_directory",
+                ErrorCode::UnwritableTemporaryDirectory,
                 &message,
                 pre_exec_code(),
                 invocation.output == OutputMode::Json,
@@ -525,7 +511,7 @@ fn parse_invocation(
         Err(message) => {
             return Err(startup_failure(
                 &format!("dx: {message}\n{}", help::usage_banner()),
-                "completion_failed",
+                ErrorCode::CompletionFailed,
                 message.message(),
                 pre_exec_code(),
                 bare_intent,
@@ -545,9 +531,8 @@ fn parse_invocation(
         }
         Err(error) => {
             let json = json_output_intent(&args, env_get, is_ci);
-            let code = "invalid_arguments";
             let command = help::help_command_in(&args);
-            return Err(usage_error(code, &error.to_string(), json, command));
+            return Err(usage_error(&error.to_string(), json, command));
         }
     };
     invocation.piped = !dx_output::stdout_is_terminal();
@@ -570,7 +555,7 @@ fn init_run(invocation: &Invocation) -> Option<i32> {
     if let Some(message) = platform::host_refusal() {
         return Some(startup_failure(
             &format!("dx: {message}"),
-            "unsupported_platform",
+            ErrorCode::UnsupportedPlatform,
             &message,
             operational_code(),
             invocation.output == OutputMode::Json,
@@ -587,7 +572,7 @@ fn current_dir_or_fail(invocation: &Invocation) -> Result<PathBuf, i32> {
             let message = startup::working_dir_failure(&error);
             Err(startup_failure(
                 &format!("dx: {message}"),
-                "unreadable_working_directory",
+                ErrorCode::UnreadableWorkingDirectory,
                 &message,
                 pre_exec_code(),
                 invocation.output == OutputMode::Json,
@@ -600,7 +585,7 @@ fn apply_here(invocation: &Invocation, workspace: &Path, cwd: &Path) -> Result<I
     args::apply_here(invocation, workspace, cwd).map_err(|detail| {
         startup_failure(
             &format!("dx: {detail}"),
-            "invalid_scope",
+            ErrorCode::InvalidScope,
             detail.message(),
             pre_exec_code(),
             invocation.output == OutputMode::Json,
@@ -632,13 +617,14 @@ fn locate_workspace(invocation: &mut Invocation) -> Result<PathBuf, i32> {
     if let Err(message) = dx_process::rc::current().ensure_profile_dir() {
         return Err(startup_failure(
             &format!("dx: {message}"),
-            "unwritable_profile_dir",
+            ErrorCode::UnwritableProfileDir,
             &message,
             pre_exec_code(),
             invocation.output == OutputMode::Json,
         ));
     }
     plan::set_rules_dx_repo(&workspace);
+    invocation.build_for_platform();
     if let Some(note) = args::bare_scope_note(invocation, &workspace, &cwd) {
         eprintln!("{note}");
     }
@@ -718,12 +704,8 @@ fn run() -> i32 {
     let audit_today = env::var(AUDIT_TODAY_ENV).ok();
     let edit_commit_json = env::var(COMMIT_JSON_ENV).ok();
     let actions = ActionTally::default();
-    let memo_query = resolve::MemoQuery::new(
-        &bazel_query_runner,
-        QueryMemo::new(&workspace, runner.vars()),
-    );
     let code = resolve::with_analysis_query(
-        &memo_query,
+        &bazel_query_runner,
         invocation.raw_bazel_options(),
         invocation.build_mode(),
         |query_runner| {

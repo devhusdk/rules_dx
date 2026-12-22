@@ -1,9 +1,8 @@
 use crate::compiler_stderr;
 use crate::rustc_stderr::{self, ActionDiagnostic};
-use crate::skipped_targets::language_in_message;
+use crate::skipped_targets::unsupported_reason;
 use alloc::collections::BTreeSet;
 use core::fmt;
-use core::fmt::Write as _;
 use dx_bep::Foreign;
 use dx_bep::{BuildFailure, BuildFailures, FailureStage, StderrRef, collect_build_failures};
 use dx_exec_core::common::{CODE_BUILD_EVENTS_INCOMPLETE, emit_built};
@@ -11,6 +10,7 @@ use dx_output::{
     BuildFailureEvent, FailureDiagnostic, FailureRelated, NoticeEvent, OutputMode,
     build_failure_event, notice_event,
 };
+use dx_plan::plan::host_platform_key;
 use std::collections::HashMap;
 use std::fs::File;
 use std::io::{BufReader, Read as _, Write};
@@ -300,16 +300,13 @@ fn dedupe(events: Vec<BuildFailureEvent>) -> Vec<BuildFailureEvent> {
 }
 
 fn add_skip_reason(event: &mut BuildFailureEvent) {
-    let Some(language) = event.message.as_deref().and_then(language_in_message) else {
+    let Some(message) = event.message.as_mut() else {
         return;
     };
-    if let Some(message) = event.message.as_mut() {
-        write!(
-            message,
-            "\n{} is not supported on this platform: {} (docs/support-matrix.md)",
-            language.title, language.reason
-        )
-        .unwrap_or_default();
+    let host = host_platform_key().unwrap_or_default();
+    if let Some(reason) = unsupported_reason(message, &host) {
+        message.push('\n');
+        message.push_str(&reason);
     }
 }
 
@@ -480,7 +477,7 @@ mod tests {
         super::add_skip_reason(&mut event);
         let message = event.message.unwrap();
         assert!(
-            message.contains("Haskell is not supported on this platform"),
+            message.contains("\nHaskell is not supported on "),
             "{message}"
         );
         let mut plain = to_failure_event_for_test();

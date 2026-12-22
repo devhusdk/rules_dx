@@ -1,9 +1,7 @@
 """The host platforms rules_flutter ships a Flutter SDK for and rules_dx advertises."""
 
-load("//core:platform_support.bzl", "lang_platforms", "os_cpu_support")
+load("//core:platform_support.bzl", "platform_support")
 
 visibility("private")
 
-FLUTTER_PLATFORMS = lang_platforms("flutter")
-
-PLATFORM_SUPPORT = os_cpu_support("//flutter/private:defs.bzl", "FLUTTER_COMPATIBLE_WITH", FLUTTER_PLATFORMS, [Label("//core/platforms:flutter"), Label("@platforms//os:android"), Label("@platforms//os:ios"), Label("@rules_dart//dart/constraints:js"), Label("@rules_dart//dart/constraints:wasm")], "flutter")
+PLATFORM_SUPPORT = platform_support([Label("//core/platforms:flutter"), Label("@platforms//os:android"), Label("@platforms//os:ios"), Label("@rules_dart//dart/constraints:js"), Label("@rules_dart//dart/constraints:wasm")], "flutter")

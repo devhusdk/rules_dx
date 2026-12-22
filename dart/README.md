@@ -20,13 +20,14 @@ dx test //dart/...
 ### Pub dependencies
 
 To use pub packages, list them in `dependencies` or `dev_dependencies` of
-your root `pubspec.yaml` and run `dx generate --apply`. It writes the missing
-`pubspec.lock` with `pub get` from the pinned Dart SDK. The lock pins each
-package to a sha256. `dx update` moves the versions later. A pubspec that
-lists no package gets no lock and no hub.
+your root `pubspec.yaml` and run `dx generate --apply`. It writes
+`pubspec.lock` and adds the `@pub_deps` hub to `MODULE.bazel`. A hub is a
+Bazel repository that holds one target per locked package.
+`dx update --apply` moves the versions later. A pubspec that lists no package
+gets no lock and no hub.
 
-Then declare a hub with the `pub` extension. A hub is a Bazel repository that
-holds one target per locked package:
+For a `pubspec.yaml` in another directory, declare the hub yourself, then run
+`dx generate --apply` to write its lock:
 
 ```python
 pub = use_extension("@rules_dx//dart:extensions.bzl", "pub")
@@ -101,7 +102,7 @@ reports `COMPILE_TIME_ERROR` and `SYNTACTIC_ERROR` diagnostics. Lint reports
 
 To configure the analyzer and formatter, edit `analysis_options.yaml` at the
 workspace root; `dx generate` binds it to every Dart target. Start it with
-`include: .dx/config/dart/base.yaml` to keep the shipped config. Without the
+`dx config override dart`, which copies the shipped config there. Without the
 file, the shipped config applies.
 
 An `include: package:...` needs that package in Bazel. Wrap that config in a
@@ -123,7 +124,7 @@ include it cannot load or an unknown lint is an error.
 
 ### Shipped config
 
-`dx generate` writes the shipped config to `.dx/config/dart/base.yaml`. It
+`dx generate` writes the shipped config to `.dx/local/config/dart/base.yaml`. It
 uses the analyzer's own lint names.
 
 | Language modes | Lints |
@@ -179,12 +180,35 @@ the toolchains: the build fails instead of using the default SDK.
 Dart builds on Linux x86_64 and arm64, macOS arm64 and Windows x86_64 and
 arm64.
 
+### Web
+
+To compile a program for the browser or Node, set `platforms`:
+
+```python
+load("@rules_dx//dart:defs.bzl", "dart_binary")
+
+dart_binary(
+    name = "app_js",
+    main = "main.dart",
+    platforms = ["web"],
+)
+
+dart_binary(
+    name = "app_wasm",
+    main = "main.dart",
+    platforms = ["web_wasm32"],
+)
+```
+
+`web` builds JavaScript and `web_wasm32` builds WebAssembly. Write one
+`dart_binary` for each.
+
 ### Cross-compiling
 
-Build for another platform with `--platforms`:
+Build for another platform with `--platform`, or list it in `platforms` on the target:
 
 ```sh
-bazel build --platforms=//:linux_arm64 //app:cli
+dx build --platform linux_arm64 //app:cli
 ```
 
 `exe` and `aot-snapshot` outputs cross-compile. `dart_test` runs on the host.

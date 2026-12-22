@@ -1,6 +1,6 @@
 #[cfg(test)]
 mod tests {
-    use dx_os_sys_core::fs::link_file;
+    use dx_os_sys_core::fs::{is_link, link_dir, link_file};
     use dx_process_core::capture::{DEFAULT_TIMEOUT, run_checked};
     use serde_json::{Map, Value};
     use std::collections::BTreeMap;
@@ -42,6 +42,28 @@ mod tests {
             return Ok(());
         }
         link_file(&fs::canonicalize(source)?, dest)
+    }
+
+    // Why: Bazel stages a source directory as one link, and the macOS SDK that every C++ and Rust action reads holds thousands of files.
+    fn link_input(source: &Path, dest: &Path) -> io::Result<()> {
+        if !source.is_dir() {
+            return link(source, dest);
+        }
+        let real = fs::canonicalize(source)?;
+        if fs::canonicalize(dest).is_ok_and(|staged| staged == real) {
+            return Ok(());
+        }
+        if dest.exists() {
+            for entry in fs::read_dir(&real)? {
+                let entry = entry?;
+                link_input(&entry.path(), &dest.join(entry.file_name()))?;
+            }
+            return Ok(());
+        }
+        if let Some(parent) = dest.parent() {
+            fs::create_dir_all(parent)?;
+        }
+        link_dir(&real, dest)
     }
 
     fn mapped(path: &str, strip: bool) -> String {
@@ -195,7 +217,13 @@ mod tests {
             let path = mapped(&exec_path, strip);
             let source = dx_testing::rlocation(&format!("{staged}/{exec_path}"))
                 .map_err(|err| err.to_string())?;
-            link(&source, &root.join(&path)).map_err(|err| format!("stage {path}: {err}"))?;
+            let dest = root.join(&path);
+            let linked = if exec_path.starts_with("bazel-out/") {
+                link(&source, &dest)
+            } else {
+                link_input(&source, &dest)
+            };
+            linked.map_err(|err| format!("stage {path}: {err}"))?;
         }
         stage_trees(action, tools, root, strip)?;
         let outputs: Vec<(String, String)> = list(&action["outputs"])
@@ -405,6 +433,34 @@ mod tests {
             config_stripped(b"bazel-out/ bazel-out/k8"),
             b"bazel-out/ bazel-out/k8"
         );
+    }
+
+    #[test]
+    fn a_source_directory_is_one_link_beside_the_inputs_inside_it() {
+        let scratch = dx_test_scratch::tempdir("replay-link");
+        let files = ["sdk/lib/c.h", "sdk/usr/a.h", "sdk/usr/c++/b.h"];
+        let source = scratch.path().join("source");
+        for name in files {
+            dx_testing::write(&source.join(name), name);
+        }
+        for (case, inputs, whole) in [
+            ("outer_first", ["sdk", "sdk/usr/c++"], "sdk"),
+            ("directory_first", ["sdk/usr/c++", "sdk"], "sdk/lib"),
+            ("file_first", ["sdk/usr/a.h", "sdk"], "sdk/lib"),
+        ] {
+            let root = scratch.path().join(case);
+            for input in inputs {
+                link_input(&source.join(input), &root.join(input)).unwrap();
+            }
+            for name in files {
+                assert_eq!(
+                    fs::read_to_string(root.join(name)).unwrap(),
+                    name,
+                    "{case}"
+                );
+            }
+            assert!(is_link(&root.join(whole)), "{case}: {whole} is one link");
+        }
     }
 
     #[test]

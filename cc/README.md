@@ -169,7 +169,7 @@ Or pass the flag to one build:
 bazel build --@rules_dx//cc:compiler=gcc //pkg/...
 ```
 
-GCC 16.2.0 builds for Linux x86_64 and Linux arm64, with a glibc 2.26 floor.
+GCC 16.2.0 builds for Linux x86_64 and Linux arm64, with a glibc 2.28 floor.
 Any other target fails at analysis, the step where Bazel reads BUILD files
 before it runs anything. It never falls back to LLVM.
 
@@ -228,6 +228,9 @@ Accept the Visual Studio Build Tools license in your root `MODULE.bazel`:
 dx_licenses = use_extension("@rules_dx//core:extensions.bzl", "dx_licenses")
 dx_licenses.accept(ids = ["visual-studio-build-tools"])
 ```
+
+Only the root module's `dx_licenses.accept` tags count. A tag in a dependency's
+`MODULE.bazel` is ignored.
 
 Any other host or target fails with a message that names the supported pair.
 It never falls back to clang-cl.

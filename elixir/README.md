@@ -19,18 +19,28 @@ dx test //elixir/...
 
 ### Hex packages from a lock
 
-This is the usual way to get Hex packages. With `mix.exs` and a `mix.lock`
-or `rebar.lock` in the set:
+This is the usual way to get Hex packages. You need a `mix.exs` with its
+`mix.lock`. Then:
 
-1. Run `dx update --apply`. It writes `hex.lock.json`.
-2. Run `dx generate --apply`. It adds the `hex.lock` stanza for the `@hex`
-   hub to `MODULE.bazel`. A hub is one Bazel repository that holds a target
-   for every locked package.
+1. In `MODULE.bazel`, declare the lock that step 2 writes:
+
+   ```starlark
+   hex = use_extension("@rules_dx//elixir:extensions.bzl", "hex")
+   hex.lock(
+       name = "hex",
+       lock = "//:hex.lock.json",
+   )
+   use_repo(hex, "hex")
+   ```
+
+   `@hex` is a hub: one Bazel repository that holds a target for every
+   locked package.
+2. Run `dx generate --apply`. It writes `hex.lock.json` from `mix.lock`.
 3. Depend on a package as `@hex//jason`.
 
-The hub holds one `elixir_app` per locked package. Packages from
-`rebar.lock` get no dependencies. An entry that is not from `hexpm`, such as
-a `:git` or `:path` dependency, fails with a message that names it.
+The hub holds one `elixir_app` per locked package. An entry that is not from
+`hexpm`, such as a `:git` or `:path` dependency, fails with a message that
+names it.
 
 ### One Hex package by hand
 
@@ -57,9 +67,7 @@ the fetch.
 
 ### Adopt a Mix project
 
-1. Add `bazel_dep(name = "rules_dx", version = "...")` to `MODULE.bazel`.
-2. Run `bazel run @rules_dx//dx/launch:dx -- generate --apply`.
-3. Run `bazel test //...`.
+Run `dx generate --apply`, then `dx test`.
 
 Each directory with a `mix.exs` gets:
 
@@ -88,15 +96,18 @@ What `dx generate` reads and skips:
 
 ## Quality
 
-### Formatting
-
-`dx format` checks Elixir sources with `mix format` from the pinned Elixir.
-Select `mix_format` in an `elixir` family in `dx.toml`:
+No tool checks Elixir until you turn it on in `dx.toml`:
 
 ```toml
 [families.elixir]
 format = ["mix_format"]
+lint = ["credo", "typos"]
+typecheck = ["dialyzer"]
 ```
+
+### Formatting
+
+`dx format` checks Elixir sources with `mix format` from the pinned Elixir.
 
 ```sh
 dx format
@@ -108,8 +119,7 @@ To use another `mix format` binary, wrap it in a `dx_quality_tool` and pass that
 
 ### Linting
 
-`dx lint` runs Credo 1.7.19 on the pinned Elixir. Select `credo` in the
-`lint` list of an `elixir` family.
+`dx lint` runs Credo on the pinned Elixir.
 
 - Each finding is a warning named `credo/<Category.Check>`.
 - A file Credo cannot parse is an error named `credo/syntax`.
@@ -124,9 +134,8 @@ To use another Credo binary, wrap it in a `dx_quality_tool` and pass that to
 ### Type checking
 
 `dx typecheck` runs the pinned OTP dialyzer on the compiled `.beam` files of
-each `elixir_app`. Select `dialyzer` in the `typecheck` list of an `elixir`
-family. Dialyzer checks code against its `@spec` contracts, which the
-compiler does not.
+each `elixir_app`. Dialyzer checks code against its `@spec` contracts, which
+the compiler does not.
 
 - Bazel builds the Elixir PLT from the pinned `elixir` and `logger`
   applications.

@@ -19,20 +19,24 @@ dx test //csharp/...
 
 ### NuGet packages
 
-List your packages in a `paket.dependencies` file. `dx update --apply` locks
-them into `nuget.lock.json`. Then declare the lock in your `MODULE.bazel`:
+List your packages in a `paket.dependencies` file. Then:
 
-```python
-nuget = use_extension("@rules_dx//csharp:extensions.bzl", "nuget")
-nuget.lock(
-    name = "nuget",
-    lock = "//third_party/dotnet:nuget.lock.json",
-)
-use_repo(nuget, "nuget")
-```
+1. In `MODULE.bazel`, declare the lock that step 2 writes:
 
-Depend on a package as `@nuget//<lowercase package id>`. `dx update nuget`
-moves the pins to newer versions.
+   ```starlark
+   nuget = use_extension("@rules_dx//csharp:extensions.bzl", "nuget")
+   nuget.lock(
+       name = "nuget",
+       lock = "//:nuget.lock.json",
+   )
+   use_repo(nuget, "nuget")
+   ```
+
+   `@nuget` is a hub: one Bazel repository that holds a target for every
+   locked package.
+2. Run `dx generate --apply`. It writes `nuget.lock.json` and `paket.lock`
+   beside `paket.dependencies`.
+3. Depend on a package as `@nuget//<lowercase package id>`.
 
 `csharp_proto_library` needs Google.Protobuf. Add
 `nuget Google.Protobuf 3.37.0` to `paket.dependencies` and put
@@ -43,15 +47,24 @@ moves the pins to newer versions.
 `dx generate` writes `csharp_library`, `csharp_binary` and `csharp_test`
 targets from your `.cs` files and their `using` directives. A `using` of a
 namespace that a local library declares resolves to that library. Any other
-namespace resolves to the package in `paket.lock` named after it, so
+namespace resolves to the package in `nuget.lock.json` named after it, so
 `Newtonsoft.Json.Linq` resolves to `newtonsoft.json`.
 
 The `csharp/tests/fixtures/adopt_csharp` tree shows a full run.
 
 ## Quality
 
-`csharpier` formats, `roslyn` lints and `csc` typechecks. dx fetches all
-three, so you install nothing:
+`csharpier` formats, `roslyn` lints and `csc` typechecks. None of them runs
+until you turn it on in `dx.toml`:
+
+```toml
+[families.csharp]
+format = ["csharpier"]
+lint = ["roslyn", "typos"]
+typecheck = ["csc"]
+```
+
+dx fetches all three, so you install nothing:
 
 ```sh
 bazel run @rules_dx//dx/launch:dx -- format //app/...
@@ -82,5 +95,19 @@ The test assembly counts only with `--instrument_test_targets`. Tag a test
 `no-coverage` to skip it under coverage.
 
 ## Platforms
+
+Set [`platforms`](../platforms/README.md) on a binary or test to build it for another platform:
+
+```starlark
+load("@rules_dx//csharp:defs.bzl", "csharp_binary")
+
+csharp_binary(
+    name = "server",
+    srcs = ["Program.cs"],
+    platforms = ["linux_arm64"],
+)
+```
+
+The runtime and the native libraries of your NuGet packages are then the `linux-arm64` ones.
 
 See the [support matrix](https://devhusdk.github.io/rules_dx/docs/support-matrix.html).

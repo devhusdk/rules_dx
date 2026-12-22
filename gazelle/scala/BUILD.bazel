@@ -56,8 +56,6 @@ go_test(
     deps = [
         "//gazelle/common/fixture",
         "@gazelle//config",
-        "@gazelle//resolve",
-        "@gazelle//v2/label",
         "@gazelle//v2/rule",
     ],
 )

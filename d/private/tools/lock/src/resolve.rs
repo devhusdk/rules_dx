@@ -226,15 +226,9 @@ impl<'input> Dub<'input> {
             .map_err(|error| failed(format!("{url}: {error}")))?;
         let members = read_members(&bytes, &self.manifest)
             .map_err(|error| failed(format!("{url}: {error}")))?;
-        let tops: BTreeSet<&str> = members
-            .names
-            .iter()
-            .filter_map(|member| member.split_once('/').map(|(top, _)| top))
-            .collect();
-        let strip_prefix = match tops.iter().collect::<Vec<_>>()[..] {
-            [top] if members.names.iter().all(|member| member.contains('/')) => (**top).to_owned(),
-            _ => String::new(),
-        };
+        let strip_prefix = dx_archive::top_dir(&members.names)
+            .unwrap_or_default()
+            .to_owned();
         let path = |file: &str| {
             if strip_prefix.is_empty() {
                 file.to_owned()
@@ -359,16 +353,6 @@ impl<'input> Dub<'input> {
                     wanted.join(" and ")
                 ))
             })
-    }
-
-    #[must_use]
-    #[inline]
-    pub fn spec(hub: &dx_families::Hub) -> Spec {
-        Spec {
-            ecosystem: hub.ecosystem.clone(),
-            manifest: vec![hub.manifest.clone()],
-            state: hub.state.iter().cloned().collect(),
-        }
     }
 
     fn versions(&self, name: &str) -> Result<Vec<(Version, String)>, Error> {
@@ -704,6 +688,6 @@ pub fn run_process(args: &[String]) -> i32 {
         eprintln!("dub has no registry entry");
         return 2;
     };
-    let spec = Dub::spec(hub);
+    let spec = Spec::from(hub);
     dx_lock::run_process(&spec, &Dub::new(&spec, &HttpFetch::new()), args)
 }

@@ -21,9 +21,8 @@ suffix=""
 if [[ ${RUNNER_OS:-} == Windows ]]; then
   suffix=.exe
 fi
-output_dir="$("${bazel}" info "${flags[@]}" bazel-bin)"
-cp "${output_dir}/cli/cli/dx${suffix}" "${bin}/dx${suffix}"
+cp "bazel-bin/cli/cli/dx${suffix}" "${bin}/dx${suffix}"
 echo "${bin}" >> "${GITHUB_PATH:?}"
 if [[ ${DX_PREBUILT_DISTDIR-} == true ]]; then
-  "${output_dir}/tools/prebuilt/release${suffix}" distdir --repo "${GITHUB_REPOSITORY:?}" --dir "${RUNNER_TEMP}/dx-prebuilt-distdir" --rc user.bazelrc
+  "bazel-bin/tools/prebuilt/release${suffix}" distdir --repo "${GITHUB_REPOSITORY:?}" --dir "${RUNNER_TEMP}/dx-prebuilt-distdir" --rc user.bazelrc
 fi

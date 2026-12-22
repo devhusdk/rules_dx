@@ -131,7 +131,7 @@ nested_bazel_test(
     args = [
         "--exact",
         "tests::loading_an_internal_bzl_fails_as_not_visible",
-        "tests::a_dependency_that_sets_a_root_only_tag_warns_once",
+        "tests::the_root_only_tags_of_a_dependency_are_ignored",
         "tests::dx_check_passes_with_the_prebuilt_dx",
     ],
     crate_name = "e2e_consumer_test",
@@ -463,7 +463,7 @@ rust_test(
         normal_dev = True,
     ) + [
         "//cli/path:dx_path",
-        "//cli/process:dx_process",
+        "//cli/rc:dx_rc",
         "//tools/bazelrc:dx_preset",
         "//tools/ci/ci_workflow",
         "//tools/testing:dx_testing",

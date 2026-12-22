@@ -21,26 +21,23 @@ dx test //ruby/...
 
 List your gems in `Gemfile`. Then:
 
-1. Run `dx update --apply`. It resolves exact versions from the
-   rubygems.org API, downloads each gem and writes `ruby.lock.json` and the
-   state file `Gemfile.lock`. Gems that did not change are kept without a
-   download.
-2. Run `dx generate --apply`. With `ruby.lock.json` beside the root
-   `Gemfile`, it adds the `ruby.lock` stanza for the `@gems` hub to
-   `MODULE.bazel`. A hub is one Bazel repository that holds a target for
-   every locked package.
+1. In `MODULE.bazel`, declare the lock that step 2 writes:
+
+   ```starlark
+   ruby = use_extension("@rules_dx//ruby:extensions.bzl", "ruby")
+   ruby.lock(
+       name = "gems",
+       lock = "//:ruby.lock.json",
+   )
+   use_repo(ruby, "gems")
+   ```
+
+   `@gems` is a hub: one Bazel repository that holds a target for every
+   locked package.
+2. Run `dx generate --apply`. It resolves exact versions from the
+   rubygems.org API and writes `ruby.lock.json` and `Gemfile.lock` beside
+   `Gemfile`.
 3. Depend on the whole bundle as `@gems`, or on one gem as `@gems//<name>`.
-
-The stanza looks like this:
-
-```python
-ruby = use_extension("@rules_dx//ruby:extensions.bzl", "ruby")
-ruby.lock(
-    name = "gems",
-    lock = "//:ruby.lock.json",
-)
-use_repo(ruby, "gems")
-```
 
 The hub downloads each gem by the sha256 in `ruby.lock.json` and installs the
 bundle as one tree with the pinned Bundler. Binaries and tests run the bundle
@@ -85,23 +82,39 @@ The `ruby/tests/fixtures/adopt_ruby` tree shows a full run.
 
 ### Formatting and linting
 
-`rubocop` formats and lints:
+No tool checks Ruby until you turn it on. `rubocop` formats and lints, and it
+runs from your own gems:
+
+1. Add `rubocop` and the plugins that the shipped config loads to your
+   `Gemfile`: `rubocop-performance`, `rubocop-rspec`, `rubocop-minitest` and
+   `rubocop-sorbet`. Then run `dx update --apply`.
+2. Point dx at the gem in `.bazelrc`:
+
+   ```text
+   common --@rules_dx//ruby/private/quality:rubocop=@gems//bin:rubocop
+   ```
+
+3. Turn the tools on in `dx.toml`:
+
+   ```toml
+   [families.ruby]
+   format = ["rubocop"]
+   lint = ["rubocop", "typos"]
+   typecheck = ["sorbet"]
+   ```
+
+Then run them:
 
 ```sh
 bazel run @rules_dx//dx/launch:dx -- format //app/...
 bazel run @rules_dx//dx/launch:dx -- lint //app/...
 ```
 
-It runs from the gems of a bundle you declare, and you point `rubocop` at
-that bundle in `.bazelrc`. The
-[quality commands page](../docs/cli/commands/quality.md) covers the bundle,
-the flags and the family setup.
-
 ### Type checking with Sorbet
 
 `dx typecheck` runs the pinned Sorbet 0.6.13650 over `ruby_library`,
 `ruby_binary` and `ruby_test` sources. It comes from the `sorbet-static` gem,
-so it needs no Ruby. Select `sorbet` in a `ruby` family.
+so it needs no Ruby.
 
 - Sorbet follows the `# typed:` sigil of each file. A file without a sigil
   is `typed: false`, which still reports syntax errors and unresolved

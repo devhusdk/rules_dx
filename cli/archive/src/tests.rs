@@ -1473,3 +1473,16 @@ fn windows_links_become_junctions_and_copies_after_regular_entries() {
             .is_symlink()
     );
 }
+
+#[test]
+fn top_dir_is_the_only_directory_every_member_is_below() {
+    let top = |names: &[&str]| {
+        let owned: Vec<String> = names.iter().map(|name| (*name).to_owned()).collect();
+        top_dir(&owned).map(str::to_owned)
+    };
+    assert_eq!(top(&["pkg/", "pkg/a", "pkg/b/c"]).as_deref(), Some("pkg"));
+    assert_eq!(top(&["pkg/a", "other/b"]), None);
+    assert_eq!(top(&["pkg/a", "README"]), None);
+    assert_eq!(top(&["pkg", "pkg/a"]), None);
+    assert_eq!(top(&[]), None);
+}

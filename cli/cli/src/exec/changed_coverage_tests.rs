@@ -341,7 +341,7 @@ fn gate_cases() -> Vec<GateCase> {
             gate: gate("unavailable", unresolved, 80, (0, 0)),
             error: Some((
                 CODE_CHANGED_LINE_UNAVAILABLE,
-                "git history is shallow: fetch full history with `git fetch --unshallow` or pass explicit scopes",
+                "git history is shallow: fetch full history with `git fetch --unshallow`",
             )),
             lines: &[],
         },

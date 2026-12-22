@@ -7,12 +7,12 @@ package(default_visibility = ["//:__subpackages__"])
 
 filegroup(
     name = "tsdk",
-    srcs = ["@npm_typescript//:node_modules/typescript"],
+    srcs = ["//javascript/private/quality:node_modules/typescript"],
 )
 
 ide_acquisition_test(
     name = "ide_acquisition_test",
-    binary = "@npm_typescript//:tsc",
+    binary = "//javascript/private/quality/typescript:tsc",
     expected = TYPESCRIPT_VERSION,
     version_args = ["--version"],
 )

@@ -1,6 +1,6 @@
 use dx_archive::{read_zip_member, zip_names};
 use dx_binfmt::{Format, inspect};
-use object::{Object as _, ObjectSymbol as _};
+use object::{Object as _, ObjectSection as _, ObjectSymbol as _};
 use std::fs::File;
 use std::path::Path;
 
@@ -11,6 +11,13 @@ pub struct Elf {
     pub machine: String,
     pub needed: Vec<String>,
     pub symbols: Vec<String>,
+    pub android_api_level: Option<u32>,
+}
+
+fn android_api_level(file: &object::File<'_>) -> Option<u32> {
+    let note = file.section_by_name(".note.android.ident")?.data().ok()?;
+    let level = note.get(20..24)?.try_into().ok()?;
+    Some(u32::from_le_bytes(level))
 }
 
 #[must_use]
@@ -32,6 +39,7 @@ pub fn elf_facts(bytes: &[u8]) -> Elf {
         machine: image.machine.clone(),
         needed: image.needed.clone(),
         symbols,
+        android_api_level: android_api_level(&file),
     }
 }
 

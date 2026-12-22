@@ -4,7 +4,6 @@ use std::path::Path;
 
 use super::rule_graph::is_main_graph_query;
 use super::{QueryResult, QueryRunner};
-use dx_source_stamp::QueryMemo;
 
 pub struct LazyGraphQuery<'runner> {
     build_options: Vec<String>,
@@ -59,21 +58,8 @@ impl QueryRunner for LazyGraphQuery<'_> {
     }
 
     #[inline]
-    fn query_memo(&self) -> Option<&QueryMemo> {
-        self.inner.query_memo()
-    }
-
-    #[inline]
     fn run_info(&self, argv: &[String], cwd: &Path) -> io::Result<QueryResult> {
         self.inner.run_info(argv, cwd)
-    }
-
-    #[inline]
-    fn memo_argv(&self, argv: &[String]) -> Option<Vec<String>> {
-        if is_main_graph_query(argv) {
-            return None;
-        }
-        self.inner.memo_argv(argv)
     }
 
     #[inline]

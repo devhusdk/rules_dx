@@ -1,15 +1,16 @@
 """The language list behind docs/support-matrix.md."""
 
 load("//cc/private/toolchain:pins.bzl", "GCC_VERSION", "LLVM_CLANG_VERSION")
-load("//core/modules:langs.bzl", "LANGS")
+load("//cc/private/toolchain:unavailable.bzl", "GCC_REASON")
+load("//cc/private/toolchain/msvc:unavailable.bzl", MSVC_REASON = "REASON")
+load("//core:platform.bzl", "PLATFORM_LABELS")
+load("//core/modules:langs.bzl", "LANGS", "NON_LANGUAGES")
 load("//core/modules:lock_registry.bzl", "LOCK_REGISTRY")
-load("//core/modules:platforms.bzl", "SUPPORTED_PLATFORMS", TABLE = "PLATFORMS")
+load("//core/modules:platforms.bzl", TABLE = "PLATFORMS")
 load("//core/pins:dx_doxygen.bzl", "DATA")
+load("//core/quality:support.bzl", "SUPPORT_PLATFORMS")
 load("//tools/docs/cc:repos.bzl", DOXYGEN_UNSUPPORTED_REASON = "UNSUPPORTED_REASON")
 load("//tools/platforms:defs.bzl", "WINDOWS_MSVC_HOST_CONSTRAINTS")
-
-def _display_order(name):
-    return (TABLE[name]["os"], 0 if TABLE[name]["cpu"] == "x86_64" else 1)
 
 PLATFORMS = [
     {
@@ -18,8 +19,12 @@ PLATFORMS = [
         "id": name,
         "os": TABLE[name]["os"],
     }
-    for name in sorted(SUPPORTED_PLATFORMS, key = _display_order)
+    for name in SUPPORT_PLATFORMS
 ]
+
+UNSUPPORTED_HOSTS = {name: row["unsupported"] for name, row in TABLE.items() if "unsupported" in row}
+
+TARGET_PLATFORMS = {name: TABLE[name]["owner"] for name in PLATFORM_LABELS if not TABLE[name]["host"]}
 
 SECTIONS = ["languages", "targets", "compilers", "formats"]
 
@@ -212,6 +217,9 @@ _DOXYGEN_NOT_APPLICABLE = {
     if platform["id"] not in DATA["cells"]
 }
 
+def _outside(os, reason):
+    return {platform["id"]: reason for platform in PLATFORMS if platform["os"] != os}
+
 def unmanaged_deps(unmanaged, deps, unmanaged_reason):
     """Appends the lock files dx has no dependency set for to a deps cell.
 
@@ -248,11 +256,6 @@ LANGUAGES = [
     ),
     _language(
         "appimage",
-        not_applicable = {
-            "macos_arm64": "AppImage is a Linux format",
-            "windows_x86_64": "AppImage is a Linux format",
-            "windows_arm64": "AppImage is a Linux format",
-        },
     ),
     _language(
         "apple",
@@ -279,19 +282,11 @@ LANGUAGES = [
     ),
     _language(
         "cc_gcc",
-        not_applicable = {
-            "macos_arm64": "The GCC backend builds only for Linux",
-            "windows_arm64": "The GCC backend builds only for Linux",
-            "windows_x86_64": "The GCC backend builds only for Linux",
-        },
+        not_applicable = _outside("linux", GCC_REASON),
     ),
     _language(
         "cc_msvc",
-        not_applicable = {
-            "linux_arm64": "Microsoft cl.exe runs only on Windows",
-            "linux_x86_64": "Microsoft cl.exe runs only on Windows",
-            "macos_arm64": "Microsoft cl.exe runs only on Windows",
-        },
+        not_applicable = _outside("windows", MSVC_REASON),
     ),
     _language(
         "csharp",
@@ -545,7 +540,11 @@ BENCH = _view("bench")
 FUZZ = _view("fuzz")
 DEPENDENCIES = _view("deps")
 DEAD_CODE = _view("dead_code")
-PLATFORM_NOT_APPLICABLE = _view("not_applicable") | {name: LANGS[name]["unsupported"] for name in LANGS if "unsupported" in LANGS[name]}
+PLATFORM_NOT_APPLICABLE = _view("not_applicable") | {
+    name: manifest["unsupported"]
+    for name, manifest in (LANGS | NON_LANGUAGES).items()
+    if "unsupported" in manifest
+}
 DOC_TOOLS = {
     lang.name: (None if lang.doc == NO_DOC else {"tool": lang.doc.tool, "shard": lang.doc.shard, "not_applicable": getattr(lang.doc, "not_applicable", {})})
     for lang in LANGUAGES

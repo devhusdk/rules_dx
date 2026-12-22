@@ -17,14 +17,15 @@ dx test //fsharp/...
 
 ### Compile order
 
-F# compiles files in the order you list them. List `srcs` in that order and
-tell buildifier not to sort the list:
+F# compiles files in the order you list them. List `srcs` in that order. The
+`# do not sort` line keeps buildifier, the BUILD file formatter, from sorting
+the list:
 
 ```python
 fsharp_library(
     name = "order_lib",
+    # do not sort: F# compile order, dependencies first
     srcs = [
-        # buildifier: disable=sort
         "Helper.fs",
         "Demo.fs",
     ],
@@ -32,8 +33,9 @@ fsharp_library(
 )
 ```
 
-`dx generate` works out the order from the sources. It does not read
-`.fsproj` files. A file comes after every sibling it uses:
+`dx generate` works out the order from the sources and writes the
+`# do not sort` line for you. It does not read `.fsproj` files. A file comes
+after every sibling it uses:
 
 - a type, exception or nested module that a sibling declares, named plainly
   (`{ b: Item }`) or qualified (`Helper.suffix`);
@@ -48,25 +50,38 @@ run.
 
 ### NuGet packages
 
-List your packages in a `paket.dependencies` file. `dx update --apply` locks
-them into `nuget.lock.json`. Then declare the lock in your `MODULE.bazel`:
+List your packages in a `paket.dependencies` file. Then:
 
-```python
-nuget = use_extension("@rules_dx//csharp:extensions.bzl", "nuget")
-nuget.lock(
-    name = "nuget",
-    lock = "//third_party/dotnet:nuget.lock.json",
-)
-use_repo(nuget, "nuget")
-```
+1. In `MODULE.bazel`, declare the lock that step 2 writes:
 
-Depend on a package as `@nuget//<lowercase package id>`. `dx update nuget`
-moves the pins to newer versions.
+   ```starlark
+   nuget = use_extension("@rules_dx//csharp:extensions.bzl", "nuget")
+   nuget.lock(
+       name = "nuget",
+       lock = "//:nuget.lock.json",
+   )
+   use_repo(nuget, "nuget")
+   ```
+
+   `@nuget` is a hub: one Bazel repository that holds a target for every
+   locked package.
+2. Run `dx generate --apply`. It writes `nuget.lock.json` and `paket.lock`
+   beside `paket.dependencies`.
+3. Depend on a package as `@nuget//<lowercase package id>`.
 
 ## Quality
 
-`fantomas` formats, `fsharplint` lints and `fsc` typechecks. dx fetches all
-three, so you install nothing:
+`fantomas` formats, `fsharplint` lints and `fsc` typechecks. None of them runs
+until you turn it on in `dx.toml`:
+
+```toml
+[families.fsharp]
+format = ["fantomas"]
+lint = ["fsharplint", "typos"]
+typecheck = ["fsc"]
+```
+
+dx fetches all three, so you install nothing:
 
 ```sh
 bazel run @rules_dx//dx/launch:dx -- format //app/...
@@ -86,5 +101,20 @@ The test assembly counts only with `--instrument_test_targets`. Tag a test
 `no-coverage` to skip it under coverage.
 
 ## Platforms
+
+Set [`platforms`](../platforms/README.md) on a binary or test to build it for another platform:
+
+```starlark
+load("@rules_dx//fsharp:defs.bzl", "fsharp_binary")
+
+fsharp_binary(
+    name = "server",
+    srcs = ["Program.fs"],
+    deps = ["@nuget//fsharp.core"],
+    platforms = ["linux_arm64"],
+)
+```
+
+The runtime and the native libraries of your NuGet packages are then the `linux-arm64` ones.
 
 See the [support matrix](https://devhusdk.github.io/rules_dx/docs/support-matrix.html).

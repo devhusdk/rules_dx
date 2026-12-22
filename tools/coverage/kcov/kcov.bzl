@@ -1,9 +1,21 @@
 """Runs a native test under kcov and writes its LCOV report for Bazel coverage."""
 
-load("//core:no_coverage.bzl", "no_coverage_transition")
+load("//core:no_coverage.bzl", "COVERAGE_SETTINGS", "coverage_settings", "no_coverage_transition")
 load("//core:platform_key.bzl", "target_is_os")
 load("//core:rlocation.bzl", "rlocation_path")
 load("//core:wrapper.bzl", "dx_forwarded_run_environment")
+
+_STRIP = "//command_line_option:strip"
+
+KCOV_UPSTREAM_SETTINGS = [_STRIP] + COVERAGE_SETTINGS
+
+def kcov_upstream_settings(settings, kcov_flag):
+    """Returns the values that build a test upstream uninstrumented, and under coverage unstripped with kcov_flag on."""
+    coverage = settings["//command_line_option:collect_code_coverage"]
+    return coverage_settings(settings) | {
+        _STRIP: "never" if coverage else settings[_STRIP],
+        kcov_flag: coverage,
+    }
 
 def dx_kcov_attrs():
     """Returns the attributes kcov coverage needs."""

@@ -3,8 +3,8 @@ use super::update_version_add;
 use dx_error::{DxError, ErrorKind};
 use dx_exec_core::common::{
     CODE_OFFLINE_REQUIRED, CODE_UPDATE_NO_CHANGE, CODE_UPDATE_WIDEN_FAILED, CODE_UPDATE_WIDENED,
-    Env, check_stdout_write, emit_built, emit_event, frozen_summary, offline_summary, operational,
-    pre_exec, report_dx_error,
+    Env, Failure, check_stdout_write, emit_built, emit_event, frozen_summary, offline_summary,
+    pre_exec, report_dx_error, report_failure,
 };
 use dx_output::{
     FinishedCounts, NoticeEvent, OutputMode, command_finished, command_started, notice_event,
@@ -412,15 +412,34 @@ fn check_edit(
         }
         return 0;
     }
+    let version = request.version().display();
     let message = format!(
-        "update drift: {} needs widening to {} in {} (run `dx update {} {} --apply`)",
+        "update drift: {} needs widening to {version} in {}",
         request.selector(),
-        request.version().display(),
-        drifted.join(", "),
-        request.selector(),
-        request.version().display()
+        drifted.join(", ")
     );
-    operational(invocation, out, err, CODE_UPDATE_WIDEN_FAILED, &message)
+    report_pending(invocation, out, err, &message, request.selector(), &version)
+}
+
+pub(super) fn report_pending(
+    invocation: &Invocation,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+    message: &str,
+    selector: &str,
+    version: &str,
+) -> i32 {
+    report_failure(
+        invocation.output,
+        out,
+        err,
+        &Failure::new(
+            CODE_UPDATE_WIDEN_FAILED,
+            message,
+            dx_process::operational_code(),
+        )
+        .with_next(format!("run `dx update {selector} {version} --apply`.")),
+    )
 }
 
 fn drifted_manifests(planned: &[(String, String, bool)], workspace: &Path) -> Vec<String> {
@@ -579,7 +598,7 @@ fn resolve_pins_request(
         .map_err(|error| failed(ErrorKind::Failure, format!("cannot read {path}: {error}")))?;
     let fetch = super::update_outdated::registry_fetch(workspace, head);
     let archive = pins::split(request.package()).1;
-    let rewritten = pins::rewrite(&text, archive, version, &|url| fetch.download_sha256(url))
+    let rewritten = pins::rewrite(&text, archive, version, &fetch)
         .map_err(|error| failed(error.kind(), format!("{error} (nothing widened)")))?;
     Ok(request.with_resolved_pins(rewritten.unwrap_or(text)))
 }

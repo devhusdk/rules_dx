@@ -373,7 +373,7 @@ mod tests {
     }
 
     fn wait_for(path: &Path, what: &str) {
-        dx_test_wait::path_appears(path, Duration::from_secs(30))
+        dx_test_wait::path_appears(path, dx_test_wait::time_left())
             .unwrap_or_else(|error| panic!("{what}: {error}"));
     }
 
@@ -414,14 +414,16 @@ mod tests {
             stale_dir.is_dir(),
             "the stale generation exists before pruning"
         );
-        let mut child = Command::new(env::current_exe().expect("test binary"))
-            .arg("prune::apply::tests::prune_cannot_remove_a_generation_leased_by_another_process")
-            .arg("--exact")
-            .env("DX_PRUNE_LEASE_CHILD", "1")
-            .env("DX_PRUNE_LEASE_ROOT", &workspace)
-            .env("DX_PRUNE_LEASE_HEX", &stale_gen)
-            .spawn()
-            .expect("spawn the leasing reader");
+        let mut child = dx_test_scratch::KillOnDrop::new(
+            Command::new(env::current_exe().expect("test binary"))
+                .arg("prune::apply::tests::prune_cannot_remove_a_generation_leased_by_another_process")
+                .arg("--exact")
+                .env("DX_PRUNE_LEASE_CHILD", "1")
+                .env("DX_PRUNE_LEASE_ROOT", &workspace)
+                .env("DX_PRUNE_LEASE_HEX", &stale_gen)
+                .spawn()
+                .expect("spawn the leasing reader"),
+        );
         wait_for(&workspace.join("child-ready"), "child ready");
         let inventory = collect_inventory(&workspace, &[], &[]).expect("collect");
         let plan = inventory.plan();

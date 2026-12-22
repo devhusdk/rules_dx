@@ -59,6 +59,17 @@ impl Planner<'_> {
                     eco.ecosystem.clone()
                 }
             };
+        let imported = file.use_repos(&binding);
+        if let Some(hub) = hubs.iter().find(|hub| {
+            !imported.iter().any(|entry| entry.0 == **hub)
+                && self.files.iter().any(|module| module.defines_repo(hub))
+        }) {
+            self.notes.push(format!(
+                "{MODULE_FILE} already has another repository named {hub}; {} not wired. Remove or rename that repository, then run `dx generate --apply`",
+                eco.lock.as_deref().unwrap_or(&eco.manifest)
+            ));
+            return Ok(());
+        }
         self.text = file
             .insert_extension_block(&binding, &extension, &eco.ecosystem, tags, hubs)
             .map_err(refuse)?;

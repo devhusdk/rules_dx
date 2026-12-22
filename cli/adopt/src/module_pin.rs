@@ -67,13 +67,6 @@ pub(crate) fn read_build_file(
     Ok(None)
 }
 
-fn is_one_line_dep(line: &str) -> bool {
-    line.trim_end()
-        .strip_prefix("bazel_dep(name = \"rules_dx\", version = \"")
-        .and_then(|rest| rest.strip_suffix("\")"))
-        .is_some_and(|version| !version.contains('"'))
-}
-
 #[inline]
 pub fn plan_rules_dx_version(root: &Path, version: &str) -> Result<ModuleEdit, AdoptError> {
     if version.is_empty() {
@@ -118,22 +111,15 @@ pub fn plan_rules_dx_version(root: &Path, version: &str) -> Result<ModuleEdit, A
             if path != MODULE_FILE {
                 return Err(refuse(
                     path,
-                    "the rules_dx bazel_dep must be in MODULE.bazel itself, not an included file; move it to one line in the root MODULE.bazel",
+                    "the rules_dx bazel_dep must be in MODULE.bazel itself, not an included file; move it there",
                 ));
             }
             let new = file
                 .set_bazel_dep_version("rules_dx", version)
                 .map_err(|error| refuse(path, error))?;
-            let old = read(path).map_err(|detail| refuse(path, detail))?;
-            if !old.lines().any(is_one_line_dep) {
-                return Err(refuse(
-                    path,
-                    "the rules_dx bazel_dep must be one line in the root MODULE.bazel: bazel_dep(name = \"rules_dx\", version = \"...\")",
-                ));
-            }
             Ok(ModuleEdit {
                 new,
-                old,
+                old: root_text,
                 path: path.clone(),
             })
         }
@@ -315,11 +301,19 @@ mod tests {
     }
 
     #[test]
-    fn edits_the_dep_in_module_bazel() {
-        let edit = plan(&[("MODULE.bazel", DEP)]).expect("plan");
-        assert_eq!(edit.path, "MODULE.bazel");
-        assert_eq!(edit.old, DEP);
-        assert_eq!(edit.new, DEP.replace("1.0.0", "2.0.0"));
+    fn edits_only_the_version_in_every_layout() {
+        for text in [
+            DEP,
+            "bazel_dep(\n    name = \"rules_dx\",\n    version = \"1.0.0\",\n)\n",
+            "bazel_dep(\r\n\tversion = \"1.0.0\",  # the pin\r\n\tname = \"rules_dx\",\r\n)\r\n",
+            "bazel_dep(name = 'rules_dx', version = '1.0.0', repo_name = 'dx')\n",
+            "# bazel_dep(name = \"rules_dx\", version = \"0.9.0\")\nmodule(name = \"app\")   # trailing\n\nbazel_dep(\n    name = \"rules_dx\",\n    # keep\n    version = \"1.0.0\",\n    dev_dependency = True,\n)\nbazel_dep(name = \"other\", version = \"3.0.0\")\n",
+        ] {
+            let edit = plan(&[("MODULE.bazel", text)]).expect(text);
+            assert_eq!(edit.path, "MODULE.bazel");
+            assert_eq!(edit.old, text);
+            assert_eq!(edit.new, text.replace("1.0.0", "2.0.0"));
+        }
     }
 
     #[test]
@@ -328,7 +322,6 @@ mod tests {
         let err =
             plan(&[("MODULE.bazel", root), ("tools/dx.MODULE.bazel", DEP)]).expect_err("refused");
         assert!(err.to_string().contains("MODULE.bazel itself"), "{err}");
-        assert!(err.to_string().contains("one line"), "{err}");
     }
 
     #[test]
@@ -372,20 +365,6 @@ mod tests {
             plan_rules_dx_version(dir.path(), ""),
             Err(AdoptError::EmptyVersion)
         );
-    }
-
-    #[test]
-    fn refuses_a_multi_line_dep() {
-        let text = "bazel_dep(\n    name = \"rules_dx\",\n    version = \"1.0.0\",\n)\n";
-        let err = plan(&[("MODULE.bazel", text)]).expect_err("refused");
-        assert!(err.to_string().contains("one line"), "{err}");
-    }
-
-    #[test]
-    fn keeps_comments_and_formatting() {
-        let text = "# top\nmodule(name = \"app\")   # trailing\n\n# pin\nbazel_dep(name = \"rules_dx\", version = \"1.0.0\")\n\nbazel_dep(name = \"other\", version = \"1.0.0\")\n";
-        let edit = plan(&[("MODULE.bazel", text)]).expect("plan");
-        assert_eq!(edit.new, text.replacen("\"1.0.0\"", "\"2.0.0\"", 1));
     }
 
     #[test]

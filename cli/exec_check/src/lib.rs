@@ -15,7 +15,7 @@ use dx_error::code::ErrorCode;
 use dx_error::notice::NoticeCode;
 use dx_exec_core::common::{
     ActionTally, BAZEL_TESTS_FAILED, Env, LatchedOut, PhaseEffects, PhaseKind, PhaseRun,
-    check_stdout_write, emit_built, emit_event, kept_child, pre_exec, print_phase,
+    check_stdout_write, emit_built, emit_event, kept_child, pre_exec, print_phase, remove_scratch,
     report_write_failed, write_report_file,
 };
 use dx_exec_core::failure::report_problems;

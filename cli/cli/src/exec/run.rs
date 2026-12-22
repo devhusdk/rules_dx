@@ -872,7 +872,6 @@ mod tests {
     }
 }
 
-use super::lock_tools::{incompatible_keys, label_key};
 use dx_error::code::ErrorCode;
 use dx_exec_core::common::{
     AppExit, CODE_APPLICATION_FAILED, CODE_TARGETS_SKIPPED, Env, Failure, app_exited_line,
@@ -880,6 +879,7 @@ use dx_exec_core::common::{
     pre_exec, report_failure, resolve_failed, run_bazel, run_bazel_app, run_bazel_app_withdrawable,
     run_bazel_withdrawable,
 };
+use dx_exec_reports::lock_tools::{incompatible_keys, label_key};
 use dx_output::validation;
 use dx_output::{
     FinishedCounts, NoticeEvent, OutputMode, command_finished, command_started, notice_event,

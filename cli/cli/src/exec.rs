@@ -5,7 +5,6 @@ mod changed_coverage_tests;
 pub mod first_run;
 mod generate;
 pub(crate) mod ide_refresh;
-mod lock_tools;
 mod managed;
 mod managed_codegen;
 mod managed_env;

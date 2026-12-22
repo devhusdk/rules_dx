@@ -2049,6 +2049,7 @@ module_srcs(
 
 write_source_files(
     name = "update_all_languages",
+    testonly = True,
     files = {"all_languages.bzl": "//core/modules:generated/all_languages.bzl"},
     visibility = ["//core/modules:__pkg__"],
 )

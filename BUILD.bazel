@@ -474,6 +474,7 @@ module_srcs(
 
 filegroup(
     name = "packaging_root_data",
+    testonly = True,
     srcs = [
         "README.md",
         "//docs:github-ci.md",

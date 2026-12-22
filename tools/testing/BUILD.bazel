@@ -280,6 +280,7 @@ testing_rust_test(
 
 genquery(
     name = "dx_source_closure",
+    testonly = True,
     expression = "filter('^//', deps(//cli/cli:dx + //cli/runtime:dx_runtime + //core/quality/tests:fixture_generated_policy))",
     opts = ["--output=label_kind"],
     scope = [

@@ -65,25 +65,27 @@ fn is_test_dir(name: &str) -> bool {
             .any(|suffix| name.ends_with(suffix))
 }
 
-fn in_test_package(file: &Path, packages: &BTreeSet<&Path>) -> bool {
-    file.ancestors()
-        .skip(1)
-        .find(|dir| packages.contains(dir))
-        .is_some_and(|package| {
-            package
-                .iter()
-                .any(|part| part.to_str().is_some_and(is_test_dir))
-        })
-}
-
 #[must_use]
-fn is_shipped(path: &str, packages: &BTreeSet<&Path>) -> bool {
-    let file = Path::new(path);
+#[inline]
+pub fn ships(package: &Path, path: &str) -> bool {
     path != "MODULE.bazel.lock"
         && !NOT_SHIPPED_DIRS
             .iter()
             .any(|prefix| path.starts_with(prefix))
-        && (file.ends_with(WORKSPACE_MANIFEST) || !in_test_package(file, packages))
+        && (Path::new(path).ends_with(WORKSPACE_MANIFEST)
+            || !package
+                .iter()
+                .any(|part| part.to_str().is_some_and(is_test_dir)))
+}
+
+#[must_use]
+fn is_shipped(path: &str, packages: &BTreeSet<&Path>) -> bool {
+    let package = Path::new(path)
+        .ancestors()
+        .skip(1)
+        .find(|dir| packages.contains(dir))
+        .unwrap_or_else(|| Path::new(""));
+    ships(package, path)
 }
 
 pub(super) fn commit_tree(

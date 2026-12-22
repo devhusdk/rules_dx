@@ -1,18 +1,10 @@
 use dx_bep::{EventGap, EventLedger, for_each_event};
 use dx_exec_core::common::{CODE_TARGETS_SKIPPED, emit_built};
 use dx_output::{NoticeEvent, OutputMode, notice_event};
-use serde_json::Value;
+use dx_unsupported::LANGUAGES;
 use std::fs::File;
 use std::io::{BufReader, Write};
 use std::path::Path;
-
-const UNSUPPORTED_JSON: &str = include_str!(env!("DX_UNSUPPORTED_JSON"));
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct SkipLanguage {
-    pub reason: String,
-    pub title: String,
-}
 
 #[must_use]
 #[inline]
@@ -29,53 +21,29 @@ pub fn read_skipped(bep: &Path) -> Vec<EventGap> {
         .collect()
 }
 
-fn known_languages(json: &str) -> Vec<(String, String, String)> {
-    let Ok(Value::Object(map)) = serde_json::from_str(json) else {
-        return Vec::new();
-    };
-    map.into_iter()
-        .map(|(constraint, entry)| {
-            let title = entry
-                .get("title")
-                .and_then(Value::as_str)
-                .unwrap_or_default()
-                .to_owned();
-            let reasons: Vec<(&String, &str)> = entry
-                .get("platforms")
-                .and_then(Value::as_object)
-                .map(|platforms| {
-                    platforms
-                        .iter()
-                        .filter_map(|(platform, reason)| Some((platform, reason.as_str()?)))
-                        .collect()
-                })
-                .unwrap_or_default();
-            let reason = match reasons.as_slice() {
-                [(_, reason)] => (*reason).to_owned(),
-                many => many
-                    .iter()
-                    .map(|pair| format!("{}: {}", pair.0, pair.1))
-                    .collect::<Vec<_>>()
-                    .join("; "),
-            };
-            (constraint, title, reason)
-        })
-        .collect()
-}
-
 #[inline]
 #[must_use]
-pub fn language_in_message(message: &str) -> Option<SkipLanguage> {
+pub fn unsupported_reason(message: &str, host: &str) -> Option<String> {
     if !message.contains("explicitly requested") {
         return None;
     }
-    known_languages(UNSUPPORTED_JSON)
-        .into_iter()
-        .find(|entry| {
-            let constraint = &entry.0;
-            message.contains(constraint.as_str())
-        })
-        .map(|(_, title, reason)| SkipLanguage { reason, title })
+    let language = LANGUAGES.iter().find(|language| {
+        message.contains(&format!("//core/platforms:{}_unsupported", language.name))
+    })?;
+    let title = language.title;
+    let reason = language
+        .reasons
+        .iter()
+        .find_map(|&(platform, reason)| (platform == host).then_some(reason));
+    Some(reason.map_or_else(
+        || {
+            format!(
+                "{title} is not supported on this platform; it runs on {}",
+                language.platforms.join(", ")
+            )
+        },
+        |reason| format!("{title} is not supported on {host}. Reason: {reason}"),
+    ))
 }
 
 #[inline]
@@ -117,6 +85,7 @@ pub fn skipped_notice(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use serde_json::Value;
     use std::fs;
 
     fn skipped_line(label: &str) -> String {
@@ -160,14 +129,30 @@ mod tests {
     }
 
     #[test]
-    fn explicit_request_errors_name_the_language() {
-        let (constraint, title, _) = known_languages(UNSUPPORTED_JSON).remove(0);
-        let message = format!(
-            "Target //a:x is incompatible and cannot be built, but was explicitly requested.\nDependency chain:\n    //a:x\n    @@rules_dx+{constraint}"
+    fn an_explicit_request_says_why_the_language_is_unsupported() {
+        for language in LANGUAGES {
+            let constraint = format!("//core/platforms:{}_unsupported", language.name);
+            let message = format!(
+                "Target //a:x is incompatible and cannot be built, but was explicitly requested.\nDependency chain:\n    //a:x\n    @@rules_dx+{constraint}"
+            );
+            for &(platform, reason) in language.reasons {
+                let shown = unsupported_reason(&message, platform).unwrap();
+                assert!(shown.starts_with(language.title), "{shown}");
+                assert!(shown.contains(platform), "{shown}");
+                assert!(shown.ends_with(reason), "{shown}");
+            }
+            for &platform in language.platforms {
+                let shown = unsupported_reason(&message, platform).unwrap();
+                assert!(shown.starts_with(language.title), "{shown}");
+                assert!(shown.contains(&language.platforms.join(", ")), "{shown}");
+            }
+            let other = format!("other {constraint}");
+            assert_eq!(unsupported_reason(&other, "linux_x86_64"), None);
+        }
+        assert_eq!(
+            unsupported_reason("explicitly requested, no constraint", "linux_x86_64"),
+            None
         );
-        assert_eq!(language_in_message(&message).unwrap().title, title);
-        assert!(language_in_message(&format!("other {constraint}")).is_none());
-        assert!(language_in_message("explicitly requested, no constraint").is_none());
     }
 
     fn render(output: OutputMode, skipped: &[EventGap]) -> (String, String) {

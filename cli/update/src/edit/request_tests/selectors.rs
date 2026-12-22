@@ -138,7 +138,7 @@ fn summary_names_selector_version_and_next_step() {
     let summary = update.summary().expect("summary");
     assert!(summary.contains("cargo:anyhow"), "{summary}");
     assert!(summary.contains("1.2.3"), "{summary}");
-    assert!(summary.contains("dx update cargo"), "{summary}");
+    assert!(summary.contains("dx update --apply cargo"), "{summary}");
     assert!(summary.contains("automatically"), "{summary}");
     let update_2 = UpdateRequest::parse("bazel:rules_rust", "0.74.0").expect("bazel");
     assert!(
@@ -150,7 +150,7 @@ fn summary_names_selector_version_and_next_step() {
         update_3
             .summary()
             .expect("summary")
-            .contains("dx update maven"),
+            .contains("dx update --apply maven"),
         "{summary}"
     );
     assert!(
@@ -165,7 +165,7 @@ fn summary_names_selector_version_and_next_step() {
         update_4
             .summary()
             .expect("summary")
-            .contains("dx update nuget"),
+            .contains("dx update --apply nuget"),
         "{summary}"
     );
 }

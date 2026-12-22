@@ -18,6 +18,7 @@ _BUILD_BAZEL = '''genrule(
     ],
     cmd = """
 set -eu
+export BAZEL_SH=bash
 public="$(execpath @rules_dx//dx/launch:dx)"
 crate="$(execpath @rules_dx//cli/cli:dx)"
 "$$public" --help > "$(execpath public_help.txt)"
@@ -50,6 +51,7 @@ genrule(
     ],
     cmd = """
 set -eu
+export BAZEL_SH=bash
 public="$(execpath @rules_dx//dx/launch:dx)"
 out="$$(dirname "$(execpath status_healthy.txt)")"
 root="$$(mktemp -d)"

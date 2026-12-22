@@ -940,7 +940,7 @@ fn go_whole_graph() -> Result<&'static str, BackendError> {
         return Ok(text);
     }
     let text = format!(
-        "go sums cover the whole module graph; edit the require in {} and run `dx update <set>`",
+        "go sums cover the whole module graph; edit the require in {} and run `dx update --apply <set>`",
         lock_hubs::manifest_of("go")?
     );
     Ok(TEXT.get_or_init(|| text))

@@ -39,12 +39,11 @@ None. A scope is a usage error.
 | `toolchain` | Rust and `rules_rs` versions of a rules_rs `toolchains.toolchain` tag in `MODULE.bazel`. `ok` with `not applicable` when there is none. `warn` when the version is missing, unparsed, overridden or different from the tested versions. |
 | `toolchain.<lang>` | One record per language found in `MODULE.bazel`, for `python`, `go`, `node`, `jdk`, `dotnet` and `swift`, with the version from its extension tag (`python.toolchain`, `go_sdk.download`, `node.toolchain`, `dotnet.toolchain`, `swift.toolchain`). `warn` with `unknown` when no literal version is declared, as for `jdk`. |
 | `bazel` | `.bazelversion` and `bazel` or `bazelisk` on `PATH`. |
-| `module` | `rules_dx` version in `MODULE.bazel` (or an `include()`d file) against the `dx` version. A `single_version_override` version wins over `bazel_dep`. |
+| `module` | `rules_dx` version in `MODULE.bazel` (or an `include()`d file) against the `dx` version. A `single_version_override` version wins over `bazel_dep`. `error` when it is missing or another version: run `dx init` or `dx upgrade`. `warn` when another override sets it. |
 | `init_plan` | Read-only `dx init` plan. `warn` names hard conflicts. |
 | `host` | Host is linux_x86_64, linux_arm64, macos_arm64, windows_x86_64 or windows_arm64. |
 | `exec_tools` | `warn` when `--host_compilation_mode=fastbuild` is not set for `build` or `dx_build_dev`. |
 | `tools` | Tools selected by `dx sync`. `warn` when none; `error` when a link or `values.json` is missing or corrupt. |
-| `pin` | The `rules_dx` version in `MODULE.bazel` against the `dx` version. `warn` when missing, empty or another version: run `dx upgrade` or `dx init --apply`. |
 | `shim` | `warn` when `DX_SHIM` is unset: dx ran directly, not through the [global shim](README.md#global-shim). |
 | `init` | Files `dx init` writes that are missing or out of date. |
 | `ide` | After `.dx/local/ide/state.json` exists: `ok`, or `error` with the failing plug-ins. Fix with `dx sync`. |

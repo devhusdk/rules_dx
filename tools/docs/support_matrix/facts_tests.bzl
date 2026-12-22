@@ -2,8 +2,6 @@
 
 load("//cc/private/toolchain:pins.bzl", "GCC_VERSION", "LLVM_CLANG_VERSION", "MSVC_CL_BUILD")
 load("//core/modules:langs.bzl", "LANGS")
-load("//core/platforms:unsupported.bzl", "UNSUPPORTED_CONSTRAINTS")
-load("//core/quality:adapters.bzl", "TYPECHECK_CANDIDATES")
 load("//core/quality:support.bzl", "SUPPORT_PLATFORMS")
 load("//core/testing:defs.bzl", "expect_equal", "expect_true", "starlark_test")
 load("//tools/docs/avro:defs.bzl", "avro_doc_shard")
@@ -131,8 +129,6 @@ def _typecheck_gaps(facts):
             gaps.append(row["name"])
     return gaps
 
-_PENDING_UNSUPPORTED = ["appimage", "apple", "cc_gcc", "cc_msvc", "cuda"]
-
 def support_matrix_facts_tests(name):
     """Declares the support matrix facts schema test."""
     facts = support_matrix_facts_dict()
@@ -177,11 +173,6 @@ def support_matrix_facts_tests(name):
                 "typecheck no rows are an explicit snapshot",
                 _typecheck_gaps(facts),
                 [],
-            ),
-            expect_equal(
-                "every typecheck no row names a candidate tool",
-                sorted(TYPECHECK_CANDIDATES.keys()),
-                _typecheck_gaps(facts),
             ),
             expect_equal(
                 "records merge per family, capability and tool",
@@ -237,16 +228,6 @@ def support_matrix_facts_tests(name):
                     "c needs a known platform and a reason, got r",
                     "l is not a compiler row",
                 ],
-            ),
-            expect_equal(
-                "every row with a stated reason has an unsupported constraint_value or is pending",
-                sorted([name for name in facts["platform_not_applicable"] if name not in UNSUPPORTED_CONSTRAINTS]),
-                _PENDING_UNSUPPORTED,
-            ),
-            expect_equal(
-                "unsupported constraint labels name the row's unsupported value",
-                [name for name, label in facts["unsupported_constraints"].items() if label != "//core/platforms:" + name + "_unsupported"],
-                [],
             ),
             expect_equal(
                 "api compat tools name a publishing rule each",

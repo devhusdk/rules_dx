@@ -204,7 +204,10 @@ fn configured_cargo_maven_and_nuget_parse_their_own_grammar() {
     let follow_up = nuget.target().follow_up().expect("follow_up");
     let follow_up_2 = follow_up.expect("nuget names a follow-up");
     assert!(follow_up_2.contains("paket update"), "{follow_up_2}");
-    assert!(follow_up_2.contains("dx update set"), "{follow_up_2}");
+    assert!(
+        follow_up_2.contains("dx update --apply set"),
+        "{follow_up_2}"
+    );
     assert!(
         nuget.summary().expect("summary").contains("paket update"),
         "{}",

@@ -87,6 +87,7 @@ With `--output json`:
 
 - `command_started` has `mode` `check`, or `default` with `--apply`.
 - One `change` per file has `path`, `kind` (`create` or `modify`), `edit_count`, and `effect` (`proposed`, `applied` or `refused`). A refused change has a `reason`.
+- Each ignored import emits an `info` notice `ignored_import` with `path`, `language` and `import`.
 - A Bazel failure emits `bazel_failed`.
 - A language extension failure emits one `generation_failed` error per entry, with `language`. An unresolved or ambiguous import also has `kind` (`unresolved_import` or `ambiguous_import`), `import`, and `fix` with the `BUILD` `file` and the `directive` to add. `message` holds the same text.
 - `command_finished` has `results_complete`, `exit_code` and `changes` counts.
@@ -153,7 +154,7 @@ dx owns `third_party/rules_dx/` and deletes any other file in it. To keep a modu
 Every dx command except `init`, `status` and `upgrade` first brings `.dx` in step with `dx.toml`. It writes:
 
 - `.dx/BUILD.bazel` with the workspace policy.
-- The tool bases under `.dx/config/`.
+- The tool bases under `.dx/local/config/`.
 - The `.dx/bazelrc` preset.
 - The marked exports block in the root `BUILD.bazel`, when root tool configs exist.
 
@@ -236,4 +237,4 @@ Gazelle sets these attributes only when the rule lacks them. Set one yourself to
 - JavaScript and TypeScript: `*.test.*`, `*.spec.*`, and `*_test.*` sources become `js_test` or `typescript_test`. `.d.ts` files are never tests.
 - Scala: sources ending in `Test`, `Spec`, or `Suite` become `scala_test`.
 - Python, JavaScript, and TypeScript: an entry file such as `main.py` or `main.js` gets a binary named `<target>_bin` that depends on `:<target>`. Generate edits or removes only binaries with that shape. A handwritten binary that already runs the entry file stops generate from adding `<target>_bin`.
-- `android_rust_apk` with a custom `manifest`: dx checks the manifest `package` and `minSdkVersion` against the rule. A mismatch exits `1`.
+- `android_apk` with a custom `manifest`: dx checks the manifest `package` and `minSdkVersion` against the rule. A mismatch exits `1`.

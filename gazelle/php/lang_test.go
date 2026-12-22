@@ -24,6 +24,7 @@ func TestGenerateLibraryAndTests(t *testing.T) {
 		"pkg/demo/Demo.php":                 "<?php\nnamespace Demo;\nclass Demo extends Sub\\Thing {}\n",
 		"pkg/demo/src/Sub/Thing.php":        "<?php\nnamespace Demo\\Sub;\nuse Vendor\\Lib;\nclass Thing extends \\Exception {}\n",
 		"pkg/demo/tests/SubThingTest.php":   "<?php\nuse PHPUnit\\Framework\\TestCase;\nuse Demo\\Sub\\Thing;\nclass SubThingTest extends TestCase {}\n",
+		"pkg/demo/src/Sub/BUILD/notes.txt":  "",
 		"pkg/demo/src/Nested/BUILD.bazel":   "",
 		"pkg/demo/src/Nested/Own.php":       "<?php\nclass Own {}\n",
 		"pkg/demo/bin/run.php":              "<?php\nnew Demo\\Demo();\n",
@@ -197,13 +198,7 @@ func resolveImports(t *testing.T, names []string) (*phpLang, *rule.Rule) {
 	t.Helper()
 	lang := NewLanguage().(*phpLang)
 	lang.Before(context.Background())
-	cfg := config.New()
-	resolver := &resolve.Configurer{}
-	resolver.RegisterFlags(nil, "update", cfg)
-	if err := resolver.CheckFlags(nil, cfg); err != nil {
-		t.Fatal(err)
-	}
-	resolver.Configure(cfg, "app", &rule.File{})
+	cfg := fixture.ResolverConfig(t, nil)
 	index := resolve.NewRuleIndex(func(*rule.Rule, string) resolve.Resolver { return nil })
 	r := rule.NewRule(LibraryKind, "app")
 	lang.Resolve(cfg, index, nil, r, common.WrapImportSet(names), label.New("", "app", "app"))

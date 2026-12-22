@@ -11,7 +11,7 @@ dx_wrapper_contract_tests(
     }},
     wrappers = {
         "library": "//astro/tests/conformance:conformance",
-        "test": "//astro/tests/conformance:wrapper_test",
+        "test": "//astro/tests/conformance:pass_subject_test",
     },
 )
 

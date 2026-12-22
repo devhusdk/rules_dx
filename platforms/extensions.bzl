@@ -1,4 +1,4 @@
-"""The dx_platforms module extension, which families use to register their platform names."""
+"""The dx_platforms module extension."""
 
 load("//platforms/private:extension.bzl", _dx_platforms = "dx_platforms")
 

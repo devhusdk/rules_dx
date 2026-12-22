@@ -30,7 +30,6 @@ kt_javac_options(
 
 exports_files([
     "defs.bzl",
-    "kwargs.bzl",
     "toolchains.BUILD.bazel",
 ])
 

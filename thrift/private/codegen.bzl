@@ -17,12 +17,12 @@ _CC_RUNTIME = Label("@dx_thrift//:cpp_runtime")
 
 _JAVA_RUNTIME = Label("@dx_thrift//:java_runtime")
 
-def _run_thrift(ctx, schemas, generator, staged, out_dir, output, mnemonic, progress_message):
+def _run_thrift(ctx, schemas, generator, path, staged, out_dir, output, mnemonic):
     args = ctx.actions.args()
     args.add("--gen", generator)
     args.add_all(schemas.stage_roots, before_each = "-I")
     args.add("-out", out_dir)
-    args.add_all(staged)
+    args.add(staged)
     ctx.actions.run(
         executable = ctx.executable._thrift,
         toolchain = None,
@@ -30,14 +30,20 @@ def _run_thrift(ctx, schemas, generator, staged, out_dir, output, mnemonic, prog
         outputs = [output],
         arguments = [args],
         mnemonic = mnemonic,
-        progress_message = progress_message,
+        progress_message = "thrift --gen " + generator + " " + path,
     )
 
+def _generate_trees(ctx, schemas, generator, subdir, mnemonic):
+    trees = []
+    for src, staged in zip(schemas.direct_srcs, schemas.direct_staged):
+        tree = ctx.actions.declare_directory(subdir + "/" + src.short_path)
+        _run_thrift(ctx, schemas, generator, src.short_path, staged, tree.path, tree, mnemonic)
+        trees.append(tree)
+    return trees
+
 def _generate_cc(ctx, target, schemas):
-    pkg = target.label.package
-    tree = ctx.actions.declare_directory("_thrift_cc/" + (pkg + "/" if pkg else "") + target.label.name)
-    _run_thrift(ctx, schemas, "cpp:no_skeleton", schemas.direct_staged, tree.path, tree, "ThriftCpp", "thrift --gen cpp " + str(target.label))
-    return struct(srcs = [tree], hdrs = [tree], includes = [tree.path], quote_includes = [])
+    trees = _generate_trees(ctx, schemas, "cpp:no_skeleton", target.label.name + "_thrift_cc", "ThriftCpp")
+    return struct(srcs = trees, hdrs = trees, includes = [tree.path for tree in trees], quote_includes = [])
 
 _cc_aspect = schema_cc_aspect(
     info = ThriftInfo,
@@ -55,10 +61,8 @@ thrift_cc_library = schema_cc_library(
     doc = "C++ code and runtime for thrift_library schemas. Each library is generated and compiled once, by its own aspect.",
 )
 
-def _generate_java(ctx, target, schemas, path):
-    tree = ctx.actions.declare_directory(path)
-    _run_thrift(ctx, schemas, "java:generated_annotations=suppress", schemas.direct_staged, tree.path, tree, "ThriftJava", "thrift --gen java " + str(target.label))
-    return [tree]
+def _generate_java(ctx, _target, schemas, path):
+    return _generate_trees(ctx, schemas, "java:generated_annotations=suppress", path, "ThriftJava")
 
 _java_aspect = schema_java_aspect(
     info = ThriftInfo,
@@ -106,7 +110,7 @@ def _rust_srcs_impl(ctx):
     for module, schema in modules.items():
         out = ctx.actions.declare_file(out_subdir + "/" + module + ".rs")
         generated.append(out)
-        _run_thrift(ctx, schemas, "rs", [schema.staged], out.dirname, out, "ThriftRust", "thrift --gen rs " + schema.path)
+        _run_thrift(ctx, schemas, "rs", schema.path, schema.staged, out.dirname, out, "ThriftRust")
     return [
         DefaultInfo(files = depset(generated)),
         dx_quality_sources([], [], str(ctx.label)),

@@ -12,10 +12,8 @@ package(default_visibility = [
 
 exports_files([
     "dotnet.bzl",
-    "dotnet_tools.bzl",
     "fsc.bzl",
     "roslyn.bzl",
-    "tfm.bzl",
 ])
 
 real_source_target(

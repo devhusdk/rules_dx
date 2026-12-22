@@ -29,20 +29,13 @@ end
 
 function report_line(report)
     kind = replace(String(nameof(typeof(report))), r"Report$" => "")
-    frames = Tuple{String,Int}[]
-    if hasproperty(report, :vst)
-        for frame in report.vst
-            push!(frames, (String(frame.file), Int(frame.line)))
-        end
-    elseif hasproperty(report, :file) && hasproperty(report, :line)
-        push!(frames, (String(report.file), Int(report.line)))
-    end
-    message = if hasproperty(report, :vst)
-        sprint(JET.print_report_message, report)
-    elseif hasproperty(report, :msg)
-        String(report.msg)
+    if report isa JET.InferenceErrorReport
+        frames = [(String(frame.file), Int(frame.line)) for frame in report.vst]
+        message = sprint(JET.print_report_message, report)
     else
-        sprint(show, report)
+        frames = [(report.file, report.line)]
+        text = sprint(JET.print_report, report; context = :summary_line => true)
+        message = first(eachsplit(text, '\n'))
     end
     message = replace(message, r"Main\.var\"##JETVirtualModule#\d+\"\." => "")
     parts = String[]

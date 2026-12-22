@@ -93,20 +93,25 @@ The package is copied to `<name>_ocamlpath/<package>` in findlib layout.
 
 ## Quality
 
-The default policy selects these tools for the `ocaml` family:
+`topiary` and `typos` run by default. Turn on the others in `dx.toml`:
+
+```toml
+[families.ocaml]
+lint = ["+zanuda"]
+typecheck = ["+ocaml"]
+```
 
 | Command | Tool | Notes |
 | --- | --- | --- |
 | `dx format` | `topiary` | `.ml` and `.mli` only. A `.ocamlformat` file is ignored, and the output differs from ocamlformat. |
 | `dx lint` | `typos`, `zanuda` | zanuda runs on linux_x86_64, linux_arm64 and macos_arm64 and skips with a note elsewhere. |
-| `dx typecheck` | `ocaml` | Only when the family sets `typecheck = ["ocaml"]`. |
+| `dx typecheck` | `ocaml` | Modules that use a ppx rewriter are not checked. |
 
 - `.mll` and `.mly` files are not formatted.
 - zanuda reads the typed trees (`.cmt` and `.cmti`) of `ocaml_module` and
   `ocaml_signature`. A target compiled with `-no-bin-annot` fails the lint.
 - `dx typecheck` replays each `ocaml_module` and `ocaml_signature` compile
-  with `-stop-after typing` and writes only to a scratch directory. Modules
-  that use a ppx rewriter are not checked.
+  with `-stop-after typing` and writes only to a scratch directory.
 
 ## Quality config
 

@@ -1,6 +1,6 @@
 """Analysis-time check that Rust and its C/C++ deps agree on the MSVC CRT."""
 
-load("//core:platform.bzl", "msvc_crt_static_flag")
+load("//core:platform.bzl", "moved_platform_transition", "msvc_crt_static_flag")
 load("//core:platform_key.bzl", "target_is_windows", "windows_os_attr")
 load("//core:wrapper.bzl", "dx_upstream")
 
@@ -48,13 +48,13 @@ def msvc_crt_reset_settings(features, from_rust):
         MSVC_CRT_FROM_RUST: False,
     }
 
-def _crt_reset_impl(settings, _attr):
+def _crt_reset_impl(settings, _attr, _platforms):
     out = msvc_crt_reset_settings(settings[_FEATURES], settings[MSVC_CRT_FROM_RUST])
     out[_COPT] = [c for c in settings[_COPT] if c != MSVC_LEGACY_WIDE_STDIO]
     return out
 
-dx_msvc_crt_reset_transition = transition(
-    implementation = _crt_reset_impl,
+dx_msvc_crt_reset_transition = moved_platform_transition(
+    _crt_reset_impl,
     inputs = [_FEATURES, MSVC_CRT_FROM_RUST, _COPT],
     outputs = [_FEATURES, MSVC_CRT_FROM_RUST, _COPT],
 )

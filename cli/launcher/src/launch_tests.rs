@@ -1,5 +1,5 @@
 use crate::launch::{
-    Item, Plan, arguments, child_env, command, copy_into, descriptor_candidates, descriptor_keys,
+    Item, Plan, arguments, child_env, command, descriptor_candidates, descriptor_keys,
     descriptor_path, exec_path_copy, parse, plan, run, run_with, runfiles_env,
 };
 use dx_path_resolve::Resolver;
@@ -71,14 +71,6 @@ fn rejects_bad_descriptors() {
         "fail=a\nfail=b\n",
         "program=x\nfail=a\n",
         "fail=a\narg=b\n",
-        "fail=a\ncopy=k\tp\n",
-        "program=x\ncopy=k\tp\n",
-        "copy=k\tp\nenv=A\tv\n",
-        "copy=k\n",
-        "copy=\tp\n",
-        "copy=k\t/abs\n",
-        "copy=k\t../up\n",
-        "copy=k\ta/../../up\n",
         "program=x\nverb=\n",
         "program=x\nverb=a\tb\n",
         "program=x\ndefault_arg=-v\n",
@@ -622,39 +614,6 @@ fn a_copy_without_a_descriptor_or_runfiles_names_the_missing_runfiles() {
         .to_string();
         assert!(error.starts_with("no runfiles beside "), "{error}");
     }
-}
-
-#[test]
-fn copy_lines_write_runfiles_below_the_workspace() {
-    let scratch = dx_test_scratch::tempdir("exec_launcher_copy_");
-    let dir = scratch.path().to_path_buf();
-    let tree = dir.join("update.runfiles");
-    fs::create_dir_all(tree.join("_main/pkg")).unwrap();
-    fs::write(tree.join("_main/pkg/a_cell.json"), "{\"a\": 1}\n").unwrap();
-    fs::write(tree.join("_main/pkg/b_cell.json"), "{\"b\": 2}\n").unwrap();
-    let descriptor =
-        parse("copy=_main/pkg/a_cell.json\tpkg/data/a.json\ncopy=_main/pkg/b_cell.json\tpkg/data/b.json\n")
-            .unwrap();
-    assert_eq!(descriptor.program, "");
-    let workspace = dir.join("workspace");
-    fs::create_dir_all(workspace.join("pkg/data")).unwrap();
-    fs::write(
-        workspace.join("pkg/data/a.json"),
-        "stale and longer than the new text\n",
-    )
-    .unwrap();
-    let resolver = Resolver::for_tree(&tree).unwrap();
-    copy_into(&resolver, &descriptor.copy, &workspace).unwrap();
-    assert_eq!(
-        fs::read_to_string(workspace.join("pkg/data/a.json")).unwrap(),
-        "{\"a\": 1}\n"
-    );
-    assert_eq!(
-        fs::read_to_string(workspace.join("pkg/data/b.json")).unwrap(),
-        "{\"b\": 2}\n"
-    );
-    let missing = parse("copy=_main/pkg/none.json\tpkg/data/none.json\n").unwrap();
-    assert!(copy_into(&resolver, &missing.copy, &workspace).is_err());
 }
 
 fn os(values: &[&str]) -> Vec<OsString> {

@@ -379,7 +379,6 @@ mod tests {
     use crate::config::stdout_line;
     use crate::stage;
     use crate::test_support::*;
-    use core::iter;
     use std::env;
 
     #[test]
@@ -526,15 +525,12 @@ mod tests {
         let apidiff_checked =
             stage::resolve_runfile(&runfiles_env(&[]), &apidiff).expect("apidiff");
         let go_checked = stage::resolve_runfile(&runfiles_env(&[]), &go).expect("go");
-        let go_dir = go_checked.parent().expect("go dir").to_path_buf();
+        let go_dir = go_checked.parent().expect("go dir");
         let scratch = scratch_dir();
         let repo = git_fixture(scratch.path());
         drop(dx_testing::write_at(&repo, "lib/lib.go", "package lib\n"));
         let cache = scratch.path().join("gocache");
-        let path = env::join_paths(
-            iter::once(go_dir).chain(env::split_paths(&env::var_os("PATH").unwrap_or_default())),
-        )
-        .expect("path");
+        let path = dx_testing::path_prepended([go_dir]);
         let env = fake_env(&[
             ("PATH", path.to_str()),
             ("GOCACHE", cache.to_str()),

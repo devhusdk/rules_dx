@@ -1,8 +1,11 @@
+load("//core:cells.bzl", "cell_setting")
 load("//core:conformance.bzl", "dx_wrapper_contract_tests")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//core/testing:defs.bzl", "expect_equal")
 load("//fortran/private:defs.bzl", "FORTRAN_COMPATIBLE_WITH", "FORTRAN_EXTENSIONS", "library_name")
 load("//fortran/private:kwargs.bzl", "STRICT_COPTS", "fortran_library_kwargs", "fortran_link_kwargs", "fortran_strict_copts", "fortran_with_defaults")
+load("//fortran/private/toolchain:pins.bzl", "FORTRAN_CELLS")
+load("//rust:defs.bzl", "rust_test")
 load(":toolchain_tests.bzl", "fortran_metadata_tests")
 
 package(default_visibility = ["//visibility:private"])
@@ -138,6 +141,39 @@ dx_wrapper_contract_tests(
 fortran_metadata_tests(
     name = "metadata",
     size = "small",
+)
+
+[
+    alias(
+        name = name,
+        testonly = True,
+        actual = select({cell_setting("//fortran/private/toolchain", cell): "@dx_fortran_toolchains__%s//:%s" % (cell, name) for cell in FORTRAN_CELLS}),
+        target_compatible_with = FORTRAN_COMPATIBLE_WITH,
+    )
+    for name in [
+        "compiler_files",
+        "flang",
+    ]
+]
+
+rust_test(
+    name = "strict_copts_test",
+    size = "small",
+    srcs = ["strict_copts_test.rs"],
+    crate_root = "strict_copts_test.rs",
+    data = [
+        ":compiler_files",
+        ":flang",
+    ],
+    env = {
+        "DX_FLANG": "$(rlocationpath :flang)",
+        "DX_STRICT_COPTS": " ".join(STRICT_COPTS),
+    },
+    target_compatible_with = FORTRAN_COMPATIBLE_WITH,
+    deps = [
+        "//cli/test_scratch:dx_test_scratch",
+        "//tools/testing:dx_testing",
+    ],
 )
 
 real_source_target(

@@ -1,12 +1,12 @@
 """Default attributes for the OCaml macros."""
 
-load("//core:platform_support.bzl", "compatible_with", "lang_cells", "lang_support")
+load("//core:platform_support.bzl", "compatible_with", "lang_support")
 load("//core:wrapper.bzl", "dx_language_kwargs")
 load("//ocaml/private/toolchain:cells.bzl", "OCAML_PLATFORM_CELLS")
 
 visibility(["//ocaml/private/tools", "//ocaml/tests"])
 
-PLATFORM_SUPPORT = lang_support("ocaml", OCAML_PLATFORM_CELLS, lang_cells("ocaml"), "//ocaml/private/toolchain")
+PLATFORM_SUPPORT = lang_support("ocaml", OCAML_PLATFORM_CELLS)
 
 OCAML_COMPATIBLE_WITH = compatible_with(PLATFORM_SUPPORT)
 
@@ -48,7 +48,7 @@ def ocaml_default_module_name(name, sig):
     return None
 
 def ocaml_coverage_kwargs(kwargs, struct, package, coverage_ppx = False):
-    """Returns kwargs that run the bisect_ppx instrumenter over struct when `bazel coverage` runs on Linux x86_64."""
+    """Returns kwargs that run the bisect_ppx instrumenter over struct when `bazel coverage` runs."""
     if type(struct) != "string" or not struct.endswith(".ml"):
         return kwargs
     own_ppx = kwargs.get("ppx") != None

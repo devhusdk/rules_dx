@@ -7,6 +7,8 @@ load("//core:pins_data.bzl", "DATA", "PINS")
 load("//core:platform_key.bzl", "on_windows")
 load("//core/testing:defs.bzl", "expect_equal", "expect_true", "load_tests", "starlark_test", "target_test")
 
+visibility("private")
+
 _TOOLCHAIN_TYPE = "@rules_ruby//ruby:toolchain_type"
 
 ProbeInfo = provider(doc = "Toolchain env fields.", fields = ["env", "bundle_build_env"])

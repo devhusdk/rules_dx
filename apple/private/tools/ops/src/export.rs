@@ -1,4 +1,5 @@
 use crate::signing;
+use dx_error::tool::{Outcome, reject, usage};
 use dx_os_sys_core::process::owner_only_files;
 use std::collections::BTreeSet;
 use std::fs;
@@ -8,10 +9,10 @@ use std::time::SystemTime;
 use std::time::UNIX_EPOCH;
 
 use crate::signing::{
-    Flags, Keychain, absolute, base64_decode, caller, codesign, detail, entries, fingerprint, keys,
+    Flags, Keychain, archs, base64_decode, codesign, detail, entries, fingerprint, keys,
     output_path, read_identity, text, value,
 };
-use crate::util::{Env, Outcome, missing, reject, scratch, unzip, usage};
+use crate::util::{Env, scratch, unzip};
 use crate::xcode::{CODESIGN, DITTO, PLUTIL, SECURITY, Tools};
 
 pub const PREFIX: &str = "dx-apple-export";
@@ -113,10 +114,10 @@ pub fn run(tools: &Tools<'_>, args: &[String], env: Env<'_>) -> Outcome {
             return Err(usage(format!("--{name} {what}; {HELP}")));
         }
     }
-    let caller = caller(env);
-    let cert = absolute(flags.get("certificate"), &caller);
-    let password_file = absolute(flags.get("password-file"), &caller);
-    let requested_out = absolute(flags.get("out"), &caller);
+    let caller = dx_host_env::caller_dir(env);
+    let cert = caller.join(flags.get("certificate"));
+    let password_file = caller.join(flags.get("password-file"));
+    let requested_out = caller.join(flags.get("out"));
     if !cert.is_file() {
         return Err(usage(format!(
             "--certificate {} is not a file",
@@ -386,17 +387,7 @@ pub fn run(tools: &Tools<'_>, args: &[String], env: Env<'_>) -> Outcome {
     let executable = value(tools, "CFBundleExecutable", &app.join("Info.plist"))
         .ok_or_else(|| reject(format!("{name} names no CFBundleExecutable")))?;
     let binary = text(&app.join(&executable));
-    let lipo = tools.xcrun(&["lipo", "-archs", &binary]);
-    if lipo.code.is_none() {
-        return Err(missing(format!(
-            "cannot start xcrun: {}",
-            lipo.stderr.trim()
-        )));
-    }
-    if !lipo.success() {
-        return Err(reject(format!("{executable} is not a Mach-O file")));
-    }
-    let archs = lipo.stdout.trim_end_matches('\n').to_owned();
+    let archs = archs(tools, &binary, &executable)?;
     if archs != "arm64" {
         return Err(reject(format!("{executable} carries {archs}, want arm64")));
     }

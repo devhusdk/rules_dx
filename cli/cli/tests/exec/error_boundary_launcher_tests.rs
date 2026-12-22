@@ -93,7 +93,6 @@ impl Consumer {
             .env("FAKE_PROBE", dx_testing::process_probe())
             .envs(dx_testing::hermetic_vars(&self.base))
             .env("TMPDIR", self.base.join("tmp"))
-            .env("BAZEL_SH", "bash")
             .env("FAKE_LOG", self.log())
             .env("FAKE_BEPS", &self.base)
             .stdin(Stdio::null());
@@ -112,7 +111,6 @@ impl Consumer {
         let base = scratch.path().to_path_buf();
         let workspace = base.join("ws");
         for dir in [
-            workspace.join(".dx"),
             workspace.join("src"),
             base.join("bin"),
             base.join("nobin"),
@@ -121,7 +119,6 @@ impl Consumer {
             fs::create_dir_all(dir).expect("dir");
         }
         fs::write(workspace.join("MODULE.bazel"), MODULE).expect("module");
-        fs::write(workspace.join(".dx/pins"), "0.0.0\n").expect("pin");
         fs::write(workspace.join("BUILD.bazel"), "").expect("build file");
         fs::write(workspace.join("src/main.rs"), "fn main() {}\n").expect("source");
         dx_testing::empty_git_repo(&workspace);

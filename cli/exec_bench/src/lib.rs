@@ -1,11 +1,12 @@
 use core::iter;
 use dx_bep::{TestResultRecord, collect_test_events};
 use dx_error::DxError;
+use dx_error::code::ErrorCode;
 use dx_exec_core::common::{
-    CODE_INVALID_BEP, CODE_REPORT_FAILED, CODE_UNREADABLE_BEP, Env, check_stdout_write, kept_child,
-    operational, pre_exec, report_dx_error, resolve_failed, run_bazel, temp_path_not_utf8,
+    Env, check_stdout_write, kept_child, operational, pre_exec, report_dx_error, resolve_failed,
+    run_bazel, temp_path_not_utf8,
 };
-use dx_exec_core::failure::CODE_NO_TESTS;
+use dx_exec_core::failure::report_problems;
 use dx_http::Method;
 use dx_http::github::{self, GitHub};
 use dx_output::OutputMode;
@@ -13,9 +14,7 @@ use dx_path::host::Os;
 use dx_path::state;
 use dx_plan::args::Invocation;
 use dx_plan::plan::{BuildPlan, WorkflowVerb, bep_path, host_platform_key, plan_workflow};
-use dx_plan::resolve::{
-    ResolvedScope, SelectionContext, exclude, resolve_for_test_with_selection, run_label_query_file,
-};
+use dx_plan::resolve::{ResolvedScope, exclude, resolve_for_test, run_label_query_file};
 use dx_process::Scope;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -26,9 +25,6 @@ use std::path::{Path, PathBuf};
 const SCHEMA: &str = "dx-bench/v1";
 const BENCH_FILE: &str = "dx-bench.json";
 const UNZIPPED_BENCH_FILE: &str = "test.outputs/dx-bench.json";
-const CODE_BENCH_RESULTS: &str = "bench_results";
-const CODE_BENCH_COMPARE: &str = "bench_compare";
-const CODE_BENCH_REGRESSION: &str = "bench_regression";
 const MAX_ARTIFACT_BYTES: u64 = 256 << 20;
 const MAX_BENCH_BYTES: u64 = 16 << 20;
 
@@ -404,7 +400,7 @@ pub fn execute_bench(invocation: &Invocation, mut env: Env<'_>) -> i32 {
             invocation,
             env.out,
             env.err,
-            CODE_BENCH_COMPARE,
+            ErrorCode::BenchCompare,
             "--max-regression needs --compare",
         );
     }
@@ -450,7 +446,7 @@ pub fn execute_bench(invocation: &Invocation, mut env: Env<'_>) -> i32 {
     let events = match parsed {
         Ok(events) => events,
         Err(message) if bazel_code == 0i32 => {
-            return operational(invocation, out, err, CODE_INVALID_BEP, &message);
+            return operational(invocation, out, err, ErrorCode::InvalidBep, &message);
         }
         Err(_) => return bazel_code,
     };
@@ -461,7 +457,7 @@ pub fn execute_bench(invocation: &Invocation, mut env: Env<'_>) -> i32 {
             invocation,
             out,
             err,
-            CODE_REPORT_FAILED,
+            ErrorCode::ReportFailed,
             &format!("could not write .dx/local/bench/last.json: {error}"),
         );
     }
@@ -480,16 +476,12 @@ pub fn execute_bench(invocation: &Invocation, mut env: Env<'_>) -> i32 {
     if let Err(exit) = check_stdout_write(out.write_all(shown.as_bytes())) {
         return kept_child(err, bazel_code, exit);
     }
-    for problem in &problems {
-        dx_output::write_stderr(err, format_args!("dx: {CODE_BENCH_RESULTS}: {problem}\n"));
-    }
+    report_problems(err, ErrorCode::BenchResults, &problems);
     let slower = match (baseline.as_ref(), invocation.bench_regression) {
         (Some(known), Some(limit)) => regressions(&targets, known, limit),
         _ => Vec::new(),
     };
-    for line in &slower {
-        dx_output::write_stderr(err, format_args!("dx: {CODE_BENCH_REGRESSION}: {line}\n"));
-    }
+    report_problems(err, ErrorCode::BenchRegression, &slower);
     if bazel_code == 0i32 && (!problems.is_empty() || !slower.is_empty()) {
         return 1;
     }
@@ -519,7 +511,7 @@ fn load_compare_baseline(
                 invocation.output,
                 env.out,
                 env.err,
-                CODE_BENCH_COMPARE,
+                ErrorCode::BenchCompare,
                 &compare_error,
             ))
         }
@@ -528,16 +520,11 @@ fn load_compare_baseline(
 
 fn plan_bench(invocation: &Invocation, env: &mut Env<'_>) -> Result<(BuildPlan, PathBuf), i32> {
     let workspace = env.workspace;
-    let selection = SelectionContext::unconfigured_with_options(
-        invocation.raw_bazel_options(),
-        &invocation.bazel_startup_options,
-    );
-    let resolved = resolve_for_test_with_selection(
+    let resolved = resolve_for_test(
         &invocation.targets,
         workspace,
         env.query_runner,
         &invocation.bazel_startup_options,
-        &selection,
     )
     .map_err(|error| resolve_failed(invocation.output, env.out, env.err, &error))?;
     let tests = run_label_query_file(
@@ -553,7 +540,7 @@ fn plan_bench(invocation: &Invocation, env: &mut Env<'_>) -> Result<(BuildPlan, 
             invocation,
             env.out,
             env.err,
-            CODE_NO_TESTS,
+            ErrorCode::NoTests,
             "no test tagged dx-bench matches the scope",
         ));
     }
@@ -563,7 +550,7 @@ fn plan_bench(invocation: &Invocation, env: &mut Env<'_>) -> Result<(BuildPlan, 
             invocation,
             env.out,
             env.err,
-            CODE_UNREADABLE_BEP,
+            ErrorCode::UnreadableBep,
             &temp_path_not_utf8(Os::host()),
         ));
     };

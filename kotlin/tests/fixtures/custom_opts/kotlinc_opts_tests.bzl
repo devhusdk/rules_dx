@@ -4,6 +4,8 @@ load("@bazel_skylib//lib:unittest.bzl", "asserts")
 load("@rules_kotlin//kotlin/internal:opts.bzl", "KotlincOptions")
 load("//core/testing:defs.bzl", "target_test")
 
+visibility("private")
+
 def _warnings_as_errors_test_impl(env, target):
     opts = target[KotlincOptions]
     asserts.equals(env, "error", opts.warn)

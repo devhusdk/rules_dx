@@ -16,6 +16,7 @@ load("//core:fuzz.bzl", "dx_fuzz_runner")
 load("//core:fuzz_bench.bzl", "merge_tags", "split_test_kwargs", "with_default_size")
 load("//core:native_coverage.bzl", "dx_native_coverage_attrs", "dx_native_coverage_tool_env", "dx_native_coverage_toolchains", "dx_native_test_coverage")
 load("//core:no_coverage.bzl", "no_coverage_transition")
+load("//core:platform.bzl", "PLATFORMS_ATTRS", "moved_platform_transition")
 load("//core:rlocation.bzl", "runfiles_path")
 load("//core:wrapper.bzl", "dx_binary_forward_kwargs", "dx_binary_upstream_kwargs", "dx_forward_attrs", "dx_forward_data_attr", "dx_forward_spec", "dx_language_spec", "dx_lcov_merger_attr", "dx_library_forward_rule", "dx_private_dep_rule", "dx_quality_sources", "dx_run_env_attrs", "dx_run_environment", "dx_test_cpu_attr", "dx_test_cpu_execution_info", "dx_test_forward_kwargs", "dx_test_upstream_kwargs", "dx_upstream", "dx_upstream_tags", "dx_warnings_as_errors", "dx_wrap_forward_kwargs")
 load("//core/quality:sources.bzl", "QualitySourcesInfo")
@@ -94,11 +95,11 @@ _toolchain = transition(
     outputs = [OCAML_TOOLCHAIN_FLAG, _FEATURES],
 )
 
-def _native_impl(settings, _attr):
+def _native_impl(settings, _attr, _platforms):
     return dict(toolchain_settings(dict(settings, **{OCAML_EMITTER_FLAG: "sys"})), **{OCAML_EMITTER_FLAG: "sys"})
 
-_native = transition(
-    implementation = _native_impl,
+_native = moved_platform_transition(
+    _native_impl,
     inputs = [OCAML_TOOLCHAIN_FLAG, OCAML_EMITTER_FLAG] + CC_COVERAGE_INPUTS,
     outputs = [OCAML_TOOLCHAIN_FLAG, OCAML_EMITTER_FLAG, _FEATURES],
 )
@@ -144,6 +145,14 @@ def launcher_descriptor(ocamlrun, bytecode):
     """Returns the native launcher descriptor that runs one bytecode file on the runfiles ocamlrun."""
     return "program={}\npath={}\n".format(ocamlrun, bytecode)
 
+def _launcher_providers(ctx, launcher, runfiles, run_environment, metadata_files = []):
+    return [
+        DefaultInfo(executable = launcher, files = depset([launcher]), runfiles = runfiles),
+        coverage_common.instrumented_files_info(ctx, dependency_attributes = ["upstream"], metadata_files = metadata_files),
+        dx_quality_sources(ctx.files.srcs, _OCAML, str(ctx.label)),
+        run_environment,
+    ]
+
 def _run_environment_info(ctx, upstream):
     return dx_run_environment(ctx, upstream[RunEnvironmentInfo] if RunEnvironmentInfo in upstream else None)
 
@@ -185,12 +194,8 @@ def _coverage_launcher(ctx, upstream, inner, files, native, runtime_runfiles = [
         to_lcov.default_runfiles,
         ctx.attr._bisect_collect[DefaultInfo].default_runfiles,
     ])
-    return [
-        DefaultInfo(executable = launcher, files = depset([launcher]), runfiles = runfiles),
-        coverage_common.instrumented_files_info(ctx, dependency_attributes = ["upstream"], metadata_files = native.metadata),
-        dx_quality_sources(ctx.files.srcs, _OCAML, str(ctx.label)),
-        RunEnvironmentInfo(environment = env, inherited_environment = _run_environment_info(ctx, upstream).inherited_environment),
-    ]
+    run_environment = RunEnvironmentInfo(environment = env, inherited_environment = _run_environment_info(ctx, upstream).inherited_environment)
+    return _launcher_providers(ctx, launcher, runfiles, run_environment, native.metadata)
 
 def _bytecode_coverage_launcher(ctx, upstream, bytecode):
     runtime = ctx.attr._ocamlrun[DefaultInfo]
@@ -218,24 +223,14 @@ def _launcher_impl(ctx):
         runfiles = ctx.runfiles([launcher, bytecode]).merge_all(
             [info.default_runfiles] + [dep[DefaultInfo].default_runfiles for dep in ctx.attr.data],
         )
-        return [
-            DefaultInfo(executable = launcher, files = depset([launcher]), runfiles = runfiles),
-            coverage_common.instrumented_files_info(ctx, dependency_attributes = ["upstream"]),
-            dx_quality_sources(ctx.files.srcs, _OCAML, str(ctx.label)),
-            _run_environment_info(ctx, upstream),
-        ]
+        return _launcher_providers(ctx, launcher, runfiles, _run_environment_info(ctx, upstream))
     runtime = ctx.attr._ocamlrun[DefaultInfo]
     ocamlrun = runtime.files.to_list()[0]
     launcher, _descriptor, launcher_runfiles = write_native_launcher(ctx, launcher_descriptor(runfiles_path(ctx.workspace_name, ocamlrun.short_path), runfiles_path(ctx.workspace_name, bytecode.short_path)))
     runfiles = ctx.runfiles([bytecode, ocamlrun]).merge_all(
         [launcher_runfiles, info.default_runfiles, runtime.default_runfiles] + [dep[DefaultInfo].default_runfiles for dep in ctx.attr.data],
     )
-    return [
-        DefaultInfo(executable = launcher, files = depset([launcher]), runfiles = runfiles),
-        coverage_common.instrumented_files_info(ctx, dependency_attributes = ["upstream"]),
-        dx_quality_sources(ctx.files.srcs, _OCAML, str(ctx.label)),
-        _run_environment_info(ctx, upstream),
-    ]
+    return _launcher_providers(ctx, launcher, runfiles, _run_environment_info(ctx, upstream))
 
 def _test_impl(ctx):
     """Runs _launcher_impl and reserves test_cpu CPUs for the test action."""
@@ -246,6 +241,7 @@ def _launcher_attrs(extra = None, upstream_aspects = None):
     attrs.update(dx_forward_data_attr())
     attrs.update(dx_run_env_attrs())
     attrs.update(NATIVE_LAUNCHER_ATTRS)
+    attrs.update(PLATFORMS_ATTRS)
     attrs["_emitter"] = attr.label(default = OCAML_EMITTER_FLAG, providers = [BuildSettingInfo], doc = "The emitter flag: sys links native executables, vm bytecode.")
     attrs["_ocamlrun"] = attr.label(default = "@dx_ocaml_toolchains//:ocamlrun", allow_files = True)
     return attrs
@@ -254,6 +250,7 @@ _ocaml_forward_binary = rule(
     implementation = _launcher_impl,
     doc = "Runs one rules_ocaml bytecode executable on the pinned ocamlrun.",
     executable = True,
+    cfg = moved_platform_transition(),
     provides = [DefaultInfo, InstrumentedFilesInfo, QualitySourcesInfo],
     attrs = _launcher_attrs(),
 )
@@ -269,6 +266,7 @@ _ocaml_forward_test = rule(
     implementation = _test_impl,
     doc = "Runs one rules_ocaml bytecode test on the pinned ocamlrun.",
     test = True,
+    cfg = moved_platform_transition(),
     provides = [DefaultInfo, InstrumentedFilesInfo, QualitySourcesInfo],
     toolchains = dx_native_coverage_toolchains(),
     attrs = _test_attrs(),
@@ -292,6 +290,7 @@ def _library_shape(name, upstream_rule, forward_rule, srcs, visibility, kwargs, 
     kwargs = ocaml_with_defaults(kwargs)
     upstream = dict(kwargs)
     upstream["tags"] = dx_upstream_tags(kwargs.get("tags"))
+    upstream.pop("platforms", None)
     upstream_rule(name = name + "_upstream", visibility = ["//visibility:private"], **upstream)
     forward_rule(name = name, upstream = ":" + name + "_upstream", srcs = srcs, visibility = visibility, **dict(dx_wrap_forward_kwargs(kwargs), **forward_extra))
 

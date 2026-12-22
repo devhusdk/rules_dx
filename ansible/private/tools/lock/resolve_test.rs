@@ -2,7 +2,7 @@
 mod tests {
 
     use ansible_lock::{Ansible, parse_requirements};
-    use dx_lock::{Error, Outcome};
+    use dx_lock::{Error, Outcome, Spec};
     use dx_lock_testing::FixtureFetch;
     use std::path::Path;
 
@@ -29,7 +29,7 @@ collections:
 
     fn lock(dir: &Path, archives: &FixtureFetch) -> Result<Outcome, Error> {
         let hub = dx_families::hub("ansible").expect("ansible is registered");
-        dx_lock_testing::lock(&Ansible::spec(hub), dir, &Ansible, archives)
+        dx_lock_testing::lock(&Spec::from(hub), dir, &Ansible, archives)
     }
 
     #[test]

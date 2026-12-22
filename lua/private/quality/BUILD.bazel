@@ -22,10 +22,7 @@ filegroup(
 )
 
 exports_files(
-    [
-        "lua.bzl",
-        "lua_tools.bzl",
-    ],
+    ["lua.bzl"],
     visibility = ["//:__subpackages__"],
 )
 

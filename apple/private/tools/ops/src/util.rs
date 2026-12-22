@@ -2,9 +2,10 @@ use core::time::Duration;
 use std::env;
 use std::ffi::OsString;
 use std::io;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 
+use dx_error::tool::{Failure, Outcome, usage};
 use dx_process_core::capture::run_captured;
 use dx_process_core::lifecycle::{
     self, CleanupBudget, EnvPolicy, StreamOutcome, StreamSpec, StreamStdin,
@@ -17,14 +18,6 @@ pub const BUNDLE_LIMITS: dx_archive::Limits = dx_archive::Limits {
     max_entry_bytes: 4 << 30,
     max_total_bytes: 16 << 30,
 };
-
-#[derive(Debug, PartialEq, Eq)]
-pub struct Failure {
-    pub code: u8,
-    pub message: String,
-}
-
-pub type Outcome = Result<u8, Failure>;
 
 pub type Env<'a> = &'a dyn Fn(&str) -> Option<String>;
 
@@ -99,40 +92,10 @@ impl Runner for System {
     }
 }
 
-#[inline]
-pub fn usage(message: impl Into<String>) -> Failure {
-    Failure {
-        code: 2,
-        message: message.into(),
-    }
-}
-
-#[inline]
-pub fn reject(message: impl Into<String>) -> Failure {
-    Failure {
-        code: 1,
-        message: message.into(),
-    }
-}
-
-#[inline]
-pub fn missing(message: impl Into<String>) -> Failure {
-    Failure {
-        code: 127,
-        message: message.into(),
-    }
-}
-
 #[must_use]
 #[inline]
 pub fn process_env(name: &str) -> Option<String> {
     env::var(name).ok().filter(|value| !value.is_empty())
-}
-
-#[must_use]
-#[inline]
-pub fn exit_code(code: Option<i32>) -> u8 {
-    code.and_then(|code| u8::try_from(code).ok()).unwrap_or(1)
 }
 
 fn command(cmd: &Cmd) -> Command {
@@ -157,6 +120,23 @@ pub fn scratch(env: Env<'_>, name: &str) -> Result<tempfile::TempDir, Failure> {
 #[inline]
 pub fn unzip(archive: &Path, dest: &Path) -> io::Result<()> {
     dx_archive::extract(archive, dx_archive::Format::Zip, dest, BUNDLE_LIMITS).map(drop)
+}
+
+pub(crate) fn in_work_dir(
+    args: &[String],
+    check: impl FnOnce(&Path) -> Result<(), Failure>,
+) -> Outcome {
+    let report = args.first().map_or("", String::as_str);
+    let work = PathBuf::from(format!("{report}.unpacked"));
+    dx_atomic_fs::discard_dir(&work);
+    let result = check(&work);
+    dx_atomic_fs::discard_dir(&work);
+    if result.is_err()
+        && let Some(out) = args.get(1)
+    {
+        dx_atomic_fs::discard_file(out);
+    }
+    result.map(|()| 0)
 }
 
 #[must_use]

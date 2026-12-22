@@ -15,6 +15,7 @@ use std::fs::File;
 use std::path::{Path, PathBuf};
 use std::sync::Barrier;
 use std::thread;
+use std::time::SystemTime;
 
 use super::*;
 
@@ -150,6 +151,8 @@ fn a_reused_slot_keeps_its_output_base_and_prune_deletes_orphaned_ones() {
     )
     .expect("orphan marker");
     fs::write(orphan.join("lock"), "").expect("lock");
+    host.build_in(&orphan);
+    host.advance(DAY);
     fs::write(
         kept.join("DO_NOT_BUILD_HERE"),
         first.path.to_string_lossy().as_bytes(),
@@ -393,7 +396,7 @@ fn prune_apply_skips_stuck_bases_as_busy() {
     host.script_disk(&fixture.cache, OK);
     let me = who("s1", 10);
     let slot = ops::add(&pool, &host, &me, &create("feature/a")).expect("a");
-    let orphan = output_base(&roots, "bbb", &fixture.cache.join("gone"));
+    let orphan = orphan_base(&host, &roots, "bbb", &fixture.cache.join("gone"));
     let _unused231 = ops::release(&pool, &host, &me, &slot.path, true).expect("release");
     let owned = output_base(&roots, "aaa", &slot.path);
     host.stick(&owned);
@@ -494,8 +497,8 @@ fn prune_removes_an_orphaned_output_base_and_keeps_one_a_server_runs() {
     let host = FakeHost::new();
     let roots = fixture.cache.join("bazel-root");
     host.roots.lock().expect("roots").push(roots.clone());
-    let orphan = output_base(&roots, "orphan", &fixture.cache.join("gone-a"));
-    let live = output_base(&roots, "live", &fixture.cache.join("gone-b"));
+    let orphan = orphan_base(&host, &roots, "orphan", &fixture.cache.join("gone-a"));
+    let live = orphan_base(&host, &roots, "live", &fixture.cache.join("gone-b"));
     host.servers.lock().expect("servers").push(Server {
         pid: 7,
         rss_bytes: 0,
@@ -563,8 +566,7 @@ fn prune_removes_install_bases_no_server_uses() {
     host.roots.lock().expect("roots").push(roots.clone());
     let stale = install_base(&roots, "stale");
     let used = install_base(&roots, "used");
-    let fresh = roots.join("install/fresh");
-    fs::create_dir_all(&fresh).expect("fresh");
+    let fresh = install_base_at(&roots, "fresh", SystemTime::now());
     host.servers.lock().expect("servers").push(Server {
         pid: 7,
         rss_bytes: 0,

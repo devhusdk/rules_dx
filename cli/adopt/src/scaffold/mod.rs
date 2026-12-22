@@ -28,8 +28,6 @@ pub enum FileKind {
     DevcontainerPins,
     Generated,
     GitlabPin,
-    VscodeKeys,
-    VscodeRecommendations,
     WriteOnce,
 }
 

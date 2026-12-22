@@ -206,13 +206,12 @@ fn dx_session(base: &Path, words: &[&str], probe_args: &str, query_args: &str) -
     let workspace = base.join("ws");
     let bin = base.join("bin");
     let tmp = base.join("tmp");
-    for dir in [&workspace, &bin, &tmp, &workspace.join(".dx")] {
+    for dir in [&workspace, &bin, &tmp] {
         fs::create_dir_all(dir).expect("probe dir");
     }
     if !workspace.join("MODULE.bazel").exists() {
         fs::write(workspace.join("MODULE.bazel"), SAMPLE_MODULE).expect("module");
     }
-    fs::write(workspace.join(".dx/pins"), "0.0.0\n").expect("pin");
     fs::write(workspace.join("BUILD.bazel"), "").expect("build file");
     fs::create_dir_all(workspace.join("pkg")).expect("pkg dir");
     fs::write(workspace.join("pkg/BUILD.bazel"), "").expect("pkg build file");

@@ -2,16 +2,13 @@
 
 load("//core/testing:defs.bzl", "starlark_test")
 
+visibility("private")
+
 EXPECTED_OBSERVATIONS = """subject //core/tests:subject_under_test
 file subject_under_test.txt
 field left=40
 field right=2
-field sum=42
-aspect_field aspect_seen=True
-aspect_field field_count=3
-aspect_field has_subject=True
-aspect_field subject_label=//core/tests:subject_under_test
-aspect_field transitive_count=0"""
+field sum=42"""
 
 def subject_analysis_tests(name):
     starlark_test(
@@ -27,11 +24,6 @@ def _runner_block(name):
     return "\n".join([
         "subject " + label,
         "file " + name,
-        "aspect_field aspect_seen=True",
-        "aspect_field field_count=0",
-        "aspect_field has_subject=False",
-        "aspect_field subject_label=" + label,
-        "aspect_field transitive_count=0",
     ])
 
 RUNNER_SHAPE_OBSERVATIONS = "\n".join([

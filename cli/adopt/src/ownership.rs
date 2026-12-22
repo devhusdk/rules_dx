@@ -74,7 +74,7 @@ pub fn split_override_header(text: &str) -> (&str, &str) {
     for line in text.split_inclusive('\n') {
         let start = line.trim_start_matches('\u{feff}').trim_start();
         let comment = start.is_empty()
-            || ["#", "//", "REM", ";", "--"]
+            || ["#", "//", ";", "--"]
                 .iter()
                 .any(|prefix| start.starts_with(prefix));
         if !comment {
@@ -93,7 +93,6 @@ fn comment_prefix(path: &str) -> Option<&'static str> {
     let extension = name.rsplit_once('.').map(|(_, extension)| extension);
     match extension {
         Some("json" | "md") => None,
-        Some("cmd" | "bat") => Some("REM "),
         Some("yml" | "yaml" | "toml" | "bazel" | "bzl" | "bazelrc" | "sh" | "py") => Some("# "),
         _ => match name {
             ".envrc" | ".gitignore" | ".bazelignore" | ".gitattributes" | ".editorconfig" => {
@@ -125,9 +124,9 @@ mod tests {
         );
         assert_eq!(
             Ownership::Whole
-                .header("tools/dx.cmd", Some("MODULE.bazel"))
+                .header("tools/x.bazelrc", Some("MODULE.bazel"))
                 .as_deref(),
-            Some("REM dx: generated, do not edit; edit MODULE.bazel instead")
+            Some("# dx: generated, do not edit; edit MODULE.bazel instead")
         );
         assert_eq!(
             Ownership::Extends
@@ -190,12 +189,7 @@ mod tests {
 
     #[test]
     fn header_is_none_where_a_comment_does_not_fit() {
-        for path in [
-            ".vscode/settings.json",
-            "AGENTS.md",
-            ".bazelversion",
-            ".dx/pins",
-        ] {
+        for path in [".vscode/settings.json", "AGENTS.md", ".bazelversion"] {
             assert_eq!(Ownership::Once.header(path, None), None, "{path}");
         }
     }

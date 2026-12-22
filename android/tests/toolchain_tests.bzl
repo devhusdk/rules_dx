@@ -1,57 +1,49 @@
 """Android SDK, NDK and packaging pin and selection coverage."""
 
 load("//android/private/packaging:defs.bzl", "abi_transition_settings", "apk_manifest_text")
-load("//android/private/packaging:repos.bzl", "abi_errors", "abi_platforms", "abis_for", "app_id_errors", "manifest_lib_name", "sdk_request_errors")
-load("//android/private/packaging:validate.bzl", "android_aab_check_errors", "android_apk_manifest_errors", "android_apk_set_errors", "android_release_sign_errors", "rust_android_apk_errors")
+load("//android/private/packaging:repos.bzl", "abi_errors", "abi_platforms", "app_id_errors", "manifest_lib_name")
+load("//android/private/packaging:validate.bzl", "android_aab_check_errors", "android_apk_errors", "android_apk_manifest_errors", "android_apk_set_errors", "android_release_sign_errors", "min_os_errors")
 load("//android/private/sdk:archives.bzl", "NDK_RUNTIME_LIBS")
-load("//android/private/sdk:repos.bzl", "ANDROID_API_LEVEL", "BUILD_TOOLS", "BUILD_TOOLS_ARCHIVE_PREFIX", "BUILD_TOOLS_ARCHIVE_SEPARATOR", "BUILD_TOOLS_ARTIFACTS", "BUNDLETOOL_REPOSITORY", "DEFAULT_MIRROR", "DEFAULT_PLATFORM_LEVEL", "EMULATOR_ARTIFACTS", "NDK_ARTIFACTS", "NDK_PREBUILT", "NDK_TOOL_SUFFIX", "PLATFORM_ARTIFACTS", "PLATFORM_CONSTRAINTS", "PLATFORM_TOOLS_ARCHIVE_PREFIX", "PLATFORM_TOOLS_ARTIFACTS", "REQUIRED_LICENSES", "SDK_HOSTS", "app_sdk_layout", "app_sdk_substitutions", "artifact_errors", "build_tools_no_match_error", "build_tools_repositories", "build_tools_repository_name", "canonical_id_for", "default_request", "emulator_repository_name", "fetches_payload", "hub_build", "ndk_repositories", "ndk_repository_name", "no_match_error", "package_repositories", "platform_repository_name", "platform_tools_repository_name", "request_errors", "select_request", "url_for")
+load("//android/private/sdk:repos.bzl", "ANDROID_NDK_RELEASE", "BUILD_TOOLS", "BUILD_TOOLS_ARCHIVE_PREFIX", "BUILD_TOOLS_ARCHIVE_SEPARATOR", "BUILD_TOOLS_ARTIFACTS", "BUNDLETOOL_REPOSITORY", "DEFAULT_MIRROR", "DEFAULT_PLATFORM_LEVEL", "EMULATOR_ARTIFACTS", "NDK_ARTIFACTS", "NDK_PREBUILT", "NDK_TOOL_SUFFIX", "PLATFORM_ARTIFACTS", "PLATFORM_TOOLS_ARCHIVE_PREFIX", "PLATFORM_TOOLS_ARTIFACTS", "REQUIRED_LICENSES", "SDK_HOSTS", "app_sdk_layout", "app_sdk_substitutions", "artifact_errors", "build_tools_no_match_error", "canonical_id_for", "default_request", "hub_build", "no_match_error", "package_repositories", "request_errors", "select_request", "url_for")
 load("//android/private/toolchain:repos.bzl", "toolchain_repo_errors")
-load("//core:platform_key.bzl", "platform_constraints")
-load("//core/testing:defs.bzl", "expect_contains", "expect_equal", "expect_false", "expect_true", "load_tests")
+load("//core/testing:defs.bzl", "expect_contains", "expect_equal", "expect_false", "load_tests")
+
+visibility("private")
 
 def _packaging_checks():
     checks = []
-    checks.append(expect_equal("abis for tuples", abis_for(["device", "emulator"]), ["arm64-v8a", "x86_64"]))
-    checks.append(expect_equal("abis skip unknown tuples", abis_for(["device", "watch"]), ["arm64-v8a"]))
     checks.append(expect_equal("known abi errors", abi_errors(["arm64-v8a", "x86_64"]), []))
     checks.append(expect_equal(
         "unknown abi errors",
         abi_errors(["mips"]),
-        ["android_rust_apk: abi 'mips' is unknown: want arm64-v8a, x86_64"],
+        ["android_apk: abi 'mips' is unknown: want arm64-v8a, x86_64"],
     ))
     checks.append(expect_equal(
         "duplicate abi errors",
         abi_errors(["arm64-v8a", "arm64-v8a"]),
-        ["android_rust_apk: platforms holds duplicates"],
+        ["android_apk: platforms holds duplicates"],
     ))
     checks.append(expect_equal("valid app id errors", app_id_errors("com.example.app"), []))
     checks.append(expect_equal(
         "short app id errors",
         app_id_errors("app"),
-        ["android_rust_apk: app_id 'app' needs at least two dot-separated parts"],
+        ["android_apk: app_id 'app' needs at least two dot-separated parts"],
     ))
     checks.append(expect_equal(
         "empty part app id errors",
         app_id_errors("com..app"),
-        ["android_rust_apk: app_id 'com..app' holds an empty part"],
+        ["android_apk: app_id 'com..app' holds an empty part"],
     ))
     checks.append(expect_equal(
         "leading digit app id errors",
         app_id_errors("com.1example.app"),
-        ["android_rust_apk: app_id part '1example' must start with a letter"],
+        ["android_apk: app_id part '1example' must start with a letter"],
     ))
     checks.append(expect_equal(
         "dash app id errors",
         app_id_errors("com.exa-mple.app"),
-        ["android_rust_apk: app_id part 'exa-mple' holds '-'"],
+        ["android_apk: app_id part 'exa-mple' holds '-'"],
     ))
-    checks.append(expect_equal("local sdk request", sdk_request_errors("/sdk", ["android-sdk-license"]), []))
-    checks.append(expect_equal(
-        "unlicensed sdk request",
-        sdk_request_errors("/sdk", []),
-        ["android_app_sdk: accept android-sdk-license before packaging"],
-    ))
-    checks.append(expect_equal("unset sdk request", sdk_request_errors("", []), []))
     checks.append(expect_equal("manifest lib name", manifest_lib_name("app_apk"), "app_apk_bin"))
     checks.append(expect_equal(
         "abi platforms keep order",
@@ -60,37 +52,53 @@ def _packaging_checks():
     ))
     checks.append(expect_equal(
         "valid apk errors",
-        rust_android_apk_errors("app_apk", "com.example.app", ["arm64-v8a"], 31, 1),
+        android_apk_errors("app_apk", "com.example.app", ["arm64-v8a"], {}, 1),
         [],
     ))
     bad_apk = [
-        rust_android_apk_errors("", "com.example.app", ["arm64-v8a"], 31, 1),
-        rust_android_apk_errors("app_apk", "app", ["arm64-v8a"], 31, 1),
-        rust_android_apk_errors("app_apk", "com.example.app", ["mips"], 31, 1),
-        rust_android_apk_errors("app_apk", "com.example.app", ["arm64-v8a"], 29, 1),
-        rust_android_apk_errors("app_apk", "com.example.app", ["arm64-v8a"], 31, 0),
+        android_apk_errors("", "com.example.app", ["arm64-v8a"], {}, 1),
+        android_apk_errors("app_apk", "app", ["arm64-v8a"], {}, 1),
+        android_apk_errors("app_apk", "com.example.app", ["mips"], {}, 1),
+        android_apk_errors("app_apk", "com.example.app", ["arm64-v8a"], {"android": "29"}, 1),
+        android_apk_errors("app_apk", "com.example.app", ["arm64-v8a"], {}, 0),
     ]
     checks.append(expect_equal("each bad apk field alone is rejected", [errors for errors in bad_apk if not errors], []))
     checks.append(expect_equal(
         "apk errors for every bad field are the errors of each field alone",
-        rust_android_apk_errors("", "app", ["mips"], 29, 0),
+        android_apk_errors("", "app", ["mips"], {"android": "29"}, 0),
         [error for errors in bad_apk for error in errors],
+    ))
+    checks.append(expect_equal("min_os errors for the floor", min_os_errors({"android": "31"}), []))
+    checks.append(expect_equal(
+        "low min_os errors",
+        min_os_errors({"android": "29"}),
+        ["android_apk: min_os 29 is below 31"],
+    ))
+    checks.append(expect_equal(
+        "min_os errors for a version that is no API level",
+        min_os_errors({"android": "14.0"}),
+        ["android_apk: min_os '14.0' is not an Android API level"],
+    ))
+    checks.append(expect_equal(
+        "min_os errors for another OS",
+        min_os_errors({"ios": "17.0"}),
+        ["android_apk: min_os names 'ios': want android"],
     ))
     checks.append(expect_equal(
         "valid manifest errors",
-        android_apk_manifest_errors("com.example.app", 31, 1, "android.app.NativeActivity"),
+        android_apk_manifest_errors("com.example.app", {}, 1, "android.app.NativeActivity"),
         [],
     ))
     bad_manifest = [
-        android_apk_manifest_errors("app", 31, 1, "android.app.NativeActivity"),
-        android_apk_manifest_errors("com.example.app", 29, 1, "android.app.NativeActivity"),
-        android_apk_manifest_errors("com.example.app", 31, 0, "android.app.NativeActivity"),
-        android_apk_manifest_errors("com.example.app", 31, 1, ""),
+        android_apk_manifest_errors("app", {}, 1, "android.app.NativeActivity"),
+        android_apk_manifest_errors("com.example.app", {"android": "29"}, 1, "android.app.NativeActivity"),
+        android_apk_manifest_errors("com.example.app", {}, 0, "android.app.NativeActivity"),
+        android_apk_manifest_errors("com.example.app", {}, 1, ""),
     ]
     checks.append(expect_equal("each bad manifest field alone is rejected", [errors for errors in bad_manifest if not errors], []))
     checks.append(expect_equal(
         "manifest errors for every bad field are the errors of each field alone",
-        android_apk_manifest_errors("app", 29, 0, ""),
+        android_apk_manifest_errors("app", {"android": "29"}, 0, ""),
         [error for errors in bad_manifest for error in errors],
     ))
     checks.append(expect_contains(
@@ -161,10 +169,16 @@ def _packaging_checks():
         android_aab_check_errors(["x86_64", "x86_64"], []),
         ["android_check: platforms holds duplicates"],
     ))
-    checks.append(expect_equal("abi transition keeps both flags", abi_transition_settings([], {"//command_line_option:android_platforms": ["a"], "@rules_android//flags:android_platforms": ["b"]}), {"//command_line_option:android_platforms": ["a"], "@rules_android//flags:android_platforms": ["b"]}))
-    both = abi_transition_settings(["x86_64"], {})
+    checks.append(expect_equal("abi transition keeps both flags", abi_transition_settings([], {}, {"//command_line_option:android_platforms": ["a"], "@rules_android//flags:android_platforms": ["b"]}), {str(Label("//android:api_level")): 0, "//command_line_option:android_platforms": ["a"], "@rules_android//flags:android_platforms": ["b"]}))
+    both = abi_transition_settings(["x86_64"], {"android": "33"}, {})
     checks.append(expect_equal("abi transition writes native and starlark flag", both["//command_line_option:android_platforms"], both["@rules_android//flags:android_platforms"]))
     checks.append(expect_equal("abi transition writes the one requested platform", both["//command_line_option:android_platforms"], abi_platforms(["x86_64"])))
+    checks.append(expect_equal("abi transition writes the API level", both[str(Label("//android:api_level"))], 33))
+    checks.append(expect_equal(
+        "the floor and an unset min_os build in one configuration",
+        abi_transition_settings(["x86_64"], {"android": "31"}, {}),
+        abi_transition_settings(["x86_64"], {}, {}),
+    ))
     checks.append(expect_equal("one aab and spec apk set", android_apk_set_errors("//:set", 1, 1), []))
     checks.append(expect_equal(
         "missing aab and spec apk set",
@@ -189,7 +203,7 @@ def _artifact(base, **kwargs):
 def _request(**kwargs):
     base = struct(
         accept_licenses = list(REQUIRED_LICENSES),
-        api_level = ANDROID_API_LEVEL,
+        api_level = DEFAULT_PLATFORM_LEVEL,
         enabled = True,
         extra_packages = [],
         mirror = "",
@@ -205,17 +219,7 @@ def _request(**kwargs):
 def _android_checks():
     checks = []
     checks.append(expect_equal("artifact errors", artifact_errors(), []))
-    checks.append(expect_equal("windows hosts share the x64 archive", NDK_ARTIFACTS["windows_arm64"], NDK_ARTIFACTS["windows_x86_64"]))
-    checks.append(expect_equal("macos hosts share the universal archive", NDK_ARTIFACTS["macos_x86_64"], NDK_ARTIFACTS["macos_arm64"]))
     artifact = NDK_ARTIFACTS["linux_x86_64"]
-    checks.append(expect_equal("ndk repository", ndk_repository_name("linux_x86_64"), "dx_android_ndk_linux_x86_64"))
-    checks.append(expect_equal("ndk repositories", ndk_repositories(), {
-        "linux_x86_64": "dx_android_ndk_linux_x86_64",
-        "macos_arm64": "dx_android_ndk_macos_arm64",
-        "macos_x86_64": "dx_android_ndk_macos_arm64",
-        "windows_arm64": "dx_android_ndk_windows_x86_64",
-        "windows_x86_64": "dx_android_ndk_windows_x86_64",
-    }))
     checks.append(expect_equal(
         "hosts sharing an ndk repository share its layout",
         [
@@ -236,21 +240,15 @@ def _android_checks():
         "; ".join(artifact_errors({"linux_x86_64": _artifact(artifact, sha256 = "g" * 64)})),
         "sha256 is not 64 hex characters",
     ))
-    checks.append(expect_true("ndk https url", url_for(artifact).startswith("https://")))
     checks.append(expect_equal(
         "ndk default url",
         url_for(artifact),
-        DEFAULT_MIRROR + "/android-ndk-r27-linux.zip",
+        DEFAULT_MIRROR + "/" + artifact.archive,
     ))
     checks.append(expect_equal(
         "ndk mirror url",
         url_for(artifact, "https://mirror.example.com/android"),
-        "https://mirror.example.com/android/android-ndk-r27-linux.zip",
-    ))
-    checks.append(expect_equal(
-        "ndk cache identity",
-        canonical_id_for(url_for(artifact)),
-        "dx-android-ndk-archive:" + DEFAULT_MIRROR + "/android-ndk-r27-linux.zip",
+        "https://mirror.example.com/android/" + artifact.archive,
     ))
     tools = BUILD_TOOLS_ARTIFACTS["linux_x86_64"]
     checks.append(expect_equal("build-tools artifact errors", artifact_errors(BUILD_TOOLS_ARTIFACTS, BUILD_TOOLS_ARCHIVE_PREFIX, True, BUILD_TOOLS_ARCHIVE_SEPARATOR), []))
@@ -259,47 +257,24 @@ def _android_checks():
         artifact_errors({"linux_x86_64": _artifact(tools, sha256 = tools.sha256[1:])}, BUILD_TOOLS_ARCHIVE_PREFIX, True, BUILD_TOOLS_ARCHIVE_SEPARATOR),
         ["artifact 'linux_x86_64' sha256 is not 64 hex characters"],
     ))
-    checks.append(expect_equal(
-        "build-tools wrong archive fails",
-        artifact_errors({"linux_x86_64": _artifact(tools, archive = "build-tools_r33_linux.zip")}, BUILD_TOOLS_ARCHIVE_PREFIX, True, BUILD_TOOLS_ARCHIVE_SEPARATOR),
-        ["artifact 'linux_x86_64' archive is 'build-tools_r33_linux.zip', want the pinned 'build-tools_r35_linux.zip'"],
-    ))
+    dashed = tools.archive.replace("_linux", "-linux")
     checks.append(expect_equal(
         "build-tools archive with a dash separator is rejected",
-        artifact_errors({"linux_x86_64": _artifact(tools, archive = "build-tools_r35-linux.zip")}, BUILD_TOOLS_ARCHIVE_PREFIX, True, BUILD_TOOLS_ARCHIVE_SEPARATOR),
-        ["artifact 'linux_x86_64' archive is 'build-tools_r35-linux.zip', want the pinned 'build-tools_r35_linux.zip'"],
+        artifact_errors({"linux_x86_64": _artifact(tools, archive = dashed)}, BUILD_TOOLS_ARCHIVE_PREFIX, True, BUILD_TOOLS_ARCHIVE_SEPARATOR),
+        ["artifact 'linux_x86_64' archive is '%s', want the pinned '%s'" % (dashed, tools.archive)],
     ))
     checks.append(expect_equal(
         "build-tools are not an ndk",
         artifact_errors(BUILD_TOOLS_ARTIFACTS),
         [
-            "artifact 'linux_x86_64' archive is 'build-tools_r35_linux.zip', want the pinned 'android-ndk-r27-linux.zip'",
-            "artifact 'macos_arm64' archive is 'build-tools_r35_macosx.zip', want the pinned 'android-ndk-r27-darwin.zip'",
-            "artifact 'windows_x86_64' archive is 'build-tools_r35_windows.zip', want the pinned 'android-ndk-r27-windows.zip'",
+            "artifact '%s' archive is '%s', want the pinned '%s'" % (host, build_tools.archive, NDK_ARTIFACTS[host].archive)
+            for host, build_tools in sorted(BUILD_TOOLS_ARTIFACTS.items())
         ],
     ))
-    checks.append(expect_equal("build-tools repository", build_tools_repository_name("linux_x86_64"), "dx_android_build_tools_linux_x86_64"))
-    checks.append(expect_equal("build-tools repositories", build_tools_repositories(), {
-        "linux_x86_64": "dx_android_build_tools_linux_x86_64",
-        "macos_arm64": "dx_android_build_tools_macos_arm64",
-        "macos_x86_64": "dx_android_build_tools_macos_arm64",
-        "windows_arm64": "dx_android_build_tools_windows_x86_64",
-        "windows_x86_64": "dx_android_build_tools_windows_x86_64",
-    }))
-    checks.append(expect_equal(
-        "build-tools cache identity",
-        canonical_id_for(url_for(tools), "build-tools"),
-        "dx-android-build-tools-archive:" + DEFAULT_MIRROR + "/build-tools_r35_linux.zip",
-    ))
-    checks.append(expect_contains("build-tools no-match names the version", build_tools_no_match_error(), "build-tools 35.0.0"))
+    checks.append(expect_contains("build-tools no-match names the version", build_tools_no_match_error(), "build-tools " + BUILD_TOOLS))
     checks.append(expect_contains("build-tools no-match names a host", build_tools_no_match_error(), "linux_x86_64"))
-    checks.append(expect_equal(
-        "ndk constraints",
-        PLATFORM_CONSTRAINTS["linux_x86_64"],
-        platform_constraints("linux_x86_64"),
-    ))
     checks.append(expect_contains("no-match names the qualified host", no_match_error(), "linux_x86_64"))
-    checks.append(expect_contains("no-match names the release", no_match_error(), "r27"))
+    checks.append(expect_contains("no-match names the release", no_match_error(), ANDROID_NDK_RELEASE))
     checks.append(expect_equal("default request is clean", request_errors(default_request()), []))
     root = _request(api_level = 31, extra_packages = ["emulator"])
     dep = _request(api_level = 33, extra_packages = ["platform-tools"], mirror = "https://dep.example.com")
@@ -316,9 +291,6 @@ def _android_checks():
     checks.append(expect_equal("dependency api level is ignored", merged.request.api_level, default_request().api_level))
     checks.append(expect_equal("dependency mirror is ignored", merged.request.mirror, default_request().mirror))
     checks.append(expect_equal("no tag takes the default", select_request([], [], default_request()).request, default_request()))
-    checks.append(expect_false("no request fetches nothing", fetches_payload([])))
-    checks.append(expect_false("disabled request fetches nothing", fetches_payload([_request(enabled = False)])))
-    checks.append(expect_true("default request fetches", fetches_payload([default_request()])))
     checks.append(expect_equal(
         "missing license fails",
         request_errors(_request(accept_licenses = [])),
@@ -330,11 +302,6 @@ def _android_checks():
         "plain http mirror fails",
         request_errors(_request(mirror = "http://mirror.example.com/android")),
         ["android: mirror 'http://mirror.example.com/android' must use https"],
-    ))
-    checks.append(expect_equal(
-        "downgraded api level fails",
-        request_errors(_request(api_level = 29)),
-        ["android: api_level 29 is below 31"],
     ))
     checks.append(expect_equal(
         "pinned extra package fails",
@@ -352,63 +319,36 @@ def _android_checks():
         ["android: extra package 'emulator' is listed twice"],
     ))
     checks.append(expect_equal("opt-in packages pass", request_errors(_request(extra_packages = ["platform-tools", "emulator"])), []))
+    levels = sorted(PLATFORM_ARTIFACTS.keys())
     checks.append(expect_equal(
-        "unpinned api level fails",
-        request_errors(_request(api_level = 35)),
-        ["android: api_level 35 is not pinned; want one of 31, 32, 33, 34"],
+        "unpinned api levels fail",
+        [request_errors(_request(api_level = level)) for level in [levels[0] - 1, levels[-1] + 1]],
+        [["android: api_level %d is not pinned; want one of %s" % (level, ", ".join([str(pinned) for pinned in levels]))] for level in [levels[0] - 1, levels[-1] + 1]],
     ))
     checks.append(expect_equal("pinned api level passes", request_errors(_request(api_level = 32)), []))
-    checks.append(expect_equal("default api level is zero", default_request().api_level, 0))
     checks.append(expect_equal("platform artifact errors", artifact_errors(PLATFORM_ARTIFACTS, "", False), []))
     checks.append(expect_equal("platform-tools artifact errors", artifact_errors(PLATFORM_TOOLS_ARTIFACTS, PLATFORM_TOOLS_ARCHIVE_PREFIX), []))
     checks.append(expect_equal("emulator artifact errors", artifact_errors(EMULATOR_ARTIFACTS, ""), []))
-    checks.append(expect_false("no windows arm64 emulator", "windows_arm64" in EMULATOR_ARTIFACTS))
     checks.append(expect_contains(
         "wrong platform archive fails",
         "; ".join(artifact_errors({31: _artifact(PLATFORM_ARTIFACTS[31], archive = "platform-32_r01.zip")}, "", False)),
         "want one starting with 'platform-31'",
     ))
-    checks.append(expect_equal("platform repository", platform_repository_name(), "dx_android_platform"))
-    checks.append(expect_equal("platform-tools repository", platform_tools_repository_name("linux_x86_64"), "dx_android_platform_tools_linux_x86_64"))
-    checks.append(expect_equal("emulator repository", emulator_repository_name("linux_x86_64"), "dx_android_emulator_linux_x86_64"))
     checks.append(expect_equal("platform cache identity", canonical_id_for("u", "platform"), "dx-android-platform-archive:u"))
     checks.append(expect_equal("disabled request has no repositories", package_repositories(_request(enabled = False)), {}))
     default_repos = package_repositories(default_request())
-    checks.append(expect_equal("default platform repository", str(default_repos["platform"]), '{34: "dx_android_platform"}'))
+    checks.append(expect_equal("default platform", list(default_repos["platform"]), [DEFAULT_PLATFORM_LEVEL]))
     checks.append(expect_false("default request skips opt-in packages", "emulator" in default_repos or "platform_tools" in default_repos))
-    checks.append(expect_true("api_level changes what is fetched", package_repositories(_request(api_level = 31)) != default_repos))
-    checks.append(expect_equal("api_level selects the platform", str(package_repositories(_request(api_level = 31))["platform"]), '{31: "dx_android_platform"}'))
-    checks.append(expect_true(
-        "extra_packages changes what is fetched",
-        package_repositories(_request(extra_packages = ["platform-tools"])) != default_repos,
-    ))
-    checks.append(expect_equal(
-        "platform-tools repositories",
-        package_repositories(_request(extra_packages = ["platform-tools"]))["platform_tools"],
-        {
-            "linux_x86_64": "dx_android_platform_tools_linux_x86_64",
-            "macos_arm64": "dx_android_platform_tools_macos_arm64",
-            "macos_x86_64": "dx_android_platform_tools_macos_arm64",
-            "windows_arm64": "dx_android_platform_tools_windows_x86_64",
-            "windows_x86_64": "dx_android_platform_tools_windows_x86_64",
-        },
-    ))
-    checks.append(expect_equal(
-        "emulator repositories",
-        package_repositories(_request(extra_packages = ["emulator"]))["emulator"],
-        {
-            "linux_x86_64": "dx_android_emulator_linux_x86_64",
-            "macos_arm64": "dx_android_emulator_macos_arm64",
-            "macos_x86_64": "dx_android_emulator_macos_x86_64",
-            "windows_x86_64": "dx_android_emulator_windows_x86_64",
-        },
-    ))
+    checks.append(expect_equal("api_level selects the platform", list(package_repositories(_request(api_level = 31))["platform"]), [31]))
+    for package, kind in {"emulator": "emulator", "platform-tools": "platform_tools"}.items():
+        repos = package_repositories(_request(extra_packages = [package]))
+        checks.append(expect_equal(package + " adds only its own repositories", [key for key in repos if key not in default_repos], [kind]))
     disabled_hub = hub_build({}, {}, BUNDLETOOL_REPOSITORY)
     checks.append(expect_false("disabled hub selects nothing", "select(" in disabled_hub))
     checks.append(expect_contains("disabled hub still aliases bundletool", disabled_hub, "@" + BUNDLETOOL_REPOSITORY + "//file"))
     pinned = app_sdk_layout(_request(api_level = 0), "linux_x86_64")
     checks.append(expect_equal("app sdk dirs", [entry.dest for entry in pinned], ["build-tools/" + BUILD_TOOLS, "platforms/android-%d" % DEFAULT_PLATFORM_LEVEL, "platform-tools"]))
-    checks.append(expect_equal("app sdk platform archive", pinned[1].artifact.archive, PLATFORM_ARTIFACTS[34].archive))
+    checks.append(expect_equal("app sdk platform archive", pinned[1].artifact.archive, PLATFORM_ARTIFACTS[DEFAULT_PLATFORM_LEVEL].archive))
     leveled = app_sdk_layout(_request(api_level = 33), "linux_x86_64")
     checks.append(expect_equal("app sdk leveled dirs", [entry.dest for entry in leveled], ["build-tools/" + BUILD_TOOLS, "platforms/android-33", "platform-tools"]))
     checks.append(expect_equal("app sdk leveled platform archive", leveled[1].artifact.archive, PLATFORM_ARTIFACTS[33].archive))
@@ -419,8 +359,8 @@ def _android_checks():
     checks.append(expect_equal("app sdk linux arm64", app_sdk_layout(_request(api_level = 0), "linux_arm64"), []))
     checks.append(expect_equal("app sdk substitutions", app_sdk_substitutions(_request(api_level = 33)), {
         "__api_levels__": '"33"',
-        "__build_tools_directory__": "35.0.0",
-        "__build_tools_version__": "35.0.0",
+        "__build_tools_directory__": BUILD_TOOLS,
+        "__build_tools_version__": BUILD_TOOLS,
         "__default_api_level__": "33",
         "__system_image_dirs__": "",
     }))
@@ -432,27 +372,22 @@ def _toolchain_checks():
     checks = []
     checks.append(expect_equal(
         "enabled selection is clean",
-        toolchain_repo_errors("27.0.12077973", 31, "shared"),
+        toolchain_repo_errors(31, "shared"),
         [],
     ))
     checks.append(expect_equal(
         "zero api is clean",
-        toolchain_repo_errors("27.2.12479018", 0, "static"),
+        toolchain_repo_errors(0, "static"),
         [],
     ))
     checks.append(expect_equal(
-        "other lineage fails",
-        toolchain_repo_errors("26.3.11579264", 31, "shared"),
-        ["android: ndk revision '26.3.11579264' is outside r27"],
-    ))
-    checks.append(expect_equal(
         "downgraded api fails",
-        toolchain_repo_errors("27.0.12077973", 29, "shared"),
+        toolchain_repo_errors(29, "shared"),
         ["android_ndk_toolchain: api_level 29 is below 31"],
     ))
     checks.append(expect_equal(
         "unknown runtime fails",
-        toolchain_repo_errors("27.0.12077973", 31, "system"),
+        toolchain_repo_errors(31, "system"),
         ["android: cxx_runtime 'system' is unknown: want shared, static, none"],
     ))
     return checks

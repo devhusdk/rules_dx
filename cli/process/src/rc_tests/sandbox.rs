@@ -1,5 +1,5 @@
 use super::{GIB, Machine, SYSTEM_RC};
-use crate::rc::{BazelRcPolicy, choose_sandbox_base, nested_shared_dir, sections};
+use crate::rc::{BazelRcPolicy, choose_sandbox_base, nested_shared_dir};
 use dx_path::host::Os;
 use std::fs;
 use std::path::Path;
@@ -7,7 +7,7 @@ use std::path::Path;
 use std::path::PathBuf;
 
 fn shm_choice(machine: &Machine, os: Os, ci: bool, free: Option<u64>) -> Option<String> {
-    let lines = sections::load_rc(
+    let lines = dx_rc::load_rc(
         &|name| machine.env.get(name).cloned(),
         Path::new("/ws"),
         &|path| machine.files.get(path).cloned(),
@@ -155,7 +155,7 @@ fn only_unix_hosts_get_a_nested_writable_path() {
         "/ws/.bazelrc",
         &format!("test --test_env=DX_NESTED_SHARED={}\n", shared.display()),
     );
-    let lines = sections::load_rc(
+    let lines = dx_rc::load_rc(
         &|name| machine.env.get(name).cloned(),
         Path::new("/ws"),
         &|path| machine.files.get(path).cloned(),

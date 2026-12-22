@@ -3,7 +3,9 @@
 load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
 load("//core/quality:sources.bzl", "language_helper_admits")
 load("//tools/docs/cc:defs.bzl", "cc_shard_action", "doxygen_available")
-load("//tools/docs/ir:shard.bzl", "DocsShardInfo")
+load("//tools/docs/ir:shard.bzl", "DocsShardInfo", "docs_shard_groups")
+
+visibility(["//core/quality/testdata"])
 
 _CC_DOCS_TOOLCHAIN = "@bazel_tools//tools/cpp:toolchain_type"
 
@@ -16,13 +18,10 @@ def _cc_docs_shard(target, ctx):
     headers = target[CcInfo].compilation_context.direct_public_headers
     if not headers or not doxygen_available(ctx.file._doxygen_binary):
         return None
-    return cc_shard_action(ctx, language, headers, ctx.label.name, "_dx_docs/" + ctx.label.name, ctx.file._doxygen_binary, ctx.attr._doxygen[DefaultInfo].files, ctx.executable._cc_extract).shard
+    return cc_shard_action(ctx, language, headers, ctx.label.name, "_dx_docs/" + ctx.label.name, ctx.file._doxygen_binary, ctx.attr._doxygen[DefaultInfo].files, ctx.attr._cc_extract[DefaultInfo].files_to_run).shard
 
 def _real_cc_docs_aspect_impl(target, ctx):
-    shard = _cc_docs_shard(target, ctx)
-    if not shard:
-        return []
-    return [OutputGroupInfo(dx_results = depset([shard]), dx_docs_shards = depset([shard]))]
+    return docs_shard_groups(_cc_docs_shard(target, ctx))
 
 real_cc_docs_aspect = aspect(
     implementation = _real_cc_docs_aspect_impl,
@@ -31,8 +30,7 @@ real_cc_docs_aspect = aspect(
     attrs = {
         "_cc_extract": attr.label(
             cfg = "exec",
-            default = Label("@dx_prebuilt//dx:cc_extract"),
-            executable = True,
+            default = Label("@dx_doxygen//:extract_or_none"),
         ),
         "_doxygen": attr.label(
             cfg = "exec",

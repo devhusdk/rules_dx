@@ -5,6 +5,8 @@ load("//core:failure_test.bzl", "failure_test_rule")
 load("//core:platform_analysistest.bzl", "platform_actions_test", "platform_analysistest")
 load("//tools/testing:analysis_actions.bzl", "single_action")
 
+visibility("private")
+
 def _action_impl(ctx):
     env = analysistest.begin(ctx)
     action = single_action(env, "DxAppImage")

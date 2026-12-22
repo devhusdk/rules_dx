@@ -6,13 +6,11 @@ visibility("public")
 
 TOOLS = {
     "tinymist": {
-        "engine": "split",
         "kind": "file",
         "resources": "light",
         "shard": "typst",
     },
     "typstyle": {
-        "engine": "split",
         "kind": "file",
         "resources": "light",
         "shard": "typst",

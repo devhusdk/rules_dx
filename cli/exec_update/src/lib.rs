@@ -1,6 +1,7 @@
 extern crate alloc;
 mod dep_edit;
 mod github;
+mod guard;
 mod patch_drop;
 mod staged;
 mod step;

@@ -2,7 +2,8 @@ use crate::ToolSeverity;
 use crate::{ColumnEncoding, TextPosition};
 
 use super::common::{
-    FileFinding, ParseError, as_text, code_name, finding, known, prefixed, unformatted_at,
+    FileFinding, ParseError, as_text, code_name, extend_last, finding, known, prefixed,
+    unformatted_at,
 };
 
 const TOOL: &str = "erlfmt";
@@ -39,6 +40,8 @@ pub fn parse_erlfmt(
         }
         if let Some(error) = located_error(line, files) {
             errors.push(error);
+        } else {
+            extend_last(TOOL, &mut errors, line)?;
         }
     }
     let shaped = match code {
@@ -159,6 +162,29 @@ mod tests {
                 column: 12
             }
         );
+    }
+
+    #[test]
+    fn erlfmt_keeps_every_line_of_an_error() {
+        let files = ["src/bad.erl"];
+        for (stderr, want) in [
+            (
+                "Checking formatting...\nsrc/bad.erl:3:1: formatter result not equivalent. Please report this bug.\n\nf() ->\n    ok.\n",
+                Some("formatter result not equivalent. Please report this bug. f() -> ok."),
+            ),
+            (
+                "Checking formatting...\nsrc/bad.erl:7: formatter result invalid, could not reparse\n",
+                Some("formatter result invalid, could not reparse"),
+            ),
+            (
+                "Checking formatting...\nSkipping src/bad.erl because of missing @format pragma\nsrc/bad.erl:7: x\n",
+                None,
+            ),
+        ] {
+            let found = parse_erlfmt(b"", stderr.as_bytes(), Some(4i32), &files);
+            let message = found.ok().map(|all| all[0].finding.message.clone());
+            assert_eq!(message.as_deref(), want, "{stderr}");
+        }
     }
 
     #[test]

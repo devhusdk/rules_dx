@@ -692,7 +692,7 @@ failure_test(
     name = "install_files_test",
     size = "small",
     expected_failure_substring = "built 0 .ipa or .app outputs, want exactly one",
-    target = ":install_files_app",
+    target = ":install_files",
 )
 
 apple_ios_export(
@@ -704,7 +704,7 @@ failure_test(
     name = "export_simulator_test",
     size = "small",
     expected_failure_substring = "is not a device apple_ios_app",
-    target = ":export_simulator_meta",
+    target = ":export_simulator",
     target_compatible_with = ["@platforms//os:macos"],
 )
 
@@ -717,7 +717,7 @@ failure_test(
     name = "export_files_test",
     size = "small",
     expected_failure_substring = "is not a device apple_ios_app",
-    target = ":export_files_meta",
+    target = ":export_files",
 )
 
 signing_probe(
@@ -1384,7 +1384,7 @@ build_test(
     name = "demo_sign_build_test",
     size = "small",
     target_compatible_with = ["@platforms//os:macos"],
-    targets = [":demo_sign_meta"],
+    targets = [":demo_sign"],
 )
 
 apple_signing_tests(
@@ -1407,7 +1407,7 @@ failure_test(
     name = "sign_files_test",
     size = "small",
     expected_failure_substring = "//apple/tests:files' is not a macOS application",
-    target = ":sign_files_meta",
+    target = ":sign_files",
 )
 
 apple_macos_notarize(
@@ -1419,7 +1419,7 @@ failure_test(
     name = "notarize_files_test",
     size = "small",
     expected_failure_substring = "//apple/tests:files' is not a macOS application",
-    target = ":notarize_files_meta",
+    target = ":notarize_files",
 )
 
 test_suite(

@@ -1,4 +1,4 @@
-use super::common::{FileFinding, ParseError, as_text, code_name, prefixed};
+use super::common::{FileFinding, ParseError, as_text, prefixed, require_error};
 use super::zig_ast_check::zig_errors;
 
 const TOOL: &str = "zig";
@@ -19,27 +19,14 @@ pub fn parse_zig_compile(
             });
         }
     }
-    match code {
-        Some(0) if errors.is_empty() => Ok(errors),
-        Some(0) => Err(ParseError::shape(
+    if code == Some(0i32) && !errors.is_empty() {
+        return Err(ParseError::shape(
             TOOL,
             "exit 0 with error diagnostics (want 1)",
-        )),
-        Some(_) if !errors.is_empty() => Ok(errors),
-        other => {
-            let first = as_text(TOOL, output)?
-                .lines()
-                .find(|line| !line.trim().is_empty())
-                .unwrap_or("no output");
-            Err(ParseError::shape(
-                TOOL,
-                format!(
-                    "exit {} without a diagnostic for a checked file: {first}",
-                    code_name(other)
-                ),
-            ))
-        }
+        ));
     }
+    require_error(TOOL, &errors, code, as_text(TOOL, output)?)?;
+    Ok(errors)
 }
 
 #[cfg(test)]

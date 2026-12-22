@@ -27,6 +27,7 @@ pub struct Format {
     pub args: Vec<OsString>,
     pub csv: Option<PathBuf>,
     pub empty: &'static str,
+    pub env: Vec<(&'static str, PathBuf)>,
     pub parse: fn(&str) -> Vec<Row>,
 }
 
@@ -90,7 +91,10 @@ fn run(args: &[String], format: &Format) -> Result<(), (u8, String)> {
     let program = path::absolute(binary)
         .map_err(|error| (127, format!("could not run {binary}: {error}")))?;
     let output = run_captured(
-        Command::new(program).args(&format.args).args(rest),
+        Command::new(program)
+            .args(&format.args)
+            .args(rest)
+            .envs(format.env.clone()),
         BENCH_TIMEOUT,
     )
     .map_err(|error| (127, format!("could not run {binary}: {error}")))?;

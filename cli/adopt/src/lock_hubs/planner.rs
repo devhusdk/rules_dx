@@ -4,6 +4,7 @@ use super::tags::{build_script_cc_env_annotation, string, tag};
 use super::unlocked::declares_dependency;
 use super::{LockHubs, MODULE_FILE};
 use crate::AdoptError;
+use crate::module_deps::rules_dx_repo;
 use crate::module_pin::ModuleEdit;
 use crate::source_tree::{Listing, SourceTree};
 use alloc::sync::Arc;
@@ -57,6 +58,17 @@ impl Planner<'_> {
                     eco.ecosystem.clone()
                 }
             };
+        let imported = file.use_repos(&binding);
+        if let Some(hub) = hubs.iter().find(|hub| {
+            !imported.iter().any(|entry| entry.0 == **hub)
+                && self.files.iter().any(|module| module.defines_repo(hub))
+        }) {
+            self.notes.push(format!(
+                "{MODULE_FILE} already has another repository named {hub}; {} not wired. Remove or rename that repository, then run `dx generate --apply`",
+                eco.lock.as_deref().unwrap_or(&eco.manifest)
+            ));
+            return Ok(());
+        }
         self.text = file
             .insert_extension_block(&binding, &extension, &eco.ecosystem, tags, hubs)
             .map_err(refuse)?;
@@ -583,7 +595,7 @@ fn plan_with(
     let mut plan = Planner {
         files: &files,
         notes: Vec::new(),
-        repo: dx_module_bazel::rules_dx_repo(root),
+        repo: rules_dx_repo(root)?,
         root,
         text: text.clone(),
         tree,

@@ -1,6 +1,6 @@
 use serde::Deserialize;
 
-use super::common::{FileFinding, ParseError, finding, known, unformatted_at};
+use super::common::{FileFinding, ParseError, excerpt, finding, known, unformatted_at};
 use crate::{ColumnEncoding, Finding, TextPosition, ToolSeverity};
 
 #[derive(Debug, Deserialize)]
@@ -113,7 +113,7 @@ fn buildifier_syntax(stderr: &str, filename: &str) -> (u64, u64, String) {
             }
         }
     }
-    (1, 1, "syntax error".to_owned())
+    (1, 1, format!("syntax error: {}", excerpt(stderr)))
 }
 
 #[cfg(test)]
@@ -193,6 +193,10 @@ mod tests {
         assert_eq!(
             (fallback[0].finding.start, fallback[0].finding.end),
             (TextPosition { line: 1, column: 1 }, None)
+        );
+        assert!(
+            fallback[0].finding.message.contains("bad line"),
+            "{fallback:?}"
         );
         let empty = parse_buildifier(broken.as_bytes(), b"/s/broken.bzl:3:1:", &["/s/broken.bzl"])
             .expect("parsed");

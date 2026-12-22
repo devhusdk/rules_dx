@@ -21,8 +21,6 @@ python_test(
     data = [
         ":fixture_module",
         ":fixtures",
-        "//core/quality/artifacts:acquire.bzl",
-        "//core/quality/artifacts:extension.bzl",
     ],
     dep_group = "hello",
     deps = ["@dx_pypi_fixtures//pytest"],

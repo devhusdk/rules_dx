@@ -125,7 +125,7 @@ func setIncludes(args language.GenerateArgs, gen []*rule.Rule) {
 				target = prior
 			}
 		}
-		if common.KeptAttr(target, compileDataAttr) {
+		if keptAttr(target, compileDataAttr) {
 			continue
 		}
 		old := target.Attr(compileDataAttr)

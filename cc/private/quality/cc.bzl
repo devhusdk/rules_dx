@@ -4,7 +4,7 @@ load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
 load("//cc/private:clang_syntax.bzl", "ClangSyntaxInfo", "clang_syntax_aspect", "staged_tidy_diagnostics")
 load("//cc/private/quality:nvcc_syntax.bzl", "NvccSyntaxInfo", "nvcc_syntax_aspect")
 load("//core/quality:family_hooks.bzl", "stage", "without")
-load("//core/quality:real_core.bzl", "real_config", "real_config_flag", "real_context", "real_make_aspect", "real_member")
+load("//core/quality:real_core.bzl", "real_config", "real_context", "real_make_aspect", "real_member")
 load("//core/quality:sources.bzl", "language_helper_admits")
 load("//core/quality/private:native_config_impl.bzl", "native_config_scratch_rel")
 
@@ -48,7 +48,6 @@ _qml_context_aspect = aspect(
 
 TOOLS = {
     "clang_format": {
-        "config": real_config_flag("//config:config_clang_format"),
         "kind": "file",
         "resources": "light",
     },
@@ -57,7 +56,6 @@ TOOLS = {
         "resources": "heavy",
     },
     "clang_tidy": {
-        "config": real_config_flag("//config:config_clang_tidy"),
         "kind": "upstream",
         "resources": "heavy",
     },
@@ -66,13 +64,11 @@ TOOLS = {
         "resources": "heavy",
     },
     "qmlformat": {
-        "config": real_config_flag("//config:config_qmlformat"),
         "fallback": "@rules_dx//config:tool_qmlformat_fallback",
         "kind": "setting",
         "resources": "light",
     },
     "qmllint": {
-        "config": real_config_flag("//config:config_qmllint"),
         "fallback": "@rules_dx//config:tool_qmllint_default",
         "kind": "setting",
         "resources": "tiny",

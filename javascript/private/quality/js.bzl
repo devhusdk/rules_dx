@@ -1,14 +1,13 @@
 """JavaScript and TypeScript real quality aspects."""
 
 load("//core/quality:family_hooks.bzl", "default_files_hook", "without")
-load("//core/quality:real_core.bzl", "real_config", "real_config_flag", "real_context", "real_make_aspect", "real_member")
+load("//core/quality:real_core.bzl", "real_config", "real_context", "real_make_aspect", "real_member")
 load("//typescript/private/quality:tsc.bzl", "TscInfo", "tsc_aspect")
 
 visibility(["//avro/tests/conformance", "//core/quality/testdata", "//php/tests/conformance", "//tools/testing/conformance", "@dx_quality//..."])
 
 TOOLS = {
     "eslint": {
-        "config": real_config_flag("//config:config_eslint"),
         "env": [["JS_BINARY__NO_CD_BINDIR", "1"]],
         "extra": "files",
         "kind": "executable",
@@ -16,7 +15,6 @@ TOOLS = {
         "shard": "eslint",
     },
     "gplint": {
-        "config": real_config_flag("//config:config_gplint"),
         "env": [["JS_BINARY__NO_CD_BINDIR", "1"]],
         "extra": "files",
         "kind": "executable",
@@ -24,7 +22,6 @@ TOOLS = {
         "shard": "gplint",
     },
     "graphql_eslint": {
-        "config": real_config_flag("//config:config_graphql_eslint"),
         "env": [["JS_BINARY__NO_CD_BINDIR", "1"]],
         "extra": "files",
         "kind": "executable",
@@ -32,7 +29,6 @@ TOOLS = {
         "shard": "graphql_eslint",
     },
     "prettier": {
-        "config": real_config_flag("//config:config_prettier"),
         "env": [["JS_BINARY__NO_CD_BINDIR", "1"]],
         "extra": "files",
         "kind": "executable",
@@ -40,7 +36,6 @@ TOOLS = {
         "shard": "prettier",
     },
     "redocly": {
-        "config": real_config_flag("//config:config_redocly"),
         "env": [["JS_BINARY__NO_CD_BINDIR", "1"]],
         "extra": "files",
         "kind": "executable",
@@ -48,7 +43,6 @@ TOOLS = {
         "shard": "redocly",
     },
     "remark": {
-        "config": real_config_flag("//config:config_remark"),
         "env": [["JS_BINARY__NO_CD_BINDIR", "1"]],
         "extra": "files",
         "kind": "executable",
@@ -56,7 +50,6 @@ TOOLS = {
         "shard": "remark",
     },
     "stylelint": {
-        "config": real_config_flag("//config:config_stylelint"),
         "env": [["JS_BINARY__NO_CD_BINDIR", "1"]],
         "extra": "files",
         "kind": "executable",

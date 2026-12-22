@@ -3,7 +3,7 @@
 load("@bazel_skylib//rules:common_settings.bzl", "BuildSettingInfo")
 load("@rules_dotnet//dotnet/private:providers.bzl", "DotnetAssemblyRuntimeInfo")
 load("//core/quality:family_hooks.bzl", "stage")
-load("//core/quality:real_core.bzl", "real_config", "real_config_flag", "real_context", "real_make_aspect", "real_member")
+load("//core/quality:real_core.bzl", "real_config", "real_context", "real_make_aspect", "real_member")
 load("//dotnet/private:symbols.bzl", "fsharp_compile_defines")
 load("//dotnet/private/quality:fsc.bzl", "FscInfo", "FscUnsupportedInfo", "fsc_aspect")
 load("//dotnet/private/quality:roslyn.bzl", "RoslynInfo", "roslyn_aspect")
@@ -12,7 +12,6 @@ visibility(["//core/quality/testdata", "//tools/testing/conformance", "@dx_quali
 
 TOOLS = {
     "csharpier": {
-        "config": real_config_flag("//config:config_csharpier"),
         "kind": "executable",
         "resources": "light",
     },
@@ -21,7 +20,6 @@ TOOLS = {
         "resources": "light",
     },
     "fsharplint": {
-        "config": real_config_flag("//config:config_fsharplint"),
         "kind": "executable",
         "resources": "node",
     },
@@ -34,7 +32,6 @@ TOOLS = {
         "resources": "heavy",
     },
     "roslyn": {
-        "config": real_config_flag("//config:config_roslyn"),
         "kind": "upstream",
         "resources": "heavy",
     },

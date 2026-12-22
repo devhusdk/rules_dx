@@ -2,20 +2,18 @@
 
 load("//core:rlocation.bzl", "external_path")
 load("//core/quality:family_hooks.bzl", "stage", "without")
-load("//core/quality:real_core.bzl", "real_config", "real_config_flag", "real_context", "real_make_aspect", "real_member")
+load("//core/quality:real_core.bzl", "real_config", "real_context", "real_make_aspect", "real_member")
 load("//php/private:providers.bzl", "PhpInfo")
 
 visibility("public")
 
 TOOLS = {
     "phpcs": {
-        "config": real_config_flag("//config:config_phpcs"),
         "fallback": "@rules_dx//config:tool_phpcs_default",
         "kind": "setting",
         "resources": "medium",
     },
     "phpstan": {
-        "config": real_config_flag("//config:config_phpstan"),
         "fallback": "@rules_dx//config:tool_phpstan_default",
         "kind": "setting",
         "resources": "medium",

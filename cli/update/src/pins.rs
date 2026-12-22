@@ -71,7 +71,7 @@ pub fn drops_measured(workspace: &Path, planned: &[(String, String)]) -> Result<
         .map_err(|error| DxError::from_io(format!("cannot read {GLIBC_FILE}"), &error))?;
     let measured: Map<String, Value> = serde_json::from_str(&text)
         .map_err(|error| DxError::failure(format!("{GLIBC_FILE}: {error}")))?;
-    for &(ref manifest, ref new) in planned {
+    for (manifest, new) in planned {
         let old = fs::read_to_string(workspace.join(manifest))
             .map_err(|error| DxError::from_io(format!("cannot read {manifest}"), &error))?;
         if measured

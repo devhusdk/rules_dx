@@ -4,7 +4,6 @@ load("@rules_cc//cc:defs.bzl", _cc_binary = "cc_binary")
 load("//cc:defs.bzl", _cc_library = "cc_library")
 load("//cc/private:defs.bzl", "CC_COVERAGE_TRANSITION")
 load("//cli/launcher:defs.bzl", "NATIVE_LAUNCHER_ATTRS", "write_native_launcher")
-load("//core:cells.bzl", "cells_compatible_with")
 load("//core:fuzz_bench.bzl", "merge_tags", "with_default_size")
 load("//core:native_coverage.bzl", "dx_native_coverage_attrs", "dx_native_coverage_tool_env", "dx_native_coverage_toolchains", "dx_native_test_coverage")
 load("//core:platform.bzl", "platforms_transition")
@@ -15,13 +14,12 @@ load("//core/quality:sources.bzl", "QualitySourcesInfo")
 load("//erlang/private:beam.bzl", "NIFS_ATTR", "beam_providers")
 load("//erlang/private:providers.bzl", "BeamInfo", "ErlangNifInfo", "OtpToolInfo", "flat_deps", _ErlangAppInfo = "ErlangAppInfo")
 load("//erlang/private/toolchain:otp.bzl", "otp_runfiles")
-load("//erlang/private/toolchain:pins.bzl", "CELLS", "OTP_DIALYZER_UNPORTED_CELLS", "OTP_NIF_UNPORTED_CELLS")
 load(":app.bzl", _erlang_app = "erlang_app", _test_erlang_app = "test_erlang_app")
 load(":compile.bzl", _DEFAULT_ERLC_OPTS = "DEFAULT_ERLC_OPTS", _DEFAULT_TEST_ERLC_OPTS = "DEFAULT_TEST_ERLC_OPTS", _ErlcOptsInfo = "ErlcOptsInfo", _erlang_bytecode = "erlang_bytecode", _erlc_opts = "erlc_opts")
 load(":ct.bzl", _ct_test = "ct_test")
 load(":escript.bzl", _escript_archive = "escript_archive")
 load(":eunit.bzl", _eunit_test = "eunit_test")
-load(":kwargs.bzl", "beam_app_forward_kwargs", "erlang_bytecode_kwargs", "erlang_erlc_kwargs", "erlang_kwargs", "is_label", "nif_library_name", "nif_priv", "release_priv_path", _ERLANG_CELLS = "ERLANG_CELLS", _ERLANG_COMPATIBLE_WITH = "ERLANG_COMPATIBLE_WITH")
+load(":kwargs.bzl", "beam_app_forward_kwargs", "erlang_bytecode_kwargs", "erlang_erlc_kwargs", "erlang_kwargs", "is_label", "nif_library_name", "nif_priv", "release_priv_path", _ERLANG_COMPATIBLE_WITH = "ERLANG_COMPATIBLE_WITH")
 load(":launch.bzl", _otp_launch_descriptor = "otp_launch_descriptor")
 load(":xrl_yrl.bzl", _erlang_xrl_yrl = "erlang_xrl_yrl")
 
@@ -31,14 +29,9 @@ _RUNTIME_TOOLCHAIN_TYPE = Label("//erlang:toolchain_type")
 
 _EXEC_TOOLCHAIN_TYPE = Label("//erlang:exec_toolchain_type")
 
-ERLANG_CELLS = _ERLANG_CELLS
 ERLANG_COMPATIBLE_WITH = _ERLANG_COMPATIBLE_WITH
 
 ErlangAppInfo = _ErlangAppInfo
-
-ERLANG_NIF_COMPATIBLE_WITH = cells_compatible_with(CELLS, "//erlang/private/toolchain", [cell for cell in ERLANG_CELLS if cell not in OTP_NIF_UNPORTED_CELLS], "erlang")
-
-ERLANG_DIALYZER_COMPATIBLE_WITH = cells_compatible_with(CELLS, "//erlang/private/toolchain", [cell for cell in ERLANG_CELLS if cell not in OTP_DIALYZER_UNPORTED_CELLS], "erlang")
 
 DEFAULT_TEST_ERLC_OPTS = _DEFAULT_TEST_ERLC_OPTS
 
@@ -326,7 +319,7 @@ def erlang_nif(name, srcs, hdrs = [], deps = None, copts = [], visibility = None
     deps = deps or []
     if "/" in name:
         fail("erlang_nif " + name + ": the name is a file name, not a path")
-    kwargs = dx_language_kwargs(kwargs, [], ERLANG_NIF_COMPATIBLE_WITH)
+    kwargs = dx_language_kwargs(kwargs, [], ERLANG_COMPATIBLE_WITH)
     compatible = kwargs["target_compatible_with"]
     tags = kwargs.get("tags", None)
     testonly = kwargs.get("testonly", False)

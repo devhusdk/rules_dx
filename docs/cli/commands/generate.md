@@ -65,7 +65,7 @@ dx generate [--apply] [--here] [--diff] [scope ...] [-- bazel-options ...]
 
 Arguments after `--` go to Bazel unchanged, also in the Bazel runs of the lock steps.
 
-A check that found nothing to change does not run again until a workspace file, a Bazel or dx setting, an environment variable or the `bazel` or `dx` binary changes. When `DX_DOWNLOADER_CONFIG`, `SSL_CERT_FILE` or `NETRC` holds a relative path, every check runs.
+A check that found nothing to change does not run again until a workspace file, a Bazel or dx setting, an environment variable or the `bazel` or `dx` binary changes. It also runs again when a host file or directory changes that Bazel recorded for a repository rule or a module extension. When `DX_DOWNLOADER_CONFIG`, `SSL_CERT_FILE` or `NETRC` holds a relative path, every check runs.
 
 ## Scopes
 
@@ -145,6 +145,7 @@ For a manifest at the workspace root, `dx generate --apply` can also write the f
 - A `zig.lock.json`, `swiftpm.lock.json`, `hex.lock.json`, `cabal.lock.json`, `opam.lock.json`, `cpan.lock.json` or `ruby.lock.json` that already sits at the root beside its manifest gets its hub without that step.
 - In another directory, `uv.lock`, `pnpm-lock.yaml` and `pubspec.lock` files that exist get a hub too, `pubspec.lock` for one directory only. Declare every other lock yourself.
 - A stanza you wrote is left alone.
+- When `MODULE.bazel` already has another repository with the name in the Hub column, dx adds no hub and prints which name is taken. Remove or rename that repository, then run `dx generate --apply` again.
 - Without `--apply`, dx prints what it would create or add, such as `dx: would create <lock>; run dx generate --apply`, and exits `1`.
 - Each wiring step is also a `notice` in JSON, with code `wiring`, `wiring_pending`, or `wiring_failed`.
 

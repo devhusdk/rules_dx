@@ -11,13 +11,11 @@ TOOLS = {
         "fallback": "@rules_dx//config:tool_sorbet_default",
         "kind": "setting",
         "resources": "medium",
-        "shard": "ruby",
     },
     "rubocop": {
         "config": real_config_flag("//config:config_rubocop"),
         "kind": "executable",
         "resources": "medium",
-        "shard": "ruby",
     },
 }
 
@@ -25,17 +23,14 @@ SHARD_SPECS = {
     "real_ruby_typecheck": {
         "capability": "typecheck",
         "doc": "Additive Ruby typecheck family aspect (Sorbet).",
-        "shard": "ruby",
     },
     "real_ruby_format": {
         "capability": "format",
         "doc": "Additive Ruby format family aspect (RuboCop).",
-        "shard": "ruby",
     },
     "real_ruby_lint": {
         "capability": "lint",
         "doc": "Additive Ruby lint family aspect (RuboCop).",
-        "shard": "ruby",
     },
 }
 
@@ -56,6 +51,7 @@ HOOKS = {"sorbet": _sorbet_hook}
 _CFG = real_config(
     tools = TOOLS,
     shard_specs = SHARD_SPECS,
+    shard = "ruby",
     hook_order = HOOK_ORDER,
     context_hooks = HOOKS,
 )

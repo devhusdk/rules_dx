@@ -13,6 +13,7 @@ mod js_and_python_hubs;
 mod lock_tag_hubs;
 mod lookups;
 mod pnpm_tooling;
+mod repo_names;
 mod resolver_sets;
 mod unlocked_manifests;
 

@@ -178,16 +178,6 @@ impl<'a> Swift<'a> {
         Ok(pins)
     }
 
-    #[must_use]
-    #[inline]
-    pub fn spec(hub: &dx_families::Hub) -> Spec {
-        Spec {
-            ecosystem: hub.ecosystem.clone(),
-            manifest: vec![hub.manifest.clone()],
-            state: hub.state.iter().cloned().collect(),
-        }
-    }
-
     fn write_state(&self, scratch: &Scratch) -> Result<(), Error> {
         let text = std::fs::read_to_string(scratch.set().join(&self.manifest))
             .map_err(|error| Error::new(format!("{}: {error}", self.manifest)))?;
@@ -302,11 +292,6 @@ impl Resolver for Swift<'_> {
             groups: BTreeMap::new(),
             packages,
         })
-    }
-
-    #[inline]
-    fn sources(&self) -> Vec<String> {
-        Vec::new()
     }
 }
 
@@ -635,6 +620,6 @@ pub fn run_process(args: &[String]) -> i32 {
     let Some(hub) = dx_families::hub("swiftpm") else {
         return dx_lock::missing_hub("swiftpm");
     };
-    let spec = Swift::spec(hub);
+    let spec = Spec::from(hub);
     dx_lock::run_process(&spec, &Swift::new(swift, &spec, &HttpFetch::new()), &rest)
 }

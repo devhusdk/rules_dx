@@ -12,9 +12,9 @@ use alloc::collections::BTreeSet;
 use core::ops::Range;
 use dx_error::code::ErrorCode;
 use dx_exec_core::common::{
-    CODE_GENERATION_FAILED, Env, PhaseEffects, PhaseKind, PhaseRun, bazel_failure_code,
-    check_stdout_write, emit_bazel_exit, emit_built, emit_event, kept_child, operational_output,
-    pre_exec, resolve_failed, run_bazel_output,
+    Env, PhaseEffects, PhaseKind, PhaseRun, bazel_failure_code, check_stdout_write,
+    emit_bazel_exit, emit_built, emit_event, kept_child, operational_output, pre_exec,
+    resolve_failed, run_bazel_output,
 };
 use dx_exec_reports::pinned_tool::QueryBazel;
 use dx_output::{
@@ -570,7 +570,7 @@ fn emit_generate_events(
         if let Err(exit) = emit_built(
             env.out,
             dx_output::generation_error_event(
-                CODE_GENERATION_FAILED,
+                ErrorCode::GenerationFailed,
                 &generation_error.message,
                 package,
                 Some("execute"),

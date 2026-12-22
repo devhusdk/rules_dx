@@ -1241,7 +1241,7 @@ fn emit_json(
         emit_built(
             out,
             error_event(
-                ErrorCode::UpdateOutdatedLookupFailed.name(),
+                ErrorCode::UpdateOutdatedLookupFailed,
                 &format!("{}:{}: {}", error.set, error.package, error.reason),
                 None,
                 None,

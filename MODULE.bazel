@@ -657,6 +657,7 @@ single_version_override(
     patches = [
         "//patches/rules_android:bundle_keystore_properties.patch",
         "//patches/rules_android:create_system_jar_extract.patch",
+        "//patches/rules_android:dex_forwarded_deps.patch",
         "//patches/rules_android:java8_dex_runfiles.patch",
         "//patches/rules_android:jvm_no_initial_heap.patch",
         "//patches/rules_android:public_bzl_library.patch",
@@ -1666,36 +1667,6 @@ dx_pins.archive(
     starlark = "BUILD.bazel",
 )
 dx_pins.archive(
-    name = "rules_ocaml",
-    bzl_srcs = True,
-    dropped = [
-        ".bazelignore",
-        ".bazelrc",
-        ".gitignore",
-        "MODULE.bazel",
-        "README.adoc",
-        "docs",
-        "stardoc",
-        "tools",
-    ],
-    patches = [
-        "//patches/rules_ocaml:empty_glob.patch",
-        "//patches/rules_ocaml:hermetic_ocaml.patch",
-        "//patches/rules_ocaml:native_cc_env.patch",
-        "//patches/rules_ocaml:option_visibility.patch",
-        "//patches/rules_ocaml:compile_env.patch",
-        "//patches/rules_ocaml:platform_alias.patch",
-        "//patches/rules_ocaml:platform_names.patch",
-        "//patches/rules_ocaml:static_cc_deps.patch",
-        "//patches/rules_ocaml:toolchain_type_alias.patch",
-        "//patches/rules_ocaml:dx_providers.patch",
-        "//patches/rules_ocaml:manifest_level.patch",
-        "//patches/rules_ocaml:keep_host_platform.patch",
-    ],
-    pins = "//ocaml:pins.json",
-    starlark = "BUILD.bazel",
-)
-dx_pins.archive(
     name = "rules_cuda",
     dropped = [
         ".bazelrc",
@@ -1952,11 +1923,17 @@ dx_pins.archive(
 )
 dx_pins.archive(
     name = "cosign_linux_arm64",
+    build = "//deploy/private/release/cosign:cosign.BUILD.bazel",
+    inner = ["data.tar.gz"],
     pins = "//deploy/private/release:pins.json",
+    required = ["usr/bin/cosign-linux-arm64"],
 )
 dx_pins.archive(
     name = "cosign_linux_x86_64",
+    build = "//deploy/private/release/cosign:cosign.BUILD.bazel",
+    inner = ["data.tar.gz"],
     pins = "//deploy/private/release:pins.json",
+    required = ["usr/bin/cosign-linux-amd64"],
 )
 dx_pins.archive(
     name = "cosign_macos_arm64",
@@ -2161,7 +2138,6 @@ use_repo(
     "rules_fortran",
     "rules_haskell",
     "rules_julia",
-    "rules_ocaml",
     "rules_perl",
     "rules_powershell",
     "rules_ruby",
@@ -2355,6 +2331,7 @@ single_version_override(
         "//patches/rules_flutter:registered_toolchains_lazy.patch",
         "//patches/rules_flutter:fetch_spokes_in_parallel.patch",
         "//patches/rules_flutter:fetch_library_dependencies_in_parallel.patch",
+        "//patches/rules_flutter:web_sdk_without_dart_bin.patch",
     ],
     version = "0.4.1",
 )
@@ -2662,6 +2639,7 @@ use_repo(
     "dx_ocaml_toolchains__linux_arm64",
     "dx_ocaml_toolchains__linux_x86_64",
     "dx_ocaml_toolchains__macos_arm64",
+    "dx_ocaml_tools_duniverse",
 )
 
 opam_dev = use_extension("//ocaml:extensions.bzl", "opam", dev_dependency = True)
@@ -2680,7 +2658,7 @@ opam_dev.lock(
 )
 use_repo(opam_dev, "ocaml_app", "ocaml_fuzz")
 
-register_toolchains("@dx_toolchains//ocaml:all")
+register_toolchains("//toolchains/ocaml:all")
 
 fortran = use_extension("//fortran:extensions.bzl", "fortran")
 use_repo(fortran, "dx_fortran_flang_rt")
@@ -3946,7 +3924,6 @@ use_repo(
     "dx_mdbook_macos_x86_64",
     "dx_mdbook_windows_x86_64",
     "dx_nixfmt_linux_x86_64",
-    "dx_ocaml_tools_duniverse",
     "dx_opa_linux_arm64",
     "dx_opa_linux_x86_64",
     "dx_opa_macos_arm64",

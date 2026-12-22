@@ -122,6 +122,7 @@ dx has no suppression of its own. Use the tool's native inline form:
 | `0` | Success. |
 | `1` | Findings at or above `--fail-on`; any proposed change in a check; an incomplete result set; a target that did not converge; a conflicting or unapplied fix; a failed report write; build output or a large file in the change (`lint` without `--apply`). |
 | `2` | Usage or scope error, such as a file that no target uses or a directory without a `BUILD` file, or `git` failed in the build output check. |
+| `3` | `lint --breaking-against` could not find the merge base with `REF`, get `buf`, or write its temporary files. |
 | Bazel's code | Bazel failed. |
 | `128`+N | A signal stopped dx. |
 

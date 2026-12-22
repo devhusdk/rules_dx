@@ -15,10 +15,7 @@ real_source_target(
 )
 
 exports_files(
-    [
-        "hub.bzl",
-        "package.bzl",
-    ],
+    ["package.bzl"],
     visibility = ["//:__subpackages__"],
 )
 

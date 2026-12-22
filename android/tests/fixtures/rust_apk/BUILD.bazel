@@ -2,7 +2,7 @@
 
 load("@rules_java//java:java_binary.bzl", "java_binary")
 load("@rules_shell//shell:sh_binary.bzl", "sh_binary")
-load("//android:defs.bzl", "android_adb_install", "android_adb_log", "android_adb_start", "android_apk_set", "android_check", "android_rust_apk", "android_sign")
+load("//android:defs.bzl", "android_adb_install", "android_adb_log", "android_adb_start", "android_apk", "android_apk_set", "android_check", "android_sign")
 load("//cc:defs.bzl", "cc_library")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_binary", "rust_static_library", "rust_test")
@@ -48,7 +48,7 @@ cc_library(
     alwayslink = True,
 )
 
-android_rust_apk(
+android_apk(
     name = "app_apk",
     testonly = True,
     app_id = "com.example.dxrustapk",
@@ -60,7 +60,7 @@ android_rust_apk(
     deps = [":app_jni"],
 )
 
-android_rust_apk(
+android_apk(
     name = "arm_apk",
     testonly = True,
     app_id = "com.example.dxrustapk",
@@ -150,13 +150,13 @@ android_adb_log(
     serial = "emulator-5554",
 )
 
-android_rust_apk(
+android_apk(
     name = "custom_apk",
     testonly = True,
-    api_level = 33,
     app_id = "org.example.custom.dxrustapk",
     assets = glob(["assets/**"]),
     assets_dir = "assets",
+    min_os = {"android": "33"},
     permissions = [
         "android.permission.ACCESS_NETWORK_STATE",
         "android.permission.VIBRATE",
@@ -306,7 +306,12 @@ android_check(
         ],
     )
     for name, signer, unsigned, tags in [
-        ("sign_test", ":sign", ":unsigned.apk", ["row:android"]),
+        (
+            "sign_test",
+            ":sign",
+            ":unsigned.apk",
+            ["row:android"],
+        ),
         ("sign_app_test", ":sign_app", ":app_apk_unsigned_file", []),
         (
             "consumer_sign_test",

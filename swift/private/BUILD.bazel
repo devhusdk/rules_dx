@@ -9,7 +9,6 @@ package(default_visibility = [
 
 exports_files([
     "defs.bzl",
-    "providers.bzl",
     "swift_format.BUILD.bazel",
 ])
 

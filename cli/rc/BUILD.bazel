@@ -1,0 +1,52 @@
+load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("//rust:defs.bzl", "rust_library", "rust_test")
+load("//tools/testing:module_srcs.bzl", "module_srcs")
+load("//tools/visibility:visibility.bzl", "VIS_CLI_DEPLOY_QUALITY_TOOLS")
+
+package(default_visibility = VIS_CLI_DEPLOY_QUALITY_TOOLS)
+
+rust_library(
+    name = "dx_rc",
+    srcs = ["src/lib.rs"],
+    crate_name = "dx_rc",
+    crate_root = "src/lib.rs",
+    deps = [
+        "//cli/host_env:dx_host_env",
+        "//cli/path:dx_path",
+    ],
+)
+
+rust_test(
+    name = "dx_rc_test",
+    size = "small",
+    srcs = [
+        "src/lib.rs",
+        "src/lib_tests.rs",
+    ],
+    coverage_lib = ":dx_rc",
+    crate_name = "dx_rc",
+    crate_root = "src/lib.rs",
+    deps = [
+        "//cli/host_env:dx_host_env",
+        "//cli/path:dx_path",
+    ],
+)
+
+real_source_target(
+    name = "corpus_starlark",
+    starlark_srcs = ["BUILD.bazel"],
+    tags = ["corpus"],
+)
+
+real_source_target(
+    name = "corpus_toml",
+    tags = ["corpus"],
+    toml_srcs = ["Cargo.toml"],
+)
+
+exports_files(
+    ["Cargo.toml"],
+    visibility = ["//visibility:public"],
+)
+
+module_srcs(name = "module_srcs")

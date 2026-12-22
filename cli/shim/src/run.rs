@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 use dx_error::stdio::write_line;
 
 use crate::fetch::{self, ChecksumSource, Request};
-use crate::head;
+use crate::head::SharedBuild;
 use crate::own;
 use crate::protocol::{self, LaunchError, Platform, Route, VersionSource};
 use dx_error::stdio;
@@ -132,11 +132,11 @@ fn run(args: Vec<OsString>) -> Result<i32, LaunchError> {
             let module_file = protocol::find_module_file(&cwd);
             let root = module_file.as_deref().and_then(Path::parent);
             if let Some(root) = root
-                && head::runs_from_head(own, root, &args)
+                && own
+                && args.first().is_some_and(|first| first == "worktree")
+                && let Some(build) = SharedBuild::of(root, &cache_dir(&env_get, Os::host())?)
             {
-                let cache = cache_dir(&env_get, Os::host())?;
-                let bin = head::dx_from_head(root, &head::build_dir(&cache, root))?;
-                return exec(&bin, args);
+                return exec(&build.dx()?, args);
             }
             from_source(own, root.unwrap_or(&cwd), args)
         }

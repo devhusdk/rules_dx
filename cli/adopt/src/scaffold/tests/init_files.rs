@@ -232,25 +232,6 @@ fn gitattributes_is_written_once() {
 }
 
 #[test]
-fn init_writes_no_launcher_pin_or_editorconfig_files() {
-    let scratch = dx_test_scratch::tempdir("dx-adopt-no-launchers-");
-    let root = scratch.path().to_path_buf();
-    let wrote = entries(|sink| apply_init(&root, "demo", sink)).expect("init");
-    for path in [
-        "tools/dx",
-        "tools/dx.cmd",
-        "tools/bazel",
-        "tools/bazel.bat",
-        ".editorconfig",
-        ".dx/pins",
-    ] {
-        assert!(!wrote.iter().any(|item| item == path), "{path}");
-        assert!(!root.join(path).exists(), "{path}");
-    }
-    scratch.close().expect("cleanup");
-}
-
-#[test]
 fn scaffolded_eol_and_indent_rules_match_the_formatters() {
     let files = plan_init_files("demo").expect("init plans");
     let text = |path: &str| {

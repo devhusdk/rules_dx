@@ -41,9 +41,9 @@ cc_test(
 codegen_shard_argv_test(
     name = "shapes_cc_shard_argv_test",
     entries = [
-        "gen/thrift/tests/fixtures/api/color.thrift|gen||thrift/tests/fixtures/api/_thrift_cc/thrift/tests/fixtures/api/color.thrift",
-        "gen/thrift/tests/fixtures/api/shape.thrift|gen||thrift/tests/fixtures/api/_thrift_cc/thrift/tests/fixtures/api/shape.thrift",
-        "gen/thrift/tests/fixtures/base/common.thrift|gen||thrift/tests/fixtures/base/_thrift_cc/thrift/tests/fixtures/base/common.thrift",
+        "gen/thrift/tests/fixtures/api/color.thrift|gen||thrift/tests/fixtures/api/api_thrift_cc/thrift/tests/fixtures/api/color.thrift",
+        "gen/thrift/tests/fixtures/api/shape.thrift|gen||thrift/tests/fixtures/api/api_thrift_cc/thrift/tests/fixtures/api/shape.thrift",
+        "gen/thrift/tests/fixtures/base/common.thrift|gen||thrift/tests/fixtures/base/base_thrift_cc/thrift/tests/fixtures/base/common.thrift",
     ],
     language = "cpp",
     output = "thrift/tests/shapes_cc.dxcodegen.pb",

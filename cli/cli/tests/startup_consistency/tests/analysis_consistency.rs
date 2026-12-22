@@ -11,8 +11,8 @@ mod tests {
     use dx_plan::args::{Command, WorkflowVerb};
     use dx_plan::plan::{plan_build, plan_generate, plan_workflow};
     use dx_plan::resolve::{
-        QueryResult, QueryRunner, RepositoryOptionsQuery, ResolvedScope, RuleGraph,
-        SelectionContext, fetch_options, repository_options, run_label_query_file,
+        QueryResult, QueryRunner, RepositoryOptionsQuery, ResolvedScope, RuleGraph, fetch_options,
+        repository_options, run_label_query_file,
     };
     use dx_process::Scope;
 
@@ -90,17 +90,9 @@ mod tests {
         drop(label_query);
         let graph = RuleGraph::load_packages(workspace, &runner, &startup(), &["//a:x".to_owned()]);
         drop(graph);
-        let selection = SelectionContext::unconfigured(&startup())
-            .selection_argv("query", &[], "//a:x")
-            .expect("selection argv");
-        drop(
-            runner
-                .run_query(&selection, workspace)
-                .expect("selection query"),
-        );
         let calls = recorder.calls.take();
-        assert_eq!(calls.len(), 3, "{calls:?}");
-        ["label query", "rule graph query", "selection query"]
+        assert_eq!(calls.len(), 2, "{calls:?}");
+        ["label query", "rule graph query"]
             .into_iter()
             .zip(calls)
             .collect()

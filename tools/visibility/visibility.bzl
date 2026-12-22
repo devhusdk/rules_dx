@@ -83,3 +83,5 @@ VIS_TOOLS_CLI_TEST = ["//tools/visibility:tools_cli_test"]
 VIS_DX_ROOTS = ["//tools/visibility:dx_roots"]
 
 VIS_DX_COMMANDS = ["//tools/visibility:dx_commands"]
+
+VIS_LOCK_TOOLS = ["//tools/visibility:lock_tools"]

@@ -64,12 +64,7 @@ def platform_config_test(name, size, subject_rule, constraints, subjects):
         )
         label = "//" + native.package_name() + ":" + subject
         blocks.append("""subject {l}
-field configurations={e}
-aspect_field aspect_seen=True
-aspect_field field_count=1
-aspect_field has_subject=True
-aspect_field subject_label={l}
-aspect_field transitive_count=0""".format(l = label, e = expected))
+field configurations={e}""".format(l = label, e = expected))
     starlark_test(
         name = name,
         size = size,

@@ -1,6 +1,6 @@
 """Generated from every <lang>/lang.json by //core/modules:lang_projections; refresh with `bazel run //core/modules:update_lang_projections`."""
 
-visibility(["//core/...", "//haskell/...", "//ruby/...", "//tools/..."])
+visibility(["//ansible/...", "//core/...", "//haskell/...", "//julia/...", "//ruby/...", "//tools/..."])
 
 LANGS = json.decode("""{
   "android": {
@@ -8,8 +8,7 @@ LANGS = json.decode("""{
     "entry_points": [
       "android_java_library",
       "android_kotlin_library",
-      "android_native_library",
-      "android_rust_apk",
+      "android_apk",
       "android_apk_set",
       "android_check",
       "android_sign",
@@ -125,7 +124,11 @@ LANGS = json.decode("""{
     "tools": [
       "ansible_lint",
       "yamlfmt"
-    ]
+    ],
+    "unsupported": {
+      "windows_arm64": "cryptography, which ansible-core needs, ships no Windows arm64 wheel",
+      "windows_x86_64": "ansible-lint does not find its ansible commands on Windows"
+    }
   },
   "api_spec": {
     "docs": {
@@ -200,7 +203,6 @@ LANGS = json.decode("""{
       "apple_ios_app",
       "apple_ios_app_test",
       "apple_ios_xcframework",
-      "apple_ios_lib",
       "apple_ios_export",
       "apple_macos_app",
       "apple_macos_sign",
@@ -1033,8 +1035,6 @@ LANGS = json.decode("""{
       "dart_package_metadata",
       "dart_library",
       "dart_binary",
-      "dart_js_binary",
-      "dart_wasm_binary",
       "dart_test",
       "dart_bench",
       "dart_config",
@@ -1624,7 +1624,8 @@ LANGS = json.decode("""{
       "fortitude"
     ],
     "unsupported": {
-      "windows_arm64": "flang-releases v21.1.8 ships no Windows arm64 build"
+      "windows_arm64": "flang-releases v21.1.8 ships no Windows arm64 build",
+      "windows_x86_64": "the flang-releases v21.1.8 Windows x86_64 build ships no flang-21.exe, and flang-rt does not compile with clang-cl"
     }
   },
   "fsharp": {
@@ -2223,6 +2224,8 @@ LANGS = json.decode("""{
       "julia_standalone_binary",
       "julia_bench",
       "julia_package_test",
+      "julia_pkg_resolve",
+      "julia_pkg_resolve_test",
       "julia_doc_shard"
     ],
     "family": "core",
@@ -3797,7 +3800,10 @@ LANGS = json.decode("""{
     "title": "SQL",
     "tools": [
       "sqlfluff"
-    ]
+    ],
+    "unsupported": {
+      "windows_arm64": "unknown"
+    }
   },
   "svelte": {
     "docs": {
@@ -4425,76 +4431,6 @@ LANGS = json.decode("""{
               }
             }
           }
-        },
-        {
-          "name": "legacy_default",
-          "platforms": [],
-          "side": "target",
-          "target": "@rules_zig//zig/target:{triple}",
-          "type": "@rules_dx//zig:target_toolchain_type",
-          "variants": {
-            "triple": {
-              "x86_32-linux-gnu": {
-                "constraints": [
-                  "@platforms//os:linux",
-                  "@platforms//cpu:x86_32"
-                ]
-              }
-            }
-          }
-        },
-        {
-          "name": "legacy_abi",
-          "platforms": [],
-          "side": "target",
-          "target": "@rules_zig//zig/target:{triple}",
-          "type": "@rules_dx//zig:target_toolchain_type",
-          "variants": {
-            "triple": {
-              "ppc-linux-gnu": {
-                "constraints": [
-                  "@platforms//os:linux",
-                  "@platforms//cpu:ppc",
-                  "@rules_dx//zig:abi_gnu"
-                ]
-              },
-              "ppc-linux-musl": {
-                "constraints": [
-                  "@platforms//os:linux",
-                  "@platforms//cpu:ppc",
-                  "@rules_dx//zig:abi_musl"
-                ]
-              },
-              "ppc-linux-none": {
-                "constraints": [
-                  "@platforms//os:linux",
-                  "@platforms//cpu:ppc",
-                  "@rules_dx//zig:abi_none"
-                ]
-              },
-              "x86_32-linux-gnu": {
-                "constraints": [
-                  "@platforms//os:linux",
-                  "@platforms//cpu:x86_32",
-                  "@rules_dx//zig:abi_gnu"
-                ]
-              },
-              "x86_32-linux-musl": {
-                "constraints": [
-                  "@platforms//os:linux",
-                  "@platforms//cpu:x86_32",
-                  "@rules_dx//zig:abi_musl"
-                ]
-              },
-              "x86_32-linux-none": {
-                "constraints": [
-                  "@platforms//os:linux",
-                  "@platforms//cpu:x86_32",
-                  "@rules_dx//zig:abi_none"
-                ]
-              }
-            }
-          }
         }
       ],
       "platforms": [
@@ -4532,28 +4468,24 @@ CORE_FAMILIES = json.decode("""{
         "zizmor"
       ],
       "typecheck": []
-    },
-    "owner": "other"
+    }
   },
   "css": {
     "classes": [
       "css",
       "less",
       "scss"
-    ],
-    "owner": "javascript"
+    ]
   },
   "cue": {
     "classes": [
       "cue"
-    ],
-    "owner": "core"
+    ]
   },
   "gherkin": {
     "classes": [
       "gherkin"
-    ],
-    "owner": "core"
+    ]
   },
   "go_module": {
     "classes": [
@@ -4568,8 +4500,7 @@ CORE_FAMILIES = json.decode("""{
         "typos"
       ],
       "typecheck": []
-    },
-    "owner": "other"
+    }
   },
   "graphql": {
     "classes": [
@@ -4584,8 +4515,7 @@ CORE_FAMILIES = json.decode("""{
         "typos"
       ],
       "typecheck": []
-    },
-    "owner": "javascript"
+    }
   },
   "html": {
     "classes": [
@@ -4600,14 +4530,12 @@ CORE_FAMILIES = json.decode("""{
         "typos"
       ],
       "typecheck": []
-    },
-    "owner": "javascript"
+    }
   },
   "html_template": {
     "classes": [
       "html_template"
-    ],
-    "owner": "core"
+    ]
   },
   "json": {
     "classes": [
@@ -4624,14 +4552,12 @@ CORE_FAMILIES = json.decode("""{
         "biome"
       ],
       "typecheck": []
-    },
-    "owner": "other"
+    }
   },
   "jsonnet": {
     "classes": [
       "jsonnet"
-    ],
-    "owner": "core"
+    ]
   },
   "jupyter": {
     "classes": [
@@ -4645,14 +4571,12 @@ CORE_FAMILIES = json.decode("""{
         "typos"
       ],
       "typecheck": []
-    },
-    "owner": "core"
+    }
   },
   "latex": {
     "classes": [
       "latex"
-    ],
-    "owner": "core"
+    ]
   },
   "markdown": {
     "classes": [
@@ -4667,8 +4591,7 @@ CORE_FAMILIES = json.decode("""{
         "typos"
       ],
       "typecheck": []
-    },
-    "owner": "other"
+    }
   },
   "nix": {
     "classes": [
@@ -4682,8 +4605,7 @@ CORE_FAMILIES = json.decode("""{
         "typos"
       ],
       "typecheck": []
-    },
-    "owner": "core"
+    }
   },
   "objc": {
     "classes": [
@@ -4701,8 +4623,7 @@ CORE_FAMILIES = json.decode("""{
       "typecheck": [
         "clang_syntax"
       ]
-    },
-    "owner": "cc"
+    }
   },
   "oci_image": {
     "classes": [
@@ -4717,14 +4638,12 @@ CORE_FAMILIES = json.decode("""{
       "typecheck": [
         "container_structure_test"
       ]
-    },
-    "owner": "deploy"
+    }
   },
   "pkl": {
     "classes": [
       "pkl"
-    ],
-    "owner": "core"
+    ]
   },
   "protobuf": {
     "classes": [
@@ -4740,14 +4659,12 @@ CORE_FAMILIES = json.decode("""{
         "typos"
       ],
       "typecheck": []
-    },
-    "owner": "other"
+    }
   },
   "rst": {
     "classes": [
       "rst"
-    ],
-    "owner": "rst"
+    ]
   },
   "shell": {
     "classes": [
@@ -4763,8 +4680,7 @@ CORE_FAMILIES = json.decode("""{
         "typos"
       ],
       "typecheck": []
-    },
-    "owner": "other"
+    }
   },
   "starlark": {
     "classes": [
@@ -4780,8 +4696,7 @@ CORE_FAMILIES = json.decode("""{
         "typos"
       ],
       "typecheck": []
-    },
-    "owner": "other"
+    }
   },
   "text": {
     "classes": [
@@ -4795,8 +4710,7 @@ CORE_FAMILIES = json.decode("""{
         "typos"
       ],
       "typecheck": []
-    },
-    "owner": "other"
+    }
   },
   "toml": {
     "classes": [
@@ -4812,14 +4726,12 @@ CORE_FAMILIES = json.decode("""{
         "typos"
       ],
       "typecheck": []
-    },
-    "owner": "other"
+    }
   },
   "typst": {
     "classes": [
       "typst"
-    ],
-    "owner": "core"
+    ]
   },
   "xml": {
     "classes": [
@@ -4833,8 +4745,7 @@ CORE_FAMILIES = json.decode("""{
         "xml_check"
       ],
       "typecheck": []
-    },
-    "owner": "core"
+    }
   },
   "yaml": {
     "classes": [
@@ -4849,14 +4760,34 @@ CORE_FAMILIES = json.decode("""{
         "yamllint"
       ],
       "typecheck": []
-    },
-    "owner": "core"
+    }
   }
 }""")
 
-NON_LANGUAGE_PLATFORMS = json.decode("""{
-  "appimage": [
-    "linux_arm64",
-    "linux_x86_64"
-  ]
+NON_LANGUAGES = json.decode("""{
+  "appimage": {
+    "ecosystems": [],
+    "entry_points": [
+      "AppImageInfo",
+      "appimage_package"
+    ],
+    "family": "core",
+    "lockfiles": [],
+    "manifests": [],
+    "name": "appimage",
+    "pins": [
+      "pins.json"
+    ],
+    "platforms": [
+      "linux_arm64",
+      "linux_x86_64"
+    ],
+    "title": "AppImage",
+    "tools": [],
+    "unsupported": {
+      "macos_arm64": "AppImage is a Linux format",
+      "windows_arm64": "AppImage is a Linux format",
+      "windows_x86_64": "AppImage is a Linux format"
+    }
+  }
 }""")

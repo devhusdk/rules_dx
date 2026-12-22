@@ -1405,7 +1405,7 @@ fn real_gitleaks_skips_git_ignored_paths_but_scans_tracked_and_untracked_files()
         if own_config {
             harness.write_source(
                 ".gitleaks.toml",
-                "[extend]\npath = \".dx/config/gitleaks/base.toml\"\n\n[[allowlists]]\ndescription = \"fixtures\"\nregexes = [\"never-matches-anything\"]\n",
+                "[extend]\nuseDefault = true\n\n[[allowlists]]\ndescription = \"fixtures\"\nregexes = [\"never-matches-anything\"]\n",
             );
         }
         drop(dx_test_git::git_ok(root, root, &["add", ".gitignore"]));

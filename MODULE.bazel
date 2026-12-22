@@ -1024,6 +1024,10 @@ dx_pins.pin(
     served_by = {"windows_arm64": "windows_x86_64"},
 )
 dx_pins.data(
+    name = "dx_jammy",
+    pins = "//core/jammy:pins.json",
+)
+dx_pins.data(
     name = "dx_patchelf",
     pins = "//core/patchelf:pins.json",
 )
@@ -3035,13 +3039,6 @@ use_repo(
     "nodejs_windows_amd64",
     "nodejs_windows_arm64",
 )
-
-typescript = use_extension("@aspect_rules_ts//ts:extensions.bzl", "typescript")
-typescript.deps(
-    integrity = "sha512-y2TvuxSZPDyQakkFRPZHKFm+KKVqIisdg9/CZwm9ftvKXLP8NRWj38/ODjNbr43SsoXqNuAisEf1GdCxqWcdBw==",
-    version = "6.0.3",
-)
-use_repo(typescript, "npm_typescript")
 
 pnpm = use_extension("@aspect_rules_js//npm:extensions.bzl", "pnpm")
 use_repo(pnpm, "pnpm")

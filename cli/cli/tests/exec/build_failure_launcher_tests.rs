@@ -22,11 +22,10 @@ fn run_with(verb: &str, flags: &[&str]) -> (ExitStatus, String, String, Option<S
     let workspace = base.join("ws");
     let bin = base.join("bin");
     let tmp = base.join("tmp");
-    for dir in [&workspace, &bin, &tmp, &workspace.join(".dx")] {
+    for dir in [&workspace, &bin, &tmp] {
         fs::create_dir_all(dir).expect("dir");
     }
     fs::write(workspace.join("MODULE.bazel"), ACME_MODULE).expect("module");
-    fs::write(workspace.join(".dx/pins"), "0.0.0\n").expect("pin");
     fs::write(workspace.join("BUILD.bazel"), "").expect("build file");
     dx_testing::empty_git_repo(&workspace);
     let stderr_file = base.join("action-stderr");
@@ -147,11 +146,10 @@ fn the_launcher_reports_a_bazel_killed_by_its_own_signal() {
     let workspace = base.join("ws");
     let bin = base.join("bin");
     let tmp = base.join("tmp");
-    for dir in [&workspace, &bin, &tmp, &workspace.join(".dx")] {
+    for dir in [&workspace, &bin, &tmp] {
         fs::create_dir_all(dir).expect("dir");
     }
     fs::write(workspace.join("MODULE.bazel"), ACME_MODULE).expect("module");
-    fs::write(workspace.join(".dx/pins"), "0.0.0\n").expect("pin");
     fs::write(workspace.join("BUILD.bazel"), "").expect("build file");
     dx_testing::empty_git_repo(&workspace);
     let bazel = bin.join("bazel");

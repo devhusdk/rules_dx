@@ -2,6 +2,7 @@ package common
 
 import (
 	"io/fs"
+	"iter"
 	"os"
 	"path"
 	"path/filepath"
@@ -19,16 +20,66 @@ type dirListing struct {
 	err     error
 }
 
+type cacheKey struct{ kind, key string }
+
 type dirCache struct {
 	mu     sync.Mutex
-	dirs   map[string]dirListing
-	claims map[string][]pathClaim
+	values map[cacheKey]any
 }
 
 func CacheDirs(c *config.Config) {
 	if _, ok := c.Exts[dirCacheKey].(*dirCache); !ok {
-		c.Exts[dirCacheKey] = &dirCache{dirs: map[string]dirListing{}, claims: map[string][]pathClaim{}}
+		c.Exts[dirCacheKey] = &dirCache{values: map[cacheKey]any{}}
 	}
+}
+
+func Cached[V any](c *config.Config, kind, key string, load func() V) V {
+	d, ok := c.Exts[dirCacheKey].(*dirCache)
+	if !ok {
+		return load()
+	}
+	k := cacheKey{kind, key}
+	d.mu.Lock()
+	value, ok := d.values[k]
+	d.mu.Unlock()
+	if ok {
+		return value.(V)
+	}
+	loaded := load()
+	d.mu.Lock()
+	d.values[k] = loaded
+	d.mu.Unlock()
+	return loaded
+}
+
+func Parents(rel string) iter.Seq[string] {
+	return func(yield func(string) bool) {
+		for dir := rel; dir != ""; {
+			if dir = path.Dir(dir); dir == "." {
+				dir = ""
+			}
+			if !yield(dir) {
+				return
+			}
+		}
+	}
+}
+
+func Ancestors(rel string) iter.Seq[string] {
+	return func(yield func(string) bool) {
+		if yield(rel) {
+			Parents(rel)(yield)
+		}
+	}
+}
+
+func NearestDir(c *config.Config, rel, file string) (string, bool) {
+	for dir := range Ancestors(rel) {
+		if IsFile(c, path.Join(dir, file)) {
+			return dir, true
+		}
+	}
+	return "", false
 }
 
 func absPath(c *config.Config, rel string) string {
@@ -36,17 +87,10 @@ func absPath(c *config.Config, rel string) string {
 }
 
 func readDir(c *config.Config, rel string) ([]fs.DirEntry, error) {
-	d, ok := c.Exts[dirCacheKey].(*dirCache)
-	if !ok {
-		return os.ReadDir(absPath(c, rel))
-	}
-	d.mu.Lock()
-	defer d.mu.Unlock()
-	listing, ok := d.dirs[rel]
-	if !ok {
-		listing.entries, listing.err = os.ReadDir(absPath(c, rel))
-		d.dirs[rel] = listing
-	}
+	listing := Cached(c, "dir", rel, func() dirListing {
+		entries, err := os.ReadDir(absPath(c, rel))
+		return dirListing{entries, err}
+	})
 	return listing.entries, listing.err
 }
 

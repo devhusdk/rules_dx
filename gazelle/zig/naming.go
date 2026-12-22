@@ -89,9 +89,11 @@ func fieldValue(tree *treesitter.Tree, v *treesitter.Node) string {
 	return ""
 }
 
+var stringUnescaper = strings.NewReplacer(`\"`, `"`, `\\`, `\`)
+
 func stringContent(tree *treesitter.Tree, s *treesitter.Node) string {
 	text := strings.TrimSuffix(strings.TrimPrefix(tree.Text(s), `"`), `"`)
-	return strings.NewReplacer(`\"`, `"`, `\\`, `\`).Replace(text)
+	return stringUnescaper.Replace(text)
 }
 
 func IsTestSource(name string) bool {

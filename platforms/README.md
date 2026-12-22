@@ -1,6 +1,24 @@
 # Platforms
 
-Set `platforms` on a rule to choose what it builds for. Each entry is a platform name like `linux_x86_64`, or an OS name like `linux`.
+Set `platforms` on a rule to choose what it builds for:
+
+```starlark
+load("@rules_dx//rust:defs.bzl", "rust_binary")
+
+rust_binary(
+    name = "agent",
+    srcs = ["main.rs"],
+    platforms = ["linux_arm64"],
+)
+```
+
+`dx build //:agent` now builds for Linux on arm64 from any host. Dependencies build for the same platform.
+
+Each entry is a platform name like `linux_x86_64`, an OS name like `linux`, or the label of your own `platform` target. A target without `platforms` builds for the platform of the build: the host, or the one you pass to `dx`:
+
+```sh
+dx build --platform linux_arm64 //:agent
+```
 
 When the build is for none of the listed platforms, the target builds for the first entry. If that entry is an OS name, the target builds for the first full name in the list with that OS, or else for this default:
 
@@ -12,3 +30,68 @@ When the build is for none of the listed platforms, the target builds for the fi
 | `macos` | `macos_arm64` |
 | `web` | `web_wasm32` |
 | `windows` | `windows_x86_64` |
+
+The [support matrix](https://devhusdk.github.io/rules_dx/docs/support-matrix.html) lists the names, and the hosts that can't build for them.
+
+## Pick values per platform
+
+`platform_select` picks a value for the platform the target builds for:
+
+```starlark
+load("@rules_dx//cc:defs.bzl", "cc_binary")
+load("@rules_dx//platforms:defs.bzl", "platform_select")
+
+cc_binary(
+    name = "agent",
+    srcs = ["main.cc"],
+    linkopts = platform_select({
+        "android": ["-llog", "-lm"],
+        "posix": ["-lm"],
+        "default": [],
+    }),
+)
+```
+
+A key is one of these. The most specific key wins.
+
+1. A platform name, such as `linux_arm64`.
+2. An OS name, such as `linux`.
+3. A group: `apple` (iOS and macOS), `posix` (Android, iOS, Linux and macOS) or `wasm` (WASI and web).
+4. `default`, for every other platform. Without it, those platforms fail the build.
+
+When two groups cover the same OS, add a key for that OS.
+
+## Package for several platforms
+
+Leave `platforms` out of the libraries. The packaging rule builds them for each platform it lists:
+
+```starlark
+load("@rules_dx//android:defs.bzl", "android_apk")
+
+android_apk(
+    name = "app",
+    app_id = "com.example.app",
+    min_os = {"android": "33"},
+    platforms = [
+        "android_arm64",
+        "android_x86_64",
+    ],
+    version_code = 1,
+    version_name = "1.0",
+    deps = [":native"],
+)
+```
+
+`min_os` sets the oldest Android API level the app runs on. The Apple app rules take `deployment` for the oldest iOS or macOS.
+
+How many platforms a rule takes, and what it makes for each:
+
+- [Android apps](../android/README.md)
+- [Apple apps and frameworks](../apple/README.md)
+- [AppImage](../appimage/README.md)
+- [MSIX](../msix/README.md)
+- [Container images and releases](../deploy/README.md)
+
+## Run tests
+
+A test runs on the platform it builds for, so it needs an execution platform of that kind. A `rust_test` with `platforms = ["wasip1_wasm32"]` needs none: it runs under Wasmtime on the host.

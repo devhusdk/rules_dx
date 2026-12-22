@@ -1,4 +1,5 @@
 use super::dep_edit;
+use super::update_version::report_pending;
 use dx_error::DxError;
 use dx_exec_core::common::{
     CODE_ADD_DECLARED, CODE_UPDATE_WIDEN_FAILED, operational, report_dx_error,
@@ -77,14 +78,10 @@ pub(super) fn add_missing(
         }
     };
     if !applies {
-        let message = format!(
-            "update pending: {} {} is not declared in {manifest} (run `dx update {} {} --apply`)",
-            request.selector,
-            request.version.display(),
-            request.selector,
-            request.version.display(),
-        );
-        return operational(invocation, out, err, CODE_UPDATE_WIDEN_FAILED, &message);
+        let selector = &request.selector;
+        let version = request.version.display();
+        let message = format!("update pending: {selector} {version} is not declared in {manifest}");
+        return report_pending(invocation, out, err, &message, selector, &version);
     }
     let edit = dep_edit::DepEdit {
         verb: &ADD_VERB,

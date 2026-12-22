@@ -2,9 +2,8 @@
 
 load("@bazel_tools//tools/build_defs/repo:http.bzl", "http_archive", "http_file")
 load("//core:repo.bzl", "hub_repo")
-load("//core/quality/artifacts:hub_render.bzl", "artifact_map_errors", "artifact_metadata_errors", "hub_build")
+load("//core/quality/artifacts:hub_render.bzl", "artifact_map_errors", "artifact_metadata_errors", "hub_build", "platform_repeat_message")
 load("//core/quality/artifacts:ocaml_duniverse.bzl", DUNIVERSE_PACKAGES = "PACKAGES", DUNIVERSE_PATCHES = "PATCHES", DUNIVERSE_REPO = "REPO")
-load("//core/quality/artifacts:platforms.bzl", "artifact_platform_key", "platform_repeat_message")
 load("//core/quality/artifacts:tool_repo.bzl", "standalone_tool_repo")
 load("//ocaml/private/quality:repos.bzl", "dx_ocaml_duniverse")
 
@@ -28,9 +27,6 @@ def _read_sources(ctx):
             source["patches"] = DUNIVERSE_PATCHES
         result.append(source)
     return result
-
-def _repo_name(artifact):
-    return "dx_%s_%s" % (artifact["tool"], artifact_platform_key(artifact))
 
 def _source_repo(source):
     kind = source["kind"]
@@ -82,7 +78,8 @@ def _dx_tools_impl(ctx):
         fail("dx_tools: " + "; ".join(errors))
     by_tool = {}
     for artifact in artifacts:
-        name = _repo_name(artifact)
+        platform = artifact["os"] + "_" + artifact["cpu"]
+        name = "dx_%s_%s" % (artifact["tool"], platform)
         standalone_tool_repo(
             name = name,
             url = artifact["url"],
@@ -93,7 +90,6 @@ def _dx_tools_impl(ctx):
             executable_sha256 = artifact["executable_sha256"],
             runtime_files = json.encode(artifact["runtime_files"]),
         )
-        platform = artifact_platform_key(artifact)
         by_tool.setdefault(artifact["tool"], {})[platform] = name
     errors = artifact_map_errors(by_tool)
     if len(errors) > 0:

@@ -69,10 +69,7 @@ func (l *rustLang) resolveWorkspaceRoot(repoRoot, rel string, m *cargoManifest) 
 		}
 		return rootRel, root, nil
 	}
-	for dir := rel; ; dir = path.Dir(dir) {
-		if dir == "." {
-			dir = ""
-		}
+	for dir := range common.Ancestors(rel) {
 		root, err := lookup(dir)
 		if err != nil {
 			return "", nil, err
@@ -80,10 +77,8 @@ func (l *rustLang) resolveWorkspaceRoot(repoRoot, rel string, m *cargoManifest) 
 		if root != nil && root.workspaceRoot {
 			return dir, root, nil
 		}
-		if dir == "" {
-			return "", nil, nil
-		}
 	}
+	return "", nil, nil
 }
 
 func (l *rustLang) cargoManifestAt(repoRoot, rel string) (*cargoManifest, error) {

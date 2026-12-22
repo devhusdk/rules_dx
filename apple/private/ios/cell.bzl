@@ -1,4 +1,4 @@
-"""Shared iOS library cell constants and helpers for apps, frameworks and libraries."""
+"""Shared iOS library cell constants and helpers for apps and frameworks."""
 
 load("@rules_dx//core:platform_key.bzl", "target_has", "target_is_os")
 load("@rules_dx//core:platform_support.bzl", "compatible_with", "platform_support")
@@ -19,10 +19,8 @@ MACH_O_PLATFORMS = {
 }
 
 PLATFORM_SUPPORT = platform_support(
-    "//apple/private/ios:cell.bzl",
-    "APPLE_HOSTS",
-    [["@platforms//os:ios"], ["@platforms//os:macos"]],
     [Label("@platforms//os:ios"), Label("@platforms//os:macos")],
+    "apple",
 )
 
 APPLE_HOSTS = compatible_with(PLATFORM_SUPPORT)

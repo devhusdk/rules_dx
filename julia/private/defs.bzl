@@ -2,6 +2,8 @@
 
 load("@rules_julia//julia:defs.bzl", _julia_binary = "julia_binary", _julia_library = "julia_library", _julia_standalone_binary = "julia_standalone_binary", _julia_test = "julia_test")
 load("@rules_julia//julia:julia_info.bzl", _JuliaInfo = "JuliaInfo")
+load("@rules_julia//julia/pkg:julia_pkg_resolve.bzl", _julia_pkg_resolve = "julia_pkg_resolve")
+load("@rules_julia//julia/pkg:julia_pkg_resolve_test.bzl", _julia_pkg_resolve_test = "julia_pkg_resolve_test")
 load("//core:entry.bzl", "dx_entry_quality_srcs", "dx_infer_main", "dx_main_candidates")
 load("//core:fuzz_bench.bzl", "merge_tags", "with_default_size")
 load("//core:platform_support.bzl", "compatible_with")
@@ -10,7 +12,7 @@ load("//core/quality:sources.bzl", "QualitySourcesInfo", "QualityToolsInfo")
 load("//julia/private:platforms.bzl", JULIA_SUPPORT = "PLATFORM_SUPPORT")
 load("//julia/private/coverage:coverage.bzl", "dx_julia_coverage_aspect", "dx_julia_coverage_attrs", "dx_julia_test_coverage")
 
-visibility(["//gazelle/julia", "//julia", "//julia/private/bench", "//julia/private/coverage", "//julia/private/package_test", "//julia/private/runtime", "//julia/private/tools", "//julia/private/tools/docs", "//julia/private/tools/jet", "//julia/private/tools/lint", "//julia/tests", "//julia/tests/fixtures/hello", "//julia/tests/fixtures/julia_app/diagnostics", "//julia/tests/fixtures/julia_app/third_party", "//tools/docs/julia"])
+visibility(["//gazelle/julia", "//julia", "//julia/private/bench", "//julia/private/coverage", "//julia/private/package_test", "//julia/private/runtime", "//julia/private/tools", "//julia/private/tools/docs", "//julia/private/tools/jet", "//julia/private/tools/lint", "//julia/tests", "//julia/tests/fixtures/hello", "//julia/tests/fixtures/julia_app/diagnostics", "//tools/docs/julia"])
 
 JuliaInfo = _JuliaInfo
 
@@ -107,6 +109,14 @@ def julia_standalone_binary(name, **kwargs):
     """Standalone binary from a dx julia_library that defines julia_main()::Cint."""
     kwargs = dx_language_kwargs(kwargs, compatible_with = JULIA_COMPATIBLE_WITH)
     _julia_standalone_binary(name = name, **kwargs)
+
+def julia_pkg_resolve(name, **kwargs):
+    """Run it to resolve Project.toml and rewrite its Manifest.toml and Manifest.bazel.json."""
+    _julia_pkg_resolve(name = name, **dx_language_kwargs(kwargs, compatible_with = JULIA_COMPATIBLE_WITH))
+
+def julia_pkg_resolve_test(name, **kwargs):
+    """Fails when the manifests of a julia_pkg_resolve no longer match its Project.toml."""
+    _julia_pkg_resolve_test(name = name, **dx_language_kwargs(kwargs, compatible_with = JULIA_COMPATIBLE_WITH))
 
 _julia_benchmark_lib = dx_private_dep_rule(
     Label("//julia/private/bench:DxBench"),

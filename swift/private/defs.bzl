@@ -26,15 +26,20 @@ swift_interop_hint = _swift_interop_hint
 swift_library_group = _swift_library_group
 
 SWIFT_PLATFORM_ATTRS = {
-    "platforms": attr.string_list(
-        doc = "The one platform label to build for. Empty uses the command-line platform.",
+    "swift_platforms": attr.string_list(
+        doc = "Label of the platform the Swift toolchain builds for, set by the macro. Empty uses the current target platform.",
     ),
 }
+
+def _swift_upstream_platforms(attr, current):
+    """Returns the current platform when the user listed it by label, else the Swift one for its cpu."""
+    return [str(p) for p in current if str(p) in getattr(attr, "platforms", [])] or attr.swift_platforms
+
 swift_platforms_transition = platforms_transition(
     swift_platform_settings,
     inputs = SWIFT_PLATFORM_SETTINGS,
     outputs = SWIFT_PLATFORM_SETTINGS,
-    single = "swift",
+    platforms = _swift_upstream_platforms,
 )
 SWIFT_WINDOWS_RUNTIME_DLLS = select({
     Label("//swift/private/platforms:is_windows_aarch64"): [Label("@dx_swift_windows_aarch64//:runtime_dlls")],
@@ -140,26 +145,26 @@ def _swift_upstream_kwargs(kwargs):
     out = dx_append_flags(dx_append_flags(dx_append_flags(rest, "copts", copts), "features", features), "features", _STATIC + _INDEX)
     return dx_append_flags(out, "copts", ["-strict-concurrency=complete"])
 
-def swift_library(name, srcs = None, visibility = None, platforms = None, **kwargs):
+def swift_library(name, srcs = None, visibility = None, **kwargs):
     """Wraps swift_library and builds it for Linux, or with Xcode on macOS."""
     kwargs = swift_kwargs(kwargs)
-    dx_wrap(name, _swift_library, _swift_library_forward, srcs, visibility = visibility, upstream_kwargs = _swift_upstream_kwargs(kwargs), quality_srcs = srcs or [], extra_forward_kwargs = {"platforms": platforms if platforms != None else swift_linux_platforms()}, **kwargs)
+    dx_wrap(name, _swift_library, _swift_library_forward, srcs, visibility = visibility, upstream_kwargs = _swift_upstream_kwargs(kwargs), quality_srcs = srcs or [], extra_forward_kwargs = {"swift_platforms": swift_linux_platforms()}, **kwargs)
 
-def swift_binary(name, *, srcs = None, visibility = None, platforms = None, **kwargs):
+def swift_binary(name, *, srcs = None, visibility = None, **kwargs):
     """Wraps swift_binary and builds it for Linux, or with Xcode on macOS."""
     kwargs = swift_kwargs(kwargs)
-    dx_wrap_binary(name, _swift_binary, _swift_binary_forward, srcs, visibility = visibility, upstream_kwargs = _swift_coverage_kwargs(kwargs), quality_srcs = srcs or [], extra_forward_kwargs = _swift_forward_kwargs(platforms), **kwargs)
+    dx_wrap_binary(name, _swift_binary, _swift_binary_forward, srcs, visibility = visibility, upstream_kwargs = _swift_coverage_kwargs(kwargs), quality_srcs = srcs or [], extra_forward_kwargs = _swift_forward_kwargs(), **kwargs)
 
-def _swift_forward_kwargs(platforms):
+def _swift_forward_kwargs():
     """Returns the forwarder kwargs naming the platform and the Swift runtime DLLs."""
     return {
-        "platforms": platforms if platforms != None else swift_linux_platforms(),
         "runtime_dlls": SWIFT_WINDOWS_RUNTIME_DLLS,
+        "swift_platforms": swift_linux_platforms(),
     }
 
-def _swift_runtime_kwargs(kwargs, platforms):
+def _swift_runtime_kwargs(kwargs):
     """Returns the forwarder kwargs that ship the sysroot shared libraries with a swift_test."""
-    out = _swift_forward_kwargs(platforms)
+    out = _swift_forward_kwargs()
     out["data"] = dx_append_flags(kwargs, "data", [Label("//swift/private/toolchain:runtime_libs")])["data"]
     return out
 
@@ -182,10 +187,10 @@ def _swift_coverage_kwargs(kwargs):
         "//conditions:default": [],
     }))
 
-def swift_test(name, *, srcs = None, visibility = None, platforms = None, **kwargs):
+def swift_test(name, *, srcs = None, visibility = None, **kwargs):
     """Wraps swift_test and builds it for Linux, or with Xcode on macOS."""
     kwargs = swift_kwargs(kwargs)
-    dx_wrap_test(name, _swift_test, _swift_forward_test, srcs, visibility = visibility, upstream_kwargs = _swift_coverage_kwargs(kwargs), quality_srcs = srcs or [], extra_forward_kwargs = _swift_runtime_kwargs(kwargs, platforms), **kwargs)
+    dx_wrap_test(name, _swift_test, _swift_forward_test, srcs, visibility = visibility, upstream_kwargs = _swift_coverage_kwargs(kwargs), quality_srcs = srcs or [], extra_forward_kwargs = _swift_runtime_kwargs(kwargs), **kwargs)
 
 def swift_fuzz_test(name, *, srcs = None, visibility = None, tags = None, copts = None, linkopts = None, **kwargs):
     """A libFuzzer binary with AddressSanitizer plus a `<name>_run` runner for `dx fuzz`. Linux only."""

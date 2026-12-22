@@ -114,7 +114,8 @@ const fn capability(command: Command) -> Option<&'static str> {
         | Command::Worktree
         | Command::Fuzz
         | Command::Config
-        | Command::Fetch => None,
+        | Command::Fetch
+        | Command::Explain => None,
     }
 }
 

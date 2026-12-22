@@ -170,11 +170,11 @@ To change a rule, edit the tool's root config file. See
 
 ### Default tools
 
-[Quality configs](../../quality-configs.md#default-tools) lists the format, lint and typecheck tools each family runs by default. Families outside that table are opt-in.
+[Quality configs](https://devhusdk.github.io/rules_dx/docs/quality-configs.html#default-tools) lists the format, lint and typecheck tools each family runs by default. Families outside that table are opt-in.
 
 ## Tools
 
-The `Not on` column lists platforms where the tool does not run. Empty means all five: `linux_x86_64`, `linux_arm64`, `macos_arm64`, `windows_x86_64`, `windows_arm64`. The [support matrix](../../support-matrix.md) lists each language's platforms.
+The `Not on` column lists platforms where the tool does not run. Empty means all five: `linux_x86_64`, `linux_arm64`, `macos_arm64`, `windows_x86_64`, `windows_arm64`. The [support matrix](https://devhusdk.github.io/rules_dx/docs/support-matrix.html) lists each language's platforms.
 
 ### Override a tool
 
@@ -549,8 +549,8 @@ trivy config and terraform typecheck read a Terraform file (`.tf` or `.tf.json`)
 
 ### Change a rule
 
-Edit the tool's own root file. Where the Base column of the [tool table](../../quality-configs.md#native-files) says `extends`, the file extends the dx base, so your edit is the only thing you keep. Where it says `override copy`, the root file is a copy of the base, and you edit the copy.
+Edit the tool's own root file. Where the Base column of the [tool table](https://devhusdk.github.io/rules_dx/docs/quality-configs.html#native-files) says `extends`, the file extends the dx base, so your edit is the only thing you keep. Where it says `override copy`, the root file is a copy of the base, and you edit the copy.
 
-rules_dx ships one strict config per tool. To change it, point the tool at your own config: edit the tool's root file, bind a `dx_tool_config`, or set `--@rules_dx//config:config_<tool>` to a `dx_tool_config` target of that tool. The flag applies when your policy uses the default shipped bases or extends the default policy. A hand-written `workspace_policy` without `shipped_bases` ignores it. [Quality configs](../../quality-configs.md) lists each shipped config.
+rules_dx ships one strict config per tool. To change it, point the tool at your own config: edit the tool's root file, bind a `dx_tool_config`, or set `--@rules_dx//config:config_<tool>` to a `dx_tool_config` target of that tool. The flag applies when your policy uses the default shipped bases or extends the default policy. A hand-written `workspace_policy` without `shipped_bases` ignores it. [Quality configs](https://devhusdk.github.io/rules_dx/docs/quality-configs.html) lists each shipped config.
 
 Formatters run on their tool defaults. dx ships no style for them, and `dx init` writes no formatter file.

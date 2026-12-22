@@ -5,6 +5,9 @@ load(":fixtures.bzl", "converter_attrs", "fixture_class_error", "markdown_siblin
 
 visibility(["//core/quality/tests"])
 
+def _sibling(short_path, is_source = True):
+    return struct(short_path = short_path, is_source = is_source)
+
 def fixtures_unit_tests(name):
     starlark_test(
         name = name,
@@ -19,7 +22,7 @@ def fixtures_unit_tests(name):
                 "markdown_sibling_error rejects siblings without markdown sources",
                 markdown_sibling_error(
                     "//q:corpus_markdown",
-                    ["doc.proto", "//q/ir:src/lib.rs"],
+                    [_sibling("q/doc.proto"), _sibling("q/ir/src/lib.rs")],
                     [],
                 ),
                 "real_source_target (//q:corpus_markdown): markdown_siblings " +
@@ -30,10 +33,22 @@ def fixtures_unit_tests(name):
                 "markdown_sibling_error accepts siblings beside markdown sources",
                 markdown_sibling_error(
                     "//q:corpus_markdown",
-                    ["//q:README.md"],
+                    [_sibling("q/README.md")],
                     ["README.md"],
                 ),
                 "",
+            ),
+            expect_equal(
+                "markdown_sibling_error rejects generated siblings",
+                markdown_sibling_error(
+                    "//q:corpus_markdown",
+                    [_sibling("q/README.md"), _sibling("q/matrix.md", is_source = False)],
+                    ["README.md"],
+                ),
+                "real_source_target (//q:corpus_markdown): markdown_siblings " +
+                "holds generated files, which are missing when the source is " +
+                "read on GitHub; link to the page's site URL instead of " +
+                "q/matrix.md",
             ),
             expect_equal(
                 "markdown_sibling_error accepts markdown sources alone",

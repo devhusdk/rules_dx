@@ -347,6 +347,8 @@ set `main`:
 2. Otherwise, the only file in `srcs`.
 3. Otherwise, the rule fails and asks you to set `main`.
 
+A `javascript_test` or `typescript_test` with `runner = "node"` always needs `main`.
+
 dx lints `main` with the target's sources, unless you set it to a label.
 
 ## Supported Surface

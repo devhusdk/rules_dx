@@ -19,7 +19,7 @@ TOOLS = {
         "config": real_config_flag("//config:config_phpstan"),
         "fallback": "@rules_dx//config:tool_phpstan_default",
         "kind": "setting",
-        "resources": "heavy",
+        "resources": "medium",
         "shard": "php",
     },
 }

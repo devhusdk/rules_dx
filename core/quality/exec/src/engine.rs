@@ -427,7 +427,7 @@ impl Engine<'_> {
             )?;
         }
         for copy in &command.make_copies {
-            dx_os_sys_core::tree::copy(
+            dx_tool_sys::tree::copy(
                 Path::new(&expanded(&copy.0, root, exec_root)),
                 Path::new(&expanded(&copy.1, root, exec_root)),
             )

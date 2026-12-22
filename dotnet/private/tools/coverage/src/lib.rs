@@ -331,7 +331,7 @@ fn link(src: &Path, dst: &Path) -> io::Result<()> {
     } else {
         std::os::windows::fs::symlink_file(src, dst)
     };
-    linked.or_else(|_| dx_os_sys_core::tree::copy(src, dst))
+    linked.or_else(|_| dx_tool_sys::tree::copy(src, dst))
 }
 
 fn writable_copy(src: &Path, dst: &Path) -> io::Result<()> {

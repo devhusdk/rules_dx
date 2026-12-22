@@ -79,7 +79,7 @@ mod tests {
             }
             let built = dir.join(dx_path::host::host_filename("dx"));
             dx_testing::copy_executable(&dx_testing::env_file("DX_FAKE_BIN"), &built);
-            dx_os_sys_core::fs::make_writable(&built);
+            dx_tool_sys::fs::make_writable(&built);
         }
 
         fn stub_bazel() -> (dx_test_scratch::TempDir, PathBuf) {
@@ -287,7 +287,7 @@ mod tests {
         rules_dx_repo(root);
         fs::write(root.join("main.rs"), "fn main() {}\n").expect("source");
         fixture.place_built_dx();
-        dx_os_sys_core::fs::make_writable(bin.path());
+        dx_tool_sys::fs::make_writable(bin.path());
         let settle = || {
             dx_test_scratch::settle_tree(root).expect("settle workspace");
             dx_test_scratch::settle_tree(bin.path()).expect("settle bazel");
@@ -379,7 +379,7 @@ mod tests {
         fs::create_dir_all(&moved).expect("moved dir");
         let built = moved.join(dx_path::host::host_filename("dx"));
         dx_testing::copy_executable(&dx_testing::env_file("DX_FAKE_BIN"), &built);
-        dx_os_sys_core::fs::make_writable(&built);
+        dx_tool_sys::fs::make_writable(&built);
         write_spec(
             root,
             r#"{"binary": "bazel-bin/tool/dx", "flags": "tool.json", "target": "//tool:dx"}"#,

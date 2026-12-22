@@ -135,9 +135,25 @@ pub fn is_reserved_device(name: &str) -> bool {
     RESERVED_STEMS.contains(&stem.as_str())
 }
 
+#[must_use]
+#[inline]
+pub const fn drive_prefix(path: &str) -> bool {
+    matches!(path.as_bytes(), [letter, b':', ..] if letter.is_ascii_alphabetic())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn drive_prefix_is_the_two_byte_rule() {
+        for path in ["C:", "C:/a", "C:relative", "c:/lowercase", "Z:/a"] {
+            assert!(drive_prefix(path), "drive prefix missed: {path:?}");
+        }
+        for path in ["", "C", ":", "/C:/a", "1:/a", "src/a:b", "CC:/a"] {
+            assert!(!drive_prefix(path), "drive prefix accepted: {path:?}");
+        }
+    }
 
     #[test]
     fn strip_executable_suffix_drops_only_a_known_suffix() {

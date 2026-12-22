@@ -1,4 +1,5 @@
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("//core:platform_key.bzl", "on_windows")
 load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load("//tools/visibility:visibility.bzl", "VIS_QUALITY")
@@ -24,9 +25,12 @@ rust_library(
     crate_name = "quality_exec_schema",
     crate_root = "src/exec_schema.rs",
     deps = [
-        "//cli/os_sys_core:dx_os_sys_core",
+        "//core/quality/tool_sys:dx_tool_sys",
         "@dx_crates//serde_json",
-    ],
+    ] + on_windows(
+        [],
+        ["@dx_crates//rustix"],
+    ),
 )
 
 rust_test(
@@ -49,10 +53,13 @@ rust_test(
     crate_name = "quality_exec_schema",
     crate_root = "src/exec_schema.rs",
     deps = [
-        "//cli/os_sys_core:dx_os_sys_core",
         "//cli/test_scratch:dx_test_scratch",
+        "//core/quality/tool_sys:dx_tool_sys",
         "@dx_crates//serde_json",
-    ],
+    ] + on_windows(
+        [],
+        ["@dx_crates//rustix"],
+    ),
 )
 
 rust_library(
@@ -67,9 +74,9 @@ rust_library(
     crate_root = "src/lib.rs",
     deps = [
         ":quality_exec_schema",
-        "//cli/os_sys_core:dx_os_sys_core",
         "//core/quality/manifest:quality_manifest_lib",
         "//core/quality/notebook:quality_notebook_lib",
+        "//core/quality/tool_sys:dx_tool_sys",
         "//core/quality/worker:quality_worker",
         "@dx_crates//serde_json",
         "@dx_crates//zip",
@@ -132,8 +139,10 @@ rust_test(
         "//cli/os_sys_core:dx_os_sys_core",
         "//cli/path_core:dx_path_core",
         "//cli/test_scratch:dx_test_scratch",
+        "//core/quality/host:dx_host",
         "//core/quality/manifest:quality_manifest_lib",
         "//core/quality/notebook:quality_notebook_lib",
+        "//core/quality/tool_sys:dx_tool_sys",
         "//core/quality/worker:quality_worker",
         "//tools/testing:dx_testing",
         "@dx_crates//serde_json",

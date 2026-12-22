@@ -76,7 +76,7 @@ fn every_command_reads_the_read_only_tree_the_plan_copied_into_the_scratch() {
     check.outputs = vec![report.clone()];
     only.checks = vec![step(check.clone()), step(check)];
     let capture = run_plan(&root, &plan(&root, &[("a.toml", "x")], vec![only]));
-    dx_os_sys_core::fs::make_writable(&layer);
+    dx_tool_sys::fs::make_writable(&layer);
     let files: Vec<_> = capture.runs.iter().map(|run| &run.files).collect();
     let copied = BTreeMap::from([(report, b"bytes".to_vec())]);
     assert_eq!(files, [&copied, &copied]);

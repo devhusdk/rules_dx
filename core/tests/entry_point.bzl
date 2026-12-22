@@ -1,9 +1,9 @@
-"""Tests which compiled file a typescript_binary runs."""
+"""Analysis test that pins the file a js_binary runs."""
 
 load("@bazel_skylib//lib:unittest.bzl", "asserts")
 load("//core/testing:defs.bzl", "target_test")
 
-visibility("private")
+visibility(["//javascript/...", "//typescript/..."])
 
 _EntryPointInfo = provider(
     doc = "The files a js_binary runs.",

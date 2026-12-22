@@ -627,6 +627,7 @@ rust_test(
         ":dx_cli_testing",
         "//cli/bep:dx_bep",
         "//cli/bep/testing:dx_bep_testing",
+        "//cli/error:dx_error",
         "//cli/exec_core:dx_exec_core",
         "//cli/exec_deploy:dx_exec_deploy",
         "//cli/exec_docs:dx_exec_docs",
@@ -671,6 +672,7 @@ rust_test(
         ":dx_cli_testing",
         "//cli/diff:dx_diff",
         "//cli/digest:dx_digest",
+        "//cli/error:dx_error",
         "//cli/exec_core:dx_exec_core",
         "//cli/exec_quality:dx_exec_quality",
         "//cli/families:dx_families",
@@ -684,8 +686,8 @@ rust_test(
     ] + on_windows(
         [],
         [
-            "//cli/os_sys:dx_os_sys",
             "//cli/test_scratch:dx_test_scratch",
+            "//core/quality/tool_sys:dx_tool_sys",
         ],
     ),
 )

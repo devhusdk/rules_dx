@@ -1,5 +1,5 @@
-use crate::fs::{is_executable, is_link, link_entry, link_file, set_executable};
 use crate::tree::copy;
+use dx_os_sys_core::fs::{is_executable, is_link, link_entry, link_file, set_executable};
 use dx_test_scratch::{read_file, tempdir, write_file};
 use std::fs;
 use std::io::ErrorKind;

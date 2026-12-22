@@ -14,18 +14,18 @@ TOOLS = {
     "csharpier": {
         "config": real_config_flag("//config:config_csharpier"),
         "kind": "executable",
-        "resources": "heavy",
+        "resources": "light",
         "shard": "dotnet",
     },
     "fantomas": {
         "kind": "executable",
-        "resources": "heavy",
+        "resources": "light",
         "shard": "dotnet",
     },
     "fsharplint": {
         "config": real_config_flag("//config:config_fsharplint"),
         "kind": "executable",
-        "resources": "heavy",
+        "resources": "node",
         "shard": "dotnet",
     },
     "csc": {

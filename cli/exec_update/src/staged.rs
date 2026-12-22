@@ -36,7 +36,9 @@ impl Scratch {
 
 impl Drop for Scratch {
     fn drop(&mut self) {
-        remove_tree(&self.0);
+        if let Err(error) = dx_os_sys::fs::remove_tree(&self.0) {
+            tracing::info!(%error, "scratch left behind");
+        }
     }
 }
 
@@ -53,35 +55,6 @@ pub(super) struct StagedError {
 pub(super) type LaunchTool<'input> = dyn FnMut(&[String], &[(String, String)]) -> ToolRun + 'input;
 
 pub(super) type Differing = (String, Vec<u8>);
-
-fn open_up(dir: &Path) {
-    let Ok(entries) = fs::read_dir(dir) else {
-        return;
-    };
-    for entry in entries.flatten() {
-        let path = entry.path();
-        let Ok(meta) = fs::symlink_metadata(&path) else {
-            continue;
-        };
-        if meta.is_dir() {
-            dx_os_sys::fs::make_writable(&path);
-            open_up(&path);
-        }
-    }
-}
-
-fn remove_tree(dir: &Path) {
-    if fs::remove_dir_all(dir).is_ok() {
-        return;
-    }
-    if let Ok(meta) = fs::metadata(dir)
-        && let Err(error) = fs::set_permissions(dir, meta.permissions())
-    {
-        tracing::info!(%error, path = %dir.display(), "cannot reset permissions");
-    }
-    open_up(dir);
-    dx_atomic_fs::discard_dir(dir);
-}
 
 pub(super) fn file_name(rel: &str) -> &str {
     rel.rsplit('/').next().unwrap_or(rel)

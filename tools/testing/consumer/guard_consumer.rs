@@ -2,6 +2,7 @@ extern crate alloc;
 
 use alloc::collections::BTreeSet;
 use dx_nested::compose::compose_consumer;
+use dx_os_sys_core::fs::remove_tree;
 use serde_json::{Value, json};
 use std::env;
 use std::fs;
@@ -54,13 +55,11 @@ fn guard_consumer(snapshot: &str, langs: &[&str], scratch: &Path) -> Result<Valu
 
 fn run(out: &str, snapshot: &str, langs: &[&str]) -> Result<(), String> {
     let scratch = Path::new(out).with_extension("tree");
-    if scratch.exists() {
-        fs::remove_dir_all(&scratch).map_err(|error| format!("{}: {error}", scratch.display()))?;
-    }
+    remove_tree(&scratch).map_err(|error| error.to_string())?;
     fs::create_dir_all(&scratch).map_err(|error| format!("{}: {error}", scratch.display()))?;
     let text = fs::read_to_string(snapshot).map_err(|error| format!("{snapshot}: {error}"))?;
     let table = guard_consumer(&text, langs, &scratch)?;
-    fs::remove_dir_all(&scratch).map_err(|error| format!("{}: {error}", scratch.display()))?;
+    remove_tree(&scratch).map_err(|error| error.to_string())?;
     fs::write(out, format!("{table:#}\n")).map_err(|error| format!("{out}: {error}"))
 }
 

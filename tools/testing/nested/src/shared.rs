@@ -257,14 +257,8 @@ fn empty_trash(root: &Path) {
 
 #[inline]
 pub fn remove(path: &Path) {
-    dx_os_sys::fs::make_writable(path);
-    if let Err(error) = fs::remove_dir_all(path)
-        && error.kind() != ErrorKind::NotFound
-    {
-        warn(&format!(
-            "nested bazel: cannot delete {}: {error}",
-            path.display()
-        ));
+    if let Err(error) = dx_os_sys::fs::remove_tree(path) {
+        warn(&format!("nested bazel: {error}"));
     }
 }
 

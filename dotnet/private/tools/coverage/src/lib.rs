@@ -325,9 +325,7 @@ fn writable_copy(src: &Path, dst: &Path) -> io::Result<()> {
 }
 
 fn build_mirror(root: &Path, entries: &[Entry], copies: &BTreeSet<String>) -> io::Result<()> {
-    if root.exists() {
-        fs::remove_dir_all(root)?;
-    }
+    dx_os_sys_core::fs::remove_tree(root)?;
     fs::create_dir_all(root)?;
     let plan = plan::plan(entries, copies);
     let place = |rlocation: &str| -> io::Result<PathBuf> {

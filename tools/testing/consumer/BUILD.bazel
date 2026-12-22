@@ -70,6 +70,7 @@ rust_binary(
     deps = [
         "//cli/adopt:dx_adopt",
         "//cli/families:dx_families",
+        "//cli/os_sys_core:dx_os_sys_core",
         "//tools/testing/nested:dx_nested",
         "@dx_crates//serde_json",
     ],

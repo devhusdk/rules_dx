@@ -244,6 +244,29 @@ pub fn make_writable(path: &Path) {
 }
 
 #[inline]
+pub fn remove_tree(path: &Path) -> io::Result<()> {
+    let removed = match std::fs::remove_dir_all(path) {
+        Err(error)
+            if !matches!(
+                error.kind(),
+                io::ErrorKind::NotFound | io::ErrorKind::NotADirectory
+            ) =>
+        {
+            make_writable(path);
+            std::fs::remove_dir_all(path)
+        }
+        first => first,
+    };
+    match removed {
+        Err(error) if error.kind() != io::ErrorKind::NotFound => Err(io::Error::new(
+            error.kind(),
+            format!("remove {}: {error}", path.display()),
+        )),
+        Ok(()) | Err(_) => Ok(()),
+    }
+}
+
+#[inline]
 pub fn set_executable(path: &Path) -> io::Result<()> {
     #[cfg(unix)]
     return std::fs::set_permissions(path, std::os::unix::fs::PermissionsExt::from_mode(0o755));

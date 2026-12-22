@@ -1,6 +1,6 @@
 use core::sync::atomic::{AtomicU64, Ordering};
 use core::time::Duration;
-use dx_os_sys_core::fs::make_writable;
+use dx_os_sys_core::fs::{make_writable, remove_tree};
 use std::env;
 use std::fs;
 use std::io;
@@ -134,7 +134,7 @@ impl Scratch {
 impl Drop for Scratch {
     #[inline]
     fn drop(&mut self) {
-        drop(fs::remove_dir_all(&self.root));
+        drop(remove_tree(&self.root));
     }
 }
 
@@ -176,7 +176,7 @@ impl ShortTmp {
 impl Drop for ShortTmp {
     #[inline]
     fn drop(&mut self) {
-        drop(fs::remove_dir_all(&self.0));
+        drop(remove_tree(&self.0));
     }
 }
 

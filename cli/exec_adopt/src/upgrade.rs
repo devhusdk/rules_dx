@@ -856,6 +856,7 @@ mod tests {
             (".dx/bazelrc", "old\n".to_owned()),
             (HOOK_FILES[0].path, "{}".to_owned()),
             ("CLAUDE.md", "# Mine\n".to_owned()),
+            (".bazelversion", "devhusdk/0.0.1-dx1\n".to_owned()),
         ];
         for entry in &stale {
             let (path, text) = (&entry.0, &entry.1);
@@ -876,7 +877,7 @@ mod tests {
     fn synced(prefix: &str, source: &str) -> (impl Sized, PathBuf) {
         let (scratch, root) = pinned(prefix, OLD);
         dx_test_scratch::write(&root, source, "").unwrap();
-        let _unused = dx_generate::sync(&root, &mut || {
+        let _unused = dx_generate::sync(&root, dx_shipped_configs::SHIPPED_CONFIGS, &mut || {
             dx_adopt::detected_families(&dx_adopt::SourceTree::changing(&root))
         })
         .expect("sync");

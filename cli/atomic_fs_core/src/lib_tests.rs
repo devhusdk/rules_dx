@@ -341,6 +341,7 @@ fn writes_into_a_directory_it_cannot_read() {
     let dir = scratch.path().join("drop");
     fs::create_dir_all(&dir).expect("mkdir");
     chmod(&dir, 0o300);
+    dx_test_scratch::obey_permissions();
     let target = dir.join("out.txt");
     let first = write_atomic(&target, b"first\n");
     let second = write_atomic(&target, b"second\n");
@@ -605,11 +606,9 @@ type WriteFailure = (&'static str, PathBuf, (io::ErrorKind, String));
 
 #[cfg(unix)]
 fn read_only_case(dir: &Path) -> Option<WriteFailure> {
-    if dx_test_scratch::running_as_root() {
-        return None;
-    }
     fs::create_dir_all(dir).expect("mkdir");
     chmod(dir, 0o500);
+    dx_test_scratch::obey_permissions();
     Some((
         "read-only parent",
         dir.join("out.txt"),

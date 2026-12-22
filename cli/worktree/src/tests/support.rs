@@ -930,6 +930,7 @@ pub(crate) fn free_slot_with_read_only_ignored_tree(
     for dir in [&tree, &tree.parent().expect("ob").to_path_buf()] {
         fs::set_permissions(dir, Permissions::from_mode(0o555)).expect("read-only");
     }
+    dx_test_scratch::obey_permissions();
     first.path
 }
 

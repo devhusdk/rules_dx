@@ -288,14 +288,36 @@ pub fn remove_directory_link(path: &Path) -> io::Result<()> {
     removed
 }
 
-#[must_use]
 #[inline]
-pub fn running_as_root() -> bool {
-    #[cfg(unix)]
-    let root = dx_os_sys::process::effective_user_id() == 0;
-    #[cfg(not(unix))]
-    let root = false;
-    root
+pub fn obey_permissions() {
+    #[cfg(target_os = "linux")]
+    drop_permission_overrides()
+        .unwrap_or_else(|error| panic!("cannot give up root's file access: {error}"));
+    #[cfg(all(unix, not(target_os = "linux")))]
+    assert!(
+        !rustix::process::geteuid().is_root(),
+        "root passes every permission check; run this test as a normal user"
+    );
+}
+
+#[cfg(target_os = "linux")]
+fn drop_permission_overrides() -> io::Result<()> {
+    use rustix::thread::{
+        CapabilitySet, CapabilitySets, capabilities, remove_capability_from_bounding_set,
+        set_capabilities,
+    };
+    let overrides = [CapabilitySet::DAC_OVERRIDE, CapabilitySet::DAC_READ_SEARCH];
+    let mut sets: CapabilitySets = capabilities(None)?;
+    for capability in overrides {
+        if sets.permitted.contains(capability) {
+            remove_capability_from_bounding_set(capability)?;
+        }
+        sets.effective.remove(capability);
+        sets.inheritable.remove(capability);
+        sets.permitted.remove(capability);
+    }
+    set_capabilities(None, sets)?;
+    Ok(())
 }
 
 #[cfg(test)]
@@ -455,12 +477,21 @@ mod tests {
 
     #[cfg(unix)]
     #[test]
-    fn running_as_root_matches_reading_a_mode_000_file() {
-        let dir = scratch("dx-test-scratch-root-").unwrap();
+    fn obeyed_permissions_bind_the_thread_and_its_children() {
+        let dir = scratch("dx-test-scratch-obey-").unwrap();
         let locked = dir.path().join("locked");
-        fs::write(&locked, "x").unwrap();
-        fs::set_permissions(&locked, Permissions::from_mode(0o000u32)).unwrap();
-        assert_eq!(running_as_root(), fs::read(&locked).is_ok());
+        fs::create_dir_all(&locked).unwrap();
+        fs::set_permissions(&locked, Permissions::from_mode(0o555u32)).unwrap();
+        obey_permissions();
+        let own = fs::write(locked.join("own"), "x").unwrap_err();
+        let child = std::process::Command::new(env::var_os("DX_PROCESS_PROBE").unwrap())
+            .arg(format!("--started={}", locked.join("child").display()))
+            .output()
+            .unwrap();
+        assert_eq!(own.kind(), ErrorKind::PermissionDenied);
+        assert!(!child.status.success(), "{child:?}");
+        assert_eq!(fs::read_dir(&locked).unwrap().count(), 0);
+        obey_permissions();
     }
 
     #[test]

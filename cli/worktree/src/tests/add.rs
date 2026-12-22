@@ -1252,11 +1252,6 @@ mod unix {
         let path = free_slot_with_read_only_ignored_tree(&fixture, &pool, &host, &me);
         host.stick(&state::dx_dir(&path));
         let second = ops::add(&pool, &host, &me, &create("feature/b")).expect("next slot");
-        if dx_test_scratch::running_as_root() {
-            assert_eq!(second.path, path);
-            assert!(!rebuilt_state(&path).exists(), "read-only tree cleaned");
-            return;
-        }
         assert_ne!(second.path, path);
         let skipped: Vec<&ops::Warning> = second
             .warnings

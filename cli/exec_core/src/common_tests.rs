@@ -1082,11 +1082,12 @@ fn report_write_failures_name_the_destination_and_one_fix_per_kind() {
     #[cfg(unix)]
     let mut cases = cases;
     #[cfg(unix)]
-    if !dx_test_scratch::running_as_root() {
+    {
         use std::os::unix::fs::PermissionsExt as _;
         let locked = root.join("locked");
         fs::create_dir_all(&locked).expect("mkdir");
         fs::set_permissions(&locked, fs::Permissions::from_mode(0o500)).expect("chmod");
+        dx_test_scratch::obey_permissions();
         cases.push((
             Destination::File("locked/out.sarif".to_owned()),
             format!(
@@ -1125,7 +1126,7 @@ fn report_write_failures_name_the_destination_and_one_fix_per_kind() {
         .collect();
     left.sort();
     let mut expected = vec!["taken"];
-    if cfg!(unix) && !dx_test_scratch::running_as_root() {
+    if cfg!(unix) {
         expected.insert(0, "locked");
     }
     assert_eq!(left, expected, "no report or staging file is left");

@@ -416,6 +416,7 @@ fn preserves_the_error_of_a_read_only_destination_parent() {
     let parent = scratch.path().join("locked");
     fs::create_dir_all(&parent).expect("parent");
     chmod(&parent, 0o555);
+    dx_test_scratch::obey_permissions();
     let result = materialize_file(&source, &parent.join("out.toml"), LinkPolicy::LinkOrCopy);
     {
         use std::os::unix::fs::PermissionsExt as _;
@@ -423,12 +424,8 @@ fn preserves_the_error_of_a_read_only_destination_parent() {
         assert_eq!(mode & 0o777, 0o555, "the parent mode is not forced");
         chmod(&parent, 0o755);
     }
-    if dx_test_scratch::running_as_root() {
-        let _unused = result.expect("root writes through the mode");
-    } else {
-        let err = result.expect_err("a read-only parent is not forced");
-        assert_eq!(err.kind(), io::ErrorKind::PermissionDenied);
-    }
+    let err = result.expect_err("a read-only parent is not forced");
+    assert_eq!(err.kind(), io::ErrorKind::PermissionDenied);
     scratch.close().expect("cleanup");
 }
 

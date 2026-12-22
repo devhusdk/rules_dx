@@ -334,7 +334,7 @@ mod tests {
     }
 
     #[test]
-    fn default_run_stages_the_recipe() {
+    fn default_run_stages_the_recipe_and_live_run_needs_approval() {
         let scratch = scratch_dir();
         let runfiles = scratch.path().join("runfiles");
         fs::create_dir_all(runfiles.join("src")).expect("runfiles");
@@ -357,6 +357,12 @@ mod tests {
         assert_eq!(conan_main(&env, &spec, &argv), 0i32);
         assert!(outdir.join("demo-recipe/conanfile.py").is_file());
         assert!(outdir.join("demo-recipe/src/demo.c").is_file());
+        assert_needs_approval(
+            "conan::tests::default_run_stages_the_recipe_and_live_run_needs_approval",
+            &CONAN_GATE,
+            &runfiles,
+            |unapproved| conan_main(unapproved, &spec, &argv),
+        );
     }
 
     #[test]

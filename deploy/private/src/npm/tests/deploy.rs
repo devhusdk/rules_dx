@@ -1,8 +1,9 @@
+use crate::npm::NPM_GATE;
 use crate::npm::manifest_name;
 use crate::npm::npm_deploy_main;
 use crate::npm::pack::{NpmPack, npm_create_pack, npm_tar_members};
 use crate::stage::tempfile_stage_dir;
-use crate::test_support::{fake_env, scratch_dir};
+use crate::test_support::{assert_needs_approval, fake_env, scratch_dir};
 use std::fs;
 use std::path::Path;
 use std::path::PathBuf;
@@ -40,7 +41,7 @@ fn stage_npm_demo(root: &Path, provenance: &str) -> PathBuf {
 }
 
 #[test]
-fn npm_deploy_main_releases_a_staged_pack() {
+fn npm_deploy_main_stages_the_pack_and_live_run_needs_approval() {
     let scratch = scratch_dir();
     let runfiles = stage_npm_demo(scratch.path(), "required");
     let outdir = tempfile_stage_dir("dx-deploy-npm-").expect("outdir");
@@ -64,6 +65,12 @@ fn npm_deploy_main_releases_a_staged_pack() {
         npm_tar_members(&outdir.join("npm_demo.tgz"))
             .expect("members")
             .contains(&"package/[id].js".to_owned())
+    );
+    assert_needs_approval(
+        "npm::tests::deploy::npm_deploy_main_stages_the_pack_and_live_run_needs_approval",
+        &NPM_GATE,
+        &runfiles,
+        |unapproved| npm_deploy_main(unapproved, &argv, "npm_demo.feed.json", "npm_demo.tgz"),
     );
     fs::remove_dir_all(&outdir).expect("cleanup");
 }

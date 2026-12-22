@@ -542,7 +542,7 @@ mod tests {
     }
 
     #[test]
-    fn default_run_stages_the_sdist() {
+    fn default_run_stages_the_sdist_and_live_run_needs_approval() {
         let scratch = scratch_dir();
         let runfiles = scratch.path().join("runfiles");
         fs::create_dir_all(&runfiles).expect("runfiles");
@@ -555,12 +555,17 @@ mod tests {
         let outdir = scratch.path().join("out");
         let argv = vec!["prog".to_owned(), outdir.to_string_lossy().into_owned()];
         let runfiles_dir = runfiles.to_string_lossy().into_owned();
+        let launch =
+            |env: &Env| hackage_main(env, "demo-1.2.0.tar.gz", "demo", "demo", "1.2.0", &argv);
         let env = fake_env(&[("RUNFILES_DIR", Some(runfiles_dir.as_str()))]);
-        assert_eq!(
-            hackage_main(&env, "demo-1.2.0.tar.gz", "demo", "demo", "1.2.0", &argv),
-            0i32
-        );
+        assert_eq!(launch(&env), 0i32);
         assert!(outdir.join("demo-sdist/demo-1.2.0.tar.gz").is_file());
+        assert_needs_approval(
+            "hackage::tests::default_run_stages_the_sdist_and_live_run_needs_approval",
+            &HACKAGE_GATE,
+            &runfiles,
+            launch,
+        );
     }
 
     #[cfg(unix)]

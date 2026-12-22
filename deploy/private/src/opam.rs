@@ -608,6 +608,22 @@ mod tests {
         );
     }
 
+    #[test]
+    fn a_live_run_without_approval_opens_no_pull_request() {
+        let scratch = crate::test_support::scratch_dir();
+        let dir = scratch.path();
+        let opam = dx_testing::path_text(&stub_opam(dir, "succeed"));
+        let text = "opam-version: \"2.0\"\nname: \"demo\"\nversion: \"1.0.0\"\n";
+        let file = dx_testing::path_text(&dx_testing::write_at(dir, "demo.opam", text));
+        let argv = ["prog".to_owned(), dx_testing::path_text(&dir.join("out"))];
+        crate::test_support::assert_needs_approval(
+            "opam::tests::a_live_run_without_approval_opens_no_pull_request",
+            &OPAM_GATE,
+            dir,
+            |env| opam_main(env, &opam, &file, "demo", "demo", "1.0.0", &argv),
+        );
+    }
+
     #[cfg(unix)]
     #[test]
     fn dry_run_lints_the_pinned_file_and_stops_at_the_first_problem() {

@@ -438,7 +438,7 @@ mod tests {
     }
 
     #[test]
-    fn default_run_stages_the_rockspec() {
+    fn default_run_stages_the_rockspec_and_live_run_needs_approval() {
         let scratch = scratch_dir();
         let runfiles = scratch.path().join("runfiles");
         fs::create_dir_all(&runfiles).expect("runfiles");
@@ -446,19 +446,17 @@ mod tests {
         let outdir = scratch.path().join("out");
         let argv = vec!["prog".to_owned(), outdir.to_string_lossy().into_owned()];
         let runfiles_dir = runfiles.to_string_lossy().into_owned();
+        let launch =
+            |env: &Env| luarocks_main(env, "demo-1.2.0-1.rockspec", "demo", "demo", "1.2.0", &argv);
         let env = fake_env(&[("RUNFILES_DIR", Some(runfiles_dir.as_str()))]);
-        assert_eq!(
-            luarocks_main(
-                &env,
-                "demo-1.2.0-1.rockspec",
-                "demo",
-                "demo",
-                "1.2.0",
-                &argv,
-            ),
-            0i32
-        );
+        assert_eq!(launch(&env), 0i32);
         assert!(outdir.join("demo-rock/demo-1.2.0-1.rockspec").is_file());
+        assert_needs_approval(
+            "luarocks::tests::default_run_stages_the_rockspec_and_live_run_needs_approval",
+            &LUAROCKS_GATE,
+            &runfiles,
+            launch,
+        );
     }
 
     #[cfg(unix)]

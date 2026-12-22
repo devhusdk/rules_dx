@@ -939,7 +939,7 @@ mod tests {
     }
 
     #[test]
-    fn pub_main_stages_the_checked_package() {
+    fn pub_main_stages_the_checked_package_and_live_run_needs_approval() {
         let scratch = scratch_dir();
         let rlocs = write_package(scratch.path(), PUBSPEC, Some("## 1.2.3\n- first\n"));
         let outdir = scratch.path().join("out");
@@ -975,6 +975,21 @@ mod tests {
         let house = outdir.join("pub_demo-package");
         assert!(house.join(manifest_name()).is_file());
         assert!(house.join("lib/pub_demo.dart").is_file());
+        assert_needs_approval(
+            "pub_dev::tests::pub_main_stages_the_checked_package_and_live_run_needs_approval",
+            &PUB_GATE,
+            scratch.path(),
+            |unapproved| {
+                pub_main(
+                    unapproved,
+                    &rlocs,
+                    "pub_demo",
+                    "1.2.3",
+                    "https://pub.invalid",
+                    &argv,
+                )
+            },
+        );
     }
 
     #[test]

@@ -1,16 +1,20 @@
 use crate::Env;
 use crate::http;
+use crate::run::{OwnerGate, Refusal};
 use crate::tar_archive;
 use alloc::sync::Arc;
 use core::sync::atomic::{AtomicBool, Ordering};
 use dx_archive::ZipWriter;
 use dx_archive_testing::RawTar;
 use dx_test_scratch::TempDir;
+use dx_testing::CommandExt as _;
 use std::collections::HashMap;
+use std::env;
 use std::fs;
 use std::net::TcpListener;
 use std::net::TcpStream;
 use std::path::Path;
+use std::process;
 use std::sync::Mutex;
 use std::thread;
 
@@ -205,6 +209,53 @@ pub(crate) fn fake_env(vars: &[(&str, Option<&str>)]) -> Env {
     vars.iter()
         .filter_map(|pair| pair.1.map(|value| (pair.0, value)))
         .collect()
+}
+
+pub(crate) fn assert_needs_approval(
+    test: &str,
+    gate: &OwnerGate,
+    runfiles: &Path,
+    launch: impl FnOnce(&Env) -> i32,
+) {
+    const CHILD: &str = "DX_DEPLOY_NEEDS_APPROVAL_CHILD";
+    let OwnerGate {
+        action,
+        approved,
+        credentials,
+        tool,
+    } = *gate;
+    if env::var_os(CHILD).is_some() {
+        let runfiles_dir = dx_testing::path_text(runfiles);
+        let unapproved: Env = credentials
+            .iter()
+            .map(|key| (*key, "fake"))
+            .chain([
+                ("DX_DEPLOY_LIVE", "1"),
+                ("RUNFILES_DIR", runfiles_dir.as_str()),
+            ])
+            .collect();
+        assert_eq!(launch(&unapproved), 1i32);
+        return;
+    }
+    let run = process::Command::new(env::current_exe().expect("test binary"))
+        .args([test, "--exact", "--nocapture"])
+        .env(CHILD, "1")
+        .env("https_proxy", dx_testing::closed_port_url())
+        .env_remove("no_proxy")
+        .env_remove("NO_PROXY")
+        .run_output()
+        .expect("spawn child");
+    let stderr = String::from_utf8_lossy(&run.stderr);
+    assert!(run.status.success(), "{stderr}");
+    let refusal = Refusal::NoApproval {
+        action,
+        approved,
+        tool,
+    };
+    assert!(
+        stderr.lines().any(|line| line == refusal.to_string()),
+        "{stderr}"
+    );
 }
 
 #[cfg(unix)]

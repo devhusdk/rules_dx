@@ -2,7 +2,7 @@ Upstream: aspect-build/rules_py#1806
 diff --git a/py/private/interpreter/BUILD.bazel b/py/private/interpreter/BUILD.bazel
 --- a/py/private/interpreter/BUILD.bazel
 +++ b/py/private/interpreter/BUILD.bazel
-@@ -115,6 +115,7 @@ bzl_library(
+@@ -121,6 +121,7 @@ bzl_library(
      srcs = ["repository.bzl"],
      deps = [
          ":exclude_feature_bzl",  # keep
@@ -10,7 +10,7 @@ diff --git a/py/private/interpreter/BUILD.bazel b/py/private/interpreter/BUILD.b
          "@rules_python//python:features_bzl",
      ],
  )
-@@ -164,3 +165,8 @@ bzl_library(
+@@ -170,3 +171,8 @@ bzl_library(
      name = "version_util",
      srcs = ["version_util.bzl"],
  )

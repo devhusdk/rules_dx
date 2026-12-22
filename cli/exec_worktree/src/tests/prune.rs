@@ -1,10 +1,14 @@
 use std::path::PathBuf;
 
+use dx_error::code::ErrorCode;
+use dx_error::notice::NoticeCode;
 use dx_worktree::host::Download;
 use dx_worktree::ops::{self, PrunePlan};
 
 use super::support::{built, parsed};
-use crate::prune::{prune_events, prune_exit, prune_lines, prune_output, skipped_lines};
+use crate::prune::{
+    kept_base_line, prune_events, prune_exit, prune_lines, prune_output, skipped_lines,
+};
 
 type PruneRow<'a> = (
     &'a str,
@@ -165,6 +169,28 @@ fn skipped_bases_print_slot_and_reason() {
 }
 
 #[test]
+fn a_kept_base_of_a_free_slot_names_the_slot() {
+    let base = ops::PruneKeptBase::new(
+        PathBuf::from("/mnt/big/out"),
+        ops::BaseOwner::Slot(2),
+        "custom path",
+        PathBuf::from("/cache/slots/2"),
+    );
+    assert_eq!(
+        kept_base_line(&base),
+        "kept output base of free slot 2 (custom path): /mnt/big/out"
+    );
+    let mut kept = pruned();
+    kept.plan.kept_bases = vec![base];
+    let events = prune_events(&kept);
+    let event = events
+        .iter()
+        .find(|event| event["path"] == "/mnt/big/out")
+        .expect("an event for the kept base");
+    assert_eq!(event["slot"], 2);
+}
+
+#[test]
 fn skipped_slots_and_orphaned_bases_print_reason() {
     let slots = [ops::PruneSkippedSlot::new(
         PathBuf::from("/cache/slots/4"),
@@ -262,7 +288,25 @@ pub(super) fn pruned() -> ops::Pruned {
             "busy",
             4,
         )],
+        Vec::new(),
     )
+}
+
+#[test]
+fn prune_prints_its_warnings_also_when_there_is_nothing_to_prune() {
+    let mut pruned = ops::Pruned::default();
+    pruned.warnings.push(ops::Warning::new(
+        NoticeCode::Error(ErrorCode::RecordUnreadable),
+        "slot 2 has a broken record".to_owned(),
+    ));
+    let (code, text) = run_prune_output(&["worktree", "prune"], &pruned);
+    assert_eq!(code, 0i32);
+    assert_eq!(
+        text,
+        "dx worktree: slot 2 has a broken record\ndx worktree: nothing to prune\n"
+    );
+    let (_, json) = run_prune_output(&["worktree", "prune", "--output=json"], &pruned);
+    assert!(json.contains("\"code\":\"record_unreadable\""), "{json}");
 }
 
 #[test]

@@ -195,7 +195,7 @@ mod tests {
             home,
         );
         result.expect_ok();
-        let copied = home.join("workspace/.dx/local/advisory").join(DAY);
+        let copied = home.join("workspace/.cache/dx/advisory").join(DAY);
         assert_eq!(read(&copied.join("cargo.json")), "[]\n");
         assert_eq!(read(&copied.join("trivy/db/metadata.json")), "{}\n");
         assert!(
@@ -218,7 +218,7 @@ mod tests {
             bundle.parent(),
             home,
         )
-        .expect_refusal("advisory dir must be a .dx/local/advisory/YYYY-MM-DD day: advisory");
+        .expect_refusal("advisory dir must be a .cache/dx/advisory/YYYY-MM-DD day: advisory");
         assert!(installed(home).is_empty(), "a refusal installs nothing");
     }
 

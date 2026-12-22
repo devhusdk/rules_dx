@@ -15,7 +15,7 @@ const (
 
 var SupportedExts = []string{".fbs"}
 
-var include = regexp.MustCompile(`(?m)^\s*include\s+"([^"\n]+)"\s*;`)
+var include = regexp.MustCompile(common.QuotedString + `|\binclude\s*"([^"\n]+)"\s*;`)
 
 func ParseImports(content []byte) []string {
 	return common.ParseIDLStatements(content, include, false)

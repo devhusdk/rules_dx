@@ -1,5 +1,6 @@
 use super::roots::{remember_dirs, remember_roots};
 use super::{Server, default_output_roots, rc_output_roots};
+use dx_os_sys::fs::link_dir;
 use dx_path::host::Os;
 use std::fs;
 use std::path::PathBuf;
@@ -40,6 +41,27 @@ fn remember_roots_keeps_custom_roots_until_they_are_gone() {
     assert_eq!(
         fs::read_to_string(&file).expect("file"),
         format!("{}\n", user_root.display())
+    );
+}
+
+#[test]
+fn remember_roots_skips_the_parent_of_a_base_that_a_known_root_links_to() {
+    let dir = dx_test_scratch::tempdir("dx-worktree-host-");
+    let root = dx_path::without_verbatim(&fs::canonicalize(dir.path()).expect("canonical"));
+    let known = root.join("known");
+    let linked = root.join("linked").join("base");
+    let custom = root.join("custom");
+    for made in [&known, &linked, &custom] {
+        fs::create_dir_all(made).expect("root");
+    }
+    link_dir(&linked, &known.join("abc")).expect("link");
+    let servers = [
+        Server::new(1, 0, None, Some(linked), None),
+        Server::new(2, 0, None, Some(custom.join("base")), None),
+    ];
+    assert_eq!(
+        remember_roots(&root.join("roots"), &[known], &servers, None),
+        [custom]
     );
 }
 
@@ -190,4 +212,17 @@ fn remember_dirs_keeps_a_found_directory_until_it_is_gone() {
     assert_eq!(remember_dirs(&file, &[]), std::slice::from_ref(&cache));
     fs::remove_dir(&cache).expect("gone");
     assert_eq!(remember_dirs(&file, &[]), Vec::<PathBuf>::new());
+}
+
+#[test]
+fn a_list_that_cannot_be_read_stays_as_it_is() {
+    let dir = dx_test_scratch::tempdir("dx-worktree-host-");
+    let file = dir.path().join("repository-caches");
+    let cache = dir.path().join("cache");
+    fs::create_dir_all(&cache).expect("cache");
+    let list = b"/mnt/caches/\xff\n";
+    fs::write(&file, list).expect("list");
+    let found = [cache];
+    assert_eq!(remember_dirs(&file, &found), found);
+    assert_eq!(fs::read(&file).expect("list"), list);
 }

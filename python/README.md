@@ -24,6 +24,14 @@ An import whose top-level module matches a package in `uv.lock` resolves to
 `@pypi//<name>`. To use another hub name, add
 `# gazelle:dx_external python <path> <repo>` to a `BUILD` file.
 
+dx picks wheels that run on glibc 2.28 and macOS 14.0, whatever the build
+machine has. When a package only has wheels for a newer version, set that
+version in `.bazelrc`:
+
+```text
+common:linux --@@rules_py+//py:platform_version=2.39
+```
+
 ### Writing targets
 
 `python_test` runs pytest by default, so pytest must be in your project
@@ -145,6 +153,17 @@ python.toolchain(python_version = "3.12")
 A version rules_dx does not pin fails and lists the pinned ones. Only the root
 module's `python.toolchain` tag counts. A tag in a dependency's `MODULE.bazel`
 is ignored.
+
+rules_dx registers only its own Python. To use the interpreters of `rules_python`
+instead, register them in your root `MODULE.bazel`:
+
+```starlark
+python = use_extension("@rules_python//python/extensions:python.bzl", "python")
+python.toolchain(python_version = "3.12")
+use_repo(python, "pythons_hub")
+
+register_toolchains("@pythons_hub//:all")
+```
 
 ## Packaging
 

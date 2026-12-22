@@ -21,7 +21,9 @@ load(
     "dx_test_cpu_execution_info",
     "dx_upstream",
     "dx_upstream_tags",
+    "dx_without_platform_kwargs",
     "dx_wrap_binary",
+    "dx_wrap_forward_kwargs",
     "dx_wrap_test",
 )
 load("//core/quality:sources.bzl", "QualitySourcesInfo")
@@ -370,7 +372,7 @@ def _library(name, srcs, hdrs, moc_hdrs, forms, resources, resource_prefix, tran
         linkopts = upstream_linkopts,
         tags = dx_upstream_tags(tags),
         visibility = ["//visibility:private"],
-        **kwargs
+        **dx_without_platform_kwargs(kwargs)
     )
     _qt_library_forward(
         name = name,
@@ -382,7 +384,7 @@ def _library(name, srcs, hdrs, moc_hdrs, forms, resources, resource_prefix, tran
         generated = ":" + name + "_qt",
         upstream = ":" + name + "_upstream",
         visibility = visibility,
-        **dx_pick_kwargs(dict(kwargs, tags = tags), ("aspect_hints", "tags", "testonly", "target_compatible_with"))
+        **dx_wrap_forward_kwargs(dict(kwargs, tags = tags))
     )
 
 def qt_cc_library(

@@ -87,7 +87,6 @@
   "quality": {
     "bzl": "d/private/quality:d.bzl",
     "defaults": {
-      "audit": [],
       "format": [],
       "lint": [
         "dscanner",
@@ -99,7 +98,6 @@
       ".d"
     ],
     "capabilities": [
-      "format",
       "lint",
       "typecheck"
     ]

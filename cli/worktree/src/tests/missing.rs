@@ -1,5 +1,6 @@
 use crate::ops::{self, Added};
 use crate::pool::Pool;
+use dx_error::code::ErrorCode;
 use std::fs;
 
 use super::*;
@@ -28,7 +29,7 @@ const READS: [(&str, Command); 3] = [
     }),
     ("path", |pool, _host| {
         let missing = ops::path_of(pool, "feature/0").expect_err("no path");
-        assert_eq!(missing.code, "branch_not_held");
+        assert_eq!(missing.code, ErrorCode::BranchNotHeld);
     }),
     ("prune without --apply", |pool, host| {
         drop(ops::prune(pool, host, false, false, None).expect("prune"));
@@ -168,7 +169,7 @@ fn release_gives_up_the_work_of_a_missing_slot_only_with_force() {
             }
             let refused =
                 ops::release(&pool, &host, &me, &slot.path, false).expect_err("holds work");
-            assert_eq!(refused.code, "not_a_checkout", "{name}");
+            assert_eq!(refused.code, ErrorCode::NotACheckout, "{name}");
             assert_eq!(known(&pool, &slot), (with_record, true), "{name}");
 
             let released = ops::release(&pool, &host, &me, &slot.path, true).expect("force");
@@ -198,7 +199,7 @@ fn add_names_the_missing_slot_that_has_the_branch_and_how_to_give_it_up() {
         let opened = fixture.pool();
         let me = who("s1", 10);
         let refused = ops::add(&opened, &host, &me, &request).expect_err("branch is held");
-        assert_eq!(refused.code, "branch_held", "{moved}");
+        assert_eq!(refused.code, ErrorCode::BranchHeld, "{moved}");
         assert!(
             refused.message.contains("`dx worktree release --force "),
             "{}",

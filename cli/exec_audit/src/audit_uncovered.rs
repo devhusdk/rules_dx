@@ -47,11 +47,11 @@ mod tests {
 }
 use dx_adopt::dependency_sets;
 use dx_error::docs_url;
-use dx_path::state::DX_DIR;
+use dx_path::state::is_dx_dir;
 use std::fs;
 use std::path::Path;
 
-const SKIPPED_DIRS: &[&str] = &["node_modules", DX_DIR, ".git"];
+const SKIPPED_DIRS: &[&str] = &["node_modules", ".git"];
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(super) struct UnownedLock {
@@ -124,7 +124,10 @@ fn walk(
             format!("{rel}/{name}")
         };
         if kind.is_dir() {
-            if !name.starts_with("bazel-") && !SKIPPED_DIRS.contains(&name.as_str()) {
+            if !name.starts_with("bazel-")
+                && !SKIPPED_DIRS.contains(&name.as_str())
+                && !is_dx_dir(&entry.path())
+            {
                 walk(&entry.path(), &path, owned, names, found);
             }
             continue;

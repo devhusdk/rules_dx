@@ -21,6 +21,7 @@ fn go_set() -> ResolvedSet {
         manifests: vec!["third_party/go/go.mod".to_owned()],
         locks: vec!["third_party/go/go.sum".to_owned()],
         repository: None,
+        unread: None,
     }
 }
 
@@ -106,6 +107,7 @@ fn hex_set() -> ResolvedSet {
             "third_party/elixir/hex.lock.json".to_owned(),
         ],
         repository: None,
+        unread: None,
     }
 }
 
@@ -120,6 +122,7 @@ fn rebar_set() -> ResolvedSet {
             "third_party/erlang/hex.lock.json".to_owned(),
         ],
         repository: None,
+        unread: None,
     }
 }
 

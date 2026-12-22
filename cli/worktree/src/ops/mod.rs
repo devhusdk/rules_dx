@@ -33,8 +33,7 @@ pub const STOP_GRACE_SECS: u64 = 30 * 60;
 
 const LINGER_STEP: Duration = Duration::from_millis(50);
 
-const SLOT_UNCLEAN: &str = "slot_unclean";
-
+const HIDDEN: &str = "hidden processes";
 const IN_USE: &str = "in use";
 const SOURCE_DIR: &str = "source";
 const SOURCE_CHECKOUT_FILE: &str = "checkout";
@@ -240,6 +239,7 @@ pub struct Listing {
     pub disk_bytes: Option<u64>,
     pub disk_cache_bytes: Option<u64>,
     pub rows: Vec<Row>,
+    pub warnings: Vec<Warning>,
 }
 
 impl Listing {
@@ -250,12 +250,14 @@ impl Listing {
         disk_bytes: Option<u64>,
         disk_cache_bytes: Option<u64>,
         rows: Vec<Row>,
+        warnings: Vec<Warning>,
     ) -> Self {
         Self {
             capacity,
             disk_bytes,
             disk_cache_bytes,
             rows,
+            warnings,
         }
     }
 }
@@ -497,6 +499,7 @@ pub struct Pruned {
     pub skipped_bases: Vec<PruneKeptBase>,
     pub skipped_caches: Vec<PruneSkippedCache>,
     pub skipped_slots: Vec<PruneSkippedSlot>,
+    pub warnings: Vec<Warning>,
 }
 
 impl Pruned {
@@ -508,6 +511,7 @@ impl Pruned {
         skipped_bases: Vec<PruneKeptBase>,
         skipped_caches: Vec<PruneSkippedCache>,
         skipped_slots: Vec<PruneSkippedSlot>,
+        warnings: Vec<Warning>,
     ) -> Self {
         Self {
             kept,
@@ -515,6 +519,7 @@ impl Pruned {
             skipped_bases,
             skipped_caches,
             skipped_slots,
+            warnings,
         }
     }
 }
@@ -613,6 +618,8 @@ struct Leftover {
 }
 
 pub use self::add::add;
+#[cfg(test)]
+pub(crate) use self::add::{adopt, give_back, remove_fresh_slot};
 pub(crate) use self::add::{check_branch, held_on, lease_locked, refresh};
 #[cfg(test)]
 pub(crate) use self::apply::prune_apply;

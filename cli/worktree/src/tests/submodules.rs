@@ -3,6 +3,7 @@ use crate::git::fetched_from;
 use crate::keep::{Keep, keep_on_reuse};
 use crate::ops;
 use crate::pool::Pool;
+use dx_error::code::ErrorCode;
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -11,7 +12,6 @@ use super::*;
 type SlotCase = (&'static str, fn(&Parent, &Path));
 type ParentCase = (&'static str, fn(&Parent));
 
-/// A main checkout with the submodule `libs/sub` at `sub`. Git gives a submodule in a subdirectory such a name with a slash.
 struct Parent {
     fixture: Fixture,
     host: FakeHost,
@@ -31,12 +31,9 @@ impl Parent {
         let library = fixture.cache.with_file_name("library");
         fs::create_dir_all(&library).expect("library");
         dx_test_git::init_main(&library, &library);
-        // Git 2.45 and older serve a commit by its id only with this setting.
-        drop(git_in(
-            &library,
-            &["config", "uploadpack.allowAnySHA1InWant", "true"],
-        ));
-        fs::write(library.join(".gitignore"), "*.env\n.dx/local/\n").expect("ignore");
+        let allow_fetch_by_commit_id = ["config", "uploadpack.allowAnySHA1InWant", "true"];
+        drop(git_in(&library, &allow_fetch_by_commit_id));
+        fs::write(library.join(".gitignore"), "*.env\n.cache/dx/\n").expect("ignore");
         fs::write(library.join("lib.txt"), "l\n").expect("lib");
         dx_test_git::commit_all(&library, &library, "library");
         drop(git_in(&library, &["checkout", "--quiet", "-b", "side"]));
@@ -65,8 +62,7 @@ impl Parent {
         drop(git_in(main, &["push", "--quiet", "origin", "HEAD:main"]));
     }
 
-    /// Pins the submodule to the commit of the library's branch `side`, then deletes that branch.
-    fn pin_side(&self) {
+    fn pin_side_commit_and_delete_its_branch(&self) {
         let sub = self.fixture.main.join("sub");
         drop(git_in(
             &sub,
@@ -183,7 +179,7 @@ fn release_keeps_a_slot_whose_submodule_has_the_only_copy_of_a_commit() {
 
         let refused = parent.release(&slot).expect_err(name);
 
-        assert_eq!(refused.code, "unpushed_commits", "{name}");
+        assert_eq!(refused.code, ErrorCode::UnpushedCommits, "{name}");
     }
 }
 
@@ -191,17 +187,20 @@ fn release_keeps_a_slot_whose_submodule_has_the_only_copy_of_a_commit() {
 fn release_keeps_a_slot_whose_submodule_pin_only_a_tag_holds() {
     let parent = Parent::new();
     drop(git_in(&parent.library, &["tag", "v1", "side"]));
-    parent.pin_side();
+    parent.pin_side_commit_and_delete_its_branch();
     let slot = parent.slot(true);
     let refused = parent.release(&slot).expect_err("only a tag");
-    assert_eq!(refused.code, "unpushed_commits");
+    assert_eq!(refused.code, ErrorCode::UnpushedCommits);
 }
 
 #[test]
 fn release_frees_a_slot_whose_submodule_commits_are_all_on_the_remote() {
     let cases: [ParentCase; 2] = [
         ("on a branch", |_| {}),
-        ("held by nothing", Parent::pin_side),
+        (
+            "held by nothing",
+            Parent::pin_side_commit_and_delete_its_branch,
+        ),
     ];
     for (name, pin) in cases {
         let parent = Parent::new();
@@ -254,12 +253,12 @@ fn a_fetch_counts_as_one_from_origin_only_when_git_recorded_the_url_of_origin() 
 
 #[test]
 fn a_missing_slot_is_kept_for_what_git_holds_of_its_submodules() {
-    let cases: [(&str, Work, Option<&str>); 3] = [
+    let cases: [(&str, Work, Option<ErrorCode>); 3] = [
         ("nothing", |_| {}, None),
         (
             "a commit",
             |sub| commit_in(sub, "mine.txt"),
-            Some("not_a_checkout"),
+            Some(ErrorCode::NotACheckout),
         ),
         (
             "a staged file",
@@ -267,7 +266,7 @@ fn a_missing_slot_is_kept_for_what_git_holds_of_its_submodules() {
                 fs::write(sub.join("mine.txt"), "mine\n").expect("file");
                 drop(git_in(sub, &["add", "mine.txt"]));
             },
-            Some("not_a_checkout"),
+            Some(ErrorCode::NotACheckout),
         ),
     ];
     for (name, work, code) in cases {
@@ -283,9 +282,9 @@ fn a_missing_slot_is_kept_for_what_git_holds_of_its_submodules() {
 #[test]
 fn ignored_files_in_a_submodule_count_like_those_in_the_checkout() {
     for (file, code) in [
-        (".dx/local/generated/out.txt", None),
-        (".dx/local/launcher/mine", Some("ignored_files")),
-        ("k.env", Some("ignored_files")),
+        (".cache/dx/generated/out.txt", None),
+        (".cache/dx/launcher/mine", Some(ErrorCode::IgnoredFiles)),
+        ("k.env", Some(ErrorCode::IgnoredFiles)),
     ] {
         let parent = Parent::new();
         let slot = parent.slot(true);

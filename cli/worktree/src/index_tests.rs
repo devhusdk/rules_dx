@@ -1,11 +1,11 @@
 use std::fs;
 use std::path::Path;
 
-use crate::index::is_plain;
+use crate::index::git_status_shows_every_change;
 
 const BLOB: &str = "ce013625030ba8dba906f756967f9e9ca394464a";
 
-fn plain_after(init: &[&str], steps: &[&[&str]]) -> bool {
+fn shown_after(init: &[&str], steps: &[&[&str]]) -> bool {
     let scratch = dx_test_scratch::tempdir("dx-worktree-index-");
     let repo = scratch.path();
     let git = |args: &[&str]| drop(dx_test_git::git_ok(repo, repo, args));
@@ -18,7 +18,7 @@ fn plain_after(init: &[&str], steps: &[&[&str]]) -> bool {
     for args in steps {
         git(args);
     }
-    is_plain(&index_of(repo))
+    git_status_shows_every_change(&index_of(repo))
 }
 
 fn index_of(repo: &Path) -> Vec<u8> {
@@ -26,15 +26,15 @@ fn index_of(repo: &Path) -> Vec<u8> {
 }
 
 #[test]
-fn an_index_with_ordinary_files_is_plain_in_every_version() {
+fn git_status_shows_every_change_of_ordinary_files_in_every_index_version() {
     let long = format!("dir/{}", "n".repeat(5000));
     let cached = format!("100755,{BLOB},{long}");
     let link = format!("120000,{BLOB},link");
+    let adds_an_extended_entry = ["add", "-N", "dir/new.txt"];
     let steps: [&[&[&str]]; 5] = [
         &[],
         &[&["update-index", "--index-version", "4"]],
-        // Version 3, because only such an entry needs the second flag word.
-        &[&["add", "-N", "dir/new.txt"]],
+        &[&adds_an_extended_entry],
         &[
             &["update-index", "--add", "--cacheinfo", &cached],
             &["update-index", "--add", "--cacheinfo", &link],
@@ -45,12 +45,12 @@ fn an_index_with_ordinary_files_is_plain_in_every_version() {
         ],
     ];
     for (case, commands) in steps.into_iter().enumerate() {
-        assert!(plain_after(&[], commands), "case {case}");
+        assert!(shown_after(&[], commands), "case {case}");
     }
 }
 
 #[test]
-fn an_index_that_hides_something_from_git_status_is_not_plain() {
+fn an_index_with_a_marked_file_or_a_submodule_hides_changes_from_git_status() {
     let submodule = format!("160000,{BLOB},sub");
     for version in ["2", "4"] {
         for step in [
@@ -60,7 +60,7 @@ fn an_index_that_hides_something_from_git_status_is_not_plain() {
         ] {
             let set_version = ["update-index", "--index-version", version];
             assert!(
-                !plain_after(&[], &[&set_version, step]),
+                !shown_after(&[], &[&set_version, step]),
                 "version {version}: {step:?}"
             );
         }
@@ -68,9 +68,9 @@ fn an_index_that_hides_something_from_git_status_is_not_plain() {
 }
 
 #[test]
-fn an_index_that_cannot_be_read_to_its_end_is_not_plain() {
-    assert!(!plain_after(&[], &[&["update-index", "--split-index"]]));
-    assert!(!plain_after(&["--object-format=sha256"], &[]));
+fn an_index_that_cannot_be_read_to_its_end_may_hide_changes() {
+    assert!(!shown_after(&[], &[&["update-index", "--split-index"]]));
+    assert!(!shown_after(&["--object-format=sha256"], &[]));
 
     let scratch = dx_test_scratch::tempdir("dx-worktree-index-");
     let repo = scratch.path();
@@ -78,8 +78,12 @@ fn an_index_that_cannot_be_read_to_its_end_is_not_plain() {
     fs::write(repo.join("a.txt"), "hello\n").expect("file");
     drop(dx_test_git::git_ok(repo, repo, &["add", "a.txt"]));
     let whole = index_of(repo);
-    assert!(is_plain(&whole));
+    assert!(git_status_shows_every_change(&whole));
     for len in 0..whole.len() {
-        assert!(!is_plain(&whole[..len]), "{len} of {} bytes", whole.len());
+        assert!(
+            !git_status_shows_every_change(&whole[..len]),
+            "{len} of {} bytes",
+            whole.len()
+        );
     }
 }

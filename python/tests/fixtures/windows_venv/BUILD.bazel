@@ -25,6 +25,31 @@ python_binary(
     deps = [":first_party"],
 )
 
+python_binary(
+    name = "interrupted",
+    srcs = ["interrupted.py"],
+    main = "interrupted.py",
+    target_compatible_with = _WINDOWS,
+)
+
+python_test(
+    name = "ctrl_break_test",
+    size = "small",
+    srcs = ["ctrl_break_test.py"],
+    args = [
+        "$(rootpath :interrupted)",
+        "$(rootpath interrupted.py)",
+    ],
+    data = [
+        "interrupted.py",
+        ":interrupted",
+    ],
+    imports = ["."],
+    main = "ctrl_break_test.py",
+    runner = "plain",
+    target_compatible_with = _WINDOWS,
+)
+
 python_test(
     name = "launch_test",
     srcs = ["launch_test.py"],

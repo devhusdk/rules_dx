@@ -1,4 +1,5 @@
 use core::time::Duration;
+use dx_error::code::ErrorCode;
 use dx_process_core::capture;
 use std::collections::HashSet;
 use std::ffi::{OsStr, OsString};
@@ -59,6 +60,8 @@ fn isolate(command: &mut Command) {
 }
 
 fn command(cwd: &Path) -> Command {
+    #[cfg(test)]
+    dx_test_git::pin_git();
     let mut command = capture::git_isolated(cwd);
     let _unused1 = command
         .env("GIT_TERMINAL_PROMPT", "0")
@@ -391,23 +394,21 @@ fn listed_path(args: &[&str], name: &[u8]) -> Result<PathBuf, WorktreeError> {
         .ok_or_else(|| WorktreeError::git(args, "a file name that is not UTF-8"))
 }
 
-/// Index entries that `git status` does not tell the whole truth about.
 #[derive(Debug, Default)]
-pub(super) struct Unwatched {
-    /// Files marked assume-unchanged or skip-worktree, whose edits `git status` hides.
+pub(super) struct HiddenFromStatus {
     pub files: Vec<PathBuf>,
     pub submodules: Vec<PathBuf>,
 }
 
-pub(super) fn unwatched(
+pub(super) fn hidden_from_status(
     checkout: &Path,
     stop: &dyn Fn() -> Option<i32>,
-) -> Result<Unwatched, WorktreeError> {
-    let mut found = Unwatched::default();
+) -> Result<HiddenFromStatus, WorktreeError> {
+    let mut found = HiddenFromStatus::default();
     // Why: this saves the `ls-files` start in the many checkouts that have no such entry.
     if git_dir(checkout)
         .and_then(|dir| fs::read(dir.join("index")).ok())
-        .is_some_and(|bytes| index::is_plain(&bytes))
+        .is_some_and(|bytes| index::git_status_shows_every_change(&bytes))
     {
         return Ok(found);
     }
@@ -447,7 +448,7 @@ fn dx_rendered(line: &str) -> bool {
     !entry.contains(" -> ")
         && path.starts_with(state::DX_DIR)
         && path != Path::new(state::DX_DIR)
-        && !path.starts_with(state::LOCAL_DIR)
+        && !path.starts_with(state::KEPT_DIR)
 }
 
 fn bazel_link(checkout: &Path, line: &str, prefix: &str) -> bool {
@@ -476,6 +477,18 @@ pub(super) fn operation_in_progress(
         ),
     };
     Ok(has_operation(&dir))
+}
+
+pub(super) fn head_index_and_operation(
+    checkout: &Path,
+    stop: &dyn Fn() -> Option<i32>,
+) -> Result<[Vec<u8>; 3], WorktreeError> {
+    let ask = |args: &[&str]| output_until(checkout, args, READ_TIMEOUT, stop);
+    Ok([
+        ask(&["rev-parse", "--verify", "HEAD"])?,
+        ask(&["ls-files", "-z", "--stage"])?,
+        vec![u8::from(operation_in_progress(checkout, stop)?)],
+    ])
 }
 
 fn has_operation(git_dir: &Path) -> bool {
@@ -523,8 +536,6 @@ fn count(repo: &Path, args: &[&str], stop: &dyn Fn() -> Option<i32>) -> Result<u
     })
 }
 
-/// Whether a remote has every commit of the submodules whose repositories are in the worktree's `git_dir`. Git deletes
-/// those with the worktree, also when the submodule is no longer checked out, so their branches and stashes count too.
 pub(super) fn submodules_pushed(
     git_dir: &Path,
     stop: &dyn Fn() -> Option<i32>,
@@ -555,7 +566,6 @@ fn beyond_remotes(
     count(repo, &args, stop)
 }
 
-/// Finds `modules/<name>`, where a name can have slashes, and the submodules of submodules in their own `modules`.
 fn submodule_repositories(git_dir: &Path) -> io::Result<Vec<PathBuf>> {
     let mut found = Vec::new();
     let mut open = vec![git_dir.join("modules")];
@@ -709,7 +719,7 @@ impl Refs {
             })
             .ok_or_else(|| {
                 WorktreeError::refused(
-                    "no_default_branch",
+                    ErrorCode::NoDefaultBranch,
                     "cannot find the default branch: origin/HEAD, origin/main and origin/master are all missing; pass --create=<ref>",
                 )
             })

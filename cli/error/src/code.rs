@@ -227,8 +227,8 @@ error_codes! {
     CleanFailed = "clean_failed" {
         cause: Operational,
         summary: "dx could not remove its files from the workspace.",
-        explanation: "`dx clean` removes the state dx can rebuild, such as the `.dx` directory. A file it may not delete, or one another program holds open, stops it.",
-        next: "check that the workspace and .dx are readable and writable and run the command again.",
+        explanation: "`dx clean` removes the state dx can rebuild, which it keeps in `.cache/dx`. A file it may not delete, or one another program holds open, stops it.",
+        next: "check that the workspace and .cache/dx are readable and writable and run the command again.",
     }
     CollectionFailed = "collection_failed" {
         cause: Collection,
@@ -410,9 +410,9 @@ error_codes! {
     }
     LeaseChanged = "lease_changed" {
         cause: Operational,
-        summary: "Someone else leased the slot while dx was about to release it.",
-        explanation: "dx reads who holds a slot, then locks the slot and reads it again. The holder was not the same the second time, so dx left the slot alone.",
-        next: "run `dx worktree list` to see who holds the slot now.",
+        summary: "The slot was leased again or freed while dx was about to release it or take it over.",
+        explanation: "`dx worktree release` and `dx worktree add --force` read who holds a slot, then lock the slot and read it again. The lease was not the same the second time, so dx left the slot alone.",
+        next: "run `dx worktree list` to see who holds the slot now, and run the command again if you still need it.",
     }
     LockFailed = "lock_failed" {
         cause: Operational,
@@ -441,7 +441,7 @@ error_codes! {
     ManagedCommitFailed = "managed_commit_failed" {
         cause: Operational,
         summary: "dx could not save the environment it built.",
-        explanation: "`dx sync` builds your development environment and then puts it in the `.dx` directory in one step. The last step failed, so the old environment stays in place.",
+        explanation: "`dx sync` builds your development environment and then puts it in the `.cache/dx` directory in one step. The last step failed, so the old environment stays in place.",
         next: "run `dx sync` again; if it still fails, check that .dx is writable.",
     }
     ModuleNotFound = "module_not_found" {
@@ -587,6 +587,12 @@ error_codes! {
         summary: "dx could not start Bazel to look up your targets.",
         explanation: "dx runs the program named `bazel` on your PATH to find the targets for a scope. Bazelisk is a small launcher that downloads the Bazel version the workspace asks for.",
         next: "install Bazelisk as `bazel` and put it on PATH.",
+    }
+    RecordUnreadable = "record_unreadable" {
+        cause: Operational,
+        summary: "dx cannot read who holds a slot.",
+        explanation: "dx keeps a small JSON file for each slot with its branch and its holder. The message names the file that dx cannot read. dx counts that slot as in use, so it never hands the slot out or deletes it.",
+        next: "repair the file named above, or save what you need from the slot and run `dx worktree release --force` with its path.",
     }
     RecordUnwritable = "record_unwritable" {
         cause: Operational,

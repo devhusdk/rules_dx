@@ -22,7 +22,6 @@
   "quality": {
     "bzl": "dockerfile/private/quality:dockerfile.bzl",
     "defaults": {
-      "audit": [],
       "format": [],
       "lint": [
         "hadolint",

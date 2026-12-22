@@ -1,12 +1,14 @@
 use crate::WorktreeError;
+use crate::fingerprint::fingerprint;
 use crate::git::{self, Refs};
-use crate::host::{Host, OutputBase, Server, Snapshot, same_path, scan_output_bases};
-use crate::keep::{Keep, keep, keep_on_reuse, touched_within};
-use crate::pool::{Health, Pool, Record, Who};
+use crate::host::{Host, OutputBase, Server, Snapshot, resolved, same_path, scan_output_bases};
+use crate::keep::{Keep, is_empty_or_gone, keep, keep_on_reuse, touched_within};
+use crate::pool::{Health, Pool, Record, Records, Who};
 use core::cell::Cell;
 use dx_error::code::ErrorCode;
 use dx_error::notice::NoticeCode;
-use std::path::Path;
+use std::fs;
+use std::path::{Path, PathBuf};
 
 use super::add::busy_error;
 use super::hold::{hold_known, holder_alive, stamp};
@@ -18,6 +20,48 @@ use super::trash::Trash;
 use super::{
     EXTERNAL_GRACE_SECS, FREE_LOCK_REASON, Hold, IN_USE, LINGER_STEP, Released, Teardown, Warning,
 };
+
+struct Work {
+    before: Option<String>,
+    inner_bases: Vec<PathBuf>,
+    kept: Keep,
+}
+
+impl Work {
+    fn new(host: &dyn Host, slot_path: &Path, kept: Keep) -> Self {
+        let inner_bases = bases_inside(host, slot_path);
+        Self {
+            before: fingerprint(host, slot_path, &inner_bases),
+            inner_bases,
+            kept,
+        }
+    }
+
+    // Why: the cleanup changes an output base inside the slot, so the two fingerprints without it show other changes.
+    fn give_up(&self, host: &dyn Host, slot_path: &Path) -> Option<String> {
+        let before = self.before.clone()?;
+        if self.inner_bases.is_empty() {
+            return Some(before);
+        }
+        let all = fingerprint(host, slot_path, &[])?;
+        (fingerprint(host, slot_path, &self.inner_bases)? == before).then_some(all)
+    }
+
+    fn warning(&self, slot: u32, given_up: bool) -> Warning {
+        Warning {
+            code: NoticeCode::Error(self.kept.code()),
+            message: format!(
+                "slot {slot} still has work that a new lease would discard ({}); {}",
+                self.kept.reason(),
+                if given_up {
+                    "`dx worktree prune --apply` will delete it unless it changes before that"
+                } else {
+                    "dx cannot read all of it, or it changed during the release, so `dx worktree prune` keeps it"
+                }
+            ),
+        }
+    }
+}
 
 #[inline]
 pub fn claim(
@@ -86,6 +130,7 @@ pub(super) fn orphan_record(pool: &Pool, slot: u32) -> Option<Record> {
         agent: None,
         boot_id: None,
         branch: checkout.branch,
+        given_up: None,
         health: Health::default(),
         held: true,
         last_branch: None,
@@ -151,47 +196,69 @@ pub(super) fn release_locked(
     force: bool,
 ) -> Result<Released, WorktreeError> {
     let slot_path = pool.slot_path(slot);
-    let Some(record) = pool.record(slot).or_else(|| orphan_record(pool, slot)) else {
+    let Records {
+        readable,
+        unreadable,
+    } = pool.read_records()?;
+    let unread = unreadable.into_iter().find(|found| found.slot == slot);
+    if let Some(found) = &unread
+        && !force
+    {
+        return Err(found.error.clone());
+    }
+    let releasable = unread.is_none() || !slot_path.exists() || slot_path.join(".git").exists();
+    let recorded = readable.into_iter().find(|record| record.slot == slot);
+    let Some(record) = recorded
+        .or_else(|| orphan_record(pool, slot))
+        .filter(|_record| releasable)
+    else {
         if !slot_path.exists() {
             return gone_slot(pool, host, slot, None, force);
         }
+        if unread.is_some() {
+            return Err(WorktreeError::refused(
+                ErrorCode::RecordUnreadable,
+                &format!(
+                    "{shown} is no git checkout, and the lease record of slot {slot} cannot be read; move what you need out of that directory, delete it and run `dx worktree release --force {shown}` again",
+                    shown = slot_path.display()
+                ),
+            ));
+        }
         return Err(WorktreeError::usage(
-            "not_a_slot",
+            ErrorCode::NotASlot,
             &format!("slot {slot} has no lease record; pass a path from dx worktree list"),
         ));
     };
     if expected.is_some_and(|lease| !same_lease(&record, lease)) {
         return Err(WorktreeError::refused(
-            "lease_changed",
+            ErrorCode::LeaseChanged,
             &format!("slot {slot} was leased again; run dx worktree list to see its holder"),
         ));
     }
     if !slot_path.exists() {
         return gone_slot(pool, host, slot, record.branch, force);
     }
-    // Why: no lease takes a slot that keeps work, so without this mark a forced release would leave a slot that
-    // nothing uses or deletes.
-    let given_up = if force {
-        keep_on_reuse(host, &pool.main, &slot_path)
+    // Why: no lease takes a slot that keeps work, so without this mark nothing would use or delete it.
+    let work = if force {
+        keep_on_reuse(host, &pool.main, &slot_path).map(|kept| Work::new(host, &slot_path, kept))
     } else {
         None
     };
-    let mut warnings: Vec<Warning> = given_up
-        .map(|kept| Warning {
-            code: NoticeCode::Error(kept.error_code()),
-            message: format!(
-                "slot {slot} still has work that a new lease would discard ({}); `dx worktree prune --apply` will delete it",
-                kept.reason()
-            ),
-        })
-        .into_iter()
-        .collect();
+    let mut warnings = Vec::new();
     if !record.held {
-        if given_up.is_some() {
+        if let Some(found) = work {
+            let Some(_quiet) = pool.try_quiet(slot)? else {
+                return Err(busy_error(pool, slot));
+            };
+            clean_up(host, &slot_path)?;
+            let given_up = found.give_up(host, &slot_path);
             stop_check(host)?;
-            let mut marked = record;
-            marked.health.discard = true;
-            pool.write(&marked)?;
+            warnings.push(found.warning(slot, given_up.is_some()));
+            if given_up.is_some() {
+                let mut marked = record;
+                marked.given_up = given_up;
+                pool.write(&marked)?;
+            }
         }
         return Ok(Released {
             already_free: true,
@@ -224,7 +291,7 @@ pub(super) fn release_locked(
         });
     } else if !reclaimable {
         return Err(WorktreeError::usage(
-            "slot_leased",
+            ErrorCode::SlotLeased,
             &format!(
                 "slot {slot} is leased to {}; only that holder can release it unless it is reclaimable, or pass --force{}",
                 record
@@ -238,10 +305,22 @@ pub(super) fn release_locked(
             ),
         ));
     }
+    // Why: an `add` that fails while another command holds the pool lock leaves an empty directory and its lease behind.
+    if is_empty_or_gone(&slot_path) && fs::remove_dir(&slot_path).is_ok() {
+        let gone = gone_slot(pool, host, slot, record.branch, force)?;
+        return Ok(Released { warnings, ..gone });
+    }
     if !force {
         ensure_pushed(pool, host, slot, &slot_path)?;
     }
-    free_held(pool, host, &record, given_up.is_some())?;
+    clean_up(host, &slot_path)?;
+    let given_up = work.as_ref().and_then(|found| {
+        let given_up = found.give_up(host, &slot_path);
+        warnings.push(found.warning(slot, given_up.is_some()));
+        given_up
+    });
+    stop_check(host)?;
+    free_held(pool, host, &record, given_up)?;
     Ok(Released {
         already_free: false,
         branch: record.branch,
@@ -285,24 +364,42 @@ pub(super) fn same_lease(record: &Record, lease: &Record) -> bool {
         && record.leased_at == lease.leased_at
 }
 
+pub(super) fn clean_up(host: &dyn Host, slot_path: &Path) -> Result<(), WorktreeError> {
+    let server_left = stop_server(host, slot_path);
+    stop_check(host)?;
+    if !server_left {
+        drop_slot_bases(host, slot_path);
+    }
+    Ok(())
+}
+
+fn bases_inside(host: &dyn Host, slot_path: &Path) -> Vec<PathBuf> {
+    let real = resolved(slot_path);
+    bases_of(
+        &scan_output_bases(&host.output_roots(&host.servers())),
+        slot_path,
+    )
+    .into_iter()
+    .filter_map(|base| {
+        let inside = resolved(&base.dir).strip_prefix(&real).ok()?.to_path_buf();
+        Some(slot_path.join(inside))
+    })
+    .collect()
+}
+
 pub(super) fn free_held(
     pool: &Pool,
     host: &dyn Host,
     record: &Record,
-    discard: bool,
+    given_up: Option<String>,
 ) -> Result<(), WorktreeError> {
     let slot_path = pool.slot_path(record.slot);
-    let server_left = stop_server(host, &slot_path);
-    stop_check(host)?;
-    if !server_left {
-        drop_slot_bases(host, &slot_path);
-    }
     let _unused11 = git::run(&slot_path, &["switch", "--quiet", "--detach"])?;
     git::lock_worktree(&slot_path, FREE_LOCK_REASON);
     let mut freed = record.clone();
     freed.last_branch = record.branch.clone().or_else(|| record.last_branch.clone());
     freed.free();
-    freed.health.discard = discard;
+    freed.given_up = given_up;
     freed.last_used = host.now();
     pool.write(&freed)
 }
@@ -321,7 +418,7 @@ pub(super) fn bases_of<'life_a>(
 ) -> Vec<&'life_a OutputBase> {
     bases
         .iter()
-        .filter(|base| same_path(&base.workspace, path))
+        .filter(|base| same_path(&base.workspace, path) && base.kept_because().is_none())
         .collect()
 }
 
@@ -405,7 +502,7 @@ pub(super) fn release_external(
 ) -> Result<Released, WorktreeError> {
     let checkout = external_checkout(pool, path).ok_or_else(|| {
         WorktreeError::usage(
-            "not_a_slot",
+            ErrorCode::NotASlot,
             &format!(
                 "{} is not a dx worktree slot or a worktree of this repository; pass a path from dx worktree list",
                 path.display()
@@ -432,7 +529,7 @@ pub(super) fn release_external(
         }
         if reason == IN_USE {
             return Err(WorktreeError::refused(
-                "busy",
+                ErrorCode::Busy,
                 &format!(
                     "worktree {} may be in use by a running process; close what works in it and run release again",
                     checkout.path.display()
@@ -440,7 +537,7 @@ pub(super) fn release_external(
             ));
         }
         return Err(WorktreeError::refused(
-            "busy",
+            ErrorCode::Busy,
             &format!(
                 "worktree {} could not be fully removed and is still on disk; its servers and git registration may already be gone, so close what holds it and run release again",
                 checkout.path.display()

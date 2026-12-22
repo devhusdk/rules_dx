@@ -2,8 +2,8 @@
   "ecosystem": "cabal",
   "inputs": {
     "cabal.project": "2068c625626934a1f9c50734b3465c9409fe3ecbd23ed86f98cda179b6e191de",
-    "cabal.project.freeze": "12de33e9dc8988854eacc2d73e3bfffac8ef0ed9895a54c670b274c43eff1118",
-    "ghc_version": "17f2a65162fb15e8ea6071fcd3271ba8e09a28a0bed204c44a23bef08df34ba0",
+    "cabal.project.freeze": "4e6e12c0a8d9637a408de1d2cd6a5de301edca29c34751e5debdda4d3b0898e3",
+    "ghc_version": "23cce1d8550369e28017a6e050262939408782e0a5c1e162a75d0957a01c9ddc",
     "weeder_tool.cabal": "8ca412fca617ef2ba3848a2a9a792a76ed517d42b0ab5576235e878a9f8a76a8"
   },
   "packages": [
@@ -34,6 +34,11 @@
           "transformers",
           "transformers-compat"
         ],
+        "cabal_platform_deps": {
+          "windows_x86_64": [
+            "Win32"
+          ]
+        },
         "cabal_revision": {
           "number": 3,
           "sha256": "dd2ddbecae8f84e8f4cacb5b856901a19c25ceaa11f2525d3ee88d034acb0081"
@@ -380,6 +385,11 @@
         "cabal_deps": [
           "base"
         ],
+        "cabal_platform_deps": {
+          "windows_x86_64": [
+            "filepath"
+          ]
+        },
         "cabal_revision": {
           "number": 0,
           "sha256": "ac44d2c00931dc20b01750da8c92ec443eb63a7231e8550188cb2ac2385f7feb"
@@ -1622,9 +1632,19 @@
           "optparse-applicative",
           "stm",
           "tagged",
-          "transformers",
-          "unix"
+          "transformers"
         ],
+        "cabal_platform_deps": {
+          "linux_arm64": [
+            "unix"
+          ],
+          "linux_x86_64": [
+            "unix"
+          ],
+          "macos_arm64": [
+            "unix"
+          ]
+        },
         "cabal_revision": {
           "number": 1,
           "sha256": "2065ef38e061551c7e3a997c4a4eac1b68dbf0553cc6177f01c8f7982f4cd375"

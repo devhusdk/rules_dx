@@ -29,7 +29,7 @@ load(
     "real_zig_format_aspect",
     "real_zig_lint_aspect",
 )
-load("//core/quality/testdata:config_subject.bzl", "config_subject_rule")
+load("//core/testing:config_subject.bzl", "config_subject_rule")
 load("//core/testing:defs.bzl", "target_test")
 load("//core/testing:providers.bzl", "DxSubjectInfo")
 load("//dart/private:dart_config.bzl", "DartConfigInfo")

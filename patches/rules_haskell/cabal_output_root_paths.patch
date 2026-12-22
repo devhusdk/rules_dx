@@ -36,7 +36,7 @@ Upstream: held (tweag/rules_haskell)
  pkgroot = os.path.realpath(os.path.join(execroot, rel_pkgroot))
  libdir = os.path.join(pkgroot, "{}_iface".format(name))
  dynlibdir = os.path.join(pkgroot, "lib")
-@@ -225,28 +226,45 @@
+@@ -226,28 +227,45 @@
      # Executables are placed into `<distdir>/build/<package-name>/<binary>`.
      # Libraries are placed into `<distdir>/build/<library>`. I.e. there is an
      # extra subdirectory for libraries.
@@ -97,7 +97,7 @@ Upstream: held (tweag/rules_haskell)
      enable_relocatable_flags = ["--enable-relocatable"] \
              if not is_windows else []
  
-@@ -255,7 +273,7 @@
+@@ -256,7 +274,7 @@
      # cd into it, but then we have to rewrite all relative references into
      # absolute ones before doing so (using $execroot).
      old_cwd = os.getcwd()
@@ -106,7 +106,7 @@ Upstream: held (tweag/rules_haskell)
      os.putenv("RULES_HASKELL_EXEC_ROOT", old_cwd)
      os.putenv("HOME", "/var/empty")
      os.putenv("TMPDIR", os.path.join(distdir, "tmp"))
-@@ -263,11 +281,12 @@
+@@ -264,11 +282,12 @@
      os.putenv("TEMP", os.path.join(distdir, "tmp"))
      os.makedirs(os.path.join(distdir, "tmp"))
  
@@ -122,7 +122,7 @@ Upstream: held (tweag/rules_haskell)
      def install_dir(path):
          return os.path.join(install_root, os.path.basename(path))
      windows_install_args = [
-@@ -369,7 +388,7 @@
+@@ -370,7 +389,7 @@
          # absolute paths refer the temporary directory that GHC uses for
          # intermediate template Haskell outputs. `cc_wrapper` should improved
          # in that regard.
@@ -131,7 +131,7 @@ Upstream: held (tweag/rules_haskell)
          "--prefix=" + pkgroot, \
          "--libdir=" + install_dir(libdir), \
          "--dynlibdir=" + install_dir(dynlibdir), \
-@@ -397,7 +416,7 @@
+@@ -398,7 +417,7 @@
      # package files and then manually register the package configuration in the
      # package-db.
      # See https://github.com/haskell/cabal/issues/1317#issuecomment-1025942396
@@ -140,7 +140,7 @@ Upstream: held (tweag/rules_haskell)
      run([runghc] + runghc_args + [setup, "copy", "--verbose=0", "--builddir=" + distdir] + copy_destdir_args)
      if component.startswith("lib"):
          run([runghc] + runghc_args + [setup, "register", "--gen-pkg-config=" + os.path.join(package_database, name + ".conf"), "--verbose=0", "--builddir=" + distdir])
-@@ -460,8 +479,8 @@
+@@ -461,8 +480,8 @@
          flags = re.IGNORECASE,
      )
      line = re.sub(

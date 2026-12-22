@@ -1,12 +1,15 @@
 use crate::git;
 use crate::keep::keep;
 use crate::ops::{self, AddRequest};
+use crate::pool::Who;
 use core::sync::atomic::Ordering;
 use core::time::Duration;
 use dx_error::code::ErrorCode;
 use dx_error::notice::NoticeCode;
+use dx_os_sys_core::fs::link_dir;
 use dx_path::state;
 use std::fs;
+use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc;
 use std::thread;
@@ -108,7 +111,7 @@ fn a_failed_switch_still_deletes_the_stale_slots_it_took_the_records_of() {
     fs::write(heads.join("c.lock"), "").expect("lock the new branch");
     let broken = ops::add(&pool, &host, &me, &create("feature/c"));
     let error = broken.expect_err("switch fails");
-    assert_eq!(error.code, "git_failed");
+    assert_eq!(error.code, ErrorCode::GitFailed);
     assert!(!error.usage);
     assert!(!first.path.exists(), "the stale checkout is deleted");
     assert!(pool.record(first.slot).is_none());
@@ -269,10 +272,9 @@ fn deleting_free_slots_drops_dx_drift_and_keeps_branch_commits() {
         let me = who("s1", 10);
         let first = ops::add(&pool, &host, &me, &create("feature/a")).expect("a");
         let drifted = ops::add(&pool, &host, &me, &create("feature/b")).expect("b");
-        fs::create_dir_all(drifted.path.join(".dx/local")).expect("dx dir");
         commit_in(&drifted.path, ".dx/bazelrc");
         fs::write(drifted.path.join(".dx/bazelrc"), "rendered again\n").expect("drift");
-        fs::write(drifted.path.join(".dx/BUILD.bazel"), "\n").expect("new render");
+        fs::write(drifted.path.join(".dx/new"), "\n").expect("new render");
         for added in [&first, &drifted] {
             let _released = ops::release(&pool, &host, &me, &added.path, true).expect("release");
         }
@@ -312,7 +314,7 @@ fn pool_full_counts_held_slots_apart_from_free_slots_that_keep_work() {
     let _unused = ops::release(&pool, &host, &me, &dirty.path, true).expect("release a");
     host.max_slots.store(2, Ordering::SeqCst);
     let full = ops::add(&pool, &host, &me, &create("feature/c")).expect_err("full");
-    assert_eq!(full.code, "pool_full");
+    assert_eq!(full.code, ErrorCode::PoolFull);
     assert!(
         full.message.contains("2 slots exist, 1 of them held"),
         "{}",
@@ -360,7 +362,7 @@ fn a_failed_add_on_a_fresh_slot_rolls_the_slot_back() {
     fs::create_dir_all(&heads).expect("heads");
     fs::write(heads.join("x.lock"), "").expect("lock");
     let error = ops::add(&pool, &host, &me, &create("feature/x")).expect_err("ref locked");
-    assert_eq!(error.code, "git_failed");
+    assert_eq!(error.code, ErrorCode::GitFailed);
     assert!(pool.record(1).is_none());
     assert!(!pool.slot_path(1).exists());
     assert!(listed(&fixture.main, &pool.slot_path(1)).is_none());
@@ -396,7 +398,7 @@ fn a_branch_held_in_another_slot_is_an_error_but_the_same_session_gets_it_back()
     assert_eq!(again.base, None);
     assert_eq!(again.path, added.path);
     let refused = ops::add(&pool, &host, &who("s2", 20), &existing("feature/a")).expect_err("held");
-    assert_eq!(refused.code, "branch_held");
+    assert_eq!(refused.code, ErrorCode::BranchHeld);
     assert!(refused.message.contains("slot 1"), "{}", refused.message);
     assert!(refused.message.contains("s1"), "{}", refused.message);
     assert!(
@@ -428,14 +430,14 @@ fn a_missing_branch_starts_from_the_default_base() {
     };
     let refused = ops::add(&pool, &host, &who("s2", 20), &unknown).expect_err("unknown base");
     assert!(refused.usage);
-    assert_eq!(refused.code, "unknown_ref");
+    assert_eq!(refused.code, ErrorCode::UnknownRef);
     drop(dx_test_git::git_ok(
         &fixture.main,
         &fixture.main,
         &["branch", "other"],
     ));
     let taken = ops::add(&pool, &host, &who("s1", 10), &create("other")).expect_err("exists");
-    assert_eq!(taken.code, "branch_exists");
+    assert_eq!(taken.code, ErrorCode::BranchExists);
 }
 
 fn push_from(clone: &Path, file: (&str, &str), target: &str) -> String {
@@ -501,7 +503,7 @@ fn a_remote_branch_that_cannot_be_tracked_is_not_left_behind() {
     let lock = fixture.main.join(".git/config.lock");
     fs::write(&lock, "").expect("lock");
     let refused = ops::add(&pool, &host, &me, &existing("feature/r")).expect_err("config locked");
-    assert_eq!(refused.code, "git_failed");
+    assert_eq!(refused.code, ErrorCode::GitFailed);
     fs::remove_file(&lock).expect("unlock");
     let added = ops::add(&pool, &host, &me, &existing("feature/r")).expect("retry");
     let in_slot = |args: &[&str]| dx_test_git::git_ok(&added.path, &added.path, args);
@@ -566,7 +568,7 @@ fn add_leaves_a_slot_that_cannot_switch_as_it_is_and_takes_another() {
 
     host.max_slots.store(1, Ordering::SeqCst);
     let full = ops::add(&pool, &host, &me, &from_head("feature/a")).expect_err("full");
-    assert_eq!(full.code, "pool_full");
+    assert_eq!(full.code, ErrorCode::PoolFull);
     assert!(
         full.message.contains("skipped free slot 1: cannot switch")
             && full.message.contains("index.lock"),
@@ -610,7 +612,7 @@ fn an_edit_that_an_index_flag_hides_keeps_the_slot() {
         assert_eq!(in_slot(&["status", "--porcelain"]), "", "{flag}");
 
         let refused = ops::release(&pool, &host, &me, &old.path, false).expect_err(flag);
-        assert_eq!(refused.code, "dirty_slot", "{flag}");
+        assert_eq!(refused.code, ErrorCode::DirtySlot, "{flag}");
 
         let _released = ops::release(&pool, &host, &me, &old.path, true).expect("release");
         let other = ops::add(&pool, &host, &me, &from_head("feature/a")).expect("another slot");
@@ -640,7 +642,7 @@ fn a_hidden_edit_of_a_file_whose_name_is_not_utf8_keeps_the_slot() {
         ""
     );
     let refused = ops::release(&pool, &host, &me, &slot.path, false).expect_err("hidden edit");
-    assert_eq!(refused.code, "dirty_slot");
+    assert_eq!(refused.code, ErrorCode::DirtySlot);
 }
 
 #[test]
@@ -662,9 +664,154 @@ fn a_sparse_slot_is_reused() {
     assert_eq!(again.path, old.path);
 }
 
+fn commit_that_no_slot_can_check_out(fixture: &Fixture) {
+    fs::write(
+        fixture.main.join(".gitattributes"),
+        "broken.txt filter=broken\n",
+    )
+    .expect("attributes");
+    fs::write(fixture.main.join("broken.txt"), "b\n").expect("file");
+    dx_test_git::commit_all(&fixture.main, &fixture.main, "broken");
+    for (key, value) in [("smudge", "false"), ("required", "true")] {
+        let name = format!("filter.broken.{key}");
+        drop(git_in(&fixture.main, &["config", name.as_str(), value]));
+    }
+}
+
+#[test]
+fn a_failed_add_never_deletes_the_slot_that_another_add_takes_meanwhile() {
+    let fixture = Fixture::new();
+    let pool = fixture.pool();
+    let host = FakeHost::new();
+    host.live(10);
+    commit_that_no_slot_can_check_out(&fixture);
+    let mut racer = pool.clone();
+    racer.lock_wait = Duration::ZERO;
+    let (sender, receiver) = mpsc::channel();
+    *host.on_remove.lock().expect("hook") = Some(Box::new(move || {
+        let other = FakeHost::new();
+        other.live(20);
+        let outcome = ops::add(&racer, &other, &who("s2", 20), &create("feature/b"));
+        sender.send(outcome).expect("send");
+    }));
+
+    let failed =
+        ops::add(&pool, &host, &who("s1", 10), &from_head("feature/x")).expect_err("no checkout");
+
+    assert_eq!(failed.code, ErrorCode::GitFailed, "{}", failed.message);
+    match receiver.recv().expect("second add") {
+        Ok(added) => assert!(added.path.join(".git").exists(), "slot {}", added.slot),
+        Err(refused) => assert_eq!(refused.code, ErrorCode::PoolBusy, "{}", refused.message),
+    }
+    let next = ops::add(&pool, &host, &who("s2", 20), &create("feature/c")).expect("add");
+    assert!(next.path.join(".git").exists());
+}
+
+#[test]
+fn a_second_add_of_the_same_holder_gets_the_slot_only_once_the_first_add_is_done_with_it() {
+    let fixture = Fixture::new();
+    let pool = fixture.pool();
+    let host = FakeHost::new();
+    host.live(10);
+    let me = who("s1", 10);
+    let request = create("feature/a");
+    let slot = ops::add(&pool, &host, &me, &request).expect("add");
+    let add_after_the_fetch = || {
+        let lock = pool.lock().expect("lock");
+        ops::lease_locked(&pool, &host, &me, &request, &[], Vec::new(), lock)
+    };
+
+    let first_add = pool.try_quiet(slot.slot).expect("quiet").expect("free");
+    for second in [ops::add(&pool, &host, &me, &request), add_after_the_fetch()] {
+        let refused = second.expect_err("the first add can still delete the slot");
+        assert_eq!(refused.code, ErrorCode::SlotBusy, "{}", refused.message);
+    }
+    drop(first_add);
+
+    let running = run_dx_at(&pool, &host, &slot.path);
+    for second in [ops::add(&pool, &host, &me, &request), add_after_the_fetch()] {
+        let same = second.expect("a dx command in the slot does not delete it");
+        assert!(same.reused);
+        assert_eq!(same.path, slot.path);
+    }
+    finish_dx_at(&host, running);
+}
+
+#[test]
+fn a_slot_that_a_failed_add_freed_while_another_add_waited_is_not_handed_out() {
+    let fixture = Fixture::new();
+    let pool = fixture.pool();
+    let host = FakeHost::new();
+    host.live(10);
+    host.live(20);
+    let me = who("s1", 10);
+    let slot = ops::add(&pool, &host, &me, &create("feature/a")).expect("add");
+    let seen = pool.record(slot.slot).expect("record");
+    let given_back = || ops::give_back(&pool, &host, &me, &seen, Vec::new()).expect("lock");
+    assert_eq!(given_back().expect("still held").path, slot.path);
+
+    let mut freed = seen.clone();
+    freed.free();
+    pool.write(&freed).expect("the first add fails");
+
+    assert!(given_back().is_none());
+    let refused = ops::adopt(
+        &pool,
+        &host,
+        &who("s2", 20),
+        &seen,
+        seen.last_used,
+        &mut Vec::new(),
+    )
+    .expect_err("took over a free slot");
+    assert_eq!(refused.code, ErrorCode::LeaseChanged, "{}", refused.message);
+    assert!(!pool.record(slot.slot).expect("record").held);
+}
+
+#[test]
+fn a_new_slot_never_takes_a_number_whose_lock_is_held() {
+    let fixture = Fixture::new();
+    let pool = fixture.pool();
+    let host = FakeHost::new();
+    host.live(10);
+    let me = who("s1", 10);
+    let running = run_dx_in(&pool, 1);
+    let second = ops::add(&pool, &host, &me, &create("feature/a")).expect("add");
+    assert_eq!(second.slot, 2);
+    drop(running);
+    let first = ops::add(&pool, &host, &me, &create("feature/b")).expect("add");
+    assert_eq!(first.slot, 1);
+}
+
+#[test]
+fn only_the_lease_that_made_a_slot_removes_it_and_only_under_the_pool_lock() {
+    let fixture = Fixture::new();
+    let pool = fixture.pool();
+    let host = FakeHost::new();
+    let first = ops::add(&pool, &host, &who("s1", 10), &create("feature/a")).expect("a");
+    let failed = pool.record(first.slot).expect("record");
+    fs::remove_dir_all(&first.path).expect("git removes what it cannot check out");
+    let second = ops::add(&pool, &host, &who("s2", 20), &create("feature/b")).expect("b");
+    assert_eq!(second.slot, first.slot);
+    ops::remove_fresh_slot(&pool, &host, &failed).expect("not its slot");
+    assert!(second.path.join(".git").exists());
+
+    let own = pool.record(second.slot).expect("record");
+    let mut impatient = pool.clone();
+    impatient.lock_wait = Duration::ZERO;
+    let held = pool.lock().expect("lock");
+    let busy = ops::remove_fresh_slot(&impatient, &host, &own).expect_err("locked");
+    assert_eq!(busy.code, ErrorCode::PoolBusy);
+    assert!(second.path.join(".git").exists());
+    drop(held);
+    ops::remove_fresh_slot(&pool, &host, &own).expect("its own slot");
+    assert!(!second.path.exists());
+    assert!(pool.record(second.slot).is_none());
+}
+
 #[test]
 fn a_commit_no_slot_can_check_out_stops_add_after_a_second_slot() {
-    for (max, code) in [(0, "git_failed"), (3, "slot_unclean")] {
+    for (max, code) in [(0, ErrorCode::GitFailed), (3, ErrorCode::SlotUnclean)] {
         let fixture = Fixture::new();
         let pool = fixture.pool();
         let host = FakeHost::new();
@@ -672,18 +819,7 @@ fn a_commit_no_slot_can_check_out_stops_add_after_a_second_slot() {
         let me = who("s1", 10);
         let slots = three_free_slots(&pool, &host, &me);
         host.max_slots.store(max, Ordering::SeqCst);
-        fs::write(
-            fixture.main.join(".gitattributes"),
-            "broken.txt filter=broken\n",
-        )
-        .expect("attributes");
-        fs::write(fixture.main.join("broken.txt"), "b\n").expect("file");
-        dx_test_git::commit_all(&fixture.main, &fixture.main, "broken");
-        for (key, value) in [("smudge", "false"), ("required", "true")] {
-            let name = format!("filter.broken.{key}");
-            let args = ["config", name.as_str(), value];
-            drop(dx_test_git::git_ok(&fixture.main, &fixture.main, &args));
-        }
+        commit_that_no_slot_can_check_out(&fixture);
 
         let refused = ops::add(&pool, &host, &me, &from_head("feature/x")).expect_err("no slot");
 
@@ -776,7 +912,7 @@ fn default_base_refuses_when_origin_head_and_the_candidates_are_gone() {
     let refused = git::Refs::read(&fixture.main, &[])
         .and_then(|refs| refs.default_base())
         .expect_err("no default branch");
-    assert_eq!(refused.code, "no_default_branch");
+    assert_eq!(refused.code, ErrorCode::NoDefaultBranch);
 }
 
 #[test]
@@ -1049,7 +1185,7 @@ fn adding_a_held_branch_again_rewrites_its_slot_settings_and_keeps_the_user_line
                 assert_eq!(found, text, "{slot_rc:?}");
             }
             Err(text) => {
-                assert_eq!(again.expect_err("unclosed").code, "io_failed");
+                assert_eq!(again.expect_err("unclosed").code, ErrorCode::IoFailed);
                 assert_eq!(found, text, "{slot_rc:?}");
             }
         }
@@ -1072,7 +1208,70 @@ fn an_unclosed_slot_settings_block_fails_add_and_keeps_the_slot() {
     assert!(keep(&host, &pool.main, &first.path).is_some());
     fs::write(fixture.main.join("user.bazelrc"), &unclosed).expect("main");
     let refused = ops::add(&pool, &host, &me, &create("feature/b")).expect_err("unclosed");
-    assert_eq!(refused.code, "io_failed");
+    assert_eq!(refused.code, ErrorCode::IoFailed);
+}
+
+fn free_slot_without_user_bazelrc(fixture: &Fixture, host: &FakeHost, me: &Who) -> PathBuf {
+    let pool = fixture.pool();
+    fs::write(fixture.main.join("user.bazelrc"), MAIN_BAZELRC).expect("main");
+    let old = ops::add(&pool, host, me, &create("feature/old")).expect("old slot");
+    let _released = ops::release(&pool, host, me, &old.path, true).expect("release");
+    fs::remove_file(old.path.join("user.bazelrc")).expect("drop the copy");
+    old.path
+}
+
+#[test]
+fn an_add_that_cannot_copy_the_included_files_leaves_the_branch_as_it_was() {
+    let unclosed = format!("# dx: worktree slot settings begin\n{MAIN_BAZELRC}");
+    for (reuse, request, existed) in [
+        (true, create("feature/new"), false),
+        (true, existing("feature/remote"), false),
+        (true, existing("feature/local"), true),
+        (false, create("feature/new"), false),
+        (false, existing("feature/local"), true),
+    ] {
+        let shown = format!("reuse {reuse}, {}", request.branch);
+        let fixture = Fixture::new();
+        include_files(&fixture, ".env\nuser.bazelrc\n");
+        fs::write(fixture.main.join(".env"), "A=1\n").expect("env");
+        let in_main = |args: &[&str]| git_in(&fixture.main, args);
+        drop(in_main(&[
+            "push",
+            "--quiet",
+            "origin",
+            "main:feature/remote",
+        ]));
+        drop(in_main(&["switch", "--quiet", "-c", "feature/local"]));
+        commit_in(&fixture.main, "local.txt");
+        drop(in_main(&["switch", "--quiet", "main"]));
+        let tip = || in_main(&["for-each-ref", &format!("refs/heads/{}", request.branch)]);
+        let pool = fixture.pool();
+        let host = FakeHost::new();
+        let me = who("s1", 10);
+        let old = reuse.then(|| free_slot_without_user_bazelrc(&fixture, &host, &me));
+        let before = tip();
+        assert_eq!(!before.is_empty(), existed, "{shown}");
+
+        fs::write(fixture.main.join("user.bazelrc"), &unclosed).expect("main");
+        let failed = ops::add(&pool, &host, &me, &request).expect_err(&shown);
+        assert_eq!(failed.code, ErrorCode::IoFailed, "{shown}: {failed}");
+        assert_eq!(tip(), before, "{shown}");
+        if let Some(path) = &old {
+            assert_eq!(git::current_branch(path), None, "{shown}");
+            assert!(!path.join(".env").exists(), "{shown}");
+        }
+
+        fs::write(fixture.main.join("user.bazelrc"), MAIN_BAZELRC).expect("main");
+        let again = ops::add(&pool, &host, &me, &request).expect(&shown);
+        assert_eq!(
+            git::current_branch(&again.path),
+            Some(request.branch.clone())
+        );
+        assert!(again.path.join(".env").exists(), "{shown}");
+        if let Some(path) = old {
+            assert_eq!(again.path, path, "{shown}");
+        }
+    }
 }
 
 #[test]
@@ -1232,7 +1431,7 @@ fn a_slot_that_failed_to_delete_counts_against_the_limit_until_it_is_gone() {
     let me = who("s2", 11);
     let _held = ops::add(&pool, &host, &me, &create("feature/b")).expect("b");
     let full = ops::add(&pool, &host, &me, &create("feature/c")).expect_err("full");
-    assert_eq!(full.code, "pool_full");
+    assert_eq!(full.code, ErrorCode::PoolFull);
     assert_eq!(pool.records().len(), 2);
     host.unstick();
     let _added = ops::add(&pool, &host, &me, &create("feature/c")).expect("c");
@@ -1398,45 +1597,45 @@ fn an_add_during_a_slot_deletion_waits_for_the_pool() {
         applied.skipped_bases
     );
     assert!(emptied(&base));
-    assert_eq!(receiver.recv().expect("raced"), Err("pool_busy"));
+    assert_eq!(receiver.recv().expect("raced"), Err(ErrorCode::PoolBusy));
     assert!(!slot_held(&pool, &added.path));
+}
+
+#[test]
+fn bazel_links_do_not_make_a_slot_dirty_and_survive_reuse() {
+    let fixture = Fixture::new();
+    ignore_dx_local(&fixture);
+    let pool = fixture.pool();
+    let host = FakeHost::new();
+    let me = who("s1", 10);
+    let target = fixture.cache.join("out");
+    fs::create_dir_all(&target).expect("target");
+    fs::write(target.join("app"), "x").expect("output");
+    let first = ops::add(&pool, &host, &me, &create("feature/a")).expect("add");
+    link_dir(&target, &first.path.join("bazel-bin")).expect("link");
+    let listing = ops::list(&pool, &host, false).expect("list");
+    assert!(
+        listing.rows.iter().all(|row| row.reason != Some("dirty")),
+        "{listing:?}"
+    );
+    let _unused65 =
+        ops::release(&pool, &host, &me, &first.path, false).expect("release with bazel link");
+    if let Err(error) = link_dir(&target, &first.path.join("bazel-bin")) {
+        assert_eq!(error.kind(), ErrorKind::AlreadyExists, "relink: {error}");
+    }
+    fs::create_dir_all(rebuilt_state(&first.path)).expect("state");
+    fs::write(rebuilt_state(&first.path).join("junk.txt"), "x").expect("junk");
+    let second = ops::add(&pool, &host, &me, &create("feature/b")).expect("reuse");
+    assert_eq!(second.slot, first.slot);
+    assert!(second.path.join("bazel-bin").exists(), "link kept");
+    assert!(!rebuilt_state(&second.path).exists(), "junk cleaned");
 }
 
 #[cfg(unix)]
 mod unix {
     use super::*;
     use std::fs::Permissions;
-    use std::io::ErrorKind;
     use std::os::unix::fs::symlink;
-
-    #[test]
-    fn bazel_links_do_not_make_a_slot_dirty_and_survive_reuse() {
-        let fixture = Fixture::new();
-        ignore_dx_local(&fixture);
-        let pool = fixture.pool();
-        let host = FakeHost::new();
-        let me = who("s1", 10);
-        let target = fixture.cache.join("out");
-        fs::create_dir_all(&target).expect("target");
-        let first = ops::add(&pool, &host, &me, &create("feature/a")).expect("add");
-        symlink(&target, first.path.join("bazel-bin")).expect("link");
-        let listing = ops::list(&pool, &host, false).expect("list");
-        assert!(
-            listing.rows.iter().all(|row| row.reason != Some("dirty")),
-            "{listing:?}"
-        );
-        let _unused65 =
-            ops::release(&pool, &host, &me, &first.path, false).expect("release with bazel link");
-        if let Err(error) = symlink(&target, first.path.join("bazel-bin")) {
-            assert_eq!(error.kind(), ErrorKind::AlreadyExists, "relink: {error}");
-        }
-        fs::create_dir_all(rebuilt_state(&first.path)).expect("state");
-        fs::write(rebuilt_state(&first.path).join("junk.txt"), "x").expect("junk");
-        let second = ops::add(&pool, &host, &me, &create("feature/b")).expect("reuse");
-        assert_eq!(second.slot, first.slot);
-        assert!(second.path.join("bazel-bin").exists(), "link kept");
-        assert!(!rebuilt_state(&second.path).exists(), "junk cleaned");
-    }
 
     #[test]
     fn reuse_keeps_a_free_slot_with_an_untracked_tree() {
@@ -1487,7 +1686,7 @@ mod unix {
         let host = FakeHost::new();
         let me = who("s1", 10);
         let path = free_slot_with_read_only_ignored_tree(&fixture, &pool, &host, &me);
-        host.stick(&state::dx_dir(&path));
+        host.stick(&path.join(state::CACHE_DIR));
         let second = ops::add(&pool, &host, &me, &create("feature/b")).expect("next slot");
         assert_ne!(second.path, path);
         let skipped: Vec<&ops::Warning> = second
@@ -1561,6 +1760,39 @@ mod unix {
     }
 
     #[test]
+    fn a_failed_add_keeps_a_branch_that_a_hook_committed_to() {
+        use std::os::unix::fs::PermissionsExt as _;
+        let fixture = Fixture::new();
+        include_user_bazelrc(&fixture);
+        let pool = fixture.pool();
+        let host = FakeHost::new();
+        let me = who("s1", 10);
+        let old = free_slot_without_user_bazelrc(&fixture, &host, &me);
+        let hook = fixture.main.join(".git/hooks/post-checkout");
+        dx_testing::write(
+            &hook,
+            concat!(
+                "#!/bin/sh\n",
+                "[ \"$(git symbolic-ref -q --short HEAD)\" != feature/a ] ||\n",
+                "git -c user.name=t -c user.email=t@t commit --quiet --allow-empty -m hooked\n",
+            ),
+        );
+        fs::set_permissions(&hook, Permissions::from_mode(0o755)).expect("executable");
+        let unclosed = format!("# dx: worktree slot settings begin\n{MAIN_BAZELRC}");
+        fs::write(fixture.main.join("user.bazelrc"), unclosed).expect("main");
+
+        let failed = ops::add(&pool, &host, &me, &create("feature/a")).expect_err("no copy");
+
+        assert_eq!(failed.code, ErrorCode::IoFailed, "{failed}");
+        assert_eq!(git::current_branch(&old), None);
+        assert!(pool.record(2).is_none(), "the old slot was reused");
+        assert_eq!(
+            git_in(&fixture.main, &["log", "-1", "--format=%s", "feature/a"]).trim(),
+            "hooked"
+        );
+    }
+
+    #[test]
     fn reuse_keeps_a_slot_whose_include_copy_links_to_an_endless_file() {
         let fixture = Fixture::new();
         include_user_bazelrc(&fixture);
@@ -1629,7 +1861,7 @@ fn bypass_add_reuses_a_free_slot_that_holds_only_state_dx_wrote() {
     host.live(10);
     host.max_slots.store(1, Ordering::SeqCst);
     ignore_dx_local(&fixture);
-    let me = crate::pool::Who {
+    let me = Who {
         bypass: true,
         ..who("s1", 10)
     };
@@ -1682,7 +1914,7 @@ fn a_held_slot_stays_held_while_the_process_scan_fails() {
     let listing = ops::list(&pool, &host, false).expect("list");
     assert_eq!(slot_one(&listing).state, ops::State::Held);
     let full = ops::add(&pool, &host, &who("s2", 20), &create("feature/b")).expect_err("full");
-    assert_eq!(full.code, "pool_full");
+    assert_eq!(full.code, ErrorCode::PoolFull);
     assert_eq!(
         dx_test_git::git_ok(&first.path, &first.path, &["branch", "--show-current"]),
         "feature/a"
@@ -1745,7 +1977,7 @@ fn a_gone_holders_slot_with_user_work_is_never_reset_or_trashed() {
         let listing = ops::list(&pool, &host, false).expect("list");
         assert_eq!(slot_one(&listing).state, ops::State::Held, "{name}");
         let full = ops::add(&pool, &host, &who("s2", 20), &create("feature/b")).expect_err("full");
-        assert_eq!(full.code, "pool_full", "{name}");
+        assert_eq!(full.code, ErrorCode::PoolFull, "{name}");
         host.max_slots.store(2, Ordering::SeqCst);
         let second = ops::add(&pool, &host, &who("s2", 20), &create("feature/b")).expect("b");
         let _released =

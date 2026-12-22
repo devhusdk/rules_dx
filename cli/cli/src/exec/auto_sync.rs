@@ -6,7 +6,6 @@ use std::path::Path;
 use dx_output::OutputMode;
 use dx_plan::args::{Command, Invocation};
 
-use super::managed;
 use dx_error::notice::NoticeCode;
 use dx_exec_core::common::{ActionTally, Env};
 use dx_path::state;
@@ -53,7 +52,7 @@ pub(crate) fn after_success(invocation: &Invocation, env: &mut Env<'_>) {
     sync.timings = false;
     let actions = ActionTally::default();
     let mut captured = Vec::new();
-    let code = managed::execute_managed(
+    let code = dx_exec_sync::execute_managed(
         &sync,
         Env {
             nonce: env.nonce.wrapping_add(1),
@@ -67,7 +66,7 @@ pub(crate) fn after_success(invocation: &Invocation, env: &mut Env<'_>) {
         if setup_hex(workspace) != before {
             dx_output::write_stderr(
                 env.err,
-                format_args!("dx: synced .dx/local (codegen changed)\n"),
+                format_args!("dx: synced .cache/dx (codegen changed)\n"),
             );
         }
         return;
@@ -169,7 +168,7 @@ mod tests {
         assert_eq!(code, 0i32, "{out}{err}");
         assert_eq!(syncs(&harness), 1);
         assert!(
-            err.contains("dx: synced .dx/local (codegen changed)"),
+            err.contains("dx: synced .cache/dx (codegen changed)"),
             "{err}"
         );
     }
@@ -181,7 +180,7 @@ mod tests {
         let (code, out, err) = harness.run(&["build", "--output=json"]);
         assert_eq!(code, 0i32, "{out}{err}");
         assert_eq!(syncs(&harness), 1);
-        assert!(err.contains("dx: synced .dx/local"), "{err}");
+        assert!(err.contains("dx: synced .cache/dx"), "{err}");
         let events = json_events(&out);
         let kinds = event_kinds(&events);
         assert_eq!(

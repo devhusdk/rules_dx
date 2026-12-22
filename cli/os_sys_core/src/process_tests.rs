@@ -88,6 +88,51 @@ fn stat_start_reads_the_twenty_second_field_after_the_name() {
     assert!(start_time(process::id()).is_some());
 }
 
+#[cfg(target_os = "linux")]
+#[test]
+fn only_a_process_without_a_running_thread_is_a_zombie() {
+    let stat = |name: &str, state: &str, threads: u32| {
+        format!(
+            "42 ({name}) {state} 1 42 42 0 -1 4194560 1 0 0 0 0 0 0 0 20 0 {threads} 0 987 0 0\n"
+        )
+    };
+    assert!(stat_is_zombie(stat("cat", "Z", 1).as_bytes()));
+    assert!(!stat_is_zombie(stat("cat", "Z", 3).as_bytes()));
+    assert!(!stat_is_zombie(stat("cat", "S", 1).as_bytes()));
+    assert!(!stat_is_zombie(stat("a) Z 1", "S", 1).as_bytes()));
+    assert!(!stat_is_zombie(b"42 (short) Z 1"));
+    assert!(!stat_is_zombie(b"no name"));
+}
+
+#[test]
+fn a_group_runs_until_its_last_member_ends() {
+    let mut leader = Command::new("/bin/cat")
+        .stdin(Stdio::piped())
+        .process_group(0)
+        .spawn()
+        .expect("leader");
+    let group = i32::try_from(leader.id()).expect("pid");
+    let mut member = Command::new("/bin/cat")
+        .stdin(Stdio::piped())
+        .process_group(group)
+        .spawn()
+        .expect("member");
+    let other = i32::try_from(member.id()).expect("pid");
+    signal(group, SIGKILL).expect("kill the leader");
+    await_exit_unreaped(group).expect("the leader ends");
+    let with_a_member = group_running(group);
+    signal(other, SIGKILL).expect("kill the member");
+    await_exit_unreaped(other).expect("the member ends");
+    let with_two_zombies = group_running(group);
+    let _leader_status = leader.wait().expect("reap the leader");
+    let _member_status = member.wait().expect("reap the member");
+    assert!(with_a_member, "a zombie leader hid its running member");
+    assert!(!with_two_zombies, "zombies counted as running");
+    assert!(!group_running(group));
+    assert!(!group_running(1));
+    assert!(!group_running(0));
+}
+
 #[test]
 fn a_process_acts_for_a_user_by_its_effective_or_real_id() {
     let cases = [

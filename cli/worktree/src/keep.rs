@@ -26,11 +26,7 @@ pub(crate) enum Keep {
 }
 
 impl Keep {
-    pub(crate) const fn code(self) -> &'static str {
-        self.error_code().name()
-    }
-
-    pub(crate) const fn error_code(self) -> ErrorCode {
+    pub(crate) const fn code(self) -> ErrorCode {
         match self {
             Self::Missing | Self::NoCheckout => ErrorCode::NotACheckout,
             Self::Operation => ErrorCode::OperationInProgress,
@@ -143,30 +139,28 @@ fn kept_files(main: &Path, checkout: &Path, stop: &dyn Fn() -> Option<i32>) -> O
         }
         Ok(Files::Dirty) | Err(_) => return Some(Keep::Dirty),
     }
-    let Ok(unwatched) = git::unwatched(checkout, stop) else {
+    let Ok(hidden) = git::hidden_from_status(checkout, stop) else {
         return Some(Keep::Dirty);
     };
     // Why: a sparse checkout marks the files it leaves out as skip-worktree, and those are not on disk.
-    if unwatched
+    if hidden
         .files
         .iter()
         .any(|name| fs::symlink_metadata(checkout.join(name)).is_ok())
     {
         return Some(Keep::Dirty);
     }
-    // Why: `git status` shows neither a submodule's ignored files nor any file in a submodule directory that is not
-    // checked out. Once a commit without the submodule is checked out, `git clean` deletes all of them.
-    unwatched.submodules.iter().find_map(|name| {
+    // Why: `git status` hides a submodule's ignored and stray files; `git clean` deletes them once a commit lacks it.
+    hidden.submodules.iter().find_map(|name| {
         let path = checkout.join(name);
         if path.join(".git").is_file() {
             return kept_files(&main.join(name), &path, stop);
         }
-        // A `.git` directory here is a whole repository, whose branches would be deleted too.
         (!is_empty_or_gone(&path)).then_some(Keep::Ignored)
     })
 }
 
-fn is_empty_or_gone(dir: &Path) -> bool {
+pub(crate) fn is_empty_or_gone(dir: &Path) -> bool {
     match fs::read_dir(dir) {
         Ok(mut children) => children.next().is_none(),
         Err(error) => error.kind() == ErrorKind::NotFound,
@@ -181,7 +175,7 @@ fn all_disposable(main: &Path, checkout: &Path, entries: &[String]) -> bool {
         if path == Path::new(state::PRESET) {
             continue;
         }
-        if path == Path::new(state::DX_DIR) && holds_dx_state_only(&checkout.join(path), &local) {
+        if path == Path::new(state::DX_DIR) && holds_preset_only(&checkout.join(path)) {
             continue;
         }
         if let Ok(inside) = path.strip_prefix(&local) {
@@ -212,18 +206,10 @@ fn all_disposable(main: &Path, checkout: &Path, entries: &[String]) -> bool {
         .all(|entry| copied.contains(entry) && unchanged_copy(main, checkout, entry.as_str()))
 }
 
-fn holds_dx_state_only(dx: &Path, local: &Path) -> bool {
-    let Ok(children) = fs::read_dir(dx) else {
-        return false;
-    };
+fn holds_preset_only(dx: &Path) -> bool {
     let preset = Path::new(state::PRESET).file_name();
-    children.into_iter().all(|child| {
-        child.is_ok_and(|found| {
-            let name = found.file_name();
-            Some(name.as_os_str()) == preset
-                || (local.file_name() == Some(name.as_os_str())
-                    && rebuilt_local(&found.path(), Path::new("")))
-        })
+    fs::read_dir(dx).is_ok_and(|mut children| {
+        children.all(|child| child.is_ok_and(|found| Some(found.file_name().as_os_str()) == preset))
     })
 }
 
@@ -246,7 +232,7 @@ fn rebuilt_local(local: &Path, inside: &Path) -> bool {
     }
 }
 
-fn rebuilt_local_name(local: &Path, name: &str) -> bool {
+pub(crate) fn rebuilt_local_name(local: &Path, name: &str) -> bool {
     !state::USER_ENTRIES.iter().any(|entry| {
         *entry == name || dx_atomic_fs::is_staging_sibling(&local.join(entry), &local.join(name))
     })

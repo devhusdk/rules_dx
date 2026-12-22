@@ -36,6 +36,7 @@ test_suite(
         "//ocaml/tests/fixtures/native:example_ledger_test",
         "//ocaml/tests/fixtures/native:example_lexer_test",
         "//ocaml/tests/fixtures/native:greet_test",
+        "//ocaml/tests/fixtures/native:library_default_test",
         "//ocaml/tests/fixtures/native:native_coverage_test",
         "//ocaml/tests/fixtures/native:native_test",
         "//ocaml/tests/fixtures/native:stub_test",
@@ -49,6 +50,7 @@ test_suite(
         "//ocaml/tests/fixtures/runtime:greet_coverage_files_test",
         "//ocaml/tests/fixtures/runtime:greet_coverage_filter_test",
         "//ocaml/tests/fixtures/runtime:greet_test",
+        "//ocaml/tests/fixtures/runtime:library_default_test",
         "//ocaml/tests/fixtures/runtime:rewritten_test",
         "//ocaml/tests/fixtures/runtime:threads_test",
     ],
@@ -217,6 +219,7 @@ rust_test(
     data = [
         ":ocamlc",
         ":warning_opts_json",
+        "@dx_ocaml_toolchains//:runtime_libs",
         "@dx_ocaml_toolchains//:stdlib_cmi",
         "@dx_ocaml_toolchains//:stdlib_cmis",
     ],

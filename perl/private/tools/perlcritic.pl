@@ -1,6 +1,6 @@
 #!/usr/bin/env perl
 use strict;
-use warnings;
+use warnings FATAL => 'all';
 
 BEGIN {
     $ENV{PERL_PARAMS_UTIL_PP} = 1;

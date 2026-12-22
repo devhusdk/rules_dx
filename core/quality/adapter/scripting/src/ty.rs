@@ -1,13 +1,13 @@
 use quality_finding::ToolSeverity;
 use quality_finding::common::{
-    FileFinding, ParseError, finding, lines, located, missing, require_findings,
+    FileFinding, ParseError, finding, lines, located, missing, numbered, require_findings,
 };
 use quality_finding::{ColumnEncoding, TextPosition};
 
 fn ty_diagnostic<'input>(
     line: &'input str,
     files: &[&'input str],
-) -> Result<(&'input str, u64, u64, ToolSeverity, &'input str, String), ParseError> {
+) -> Result<FileFinding, ParseError> {
     const TOOL: &str = "ty";
     let (path, rest) = located(TOOL, line, files)?;
     let mut parts = rest.splitn(3, ':');
@@ -16,10 +16,9 @@ fn ty_diagnostic<'input>(
         parts.next().unwrap_or_default(),
         parts.next().unwrap_or_default(),
     );
-    if path.is_empty() || tail.is_empty() {
+    if tail.is_empty() {
         return Err(missing(TOOL, "diagnostic", line));
     }
-    let (line_no, column) = (line_text.parse::<u64>(), column_text.parse::<u64>());
     let after_space = tail
         .strip_prefix(' ')
         .ok_or_else(|| missing(TOOL, "diagnostic", line))?;
@@ -40,21 +39,21 @@ fn ty_diagnostic<'input>(
         }
     };
     let text = message.strip_prefix(' ').unwrap_or(message);
-    match (
-        path.is_empty(),
-        line_no,
-        column,
-        rule.is_empty(),
-        text.is_empty(),
-    ) {
-        (false, Ok(row), Ok(col), false, false) if row >= 1 && col >= 1 => {
-            Ok((path, row, col, severity, rule, text.to_owned()))
-        }
-        _ => Err(ParseError::Shape {
-            detail: format!("malformed diagnostic: {line:?}"),
-            tool: TOOL,
-        }),
+    if rule.is_empty() || text.is_empty() {
+        return Err(missing(TOOL, "diagnostic", line));
     }
+    Ok(finding(
+        TOOL,
+        path,
+        rule.to_owned(),
+        text.to_owned(),
+        severity,
+        TextPosition {
+            line: numbered(TOOL, "line", line, Some(line_text))?,
+            column: numbered(TOOL, "column", line, Some(column_text))?,
+        },
+        ColumnEncoding::Scalars,
+    ))
 }
 
 #[inline]
@@ -74,19 +73,7 @@ pub fn parse_ty(
         {
             continue;
         }
-        let (path, line_no, column, severity, rule, message) = ty_diagnostic(line, files)?;
-        findings.push(finding(
-            TOOL,
-            path,
-            rule.to_owned(),
-            message,
-            severity,
-            TextPosition {
-                line: line_no,
-                column,
-            },
-            ColumnEncoding::Scalars,
-        ));
+        findings.push(ty_diagnostic(line, files)?);
     }
     require_findings(TOOL, &findings, code)?;
     Ok(findings)
@@ -174,7 +161,7 @@ mod tests {
                 .is_some()
         );
         assert!(
-            parse_ty(b"/s/a.py:0:1: error[rule] msg\n", Some(1i32), &["/s/a.py"])
+            parse_ty(b"/s/a.py:x:1: error[rule] msg\n", Some(1i32), &["/s/a.py"])
                 .err()
                 .is_some()
         );

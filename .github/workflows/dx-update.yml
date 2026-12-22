@@ -17,6 +17,7 @@ env:
 
 jobs:
   update:
+    name: update
     runs-on: ubuntu-latest
     timeout-minutes: 120
     permissions:

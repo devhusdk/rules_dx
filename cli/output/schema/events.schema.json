@@ -1905,8 +1905,7 @@
           "enum": [
             "lint",
             "format",
-            "typecheck",
-            "audit"
+            "typecheck"
           ]
         },
         "tools": {

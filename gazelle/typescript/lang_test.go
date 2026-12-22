@@ -1168,6 +1168,28 @@ func TestGenerateWithoutTSConfigFails(t *testing.T) {
 	}
 }
 
+func TestGenerateSkipsQtTranslations(t *testing.T) {
+	const translation = "<?xml version=\"1.0\"?>\n<!DOCTYPE TS>\n<TS></TS>\n"
+	root := t.TempDir()
+	fixture.Write(t, root, "translations/de.ts", translation)
+	if result, l := generateAt(t, root, "translations", "de.ts"); len(result.Gen) != 0 || len(l.Errors()) != 0 {
+		t.Errorf("without a tsconfig: generated %v, errors %q", result.Gen, l.Errors())
+	}
+
+	file := regenerate(t, map[string]string{"app.ts": "export {};\n", "app.d.ts": translation, "de.ts": translation}, `typescript_library(name = "de", srcs = ["de.ts"], declaration = True, tsconfig = "//:tsconfig")
+`)
+	if len(file.Rules) != 1 || file.Rules[0].Name() != "app" {
+		t.Errorf("rules = %v, want only app", file.Rules)
+	}
+
+	fixture.Write(t, root, "unreadable/de.ts/child", "")
+	result, l := generateAt(t, root, "unreadable", "de.ts")
+	fixture.WantErrors(t, l.Errors(), "read de.ts: ")
+	if len(result.Gen) != 0 {
+		t.Errorf("generated %v from an unreadable file", result.Gen)
+	}
+}
+
 func TestMergeKeepsHandSetTSConfig(t *testing.T) {
 	info := libraryKindInfo()
 	gen := rule.NewRule(libraryKind, "lib")

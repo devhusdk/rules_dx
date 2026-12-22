@@ -2,7 +2,7 @@ Upstream: tweag/rules_haskell#2520, tweag/rules_haskell#2524
 diff --git a/haskell/private/cc_wrapper.py.tpl b/haskell/private/cc_wrapper.py.tpl
 --- a/haskell/private/cc_wrapper.py.tpl
 +++ b/haskell/private/cc_wrapper.py.tpl
-@@ -1067,6 +1067,10 @@
+@@ -1044,6 +1044,10 @@
  
  def find_cc():
      """Find the path to the actual compiler executable."""

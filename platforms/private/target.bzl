@@ -4,7 +4,7 @@ load("//core:platform.bzl", "PLATFORM_LABELS", "package_relative_label")
 load(":names.bzl", "PLATFORMS", "full_name", "is_label", "platforms_error")
 load(":select.bzl", "config_label", "os_label")
 
-visibility(["//core/...", "//platforms/..."])
+visibility(["//apple/private/...", "//core/...", "//platforms/..."])
 
 def move_error(platforms):
     """Returns why a target cannot build for a platforms list, or "" when it can."""

@@ -23,16 +23,7 @@ TOOLS = {
 }
 
 SHARD_SPECS = {
-    "real_zig_format": {
-        "capability": "format",
-        "doc": "Additive Zig format family aspect (zig fmt).",
-    },
-    "real_zig_lint": {
-        "capability": "lint",
-        "doc": "Additive Zig lint family aspect (zig ast-check).",
-    },
     "real_zig_typecheck": {
-        "capability": "typecheck",
         "doc": "Additive Zig typecheck family aspect (zig -fno-emit-bin replay of the compile action).",
         "requires": [compile_check_aspect],
     },

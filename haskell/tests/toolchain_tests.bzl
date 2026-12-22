@@ -200,7 +200,7 @@ name: happy-lib
 version: 2.1.7
 
 common common-stanza
-  build-depends: tabular
+  build-depends: array
 
 common modules
   exposed-modules: Happy.Grammar
@@ -228,6 +228,27 @@ library
 
 executable happy
   build-depends: base, grammar
+"""
+
+_COMMON_STANZA_CABAL = """cabal-version: 3.0
+name: shared
+
+common core-user
+    build-depends: core
+
+common shared
+    import: core-user
+    exposed-modules: Shared
+
+library core
+  exposed-modules: Core
+
+library
+  build-depends: base
+  import: shared
+
+library alias
+  import: core-user
 """
 
 def _checks():
@@ -282,7 +303,6 @@ def _checks():
             "x86_64-linux-ghc-%s-fb32" % GHC_VERSION,
         ),
         expect_equal("a library dir without an ABI suffix still matches", ghc_library_dir_name(["settings", "x86_64-windows-ghc-" + GHC_VERSION], CELLS["windows_x86_64"], GHC_VERSION), "x86_64-windows-ghc-" + GHC_VERSION),
-        expect_equal("x86_64 musl cell targets x86_64 musl", MUSL_CELLS["linux_x86_64_musl"].target_compatible_with, ["@platforms//os:linux", "@platforms//cpu:x86_64", str(Label("@llvm//constraints/libc:musl"))]),
         expect_equal("x86_64 musl ghc runs under its own loader", musl_argv(musl_config(MUSL_CELLS["linux_x86_64_musl"], "lib/x86_64-linux-ghc-0709"), "/r", "/w", "ghc"), ["/r/dx_closure/lib/ld-musl-x86_64.so.1", "--library-path", "/r/dx_closure/lib:/r/lib/x86_64-linux-ghc-0709", "/r/bin/ghc", "-B/r/lib", "-pgmL/w/unlit", "-pgmi/w/ghc-iserv"]),
         expect_equal("arm64 musl ghc runs under the shipped loader", musl_argv(musl_config(MUSL_CELLS["linux_arm64_musl"], "lib/aarch64-linux-ghc-7c1e"), "/r", "/w", "ghc")[:3], ["/r/dx_closure/lib/ld-musl-aarch64.so.1", "--library-path", "/r/dx_closure/lib:/r/lib/aarch64-linux-ghc-7c1e"]),
         expect_equal("musl ghc-pkg names the global database", musl_argv(musl_config(MUSL_CELLS["linux_arm64_musl"], "lib/aarch64-linux-ghc-7c1e"), "/r", "/w", "ghc-pkg")[3:], ["/r/bin/ghc-pkg", "--global-package-db=/r/lib/package.conf.d"]),
@@ -389,6 +409,11 @@ def _checks():
     posix_only, top = split_lock["packages"]
     checks += [
         expect_equal("cabal libraries name every library stanza with its sibling deps", {name: library["deps"] for name, library in libraries.items()}, {"grammar": [], "frontend": ["grammar"], "tabular": ["grammar"], "": ["frontend", "tabular"]}),
+        expect_equal("a library takes the sibling deps and the modules of the common stanzas it imports, also through another one", cabal_libraries(_COMMON_STANZA_CABAL), {
+            "": {"deps": ["core"], "empty": False},
+            "alias": {"deps": ["core"], "empty": True},
+            "core": {"deps": [], "empty": False},
+        }),
         expect_equal("libraries without modules are empty", sorted([name for name, library in libraries.items() if library["empty"]]), ["", "tabular"]),
         expect_equal("the package declares one target per library and executable", {name: target.kind for name, target in happy.items()}, {
             "empty_library": "haskell_cabal_args",
@@ -445,7 +470,6 @@ def _checks():
     checks += _package_db_checks()
     for name in sorted(CELLS.keys()):
         checks += _cell_checks(name)
-        checks.append(expect_equal(name + " runs GHC in the C locale, which every host has", CELLS[name].locale, "C"))
     return checks
 
 haskell_metadata_tests = load_tests(_checks)

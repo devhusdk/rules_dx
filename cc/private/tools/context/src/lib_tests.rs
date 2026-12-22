@@ -492,14 +492,31 @@ fn an_msvc_action_keeps_its_own_target_flag() {
 }
 
 #[test]
-fn an_msvc_action_without_include_fails_closed() {
+fn an_msvc_action_without_its_context_names_what_is_missing() {
     let scratch = dx_test_scratch::tempdir("msvc_missing");
     let root = scratch.path();
-    let graph = rsp_graph(root, "/DX=1", "k8-fastbuild");
-    let error = graph
-        .compile_commands(root, &[identity("k8-fastbuild", Driver::Msvc)])
-        .expect_err("no INCLUDE");
-    assert!(matches!(error, Error::MissingMsvcContext { .. }), "{error}");
+    let without_target = CompilerIdentity {
+        target: String::new(),
+        ..identity("k8-fastbuild", Driver::Msvc)
+    };
+    for (include, compiler, wanted) in [
+        (
+            "",
+            identity("k8-fastbuild", Driver::Msvc),
+            "INCLUDE in the action env or /imsvc in argv",
+        ),
+        ("inc", without_target, "target in the compiler identity"),
+    ] {
+        let mut graph = rsp_graph(root, "/DX=1", "k8-fastbuild");
+        with_env(&mut graph, include, "");
+        assert_eq!(
+            graph.compile_commands(root, &[compiler]),
+            Err(Error::MissingMsvcContext {
+                target: "//pkg:a".to_owned(),
+                missing: wanted.to_owned(),
+            })
+        );
+    }
 }
 
 #[test]
@@ -716,26 +733,6 @@ fn qualify_expands_param_file_with_spaced_backslash_path() {
     let _qualified = qualify(&graph, &[command]).expect("qualified");
 }
 
-#[test]
-fn qualify_rejects_dropped_argument() {
-    let graph = qualify_graph(PLAIN, "");
-    let command = exported(&["/usr/bin/gcc", "pkg/probe.cc"], Some(gnu()));
-    assert!(matches!(
-        qualify(&graph, &[command]),
-        Err(Error::Unqualified { .. })
-    ));
-}
-
-#[test]
-fn qualify_rejects_changed_argv0() {
-    let graph = qualify_graph(PLAIN, "");
-    let command = exported(&["/usr/bin/cc", "-c", "pkg/probe.cc"], Some(gnu()));
-    assert!(matches!(
-        qualify(&graph, &[command]),
-        Err(Error::Unqualified { .. })
-    ));
-}
-
 fn msvc() -> CompilerIdentity {
     identity("k8-fastbuild", Driver::Msvc)
 }
@@ -766,41 +763,81 @@ fn qualify_accepts_clang_cl_argv_imsvc_unchanged() {
 }
 
 #[test]
-fn qualify_rejects_extra_injected_flag() {
-    let graph = qualify_graph(r#""clang-cl.exe","/c","a.cc""#, "");
-    let command = exported(
-        &["clang-cl.exe", "/imsvcC:/inc", "-DEVIL", "/c", "a.cc"],
-        Some(msvc()),
-    );
-    assert!(matches!(
-        qualify(&graph, &[command]),
-        Err(Error::Unqualified { .. })
-    ));
-}
-
-#[test]
-fn qualify_rejects_unknown_driver_and_missing_identity() {
-    let graph = qualify_graph(PLAIN, "");
-    let args = ["/usr/bin/gcc", "-c", "pkg/probe.cc"];
-    let unknown = exported(&args, Some(identity("k8-fastbuild", Driver::Unknown)));
-    for command in [unknown, exported(&args, None)] {
-        match qualify(&graph, &[command]) {
-            Err(Error::Unqualified { reason, .. }) => {
-                assert_eq!(reason, "no compiler identity with a known driver");
+fn qualify_names_what_differs_from_the_action() {
+    let plain = ["/usr/bin/gcc", "-c", "pkg/probe.cc"];
+    let clang_cl = r#""clang-cl.exe","/c","a.cc""#;
+    let other_key = CompileCommand {
+        action_key: "k2".to_owned(),
+        ..exported(&plain, Some(gnu()))
+    };
+    let cases = [
+        (
+            "dropped argument",
+            PLAIN,
+            exported(&["/usr/bin/gcc", "pkg/probe.cc"], Some(gnu())),
+            "first difference at 1: exported Some(\"pkg/probe.cc\"), action Some(\"-c\")",
+        ),
+        (
+            "argument added at the end",
+            PLAIN,
+            exported(&["/usr/bin/gcc", "-c", "pkg/probe.cc", "-w"], Some(gnu())),
+            "first difference at 3: exported Some(\"-w\"), action None",
+        ),
+        (
+            "another compiler",
+            PLAIN,
+            exported(&["/usr/bin/cc", "-c", "pkg/probe.cc"], Some(gnu())),
+            "argv0 Some(\"/usr/bin/cc\") differs from Some(\"/usr/bin/gcc\")",
+        ),
+        (
+            "flag between the projected ones",
+            clang_cl,
+            exported(
+                &["clang-cl.exe", "/imsvcC:/inc", "-DEVIL", "/c", "a.cc"],
+                Some(msvc()),
+            ),
+            "beyond the projected prefix",
+        ),
+        (
+            "msvc command shorter than the action",
+            clang_cl,
+            exported(&["clang-cl.exe", "a.cc"], Some(msvc())),
+            "beyond the projected prefix",
+        ),
+        (
+            "driver nobody knows",
+            PLAIN,
+            exported(&plain, Some(identity("k8-fastbuild", Driver::Unknown))),
+            "no compiler identity with a known driver",
+        ),
+        (
+            "no identity",
+            PLAIN,
+            exported(&plain, None),
+            "no compiler identity with a known driver",
+        ),
+        (
+            "param file outside the record",
+            r#""cl.exe","@bazel-out/p.params""#,
+            exported(&["cl.exe", "/c"], Some(gnu())),
+            "param file 'bazel-out/p.params' is not in the aquery paramFiles",
+        ),
+        (
+            "key of no action",
+            PLAIN,
+            other_key,
+            "no action with key 'k2'",
+        ),
+    ];
+    for (case, arguments, command, wanted) in cases {
+        match qualify(&qualify_graph(arguments, ""), &[command]) {
+            Err(Error::Unqualified { target, reason }) => {
+                assert_eq!(target, "//pkg:probe", "{case}");
+                assert!(reason.contains(wanted), "{case}: {reason}");
             }
-            other => panic!("expected an unqualified error, got {other:?}"),
+            other => panic!("{case}: {other:?}"),
         }
     }
-}
-
-#[test]
-fn qualify_rejects_missing_param_file() {
-    let graph = qualify_graph(r#""cl.exe","@bazel-out/p.params""#, "");
-    let command = exported(&["cl.exe", "/c"], Some(gnu()));
-    assert!(matches!(
-        qualify(&graph, &[command]),
-        Err(Error::Unqualified { .. })
-    ));
 }
 
 #[test]

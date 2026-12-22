@@ -1,6 +1,10 @@
 use super::*;
+use crate::test_env::TestEnv;
+use crate::test_env::generator_of;
 use core::cell::Cell;
 use core::cell::RefCell;
+use dx_plan::args;
+use dx_testing::cli;
 
 fn tag_request() -> UpdateRequest {
     UpdateRequest::parse("github-actions:actions/checkout", "v5").expect("request")
@@ -40,4 +44,160 @@ fn gha_tag_fetch_error_and_offline_resolve_nothing() {
         resolve_gha_tag_request(&tag_request(), None, true, &counting).expect_err("error");
     assert_eq!(code_next, ErrorCode::OfflineRequired);
     assert_eq!(calls.get(), 0i32);
+}
+
+struct Generators {
+    code: i32,
+    runs: RefCell<Vec<Vec<String>>>,
+}
+
+impl dx_process::Runner for Generators {
+    fn run(
+        &self,
+        argv: &[String],
+        cwd: &Path,
+        _env: &[(&str, &str)],
+    ) -> std::io::Result<dx_process::ChildStatus> {
+        self.runs.borrow_mut().push(generator_of(argv));
+        if self.code == 0i32 && argv.iter().any(|arg| arg == pins::QUALITY_LOCK_TARGET) {
+            fs::write(cwd.join(pins::QUALITY_LOCK), RUFF_LOCKED)?;
+        }
+        Ok(dx_process::ChildStatus::exited(self.code))
+    }
+}
+
+const RUFF: &str = "pins:core/quality/artifacts/pins.json#ruff";
+const RUFF_LOCKED: &str = r#"{"ruff": {"linux_x86_64": {"upstream_version": "2.0.0"}}}"#;
+const RUFF_UNLOCKED: &str = r#"{"ruff": {"linux_x86_64": {"upstream_version": "1.0.0"}}}"#;
+
+fn update_current_pins(
+    selector: &str,
+    flags: &[&str],
+    lock: &str,
+    code: i32,
+) -> (i32, Vec<Vec<String>>, String, String) {
+    let env = TestEnv::new("pins-current");
+    let write = |path: &str, text: &str| {
+        let file = env.workspace.join(path);
+        fs::create_dir_all(file.parent().expect("parent")).expect("dirs");
+        fs::write(file, text).expect("write");
+    };
+    write(
+        pins::QUALITY_FILE,
+        r#"{"tools": {"ruff": {"version": "2.0.0"}}}"#,
+    );
+    write(pins::QUALITY_LOCK, lock);
+    write(pins::DATA_FILE, "");
+    write("php/pins.json", r#"{"cells": {}, "version": "2.0.0"}"#);
+    let runner = Generators {
+        code,
+        runs: RefCell::default(),
+    };
+    let args = [&["update", selector, "2.0.0"], flags].concat();
+    let invocation = args::parse(&cli::strings(&args)).expect("parse");
+    let mut out = Vec::new();
+    let mut err = Vec::new();
+    let exit = execute_update_version(&invocation, env.env(&runner, &mut out, &mut err));
+    let printed = [out, err].map(|bytes| String::from_utf8(bytes).expect("utf8"));
+    let locked = fs::read_to_string(env.workspace.join(pins::QUALITY_LOCK)).expect("lock");
+    (exit, runner.runs.into_inner(), printed.concat(), locked)
+}
+
+#[test]
+fn current_pins_are_finished_or_reported_when_an_earlier_run_stopped() {
+    let failed = dx_process::operational_code();
+    let lock_run = cli::strings(&[pins::QUALITY_LOCK_TARGET, "--", "--tool", "ruff"]);
+    let data_run = cli::strings(&[pins::DATA_TARGET]);
+    let both = vec![lock_run.clone(), data_run.clone()];
+    let apply: &[&str] = &["--apply"];
+    let frozen: &[&str] = &["--apply", "--frozen"];
+    for (selector, flags, lock, code, exit, runs, said, locked) in [
+        (
+            RUFF,
+            apply,
+            RUFF_UNLOCKED,
+            0i32,
+            0i32,
+            both.clone(),
+            "regenerated",
+            RUFF_LOCKED,
+        ),
+        (
+            RUFF,
+            apply,
+            RUFF_LOCKED,
+            0i32,
+            0i32,
+            both,
+            "regenerated",
+            RUFF_LOCKED,
+        ),
+        (
+            RUFF,
+            apply,
+            RUFF_UNLOCKED,
+            3i32,
+            failed,
+            vec![lock_run],
+            "exited 3",
+            RUFF_UNLOCKED,
+        ),
+        (
+            RUFF,
+            &[],
+            RUFF_UNLOCKED,
+            0i32,
+            failed,
+            vec![],
+            "update drift",
+            RUFF_UNLOCKED,
+        ),
+        (
+            RUFF,
+            &[],
+            RUFF_LOCKED,
+            0i32,
+            0i32,
+            vec![],
+            "no-change",
+            RUFF_LOCKED,
+        ),
+        (
+            RUFF,
+            frozen,
+            RUFF_UNLOCKED,
+            0i32,
+            failed,
+            vec![],
+            "while frozen",
+            RUFF_UNLOCKED,
+        ),
+        (
+            RUFF,
+            frozen,
+            RUFF_LOCKED,
+            0i32,
+            0i32,
+            vec![],
+            "no-change",
+            RUFF_LOCKED,
+        ),
+        (
+            "pins:php/pins.json",
+            apply,
+            RUFF_LOCKED,
+            0i32,
+            0i32,
+            vec![data_run],
+            "regenerated",
+            RUFF_LOCKED,
+        ),
+    ] {
+        let case = format!("{selector} {flags:?} {lock} exits {code}");
+        let (got, ran, printed, now) = update_current_pins(selector, flags, lock, code);
+        assert_eq!(got, exit, "{case}: {printed}");
+        assert_eq!(ran, runs, "{case}");
+        assert!(printed.contains(said), "{case}: {printed}");
+        assert_eq!(now, locked, "{case}");
+    }
 }

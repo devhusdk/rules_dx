@@ -1224,8 +1224,8 @@ filegroup(name = "other")
 func TestMergeStaleOwnedKeepsRulesWithOtherSources(t *testing.T) {
 	kinds := map[string]rule.KindInfo{dotKind: LibraryKindInfo()}
 	for name, tc := range map[string]struct {
-		parent, directives, srcs string
-		stale                    bool
+		parent, directives, macro, srcs string
+		stale                           bool
 	}{
 		"missing file":                  {srcs: `["gone.dot"]`, stale: true},
 		"excluded file":                 {directives: "# gazelle:exclude dirty.*\n", srcs: `["dirty.dot"]`},
@@ -1241,6 +1241,7 @@ func TestMergeStaleOwnedKeepsRulesWithOtherSources(t *testing.T) {
 		"label of a sibling's output":   {srcs: `["//pkg:made.dot"]`},
 		"label of a sibling":            {srcs: `[":make"]`},
 		"label of an undeclared file":   {srcs: `[":macro.dot"]`},
+		"file that a macro may write":   {macro: "generate(name = \"gen\")\n", srcs: `["gone.dot"]`},
 		"label of an undeclared target": {srcs: `[":macro"]`},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -1248,7 +1249,7 @@ func TestMergeStaleOwnedKeepsRulesWithOtherSources(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			file, err := rule.LoadData("pkg/BUILD.bazel", "pkg", []byte(tc.directives+`genrule(name = "make", outs = ["made.dot"])
+			file, err := rule.LoadData("pkg/BUILD.bazel", "pkg", []byte(tc.directives+tc.macro+`genrule(name = "make", outs = ["made.dot"])
 dot_library(name = "handwritten", srcs = `+tc.srcs+`)
 `))
 			if err != nil {

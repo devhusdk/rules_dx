@@ -21,7 +21,6 @@ exports_files(
 quality_family(
     name = "cc_syntax_family",
     disabled = [
-        "audit",
         "format",
         "lint",
     ],
@@ -40,7 +39,6 @@ workspace_policy(
 
 quality_family(
     name = "objc_family",
-    disabled = ["audit"],
     family_id = "objc",
     format = ["clang_format"],
     lint = ["clang_tidy"],
@@ -65,7 +63,6 @@ dx_tool_config(
 quality_family(
     name = "cc_tidy_family",
     disabled = [
-        "audit",
         "format",
         "typecheck",
     ],

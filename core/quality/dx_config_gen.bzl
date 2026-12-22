@@ -33,7 +33,7 @@ def curated_rust():
     for family in sorted(CURATED_DEFAULTS.keys()):
         entry = CURATED_DEFAULTS[family]
         out += "    CuratedFamily {\n        id: \"%s\",\n" % family
-        for capability in ["lint", "format", "typecheck", "audit"]:
+        for capability in ["lint", "format", "typecheck"]:
             out += "        %s: %s,\n" % (capability, _slice(entry[capability]))
         out += "    },\n"
     out += "];\n\npub(crate) const OPT_IN_FAMILIES: &[&str] = &[\n"

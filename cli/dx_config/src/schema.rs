@@ -45,7 +45,7 @@ fn tool_id_items() -> Value {
 
 fn add_tool_ids(schema: &mut Value) {
     let items = tool_id_items();
-    for capability in ["lint", "format", "typecheck", "audit"] {
+    for capability in ["lint", "format", "typecheck"] {
         set(
             schema,
             &[

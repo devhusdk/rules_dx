@@ -49,7 +49,6 @@
       "typescript"
     ],
     "defaults": {
-      "audit": [],
       "format": [
         "biome"
       ],

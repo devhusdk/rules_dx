@@ -239,7 +239,6 @@ fn family_tools(
             ("lint", &family.lint),
             ("format", &family.format),
             ("typecheck", &family.typecheck),
-            ("audit", &family.audit),
         ];
         for (capability, tools) in capabilities {
             if !tools.is_empty() {

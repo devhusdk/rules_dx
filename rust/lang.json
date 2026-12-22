@@ -84,7 +84,6 @@
   "quality": {
     "bzl": "rust/private/quality:rust.bzl",
     "defaults": {
-      "audit": [],
       "format": [
         "rustfmt"
       ],

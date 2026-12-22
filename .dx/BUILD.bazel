@@ -67,7 +67,6 @@ dx_generated_policy(
     families = {
         "api_spec": {
             "disabled": [
-                "audit",
                 "format",
                 "typecheck",
             ],
@@ -77,7 +76,6 @@ dx_generated_policy(
             ],
         },
         "astro": {
-            "disabled": ["audit"],
             "format": ["prettier"],
             "lint": [
                 "eslint",
@@ -87,7 +85,6 @@ dx_generated_policy(
         },
         "avro": {
             "disabled": [
-                "audit",
                 "format",
                 "typecheck",
             ],
@@ -97,10 +94,7 @@ dx_generated_policy(
             ],
         },
         "bicep": {
-            "disabled": [
-                "audit",
-                "typecheck",
-            ],
+            "disabled": ["typecheck"],
             "format": ["bicep"],
             "lint": [
                 "bicep",
@@ -110,7 +104,6 @@ dx_generated_policy(
         },
         "capnp": {
             "disabled": [
-                "audit",
                 "format",
                 "typecheck",
             ],
@@ -120,10 +113,7 @@ dx_generated_policy(
             ],
         },
         "cc": {
-            "disabled": [
-                "audit",
-                "typecheck",
-            ],
+            "disabled": ["typecheck"],
             "format": ["clang_format"],
             "lint": [
                 "clang_tidy",
@@ -132,7 +122,6 @@ dx_generated_policy(
         },
         "cmake": {
             "disabled": [
-                "audit",
                 "format",
                 "typecheck",
             ],
@@ -142,10 +131,7 @@ dx_generated_policy(
             ],
         },
         "core": {
-            "disabled": [
-                "audit",
-                "typecheck",
-            ],
+            "disabled": ["typecheck"],
             "format": ["yamlfmt"],
             "lint": [
                 "actionlint",
@@ -154,7 +140,6 @@ dx_generated_policy(
         },
         "d": {
             "disabled": [
-                "audit",
                 "format",
                 "typecheck",
             ],
@@ -164,7 +149,6 @@ dx_generated_policy(
             ],
         },
         "dart": {
-            "disabled": ["audit"],
             "format": ["dart"],
             "lint": [
                 "dart",
@@ -174,7 +158,6 @@ dx_generated_policy(
         },
         "dockerfile": {
             "disabled": [
-                "audit",
                 "format",
                 "typecheck",
             ],
@@ -186,7 +169,6 @@ dx_generated_policy(
         },
         "flatbuffers": {
             "disabled": [
-                "audit",
                 "format",
                 "typecheck",
             ],
@@ -197,7 +179,6 @@ dx_generated_policy(
         },
         "fortran": {
             "disabled": [
-                "audit",
                 "format",
                 "typecheck",
             ],
@@ -207,7 +188,6 @@ dx_generated_policy(
             ],
         },
         "go": {
-            "disabled": ["audit"],
             "format": ["gofumpt"],
             "lint": [
                 "errcheck",
@@ -218,24 +198,17 @@ dx_generated_policy(
             "typecheck": ["gotype"],
         },
         "go_module": {
-            "disabled": [
-                "audit",
-                "typecheck",
-            ],
+            "disabled": ["typecheck"],
             "format": ["modfmt"],
             "lint": ["typos"],
         },
         "graphql": {
-            "disabled": [
-                "audit",
-                "typecheck",
-            ],
+            "disabled": ["typecheck"],
             "format": ["prettier"],
             "lint": ["typos"],
         },
         "haskell": {
             "disabled": [
-                "audit",
                 "format",
                 "typecheck",
             ],
@@ -243,7 +216,6 @@ dx_generated_policy(
         },
         "helm": {
             "disabled": [
-                "audit",
                 "format",
                 "typecheck",
             ],
@@ -254,15 +226,11 @@ dx_generated_policy(
             ],
         },
         "html": {
-            "disabled": [
-                "audit",
-                "typecheck",
-            ],
+            "disabled": ["typecheck"],
             "format": ["prettier"],
             "lint": ["typos"],
         },
         "java": {
-            "disabled": ["audit"],
             "format": ["google_java_format"],
             "lint": [
                 "pmd",
@@ -272,10 +240,7 @@ dx_generated_policy(
             "typecheck": ["javac"],
         },
         "javascript": {
-            "disabled": [
-                "audit",
-                "typecheck",
-            ],
+            "disabled": ["typecheck"],
             "format": ["biome"],
             "lint": [
                 "biome",
@@ -283,16 +248,12 @@ dx_generated_policy(
             ],
         },
         "json": {
-            "disabled": [
-                "audit",
-                "typecheck",
-            ],
+            "disabled": ["typecheck"],
             "format": ["biome"],
             "lint": ["biome"],
         },
         "julia": {
             "disabled": [
-                "audit",
                 "format",
                 "typecheck",
             ],
@@ -303,7 +264,6 @@ dx_generated_policy(
         },
         "jupyter": {
             "disabled": [
-                "audit",
                 "format",
                 "typecheck",
             ],
@@ -313,7 +273,6 @@ dx_generated_policy(
             ],
         },
         "kotlin": {
-            "disabled": ["audit"],
             "format": ["ktfmt"],
             "lint": [
                 "detekt",
@@ -322,10 +281,7 @@ dx_generated_policy(
             "typecheck": ["kotlinc"],
         },
         "lua": {
-            "disabled": [
-                "audit",
-                "format",
-            ],
+            "disabled": ["format"],
             "lint": [
                 "selene",
                 "typos",
@@ -334,7 +290,6 @@ dx_generated_policy(
         },
         "make": {
             "disabled": [
-                "audit",
                 "format",
                 "typecheck",
             ],
@@ -345,7 +300,6 @@ dx_generated_policy(
         },
         "markdown": {
             "disabled": [
-                "audit",
                 "format",
                 "typecheck",
             ],
@@ -356,7 +310,6 @@ dx_generated_policy(
             ],
         },
         "mdx": {
-            "disabled": ["audit"],
             "format": ["remark"],
             "lint": [
                 "eslint",
@@ -367,7 +320,6 @@ dx_generated_policy(
         },
         "nix": {
             "disabled": [
-                "audit",
                 "format",
                 "typecheck",
             ],
@@ -377,24 +329,17 @@ dx_generated_policy(
             ],
         },
         "ocaml": {
-            "disabled": [
-                "audit",
-                "typecheck",
-            ],
+            "disabled": ["typecheck"],
             "format": ["topiary"],
             "lint": ["typos"],
         },
         "oci_image": {
-            "disabled": [
-                "audit",
-                "format",
-            ],
+            "disabled": ["format"],
             "lint": ["trivy_image_config"],
             "typecheck": ["container_structure_test"],
         },
         "perl": {
             "disabled": [
-                "audit",
                 "format",
                 "typecheck",
             ],
@@ -404,10 +349,7 @@ dx_generated_policy(
             ],
         },
         "powershell": {
-            "disabled": [
-                "audit",
-                "typecheck",
-            ],
+            "disabled": ["typecheck"],
             "format": ["psscriptanalyzer"],
             "lint": [
                 "psscriptanalyzer",
@@ -415,10 +357,7 @@ dx_generated_policy(
             ],
         },
         "protobuf": {
-            "disabled": [
-                "audit",
-                "typecheck",
-            ],
+            "disabled": ["typecheck"],
             "format": ["buf"],
             "lint": [
                 "buf",
@@ -426,7 +365,6 @@ dx_generated_policy(
             ],
         },
         "python": {
-            "disabled": ["audit"],
             "format": ["ruff"],
             "lint": [
                 "ruff",
@@ -436,7 +374,6 @@ dx_generated_policy(
         },
         "qml": {
             "disabled": [
-                "audit",
                 "format",
                 "typecheck",
             ],
@@ -447,7 +384,6 @@ dx_generated_policy(
         },
         "rego": {
             "disabled": [
-                "audit",
                 "format",
                 "typecheck",
             ],
@@ -457,7 +393,6 @@ dx_generated_policy(
             ],
         },
         "rust": {
-            "disabled": ["audit"],
             "format": ["rustfmt"],
             "lint": [
                 "clippy",
@@ -466,7 +401,6 @@ dx_generated_policy(
             "typecheck": ["rustc"],
         },
         "scala": {
-            "disabled": ["audit"],
             "format": ["scalafmt"],
             "lint": [
                 "scalafix",
@@ -475,10 +409,7 @@ dx_generated_policy(
             "typecheck": ["scalac"],
         },
         "shell": {
-            "disabled": [
-                "audit",
-                "typecheck",
-            ],
+            "disabled": ["typecheck"],
             "format": ["shfmt"],
             "lint": [
                 "shellcheck",
@@ -486,10 +417,7 @@ dx_generated_policy(
             ],
         },
         "starlark": {
-            "disabled": [
-                "audit",
-                "typecheck",
-            ],
+            "disabled": ["typecheck"],
             "format": ["buildifier"],
             "lint": [
                 "buildifier",
@@ -497,7 +425,6 @@ dx_generated_policy(
             ],
         },
         "svelte": {
-            "disabled": ["audit"],
             "format": ["prettier"],
             "lint": [
                 "eslint",
@@ -506,10 +433,7 @@ dx_generated_policy(
             "typecheck": ["tsc"],
         },
         "swift": {
-            "disabled": [
-                "audit",
-                "typecheck",
-            ],
+            "disabled": ["typecheck"],
             "format": ["swift_format"],
             "lint": [
                 "swift_lint",
@@ -518,7 +442,6 @@ dx_generated_policy(
         },
         "terraform": {
             "disabled": [
-                "audit",
                 "format",
                 "typecheck",
             ],
@@ -529,7 +452,6 @@ dx_generated_policy(
         },
         "text": {
             "disabled": [
-                "audit",
                 "format",
                 "typecheck",
             ],
@@ -540,7 +462,6 @@ dx_generated_policy(
         },
         "thrift": {
             "disabled": [
-                "audit",
                 "format",
                 "typecheck",
             ],
@@ -550,10 +471,7 @@ dx_generated_policy(
             ],
         },
         "toml": {
-            "disabled": [
-                "audit",
-                "typecheck",
-            ],
+            "disabled": ["typecheck"],
             "format": ["taplo"],
             "lint": [
                 "taplo",
@@ -561,7 +479,6 @@ dx_generated_policy(
             ],
         },
         "typescript": {
-            "disabled": ["audit"],
             "format": ["biome"],
             "lint": [
                 "biome",
@@ -570,7 +487,6 @@ dx_generated_policy(
             "typecheck": ["tsc"],
         },
         "vue": {
-            "disabled": ["audit"],
             "format": ["prettier"],
             "lint": [
                 "eslint",
@@ -580,7 +496,6 @@ dx_generated_policy(
         },
         "xml": {
             "disabled": [
-                "audit",
                 "format",
                 "typecheck",
             ],
@@ -590,18 +505,12 @@ dx_generated_policy(
             ],
         },
         "yaml": {
-            "disabled": [
-                "audit",
-                "typecheck",
-            ],
+            "disabled": ["typecheck"],
             "format": ["yamlfmt"],
             "lint": ["yamllint"],
         },
         "zig": {
-            "disabled": [
-                "audit",
-                "typecheck",
-            ],
+            "disabled": ["typecheck"],
             "format": ["zig_fmt"],
             "lint": [
                 "typos",

@@ -62,7 +62,6 @@
   "quality": {
     "bzl": "go/private/quality:go.bzl",
     "defaults": {
-      "audit": [],
       "format": [
         "gofumpt"
       ],

@@ -58,7 +58,6 @@
   "quality": {
     "bzl": "cc/private/quality:cc.bzl",
     "defaults": {
-      "audit": [],
       "format": [
         "clang_format"
       ],

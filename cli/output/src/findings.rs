@@ -1,4 +1,4 @@
-use crate::lifecycle::{base, nonempty};
+use crate::lifecycle::{base, nonempty, opt_str};
 use crate::severity::Severity;
 use crate::validation::{OutputError, check_path};
 use core::cmp::Ordering;
@@ -171,6 +171,23 @@ pub struct NoticeEvent {
     pub related_command: Option<String>,
     pub scope: Option<Vec<String>>,
     pub severity: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+pub struct SkippedTarget {
+    pub label: String,
+    pub configuration: Option<String>,
+    pub reason: Option<String>,
+}
+
+impl SkippedTarget {
+    fn value(&self) -> Value {
+        let mut map = serde_json::Map::new();
+        opt_str(&mut map, "label", Some(&self.label));
+        opt_str(&mut map, "configuration", self.configuration.as_ref());
+        opt_str(&mut map, "reason", self.reason.as_ref());
+        Value::Object(map)
+    }
 }
 
 impl NoticeEvent {
@@ -481,6 +498,20 @@ pub fn notice_event(notice: &NoticeEvent) -> Result<Value, OutputError> {
     Ok(notice_value(notice))
 }
 
+#[inline]
+pub fn skipped_event(
+    notice: &NoticeEvent,
+    targets: &[SkippedTarget],
+) -> Result<Value, OutputError> {
+    check_notice(notice)?;
+    let mut map = notice_map(notice);
+    let _unused36 = map.insert(
+        "targets".to_owned(),
+        targets.iter().map(SkippedTarget::value).collect(),
+    );
+    Ok(Value::Object(map))
+}
+
 fn check_notice(notice: &NoticeEvent) -> Result<(), OutputError> {
     if notice.severity != "info" && notice.severity != "warning" {
         return Err(OutputError::BadSeverity {
@@ -515,6 +546,10 @@ fn check_notice(notice: &NoticeEvent) -> Result<(), OutputError> {
 #[must_use]
 #[inline]
 pub fn notice_value(notice: &NoticeEvent) -> Value {
+    Value::Object(notice_map(notice))
+}
+
+fn notice_map(notice: &NoticeEvent) -> serde_json::Map<String, Value> {
     let mut map = base("notice");
     let _unused27 = map.insert(
         "severity".to_owned(),
@@ -556,7 +591,7 @@ pub fn notice_value(notice: &NoticeEvent) -> Value {
             ),
         );
     }
-    Value::Object(map)
+    map
 }
 
 #[cfg(test)]

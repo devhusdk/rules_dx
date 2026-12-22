@@ -112,6 +112,7 @@ fn a_dropped_scratch_takes_its_read_only_tree_along() {
         permissions.set_readonly(true);
         fs::set_permissions(&entry, permissions).expect("read-only");
     }
+    dx_test_scratch::obey_permissions();
     drop(scratch);
     assert!(!tree.exists());
 }

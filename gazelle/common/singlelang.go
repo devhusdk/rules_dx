@@ -246,13 +246,16 @@ func (*SingleLang) Embeds(*rule.Rule, label.Label) []label.Label { return nil }
 
 func (l *SingleLang) GenerateRules(args language.GenerateArgs) language.GenerateResult {
 	l.generated.Add(args.Rel)
-	result := dropKept(args.File, l.spec.Generate(args, l.spec.Kinds, l))
-	if args.File == nil && len(result.Gen) > 0 {
+	if args.File == nil {
 		if owner, ok := AncestorOwner(args.Config, args.Rel); ok {
-			NoticeAncestorOwned(args.Rel, owner)
+			var unreported discardReporter
+			if len(l.spec.Generate(args, l.spec.Kinds, &unreported).Gen) > 0 || unreported.failed {
+				NoticeAncestorOwned(args.Rel, owner)
+			}
 			return language.GenerateResult{}
 		}
 	}
+	result := dropKept(args.File, l.spec.Generate(args, l.spec.Kinds, l))
 	keepGeneratedSources(args, l.spec.Kinds, result.Gen)
 	markComputed(args, l.spec.Kinds, result.Gen)
 	if ShouldSetVisibility(args) {
@@ -264,6 +267,12 @@ func (l *SingleLang) GenerateRules(args language.GenerateArgs) language.Generate
 	}
 	return result
 }
+
+type discardReporter struct{ failed bool }
+
+func (d *discardReporter) Fail(PackageRef, string, ...interface{}) { d.failed = true }
+
+func (d *discardReporter) Failed() bool { return d.failed }
 
 func ShouldSetVisibility(args language.GenerateArgs) bool {
 	if args.File != nil && args.File.HasDefaultVisibility() {

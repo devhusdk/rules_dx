@@ -1,5 +1,4 @@
-use core::error::Error;
-use core::fmt::{self, Write as _};
+use core::fmt::Write as _;
 use core::num::ParseIntError;
 use core::time::Duration;
 use std::fs::{self, File};
@@ -23,54 +22,49 @@ const STDERR_CLOSED: &str = "stderr.closed";
 const STEP_TIMEOUT: Duration = Duration::from_secs(45);
 const WAIT_SLICE: Duration = Duration::from_secs(20);
 
-#[derive(Debug)]
+#[derive(Debug, thiserror::Error)]
 #[non_exhaustive]
 pub enum BrowserError {
-    ArmSocket(io::Error),
-    Exited {
-        report: String,
-        status: ExitStatus,
-    },
-    Failed {
-        command: String,
-        error: Value,
-    },
-    FrameByte {
-        byte: u8,
-    },
+    #[error("browser: cannot arm the control socket: {0}")]
+    ArmSocket(#[source] io::Error),
+    #[error("browser: Firefox exited with {status} before opening its control port\n{report}")]
+    Exited { report: String, status: ExitStatus },
+    #[error("browser: {command} failed: {error}")]
+    Failed { command: String, error: Value },
+    #[error("browser: frame length holds the byte '{}'", char::from(*.byte).escape_default())]
+    FrameByte { byte: u8 },
+    #[error("browser: cannot read a frame length '{digits}': {source}")]
     FrameLength {
         digits: String,
         source: ParseIntError,
     },
-    NeverLoaded {
-        url: String,
-    },
-    NeverResized {
-        height: u64,
-        width: u64,
-    },
+    #[error("browser: '{url}' never finished loading")]
+    NeverLoaded { url: String },
+    #[error("browser: the window never reached {width}x{height}")]
+    NeverResized { height: u64, width: u64 },
+    #[error("browser: Firefox opened no control port ({last})\n{tail}")]
     NoControlPort {
+        #[source]
         last: io::Error,
         tail: String,
     },
-    NoReply {
-        command: String,
-    },
-    OpenLog(io::Error),
+    #[error("browser: {command} got no reply")]
+    NoReply { command: String },
+    #[error("browser: cannot open the browser log: {0}")]
+    OpenLog(#[source] io::Error),
+    #[error("browser: cannot parse a reply to {command}: {source}")]
     ParseReply {
         command: String,
         source: serde_json::Error,
     },
-    Profile(PathIoError),
-    ReadReply(io::Error),
-    Send {
-        command: String,
-        source: io::Error,
-    },
-    Spawn {
-        firefox: PathBuf,
-        source: io::Error,
-    },
+    #[error("browser: {0}")]
+    Profile(#[source] PathIoError),
+    #[error("browser: cannot read a reply: {0}")]
+    ReadReply(#[source] io::Error),
+    #[error("browser: cannot send {command}: {source}")]
+    Send { command: String, source: io::Error },
+    #[error("browser: cannot run '{}': {source}", .firefox.display())]
+    Spawn { firefox: PathBuf, source: io::Error },
 }
 
 enum Launch {
@@ -92,102 +86,6 @@ struct Frame {
     body: Vec<u8>,
     digits: String,
     length: Option<usize>,
-}
-
-impl fmt::Display for BrowserError {
-    #[inline]
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match *self {
-            Self::Profile(ref error) => write!(f, "browser: {error}"),
-            Self::OpenLog(ref error) => {
-                write!(f, "browser: cannot open the browser log: {error}")
-            }
-            Self::Spawn {
-                ref firefox,
-                ref source,
-            } => {
-                write!(f, "browser: cannot run '{}': {source}", firefox.display())
-            }
-            Self::Exited {
-                ref report,
-                ref status,
-            } => write!(
-                f,
-                "browser: Firefox exited with {status} before opening its control port\n{report}"
-            ),
-            Self::NoControlPort { ref last, ref tail } => write!(
-                f,
-                "browser: Firefox opened no control port ({last})\n{tail}"
-            ),
-            Self::ArmSocket(ref error) => {
-                write!(f, "browser: cannot arm the control socket: {error}")
-            }
-            Self::Send {
-                ref command,
-                ref source,
-            } => write!(f, "browser: cannot send {command}: {source}"),
-            Self::NoReply { ref command } => write!(f, "browser: {command} got no reply"),
-            Self::ParseReply {
-                ref command,
-                ref source,
-            } => {
-                write!(f, "browser: cannot parse a reply to {command}: {source}")
-            }
-            Self::Failed {
-                ref command,
-                ref error,
-            } => write!(f, "browser: {command} failed: {error}"),
-            Self::ReadReply(ref error) => write!(f, "browser: cannot read a reply: {error}"),
-            Self::FrameLength {
-                ref digits,
-                ref source,
-            } => {
-                write!(
-                    f,
-                    "browser: cannot read a frame length '{digits}': {source}"
-                )
-            }
-            Self::FrameByte { byte } => write!(
-                f,
-                "browser: frame length holds the byte '{}'",
-                char::from(byte).escape_default()
-            ),
-            Self::NeverLoaded { ref url } => {
-                write!(f, "browser: '{url}' never finished loading")
-            }
-            Self::NeverResized { height, width } => {
-                write!(f, "browser: the window never reached {width}x{height}")
-            }
-        }
-    }
-}
-
-impl Error for BrowserError {
-    #[inline]
-    fn description(&self) -> &'static str {
-        "browser error"
-    }
-
-    #[inline]
-    fn source(&self) -> Option<&(dyn Error + 'static)> {
-        match *self {
-            Self::ArmSocket(ref source)
-            | Self::OpenLog(ref source)
-            | Self::ReadReply(ref source)
-            | Self::Spawn { ref source, .. }
-            | Self::Send { ref source, .. } => Some(source),
-            Self::Profile(ref error) => Some(error),
-            Self::ParseReply { ref source, .. } => Some(source),
-            Self::FrameLength { ref source, .. } => Some(source),
-            Self::NoControlPort { ref last, .. } => Some(last),
-            Self::Exited { .. }
-            | Self::Failed { .. }
-            | Self::FrameByte { .. }
-            | Self::NeverLoaded { .. }
-            | Self::NeverResized { .. }
-            | Self::NoReply { .. } => None,
-        }
-    }
 }
 
 impl Browser {

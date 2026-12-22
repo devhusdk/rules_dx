@@ -37,8 +37,7 @@ final class SymbolSink {
   /** Whether a declaration could not be located. */
   private boolean failed;
 
-  /** Creates a sink that resolves comments with {@code docs} and reports to {@code reporter}. */
-  /* default */ SymbolSink(
+  SymbolSink(
       final DocTrees trees,
       final DocResolver docs,
       final SymbolDetails details,
@@ -51,19 +50,15 @@ final class SymbolSink {
     this.reporter = reporter;
   }
 
-  /** The entries collected so far. */
-  /* default */ List<ApiRecordWriter.Symbol> collected() {
+  List<ApiRecordWriter.Symbol> collected() {
     return symbols;
   }
 
-  /** Whether a declaration could not be located. */
-  /* default */ boolean hasFailed() {
+  boolean hasFailed() {
     return failed;
   }
 
-  /** Adds the entry of one declaration, unless it has no source tree. */
-  /* default */ void emit(
-      final Element element, final SymbolHeader header, final TypeElement owner) {
+  void emit(final Element element, final SymbolHeader header, final TypeElement owner) {
     final TreePath path = trees.getPath(element);
     if (path == null) {
       return;

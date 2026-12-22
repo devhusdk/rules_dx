@@ -120,16 +120,6 @@ impl<'a> Zig<'a> {
             manifest: spec.manifest.first().cloned().unwrap_or_default(),
         }
     }
-
-    #[must_use]
-    #[inline]
-    pub fn spec(hub: &dx_families::Hub) -> Spec {
-        Spec {
-            ecosystem: hub.ecosystem.clone(),
-            manifest: vec![hub.manifest.clone()],
-            state: hub.state.iter().cloned().collect(),
-        }
-    }
 }
 
 #[derive(Clone, Copy)]
@@ -502,6 +492,6 @@ pub fn run_process(args: &[String]) -> i32 {
         drop(writeln!(io::stderr(), "zig has no registry entry"));
         return 2;
     };
-    let spec = Zig::spec(hub);
+    let spec = Spec::from(hub);
     dx_lock::run_process(&spec, &Zig::new(&spec, &HttpFetch::new()), args)
 }

@@ -568,6 +568,7 @@ rust_test(
         "//.github:workflows",
         "//tools/ci/check_job:scripts",
         "//tools/ci/evidence:scripts",
+        "//tools/ci/maintenance:scripts",
         "//tools/prebuilt:build.sh",
         "//tools/prebuilt:release.sh",
     ],

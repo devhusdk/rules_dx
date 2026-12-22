@@ -214,7 +214,6 @@ pub(super) fn parsed(fixture: &Fixture, capture: &Capture) -> Result<QualityResu
     fs::write(&capture_path, capture.to_json()).map_err(|error| error.to_string())?;
     let out = fixture.root.join("result.pb");
     parse(
-        &utf8(&fixture.request)?,
         &parse_plan_of(&utf8(&fixture.plan)?),
         &utf8(&capture_path)?,
         &utf8(&out)?,
@@ -263,7 +262,6 @@ pub(super) fn plan(request: &str, output: &str) -> Result<(), String> {
 }
 
 pub(super) fn parse(
-    request: &str,
     parse_plan: &str,
     capture: &str,
     output: &str,
@@ -280,6 +278,5 @@ pub(super) fn parse(
     if let Some(name) = shard {
         args.extend(["--shard".to_owned(), name.to_owned()]);
     }
-    args.extend(request_flags(request));
     crate::split::parse_args(&args)
 }

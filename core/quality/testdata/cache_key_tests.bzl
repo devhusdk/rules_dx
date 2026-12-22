@@ -234,7 +234,7 @@ quality_parse_inputs_capnp_test = analysistest.make(
 )
 
 def _plan_tool_files_impl(ctx):
-    """Checks the plan and parse actions list every tool file the request stages, as both read them outside the sandbox."""
+    """Checks the plan and parse actions list every tool file the request stages, as the plan reads them and a delegated stage names its reports among them."""
     env = analysistest.begin(ctx)
     actions = analysistest.target_under_test(env).actions
     plans = [a for a in actions if a.mnemonic == "DxQualityPlan"]
@@ -255,7 +255,7 @@ def _plan_tool_files_impl(ctx):
     asserts.true(env, len(parses) > 0, "no parse action")
     for parse in parses:
         parsed = [config_free(f.path) for f in parse.inputs.to_list()]
-        asserts.equals(env, [], [path for path in staged if path not in parsed], "parse does not list the tool files it reads")
+        asserts.equals(env, [], [path for path in staged if path not in parsed], "parse does not list the tool files a plan can name")
     return analysistest.end(env)
 
 def _plan_tool_files_test(aspect, config):

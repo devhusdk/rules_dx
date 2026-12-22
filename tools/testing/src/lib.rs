@@ -17,12 +17,9 @@ mod tests;
 mod web_serve;
 
 pub mod cli;
-pub mod elf;
 pub mod exit_codes;
 pub mod http;
 pub mod js;
-pub mod macho;
-pub mod package;
 
 pub use checks::{
     assert_no_host_compiler, assert_valid_json, contains_bytes, expect_absent, expect_contains,

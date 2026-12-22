@@ -4,7 +4,7 @@ load("//core:fuzz_bench.bzl", "merge_tags", "split_runner_kwargs", "split_test_k
 load("//core:resources.bzl", "DX_QUALITY_TIERS", "dx_bundler_resources", "dx_quality_resource_set", "dx_syntax_resources", "dx_test_cpu", "dx_test_execution_info", "dx_without_cpu_tags")
 load("//core:wrapper.bzl", "DX_UPSTREAM_TAG", "dx_append_flags", "dx_binary_forward_kwargs", "dx_binary_upstream_kwargs", "dx_forward_spec", "dx_forward_spec_error", "dx_language_kwargs", "dx_setdefaults", "dx_src_path", "dx_symlink_executable_name", "dx_test_forward_kwargs", "dx_test_upstream_kwargs", "dx_upstream_tags", "dx_warnings_as_errors", "dx_wrap_forward_kwargs", "dx_wrap_upstream_kwargs")
 load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
-load("//tools/testing:nested_bazel.bzl", "NESTED_BAZEL_TAGS", "nested_bazel_size")
+load("//tools/testing:nested_bazel.bzl", "NESTED_BAZEL_TAGS", "nested_bazel_size", "nested_bazel_timeout")
 
 visibility("private")
 
@@ -882,6 +882,11 @@ def wrapper_resource_tags_tests(name):
                 "nested Bazel tests may ask for enormous",
                 [nested_bazel_size("t", "large"), nested_bazel_size("t", "enormous")],
                 ["large", "enormous"],
+            ),
+            expect_equal(
+                "a large nested Bazel test stops after a moderate timeout, an enormous one after its own, and a given timeout wins",
+                [nested_bazel_timeout("large"), nested_bazel_timeout("enormous"), nested_bazel_timeout("large", "long")],
+                ["moderate", None, "long"],
             ),
             expect_equal(
                 "quality tiers are ordered by cost",

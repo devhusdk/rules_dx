@@ -245,25 +245,25 @@ pub(super) fn release_locked(
         return gone_slot(pool, host, slot, record.branch, force);
     }
     // Why: no lease takes a slot that keeps work, so without this mark nothing would use or delete it.
-    let work = if force {
+    let kept_work = || {
         keep_on_reuse(host, &pool.main, &slot_path).map(|kept| Work::new(host, &slot_path, kept))
-    } else {
-        None
     };
     let mut warnings = Vec::new();
     if !record.held {
-        if let Some(found) = work {
+        if force && keep_on_reuse(host, &pool.main, &slot_path).is_some() {
             let Some(_quiet) = pool.try_quiet(slot)? else {
                 return Err(busy_error(pool, slot));
             };
-            clean_up(host, &slot_path)?;
-            let given_up = found.give_up(host, &slot_path);
-            stop_check(host)?;
-            warnings.push(found.warning(slot, given_up.is_some()));
-            if given_up.is_some() {
-                let mut marked = record;
-                marked.given_up = given_up;
-                pool.write(&marked)?;
+            if let Some(found) = kept_work() {
+                clean_up(host, &slot_path)?;
+                let given_up = found.give_up(host, &slot_path);
+                stop_check(host)?;
+                warnings.push(found.warning(slot, given_up.is_some()));
+                if given_up.is_some() {
+                    let mut marked = record;
+                    marked.given_up = given_up;
+                    pool.write(&marked)?;
+                }
             }
         }
         return Ok(Released {
@@ -278,6 +278,8 @@ pub(super) fn release_locked(
     let Some(_quiet) = pool.try_quiet(slot)? else {
         return Err(busy_error(pool, slot));
     };
+    // Why: a dx command that ended just before the lock has moved the last use of the slot.
+    let record = pool.record(slot).unwrap_or(record);
     let mut lingering = false;
     let reclaimable = force || record.held_by(who) || {
         let (hold, left) = settled_hold(pool, host, &record)?;
@@ -316,9 +318,12 @@ pub(super) fn release_locked(
         let gone = gone_slot(pool, host, slot, record.branch, force)?;
         return Ok(Released { warnings, ..gone });
     }
-    if !force {
+    let work = if force {
+        kept_work()
+    } else {
         ensure_pushed(pool, host, slot, &slot_path)?;
-    }
+        None
+    };
     clean_up(host, &slot_path)?;
     let given_up = work.as_ref().and_then(|found| {
         let given_up = found.give_up(host, &slot_path);

@@ -14,12 +14,13 @@ use dx_error::notice::NoticeCode;
 use dx_error::stdio::counted;
 use std::ffi::OsStr;
 use std::fs;
-use std::fs::File;
 use std::io::ErrorKind;
 use std::path::Path;
 
 use super::bazelrc::{copy_includes, refresh_slot_bazelrc};
-use super::hold::{delete_surplus, describe_holder, hold, holder_alive, reclaimable, stamp};
+use super::hold::{
+    delete_surplus, describe_holder, hold, hold_known, holder_alive, reclaimable, stamp,
+};
 use super::list::{stop_check, unreadable_warnings};
 
 use super::reclaim::{PRUNE_ADVICE, disk_low, drop_bases, is_low, low_disk, reclaim_locked};
@@ -28,7 +29,8 @@ use super::slot::{delete_slot, size};
 use super::sweep::sweep;
 use super::trash::Trash;
 use super::{
-    AddRequest, Added, Choice, FREE_LOCK_REASON, Hold, Missed, STALE_AFTER_SECS, Start, Warning,
+    AddRequest, Added, FREE_LOCK_REASON, Hold, Missed, STALE_AFTER_SECS, Start, Take, Taken,
+    Warning,
 };
 
 pub(super) fn resolve_start(
@@ -88,21 +90,66 @@ pub(super) fn busy_error(pool: &Pool, slot: u32) -> WorktreeError {
     )
 }
 
-pub(super) fn first_quiet<'life_a>(
+// Why: a dx command may end, or edits may appear, until the lock is held, so only what is read under it counts.
+fn take_reusable(pool: &Pool, host: &dyn Host, seen: &Record) -> Result<Take, WorktreeError> {
+    let Some(guard) = pool.try_quiet(seen.slot)? else {
+        return Ok(Take::Busy);
+    };
+    let ready = pool
+        .record(seen.slot)
+        .filter(|record| same_lease(record, seen) && reusable(pool, host, record));
+    stop_check(host)?;
+    Ok(ready.map_or(Take::Changed, |record| {
+        Take::Ready(Box::new(Taken {
+            _guard: guard,
+            record,
+        }))
+    }))
+}
+
+fn reusable(pool: &Pool, host: &dyn Host, record: &Record) -> bool {
+    let procs = Snapshot::new(host);
+    if record.held {
+        return matches!(
+            hold_known(pool, host, record, false, &procs),
+            Hold::Reclaimable
+        );
+    }
+    vacant(pool, record, &procs)
+        && keep_on_reuse(host, &pool.main, &pool.slot_path(record.slot)).is_none()
+}
+
+fn vacant(pool: &Pool, record: &Record, procs: &Snapshot<'_>) -> bool {
+    !record.held
+        && !record.health.broken
+        && procs.inside_besides_ancestors(&pool.slot_path(record.slot)) != Some(true)
+}
+
+fn first_reusable(
     pool: &Pool,
-    ranked: &[&'life_a Record],
-    quiet: &mut Option<File>,
-    usable: &dyn Fn(&Record) -> bool,
-) -> Result<Option<&'life_a Record>, WorktreeError> {
+    host: &dyn Host,
+    ranked: &[&Record],
+) -> Result<Option<Taken>, WorktreeError> {
     for record in ranked {
-        if let Some(guard) = pool.try_quiet(record.slot)?
-            && usable(record)
-        {
-            *quiet = Some(guard);
-            return Ok(Some(record));
+        if let Take::Ready(taken) = take_reusable(pool, host, record)? {
+            return Ok(Some(*taken));
         }
     }
     Ok(None)
+}
+
+fn take_over(pool: &Pool, host: &dyn Host, record: &Record) -> Result<Taken, WorktreeError> {
+    match take_reusable(pool, host, record)? {
+        Take::Ready(taken) => Ok(*taken),
+        Take::Busy => Err(busy_error(pool, record.slot)),
+        Take::Changed => Err(WorktreeError::refused(
+            ErrorCode::LeaseChanged,
+            &format!(
+                "slot {} was used meanwhile; run the command again",
+                record.slot
+            ),
+        )),
+    }
 }
 
 pub(crate) fn held_on<'life_a>(
@@ -447,49 +494,30 @@ pub(super) fn ensure_not_checked_out(
     Ok(())
 }
 
-pub(super) fn choose<'life_a>(
+fn choose(
     pool: &Pool,
     host: &dyn Host,
-    records: &'life_a [Record],
+    records: &[Record],
     branch: &str,
     digest: Option<&str>,
     skip: &[u32],
-    takeover: Option<&'life_a Record>,
-) -> Result<Choice<'life_a>, WorktreeError> {
+) -> Result<Option<Taken>, WorktreeError> {
     let procs = Snapshot::new(host);
-    let mut guard = None;
     let mut free: Vec<&Record> = records
         .iter()
-        .filter(|record| !record.held && !record.health.broken && !skip.contains(&record.slot))
+        .filter(|record| !skip.contains(&record.slot) && vacant(pool, record, &procs))
         .collect();
     rank(&mut free, branch, digest);
-    let mut reclaimed = takeover.is_some();
-    let mut chosen = takeover;
-    if chosen.is_none() {
-        let vacant = |record: &Record| {
-            let path = pool.slot_path(record.slot);
-            procs.inside_besides_ancestors(&path) != Some(true)
-                && keep_on_reuse(host, &pool.main, &path).is_none()
-        };
-        chosen = first_quiet(pool, &free, &mut guard, &vacant)?;
+    if let Some(taken) = first_reusable(pool, host, &free)? {
+        return Ok(Some(taken));
     }
-    if chosen.is_none() {
-        let mut candidates: Vec<&Record> = records
-            .iter()
-            .filter(|record| {
-                !skip.contains(&record.slot) && reclaimable(pool, host, record, &procs)
-            })
-            .collect();
-        stop_check(host)?;
-        rank(&mut candidates, branch, digest);
-        chosen = first_quiet(pool, &candidates, &mut guard, &|_| true)?;
-        reclaimed = chosen.is_some();
-    }
-    Ok(Choice {
-        guard,
-        record: chosen,
-        reclaimed,
-    })
+    let mut candidates: Vec<&Record> = records
+        .iter()
+        .filter(|record| !skip.contains(&record.slot) && reclaimable(pool, host, record, &procs))
+        .collect();
+    stop_check(host)?;
+    rank(&mut candidates, branch, digest);
+    first_reusable(pool, host, &candidates)
 }
 
 pub(super) fn pool_room(
@@ -674,42 +702,35 @@ pub(super) fn lease_once(
         }
         None => None,
     };
-    let mut quiet: Option<File> = None;
-    if let Some(record) = takeover {
-        match pool.try_quiet(record.slot)? {
-            Some(guard) => quiet = Some(guard),
-            None => return Err(busy_error(pool, record.slot).into()),
-        }
-    }
+    let taken_over = takeover
+        .map(|record| take_over(pool, host, record))
+        .transpose()?;
     ensure_not_checked_out(pool, &checkouts, branch, takeover)?;
     let (start, digest) = resolve_start(pool, branch, request.create.as_deref())?;
-    let choice = choose(
-        pool,
-        host,
-        &records.readable,
-        branch,
-        digest.as_deref(),
-        skip,
-        takeover,
-    )?;
-    if let Some(guard) = choice.guard {
-        quiet = Some(guard);
-    }
-    let chosen = choice.record;
-    let reclaimed = choice.reclaimed;
+    let taken = match taken_over {
+        Some(taken) => Some(taken),
+        None => choose(
+            pool,
+            host,
+            &records.readable,
+            branch,
+            digest.as_deref(),
+            skip,
+        )?,
+    };
+    let chosen = taken.as_ref().map(|found| &found.record);
+    let reclaimed = chosen.is_some_and(|record| record.held);
     delete_stale(pool, host, &stale_slots(&records.readable, chosen, now));
     if chosen.is_none() {
         warnings.extend(pool_room(host, who, &pool.read_records()?)?);
     }
     let fresh = chosen.is_none();
-    let slot = if let Some(record) = chosen {
-        record.slot
+    let (slot, _quiet) = if let Some(found) = &taken {
+        (found.record.slot, None)
     } else {
         let (number, guard) = pool.next_slot(&records, &checkouts)?;
-        quiet = Some(guard);
-        number
+        (number, Some(guard))
     };
-    let _quiet = quiet;
     let reuse = chosen
         .filter(|record| !record.held)
         .map(|record| record.slot);

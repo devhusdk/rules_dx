@@ -593,10 +593,15 @@ impl From<WorktreeError> for Missed {
     }
 }
 
-struct Choice<'life_a> {
-    guard: Option<File>,
-    reclaimed: bool,
-    record: Option<&'life_a Record>,
+struct Taken {
+    _guard: File,
+    record: Record,
+}
+
+enum Take {
+    Busy,
+    Changed,
+    Ready(Box<Taken>),
 }
 
 enum Teardown {

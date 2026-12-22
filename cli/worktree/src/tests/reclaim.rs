@@ -3,12 +3,13 @@ use crate::host::{DiskSpace, Server};
 use crate::ops::PruneCache;
 use crate::ops::PruneKeptBase;
 use crate::ops::{self, State};
+use crate::pool::Pool;
 use core::sync::atomic::Ordering;
 use core::time::Duration;
 use dx_error::code::ErrorCode;
 use dx_error::notice::NoticeCode;
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
 use super::*;
@@ -96,6 +97,63 @@ fn a_dead_holder_with_a_clean_pushed_tree_is_reclaimed_after_the_quiet_period() 
         slot_one(&after).holder.as_deref(),
         Some("session s2 pid 20")
     );
+}
+
+#[test]
+fn a_slot_used_after_it_was_judged_reclaimable_is_not_reused() {
+    let edit: fn(&FakeHost, &Path) =
+        |_, path| fs::write(path.join("a.txt"), "edited\n").expect("edit");
+    let run_dx: fn(&FakeHost, &Path) = |host, path| {
+        let pool = Pool::open_slot(path).expect("pool");
+        finish_dx_at(host, run_dx_at(&pool, host, path));
+    };
+    let work_inside: fn(&FakeHost, &Path) = |host, path| host.occupy(path);
+    for (case, use_slot) in [
+        ("edit", edit),
+        ("dx command", run_dx),
+        ("process", work_inside),
+    ] {
+        let fixture = Fixture::new();
+        let pool = fixture.pool();
+        let host = FakeHost::new();
+        let first = ops::add(&pool, &host, &who("s1", 10), &create("feature/a")).expect("first");
+        let second = ops::add(&pool, &host, &who("s2", 11), &create("feature/b")).expect("second");
+        host.advance(ops::STOP_GRACE_SECS);
+        let used = first.path.clone();
+        // Why: `add` judges the slots in order, so the check of the second holder comes after the first slot was judged.
+        *host.on_alive_check.lock().expect("hook") =
+            Some((11, Box::new(move |fake| use_slot(fake, &used))));
+        host.live(20);
+        let added = ops::add(&pool, &host, &who("s3", 20), &create("feature/c")).expect("add");
+        assert!(
+            host.on_alive_check.lock().expect("hook").is_none(),
+            "{case}"
+        );
+        assert_eq!(added.slot, second.slot, "{case}");
+        let kept = pool.record(first.slot).expect("record");
+        assert_eq!(kept.branch.as_deref(), Some("feature/a"), "{case}");
+        let text = fs::read_to_string(first.path.join("a.txt")).expect("read");
+        assert_eq!(text == "edited\n", case == "edit", "{case}: {text}");
+    }
+}
+
+#[test]
+fn a_branch_is_not_taken_over_from_a_slot_used_after_it_was_judged_reclaimable() {
+    let fixture = Fixture::new();
+    let pool = fixture.pool();
+    let host = FakeHost::new();
+    let first = ops::add(&pool, &host, &who("s1", 10), &create("feature/a")).expect("add");
+    host.advance(ops::STOP_GRACE_SECS);
+    host.scan_script
+        .lock()
+        .expect("script")
+        .extend([Vec::new(), vec![first.path.clone()]]);
+    host.live(20);
+    let refused =
+        ops::add(&pool, &host, &who("s2", 20), &existing("feature/a")).expect_err("used meanwhile");
+    assert_eq!(refused.code, ErrorCode::LeaseChanged);
+    let kept = pool.record(first.slot).expect("record");
+    assert_eq!(kept.session.as_deref(), Some("s1"));
 }
 
 #[test]

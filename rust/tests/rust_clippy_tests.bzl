@@ -59,6 +59,28 @@ clippy_unsafe_code_test = analysistest.make(
     extra_target_under_test_aspects = [dx_clippy_aspect],
 )
 
+_LINT_FLAGS = {
+    "//rust/private/quality:shipped_clippy_flags": ["-Dclippy::panic", "-Dclippy::todo"],
+    "@rules_rust//rust/settings:clippy_flag": ["-Wclippy::exit", "-Wclippy::use_self"],
+    "@rules_rust//rust/settings:clippy_flags": ["-Dclippy::unwrap_used", "-Dclippy::try_err"],
+}
+
+def _clippy_lint_flags_test_impl(ctx):
+    env = analysistest.begin(ctx)
+    clippy = [a for a in analysistest.target_under_test(env).actions if a.mnemonic == "Clippy"]
+    asserts.equals(env, 1, len(clippy), "want one Clippy action")
+    if len(clippy) == 1:
+        given = [flag for flags in _LINT_FLAGS.values() for flag in flags]
+        asserts.equals(env, ctx.attr.flags, [arg for arg in clippy[0].argv if arg in given], "the lint flags of the Clippy action")
+    return analysistest.end(env)
+
+clippy_lint_flags_test = analysistest.make(
+    _clippy_lint_flags_test_impl,
+    attrs = {"flags": attr.string_list(doc = "The flags in _LINT_FLAGS the Clippy of the crate under test gets, in order.")},
+    config_settings = {str(Label(setting)): flags for setting, flags in _LINT_FLAGS.items()},
+    extra_target_under_test_aspects = [dx_clippy_aspect],
+)
+
 def _clippy_diagnostics_impl(ctx):
     out = ctx.actions.declare_file(ctx.label.name + ".json")
     ctx.actions.run_shell(

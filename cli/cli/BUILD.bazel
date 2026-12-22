@@ -609,8 +609,8 @@ rust_test(
     ] + on_windows(
         [],
         [
-            "//cli/os_sys:dx_os_sys",
             "//cli/test_scratch:dx_test_scratch",
+            "//core/quality/tool_sys:dx_tool_sys",
         ],
     ),
 )

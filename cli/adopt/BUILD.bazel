@@ -276,6 +276,7 @@ rust_test(
         "//cli/semver:dx_semver",
         "//cli/test_git:dx_test_git",
         "//cli/test_scratch:dx_test_scratch",
+        "//cli/test_wait:dx_test_wait",
         "//cli/tree_digest:dx_tree_digest",
         "//core/modules:dx_platforms",
         "//core/modules:dx_versions",

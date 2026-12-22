@@ -43,13 +43,13 @@ Without `--to`, `dx upgrade` reads `modules/rules_dx/metadata.json` from the reg
 2. `MODULE.bazel.lock`, through `bazel mod deps --lockfile_mode=update`. Skipped when absent. When an extension locks an entry other than `general`, so the lock would differ per host, `dx upgrade` names the extension, restores both files and exits `1`.
 3. When `--to` differs from this `dx`, the `--to` binary runs `bazel run @rules_dx//dx/launch:dx -- upgrade --to <to> --apply` and writes the rest. This `dx` returns its exit code.
 4. The `uses:` pin in an existing `.github/workflows/ci.yml`. The caller carries no version input.
-5. The version in an existing `.bazelversion`, when it is a `devhusdk/` version.
+5. The version in an existing `.bazelversion`, when it is an older `devhusdk/` version. Any other version stays, also a newer `devhusdk/` one. When the version moves, step 2 runs again with the new Bazel.
 6. The dx block of an existing `AGENTS.md`.
 7. A stale `.dx/bazelrc` preset. `.bazelrc` is untouched.
 8. Missing dx entries in existing hooks files, and the `AGENTS.md` import in an existing `CLAUDE.md`.
 9. Editor files in `.dx/local/ide/`. A failed refresh prints one `ide_refresh_failed` warning and keeps the exit code.
 
-Steps 1 and 2 are skipped when `rules_dx` is already at `--to`. No step creates a launcher, `AGENTS.md`, `CLAUDE.md`, `.vscode/settings.json` or `ci.yml`.
+Steps 1 and 2 are skipped when `rules_dx` is already at `--to`, except when step 5 runs step 2 again. No step creates a launcher, `AGENTS.md`, `CLAUDE.md`, `.vscode/settings.json` or `ci.yml`.
 
 ## Output
 
@@ -63,7 +63,7 @@ then: bazel mod deps --lockfile_mode=update
 note: <entry>: fix by hand
 ```
 
-The `MODULE.bazel` and `then:` lines appear only when `MODULE.bazel` would change.
+The `MODULE.bazel` line appears only when `MODULE.bazel` would change. The `then:` line appears only when `MODULE.bazel` would change, or when `.bazelversion` would and there is a `MODULE.bazel.lock`.
 
 `<path>: refresh` names a stale file when this binary is `<to>`. When `--to` is another version, that version's binary writes the files and this one cannot compare them, so it lists every existing file the refresh may rewrite as `refreshed by rules_dx <to>`, and the check stays pending. `note:` lines (for example a `.bazelignore` without `.dx`) are files refresh never rewrites; they do not keep the check pending.
 
@@ -92,6 +92,8 @@ A failure after the pin lands keeps the pin:
 dx: upgrade_failed: pinned <to> but <step> not refreshed: <error>
 next: fix the error above and run `dx upgrade --to <to> --apply`.
 ```
+
+When `.bazelversion` had moved but its lockfile refresh did not finish, `.bazelversion` and `MODULE.bazel.lock` are restored, so the rerun does both again.
 
 `dx upgrade` writes no reports.
 

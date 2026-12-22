@@ -31,15 +31,24 @@ use dx_module_bazel::{ModuleFile, rules_dx_repo};
 use dx_process_core::capture;
 use dx_process_core::capture::Captured;
 use dx_process_core::capture::DEFAULT_TIMEOUT;
+use dx_process_core::state_loss;
 use dx_update::discover::Fetch;
 use dx_update::discover::bcr;
 use dx_update::discover::bcr::DEFAULT_BASE;
 use std::collections::BTreeSet;
+use std::env;
 use std::fs;
+
+const BAZEL_PIN: &str = ".bazelversion";
 
 const LOCKFILE: &str = "MODULE.bazel.lock";
 
 const REFRESH: &str = "bazel mod deps --lockfile_mode=update";
+
+struct Host<'a> {
+    bazelisk: Option<String>,
+    newest: &'a dyn Fn() -> Result<String, DxError>,
+}
 
 struct Preview<'a> {
     edit: &'a dx_adopt::ModuleEdit,
@@ -111,39 +120,39 @@ fn current_version(text: &str) -> String {
         .unwrap_or_else(|| "?".to_owned())
 }
 
-fn write_module(
+fn read_lock(workspace: &Path) -> Result<Option<Vec<u8>>, DxError> {
+    match fs::read(workspace.join(LOCKFILE)) {
+        Ok(bytes) => Ok(Some(bytes)),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(error) => Err(DxError::new(
+            ErrorKind::Infra,
+            format!("cannot read {LOCKFILE}: {error}"),
+        )),
+    }
+}
+
+fn refresh_lock(
     invocation: &Invocation,
     workspace: &Path,
     runner: &dyn Runner,
-    edit: &dx_adopt::ModuleEdit,
+    bazelisk: Option<&str>,
+    locked: bool,
 ) -> Result<(), DxError> {
-    let lock = workspace.join(LOCKFILE);
-    let lock_before = match fs::read(&lock) {
-        Ok(bytes) => Some(bytes),
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
-        Err(error) => {
-            return Err(DxError::new(
-                ErrorKind::Infra,
-                format!("cannot read {LOCKFILE}: {error}"),
-            ));
-        }
-    };
-    dx_adopt::write_module_edit(workspace, edit).map_err(|error| from_adopt("", &error))?;
-    let mode = if lock_before.is_some() {
-        "update"
-    } else {
-        "off"
-    };
-    let head = invocation.bazel_head().with_options(Vec::new());
-    let mut argv = head.argv("mod");
+    let mode = if locked { "update" } else { "off" };
+    let mut argv = invocation.bazel_head().with_options(Vec::new()).argv("mod");
+    if let (Some(program), Some(bazelisk)) = (argv.first_mut(), bazelisk) {
+        bazelisk.clone_into(program);
+    }
     argv.extend(["deps".to_owned(), format!("--lockfile_mode={mode}")]);
     let (kind, detail) = match runner.run(&argv, workspace, &[]) {
-        Ok(status) if status.code == Some(0i32) && lock_before.is_none() => return Ok(()),
-        Ok(status) if status.code == Some(0i32) => match module_lock::check_general_only(&lock) {
-            Ok(()) => return Ok(()),
-            Err(LockCheckError::Unreadable(message)) => (ErrorKind::Infra, message),
-            Err(LockCheckError::Invalid(message)) => (ErrorKind::Failure, message),
-        },
+        Ok(status) if status.code == Some(0i32) && !locked => return Ok(()),
+        Ok(status) if status.code == Some(0i32) => {
+            match module_lock::check_general_only(&workspace.join(LOCKFILE)) {
+                Ok(()) => return Ok(()),
+                Err(LockCheckError::Unreadable(message)) => (ErrorKind::Infra, message),
+                Err(LockCheckError::Invalid(message)) => (ErrorKind::Failure, message),
+            }
+        }
         Ok(status) => (
             ErrorKind::Failure,
             match status.code {
@@ -153,25 +162,105 @@ fn write_module(
         ),
         Err(error) => (ErrorKind::Infra, error.to_string()),
     };
-    let mut failed = Vec::new();
-    if let Err(error) = dx_atomic_fs::write_atomic(&workspace.join(&edit.path), edit.old.as_bytes())
-    {
-        failed.push(format!("restoring {} failed: {error}", edit.path));
-    }
-    if let Some(lock_bytes) = lock_before
-        && let Err(error) = dx_atomic_fs::write_atomic(&lock, &lock_bytes)
-    {
-        failed.push(format!("restoring {LOCKFILE} failed: {error}"));
-    }
+    Err(DxError::new(
+        kind,
+        format!("refreshing {LOCKFILE} failed ({detail})"),
+    ))
+}
+
+fn put_back(
+    workspace: &Path,
+    path: &str,
+    old: &[u8],
+    lock: Option<&[u8]>,
+    error: &DxError,
+) -> DxError {
+    let failed: Vec<String> = [Some((path, old)), lock.map(|bytes| (LOCKFILE, bytes))]
+        .into_iter()
+        .flatten()
+        .filter_map(|(rel, bytes)| {
+            let blocked = dx_atomic_fs::write_atomic(&workspace.join(rel), bytes).err()?;
+            Some(format!("restoring {rel} failed: {blocked}"))
+        })
+        .collect();
     let outcome = if failed.is_empty() {
-        format!("{} restored", edit.path)
+        format!("{path} restored")
     } else {
         failed.join("; ")
     };
-    Err(DxError::new(
-        kind,
-        format!("refreshing {LOCKFILE} failed ({detail}); {outcome}"),
-    ))
+    DxError::new(error.kind(), format!("{}; {outcome}", error.message()))
+}
+
+fn write_module(
+    invocation: &Invocation,
+    workspace: &Path,
+    runner: &dyn Runner,
+    edit: &dx_adopt::ModuleEdit,
+) -> Result<(), DxError> {
+    let lock = read_lock(workspace)?;
+    dx_adopt::write_module_edit(workspace, edit).map_err(|error| from_adopt("", &error))?;
+    refresh_lock(invocation, workspace, runner, None, lock.is_some()).map_err(|error| {
+        put_back(
+            workspace,
+            &edit.path,
+            edit.old.as_bytes(),
+            lock.as_deref(),
+            &error,
+        )
+    })
+}
+
+fn apply_files(
+    workspace: &Path,
+    files: &[init_files::InitFile],
+    wrote: &mut Vec<String>,
+    err: &mut dyn Write,
+) -> Result<(), DxError> {
+    let mut applied = Applied::default();
+    init_files::apply(
+        workspace,
+        "",
+        files,
+        Mode::Refresh,
+        &mut applied,
+        &mut Vec::new(),
+    )?;
+    wrote.extend(applied.wrote);
+    let plan = dx_adopt::plan_user_patches(workspace).map_err(|error| from_adopt("", &error))?;
+    for note in &plan.notes {
+        write_stderr(err, format_args!("{note}\n"));
+    }
+    wrote.extend(user_patches::apply(workspace, &plan).map_err(|error| from_adopt("", &error))?);
+    Ok(())
+}
+
+fn refresh_files(
+    invocation: &Invocation,
+    workspace: &Path,
+    runner: &dyn Runner,
+    bazelisk: Option<&str>,
+    files: &[init_files::InitFile],
+    wrote: &mut Vec<String>,
+    err: &mut dyn Write,
+) -> Result<(), DxError> {
+    let path = workspace.join(BAZEL_PIN);
+    let pin = fs::read(&path).ok();
+    let lock = read_lock(workspace)?;
+    let applied = apply_files(workspace, files, wrote, err);
+    let (Some(pin), Some(lock)) = (pin, lock) else {
+        return applied;
+    };
+    if fs::read(&path).is_ok_and(|now| now == pin) {
+        return applied;
+    }
+    state_loss::expect_other_bazel();
+    applied
+        .and_then(|()| refresh_lock(invocation, workspace, runner, bazelisk, true))
+        .map_err(|error| put_back(workspace, BAZEL_PIN, &pin, Some(&lock), &error))?;
+    if !wrote.iter().any(|rel| rel == LOCKFILE) {
+        wrote.push(LOCKFILE.to_owned());
+    }
+    Ok(())
 }
 
 fn hand_off(
@@ -240,7 +329,10 @@ pub(crate) fn execute_upgrade(
         workspace,
         runner,
         query_runner,
-        &newest,
+        &Host {
+            bazelisk: env::var("BAZELISK").ok().filter(|path| !path.is_empty()),
+            newest: &newest,
+        },
         out,
         err,
     )
@@ -264,6 +356,7 @@ fn refuse(
 fn preview_lines(preview: &Preview<'_>, files: &[init_files::InitFile]) -> (Vec<String>, usize) {
     let (workspace, to, edit) = (preview.workspace, preview.to, preview.edit);
     let edits_module = edit.old != edit.new;
+    let mut refreshes_lock = edits_module;
     let mut lines = Vec::new();
     if edits_module {
         lines.extend(module_lines(edit, to));
@@ -280,6 +373,7 @@ fn preview_lines(preview: &Preview<'_>, files: &[init_files::InitFile]) -> (Vec<
             {
                 lines.push(format!("{entry}: refresh"));
                 counted += 1;
+                refreshes_lock |= path == BAZEL_PIN && workspace.join(LOCKFILE).is_file();
             } else {
                 notes.push(format!("note: {entry}: fix by hand"));
             }
@@ -293,7 +387,7 @@ fn preview_lines(preview: &Preview<'_>, files: &[init_files::InitFile]) -> (Vec<
             counted += 1;
         }
     }
-    if edits_module {
+    if refreshes_lock {
         lines.push(format!("then: {REFRESH}"));
     }
     lines.extend(notes);
@@ -388,14 +482,14 @@ fn upgrade_with(
     workspace: &Path,
     runner: &dyn Runner,
     query_runner: Option<&dyn QueryRunner>,
-    newest: &dyn Fn() -> Result<String, DxError>,
+    host: &Host<'_>,
     out: &mut dyn Write,
     err: &mut dyn Write,
 ) -> i32 {
     let latest;
     let to = match invocation.to.as_deref() {
         Some(to) => to,
-        None => match newest() {
+        None => match (host.newest)() {
             Ok(version) => {
                 latest = version;
                 latest.as_str()
@@ -471,27 +565,16 @@ fn upgrade_with(
         return hand_off(invocation, workspace, runner, to, &wrote, out, err);
     }
     let before = dx_snapshot(workspace);
-    let mut applied = Applied::default();
-    if let Err(what) = init_files::apply(
+    if let Err(what) = refresh_files(
+        invocation,
         workspace,
-        "",
+        runner,
+        host.bazelisk.as_deref(),
         &files,
-        Mode::Refresh,
-        &mut applied,
-        &mut Vec::new(),
+        &mut wrote,
+        err,
     ) {
         return landed(out, err, &what);
-    }
-    wrote.extend(applied.wrote);
-    let patched = dx_adopt::plan_user_patches(workspace).and_then(|plan| {
-        for note in &plan.notes {
-            write_stderr(err, format_args!("{note}\n"));
-        }
-        user_patches::apply(workspace, &plan)
-    });
-    match patched {
-        Ok(paths) => wrote.extend(paths),
-        Err(error) => return landed(out, err, &from_adopt("", &error)),
     }
     let bases = dx_adopt::base_changes(&before, &dx_snapshot(workspace));
     let conflicts = merge_overrides(workspace, &before, &mut wrote, err);
@@ -709,6 +792,7 @@ mod tests {
     use dx_process::ChildStatus;
     use dx_testing::cli::{dx_notes, next_steps, stderr_diagnostics};
     use dx_worktree::setup::HOOK_FILES;
+    use std::cell::RefCell;
     use std::io;
     use std::path::PathBuf;
 
@@ -717,7 +801,37 @@ mod tests {
 
     const TYPOS_BASE: &str = ".dx/local/config/typos/base.toml";
 
+    const STALE_BAZEL: &str = "devhusdk/0.0.1-dx1\n";
+
     struct BlockRestore;
+
+    struct LockRefresh {
+        code: i32,
+        seen: RefCell<Vec<(Vec<String>, String)>>,
+    }
+
+    impl LockRefresh {
+        fn exiting(code: i32) -> Self {
+            Self {
+                code,
+                seen: RefCell::default(),
+            }
+        }
+    }
+
+    impl Runner for LockRefresh {
+        fn run(
+            &self,
+            argv: &[String],
+            cwd: &Path,
+            _env: &[(&str, &str)],
+        ) -> io::Result<ChildStatus> {
+            let pin = fs::read_to_string(cwd.join(BAZEL_PIN))?;
+            self.seen.borrow_mut().push((argv.to_vec(), pin));
+            fs::write(cwd.join(LOCKFILE), "{\"lockFileVersion\": 1}\n")?;
+            Ok(ChildStatus::exited(self.code))
+        }
+    }
 
     impl Runner for BlockRestore {
         fn run(
@@ -866,7 +980,7 @@ mod tests {
             (".dx/bazelrc", "old\n".to_owned()),
             (HOOK_FILES[0].path, "{}".to_owned()),
             ("CLAUDE.md", "# Mine\n".to_owned()),
-            (".bazelversion", "devhusdk/0.0.1-dx1\n".to_owned()),
+            (BAZEL_PIN, STALE_BAZEL.to_owned()),
         ];
         for entry in &stale {
             let (path, text) = (&entry.0, &entry.1);
@@ -1588,25 +1702,110 @@ mod tests {
         assert_eq!(wrote(&out).first(), Some(&"AGENTS.md"), "{out}");
     }
 
-    fn run_latest(
-        newest: &dyn Fn() -> Result<String, DxError>,
+    fn run_on(
+        host: &Host<'_>,
+        inv: &Invocation,
         root: &Path,
+        runner: &dyn Runner,
     ) -> (i32, String, String) {
         let (mut out, mut err) = (Vec::new(), Vec::new());
-        let code = upgrade_with(
-            &invocation(&["upgrade"]),
-            root,
-            &NoRunner,
-            None,
-            newest,
-            &mut out,
-            &mut err,
-        );
+        let code = upgrade_with(inv, root, runner, None, host, &mut out, &mut err);
         (
             code,
             String::from_utf8(out).expect("out"),
             String::from_utf8(err).expect("err"),
         )
+    }
+
+    fn run_latest(
+        newest: &dyn Fn() -> Result<String, DxError>,
+        root: &Path,
+    ) -> (i32, String, String) {
+        let host = Host {
+            bazelisk: None,
+            newest,
+        };
+        run_on(&host, &invocation(&["upgrade"]), root, &NoRunner)
+    }
+
+    fn bazel_pinned(prefix: &str, bazel: &str) -> (impl Sized, PathBuf) {
+        let (scratch, root) = pinned(prefix, module());
+        write_patches(&root);
+        fs::write(root.join(BAZEL_PIN), bazel).expect("bazel pin");
+        (scratch, root)
+    }
+
+    #[test]
+    fn a_moved_bazel_pin_refreshes_the_lock_with_the_new_bazel() {
+        for (bazelisk, program) in [(None, "bazel"), (Some("/opt/bazelisk"), "/opt/bazelisk")] {
+            let (_scratch, root) = bazel_pinned("dx-adopt-upgrade-bazel-", STALE_BAZEL);
+            let host = Host {
+                bazelisk: bazelisk.map(str::to_owned),
+                newest: &|| Err(DxError::infra("offline")),
+            };
+            let runner = LockRefresh::exiting(0i32);
+            let (code, out, err) = run_on(&host, &upgrade(&["--apply"]), &root, &runner);
+            assert_eq!(code, 0i32, "{out}{err}");
+            assert_eq!(wrote(&out), [BAZEL_PIN, LOCKFILE], "{out}");
+            let seen = runner.seen.borrow();
+            let &[(ref argv, ref pin)] = seen.as_slice() else {
+                panic!("{seen:?}");
+            };
+            assert_eq!(argv.first().map(String::as_str), Some(program));
+            assert!(
+                argv.ends_with(&["mod", "deps", "--lockfile_mode=update"].map(str::to_owned)),
+                "{argv:?}"
+            );
+            assert_ne!(pin, STALE_BAZEL);
+            assert_eq!(
+                pin,
+                &fs::read_to_string(root.join(BAZEL_PIN)).expect("bazel pin")
+            );
+        }
+    }
+
+    #[test]
+    fn a_kept_bazel_pin_or_a_missing_lock_needs_no_refresh() {
+        for (bazel, locked) in [("8.4.0\n", true), (STALE_BAZEL, false)] {
+            let (_scratch, root) = bazel_pinned("dx-adopt-upgrade-bazel-kept-", bazel);
+            if !locked {
+                fs::remove_file(root.join(LOCKFILE)).expect("lock");
+            }
+            let (code, out, err) = run(&upgrade(&[]), &root);
+            assert!(!out.contains("then:"), "{code}: {out}{err}");
+            let runner = LockRefresh::exiting(0i32);
+            let (code_2, out_2, err_2) = run_with(&upgrade(&["--apply"]), &root, &runner);
+            assert_eq!(code_2, 0i32, "{out_2}{err_2}");
+            assert!(runner.seen.borrow().is_empty(), "{bazel}");
+            assert_eq!(root.join(LOCKFILE).exists(), locked);
+        }
+    }
+
+    #[test]
+    fn a_failed_refresh_puts_the_bazel_pin_back_so_a_rerun_refreshes_again() {
+        let (_scratch, root) = bazel_pinned("dx-adopt-upgrade-bazel-fails-", STALE_BAZEL);
+        let before = snapshot(&root);
+        let (code, _out, err) =
+            run_with(&upgrade(&["--apply"]), &root, &LockRefresh::exiting(1i32));
+        assert_eq!(code, 1i32, "{err}");
+        failed(
+            &err,
+            &format!(
+                "pinned {} but refreshing MODULE.bazel.lock failed (exit 1); .bazelversion restored",
+                module()
+            ),
+        );
+        assert_eq!(snapshot(&root), before);
+        let (pending, out, err_2) = run(&upgrade(&[]), &root);
+        assert_eq!(pending, 1i32, "{err_2}");
+        assert_eq!(
+            out,
+            ".bazelversion: refresh\nthen: bazel mod deps --lockfile_mode=update\n"
+        );
+        let runner = LockRefresh::exiting(0i32);
+        let (code_3, out_3, err_3) = run_with(&upgrade(&["--apply"]), &root, &runner);
+        assert_eq!(code_3, 0i32, "{out_3}{err_3}");
+        assert_eq!(runner.seen.borrow().len(), 1);
     }
 
     #[test]

@@ -566,14 +566,14 @@ pub(super) fn drift(root: &Path, files: &[InitFile]) -> Drift {
 #[cfg(test)]
 mod tests {
     use super::{plan, plan_for};
-    use crate::adopt::test_support::{drift_of, invocation, run};
+    use crate::test_support::{drift_of, invocation, run};
     use dx_adopt::dependency_sets::Ecosystem;
     use dx_adopt::preset::GITIGNORE;
     use dx_plan::args::{Agent, Ci};
     use std::fs;
     use std::slice;
 
-    const INIT_DOC: &str = include_str!("../../../../docs/cli/commands/init.md");
+    const INIT_DOC: &str = include_str!("../../../docs/cli/commands/init.md");
 
     #[test]
     fn init_refuses_when_module_bazel_is_ahead_of_the_binary() {

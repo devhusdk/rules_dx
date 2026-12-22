@@ -1,7 +1,6 @@
 """Pure pipeline-construction helpers."""
 
-load(":policy.bzl", "CAPABILITIES")
-load(":sources.bzl", "is_workspace_file")
+load(":sources.bzl", "CAPABILITIES", "is_workspace_file")
 
 visibility(["//core/...", "//ocaml/...", "//powershell/...", "//rust/...", "//terraform/...", "//typescript/..."])
 

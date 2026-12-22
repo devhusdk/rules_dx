@@ -2,6 +2,8 @@
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 
+visibility("private")
+
 def _crt1_runtime_configuration_test_impl(ctx):
     env = analysistest.begin(ctx)
     copied = sorted([file.path for action in analysistest.target_actions(env) for file in action.inputs.to_list()])

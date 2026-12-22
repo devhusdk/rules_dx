@@ -7,6 +7,8 @@ load(":tool_defs.bzl", "is_canonical_token")
 
 visibility("public")
 
+CAPABILITIES = ["lint", "typecheck", "format", "audit"]
+
 QualitySourcesInfo = provider(
     doc = "Directly owned repository sources keyed by semantic file class.",
     fields = {

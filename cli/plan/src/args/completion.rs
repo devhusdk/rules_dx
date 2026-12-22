@@ -15,11 +15,11 @@ use super::command::{COMMANDS, Command, FirstSlot};
 use super::grammar::option_at;
 use core::str;
 use dx_adopt::dependency_sets;
+use dx_ecosystems::UpdateSet;
 use dx_error::code::ErrorCode;
 use dx_path::bazel_package;
 use dx_process::rc;
 use dx_process_core::lifecycle;
-use dx_update::edit::UpdateSet;
 use std::env;
 use std::fs;
 

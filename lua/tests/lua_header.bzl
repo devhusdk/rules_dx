@@ -2,6 +2,8 @@
 
 load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
 
+visibility("private")
+
 def _lua_header_impl(ctx):
     headers = [
         header

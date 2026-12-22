@@ -24,17 +24,17 @@ _MAIN = """\
 use std::env;
 use std::process;
 
-fn exit(code: impl Into<i32>) -> ! {
-    process::exit(code.into())
+fn exit_code(code: impl Into<i32>) -> i32 {
+    code.into()
 }
 
 fn main() {
 %{by_argv0}    let mut args = env::args_os().skip(1);
     if args.next().is_none_or(|arg| arg != "%{subcommand}") {
         eprintln!("%{subcommand}: the first argument must be %{subcommand}");
-        exit(2);
+        process::exit(2);
     }
-    exit(%{entry}(&%{args}));
+    process::exit(exit_code(%{entry}(&%{args})));
 }
 """
 

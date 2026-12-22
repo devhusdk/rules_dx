@@ -29,6 +29,7 @@ Entry | Required | Holds
 - A public platform, constraint value or flag is a target in `<lang>/BUILD.bazel`. No public package sits below it.
 - Language code lives under `<lang>/`, not in `core/quality/tools/<lang>` or `tools/coverage/<lang>`.
 - No target in a `<lang>/private/` `BUILD.bazel` file has `//visibility:public`, a `tools/visibility` package group whose `packages` include `public`, or a `tools/visibility/visibility.bzl` constant that names either.
+- Every `.bzl` file that is not public API calls `visibility()` after its loads and names only the packages that load it. `//tools/api:bzl_visibility_test` fails on one that does not; `_STARLARK_SRCS` in `tools/api/BUILD.bazel` lists the public files.
 
 ## Private directories
 

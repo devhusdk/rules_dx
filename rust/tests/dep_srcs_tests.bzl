@@ -6,6 +6,8 @@ load("//rust/private/quality:rust_clippy.bzl", "dx_clippy_aspect")
 load("//rust/private/quality:rust_rustc.bzl", "dx_rustc_aspect")
 load("//tools/testing:analysis_actions.bzl", "actions_with_mnemonic")
 
+visibility("private")
+
 _EXPECTED = ["rust/tests/fixtures/dep_srcs/inner.rs", "rust/tests/fixtures/dep_srcs/generated.rs"]
 
 _UNREAD = ["rust/tests/fixtures/dep_srcs/outer.rs"]

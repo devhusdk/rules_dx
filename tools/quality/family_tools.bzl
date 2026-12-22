@@ -46,6 +46,8 @@ load("//swift/private/quality:swift_tools.bzl", _SWIFT = "TOOLS")
 load("//terraform/private/quality:terraform_tools.bzl", _TERRAFORM = "TOOLS")
 load("//zig/private/quality:zig_tools.bzl", _ZIG = "TOOLS")
 
+visibility("private")
+
 FAMILY_TOOLS = {
     "ansible": _ANSIBLE,
     "beam": _BEAM,

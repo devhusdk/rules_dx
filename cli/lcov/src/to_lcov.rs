@@ -85,7 +85,6 @@ fn run(args: &[OsString]) -> Result<(), DxError> {
     })
 }
 
-// LCOV_EXCL_START - reason: process entry point that exits, issue: 8104
 #[inline]
 #[must_use]
 pub fn main() -> ExitCode {
@@ -98,7 +97,6 @@ pub fn main() -> ExitCode {
         }
     }
 }
-// LCOV_EXCL_STOP - reason: end process entry point, issue: 8104
 
 #[cfg(test)]
 mod tests {

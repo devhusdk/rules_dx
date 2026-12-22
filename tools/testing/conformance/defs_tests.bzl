@@ -3,6 +3,8 @@
 load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
 load(":defs.bzl", "coverage_subject_settings", "quality_config")
 
+visibility("private")
+
 def _checks():
     settings = coverage_subject_settings()
     return [

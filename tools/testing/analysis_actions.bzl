@@ -3,6 +3,8 @@
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("//core:platform_key.bzl", "strip_exe")
 
+visibility(["//..."])
+
 def actions_with_mnemonic(env, mnemonic):
     """Returns the actions of the target under test with the given mnemonic."""
     return [a for a in analysistest.target_actions(env) if a.mnemonic == mnemonic]

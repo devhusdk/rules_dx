@@ -4,18 +4,13 @@ mod tests {
     use std::env;
     use std::fs;
 
-    use dx_testing::{contains_bytes, read_runfiles, starlark_const};
+    use dx_testing::contains_bytes;
     use dx_testing_image::machine;
 
     #[test]
     fn gcc_x86_64_artifacts_carry_the_pinned_compiler_and_glibc_floor() {
-        let pins = read_runfiles(&env::var("PINS").expect("PINS"));
         let version = env::var("GCC_VERSION").expect("GCC_VERSION");
-        let floor = glibc_version(
-            starlark_const(&pins, "GCC_GLIBC", "pins.bzl")
-                .get("glibc_".len()..)
-                .expect("string slice within bounds"),
-        );
+        let floor = glibc_version(&env::var("GLIBC_FLOOR").expect("GLIBC_FLOOR"));
         let stamp = format!("GCC: (GNU) {version}");
 
         let paths = dx_testing::env_rootpaths("GCC_X86_64");

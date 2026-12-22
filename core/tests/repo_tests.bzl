@@ -6,6 +6,8 @@ load("//core:fetch.bzl", "digest_error", "fetch_pinned", "gem_extract", "output_
 load("//core:pins_data.bzl", "PINS")
 load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
 
+visibility("private")
+
 def _fake_rctx(gem_files):
     calls = []
     present = {}

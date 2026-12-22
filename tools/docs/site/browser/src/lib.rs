@@ -3,7 +3,7 @@ use core::fmt::{self, Write as _};
 use core::num::ParseIntError;
 use core::time::Duration;
 use std::fs::{self, File};
-use std::io::{self, Read as _, Write as _};
+use std::io::{self, BufReader, Read as _, Write as _};
 use std::net::TcpStream;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, ExitStatus, Stdio};
@@ -86,7 +86,7 @@ pub struct Browser {
     next_id: u64,
     port: u16,
     profile: PathBuf,
-    stream: TcpStream,
+    stream: BufReader<TcpStream>,
 }
 
 #[derive(Default)]
@@ -258,7 +258,7 @@ impl Browser {
             next_id: 0,
             port,
             profile: profile.to_path_buf(),
-            stream,
+            stream: BufReader::new(stream),
         };
         if let Err(error) = browser.call("WebDriver:NewSession", json!({ "capabilities": {} })) {
             drop(browser);
@@ -278,12 +278,14 @@ impl Browser {
         ])
         .to_string();
         let framed = format!("{}:{message}", message.len());
-        self.stream
-            .set_read_timeout(Some(self.time_left().saturating_add(REPLY_GRACE)))
+        let limit = self.time_left().saturating_add(REPLY_GRACE);
+        let stream = self.stream.get_mut();
+        stream
+            .set_read_timeout(Some(limit))
             .map_err(BrowserError::ArmSocket)?;
-        self.stream
+        stream
             .write_all(framed.as_bytes())
-            .and_then(|()| self.stream.flush())
+            .and_then(|()| stream.flush())
             .map_err(|source| BrowserError::Send {
                 command: name.to_owned(),
                 source,

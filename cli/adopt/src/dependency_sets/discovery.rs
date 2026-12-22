@@ -197,12 +197,19 @@ fn cpan_pub_hex_composer_sets(
     }
     for pub_lock in module.pub_locks().map_err(hub)? {
         let dir = manifest_dir(slice::from_ref(&path(pub_lock.lock)?));
-        sets.push(hub_set(
-            pub_lock.name,
-            Ecosystem::Pub,
-            vec![in_dir(&dir, manifest_of("pub")?)],
-            vec![in_dir(&dir, lock_of("pub")?)],
-        )?);
+        let manifest = in_dir(&dir, manifest_of("pub")?);
+        let unread = if_exists(read(&manifest))
+            .map_err(read_failed(&manifest))
+            .err();
+        sets.push(DependencySet {
+            unread,
+            ..hub_set(
+                pub_lock.name,
+                Ecosystem::Pub,
+                vec![manifest],
+                vec![in_dir(&dir, lock_of("pub")?)],
+            )?
+        });
     }
     for entry in module.mix_locks().map_err(hub)? {
         let lock = path(entry.lock)?;

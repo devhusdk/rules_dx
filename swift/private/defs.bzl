@@ -14,7 +14,7 @@ load("//core:msvc_crt.bzl", "dx_msvc_crt_reset_transition")
 load("//core:native_coverage.bzl", "dx_native_coverage_attrs", "dx_native_coverage_toolchains", "dx_native_test_coverage")
 load("//core:native_test.bzl", "native_test", "native_test_rule")
 load("//core:platform.bzl", "platforms_transition")
-load("//core:wrapper.bzl", "DX_EXEC_PROVIDES", "DxProfileToolsInfo", "dx_append_flags", "dx_executable_forward_rule", "dx_forward_spec", "dx_language_kwargs", "dx_language_spec", "dx_lcov_merger_attr", "dx_library_forward_rule", "dx_private_dep_rule", "dx_runtime_dlls", "dx_upstream_tags", "dx_warnings_as_errors", "dx_wrap", "dx_wrap_binary", "dx_wrap_test")
+load("//core:wrapper.bzl", "DX_EXEC_PROVIDES", "DxProfileToolsInfo", "dx_append_flags", "dx_executable_forward_rule", "dx_forward_spec", "dx_language_kwargs", "dx_language_spec", "dx_lcov_merger_attr", "dx_library_forward_rule", "dx_private_dep_rule", "dx_runtime_dlls", "dx_runtime_dlls_attr", "dx_upstream_tags", "dx_warnings_as_errors", "dx_wrap", "dx_wrap_binary", "dx_wrap_test")
 load("//core/quality:sources.bzl", "QualitySourcesInfo", "QualityToolsInfo")
 load("//swift/private:providers.bzl", "SwiftDocsInfo")
 load("//swift/private/platforms:settings.bzl", "SWIFT_PLATFORM_SETTINGS", "swift_linux_platforms", "swift_platform_settings")
@@ -36,12 +36,6 @@ swift_platforms_transition = platforms_transition(
     outputs = SWIFT_PLATFORM_SETTINGS,
     single = "swift",
 )
-_RUNTIME_DLLS_ATTR = {
-    "runtime_dlls": attr.label_list(
-        doc = "The Swift runtime DLLs symlinked next to the executable. Set on Windows only.",
-        allow_files = [".dll"],
-    ),
-}
 SWIFT_WINDOWS_RUNTIME_DLLS = select({
     Label("//swift/private/platforms:is_windows_aarch64"): [Label("@dx_swift_windows_aarch64//:runtime_dlls")],
     Label("//swift/private/platforms:is_windows_x86_64"): [Label("@dx_swift_windows_x86_64//:runtime_dlls")],
@@ -103,7 +97,7 @@ _swift_binary_forward = dx_executable_forward_rule(
     "executable",
     dx_forward_spec(
         provides = _EXEC_PROVIDES,
-        extra_attrs = SWIFT_PLATFORM_ATTRS | _RUNTIME_DLLS_ATTR | _swift_profile_tool_attrs("exec"),
+        extra_attrs = SWIFT_PLATFORM_ATTRS | dx_runtime_dlls_attr() | _swift_profile_tool_attrs("exec"),
         extra_providers = _swift_profile_tools,
         upstream_cfg = swift_platforms_transition,
         cfg = dx_msvc_crt_reset_transition,
@@ -125,7 +119,7 @@ _swift_forward_test = dx_executable_forward_rule(
     "test",
     dx_forward_spec(
         provides = _EXEC_PROVIDES,
-        extra_attrs = SWIFT_PLATFORM_ATTRS | _RUNTIME_DLLS_ATTR | dx_lcov_merger_attr() | dx_native_coverage_attrs() | _swift_profile_tool_attrs(config.exec(exec_group = "test")),
+        extra_attrs = SWIFT_PLATFORM_ATTRS | dx_runtime_dlls_attr() | dx_lcov_merger_attr() | dx_native_coverage_attrs() | _swift_profile_tool_attrs(config.exec(exec_group = "test")),
         extra_providers = _swift_profile_tools,
         upstream_cfg = swift_platforms_transition,
         coverage_providers = _swift_test_coverage,

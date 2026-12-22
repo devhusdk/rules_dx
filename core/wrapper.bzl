@@ -179,6 +179,15 @@ def dx_upstream_executable(upstream, what, allow_file = False):
         fail("%s: upstream %s has no executable and %d files; want an executable target or a single executable file" % (what, upstream.label, len(files)))
     return files[0]
 
+def dx_runtime_dlls_attr():
+    """Returns the attribute dx_runtime_dlls() reads."""
+    return {
+        "runtime_dlls": attr.label_list(
+            doc = "Shared libraries symlinked next to the executable, such as the Swift runtime DLLs of a linked swift_library.",
+            allow_files = [".dll"],
+        ),
+    }
+
 def dx_runtime_dlls(ctx):
     """Returns the runtime_dlls files, failing when two would land on the same name next to the executable."""
     seen = {}

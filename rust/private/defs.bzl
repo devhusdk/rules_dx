@@ -13,7 +13,7 @@ load("//core:native_test.bzl", "native_test")
 load("//core:no_coverage.bzl", "COVERAGE_SETTINGS", "coverage_settings", "no_coverage_transition")
 load("//core:platform.bzl", "msvc_crt_static_flag", "platforms_transition")
 load("//core:platform_key.bzl", "on_os", "on_windows", "only_on")
-load("//core:wrapper.bzl", "dx_append_flags", "dx_data_coverage_aspect", "dx_executable_forward_rule", "dx_forward_spec", "dx_language_spec", "dx_lcov_merger_attr", "dx_library_forward_rule", "dx_run_env_attrs", "dx_run_environment", "dx_runtime_dlls", "dx_symlink_executable", "dx_test_cpu_attr", "dx_test_cpu_execution_info", "dx_upstream", "dx_upstream_tags", "dx_warnings_as_errors", "dx_wrap", "dx_wrap_binary", "dx_wrap_test")
+load("//core:wrapper.bzl", "dx_append_flags", "dx_data_coverage_aspect", "dx_executable_forward_rule", "dx_forward_spec", "dx_language_spec", "dx_lcov_merger_attr", "dx_library_forward_rule", "dx_run_env_attrs", "dx_run_environment", "dx_runtime_dlls", "dx_runtime_dlls_attr", "dx_symlink_executable", "dx_test_cpu_attr", "dx_test_cpu_execution_info", "dx_upstream", "dx_upstream_tags", "dx_warnings_as_errors", "dx_wrap", "dx_wrap_binary", "dx_wrap_test")
 load("//core/quality:sources.bzl", "QualitySourcesInfo", "RUST", "single_target")
 load("//rust/private/quality:rust_clippy.bzl", "UNSAFE_CODE_ALLOWED")
 load("//rust/private/quality:target_lint.bzl", "cross_lint_compile_only", "rust_target_lint")
@@ -210,13 +210,6 @@ _rust_forward_cc = dx_library_forward_rule(
     ),
 )
 
-_RUNTIME_DLLS_ATTR = {
-    "runtime_dlls": attr.label_list(
-        doc = "Shared libraries symlinked next to the executable, such as the Swift runtime DLLs of a linked swift_library.",
-        allow_files = [".dll"],
-    ),
-}
-
 _rust_forward_binary = dx_executable_forward_rule(
     _RUST,
     "executable",
@@ -227,7 +220,7 @@ _rust_forward_binary = dx_executable_forward_rule(
             [_rust_common.crate_info],
             [_rust_common.test_crate_info],
         ],
-        extra_attrs = RUST_LIBSTDCXX_ATTRS | _RUNTIME_DLLS_ATTR | {"wasm": attr.string(doc = "Wasm target, or empty.")},
+        extra_attrs = RUST_LIBSTDCXX_ATTRS | dx_runtime_dlls_attr() | {"wasm": attr.string(doc = "Wasm target, or empty.")},
         upstream_cfg = rust_binary_transition,
         upstream_aspects = [dx_msvc_crt_aspect],
         validate = dx_msvc_crt_validate,
@@ -249,7 +242,7 @@ _rust_forward_test = dx_executable_forward_rule(
             [_rust_common.crate_info],
             [_rust_common.test_crate_info],
         ],
-        extra_attrs = dx_lcov_merger_attr() | RUST_LIBSTDCXX_ATTRS | _RUNTIME_DLLS_ATTR | dx_native_coverage_attrs() | {
+        extra_attrs = dx_lcov_merger_attr() | RUST_LIBSTDCXX_ATTRS | dx_runtime_dlls_attr() | dx_native_coverage_attrs() | {
             "crate": attr.label(
                 doc = "The crate under test, so format checks reach its files.",
                 providers = [[_rust_common.crate_info], [_rust_common.test_crate_info]],

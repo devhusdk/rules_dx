@@ -2,7 +2,9 @@ package common
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
+	"io/fs"
 	"maps"
 	"os"
 	"path"
@@ -46,6 +48,40 @@ func fileBuildPath(f *rule.File) string {
 		name = filepath.Base(f.Path)
 	}
 	return manifestPath(f.Pkg, name)
+}
+
+func OriginalKinds(args language.GenerateArgs, kinds map[string]rule.KindInfo) (restore func()) {
+	if args.File == nil || args.Config == nil {
+		return func() {}
+	}
+	original := make(map[string]string)
+	for _, kind := range slices.Backward(slices.Sorted(maps.Keys(kinds))) {
+		original[mappedKind(args.Config.KindMap, kind)] = kind
+	}
+	written := args.File.Rules
+	args.File.Rules = slices.Clone(written)
+	for i, r := range written {
+		wrapped, aliased := args.Config.AliasMap[r.Kind()]
+		if !aliased {
+			wrapped = r.Kind()
+		}
+		if kind, ok := original[wrapped]; ok && kind != r.Kind() {
+			unmapped := *r
+			unmapped.SetKind(kind)
+			args.File.Rules[i] = &unmapped
+		}
+	}
+	return func() { args.File.Rules = written }
+}
+
+func mappedKind(kindMap map[string]config.MappedKind, kind string) string {
+	for seen := make(map[string]bool); !seen[kind]; {
+		seen[kind] = true
+		if mapped, ok := kindMap[kind]; ok {
+			kind = mapped.KindName
+		}
+	}
+	return kind
 }
 
 func CheckClaims(file *rule.File, other []*rule.Rule, claimants []Claimant) error {
@@ -324,6 +360,45 @@ func ReadSource(path string) ([]byte, error) {
 		return nil, err
 	}
 	return StripBOM(content), nil
+}
+
+func ReadOptional(path string) ([]byte, error) {
+	content, err := ReadSource(path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, nil
+	}
+	return content, err
+}
+
+type ManifestError struct {
+	Path string
+	Err  error
+}
+
+func (e *ManifestError) Error() string {
+	return "cannot read the manifest: " + e.Err.Error() + " (" + e.Path + ")"
+}
+
+func (e *ManifestError) Unwrap() error { return e.Err }
+
+func FailManifest(rep Reporter, languageName string, err error) {
+	pkg := UnknownPackage
+	if manifest := (*ManifestError)(nil); errors.As(err, &manifest) {
+		dir, _ := path.Split(manifest.Path)
+		pkg = InPackage(strings.TrimSuffix(dir, "/"))
+	}
+	rep.Fail(pkg, "%s: %v", languageName, err)
+}
+
+func ReadManifest(repoRoot, rel string, parse func(content []byte) error) error {
+	content, err := ReadOptional(filepath.Join(repoRoot, filepath.FromSlash(rel)))
+	if err == nil && content != nil {
+		err = parse(content)
+	}
+	if err != nil {
+		return &ManifestError{Path: rel, Err: err}
+	}
+	return nil
 }
 
 func ReadImports(args language.GenerateArgs, languageName string, files []string, parse func(content []byte) []string, rep Reporter) []string {

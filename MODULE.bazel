@@ -761,16 +761,18 @@ use_repo(
 
 nuget = use_extension("//csharp:extensions.bzl", "nuget")
 nuget.lock(
-    name = "nuget",
+    name = "dx_nuget",
     lock = "//dotnet/private/deps:nuget.lock.json",
 )
 use_repo(
     nuget,
-    "nuget",
-    "nuget.docs_csharp",
-    "nuget.docs_fsharp",
-    "nuget.fsharplint",
-    "nuget.referencetrimmer",
+    **{
+        "nuget": "dx_nuget",
+        "nuget.docs_csharp": "dx_nuget.docs_csharp",
+        "nuget.docs_fsharp": "dx_nuget.docs_fsharp",
+        "nuget.fsharplint": "dx_nuget.fsharplint",
+        "nuget.referencetrimmer": "dx_nuget.referencetrimmer",
+    }
 )
 
 paket = use_extension("//dotnet/private/deps:extension.bzl", "paket")
@@ -1578,7 +1580,6 @@ dx_pins.archive(
         "//patches/rules_haskell:cc_wrapper_darwin_ffi.patch",
         "//patches/rules_haskell:cabal_binary_dep_data.patch",
         "//patches/rules_haskell:cabal_static_exe.patch",
-        "//patches/rules_haskell:cabal_ghcversion_relpath.patch",
         "//patches/rules_haskell:ghc_xcode_env.patch",
         "//patches/rules_haskell:llvm_backend.patch",
         "//patches/rules_haskell:toolchain_type_alias.patch",
@@ -2227,11 +2228,14 @@ use_repo(
 
 ruby = use_extension("//ruby:extensions.bzl", "ruby")
 ruby.toolchain(name = "ruby")
-ruby.lock(
+use_repo(ruby, "dx_ruby_toolchains", "ruby")
+
+ruby_dev = use_extension("//ruby:extensions.bzl", "ruby", dev_dependency = True)
+ruby_dev.lock(
     name = "gems",
     lock = "//ruby/private/deps:ruby.lock.json",
 )
-use_repo(ruby, "dx_ruby_toolchains", "gems", "ruby")
+use_repo(ruby_dev, "gems")
 
 # floor: equals tested
 bazel_dep(name = "rules_swift", version = "4.5.0")
@@ -3794,10 +3798,10 @@ use_repo(
 
 powershell = use_extension("//powershell:extensions.bzl", "powershell")
 powershell.lock(
-    name = "psgallery",
+    name = "dx_psgallery",
     lock = "//powershell/private/deps:powershell.lock.json",
 )
-use_repo(powershell, "psgallery")
+use_repo(powershell, "dx_psgallery")
 
 dx_tools = use_extension("//core/quality/artifacts:extension.bzl", "dx_tools")
 dx_tools.platform(

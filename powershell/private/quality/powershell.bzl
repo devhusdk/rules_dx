@@ -14,17 +14,6 @@ TOOLS = {
     },
 }
 
-SHARD_SPECS = {
-    "real_powershell_format": {
-        "capability": "format",
-        "doc": "Additive PowerShell format family aspect (PSScriptAnalyzer Invoke-Formatter).",
-    },
-    "real_powershell_lint": {
-        "capability": "lint",
-        "doc": "Additive PowerShell lint family aspect (PSScriptAnalyzer).",
-    },
-}
-
 _EXTENSIONS = ["ps1", "psd1", "psm1"]
 
 _MODULE_ROOTS_REL = "dx-psscriptanalyzer/module-roots.txt"
@@ -79,7 +68,6 @@ HOOKS = {"psscriptanalyzer": _hook}
 
 _CFG = real_config(
     tools = TOOLS,
-    shard_specs = SHARD_SPECS,
     shard = "powershell",
     hook_order = HOOK_ORDER,
     context_hooks = HOOKS,

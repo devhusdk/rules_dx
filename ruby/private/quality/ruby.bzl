@@ -18,21 +18,6 @@ TOOLS = {
     },
 }
 
-SHARD_SPECS = {
-    "real_ruby_typecheck": {
-        "capability": "typecheck",
-        "doc": "Additive Ruby typecheck family aspect (Sorbet).",
-    },
-    "real_ruby_format": {
-        "capability": "format",
-        "doc": "Additive Ruby format family aspect (RuboCop).",
-    },
-    "real_ruby_lint": {
-        "capability": "lint",
-        "doc": "Additive Ruby lint family aspect (RuboCop).",
-    },
-}
-
 def _sorbet_dep_line(f):
     if not f.path.endswith((".rb", ".rbi")):
         return None
@@ -49,7 +34,6 @@ HOOKS = {"sorbet": _sorbet_hook}
 
 _CFG = real_config(
     tools = TOOLS,
-    shard_specs = SHARD_SPECS,
     shard = "ruby",
     hook_order = HOOK_ORDER,
     context_hooks = HOOKS,

@@ -17,16 +17,8 @@ TOOLS = {
     },
 }
 
-SHARD_SPECS = {
-    "real_dockerfile_lint": {
-        "capability": "lint",
-        "doc": "Additive Dockerfile lint family aspect (hadolint, trivy).",
-    },
-}
-
 _CFG = real_config(
     tools = TOOLS,
-    shard_specs = SHARD_SPECS,
     shard = "dockerfile",
 )
 

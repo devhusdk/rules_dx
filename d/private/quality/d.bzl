@@ -17,18 +17,10 @@ TOOLS = {
 }
 
 SHARD_SPECS = {
+    "real_d_format": {"capability": "format"},
     "real_d_typecheck": {
-        "capability": "typecheck",
         "doc": "Additive D typecheck family aspect (ldc replay of the compile action).",
         "requires": [compile_check_aspect],
-    },
-    "real_d_format": {
-        "capability": "format",
-        "doc": "Additive D format family aspect (typos).",
-    },
-    "real_d_lint": {
-        "capability": "lint",
-        "doc": "Additive D lint family aspect (dscanner, typos).",
     },
 }
 

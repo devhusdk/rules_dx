@@ -38,18 +38,14 @@ TOOLS = {
 
 SHARD_SPECS = {
     "real_go_format": {
-        "capability": "format",
-        "doc": "Additive Go format family aspect (gofumpt).",
         "toolchains": [config_common.toolchain_type(GO_TOOLCHAIN_TYPE, mandatory = False)],
     },
     "real_go_lint": {
-        "capability": "lint",
         "doc": "Additive Go lint family aspect (errcheck, go vet and staticcheck in one dx_golint pass over rules_go packages).",
         "requires": [go_analysis_aspect],
         "toolchains": [config_common.toolchain_type(GO_TOOLCHAIN_TYPE, mandatory = False)],
     },
     "real_go_typecheck": {
-        "capability": "typecheck",
         "doc": "Additive Go typecheck family aspect (delegated dx_gotype over rules_go packages).",
         "requires": [go_analysis_aspect],
         "toolchains": [config_common.toolchain_type(GO_TOOLCHAIN_TYPE, mandatory = False)],

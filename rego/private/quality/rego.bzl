@@ -17,21 +17,6 @@ TOOLS = {
     },
 }
 
-SHARD_SPECS = {
-    "real_rego_format": {
-        "capability": "format",
-        "doc": "Additive Rego format family aspect (opa fmt).",
-    },
-    "real_rego_lint": {
-        "capability": "lint",
-        "doc": "Additive Rego lint family aspect (regal lint).",
-    },
-    "real_rego_typecheck": {
-        "capability": "typecheck",
-        "doc": "Additive Rego typecheck family aspect (opa check).",
-    },
-}
-
 def _opa_hook(target, _ctx, _resolved, _capability, _what, _shared):
     if RegoInfo not in target:
         return real_context()
@@ -45,7 +30,6 @@ HOOKS = {
 
 _CFG = real_config(
     tools = TOOLS,
-    shard_specs = SHARD_SPECS,
     shard = "rego",
     hook_order = HOOK_ORDER,
     context_hooks = HOOKS,

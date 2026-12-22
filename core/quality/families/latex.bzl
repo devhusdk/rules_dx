@@ -16,20 +16,8 @@ TOOLS = {
     },
 }
 
-SHARD_SPECS = {
-    "real_latex_format": {
-        "capability": "format",
-        "doc": "Additive LaTeX format family aspect (latexindent).",
-    },
-    "real_latex_lint": {
-        "capability": "lint",
-        "doc": "Additive LaTeX lint family aspect (chktex).",
-    },
-}
-
 _CFG = real_config(
     tools = TOOLS,
-    shard_specs = SHARD_SPECS,
     shard = "latex",
 )
 

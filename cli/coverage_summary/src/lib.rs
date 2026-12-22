@@ -106,7 +106,7 @@ fn gate_line(events: &[Value]) -> Option<String> {
         })
         .map(|event| {
             format!(
-                "coverage {}/{} lines meets minimum {}% in cell {}",
+                "coverage {}/{} lines meets minimum {}% on {}",
                 text(&event["covered_lines"]),
                 text(&event["eligible_lines"]),
                 text(&event["minimum"]),

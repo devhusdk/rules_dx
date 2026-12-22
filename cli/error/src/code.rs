@@ -107,7 +107,7 @@ error_codes! {
     AuditFailed = "audit_failed" {
         cause: Operational,
         summary: "The security or license audit found a problem or could not finish.",
-        explanation: "The lines above name each finding and what stopped the audit. To accept a finding after a review, use `dx security --accept <advisory>` or `dx license --accept <package>` with `--reason` and `--expires`. dx writes the exception to `security.toml` or `license.toml`.",
+        explanation: "The lines above name each finding and what stopped the audit. To accept a finding after a review, use `dx security --accept <advisory> --reason <text> --expires <YYYY-MM-DD>`, or `dx license` with the same flags and `--accept <package>`. dx writes the exception to `security.toml` or `license.toml`.",
         next: "fix or accept the findings above and run the command again.",
     }
     BackendUnavailable = "backend_unavailable" {
@@ -352,7 +352,7 @@ error_codes! {
         cause: Operational,
         summary: "dx hit a bug in itself and stopped.",
         explanation: "This is a fault in dx, not in your workspace. The message names the place in the dx source.",
-        next: "run `dx version` and report the bug with its output and the error above.",
+        next: "run `dx --version` and report the bug with its output and the error above.",
     }
     InvalidArguments = "invalid_arguments" {
         cause: Input,
@@ -442,7 +442,7 @@ error_codes! {
         cause: Operational,
         summary: "dx could not save the environment it built.",
         explanation: "`dx sync` builds your development environment and then puts it in the `.cache/dx` directory in one step. The last step failed, so the old environment stays in place.",
-        next: "run `dx sync` again; if it still fails, check that .dx is writable.",
+        next: "run `dx sync` again; if it still fails, check that .cache/dx is writable.",
     }
     ModuleNotFound = "module_not_found" {
         cause: Bazel,
@@ -622,7 +622,7 @@ error_codes! {
         cause: Operational,
         summary: "dx could not read the files that describe a dependency set.",
         explanation: "dx knows which lock and which tool each kind of set uses from data that comes with rules_dx, and it reads some settings from the files of the set. The message names what is wrong.",
-        next: "fix the file named above, or run `dx upgrade` if it comes with rules_dx, and run the command again.",
+        next: "fix the file named above, or run `dx upgrade --apply` if it comes with rules_dx, and run the command again.",
     }
     SlotBusy = "slot_busy" {
         cause: Operational,

@@ -38,44 +38,55 @@ pub fn unsupported_reason(message: &str, host: &str) -> Option<String> {
     })?;
     let title = subject.title;
     let target = target_platform(message);
-    [target, Some(host)]
+    [target, Some((host, host))]
         .into_iter()
         .flatten()
-        .find_map(|platform| {
-            unsupported_on(title, subject.reasons, platform)
-                .or_else(|| unsupported_on(title, &UNSUPPORTED_HOSTS, platform))
+        .find_map(|(name, row)| {
+            reason_on(subject.reasons, row)
+                .or_else(|| reason_on(&UNSUPPORTED_HOSTS, row))
+                .map(|reason| not_supported(title, name, reason))
         })
         .or_else(|| {
             Some(match target {
-                Some(name) if subject.platforms.contains(&name) => format!(
+                Some((name, row)) if subject.platforms.contains(&row) => format!(
                     "{title} is supported on {name}, but this target needs a host or a tool that is not available here"
                 ),
                 _ => format!(
                     "{title} is not supported on {}; it runs on {}",
-                    target.unwrap_or("this platform"),
+                    target.map_or("this platform", |(name, _)| name),
                     subject.platforms.join(", ")
                 ),
             })
         })
 }
 
-fn target_platform(message: &str) -> Option<&'static str> {
+fn target_platform(message: &str) -> Option<(&'static str, &'static str)> {
     let (_, printed) = message.rsplit_once("target platform (")?;
     let (_, label) = printed.split_once("//")?;
-    PLATFORM_LABEL_PREFIXES
+    let matching = || {
+        PLATFORM_LABEL_PREFIXES
+            .iter()
+            .filter(|entry| label.starts_with(entry.0))
+    };
+    let &(_, name) = matching().max_by_key(|entry| entry.0.len())?;
+    let &(_, row) = matching().min_by_key(|entry| entry.0.len())?;
+    Some((name, row))
+}
+
+fn reason_on(reasons: Reasons, row: &str) -> Option<&'static str> {
+    reasons
         .iter()
-        .find_map(|&(prefix, name)| label.starts_with(prefix).then_some(name))
+        .find_map(|&(platform, reason)| (platform == row).then_some(reason))
+}
+
+fn not_supported(title: &str, platform: &str, reason: &str) -> String {
+    format!("{title} is not supported on {platform}. Reason: {reason}")
 }
 
 #[inline]
 #[must_use]
 pub fn unsupported_on(name: &str, reasons: Reasons, host: &str) -> Option<String> {
-    let reason = reasons
-        .iter()
-        .find_map(|&(platform, reason)| (platform == host).then_some(reason))?;
-    Some(format!(
-        "{name} is not supported on {host}. Reason: {reason}"
-    ))
+    reason_on(reasons, host).map(|reason| not_supported(name, host, reason))
 }
 
 #[inline]
@@ -218,6 +229,24 @@ mod tests {
             let shown = unsupported_reason(&requested("haskell", label), "linux_x86_64").unwrap();
             let expected = format!("Haskell is not supported on {platform}");
             assert!(shown.starts_with(&expected), "{shown}");
+        }
+    }
+
+    #[test]
+    fn a_musl_target_platform_keeps_its_name_and_the_support_of_its_base() {
+        for platform in ["linux_x86_64", "linux_x86_64_musl"] {
+            let label = format!("@@rules_dx+//tools/platforms:{platform}");
+            for (language, expected) in [
+                ("cc", format!("C and C++ is supported on {platform}, ")),
+                (
+                    "apple",
+                    format!("Apple is not supported on {platform}. Reason: "),
+                ),
+            ] {
+                let shown =
+                    unsupported_reason(&requested(language, &label), "macos_arm64").unwrap();
+                assert!(shown.starts_with(&expected), "{shown}");
+            }
         }
     }
 

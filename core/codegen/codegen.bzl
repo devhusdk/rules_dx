@@ -318,17 +318,17 @@ def codegen_library_providers(ctx, schema_kind, language, generated, namespace =
         OutputGroupInfo(dx_codegen_plans = depset(plan.files)),
     ]
 
-def codegen_srcjar(ctx, tree, srcjar_name, mnemonic):
-    """Packs one generated tree artifact into a .srcjar and returns the File."""
+def codegen_srcjar(ctx, trees, srcjar_name, mnemonic):
+    """Packs generated tree artifacts into one .srcjar and returns the File."""
     srcjar = ctx.actions.declare_file(srcjar_name)
     zip_args = ctx.actions.args()
     zip_args.add("c")
     zip_args.add(srcjar)
-    zip_args.add_all([tree], expand_directories = True, map_each = _zip_entry)
+    zip_args.add_all(trees, expand_directories = True, map_each = _zip_entry)
     ctx.actions.run(
         executable = ctx.executable._zipper,
         toolchain = None,
-        inputs = [tree],
+        inputs = trees,
         outputs = [srcjar],
         arguments = [zip_args],
         mnemonic = mnemonic,

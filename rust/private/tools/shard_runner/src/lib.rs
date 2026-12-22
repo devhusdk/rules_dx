@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
 
 use dx_process_core::capture::run_checked;
-use dx_process_core::lifecycle::{self, CleanupBudget, EnvPolicy, StreamOutcome, StreamSpec};
+use dx_process_core::lifecycle::run_command_streamed;
 
 const BATCH_BYTES: usize = 24 * 1024;
 
@@ -117,30 +117,9 @@ fn test_binary() -> Result<PathBuf, String> {
 }
 
 fn status(binary: &Path, args: Vec<OsString>) -> Result<ExitCode, String> {
-    let command_line = std::iter::once(binary.as_os_str().to_owned())
-        .chain(args)
-        .collect();
-    let vars = env::vars_os()
-        .filter(|(name, _)| name != HIDDEN_ENV)
-        .collect();
-    let cwd = env::current_dir().map_err(|error| format!("no working directory: {error}"))?;
-    let spec = StreamSpec::new(
-        command_line,
-        cwd,
-        EnvPolicy::Controlled { vars },
-        lifecycle::stream_group(),
-    );
-    let outcome = lifecycle::run_streamed(spec, CleanupBudget::STANDARD, &|| None)
-        .map_err(|error| format!("cannot run {}: {error}", binary.display()))?;
-    let code = match outcome {
-        StreamOutcome::Exited(exit) => exit.code(),
-        _ => None,
-    };
-    Ok(match code {
-        Some(0) => ExitCode::SUCCESS,
-        Some(other) => ExitCode::from(u8::try_from(other).unwrap_or(1)),
-        None => ExitCode::FAILURE,
-    })
+    run_command_streamed(Command::new(binary).env_remove(HIDDEN_ENV).args(args))
+        .map(|exit| ExitCode::from(exit.byte()))
+        .map_err(|error| format!("cannot run {}: {error}", binary.display()))
 }
 
 fn test_names(listing: &str) -> Vec<&str> {

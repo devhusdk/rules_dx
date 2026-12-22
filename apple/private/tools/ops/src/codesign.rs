@@ -3,11 +3,13 @@ use std::collections::BTreeSet;
 use std::fs;
 use std::path::{Path, PathBuf};
 
+use dx_error::tool::{Failure, Outcome, reject, usage};
+
 use crate::signing::{
     Flags, Keychain, archs, codesign, debuggable, descendants, describe, detail, entries, hardened,
     is_link, keys, macho, output_path, read_identity, text, value,
 };
-use crate::util::{Env, Failure, Outcome, has_extension, reject, scratch, usage};
+use crate::util::{Env, has_extension, scratch};
 use crate::xcode::{CODESIGN, DITTO, PLUTIL, SECURITY, Tools};
 
 pub const PREFIX: &str = "dx-apple-sign";

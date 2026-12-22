@@ -7,6 +7,8 @@ load("@bazel_skylib//rules:write_file.bzl", "write_file")
 load("@rules_shell//shell/toolchains:sh_toolchain.bzl", "sh_toolchain")
 load("//core:platform_analysistest.bzl", "platform_analysistest")
 
+visibility("private")
+
 _SH_TOOLCHAIN_TYPE = "@bazel_tools//tools/sh:toolchain_type"
 
 _CREATORS = {

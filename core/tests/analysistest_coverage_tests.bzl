@@ -4,6 +4,8 @@ load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("//core:platform_analysistest.bzl", "platform_target_test")
 load("//core/testing:defs.bzl", "actions_test", "target_test")
 
+visibility("private")
+
 _COVERAGE = {"//command_line_option:collect_code_coverage": True}
 
 def _subject_impl(ctx):

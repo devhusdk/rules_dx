@@ -3,6 +3,8 @@
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("//typescript/private/playwright:pins.bzl", "ARTIFACTS", "playwright_compatible_with")
 
+visibility("private")
+
 _ProbeInfo = provider(doc = "The constraints the Playwright compatibility select resolves to.", fields = ["constraints"])
 
 def _probe_impl(ctx):

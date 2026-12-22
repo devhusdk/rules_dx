@@ -32,6 +32,8 @@ load("//tools/docs/zig:defs.bzl", "zig_doc_shard")
 load(":facts.bzl", "compiler_blocker_problems", "support_matrix_facts_dict", "tool_not_applicable")
 load(":languages.bzl", "BENCH", "DEPENDENCIES", "DOC_TOOLS", "FUZZ", "PLATFORMS", "unmanaged_deps")
 
+visibility("private")
+
 _SHARD_RULES = {
     "avro_doc_shard": avro_doc_shard,
     "astro_doc_shard": astro_doc_shard,

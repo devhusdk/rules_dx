@@ -18,13 +18,11 @@ final class HtmlTags {
   /** Whether each open list is ordered, innermost first. */
   private final Deque<Boolean> lists = new ArrayDeque<>();
 
-  /** Creates a writer into {@code buffer}. */
-  /* default */ HtmlTags(final MarkdownBuffer buffer) {
+  HtmlTags(final MarkdownBuffer buffer) {
     this.buffer = buffer;
   }
 
-  /** Writes a start tag; {@code source} is the tag as written, for tags that are not known. */
-  /* default */ void start(final String tag, final String source) {
+  void start(final String tag, final String source) {
     final String name = tag.toLowerCase(Locale.ROOT);
     switch (name) {
       case "pre" -> buffer.beginPre();
@@ -37,8 +35,7 @@ final class HtmlTags {
     }
   }
 
-  /** Writes an end tag. */
-  /* default */ void end(final String tag) {
+  void end(final String tag) {
     final String name = tag.toLowerCase(Locale.ROOT);
     switch (name) {
       case "pre" -> buffer.endPre();

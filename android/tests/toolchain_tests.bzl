@@ -9,6 +9,8 @@ load("//android/private/toolchain:repos.bzl", "toolchain_repo_errors")
 load("//core:platform_key.bzl", "platform_constraints")
 load("//core/testing:defs.bzl", "expect_contains", "expect_equal", "expect_false", "expect_true", "load_tests")
 
+visibility("private")
+
 def _packaging_checks():
     checks = []
     checks.append(expect_equal("known abi errors", abi_errors(["arm64-v8a", "x86_64"]), []))

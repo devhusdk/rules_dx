@@ -3,6 +3,8 @@
 load("//core:platform.bzl", "platform_transition")
 load("//core/testing:providers.bzl", "DxSubjectInfo")
 
+visibility("private")
+
 def _platform_subject_impl(ctx):
     """Forwards the fields of the subject built for ctx.attr.platform."""
     return [

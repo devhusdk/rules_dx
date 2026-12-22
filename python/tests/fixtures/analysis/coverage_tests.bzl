@@ -3,6 +3,8 @@
 load("@bazel_skylib//lib:unittest.bzl", "asserts")
 load("//core/testing:defs.bzl", "target_test")
 
+visibility("private")
+
 def _instrumented_impl(env, target):
     names = [f.basename for f in target[InstrumentedFilesInfo].instrumented_files.to_list()]
     asserts.true(env, "catalog.py" in names, "catalog.py not instrumented: %s" % names)

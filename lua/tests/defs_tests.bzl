@@ -11,6 +11,8 @@ load(
     "module_name",
 )
 
+visibility(["//lua/tests/runtime"])
+
 def lua_wrapper_contract_tests(name, **kwargs):
     """Instantiates the lua wrapper contract test."""
     dx_wrapper_contract_tests(

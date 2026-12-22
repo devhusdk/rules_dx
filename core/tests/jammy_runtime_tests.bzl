@@ -4,6 +4,8 @@ load("//core:jammy_runtime.bzl", "jammy_deb_urls", "jammy_packages")
 load("//core/pins:dx_jammy.bzl", "DATA")
 load("//core/testing:defs.bzl", "expect_equal", "load_tests")
 
+visibility("private")
+
 _ARCHES = {"linux_arm64": "arm64", "linux_x86_64": "amd64"}
 
 def _checks():

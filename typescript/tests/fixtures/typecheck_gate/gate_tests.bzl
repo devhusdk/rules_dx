@@ -4,6 +4,8 @@ load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
 load("//tools/testing:analysis_actions.bzl", "actions_with_mnemonic")
 
+visibility(["//typescript/tests/fixtures/root_dir/app"])
+
 def _reads_exit_impl(ctx):
     env = analysistest.begin(ctx)
     actions = actions_with_mnemonic(env, "TscGate")

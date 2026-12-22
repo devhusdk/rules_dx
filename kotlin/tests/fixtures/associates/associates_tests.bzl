@@ -5,6 +5,8 @@ load("@rules_java//java:defs.bzl", "JavaInfo")
 load("@rules_kotlin//kotlin/internal:defs.bzl", "KtJvmInfo")
 load("//tools/testing:analysis_actions.bzl", "actions_with_mnemonic")
 
+visibility(["//kotlin/tests/fixtures/associates/other"])
+
 _FRIENDS = "--kotlin_friend_paths"
 
 def _friend_path_impl(ctx):

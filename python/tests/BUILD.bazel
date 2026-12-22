@@ -232,7 +232,7 @@ dx_wrapper_contract_tests(
     size = "small",
     extra_checks = [
         expect_equal(
-            "MODULE.bazel registers the rules_python toolchain of PYTHON_VERSION only",
+            "PYTHON_VERSION is the only version rules_python has available",
             [version.rpartition(".")[0] for version in PYTHON_VERSIONS],
             [PYTHON_VERSION],
         ),

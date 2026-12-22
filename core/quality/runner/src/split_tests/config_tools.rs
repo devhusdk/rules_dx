@@ -231,7 +231,7 @@ fn trivy_config_scans_the_arm_template_of_each_bicep_file_that_compiles() {
     let placed: Vec<(&str, &str)> = result
         .initial_diagnostics
         .iter()
-        .map(|found| (found.path.as_str(), found.rule_id.as_str()))
+        .map(|diagnostic| (diagnostic.path.as_str(), diagnostic.rule_id.as_str()))
         .collect();
     assert_eq!(
         placed,

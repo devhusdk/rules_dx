@@ -126,7 +126,7 @@ pub fn topiary_fix(binary: &Path, files: &[&Path]) -> Invocation {
 }
 
 pub fn pkl_lsp_check(
-    lsp_check: &Path,
+    dx: &Path,
     java: &Path,
     jar: &Path,
     natives: &Path,
@@ -137,7 +137,8 @@ pub fn pkl_lsp_check(
     user_home.push(home);
     let classpath = std::env::join_paths([jar, natives])?;
     let mut argv = vec![
-        lsp_check.as_os_str().to_owned(),
+        dx.as_os_str().to_owned(),
+        OsString::from("lsp_check"),
         OsString::from("--language-id"),
         OsString::from("pkl"),
         OsString::from("--"),

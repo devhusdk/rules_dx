@@ -22,7 +22,6 @@ PREBUILT_URL = "https://github.com/devhusdk/rules_dx/releases/download/{version}
 SOURCE_TOOLS = {
     "collect_native": "@rules_dx//tools/coverage/collect:collect_native",
     "deploy_tool": "@rules_dx//deploy/private:deploy_tool",
-    "lsp_check": "@rules_dx//core/quality/lsp_check:lsp_check",
 }
 
 _GO_PACKAGE = "@rules_dx//go/private/tools/analysis/dx_go:"

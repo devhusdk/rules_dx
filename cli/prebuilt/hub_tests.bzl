@@ -240,7 +240,7 @@ def _checks():
         expect_equal("an unpinned asset downloads nothing", _repo_labels(pinned_build, "dx_prebuilt_linux_aarch64"), []),
         expect_equal("a fully pinned hub reaches the source dx and tools only in source mode", _aliases_reaching(build_targets(all_pinned_build), [SOURCE_LABEL] + SOURCE_TOOLS.values()), []),
         expect_equal("a pinned platform runs dx as the deploy tool", _actual(pinned_targets, "deploy_tool")[":linux_x86_64"], ":deploy_tool_linux_x86_64"),
-        expect_equal("a windows tool keeps .exe", pinned_targets["lsp_check_windows_x86_64"].kwargs["out"], "windows_x86_64/lsp_check.exe"),
+        expect_equal("a windows tool keeps .exe", pinned_targets["deploy_tool_windows_x86_64"].kwargs["out"], "windows_x86_64/deploy_tool.exe"),
         expect_equal("every rule helper is the downloaded dx", [t for t in SOURCE_TOOLS if _binary(pinned_targets, t + "_linux_x86_64") != ("@dx_prebuilt_linux_x86_64//file:dx", "linux_x86_64/" + t)], []),
         expect_equal("an unpinned platform builds every rule helper from source", [t for t, source in SOURCE_TOOLS.items() if _actual(pinned_targets, t)[":linux_aarch64"] != source], []),
         expect_equal("an unpinned hub aliases every rule helper and go tool to its source", [t for t, source in (SOURCE_TOOLS | GO_TOOLS).items() if _actual(source_targets, t) != source], []),

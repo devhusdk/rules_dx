@@ -3,7 +3,9 @@ use super::fixtures::{
     planned_from, run, scratch_path, staged_run, tool_request,
 };
 use super::tools::{CUE, FSHARPLINT, FSHARPLINT_CONTEXT, TAPLO};
-use quality_exec::schema::{Convergence, EXECROOT, Plan, SCRATCH, SCRATCH_JSON, SCRATCH_URL};
+use quality_exec::schema::{
+    Convergence, EXECROOT, Plan, SCRATCH, SCRATCH_JSON, SCRATCH_URL, StdoutTo,
+};
 use quality_result::proto::QualityResult;
 use serde_json::json;
 use std::fs;
@@ -216,7 +218,11 @@ fn trivy_config_scans_the_arm_template_of_each_bicep_file_that_compiles() {
             panic!("a build without its scan: {steps:?}");
         };
         assert!(!build.if_ok && scan.if_ok, "{steps:?}");
-        assert_eq!(build.stdout_to, Some(format!("{SCRATCH}/{template}")));
+        let kept = StdoutTo {
+            arm_template: true,
+            path: format!("{SCRATCH}/{template}"),
+        };
+        assert_eq!(build.stdout_to, Some(kept));
         assert_eq!(
             scan.command.argv.last(),
             Some(&scratch_path(SCRATCH, &template))

@@ -1,6 +1,6 @@
 use super::super::real_fixtures::*;
 use super::super::*;
-use super::shared::{fake_check, read_text};
+use super::shared::{fake_check, ok_output, read_text};
 use quality_result::proto::Diagnostic;
 
 fn trivy_config_tool(
@@ -167,6 +167,75 @@ fn trivy_config_reports_a_subchart_finding_on_chart_yaml() {
 fn trivy_config_refuses_a_chart_file_it_was_not_given() {
     let err = chart_findings(trivy_chart_tool, "chart/Chart.yaml").expect_err("unknown file");
     assert!(err.to_string().contains("templates/pod.yaml"), "{err}");
+}
+
+fn without_path_tools(env: &[(OsString, OsString)]) -> io::Result<Vec<(OsString, OsString)>> {
+    let (path, rest): (Vec<_>, Vec<_>) = env
+        .iter()
+        .cloned()
+        .partition(|pair| pair.0.eq_ignore_ascii_case("PATH"));
+    fake_check(
+        path.len() == 1 && Path::new(&path[0].1).ends_with(wrapper::PATH_TOOLS_DIR),
+        "PATH holds only the path tools",
+    )?;
+    Ok(rest)
+}
+
+fn trivy_bicep_tool(
+    argv: &[OsString],
+    _cwd: &Path,
+    env: &[(OsString, OsString)],
+) -> io::Result<ChildOutput> {
+    let rest = without_path_tools(env)?;
+    if argv[1] == "build" {
+        assert_hermetic_scratch_home(&rest);
+        let template = serde_json::json!({
+            "languageVersion": "2.0",
+            "resources": {"account": {"type": "Microsoft.Storage/storageAccounts"}},
+        });
+        return ok_output(0, template.to_string());
+    }
+    assert_hermetic(&rest);
+    let template = read_text(Path::new(&last_file(argv)));
+    let document: serde_json::Value = serde_json::from_str(&template)?;
+    let misconfigurations = if document["resources"].is_array() {
+        vec![serde_json::json!({
+            "ID": "AZU-0008",
+            "Title": "Insecure transfer",
+            "Severity": "HIGH",
+            "CauseMetadata": {"StartLine": 9, "EndLine": 12},
+        })]
+    } else {
+        Vec::new()
+    };
+    let report = serde_json::json!({
+        "SchemaVersion": 2,
+        "Results": [{"Target": "0.json", "Misconfigurations": misconfigurations}],
+    });
+    ok_output(0, report.to_string())
+}
+
+#[test]
+fn trivy_config_reports_a_symbolic_name_template_on_its_bicep_file() {
+    let tool = RealTool {
+        path_tools: vec![PathTool {
+            args: Vec::new(),
+            binary: PathBuf::from("/fake/bin/bicep"),
+            name: "bicep".to_owned(),
+        }],
+        ..plain_tool()
+    };
+    let backend = backend_for("trivy_config", tool, trivy_bicep_tool);
+    let findings = backend
+        .diagnose(
+            "trivy_config",
+            "lint",
+            &single("infra/a.bicep", "module echo 'b.bicep' = {}\n"),
+        )
+        .expect("diagnosed");
+    assert_eq!(findings.len(), 1);
+    assert_eq!(findings[0].rule_id, "AZU-0008");
+    assert_eq!(findings[0].path, "infra/a.bicep");
 }
 
 fn trivy_image_config_tool(

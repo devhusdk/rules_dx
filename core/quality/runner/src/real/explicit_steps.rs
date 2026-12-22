@@ -17,7 +17,7 @@ use alloc::collections::BTreeSet;
 use core::str::from_utf8;
 use quality_commands::commands;
 use quality_commands::launch::ResolvedTool;
-use quality_exec_schema::schema::{EXECROOT, Rendered, SCRATCH, SCRATCH_JSON};
+use quality_exec_schema::schema::{EXECROOT, Rendered, SCRATCH, SCRATCH_JSON, StdoutTo};
 use quality_preflight::api_spec_preflight;
 use quality_preflight::terraform_preflight;
 use serde_json::Value;
@@ -77,7 +77,7 @@ pub(super) struct Explicit {
     pub invocations: Vec<Invocation>,
     pub made: Made,
     pub rendered: Vec<Option<Rendered>>,
-    pub stdout_to: Vec<Option<String>>,
+    pub stdout_to: Vec<Option<StdoutTo>>,
     pub tools: Vec<Option<(&'static str, RealTool)>>,
 }
 
@@ -1345,9 +1345,10 @@ fn bicep_scan(
         ));
         explicit.gates.push(Gate::default());
         let template = format!("{index}.json");
-        explicit
-            .stdout_to
-            .push(Some(format!("{SCRATCH}/{ARM_DIR_REL}/{template}")));
+        explicit.stdout_to.push(Some(StdoutTo {
+            arm_template: true,
+            path: format!("{SCRATCH}/{ARM_DIR_REL}/{template}"),
+        }));
         explicit.invocations.push(commands::trivy_config_check(
             &input.tool.binary,
             &arm_dir.join(&template),

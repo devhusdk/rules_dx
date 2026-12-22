@@ -299,16 +299,13 @@ pub(crate) fn plan(
 ) -> io::Result<Plan> {
     let mut program = locate(resolver, &descriptor.program)?;
     if descriptor.real_program {
-        // Windows binds a program to its side-by-side assemblies (swift-format.exe to the Swift
-        // runtime) only through real files on paths shorter than MAX_PATH; through runfiles
-        // symlinks or deep paths it fails to start with os error 14001. A sandbox stages the
-        // runfiles tree as hardlinks or copies deep below its worker directory, and canonicalize
-        // stays there. An action that takes the tool's runfiles as inputs also stages them at
-        // their exec paths, a shorter real location with the assemblies beside the program.
-        if let Some(staged) = exec_path_copy(resolver.source(), &descriptor.program) {
-            program = staged;
-        }
-        program = dx_path::without_verbatim(&program.canonicalize()?);
+        let short_real_path_beside_its_assemblies =
+            exec_path_copy(resolver.source(), &descriptor.program);
+        program = dx_path::without_verbatim(
+            &short_real_path_beside_its_assemblies
+                .unwrap_or(program)
+                .canonicalize()?,
+        );
     }
     let mut args: Vec<OsString> = Vec::new();
     for item in &descriptor.items {

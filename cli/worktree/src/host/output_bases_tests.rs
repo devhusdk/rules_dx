@@ -5,6 +5,7 @@ use super::roots::remember_roots;
 use super::{Host as _, OutputBase, SYSTEM, Server};
 use core::slice;
 use core::time::Duration;
+use dx_os_sys::fs::link_dir;
 use std::fs;
 use std::fs::File;
 use std::path::{Path, PathBuf};
@@ -31,6 +32,29 @@ fn output_bases_are_found_by_their_workspace_marker() {
             workspace,
         }]
     );
+}
+
+#[test]
+fn the_target_of_a_linked_base_is_listed_only_as_the_link() {
+    let scratch = dx_test_scratch::tempdir("dx-wt-linked-");
+    let root = scratch.path().join("root");
+    let elsewhere = scratch.path().join("elsewhere");
+    let workspace = scratch.path().join("gone");
+    for name in ["other", "target"] {
+        dx_test_scratch::write(&elsewhere, &format!("{name}/lock"), "").expect("lock");
+        fs::write(
+            elsewhere.join(name).join("DO_NOT_BUILD_HERE"),
+            workspace.to_string_lossy().as_bytes(),
+        )
+        .expect("marker");
+    }
+    fs::create_dir_all(&root).expect("root");
+    link_dir(&elsewhere.join("target"), &root.join("link")).expect("link");
+    let found: Vec<PathBuf> = scan_output_bases(&[elsewhere.clone(), root.clone()])
+        .into_iter()
+        .map(|base| base.dir)
+        .collect();
+    assert_eq!(found, [elsewhere.join("other"), root.join("link")]);
 }
 
 #[test]

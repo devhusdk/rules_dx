@@ -1,4 +1,6 @@
 use super::Server;
+use super::output_bases::link_targets;
+use super::paths::resolved;
 use dx_path::host::Os;
 use dx_process::rc;
 use std::fs;
@@ -16,12 +18,14 @@ pub(super) fn remember_roots(
     servers: &[Server],
     skip: Option<&Path>,
 ) -> Vec<PathBuf> {
+    let linked = link_targets(known);
     let seen: Vec<PathBuf> = servers
         .iter()
         .flat_map(|server| {
             let parent = server
                 .output_base
                 .as_deref()
+                .filter(|base| !linked.contains(&resolved(base)))
                 .and_then(Path::parent)
                 .map(Path::to_path_buf);
             server.output_user_root.clone().into_iter().chain(parent)

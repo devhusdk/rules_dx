@@ -1,7 +1,8 @@
 use super::downloads::seconds;
-use super::paths::same_path;
+use super::paths::{resolved, same_path};
 use super::{INSTALL_BASE_MIN_AGE, OutputBase};
 use core::iter;
+use dx_os_sys::fs::is_link;
 use dx_os_sys::host;
 use std::fs;
 use std::fs::Metadata;
@@ -49,8 +50,21 @@ pub(crate) fn scan_output_bases(roots: &[PathBuf]) -> Vec<OutputBase> {
             push_new(&mut bases, base);
         }
     }
+    let targets = link_targets(roots);
+    bases.retain(|base| is_link(&base.dir) || !targets.contains(&resolved(&base.dir)));
     bases.sort_by(|left, right| left.dir.cmp(&right.dir));
     bases
+}
+
+pub(super) fn link_targets(roots: &[PathBuf]) -> Vec<PathBuf> {
+    roots
+        .iter()
+        .filter_map(|root| fs::read_dir(root).ok())
+        .flat_map(Iterator::flatten)
+        .map(|entry| entry.path())
+        .filter(|path| is_link(path))
+        .map(|path| resolved(&path))
+        .collect()
 }
 
 pub(crate) fn find_output_bases(roots: &[PathBuf], depth: usize) -> Vec<OutputBase> {

@@ -5,8 +5,9 @@ use alloc::sync::Arc;
 use core::sync::atomic::Ordering;
 use dx_os_sys::fs::{is_link, link_dir, lock_output_base};
 use std::fs;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::Mutex;
+use std::time;
 
 use super::sweep::at;
 use super::*;
@@ -28,11 +29,18 @@ enum Cleanup {
 enum Late {
     Client,
     Container,
+    ContainerServer,
     HiddenServer,
+    NoProcessList,
     Server,
 }
 
-fn clean_up(cleanup: Cleanup, pool: &Pool, host: &FakeHost, slot: &Path) {
+fn clean_up(
+    cleanup: Cleanup,
+    pool: &Pool,
+    host: &FakeHost,
+    slot: &Path,
+) -> Vec<ops::PruneKeptBase> {
     match cleanup {
         Cleanup::LowDiskFree | Cleanup::LowDiskIdle | Cleanup::LowDiskOrphan => {
             host.script_space(&[LOW]);
@@ -41,10 +49,14 @@ fn clean_up(cleanup: Cleanup, pool: &Pool, host: &FakeHost, slot: &Path) {
                 .expect("low disk");
         }
         Cleanup::PruneFree => {
-            let _pruned = ops::prune(pool, host, true, true, None).expect("prune");
+            return ops::prune(pool, host, true, true, None)
+                .expect("prune")
+                .skipped_bases;
         }
         Cleanup::PruneOrphan | Cleanup::PruneSlot => {
-            let _pruned = ops::prune(pool, host, true, false, None).expect("prune");
+            return ops::prune(pool, host, true, false, None)
+                .expect("prune")
+                .skipped_bases;
         }
         Cleanup::Release => {
             let _released = ops::release(pool, host, &who("s1", 10), slot, true).expect("release");
@@ -53,9 +65,19 @@ fn clean_up(cleanup: Cleanup, pool: &Pool, host: &FakeHost, slot: &Path) {
             let _swept = ops::sweep(pool, host);
         }
     }
+    Vec::new()
 }
 
-fn a_base_taken_during_the_cleanup_stays(cleanup: Cleanup, late: Late) {
+struct Prepared {
+    fixture: Fixture,
+    host: FakeHost,
+    pool: Pool,
+    roots: PathBuf,
+    slot: PathBuf,
+    workspace: PathBuf,
+}
+
+fn prepared(cleanup: Cleanup) -> Prepared {
     let fixture = Fixture::new();
     let pool = fixture.pool();
     let (host, _home) = bazelisk_host(&fixture, "9.1.0\n");
@@ -91,6 +113,41 @@ fn a_base_taken_during_the_cleanup_stays(cleanup: Cleanup, late: Late) {
         | Cleanup::Release
         | Cleanup::SweepFree => slot.clone(),
     };
+    Prepared {
+        fixture,
+        host,
+        pool,
+        roots,
+        slot,
+        workspace,
+    }
+}
+
+fn server_on(output_base: Option<PathBuf>, install_base: Option<PathBuf>) -> Server {
+    Server {
+        pid: 71,
+        rss_bytes: 0,
+        workspace: None,
+        output_base,
+        output_user_root: None,
+        heap_ceiling: None,
+        install_base,
+    }
+}
+
+fn in_a_container(dir: &Path) -> PathBuf {
+    Path::new("/root/.cache/bazel/_bazel_root").join(dir.file_name().expect("name"))
+}
+
+fn a_base_taken_during_the_cleanup_stays(cleanup: Cleanup, late: Late) {
+    let Prepared {
+        fixture: _fixture,
+        host,
+        pool,
+        roots,
+        slot,
+        workspace,
+    } = prepared(cleanup);
     let idle = orphan_base(&host, &roots, "a", &workspace);
     let taken = orphan_base(&host, &roots, "b", &workspace);
     host.contained
@@ -98,6 +155,7 @@ fn a_base_taken_during_the_cleanup_stays(cleanup: Cleanup, late: Late) {
     let client = Arc::new(Mutex::new(None));
     let servers = Arc::clone(&host.servers);
     let occupied = Arc::clone(&host.occupied);
+    let ps_missing = Arc::clone(&host.ps_missing);
     let holder = Arc::clone(&client);
     let base = taken.clone();
     *host.on_remove.lock().expect("hook") = Some(Box::new(move || match late {
@@ -107,19 +165,21 @@ fn a_base_taken_during_the_cleanup_stays(cleanup: Cleanup, late: Late) {
             *holder.lock().expect("client") = lock;
         }
         Late::Container => occupied.lock().expect("occupied").push(base),
+        Late::ContainerServer => servers
+            .lock()
+            .expect("servers")
+            .push(server_on(Some(in_a_container(&base)), None)),
         Late::HiddenServer => name_a_server(&base),
-        Late::Server => servers.lock().expect("servers").push(Server {
-            pid: 71,
-            rss_bytes: 0,
-            workspace: None,
-            output_base: Some(base),
-            output_user_root: None,
-            heap_ceiling: None,
-            install_base: None,
-        }),
+        Late::NoProcessList => ps_missing.store(true, Ordering::SeqCst),
+        Late::Server => servers
+            .lock()
+            .expect("servers")
+            .push(server_on(Some(base), None)),
     }));
-    clean_up(cleanup, &pool, &host, &slot);
-    assert!(emptied(&idle), "{cleanup:?} {late:?}");
+    let _skipped = clean_up(cleanup, &pool, &host, &slot);
+    // Why: prune deletes the slot before its output bases, so the process list has failed for both.
+    let failed_first = matches!((cleanup, late), (Cleanup::PruneSlot, Late::NoProcessList));
+    assert_eq!(emptied(&idle), !failed_first, "{cleanup:?} {late:?}");
     assert!(
         taken.join("external").exists() && taken.join("DO_NOT_BUILD_HERE").exists(),
         "{cleanup:?} {late:?}"
@@ -143,7 +203,9 @@ fn no_cleanup_touches_a_base_that_a_client_or_server_takes_meanwhile() {
         for late in [
             Late::Client,
             Late::Container,
+            Late::ContainerServer,
             Late::HiddenServer,
+            Late::NoProcessList,
             Late::Server,
         ] {
             a_base_taken_during_the_cleanup_stays(cleanup, late);
@@ -152,92 +214,177 @@ fn no_cleanup_touches_a_base_that_a_client_or_server_takes_meanwhile() {
 }
 
 #[test]
-fn a_cleanup_removes_only_the_link_of_a_linked_base_and_only_while_no_server_uses_it() {
+fn no_cleanup_touches_a_linked_base_or_its_target() {
+    for cleanup in [
+        Cleanup::LowDiskFree,
+        Cleanup::LowDiskIdle,
+        Cleanup::LowDiskOrphan,
+        Cleanup::PruneFree,
+        Cleanup::PruneOrphan,
+        Cleanup::PruneSlot,
+        Cleanup::Release,
+        Cleanup::SweepFree,
+        Cleanup::SweepOrphan,
+    ] {
+        let Prepared {
+            fixture,
+            host,
+            pool,
+            roots,
+            slot,
+            workspace,
+        } = prepared(cleanup);
+        let elsewhere = fixture.main.with_file_name("elsewhere");
+        host.roots.lock().expect("roots").push(elsewhere.clone());
+        let idle = orphan_base(&host, &roots, "a", &workspace);
+        let target = orphan_base(&host, &elsewhere, "b", &workspace);
+        let output = target.join("execroot").join("_main").join("bazel-out");
+        fs::create_dir_all(&output).expect("bazel-out");
+        link_dir(&output, &slot.join("bazel-out")).expect("slot link");
+        let link = roots.join("b");
+        link_dir(&target, &link).expect("link");
+        let _unused = host
+            .base_used
+            .lock()
+            .expect("base used")
+            .insert(link.clone(), 0);
+        if matches!(cleanup, Cleanup::Release) {
+            host.script_space(&[LOW]);
+        }
+        let skipped = clean_up(cleanup, &pool, &host, &slot);
+        assert_eq!(skipped, [], "{cleanup:?}");
+        assert!(emptied(&idle), "{cleanup:?}");
+        assert!(is_link(&link), "{cleanup:?}");
+        assert!(
+            output.exists()
+                && target.join("external").exists()
+                && target.join("DO_NOT_BUILD_HERE").exists(),
+            "{cleanup:?}"
+        );
+    }
+}
+
+#[derive(Clone, Copy, Debug)]
+enum Sign {
+    ContainerServer,
+    Contained,
+    NoProcessList,
+    OpenFile,
+    Server,
+    UnreadProcess,
+}
+
+#[test]
+fn no_cleanup_drops_an_install_base_that_may_be_in_use() {
     for cleanup in [
         Cleanup::LowDiskOrphan,
         Cleanup::PruneOrphan,
         Cleanup::SweepOrphan,
     ] {
-        for served in [false, true] {
+        for (sign, kept) in [
+            (Sign::ContainerServer, 1),
+            (Sign::Contained, 2),
+            (Sign::NoProcessList, 1),
+            (Sign::OpenFile, 1),
+            (Sign::Server, 1),
+            (Sign::UnreadProcess, usize::from(cfg!(target_os = "linux"))),
+        ] {
             let fixture = Fixture::new();
             let pool = fixture.pool();
             let (host, _home) = bazelisk_host(&fixture, "9.1.0\n");
+            host.contained
+                .store(matches!(sign, Sign::Contained), Ordering::SeqCst);
             let roots = fixture.cache.join("bazel-root");
-            fs::create_dir_all(&roots).expect("roots");
             host.roots.lock().expect("roots").push(roots.clone());
-            let target = output_base(
-                &fixture.cache.join("elsewhere"),
-                "a",
-                &fixture.cache.join("gone"),
-            );
-            let link = roots.join("a");
-            link_dir(&target, &link).expect("link");
-            let _unused = host
-                .base_used
-                .lock()
-                .expect("base used")
-                .insert(link.clone(), host.now() - 8 * DAY);
-            if served {
-                host.servers.lock().expect("servers").push(Server {
-                    pid: 71,
-                    rss_bytes: 0,
-                    workspace: None,
-                    output_base: Some(target.clone()),
-                    output_user_root: None,
-                    heap_ceiling: None,
-                    install_base: None,
-                });
-            }
-            clean_up(cleanup, &pool, &host, &fixture.main);
-            assert_eq!(is_link(&link), served, "{cleanup:?}");
-            assert!(
-                target.join("external").exists() && target.join("DO_NOT_BUILD_HERE").exists(),
-                "{cleanup:?} served: {served}"
+            let unused = at(host.now() - 8 * DAY);
+            let bases = ["a", "b"].map(|name| install_base_at(&roots, name, unused));
+            let servers = Arc::clone(&host.servers);
+            let occupied = Arc::clone(&host.occupied);
+            let doubtful = Arc::clone(&host.doubtful);
+            let ps_missing = Arc::clone(&host.ps_missing);
+            let taken = bases.clone();
+            *host.on_remove.lock().expect("hook") = Some(Box::new(move || {
+                let mut running = servers.lock().expect("servers");
+                match sign {
+                    Sign::ContainerServer => running
+                        .extend(taken.map(|base| server_on(None, Some(in_a_container(&base))))),
+                    Sign::Contained => {}
+                    Sign::NoProcessList => ps_missing.store(true, Ordering::SeqCst),
+                    Sign::OpenFile => occupied.lock().expect("occupied").extend(taken),
+                    Sign::Server => {
+                        running.extend(taken.map(|base| server_on(None, Some(base))));
+                    }
+                    Sign::UnreadProcess => doubtful.store(true, Ordering::SeqCst),
+                }
+            }));
+            let _skipped = clean_up(cleanup, &pool, &host, &fixture.main);
+            assert_eq!(
+                bases.iter().filter(|base| base.exists()).count(),
+                kept,
+                "{cleanup:?} {sign:?}: only the base being deleted when the sign appears goes"
             );
         }
     }
 }
 
 #[test]
-fn no_cleanup_drops_an_install_base_that_a_server_may_use() {
-    for cleanup in [
-        Cleanup::LowDiskOrphan,
-        Cleanup::PruneOrphan,
-        Cleanup::SweepOrphan,
-    ] {
-        for (contained, kept) in [(false, 1), (true, 2)] {
-            let fixture = Fixture::new();
-            let pool = fixture.pool();
-            let (host, _home) = bazelisk_host(&fixture, "9.1.0\n");
-            host.contained.store(contained, Ordering::SeqCst);
-            let roots = fixture.cache.join("bazel-root");
-            host.roots.lock().expect("roots").push(roots.clone());
-            let unused = at(host.now() - 8 * DAY);
-            let bases = ["a", "b"].map(|name| install_base_at(&roots, name, unused));
-            let servers = Arc::clone(&host.servers);
-            let started = bases.clone();
-            *host.on_remove.lock().expect("hook") = Some(Box::new(move || {
-                let mut running = servers.lock().expect("servers");
-                for (pid, base) in (71..).zip(started) {
-                    running.push(Server {
-                        pid,
-                        rss_bytes: 0,
-                        workspace: None,
-                        output_base: None,
-                        output_user_root: None,
-                        heap_ceiling: None,
-                        install_base: Some(base),
-                    });
-                }
-            }));
-            clean_up(cleanup, &pool, &host, &fixture.main);
-            assert_eq!(
-                bases.iter().filter(|base| base.exists()).count(),
-                kept,
-                "{cleanup:?} contained: {contained}: only the base being deleted when the servers \
-                 start goes, and none where dx cannot see the servers of the host"
-            );
+fn an_install_base_goes_only_an_hour_after_the_last_build_that_used_it() {
+    for cleanup in [Cleanup::LowDiskOrphan, Cleanup::PruneOrphan] {
+        for in_container in [false, true] {
+            for (ago, goes) in [(3599, false), (3600, true)] {
+                let fixture = Fixture::new();
+                let pool = fixture.pool();
+                let host = FakeHost::new();
+                let roots = fixture.cache.join("bazel-root");
+                host.roots.lock().expect("roots").push(roots.clone());
+                let install = install_base_at(&roots, "a", at(0));
+                let base = orphan_base(&host, &roots, "output", &fixture.main);
+                let named = if in_container {
+                    in_a_container(&install)
+                } else {
+                    install.clone()
+                };
+                link_dir(&named, &base.join("install")).expect("install link");
+                host.build_in(&base);
+                host.advance(ago);
+                let _skipped = clean_up(cleanup, &pool, &host, &fixture.main);
+                assert_eq!(
+                    install.exists(),
+                    !goes,
+                    "{cleanup:?} in container: {in_container}, {ago} seconds"
+                );
+            }
         }
+    }
+}
+
+#[test]
+fn prune_names_the_install_bases_it_keeps_because_of_processes_it_cannot_see() {
+    for contained in [true, false] {
+        let fixture = Fixture::new();
+        let pool = fixture.pool();
+        let host = FakeHost::new();
+        host.contained.store(contained, Ordering::SeqCst);
+        host.doubtful.store(!contained, Ordering::SeqCst);
+        let roots = fixture.cache.join("bazel-root");
+        host.roots.lock().expect("roots").push(roots.clone());
+        let idle = install_base(&roots, "idle");
+        let _fresh = install_base_at(&roots, "fresh", time::SystemTime::now());
+        let used = install_base(&roots, "used");
+        host.servers
+            .lock()
+            .expect("servers")
+            .push(server_on(None, Some(used)));
+        let plan = ops::prune_plan(&pool, &host, ops::Trigger::OnDemand).expect("plan");
+        let kept: Vec<PathBuf> = plan.kept_bases.into_iter().map(|base| base.dir).collect();
+        let planned: Vec<PathBuf> = plan.bases.into_iter().map(|base| base.dir).collect();
+        let told = contained || cfg!(target_os = "linux");
+        let (keeps, deletes) = if told {
+            (vec![idle], Vec::new())
+        } else {
+            (Vec::new(), vec![idle])
+        };
+        assert_eq!((kept, planned), (keeps, deletes), "contained: {contained}");
     }
 }
 
@@ -293,15 +440,11 @@ fn low_disk_and_a_held_slot(used: Use) {
                 .insert(base.clone(), host.now() - 60);
         }
         Use::Entered => host.occupy(&path.join("cli")),
-        Use::Served => host.servers.lock().expect("servers").push(Server {
-            pid: 71,
-            rss_bytes: 0,
-            workspace: None,
-            output_base: Some(base.clone()),
-            output_user_root: None,
-            heap_ceiling: None,
-            install_base: None,
-        }),
+        Use::Served => host
+            .servers
+            .lock()
+            .expect("servers")
+            .push(server_on(Some(base.clone()), None)),
         Use::Unknown => host.blind.store(true, Ordering::SeqCst),
         Use::Asking | Use::None => {}
     }

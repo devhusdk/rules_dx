@@ -178,6 +178,13 @@ pub(crate) fn bazel_name(metadata: &Path) -> String {
 }
 
 pub(crate) fn kept_base_line(base: &ops::PruneKeptBase) -> String {
+    if base.owner == ops::BaseOwner::Install {
+        return format!(
+            "kept install base ({}): {}",
+            base.reason,
+            base.dir.display()
+        );
+    }
     let owner = if base.owner == ops::BaseOwner::Source {
         "dx source build of"
     } else {

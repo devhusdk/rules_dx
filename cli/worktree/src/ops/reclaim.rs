@@ -15,7 +15,7 @@ use std::path::{Path, PathBuf};
 
 use super::apply::drop_download;
 use super::plan::{
-    base_in_use, drop_binary, drop_config, free_slot_bases, install_base_in_use, last_activity,
+    base_in_use, drop_binary, drop_config, free_slot_bases, install_occupied, last_activity,
     occupied, orphaned, unpinned_bazel, unused_install_bases,
 };
 use super::release::{bases_of, stop_server};
@@ -78,9 +78,9 @@ pub(super) fn drop_base(host: &dyn Host, base: &OutputBase, trash: Option<&Trash
 
 pub(super) fn drop_install_base(host: &dyn Host, dir: &Path) -> bool {
     remove_install_base(dir, |install| {
-        host.servers_checked()
-            .is_some_and(|servers| !install_base_in_use(&servers, install))
-            && host.remove_tree(install)
+        host.servers_checked().is_some_and(|servers| {
+            install_occupied(host, &servers, &Snapshot::new(host), install) == Some(false)
+        }) && host.remove_tree(install)
     })
 }
 

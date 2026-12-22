@@ -172,19 +172,24 @@ fn newest<K: Eq + Hash>(uses: impl IntoIterator<Item = (K, u64)>) -> HashMap<K, 
     newest
 }
 
-fn last_builds(host: &dyn Host, bases: &[OutputBase]) -> HashMap<PathBuf, u64> {
+// Why: keyed by name, because the link of an output base that a container also uses can hold the container's path.
+pub(super) fn last_builds(host: &dyn Host, bases: &[OutputBase]) -> HashMap<PathBuf, u64> {
     newest(bases.iter().filter_map(|base| {
-        let install = fs::canonicalize(base.dir.join("install")).ok()?;
-        Some((install, host.base_last_used(&base.dir)?))
+        let install = fs::read_link(base.dir.join("install")).ok()?;
+        Some((
+            PathBuf::from(install.file_name()?),
+            host.base_last_used(&base.dir)?,
+        ))
     }))
+}
+
+pub(super) fn last_build(install: &Path, builds: &HashMap<PathBuf, u64>) -> Option<u64> {
+    builds.get(Path::new(install.file_name()?)).copied()
 }
 
 fn install_used(install: &Path, builds: &HashMap<PathBuf, u64>) -> Option<u64> {
     let linked = modified(install)?;
-    let built = fs::canonicalize(install)
-        .ok()
-        .and_then(|dir| builds.get(&dir).copied());
-    Some(built.map_or(linked, |used| used.max(linked)))
+    Some(last_build(install, builds).map_or(linked, |used| used.max(linked)))
 }
 
 fn install_uses(roots: &[PathBuf], builds: &HashMap<PathBuf, u64>) -> Vec<(RootLabel, u64)> {

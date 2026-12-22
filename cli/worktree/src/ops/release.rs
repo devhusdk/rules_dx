@@ -6,6 +6,7 @@ use crate::pool::{Health, Pool, Record, Who};
 use core::cell::Cell;
 use dx_error::code::ErrorCode;
 use dx_error::notice::NoticeCode;
+use dx_os_sys::fs::is_link;
 use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
 
@@ -297,7 +298,7 @@ pub(super) fn bases_of<'life_a>(
 ) -> Vec<&'life_a OutputBase> {
     bases
         .iter()
-        .filter(|base| same_path(&base.workspace, path))
+        .filter(|base| same_path(&base.workspace, path) && !is_link(&base.dir))
         .collect()
 }
 

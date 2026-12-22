@@ -490,7 +490,7 @@ fn an_output_base_that_is_gone_counts_as_emptied() {
 }
 
 #[test]
-fn only_the_link_of_a_linked_output_base_goes() {
+fn a_linked_output_base_and_its_target_stay_as_they_are() {
     let names = |dir: &Path| {
         let mut names: Vec<_> = fs::read_dir(dir)
             .expect("target")
@@ -499,11 +499,10 @@ fn only_the_link_of_a_linked_output_base_goes() {
         names.sort();
         names
     };
-    for (before, unused, goes) in [
-        (LockBefore::Free, true, true),
-        (LockBefore::Free, false, false),
-        (LockBefore::HeldShared, true, false),
-        (LockBefore::Missing, true, false),
+    for before in [
+        LockBefore::Free,
+        LockBefore::HeldShared,
+        LockBefore::Missing,
     ] {
         let scratch = dx_test_scratch::tempdir("dx-output-base-linked-");
         let target = scratch.path().join("target");
@@ -517,13 +516,9 @@ fn only_the_link_of_a_linked_output_base_goes() {
         link_dir(&target, &link).expect("link");
         let kept = names(&target);
         let holder = matches!(before, LockBefore::HeldShared).then(|| hold_shared(&lock));
-        let gone = empty_output_base(&link, || unused, |path| fs::remove_dir_all(path).is_ok());
+        let gone = empty_output_base(&link, || true, |path| fs::remove_dir_all(path).is_ok());
         drop(holder);
-        assert_eq!(
-            (gone, is_link(&link)),
-            (goes, !goes),
-            "{before:?}, unused: {unused}"
-        );
-        assert_eq!(names(&target), kept, "{before:?}, unused: {unused}");
+        assert!(!gone && is_link(&link), "{before:?}");
+        assert_eq!(names(&target), kept, "{before:?}");
     }
 }

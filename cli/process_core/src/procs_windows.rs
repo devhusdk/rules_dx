@@ -1,5 +1,6 @@
 use dx_os_sys::nt;
-use dx_os_sys::win32::{self, Access};
+use dx_os_sys::win32::{self, Access, ProcessEntry};
+use std::io;
 use std::os::windows::io::AsHandle as _;
 
 const ERROR_ACCESS_DENIED: i32 = 5;
@@ -34,10 +35,15 @@ pub fn process_table() -> Vec<(u32, u32, String)> {
         .collect()
 }
 
-#[must_use]
-pub fn command_lines() -> Vec<ProcessInfo> {
+pub fn command_lines() -> io::Result<Vec<ProcessInfo>> {
+    command_lines_of(win32::processes())
+}
+
+pub(crate) fn command_lines_of(
+    listed: io::Result<Vec<ProcessEntry>>,
+) -> io::Result<Vec<ProcessInfo>> {
     let mut infos = Vec::new();
-    for entry in win32::processes().unwrap_or_default() {
+    for entry in listed? {
         let Ok(process) = win32::open(entry.pid, Access::Query) else {
             continue;
         };
@@ -50,7 +56,7 @@ pub fn command_lines() -> Vec<ProcessInfo> {
             rss_bytes: win32::working_set_bytes(process.as_handle()).unwrap_or(0),
         });
     }
-    infos
+    Ok(infos)
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

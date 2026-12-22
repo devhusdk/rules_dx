@@ -80,12 +80,23 @@ fn command_lines_see_a_child_with_a_marker_and_memory() {
     .unwrap()
     .expect("read cmd output");
     assert!(ready.starts_with("ready"), "{ready:?}");
-    let found = command_lines().into_iter().find(|info| info.pid == pid);
+    let found = command_lines()
+        .expect("process list")
+        .into_iter()
+        .find(|info| info.pid == pid);
     child.kill().expect("kill");
     let _: ExitStatus = child.wait().expect("wait");
     let info = found.expect("child listed");
     assert!(info.command_line.contains("dx-procs-marker"));
     assert!(info.rss_bytes > 0);
+}
+
+#[cfg(windows)]
+#[test]
+fn a_failed_process_list_is_not_an_empty_one() {
+    let denied = std::io::ErrorKind::PermissionDenied;
+    let error = command_lines_of(Err(denied.into())).expect_err("no process list");
+    assert_eq!(error.kind(), denied);
 }
 
 #[test]

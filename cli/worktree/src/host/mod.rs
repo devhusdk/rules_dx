@@ -57,7 +57,7 @@ pub(crate) use dx_process::DiskSpace;
 pub const MAX_SLOTS_ENV: &str = "DX_WORKTREE_MAX_SLOTS";
 const DEFAULT_MAX_SLOTS: usize = 24;
 
-const INSTALL_BASE_MIN_AGE: Duration = Duration::from_secs(3600);
+pub(crate) const INSTALL_BASE_MIN_AGE: Duration = Duration::from_secs(3600);
 
 const SHUTDOWN_TIMEOUT: Duration = Duration::from_secs(15);
 

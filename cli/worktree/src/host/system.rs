@@ -197,19 +197,7 @@ impl Host for System {
 
     #[inline]
     fn servers(&self) -> Vec<Server> {
-        #[cfg(unix)]
-        {
-            parse_servers(&list_servers().unwrap_or_default())
-        }
-        #[cfg(windows)]
-        {
-            procs::command_lines()
-                .into_iter()
-                .filter_map(|info| {
-                    server_from(info.pid, info.rss_bytes, &info.command_line, Os::host())
-                })
-                .collect()
-        }
+        self.servers_checked().unwrap_or_default()
     }
 
     #[inline]
@@ -220,20 +208,21 @@ impl Host for System {
         }
         #[cfg(windows)]
         {
-            Some(self.servers())
+            let infos = procs::command_lines().ok()?;
+            Some(
+                infos
+                    .into_iter()
+                    .filter_map(|info| {
+                        server_from(info.pid, info.rss_bytes, &info.command_line, Os::host())
+                    })
+                    .collect(),
+            )
         }
     }
 
     #[inline]
     fn servers_known(&self) -> bool {
-        #[cfg(unix)]
-        {
-            list_servers().is_some()
-        }
-        #[cfg(windows)]
-        {
-            true
-        }
+        self.servers_checked().is_some()
     }
 
     #[inline]

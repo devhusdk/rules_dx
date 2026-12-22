@@ -276,6 +276,7 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 		test  bool
 		entry bool
 		plain bool
+		tests bool
 		refs  []common.ImportRef
 	}
 	var plans []plan
@@ -291,7 +292,8 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 			rep.Fail(common.InPackage(args.Rel), "python: %s: read %s: %v", args.Rel, src, err)
 			continue
 		}
-		imps := ParseImports(content)
+		module := ParseModule(content)
+		imps := module.Imports
 		refs, err := importRefs(imps, pkgDotted)
 		if err != nil {
 			rep.Fail(common.InPackage(args.Rel), "python: %s: %s: %v", args.Rel, src, err)
@@ -346,7 +348,7 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 		if owner := ownerName(args.File, kind, src); owner != "" {
 			name = owner
 		}
-		plans = append(plans, plan{name: name, srcs: srcs, main: src, test: test, entry: entry, plain: test && unittestOnly(imps, content), refs: refs})
+		plans = append(plans, plan{name: name, srcs: srcs, main: src, test: test, entry: entry, plain: test && module.RunsMain && unittestOnly(imps, content), tests: module.OnlyTests, refs: refs})
 	}
 	if rep.Failed() {
 		return language.GenerateResult{}
@@ -377,7 +379,11 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 		refs := p.refs
 		if p.test {
 			if plain[p.name] && !p.plain {
-				continue
+				old := existingRule(args.File, testKind, p.name)
+				if !p.tests || old == nil || old.Attr("main") != nil || !slices.Equal(old.AttrStrings("srcs"), p.srcs) {
+					continue
+				}
+				old.DelAttr("runner")
 			}
 			kind = testKind
 			if !p.plain {

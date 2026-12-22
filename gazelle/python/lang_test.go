@@ -363,7 +363,7 @@ func TestResolveAmbiguousIncludingSelfPasses(t *testing.T) {
 func TestResolveOptionalImport(t *testing.T) {
 	l := newLang()
 	cfg := fixture.ResolverConfig(t, nil)
-	imps := ParseImports([]byte("try:\n    import fast\nexcept ImportError:\n    fast = None\nimport missing\n"))
+	imps := ParseModule([]byte("try:\n    import fast\nexcept ImportError:\n    fast = None\nimport missing\n")).Imports
 	refs, err := importRefs(imps, "app")
 	if err != nil {
 		t.Fatal(err)
@@ -897,18 +897,20 @@ func TestGenerateNonASCIIModules(t *testing.T) {
 
 func TestGenerateUnittestFileUsesPlainRunner(t *testing.T) {
 	result := fixture.Generate(t, NewLanguage(), map[string]string{
-		"pkg/demo/a_test.py": "import unittest\n\n\nclass A(unittest.TestCase):\n    def test_a(self):\n        pass\n",
+		"pkg/demo/a_test.py": "import unittest\n\n\nclass A(unittest.TestCase):\n    def test_a(self):\n        pass\n\n\nif __name__ == \"__main__\":\n    unittest.main()\n",
 		"pkg/demo/b_test.py": "import unittest\nimport pytest\n\n\nclass B(unittest.TestCase):\n    pass\n",
 		"pkg/demo/c_test.py": "import unittest\n\n\ndef test_c():\n    pass\n",
 		"pkg/demo/d_test.py": "def test_d():\n    pass\n",
-	}, []string{"a_test.py", "b_test.py", "c_test.py", "d_test.py"})
+		"pkg/demo/e_test.py": "import unittest\n\n\nclass E(unittest.TestCase):\n    def test_e(self):\n        pass\n",
+		"pkg/demo/f_test.py": "import sys\nimport unittest\n\n\nclass F(unittest.TestCase):\n    def test_f(self):\n        pass\n\n\nsys.exit(unittest.main())\n",
+	}, []string{"a_test.py", "b_test.py", "c_test.py", "d_test.py", "e_test.py", "f_test.py"})
 	runners := map[string]string{}
 	imports := map[string][]string{}
 	for i, r := range result.Gen {
 		runners[r.Name()] = r.AttrString("runner")
 		imports[r.Name()] = importNames(t, result.Imports[i])
 	}
-	want := map[string]string{"a_test": "plain", "b_test": "", "c_test": "", "d_test": ""}
+	want := map[string]string{"a_test": "plain", "b_test": "", "c_test": "", "d_test": "", "e_test": "", "f_test": "plain"}
 	for name, runner := range want {
 		if got, ok := runners[name]; !ok || got != runner {
 			t.Errorf("%s runner = %q (present %v), want %q", name, got, ok, runner)
@@ -917,7 +919,7 @@ func TestGenerateUnittestFileUsesPlainRunner(t *testing.T) {
 	if slices.Contains(imports["a_test"], "pytest") {
 		t.Errorf("a_test imports = %v, want no pytest", imports["a_test"])
 	}
-	for _, name := range []string{"b_test", "c_test", "d_test"} {
+	for _, name := range []string{"b_test", "c_test", "d_test", "e_test"} {
 		if !slices.Contains(imports[name], "pytest") {
 			t.Errorf("%s imports = %v, want pytest", name, imports[name])
 		}
@@ -1079,7 +1081,7 @@ func TestGenerateTestKeepsHandwrittenSources(t *testing.T) {
 	result := generateWithBuild(t, map[string]string{
 		"pkg/demo/tool.py":      "import tool_util\n",
 		"pkg/demo/tool_util.py": "x = 1\n",
-		"pkg/demo/tool_test.py": "import unittest\nimport tool_util\n",
+		"pkg/demo/tool_test.py": "import unittest\nimport tool_util\n\nunittest.main()\n",
 	}, "pkg/demo", `python_binary(name = "tool", srcs = ["tool.py", "tool_util.py"])
 
 python_test(name = "tool_test", srcs = ["tool_test.py", "tool_util.py"], runner = "plain")

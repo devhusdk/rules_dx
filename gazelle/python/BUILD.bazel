@@ -122,6 +122,7 @@ real_source_target(
         "testdata/keep_handwritten_library/README.md",
         "testdata/platform_call_merge/README.md",
         "testdata/platform_call_stable/README.md",
+        "testdata/plain_runner/README.md",
         "testdata/proto_import/README.md",
         "testdata/pyproject_no_ruff/README.md",
         "testdata/pytest_plugins/README.md",

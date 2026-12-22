@@ -603,13 +603,13 @@ inventory_file_tests(
 
 inventory_file_tests(
     name = "dx_archive_inventory_test",
-    absent = [],
+    absent = ["libz-sys"],
     app = "//cli/archive:dx_archive",
     present = [
         "flate2",
-        "libz-sys",
+        "zlib-rs",
     ],
-    texts_contain = ["Jean-loup Gailly"],
+    texts_contain = ["Trifecta Tech Foundation"],
 )
 
 inventory_file_tests(

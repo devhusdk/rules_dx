@@ -104,7 +104,7 @@ nested_bazel_test(
     deps = [
         "//cli/os_sys_core:dx_os_sys_core",
         "//tools/testing:dx_testing",
-        "//tools/testing/nested:dx_nested",
+        "//tools/testing/nested:dx_nested_core",
     ],
 )
 
@@ -120,7 +120,7 @@ nested_bazel_test(
         "//cli/plan:dx_plan",
         "//cli/process:dx_process",
         "//tools/testing:dx_testing",
-        "//tools/testing/nested:dx_nested",
+        "//tools/testing/nested:dx_nested_core",
         "@dx_crates//base64",
     ],
 )

@@ -1,6 +1,6 @@
 #[cfg(test)]
 mod tests {
-    use dx_nested as nested;
+    use dx_nested_core as nested;
     use serde_json::Value;
 
     const RULE: &str = "bazel_server_restarted";

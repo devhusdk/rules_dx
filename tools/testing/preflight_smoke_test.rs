@@ -1,12 +1,11 @@
 use dx_host_env::{Arch, host_arch as host_arch_for};
+use dx_os_sys::host::sysctl_flag;
 use dx_path::host::Os;
-use dx_testing::CommandExt as _;
 use std::env::consts::ARCH;
 use std::env::consts::OS;
 use std::fs::File;
 use std::io::{self, Write as _};
 use std::path::Path;
-use std::process::Command;
 
 const DX_USAGE: &str = "dx <command> [flags] [scope ...] [-- bazel-options ...]";
 
@@ -14,34 +13,15 @@ const fn binary_arch() -> &'static str {
     ARCH
 }
 
-fn parse_sysctl_flag(raw: Option<&str>) -> Option<bool> {
-    match raw?.trim() {
-        "1" => Some(true),
-        "0" => Some(false),
-        _ => None,
-    }
-}
-
-fn sysctl(key: &str) -> Option<String> {
-    let output = Command::new("/usr/sbin/sysctl")
-        .args(["-n", key])
-        .run_output()
-        .ok()?;
-    output
-        .status
-        .success()
-        .then(|| String::from_utf8_lossy(&output.stdout).into_owned())
-}
-
 fn host_arch() -> Result<Arch, String> {
     let binary = Arch::parse(ARCH).ok_or_else(|| format!("unsupported binary arch {ARCH}"))?;
     let host = Os::parse(OS).ok_or_else(|| format!("unsupported host os {OS}"))?;
-    Ok(host_arch_for(host, binary, &sysctl))
+    Ok(host_arch_for(host, binary, &sysctl_flag))
 }
 
 #[cfg(target_os = "macos")]
 fn translated() -> bool {
-    parse_sysctl_flag(sysctl("sysctl.proc_translated").as_deref()) == Some(true)
+    sysctl_flag(c"sysctl.proc_translated")
 }
 
 #[cfg(windows)]
@@ -89,6 +69,7 @@ fn report() -> Result<String, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use dx_testing::CommandExt as _;
 
     #[test]
     fn dx_builds_and_executes() {
@@ -182,20 +163,10 @@ mod tests {
             report().expect("report")
         );
         #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
-        assert_eq!(
-            parse_sysctl_flag(sysctl("hw.optional.arm64").as_deref()),
-            Some(true),
+        assert!(
+            sysctl_flag(c"hw.optional.arm64"),
             "hw.optional.arm64 must read 1 on Apple silicon"
         );
         drop(writeln!(io::stdout(), "{}", report().expect("report")));
-    }
-
-    #[test]
-    fn sysctl_flags_parse() {
-        assert_eq!(parse_sysctl_flag(Some("1\n")), Some(true));
-        assert_eq!(parse_sysctl_flag(Some("0")), Some(false));
-        assert_eq!(parse_sysctl_flag(Some("")), None);
-        assert_eq!(parse_sysctl_flag(None), None);
-        assert_eq!(parse_sysctl_flag(Some("garbage")), None);
     }
 }

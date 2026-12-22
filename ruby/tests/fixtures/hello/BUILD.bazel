@@ -29,6 +29,7 @@ ruby_binary(
 
 dx_direct_sources_test(
     name = "main_outside_srcs_quality_test",
+    size = "small",
     expected = {"ruby": [
         "hello.rb",
         "main_outside_srcs.rb",

@@ -132,6 +132,7 @@ pub struct ScriptQuery {
     pub images_outputs: RefCell<Vec<QueryResult>>,
     pub info: RefCell<Option<QueryResult>>,
     pub info_calls: RefCell<Vec<Vec<String>>>,
+    pub output_base: PathBuf,
     pub outputs: RefCell<Vec<QueryResult>>,
     pub standing_sources: RefCell<Option<QueryResult>>,
     pub test_support_expressions: RefCell<Vec<String>>,
@@ -221,10 +222,15 @@ impl QueryRunner for ScriptQuery {
 
     fn run_info(&self, argv: &[String], _cwd: &Path) -> io::Result<QueryResult> {
         self.info_calls.borrow_mut().push(argv.to_vec());
+        let stdout = if argv.last().is_some_and(|key| key == "output_base") {
+            self.output_base.display().to_string().into_bytes()
+        } else {
+            Vec::new()
+        };
         Ok(self.info.borrow().clone().unwrap_or(QueryResult {
             code: Some(0),
             stderr: Vec::new(),
-            stdout: Vec::new(),
+            stdout,
         }))
     }
 
@@ -429,6 +435,8 @@ impl<C: Cli> Harness<C> {
         let temp = temp_guard.path().to_path_buf();
         let cwd = workspace.clone();
         dx_testing::empty_git_repo(&workspace);
+        let output_base = temp.join("output-base");
+        std::fs::create_dir_all(output_base.join("external")).expect("output base");
         Self {
             temp_guard,
             workspace_guard,
@@ -471,6 +479,7 @@ impl<C: Cli> Harness<C> {
                 images_outputs: RefCell::new(Vec::new()),
                 info: RefCell::new(None),
                 info_calls: RefCell::new(Vec::new()),
+                output_base,
                 outputs: RefCell::new(Vec::new()),
                 standing_sources: RefCell::new(None),
                 test_support_expressions: RefCell::new(Vec::new()),

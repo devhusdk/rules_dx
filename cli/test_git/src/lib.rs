@@ -1,4 +1,3 @@
-use core::time::Duration;
 use std::ffi::OsString;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -7,8 +6,6 @@ use std::sync::LazyLock;
 
 use dx_path::without_verbatim;
 use dx_process_core::capture;
-
-const GIT_DEADLINE: Duration = Duration::from_secs(120);
 
 static PROGRAM: LazyLock<PathBuf> = LazyLock::new(|| {
     let program = option_env!("DX_TEST_GIT").map_or_else(|| PathBuf::from("git"), pinned_git);
@@ -95,7 +92,7 @@ pub fn git(root: &Path, sandbox: &Path, args: &[&str]) -> Result<String, String>
             "tag.gpgsign=false",
         ])
         .args(args);
-    match capture::run_git_command(&mut cmd, GIT_DEADLINE) {
+    match capture::run_git_command(&mut cmd, dx_test_wait::time_left()) {
         Ok(stdout) => Ok(String::from_utf8_lossy(&stdout).trim().to_owned()),
         Err(capture::GitError::Exit {
             code,
@@ -217,7 +214,7 @@ mod tests {
         let version = |program: &Path| {
             let mut cmd = Command::new(program);
             let _args: &mut Command = cmd.arg("--version").env("PATH", path_with_git([]));
-            capture::run_git_command(&mut cmd, GIT_DEADLINE).unwrap()
+            capture::run_git_command(&mut cmd, dx_test_wait::time_left()).unwrap()
         };
         assert_eq!(version(Path::new("git")), version(git_program()));
     }

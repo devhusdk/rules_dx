@@ -377,7 +377,7 @@ fn verify(tools: &Tools<'_>, args: &[String], scratch: &Path) -> Result<(), Fail
     };
     check_plist(&check, &plist, bundle_id, executable, version, min_os)?;
     check_members(&check, executable, frameworks, plugins, resources)?;
-    let (minos, rpaths, loads) = scan_mach_o(&check)?;
+    let (linked_min, rpaths, loads) = scan_mach_o(&check)?;
     check_signature(&check)?;
     let main = contents.join("MacOS").join(executable);
     let bytes = fs::read(&main)
@@ -393,7 +393,7 @@ fn verify(tools: &Tools<'_>, args: &[String], scratch: &Path) -> Result<(), Fail
         quote(arch),
         quote(sdk_version),
         quote(xcode),
-        quote(&minos),
+        quote(&linked_min),
         array(rpaths.iter().map(String::as_str)),
         array(loads.iter().map(String::as_str)),
         array(names(frameworks)),

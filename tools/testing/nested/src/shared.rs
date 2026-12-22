@@ -57,11 +57,7 @@ pub fn lease(root: &Path, limit: u64, holds: &Holds) -> Result<Lease, String> {
         .lock()
         .map_err(|error| format!("cannot lock {}: {error}", guard_path.display()))?;
     let mut held = running(&leases);
-    let nanos = SystemTime::now()
-        .duration_since(SystemTime::UNIX_EPOCH)
-        .map_or(0, |elapsed| {
-            u64::try_from(elapsed.as_nanos()).unwrap_or(u64::MAX)
-        });
+    let nanos = epoch_nanos();
     let name = format!("{nanos}-{}", process::id());
     let lock_path = leases.join(format!("{name}.lock"));
     let lock = open(&lock_path)?;
@@ -93,7 +89,15 @@ pub fn lease(root: &Path, limit: u64, holds: &Holds) -> Result<Lease, String> {
     Ok(Lease { _lock: lock })
 }
 
-fn open(path: &Path) -> Result<File, String> {
+pub(crate) fn epoch_nanos() -> u64 {
+    SystemTime::now()
+        .duration_since(SystemTime::UNIX_EPOCH)
+        .map_or(0, |elapsed| {
+            u64::try_from(elapsed.as_nanos()).unwrap_or(u64::MAX)
+        })
+}
+
+pub(crate) fn open(path: &Path) -> Result<File, String> {
     File::options()
         .create(true)
         .truncate(false)
@@ -232,7 +236,7 @@ fn evict(root: &Path, limit: u64, held: &[Holds], tag: &str) {
     }
 }
 
-fn move_entry(from: &Path, to: &Path) -> io::Result<()> {
+pub(crate) fn move_entry(from: &Path, to: &Path) -> io::Result<()> {
     match fs::rename(from, to) {
         #[cfg(unix)]
         Err(error) if error.kind() == ErrorKind::PermissionDenied => {
@@ -249,7 +253,7 @@ fn move_entry(from: &Path, to: &Path) -> io::Result<()> {
     }
 }
 
-fn empty_trash(root: &Path) {
+pub(crate) fn empty_trash(root: &Path) {
     for path in dirs(&root.join(TRASH)) {
         remove(&path);
     }
@@ -268,7 +272,7 @@ pub fn remove(path: &Path) {
     }
 }
 
-fn dirs(parent: &Path) -> Vec<PathBuf> {
+pub(crate) fn dirs(parent: &Path) -> Vec<PathBuf> {
     fs::read_dir(parent)
         .into_iter()
         .flatten()
@@ -280,7 +284,7 @@ fn dirs(parent: &Path) -> Vec<PathBuf> {
         .collect()
 }
 
-fn last_used(path: &Path) -> SystemTime {
+pub(crate) fn last_used(path: &Path) -> SystemTime {
     fs::symlink_metadata(path)
         .and_then(|meta| meta.modified())
         .map_or(SystemTime::UNIX_EPOCH, |time| time.min(SystemTime::now()))

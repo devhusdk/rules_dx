@@ -127,6 +127,27 @@ fn a_shared_root_holds_the_output_user_root_until_the_server_drops() {
 }
 
 #[test]
+fn a_dropped_server_leaves_the_shared_caches_within_the_limit() {
+    let dir = dx_test_scratch::tempdir("nested-limit-");
+    let (bazel, _) = recorder(dir.path());
+    let shared = dir.path().join("shared");
+    let server = Server::acquire(Config {
+        limit: 800,
+        shared: Some(shared),
+        ..config(&dir.path().join("base"), &bazel)
+    })
+    .expect("server");
+    let downloads = server.repository_cache().join("content_addressable/sha256");
+    let cached = ["a", "b"].map(|digest| downloads.join(digest).join("file"));
+    for file in &cached {
+        fs::create_dir_all(file.parent().expect("parent")).expect("mkdir");
+        fs::write(file, [0u8; 100]).expect("write");
+    }
+    drop(server);
+    assert_eq!(cached.iter().filter(|file| file.exists()).count(), 1);
+}
+
+#[test]
 fn commands_strip_the_test_environment_and_put_the_wrapper_first() {
     let dir = dx_test_scratch::tempdir("nested-env-");
     let (bazel, _) = recorder(dir.path());

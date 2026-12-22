@@ -167,7 +167,7 @@ link = rule(implementation = _impl)
         PathBuf::from(env::var_os("TEST_TMPDIR").expect("TEST_TMPDIR"))
     }
 
-    fn probe(shared: &str) -> dx_testing::Run {
+    fn probe(shared: &str, limit: &str) -> dx_testing::Run {
         let rel = env::var("DX_NESTED_PROBE")
             .unwrap_or_else(|_| panic!("DX_NESTED_PROBE must name the probe"));
         let version = read_runfiles(".bazelversion");
@@ -175,7 +175,7 @@ link = rule(implementation = _impl)
         let env = [
             ("TEST_TMPDIR", probe_tmp.to_string_lossy().into_owned()),
             (nested::SHARED_ENV, shared.to_owned()),
-            (nested::SHARED_LIMIT_ENV, String::new()),
+            (nested::SHARED_LIMIT_ENV, limit.to_owned()),
             ("DX_PROBE_BAZEL_VERSION", version.trim().to_owned()),
         ];
         let env: Vec<(&str, &str)> = env
@@ -197,34 +197,26 @@ link = rule(implementation = _impl)
     }
 
     #[test]
-    fn a_shared_root_extracts_the_install_base_once_and_reuses_a_repository() {
+    fn a_shared_root_extracts_the_install_base_once_and_reuses_a_repository_within_the_limit() {
         let shared = tmpdir().join("shared");
         let shared = shared.to_string_lossy();
-        let first = probe(&shared);
-        assert_eq!(
-            probe_line(&first, "extracted"),
-            "true",
-            "{}",
-            first.combined()
-        );
-        assert!(
-            probe_line(&first, "fetched").contains("dx_probe"),
-            "{}",
-            first.combined()
-        );
-        let second = probe(&shared);
-        assert_eq!(
-            probe_line(&second, "extracted"),
-            "false",
-            "{}",
-            second.combined()
-        );
-        assert_eq!(probe_line(&second, "fetched"), "", "{}", second.combined());
+        for (limit, extracted, reused) in [
+            ("8", "true", false),
+            ("", "false", false),
+            ("", "false", true),
+        ] {
+            let probe = probe(&shared, limit);
+            let log = probe.combined();
+            assert_eq!(probe_line(&probe, "extracted"), extracted, "{log}");
+            let fetched = probe_line(&probe, "fetched");
+            assert_eq!(fetched.is_empty(), reused, "{log}");
+            assert_eq!(fetched.contains("dx_probe"), !reused, "{log}");
+        }
     }
 
     #[test]
     fn without_a_shared_root_a_test_extracts_fetches_and_stops_its_server() {
-        let probe = probe("");
+        let probe = probe("", "");
         assert_eq!(
             probe_line(&probe, "extracted"),
             "true",

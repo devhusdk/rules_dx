@@ -190,7 +190,8 @@ const SET_LOCK: libc::c_int = libc::F_OFD_SETLK;
 const SET_LOCK: libc::c_int = libc::F_SETLK;
 
 #[cfg(unix)]
-pub(crate) fn try_lock_exclusive(file: &File) -> io::Result<bool> {
+#[inline]
+pub fn try_lock_exclusive(file: &File) -> io::Result<bool> {
     // SAFETY: a zeroed `flock` is a valid value; it already describes the whole file from offset 0.
     let mut lock: libc::flock = unsafe { mem::zeroed() };
     lock.l_type = short(libc::F_WRLCK)?;
@@ -208,7 +209,8 @@ pub(crate) fn try_lock_exclusive(file: &File) -> io::Result<bool> {
 }
 
 #[cfg(windows)]
-pub(crate) fn try_lock_exclusive(file: &File) -> io::Result<bool> {
+#[inline]
+pub fn try_lock_exclusive(file: &File) -> io::Result<bool> {
     match file.try_lock() {
         Ok(()) => Ok(true),
         Err(std::fs::TryLockError::WouldBlock) => Ok(false),

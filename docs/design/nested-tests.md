@@ -32,7 +32,7 @@ This page fixes which tests may run Bazel inside a test, and how they run.
 - setup-bazel, `dx test` and `dx coverage` create the root and make it writable in the sandbox. Plain `bazel` needs `test --sandbox_writable_path=/var/tmp/dx-nested` in your user rc. Without it, a test warns and uses private caches.
 - Servers share the install base, disk cache, repository cache and repo contents cache in the root.
 - The root holds 32 GB, or `DX_NESTED_SHARED_LIMIT` bytes: a half for the repo contents cache, a quarter for the disk cache, and an eighth each for repository downloads and install bases.
-- Each part is collected least recently used first and keeps what a running command or test uses. Bazel's collectors start after 1 idle second, because an idle nested server stops before their default delay.
+- Each part is collected least recently used first and keeps what a running command or test uses. A starting test collects the install bases. A test that ends collects the repo contents and the downloads under Bazel's locks, because its server stops before Bazel collects them. Bazel's collectors start after 1 idle second, because an idle nested server stops before their default delay. They collect the disk cache and what a dead server left behind.
 - In CI the root starts empty in every job. No GitHub cache holds it.
 
 ## Remote cache

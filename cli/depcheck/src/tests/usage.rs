@@ -165,12 +165,25 @@ fn a_test_file_is_told_from_a_source_in_every_ecosystem() {
         ),
         (
             Language::Js,
-            vec!["a.test.js", "a.test.ts", "__tests__/a.js", "tests/a.js"],
-            vec!["a.js", "test.js"],
+            vec![
+                "a.test.js",
+                "a.test.mjs",
+                "a.test.jsx",
+                "__tests__/a.js",
+                "tests/a.js",
+            ],
+            vec!["a.js", "test.js", "a.test/b.js", "a.latest.js"],
         ),
         (
             Language::Ts,
-            vec!["a.test.ts", "a.test.js", "__tests__/a.ts", "tests/a.ts"],
+            vec![
+                "a.test.ts",
+                "a.test.mts",
+                "a.test.cts",
+                "a.test.tsx",
+                "__tests__/a.ts",
+                "tests/a.ts",
+            ],
             vec!["a.ts", "test.ts", "contests/a.ts"],
         ),
         (
@@ -419,6 +432,28 @@ fn find_usages_reads_only_source_suffixes() {
     );
     let read = find_usages(Language::Rust, dir.path(), &dep).expect("usages");
     assert!(read["codegen"].src);
+}
+
+#[test]
+fn a_package_used_only_in_a_module_or_component_file_is_used() {
+    let script = "<script lang=\"ts\">\n  import pad from \"left-pad\";\n</script>\n";
+    let deps = ["left-pad".to_owned(), "right-pad".to_owned()];
+    for (file, text) in [
+        ("a.mts", "import pad from \"left-pad\";\n"),
+        ("a.cts", "import pad = require(\"left-pad\");\n"),
+        ("A.vue", script),
+        ("A.svelte", script),
+        (
+            "A.astro",
+            "---\nimport pad from \"left-pad\";\n---\n<p>hi</p>\n",
+        ),
+    ] {
+        let dir = dx_test_scratch::tempdir("dx-depcheck-");
+        dx_testing::write(&dir.path().join(file), text);
+        let found = find_usages(Language::Js, dir.path(), &deps).expect("usages");
+        assert!(found["left-pad"].src, "{file}");
+        assert!(!found["right-pad"].src, "{file}");
+    }
 }
 
 #[test]

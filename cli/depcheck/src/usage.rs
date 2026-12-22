@@ -583,8 +583,10 @@ pub fn is_test_file(eco: Language, path: &Path) -> bool {
                 || text.contains("/tests/")
         }
         Language::Js | Language::Ts => {
-            name.ends_with(".test.js")
-                || name.ends_with(".test.ts")
+            Path::new(&name)
+                .file_stem()
+                .and_then(|stem| Path::new(stem).extension())
+                .is_some_and(|inner| inner == "test")
                 || text.contains("/__tests__/")
                 || text.contains("/tests/")
         }
@@ -771,6 +773,11 @@ fn source_suffixes(eco: Language) -> BTreeSet<&'static str> {
         ".ts",
         ".mjs",
         ".cjs",
+        ".mts",
+        ".cts",
+        ".vue",
+        ".svelte",
+        ".astro",
         ".jsx",
         ".tsx",
         ".go",

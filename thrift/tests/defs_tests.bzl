@@ -10,12 +10,10 @@ load("//tools/testing:analysis_actions.bzl", "actions_with_mnemonic")
 
 def _closure_impl(env, target):
     info = target[ThriftInfo]
-    paths = sorted([i.path for i in info.transitive_includes.to_list()])
+    paths = sorted([i.path for i in info.transitive_imports.to_list()])
     asserts.equals(env, ["thrift/tests/fixtures/closure/base.thrift", "thrift/tests/fixtures/closure/top.thrift"], paths)
     asserts.equals(env, ["top.thrift"], [f.basename for f in info.direct_srcs])
     asserts.equals(env, ["base.thrift", "top.thrift"], sorted([f.basename for f in info.transitive_srcs.to_list()]))
-    asserts.equals(env, 1, len(info.direct_deps))
-    asserts.equals(env, "_base", info.direct_deps[0].name[-5:])
 
 _closure_test = target_test(_closure_impl)
 

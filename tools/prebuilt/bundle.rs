@@ -181,7 +181,7 @@ fn add_path(
     entry: &str,
     path: &Path,
 ) -> Result<(), String> {
-    let files = dx_os_sys_core::tree::files_as(entry, path).map_err(|err| err.to_string())?;
+    let files = dx_tool_sys::tree::files_as(entry, path).map_err(|err| err.to_string())?;
     for (name, file) in files {
         let failed = |err: io::Error| format!("{}: {err}", file.display());
         let mut opened = fs::File::open(&file).map_err(failed)?;

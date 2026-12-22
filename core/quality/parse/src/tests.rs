@@ -3,7 +3,7 @@ use crate::{
     replayed, without_scratch_root,
 };
 use core::slice;
-use dx_path_core::host::Os;
+use dx_host::Os;
 use quality_adapter::line_col_to_byte;
 use quality_exec_schema::schema::{ParseStage, Run};
 use quality_exec_schema::scratch::Scratch;

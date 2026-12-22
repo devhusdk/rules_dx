@@ -164,7 +164,7 @@ pub fn usage() -> String {
 
 #[inline]
 pub fn pages(root: &Path) -> Result<Vec<Page>, PathIoError> {
-    let files = dx_os_sys_core::tree::files(root).map_err(|source| PathIoError::List {
+    let files = dx_tool_sys::tree::files(root).map_err(|source| PathIoError::List {
         path: root.to_path_buf(),
         source,
     })?;

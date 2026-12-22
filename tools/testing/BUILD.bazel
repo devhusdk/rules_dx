@@ -1,4 +1,4 @@
-load("//core:platform_key.bzl", "platform_constraints")
+load("//core:platform_key.bzl", "on_windows", "platform_constraints")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "MODULE_SRCS_EXCLUDE", "module_srcs")
@@ -48,7 +48,6 @@ rust_library(
     srcs = [
         "src/checks.rs",
         "src/cli.rs",
-        "src/elf.rs",
         "src/env_inputs.rs",
         "src/exit_codes.rs",
         "src/fakes.rs",
@@ -58,8 +57,6 @@ rust_library(
         "src/js.rs",
         "src/jvm.rs",
         "src/lib.rs",
-        "src/macho.rs",
-        "src/package.rs",
         "src/probe.rs",
         "src/process.rs",
         "src/rootpath.rs",
@@ -72,9 +69,7 @@ rust_library(
     crate_root = "src/lib.rs",
     visibility = VIS_TOOLS_PUBLIC + VIS_TOOLS_CLI_TEST,
     deps = [
-        "//cli/archive:dx_archive",
         "//cli/atomic_fs:dx_atomic_fs",
-        "//cli/binfmt:dx_binfmt",
         "//cli/digest:dx_digest",
         "//cli/os_sys_core:dx_os_sys_core",
         "//cli/path:dx_path",
@@ -82,10 +77,11 @@ rust_library(
         "//cli/process_core:dx_process_core",
         "//cli/test_scratch:dx_test_scratch",
         "//cli/test_wait:dx_test_wait",
-        "//tools/bazelrc:dx_preset",
-        "@dx_crates//object",
         "@dx_crates//serde_json",
-    ],
+    ] + on_windows(
+        ["//core/quality/tool_sys:dx_tool_sys"],
+        [],
+    ),
 )
 
 rust_test(
@@ -94,7 +90,6 @@ rust_test(
     srcs = [
         "src/checks.rs",
         "src/cli.rs",
-        "src/elf.rs",
         "src/env_inputs.rs",
         "src/exit_codes.rs",
         "src/fakes.rs",
@@ -104,8 +99,6 @@ rust_test(
         "src/js.rs",
         "src/jvm.rs",
         "src/lib.rs",
-        "src/macho.rs",
-        "src/package.rs",
         "src/probe.rs",
         "src/process.rs",
         "src/rootpath.rs",
@@ -128,9 +121,7 @@ rust_test(
         "DX_PROCESS_PROBE": "$(rootpath //tools/testing/process_probe:process_probe)",
     },
     deps = [
-        "//cli/archive:dx_archive",
         "//cli/atomic_fs:dx_atomic_fs",
-        "//cli/binfmt:dx_binfmt",
         "//cli/digest:dx_digest",
         "//cli/os_sys_core:dx_os_sys_core",
         "//cli/path:dx_path",
@@ -138,9 +129,27 @@ rust_test(
         "//cli/process_core:dx_process_core",
         "//cli/test_scratch:dx_test_scratch",
         "//cli/test_wait:dx_test_wait",
-        "//tools/bazelrc:dx_preset",
-        "@dx_crates//object",
+        "//core/quality/tool_sys:dx_tool_sys",
         "@dx_crates//serde_json",
+    ],
+)
+
+rust_library(
+    name = "dx_testing_artifacts",
+    testonly = True,
+    srcs = [
+        "artifacts/elf.rs",
+        "artifacts/lib.rs",
+        "artifacts/macho.rs",
+        "artifacts/package.rs",
+    ],
+    crate_name = "dx_testing_artifacts",
+    crate_root = "artifacts/lib.rs",
+    visibility = VIS_TOOLS_PUBLIC + VIS_TOOLS_CLI_TEST,
+    deps = [
+        "//cli/archive:dx_archive",
+        "//cli/binfmt:dx_binfmt",
+        "@dx_crates//object",
     ],
 )
 

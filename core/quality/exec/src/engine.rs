@@ -426,7 +426,7 @@ impl Engine<'_> {
             )?;
         }
         for copy in &command.make_copies {
-            dx_os_sys_core::tree::copy(
+            dx_tool_sys::tree::copy(
                 Path::new(&expanded(&copy.0, root, exec_root)),
                 Path::new(&expanded(&copy.1, root, exec_root)),
             )
@@ -1041,7 +1041,7 @@ fn read_tool_files(stage: &Stage) -> Result<Vec<(String, Vec<u8>)>, ExecError> {
     let mut out = Vec::with_capacity(stage.tool_files.len());
     for pair in &stage.tool_files {
         let (rel, path) = (&pair.0, Path::new(&pair.1));
-        let read = dx_os_sys_core::tree::files_as(rel, path).and_then(|files| {
+        let read = dx_tool_sys::tree::files_as(rel, path).and_then(|files| {
             for (name, file) in files {
                 out.push((name, fs::read(file)?));
             }

@@ -1,7 +1,7 @@
 use alloc::collections::BTreeMap;
 use core::fmt::Write as _;
-use dx_os_sys_core::fs::make_writable;
 use dx_process_core::lifecycle::{Exit, run_command_streamed_clean_env};
+use dx_tool_sys::fs::make_writable;
 use std::env;
 use std::fs;
 use std::io::Error;
@@ -146,7 +146,7 @@ fn io(context: &str, error: &Error) -> String {
 }
 
 pub(crate) fn copy_tree(from: &Path, to: &Path) -> Result<(), String> {
-    dx_os_sys_core::tree::copy(from, to).map_err(|error| error.to_string())?;
+    dx_tool_sys::tree::copy(from, to).map_err(|error| error.to_string())?;
     make_writable(to);
     Ok(())
 }

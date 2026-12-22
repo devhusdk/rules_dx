@@ -119,7 +119,7 @@ fn a_copy_of_read_only_files_is_writable() {
     permissions.set_readonly(true);
     fs::set_permissions(&source, permissions).unwrap();
     copy_tree(&base.join("src"), &base.join("dst")).unwrap();
-    dx_os_sys_core::fs::make_writable(&source);
+    dx_tool_sys::fs::make_writable(&source);
     let copied = fs::metadata(base.join("dst/d/f")).unwrap().permissions();
     assert!(!copied.readonly());
     assert_eq!(dx_test_scratch::read_file(base, "dst/d/f"), "x");

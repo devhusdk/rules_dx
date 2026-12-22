@@ -1,14 +1,14 @@
 """Load tests pinning standalone-artifact metadata."""
 
 load("//core:pins.bzl", "is_sha256")
-load("//core:quality_pins_data.bzl", "QUALITY_DATA")
+load("//core:quality_pins_data.bzl", "quality_data")
 load("//core/testing:defs.bzl", "expect_equal", "expect_match", "expect_true", "starlark_test")
 load(":hub_render.bzl", "artifact_metadata_errors")
 load(":ocaml_duniverse.bzl", "PACKAGES", "PATCHES", "REPO")
 
 visibility(["//core/quality/artifacts/tests"])
 
-TOOL_ARTIFACTS = [a for t in QUALITY_DATA["dx_quality_tools"].values() for a in t.values()]
+TOOL_ARTIFACTS = [a for t in quality_data()["dx_quality_tools"].values() for a in t.values()]
 
 def _source(source):
     source = json.decode(json.encode(source).replace("{version}", source["version"]))
@@ -18,7 +18,7 @@ def _source(source):
         source["patches"] = PATCHES
     return source
 
-TOOL_SOURCES = [_source(s) for s in QUALITY_DATA["dx_quality_pins"]["sources"].values()]
+TOOL_SOURCES = [_source(s) for s in quality_data()["dx_quality_pins"]["sources"].values()]
 
 FROZEN_SCHEMA_KEYS = [
     "abi_floor",

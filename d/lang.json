@@ -84,19 +84,8 @@
   "pins": [
     "pins.json"
   ],
-  "entry_points": [
-    "d_library",
-    "d_binary",
-    "d_test",
-    "d_fuzz_test",
-    "d_bench",
-    "d_doc_shard"
-  ],
   "quality": {
     "bzl": "d/private/quality:d.bzl",
-    "classes": [
-      "d"
-    ],
     "defaults": {
       "audit": [],
       "format": [],
@@ -109,25 +98,13 @@
     "file_extensions": [
       ".d"
     ],
-    "aspects": {
-      "format": [
-        "real_d_format_aspect"
-      ],
-      "lint": [
-        "real_d_lint_aspect"
-      ],
-      "typecheck": [
-        "real_d_typecheck_aspect"
-      ]
-    }
+    "capabilities": [
+      "format",
+      "lint",
+      "typecheck"
+    ]
   },
   "docs": {
-    "bzl": "tools/docs/d:aspect.bzl",
-    "file_extensions": [
-      ".d"
-    ],
-    "aspects": [
-      "real_d_docs_aspect"
-    ]
+    "bzl": "tools/docs/d:aspect.bzl"
   }
 }

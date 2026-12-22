@@ -1,4 +1,3 @@
-use core::time::Duration;
 use std::env;
 use std::ffi::OsString;
 use std::fs;
@@ -96,7 +95,7 @@ impl Watch {
             |relaunch| &mut relaunch.child,
             &event,
             what,
-            Duration::from_secs(30),
+            dx_test_wait::time_left(),
             |relaunch| done(&relaunch.state),
         );
         match waited {
@@ -183,7 +182,7 @@ fn ctrl_c_stops_the_watch(app_args: &str) {
         .run_status()
         .expect("helper runs");
     assert!(sent.success(), "the Ctrl-C helper failed: {sent:?}");
-    let stopped = dx_test_wait::child_exits(&mut watch.child, Duration::from_secs(30));
+    let stopped = dx_test_wait::child_exits(&mut watch.child, dx_test_wait::time_left());
     let Ok(status) = stopped else {
         panic!("dx did not stop: {stopped:?}\n{}", watch.stderr());
     };

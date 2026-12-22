@@ -1,6 +1,5 @@
 use super::parse;
 use crate::ModuleError;
-use crate::ModuleFile;
 use crate::compare_module_versions;
 use crate::label_path;
 

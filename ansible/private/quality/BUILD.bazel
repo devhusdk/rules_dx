@@ -5,7 +5,6 @@ package(default_visibility = [
     "//ansible:__subpackages__",
     "//core/modules:__pkg__",
     "//core/quality:__subpackages__",
-    "//tools/ci:__pkg__",
 ])
 
 exports_files(["ansible.bzl"])

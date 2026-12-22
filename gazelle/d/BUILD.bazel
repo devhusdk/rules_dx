@@ -45,6 +45,7 @@ go_test(
     ],
     embed = [":d"],
     deps = [
+        "//gazelle/common/fixture",
         "//gazelle/common/treetest",
         "@gazelle//v2/label",
     ],

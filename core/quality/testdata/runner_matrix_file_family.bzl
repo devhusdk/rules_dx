@@ -1790,6 +1790,20 @@ FILE_FAMILY_CASES = [
         staged_siblings = {"//core/quality/configs:all": "core/quality/configs/:.dx/config/"},
     ),
     matrix_case(
+        name = "matrix_ruby_lint_metrics",
+        capability = "lint",
+        tool = "rubocop",
+        binary = "@gems//bin:rubocop",
+        source_class = "ruby",
+        generated = {
+            "matrix/rubocop_metrics.rb": "# frozen_string_literal: true\n# typed: strict\n\ndef busy?(day)\n  day.a? && day.b? && day.c? && day.d? && day.e? && day.f? && day.g? && day.h? && day.i? && day.j? && day.k?\nend\n\n[[1, 2, 3, 4, 5, 6]].each { |a, b, c, d, e, f| puts(a, b, c, d, e, f) }\n\nday = 1\nif day.a?\n  if day.b?\n    if day.c?\n      if day.d?\n        puts(day)\n      end\n    end\n  end\nend\n",
+        },
+        platforms = ["linux_x86_64", "macos_arm64"],
+        config = ":rubocop_root.yml",
+        tool_env = ["rubocop=RUNFILES_DIR=$TEST_SRCDIR"],
+        staged_siblings = {"//core/quality/configs:all": "core/quality/configs/:.dx/config/"},
+    ),
+    matrix_case(
         name = "matrix_ruby_lint_guards",
         capability = "lint",
         tool = "rubocop",

@@ -197,8 +197,16 @@ fn hand_off(
             }
         }
     }
+    let repo = match rules_dx_repo(workspace) {
+        Ok(repo) => repo,
+        Err(error) => {
+            let message = format!("upgrade refused: {error}; rules_dx is at {to}");
+            let failure = upgrade_failed(&message, ErrorKind::Infra.exit_code());
+            return fail(invocation, out, err, &failure);
+        }
+    };
     let mut argv = invocation.bazel_head().argv("run");
-    let label = dx_families::DX.replacen("rules_dx", &rules_dx_repo(workspace), 1);
+    let label = dx_families::DX.replacen("rules_dx", &repo, 1);
     argv.extend([label.as_str(), "--", "upgrade", "--to", to, "--apply"].map(str::to_owned));
     if is_json {
         argv.push("--output=json".to_owned());
@@ -707,9 +715,11 @@ mod tests {
 
     const TYPOS_BASE: &str = ".dx/local/config/typos/base.toml";
 
-    struct BlockRestore;
+    struct BlockModule {
+        code: i32,
+    }
 
-    impl Runner for BlockRestore {
+    impl Runner for BlockModule {
         fn run(
             &self,
             _argv: &[String],
@@ -718,7 +728,7 @@ mod tests {
         ) -> io::Result<ChildStatus> {
             fs::remove_file(cwd.join("MODULE.bazel"))?;
             fs::create_dir_all(cwd.join("MODULE.bazel"))?;
-            Ok(ChildStatus::exited(1))
+            Ok(ChildStatus::exited(self.code))
         }
     }
 
@@ -1270,6 +1280,24 @@ mod tests {
     }
 
     #[test]
+    fn a_handoff_stops_at_a_module_file_it_cannot_read() {
+        let (_scratch, root) = pinned("dx-adopt-upgrade-handoff-unreadable-", "1.2.3");
+        let inv = invocation(&["upgrade", "--apply", "--to=2.0.0"]);
+        let (code, out, err) = run_with(&inv, &root, &BlockModule { code: 0i32 });
+        assert_eq!(code, ErrorKind::Infra.exit_code(), "{err}");
+        assert_eq!(out, "wrote MODULE.bazel\nwrote MODULE.bazel.lock\n");
+        let module = root.join("MODULE.bazel");
+        let blocked = fs::read(&module).expect_err("a directory");
+        failed(
+            &err,
+            &format!(
+                "upgrade refused: cannot read {}: {blocked}; rules_dx is at 2.0.0",
+                module.display()
+            ),
+        );
+    }
+
+    #[test]
     fn a_handoff_leaves_the_old_bases_for_the_new_version_to_merge() {
         let (_scratch, root) = synced("dx-adopt-upgrade-handoff-base-", "b.hs");
         let base = root.join(TYPOS_BASE);
@@ -1436,7 +1464,8 @@ mod tests {
     fn a_failed_restore_is_reported_not_claimed() {
         let (_scratch, root) = pinned("dx-adopt-upgrade-restore-fails-", OLD);
         fs::write(root.join("MODULE.bazel"), dep(OLD)).expect("module");
-        let (code, _out, err) = run_with(&upgrade(&["--apply"]), &root, &BlockRestore);
+        let (code, _out, err) =
+            run_with(&upgrade(&["--apply"]), &root, &BlockModule { code: 1i32 });
         assert_eq!(code, 1i32, "{err}");
         let blocked = fs::write(root.join("MODULE.bazel"), "").expect_err("a directory");
         refused(

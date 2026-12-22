@@ -1,6 +1,7 @@
 package common
 
 import (
+	"errors"
 	"fmt"
 	"maps"
 	"os"
@@ -22,7 +23,7 @@ type externalParser struct {
 	Discover    string
 	DefaultRepo string
 	HubPerSet   bool
-	Below       func(c *config.Config, rel string) bool
+	Below       func(c *config.Config, rel string) (bool, error)
 	Place       func(m externalManifest, rel string) externalManifest
 	Parse       func(content []byte, path string) (externalManifest, error)
 }
@@ -162,8 +163,17 @@ func ConfigureExternal(c *config.Config, rel string, f *rule.File) []string {
 	ecos := slices.Sorted(maps.Keys(externalParsers))
 	for _, eco := range ecos {
 		parser := externalParsers[eco]
-		if rel != "" && parser.Below != nil && !parser.Below(c, rel) {
-			continue
+		unreadable := func(file string, err error) {
+			set(eco, append(slices.Clone(sources[eco]), externalSource{Repo: parser.hubAt(rel), Path: file, Manifest: unreadableManifest{err}}))
+		}
+		if rel != "" && parser.Below != nil {
+			below, err := parser.Below(c, rel)
+			if failed := (*ManifestError)(nil); errors.As(err, &failed) {
+				unreadable(failed.Path, failed.Err)
+			}
+			if !below {
+				continue
+			}
 		}
 		relPath := path.Join(rel, parser.Discover)
 		if !IsFile(c, relPath) {
@@ -171,7 +181,7 @@ func ConfigureExternal(c *config.Config, rel string, f *rule.File) []string {
 		}
 		manifest, err := loadExternal(parser, filepath.Join(c.RepoRoot, filepath.FromSlash(relPath)), relPath)
 		if err != nil {
-			set(eco, append(slices.Clone(sources[eco]), externalSource{Repo: parser.hubAt(rel), Path: relPath, Manifest: unreadableManifest{err}}))
+			unreadable(relPath, err)
 			continue
 		}
 		if parser.Place != nil {

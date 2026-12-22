@@ -26,8 +26,8 @@ use dx_audit::advisory;
 use dx_audit::advisory_live;
 use dx_audit::vuln;
 use dx_audit::vuln::Advisory;
-use dx_error::DxError;
 use dx_error::code::ErrorCode;
+use dx_error::{DxError, EXIT_INFRA, ErrorKind};
 use dx_exec_core::audit_policy;
 use dx_exec_core::common::Dispatch;
 use dx_exec_core::common::Env;
@@ -232,11 +232,7 @@ fn run(
         &bcr,
     );
     if let Err(error) = checked {
-        found.errors.push(LookupError {
-            set: patch_fix::UPSTREAM_TARGET.to_owned(),
-            package: String::new(),
-            reason: error.to_string(),
-        });
+        found.fail(patch_fix::UPSTREAM_TARGET, "", &error);
     }
     let mut advisories = Advisories {
         workspace,
@@ -307,17 +303,19 @@ fn run(
             );
         }
     };
-    report_outcomes(out, err, &outcomes, &found.errors, json)
+    report_outcomes(out, err, &outcomes, &found, json)
 }
 
 fn step_failure(words: &[String], code: i32, step_err: &[u8], step_out: &[u8]) -> DxError {
     let mut text = String::from_utf8_lossy(step_err).into_owned();
     text.push_str(&String::from_utf8_lossy(step_out));
-    DxError::failure(format!(
-        "dx {} exited {code}: {}",
-        words.join(" "),
-        tail(&text)
-    ))
+    let kind = if code == EXIT_INFRA {
+        ErrorKind::Infra
+    } else {
+        ErrorKind::Failure
+    };
+    let message = format!("dx {} exited {code}: {}", words.join(" "), tail(&text));
+    DxError::new(kind, message)
 }
 
 fn scope_of(full_sets: Vec<String>, found: &Findings) -> Scope {
@@ -372,9 +370,7 @@ fn load_resolved(
         Ok(Some(registry)) => dependency_sets::resolve(&registry, selectors)
             .map_err(|error| Failure::dependency_sets(&error)),
         Ok(None) if selectors.is_empty() => Ok(Vec::new()),
-        Ok(None) => Err(Failure::invalid_arguments(&super::update::no_sets_message(
-            workspace,
-        ))),
+        Ok(None) => Err(super::update::no_sets(workspace)),
         Err(error) => Err(Failure::dependency_sets(&error)),
     }
 }

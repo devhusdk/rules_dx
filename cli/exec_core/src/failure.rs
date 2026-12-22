@@ -59,10 +59,13 @@ impl Failure {
     #[inline]
     #[must_use]
     pub fn dependency_sets(error: &DependencySetsError) -> Self {
-        let code = match *error {
+        let (code, exit) = match *error {
+            DependencySetsError::Read { .. } => (ErrorCode::IoFailed, EXIT_INFRA),
             DependencySetsError::InvalidPackage { .. }
             | DependencySetsError::NoOwningSet { .. }
-            | DependencySetsError::UnknownSelector { .. } => ErrorCode::InvalidArguments,
+            | DependencySetsError::UnknownSelector { .. } => {
+                (ErrorCode::InvalidArguments, pre_exec_code())
+            }
             DependencySetsError::ConflictingOwnership { .. }
             | DependencySetsError::DuplicateName { .. }
             | DependencySetsError::EscapingPath { .. }
@@ -76,15 +79,16 @@ impl Failure {
             | DependencySetsError::Module { .. }
             | DependencySetsError::NotUtf8 { .. }
             | DependencySetsError::OutsideWorkspace { .. }
-            | DependencySetsError::Read { .. }
             | DependencySetsError::StaleLock { .. }
             | DependencySetsError::UnsupportedCargoHub { .. }
             | DependencySetsError::UnsupportedGoLayout { .. }
             | DependencySetsError::UnsupportedMavenHub { .. }
             | DependencySetsError::UnsupportedNpmLayout { .. }
-            | DependencySetsError::UnsupportedSettings { .. } => ErrorCode::InvalidConfig,
+            | DependencySetsError::UnsupportedSettings { .. } => {
+                (ErrorCode::InvalidConfig, pre_exec_code())
+            }
         };
-        Self::new(code, &error.to_string(), pre_exec_code())
+        Self::new(code, &error.to_string(), exit)
     }
 
     #[inline]
@@ -487,6 +491,29 @@ mod tests {
                 event["next"].as_str().map(|next| format!("next: {next}")),
                 Some(code.next().to_owned())
             );
+        }
+    }
+
+    #[test]
+    fn a_dependency_set_file_dx_cannot_read_is_not_a_config_error() {
+        let (detail, rel) = ("d".to_owned(), "MODULE.bazel".to_owned());
+        for (error, code, exit) in [
+            (
+                DependencySetsError::Read {
+                    detail: detail.clone(),
+                    rel: rel.clone(),
+                },
+                ErrorCode::IoFailed,
+                3i32,
+            ),
+            (
+                DependencySetsError::InvalidToml { detail, rel },
+                ErrorCode::InvalidConfig,
+                2i32,
+            ),
+        ] {
+            let failure = Failure::dependency_sets(&error);
+            assert_eq!((failure.code, failure.exit), (code, exit), "{error}");
         }
     }
 

@@ -102,7 +102,7 @@ Reports:
 | `0` | Success. |
 | `1` | A finding at or above `--fail-on`, an unassessed package, `offline_required`, an expired or unmatched exception, a `security.toml`, `license.toml` or `Cargo.toml` that dx cannot read or parse, a failed `--verify`, or another operational failure. |
 | `2` | Usage error, a scope that owns no set, an `--accept` that matches no finding, or an `invalid_config` error for dependency sets in `MODULE.bazel` that dx cannot load. |
-| `3` | `--accept` could not read or write `security.toml` or `license.toml`, for example because of file permissions. |
+| `3` | dx could not read `MODULE.bazel`, or `--accept` could not read or write `security.toml` or `license.toml`, for example because of file permissions. |
 
 ### Vulnerabilities
 
@@ -512,8 +512,9 @@ After the sets, dx closes open `dx-update/<set>` pull requests on the base branc
 | Code | Meaning |
 | --- | --- |
 | `0` | Every set published, unchanged or closed, or nothing outdated. |
-| `1` | A set, close or lookup failed. |
-| `2` | Usage error. |
+| `1` | A set, close or lookup failed, or dx could not parse a manifest or lock. |
+| `2` | Usage or scope error, or an `invalid_config` error for dependency sets in `MODULE.bazel` that dx cannot load. |
+| `3` | dx could not read or write a file, for example because of file permissions, could not start `git`, or could not reach GitHub. |
 
 #### Patches
 
@@ -583,6 +584,7 @@ JSON emits an `add_declared` notice for an insert, an `update_widened` notice pe
 | `0` | Success. |
 | `1` | A pending widen without `--apply`, or an operational failure. |
 | `2` | Usage or scope error, an unknown set, or an `invalid_config` error for dependency sets in `MODULE.bazel` that dx cannot load. |
+| `3` | dx could not read or write a file, for example because of file permissions. |
 
 ## Dependency Sets
 

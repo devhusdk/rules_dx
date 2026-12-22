@@ -20,6 +20,7 @@ use dx_adopt::dependency_sets::Ecosystem;
 use dx_error::DxError;
 use dx_testing::cli;
 use dx_update::discover::Candidate;
+use dx_update::discover::Findings;
 use dx_update::discover::Registry;
 use dx_update::pr::GroupPlan;
 use dx_update::pr::Item;
@@ -716,7 +717,7 @@ fn other_push_rejections_still_fail() {
     let failure = failed.result.as_ref().expect_err("expected an error");
     let mut out = Vec::new();
     let mut err = Vec::new();
-    let code = report_outcomes(&mut out, &mut err, &got, &[], false);
+    let code = report_outcomes(&mut out, &mut err, &got, &Findings::default(), false);
     let err_text = String::from_utf8_lossy(&err);
     assert_eq!(code, 1i32, "{err_text}");
     assert!(

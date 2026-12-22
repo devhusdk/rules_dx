@@ -49,6 +49,111 @@ pub(crate) const UNUSABLE_MANIFESTS: [(&str, Content, i32); 3] = [
     ),
 ];
 
+pub(crate) struct Hub {
+    pub ecosystem: Ecosystem,
+    locks: &'static [(&'static str, &'static str)],
+    module: [&'static str; 2],
+}
+
+pub(crate) const UV: Hub = Hub {
+    ecosystem: Ecosystem::Uv,
+    locks: &[("uv.lock", "version = 1\n")],
+    module: [
+        r#"uv = use_extension("@rules_py//uv:extensions.bzl", "uv")"#,
+        r#"uv.project(hub_name = "deps", lock = "//app:uv.lock", pyproject = "//app:pyproject.toml")"#,
+    ],
+};
+
+pub(crate) const HUBS: &[Hub] = &[
+    Hub {
+        ecosystem: Ecosystem::Composer,
+        locks: &[("composer.lock.json", "{}"), ("composer.lock", "{}")],
+        module: [
+            r#"composer = use_extension("@rules_dx//php:extensions.bzl", "composer")"#,
+            r#"composer.lock(name = "deps", lock = "//app:composer.lock.json")"#,
+        ],
+    },
+    Hub {
+        ecosystem: Ecosystem::Dub,
+        locks: &[
+            ("dub.lock.json", "{}"),
+            ("dub.selections.json", "{\"versions\": {}}"),
+        ],
+        module: [
+            r#"dub = use_extension("@rules_dx//d:extensions.bzl", "dub")"#,
+            r#"dub.lock(name = "deps", lock = "//app:dub.lock.json")"#,
+        ],
+    },
+    Hub {
+        ecosystem: Ecosystem::Fpm,
+        locks: &[("fpm.lock.json", "{}")],
+        module: [
+            r#"fpm = use_extension("@rules_dx//fortran:extensions.bzl", "fpm")"#,
+            r#"fpm.lock(name = "deps", lock = "//app:fpm.lock.json")"#,
+        ],
+    },
+    Hub {
+        ecosystem: Ecosystem::Go,
+        locks: &[("go.sum", "")],
+        module: [
+            r#"go_deps = use_extension("@gazelle//:extensions.bzl", "go_deps")"#,
+            r#"go_deps.from_file(go_mod = "//app:go.mod")"#,
+        ],
+    },
+    Hub {
+        ecosystem: Ecosystem::Hex,
+        locks: &[("hex.lock.json", "{}"), ("mix.lock", "%{}")],
+        module: [
+            r#"hex = use_extension("//elixir:extensions.bzl", "hex")"#,
+            r#"hex.lock(name = "deps", lock = "//app:hex.lock.json")"#,
+        ],
+    },
+    Hub {
+        ecosystem: Ecosystem::Julia,
+        locks: &[
+            ("Manifest.bazel.json", "{}"),
+            ("Manifest.toml", "manifest_format = \"2.1\"\n"),
+        ],
+        module: [
+            r#"pkg = use_extension("@rules_julia//julia/pkg:extensions.bzl", "pkg")"#,
+            r#"pkg.from_manifest(name = "deps", lockfile = "//app:Manifest.bazel.json")"#,
+        ],
+    },
+    Hub {
+        ecosystem: Ecosystem::Npm,
+        locks: &[("pnpm-lock.yaml", "lockfileVersion: '9.0'\n")],
+        module: [
+            r#"npm = use_extension("@aspect_rules_js//npm:extensions.bzl", "npm")"#,
+            r#"npm.npm_translate_lock(name = "deps", pnpm_lock = "//app:pnpm-lock.yaml")"#,
+        ],
+    },
+    Hub {
+        ecosystem: Ecosystem::Nuget,
+        locks: &[("nuget.lock.json", "{}"), ("paket.lock", "")],
+        module: [
+            r#"nuget = use_extension("//csharp:extensions.bzl", "nuget")"#,
+            r#"nuget.lock(name = "deps", lock = "//app:nuget.lock.json")"#,
+        ],
+    },
+    Hub {
+        ecosystem: Ecosystem::Pub,
+        locks: &[("pubspec.lock", "packages: {}\n")],
+        module: [
+            r#"pub = use_extension("@rules_dart//dart/pub:extensions.bzl", "pub")"#,
+            r#"pub.from_lock(name = "deps", lock = "//app:pubspec.lock")"#,
+        ],
+    },
+    Hub {
+        ecosystem: Ecosystem::Ruby,
+        locks: &[("ruby.lock.json", "{}"), ("Gemfile.lock", "")],
+        module: [
+            r#"ruby = use_extension("@rules_dx//ruby:extensions.bzl", "ruby")"#,
+            r#"ruby.lock(name = "deps", lock = "//app:ruby.lock.json")"#,
+        ],
+    },
+    UV,
+];
+
 pub(crate) struct TestEnv {
     _temp_guard: dx_test_scratch::TempDir,
     _workspace_guard: dx_test_scratch::TempDir,
@@ -66,15 +171,44 @@ impl TestEnv {
             Ecosystem::Cargo.manifest_name(),
             Ecosystem::Cargo.lockfile(),
         );
-        dx_test_scratch::write_file(
-            &self.workspace,
-            "MODULE.bazel",
+        self.set(
             &format!(
                 "crate = use_extension(\"@rules_rs//rs:extensions.bzl\", \"crate\")\ncrate.from_cargo(name = \"dx_crates\", cargo_lock = \"//rs:{lockfile}\", cargo_toml = \"//rs:{toml}\")\nuse_repo(crate, \"dx_crates\")\n"
             ),
+            &format!("rs/{toml}"),
+            manifest,
+            &[(&format!("rs/{lockfile}"), lock)],
         );
-        dx_test_scratch::write_file(&self.workspace, &format!("rs/{lockfile}"), lock);
-        let path = self.workspace.join("rs").join(toml);
+    }
+
+    pub(crate) fn hub_set(&self, hub: &Hub, manifest: &Content) {
+        let locks: Vec<(String, &str)> = hub
+            .locks
+            .iter()
+            .map(|&(name, text)| (format!("app/{name}"), text))
+            .collect();
+        let locks: Vec<(&str, &str)> = locks
+            .iter()
+            .map(|&(ref rel, text)| (rel.as_str(), text))
+            .collect();
+        self.set(
+            &hub.module.join("\n"),
+            &format!("app/{}", hub.ecosystem.manifest_name()),
+            manifest,
+            &locks,
+        );
+    }
+
+    pub(crate) fn uv_set_below_a_directory_manifest(&self) {
+        self.hub_set(&UV, &Content::Bytes(b"[project]\nname = \"app\"\n"));
+        fs::create_dir_all(self.workspace.join(UV.ecosystem.manifest_name())).expect("parent");
+    }
+
+    fn set(&self, module: &str, rel: &str, manifest: &Content, locks: &[(&str, &str)]) {
+        for &(name, text) in [("MODULE.bazel", module)].iter().chain(locks) {
+            dx_test_scratch::write_file(&self.workspace, name, text);
+        }
+        let path = self.workspace.join(rel);
         match *manifest {
             Content::Bytes(bytes) => fs::write(path, bytes),
             Content::Directory => fs::create_dir_all(path),

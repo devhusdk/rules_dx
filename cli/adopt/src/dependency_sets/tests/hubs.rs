@@ -231,7 +231,7 @@ fn uv_parents(root: &Path) -> Paths {
 
 fn pnpm_settings(root: &Path) -> Paths {
     plan_pnpm_settings(&SourceTree::changing(root)).map_err(|error| match error {
-        AdoptError::ReadFile { path, .. } => path,
+        AdoptError::ParseFile { path, .. } | AdoptError::ReadFile { path, .. } => path,
         other => format!("{other:?}"),
     })
 }

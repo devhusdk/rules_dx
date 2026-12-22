@@ -1,7 +1,7 @@
 use core::fmt::Display;
 use core::slice;
 use std::fs::{self, create_dir_all, read_to_string};
-use std::io::Error as IoError;
+use std::io::{Error as IoError, ErrorKind};
 use std::path::Path;
 
 use dx_atomic_fs::path_io::if_exists;
@@ -28,8 +28,19 @@ fn refuse(path: &str, detail: impl Display) -> AdoptError {
     }
 }
 
-pub(crate) fn read_error<E: Display>(rel: &str) -> impl Fn(E) -> AdoptError {
-    move |error| AdoptError::ReadFile {
+pub(crate) fn read_error(rel: &str) -> impl Fn(IoError) -> AdoptError {
+    move |error| {
+        let (detail, path) = (error.to_string(), rel.to_owned());
+        if error.kind() == ErrorKind::InvalidData {
+            AdoptError::ParseFile { detail, path }
+        } else {
+            AdoptError::ReadFile { detail, path }
+        }
+    }
+}
+
+pub(crate) fn parse_error<E: Display>(rel: &str) -> impl Fn(E) -> AdoptError {
+    move |error| AdoptError::ParseFile {
         path: rel.to_owned(),
         detail: error.to_string(),
     }
@@ -264,10 +275,12 @@ mod tests {
         }
         for (rel, listed) in [("latin1", Some("caf\u{fffd}")), ("folder", None)] {
             let error = read_if_exists(root, rel).expect_err(rel);
-            assert!(
-                matches!(error, AdoptError::ReadFile { ref path, .. } if path == rel),
-                "{error}"
-            );
+            let blamed = match error {
+                AdoptError::ParseFile { ref path, .. } if rel == "latin1" => path,
+                AdoptError::ReadFile { ref path, .. } if rel == "folder" => path,
+                other => panic!("{rel}: {other:?}"),
+            };
+            assert_eq!(blamed, rel);
             assert_eq!(
                 read_listed(root, rel).expect(rel).as_deref(),
                 listed,
@@ -290,13 +303,16 @@ mod tests {
         for (name, plans_nothing) in PLANNERS {
             let run = |dir: &TempDir| plans_nothing(&SourceTree::changing(dir.path()));
             assert_eq!(run(&absent), Ok(true), "{name}");
-            for dir in [&latin1, &folder] {
-                let error = run(dir).expect_err(name);
-                assert!(
-                    matches!(error, AdoptError::ReadFile { ref path, .. } if path == MODULE_FILE),
-                    "{name}: {error}"
-                );
-            }
+            let error = run(&latin1).expect_err(name);
+            assert!(
+                matches!(error, AdoptError::ParseFile { ref path, .. } if path == MODULE_FILE),
+                "{name}: {error}"
+            );
+            let error = run(&folder).expect_err(name);
+            assert!(
+                matches!(error, AdoptError::ReadFile { ref path, .. } if path == MODULE_FILE),
+                "{name}: {error}"
+            );
         }
     }
 

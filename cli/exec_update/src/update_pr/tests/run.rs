@@ -2,7 +2,7 @@ use crate::patch_drop;
 use crate::patch_drop::PatchDrops;
 use crate::test_env;
 use crate::test_env::Released;
-use crate::test_env::TestEnv;
+use crate::test_env::{Content, HUBS, TestEnv, UNUSABLE_MANIFESTS};
 use crate::update_outdated::tests::DirFetch;
 use crate::update_pr::Advisories;
 use crate::update_pr::pull_request::apply_updates;
@@ -141,7 +141,6 @@ fn run_pr_for(
     files: &[(&str, &str)],
     mirror: &[(&str, &str)],
 ) -> (i32, String, String) {
-    let fx = fixture("[]");
     let harness = TestEnv::new("update-pr-all");
     let root = &harness.workspace;
     for name_row in files {
@@ -157,6 +156,12 @@ fn run_pr_for(
         fs::create_dir_all(path.parent().expect("parent")).expect("mkdir");
         fs::write(path, text).expect("write");
     }
+    run_pr_in(&harness, selectors)
+}
+
+fn run_pr_in(harness: &TestEnv, selectors: &[&str]) -> (i32, String, String) {
+    let fx = fixture("[]");
+    let root = &harness.workspace;
     dx_test_git::init_main(root, root);
     drop(dx_test_git::git_ok(root, root, &["add", "-A"]));
     drop(dx_test_git::git_ok(
@@ -187,13 +192,42 @@ fn run_pr_for(
     let code = run(
         &inv,
         harness.env(&runner, &mut out, &mut err),
-        &DirFetch(registry),
+        &DirFetch(harness.temp.join("registry")),
         &fx.tools,
         &test_env::dispatch,
     );
     let out_owned = String::from_utf8_lossy(&out).into_owned();
     let err_owned = String::from_utf8_lossy(&err).into_owned();
     (code, out_owned, err_owned)
+}
+
+#[test]
+fn a_manifest_dx_cannot_read_exits_3_for_every_hub() {
+    for hub in HUBS {
+        let harness = TestEnv::new("update-pr-unreadable");
+        harness.hub_set(hub, &Content::Directory);
+        let (code, out, err) = run_pr_in(&harness, &[]);
+        assert_eq!(
+            code,
+            dx_error::EXIT_INFRA,
+            "{:?}: {out}{err}",
+            hub.ecosystem
+        );
+    }
+    let harness = TestEnv::new("update-pr-unreadable-parent");
+    harness.uv_set_below_a_directory_manifest();
+    let (code, out, err) = run_pr_in(&harness, &[]);
+    assert_eq!(code, dx_error::EXIT_INFRA, "parent: {out}{err}");
+}
+
+#[test]
+fn a_cargo_manifest_dx_cannot_use_exits_by_cause() {
+    for (name, manifest, expected) in UNUSABLE_MANIFESTS {
+        let harness = TestEnv::new("update-pr-cargo");
+        harness.cargo_set(&manifest, "version = 4\n");
+        let (code, out, err) = run_pr_in(&harness, &[]);
+        assert_eq!(code, expected, "{name}: {out}{err}");
+    }
 }
 
 #[test]

@@ -596,7 +596,12 @@ fn resolve_pins_request(
     let path = request.target_manifest();
     let text = workspace::resolve_in_workspace(workspace, path)
         .and_then(fs::read_to_string)
-        .map_err(|error| failed(ErrorKind::Failure, format!("cannot read {path}: {error}")))?;
+        .map_err(|error| {
+            failed(
+                ErrorKind::of_io(&error),
+                format!("cannot read {path}: {error}"),
+            )
+        })?;
     let fetch = super::update_outdated::registry_fetch(workspace, head);
     let archive = pins::split(request.package()).1;
     let rewritten = pins::rewrite(&text, archive, version, &fetch)
@@ -627,8 +632,7 @@ fn resolve_gha_tag_request(
     };
     let sha = if let Some(path) = commit_json {
         let text = fs::read_to_string(path).map_err(|error| {
-            let kind = DxError::from_io("", &error).kind();
-            failed(kind, format!(
+            failed(ErrorKind::of_io(&error), format!(
                 "cannot read {path} (nothing widened; unknown tags fail closed, never invent a SHA)"
             ))
         })?;

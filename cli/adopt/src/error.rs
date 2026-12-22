@@ -35,6 +35,8 @@ pub enum AdoptError {
     #[error("{detail}")]
     PathIo { detail: String },
     #[error("read {path}: {detail}")]
+    ParseFile { detail: String, path: String },
+    #[error("read {path}: {detail}")]
     ReadFile { detail: String, path: String },
     #[error("read MODULE.bazel: {detail}")]
     ReadModuleFile { detail: String },

@@ -203,12 +203,6 @@ mod tests {
                 .err()
                 .is_some()
         );
-        let bad_pos = ESLINT_DIRTY.replace("\"line\":1,\"column\":7", "\"line\":0,\"column\":7");
-        assert!(
-            parse_eslint(bad_pos.as_bytes(), Some(1i32), &["/s/dirty.js"])
-                .err()
-                .is_some()
-        );
         let bad_end = ESLINT_DIRTY.replace(
             "\"endLine\":1,\"endColumn\":16",
             "\"endLine\":0,\"endColumn\":16",
@@ -245,6 +239,10 @@ mod tests {
             (
                 r#"{"ruleId":null,"fatal":true,"severity":2,"message":"Parsing error: Maximum call stack size exceeded"}"#,
                 (1, 1),
+            ),
+            (
+                r#"{"ruleId":null,"fatal":true,"severity":2,"message":"Parsing error: Unexpected token","line":0,"column":7}"#,
+                (1, 7),
             ),
         ] {
             let report = format!(r#"[{{"filePath":"/s/a.ts","messages":[{message}]}}]"#);

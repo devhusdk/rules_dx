@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"go/ast"
+	"maps"
 	"os"
 	"path/filepath"
 	"rules_dx/go/private/tools/analysis/unit"
@@ -53,37 +54,41 @@ var silentExit = &analysis.Analyzer{
 	},
 }
 
-func hasFlag(extra []string, flag string) bool {
-	return slices.Contains(extra, flag)
-}
+var silent, dropWorse bool
 
-var dropLines bool
-
-var options = unit.Options{
-	Configure: func(extra []string) error {
-		dropLines = hasFlag(extra, "-drop-lines")
-		return nil
+var tools = []unit.Tool{
+	{
+		Name: "bad",
+		Configure: func(config string) error {
+			silent = config == "silent"
+			return nil
+		},
+		Analyzers: func() []*analysis.Analyzer {
+			if silent {
+				return []*analysis.Analyzer{silentExit}
+			}
+			return []*analysis.Analyzer{badFunc}
+		},
 	},
-	Select: func(extra []string) []*analysis.Analyzer {
-		if hasFlag(extra, "-silent-exit") {
-			return []*analysis.Analyzer{silentExit}
-		}
-		if hasFlag(extra, "-only-worse") {
-			return []*analysis.Analyzer{worseFunc}
-		}
-		return []*analysis.Analyzer{badFunc, worseFunc}
-	},
-	Filter: func(cfg *unit.Config, tree unit.Tree) unit.Tree {
-		if dropLines {
-			delete(tree[cfg.ImportPath], "worsefunc")
-		}
-		return tree
+	{
+		Name: "worse",
+		Configure: func(config string) error {
+			dropWorse = config == "drop"
+			return nil
+		},
+		Analyzers: func() []*analysis.Analyzer { return []*analysis.Analyzer{worseFunc} },
+		Filter: func(tree unit.Tree) unit.Tree {
+			if dropWorse {
+				return unit.Tree{}
+			}
+			return tree
+		},
 	},
 }
 
 func TestMain(m *testing.M) {
 	if os.Getenv(unit.ChildEnv) != "" {
-		os.Exit(unit.Run("badfunc", []*analysis.Analyzer{badFunc}, options, os.Args[1:], os.Stdout, os.Stderr))
+		os.Exit(unit.Run("unit", tools, os.Args[1:], os.Stderr))
 	}
 	os.Exit(m.Run())
 }
@@ -99,9 +104,8 @@ func write(t *testing.T, dir, name, body string) string {
 	return path
 }
 
-func runUnit(t *testing.T, cfg unit.Config, extra ...string) (report, string) {
+func configFile(t *testing.T, cfg unit.Config) string {
 	t.Helper()
-	dir := t.TempDir()
 	cfg.ImportPath = "example.com/p"
 	cfg.GOOS = "linux"
 	cfg.GOARCH = "amd64"
@@ -109,17 +113,44 @@ func runUnit(t *testing.T, cfg unit.Config, extra ...string) (report, string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	cfgPath := write(t, dir, "cfg.json", string(raw))
-	var out, errOut bytes.Buffer
-	code := unit.Run("badfunc", []*analysis.Analyzer{badFunc}, options, append([]string{cfgPath}, extra...), &out, &errOut)
-	if code != 0 {
-		t.Fatalf("exit %d: %s", code, errOut.String())
+	return write(t, t.TempDir(), "cfg.json", string(raw))
+}
+
+func readReport(t *testing.T, path string) (report, string) {
+	t.Helper()
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
 	}
 	var got report
-	if err = json.Unmarshal(out.Bytes(), &got); err != nil {
-		t.Fatalf("bad report %q: %v", out.String(), err)
+	if err = json.Unmarshal(raw, &got); err != nil {
+		t.Fatalf("bad report %q: %v", raw, err)
 	}
-	return got, out.String()
+	return got, string(raw)
+}
+
+func runUnit(t *testing.T, cfg unit.Config) (report, string) {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "bad.json")
+	var errOut bytes.Buffer
+	if code := unit.Run("unit", tools, []string{"-bad", path, configFile(t, cfg)}, &errOut); code != 0 {
+		t.Fatalf("exit %d: %s", code, errOut.String())
+	}
+	return readReport(t, path)
+}
+
+func runBoth(t *testing.T, cfg unit.Config, extra ...string) (report, report) {
+	t.Helper()
+	dir := t.TempDir()
+	badPath, worsePath := filepath.Join(dir, "bad.json"), filepath.Join(dir, "worse.json")
+	var errOut bytes.Buffer
+	args := append([]string{"-bad", badPath, "-worse", worsePath}, extra...)
+	if code := unit.Run("unit", tools, append(args, configFile(t, cfg)), &errOut); code != 0 {
+		t.Fatalf("exit %d: %s", code, errOut.String())
+	}
+	bad, _ := readReport(t, badPath)
+	worse, _ := readReport(t, worsePath)
+	return bad, worse
 }
 
 func TestReportsFindingsAndFiltersOwnedFiles(t *testing.T) {
@@ -169,16 +200,6 @@ func TestCompilerErrorsBecomeDiagnostics(t *testing.T) {
 	}
 }
 
-func TestMissingImportIsError(t *testing.T) {
-	dir := t.TempDir()
-	src := write(t, dir, "a.go", "package p\n\nimport _ \"example.com/missing\"\n")
-	got, _ := runUnit(t, unit.Config{GoFiles: []string{src}})
-	var fail struct{ Error string }
-	if err := json.Unmarshal(got["example.com/p"]["badfunc"], &fail); err != nil || fail.Error == "" {
-		t.Fatalf("want error entry, got %s (%v)", got["example.com/p"]["badfunc"], err)
-	}
-}
-
 func TestNoFilesIsEmptyReport(t *testing.T) {
 	dir := t.TempDir()
 	vetx := filepath.Join(dir, "vetx")
@@ -191,31 +212,62 @@ func TestNoFilesIsEmptyReport(t *testing.T) {
 	}
 }
 
-func TestSelectDropsAnalyzer(t *testing.T) {
-	dir := t.TempDir()
-	file := write(t, dir, "a.go", "package p\n\nfunc Bad() {}\n\nfunc Worse() {}\n")
-	got, _ := runUnit(t, unit.Config{GoFiles: []string{file}})
-	if _, ok := got["example.com/p"]["badfunc"]; !ok {
-		t.Fatalf("default set lost badfunc: %v", got)
+func rules(got report) []string {
+	return slices.Sorted(maps.Keys(got["example.com/p"]))
+}
+
+func TestEachToolReportsOnlyItsOwnAnalyzers(t *testing.T) {
+	file := write(t, t.TempDir(), "a.go", "package p\n\nfunc Bad() {}\n\nfunc Worse() {}\n")
+	bad, worse := runBoth(t, unit.Config{GoFiles: []string{file}})
+	if got := rules(bad); !slices.Equal(got, []string{"badfunc"}) {
+		t.Errorf("bad reports %v", got)
 	}
-	got, _ = runUnit(t, unit.Config{GoFiles: []string{file}}, "-only-worse")
-	if _, ok := got["example.com/p"]["badfunc"]; ok {
-		t.Fatalf("Select did not drop badfunc: %v", got)
-	}
-	if _, ok := got["example.com/p"]["worsefunc"]; !ok {
-		t.Fatalf("Select dropped worsefunc: %v", got)
+	if got := rules(worse); !slices.Equal(got, []string{"worsefunc"}) {
+		t.Errorf("worse reports %v", got)
 	}
 }
 
-func TestFilterRemovesDiagnostics(t *testing.T) {
-	dir := t.TempDir()
-	file := write(t, dir, "a.go", "package p\n\nfunc Bad() {}\n\nfunc Worse() {}\n")
-	got, _ := runUnit(t, unit.Config{GoFiles: []string{file}}, "-drop-lines")
-	if _, ok := got["example.com/p"]["worsefunc"]; ok {
-		t.Fatalf("Filter kept worsefunc: %v", got)
+func TestOnlyRequestedToolsRun(t *testing.T) {
+	file := write(t, t.TempDir(), "a.go", "package p\n\nfunc Bad() {}\n\nfunc Worse() {}\n")
+	got, raw := runUnit(t, unit.Config{GoFiles: []string{file}})
+	if !slices.Equal(rules(got), []string{"badfunc"}) {
+		t.Fatalf("want only badfunc, got %s", raw)
 	}
-	if _, ok := got["example.com/p"]["badfunc"]; !ok {
-		t.Fatalf("Filter dropped badfunc: %v", got)
+}
+
+func TestNoRequestedToolIsAUsageError(t *testing.T) {
+	var errOut bytes.Buffer
+	if code := unit.Run("unit", tools, []string{configFile(t, unit.Config{})}, &errOut); code != 2 {
+		t.Fatalf("exit %d: %s", code, errOut.String())
+	}
+}
+
+func TestConfigReachesOnlyItsTool(t *testing.T) {
+	file := write(t, t.TempDir(), "a.go", "package p\n\nfunc Bad() {}\n\nfunc Worse() {}\n")
+	bad, worse := runBoth(t, unit.Config{GoFiles: []string{file}}, "-worse-config", "drop")
+	if got := rules(worse); len(got) != 0 {
+		t.Errorf("Filter kept %v", got)
+	}
+	if got := rules(bad); !slices.Equal(got, []string{"badfunc"}) {
+		t.Errorf("bad reports %v", got)
+	}
+}
+
+func TestPackageFailuresReachEveryReport(t *testing.T) {
+	broken := write(t, t.TempDir(), "a.go", "package p\n\nvar x int = \"s\"\n")
+	bad, worse := runBoth(t, unit.Config{GoFiles: []string{broken}})
+	for name, got := range map[string]report{"bad": bad, "worse": worse} {
+		if !slices.Equal(rules(got), []string{unit.TypecheckRule}) {
+			t.Errorf("%s reports %v for a type error", name, rules(got))
+		}
+	}
+	missing := write(t, t.TempDir(), "a.go", "package p\n\nimport _ \"example.com/missing\"\n")
+	bad, worse = runBoth(t, unit.Config{GoFiles: []string{missing}})
+	for name, got := range map[string]report{"bad": bad, "worse": worse} {
+		var fail struct{ Error string }
+		if err := json.Unmarshal(got["example.com/p"][name], &fail); err != nil || fail.Error == "" {
+			t.Errorf("%s: want error entry, got %v (%v)", name, got, err)
+		}
 	}
 }
 
@@ -267,14 +319,9 @@ func TestCgoFilesAreCheckedOnTheirProcessedSources(t *testing.T) {
 func TestMissingReportFailsInsteadOfRecordingAnError(t *testing.T) {
 	dir := t.TempDir()
 	file := write(t, dir, "a.go", "package p\n")
-	raw, err := json.Marshal(unit.Config{ImportPath: "example.com/p", GOOS: "linux", GOARCH: "amd64", GoFiles: []string{file}})
-	if err != nil {
-		t.Fatal(err)
-	}
-	cfgPath := write(t, dir, "cfg.json", string(raw))
 	reportPath := filepath.Join(dir, "report.json")
-	var out, errOut bytes.Buffer
-	code := unit.Run("badfunc", []*analysis.Analyzer{badFunc}, options, []string{"-out", reportPath, cfgPath, "-silent-exit"}, &out, &errOut)
+	var errOut bytes.Buffer
+	code := unit.Run("unit", tools, []string{"-bad", reportPath, "-bad-config", "silent", configFile(t, unit.Config{GoFiles: []string{file}})}, &errOut)
 	if code == 0 {
 		t.Fatalf("a run without a report exited 0: %s", errOut.String())
 	}

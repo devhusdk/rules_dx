@@ -3,9 +3,7 @@ package govet
 
 import (
 	"encoding/json"
-	"flag"
 	"fmt"
-	"io"
 	"os"
 	"regexp"
 	"rules_dx/go/private/tools/analysis/unit"
@@ -167,18 +165,13 @@ func loadExcludes(path string, valid []*analysis.Analyzer) (map[string][]*regexp
 	return out, nil
 }
 
-func configure(extra []string) error {
-	flags := flag.NewFlagSet("govet", flag.ContinueOnError)
-	config := flags.String("config", "", "govet config with excludes per analyzer")
-	if err := flags.Parse(extra); err != nil {
-		return err
-	}
+func configure(config string) error {
 	excludes = map[string][]*regexp.Regexp{}
-	if *config == "" {
+	if config == "" {
 		return nil
 	}
 	var err error
-	excludes, err = loadExcludes(*config, analyzers)
+	excludes, err = loadExcludes(config, analyzers)
 	return err
 }
 
@@ -186,7 +179,7 @@ type diagnostic struct {
 	Posn string `json:"posn"`
 }
 
-func filter(_ *unit.Config, tree unit.Tree) unit.Tree {
+func filter(tree unit.Tree) unit.Tree {
 	for _, byAnalyzer := range tree {
 		for name, raw := range byAnalyzer {
 			res := excludes[name]
@@ -231,10 +224,10 @@ func excluded(res []*regexp.Regexp, posn string) bool {
 	return false
 }
 
-func Main(args []string, stdout, stderr io.Writer) int {
-	opts := unit.Options{
-		Configure: configure,
-		Filter:    filter,
-	}
-	return unit.Run("govet", analyzers, opts, args, stdout, stderr)
+/* Tool runs the vet analyzers; its config excludes files per analyzer. */
+var Tool = unit.Tool{
+	Name:      "govet",
+	Configure: configure,
+	Analyzers: func() []*analysis.Analyzer { return analyzers },
+	Filter:    filter,
 }

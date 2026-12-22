@@ -1,6 +1,7 @@
 """Analysis tests for coverlet coverage on .NET test forwarders."""
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
+load("//core/testing:defs.bzl", "coverage_subject_settings")
 
 visibility(["//csharp/tests/fixtures/xunit", "//fsharp/tests/fixtures/xunit"])
 
@@ -62,15 +63,9 @@ def _coverage_test(expect_coverlet, expect_test_assembly = False, config_setting
         config_settings = config_settings,
     )
 
-_coverage_on_test = _coverage_test(True, config_settings = {
-    "//command_line_option:collect_code_coverage": True,
-    "//command_line_option:instrument_test_targets": False,
-})
+_coverage_on_test = _coverage_test(True, config_settings = coverage_subject_settings() | {"//command_line_option:instrument_test_targets": False})
 
-_coverage_on_test_targets_test = _coverage_test(True, expect_test_assembly = True, config_settings = {
-    "//command_line_option:collect_code_coverage": True,
-    "//command_line_option:instrument_test_targets": True,
-})
+_coverage_on_test_targets_test = _coverage_test(True, expect_test_assembly = True, config_settings = coverage_subject_settings())
 
 _coverage_off_test = _coverage_test(False)
 

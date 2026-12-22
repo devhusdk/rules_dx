@@ -204,6 +204,10 @@ def dropped_import_libs(paths):
     """Returns the paths whose file name is a dropped Windows import library."""
     return [path for path in paths if path.rsplit("/", 1)[-1] in WINDOWS_DROPPED_IMPORT_LIBS]
 
+def shared_profiling_files(paths):
+    """Returns the paths of the libraries and interfaces that only a profiled, dynamically linked program reads."""
+    return [path for path in paths if path.endswith(".p_dyn_hi") or "_p-ghc" in path.rsplit("/", 1)[-1]]
+
 def host_path(settings):
     """Returns whether settings text quotes an absolute host path."""
     if "\"/" in settings:
@@ -667,6 +671,8 @@ def _ghc_repo_impl(rctx):
         _cross_libdir(rctx, host, cell)
         if host.runtime:
             _runtime_closure(rctx, host, HOST_CLOSURE_DIR)
+    for path in shared_profiling_files(_files_under(rctx.path(LIBDIR))):
+        rctx.delete(path)
     apks = getattr(cell, "apks", [])
     if apks:
         _apk_closure(rctx, cell)

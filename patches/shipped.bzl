@@ -171,6 +171,7 @@ SHIPPED = json.decode("""[
       "rules_go/pure_attribute_target_scope.patch",
       "rules_go/builder_cc_copy_windows.patch",
       "rules_go/stdlib_unrecorded_ldflags.patch",
+      "rules_go/stdlib_without_tools.patch",
       "rules_go/package_metadata.patch"
     ],
     "version": "0.66.0"

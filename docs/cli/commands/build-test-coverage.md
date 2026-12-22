@@ -63,7 +63,7 @@ dx coverage --report lcov=lcov.info
 Build runnable targets, then run them one after another.
 
 ```text
-dx run [--platform <name>] [--debug|--release] [--timings] [--bazel-option <token>]... <label...> [-- app-args...]
+dx run [--platform <name>] [--debug|--release] [--timings] [--bazel-option <token>]... [scope...] [-- app-args...]
 ```
 
 ```sh

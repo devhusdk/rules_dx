@@ -294,9 +294,9 @@ static BENCH: CommandMeta = CommandMeta {
 static RUN: CommandMeta = CommandMeta {
     command: Command::Run,
     name: "run",
-    scope_policy: "require",
+    scope_policy: "default-only-runnable",
     describe: "build and run runnable targets sequentially (labels/patterns; file/dir scopes need exactly one runnable)",
-    usage: "Usage: dx run [--platform <name>] [--debug|--release] [--timings] [--bazel-option <token>]... <label> ... [-- app-args ...]",
+    usage: "Usage: dx run [--platform <name>] [--debug|--release] [--timings] [--bazel-option <token>]... [scope ...] [-- app-args ...]",
     scopes: "Scopes: explicit Bazel labels/patterns (//..., //pkg:target, @repo//...), or workspace-relative files/dirs resolved via Bazel query. With no scope, runs the only executable target in the repo or lists up to 10 to choose from; file/dir scopes need exactly one runnable. With several targets, dx skips each one incompatible with this platform and prints one line per skip; it fails when every target is incompatible.",
     is_managed: false,
     is_adoption: false,
@@ -309,7 +309,7 @@ static RUN: CommandMeta = CommandMeta {
 static DEPLOY: CommandMeta = CommandMeta {
     command: Command::Deploy,
     name: "deploy",
-    scope_policy: "require-label",
+    scope_policy: "require-label|pattern",
     describe: "dry run one deploy target or every release deployment in a pattern; --apply publishes one",
     usage: "Usage: dx deploy [--apply] [--debug|--release] <label> [-- app-args ...]\n       dx deploy [--debug|--release] <pattern> [-- app-args ...]",
     scopes: "Scopes: exactly one main-workspace label (//pkg:target), or one pattern (//...) without --apply to dry run every deployment tagged release in it, skipping [scope] exclude in dx.toml; multiple scopes, a pattern with --apply, and file/path scopes are usage failures.",

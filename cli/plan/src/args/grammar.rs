@@ -593,7 +593,7 @@ flag_group! {
 
 flag_group! {
     NoGenerateFlag, {
-        #[arg(long = "no-generate", help = "Write the files and the rules_dx patches, but skip the generate that `dx init --apply` ends with")]
+        #[arg(long = "no-generate", overrides_with = "no_generate", help = "Write the files and the rules_dx patches, but skip the generate that `dx init --apply` ends with")]
         no_generate: bool,
     }
 }

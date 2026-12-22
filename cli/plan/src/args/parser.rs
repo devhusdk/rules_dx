@@ -231,7 +231,13 @@ fn validate_worktree(targets: &[String]) -> Result<(), ArgsError> {
         other => return Err(unsupported(command, other)),
     };
     if targets.len() < min {
-        return Err(missing_positional(command));
+        return Err(ArgsError::MissingValue {
+            option: if sub == "hook" {
+                format!("<{}>", Kind::names().replace(", ", "|"))
+            } else {
+                "<branch>".to_owned()
+            },
+        });
     }
     if let Some(extra) = targets.get(max) {
         return Err(extra_positional(command, extra));

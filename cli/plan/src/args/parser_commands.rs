@@ -3,7 +3,7 @@ use super::super::scope_error;
 use super::super::{ArgsError, Command, assert_usage};
 use super::parse;
 use crate::plan::rules_dx_label;
-use crate::resolve::{DeployTarget, ResolveError, resolve_deploy};
+use crate::resolve::{DeployTarget, FakeQuery, ResolveError, resolve_deploy, resolve_run};
 use clap::ValueEnum as _;
 use core::iter;
 use dx_output::{OutputMode, Threshold};
@@ -710,12 +710,6 @@ fn worktree_rejects_bad_subcommands_and_arity() {
     assert_unsupported(&["worktree", "add", "a", "b"], "b");
     assert_unsupported(&["worktree", "list", "extra"], "extra");
     assert_unsupported(&["worktree", "list", "--", "--jobs=1"], "--");
-    assert_eq!(
-        parse(&strings(&["worktree", "add"])).expect_err("add without a name"),
-        ArgsError::MissingValue {
-            option: "worktree".to_owned()
-        }
-    );
     let hook = ["worktree", "hook", "remvoe"];
     assert_usage(
         hook,
@@ -1029,7 +1023,22 @@ fn the_published_scope_policy_is_what_the_command_does() {
         let bare = parse(&strings(&[name]));
         let scoped = parse(&strings(&[name, "//pkg:target"]));
         match command.scope_policy() {
-            policy if policy.starts_with("default-") => {
+            "default-only-runnable" => {
+                let scratch = dx_test_scratch::tempdir("dx-scope-policy-");
+                let query = FakeQuery::new(vec![
+                    FakeQuery::ok("//app:bin\n//app:lib\n"),
+                    FakeQuery::ok("@@//app:bin|True\n@@//app:lib|False\n"),
+                ]);
+                let targets = bare.expect(name).targets;
+                assert_eq!(
+                    resolve_run(&targets, scratch.path(), &query, &[]),
+                    Ok(strings(&["//app:bin"])),
+                    "dx {name}"
+                );
+                assert!(scoped.is_ok(), "dx {name}: {scoped:?}");
+            }
+            policy @ ("default-//..." | "default-repo" | "default-repo|exact-label") => {
+                assert_ne!(command, &Command::Run, "{policy}");
                 assert!(bare.is_ok(), "dx {name} ({policy}): {bare:?}");
                 assert!(scoped.is_ok(), "dx {name} ({policy}): {scoped:?}");
             }
@@ -1043,26 +1052,46 @@ fn the_published_scope_policy_is_what_the_command_does() {
                     "dx {name} ({policy}): {several:?}"
                 );
             }
-            "require-label" => {
-                let resolve = |words: &[&str]| {
-                    resolve_deploy(&parse(&strings(words)).expect(name).targets, false)
-                };
-                assert_eq!(
-                    resolve(&[name]),
-                    Err(ResolveError::DeployCount { count: 0 }),
-                    "dx {name}"
-                );
-                assert_eq!(
-                    resolve(&[name, "//pkg:target"]),
-                    Ok(DeployTarget::Label("//pkg:target".to_owned())),
-                    "dx {name}"
-                );
+            "require-label|pattern" => {
+                let label = "//pkg:target".to_owned();
+                let pattern = "//...".to_owned();
+                for (words, apply, want) in [
+                    (
+                        &[name][..],
+                        false,
+                        Err(ResolveError::DeployCount { count: 0 }),
+                    ),
+                    (
+                        &[name, &label],
+                        false,
+                        Ok(DeployTarget::Label(label.clone())),
+                    ),
+                    (
+                        &[name, &label],
+                        true,
+                        Ok(DeployTarget::Label(label.clone())),
+                    ),
+                    (
+                        &[name, &pattern],
+                        false,
+                        Ok(DeployTarget::Release(pattern.clone())),
+                    ),
+                    (
+                        &[name, &pattern],
+                        true,
+                        Err(ResolveError::DeployScope {
+                            scope: pattern.clone(),
+                        }),
+                    ),
+                ] {
+                    let targets = parse(&strings(words)).expect(name).targets;
+                    assert_eq!(resolve_deploy(&targets, apply), want, "{words:?} {apply}");
+                }
             }
-            "require" if command != &Command::Run => assert!(
+            "require" => assert!(
                 matches!(bare, Err(ArgsError::MissingValue { .. })),
                 "dx {name}: {bare:?}"
             ),
-            "require" => {}
             "reject" if matches!(command, Command::Config | Command::Explain) => {
                 assert!(bare.is_ok(), "dx {name}: {bare:?}");
                 assert_eq!(named(name).targets, ["cargo"], "dx {name}");
@@ -1090,7 +1119,9 @@ fn a_missing_or_extra_word_is_named() {
         (&["completion"], "<shell>"),
         (&["config", "diff"], "<tool>"),
         (&["config", "override"], "<tool>"),
-        (&["worktree", "path"], "worktree"),
+        (&["worktree", "add"], "<branch>"),
+        (&["worktree", "path"], "<branch>"),
+        (&["worktree", "hook"], "<create|remove|stop|guard|bazel>"),
     ] {
         assert_eq!(
             parse(&strings(words)),

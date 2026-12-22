@@ -9,11 +9,11 @@ use dx_adopt::{FileSnapshot, SourceTree};
 use dx_conventional as conventional;
 use dx_conventional::LOG_ARGS;
 use dx_error::code::ErrorCode;
+use dx_error::notice::NoticeCode;
 use dx_exec_core::common::{
-    ActionTally, BAZEL_TESTS_FAILED, CODE_COMMIT_NOT_CONVENTIONAL, CODE_PATCH_UPSTREAM_RELEASED,
-    CODE_UMBRELLA_PHASE_FINDINGS, CODE_UMBRELLA_PHASE_SKIPPED, Env, LatchedOut, PhaseEffects,
-    PhaseKind, PhaseRun, check_stdout_write, emit_built, emit_event, kept_child, pre_exec,
-    print_phase, report_write_failed, write_report_file,
+    ActionTally, BAZEL_TESTS_FAILED, Env, LatchedOut, PhaseEffects, PhaseKind, PhaseRun,
+    check_stdout_write, emit_built, emit_event, kept_child, pre_exec, print_phase,
+    report_write_failed, write_report_file,
 };
 use dx_exec_core::failure::report_problems;
 use dx_exec_generate::{execute_generate_phase, execute_generate_request};
@@ -698,7 +698,7 @@ fn announce_skip(
     let notice = NoticeEvent {
         related_command: Some(command.to_owned()),
         ..NoticeEvent::warning(
-            CODE_UMBRELLA_PHASE_SKIPPED,
+            NoticeCode::UmbrellaPhaseSkipped,
             format!("{phase} skipped after {cause}"),
         )
     };
@@ -717,7 +717,7 @@ fn announce_findings(
     let notice = NoticeEvent {
         related_command: Some(command.to_owned()),
         ..NoticeEvent::warning(
-            CODE_UMBRELLA_PHASE_FINDINGS,
+            NoticeCode::UmbrellaPhaseFindings,
             format!("{phase} reported findings"),
         )
     };
@@ -1748,7 +1748,7 @@ fn flag_released_patches(
         if base.request.common.output == OutputMode::Json {
             let notice = NoticeEvent {
                 related_command: Some(base.command.to_owned()),
-                ..NoticeEvent::warning(CODE_PATCH_UPSTREAM_RELEASED, message)
+                ..NoticeEvent::warning(NoticeCode::PatchUpstreamReleased, message)
             };
             emit_built(
                 out,
@@ -1790,7 +1790,7 @@ fn lint_commits(
         if output == OutputMode::Json {
             let notice = NoticeEvent {
                 related_command: Some(command_2.to_owned()),
-                ..NoticeEvent::warning(CODE_COMMIT_NOT_CONVENTIONAL, message)
+                ..NoticeEvent::warning(NoticeCode::CommitNotConventional, message)
             };
             emit_built(out, correlated(notice_event(&notice), command_2, "commits"))?;
         } else {

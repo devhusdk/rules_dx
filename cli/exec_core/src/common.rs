@@ -15,6 +15,7 @@ use dx_adopt::SourceTree;
 use dx_bep::ArtifactReader;
 use dx_digest::blake3 as digest;
 use dx_error::code::ErrorCode;
+use dx_error::notice::NoticeCode;
 use dx_output::{
     ActionCounts, ChangeEvent, ChangeKind, DiagnosticEvent, FindingRecord, NoticeEvent, OutputMode,
     Severity, Span, command_started, notice_event, write_event,
@@ -43,8 +44,6 @@ use std::sync::Mutex;
 
 pub use crate::failure::{Failure, emit_failure_events, report_failure};
 
-pub use crate::notice_codes::*;
-
 const OFFLINE_MARKER: &str = " (offline, cache-only)";
 
 const FROZEN_MARKER: &str = " (frozen, no resolution changes)";
@@ -65,15 +64,6 @@ pub const REASON_CONFLICTING_CANDIDATES: &str = "conflicting_candidates";
 
 pub const REASON_OUTSIDE_WORKSPACE: &str = "outside_workspace";
 
-pub const CODE_DISK_LOW: &str = "disk_low";
-
-pub const CODE_SCOPE_EXCLUDED: &str = "scope_excluded";
-pub const CODE_COVERAGE_EMPTY: &str = "coverage_empty";
-
-pub const CODE_COVERAGE_SOURCES: &str = "coverage_sources";
-pub const CODE_CLEAN_REMOVED: &str = "clean_removed";
-pub const CODE_LOCK_CURRENT: &str = "lock_current";
-pub const CODE_LOCK_UPDATED: &str = "lock_updated";
 pub const BAZEL_BUILD_FAILED: i32 = 1;
 pub const BAZEL_USAGE: i32 = 2;
 pub const BAZEL_TESTS_FAILED: i32 = 3;
@@ -1195,11 +1185,14 @@ pub fn warn_scope_excluded(
         let message = format!(
             "{label} is excluded by dx.toml [scope] exclude; running it because it was named"
         );
-        dx_output::write_stderr(err, format_args!("dx: {CODE_SCOPE_EXCLUDED}: {message}\n"));
+        dx_output::write_stderr(
+            err,
+            format_args!("dx: {}: {message}\n", NoticeCode::ScopeExcluded.name()),
+        );
         if output == OutputMode::Json {
             emit_built(
                 out,
-                notice_event(&NoticeEvent::warning(CODE_SCOPE_EXCLUDED, message)),
+                notice_event(&NoticeEvent::warning(NoticeCode::ScopeExcluded, message)),
             )?;
         }
     }
@@ -1224,13 +1217,16 @@ fn warn_low_disk(
         return Ok(());
     };
     let message = disk::low_message(&path, free);
-    dx_output::write_stderr(err, format_args!("dx: {CODE_DISK_LOW}: {message}\n"));
+    dx_output::write_stderr(
+        err,
+        format_args!("dx: {}: {message}\n", NoticeCode::DiskLow.name()),
+    );
     if output != OutputMode::Json {
         return Ok(());
     }
     emit_built(
         out,
-        notice_event(&NoticeEvent::warning(CODE_DISK_LOW, message)),
+        notice_event(&NoticeEvent::warning(NoticeCode::DiskLow, message)),
     )?;
     flush_out(out)
 }

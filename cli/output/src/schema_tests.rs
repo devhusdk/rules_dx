@@ -13,6 +13,7 @@ use crate::{
     test_outcome_event, with_correlation,
 };
 use dx_error::code::ErrorCode;
+use dx_error::notice::NoticeCode;
 use jsonschema::draft202012;
 use serde_json::{Value, json};
 
@@ -326,7 +327,7 @@ fn detail_samples() -> Vec<Value> {
 }
 
 fn tail_samples() -> Vec<Value> {
-    let mut notice = NoticeEvent::info("code", "message");
+    let mut notice = NoticeEvent::info(NoticeCode::ToolSkipped, "message");
     notice.related_command = Some("check".to_owned());
     notice.scope = Some(vec!["//a".to_owned()]);
     notice.path = Some("a".to_owned());
@@ -346,7 +347,7 @@ fn tail_samples() -> Vec<Value> {
     let phase = |event: Value| nest_phase_event(event, "check", "lint", "c1").expect("nest");
     vec![
         init_plan_event(&plan).expect("plan"),
-        notice_event(&NoticeEvent::warning("code", "message")).expect("notice"),
+        notice_event(&NoticeEvent::warning(NoticeCode::ToolSkipped, "message")).expect("notice"),
         notice_value(&notice),
         operation_event("check", "lint", None).expect("operation"),
         owned_file_event(&OwnedFileEvent {

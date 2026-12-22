@@ -1,4 +1,5 @@
 Upstream: hermeticbuild/hermetic-llvm#1000
+Why: The runtimes build in one configuration whatever the coverage settings or `--allow_analysis_failures` of the targets that reach them, and the crt and other stage0 objects build once for the static and the shared runtimes, since the bootstrap transition pins the runtime linkmode (upstream: hermeticbuild/hermetic-llvm#1000; drop when an llvm release has it)
 
 diff --git a/tests/runtime_reset/BUILD.bazel b/tests/runtime_reset/BUILD.bazel
 new file mode 100644

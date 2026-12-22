@@ -27,7 +27,7 @@ _VISIBILITY = [
 ]
 
 filegroup(
-    name = "all",
+    name = "files",
     srcs = [
         "//core/quality/configs/ansible_lint:files",
         "//core/quality/configs/ast_grep:files",

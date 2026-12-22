@@ -5,10 +5,15 @@ use dx_testing::cli::strings;
 use std::path::{Path, PathBuf};
 
 fn repo_caches(machine: &Machine, startup: &[&str]) -> Vec<PathBuf> {
+    repo_caches_with(machine, true, startup)
+}
+
+fn repo_caches_with(machine: &Machine, read_user_rc: bool, startup: &[&str]) -> Vec<PathBuf> {
     repository_caches(
         &|name| machine.env.get(name).cloned(),
         Path::new("/ws"),
         &|path| machine.files.get(path).cloned(),
+        read_user_rc,
         &strings(startup),
         Os::Linux,
     )
@@ -36,6 +41,21 @@ fn repository_cache_flags_come_first_in_read_order() {
             PathBuf::from("/home/u/d"),
         ]
     );
+}
+
+#[test]
+fn a_run_without_the_user_rc_takes_only_the_caches_of_the_workspace() {
+    let machine = Machine::local()
+        .file("/ws/.bazelrc", "build --repository_cache=/a")
+        .file("/home/u/.bazelrc", "common --repository_cache=/d");
+    for (read_user_rc, expected) in [(true, vec!["/a", "/d"]), (false, vec!["/a"])] {
+        let expected: Vec<_> = expected.into_iter().map(PathBuf::from).collect();
+        assert_eq!(
+            repo_caches_with(&machine, read_user_rc, &[]),
+            expected,
+            "read_user_rc={read_user_rc}"
+        );
+    }
 }
 
 #[test]

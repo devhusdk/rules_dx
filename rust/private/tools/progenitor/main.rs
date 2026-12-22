@@ -45,6 +45,19 @@ fn main() -> ExitCode {
 mod tests {
     use super::*;
 
+    const SPEC: &str = r#"
+openapi: 3.0.0
+info: {title: pets, version: "1"}
+paths:
+  /pets/{pet_id}:
+    get:
+      operationId: get_pet
+      parameters:
+        - {name: pet_id, in: path, required: true, schema: {type: integer, format: int64}}
+      responses:
+        "204": {description: found}
+"#;
+
     #[test]
     fn rejects_non_openapi_input() {
         let error = generate("not: an api").unwrap_err();
@@ -52,7 +65,25 @@ mod tests {
     }
 
     #[test]
-    fn needs_two_arguments() {
-        assert_eq!(run(&[]).unwrap_err(), "usage: dx_progenitor SPEC OUT");
+    fn each_operation_becomes_a_client_method() {
+        let code = generate(SPEC).unwrap();
+        for wanted in ["pub struct Client", "pub async fn get_pet<", "pet_id: i64"] {
+            assert!(code.contains(wanted), "{wanted} is missing from:\n{code}");
+        }
+    }
+
+    #[test]
+    fn a_failed_run_says_which_file_it_could_not_use() {
+        let usage = "usage: dx_progenitor SPEC OUT";
+        let missing = "/nonexistent/dx/api.yaml";
+        for (args, wanted) in [
+            (&[][..], usage),
+            (&["a", "b", "c"], usage),
+            (&[missing, "out.rs"], "read /nonexistent/dx/api.yaml: "),
+        ] {
+            let args: Vec<String> = args.iter().map(ToString::to_string).collect();
+            let error = run(&args).unwrap_err();
+            assert!(error.starts_with(wanted), "{args:?}: {error}");
+        }
     }
 }

@@ -584,7 +584,7 @@ fn check_keeps_every_phase_finding_when_the_report_cannot_be_written() {
     let consumer = Consumer::new();
     let workspace = consumer.workspace();
     let plan = dx_adopt::plan_user_patches(&workspace).expect("plan");
-    drop(dx_adopt::user_patches::apply(&workspace, &plan).expect("patches"));
+    dx_adopt::user_patches::apply(&workspace, &plan, &mut Vec::new()).expect("patches");
     let witness = consumer.stage_findings();
     fs::create_dir_all(consumer.workspace().join("rep.sarif")).expect("destination dir");
     let outcome = consumer.run(

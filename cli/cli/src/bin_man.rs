@@ -5,6 +5,7 @@ use std::process::ExitCode;
 use dx_error::DxError;
 use dx_plan::args;
 use std::env;
+use std::ffi::OsStr;
 use std::fs;
 use std::fs::File;
 
@@ -21,11 +22,11 @@ fn main() -> ExitCode {
 
 fn run(requested: Option<PathBuf>) -> Result<(), DxError> {
     let out = requested.ok_or_else(|| DxError::usage("usage: dx_man <output-file>"))?;
-    let buffer = if out.extension().is_some_and(|extension| extension == "md") {
-        args::command_reference().into_bytes()
-    } else {
-        args::man_page()
-            .map_err(|error| DxError::failure(format!("dx_man: render failed: {error}")))?
+    let buffer = match out.file_name().and_then(OsStr::to_str) {
+        Some("command-flags.md") => args::command_reference().into_bytes(),
+        Some("error-codes.md") => args::error_code_reference().into_bytes(),
+        _ => args::man_page()
+            .map_err(|error| DxError::failure(format!("dx_man: render failed: {error}")))?,
     };
     if let Some(parent) = out.parent()
         && !parent.as_os_str().is_empty()
@@ -74,14 +75,16 @@ mod tests {
     }
 
     #[test]
-    fn a_markdown_output_gets_the_command_reference() {
+    fn the_output_name_selects_the_markdown_page() {
         let dir = dx_test_scratch::tempdir("dx_man");
-        let out = dir.path().join("command-flags.md");
-        run(Some(out.clone())).expect("write the page");
-        assert_eq!(
-            fs::read_to_string(&out).expect("read the page"),
-            args::command_reference()
-        );
+        for (name, page) in [
+            ("command-flags.md", args::command_reference()),
+            ("error-codes.md", args::error_code_reference()),
+        ] {
+            let out = dir.path().join(name);
+            run(Some(out.clone())).expect("write the page");
+            assert_eq!(fs::read_to_string(&out).expect("read the page"), page);
+        }
     }
 
     #[test]

@@ -1,4 +1,5 @@
 Upstream: bazel-contrib/rules_shell#83
+Why: `sh_toolchain` takes the shell as a `shell` label. Windows `sh_binary` and `sh_test` targets get its runfiles and their launcher runs it from runfiles, so launchers and test action keys no longer contain the host's bash path; `@dx_msys2_sh` registers the pinned MSYS2 bash this way, and registers nothing when `sh_toolchain` has no `shell` attribute, as in an unpatched rules_shell (upstream: bazel-contrib/rules_shell#83, issue #82; drop when a rules_shell release has it)
 diff --git a/shell/private/sh_executable.bzl b/shell/private/sh_executable.bzl
 index d16183d..ca156c1 100644
 --- a/shell/private/sh_executable.bzl

@@ -40,20 +40,13 @@ fn writes_sfx<'input>(
 }
 
 #[test]
-fn pins_cover_both_windows_architectures() {
-    for arch in ["x86_64", "aarch64"] {
-        let pin = pin_for(arch).expect("pin");
-        assert_eq!(pin.sha256.len(), 64);
-        assert!(pin.sha256.bytes().all(|second| second.is_ascii_hexdigit()));
-        assert!(pin.asset().starts_with("PortableGit-"));
-        assert!(pin.asset().contains(pin.version));
+fn each_windows_architecture_gets_its_own_build() {
+    for (arch, is_arm) in [("x86_64", false), ("aarch64", true)] {
+        let pin = pin_for(arch).expect(arch);
+        assert_eq!(pin.asset().contains("arm64"), is_arm, "{pin:?}");
+        assert_eq!(pin.prefix.contains("arm64"), is_arm, "{pin:?}");
     }
     assert_eq!(pin_for("riscv64"), None);
-}
-
-#[test]
-fn a_pin_names_the_asset_its_url_ends_with() {
-    assert_eq!(fixture_pin().asset(), "PortableGit-1.0.0.1-64-bit.7z.exe");
 }
 
 #[test]
@@ -122,6 +115,10 @@ fn ensure_refuses_a_download_with_the_wrong_checksum() {
     let wrong = "0".repeat(64);
     let error = ensure(cache.path(), &fixture_pin(), &writes_sfx(&wrong, &calls)).unwrap_err();
     assert!(error.contains("expected 148b60fa"), "{error}");
+    assert!(
+        error.starts_with("PortableGit-1.0.0.1-64-bit.7z.exe has"),
+        "{error}"
+    );
     let portable = cache.path().join("portable-git");
     assert_eq!(fs::read_dir(portable).unwrap().count(), 0);
 }

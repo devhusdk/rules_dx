@@ -1,4 +1,5 @@
 Upstream: bazelbuild/rules_cc#1037
+Why: The `CppModuleMap` action is path mapped when every tool of every action of the cc toolchain that can read a module map is tagged `supports-path-mapping`, leaving out actions gated by a feature the toolchain does not declare, so under `--experimental_output_paths=strip` the module maps of the staged libc++ and libc++abi builds name generated headers such as `__config_site` by their `bazel-out/cfg/` path and are the same in every configuration. The choice is per toolchain because dependents read a module map too, with their own features, and `layering_check` fails when a compile reads a module map that names paths from the other side of the mapping (upstream: bazelbuild/rules_cc#1037; drop when a rules_cc release has it)
 
 diff --git a/cc/private/compile/BUILD b/cc/private/compile/BUILD
 index c8e69b1..08738ea 100644

@@ -240,12 +240,12 @@ mod tests {
                                 &[],
                                 crate::spawn::TIMEOUT,
                             )
-                            .map(|out| (out.code, out.stderr))
+                            .map(|out| (out.exit, out.stderr))
                         });
                         match ran {
-                            Ok((Some(0), _stderr)) => {}
-                            Ok((code, stderr)) => failed.push(format!(
-                                "{name}: exit {code:?}, stderr {:?}",
+                            Ok((Ok(0), _stderr)) => {}
+                            Ok((exit, stderr)) => failed.push(format!(
+                                "{name}: {exit:?}, stderr {:?}",
                                 String::from_utf8_lossy(&stderr)
                             )),
                             Err(err) => failed.push(format!("{name}: {err}")),

@@ -1,4 +1,5 @@
 Upstream: held (hermeticbuild/rules_rust)
+Why: `rust_clippy_action` takes a `metadata_output` file and writes the crate's `.rmeta` there, so the Clippy of a dependent can read it instead of the `RustcMetadata` hollow rlib, as `cargo clippy` does, and `dx check` type-checks each library once (upstream: held, hermeticbuild/rules_rust; drop when a rules_rs release has it)
 --- a/rust/private/clippy.bzl
 +++ b/rust/private/clippy.bzl
 @@ -125,7 +125,8 @@

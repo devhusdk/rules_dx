@@ -1,4 +1,5 @@
 Upstream: held (aran/rules_dart)
+Why: Under coverage a `dart_test` carries the SDK's VM service snapshot, which `dart` starts the service from, and runs the service built into the VM where the SDK archive lacks that snapshot (Windows arm64 of 3.14) (not posted: aran/rules_dart main has the same gap)
 
 diff -ruN a/dart/private/dart_test.bzl b/dart/private/dart_test.bzl
 --- a/dart/private/dart_test.bzl	2026-12-19 04:08:35.356398066 +0100

@@ -399,6 +399,12 @@ mod tests {
             ("fork/latest", Some(("fork", "", true))),
             ("8.x", Some(("bazelbuild", "8.", true))),
             ("8.1.*", Some(("bazelbuild", "8.1.", true))),
+            ("/8.1.0", None),
+            ("a\\b/8.1.0", None),
+            ("8.1.x-dx1", None),
+            ("9.*-rc1", None),
+            ("ae86084cb0ecdf744c824cffb3dedf28c91413zz", None),
+            ("ae86084", None),
             ("latest-1", None),
             ("last_green", None),
             ("rolling", None),
@@ -497,6 +503,45 @@ mod tests {
     }
 
     #[test]
+    fn metadata_that_names_no_download_offers_nothing_to_delete() {
+        for hash in ["", "../other", "..", "cafe-1", "beef"] {
+            let scratch = dx_test_scratch::tempdir("dx-worktree-bazelisk-");
+            let home = scratch.path();
+            let _old = install(home, "bazelbuild", "bazel-7.0.0-linux-x86_64", "aa", 0);
+            for dir in ["other", "sha256/cafe-1"] {
+                fs::create_dir_all(home.join("downloads").join(dir)).unwrap();
+            }
+            let metadata = home.join("downloads/metadata/bazelbuild/bazel-7.0.0-linux-x86_64");
+            fs::write(&metadata, hash).unwrap();
+            assert_eq!(unpinned(home, &[], u64::MAX), Vec::new(), "{hash:?}");
+        }
+    }
+
+    #[test]
+    fn a_binary_with_two_old_names_is_offered_once_with_both() {
+        let scratch = dx_test_scratch::tempdir("dx-worktree-bazelisk-");
+        let home = scratch.path();
+        let dir = install(home, "bazelbuild", "bazel-7.0.0-linux-x86_64", "aa", 0);
+        assert_eq!(
+            install(home, "devhusdk", "bazel-7.0.0-linux-x86_64", "aa", 0),
+            dir
+        );
+        let found = unpinned(home, &[], 100 * DAY);
+        let offered: Vec<(&Path, usize)> = found
+            .iter()
+            .map(|binary| (binary.dir.as_path(), binary.metadata.len()))
+            .collect();
+        assert_eq!(offered, [(dir.as_path(), 2)]);
+    }
+
+    #[test]
+    fn the_newest_installed_label_a_floating_pin_accepts_is_kept() {
+        let labels = ["8.9.0", "8.10.0", "8.11.0rc1", "9.1.0", "80.1.0"].map(str::to_owned);
+        let pins = ["8.x", "9.4.0-dx14", "7.x"].map(|value| pin(value).unwrap());
+        assert_eq!(pinned_labels(&pins, &labels), ["8.10.0", "9.4.0-dx14"]);
+    }
+
+    #[test]
     fn unpinned_lists_old_versions_no_pin_names() {
         let scratch = dx_test_scratch::tempdir("dx-worktree-bazelisk-");
         let home = scratch.path();
@@ -519,12 +564,6 @@ mod tests {
             now - 60,
         );
         let _unused1 = install(home, "bazelbuild", "bazel-7.0.0-linux-x86_64", "aa", 0);
-        dx_test_scratch::write(
-            home,
-            "downloads/metadata/bazelbuild/bazel-6.0.0-linux-x86_64",
-            "../x",
-        )
-        .unwrap();
         let pins = vec![pin("devhusdk/9.4.0-dx14").unwrap()];
         let found = unpinned(home, &pins, now);
         let dirs: Vec<PathBuf> = found.iter().map(|binary| binary.dir.clone()).collect();

@@ -1,4 +1,5 @@
 Upstream: hermeticbuild/rules_rust#176
+Why: The `*_without_process_wrapper` rules resolve the new `@rules_rust//rust:bootstrap_toolchain_type` instead of moving to a configuration with `bootstrap_setting` set, and use bootstrap allocator libraries that resolve it too, so `process_wrapper` builds in the configuration of the tools that run it instead of a copy of each exec configuration that analyzes the C++ toolchains again
 diff --git a/ffi/rs/BUILD.bazel b/ffi/rs/BUILD.bazel
 index 4a659ea86..faf54a3b7 100644
 --- a/ffi/rs/BUILD.bazel

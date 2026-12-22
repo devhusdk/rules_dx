@@ -3,7 +3,7 @@ use crate::host::Host;
 use crate::oci;
 use crate::schema::{
     Capture, CleanReport, Command, Convergence, EXECROOT, FILE_DIRS, FILES, FILES_JOINED, Fix,
-    Plan, Rendered, Run, SCRATCH, SCRATCH_URL, Stage, Step,
+    Plan, Rendered, Results, Run, SCRATCH, SCRATCH_URL, Stage, Step,
 };
 use crate::scratch::{Scratch, ShortTmp};
 use crate::semanticdb;
@@ -24,8 +24,6 @@ use std::ffi::OsString;
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
-
-const JVM_START_FAILURE: &[u8] = b"Error occurred during initialization of VM";
 
 pub(crate) const TIMEOUT: Duration = spawn::TIMEOUT;
 const NAMED_FILES: usize = 10;
@@ -115,24 +113,27 @@ impl Engine<'_> {
     }
 
     fn captured(
-        tool: &str,
+        stage: &Stage,
         command: &Command,
+        out: &Output,
         root: &str,
         exec_root: &str,
         roots: &[Root<'_>],
     ) -> Result<BTreeMap<String, Vec<u8>>, ExecError> {
+        let tool = &stage.tool;
         let mut files = BTreeMap::new();
         for template in &command.outputs {
             let path = expanded(template, root, exec_root);
-            match fs::read(&path) {
-                Ok(bytes) => {
-                    let name =
-                        String::from_utf8_lossy(&tokenized(path.as_bytes(), roots)).into_owned();
-                    let _unused = files.insert(name, bytes);
+            let name = String::from_utf8_lossy(&tokenized(path.as_bytes(), roots)).into_owned();
+            let bytes = fs::read(&path).map_err(|err| match err.kind() {
+                io::ErrorKind::NotFound => {
+                    crashed(stage, &format!("check did not write {name}"), &printed(out))
                 }
-                Err(err) if err.kind() == io::ErrorKind::NotFound => {}
-                Err(err) => return Err(failed(tool, format!("read output {path}: {err}"))),
-            }
+                _ => failed(tool, format!("read output {path}: {err}")),
+            })?;
+            fs::remove_file(&path)
+                .map_err(|err| failed(tool, format!("remove output {path}: {err}")))?;
+            let _unused = files.insert(name, bytes);
         }
         Ok(files)
     }
@@ -328,7 +329,7 @@ impl Engine<'_> {
                 batch_files.push(file.clone());
             }
             Self::stage(session, stage, current, &batch_targets)?;
-            let accepted = self.spawn_fix(tool, fix, session, &batch_targets, &batch_files)?;
+            let accepted = self.spawn_fix(stage, fix, session, &batch_targets, &batch_files)?;
             if accepted || batch_files.len() == 1 {
                 for (path, file) in batch_targets.iter().zip(&batch_files) {
                     let text = if accepted {
@@ -343,7 +344,7 @@ impl Engine<'_> {
             for (path, file) in batch_targets.iter().zip(&batch_files) {
                 Self::stage(session, stage, current, slice::from_ref(path))?;
                 let text = if self.spawn_fix(
-                    tool,
+                    stage,
                     fix,
                     session,
                     slice::from_ref(path),
@@ -453,7 +454,7 @@ impl Engine<'_> {
     }
 
     fn record(
-        tool: &str,
+        stage: &Stage,
         command: &Command,
         spawned: Spawned,
         root: &str,
@@ -462,12 +463,12 @@ impl Engine<'_> {
         (origin, step): (Origin<'_>, usize),
     ) -> Result<Run, ExecError> {
         let roots = spawned.roots(root, exec_root);
-        let files = Self::captured(tool, command, root, exec_root, &roots)?;
+        let files = Self::captured(stage, command, &spawned.out, root, exec_root, &roots)?;
         let fixed = |bytes: &[u8]| scrubbed(&tokenized(bytes, &roots), &command.scrub);
         let stdout = fixed(&spawned.out.stdout);
         Ok(Run {
             batch: origin.batch.to_vec(),
-            code: spawned.out.code,
+            code: spawned.out.exit.as_ref().ok().copied(),
             files: files
                 .into_iter()
                 .map(|(path, bytes)| (path, fixed(&bytes)))
@@ -515,10 +516,9 @@ impl Engine<'_> {
                 paths.push(path);
             }
             let spawned = self.spawn(tool, &step.command, scratch, &paths)?;
-            tool_error(tool, &step.result_codes, &spawned.out)?;
-            passed &= spawned.out.code == Some(0i32);
+            passed &= finished(stage, "check", &step.results, &spawned.out, &paths)? == 0i32;
             runs.push(Self::record(
-                tool,
+                stage,
                 &step.command,
                 spawned,
                 root,
@@ -691,7 +691,6 @@ impl Engine<'_> {
             None => spawn::run(&os_argv, &cwd, &env, self.timeout)
                 .map_err(|err| failed(tool, format!("spawn: {err}")))?,
         };
-        jvm_started(tool, &out)?;
         let tmp_dir = short_tmp.map(|dir| path_text(dir.path())).transpose()?;
         let real_dirs = real_roots(&self.exec_root, command, &argv, root, &exec_root);
         let recorded = argv
@@ -713,14 +712,14 @@ impl Engine<'_> {
 
     fn spawn_fix(
         &self,
-        tool: &str,
+        stage: &Stage,
         fix: &Fix,
         session: &Session,
         names: &[String],
         files: &[String],
     ) -> Result<bool, ExecError> {
         if fix.groups.is_empty() {
-            return self.spawn_fix_command(tool, fix, &fix.command, session, files);
+            return self.spawn_fix_command(stage, fix, &fix.command, session, files);
         }
         let mut accepted = true;
         for group in &fix.groups {
@@ -731,7 +730,7 @@ impl Engine<'_> {
                 .map(|pair| pair.1.clone())
                 .collect();
             if !taken.is_empty() {
-                accepted &= self.spawn_fix_command(tool, fix, &group.command, session, &taken)?;
+                accepted &= self.spawn_fix_command(stage, fix, &group.command, session, &taken)?;
             }
         }
         Ok(accepted)
@@ -739,26 +738,25 @@ impl Engine<'_> {
 
     fn spawn_fix_command(
         &self,
-        tool: &str,
+        stage: &Stage,
         fix: &Fix,
         command: &Command,
         session: &Session,
         files: &[String],
     ) -> Result<bool, ExecError> {
-        let out = self.spawn(tool, command, &session.scratch, files)?.out;
+        let out = self
+            .spawn(&stage.tool, command, &session.scratch, files)?
+            .out;
         if let Some(line) = crash_line(&fix.crash, &out.stderr) {
-            return Err(failed(tool, format!("fixer crashed: {line}")));
+            return Err(crashed(stage, "fixer crashed", &line));
         }
-        let accepted = out.code.is_some_and(|code| fix.accept.contains(&code))
-            && (!fix.quiet_stderr || out.stderr.is_empty());
+        let code = finished(stage, "fixer", &fix.results, &out, files)?;
+        let accepted = fix.accept.contains(&code) && (!fix.quiet_stderr || out.stderr.is_empty());
         if fix.outputs_only && !accepted {
-            return Err(failed(
-                tool,
-                format!(
-                    "fixer exited {:?}: {}",
-                    out.code,
-                    String::from_utf8_lossy(&out.stderr).trim()
-                ),
+            return Err(crashed(
+                stage,
+                &format!("fixer exited {code}"),
+                String::from_utf8_lossy(&out.stderr).trim(),
             ));
         }
         Ok(accepted)
@@ -829,8 +827,7 @@ impl Engine<'_> {
                 continue;
             }
             let spawned = self.spawn(tool, &step.command, scratch, files)?;
-            tool_error(tool, &step.result_codes, &spawned.out)?;
-            passed = spawned.out.code == Some(0i32);
+            passed = finished(stage, "check", &step.results, &spawned.out, files)? == 0i32;
             failing |= !passed;
             if let Some(stdout_to) = step.stdout_to.as_ref().filter(|_| passed) {
                 let path = expanded(&stdout_to.path, root, &exec_root);
@@ -843,7 +840,7 @@ impl Engine<'_> {
                 }
             }
             runs.push(Self::record(
-                tool,
+                stage,
                 &step.command,
                 spawned,
                 root,
@@ -926,30 +923,27 @@ fn write_made(tool: &str, path: &str, bytes: &[u8]) -> Result<(), ExecError> {
     fs::write(target, bytes).map_err(|err| failed(tool, format!("write {path}: {err}")))
 }
 
-fn tool_error(tool: &str, result_codes: &[i32], out: &Output) -> Result<(), ExecError> {
-    let exit = match out.code {
-        None => "was killed by a signal".to_owned(),
-        Some(code) if result_codes.is_empty() || result_codes.contains(&code) => return Ok(()),
-        Some(code) => format!("exited {code}, not a result code {result_codes:?}"),
-    };
-    let output = printed(out);
-    if output.is_empty() {
-        return Err(failed(tool, format!("check {exit}")));
-    }
-    Err(failed(tool, format!("check {exit}: {output}")))
+fn finished(
+    stage: &Stage,
+    role: &str,
+    results: &Results,
+    out: &Output,
+    files: &[String],
+) -> Result<i32, ExecError> {
+    results
+        .exit_code(role, out, files)
+        .map_err(|reason| crashed(stage, &reason, &printed(out)))
 }
 
-fn jvm_started(tool: &str, out: &Output) -> Result<(), ExecError> {
-    let refused = [&out.stdout, &out.stderr]
-        .into_iter()
-        .any(|bytes| bytes.starts_with(JVM_START_FAILURE));
-    if out.code == Some(0i32) || !refused {
-        return Ok(());
+fn crashed(stage: &Stage, reason: &str, output: &str) -> ExecError {
+    let mut detail = reason.to_owned();
+    if let Some(config) = &stage.config {
+        detail = format!("{detail} (config {config})");
     }
-    Err(failed(
-        tool,
-        format!("the JVM did not start: {}", printed(out)),
-    ))
+    if !output.is_empty() {
+        detail = format!("{detail}: {output}");
+    }
+    failed(&stage.tool, detail)
 }
 
 fn printed(out: &Output) -> String {

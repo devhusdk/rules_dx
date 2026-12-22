@@ -440,8 +440,43 @@ mod tests {
 
     #[test]
     fn api_spec_nested_version_keys_do_not_count() {
-        let problems = check_root("r.yaml", &docs(&[("r.yaml", "info:\n  openapi: 3.1.0\n")]));
-        assert_eq!(rules(&problems), [RULE_ROOT]);
+        for (name, text, want) in [
+            ("nested only", "info:\n  openapi: 3.1.0\n", &[RULE_ROOT][..]),
+            ("scalar", "openapi: 3.1.0\ninfo:\n  swagger: x\n", &[]),
+            ("mapping", "openapi: 3.1.0\ninfo:\n  swagger: {}\n", &[]),
+            ("sequence", "openapi: 3.1.0\nx:\n- swagger: []\n", &[]),
+            (
+                "alias",
+                "openapi: 3.1.0\nx: &a {}\ninfo:\n  swagger: *a\n",
+                &[],
+            ),
+            (
+                "root alias",
+                "x: &a 3.1.0\nopenapi: 3.1.0\nswagger: *a\n",
+                &[RULE_ROOT],
+            ),
+        ] {
+            let problems = check_root("r.yaml", &docs(&[("r.yaml", text)]));
+            assert_eq!(rules(&problems), want, "{name}: {problems:?}");
+        }
+    }
+
+    #[test]
+    fn api_spec_places_a_bad_ref_on_its_value() {
+        for (reference, rule) in [
+            ("gone.yaml", RULE_UNRESOLVED_REF),
+            ("../../x.yaml", RULE_UNRESOLVED_REF),
+            ("https://e.test/a.yaml", RULE_REMOTE_REF),
+        ] {
+            let text = format!("openapi: 3.1.0\nx:\n  $ref: {reference}\n");
+            let problems = check_root("r.yaml", &docs(&[("r.yaml", &text)]));
+            assert_eq!(rules(&problems), [rule], "{reference}");
+            assert_eq!(
+                (problems[0].line, problems[0].column),
+                (3, 9),
+                "{reference}"
+            );
+        }
     }
 
     #[test]

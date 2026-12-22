@@ -45,6 +45,11 @@ pub fn parse_actionlint(
         if kind.is_empty() {
             return Err(ParseError::shape(TOOL, "missing kind"));
         }
+        let encoding = if kind == "expression" {
+            ColumnEncoding::Utf8
+        } else {
+            ColumnEncoding::Scalars
+        };
         findings.push(finding(
             TOOL,
             checked,
@@ -52,7 +57,7 @@ pub fn parse_actionlint(
             message.to_owned(),
             ToolSeverity::Error,
             json_position(entry),
-            ColumnEncoding::Scalars,
+            encoding,
         ));
     }
     require_findings(TOOL, &findings, code)?;
@@ -85,7 +90,9 @@ mod tests {
         assert_eq!(findings[0].finding.rule_id, "expression");
         assert_eq!(findings[0].finding.start.line, 9);
         assert_eq!(findings[0].finding.start.column, 14);
+        assert_eq!(findings[0].finding.encoding, ColumnEncoding::Utf8);
         assert_eq!(findings[1].finding.rule_id, "shellcheck");
+        assert_eq!(findings[1].finding.encoding, ColumnEncoding::Scalars);
         assert_eq!(findings[1].finding.severity, ToolSeverity::Error);
     }
 

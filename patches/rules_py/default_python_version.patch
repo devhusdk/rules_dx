@@ -1,4 +1,5 @@
 Upstream: none (rules_dx only: the default is the interpreter version rules_dx registers)
+Why: The `python_version` flag defaults to the interpreter version rules_dx registers, not to rules_python's default, so Python code gets matching wheels without a preset flag that makes every consumer fetch rules_py. Stays rules_dx only
 diff --git a/py/config.bzl b/py/config.bzl
 --- a/py/config.bzl
 +++ b/py/config.bzl

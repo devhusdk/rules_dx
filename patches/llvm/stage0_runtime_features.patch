@@ -1,4 +1,5 @@
 Upstream: hermeticbuild/hermetic-llvm#925
+Why: Stage0 runtime objects reset the same features as the bootstrap transition, so they share one configuration: `//cli/process/...` configures about 71k targets on Linux instead of 84k (upstream: hermeticbuild/hermetic-llvm#925; drop when an llvm release has it).
 diff --git a/tests/stage0_features/BUILD.bazel b/tests/stage0_features/BUILD.bazel
 new file mode 100644
 index 0000000..be73377

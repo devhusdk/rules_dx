@@ -264,6 +264,7 @@ impl Host for System {
                 &env_get,
                 workspace,
                 &|path| fs::read_to_string(path).ok(),
+                true,
                 &[],
                 Os::host(),
             );

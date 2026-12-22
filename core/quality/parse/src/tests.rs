@@ -2026,6 +2026,55 @@ fn a_cue_error_past_the_end_of_the_text_lands_on_its_end() {
 }
 
 #[test]
+fn an_actionlint_column_past_the_line_lands_on_the_end_of_that_line() {
+    let staged = staged();
+    let head = "on: push\njobs:\n  a:\n    runs-on: ubuntu-latest\n    steps:\n      - run: |";
+    let inside = "\n          echo hello\n          echo \"a\" ${{ foo.bar }}\n";
+    let run = |line: u64, column: u64| {
+        let report = serde_json::json!([{
+            "column": column,
+            "filepath": "ci.yml",
+            "kind": "expression",
+            "line": line,
+            "message": "undefined variable",
+        }]);
+        Run {
+            batch: batch(&["ci.yml"]),
+            code: Some(1),
+            stdout: report.to_string().into_bytes(),
+            ..Run::default()
+        }
+    };
+    let stage = ParseStage {
+        tool: "actionlint".to_owned(),
+        parsers: vec!["actionlint".to_owned()],
+        ..ParseStage::default()
+    };
+    for text in [
+        format!("{head}{inside}"),
+        format!("{head}{inside}").replace('\n', "\r\n"),
+    ] {
+        let files = texts(&[("ci.yml", &text)]);
+        let end = text.find('|').expect("block marker") as u64 + 1;
+        let expression = text.find("foo.bar").expect("expression") as u64;
+        for (line, column, want) in [(6, 38, end), (8, 24, expression)] {
+            assert_eq!(
+                staged.diagnosed_in(&stage, slice::from_ref(&run(line, column)), &files),
+                Ok(vec![(
+                    "ci.yml".to_owned(),
+                    Some(want),
+                    "undefined variable".to_owned()
+                )]),
+                "line {line}"
+            );
+        }
+        let _unplaced = staged
+            .diagnosed_in(&stage, slice::from_ref(&run(60, 1)), &files)
+            .unwrap_err();
+    }
+}
+
+#[test]
 fn a_cue_column_counts_the_bytes_of_the_line() {
     let staged = staged();
     let files = texts(&[("a.cue", "x: \"ééééé\" )\ny: 1\nz: 2\n")]);

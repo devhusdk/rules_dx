@@ -234,6 +234,7 @@ A live run refuses, with exit code 1, when:
 
 - `NPM_API_TOKEN` is missing, or holds whitespace or control characters.
 - `NPM_PUBLISH_APPROVED=1` is missing.
+- The version is `0.0.0` or `0.0.0-dryrun`.
 - `provenance` is `required` and there is no CI OIDC identity.
 
 Every run refuses when `NPM_PUBLISH_DRY_RUN` is set. For a dry run, leave out
@@ -972,7 +973,7 @@ on the source, the push is skipped. The run prints
 
 A live run refuses, with exit code 1, when:
 
-- The nuspec version is `0.0.0`.
+- The nuspec version is `0.0.0` or `0.0.0-dryrun`.
 - `NUGET_API_TOKEN` is missing.
 - `NUGET_PUBLISH_APPROVED=1` is missing.
 
@@ -1587,6 +1588,7 @@ and exits 1.
 A live run refuses, with exit code 1, when:
 
 - `PYPI_PUBLISH_APPROVED=1` is missing.
+- The version is `0.0.0`.
 - Neither `PYPI_API_TOKEN` nor a trusted-publisher identity is set.
 - Trusted publishing runs from a reusable workflow of another repository:
   the `job_workflow_ref` claim names a repository other than the
@@ -1904,6 +1906,7 @@ A live run refuses, with exit code 1, when:
 
 - `OPAM_API_TOKEN` is missing.
 - `OPAM_PUBLISH_APPROVED=1` is missing.
+- The version is `0.0.0` or `0.0.0-dryrun`.
 
 ## packagist_deploy
 

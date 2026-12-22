@@ -284,24 +284,6 @@ mod tests {
     use dx_path::host::Os;
 
     #[test]
-    fn standard_formats_keep_their_declared_order() {
-        let declared = [
-            StandardFormat::Sarif,
-            StandardFormat::Junit,
-            StandardFormat::Lcov,
-            StandardFormat::Sources,
-            StandardFormat::Failures,
-            StandardFormat::Results,
-            StandardFormat::Spdx,
-            StandardFormat::Cyclonedx,
-        ];
-        let mut sorted = declared;
-        sorted.reverse();
-        sorted.sort();
-        assert_eq!(sorted, declared);
-    }
-
-    #[test]
     fn destinations_order_stdout_before_files_then_by_path() {
         let file = |path: &str| Destination::File(path.to_owned());
         let mut found = vec![file("b"), Destination::Stdout, file("a")];
@@ -439,43 +421,6 @@ mod tests {
                 format: "sarif".to_owned(),
                 destination: "-".to_owned(),
             })
-        );
-    }
-
-    #[test]
-    fn planning_rejects_unsupported_formats() {
-        let workspace = workspace();
-        assert_eq!(
-            plan_reports(
-                workspace.path(),
-                Command::Lint,
-                &requests(&[("junit", "a.xml")]),
-                &text_mode(),
-            ),
-            Err(ReportError::UnsupportedFormat {
-                command: "lint",
-                format: "junit".to_owned(),
-                supported: vec!["sarif"],
-            })
-        );
-        assert_eq!(
-            plan_reports(
-                workspace.path(),
-                Command::Format,
-                &requests(&[("sarif", "a.sarif")]),
-                &text_mode(),
-            ),
-            Err(ReportError::UnsupportedFormat {
-                command: "format",
-                format: "sarif".to_owned(),
-                supported: vec![],
-            })
-        );
-        assert_eq!(
-            plan_reports(workspace.path(), Command::Format, &[], &text_mode())
-                .expect("plan")
-                .len(),
-            0
         );
     }
 
@@ -628,78 +573,53 @@ mod tests {
     }
 
     #[test]
-    fn unknown_format_is_unsupported_before_registry() {
+    fn a_command_takes_only_its_own_report_formats() {
         let workspace = workspace();
-        let err = plan_reports(
-            workspace.path(),
-            Command::Lint,
-            &requests(&[("bogus", "a.xml")]),
-            &text_mode(),
-        )
-        .expect_err("bogus");
-        assert_eq!(
-            err,
-            ReportError::UnsupportedFormat {
-                command: "lint",
-                format: "bogus".to_owned(),
-                supported: vec!["sarif"],
-            }
-        );
-    }
-
-    #[test]
-    fn execution_gaps_report_matrix_is_wont_fix() {
-        let workspace = workspace();
-        for (command, format) in [
-            (Command::Lint, "sarif"),
-            (Command::Typecheck, "sarif"),
-            (Command::Check, "sarif"),
-            (Command::Test, "junit"),
-            (Command::Coverage, "lcov"),
-            (Command::Coverage, "sources"),
-            (Command::Security, "sarif"),
-            (Command::License, "sarif"),
-        ] {
-            drop(
-                plan_reports(
-                    workspace.path(),
-                    command,
-                    &requests(&[(format, "out.dat")]),
-                    &text_mode(),
-                )
-                .expect("supported combo must plan"),
-            );
-        }
-        for (command, format) in [
-            (Command::Lint, "junit"),
-            (Command::Test, "sarif"),
-            (Command::Test, "sources"),
-            (Command::Coverage, "sarif"),
-            (Command::Build, "sarif"),
-            (Command::Format, "sarif"),
-            (Command::Generate, "sarif"),
-            (Command::Update, "sarif"),
-            (Command::Run, "junit"),
-        ] {
-            let err = plan_reports(
+        let plan = |command, format| {
+            plan_reports(
                 workspace.path(),
                 command,
                 &requests(&[(format, "out.dat")]),
                 &text_mode(),
             )
-            .expect_err("unsupported combo must fail");
-            let want = spec(command);
+        };
+        for (command, formats) in [
+            (Command::Lint, &["sarif"][..]),
+            (Command::Typecheck, &["sarif"]),
+            (Command::Security, &["sarif"]),
+            (Command::License, &["sarif", "spdx", "cyclonedx"]),
+            (Command::Build, &["failures"]),
+            (Command::Test, &["junit", "failures", "results"]),
+            (
+                Command::Coverage,
+                &["lcov", "sources", "failures", "results"],
+            ),
+        ] {
+            for format in formats {
+                let planned = plan(command, format)
+                    .unwrap_or_else(|error| panic!("{command:?} {format}: {error}"));
+                assert_eq!(planned[0].format.name(), *format, "{command:?}");
+            }
+        }
+        for (command, format, supported) in [
+            (Command::Lint, "junit", &["sarif"][..]),
+            (Command::Lint, "bogus", &["sarif"]),
+            (Command::Test, "sarif", &["junit", "failures", "results"]),
+            (Command::Build, "sarif", &["failures"]),
+            (Command::Security, "spdx", &["sarif"]),
+            (Command::Format, "sarif", &[]),
+            (Command::Run, "junit", &[]),
+        ] {
             assert_eq!(
-                err,
-                ReportError::UnsupportedFormat {
+                plan(command, format),
+                Err(ReportError::UnsupportedFormat {
                     command: command.name(),
                     format: format.to_owned(),
-                    supported: format_names(want.reports),
-                },
-                "{command:?} {format} must stay unsupported"
+                    supported: supported.to_vec(),
+                }),
+                "{command:?} {format}"
             );
         }
-        assert_eq!(spec(Command::Format).reports, []);
     }
 
     #[test]

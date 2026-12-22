@@ -1,0 +1,387 @@
+use super::markdown::{body, code, first_sentence, inline, lead};
+use super::{ApiError, Options, OptionsError, Rendered, Title, parse, render};
+use alloc::collections::BTreeMap;
+use documentation_ir::tool::FlagError;
+use stardoc_output_proto::stardoc_output::{
+    AspectInfo, AttributeInfo, AttributeType, FunctionParamInfo, FunctionParamRole,
+    ModuleExtensionInfo, ModuleExtensionTagClassInfo, ModuleInfo, OriginKey, ProviderFieldInfo,
+    ProviderInfo, RuleInfo, StarlarkFunctionInfo,
+};
+
+const COMMON: &str = "# Common attributes\n\n## srcs\n\nSources.\n";
+const URL: &str = "https://example.invalid/";
+
+fn origin(file: &str) -> Option<OriginKey> {
+    Some(OriginKey {
+        name: String::new(),
+        file: file.to_owned(),
+    })
+}
+
+fn attribute(name: &str, doc: &str, default: &str) -> AttributeInfo {
+    AttributeInfo {
+        name: name.to_owned(),
+        doc_string: doc.to_owned(),
+        r#type: i32::from(AttributeType::LabelList),
+        mandatory: default.is_empty(),
+        default_value: default.to_owned(),
+        ..AttributeInfo::default()
+    }
+}
+
+fn rule(name: &str, doc: &str, attribute: Vec<AttributeInfo>) -> RuleInfo {
+    RuleInfo {
+        rule_name: name.to_owned(),
+        doc_string: doc.to_owned(),
+        attribute,
+        origin_key: origin("@rules_dx//c/private:defs.bzl"),
+        ..RuleInfo::default()
+    }
+}
+
+fn param(name: &str, default: &str, role: FunctionParamRole) -> FunctionParamInfo {
+    FunctionParamInfo {
+        name: name.to_owned(),
+        default_value: default.to_owned(),
+        mandatory: default.is_empty() && role != FunctionParamRole::ParamRoleKwargs,
+        role: i32::from(role),
+        ..FunctionParamInfo::default()
+    }
+}
+
+fn function(name: &str, doc: &str, parameter: Vec<FunctionParamInfo>) -> StarlarkFunctionInfo {
+    StarlarkFunctionInfo {
+        function_name: name.to_owned(),
+        doc_string: doc.to_owned(),
+        parameter,
+        origin_key: origin("@upstream//c:defs.bzl"),
+        ..StarlarkFunctionInfo::default()
+    }
+}
+
+fn module() -> ModuleInfo {
+    ModuleInfo {
+        file: "@rules_dx//c:defs.bzl".to_owned(),
+        rule_info: vec![rule(
+            "c_library",
+            "Compiles a|b. Then links.",
+            vec![
+                attribute("deps", "", "[]"),
+                attribute("srcs", "Uses <x> | y.\n\n- one\n- two", ""),
+            ],
+        )],
+        func_info: vec![
+            function(
+                "c_test",
+                "",
+                vec![
+                    param("name", "", FunctionParamRole::ParamRoleOrdinary),
+                    param("size", "\"small\"", FunctionParamRole::ParamRoleKeywordOnly),
+                    param("kwargs", "", FunctionParamRole::ParamRoleKwargs),
+                ],
+            ),
+            function(
+                "c_select",
+                "Picks one.",
+                vec![param("srcs", "", FunctionParamRole::ParamRoleOrdinary)],
+            ),
+        ],
+        provider_info: vec![ProviderInfo {
+            provider_name: "CInfo".to_owned(),
+            field_info: vec![ProviderFieldInfo {
+                name: "headers".to_owned(),
+                doc_string: "The headers.".to_owned(),
+            }],
+            ..ProviderInfo::default()
+        }],
+        ..ModuleInfo::default()
+    }
+}
+
+fn extensions() -> ModuleInfo {
+    ModuleInfo {
+        file: "@rules_dx//c:extensions.bzl".to_owned(),
+        module_extension_info: vec![ModuleExtensionInfo {
+            extension_name: "c".to_owned(),
+            tag_class: vec![ModuleExtensionTagClassInfo {
+                tag_name: "lock".to_owned(),
+                attribute: vec![attribute("srcs", "Lock files.", "")],
+                ..ModuleExtensionTagClassInfo::default()
+            }],
+            ..ModuleExtensionInfo::default()
+        }],
+        ..ModuleInfo::default()
+    }
+}
+
+fn titles() -> BTreeMap<String, Title> {
+    BTreeMap::from([
+        (
+            "c".to_owned(),
+            Title {
+                guide: true,
+                text: "C#".to_owned(),
+            },
+        ),
+        (
+            "core".to_owned(),
+            Title {
+                guide: false,
+                text: "Shared".to_owned(),
+            },
+        ),
+    ])
+}
+
+fn rendered(modules: &[ModuleInfo]) -> Rendered {
+    render(modules, &titles(), COMMON, URL).expect("render")
+}
+
+fn refusal(modules: &[ModuleInfo], common: &str) -> String {
+    render(modules, &titles(), common, URL)
+        .expect_err("refused")
+        .to_string()
+}
+
+#[test]
+fn the_overview_links_each_kind_and_leaves_empty_groups_out() {
+    assert!(
+        rendered(&[module(), extensions()]).api.ends_with(
+            "\n## Languages\n\n\
+             | Language | What you can use |\n| --- | --- |\n\
+             | [C#](api/c.md) | [Libraries](api/c.md#libraries) · [Tests](api/c.md#tests) · [Setup](api/c.md#setup) · [Providers](api/c.md#providers) · [Functions](api/c.md#functions) |\n"
+        )
+    );
+}
+
+#[test]
+fn a_group_page_lists_what_has_no_summary_outside_the_table() {
+    assert_eq!(
+        rendered(&[extensions(), module()]).pages["c.md"],
+        "# C# rules\n\n\
+         Everything you can load from `@rules_dx//c`. New here? Start with the [C# guide](../docs/languages/c.md).\n\n\
+         ```python\nload(\"@rules_dx//c:defs.bzl\", \"c_library\", \"c_test\")\n```\n\n\
+         ## Libraries {#libraries}\n\n\
+         | Rule | What it does |\n| --- | --- |\n\
+         | [`c_library`](c/c_library.md) | Compiles a\\|b. |\n\n\
+         ## Tests {#tests}\n\n\
+         - [`c_test`](c/c_test.md)\n\n\
+         ## Set up in MODULE.bazel {#setup}\n\n\
+         - [`c`](c/c.md)\n\n\
+         ## Providers {#providers}\n\n\
+         - [`CInfo`](c/CInfo.md)\n\n\
+         ## Functions {#functions}\n\n\
+         | Function | What it does |\n| --- | --- |\n\
+         | [`c_select`](c/c_select.md) | Picks one. |\n"
+    );
+}
+
+#[test]
+fn a_rule_page_anchors_each_attribute_and_links_the_common_ones() {
+    assert_eq!(
+        rendered(&[module()]).pages["c/c_library.md"],
+        "# c\\_library\n\n\
+         Compiles a|b. Then links.\n\n\
+         [C# rules](../c.md) · [Guide](../../docs/languages/c.md) · [Source](https://example.invalid/c/private/defs.bzl)\n\n\
+         ```python\nload(\"@rules_dx//c:defs.bzl\", \"c_library\")\n\n\
+         c_library(\n    srcs,\n    deps = [],\n)\n```\n\n\
+         ## Attributes\n\n\
+         | Name | Type | Default | Description |\n| --- | --- | --- | --- |\n\
+         | <a id=\"srcs\"></a>[`srcs`](../common-attributes.md#srcs) | list of labels | required | Uses \\<x> \\| y. [More](#srcs-details) |\n\n\
+         | Name | Type | Default |\n| --- | --- | --- |\n\
+         | <a id=\"deps\"></a>`deps` | list of labels | `[]` |\n\n\
+         ### `srcs` {#srcs-details}\n\n- one\n- two\n"
+    );
+}
+
+#[test]
+fn a_macro_page_leaves_out_what_is_unknown() {
+    assert_eq!(
+        rendered(&[module()]).pages["c/c_test.md"],
+        "# c\\_test\n\n\
+         [C# rules](../c.md) · [Guide](../../docs/languages/c.md)\n\n\
+         ```python\nload(\"@rules_dx//c:defs.bzl\", \"c_test\")\n\n\
+         c_test(\n    name,\n    size = \"small\",\n    **kwargs,\n)\n```\n\n\
+         ## Attributes\n\n\
+         | Name | Default |\n| --- | --- |\n\
+         | <a id=\"name\"></a>`name` | required |\n\
+         | <a id=\"size\"></a>`size` | `\"small\"` |\n\n\
+         `c_test` passes other keyword arguments (`**kwargs`) on to the rule it wraps. \
+         This page does not list the attributes of that rule yet, such as `deps` where the rule has it. \
+         [Common attributes](../common-attributes.md) explains the ones most rules share.\n"
+    );
+}
+
+#[test]
+fn provider_fields_and_extension_tags_have_their_own_tables() {
+    let pages = rendered(&[module(), extensions()]).pages;
+    assert!(pages["c/CInfo.md"].ends_with(
+        "```python\nload(\"@rules_dx//c:defs.bzl\", \"CInfo\")\n```\n\n\
+         ## Fields\n\n\
+         | Name | Description |\n| --- | --- |\n\
+         | <a id=\"headers\"></a>`headers` | The headers. |\n"
+    ));
+    assert!(pages["c/c.md"].ends_with(
+        "```python\nc = use_extension(\"@rules_dx//c:extensions.bzl\", \"c\")\n```\n\n\
+         ## `c.lock` {#tag-lock}\n\n\
+         | Name | Type | Default | Description |\n| --- | --- | --- | --- |\n\
+         | <a id=\"lock.srcs\"></a>`srcs` | list of labels | required | Lock files. |\n"
+    ));
+}
+
+#[test]
+fn allowed_values_follow_the_description_or_stand_in_for_it() {
+    let choice = |name: &str, doc: &str| AttributeInfo {
+        values: vec!["\"\"".to_owned(), "\"a|b\"".to_owned()],
+        ..attribute(name, doc, "\"\"")
+    };
+    let mut choices = module();
+    choices.rule_info.push(rule(
+        "c_format",
+        "",
+        vec![choice("mode", "The mode."), choice("style", "")],
+    ));
+    let page = &rendered(&[choices]).pages["c/c_format.md"];
+    for row in [
+        "`mode` | list of labels | `\"\"` | The mode. Allowed values: `\"\"`, `\"a\\|b\"`. |\n",
+        "`style` | list of labels | `\"\"` | Allowed values: `\"\"`, `\"a\\|b\"`. |\n",
+    ] {
+        assert!(page.contains(row), "{row}\n{page}");
+    }
+}
+
+#[test]
+fn the_sidebar_nests_symbols_under_their_group() {
+    assert_eq!(
+        rendered(&[extensions(), module()]).summary,
+        "- [API](api.md)\n    \
+         - [Common attributes](api/common-attributes.md)\n    \
+         - [C# rules](api/c.md)\n        \
+         - [c\\_library](api/c/c_library.md)\n        \
+         - [c\\_test](api/c/c_test.md)\n        \
+         - [c](api/c/c.md)\n        \
+         - [CInfo](api/c/CInfo.md)\n        \
+         - [c\\_select](api/c/c_select.md)\n"
+    );
+}
+
+#[test]
+fn pages_that_differ_only_in_case_are_refused() {
+    let mut twice = module();
+    twice.rule_info.push(rule("C_Library", "", Vec::new()));
+    assert_eq!(
+        refusal(&[twice], COMMON),
+        "pages 'c/c_library.md' and 'c/C_Library.md' have the same name on a file system that ignores case"
+    );
+}
+
+#[test]
+fn what_the_reference_cannot_show_is_refused() {
+    let mut aspect = module();
+    aspect.aspect_info.push(AspectInfo {
+        aspect_name: "c_aspect".to_owned(),
+        ..AspectInfo::default()
+    });
+    assert_eq!(
+        refusal(&[aspect], COMMON),
+        "the API reference cannot show 'c_aspect' of '@rules_dx//c:defs.bzl'"
+    );
+    let mut untitled = module();
+    untitled.file = "@rules_dx//zig:defs.bzl".to_owned();
+    assert_eq!(
+        refusal(&[untitled], COMMON),
+        "'zig' has public Starlark but no title; add it to the starlark_api target"
+    );
+    let mut outside = module();
+    outside.file = "@upstream//c:defs.bzl".to_owned();
+    assert_eq!(
+        refusal(&[outside], COMMON),
+        "'@upstream//c:defs.bzl' is not in a directory of @rules_dx"
+    );
+}
+
+#[test]
+fn a_common_attribute_no_rule_has_is_refused() {
+    let page = format!("{COMMON}\n## headers\n\nHeaders.\n");
+    assert!(matches!(
+        render(&[module()], &titles(), &page, URL),
+        Err(ApiError::UnusedCommon { name }) if name == "headers"
+    ));
+}
+
+#[test]
+fn prose_is_escaped_outside_code() {
+    assert_eq!(inline("a <b> `<c>` ``d`<``"), "a \\<b> `<c>` ``d`<``");
+    assert_eq!(inline("open ` <"), "open ` \\<");
+    assert_eq!(
+        inline("[a `b`](/docs/x.md) [c](https://example.invalid)"),
+        "a `b` [c](https://example.invalid)"
+    );
+    assert_eq!(
+        body("<a>\n```\n<b>\n```\n<c>"),
+        "\\<a>\n```\n<b>\n```\n\\<c>"
+    );
+    assert_eq!(code("a`b"), "``a`b``");
+    assert_eq!(code("`a"), "`` `a ``");
+}
+
+#[test]
+fn the_lead_ends_where_another_block_starts() {
+    assert_eq!(
+        lead("\nOne\ntwo:\n- a\n- b"),
+        ("One two:".to_owned(), "- a\n- b".to_owned())
+    );
+    assert_eq!(lead(""), (String::new(), String::new()));
+}
+
+#[test]
+fn a_sentence_does_not_end_in_code_or_an_abbreviation() {
+    assert_eq!(
+        first_sentence("Runs `a. b` once. Then"),
+        "Runs `a. b` once."
+    );
+    assert_eq!(
+        first_sentence("Groups (e.g. x) it. y"),
+        "Groups (e.g. x) it."
+    );
+    assert_eq!(first_sentence("Reads a.b"), "Reads a.b");
+}
+
+#[test]
+fn options_name_the_guides_and_the_other_areas() {
+    let args =
+        |list: &[&str]| -> Vec<String> { list.iter().map(|arg| (*arg).to_owned()).collect() };
+    let files = [
+        "--common",
+        "c",
+        "--source-url",
+        "u",
+        "--summary",
+        "s",
+        "--api",
+        "a",
+        "--api-tree",
+        "t",
+    ];
+    let titled = ["--module", "m", "--guide", "c=C#", "--group", "core=Shared"];
+    assert_eq!(
+        parse(&args(&[titled.as_slice(), files.as_slice()].concat())).expect("options"),
+        Options {
+            api: "a".to_owned(),
+            api_tree: "t".to_owned(),
+            common: "c".to_owned(),
+            groups: titles(),
+            modules: vec!["m".to_owned()],
+            source_url: "u".to_owned(),
+            summary: "s".to_owned(),
+        }
+    );
+    assert!(matches!(
+        parse(&args(&files)),
+        Err(OptionsError::Flag(FlagError::Required { flag })) if flag == "--module"
+    ));
+    assert!(matches!(
+        parse(&args(&["--module", "m", "--guide", "c"])),
+        Err(OptionsError::Title { flag: "--guide", value }) if value == "c"
+    ));
+}

@@ -99,7 +99,7 @@ func checkUUIDs(path string, deps map[string]string) error {
 
 func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, rep common.Reporter) language.GenerateResult {
 	if !slices.Contains(args.RegularFiles, ProjectFile) {
-		return language.GenerateResult{}
+		return common.MergeStaleOwned(args, language.GenerateResult{}, kinds, common.OwnsByName(args, ""))
 	}
 	fail := func(format string, a ...any) language.GenerateResult {
 		rep.Fail(common.InPackage(args.Rel), "julia: %s: "+format, append([]any{args.Rel}, a...)...)

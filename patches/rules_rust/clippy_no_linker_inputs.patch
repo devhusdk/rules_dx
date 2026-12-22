@@ -1,4 +1,5 @@
 Upstream: bazelbuild/rules_rust#4588, hermeticbuild/rules_rust#194
+Why: The `Clippy` action of `rust_clippy_aspect` takes no linker inputs, so linting a binary or test no longer builds the native libraries it links or the toolchain's C++ runtime (upstream: bazelbuild/rules_rust#4587, bazelbuild/rules_rust#4588; drop when a rules_rust release has it)
 --- a/rust/private/clippy.bzl
 +++ b/rust/private/clippy.bzl
 @@ -203,6 +203,7 @@

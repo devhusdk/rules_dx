@@ -119,6 +119,12 @@ fn detection_prefers_the_ci_file_the_repo_has() {
     let scratch = dx_test_scratch::tempdir("dx-adopt-detect-");
     let root = scratch.path();
     assert_eq!(CiProvider::detect(root), CiProvider::Github);
+    dx_test_git::init_main(root, root);
+    let url = "https://gitlab.com/acme/app.git";
+    let _remote = dx_test_git::git_ok(root, root, &["remote", "add", "origin", url]);
+    assert_eq!(CiProvider::detect(root), CiProvider::Gitlab);
+    dx_testing::write(&root.join(".github/workflows/ci.yml"), "");
+    assert_eq!(CiProvider::detect(root), CiProvider::Github);
     fs::write(root.join(".gitlab-ci.yml"), "").expect("gitlab");
     assert_eq!(CiProvider::detect(root), CiProvider::Gitlab);
     scratch.close().expect("cleanup");

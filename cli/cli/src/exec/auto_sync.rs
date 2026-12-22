@@ -6,7 +6,6 @@ use std::path::Path;
 use dx_output::OutputMode;
 use dx_plan::args::{Command, Invocation};
 
-use super::managed;
 use dx_error::notice::NoticeCode;
 use dx_exec_core::common::{ActionTally, Env};
 use dx_path::state;
@@ -53,7 +52,7 @@ pub(crate) fn after_success(invocation: &Invocation, env: &mut Env<'_>) {
     sync.timings = false;
     let actions = ActionTally::default();
     let mut captured = Vec::new();
-    let code = managed::execute_managed(
+    let code = dx_exec_sync::execute_managed(
         &sync,
         Env {
             nonce: env.nonce.wrapping_add(1),

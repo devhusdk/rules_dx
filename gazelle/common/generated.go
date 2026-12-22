@@ -94,6 +94,18 @@ func generatedSource(args language.GenerateArgs, skip map[string]rule.KindInfo) 
 	}
 }
 
+func ListedFiles(args language.GenerateArgs, r *rule.Rule, attr string) []string {
+	generated := generatedSource(args, nil)
+	var files []string
+	for _, src := range ExprSources(args.File, r.Attr(attr)) {
+		if !generated(src) {
+			name, _ := LocalSource(args.Rel, src)
+			files = append(files, name)
+		}
+	}
+	return files
+}
+
 func ConsumesGenerated(args language.GenerateArgs) func(*rule.Rule) bool {
 	if args.File == nil {
 		return func(*rule.Rule) bool { return false }

@@ -1,6 +1,7 @@
 use crate::bazel_hint;
 use crate::common::{emit_event, flush_out, stdout_output_code};
 use dx_adopt::dependency_sets::DependencySetsError;
+use dx_error::EXIT_INFRA;
 use dx_error::code::{Cause, ErrorCode};
 use dx_output::{
     Excerpt, FailureFacts, FinishedCounts, OutputMode, command_finished, failure_event,
@@ -16,6 +17,8 @@ use std::panic;
 use std::panic::PanicHookInfo;
 use std::sync::OnceLock;
 use std::thread;
+
+const BAZEL_QUERY_FAILED: i32 = 7;
 
 static USAGE_COMMAND: OnceLock<Command> = OnceLock::new();
 
@@ -94,15 +97,8 @@ impl Failure {
     #[must_use]
     pub fn resolve(error: &ResolveError) -> Self {
         let (code, exit) = match error {
-            ResolveError::QueryFailed {
-                failure: QueryFailure::Launch { .. },
-                ..
-            } => (ErrorCode::QueryLaunchFailed, operational_code()),
-            ResolveError::QueryFailed {
-                failure: QueryFailure::Prepare { .. },
-                ..
-            }
-            | ResolveError::EmptyScope
+            ResolveError::QueryFailed { failure, .. } => query_outcome(failure),
+            ResolveError::EmptyScope
             | ResolveError::RelativeLabel { .. }
             | ResolveError::ExternalScope { .. }
             | ResolveError::OutsideWorkspace { .. }
@@ -115,16 +111,11 @@ impl Failure {
             | ResolveError::DeployCount { .. }
             | ResolveError::DeployScope { .. }
             | ResolveError::AllExcluded { .. } => (ErrorCode::InvalidScope, pre_exec_code()),
-            ResolveError::QueryFailed {
-                failure: QueryFailure::DiskFull { status, .. },
-                ..
-            } => (ErrorCode::DiskFull, *status),
-            ResolveError::QueryFailed { .. } => (ErrorCode::QueryFailed, pre_exec_code()),
             ResolveError::NoOwner { .. } => (ErrorCode::NoOwner, pre_exec_code()),
             ResolveError::NoTests { .. } => (ErrorCode::NoTests, operational_code()),
-            ResolveError::NoRunnable { .. } => (ErrorCode::NoRunnable, operational_code()),
+            ResolveError::NoRunnable { .. } => (ErrorCode::NoRunnable, pre_exec_code()),
             ResolveError::AmbiguousRunnable { .. } => {
-                (ErrorCode::AmbiguousRunnable, operational_code())
+                (ErrorCode::AmbiguousRunnable, pre_exec_code())
             }
             ResolveError::NotDeployable { .. } => (ErrorCode::NotDeployable, pre_exec_code()),
             ResolveError::Config { .. } => (ErrorCode::InvalidConfig, pre_exec_code()),
@@ -196,6 +187,25 @@ impl Failure {
     pub const fn without_usage(mut self) -> Self {
         self.usage = false;
         self
+    }
+}
+
+const fn query_outcome(failure: &QueryFailure) -> (ErrorCode, i32) {
+    match *failure {
+        QueryFailure::DiskFull { status, .. } => (ErrorCode::DiskFull, status),
+        QueryFailure::Exit {
+            status: Some(status),
+            ..
+        } if status > BAZEL_QUERY_FAILED => (ErrorCode::QueryFailed, status),
+        QueryFailure::Exit {
+            status: Some(_), ..
+        } => (ErrorCode::QueryFailed, pre_exec_code()),
+        QueryFailure::Exit { status: None, .. } | QueryFailure::Output { .. } => {
+            (ErrorCode::QueryFailed, operational_code())
+        }
+        QueryFailure::Launch { .. } => (ErrorCode::QueryLaunchFailed, operational_code()),
+        QueryFailure::Options { .. } => (ErrorCode::InvalidScope, pre_exec_code()),
+        QueryFailure::Prepare { .. } => (ErrorCode::QueryFailed, EXIT_INFRA),
     }
 }
 
@@ -627,7 +637,7 @@ mod tests {
     }
 
     #[test]
-    fn resolve_failures_split_operational_from_scope_exits() {
+    fn resolve_failures_exit_by_who_has_to_act() {
         let operational = operational_code();
         let usage = pre_exec_code();
         assert_ne!(operational, usage);
@@ -660,14 +670,14 @@ mod tests {
                     scopes: vec!["a".to_owned()],
                 },
                 "no_runnable",
-                operational,
+                usage,
             ),
             (
                 ResolveError::AmbiguousRunnable {
                     candidates: vec!["//a:one".to_owned(), "//a:two".to_owned()],
                 },
                 "ambiguous_runnable",
-                operational,
+                usage,
             ),
             (
                 query_error(QueryFailure::Launch {
@@ -683,6 +693,51 @@ mod tests {
                 }),
                 "query_failed",
                 usage,
+            ),
+            (
+                query_error(QueryFailure::Exit {
+                    status: Some(7i32),
+                    excerpt: None,
+                }),
+                "query_failed",
+                usage,
+            ),
+            (
+                query_error(QueryFailure::Exit {
+                    status: Some(37i32),
+                    excerpt: None,
+                }),
+                "query_failed",
+                37,
+            ),
+            (
+                query_error(QueryFailure::Exit {
+                    status: None,
+                    excerpt: None,
+                }),
+                "query_failed",
+                operational,
+            ),
+            (
+                query_error(QueryFailure::Output {
+                    detail: "query output is not UTF-8".to_owned(),
+                }),
+                "query_failed",
+                operational,
+            ),
+            (
+                query_error(QueryFailure::Options {
+                    detail: "x".to_owned(),
+                }),
+                "invalid_scope",
+                usage,
+            ),
+            (
+                query_error(QueryFailure::Prepare {
+                    detail: "cannot write the query file".to_owned(),
+                }),
+                "query_failed",
+                EXIT_INFRA,
             ),
         ] {
             let failure = Failure::resolve(&error);

@@ -597,7 +597,7 @@ fn starlark_cquery_argv(
     .map_err(|error| {
         ResolveError::query(
             label,
-            QueryFailure::Prepare {
+            QueryFailure::Options {
                 detail: error.to_string(),
             },
         )

@@ -308,12 +308,8 @@ pub fn guard_build_output(
                 output,
                 out,
                 err,
-                &Failure::new(
-                    ErrorCode::BuildOutputGitFailed,
-                    &message,
-                    dx_process::pre_exec_code(),
-                )
-                .without_usage(),
+                &Failure::new(ErrorCode::BuildOutputGitFailed, &message, error.exit_code())
+                    .without_usage(),
             ))
         }
         Ok(report) => {

@@ -17,6 +17,7 @@ use dx_cli::shim_flags;
 use dx_cli::state_loss_output::StateLossOutput;
 use dx_cli::{ActionTally, Env, execute, print_actions};
 use dx_docs_dart_extract::doc;
+use dx_error::EXIT_INFRA;
 use dx_error::code::ErrorCode;
 use dx_error::notice::NoticeCode;
 use dx_exec_core::common::{Failure, flush_out, report_failure};
@@ -441,7 +442,7 @@ fn make_run_dir(invocation: &Invocation, temp_base: &Path) -> Result<(OwnedDir, 
                 "cannot create a temporary directory in {}: {error}",
                 temp_base.display()
             ),
-            pre_exec_code(),
+            EXIT_INFRA,
         )),
     }
 }
@@ -591,7 +592,7 @@ fn locate_workspace(invocation: &mut Invocation) -> Result<PathBuf, i32> {
             invocation.output,
             ErrorCode::UnwritableProfileDir,
             &message,
-            pre_exec_code(),
+            EXIT_INFRA,
         ));
     }
     if let Err(error) = plan::set_rules_dx_repo(&workspace)

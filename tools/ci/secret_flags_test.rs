@@ -382,4 +382,35 @@ mod tests {
             r#"{"headers":{"x-buildbuddy-api-key":["k3y"]}}"#
         );
     }
+
+    #[test]
+    fn the_helper_action_gives_nested_builds_the_cache_without_the_key() {
+        let cache = (
+            "DX_REMOTE_CACHE_ARG",
+            "--remote_cache=grpcs://remote.example.com",
+        );
+        let key = ("BUILDBUDDY_API_KEY", "k3y");
+        for (env, url) in [
+            (&[][..], None),
+            (&[key][..], Some("grpcs://remote.buildbuddy.io")),
+            (&[key, cache][..], Some("grpcs://remote.example.com")),
+        ] {
+            let dir = dx_test_scratch::tempdir("helper-action-nested");
+            let nested = dir.path().join("nested");
+            fs::create_dir_all(&nested).expect("nested root");
+            let root = nested.display().to_string();
+            let mut all = vec![("INPUT_NESTED-ROOT", root.as_str())];
+            all.extend(env);
+            let (code, output, written) = run_helper_node(dir.path(), &all);
+            assert_eq!(code, 0i32, "{output}");
+            let rc = fs::read_to_string(nested.join("remote.bazelrc")).ok();
+            let expected = url.map(|remote| {
+                format!(
+                    "common --remote_cache={remote}\ncommon --credential_helper=remote.buildbuddy.io={}\n",
+                    helper_path(&written)
+                )
+            });
+            assert_eq!(rc, expected, "{env:?}");
+        }
+    }
 }

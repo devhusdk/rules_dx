@@ -36,7 +36,7 @@ fn shim_args_round_trip_and_reject_newlines() {
         bazel: PathBuf::from("/r/bazel"),
         heap: DEFAULT_HEAP.to_owned(),
         limit: shared::DEFAULT_LIMIT,
-        remote: Vec::new(),
+        remote: None,
         root: PathBuf::from("/b"),
         shared: None,
         shim: None,

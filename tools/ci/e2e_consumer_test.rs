@@ -89,14 +89,8 @@ genrule(
                 }
                 drop(kept.insert(rel, text));
             }
-            let remote: Vec<String> = env::var("DX_NESTED_BAZEL_FLAGS")
-                .unwrap_or_default()
-                .split_whitespace()
-                .map(str::to_owned)
-                .collect();
-            let uploads = (!remote.is_empty()).then(|| UPLOAD.to_owned());
+            let uploads = case.reads_remote_cache().then(|| UPLOAD.to_owned());
             let flags = iter::once(SPAWN_STRATEGY.to_owned())
-                .chain(remote)
                 .chain(uploads)
                 .collect();
             let consumer = Self { case, flags, kept };

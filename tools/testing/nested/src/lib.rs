@@ -32,8 +32,8 @@ pub use crate::capture::capture;
 pub use crate::case::{Case, bazel_in, case, shared_case};
 pub use crate::command::{NO_PATH, STARTUP};
 pub use crate::config::{
-    Config, DEFAULT_HEAP, PINNED_ENV, SHARED_ENV, SHARED_LIMIT_ENV, SHIM_ENV, TMPDIR_ENV,
-    WINDOWS_SYMLINKS_ENV, WindowsSymlinks, pinned_bazel, resolve_runfile,
+    Config, DEFAULT_HEAP, PINNED_ENV, REMOTE_RC, SHARED_ENV, SHARED_LIMIT_ENV, SHIM_ENV,
+    TMPDIR_ENV, WINDOWS_SYMLINKS_ENV, WindowsSymlinks, pinned_bazel, resolve_runfile,
 };
 pub use crate::consumer::{
     CONSUMER_MAVEN_LOCK_ENV, RULES_DX_FLAGS, consumer_maven, consumer_module, rules_dx_module,

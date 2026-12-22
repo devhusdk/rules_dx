@@ -105,6 +105,25 @@ pub(super) fn parse_inputs(
         .collect())
 }
 
+fn platform_list(line: &Line<'_>) -> Option<(String, Vec<String>)> {
+    let rule = line.rule.as_ref()?;
+    let platforms = rule.attribute("platforms")?.string_list_value.texts();
+    Some((
+        rule.name.text()?.to_owned(),
+        platforms.map(str::to_owned).collect(),
+    ))
+}
+
+pub(super) fn parse_platform_lists(
+    bytes: &[u8],
+    expression: &str,
+) -> Result<Vec<(String, Vec<String>)>, ResolveError> {
+    Ok(parse_lines(bytes, expression, platform_list)?
+        .into_iter()
+        .flatten()
+        .collect())
+}
+
 pub(super) fn parse_records(
     bytes: &[u8],
     expression: &str,

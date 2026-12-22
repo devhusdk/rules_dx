@@ -83,7 +83,7 @@ load("@rules_dx//python:defs.bzl", "python_library", "python_test")
 ```
 
 For other languages, look up the dx rule in
-[Rule names](cli/commands/README.md#rule-names).
+[Rule names](https://devhusdk.github.io/rules_dx/docs/supported-surface.html#rule-names).
 
 ## Roll back
 

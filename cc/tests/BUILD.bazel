@@ -823,6 +823,7 @@ real_source_target(
         "msvc_toolchain_tests.bzl",
         "nvcc_syntax_tests.bzl",
         "resolved_toolchain.bzl",
+        "resource_dir.bzl",
         "toolchain_tests.bzl",
         "path_mapping_tests.bzl",
     ],

@@ -1,4 +1,16 @@
 Upstream: held (bazel-contrib/rules_ruby)
+diff -ruN a/ruby/private/binary/binary.cmd.tpl b/ruby/private/binary/binary.cmd.tpl
+--- a/ruby/private/binary/binary.cmd.tpl
++++ b/ruby/private/binary/binary.cmd.tpl
+@@ -6,6 +6,8 @@
+ 
+ :: Find location of Ruby in runfiles.
+ call :rlocation {ruby} ruby
++for /f "tokens=2 delims=[]" %%a in ('dir /a:l "!ruby!" 2^>nul') do set "ruby=%%a"
++set "ruby=!ruby:\\?\=!"
+ for %%a in ("!ruby!\..") do set PATH=%%~fa;%PATH%
+ 
+ :: Set RUBYLIB to include the runfiles library.
 diff -ruN a/ruby/private/utils.bzl b/ruby/private/utils.bzl
 --- a/ruby/private/utils.bzl
 +++ b/ruby/private/utils.bzl

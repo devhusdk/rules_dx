@@ -203,14 +203,14 @@ fn the_sweep_drops_output_bases_of_deleted_workspaces_no_server_uses() {
     let warning = ops::sweep(&pool, &host).expect("a sweep message");
     assert_eq!(warning.code, "bazel_unused");
     assert_eq!(warning.message, "removed 1 orphaned output base(s)");
-    assert!(!orphan.exists());
-    assert!(served.exists(), "a live server's output base stays");
+    assert!(emptied(&orphan));
+    assert!(!emptied(&served), "a live server's output base stays");
     assert!(
-        live.exists(),
+        !emptied(&live),
         "the output base of an existing workspace stays"
     );
     assert!(
-        entered.exists(),
+        !emptied(&entered),
         "an output base a process runs inside stays"
     );
 }

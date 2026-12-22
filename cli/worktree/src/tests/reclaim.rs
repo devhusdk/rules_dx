@@ -220,11 +220,11 @@ fn low_disk_add_leases_the_warmest_slot_and_drops_other_free_bases_oldest_first(
         held.slot, slots[3].slot,
         "most recently used free slot first"
     );
-    assert!(!orphan.exists());
-    assert!(!bases[0].exists());
-    assert!(!bases[1].exists());
-    assert!(bases[2].exists(), "reclaim stops once disk recovers");
-    assert!(bases[3].exists(), "the leased slot keeps its base");
+    assert!(emptied(&orphan));
+    assert!(emptied(&bases[0]));
+    assert!(emptied(&bases[1]));
+    assert!(!emptied(&bases[2]), "reclaim stops once disk recovers");
+    assert!(!emptied(&bases[3]), "the leased slot keeps its base");
     let warnings: Vec<&ops::Warning> = held
         .warnings
         .iter()
@@ -265,7 +265,7 @@ fn add_refuses_disk_full_after_reclaim() {
             pool.base.display()
         )
     );
-    assert!(!base.exists(), "reclaim ran before the refusal");
+    assert!(emptied(&base), "reclaim ran before the refusal");
     assert_eq!(pool.records().len(), records, "no slot record is left");
     assert!(
         !pool
@@ -290,7 +290,7 @@ fn low_disk_add_keeps_the_base_of_the_slot_it_leases() {
     let shutdowns = host.shutdown_count();
     let right_value = ops::add(&pool, &host, &me, &create("feature/b")).expect("b");
     assert_eq!(right_value.slot, left_value.slot);
-    assert!(base.exists(), "the leased slot keeps its output base");
+    assert!(!emptied(&base), "the leased slot keeps its output base");
     assert_eq!(host.shutdown_count(), shutdowns, "its server is left alone");
     let warnings: Vec<&ops::Warning> = right_value
         .warnings
@@ -322,7 +322,7 @@ fn full_disk_add_drops_the_leased_slot_base_as_a_last_resort() {
     host.script_space(&[FULL, FULL, FULL, FULL, OK]);
     let right_value = ops::add(&pool, &host, &me, &create("feature/b")).expect("b");
     assert_eq!(right_value.slot, left_value.slot);
-    assert!(!base.exists(), "the reused slot's base made room");
+    assert!(emptied(&base), "the reused slot's base made room");
     let warnings: Vec<&ops::Warning> = right_value
         .warnings
         .iter()
@@ -358,7 +358,7 @@ fn low_disk_reclaim_keeps_a_free_slot_base_whose_server_will_not_stop() {
         .expect("reclaim")
         .expect("low disk");
     assert_eq!(host.shutdown_paths(), vec![left_value.path]);
-    assert!(base.exists(), "a base with a running server stays");
+    assert!(!emptied(&base), "a base with a running server stays");
     assert!(reclaimed.skipped, "the skip is reported");
     assert_eq!(
         reclaimed.warning.message,
@@ -387,7 +387,7 @@ fn full_disk_add_keeps_the_reused_slot_base_while_its_server_runs() {
     host.script_space(&[FULL, FULL, FULL, FULL, OK]);
     let err = ops::add(&pool, &host, &me, &create("feature/b")).expect_err("full");
     assert_eq!(err.code, "disk_full");
-    assert!(base.exists());
+    assert!(!emptied(&base));
 }
 
 #[test]
@@ -419,7 +419,7 @@ fn full_small_disk_reclaims_free_slot_base_before_refusing() {
     host.script_disk(&fixture.cache, TINY_FULL);
     let error = ops::add(&pool, &host, &me, &create("feature/b")).expect_err("full");
     assert_eq!(error.code, "disk_full");
-    assert!(!base.exists(), "reclaim ran on a full disk over 10% free");
+    assert!(emptied(&base), "reclaim ran on a full disk over 10% free");
 }
 
 #[test]
@@ -458,13 +458,13 @@ fn prune_bases_lists_free_bases_lru_on_plenty_of_disk() {
     let dirs: Vec<&PathBuf> = dry.plan.bases.iter().map(|base| &base.dir).collect();
     assert_eq!(dirs, vec![&base_b, &base_a], "least recently used first");
     assert!(
-        base_a.exists() && base_b.exists(),
+        !emptied(&base_a) && !emptied(&base_b),
         "a dry run deletes nothing"
     );
     let applied = ops::prune(&pool, &host, true, true, None).expect("apply");
     assert_eq!(applied.skipped_bases, Vec::<PruneKeptBase>::new());
-    assert!(!base_a.exists() && !base_b.exists());
-    assert!(base_held.exists(), "a leased slot keeps its base");
+    assert!(emptied(&base_a) && emptied(&base_b));
+    assert!(!emptied(&base_held), "a leased slot keeps its base");
 }
 
 #[test]
@@ -512,8 +512,11 @@ fn reclaim_keeps_the_workspace_slot() {
     host.script_space(&[LOW, LOW, LOW, OK]);
     let message = crate::reclaim_for_build_with(&left_value.path, &fixture.cache, &host)
         .expect("a reclaim message");
-    assert!(base_a.exists(), "the workspace being built keeps its base");
-    assert!(!base_b.exists());
+    assert!(
+        !emptied(&base_a),
+        "the workspace being built keeps its base"
+    );
+    assert!(emptied(&base_b));
     assert_eq!(
         message,
         format!(
@@ -543,7 +546,7 @@ fn reclaim_for_build_skips_plenty_or_unknown_disk() {
         None
     );
     assert_eq!(host.root_scans.load(Ordering::SeqCst), 0);
-    assert!(orphan.exists());
+    assert!(!emptied(&orphan));
 }
 
 #[test]
@@ -567,7 +570,7 @@ fn reclaim_for_build_without_a_pool_drops_orphans_and_creates_no_pool() {
             fixture.cache.display()
         )
     );
-    assert!(!orphan.exists());
+    assert!(emptied(&orphan));
     assert!(!fixture.cache.exists());
     assert!(host.root_scans.load(Ordering::SeqCst) >= 1);
 }
@@ -638,7 +641,7 @@ fn reclaim_for_build_without_a_pool_keeps_orphans_a_server_uses() {
         crate::reclaim_for_build_with(&fixture.main, &fixture.cache, &host),
         None
     );
-    assert!(orphan.exists());
+    assert!(!emptied(&orphan));
     assert!(!fixture.cache.exists());
 }
 
@@ -664,7 +667,7 @@ fn reclaim_for_build_without_a_pool_skips_plenty_or_unknown_disk() {
         None
     );
     assert_eq!(host.root_scans.load(Ordering::SeqCst), 0);
-    assert!(orphan.exists());
+    assert!(!emptied(&orphan));
     assert!(!fixture.cache.exists());
 }
 
@@ -684,7 +687,7 @@ fn reclaim_for_build_without_a_pool_keeps_the_workspace_base() {
         crate::reclaim_for_build_with(&fixture.main, &fixture.cache, &host),
         None
     );
-    assert!(own.exists());
+    assert!(!emptied(&own));
     assert_eq!(host.root_scans.load(Ordering::SeqCst), 1);
 }
 
@@ -724,7 +727,7 @@ fn reclaim_for_build_reports_a_removed_free_base() {
             left_value.slot
         )
     );
-    assert!(!base.exists());
+    assert!(emptied(&base));
 }
 
 #[test]
@@ -755,7 +758,7 @@ fn plenty_of_disk_reclaims_nothing_and_takes_no_lock() {
         "under 20 GiB but over 10% free is not low"
     );
     assert_eq!(host.root_scans.load(Ordering::SeqCst), 0);
-    assert!(orphan.exists());
+    assert!(!emptied(&orphan));
 }
 
 #[test]
@@ -779,7 +782,7 @@ fn low_disk_keeps_orphan_bases_a_server_still_uses() {
     let reclaimed = ops::reclaim_if_low(&pool, &host, None)
         .expect("reclaim")
         .expect("warning");
-    assert!(orphan.exists());
+    assert!(!emptied(&orphan));
     assert!(!reclaimed.removed);
     assert_eq!(
         reclaimed.warning.message,
@@ -813,9 +816,9 @@ fn release_on_low_disk_drops_the_least_recently_used_free_base_first() {
     host.serve(72, &ch.path);
     host.script_space(&[LOW, LOW, OK]);
     let released = ops::release(&pool, &host, &me, &ch.path, true).expect("release c");
-    assert!(!base_b.exists());
-    assert!(base_a.exists());
-    assert!(!base_c.exists(), "release drops the base of its own slot");
+    assert!(emptied(&base_b));
+    assert!(!emptied(&base_a));
+    assert!(emptied(&base_c), "release drops the base of its own slot");
     assert_eq!(
         host.shutdown_paths(),
         vec![ch.path, right_value.path.clone()]
@@ -850,8 +853,8 @@ fn low_disk_on_another_output_root_reclaims_bases_on_that_root() {
     let reclaimed = ops::reclaim_if_low(&pool, &host, None)
         .expect("reclaim")
         .expect("warning");
-    assert!(!orphan.exists());
-    assert!(!base.exists());
+    assert!(emptied(&orphan));
+    assert!(emptied(&base));
     assert!(reclaimed.removed);
     assert_eq!(
         reclaimed.warning.message,
@@ -891,10 +894,10 @@ fn low_disk_on_another_output_root_keeps_bases_on_a_root_with_room() {
     let reclaimed = ops::reclaim_if_low(&pool, &host, None)
         .expect("reclaim")
         .expect("warning");
-    assert!(!orphan_low.exists());
-    assert!(orphan_roomy.exists());
-    assert!(!base_b.exists());
-    assert!(base_a.exists(), "a base on a disk with room stays");
+    assert!(emptied(&orphan_low));
+    assert!(!emptied(&orphan_roomy));
+    assert!(emptied(&base_b));
+    assert!(!emptied(&base_a), "a base on a disk with room stays");
     assert_eq!(host.shutdown_count(), shutdowns + 1);
     assert_eq!(
         reclaimed.warning.message,
@@ -956,7 +959,7 @@ fn low_disk_on_another_output_root_reclaims_before_a_build() {
             left_value.slot
         )
     );
-    assert!(!base.exists());
+    assert!(emptied(&base));
 }
 
 #[test]
@@ -1001,9 +1004,9 @@ fn prune_reclaims_output_bases_of_removed_claude_worktree_checkouts() {
     assert_eq!(plan.kept_bases[0].reason, "server");
     let _unused130 =
         ops::prune_apply(&pool, &host, &plan, &pool.lock().expect("lock")).expect("apply");
-    assert!(!roots.join("gone").exists());
-    assert!(roots.join("live").exists());
-    assert!(served.exists());
+    assert!(emptied(&roots.join("gone")));
+    assert!(!emptied(&roots.join("live")));
+    assert!(!emptied(&served));
 }
 
 #[test]
@@ -1239,7 +1242,7 @@ fn reclaim_drops_stale_downloads_before_free_slot_bases() {
     );
     assert!(older.exists(), "reclaim stops once disk recovers");
     assert!(recent.exists());
-    assert!(base.exists(), "the free slot keeps its output base");
+    assert!(!emptied(&base), "the free slot keeps its output base");
     assert_eq!(
         reclaimed.warning.message,
         format!(
@@ -1280,6 +1283,6 @@ fn low_disk_reclaim_holds_the_slot_gate_while_it_deletes_a_free_slot_base() {
         .expect("reclaim")
         .expect("low disk");
     assert!(reclaimed.removed, "{}", reclaimed.warning.message);
-    assert!(!base.exists());
+    assert!(emptied(&base));
     assert_eq!(probed(&host), vec![true, true]);
 }

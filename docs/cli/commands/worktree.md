@@ -435,6 +435,11 @@ They print `dx worktree: low disk at <path>: <free> free; removed <what>; <free>
 When less than 1 GiB is still free, `add` exits `1` with `disk_full`. Run
 `dx worktree prune --apply --bases`.
 
+Each output base is emptied under Bazel's own lock on it, also by `release` and `prune`. A Bazel
+command that starts meanwhile waits and then builds from an empty output base. The directory and
+its `lock` file stay. On Linux and macOS, an output base that another process uses stays as it is. On
+Linux that includes a container that mounts it at another path.
+
 At most once a day, whatever the free space, the same commands also delete Bazel installs and
 versions unused for 7 days, downloads unused for 30 days, and output bases unused for 7 days
 whose workspace is gone. They print what they removed.

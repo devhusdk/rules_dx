@@ -252,19 +252,8 @@ pub(crate) fn reads_tool_files(tool_id: &str) -> bool {
     )
 }
 
-pub(crate) fn checks_staged_names(tool_id: &str) -> bool {
-    matches!(
-        tool_id,
-        "dialyzer" | "scalafix" | "spotbugs" | "weeder" | "zanuda"
-    )
-}
-
 pub(crate) fn reads_staged_names(tool_id: &str) -> bool {
     matches!(tool_id, "dialyzer" | "weeder")
-}
-
-pub(crate) fn may_skip_spawns(tool_id: &str) -> bool {
-    tool_id == "redocly"
 }
 
 fn text(tool_id: &str, name: &str, bytes: &[u8]) -> Result<String, RunnerError> {

@@ -213,7 +213,7 @@ quality_typecheck_split_rego_test = _typecheck_split_test(real_rego_typecheck_as
 quality_typecheck_split_terraform_test = _typecheck_split_test(real_terraform_typecheck_aspect, _typecheck_policy("terraform"))
 
 def _parse_inputs_impl(ctx):
-    """Checks the parse action lists every resolve file and resolve list the exec action stages, as the parse reads them to replay the full runner."""
+    """Checks the parse action lists every resolve file and resolve list the exec action stages, as the parse reads them to place findings."""
     env = analysistest.begin(ctx)
     actions = analysistest.target_under_test(env).actions
     parses = [a for a in actions if a.mnemonic == "DxQualityParse"]

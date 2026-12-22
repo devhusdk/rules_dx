@@ -30,7 +30,7 @@ shipped_configs_gen(
 rust_library(
     name = "dx_shipped_configs",
     srcs = [":shipped_configs_gen"],
-    compile_data = ["//core/quality/configs:all"],
+    compile_data = ["//core/quality/configs:files"],
     crate_name = "dx_shipped_configs",
     crate_root = ":shipped_configs_gen",
     visibility = VIS_CLI + ["//tools/testing:__pkg__"],

@@ -3,6 +3,8 @@ load("//tools/testing:module_srcs.bzl", "module_srcs")
 load(
     ":platforms_tests.bzl",
     "libc_analysis_tests",
+    "min_os_analysis_tests",
+    "min_os_unit_tests",
     "move_analysis_tests",
     "move_unit_tests",
     "names_unit_tests",
@@ -37,6 +39,16 @@ select_analysis_tests(
 
 libc_analysis_tests(
     name = "libc_analysis",
+    size = "small",
+)
+
+min_os_unit_tests(
+    name = "min_os_unit",
+    size = "small",
+)
+
+min_os_analysis_tests(
+    name = "min_os_analysis",
     size = "small",
 )
 

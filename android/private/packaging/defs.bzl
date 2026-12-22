@@ -282,7 +282,7 @@ def _has_select(values):
 _NATIVE_PLATFORMS = "//command_line_option:android_platforms"
 _STARLARK_PLATFORMS = "@rules_android//flags:android_platforms"
 
-_API_LEVEL = str(Label("//android:api_level"))
+_API_LEVEL = str(Label("//platforms:android_api_level"))
 
 def abi_transition_settings(abis, min_os, settings):
     """Returns the platform and API level settings the ABI transition writes (pure, for tests)."""

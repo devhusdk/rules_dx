@@ -53,7 +53,7 @@ pub(crate) fn spaces_for_tabs(source: &str) -> String {
             ["\\\r\n", "\\\n"]
                 .into_iter()
                 .find(|joined| rest.starts_with(joined))
-                .map_or(first.len_utf8(), str::len)
+                .map_or_else(|| first.len_utf8(), str::len)
         };
         let (token, tail) = rest.split_at_checked(len).unwrap_or((rest, ""));
         match first {

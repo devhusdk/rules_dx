@@ -93,7 +93,7 @@ pub fn execute_adoption(invocation: &Invocation, env: AdoptEnv<'_>) -> i32 {
         workspace,
     } = env;
     match invocation.command {
-        Command::Init => init::execute_init(invocation, workspace, out, err),
+        Command::Init => init::execute_init(invocation, workspace, runner, query_runner, out, err),
         Command::Upgrade => upgrade::execute_upgrade(
             invocation,
             AdoptEnv {

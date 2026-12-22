@@ -1,9 +1,11 @@
 """Analysis tests proving the shared platform probe."""
 
+load("//core:platform.bzl", "host_build")
 load("//core/exec:defs.bzl", "EXEC_CONSTRAINTS")
 load("//core/modules:platforms.bzl", "OS_CONSTRAINTS", "PLATFORMS")
 load("//core/private:platform_constraints.bzl", "PLATFORM_CONSTRAINTS", "cell_constraints", "spelled_key")
 load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
+load("//tools/platforms:defs.bzl", "HOST_PLATFORM")
 load(":platform_subject.bzl", "platform_subject", "platforms_subject")
 
 def platform_probe_tests(name):
@@ -97,5 +99,39 @@ def platform_constraints_tests(name):
                 [],
             )
             for table, entries in sorted(tables.items())
+        ],
+    )
+
+_BAZEL_HOST = Label("@bazel_tools//tools:host_platform")
+
+_PLATFORMS_HOST = Label("@platforms//host")
+
+_PRESET_HOST = Label("//tools/platforms:host_platform")
+
+_WINDOWS_MSVC_HOST = Label("//tools/platforms:windows_msvc_host")
+
+_LINUX_ARM64 = Label("//tools/platforms:linux_arm64")
+
+_HOST_BUILD_CASES = [
+    ("empty --platforms", [], _PRESET_HOST, True),
+    ("the preset host_platform alias, resolved in --platforms", [HOST_PLATFORM], _PRESET_HOST, True),
+    ("the bazel_tools host_platform, resolved in --platforms", [_PLATFORMS_HOST], _BAZEL_HOST, True),
+    ("@platforms//host under the preset host_platform", [_PLATFORMS_HOST], _PRESET_HOST, False),
+    ("windows_msvc_host as --host_platform", [_WINDOWS_MSVC_HOST], _WINDOWS_MSVC_HOST, True),
+    ("windows_msvc_host under another --host_platform", [_WINDOWS_MSVC_HOST], _BAZEL_HOST, False),
+    ("an explicit target platform", [_LINUX_ARM64], _PRESET_HOST, False),
+    ("an explicit target platform under windows_msvc_host", [_LINUX_ARM64], _WINDOWS_MSVC_HOST, False),
+    ("multiple platforms", [HOST_PLATFORM, _LINUX_ARM64], _PRESET_HOST, False),
+]
+
+def host_build_tests(name):
+    """Checks host_build for every form of --platforms and --host_platform Bazel passes a transition."""
+    starlark_test(
+        name = name,
+        size = "small",
+        mode = "unit",
+        checks = [
+            expect_equal(case, host_build({"//command_line_option:host_platform": host, "//command_line_option:platforms": platforms}), expected)
+            for case, platforms, host, expected in _HOST_BUILD_CASES
         ],
     )

@@ -30,7 +30,7 @@ load(":native_test_tests.bzl", "native_test_tests")
 load(":no_coverage_tests.bzl", "no_coverage_build_scripts_test", "no_coverage_tests")
 load(":packaging_tests.bzl", "packaging_unit_tests")
 load(":pins_tests.bzl", "pins_tests")
-load(":platform_tests.bzl", "platform_constraints_tests", "platform_probe_tests", "platforms_transition_tests")
+load(":platform_tests.bzl", "host_build_tests", "platform_constraints_tests", "platform_probe_tests", "platforms_transition_tests")
 load(":repo_tests.bzl", "repo_unit_tests")
 load(":root_only_tests.bzl", "root_only_tests")
 load(":seven_zip_tests.bzl", "seven_zip_tests")
@@ -150,6 +150,8 @@ aspect_subject_tests(name = "aspect_subject_analysis")
 config_subject_tests(name = "config_subject_analysis")
 
 platform_constraints_tests(name = "platform_constraints_unit")
+
+host_build_tests(name = "host_build_unit")
 
 platform_probe_tests(name = "platform_probe_analysis")
 

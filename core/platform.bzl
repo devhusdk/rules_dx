@@ -1,6 +1,7 @@
 """Reads the operating system and cpu of a Bazel platform label for rules that record them."""
 
 load("//core:platform_key.bzl", "target_has", "windows_os_attr")
+load("//tools/platforms:defs.bzl", "HOST_PLATFORM")
 
 visibility(["//android/...", "//appimage/...", "//apple/...", "//cc/...", "//core/...", "//deploy/...", "//erlang/...", "//msix/...", "//python/...", "//qt/...", "//rust/...", "//swift/..."])
 
@@ -13,6 +14,21 @@ DxProbePlatformInfo = provider(
 )
 
 _PLATFORMS = "//command_line_option:platforms"
+
+_HOST_PLATFORM = "//command_line_option:host_platform"
+
+_HOST_PLATFORM_ALIASES = {
+    str(Label("@bazel_tools//tools:host_platform")): str(Label("@platforms//host")),
+    str(Label("//tools/platforms:host_platform")): str(HOST_PLATFORM),
+}
+
+HOST_BUILD_SETTINGS = [_PLATFORMS, _HOST_PLATFORM]
+
+def host_build(settings):
+    """Whether settings, holding HOST_BUILD_SETTINGS, build for --host_platform, which Bazel fills an empty --platforms with after resolving aliases in --platforms only."""
+    host = str(settings[_HOST_PLATFORM])
+    platforms = [str(p) for p in settings[_PLATFORMS]]
+    return not platforms or platforms == [_HOST_PLATFORM_ALIASES.get(host, host)]
 
 def _attr_platforms(attr, _current):
     """Returns attr.platforms as strings, or [] when the rule has none."""

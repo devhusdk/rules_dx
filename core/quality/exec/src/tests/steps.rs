@@ -97,19 +97,6 @@ fn cli_reads_its_arguments_from_a_params_file() {
 }
 
 #[test]
-fn an_optional_step_records_an_optional_run() {
-    let root = temp("optional_step");
-    let mut only = stage(&["a.toml"], None);
-    let mut skippable = step(command("check"));
-    skippable.optional = true;
-    only.checks = vec![skippable, step(command("check"))];
-    let plan = plan(&root, &[("a.toml", "low")], vec![only]);
-    let capture = run_plan(&root, &plan);
-    let optional: Vec<bool> = capture.runs.iter().map(|run| run.optional).collect();
-    assert_eq!(optional, vec![true, false]);
-}
-
-#[test]
 fn a_failed_step_skips_the_later_steps_that_need_it_to_pass() {
     let root = temp("step_order");
     let mut only = stage(&["a.toml", "b.toml"], None);
@@ -119,7 +106,6 @@ fn a_failed_step_skips_the_later_steps_that_need_it_to_pass() {
         command: command(mode),
         result_codes: Vec::new(),
         if_ok: true,
-        optional: false,
         rendered: None,
         stdout_to: None,
     };
@@ -219,7 +205,6 @@ fn staged_stdout(mode: &str, content: &str) -> (Capture, String) {
             ]),
             result_codes: Vec::new(),
             if_ok: false,
-            optional: false,
             rendered: None,
             stdout_to: Some(listing.clone()),
         },
@@ -278,7 +263,6 @@ fn rendered_step(manifests: &str) -> Capture {
             ]),
             result_codes: Vec::new(),
             if_ok: false,
-            optional: false,
             rendered: None,
             stdout_to: Some(listing.clone()),
         },
@@ -287,7 +271,6 @@ fn rendered_step(manifests: &str) -> Capture {
             command: running(vec![fake_tool(), "stat".to_owned(), FILES.to_owned()]),
             result_codes: Vec::new(),
             if_ok: true,
-            optional: false,
             rendered: Some(Rendered {
                 chart_root: "chart".to_owned(),
                 docs: format!("{SCRATCH}{sep}docs"),
@@ -355,7 +338,6 @@ fn a_rendered_step_is_skipped_without_rendered_output() {
         command: running(vec![fake_tool(), "stat".to_owned(), FILES.to_owned()]),
         result_codes: Vec::new(),
         if_ok: false,
-        optional: false,
         rendered: Some(Rendered {
             chart_root: String::new(),
             docs: format!("{SCRATCH}{sep}docs"),

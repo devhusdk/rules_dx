@@ -524,7 +524,7 @@ impl Engine<'_> {
                 spawned,
                 root,
                 &exec_root,
-                optional || step.optional,
+                optional,
                 (origin, step_at),
             )?);
         }
@@ -845,7 +845,7 @@ impl Engine<'_> {
                 spawned,
                 root,
                 &exec_root,
-                optional || step.optional,
+                optional,
                 (checked, at),
             )?);
         }

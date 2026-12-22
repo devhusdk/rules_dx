@@ -187,11 +187,7 @@ fn trivy_config_scans_the_arm_templates_of_the_bicep_files_that_compile() {
     let arm = |index: usize| format!("{SCRATCH}/dx-bicep-arm/{index}.json");
     assert_eq!(checks[0].stdout_to.as_deref(), Some(arm(0).as_str()));
     assert_eq!(checks[1].stdout_to.as_deref(), Some(arm(1).as_str()));
-    assert!(
-        checks[2].optional && checks[2].stdout_to.is_none(),
-        "{:?}",
-        checks[2]
-    );
+    assert_eq!(checks[2].stdout_to, None);
     assert_eq!(
         checks[2].command.argv.last().map(String::as_str),
         Some(scratch_path(SCRATCH, "dx-bicep-arm").as_str())

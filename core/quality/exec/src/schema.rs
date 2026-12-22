@@ -2,7 +2,7 @@ use alloc::collections::BTreeMap;
 use core::fmt;
 use serde_json::{Map, Value};
 
-pub const SCHEMA_VERSION: u64 = 30;
+pub const SCHEMA_VERSION: u64 = 31;
 pub const SCRATCH: &str = "${scratch}";
 pub const EXECROOT: &str = "${execroot}";
 pub const SCRATCH_JSON: &str = "${scratch_json}";
@@ -183,7 +183,6 @@ pub struct Step {
     pub command: Command,
     pub files: Option<Vec<String>>,
     pub if_ok: bool,
-    pub optional: bool,
     pub rendered: Option<Rendered>,
     pub result_codes: Vec<i32>,
     pub stdout_to: Option<String>,
@@ -460,7 +459,6 @@ impl Step {
                 Some(texts(files, "files")?)
             },
             if_ok: flag(field(doc, "if_ok")?, "if_ok")?,
-            optional: flag(field(doc, "optional")?, "optional")?,
             rendered: if rendered.is_null() {
                 None
             } else {
@@ -483,7 +481,6 @@ impl Step {
                 self.files.as_deref().map_or(Value::Null, string_array),
             ),
             ("if_ok", Value::Bool(self.if_ok)),
-            ("optional", Value::Bool(self.optional)),
             (
                 "rendered",
                 self.rendered

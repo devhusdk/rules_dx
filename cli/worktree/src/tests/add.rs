@@ -647,7 +647,10 @@ fn an_add_that_fails_before_picking_a_slot_drops_nothing() {
         ..create("feature/b")
     };
     let _refusal = ops::add(&pool, &host, &me, &request).expect_err("refused");
-    assert!(base.exists(), "no slot was picked, so nothing is reclaimed");
+    assert!(
+        !emptied(&base),
+        "no slot was picked, so nothing is reclaimed"
+    );
 }
 
 #[test]
@@ -1160,7 +1163,7 @@ fn an_add_during_a_slot_deletion_waits_for_the_pool() {
         "{:?}",
         applied.skipped_bases
     );
-    assert!(!base.exists());
+    assert!(emptied(&base));
     assert_eq!(receiver.recv().expect("raced"), Err("pool_busy"));
     assert!(!slot_held(&pool, &added.path));
 }
@@ -1559,7 +1562,7 @@ fn add_trims_the_oldest_clean_free_slot_and_its_base_past_older_kept_ones() {
     assert_eq!(leased.slot, newest_clean.slot);
     assert!(!oldest_clean.path.exists());
     assert!(pool.record(oldest_clean.slot).is_none());
-    assert!(!base.exists());
+    assert!(emptied(&base));
     for added in &kept {
         assert!(added.path.join("work.txt").exists(), "{}", added.slot);
     }
@@ -1595,7 +1598,7 @@ fn add_deletes_a_trimmed_slot_after_it_releases_the_pool() {
     let leased = ops::add(&pool, &host, &me, &create("feature/z")).expect("z");
     assert_eq!(leased.slot, new.slot);
     assert_eq!(receiver.try_recv().expect("deleted"), (true, true));
-    assert!(!base.exists());
+    assert!(emptied(&base));
     let trash = state::dx_dir(&pool.base).join("trash");
     assert!(fs::read_dir(&trash).expect("trash").next().is_none());
 }
@@ -1624,7 +1627,7 @@ fn add_deletes_a_trimmed_slot_in_place_when_it_cannot_move_it_to_the_trash() {
     assert_eq!(leased.slot, new.slot);
     assert!(!old.path.exists());
     assert!(pool.record(old.slot).is_none());
-    assert!(!base.exists());
+    assert!(emptied(&base));
     assert!(listed(&fixture.main, &old.path).is_none());
     assert!(trash.is_file());
 }

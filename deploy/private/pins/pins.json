@@ -142,46 +142,46 @@
       "version": "0.27.0"
     },
     "nfpm_linux_arm64": {
-      "sha256": "a9a75213763783b7669719e505474c748c5ad7dc66591a195619deb50f85c2f4",
+      "sha256": "c8fbda66464c76d0dff238ac6edbca5d818c14b333a10611f7dd9a492b7cefde",
       "urls": [
-        "https://github.com/goreleaser/nfpm/releases/download/v2.48.0/nfpm_2.48.0_Linux_arm64.tar.gz"
+        "https://github.com/goreleaser/nfpm/releases/download/v2.49.2/nfpm_2.49.2_Linux_arm64.tar.gz"
       ],
-      "version": "2.48.0"
+      "version": "2.49.2"
     },
     "nfpm_linux_x86_64": {
-      "sha256": "6d7f9a28b2f397934403950fcbba83f598b08d02edbe79a0815b3b4897341750",
+      "sha256": "494554fc9105c0bcea5c5e8e6cb9b4ac155ff5b22f27501c9e9e8d8803ca1c15",
       "urls": [
-        "https://github.com/goreleaser/nfpm/releases/download/v2.48.0/nfpm_2.48.0_Linux_x86_64.tar.gz"
+        "https://github.com/goreleaser/nfpm/releases/download/v2.49.2/nfpm_2.49.2_Linux_x86_64.tar.gz"
       ],
-      "version": "2.48.0"
+      "version": "2.49.2"
     },
     "nfpm_macos_arm64": {
-      "sha256": "ae23377895437b18d4727b362e7ec4c2d38295eb9adf96008e0cbc813038df81",
+      "sha256": "fefbb37d38ab236eb467d01ae231354e87bdeca49556fab0a3799d75de1900c5",
       "urls": [
-        "https://github.com/goreleaser/nfpm/releases/download/v2.48.0/nfpm_2.48.0_Darwin_arm64.tar.gz"
+        "https://github.com/goreleaser/nfpm/releases/download/v2.49.2/nfpm_2.49.2_Darwin_arm64.tar.gz"
       ],
-      "version": "2.48.0"
+      "version": "2.49.2"
     },
     "nfpm_macos_x86_64": {
-      "sha256": "be3bdff94bae08638da0f7a3cc4b4ea3f381fa3f10560fcf81ec2e8fea625b49",
+      "sha256": "9d1da4552d61985a234904fb09323b0df334392e439f5957e3bff85408e71d1e",
       "urls": [
-        "https://github.com/goreleaser/nfpm/releases/download/v2.48.0/nfpm_2.48.0_Darwin_x86_64.tar.gz"
+        "https://github.com/goreleaser/nfpm/releases/download/v2.49.2/nfpm_2.49.2_Darwin_x86_64.tar.gz"
       ],
-      "version": "2.48.0"
+      "version": "2.49.2"
     },
     "nfpm_windows_arm64": {
-      "sha256": "e1065f3201938e8375db4b0200c337196f75ef7948a4dd6724526852a6819d5a",
+      "sha256": "1bc443d600727be7c3304032c4ce29ef09f0bc8f03ccdd9a030d1742dfa357c5",
       "urls": [
-        "https://github.com/goreleaser/nfpm/releases/download/v2.48.0/nfpm_2.48.0_Windows_arm64.zip"
+        "https://github.com/goreleaser/nfpm/releases/download/v2.49.2/nfpm_2.49.2_Windows_arm64.zip"
       ],
-      "version": "2.48.0"
+      "version": "2.49.2"
     },
     "nfpm_windows_x86_64": {
-      "sha256": "8ce12620212f5db557e370e35e2279ac7b106ea51e6a546a2be37a1a5d5bd8de",
+      "sha256": "bff0281ea31e9606b203809750309073b7a721bac09e6d866b9b917125c73aa0",
       "urls": [
-        "https://github.com/goreleaser/nfpm/releases/download/v2.48.0/nfpm_2.48.0_Windows_x86_64.zip"
+        "https://github.com/goreleaser/nfpm/releases/download/v2.49.2/nfpm_2.49.2_Windows_x86_64.zip"
       ],
-      "version": "2.48.0"
+      "version": "2.49.2"
     },
     "opam_linux_arm64": {
       "cpu": "aarch64",

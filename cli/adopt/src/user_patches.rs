@@ -126,8 +126,7 @@ fn include_lines(text: &str, file: &ModuleFile) -> Vec<Range<usize>> {
         .map(|call| {
             let start = text
                 .get(..call.span.start)
-                .and_then(|before| before.rfind('\n'))
-                .unwrap_or(0);
+                .map_or(0, |before| before.trim_end().len());
             start..call.span.end
         })
         .collect()
@@ -269,8 +268,17 @@ pub fn plan_with<'src>(
         edits.extend(present.into_iter().map(|range| (range, String::new())));
     } else if present.is_empty() {
         let eol = block::eol(&text);
-        let at = rules_dx.span.end;
-        edits.push((at..at, format!("{eol}include(\"{INCLUDE_LABEL}\")")));
+        let mut below = text.get(rules_dx.span.end..).unwrap_or_default().lines();
+        let at = rules_dx.span.end + below.next().map_or(0, str::len);
+        let gap = if below.next().is_none_or(|line| line.trim().is_empty()) {
+            ""
+        } else {
+            eol
+        };
+        edits.push((
+            at..at,
+            format!("{eol}{eol}include(\"{INCLUDE_LABEL}\"){gap}"),
+        ));
     }
     let mut out = text.clone();
     edits.sort_by_key(|entry| {
@@ -505,7 +513,7 @@ fn decide<'src>(
     Decision::Merge(call, args)
 }
 
-fn string_list(items: &[&str], indent: usize) -> String {
+pub(crate) fn string_list(items: &[&str], indent: usize) -> String {
     match items {
         [] => "[]".to_owned(),
         [one] => format!("[\"{one}\"]"),

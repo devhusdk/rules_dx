@@ -2,6 +2,7 @@
 use crate::WebServer;
 #[cfg(unix)]
 use crate::copy_test_logs;
+use crate::http::{FakeCache, send};
 use crate::process::CommandExt as _;
 #[cfg(unix)]
 use crate::shell_script;
@@ -839,4 +840,39 @@ fn rootpaths_keep_forward_slashes_for_windows_style_input() {
     assert_eq!(*library, "external\\msvc/lib\\x64/libcmt.lib");
     assert_eq!(RootPath::new(".bazelrc").extension(), None);
     assert_eq!(RootPath::new("top").parent(), None);
+}
+
+#[test]
+fn the_fake_cache_serves_what_was_put_and_records_every_request() {
+    let cache = FakeCache::start().expect("start the cache");
+    let port = cache
+        .url
+        .rsplit_once(':')
+        .and_then(|(_, port)| port.parse().ok())
+        .expect("port");
+    let auth = [("x-key", "k3y")];
+    assert_eq!(send(port, "GET", "/cas/a", &auth, &[]).status, 404);
+    assert_eq!(send(port, "PUT", "/cas/a", &auth, b"blob\n\0").status, 200);
+    let hit = send(port, "GET", "/cas/a", &[], &[]);
+    assert_eq!((hit.status, hit.body.as_slice()), (200, &b"blob\n\0"[..]));
+    let seen: Vec<(String, Option<String>)> = cache
+        .take_requests()
+        .iter()
+        .map(|request| {
+            (
+                format!("{} {}", request.method, request.target),
+                request.header("X-Key").map(str::to_owned),
+            )
+        })
+        .collect();
+    let key = Some("k3y".to_owned());
+    assert_eq!(
+        seen,
+        [
+            ("GET /cas/a".to_owned(), key.clone()),
+            ("PUT /cas/a".to_owned(), key),
+            ("GET /cas/a".to_owned(), None),
+        ]
+    );
+    assert!(cache.take_requests().is_empty());
 }

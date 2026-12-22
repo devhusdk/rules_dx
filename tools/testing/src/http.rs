@@ -1,9 +1,10 @@
 use alloc::sync::Arc;
 use core::time::Duration;
+use std::collections::HashMap;
 use std::io::Result as IoResult;
-use std::io::{BufRead as _, BufReader, Read as _, Write as _};
+use std::io::{BufRead, BufReader, Read as _, Write as _};
 use std::net::{TcpListener, TcpStream};
-use std::sync::Mutex;
+use std::sync::{Mutex, PoisonError};
 use std::thread;
 
 pub type RequestLog = Arc<Mutex<Vec<String>>>;
@@ -14,23 +15,68 @@ pub struct Reply {
     pub content_type: &'static str,
 }
 
-fn answer(mut stream: TcpStream, seen: &RequestLog, respond: &dyn Fn(&str) -> Option<Reply>) {
-    let mut head = Vec::new();
-    let mut byte = [0u8; 1];
-    while !head.ends_with(b"\r\n\r\n") {
-        match stream.read(&mut byte) {
-            Ok(1) => head.extend(byte),
-            _ => break,
-        }
+#[derive(Clone, Debug)]
+pub struct Request {
+    pub body: Vec<u8>,
+    pub headers: Vec<(String, String)>,
+    pub method: String,
+    pub target: String,
+}
+
+impl Request {
+    #[must_use]
+    #[inline]
+    pub fn header(&self, name: &str) -> Option<&str> {
+        header_in(&self.headers, name)
     }
-    let text = String::from_utf8_lossy(&head).into_owned();
-    let mut words = text.split_whitespace();
-    let method = words.next().unwrap_or_default().to_owned();
-    let target = words.next().unwrap_or_default().to_owned();
-    if let Ok(mut log) = seen.lock() {
-        log.push(target.clone());
+
+    fn read(reader: &mut impl BufRead) -> IoResult<Self> {
+        let mut line = String::new();
+        let _request_line = reader.read_line(&mut line)?;
+        let mut words = line.split_whitespace().map(str::to_owned);
+        let method = words.next().unwrap_or_default();
+        let target = words.next().unwrap_or_default();
+        let headers = read_headers(reader)?;
+        let length = header_in(&headers, "Content-Length")
+            .and_then(|value| value.parse().ok())
+            .unwrap_or(0usize);
+        let mut body = vec![0u8; length];
+        reader.read_exact(&mut body)?;
+        Ok(Self {
+            body,
+            headers,
+            method,
+            target,
+        })
     }
-    let (status, kind, body) = match respond(&target) {
+}
+
+fn header_in<'a>(headers: &'a [(String, String)], name: &str) -> Option<&'a str> {
+    headers
+        .iter()
+        .find(|pair| pair.0.eq_ignore_ascii_case(name))
+        .map(|pair| pair.1.as_str())
+}
+
+fn read_headers(reader: &mut impl BufRead) -> IoResult<Vec<(String, String)>> {
+    let mut headers = Vec::new();
+    loop {
+        let mut line = String::new();
+        let _header_bytes = reader.read_line(&mut line)?;
+        let Some((name, value)) = line.trim().split_once(':') else {
+            return Ok(headers);
+        };
+        headers.push((name.trim().to_owned(), value.trim().to_owned()));
+    }
+}
+
+fn answer(stream: TcpStream, respond: &dyn Fn(Request) -> Option<Reply>) {
+    let mut reader = BufReader::new(stream);
+    let Ok(request) = Request::read(&mut reader) else {
+        return;
+    };
+    let head_only = request.method == "HEAD";
+    let (status, kind, body) = match respond(request) {
         Some(reply) => ("200 OK", reply.content_type, reply.body),
         None => ("404 Not Found", "text/plain", Vec::new()),
     };
@@ -38,8 +84,9 @@ fn answer(mut stream: TcpStream, seen: &RequestLog, respond: &dyn Fn(&str) -> Op
         "HTTP/1.1 {status}\r\nContent-Length: {}\r\nContent-Type: {kind}\r\nConnection: close\r\n\r\n",
         body.len()
     );
+    let mut stream = reader.into_inner();
     drop(stream.write_all(header.as_bytes()));
-    if method != "HEAD" {
+    if !head_only {
         drop(stream.write_all(&body));
     }
 }
@@ -55,25 +102,40 @@ impl Response {
     #[must_use]
     #[inline]
     pub fn header(&self, name: &str) -> Option<&str> {
-        self.headers
-            .iter()
-            .find(|pair| pair.0.eq_ignore_ascii_case(name))
-            .map(|pair| pair.1.as_str())
+        header_in(&self.headers, name)
     }
 }
 
 #[inline]
 #[must_use]
 pub fn request(port: u16, method: &str, path: &str) -> Response {
+    send(port, method, path, &[], &[])
+}
+
+#[inline]
+#[must_use]
+pub fn send(
+    port: u16,
+    method: &str,
+    path: &str,
+    headers: &[(&str, &str)],
+    body: &[u8],
+) -> Response {
     let mut stream = TcpStream::connect(("127.0.0.1", port)).expect("connect");
     stream
         .set_read_timeout(Some(Duration::from_secs(10)))
         .expect("read timeout");
-    write!(
-        stream,
-        "{method} {path} HTTP/1.1\r\nHost: local\r\nConnection: close\r\n\r\n"
-    )
-    .expect("send request");
+    let mut head = format!(
+        "{method} {path} HTTP/1.1\r\nHost: local\r\nConnection: close\r\nContent-Length: {}\r\n",
+        body.len()
+    );
+    for (name, value) in headers {
+        head.extend([name, ": ", value, "\r\n"]);
+    }
+    head.push_str("\r\n");
+    stream
+        .write_all(&[head.as_bytes(), body].concat())
+        .expect("send request");
     let mut reader = BufReader::new(stream);
     let mut status_line = String::new();
     let _status_bytes = reader.read_line(&mut status_line).expect("status line");
@@ -83,22 +145,12 @@ pub fn request(port: u16, method: &str, path: &str) -> Response {
         .expect("status code")
         .parse()
         .expect("numeric status");
-    let mut headers = Vec::new();
-    loop {
-        let mut line = String::new();
-        let _header_bytes = reader.read_line(&mut line).expect("header line");
-        let trimmed = line.trim();
-        if trimmed.is_empty() {
-            break;
-        }
-        let (name, value) = trimmed.split_once(':').expect("header pair");
-        headers.push((name.trim().to_owned(), value.trim().to_owned()));
-    }
-    let mut body = Vec::new();
-    let _body_bytes = reader.read_to_end(&mut body).expect("response body");
+    let response_headers = read_headers(&mut reader).expect("response headers");
+    let mut content = Vec::new();
+    let _body_bytes = reader.read_to_end(&mut content).expect("response body");
     Response {
-        body,
-        headers,
+        body: content,
+        headers: response_headers,
         status,
     }
 }
@@ -115,18 +167,69 @@ pub fn serve<F>(respond: F) -> IoResult<(String, RequestLog)>
 where
     F: Fn(&str) -> Option<Reply> + Send + Sync + 'static,
 {
-    let listener = TcpListener::bind("127.0.0.1:0")?;
-    let port = listener.local_addr()?.port();
     let log: RequestLog = Arc::new(Mutex::new(Vec::new()));
     let seen = Arc::clone(&log);
+    let url = listen(move |request| {
+        if let Ok(mut entries) = seen.lock() {
+            entries.push(request.target.clone());
+        }
+        respond(&request.target)
+    })?;
+    Ok((url, log))
+}
+
+fn listen<F>(respond: F) -> IoResult<String>
+where
+    F: Fn(Request) -> Option<Reply> + Send + Sync + 'static,
+{
+    let listener = TcpListener::bind("127.0.0.1:0")?;
+    let port = listener.local_addr()?.port();
     let respond_all = Arc::new(respond);
     let _unused = thread::spawn(move || {
         for accepted in listener.incoming() {
             let Ok(stream) = accepted else { continue };
-            let seen_here = Arc::clone(&seen);
             let respond_here = Arc::clone(&respond_all);
-            let _unused = thread::spawn(move || answer(stream, &seen_here, &*respond_here));
+            let _unused = thread::spawn(move || answer(stream, &*respond_here));
         }
     });
-    Ok((format!("http://127.0.0.1:{port}"), log))
+    Ok(format!("http://127.0.0.1:{port}"))
+}
+
+#[derive(Debug)]
+pub struct FakeCache {
+    pub url: String,
+    seen: Arc<Mutex<Vec<Request>>>,
+}
+
+impl FakeCache {
+    #[inline]
+    pub fn start() -> IoResult<Self> {
+        let seen: Arc<Mutex<Vec<Request>>> = Arc::default();
+        let log = Arc::clone(&seen);
+        let blobs = Mutex::new(HashMap::new());
+        let url = listen(move |request| {
+            log.lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .push(request.clone());
+            let mut stored = blobs.lock().unwrap_or_else(PoisonError::into_inner);
+            let body = if request.method == "PUT" {
+                drop(stored.insert(request.target, request.body));
+                Vec::new()
+            } else {
+                stored.get(&request.target).cloned()?
+            };
+            drop(stored);
+            Some(Reply {
+                body,
+                content_type: "application/octet-stream",
+            })
+        })?;
+        Ok(Self { url, seen })
+    }
+
+    #[must_use]
+    #[inline]
+    pub fn take_requests(&self) -> Vec<Request> {
+        core::mem::take(&mut *self.seen.lock().unwrap_or_else(PoisonError::into_inner))
+    }
 }

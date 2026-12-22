@@ -1,7 +1,9 @@
+mod tools;
 mod ubuntu;
 
-use crate::discover::{Candidate, Fetch, Findings, LookupError, github, ruby};
+use crate::discover::{Candidate, Fetch, Findings, LookupError, github, pypi, release_cmp, ruby};
 use alloc::collections::BTreeMap;
+use core::cmp::Ordering;
 use dx_error::DxError;
 use serde_json::{Map, Value};
 use std::fs;
@@ -14,6 +16,12 @@ pub const DATA_TARGET: &str = "//core/modules:update_pins_data";
 
 pub const DATA_FILE: &str = "core/pins_data.bzl";
 
+pub const QUALITY_FILE: &str = "core/quality/artifacts/pins.json";
+
+pub const QUALITY_LOCK: &str = "core/quality/artifacts/lock.json";
+
+pub const QUALITY_LOCK_TARGET: &str = "//core/quality/artifacts:update";
+
 struct FollowedArchive<'input> {
     repo: String,
     tag_prefix: String,
@@ -23,6 +31,9 @@ struct FollowedArchive<'input> {
 #[inline]
 pub fn listed(workspace: &Path) -> Vec<String> {
     let mut found = Vec::new();
+    if workspace.join(QUALITY_FILE).is_file() {
+        found.push(QUALITY_FILE.to_owned());
+    }
     let Ok(entries) = fs::read_dir(workspace) else {
         return found;
     };
@@ -79,7 +90,8 @@ pub fn outdated(
         }
     };
     let archives = pins.get("archives").and_then(Value::as_object);
-    if pins.get("cells").is_some() || archives.is_none() {
+    let quality = quality_tools(path, &pins);
+    if pins.get("cells").is_some() || (archives.is_none() && quality.is_none()) {
         match version_of(&pins) {
             Ok(current) => match newest_version(&pins, github_base, rubygems_base, fetch) {
                 Ok(latest) => push_newer(&mut found, path, current, latest),
@@ -88,27 +100,58 @@ pub fn outdated(
             Err(error) => found.errors.push(problem(path, error.to_string())),
         }
     }
-    let mut latest: BTreeMap<(String, String), Result<String, String>> = BTreeMap::new();
+    let mut tags: BTreeMap<(String, String), Result<String, String>> = BTreeMap::new();
+    let mut latest_tag = |repo: &str, prefix: &str| {
+        tags.entry((repo.to_owned(), prefix.to_owned()))
+            .or_insert_with(|| {
+                github::latest_tag(repo, prefix, github_base, fetch)
+                    .map_err(|error| error.to_string())
+            })
+            .clone()
+    };
     for (name, archive) in archives.into_iter().flatten() {
         let Some(followed) = followed_archive(archive) else {
             continue;
         };
         let package = format!("{path}#{name}");
-        let key = (followed.repo.clone(), followed.tag_prefix.clone());
-        let newest = latest.entry(key).or_insert_with(|| {
-            github::latest_tag(&followed.repo, &followed.tag_prefix, github_base, fetch)
-                .map_err(|error| error.to_string())
-        });
-        match *newest {
-            Ok(ref fresh) => push_newer(&mut found, &package, followed.version, fresh.clone()),
-            Err(ref reason) => found.errors.push(problem(&package, reason.clone())),
+        match latest_tag(&followed.repo, &followed.tag_prefix) {
+            Ok(latest) => push_newer(&mut found, &package, followed.version, latest),
+            Err(reason) => found.errors.push(problem(&package, reason)),
+        }
+    }
+    for (name, tool) in quality.into_iter().flatten() {
+        let package = format!("{path}#{name}");
+        let newest = match tools::release(tool) {
+            Some(tools::Release::GitHub { repo, tag_prefix }) => latest_tag(repo, tag_prefix),
+            Some(tools::Release::PyPi { project }) => {
+                pypi::latest_stable(project, pypi::DEFAULT_BASE, fetch)
+                    .map_err(|error| error.to_string())
+            }
+            None => {
+                let reason = "its release_page is not on GitHub or PyPI".to_owned();
+                found.unknown.push(problem(&package, reason));
+                continue;
+            }
+        };
+        let current = version_of(tool).map_err(|error| error.to_string());
+        match current.and_then(|version| Ok((version, newest?))) {
+            Ok((version, latest)) => push_newer(&mut found, &package, version, latest),
+            Err(reason) => found.errors.push(problem(&package, reason)),
         }
     }
     found
 }
 
+fn quality_tools<'pins>(path: &str, pins: &'pins Value) -> Option<&'pins Map<String, Value>> {
+    if path == QUALITY_FILE {
+        tools::entries(pins)
+    } else {
+        None
+    }
+}
+
 fn push_newer(found: &mut Findings, package: &str, current: &str, latest: String) {
-    if latest != current {
+    if release_cmp(&latest, current) == Ordering::Greater {
         found.candidates.push(Candidate {
             current: current.to_owned(),
             latest,
@@ -138,7 +181,7 @@ fn followed_archive(archive: &Value) -> Option<FollowedArchive<'_>> {
     };
     let (owner, repo) = (parts.first()?, parts.get(1)?);
     let tag_prefix = tag.strip_suffix(version)?;
-    if version.is_empty() || owner.is_empty() || repo.is_empty() {
+    if version.is_empty() || github::is_commit(version) || owner.is_empty() || repo.is_empty() {
         return None;
     }
     Some(FollowedArchive {
@@ -182,6 +225,7 @@ pub fn newest_version(
 
 #[inline]
 pub fn rewrite(
+    path: &str,
     text: &str,
     archive: Option<&str>,
     latest: &str,
@@ -189,6 +233,9 @@ pub fn rewrite(
 ) -> Result<Option<String>, DxError> {
     let mut pins: Value =
         serde_json::from_str(text).map_err(|error| DxError::failure(error.to_string()))?;
+    if let Some(quality) = quality_tools(path, &pins) {
+        return tools::rewrite(text, quality, archive, latest, fetch);
+    }
     let download = |url: &str| fetch.download_sha256(url);
     let Some(found) = archive else {
         if let Some(suite) = ubuntu::suite(&pins) {
@@ -490,7 +537,7 @@ mod tests {
             seen.borrow_mut().push(url.to_owned());
             Ok("bb".repeat(32))
         };
-        let out = rewrite(PINS, None, "1.2.0", &Downloads(&download))
+        let out = rewrite("a/pins.json", PINS, None, "1.2.0", &Downloads(&download))
             .unwrap()
             .unwrap();
         let want = PINS
@@ -504,7 +551,7 @@ mod tests {
     fn rewrite_to_the_same_version_changes_nothing() {
         let download = |_: &str| Err(DxError::failure("no download"));
         assert_eq!(
-            rewrite(PINS, None, "1.0.0", &Downloads(&download)).unwrap(),
+            rewrite("a/pins.json", PINS, None, "1.0.0", &Downloads(&download)).unwrap(),
             None
         );
     }
@@ -530,6 +577,81 @@ mod tests {
             &fake,
         );
         assert!(found_2.candidates.is_empty() && found_2.errors.is_empty());
+    }
+
+    #[test]
+    fn a_pin_newer_than_the_latest_release_is_not_a_downgrade() {
+        for text in [
+            PINS.replace("1.0.0", "1.10.0"),
+            ARCHIVES.replace("2.0.0", "2.10.0"),
+        ] {
+            let found = outdated(
+                "a/pins.json",
+                &text,
+                "https://api.github.com",
+                "https://rubygems.org",
+                &fake,
+            );
+            assert_eq!(found.candidates, [], "{text}");
+        }
+    }
+
+    #[test]
+    fn an_archive_of_a_commit_has_no_release_to_follow() {
+        let commit = "82a5df325c8b68d7f08d78293fd541047503ddac";
+        let text = format!(
+            r#"{{"archives":{{"lib":{{"sha256":"aa","urls":["https://github.com/Org/Tool/archive/{commit}.tar.gz"],"version":"{commit}"}}}}}}"#
+        );
+        let found = outdated("a/pins.json", &text, "", "", &|url: &str| {
+            Err(DxError::failure(format!("unexpected {url}")))
+        });
+        assert_eq!(found, Findings::default());
+    }
+
+    #[test]
+    fn tools_outside_the_quality_file_leave_its_cells_in_charge() {
+        let php = PINS.replacen(
+            "\n  },\n  \"version\"",
+            r#"
+  },
+  "tools": {
+    "phpstan": {
+      "sha256": "cc",
+      "urls": [
+        "https://github.com/phpstan/phpstan/releases/download/2.3.5/phpstan.phar"
+      ],
+      "version": "2.3.5"
+    }
+  },
+  "version""#,
+            1,
+        );
+        let path = "php/pins.json";
+        let found = outdated(
+            path,
+            &php,
+            "https://api.github.com",
+            "https://rubygems.org",
+            &fake,
+        );
+        let packages: Vec<&str> = found
+            .candidates
+            .iter()
+            .map(|cand| cand.package.as_str())
+            .collect();
+        assert_eq!(packages, [path]);
+        assert_eq!((found.errors, found.unknown), (vec![], vec![]));
+        let digest = |_: &str| Ok("bb".repeat(32));
+        let download = Downloads(&digest);
+        assert_eq!(
+            rewrite(path, &php, None, "1.2.0", &download)
+                .unwrap()
+                .unwrap(),
+            php.replace("1.0.0", "1.2.0")
+                .replace("\"aa\"", &format!("\"{}\"", "bb".repeat(32)))
+        );
+        let error = rewrite(path, &php, Some("phpstan"), "2.3.6", &download).unwrap_err();
+        assert!(error.to_string().contains("no archive phpstan"), "{error}");
     }
 
     #[test]
@@ -560,6 +682,15 @@ mod tests {
     }
 
     #[test]
+    fn listed_adds_the_quality_tools_when_the_workspace_has_them() {
+        let scratch = dx_test_scratch::tempdir("pins_quality");
+        let file = scratch.path().join(QUALITY_FILE);
+        fs::create_dir_all(file.parent().unwrap()).unwrap();
+        fs::write(file, "{}").unwrap();
+        assert_eq!(listed(scratch.path()), vec![QUALITY_FILE]);
+    }
+
+    #[test]
     fn render_keeps_sorted_keys_and_a_trailing_newline() {
         assert_eq!(render(&parse(PINS)).unwrap(), PINS);
         let shuffled = r#"{"version":"1.0.0","cells":{"b":{"urls":[],"binary":"x"},"a":{}}}"#;
@@ -573,7 +704,10 @@ mod tests {
     #[test]
     fn a_failed_download_fails_the_rewrite() {
         let download = |_: &str| Err(DxError::failure("HTTP 404"));
-        drop(rewrite(PINS, None, "1.2.0", &Downloads(&download)).expect_err("expected an error"));
+        drop(
+            rewrite("a/pins.json", PINS, None, "1.2.0", &Downloads(&download))
+                .expect_err("expected an error"),
+        );
     }
 
     #[test]
@@ -670,9 +804,15 @@ mod tests {
             );
             Ok("bb".repeat(32))
         };
-        let out = rewrite(ARCHIVES, Some("lib"), "2.1.0", &Downloads(&download))
-            .unwrap()
-            .unwrap();
+        let out = rewrite(
+            "a/pins.json",
+            ARCHIVES,
+            Some("lib"),
+            "2.1.0",
+            &Downloads(&download),
+        )
+        .unwrap()
+        .unwrap();
         let pins = parse(&out);
         let lib = &pins["archives"]["lib"];
         assert_eq!(lib["version"], "2.1.0");
@@ -683,15 +823,29 @@ mod tests {
             parse(ARCHIVES)["archives"]["lib_tool"]
         );
         assert_eq!(
-            rewrite(ARCHIVES, Some("lib"), "2.0.0", &Downloads(&download)).unwrap(),
+            rewrite(
+                "a/pins.json",
+                ARCHIVES,
+                Some("lib"),
+                "2.0.0",
+                &Downloads(&download)
+            )
+            .unwrap(),
             None
         );
         drop(
-            rewrite(ARCHIVES, Some("missing"), "2.1.0", &Downloads(&download))
-                .expect_err("expected an error"),
+            rewrite(
+                "a/pins.json",
+                ARCHIVES,
+                Some("missing"),
+                "2.1.0",
+                &Downloads(&download),
+            )
+            .expect_err("expected an error"),
         );
         drop(
             rewrite(
+                "a/pins.json",
                 ARCHIVES,
                 Some("unversioned"),
                 "2.1.0",
@@ -705,6 +859,7 @@ mod tests {
     fn rewrite_moves_the_strip_prefix_of_cells() {
         let text = r#"{"cells":{"linux_x86_64":{"sha256":"aa","strip_prefix":"tool-1.0.0-linux","urls":["https://github.com/Org/Tool/releases/download/v1.0.0/tool-1.0.0-linux.tar.xz"]}},"version":"1.0.0"}"#;
         let out = rewrite(
+            "a/pins.json",
             text,
             None,
             "1.2.0",

@@ -224,6 +224,10 @@ Description: foo
         pins::outdated("core/jammy/pins.json", text, "", "", fetch)
     }
 
+    fn rewrite(text: &str, snapshot: &str) -> Result<Option<String>, DxError> {
+        pins::rewrite("core/jammy/pins.json", text, None, snapshot, &archive)
+    }
+
     fn moved() -> String {
         PINS.replace("1.0-1_", "1.0-2_")
             .replace("main/f/foo", "main/f/foo-1")
@@ -257,24 +261,21 @@ Description: foo
 
     #[test]
     fn a_rewrite_moves_the_files_and_the_snapshot_together() {
-        let out = pins::rewrite(PINS, None, "20260406T090507Z", &archive).unwrap();
+        let out = rewrite(PINS, "20260406T090507Z").unwrap();
         assert_eq!(out, Some(moved()));
-        assert_eq!(
-            pins::rewrite(&moved(), None, "20260406T090507Z", &archive).unwrap(),
-            None
-        );
+        assert_eq!(rewrite(&moved(), "20260406T090507Z").unwrap(), None);
     }
 
     #[test]
     fn a_snapshot_that_has_not_happened_is_refused() {
-        let error = pins::rewrite(PINS, None, "20260406T090508Z", &archive).unwrap_err();
+        let error = rewrite(PINS, "20260406T090508Z").unwrap_err();
         assert!(error.to_string().contains("20260406T090507Z"), "{error}");
     }
 
     #[test]
     fn a_package_the_suite_dropped_is_named() {
         let gone = PINS.replace("libbar2\":", "libgone3\":");
-        let error = pins::rewrite(&gone, None, "20260406T090507Z", &archive).unwrap_err();
+        let error = rewrite(&gone, "20260406T090507Z").unwrap_err();
         assert!(error.to_string().contains("libgone3"), "{error}");
     }
 }

@@ -129,9 +129,12 @@ fn problem(set: &str, package: &str, reason: String) -> LookupError {
     }
 }
 
+pub(crate) fn is_commit(reference: &str) -> bool {
+    reference.len() == 40 && reference.chars().all(|ch| ch.is_ascii_hexdigit())
+}
+
 fn current_version(reference: &str, comment: Option<&str>) -> Option<String> {
-    let sha = reference.len() == 40 && reference.chars().all(|ch| ch.is_ascii_hexdigit());
-    let candidate = if sha {
+    let candidate = if is_commit(reference) {
         comment?.split_whitespace().next()?
     } else {
         reference

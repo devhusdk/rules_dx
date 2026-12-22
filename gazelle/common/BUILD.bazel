@@ -78,6 +78,7 @@ go_library(
         "tsconfig.go",
         "walkfollow.go",
         "webcomponent.go",
+        "xmldecoder.go",
     ],
     embedsrcs = [
         "dotnet_namespaces.txt",
@@ -104,6 +105,7 @@ go_library(
         "@gazelle//v2/rule",
         "@org_golang_x_mod//modfile",
         "@org_golang_x_net//html",
+        "@org_golang_x_net//html/charset",
     ],
 )
 

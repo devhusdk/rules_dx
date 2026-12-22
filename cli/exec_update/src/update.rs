@@ -7,7 +7,7 @@ use dx_adopt::dependency_sets;
 use dx_adopt::dependency_sets::Registry;
 use dx_error::code::ErrorCode;
 use dx_exec_core::common::{
-    CODE_UPDATE_FAILED, CODE_UPDATE_SET_BLOCKED, CODE_UPDATE_SET_CURRENT, CODE_UPDATE_SET_PINNED,
+    CODE_UPDATE_SET_BLOCKED, CODE_UPDATE_SET_CURRENT, CODE_UPDATE_SET_PINNED,
     CODE_UPDATE_SET_SUCCESS, Env, check_stdout_write, dependency_sets_failed, emit_built,
     emit_event, pre_exec, report_dx_error,
 };
@@ -93,7 +93,7 @@ struct FinishUpdate<'input> {
 }
 
 pub(super) struct SetDetail {
-    failure_code: Option<&'static str>,
+    failure_code: Option<ErrorCode>,
     message: String,
 }
 
@@ -514,7 +514,7 @@ fn emit_outcome_json(
             emit_built(
                 out,
                 error_event(
-                    ErrorCode::UpdateSetUnsupported.name(),
+                    ErrorCode::UpdateSetUnsupported,
                     &message,
                     None,
                     None,
@@ -538,13 +538,13 @@ fn emit_outcome_json(
             let code = details
                 .get(set_name)
                 .and_then(|detail| detail.failure_code)
-                .unwrap_or(CODE_UPDATE_FAILED);
+                .unwrap_or(ErrorCode::UpdateFailed);
             emit_built(
                 out,
                 error_event(code, &message, None, None, Some("execute"))
                     .map(|event| with_correlation(event.clone(), &correlation).unwrap_or(event)),
             )?;
-            dx_output::write_stderr(err, format_args!("dx: {code}: {message}\n"));
+            dx_output::write_stderr(err, format_args!("dx: {}: {message}\n", code.name()));
         }
         ReportedStatus::Blocked => {
             let message = format!("blocked {set_name} (depends on a failed update)");
@@ -642,9 +642,9 @@ fn emit_update_text(
             }
             ReportedStatus::Failed => {
                 if let Some(detail) = details.get(outcome.set.as_str()) {
-                    let code = detail.failure_code.unwrap_or(CODE_UPDATE_FAILED);
+                    let code = detail.failure_code.unwrap_or(ErrorCode::UpdateFailed);
                     let message = &detail.message;
-                    dx_output::write_stderr(err, format_args!("dx: {code}: {message}\n"));
+                    dx_output::write_stderr(err, format_args!("dx: {}: {message}\n", code.name()));
                 }
             }
             ReportedStatus::Blocked => {

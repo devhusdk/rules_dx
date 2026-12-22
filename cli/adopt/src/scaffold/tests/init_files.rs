@@ -4,6 +4,7 @@ use crate::Ownership;
 use crate::build_output;
 use crate::scaffold::Applied;
 use crate::scaffold::FileKind;
+use crate::scaffold::ScaffoldFile;
 use crate::scaffold::apply::apply_scaffold;
 use crate::scaffold::entries;
 use crate::scaffold::plan::ENVRC_CONTENT;
@@ -416,6 +417,38 @@ fn apply_scaffold_refuses_a_file_parent_before_writing() {
         .collect();
     assert_eq!(names, vec![".vscode".to_owned()]);
     scratch.close().expect("cleanup");
+}
+
+#[test]
+fn a_failed_apply_reports_only_the_files_it_wrote() {
+    let unwritable = "n".repeat(300);
+    for (last, fails_on_write) in [("taken", false), (unwritable.as_str(), true)] {
+        let scratch = dx_test_scratch::tempdir("dx-adopt-failed-apply-");
+        let root = scratch.path();
+        fs::create_dir_all(root.join("taken")).expect("directory in the way");
+        fs::write(root.join("outdated"), "old\n").expect("outdated");
+        let files = ["first", "sub/second", last, "outdated"].map(|path| ScaffoldFile {
+            content: "text\n".to_owned(),
+            kind: FileKind::Generated,
+            path: path.to_owned(),
+        });
+        let mut applied = Applied::default();
+        let error = apply_scaffold(root, &files, &mut applied).expect_err("one file fails");
+        assert_eq!(
+            matches!(error, AdoptError::WriteFile { .. }),
+            fails_on_write,
+            "{error:?}"
+        );
+        let on_disk: Vec<String> = files
+            .iter()
+            .filter(|file| {
+                fs::read_to_string(root.join(&file.path)).is_ok_and(|text| text == file.content)
+            })
+            .map(|file| file.path.clone())
+            .collect();
+        assert_eq!(applied.wrote, on_disk, "{error:?}");
+        assert!(applied.refused.is_empty(), "{applied:?}");
+    }
 }
 
 #[test]

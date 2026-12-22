@@ -3,8 +3,10 @@ use crate::keep::keep;
 use crate::ops::{self, AddRequest};
 use core::sync::atomic::Ordering;
 use core::time::Duration;
+use dx_os_sys_core::fs::link_dir;
 use dx_path::state;
 use std::fs;
+use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc;
 use std::thread;
@@ -1069,41 +1071,41 @@ fn an_add_during_a_slot_deletion_waits_for_the_pool() {
     assert!(!slot_held(&pool, &added.path));
 }
 
+#[test]
+fn bazel_links_do_not_make_a_slot_dirty_and_survive_reuse() {
+    let fixture = Fixture::new();
+    ignore_dx_local(&fixture);
+    let pool = fixture.pool();
+    let host = FakeHost::new();
+    let me = who("s1", 10);
+    let target = fixture.cache.join("out");
+    fs::create_dir_all(&target).expect("target");
+    fs::write(target.join("app"), "x").expect("output");
+    let first = ops::add(&pool, &host, &me, &create("feature/a")).expect("add");
+    link_dir(&target, &first.path.join("bazel-bin")).expect("link");
+    let listing = ops::list(&pool, &host, false).expect("list");
+    assert!(
+        listing.rows.iter().all(|row| row.reason != Some("dirty")),
+        "{listing:?}"
+    );
+    let _unused65 =
+        ops::release(&pool, &host, &me, &first.path, false).expect("release with bazel link");
+    if let Err(error) = link_dir(&target, &first.path.join("bazel-bin")) {
+        assert_eq!(error.kind(), ErrorKind::AlreadyExists, "relink: {error}");
+    }
+    fs::create_dir_all(rebuilt_state(&first.path)).expect("state");
+    fs::write(rebuilt_state(&first.path).join("junk.txt"), "x").expect("junk");
+    let second = ops::add(&pool, &host, &me, &create("feature/b")).expect("reuse");
+    assert_eq!(second.slot, first.slot);
+    assert!(second.path.join("bazel-bin").exists(), "link kept");
+    assert!(!rebuilt_state(&second.path).exists(), "junk cleaned");
+}
+
 #[cfg(unix)]
 mod unix {
     use super::*;
     use std::fs::Permissions;
-    use std::io::ErrorKind;
     use std::os::unix::fs::symlink;
-
-    #[test]
-    fn bazel_links_do_not_make_a_slot_dirty_and_survive_reuse() {
-        let fixture = Fixture::new();
-        ignore_dx_local(&fixture);
-        let pool = fixture.pool();
-        let host = FakeHost::new();
-        let me = who("s1", 10);
-        let target = fixture.cache.join("out");
-        fs::create_dir_all(&target).expect("target");
-        let first = ops::add(&pool, &host, &me, &create("feature/a")).expect("add");
-        symlink(&target, first.path.join("bazel-bin")).expect("link");
-        let listing = ops::list(&pool, &host, false).expect("list");
-        assert!(
-            listing.rows.iter().all(|row| row.reason != Some("dirty")),
-            "{listing:?}"
-        );
-        let _unused65 =
-            ops::release(&pool, &host, &me, &first.path, false).expect("release with bazel link");
-        if let Err(error) = symlink(&target, first.path.join("bazel-bin")) {
-            assert_eq!(error.kind(), ErrorKind::AlreadyExists, "relink: {error}");
-        }
-        fs::create_dir_all(rebuilt_state(&first.path)).expect("state");
-        fs::write(rebuilt_state(&first.path).join("junk.txt"), "x").expect("junk");
-        let second = ops::add(&pool, &host, &me, &create("feature/b")).expect("reuse");
-        assert_eq!(second.slot, first.slot);
-        assert!(second.path.join("bazel-bin").exists(), "link kept");
-        assert!(!rebuilt_state(&second.path).exists(), "junk cleaned");
-    }
 
     #[test]
     fn reuse_keeps_a_free_slot_with_an_untracked_tree() {

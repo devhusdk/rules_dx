@@ -540,12 +540,11 @@ impl Fixture {
         clone
     }
 
-    #[cfg(unix)]
     pub(crate) fn linked() -> Self {
         let fixture = Self::new();
         let real = fixture.cache.with_file_name("real-cache");
         fs::create_dir_all(&real).expect("real cache");
-        symlink(&real, &fixture.cache).expect("cache link");
+        dx_os_sys_core::fs::link_dir(&real, &fixture.cache).expect("cache link");
         fixture
     }
 
@@ -1151,9 +1150,8 @@ pub(crate) fn idle_slot_with_base(
     (slot, path, base)
 }
 
-#[cfg(unix)]
 pub(crate) fn physical(path: &Path) -> PathBuf {
-    fs::canonicalize(path).expect("canonical")
+    dx_path::without_verbatim(&fs::canonicalize(path).expect("canonical"))
 }
 
 pub(crate) fn two_stale_slots(pool: &Pool, host: &FakeHost) -> Vec<PathBuf> {

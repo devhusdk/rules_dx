@@ -7,6 +7,8 @@ use super::{
 use core::error::Error;
 use core::time::Duration;
 use dx_deploy_tools::Env;
+use dx_os_sys_core::fs::link_entry;
+use dx_path::host::Os;
 use std::fs;
 use std::fs::File;
 use std::time::SystemTime;
@@ -472,20 +474,24 @@ fn advisory_data_that_is_not_a_fetched_day_is_refused_before_install() {
 }
 
 #[test]
-#[cfg(unix)]
-fn a_symlink_in_advisory_data_is_refused() {
-    use std::os::unix::fs::symlink;
-    let (root, mut options) = bundle_with_launcher("dx-bootstrap-symlink-", b"launcher");
-    let fetched = fetched_day(root.path(), "2026-01-01");
-    let link = fetched.join("npm.json");
-    symlink(fetched.join("cargo.json"), &link).expect("symlink");
-    options.advisory = Some(fetched.to_string_lossy().into_owned());
-    let error = refusal(&options, "linux", "x86_64");
-    assert!(
-        matches!(error, BootstrapError::AdvisoryEntry(_)),
-        "{error:?}"
-    );
-    assert!(error.to_string().ends_with("npm.json"), "{error}");
+fn a_link_in_advisory_data_is_refused() {
+    let targets: &[&str] = if Os::host().is_windows() {
+        &["trivy"]
+    } else {
+        &["trivy", "cargo.json"]
+    };
+    for target in targets {
+        let (root, mut options) = bundle_with_launcher("dx-bootstrap-link-", b"launcher");
+        let fetched = fetched_day(root.path(), "2026-01-01");
+        let link = fetched.join("npm.json");
+        link_entry(&fetched.join(target), &link).expect("link");
+        options.advisory = Some(fetched.to_string_lossy().into_owned());
+        let error = refusal(&options, "linux", "x86_64");
+        assert!(
+            matches!(error, BootstrapError::AdvisoryEntry(ref path) if *path == link),
+            "{target}: {error:?}"
+        );
+    }
 }
 
 #[test]

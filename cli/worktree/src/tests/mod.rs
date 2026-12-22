@@ -9,7 +9,6 @@ mod release;
 mod signals;
 mod support;
 mod sweep;
-#[cfg(unix)]
 mod symlinked_cache;
 
 pub(crate) use self::support::*;

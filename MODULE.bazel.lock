@@ -350,8 +350,6 @@
     "https://bcr.bazel.build/modules/rules_batch/0.1.1/source.json": "7280584357144d887d386f436ea0e8f9629a68d6396458f65f5fb4e49d8a185d",
     "https://bcr.bazel.build/modules/rules_cc/0.2.30/MODULE.bazel": "ae4068052d387c7893530b371315a0a07eb21adb222d3b19e5369e04ad98027e",
     "https://bcr.bazel.build/modules/rules_cc/0.2.30/source.json": "ab2e1eab5dc38cec9fdd2418094540280fbab0c12b8b74ebd65fc3a8d5c1a9bb",
-    "https://bcr.bazel.build/modules/rules_cc_autoconf/0.26.0/MODULE.bazel": "bbde86042066b179c51ff1e2bfb4e3de0690cd17dba8642c705a07a283dd0e28",
-    "https://bcr.bazel.build/modules/rules_cc_autoconf/0.32.0/MODULE.bazel": "c1dc853a311d7bce7479c00041dd888c0e83f4435123ffec076bae7fd399e342",
     "https://bcr.bazel.build/modules/rules_cc_autoconf/0.39.0/MODULE.bazel": "a52abad3dcfa34b360c95c7f51c1a6d76b9e07f7dbf03c8c5202220a14c57e3f",
     "https://bcr.bazel.build/modules/rules_cc_autoconf/0.39.0/source.json": "b622a607e60b86ac2e71f91fb02ee2bb747a267a33c17a07559ab905c1bab09b",
     "https://bcr.bazel.build/modules/rules_dart/0.12.1/MODULE.bazel": "e03b5bdbead7806cf99e54d4c04b54a933fc283849a4df1ed2d6c153abbe0ac1",

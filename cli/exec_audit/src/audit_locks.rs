@@ -67,7 +67,7 @@ impl LockPaths {
 type ExpectedLock = Option<(&'static str, Option<&'static str>)>;
 
 fn set_package(set: &DependencySet) -> String {
-    match dependency_sets::manifest_dir(&set.manifests).as_str() {
+    match set.dir().as_str() {
         "." => "//:all".to_owned(),
         dir => format!("//{dir}:all"),
     }

@@ -761,7 +761,8 @@ cpan.lock(
 )
 ```
 
-- The `cpanfile` and `cpanfile.snapshot` sit beside `cpan.lock.json`. The distributions of the snapshot and the lock must match, or the layout check fails.
+- The `cpanfile` and `cpanfile.snapshot` sit beside `cpan.lock.json`. The distributions of the snapshot and the lock must match, or the check fails.
+- `dx update --apply <set>` runs the pinned cpan resolver, which rewrites `cpan.lock.json` from `cpanfile.snapshot`. It does not move versions.
 - A check runs `carton install --deployment` in the set's directory through the pinned carton, with carton's `local/` tree outside the workspace. `--offline` fails with `offline_required`. A check takes no `set:package`.
 - `dx update <set>:<Module> --apply` runs `carton update <Module>`, then the pinned cpan resolver, so the snapshot and `cpan.lock.json` change together. `--offline` and `--frozen` fail with `offline_required` and `frozen_locked`.
 - `dx update <set>:<Module> <version> --apply` first rewrites the version on the module's `requires` line, keeping the operator, then refreshes as above.
@@ -830,8 +831,9 @@ use_repo(zig, "zig")
 
 An opam set comes from a `<name>.opam` file with a `<name>.opam.locked` file beside it.
 
+- `dx update --apply <set>` runs the pinned opam resolver, which rewrites `opam.lock.json` from the `*.opam.locked` files. It does not move versions.
 - `dx update <set>:<package> <version>` edits the one literal version constraint of the package in `depends:` of the `.opam` file. It keeps the operator and the filters (`{>= "1.1.0" & with-test}`). It refuses a package that `depends:` does not list, one without a constraint, and one with two constraints. The version starts with a digit and may hold `.`, `+`, `-`, `~` and `_`, such as `1.3.0` or `0.9.0~rc1`.
-- `--apply` then runs `opam upgrade <package>` and `opam lock` from the pinned opam and the opam-repository snapshot. It fails with `offline_required` under `--offline` and `frozen_locked` under `--frozen`.
+- With a package, `--apply` then runs `opam upgrade <package>` and `opam lock` from the pinned opam and the opam-repository snapshot. It fails with `offline_required` under `--offline` and `frozen_locked` under `--frozen`.
 
 ### swiftpm
 

@@ -191,3 +191,16 @@ fn remember_dirs_keeps_a_found_directory_until_it_is_gone() {
     fs::remove_dir(&cache).expect("gone");
     assert_eq!(remember_dirs(&file, &[]), Vec::<PathBuf>::new());
 }
+
+#[test]
+fn a_list_that_cannot_be_read_stays_as_it_is() {
+    let dir = dx_test_scratch::tempdir("dx-worktree-host-");
+    let file = dir.path().join("repository-caches");
+    let cache = dir.path().join("cache");
+    fs::create_dir_all(&cache).expect("cache");
+    let list = b"/mnt/caches/\xff\n";
+    fs::write(&file, list).expect("list");
+    let found = [cache];
+    assert_eq!(remember_dirs(&file, &found), found);
+    assert_eq!(fs::read(&file).expect("list"), list);
+}

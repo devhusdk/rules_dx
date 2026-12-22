@@ -9,6 +9,7 @@ use crate::host::{
 };
 use crate::keep::keep;
 use crate::pool::{Pool, Record};
+use dx_atomic_fs::path_io::if_exists;
 use dx_os_sys::fs::lock_output_base;
 use std::fs;
 use std::fs::File;
@@ -388,7 +389,16 @@ pub(super) fn plan_sources(
 ) -> Result<(Vec<PruneBase>, Vec<PruneKeptBase>), WorktreeError> {
     let mut rows = Vec::new();
     let mut kept = Vec::new();
-    for (dir, checkout) in source_builds(pool) {
+    for (dir, read) in source_builds(pool) {
+        let Some(checkout) = read else {
+            kept.push(PruneKeptBase {
+                workspace: dir.join(SOURCE_CHECKOUT_FILE),
+                dir,
+                owner: BaseOwner::Source,
+                reason: "unreadable",
+            });
+            continue;
+        };
         let live = checkout.is_absolute() && !is_gone(&checkout.join(".git"));
         if live && trigger == Trigger::LowDisk {
             continue;
@@ -442,21 +452,21 @@ pub(super) fn is_source_build(pool: &Pool, dir: &Path) -> bool {
     dir.parent() == source_root(pool).as_deref()
 }
 
-pub(super) fn source_builds(pool: &Pool) -> Vec<(PathBuf, PathBuf)> {
+pub(super) fn source_builds(pool: &Pool) -> Vec<(PathBuf, Option<PathBuf>)> {
     let Some(root) = source_root(pool) else {
         return Vec::new();
     };
     let Ok(entries) = fs::read_dir(root) else {
         return Vec::new();
     };
-    let mut builds: Vec<(PathBuf, PathBuf)> = entries
+    let mut builds: Vec<(PathBuf, Option<PathBuf>)> = entries
         .filter_map(Result::ok)
         .map(|entry| entry.path())
         .filter(|dir| dir.is_dir() && !source_build_running(dir))
         .map(|dir| {
-            let checkout = fs::read_to_string(dir.join(SOURCE_CHECKOUT_FILE))
-                .map(PathBuf::from)
-                .unwrap_or_default();
+            let checkout = if_exists(fs::read_to_string(dir.join(SOURCE_CHECKOUT_FILE)))
+                .ok()
+                .map(|path| path.map(PathBuf::from).unwrap_or_default());
             (dir, checkout)
         })
         .collect();

@@ -160,7 +160,8 @@ Bazel and Bazelisk download or rebuild a deleted item when a build needs it.
 `prune` never deletes a checkout with [work to keep](#work-dx-keeps) or one that a process works in. It checks
 each item again right before it deletes it. A kept item prints its reason:
 `in use`, `dirty`, `unpushed`, `ignored files`, `operation in progress` or `no checkout` for a slot,
-`server`, `recent` or `busy` for a config directory, and `pinned` for a Bazel version. A kept external worktree prints
+`server`, `recent` or `busy` for a config directory, `pinned` for a Bazel version, and `unreadable` for a dx source
+build whose `checkout` file it cannot read. A kept external worktree prints
 `kept external worktree <branch> (<reason>): <path>`.
 
 - A held slot counts as unused only when no `dx` command ran in it, its Bazel server was idle, no
@@ -168,8 +169,8 @@ each item again right before it deletes it. A kept item prints its reason:
 - `prune` releases no held slot when it cannot read one of your processes. That is always so on
   Windows, and on Linux while a command you started with `sudo` runs.
 - `prune` lists no Bazel version while a checkout names one it cannot resolve, such as
-  `last_green` or `latest-1`. It reads `.bazelversion`, `USE_BAZEL_VERSION` in `.bazeliskrc` and
-  the `USE_BAZEL_VERSION` variable.
+  `last_green` or `latest-1`, or has a version file it cannot read. It reads `.bazelversion`,
+  `USE_BAZEL_VERSION` in `.bazeliskrc` and the `USE_BAZEL_VERSION` variable.
 - `prune` looks for downloads in Bazel's own repository cache and in each `--repository_cache` that the
   `.bazelrc` of a workspace names. It looks for output bases in Bazel's output root and in each
   `--output_base` it has seen a server use.

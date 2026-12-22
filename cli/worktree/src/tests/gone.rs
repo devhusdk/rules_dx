@@ -123,6 +123,35 @@ fn prune_drops_a_source_build_only_after_its_minimum_age() {
     }
 }
 
+#[test]
+fn only_a_source_build_with_an_unreadable_checkout_file_is_kept_and_named() {
+    for (name, content, stays) in [
+        ("missing", None, false),
+        ("not UTF-8", Some(b"/work/\xff"), true),
+    ] {
+        let fixture = Fixture::new();
+        let pool = fixture.pool();
+        let host = FakeHost::new();
+        let build = source_build(&fixture, "build", &fixture.cache.join("gone"));
+        let file = build.join("checkout");
+        match content {
+            Some(bytes) => fs::write(&file, bytes).expect("checkout"),
+            None => fs::remove_file(&file).expect("checkout"),
+        }
+        let pruned = ops::prune(&pool, &host, true, false, None).expect("prune");
+        assert_eq!(build.exists(), stays, "{name}");
+        let kept: Vec<(PathBuf, &str)> = pruned
+            .plan
+            .kept_bases
+            .into_iter()
+            .map(|base| (base.workspace, base.reason))
+            .collect();
+        let named: Vec<(PathBuf, &str)> =
+            stays.then_some((file, "unreadable")).into_iter().collect();
+        assert_eq!(kept, named, "{name}");
+    }
+}
+
 fn source_build(fixture: &Fixture, key: &str, checkout: &Path) -> PathBuf {
     let dir = fixture.cache.with_file_name("source").join(key);
     fs::create_dir_all(dir.join("src")).expect("src");

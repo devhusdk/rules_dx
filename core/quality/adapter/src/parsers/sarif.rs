@@ -3,7 +3,9 @@ use std::path::{MAIN_SEPARATOR, MAIN_SEPARATOR_STR, Path};
 
 use url::Url;
 
-use serde_sarif::sarif::{ArtifactLocation, Invocation, Notification, Region, ResultLevel, Sarif};
+use dx_sarif::{
+    ArtifactLocation, Invocation, Notification, Region, ResultLevel, Sarif, SarifResult,
+};
 
 use super::common::{FileFinding, ParseError, code_name, uri_path};
 use crate::{
@@ -232,17 +234,10 @@ fn end_position(
 
 fn column_encoding(
     tool: &'static str,
-    kind: Option<&impl serde::Serialize>,
+    kind: Option<&str>,
     absent: ColumnEncoding,
 ) -> Result<ColumnEncoding, ParseError> {
-    let value = kind
-        .map(serde_json::to_value)
-        .transpose()
-        .map_err(|err| ParseError::Shape {
-            detail: err.to_string(),
-            tool,
-        })?;
-    match value.as_ref().and_then(|value| value.as_str()) {
+    match kind {
         None => Ok(absent),
         Some("utf16CodeUnits") => Ok(ColumnEncoding::Utf16),
         Some("unicodeCodePoints") => Ok(ColumnEncoding::Scalars),
@@ -262,9 +257,7 @@ fn error_notifications(invocation: &Invocation) -> Vec<String> {
         .into_iter()
         .flatten()
         .flatten()
-        .filter(|note: &&Notification| {
-            note.level.as_ref().and_then(|value| value.as_str()) == Some("error")
-        })
+        .filter(|note: &&Notification| note.level.as_deref() == Some("error"))
         .map(|note| note.message.text.clone().unwrap_or_default())
         .collect()
 }
@@ -311,13 +304,11 @@ pub(super) fn read_sarif(tool: &'static str, stdout: &[u8]) -> Result<Sarif, Par
     })
 }
 
-pub(super) fn suppressed<'input>(
-    statuses: impl IntoIterator<Item = Option<&'input serde_json::Value>>,
-) -> bool {
+pub(super) fn suppressed<'input>(statuses: impl IntoIterator<Item = Option<&'input str>>) -> bool {
     let mut any = false;
     for status in statuses {
         any = true;
-        if status.is_some_and(|status| status.as_str() != Some("accepted")) {
+        if status.is_some_and(|status| status != "accepted") {
             return false;
         }
     }
@@ -326,7 +317,7 @@ pub(super) fn suppressed<'input>(
 
 fn related_locations(
     tool: &'static str,
-    result: &serde_sarif::sarif::Result,
+    result: &SarifResult,
     files: &FileIndex<'_>,
     bases: &alloc::collections::BTreeMap<String, ArtifactLocation>,
 ) -> Vec<Related> {
@@ -372,7 +363,7 @@ pub(super) fn sarif_findings(
     let mut findings = Vec::new();
     for run in &log.runs {
         check_invocations(tool, run.invocations.as_deref().unwrap_or_default())?;
-        let encoding = column_encoding(tool, run.column_kind.as_ref(), absent)?;
+        let encoding = column_encoding(tool, run.column_kind.as_deref(), absent)?;
         let base_ids = run.original_uri_base_ids.as_ref();
         let empty = alloc::collections::BTreeMap::new();
         let bases = base_ids.unwrap_or(&empty);
@@ -389,7 +380,7 @@ pub(super) fn sarif_findings(
                     .suppressions
                     .iter()
                     .flatten()
-                    .map(|suppression| suppression.status.as_ref()),
+                    .map(|suppression| suppression.status.as_deref()),
             ) {
                 continue;
             }

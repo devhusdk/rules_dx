@@ -5,32 +5,26 @@ load("//tools/docs/site:render.bzl", "DocsApiInfo", "DocsSiteInfo")
 
 visibility(["//core/quality/testdata", "//tools/docs/site"])
 
-def _docs_site_groups(target, ctx):
-    tree = target[DocsSiteInfo].tree
-    manifest = ctx.actions.declare_file(ctx.label.name + ".dx_docs_site")
-    ctx.actions.write(manifest, tree.path)
-    return {"dx_docs_sites": [manifest], "dx_results": [tree]}
-
-def _docs_api_groups(target):
-    api = target[DocsApiInfo]
-    return {"dx_results": [api.api, api.records, api.summary, api.tree]}
-
-def _docs_shard_groups(target):
-    return {"dx_results": [target[DocsShardInfo].shard]}
-
 def _real_docs_aspect_impl(target, ctx):
-    groups = {}
+    """Declares every group dx docs requests even when empty, since Bazel warns about a requested group that no target has."""
+    results = []
+    sites = []
     if DocsSiteInfo in target:
-        groups.update(_docs_site_groups(target, ctx))
+        tree = target[DocsSiteInfo].tree
+        manifest = ctx.actions.declare_file(ctx.label.name + ".dx_docs_site")
+        ctx.actions.write(manifest, tree.path)
+        results.append(tree)
+        sites.append(manifest)
     if DocsApiInfo in target:
-        for name, files in _docs_api_groups(target).items():
-            groups[name] = groups.get(name, []) + files
+        api = target[DocsApiInfo]
+        results += [api.api, api.records, api.summary, api.tree]
     if DocsShardInfo in target:
-        for name, files in _docs_shard_groups(target).items():
-            groups[name] = groups.get(name, []) + files
-    if not groups:
-        return []
-    return [OutputGroupInfo(**{name: depset(files) for name, files in groups.items()})]
+        results.append(target[DocsShardInfo].shard)
+    return [OutputGroupInfo(
+        dx_docs_shards = depset(),
+        dx_docs_sites = depset(sites),
+        dx_results = depset(results),
+    )]
 
 real_docs_aspect = aspect(
     implementation = _real_docs_aspect_impl,

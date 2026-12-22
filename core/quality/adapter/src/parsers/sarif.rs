@@ -5,7 +5,7 @@ use url::Url;
 
 use serde_sarif::sarif::{ArtifactLocation, Invocation, Notification, Region, ResultLevel, Sarif};
 
-use super::common::{FileFinding, ParseError, code_name};
+use super::common::{FileFinding, ParseError, code_name, uri_path};
 use crate::{
     ColumnEncoding, Finding, LINE_END, Related, RelatedLocation, TextPosition, ToolSeverity,
 };
@@ -123,34 +123,10 @@ fn parse_reference(tool: &'static str, base: &Url, text: &str) -> Result<Url, Pa
     Ok(url)
 }
 
-pub(super) fn percent_decoded(path: &str) -> String {
-    let bytes = path.as_bytes();
-    let mut out = Vec::with_capacity(bytes.len());
-    let mut at = 0;
-    while let Some(&current) = bytes.get(at) {
-        let escaped = (current == b'%')
-            .then(|| path.get(at + 1..at + 3))
-            .flatten()
-            .and_then(|hex| u8::from_str_radix(hex, 16).ok());
-        if let Some(byte) = escaped {
-            out.push(byte);
-            at += 3;
-        } else {
-            out.push(current);
-            at += 1;
-        }
-    }
-    String::from_utf8_lossy(&out).into_owned()
-}
-
 pub(super) fn file_url_path(url: &Url) -> Result<String, dx_path_core::UriError> {
     match url.host_str() {
         None | Some("") if url.query().is_none() && url.fragment().is_none() => {
-            let path = percent_decoded(url.path());
-            match path.strip_prefix('/') {
-                Some(rest) if dx_path_core::drive_rooted(rest) => Ok(rest.to_owned()),
-                _ => Ok(path),
-            }
+            Ok(uri_path(url.path()))
         }
         _ => dx_path_core::uri_to_path(url.as_str())
             .map(|path| path.to_string_lossy().replace(MAIN_SEPARATOR, "/")),

@@ -1054,6 +1054,26 @@ mod tests {
     }
 
     #[test]
+    fn macos_flags_build_for_the_minimum_macos() {
+        let table = include_str!("../../../platforms/platforms.json");
+        let versions: BTreeSet<&str> = MACOS_FLAGS
+            .iter()
+            .filter_map(|(line, _)| line.rsplit_once('='))
+            .filter(|(name, _)| {
+                name.ends_with("macos_minimum_os") || name.ends_with("MACOSX_DEPLOYMENT_TARGET")
+            })
+            .map(|(_, version)| version)
+            .collect();
+        assert_eq!(versions.len(), 1, "{versions:?}");
+        for version in versions {
+            assert!(
+                table.contains(&format!("\"macos\": \"{version}\"")),
+                "macOS {version} does not match min_os in platforms/platforms.json"
+            );
+        }
+    }
+
+    #[test]
     fn one_file_holds_every_section_in_order() {
         let rendered = render(DEFAULT_REPO);
         let expected: Vec<&str> = SECTIONS

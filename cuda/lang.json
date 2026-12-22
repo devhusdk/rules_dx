@@ -34,6 +34,16 @@
   "unsupported": {
     "macos_arm64": "NVIDIA ships no CUDA toolkit for macOS"
   },
+  "limits": {
+    "cuda_windows": {
+      "title": "CUDA for Windows",
+      "platforms": [
+        "windows_arm64",
+        "windows_x86_64"
+      ],
+      "reason": "nvcc compiles CUDA for Windows with Microsoft cl.exe, which runs on Windows only"
+    }
+  },
   "pins": [
     "pins.json"
   ],

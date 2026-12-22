@@ -50,6 +50,7 @@ const SYSTEM_IMPORTS: [(&str, &[&str]); 3] = [
             "psapi.dll",
             "secur32.dll",
             "shell32.dll",
+            "shlwapi.dll",
             "synchronization.dll",
             "ucrtbase.dll",
             "user32.dll",

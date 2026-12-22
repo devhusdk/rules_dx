@@ -11,56 +11,48 @@ _ARCHIVE = "git.7z.exe"
 
 _EXTRACTOR = "extractor"
 
-_GIT_DLLS = [
-    "libiconv-2.dll",
-    "libintl-8.dll",
-    "libpcre2-8-0.dll",
-    "libz-1.dll",
-]
-
 _PATHS = [
     "cmd/git.exe",
     "etc/fstab",
     "etc/gitconfig",
-    "usr/bin/basename.exe",
-    "usr/bin/cat.exe",
-    "usr/bin/expr.exe",
     "usr/bin/msys-2.0.dll",
-    "usr/bin/msys-gcc_s-seh-1.dll",
-    "usr/bin/msys-gmp-10.dll",
-    "usr/bin/msys-iconv-2.dll",
-    "usr/bin/msys-intl-8.dll",
-    "usr/bin/sed.exe",
     "usr/bin/sh.exe",
-    "usr/bin/sort.exe",
-    "usr/bin/uname.exe",
-    "usr/bin/wc.exe",
 ]
 
 _PREFIX_PATHS = [
     "bin/git-receive-pack.exe",
     "bin/git-upload-pack.exe",
     "bin/git.exe",
-    "libexec/git-core/git-sh-i18n",
-    "libexec/git-core/git-sh-i18n--envsubst.exe",
-    "libexec/git-core/git-sh-setup",
-    "libexec/git-core/git-submodule",
-    "libexec/git-core/git.exe",
-    "share/git-core/templates",
-] + ["bin/" + dll for dll in _GIT_DLLS] + ["libexec/git-core/" + dll for dll in _GIT_DLLS]
+    "bin/libiconv-2.dll",
+    "bin/libintl-8.dll",
+    "bin/libpcre2-8-0.dll",
+    "bin/libz-1.dll",
+    "share/git-core/templates/info/exclude",
+]
+
+_CELL_PREFIX_PATHS = {
+    "windows_arm64": ["bin/libunwind.dll"],
+    "windows_x86_64": [],
+}
 
 _BUILD = """package(default_visibility = ["//visibility:public"])
 
 filegroup(
+    name = "files",
+    srcs = glob(["*/**"]),
+)
+
+filegroup(
     name = "git",
     srcs = ["cmd/git.exe"],
-    data = glob(["*/**"]),
+    data = [":files"],
 )
 """
 
 def _portable_git_impl(rctx):
     pin = DATA["cells"][rctx.attr.cell]
-    paths = _PATHS + [pin["prefix"] + "/" + path for path in _PREFIX_PATHS]
+    prefix_paths = _PREFIX_PATHS + _CELL_PREFIX_PATHS[rctx.attr.cell]
+    paths = _PATHS + [pin["prefix"] + "/" + path for path in prefix_paths]
     fetch_pin(rctx, pin, download_as = _ARCHIVE)
     extractor = seven_zip_fetch(rctx, seven_zip_extractors(_SEVEN_ZIP["cells"]), _EXTRACTOR)
     seven_zip_extract(rctx, extractor, _ARCHIVE, ".", ["-i!" + path for path in paths])

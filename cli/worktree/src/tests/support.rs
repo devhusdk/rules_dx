@@ -616,33 +616,36 @@ impl Fixture {
     pub(crate) fn submodule() -> Self {
         let fixture = Self::new();
         let root = fixture.cache.parent().expect("root").to_path_buf();
+        let origin = root.join("origin.git").to_string_lossy().into_owned();
         let outer = root.join("super");
+        let module = outer.join("mod");
+        let modules = outer.join(".git").join("modules");
         fs::create_dir_all(&outer).expect("super dir");
         dx_test_git::init_main(&outer, &outer);
         drop(dx_test_git::git_ok(
             &outer,
             &outer,
+            &["clone", "--quiet", &origin, "mod"],
+        ));
+        fs::create_dir_all(&modules).expect("modules dir");
+        fs::rename(module.join(".git"), modules.join("mod")).expect("absorbed git dir");
+        fs::write(module.join(".git"), "gitdir: ../.git/modules/mod\n").expect("git link");
+        for args in [
             &[
-                "-c",
-                "protocol.file.allow=always",
-                "submodule",
-                "--quiet",
-                "add",
-                &root.join("origin.git").to_string_lossy(),
-                "mod",
-            ],
-        ));
-        drop(dx_test_git::git_ok(
-            &outer,
-            &outer,
+                "config",
+                "-f",
+                ".git/modules/mod/config",
+                "core.worktree",
+                "../../../mod",
+            ][..],
+            &["config", "-f", ".gitmodules", "submodule.mod.path", "mod"],
+            &["config", "-f", ".gitmodules", "submodule.mod.url", &origin],
+            &["add", ".gitmodules", "mod"],
             &["commit", "--quiet", "-m", "add mod"],
-        ));
-        let main = fs::canonicalize(outer.join("mod")).expect("canonical mod");
-        drop(dx_test_git::git_ok(
-            &main,
-            &main,
-            &["checkout", "--quiet", "main"],
-        ));
+        ] {
+            drop(dx_test_git::git_ok(&outer, &outer, args));
+        }
+        let main = fs::canonicalize(module).expect("canonical mod");
         drop(dx_test_git::git_ok(
             &main,
             &main,
@@ -747,8 +750,8 @@ pub(crate) fn build_template(root: &Path) {
             repo,
             &["config", "maintenance.auto", "false"],
         ));
-        for sample in fs::read_dir(&hooks).expect("hooks") {
-            fs::remove_file(sample.expect("sample").path()).expect("drop sample hook");
+        if hooks.exists() {
+            fs::remove_dir_all(&hooks).expect("drop sample hooks");
         }
     }
     fs::write(main.join("a.txt"), "one\n").expect("write");

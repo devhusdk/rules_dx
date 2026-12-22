@@ -136,7 +136,7 @@ link = rule(implementation = _impl)
 
     #[cfg(windows)]
     #[test]
-    fn a_cmd_genrule_builds_without_bazel_sh() {
+    fn a_cmd_genrule_builds_with_the_pinned_bash() {
         let case = nested::case("genrule_shell");
         case.write("MODULE.bazel", "module(name = \"genrule_shell\")\n");
         case.write(
@@ -149,7 +149,7 @@ link = rule(implementation = _impl)
 "#,
         );
         let mut command = case.bazel_command(&["build", "//:shell"]);
-        let _unset = command.env_remove("BAZEL_SH");
+        let _shell = command.env("BAZEL_SH", dx_testing::env_rlocation("DX_MSYS2_BASH"));
         let build = case.capture(command, "nested bazel");
         assert!(build.status.success(), "{}", build.combined());
         let info = case.bazel(&["info", "bazel-bin"]);

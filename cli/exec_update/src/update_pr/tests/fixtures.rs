@@ -207,8 +207,10 @@ pub(super) fn fixture_failing(
         ],
     ));
     if let Some(message) = hook {
-        let stub = dx_testing::stub_tool(&origin.join("hooks"), "reject-ref");
-        let path = origin.join("hooks/pre-receive");
+        let hooks = origin.join("hooks");
+        fs::create_dir_all(&hooks).expect("hooks dir");
+        let stub = dx_testing::stub_tool(&hooks, "reject-ref");
+        let path = hooks.join("pre-receive");
         dx_testing::executable_script(
             &path,
             &format!(

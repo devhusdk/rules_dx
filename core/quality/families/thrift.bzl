@@ -7,12 +7,10 @@ visibility("public")
 
 TOOLS = {
     "thrift": {
-        "engine": "split",
         "fallback": "a thrift binary",
         "kind": "setting",
         "resources": "tiny",
         "shard": "thrift",
-        "split_typecheck": True,
     },
 }
 

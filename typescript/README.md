@@ -12,11 +12,12 @@ match `paths` in the nearest `tsconfig.json` resolve to local targets.
 
 ### Writing targets
 
-`typescript_binary` compiles `srcs` and runs the compiled `main`. `main`
-defaults to the only source, and must be a `.ts`, `.mts` or `.cts` file in
-`srcs`. The binary also takes `deps`, `data`, `args`, `env`, `tsconfig`,
-`transpiler` and `declaration`. Do not set `entry_point`: it comes from
-`main`, and setting it fails.
+`typescript_binary` compiles `srcs` and runs the compiled `main`, which must be
+a `.ts`, `.mts` or `.cts` file in `srcs`. Without `main`, it runs the source
+named after the target, such as `<name>.ts`, or its only source. The binary
+also takes `deps`, `data`, `args`, `env`, `tsconfig`, `transpiler` and
+`declaration`. Do not set `entry_point`: it comes from `main`, and setting it
+fails.
 
 `typescript_test` runs `jest` by default and needs `node_modules`. To run the
 file with Node instead, set `runner = "node"` and a `main`. On Windows, Jest

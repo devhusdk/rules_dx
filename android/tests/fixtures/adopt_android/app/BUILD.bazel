@@ -91,7 +91,10 @@ rust_test(
         "INSPECT_SYMBOL": "Java_org_example_adoptandroid_NativeBridge_summarize",
     },
     toolchains = ["@rules_java//toolchains:current_java_runtime"],
-    deps = ["@rules_dx//tools/testing:dx_testing"],
+    deps = [
+        "@rules_dx//tools/testing:dx_testing",
+        "@rules_dx//tools/testing:dx_testing_artifacts",
+    ],
 )
 
 real_source_target(

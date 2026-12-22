@@ -90,7 +90,8 @@ public final class ToolHostTest {
 
     final Path source = Files.writeString(Files.createTempFile("source", ".kt"), "a");
     final HostedTool unclosed = HostedTool.of("dx.quality.host.FixtureTool.unclosed", List.of(jar));
-    for (final String how : List.of("by name", "by file", "by a class that extends the stream")) {
+    for (final String how :
+        List.of("by name", "by file", "by a class that extends the stream", "by name")) {
       final Ran reread = run(unclosed, how, source.toString());
       expect(
           reread.stdout().equals("falsea"),

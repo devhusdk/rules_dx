@@ -4,7 +4,7 @@ import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
 
-/** Where a class file names a type to create an object of it. */
+/** Where a class file names a type to create an object of it or to extend it. */
 final class Creations {
   /** The kind of a method constant. */
   private static final int METHOD = 10;
@@ -31,15 +31,19 @@ final class Creations {
 
   /**
    * The class file {@code bytes} with every {@code new type(...)} made a {@code new target(...)},
-   * where {@code target} extends {@code type}. A class that extends {@code type} itself stays as it
-   * is, as its constructors call those of {@code type}.
+   * where {@code target} extends {@code type}. A class that extends {@code type} extends {@code
+   * target} instead.
    */
   static byte[] moved(final byte[] bytes, final String type, final String target)
       throws IOException {
     final Creations creations = new Creations(new ClassFile(bytes), type);
     creations.constructors();
-    if (creations.uses.isEmpty() || creations.names(creations.file.end + 4)) {
+    if (creations.uses.isEmpty()) {
       return bytes;
+    }
+    final int parent = creations.file.end + 4;
+    if (creations.names(parent)) {
+      creations.uses.add(parent);
     }
     final int interfaces = creations.file.end + 6;
     final int fields = interfaces + 2 + 2 * creations.file.number(interfaces);

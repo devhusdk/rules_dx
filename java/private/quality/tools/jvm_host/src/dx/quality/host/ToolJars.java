@@ -16,7 +16,8 @@ import java.util.zip.ZipOutputStream;
 
 /**
  * Writes a tool's jars for the host, with every call of {@link System#exit} bound to {@link
- * ExitCall#throwExit} and every {@link FileInputStream} it creates made a {@link ToolFile}.
+ * ExitCall#throwExit} and every {@link FileInputStream} it creates or extends made a {@link
+ * ToolFile}.
  */
 public final class ToolJars {
   /** The signature files of a jar, which no longer match once a class of it changes. */

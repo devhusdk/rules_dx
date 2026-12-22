@@ -1,8 +1,5 @@
 #[cfg(test)]
 mod tests {
-    #[cfg(unix)]
-    use core::time::Duration;
-    #[cfg(unix)]
     use dx_test_scratch::KillOnDrop;
     use dx_testing::assert_exit_code;
     use std::env;
@@ -59,6 +56,7 @@ mod tests {
             "--stdout-text",
             "--stderr-text",
             "--sleep-ms",
+            "--hold",
             "--gate",
             "--require-env",
             "--forbid-env",
@@ -72,6 +70,7 @@ mod tests {
             "--descendant-own-group",
             "--descendant-exit",
             "--descendant-sleep-ms",
+            "--descendant-hold",
             "--descendant-stdout-bytes",
             "--descendant-marker",
             "--marker",
@@ -140,7 +139,7 @@ mod tests {
         fs::write(&gate, b"").expect("gate");
         let run = run(&[
             &format!("--gate={}", gate.display()),
-            "--sleep-ms=30000",
+            "--hold",
             "--exit-code=5",
         ]);
         assert_exit_code(&run, 5);
@@ -311,18 +310,22 @@ mod tests {
         let scratch_tmp = dx_test_scratch::tempdir("dx-probe-started");
         let started = scratch_tmp.path().join("started");
         let gate = scratch_tmp.path().join("gate");
-        let mut child = Command::new(probe())
-            .arg(format!("--started={}", started.display()))
-            .arg(format!("--gate={}", gate.display()))
-            .arg("--sleep-ms=30000")
-            .spawn()
-            .expect("probe starts");
-        let seen = dx_test_wait::path_appears(&started, Duration::from_secs(20));
-        let running = child.try_wait().expect("poll").is_none();
+        let mut child = KillOnDrop::new(
+            Command::new(probe())
+                .arg(format!("--started={}", started.display()))
+                .arg(format!("--gate={}", gate.display()))
+                .arg("--hold")
+                .spawn()
+                .expect("probe starts"),
+        );
+        dx_testing::wait_armed(&started);
+        assert_eq!(
+            child.try_wait().expect("poll"),
+            None,
+            "the probe had already ended"
+        );
         fs::write(&gate, b"").expect("open the gate");
         let status = child.wait().expect("probe ends");
-        assert!(seen.is_ok(), "the started file never appeared: {seen:?}");
-        assert!(running, "the probe had already ended");
         assert_eq!(status.code(), Some(0i32));
     }
 
@@ -395,7 +398,7 @@ mod tests {
         use std::os::unix::process::{CommandExt as _, ExitStatusExt as _};
         let mut target = KillOnDrop::new(
             Command::new(probe())
-                .arg("--sleep-ms=30000")
+                .arg("--hold")
                 .process_group(0)
                 .spawn()
                 .expect("target starts"),
@@ -410,7 +413,7 @@ mod tests {
     fn sigints_logged(log: &Path, expected: usize) -> Vec<u8> {
         let logged = || fs::read(log).expect("log");
         let what = format!("the probe logging {expected} SIGINTs");
-        if let Err(error) = dx_test_wait::watch_until(log, &what, Duration::from_secs(10), || {
+        if let Err(error) = dx_test_wait::watch_until(log, &what, dx_test_wait::time_left(), || {
             logged().len() >= expected
         }) {
             panic!("{error}; it logged {}", logged().len());
@@ -433,7 +436,7 @@ mod tests {
             Command::new(probe())
                 .arg(format!("--count-sigint={}", log.display()))
                 .arg(format!("--gate={}", gate.display()))
-                .arg("--sleep-ms=30000")
+                .arg("--hold")
                 .spawn()
                 .expect("probe starts"),
         );
@@ -452,9 +455,10 @@ mod tests {
         );
         assert_eq!(fs::read(&log).expect("log"), b"II");
         fs::write(&gate, b"").expect("release the probe");
-        let status = dx_test_wait::child_exits(&mut child, Duration::from_secs(10)).unwrap_or_else(
-            |error| panic!("the probe did not exit after its gate opened: {error}"),
-        );
+        let status = dx_test_wait::child_exits(&mut child, dx_test_wait::time_left())
+            .unwrap_or_else(|error| {
+                panic!("the probe did not exit after its gate opened: {error}")
+            });
         assert_eq!(status.code(), Some(0i32), "the probe must exit cleanly");
     }
 
@@ -473,7 +477,7 @@ mod tests {
             Command::new(probe())
                 .arg(format!("--stop-marker={}", log.display()))
                 .arg(format!("--gate={}", gate.display()))
-                .arg("--sleep-ms=30000")
+                .arg("--hold")
                 .spawn()
                 .expect("probe starts"),
         );
@@ -482,14 +486,14 @@ mod tests {
         // SAFETY: kill takes plain integers and has no memory preconditions.
         assert_eq!(unsafe { kill(pid, SIGTSTP) }, 0i32);
         let marked =
-            dx_test_wait::watch_until(&log, "the stop marker", Duration::from_secs(10), || {
+            dx_test_wait::watch_until(&log, "the stop marker", dx_test_wait::time_left(), || {
                 fs::metadata(&log).is_ok_and(|meta| meta.len() > 0)
             });
         assert!(marked.is_ok(), "{marked:?}");
         // SAFETY: kill takes plain integers and has no memory preconditions.
         assert_eq!(unsafe { kill(pid, SIGCONT) }, 0i32);
         fs::write(&gate, b"").expect("release the probe");
-        let status = dx_test_wait::child_exits(&mut child, Duration::from_secs(10))
+        let status = dx_test_wait::child_exits(&mut child, dx_test_wait::time_left())
             .unwrap_or_else(|error| panic!("the probe did not exit after resuming: {error}"));
         assert_eq!(status.code(), Some(0i32), "the probe must exit cleanly");
     }
@@ -504,7 +508,7 @@ mod tests {
         let run = run(&[
             "--detached-descendant",
             "--descendant-own-group",
-            "--descendant-sleep-ms=30000",
+            "--descendant-hold",
             "--descendant-stdout-bytes=16",
             &format!("--descendant-marker={}", marker.display()),
             &format!("--descendant-alive-lock={}", lock.display()),
@@ -530,11 +534,13 @@ mod tests {
         let scratch_tmp = dx_test_scratch::tempdir("dx-probe-alive-lock");
         let scratch = scratch_tmp.path().to_path_buf();
         let lock = scratch.join("probe.alive");
-        let mut child = Command::new(probe())
-            .arg(format!("--alive-lock={}", lock.display()))
-            .arg("--sleep-ms=30000")
-            .spawn()
-            .expect("probe starts");
+        let mut child = KillOnDrop::new(
+            Command::new(probe())
+                .arg(format!("--alive-lock={}", lock.display()))
+                .arg("--hold")
+                .spawn()
+                .expect("probe starts"),
+        );
         dx_testing::wait_armed(&lock);
         assert!(
             dx_testing::alive_lock_held(&lock),
@@ -547,6 +553,26 @@ mod tests {
     }
 
     #[test]
+    fn a_held_probe_ends_once_its_scratch_directory_is_gone() {
+        let scratch = dx_test_scratch::tempdir("dx-probe-abandoned");
+        let dir = scratch.path().join("test");
+        let started = scratch.path().join("probe.started");
+        fs::create_dir_all(&dir).expect("scratch directory");
+        let mut child = KillOnDrop::new(
+            Command::new(probe())
+                .arg(format!("--started={}", started.display()))
+                .arg(format!("--gate={}", dir.join("gate").display()))
+                .arg("--hold")
+                .spawn()
+                .expect("probe starts"),
+        );
+        dx_testing::wait_armed(&started);
+        fs::remove_dir(&dir).expect("remove the scratch directory");
+        let status = child.wait().expect("probe ends");
+        assert_eq!(status.code(), Some(0i32));
+    }
+
+    #[test]
     fn a_detached_descendant_holds_its_lock_before_the_parent_exits() {
         let scratch_tmp = dx_test_scratch::tempdir("dx-probe-descendant-lock");
         let scratch = scratch_tmp.path().to_path_buf();
@@ -555,7 +581,7 @@ mod tests {
         let run = run(&[
             "--detached-descendant",
             "--descendant-own-group",
-            "--descendant-sleep-ms=30000",
+            "--descendant-hold",
             &format!("--descendant-alive-lock={}", lock.display()),
             &format!("--descendant-gate={}", release.0.display()),
         ]);

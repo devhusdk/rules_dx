@@ -515,7 +515,7 @@ mod tests {
         let mut spec = StreamSpec::new(
             vec![
                 dx_testing::process_probe().into_os_string(),
-                "--sleep-ms=30000".into(),
+                "--hold".into(),
                 format!("--gate={}", gate.display()).into(),
                 format!("--alive-lock={}", alive.display()).into(),
             ],

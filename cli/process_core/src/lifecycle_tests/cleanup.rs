@@ -24,7 +24,7 @@ fn timeout_ends_a_sleeping_child() {
     let scratch = dx_test_scratch::tempdir("dx-lifecycle-");
     let spec = controlled_spec(
         scratch.path(),
-        probe_argv(&["--sleep-ms=30000"]),
+        probe_argv(&["--hold"]),
         Duration::from_millis(200),
     );
     assert_eq!(
@@ -51,7 +51,7 @@ fn a_process_tree_kill_ends_the_descendants() {
     let mut tree = ProcessTree::spawn(
         &mut probe_command(&[
             "--spawn-descendant".to_owned(),
-            "--descendant-sleep-ms=30000".to_owned(),
+            "--descendant-hold".to_owned(),
             format!("--descendant-alive-lock={}", lock.display()),
             format!("--descendant-marker={}", marker.display()),
         ]),
@@ -80,7 +80,7 @@ fn a_process_tree_reports_how_its_child_ended() {
         .expect("read stdout");
     assert!(tree.take_stderr().is_some());
     let status = tree
-        .wait_within(Duration::from_secs(60))
+        .wait_within(dx_test_wait::time_left())
         .expect("the probe exits");
     assert_eq!((status.code(), stdout.as_str()), (Some(3i32), "hi"));
 }
@@ -93,7 +93,7 @@ fn a_stop_probe_ends_a_blocked_child_before_its_deadline() {
     let spec = controlled_spec(
         scratch.path(),
         probe_argv(&[
-            "--sleep-ms=30000",
+            "--hold",
             &format!("--alive-lock={}", lock.display()),
             &format!("--marker={}", marker.display()),
         ]),
@@ -116,7 +116,7 @@ fn a_stop_probe_bounds_a_descendant_holding_stdout() {
         scratch.path(),
         probe_argv(&[
             "--spawn-descendant",
-            "--descendant-sleep-ms=30000",
+            "--descendant-hold",
             "--descendant-stdout-bytes=1048576",
             &format!("--descendant-alive-lock={}", lock.display()),
             &format!("--descendant-marker={}", marker.display()),
@@ -141,7 +141,7 @@ fn a_tight_budget_bounds_a_descendant_holding_stdout_after_exit() {
         probe_argv(&[
             "--stdout-text=//pkg:one",
             "--detached-descendant",
-            "--descendant-sleep-ms=30000",
+            "--descendant-hold",
             &format!("--descendant-alive-lock={}", lock.display()),
             &format!("--descendant-marker={}", marker.display()),
         ]),
@@ -182,25 +182,24 @@ fn timeout_kills_a_group_whose_leader_exits_on_term() {
         .trim()
         .parse()
         .expect("a pid");
-    dx_test_wait::pid_gone(pid, Duration::from_secs(10)).unwrap();
+    dx_test_wait::pid_gone(pid, dx_test_wait::time_left()).unwrap();
 }
 
-fn daemon_probe(cwd: &Path, lock: &Path, sleep_ms: u32, descendants: Descendants) -> SpawnSpec {
-    let mut spec = controlled_spec(
-        cwd,
-        probe_argv(&[
-            "--detached-descendant",
-            "--descendant-own-group",
-            "--descendant-sleep-ms=30000",
-            &format!("--descendant-alive-lock={}", lock.display()),
-            &format!(
-                "--descendant-gate={}",
-                cwd.join("descendant.gate").display()
-            ),
-            &format!("--sleep-ms={sleep_ms}"),
-        ]),
-        Duration::from_millis(300),
+fn daemon_probe(cwd: &Path, lock: &Path, flags: &[&str], descendants: Descendants) -> SpawnSpec {
+    let lock_flag = format!("--descendant-alive-lock={}", lock.display());
+    let gate_flag = format!(
+        "--descendant-gate={}",
+        cwd.join("descendant.gate").display()
     );
+    let mut all = vec![
+        "--detached-descendant",
+        "--descendant-own-group",
+        "--descendant-hold",
+        &lock_flag,
+        &gate_flag,
+    ];
+    all.extend(flags);
+    let mut spec = controlled_spec(cwd, probe_argv(&all), dx_test_wait::time_left());
     spec.descendants = descendants;
     spec
 }
@@ -210,8 +209,7 @@ fn a_detachable_run_leaves_a_detached_server_running() {
     let _fork = dx_testing::forking();
     let scratch = dx_test_scratch::tempdir("dx-lifecycle-detachable");
     let lock = scratch.path().join("server.alive");
-    let mut spec = daemon_probe(scratch.path(), &lock, 30000, Descendants::Detachable);
-    spec.timeout = Duration::from_secs(3600);
+    let spec = daemon_probe(scratch.path(), &lock, &["--hold"], Descendants::Detachable);
     assert_eq!(
         run_within_until(&spec, INTERACTIVE, &|| lock.exists().then_some(15i32))
             .expect("stop is an outcome"),
@@ -231,7 +229,7 @@ fn a_detachable_run_reaps_an_attached_descendant() {
         scratch.path(),
         probe_argv(&[
             "--spawn-descendant",
-            "--descendant-sleep-ms=30000",
+            "--descendant-hold",
             &format!("--descendant-alive-lock={}", lock.display()),
         ]),
         Duration::from_secs(3600),
@@ -255,7 +253,7 @@ fn a_detachable_run_reaps_a_client_but_keeps_its_detached_server() {
         scratch.path(),
         probe_argv(&[
             &format!("--nested-server-lock={}", lock.display()),
-            "--sleep-ms=30000",
+            "--hold",
         ]),
         Duration::from_secs(3600),
     );
@@ -274,7 +272,7 @@ fn an_owned_run_kills_a_detached_server() {
     let _fork = dx_testing::forking();
     let scratch = dx_test_scratch::tempdir("dx-lifecycle-owned-server");
     let lock = scratch.path().join("server.alive");
-    let spec = daemon_probe(scratch.path(), &lock, 0, Descendants::Owned);
+    let spec = daemon_probe(scratch.path(), &lock, &[], Descendants::Owned);
     let outcome = run_within(&spec, INTERACTIVE).expect("probe runs");
     assert!(
         matches!(
@@ -298,10 +296,10 @@ fn an_owned_run_ends_an_attached_descendant_after_a_clean_exit() {
         scratch.path(),
         probe_argv(&[
             "--detached-descendant",
-            "--descendant-sleep-ms=30000",
+            "--descendant-hold",
             &format!("--descendant-alive-lock={}", lock.display()),
         ]),
-        Duration::from_secs(10),
+        dx_test_wait::time_left(),
     );
     spec.descendants = Descendants::Owned;
     let (exit, _, _) = finished(
@@ -316,7 +314,7 @@ fn an_owned_run_ends_an_attached_descendant_after_a_clean_exit() {
 fn a_stop_probe_ends_a_prepared_command_before_its_deadline() {
     let _fork = dx_testing::forking();
     let mut command = Command::new(dx_testing::process_probe());
-    let _: &mut Command = command.arg("--sleep-ms=30000");
+    let _: &mut Command = command.arg("--hold");
     let outcome = run_command_until(
         &mut command,
         &CapturePolicy { max_bytes: 1024 },
@@ -366,7 +364,7 @@ fn output_past_the_limit_stops_a_child_that_keeps_running() {
         scratch.path(),
         probe_argv(&[
             "--stdout-bytes=64",
-            "--sleep-ms=60000",
+            "--hold",
             &format!("--alive-lock={}", lock.display()),
             &format!("--marker={}", marker.display()),
         ]),

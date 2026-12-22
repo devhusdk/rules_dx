@@ -12,6 +12,7 @@ visibility([
 ])
 
 _SHARED_CRATES = [
+    "dx_portable_name",
     "dx_tool_sys",
     "quality_exec_schema",
     "quality_manifest",

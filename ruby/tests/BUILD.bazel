@@ -115,6 +115,14 @@ rust_test(
     ],
 )
 
+test_suite(
+    name = "fixture_tests",
+    testonly = True,
+    tests = [
+        "//ruby/tests/fixtures/bench:sum_bench_default_size",
+    ],
+)
+
 real_source_target(
     name = "corpus_starlark",
     testonly = True,

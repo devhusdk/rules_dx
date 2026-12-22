@@ -48,7 +48,7 @@ def ocaml_default_module_name(name, sig):
     return None
 
 def ocaml_coverage_kwargs(kwargs, struct, package, coverage_ppx = False):
-    """Returns kwargs that run the bisect_ppx instrumenter over struct when `bazel coverage` runs on Linux x86_64."""
+    """Returns kwargs that run the bisect_ppx instrumenter over struct when `bazel coverage` runs."""
     if type(struct) != "string" or not struct.endswith(".ml"):
         return kwargs
     own_ppx = kwargs.get("ppx") != None

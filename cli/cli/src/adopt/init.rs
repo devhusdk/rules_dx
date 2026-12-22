@@ -30,8 +30,6 @@ use std::fs;
 use std::path::Path;
 use std::path::PathBuf;
 
-pub(crate) const CODE_INIT_FAILED: &str = ErrorCode::InitFailed.name();
-
 const DX_RUNNER: &str = "dx";
 
 struct Target {
@@ -130,7 +128,7 @@ fn invalid_module_code(
     if failure.kind() == ErrorKind::Usage {
         return refusal(invocation.output, out, err, failure.message());
     }
-    report_dx_error(invocation.output, out, err, CODE_INIT_FAILED, &failure)
+    report_dx_error(invocation.output, out, err, ErrorCode::InitFailed, &failure)
 }
 
 const fn ci_name(ci: Ci) -> &'static str {
@@ -300,7 +298,7 @@ pub(crate) fn execute_init(
                 invocation.output,
                 out,
                 err,
-                CODE_INIT_FAILED,
+                ErrorCode::InitFailed,
                 &DxError::failure(format!("dx init: {message}")),
             );
         }
@@ -310,7 +308,7 @@ pub(crate) fn execute_init(
         Err(error) => return invalid_module_code(invocation, out, err, &error),
     };
     if let Err(error) = init_files::preflight(root, &target.prefix, &planned) {
-        return report_dx_error(invocation.output, out, err, CODE_INIT_FAILED, &error);
+        return report_dx_error(invocation.output, out, err, ErrorCode::InitFailed, &error);
     }
     let mut notes = match collect_init_notes(invocation, &target, out, err) {
         Ok(notes) => notes,
@@ -350,7 +348,7 @@ pub(crate) fn execute_init(
         &applied,
         &notes,
         result,
-        CODE_INIT_FAILED,
+        ErrorCode::InitFailed,
         out,
         err,
     );
@@ -484,7 +482,7 @@ fn fail(
     message: &str,
     next: String,
 ) -> i32 {
-    let failure = Failure::new(CODE_INIT_FAILED, message, operational_code()).with_next(next);
+    let failure = Failure::new(ErrorCode::InitFailed, message, operational_code()).with_next(next);
     report_failure(invocation.output, out, err, &failure)
 }
 
@@ -550,7 +548,7 @@ fn check_init(
                 invocation.output,
                 out,
                 err,
-                CODE_INIT_FAILED,
+                ErrorCode::InitFailed,
                 &from_adopt("", &error),
             );
         }

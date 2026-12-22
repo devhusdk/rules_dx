@@ -1060,7 +1060,7 @@ local_path_override(\n    module_name = \"rules_dx\",\n    path = \"../..\",\n)\
         ));
         fixture.push_tag(&fixture.foreign);
         let before = fixture.refs();
-        assert!(before.1.contains(TAG));
+        assert!(before[1].contains(TAG));
         let output = fixture.ls_remote(&fixture.canonical).expect("ls-remote");
         assert_eq!(output, "");
         let error = release_remote_error(&fixture.candidate(), Ok(output)).expect_err("no tag");

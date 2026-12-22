@@ -19,11 +19,8 @@ pub fn sync_preset(invocation: &Invocation, tree: &SourceTree, err: &mut dyn Wri
     {
         return;
     }
-    match dx_generate::sync(workspace, &mut || dx_adopt::detected_families(tree)) {
+    match tree.sync_generated() {
         Ok(report) => {
-            if !report.written.is_empty() || !report.deleted.is_empty() {
-                tree.forget();
-            }
             common::record_preset_rewritten(report.written.iter().chain(&report.deleted).cloned());
             for warning in report.warnings {
                 dx_output::write_stderr(err, format_args!("{warning}\n"));

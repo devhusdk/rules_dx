@@ -12,8 +12,8 @@ It writes a `.gitlab-ci.yml` that includes the rules_dx template
 `ci/gitlab/dx.gitlab-ci.yml` at a pinned commit. To update, change the commit in the
 `include:` URL. The template runs three jobs on Linux runners: `check`,
 `test` and `coverage`, plus `fuzz`, `bench` and `deploy_dry_run` when
-their inputs are set. Each of the three runs one `dx` line. `test` also builds every
-non-test target in scope:
+their inputs are set. Each of the three runs one `dx` line. `test` builds
+only the tests and what they need. `coverage` also builds the other targets in scope:
 
 ```sh
 bazel run @rules_dx//dx/launch:dx -- check --report sarif=reports/dx.sarif //...

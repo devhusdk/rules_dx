@@ -227,7 +227,7 @@ pub(super) fn execute_config(
             invocation.output,
             stdout,
             stderr,
-            ErrorCode::ConfigFailed.name(),
+            ErrorCode::ConfigFailed,
             error,
         )
     };

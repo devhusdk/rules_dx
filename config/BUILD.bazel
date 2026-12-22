@@ -1,4 +1,4 @@
-load("@bazel_skylib//rules:common_settings.bzl", "bool_flag", "string_list_setting")
+load("@bazel_skylib//rules:common_settings.bzl", "bool_flag", "string_flag", "string_list_setting")
 load("//core/quality:curated_defaults.bzl", "CURATED_DEFAULTS")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//core/quality:policy_subject.bzl", "policy_subject")
@@ -49,6 +49,22 @@ label_flag(
 filegroup(
     name = "buf_breaking_none",
     srcs = [],
+)
+
+label_flag(
+    name = "python_grpc_protoc",
+    build_setting_default = "//python/private/grpc_tools:grpc_protoc",
+    scope = "universal",
+)
+
+string_flag(
+    name = "typescript_proto_import_style",
+    build_setting_default = "module",
+    scope = "universal",
+    values = [
+        "legacy_commonjs",
+        "module",
+    ],
 )
 
 bool_flag(

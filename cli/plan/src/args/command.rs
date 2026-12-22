@@ -1,3 +1,5 @@
+use dx_error::docs_url;
+
 #[cfg(test)]
 pub(crate) mod owners {
     use super::Command::{self, *};
@@ -864,7 +866,11 @@ static SYNC: CommandMeta = CommandMeta {
     scope_policy: "default-repo|exact-label",
     describe: "select the managed tools and generated source and refresh the IDE files",
     usage: "Usage: dx sync [<label>] [-- bazel-options ...]",
-    scopes: "Scopes: none for repository-wide canonical selection, or exactly one exact // or @ label; patterns, paths, relative labels, empty values, and multiple labels are usage failures (see docs/cli/commands/sync.md).",
+    scopes: concat!(
+        "Scopes: none for repository-wide canonical selection, or exactly one exact // or @ label; patterns, paths, relative labels, empty values, and multiple labels are usage failures (see ",
+        docs_url!("cli/commands/sync"),
+        ")."
+    ),
     is_managed: true,
     is_adoption: false,
     default_release: false,

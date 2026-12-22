@@ -21,15 +21,12 @@ dx test //d/...
 
 List your dependencies in `dub.json`. Then:
 
-1. Run `dx update --apply`. It resolves exact versions from the
-   `code.dlang.org` API, downloads each archive and writes `dub.lock.json`
-   and the state file `dub.selections.json`. Packages that did not change
-   are kept without a download.
-2. Run `dx generate --apply`. With `dub.lock.json` beside the root
-   `dub.json`, it adds the `dub.lock` stanza for the `@dub` hub to
-   `MODULE.bazel`. A hub is one Bazel repository that holds a target for
-   every locked package.
-3. Put the package in the `deps` of a `d_library`, `d_binary` or `d_test`,
+1. Run `dx generate --apply`. It resolves exact versions from the
+   `code.dlang.org` API and writes `dub.lock.json` and `dub.selections.json`
+   beside `dub.json`. For a `dub.json` at the root it also adds the `@dub`
+   hub to `MODULE.bazel`. A hub is one Bazel repository that holds a target
+   for every locked package.
+2. Put the package in the `deps` of a `d_library`, `d_binary` or `d_test`,
    as `@dub//<name>`, for example `@dub//silly`.
 
 How each package builds:
@@ -89,6 +86,14 @@ d_binary(
 ```
 
 Packages from the `@dub` hub keep their warnings as warnings.
+
+`dscanner` and `typos` lint D by default. To typecheck with the D compiler,
+turn on `ldc` in `dx.toml`:
+
+```toml
+[families.d]
+typecheck = ["+ldc"]
+```
 
 `dx format` has no D formatter.
 

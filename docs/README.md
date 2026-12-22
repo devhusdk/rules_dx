@@ -60,6 +60,7 @@ Read these in order:
 - [Init](cli/commands/init.md)
 - [Status](cli/commands/status.md)
 - [Completion](cli/commands/completion.md)
+- [Explain](cli/commands/explain.md)
 - [Upgrade](cli/commands/upgrade.md)
 - [Offline bundle](cli/commands/offline-bundle.md)
 - [Watch](cli/commands/watch.md)

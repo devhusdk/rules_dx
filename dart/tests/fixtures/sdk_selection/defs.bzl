@@ -8,7 +8,7 @@ probe = probe_rule(str(Label("//dart/private/toolchain:toolchain_type")))
 
 resolves_test = resolves_test_rule(
     str(Label("//dart/private/toolchain:sdk")),
-    str(Label("//dart/tests/sdk_selection:other_toolchain")),
+    str(Label("//dart/tests/fixtures/sdk_selection:other_toolchain")),
 )
 
 unregistered_test = unregistered_test_rule()

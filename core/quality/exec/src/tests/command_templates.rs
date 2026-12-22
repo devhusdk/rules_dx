@@ -77,20 +77,22 @@ fn a_check_that_crashed_fails_the_plan() {
             results(&[0, 1], Report::None),
             "error",
             "UP",
-            Err(r#"fake: check exited 70, not a result code [0, 1]: {"error": "boom"}"#),
+            Err(
+                r#"fake: check exited 70, not a result code [0, 1] (config fake.cfg): {"error": "boom"}"#,
+            ),
         ),
         (
             results(&[0, 70], Report::Files),
             "error",
             "UP",
-            Err(r#"fake: check exited 70 without a report: {"error": "boom"}"#),
+            Err(r#"fake: check exited 70 without a report (config fake.cfg): {"error": "boom"}"#),
         ),
         (
             results(&[], Report::None),
             "jvm",
             "UP",
             Err(
-                "fake: the JVM did not start: Error occurred during initialization of VM\nUnable to load lib/modules",
+                "fake: the JVM did not start (config fake.cfg): Error occurred during initialization of VM\nUnable to load lib/modules",
             ),
         ),
         (
@@ -98,21 +100,48 @@ fn a_check_that_crashed_fails_the_plan() {
             "launcher",
             "UP",
             Err(
-                "fake: the JVM did not start: Error: Could not find or load main class org.apache.avro.tool.Main",
+                "fake: the JVM did not start (config fake.cfg): Error: Could not find or load main class org.apache.avro.tool.Main",
             ),
         ),
     ];
+    for (mode, want) in [
+        (
+            "panic",
+            "fake: check crashed in the Go runtime (config fake.cfg): panic: boom\n\ngoroutine 1 [running]:\nmain.main()",
+        ),
+        (
+            "fatal",
+            "fake: check crashed in the Go runtime (config fake.cfg): fatal error: out of memory\n\nruntime stack:\nruntime.throw()",
+        ),
+    ] {
+        cases.push((results(&[0, 2], Report::None), mode, "UP", Err(want)));
+    }
     if cfg!(unix) {
         cases.push((
             results(&[], Report::None),
             "abort",
             "UP",
-            Err("fake: check was killed by a signal"),
+            Err("fake: check was killed by signal 6 (SIGABRT) (config fake.cfg)"),
+        ));
+        cases.push((
+            results(&[], Report::None),
+            "killed",
+            "UP",
+            Err("fake: check crashed with exit code 137, signal 9 (SIGKILL) (config fake.cfg)"),
+        ));
+        cases.push((
+            results(&[0, 1], Report::None),
+            "killed",
+            "UP",
+            Err(
+                "fake: check exited 137, signal 9 (SIGKILL), not a result code [0, 1] (config fake.cfg)",
+            ),
         ));
     }
     for (index, (step_results, mode, text, want)) in cases.into_iter().enumerate() {
         let root = temp(&format!("check_crash_{index}"));
         let mut only = stage(&["a.toml"], None);
+        only.config = Some("fake.cfg".to_owned());
         only.checks = vec![Step {
             results: step_results,
             ..step(command(mode))
@@ -122,7 +151,7 @@ fn a_check_that_crashed_fails_the_plan() {
         fs::create_dir_all(&scratch).expect("scratch parent");
         let got = execute(&planned, &root, &scratch, dx_test_wait::time_left(), None)
             .map(|capture| capture.runs.iter().map(|run| run.code).collect::<Vec<_>>())
-            .map_err(|err| err.0);
+            .map_err(|err| err.0.replace(" (core dumped)", ""));
         let wanted = want.map(|code| vec![code]).map_err(str::to_owned);
         assert_eq!(got, wanted, "{mode} on {text}");
         assert_eq!(

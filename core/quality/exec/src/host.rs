@@ -42,7 +42,7 @@ impl<R: BufRead, W: Write> Host for Piped<R, W> {
                 let stdout = read_exact(reader, out_len)?;
                 let stderr = read_exact(reader, err_len)?;
                 Ok(Some(Output {
-                    code: Some(number(code)?),
+                    exit: Ok(number(code)?),
                     stderr,
                     stdout,
                 }))

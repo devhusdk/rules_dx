@@ -111,6 +111,7 @@ fn stage(files: &[&str], fix: Option<Fix>) -> Stage {
     Stage {
         checks: vec![step(command("check"))],
         check_budget: None,
+        config: None,
         files: files.iter().map(|&file| file.to_owned()).collect(),
         fix,
         per_file_on_failure: false,

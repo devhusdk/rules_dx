@@ -9,9 +9,11 @@ use core::time::Duration;
 use std::ffi::OsString;
 use std::io::{self, Read};
 use std::path::Path;
-use std::process::{Command, Stdio};
+use std::process::{Command, ExitStatus, Stdio};
 use std::sync::{RwLock, mpsc};
 use std::thread::{self, JoinHandle};
+
+pub(crate) use tree::shell_signal;
 
 pub const TIMEOUT: Duration = Duration::from_secs(120);
 
@@ -19,7 +21,7 @@ static FORK_GATE: RwLock<()> = RwLock::new(());
 
 #[derive(Debug)]
 pub struct Output {
-    pub code: Option<i32>,
+    pub exit: Result<i32, String>,
     pub stderr: Vec<u8>,
     pub stdout: Vec<u8>,
 }
@@ -60,6 +62,10 @@ fn joined<T>(handle: JoinHandle<io::Result<T>>) -> io::Result<T> {
     handle
         .join()
         .map_err(|_panicked| io::Error::other("a spawn helper thread panicked"))?
+}
+
+fn signal(status: ExitStatus) -> String {
+    status.to_string().replacen("signal: ", "signal ", 1)
 }
 
 #[inline]
@@ -107,7 +113,7 @@ pub fn run(
         ));
     }
     Ok(Output {
-        code: status.code(),
+        exit: status.code().ok_or_else(|| signal(status)),
         stderr,
         stdout,
     })

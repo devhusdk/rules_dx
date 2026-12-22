@@ -258,8 +258,7 @@ fn fix_routes_plan_their_exit_codes_and_stderr_rules() {
         for &code in route.accept {
             let named = route.file.as_bytes();
             assert_eq!(
-                fix.results
-                    .crash(Some(code), &[named], &[route.file.to_owned()]),
+                fix.results.crash(code, &[named], &[route.file.to_owned()]),
                 None,
                 "{label} exit {code}"
             );
@@ -300,11 +299,8 @@ fn a_crash_with_the_exit_code_of_a_result_is_known_by_its_missing_report() {
             &stage.checks[0].results,
             &stage.fix.as_ref().unwrap().results,
         ] {
-            assert!(
-                results.crash(Some(code), &[trace], &files).is_some(),
-                "{id}"
-            );
-            assert_eq!(results.crash(Some(code), &[report], &files), None, "{id}");
+            assert!(results.crash(code, &[trace], &files).is_some(), "{id}");
+            assert_eq!(results.crash(code, &[report], &files), None, "{id}");
         }
     }
 }

@@ -116,6 +116,16 @@ fn run(args: &[String]) -> io::Result<i32> {
             Ok(70)
         }
         "abort" => process::abort(),
+        "killed" => Ok(137),
+        "panic" | "fatal" => {
+            let trace = if mode == "panic" {
+                "panic: boom\n\ngoroutine 1 [running]:\nmain.main()"
+            } else {
+                "fatal error: out of memory\n\nruntime stack:\nruntime.throw()"
+            };
+            writeln!(io::stderr(), "{trace}")?;
+            Ok(2)
+        }
         "jvm" => {
             writeln!(
                 io::stdout(),

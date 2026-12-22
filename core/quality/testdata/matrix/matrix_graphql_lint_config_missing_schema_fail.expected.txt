@@ -1,1 +1,1 @@
-pipeline failed: tool execution failed for graphql_eslint: exit 2: graphql_eslint: schema pointer core/quality/testdata/graphql_cfg/missing.graphql matches no file (config core/quality/testdata/graphql_cfg/missing_schema.json)
+exec failed: graphql_eslint: check exited 2, not a result code [0, 1] (config core/quality/testdata/graphql_cfg/missing_schema.json): graphql_eslint: schema pointer core/quality/testdata/graphql_cfg/missing.graphql matches no file

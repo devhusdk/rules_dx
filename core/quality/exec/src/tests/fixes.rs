@@ -70,6 +70,8 @@ fn a_fixer_that_crashed_fails_the_stage_and_one_that_refused_keeps_the_file() {
         ("error", &[0, 70], Report::Json, false),
         ("error", &[0, 70], Report::Files, true),
         ("error", &[0, 1], Report::None, true),
+        ("panic", &[0, 2], Report::None, true),
+        ("fatal", &[], Report::None, true),
     ];
     if cfg!(unix) {
         cases.push(("abort", &[], Report::None, true));

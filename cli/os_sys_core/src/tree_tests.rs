@@ -4,8 +4,8 @@ use dx_test_scratch::{read_file, tempdir, write_file};
 #[cfg(target_os = "linux")]
 use std::ffi::OsStr;
 use std::fs;
-use std::io::ErrorKind;
-use std::path::PathBuf;
+use std::io::{self, ErrorKind};
+use std::path::{Path, PathBuf};
 
 #[test]
 fn a_copy_stands_alone_and_keeps_executable_files() {
@@ -124,28 +124,26 @@ fn a_listing_error_names_the_entry_that_failed() {
     let root = scratch.path();
     write_file(root, "file", "file");
     let (file, missing) = (root.join("file"), root.join("missing"));
-    let mut cases = vec![
-        (files(&file), file),
-        (files(&missing), missing.clone()),
-        (files_as("out", &missing), missing),
-    ];
+    let fails_at = |listed: io::Result<Vec<(String, PathBuf)>>, failed: &Path| {
+        let error = listed.expect_err("a failed listing").to_string();
+        let named = format!("{}: ", failed.display());
+        assert!(error.starts_with(&named), "{error}");
+    };
+    fails_at(files(&file), &file);
+    fails_at(files(&missing), &missing);
+    fails_at(files_as("out", &missing), &missing);
     #[cfg(unix)]
     {
         let dangling = root.join("links/deep/dangling");
         fs::create_dir_all(root.join("links/deep")).expect("folder");
-        link_file(&root.join("missing"), &dangling).expect("dangling link");
-        cases.push((files(&root.join("links")), dangling));
+        link_file(&missing, &dangling).expect("dangling link");
+        fails_at(files(&root.join("links")), &dangling);
     }
     #[cfg(target_os = "linux")]
     {
         use std::os::unix::ffi::OsStrExt as _;
         let unnamed = root.join("names").join(OsStr::from_bytes(b"\xff"));
         fs::create_dir_all(&unnamed).expect("folder");
-        cases.push((files(&root.join("names")), unnamed));
-    }
-    for (listed, failed) in cases {
-        let error = listed.expect_err("a failed listing").to_string();
-        let named = format!("{}: ", failed.display());
-        assert!(error.starts_with(&named), "{error}");
+        fails_at(files(&root.join("names")), &unnamed);
     }
 }

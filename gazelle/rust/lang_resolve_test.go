@@ -120,7 +120,7 @@ func TestSourceFilesBoundaries(t *testing.T) {
 	fixture.Write(t, root, "pkg/src/dir/BUILD/notes.txt", "")
 	fixture.Write(t, root, "pkg/src/dir/yes.rs", "")
 	fixture.Write(t, root, "pkg/tests/smoke.rs", "")
-	files, err := sourceFiles(&config.Config{RepoRoot: root, ValidBuildFileNames: config.DefaultValidBuildFileNames}, "pkg")
+	files, err := sourceFiles(&config.Config{RepoRoot: root, ValidBuildFileNames: config.DefaultValidBuildFileNames}, "pkg", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -140,7 +140,7 @@ func TestGenerateEmptyNoRootAndSourceError(t *testing.T) {
 		t.Errorf("no-root generation = %+v", result)
 	}
 	missing := filepath.Join(root, "gone")
-	if _, err := sourceFiles(&config.Config{RepoRoot: root}, "gone"); err == nil {
+	if _, err := sourceFiles(&config.Config{RepoRoot: root}, "gone", nil); err == nil {
 		t.Error("missing source directory accepted")
 	}
 	failed := &rustLang{}
@@ -149,7 +149,7 @@ func TestGenerateEmptyNoRootAndSourceError(t *testing.T) {
 		t.Errorf("GenerateRules source error = %v", failed.errors)
 	}
 	fixture.Write(t, root, "plain-file", "content")
-	if _, err := sourceFiles(&config.Config{RepoRoot: root}, "plain-file"); err != nil {
+	if _, err := sourceFiles(&config.Config{RepoRoot: root}, "plain-file", nil); err != nil {
 		t.Errorf("single-file scan failed: %v", err)
 	}
 	bad := t.TempDir()

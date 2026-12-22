@@ -138,7 +138,6 @@ rust_test(
         ":quality_exec_schema",
         "//cli/archive:dx_archive_testing",
         "//cli/os_sys_core:dx_os_sys_core",
-        "//cli/path_core:dx_path_core",
         "//cli/portable_name:dx_portable_name",
         "//cli/test_scratch:dx_test_scratch",
         "//cli/test_wait:dx_test_wait",
@@ -150,7 +149,10 @@ rust_test(
         "//tools/testing:dx_testing",
         "@dx_crates//serde_json",
         "@dx_crates//zip",
-    ],
+    ] + on_windows(
+        ["//cli/path_core:dx_path_core"],
+        [],
+    ),
 )
 
 crate_allowlist_test(

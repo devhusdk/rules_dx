@@ -275,7 +275,7 @@ fn release_names_each_file_a_person_made_or_changed() {
 
 #[test]
 fn release_names_files_that_only_look_like_those_of_dx() {
-    let cases: [(&str, &str, Arrange); 9] = [
+    let cases: [(&str, &str, Arrange); 10] = [
         ("beside user.bazelrc", "user.bazelrc.mine", |slot| {
             let copy = slot.path.join("user.bazelrc");
             let _bytes = fs::copy(&copy, slot.path.join("user.bazelrc.mine")).expect("copy");
@@ -304,6 +304,10 @@ fn release_names_files_that_only_look_like_those_of_dx() {
         ),
         ("no digest in the record", ".dx/local/dx_build", |slot| {
             write_build_record(slot, "mine\n/opt/dx\n120 170");
+        }),
+        ("no stamp in the record", ".dx/local/dx_build", |slot| {
+            let text = format!("{}\n/opt/dx\n120 mine", "cd".repeat(32));
+            write_build_record(slot, &text);
         }),
         ("no binary in the record", ".dx/local/dx_build", |slot| {
             let text = format!("{}\nmine\n120 170", "cd".repeat(32));

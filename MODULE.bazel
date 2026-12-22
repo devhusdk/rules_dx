@@ -786,12 +786,16 @@ paket.parse(
 use_repo(paket, "paket.rules_dotnet_nuget_packages")
 
 # floor: equals tested
+bazel_dep(name = "rules_license", version = "1.0.0")
+
+# floor: equals tested
 bazel_dep(name = "rules_jvm_external", version = "7.2")
 single_version_override(
     module_name = "rules_jvm_external",
     patch_strip = 1,
     patches = [
         "//patches/rules_jvm_external:rules_java_defs.patch",
+        "//patches/rules_jvm_external:aar_import_on_demand.patch",
     ],
     version = "7.2",
 )
@@ -842,7 +846,7 @@ maven.install(
 )
 use_repo(maven, "dx_scala3_test", "maven", "rules_android_maven")
 
-maven_tools = use_extension("@rules_jvm_external//:extensions.bzl", "maven")
+maven_tools = use_extension("//java:extensions.bzl", "quality_maven")
 maven_tools.from_toml(
     name = "dx_scalafix",
     libs_versions_toml = "//java/private/deps:scalafix/libs.versions.toml",

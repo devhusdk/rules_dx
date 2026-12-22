@@ -4,7 +4,7 @@ load("//core:platform_key.bzl", "target_has", "windows_os_attr")
 load("//core/modules:platforms.bzl", "HOST_PLATFORMS")
 load("//tools/platforms:defs.bzl", "HOST_PLATFORM", "moved_host_platform")
 
-visibility(["//android/...", "//appimage/...", "//apple/...", "//cc/...", "//core/...", "//deploy/...", "//erlang/...", "//msix/...", "//platforms/...", "//python/...", "//qt/...", "//rust/...", "//swift/...", "//tools/testing/conformance/..."])
+visibility(["//android/...", "//appimage/...", "//apple/...", "//cc/...", "//core/...", "//deploy/...", "//erlang/...", "//msix/...", "//ocaml/...", "//platforms/...", "//python/...", "//qt/...", "//rust/...", "//swift/...", "//tools/testing/conformance/..."])
 
 DxProbePlatformInfo = provider(
     doc = "Operating system and cpu of the platform a probe was built for.",
@@ -87,6 +87,26 @@ def platforms_transition(implementation = _no_settings, inputs = [], outputs = [
         inputs = [_PLATFORMS] + [s for s in inputs if s != _PLATFORMS],
         outputs = [_PLATFORMS] + [s for s in outputs if s != _PLATFORMS],
     )
+
+PLATFORMS_ATTRS = {
+    "platforms": attr.string_list(
+        doc = "Platforms the target builds for, set by the macro. Empty uses the current target platform.",
+    ),
+    "platforms_move_to": attr.string(
+        doc = "Label of the platform the target moves to, set by the macro. Empty when it already builds for one of platforms.",
+    ),
+}
+
+def moved_platform(attr, current):
+    """Returns the platform a wrapper holding PLATFORMS_ATTRS moves to, or [] when it stays."""
+    target = getattr(attr, "platforms_move_to", "")
+    if not target or any([str(platform) in attr.platforms for platform in current]):
+        return []
+    return [target]
+
+def moved_platform_transition(implementation = _no_settings, inputs = [], outputs = []):
+    """Returns the rule transition of a wrapper holding PLATFORMS_ATTRS: it moves the target to its platform and applies implementation(settings, attr, platforms)."""
+    return platforms_transition(implementation, inputs = inputs, outputs = outputs, platforms = moved_platform)
 
 platform_transition = platforms_transition(platforms = lambda attr, _current: [str(attr.platform)] if attr.platform else [])
 

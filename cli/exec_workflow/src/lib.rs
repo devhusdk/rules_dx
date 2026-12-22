@@ -25,19 +25,30 @@ use dx_output::{
 use dx_path::state;
 use dx_plan::args::{Command, Invocation};
 use dx_plan::plan::BuildPlan;
-use dx_plan::plan::{WorkflowVerb, bep_path, plan_workflow, results_path, run_id};
+use dx_plan::plan::{
+    WorkflowVerb, bep_path, host_platform_key, plan_workflow, platform_option, results_path, run_id,
+};
 use dx_plan::reports::{Destination, PlannedReport, StandardFormat, plan_reports};
 use dx_plan::resolve::QueryRunner;
 use dx_plan::resolve::ResolvedScope;
-use dx_plan::resolve::{ResolveError, exclude_test_support, resolve, resolve_for_test};
+use dx_plan::resolve::{
+    ResolveError, exclude_test_support, platform_rounds, resolve, resolve_for_test,
+};
 use std::fs;
 use std::io::Write;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::time::Instant;
+
+struct PlatformBuild {
+    bep: PathBuf,
+    plan: BuildPlan,
+    platform: String,
+}
 
 struct Launch<'a> {
     argv: &'a [String],
     bep: &'a Path,
+    platform_builds: &'a [PlatformBuild],
     query_runner: &'a dyn QueryRunner,
     reports: &'a ReportSet,
     run_id: &'a str,
@@ -71,6 +82,7 @@ struct BuildTail<'a> {
     bazel_code: i32,
     bep: &'a Path,
     failure_reports: &'a [PlannedReport],
+    platform: Option<&'a str>,
     workspace: &'a Path,
 }
 
@@ -196,6 +208,14 @@ fn execute_checked(
         Ok(plan) => plan,
         Err(error) => return pre_exec(invocation.output, out, err, &error.to_string()),
     };
+    let platform_builds = if invocation.all_platforms {
+        match plan_platform_builds(invocation, &scope, &bazel_options, &bep_text, out, err) {
+            Ok(builds) => builds,
+            Err(exit) => return exit,
+        }
+    } else {
+        Vec::new()
+    };
     if let Err(exit) = announce_plan(invocation, out, reports.stdout, &plan.summary) {
         return exit;
     }
@@ -205,6 +225,7 @@ fn execute_checked(
     let launch = Launch {
         argv: &plan.argv,
         bep: &bep,
+        platform_builds: &platform_builds,
         query_runner,
         reports: &reports,
         run_id: &run_id,
@@ -218,6 +239,40 @@ fn execute_checked(
         workspace,
     };
     launch_plan(invocation, &launch, out, err, complete, host)
+}
+
+fn plan_platform_builds(
+    invocation: &Invocation,
+    scope: &OptionScope<'_>,
+    bazel_options: &[String],
+    bep_text: &str,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+) -> Result<Vec<PlatformBuild>, i32> {
+    let rounds = platform_rounds(
+        scope.resolved,
+        host_platform_key().as_deref(),
+        scope.workspace,
+        scope.query_runner,
+        &invocation.bazel_startup_options,
+    )
+    .map_err(|error| resolve_failed(invocation.output, out, err, &error))?;
+    rounds
+        .into_iter()
+        .enumerate()
+        .map(|(index, round)| {
+            let bep = format!("{bep_text}.{index}");
+            let mut options = vec![platform_option(&round.platform)];
+            options.extend_from_slice(bazel_options);
+            let plan = plan_for(invocation, scope.verb, &round.resolved, &options, &bep)
+                .map_err(|error| pre_exec(invocation.output, out, err, &error.to_string()))?;
+            Ok(PlatformBuild {
+                bep: PathBuf::from(bep),
+                plan,
+                platform: round.platform,
+            })
+        })
+        .collect()
 }
 
 fn list_resolved(invocation: &Invocation, resolved: &ResolvedScope, out: &mut dyn Write) -> i32 {
@@ -272,6 +327,7 @@ fn launch_plan(
         whole_repo,
         argv,
         tree,
+        ..
     } = *launch;
     tree.forget();
     dx_adopt::FileSnapshot::forget();
@@ -328,14 +384,18 @@ fn launch_plan(
         verb,
         WorkflowVerb::Build | WorkflowVerb::Fetch | WorkflowVerb::Vendor
     ) {
-        let tail = BuildTail {
+        let first = BuildTail {
             actions: action_counts,
             bazel_code,
             bep,
             failure_reports: &reports.failure,
+            platform: None,
             workspace,
         };
-        return finish_build(invocation, out, err, tail);
+        return match build_platforms(invocation, launch, first, out, err, host) {
+            Ok(tail) => finish_build(invocation, out, err, tail),
+            Err(exit) => exit,
+        };
     }
     execute_test_reports(TestReportsRequest {
         actions: action_counts,
@@ -357,6 +417,60 @@ fn launch_plan(
         whole_repo,
         workspace,
     })
+}
+
+fn build_platforms<'a>(
+    invocation: &Invocation,
+    launch: &Launch<'a>,
+    first: BuildTail<'a>,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+    host: &mut bool,
+) -> Result<BuildTail<'a>, i32> {
+    let mut last = first;
+    for build in launch.platform_builds {
+        if last.bazel_code != 0i32 {
+            break;
+        }
+        let noted = skipped_notice(
+            invocation.output,
+            last.platform,
+            out,
+            err,
+            &read_skipped(last.bep),
+        );
+        remove_scratch(last.bep);
+        noted?;
+        if invocation.output != OutputMode::Json {
+            let summary = format!("{} (platform {})", build.plan.summary, build.platform);
+            announce_plan(invocation, out, launch.reports.stdout, &summary)?;
+        }
+        let ran = run_bazel(
+            invocation,
+            out,
+            err,
+            launch.workspace,
+            launch.runner,
+            &build.plan.argv,
+            &[],
+        );
+        let bazel_code = ran.inspect_err(|_exit| {
+            remove_scratch(&build.bep);
+            *host = true;
+        })?;
+        let counts = read_build_metrics(&build.bep, launch.tally).counts;
+        last = BuildTail {
+            actions: match (last.actions, counts) {
+                (Some(before), Some(added)) => Some(before + added),
+                (before, added) => before.or(added),
+            },
+            bazel_code,
+            bep: &build.bep,
+            platform: Some(&build.platform),
+            ..last
+        };
+    }
+    Ok(last)
 }
 
 fn plan_report_set(invocation: &Invocation, workspace: &Path) -> Result<ReportSet, String> {
@@ -565,6 +679,7 @@ fn finish_build(
         bazel_code,
         actions,
         failure_reports,
+        platform,
     } = tail;
     if bazel_code != 0i32
         && let Err(exit) = report_build_failures(bep, invocation.output, out, err)
@@ -572,7 +687,7 @@ fn finish_build(
         remove_scratch(bep);
         return kept_child(err, bazel_code, exit);
     }
-    if let Err(exit) = skipped_notice(invocation.output, out, err, &read_skipped(bep)) {
+    if let Err(exit) = skipped_notice(invocation.output, platform, out, err, &read_skipped(bep)) {
         remove_scratch(bep);
         return kept_child(err, bazel_code, exit);
     }
@@ -596,7 +711,8 @@ fn finish_build(
         bazel_code
     };
     if invocation.output == OutputMode::Json
-        && let Err(exit) = emit_build_completion(invocation, out, bazel_code, code, actions)
+        && let Err(exit) =
+            emit_build_completion(invocation, platform, out, bazel_code, code, actions)
     {
         return kept_child(err, code, exit);
     }
@@ -685,17 +801,19 @@ pub(crate) fn announce_profile(
 
 fn emit_build_completion(
     invocation: &Invocation,
+    platform: Option<&str>,
     out: &mut dyn Write,
     bazel_code: i32,
     code: i32,
     actions: Option<ActionCounts>,
 ) -> Result<(), i32> {
     if bazel_code != 0i32 {
+        let built_for = platform.map_or_else(String::new, |name| format!(" for {name}"));
         emit_bazel_exit(
             out,
             bazel_failure_code(bazel_code),
             &format!(
-                "Bazel {} failed with exit {bazel_code} (see stderr diagnostics; run `dx status` for toolchain/pin)",
+                "Bazel {}{built_for} failed with exit {bazel_code} (see stderr diagnostics; run `dx status` for toolchain/pin)",
                 invocation.command.name(),
             ),
             bazel_code,

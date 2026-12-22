@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
@@ -23,9 +24,27 @@ func TestParseImportsSingleType(t *testing.T) {
 func TestParseImportsAliasAndStatic(t *testing.T) {
 	got := Parse([]byte("namespace Demo;\n\nusing static System.Math;\nusing W = Acme.Widget;\n" +
 		"using M = System.Collections.Generic.Dictionary<string, System.Text.StringBuilder>;\nusing B = Acme.Box<Acme.Item>;\n")).Imports
-	want := []string{"Acme.Box", "Acme.Widget", "System", "System.Collections.Generic"}
+	want := []string{"Acme.Box", "Acme.Item", "Acme.Widget", "System", "System.Collections.Generic", "System.Text"}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("ParseImports = %v, want %v", got, want)
+	}
+}
+
+func TestParseImportsQualifiedAndTypeTargets(t *testing.T) {
+	for source, want := range map[string][]string{
+		"using global::Acme.Core;\n":                                {"Acme.Core"},
+		"using G = global::Acme.Core.Thing;\n":                      {"Acme.Core.Thing"},
+		"extern alias Other;\nusing Other::Acme.Core;\n":            {"Acme.Core"},
+		"using @Acme.@event;\n":                                     {"Acme.event"},
+		"using Acme /* a */ . Core;\n":                              {"Acme.Core"},
+		"using P = (Acme.First.X left, Acme.Second.Y[] right);\n":   {"Acme.First.X", "Acme.Second.Y"},
+		"using unsafe R = Acme.Core.Raw*;\n":                        {"Acme.Core.Raw"},
+		"using L = Acme.Box<Item, Acme.Pair<Acme.Item, string>>;\n": {"Acme.Box", "Acme.Item", "Acme.Pair"},
+		"using I = int;\n":                                          nil,
+	} {
+		if got := Parse([]byte(source)).Imports; !slices.Equal(got, want) {
+			t.Errorf("Parse(%q).Imports = %v, want %v", source, got, want)
+		}
 	}
 }
 
@@ -79,6 +98,18 @@ func TestParsePackage(t *testing.T) {
 	}
 	if _, err := fixture.ParsedPackage(Parse([]byte("namespace A {}\nnamespace B {}\n"))); err == nil {
 		t.Fatal("Parse succeeded on duplicate namespace declarations")
+	}
+}
+
+func TestParsePackageReopenedAndEscapedNamespace(t *testing.T) {
+	for source, want := range map[string]string{
+		"namespace A.B { class C {} }\nnamespace A.B { class D {} }\n":   "A.B",
+		"namespace A { namespace B { class C {} } }\nnamespace A.B {}\n": "A.B",
+		"namespace @Acme.@class;\nclass C {}\n":                          "Acme.class",
+	} {
+		if got, err := fixture.ParsedPackage(Parse([]byte(source))); err != nil || got != want {
+			t.Errorf("package of %q = %q, %v; want %q", source, got, err, want)
+		}
 	}
 }
 

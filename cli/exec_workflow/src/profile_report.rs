@@ -479,6 +479,7 @@ mod tests {
         assert_eq!(report.json()["build_metrics"], Value::Null);
         report.totals = Some(dx_bep::BuildTotals {
             bytes_received: None,
+            configured_targets: None,
             wall_ms: Some(4200),
             peak_heap_bytes: Some(3_000_000),
             critical_path_ms: Some(900),

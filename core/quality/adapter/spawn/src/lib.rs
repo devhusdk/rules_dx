@@ -25,15 +25,15 @@ pub fn spawn_with_timeout(
     env: &[(OsString, OsString)],
     timeout: Duration,
 ) -> io::Result<ChildOutput> {
-    spawn_within(argv, cwd, env, timeout, CleanupBudget::STANDARD)
+    spawn_until(argv, cwd, env, timeout, &|| None)
 }
 
-fn spawn_within(
+fn spawn_until(
     argv: &[impl AsRef<OsStr>],
     cwd: &Path,
     env: &[(OsString, OsString)],
     timeout: Duration,
-    cleanup: CleanupBudget,
+    stop: &dyn Fn() -> Option<i32>,
 ) -> io::Result<ChildOutput> {
     let spec = SpawnSpec::new(
         argv.iter().map(|arg| arg.as_ref().to_owned()).collect(),
@@ -43,7 +43,7 @@ fn spawn_within(
         EnvPolicy::Controlled { vars: env.to_vec() },
         timeout,
     );
-    match dx_process_core::lifecycle::run_within(&spec, cleanup)? {
+    match dx_process_core::lifecycle::run_within_until(&spec, CleanupBudget::STANDARD, stop)? {
         ChildOutcome::Finished {
             exit,
             stdout,
@@ -68,7 +68,8 @@ fn spawn_within(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use dx_path_core::host::Os;
+    use dx_host::Os;
+    use dx_test_wait::time_left;
     use quality_commands::commands::{ARGV_BATCH_BUDGET, argv_sizes, plan_batches};
     use quality_commands::exec::hermetic_env;
     use quality_exec_schema::scratch::Scratch;
@@ -252,7 +253,7 @@ mod tests {
         let ambient: Vec<(OsString, OsString)> = Vec::new();
         let env = hermetic_env(&cwd, &[], &ambient);
         let err = spawn_with_timeout(
-            &[probe.as_os_str(), OsStr::new("--sleep-ms=30000")],
+            &[probe.as_os_str(), OsStr::new("--hold")],
             &cwd,
             &env,
             Duration::from_millis(50),
@@ -281,12 +282,14 @@ mod tests {
         let argv = vec![
             probe.into_os_string(),
             OsString::from("--spawn-descendant"),
-            OsString::from("--descendant-sleep-ms=30000"),
+            OsString::from("--descendant-hold"),
             OsString::from(format!("--descendant-marker={}", marker.display())),
             OsString::from(format!("--descendant-alive-lock={}", lock.display())),
         ];
-        let err = spawn_with_timeout(&argv, &cwd, &env, Duration::from_millis(500))
-            .expect_err("a descendant past the deadline is a timeout");
+        let err = spawn_until(&argv, &cwd, &env, Duration::from_secs(3600), &|| {
+            lock.exists().then_some(15i32)
+        })
+        .expect_err("a stopped run is a timeout");
         assert_eq!(err.kind(), io::ErrorKind::TimedOut);
         dx_testing::assert_alive_lock_released(&lock);
         assert!(
@@ -313,22 +316,12 @@ mod tests {
             OsString::from("--exit-code=0"),
             OsString::from("--spawn-descendant"),
             OsString::from("--detached-descendant"),
-            OsString::from("--descendant-sleep-ms=30000"),
+            OsString::from("--descendant-hold"),
             OsString::from(format!("--descendant-marker={}", marker.display())),
             OsString::from(format!("--descendant-alive-lock={}", lock.display())),
         ];
-        let out = spawn_within(
-            &argv,
-            &cwd,
-            &env,
-            Duration::from_millis(500),
-            CleanupBudget::new(
-                Duration::from_secs(1),
-                Duration::from_millis(200),
-                Duration::from_millis(200),
-            ),
-        )
-        .expect("a clean exit finishes once its descendants are ended");
+        let out = spawn_with_timeout(&argv, &cwd, &env, time_left())
+            .expect("a clean exit finishes once its descendants are ended");
         assert_eq!(out.code, Some(0));
         dx_testing::assert_alive_lock_released(&lock);
         assert!(
@@ -351,7 +344,7 @@ mod tests {
             &[probe.as_os_str(), OsStr::new("--stdout-bytes=1048576")],
             &cwd,
             &env,
-            Duration::from_secs(10),
+            time_left(),
         )
         .expect("large output");
         assert_eq!(out.code, Some(0));
@@ -378,7 +371,7 @@ mod tests {
             ],
             &cwd,
             &env,
-            Duration::from_secs(10),
+            time_left(),
         )
         .expect("both streams");
         assert_eq!(out.code, Some(5));
@@ -400,7 +393,7 @@ mod tests {
             &[probe.as_os_str(), OsStr::new(&flag)],
             &cwd,
             &env,
-            Duration::from_secs(60),
+            time_left(),
         )
         .expect("large output is captured");
         assert_eq!(out.stdout.len(), size);

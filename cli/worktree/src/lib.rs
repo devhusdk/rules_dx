@@ -26,10 +26,8 @@ pub mod setup;
 mod tests;
 
 use core::fmt::{self, Display, Formatter};
-use std::env;
 use std::ffi::OsStr;
 use std::io;
-use std::path::Path;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
@@ -111,30 +109,5 @@ impl Display for WorktreeError {
     #[inline]
     fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
         f.write_str(&self.message)
-    }
-}
-
-#[must_use]
-#[inline]
-pub fn reclaim_for_build(workspace: &Path) -> Option<String> {
-    let env = |name: &str| env::var(name).ok();
-    let cache_base = pool::cache_base(&env).ok()?;
-    reclaim_for_build_with(workspace, &cache_base, &host::SYSTEM)
-}
-
-fn reclaim_for_build_with(
-    workspace: &Path,
-    cache_base: &Path,
-    host: &dyn host::Host,
-) -> Option<String> {
-    let low = ops::low_disk(host, cache_base)?;
-    let Some(pool) = pool::Pool::find(workspace, cache_base) else {
-        let reclaimed = ops::reclaim_unpooled(host, low);
-        return (reclaimed.removed || reclaimed.skipped).then_some(reclaimed.warning.message);
-    };
-    match ops::reclaim_if_low(&pool, host, pool.slot_of(workspace)) {
-        Ok(Some(done)) if done.removed || done.skipped => Some(done.warning.message),
-        Ok(_) => None,
-        Err(error) => Some(ops::reclaim_failed(&error).message),
     }
 }

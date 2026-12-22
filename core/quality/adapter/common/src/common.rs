@@ -1,9 +1,12 @@
-use dx_path_core::host::Os;
+use dx_host::Os;
 use std::path::Path;
 
 use crate::{ColumnEncoding, Finding, TextPosition, ToolSeverity};
 
 const DEV_NULL: &str = "/dev/null";
+
+const SHOWN_LINES: usize = 20;
+const SHOWN_BYTES: usize = 2048;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FileFinding {
@@ -264,6 +267,23 @@ pub fn expect_harmless(
 }
 
 #[inline]
+pub fn extend_last(
+    tool: &'static str,
+    findings: &mut [FileFinding],
+    line: &str,
+) -> Result<(), ParseError> {
+    let Some(last) = findings.last_mut() else {
+        return expect_harmless(tool, line, &[]);
+    };
+    let text = line.trim();
+    if !text.is_empty() {
+        last.finding.message.push(' ');
+        last.finding.message.push_str(text);
+    }
+    Ok(())
+}
+
+#[inline]
 pub fn located<'input>(
     tool: &'static str,
     line: &'input str,
@@ -421,6 +441,53 @@ pub fn require_findings(
         ));
     }
     Ok(())
+}
+
+#[inline]
+pub fn require_error(
+    tool: &'static str,
+    findings: &[FileFinding],
+    code: Option<i32>,
+    output: &str,
+) -> Result<(), ParseError> {
+    let reported = findings
+        .iter()
+        .any(|entry| entry.finding.severity == ToolSeverity::Error);
+    if code == Some(0i32) || reported {
+        return Ok(());
+    }
+    Err(ParseError::shape(
+        tool,
+        format!(
+            "exit {} without an error in a checked file:\n{}",
+            code_name(code),
+            last_lines(output)
+        ),
+    ))
+}
+
+#[must_use]
+#[inline]
+pub fn last_lines(output: &str) -> String {
+    let kept: Vec<&str> = output
+        .lines()
+        .filter(|line| !line.trim().is_empty())
+        .collect();
+    if kept.is_empty() {
+        return "no output".to_owned();
+    }
+    let joined = kept
+        .get(kept.len().saturating_sub(SHOWN_LINES)..)
+        .unwrap_or_default()
+        .join("\n");
+    let total = joined.len();
+    let tail = joined
+        .char_indices()
+        .map(|(offset, _)| offset)
+        .find(|&offset| total - offset <= SHOWN_BYTES)
+        .and_then(|offset| joined.get(offset..))
+        .filter(|tail| tail.len() < total);
+    tail.map_or_else(|| joined.clone(), |tail| format!("...{tail}"))
 }
 
 #[must_use]
@@ -927,13 +994,14 @@ pub fn strip_ansi(line: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use dx_path_core::host::Os;
+    use dx_host::Os;
     use std::path::Path;
 
     use super::{
-        FileFinding, ParseError, Spelling, code_name, columned, expect_harmless, finding, known,
-        known_native_for, known_relative, lines, located, missing, numbered, path_row_col,
-        percent_decoded, prefixed, prefixed_for, require_findings, row_col, uri_path,
+        FileFinding, ParseError, SHOWN_BYTES, SHOWN_LINES, Spelling, code_name, columned,
+        expect_harmless, extend_last, finding, known, known_native_for, known_relative, last_lines,
+        lines, located, missing, numbered, path_row_col, percent_decoded, prefixed, prefixed_for,
+        require_error, require_findings, row_col, uri_path,
     };
     use crate::{ColumnEncoding, Finding, TextPosition, ToolSeverity};
 
@@ -950,6 +1018,26 @@ mod tests {
             let result = expect_harmless("dialyzer", line, HARMLESS);
             assert_eq!(result.err().is_none(), harmless, "{line}");
         }
+    }
+
+    #[test]
+    fn a_line_without_a_place_continues_the_finding_before_it() {
+        let mut findings = Vec::new();
+        assert!(extend_last("opa", &mut findings, "").err().is_none());
+        assert!(extend_last("opa", &mut findings, "boom").err().is_some());
+        findings.push(finding(
+            "opa",
+            "/s/a.rego",
+            String::new(),
+            "first".to_owned(),
+            ToolSeverity::Error,
+            TextPosition { line: 1, column: 1 },
+            ColumnEncoding::Scalars,
+        ));
+        for line in ["", "  second"] {
+            assert!(extend_last("opa", &mut findings, line).err().is_none());
+        }
+        assert_eq!(findings[0].finding.message, "first second");
     }
 
     #[test]
@@ -1283,6 +1371,55 @@ mod tests {
                 .to_string()
                 .contains("exit 2 with no diagnostics")
         );
+    }
+
+    #[test]
+    fn require_error_names_the_output_of_a_failed_run_without_an_error() {
+        let entry = |severity| {
+            vec![finding(
+                "swiftc",
+                "a.swift",
+                String::new(),
+                "m".to_owned(),
+                severity,
+                TextPosition { line: 1, column: 1 },
+                ColumnEncoding::Utf8,
+            )]
+        };
+        for (findings, code, output, shown) in [
+            (Vec::new(), Some(0i32), "banner\n", None),
+            (entry(ToolSeverity::Warning), Some(0i32), "", None),
+            (entry(ToolSeverity::Error), Some(1i32), "", None),
+            (Vec::new(), Some(1i32), "", Some("exit 1 ")),
+            (Vec::new(), Some(1i32), "\n \n", Some("no output")),
+            (Vec::new(), None, "crashed\n", Some("crashed")),
+            (
+                entry(ToolSeverity::Warning),
+                Some(1i32),
+                "a.swift:1:1: warning: m\n\nerror: no such module\n",
+                Some("error: no such module"),
+            ),
+        ] {
+            let result = require_error("swiftc", &findings, code, output);
+            match shown {
+                None => assert_eq!(result, Ok(()), "{output}"),
+                Some(text) => {
+                    let message = result.expect_err("a failed run").to_string();
+                    assert!(message.contains(text), "{message}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn last_lines_keeps_the_end_of_a_long_output() {
+        let many = last_lines(&format!("{}last\n", "line\n".repeat(100)));
+        assert_eq!(many.lines().count(), SHOWN_LINES);
+        assert!(many.ends_with("last"), "{many}");
+        let wide = last_lines(&format!("{}\u{e9}last", "\u{e9}".repeat(SHOWN_BYTES)));
+        assert!(wide.starts_with("..."), "{wide}");
+        assert!(wide.ends_with("last"), "{wide}");
+        assert!(wide.len() <= SHOWN_BYTES + 3, "{wide}");
     }
 
     #[test]

@@ -3,7 +3,7 @@ use super::recording::text_of;
 use super::{CONFIGS, Case, DIRS, WRAPPERS};
 use crate::real::explicit_steps::staged_path;
 use crate::real::tool_env;
-use dx_path_core::host::Os;
+use dx_host::Os;
 use quality_exec::launcher;
 use quality_exec::schema::Command;
 use quality_exec::schema::FILES;

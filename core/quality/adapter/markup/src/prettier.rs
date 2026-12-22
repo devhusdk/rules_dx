@@ -1,4 +1,4 @@
-use dx_path_core::host::Os;
+use dx_host::Os;
 use quality_finding::ToolSeverity;
 use quality_finding::common::{
     FileFinding, ParseError, code_name, finding, known_native, row_col, unformatted_at,

@@ -84,13 +84,17 @@ mod tests {
         let port = serve(relocated.to_path_buf());
         let profile_scratch = dx_test_scratch::tempdir("firefox-profile");
         let profile = profile_scratch.path();
-        let mut browser =
-            Browser::start(&dx_testing::env_file("DX_FIREFOX"), profile).expect("start Firefox");
+        let mut browser = Browser::start(
+            &dx_testing::env_file("DX_FIREFOX"),
+            profile,
+            dx_test_wait::time_left(),
+        )
+        .expect("start Firefox");
         browser
             .navigate(&format!("http://127.0.0.1:{port}/"))
             .expect("load the app");
         assert!(
-            wait_for(&mut browser, &semantics_present("No items"), 30).expect("poll the app"),
+            wait_for(&mut browser, &semantics_present("No items")).expect("poll the app"),
             "the app never showed its initial count",
         );
         let _clicked = browser
@@ -100,7 +104,7 @@ mod tests {
         )
         .expect("click the add button");
         assert!(
-            wait_for(&mut browser, &semantics_present("One item"), 20).expect("poll the count"),
+            wait_for(&mut browser, &semantics_present("One item")).expect("poll the count"),
             "the count did not change after the click",
         );
         let outside = browser

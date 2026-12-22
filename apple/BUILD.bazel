@@ -1,6 +1,6 @@
 load("@bazel_skylib//rules:common_settings.bzl", "string_flag")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
-load("//apple/private/ios:simulator.bzl", "declared_simulator")
+load("//apple/private/ios:simulator.bzl", "declared_simulator", "simulator_declared_flag")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
 exports_files([
@@ -30,6 +30,14 @@ string_flag(
 config_setting(
     name = "simulator_undeclared",
     flag_values = {":simulator_runtime": ""},
+    visibility = ["//visibility:public"],
+)
+
+simulator_declared_flag(name = "simulator_declared_flag")
+
+config_setting(
+    name = "simulator_declared",
+    flag_values = {":simulator_declared_flag": "true"},
     visibility = ["//visibility:public"],
 )
 

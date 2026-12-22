@@ -1905,20 +1905,59 @@ func TestGenerateSingleFileSweepsOnlyOwnedRules(t *testing.T) {
 func TestAncestorOwnerReadsEveryAttribute(t *testing.T) {
 	cfg, root := externalConfig(t)
 	cfg.ValidBuildFileNames = []string{"BUILD.bazel"}
-	dotFile(t, root, "suite/BUILD.bazel", "suite(\n    name = \"conformance\",\n    quality = {\"lint_source\": \"lib/dirty.rb\"},\n)\n")
+	dotFile(t, root, "suite/BUILD.bazel", `suite(
+    name = "conformance",
+    srcs = glob(["src/**/*.rb", "**/*.txt"]),
+    quality = {"lint_source": "lib/dirty.rb"},
+    sysroot = "/opt/sysroot",
+    deps = ["//suite:labelled/x.rb", "//tools/lint", "@other//docs/api"],
+)
+`)
+	dotFile(t, root, "suite/src/deep/a.rb", "")
+	dotFile(t, root, "suite/src/text/a.txt", "")
 	for _, cached := range []bool{false, true} {
 		if cached {
 			CacheDirs(cfg)
 		}
-		if owner, ok := AncestorOwner(cfg, "suite/lib"); !ok || owner != "//suite:conformance" {
-			t.Errorf("cached=%v: AncestorOwner(suite/lib) = %q, %v; want //suite:conformance", cached, owner, ok)
-		}
-		if owner, ok := AncestorOwner(cfg, "suite/other"); ok {
-			t.Errorf("cached=%v: AncestorOwner(suite/other) = %q, want none", cached, owner)
+		for rel, want := range map[string]bool{
+			"suite/lib": true, "suite/labelled": true, "suite/src": true, "suite/src/deep": true,
+			"suite/src/text": false, "suite/tools": false, "suite/docs": false, "suite/other": false,
+		} {
+			owner, ok := AncestorOwner(cfg, rel)
+			if ok != want || ok && owner != "//suite:conformance" {
+				t.Errorf("cached=%v: AncestorOwner(%s) = %q, %v; want owned %v by //suite:conformance", cached, rel, owner, ok, want)
+			}
 		}
 	}
 	dotFile(t, root, "suite/BUILD.bazel", "")
 	if owner, ok := AncestorOwner(cfg, "suite/lib"); !ok || owner != "//suite:conformance" {
 		t.Errorf("AncestorOwner(suite/lib) read suite/BUILD.bazel again: %q, %v", owner, ok)
+	}
+}
+
+func TestGenerateSkipsAncestorOwnedPackages(t *testing.T) {
+	cfg, root := externalConfig(t)
+	cfg.ValidBuildFileNames = []string{"BUILD.bazel"}
+	dotFile(t, root, "suite/BUILD.bazel", `suite(name = "conformance", data = glob(["testdata/**"]))`)
+	dotFile(t, root, "suite/testdata/broken/a.dot", "")
+	dotFile(t, root, "suite/testdata/empty/a.txt", "")
+	spec := dotSpec()
+	spec.Generate = func(args language.GenerateArgs, _ map[string]rule.KindInfo, rep Reporter) language.GenerateResult {
+		if slices.Contains(args.RegularFiles, "a.dot") {
+			rep.Fail(InPackage(args.Rel), "broken source")
+		}
+		return language.GenerateResult{}
+	}
+	l := NewSingleLang(spec)
+	TakeAncestorOwned()
+	for dir, file := range map[string]string{"broken": "a.dot", "empty": "a.txt"} {
+		l.GenerateRules(language.GenerateArgs{Config: cfg, Rel: "suite/testdata/" + dir, RegularFiles: []string{file}})
+	}
+	if l.Failed() {
+		t.Errorf("errors = %v, want none for sources an ancestor owns", l.Errors())
+	}
+	want := []AncestorOwnedNotice{{Package: "suite/testdata/broken", Rule: "//suite:conformance"}}
+	if got := TakeAncestorOwned(); !slices.Equal(got, want) {
+		t.Errorf("notices = %v, want %v", got, want)
 	}
 }

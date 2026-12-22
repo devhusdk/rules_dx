@@ -297,7 +297,6 @@ local_path_override(\n    module_name = \"rules_dx\",\n    path = \"../..\",\n)\
         let member = |path: &str| format!("rules_dx-{VERSION}/e2e/{path}");
         for path in [
             "MODULE.bazel",
-            ".dx/BUILD.bazel",
             ".dx/bazelrc",
             "third_party/rules_dx/BUILD.bazel",
             "third_party/rules_dx/rules_dx.MODULE.bazel",

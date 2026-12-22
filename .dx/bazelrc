@@ -325,65 +325,11 @@ common:ci --repo_contents_cache_gc_max_age=60d
 # Compiler warnings fail the build.
 common --@rules_dx//config:warnings_as_errors=true
 
-# The workspace policy dx generates from dx.toml.
-common --@rules_dx//config:workspace=//.dx:policy
+# The families dx detects and dx.toml names.
+common --repo_env=DX_FAMILIES=api_spec,astro,avro,bicep,capnp,cc,cmake,core,d,dart,dockerfile,flatbuffers,fortran,go,go_module,graphql,haskell,helm,html,java,javascript,json,julia,jupyter,kotlin,lua,make,markdown,mdx,nix,ocaml,oci_image,perl,powershell,protobuf,python,qml,rego,rust,scala,shell,starlark,svelte,swift,terraform,text,thrift,toml,typescript,vue,xml,yaml,zig
 
-# The workspace tool configs.
-common --@rules_dx//config:config_biome=//.dx:biome
-common --@rules_dx//config:config_buildifier=//.dx:buildifier
-common --@rules_dx//config:config_clang_format=//.dx:clang_format
-common --@rules_dx//config:config_lychee=//.dx:lychee
-common --@rules_dx//config:config_ruff=//.dx:ruff
-common --@rules_dx//config:config_rustfmt=//.dx:rustfmt
-common --@rules_dx//config:config_scalafmt=//.dx:scalafmt
-common --@rules_dx//config:config_shellcheck=//.dx:shellcheck
-common --@rules_dx//config:config_typos=//.dx:typos
-
-# The tools no family runs.
-common --@rules_dx//config:tool_ansible_lint=@rules_dx//config:off_tool
-common --@rules_dx//config:tool_cfn_lint=@rules_dx//config:off_tool
-common --@rules_dx//config:tool_chktex=@rules_dx//config:off_tool
-common --@rules_dx//config:tool_credo=@rules_dx//config:off_tool
-common --@rules_dx//config:tool_csharpier=@rules_dx//config:off_tool
-common --@rules_dx//config:tool_cue=@rules_dx//config:off_tool
-common --@rules_dx//config:tool_dialyzer=@rules_dx//config:off_tool
-common --@rules_dx//config:tool_djlint=@rules_dx//config:off_tool
-common --@rules_dx//config:tool_docstrfmt=@rules_dx//config:off_tool
-common --@rules_dx//config:tool_elvis=@rules_dx//config:off_tool
-common --@rules_dx//config:tool_erlfmt=@rules_dx//config:off_tool
-common --@rules_dx//config:tool_fantomas=@rules_dx//config:off_tool
-common --@rules_dx//config:tool_fsharplint=@rules_dx//config:off_tool
-common --@rules_dx//config:tool_gersemi=@rules_dx//config:off_tool
-common --@rules_dx//config:tool_gplint=@rules_dx//config:off_tool
-common --@rules_dx//config:tool_graphql_eslint=@rules_dx//config:off_tool
-common --@rules_dx//config:tool_hlint=@rules_dx//config:off_tool
-common --@rules_dx//config:tool_jet=@rules_dx//config:off_tool
-common --@rules_dx//config:tool_jsonnet_lint=@rules_dx//config:off_tool
-common --@rules_dx//config:tool_jsonnetfmt=@rules_dx//config:off_tool
-common --@rules_dx//config:tool_julia_format=@rules_dx//config:off_tool
-common --@rules_dx//config:tool_latexindent=@rules_dx//config:off_tool
-common --@rules_dx//config:tool_mbake=@rules_dx//config:off_tool
-common --@rules_dx//config:tool_mix_format=@rules_dx//config:off_tool
-common --@rules_dx//config:tool_nixfmt=@rules_dx//config:off_tool
-common --@rules_dx//config:tool_ormolu=@rules_dx//config:off_tool
-common --@rules_dx//config:tool_perltidy=@rules_dx//config:off_tool
-common --@rules_dx//config:tool_phpcs=@rules_dx//config:off_tool
-common --@rules_dx//config:tool_phpstan=@rules_dx//config:off_tool
-common --@rules_dx//config:tool_pkl=@rules_dx//config:off_tool
-common --@rules_dx//config:tool_pkl_lsp=@rules_dx//config:off_tool
-common --@rules_dx//config:tool_pydoclint=@rules_dx//config:off_tool
-common --@rules_dx//config:tool_qmlformat=@rules_dx//config:off_tool
-common --@rules_dx//config:tool_rubocop=@rules_dx//config:off_tool
-common --@rules_dx//config:tool_sorbet=@rules_dx//config:off_tool
-common --@rules_dx//config:tool_sqlfluff=@rules_dx//config:off_tool
-common --@rules_dx//config:tool_stylelint=@rules_dx//config:off_tool
-common --@rules_dx//config:tool_stylua=@rules_dx//config:off_tool
-common --@rules_dx//config:tool_terraform=@rules_dx//config:off_tool
-common --@rules_dx//config:tool_tinymist=@rules_dx//config:off_tool
-common --@rules_dx//config:tool_typstyle=@rules_dx//config:off_tool
-common --@rules_dx//config:tool_vale=@rules_dx//config:off_tool
-common --@rules_dx//config:tool_weeder=@rules_dx//config:off_tool
-common --@rules_dx//config:tool_zanuda=@rules_dx//config:off_tool
+# The families dx.toml changes.
+common '--repo_env=DX_POLICY={"families":{"toml":{"format":["taplo"],"lint":["taplo","typos"]}}}'
 
 # The clippy config.
 common --@rules_dx//config:clippy_flag=-Wclippy::assert_is_empty
@@ -682,7 +628,7 @@ common --@rules_dx//config:clippy_flag=-Wclosure_returning_async_block
 common --@rules_dx//config:clippy_flag=-Dwarnings
 
 # The workspace clippy config.
-common --@rules_dx//config:clippy_toml=//:clippy.toml
+common --@rules_dx//config:clippy_toml=@rules_dx//config:workspace_clippy_toml
 
 # The java setup flags.
 build --javacopt=-Xlint:all

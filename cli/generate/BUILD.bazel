@@ -1,6 +1,5 @@
 load("@dx_crates//dx_generate:data.bzl", "all_crate_deps")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
-load("//config:tool_defaults.bzl", "TOOL_DEFAULTS")
 load("//core/quality:tools_gen.bzl", "config_tools_gen", "shipped_configs_gen")
 load("//rust:defs.bzl", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
@@ -42,7 +41,6 @@ rust_library(
     srcs = [
         "src/lib.rs",
         "src/references.rs",
-        "src/root_block.rs",
         "src/sync.rs",
     ],
     crate_name = "dx_generate",
@@ -55,9 +53,7 @@ rust_library(
         ":dx_tool_configs",
         "//cli/atomic_fs:dx_atomic_fs",
         "//cli/dx_config",
-        "//cli/error:dx_error",
         "//cli/families:dx_families",
-        "//cli/merge:dx_merge",
         "//cli/module_bazel:dx_module_bazel",
         "//cli/path:dx_path",
         "//tools/bazelrc:dx_preset",
@@ -71,27 +67,12 @@ rust_test(
         "src/lib.rs",
         "src/references.rs",
         "src/render_tests.rs",
-        "src/root_block.rs",
         "src/sync.rs",
         "src/sync_tests.rs",
     ],
     coverage_lib = ":dx_generate",
     crate_name = "dx_generate",
     crate_root = "src/lib.rs",
-    data = [
-        "//core/quality/tests/fixtures/generated_policy:BUILD.bazel",
-        "//gazelle/python:dx_generate_fixpoint_testdata",
-        "//gazelle/python:testdata/dx_generate_existing_exports/WORKSPACE",
-        "//gazelle/python:testdata/dx_generate_output/WORKSPACE",
-        "@dx_tools//:buildifier",
-    ],
-    env = {
-        "DX_BUILDIFIER": "$(rootpath @dx_tools//:buildifier)",
-        "DX_FIXPOINT_EXISTING_EXPORTS": "$(rootpath //gazelle/python:testdata/dx_generate_existing_exports/WORKSPACE)",
-        "DX_FIXPOINT_OUTPUT": "$(rootpath //gazelle/python:testdata/dx_generate_output/WORKSPACE)",
-        "DX_GENERATED_POLICY": "$(rootpath //core/quality/tests/fixtures/generated_policy:BUILD.bazel)",
-        "DX_TOOL_FLAGS": " ".join(TOOL_DEFAULTS),
-    },
     deps = all_crate_deps(
         normal = True,
         normal_dev = True,
@@ -100,14 +81,12 @@ rust_test(
         ":dx_tool_configs",
         "//cli/atomic_fs:dx_atomic_fs",
         "//cli/dx_config",
-        "//cli/error:dx_error",
         "//cli/families:dx_families",
-        "//cli/merge:dx_merge",
         "//cli/module_bazel:dx_module_bazel",
         "//cli/path:dx_path",
+        "//cli/rc:dx_rc",
         "//cli/test_scratch:dx_test_scratch",
         "//tools/bazelrc:dx_preset",
-        "//tools/testing:dx_testing",
     ],
 )
 

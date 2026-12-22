@@ -235,7 +235,7 @@ fn fresh_clone_regenerates_dx_on_first_command() {
     };
     let before = generated();
     assert!(
-        before.contains_key(Path::new(".dx/BUILD.bazel")),
+        before.contains_key(Path::new(".dx/bazelrc")),
         "{:?}",
         before.keys()
     );
@@ -256,7 +256,7 @@ fn fresh_clone_regenerates_dx_on_first_command() {
         assert!(!text.trim().is_empty(), "{} is empty", path.display());
     }
     let paths: Vec<String> = after.keys().map(|path| dx_path::posix(path)).collect();
-    assert_eq!(paths, [".dx/BUILD.bazel", ".dx/bazelrc"]);
+    assert_eq!(paths, [".dx/bazelrc"]);
 }
 
 #[test]

@@ -11,6 +11,10 @@ flags=(
   --@rules_dx//config:clippy_output_diagnostics=true
   --@rules_dx//config:rustc_output_diagnostics=true
 )
+if [[ -n ${DX_PROFILE_DIR-} ]]; then
+  mkdir -p "${DX_PROFILE_DIR}"
+  flags+=("--profile=${DX_PROFILE_DIR}/setup-dx.json.gz")
+fi
 targets=(//cli/cli:dx)
 if [[ ${DX_PREBUILT_DISTDIR-} == true ]]; then
   targets+=(//tools/prebuilt:release)

@@ -406,8 +406,6 @@ real_source_target(
         "platform_keys.bzl",
         "platforms.bzl",
         "//core/quality/testdata:all_languages.bzl",
-        "python.bzl",
-        "rust.bzl",
         "toolchain_indexes.bzl",
         "versions.bzl",
         "versions_rs.bzl",

@@ -265,7 +265,7 @@ fn detached_descendant_argv(gate: &Path) -> Vec<String> {
     probe_argv(&[
         "--detached-descendant",
         "--descendant-own-group",
-        "--descendant-sleep-ms=30000",
+        "--descendant-hold",
         &format!("--descendant-gate={}", gate.display()),
     ])
 }
@@ -281,7 +281,7 @@ fn run_returns_while_a_descendant_keeps_stdout() {
     let argv = probe_argv(&[
         "--stdout-text=early",
         "--detached-descendant",
-        "--descendant-sleep-ms=30000",
+        "--descendant-hold",
         &format!("--descendant-alive-lock={}", alive.display()),
         &format!("--descendant-marker={}", finished.display()),
     ]);
@@ -353,7 +353,7 @@ fn holding_run_does_not_inherit_held() {
 
 #[cfg(unix)]
 fn lock_comes_free(path: &Path) -> bool {
-    dx_test_wait::lock_free(path, Duration::from_secs(2)).is_ok()
+    dx_test_wait::lock_free(path, dx_test_wait::time_left()).is_ok()
 }
 
 // LCOV_EXCL_START - reason: failure-only message, never evaluated when the test passes, issue: 8104

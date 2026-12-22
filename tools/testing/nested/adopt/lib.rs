@@ -114,7 +114,7 @@ pub mod compose {
             let composed = compose_consumer(GO_SNAPSHOT, &["go"], dir.path()).unwrap();
             assert_eq!(
                 composed.module_body,
-                format!("{RULES_DX_PATCHES_INCLUDE}\ngo = use_extension(\"x\", \"go\")\n")
+                format!("\n{RULES_DX_PATCHES_INCLUDE}\n\ngo = use_extension(\"x\", \"go\")\n")
             );
             assert_eq!(composed.files["BUILD.bazel"], "go_library()");
             assert!(!composed.files.contains_key("consumer.MODULE.bazel"));

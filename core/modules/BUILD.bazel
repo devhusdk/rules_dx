@@ -216,6 +216,7 @@ diff_test(
 
 run_binary(
     name = "all_languages_generated",
+    testonly = True,
     srcs = [
         "//:lang_json",
         "//core/quality:core_aspects.json",
@@ -390,6 +391,7 @@ write_source_files(
 
 write_source_files(
     name = "update_lang_projections",
+    testonly = True,
     additional_update_targets = [
         ":update_pins_data",
         "//core/quality/testdata:update_all_languages",

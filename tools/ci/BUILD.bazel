@@ -173,19 +173,37 @@ nested_bazel_test(
     ],
 )
 
-nested_bazel_test(
+genquery(
+    name = "release_archive_targets",
+    testonly = True,
+    expression = r"""
+        let targets = kind("source file| rule$", siblings(deps(//:module_srcs))) in
+        $targets
+        except attr(testonly, 1, $targets)
+        except attr(tags, "[\[ ]corpus[,\]]", $targets)
+        except filter(":module_srcs$", $targets)
+        except //:MODULE.bazel.lock
+    """,
+    opts = [
+        "--output=streamed_jsonproto",
+        "--noproto:locations",
+        "--proto:output_rule_attrs=",
+    ],
+    scope = ["//:module_srcs"],
+)
+
+rust_test(
     name = "release_archive_test",
+    size = "small",
     srcs = ["release_archive_test.rs"],
     crate_name = "release_archive_test",
     crate_root = "release_archive_test.rs",
-    data = ["//tools/testing/consumer:guard_module_srcs"],
+    data = [":release_archive_targets"],
+    env = {"DX_RELEASE_ARCHIVE_TARGETS": "$(rlocationpath :release_archive_targets)"},
     deps = [
-        "//cli/test_git:dx_test_git",
-        "//cli/test_scratch:dx_test_scratch",
-        "//deploy/private:dx_deploy_tools",
         "//deploy/private/release:dx_release_tools",
         "//tools/testing:dx_testing",
-        "//tools/testing/nested:dx_nested",
+        "@dx_crates//serde_json",
     ],
 )
 

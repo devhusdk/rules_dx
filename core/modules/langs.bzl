@@ -859,6 +859,9 @@ LANGS = json.decode("""{
     },
     "setup": {
       "cc_toolchains": true,
+      "flags": [
+        "common --@rules_dx//config:cuda_runtime=@rules_dx//cuda:runtime"
+      ],
       "licenses": [
         {
           "id": "cuda-eula",

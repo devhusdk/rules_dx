@@ -248,7 +248,7 @@ func bindingImports(c *config.Config, files fileCache, r *rule.Rule, f *rule.Fil
 		return specs
 	}
 	dir := filepath.Join(c.RepoRoot, f.Pkg)
-	for _, src := range lib.AttrStrings("srcs") {
+	for _, src := range common.LocalSources(f, lib, "srcs") {
 		stem := common.ModuleIdentity(f.Pkg, strings.TrimSuffix(src, filepath.Ext(src)))
 		switch r.Kind() {
 		case pyKind:

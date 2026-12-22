@@ -2102,7 +2102,18 @@ FILE_FAMILY_CASES = [
         binary = "//powershell/private/quality:psscriptanalyzer",
         source_class = "powershell",
         generated = {
-            "matrix/psscriptanalyzer_profile_strict_lint.ps1": "$a = 1\nif ($a) {\n    Write-Host $a\n}\n",
+            "matrix/psscriptanalyzer_profile_strict_lint.ps1": "Set-StrictMode -Version Latest\n$ErrorActionPreference = 'Stop'\n$a = 1\nif ($a) {\n    Write-Host $a\n}\n",
+        },
+        config = "//core/quality/configs/psscriptanalyzer:config.psd1",
+    ),
+    matrix_case(
+        name = "matrix_powershell_lint_guards",
+        capability = "lint",
+        tool = "psscriptanalyzer",
+        binary = "//powershell/private/quality:psscriptanalyzer",
+        source_class = "powershell",
+        generated = {
+            "matrix/psscriptanalyzer_guards.ps1": "[Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSAvoidUsingWriteHost', '')]\nparam()\nGet-Item -LiteralPath 'x' -ErrorAction SilentlyContinue\n",
         },
         config = "//core/quality/configs/psscriptanalyzer:config.psd1",
     ),

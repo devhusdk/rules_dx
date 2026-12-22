@@ -4,6 +4,8 @@ load("@aspect_rules_js//npm:providers.bzl", "NpmPackageStoreInfo")
 load("@bazel_skylib//lib:unittest.bzl", "asserts")
 load("//core:platform_analysistest.bzl", "platform_target_test")
 
+visibility("private")
+
 _FSEVENTS = "//:.aspect_rules_js/node_modules/fsevents@2.3.3"
 
 _MUSL_WATCHER = "//:.aspect_rules_js/node_modules/@parcel+watcher-linux-x64-musl@2.6.0"

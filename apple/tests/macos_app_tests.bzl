@@ -15,6 +15,8 @@ def _entry_warnings_impl(env, actions):
 
 entry_warnings_test = actions_test(_entry_warnings_impl)
 
+visibility("private")
+
 def _app(**kwargs):
     base = macos_default_app()
     fields = [

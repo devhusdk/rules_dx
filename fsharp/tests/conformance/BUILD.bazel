@@ -1,4 +1,5 @@
 load("//core/quality:fixtures.bzl", "real_source_target")
+load("//dotnet/tests:rid_tests.bzl", "rid_tests")
 load("//fsharp:defs.bzl", "fsharp_binary", "fsharp_library", "fsharp_test")
 load("//tools/testing/conformance:defs.bzl", "dx_conformance_suite")
 load("//tools/testing/conformance:quality.bzl", "dotnet_format_subject", "dotnet_lint_subject")
@@ -77,6 +78,16 @@ fsharp_binary(
     deps = [
         "@nuget//fsharp.core",
         "@nuget//google.protobuf",
+    ],
+)
+
+rid_tests(
+    name = "rid_test",
+    srcs = ["Hello.fs"],
+    binary = fsharp_binary,
+    deps = [
+        ":greet",
+        "@nuget//fsharp.core",
     ],
 )
 

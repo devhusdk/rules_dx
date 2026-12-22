@@ -1,5 +1,6 @@
 """Pinned compiler releases for the C and C++ toolchains; the GCC archive data is in pins.json."""
 
+load("//core/modules:platforms.bzl", "GLIBC_FLOOR")
 load("//core/pins:dx_cc_gcc.bzl", "DATA")
 
 visibility(["//cc/private/toolchain/msvc", "//cc/tests", "//cc/tests/gcc_linux_x86_64", "//cc/tests/msvc_x86_64", "//qt/private/toolchain", "//qt/tests", "//tools/docs/support_matrix", "//tools/testing/hermetic"])
@@ -20,7 +21,7 @@ MSVC_CL_BUILD = "35728"
 
 CC_COMPILER_VERSIONS = {"gcc": GCC_VERSION, "llvm": LLVM_CLANG_VERSION, "msvc": MSVC_CL_BUILD}
 
-GCC_GLIBC = "glibc_2.28"
+GCC_GLIBC = "glibc_" + GLIBC_FLOOR
 
 def _archive(name):
     archive = _GCC["archives"][name]

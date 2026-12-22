@@ -6,7 +6,7 @@ use dx_process::{
 use super::{
     BuildPlan, DOCS_SHARD_OUTPUT_GROUP, DOCS_SITE_OUTPUT_GROUP, DOCS_TOOLS_OUTPUT_GROUP,
     KEEP_GOING_FLAG, LINK_REQUEST_OUTPUT_GROUP, OUTPUT_GROUP, SKIP_INCOMPATIBLE_FLAG,
-    SKIP_OUTPUT_GROUP, bazel_argv_under, bep_guards, bep_options, download_flag, download_guards,
+    SKIP_OUTPUT_GROUP, bep_guards, bep_options, dev_argv, download_flag, download_guards,
     registry::{Consumer, aspects_for, runs_on, spec},
     rules_dx_label, with_global_policy,
 };
@@ -114,7 +114,8 @@ const fn capability(command: Command) -> Option<&'static str> {
         | Command::Worktree
         | Command::Fuzz
         | Command::Config
-        | Command::Fetch => None,
+        | Command::Fetch
+        | Command::Explain => None,
     }
 }
 
@@ -435,7 +436,7 @@ fn shaped_plan(
     labels.extend(extra_labels.iter().cloned());
     let mut options = vec![SKIP_INCOMPATIBLE_FLAG.to_owned()];
     options.extend(bazel_options.iter().cloned());
-    let argv = bazel_argv_under(
+    let argv = dev_argv(
         policy,
         "build",
         &options,

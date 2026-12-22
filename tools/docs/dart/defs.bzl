@@ -2,7 +2,7 @@
 
 load("@rules_dart//dart:providers.bzl", "DartInfo")
 load("//core:resources.bzl", "dx_dart_doc_resources")
-load("//tools/docs/ir:shard.bzl", "DocsShardInfo")
+load("//tools/docs/ir:shard.bzl", "DocsShardInfo", "extract_shard_action")
 
 visibility(["//..."])
 
@@ -55,21 +55,7 @@ def dart_shard_action(ctx, info, package, stem, doc_tool, extract_tool):
             "DART_SUPPRESS_ANALYTICS": "true",
         },
     )
-    shard = ctx.actions.declare_file(stem + ".ir.pb")
-    args = ctx.actions.args()
-    args.add("dart_extract")
-    args.add("--index", html.path + "/index.json")
-    args.add("--package", package)
-    args.add("--out", shard)
-    ctx.actions.run(
-        executable = extract_tool,
-        arguments = [args],
-        inputs = [html],
-        outputs = [shard],
-        mnemonic = "DxDocsDartExtract",
-        toolchain = None,
-        progress_message = "Extracting Dart API docs for %{label}",
-    )
+    shard = extract_shard_action(ctx, extract_tool, stem, "dart_extract", "Dart", [("--index", html.path + "/index.json"), ("--package", package)], [html])
     return struct(shard = shard, html = html)
 
 def _dart_doc_shard_impl(ctx):

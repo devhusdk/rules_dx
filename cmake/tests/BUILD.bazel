@@ -1,7 +1,7 @@
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("//cmake:defs.bzl", "cmake_library")
 load("//core:failure_test.bzl", "failure_test")
-load(":defs_tests.bzl", "owns_cmake_class_test")
+load("//core/tests:direct_sources.bzl", "dx_direct_sources_test")
 
 cmake_library(
     name = "app",
@@ -11,9 +11,12 @@ cmake_library(
     ],
 )
 
-owns_cmake_class_test(
+dx_direct_sources_test(
     name = "owns_cmake_class_test",
-    size = "small",
+    expected = {"cmake": [
+        "CMakeLists.txt",
+        "helpers.cmake",
+    ]},
     tags = ["row:cmake"],
     target_under_test = ":app",
 )
@@ -36,7 +39,6 @@ real_source_target(
     testonly = True,
     starlark_srcs = [
         "BUILD.bazel",
-        "defs_tests.bzl",
     ],
     tags = ["corpus"],
 )

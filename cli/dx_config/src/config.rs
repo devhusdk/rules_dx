@@ -1,5 +1,6 @@
 use std::collections::BTreeMap;
 use std::path::Path;
+use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use schemars::JsonSchema;
 use serde::Deserialize;
@@ -190,7 +191,24 @@ fn location(text: &str, error: &toml::de::Error) -> String {
     format!("{FILE}:{line}:{column}")
 }
 
+static LAST_PARSED: Mutex<Option<(String, DxConfig)>> = Mutex::new(None);
+
+fn last_parsed() -> MutexGuard<'static, Option<(String, DxConfig)>> {
+    LAST_PARSED.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
 pub fn parse(text: &str) -> Result<DxConfig, LoadProblem> {
+    if let Some((last, config)) = last_parsed().as_ref()
+        && last == text
+    {
+        return Ok(config.clone());
+    }
+    let config = parse_text(text)?;
+    *last_parsed() = Some((text.to_owned(), config.clone()));
+    Ok(config)
+}
+
+fn parse_text(text: &str) -> Result<DxConfig, LoadProblem> {
     let table: toml::Table =
         text.parse()
             .map_err(|error: toml::de::Error| LoadProblem::InvalidToml {

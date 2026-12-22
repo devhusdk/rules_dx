@@ -1,5 +1,7 @@
 """The generated language pages of the docs site."""
 
+visibility(["//docs", "//tools/docs/site"])
+
 LANGUAGE_TITLES = {
     "android": "Android",
     "ansible": "Ansible",

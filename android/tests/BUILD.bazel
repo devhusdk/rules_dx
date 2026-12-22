@@ -1,12 +1,11 @@
 load("@bazel_skylib//rules:build_test.bzl", "build_test")
 load("@bazel_skylib//rules:copy_file.bzl", "copy_file")
 load("//android/private/library:defs.bzl", "SDK_COMPATIBLE_WITH")
-load("//android/private/packaging:defs.bzl", "android_adb_install", "android_adb_log", "android_adb_start", "android_apk_set", "android_check_selection", "android_rust_apk", "android_sign")
+load("//android/private/packaging:defs.bzl", "android_adb_install", "android_adb_log", "android_adb_start", "android_apk", "android_apk_set", "android_check_selection", "android_sign")
 load("//core:failure_test.bzl", "failure_test")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_test")
-load(":defs_tests.bzl", "android_native_library_tests", "android_ops_tests")
-load(":platform_config_tests.bzl", "android_platform_config_test")
+load(":defs_tests.bzl", "android_ops_tests", "ndk_level_tests")
 load(":platforms_tests.bzl", "android_platform_tests")
 load(":rotation_tests.bzl", "keystore_properties_test")
 load(":toolchain_tests.bzl", "android_metadata_tests", "android_packaging_tests", "android_toolchain_tests")
@@ -42,8 +41,8 @@ rust_test(
     ],
 )
 
-android_native_library_tests(
-    name = "native_library_tests",
+ndk_level_tests(
+    name = "ndk_level_tests",
     size = "small",
 )
 
@@ -73,7 +72,7 @@ copy_file(
     out = "rotated_second.keystore",
 )
 
-android_rust_apk(
+android_apk(
     name = "rotated",
     app_id = "com.example.rotated",
     debug_signing_keys = [
@@ -92,7 +91,7 @@ keystore_properties_test(
     target_under_test = ":rotated_bundle",
 )
 
-android_rust_apk(
+android_apk(
     name = "bad_app_id",
     app_id = "app",
     tags = ["manual"],
@@ -106,7 +105,7 @@ failure_test(
     target = ":bad_app_id_manifest",
 )
 
-android_rust_apk(
+android_apk(
     name = "bad_abi",
     app_id = "com.example.app",
     platforms = ["//android:mips"],
@@ -128,10 +127,10 @@ failure_test(
     target = ":bad_abi_aab_file",
 )
 
-android_rust_apk(
+android_apk(
     name = "bad_api",
-    api_level = 29,
     app_id = "com.example.app",
+    min_os = {"android": "29"},
     tags = ["manual"],
     deps = [],
 )
@@ -139,11 +138,11 @@ android_rust_apk(
 failure_test(
     name = "bad_api_test",
     size = "small",
-    expected_failure_substring = "api_level 29 is below 31",
+    expected_failure_substring = "min_os 29 is below 31",
     target = ":bad_api_manifest",
 )
 
-android_rust_apk(
+android_apk(
     name = "bad_version",
     app_id = "com.example.app",
     tags = ["manual"],
@@ -158,7 +157,7 @@ failure_test(
     target = ":bad_version",
 )
 
-android_rust_apk(
+android_apk(
     name = "bad_abis",
     app_id = "com.example.app",
     platforms = [],
@@ -166,7 +165,7 @@ android_rust_apk(
     deps = [],
 )
 
-android_rust_apk(
+android_apk(
     name = "bad_dup_abis",
     app_id = "com.example.app",
     platforms = [
@@ -191,7 +190,7 @@ failure_test(
     target = ":bad_abis",
 )
 
-android_rust_apk(
+android_apk(
     name = "bad_activity",
     activity = "",
     app_id = "com.example.app",
@@ -445,7 +444,6 @@ real_source_target(
     starlark_srcs = [
         "BUILD.bazel",
         "defs_tests.bzl",
-        "platform_config_tests.bzl",
         "platforms_tests.bzl",
         "rotation_tests.bzl",
         "toolchain_tests.bzl",
@@ -460,11 +458,10 @@ test_suite(
         "//android/tests/fixtures/android_library:android_libraries_build",
         "//android/tests/fixtures/android_library:java_screen_providers_test",
         "//android/tests/fixtures/android_library:kotlin_screen_providers_test",
+        "//android/tests/fixtures/native_lib:native_lib_arch_test",
+        "//android/tests/fixtures/native_lib:native_lib_host_test",
+        "//android/tests/fixtures/native_lib:ndk_compile_runtime_libs_test",
+        "//android/tests/fixtures/native_lib:ndk_link_runtime_libs_test",
         "//android/tests/fixtures/testonly_apk:testonly_targets_analyze",
     ],
-)
-
-android_platform_config_test(
-    name = "platform_config_analysis",
-    size = "small",
 )

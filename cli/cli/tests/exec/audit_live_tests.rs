@@ -12,8 +12,9 @@ use dx_audit::exception::ExceptionProblem;
 use dx_audit::secrets;
 use dx_audit::secrets::TOOL_ENV_VAR;
 use dx_audit::secrets::TOOL_LABEL;
+use dx_error::code::ErrorCode;
 use dx_exec_audit::AuditError;
-use dx_exec_core::common::{CODE_AUDIT_FAILED, CODE_INVALID_ARGUMENTS, CODE_OFFLINE_REQUIRED};
+use dx_exec_core::common::{CODE_AUDIT_FAILED, CODE_OFFLINE_REQUIRED};
 use dx_exec_core::notice_codes::audit_clean_code;
 use dx_plan::args;
 use dx_plan::resolve::QueryResult;
@@ -684,7 +685,8 @@ pub(super) fn audit_live_secrets_findings_fail_with_redacted_summary() {
         (
             1i32,
             format!("Running audit security for //...\nsrc/app.py: error: {finding} [gitleaks/aws-key]\ndx security/license: 0 clean, 1 failed\n").as_str(),
-            format!("dx: {CODE_AUDIT_FAILED}: {summary}\n").as_str()
+            format!("dx: {CODE_AUDIT_FAILED}: {summary}\n{}\n", ErrorCode::AuditFailed.next())
+                .as_str()
         )
     );
     let json_runner = AuditRunner::with_sarif(Some(1i32), &sarif);
@@ -1405,7 +1407,7 @@ fn real_gitleaks_skips_git_ignored_paths_but_scans_tracked_and_untracked_files()
         if own_config {
             harness.write_source(
                 ".gitleaks.toml",
-                "[extend]\npath = \".dx/config/gitleaks/base.toml\"\n\n[[allowlists]]\ndescription = \"fixtures\"\nregexes = [\"never-matches-anything\"]\n",
+                "[extend]\nuseDefault = true\n\n[[allowlists]]\ndescription = \"fixtures\"\nregexes = [\"never-matches-anything\"]\n",
             );
         }
         drop(dx_test_git::git_ok(root, root, &["add", ".gitignore"]));
@@ -1440,7 +1442,7 @@ pub(super) fn audit_live_consumer_without_dependency_sets_is_an_input_error() {
         reported(code, &out).without_error_messages(),
         Reported {
             exit: 2,
-            ..Reported::failed(CODE_INVALID_ARGUMENTS, "", &[])
+            ..Reported::failed(ErrorCode::InvalidArguments.name(), "", &[])
         }
     );
     assert!(runner.calls.borrow().is_empty());

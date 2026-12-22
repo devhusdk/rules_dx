@@ -127,6 +127,7 @@ fn file_scope_selection_reads_tests_from_the_graph() {
     harness.query.script_graph(&[
         graph_rule("//pkg:lib", &["//pkg:a.py"], &[]),
         graph_rule_of_kind("//pkg:unit", "py_test", &["//pkg:lib"], &[]),
+        graph_rule_of_kind("//pkg:sibling", "py_test", &["//pkg:b.py"], &[]),
     ]);
     let inv = invocation(&["test", "pkg/a.py", "--", "--platforms=//:x"]);
     let run = harness.probe_with(&inv, &[Some(0i32)]);
@@ -139,9 +140,11 @@ fn file_scope_selection_reads_tests_from_the_graph() {
             "the graph query ignores configuration: {queries:?}"
         );
     }
-    assert!(run.argv[0].contains(&"//pkg:unit".to_owned()), "{run:?}");
     assert_eq!(run.argv.len(), 1, "{run:?}");
     let argv = &run.argv[0];
+    for test in ["//pkg:unit", "//pkg:sibling"] {
+        assert!(argv.contains(&test.to_owned()), "{test}: {argv:?}");
+    }
     assert!(argv.contains(&"--platforms=//:x".to_owned()), "{argv:?}");
     assert!(
         argv.contains(&"--config=dx_build_dev".to_owned()),

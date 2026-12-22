@@ -1,5 +1,7 @@
 """Creates @dx_isolation_host, whose facts.json records the host state the isolation probes inspect."""
 
+visibility("private")
+
 _UNIX_DIRS = [
     ("/usr/local/bin", None),
     ("/usr/bin", None),

@@ -143,6 +143,20 @@ test_suite(
     tests = [
         "//kotlin/tests/fixtures/adopt_kotlin/greet:greet_test",
         "//kotlin/tests/fixtures/adopt_kotlin/solo:pure_test",
+        "//kotlin/tests/fixtures/associates:user_friend_path_test",
+        "//kotlin/tests/fixtures/associates/other:user_build_test",
+        "//kotlin/tests/fixtures/associates/other:user_friend_path_test",
+        "//kotlin/tests/fixtures/bench:incompatible_bench_inner_test",
+        "//kotlin/tests/fixtures/bench:sum_bench_flag_test",
+        "//kotlin/tests/fixtures/custom_opts:default_warnings_as_errors_test",
+        "//kotlin/tests/fixtures/custom_opts:flag_off_test",
+        "//kotlin/tests/fixtures/custom_opts:warnings_as_errors_test",
+        "//kotlin/tests/fixtures/fuzz:parse_fuzz_run_test",
+        "//kotlin/tests/fixtures/junit:hello_jupiter_coverage_test",
+        "//kotlin/tests/fixtures/junit:hello_jupiter_test",
+        "//kotlin/tests/fixtures/nosrcs:AllTests",
+        "//kotlin/tests/fixtures/nosrcs:all_tests_sources_test",
+        "//kotlin/tests/fixtures/nosrcs:api_sources_test",
     ],
 )
 

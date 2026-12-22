@@ -3,6 +3,8 @@
 load("@bazel_skylib//lib:unittest.bzl", "asserts")
 load("//core/testing:defs.bzl", "target_test")
 
+visibility("private")
+
 RuntimeRootsInfo = provider(
     doc = "Output roots of the files of each runtime.",
     fields = {"roots": "List with the sorted output roots of each runtime."},

@@ -3,6 +3,8 @@
 load("@bazel_skylib//lib:unittest.bzl", "asserts")
 load("//core:platform_analysistest.bzl", "platform_actions_test")
 
+visibility("private")
+
 def _header_parses(actions):
     """Returns the headers that the actions compile on their own, named by their .processed outputs."""
     return [

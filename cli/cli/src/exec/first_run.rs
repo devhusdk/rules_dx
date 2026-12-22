@@ -108,14 +108,22 @@ pub fn first_run_notice(
     workspace: &Path,
     env_get: &dyn Fn(&str) -> Option<String>,
 ) -> Option<&'static str> {
-    if !bazel_backed(invocation.command)
-        || !invocation.chatty()
-        || !workspace.join("MODULE.bazel").is_file()
-    {
+    if !invocation.chatty() {
         return None;
     }
-    let first = first_run(workspace, &invocation.bazel_startup_options, env_get);
+    let root = if init_generates(invocation) {
+        workspace.join(invocation.targets.first().map_or("", String::as_str))
+    } else if bazel_backed(invocation.command) && workspace.join("MODULE.bazel").is_file() {
+        workspace.to_path_buf()
+    } else {
+        return None;
+    };
+    let first = first_run(&root, &invocation.bazel_startup_options, env_get);
     (first == Some(true)).then_some(FIRST_RUN_NOTICE)
+}
+
+fn init_generates(invocation: &Invocation) -> bool {
+    invocation.command == Command::Init && invocation.applies() && !invocation.no_generate
 }
 
 #[must_use]
@@ -352,6 +360,37 @@ mod tests {
         }
         let json = invocation(&["test", "--output=json"]);
         assert_eq!(json.output, OutputMode::Json);
+    }
+
+    #[test]
+    fn init_that_generates_prints_the_notice_before_the_module_exists() {
+        let host = Host::new();
+        fs::remove_file(host.workspace.join("MODULE.bazel")).expect("rm");
+        let get = host.get();
+        let notice = |args: &[&str]| first_run_notice(&invocation(args), &host.workspace, &get);
+        assert_eq!(notice(&["init", "--apply"]), Some(FIRST_RUN_NOTICE));
+        assert_eq!(notice(&["init", "--apply", "app"]), Some(FIRST_RUN_NOTICE));
+        for args in [
+            &["init"][..],
+            &["init", "--apply", "--no-generate"],
+            &["init", "--apply", "--quiet"],
+        ] {
+            assert_eq!(notice(args), None, "{args:?}");
+        }
+    }
+
+    #[test]
+    fn init_checks_the_directory_it_sets_up_for_an_earlier_run() {
+        let host = Host::new();
+        let get = host.get();
+        let notice = |args: &[&str]| first_run_notice(&invocation(args), &host.workspace, &get);
+        drop(Host::base(
+            &host.default_root(),
+            "abc",
+            &host.workspace.join("app"),
+        ));
+        assert_eq!(notice(&["init", "--apply", "app"]), None);
+        assert_eq!(notice(&["init", "--apply"]), Some(FIRST_RUN_NOTICE));
     }
 
     #[test]

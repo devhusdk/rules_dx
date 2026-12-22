@@ -6,15 +6,15 @@ load("@rules_apple//apple:providers.bzl", "AppleBinaryInfo", "AppleBundleInfo")
 load("@rules_apple//apple:versioning.bzl", "apple_bundle_version")
 load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
 load("//apple/private/bundle:defs.bzl", "CC_COMPILER", "NO_PATH", "SIGNING_CERTIFICATE", "XCODE_CC", "app_objc_library", "cell_providers", "check_cell", "display", "flat_resources", "info_plist", "label_text", "library_archives", "resolved_xcode")
-load("//apple/private/bundle:pins.bzl", "MACOS_DEPLOYMENT", "XCODE_VERSION")
+load("//apple/private/bundle:pins.bzl", "XCODE_VERSION")
 load("//apple/private/xcode:license.bzl", "XCODE_LICENSE_ATTR")
-load("//cli/launcher:defs.bzl", "NATIVE_LAUNCHER_ATTRS", "write_native_launcher")
-load("//core:no_coverage.bzl", "no_coverage_transition")
+load("//cli/launcher:defs.bzl", "RUNTIME_LAUNCHER_ATTRS", "runtime_launcher")
 load("//core:platform.bzl", "platform_identity", "platform_labels", "single_platform_attrs")
 load("//core:platform_key.bzl", "arch_name", "macos_os_attr", "target_has", "target_is_macos")
 load("//core:resources.bzl", "dx_heavy_resources")
 load("//core:rlocation.bzl", "repo_relative_path", "rlocation_path")
 load("//core:wrapper.bzl", "dx_quality_sources")
+load("//core/modules:platforms.bzl", "MIN_OS_FLOOR")
 load("//core/quality:sources.bzl", "UPSTREAM_CC_CLASS_EXTENSIONS")
 load(":validate.bzl", "MACOS_COMPATIBLE_WITH", "MACOS_SELECTION_COMPATIBLE_WITH", "macos_app_errors")
 
@@ -209,12 +209,6 @@ def _macos_app_check_impl(ctx):
         resource_set = dx_heavy_resources,
         progress_message = "Checking the macOS app bundle of %{label}",
     )
-    launcher, _, launcher_runfiles = write_native_launcher(ctx, "\n".join([
-        "program=" + rlocation_path(ctx, ctx.executable._runtime),
-        "env=DX_RUNTIME_TOOL\tapple_ops",
-        "arg=run-macos-app",
-        "path=" + rlocation_path(ctx, zipped),
-    ]) + "\n")
     groups = {}
     validation = [identity]
     if OutputGroupInfo in bundle:
@@ -224,13 +218,12 @@ def _macos_app_check_impl(ctx):
             validation = depset([identity], transitive = [groups["_validation"]])
     groups["_validation"] = validation
     return [
-        DefaultInfo(
+        runtime_launcher(
+            ctx,
+            "apple_ops",
+            ["arg=run-macos-app", "path=" + rlocation_path(ctx, zipped)],
+            runfiles = [ctx.runfiles(files = [zipped])],
             files = depset([zipped, identity]),
-            executable = launcher,
-            runfiles = launcher_runfiles.merge_all([
-                ctx.runfiles(files = [zipped]),
-                ctx.attr._runtime[0][DefaultInfo].default_runfiles,
-            ]),
         ),
         info,
         OutputGroupInfo(**groups),
@@ -290,12 +283,6 @@ _macos_app_check = rule(
             executable = True,
             doc = "dx, whose apple_ops subcommand runs the check.",
         ),
-        "_runtime": attr.label(
-            default = Label("@dx_prebuilt//:runtime"),
-            executable = True,
-            cfg = no_coverage_transition,
-            doc = "dx-runtime, whose apple_ops helper runs the operation.",
-        ),
         "_xcode_config": attr.label(
             default = configuration_field(
                 name = "xcode_config_label",
@@ -303,7 +290,7 @@ _macos_app_check = rule(
             ),
         ),
         "_xcode_license": XCODE_LICENSE_ATTR,
-    } | single_platform_attrs("apple_macos_app") | NATIVE_LAUNCHER_ATTRS,
+    } | single_platform_attrs("apple_macos_app") | RUNTIME_LAUNCHER_ATTRS,
     executable = True,
     fragments = ["apple"],
 )
@@ -330,7 +317,7 @@ def apple_macos_app(
         testonly = None,
         visibility = None):
     """Builds one upstream macOS application over a Rust library, checked and ad hoc signed."""
-    deployment = deployment or MACOS_DEPLOYMENT
+    deployment = deployment or MIN_OS_FLOOR["macos"]
     xcode_version = xcode_version or XCODE_VERSION
     srcs = srcs or []
     deps = deps or []

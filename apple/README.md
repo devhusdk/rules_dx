@@ -1,91 +1,35 @@
 # Apple
 
 This directory helps you build and package apps for Apple platforms with rules_dx.
+The [Apple page](https://devhusdk.github.io/rules_dx/docs/languages/apple.html) shows setup, every rule and the tools dx runs.
 
-Load its rules in a `BUILD.bazel` file, the file that declares what Bazel
-builds, from `@rules_dx//apple:defs.bzl`.
-`extensions.bzl` holds the module extension: the part you call from
-`MODULE.bazel` to set up toolchains and dependencies.
-The tests live in `tests/`. The [Apple page](https://devhusdk.github.io/rules_dx/docs/languages/apple.html) shows
-setup, every rule and the tools dx runs.
+## Setup
 
-Run the Apple tests from a rules_dx checkout:
+Building for Apple platforms needs a macOS host with Xcode. Other hosts
+skip the app and XCFramework targets.
 
-```sh
-dx test //apple/...
-```
-
-## Packaging
-
-### iOS libraries
-
-Build one Rust static library for one iOS cell. A cell is one target
-kind and arch, such as `simulator/arm64`.
+Accept the Xcode and Apple SDKs Agreement once in your root `MODULE.bazel`.
+Without it every Apple rule fails analysis, the step where Bazel reads
+BUILD files before it runs anything, and names the license id.
 
 ```python
-load("@rules_dx//apple:defs.bzl", "apple_ios_lib")
-
-apple_ios_lib(
-    name = "share",
-    srcs = ["share.rs"],
-    hdrs = ["share_api.h"],
-    platforms = ["ios_sim_arm64"],
-    deployment = "17.0",
-    xcode_version = "16.4",
-    frameworks = ["Foundation"],
-    crate_features = ["share"],
-    rustc_flags = ["--cfg", "dx_ios"],
-)
+dx_licenses = use_extension("@rules_dx//core:extensions.bzl", "dx_licenses")
+dx_licenses.accept(ids = ["apple-xcode-license"])
 ```
 
-Build it on a macOS host with Xcode:
+Only the root module's `dx_licenses.accept` tags count. A tag in a dependency's
+`MODULE.bazel` is ignored.
 
-```sh
-bazel build //:share
-```
+rules_dx registers the Xcode C/C++ toolchain. You add no
+`register_toolchains` line and no Apple-specific tag.
 
-The build writes the static archive and `<name>_cell.txt`. The text file
-records the cell, SDK, deployment target, Xcode, and the archive's
-Mach-O platform and minimum OS.
+`xcode_version` on an app or XCFramework rule picks the Xcode to
+build with. The default is 16.4. The signing and simulator launchers
+instead use the Xcode that Bazel selects, which you can set with
+`--xcode_version`. They look for it in `DEVELOPER_DIR` and under
+`/Applications`.
 
-`srcs`, `deps`, `proc_macro_deps`, `crate_root`, `crate_name`, and
-`edition` pass to `rust_static_library`. Targets that depend on the
-library get the archive, `hdrs`, and one `-Wl,-framework,<name>` link
-flag per framework through `CcInfo`, the provider that C and C++ rules
-read.
-
-The cells:
-
-| Cell | Triple | SDK |
-| --- | --- | --- |
-| `device/arm64` | `aarch64-apple-ios` | `iphoneos` |
-| `simulator/arm64` | `aarch64-apple-ios-sim` | `iphonesimulator` |
-| `simulator/x86_64` | `x86_64-apple-ios` | `iphonesimulator` |
-
-`bazel_dep(name = "rules_dx")` brings the Rust toolchains for these triples.
-
-`platforms` takes exactly one of `ios_arm64`, `ios_sim_arm64` and
-`ios_sim_x86_64`.
-
-On its own, the library builds for its own cell at `deployment`
-(default 17.0, the lowest iOS the SDK supports). Inside an app or
-framework, it builds in that app's cell. Linux hosts skip it.
-
-The build fails when:
-
-- `platforms` is empty, lists more than one platform, or names one that
-  is not an iOS platform;
-- a device triple, SDK, or arch is set on a simulator cell, or the reverse;
-- `deployment` is below 17.0 or above the Xcode 16 ceiling (18.0), or
-  above the iOS version of the build;
-- Xcode is outside lineage 16, or another Xcode resolved;
-- the library links no static archive;
-- the archive carries another arch or platform, or needs a newer iOS
-  than the deployment;
-- the app or framework builds another cell than the library declares.
-
-One `apple_ios_lib` serves one cell. Use it in an app of that cell or
-in an `apple_ios_xcframework` with that one slice.
+## Packaging
 
 ### Simulator apps
 
@@ -162,16 +106,13 @@ deletes any simulator that an interrupted or timed-out run left behind.
 
 Install the runtime first. A missing runtime fails the test and creates
 no simulator; the test never falls back to another runtime. An
-`os_version` below `deployment` fails analysis, the step where Bazel
-reads BUILD files before it runs anything.
+`os_version` below `deployment` fails analysis.
 
 The build fails before linking when:
 
 - the library links no static archive or lacks `CcInfo`;
 - an archive misses the cell's arch, is built for another platform
   (`iphoneos`, `macosx`), or needs a newer iOS than `deployment`;
-- a library builds for another cell than the app declares (the app
-  picks its own cell);
 - no Xcode resolves, as on a Linux host, or Bazel resolved a different
   Xcode than `xcode_version`;
 - `srcs` and `entry` are both empty or both set, `deployment`,
@@ -277,7 +218,7 @@ exits with:
 - `0` when `xcrun simctl` succeeds;
 - `2` when no available simulator matches, a name matches several, or
   an input is missing;
-- `127` only when `xcrun` is missing;
+- `127` when the selected Xcode or `xcrun` is missing;
 - `simctl`'s own code when it fails.
 
 #### Export a signed IPA
@@ -330,7 +271,7 @@ The launcher exits with:
 - `1` when the signed app fails verification;
 - `2` when an input is missing or bad, or the profile or certificate is
   rejected;
-- `127` when a tool is missing;
+- `127` when the selected Xcode or a tool is missing;
 - `codesign`'s own code when signing fails.
 
 ### XCFrameworks
@@ -472,8 +413,7 @@ apple_macos_app(
   macOS platform fails with "arch 'x86_64' is outside macos".
 - `deployment`: 14.0 by default for macOS apps, and 17.0 for iOS apps
   and XCFrameworks.
-- `xcode_version`: 16.4 by default. Both defaults are in
-  `apple/pins.json`.
+- `xcode_version`: 16.4 by default.
 - `srcs`: the native entry point. For a Swift `@main` module, set
   `entry` instead. Never set both.
 - `library`: any target with `CcInfo` that links one static archive,
@@ -522,20 +462,7 @@ Building signs ad hoc only, whatever `--macos_signing_cert_name` says.
 `provisioning_profile` and `entitlements` are rejected. To sign, use
 [macOS signing and notarization](#macos-signing-and-notarization).
 `--norun_validations` skips the check as a validation, but the check
-still runs for `<name>.zip`. Ship
-`<name>.zip`.
-
-Failures read:
-
-- `apple_macos_app: arch 'x86_64' is outside macos: want arm64`
-- `apple_macos_app: deployment '13.0' is below 14.0`
-- `apple_macos_app: plugin '//app:empty' places nothing under PlugIns`
-- `apple_macos_app: deployment '16.0' is above the Xcode 16 'macosx' ceiling 15.0`
-- `apple_macos_app: building signs ad hoc only; signing is a separate operation`
-- `apple_macos_app: srcs, entry or library is required; pass the native entry point, a Swift @main module or a Rust static library`
-- `apple_macos_app: set srcs or entry for the app entry point, not both`
-- `apple_macos_app: app declares macos/arm64 but this build targets macos/x86_64; build the app target, which selects its cell`
-- `apple_macos_app: <file> loads host runtime <path>; embed it under Frameworks`
+still runs for `<name>.zip`.
 
 ### macOS signing and notarization
 
@@ -644,25 +571,10 @@ Both launchers exit with:
 
 - `0` when the signed app and report are written, or the app is
   notarized and stapled;
-- `1` when the signed app fails verification, notarization returns
-  `Invalid` or `Rejected`, or stapling or assessment fails;
+- `1` when the signed app fails verification, Apple does not accept the
+  submission, or stapling or assessment fails;
 - `2` when an input or credential is missing or bad;
 - `3` when the Apple timestamp or notary service is unreachable, or the
   submission is still `In Progress` after `--timeout`;
-- `127` when a tool is missing;
+- `127` when the selected Xcode or a tool is missing;
 - `codesign`'s or `notarytool`'s own code for other failures.
-
-## Toolchain
-
-rules_dx registers the Xcode C/C++ toolchain. You add no
-`register_toolchains` line and no Apple-specific tag.
-
-## License
-
-Accept the Xcode and Apple SDKs Agreement once in your root `MODULE.bazel`.
-Without it every Apple rule fails analysis and names the license id.
-
-```python
-dx_licenses = use_extension("@rules_dx//core:extensions.bzl", "dx_licenses")
-dx_licenses.accept(ids = ["apple-xcode-license"])
-```

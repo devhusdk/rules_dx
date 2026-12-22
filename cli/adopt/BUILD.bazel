@@ -66,7 +66,6 @@ rust_library(
         "src/watch.rs",
     ],
     compile_data = [
-        "//core/quality/configs:all",
         "//core/quality/configs/gopls:gopls.json",
         "templates/dx-update.yml",
         "//core:licenses/pins.json",
@@ -178,6 +177,7 @@ rust_test(
         "src/lock_hubs/tests/lookups.rs",
         "src/lock_hubs/tests/mod.rs",
         "src/lock_hubs/tests/pnpm_tooling.rs",
+        "src/lock_hubs/tests/repo_names.rs",
         "src/lock_hubs/tests/resolver_sets.rs",
         "src/lock_hubs/tests/unlocked_manifests.rs",
         "src/lock_hubs/unlocked.rs",
@@ -211,7 +211,6 @@ rust_test(
         "src/watch.rs",
     ],
     compile_data = [
-        "//core/quality/configs:all",
         "//core/quality/configs/gopls:gopls.json",
         "templates/dx-update.yml",
         "//core:licenses/pins.json",
@@ -276,6 +275,7 @@ rust_test(
         "//cli/semver:dx_semver",
         "//cli/test_git:dx_test_git",
         "//cli/test_scratch:dx_test_scratch",
+        "//cli/test_wait:dx_test_wait",
         "//cli/tree_digest:dx_tree_digest",
         "//core/modules:dx_platforms",
         "//core/modules:dx_versions",

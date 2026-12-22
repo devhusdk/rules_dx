@@ -142,6 +142,5 @@ pub(super) fn maven_pom_version(pom: &[u8], expected: &str) -> Result<String, Ma
         .get("project/version")
         .map(|value| value.trim().to_owned())
         .filter(|value| !value.is_empty());
-    resolve_version("maven_deploy", "pom", found.as_deref(), expected)
-        .map_err(MavenError::PomVersion)
+    resolve_version("maven_deploy", "pom", found.as_deref(), expected).map_err(MavenError::Refused)
 }

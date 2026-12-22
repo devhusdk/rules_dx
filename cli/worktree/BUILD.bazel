@@ -140,6 +140,7 @@ rust_test(
         "src/tests/gone.rs",
         "src/tests/mod.rs",
         "src/tests/open.rs",
+        "src/tests/output_bases.rs",
         "src/tests/prune.rs",
         "src/tests/reclaim.rs",
         "src/tests/release.rs",

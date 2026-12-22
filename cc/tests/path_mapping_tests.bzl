@@ -79,6 +79,8 @@ _GNU_DRIVERS = ["clang", "clang++", "header-parser"]
 
 _CL_DRIVER = "clang-cl"
 
+_WINDOWS_MSVC_ABI = str(Label("@llvm//constraints/windows/abi:msvc"))
+
 _SOURCE_EXTENSIONS = ["c", "cc", "cpp", "S", "s"]
 
 _RuntimeCompilesInfo = provider(
@@ -176,7 +178,6 @@ def _dependency_files(ctx, which, libraries):
     module_map_links = [_link(ctx, which, path, module_map) for path, module_map in sorted(module_maps.items())]
     manifest = ctx.actions.declare_file("%s/%s.json" % (ctx.label.name, which))
     ctx.actions.write(manifest, json.encode({
-        "clang_cl_only": _clang_cl_only(libraries),
         "files": [link.short_path for link in links],
         "module_maps": [link.short_path for link in module_map_links],
     }))
@@ -278,11 +279,12 @@ def _xcode_compiles(name):
     selects.config_setting_group(name = name + "_xcode_compiles", match_all = [Label("//core/exec:macos"), name + "_apple_target"])
     return name + "_xcode_compiles"
 
-def dependency_files_test(name, runtimes, size = "small", platform = None, **kwargs):
-    """Fails when the compiles below runtimes, built for platform, name a configuration path or read other files or module maps in a second configuration."""
-    _runtime_pair(name = name + "_pair", runtimes = runtimes, moved_runtimes = runtimes, platform = platform, testonly = True, **kwargs)
+def dependency_files_test(name, runtimes, size = "small", platform = None, target_compatible_with = [], **kwargs):
+    """Fails when the compiles below runtimes, built for platform, name a configuration path or read other files or module maps in a second configuration; incompatible where clang-cl, which the patch leaves unmapped, runs every compile."""
+    clang_compiles = [] if platform else except_on([_WINDOWS_MSVC_ABI])
+    _runtime_pair(name = name + "_pair", runtimes = runtimes, moved_runtimes = runtimes, platform = platform, testonly = True, target_compatible_with = target_compatible_with, **kwargs)
     for group in ["first", "first_manifest", "second", "second_manifest"]:
-        native.filegroup(name = name + "_" + group, srcs = [name + "_pair"], output_group = group, testonly = True, **kwargs)
+        native.filegroup(name = name + "_" + group, srcs = [name + "_pair"], output_group = group, testonly = True, target_compatible_with = target_compatible_with, **kwargs)
     python_test(
         name = name,
         size = size,
@@ -293,6 +295,7 @@ def dependency_files_test(name, runtimes, size = "small", platform = None, **kwa
             "FIRST": "$(rootpath %s_first_manifest)" % name,
             "SECOND": "$(rootpath %s_second_manifest)" % name,
         },
+        target_compatible_with = target_compatible_with + clang_compiles,
         deps = ["@dx_quality_pypi//pytest"],
         **kwargs
     )

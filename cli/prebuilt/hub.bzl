@@ -107,8 +107,13 @@ def release_pins(plan, pins):
         return {}
     return {tool: entry for tool, entry in pins.items() if tool not in PREBUILT_TOOLS}
 
+def dx_facts(version, assets):
+    """Returns {version: {asset: sha256}} of the pinned release binaries of dx, or {} without one: the lock file facts the global dx shim checks its download against."""
+    pinned = {a.asset: a.sha256 for a in assets if a.asset and a.sha256}
+    return {version: pinned} if pinned else {}
+
 def plan_hub(plan, version, pins, url_template, prebuilt):
-    """Returns struct(downloads, jars, bundles, files): the @dx_prebuilt downloads to declare and the hub files; prebuilt is read_prebuilt of prebuilt.json."""
+    """Returns struct(downloads, jars, bundles, facts, files): the @dx_prebuilt downloads to declare, the lock file facts and the hub files; prebuilt is read_prebuilt of prebuilt.json."""
     pins = release_pins(plan, pins) | prebuilt.pins
     assets = plan_assets("dx", version, pins, url_template, plan.overrides.get("dx", {}))
     go_assets = plan_assets("go", version, pins, url_template, plan.overrides.get("go", {}), exe = "dx-go", repo_prefix = "dx_go_prebuilt_")
@@ -122,6 +127,7 @@ def plan_hub(plan, version, pins, url_template, prebuilt):
         downloads = [a for a in assets + go_assets + [a for tool in sorted(native_tools) for a in native_tools[tool]] if a.repo],
         jars = [jar for jar in jars if jar.repo],
         bundles = [a for tool in sorted(python_tools) for a in python_tools[tool] if a.repo],
+        facts = dx_facts(version, assets),
         files = {
             "BUILD.bazel": with_jars(build, jars),
             "downloads.bzl": downloads_bzl(native_tools),

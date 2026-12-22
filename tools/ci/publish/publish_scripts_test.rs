@@ -131,6 +131,43 @@ mod tests {
         assert_refused(&run("abc"), "want a non-empty out/dx-linux-x86_64.tar.gz");
     }
 
+    #[test]
+    fn a_released_shim_must_hold_the_hash_of_its_dx() {
+        let run = |shim: &str| {
+            let mut harness = Harness::new("shim-hash")
+                .with("jq", "*) echo linux_x86_64 ;;")
+                .with("tar", "*) echo dx ;;")
+                .file("out/dx-shim-linux-x86_64", shim);
+            for name in [
+                "dx-gazelle-linux-x86_64",
+                "dx-linux-x86_64.tar.gz",
+                "dx-linux-x86_64.tar.gz.sha256",
+                "dx-linux-x86_64.tar.gz.spdx.json",
+            ] {
+                harness = harness.file(&format!("out/{name}"), "x");
+            }
+            harness.run(
+                "DX_COLLECT_CHECKSUMS_SH",
+                &[
+                    ("CELLS_SHA", "abc"),
+                    ("CELLS_VERSION", "1.2.3"),
+                    ("PLATFORMS", "[]"),
+                ],
+            )
+        };
+        let hash = "4aefa7ecdcdf90ce93a0bd2d69088f05fde22796806d2e224ca2fb84e3d7eda6";
+        assert_refused(
+            &run(&format!("\0{hash}\0")),
+            "want a non-empty out/dx-launcher-linux-x86_64",
+        );
+        for other in ["\0", &hash.replace('0', "1")] {
+            assert_refused(
+                &run(other),
+                "out/dx-shim-linux-x86_64 does not hold the sha256 of out/dx-linux-x86_64",
+            );
+        }
+    }
+
     fn plan(assets: &str, git_ref: &str) -> (Harness, Output) {
         let harness =
             Harness::new("plan").with("gh", &format!("*--json*) printf '%s\\n' {assets} ;;"));

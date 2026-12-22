@@ -81,6 +81,12 @@ for platform in "${platforms[@]}"; do
   add_archive "${archive}"
   add_with_sum "dx-gazelle-${cell}"
   cat "dx-gazelle-${cell}.sha256" >> "${gazelle_sums}"
+  need "${shim}"
+  read -r hash _ < "${asset}.sha256"
+  if ! grep -qaF "${hash}" "${shim}"; then
+    echo "out/${shim} does not hold the sha256 of out/${asset}" >&2
+    exit 1
+  fi
   add_with_sum "${shim}"
   natives=(launcher go ldoc-main runtime)
   if [[ ${platform} == windows_* ]]; then

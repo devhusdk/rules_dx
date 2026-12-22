@@ -78,6 +78,7 @@ def _dx_prebuilt_impl(module_ctx):
     _declare_bundles(hub.bundles)
     hub_repo(name = "dx_prebuilt", files = hub.files)
     return module_ctx.extension_metadata(
+        facts = hub.facts,
         reproducible = True,
         root_module_direct_deps = ["dx_prebuilt"] if plan.root else [],
         root_module_direct_dev_deps = [],

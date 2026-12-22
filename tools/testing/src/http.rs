@@ -1,5 +1,4 @@
 use alloc::sync::Arc;
-use core::time::Duration;
 use std::collections::HashMap;
 use std::io::Result as IoResult;
 use std::io::{BufRead, BufReader, Read as _, Write as _};
@@ -123,7 +122,7 @@ pub fn send(
 ) -> Response {
     let mut stream = TcpStream::connect(("127.0.0.1", port)).expect("connect");
     stream
-        .set_read_timeout(Some(Duration::from_secs(10)))
+        .set_read_timeout(Some(dx_test_wait::time_left()))
         .expect("read timeout");
     let mut head = format!(
         "{method} {path} HTTP/1.1\r\nHost: local\r\nConnection: close\r\nContent-Length: {}\r\n",

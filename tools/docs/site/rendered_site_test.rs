@@ -279,6 +279,7 @@ mod tests {
         for page in [
             "docs/cli/commands/build-test-coverage.html",
             "docs/cli/commands/quality.html",
+            "docs/cli/commands/quality-tools.html",
             "docs/cli/commands/check.html",
             "docs/cli/commands/clean.html",
             "docs/cli/commands/lock.html",

@@ -193,7 +193,7 @@ dx reads the key from `DX_REMOTE_CACHE_KEY`, else from `~/.config/dx/remote-cach
 
 ## security.toml
 
-Sets the policy for `dx security`. dx merges this file over the dx base. The commands are in [Audit, Update](audit-update.md).
+Sets the policy for `dx security`. dx merges this file over the dx base. The commands are in [`dx security` and `dx license`](audit.md).
 
 `versions` uses the version range syntax of the dependency set's ecosystem.
 
@@ -232,7 +232,7 @@ Three `set` values are not dependency sets:
 
 ## license.toml
 
-Sets the policy for `dx license`. dx merges this file over the dx base. The commands are in [Audit, Update](audit-update.md).
+Sets the policy for `dx license`. dx merges this file over the dx base. The commands are in [`dx security` and `dx license`](audit.md).
 
 A list you set here replaces the dx base's list. A list you leave out comes from the dx base. The dx base's `review` lists are empty.
 

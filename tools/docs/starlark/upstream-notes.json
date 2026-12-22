@@ -264,6 +264,7 @@
 			{
 				"attribute": "transpiler",
 				"default": "\"tsc\"",
+				"doc": "What writes the JavaScript files. `\"tsc\"` writes them in the same action that checks the types. You can also give a rule or macro with the signature `(name, srcs, **kwargs)`, which is often faster. It is not used when the project emits no JavaScript, such as with `no_emit = True` or `emit_declaration_only = True`.",
 				"rules": ["typescript_library"]
 			},
 			{
@@ -313,14 +314,14 @@
 		"//python:defs.bzl": [
 			{
 				"attribute": "interpreter_options",
-				"note": "rules_dx adds `-Werror` to your list. Set `warnings_as_errors = False` to leave out it.",
+				"note": "rules_dx adds `-Werror` to your list. Set `warnings_as_errors = False` to leave it out.",
 				"rules": ["python_test"]
 			}
 		],
 		"//rust:defs.bzl": [
 			{
 				"attribute": "rustc_flags",
-				"note": "rules_dx adds `-Dwarnings` to your list. Set `warnings_as_errors = False` to leave out it.",
+				"note": "rules_dx adds `-Dwarnings` to your list. Set `warnings_as_errors = False` to leave it out.",
 				"rules": [
 					"rust_binary",
 					"rust_library",

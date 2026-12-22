@@ -451,6 +451,10 @@ At most once a day, whatever the free space, the same commands also delete Bazel
 versions unused for 7 days, downloads unused for 30 days, output bases of free slots, and output
 bases unused for 7 days whose workspace is gone. They print what they removed.
 
+They delete a Bazel install already after a day without use when its output user root has a more
+recently used install of the same version. A build in any output base dx knows counts as use of the
+install it ran with.
+
 When dx cannot read one of your processes, both cleanups do less: low disk deletes no output base
 of a leased slot, and the daily cleanup deletes no output base at all. That is always so on Windows and
 inside a container, and on Linux while a command you started with `sudo` runs.

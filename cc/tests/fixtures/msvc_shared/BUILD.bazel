@@ -90,6 +90,7 @@ cc_test(
     name = "spaced_test",
     srcs = ["dir with space/spaced_test.cc"],
     target_compatible_with = _CL_EXE_ONLY,
+    deps = ["//cc/tests/fixtures/copts:spaced"],
 )
 
 cc_library(

@@ -198,6 +198,31 @@ fn auxiliary_classpath_reads_roles_in_order_whatever_the_line_order() {
 }
 
 #[test]
+fn auxiliary_classpath_puts_fallback_jars_after_every_other_jar() {
+    let list = listed(
+        "fallback\t//jdk:classes\tjdk/platformclasspath.jar\tbazel-out/exec/jdk/platformclasspath.jar\n\
+         extra\t//sdk:android\t../sdk/android.jar\texternal/sdk/android.jar\n\
+         runtime\t//dep:dep\tdep/libdep.jar\tbazel-out/target/dep/libdep.jar\n",
+    );
+    let jars = read_classpath_list("spotbugs", &list).expect("jars");
+    assert_eq!(
+        auxiliary_classpath("spotbugs", &jars),
+        [
+            (
+                "dx-spotbugs/aux/0-libdep.jar",
+                "bazel-out/target/dep/libdep.jar"
+            ),
+            ("dx-spotbugs/aux/1-android.jar", "external/sdk/android.jar"),
+            (
+                "dx-spotbugs/aux/2-platformclasspath.jar",
+                "bazel-out/exec/jdk/platformclasspath.jar"
+            ),
+        ]
+        .map(|(rel, exec)| (rel.to_owned(), exec.to_owned()))
+    );
+}
+
+#[test]
 fn classpath_lists_stage_the_deduped_auxiliary_jars() {
     let dir = dx_test_scratch::tempdir("dx-quality-");
     let full = dir.path().join("libdep.jar");

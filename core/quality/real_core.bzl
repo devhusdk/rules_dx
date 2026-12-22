@@ -476,15 +476,16 @@ def real_context(
         delegated = delegated,
     )
 
-def real_classpath(owned, runtime = [], compile = [], extra = []):
+def real_classpath(owned, runtime = [], compile = [], extra = [], fallback = []):
     """A JVM classpath the runner stages as dx-<tool>/aux/<index>-<basename> jars.
 
-    owned lists the target's own jars; runtime, compile and extra are lists of depsets. They
+    owned lists the target's own jars; the others are lists of depsets. They
     reach the runner as one lazily written list, and the runner drops the compile jars that
     share a library with an owned or runtime jar, so analysis never flattens the transitive
-    classpath.
+    classpath. Tools take a class from the first jar that has it: the runner sorts the jars by path
+    and puts the fallback jars last.
     """
-    return struct(owned = owned, runtime = runtime, compile = compile, extra = extra)
+    return struct(owned = owned, runtime = runtime, compile = compile, extra = extra, fallback = fallback)
 
 def _classpath_line(f):
     return "%s\t%s\t%s" % (str(f.owner) if f.owner != None else "", f.short_path, f.path)
@@ -498,6 +499,7 @@ def _classpath_list(lists, classpath):
             ("runtime", depset(transitive = classpath.runtime)),
             ("compile", depset(transitive = classpath.compile)),
             ("extra", depset(transitive = classpath.extra)),
+            ("fallback", depset(transitive = classpath.fallback)),
         ]
     ])
 
@@ -1002,7 +1004,7 @@ def _real_pipeline_action(cfg, target, ctx, capability, allowed_tools, output_su
             if found.classpath != None:
                 classpath_lists.append(_classpath_list(lists, found.classpath))
                 inputs.extend(found.classpath.owned)
-                staged_inputs.extend(found.classpath.runtime + found.classpath.compile + found.classpath.extra)
+                staged_inputs.extend(found.classpath.runtime + found.classpath.compile + found.classpath.extra + found.classpath.fallback)
         tool_file_inputs.extend([f for (_, f) in tool_files])
         request_tools[tool] = real_request_tool(
             binary_path = binary_path,

@@ -1,9 +1,12 @@
 """Reads the operating system and cpu of a Bazel platform label for rules that record them."""
 
 load("//core:platform_key.bzl", "target_has", "windows_os_attr")
-load("//tools/platforms:defs.bzl", "HOST_PLATFORM")
+load("//core/modules:platforms.bzl", "HOST_PLATFORMS", "PLATFORMS")
+load("//tools/platforms:defs.bzl", "HOST_PLATFORM", "moved_host_platform")
 
-visibility(["//android/...", "//appimage/...", "//apple/...", "//cc/...", "//core/...", "//deploy/...", "//erlang/...", "//msix/...", "//python/...", "//qt/...", "//rust/...", "//swift/...", "//tools/testing/conformance/..."])
+visibility(["//android/...", "//appimage/...", "//apple/...", "//cc/...", "//core/...", "//deploy/...", "//dotnet/private/...", "//erlang/...", "//flutter/private/...", "//msix/...", "//ocaml/...", "//platforms/...", "//python/...", "//qt/...", "//rust/...", "//swift/...", "//tools/docs/support_matrix/...", "//tools/testing/conformance/..."])
+
+package_relative_label = native.package_relative_label
 
 DxProbePlatformInfo = provider(
     doc = "Operating system and cpu of the platform a probe was built for.",
@@ -12,6 +15,39 @@ DxProbePlatformInfo = provider(
         "os": "linux, macos, windows, or empty when the os is not recognised.",
     },
 )
+
+PLATFORM_LABELS = {name: moved_host_platform(name) for name in HOST_PLATFORMS} | {
+    "android_arm64": Label("//android:arm64-v8a"),
+    "android_x86_64": Label("//android:x86_64"),
+    "ios_arm64": Label("@apple_support//platforms:ios_arm64"),
+    "ios_sim_arm64": Label("@apple_support//platforms:ios_sim_arm64"),
+    "ios_sim_x86_64": Label("@apple_support//platforms:ios_x86_64"),
+    "wasip1_wasm32": Label("@rules_rust//rust/platform:wasip1"),
+    "web_wasm32": Label("@rules_rust//rust/platform:wasm32"),
+}
+
+PLATFORM_LABEL_PREFIXES = {
+    str(Label("//tools/platforms:" + name) if name in HOST_PLATFORMS else label).partition("//")[2]: name
+    for name, label in PLATFORM_LABELS.items()
+} | {
+    str(Label("//tools/platforms:" + name + "_" + libc)).partition("//")[2]: name + "_" + libc
+    for name in HOST_PLATFORMS
+    for libc in PLATFORMS[name]["libc"]
+}
+
+def platform_error(entry):
+    """Returns why a platforms entry is neither a platform name nor a label, or ""."""
+    if type(entry) == "Label" or entry in PLATFORM_LABELS or ":" in entry or "/" in entry:
+        return ""
+    return "unknown platform {}: use one of {}, or the label of your own platform".format(entry, ", ".join(sorted(PLATFORM_LABELS)))
+
+def platform_labels(platforms):
+    """Returns the Labels a macro's platforms list names; relative labels resolve in the calling package."""
+    for entry in platforms:
+        error = platform_error(entry)
+        if error:
+            fail(error)
+    return [PLATFORM_LABELS.get(entry) or package_relative_label(entry) for entry in platforms]
 
 _PLATFORMS = "//command_line_option:platforms"
 
@@ -63,6 +99,26 @@ def platforms_transition(implementation = _no_settings, inputs = [], outputs = [
         outputs = [_PLATFORMS] + [s for s in outputs if s != _PLATFORMS],
     )
 
+PLATFORMS_ATTRS = {
+    "platforms": attr.string_list(
+        doc = "Platforms the target builds for, set by the macro. Empty uses the current target platform.",
+    ),
+    "platforms_move_to": attr.string(
+        doc = "Label of the platform the target moves to, set by the macro. Empty when it already builds for one of platforms.",
+    ),
+}
+
+def moved_platform(attr, current):
+    """Returns the platform a wrapper holding PLATFORMS_ATTRS moves to, or [] when it stays."""
+    target = getattr(attr, "platforms_move_to", "")
+    if not target or any([str(platform) in attr.platforms for platform in current]):
+        return []
+    return [target]
+
+def moved_platform_transition(implementation = _no_settings, inputs = [], outputs = []):
+    """Returns the rule transition of a wrapper holding PLATFORMS_ATTRS: it moves the target to its platform and applies implementation(settings, attr, platforms)."""
+    return platforms_transition(implementation, inputs = inputs, outputs = outputs, platforms = moved_platform)
+
 platform_transition = platforms_transition(platforms = lambda attr, _current: [str(attr.platform)] if attr.platform else [])
 
 def _platform_probe_impl(ctx):
@@ -89,22 +145,11 @@ platform_probe = rule(
     },
 )
 
-PLATFORM_ATTRS = {
-    "platform": attr.label(
-        doc = "Platform the recorded os and cpu describe. Defaults to the current target platform.",
-        providers = [platform_common.PlatformInfo],
-    ),
-    "_platform_probe": attr.label(
-        cfg = platform_transition,
-        default = Label("//core:platform_probe"),
-    ),
-}
-
 def single_platform_attrs(rule):
     """Returns the platforms attr and probe of a rule that builds for at most one platform."""
     return {
         "platforms": attr.string_list(
-            doc = "The one platform label to build for. Empty uses the current target platform.",
+            doc = "Label of the one platform to build for. Empty uses the current target platform.",
         ),
         "_platform_probe": attr.label(
             cfg = platforms_transition(single = rule),
@@ -113,14 +158,14 @@ def single_platform_attrs(rule):
     }
 
 def platform_identity(ctx):
-    """Returns the DxProbePlatformInfo for ctx.attr.platform, or for the current platform when unset."""
+    """Returns the DxProbePlatformInfo for the one entry of ctx.attr.platforms, or for the current platform when empty."""
     return ctx.attr._platform_probe[0][DxProbePlatformInfo]
 
 def single_platform_error(rule, platforms):
     """Returns the error for a platforms list that does not hold exactly one item, or ""."""
     if len(platforms) == 1:
         return ""
-    return rule + ": platforms takes exactly one platform label, got " + str(len(platforms))
+    return rule + ": platforms takes exactly one platform, got " + str(len(platforms))
 
 def msvc_crt_static_flag(arg):
     """Whether a rustc argument turns on +crt-static."""

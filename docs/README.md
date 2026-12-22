@@ -60,11 +60,13 @@ Read these in order:
 - [Init](cli/commands/init.md)
 - [Status](cli/commands/status.md)
 - [Completion](cli/commands/completion.md)
+- [Explain](cli/commands/explain.md)
 - [Upgrade](cli/commands/upgrade.md)
 - [Offline bundle](cli/commands/offline-bundle.md)
 - [Watch](cli/commands/watch.md)
 - [Worktree](cli/commands/worktree.md)
 - [Windows](cli/commands/windows.md)
+- [Platforms](https://github.com/devhusdk/rules_dx/blob/main/platforms/README.md)
 - [Examples](https://github.com/devhusdk/rules_dx/blob/main/examples/README.md)
 - [Docs site](https://devhusdk.github.io/rules_dx/)
 

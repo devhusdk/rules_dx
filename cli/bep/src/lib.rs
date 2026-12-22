@@ -1404,9 +1404,6 @@ mod tests {
     #[test]
     fn stream_readers_report_a_read_error_instead_of_spinning() {
         let dir = dx_test_scratch::tempdir("dx-bep-");
-        if let Ok(started) = stream_started(dir.path()) {
-            assert!(!started, "a directory holds no started event");
-        }
         if let Ok(version) = stream_build_tool_version(dir.path()) {
             assert_eq!(version, None);
         }

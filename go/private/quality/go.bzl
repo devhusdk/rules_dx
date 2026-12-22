@@ -10,36 +10,28 @@ visibility(["//core/quality/testdata", "//tools/testing/conformance", "@dx_quali
 TOOLS = {
     "errcheck": {
         "config": real_config_flag("//config:config_errcheck"),
-        "engine": "split",
         "kind": "upstream",
         "resources": "heavy",
         "shard": "go",
-        "split_typecheck": True,
     },
     "gofumpt": {
-        "engine": "split",
         "fallback": "a gofumpt binary",
         "kind": "setting",
         "resources": "tiny",
         "shard": "go",
     },
     "gotype": {
-        "engine": "split",
         "kind": "upstream",
         "resources": "heavy",
         "shard": "go",
-        "split_typecheck": True,
     },
     "govet": {
         "config": real_config_flag("//config:config_govet"),
-        "engine": "split",
         "kind": "upstream",
         "resources": "heavy",
         "shard": "go",
-        "split_typecheck": True,
     },
     "modfmt": {
-        "engine": "split",
         "fallback": "a modfmt binary",
         "kind": "setting",
         "resources": "light",
@@ -47,11 +39,9 @@ TOOLS = {
     },
     "staticcheck": {
         "config": real_config_flag("//config:config_staticcheck"),
-        "engine": "split",
         "kind": "upstream",
         "resources": "heavy",
         "shard": "go",
-        "split_typecheck": True,
     },
 }
 
@@ -64,7 +54,7 @@ SHARD_SPECS = {
     },
     "real_go_lint": {
         "capability": "lint",
-        "doc": "Additive Go lint family aspect (delegated dx_govet, dx_errcheck and dx_staticcheck over rules_go packages).",
+        "doc": "Additive Go lint family aspect (errcheck, go vet and staticcheck in one dx_golint pass over rules_go packages).",
         "requires": [go_analysis_aspect],
         "shard": "go",
         "toolchains": [config_common.toolchain_type(GO_TOOLCHAIN_TYPE, mandatory = False)],

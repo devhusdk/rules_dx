@@ -1,6 +1,6 @@
 use super::test_reports_shared_tests::{MINIMAL_LCOV, MINIMAL_TEST_XML};
 use super::test_support::{
-    Harness, event, events_of_kind, json_events, stderr_diagnostics, test_result_line,
+    Harness, event, events_of_kind, json_events, next_steps, stderr_diagnostics, test_result_line,
     write_bep_artifact,
 };
 use std::fs;
@@ -46,6 +46,7 @@ fn coverage_fails_when_only_collectorless_tests_ran() {
         err.contains("dx: no_coverage_collector: no coverage collector for //z:t"),
         "{err}"
     );
+    assert_eq!(next_steps(&err).len(), 1, "{err}");
     assert!(!err.contains("incomplete_results"), "{err}");
 }
 
@@ -148,90 +149,43 @@ fn coverage_no_collector_is_a_json_error_event() {
 }
 
 #[test]
-fn coverage_reports_kcov_lcov_from_untagged_zig_tests() {
-    let harness = Harness::new("cov-zig-kcov");
-    let kcov = "SF:zig/calc.zig\nDA:1,2\nDA:6,0\nLF:2\nLH:1\nend_of_record\n";
-    let uri = write_bep_artifact(&harness, "kcov.dat", kcov.as_bytes());
-    let configured = serde_json::json!({
-        "id": {"targetConfigured": {"label": "//z:t"}},
-        "configured": {"targetKind": "_zig_forward_test rule", "testSize": "SMALL", "tag": []},
-    })
-    .to_string();
-    let harness_5 = Harness {
-        raw_bep: Some(vec![
-            configured,
-            test_result_line("//z:t", &[(String::from("coverage.dat"), uri)]),
-        ]),
-        ..harness
-    };
-    let (code, _, err) = harness_5.run(&[
-        "coverage",
-        "--output=text",
-        "--fail-on=warning",
-        "--report=lcov=out.lcov",
-    ]);
-    assert_eq!(code, 0i32, "{err}");
-    assert!(!err.contains("no coverage collector"), "{err}");
-    let document = fs::read(harness_5.workspace.join("out.lcov")).expect("lcov");
-    assert_eq!(document, kcov.as_bytes());
-}
-
-#[test]
-fn coverage_reports_kcov_lcov_from_untagged_fortran_tests() {
-    let harness = Harness::new("cov-fortran-kcov");
-    let kcov = "SF:fortran/calc.f90\nDA:1,2\nDA:6,0\nLF:2\nLH:1\nend_of_record\n";
-    let uri = write_bep_artifact(&harness, "kcov.dat", kcov.as_bytes());
-    let configured = serde_json::json!({
-        "id": {"targetConfigured": {"label": "//f:t"}},
-        "configured": {"targetKind": "_fortran_forward_test rule", "testSize": "SMALL", "tag": []},
-    })
-    .to_string();
-    let harness_4 = Harness {
-        raw_bep: Some(vec![
-            configured,
-            test_result_line("//f:t", &[(String::from("coverage.dat"), uri)]),
-        ]),
-        ..harness
-    };
-    let (code, _, err) = harness_4.run(&[
-        "coverage",
-        "--output=text",
-        "--fail-on=warning",
-        "--report=lcov=out.lcov",
-    ]);
-    assert_eq!(code, 0i32, "{err}");
-    assert!(!err.contains("no coverage collector"), "{err}");
-    let document = fs::read(harness_4.workspace.join("out.lcov")).expect("lcov");
-    assert_eq!(document, kcov.as_bytes());
-}
-
-#[test]
-fn coverage_reports_bisect_lcov_from_untagged_ocaml_tests() {
-    let harness = Harness::new("cov-ocaml-bisect");
-    let lcov = "SF:ocaml/calc.ml\nDA:1,2\nDA:6,0\nLF:2\nLH:1\nend_of_record\n";
-    let uri = write_bep_artifact(&harness, "bisect.dat", lcov.as_bytes());
-    let configured = serde_json::json!({
-        "id": {"targetConfigured": {"label": "//o:t"}},
-        "configured": {"targetKind": "_ocaml_forward_test rule", "testSize": "SMALL", "tag": []},
-    })
-    .to_string();
-    let harness_3 = Harness {
-        raw_bep: Some(vec![
-            configured,
-            test_result_line("//o:t", &[(String::from("coverage.dat"), uri)]),
-        ]),
-        ..harness
-    };
-    let (code, _, err) = harness_3.run(&[
-        "coverage",
-        "--output=text",
-        "--fail-on=warning",
-        "--report=lcov=out.lcov",
-    ]);
-    assert_eq!(code, 0i32, "{err}");
-    assert!(!err.contains("no coverage collector"), "{err}");
-    let document = fs::read(harness_3.workspace.join("out.lcov")).expect("lcov");
-    assert_eq!(document, lcov.as_bytes());
+fn coverage_reports_lcov_from_tests_without_the_no_collector_tag() {
+    for (language, source) in [
+        ("zig", "zig/calc.zig"),
+        ("fortran", "fortran/calc.f90"),
+        ("ocaml", "ocaml/calc.ml"),
+    ] {
+        let harness = Harness::new(&format!("cov-{language}-collector"));
+        let lcov = format!("SF:{source}\nDA:1,2\nDA:6,0\nLF:2\nLH:1\nend_of_record\n");
+        let uri = write_bep_artifact(&harness, "collected.dat", lcov.as_bytes());
+        let label = format!("//{language}:t");
+        let configured = serde_json::json!({
+            "id": {"targetConfigured": {"label": label}},
+            "configured": {
+                "targetKind": format!("_{language}_forward_test rule"),
+                "testSize": "SMALL",
+                "tag": [],
+            },
+        })
+        .to_string();
+        let harness_3 = Harness {
+            raw_bep: Some(vec![
+                configured,
+                test_result_line(&label, &[(String::from("coverage.dat"), uri)]),
+            ]),
+            ..harness
+        };
+        let (code, _, err) = harness_3.run(&[
+            "coverage",
+            "--output=text",
+            "--fail-on=warning",
+            "--report=lcov=out.lcov",
+        ]);
+        assert_eq!(code, 0i32, "{language}: {err}");
+        assert!(!err.contains("no coverage collector"), "{language}: {err}");
+        let document = fs::read(harness_3.workspace.join("out.lcov")).expect("lcov");
+        assert_eq!(document, lcov.as_bytes(), "{language}");
+    }
 }
 
 #[test]

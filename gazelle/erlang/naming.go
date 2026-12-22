@@ -6,6 +6,8 @@ import (
 	"strings"
 
 	"github.com/bazel-contrib/bazel-gazelle/v2/rule"
+
+	"github.com/devhusdk/rules_dx/gazelle/common"
 )
 
 const (
@@ -16,7 +18,7 @@ const (
 	BytecodeKind   = "erlang_bytecode"
 	EunitKind      = "erlang_eunit_test"
 	AppTarget      = "erlang_app"
-	RebarConfig    = "rebar.config"
+	RebarConfig    = common.RebarConfig
 	SrcDir         = "src"
 	IncludeDir     = "include"
 	NifDir         = "c_src"
@@ -35,24 +37,20 @@ func ModuleName(src string) string {
 
 func IsErlSource(src string) bool { return strings.HasSuffix(src, ".erl") }
 
-func isLocal(src string) bool {
-	return src != "" && !strings.ContainsAny(src, ":\\") && !strings.HasPrefix(src, "/") && !strings.Contains("/"+src+"/", "/../")
-}
-
 func IsAppSource(src string) bool {
-	return isLocal(src) && strings.HasPrefix(src, SrcDir+"/") && (strings.HasSuffix(src, ".erl") || strings.HasSuffix(src, ".hrl"))
+	return common.IsLocalPath(src) && strings.HasPrefix(src, SrcDir+"/") && (strings.HasSuffix(src, ".erl") || strings.HasSuffix(src, ".hrl"))
 }
 
 func IsAppHeader(src string) bool {
-	return isLocal(src) && strings.HasPrefix(src, IncludeDir+"/") && strings.HasSuffix(src, ".hrl")
+	return common.IsLocalPath(src) && strings.HasPrefix(src, IncludeDir+"/") && strings.HasSuffix(src, ".hrl")
 }
 
 func IsEunitSource(src string) bool {
-	return isLocal(src) && path.Dir(src) == TestDir && strings.HasSuffix(src, "_tests.erl")
+	return common.IsLocalPath(src) && path.Dir(src) == TestDir && strings.HasSuffix(src, "_tests.erl")
 }
 
 func IsNifSource(src string) bool {
-	if !isLocal(src) || !strings.HasPrefix(src, NifDir+"/") {
+	if !common.IsLocalPath(src) || !strings.HasPrefix(src, NifDir+"/") {
 		return false
 	}
 	switch path.Ext(src) {
@@ -63,7 +61,7 @@ func IsNifSource(src string) bool {
 }
 
 func IsNifHeader(src string) bool {
-	if !isLocal(src) || !strings.HasPrefix(src, NifDir+"/") {
+	if !common.IsLocalPath(src) || !strings.HasPrefix(src, NifDir+"/") {
 		return false
 	}
 	switch path.Ext(src) {

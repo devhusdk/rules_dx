@@ -4,8 +4,9 @@ use crate::Value;
 
 #[test]
 fn value_accessors_view_only_their_own_variant() {
-    let module =
-        parse("demo(name = \"a\", items = [\"x\"], word = True, table = {\"k\": \"v\"})\n");
+    let module = parse(
+        "demo(name = \"a\", items = [\"x\"], word = True, table = {\"k\": \"v\"}, count = 2, huge = 99999999999)\n",
+    );
     let call = module.calls_named("demo").next().expect("call");
     assert_eq!(
         call.arg("name")
@@ -20,6 +21,9 @@ fn value_accessors_view_only_their_own_variant() {
         Some(1)
     );
     assert_eq!(call.arg("word").and_then(Value::as_ident), Some("True"));
+    assert_eq!(call.arg("count").and_then(Value::as_int), Some(2));
+    assert_eq!(call.arg("word").and_then(Value::as_int), None);
+    assert_eq!(call.arg("huge"), Some(&Value::Computed { line: 1 }));
     assert_eq!(
         call.arg("table")
             .and_then(Value::as_dict)

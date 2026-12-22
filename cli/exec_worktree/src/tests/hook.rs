@@ -1,6 +1,7 @@
 use std::fs;
 use std::path::Path;
 
+use dx_testing::cli::next_steps;
 use dx_worktree::hook::{self, Kind};
 use dx_worktree::host::SYSTEM;
 use dx_worktree::pool::Who;
@@ -184,17 +185,30 @@ fn gemini_and_cursor_hooks_exit_with_the_codes_they_read() {
 #[test]
 fn stop_and_remove_hooks_warn_instead_of_failing_in_bypass_mode() {
     let dir = dx_test_scratch::tempdir("dx-exec-worktree-");
-    for (kind, mode, code) in [
-        (Kind::Remove, "default", 1i32),
-        (Kind::Remove, "bypassPermissions", 0i32),
-        (Kind::Stop, "default", 1i32),
-        (Kind::Stop, "bypassPermissions", 0i32),
+    for (kind, mode, code, start, steps) in [
+        (Kind::Remove, "default", 1i32, "dx: ", 1usize),
+        (
+            Kind::Remove,
+            "bypassPermissions",
+            0i32,
+            "dx worktree: warning: ",
+            0usize,
+        ),
+        (Kind::Stop, "default", 1i32, "dx: ", 1usize),
+        (
+            Kind::Stop,
+            "bypassPermissions",
+            0i32,
+            "dx worktree: warning: ",
+            0usize,
+        ),
     ] {
         let stdin = serde_json::json!({ "permission_mode": mode, "cwd": dir.path() }).to_string();
         let (got, out, err) = hook(kind, &stdin, dir.path());
         assert_eq!(got, code, "{kind:?} {mode}: {err}");
         assert_eq!(out, "", "{kind:?} {mode}");
-        assert!(err.starts_with("dx worktree: "), "{err}");
+        assert!(err.starts_with(start), "{err}");
+        assert_eq!(next_steps(&err).len(), steps, "{err}");
     }
 }
 
@@ -203,17 +217,18 @@ fn pool_hooks_fail_with_exit_1() {
     let dir = dx_test_scratch::tempdir("dx-exec-worktree-");
     fs::write(dir.path().join(".git"), "not a gitfile").expect("write .git");
     let named = serde_json::json!({ "name": "x", "cwd": dir.path() }).to_string();
-    for (kind, stdin) in [
-        (Kind::Create, ""),
-        (Kind::Create, "not json"),
-        (Kind::Create, named.as_str()),
-        (Kind::Remove, ""),
-        (Kind::Stop, ""),
+    for (kind, stdin, start) in [
+        (Kind::Create, "", "dx: bad_hook_input: "),
+        (Kind::Create, "not json", "dx: bad_hook_input: "),
+        (Kind::Create, named.as_str(), "dx: "),
+        (Kind::Remove, "", "dx: bad_hook_input: "),
+        (Kind::Stop, "", "dx: bad_hook_input: "),
     ] {
         let (code, out, err) = hook(kind, stdin, dir.path());
         assert_eq!(code, 1i32, "{kind:?} {stdin:?}: {err}");
         assert_eq!(out, "", "{kind:?} {stdin:?}");
-        assert!(err.starts_with("dx worktree: "), "{err}");
+        assert!(err.starts_with(start), "{err}");
+        assert_eq!(next_steps(&err).len(), 1usize, "{err}");
         if matches!(stdin, "" | "not json") {
             assert!(err.contains("on stdin"), "{err}");
         }

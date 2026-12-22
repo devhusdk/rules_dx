@@ -18,21 +18,19 @@ archive_deploy(
 )
 ```
 
-Check what it would publish. Nothing leaves your machine:
+Run it:
 
 ```sh
 dx deploy //app:tasks_deploy
 ```
 
-Publish it:
+This writes `tasks_deploy.tar.gz` and `tasks_deploy.tar.gz.sha256` into the
+workspace root. Nothing leaves your machine.
 
-```sh
-dx deploy --apply //app:tasks_deploy
-```
-
-Registry rules also need credentials and an `<X>_APPROVED=1` variable in your
-shell. Each rule's section names them. The [`dx deploy`](../docs/cli/commands/deploy.md)
-page lists every flag.
+For a rule that publishes to a registry, the same command is a dry run.
+Publish with `dx deploy --apply <label>`, the credentials and an
+`<X>_APPROVED=1` variable in your shell. Each rule's section names them. The
+[`dx deploy`](../docs/cli/commands/deploy.md) page lists every flag.
 
 ## Rules
 
@@ -62,18 +60,20 @@ page lists every flag.
 | Packagist | [`packagist_deploy`](#packagist_deploy) |
 
 Debug symbols: [`split_debug_info`](#split_debug_info),
-[`dsym`](#dsym) and [`pdb`](#pdb).
+[`dsym`](#dsym) and [`pdb`](#pdb). Files for the other rules: [`sbom`](#sbom)
+and [`resources`](#resources).
 
 ## Dry run and publish
 
 `dx deploy <label>` builds the target and runs a dry run. The dry run
-stages, checks and prints what it would publish. It contacts no registry.
+stages, checks and prints what it would publish. It uploads nothing and needs
+no credentials. The [API check](#public-api-compatibility) reads earlier
+releases from the registry.
 
 `dx deploy --apply <label>` publishes. Each rule still needs its own
 `<X>_APPROVED=1` variable and credentials. dx never sets them: you set them in
-your shell, and CI sets them in `reusable-release.yml`. In an agent session
-`--apply` is refused unless `CI=true`. A plain `bazel run` of a deploy target
-publishes only with `DX_DEPLOY_LIVE=1`.
+your shell, and CI sets them in `reusable-release.yml`. A plain `bazel run`
+of a deploy target publishes only with `DX_DEPLOY_LIVE=1`.
 
 ## Attributes every rule takes
 
@@ -82,14 +82,13 @@ publishes only with `DX_DEPLOY_LIVE=1`.
 `linux_package_deploy`. The build fails when the published files together are
 larger, and prints both sizes in bytes. Empty means no budget.
 
-`sbom` is optional. It is a `sbom` target, and every `*_deploy` macro takes
-it. `dx deploy` prints `SBOM of <label>: <file> <n> packages`.
+`sbom` is optional. It is a [`sbom`](#sbom) target, and every `*_deploy` macro
+takes it. `dx deploy` prints `SBOM of <label>: <file> <n> packages`.
 
 Every `*_deploy` macro ends with the same four attributes: `tags`,
 `visibility`, `testonly` and `target_compatible_with`. Each one is passed on
 to the `deployment` target and to every helper target the macro makes, such
 as the `_config`, `_pack` and archive targets.
-
 
 ## maven_deploy
 
@@ -125,7 +124,7 @@ from `parent`. `packaging` must be absent or `jar`. The pom also needs
 `developers/developer`, `scm/url`, `scm/connection` and
 `scm/developerConnection`. The error names every missing field.
 
-Check it first. This needs no credentials and does not contact Central:
+Check it first. This needs no credentials and uploads nothing:
 
 ```sh
 dx deploy //pkg:maven_demo
@@ -170,7 +169,7 @@ is already published, after the deployment id is printed.
 
 A live run refuses, with exit code 1, when:
 
-- The version is `0.0.0` or ends in `-SNAPSHOT`.
+- The version is `0.0.0` or `0.0.0-dryrun`, or ends in `-SNAPSHOT`.
 - `MAVEN_USERNAME` or `MAVEN_PASSWORD` is missing.
 - `MAVEN_PUBLISH_APPROVED=1` is missing.
 - `MAVEN_GPG_KEY` is missing and `MAVEN_ALLOW_UNSIGNED=1` is not set.
@@ -213,10 +212,7 @@ Check it first. This needs no credentials:
 dx deploy //pkg:npm_demo
 ```
 
-The dry run stages the tarball and a local feed. It does not run `npm` or
-contact the registry. The publish runs the Node.js and npm that rules_dx pins,
-never `npm` from `PATH`, and they are only fetched for builds that use an npm
-target.
+The dry run stages the tarball and a local feed. It does not run `npm`.
 
 Before you publish, you need:
 
@@ -231,8 +227,17 @@ NPM_PUBLISH_APPROVED=1 NPM_API_TOKEN=... \
 dx deploy --apply //pkg:npm_demo
 ```
 
-If the version is already published, `npm publish` fails and the run exits 1.
-`NPM_PUBLISH_DRY_RUN` is refused. Use `dx deploy` without `--apply` instead.
+If the version is already published, `npm publish` fails. When `npm` fails,
+the run exits with npm's own code.
+
+A live run refuses, with exit code 1, when:
+
+- `NPM_API_TOKEN` is missing, or holds whitespace or control characters.
+- `NPM_PUBLISH_APPROVED=1` is missing.
+- `provenance` is `required` and there is no CI OIDC identity.
+
+Every run refuses when `NPM_PUBLISH_DRY_RUN` is set. For a dry run, leave out
+`--apply`.
 
 ## cloudflare_pages_deploy
 
@@ -317,9 +322,8 @@ The run is refused when `CLOUDFLARE_PUBLISH_APPROVED=1` is missing, when
 you pass arguments or `--dry-run`, or when `CLOUDFLARE_ACCOUNT_ID` is set to
 a value other than `account_id`.
 
-Exit codes: `0` published or checked, `1` any failure or refusal. When
-Wrangler fails, the run exits with Wrangler's own code and prints its output
-with the token removed.
+When Wrangler fails, the run exits with Wrangler's own code and prints its
+output with the token removed. Any other failure or refusal exits 1.
 
 ## archive_deploy
 
@@ -351,13 +355,12 @@ bazel build //pkg:tasks_deploy_archive //pkg:tasks_deploy_checksum
 Copy both into the workspace root, or into one directory you name:
 
 ```sh
-dx deploy --apply //pkg:tasks_deploy
-dx deploy --apply //pkg:tasks_deploy -- /tmp/out
+dx deploy //pkg:tasks_deploy
+dx deploy //pkg:tasks_deploy -- /tmp/out
 ```
 
-The run checks the tarball against its checksum before it copies. More than
-one directory argument is refused. Exit codes: `0` released, `1` any failure
-or refusal.
+The run checks the tarball against its checksum before it copies. `--apply`
+does the same, because there is nothing to upload.
 
 For an app built with GCC on Linux, `@rules_dx//cc:gcc_linux_glibc` is an
 `os_supplied` runtime that records the pinned glibc floor. The
@@ -380,7 +383,7 @@ consumer_archive(
     app = ":ledger",
     min_runtime = "glibc-2.34",
     notice = "NOTICE",
-    platform = "@rules_dx//tools/platforms:linux_x86_64",
+    platforms = ["linux_x86_64"],
     resources = [":runtime"],
 )
 ```
@@ -399,19 +402,19 @@ bazel build //pkg:ledger_release //pkg:ledger_release_checksum
 - `min_runtime`: required. A non-empty requirement such as `glibc-2.34`.
 - `notice`: required. Exactly one file, stored as `NOTICE`.
 - `license_file`: optional. Exactly one file, stored as `LICENSE`.
-- `platform`: a Bazel platform, the label that names an OS and CPU. Its os
-  and cpu go into `IDENTITY.txt`. The os is `linux`, `macos` or `windows` and
-  the cpu `x86_64` or `aarch64`. Defaults to the platform you build for, so
-  it cannot disagree with `target_compatible_with`. The app and runtime are
-  not rebuilt for it.
+- `platforms`: one [platform name](../platforms/README.md) or platform label.
+  The app, runtime and resources build for it, and its os and cpu go into
+  `IDENTITY.txt`. The os is `linux`, `macos` or `windows` and the cpu
+  `x86_64` or `aarch64`. Defaults to the platform you build for.
 - `linkage`: `static` or `dynamic`. Defaults to `dynamic`.
 - `runtime`: files the app needs at run time. Each lands at the archive root
   under its own file name, mode 0644. Native libraries (`.dll`, `.dylib`,
   `.so` or `.so.<n>`) must come through a `native_runtime` target. A
   plain file with such a name fails the build. Defaults to `[]`.
 - `format`: `tar.gz` or `zip`. Defaults to `tar.gz`.
-- `resources`: targets whose files land under `resources/`. Each file must
-  sit under a directory named after its target. Defaults to `[]`.
+- `resources`: targets whose files land under `resources/`, such as a
+  [`resources`](#resources) target. Each file must sit under a directory
+  named after its target. Defaults to `[]`.
 - `check_imports`: defaults to `True`. See below.
 - `tags`: Bazel tags for every target the macro makes.
 - `target_compatible_with`: platform constraints. An archive for another OS
@@ -451,11 +454,9 @@ native_runtime(
 The build also checks which libraries the app and each shipped runtime file
 load. Each one (ELF `DT_NEEDED`, Mach-O load command, PE import) must be
 shipped in the archive, be a system library for that format, or be listed in
-an `os_supplied` runtime's `provides`. The system libraries are the
-`SYSTEM_IMPORTS` list in `deploy/private/src/imports.rs`. Otherwise the
-build fails with `<member>: not shipped and not a system import: [...]`.
-Files that are not binaries are skipped. Set `check_imports = False` to turn
-the check off.
+an `os_supplied` runtime's `provides`. Otherwise the build fails with
+`<member>: not shipped and not a system import: [...]`. Files that are not
+binaries are skipped. Set `check_imports = False` to turn the check off.
 
 To ship the pinned GCC's `libstdc++.so.6` and `libgcc_s.so.1`, use
 `@rules_dx//cc:gcc_linux_libstdcxx`. It is an `app_local` runtime with the
@@ -496,9 +497,7 @@ dx deploy //pkg:crates_demo
 
 The dry run checks the staged `Cargo.toml` and stages
 `<name>-vendor/vendor/<name>/` and `<name>-vendor/registry/<name>/<version>/`.
-It runs `cargo package --list` with the Rust toolchain that rules_dx pins. The
-dry run and the publish never look for `cargo` on `PATH`, and the toolchain is
-only fetched for builds that use a crates target.
+It runs `cargo package --list`.
 
 Before you publish, you need:
 
@@ -516,7 +515,7 @@ registry's message and the run exits 1.
 
 A live run refuses, with exit code 1, when:
 
-- The version is `0.0.0`.
+- The version is `0.0.0` or `0.0.0-dryrun`.
 - `CRATES_ALLOW_DIRTY=1` is set.
 - `CRATES_API_TOKEN` is missing.
 - `CRATES_PUBLISH_APPROVED=1` is missing.
@@ -578,7 +577,7 @@ gets. These variables pass through, so point them at the pinned OTP:
 
 A live run refuses, with exit code 1, when:
 
-- The version is `0.0.0`.
+- The version is `0.0.0` or `0.0.0-dryrun`.
 - `HEX_API_TOKEN` is missing.
 - `HEX_PUBLISH_APPROVED=1` is missing.
 
@@ -612,11 +611,10 @@ Check it first. This needs no credentials and pushes nothing:
 dx deploy //pkg:rubygems_demo
 ```
 
-The dry run never looks for `gem` on `PATH`, and the pinned Ruby is only
-fetched for builds that use a RubyGems target. It stages the sources and runs
-`gem build`. It checks that the gemspec name and version
-match the target, and that the gem packs exactly the sources, not counting
-the gemspec. It writes `<name>-<version>.gem` to the output directory.
+The dry run stages the sources and runs `gem build`. It checks that the
+gemspec name and version match the target, and that the gem packs exactly the
+sources, not counting the gemspec. It writes `<name>-<version>.gem` to the
+output directory.
 
 Before you publish, you need:
 
@@ -635,7 +633,7 @@ output lines and exits 1.
 
 A live run refuses, with exit code 1, when:
 
-- The gemspec version is `0.0.0`.
+- The gemspec version is `0.0.0` or `0.0.0-dryrun`.
 - `RUBYGEMS_API_TOKEN` is missing.
 - `RUBYGEMS_PUBLISH_APPROVED=1` is missing.
 
@@ -670,7 +668,8 @@ github_deploy(
 - `sign`: `auto`, `off` or `required`. Defaults to `auto`. A live run signs
   each asset with the pinned cosign and uploads `<asset>.sigstore.json` when
   `COSIGN_KEY` is set or the run has a GitHub OIDC token
-  (`ACTIONS_ID_TOKEN_REQUEST_URL`). `required` fails without either.
+  (`ACTIONS_ID_TOKEN_REQUEST_URL`). `required` fails without either. For an
+  encrypted `COSIGN_KEY`, also set `COSIGN_PASSWORD`.
 - `registry_deploys`: `crates_deploy` and `maven_deploy` targets published
   in the same release. The release body gets an `## Attestations` section
   with one `gh attestation verify <file> -R <owner>/<repo> --signer-workflow
@@ -702,14 +701,13 @@ sign with, or `none`, and it lists each `<asset>.sigstore.json` it would
 upload.
 
 It also prints each asset's size in the latest published release, read with
-`gh release view` with the `gh` that rules_dx pins, so you can set a budget
-from it. Without a network or a login, it prints why that release is
-unavailable and still succeeds.
+`gh release view`, so you can set a budget from it. Without a network or a
+login, it prints why that release is unavailable and still succeeds.
 
 Before you publish, you need:
 
-- `gh` logged in. rules_dx supplies the `gh` binary and never looks for one on
-  `PATH`; it is only fetched for builds that use a release or tap target.
+- A GitHub login: `GH_TOKEN` or `GITHUB_TOKEN` in your shell, or an earlier
+  `gh auth login`.
 - The tag already pushed to GitHub.
 - `GITHUB_REPOSITORY` set to `<owner>/<repo>` when `registry_deploys` is
   set.
@@ -772,10 +770,8 @@ dx deploy //pkg:tool_tap
 ```
 
 The dry run writes `<name>-tap/Formula/<formula>.rb` and `would-run.txt`
-into the output tree. It then runs `ruby -c` on the formula with the Ruby
-that rules_dx pins, and exits 1 when the formula does not parse. The dry run
-never looks for `ruby` on `PATH`, and the pinned Ruby is only fetched for
-builds that use a tap target.
+into the output tree. It then runs `ruby -c` on the formula, and exits 1 when
+the formula does not parse.
 
 Before you publish, you need:
 
@@ -822,9 +818,10 @@ linux_package_deploy(
 - `install_path`: where `binary` is installed. Defaults to
   `/usr/bin/<package>`.
 - `formats`: any of `deb`, `rpm` and `apk`. Defaults to `["deb", "rpm"]`.
-- `platform`: a Linux x86_64 or arm64 Bazel platform label, recorded as the
-  package architecture, `amd64` or `arm64`. Defaults to the current target
-  platform. Other operating systems fail. The binary is not rebuilt for it.
+- `platforms`: `["linux_x86_64"]` or `["linux_arm64"]`. The binary and
+  `extra_files` build for it, and it sets the package architecture, `amd64`
+  or `arm64`. Defaults to the platform you build for. Other operating systems
+  fail.
 - `package`: the package name. Defaults to `name`. When you set it, `name`
   need not be a valid package name.
 - `maintainer`: `Name <email>`. Defaults to
@@ -890,7 +887,7 @@ pub_deploy(
 - `registry_url`: an https URL. Defaults to `https://pub.dev`.
 - `build_mode`: `debug`, `dev` or `release`. Defaults to `release`.
 - `api_compat`, `api_baseline`: see [Public API compatibility](#public-api-compatibility).
-  Flutter packages skip the check.
+  Flutter packages skip the check on hosts without the pinned Flutter SDK.
 
 Check it first. This needs no credentials and uploads nothing:
 
@@ -955,9 +952,7 @@ dx deploy //pkg:nuget_demo
 ```
 
 The dry run checks the nuspec id and version against `package` and
-`version`, and stages `<name>-feed/` with the nupkg. It does not run
-`dotnet`. The push uses the .NET SDK that rules_dx pins, never `dotnet` from
-`PATH`, and the SDK is only fetched for builds that use a NuGet target.
+`version`, and stages `<name>-feed/` with the nupkg.
 
 Before you publish, you need:
 
@@ -980,7 +975,6 @@ A live run refuses, with exit code 1, when:
 - The nuspec version is `0.0.0`.
 - `NUGET_API_TOKEN` is missing.
 - `NUGET_PUBLISH_APPROVED=1` is missing.
-- NuGet is older than 7.6.
 
 ## cpan_deploy
 
@@ -1245,7 +1239,7 @@ oci_image_from_binary(
 oci_deploy(
     name = "publish",
     image_tar = ":image",
-    platform = "@rules_dx//tools/platforms:linux_x86_64",
+    platforms = ["linux_x86_64"],
 )
 ```
 
@@ -1257,7 +1251,7 @@ bazel build //pkg:image
 
 With one platform, `<name>` is an `oci_image`. With several, it is an
 `oci_image_index` that builds the binary once per platform, and `oci_deploy`
-takes one `platform` of it. The macro also makes:
+takes one of its `platforms`. The macro also makes:
 
 - `<name>_load`: loads the image into a local container runtime when you
   `dx run` it. With several platforms it loads the first one.
@@ -1284,9 +1278,8 @@ image runs the base's own, or the `runtime` layer's.
   with a layer from the managed toolchain, installed under `/opt/<base>` on
   the distroless `cc` image. The dotnet runtime runs with invariant
   globalization.
-- `platforms`: Bazel platform labels, `@rules_dx//tools/platforms:linux_x86_64` or
-  `@rules_dx//tools/platforms:linux_arm64`, each at most once. Defaults to
-  `["@rules_dx//tools/platforms:linux_x86_64"]`.
+- `platforms`: `linux_x86_64`, `linux_arm64` or both. Defaults to
+  `["linux_x86_64"]`.
 - `structure_tests`: container-structure-test config files, `.yaml`, `.yml`
   or `.json`, that `dx typecheck` runs against the image. Defaults to `[]`.
 - `tags`, `visibility`, `testonly`: passed on to the image targets.
@@ -1307,16 +1300,16 @@ load("@rules_dx//deploy:defs.bzl", "oci_deploy")
 oci_deploy(
     name = "oci_demo",
     image_tar = ":oci_demo_tar",
-    platform = "@rules_dx//tools/platforms:linux_x86_64",
+    platforms = ["linux_x86_64"],
 )
 ```
 
 - `image_tar`: required. One image: a `docker save` or OCI layout archive,
   `.tar` or `.tar.gz`, or an OCI layout directory such as a rules_oci
   `oci_image`.
-- `platform`: required. The Bazel platform label of the image,
-  `@rules_dx//tools/platforms:linux_x86_64` or `@rules_dx//tools/platforms:linux_arm64`. The
-  deploy records it as `linux/amd64` or `linux/arm64`.
+- `platforms`: required. The one platform the image is for,
+  `["linux_x86_64"]` or `["linux_arm64"]`. It picks the image to push from an
+  image index, and does not rebuild `image_tar`.
 - `image_tag`: defaults to `latest`. At most 128 characters, and it must
   not start with `.` or `-`.
 - `registry`: defaults to `ghcr.io`. It may carry a path prefix, such as
@@ -1345,9 +1338,11 @@ token (`ACTIONS_ID_TOKEN_REQUEST_URL`). After the push it runs
 `cosign sign --yes <registry>/<repository>@<digest>` and, with `sbom`,
 `cosign attest --yes --type spdxjson --predicate <sbom> <ref>`. A keyless run
 then checks both with `cosign verify` and `cosign verify-attestation`. Set
-`COSIGN_REPOSITORY` to store the signatures in another repository.
+`COSIGN_REPOSITORY` to store the signatures in another repository, and
+`COSIGN_PASSWORD` when `COSIGN_KEY` is encrypted.
 
-Check it first. This needs no credentials and pushes nothing:
+Check it first. This needs no credentials and pushes nothing. It needs `trivy`
+on `PATH`, unless `scan` is `off`:
 
 ```sh
 dx deploy //pkg:oci_demo
@@ -1568,12 +1563,11 @@ publishing repository. A release through the rules_dx
 `reusable-release.yml` sets `PYPI_API_TOKEN` and uploads without
 attestations.
 
-A trusted-publishing run first signs the staged files with the
-`pypi-attestations` pinned in
-`deploy/private/pypi_attestations/uv.lock`.
-It passes the `.publish.attestation` files to `twine upload --attestations`.
-A `PYPI_API_TOKEN` upload is not signed. Neither is an upload from a
-macOS x86_64 or Windows arm64 host, where `cryptography` ships no wheel.
+A trusted-publishing run first signs the staged files with
+`pypi-attestations`, then passes the `.publish.attestation` files to
+`twine upload --attestations`. Signing does not work on macOS x86_64 and
+Windows arm64 hosts, so publish from there with `PYPI_API_TOKEN`. A
+`PYPI_API_TOKEN` upload is not signed.
 
 The live run does not write `<name>-wheelhouse/` and does not check file
 names. It runs `twine check --strict`, then
@@ -1597,8 +1591,7 @@ A live run refuses, with exit code 1, when:
 - Trusted publishing runs from a reusable workflow of another repository:
   the `job_workflow_ref` claim names a repository other than the
   `repository` claim.
-- It would sign on a windows_arm64 execution platform, where signing is
-  unavailable.
+- Trusted publishing runs on a macOS x86_64 or Windows arm64 host.
 
 Exit codes:
 
@@ -1793,6 +1786,71 @@ Look up an address, a relative virtual address, with `llvm-symbolizer`:
 llvm-symbolizer --obj=app.exe --pdb=app.pdb --relative-address 0x1000
 ```
 
+## sbom
+
+Use `sbom` to list the packages inside something you ship, as an SPDX JSON
+file. It only builds a file. Pass the target to a deploy rule's `sbom`
+attribute to publish it.
+
+```starlark
+load("@rules_dx//deploy:defs.bzl", "github_deploy", "sbom")
+
+sbom(
+    name = "app_sbom",
+    artifact = ":app",
+    package_name = "app",
+    supplier = "Example Org",
+)
+
+github_deploy(
+    name = "app_release",
+    artifacts = [":app"],
+    sbom = ":app_sbom",
+)
+```
+
+Build it:
+
+```sh
+bazel build //pkg:app_sbom
+```
+
+This writes `app.spdx.json`. It lists the Rust crates that `artifact` depends
+on, and the packages of each lock file you name.
+
+- `artifact`: required. The one file you ship.
+- `package_name`: the name of the described package and of the file. Defaults
+  to `name`.
+- `npm_lock`: a `package-lock.json`.
+- `go_mod`: a `go.mod`.
+- `maven_lock`: a Maven lock file.
+- `pip_lock`: a Python lock file.
+- `supplier`: who ships the package. Defaults to `rules_dx`, so set it to your
+  own organization.
+
+## resources
+
+Use `resources` to choose the path of each file in the `resources/` directory
+of a [`consumer_archive`](#consumer_archive).
+
+```starlark
+load("@rules_dx//deploy:defs.bzl", "resources")
+
+resources(
+    name = "runtime",
+    mappings = {
+        "banner.txt": "banner.txt",
+        ":sprites": "images/sprites.bin",
+    },
+)
+```
+
+- `mappings`: required. Each source label and the relative path its file
+  gets. A label gives exactly one file, and two labels cannot share a path.
+- `processor`: optional. A program that writes each file instead of copying
+  it. It gets `processor_args`, the source path and the output path.
+- `processor_args`: extra arguments for `processor`.
+
 ## opam_deploy
 
 Use `opam_deploy` to open a pull request to `ocaml/opam-repository` that adds
@@ -1821,8 +1879,7 @@ Check it first. This needs no credentials and contacts nothing:
 dx deploy //pkg:opam_demo
 ```
 
-The dry run lints the file with the pinned opam, a release download pinned by
-sha256. It prints the target path
+The dry run lints the file with opam and prints the target path
 `packages/<package>/<package>.<version>/opam`.
 
 Before you publish, you need:
@@ -1948,11 +2005,11 @@ prints why and is skipped. The tools are pinned and come with the rule.
 ## Common behavior
 
 Except for `cloudflare_pages_deploy`, a dry run writes into the workspace
-root, or into the directory you pass as the first argument. Every deploy
-target, `npm_deploy` included, rejects any other argument.
+root, or into one directory you pass after `--`. A second argument is refused.
 
-Deploy targets run through `dx deploy` or `bazel run`, which set
-`DX_DEPLOY_CONFIG`.
+`git` and the tools a rule's section says it needs come from your `PATH`. Every
+other tool comes with rules_dx, and is fetched only when a target you build
+needs it.
 
 A live run without its credentials or its `*_APPROVED=1` variable is refused.
 
@@ -1960,6 +2017,7 @@ Exit codes:
 
 - `0`: staged or published.
 - `1`: any failure or refusal.
+- npm's or Wrangler's own code when `npm publish` or the Wrangler upload fails.
 
 Publisher tools (`twine`, `dotnet`, `cargo`, `gh`, `npm`, `cabal`,
 `luarocks`) run with a cleared environment plus a keep-list for each tool.

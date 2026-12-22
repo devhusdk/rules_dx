@@ -1,6 +1,7 @@
 package python
 
 import (
+	"maps"
 	"slices"
 	"sort"
 	"strings"
@@ -92,11 +93,7 @@ func ParseImports(content []byte) []Import {
 		tree.Walk(tree.Root, visit)
 		addPytestPlugins(tree, add)
 	}
-	keys := make([]string, 0, len(set))
-	for key := range set {
-		keys = append(keys, key)
-	}
-	sort.Strings(keys)
+	keys := slices.Sorted(maps.Keys(set))
 	var out []Import
 	for _, key := range keys {
 		out = append(out, set[key])

@@ -72,6 +72,22 @@ fn is_dx_build_mode_config(value: &str) -> bool {
         .any(|build_mode| build_mode.config() == value)
 }
 
+pub(crate) fn split_after_last_config(options: &[String]) -> (&[String], &[String]) {
+    let end = options
+        .iter()
+        .enumerate()
+        .filter_map(|(index, option)| {
+            if option.starts_with("--config=") {
+                Some(index.saturating_add(1))
+            } else {
+                (option == "--config").then(|| index.saturating_add(2))
+            }
+        })
+        .next_back()
+        .unwrap_or(0);
+    options.split_at(end.min(options.len()))
+}
+
 pub(crate) fn without_build_mode_configs(options: &[String]) -> Vec<String> {
     let mut kept = Vec::with_capacity(options.len());
     let mut index = 0;

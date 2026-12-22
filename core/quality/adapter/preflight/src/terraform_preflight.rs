@@ -4,7 +4,7 @@ use std::path::{Component, Path, PathBuf};
 
 pub const RULE_MODULE_SOURCE: &str = "dx/terraform-module-source";
 pub const EXIT_PROBLEMS: i32 = 1;
-pub const EXIT_FAILED: i32 = 2;
+const EXIT_FAILED: i32 = 2;
 pub const SUBCOMMAND: &str = "terraform_preflight";
 pub const MODE_INIT: &str = "init";
 pub const MODE_FILE: &str = "file";

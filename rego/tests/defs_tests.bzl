@@ -1,13 +1,12 @@
 """rego_library ownership and provider proofs."""
 
 load("@bazel_skylib//lib:unittest.bzl", "asserts")
-load("//core:owns_class_test.bzl", "owns_class_test")
 load("//core/quality:sources.bzl", "QualitySourcesInfo")
 load("//core/testing:defs.bzl", "target_test")
 load("//rego/private:providers.bzl", "RegoInfo")
 load("//tools/testing:analysis_actions.bzl", "file_writes_named")
 
-owns_rego_class_test = owns_class_test("rego", ["app.rego"])
+visibility("private")
 
 def _transitive_context_impl(env, target):
     info = target[RegoInfo]

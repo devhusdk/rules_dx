@@ -3,10 +3,8 @@ load("//tools/testing:module_srcs.bzl", "module_srcs")
 load(":corpora.bzl", "CONFIG_JAVASCRIPT", "CONFIG_JSON", "CONFIG_TOML", "CONFIG_YAML", "config_labels")
 
 # gazelle:exclude buildifier
-# gazelle:exclude djlint
 # gazelle:exclude docstrfmt
 # gazelle:exclude eslint
-# gazelle:exclude gitleaks
 # gazelle:exclude graphql_eslint
 # gazelle:exclude julialint
 # gazelle:exclude lychee
@@ -58,7 +56,6 @@ filegroup(
         "//core/quality/configs/fortitude:files",
         "//core/quality/configs/fsharplint:files",
         "//core/quality/configs/gersemi:files",
-        "//core/quality/configs/gitleaks:files",
         "//core/quality/configs/govet:files",
         "//core/quality/configs/gplint:files",
         "//core/quality/configs/graphql_eslint:files",

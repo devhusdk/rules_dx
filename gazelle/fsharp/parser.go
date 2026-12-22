@@ -1,8 +1,9 @@
 package fsharp
 
 import (
+	"maps"
 	"regexp"
-	"sort"
+	"slices"
 	"strings"
 	"sync"
 
@@ -115,7 +116,7 @@ func importSet(paths []string) []string {
 			set[dotted] = struct{}{}
 		}
 	}
-	return sortedKeys(set)
+	return slices.Sorted(maps.Keys(set))
 }
 
 func namespaceCandidates(name string) []string {
@@ -140,7 +141,7 @@ func (f sourceFacts) localOpens() []string {
 			set[dotted] = struct{}{}
 		}
 	}
-	return sortedKeys(set)
+	return slices.Sorted(maps.Keys(set))
 }
 
 func (f sourceFacts) topModule() string {
@@ -220,7 +221,7 @@ func ParseDeclaredNames(content []byte) []string {
 			name = name[i+1:]
 		}
 		set[name] = struct{}{}
-		return sortedKeys(set)
+		return slices.Sorted(maps.Keys(set))
 	} else if !ok {
 		return nil
 	}
@@ -255,7 +256,7 @@ func ParseDeclaredNames(content []byte) []string {
 			inType = false
 		}
 	}
-	return sortedKeys(set)
+	return slices.Sorted(maps.Keys(set))
 }
 
 func ParseReferencedNames(content []byte, pkg string) []string {
@@ -302,7 +303,7 @@ func ParseReferencedNames(content []byte, pkg string) []string {
 		}
 		set[chain[0]] = struct{}{}
 	}
-	return sortedKeys(set)
+	return slices.Sorted(maps.Keys(set))
 }
 
 func hasPrefix(chain, prefix []string) bool {
@@ -324,15 +325,6 @@ func isIdentStart(c byte) bool {
 }
 
 func isIdentByte(c byte) bool { return isIdentStart(c) || isDigit(c) || c == '\'' }
-
-func sortedKeys(set map[string]struct{}) []string {
-	out := make([]string, 0, len(set))
-	for name := range set {
-		out = append(out, name)
-	}
-	sort.Strings(out)
-	return out
-}
 
 func treeDefinesMain(tree *treesitter.Tree) bool {
 	found := false

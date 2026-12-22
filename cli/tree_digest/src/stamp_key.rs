@@ -11,10 +11,10 @@ use std::time::UNIX_EPOCH;
 
 use dx_path::host::Os;
 use dx_path_resolve::lookup::find_command_in;
-use dx_process::rc::sections::load_rc;
 use dx_process_core::{
     CA_BUNDLE_ENV, DOWNLOADER_CONFIG_ENV, WORKTREE_HOLDER_ENV, WORKTREE_SESSION_ENV,
 };
+use dx_rc::load_rc;
 
 const FILE_VARS: [&str; 3] = [CA_BUNDLE_ENV, DOWNLOADER_CONFIG_ENV, "NETRC"];
 

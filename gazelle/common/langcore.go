@@ -3,6 +3,7 @@ package common
 import (
 	"bytes"
 	"fmt"
+	"maps"
 	"os"
 	"path"
 	"path/filepath"
@@ -121,7 +122,7 @@ func MergeStaleOwned(file *rule.File, result language.GenerateResult, kinds map[
 	if file == nil {
 		return result
 	}
-	excluded := excludePatterns(file)
+	excluded := ExcludePatterns(file)
 	for _, existing := range file.Rules {
 		if _, owned := kinds[existing.Kind()]; !owned || desired[existing.Kind()+"\x00"+existing.Name()] {
 			continue
@@ -137,7 +138,10 @@ func MergeStaleOwned(file *rule.File, result language.GenerateResult, kinds map[
 	return result
 }
 
-func excludePatterns(file *rule.File) []string {
+func ExcludePatterns(file *rule.File) []string {
+	if file == nil {
+		return nil
+	}
 	var patterns []string
 	for _, d := range file.Directives {
 		if d.Key == "exclude" {
@@ -349,6 +353,21 @@ func ReadSource(path string) ([]byte, error) {
 		return nil, err
 	}
 	return StripBOM(content), nil
+}
+
+func ReadImports(args language.GenerateArgs, languageName string, files []string, parse func(content []byte) []string, rep Reporter) []string {
+	names := make(map[string]bool)
+	for _, file := range files {
+		content, err := ReadSource(filepath.Join(args.Dir, filepath.FromSlash(file)))
+		if err != nil {
+			rep.Fail(InPackage(args.Rel), "%s: %s: read %s: %v", languageName, args.Rel, file, err)
+			continue
+		}
+		for _, name := range parse(content) {
+			names[name] = true
+		}
+	}
+	return slices.Sorted(maps.Keys(names))
 }
 
 type KindAttr struct {
@@ -832,11 +851,7 @@ func generateDirLibrary(args language.GenerateArgs, spec SingleDirSpec, sources,
 		return dirLibrary{}, false
 	}
 	if len(packages) > 1 {
-		names := make([]string, 0, len(packages))
-		for pkg := range packages {
-			names = append(names, pkg)
-		}
-		sort.Strings(names)
+		names := slices.Sorted(maps.Keys(packages))
 		rep.Fail(InPackage(args.Rel), "%s: %s: mixed packages %s in one directory; split the directory before adopting generation", spec.LanguageName, args.Rel, strings.Join(names, ", "))
 		return dirLibrary{}, false
 	}
@@ -1051,11 +1066,7 @@ func ResolveSingle(c *config.Config, ix *resolve.RuleIndex, r *rule.Rule, raw an
 	if len(deps) == 0 {
 		return
 	}
-	labels := make([]string, 0, len(deps))
-	for dep := range deps {
-		labels = append(labels, dep)
-	}
-	sort.Strings(labels)
+	labels := slices.Sorted(maps.Keys(deps))
 	have := r.AttrStrings(spec.Attr)
 	if union := UnionStrings(have, labels); !slices.Equal(union, have) {
 		r.SetAttr(spec.Attr, union)

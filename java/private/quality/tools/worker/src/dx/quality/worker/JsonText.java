@@ -4,13 +4,7 @@ import java.io.IOException;
 import java.io.Reader;
 import java.util.Locale;
 
-/**
- * The little JSON the worker protocol needs: read one value from a stream, quote one string.
- *
- * <p>Bazel may write a request across several lines, so values are read by structure, not by line.
- * Numbers come back as {@link Double} or {@link Long}, objects as {@link java.util.Map}, arrays as
- * {@link java.util.List}.
- */
+/** The JSON the worker protocol needs: read one value from a stream, quote one string. */
 public final class JsonText {
   /** The first printable character. */
   private static final int FIRST_PRINTABLE = 0x20;
@@ -26,8 +20,7 @@ public final class JsonText {
     return new JsonParser(source).value();
   }
 
-  /** Quotes {@code text} as a JSON string. */
-  /* default */ static String quote(final String text) {
+  static String quote(final String text) {
     final StringBuilder out = new StringBuilder(text.length() + 2).append('"');
     for (int i = 0; i < text.length(); i++) {
       final char letter = text.charAt(i);

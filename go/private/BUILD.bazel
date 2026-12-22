@@ -10,7 +10,6 @@ package(default_visibility = [
 
 exports_files([
     "bench_run.rs",
-    "cgo.bzl",
     "defs.bzl",
 ])
 

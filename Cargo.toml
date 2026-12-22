@@ -118,6 +118,7 @@ members = [
   "cli/rc",
   "deploy/private/release",
   "cli/roots",
+  "cli/sarif",
   "cli/sbom",
   "cli/sbom/schema",
   "cli/semver",

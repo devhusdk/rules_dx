@@ -235,7 +235,11 @@ fn scope_result(
             .and_then(Value::as_array)
             .into_iter()
             .flatten()
-            .map(|suppression| suppression.get("status")),
+            .map(|suppression| {
+                suppression
+                    .get("status")
+                    .map(|status| status.as_str().unwrap_or_default())
+            }),
     ) {
         return Ok(None);
     }

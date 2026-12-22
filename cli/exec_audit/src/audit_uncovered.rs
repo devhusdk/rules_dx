@@ -33,10 +33,10 @@ mod tests {
             messages,
             [
                 format!(
-                    "dx: no dependency set for d/{dub} (dub); advisories not checked, see docs/support-matrix.md"
+                    "dx: no dependency set for d/{dub} (dub); advisories not checked, see https://devhusdk.github.io/rules_dx/docs/support-matrix.html"
                 ),
                 format!(
-                    "dx: no dependency set for pkg/{mix} (hex); advisories not checked, see docs/support-matrix.md"
+                    "dx: no dependency set for pkg/{mix} (hex); advisories not checked, see https://devhusdk.github.io/rules_dx/docs/support-matrix.html"
                 ),
                 format!(
                     "dx: no dependency set for py/{pypi_lock} (pypi); advisories not checked, use a uv set"
@@ -46,6 +46,7 @@ mod tests {
     }
 }
 use dx_adopt::dependency_sets;
+use dx_error::docs_url;
 use dx_path::state::DX_DIR;
 use std::fs;
 use std::path::Path;
@@ -64,7 +65,7 @@ impl UnownedLock {
         let advice = if self.uv_hint {
             "use a uv set"
         } else {
-            "see docs/support-matrix.md"
+            concat!("see ", docs_url!("support-matrix"))
         };
         format!(
             "dx: no dependency set for {} ({}); advisories not checked, {advice}",

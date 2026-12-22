@@ -12,6 +12,13 @@ use dx_exec_core::common::git_output;
 const TOOL: &str = "dx";
 const DRIFT_RULE: &str = "dx/generated-drift";
 const STATE_RULE: &str = "dx/tracked-local-state";
+const UNSTAGED: &str = "C";
+
+#[derive(Default)]
+struct Index {
+    tracked: BTreeSet<String>,
+    unstaged: BTreeSet<String>,
+}
 
 pub(crate) fn findings(
     tree: &SourceTree,
@@ -22,52 +29,49 @@ pub(crate) fn findings(
     if !workspace.join("MODULE.bazel").is_file() {
         return Vec::new();
     }
-    let Ok(tracked) = git_output(
+    let Ok(listed) = git_output(
         runner,
         workspace,
         "ls-files",
-        &["ls-files", "-z", "--", ".dx", BAZELRC],
+        &[
+            "ls-files",
+            "-z",
+            "-t",
+            "--cached",
+            "--modified",
+            "--",
+            ".dx",
+            BAZELRC,
+        ],
     ) else {
         return Vec::new();
     };
-    let tracked_paths = paths(&tracked);
+    let Index { tracked, unstaged } = index_of(&listed);
     let mut found = Vec::new();
-    if tracked_paths.iter().any(|path| dx_adopt::is_dx_state(path)) {
+    if tracked.iter().any(|path| dx_adopt::is_dx_state(path)) {
         found.push(finding(
             STATE_RULE,
             LOCAL_DIR,
             format!("{LOCAL_DIR} is committed; run `git rm -r --cached {LOCAL_DIR}`"),
         ));
     }
-    let Ok(planned) = dx_generate::plan(workspace, &mut || dx_adopt::detected_families(tree))
-    else {
+    let Ok(planned) = tree.generated() else {
         return found;
     };
-    let unstaged = git_output(
-        runner,
-        workspace,
-        "diff",
-        &["diff", "--relative", "--name-only", "-z", "--", ".dx"],
-    )
-    .ok()
-    .map(|out| paths(&out));
-    for path in &tracked_paths {
+    for path in &tracked {
         let Some(bytes) = planned.get(path) else {
             if rewritten.contains(path) {
                 found.push(drift(path, "is not rendered by the generator any more"));
             }
             continue;
         };
-        let staged = unstaged
-            .as_ref()
-            .is_some_and(|listed| !listed.contains(path));
         let on_disk = fs::read(workspace.join(path)).ok();
-        if !staged || on_disk.as_ref() != Some(bytes) || rewritten.contains(path) {
+        if unstaged.contains(path) || on_disk.as_ref() != Some(bytes) || rewritten.contains(path) {
             found.push(drift(path, "differs from the generator output"));
         }
     }
-    if tracked_paths.contains(BAZELRC)
-        && !tracked_paths.contains(PRESET)
+    if tracked.contains(BAZELRC)
+        && !tracked.contains(PRESET)
         && dx_adopt::inspect_preset(workspace).is_ok_and(|state| state.is_imported())
     {
         found.push(finding(
@@ -81,12 +85,21 @@ pub(crate) fn findings(
     found
 }
 
-fn paths(listing: &[u8]) -> BTreeSet<String> {
-    listing
-        .split(|byte| *byte == 0)
-        .filter(|raw| !raw.is_empty())
-        .map(|raw| String::from_utf8_lossy(raw).into_owned())
-        .collect()
+fn index_of(listing: &[u8]) -> Index {
+    let mut index = Index::default();
+    for record in listing.split(|byte| *byte == 0) {
+        let text = String::from_utf8_lossy(record);
+        let Some((tag, path)) = text.split_once(' ') else {
+            continue;
+        };
+        let paths = if tag == UNSTAGED {
+            &mut index.unstaged
+        } else {
+            &mut index.tracked
+        };
+        let _inserted = paths.insert(path.to_owned());
+    }
+    index
 }
 
 fn drift(path: &str, what: &str) -> DiagnosticEvent {
@@ -225,7 +238,7 @@ mod tests {
     }
 
     #[test]
-    fn the_check_runs_git_twice_whatever_the_file_count() {
+    fn the_check_runs_git_once_whatever_the_file_count() {
         let scratch = committed();
         let root = scratch.path();
         let runner = Git::default();
@@ -233,7 +246,16 @@ mod tests {
         assert!(found.is_empty(), "{found:?}");
         let tracked = dx_test_git::git_ok(root, root, &["ls-files", "--", ".dx"]);
         assert!(tracked.lines().count() > 1, "{tracked}");
-        assert_eq!(*runner.verbs.borrow(), ["ls-files", "diff"]);
+        assert_eq!(*runner.verbs.borrow(), ["ls-files"]);
+    }
+
+    #[test]
+    fn a_deleted_file_is_drift() {
+        let scratch = committed();
+        let root = scratch.path();
+        fs::remove_file(root.join(GENERATED)).unwrap();
+        let want = vec![(Some(DRIFT_RULE.to_owned()), Some(GENERATED.to_owned()))];
+        assert_eq!(rules(root, &[]), want);
     }
 
     #[test]

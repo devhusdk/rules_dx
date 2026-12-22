@@ -41,6 +41,7 @@ selects.config_setting_group(
 
 dx_unavailable_tool(
     name = "odoc_unavailable",
+    lang = "ocaml",
     tool = "odoc",
 )
 

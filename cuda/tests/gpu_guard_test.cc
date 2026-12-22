@@ -18,9 +18,8 @@ constexpr unsigned kReportThenFault = 1;
 constexpr int kNoRecord = -1;
 constexpr int kReached = 7;
 
-// The test binary doubles as the probe child. Faulting here, outside any gtest
-// body, matters because gtest would otherwise catch the exception itself.
-void TestProbe(const dx_gpu_probe_sink *sink, unsigned selector) noexcept {
+void ProbeOutsideGtestSoItsFaultIsUncaught(const dx_gpu_probe_sink *sink,
+                                           unsigned selector) noexcept {
   const int reached = kReached;
   dx_gpu_probe_write(sink, &reached, sizeof(reached));
 #ifdef _WIN32
@@ -34,14 +33,18 @@ void TestProbe(const dx_gpu_probe_sink *sink, unsigned selector) noexcept {
 
 TEST(GpuGuardTest, CleanProbeReturnsZeroAndRecord) {
   int record = kNoRecord;
-  EXPECT_EQ(dx_gpu_probe(kReport, &TestProbe, &record, sizeof(record)), 0UL);
+  EXPECT_EQ(dx_gpu_probe(kReport, &ProbeOutsideGtestSoItsFaultIsUncaught,
+                         &record, sizeof(record)),
+            0UL);
   EXPECT_EQ(record, kReached);
 }
 
 #ifdef _WIN32
 TEST(GpuGuardTest, FaultingProbeReturnsCodeAndLastRecord) {
   int record = kNoRecord;
-  EXPECT_EQ(dx_gpu_probe(kReportThenFault, &TestProbe, &record, sizeof(record)),
+  EXPECT_EQ(dx_gpu_probe(kReportThenFault,
+                         &ProbeOutsideGtestSoItsFaultIsUncaught, &record,
+                         sizeof(record)),
             static_cast<unsigned long>(EXCEPTION_ACCESS_VIOLATION));
   EXPECT_EQ(record, kReached);
 }
@@ -50,7 +53,8 @@ TEST(GpuGuardTest, FaultingProbeReturnsCodeAndLastRecord) {
 } // namespace
 
 int main(int argc, char **argv) {
-  if (dx_gpu_probe_child(argc, argv, &TestProbe) != 0) {
+  if (dx_gpu_ran_as_probe_child(argc, argv,
+                                &ProbeOutsideGtestSoItsFaultIsUncaught) != 0) {
     return 0;
   }
   testing::InitGoogleTest(&argc, argv);

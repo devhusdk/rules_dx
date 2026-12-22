@@ -1140,11 +1140,7 @@ pub(crate) fn execute(
 }
 
 fn extract_semanticdb(jar: &Path, into: &Path) -> Result<(), String> {
-    match fs::remove_dir_all(into) {
-        Ok(()) => {}
-        Err(err) if err.kind() == io::ErrorKind::NotFound => {}
-        Err(err) => return Err(format!("clearing {}: {err}", into.display())),
-    }
+    dx_tool_sys::fs::remove_tree(into).map_err(|err| err.to_string())?;
     semanticdb::extract(jar, into, semanticdb::Limits::DEFAULT)
 }
 

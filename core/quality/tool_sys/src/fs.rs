@@ -1,4 +1,5 @@
 use std::fs;
+use std::io;
 use std::path::Path;
 
 #[inline]
@@ -25,6 +26,29 @@ pub fn make_writable(path: &Path) {
         for entry in fs::read_dir(path).into_iter().flatten().flatten() {
             make_writable(&entry.path());
         }
+    }
+}
+
+#[inline]
+pub fn remove_tree(path: &Path) -> io::Result<()> {
+    let removed = match fs::remove_dir_all(path) {
+        Err(error)
+            if !matches!(
+                error.kind(),
+                io::ErrorKind::NotFound | io::ErrorKind::NotADirectory
+            ) =>
+        {
+            make_writable(path);
+            fs::remove_dir_all(path)
+        }
+        first => first,
+    };
+    match removed {
+        Err(error) if error.kind() != io::ErrorKind::NotFound => Err(io::Error::new(
+            error.kind(),
+            format!("remove {}: {error}", path.display()),
+        )),
+        Ok(()) | Err(_) => Ok(()),
     }
 }
 

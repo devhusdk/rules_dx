@@ -121,6 +121,24 @@ fn scratch_close_removes_a_read_only_tree() {
 }
 
 #[test]
+fn a_dropped_scratch_takes_its_read_only_tree_along() {
+    let root = temp("dropped_read_only");
+    let scratch = Scratch::create(&root).expect("scratch");
+    let tree = scratch.root().to_owned();
+    let locked = tree.join("locked");
+    fs::create_dir_all(&locked).expect("locked dir");
+    fs::write(locked.join("file"), b"x").expect("file");
+    for entry in [locked.join("file"), locked] {
+        let mut permissions = fs::metadata(&entry).expect("entry").permissions();
+        permissions.set_readonly(true);
+        fs::set_permissions(&entry, permissions).expect("read-only");
+    }
+    dx_test_scratch::obey_permissions();
+    drop(scratch);
+    assert!(!tree.exists());
+}
+
+#[test]
 fn scratch_root_resolves_a_symlinked_parent() {
     let base = temp("linked");
     let real = base.join("real");

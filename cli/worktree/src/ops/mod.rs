@@ -623,7 +623,11 @@ pub(crate) use self::add::{adopt, give_back, remove_fresh_slot};
 pub(crate) use self::add::{check_branch, held_on, lease_locked, refresh};
 #[cfg(test)]
 pub(crate) use self::apply::prune_apply;
-pub(crate) use self::bazelrc::{open_regular, read_bounded, user_bazelrc, without_slot_block};
+#[cfg(test)]
+pub(crate) use self::bazelrc::{copy_includes, write_only_slot_settings};
+pub(crate) use self::bazelrc::{
+    open_regular, read_bounded, split_slot_block, user_bazelrc, without_slot_block,
+};
 pub(crate) use self::hold::holder_alive;
 #[cfg(test)]
 pub(crate) use self::hold::holder_running;

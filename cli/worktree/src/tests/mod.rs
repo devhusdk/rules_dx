@@ -15,5 +15,6 @@ mod support;
 mod sweep;
 mod symlinked_cache;
 mod unreadable;
+mod written;
 
 pub(crate) use self::support::*;

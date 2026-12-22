@@ -69,6 +69,9 @@ rules_rust.patch(
         "//patches/rules_rust:clippy_metadata_output.patch",
         "//patches/rules_rust:package_metadata.patch",
         "//patches/rules_rust:msvc_strip_no_pdb.patch",
+        "//patches/rules_rust:env_path_mapping.patch",
+        "//patches/rules_rust:ambiguous_lib_names.patch",
+        "//patches/rules_rust:wasm_bindgen_path_mapping.patch",
     ],
     strip = 1,
 )
@@ -318,10 +321,7 @@ single_version_override(
         "//patches/windows_support:rules_dx_hosts.patch",
         "//patches/windows_support:hostarm64_packages.patch",
         "//patches/windows_support:dx_msvc_layout.patch",
-        "//patches/windows_support:pins.patch",
-        "//patches/windows_support:reproducible_extensions.patch",
         "//patches/windows_support:dx_cc_extension.patch",
-        "//patches/windows_support:license_ids.patch",
         "//patches/windows_support:asan_packages.patch",
         "//patches/windows_support:drop_downloads.patch",
     ],
@@ -403,6 +403,7 @@ single_version_override(
     patches = [
         "//patches/gazelle:sdk_path_host_cache_only.patch",
         "//patches/gazelle:package_metadata_license.patch",
+        "//patches/gazelle:no_exec_go_tools.patch",
     ],
     version = "0.54.0",
 )
@@ -868,7 +869,21 @@ maven_tools.install(
         "https://repo1.maven.org/maven2",
     ],
 )
-use_repo(maven_tools, "dx_dokka", "dx_scalafix")
+maven_tools.from_toml(
+    name = "dx_pmd",
+    libs_versions_toml = "//java/private/deps:pmd/libs.versions.toml",
+)
+maven_tools.install(
+    name = "dx_pmd",
+    excluded_artifacts = ["net.sourceforge.pmd:pmd-designer"],
+    fail_if_repin_required = True,
+    lock_file = "//java/private/deps:pmd/maven_install.json",
+    repositories = [
+        "https://maven-central.storage-download.googleapis.com/maven2",
+        "https://repo1.maven.org/maven2",
+    ],
+)
+use_repo(maven_tools, "dx_dokka", "dx_pmd", "dx_scalafix")
 
 osx = use_extension("@llvm//extensions:osx.bzl", "osx")
 osx.frameworks(names = [
@@ -1137,10 +1152,7 @@ dx_pins.archive(
         "//patches/windows_support:rules_dx_hosts.patch",
         "//patches/windows_support:hostarm64_packages.patch",
         "//patches/windows_support:dx_msvc_layout.patch",
-        "//patches/windows_support:pins.patch",
-        "//patches/windows_support:reproducible_extensions.patch",
         "//patches/windows_support:dx_cc_extension.patch",
-        "//patches/windows_support:license_ids.patch",
         "//patches/windows_support:asan_packages.patch",
         "//patches/windows_support:drop_downloads.patch",
     ],
@@ -1304,9 +1316,7 @@ dx_pins.archive(
     name = "rules_dotnet",
     dropped = ["MODULE.bazel"],
     patches = [
-        "//patches/rules_dotnet:bootstrap_module.patch",
-        "//patches/rules_dotnet:toolchain_aliases.patch",
-        "//patches/rules_dotnet:toolchain_type_alias.patch",
+        "//patches/rules_dotnet:rules_dx_toolchains.patch",
         "//patches/rules_dotnet:target_runtime.patch",
         "//patches/rules_dotnet:fsharp_pdb_path.patch",
         "//patches/rules_dotnet:exec_compiler_wrapper.patch",
@@ -1577,6 +1587,7 @@ dx_pins.archive(
         "//patches/rules_haskell:cabal_setup_cc.patch",
         "//patches/rules_haskell:merge_objects_target.patch",
         "//patches/rules_haskell:cabal_output_root_paths.patch",
+        "//patches/rules_haskell:stub_coverage_flags.patch",
     ],
     pins = "//haskell:pins.json",
     starlark = "BUILD.bazel",
@@ -1642,8 +1653,7 @@ dx_pins.archive(
     patches = [
         "//patches/rules_julia:in_process_resolve_test.patch",
         "//patches/rules_julia:locate_installed_package.patch",
-        "//patches/rules_julia:toolchain_type_alias.patch",
-        "//patches/rules_julia:version_alias.patch",
+        "//patches/rules_julia:rules_dx_aliases.patch",
         "//patches/rules_julia:cc_common_bzl_library.patch",
         "//patches/rules_julia:julia_1_13.patch",
         "//patches/rules_julia:artifact_platforms.patch",
@@ -1790,7 +1800,6 @@ dx_pins.archive(
         "//patches/rules_ruby:rubyinstaller_archive.patch",
         "//patches/rules_ruby:share_package.patch",
         "//patches/rules_ruby:toolchains_hub.patch",
-        "//patches/rules_ruby:toolchain_type_alias.patch",
         "//patches/rules_ruby:runfiles_dir_launcher.patch",
     ],
     pins = "//ruby:pins.json",
@@ -3158,13 +3167,13 @@ dx_quality_uv.project(
 )
 dx_quality_uv.project(
     hub_name = "dx_quality_pypi",
-    lock = "//core/quality/tools/python/sqlfluff:uv.lock",
-    pyproject = "//core/quality/tools/python/sqlfluff:pyproject.toml",
+    lock = "//core/quality/tools/python/sqlfluff_deps:uv.lock",
+    pyproject = "//core/quality/tools/python/sqlfluff_deps:pyproject.toml",
 )
 dx_quality_uv.project(
     hub_name = "dx_quality_pypi",
-    lock = "//core/quality/tools/python/docstrfmt:uv.lock",
-    pyproject = "//core/quality/tools/python/docstrfmt:pyproject.toml",
+    lock = "//core/quality/tools/python/docstrfmt_deps:uv.lock",
+    pyproject = "//core/quality/tools/python/docstrfmt_deps:pyproject.toml",
 )
 dx_quality_uv.project(
     hub_name = "dx_quality_pypi",
@@ -4065,7 +4074,6 @@ use_repo(
     "jvm_google_java_format",
     "jvm_ktfmt",
     "jvm_pkl_lsp",
-    "jvm_pmd_dist",
     "jvm_spotbugs_dist",
     "jvm_tree_sitter",
     "jvm_tree_sitter_pkl",

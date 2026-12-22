@@ -26,6 +26,7 @@ single_version_override(
         "//patches/rules_rs:preview_tools_link_rustc_lib.patch",
         "//patches/rules_rs:sync_unwind_apple_aarch64.patch",
         "//patches/rules_rs:share_registry_spokes.patch",
+        "//patches/rules_rs:patched_out_dependencies.patch",
     ],
     version = "0.2.7",
 )
@@ -50,6 +51,7 @@ rules_rust.patch(
         "//patches/rules_rust:prost_metadata_subdir.patch",
         "//patches/rules_rust:prost_tonic_runtime_optional.patch",
         "//patches/rules_rust:proc_macro_exec_forward.patch",
+        "//patches/rules_rust:rust_analyzer_generated_srcs.patch",
         "//patches/rules_rust:dep_srcs_inputs.patch",
         "//patches/rules_rust:cc_common_bzl_library.patch",
         "//patches/rules_rust:clippy_no_linker_inputs.patch",
@@ -342,29 +344,25 @@ single_version_override(
 )
 
 # floor: equals tested; dev only, the kcov source build links libdw and libelf
-bazel_dep(name = "elfutils", version = "0.195", dev_dependency = True)
+bazel_dep(name = "elfutils", version = "0.195.bcr.1", dev_dependency = True)
 single_version_override(
     module_name = "elfutils",
     patch_strip = 1,
     patches = [
         "//patches/elfutils:musl.patch",
-        "//patches/elfutils:aarch64_config.patch",
         "//patches/elfutils:package_metadata.patch",
         "//patches/elfutils:unused_lock_result.patch",
     ],
-    version = "0.195",
+    version = "0.195.bcr.1",
 )
 
-# floor: equals tested; dev only, the repository contents cache test reads its source
-bazel_dep(name = "rules_m4", version = "0.3.1", dev_dependency = True)
+# floor: equals tested; dev only, elfutils asks for 0.3.1, which the repository contents cache cannot keep
+bazel_dep(name = "rules_m4", version = "0.3.2", dev_dependency = True)
 single_version_override(
     module_name = "rules_m4",
     patch_strip = 1,
-    patches = [
-        "//patches/rules_m4:repo_contents_cache.patch",
-        "//patches/rules_m4:void_pure_attribute.patch",
-    ],
-    version = "0.3.1",
+    patches = ["//patches/rules_m4:void_pure_attribute.patch"],
+    version = "0.3.2",
 )
 
 # floor: equals tested; libz-sys and the kcov source build link it; 1.4 fixes CVE-2026-85091 and six other memory-safety bugs
@@ -1626,6 +1624,7 @@ dx_pins.archive(
     patches = [
         "//patches/rules_fortran:toolchain_type_alias.patch",
         "//patches/rules_fortran:cc_common_bzl_library.patch",
+        "//patches/rules_fortran:deterministic_paths.patch",
     ],
     pins = "//fortran:pins.json",
     starlark = "BUILD.bazel",
@@ -1972,6 +1971,8 @@ dx_pins.archive(
     patches = [
         "//patches/julia:deterministic_image_fields.patch",
         "//patches/julia:deterministic_objectid.patch",
+        "//patches/julia:dead_nbits_stores.patch",
+        "//patches/julia:nonnull_for_analyzer.patch",
     ],
     pins = "//julia:pins.json",
 )
@@ -3405,6 +3406,13 @@ crate.annotation_select(
     repositories = ["dx_crates"],
     triples = ["x86_64-pc-windows-msvc"],
     version = "0.17.14",
+)
+crate.annotation(
+    crate = "starlark_syntax",
+    patch_args = ["-p1"],
+    patches = ["@rules_dx//patches/starlark_syntax:fewer_dependencies.patch"],
+    repositories = ["dx_crates"],
+    version = "0.14.2",
 )
 crate.annotation(
     crate = "cxx-qt-gen",

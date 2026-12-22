@@ -834,15 +834,20 @@ fn trivy_image_config_ignores_only_the_healthcheck_check() {
 }
 
 #[test]
-fn taplo_lint_schema_url_keeps_a_drive_root_verbatim_and_parses_to_it() {
-    let lint = taplo_lint(Path::new(BIN), &[Path::new(FILE)], None, Path::new(r"C:\s"));
+fn taplo_lint_schema_url_escapes_a_drive_root_and_parses_to_it() {
+    let lint = taplo_lint(
+        Path::new(BIN),
+        &[Path::new(FILE)],
+        None,
+        Path::new(r"C:\s#1"),
+    );
     let schema = lint
         .argv
         .windows(2)
         .find(|pair| pair[0] == "--schema")
         .map(|pair| pair[1].to_string_lossy().into_owned())
         .expect("schema flag");
-    assert!(schema.starts_with(r"file:///C:\s"), "{schema}");
+    assert_eq!(schema, "file:///C:/s%231/dx-taplo-lint/schema.json");
     let parsed = url::Url::parse(&schema).expect("url");
-    assert_eq!(parsed.path(), "/C:/s/dx-taplo-lint/schema.json");
+    assert_eq!(parsed.path(), "/C:/s%231/dx-taplo-lint/schema.json");
 }

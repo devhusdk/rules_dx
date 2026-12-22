@@ -1,5 +1,6 @@
 use super::lock_wiring::{module_lock_workspace, write_settled};
 use super::*;
+use std::io::ErrorKind;
 use std::path::PathBuf;
 
 pub(super) fn file_input(path: &Path, text: &str) -> String {
@@ -79,9 +80,12 @@ fn host_inputs_come_from_both_locks_and_every_fetched_repository() {
 fn an_unreadable_record_is_an_error() {
     let (guard, base) = output_base("dx-host-inputs-unreadable-");
     fs::write(base.join("MODULE.bazel.lock"), "{").expect("lock");
-    super::super::host_inputs::recorded(guard.path(), &base).expect_err("broken lock");
+    let broken = super::super::host_inputs::recorded(guard.path(), &base).expect_err("broken lock");
+    assert_eq!(broken.kind(), ErrorKind::UnexpectedEof);
     let missing = guard.path().join("missing");
-    super::super::host_inputs::recorded(guard.path(), &missing).expect_err("no output base");
+    let absent =
+        super::super::host_inputs::recorded(guard.path(), &missing).expect_err("no output base");
+    assert_eq!(absent.kind(), ErrorKind::NotFound);
 }
 
 #[test]

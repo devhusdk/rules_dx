@@ -1,0 +1,82 @@
+Upstream: held (periareon/rules_julia)
+--- a/julia/private/precompile.jl
++++ b/julia/private/precompile.jl
+@@ -24,21 +24,48 @@
+ """
+ 
+ """
+-    precompile_package(package)
++    precompile_package(package) -> Vector{String}
+ 
+-Write the cache of `package` to the first depot and load it.
++Write the cache of `package` to the first depot and load it, then do the same
++for the package extensions it completes. Return the names of those extensions.
+ 
+ A cache is made in another process. The one `Base.require` starts does not get
+ `COLLECTOR_FLAGS`, so it collects at times that depend on the clock, which moves
+ the objects whose addresses order the image. `Base.compilecache` can pass flags.
+ """
+ function precompile_package(package::String)
++    flags = collects_by_allocation() ? `$COLLECTOR_FLAGS -e $RUN_STDIN` : ``
+     id = Base.identify_package(package)
+     if id !== nothing && collects_by_allocation()
+-        flags = `$COLLECTOR_FLAGS -e $RUN_STDIN`
+         Base.compilecache(id, stderr, stdout; flags)
+     end
++    # Julia would make the caches of extensions itself, without the flags.
++    Base.loadable_extensions = Base.PkgId[]
+     Base.require(Main, Symbol(package))
++    Base.loadable_extensions = nothing
++    return precompile_extensions(flags)
++end
++
++"""
++    precompile_extensions(flags) -> Vector{String}
++
++Write a cache for each package extension whose packages are all loaded, unless
++a dependency's depot has one. A trigger can be in the system image, as
++`LinearAlgebra` is, so that loading the extended package completes the extension.
++"""
++function precompile_extensions(flags::Cmd)
++    loaded(packages) = all(id -> haskey(Base.loaded_modules, id), packages)
++    ready = [ext => ids for (ext, ids) in Base.EXT_PRIMED if loaded(ids)]
++    # An extension may load the ones that need only some of its packages.
++    sort!(ready; by = ((ext, ids),) -> (length(ids), ext.name))
++    names = String[]
++    for (ext, ids) in ready
++        Base.isprecompiled(ext) && continue
++        loadable_exts = Base.PkgId[other for (other, needs) in ready if needs ⊊ ids]
++        Base.compilecache(ext, stderr, stdout; flags, loadable_exts)
++        push!(names, ext.name)
++    end
++    return names
+ end
+ 
+ function main()
+@@ -72,7 +99,7 @@
+     # Julia prints precompilation progress; only surface it on failure or when
+     # debugging so successful actions stay quiet.
+     log = tempname()
+-    try
++    extensions = try
+         if DEBUG
+             precompile_package(package)
+         else
+@@ -85,7 +112,7 @@
+         rethrow()
+     end
+ 
+-    # Everything but the package itself must have been loaded from an existing
++    # Everything but the package and its extensions must have been loaded from an existing
+     # cache. Anything else in the output depot means a dependency's cache was
+     # rejected and the dependency was recompiled here, which would silently
+     # duplicate work at every level of the dependency graph.
+@@ -101,7 +128,7 @@
+         entry = length(parts) >= 2 ? parts[2] : parts[1]
+         if first(split(entry, ".")) == package
+             found = true
+-        else
++        elseif entry ∉ extensions
+             push!(unexpected, rel)
+         end
+     end

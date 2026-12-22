@@ -334,18 +334,6 @@ diff --git a/haskell/cc.bzl b/haskell/cc.bzl
  
      if hs.toolchain.is_windows and hs.toolchain.numeric_version >= [9, 4, 1]:
          pass
-diff --git a/haskell/doctest.bzl b/haskell/doctest.bzl
---- a/haskell/doctest.bzl
-+++ b/haskell/doctest.bzl
-@@ -173,7 +173,7 @@ def _haskell_doctest_single(target, ctx):
-             # sandboxing altogether for doctest tests.
-             "no-sandbox": "1",
-         },
--        tools = [cc.tools.cc.as_tool],
-+        tools = [cc.tools.cc.as_tool] + hs.toolchain.darwin_tools.files,
-     )
-     return doctest_log
- 
 diff --git a/haskell/experimental/private/module.bzl b/haskell/experimental/private/module.bzl
 --- a/haskell/experimental/private/module.bzl
 +++ b/haskell/experimental/private/module.bzl
@@ -408,7 +396,7 @@ diff --git a/haskell/private/actions/link.bzl b/haskell/private/actions/link.bzl
          touch {out}
          for lib in {solibs}; do
 -            {nm} -Ujpg "$lib" | {head} -1 | {sed} 's/^/-u /' >> {out}
-+            {nm} -Ujpg "$lib" | {{ IFS= read -r s && printf -- '-u %s\\n' "$s"; }} >> {out}
++            {nm} -Ujpg "$lib" | if IFS= read -r s; then printf -- '-u %s\\n' "$s"; fi >> {out}
          done
          """.format(
 -            nm = cc.tools.nm,

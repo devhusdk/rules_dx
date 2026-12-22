@@ -23,7 +23,8 @@ def _shard_impl(ctx):
         DocsShardInfo(language = language, package = package, shard = action.shard),
     ]
 
-def _dotnet_shard_rule(language, what, driver):
+def dotnet_shard_rule(language, what, driver):
+    """Returns the doc shard rule of one language that reads the API with the given driver."""
     return rule(
         doc = "Converts one " + what + " library's public API into a DocIr shard.",
         implementation = _shard_impl,
@@ -49,6 +50,6 @@ def _dotnet_shard_rule(language, what, driver):
         provides = [DocsShardInfo],
     )
 
-csharp_doc_shard = _dotnet_shard_rule("csharp", "C#", "//tools/docs/dotnet/csharp:csharp_api_upstream")
+csharp_doc_shard = dotnet_shard_rule("csharp", "C#", "//tools/docs/dotnet/csharp:csharp_api_upstream")
 
-fsharp_doc_shard = _dotnet_shard_rule("fsharp", "F#", "//tools/docs/dotnet/fsharp:fsharp_api_upstream")
+fsharp_doc_shard = dotnet_shard_rule("fsharp", "F#", "//tools/docs/dotnet/fsharp:fsharp_api_upstream")

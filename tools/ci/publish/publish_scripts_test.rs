@@ -394,7 +394,6 @@ mod tests {
             let done = harness.run(
                 "DX_DRY_RUN_SH",
                 &[
-                    ("APPROVE", "false"),
                     ("CELLS_SHA", ""),
                     ("CELLS_VERSION", ""),
                     ("WORKFLOW_REF", ""),

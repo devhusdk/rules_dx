@@ -160,10 +160,6 @@ pub enum TagError {
 
 #[derive(Debug, thiserror::Error)]
 pub enum ReleaseError {
-    #[error(
-        "publish_dry_run_check: --approve wants true/false (dry run records approval, never publishes)"
-    )]
-    BadApprove,
     #[error("{0}")]
     Candidate(#[from] CandidateError),
     #[error("release_cell: {0}")]

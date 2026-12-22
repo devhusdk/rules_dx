@@ -142,14 +142,27 @@ fn take_over(pool: &Pool, host: &dyn Host, record: &Record) -> Result<Taken, Wor
     match take_reusable(pool, host, record)? {
         Take::Ready(taken) => Ok(*taken),
         Take::Busy => Err(busy_error(pool, record.slot)),
-        Take::Changed => Err(WorktreeError::refused(
-            ErrorCode::LeaseChanged,
-            &format!(
-                "slot {} was used meanwhile; run the command again",
-                record.slot
-            ),
-        )),
+        Take::Changed => Err(used_meanwhile(record.slot)),
     }
+}
+
+fn used_meanwhile(slot: u32) -> WorktreeError {
+    WorktreeError::refused(
+        ErrorCode::LeaseChanged,
+        &format!("slot {slot} was used meanwhile; run the command again"),
+    )
+}
+
+// Why: an editor can save while the Bazel server stops, so only what is read after that counts.
+fn still_reusable(pool: &Pool, host: &dyn Host, record: &Record) -> Result<bool, WorktreeError> {
+    stop_check(host)?;
+    if record.held {
+        let _unused5 = stop_server(host, &pool.slot_path(record.slot));
+        stop_check(host)?;
+    }
+    let still = reusable(pool, host, record);
+    stop_check(host)?;
+    Ok(still)
 }
 
 pub(crate) fn held_on<'life_a>(
@@ -348,6 +361,14 @@ fn lease_retrying(
         match lease_once(pool, host, who, request, &skip, warnings, lock) {
             Ok(added) => return Ok(added),
             Err(Missed::Failed(error)) => return Err(with_skips(error, &skips)),
+            Err(Missed::Changed {
+                slot,
+                warnings: kept,
+            }) => {
+                warnings = kept;
+                skip.push(slot);
+                lock = pool.lock()?;
+            }
             Err(Missed::Unclean {
                 error,
                 slot,
@@ -719,7 +740,6 @@ pub(super) fn lease_once(
         )?,
     };
     let chosen = taken.as_ref().map(|found| &found.record);
-    let reclaimed = chosen.is_some_and(|record| record.held);
     delete_stale(pool, host, &stale_slots(&records.readable, chosen, now));
     if chosen.is_none() {
         warnings.extend(pool_room(host, who, &pool.read_records()?)?);
@@ -745,10 +765,22 @@ pub(super) fn lease_once(
     pool.write(&placeholder)?;
     drop(lock);
     let path = pool.slot_path(slot);
+    if let Some(found) = &taken {
+        let still = still_reusable(pool, host, &found.record);
+        if !matches!(still, Ok(true)) {
+            pool.write(&found.record)?;
+            let _unchanged = still?;
+            return Err(if takeover.is_some() {
+                used_meanwhile(slot).into()
+            } else {
+                Missed::Changed { slot, warnings }
+            });
+        }
+    }
     let detached = if fresh {
         Ok(())
     } else {
-        detach_slot(host, &path, reclaimed, start.commit())
+        detach_slot(&path, start.commit())
     };
     let stuck = detached.is_err();
     let outcome = detached.and_then(|()| {
@@ -879,17 +911,7 @@ pub(super) struct SlotSwitch<'input> {
     start: &'input Start,
 }
 
-fn detach_slot(
-    host: &dyn Host,
-    path: &Path,
-    reclaimed: bool,
-    commit: &str,
-) -> Result<(), WorktreeError> {
-    stop_check(host)?;
-    if reclaimed {
-        let _unused5 = stop_server(host, path);
-        stop_check(host)?;
-    }
+fn detach_slot(path: &Path, commit: &str) -> Result<(), WorktreeError> {
     git::unlock_worktree(path);
     git::run(path, &["switch", "--quiet", "--force", "--detach", commit])
         .map(drop)

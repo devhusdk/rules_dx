@@ -578,6 +578,10 @@ struct SurplusLimit {
 }
 
 enum Missed {
+    Changed {
+        slot: u32,
+        warnings: Vec<Warning>,
+    },
     Failed(WorktreeError),
     Unclean {
         error: WorktreeError,
@@ -642,6 +646,8 @@ pub use self::plan::prune;
 pub(crate) use self::plan::prune_plan;
 #[cfg(test)]
 pub(crate) use self::reclaim::{low_disk, reclaim_if_low};
+#[cfg(test)]
+pub(crate) use self::release::release_held;
 pub use self::release::{claim, release};
 pub(crate) use self::release::{release_lease, stop_server};
 pub use self::slot::size;

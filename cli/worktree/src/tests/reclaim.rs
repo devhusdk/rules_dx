@@ -157,6 +157,56 @@ fn a_branch_is_not_taken_over_from_a_slot_used_after_it_was_judged_reclaimable()
 }
 
 #[test]
+fn work_saved_while_the_server_of_a_reclaimable_slot_stops_is_kept() {
+    for (file, takeover) in [
+        ("a.txt", false),
+        ("new.txt", false),
+        ("a.txt", true),
+        ("new.txt", true),
+    ] {
+        let case = (file, takeover);
+        let fixture = Fixture::new();
+        let pool = fixture.pool();
+        let host = FakeHost::new();
+        let first = ops::add(&pool, &host, &who("s1", 10), &create("feature/a")).expect("first");
+        let second = ops::add(&pool, &host, &who("s2", 11), &create("feature/b")).expect("second");
+        host.advance(ops::STOP_GRACE_SECS);
+        host.serve(70, &first.path);
+        let before = pool.record(first.slot).expect("record");
+        let work = first.path.join(file);
+        let saved = work.clone();
+        *host.on_shutdown.lock().expect("hook") = Some(Box::new(move || {
+            fs::write(saved, "saved\n").expect("save");
+        }));
+        host.live(20);
+        let me = who("s3", 20);
+        if takeover {
+            let refused = ops::add(&pool, &host, &me, &existing("feature/a")).expect_err("used");
+            assert_eq!(refused.code, ErrorCode::LeaseChanged, "{case:?}");
+        } else {
+            let added = ops::add(&pool, &host, &me, &create("feature/c")).expect("add");
+            assert_eq!(added.slot, second.slot, "{case:?}");
+        }
+        assert_eq!(host.shutdown_paths(), vec![first.path.clone()], "{case:?}");
+        assert_eq!(
+            fs::read_to_string(&work).expect("work"),
+            "saved\n",
+            "{case:?}"
+        );
+        let after = pool.record(first.slot).expect("record");
+        assert_eq!(after.session, before.session, "{case:?}");
+        assert_eq!(after.branch, before.branch, "{case:?}");
+        assert_eq!(after.leased_at, before.leased_at, "{case:?}");
+        assert_eq!(after.last_used, before.last_used, "{case:?}");
+        assert_eq!(
+            dx_test_git::git_ok(&first.path, &first.path, &["branch", "--show-current"]),
+            "feature/a",
+            "{case:?}"
+        );
+    }
+}
+
+#[test]
 fn a_slot_with_a_process_working_in_it_is_not_reclaimed() {
     let fixture = Fixture::new();
     let pool = fixture.pool();

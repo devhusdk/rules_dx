@@ -1,55 +1,55 @@
 ---
 - group:
-    name: rules-dx
     enabled: true
     imports: [package base]
+    name: rules-dx
     rules:
       - warn: {lhs: map, rhs: fmap}
       - warn: {lhs: a ++ b, rhs: a <> b}
       - warn: {lhs: 'sequence [a]', rhs: pure <$> a}
-      - warn: {lhs: 'x /= []', rhs: not (null x), name: Use null}
-      - warn: {lhs: x /= "", rhs: not (null x), name: Use null}
-      - warn: {lhs: '[] /= x', rhs: not (null x), name: Use null}
-      - warn: {lhs: '"" /= x', rhs: not (null x), name: Use null}
+      - warn: {lhs: 'x /= []', name: Use null, rhs: not (null x)}
+      - warn: {lhs: x /= "", name: Use null, rhs: not (null x)}
+      - warn: {lhs: '[] /= x', name: Use null, rhs: not (null x)}
+      - warn: {lhs: '"" /= x', name: Use null, rhs: not (null x)}
       - warn: {lhs: 'maybe []', rhs: foldMap}
-      - warn: {lhs: bifoldr1, rhs: undefined, name: Avoid partial function}
-      - warn: {lhs: bifoldl1, rhs: undefined, name: Avoid partial function}
-      - warn: {lhs: bimaximum, rhs: undefined, name: Avoid partial function}
-      - warn: {lhs: biminimum, rhs: undefined, name: Avoid partial function}
-      - warn: {lhs: bimaximumBy, rhs: undefined, name: Avoid partial function}
-      - warn: {lhs: biminimumBy, rhs: undefined, name: Avoid partial function}
-      - warn: {lhs: bitSize x, rhs: case bitSizeMaybe x of Just n -> n; Nothing -> error _, name: Avoid partial function}
-      - warn: {lhs: shiftL x b, rhs: shift x b, name: Avoid partial function}
-      - warn: {lhs: shiftR x b, rhs: shift x (-b), name: Avoid partial function}
-      - warn: {lhs: unsafeShiftL x b, rhs: shift x b, name: Avoid partial function}
-      - warn: {lhs: unsafeShiftR x b, rhs: shift x (-b), name: Avoid partial function}
-      - warn: {lhs: rotateL x b, rhs: rotate x b, name: Avoid partial function}
-      - warn: {lhs: rotateR x b, rhs: rotate x (-b), name: Avoid partial function}
-      - warn: {lhs: foldr1, rhs: undefined, name: Avoid partial function}
-      - warn: {lhs: foldl1, rhs: undefined, name: Avoid partial function}
-      - warn: {lhs: maximum, rhs: undefined, name: Avoid partial function}
-      - warn: {lhs: minimum, rhs: undefined, name: Avoid partial function}
-      - warn: {lhs: maximumBy, rhs: undefined, name: Avoid partial function}
-      - warn: {lhs: minimumBy, rhs: undefined, name: Avoid partial function}
-      - warn: {lhs: head l, rhs: 'case l of x:_ -> x; [] -> error _', name: Avoid partial function}
-      - warn: {lhs: last l, rhs: 'case reverse l of x:_ -> x; [] -> error _', name: Avoid partial function}
-      - warn: {lhs: tail l, rhs: 'case l of _:xs -> xs; [] -> error _', name: Avoid partial function}
-      - warn: {lhs: init l, rhs: 'case reverse l of _:xs -> reverse xs; [] -> error _', name: Avoid partial function}
-      - warn: {lhs: l !! n, rhs: 'case drop n l of x:_ -> x; [] -> error _', name: Avoid partial function}
-      - warn: {lhs: Data.List.NonEmpty.fromList l, rhs: case nonEmpty l of Just xs -> xs; Nothing -> error _, name: Avoid partial function}
-      - warn: {lhs: fromJust v, rhs: case v of Just x -> x; Nothing -> error _, name: Avoid partial function}
-      - hint: {lhs: not (x || y), rhs: not x && not y, name: Apply De Morgan law}
-      - hint: {lhs: not (x && y), rhs: not x || not y, name: Apply De Morgan law}
+      - warn: {lhs: bifoldr1, name: Avoid partial function, rhs: undefined}
+      - warn: {lhs: bifoldl1, name: Avoid partial function, rhs: undefined}
+      - warn: {lhs: bimaximum, name: Avoid partial function, rhs: undefined}
+      - warn: {lhs: biminimum, name: Avoid partial function, rhs: undefined}
+      - warn: {lhs: bimaximumBy, name: Avoid partial function, rhs: undefined}
+      - warn: {lhs: biminimumBy, name: Avoid partial function, rhs: undefined}
+      - warn: {lhs: bitSize x, name: Avoid partial function, rhs: case bitSizeMaybe x of Just n -> n; Nothing -> error _}
+      - warn: {lhs: shiftL x b, name: Avoid partial function, rhs: shift x b}
+      - warn: {lhs: shiftR x b, name: Avoid partial function, rhs: shift x (-b)}
+      - warn: {lhs: unsafeShiftL x b, name: Avoid partial function, rhs: shift x b}
+      - warn: {lhs: unsafeShiftR x b, name: Avoid partial function, rhs: shift x (-b)}
+      - warn: {lhs: rotateL x b, name: Avoid partial function, rhs: rotate x b}
+      - warn: {lhs: rotateR x b, name: Avoid partial function, rhs: rotate x (-b)}
+      - warn: {lhs: foldr1, name: Avoid partial function, rhs: undefined}
+      - warn: {lhs: foldl1, name: Avoid partial function, rhs: undefined}
+      - warn: {lhs: maximum, name: Avoid partial function, rhs: undefined}
+      - warn: {lhs: minimum, name: Avoid partial function, rhs: undefined}
+      - warn: {lhs: maximumBy, name: Avoid partial function, rhs: undefined}
+      - warn: {lhs: minimumBy, name: Avoid partial function, rhs: undefined}
+      - warn: {lhs: head l, name: Avoid partial function, rhs: 'case l of x:_ -> x; [] -> error _'}
+      - warn: {lhs: last l, name: Avoid partial function, rhs: 'case reverse l of x:_ -> x; [] -> error _'}
+      - warn: {lhs: tail l, name: Avoid partial function, rhs: 'case l of _:xs -> xs; [] -> error _'}
+      - warn: {lhs: init l, name: Avoid partial function, rhs: 'case reverse l of _:xs -> reverse xs; [] -> error _'}
+      - warn: {lhs: l !! n, name: Avoid partial function, rhs: 'case drop n l of x:_ -> x; [] -> error _'}
+      - warn: {lhs: Data.List.NonEmpty.fromList l, name: Avoid partial function, rhs: case nonEmpty l of Just xs -> xs; Nothing -> error _}
+      - warn: {lhs: fromJust v, name: Avoid partial function, rhs: case v of Just x -> x; Nothing -> error _}
+      - hint: {lhs: not (x || y), name: Apply De Morgan law, rhs: not x && not y}
+      - hint: {lhs: not (x && y), name: Apply De Morgan law, rhs: not x || not y}
       - hint: {lhs: '[ f x | x <- l ]', rhs: map f l, side: isVar x}
       - hint: {lhs: '[ x | x <- l, p x ]', rhs: filter p l, side: isVar x}
-      - warn: {lhs: foldr f c (reverse x), rhs: foldl (flip f) c x, name: Use left fold instead of right fold}
-      - warn: {lhs: foldr1 f (reverse x), rhs: foldl1 (flip f) x, name: Use left fold instead of right fold}
-      - warn: {lhs: foldl f c (reverse x), rhs: foldr (flip f) c x, note: IncreasesLaziness, name: Use right fold instead of left fold}
-      - warn: {lhs: foldl1 f (reverse x), rhs: foldr1 (flip f) x, note: IncreasesLaziness, name: Use right fold instead of left fold}
-      - warn: {lhs: foldr' f c (reverse x), rhs: foldl' (flip f) c x, name: Use left fold instead of right fold}
-      - warn: {lhs: foldl' f c (reverse x), rhs: foldr (flip f) c x, note: IncreasesLaziness, name: Use right fold instead of left fold}
+      - warn: {lhs: foldr f c (reverse x), name: Use left fold instead of right fold, rhs: foldl (flip f) c x}
+      - warn: {lhs: foldr1 f (reverse x), name: Use left fold instead of right fold, rhs: foldl1 (flip f) x}
+      - warn: {lhs: foldl f c (reverse x), name: Use right fold instead of left fold, note: IncreasesLaziness, rhs: foldr (flip f) c x}
+      - warn: {lhs: foldl1 f (reverse x), name: Use right fold instead of left fold, note: IncreasesLaziness, rhs: foldr1 (flip f) x}
+      - warn: {lhs: foldr' f c (reverse x), name: Use left fold instead of right fold, rhs: foldl' (flip f) c x}
+      - warn: {lhs: foldl' f c (reverse x), name: Use right fold instead of left fold, note: IncreasesLaziness, rhs: foldr (flip f) c x}
       - warn: {lhs: return, rhs: pure}
-      - hint: {lhs: TH.varE 'a, rhs: '[|a|]', name: Use TH quotation brackets}
+      - hint: {lhs: TH.varE 'a, name: Use TH quotation brackets, rhs: '[|a|]'}
 - warn: {name: Use explicit module export list}
 - functions:
     - {name: head, within: []}

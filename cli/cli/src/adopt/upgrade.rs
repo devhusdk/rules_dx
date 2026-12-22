@@ -866,6 +866,7 @@ mod tests {
             (".dx/bazelrc", "old\n".to_owned()),
             (HOOK_FILES[0].path, "{}".to_owned()),
             ("CLAUDE.md", "# Mine\n".to_owned()),
+            (".bazelversion", "devhusdk/0.0.1-dx1\n".to_owned()),
         ];
         for entry in &stale {
             let (path, text) = (&entry.0, &entry.1);

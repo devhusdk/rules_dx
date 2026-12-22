@@ -15,7 +15,6 @@ The job lists and steps live in the YAML; this table says when each workflow run
 | `release-consumer.yml` | release published, dispatch | Checks the published archives on every host. |
 | `docs.yml` | push to `main` that touches the docs or a documented crate | Calls `reusable-docs.yml` with `publish: true`, which checks the book and deploys it to Pages. |
 | `comment-command.yml` | issue or pull request comment | Runs the slash commands. |
-| `hosts.yml` | called | Reads `tools/ci/input_validation/hosts.txt` for every workflow that fans out over hosts. |
 | `release-cells.yml`, `release-tools.yml` | called by `release.yml` | One archive per release cell; the tool binaries. |
 | `reusable-consumer.yml`, `reusable-release.yml`, `reusable-docs.yml` | called by consumers | The [consumer contract](../../docs/github-ci.md). |
 

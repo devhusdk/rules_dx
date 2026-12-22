@@ -140,7 +140,9 @@ pub fn left_out<'input>(failed: impl IntoIterator<Item = &'input Candidate>) -> 
     if lines.is_empty() {
         return lines;
     }
-    format!("\nLeft out, because applying or checking them failed; the output of the run says why:\n\n{lines}")
+    format!(
+        "\nLeft out, because applying or checking them failed; the output of the run says why:\n\n{lines}"
+    )
 }
 
 #[inline]

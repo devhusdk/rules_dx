@@ -29,7 +29,8 @@ if git --literal-pathspecs diff-tree -r --quiet "${main}" "${now}" -- "${paths[@
     echo "Merged #${pr}: ${sha} passed with ${base} at ${main}, and ${base} at ${now} changes no file of it. ${answer}"
     exit 0
   fi
-  if [[ $(gh api "${commits}" --jq .sha) == "${now}" ]]; then
+  latest="$(gh api "${commits}" --jq .sha)"
+  if [[ ${latest} == "${now}" ]]; then
     refuse "GitHub refused to merge ${sha}: ${answer}"
   fi
   reason="${base} moved while GitHub merged this update"

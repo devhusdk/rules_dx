@@ -351,11 +351,9 @@ pub fn rewrite(
             Some(listed) if !listed.eq_ignore_ascii_case(&digest) => Err(DxError::failure(
                 format!("{url} has sha256 {digest}, but its publisher lists {listed}"),
             )),
-            None if published::sha256(pinned, old, &asked)?.is_some() => {
-                Err(DxError::failure(format!(
-                    "no checksum is published for {url}, but one is for {pinned}"
-                )))
-            }
+            None if published::sha256(pinned, old, &asked)?.is_some() => Err(DxError::failure(
+                format!("no checksum is published for {url}, but one is for {pinned}"),
+            )),
             Some(_) | None => Ok(digest),
         }
     };

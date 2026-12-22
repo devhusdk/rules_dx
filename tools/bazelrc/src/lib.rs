@@ -867,18 +867,18 @@ mod tests {
     }
 
     #[test]
-    fn a_fetch_can_go_on_while_every_ci_loading_thread_extracts() {
+    fn a_fetch_can_go_on_while_every_loading_thread_extracts() {
         let flags = rendered_flag_lines(&render("my_dx"));
-        let threads = |prefix: &str| {
+        let threads = |option: &str| {
             flags
                 .iter()
-                .find_map(|line| line.strip_prefix(prefix))
-                .and_then(|count| count.parse::<u32>().ok())
-                .unwrap_or_else(|| panic!("the preset sets no number for {prefix}"))
+                .find_map(|line| line.split_once(option))
+                .and_then(|(_, count)| count.parse::<u32>().ok())
+                .unwrap_or_else(|| panic!("the preset sets no number for {option}"))
         };
         assert!(
-            threads("startup --host_jvm_args=-Djdk.virtualThreadScheduler.parallelism=")
-                > threads("common:ci --loading_phase_threads=")
+            threads("-Djdk.virtualThreadScheduler.parallelism=")
+                > threads("--loading_phase_threads=")
         );
     }
 

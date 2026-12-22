@@ -12,6 +12,8 @@ load("//core/quality:support.bzl", "SUPPORT_PLATFORMS")
 load("//tools/docs/cc:repos.bzl", DOXYGEN_UNSUPPORTED_REASON = "UNSUPPORTED_REASON")
 load("//tools/platforms:defs.bzl", "WINDOWS_MSVC_HOST_CONSTRAINTS")
 
+visibility("private")
+
 PLATFORMS = [
     {
         "constraints": WINDOWS_MSVC_HOST_CONSTRAINTS if TABLE[name]["os"] == "windows" else [],

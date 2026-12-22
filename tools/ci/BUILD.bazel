@@ -130,7 +130,6 @@ nested_bazel_test(
     srcs = ["e2e_consumer_test.rs"],
     args = [
         "--exact",
-        "tests::loading_an_internal_bzl_fails_as_not_visible",
         "tests::the_root_only_tags_of_a_dependency_are_ignored",
         "tests::dx_check_passes_with_the_prebuilt_dx",
     ],

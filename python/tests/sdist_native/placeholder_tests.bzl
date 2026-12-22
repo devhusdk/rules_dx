@@ -3,6 +3,8 @@
 load("@rules_py//uv/private/pep517_whl:cc_layer.bzl", "cc_layer_test_util")
 load("//core/testing:defs.bzl", "expect_equal", "load_tests")
 
+visibility("private")
+
 _MARKER = cc_layer_test_util.execroot_marker
 _SDKROOT = "__BAZEL_XCODE_SDKROOT__"
 

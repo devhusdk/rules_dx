@@ -8,6 +8,8 @@ load("//thrift/private:codegen.bzl", "thrift_cc_library", "thrift_rust_library")
 load("//thrift/private:defs.bzl", "ThriftInfo", "thrift_library")
 load("//tools/testing:analysis_actions.bzl", "actions_with_mnemonic")
 
+visibility("private")
+
 def _closure_impl(env, target):
     info = target[ThriftInfo]
     paths = sorted([i.path for i in info.transitive_imports.to_list()])

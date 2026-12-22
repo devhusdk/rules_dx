@@ -6,6 +6,8 @@ load("//core:platform_key.bzl", "platform_constraints", "strip_exe")
 load("//core/testing:defs.bzl", "actions_test", "target_test")
 load("//tools/testing:analysis_actions.bzl", "single_action")
 
+visibility(["//android/tests/fixtures/native_lib"])
+
 def _level_impl(env, target):
     info = target[NdkToolchainLevelInfo]
     asserts.equals(env, env.ctx.attr.want_level, info.api_level)

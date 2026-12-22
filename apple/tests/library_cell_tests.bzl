@@ -5,6 +5,8 @@ load("@rules_cc//cc/common:cc_common.bzl", "cc_common")
 load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
 load("//core:platform_analysistest.bzl", "platform_analysistest")
 
+visibility("private")
+
 _XCODES = str(Label("//apple/private/provisioning:managed_xcodes"))
 
 _IOS_SIM = str(Label("@apple_support//platforms:ios_sim_arm64"))

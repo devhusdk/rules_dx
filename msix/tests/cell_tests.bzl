@@ -5,6 +5,8 @@ load("//core:failure_test.bzl", "failure_test_rule")
 load("//core:platform_analysistest.bzl", "platform_analysistest", "platform_target_test")
 load("//tools/testing:analysis_actions.bzl", "single_action")
 
+visibility("private")
+
 def _failure_test(platform, extra_toolchains = []):
     settings = {"//command_line_option:platforms": str(Label(platform))}
     if extra_toolchains:

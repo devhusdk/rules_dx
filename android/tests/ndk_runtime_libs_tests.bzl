@@ -6,6 +6,8 @@ load("//android/private/sdk:archives.bzl", "NDK_RUNTIME_LIBS")
 load("//android/private/sdk:repos.bzl", "NDK_PREBUILT", "NDK_TOOL_SUFFIX")
 load("//core:platform_analysistest.bzl", "platform_analysistest")
 
+visibility(["//android/tests/fixtures/native_lib"])
+
 _NDK_TOOLS = ["clang", "ld.lld", "llvm-ar", "llvm-strip"]
 
 def _ndk_tool_host(path):

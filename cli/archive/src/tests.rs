@@ -740,6 +740,27 @@ fn writers_keep_release_archive_contents() {
 }
 
 #[test]
+fn every_host_compresses_to_the_same_bytes() {
+    let text: Vec<u8> = (0..50_000_u32)
+        .flat_map(|line| {
+            let modulus = if line < 20_000 { 4_093 } else { 65_521 };
+            format!("{}\n", line.wrapping_mul(line) % modulus).into_bytes()
+        })
+        .collect();
+    let digests = [Format::TarGz, Format::Zip].map(|format| {
+        let bytes = written(format, |add| add("data.txt", &text, 0o644));
+        dx_digest::sha256_hex(&bytes)
+    });
+    assert_eq!(
+        digests,
+        [
+            "dc3fed164ccac23d5b415fdaea20b6b6e3b70d766e63df3634214b1fd7ede591",
+            "f97540c519e12756783d4d408ed667d6c03469fa94e333fc2b9e31c6fd05aab0",
+        ]
+    );
+}
+
+#[test]
 fn gzip_header_has_no_name_or_time() {
     let bytes = TarWriter::new().finish().expect("finish");
     let header = bytes.get(..10).expect("header");

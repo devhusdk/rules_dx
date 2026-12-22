@@ -428,8 +428,8 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 		if hints := withRuffHint(args.Config, existingRule(args.File, r.Kind(), r.Name()), ruff, args.Rel); len(hints) > 0 {
 			r.SetAttr("aspect_hints", hints)
 		}
-		if r.Kind() != testKind && common.FixtureTestonly(args.Config, args.Rel) && existingRule(args.File, r.Kind(), r.Name()) == nil {
-			r.SetAttr("testonly", true)
+		if r.Kind() != testKind {
+			common.MarkFixtureTestonly(args, r)
 		}
 	}
 	return mergeStale(args.Dir, args.File, result)

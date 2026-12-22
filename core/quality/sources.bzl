@@ -49,19 +49,19 @@ UPSTREAM_CC_CLASS_EXTENSIONS = {
     "objcpp": ["mm"],
 }
 
+_UPSTREAM_CLASS_BY_EXTENSION = {
+    extension: class_id
+    for class_id, extensions in (
+        UPSTREAM_CC_CLASS_EXTENSIONS |
+        UPSTREAM_JVM_CLASS_EXTENSIONS |
+        {PROTOBUF: UPSTREAM_PROTOBUF_EXTENSIONS, RUST: UPSTREAM_RUST_EXTENSIONS}
+    ).items()
+    for extension in extensions
+}
+
 def upstream_source_class(extension):
     """Returns the semantic file class for one upstream native extension, or ""."""
-    if extension in UPSTREAM_RUST_EXTENSIONS:
-        return RUST
-    if extension in UPSTREAM_PROTOBUF_EXTENSIONS:
-        return PROTOBUF
-    for class_id in sorted(UPSTREAM_JVM_CLASS_EXTENSIONS.keys()):
-        if extension in UPSTREAM_JVM_CLASS_EXTENSIONS[class_id]:
-            return class_id
-    for class_id in sorted(UPSTREAM_CC_CLASS_EXTENSIONS.keys()):
-        if extension in UPSTREAM_CC_CLASS_EXTENSIONS[class_id]:
-            return class_id
-    return ""
+    return _UPSTREAM_CLASS_BY_EXTENSION.get(extension, "")
 
 def is_workspace_file(f):
     """Reports whether a file lives in the main repository."""
@@ -73,7 +73,7 @@ def holds_workspace_source(rule_files):
         if name.startswith("_"):
             continue
         for f in getattr(rule_files, name):
-            if is_workspace_file(f) and upstream_source_class(f.extension) != "":
+            if f.extension in _UPSTREAM_CLASS_BY_EXTENSION and is_workspace_file(f):
                 return True
     return False
 

@@ -126,12 +126,12 @@ def dx_quality_sources(files, specs, label):
     for spec in specs:
         key = spec[0]
         exts = spec[1] if type(spec[1]) == "list" else [spec[1]]
-        excludes = spec[2] if len(spec) > 2 else []
+        excludes = tuple(spec[2]) if len(spec) > 2 else ()
         spec_files = spec[3] if len(spec) > 3 else files
         matched = [
             f
             for f in spec_files
-            if f.is_source and f.extension in exts and not f.basename.endswith(tuple(excludes))
+            if f.is_source and f.extension in exts and not f.basename.endswith(excludes)
         ]
         if key not in buckets:
             buckets[key] = []

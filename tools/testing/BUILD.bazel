@@ -261,7 +261,11 @@ testing_rust_test(
 
 testing_rust_test(
     name = "dx_generated_fresh_test",
-    data = ["//:module_srcs"],
+    data = [
+        "//:module_srcs",
+        "//.dx:BUILD.bazel",
+        "//.dx:bazelrc",
+    ],
     deps = [
         ":dx_testing",
         "//cli/adopt:dx_adopt",

@@ -2,7 +2,9 @@ use alloc::collections::BTreeSet;
 use std::fs;
 
 use dx_adopt::SourceTree;
+use dx_adopt::preset::BAZELRC;
 use dx_output::{DiagnosticEvent, Severity};
+use dx_path::state::PRESET;
 use dx_plan::resolve::QueryRunner;
 
 use dx_exec_core::common::git_output;
@@ -23,7 +25,7 @@ pub(crate) fn findings(
         runner,
         workspace,
         "ls-files",
-        &["ls-files", "-z", "--", ".dx"],
+        &["ls-files", "-z", "--", ".dx", BAZELRC],
     ) else {
         return Vec::new();
     };
@@ -56,6 +58,17 @@ pub(crate) fn findings(
             found.push(drift(path, "differs from the generator output"));
         }
     }
+    if tracked_paths.contains(BAZELRC)
+        && !tracked_paths.contains(PRESET)
+        && dx_adopt::inspect_preset(workspace).is_ok_and(|state| state.is_imported())
+    {
+        found.push(finding(
+            PRESET,
+            format!(
+                "{PRESET} is not committed, but {BAZELRC} imports it; commit it, and remove any .gitignore line that matches it"
+            ),
+        ));
+    }
     found
 }
 
@@ -68,14 +81,17 @@ fn paths(listing: &[u8]) -> BTreeSet<String> {
 }
 
 fn drift(path: &str, what: &str) -> DiagnosticEvent {
+    finding(
+        path,
+        format!("{path} {what}; run `dx check --apply` and commit it"),
+    )
+}
+
+fn finding(path: &str, message: String) -> DiagnosticEvent {
     DiagnosticEvent {
         rule: Some(DRIFT_RULE.to_owned()),
         path: Some(path.to_owned()),
-        ..DiagnosticEvent::new(
-            Severity::Error,
-            TOOL,
-            format!("{path} {what}; run `dx upgrade` or commit .dx/"),
-        )
+        ..DiagnosticEvent::new(Severity::Error, TOOL, message)
     }
 }
 
@@ -244,5 +260,36 @@ mod tests {
             "{:?}",
             rules(root, &[GENERATED.to_owned()])
         );
+    }
+
+    #[test]
+    fn an_imported_preset_must_be_committed() {
+        let import = dx_adopt::preset_files()
+            .into_iter()
+            .find_map(|(path, text)| (path == BAZELRC).then_some(text))
+            .unwrap();
+        let missing = vec![(Some(DRIFT_RULE.to_owned()), Some(PRESET.to_owned()))];
+        for (rc, add, want) in [
+            (import.clone(), true, missing),
+            (import.clone(), false, Vec::new()),
+            (
+                import.replace("try-import", "# try-import"),
+                true,
+                Vec::new(),
+            ),
+        ] {
+            let scratch = committed();
+            let root = scratch.path();
+            drop(dx_test_git::git_ok(
+                root,
+                root,
+                &["rm", "--quiet", "--cached", PRESET],
+            ));
+            dx_test_scratch::write(root, BAZELRC, &rc).unwrap();
+            if add {
+                drop(dx_test_git::git_ok(root, root, &["add", BAZELRC]));
+            }
+            assert_eq!(rules(root, &[]), want, "{rc:?} added: {add}");
+        }
     }
 }

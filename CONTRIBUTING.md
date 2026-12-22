@@ -108,7 +108,13 @@ Commit the lock. Check that it matches a from-scratch record without writing:
 dx run //tools/testing:locks -- --check
 ```
 
-`dx` registers a git merge driver for the lock. When two branches edit different entries of `MODULE.bazel.lock`, the merge combines them. When both edit the same entry, the merge drops that entry, exits 0 and prints a hint; run `dx check --apply` to regenerate it and commit the result. A `lockFileVersion` that differs between the three sides stops the merge with the same hint. Without a built `dx`, the driver takes the incoming lock whole and prints the same hint.
+When a merge or rebase stops on `MODULE.bazel.lock`, solve the other conflicts first. Then take either side of the lock and write it again:
+
+```bash
+git checkout --theirs MODULE.bazel.lock
+dx check --apply
+git add MODULE.bazel.lock
+```
 
 ## Use the remote cache
 

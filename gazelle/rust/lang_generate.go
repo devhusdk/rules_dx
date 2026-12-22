@@ -606,11 +606,7 @@ func generatedClaims(c *config.Config, rel string, gen []*rule.Rule) []common.Cl
 		if mapped, ok := c.KindMap[kind]; ok {
 			kind = mapped.KindName
 		}
-		source := path.Join(rel, r.AttrString("crate_root"))
-		if crate := r.AttrString("crate"); crate != "" {
-			source = "unit tests of " + crate
-		}
-		claimants = append(claimants, common.Claimant{Name: r.Name(), Source: source, Kind: kind})
+		claimants = append(claimants, common.Claimant{Name: r.Name(), Source: rel, Kind: kind})
 	}
 	return claimants
 }

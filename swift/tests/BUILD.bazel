@@ -1,6 +1,7 @@
 load("//core:conformance.bzl", "dx_wrapper_contract_tests")
 load("//core:platform_key.bzl", "platform_constraints", "platform_name")
 load("//core/quality:fixtures.bzl", "real_source_target")
+load("//core/testing:binary_check.bzl", "program_check_tests")
 load("//core/testing:defs.bzl", "expect_equal")
 load("//core/testing:no_coverage_build_scripts.bzl", "no_coverage_build_scripts_test")
 load("//powershell:defs.bzl", "powershell_test")
@@ -54,6 +55,14 @@ dx_wrapper_contract_tests(
         "library": "//swift/tests/fixtures/hello:greet",
         "test": "//swift/tests/fixtures/hello:xctest",
     },
+)
+
+program_check_tests(
+    name = "binary_check",
+    programs = [
+        "//swift/tests/conformance:hello",
+        "//swift/tests/conformance:pass_subject_test",
+    ],
 )
 
 swift_hub_tests(

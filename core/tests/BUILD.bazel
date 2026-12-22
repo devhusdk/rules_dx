@@ -9,6 +9,7 @@ load("//core/tests/fixtures/starlark_futures:config_subjects.bzl", "config_group
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load(":analysis_tests.bzl", "runner_shape_tests", "subject_analysis_tests")
 load(":analysistest_coverage_tests.bzl", "analysistest_coverage_tests")
+load(":binary_check_tests.bzl", "binary_check_tests")
 load(":build_text_tests.bzl", "build_text_tests")
 load(":cells_tests.bzl", "cells_tests")
 load(":config_tests.bzl", "config_subject_tests")
@@ -74,6 +75,8 @@ config_group(
 repo_unit_tests(name = "repo_unit")
 
 hub_tests(name = "hub")
+
+binary_check_tests(name = "binary_check")
 
 build_text_tests(name = "build_text")
 
@@ -277,6 +280,7 @@ real_source_target(
         "BUILD.bazel",
         "analysis_tests.bzl",
         "analysistest_coverage_tests.bzl",
+        "binary_check_tests.bzl",
         "build_text_tests.bzl",
         "cells_tests.bzl",
         "config_tests.bzl",

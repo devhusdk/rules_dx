@@ -1,11 +1,10 @@
 use dx_bep::{EventGap, EventLedger, for_each_event};
 use dx_exec_core::common::{CODE_TARGETS_SKIPPED, emit_built};
-use dx_output::{NoticeEvent, OutputMode, skipped_event};
+use dx_output::{NoticeEvent, OutputMode, SkippedTarget, skipped_event};
 use dx_plan::plan::host_platform_key;
 use dx_platform_names::PLATFORM_LABEL_PREFIXES;
 use dx_platforms::UNSUPPORTED_HOSTS;
 use dx_unsupported::{HUB_TOOLS, LANGUAGES, LIMITS, Reasons, Subject};
-use std::collections::BTreeMap;
 use std::fs::File;
 use std::io::{BufReader, Write};
 use std::path::Path;
@@ -129,14 +128,21 @@ pub fn skipped_notice(
             let mut notice = NoticeEvent::info(CODE_TARGETS_SKIPPED, message);
             notice.labels = Some(labels);
             let host = host_platform_key().unwrap_or_default();
-            let reasons: BTreeMap<String, String> = skipped
+            let mut targets: Vec<SkippedTarget> = skipped
                 .iter()
                 .filter_map(|gap| {
-                    let reason = skip_reason(gap.detail.as_ref()?, platform.unwrap_or(&host))?;
-                    Some((gap.label.clone()?, reason))
+                    Some(SkippedTarget {
+                        label: gap.label.clone()?,
+                        configuration: gap.configuration.clone(),
+                        reason: gap
+                            .detail
+                            .as_ref()
+                            .and_then(|detail| skip_reason(detail, platform.unwrap_or(&host))),
+                    })
                 })
                 .collect();
-            emit_built(out, skipped_event(&notice, &reasons))?;
+            targets.sort();
+            emit_built(out, skipped_event(&notice, &targets))?;
         }
         OutputMode::Text { quiet: _quiet } => {
             dx_output::write_stderr(err, format_args!("dx: {message}\n"));
@@ -152,12 +158,20 @@ mod tests {
     use serde_json::Value;
     use std::fs;
 
-    fn skipped_line(label: &str) -> String {
+    fn skipped_line(label: &str, configuration: &str, description: &str) -> String {
         serde_json::json!({
-            "id": {"targetCompleted": {"label": label, "configuration": {"id": "c"}}},
-            "aborted": {"reason": "SKIPPED"},
+            "id": {"targetCompleted": {"label": label, "configuration": {"id": configuration}}},
+            "aborted": {"reason": "SKIPPED", "description": description},
         })
         .to_string()
+    }
+
+    fn read_lines(lines: &[String]) -> Vec<EventGap> {
+        let scratch = dx_test_scratch::tempdir("dx-skipped-");
+        let bep = scratch.path().join("bep.bin");
+        let stream = dx_bep_testing::encode_stream(&lines.join("\n")).unwrap();
+        fs::write(&bep, stream).unwrap();
+        read_skipped(&bep)
     }
 
     fn gap(label: &str) -> EventGap {
@@ -176,21 +190,16 @@ mod tests {
 
     #[test]
     fn reads_only_skipped_targets() {
-        let scratch = dx_test_scratch::tempdir("dx-skipped-");
-        let dir = scratch.path();
-        let bep = dir.join("bep.bin");
         let done = serde_json::json!({
             "id": {"targetCompleted": {"label": "//a:ok", "configuration": {"id": "c"}}},
             "completed": {"success": true},
         });
-        let text = format!(
-            "{}\n{}\n{}\n",
-            skipped_line("//a:x"),
-            skipped_line("//a:y"),
-            done
-        );
-        fs::write(&bep, dx_bep_testing::encode_stream(&text).unwrap()).unwrap();
-        assert_eq!(read_skipped(&bep).len(), 2);
+        let skipped = read_lines(&[
+            skipped_line("//a:x", "c", ""),
+            skipped_line("//a:y", "c", ""),
+            done.to_string(),
+        ]);
+        assert_eq!(skipped.len(), 2);
     }
 
     fn requested(language: &str, platform: &str) -> String {
@@ -293,6 +302,13 @@ mod tests {
         );
     }
 
+    fn subject_reasons(name: &str) -> Reasons {
+        subjects()
+            .find(|subject| subject.name == name)
+            .unwrap()
+            .reasons
+    }
+
     fn render(output: OutputMode, skipped: &[EventGap]) -> (String, String) {
         let (mut out, mut err) = (Vec::new(), Vec::new());
         skipped_notice(output, None, &mut out, &mut err, skipped).unwrap();
@@ -331,31 +347,21 @@ mod tests {
             "skipped 2 targets incompatible with this platform; dx status lists what it lacks"
         );
         assert!(event.get("language").is_none(), "{event}");
-        assert!(event.get("reasons").is_none(), "{event}");
     }
 
     #[test]
-    fn json_notice_gives_the_reason_bazel_reports_for_each_label() {
-        let chain = |label: &str, unmet: &str| {
+    fn json_notice_gives_the_reason_for_each_label_and_configuration() {
+        let chain = |unmet: &str| {
             format!(
-                "Target {label} build was skipped.\nDependency chain:\n    {label} (1a2b3c)\n    //a:dep (1a2b3c)   <-- target platform (@@//:board) didn't satisfy {unmet}"
+                "Target //a:x build was skipped.\nDependency chain:\n    //a:x (1a2b3c)\n    //a:dep (1a2b3c)   <-- target platform (@@//:board) didn't satisfy {unmet}"
             )
         };
         let haskell = "constraints [@@platforms//:incompatible, @@rules_dx+//core/platforms:haskell_unsupported]";
-        let skipped = [
-            EventGap {
-                detail: Some(chain("//a:x", haskell)),
-                ..gap("//a:x")
-            },
-            EventGap {
-                detail: Some(chain("//b:z", "constraint @@//:has_gpu")),
-                ..gap("//b:z")
-            },
-            EventGap {
-                detail: Some("Target //c:old build was skipped.".to_owned()),
-                ..gap("//c:old")
-            },
-        ];
+        let skipped = read_lines(&[
+            skipped_line("//b:z", "c1", "Target //b:z build was skipped."),
+            skipped_line("//a:x", "c2", &chain("constraint @@//:has_gpu")),
+            skipped_line("//a:x", "c1", &chain(haskell)),
+        ]);
         let mut out = Vec::new();
         skipped_notice(
             OutputMode::Json,
@@ -366,20 +372,19 @@ mod tests {
         )
         .unwrap();
         let event: Value = serde_json::from_slice(&out).unwrap();
+        assert_eq!(event["labels"], serde_json::json!(["//a:x", "//b:z"]));
+        let language = unsupported_on("Haskell", subject_reasons("haskell"), "windows_arm64");
         assert_eq!(
-            event["labels"],
-            serde_json::json!(["//a:x", "//b:z", "//c:old"])
-        );
-        let reasons = event["reasons"].as_object().unwrap();
-        assert_eq!(reasons.len(), 2, "{event}");
-        let language = reasons["//a:x"].as_str().unwrap();
-        assert!(
-            language.starts_with("Haskell is not supported on windows_arm64. Reason: "),
-            "{language}"
-        );
-        assert_eq!(
-            reasons["//b:z"],
-            "target platform (@@//:board) didn't satisfy constraint @@//:has_gpu"
+            event["targets"],
+            serde_json::json!([
+                {"label": "//a:x", "configuration": "c1", "reason": language.unwrap()},
+                {
+                    "label": "//a:x",
+                    "configuration": "c2",
+                    "reason": "target platform (@@//:board) didn't satisfy constraint @@//:has_gpu"
+                },
+                {"label": "//b:z", "configuration": "c1"},
+            ])
         );
     }
 

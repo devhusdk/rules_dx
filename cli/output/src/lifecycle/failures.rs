@@ -115,7 +115,11 @@ pub fn failure_event(
     Ok(Value::Object(map))
 }
 
-fn opt_str(map: &mut serde_json::Map<String, Value>, field: &str, value: Option<&String>) {
+pub(crate) fn opt_str(
+    map: &mut serde_json::Map<String, Value>,
+    field: &str,
+    value: Option<&String>,
+) {
     if let Some(text) = value {
         let _unused98 = map.insert(field.to_owned(), Value::String(text.clone()));
     }

@@ -1,9 +1,8 @@
-use crate::lifecycle::{base, nonempty};
+use crate::lifecycle::{base, nonempty, opt_str};
 use crate::severity::Severity;
 use crate::validation::{OutputError, check_path};
 use core::cmp::Ordering;
 use serde_json::{Value, json};
-use std::collections::BTreeMap;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Snapshot {
@@ -171,6 +170,23 @@ pub struct NoticeEvent {
     pub related_command: Option<String>,
     pub scope: Option<Vec<String>>,
     pub severity: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+pub struct SkippedTarget {
+    pub label: String,
+    pub configuration: Option<String>,
+    pub reason: Option<String>,
+}
+
+impl SkippedTarget {
+    fn value(&self) -> Value {
+        let mut map = serde_json::Map::new();
+        opt_str(&mut map, "label", Some(&self.label));
+        opt_str(&mut map, "configuration", self.configuration.as_ref());
+        opt_str(&mut map, "reason", self.reason.as_ref());
+        Value::Object(map)
+    }
 }
 
 impl NoticeEvent {
@@ -484,15 +500,15 @@ pub fn notice_event(notice: &NoticeEvent) -> Result<Value, OutputError> {
 #[inline]
 pub fn skipped_event(
     notice: &NoticeEvent,
-    reasons: &BTreeMap<String, String>,
+    targets: &[SkippedTarget],
 ) -> Result<Value, OutputError> {
-    let mut event = notice_event(notice)?;
-    if !reasons.is_empty()
-        && let Some(map) = event.as_object_mut()
-    {
-        let _unused36 = map.insert("reasons".to_owned(), json!(reasons));
-    }
-    Ok(event)
+    check_notice(notice)?;
+    let mut map = notice_map(notice);
+    let _unused36 = map.insert(
+        "targets".to_owned(),
+        targets.iter().map(SkippedTarget::value).collect(),
+    );
+    Ok(Value::Object(map))
 }
 
 fn check_notice(notice: &NoticeEvent) -> Result<(), OutputError> {
@@ -530,6 +546,10 @@ fn check_notice(notice: &NoticeEvent) -> Result<(), OutputError> {
 #[must_use]
 #[inline]
 pub fn notice_value(notice: &NoticeEvent) -> Value {
+    Value::Object(notice_map(notice))
+}
+
+fn notice_map(notice: &NoticeEvent) -> serde_json::Map<String, Value> {
     let mut map = base("notice");
     let _unused27 = map.insert(
         "severity".to_owned(),
@@ -571,7 +591,7 @@ pub fn notice_value(notice: &NoticeEvent) -> Value {
             ),
         );
     }
-    Value::Object(map)
+    map
 }
 
 #[cfg(test)]

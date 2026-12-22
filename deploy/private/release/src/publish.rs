@@ -104,7 +104,6 @@ mod tests {
             release_tests_log,
             module_bazel,
             verify_refusal_log,
-            approve: false,
         }
     }
 
@@ -122,7 +121,6 @@ mod tests {
         assert_ne!(outcome.sbom_digest, "");
         let report = report_of(&outcome);
         assert_eq!(report["schema"], serde_json::json!(REPORT_SCHEMA));
-        assert_eq!(report["approved"], serde_json::json!(false));
         assert_eq!(report["published"], serde_json::json!(false));
         assert!(report.get("would_publish").is_none());
         assert!(report.get("not_attempted").is_none());
@@ -289,15 +287,13 @@ mod tests {
     }
 
     #[test]
-    fn approved_flag_is_recorded_without_publishing() {
+    fn no_part_of_the_report_claims_a_publish() {
         let dir = dx_test_scratch::tempdir("dx-publish-");
         let release = release();
-        let mut inputs = valid_inputs(dir.path(), &release);
-        inputs.approve = true;
-        let outcome = publish_dry_run_check(&inputs).expect("approved stage verifies");
+        let inputs = valid_inputs(dir.path(), &release);
+        let outcome = publish_dry_run_check(&inputs).expect("valid stage verifies");
         let report: serde_json::Value =
             serde_json::from_str(&outcome.report).expect("report is JSON");
-        assert_eq!(report["approved"], serde_json::json!(true));
         assert_eq!(report["published"], serde_json::json!(false));
         assert_eq!(report["sbom"]["published"], serde_json::json!(false));
         assert_eq!(
@@ -620,7 +616,6 @@ pub(crate) const SIGNING_TRUST_ROOT: &str = super::SIGNING_TRUST_ROOT;
 
 #[derive(Debug)]
 pub struct PublishDryRunInputs {
-    pub approve: bool,
     pub archives: PathBuf,
     pub bcr_logs: Vec<PathBuf>,
     pub draft_log: PathBuf,
@@ -948,7 +943,6 @@ fn render_dry_run_report(
     let release_matrix: Vec<serde_json::Value> =
         verification.cells.iter().map(cell_entry).collect();
     crate::pretty_json(&serde_json::json!({
-        "approved": inputs.approve,
         "artifacts": artifacts,
         "bcr_shape": {
             "checked": true,

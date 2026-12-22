@@ -260,7 +260,6 @@ impl core::error::Error for TagError {
 
 #[derive(Debug)]
 pub enum ReleaseError {
-    BadApprove,
     Candidate(CandidateError),
     Cell(CellError),
     Io {
@@ -290,9 +289,6 @@ impl fmt::Display for ReleaseError {
             Self::MissingFlag { name } => {
                 write!(f, "publish_dry_run_check: missing required {name} <path>")
             }
-            Self::BadApprove => f.write_str(
-                "publish_dry_run_check: --approve wants true/false (dry run records approval, never publishes)",
-            ),
             Self::NoWorkspace { tool } => write!(
                 f,
                 "{tool}: BUILD_WORKSPACE_DIRECTORY must be an absolute path (run with bazel run)"
@@ -312,7 +308,7 @@ impl core::error::Error for ReleaseError {
             Self::Ledger(source) => Some(source),
             Self::Publish(source) => Some(source),
             Self::Io { source, .. } => Some(source),
-            Self::NoWorkspace { .. } | Self::MissingFlag { .. } | Self::BadApprove => None,
+            Self::NoWorkspace { .. } | Self::MissingFlag { .. } => None,
         }
     }
 }

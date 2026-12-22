@@ -16,11 +16,6 @@ on:
         required: false
         default: false
         type: boolean
-      approve:
-        description: "Owner approval to run the full dry-run qualification. False builds and reports only."
-        required: false
-        default: false
-        type: boolean
 
 permissions:
   contents: read
@@ -194,7 +189,6 @@ jobs:
         run: bazel build //cli/cli:dx //deploy/private/release:all //deploy/private/release:release_artifacts
       - name: Emit dry-run report from the release cells
         env:
-          APPROVE: ${{ inputs.approve }}
           CELLS_VERSION: ${{ needs.cells.outputs.version }}
           CELLS_SHA: ${{ needs.cells.outputs.sha }}
           WORKFLOW_REF: ${{ needs.cells.outputs.workflow_ref }}

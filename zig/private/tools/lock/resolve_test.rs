@@ -268,9 +268,12 @@ mod tests {
     #[test]
     fn an_xz_chunk_that_hides_data_behind_its_packed_size_is_refused() {
         let mut stream = xz_of_two_zero_blocks();
-        let packed_size = stream.get_mut(27..29).expect("packed size");
-        let hiding = u16::from_be_bytes([packed_size[0], packed_size[1]]) + 64;
-        packed_size.copy_from_slice(&hiding.to_be_bytes());
+        let packed_size = stream
+            .get_mut(27..)
+            .and_then(|rest| rest.first_chunk_mut::<2>())
+            .expect("packed size");
+        let hiding = u16::from_be_bytes(*packed_size) + 64;
+        *packed_size = hiding.to_be_bytes();
         let error = crafted_error("tar.xz", stream);
         assert!(error.contains("rc not finished"), "{error}");
     }

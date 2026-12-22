@@ -242,7 +242,8 @@ mod tests {
 
     #[test]
     fn accepted_inputs_become_normalized_step_outputs() {
-        let cases: [(&[(&str, &str)], [&str; 4]); 8] = [
+        type Case<'a> = (&'a [(&'a str, &'a str)], [&'a str; 4]);
+        let cases: [Case<'_>; 8] = [
             (&[], ["//a:t", "test", "", "false"]),
             (
                 &[("DX_SCOPE", "//a/...\t//b:t\n//c:*  //d/private/...")],

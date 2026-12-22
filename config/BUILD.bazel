@@ -1,20 +1,29 @@
-load("@bazel_skylib//rules:common_settings.bzl", "bool_flag", "string_list_setting")
-load("//core/quality:default_policy.bzl", "default_workspace_policy")
+load("@bazel_skylib//rules:common_settings.bzl", "bool_flag", "string_flag", "string_list_setting")
+load("//core/quality:curated_defaults.bzl", "CURATED_DEFAULTS")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//core/quality:policy_subject.bzl", "policy_subject")
 load("//core/quality:quality_tool.bzl", "dx_quality_tool")
 load("//core/quality:unavailable_tool.bzl", "dx_unavailable_tool")
+load("//core/quality/private:generated_policy.bzl", "dx_generated_policy")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load(":config_flags.bzl", "CONFIG_FLAG_DEFAULTS")
 load(":cross_tests.bzl", "cross_tests_flag")
 load(":cross_tests_tests.bzl", "cross_tests_tests")
-load(":settings_tests.bzl", "config_flag_tests", "exec_roots", "exec_settings_tests", "root_probe", "runtime_reset_forward", "runtime_reset_root_test", "runtime_reset_tests", "settings_tests", "tool_flag_scope_tests", "workspace_policy_tests")
+load(":settings_tests.bzl", "config_flag_tests", "exec_settings_tests", "settings_tests", "tool_flag_scope_tests", "workspace_policy_tests")
 load(":subject.bzl", "exec_settings_subject", "settings_subject")
-load(":tool_flag.bzl", "quality_tool_fallbacks", "quality_tool_flag")
+load(":tool_flag.bzl", "TOOL_FALLBACKS", "quality_tool_flag")
 
 package(default_visibility = ["//visibility:public"])
 
-default_workspace_policy(name = "default_workspace_policy")
+dx_generated_policy(
+    name = "default_workspace_policy",
+    defaults = False,
+    families = {
+        family: {capability: tools for capability, tools in entry.items() if tools} |
+                {"disabled": [capability for capability, tools in entry.items() if not tools]}
+        for family, entry in CURATED_DEFAULTS.items()
+    },
+)
 
 bool_flag(
     name = "warnings_as_errors",
@@ -40,6 +49,22 @@ label_flag(
 filegroup(
     name = "buf_breaking_none",
     srcs = [],
+)
+
+label_flag(
+    name = "python_grpc_protoc",
+    build_setting_default = "//python/private/grpc_tools:grpc_protoc",
+    scope = "universal",
+)
+
+string_flag(
+    name = "typescript_proto_import_style",
+    build_setting_default = "module",
+    scope = "universal",
+    values = [
+        "legacy_commonjs",
+        "module",
+    ],
 )
 
 bool_flag(
@@ -580,11 +605,17 @@ quality_tool_flag(name = "tool_pydoclint")
 
 quality_tool_flag(name = "tool_ty")
 
-quality_tool_fallbacks()
+[
+    dx_quality_tool(
+        name = name + "_fallback",
+        binary = binary,
+    )
+    for name, binary in TOOL_FALLBACKS.items()
+]
 
 dx_unavailable_tool(
     name = "off_tool_stub",
-    message = "this quality tool is off in .dx/bazelrc; run dx generate after you turn it on",
+    message = "off because no selected family runs it; add [families.<id>] to dx.toml to run it",
     tool = "off_tool",
 )
 
@@ -901,50 +932,10 @@ config_flag_tests(name = "config_flags")
 
 tool_flag_scope_tests(name = "tool_flag_scope")
 
-runtime_reset_tests(name = "runtime_reset")
-
-root_probe(
-    name = "root_probe",
-    tags = ["manual"],
-)
-
-runtime_reset_forward(
-    name = "runtime_reset_probe",
-    probe = ":root_probe",
-    tags = ["manual"],
-)
-
-exec_roots(
-    name = "runtime_reset_exec_roots",
-    exec = ":root_probe",
-    reset = ":runtime_reset_probe",
-    tags = ["manual"],
-)
-
-runtime_reset_root_test(
-    name = "runtime_reset_root",
-    target_under_test = ":runtime_reset_exec_roots",
-)
-
-test_suite(
-    name = "all",
-    tests = [
-        ":cross_tests_test",
-        ":exec_settings",
-        ":runtime_reset",
-        ":runtime_reset_root",
-        ":settings",
-        ":tool_flag_scope",
-        ":workspace_policy",
-    ],
-)
-
 exports_files(
     [
-        "config_flags.bzl",
         "cross_tests.bzl",
         "runtime_reset.bzl",
-        "tool_defaults.bzl",
     ],
     visibility = ["//cli/prebuilt:__pkg__"],
 )

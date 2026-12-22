@@ -11,9 +11,10 @@ mod tests {
     }
 
     #[test]
-    fn preopened_file_reads_back() {
+    fn data_file_reads_back() {
+        let input = std::env::var("DX_WASI_INPUT").unwrap();
         assert_eq!(
-            std::fs::read_to_string("/data/input.txt").unwrap(),
+            std::fs::read_to_string(format!("/{input}")).unwrap(),
             "staged input\n"
         );
     }

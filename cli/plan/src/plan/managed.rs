@@ -87,14 +87,17 @@ fn managed_argv(
     ];
     protected.extend(super::download_guards());
     protected.extend(bep_guards());
-    super::bazel_argv(
-        "build",
-        bazel_options,
-        &required,
-        &protected,
-        roots,
-        startup_options,
-    )
+    super::with_global_policy(|policy| {
+        super::dev_argv(
+            policy,
+            "build",
+            bazel_options,
+            &required,
+            &protected,
+            roots,
+            startup_options,
+        )
+    })
 }
 
 #[cfg(test)]

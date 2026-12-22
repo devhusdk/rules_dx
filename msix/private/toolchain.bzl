@@ -1,5 +1,6 @@
 """MSIX tool toolchain."""
 
+load("//core:cells.bzl", "unsupported")
 load("//core:toolchain_flag.bzl", "toolchain_flag_rule")
 
 visibility("public")
@@ -46,6 +47,6 @@ msix_signtool = rule(
 msix_tools_flag = toolchain_flag_rule(Label("//msix:toolchain_type"))
 
 NEEDS_TOOLS_ON_WINDOWS = select({
-    Label(":windows_without_tools"): [Label("@platforms//:incompatible")],
+    Label(":windows_without_tools"): unsupported("msix"),
     "//conditions:default": [],
 })

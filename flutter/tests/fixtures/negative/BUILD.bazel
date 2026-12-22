@@ -22,9 +22,9 @@ flutter_library(
 )
 
 failure_test(
-    name = "unknown_android_abi_fails_test",
-    expected_failure_substring = "android_abi 'x86' is unknown",
-    target = "//flutter/tests/fixtures/flutter_app/failures:bad_abi",
+    name = "unsupported_android_platform_fails_test",
+    expected_failure_substring = "must name one or more of android_arm64, android_x86_64",
+    target = "//flutter/tests/fixtures/flutter_app/failures:bad_platform",
 )
 
 failure_test(

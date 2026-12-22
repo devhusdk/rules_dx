@@ -3,7 +3,6 @@ package common
 import (
 	"encoding/json"
 	"path"
-	"path/filepath"
 	"strings"
 
 	"github.com/bazelbuild/bazel-gazelle/config"
@@ -13,25 +12,21 @@ func IsPnpmWorkspaceMember(c *config.Config, rel string) bool {
 	if rel == "" || c == nil || c.RepoRoot == "" || !IsFile(c, path.Join(rel, npmManifestFile)) {
 		return false
 	}
-	for dir := path.Dir(rel); ; dir = path.Dir(dir) {
-		if dir == "." {
-			dir = ""
-		}
+	for dir := range Parents(rel) {
 		if IsFile(c, path.Join(dir, npmLockFile)) {
 			sub := strings.TrimPrefix(strings.TrimPrefix(rel, dir), "/")
-			if matchesWorkspace(workspacePatterns(filepath.Join(c.RepoRoot, filepath.FromSlash(dir))), sub) {
+			patterns := Cached(c, "npm workspace", dir, func() []string { return workspacePatterns(c, dir) })
+			if matchesWorkspace(patterns, sub) {
 				return true
 			}
 		}
-		if dir == "" {
-			return false
-		}
 	}
+	return false
 }
 
-func workspacePatterns(dir string) []string {
+func workspacePatterns(c *config.Config, dir string) []string {
 	var patterns []string
-	if data, err := ReadSource(filepath.Join(dir, "pnpm-workspace.yaml")); err == nil {
+	if data, err := ReadSource(absPath(c, path.Join(dir, "pnpm-workspace.yaml"))); err == nil {
 		inPackages := false
 		for _, line := range strings.Split(string(data), "\n") {
 			trimmed := strings.TrimSpace(line)
@@ -57,21 +52,15 @@ func workspacePatterns(dir string) []string {
 			}
 		}
 	}
-	if data, err := ReadSource(filepath.Join(dir, npmManifestFile)); err == nil {
-		var pkg struct {
-			Workspaces json.RawMessage `json:"workspaces"`
-		}
-		if json.Unmarshal(data, &pkg) == nil {
-			var list []string
-			var obj struct {
-				Packages []string `json:"packages"`
-			}
-			if json.Unmarshal(pkg.Workspaces, &list) == nil {
-				patterns = append(patterns, list...)
-			} else if json.Unmarshal(pkg.Workspaces, &obj) == nil {
-				patterns = append(patterns, obj.Packages...)
-			}
-		}
+	pkg, _ := readPackageJSON(c, path.Join(dir, npmManifestFile))
+	var list []string
+	var obj struct {
+		Packages []string `json:"packages"`
+	}
+	if json.Unmarshal(pkg.Workspaces, &list) == nil {
+		patterns = append(patterns, list...)
+	} else if json.Unmarshal(pkg.Workspaces, &obj) == nil {
+		patterns = append(patterns, obj.Packages...)
 	}
 	return patterns
 }
@@ -93,30 +82,9 @@ func matchesWorkspace(patterns []string, rel string) bool {
 		negate := strings.HasPrefix(p, "!")
 		p = strings.Trim(strings.TrimPrefix(p, "!"), "/")
 		p = strings.TrimPrefix(p, "./")
-		if matchSegments(strings.Split(p, "/"), strings.Split(rel, "/")) {
+		if MatchGlob(p, rel) {
 			matched = !negate
 		}
 	}
 	return matched
-}
-
-func matchSegments(pat, segs []string) bool {
-	if len(pat) == 0 {
-		return len(segs) == 0
-	}
-	if pat[0] == "**" {
-		for i := 0; i <= len(segs); i++ {
-			if matchSegments(pat[1:], segs[i:]) {
-				return true
-			}
-		}
-		return false
-	}
-	if len(segs) == 0 {
-		return false
-	}
-	if ok, _ := path.Match(pat[0], segs[0]); !ok {
-		return false
-	}
-	return matchSegments(pat[1:], segs[1:])
 }

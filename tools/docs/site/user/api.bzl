@@ -1,5 +1,7 @@
 """The Rust crates whose API reference the user documentation site publishes."""
 
+visibility("private")
+
 PUBLIC_RUST_CRATES = [
     "//cli/tool_resolve:dx_tool_resolve",
     "//deploy/private/offline/bootstrap:dx_bootstrap",

@@ -42,13 +42,5 @@ pub fn parse_fortran_manifest(path: &Path) -> Result<BTreeMap<String, DepInfo>, 
 
 #[inline]
 pub fn parse_fortran_lock(path: &Path) -> Result<BTreeMap<String, String>, DepcheckError> {
-    Ok(super::lock_packages(path)?
-        .into_iter()
-        .map(|(name, version)| {
-            (
-                normalize_lower(&name),
-                version.unwrap_or_else(|| "0".to_owned()),
-            )
-        })
-        .collect())
+    super::locked_versions_or_zero(path)
 }

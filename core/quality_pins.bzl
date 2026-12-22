@@ -1,12 +1,12 @@
 """Versions of the pinned quality tools that code outside //core reads."""
 
-load("//core:quality_pins_data.bzl", "QUALITY_DATA")
+load("//core:quality_pins_data.bzl", "quality_data")
 
 visibility(["//cli/update/...", "//ocaml/tests/...", "//tools/docs/ocaml/..."])
 
-_SOURCES = QUALITY_DATA["dx_quality_pins"]["sources"]
+def _versions():
+    pins = quality_data()["dx_quality_pins"]
+    zanuda = pins["sources"]["zanuda"]
+    return pins["tools"]["uv"]["version"], pins["sources"]["odoc"]["version"], zanuda["version"], zanuda["ocaml_ranges"]
 
-UV_VERSION = QUALITY_DATA["dx_quality_pins"]["tools"]["uv"]["version"]
-ODOC_VERSION = _SOURCES["odoc"]["version"]
-ZANUDA_VERSION = _SOURCES["zanuda"]["version"]
-ZANUDA_OCAML_RANGES = _SOURCES["zanuda"]["ocaml_ranges"]
+UV_VERSION, ODOC_VERSION, ZANUDA_VERSION, ZANUDA_OCAML_RANGES = _versions()

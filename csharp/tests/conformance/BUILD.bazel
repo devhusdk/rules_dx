@@ -1,5 +1,6 @@
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//csharp:defs.bzl", "csharp_binary", "csharp_library", "csharp_test")
+load("//dotnet/tests:rid_tests.bzl", "rid_tests")
 load("//tools/testing/conformance:defs.bzl", "dx_conformance_suite")
 load("//tools/testing/conformance:quality.bzl", "dotnet_format_subject", "dotnet_lint_subject")
 
@@ -62,6 +63,13 @@ csharp_binary(
     name = "lock_hello",
     srcs = ["LockMain.cs"],
     deps = ["@nuget//google.protobuf"],
+)
+
+rid_tests(
+    name = "rid_test",
+    srcs = ["Hello.cs"],
+    binary = csharp_binary,
+    deps = [":greet"],
 )
 
 dx_conformance_suite(

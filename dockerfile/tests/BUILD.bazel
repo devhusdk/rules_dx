@@ -1,16 +1,16 @@
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("//core:failure_test.bzl", "failure_test")
+load("//core/tests:direct_sources.bzl", "dx_direct_sources_test")
 load("//dockerfile:defs.bzl", "dockerfile_library")
-load(":defs_tests.bzl", "owns_dockerfile_class_test")
 
 dockerfile_library(
     name = "app",
     srcs = ["fixtures/app/app.Dockerfile"],
 )
 
-owns_dockerfile_class_test(
+dx_direct_sources_test(
     name = "owns_dockerfile_class_test",
-    size = "small",
+    expected = {"dockerfile": ["app.Dockerfile"]},
     tags = ["row:dockerfile"],
     target_under_test = ":app",
 )
@@ -33,7 +33,6 @@ real_source_target(
     testonly = True,
     starlark_srcs = [
         "BUILD.bazel",
-        "defs_tests.bzl",
     ],
     tags = ["corpus"],
 )

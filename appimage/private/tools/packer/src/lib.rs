@@ -10,7 +10,7 @@ use std::process::Command;
 use dx_process_core::capture::run_captured;
 use serde_json::{Value, json};
 use std::env;
-use std::ffi::OsStr;
+use std::ffi::{OsStr, OsString};
 
 pub use dx_digest::sha256_hex;
 
@@ -358,6 +358,14 @@ fn check_desktop(desktop: &Path, name: &str) -> Result<(), String> {
 pub fn refuse_file() -> u8 {
     eprintln!("dx_appimage: the file command is not provided; set ARCH and pass --no-appstream");
     2
+}
+
+#[must_use]
+#[inline]
+pub fn run_by_argv0(mut args: impl Iterator<Item = OsString>) -> Option<i32> {
+    let argv0 = args.next()?;
+    let command = Path::new(&argv0).file_stem()?;
+    (command == FILE_COMMAND).then(|| i32::from(refuse_file()))
 }
 
 #[must_use]

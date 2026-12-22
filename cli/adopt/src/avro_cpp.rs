@@ -226,16 +226,6 @@ mod tests {
         }
     }
 
-    fn fires(build_path: &str, build: &str) -> bool {
-        let dir = tempdir("avro_cpp_fires");
-        write(dir.path(), MODULE_FILE, MODULE).unwrap();
-        write(dir.path(), build_path, build).unwrap();
-        !plan_avro_cpp(&SourceTree::changing(dir.path()))
-            .expect("plan")
-            .edits
-            .is_empty()
-    }
-
     #[test]
     fn adds_the_dependency_and_overrides_the_first_time() {
         let dir = tempdir("avro_cpp_first");
@@ -348,108 +338,95 @@ mod tests {
     }
 
     #[test]
-    fn a_schema_with_rules_cc_in_an_include_fires() {
-        let dir = tempdir("avro_cpp_included_rules_cc");
-        let module = format!("{MODULE}include(\"//:deps.MODULE.bazel\")\n");
-        write(dir.path(), MODULE_FILE, &module).unwrap();
-        write(
-            dir.path(),
-            "deps.MODULE.bazel",
-            "bazel_dep(name = \"rules_cc\", version = \"0.2.0\")\n",
-        )
-        .unwrap();
-        write(dir.path(), "svc/user.avsc", "{\"type\": \"string\"}\n").unwrap();
-        assert_ne!(
-            plan_avro_cpp(&SourceTree::changing(dir.path()))
-                .expect("plan")
-                .edits,
-            Vec::<ModuleEdit>::new()
-        );
-    }
-
-    #[test]
-    fn fires_for_a_nested_package() {
-        assert!(fires("a/b/c/BUILD.bazel", BUILD));
-    }
-
-    #[test]
-    fn fires_for_spaced_and_same_line_calls() {
-        assert!(fires("BUILD.bazel", "avro_cc_library (name = \"u\")\n"));
-        assert!(fires(
-            "BUILD",
-            "load(\"@rules_dx//avro:defs.bzl\", \"avro_cc_library\"); avro_cc_library(name = \"u\")\n"
-        ));
-    }
-
-    #[test]
-    fn plans_nothing_for_a_nested_module() {
-        let dir = tempdir("avro_cpp_nested_module");
-        write(dir.path(), MODULE_FILE, MODULE).unwrap();
-        write(dir.path(), "sub/MODULE.bazel", "module(name = \"sub\")\n").unwrap();
-        write(dir.path(), "sub/BUILD.bazel", BUILD).unwrap();
-        assert_eq!(
-            plan_avro_cpp(&SourceTree::changing(dir.path())).expect("plan"),
-            AvroCpp::default()
-        );
-    }
-
-    #[test]
-    fn fires_for_a_schema_with_rules_cc_and_no_build_file() {
-        let dir = tempdir("avro_cpp_schema_rules_cc");
-        let module = format!("{MODULE}bazel_dep(name = \"rules_cc\", version = \"0.2.0\")\n");
-        write(dir.path(), MODULE_FILE, &module).unwrap();
-        write(dir.path(), "svc/user.avsc", "{\"type\": \"string\"}\n").unwrap();
-        let plan = plan_avro_cpp(&SourceTree::changing(dir.path())).expect("plan");
-        assert!(
-            module_edit(&plan)
-                .new
-                .contains("override_repo(avro_cc, dx_avro_cpp = \"avro-cpp\")")
-        );
-    }
-
-    #[test]
-    fn plans_nothing_for_a_schema_without_rules_cc() {
-        let dir = tempdir("avro_cpp_schema_no_rules_cc");
-        write(dir.path(), MODULE_FILE, MODULE).unwrap();
-        write(dir.path(), "svc/user.avsc", "{\"type\": \"string\"}\n").unwrap();
-        assert_eq!(
-            plan_avro_cpp(&SourceTree::changing(dir.path())).expect("plan"),
-            AvroCpp::default()
-        );
-    }
-
-    #[test]
-    fn plans_nothing_for_a_schema_in_a_nested_module() {
-        let dir = tempdir("avro_cpp_schema_nested_module");
-        let module = format!("{MODULE}bazel_dep(name = \"rules_cc\", version = \"0.2.0\")\n");
-        write(dir.path(), MODULE_FILE, &module).unwrap();
-        write(dir.path(), "sub/MODULE.bazel", "module(name = \"sub\")\n").unwrap();
-        write(dir.path(), "sub/user.avdl", "protocol P {}\n").unwrap();
-        assert_eq!(
-            plan_avro_cpp(&SourceTree::changing(dir.path())).expect("plan"),
-            AvroCpp::default()
-        );
-    }
-
-    #[test]
-    fn plans_nothing_in_rules_dx() {
-        let dir = tempdir("avro_cpp_rules_dx");
-        write(dir.path(), MODULE_FILE, "module(name = \"rules_dx\")\n").unwrap();
-        write(dir.path(), "BUILD.bazel", BUILD).unwrap();
-        assert_eq!(
-            plan_avro_cpp(&SourceTree::changing(dir.path())).expect("plan"),
-            AvroCpp::default()
-        );
-    }
-
-    #[test]
-    fn plans_nothing_without_avro_cc_library() {
-        let dir = tempdir("avro_cpp_none");
-        write(dir.path(), MODULE_FILE, MODULE).unwrap();
-        write(dir.path(), "BUILD.bazel", "avro_library(name = \"u\")\n").unwrap();
-        assert_eq!(
-            plan_avro_cpp(&SourceTree::changing(dir.path())).expect("plan"),
-            AvroCpp::default()
-        );
+    fn only_a_visible_use_of_avro_in_the_main_module_fires() {
+        type Files<'a> = &'a [(&'a str, &'a str)];
+        const NESTED: (&str, &str) = ("sub/MODULE.bazel", "module(name = \"sub\")\n");
+        const RULES_CC: &str = "bazel_dep(name = \"rules_cc\", version = \"0.2.0\")\n";
+        const SCHEMA: &str = "{\"type\": \"string\"}\n";
+        let with_rules_cc = format!("{MODULE}{RULES_CC}");
+        let with_include = format!("{MODULE}include(\"//:deps.MODULE.bazel\")\n");
+        let cases: &[(&str, &str, Files<'_>, bool)] = &[
+            (
+                "a nested package",
+                MODULE,
+                &[("a/b/c/BUILD.bazel", BUILD)],
+                true,
+            ),
+            (
+                "a call with a space before its arguments",
+                MODULE,
+                &[("BUILD.bazel", "avro_cc_library (name = \"u\")\n")],
+                true,
+            ),
+            (
+                "a call on the line of its load",
+                MODULE,
+                &[(
+                    "BUILD",
+                    "load(\"@rules_dx//avro:defs.bzl\", \"avro_cc_library\"); avro_cc_library(name = \"u\")\n",
+                )],
+                true,
+            ),
+            (
+                "a schema with rules_cc",
+                &with_rules_cc,
+                &[("svc/user.avsc", SCHEMA)],
+                true,
+            ),
+            (
+                "a schema with rules_cc in an include",
+                &with_include,
+                &[("deps.MODULE.bazel", RULES_CC), ("svc/user.avsc", SCHEMA)],
+                true,
+            ),
+            (
+                "a schema without rules_cc",
+                MODULE,
+                &[("svc/user.avsc", SCHEMA)],
+                false,
+            ),
+            (
+                "a schema in a nested module",
+                &with_rules_cc,
+                &[NESTED, ("sub/user.avdl", "protocol P {}\n")],
+                false,
+            ),
+            (
+                "a call in a nested module",
+                MODULE,
+                &[NESTED, ("sub/BUILD.bazel", BUILD)],
+                false,
+            ),
+            (
+                "rules_dx itself",
+                "module(name = \"rules_dx\")\n",
+                &[("BUILD.bazel", BUILD)],
+                false,
+            ),
+            (
+                "another avro rule",
+                MODULE,
+                &[("BUILD.bazel", "avro_library(name = \"u\")\n")],
+                false,
+            ),
+        ];
+        for &(name, module, files, fires) in cases {
+            let dir = tempdir("avro_cpp_fires");
+            write(dir.path(), MODULE_FILE, module).unwrap();
+            for &(path, text) in files {
+                write(dir.path(), path, text).unwrap();
+            }
+            let plan = plan_avro_cpp(&SourceTree::changing(dir.path())).expect("plan");
+            if fires {
+                assert!(
+                    module_edit(&plan)
+                        .new
+                        .contains("override_repo(avro_cc, dx_avro_cpp = \"avro-cpp\")"),
+                    "{name}"
+                );
+            } else {
+                assert_eq!(plan, AvroCpp::default(), "{name}");
+            }
+        }
     }
 }

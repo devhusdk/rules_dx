@@ -2,7 +2,6 @@ package scala
 
 import (
 	"context"
-	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -10,52 +9,10 @@ import (
 	"github.com/devhusdk/rules_dx/gazelle/common"
 	"github.com/devhusdk/rules_dx/gazelle/common/fixture"
 
-	"github.com/bazel-contrib/bazel-gazelle/v2/label"
 	"github.com/bazel-contrib/bazel-gazelle/v2/rule"
 	"github.com/bazelbuild/bazel-gazelle/config"
 	"github.com/bazelbuild/bazel-gazelle/language"
-	"github.com/bazelbuild/bazel-gazelle/resolve"
 )
-
-func refusal(t *testing.T, lang language.Language) string {
-	t.Helper()
-	lm, ok := lang.(language.LifecycleManager)
-	if !ok {
-		t.Fatalf("%T does not implement language.LifecycleManager", lang)
-	}
-	lm.AfterResolvingDeps(context.Background())
-	got := common.Errors.Take()
-	if len(got) != 1 {
-		t.Fatalf("refusals = %#v, want exactly one", got)
-	}
-	return got[0].Message
-}
-
-func refuseFixture(t *testing.T, files map[string]string, regular []string) string {
-	t.Helper()
-	root := t.TempDir()
-	for name, content := range files {
-		fixture.Write(t, root, name, content)
-	}
-	lang := NewLanguage()
-	result := lang.GenerateRules(language.GenerateArgs{
-		Config:       &config.Config{RepoRoot: root},
-		Dir:          filepath.Join(root, "pkg", "demo"),
-		Rel:          "pkg/demo",
-		RegularFiles: regular,
-	})
-	if len(result.Gen) != 0 {
-		t.Fatalf("generated %d rules, want 0 with a recorded failure", len(result.Gen))
-	}
-	return refusal(t, lang)
-}
-
-func wantRefusal(t *testing.T, got, want string) {
-	t.Helper()
-	if !strings.Contains(got, want) {
-		t.Fatalf("refusal = %q, want it to contain %q", got, want)
-	}
-}
 
 func TestGeneratePackageLevelLibrary(t *testing.T) {
 	regular := []string{"Demo.scala", "Helper.scala", "notes.txt"}
@@ -106,11 +63,11 @@ func TestGenerateTestSourcesBecomeTestRules(t *testing.T) {
 
 func TestGenerateMixedPackagesFail(t *testing.T) {
 	regular := []string{"A.scala", "B.scala"}
-	got := refuseFixture(t, map[string]string{
+	got := fixture.Refuse(t, NewLanguage(), map[string]string{
 		"pkg/demo/A.scala": "package alpha\n\nclass A\n",
 		"pkg/demo/B.scala": "package beta\n\nclass B\n",
 	}, regular)
-	wantRefusal(t, got, "scala: pkg/demo: mixed packages alpha, beta in one directory;")
+	fixture.WantRefusal(t, got, "scala: pkg/demo: mixed packages alpha, beta in one directory;")
 }
 
 func TestGenerateMainFails(t *testing.T) {
@@ -121,11 +78,11 @@ func TestGenerateMainFails(t *testing.T) {
 		"extends App": "package demo\n\nobject Main extends App {\n}\n",
 	} {
 		t.Run(name, func(t *testing.T) {
-			got := refuseFixture(t, map[string]string{
+			got := fixture.Refuse(t, NewLanguage(), map[string]string{
 				"pkg/demo/Demo.scala": "package demo\n\nclass Demo\n",
 				"pkg/demo/Main.scala": main,
 			}, regular)
-			wantRefusal(t, got, "scala: pkg/demo: Main.scala defines main;")
+			fixture.WantRefusal(t, got, "scala: pkg/demo: Main.scala defines main;")
 		})
 	}
 }
@@ -148,87 +105,20 @@ func TestImportsIndexNonTestSources(t *testing.T) {
 
 func TestResolveSkipsStdlibImports(t *testing.T) {
 	lang := NewLanguage().(*common.SingleLang)
-	lang.Before(context.Background())
-	cfg := config.New()
-	resolver := &resolve.Configurer{}
-	resolver.RegisterFlags(nil, "update", cfg)
-	if err := resolver.CheckFlags(nil, cfg); err != nil {
-		t.Fatal(err)
-	}
-	resolver.Configure(cfg, "app", &rule.File{})
-	index := resolve.NewRuleIndex(func(*rule.Rule, string) resolve.Resolver { return nil })
-	r := rule.NewRule(LibraryKind, "app")
-	lang.Resolve(cfg, index, nil, r, common.WrapImportSet([]string{"scala.util.List"}), label.New("", "app", "app"))
+	fixture.ResolveImports(t, lang, LibraryKind, "", nil, "scala.util.List")
 	if lang.Failed() {
 		t.Fatal("a stdlib import was reported")
 	}
-	lang.AfterResolvingDeps(context.Background())
-}
-
-func generateRoot(t *testing.T, repoName string, files map[string]string) language.GenerateResult {
-	t.Helper()
-	root := t.TempDir()
-	var regular []string
-	for name, content := range files {
-		if err := os.WriteFile(filepath.Join(root, name), []byte(content), 0o644); err != nil {
-			t.Fatal(err)
-		}
-		regular = append(regular, name)
-	}
-	return NewLanguage().GenerateRules(language.GenerateArgs{
-		Config:       &config.Config{RepoRoot: root, RepoName: repoName},
-		Dir:          root,
-		Rel:          "",
-		RegularFiles: regular,
-	})
 }
 
 func TestGenerateRootPackage(t *testing.T) {
-	for _, tc := range []struct{ repoName, want string }{{"demo-repo", "demo_repo"}, {"", "lib"}} {
-		result := generateRoot(t, tc.repoName, map[string]string{"Lib.scala": "package lib\n\nclass Lib\n"})
-		if len(result.Gen) != 1 || result.Gen[0].Kind() != LibraryKind || result.Gen[0].Name() != tc.want {
-			t.Fatalf("repo %q: generated %+v, want one scala_library(%s)", tc.repoName, result.Gen, tc.want)
-		}
-		if got := strings.Join(result.Gen[0].AttrStrings("srcs"), ","); got != "Lib.scala" {
-			t.Errorf("repo %q: srcs = %q, want Lib.scala", tc.repoName, got)
-		}
-	}
+	fixture.CheckRootLibrary(t, NewLanguage(), LibraryKind, map[string]string{"Lib.scala": "package lib\n\nclass Lib\n"}, "Lib.scala")
 }
 
 func resolveImports(t *testing.T, directives string, srcs map[string]string, imports ...string) (*rule.Rule, *common.SingleLang) {
 	t.Helper()
-	root := t.TempDir()
 	lang := NewLanguage().(*common.SingleLang)
-	lang.Before(context.Background())
-	cfg := config.New()
-	resolver := &resolve.Configurer{}
-	resolver.RegisterFlags(nil, "update", cfg)
-	if err := resolver.CheckFlags(nil, cfg); err != nil {
-		t.Fatal(err)
-	}
-	f, err := rule.LoadData("BUILD.bazel", "", []byte(directives))
-	if err != nil {
-		t.Fatal(err)
-	}
-	resolver.Configure(cfg, "consumer", f)
-	lang.Configure(cfg, "consumer", f)
-	lang.GenerateRules(language.GenerateArgs{Config: cfg, Dir: filepath.Join(root, "consumer"), Rel: "consumer"})
-	index := resolve.NewRuleIndex(func(*rule.Rule, string) resolve.Resolver { return lang })
-	for file, content := range srcs {
-		fixture.Write(t, root, file, content)
-		pkg, src := filepath.Dir(file), filepath.Base(file)
-		r := rule.NewRule(LibraryKind, pkg)
-		r.SetAttr("srcs", []string{src})
-		bf, err := rule.LoadData(filepath.Join(root, pkg, "BUILD.bazel"), pkg, nil)
-		if err != nil {
-			t.Fatal(err)
-		}
-		index.AddRule(cfg, r, bf)
-	}
-	index.Finish()
-	r := rule.NewRule(LibraryKind, "consumer")
-	lang.Resolve(cfg, index, nil, r, common.WrapImportSet(imports), label.New("", "consumer", "consumer"))
-	return r, lang
+	return fixture.ResolveImports(t, lang, LibraryKind, directives, srcs, imports...), lang
 }
 
 func TestResolveExternalImportNeedsAMapping(t *testing.T) {
@@ -324,18 +214,8 @@ func TestGenerateKeepsMappedStdLibLookalike(t *testing.T) {
 	for name, content := range files {
 		fixture.Write(t, root, name, content)
 	}
-	cfg := config.New()
+	cfg := fixture.ResolverConfig(t, fixture.DirectivesFile(t, "# gazelle:resolve scala scala.xml.Elem //third_party:test\n").Directives)
 	cfg.RepoRoot = root
-	resolver := &resolve.Configurer{}
-	resolver.RegisterFlags(nil, "update", cfg)
-	if err := resolver.CheckFlags(nil, cfg); err != nil {
-		t.Fatal(err)
-	}
-	f, err := rule.LoadData("BUILD.bazel", "", []byte("# gazelle:resolve scala scala.xml.Elem //third_party:test\n"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	resolver.Configure(cfg, "pkg/demo", f)
 	result := NewLanguage().GenerateRules(language.GenerateArgs{Config: cfg, Dir: filepath.Join(root, "pkg", "demo"), Rel: "pkg/demo", RegularFiles: []string{"Demo.scala"}})
 	got, _ := common.UnwrapImportSet(result.Imports[0])
 	if len(got) != 1 || got[0] != "scala.xml.Elem" {
@@ -344,48 +224,5 @@ func TestGenerateKeepsMappedStdLibLookalike(t *testing.T) {
 }
 
 func TestResolveMavenInstall(t *testing.T) {
-	lock := `{"packages": {"com.google.guava:guava": ["com.google.common.collect"]}}`
-	for _, tc := range []struct {
-		name, file, directive string
-	}{
-		{"root lock", "maven_install.json", ""},
-		{"directive", "third_party/jvm/lock.json", "# gazelle:dx_external maven third_party/jvm/lock.json hub\n"},
-	} {
-		root := t.TempDir()
-		path := filepath.Join(root, filepath.FromSlash(tc.file))
-		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(path, []byte(lock), 0o644); err != nil {
-			t.Fatal(err)
-		}
-		lang := NewLanguage().(*common.SingleLang)
-		lang.Before(context.Background())
-		cfg := config.New()
-		cfg.RepoRoot = root
-		resolver := &resolve.Configurer{}
-		resolver.RegisterFlags(nil, "update", cfg)
-		if err := resolver.CheckFlags(nil, cfg); err != nil {
-			t.Fatal(err)
-		}
-		f, err := rule.LoadData("BUILD.bazel", "", []byte(tc.directive))
-		if err != nil {
-			t.Fatal(err)
-		}
-		resolver.Configure(cfg, "", f)
-		lang.Configure(cfg, "", f)
-		want := "@maven//:com_google_guava_guava"
-		if tc.directive != "" {
-			want = "@hub//:com_google_guava_guava"
-		}
-		r := rule.NewRule(LibraryKind, "app")
-		lang.Resolve(cfg, resolve.NewRuleIndex(func(*rule.Rule, string) resolve.Resolver { return nil }), nil, r,
-			common.WrapImportSet([]string{"com.google.common.collect.ImmutableList"}), label.New("", "app", "app"))
-		if lang.Failed() {
-			t.Fatalf("%s: a lockfile import was reported", tc.name)
-		}
-		if got := strings.Join(r.AttrStrings("deps"), ","); got != want {
-			t.Errorf("%s: deps = %q, want %q", tc.name, got, want)
-		}
-	}
+	fixture.CheckMavenInstall(t, NewLanguage, LibraryKind)
 }

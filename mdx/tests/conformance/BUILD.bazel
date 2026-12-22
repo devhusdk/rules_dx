@@ -62,25 +62,11 @@ mdx_test(
     tags = ["manual"],
 )
 
-mdx_test(
-    name = "wrapper_test",
-    size = "small",
-    srcs = ["pass.test.js"],
-    data = [
-        ":Hello.mdx",
-        ":helper.js",
-        "//:node_modules/preact",
-        "//:node_modules/preact-render-to-string",
-    ],
-    node_modules = "//:node_modules",
-    package_json = "//:package_json",
-)
-
 dx_coverage_test(
     name = "component_coverage_test",
     size = "small",
     covered_source = "conformance/Hello.mdx",
-    subject = ":wrapper_test",
+    subject = ":pass_subject_test",
 )
 
 dx_conformance_suite(

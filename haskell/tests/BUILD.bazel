@@ -28,7 +28,7 @@ ghc_pkg_inputs_test(
 haskell_locale_test(
     name = "unicode_without_host_locale",
     size = "small",
-    src = "locale/Unicode.hs",
+    src = "fixtures/locale/Unicode.hs",
     target_compatible_with = HASKELL_COMPATIBLE_WITH,
 )
 

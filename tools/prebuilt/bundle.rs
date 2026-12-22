@@ -117,8 +117,6 @@ fn read(path: &Path) -> Result<Vec<u8>, String> {
     fs::read(path).map_err(|err| format!("{}: {err}", path.display()))
 }
 
-/// Adds the license.toml [[inventory]] texts of each unlicensed repo's package
-/// to the licence bundle, and returns the repos still without a text.
 fn license_packages(plan: &mut Plan, policy: &LicensePolicy) -> Result<BTreeSet<String>, String> {
     let mut licensed = BTreeSet::new();
     for Package {
@@ -232,8 +230,6 @@ fn write(bundle: &Bundle, what: &str) -> Result<(), String> {
         .map_err(|err| format!("{}: {err}", path.display()))
 }
 
-/// Writes the SOURCE manifest, its head followed by one `unlicensed` line per
-/// repo that ships no licence text, and adds it to the source bundle.
 fn write_manifest(plan: &mut Plan) -> Result<(), String> {
     let path = plan.policy.clone().ok_or("the list names no policy")?;
     let toml = fs::read_to_string(&path).map_err(|err| format!("{}: {err}", path.display()))?;

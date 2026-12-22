@@ -1,6 +1,6 @@
 #[cfg(test)]
 mod tests {
-    use dx_lock::{Download, Error, Outcome};
+    use dx_lock::{Download, Error, Outcome, Spec};
     use dx_lock_testing::FixtureFetch;
     use lua_lock::{BASE, Lua};
     use serde_json as _;
@@ -50,7 +50,7 @@ mod tests {
 
     fn lock(dir: &Path, site: &dyn Download) -> Result<Outcome, Error> {
         let hub = dx_families::hub("luarocks").expect("luarocks is registered");
-        let spec = Lua::spec(hub);
+        let spec = Spec::from(hub);
         dx_lock_testing::lock(&spec, dir, &Lua::new(&spec, BASE, site), &archives())
     }
 

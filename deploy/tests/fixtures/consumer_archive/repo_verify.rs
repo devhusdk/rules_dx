@@ -3,7 +3,6 @@ mod tests {
     use dx_testing::CommandExt as _;
     use dx_testing::read;
     use std::fs;
-    use std::path::PathBuf;
     use std::process::Command;
 
     const BANNER: &str = "dx-external-archive-marker\nbanner-external-v1\n";
@@ -17,64 +16,33 @@ mod tests {
         "resources/banner.txt",
     ];
 
-    fn tar(args: &[&str]) -> String {
-        let out = dx_testing::run(&PathBuf::from("tar"), args, &[]).expect("tar must execute");
-        assert!(
-            out.status.success(),
-            "tar {args:?} failed\n{}",
-            out.combined()
-        );
-        out.stdout
-    }
-
     fn verify(env: &str, name: &str) {
         let tarball = dx_testing::env_file(env);
-        let tarball_arg = tarball.to_string_lossy().into_owned();
-        let listed = tar(&["-tzf", &tarball_arg]);
-        let mut members: Vec<&str> = listed.lines().collect();
-        members.sort_unstable();
+        let scratch = dx_test_scratch::tempdir(name);
+        let dir = scratch.path().join("installed");
+        let extracted =
+            dx_deploy_tools::archive_extract(&tarball, &dir).expect("extract the archive");
+        let members: Vec<&str> = extracted.iter().map(|entry| entry.0.as_str()).collect();
         assert_eq!(
             members,
             MEMBERS,
             "unexpected members in {}",
             tarball.display()
         );
-        for member in &members {
-            assert!(
-                !member.starts_with('/')
-                    && !member.starts_with("external/")
-                    && !member.split('/').any(|part| part == ".." || part == "."),
-                "member {member:?} in {} must be relative and contained",
-                tarball.display()
-            );
-        }
-        let scratch_dir = dx_test_scratch::tempdir(name);
-        let scratch = scratch_dir.path();
-        let extracted = tar(&[
-            "-xzf",
-            &tarball_arg,
-            "-C",
-            scratch.to_string_lossy().as_ref(),
-        ]);
-        assert!(extracted.is_empty(), "{extracted}");
+        assert_eq!(read(&dir.join("NOTICE")), NOTICE, "NOTICE bytes in {name}");
         assert_eq!(
-            read(&scratch.join("NOTICE")),
-            NOTICE,
-            "NOTICE bytes in {name}"
-        );
-        assert_eq!(
-            read(&scratch.join("resources").join("banner.txt")),
+            read(&dir.join("resources").join("banner.txt")),
             BANNER,
             "banner bytes in {name}"
         );
-        let identity = read(&scratch.join("IDENTITY.txt"));
+        let identity = read(&dir.join("IDENTITY.txt"));
         assert!(
             identity.starts_with(&format!("name: {name}\n")),
             "IDENTITY.txt must name {name}\n{identity}"
         );
-        let rundir = scratch.join("run");
+        let rundir = scratch.path().join("run");
         fs::create_dir_all(&rundir).expect("run dir");
-        let output = Command::new(scratch.join("external_app"))
+        let output = Command::new(dir.join("external_app"))
             .current_dir(&rundir)
             .run_output()
             .expect("extracted app must execute");

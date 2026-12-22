@@ -1,4 +1,7 @@
 use alloc::collections::BTreeSet;
+use std::path::Path;
+
+use dx_path::state;
 
 use crate::GenerateError;
 use crate::tools_gen::ToolConfig;
@@ -15,7 +18,6 @@ pub(crate) fn targets(config: &ToolConfig, text: &str) -> Vec<String> {
         .filter_map(|spec| spec.split_once(':'))
         .flat_map(|(syntax, key)| values(syntax, key, text))
         .filter_map(|value| normalize(&value))
-        .filter(|path| !path.starts_with(".dx/"))
         .collect()
 }
 
@@ -68,8 +70,10 @@ pub(crate) fn resolve(
                 problem: problem.to_owned(),
             };
             let path = normalize(&value).ok_or_else(|| problem("it points outside the repo"))?;
-            if path.starts_with(".dx/") {
-                continue;
+            if Path::new(&path).starts_with(state::LOCAL_DIR) {
+                return Err(problem(
+                    "it is local state that a fresh clone does not have; run `dx config override`",
+                ));
             }
             let prefix = format!("{path}/");
             let matched: Vec<&String> = files
@@ -179,13 +183,13 @@ mod tests {
     fn dx_paths_finds_each_dx_token_once() {
         let text = "export { default } from \"./.dx/config/eslint/extra.mjs\";\n\
                     extend = '.dx/config/ruff/base.toml' # .dx/config/ruff/base.toml\n\
-                    other.dx/x ../.dx/up \u{e9}.dx/pins";
+                    other.dx/x ../.dx/up \u{e9}.dx/bazelrc";
         assert_eq!(
             super::dx_paths(text),
             [
                 ".dx/config/eslint/extra.mjs",
                 ".dx/config/ruff/base.toml",
-                ".dx/pins"
+                ".dx/bazelrc"
             ]
         );
     }

@@ -8,12 +8,14 @@ use super::live::PROGRESS_EVERY;
 use super::stable_exec_path;
 use core::fmt::Write as _;
 use dx_bep::TestEvents;
+use dx_error::code::ErrorCode;
 use dx_lcov::CellAccount;
 use dx_output::OutputMode;
 use dx_output::TestOutcome;
 use dx_plan::plan::WorkflowVerb;
 use dx_plan::reports;
 use dx_plan::reports::Destination;
+use dx_testing::cli::next_steps;
 use std::fs;
 use std::io;
 use std::io::ErrorKind;
@@ -356,11 +358,40 @@ fn coverage_text_prints_the_account_the_unavailable_reason_and_each_coded_gap() 
     assert!(out.is_empty(), "{out:?}");
     assert_eq!(
         String::from_utf8(err).unwrap(),
-        "dx: coverage sources linux_x86_64: 2 raw, 1 excluded, 1 eligible, 1 covered lines; 1 eligible, 1 support, 0 excluded, 0 unsupported files\n\
+        format!(
+            "dx: coverage sources linux_x86_64: 2 raw, 1 excluded, 1 eligible, 1 covered lines; 1 eligible, 1 support, 0 excluded, 0 unsupported files\n\
          dx: tracked sources unavailable: not a Git work tree\n\
          dx: coverage_sources_incomplete: production source absent from coverage report: src/b.py\n\
-         dx: coverage 100.00% (1/1 lines) in package linux_x86_64 has 1 coverage source gap (see coverage_sources_incomplete); minimum 100% (coverage_below_minimum)\n"
+         {}\n\
+         dx: coverage 100.00% (1/1 lines) in package linux_x86_64 has 1 coverage source gap (see coverage_sources_incomplete); minimum 100% (coverage_below_minimum)\n",
+            ErrorCode::CoverageSourcesIncomplete.next()
+        )
     );
+}
+
+#[test]
+fn a_missed_coverage_minimum_ends_with_its_next_step() {
+    let account = CellAccount {
+        eligible_lines: 2,
+        covered_lines: 1,
+        ..CellAccount::default()
+    };
+    for (minimum, met) in [(50u32, true), (80u32, false)] {
+        let mut err = Vec::new();
+        assert_eq!(
+            super::coverage_threshold(
+                Some(minimum),
+                Some(&account),
+                &Sources::default(),
+                OutputMode::Text { quiet: false },
+                &mut Vec::new(),
+                &mut err
+            ),
+            Ok(met)
+        );
+        let text = String::from_utf8(err).unwrap();
+        assert_eq!(next_steps(&text).is_empty(), met, "{text}");
+    }
 }
 
 #[test]

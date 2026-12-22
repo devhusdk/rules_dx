@@ -9,10 +9,10 @@ use crate::{
 };
 use alloc::collections::{BTreeMap, BTreeSet};
 use core::cmp::Reverse;
+use quality_exec_schema::paths::directory_files;
 use quality_result::encode_validated;
 use std::env;
 use std::fs;
-use std::fs::DirEntry;
 use std::io;
 use std::path::{Path, PathBuf};
 
@@ -164,38 +164,6 @@ fn strip_roots(list: &Listed) -> Vec<String> {
         .collect();
     roots.sort_by_key(|root| Reverse(root.len()));
     roots
-}
-
-fn read_tool_directory(rel: &str, dir: &Path, out: &mut Vec<(String, Vec<u8>)>) -> io::Result<()> {
-    let mut children: Vec<DirEntry> = fs::read_dir(dir)?.collect::<io::Result<_>>()?;
-    children.sort_by_key(DirEntry::file_name);
-    for child in children {
-        let child_rel = format!("{rel}/{}", child.file_name().to_string_lossy());
-        if child.path().is_dir() {
-            read_tool_directory(&child_rel, &child.path(), out)?;
-        } else {
-            out.push((child_rel, fs::read(child.path())?));
-        }
-    }
-    Ok(())
-}
-
-pub(crate) fn tool_directory_paths(
-    rel: &str,
-    dir: &Path,
-    out: &mut Vec<(String, String)>,
-) -> io::Result<()> {
-    let mut children: Vec<DirEntry> = fs::read_dir(dir)?.collect::<io::Result<_>>()?;
-    children.sort_by_key(DirEntry::file_name);
-    for child in children {
-        let child_rel = format!("{rel}/{}", child.file_name().to_string_lossy());
-        if child.path().is_dir() {
-            tool_directory_paths(&child_rel, &child.path(), out)?;
-        } else {
-            out.push((child_rel, child.path().display().to_string()));
-        }
-    }
-    Ok(())
 }
 
 pub(crate) fn read_tool_list(
@@ -652,11 +620,13 @@ pub(crate) fn stage_tool_file(
         tool: tool_id.to_owned(),
     };
     if Path::new(exec).is_dir() {
-        read_tool_directory(rel, Path::new(exec), out).map_err(unreadable)
+        for (child_rel, child) in directory_files(rel, Path::new(exec)).map_err(unreadable)? {
+            out.push((child_rel, fs::read(child).map_err(unreadable)?));
+        }
     } else {
         out.push((rel.to_owned(), fs::read(exec).map_err(unreadable)?));
-        Ok(())
     }
+    Ok(())
 }
 
 const fn unreadable_resolve(workspace: String, detail: String) -> RunnerError {

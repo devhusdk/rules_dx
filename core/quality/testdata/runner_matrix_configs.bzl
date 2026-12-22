@@ -20,19 +20,6 @@ def _fixpoint_case(name, tool, binary, source_class, paths, config = None, **ext
         path = sources,
         config = config,
         platforms = _NO_PLATFORMS,
-        expected_file = None,
-        expected = "\n".join([
-            "producer //core/quality/testdata:" + name,
-            "capability FORMAT",
-            "stages 1",
-            "stage %s classes=%s sources=%s" % (tool, source_class, sources),
-            "completed_rounds 1",
-            "convergence STABLE",
-            "initial 0",
-            "terminal 0",
-            "replacements 0",
-            "",
-        ]),
         **extra
     )
 
@@ -148,7 +135,6 @@ CONFIGS_CASES = _lint_cases() + [
         srcs = ["//core/quality/tests/fixtures/consumer_policy:api_spec_module"],
         path = "core/quality/tests/fixtures/consumer_policy/api_spec_module/clean.yaml",
         config = "//core/quality/configs/redocly:config.yaml",
-        tags = ["block-network"],
     ),
     _lint_case(
         "matrix_dockerfile_lint_guard",

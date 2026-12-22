@@ -1,7 +1,8 @@
 use super::{SITE, site};
 use crate::cloudflare::error::PagesError;
-use crate::cloudflare::scan::{MAX_FILE_BYTES, MAX_FILES, pages_scan_site};
+use crate::cloudflare::scan::{MAX_FILE_BYTES, MAX_FILES, pages_entry_name, pages_scan_site};
 use std::fs;
+use std::path::Path;
 
 #[test]
 fn scan_rejects_executable_payloads() {
@@ -13,6 +14,18 @@ fn scan_rejects_executable_payloads() {
             "{bad}: {error}"
         );
     }
+}
+
+#[test]
+fn scan_rejects_an_entry_name_that_is_not_utf8() {
+    let raw = dx_test_scratch::non_utf8_name("bad", "");
+    assert!(matches!(
+        pages_entry_name(Path::new("/site"), raw).expect_err("utf8"),
+        PagesError::NotUtf8 {
+            dir: _dir,
+            name: _name
+        }
+    ));
 }
 
 #[test]

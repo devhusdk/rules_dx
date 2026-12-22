@@ -42,9 +42,9 @@ _PROJECTS = {
     "cfn_lint": ("//core/quality/tools/python", "cfn-lint"),
     "cmakelint": ("//core/quality/tools/python", "cmakelint"),
     "djlint": ("//core/quality/tools/python", "djlint"),
-    "docstrfmt": ("//core/quality/tools/python/docstrfmt", "docstrfmt"),
+    "docstrfmt": ("//core/quality/tools/python/docstrfmt_deps", "docstrfmt"),
     "mbake": ("//core/quality/tools/python", "mbake"),
-    "sqlfluff": ("//core/quality/tools/python/sqlfluff", "sqlfluff"),
+    "sqlfluff": ("//core/quality/tools/python/sqlfluff_deps", "sqlfluff"),
     "yamllint": ("//core/quality/tools/python", "yamllint"),
 }
 

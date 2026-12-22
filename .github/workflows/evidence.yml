@@ -68,7 +68,6 @@ concurrency:
 
 env:
   MSYS2_ARG_CONV_EXCL: "//"
-  MSYS2_ENV_CONV_EXCL: "DX_SCOPE"
   GIT_CONFIG_COUNT: "2"
   GIT_CONFIG_KEY_0: init.defaultBranch
   GIT_CONFIG_VALUE_0: main
@@ -131,6 +130,7 @@ jobs:
       - if: ${{ inputs.task != 'check' }}
         uses: ./.github/actions/setup-bazel
         with:
+          build-dx: ${{ inputs.android && matrix.platform == 'linux_x86_64' }}
           windows-symlinks: ${{ inputs.windows_symlinks }}
       - if: ${{ inputs.task == 'check' }}
         uses: ./.github/actions/setup-check

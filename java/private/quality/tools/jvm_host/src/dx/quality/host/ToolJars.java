@@ -71,14 +71,19 @@ public final class ToolJars {
       for (final ZipEntry entry : entries) {
         if (!SIGNATURE.matcher(entry.getName()).matches()) {
           final byte[] bytes = read(jar, entry);
-          final ZipEntry written = new ZipEntry(entry.getName());
-          written.setTimeLocal(WRITTEN);
-          out.putNextEntry(written);
-          out.write(isClass(entry) ? rebound(bytes) : bytes);
-          out.closeEntry();
+          put(out, entry.getName(), isClass(entry) ? rebound(bytes) : bytes);
         }
       }
     }
+  }
+
+  private static void put(final ZipOutputStream out, final String name, final byte[] bytes)
+      throws IOException {
+    final ZipEntry entry = new ZipEntry(name);
+    entry.setTimeLocal(WRITTEN);
+    out.putNextEntry(entry);
+    out.write(bytes);
+    out.closeEntry();
   }
 
   private static boolean isClass(final ZipEntry entry) {

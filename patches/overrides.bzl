@@ -40,7 +40,7 @@ OVERRIDES = json.decode("""[
       "rules_cc/toolchain_args_convert_once.patch",
       "rules_cc/parse_headers_main_repo.patch"
     ],
-    "version": "0.2.30"
+    "version": "0.2.31"
   },
   {
     "name": "rules_cc_autoconf",

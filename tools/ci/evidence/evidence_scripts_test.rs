@@ -442,17 +442,26 @@ mod tests {
         );
     }
 
+    const INSTALLED: &str =
+        "case \"$*\" in\n  'info install_base') echo /root/install/abc12 ;;\nesac\n";
+
     #[test]
     fn a_relocated_build_runs_again_in_another_output_base_and_is_compared() {
-        let harness = Harness::new("bazel", PASS);
+        let harness = Harness::new("bazel", INSTALLED);
         dx_testing::assert_success(&task(
             &harness,
-            &[("DX_RELOCATE", "true"), ("DX_TASK", "build")],
+            &[
+                ("DX_RELOCATE", "true"),
+                ("DX_TASK", "build"),
+                ("HOME", "/host/home"),
+            ],
         ));
         let work = harness.work().display();
-        let base = format!("--output_base={work}/relocated-base");
+        let base = format!(
+            "--output_user_root=/root --output_base={work}/relocated-base --noexperimental_remote_repo_contents_cache --nohome_rc --bazelrc=/host/home/.bazelrc"
+        );
         let calls = harness.calls();
-        assert_eq!(calls.len(), 6, "{calls:?}");
+        assert_eq!(calls.len(), 7, "{calls:?}");
         assert!(calls[0].starts_with("build "), "{calls:?}");
         assert!(
             calls[0].contains(&format!(
@@ -462,24 +471,154 @@ mod tests {
         );
         assert_eq!(calls[1], "shutdown");
         assert!(calls[2].ends_with("//tools/testing:action_replay_tests"));
-        assert!(calls[3].starts_with(&format!("{base} build ")), "{calls:?}");
+        assert_eq!(calls[3], "info install_base");
+        assert!(calls[4].starts_with(&format!("{base} build ")), "{calls:?}");
         assert!(
-            calls[3].contains(&format!(
+            calls[4].contains(&format!(
                 "--execution_log_compact_file={work}/evidence/relocated.exec.log"
             )),
             "{calls:?}"
         );
         assert!(
-            !calls[3].contains("--notrack_incremental_state"),
+            !calls[4].contains("--notrack_incremental_state"),
             "{calls:?}"
         );
-        assert_eq!(calls[4], format!("{base} shutdown"));
+        assert_eq!(calls[5], format!("{base} shutdown"));
         assert!(
-            calls[5].ends_with(&format!(
+            calls[6].ends_with(&format!(
                 "-- relocated {work}/evidence/first.exec.log {work}/evidence/relocated.exec.log"
             )),
             "{calls:?}"
         );
+    }
+
+    const TOOLS_AND_ENV: &str = "case \"$*\" in\n  *_file=*/first.exec.log*) seen=first ;;\n  *_file=*/relocated.exec.log*) seen=relocated ;;\n  *) exit 0 ;;\nesac\nenv > \"$RUNNER_TEMP/$seen.env\"\nfor tool in bazel env; do command -v \"$tool\"; done > \"$RUNNER_TEMP/$seen.tools\"\nwhile read -r tool; do (cd \"${tool%/*}\" && pwd -P); done < \"$RUNNER_TEMP/$seen.tools\" > \"$RUNNER_TEMP/$seen.directories\"\n[ \"$seen\" = first ] || exit \"$RELOCATED_STATUS\"\n";
+
+    const HOST: [(&str, &str); 11] = [
+        ("HOME", "/host/home"),
+        ("JAVA_HOME", "/host/java"),
+        ("LANG", "C.UTF-8"),
+        ("LOGNAME", "runner"),
+        ("TEMP", "/host/tmp"),
+        ("TMP", "/host/tmp"),
+        ("TMPDIR", "/host/tmp"),
+        ("TZ", "UTC"),
+        ("USER", "runner"),
+        ("USERNAME", "runner"),
+        ("USERPROFILE", "/host/home"),
+    ];
+
+    fn relocated_on(os: &str, status: i32) -> Harness {
+        relocated_with(os, status, 0).0
+    }
+
+    fn relocated_with(os: &str, status: i32, removal_status: i32) -> (Harness, Output) {
+        let harness = Harness::new("bazel", &format!("{INSTALLED}{TOOLS_AND_ENV}"));
+        let bin = harness.work().join("bin");
+        dx_testing::shell_script(
+            &bin.join("cygpath"),
+            "case \"$1\" in\n  -S) echo \"$RUNNER_TEMP/bin\" ;;\n  -m) printf '%s\\n' \"$3\" | sed 's#^#C:#; s#:/#;C:/#2g' ;;\n  -u) printf '%s\\n' \"$3\" | sed \"s#P:/#$RUNNER_TEMP/drive/#g; s#;#:#g\" ;;\nesac\n",
+        );
+        dx_testing::shell_script(
+            &bin.join("subst.exe"),
+            "case \"$*\" in\n  'P: C:\\') ln -s / \"$RUNNER_TEMP/drive\" ;;\n  'P: /D') rm \"$RUNNER_TEMP/drive\"; exit \"$REMOVAL_STATUS\" ;;\n  *) exit 1 ;;\nesac\n",
+        );
+        let relocated_status = status.to_string();
+        let drive_removal_status = removal_status.to_string();
+        let mut env = vec![
+            ("DX_RELOCATE", "true"),
+            ("DX_TASK", "build"),
+            ("RELOCATED_STATUS", relocated_status.as_str()),
+            ("REMOVAL_STATUS", drive_removal_status.as_str()),
+            ("RUNNER_OS", os),
+        ];
+        env.extend_from_slice(&HOST);
+        let done = task(&harness, &env);
+        assert_eq!(done.status.code(), Some(status), "{os}: {done:?}");
+        (harness, done)
+    }
+
+    #[test]
+    fn a_relocated_build_sees_another_user_home_locale_and_temp_directory() {
+        let harness = relocated_on("Linux", 0);
+        let [first, relocated] = ["first.env", "relocated.env"].map(|name| harness.read(name));
+        let mut changed: Vec<&str> = first
+            .lines()
+            .filter(|line| !relocated.lines().any(|other| other == *line))
+            .filter_map(|line| line.split_once('=').map(|(name, _)| name))
+            .collect();
+        changed.sort_unstable();
+        let mut expected: Vec<&str> = HOST.iter().map(|(name, _)| *name).collect();
+        expected.extend(["PATH", "_"]);
+        expected.sort_unstable();
+        assert_eq!(changed, expected);
+        for name in ["other-home", "other-temp"] {
+            assert!(harness.work().join(name).is_dir(), "{name}");
+        }
+        let calls = harness.calls();
+        let temp = harness.work().join("other-temp");
+        assert!(
+            calls[4].contains(&format!(" --sandbox_writable_path={} ", temp.display())),
+            "{calls:?}"
+        );
+        assert!(
+            calls[4].ends_with(
+                " --config=x --y --repo_env=JAVA_HOME=/dx-other-java --repo_contents_cache="
+            ),
+            "{calls:?}"
+        );
+    }
+
+    #[test]
+    fn a_relocated_build_finds_the_same_host_tools_at_other_paths() {
+        for os in ["Linux", "Windows"] {
+            let harness = relocated_on(os, 0);
+            let [first, relocated] =
+                ["first.tools", "relocated.tools"].map(|name| harness.read(name));
+            assert_eq!(first.lines().count(), 2, "{os}: {first}");
+            assert_eq!(relocated.lines().count(), 2, "{os}: {relocated}");
+            for (before, after) in first.lines().zip(relocated.lines()) {
+                assert_ne!(before, after, "{os}");
+            }
+            assert_eq!(
+                harness.read("first.directories"),
+                harness.read("relocated.directories"),
+                "{os}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_relocated_build_removes_the_other_paths_when_it_passes_or_fails() {
+        for (os, link) in [("Linux", "other-root"), ("Windows", "drive")] {
+            for status in [0, 3] {
+                let harness = relocated_on(os, status);
+                let link = harness.work().join(link);
+                let tools = harness.read("relocated.tools");
+                assert!(
+                    tools.starts_with(&link.display().to_string()),
+                    "{os}: {tools}"
+                );
+                assert!(!link.is_symlink(), "{os}, status {status}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_drive_that_cannot_be_removed_is_reported_and_keeps_the_result() {
+        for status in [0, 3] {
+            let (_harness, done) = relocated_with("Windows", status, 1);
+            let shown = String::from_utf8_lossy(&done.stdout);
+            let warnings: Vec<&str> = shown
+                .lines()
+                .filter(|line| line.starts_with("::warning::"))
+                .collect();
+            assert_eq!(
+                warnings,
+                ["::warning::The drive P: was not removed."],
+                "{done:?}"
+            );
+        }
     }
 
     const ANALYZED: &str = "case \"$*\" in\n  query*) echo //a:lib ;;\n  cquery*) cat graph.json; exit \"${QUERY_EXIT-0}\" ;;\nesac\n";

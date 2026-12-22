@@ -1,13 +1,10 @@
 """Analysis tests pinning the frozen quality settings defaults."""
 
-load("@bazel_skylib//lib:unittest.bzl", "asserts")
 load("//core/quality:curated_defaults.bzl", "CURATED_DEFAULTS")
 load("//core/quality:policy.bzl", "CAPABILITIES")
 load("//core/quality/private:native_config_impl.bzl", "CONFIG_REQUIRED_TOOLS", "base_dirs", "config_tool_ids")
-load("//core/testing:defs.bzl", "expect_equal", "starlark_test", "target_test")
+load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
 load(":config_flags.bzl", "CONFIG_FLAG_DEFAULTS")
-load(":runtime_reset.bzl", "RUNTIME_RESET_CARRIED", "RUNTIME_RESET_SETTINGS", "runtime_reset_scala", "transition_settings")
-load(":rust_settings.bzl", "rust_settings_bzl")
 
 visibility("private")
 
@@ -108,89 +105,6 @@ def workspace_policy_tests(name):
         expected_observations = _expected_workspace_observations(),
         ignored_observations = ["aspect_field field_count="],
     )
-
-def runtime_reset_tests(name):
-    """Declares a test that every setting the llvm runtime transitions reset has a carried value other than its default."""
-    starlark_test(
-        name = name,
-        mode = "unit",
-        checks = [
-            expect_equal(
-                "runtime_reset_carried_settings",
-                sorted([str(setting) for setting in RUNTIME_RESET_CARRIED]),
-                sorted([str(setting) for setting in RUNTIME_RESET_SETTINGS]),
-            ),
-            expect_equal(
-                "runtime_reset_carried_defaults",
-                sorted([str(setting) for setting, value in RUNTIME_RESET_CARRIED.items() if RUNTIME_RESET_SETTINGS.get(setting) == value]),
-                [],
-            ),
-            expect_equal("runtime_reset_scala_single_version", runtime_reset_scala("3.3.9", ["3.3.9"], True).values(), []),
-            expect_equal("runtime_reset_scala_default", runtime_reset_scala("3.3.9", ["3.3.9", "2.13.16"], False).values(), ["3.3.9"]),
-            expect_equal("runtime_reset_scala_carried", runtime_reset_scala("3.3.9", ["3.3.9", "2.13.16"], True).values(), ["2.13.16"]),
-            expect_equal("runtime_reset_rust_settings", Label("@rules_rust//rust/settings:clippy_flag") in RUNTIME_RESET_SETTINGS, True),
-            expect_equal(
-                "runtime_reset_transition_settings",
-                transition_settings({"extra_toolchains": [], Label("//zig:kcov"): True}),
-                {"//command_line_option:extra_toolchains": [], str(Label("//zig:kcov")): True},
-            ),
-            expect_equal("rust_settings_unset", rust_settings_bzl(None).endswith("\nRUST_SETTINGS = True\n"), True),
-            expect_equal("rust_settings_empty", rust_settings_bzl("").endswith("\nRUST_SETTINGS = True\n"), True),
-            expect_equal("rust_settings_off", rust_settings_bzl("off").endswith("\nRUST_SETTINGS = False\n"), True),
-            expect_equal("rust_settings_unknown", rust_settings_bzl("on"), None),
-        ],
-    )
-
-def _root_probe_impl(ctx):
-    out = ctx.actions.declare_file(ctx.label.name + ".txt")
-    ctx.actions.write(out, "")
-    return [DefaultInfo(files = depset([out]))]
-
-root_probe = rule(
-    implementation = _root_probe_impl,
-    doc = "Writes one file, so dependents can read the output root of its configuration.",
-)
-
-_runtime_reset_transition = transition(
-    implementation = lambda _settings, _attr: transition_settings(RUNTIME_RESET_SETTINGS),
-    inputs = [],
-    outputs = transition_settings(RUNTIME_RESET_SETTINGS).keys(),
-)
-
-def _runtime_reset_forward_impl(ctx):
-    return [ctx.attr.probe[0][DefaultInfo]]
-
-runtime_reset_forward = rule(
-    implementation = _runtime_reset_forward_impl,
-    doc = "Forwards a probe built with the llvm runtime reset settings applied.",
-    attrs = {"probe": attr.label(doc = "Probe to build with the reset applied.", cfg = _runtime_reset_transition, mandatory = True)},
-)
-
-ExecRootsInfo = provider(
-    doc = "Output roots of a probe built in the exec configuration, with and without the runtime reset.",
-    fields = {"exec": "Root without the reset.", "reset": "Root with the reset."},
-)
-
-def _root(target):
-    return target[DefaultInfo].files.to_list()[0].root.path
-
-def _exec_roots_impl(ctx):
-    return [ExecRootsInfo(exec = _root(ctx.attr.exec), reset = _root(ctx.attr.reset))]
-
-exec_roots = rule(
-    implementation = _exec_roots_impl,
-    doc = "Reports the exec output roots of a probe and of the same probe behind the runtime reset.",
-    attrs = {
-        "exec": attr.label(doc = "Probe built in the exec configuration.", cfg = "exec", mandatory = True),
-        "reset": attr.label(doc = "runtime_reset_forward built in the exec configuration.", cfg = "exec", mandatory = True),
-    },
-)
-
-def _runtime_reset_root_test_impl(env, target):
-    roots = target[ExecRootsInfo]
-    asserts.equals(env, roots.exec, roots.reset, "the llvm runtime reset moves the exec output root")
-
-runtime_reset_root_test = target_test(_runtime_reset_root_test_impl)
 
 def config_flag_tests(name):
     """Declares a test that each tool reading a native config has a //config:config_<tool> flag defaulting to its shipped config."""

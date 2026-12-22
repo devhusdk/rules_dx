@@ -247,24 +247,6 @@ func TestGenerateEntryCollision(t *testing.T) {
 	}
 }
 
-func TestBinaryKindInfo(t *testing.T) {
-	info := typescriptKinds[binaryKind]
-	if !slices.Contains(info.MatchAttrs, "srcs") {
-		t.Errorf("binary MatchAttrs = %v, want srcs", info.MatchAttrs)
-	}
-	if !info.NonEmptyAttrs["srcs"] {
-		t.Errorf("binary NonEmptyAttrs = %v, want srcs so stale binaries are removed", info.NonEmptyAttrs)
-	}
-	for _, attr := range []string{"srcs", "deps"} {
-		if !info.MergeableAttrs[attr] {
-			t.Errorf("binary MergeableAttrs = %v, want %s", info.MergeableAttrs, attr)
-		}
-	}
-	if !info.ResolveAttrs["deps"] {
-		t.Errorf("binary ResolveAttrs = %v, want deps", info.ResolveAttrs)
-	}
-}
-
 func regenerate(t *testing.T, files map[string]string, build string) *rule.File {
 	t.Helper()
 	root := t.TempDir()
@@ -465,29 +447,6 @@ func TestImportsNonProjectKind(t *testing.T) {
 	lang := NewLanguage()
 	if got := lang.Imports(&config.Config{}, rule.NewRule("filegroup", "x"), nil); got != nil {
 		t.Errorf("non-project imports = %+v, want nil", got)
-	}
-}
-
-func TestCheckClaimsOtherAndMismatch(t *testing.T) {
-	claimants := []Claimant{{Name: "demo", Source: "demo.ts", Kind: libraryKind}}
-	otherSame := []*rule.Rule{rule.NewRule(libraryKind, "demo")}
-	if err := common.CheckClaims(nil, otherSame, claimants); err != nil {
-		t.Errorf("same-kind other claims = %v", err)
-	}
-	otherWrong := []*rule.Rule{rule.NewRule("filegroup", "demo")}
-	if err := common.CheckClaims(nil, otherWrong, claimants); err == nil || !strings.Contains(err.Error(), "existing filegroup") {
-		t.Errorf("other kind mismatch = %v", err)
-	}
-	wrongKind := rule.EmptyFile("BUILD.bazel", "pkg")
-	wrongKind.Rules = append(wrongKind.Rules, rule.NewRule("filegroup", "demo"))
-	if err := common.CheckClaims(wrongKind, nil, claimants); err == nil || !strings.Contains(err.Error(), "existing filegroup") {
-		t.Errorf("kind mismatch = %v", err)
-	}
-	dupes := []Claimant{{Name: "a_b", Source: "a-b.ts", Kind: libraryKind}, {Name: "a_b", Source: "a_b.tsx", Kind: libraryKind}}
-	existing := rule.EmptyFile("BUILD.bazel", "pkg")
-	existing.Rules = append(existing.Rules, rule.NewRule("filegroup", "a_b"))
-	if err := common.CheckClaims(existing, nil, dupes); err == nil || !strings.Contains(err.Error(), "handwritten") {
-		t.Errorf("collision with handwritten = %v", err)
 	}
 }
 

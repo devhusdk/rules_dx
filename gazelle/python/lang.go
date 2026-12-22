@@ -368,7 +368,7 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 			claimants = append(claimants, Claimant{Name: common.BinaryName(p.name), Source: p.main, Kind: binaryKind})
 		}
 	}
-	if err := checkClaims(args.File, args.OtherGen, claimants); err != nil {
+	if err := common.CheckClaims(args.File, args.OtherGen, claimants); err != nil {
 		rep.Fail(common.InPackage(args.Rel), "python: %s: %v", args.Rel, err)
 		return language.GenerateResult{}
 	}
@@ -485,16 +485,6 @@ func conftestLabels(c *config.Config, rel string, sources []string) []string {
 	return labels
 }
 
-func claimKind(c Claimant) string {
-	if c.Kind != "" {
-		return c.Kind
-	}
-	if IsTestFile(c.Source) {
-		return testKind
-	}
-	return libraryKind
-}
-
 func keptSources(args language.GenerateArgs, existing *rule.Rule, owned map[string]bool, srcs []string) []string {
 	if existing == nil {
 		return srcs
@@ -569,15 +559,6 @@ func ownedSources(file *rule.File) map[string]bool {
 func isPythonKind(kind string) bool {
 	_, ok := pythonKinds[kind]
 	return ok
-}
-
-func checkClaims(file *rule.File, other []*rule.Rule, claimants []Claimant) error {
-	filled := make([]Claimant, len(claimants))
-	for i, c := range claimants {
-		c.Kind = claimKind(c)
-		filled[i] = c
-	}
-	return common.CheckClaims(file, other, filled)
 }
 
 func servesMain(main string) func(*rule.Rule) bool {

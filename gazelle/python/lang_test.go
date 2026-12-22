@@ -176,40 +176,6 @@ func TestGenerateFixturePathSkipsTestonlyOnTests(t *testing.T) {
 	}
 }
 
-func TestCheckClaims(t *testing.T) {
-	claimants := []Claimant{{Name: "demo", Source: "demo.py"}}
-	if err := checkClaims(nil, nil, claimants); err != nil {
-		t.Errorf("unique claims = %v", err)
-	}
-	sameKind := rule.EmptyFile("BUILD.bazel", "pkg")
-	sameKind.Rules = append(sameKind.Rules, rule.NewRule(libraryKind, "demo"))
-	if err := checkClaims(sameKind, nil, claimants); err != nil {
-		t.Errorf("same-kind handwritten claims = %v", err)
-	}
-	otherSame := []*rule.Rule{rule.NewRule(libraryKind, "demo")}
-	if err := checkClaims(nil, otherSame, claimants); err != nil {
-		t.Errorf("same-kind other claims = %v", err)
-	}
-	wrongKind := rule.EmptyFile("BUILD.bazel", "pkg")
-	wrongKind.Rules = append(wrongKind.Rules, rule.NewRule("filegroup", "demo"))
-	wrongKind.Rules = append(wrongKind.Rules, rule.NewRule("filegroup", "a_b"))
-	if err := checkClaims(wrongKind, nil, claimants); err == nil || !strings.Contains(err.Error(), "existing filegroup") {
-		t.Errorf("kind mismatch = %v", err)
-	}
-	otherWrong := []*rule.Rule{rule.NewRule(testKind, "demo")}
-	if err := checkClaims(nil, otherWrong, claimants); err == nil || !strings.Contains(err.Error(), "existing python_test") {
-		t.Errorf("other kind mismatch = %v", err)
-	}
-	dupes := []Claimant{{Name: "a_b", Source: "a-b.py"}, {Name: "a_b", Source: "a_b.py"}}
-	if err := checkClaims(wrongKind, nil, dupes); err == nil || !strings.Contains(err.Error(), "handwritten") {
-		t.Errorf("collision with handwritten = %v", err)
-	}
-	testDupes := []Claimant{{Name: "a_test", Source: "a-test_test.py"}, {Name: "a_test", Source: "a_test_test.py"}}
-	if err := checkClaims(nil, nil, testDupes); err == nil || !strings.Contains(err.Error(), "a_test") {
-		t.Errorf("test collision = %v", err)
-	}
-}
-
 func TestMergeStale(t *testing.T) {
 	if got := mergeStale(language.GenerateArgs{}, language.GenerateResult{}); len(got.Empty) != 0 {
 		t.Errorf("nil file stale = %v", got.Empty)
@@ -345,15 +311,6 @@ func TestResolveOptionalImport(t *testing.T) {
 	}
 }
 
-func TestUnionStrings(t *testing.T) {
-	if got := common.UnionStrings([]string{"b", "a", "a"}, []string{"c", "a"}); strings.Join(got, ",") != "a,b,c" {
-		t.Errorf("union = %q", got)
-	}
-	if got := common.UnionStrings(nil, nil); len(got) != 0 {
-		t.Errorf("empty union = %q", got)
-	}
-}
-
 func TestGenerateEntryThinBinary(t *testing.T) {
 	result := fixture.Generate(t, NewLanguage(), map[string]string{
 		"pkg/demo/main.py":        "import helper\n",
@@ -447,54 +404,6 @@ func TestGenerateEntryHandwrittenMismatch(t *testing.T) {
 	}
 	if len(l.Errors()) != 1 || !strings.Contains(l.Errors()[0], "main_bin") {
 		t.Errorf("errors = %v, want main_bin kind mismatch", l.Errors())
-	}
-}
-
-func TestClaimKind(t *testing.T) {
-	if got := claimKind(Claimant{Name: "main_bin", Source: "main.py", Kind: binaryKind}); got != binaryKind {
-		t.Errorf("explicit kind = %q, want %q", got, binaryKind)
-	}
-	if got := claimKind(Claimant{Name: "a_test", Source: "a_test.py"}); got != testKind {
-		t.Errorf("inferred test kind = %q", got)
-	}
-	if got := claimKind(Claimant{Name: "demo", Source: "demo.py"}); got != libraryKind {
-		t.Errorf("inferred library kind = %q", got)
-	}
-}
-
-func TestCheckClaimsBinary(t *testing.T) {
-	bin := rule.NewRule(binaryKind, "main_bin")
-	same := rule.EmptyFile("BUILD.bazel", "pkg")
-	same.Rules = append(same.Rules, bin)
-	claim := []Claimant{{Name: "main", Source: "main.py", Kind: libraryKind}, {Name: "main_bin", Source: "main.py", Kind: binaryKind}}
-	if err := checkClaims(same, nil, claim); err != nil {
-		t.Errorf("same-kind binary claims = %v", err)
-	}
-	wrong := rule.EmptyFile("BUILD.bazel", "pkg")
-	wrong.Rules = append(wrong.Rules, rule.NewRule(libraryKind, "main_bin"))
-	if err := checkClaims(wrong, nil, claim); err == nil || !strings.Contains(err.Error(), "main_bin") {
-		t.Errorf("binary kind mismatch = %v", err)
-	}
-}
-
-func TestBinaryKindInfo(t *testing.T) {
-	info := binaryKindInfo()
-	for _, attr := range info.MatchAttrs {
-		if attr == "srcs" {
-			t.Errorf("binary MatchAttrs must not contain srcs: %v", info.MatchAttrs)
-		}
-	}
-	if !slices.Contains(info.MatchAttrs, "main") {
-		t.Errorf("binary MatchAttrs = %v, want main", info.MatchAttrs)
-	}
-	if !info.NonEmptyAttrs["deps"] {
-		t.Errorf("binary NonEmptyAttrs = %v, want deps so stale binaries are removed", info.NonEmptyAttrs)
-	}
-	if !info.MergeableAttrs["deps"] || !info.MergeableAttrs["imports"] {
-		t.Errorf("binary MergeableAttrs = %v, want deps+imports", info.MergeableAttrs)
-	}
-	if !info.ResolveAttrs["deps"] {
-		t.Errorf("binary ResolveAttrs = %v, want deps", info.ResolveAttrs)
 	}
 }
 

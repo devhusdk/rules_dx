@@ -108,7 +108,6 @@ rust_test(
         "DX_STUB_TOOL": "$(rlocationpath //tools/testing/stub_tool)",
     },
     deps = [
-        ":cc_context",
         "//cli/test_scratch:dx_test_scratch",
         "//tools/testing:dx_testing",
         "@dx_crates//serde_json",

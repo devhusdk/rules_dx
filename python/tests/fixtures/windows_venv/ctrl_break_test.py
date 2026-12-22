@@ -26,7 +26,9 @@ class CtrlBreakTest(unittest.TestCase):
             limit.start()
             try:
                 assert child.stdout is not None
-                assert child.stdout.readline() == "ready\n", "the program did not get ready"
+                assert child.stdout.readline() == "ready\n", (
+                    "the program did not get ready"
+                )
                 child.send_signal(signal.CTRL_BREAK_EVENT)
                 output, _ = child.communicate()
             finally:

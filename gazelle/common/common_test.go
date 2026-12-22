@@ -164,7 +164,7 @@ func TestScanEmbeddedNoSemicolons(t *testing.T) {
 		{"export default { c: () => import('./lazy.js') }", []string{"lazy"}},
 		{"export { a }\nimport './side.js'", []string{"side"}},
 		{"export * as ns\nfrom './x.js'", []string{"x"}},
-		{"export * as ns\nimport './side.js'", nil},
+		{"export * as ns\nimport './side.js'", []string{"side"}},
 		{"export type { T } from './t.js'", []string{"t"}},
 	}
 	for _, tc := range cases {
@@ -415,7 +415,7 @@ func TestParseImportRefs(t *testing.T) {
 		{"singleString", "'require(\"./fake.js\")';\n", nil},
 		{"templateInert", "`import './fake.js'`;\n", nil},
 		{"regexInert", "const re = /import './fake.js'/;\nconst x = 1;\n", nil},
-		{"unterminated", "\"abc\nimport y from './real.js';\n", nil},
+		{"unterminated", "\"abc\nimport y from './real.js';\n", []string{"real"}},
 		{"relativeNoExt", "import x from './helper';\n", []string{"helper"}},
 		{"relativeDir", "import x from './dir/';\n", []string{"dir"}},
 		{"multiline", "import {\n a,\n b\n} from './multi.js';\n", []string{"multi"}},

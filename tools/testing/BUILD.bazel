@@ -275,9 +275,10 @@ testing_rust_test(
 testing_rust_test(
     name = "dx_generated_fresh_test",
     data = [
-        "//:.dx/bazelrc",
         "//:module_srcs",
+        "@dx_test_tags_sources//:files.json",
     ],
+    env = {"DX_FILES_JSON": "$(rootpath @dx_test_tags_sources//:files.json)"},
     deps = [
         ":dx_testing",
         "//cli/adopt:dx_adopt",

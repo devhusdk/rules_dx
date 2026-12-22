@@ -117,6 +117,11 @@ impl Runner for Released {
     }
 }
 
+pub(crate) fn generator_of(command: &[String]) -> Vec<String> {
+    let words = command.iter().skip_while(|word| !word.starts_with("//"));
+    words.cloned().collect()
+}
+
 pub(crate) fn dispatch(invocation: &Invocation, env: Env<'_>) -> i32 {
     if invocation.command == Command::Update {
         crate::execute_update(invocation, env, &dispatch)

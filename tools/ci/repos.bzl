@@ -54,7 +54,7 @@ def _data(path, name):
         return True
     if name == "lang.json":
         return path.count("/") == 1
-    if name == "pins.json" or path in (".bazelrc", ".bazelignore"):
+    if name == "pins.json" or path in (".bazelrc", ".bazelignore", ".dx/bazelrc"):
         return True
     return path.startswith(".github/workflows/") and name.endswith((".yml", ".yaml"))
 

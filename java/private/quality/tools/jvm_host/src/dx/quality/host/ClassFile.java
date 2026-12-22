@@ -23,6 +23,9 @@ final class ClassFile {
   /** The kind of a method constant. */
   private static final int METHOD = 10;
 
+  /** The kind of a constant that holds a method's name and type. */
+  private static final int SIGNATURE = 12;
+
   /** The kind of a long constant, which takes up two constant numbers. */
   private static final int LONG = 5;
 
@@ -59,18 +62,19 @@ final class ClassFile {
 
   /**
    * The class file {@code bytes} with its calls of the static method {@code owner.name} of {@code
-   * type} made to the class {@code target} instead.
+   * type} made to {@code target.targetName} instead.
    */
   static byte[] rebound(
       final byte[] bytes,
       final String owner,
       final String name,
       final String type,
-      final String target)
+      final String target,
+      final String targetName)
       throws IOException {
     final ClassFile file = new ClassFile(bytes);
     final int method = file.find(owner, name, type);
-    return method == 0 ? bytes : file.withOwner(method, target);
+    return method == 0 ? bytes : file.withTarget(method, target, targetName);
   }
 
   /** The number of the constant that names a method, or 0 when there is none. */
@@ -89,21 +93,29 @@ final class ClassFile {
     return 0;
   }
 
-  /** The class file with {@code method} moved to a class constant for {@code target}. */
-  private byte[] withOwner(final int method, final String target) throws IOException {
+  /** The class file with {@code method} moved to new constants for {@code target.name}. */
+  private byte[] withTarget(final int method, final String target, final String name)
+      throws IOException {
     final byte[] old = file.array();
     final int owner = starts[method] + 1;
-    final ByteArrayOutputStream bytes = new ByteArrayOutputStream(old.length + target.length() + 6);
+    final int type = number(starts[number(owner + 2)] + 3);
+    final ByteArrayOutputStream bytes = new ByteArrayOutputStream(old.length);
     try (DataOutputStream out = new DataOutputStream(bytes)) {
       out.write(old, 0, COUNT);
-      out.writeShort(starts.length + 2);
+      out.writeShort(starts.length + 4);
       out.write(old, FIRST, owner - FIRST);
       out.writeShort(starts.length);
-      out.write(old, owner + 2, end - owner - 2);
+      out.writeShort(starts.length + 2);
+      out.write(old, owner + 4, end - owner - 4);
       out.writeByte(CLASS);
       out.writeShort(starts.length + 1);
       out.writeByte(UTF8);
       out.writeUTF(target);
+      out.writeByte(SIGNATURE);
+      out.writeShort(starts.length + 3);
+      out.writeShort(type);
+      out.writeByte(UTF8);
+      out.writeUTF(name);
       out.write(old, end, old.length - end);
     }
     return bytes.toByteArray();

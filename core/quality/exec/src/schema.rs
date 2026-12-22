@@ -2,7 +2,7 @@ use alloc::collections::BTreeMap;
 use core::fmt;
 use serde_json::{Map, Value};
 
-pub const SCHEMA_VERSION: u64 = 29;
+pub const SCHEMA_VERSION: u64 = 30;
 pub const SCRATCH: &str = "${scratch}";
 pub const EXECROOT: &str = "${execroot}";
 pub const SCRATCH_JSON: &str = "${scratch_json}";
@@ -275,6 +275,7 @@ pub struct ParseStage {
     pub files: Vec<String>,
     pub parsers: Vec<String>,
     pub per_file_on_failure: bool,
+    pub subject: Option<String>,
     pub tool: String,
 }
 
@@ -617,6 +618,7 @@ impl ParseStage {
     fn from_value(value: &Value) -> Result<Self, Malformed> {
         let doc = object(value, "parse stage")?;
         let config = field(doc, "config")?;
+        let subject = field(doc, "subject")?;
         Ok(Self {
             classes: texts(field(doc, "classes")?, "classes")?,
             config: if config.is_null() {
@@ -627,6 +629,11 @@ impl ParseStage {
             files: texts(field(doc, "files")?, "files")?,
             parsers: texts(field(doc, "parsers")?, "parsers")?,
             per_file_on_failure: flag(field(doc, "per_file_on_failure")?, "per_file_on_failure")?,
+            subject: if subject.is_null() {
+                None
+            } else {
+                Some(text(subject, "subject")?)
+            },
             tool: text(field(doc, "tool")?, "tool")?,
         })
     }
@@ -641,6 +648,10 @@ impl ParseStage {
             ("files", string_array(&self.files)),
             ("parsers", string_array(&self.parsers)),
             ("per_file_on_failure", Value::Bool(self.per_file_on_failure)),
+            (
+                "subject",
+                self.subject.clone().map_or(Value::Null, Value::String),
+            ),
             ("tool", Value::String(self.tool.clone())),
         ])
     }

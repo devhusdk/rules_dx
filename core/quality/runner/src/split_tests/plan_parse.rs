@@ -106,6 +106,7 @@ fn plan_writes_the_stages_and_inputs_parse_reads() {
                 files: vec!["a.toml".to_owned()],
                 parsers: vec!["taplo".to_owned()],
                 per_file_on_failure: false,
+                subject: None,
                 tool: "taplo".to_owned(),
             }],
             ..ParsePlan::default()

@@ -286,7 +286,7 @@ impl RealBackend {
         self.tools.contains_key(tool_id)
     }
 
-    fn tool(&self, tool_id: &str) -> Result<&RealTool, RunnerError> {
+    pub(crate) fn tool(&self, tool_id: &str) -> Result<&RealTool, RunnerError> {
         self.tools
             .get(tool_id)
             .ok_or_else(|| RunnerError::UnknownTool {
@@ -433,6 +433,7 @@ fn parse_child(
             names,
             rels: &[],
             staged: names,
+            subject: None,
             texts: &[],
         },
     )
@@ -477,6 +478,7 @@ fn parse_read(
             names,
             rels: &[],
             staged: names,
+            subject: None,
             texts: &texts,
         },
     )
@@ -499,6 +501,7 @@ fn parse_staged(
     out: ChildOutput,
     with_texts: bool,
 ) -> Result<Vec<FileFinding>, RunnerError> {
+    let subject = parse_subject(call.tool_id, call.tool);
     let pairs = &call.staged.pairs;
     let owned: Vec<String> = pairs
         .iter()
@@ -523,6 +526,7 @@ fn parse_staged(
             names: &names,
             rels: &rels,
             staged: &names,
+            subject: subject.as_deref(),
             texts: &texts,
         },
     )
@@ -534,6 +538,7 @@ fn parse_known(
     out: ChildOutput,
     checked: &[&(String, PathBuf)],
 ) -> Result<Vec<FileFinding>, RunnerError> {
+    let subject = parse_subject(call.tool_id, call.tool);
     let shown = |path: &PathBuf| path.to_string_lossy().into_owned();
     let staged: Vec<String> = call
         .staged
@@ -543,16 +548,16 @@ fn parse_known(
         .collect();
     let names: Vec<String> = checked.iter().map(|pair| shown(&pair.1)).collect();
     let rels: Vec<&str> = checked.iter().map(|pair| pair.0.as_str()).collect();
-    let resolves: Vec<String> = call
+    let context: Vec<(String, &str)> = call
         .staged
-        .resolve_pairs
+        .sibling_pairs
         .iter()
-        .map(|pair| shown(&pair.1))
+        .chain(&call.staged.resolve_pairs)
+        .map(|pair| (shown(&pair.1), pair.0.as_str()))
         .collect();
-    let around: Vec<(&str, &str)> = resolves
+    let around: Vec<(&str, &str)> = context
         .iter()
-        .map(String::as_str)
-        .zip(call.staged.resolve_pairs.iter().map(|pair| pair.0.as_str()))
+        .map(|entry| (entry.0.as_str(), entry.1))
         .collect();
     let names: Vec<&str> = names.iter().map(String::as_str).collect();
     let staged: Vec<&str> = staged.iter().map(String::as_str).collect();
@@ -567,6 +572,7 @@ fn parse_known(
             names: &names,
             rels: &rels,
             staged: &staged,
+            subject: subject.as_deref(),
             texts: &[],
         },
     )
@@ -605,6 +611,7 @@ fn parse_resolved(
     root: &Path,
     resolved: &[PathBuf],
 ) -> Result<Vec<FileFinding>, RunnerError> {
+    let subject = parse_subject(call.tool_id, call.tool);
     let pairs = &call.staged.pairs;
     let owned: Vec<String> = resolved
         .iter()
@@ -625,6 +632,7 @@ fn parse_resolved(
             names: &names,
             rels: &rels,
             staged: &names,
+            subject: subject.as_deref(),
             texts: &texts,
         },
     )?;
@@ -681,11 +689,25 @@ fn each_file_as(
                 names: &[name.as_ref()],
                 rels: &[workspace.as_str()],
                 staged: &staged,
+                subject: None,
                 texts: &[&input],
             },
         )?);
     }
     Ok(found)
+}
+
+pub(crate) fn parse_subject(tool_id: &str, tool: &RealTool) -> Option<String> {
+    match tool_id {
+        "container_structure_test" | "trivy_image_config" => Some(
+            Path::new(tool.args.first()?)
+                .file_name()?
+                .to_str()?
+                .to_owned(),
+        ),
+        "trivy_config" => config_tools::helm_chart_root(tool),
+        _ => None,
+    }
 }
 
 pub(crate) fn step_parsers(
@@ -715,11 +737,40 @@ pub(crate) fn step_parsers(
                 .iter()
                 .map(|_| native::qmllint_parser(capability).to_owned())
                 .collect(),
-            "credo" | "dialyzer" | "elvis" | "fortitude" | "fsharplint" | "jet" | "julialint"
-            | "luals" | "markdown_check" | "pkl_lsp" | "pmd" | "regal" | "scalafix"
-            | "spotbugs" | "sqlfluff" | "tflint" | "weeder" | "zanuda" => {
-                steps.iter().map(|_| tool_id.to_owned()).collect()
-            }
+            "terraform" => steps
+                .iter()
+                .zip(
+                    [
+                        "terraform_preflight",
+                        "terraform_init",
+                        "terraform_validate",
+                    ]
+                    .iter()
+                    .cycle(),
+                )
+                .map(|(_, parser)| (*parser).to_owned())
+                .collect(),
+            "trivy_config" => config_tools::trivy_config_parsers(tool, steps),
+            "container_structure_test"
+            | "credo"
+            | "dialyzer"
+            | "elvis"
+            | "fortitude"
+            | "fsharplint"
+            | "jet"
+            | "julialint"
+            | "luals"
+            | "markdown_check"
+            | "pkl_lsp"
+            | "pmd"
+            | "regal"
+            | "scalafix"
+            | "spotbugs"
+            | "sqlfluff"
+            | "tflint"
+            | "trivy_image_config"
+            | "weeder"
+            | "zanuda" => steps.iter().map(|_| tool_id.to_owned()).collect(),
             _ => Vec::new(),
         });
     }

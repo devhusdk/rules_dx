@@ -389,6 +389,7 @@ fn dialyzer(backend: &RealBackend, call: &CheckCall<'_>) -> Result<Vec<FileFindi
             names: &strs,
             rels: &rels,
             staged: &strs,
+            subject: None,
             texts: &[],
         },
     )

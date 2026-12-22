@@ -175,12 +175,8 @@ fn clean_rel(value: &str, allow_empty: bool) -> bool {
             .all(|part| matches!(part, Component::Normal(_)))
 }
 
-pub(super) fn rendered_message(rendered: &str, message: &str) -> String {
-    format!("rendered {rendered}: {message}")
-}
-
 fn moved_finding(mut found: FileFinding, rendered: &str) -> FileFinding {
-    found.finding.message = rendered_message(rendered, &found.finding.message);
+    found.finding.message = format!("rendered {rendered}: {}", found.finding.message);
     found.finding.start = TextPosition { line: 1, column: 1 };
     found.finding.end = None;
     found

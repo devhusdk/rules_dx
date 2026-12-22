@@ -1,0 +1,186 @@
+#[cfg(test)]
+mod tests {
+    use dx_test_scratch::TempDir;
+    use dx_testing::CommandExt as _;
+    use std::path::Path;
+    use std::process::{Command, Output};
+
+    struct Harness {
+        scratch: TempDir,
+    }
+
+    impl Harness {
+        fn new(name: &str, cquery: &str) -> Self {
+            let harness = Self {
+                scratch: dx_test_scratch::tempdir(name),
+            };
+            harness.stub(
+                "bazel",
+                &format!(
+                    "echo \"$*\" >> calls\ncase \"$1\" in\n  info) echo \"$PWD/root\" ;;\n  cquery)\n    for target in \"$@\"; do :; done\n    {cquery}\n    ;;\nesac\n"
+                ),
+            );
+            harness
+        }
+
+        fn stub(&self, tool: &str, body: &str) {
+            dx_testing::shell_script(&self.work().join("bin").join(tool), body);
+        }
+
+        fn work(&self) -> &Path {
+            self.scratch.path()
+        }
+
+        fn read(&self, path: &str) -> String {
+            dx_testing::read(&self.work().join(path))
+        }
+
+        fn run(&self, script: &str, env: &[(&str, &str)]) -> Output {
+            Command::new("bash")
+                .arg(dx_testing::env_file(script))
+                .current_dir(self.work())
+                .env_clear()
+                .env(
+                    "PATH",
+                    format!("{}:/usr/bin:/bin", self.work().join("bin").display()),
+                )
+                .env("RUNNER_TEMP", self.work())
+                .env("GITHUB_OUTPUT", self.work().join("output"))
+                .env("GITHUB_STEP_SUMMARY", self.work().join("summary"))
+                .envs(env.iter().copied())
+                .run_output()
+                .unwrap_or_else(|error| panic!("run {script}: {error}"))
+        }
+    }
+
+    fn assert_refused(done: &Output, reason: &str) {
+        let stderr = dx_testing::text(&done.stderr);
+        assert_eq!(done.status.code(), Some(1i32), "{stderr}");
+        assert!(stderr.contains(reason), "{stderr}");
+    }
+
+    fn cells(verify: &str) -> Harness {
+        let harness = Harness::new("cells", "echo \"${target##*:}\"");
+        dx_testing::shell_script(
+            &harness.work().join("root/release_cell"),
+            &format!(
+                "case \"$1\" in\n  version) echo 1.2.3 ;;\n  verify) echo \"checked $*\"; {verify} ;;\nesac\n"
+            ),
+        );
+        harness
+    }
+
+    const CELL_ENV: &[(&str, &str)] = &[("SHA", "abc"), ("WORKFLOW_REF", "cells.yml@main")];
+
+    #[test]
+    fn verified_cells_become_the_job_outputs() {
+        let harness = cells("exit 0");
+        dx_testing::assert_success(&harness.run("DX_VERIFY_CELLS_SH", CELL_ENV));
+        assert_eq!(
+            harness.read("output"),
+            "version=1.2.3\nsha=abc\nworkflow_ref=cells.yml@main\n"
+        );
+        let checked = harness.read("release-cells/verification.txt");
+        assert_eq!(
+            checked,
+            format!(
+                "checked verify --matrix {}/root/release_matrix --records release-cells --archives release-cells --sha abc --version 1.2.3 --workflow-ref cells.yml@main\n",
+                harness.work().display()
+            )
+        );
+        assert!(harness.read("summary").contains(&checked));
+    }
+
+    #[test]
+    fn a_refused_cell_fails_the_job_after_the_report() {
+        let harness = cells("exit 3");
+        let done = harness.run("DX_VERIFY_CELLS_SH", CELL_ENV);
+        assert_eq!(done.status.code(), Some(3i32));
+        assert!(harness.read("summary").contains("checked verify"));
+    }
+
+    fn python(entries: &[&str]) -> Harness {
+        let harness = Harness::new("python", "echo dx-mbake-linux-x86_64.tar.gz");
+        for entry in entries {
+            dx_test_scratch::write_file(harness.work(), &format!("tree/{entry}"), "");
+        }
+        dx_test_scratch::write_file(harness.work(), "root/keep", "");
+        let packed = Command::new("tar")
+            .args([
+                "-czf",
+                "root/dx-mbake-linux-x86_64.tar.gz",
+                "-C",
+                "tree",
+                ".",
+            ])
+            .current_dir(harness.work())
+            .run_output()
+            .expect("run tar");
+        dx_testing::assert_success(&packed);
+        harness
+    }
+
+    #[test]
+    fn a_python_archive_has_exactly_one_launcher() {
+        let one = python(&["bin/mbake", "lib/bin/other"]);
+        dx_testing::assert_success(&one.run("DX_PYTHON_TOOLS_SH", &[]));
+        assert!(one.read("calls").contains("determinism_check -- relocated"));
+        for entries in [&["bin/mbake", "bin/other"][..], &["bin/mbake.cmd"][..]] {
+            assert_refused(
+                &python(entries).run("DX_PYTHON_TOOLS_SH", &[]),
+                "has no single bin/ launcher",
+            );
+        }
+    }
+
+    const FORMATS: &str = "case \"$2\" in\n  *linux-x86_64) echo 'ELF 64-bit LSB executable, x86-64, statically linked' ;;\n  *linux-arm64) echo 'ELF 64-bit LSB executable, ARM aarch64, statically linked' ;;\n  *macos-arm64) echo 'Mach-O 64-bit arm64 executable' ;;\n  *macos-x86_64) echo 'Mach-O 64-bit x86_64 executable' ;;\n  *windows-x86_64) echo 'PE32+ executable (console) x86-64, for MS Windows' ;;\n  *windows-arm64) echo 'PE32+ executable (console) Aarch64, for MS Windows' ;;\nesac\n";
+
+    fn go(formats: &str) -> Harness {
+        let harness = Harness::new("go", "echo \"${target##*:}\"");
+        for host in [
+            "linux_x86_64",
+            "linux_arm64",
+            "macos_arm64",
+            "macos_x86_64",
+            "windows_x86_64",
+            "windows_arm64",
+        ] {
+            dx_testing::shell_script(
+                &harness.work().join(format!("root/dx_go_{host}")),
+                "test \"${0##*/} $*\" = 'dx_modfmt -c'\n",
+            );
+        }
+        harness.stub("file", formats);
+        harness
+    }
+
+    #[test]
+    fn every_go_binary_has_the_format_of_its_host() {
+        let harness = go(FORMATS);
+        dx_testing::assert_success(&harness.run("DX_GO_TOOLS_SH", &[]));
+        let replaced = harness.read("go-out/dx-go-windows-arm64");
+        assert!(replaced.contains("dx_modfmt"), "{replaced}");
+        assert_refused(
+            &go(&FORMATS.replace("Mach-O 64-bit arm64", "Mach-O 64-bit x86_64"))
+                .run("DX_GO_TOOLS_SH", &[]),
+            "dx-go-macos-arm64 is not arm64",
+        );
+    }
+
+    fn haskell(readelf: &str) -> Output {
+        let harness = Harness::new("haskell", "printf '%s\\n' wrapper.sh hpc_lcov");
+        dx_testing::shell_script(&harness.work().join("root/hpc_lcov"), "");
+        harness.stub("readelf", readelf);
+        harness.run("DX_HASKELL_TOOLS_SH", &[("HOST", "linux-arm64")])
+    }
+
+    #[test]
+    fn a_linux_haskell_tool_is_static_and_uses_musl() {
+        dx_testing::assert_success(&haskell("echo LOAD"));
+        assert_refused(&haskell("echo INTERP"), "is dynamically linked");
+        assert_refused(
+            &haskell("echo .note.ABI-tag"),
+            "links glibc instead of musl",
+        );
+    }
+}

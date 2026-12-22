@@ -200,6 +200,7 @@ fn composer_beside_cargo(name: &str, cargo_hub: &str) -> (Harness, &'static str)
             "{composer}crate = use_extension(\"@rules_rs//rs:extensions.bzl\", \"crate\")\ncrate.from_cargo(name = \"{cargo_hub}\", cargo_lock = \"//rs:Cargo.lock\", cargo_toml = \"//rs:Cargo.toml\")\nuse_repo(crate, \"{cargo_hub}\")\n"
         ),
     );
+    harness.write_source("rs/Cargo.lock", "version = 4\n");
     (harness, hub.resolver.as_deref().expect("resolver"))
 }
 

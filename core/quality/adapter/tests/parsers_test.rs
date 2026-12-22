@@ -19,9 +19,9 @@ mod tests {
     use quality_finding::ColumnEncoding;
     use quality_finding::common::{FileFinding, ParseError};
     use quality_parsers_markup::{
-        biome, chktex, djlint, docstrfmt, eslint, gplint, latexindent, lychee, markdown,
-        notebook_outputs, prettier, remark, stylelint, taplo, tinymist, tombi, tsc, typos,
-        typstyle, vale, xml_check, yamlfmt, yamllint,
+        asciidoctor, biome, chktex, djlint, docstrfmt, eslint, gplint, latexindent, lychee,
+        markdown, notebook_outputs, prettier, remark, stylelint, taplo, tinymist, tombi, tsc,
+        typos, typstyle, vale, xml_check, yamlfmt, yamllint,
     };
     use quality_parsers_scripting::{
         jet, julia_format, julialint, luals, perlcritic, perltidy, phpcs, phpstan,
@@ -198,6 +198,7 @@ mod tests {
         ("capnp", fuzz_capnp),
         ("cfn_lint", fuzz_cfn_lint),
         ("kubeconform", fuzz_kubeconform),
+        ("asciidoctor", fuzz_asciidoctor),
         ("chktex", fuzz_chktex),
         ("latexindent", fuzz_latexindent),
         ("docstrfmt", fuzz_docstrfmt),
@@ -1522,6 +1523,14 @@ mod tests {
         files: &[&str],
     ) -> Result<Vec<FileFinding>, ParseError> {
         latexindent::parse_latexindent(input, input, code, files)
+    }
+
+    fn fuzz_asciidoctor(
+        input: &[u8],
+        code: Option<i32>,
+        files: &[&str],
+    ) -> Result<Vec<FileFinding>, ParseError> {
+        asciidoctor::parse_asciidoctor(input, code, files[0])
     }
 
     fn fuzz_tinymist(

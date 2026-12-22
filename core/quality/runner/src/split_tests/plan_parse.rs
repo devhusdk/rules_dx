@@ -242,6 +242,7 @@ fn config_tools_without_a_bound_config_have_no_plan() {
 #[test]
 fn each_file_tools_spawn_once_per_file() {
     for (class, file, id, capability) in [
+        ("asciidoc", "a.adoc", "asciidoctor", "lint"),
         ("latex", "a.tex", "chktex", "lint"),
         ("haskell", "A.hs", "ormolu", "format"),
     ] {

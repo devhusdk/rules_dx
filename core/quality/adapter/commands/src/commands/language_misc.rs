@@ -13,6 +13,9 @@ const FORTITUDE_CHECK_TAIL: &[&str] = &[
 
 const DSCANNER_CHECK_ARGS: &[&str] = &["--styleCheck", "--errorFormat", DSCANNER_FORMAT];
 
+const ASCIIDOCTOR_CHECK_ARGS: &[&str] =
+    &["--out-file=-", "--failure-level=WARN", "--safe-mode=secure"];
+
 const TOPIARY_FIX_ARGS: &[&str] = &["--write"];
 
 const XML_CHECK_ARGS: &[&str] = &["quality_xml"];
@@ -176,6 +179,11 @@ pub fn tinymist_lint(binary: &Path, root: &Path, file: &Path) -> Invocation {
     head.push(root.as_os_str().to_owned());
     head.extend(TINYMIST_LINT_TAIL.iter().map(OsString::from));
     assemble(binary, head, &[file], "")
+}
+
+#[must_use]
+pub fn asciidoctor_check(binary: &Path, files: &[&Path]) -> Invocation {
+    fixed(binary, ASCIIDOCTOR_CHECK_ARGS, files, "")
 }
 
 #[must_use]

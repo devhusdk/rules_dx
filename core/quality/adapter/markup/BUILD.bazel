@@ -9,6 +9,7 @@ package(default_visibility = VIS_QUALITY)
 rust_library(
     name = "quality_parsers_markup",
     srcs = [
+        "src/asciidoctor.rs",
         "src/biome.rs",
         "src/chktex.rs",
         "src/djlint.rs",

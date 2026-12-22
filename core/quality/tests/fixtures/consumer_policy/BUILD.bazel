@@ -920,7 +920,10 @@ quality_family(
         "typecheck",
     ],
     family_id = "asciidoc",
-    lint = ["vale"],
+    lint = [
+        "asciidoctor",
+        "vale",
+    ],
 )
 
 filegroup(

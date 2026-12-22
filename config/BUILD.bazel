@@ -748,6 +748,10 @@ filegroup(name = "no_julia_format")
 
 quality_tool_flag(name = "tool_ansible_lint")
 
+quality_tool_flag(name = "tool_asciidoctor")
+
+filegroup(name = "no_asciidoctor")
+
 quality_tool_flag(name = "tool_ast_grep")
 
 quality_tool_flag(name = "tool_bicep")

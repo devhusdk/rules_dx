@@ -3,7 +3,7 @@
 load("//core/quality:family_hooks.bzl", "stage")
 load("//core/quality:policy.bzl", "QualityPolicyInfo")
 load("//core/quality:quality_tool.bzl", "quality_tool_single_file")
-load("//core/quality:real_core.bzl", "real_config", "real_context", "real_make_aspect", "real_member", "real_resolve_list")
+load("//core/quality:real_core.bzl", "real_config", "real_context", "real_make_aspect", "real_member", "real_resolve_list", "real_target_tool")
 load("//core/quality:sources.bzl", "QualityToolsInfo")
 load("//core/quality/private:native_config_impl.bzl", "DxNativeConfigInfo", "bound_config_targets")
 
@@ -14,6 +14,14 @@ TOOLS = {
         "kind": "file",
         "resources": "light",
         "shard": "core",
+    },
+    "asciidoctor": {
+        "capabilities": ["lint"],
+        "env": [["JS_BINARY__NO_CD_BINDIR", "1"]],
+        "kind": "setting",
+        "resources": "light",
+        "shard": "asciidoctor",
+        "target_tool": real_target_tool("asciidoc_library", "@rules_dx//asciidoc:defs.bzl", "@rules_dx//config:tool_asciidoctor_fallback"),
     },
     "biome": {
         "kind": "file",
@@ -181,6 +189,8 @@ def _group_member(group):
 
 MEMBER = _group_member("core")
 
+ASCIIDOCTOR_MEMBER = _group_member("asciidoctor")
+
 BIOME_MEMBER = _group_member("biome")
 
 DOCSTRFMT_MEMBER = _group_member("docstrfmt")
@@ -192,6 +202,8 @@ real_lint_aspect = real_make_aspect(_CFG, "real_lint")
 real_format_aspect = real_make_aspect(_CFG, "real_format")
 
 real_typecheck_aspect = real_make_aspect(_CFG, "real_typecheck")
+
+real_asciidoctor_lint_aspect = real_make_aspect(_CFG, "real_asciidoctor_lint")
 
 real_biome_format_aspect = real_make_aspect(_CFG, "real_biome_format")
 

@@ -15,6 +15,7 @@ rust_library(
     name = "dx_lock",
     srcs = [
         "src/check.rs",
+        "src/conflict.rs",
         "src/http.rs",
         "src/lib.rs",
         "src/model.rs",

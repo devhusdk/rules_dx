@@ -1,4 +1,5 @@
 pub mod check;
+mod conflict;
 mod http;
 mod model;
 mod scratch;
@@ -331,6 +332,7 @@ use std::path::{Path, PathBuf};
 
 use globset::{Glob, GlobSetBuilder};
 
+pub use conflict::is_conflict_marker;
 use dx_error::stdio;
 use dx_families::Hub;
 pub use http::HttpFetch;

@@ -1,0 +1,220 @@
+{
+  "@aspect_rules_jest//jest:defs.bzl": {
+    "//javascript:defs.bzl": {
+      "jest_test": "javascript_test"
+    },
+    "//typescript:defs.bzl": {
+      "jest_test": "typescript_test"
+    }
+  },
+  "@aspect_rules_js//js:defs.bzl": {
+    "//javascript:defs.bzl": {
+      "js_binary": "javascript_binary",
+      "js_library": "javascript_library",
+      "js_test": "javascript_test"
+    },
+    "//typescript:defs.bzl": {
+      "js_binary": "typescript_binary",
+      "js_test": "typescript_test"
+    },
+    "//vue:defs.bzl": {
+      "js_library": "vue_library"
+    }
+  },
+  "@aspect_rules_ts//ts:defs.bzl": {
+    "//typescript:defs.bzl": {
+      "ts_project": "typescript_library"
+    }
+  },
+  "@rules_android//rules:rules.bzl": {
+    "//android:defs.bzl": {
+      "android_library": "android_resources"
+    },
+    "//java:defs.bzl": {
+      "android_library": "java_library"
+    }
+  },
+  "@rules_apple//apple:apple.bzl": {
+    "//apple:defs.bzl": {
+      "apple_dynamic_xcframework_import": "apple_dynamic_xcframework_import",
+      "apple_xcframework": "apple_ios_xcframework"
+    }
+  },
+  "@rules_apple//apple:ios.bzl": {
+    "//apple:defs.bzl": {
+      "ios_application": "apple_ios_app",
+      "ios_unit_test": "apple_ios_app_test"
+    }
+  },
+  "@rules_apple//apple:macos.bzl": {
+    "//apple:defs.bzl": {
+      "macos_application": "apple_macos_app"
+    }
+  },
+  "@rules_cc//cc:defs.bzl": {
+    "//cc:defs.bzl": {
+      "cc_binary": "cc_binary",
+      "cc_library": "cc_library",
+      "cc_test": "cc_test"
+    }
+  },
+  "@rules_cc//cc:objc_library.bzl": {
+    "//cc:defs.bzl": {
+      "objc_library": "cc_objc_library"
+    }
+  },
+  "@rules_cuda//cuda:defs.bzl": {
+    "//cuda:defs.bzl": {
+      "cuda_library": "cuda_library",
+      "cuda_objects": "cuda_objects"
+    }
+  },
+  "@rules_d//d:defs.bzl": {
+    "//d:defs.bzl": {
+      "d_binary": "d_binary",
+      "d_library": "d_library",
+      "d_test": "d_test"
+    }
+  },
+  "@rules_dotnet//dotnet:defs.bzl": {
+    "//csharp:defs.bzl": {
+      "csharp_binary": "csharp_binary",
+      "csharp_library": "csharp_library",
+      "csharp_test": "csharp_test"
+    },
+    "//fsharp:defs.bzl": {
+      "fsharp_binary": "fsharp_binary",
+      "fsharp_library": "fsharp_library",
+      "fsharp_test": "fsharp_test"
+    }
+  },
+  "@rules_elixir//:elixir_app.bzl": {
+    "//elixir:defs.bzl": {
+      "elixir_app": "elixir_app"
+    }
+  },
+  "@rules_elixir//:ex_unit_test.bzl": {
+    "//elixir:defs.bzl": {
+      "ex_unit_test": "elixir_test"
+    }
+  },
+  "@rules_erlang//:ct.bzl": {
+    "//erlang:defs.bzl": {
+      "ct_suite": "erlang_ct_suite_test"
+    }
+  },
+  "@rules_erlang//:erlang_app.bzl": {
+    "//erlang:defs.bzl": {
+      "erlang_app": "erlang_app",
+      "test_erlang_app": "erlang_test_app"
+    }
+  },
+  "@rules_erlang//:erlang_bytecode2.bzl": {
+    "//erlang:defs.bzl": {
+      "erlang_bytecode": "erlang_bytecode"
+    }
+  },
+  "@rules_erlang//:escript.bzl": {
+    "//erlang:defs.bzl": {
+      "escript_archive": "erlang_escript_archive"
+    }
+  },
+  "@rules_erlang//:eunit2.bzl": {
+    "//erlang:defs.bzl": {
+      "eunit": "erlang_eunit_test"
+    }
+  },
+  "@rules_go//go:def.bzl": {
+    "//go:defs.bzl": {
+      "go_binary": "go_binary",
+      "go_library": "go_library",
+      "go_test": "go_test"
+    }
+  },
+  "@rules_haskell//haskell:defs.bzl": {
+    "//haskell:defs.bzl": {
+      "haskell_binary": "haskell_binary",
+      "haskell_library": "haskell_library",
+      "haskell_test": "haskell_test"
+    }
+  },
+  "@rules_java//java:defs.bzl": {
+    "//java:defs.bzl": {
+      "java_binary": "java_binary",
+      "java_library": "java_library",
+      "java_test": "java_test"
+    }
+  },
+  "@rules_julia//julia:defs.bzl": {
+    "//julia:defs.bzl": {
+      "julia_binary": "julia_binary",
+      "julia_library": "julia_library",
+      "julia_test": "julia_test"
+    }
+  },
+  "@rules_kotlin//kotlin:android.bzl": {
+    "//kotlin:defs.bzl": {
+      "kt_android_library": "kotlin_library"
+    }
+  },
+  "@rules_kotlin//kotlin:jvm.bzl": {
+    "//kotlin:defs.bzl": {
+      "kt_jvm_binary": "kotlin_binary",
+      "kt_jvm_library": "kotlin_library",
+      "kt_jvm_test": "kotlin_test"
+    }
+  },
+  "@rules_perl//perl:defs.bzl": {
+    "//perl:defs.bzl": {
+      "perl_binary": "perl_binary",
+      "perl_library": "perl_library",
+      "perl_test": "perl_test"
+    }
+  },
+  "@rules_powershell//powershell:defs.bzl": {
+    "//powershell:defs.bzl": {
+      "pwsh_binary": "powershell_binary",
+      "pwsh_library": "powershell_library",
+      "pwsh_test": "powershell_test"
+    }
+  },
+  "@rules_py//py:defs.bzl": {
+    "//python:defs.bzl": {
+      "py_binary": "python_binary",
+      "py_library": "python_library",
+      "py_pytest_test": "python_test",
+      "py_test": "python_test"
+    }
+  },
+  "@rules_ruby//ruby:defs.bzl": {
+    "//ruby:defs.bzl": {
+      "rb_binary": "ruby_binary",
+      "rb_library": "ruby_library",
+      "rb_test": "ruby_test"
+    }
+  },
+  "@rules_rust//rust:defs.bzl": {
+    "//rust:defs.bzl": {
+      "rust_binary": "rust_binary",
+      "rust_library": "rust_library",
+      "rust_proc_macro": "rust_proc_macro",
+      "rust_shared_library": "rust_shared_library",
+      "rust_static_library": "rust_static_library",
+      "rust_test": "rust_test"
+    }
+  },
+  "@rules_scala//scala:scala.bzl": {
+    "//scala:defs.bzl": {
+      "scala_binary": "scala_binary",
+      "scala_library": "scala_library",
+      "scala_test": "scala_test"
+    }
+  },
+  "@rules_zig//zig:defs.bzl": {
+    "//zig:defs.bzl": {
+      "zig_binary": "zig_binary",
+      "zig_library": "zig_library",
+      "zig_test": "zig_test"
+    }
+  }
+}

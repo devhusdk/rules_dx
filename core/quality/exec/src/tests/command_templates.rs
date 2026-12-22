@@ -1,7 +1,6 @@
 use super::{command, plan, run_plan, running, stage, step, temp};
 use crate::execute;
 use crate::schema::{Convergence, EXECROOT, SCRATCH, SCRATCH_JSON, SCRATCH_PARENT, Step};
-use core::time::Duration;
 use dx_testing::fake_tool;
 use std::fs;
 use std::path::MAIN_SEPARATOR;
@@ -40,7 +39,7 @@ fn check_only_records_the_run_with_scratch_tokens() {
 }
 
 #[test]
-fn a_check_fails_on_a_code_outside_its_result_codes_or_a_signal() {
+fn a_check_fails_on_a_code_outside_its_result_codes_a_signal_or_a_jvm_that_did_not_start() {
     let mut cases = vec![
         (Vec::new(), "check", "low", Ok(Some(1i32))),
         (Vec::new(), "error", "UP", Ok(Some(70i32))),
@@ -51,6 +50,14 @@ fn a_check_fails_on_a_code_outside_its_result_codes_or_a_signal() {
             "error",
             "UP",
             Err(r#"fake: check exited 70, not a result code [0, 1]: {"error": "boom"}"#),
+        ),
+        (
+            Vec::new(),
+            "jvm",
+            "UP",
+            Err(
+                "fake: the JVM did not start: Error occurred during initialization of VM\nUnable to load lib/modules",
+            ),
         ),
     ];
     if cfg!(unix) {
@@ -71,7 +78,7 @@ fn a_check_fails_on_a_code_outside_its_result_codes_or_a_signal() {
         let planned = plan(&root, &[("a.toml", text)], vec![only]);
         let scratch = root.join("scratch");
         fs::create_dir_all(&scratch).expect("scratch parent");
-        let got = execute(&planned, &root, &scratch, Duration::from_secs(60), None)
+        let got = execute(&planned, &root, &scratch, dx_test_wait::time_left(), None)
             .map(|capture| capture.runs.iter().map(|run| run.code).collect::<Vec<_>>())
             .map_err(|err| err.0);
         let wanted = want.map(|code| vec![code]).map_err(str::to_owned);
@@ -170,7 +177,7 @@ fn a_command_makes_its_dirs_and_files_before_every_spawn() {
     fs::create_dir_all(&parent).expect("scratch parent");
     let planned = plan(&root, &[("a.toml", "x")], vec![only]);
     let capture =
-        { execute(&planned, &root, &parent, Duration::from_secs(60), None).expect("execute") };
+        { execute(&planned, &root, &parent, dx_test_wait::time_left(), None).expect("execute") };
     let [ref run] = *capture.runs.as_slice() else {
         panic!("one run")
     };

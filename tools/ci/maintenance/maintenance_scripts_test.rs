@@ -56,9 +56,7 @@ mod tests {
         }
 
         fn unblock(&self) -> String {
-            let parser = dx_testing::env_file("DX_BLOCKER_REFS");
-            let parser = parser.to_str().expect("a UTF-8 path");
-            self.run("DX_BLOCKED_ISSUES_SH", &[("BLOCKER_REFS", parser)])
+            self.run("DX_BLOCKED_ISSUES_SH", &[])
         }
 
         fn refresh(&self) {
@@ -101,6 +99,42 @@ mod tests {
         assert_eq!(harness.run("DX_UNLABELLED_ISSUES_SH", &[]), "");
         let summary = dx_testing::read(&harness.work().join("summary"));
         assert!(summary.ends_with(": 0\n\n"), "{summary}");
+    }
+
+    #[test]
+    fn the_nightly_issue_is_opened_once_and_closed_by_a_pass() {
+        for (open_issue, passed, expected) in [
+            (
+                "",
+                "false",
+                "gh issue create --title nightly CI failed --body Nightly CI failed in https://run",
+            ),
+            (
+                "7",
+                "false",
+                "gh issue comment 7 --body Nightly CI failed again in https://run",
+            ),
+            (
+                "7",
+                "true",
+                "gh issue close 7 --comment Nightly CI passed in https://run",
+            ),
+            ("", "true", ""),
+        ] {
+            let harness = Harness::new(
+                "nightly-issue",
+                &format!("'issue list '*) echo {open_issue} ;;"),
+            );
+            drop(harness.run(
+                "DX_NIGHTLY_ISSUE_SH",
+                &[("PASSED", passed), ("RUN_URL", "https://run")],
+            ));
+            assert_eq!(
+                harness.calls(&["gh issue c"]).concat(),
+                expected,
+                "{open_issue:?} {passed}"
+            );
+        }
     }
 
     #[test]
@@ -163,6 +197,85 @@ mod tests {
                 "gh issue edit 1 --remove-label blocked",
             ]
         );
+    }
+
+    #[test]
+    fn every_blocker_on_the_line_is_looked_up_in_its_own_repository() {
+        let cases: [(&str, &[&str], &str); 11] = [
+            (
+                "#4 and #5",
+                &["owner/repo/issues/4", "owner/repo/issues/5"],
+                "#4 closed, #5 closed",
+            ),
+            (
+                "a/b#2, #3",
+                &["a/b/issues/2", "owner/repo/issues/3"],
+                "a/b#2 closed, #3 closed",
+            ),
+            (
+                "https://github.com/owner/repo/pull/9 https://github.com/a.c/b_d/issues/7",
+                &["owner/repo/issues/9", "a.c/b_d/issues/7"],
+                "https://github.com/owner/repo/pull/9 closed, https://github.com/a.c/b_d/issues/7 closed",
+            ),
+            (
+                "https://github.com/a/b/pull/ a/b# x/y# /y # 1 \u{e9} #6",
+                &["owner/repo/issues/6"],
+                "#6 closed",
+            ),
+            (
+                "x/a/b#1y#2",
+                &["a/b/issues/1", "owner/repo/issues/2"],
+                "a/b#1 closed, #2 closed",
+            ),
+            ("a/b#1 released", &["a/b/issues/1"], "a/b#1 closed"),
+            (
+                "https://github.com/a/release-please/pull/5",
+                &["a/release-please/issues/5"],
+                "https://github.com/a/release-please/pull/5 closed",
+            ),
+            (
+                "https://github.com/a/b/pull/8 (merged and in a b release)",
+                &["a/b/pulls/8", "a/b/releases/latest", "a/b/compare/v2...abc"],
+                "https://github.com/a/b/pull/8 released in v2",
+            ),
+            (
+                "a/b#7, Release",
+                &["a/b/pulls/7", "a/b/releases/latest", "a/b/compare/v2...abc"],
+                "a/b#7 released in v2",
+            ),
+            (
+                "#4, owner/repo#5, Owner/Repo#6 in a release",
+                &[
+                    "owner/repo/issues/5",
+                    "Owner/Repo/issues/6",
+                    "owner/repo/issues/4",
+                ],
+                "owner/repo#5 closed, Owner/Repo#6 closed, #4 closed",
+            ),
+            ("owner cuts the release", &[], ""),
+        ];
+        for (line, lookups, written) in cases {
+            let harness = Harness::new(
+                BLOCKED,
+                &format!(
+                    "'issue list '*) printf '1\\tBlocked on: {line}\\n' ;;\napi\\ */issues/*) echo true ;;\napi\\ */pulls/*) echo abc ;;\napi\\ */releases/latest\\ *) echo v2 ;;\napi\\ */compare/*) echo behind ;;"
+                ),
+            );
+            assert_eq!(harness.unblock(), "", "{line}");
+            let asked: Vec<String> = harness
+                .calls(&["gh api repos/"])
+                .iter()
+                .filter_map(|call| call.split(' ').nth(2))
+                .map(|path| path.trim_start_matches("repos/").to_owned())
+                .collect();
+            assert_eq!(asked, lookups, "{line}");
+            let comments = harness.calls(&["gh issue comment"]);
+            let expected: Vec<String> = (!written.is_empty())
+                .then(|| format!("gh issue comment 1 --body Unblocked: {written}"))
+                .into_iter()
+                .collect();
+            assert_eq!(comments, expected, "{line}");
+        }
     }
 
     fn release(tag: &str, status: &str) -> Harness {

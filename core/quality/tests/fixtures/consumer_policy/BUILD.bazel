@@ -324,12 +324,10 @@ quality_family(
 
 quality_family(
     name = "eslint_ts_family",
-    disabled = [
-        "format",
-        "typecheck",
-    ],
+    disabled = ["format"],
     family_id = "typescript",
     lint = ["eslint"],
+    typecheck = ["tsc"],
 )
 
 quality_family(

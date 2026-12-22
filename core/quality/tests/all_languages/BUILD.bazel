@@ -415,6 +415,7 @@ consumer_policy_tests(
             "case": "js_eslint_typed",
             "expected_dx_results": [
                 "typed_ts-real-lint-eslint.pb",
+                "typed_ts-real-typecheck-js.pb",
             ],
             "config": "shared",
             "subject": "//core/quality/tests/fixtures/consumer_policy/typed_ts:typed_ts",

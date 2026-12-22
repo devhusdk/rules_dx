@@ -57,15 +57,13 @@ pub fn bound_config_files(scopes: &[String], workspace: &Path) -> Vec<String> {
     if files.is_empty() {
         return Vec::new();
     }
-    let Ok(flagged) = dx_adopt::bazelrc_flag_targets(workspace) else {
+    let Ok(mut bound) = dx_adopt::bazelrc_flag_targets(workspace) else {
         return Vec::new();
     };
-    if flagged.is_empty() {
-        return Vec::new();
-    }
+    bound.extend(dx_generate::root_config_names().map(|name| format!("//:{name}")));
     files
         .into_iter()
-        .filter(|(_, label)| flagged.contains(label))
+        .filter(|(_, label)| bound.contains(label))
         .map(|(scope, _)| scope.clone())
         .collect()
 }
@@ -671,13 +669,13 @@ mod tests {
         write(
             scratch,
             ".bazelrc",
-            "build --@rules_rust//rust/settings:clippy.toml=//tools/workspace:clippy.toml\nbuild --@rules_dx//:policy=//.dx:policy\n",
+            "build --@rules_rust//rust/settings:clippy.toml=//tools/workspace:clippy.toml\n",
         )
         .unwrap();
+        write(scratch, "BUILD.bazel", "").unwrap();
+        write(scratch, "ruff.toml", "").unwrap();
         write(scratch, "tools/workspace/BUILD.bazel", "").unwrap();
         write(scratch, "tools/workspace/clippy.toml", "").unwrap();
-        write(scratch, ".dx/BUILD.bazel", "").unwrap();
-        write(scratch, ".dx/ruff.toml", "").unwrap();
         write(scratch, "pkg/BUILD.bazel", "").unwrap();
         write(scratch, "pkg/a.py", "").unwrap();
     }
@@ -690,6 +688,18 @@ mod tests {
         assert_eq!(
             bound_config_files(&strings(&["pkg", "tools/workspace/clippy.toml"]), root),
             strings(&["tools/workspace/clippy.toml"])
+        );
+    }
+
+    #[test]
+    fn a_root_tool_config_is_bound() {
+        let scratch = dx_test_scratch::tempdir("dx-config-scope-root-");
+        let root = scratch.path();
+        workspace(root);
+        write(root, "pkg/ruff.toml", "").unwrap();
+        assert_eq!(
+            bound_config_files(&strings(&["pkg/ruff.toml", "ruff.toml"]), root),
+            strings(&["ruff.toml"])
         );
     }
 

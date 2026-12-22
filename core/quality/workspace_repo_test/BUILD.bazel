@@ -1,0 +1,31 @@
+load("//core/quality:fixtures.bzl", "real_source_target")
+load("//tools/testing/hermetic:defs.bzl", "nested_bazel_test")
+
+_SOURCES = [
+    "//config:tool_defaults.bzl",
+    "//core/modules:langs.bzl",
+    "//core/quality:curated_defaults.bzl",
+    "//core/quality:native_config.bzl",
+    "//core/quality:tools.bzl",
+    "//core/quality:tools_registry.bzl",
+    "//core/quality:unbound_reference.bzl",
+    "//core/quality:workspace_repo.bzl",
+    "//core/quality/private:native_config_impl.bzl",
+]
+
+nested_bazel_test(
+    name = "workspace_repo_test",
+    srcs = ["workspace_repo_test.rs"],
+    data = _SOURCES,
+    env = {"DX_WORKSPACE_REPO_SOURCES": " ".join(["$(rootpath %s)" % source for source in _SOURCES])},
+    deps = [
+        "//tools/testing:dx_testing",
+        "//tools/testing/nested:dx_nested_core",
+    ],
+)
+
+real_source_target(
+    name = "corpus_starlark",
+    starlark_srcs = ["BUILD.bazel"],
+    tags = ["corpus"],
+)

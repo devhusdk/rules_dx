@@ -176,10 +176,8 @@ dx owns `third_party/rules_dx/` and deletes any other file in it. To keep a modu
 
 Every dx command except `init`, `status` and `upgrade` first brings `.dx` in step with `dx.toml`. It writes:
 
-- `.dx/BUILD.bazel` with the workspace policy.
+- The `.dx/bazelrc` preset, with the language families of the tree and what `dx.toml` changes.
 - The tool bases under `.cache/dx/config/`.
-- The `.dx/bazelrc` preset.
-- The marked exports block in the root `BUILD.bazel`, when root tool configs exist.
 
 Only the language families whose files are in the tree are wired. dx deletes every other file under `.dx`, except `.dx/local`.
 
@@ -203,7 +201,7 @@ Set directives as `# gazelle:<name> <value>` comments in a `BUILD` file. They ap
 | `dx_fixture_testonly true\|false` | Mark generated libraries under a `tests/`, `fixtures/` or `testdata/` directory `testonly`. Off by default. Inherited by child packages. |
 | `lang <languages>` | Must list `dx_dispatch`, for example `go,dx_dispatch`. |
 
-When `.dx/BUILD.bazel` from `dx generate` already has a `dx_tool_config(tool = "ruff")` for the root ruff file, Gazelle writes no root `ruff_config` target and no `aspect_hints` for it.
+When `.dx/bazelrc` from `dx generate` names the families, `@rules_dx` binds the root ruff file, so Gazelle writes no root `ruff_config` target and no `aspect_hints` for it.
 
 `dx_ignore_import` takes every language `dx generate` writes rules for, including schema languages such as `protobuf` and `avro`. An unknown language fails, and the error lists the accepted ones.
 

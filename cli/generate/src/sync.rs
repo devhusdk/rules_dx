@@ -13,9 +13,7 @@ use std::path::{Path, PathBuf};
 use crate::tools_gen::TOOL_CONFIGS;
 use dx_config::LoadProblem;
 
-use crate::{GenerateError, Inputs, RootBuild, bases_dir, references, render};
-
-pub(crate) const DX_BUILD: &str = ".dx/BUILD.bazel";
+use crate::{GenerateError, Inputs, bases_dir, references, render};
 
 const LOCK_TIMEOUT: Duration = Duration::from_secs(60);
 
@@ -50,11 +48,8 @@ impl Stale<'_> {
 struct Snapshot {
     config: Option<Vec<u8>>,
     dx_refs: BTreeMap<String, Vec<String>>,
-    files: BTreeSet<String>,
     repo: String,
-    root_build: Option<RootBuild>,
     root_files: BTreeSet<String>,
-    root_texts: BTreeMap<String, String>,
 }
 
 struct Tree<'input> {
@@ -71,21 +66,6 @@ impl Tree<'_> {
                 Ok(self.planned.get(name).map(|text| text.clone().into_bytes()))
             }
             Err(error) => Err(io_error(&path)(error)),
-        }
-    }
-
-    fn text(&self, name: &str) -> io::Result<Option<String>> {
-        match fs::read_to_string(self.root.join(name)) {
-            Ok(text) => Ok(Some(text)),
-            Err(error) if is_absent(&error) => Ok(self.planned.get(name).cloned()),
-            Err(error) => Err(error),
-        }
-    }
-
-    fn read_text(&self, name: &str) -> Result<Option<String>, SyncError> {
-        match self.text(name) {
-            Err(error) if error.kind() == io::ErrorKind::InvalidData => Ok(None),
-            read => read.map_err(io_error(&self.root.join(name))),
         }
     }
 
@@ -125,34 +105,6 @@ impl Snapshot {
         let root = tree.root;
         let config = tree.read("dx.toml")?;
         let root_files = tree.names()?;
-        let mut root_build = None;
-        for name in ["BUILD.bazel", "BUILD"] {
-            if root_files.contains(name)
-                && let Some(text) = tree.text(name).map_err(io_error(&root.join(name)))?
-            {
-                root_build = Some(RootBuild {
-                    name: name.to_owned(),
-                    text,
-                });
-                break;
-            }
-        }
-        let mut root_texts = BTreeMap::new();
-        let mut targets = BTreeSet::new();
-        for tool in TOOL_CONFIGS.iter().filter(|ch| !ch.references.is_empty()) {
-            let Some(name) = tool
-                .files
-                .iter()
-                .filter(|name| tool.suffixes.iter().any(|suffix| name.ends_with(suffix)))
-                .find(|name| root_files.contains(**name))
-            else {
-                continue;
-            };
-            if let Some(text) = tree.read_text(name)? {
-                targets.extend(references::targets(tool, &text));
-                let _unused3 = root_texts.insert((*name).to_owned(), text);
-            }
-        }
         let mut dx_refs = BTreeMap::new();
         for name in TOOL_CONFIGS
             .iter()
@@ -162,13 +114,12 @@ impl Snapshot {
             if dx_refs.contains_key(*name) || !root.join(name).is_file() {
                 continue;
             }
-            let paths = match root_texts.get(*name) {
-                Some(text) => references::dx_paths(text),
-                None => match tree.read_text(name)? {
-                    Some(text) => references::dx_paths(&text),
-                    None => continue,
-                },
+            let path = root.join(name);
+            let text = match fs::read_to_string(&path) {
+                Err(error) if error.kind() == io::ErrorKind::InvalidData => continue,
+                read => read.map_err(io_error(&path))?,
             };
+            let paths = references::dx_paths(&text);
             if !paths.is_empty() {
                 let _unused4 = dx_refs.insert((*name).to_owned(), paths);
             }
@@ -176,11 +127,8 @@ impl Snapshot {
         Ok(Self {
             config,
             dx_refs,
-            files: reference_files(root, &targets),
             repo: tree.repo(),
             root_files,
-            root_build,
-            root_texts,
         })
     }
 }
@@ -238,13 +186,7 @@ fn plan_from(
         config,
         repo: snapshot.repo.clone(),
         families: detect(),
-        root_texts: snapshot.root_texts.clone(),
-        files: snapshot.files.clone(),
         root_files: snapshot.root_files.clone(),
-        root_build: snapshot.root_build.as_ref().map(|build| RootBuild {
-            name: build.name.clone(),
-            text: build.text.clone(),
-        }),
     };
     Ok(render(&inputs)?)
 }
@@ -399,51 +341,4 @@ fn root_names(root: &Path) -> Result<BTreeSet<String>, SyncError> {
                 .map_err(io_error(root))
         })
         .collect()
-}
-
-fn reference_files(root: &Path, targets: &BTreeSet<String>) -> BTreeSet<String> {
-    let mut files = BTreeSet::new();
-    for target in targets {
-        let walker = ignore::WalkBuilder::new(root.join(target))
-            .hidden(false)
-            .git_ignore(true)
-            .git_exclude(true)
-            .require_git(false)
-            .parents(true)
-            .filter_entry(|entry| {
-                let name = entry.file_name().to_string_lossy();
-                !(name == ".git"
-                    || state::is_dx_dir(entry.path())
-                    || name == "node_modules"
-                    || name.starts_with("bazel-"))
-            })
-            .build();
-        for entry in walker.flatten() {
-            if entry.file_type().is_some_and(|kind| kind.is_dir()) {
-                continue;
-            }
-            let Ok(rel) = entry.path().strip_prefix(root) else {
-                continue;
-            };
-            let rel: Vec<String> = rel
-                .components()
-                .map(|part| part.as_os_str().to_string_lossy().into_owned())
-                .collect();
-            let _unused5 = files.insert(rel.join("/"));
-        }
-        if Path::new(target).starts_with(state::DX_DIR) {
-            let _unused7 = files.insert(DX_BUILD.to_owned());
-        }
-        let mut dir = target.as_str();
-        while let Some((parent, _)) = dir.rsplit_once('/') {
-            for build in ["BUILD.bazel", "BUILD"] {
-                let rel = format!("{parent}/{build}");
-                if root.join(&rel).is_file() {
-                    let _unused6 = files.insert(rel);
-                }
-            }
-            dir = parent;
-        }
-    }
-    files
 }

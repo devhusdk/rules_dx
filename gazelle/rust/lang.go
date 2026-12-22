@@ -137,7 +137,6 @@ func (*rustLang) KnownDirectives() []string {
 }
 
 func (l *rustLang) Configure(c *config.Config, rel string, file *rule.File) {
-	common.ConfigureOwnedConfigs(c, rel)
 	corpus := false
 	cratesHub := ""
 	if raw, ok := c.Exts[languageName]; ok {

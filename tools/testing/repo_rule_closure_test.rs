@@ -266,6 +266,11 @@ mod tests {
             "reads DX_QUALITY_SET from the environment",
         ),
         (
+            "core/quality/workspace_repo.bzl",
+            "dx_workspace_repo",
+            "reads the root tool configs of the workspace, DX_FAMILIES and DX_POLICY",
+        ),
+        (
             "core/repo.bzl",
             "hub_repo",
             "hubs are read while other repositories fetch, so they stay uncached",

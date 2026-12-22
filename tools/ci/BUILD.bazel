@@ -34,18 +34,13 @@ rust_test(
     crate_root = "input_validation_test.rs",
     data = [
         "//.github:actionlint.yaml",
-        "//.github:workflows/ci.yml",
-        "//.github:workflows/evidence.yml",
-        "//.github:workflows/hosts.yml",
-        "//.github:workflows/release.yml",
-        "//.github:workflows/release-cells.yml",
-        "//.github:workflows/release-consumer.yml",
-        "//.github:workflows/reusable-consumer.yml",
+        "//.github:workflows",
         "//tools/ci/input_validation:input_validation_bin",
     ],
     env = {
         "DX_HOST_CELLS": " ".join(HOST_PLATFORMS),
         "DX_INPUT_VALIDATION": "$(rlocationpath //tools/ci/input_validation:input_validation_bin)",
+        "DX_WORKFLOWS": "$(rootpaths //.github:workflows)",
     },
     deps = [
         "//cli/test_scratch:dx_test_scratch",

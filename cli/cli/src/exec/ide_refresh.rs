@@ -1,13 +1,14 @@
+use std::io;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
 use dx_adopt::SourceTree;
 use dx_error::DxError;
 use dx_output::{NoticeEvent, OutputMode, notice_event};
-use dx_plan::resolve::QueryRunner;
+use dx_plan::resolve::{QueryResult, QueryRunner};
 
+use dx_error::notice::NoticeCode;
 use dx_exec_core::common::{emit_built, flush_out};
-use dx_exec_core::notice_codes::CODE_IDE_REFRESH_FAILED;
 use dx_plan::plan;
 
 struct BazelBuild<'input> {
@@ -23,7 +24,8 @@ impl BazelBuild<'_> {
         options: &[String],
         labels: &[String],
     ) -> Result<Vec<String>, DxError> {
-        plan::bazel_argv(verb, options, &[], &[], labels, self.startup)
+        let options = [self.query_runner.build_options(), options].concat();
+        plan::bazel_argv(verb, &options, &[], &[], labels, self.startup)
             .map_err(|error| DxError::infra(format!("could not build the {verb} argv: {error}")))
     }
 
@@ -54,23 +56,25 @@ impl BazelBuild<'_> {
         let mut argv =
             dx_process::settingless_argv(dx_process::SettinglessVerb::Info, self.startup);
         argv.push(key.to_owned());
-        let text = self.run(&argv)?;
+        let text = stdout_of(self.query_runner.run_info(&argv, self.workspace))?;
         Ok(PathBuf::from(text.trim()))
     }
 
     fn run(&self, argv: &[String]) -> Result<String, DxError> {
-        let result = self
-            .query_runner
-            .run_query(argv, self.workspace)
-            .map_err(|error| DxError::infra(format!("could not run bazel: {error}")))?;
-        if result.code != Some(0i32) {
-            return Err(DxError::failure(dx_tool_resolve::exit_detail(
-                result.code,
-                &result.stderr,
-            )));
-        }
-        Ok(String::from_utf8_lossy(&result.stdout).into_owned())
+        stdout_of(self.query_runner.run_query(argv, self.workspace))
     }
+}
+
+fn stdout_of(launched: io::Result<QueryResult>) -> Result<String, DxError> {
+    let result =
+        launched.map_err(|error| DxError::infra(format!("could not run bazel: {error}")))?;
+    if result.code != Some(0i32) {
+        return Err(DxError::failure(dx_tool_resolve::exit_detail(
+            result.code,
+            &result.stderr,
+        )));
+    }
+    Ok(String::from_utf8_lossy(&result.stdout).into_owned())
 }
 
 impl dx_ide::Runner for BazelBuild<'_> {
@@ -116,8 +120,8 @@ pub(crate) fn refresh(
     }
 }
 
-pub(crate) fn warning_event(message: &str) -> Result<serde_json::Value, dx_output::OutputError> {
-    notice_event(&NoticeEvent::warning(CODE_IDE_REFRESH_FAILED, message))
+fn warning_event(message: &str) -> Result<serde_json::Value, dx_output::OutputError> {
+    notice_event(&NoticeEvent::warning(NoticeCode::IdeRefreshFailed, message))
 }
 
 pub(crate) fn refresh_and_warn(
@@ -141,7 +145,79 @@ pub(crate) fn refresh_and_warn(
     } else {
         dx_output::write_stderr(
             err,
-            format_args!("dx: {CODE_IDE_REFRESH_FAILED}: {message}\n"),
+            format_args!("dx: {}: {message}\n", NoticeCode::IdeRefreshFailed.name()),
         );
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use core::cell::RefCell;
+    use dx_ide::Runner as _;
+    use dx_plan::args::BuildMode;
+    use dx_plan::resolve::with_analysis_query;
+    use dx_testing::cli::strings;
+
+    #[derive(Default)]
+    struct Bazel(RefCell<Vec<Vec<String>>>);
+
+    impl QueryRunner for Bazel {
+        fn run_query(&self, argv: &[String], _cwd: &Path) -> io::Result<QueryResult> {
+            self.0.borrow_mut().push(argv.to_vec());
+            let stdout: &[u8] = match verb(argv) {
+                "cquery" => b"bazel-out/bin/tool\nexternal/repo/lib\nsrc/a.py\n",
+                "info" => b"output_base: /base\nexecution_root: /base/execroot/_main\n",
+                _ => b"",
+            };
+            Ok(QueryResult {
+                code: Some(0),
+                stdout: stdout.to_vec(),
+                stderr: Vec::new(),
+            })
+        }
+    }
+
+    fn verb(argv: &[String]) -> &str {
+        argv.iter()
+            .skip(1)
+            .find(|arg| !arg.starts_with('-'))
+            .map_or("", String::as_str)
+    }
+
+    #[test]
+    fn every_ide_build_keeps_the_configuration_of_the_run_and_asks_for_the_roots_once() {
+        let options = strings(&["--repo_env=SET=rust", "--config=team", "--copt=-g"]);
+        let bazel = Bazel::default();
+        let files = with_analysis_query(&bazel, &options, BuildMode::Release, |query_runner| {
+            let ide = BazelBuild {
+                query_runner,
+                startup: &[],
+                workspace: Path::new("/w"),
+            };
+            let built = ide.build(&strings(&["//ide:tool"]))?;
+            assert_eq!(ide.build_group(&strings(&["//a"]), "group")?, built);
+            assert_eq!(ide.execution_root()?, Path::new("/base/execroot/_main"));
+            ide.aquery("//a").map(|_| built)
+        });
+        assert_eq!(
+            files.expect("files"),
+            [
+                "/base/execroot/_main/bazel-out/bin/tool",
+                "/base/external/repo/lib",
+                "/w/src/a.py",
+            ]
+            .map(PathBuf::from)
+        );
+        let launches = bazel.0.into_inner();
+        assert_eq!(
+            launches.iter().map(|argv| verb(argv)).collect::<Vec<_>>(),
+            ["build", "cquery", "info", "build", "cquery", "aquery"]
+        );
+        let shared = [strings(&["--config=dx_build_release"]), options].concat();
+        for argv in launches.iter().filter(|argv| verb(argv) != "info") {
+            let given: Vec<&String> = argv.iter().filter(|arg| shared.contains(arg)).collect();
+            assert_eq!(given, shared.iter().collect::<Vec<_>>(), "{argv:?}");
+        }
     }
 }

@@ -4,7 +4,7 @@ load("//core:platform_support.bzl", "compatible_with", "lang_support")
 load("//core:wrapper.bzl", "dx_language_kwargs")
 load("//ocaml/private/toolchain:cells.bzl", "OCAML_PLATFORM_CELLS")
 
-visibility(["//ocaml/private/tools", "//ocaml/tests"])
+visibility(["//ocaml/private/tools", "//ocaml/tests", "//tools/prebuilt"])
 
 PLATFORM_SUPPORT = lang_support("ocaml", OCAML_PLATFORM_CELLS)
 
@@ -16,24 +16,9 @@ BISECT_DRIVER = str(Label("//ocaml/coverage:bisect_driver"))
 
 BISECT_RUNTIME = str(Label("//ocaml/coverage:bisect_runtime"))
 
-OCAML_LINK_OPTS = ["-without-runtime"]
-
 def ocaml_with_defaults(kwargs):
     """Returns kwargs with the qualified OCaml cell appended to target_compatible_with."""
     return dx_language_kwargs(kwargs, [], OCAML_COMPATIBLE_WITH)
-
-def ocaml_link_kwargs(kwargs):
-    """Returns binary kwargs that link plain bytecode for the vm emitter."""
-    vm_opts = select({
-        Label("//ocaml/private/toolchain:emitter_vm"): OCAML_LINK_OPTS,
-        "//conditions:default": [],
-    })
-    out = dict(kwargs)
-    opts = out.get("opts")
-    out["opts"] = vm_opts if opts == None else opts + vm_opts
-    if out.get("vm_linkage") == None:
-        out["vm_linkage"] = "dynamic"
-    return out
 
 TEST_ONLY_ATTRS = ["flaky", "local", "shard_count", "size", "testonly", "timeout"]
 

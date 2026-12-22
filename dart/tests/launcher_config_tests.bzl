@@ -46,6 +46,7 @@ def launcher_config_tests(name):
     for case, (target, expect_config) in cases.items():
         _launcher_config_test(
             name = "{}_{}".format(name, case),
+            size = "small",
             target_under_test = target,
             expect_config = expect_config,
             target_compatible_with = DART_COMPATIBLE_WITH,

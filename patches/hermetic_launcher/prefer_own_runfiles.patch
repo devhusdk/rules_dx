@@ -1,4 +1,4 @@
-Upstream: aspect-build/rules_py#1806
+Upstream: held (hermeticbuild/hermetic-launcher)
 diff --git a/finalize-stub/main.cc b/finalize-stub/main.cc
 index 325eea4..a7f2aeb 100644
 --- a/finalize-stub/main.cc

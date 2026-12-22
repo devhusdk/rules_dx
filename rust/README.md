@@ -255,7 +255,8 @@ use_repo(rules_rust, "rules_rust")
 ### Edition
 
 Targets build with Rust edition 2024. To use another edition, set `edition`
-on the target, for example `edition = "2021"`.
+on the target, for example `edition = "2021"`. In a package with a
+`Cargo.toml`, `dx generate` copies its `edition` to the targets.
 
 ### WebAssembly
 

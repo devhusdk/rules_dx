@@ -8,9 +8,8 @@ const TOOL: &str = "ocaml";
 const NO_FILE: &str = "_none_";
 
 struct Report<'input> {
-    column: u64,
-    line: u64,
     path: &'input str,
+    start: TextPosition,
     text: Vec<&'input str>,
 }
 
@@ -47,10 +46,7 @@ pub fn parse_ocaml_compile(
             rule,
             message,
             severity,
-            TextPosition {
-                line: report.line,
-                column: report.column,
-            },
+            report.start,
             ColumnEncoding::Utf8,
         ));
     }
@@ -75,10 +71,9 @@ fn reports(text: &str) -> Vec<Report<'_>> {
             .peek()
             .is_some_and(|next| next.starts_with(char::is_whitespace));
         match header(line) {
-            Some((path, row, column)) if !detail => found.push(Report {
-                column,
-                line: row,
+            Some((path, start)) if !detail => found.push(Report {
                 path,
+                start,
                 text: Vec::new(),
             }),
             _ => {
@@ -91,7 +86,7 @@ fn reports(text: &str) -> Vec<Report<'_>> {
     found
 }
 
-fn header(line: &str) -> Option<(&str, u64, u64)> {
+fn header(line: &str) -> Option<(&str, TextPosition)> {
     let rest = line.strip_prefix("File \"")?;
     let (path, after_path) = rest.split_once("\", line")?;
     let after_s = after_path
@@ -104,11 +99,14 @@ fn header(line: &str) -> Option<(&str, u64, u64)> {
         None => (body, None),
     };
     let row = lines.split('-').next()?.trim().parse::<u64>().ok()?;
-    let col = match chars {
-        Some(chars) => chars.split('-').next()?.trim().parse::<u64>().ok()? + 1,
-        None => 1,
+    let start = match chars {
+        Some(chars) => TextPosition {
+            column: chars.split('-').next()?.trim().parse::<u64>().ok()? + 1,
+            line: row,
+        },
+        None => TextPosition::FILE,
     };
-    Some((path, row, col))
+    Some((path, start))
 }
 
 fn classify(text: &str) -> Option<(ToolSeverity, String, String)> {
@@ -239,7 +237,8 @@ mod tests {
                 .ends_with("File \"lib/dep.mli\", line 9, characters 0-11: Actual declaration"),
             "{found:?}"
         );
-        assert_eq!(found[1].finding.start.line, 4);
+        assert_eq!(found[0].finding.start, TextPosition::FILE);
+        assert_eq!(found[1].finding.start, TextPosition { column: 1, line: 4 });
     }
 
     #[test]
@@ -248,6 +247,7 @@ mod tests {
         let found = parse_ocaml_compile(err.as_bytes(), Some(0i32), &FILES).expect("parsed");
         assert_eq!(found[0].file, "ocaml/a.ml");
         assert_eq!(found[0].finding.rule_id, "no-cmi-file");
+        assert_eq!(found[0].finding.start, TextPosition::FILE);
     }
 
     #[test]

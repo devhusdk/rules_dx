@@ -1,6 +1,6 @@
 use crate::fs::{
-    empty_output_base, is_link, is_remote, link_dir, link_entry, remove_install_base, space,
-    try_lock_exclusive,
+    empty_output_base, is_link, is_remote, link_dir, link_entry, remove_install_base,
+    remove_install_base_after_open, space, try_lock_exclusive,
 };
 #[cfg(unix)]
 use crate::process;
@@ -312,6 +312,63 @@ fn an_install_base_goes_with_its_lock_only_while_no_process_holds_the_lock() {
             "{name}: {before:?}"
         );
     }
+}
+
+#[test]
+fn a_cleanup_locks_the_current_lock_file_after_another_cleanup_deleted_the_one_it_opened() {
+    for (client_extracts, expected) in [(true, (false, true, true)), (false, (true, false, false))]
+    {
+        let scratch = dx_test_scratch::tempdir("dx-install-base-relock-");
+        let dir = scratch.path().join("install");
+        let lock = scratch.path().join("install.lock");
+        let extract = || fs::create_dir_all(dir.join("embedded_tools")).expect("install base");
+        extract();
+        let mut client = None;
+        let mut other_cleanup = Some(|| {
+            assert!(remove_install_base(&dir, |path| fs::remove_dir_all(path).is_ok()));
+            assert!(!lock.exists());
+            extract();
+            fs::write(&lock, "").expect("lock of the client");
+            client_extracts.then(|| hold_shared(&lock))
+        });
+        let removed = remove_install_base_after_open(
+            &dir,
+            |path| {
+                let late = File::options().write(true).open(&lock).expect("lock");
+                assert!(
+                    !try_lock_exclusive(&late).expect("lock state"),
+                    "a client that starts now has to wait"
+                );
+                fs::remove_dir_all(path).is_ok()
+            },
+            || {
+                if let Some(run) = other_cleanup.take() {
+                    client = run();
+                }
+            },
+        );
+        drop(client);
+        assert_eq!(
+            (removed, dir.exists(), lock.exists()),
+            expected,
+            "client extracts: {client_extracts}"
+        );
+    }
+}
+
+#[test]
+fn an_install_base_stays_when_its_lock_file_goes_at_every_attempt() {
+    let scratch = dx_test_scratch::tempdir("dx-install-base-lost-");
+    let dir = scratch.path().join("install");
+    let lock = scratch.path().join("install.lock");
+    fs::create_dir_all(&dir).expect("install base");
+    let removed = remove_install_base_after_open(
+        &dir,
+        |path| fs::remove_dir_all(path).is_ok(),
+        || fs::remove_file(&lock).expect("another cleanup"),
+    );
+    assert!(!removed);
+    assert!(dir.exists());
 }
 
 #[derive(Debug, Clone, Copy)]

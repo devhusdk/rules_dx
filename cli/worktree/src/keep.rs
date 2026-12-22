@@ -22,6 +22,7 @@ const NAMED_FILES: usize = 10;
 pub(crate) enum Keep {
     Dirty,
     Ignored,
+    Missing,
     NoCheckout,
     Operation,
     Unpushed,
@@ -30,7 +31,7 @@ pub(crate) enum Keep {
 impl Keep {
     pub(crate) const fn code(self) -> ErrorCode {
         match self {
-            Self::NoCheckout => ErrorCode::NotACheckout,
+            Self::Missing | Self::NoCheckout => ErrorCode::NotACheckout,
             Self::Operation => ErrorCode::OperationInProgress,
             Self::Dirty => ErrorCode::DirtySlot,
             Self::Ignored => ErrorCode::IgnoredFiles,
@@ -40,6 +41,7 @@ impl Keep {
 
     pub(crate) const fn holder_gone(self) -> &'static str {
         match self {
+            Self::Missing => "holder gone, its directory is missing",
             Self::NoCheckout => "holder gone, the checkout has no .git",
             Self::Operation => "holder gone, a rebase, merge or cherry-pick is in progress",
             Self::Dirty => "holder gone, tree has uncommitted changes",
@@ -50,22 +52,30 @@ impl Keep {
 
     pub(crate) const fn next_step(self) -> &'static str {
         match self {
+            Self::Missing => {
+                "is missing; move its directory back, or pass --force to give up the staged changes and commits that git still has of it"
+            }
             Self::NoCheckout => {
                 "has no .git, so dx cannot tell what it holds; move what you need out of it or pass --force"
             }
             Self::Operation => {
                 "has a rebase, merge, cherry-pick, revert or bisect in progress; finish or abort it, or pass --force"
             }
-            Self::Dirty => "has uncommitted changes; commit them or pass --force",
-            Self::Ignored => {
-                "has ignored files that would be deleted; move them out or pass --force"
+            Self::Dirty => {
+                "has uncommitted changes, here or in a submodule, or files marked --assume-unchanged or --skip-worktree, whose changes git hides; commit them or pass --force"
             }
-            Self::Unpushed => "has commits on no remote; push them or pass --force",
+            Self::Ignored => {
+                "has ignored files, here or in a submodule, that would be deleted; move them out or pass --force"
+            }
+            Self::Unpushed => {
+                "has commits on no remote, or a submodule with a stash or with commits on no remote branch; push or drop them, or pass --force"
+            }
         }
     }
 
     pub(crate) const fn reason(self) -> &'static str {
         match self {
+            Self::Missing => "missing",
             Self::NoCheckout => "no checkout",
             Self::Operation => "operation in progress",
             Self::Dirty => "dirty",
@@ -86,17 +96,49 @@ pub(crate) fn keep_on_reuse(host: &dyn Host, main: &Path, checkout: &Path) -> Op
 }
 
 fn kept(host: &dyn Host, main: &Path, checkout: &Path, unpushed: Unpushed) -> Option<Keep> {
-    if fs::symlink_metadata(checkout).is_err() {
-        return None;
+    let stop = || host.interrupted();
+    match fs::symlink_metadata(checkout) {
+        Ok(_) => {}
+        Err(error) if error.kind() == ErrorKind::NotFound => {
+            return kept_by_git(main, checkout, &stop);
+        }
+        Err(_) => return Some(Keep::NoCheckout),
     }
     if fs::symlink_metadata(checkout.join(".git")).is_err() {
         return Some(Keep::NoCheckout);
     }
-    let stop = || host.interrupted();
     if !matches!(git::operation_in_progress(checkout, &stop), Ok(false)) {
         return Some(Keep::Operation);
     }
-    match git::files(checkout, &stop) {
+    if let Some(found) = kept_files(host, main, checkout, &stop) {
+        return Some(found);
+    }
+    let submodules_pushed = || {
+        git::admin_dir(checkout)
+            .is_some_and(|dir| matches!(git::submodules_pushed(&dir, &stop), Ok(true)))
+    };
+    if !matches!(unpushed(checkout, &stop), Ok(0)) || !submodules_pushed() {
+        return Some(Keep::Unpushed);
+    }
+    None
+}
+
+fn kept_by_git(main: &Path, checkout: &Path, stop: &dyn Fn() -> Option<i32>) -> Option<Keep> {
+    let nothing_left = match git::registered(main, checkout) {
+        Ok(None) => true,
+        Ok(Some(admin)) => matches!(git::holds_work(&admin, stop), Ok(false)),
+        Err(_) => false,
+    };
+    (!nothing_left).then_some(Keep::Missing)
+}
+
+fn kept_files(
+    host: &dyn Host,
+    main: &Path,
+    checkout: &Path,
+    stop: &dyn Fn() -> Option<i32>,
+) -> Option<Keep> {
+    match git::files(checkout, stop) {
         Ok(Files::Clean) => {}
         Ok(Files::Ignored(entries)) => {
             if !left_by_person(host, main, checkout, &entries).is_empty() {
@@ -105,10 +147,32 @@ fn kept(host: &dyn Host, main: &Path, checkout: &Path, unpushed: Unpushed) -> Op
         }
         Ok(Files::Dirty) | Err(_) => return Some(Keep::Dirty),
     }
-    if !matches!(unpushed(checkout, &stop), Ok(0)) {
-        return Some(Keep::Unpushed);
+    let Ok(hidden) = git::hidden_from_status(checkout, stop) else {
+        return Some(Keep::Dirty);
+    };
+    // Why: a sparse checkout marks the files it leaves out as skip-worktree, and those are not on disk.
+    if hidden
+        .files
+        .iter()
+        .any(|name| fs::symlink_metadata(checkout.join(name)).is_ok())
+    {
+        return Some(Keep::Dirty);
     }
-    None
+    // Why: `git status` hides a submodule's ignored and stray files; `git clean` deletes them once a commit lacks it.
+    hidden.submodules.iter().find_map(|name| {
+        let path = checkout.join(name);
+        if path.join(".git").is_file() {
+            return kept_files(host, &main.join(name), &path, stop);
+        }
+        (!is_empty_or_gone(&path)).then_some(Keep::Ignored)
+    })
+}
+
+pub(crate) fn is_empty_or_gone(dir: &Path) -> bool {
+    match fs::read_dir(dir) {
+        Ok(mut children) => children.next().is_none(),
+        Err(error) => error.kind() == ErrorKind::NotFound,
+    }
 }
 
 pub(crate) fn refusal(host: &dyn Host, main: &Path, checkout: &Path, kept: Keep) -> String {
@@ -116,16 +180,38 @@ pub(crate) fn refusal(host: &dyn Host, main: &Path, checkout: &Path, kept: Keep)
     if kept != Keep::Ignored {
         return step.to_owned();
     }
-    let Ok(Files::Ignored(entries)) = git::files(checkout, &|| host.interrupted()) else {
-        return step.to_owned();
-    };
-    let files = left_by_person(host, main, checkout, &entries);
+    let files = blocking_files(host, main, checkout);
     let (named, more) = files.split_at(files.len().min(NAMED_FILES));
     match (named, more.len()) {
         ([], _) => step.to_owned(),
         (_, 0) => format!("{step}: {}", named.join(", ")),
         (_, count) => format!("{step}: {} and {count} more", named.join(", ")),
     }
+}
+
+fn blocking_files(host: &dyn Host, main: &Path, checkout: &Path) -> Vec<String> {
+    let stop = || host.interrupted();
+    let mut found = match git::files(checkout, &stop) {
+        Ok(Files::Ignored(entries)) => left_by_person(host, main, checkout, &entries),
+        Ok(Files::Clean | Files::Dirty) | Err(_) => Vec::new(),
+    };
+    let submodules = git::hidden_from_status(checkout, &stop)
+        .map(|hidden| hidden.submodules)
+        .unwrap_or_default();
+    for name in submodules {
+        let path = checkout.join(&name);
+        if path.join(".git").is_file() {
+            let inside = blocking_files(host, &main.join(&name), &path);
+            found.extend(
+                inside
+                    .iter()
+                    .map(|file| format!("{}/{file}", name.display())),
+            );
+        } else if !is_empty_or_gone(&path) {
+            found.push(format!("{}/", name.display()));
+        }
+    }
+    found
 }
 
 fn left_by_person(
@@ -242,7 +328,7 @@ fn user_local(checkout: &Path, inside: &Path) -> Vec<String> {
         .collect()
 }
 
-fn rebuilt_local_name(local: &Path, name: &str) -> bool {
+pub(crate) fn rebuilt_local_name(local: &Path, name: &str) -> bool {
     !state::USER_ENTRIES.iter().any(|entry| {
         *entry == name || dx_atomic_fs::is_staging_sibling(&local.join(entry), &local.join(name))
     })

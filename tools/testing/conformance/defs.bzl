@@ -1,13 +1,13 @@
 """Conformance suite: one language's build, test, coverage, lint, format and lock checks over a fixture."""
 
 load("@bazel_lib//lib:transitions.bzl", "platform_transition_filegroup")
+load("@dx_langs//:langs.bzl", "LANGS")
 load("//config:cross_tests.bzl", "cross_tests_compatible_with")
 load("//core:native_test.bzl", "native_test")
 load("//core:no_coverage.bzl", "no_coverage_transition")
 load("//core:platform_key.bzl", "only_on")
 load("//core:rlocation.bzl", "runfiles_path")
 load("//core:wrapper.bzl", "DxProfileToolsInfo")
-load("//core/modules:langs.bzl", "LANGS")
 load("//core/modules:platforms.bzl", "SUPPORTED_PLATFORMS")
 load("//core/quality:families/core.bzl", "real_biome_format_aspect", "real_biome_lint_aspect", "real_docstrfmt_format_aspect", "real_format_aspect", "real_lint_aspect", "real_vale_lint_aspect")
 load("//core/quality:families/xml.bzl", "real_xml_lint_aspect")

@@ -45,11 +45,11 @@ A bare `dx worktree` runs `list`. Slots live in `<cache>/dx/worktrees/<repo>/<n>
 | Flag | What it does |
 | --- | --- |
 | `--create <ref>` | Start a new branch from `<ref>`. `add` only. |
-| `--force` | `add`: take a slot held by another holder. `release`: discard unpushed work or free another holder's slot. |
+| `--force` | `add`: take a slot held by another holder. `release`: give up unpushed work or free another holder's slot. |
 | `--path-only` | Print only the path on stdout. `add` only. |
 | `--disk` | Measure disk use per slot and mark surplus slots `prunable`. `list` only, slow. |
 | `--apply` | Delete what `prune` lists. `prune` only. |
-| `--bases` | List every free slot's output base, or delete them with `--apply`. `prune` only. |
+| `--bases` | List every free slot's output base that Bazel placed, or delete them with `--apply`. `prune` only. |
 | `--download-age=<days>` | List repository cache downloads unused for this many days. Default 30, max 36500. `prune` only. |
 | `-o, --output text\|json` | Choose the output format. |
 | `--workspace <dir>` | Use this workspace directory. |
@@ -82,17 +82,19 @@ If `git fetch origin` fails, it uses local refs and warns.
 It picks the slot in this order:
 
 1. Your own slot for `<branch>`. It is returned as is, apart from the
-   [slot settings](#files-copied-into-a-slot).
+   [slot settings](#files-copied-into-a-slot). While another `add` still sets that slot up, it exits
+   `1` with `slot_busy`; run it again.
 2. A free slot with no [work to keep](#work-dx-keeps). Here, unpushed commits on a local branch do
    not count, because the branch keeps them.
 3. A `reclaimable` slot: its holder is gone, it has no work to keep and nothing runs in it.
 4. A new slot, while the pool holds fewer than `DX_WORKTREE_MAX_SLOTS` slots (default
-   `24`, `0` for no limit). At the limit it exits `1` with `pool_full`: release a slot or
-   raise the limit.
+   `24`, `0` for no limit). At the limit it exits `1` with `pool_full`: release a slot, delete the
+   slots that `prune` lists, or raise the limit.
 
 It refuses a branch that is checked out outside the pool. It also refuses a branch in a slot another
 holder has, unless that slot is `reclaimable`. To take that slot over with its files as they are,
-pass `--force` or use [bypass mode](#bypass-mode).
+pass `--force` or use [bypass mode](#bypass-mode). When the directory with the branch is missing, `add` always
+refuses: move the directory back, or give up what git still has of it with `dx worktree release --force <path>`.
 
 After it switches the slot, `add` deletes free slots, oldest first, while the pool
 is over the limit. It skips a slot with work to keep or with a process, `dx` command or Bazel server in it.
@@ -102,7 +104,10 @@ is over the limit. It skips a slot with work to keep or with a process, `dx` com
 Frees the slot at `<path>`, the slot with that number, or the slot you are in. It stops the
 slot's Bazel server and detaches the checkout. The branch stays.
 
-- It refuses a slot with [work to keep](#work-dx-keeps). Pass `--force` to discard the work.
+- It refuses a slot with [work to keep](#work-dx-keeps). Pass `--force` to give the work up. The files then
+  stay, and `add` passes over the slot, until `dx worktree prune --apply` deletes it. This covers only the work
+  that is there now: when you commit or change something in the slot afterwards, `prune` keeps all of it until
+  you run `release --force` again.
 - It refuses another holder's slot, unless the slot is `reclaimable`, you pass `--force` or you
   are in [bypass mode](#bypass-mode).
 - It exits `1` with `slot_busy` while a `dx` command runs in the slot.
@@ -126,13 +131,19 @@ The columns are slot, branch, holder, state, server, disk use and path.
 | State | Meaning |
 | --- | --- |
 | `held` | A holder leases it. |
-| `free` | `add` can reuse it. |
+| `free` | `add` can reuse it. With a reason after it, such as `free (dirty)`, it holds work that `release --force` gave up, and `add` passes over it. |
 | `reclaimable` | Its holder is gone, so others can take or release it. |
 | `external` | A worktree outside the pool. |
 
+The reason `record unreadable` means that dx cannot read the file with the slot's [lease](#leases).
+
+The reason `missing` means that the slot's directory is not there. `list` only reads, so it never forgets such a
+slot. `add`, `release` and `prune --apply` forget it when git holds no [work](#work-dx-keeps) of it. A slot
+removed with `git worktree remove` is not listed.
+
 ` busy` follows the state while a `dx` command runs in the slot. ` prunable` follows it
-when the slot is free and idle for 30 days. `--disk` also marks the slots over the limit, fills the disk
-column and adds the size of the shared disk cache to the last line.
+when the slot is free and idle for 30 days, or when `release --force` gave up its work and nothing changed since. `--disk`
+also marks the slots over the limit, fills the disk column and adds the size of the shared disk cache to the last line.
 
 ### `path <branch>`
 
@@ -145,7 +156,7 @@ Lists what can be deleted, and exits `1` when it found something. `--apply` dele
 
 | Listed | When |
 | --- | --- |
-| Free slots | Idle for 30 days, over the slot limit, or left by a failed delete. |
+| Free slots | Idle for 30 days, over the slot limit, left by a failed delete, or with work that `release --force` gave up and that did not change since. |
 | Held slots, to release | Unused for 8 hours after the holder exited, or for 24 hours while it still runs. The checkout stays and its output base is deleted. |
 | External worktrees | Merged, not locked, not on a local branch, no Bazel server, and not changed in the last 24 hours. |
 | Output bases | Their checkout is gone, and they were last used 24 or more hours ago. `--bases` adds the output base of every free slot. |
@@ -159,9 +170,11 @@ Lists what can be deleted, and exits `1` when it found something. `--apply` dele
 Bazel and Bazelisk download or rebuild a deleted item when a build needs it. Deleting a dx source build leaves its
 directory with an empty `lock` file, so a build that starts meanwhile waits and then starts from nothing.
 
-`prune` never deletes a checkout with [work to keep](#work-dx-keeps) or one that a process works in. It checks
+`prune` never deletes a checkout that a process works in, or one with [work to keep](#work-dx-keeps) unless
+`release --force` gave exactly that work up. The line of such a slot says
+``with work that `release --force` gave up (<reason>)``, and its JSON event has a `reason`. `prune` checks
 each item again right before it deletes it. A kept item prints its reason:
-`in use`, `dirty`, `unpushed`, `ignored files`, `operation in progress` or `no checkout` for a slot,
+`in use`, `dirty`, `unpushed`, `ignored files`, `operation in progress`, `no checkout` or `missing` for a slot,
 `server`, `recent` or `busy` for a config directory, `pinned` or `busy` for a Bazel version, `busy` for a dx source
 build that is used again, and `unreadable` for one whose `checkout` file it cannot read. A kept external worktree prints
 `kept external worktree <branch> (<reason>): <path>`. An unused Bazel install that a process dx cannot see may
@@ -200,15 +213,19 @@ Delete such a directory yourself when nothing uses it.
 ## Work dx keeps
 
 `add`, `release` and `prune` keep a checkout when one of these is true. Only
-`release --force` discards the work. `release` exits `1` with the code in the table.
+`release --force` gives the work up. `release` exits `1` with the code in the table.
 
 | Code | The checkout |
 | --- | --- |
-| `dirty_slot` | has uncommitted changes. |
-| `unpushed_commits` | has a commit on no remote, also with a detached `HEAD`. |
-| `ignored_files` | has ignored files that dx cannot restore. |
+| `dirty_slot` | has uncommitted changes, here or in a submodule, or a file marked `--assume-unchanged` or `--skip-worktree`, whose changes git hides. `git ls-files -v` marks such a file with a small letter or `S`. |
+| `unpushed_commits` | has a commit on no remote, also with a detached `HEAD`, or a submodule with a stash or a commit on no remote branch. |
+| `ignored_files` | has ignored files that dx cannot restore, here or in a submodule, or files in a submodule directory that is not checked out. |
 | `operation_in_progress` | is in a rebase, merge, cherry-pick, revert or bisect. |
-| `not_a_checkout` | has no `.git`. |
+| `not_a_checkout` | has no `.git`. Or its directory is missing, and git still holds staged changes, an operation in progress, a commit on no branch, tag or remote, or work in a submodule. |
+
+A submodule commit that only a tag holds counts as unpushed, because git does not record which tags the
+remote has. So a submodule whose remote has a tag outside its branches always keeps the slot. A commit
+that no branch holds counts as pushed only when the last `git fetch` in the submodule got it from `origin`.
 
 With `ignored_files`, `release` names the files that block it.
 
@@ -263,6 +280,9 @@ The remote cache from `dx.toml` is not among them; only `dx` commands use it.
 - `startup` lines that set `--output_base` are not copied.
 - `add` fails when the file is larger than 1 MiB, or has the begin line without the end line.
 
+When `add` cannot copy or write these files, it takes the slot off the branch again. It deletes the branch only when
+this `add` created it and it has no new commits.
+
 ## Leases
 
 A slot belongs to one holder: the agent session, the agent and a process. Two
@@ -273,6 +293,11 @@ released, exits `1` and asks for `dx worktree add <branch>`. A gone
 holder keeps its slot for 30 minutes after its last activity. A slot from
 `hook create` goes to the first agent of the same session that runs
 `dx worktree add` or `release` in it. `dx status` in a slot shows the lease.
+
+dx keeps each lease in a file, `<n>.json`. When it cannot read one, for example because the file is cut off,
+the slot counts as in use: `add` and `prune` leave it alone, and they and `list` print a `record_unreadable`
+warning with the path of the file. `release` exits `1` with that code. Repair the file, or save what you need
+from the slot and run `dx worktree release --force <path>`.
 
 While a `dx` command runs in a slot, no `add`, `release` or `hook create`
 resets or frees it. While `add` switches a slot, other `dx` commands wait, then
@@ -292,7 +317,8 @@ Text prints these lines:
 
 `--output=json` streams `command_started`, one `slot` event per slot and
 `command_finished`. `add` and `list` add a `summary` event after the slots. Warnings are `notice`
-events, such as `fetch_failed` when `git fetch` failed and `bazel_unused` for the daily cleanup.
+events, such as `fetch_failed` when `git fetch` failed, `record_unreadable` for a [lease](#leases) that dx cannot
+read and `bazel_unused` for the daily cleanup.
 
 `slot` fields:
 
@@ -324,7 +350,7 @@ events, such as `fetch_failed` when `git fetch` failed and `bazel_unused` for th
 | Code | Meaning |
 | --- | --- |
 | `0` | Success. |
-| `1` | Operational failure: branch checked out elsewhere, a checkout `release` keeps, `slot_busy`, `busy`, `pool_busy`, `pool_full`, `lease_changed`, `no_home`, `disk_full`, `path` finds no checkout, `prune` found work without `--apply`, or a `hook` failure. |
+| `1` | Operational failure: branch checked out elsewhere, a checkout `release` keeps, `slot_busy`, `busy`, `pool_busy`, `pool_full`, `lease_changed`, `record_unreadable`, `no_home`, `disk_full`, `path` finds no checkout, `prune` found work without `--apply`, or a `hook` failure. |
 | `2` | Usage error: unknown subcommand or hook, wrong arguments, `invalid_branch`, `not_a_slot`, `not_a_repository`, `bare_repository`, `no_main_checkout`, a flag on the wrong subcommand, an unknown `--create` ref, `--create` of a branch that exists (`branch_exists`), `release` of another holder's slot without `--force`, or any other `dx` command in a slot leased to another session. |
 | `3` | dx could not create its temporary or profile directory. |
 | `77` | `hook bazel` refused the Bazel call. |
@@ -420,7 +446,7 @@ It also exports `DX_WORKTREE_HOLDER=<agent_id>` when the input has an `agent_id`
 - `release` frees another holder's slot (`slot_leased`).
 - Other `dx` commands run in a slot leased to another session.
 
-`release` still keeps uncommitted or unpushed work; pass `--force` to discard it.
+`release` still keeps uncommitted or unpushed work; pass `--force` to give it up.
 
 Hooks do the same when their input has `permission_mode` set to `bypassPermissions`: `guard`
 exits `0` for every command and prefixes a `dx` command with `export DX_AGENT_BYPASS=1`, and

@@ -1,9 +1,11 @@
+use super::html::to_markdown;
 use super::markdown::{body, code, first_sentence, inline, lead};
+use super::upstream::{Notes, Override, Upstream};
 use super::{ApiError, Options, OptionsError, Rendered, Title, parse, render};
 use alloc::collections::BTreeMap;
 use documentation_ir::tool::FlagError;
 use stardoc_output_proto::stardoc_output::{
-    AspectInfo, AttributeInfo, AttributeType, FunctionParamInfo, FunctionParamRole,
+    AspectInfo, AttributeInfo, AttributeType, FunctionParamInfo, FunctionParamRole, MacroInfo,
     ModuleExtensionInfo, ModuleExtensionTagClassInfo, ModuleInfo, OriginKey, ProviderFieldInfo,
     ProviderInfo, RuleInfo, StarlarkFunctionInfo,
 };
@@ -134,11 +136,11 @@ fn titles() -> BTreeMap<String, Title> {
 }
 
 fn rendered(modules: &[ModuleInfo]) -> Rendered {
-    render(modules, &titles(), COMMON, URL).expect("render")
+    render(modules, &titles(), COMMON, URL, &Upstream::default()).expect("render")
 }
 
 fn refusal(modules: &[ModuleInfo], common: &str) -> String {
-    render(modules, &titles(), common, URL)
+    render(modules, &titles(), common, URL, &Upstream::default())
         .expect_err("refused")
         .to_string()
 }
@@ -207,8 +209,296 @@ fn a_macro_page_leaves_out_what_is_unknown() {
          | <a id=\"name\"></a>`name` | required |\n\
          | <a id=\"size\"></a>`size` | `\"small\"` |\n\n\
          `c_test` passes other keyword arguments (`**kwargs`) on to the rule it wraps. \
-         This page does not list the attributes of that rule yet, such as `deps` where the rule has it. \
+         This page does not list the attributes of that rule. \
          [Common attributes](../common-attributes.md) explains the ones most rules share.\n"
+    );
+}
+
+fn mapping(
+    pairs: &[(&str, &str, &str)],
+) -> BTreeMap<String, BTreeMap<String, BTreeMap<String, String>>> {
+    let mut mapping: BTreeMap<String, BTreeMap<String, BTreeMap<String, String>>> = BTreeMap::new();
+    for (load, name, dx) in pairs {
+        let _previous: Option<String> = mapping
+            .entry((*load).to_owned())
+            .or_default()
+            .entry("//c:defs.bzl".to_owned())
+            .or_default()
+            .insert((*name).to_owned(), (*dx).to_owned());
+    }
+    mapping
+}
+
+fn upstream() -> Upstream {
+    Upstream {
+        mapping: mapping(&[("@rules_c//c:defs.bzl", "cc_test", "c_test")]),
+        module: ModuleInfo {
+            rule_info: vec![rule(
+                "cc_test",
+                "",
+                vec![
+                    attribute("name", "Upstream name.", ""),
+                    attribute("size", "Upstream size.", "\"large\""),
+                    attribute("srcs", "<p>Reads <code>a &lt; b</code>.</p>", "[]"),
+                    attribute("linker", "Set by the wrapper.", "\"\""),
+                    attribute("main", "", ""),
+                ],
+            )],
+            ..ModuleInfo::default()
+        },
+        notes: Notes {
+            not_taken: BTreeMap::from([(
+                "//c:defs.bzl".to_owned(),
+                BTreeMap::from([("c_test".to_owned(), vec!["linker".to_owned()])]),
+            )]),
+            ..Notes::default()
+        },
+    }
+}
+
+fn joined(upstream: &Upstream) -> Result<String, String> {
+    render(&[module()], &titles(), COMMON, URL, upstream)
+        .map(|rendered| rendered.pages["c/c_test.md"].clone())
+        .map_err(|error| error.to_string())
+}
+
+#[test]
+fn a_macro_page_lists_the_upstream_attributes_it_does_not_have_itself() {
+    let page = joined(&upstream()).expect("page");
+    assert!(
+        page.ends_with(
+            "| <a id=\"size\"></a>`size` | `\"small\"` |\n\n\
+             ## Attributes from rules\\_c {#upstream-attributes}\n\n\
+             `c_test` passes these on to `cc_test` in `@rules_c//c:defs.bzl`. \
+             It also takes the [attributes that every Bazel rule has](https://bazel.build/reference/be/common-definitions).\n\n\
+             | Name | Type | Default | Description |\n| --- | --- | --- | --- |\n\
+             | <a id=\"srcs\"></a>[`srcs`](../common-attributes.md#srcs) | list of labels | `[]` | Reads `a < b`. |\n\n\
+             | Name | Type | Default |\n| --- | --- | --- |\n\
+             | <a id=\"main\"></a>`main` | list of labels | required |\n"
+        ),
+        "{page}"
+    );
+}
+
+#[test]
+fn an_upstream_symbolic_macro_leaves_out_what_every_rule_has() {
+    let mut symbolic = upstream();
+    symbolic.module.rule_info.clear();
+    symbolic.module.macro_info.push(MacroInfo {
+        macro_name: "cc_test".to_owned(),
+        attribute: vec![
+            attribute("linker", "", "\"\""),
+            attribute("main", "", ""),
+            AttributeInfo {
+                natively_defined: true,
+                ..attribute("flaky", "", "None")
+            },
+        ],
+        ..MacroInfo::default()
+    });
+    let page = joined(&symbolic).expect("page");
+    assert!(
+        page.contains("`main` | list of labels | required |"),
+        "{page}"
+    );
+    assert!(!page.contains("flaky"), "{page}");
+}
+
+#[test]
+fn an_attribute_only_one_of_two_upstream_rules_takes_says_so() {
+    let mut both = upstream();
+    both.mapping = mapping(&[
+        ("@rules_c//c:defs.bzl", "cc_test", "c_test"),
+        ("@rules_unit//unit:defs.bzl", "unit_test", "c_test"),
+    ]);
+    both.module.func_info.push(function(
+        "unit_test",
+        "",
+        vec![
+            param("srcs", "None", FunctionParamRole::ParamRoleOrdinary),
+            param("filter", "\"\"", FunctionParamRole::ParamRoleOrdinary),
+        ],
+    ));
+    both.module.rule_info.push(rule(
+        "unit_test_rule",
+        "",
+        vec![attribute("main", "", ""), attribute("secret", "", "\"\"")],
+    ));
+    both.notes.also = BTreeMap::from([("unit_test".to_owned(), vec!["unit_test_rule".to_owned()])]);
+    both.notes.internal =
+        BTreeMap::from([("unit_test_rule".to_owned(), vec!["secret".to_owned()])]);
+    let page = joined(&both).expect("page");
+    for text in [
+        "## Attributes from rules\\_c and rules\\_unit {",
+        "on to `cc_test` in `@rules_c//c:defs.bzl` or `unit_test` in `@rules_unit//unit:defs.bzl`.",
+        "`filter` | value | `\"\"` | Only for `unit_test`. |\n",
+        "| list of labels | `[]` | Reads `a < b`. |\n",
+        "`main` | list of labels | required |\n",
+    ] {
+        assert!(page.contains(text), "{text}\n{page}");
+    }
+    assert!(!page.contains("secret"), "{page}");
+}
+
+#[test]
+fn stale_upstream_names_are_refused() {
+    let stale = |change: fn(&mut Upstream)| {
+        let mut changed = upstream();
+        change(&mut changed);
+        joined(&changed).expect_err("refused")
+    };
+    let names = |name: &str, others: &[&str]| {
+        BTreeMap::from([(
+            name.to_owned(),
+            others
+                .iter()
+                .map(|other| (*other).to_owned())
+                .collect::<Vec<String>>(),
+        )])
+    };
+    assert_eq!(
+        stale(|changed| changed.module.rule_info.clear()),
+        "upstream attributes: 'cc_test' is mapped, but upstream_rules.bzl does not export it"
+    );
+    assert_eq!(
+        stale(|changed| changed
+            .module
+            .rule_info
+            .push(rule("cc_old", "", Vec::new()))),
+        "upstream attributes: 'cc_old' is exported, but no rule passes attributes on to it"
+    );
+    assert_eq!(
+        stale(|changed| {
+            changed.mapping = mapping(&[("@rules_c//c:defs.bzl", "cc_test", "c_gone")]);
+        }),
+        "upstream attributes: 'c_gone' takes no upstream attributes"
+    );
+    let mut gone = upstream();
+    gone.notes.internal = names("cc_test", &["gone"]);
+    assert_eq!(
+        joined(&gone).expect_err("refused"),
+        "upstream attributes: 'gone' is left out, but the rule does not have it"
+    );
+    let mut shares = upstream();
+    shares.notes.also = names("cc_test", &["cc_gone"]);
+    assert_eq!(
+        joined(&shares).expect_err("refused"),
+        "upstream attributes: 'cc_gone' shares attributes, but is not exported"
+    );
+}
+
+fn overridden(rule: &str, change: Override) -> Upstream {
+    let mut upstream = upstream();
+    upstream.notes.overrides = BTreeMap::from([(
+        "//c:defs.bzl".to_owned(),
+        vec![Override {
+            rules: vec![rule.to_owned()],
+            ..change
+        }],
+    )]);
+    upstream
+}
+
+#[test]
+fn an_override_replaces_what_the_macro_changes() {
+    let page = joined(&overridden(
+        "c_test",
+        Override {
+            attribute: "main".to_owned(),
+            default: Some("True".to_owned()),
+            doc: Some("Whether it has a main.".to_owned()),
+            required: Some(false),
+            type_name: Some("BOOLEAN".to_owned()),
+            ..Override::default()
+        },
+    ))
+    .expect("page");
+    assert!(
+        page.contains("`main` | boolean | `True` | Whether it has a main. |\n"),
+        "{page}"
+    );
+    let noted = joined(&overridden(
+        "c_test",
+        Override {
+            attribute: "srcs".to_owned(),
+            note: Some("Takes files.".to_owned()),
+            required: Some(true),
+            ..Override::default()
+        },
+    ))
+    .expect("page");
+    assert!(
+        noted.contains("| list of labels | required | Takes files. Reads `a < b`. |\n"),
+        "{noted}"
+    );
+}
+
+#[test]
+fn an_override_of_something_that_does_not_exist_is_refused() {
+    let refused = |rule: &str, attribute: &str, type_name: Option<&str>| {
+        joined(&overridden(
+            rule,
+            Override {
+                attribute: attribute.to_owned(),
+                type_name: type_name.map(str::to_owned),
+                ..Override::default()
+            },
+        ))
+        .expect_err("refused")
+    };
+    for attribute in ["gone", "linker", "size"] {
+        assert_eq!(
+            refused("c_test", attribute, None),
+            format!(
+                "upstream attributes: '{attribute}' is overridden, but the rule does not take it from upstream"
+            )
+        );
+    }
+    assert_eq!(
+        refused("c_gone", "main", None),
+        "upstream attributes: 'c_gone' takes no upstream attributes"
+    );
+    assert_eq!(
+        refused("c_test", "main", Some("FLAG")),
+        "upstream attributes: 'FLAG' is not an attribute type"
+    );
+}
+
+#[test]
+fn a_mapped_rule_that_is_not_wrapped_keeps_the_general_sentence() {
+    let mut own = upstream();
+    own.module.rule_info.clear();
+    own.notes.not_taken.clear();
+    let pairs = |name: &str| {
+        BTreeMap::from([(
+            "//c:defs.bzl".to_owned(),
+            BTreeMap::from([(name.to_owned(), "c_test".to_owned())]),
+        )])
+    };
+    own.notes.not_wrapped = pairs("cc_test");
+    assert!(
+        joined(&own)
+            .expect("page")
+            .contains("on to the rule it wraps.")
+    );
+    own.notes.not_wrapped = pairs("cc_gone");
+    assert_eq!(
+        joined(&own).expect_err("refused"),
+        "upstream attributes: 'cc_gone' is listed as not wrapped, but is not mapped"
+    );
+}
+
+#[test]
+fn upstream_html_becomes_markdown() {
+    assert_eq!(
+        to_markdown(
+            "One <a href=\"#x\"><code>x</code></a>.\n<p>Two\n   <em>lines</em>.\n</p>\n<ul>\n  <li>\n    a &lt; b\n  </li>\n  <li><b>c</b></li>\n</ul>\n<pre><code>\n  f(\"&lt;y&gt;\")\n</code></pre>"
+        ),
+        "One `x`.\n\nTwo\n*lines*.\n\n- a &lt; b\n\n- **c**\n\n```text\n  f(\"<y>\")\n```"
+    );
+    assert_eq!(
+        to_markdown("Like `<code>`, <name> or 1 < 2.\n\n  - a"),
+        "Like `<code>`, <name> or 1 < 2.\n\n  - a"
     );
 }
 
@@ -304,7 +594,7 @@ fn what_the_reference_cannot_show_is_refused() {
 fn a_common_attribute_no_rule_has_is_refused() {
     let page = format!("{COMMON}\n## headers\n\nHeaders.\n");
     assert!(matches!(
-        render(&[module()], &titles(), &page, URL),
+        render(&[module()], &titles(), &page, URL, &Upstream::default()),
         Err(ApiError::UnusedCommon { name }) if name == "headers"
     ));
 }
@@ -362,6 +652,12 @@ fn options_name_the_guides_and_the_other_areas() {
         "a",
         "--api-tree",
         "t",
+        "--upstream",
+        "r",
+        "--upstream-map",
+        "j",
+        "--upstream-notes",
+        "n",
     ];
     let titled = ["--module", "m", "--guide", "c=C#", "--group", "core=Shared"];
     assert_eq!(
@@ -374,6 +670,9 @@ fn options_name_the_guides_and_the_other_areas() {
             modules: vec!["m".to_owned()],
             source_url: "u".to_owned(),
             summary: "s".to_owned(),
+            upstream: "r".to_owned(),
+            upstream_map: "j".to_owned(),
+            upstream_notes: "n".to_owned(),
         }
     );
     assert!(matches!(

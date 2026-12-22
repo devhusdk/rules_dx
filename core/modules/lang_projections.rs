@@ -23,12 +23,12 @@ mod toolchains;
 mod toolchains_tests;
 
 use crate::aspects::all_languages_bzl;
-use crate::manifests::{Manifests, manifests, read_manifest, read_text};
+use crate::manifests::{read_languages, read_manifest, read_text};
 use crate::platforms::{platform_keys_bzl, platforms_bzl, platforms_rs};
 use crate::quality::{conformance_quality_bzl, quality_members_bzl};
 use crate::registries::{
-    ecosystems_languages_json, families_languages_json, langs_bzl, lock_registry_bzl,
-    lock_registry_entries, lock_registry_json,
+    ecosystems_languages_json, families_languages_json, lock_registry_bzl, lock_registry_entries,
+    lock_registry_json,
 };
 use crate::toolchains::toolchains_build;
 use alloc::collections::BTreeMap;
@@ -47,7 +47,7 @@ const KINDS: [&str; 14] = [
     "core_aspects",
     "ecosystems_languages.json",
     "families_languages.json",
-    "langs.bzl",
+    "languages_json",
     "lock_registry.bzl",
     "lock_registry.json",
     "quality_members.bzl",
@@ -59,16 +59,12 @@ const KINDS: [&str; 14] = [
 
 const TOOLCHAINS_PREFIX: &str = "toolchains/";
 
-fn parse(args: &[OsString]) -> Result<(BTreeMap<&str, PathBuf>, Vec<PathBuf>), String> {
+fn parse(args: &[OsString]) -> Result<BTreeMap<&str, PathBuf>, String> {
     let mut named = BTreeMap::new();
-    let mut rest = args.iter();
-    for arg in rest.by_ref() {
+    for arg in args {
         let text = arg
             .to_str()
             .ok_or_else(|| format!("{}: not UTF-8", arg.to_string_lossy()))?;
-        if text == "--" {
-            break;
-        }
         let (kind, path) = text
             .split_once('=')
             .and_then(|(kind, path)| {
@@ -88,17 +84,16 @@ fn parse(args: &[OsString]) -> Result<(BTreeMap<&str, PathBuf>, Vec<PathBuf>), S
             return Err(format!("{kind} given twice"));
         }
     }
-    Ok((named, rest.map(PathBuf::from).collect()))
+    Ok(named)
 }
 
 fn render(
     kind: &str,
-    manifests: &Manifests,
+    languages: &BTreeMap<String, Value>,
     core: &Value,
     named: &BTreeMap<&str, PathBuf>,
     platforms: Option<&Value>,
 ) -> Result<String, String> {
-    let languages = &manifests.languages;
     match kind {
         "all_languages.bzl" => {
             let src = named
@@ -110,7 +105,6 @@ fn render(
         "conformance_quality.bzl" => conformance_quality_bzl(languages),
         "ecosystems_languages.json" => ecosystems_languages_json(languages),
         "families_languages.json" => families_languages_json(languages, core),
-        "langs.bzl" => langs_bzl(manifests, core),
         "lock_registry.bzl" => lock_registry_bzl(&lock_registry_entries(languages)?),
         "lock_registry.json" => lock_registry_json(&lock_registry_entries(languages)?),
         "quality_members.bzl" => quality_members_bzl(languages, core),
@@ -138,11 +132,15 @@ fn render(
 }
 
 fn run(args: &[OsString]) -> Result<(), String> {
-    let (named, inputs) = parse(args)?;
-    if inputs.is_empty() {
-        return Err("usage: lang_projections <kind>=<path>... -- <lang.json>...".to_owned());
+    let named = parse(args)?;
+    if named.is_empty() {
+        return Err("usage: lang_projections <kind>=<path>...".to_owned());
     }
-    let manifests = manifests(&inputs)?;
+    let languages = read_languages(
+        named
+            .get("languages_json")
+            .ok_or("needs languages_json=<languages.json>")?,
+    )?;
     let core = read_manifest(
         named
             .get("core_aspects")
@@ -155,11 +153,11 @@ fn run(args: &[OsString]) -> Result<(), String> {
     for (kind, path) in &named {
         if matches!(
             *kind,
-            "all_languages_src" | "core_aspects" | "platforms_json"
+            "all_languages_src" | "core_aspects" | "languages_json" | "platforms_json"
         ) {
             continue;
         }
-        let text = render(kind, &manifests, &core, &named, platforms.as_ref())?;
+        let text = render(kind, &languages, &core, &named, platforms.as_ref())?;
         fs::write(path, text).map_err(|error| format!("{}: {error}", path.display()))?;
     }
     Ok(())

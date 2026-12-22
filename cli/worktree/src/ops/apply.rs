@@ -16,7 +16,8 @@ use super::plan::{
 };
 use super::reclaim::{drop_base, drop_install_base};
 use super::release::{
-    external_checkout, external_keep_reason, free_held, remove_external, same_lease, stop_server,
+    clean_up, external_checkout, external_keep_reason, free_held, remove_external, same_lease,
+    stop_server,
 };
 use super::slot::delete_slot;
 use super::{
@@ -62,7 +63,8 @@ pub(super) fn release_idle(
     if !idle_releasable(pool, host, &servers, &bases, &record, &Snapshot::new(host)) {
         return Ok(Some(IN_USE));
     }
-    free_held(pool, host, &record)?;
+    clean_up(host, &pool.slot_path(record.slot))?;
+    free_held(pool, host, &record, None)?;
     Ok(None)
 }
 
@@ -85,7 +87,7 @@ pub(super) fn apply_slots(
                 slot: Some("held"),
             }
         } else {
-            delete_slot(pool, host, slot.slot, bases, None)?
+            delete_slot(pool, host, slot.slot, bases, None, Some(&record))?
         };
         if let Some(reason) = left.slot {
             skipped_slots.push(PruneSkippedSlot {

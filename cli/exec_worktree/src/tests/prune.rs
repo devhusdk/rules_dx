@@ -1,5 +1,7 @@
 use std::path::PathBuf;
 
+use dx_error::code::ErrorCode;
+use dx_error::notice::NoticeCode;
 use dx_worktree::host::Download;
 use dx_worktree::ops::{self, PrunePlan};
 
@@ -15,6 +17,34 @@ type PruneRow<'a> = (
     Option<u64>,
     Option<&'a str>,
 );
+
+#[test]
+fn a_listed_slot_says_which_work_prune_deletes_with_it() {
+    for (reason, line) in [
+        (None, "slot 3 idle 40 days, 100 B: /cache/slots/3"),
+        (
+            Some("dirty"),
+            "slot 3 idle 40 days, 100 B, with work that `release --force` gave up (dirty): /cache/slots/3",
+        ),
+    ] {
+        let mut pruned = ops::Pruned::default();
+        pruned.plan.slots.push(ops::PruneSlot::new(
+            100,
+            40,
+            PathBuf::from("/cache/slots/3"),
+            reason,
+            3,
+        ));
+        assert_eq!(prune_lines(&pruned.plan), [line]);
+        let events = prune_events(&pruned);
+        assert_eq!(events.len(), 1);
+        assert_eq!(events[0]["state"], "free");
+        assert_eq!(
+            events[0].get("reason").and_then(|value| value.as_str()),
+            reason
+        );
+    }
+}
 
 #[test]
 fn prune_lines_name_free_slot_and_orphaned_output_bases() {
@@ -194,6 +224,7 @@ pub(super) fn pruned() -> ops::Pruned {
                 100,
                 40,
                 PathBuf::from("/cache/slots/3"),
+                None,
                 3,
             )];
             item1.caches = Vec::new();
@@ -257,7 +288,25 @@ pub(super) fn pruned() -> ops::Pruned {
             "busy",
             4,
         )],
+        Vec::new(),
     )
+}
+
+#[test]
+fn prune_prints_its_warnings_also_when_there_is_nothing_to_prune() {
+    let mut pruned = ops::Pruned::default();
+    pruned.warnings.push(ops::Warning::new(
+        NoticeCode::Error(ErrorCode::RecordUnreadable),
+        "slot 2 has a broken record".to_owned(),
+    ));
+    let (code, text) = run_prune_output(&["worktree", "prune"], &pruned);
+    assert_eq!(code, 0i32);
+    assert_eq!(
+        text,
+        "dx worktree: slot 2 has a broken record\ndx worktree: nothing to prune\n"
+    );
+    let (_, json) = run_prune_output(&["worktree", "prune", "--output=json"], &pruned);
+    assert!(json.contains("\"code\":\"record_unreadable\""), "{json}");
 }
 
 #[test]

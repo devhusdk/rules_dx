@@ -52,7 +52,7 @@ pub(crate) fn inline(text: &str) -> String {
     out
 }
 
-fn code_span(text: &str) -> (&str, &str) {
+pub(crate) fn code_span(text: &str) -> (&str, &str) {
     let ticks = text.bytes().take_while(|byte| *byte == b'`').count();
     let (marker, after) = text.split_at_checked(ticks).unwrap_or((text, ""));
     let end = after

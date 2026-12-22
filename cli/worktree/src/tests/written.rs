@@ -142,7 +142,7 @@ fn assert_named(cases: &[(&str, &str, Arrange)]) {
         assert_eq!(
             refused.message,
             format!(
-                "slot 1 at {} has ignored files that would be deleted; move them out or pass --force: {blocking}",
+                "slot 1 at {} has ignored files, here or in a submodule, that would be deleted; move them out or pass --force: {blocking}",
                 slot.path.display()
             ),
             "{name}"

@@ -1,6 +1,7 @@
 """C, C++ and CUDA documentation shard aspect."""
 
 load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
+load("//core/quality:sources.bzl", "language_helper_admits")
 load("//tools/docs/cc:defs.bzl", "cc_shard_action", "doxygen_available")
 load("//tools/docs/ir:shard.bzl", "DocsShardInfo")
 
@@ -26,6 +27,7 @@ def _real_cc_docs_aspect_impl(target, ctx):
 real_cc_docs_aspect = aspect(
     implementation = _real_cc_docs_aspect_impl,
     doc = "Puts the C, C++ and CUDA docs shard of a target in dx_results and dx_docs_shards.",
+    propagation_predicate = language_helper_admits("cc"),
     attrs = {
         "_cc_extract": attr.label(
             cfg = "exec",

@@ -1,5 +1,6 @@
 """Lua documentation shard aspect."""
 
+load("//core/quality:sources.bzl", "language_helper_admits")
 load("//lua/private:providers.bzl", _LuaInfo = "LuaInfo")
 load("//tools/docs/ir:shard.bzl", "DocsShardInfo")
 load("//tools/docs/lua:defs.bzl", "lua_shard_action")
@@ -23,6 +24,7 @@ def _real_lua_docs_aspect_impl(target, ctx):
 real_lua_docs_aspect = aspect(
     implementation = _real_lua_docs_aspect_impl,
     doc = "Puts the Lua docs shard of a target in dx_results and dx_docs_shards.",
+    propagation_predicate = language_helper_admits("lua"),
     attrs = {
         "_lua_extract": attr.label(
             cfg = "exec",

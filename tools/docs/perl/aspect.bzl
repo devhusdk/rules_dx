@@ -1,6 +1,7 @@
 """Perl documentation shard aspect."""
 
 load("@rules_perl//perl:defs.bzl", _PerlInfo = "PerlInfo")
+load("//core/quality:sources.bzl", "language_helper_admits")
 load("//tools/docs/ir:shard.bzl", "DocsShardInfo")
 load("//tools/docs/perl:defs.bzl", "PERL_POD_ATTRS", "perl_shard_action")
 
@@ -26,6 +27,7 @@ def _real_perl_docs_aspect_impl(target, ctx):
 real_perl_docs_aspect = aspect(
     implementation = _real_perl_docs_aspect_impl,
     doc = "Puts the Perl docs shard of a target in dx_results and dx_docs_shards.",
+    propagation_predicate = language_helper_admits("perl"),
     attrs = {
         "_perl_driver": attr.label(
             allow_single_file = True,

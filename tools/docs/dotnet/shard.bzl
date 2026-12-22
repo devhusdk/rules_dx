@@ -4,7 +4,7 @@ load("@bazel_skylib//rules:common_settings.bzl", "BuildSettingInfo")
 load("@rules_dotnet//dotnet/private:providers.bzl", "DotnetAssemblyCompileInfo", "DotnetAssemblyRuntimeInfo", "DotnetTargetingPackInfo")
 load("//core:resources.bzl", "dx_heavy_resources")
 load("//core:rlocation.bzl", "file_path", "repo_relative_path")
-load("//core/quality:sources.bzl", "single_target")
+load("//core/quality:sources.bzl", "language_helper_admits", "single_target")
 load("//dotnet/private:symbols.bzl", "fsharp_compile_defines")
 load("//tools/docs/ir:shard.bzl", "srcs_manifest_line")
 
@@ -69,6 +69,7 @@ dotnet_docs_collect_aspect = aspect(
     implementation = _collect_impl,
     attr_aspects = ["upstream"],
     doc = "Reads the compile facts of a rules_dotnet C# or F# library behind a rules_dx wrapper.",
+    propagation_predicate = language_helper_admits("dotnet"),
 )
 
 def _context_json(info, language, refs_file):

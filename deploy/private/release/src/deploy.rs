@@ -171,7 +171,6 @@ mod tests {
         assert!(text.contains("command: cosign sign-blob"), "{text}");
     }
 }
-use alloc::fmt;
 use dx_deploy_tools::Env;
 use std::io;
 use std::path::PathBuf;
@@ -211,48 +210,26 @@ pub enum ReleaseDeployConfig {
     Signing(SigningDeployConfig),
 }
 
-#[derive(Debug)]
+#[derive(Debug, thiserror::Error)]
 pub enum DeployError {
-    Bcr(BcrError),
+    #[error("{0}")]
+    Bcr(#[source] BcrError),
+    #[error(
+        "bcr: this deploy target takes no extra args; the submission is exactly the pinned inputs"
+    )]
     BcrArgs,
+    #[error("{prefix}: runfile not found for '{rloc}'")]
     Runfile {
         prefix: &'static str,
         rloc: String,
         source: io::Error,
     },
-    Signing(crate::SigningError),
+    #[error("{0}")]
+    Signing(#[source] crate::SigningError),
+    #[error(
+        "signing: this deploy target takes at most an output directory; artifacts are pinned at analysis time"
+    )]
     SigningArgs,
-}
-
-impl fmt::Display for DeployError {
-    #[inline]
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match *self {
-            Self::BcrArgs => f.write_str(
-                "bcr: this deploy target takes no extra args; the submission is exactly the pinned inputs",
-            ),
-            Self::SigningArgs => f.write_str(
-                "signing: this deploy target takes at most an output directory; artifacts are pinned at analysis time",
-            ),
-            Self::Runfile { prefix, ref rloc, .. } => {
-                write!(f, "{prefix}: runfile not found for '{rloc}'")
-            }
-            Self::Bcr(ref source) => source.fmt(f),
-            Self::Signing(ref source) => source.fmt(f),
-        }
-    }
-}
-
-impl core::error::Error for DeployError {
-    #[inline]
-    fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
-        match *self {
-            Self::Runfile { ref source, .. } => Some(source),
-            Self::Bcr(ref source) => Some(source),
-            Self::Signing(ref source) => Some(source),
-            Self::BcrArgs | Self::SigningArgs => None,
-        }
-    }
 }
 
 type Resolve<'a> = &'a dyn Fn(&str) -> io::Result<PathBuf>;

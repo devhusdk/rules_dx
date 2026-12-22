@@ -232,9 +232,7 @@ func (l *dispatchLang) GenerateRules(args language.GenerateArgs) language.Genera
 	if args.Config != nil {
 		l.configs = append(l.configs, args.Config)
 	}
-	for _, msg := range checkAndroid(args) {
-		l.fail(common.InPackage(args.Rel), "%s", msg)
-	}
+	checkAndroid(args, l.fail)
 	if args.Config != nil {
 		if err := l.snapshot.RecordDir(args.Dir, args.Config.ValidBuildFileNames); err != nil {
 			l.fail(common.InPackage(args.Rel), "%v", err)

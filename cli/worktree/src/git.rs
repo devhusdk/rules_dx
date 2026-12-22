@@ -13,6 +13,7 @@ use dx_process_core::lifecycle::{
 use dx_path::state;
 
 use super::WorktreeError;
+use super::host::is_gone;
 
 const WRITE_TIMEOUT: Duration = Duration::from_mins(30);
 
@@ -185,6 +186,21 @@ pub(super) fn checkouts(cwd: &Path) -> Result<Vec<Checkout>, WorktreeError> {
         cwd,
         &["worktree", "list", "--porcelain"],
     )?))
+}
+
+pub(super) fn forget_worktree(main: &Path, path: &Path) {
+    if is_gone(path) {
+        drop(run(
+            main,
+            &[
+                OsStr::new("worktree"),
+                OsStr::new("remove"),
+                OsStr::new("--force"),
+                OsStr::new("--force"),
+                path.as_os_str(),
+            ],
+        ));
+    }
 }
 
 pub(super) fn common_worktree(common: &Path) -> Option<PathBuf> {

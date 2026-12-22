@@ -4,8 +4,6 @@ use crate::processes::{alive, servers_in_workspaces};
 #[cfg(unix)]
 use crate::testkit::{gone, stand_in};
 use crate::testkit::{held, reaper_waiting, spawn_piped_reaper};
-#[cfg(windows)]
-use core::time::Duration;
 use std::fs;
 
 #[cfg(unix)]
@@ -55,7 +53,7 @@ fn the_reaper_stops_servers_after_the_owner_is_killed() {
     assert!(alive(pid));
     owner.kill().expect("kill owner");
     drop(owner.wait());
-    if let Err(error) = dx_test_wait::pid_gone(pid, Duration::from_secs(30)) {
+    if let Err(error) = dx_test_wait::pid_gone(pid, dx_test_wait::time_left()) {
         let status = reaper.try_wait();
         drop(reaper.kill());
         panic!(

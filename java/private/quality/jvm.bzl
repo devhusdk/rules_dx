@@ -13,43 +13,33 @@ visibility(["//android/tests/conformance", "//core/quality/testdata", "//java/te
 TOOLS = {
     "google_java_format": {
         "capabilities": ["format"],
-        "engine": "split",
         "kind": "executable",
-        "resources": "heavy",
-        "shard": "jvm",
+        "resources": "jvm_lint",
     },
     "javac": {
         "capabilities": ["typecheck"],
-        "engine": "split",
         "kind": "upstream",
         "resources": "heavy",
-        "shard": "jvm",
-        "split_typecheck": True,
     },
     "pmd": {
         "capabilities": ["lint"],
         "config": real_config_flag("//config:config_pmd"),
-        "engine": "split",
         "jvm_entry": "net.sourceforge.pmd.cli.PmdCli.mainWithoutExit",
         "kind": "executable",
         "resources": "jvm_lint",
-        "shard": "jvm",
     },
     "pkl_lsp": {
-        "engine": "split",
         "extra": "runfiles",
         "kind": "executable",
-        "resources": "heavy",
+        "resources": "jvm_lint",
         "shard": "pkl",
     },
     "spotbugs": {
         "config": real_config_flag("//config:config_spotbugs"),
-        "engine": "split",
         "capabilities": ["lint"],
         "jvm_entry": "edu.umd.cs.findbugs.LaunchAppropriateUI.main",
         "kind": "executable",
         "resources": "jvm_lint",
-        "shard": "jvm",
     },
 }
 
@@ -57,7 +47,6 @@ SHARD_SPECS = {
     "real_jvm_format": {
         "capability": "format",
         "doc": "Additive JVM format family aspect (google-java-format).",
-        "shard": "jvm",
     },
     "real_jvm_lint": {
         "capability": "lint",
@@ -70,13 +59,11 @@ SHARD_SPECS = {
             ),
         },
         "required_aspect_providers": [[JvmAndroidSdkInfo]],
-        "shard": "jvm",
     },
     "real_jvm_typecheck": {
         "capability": "typecheck",
         "doc": "Additive JVM typecheck family aspect (javac).",
         "requires": [jvm_check_aspect],
-        "shard": "jvm",
     },
     "real_pkl_lint": {
         "capability": "lint",
@@ -158,6 +145,7 @@ RECOGNIZER = _jvm_sources
 _CFG = real_config(
     tools = TOOLS,
     shard_specs = SHARD_SPECS,
+    shard = "jvm",
     hook_order = HOOK_ORDER,
     context_hooks = HOOKS,
     source_recognizers = [RECOGNIZER],

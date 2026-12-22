@@ -1,7 +1,7 @@
 #[cfg(test)]
 mod tests {
-    use dx_testing::elf;
     use dx_testing::env_file;
+    use dx_testing_artifacts::elf;
 
     fn assert_self_contained(variable: &str) {
         let path = env_file(variable);

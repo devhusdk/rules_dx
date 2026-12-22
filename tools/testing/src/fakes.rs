@@ -124,12 +124,6 @@ pub fn hermetic_vars(scratch: &Path) -> Vec<(&'static str, PathBuf)> {
 }
 
 #[must_use]
-#[inline]
-pub fn preset_rc() -> String {
-    dx_preset::render_with(dx_preset::DEFAULT_REPO, Some(true))
-}
-
-#[must_use]
 #[track_caller]
 #[inline]
 pub fn stub_tool(dir: &Path, name: &str) -> PathBuf {

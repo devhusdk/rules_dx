@@ -4,7 +4,6 @@ use crate::host::{Host, Piped};
 use crate::schema::{Capture, FILES, SCRATCH};
 use crate::spawn::Output;
 use core::cell::RefCell;
-use core::time::Duration;
 use dx_testing::fake_tool;
 use std::ffi::OsString;
 use std::fs;
@@ -98,7 +97,7 @@ fn the_host_runs_what_it_answers_and_the_rest_is_spawned() {
         &planned,
         &root,
         &scratch,
-        Duration::from_secs(60),
+        dx_test_wait::time_left(),
         Some(&host),
     )
     .expect("execute");

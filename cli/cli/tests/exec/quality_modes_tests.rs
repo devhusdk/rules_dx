@@ -462,6 +462,20 @@ fn bound_clippy_config_with_an_owner_checks_it_and_prints_the_notice() {
 }
 
 #[test]
+fn json_starts_the_command_before_the_bound_config_notice() {
+    let harness = bound_clippy_harness("bound-clippy-json");
+    let (code, out, err) = harness.run(&["lint", "tools/workspace/clippy.toml", "--output=json"]);
+    assert_eq!(code, 0i32, "{out}{err}");
+    let events = json_events(&out);
+    assert_eq!(
+        event_kinds(&events)[..2],
+        ["command_started", "notice"],
+        "{out}{err}"
+    );
+    assert_eq!(events[1]["code"], "config_readers_unchecked", "{out}{err}");
+}
+
+#[test]
 fn quiet_hides_the_bound_config_notice() {
     let harness = bound_clippy_harness("bound-clippy-quiet");
     let (code, out, err) = harness.run(&["lint", "tools/workspace/clippy.toml", "--quiet"]);

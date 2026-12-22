@@ -94,6 +94,17 @@ class TestSitePackages(TestBootstrap):
         os.environ["RUNFILES_DIR"] = str(runfiles)
         assert site_packages() == [runfiles / "wheels" / "venv" / "site-packages"]
 
+    def test_runfiles_dir_lists_wheels_by_name(self) -> None:
+        """The import order does not depend on the order the filesystem lists."""
+        runfiles = self.root / "tool.runfiles"
+        sites = [
+            runfiles / f"wheel_{letter}" / "site-packages" for letter in "qwertyuiopas"
+        ]
+        for site in sites:
+            site.mkdir(parents=True)
+        os.environ["RUNFILES_DIR"] = str(runfiles)
+        assert site_packages() == sorted(sites)
+
     def test_relative_targets_are_skipped(self) -> None:
         """The unmaterialized Windows link tree cannot be resolved."""
         self.site_packages_dir()

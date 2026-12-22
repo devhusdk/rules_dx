@@ -85,6 +85,7 @@ def versions_contract_tests(name):
             "//:rustfmt.toml": "edition = \"" + _RUST_EDITION + "\"",
             "//java/private/deps:scalafix/libs.versions.toml": "module = \"ch.epfl.scala:scalafix-cli_2.13." + _SCALA_VERSION.split(".")[2] + "\", version = \"",
             "//scala/private/toolchain:config_extension.bzl": "SCALA_VERSION = \"" + _SCALA_VERSION + "\"",
+            "//python:pins.json": "\"default_version\": \"" + _PYTHON_VERSION + "\"",
             "//:MODULE.bazel": "name = \"rules_rs\", version = \"" + _RULES_RS_VERSION + "\"\n" +
                                "name = \"rules_cc\", version = \"" + _RULES_CC_VERSION + "\"\n" +
                                "name = \"llvm\", version = \"" + _LLVM_VERSION + "\"\n" +

@@ -3,7 +3,7 @@ use std::path::Path;
 
 use super::common::{
     FileFinding, ParseError, as_text, code_name, diff_paths, finding, known_relative, path_row_col,
-    unformatted_at, unplaced,
+    unformatted_file, unplaced,
 };
 use crate::ToolSeverity;
 
@@ -32,7 +32,7 @@ pub fn parse_cue(
             let mut findings = Vec::new();
             for path in diff_paths(diff) {
                 let file = known_relative(TOOL, files, cwd, &path)?;
-                findings.push(unformatted_at(TOOL, file, 1, 1, ColumnEncoding::Scalars));
+                findings.push(unformatted_file(TOOL, file));
             }
             findings.extend(syntax_errors(errors, files, cwd)?);
             if findings.is_empty() {

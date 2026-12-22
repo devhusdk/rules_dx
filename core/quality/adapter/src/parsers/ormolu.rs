@@ -1,5 +1,5 @@
 use super::common::{
-    FileFinding, ParseError, as_text, code_name, excerpt, finding, known_native, unformatted_at,
+    FileFinding, ParseError, as_text, code_name, excerpt, finding, known_native, unformatted_file,
 };
 use crate::ToolSeverity;
 use crate::{ColumnEncoding, TextPosition};
@@ -106,7 +106,7 @@ fn reported(block: &Block<'_>) -> FileFinding {
             .collect()
     };
     if block.start.is_none() && message.is_empty() {
-        return unformatted_at(TOOL, block.file, 1, 1, ColumnEncoding::Scalars);
+        return unformatted_file(TOOL, block.file);
     }
     finding(
         TOOL,

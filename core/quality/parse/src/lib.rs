@@ -1222,7 +1222,8 @@ fn terraform_preflight(
                     .to_string_lossy()
                     .replace('\\', "/");
                 let first = batch.names.first().copied().unwrap_or_default();
-                let message = format!("{shown}:{}: {}", problem.line, problem.message);
+                let place = terraform_preflight::shown_at(&shown, problem.line);
+                let message = format!("{place}: {}", problem.message);
                 (first, 0, 0, message)
             };
             preflight_finding(
@@ -1355,11 +1356,8 @@ fn trivy_terraform(
                 .unwrap_or(path)
                 .to_string_lossy()
                 .replace('\\', "/");
-            let shown = match found.finding.place() {
-                Place::File => shown,
-                Place::Range { start, .. } => format!("{shown}:{}", start.line),
-            };
-            found.finding.message = format!("{shown}: {}", found.finding.message);
+            let place = terraform_preflight::shown_at(&shown, found.finding.start.line);
+            found.finding.message = format!("{place}: {}", found.finding.message);
             found.finding.start = at.start;
             found.finding.end = at.end;
             name.clone_into(&mut found.file);

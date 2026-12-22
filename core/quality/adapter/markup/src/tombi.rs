@@ -1,6 +1,6 @@
 use quality_finding::common::{
     FileFinding, ParseError, as_text, code_name, finding, json_position, json_text, known_lexical,
-    require_findings, unformatted_at,
+    require_findings, unformatted_file,
 };
 use quality_finding::{ColumnEncoding, TextPosition, ToolSeverity};
 use std::path::Path;
@@ -44,7 +44,7 @@ pub fn parse_tombi(
             return Err(ParseError::shape(TOOL, format!("{file}: {message}")));
         }
         if rule_id == NOT_FORMATTED {
-            findings.push(unformatted_at(TOOL, file, 1, 1, ColumnEncoding::Scalars));
+            findings.push(unformatted_file(TOOL, file));
             continue;
         }
         let severity = match json_text(TOOL, entry, "level")? {
@@ -100,10 +100,7 @@ mod tests {
         assert_eq!(findings[1].finding.rule_id, "discouraged/key-empty");
         assert_eq!(findings[2].file, "/s/c.toml");
         assert_eq!(findings[2].finding.message, "file is not formatted");
-        assert_eq!(
-            findings[2].finding.start,
-            TextPosition { line: 1, column: 1 }
-        );
+        assert_eq!(findings[2].finding.start, TextPosition::FILE);
     }
 
     #[test]

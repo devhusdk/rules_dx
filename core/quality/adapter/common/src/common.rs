@@ -846,7 +846,7 @@ pub fn listed_paths(
             Spelling::Below(cwd) => known_relative(tool, files, cwd, path)?,
             Spelling::Exact => known(tool, files, path)?,
         };
-        findings.push(unformatted_at(tool, checked, 1, 1, ColumnEncoding::Scalars));
+        findings.push(unformatted_file(tool, checked));
     }
     Ok(findings)
 }
@@ -858,7 +858,6 @@ pub fn rewrite_format(
     code: Option<i32>,
     input: &[u8],
     file: &str,
-    encoding: ColumnEncoding,
 ) -> Result<Vec<FileFinding>, ParseError> {
     let _unused = as_text(tool, stdout)?;
     if code != Some(0i32) {
@@ -873,7 +872,7 @@ pub fn rewrite_format(
     if stdout == input {
         return Ok(Vec::new());
     }
-    Ok(vec![unformatted_at(tool, file, 1, 1, encoding)])
+    Ok(vec![unformatted_file(tool, file)])
 }
 
 #[inline]
@@ -929,15 +928,18 @@ fn unformatted(
     paths
         .iter()
         .map(|path| {
-            Ok(unformatted_at(
+            Ok(unformatted_file(
                 tool,
                 known_native_for(tool, files, path, os)?,
-                1,
-                1,
-                ColumnEncoding::Scalars,
             ))
         })
         .collect()
+}
+
+#[must_use]
+#[inline]
+pub fn unformatted_file(tool: &'static str, file: &str) -> FileFinding {
+    unformatted_at(tool, file, 0, 0, ColumnEncoding::Scalars)
 }
 
 #[must_use]
@@ -1616,9 +1618,29 @@ mod tests {
         let diff = b"--- a/x.go.orig\n+++ x.go\n@@ -1 +1 @@\n-a\n+b\n";
         let findings = super::diff_format("t", diff, Some(0i32), &["x.go"], super::DiffExit::Zero)
             .expect("parsed");
-        assert_eq!(findings.len(), 1);
-        assert_eq!(findings[0].file, "x.go");
-        assert_eq!(findings[0].finding.message, "file is not formatted");
+        assert_eq!(findings, [super::unformatted_file("t", "x.go")]);
+    }
+
+    #[test]
+    fn an_unformatted_file_is_a_finding_on_the_file() {
+        let found = super::unformatted_file("t", "x.go");
+        assert_eq!(found.file, "x.go");
+        assert_eq!(found.finding.message, "file is not formatted");
+        assert_eq!(found.finding.severity, ToolSeverity::Warning);
+        assert_eq!(found.finding.place(), Place::File);
+    }
+
+    #[test]
+    fn rewrite_format_reports_a_file_the_tool_would_change() {
+        for (input, want) in [
+            ("a = 1\n", vec![]),
+            ("a  =  1\n", vec![super::unformatted_file("t", "x.py")]),
+        ] {
+            let found =
+                super::rewrite_format("t", b"a = 1\n", Some(0i32), input.as_bytes(), "x.py")
+                    .expect("parsed");
+            assert_eq!(found, want, "{input}");
+        }
     }
 
     #[test]
@@ -1657,13 +1679,7 @@ mod tests {
         let findings =
             super::listed_paths("t", listed, Some(1i32), &["x.go"], &[], Spelling::Exact)
                 .expect("parsed");
-        assert_eq!(findings.len(), 1);
-        assert_eq!(findings[0].file, "x.go");
-        assert_eq!(findings[0].finding.message, "file is not formatted");
-        assert_eq!(
-            findings[0].finding.start,
-            TextPosition { line: 1, column: 1 }
-        );
+        assert_eq!(findings, [super::unformatted_file("t", "x.go")]);
         assert!(matches!(
             super::listed_paths("t", b"y.go\n", Some(1i32), &["x.go"], &[], Spelling::Exact),
             Err(ParseError::UnknownFile { path, .. }) if path == "y.go"

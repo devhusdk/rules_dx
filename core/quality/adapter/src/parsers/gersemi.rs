@@ -185,7 +185,7 @@ fn diff_files<'input>(
         if found.iter().any(|pair| pair.0 == file) {
             return Err(ParseError::shape(TOOL, format!("{file} diffed twice")));
         }
-        found.push((file, first_line.max(1)));
+        found.push((file, first_line));
     }
     Ok(found)
 }

@@ -1,6 +1,6 @@
 use serde::Deserialize;
 
-use quality_finding::common::{FileFinding, ParseError, code_name, known_native, unformatted_at};
+use quality_finding::common::{FileFinding, ParseError, code_name, known_native, unformatted_file};
 use quality_finding::{ColumnEncoding, Finding, TextPosition, ToolSeverity};
 
 #[derive(Debug, Deserialize)]
@@ -153,13 +153,7 @@ pub fn parse_biome_format(
             findings.push(reported(checked, diagnostic)?);
             continue;
         }
-        findings.push(unformatted_at(
-            REGISTRY,
-            checked,
-            1,
-            1,
-            ColumnEncoding::Scalars,
-        ));
+        findings.push(unformatted_file(REGISTRY, checked));
     }
     if findings.is_empty() && code != Some(0i32) {
         return Err(ParseError::Shape {

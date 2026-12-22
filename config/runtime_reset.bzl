@@ -2,6 +2,7 @@
 
 load("@dx_lang_settings//:defs.bzl", "SCALA_VERSION", "SCALA_VERSIONS", "SETTINGS_OFF")
 load("//core/modules:versions.bzl", "PYTHON_VERSION")
+load("//core/quality/configs/clippy:flags.bzl", "CLIPPY_FLAGS")
 load(":config_flag.bzl", "config_flag_default")
 load(":config_flags.bzl", "CONFIG_FLAG_DEFAULTS")
 load(":tool_defaults.bzl", "TOOL_DEFAULTS")
@@ -57,6 +58,7 @@ LANG_RESET = {
         Label("@rules_py//uv/private/constraints/dep_group:dep_group"): "",
     },
     "rust": {
+        Label("//rust/private/quality:shipped_clippy_flags"): CLIPPY_FLAGS,
         Label("@rules_rust//rust/private:bootstrap_setting"): False,
         Label("@rules_rust//rust/settings:clippy.toml"): str(Label("@rules_rust//rust/settings:.clippy.toml")),
         Label("@rules_rust//rust/settings:clippy_flag"): [],
@@ -86,6 +88,7 @@ LANG_CARRIED = {
         Label("@rules_py//uv/private/constraints/dep_group:dep_group"): "dev",
     },
     "rust": {
+        Label("//rust/private/quality:shipped_clippy_flags"): [],
         Label("@rules_rust//rust/private:bootstrap_setting"): True,
         Label("@rules_rust//rust/settings:clippy.toml"): str(Label("//:clippy.toml")),
         Label("@rules_rust//rust/settings:clippy_flag"): ["-Dwarnings"],

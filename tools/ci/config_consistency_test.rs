@@ -511,7 +511,7 @@ mod tests {
     }
 
     fn preset_text() -> String {
-        dx_preset::render_with("rules_dx", Some(true))
+        dx_preset::render("rules_dx")
     }
 
     fn workflow_bazel_configs(text: &str) -> Vec<String> {

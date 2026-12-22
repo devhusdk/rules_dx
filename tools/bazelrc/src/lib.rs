@@ -528,8 +528,6 @@ const SECTIONS: [(&str, &[&[Flag]]); 3] = [
 
 pub const DEFAULT_REPO: &str = "rules_dx";
 
-const WARNINGS_COMMENT: &str = "Compiler warnings fail the build.";
-
 const CC_OFF_FLAGS: [&str; 5] = [
     "common:linux --repo_env=DX_CC_TOOLCHAINS=off",
     "common:linux --repo_env=BAZEL_DO_NOT_DETECT_CPP_TOOLCHAIN=1",
@@ -576,16 +574,6 @@ impl core::error::Error for PresetError {}
 #[must_use]
 #[inline]
 pub fn render(repo: &str) -> String {
-    render_with(repo, None)
-}
-
-fn warnings_flag(repo: &str, on: bool) -> String {
-    format!("common --@{repo}//config:warnings_as_errors={on}")
-}
-
-#[must_use]
-#[inline]
-pub fn render_with(repo: &str, warnings_as_errors: Option<bool>) -> String {
     let mut out = format!(
         "{HEADER_MARKER}, do not edit.\n\
          # Regenerate: `dx init --apply`.\n"
@@ -601,9 +589,6 @@ pub fn render_with(repo: &str, warnings_as_errors: Option<bool>) -> String {
             )
             .unwrap_or_default();
         }
-    }
-    if let Some(on) = warnings_as_errors {
-        writeln!(out, "\n# {WARNINGS_COMMENT}\n{}", warnings_flag(repo, on)).unwrap_or_default();
     }
     out
 }
@@ -664,24 +649,8 @@ pub fn render_build_settings_off(languages: &[String]) -> String {
 
 #[must_use]
 #[inline]
-pub fn warnings_as_errors(text: &str) -> Option<bool> {
-    normalized(text).lines().find_map(|line| {
-        let (flag, value) = line.split_once("config:warnings_as_errors=")?;
-        flag.starts_with("common --@").then_some(())?;
-        value.trim().parse().ok()
-    })
-}
-
-#[must_use]
-#[inline]
 pub fn import_line() -> String {
     format!("try-import %workspace%/{PRESET_FILE}")
-}
-
-fn normalized(text: &str) -> String {
-    text.strip_prefix('\u{feff}')
-        .unwrap_or(text)
-        .replace('\r', "")
 }
 
 #[must_use]
@@ -963,18 +932,6 @@ mod tests {
         );
     }
 
-    #[test]
-    fn warnings_pin_is_rendered_read_back_and_absent_by_default() {
-        let plain = render("my_dx");
-        assert_eq!(warnings_as_errors(&plain), None);
-        for on in [true, false] {
-            let text = render_with("my_dx", Some(on));
-            assert_eq!(warnings_as_errors(&text), Some(on));
-            let flags = rendered_flag_lines(&text);
-            assert!(flags.contains(&format!("common --@my_dx//config:warnings_as_errors={on}")));
-        }
-    }
-
     fn flag_sequence(rendered: &str) -> Vec<&str> {
         rendered
             .lines()
@@ -1075,7 +1032,7 @@ mod tests {
 
     #[test]
     fn the_setting_repos_test_covers_every_preset_setting() {
-        let rendered = render_with(DEFAULT_REPO, Some(true));
+        let rendered = render(DEFAULT_REPO);
         let preset: BTreeSet<&str> = rendered
             .lines()
             .filter(|line| !line.starts_with('#'))
@@ -1245,28 +1202,24 @@ mod tests {
 
     #[test]
     fn no_rc_the_preset_writes_or_the_repo_uses_defines_a_remote_executor() {
-        let mut rendered = vec![render(DEFAULT_REPO), render_cc_off(DEFAULT_REPO)];
-        for warnings in [true, false] {
-            rendered.push(render_with(DEFAULT_REPO, Some(warnings)));
-        }
-        rendered.push(include_str!("../../../.bazelrc").to_owned());
-        for rc in rendered {
+        for rc in [
+            render(DEFAULT_REPO),
+            render_cc_off(DEFAULT_REPO),
+            include_str!("../../../.bazelrc").to_owned(),
+        ] {
             assert_eq!(executor_settings(&rc), Vec::<String>::new());
         }
     }
 
     #[test]
     fn the_preset_sets_no_jvm_option() {
-        for warnings in [None, Some(true), Some(false)] {
-            let rendered = render_with(DEFAULT_REPO, warnings);
-            for line in rendered_flag_lines(&rendered) {
-                for word in line.split_whitespace() {
-                    let option = word.split('=').next().unwrap_or(word);
-                    assert!(
-                        option != "--jvmopt" && option != "--test_jvmopt",
-                        "{line} sets a JVM option"
-                    );
-                }
+        for line in rendered_flag_lines(&render(DEFAULT_REPO)) {
+            for word in line.split_whitespace() {
+                let option = word.split('=').next().unwrap_or(word);
+                assert!(
+                    option != "--jvmopt" && option != "--test_jvmopt",
+                    "{line} sets a JVM option"
+                );
             }
         }
     }

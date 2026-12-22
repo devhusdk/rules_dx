@@ -149,9 +149,16 @@ crt_link_tests(
     ],
 )
 
+rust_binary(
+    name = "debuginfo_bin",
+    srcs = ["crt_link.rs"],
+    rustc_flags = ["-Cdebuginfo=line-tables-only"],
+)
+
 pdb_link_tests(
     name = "pdb_link",
     size = "small",
+    debuginfo_target = ":debuginfo_bin_upstream",
     target = ":crt_bin_upstream",
 )
 

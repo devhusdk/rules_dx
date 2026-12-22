@@ -7,6 +7,8 @@ use std::fs;
 use std::io::BufRead;
 use std::path::{Path, PathBuf};
 
+const CONFIGS_DIR: &str = "core/quality/configs/";
+
 const NOT_SHIPPED_DIRS: [&str; 6] = [
     ".bcr/",
     ".dx/",
@@ -185,8 +187,15 @@ fn consumer_files(files: &[TreeFile]) -> Result<Vec<TreeFile>, CandidateError> {
         }
         fs::write(&path, &file.data).map_err(|source| PathIoError::Write { path, source })?;
     }
+    let configs: Vec<(&str, &str)> = files
+        .iter()
+        .filter_map(|file| {
+            let path = file.path.strip_prefix(CONFIGS_DIR)?;
+            Some((path, core::str::from_utf8(&file.data).ok()?))
+        })
+        .collect();
     let not_wired = |detail: String| CandidateError::ConsumerNotWired { detail };
-    let planned = dx_generate::plan(&scratch.0, &mut || {
+    let planned = dx_generate::plan(&scratch.0, &configs, &mut || {
         dx_adopt::detected_families(&dx_adopt::SourceTree::changing(&scratch.0))
     })
     .map_err(|error| not_wired(error.to_string()))?;

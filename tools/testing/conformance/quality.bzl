@@ -2,11 +2,11 @@
 
 load("//ansible/private/quality:ansible.bzl", "real_ansible_format_aspect", "real_ansible_lint_aspect")
 load("//bicep/private/quality:bicep.bzl", "real_bicep_format_aspect", "real_bicep_lint_aspect")
+load("//capnproto/private/quality:capnproto.bzl", "real_capnp_lint_aspect")
 load("//cc/private/quality:cc.bzl", "real_cc_format_aspect", "real_cc_lint_aspect")
 load("//cloudformation/private/quality:cloudformation.bzl", "real_cloudformation_lint_aspect")
 load("//cmake/private/quality:cmake.bzl", "real_cmake_format_aspect", "real_cmake_lint_aspect")
 load("//core/quality:families/avro.bzl", "real_avro_lint_aspect")
-load("//core/quality:families/capnproto.bzl", "real_capnp_lint_aspect")
 load("//core/quality:families/flatbuffers.bzl", "real_flatbuffers_lint_aspect")
 load("//core/quality:families/php.bzl", "real_php_lint_aspect")
 load("//core/quality:families/protobuf.bzl", "real_protobuf_format_aspect", "real_protobuf_lint_aspect")

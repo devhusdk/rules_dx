@@ -1,13 +1,10 @@
 use dx_diff::{DiffError, FilePatch, PatchKind, render_patch};
+use dx_error::notice::NoticeCode;
 use dx_output::{ChangeEffect, ChangeEvent, ChangeKind, Edit, FinishedCounts, NoticeEvent};
 use generation_result::{
     Error, FileText, file_text,
     proto::{GenerationManifest, Mode, WriteOutcome},
 };
-
-pub(crate) const ANCESTOR_OWNED_CODE: &str = "ancestor_owned";
-
-pub(crate) const IGNORED_IMPORT_CODE: &str = "ignored_import";
 
 pub(crate) const IGNORED_IMPORT_MESSAGE: &str =
     "Static import intentionally contributes no Bazel dependency";
@@ -255,7 +252,7 @@ pub fn project(manifest: &GenerationManifest) -> Result<ProjectedManifest, Error
             .saturating_add(manifest.ancestor_owned.len()),
     );
     for ignored in &manifest.ignored_imports {
-        let mut notice = NoticeEvent::info(IGNORED_IMPORT_CODE, IGNORED_IMPORT_MESSAGE);
+        let mut notice = NoticeEvent::info(NoticeCode::IgnoredImport, IGNORED_IMPORT_MESSAGE);
         notice.path = Some(ignored.path.clone());
         notice.language = Some(ignored.language.clone());
         notice.import = Some(ignored.import.clone());
@@ -263,7 +260,7 @@ pub fn project(manifest: &GenerationManifest) -> Result<ProjectedManifest, Error
     }
     for owned in &manifest.ancestor_owned {
         let mut notice = NoticeEvent::info(
-            ANCESTOR_OWNED_CODE,
+            NoticeCode::AncestorOwned,
             format!(
                 "No BUILD file created in //{}: {} lists files under it",
                 owned.package, owned.rule
@@ -350,7 +347,7 @@ pub fn text_lines(projected: &ProjectedManifest) -> Vec<String> {
         }
     }
     for notice in &projected.notices {
-        if notice.code == ANCESTOR_OWNED_CODE {
+        if notice.code == NoticeCode::AncestorOwned {
             lines.push(notice.message.clone());
             continue;
         }
@@ -420,7 +417,7 @@ mod tests {
         assert_eq!(effect, ChangeEffect::Proposed, "check runs write nothing");
         drop(change_event(&projected.files[0].change, effect, reason, false).unwrap());
         drop(notice_event(&projected.notices[0]).unwrap());
-        assert_eq!(projected.notices[0].code, IGNORED_IMPORT_CODE);
+        assert_eq!(projected.notices[0].code, NoticeCode::IgnoredImport);
         assert_eq!(projected.notices[0].severity, "info");
         assert_eq!(projected.notices[0].message, IGNORED_IMPORT_MESSAGE);
         assert_eq!(projected.notices[0].scope, None);
@@ -780,7 +777,7 @@ mod tests {
         assert_eq!(projected.notices.len(), 1);
         let notice = &projected.notices[0];
         drop(notice_event(notice).unwrap());
-        assert_eq!(notice.code, ANCESTOR_OWNED_CODE);
+        assert_eq!(notice.code, NoticeCode::AncestorOwned);
         assert_eq!(notice.severity, "info");
         assert_eq!(notice.path.as_deref(), Some("fixtures"));
         assert_eq!(

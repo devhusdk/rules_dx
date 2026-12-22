@@ -506,6 +506,23 @@ def dx_quality_error_tests(name, lang, quality, size = "small", **kwargs):
             kwargs,
         )
 
+def dx_conformance_fail_test(name, subject, text, size = "small", **kwargs):
+    """Checks that the test subject fails and prints text."""
+    _coverage_off_subject(
+        name = name + "_subject",
+        subject = subject,
+        testonly = True,
+        visibility = ["//visibility:private"],
+    )
+    _case(
+        name = name,
+        runner = _RUNNER,
+        data = [":" + name + "_subject"],
+        env = _env("fail", ":" + name + "_subject", text, "{case}"),
+        size = size,
+        **kwargs
+    )
+
 def dx_conformance_suite(name, lang, binary, expected, passing_test, failing_test, failing_case, covered_source, failing_pattern = "--- FAIL: {case}", lock = {}, runfiles = {}, quality = {}, not_applicable = {}, cross_runfile = "", cross_platforms = "//tools/platforms:", size = "small", **kwargs):
     """Declares the conformance tests of one language."""
     if lang not in LANGS:

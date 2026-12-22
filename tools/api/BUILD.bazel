@@ -1,3 +1,4 @@
+load("@bazel_skylib//rules:write_file.bzl", "write_file")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
@@ -46,6 +47,7 @@ _STARLARK_SRCS = [
     "//dotnet:extensions.bzl",
     "//elixir:defs.bzl",
     "//elixir:extensions.bzl",
+    "//elixir:repositories.bzl",
     "//erlang:defs.bzl",
     "//erlang:extensions.bzl",
     "//flatbuffers:defs.bzl",
@@ -166,7 +168,6 @@ _UPSTREAM_BZL = [
     "@rules_perl//perl:platforms_bzl",
     "@rules_pkg//pkg:rules_pkg_lib",
     "@rules_powershell//powershell:defs_bzl",
-    "@rules_ocaml//:dx_bzl_srcs",
     "@rules_py//py:defs",
     "@rules_py//py/private/interpreter:repository",
     "@rules_py//uv:extensions",
@@ -229,6 +230,13 @@ bzl_srcs(
 public_bzl(
     name = "public_bzl",
     srcs = ["//:module_srcs"],
+)
+
+write_file(
+    name = "public_labels",
+    out = "public_labels.txt",
+    content = _STARLARK_SRCS + [""],
+    visibility = ["//docs:__pkg__"],
 )
 
 filegroup(

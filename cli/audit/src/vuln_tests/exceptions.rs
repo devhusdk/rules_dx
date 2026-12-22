@@ -86,6 +86,36 @@ fn exceptions_exempt_only_matching_versioned_findings() {
 }
 
 #[test]
+fn an_exception_accepts_only_the_advisory_and_the_package_it_names() {
+    let locked = ["serde", "toml"].map(|name| LockedPackage::new("cargo", name, "1.0.0"));
+    let known = [
+        ("GHSA-one", "serde"),
+        ("GHSA-two", "serde"),
+        ("GHSA-one", "toml"),
+    ]
+    .map(|(id, package)| advisory("cargo", id, package, "*"));
+    let (findings, _) = match_packages(&locked, &known);
+    let accepted = exception("cargo", "GHSA-one", "serde", "*");
+    let (unexempted, problems) = apply_exceptions(&findings, &[accepted], "2026-09-18");
+    assert_eq!(problems, Vec::<ExceptionProblem>::new());
+    let mut left: Vec<(&str, &str)> = unexempted
+        .iter()
+        .map(|finding| (finding.advisory.as_str(), finding.package.as_str()))
+        .collect();
+    left.sort_unstable();
+    assert_eq!(left, [("GHSA-one", "toml"), ("GHSA-two", "serde")]);
+    let gone = exception("cargo", "GHSA-two", "toml", "*");
+    let (_, stale) = apply_exceptions(&findings, &[gone], "2026-09-18");
+    assert_eq!(
+        stale,
+        [ExceptionProblem::Obsolete {
+            advisory: "GHSA-two".to_owned(),
+            package: "toml".to_owned(),
+        }]
+    );
+}
+
+#[test]
 fn exception_problems_fail_and_obsolete_is_reported() {
     let (findings, _) = match_packages(&packages(), &advisories());
     let expired = RiskException {

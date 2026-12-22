@@ -103,7 +103,7 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 	}
 	return common.MergeStaleOwned(args, res, appKinds, func(r *rule.Rule) bool {
 		library, generated := strings.CutSuffix(r.Name(), appSuffix)
-		return generated && libraries[library] && common.SameAttrs(r, appRule(r.Kind(), library))
+		return generated && libraries[library] && common.SameAttrs(args.File, r, appRule(r.Kind(), library))
 	})
 }
 

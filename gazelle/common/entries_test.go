@@ -226,14 +226,18 @@ func TestSameAttrs(t *testing.T) {
 		{"one attribute less", "entry = \":demo\",\n platforms = [\"ios\", \"mac\"]", false},
 		{"one attribute more", "entry = \":demo\",\n platforms = [\"ios\", \"mac\"],\n tags = [],\n testonly = True", false},
 		{"kept attribute", "entry = \":demo\",  # keep\n platforms = [\"ios\", \"mac\"],\n testonly = True", false},
+		{"commented attribute", "entry = \":demo\",  # the demo\n platforms = [\"ios\", \"mac\"],\n testonly = True", false},
+		{"commented item", "entry = \":demo\",\n platforms = [\n  # phones\n  \"ios\",\n  \"mac\",\n ],\n testonly = True", false},
+		{"comment at the end of a list", "entry = \":demo\",\n platforms = [\n  \"ios\",\n  \"mac\",\n  # no tv\n ],\n testonly = True", false},
+		{"comment at the end of the rule", "entry = \":demo\",\n platforms = [\"ios\", \"mac\"],\n testonly = True,\n # done", false},
 		{"kept item", "entry = \":demo\",\n platforms = [\n  \"ios\",  # keep\n  \"mac\",\n ],\n testonly = True", false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			file, err := rule.LoadData("BUILD.bazel", "", []byte("app(\n name = \"mine\",\n "+tc.attrs+",\n)\n"))
+			file, err := rule.LoadData("BUILD.bazel", "", []byte("app(\n name = \"mine\",\n "+tc.attrs+"\n)\n"))
 			if err != nil {
 				t.Fatal(err)
 			}
-			if got := SameAttrs(file.Rules[0], want); got != tc.want {
+			if got := SameAttrs(file, file.Rules[0], want); got != tc.want {
 				t.Errorf("SameAttrs = %v, want %v", got, tc.want)
 			}
 		})

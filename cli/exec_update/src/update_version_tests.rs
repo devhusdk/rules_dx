@@ -1,6 +1,5 @@
 use super::*;
-use crate::test_env::TestEnv;
-use crate::test_env::generator_of;
+use crate::test_env::{CannotStart, LAUNCH_ERRORS, TestEnv, generator_of};
 use core::cell::Cell;
 use core::cell::RefCell;
 use dx_plan::args;
@@ -199,5 +198,26 @@ fn current_pins_are_finished_or_reported_when_an_earlier_run_stopped() {
         assert_eq!(ran, runs, "{case}");
         assert!(printed.contains(said), "{case}: {printed}");
         assert_eq!(now, locked, "{case}");
+    }
+}
+
+#[test]
+fn a_generator_for_current_pins_that_cannot_start_exits_by_cause() {
+    for (kind, expected) in LAUNCH_ERRORS {
+        let env = TestEnv::new("pins-current-cannot-start");
+        dx_test_scratch::write_file(&env.workspace, pins::DATA_FILE, "");
+        let current = r#"{"cells": {}, "version": "2.0.0"}"#;
+        dx_test_scratch::write_file(&env.workspace, "php/pins.json", current);
+        let words = ["update", "pins:php/pins.json", "2.0.0", "--apply"];
+        let invocation = args::parse(&cli::strings(&words)).expect("parse");
+        let (mut out, mut err) = (Vec::new(), Vec::new());
+        let runner = CannotStart(kind);
+        let exit = execute_update_version(&invocation, env.env(&runner, &mut out, &mut err));
+        assert_eq!(
+            exit,
+            expected,
+            "{kind:?}: {}",
+            String::from_utf8_lossy(&err)
+        );
     }
 }

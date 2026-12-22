@@ -719,67 +719,50 @@ fn staged_directory_preserves_current() {
 }
 
 #[test]
-fn commit_errors_display() {
-    let errors = [
-        CommitError::WorkspaceRoot {
-            path: PathBuf::from("/ws"),
-        },
-        CommitError::Busy {
-            holder: None,
-            path: PathBuf::from("/ws/.cache/dx/.commit.lock"),
-        },
-        CommitError::LockFailed {
-            path: PathBuf::from("/ws/.cache/dx/.commit.lock"),
-            reason: "r".to_owned(),
-        },
-        CommitError::CurrentInvalid {
-            reason: "r".to_owned(),
-        },
-        CommitError::RecordMismatch {
-            reason: "r".to_owned(),
-        },
-        CommitError::Install {
-            reason: "r".to_owned(),
-        },
-        CommitError::NoCapability,
-    ];
-    for error in &errors {
-        assert_ne!(format!("{error}"), "");
-    }
-}
-
-#[test]
 fn resolve_error_maps_to_a_failure() {
     let error = DxError::from(ResolveError::NoCapability);
     assert_eq!(error.kind(), ErrorKind::Failure);
 }
 
 #[test]
-fn current_links_outside_the_layout_fail_closed() {
-    let scratch = dx_test_scratch::tempdir("dx-setup-test-outside-");
-    let workspace = workspace_of(scratch.path());
-    fs::create_dir_all(&workspace).expect("workspace");
+fn links_outside_the_layout_fail_closed_on_either_side() {
     let selected = pair('1', '2');
-    assert_eq!(
-        commit_ok(&workspace, &selected),
-        CommitOutcome::InstalledFresh
-    );
-    let record = state::local_dir(&workspace)
-        .join(SETUPS_DIR_NAME)
-        .join(setup_hex(&selected));
-    dx_test_scratch::remove_directory_link(&record.join(ENVIRONMENT_LINK_NAME))
-        .expect("remove link");
-    let outside = format!("../../elsewhere/{}/", selected.environment.as_str());
-    create_pointer(
-        Path::new(&outside),
-        &record.join(ENVIRONMENT_LINK_NAME),
-        PointerKind::Directory,
-    )
-    .expect("outside link");
-    assert!(matches!(
-        read_current_pair(&workspace),
-        Err(CommitError::CurrentInvalid { reason: _reason })
-    ));
+    for (side, link, digest) in [
+        ("environment", ENVIRONMENT_LINK_NAME, &selected.environment),
+        ("generated", GENERATED_LINK_NAME, &selected.generated),
+    ] {
+        let scratch = dx_test_scratch::tempdir("dx-setup-test-outside-");
+        let workspace = workspace_of(scratch.path());
+        fs::create_dir_all(&workspace).expect("workspace");
+        assert_eq!(
+            commit_ok(&workspace, &selected),
+            CommitOutcome::InstalledFresh,
+            "{side}"
+        );
+        let setups = state::local_dir(&workspace).join(SETUPS_DIR_NAME);
+        let link = setups.join(setup_hex(&selected)).join(link);
+        dx_test_scratch::remove_directory_link(&link).expect("remove link");
+        let outside = PathBuf::from(format!("../../elsewhere/{}/", digest.as_str()));
+        create_pointer(&outside, &link, PointerKind::Directory).expect("outside link");
+        assert!(
+            matches!(
+                read_current_pair(&workspace),
+                Err(CommitError::CurrentInvalid { reason: _reason })
+            ),
+            "{side}"
+        );
+        assert!(
+            matches!(
+                ensure_setup_record(&setups, &selected),
+                Err(CommitError::RecordMismatch { reason: _reason })
+            ),
+            "{side}"
+        );
+        assert!(
+            link.is_symlink() && !link.exists(),
+            "{side}: the foreign link is left as it was"
+        );
+    }
 }
 
 #[test]

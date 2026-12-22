@@ -273,3 +273,71 @@ fn swiftpm_refuses_branch_revision_undeclared_and_bad_versions() {
     drop(swift_edit("vapor", "latest").expect_err("expected an error"));
     drop(swift_edit("a/b", "1.0.0").expect_err("expected an error"));
 }
+
+const MIX_EXS: &str = r#"defmodule App.MixProject do
+  defp deps do
+    [
+      # {:jason, "~> 1.0"},
+      {:ecto, "~> 3.11"}, {:ecto_sql, ">= 3.10.0", only: :test},
+      {:jason,
+       "1.4.0"},
+      {:plug, "~> 1.14 or ~> 1.15"},
+      {:phoenix, github: "phoenixframework/phoenix"},
+      {:mox, "1.0.0", only: :test},
+      {:mox, "1.0.0", only: :dev}
+    ]
+  end
+end
+"#;
+
+fn mix_edit(package: &str, version: &str) -> Result<String, EditError> {
+    configured(
+        ConfiguredKind::Hex,
+        &["app/mix.exs"],
+        None,
+        &format!("set:{package}"),
+        version,
+    )?
+    .plan_edit(MIX_EXS)
+}
+
+#[test]
+fn hex_edit_keeps_the_operator_and_every_other_line() {
+    for (package, version, before, after) in [
+        (
+            "ecto",
+            "3.12.1",
+            "{:ecto, \"~> 3.11\"}",
+            "{:ecto, \"~> 3.12.1\"}",
+        ),
+        ("ecto_sql", "3.12.0", "\">= 3.10.0\"", "\">= 3.12.0\""),
+        ("jason", "1.4.4", "\"1.4.0\"", "\"1.4.4\""),
+    ] {
+        assert_eq!(
+            mix_edit(package, version).expect(package),
+            MIX_EXS.replace(before, after),
+            "{package}"
+        );
+    }
+}
+
+#[test]
+fn hex_refuses_what_it_cannot_rewrite_to_one_version() {
+    for package in ["plug", "phoenix"] {
+        assert!(
+            matches!(
+                mix_edit(package, "1.0.0"),
+                Err(EditError::UnsupportedManifest { .. })
+            ),
+            "{package}"
+        );
+    }
+    assert!(matches!(
+        mix_edit("mox", "1.1.0"),
+        Err(EditError::Ambiguous { count: 2, .. })
+    ));
+    assert!(matches!(
+        mix_edit("floki", "1.0.0"),
+        Err(EditError::NotFound { .. })
+    ));
+}

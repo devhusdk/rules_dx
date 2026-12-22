@@ -149,7 +149,9 @@ pub fn sync(
     configs: ShippedConfigs<'_>,
     detect: &mut Detect<'_>,
 ) -> Result<SyncReport, SyncError> {
-    sync_files(root, configs, detect).map(|(report, _)| report)
+    let mut report = SyncReport::default();
+    drop(sync_files(root, configs, detect, &mut report)?);
+    Ok(report)
 }
 
 #[inline]
@@ -157,14 +159,15 @@ pub fn sync_files(
     root: &Path,
     configs: ShippedConfigs<'_>,
     detect: &mut Detect<'_>,
-) -> Result<(SyncReport, BTreeMap<String, Vec<u8>>), SyncError> {
+    report: &mut SyncReport,
+) -> Result<BTreeMap<String, Vec<u8>>, SyncError> {
     let lock_path = state::sync_lock_path(root);
     let _lock =
         lease::acquire_exclusive_at(&lock_path, LOCK_TIMEOUT).map_err(io_error(&lock_path))?;
     let snapshot = Snapshot::take(root)?;
     let files = plan_from(root, &snapshot, configs, detect)?;
-    let report = write_files(root, &snapshot, &files)?;
-    Ok((report, files))
+    write_files(root, &snapshot, &files, report)?;
+    Ok(files)
 }
 
 #[inline]
@@ -216,8 +219,8 @@ fn write_files(
     root: &Path,
     snapshot: &Snapshot,
     files: &BTreeMap<String, Vec<u8>>,
-) -> Result<SyncReport, SyncError> {
-    let mut report = SyncReport::default();
+    report: &mut SyncReport,
+) -> Result<(), SyncError> {
     let mut keep: BTreeSet<&str> = files.keys().map(String::as_str).collect();
     let mut kept_dirs = Vec::new();
     for (file, paths) in &snapshot.dx_refs {
@@ -260,7 +263,7 @@ fn write_files(
     let mut pending = Vec::new();
     for (rel, bytes) in files {
         let path = root.join(rel);
-        if fs::read(&path).is_ok_and(|old| old == *bytes) {
+        if dx_atomic_fs::holds(&path, bytes) {
             continue;
         }
         if let Some(parent) = path.parent() {
@@ -272,12 +275,14 @@ fn write_files(
         .iter()
         .map(|(path, bytes, _)| (path.as_path(), *bytes))
         .collect();
-    dx_atomic_fs::write_atomic_all(&batch)
-        .map_err(|(path, source)| SyncError::Io { path, source })?;
-    report
-        .written
-        .extend(pending.iter().map(|&(_, _, rel)| rel.clone()));
-    Ok(report)
+    let outcome = dx_atomic_fs::write_atomic_all(&batch);
+    report.written.extend(
+        pending
+            .iter()
+            .filter(|(path, bytes, _)| outcome.is_ok() || dx_atomic_fs::holds(path, bytes))
+            .map(|&(_, _, rel)| rel.clone()),
+    );
+    outcome.map_err(|(path, source)| SyncError::Io { path, source })
 }
 
 fn is_not_found(error: &io::Error) -> bool {

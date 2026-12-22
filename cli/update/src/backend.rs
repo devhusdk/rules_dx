@@ -17,7 +17,7 @@ mod uv;
 
 use dx_adopt::dependency_sets::HexBackend;
 use dx_adopt::dependency_sets::NpmBackend;
-use dx_adopt::dependency_sets::{self, Ecosystem, ResolvedSet, Selection};
+use dx_adopt::dependency_sets::{self, DependencySetsError, Ecosystem, ResolvedSet, Selection};
 use dx_adopt::lock_hubs;
 use dx_atomic_fs::path_io::PathIoError;
 use dx_error::DxError;
@@ -243,6 +243,8 @@ pub enum BackendError {
     NonUtf8Path { set: String, path: String },
     #[error("cannot update {set} without network (re-run without --offline once connected)")]
     OfflineRequired { set: String },
+    #[error("{detail}")]
+    Read { detail: String },
     #[error("unsupported selective update for {set}: {reason}")]
     Unsupported { set: String, reason: &'static str },
 }
@@ -259,6 +261,7 @@ impl BackendError {
             Self::BackendUnavailable { .. } => ErrorCode::BackendUnavailable,
             Self::NoCacheDir { .. } => ErrorCode::NoCacheDir,
             Self::Hubs { .. } => ErrorCode::SetupHubs,
+            Self::Read { .. } => ErrorCode::IoFailed,
         }
     }
 
@@ -267,7 +270,7 @@ impl BackendError {
     pub fn coded(&self) -> String {
         match *self {
             // Why: their messages already name the failure, so a code prefix would only repeat it.
-            Self::Hubs { .. } | Self::Unsupported { .. } => self.to_string(),
+            Self::Hubs { .. } | Self::Read { .. } | Self::Unsupported { .. } => self.to_string(),
             Self::OfflineRequired { .. }
             | Self::FrozenLocked { .. }
             | Self::NonUtf8Path { .. }
@@ -281,9 +284,9 @@ impl From<BackendError> for DxError {
     #[inline]
     fn from(error: BackendError) -> Self {
         match error {
-            BackendError::BackendUnavailable { .. } | BackendError::NoCacheDir { .. } => {
-                Self::infra(error.coded())
-            }
+            BackendError::BackendUnavailable { .. }
+            | BackendError::NoCacheDir { .. }
+            | BackendError::Read { .. } => Self::infra(error.coded()),
             BackendError::Hubs { .. }
             | BackendError::Unsupported { .. }
             | BackendError::OfflineRequired { .. }
@@ -328,8 +331,18 @@ pub struct DirRun {
 impl From<dx_adopt::AdoptError> for BackendError {
     #[inline]
     fn from(error: dx_adopt::AdoptError) -> Self {
-        Self::Hubs {
-            detail: error.to_string(),
+        DependencySetsError::from(error).into()
+    }
+}
+
+impl From<DependencySetsError> for BackendError {
+    #[inline]
+    fn from(error: DependencySetsError) -> Self {
+        let detail = error.to_string();
+        if error.is_read() {
+            Self::Read { detail }
+        } else {
+            Self::Hubs { detail }
         }
     }
 }
@@ -889,10 +902,7 @@ fn backend_of(
     set: &ResolvedSet,
     column: &'static str,
 ) -> Result<&'static str, BackendError> {
-    let flutter = dependency_sets::flutter_pub_set(workspace, set.ecosystem, &set.manifests)
-        .map_err(|error| BackendError::Hubs {
-            detail: error.to_string(),
-        })?;
+    let flutter = dependency_sets::flutter_pub_set(workspace, set.ecosystem, &set.manifests)?;
     Ok(if flutter {
         "pub_dev"
     } else if dependency_sets::maven_resolver_set(workspace, set) {

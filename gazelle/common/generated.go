@@ -3,6 +3,7 @@ package common
 import (
 	"iter"
 	"os"
+	"path"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -115,11 +116,46 @@ func HasOwnMain(args language.GenerateArgs, kinds map[string]rule.KindInfo, r *r
 		return false
 	}
 	name, _ := LocalSource(args.Rel, srcs[0])
-	if strings.Contains(name, "/") || !isEntry(name) {
+	own := strings.Contains(name, "/") || !isEntry(name)
+	entries := NewEntries(args, kinds)
+	if entries.Gone(srcs[0]) {
+		target, generated := strings.CutSuffix(r.Name(), BinaryName(""))
+		return own && (!generated || !isEntry(target+path.Ext(name)) || entries.editedBinary(r, target))
+	}
+	return own || entries.classify(srcs[0]) != FileEntry
+}
+
+var binaryAttrs = []string{"main", "name", "testonly", "tsconfig"}
+
+func (e *Entries) editedBinary(r *rule.Rule, target string) bool {
+	if commented(e.args.File, r) || slices.ContainsFunc(r.AttrKeys(), func(attr string) bool {
+		return KeptAttr(r, attr) || !e.kinds[r.Kind()].MergeableAttrs[attr] && !slices.Contains(binaryAttrs, attr)
+	}) {
 		return true
 	}
-	entries := NewEntries(args, kinds)
-	return entries.classify(srcs[0]) != FileEntry && !entries.Gone(srcs[0])
+	if r.Attr("srcs") != nil {
+		return false
+	}
+	return slices.ContainsFunc([]string{"data", "deps"}, func(attr string) bool {
+		list, literal := r.Attr(attr).(*build.ListExpr)
+		return r.Attr(attr) != nil && !literal || literal && slices.ContainsFunc(list.List, func(item build.Expr) bool {
+			value, literal := item.(*build.StringExpr)
+			if !literal || rule.ShouldKeep(item) {
+				return true
+			}
+			name, local := e.localName(value.Value)
+			return !local || name != target && !e.withoutSources(name)
+		})
+	})
+}
+
+func (e *Entries) withoutSources(name string) bool {
+	r := e.rules[name]
+	if r == nil {
+		return e.Gone(name)
+	}
+	_, managed := e.kinds[r.Kind()]
+	return managed && OwnsByName(e.args, "")(r)
 }
 
 func ConsumesGenerated(args language.GenerateArgs) func(*rule.Rule) bool {

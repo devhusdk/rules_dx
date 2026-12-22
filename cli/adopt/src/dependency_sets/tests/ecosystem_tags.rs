@@ -225,6 +225,18 @@ fn a_hub_tag_becomes_the_set_beside_its_lock() {
 }
 
 #[test]
+fn a_tagged_ecosystem_is_named_and_updated_on_the_command_line() {
+    for (name, ecosystem) in [
+        ("ansible", Ecosystem::Ansible),
+        ("bicep", Ecosystem::Bicep),
+        ("zig", Ecosystem::Zig),
+    ] {
+        assert_eq!(Ecosystem::parse(name), Some(ecosystem), "{name}");
+        assert_eq!(ecosystem.supported_update(), "update", "{name}");
+    }
+}
+
+#[test]
 fn an_ansible_set_locks_in_one_json_file() {
     let set = |locks: &[&str]| ResolvedSet {
         dir: "play".to_owned(),

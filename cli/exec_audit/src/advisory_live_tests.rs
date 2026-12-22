@@ -1,4 +1,5 @@
 use super::load_yanked;
+use crate::AuditError;
 use dx_audit::advisory;
 use dx_audit::vuln::LockedPackage;
 use dx_error::code::ErrorCode;
@@ -85,5 +86,5 @@ fn yanked_versions_are_fetched_per_missing_package() {
         Some(&base),
     )
     .expect_err("offline cannot fill a gap");
-    assert_eq!(offline.code(), ErrorCode::OfflineRequired);
+    assert_eq!(AuditError::from(offline).code(), ErrorCode::OfflineRequired);
 }

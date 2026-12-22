@@ -51,8 +51,17 @@ def module_srcs_glob():
         allow_empty = True,
     )
 
+def wildcard_shadow_error(package, rule):
+    """Returns why rule, the package's target named all or None, breaks the package's :all wildcard, or an empty string."""
+    if not rule:
+        return ""
+    return "//{0}:all is a {1} named all, so building or testing //{0}:all skips every other target of the package; rename it".format(package, rule["kind"])
+
 def module_srcs(name, srcs = None):
-    """Declares the files a nested consumer reads from this package: srcs, module_srcs_glob() by default, plus the module_srcs of every direct subpackage outside tests and fixtures."""
+    """Declares the files a nested consumer reads from this package: srcs, module_srcs_glob() by default, plus the module_srcs of every direct subpackage outside tests and fixtures; fails when a target declared before it hides the package's :all wildcard."""
+    error = wildcard_shadow_error(native.package_name(), native.existing_rule("all"))
+    if error:
+        fail(error)
     native.filegroup(
         name = name,
         srcs = (module_srcs_glob() if srcs == None else srcs) + _subpackage_srcs(),

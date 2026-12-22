@@ -164,6 +164,20 @@ fn a_clean_check_is_not_rerun_until_an_input_changes() {
 }
 
 #[test]
+fn a_clean_check_reruns_when_the_rc_in_the_home_of_the_runner_changes() {
+    let harness = module_lock_workspace("generate-clean-home-rc", "check", "{}\n");
+    let launches = || {
+        let (code, out, err) = harness.run(&["generate"]);
+        assert_eq!(code, 0i32, "{out}{err}");
+        harness.build_argv.borrow().len()
+    };
+    let first = launches();
+    assert_eq!(launches(), first, "an unchanged home launches nothing");
+    dx_test_scratch::write_settled(&harness.home(), ".bazelrc", "build --jobs=2\n").expect("rc");
+    assert!(launches() > first, "a new rc in the home reruns generate");
+}
+
+#[test]
 fn a_clean_check_of_one_request_does_not_stand_for_another() {
     let harness = module_lock_workspace("generate-clean-request", "check", "{}\n");
     write_settled(&harness, "pkg/BUILD.bazel", "");

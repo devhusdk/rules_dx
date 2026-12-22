@@ -1,6 +1,7 @@
 use super::audit_live_tests::*;
 use super::test_support::*;
 use alloc::collections::BTreeMap;
+use dx_audit::advisory_live::{AdvisoryLoadError, load_advisories};
 use dx_audit::exception::SecurityProblem;
 use dx_audit::license_expr::Tier;
 use dx_audit::license_policy;
@@ -844,7 +845,7 @@ fn advisory_loader_rejects_unusable_advisory_data() {
             _ => {}
         }
         let error = AuditError::from(
-            dx_audit::advisory_live::load_advisories(
+            load_advisories(
                 &harness.workspace,
                 "cargo",
                 "cargo",
@@ -855,8 +856,10 @@ fn advisory_loader_rejects_unusable_advisory_data() {
             .expect_err(variant),
         );
         let expected = match variant {
-            "invalid-json" => matches!(error, AuditError::AdvisoryParse { .. }),
-            _ => matches!(error, AuditError::AdvisoryFetch { .. }),
+            "invalid-json" => {
+                matches!(error, AuditError::Advisory(AdvisoryLoadError::Parse { .. }))
+            }
+            _ => matches!(error, AuditError::Advisory(AdvisoryLoadError::Fetch { .. })),
         };
         assert!(expected, "{variant}: {error}");
         assert_eq!(error.code(), ErrorCode::AdvisoryRefreshFailed, "{variant}");
@@ -1428,25 +1431,25 @@ fn audit_errors_stay_typed_with_stable_display() {
         )
     );
     assert_eq!(
-        AuditError::AdvisoryUnsupported {
+        AuditError::Advisory(AdvisoryLoadError::Unsupported {
             set: "cargo".to_owned(),
-        }
+        })
         .to_string(),
         "could not obtain current advisory data for cargo: unsupported set"
     );
     assert_eq!(
-        AuditError::AdvisoryUtf8 {
+        AuditError::Advisory(AdvisoryLoadError::Utf8 {
             set: "cargo".to_owned(),
             rel: ".cache/dx/advisory/cargo.json".to_owned(),
-        }
+        })
         .to_string(),
         "could not obtain current advisory data for cargo: .cache/dx/advisory/cargo.json is not valid UTF-8"
     );
     assert_eq!(
-        AuditError::AdvisoryParse {
+        AuditError::Advisory(AdvisoryLoadError::Parse {
             set: "cargo".to_owned(),
             detail: "boom".to_owned(),
-        }
+        })
         .to_string(),
         "could not obtain current advisory data for cargo: boom"
     );
@@ -1485,7 +1488,7 @@ fn audit_security_and_offline_errors_are_typed() {
     );
     let harness = Harness::new("audit-typed-missing");
     let missing = AuditError::from(
-        dx_audit::advisory_live::load_advisories(
+        load_advisories(
             &harness.workspace,
             "cargo",
             "cargo",
@@ -1495,7 +1498,10 @@ fn audit_security_and_offline_errors_are_typed() {
         )
         .expect_err("offline without data fails"),
     );
-    assert!(matches!(missing, AuditError::OfflineRequired { .. }));
+    assert!(matches!(
+        missing,
+        AuditError::Advisory(AdvisoryLoadError::OfflineRequired { .. })
+    ));
     assert_eq!(
         missing.to_string(),
         "no advisory data on disk for cargo: no cargo advisories under .cache/dx/advisory (run once without --offline to download it)"
@@ -1507,10 +1513,10 @@ fn audit_security_and_offline_errors_are_typed() {
     assert_eq!(lock_missing.code(), ErrorCode::AuditFailed);
     assert_eq!(security.code(), ErrorCode::AuditFailed);
     assert_eq!(
-        AuditError::OfflineRequired {
+        AuditError::Advisory(AdvisoryLoadError::OfflineRequired {
             set: "cargo".to_owned(),
             detail: missing.to_string(),
-        }
+        })
         .code(),
         ErrorCode::OfflineRequired
     );

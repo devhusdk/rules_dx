@@ -12,6 +12,7 @@ use crate::update_pr::tests::fixtures::editing_version;
 use crate::update_pr::tests::fixtures::fixture;
 use crate::update_pr::tests::fixtures::fixture_failing;
 use crate::update_pr::tests::fixtures::fixture_with_hook;
+use crate::update_pr::tests::fixtures::no_network;
 use crate::update_pr::tests::fixtures::plans;
 use crate::update_pr::tests::fixtures::plans_to;
 use crate::update_pr::tests::fixtures::rules;
@@ -20,7 +21,10 @@ use dx_adopt::dependency_sets::Ecosystem;
 use dx_error::DxError;
 use dx_testing::cli;
 use dx_update::discover::Candidate;
+use dx_update::discover::Findings;
 use dx_update::discover::Registry;
+use dx_update::pins;
+use dx_update::policy::Level;
 use dx_update::pr::GroupPlan;
 use dx_update::pr::Item;
 use dx_update::pr::Scope;
@@ -102,21 +106,47 @@ fn edits_an_open_pull_request() {
 }
 
 #[test]
-fn a_patch_group_turns_on_auto_merge() {
-    let fx = fixture("[]");
-    let mut step = editing(fx.work.clone(), None);
-    let plans = plans_to("1.0.1");
-    let _unused11 = publish(
-        &fx.work,
-        &fx.tools,
-        &plans,
-        &scope(),
-        &rules(),
-        &[],
-        &mut step,
-    )
-    .expect("publish");
-    assert_eq!(fx.merges(), [(9, true)]);
+fn auto_merge_is_on_only_when_the_base_requires_a_check() {
+    let open = r#"[{"number":7,"headRefName":"dx-update/cargo"}]"#;
+    let new = &["opened"][..];
+    let kept = &["updated #7", "unchanged #7"][..];
+    let unreadable = Some(("checks", "GitHub answered 403"));
+    for (listing, runs, required, fail, merge) in [
+        ("[]", new, true, None, Some((9u64, true))),
+        ("[]", new, false, None, None),
+        ("[]", new, true, unreadable, None),
+        (open, kept, true, None, Some((7, true))),
+        (open, kept, false, None, Some((7, false))),
+        (open, kept, true, unreadable, Some((7, false))),
+    ] {
+        let fx = fixture_failing(listing, None, fail);
+        fx.requires_check.set(required);
+        for start in runs {
+            let outcomes = publish(
+                &fx.work,
+                &fx.tools,
+                &plans_to("1.0.1"),
+                &scope(),
+                &rules(),
+                &[],
+                &mut editing(fx.work.clone(), None),
+            )
+            .expect("publish");
+            let result = outcomes[0].result.clone().expect("published");
+            assert!(result.starts_with(start), "{result}");
+            let on = required && fail.is_none();
+            assert_eq!(result.contains("auto-merge left off"), !on, "{result}");
+            if let Some((_, reason)) = fail {
+                assert!(result.contains(reason), "{result}");
+            }
+        }
+        let merges: Vec<_> = runs.iter().filter_map(|_| merge).collect();
+        assert_eq!(fx.merges(), merges, "{listing} {required} {fail:?}");
+        let asked = ForgeCall::RequiresCheck {
+            branch: "main".to_owned(),
+        };
+        assert!(fx.calls().contains(&asked), "{:?}", fx.calls());
+    }
 }
 
 #[test]
@@ -235,6 +265,8 @@ fn the_cap_skips_new_groups_only() {
     let mut step = editing(fx.work.clone(), None);
     let rules = Rules {
         automerge: None,
+        export: None,
+        fetch: &no_network,
         max_prs: 1,
         patches: PatchDrops::default(),
     };
@@ -258,6 +290,8 @@ fn the_cap_ignores_stale_pull_requests() {
     let mut step = editing(fx.work.clone(), None);
     let rules = Rules {
         automerge: None,
+        export: None,
+        fetch: &no_network,
         max_prs: 1,
         patches: PatchDrops::default(),
     };
@@ -289,6 +323,8 @@ fn the_cap_ignores_groups_with_nothing_to_change() {
     };
     let rules = Rules {
         automerge: None,
+        export: None,
+        fetch: &no_network,
         max_prs: 1,
         patches: PatchDrops::default(),
     };
@@ -421,6 +457,7 @@ fn an_unchanged_branch_is_not_pushed_again() {
     .expect("publish");
     assert_eq!(second[0].result, Ok("unchanged #7".into()));
     assert_eq!(fx.edited(), [(7, body(&plans()[0], &[]))]);
+    assert_eq!(fx.merges(), [(7, false)]);
 }
 
 #[test]
@@ -613,7 +650,7 @@ fn an_update_that_fails_is_left_out_and_the_others_are_published() {
         .expect("publish");
         let (mut out, mut err) = (Vec::new(), Vec::new());
         assert_eq!(
-            report_outcomes(&mut out, &mut err, &outcomes, &[], false),
+            report_outcomes(&mut out, &mut err, &outcomes, &Findings::default(), false),
             exit,
             "{failing:?}"
         );
@@ -657,12 +694,365 @@ fn an_update_that_fails_is_left_out_and_the_others_are_published() {
 }
 
 #[test]
+fn an_update_that_fails_the_check_is_left_out_and_the_others_are_published() {
+    let names = ["a", "b", "c", "d", "e"];
+    let items: Vec<Item> = names
+        .iter()
+        .map(|name| {
+            let mut item = bazel_items().remove(0);
+            (*name).clone_into(&mut item.candidate.package);
+            item
+        })
+        .collect();
+    let change = |name: &str| format!("bazel:{name} 0.1.0 -> 0.2.0");
+    let lock = Ecosystem::Cargo.lockfile();
+    for (failing, unapplied, base_fails) in [
+        (&["c"][..], &[][..], false),
+        (&["a", "e"], &[], false),
+        (&["b"], &["d"], false),
+        (&names, &[], false),
+        (&["c"], &[], true),
+    ] {
+        let fx = fixture("[]");
+        let work = &fx.work;
+        let mut checks = 0_usize;
+        let mut step = |words: &[String]| {
+            let read = || fs::read_to_string(work.join(lock)).expect("read");
+            if words == ["check"] {
+                checks += 1;
+                let text = read();
+                let broken = text.lines().skip(1).any(|row| failing.contains(&row));
+                assert_eq!(broken, failing.iter().any(|name| work.join(name).exists()));
+                return if broken || base_fails {
+                    Err(DxError::failure("broken"))
+                } else {
+                    Ok(())
+                };
+            }
+            let name = words[1].strip_prefix("bazel:").expect("a package");
+            if unapplied.contains(&name) {
+                return Err(DxError::failure("half done"));
+            }
+            fs::write(work.join(lock), format!("{}{name}\n", read())).expect("write");
+            fs::write(work.join(name), "").expect("write");
+            Ok(())
+        };
+        let outcomes = publish(
+            work,
+            &fx.tools,
+            &plan(&items, &[]),
+            &Scope::new(vec!["bazel".into()]),
+            &rules(),
+            &[],
+            &mut step,
+        )
+        .expect("publish");
+        let mut errors: Vec<String> = outcomes
+            .iter()
+            .filter_map(|outcome| Some(outcome.result.as_ref().err()?.message().to_owned()))
+            .collect();
+        errors.sort();
+        if base_fails {
+            assert_eq!(errors, ["the check fails without the updates: broken"]);
+            assert_eq!(checks, 2);
+            assert!(fx.created().is_empty(), "{:?}", fx.calls());
+            continue;
+        }
+        let mut expected: Vec<String> = failing
+            .iter()
+            .map(|name| format!("{} failed the check: broken", change(name)))
+            .collect();
+        expected.extend(
+            unapplied
+                .iter()
+                .map(|name| format!("{} was not applied: half done", change(name))),
+        );
+        expected.sort();
+        assert_eq!(errors, expected);
+        let kept: Vec<&str> = names
+            .into_iter()
+            .filter(|name| !failing.contains(name) && !unapplied.contains(name))
+            .collect();
+        if kept.is_empty() {
+            assert!(fx.created().is_empty(), "{:?}", fx.calls());
+            continue;
+        }
+        let git = |args: &[&str]| dx_test_git::git_ok(&fx.origin, &fx.origin, args);
+        let files = git(&["ls-tree", "--name-only", "dx-update/bazel"]);
+        let added: Vec<&str> = files.lines().filter(|&file| file != lock).collect();
+        assert_eq!(added, kept);
+        let locked = git(&["show", &format!("dx-update/bazel:{lock}")]);
+        assert_eq!(locked.lines().skip(1).collect::<Vec<_>>(), kept);
+        let body = fx
+            .calls()
+            .into_iter()
+            .find_map(|call| match call {
+                ForgeCall::Create { body, .. } => Some(body),
+                _ => None,
+            })
+            .expect("a pull request");
+        let (listed, dropped) = body.split_once("\nLeft out").expect("a left out list");
+        for name in names {
+            assert_eq!(listed.contains(&change(name)), kept.contains(&name));
+            assert_eq!(dropped.contains(&change(name)), !kept.contains(&name));
+        }
+    }
+}
+
+#[test]
+fn an_unchanged_pull_request_still_names_what_is_left_out() {
+    let fx = fixture(r#"[{"number":7,"headRefName":"dx-update/bazel"}]"#);
+    let items = bazel_items();
+    let mut commits = Vec::new();
+    for (outdated, result, edits) in [
+        (&items[1..], "updated #7", 1),
+        (items.as_slice(), "updated the text of #7", 2),
+        (items.as_slice(), "unchanged #7", 2),
+        (&items[1..], "updated the text of #7", 3),
+    ] {
+        let mut step = |words: &[String]| {
+            if words.contains(&"bazel:rules_php".to_owned()) {
+                return Err(DxError::failure("no toolchain"));
+            }
+            fs::write(fx.work.join("rules_go"), "1.1.0\n").expect("write");
+            Ok(())
+        };
+        let outcomes = publish(
+            &fx.work,
+            &fx.tools,
+            &plan(outdated, &[]),
+            &Scope::new(vec!["bazel".into()]),
+            &rules(),
+            &[],
+            &mut step,
+        )
+        .expect("publish");
+        assert_eq!(outcomes[0].result, Ok(result.to_owned()));
+        assert_eq!(fx.edited().len(), edits, "{result}");
+        let (_, text) = fx.edited().pop().expect("edited");
+        assert_eq!(
+            text.contains("bazel:rules_php 0.1.0 -> 0.2.0"),
+            outdated.len() == 2,
+            "{text}"
+        );
+        let args = ["rev-parse", "dx-update/bazel"];
+        commits.push(dx_test_git::git_ok(&fx.origin, &fx.origin, &args));
+        commits.dedup();
+        assert_eq!(commits.len(), 1, "{result}");
+    }
+}
+
+#[test]
+fn a_tool_that_needs_a_newer_other_tool_is_published_after_it_without_help() {
+    let item = |tool: &str| Item {
+        candidate: Candidate {
+            set: pins::SET.into(),
+            package: format!("{tool}.json"),
+            current: "1.0.0".into(),
+            latest: "2.0.0".into(),
+            published: Some("2026-01-01".into()),
+            prerelease: false,
+            repo: None,
+            tags: None,
+        },
+        registry: Registry::GitHub,
+        untagged: false,
+    };
+    let (hadolint, shellcheck) = (item("hadolint"), item("shellcheck"));
+    for (order, runs) in [
+        (
+            [&hadolint, &shellcheck],
+            &[&["hadolint.json", "shellcheck.json"][..]][..],
+        ),
+        (
+            [&shellcheck, &hadolint],
+            &[&["hadolint.json"], &["shellcheck.json"]],
+        ),
+    ] {
+        let fx = fixture("[]");
+        let git = |args: &[&str]| dx_test_git::git_ok(&fx.work, &fx.work, args);
+        let mut outdated: Vec<Item> = order.into_iter().cloned().collect();
+        for expected in runs {
+            let mut step = |words: &[String]| {
+                let Some(file) = words.get(1).and_then(|word| word.strip_prefix("pins:")) else {
+                    return Ok(());
+                };
+                if file == "shellcheck.json" && !fx.work.join("hadolint.json").is_file() {
+                    return Err(DxError::failure("hadolint needs ShellCheck <0.12"));
+                }
+                fs::write(fx.work.join(file), r#"{"cells": {}, "version": "2.0.0"}"#)
+                    .expect("write");
+                Ok(())
+            };
+            let _outcomes = publish(
+                &fx.work,
+                &fx.tools,
+                &plan(&outdated, &[]),
+                &Scope::new(vec![pins::SET.into()]),
+                &rules(),
+                &[],
+                &mut step,
+            )
+            .expect("publish");
+            let changed = git(&["diff", "--name-only", "main", "dx-update/pins"]);
+            assert_eq!(changed.lines().collect::<Vec<_>>(), *expected);
+            drop(git(&["merge", "-q", "--ff-only", "dx-update/pins"]));
+            outdated.retain(|kept| !expected.contains(&kept.candidate.package.as_str()));
+        }
+        assert_eq!(outdated, []);
+    }
+}
+
+#[test]
+fn a_pin_with_another_checksum_source_or_none_is_named_and_merged_with_the_others() {
+    let quality = |tool: &str| format!("{}#{tool}", pins::QUALITY_FILE);
+    let lua = "lua/pins.json".to_owned();
+    let items: Vec<Item> = [
+        quality("lychee"),
+        quality("ruff"),
+        quality("taplo"),
+        lua.clone(),
+    ]
+    .into_iter()
+    .map(|package| Item {
+        candidate: Candidate {
+            set: pins::SET.into(),
+            package,
+            current: "1.0.0".into(),
+            latest: "2.0.0".into(),
+            published: Some("2026-01-01".into()),
+            prerelease: false,
+            repo: None,
+            tags: None,
+        },
+        registry: Registry::GitHub,
+        untagged: false,
+    })
+    .collect();
+    let release = "https://github.com/o/r/releases/download/2.0.0";
+    let named = [
+        format!(
+            "- pins:{} 1.0.0 -> 2.0.0: windows_x86_64\n",
+            quality("lychee")
+        ),
+        format!(
+            "- pins:{} 1.0.0 -> 2.0.0: linux_x86_64, windows_x86_64\n",
+            quality("taplo")
+        ),
+        format!("- pins:{lua} 1.0.0 -> 2.0.0: {release}/b.zip\n"),
+    ];
+    let digests = |url: &str| {
+        match url {
+        "https://api.github.com/repos/o/r/releases/tags/2.0.0" => Ok(
+            r#"{"assets": [{"name": "a.zip", "digest": "sha256:aa"}, {"name": "b.zip", "digest": null}]}"#
+                .to_owned(),
+        ),
+        other => no_network(other),
+    }
+    };
+    let changed = format!(
+        "source than before:\n\n- pins:{} 1.0.0 -> 2.0.0: linux_x86_64 (sums -> file)\n",
+        quality("ruff")
+    );
+    for (tools, lines) in [(items.as_slice(), named.as_slice()), (&items[1..2], &[])] {
+        let fx = fixture("[]");
+        let lock = fx.work.join(pins::QUALITY_LOCK);
+        let lua_pins = fx.work.join(&lua);
+        fs::create_dir_all(lock.parent().expect("parent")).expect("mkdir");
+        fs::write(
+            &lock,
+            r#"{
+                "lychee": {
+                    "linux_x86_64": {"checksum_source": "file"},
+                    "windows_x86_64": {"checksum_source": null}
+                },
+                "ruff": {"linux_x86_64": {"checksum_source": "sums"}},
+                "taplo": {"linux_x86_64": {"checksum_source": null}}
+            }"#,
+        )
+        .expect("write");
+        for args in [&["add", "-A"][..], &["commit", "-q", "-m", "lock"]] {
+            drop(dx_test_git::git_ok(&fx.work, &fx.work, args));
+        }
+        let mut step = |_: &[String]| {
+            for file in [&lock, &lua_pins] {
+                fs::create_dir_all(file.parent().expect("parent")).expect("mkdir");
+            }
+            let cell = |file: &str| serde_json::json!({ "urls": [format!("{release}/{file}")] });
+            let cells = serde_json::json!({
+                "cells": {
+                    "linux_arm64": cell("b.zip"),
+                    "linux_x86_64": cell("a.zip"),
+                    "macos_arm64": cell("b.zip"),
+                },
+                "version": "2.0.0",
+            });
+            fs::write(&lua_pins, cells.to_string()).expect("write");
+            fs::write(
+                &lock,
+                r#"{
+                    "lychee": {
+                        "linux_x86_64": {"checksum_source": "file"},
+                        "windows_x86_64": {"checksum_source": null}
+                    },
+                    "ruff": {"linux_x86_64": {"checksum_source": "file"}},
+                    "taplo": {
+                        "linux_x86_64": {"checksum_source": null},
+                        "windows_x86_64": {"checksum_source": null}
+                    }
+                }"#,
+            )
+            .expect("write");
+            Ok(())
+        };
+        let all = Rules {
+            automerge: Some(Level::Major),
+            export: None,
+            fetch: &digests,
+            max_prs: 5,
+            patches: PatchDrops::default(),
+        };
+        let _outcomes = publish(
+            &fx.work,
+            &fx.tools,
+            &plan(tools, &[]),
+            &Scope::new(vec![pins::SET.into()]),
+            &all,
+            &[],
+            &mut step,
+        )
+        .expect("publish");
+        assert_eq!(fx.merges(), [(9, true)]);
+        let bodies: Vec<String> = fx
+            .calls()
+            .into_iter()
+            .filter_map(|call| match call {
+                ForgeCall::Create { body, .. } => Some(body),
+                _ => None,
+            })
+            .collect();
+        let [ref text] = *bodies.as_slice() else {
+            panic!("one pull request, not {bodies:?}");
+        };
+        for item in tools {
+            let listed = format!("- pins:{} 1.0.0 -> 2.0.0", item.candidate.package);
+            assert!(text.contains(&listed), "{text}");
+        }
+        assert_eq!(text.contains("compared with nothing"), !lines.is_empty());
+        assert!(text.ends_with(&lines.concat()), "{text}");
+        assert!(text.contains(&changed), "{text}");
+    }
+}
+
+#[test]
 fn a_rule_set_minor_and_a_bcr_bump_open_two_pull_requests() {
     let rule_set = plan(&bazel_items()[..1], &["bazel".to_owned()]);
     let fx = fixture("[]");
     let mut step = editing(fx.work.clone(), None);
     let none = Rules {
         automerge: None,
+        export: None,
+        fetch: &no_network,
         max_prs: 5,
         patches: PatchDrops::default(),
     };
@@ -797,7 +1187,7 @@ fn other_push_rejections_still_fail() {
     let failure = failed.result.as_ref().expect_err("expected an error");
     let mut out = Vec::new();
     let mut err = Vec::new();
-    let code = report_outcomes(&mut out, &mut err, &got, &[], false);
+    let code = report_outcomes(&mut out, &mut err, &got, &Findings::default(), false);
     let err_text = String::from_utf8_lossy(&err);
     assert_eq!(code, 1i32, "{err_text}");
     assert!(

@@ -4,9 +4,8 @@ load("@bazel_skylib//rules:write_file.bzl", "write_file")
 load("@rules_apple//apple:macos.bzl", "macos_application")
 load("@rules_apple//apple:providers.bzl", "AppleBinaryInfo", "AppleBundleInfo")
 load("@rules_apple//apple:versioning.bzl", "apple_bundle_version")
-load("@rules_cc//cc:objc_library.bzl", "objc_library")
 load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
-load("//apple/private/bundle:defs.bzl", "CC_COMPILER", "NO_PATH", "SIGNING_CERTIFICATE", "XCODE_CC", "cell_providers", "check_cell", "display", "flat_resources", "info_plist", "label_text", "library_archives", "resolved_xcode")
+load("//apple/private/bundle:defs.bzl", "CC_COMPILER", "NO_PATH", "SIGNING_CERTIFICATE", "XCODE_CC", "app_objc_library", "cell_providers", "check_cell", "display", "flat_resources", "info_plist", "label_text", "library_archives", "resolved_xcode")
 load("//apple/private/bundle:pins.bzl", "MACOS_DEPLOYMENT", "XCODE_VERSION")
 load("//apple/private/xcode:license.bzl", "XCODE_LICENSE_ATTR")
 load("//cli/launcher:defs.bzl", "NATIVE_LAUNCHER_ATTRS", "write_native_launcher")
@@ -371,15 +370,13 @@ def apple_macos_app(
             visibility = ["//visibility:private"],
         )
         entry_deps.append(":" + name + "_library")
-    objc_library(
+    app_objc_library(
         name = name + "_entry",
         srcs = srcs,
         hdrs = hdrs,
         deps = entry_deps + deps,
-        tags = ["manual"],
         testonly = testonly,
         target_compatible_with = MACOS_COMPATIBLE_WITH,
-        visibility = ["//visibility:private"],
     )
     apple_bundle_version(
         name = name + "_version",

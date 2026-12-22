@@ -1,9 +1,19 @@
 """macOS application selection coverage."""
 
+load("@bazel_skylib//lib:unittest.bzl", "asserts")
 load("//apple/private/bundle:validate.bzl", "bundle_id_errors", "bundle_version_errors")
 load("//apple/private/macos:app.bzl", "owner_relative_path")
 load("//apple/private/macos:validate.bzl", "macos_app_errors", "macos_default_app", "macos_plugin_errors")
-load("//core/testing:defs.bzl", "expect_equal", "load_tests")
+load("//core/testing:defs.bzl", "actions_test", "expect_equal", "load_tests")
+
+def _entry_warnings_impl(env, actions):
+    compiles = [action for action in actions if action.mnemonic == "ObjcCompile"]
+    asserts.true(env, len(compiles) > 0, "no ObjcCompile action")
+    for action in compiles:
+        for flag in ["-Werror", "-Wimplicit-retain-self"]:
+            asserts.true(env, flag in action.argv, "{} is missing: {}".format(flag, " ".join(action.argv)))
+
+entry_warnings_test = actions_test(_entry_warnings_impl)
 
 def _app(**kwargs):
     base = macos_default_app()

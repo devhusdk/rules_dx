@@ -112,6 +112,33 @@ mod tests {
         );
     }
 
+    fn starter_pin(bazel: &str) -> (Harness, Output) {
+        let harness = Harness::new("starter-pin")
+            .with("bazel", bazel)
+            .with("git", "")
+            .file(
+                "cli/adopt/src/scaffold/workflow.rs",
+                "pub const CONSUMER_WORKFLOW_PIN: &str = \"0123abcd\";\n",
+            );
+        let done = harness.run("DX_CHECK_STARTER_PIN_SH", &[]);
+        (harness, done)
+    }
+
+    #[test]
+    fn the_starter_pin_is_fetched_then_checked() {
+        let (harness, done) = starter_pin("");
+        dx_testing::assert_success(&done);
+        assert_eq!(
+            harness.calls(""),
+            [
+                "git fetch --depth=1 origin 0123abcd",
+                "bazel run //deploy/private/release:bump_version -- --check",
+            ]
+        );
+        let (_, refused) = starter_pin("*) echo pin differs; exit 1 ;;");
+        assert_refused(&refused, "pin differs");
+    }
+
     #[test]
     fn a_missing_release_file_stops_the_checksums() {
         let harness = Harness::new("checksums")

@@ -137,6 +137,9 @@ jobs:
       - name: Check the committed versions equal the tag
         if: ${{ !inputs.dry_run }}
         run: bash tools/ci/publish/check_versions.sh
+      - name: Check the commit the starters pin has the reusable workflows of the tag
+        if: ${{ !inputs.dry_run }}
+        run: bash tools/ci/publish/check_starter_pin.sh
       - name: Check the tag names the candidate commit
         if: ${{ !inputs.dry_run }}
         env:

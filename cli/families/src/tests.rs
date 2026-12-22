@@ -343,13 +343,13 @@ fn cc_toolchains_follow_the_named_languages() {
 
 #[test]
 fn build_settings_follow_the_named_languages() {
-    assert_eq!(build_settings_off(["python", "rust"]), ["go"]);
+    assert_eq!(build_settings_off(["python", "rust"]), ["go", "scala"]);
     assert_eq!(
         build_settings_off(["cc", "core", "yaml"]),
-        ["go", "python", "rust"]
+        ["go", "python", "rust", "scala"]
     );
     assert_eq!(
-        build_settings_off(["go", "python", "rust"]),
+        build_settings_off(["go", "python", "rust", "scala"]),
         Vec::<String>::new()
     );
     assert_eq!(build_settings_off(["not_a_language"]), Vec::<String>::new());

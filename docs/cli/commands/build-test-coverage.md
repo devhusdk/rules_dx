@@ -169,9 +169,11 @@ Args after `--` go to Bazel, except on `dx run`. Bazel startup options after `--
 dx build //app -- --local_resources=cpu=4
 ```
 
-When stdout is not a terminal, dx passes Bazel these quiet flags: `--show_progress_rate_limit=60`, `--noshow_loading_progress`, `--noshow_timestamps`, `--curses=no`, `--ui_event_filters=-info` and `--test_summary=none`. dx then hides Bazel's `DEBUG:` messages itself, except `print("WARNING: ...")` messages, such as module extension warnings. `-v` keeps full Bazel output.
+When stdout is not a terminal, dx passes Bazel these quiet flags: `--show_progress_rate_limit=60`, `--noshow_loading_progress`, `--noshow_timestamps`, `--curses=no` and `--test_summary=none`. dx then hides Bazel's `INFO:` and `DEBUG:` messages itself. It still shows everything your actions write, such as compiler warnings, and `print("WARNING: ...")` messages, such as module extension warnings. `-v` keeps full Bazel output, and so does your own `--ui_event_filters` after `--`.
 
-On Windows, when stderr is a terminal, dx passes `--ui_event_filters=-info,-debug` instead, so Bazel hides all `DEBUG:` messages, `print("WARNING: ...")` ones included.
+On Windows, when stderr is a terminal, dx hides none of these messages.
+
+Bazel prints at most 1 MiB of an action's stdout, and the same of its stderr. When an action writes more, Bazel prints none of it and says `exceeds maximum size of --experimental_ui_max_stdouterr_bytes`, with the path of the file that holds the full text. Read that file before the next build, which deletes it. To print output of any size, pass `-- --experimental_ui_max_stdouterr_bytes=-1`.
 
 `build`, `test` and `coverage` also pass `--skip_incompatible_explicit_targets`, so targets that cannot build on this platform are skipped.
 
@@ -256,7 +258,7 @@ dx drops command lines and never reports environment variables.
 
 ## Keeping `.cache/dx` in step
 
-After `dx build`, `dx test`, `dx coverage`, `dx run` or `dx check` succeeds in a workspace that `dx sync` has set up, dx runs `dx sync` again with the targets the last `dx sync` was given. Bazel's action cache decides what to rebuild, so a sync with nothing changed is quick and writes nothing. When the selected setup changes, dx prints `dx: synced .cache/dx (codegen changed)` on stderr.
+After `dx build`, `dx test`, `dx coverage`, `dx run` or `dx check` succeeds in a workspace that `dx sync` has set up, dx runs `dx sync` again with the targets the last `dx sync` was given. The sync uses the build mode and the Bazel options of the command it follows. Bazel's action cache decides what to rebuild, so a sync with nothing changed is quick and writes nothing. When the selected setup changes, dx prints `dx: synced .cache/dx (codegen changed)` on stderr.
 
 A failed sync prints `dx: warning: sync_failed: <reason>; next: dx sync` and keeps the exit code.
 

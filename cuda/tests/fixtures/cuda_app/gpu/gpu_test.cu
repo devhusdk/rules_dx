@@ -1,3 +1,4 @@
+#include <cstddef>
 #include <vector>
 
 #include "cuda/tests/fixtures/cuda_app/kernels/kernels.h"
@@ -15,9 +16,9 @@ extern "C" int dx_gpu_test_main(void) {
   const int n = 4096;
   std::vector<int> a(n);
   std::vector<int> b(n);
-  for (int i = 0; i < n; ++i) {
-    a[i] = i % 97;
-    b[i] = (i * 7) % 89;
+  for (size_t i = 0; i < a.size(); ++i) {
+    a[i] = static_cast<int>(i % 97);
+    b[i] = static_cast<int>((i * 7) % 89);
   }
 
   std::vector<int> want_add(n);

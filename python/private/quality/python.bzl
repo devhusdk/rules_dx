@@ -10,20 +10,17 @@ TOOLS = {
         "config": real_config_flag("//config:config_pydoclint"),
         "kind": "executable",
         "resources": "medium",
-        "shard": "py",
     },
     "ruff": {
         "capabilities": ["format", "lint"],
         "config": real_config_flag("//config:config_ruff"),
         "kind": "file",
         "resources": "tiny",
-        "shard": "py",
     },
     "ty": {
         "config": real_config_flag("//config:config_ty"),
         "kind": "file",
         "resources": "tiny",
-        "shard": "py",
     },
 }
 
@@ -31,17 +28,14 @@ SHARD_SPECS = {
     "real_python_format": {
         "capability": "format",
         "doc": "Additive Python format family aspect (ruff format).",
-        "shard": "py",
     },
     "real_python_typecheck": {
         "capability": "typecheck",
         "doc": "Additive Python typecheck family aspect (ty).",
-        "shard": "py",
     },
     "real_python_lint": {
         "capability": "lint",
         "doc": "Additive Python lint family aspect (pydoclint).",
-        "shard": "py",
     },
 }
 
@@ -89,6 +83,7 @@ HOOKS = {"ty": _ty_hook}
 _CFG = real_config(
     tools = TOOLS,
     shard_specs = SHARD_SPECS,
+    shard = "py",
     hook_order = HOOK_ORDER,
     context_hooks = HOOKS,
 )

@@ -59,6 +59,7 @@ fn finished() -> Value {
         phases: vec![
             PhaseWall::new("test".to_owned(), 1500, Some(ActionCounts::default())),
             PhaseWall::new("build".to_owned(), 900, None).with_build(
+                Some(1200),
                 Some(600),
                 vec![MnemonicCpu {
                     cpu_ms: 400,

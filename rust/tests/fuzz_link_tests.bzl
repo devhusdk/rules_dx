@@ -39,7 +39,7 @@ def fuzz_link_tests(name, fuzz_target):
     """Checks rust_fuzz_test links as a console program on Windows x86_64 and which reason its program gives where it cannot build."""
     probe = name + "_probe"
     gate_probe(name = probe, gate = FUZZ_COMPATIBLE_WITH, tags = ["manual"])
-    _windows_subsystem_test(name = name + "_windows_subsystem", target_under_test = fuzz_target)
+    _windows_subsystem_test(name = name + "_windows_subsystem", size = "small", target_under_test = fuzz_target)
     _linux_test(name = name + "_linux", target_under_test = ":" + probe, expected = unsupported("rust_fuzz_without_asan"))
     _linux_asan_test(name = name + "_linux_asan", target_under_test = ":" + probe, expected = [])
     _windows_x86_64_test(name = name + "_windows_x86_64", target_under_test = ":" + probe, expected = [])

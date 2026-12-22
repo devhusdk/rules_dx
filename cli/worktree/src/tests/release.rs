@@ -8,6 +8,7 @@ use core::time::Duration;
 use dx_atomic_fs::lease;
 use dx_path::state;
 use dx_process_core::capture;
+use dx_test_wait::time_left;
 use std::fs;
 use std::path::PathBuf;
 #[cfg(target_os = "linux")]
@@ -589,15 +590,15 @@ fn a_dx_command_in_a_released_slot_refuses() {
     let mut freed = seen.clone();
     freed.free();
     pool.write(&freed).expect("free");
-    let waited = hold_busy_at(&base, &seen, Duration::from_secs(5), command_clock)
-        .expect_err("released meanwhile");
+    let waited =
+        hold_busy_at(&base, &seen, time_left(), command_clock).expect_err("released meanwhile");
     assert_eq!(waited.message(), released);
     pool.write(&seen).expect("lease again");
     let _unused = ops::release(&pool, &host, &who("s1", 10), &path, true).expect("release");
     host.advance(ops::RELEASE_LIVE_IDLE_SECS + 1);
     let free = pool.record(slot).expect("record");
-    let stale = hold_busy_at(&base, &free, Duration::from_secs(5), command_clock)
-        .expect_err("a released slot");
+    let stale =
+        hold_busy_at(&base, &free, time_left(), command_clock).expect_err("a released slot");
     assert_eq!(stale.message(), released);
 }
 
@@ -630,8 +631,8 @@ fn add_reuses_the_released_slot_its_callers_shell_sits_in_and_never_grows_past_t
     let shell = shell_in::ShellIn::start(&first.path);
     *host.scan_as.lock().expect("scan as") = Some(shell.caller);
     let mut neighbour = dx_test_scratch::KillOnDrop::new(
-        process::Command::new("sleep")
-            .arg("600")
+        process::Command::new(dx_testing::process_probe())
+            .arg("--hold")
             .current_dir(&first.path)
             .spawn()
             .expect("neighbour"),
@@ -667,7 +668,7 @@ fn a_dx_command_waiting_on_the_slot_gate_refuses_once_the_slot_is_released() {
     let waiter = thread::spawn(move || {
         let locked = lease::acquire_shared_at(&gate, Duration::ZERO).is_err();
         ready_tx.send(locked).expect("ready");
-        let outcome = hold_busy_at(&base, &seen, Duration::from_secs(60), command_clock)
+        let outcome = hold_busy_at(&base, &seen, time_left(), command_clock)
             .err()
             .map(|error| error.message().to_owned());
         (outcome, seen_let_go.load(Ordering::SeqCst))

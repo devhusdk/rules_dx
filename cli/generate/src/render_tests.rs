@@ -1,6 +1,7 @@
 use crate::tools_gen;
 use alloc::collections::{BTreeMap, BTreeSet};
 use dx_config::config;
+use dx_shipped_configs::SHIPPED_CONFIGS;
 use dx_testing::CommandExt as _;
 use std::env;
 use std::fs;
@@ -161,13 +162,21 @@ fn exported_to_dx(out: &BTreeMap<String, Vec<u8>>) -> BTreeSet<String> {
 }
 
 fn rendered(inputs: &Inputs) -> BTreeMap<String, Vec<u8>> {
-    let once = render(inputs).expect("renders");
+    let once = render(inputs, SHIPPED_CONFIGS).expect("renders");
     assert_eq!(
-        render(inputs).expect("renders"),
+        render(inputs, SHIPPED_CONFIGS).expect("renders"),
         once,
         "rendering is stable"
     );
     once
+}
+
+fn shipped(path: &str) -> &'static str {
+    SHIPPED_CONFIGS
+        .iter()
+        .find(|entry| entry.0 == path)
+        .map(|entry| entry.1)
+        .expect("a shipped config")
 }
 
 fn case(name: &str) -> Inputs {
@@ -215,7 +224,7 @@ fn each_case_ships_the_bases_of_the_tools_its_policy_runs_and_exports_its_bound_
         let want: BTreeMap<String, &str> = tools_gen::TOOL_CONFIGS
             .iter()
             .filter(|config| run.contains(config.id))
-            .filter_map(|config| Some((crate::base_path(config)?, config.shipped)))
+            .filter_map(|config| Some((crate::base_path(config)?, shipped(config.shipped))))
             .collect();
         let shipped: BTreeMap<String, &str> = out
             .iter()
@@ -292,7 +301,7 @@ fn a_narrower_export_is_an_error() {
         name: "BUILD".to_owned(),
         text: "exports_files([\"ruff.toml\"], visibility = [\"//tools:__pkg__\"])\n".to_owned(),
     });
-    let error = render(&case).expect_err("narrow visibility");
+    let error = render(&case, SHIPPED_CONFIGS).expect_err("narrow visibility");
     assert_eq!(
         error,
         GenerateError::NarrowExport {
@@ -315,7 +324,7 @@ fn a_glob_export_is_an_error() {
         name: "BUILD.bazel".to_owned(),
         text: "exports_files(glob([\"*.toml\"]))\n".to_owned(),
     });
-    let error = render(&case).expect_err("glob export");
+    let error = render(&case, SHIPPED_CONFIGS).expect_err("glob export");
     assert_eq!(
         error,
         GenerateError::NonLiteralExport {
@@ -435,7 +444,7 @@ fn a_glob_export_needs_nothing() {
             name: "BUILD.bazel".to_owned(),
             text: build.to_owned(),
         });
-        let out = render(&case).expect("nothing to export");
+        let out = render(&case, SHIPPED_CONFIGS).expect("nothing to export");
         assert!(!out.contains_key("BUILD.bazel"), "{build}");
     }
 }
@@ -461,7 +470,7 @@ fn a_positional_visibility_is_read_as_visibility() {
         text: "exports_files([\"ruff.toml\"], [\"//tools:__pkg__\"])\n".to_owned(),
     });
     assert_eq!(
-        render(&case).expect_err("narrow visibility"),
+        render(&case, SHIPPED_CONFIGS).expect_err("narrow visibility"),
         GenerateError::NarrowExport {
             build: "BUILD".to_owned(),
             file: "ruff.toml".to_owned(),
@@ -554,7 +563,7 @@ fn a_reference_that_cannot_be_bound_is_an_error() {
             &["ruff.toml"],
         );
         assert_eq!(
-            render(&case).expect_err("unbindable reference"),
+            render(&case, SHIPPED_CONFIGS).expect_err("unbindable reference"),
             GenerateError::Reference {
                 tool: "ruff".to_owned(),
                 file: "ruff.toml".to_owned(),
@@ -704,6 +713,15 @@ const fn rc_case(
 }
 
 #[test]
+fn a_selected_tool_without_its_shipped_config_is_an_error() {
+    let error = render(&case("rust"), &[]).expect_err("no contents");
+    assert!(
+        matches!(error, GenerateError::MissingConfig { .. }),
+        "{error}"
+    );
+}
+
+#[test]
 fn the_rc_holds_the_policy_and_the_flags_of_the_detected_families() {
     let clippy = tools_gen::TOOL_CONFIGS
         .iter()
@@ -756,8 +774,7 @@ fn the_rc_holds_the_policy_and_the_flags_of_the_detected_families() {
         }
         if case.clippy {
             expected.extend(
-                clippy
-                    .shipped
+                shipped(clippy.shipped)
                     .lines()
                     .map(str::trim)
                     .filter(|line| !line.is_empty())

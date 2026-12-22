@@ -596,9 +596,8 @@ fn unreadable_untracked_source_is_unavailable() {
     harness.write_source("src/n.py", "a = 1\n");
     let full = harness.workspace.join("src/n.py");
     fs::set_permissions(&full, Permissions::from_mode(0o000)).expect("chmod");
-    let Err(unreadable) = fs::read(&full) else {
-        return;
-    };
+    dx_test_scratch::obey_permissions();
+    let unreadable = fs::read(&full).expect_err("the mode forbids reading");
     script(&harness, &changes("", "src/n.py\0"));
     coverage_minimums(&harness, "min_changed_lines = 60");
     let (code, out, _) = harness.run(&["coverage", "--output=json"]);

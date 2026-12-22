@@ -74,6 +74,19 @@ go_library(
 )
 
 go_library(
+    name = "ignored",
+    srcs = ["ignored.go"],
+    importpath = "rules_dx/go/tests/fixtures/staticcheck/ignored",
+)
+
+go_library(
+    name = "unexplained",
+    srcs = ["unexplained.go"],
+    importpath = "rules_dx/go/tests/fixtures/staticcheck/unexplained",
+    tags = ["manual"],
+)
+
+go_library(
     name = "unused_value",
     srcs = ["unused_value.go"],
     importpath = "rules_dx/go/tests/fixtures/staticcheck/unusedvalue",

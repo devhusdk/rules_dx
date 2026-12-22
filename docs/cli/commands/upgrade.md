@@ -39,14 +39,15 @@ Without `--to`, `dx upgrade` reads `modules/rules_dx/metadata.json` from the reg
 
 ## What `--apply` writes
 
-1. The `rules_dx` `bazel_dep` version in the root `MODULE.bazel`. It must be one line, `bazel_dep(name = "rules_dx", version = "...")`. A dep in an `include()`d file or spread over several lines is refused and nothing is written.
+1. The `rules_dx` `bazel_dep` version in the root `MODULE.bazel`. It must be a plain string, such as `version = "1.2.3"`. The dep may span several lines. A dep in an `include()`d file is refused and nothing is written.
 2. `MODULE.bazel.lock`, through `bazel mod deps --lockfile_mode=update`. Skipped when absent. When an extension locks an entry other than `general`, so the lock would differ per host, `dx upgrade` names the extension, restores both files and exits `1`.
 3. When `--to` differs from this `dx`, the `--to` binary runs `bazel run @rules_dx//dx/launch:dx -- upgrade --to <to> --apply` and writes the rest. This `dx` returns its exit code.
 4. The `uses:` pin in an existing `.github/workflows/ci.yml`. The caller carries no version input.
-5. The dx block of an existing `AGENTS.md`.
-6. A stale `.dx/bazelrc` preset. `.bazelrc` is untouched.
-7. Missing dx entries in existing hooks files, and the `AGENTS.md` import in an existing `CLAUDE.md`.
-8. Editor files in `.cache/dx/ide/`. A failed refresh prints one `ide_refresh_failed` warning and keeps the exit code.
+5. The version in an existing `.bazelversion`, when it is a `devhusdk/` version.
+6. The dx block of an existing `AGENTS.md`.
+7. A stale `.dx/bazelrc` preset. `.bazelrc` is untouched.
+8. Missing dx entries in existing hooks files, and the `AGENTS.md` import in an existing `CLAUDE.md`.
+9. Editor files in `.cache/dx/ide/`. A failed refresh prints one `ide_refresh_failed` warning and keeps the exit code.
 
 Steps 1 and 2 are skipped when `rules_dx` is already at `--to`. No step creates a launcher, `AGENTS.md`, `CLAUDE.md`, `.vscode/settings.json` or `ci.yml`.
 

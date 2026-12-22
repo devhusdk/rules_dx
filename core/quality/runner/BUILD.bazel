@@ -227,7 +227,6 @@ rust_test(
         "src/real/tests/js.rs",
         "src/real/tests/keep_sorted.rs",
         "src/real/tests/python.rs",
-        "src/real/tests/replay.rs",
         "src/real/tests/shell.rs",
         "src/real/tests/tombi.rs",
         "src/real/tests/tool_env/analyzer_cases.rs",

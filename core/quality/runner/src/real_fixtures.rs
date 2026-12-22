@@ -126,7 +126,6 @@ pub(super) fn backend_for(tool_id: &str, tool: RealTool, spawn: Spawn) -> RealBa
         tools,
         scratch_parent: std::env::temp_dir(),
         scratch_roots: RefCell::default(),
-        replay: None,
         spawn,
         clippy_fixes: RefCell::default(),
         argv_limit: commands::windows_argv_limit,

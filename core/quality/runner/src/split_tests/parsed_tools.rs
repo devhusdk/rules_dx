@@ -485,6 +485,18 @@ fn preflight_tools_read_their_runs_and_preflight_from_the_plan() {
         },
         PreflightCase {
             capability: "lint",
+            config: ("cfg/.cfnlintrc.yaml", ""),
+            files: &[("b.yaml", "plain: 1\n")],
+            flagged: &["b.yaml"],
+            outputs: Vec::new(),
+            tool: Tool {
+                class: "cloudformation",
+                file: "b.yaml",
+                id: "cfn_lint",
+            },
+        },
+        PreflightCase {
+            capability: "lint",
             config: (
                 "cfg/bound.kubeconform.json",
                 r#"{"kubernetes_version":"1.31.0","skip_kinds":[],"core_dir":"schemas.kubeconform/core","crd_dir":"schemas.kubeconform/crd"}"#,
@@ -568,6 +580,33 @@ fn preflight_tools_read_their_runs_and_preflight_from_the_plan() {
             .collect();
         assert_eq!(paths, flagged, "{} {capability}", tool.id);
     }
+}
+
+#[test]
+fn planning_refuses_a_bad_cfn_lint_config_when_no_template_reaches_the_tool() {
+    let tool = Tool {
+        class: "cloudformation",
+        file: "b.yaml",
+        id: "cfn_lint",
+    };
+    let (_dir, root, request) = tool_request(&tool, "lint", "plain: 1\n");
+    let mirror = "cfg/.cfnlintrc.yaml";
+    let bound = root.join("bound.cfg");
+    fs::write(&bound, "bogus: 1\n").unwrap();
+    edited(&request, |doc| {
+        let entry = &mut doc["tools"][tool.id];
+        entry["config"] = json!(mirror);
+        entry["files"] = json!([{"mirror_rel": mirror, "exec": bound.to_str().unwrap()}]);
+    });
+    let error = plan(
+        request.to_str().unwrap(),
+        root.join("plan.json").to_str().unwrap(),
+    )
+    .unwrap_err();
+    assert!(
+        error.contains("cfn_lint config key `bogus` is not allowed"),
+        "{error}"
+    );
 }
 
 #[test]

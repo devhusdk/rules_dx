@@ -71,9 +71,7 @@ pub(super) const TOOLS: &[ToolDef] = &[
                 let Some(cfg) = call.config else {
                     return Err(missing_base(tool_id));
                 };
-                if backend.replay.is_none() {
-                    RealBackend::extract_scalafix_semanticdb(tool_id, tool, scratch)?;
-                }
+                RealBackend::extract_scalafix_semanticdb(tool_id, tool, scratch)?;
                 let classpath = super::staging::scalafix_classpath(
                     &super::staging::staged_names(tool),
                     scratch.root(),

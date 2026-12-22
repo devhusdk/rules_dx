@@ -275,16 +275,14 @@ pub(super) const TOOLS: &[ToolDef] = &[
                 ));
             };
             let source = Path::new(layout);
-            if backend.replay.is_none() {
-                let layout_dir = scratch.root().join(OCI_LAYOUT_DIR_REL);
-                let from = std::env::current_dir()
-                    .map_err(|err| execution(tool_id, format!("working directory: {err}")))?
-                    .join(source);
-                copy_layout(&from, &layout_dir)
-                    .map_err(|err| execution(tool_id, format!("copy {}: {err}", from.display())))?;
-                write_image_ignore(scratch.root())
-                    .map_err(|err| execution(tool_id, format!("write ignore file: {err}")))?;
-            }
+            let layout_dir = scratch.root().join(OCI_LAYOUT_DIR_REL);
+            let from = std::env::current_dir()
+                .map_err(|err| execution(tool_id, format!("working directory: {err}")))?
+                .join(source);
+            copy_layout(&from, &layout_dir)
+                .map_err(|err| execution(tool_id, format!("copy {}: {err}", from.display())))?;
+            write_image_ignore(scratch.root())
+                .map_err(|err| execution(tool_id, format!("write ignore file: {err}")))?;
             let relative = Path::new(OCI_LAYOUT_DIR_REL);
             let invocation = commands::trivy_image_config_check(&tool.binary, relative, &cache);
             let out = backend.run(tool_id, tool, &invocation, scratch)?;
@@ -309,22 +307,19 @@ pub(super) const TOOLS: &[ToolDef] = &[
             let source = Path::new(layout);
             let archive = scratch.root().join(DOCKER_ARCHIVE_REL);
             let staged = structure_test_configs(scratch.root(), configs);
-            if backend.replay.is_none() {
-                let cwd = std::env::current_dir()
-                    .map_err(|err| execution(tool_id, format!("working directory: {err}")))?;
-                quality_exec_schema::oci::docker_archive(&cwd.join(source), &archive).map_err(
-                    |err| execution(tool_id, format!("archive {}: {err}", source.display())),
-                )?;
-                for (config, target) in configs.iter().zip(&staged) {
-                    let from = cwd.join(config);
-                    let copied = target
-                        .parent()
-                        .map_or(Ok(()), std::fs::create_dir_all)
-                        .and_then(|()| std::fs::copy(&from, target).map(|_bytes| ()));
-                    copied.map_err(|err| {
-                        execution(tool_id, format!("copy {}: {err}", from.display()))
-                    })?;
-                }
+            let cwd = std::env::current_dir()
+                .map_err(|err| execution(tool_id, format!("working directory: {err}")))?;
+            quality_exec_schema::oci::docker_archive(&cwd.join(source), &archive).map_err(
+                |err| execution(tool_id, format!("archive {}: {err}", source.display())),
+            )?;
+            for (config, target) in configs.iter().zip(&staged) {
+                let from = cwd.join(config);
+                let copied = target
+                    .parent()
+                    .map_or(Ok(()), std::fs::create_dir_all)
+                    .and_then(|()| std::fs::copy(&from, target).map(|_bytes| ()));
+                copied
+                    .map_err(|err| execution(tool_id, format!("copy {}: {err}", from.display())))?;
             }
             let refs: Vec<&Path> = staged.iter().map(PathBuf::as_path).collect();
             let invocation =

@@ -241,11 +241,13 @@ fn replaying_restores_the_files_a_run_wrote_under_the_scratch() {
             String::from_utf8(staged.recorded(report.to_str().unwrap().as_bytes())).unwrap(),
             staged.recorded(format!("[{:?}]", report.to_str().unwrap()).as_bytes()),
         )]),
+        stderr: b"socket ${short_tmp}/s".to_vec(),
         stdout: staged.recorded(root.as_bytes()),
         ..Run::default()
     };
     let out = replayed("xml_check", &run, root, &staged.execroot).unwrap();
     assert_eq!(out.code, Some(1));
+    assert_eq!(out.stderr, format!("socket {root}/s").as_bytes());
     assert_eq!(out.stdout, root.as_bytes());
     assert_eq!(
         fs::read_to_string(&report).unwrap(),

@@ -12,6 +12,8 @@ visibility("private")
 
 _XCODES = str(Label("//apple/private/provisioning:managed_xcodes"))
 
+_OLDER_XCODES = str(Label("//apple/tests:older_xcodes"))
+
 _IOS_SIM = str(Label("@apple_support//platforms:ios_sim_arm64"))
 
 _IOS_DEVICE = str(Label("@apple_support//platforms:ios_arm64"))
@@ -41,6 +43,18 @@ _simulator_no_xcode_test = failure_test_rule({
     "//command_line_option:platforms": [_IOS_SIM],
 })
 
+_simulator_older_xcode_test = failure_test_rule({
+    "//command_line_option:ios_minimum_os": "17.0",
+    "//command_line_option:platforms": [_IOS_SIM],
+    "//command_line_option:xcode_version_config": _OLDER_XCODES,
+})
+
+_simulator_future_os_test = failure_test_rule({
+    "//command_line_option:ios_minimum_os": "99.0",
+    "//command_line_option:platforms": [_IOS_SIM],
+    "//command_line_option:xcode_version_config": _XCODES,
+})
+
 _device_test = failure_test_rule({
     "//command_line_option:ios_minimum_os": "17.0",
     "//command_line_option:platforms": [_IOS_DEVICE],
@@ -58,13 +72,29 @@ _macos_no_xcode_test = failure_test_rule({
     "//command_line_option:platforms": [_MACOS],
 })
 
+_macos_older_xcode_test = failure_test_rule({
+    "//command_line_option:macos_minimum_os": "14.0",
+    "//command_line_option:platforms": [_MACOS],
+    "//command_line_option:xcode_version_config": _OLDER_XCODES,
+})
+
+_macos_future_os_test = failure_test_rule({
+    "//command_line_option:macos_minimum_os": "99.0",
+    "//command_line_option:platforms": [_MACOS],
+    "//command_line_option:xcode_version_config": _XCODES,
+})
+
 _RULES = {
     "device": _device_test,
     "host": _host_test,
     "macos": _macos_test,
+    "macos_future_os": _macos_future_os_test,
     "macos_no_xcode": _macos_no_xcode_test,
+    "macos_older_xcode": _macos_older_xcode_test,
     "simulator": _simulator_test,
+    "simulator_future_os": _simulator_future_os_test,
     "simulator_no_xcode": _simulator_no_xcode_test,
+    "simulator_older_xcode": _simulator_older_xcode_test,
 }
 
 def cell_failure_test(name, target, config, expected_failure_substring, **kwargs):

@@ -340,30 +340,11 @@ func (o *starlarkOwner) owns(target string) bool {
 
 func globMatchesAny(patterns []string, target string) bool {
 	for _, pattern := range patterns {
-		if globSegmentsMatch(strings.Split(pattern, "/"), strings.Split(target, "/")) {
+		if common.MatchGlob(pattern, target) {
 			return true
 		}
 	}
 	return false
-}
-
-func globSegmentsMatch(pattern, segments []string) bool {
-	if len(pattern) == 0 {
-		return len(segments) == 0
-	}
-	if pattern[0] == "**" {
-		for i := 0; i <= len(segments); i++ {
-			if globSegmentsMatch(pattern[1:], segments[i:]) {
-				return true
-			}
-		}
-		return false
-	}
-	if len(segments) == 0 {
-		return false
-	}
-	ok, err := path.Match(pattern[0], segments[0])
-	return err == nil && ok && globSegmentsMatch(pattern[1:], segments[1:])
 }
 
 func starlarkSrcs(pkgDir string) *starlarkOwner {

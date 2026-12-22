@@ -82,30 +82,9 @@ func matchesWorkspace(patterns []string, rel string) bool {
 		negate := strings.HasPrefix(p, "!")
 		p = strings.Trim(strings.TrimPrefix(p, "!"), "/")
 		p = strings.TrimPrefix(p, "./")
-		if matchSegments(strings.Split(p, "/"), strings.Split(rel, "/")) {
+		if MatchGlob(p, rel) {
 			matched = !negate
 		}
 	}
 	return matched
-}
-
-func matchSegments(pat, segs []string) bool {
-	if len(pat) == 0 {
-		return len(segs) == 0
-	}
-	if pat[0] == "**" {
-		for i := 0; i <= len(segs); i++ {
-			if matchSegments(pat[1:], segs[i:]) {
-				return true
-			}
-		}
-		return false
-	}
-	if len(segs) == 0 {
-		return false
-	}
-	if ok, _ := path.Match(pat[0], segs[0]); !ok {
-		return false
-	}
-	return matchSegments(pat[1:], segs[1:])
 }

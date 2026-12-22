@@ -1,6 +1,6 @@
 """Default label of each quality tool label_flag in //config."""
 
-visibility(["//cli/generate", "//core/quality", "//core/quality/testdata", "//rego/private"])
+visibility(["//cli/generate", "//core/quality", "//core/quality/testdata", "//core/testing", "//rego/private"])
 
 TOOL_DEFAULTS = {
     "tool_actionlint": "@dx_tools//:actionlint",

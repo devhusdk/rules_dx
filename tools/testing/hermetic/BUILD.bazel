@@ -1,6 +1,6 @@
 load("//core:platform_key.bzl", "only_on")
 load("//core/quality:fixtures.bzl", "real_source_target")
-load("//core/tests:no_coverage_tests.bzl", "no_coverage_build_scripts_test")
+load("//core/testing:no_coverage_build_scripts.bzl", "no_coverage_build_scripts_test")
 load("//rust:defs.bzl", "rust_binary", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load("//tools/testing:nested_bazel.bzl", "CONSUMER_MAVEN_DATA", "NESTED_BAZEL_DATA", "NESTED_BAZEL_ENV")

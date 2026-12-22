@@ -8,8 +8,8 @@ load("@rules_java//java/toolchains:java_package_configuration.bzl", "java_packag
 load("@rules_java//toolchains:default_java_toolchain.bzl", "default_java_toolchain")
 load("//core:pins_data.bzl", "ARCHIVES")
 load("//core/testing:defs.bzl", "expect_equal", "expect_true", "starlark_test")
-load("//java/tests:java_toolchain_tests.bzl", "java_coverage_sandboxing_test", "java_multiplex_sandboxing_test", "patched_jar_runtime_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
+load(":java_toolchain_tests.bzl", "java_coverage_sandboxing_test", "java_multiplex_sandboxing_test", "patched_jar_runtime_test")
 load(":patched_jar.bzl", "patched_jar")
 
 package_group(
@@ -142,6 +142,7 @@ real_source_target(
     name = "corpus_starlark",
     starlark_srcs = [
         "BUILD.bazel",
+        "java_toolchain_tests.bzl",
         "patched_jar.bzl",
     ],
     tags = ["corpus"],

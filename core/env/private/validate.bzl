@@ -2,7 +2,7 @@
 
 load("//core:plan_shard.bzl", "plan_shard_has_control_char")
 
-visibility(["//core/env/tests"])
+visibility(["//core/env"])
 
 _HOST_RESERVED_STEMS = (
     "aux",

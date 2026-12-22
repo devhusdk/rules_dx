@@ -192,25 +192,25 @@ _REAL_BASE_ATTRS = {
     ),
     "_breaking_against": attr.label(default = "//config:buf_breaking_against", allow_files = True),
     "_runner": attr.label(
-        default = "@dx_prebuilt//:quality_runner",
+        default = "@dx_prebuilt//dx:quality_runner",
         executable = True,
         cfg = "exec",
         allow_files = True,
     ),
     "_quality_plan": attr.label(
-        default = "@dx_prebuilt//:quality_plan",
+        default = "@dx_prebuilt//dx:quality_plan",
         executable = True,
         cfg = "exec",
         allow_files = True,
     ),
     "_quality_exec": attr.label(
-        default = "@dx_prebuilt//:quality_exec",
+        default = "@dx_prebuilt//dx:quality_exec",
         executable = True,
         cfg = "exec",
         allow_files = True,
     ),
     "_quality_parse": attr.label(
-        default = "@dx_prebuilt//:quality_parse",
+        default = "@dx_prebuilt//dx:quality_parse",
         executable = True,
         cfg = "exec",
         allow_files = True,
@@ -342,7 +342,7 @@ def _split_actions(ctx, splits):
             inputs = inputs,
             tools = tools,
             outputs = [plans[index] for index in indexes] + [parse_plans[index] for index in indexes],
-            arguments = [plan_args],
+            arguments = ["quality_plan", plan_args],
             mnemonic = "DxQualityPlan",
             execution_requirements = quality_execution_requirements("plan"),
             resource_set = dx_quality_worker_resources,
@@ -360,7 +360,7 @@ def _split_actions(ctx, splits):
                 inputs = depset([plans[index] for index in part], transitive = [inputs]),
                 tools = run.tools,
                 outputs = [captures[index] for index in part],
-                arguments = [run.args],
+                arguments = run.args,
                 env = run.env,
                 mnemonic = part_shards[0].mnemonic,
                 execution_requirements = quality_execution_requirements(kind),
@@ -379,7 +379,7 @@ def _split_actions(ctx, splits):
             inputs = depset([captures[index] for index in indexes] + [parse_plans[index] for index in indexes], transitive = [inputs]),
             tools = tools,
             outputs = [outs[index] for index in indexes],
-            arguments = [parse_args],
+            arguments = ["quality_parse", parse_args],
             mnemonic = "DxQualityParse",
             execution_requirements = quality_execution_requirements("parse"),
             resource_set = dx_quality_worker_resources,
@@ -401,9 +401,9 @@ def _exec_run(ctx, kind, pairs, hosted, tools):
         for (plan, capture) in pairs:
             args.add("--plan", plan)
             args.add("--capture", capture)
-        return struct(executable = ctx.executable._quality_exec, args = args, tools = tools, env = {})
+        return struct(executable = ctx.executable._quality_exec, args = ["quality_exec", args], tools = tools, env = {})
     args.add(ctx.executable._quality_exec, format = "exec=%s")
-    args.add("arg=--hosted")
+    args.add_all(["quality_exec", "--hosted"], format_each = "arg=%s")
     for (plan, capture) in pairs:
         args.add_all(["--plan", plan, "--capture", capture], format_each = "arg=%s")
     for tool in sorted(hosted.keys()):
@@ -412,7 +412,7 @@ def _exec_run(ctx, kind, pairs, hosted, tools):
         args.add_joined(hosted[tool].classpath, join_with = "\t", format_joined = "classpath=%s", omit_if_empty = False)
     return struct(
         executable = ctx.executable._jvm_host,
-        args = args,
+        args = [args],
         tools = tools + [ctx.attr._quality_exec[DefaultInfo].files_to_run],
         env = _HOSTED_ENV,
     )
@@ -1069,7 +1069,7 @@ def _real_pipeline_action(cfg, target, ctx, capability, allowed_tools, output_su
         inputs = all_inputs,
         tools = shard.tools,
         outputs = [out],
-        arguments = [args],
+        arguments = ["quality_runner", args],
         mnemonic = shard.mnemonic,
         resource_set = dx_quality_worker_resources,
         progress_message = "Dx real quality " + capability + " (" + shard_name + ") %{label}",

@@ -1,3 +1,4 @@
+load("//cli/launcher:subcommand_binary.bzl", "subcommand_binary")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//core/quality:tools_gen.bzl", "tools_gen", "tools_support_gen")
 load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
@@ -92,6 +93,7 @@ rust_library(
         "//core/quality/notebook:quality_notebook_lib",
         "//core/quality/parse:quality_parse_lib",
         "//core/quality/result:quality_result",
+        "//core/quality/worker:quality_worker",
         "@dx_crates//serde",
         "@dx_crates//serde_json",
         "@dx_crates//thiserror",
@@ -136,18 +138,16 @@ rust_test(
     ],
 )
 
-rust_binary(
+subcommand_binary(
     name = "quality_runner",
-    srcs = ["src/main.rs"],
-    crate_name = "quality_runner",
-    crate_root = "src/main.rs",
-    visibility = ["//visibility:public"],
-    deps = [":quality_runner_live"],
+    entry = "quality_runner_live::run_cli",
+    lib = ":quality_runner_live",
 )
 
 binary_exit_test(
     name = "quality_runner_exit_test",
     args = [
+        "quality_runner",
         "--bogus",
     ],
     binary = ":quality_runner",
@@ -176,7 +176,6 @@ exports_files([
     "Cargo.toml",
     "src/entry.rs",
     "src/lib.rs",
-    "src/main.rs",
     "src/matrix_harness.rs",
     "src/real/staging.rs",
     "src/real/tool_env.rs",
@@ -352,6 +351,7 @@ rust_test(
         "//core/quality/parse:quality_parse_lib",
         "//core/quality/result:quality_result",
         "//core/quality/tools/xml:quality_xml_check",
+        "//core/quality/worker:quality_worker",
         "//tools/testing:dx_testing",
         "@dx_crates//serde",
         "@dx_crates//serde_json",

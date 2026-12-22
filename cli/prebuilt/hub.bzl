@@ -23,12 +23,8 @@ SOURCE_TOOLS = {
     "collect_native": "@rules_dx//tools/coverage/collect:collect_native",
     "deploy_tool": "@rules_dx//deploy/private:deploy_tool",
     "lsp_check": "@rules_dx//core/quality/lsp_check:lsp_check",
-    "quality_exec": "@rules_dx//core/quality/exec:quality_exec",
     "quality_markdown": "@rules_dx//core/quality/markdown:quality_markdown",
     "quality_notebook": "@rules_dx//core/quality/notebook:quality_notebook",
-    "quality_parse": "@rules_dx//core/quality/parse:quality_parse",
-    "quality_plan": "@rules_dx//core/quality/plan:quality_plan",
-    "quality_runner": "@rules_dx//core/quality/runner:quality_runner",
     "quality_xml": "@rules_dx//core/quality/tools/xml:quality_xml",
 }
 

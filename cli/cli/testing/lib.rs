@@ -1619,6 +1619,28 @@ pub fn aspect_events<C: Cli>(
     target_aspect_events(harness, "//test:corpus", aspect, finding, success)
 }
 
+#[must_use]
+pub fn mixed_findings<C: Cli>(
+    name: &str,
+    lint_succeeds: bool,
+) -> (Harness<C>, Vec<(Option<&'static str>, String)>) {
+    let harness = Harness::umbrella_clean(name);
+    let mut events = aspect_events(&harness, FORMAT_ASPECT, "format finding", true);
+    events.extend(aspect_events(
+        &harness,
+        LINT_ASPECT,
+        "lint finding",
+        lint_succeeds,
+    ));
+    events.extend(aspect_events(&harness, TYPECHECK_ASPECT, "", true));
+    (harness, events)
+}
+
+pub fn umbrella_invocation<C: Cli>(harness: &Harness<C>, words: &[&str]) -> Invocation {
+    let parsed = args::parse_with_ci(&cli::strings(words), &|_| None, false).expect("parse");
+    args::apply_here(&parsed, &harness.workspace, &harness.cwd).expect("workspace")
+}
+
 pub fn target_aspect_events<C: Cli>(
     harness: &Harness<C>,
     label: &str,

@@ -3,7 +3,7 @@
 load("//core:pins_data.bzl", "ARCHIVES")
 load("//core:rlocation.bzl", "repo_relative_path")
 load("//lua/private:providers.bzl", "LuaInfo")
-load("//tools/docs/ir:shard.bzl", "DocsShardInfo", "srcs_manifest_line")
+load("//tools/docs/ir:shard.bzl", "DocsShardInfo", "extract_shard_action", "srcs_manifest_line")
 
 visibility(["//..."])
 
@@ -48,21 +48,7 @@ def lua_shard_action(ctx, own, package, stem, runner, ldoc_main, ldoc, pl_init, 
         },
     )
 
-    shard = ctx.actions.declare_file(stem + ".ir.pb")
-    extract = ctx.actions.args()
-    extract.add("lua_extract")
-    extract.add("--json", doc_json)
-    extract.add("--package", package)
-    extract.add("--out", shard)
-    ctx.actions.run(
-        executable = extract_tool,
-        arguments = [extract],
-        inputs = [doc_json],
-        outputs = [shard],
-        mnemonic = "DxDocsLuaExtract",
-        toolchain = None,
-        progress_message = "Extracting Lua API docs for %{label}",
-    )
+    shard = extract_shard_action(ctx, extract_tool, stem, "lua_extract", "Lua", [("--json", doc_json), ("--package", package)], [doc_json])
     return struct(shard = shard, doc_json = doc_json, manifest = manifest)
 
 def _lua_doc_shard_impl(ctx):

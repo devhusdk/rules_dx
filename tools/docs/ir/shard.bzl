@@ -11,6 +11,25 @@ DocsShardInfo = provider(
     },
 )
 
+def extract_shard_action(ctx, extract_tool, stem, command, shown, flags, inputs):
+    """Runs one dx extractor with its (flag, value) pairs and returns the DocIr shard it writes."""
+    shard = ctx.actions.declare_file(stem + ".ir.pb")
+    args = ctx.actions.args()
+    args.add(command)
+    for flag, value in flags:
+        args.add(flag, value)
+    args.add("--out", shard)
+    ctx.actions.run(
+        executable = extract_tool,
+        arguments = [args],
+        inputs = inputs,
+        outputs = [shard],
+        mnemonic = "DxDocs" + "".join([part.capitalize() for part in command.split("_")]),
+        toolchain = None,
+        progress_message = "Extracting " + shown + " API docs for %{label}",
+    )
+    return shard
+
 def srcs_manifest_line(exec_path, rel, generated):
     """Returns one tab-separated srcs manifest line."""
     return exec_path + "\t" + rel + "\t" + ("1" if generated else "0") + "\n"

@@ -2,7 +2,7 @@
 
 load("@rules_go//go:def.bzl", "GoInfo")
 load("//core:rlocation.bzl", "repo_relative_path")
-load("//tools/docs/ir:shard.bzl", "DocsShardInfo", "srcs_manifest_line")
+load("//tools/docs/ir:shard.bzl", "DocsShardInfo", "extract_shard_action", "srcs_manifest_line")
 
 visibility(["//..."])
 
@@ -33,19 +33,7 @@ def go_shard_action(ctx, info, package, stem, driver_tool, extract_tool, goos = 
         mnemonic = "DxDocsGoDriver",
         progress_message = "Reading Go API docs for %{label}",
     )
-    shard = ctx.actions.declare_file(stem + ".ir.pb")
-    extract = ctx.actions.args()
-    extract.add("go_extract")
-    extract.add("--json", json)
-    extract.add("--out", shard)
-    ctx.actions.run(
-        executable = extract_tool,
-        arguments = [extract],
-        inputs = [json],
-        outputs = [shard],
-        mnemonic = "DxDocsGoExtract",
-        progress_message = "Extracting Go API docs for %{label}",
-    )
+    shard = extract_shard_action(ctx, extract_tool, stem, "go_extract", "Go", [("--json", json)], [json])
     return struct(json = json, manifest = manifest, package = importpath, shard = shard)
 
 def _go_doc_shard_impl(ctx):

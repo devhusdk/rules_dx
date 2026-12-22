@@ -3,7 +3,7 @@
 load("@rules_java//java/common:java_info.bzl", "JavaInfo")
 load("//core:resources.bzl", "dx_heavy_resources")
 load("//core:rlocation.bzl", "file_path", "repo_relative_path")
-load("//tools/docs/ir:shard.bzl", "DocsShardInfo", "srcs_manifest_line")
+load("//tools/docs/ir:shard.bzl", "DocsShardInfo", "extract_shard_action", "srcs_manifest_line")
 
 JAVA_TOOLCHAIN = "@bazel_tools//tools/jdk:toolchain_type"
 KOTLIN_TOOLCHAIN = "@rules_kotlin//kotlin/internal:kt_toolchain_type"
@@ -63,25 +63,13 @@ def jvm_shard_action(ctx, language, java_info, own, package, dep_shards, stem, a
         use_default_shell_env = False,
     )
 
-    shard = ctx.actions.declare_file(stem + ".ir.pb")
-    convert = ctx.actions.args()
-    convert.add("jvm_convert")
-    convert.add("--json", api_json)
-    convert.add("--language", language)
-    convert.add("--package", package)
-    convert.add("--srcs-manifest", manifest)
-    for dep_shard in dep_shards:
-        convert.add("--dep-shard", dep_shard)
-    convert.add("--out", shard)
-    ctx.actions.run(
-        executable = convert_tool,
-        arguments = [convert],
-        inputs = [api_json, manifest] + dep_shards,
-        outputs = [shard],
-        mnemonic = "DxDocsJvmConvert",
-        toolchain = None,
-        progress_message = "Converting " + language + " API docs for %{label}",
-    )
+    flags = [
+        ("--json", api_json),
+        ("--language", language),
+        ("--package", package),
+        ("--srcs-manifest", manifest),
+    ] + [("--dep-shard", dep_shard) for dep_shard in dep_shards]
+    shard = extract_shard_action(ctx, convert_tool, stem, "jvm_convert", language, flags, [api_json, manifest] + dep_shards)
     return struct(api_json = api_json, manifest = manifest, shard = shard)
 
 def jvm_docs_aspect_result(target, ctx, language):

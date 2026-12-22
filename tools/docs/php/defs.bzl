@@ -4,7 +4,7 @@ load("//core:pins_data.bzl", "PINS")
 load("//core:rlocation.bzl", "repo_relative_path")
 load("//php/private:providers.bzl", "PhpInfo")
 load("//php/private/toolchain:php.bzl", "EXEC_TOOLCHAIN_TYPE")
-load("//tools/docs/ir:shard.bzl", "DocsShardInfo", "direct_srcs", "direct_srcs_aspect", "srcs_manifest_line")
+load("//tools/docs/ir:shard.bzl", "DocsShardInfo", "direct_srcs", "direct_srcs_aspect", "extract_shard_action", "srcs_manifest_line")
 
 visibility(["//..."])
 
@@ -43,21 +43,7 @@ def php_shard_action(ctx, own, package, stem, phar, driver, extract_tool):
         env = {"LANG": "C.UTF-8", "LC_ALL": "C.UTF-8", "TZ": "UTC"},
     )
 
-    shard = ctx.actions.declare_file(stem + ".ir.pb")
-    extract = ctx.actions.args()
-    extract.add("php_extract")
-    extract.add("--json", php_json)
-    extract.add("--package", package)
-    extract.add("--out", shard)
-    ctx.actions.run(
-        executable = extract_tool,
-        arguments = [extract],
-        inputs = [php_json],
-        outputs = [shard],
-        mnemonic = "DxDocsPhpExtract",
-        toolchain = None,
-        progress_message = "Extracting PHP API docs for %{label}",
-    )
+    shard = extract_shard_action(ctx, extract_tool, stem, "php_extract", "PHP", [("--json", php_json), ("--package", package)], [php_json])
     return struct(shard = shard, php_json = php_json, manifest = manifest, own = own)
 
 def _php_doc_shard_impl(ctx):

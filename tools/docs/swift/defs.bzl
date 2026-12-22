@@ -2,7 +2,7 @@
 
 load("//core:rlocation.bzl", "repo_relative_path")
 load("//swift/private:providers.bzl", "SwiftDocsInfo")
-load("//tools/docs/ir:shard.bzl", "DocsShardInfo", "srcs_manifest_line")
+load("//tools/docs/ir:shard.bzl", "DocsShardInfo", "extract_shard_action", "srcs_manifest_line")
 
 visibility(["//..."])
 
@@ -14,25 +14,13 @@ def swift_shard_action(ctx, info, package, config, stem, extract_tool):
     own = sorted(info.srcs, key = lambda f: f.path)
     manifest = ctx.actions.declare_file(stem + ".srcs.tsv")
     ctx.actions.write(manifest, "".join([srcs_manifest_line(f.path, repo_relative_path(f.short_path), not f.is_source) for f in own]))
-    shard = ctx.actions.declare_file(stem + ".ir.pb")
-    args = ctx.actions.args()
-    args.add("swift_extract")
-    args.add("--graphs", graph.symbol_graph_dir.path)
-    args.add("--sources", manifest)
-    args.add("--module", graph.module_name)
-    args.add("--package", package)
-    if config:
-        args.add("--config", config)
-    args.add("--out", shard)
-    ctx.actions.run(
-        executable = extract_tool,
-        arguments = [args],
-        inputs = depset(own + [graph.symbol_graph_dir, manifest]),
-        outputs = [shard],
-        mnemonic = "DxDocsSwiftExtract",
-        toolchain = None,
-        progress_message = "Extracting Swift API docs for %{label}",
-    )
+    flags = [
+        ("--graphs", graph.symbol_graph_dir.path),
+        ("--sources", manifest),
+        ("--module", graph.module_name),
+        ("--package", package),
+    ] + ([("--config", config)] if config else [])
+    shard = extract_shard_action(ctx, extract_tool, stem, "swift_extract", "Swift", flags, depset(own + [graph.symbol_graph_dir, manifest]))
     return struct(shard = shard, srcs_manifest = manifest)
 
 def _swift_doc_shard_impl(ctx):

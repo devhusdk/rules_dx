@@ -6,7 +6,7 @@ load("//core:resources.bzl", "dx_heavy_resources")
 load("//core:rlocation.bzl", "file_path", "repo_relative_path")
 load("//core/quality:sources.bzl", "language_helper_admits", "single_target")
 load("//dotnet/private:symbols.bzl", "fsharp_compile_defines")
-load("//tools/docs/ir:shard.bzl", "srcs_manifest_line")
+load("//tools/docs/ir:shard.bzl", "extract_shard_action", "srcs_manifest_line")
 
 DotnetDocsInfo = provider(
     doc = "The compile facts of one rules_dotnet library that its API docs are read from.",
@@ -160,22 +160,12 @@ def dotnet_shard_action(ctx, info, package, stem, driver, extract):
         resource_set = dx_heavy_resources,
         progress_message = "Reading {} API docs for %{{label}}".format(label),
     )
-    shard = ctx.actions.declare_file(stem + ".ir.pb")
-    ctx.actions.run(
-        executable = extract,
-        arguments = [
-            ctx.actions.args()
-                .add("dotnet_extract")
-                .add("--api", api_json)
-                .add("--language", language)
-                .add("--package", package)
-                .add("--srcs-file", manifest)
-                .add("--config", config)
-                .add("--out", shard),
-        ],
-        inputs = [api_json, manifest],
-        outputs = [shard],
-        mnemonic = "DxDocs" + language.capitalize() + "Extract",
-        progress_message = "Extracting {} API docs for %{{label}}".format(label),
-    )
+    flags = [
+        ("--api", api_json),
+        ("--language", language),
+        ("--package", package),
+        ("--srcs-file", manifest),
+        ("--config", config),
+    ]
+    shard = extract_shard_action(ctx, extract, stem, "dotnet_extract", label, flags, [api_json, manifest])
     return struct(shard = shard, api_json = api_json, manifest = manifest, scratch = scratch)

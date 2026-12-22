@@ -47,7 +47,10 @@ android.configure(
 The `dx_android_sdk` repository has the targets `ndk`, `zipalign`,
 `apksigner_jar`, `bundletool_jar`, `android_jar`, `adb` and `emulator` for
 your own rules. Name it in `use_repo(android, "dx_android_sdk")` to use them.
-`adb` and `emulator` are empty until you list their package.
+`adb` and `emulator` are empty until you list their package. `ndk` is the
+`source.properties` file of the NDK. The unpacked NDK holds what C and C++
+builds for arm64 and x86_64 read, without `ndk-build`, `simpleperf` and the
+other tools.
 
 Only the tag in your root module counts. Without one, the defaults apply,
 plus the `extra_packages` your dependencies ask for.
@@ -135,10 +138,44 @@ The unsigned package is `:app_apk_unsigned_file` and the App Bundle is
 `:app_apk_aab_file`. See [Release signing](#release-signing) and
 [App Bundles](#app-bundles).
 
-`android_java_library` and `android_kotlin_library` from
-`@rules_dx//android:defs.bzl` are rules_android `android_library` and
-rules_kotlin `kt_android_library`. `dx generate` writes them for Java and
-Kotlin sources that import the Android SDK.
+### Java and Kotlin libraries
+
+Set `platforms = ["android"]` on a `java_library` or `kotlin_library` to
+compile it against the Android SDK. `dx generate` sets it for sources that
+import `android.*`. `android_resources` turns a manifest and resource files
+into the `R` class:
+
+```python
+load("@rules_dx//android:defs.bzl", "android_apk", "android_resources")
+load("@rules_dx//java:defs.bzl", "java_library")
+
+android_resources(
+    name = "resources",
+    custom_package = "com.example.app",
+    manifest = "AndroidManifest.xml",
+    resource_files = glob(["res/**"]),
+)
+
+java_library(
+    name = "app",
+    srcs = ["App.java"],
+    platforms = ["android"],
+    deps = [":resources"],
+)
+
+android_apk(
+    name = "app_apk",
+    activity = "com.example.app.App",
+    app_id = "com.example.app",
+    deps = [
+        ":app",
+        ":resources",
+    ],
+)
+```
+
+List the resources in `deps` of the APK too: a Java or Kotlin library does
+not pass them on.
 
 ### Run on a device
 

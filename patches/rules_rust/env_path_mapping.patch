@@ -1,0 +1,85 @@
+Upstream: held (hermeticbuild/rules_rust)
+Why: Bazel path mapping rewrites arguments and not environment values, so a Rustc, Clippy or Rustdoc action runs unmapped when any value in its environment, or any flag passed as a string, names a generated file; only `rustc_env`, `rustc_flags` and `LIB` were looked at. Clippy gets the directory of its config from a `--subst` argument, so it stays mapped with a generated `clippy.toml` (upstream: held, hermeticbuild/rules_rust; drop when a rules_rs release has it)
+Bazel path mapping rewrites the arguments of an action and not its environment. A crate action now runs unmapped when any environment value or string flag names a generated file, where only rustc_env, rustc_flags and LIB were looked at, and Clippy gets the directory of its config through a process wrapper substitution, so a generated clippy.toml is found when the action is mapped.
+diff --git a/rust/private/clippy.bzl b/rust/private/clippy.bzl
+--- a/rust/private/clippy.bzl
++++ b/rust/private/clippy.bzl
+@@ -76,6 +76,9 @@ clippy_flags = rule(
+     build_setting = config.string_list(flag = True),
+ )
+ 
++def _get_dirname(file):
++    return file.dirname
++
+ def get_clippy_ready_crate_info(target, aspect_ctx = None):
+     """Check that a target is suitable for clippy and extract the `CrateInfo` provider from it.
+ 
+@@ -281,7 +284,16 @@ def rust_clippy_action(
+     valid_config_file_names = [".clippy.toml", "clippy.toml"]
+     if config.basename not in valid_config_file_names:
+         fail("The clippy config file must be named one of: {}".format(valid_config_file_names))
+-    env["CLIPPY_CONF_DIR"] = "${{pwd}}/{}".format(config.dirname)
++
++    # Path mapping rewrites `Args`, not `env`, so the directory of a generated
++    # config reaches the environment through a process wrapper substitution.
++    args.process_wrapper_flags.add_all(
++        [config],
++        before_each = "--subst",
++        format_each = "clippy_conf_dir=%s",
++        map_each = _get_dirname,
++    )
++    env["CLIPPY_CONF_DIR"] = "${pwd}/${clippy_conf_dir}"
+     compile_inputs = depset([config], transitive = [compile_inputs])
+ 
+     ctx.actions.run(
+diff --git a/rust/private/rustc.bzl b/rust/private/rustc.bzl
+--- a/rust/private/rustc.bzl
++++ b/rust/private/rustc.bzl
+@@ -1584,7 +1584,6 @@ def construct_arguments(
+     dsymutil_files = depset()
+ 
+     # Link!
+-    has_unmapped_link_paths = False
+     if ("link" in emit and crate_info.type not in ["rlib", "lib"]) or add_flags_for_binary:
+         if toolchain.dsymutil and not build_metadata and (
+             ("link" in emit and crate_info.type != "staticlib") or
+@@ -1638,7 +1637,6 @@ def construct_arguments(
+             ld_is_direct_driver = linker_config.is_direct_driver
+             link_env = _get_linker_env(linker_config)
+             env.update(link_env)
+-            has_unmapped_link_paths = _has_generated_path(ctx, link_env.get("LIB", "").split(";"))
+ 
+             # Only expand C++ linker arguments during analysis when the target
+             # or an explicit --linkopt selects an Apple deployment target.
+@@ -1899,12 +1897,18 @@ def construct_arguments(
+         all_args.append(rust_flags_args)
+ 
+     # Path mapping rewrites the paths of files, not strings, so a target
+-    # runs unmapped when an expanded `rustc_flags` element or `rustc_env`
+-    # value names a file in the output tree: its configuration path would
+-    # not match the sandbox. A source file, such as the `Cargo.toml` every
++    # runs unmapped when an environment value or a flag passed as a string
++    # names a file in the output tree: its configuration path would not
++    # match the sandbox. A source file, such as the `Cargo.toml` every
+     # crate_universe crate expands into `CARGO_MANIFEST_PATH`, has the same
+     # path in every configuration and keeps the target mapped.
+-    has_unmapped_user_paths = _has_generated_path(ctx, authored_rustc_flags + user_env.values())
++    list_rust_flags = rust_flags if type(rust_flags) == "list" else []
++    string_flags = [
++        flag
++        for flag in extra_rustc_flags + tool_flags + list_rust_flags + authored_rustc_flags
++        if type(flag) == "string"
++    ]
++    has_unmapped_paths = _has_generated_path(ctx, env.values() + string_flags)
+ 
+     args = struct(
+         process_wrapper_flags = process_wrapper_flags,
+@@ -1912,7 +1916,7 @@ def construct_arguments(
+         rustc_path = rustc_path,
+         rustc_flags = rustc_flags,
+         extra_rustc_flags = rust_flags_args,
+-        supports_path_mapping = toolchain._cc_common_supports_path_mapping and not has_unmapped_user_paths and not has_unmapped_link_paths,
++        supports_path_mapping = toolchain._cc_common_supports_path_mapping and not has_unmapped_paths,
+         all = all_args,
+     )
+ 

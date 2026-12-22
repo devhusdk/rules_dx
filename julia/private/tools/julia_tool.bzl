@@ -1,4 +1,4 @@
-"""Runs a Julia binary under the Julia version the formatter Manifest was resolved for."""
+"""Runs a Julia binary under the Julia version the tools Manifest was resolved for."""
 
 load("@rules_julia//julia:julia_info.bzl", "JuliaInfo")
 load("//core/modules:versions.bzl", "JULIA_VERSION")
@@ -42,5 +42,5 @@ dx_julia_tool = rule(
         ),
     },
     executable = True,
-    doc = "A julia_binary pinned to the Julia version of the formatter Manifest.",
+    doc = "A julia_binary pinned to the Julia version of the tools Manifest.",
 )

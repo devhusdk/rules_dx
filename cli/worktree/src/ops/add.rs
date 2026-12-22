@@ -1,63 +1,70 @@
 use crate::WorktreeError;
-use crate::git;
+use crate::git::{self, Checkout, Refs};
 use crate::host::{
-    DiskSpace, Host, MAX_SLOTS_ENV, OutputBase, Snapshot, same_path, scan_output_bases,
+    DiskSpace, Host, MAX_SLOTS_ENV, OutputBase, Snapshot, is_gone, same_path, scan_output_bases,
 };
 use crate::keep::keep_on_reuse;
-use crate::pool::{Health, Pool, Record, Who};
+use crate::pool::{Health, Pool, Record, Records, Who};
 use core::cmp::Reverse;
 use core::mem;
 use core::time::Duration;
 use dx_atomic_fs::lease::ExclusiveLease;
+use dx_error::code::ErrorCode;
+use dx_error::notice::NoticeCode;
 use dx_error::stdio::counted;
 use std::ffi::OsStr;
 use std::fs;
 use std::fs::File;
+use std::io::ErrorKind;
 use std::path::Path;
 
 use super::bazelrc::{copy_includes, refresh_slot_bazelrc};
 use super::hold::{delete_surplus, describe_holder, hold, holder_alive, reclaimable, stamp};
-use super::list::stop_check;
+use super::list::{stop_check, unreadable_warnings};
 
 use super::reclaim::{PRUNE_ADVICE, disk_low, drop_bases, is_low, low_disk, reclaim_locked};
-use super::release::{bases_of, stop_server};
+use super::release::{bases_of, remove_checkout, same_lease, stop_server};
 use super::slot::{delete_slot, size};
 use super::sweep::sweep;
 use super::trash::Trash;
 use super::{
-    AddRequest, Added, Choice, FREE_LOCK_REASON, Hold, Missed, SLOT_UNCLEAN, STALE_AFTER_SECS,
-    Start, Warning,
+    AddRequest, Added, Choice, FREE_LOCK_REASON, Hold, Missed, STALE_AFTER_SECS, Start, Warning,
 };
 
 pub(super) fn resolve_start(
     pool: &Pool,
     branch: &str,
     create: Option<&str>,
-) -> Result<Start, WorktreeError> {
+) -> Result<(Start, Option<String>), WorktreeError> {
     let main = &pool.main;
     if let Some(requested) = create {
-        if git::branch_exists(main, branch) {
+        let found = git::requested(main, branch, requested);
+        if found.branch_exists {
             return Err(WorktreeError::usage(
-                "branch_exists",
+                ErrorCode::BranchExists,
                 &format!("branch {branch} already exists; run the command without --create"),
             ));
         }
-        return git::base(main, requested).map(Start::Create).ok_or_else(|| {
+        let base = found.base.ok_or_else(|| {
             WorktreeError::usage(
-                "unknown_ref",
+                ErrorCode::UnknownRef,
                 &format!(
                     "--create base {requested} does not name a commit; pass --create=origin/<branch> or a commit"
                 ),
             )
-        });
+        })?;
+        return Ok((Start::Create(base), found.lock_digest));
     }
-    if let Some(commit) = git::commit_of(main, &format!("refs/heads/{branch}")) {
-        return Ok(Start::Local(commit));
-    }
-    if let Some(commit) = git::commit_of(main, &format!("origin/{branch}")) {
-        return Ok(Start::Remote(commit));
-    }
-    git::default_base(main).map(Start::Create)
+    let refs = Refs::read(main, &[branch])?;
+    let start = if let Some(commit) = refs.local(branch) {
+        Start::Local(commit.to_owned())
+    } else if let Some(commit) = refs.on_origin(branch) {
+        Start::Remote(commit.to_owned())
+    } else {
+        Start::Create(refs.default_base()?)
+    };
+    let digest = git::lock_digest(main, start.commit());
+    Ok((start, digest))
 }
 
 pub(super) fn rank(candidates: &mut Vec<&Record>, branch: &str, digest: Option<&str>) {
@@ -73,7 +80,7 @@ pub(super) fn rank(candidates: &mut Vec<&Record>, branch: &str, digest: Option<&
 
 pub(super) fn busy_error(pool: &Pool, slot: u32) -> WorktreeError {
     WorktreeError::refused(
-        "slot_busy",
+        ErrorCode::SlotBusy,
         &format!(
             "slot {slot} at {} is running a dx command; wait for it to finish",
             pool.slot_path(slot).display()
@@ -124,7 +131,7 @@ pub(super) fn renew(
     renewed.last_used = now;
     pool.write(&renewed)?;
     Ok(Some(Warning {
-        code: "holder_renewed",
+        code: NoticeCode::HolderRenewed,
         message: format!(
             "the recorded holder of slot {} was not running; it is now pid {}",
             record.slot, who.pid
@@ -139,14 +146,49 @@ pub(super) fn reuse_held(
     branch: &str,
 ) -> Result<Option<Added>, WorktreeError> {
     let _lock = pool.lock()?;
-    let _unused1 = pool.forget_missing();
-    let records = pool.records();
-    let Some(record) = held_on(&records, branch).filter(|record| record.held_by(who)) else {
+    let records = pool.read_records()?;
+    own_slot(
+        pool,
+        host,
+        who,
+        branch,
+        &records.readable,
+        unreadable_warnings(&records),
+    )
+}
+
+fn own_slot(
+    pool: &Pool,
+    host: &dyn Host,
+    who: &Who,
+    branch: &str,
+    records: &[Record],
+    warnings: Vec<Warning>,
+) -> Result<Option<Added>, WorktreeError> {
+    held_on(records, branch)
+        .filter(|record| record.held_by(who) && !is_gone(&pool.slot_path(record.slot)))
+        .map_or(Ok(None), |seen| give_back(pool, host, who, seen, warnings))
+}
+
+// Why: an `add` that fails frees or deletes its slot, so nobody else may get that slot before it is done.
+pub(crate) fn give_back(
+    pool: &Pool,
+    host: &dyn Host,
+    who: &Who,
+    seen: &Record,
+    mut warnings: Vec<Warning>,
+) -> Result<Option<Added>, WorktreeError> {
+    let settled = pool.settled(seen.slot).map_err(|error| {
+        if error.kind() == ErrorKind::WouldBlock {
+            busy_error(pool, seen.slot)
+        } else {
+            WorktreeError::from(error)
+        }
+    })?;
+    let Some(record) = settled.filter(|record| same_lease(record, seen)) else {
         return Ok(None);
     };
-    let warnings = renew(pool, host, who, record, host.now())?
-        .into_iter()
-        .collect();
+    warnings.extend(renew(pool, host, who, &record, host.now())?);
     let path = pool.slot_path(record.slot);
     refresh_slot_bazelrc(host, &pool.main, &path)?;
     Ok(Some(Added {
@@ -165,7 +207,7 @@ pub fn add(
     who: &Who,
     request: &AddRequest,
 ) -> Result<Added, WorktreeError> {
-    check_branch(pool, &request.branch)?;
+    check_branch(&request.branch)?;
     if let Some(added) = reuse_held(pool, host, who, &request.branch)? {
         return Ok(added);
     }
@@ -173,10 +215,10 @@ pub fn add(
     lease(pool, host, who, request, &[], warnings)
 }
 
-pub(crate) fn check_branch(pool: &Pool, branch: &str) -> Result<(), WorktreeError> {
-    if branch.is_empty() || !git::succeeds(&pool.main, &["check-ref-format", "--branch", branch]) {
+pub(crate) fn check_branch(branch: &str) -> Result<(), WorktreeError> {
+    if !git::is_branch_name(branch) {
         return Err(WorktreeError::usage(
-            "invalid_branch",
+            ErrorCode::InvalidBranch,
             &format!(
                 "{branch:?} is not a branch name; pick a name that git check-ref-format --branch accepts"
             ),
@@ -198,7 +240,7 @@ pub(crate) fn refresh(pool: &Pool, host: &dyn Host) -> Result<Vec<Warning>, Work
         stop_check(host)?;
         if git::succeeds(&pool.main, &["remote", "get-url", "origin"]) {
             warnings.push(Warning {
-                code: "fetch_failed",
+                code: NoticeCode::Error(ErrorCode::FetchFailed),
                 message: format!("cannot fetch origin, using local refs: {error}"),
             });
         }
@@ -243,25 +285,52 @@ fn lease_retrying(
     mut lock: ExclusiveLease,
 ) -> Result<Added, WorktreeError> {
     let mut skip = skipped.to_vec();
+    let mut stuck_before = false;
+    let mut skips = String::new();
+    // Why: an `add` that fails prints no warnings, so the error has to name the slots it passed over.
+    for warning in unreadable_warnings(&pool.read_records()?) {
+        skips.push_str("; ");
+        skips.push_str(&warning.message);
+        warnings.push(warning);
+    }
+    let with_skips = |mut error: WorktreeError, passed: &str| {
+        error.message.push_str(passed);
+        error
+    };
     loop {
         match lease_once(pool, host, who, request, &skip, warnings, lock) {
             Ok(added) => return Ok(added),
-            Err(Missed::Failed(error)) => return Err(error),
+            Err(Missed::Failed(error)) => return Err(with_skips(error, &skips)),
             Err(Missed::Unclean {
-                slot,
                 error,
+                slot,
+                stuck,
                 warnings: kept,
             }) => {
+                // Why: a commit that git cannot check out would leave every slot half switched, so try only one more.
+                if stuck && mem::replace(&mut stuck_before, true) {
+                    return Err(with_skips(error, &skips));
+                }
+                let advice = if stuck {
+                    "fix what git names there"
+                } else {
+                    "fix its permissions or run `dx worktree prune --apply`"
+                };
+                let message = format!("skipped free slot {slot}: {}; {advice}", error.message);
+                skips.push_str("; ");
+                skips.push_str(&message);
                 warnings = kept;
                 warnings.push(Warning {
-                    code: "slot_skipped",
-                    message: format!(
-                        "skipped free slot {slot}: {}; fix its permissions or run `dx worktree prune --apply`",
-                        error.message
-                    ),
+                    code: NoticeCode::SlotSkipped,
+                    message,
                 });
                 skip.push(slot);
                 lock = pool.lock()?;
+                let records = pool.read_records()?;
+                // Why: a new slot has no state of its own, so it works whenever the commit does.
+                if stuck && matches!(pool_room(host, who, &records), Ok(None)) {
+                    skip.extend(records.slots());
+                }
             }
         }
     }
@@ -278,18 +347,11 @@ pub(super) fn held_branch(
 ) -> Result<Option<Added>, Missed> {
     let branch = request.branch.as_str();
     let path = pool.slot_path(record.slot);
-    if record.held_by(who) {
-        warnings.extend(renew(pool, host, who, record, now)?);
-        return Ok(Some(Added {
-            base: None,
-            path,
-            reused: true,
-            slot: record.slot,
-            warnings: mem::take(warnings),
-        }));
+    if is_gone(&path) {
+        return Err(missing_checkout(branch, &path).into());
     }
     if request.force {
-        return adopt(pool, host, who, record, now, warnings).map(Some);
+        return Ok(Some(adopt(pool, host, who, record, now, warnings)?));
     }
     let held = hold(pool, host, record, &Snapshot::new(host));
     stop_check(host)?;
@@ -305,29 +367,37 @@ pub(super) fn held_branch(
         }
         if who.bypass {
             warnings.push(Warning {
-                code: "branch_taken_over",
+                code: NoticeCode::BranchTakenOver,
                 message: format!("{message}; took it over in bypass mode"),
             });
-            return adopt(pool, host, who, record, now, warnings).map(Some);
+            return Ok(Some(adopt(pool, host, who, record, now, warnings)?));
         }
         message.push_str("; pick another branch or pass --force to take it over");
-        return Err(WorktreeError::refused("branch_held", &message).into());
+        return Err(WorktreeError::refused(ErrorCode::BranchHeld, &message).into());
     }
     Ok(None)
 }
 
-pub(super) fn adopt(
+pub(crate) fn adopt(
     pool: &Pool,
     host: &dyn Host,
     who: &Who,
     record: &Record,
     now: u64,
     warnings: &mut Vec<Warning>,
-) -> Result<Added, Missed> {
-    if pool.busy(record.slot) {
-        return Err(busy_error(pool, record.slot).into());
-    }
-    let mut adopted = record.clone();
+) -> Result<Added, WorktreeError> {
+    let settled = pool
+        .while_quiet(record.slot, || pool.record(record.slot))
+        .ok_or_else(|| busy_error(pool, record.slot))?;
+    let Some(mut adopted) = settled.filter(|found| same_lease(found, record)) else {
+        return Err(WorktreeError::refused(
+            ErrorCode::LeaseChanged,
+            &format!(
+                "slot {} was freed meanwhile; run the command again",
+                record.slot
+            ),
+        ));
+    };
     adopted.lease_to(who);
     stamp(host, &mut adopted);
     adopted.last_used = now;
@@ -341,18 +411,32 @@ pub(super) fn adopt(
     })
 }
 
+fn missing_checkout(branch: &str, path: &Path) -> WorktreeError {
+    let shown = path.display();
+    WorktreeError::refused(
+        ErrorCode::BranchHeld,
+        &format!(
+            "branch {branch} is checked out at {shown}, which is missing; move that directory back, pick another branch, or run `dx worktree release --force {shown}` to give up the staged changes and commits that git still has of it"
+        ),
+    )
+}
+
 pub(super) fn ensure_not_checked_out(
     pool: &Pool,
+    checkouts: &[Checkout],
     branch: &str,
     takeover: Option<&Record>,
 ) -> Result<(), WorktreeError> {
-    for checkout in pool.checkouts()? {
+    for checkout in checkouts {
         if checkout.branch.as_deref() == Some(branch)
             && !takeover
                 .is_some_and(|record| same_path(&checkout.path, &pool.slot_path(record.slot)))
         {
+            if is_gone(&checkout.path) {
+                return Err(missing_checkout(branch, &checkout.path));
+            }
             return Err(WorktreeError::refused(
-                "branch_held",
+                ErrorCode::BranchHeld,
                 &format!(
                     "branch {branch} is checked out at {p}; cd {p} or pick another branch",
                     p = checkout.path.display()
@@ -411,27 +495,29 @@ pub(super) fn choose<'life_a>(
 pub(super) fn pool_room(
     host: &dyn Host,
     who: &Who,
-    records: &[Record],
+    records: &Records,
 ) -> Result<Option<Warning>, WorktreeError> {
     let max = host.max_slots();
-    let total = records.len();
+    let total = records.slots().count();
     if max == 0 || total < max {
         return Ok(None);
     }
-    let held = records.iter().filter(|record| record.held).count();
+    let held = records.readable.iter().filter(|record| record.held).count();
     let full = format!(
         "{}, {held} of them held, and {MAX_SLOTS_ENV} is {max}; the others are in use, broken or keep work a new lease would discard",
         counted(total, "slot exists", "slots exist")
     );
     if who.bypass {
         return Ok(Some(Warning {
-            code: "pool_full",
+            code: NoticeCode::Error(ErrorCode::PoolFull),
             message: format!("{full}; added a slot anyway in bypass mode"),
         }));
     }
     Err(WorktreeError::refused(
-        "pool_full",
-        &format!("{full}; release a slot with `dx worktree release`, or raise {MAX_SLOTS_ENV}"),
+        ErrorCode::PoolFull,
+        &format!(
+            "{full}; release a slot with `dx worktree release`, delete those `dx worktree prune` lists, or raise {MAX_SLOTS_ENV}"
+        ),
     ))
 }
 
@@ -456,7 +542,8 @@ pub(super) fn delete_stale(pool: &Pool, host: &dyn Host, stale: &[u32]) {
     };
     let trash = Trash::of(pool);
     for slot in stale {
-        drop(delete_slot(pool, host, *slot, &bases, Some(&trash)));
+        // Why: a forced release may have given up another holder's work, so an unrelated `add` never deletes it.
+        drop(delete_slot(pool, host, *slot, &bases, Some(&trash), None));
     }
 }
 
@@ -484,7 +571,7 @@ pub(super) fn disk_pressure(
             }
             None => {
                 warning = Some(Warning {
-                    code: "disk_low",
+                    code: NoticeCode::DiskLow,
                     message: format!("{dropped}{advice}"),
                 });
             }
@@ -498,7 +585,7 @@ pub(super) fn holder_gone(host: &dyn Host, who: &Who) -> Option<Warning> {
         return None;
     }
     Some(Warning {
-        code: "holder_gone",
+        code: NoticeCode::HolderGone,
         message: format!(
             "holder pid {} is not running, so the slot can be reclaimed once its tree is clean and pushed; run add from the long-lived agent shell",
             who.pid
@@ -518,6 +605,7 @@ pub(super) fn new_placeholder(
         agent: who.agent.clone(),
         boot_id: None,
         branch: Some(request.branch.clone()),
+        given_up: None,
         health: Health::default(),
         held: true,
         last_branch: chosen
@@ -537,36 +625,26 @@ pub(super) fn new_placeholder(
 }
 
 pub(super) fn free_failed_slot(pool: &Pool, slot: u32, placeholder: &Record) {
-    let path = pool.slot_path(slot);
     let mut freed = placeholder.clone();
     freed.free();
     drop(pool.write(&freed));
-    drop(git::run(
-        &pool.main,
-        &[
-            OsStr::new("worktree"),
-            OsStr::new("lock"),
-            OsStr::new("--reason"),
-            OsStr::new(FREE_LOCK_REASON),
-            path.as_os_str(),
-        ],
-    ));
+    git::lock_worktree(&pool.slot_path(slot), FREE_LOCK_REASON);
 }
 
-pub(super) fn remove_fresh_slot(pool: &Pool, host: &dyn Host, slot: u32) {
-    let path = pool.slot_path(slot);
-    pool.remove(slot);
-    drop(git::run(
-        &pool.main,
-        &[
-            OsStr::new("worktree"),
-            OsStr::new("remove"),
-            OsStr::new("--force"),
-            path.as_os_str(),
-        ],
-    ));
-    let _removed = host.remove_tree(&path);
-    git::forget_worktree(&pool.main, &path);
+pub(crate) fn remove_fresh_slot(
+    pool: &Pool,
+    host: &dyn Host,
+    placeholder: &Record,
+) -> Result<(), WorktreeError> {
+    let _lock = pool.lock()?;
+    if pool
+        .record(placeholder.slot)
+        .is_some_and(|record| same_lease(&record, placeholder))
+    {
+        let _removed = remove_checkout(pool, host, &pool.slot_path(placeholder.slot));
+        pool.remove(placeholder.slot);
+    }
+    Ok(())
 }
 
 pub(super) fn lease_once(
@@ -579,10 +657,14 @@ pub(super) fn lease_once(
     lock: ExclusiveLease,
 ) -> Result<Added, Missed> {
     let branch = request.branch.as_str();
-    let _unused2 = pool.forget_missing();
+    let seen = pool.read_records()?.readable;
+    if let Some(added) = own_slot(pool, host, who, branch, &seen, warnings.clone())? {
+        return Ok(added);
+    }
+    let checkouts = pool.forget_missing(host, &lock)?;
     let now = host.now();
-    let records = pool.records();
-    let takeover = match held_on(&records, branch) {
+    let records = pool.read_records()?;
+    let takeover = match held_on(&records.readable, branch) {
         Some(record) => {
             if let Some(added) = held_branch(pool, host, who, request, record, now, &mut warnings)?
             {
@@ -599,13 +681,12 @@ pub(super) fn lease_once(
             None => return Err(busy_error(pool, record.slot).into()),
         }
     }
-    ensure_not_checked_out(pool, branch, takeover)?;
-    let start = resolve_start(pool, branch, request.create.as_deref())?;
-    let digest = git::lock_digest(&pool.main, start.commit());
+    ensure_not_checked_out(pool, &checkouts, branch, takeover)?;
+    let (start, digest) = resolve_start(pool, branch, request.create.as_deref())?;
     let choice = choose(
         pool,
         host,
-        &records,
+        &records.readable,
         branch,
         digest.as_deref(),
         skip,
@@ -616,15 +697,18 @@ pub(super) fn lease_once(
     }
     let chosen = choice.record;
     let reclaimed = choice.reclaimed;
-    delete_stale(pool, host, &stale_slots(&records, chosen, now));
+    delete_stale(pool, host, &stale_slots(&records.readable, chosen, now));
     if chosen.is_none() {
-        warnings.extend(pool_room(host, who, &pool.records())?);
+        warnings.extend(pool_room(host, who, &pool.read_records()?)?);
     }
-    let slot = chosen.map_or_else(|| pool.next_slot(&records), |record| record.slot);
     let fresh = chosen.is_none();
-    if fresh {
-        quiet = pool.try_quiet(slot)?;
-    }
+    let slot = if let Some(record) = chosen {
+        record.slot
+    } else {
+        let (number, guard) = pool.next_slot(&records, &checkouts)?;
+        quiet = Some(guard);
+        number
+    };
     let _quiet = quiet;
     let reuse = chosen
         .filter(|record| !record.held)
@@ -639,27 +723,41 @@ pub(super) fn lease_once(
     }
     pool.write(&placeholder)?;
     drop(lock);
-    let outcome = switch_slot(
-        pool,
-        host,
-        &SlotSwitch {
-            branch,
-            fresh,
-            reclaimed,
-            slot,
-            start: &start,
-        },
-    );
     let path = pool.slot_path(slot);
-    if let Err(error) = outcome {
+    let detached = if fresh {
+        Ok(())
+    } else {
+        detach_slot(host, &path, reclaimed, start.commit())
+    };
+    let stuck = detached.is_err();
+    let outcome = detached.and_then(|()| {
+        switch_slot(
+            pool,
+            host,
+            &SlotSwitch {
+                branch,
+                fresh,
+                slot,
+                start: &start,
+            },
+        )
+    });
+    if let Err(mut error) = outcome {
         if fresh {
-            remove_fresh_slot(pool, host, slot);
+            if let Err(left) = remove_fresh_slot(pool, host, &placeholder) {
+                let shown = path.display();
+                error.message = format!(
+                    "{}; slot {slot} at {shown} is left behind ({}); run `dx worktree release {shown}`",
+                    error.message, left.message
+                );
+            }
         } else {
             free_failed_slot(pool, slot, &placeholder);
-            if takeover.is_none() && error.code == SLOT_UNCLEAN {
+            if takeover.is_none() && error.code == ErrorCode::SlotUnclean {
                 return Err(Missed::Unclean {
                     error,
                     slot,
+                    stuck,
                     warnings,
                 });
             }
@@ -667,7 +765,7 @@ pub(super) fn lease_once(
         return Err(error.into());
     }
     let mut record = placeholder;
-    record.lock_digest = git::lock_digest(&path, "HEAD");
+    record.lock_digest = digest;
     pool.write(&record)?;
     delete_surplus(pool, host, slot, low_now);
     Ok(Added {
@@ -686,7 +784,7 @@ pub(super) fn clean_slot(host: &dyn Host, path: &Path) -> Result<(), WorktreeErr
     const CLEAN: [&str; 4] = ["clean", "-ffdxq", "-e", "/bazel-*"];
     let unclean = |reason: String| {
         WorktreeError::refused(
-            SLOT_UNCLEAN,
+            ErrorCode::SlotUnclean,
             &format!("cannot clean {}: {reason}", path.display()),
         )
     };
@@ -700,7 +798,7 @@ pub(super) fn clean_slot(host: &dyn Host, path: &Path) -> Result<(), WorktreeErr
         .filter(|entry| !entry.is_empty() && !entry.starts_with("bazel-"))
     {
         let full = path.join(entry.trim_end_matches('/'));
-        dx_os_sys::fs::make_writable(&full);
+        dx_tool_sys::fs::make_writable(&full);
         if entry.ends_with('/') && !host.remove_tree(&full) {
             return Err(unclean(format!("{entry} cannot be deleted")));
         }
@@ -744,7 +842,7 @@ pub(super) fn make_room(
         }
     }
     Err(WorktreeError::refused(
-        "disk_full",
+        ErrorCode::DiskFull,
         &format!(
             "disk full: {} free at {}; cannot check out {branch}; free disk space with `dx worktree prune --apply --bases`",
             size(space.free),
@@ -756,9 +854,30 @@ pub(super) fn make_room(
 pub(super) struct SlotSwitch<'input> {
     branch: &'input str,
     fresh: bool,
-    reclaimed: bool,
     slot: u32,
     start: &'input Start,
+}
+
+fn detach_slot(
+    host: &dyn Host,
+    path: &Path,
+    reclaimed: bool,
+    commit: &str,
+) -> Result<(), WorktreeError> {
+    stop_check(host)?;
+    if reclaimed {
+        let _unused5 = stop_server(host, path);
+        stop_check(host)?;
+    }
+    git::unlock_worktree(path);
+    git::run(path, &["switch", "--quiet", "--force", "--detach", commit])
+        .map(drop)
+        .map_err(|error| {
+            WorktreeError::refused(
+                ErrorCode::SlotUnclean,
+                &format!("cannot switch {}: {}", path.display(), error.message),
+            )
+        })
 }
 
 pub(super) fn switch_slot(
@@ -769,7 +888,6 @@ pub(super) fn switch_slot(
     let SlotSwitch {
         branch,
         fresh,
-        reclaimed,
         slot,
         start,
     } = *switch;
@@ -789,25 +907,21 @@ pub(super) fn switch_slot(
             ],
         )?;
     } else {
-        if reclaimed {
-            let _unused5 = stop_server(host, &path);
-            stop_check(host)?;
-        }
-        drop(git::run(
-            &pool.main,
-            &[
-                OsStr::new("worktree"),
-                OsStr::new("unlock"),
-                path.as_os_str(),
-            ],
-        ));
-        let _unused6 = git::run(&path, &["reset", "--hard", "--quiet"])?;
         clean_slot(host, &path)?;
     }
-    let _unused7 = match start {
-        Start::Local(_) => git::run(&path, &["switch", "--quiet", branch])?,
+    let ready = switch_to_branch(&path, branch, start)
+        .and_then(|()| copy_includes(host, &pool.main, &path).map(drop));
+    if ready.is_err() {
+        leave_branch(host, &path, branch, start);
+    }
+    ready
+}
+
+fn switch_to_branch(path: &Path, branch: &str, start: &Start) -> Result<(), WorktreeError> {
+    let _switched = match start {
+        Start::Local(_) => git::run(path, &["switch", "--quiet", branch])?,
         Start::Create(_) | Start::Remote(_) => git::run(
-            &path,
+            path,
             &[
                 "switch",
                 "--quiet",
@@ -819,18 +933,22 @@ pub(super) fn switch_slot(
         )?,
     };
     if matches!(start, Start::Remote(_)) {
-        track_origin(&path, branch)?;
+        let upstream = format!("--set-upstream-to=origin/{branch}");
+        let _tracked = git::run(path, &["branch", "--quiet", &upstream, branch])?;
     }
-    let _unused8 = copy_includes(host, &pool.main, &path)?;
     Ok(())
 }
 
-fn track_origin(path: &Path, branch: &str) -> Result<(), WorktreeError> {
-    let upstream = format!("--set-upstream-to=origin/{branch}");
-    let tracked = git::run(path, &["branch", "--quiet", &upstream, branch]);
-    if tracked.is_err() {
-        drop(git::run(path, &["switch", "--quiet", "--detach"]));
+fn leave_branch(host: &dyn Host, path: &Path, branch: &str, start: &Start) {
+    if git::current_branch(path).as_deref() != Some(branch) {
+        return;
+    }
+    // Why: on a full disk git can leave the branch only once the copied files are gone.
+    drop(clean_slot(host, path));
+    drop(git::run(path, &["switch", "--quiet", "--detach"]));
+    let created = !matches!(start, Start::Local(_));
+    // Why: `git branch -d` compares with HEAD, which has a hook's new commits too unless it is still the start commit.
+    if created && git::line(path, &["rev-parse", "HEAD"]).is_ok_and(|head| head == start.commit()) {
         drop(git::run(path, &["branch", "--quiet", "-d", branch]));
     }
-    tracked.map(drop)
 }

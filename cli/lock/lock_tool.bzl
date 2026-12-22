@@ -25,7 +25,7 @@ def lock_tool(name, all_crate_deps = None, deps = [], launcher_compatible_with =
         crate_root = "src/resolve.rs",
         visibility = ["//cli/lock_tools:__pkg__"],
         deps = _DEPS + deps + (all_crate_deps(normal = True) if all_crate_deps else []),
-        **kwargs
+        **kwargs,
     )
     subcommand_binary(
         name = name,

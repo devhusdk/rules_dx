@@ -3,6 +3,7 @@ use core::fmt::Display;
 use std::fs::read_to_string;
 use std::path::Path;
 
+use dx_error::ErrorKind;
 use dx_module_bazel::{Arg, ModuleFile, NewTag, include_rel, load_with_includes};
 use dx_path::label::repo_of;
 
@@ -10,7 +11,7 @@ use crate::AdoptError;
 use crate::load_graph::build_file_labels;
 use crate::lock_hubs::LockHubs;
 use crate::module_deps::{is_rules_dx_root, module_deps};
-use crate::module_pin::ModuleEdit;
+use crate::module_pin::{ModuleEdit, read_error, read_if_exists};
 use crate::preflight::RULES_DX_DEPS;
 use crate::source_tree::SourceTree;
 
@@ -33,7 +34,7 @@ fn refuse(detail: impl Display) -> AdoptError {
 #[inline]
 pub fn plan_loaded_deps(tree: &SourceTree) -> Result<LockHubs, AdoptError> {
     let root = tree.root();
-    let Ok(text) = read_to_string(root.join(MODULE_FILE)) else {
+    let Some(text) = read_if_exists(root, MODULE_FILE)? else {
         return Ok(LockHubs::default());
     };
     let declared = module_deps(root);
@@ -130,8 +131,13 @@ pub fn plan_loaded_deps(tree: &SourceTree) -> Result<LockHubs, AdoptError> {
 pub fn included_modules(root: &Path, text: &str) -> Result<Vec<ModuleFile>, AdoptError> {
     let read_include = |label: &str| -> Result<String, AdoptError> {
         let rel = include_rel("", label).map_err(refuse)?;
-        read_to_string(root.join(rel))
-            .map_err(|error| refuse(format!("cannot read included {label}: {error}")))
+        read_to_string(root.join(&rel)).map_err(|error| {
+            if ErrorKind::of_io(&error) == ErrorKind::Infra {
+                read_error(&rel)(error)
+            } else {
+                refuse(format!("cannot read included {label}: {error}"))
+            }
+        })
     };
     load_with_includes(text, &read_include).map_err(|error| error.into_error(refuse))
 }

@@ -67,7 +67,11 @@ func corpusLoads(rulesRepo string) rule.LoadInfo {
 
 type corpusPlan struct {
 	gen  []*rule.Rule
-	errs []error
+	errs []common.GenerationError
+}
+
+func (p *corpusPlan) fail(pkg common.PackageRef, format string, args ...interface{}) {
+	p.errs = append(p.errs, common.GenerationError{Language: languageName, Package: pkg, Message: fmt.Sprintf(format, args...)})
 }
 
 func planCorpus(args language.GenerateArgs, hasOtherGen bool) *corpusPlan {
@@ -104,11 +108,7 @@ func planCorpus(args language.GenerateArgs, hasOtherGen bool) *corpusPlan {
 			}
 		}
 	}
-	foreign, err := foreignCorpusFiles(args.Config, rel)
-	if err != nil {
-		plan.errs = append(plan.errs, err)
-	}
-	for src := range foreign {
+	for src := range foreignCorpusFiles(args.Config, rel) {
 		fixtureOwned[src] = true
 	}
 	siblingSet := map[string]bool{}
@@ -143,7 +143,7 @@ func planCorpus(args language.GenerateArgs, hasOtherGen bool) *corpusPlan {
 	}
 	_ = common.WalkDir(args.Config, rel, func(name string, entry fs.DirEntry, err error) error {
 		if err != nil {
-			plan.errs = append(plan.errs, fmt.Errorf("rust: cannot read corpus directory %s: %w", filepath.Join(args.Config.RepoRoot, filepath.FromSlash(name)), err))
+			common.NoteSkipped(languageName, name, err)
 			return nil
 		}
 		if entry.IsDir() {
@@ -163,24 +163,21 @@ func planCorpus(args language.GenerateArgs, hasOtherGen bool) *corpusPlan {
 		if slash == "" {
 			slash = "."
 		}
-		if skipCorpusFile(slash) {
+		typ := corpusType(path.Base(slash))
+		if typ == "" || skipCorpusFile(slash) || fixtureOwned[slash] || localSiblings[slash] {
 			return nil
 		}
-		base := path.Base(slash)
-		switch {
-		case isStarlarkSource(base):
-			add("starlark", slash)
-		case strings.HasSuffix(base, ".md"):
-			add("markdown", slash)
-		case strings.HasSuffix(base, ".toml"):
-			add("toml", slash)
-		case strings.HasSuffix(base, ".json"):
+		if err := checkRegular(args.Config, name, entry); err != nil {
+			if common.Lists(args.File, corpusKinds(), func(src string) bool { return src == slash }) {
+				common.FailRead(plan.fail, languageName, rel, slash, err)
+			}
 			return nil
 		}
+		add(typ, slash)
 		return nil
 	})
 	if args.File != nil {
-		for _, label := range excludedStarlark(args) {
+		for _, label := range excludedStarlark(args, plan.fail) {
 			add("starlark", label)
 		}
 	}
@@ -275,6 +272,28 @@ func skipCorpusFile(slash string) bool {
 		strings.Contains(slash, ".local.")
 }
 
+func checkRegular(c *config.Config, name string, entry fs.DirEntry) error {
+	if entry.Type().IsRegular() {
+		return nil
+	}
+	if err := common.CheckRegular(filepath.Join(c.RepoRoot, filepath.FromSlash(name))); errors.Is(err, common.ErrNotRegular) {
+		return err
+	}
+	return nil
+}
+
+func corpusType(base string) string {
+	switch {
+	case isStarlarkSource(base):
+		return "starlark"
+	case strings.HasSuffix(base, ".md"):
+		return "markdown"
+	case strings.HasSuffix(base, ".toml"):
+		return "toml"
+	}
+	return ""
+}
+
 func isStarlarkSource(base string) bool {
 	return base == "BUILD.bazel" || strings.HasSuffix(base, ".BUILD.bazel") || base == "MODULE.bazel" || strings.HasSuffix(base, ".bzl")
 }
@@ -286,12 +305,9 @@ func relativeTo(base, rel string) string {
 	return strings.TrimPrefix(strings.TrimPrefix(rel, base), "/")
 }
 
-func bazelIgnored(root string) map[string]bool {
+func bazelIgnored(root string, fail common.FailFunc) map[string]bool {
 	ignored := map[string]bool{}
-	data, err := os.ReadFile(filepath.Join(root, ".bazelignore"))
-	if err != nil {
-		return ignored
-	}
+	data, _ := common.ReadReported(fail, languageName, root, "", ".bazelignore")
 	for _, line := range strings.Split(string(data), "\n") {
 		line = strings.TrimSpace(line)
 		if line != "" && !strings.HasPrefix(line, "#") {
@@ -347,10 +363,18 @@ func globMatchesAny(patterns []string, target string) bool {
 	return false
 }
 
-func starlarkSrcs(pkgDir string) *starlarkOwner {
+func starlarkSrcs(repoRoot, pkg string, fail common.FailFunc) *starlarkOwner {
 	owner := &starlarkOwner{files: map[string]bool{}}
+	dir := filepath.Join(repoRoot, filepath.FromSlash(pkg))
 	for _, name := range []string{"BUILD.bazel", "BUILD"} {
-		file, err := rule.LoadFile(filepath.Join(pkgDir, name), "")
+		if !common.RegularFile(filepath.Join(dir, name)) {
+			continue
+		}
+		data, ok := common.ReadReported(fail, languageName, dir, pkg, name)
+		if !ok {
+			continue
+		}
+		file, err := rule.LoadData(name, "", data)
 		if err != nil {
 			continue
 		}
@@ -363,7 +387,7 @@ func starlarkSrcs(pkgDir string) *starlarkOwner {
 	return owner
 }
 
-func excludedStarlark(args language.GenerateArgs) []string {
+func excludedStarlark(args language.GenerateArgs, fail common.FailFunc) []string {
 	var labels []string
 	var ignored map[string]bool
 	packages := map[string]string{".": "."}
@@ -394,10 +418,11 @@ func excludedStarlark(args language.GenerateArgs) []string {
 		}
 		top := path.Join(args.Rel, directive.Value)
 		if ignored == nil {
-			ignored = bazelIgnored(args.Config.RepoRoot)
+			ignored = bazelIgnored(args.Config.RepoRoot, fail)
 		}
 		_ = common.WalkDir(args.Config, top, func(name string, entry fs.DirEntry, err error) error {
 			if err != nil {
+				common.NoteSkipped(languageName, name, err)
 				return nil
 			}
 			slash := path.Join(filepath.ToSlash(topLocal), relativeTo(top, name))
@@ -408,7 +433,7 @@ func excludedStarlark(args language.GenerateArgs) []string {
 				}
 				return nil
 			}
-			if skipCorpusFile(slash) || !isStarlarkSource(path.Base(slash)) {
+			if skipCorpusFile(slash) || !isStarlarkSource(path.Base(slash)) || checkRegular(args.Config, name, entry) != nil {
 				return nil
 			}
 			pkg := packageOf(path.Dir(slash))
@@ -416,11 +441,11 @@ func excludedStarlark(args language.GenerateArgs) []string {
 				return nil
 			}
 			target := strings.TrimPrefix(slash, pkg+"/")
-			if foreign, _ := foreignCorpusFiles(args.Config, path.Join(args.Rel, pkg)); foreign[target] {
+			if foreignCorpusFiles(args.Config, path.Join(args.Rel, pkg))[target] {
 				return nil
 			}
 			if owned[pkg] == nil {
-				owned[pkg] = starlarkSrcs(filepath.Join(args.Dir, filepath.FromSlash(pkg)))
+				owned[pkg] = starlarkSrcs(args.Config.RepoRoot, path.Join(args.Rel, pkg), fail)
 			}
 			if owned[pkg].owns(target) {
 				return nil
@@ -437,33 +462,26 @@ var (
 	foreignCorpusIdx = map[string]map[string]map[string]bool{}
 )
 
-func foreignCorpusFiles(c *config.Config, rel string) (map[string]bool, error) {
+func foreignCorpusFiles(c *config.Config, rel string) map[string]bool {
 	if c == nil || c.RepoRoot == "" {
-		return nil, nil
+		return nil
 	}
 	foreignCorpusMu.Lock()
 	defer foreignCorpusMu.Unlock()
 	index, ok := foreignCorpusIdx[c.RepoRoot]
 	if !ok {
-		var err error
-		index, err = indexForeignCorpus(c)
-		if err != nil {
-			return nil, err
-		}
+		index = indexForeignCorpus(c)
 		foreignCorpusIdx[c.RepoRoot] = index
 	}
-	return index[rel], nil
+	return index[rel]
 }
 
-func indexForeignCorpus(c *config.Config) (map[string]map[string]bool, error) {
+func indexForeignCorpus(c *config.Config) map[string]map[string]bool {
 	index := map[string]map[string]bool{}
-	err := common.WalkDir(c, "", func(rel string, entry fs.DirEntry, err error) error {
-		name := filepath.Join(c.RepoRoot, filepath.FromSlash(rel))
+	_ = common.WalkDir(c, "", func(rel string, entry fs.DirEntry, err error) error {
 		if err != nil {
-			if errors.Is(err, fs.ErrNotExist) {
-				return nil
-			}
-			return fmt.Errorf("rust: cannot index corpus rules under %s: %w", name, err)
+			common.NoteSkipped(languageName, rel, err)
+			return nil
 		}
 		base := entry.Name()
 		if entry.IsDir() {
@@ -472,12 +490,14 @@ func indexForeignCorpus(c *config.Config) (map[string]map[string]bool, error) {
 			}
 			return nil
 		}
-		if base != "BUILD.bazel" && base != "BUILD" {
+		if (base != "BUILD.bazel" && base != "BUILD") || checkRegular(c, rel, entry) != nil {
 			return nil
 		}
+		name := filepath.Join(c.RepoRoot, filepath.FromSlash(rel))
 		data, err := os.ReadFile(name)
 		if err != nil {
-			return fmt.Errorf("rust: cannot read %s: %w", name, err)
+			common.NoteSkipped(languageName, rel, err)
+			return nil
 		}
 		if !bytes.Contains(data, []byte("\"corpus_")) {
 			return nil
@@ -508,5 +528,5 @@ func indexForeignCorpus(c *config.Config) (map[string]map[string]bool, error) {
 		}
 		return nil
 	})
-	return index, err
+	return index
 }

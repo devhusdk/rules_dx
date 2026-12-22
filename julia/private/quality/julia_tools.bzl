@@ -1,6 +1,6 @@
 """Quality tool rows for the julia family."""
 
-load("//core/modules:langs.bzl", "LANGS")
+load("@dx_langs//:langs.bzl", "LANGS")
 load("//core/quality:tool_defs.bzl", "config", "row", "tool")
 
 visibility(["//tools/quality"])
@@ -22,7 +22,6 @@ TOOLS = [
                 fix = "supported",
                 platforms = LANGS["julia"]["platforms"],
                 transport = "single",
-                unsupported = LANGS["julia"]["unsupported"],
             ),
         ],
     ),
@@ -38,7 +37,6 @@ TOOLS = [
                 fix = "check_only",
                 platforms = LANGS["julia"]["platforms"],
                 transport = "single",
-                unsupported = LANGS["julia"]["unsupported"],
             ),
         ],
     ),

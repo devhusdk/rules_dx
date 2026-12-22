@@ -1,5 +1,5 @@
 use super::common::{
-    FileFinding, ParseError, as_text, code_name, finding, known, row_col, unformatted_at,
+    FileFinding, ParseError, as_text, code_name, finding, known, row_col, unformatted_file,
 };
 use crate::ToolSeverity;
 use crate::{ColumnEncoding, TextPosition};
@@ -22,13 +22,7 @@ pub fn parse_csharpier(
             close_syntax(&mut syntax, &mut findings);
             if let Some(path) = rest.strip_suffix(UNFORMATTED) {
                 let relative = path.strip_prefix("./").unwrap_or(path);
-                findings.push(unformatted_at(
-                    TOOL,
-                    known(TOOL, files, relative)?,
-                    1,
-                    1,
-                    ColumnEncoding::Scalars,
-                ));
+                findings.push(unformatted_file(TOOL, known(TOOL, files, relative)?));
             } else if let Some(path) = rest.strip_suffix(SYNTAX) {
                 let relative = path.strip_prefix("./").unwrap_or(path);
                 syntax = Some((known(TOOL, files, relative)?, findings.len()));
@@ -71,7 +65,7 @@ fn close_syntax(syntax: &mut Option<(&str, usize)>, findings: &mut Vec<FileFindi
             "syntax".to_owned(),
             "was not formatted due to syntax errors".to_owned(),
             ToolSeverity::Error,
-            TextPosition { line: 1, column: 1 },
+            TextPosition::FILE,
             ColumnEncoding::Scalars,
         ));
     }

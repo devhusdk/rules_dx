@@ -1,4 +1,6 @@
+use alloc::collections::BTreeMap;
 use dx_adopt::SourceTree;
+use dx_output::OutputMode;
 use dx_plan::args::Command;
 use dx_plan::resolve::{QueryResult, QueryRunner, ResolvedScope, ScopedSources};
 use std::io;
@@ -63,6 +65,7 @@ fn shared_build(
                 .collect()
         }),
         failures: None,
+        stopped: false,
         unread: 2,
     }
 }
@@ -185,6 +188,42 @@ fn target_lists_share_a_build_and_patterns_only_an_identical_one() {
         (Command::Lint, everything.clone()),
     ]);
     assert_eq!(same, Some(everything));
+}
+
+#[test]
+fn each_unread_file_is_named_in_one_warning() {
+    let unread = |paths: &[&str]| -> BTreeMap<String, String> {
+        paths
+            .iter()
+            .map(|path| ((*path).to_owned(), "permission denied".to_owned()))
+            .collect()
+    };
+    for (output, notices) in [
+        (OutputMode::Json, vec!["a.yaml", "b.yaml"]),
+        (OutputMode::Text { quiet: true }, vec![]),
+    ] {
+        let mut notified = super::Notified::default();
+        let mut out = Vec::new();
+        let mut err = Vec::new();
+        for paths in [&["a.yaml"][..], &["a.yaml", "b.yaml"]] {
+            notified
+                .warn_unread(output, &mut out, &mut err, &unread(paths))
+                .expect("written");
+        }
+        let err = String::from_utf8(err).expect("stderr");
+        let warned: Vec<(&str, bool)> = dx_testing::cli::stderr_diagnostics(&err)
+            .into_iter()
+            .map(|(code, message)| (code, message.contains("permission denied")))
+            .collect();
+        assert_eq!(warned, [("unreadable_file", true); 2], "{err}");
+        let events = dx_testing::cli::json_events(&String::from_utf8(out).expect("stdout"));
+        let named: Vec<&str> = events
+            .iter()
+            .filter(|event| event["severity"] == "warning" && event["code"] == "unreadable_file")
+            .filter_map(|event| event["path"].as_str())
+            .collect();
+        assert_eq!(named, notices, "{events:?}");
+    }
 }
 
 fn memo_workspace() -> dx_test_scratch::TempDir {

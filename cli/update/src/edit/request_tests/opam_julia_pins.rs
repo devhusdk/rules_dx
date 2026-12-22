@@ -4,6 +4,7 @@ use crate::edit::request::EditError;
 use crate::edit::request::EditPlanOutcome;
 use crate::edit::request::UpdateRequest;
 use crate::edit::request::WidenVersion;
+use crate::pins::{DigestSources, Rewritten};
 use dx_ecosystems::UpdateSet;
 
 const OPAM: &str = r#"opam-version: "2.0"
@@ -176,7 +177,10 @@ fn pins_request_targets_the_file_and_plans_the_resolved_text() {
         update.plan_edit("{}\n"),
         Err(EditError::PinsUnresolved { .. })
     ));
-    let resolved = update.with_resolved_pins("{\"version\": \"7.6.0\"}\n".to_owned());
+    let resolved = update.with_resolved_pins(Rewritten {
+        sources: DigestSources::default(),
+        text: "{\"version\": \"7.6.0\"}\n".to_owned(),
+    });
     assert_eq!(
         resolved.plan_edit_outcome("powershell/toolchain/pins.json", "{}\n"),
         Ok(EditPlanOutcome::Changed(

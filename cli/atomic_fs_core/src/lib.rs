@@ -234,6 +234,12 @@ pub fn write_scratch(path: &Path, content: &[u8]) -> io::Result<()> {
     write_staged(path, content, Durability::Unsynced)
 }
 
+#[must_use]
+#[inline]
+pub fn holds(path: &Path, content: &[u8]) -> bool {
+    fs::read(path).is_ok_and(|found| found == content)
+}
+
 #[inline]
 pub fn write_atomic_all(files: &[(&Path, &[u8])]) -> Result<(), (PathBuf, io::Error)> {
     let mut staged = Vec::with_capacity(files.len());
@@ -308,7 +314,7 @@ fn persist(
         if !cfg!(windows) || !is_read_only_file(&target) {
             return Err(refused.error);
         }
-        dx_os_sys_core::fs::make_writable(&target);
+        dx_tool_sys::fs::make_writable(&target);
         refused.path.persist(&target).map_err(|err| err.error)?;
     }
     #[cfg(unix)]

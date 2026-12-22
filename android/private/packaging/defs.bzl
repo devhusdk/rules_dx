@@ -5,13 +5,14 @@ load("@rules_android//rules:rules.bzl", "android_binary")
 load("@rules_android//rules/android_application:android_application_rule.bzl", "android_application")
 load("@rules_java//java/common:java_common.bzl", "java_common")
 load("//android/private/library:defs.bzl", "SDK_COMPATIBLE_WITH")
-load("//android/private/platforms:defs.bzl", "api_floor", "min_os_level")
+load("//android/private/platforms:defs.bzl", "api_floor")
 load("//android/private/sdk:repos.bzl", "BUILD_TOOLS", "SDK_PLATFORM")
 load("//cli/launcher:defs.bzl", "RUNTIME_LAUNCHER_ATTRS", "runtime_launcher")
 load("//core:platform.bzl", "platform_labels")
 load("//core:resources.bzl", "dx_heavy_resources")
 load("//core:rlocation.bzl", "runfiles_path")
 load("//core/quality:sources.bzl", "single_target")
+load("//platforms/private:min_os.bzl", "min_os_value")
 load(":repos.bzl", "ABI_PLATFORMS", "abi_errors", "abi_platforms", "app_id_errors", "manifest_lib_name")
 load(":validate.bzl", "android_aab_check_errors", "android_apk_errors", "android_apk_manifest_errors", "android_apk_set_errors", "android_release_sign_errors", "min_os_errors")
 
@@ -112,7 +113,7 @@ def _apk_manifest_impl(ctx):
     content = apk_manifest_text(
         ctx.attr.app_id,
         ctx.attr.activity,
-        min_os_level(ctx.attr.min_os) or api_floor(),
+        int(ctx.attr.min_os.get("android", api_floor())),
         ctx.attr.library,
         ctx.attr.permissions,
         ctx.attr.version_code,
@@ -259,7 +260,7 @@ def android_apk(
         tags = tags,
         target_compatible_with = compatible,
         visibility = ["//visibility:private"],
-        **kwargs
+        **kwargs,
     )
     _android_apk(
         name = name,
@@ -282,7 +283,7 @@ def _has_select(values):
 _NATIVE_PLATFORMS = "//command_line_option:android_platforms"
 _STARLARK_PLATFORMS = "@rules_android//flags:android_platforms"
 
-_API_LEVEL = str(Label("//android:api_level"))
+_API_LEVEL = str(Label("//platforms:android_api_level"))
 
 def abi_transition_settings(abis, min_os, settings):
     """Returns the platform and API level settings the ABI transition writes (pure, for tests)."""
@@ -291,7 +292,7 @@ def abi_transition_settings(abis, min_os, settings):
         fail("; ".join(errors))
     platforms = abi_platforms(abis)
     return {
-        _API_LEVEL: min_os_level(min_os),
+        _API_LEVEL: min_os_value("android", min_os.get("android", str(api_floor()))),
         _NATIVE_PLATFORMS: platforms or settings[_NATIVE_PLATFORMS],
         _STARLARK_PLATFORMS: platforms or settings[_STARLARK_PLATFORMS],
     }

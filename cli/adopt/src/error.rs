@@ -1,3 +1,5 @@
+use dx_atomic_fs::path_io::PathIoError;
+
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 #[non_exhaustive]
 pub enum AdoptError {
@@ -30,6 +32,10 @@ pub enum AdoptError {
     NotADirectory { path: String },
     #[error("not watchable: {command}")]
     NotWatchable { command: String },
+    #[error("{detail}")]
+    PathIo { detail: String },
+    #[error("read {path}: {detail}")]
+    ParseFile { detail: String, path: String },
     #[error("read {path}: {detail}")]
     ReadFile { detail: String, path: String },
     #[error("read MODULE.bazel: {detail}")]
@@ -48,6 +54,15 @@ pub enum AdoptError {
     WorkspaceScan { detail: String },
     #[error("write {path}: {detail}")]
     WriteFile { detail: String, path: String },
+}
+
+impl From<PathIoError> for AdoptError {
+    #[inline]
+    fn from(error: PathIoError) -> Self {
+        Self::PathIo {
+            detail: error.to_string(),
+        }
+    }
 }
 
 #[cfg(test)]

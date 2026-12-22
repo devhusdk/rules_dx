@@ -2,8 +2,9 @@ use super::fixtures::{
     Fixture, Tool, Upstream, batch_args, batched_fixture, capture, check_argv, edited, joined,
     parsed, planned_from, request_flags, run, scratch_path, tool_request, tool_staged_args,
 };
+use super::plan_parse::bind_config;
 use super::routes::{FIX_ROUTES, UPSTREAM_ONLY};
-use super::tools::{ACTIONLINT, DEADNIX, NOTEBOOK_OUTPUTS, SELENE, SORBET, TAPLO, TYPOS};
+use super::tools::{ACTIONLINT, DEADNIX, NOTEBOOK_OUTPUTS, SELENE, SORBET, TAPLO, TYPOS, ZIZMOR};
 use alloc::collections::BTreeMap;
 use quality_exec::schema::{CleanReport, Convergence, EXECROOT, Plan, Runfiles, SCRATCH};
 use quality_result::decode_validated;
@@ -133,6 +134,22 @@ fn deadnix_plans_the_flags_its_bound_config_names() {
     );
 }
 
+fn zizmor_persona(config: &str) -> String {
+    let (_dir, root, request) = tool_request(&ZIZMOR, "lint", "name: ci\n");
+    bind_config(&root, &request, ZIZMOR.id);
+    fs::write(root.join("bound.cfg"), config).unwrap();
+    let (_plan, planned) = planned_from(&root, &request);
+    let argv = check_argv(&planned);
+    let flag = argv.iter().position(|arg| arg == "--persona").unwrap();
+    argv[flag + 1].clone()
+}
+
+#[test]
+fn zizmor_plans_the_persona_its_bound_config_names() {
+    assert_eq!(zizmor_persona("regular\n"), "regular");
+    assert_eq!(zizmor_persona("auditor\n"), "auditor");
+}
+
 #[test]
 fn deadnix_parses_its_capture_with_the_bound_config() {
     let (dir, root, request) = tool_request(&DEADNIX, "lint", "{ }\n");
@@ -255,12 +272,53 @@ fn fix_routes_plan_their_exit_codes_and_stderr_rules() {
         let fix = planned.stages[0].fix.as_ref().unwrap();
         let label = format!("{} {}", route.id, route.capability);
         assert_eq!(fix.accept, route.accept, "{label} accept");
+        for &code in route.accept {
+            let named = route.file.as_bytes();
+            assert_eq!(
+                fix.results.crash(code, &[named], &[route.file.to_owned()]),
+                None,
+                "{label} exit {code}"
+            );
+        }
         assert_eq!(fix.quiet_stderr, route.quiet_stderr, "{label} quiet_stderr");
         assert_eq!(
             !fix.crash.is_empty(),
             route.id == "rubocop",
             "{label} crash"
         );
+    }
+}
+
+#[test]
+fn a_crash_with_the_exit_code_of_a_result_is_known_by_its_missing_report() {
+    let trace = b"TypeError: Cannot read properties of undefined\n    at main:1";
+    for (class, file, id, code, report) in [
+        (
+            "ruby",
+            "a.rb",
+            "rubocop",
+            1i32,
+            &br#"[{"path": "a.rb"}]"#[..],
+        ),
+        (
+            "typescript",
+            "a.ts",
+            "prettier",
+            2,
+            b"[error] a.ts: SyntaxError",
+        ),
+    ] {
+        let (_dir, root, request) = tool_request(&Tool { class, file, id }, "format", "");
+        let (_plan, planned) = planned_from(&root, &request);
+        let stage = &planned.stages[0];
+        let files = [file.to_owned()];
+        for results in [
+            &stage.checks[0].results,
+            &stage.fix.as_ref().unwrap().results,
+        ] {
+            assert!(results.crash(code, &[trace], &files).is_some(), "{id}");
+            assert_eq!(results.crash(code, &[report], &files), None, "{id}");
+        }
     }
 }
 

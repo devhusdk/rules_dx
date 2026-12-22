@@ -20,7 +20,7 @@ def _fixpoint_case(name, tool, binary, source_class, paths, config = None, **ext
         path = sources,
         config = config,
         platforms = _NO_PLATFORMS,
-        **extra
+        **extra,
     )
 
 _HADOLINT_CLEAN = {"matrix/hadolint_config/Dockerfile": "FROM scratch\nCOPY hello /hello\nENTRYPOINT [\"/hello\"]\n"}
@@ -45,7 +45,7 @@ def _lint_case(name, generated, source_class, tool, binary, config, **extra):
         source_class = source_class,
         generated = generated,
         config = config,
-        **extra
+        **extra,
     )
 
 def _lint_cases():

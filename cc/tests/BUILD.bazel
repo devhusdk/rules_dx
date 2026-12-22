@@ -10,11 +10,12 @@ load("//config:cross_tests.bzl", "cross_tests_compatible_with")
 load("//core:platform_key.bzl", "only_on", "platform_constraints")
 load("//core/exec:defs.bzl", "exec_only")
 load("//core/quality:fixtures.bzl", "real_source_target")
+load("//core/testing:binary_check.bzl", "program_check_tests")
 load("//tools/ide:ide_acquisition.bzl", "ide_acquisition_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs", "module_srcs_glob")
 load("//tools/testing/conformance:defs.bzl", "dx_coverage_test")
 load(":clang_syntax_tests.bzl", "clang_syntax_unit_tests")
-load(":defs_tests.bzl", "cc_wrapper_contract_tests", "objc_library_tests", "objc_warnings_tests")
+load(":defs_tests.bzl", "cc_exec_tool_shared_test", "cc_selected_compiler_shared_test", "cc_wrapper_contract_tests", "objc_library_tests", "objc_warnings_tests")
 load(":failure_tests.bzl", "gcc_unsupported_tests")
 load(":header_language_tests.bzl", "header_language_analysis_tests")
 load(":hub_tests.bzl", "cc_hub_tests")
@@ -303,6 +304,14 @@ cc_toolchain_identity_tests(name = "identity")
 
 gcc_unsupported_tests(name = "gcc_unsupported_test")
 
+program_check_tests(
+    name = "binary_check",
+    programs = [
+        "//cc/tests/conformance:hello",
+        "//cc/tests/conformance:pass_subject_test",
+    ],
+)
+
 [
     cc_toolchain_test(
         name = "%s_strict_clean_%s_test" % (compiler, language),
@@ -342,6 +351,19 @@ cc_toolchain_test(
     tags = ["row:cc_gcc"],
     target_compatible_with = platform_constraints("linux_x86_64"),
     test = "//cc/tests/fixtures/hello:hello_private_header_test",
+)
+
+cc_exec_tool_shared_test(
+    name = "gcc_exec_tool_shared_test",
+    compiler = "gcc",
+    platform = "//tools/platforms:linux_x86_64",
+    target_compatible_with = platform_constraints("linux_x86_64"),
+    tool = "//cc/tests/fixtures/hello",
+)
+
+cc_selected_compiler_shared_test(
+    name = "selected_compiler_shared_test",
+    test = "//cc/tests/fixtures/hello:hello_test",
 )
 
 cc_toolchain_test(
@@ -906,12 +928,12 @@ cc_library(
 
 path_mapping_tests(
     name = "path_mapping",
+    consumer = ":mapped_consumer",
     runtimes = [
         "@llvm-project//compiler-rt:clang_rt.builtins.static",
         "@llvm-project//libcxx:libcxx.static",
         "@llvm-project//libcxxabi:libcxxabi.static",
         "@llvm-project//libunwind:libunwind.static",
-        ":mapped_consumer",
     ],
 )
 

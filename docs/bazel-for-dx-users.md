@@ -87,6 +87,9 @@ there. To find where you started, read `BUILD_WORKING_DIRECTORY`:
 cd "$BUILD_WORKING_DIRECTORY"
 ```
 
+When you pipe or capture the stdout of `dx run`, you get only what the program
+writes. What the build writes goes to stderr.
+
 ## Outputs and logs
 
 - Build outputs: `bazel-bin/<package>/<target>`.
@@ -124,6 +127,8 @@ bazel query --output=label_kind //hello:all
 ## Next steps
 
 - [Command reference](cli/commands/README.md): every `dx` command and flag.
+- [Error codes](https://devhusdk.github.io/rules_dx/docs/error-codes.html): what each
+  dx error code means and what to do next.
 - [Scope defaults](cli/commands/scope-defaults.md): what `//...` and
   `--here` select.
 - [Adopting rules_dx in an existing Bazel repo](adopting-existing-bazel.md).

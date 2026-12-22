@@ -164,6 +164,20 @@ fn a_clean_check_is_not_rerun_until_an_input_changes() {
 }
 
 #[test]
+fn a_clean_check_reruns_when_the_rc_in_the_home_of_the_runner_changes() {
+    let harness = module_lock_workspace("generate-clean-home-rc", "check", "{}\n");
+    let launches = || {
+        let (code, out, err) = harness.run(&["generate"]);
+        assert_eq!(code, 0i32, "{out}{err}");
+        harness.build_argv.borrow().len()
+    };
+    let first = launches();
+    assert_eq!(launches(), first, "an unchanged home launches nothing");
+    dx_test_scratch::write_settled(&harness.home(), ".bazelrc", "build --jobs=2\n").expect("rc");
+    assert!(launches() > first, "a new rc in the home reruns generate");
+}
+
+#[test]
 fn a_clean_check_of_one_request_does_not_stand_for_another() {
     let harness = module_lock_workspace("generate-clean-request", "check", "{}\n");
     write_settled(&harness, "pkg/BUILD.bazel", "");
@@ -226,7 +240,7 @@ fn a_clean_record_keeps_the_notes_around_the_lock_checks() {
     for note in ["before", "lock", "after"] {
         wiring.info(&mut err, note.to_owned());
     }
-    let mut owned = NoticeEvent::info("ancestor_owned", "listed by //pkg:all");
+    let mut owned = NoticeEvent::info(NoticeCode::AncestorOwned, "listed by //pkg:all");
     owned.path = Some("pkg/sub".to_owned());
     owned.labels = Some(vec!["//pkg:all".to_owned()]);
     let host = BTreeSet::from(["FILE:/etc/sdk.conf ENOENT".to_owned()]);
@@ -235,12 +249,15 @@ fn a_clean_record_keeps_the_notes_around_the_lock_checks() {
     assert_eq!(recorded.before, ["before"]);
     assert_eq!(recorded.after, ["after"]);
     assert_eq!(recorded.host, host);
-    let notices: Vec<NoticeEvent> = recorded
-        .notices
-        .into_iter()
-        .map(NoticeEvent::from)
-        .collect();
-    assert_eq!(notices, [owned]);
+    assert_eq!(recorded.notices, [owned]);
+    let renamed = String::from_utf8(body)
+        .expect("a text record")
+        .replace("ancestor_owned", "no_such_code");
+    assert_eq!(
+        recorded_run(renamed.as_bytes()),
+        None,
+        "a record with a code this dx does not know"
+    );
     assert_eq!(
         recorded_run(b"clean\n[[\"before\"],[\"after\"]]"),
         None,

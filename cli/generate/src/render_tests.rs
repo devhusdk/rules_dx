@@ -1,36 +1,18 @@
-use crate::tools_gen;
 use alloc::collections::{BTreeMap, BTreeSet};
 use dx_config::config;
 use dx_shipped_configs::SHIPPED_CONFIGS;
-use dx_testing::CommandExt as _;
-use std::env;
-use std::fs;
-use std::path::Path;
-use std::process::Command;
+use serde_json::{Value, json};
 
-use crate::{GenerateError, Inputs, RootBuild, render};
-use dx_module_bazel::{ModuleFile, Value};
+use crate::{GenerateError, Inputs, render};
 
 fn inputs(toml: Option<&str>, families: &[&str], root_files: &[&str]) -> Inputs {
     Inputs {
         config: toml.map(|text| config::parse(text).expect("valid dx.toml")),
         repo: "rules_dx".to_owned(),
         root_files: root_files.iter().map(|file| (*file).to_owned()).collect(),
-        root_build: Some(RootBuild {
-            name: "BUILD.bazel".to_owned(),
-            text: "exports_files([\"README.md\"])\n".to_owned(),
-        }),
-        root_texts: BTreeMap::new(),
-        files: BTreeSet::new(),
         families: families.iter().map(|family| (*family).to_owned()).collect(),
     }
 }
-
-fn text(out: &BTreeMap<String, Vec<u8>>, path: &str) -> String {
-    String::from_utf8(out[path].clone()).expect("utf-8")
-}
-
-const OFF_TOOL: &str = "@rules_dx//config:off_tool";
 
 fn rc_pairs(text: &str) -> Vec<(String, String)> {
     let mut pairs = Vec::new();
@@ -39,16 +21,16 @@ fn rc_pairs(text: &str) -> Vec<(String, String)> {
         .map(str::trim)
         .filter(|line| !line.is_empty() && !line.starts_with('#'))
     {
-        let mut words = line.split_whitespace();
+        let mut words = dx_rc::tokenize(line).into_iter();
         let config = words.next().unwrap_or_default();
-        pairs.extend(words.map(|flag| (config.to_owned(), flag.to_owned())));
+        pairs.extend(words.map(|flag| (config.clone(), flag)));
     }
     pairs
 }
 
 fn generated_rc(out: &BTreeMap<String, Vec<u8>>) -> Vec<(String, String)> {
-    let rc = text(out, dx_preset::PRESET_FILE);
-    let preset = dx_preset::render_with("rules_dx", Some(true));
+    let rc = core::str::from_utf8(&out[dx_preset::PRESET_FILE]).expect("utf-8");
+    let preset = dx_preset::render("rules_dx");
     rc_pairs(
         rc.strip_prefix(preset.as_str())
             .expect("the rc starts with its preset"),
@@ -59,106 +41,24 @@ fn setting(flag: &str) -> Option<(&str, &str)> {
     flag.strip_prefix("--@rules_dx//config:")?.split_once('=')
 }
 
-fn settings(out: &BTreeMap<String, Vec<u8>>) -> Vec<(String, String)> {
-    generated_rc(out)
+pub(super) fn repo_env(rc: &str, name: &str) -> Option<String> {
+    let prefix = format!("--repo_env={name}=");
+    rc_pairs(rc)
         .iter()
-        .filter_map(|pair| setting(&pair.1))
-        .map(|(name, value)| (name.to_owned(), value.to_owned()))
-        .collect()
+        .find_map(|pair| pair.1.strip_prefix(&prefix).map(str::to_owned))
 }
 
-fn starlark(out: &BTreeMap<String, Vec<u8>>, path: &str) -> ModuleFile {
-    ModuleFile::parse_build(&text(out, path))
-        .unwrap_or_else(|error| panic!("{path} parses: {error}"))
+fn rendered_env(out: &BTreeMap<String, Vec<u8>>, name: &str) -> Option<String> {
+    repo_env(
+        core::str::from_utf8(&out[dx_preset::PRESET_FILE]).expect("utf-8"),
+        name,
+    )
 }
 
-fn strings(value: &Value) -> Vec<String> {
-    value
-        .as_list()
-        .unwrap_or_default()
-        .iter()
-        .filter_map(Value::as_str_literal)
-        .map(|literal| literal.value.clone())
-        .collect()
-}
-
-fn dict(value: &Value) -> impl Iterator<Item = (String, &Value)> {
-    value
-        .as_dict()
-        .unwrap_or_default()
-        .iter()
-        .filter_map(|entry| Some((entry.0.as_str_literal()?.value.clone(), &entry.1)))
-}
-
-#[derive(Debug, PartialEq, Eq)]
-struct ToolConfigTarget {
-    src: String,
-    data: Vec<String>,
-    tool: String,
-}
-
-fn tool_config_targets(out: &BTreeMap<String, Vec<u8>>) -> BTreeMap<String, ToolConfigTarget> {
-    starlark(out, ".dx/BUILD.bazel")
-        .calls_named("dx_tool_config")
-        .map(|call| {
-            let field = |key: &str| call.str(key).unwrap_or_default().to_owned();
-            (
-                field("name"),
-                ToolConfigTarget {
-                    src: field("src"),
-                    data: call.arg("data").map(strings).unwrap_or_default(),
-                    tool: field("tool"),
-                },
-            )
-        })
-        .collect()
-}
-
-#[derive(Debug, PartialEq, Eq)]
-pub(super) struct Policy {
-    disabled: Vec<String>,
-    pub(super) families: BTreeMap<String, BTreeMap<String, Vec<String>>>,
-}
-
-fn generated_policy(out: &BTreeMap<String, Vec<u8>>) -> Policy {
-    policy_in(&text(out, ".dx/BUILD.bazel"))
-}
-
-pub(super) fn policy_in(build: &str) -> Policy {
-    let build = ModuleFile::parse_build(build)
-        .unwrap_or_else(|error| panic!(".dx/BUILD.bazel parses: {error}"));
-    let call = build
-        .calls_named("dx_generated_policy")
-        .find(|call| call.str("name") == Some("policy"))
-        .expect("the policy target");
-    Policy {
-        disabled: call.arg("disabled").map(strings).unwrap_or_default(),
-        families: call
-            .arg("families")
-            .into_iter()
-            .flat_map(dict)
-            .map(|(family, fields)| {
-                let fields = dict(fields)
-                    .map(|(key, tools)| (key, strings(tools)))
-                    .collect();
-                (family, fields)
-            })
-            .collect(),
-    }
-}
-
-fn exported_to_dx(out: &BTreeMap<String, Vec<u8>>) -> BTreeSet<String> {
-    let Some(root) = ["BUILD.bazel", "BUILD"]
-        .into_iter()
-        .find(|name| out.contains_key(*name))
-    else {
-        return BTreeSet::new();
-    };
-    starlark(out, root)
-        .calls_named("exports_files")
-        .filter(|call| call.str_list("visibility") == ["//.dx:__pkg__"])
-        .flat_map(|call| call.positional.first().map(strings).unwrap_or_default())
-        .collect()
+pub(super) fn policy_of(text: Option<String>) -> Value {
+    text.map_or(Value::Null, |text| {
+        serde_json::from_str(&text).expect("DX_POLICY is JSON")
+    })
 }
 
 fn rendered(inputs: &Inputs) -> BTreeMap<String, Vec<u8>> {
@@ -179,542 +79,9 @@ fn shipped(path: &str) -> &'static str {
         .expect("a shipped config")
 }
 
-fn case(name: &str) -> Inputs {
-    match name {
-        "python" => inputs(Some(""), &["python"], &["ruff.toml"]),
-        "no_dx_toml" => inputs(None, &["python", "core", "rust"], &[]),
-        "existing_exports" => Inputs {
-            root_build: Some(RootBuild {
-                name: "BUILD".to_owned(),
-                text: "exports_files([\"ruff.toml\"])\n".to_owned(),
-            }),
-            ..inputs(None, &["python", "core"], &["ruff.toml", ".yamlfmt"])
-        },
-        "no_root_build" => Inputs {
-            root_build: None,
-            ..inputs(None, &["python"], &["ruff.toml"])
-        },
-        "rust" => inputs(Some(""), &["rust"], &[]),
-        _ => panic!("no case {name}"),
-    }
-}
-
-#[test]
-fn each_case_ships_the_bases_of_the_tools_its_policy_runs_and_exports_its_bound_files() {
-    for (name, exported) in [
-        ("python", &["ruff.toml"][..]),
-        ("no_dx_toml", &[]),
-        ("existing_exports", &[".yamlfmt"]),
-        ("no_root_build", &["ruff.toml"]),
-        ("rust", &[]),
-    ] {
-        let out = rendered(&case(name));
-        let policy = generated_policy(&out);
-        let run: BTreeSet<&str> = policy
-            .families
-            .values()
-            .flat_map(|fields| {
-                fields
-                    .iter()
-                    .filter(|entry| entry.0 != "disabled")
-                    .flat_map(|entry| entry.1.iter().map(String::as_str))
-            })
-            .collect();
-        assert!(!run.is_empty(), "{name}: {policy:?}");
-        let want: BTreeMap<String, &str> = tools_gen::TOOL_CONFIGS
-            .iter()
-            .filter(|config| run.contains(config.id))
-            .filter_map(|config| Some((crate::base_path(config)?, shipped(config.shipped))))
-            .collect();
-        let shipped: BTreeMap<String, &str> = out
-            .iter()
-            .filter(|entry| entry.0.starts_with(&crate::bases_dir()))
-            .map(|(path, bytes)| {
-                let text = core::str::from_utf8(bytes).expect("utf-8");
-                (path.clone(), text)
-            })
-            .collect();
-        assert_eq!(shipped, want, "{name}");
-        assert_eq!(
-            exported_to_dx(&out),
-            exported.iter().map(|file| (*file).to_owned()).collect(),
-            "{name}"
-        );
-    }
-}
-
-#[test]
-fn rendered_bazel_files_pass_buildifier() {
-    let Ok(buildifier) = env::var("DX_BUILDIFIER") else {
-        panic!("DX_BUILDIFIER names the pinned buildifier");
-    };
-    let mut cases = [
-        inputs(
-            None,
-            &["python", "rust", "js"],
-            &["ruff.toml", "typos.toml"],
-        ),
-        inputs(
-            Some("[families.python]\n"),
-            &["python", "core"],
-            &["ruff.toml", ".yamlfmt"],
-        ),
-    ];
-    cases[1].root_build = None;
-    let scratch = dx_test_scratch::tempdir("dx_generate_");
-    let dir = scratch.path();
-    for (index, case) in cases.iter().enumerate() {
-        for (path, bytes) in rendered(case) {
-            if !Path::new(&path)
-                .extension()
-                .is_some_and(|ext| ext.eq_ignore_ascii_case("bazel"))
-            {
-                continue;
-            }
-            let file = dir.join(index.to_string()).join(&path);
-            fs::create_dir_all(file.parent().expect("parent")).expect("mkdir");
-            fs::write(&file, bytes).expect("write");
-            let output = Command::new(&buildifier)
-                .args([
-                    "--mode=check",
-                    "--lint=warn",
-                    "--config=off",
-                    "--warnings=-bzl-visibility",
-                ])
-                .arg(&file)
-                .run_output()
-                .expect("buildifier runs");
-            assert!(
-                output.status.success(),
-                "{path}: {}{}",
-                String::from_utf8_lossy(&output.stdout),
-                String::from_utf8_lossy(&output.stderr)
-            );
-        }
-    }
-}
-
-#[test]
-fn a_narrower_export_is_an_error() {
-    let mut case = inputs(None, &["python"], &["ruff.toml"]);
-    case.root_build = Some(RootBuild {
-        name: "BUILD".to_owned(),
-        text: "exports_files([\"ruff.toml\"], visibility = [\"//tools:__pkg__\"])\n".to_owned(),
-    });
-    let error = render(&case, SHIPPED_CONFIGS).expect_err("narrow visibility");
-    assert_eq!(
-        error,
-        GenerateError::NarrowExport {
-            build: "BUILD".to_owned(),
-            file: "ruff.toml".to_owned(),
-            visibility: "//tools:__pkg__".to_owned(),
-        }
-    );
-    assert_eq!(
-        error.to_string(),
-        "BUILD exports `ruff.toml` with visibility [//tools:__pkg__], which //.dx cannot see; \
-         add \"//.dx:__pkg__\" to that visibility"
-    );
-}
-
-#[test]
-fn a_glob_export_is_an_error() {
-    let mut case = inputs(None, &["python"], &["ruff.toml"]);
-    case.root_build = Some(RootBuild {
-        name: "BUILD.bazel".to_owned(),
-        text: "exports_files(glob([\"*.toml\"]))\n".to_owned(),
-    });
-    let error = render(&case, SHIPPED_CONFIGS).expect_err("glob export");
-    assert_eq!(
-        error,
-        GenerateError::NonLiteralExport {
-            build: "BUILD.bazel".to_owned(),
-            argument: "glob".to_owned(),
-        }
-    );
-}
-
-#[test]
-fn the_root_block_is_a_fixpoint() {
-    let mut case = inputs(None, &["python"], &["ruff.toml", "typos.toml"]);
-    let out = rendered(&case);
-    case.root_build = Some(RootBuild {
-        name: "BUILD.bazel".to_owned(),
-        text: text(&out, "BUILD.bazel"),
-    });
-    assert_eq!(rendered(&case), out);
-}
-
-#[test]
-fn gazelle_leaves_generated_files_alone() {
-    for (name, env, root) in [
-        ("python", "DX_FIXPOINT_OUTPUT", "BUILD.bazel"),
-        ("existing_exports", "DX_FIXPOINT_EXISTING_EXPORTS", "BUILD"),
-    ] {
-        let workspace = env::var(env).unwrap_or_else(|_| panic!("{env} names the fixture"));
-        let fixture = Path::new(&workspace).parent().expect("fixture dir");
-        let read = |path: &str| fs::read_to_string(fixture.join(path)).expect("fixture file");
-        let mut case = case(name);
-        let out = rendered(&case);
-        for (rendered_path, fixture_path) in [(root, "BUILD"), (".dx/BUILD.bazel", ".dx/BUILD")] {
-            let before = read(&format!("{fixture_path}.in"));
-            assert_eq!(
-                text(&out, rendered_path),
-                before,
-                "{name}: {fixture_path}.in"
-            );
-            assert_eq!(
-                read(&format!("{fixture_path}.out")),
-                before,
-                "{name}: gazelle changed {fixture_path}"
-            );
-        }
-        case.root_build = Some(RootBuild {
-            name: root.to_owned(),
-            text: read("BUILD.out"),
-        });
-        assert_eq!(rendered(&case), out, "{name}: generate after gazelle");
-    }
-}
-
-#[test]
-fn unused_families_are_left_out() {
-    let out = rendered(&inputs(None, &[], &["ruff.toml"]));
-    let paths: BTreeSet<&str> = out.keys().map(String::as_str).collect();
-    let bases = crate::bases_dir();
-    assert!(
-        !paths.iter().any(|path| path.starts_with(&bases)),
-        "{paths:?}"
-    );
-    assert!(!paths.contains("BUILD.bazel"), "{paths:?}");
-}
-
-#[test]
-fn an_opt_in_family_reaches_the_policy_with_or_without_detected_files() {
-    for detected in [&["lua"][..], &[]] {
-        let policy = generated_policy(&rendered(&inputs(
-            Some("[families.lua]\nformat = [\"stylua\"]\n"),
-            detected,
-            &[],
-        )));
-        assert_eq!(
-            policy.families.get("lua").and_then(|lua| lua.get("format")),
-            Some(&vec!["stylua".to_owned()]),
-            "{detected:?}: {policy:?}"
-        );
-    }
-}
-
-#[test]
-fn a_disabled_family_is_dropped() {
-    let out = rendered(&inputs(
-        Some("[families.python]\ndisabled = true\n"),
-        &["python", "core"],
-        &["ruff.toml"],
-    ));
-    let policy = generated_policy(&out);
-    assert_eq!(policy.disabled, ["python"], "{policy:?}");
-    assert!(!policy.families.contains_key("python"), "{policy:?}");
-    assert!(
-        !out.keys()
-            .any(|path| path.starts_with(".dx/local/config/ruff/")),
-        "{:?}",
-        out.keys()
-    );
-}
-
-#[test]
-fn the_generated_policy_fixture_is_the_rendered_policy() {
-    let Ok(fixture) = env::var("DX_GENERATED_POLICY") else {
-        panic!("DX_GENERATED_POLICY names the analysed generated policy");
-    };
-    let fixture = fs::read_to_string(fixture).expect("fixture");
-    let rendered = text(&rendered(&case("no_dx_toml")), ".dx/BUILD.bazel");
-    assert_eq!(fixture, rendered);
-}
-
-#[test]
-fn a_glob_export_needs_nothing() {
-    for build in [
-        "exports_files(glob([\"*.toml\"]))\n",
-        "exports_files([\"README.md\"], visibility = VIS)\n",
-    ] {
-        let mut case = inputs(None, &["python"], &[]);
-        case.root_build = Some(RootBuild {
-            name: "BUILD.bazel".to_owned(),
-            text: build.to_owned(),
-        });
-        let out = render(&case, SHIPPED_CONFIGS).expect("nothing to export");
-        assert!(!out.contains_key("BUILD.bazel"), "{build}");
-    }
-}
-
-#[test]
-fn a_dropped_block_restores_the_build() {
-    let mut case = inputs(None, &["python"], &["ruff.toml"]);
-    let original = case.root_build.as_ref().expect("root build").text.clone();
-    let out = rendered(&case);
-    case.root_build = Some(RootBuild {
-        name: "BUILD.bazel".to_owned(),
-        text: text(&out, "BUILD.bazel"),
-    });
-    case.root_files.clear();
-    assert_eq!(text(&rendered(&case), "BUILD.bazel"), original);
-}
-
-#[test]
-fn a_positional_visibility_is_read_as_visibility() {
-    let mut case = inputs(None, &["python"], &["ruff.toml"]);
-    case.root_build = Some(RootBuild {
-        name: "BUILD".to_owned(),
-        text: "exports_files([\"ruff.toml\"], [\"//tools:__pkg__\"])\n".to_owned(),
-    });
-    assert_eq!(
-        render(&case, SHIPPED_CONFIGS).expect_err("narrow visibility"),
-        GenerateError::NarrowExport {
-            build: "BUILD".to_owned(),
-            file: "ruff.toml".to_owned(),
-            visibility: "//tools:__pkg__".to_owned(),
-        }
-    );
-}
-
-fn with_files(mut case: Inputs, texts: &[(&str, &str)], files: &[&str]) -> Inputs {
-    case.root_texts = texts
-        .iter()
-        .map(|entry| {
-            let (name, text) = (&entry.0, &entry.1);
-            ((*name).to_owned(), (*text).to_owned())
-        })
-        .collect();
-    case.files = files.iter().map(|file| (*file).to_owned()).collect();
-    case
-}
-
-#[test]
-fn a_vale_styles_path_is_bound() {
-    let case = with_files(
-        inputs(
-            Some("[families.markdown]\nlint = [\"vale\"]\n"),
-            &["markdown"],
-            &[".vale.ini"],
-        ),
-        &[(
-            ".vale.ini",
-            "StylesPath = core/quality/corpus_styles\nMinAlertLevel = suggestion\n",
-        )],
-        &[
-            ".vale.ini",
-            "core/quality/BUILD.bazel",
-            "core/quality/corpus_styles/Dx/Launcher.yml",
-            "core/quality/corpus_styles/Dx/Markers.yml",
-        ],
-    );
-    assert_eq!(
-        tool_config_targets(&rendered(&case)).get("vale"),
-        Some(&ToolConfigTarget {
-            src: "//:.vale.ini".to_owned(),
-            data: vec![
-                "//core/quality:corpus_styles/Dx/Launcher.yml".to_owned(),
-                "//core/quality:corpus_styles/Dx/Markers.yml".to_owned(),
-            ],
-            tool: "vale".to_owned(),
-        })
-    );
-}
-
-#[test]
-fn a_ruff_extend_in_the_root_package_is_bound_and_exported() {
-    let case = with_files(
-        inputs(None, &["python"], &["ruff.toml"]),
-        &[(
-            "ruff.toml",
-            "extend = \"configs/base.toml\"\n[lint]\nselect = [\"E\"]\n",
-        )],
-        &["ruff.toml", "configs/base.toml"],
-    );
-    let out = rendered(&case);
-    let ruff = &tool_config_targets(&out)["ruff"];
-    assert_eq!(
-        ruff.data.last().map(String::as_str),
-        Some("//:configs/base.toml"),
-        "{ruff:?}"
-    );
-    assert_eq!(
-        exported_to_dx(&out),
-        BTreeSet::from(["configs/base.toml".to_owned(), "ruff.toml".to_owned()])
-    );
-}
-
-#[test]
-fn a_reference_that_cannot_be_bound_is_an_error() {
-    for (path, problem) in [
-        ("../base.toml", "it points outside the repo"),
-        ("missing.toml", "no such file or directory in the workspace"),
-        (
-            ".dx/local/config/ruff/base.toml",
-            "it is local state that a fresh clone does not have; run `dx config override`",
-        ),
-    ] {
-        let config = format!("extend = \"{path}\"\n");
-        let case = with_files(
-            inputs(None, &["python"], &["ruff.toml"]),
-            &[("ruff.toml", config.as_str())],
-            &["ruff.toml"],
-        );
-        assert_eq!(
-            render(&case, SHIPPED_CONFIGS).expect_err("unbindable reference"),
-            GenerateError::Reference {
-                tool: "ruff".to_owned(),
-                file: "ruff.toml".to_owned(),
-                path: path.to_owned(),
-                problem: problem.to_owned(),
-            }
-        );
-    }
-}
-
-#[test]
-fn a_root_native_file_is_bound_for_every_formatter_and_linter() {
-    for (family, id, file) in [
-        ("rust", "rustfmt", "rustfmt.toml"),
-        ("rust", "rustfmt", ".rustfmt.toml"),
-        ("scala", "scalafmt", ".scalafmt.conf"),
-        ("javascript", "biome", "biome.json"),
-        ("cc", "clang_format", ".clang-format"),
-        ("shell", "shellcheck", ".shellcheckrc"),
-    ] {
-        let targets = tool_config_targets(&rendered(&inputs(None, &[family], &[file])));
-        let target = targets
-            .get(id)
-            .map(|target| (target.src.as_str(), target.tool.as_str()));
-        assert_eq!(
-            target,
-            Some((format!("//:{file}").as_str(), id)),
-            "{targets:?}"
-        );
-    }
-}
-
-#[test]
-fn the_policy_target_lists_the_selected_tools_of_each_family() {
-    for name in [
-        "python",
-        "no_dx_toml",
-        "existing_exports",
-        "no_root_build",
-        "rust",
-    ] {
-        let case = case(name);
-        let selection = dx_config::effective(case.config.as_ref()).expect("selection");
-        let expected: BTreeMap<String, BTreeMap<String, Vec<String>>> = selection
-            .families
-            .iter()
-            .filter(|entry| {
-                let id = &entry.0;
-                case.families.contains(*id)
-            })
-            .map(|(id, family)| {
-                let all = [
-                    ("audit", &family.audit),
-                    ("format", &family.format),
-                    ("lint", &family.lint),
-                    ("typecheck", &family.typecheck),
-                ];
-                let mut fields: BTreeMap<String, Vec<String>> = all
-                    .iter()
-                    .filter(|entry| !entry.1.is_empty())
-                    .map(|entry| (entry.0.to_owned(), entry.1.clone()))
-                    .collect();
-                let off: Vec<String> = all
-                    .iter()
-                    .filter(|entry| entry.1.is_empty())
-                    .map(|entry| entry.0.to_owned())
-                    .collect();
-                if !off.is_empty() {
-                    let _replaced = fields.insert("disabled".to_owned(), off);
-                }
-                (id.clone(), fields)
-            })
-            .collect();
-        assert!(!expected.is_empty(), "{name}");
-        assert_eq!(
-            generated_policy(&rendered(&case)).families,
-            expected,
-            "{name}"
-        );
-    }
-}
-
-#[test]
-fn a_root_clippy_toml_is_bound_and_exported_for_rust() {
-    let bound = |families: &[&str], roots: &[&str]| {
-        let out = rendered(&inputs(None, families, roots));
-        let values: Vec<String> = settings(&out)
-            .into_iter()
-            .filter(|entry| entry.0 == "clippy_toml")
-            .map(|entry| entry.1)
-            .collect();
-        (values, exported_to_dx(&out))
-    };
-    let one = |item: &str| BTreeSet::from([item.to_owned()]);
-    assert_eq!(
-        bound(&["rust"], &["clippy.toml"]),
-        (vec!["//:clippy.toml".to_owned()], one("clippy.toml"))
-    );
-    assert_eq!(
-        bound(&["rust"], &["clippy.toml", ".clippy.toml"]),
-        (vec!["//:.clippy.toml".to_owned()], one(".clippy.toml"))
-    );
-    assert_eq!(
-        bound(&["python"], &["clippy.toml"]),
-        (Vec::new(), BTreeSet::new())
-    );
-}
-
-#[test]
-fn each_bound_config_sets_its_own_config_flag() {
-    for name in ["python", "existing_exports", "no_root_build"] {
-        let out = rendered(&case(name));
-        let bound: BTreeSet<(String, String)> = tool_config_targets(&out)
-            .into_keys()
-            .map(|id| (format!("config_{id}"), format!("//.dx:{id}")))
-            .collect();
-        assert!(!bound.is_empty(), "{name} binds a root config");
-        let flags: BTreeSet<(String, String)> = settings(&out)
-            .into_iter()
-            .filter(|entry| entry.0.starts_with("config_"))
-            .collect();
-        assert_eq!(flags, bound, "{name}");
-    }
-}
-
-struct RcCase {
-    toml: Option<&'static str>,
-    families: &'static [&'static str],
-    cc_off: bool,
-    rust_off: bool,
-    clippy: bool,
-}
-
-const fn rc_case(
-    families: &'static [&'static str],
-    cc_off: bool,
-    rust_off: bool,
-    clippy: bool,
-) -> RcCase {
-    RcCase {
-        toml: None,
-        families,
-        cc_off,
-        rust_off,
-        clippy,
-    }
-}
-
 #[test]
 fn a_selected_tool_without_its_shipped_config_is_an_error() {
-    let error = render(&case("rust"), &[]).expect_err("no contents");
+    let error = render(&inputs(None, &["rust"], &[]), &[]).expect_err("no contents");
     assert!(
         matches!(error, GenerateError::MissingConfig { .. }),
         "{error}"
@@ -722,27 +89,166 @@ fn a_selected_tool_without_its_shipped_config_is_an_error() {
 }
 
 #[test]
-fn the_rc_holds_the_policy_and_the_flags_of_the_detected_families() {
-    let clippy = tools_gen::TOOL_CONFIGS
-        .iter()
-        .find(|config| config.kind == "flags")
-        .expect("clippy is the flags tool");
+fn the_bases_are_those_of_the_tools_the_detected_families_run() {
+    for (toml, families) in [
+        (None, &["python", "core", "rust"][..]),
+        (Some(""), &["python"]),
+        (Some("[families.lua]\nformat = [\"stylua\"]\n"), &["rust"]),
+        (
+            Some("[families.python]\ndisabled = true\n"),
+            &["python", "core"],
+        ),
+    ] {
+        let case = inputs(toml, families, &["ruff.toml"]);
+        let selected = crate::selected_configs(case.config.as_ref(), &case.families)
+            .expect("the selected tools");
+        let want: BTreeMap<String, &str> = selected
+            .iter()
+            .filter_map(|config| Some((crate::base_path(config)?, shipped(config.shipped))))
+            .collect();
+        assert!(!want.is_empty(), "{toml:?}");
+        let out = rendered(&case);
+        let shipped: BTreeMap<String, &str> = out
+            .iter()
+            .filter(|entry| entry.0 != dx_preset::PRESET_FILE)
+            .map(|(path, bytes)| {
+                let text = core::str::from_utf8(bytes).expect("utf-8");
+                (path.clone(), text)
+            })
+            .collect();
+        assert_eq!(shipped, want, "{toml:?}");
+    }
+}
+
+#[test]
+fn a_tree_without_families_gets_only_the_rc() {
+    let out = rendered(&inputs(None, &[], &["ruff.toml", "clippy.toml"]));
+    assert_eq!(out.keys().collect::<Vec<_>>(), [dx_preset::PRESET_FILE]);
+    assert_eq!(rendered_env(&out, "DX_FAMILIES").as_deref(), Some(""));
+}
+
+struct PolicyCase {
+    toml: &'static str,
+    detected: &'static [&'static str],
+    families: &'static str,
+    policy: Value,
+}
+
+#[test]
+fn the_rc_carries_what_dx_toml_changes_in_the_default_policy() {
     let cases = [
-        rc_case(&["python"], true, true, false),
-        rc_case(&["java", "python", "core"], true, true, false),
-        rc_case(&["go"], true, true, false),
-        rc_case(&["go", "yaml"], true, true, false),
-        rc_case(&["cc"], false, true, false),
-        rc_case(&["go", "haskell"], false, true, false),
-        rc_case(&["python", "core", "cc"], false, true, false),
-        rc_case(&["rust"], false, false, true),
-        rc_case(&["cc", "rust"], false, false, true),
-        rc_case(&["python", "core", "rust"], false, false, true),
-        rc_case(&[], false, false, false),
-        rc_case(&["core", "json", "markdown"], false, false, false),
+        PolicyCase {
+            toml: "",
+            detected: &["python"],
+            families: "python",
+            policy: Value::Null,
+        },
+        PolicyCase {
+            toml: "[families.cc]\n",
+            detected: &["python"],
+            families: "cc,python",
+            policy: Value::Null,
+        },
+        PolicyCase {
+            toml: "[families.lua]\nformat = [\"stylua\"]\nlint = []\ntypecheck = []\n",
+            detected: &[],
+            families: "lua",
+            policy: json!({"families": {"lua": {"format": ["stylua"]}}}),
+        },
+        PolicyCase {
+            toml: "[families.css]\nformat = [\"prettier\"]\n",
+            detected: &["python"],
+            families: "css,python",
+            policy: json!({"families": {"css": {"format": ["prettier"]}}}),
+        },
+        PolicyCase {
+            toml: "[families.python]\nlint = [\"pydoclint\", \"ruff\"]\nformat = [\"ruff\"]\ntypecheck = []\n",
+            detected: &["python", "core"],
+            families: "core,python",
+            policy: json!({"families": {"python": {"format": ["ruff"], "lint": ["pydoclint", "ruff"]}}}),
+        },
+        PolicyCase {
+            toml: "[families.python]\ndisabled = true\n",
+            detected: &["python", "core"],
+            families: "core",
+            policy: json!({"disabled": ["python"]}),
+        },
+    ];
+    for case in cases {
+        let out = rendered(&inputs(Some(case.toml), case.detected, &[]));
+        assert_eq!(
+            rendered_env(&out, "DX_FAMILIES").as_deref(),
+            Some(case.families),
+            "{}",
+            case.toml
+        );
+        assert_eq!(
+            policy_of(rendered_env(&out, "DX_POLICY")),
+            case.policy,
+            "{}",
+            case.toml
+        );
+    }
+}
+
+#[test]
+fn a_root_clippy_toml_is_bound_for_rust() {
+    let bound = |families: &[&str], roots: &[&str]| {
+        generated_rc(&rendered(&inputs(None, families, roots)))
+            .iter()
+            .filter_map(|pair| setting(&pair.1))
+            .filter(|entry| entry.0 == "clippy_toml")
+            .map(|entry| entry.1.to_owned())
+            .collect::<Vec<String>>()
+    };
+    let workspace = ["@rules_dx//config:workspace_clippy_toml"];
+    assert_eq!(bound(&["rust"], &["clippy.toml"]), workspace);
+    assert_eq!(
+        bound(&["rust"], &[".clippy.toml", "clippy.toml"]),
+        workspace
+    );
+    assert_eq!(bound(&["rust"], &[]), Vec::<String>::new());
+    assert_eq!(bound(&["python"], &["clippy.toml"]), Vec::<String>::new());
+}
+
+struct RcCase {
+    toml: Option<&'static str>,
+    families: &'static [&'static str],
+    cc_off: bool,
+    settings_off: &'static [&'static str],
+}
+
+const fn rc_case(
+    families: &'static [&'static str],
+    cc_off: bool,
+    settings_off: &'static [&'static str],
+) -> RcCase {
+    RcCase {
+        toml: None,
+        families,
+        cc_off,
+        settings_off,
+    }
+}
+
+#[test]
+fn the_rc_holds_the_detected_families_and_their_flags() {
+    let cases = [
+        rc_case(&["python"], true, &["go", "rust", "scala"]),
+        rc_case(&["java", "python", "core"], true, &["go", "rust", "scala"]),
+        rc_case(&["go"], true, &["python", "rust", "scala"]),
+        rc_case(&["go", "yaml"], true, &["python", "rust", "scala"]),
+        rc_case(&["cc"], false, &["go", "python", "rust", "scala"]),
+        rc_case(&["go", "haskell"], false, &["python", "rust", "scala"]),
+        rc_case(&["python", "core", "cc"], false, &["go", "rust", "scala"]),
+        rc_case(&["rust"], false, &["go", "python", "scala"]),
+        rc_case(&["cc", "rust"], false, &["go", "python", "scala"]),
+        rc_case(&["python", "core", "rust"], false, &["go", "scala"]),
+        rc_case(&[], false, &[]),
+        rc_case(&["core", "json", "markdown"], false, &[]),
         RcCase {
             toml: Some("[families.cc]\n"),
-            ..rc_case(&["python"], false, true, false)
+            ..rc_case(&["python"], false, &["go", "rust", "scala"])
         },
     ];
     for case in cases {
@@ -759,156 +265,29 @@ fn the_rc_holds_the_policy_and_the_flags_of_the_detected_families() {
                     .flat_map(|named| named.families.keys().map(String::as_str)),
             )
             .collect();
+        let families: Vec<&str> = detected.iter().copied().collect();
         let mut expected: BTreeSet<(String, String)> = BTreeSet::from([(
             "common".to_owned(),
-            format!("--@rules_dx//config:workspace={}", crate::POLICY_LABEL),
+            format!("--repo_env=DX_FAMILIES={}", families.join(",")),
         )]);
         for (_, flags) in dx_families::setup_flags(detected.iter().copied()) {
             expected.extend(rc_pairs(&flags.join("\n")));
         }
-        if case.rust_off {
-            expected.extend(rc_pairs(&dx_preset::render_rust_off()));
-        }
+        let settings_off: Vec<String> = case
+            .settings_off
+            .iter()
+            .map(|&language| language.to_owned())
+            .collect();
+        expected.extend(rc_pairs(&dx_preset::render_build_settings_off(
+            &settings_off,
+        )));
         if case.cc_off {
             expected.extend(rc_pairs(&dx_preset::render_cc_off("rules_dx")));
         }
-        if case.clippy {
-            expected.extend(
-                shipped(clippy.shipped)
-                    .lines()
-                    .map(str::trim)
-                    .filter(|line| !line.is_empty())
-                    .chain(["-Dwarnings"])
-                    .map(|line| {
-                        (
-                            "common".to_owned(),
-                            format!("--@rules_dx//config:clippy_flag={line}"),
-                        )
-                    }),
-            );
-        }
-        let found = generated_rc(&rendered(&inputs(case.toml, case.families, &[])));
-        let clippy_flags: Vec<&str> = found
-            .iter()
-            .filter_map(|pair| setting(&pair.1))
-            .filter(|entry| entry.0 == "clippy_flag")
-            .map(|entry| entry.1)
-            .collect();
-        assert_eq!(
-            clippy_flags.last().copied(),
-            case.clippy.then_some("-Dwarnings"),
-            "{detected:?}"
-        );
-        let found: BTreeSet<(String, String)> = found
-            .into_iter()
-            .filter(|pair| setting(&pair.1).is_none_or(|entry| entry.1 != OFF_TOOL))
-            .collect();
+        let found: BTreeSet<(String, String)> =
+            generated_rc(&rendered(&inputs(case.toml, case.families, &[])))
+                .into_iter()
+                .collect();
         assert_eq!(found, expected, "{detected:?}");
-    }
-}
-
-fn off_tools(toml: Option<&str>, families: &[&str]) -> BTreeSet<String> {
-    settings(&rendered(&inputs(toml, families, &[])))
-        .into_iter()
-        .filter(|entry| entry.1 == OFF_TOOL)
-        .filter_map(|entry| entry.0.strip_prefix("tool_").map(str::to_owned))
-        .collect()
-}
-
-#[test]
-fn a_flagged_tool_is_off_exactly_when_no_detected_family_runs_it() {
-    let selection = dx_config::effective(None).expect("default selection");
-    let workspaces = selection
-        .families
-        .keys()
-        .map(|id| vec![id.as_str()])
-        .chain([vec![], vec!["python", "rust", "go"]]);
-    for detected in workspaces {
-        let runs: BTreeSet<&str> = detected
-            .iter()
-            .flat_map(|id| {
-                let family = &selection.families[*id];
-                family
-                    .lint
-                    .iter()
-                    .chain(&family.format)
-                    .chain(&family.typecheck)
-                    .chain(&family.audit)
-                    .map(String::as_str)
-            })
-            .collect();
-        let expected: BTreeSet<String> = crate::FLAGGED_TOOLS
-            .iter()
-            .filter(|entry| {
-                let (tool, runners) = (&entry.0, &entry.1);
-                !runs.contains(tool) && !runners.iter().any(|runner| runs.contains(runner))
-            })
-            .map(|entry| entry.0.to_owned())
-            .collect();
-        assert_eq!(off_tools(None, &detected), expected, "{detected:?}");
-    }
-}
-
-#[test]
-fn every_flagged_tool_has_a_config_flag() {
-    let declared = dx_testing::env_text("DX_TOOL_FLAGS");
-    let declared: BTreeSet<&str> = declared.split_whitespace().collect();
-    let missing: Vec<String> = crate::FLAGGED_TOOLS
-        .iter()
-        .map(|entry| format!("tool_{}", entry.0))
-        .filter(|flag| !declared.contains(flag.as_str()))
-        .collect();
-    assert!(missing.is_empty(), "//config has no {missing:?}");
-}
-
-struct OffCase {
-    toml: Option<&'static str>,
-    families: &'static [&'static str],
-    on: &'static [&'static str],
-    off: &'static [&'static str],
-}
-
-#[test]
-fn dx_toml_tool_choices_decide_which_tools_are_off() {
-    let cases = [
-        OffCase {
-            toml: None,
-            families: &["helm"],
-            on: &["kubeconform"],
-            off: &["golint"],
-        },
-        OffCase {
-            toml: Some("[families.go]\nlint = [\"staticcheck\"]\n"),
-            families: &[],
-            on: &["golint"],
-            off: &[],
-        },
-        OffCase {
-            toml: Some("[families.lua]\nformat = [\"stylua\"]\n"),
-            families: &[],
-            on: &["stylua", "selene", "luals"],
-            off: &[],
-        },
-        OffCase {
-            toml: Some("[families.lua]\nformat = [\"stylua\"]\nlint = []\ntypecheck = []\n"),
-            families: &[],
-            on: &["stylua"],
-            off: &["selene", "luals"],
-        },
-        OffCase {
-            toml: Some("[families.python]\nlint = [\"pydoclint\", \"ruff\"]\ntypecheck = []\n"),
-            families: &["python"],
-            on: &["pydoclint", "ruff"],
-            off: &["ty"],
-        },
-    ];
-    for case in cases {
-        let found = off_tools(case.toml, case.families);
-        for tool in case.on {
-            assert!(!found.contains(*tool), "{tool} stays on: {found:?}");
-        }
-        for tool in case.off {
-            assert!(found.contains(*tool), "{tool} is off: {found:?}");
-        }
     }
 }

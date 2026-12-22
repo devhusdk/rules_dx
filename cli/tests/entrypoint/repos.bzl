@@ -69,7 +69,7 @@ case "$$(uname -s)" in
       MSYS2_ARG_CONV_EXCL='*' "$$(cygpath -S)/cmd.exe" /d /c mklink /J "$$(cygpath -w "$$2")" "$$(cygpath -w "$$(dirname "$$2")/$${1%/}")" > /dev/null
     }
     link_file() { ln "$$1" "$$2"; }
-    lose_tool() { rm "$$1/.dx/local/environments/$$env/artifacts/tool"; }
+    lose_tool() { rm "$$1/.cache/dx/environments/$$env/artifacts/tool"; }
     replace_leaf() { mkdir "$$1"; }
     ;;
 esac
@@ -85,15 +85,15 @@ workspace() {
 }
 select_tool() {
   ws="$$root/$$1"
-  mkdir -p "$$ws/.dx/local/environments/$$env/artifacts" "$$ws/.dx/local/generated/$$gen" "$$ws/.dx/local/setups/$$setup"
-  link_dir "../../environments/$$env/" "$$ws/.dx/local/setups/$$setup/environment"
-  link_dir "../../generated/$$gen/" "$$ws/.dx/local/setups/$$setup/generated"
-  link_dir "$$setup" "$$ws/.dx/local/setups/current"
+  mkdir -p "$$ws/.cache/dx/environments/$$env/artifacts" "$$ws/.cache/dx/generated/$$gen" "$$ws/.cache/dx/setups/$$setup"
+  link_dir "../../environments/$$env/" "$$ws/.cache/dx/setups/$$setup/environment"
+  link_dir "../../generated/$$gen/" "$$ws/.cache/dx/setups/$$setup/generated"
+  link_dir "$$setup" "$$ws/.cache/dx/setups/current"
   mkdir -p "$$ws/bazel-out"
   echo '#!/bin/sh' > "$$ws/bazel-out/tool"
   chmod +x "$$ws/bazel-out/tool"
-  link_file "$$ws/bazel-out/tool" "$$ws/.dx/local/environments/$$env/artifacts/tool"
-  echo '{"tool":"v1"}' > "$$ws/.dx/local/environments/$$env/values.json"
+  link_file "$$ws/bazel-out/tool" "$$ws/.cache/dx/environments/$$env/artifacts/tool"
+  echo '{"tool":"v1"}' > "$$ws/.cache/dx/environments/$$env/values.json"
 }
 status() {
   set +e
@@ -126,8 +126,8 @@ lose_tool "$$root/missing_tool"
 status missing_tool 1
 workspace corrupt_tool @@DX_VERSION@@
 select_tool corrupt_tool
-rm "$$root/corrupt_tool/.dx/local/environments/$$env/artifacts/tool"
-replace_leaf "$$root/corrupt_tool/.dx/local/environments/$$env/artifacts/tool"
+rm "$$root/corrupt_tool/.cache/dx/environments/$$env/artifacts/tool"
+replace_leaf "$$root/corrupt_tool/.cache/dx/environments/$$env/artifacts/tool"
 status corrupt_tool 1
 """,
     target_compatible_with = select({

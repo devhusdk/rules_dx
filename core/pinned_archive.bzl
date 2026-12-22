@@ -1,5 +1,6 @@
 """The cached repository rule that fetches one pinned archive, kept apart from //core:repo.bzl."""
 
+load(":drop.bzl", "drop_paths")
 load(":fetch.bzl", "fetch_pinned")
 load(":package_metadata.bzl", "write_package_metadata")
 
@@ -78,11 +79,7 @@ def _pinned_archive_impl(rctx):
     for inner in rctx.attr.inner:
         rctx.extract(inner)
         rctx.delete(inner)
-    missing = [path for path in rctx.attr.required + rctx.attr.dropped if not rctx.path(path).exists]
-    if missing:
-        fail("{} archive does not ship {}".format(rctx.name, ", ".join(missing)))
-    for path in rctx.attr.dropped:
-        rctx.delete(path)
+    drop_paths(rctx, rctx.attr.dropped, required = rctx.attr.required)
     _write_files(rctx)
     if rctx.attr.build_file:
         rctx.file("BUILD.bazel", _versioned(rctx, rctx.attr.build_file))

@@ -8,11 +8,15 @@ mod configs;
 #[cfg(test)]
 mod configs_tests;
 pub mod disk;
+mod fingerprint;
 mod git;
 pub mod hook;
 #[cfg(test)]
 mod hooks_tests;
 pub mod host;
+mod index;
+#[cfg(test)]
+mod index_tests;
 mod keep;
 pub mod ops;
 pub mod pool;
@@ -24,15 +28,17 @@ mod scratch_tests;
 pub mod setup;
 #[cfg(test)]
 mod tests;
+mod written;
 
 use core::fmt::{self, Display, Formatter};
+use dx_error::code::ErrorCode;
 use std::ffi::OsStr;
 use std::io;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct WorktreeError {
-    pub code: &'static str,
+    pub code: ErrorCode,
     pub message: String,
     pub signal: Option<i32>,
     pub usage: bool,
@@ -56,7 +62,10 @@ impl WorktreeError {
         let command = args
             .first()
             .map_or_else(|| "git".into(), |arg| arg.as_ref().to_string_lossy());
-        Self::refused("git_failed", &format!("git {command} failed: {stderr}"))
+        Self::refused(
+            ErrorCode::GitFailed,
+            &format!("git {command} failed: {stderr}"),
+        )
     }
 
     pub(crate) fn git_failed<S>(args: &[S], error: &dx_process_core::capture::GitError) -> Self
@@ -66,7 +75,7 @@ impl WorktreeError {
         Self::git(args, &error.stderr_text())
     }
 
-    pub(crate) fn refused(code: &'static str, message: &str) -> Self {
+    pub(crate) fn refused(code: ErrorCode, message: &str) -> Self {
         Self {
             code,
             message: message.to_owned(),
@@ -79,7 +88,7 @@ impl WorktreeError {
     #[inline]
     pub fn stopped(signo: i32) -> Self {
         Self {
-            code: "cancelled",
+            code: ErrorCode::Cancelled,
             message: format!("stopped by signal {signo}"),
             signal: Some(signo),
             usage: false,
@@ -88,7 +97,7 @@ impl WorktreeError {
 
     #[must_use]
     #[inline]
-    pub fn usage(code: &'static str, message: &str) -> Self {
+    pub fn usage(code: ErrorCode, message: &str) -> Self {
         Self {
             code,
             message: message.to_owned(),
@@ -101,7 +110,7 @@ impl WorktreeError {
 impl From<io::Error> for WorktreeError {
     #[inline]
     fn from(error: io::Error) -> Self {
-        Self::refused("io_failed", &error.to_string())
+        Self::refused(ErrorCode::IoFailed, &error.to_string())
     }
 }
 

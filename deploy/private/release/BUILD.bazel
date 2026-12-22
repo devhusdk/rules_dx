@@ -495,7 +495,6 @@ rust_binary(
     crate_root = "src/bin_bump_version.rs",
     deps = [
         "//cli/atomic_fs:dx_atomic_fs",
-        "//cli/digest:dx_digest",
         "//cli/error:dx_error",
         "//cli/process:dx_process",
         "//cli/process_core:dx_process_core",
@@ -577,7 +576,7 @@ rust_test(
     size = "small",
     crate = ":bump_version",
     deps = [
-        "//cli/digest:dx_digest",
+        "//cli/test_git:dx_test_git",
         "//cli/test_scratch:dx_test_scratch",
         "@dx_crates//thiserror",
     ],
@@ -603,13 +602,13 @@ inventory_file_tests(
 
 inventory_file_tests(
     name = "dx_archive_inventory_test",
-    absent = [],
+    absent = ["libz-sys"],
     app = "//cli/archive:dx_archive",
     present = [
         "flate2",
-        "libz-sys",
+        "zlib-rs",
     ],
-    texts_contain = ["Jean-loup Gailly"],
+    texts_contain = ["Trifecta Tech Foundation"],
 )
 
 inventory_file_tests(

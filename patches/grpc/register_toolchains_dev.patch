@@ -1,4 +1,5 @@
 Upstream: grpc/grpc@c3118b42442b2225d2fa8426b7f8908e3d3a78dc
+Why: grpc registers its iOS simulator Python toolchain only when grpc is the root module, so toolchain resolution in rules_dx does not fetch the grpc repository (upstream: grpc/grpc@c3118b42, merged; drop when a grpc release has it)
 --- a/MODULE.bazel
 +++ b/MODULE.bazel
 @@ -152,7 +152,7 @@

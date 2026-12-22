@@ -21,6 +21,8 @@ pub const RULE_SET_REPO: &str = "rules_dx++dx_pins+rules_";
 
 pub const UPSTREAM_RUST_REPO: &str = "rules_rs++toolchains+default_rust_toolchains";
 
+const WRAPPER: &str = "@rules_dx//core/quality/testdata:prebuilt_guard.bzl";
+
 #[derive(Debug, Default, PartialEq, Eq)]
 pub struct Allowlist {
     pub labels: BTreeMap<String, BTreeSet<String>>,
@@ -38,7 +40,6 @@ pub struct GuardConsumer {
     pub commands: Vec<String>,
     pub consumer: Value,
     pub langs: Vec<String>,
-    pub marks: BTreeSet<String>,
     pub resolvers: Vec<String>,
 }
 
@@ -340,7 +341,6 @@ pub fn guard_consumer(text: &str) -> Result<GuardConsumer, String> {
             .cloned()
             .ok_or("guard consumer: no `consumer` object")?,
         langs,
-        marks: strings("marks")?.into_iter().collect(),
         resolvers: strings("resolvers")?,
     })
 }
@@ -506,21 +506,13 @@ pub fn stale_repos(repos: &BTreeSet<String>, matched: &BTreeSet<String>) -> Vec<
 }
 
 #[inline]
-pub fn stub_bundle(tool: &BundleTool, windows: bool) -> IoResult<Vec<u8>> {
+pub fn stub_bundle(tool: &BundleTool) -> IoResult<Vec<u8>> {
     let mut tar = dx_archive::TarWriter::new();
-    let launcher = format!("bin/{}", tool.launcher);
     tar.add_file(
-        &launcher,
-        format!("#!/bin/sh\n# stub {}\nexit 0\n", tool.name).as_bytes(),
-        0o755,
+        &format!("site-packages/{}_main.py", tool.launcher),
+        format!("\"\"\"stub {}\"\"\"\n", tool.name).as_bytes(),
+        0o644,
     )?;
-    if windows {
-        tar.add_file(
-            &format!("{launcher}.cmd"),
-            format!("@rem stub {}\r\n@exit /b 0\r\n", tool.name).as_bytes(),
-            0o755,
-        )?;
-    }
     tar.finish()
 }
 
@@ -614,7 +606,7 @@ pub fn wrapper_build(targets: &[&str]) -> String {
         writeln!(out, "        \"{target}\",").unwrap_or_default();
         out
     });
-    let mut build = String::from("load(\":defs.bzl\", \"check_root\", \"docs_root\")\n");
+    let mut build = format!("load(\"{WRAPPER}\", \"check_root\", \"docs_root\")\n");
     for name in ["check", "docs"] {
         writeln!(build, "\n{name}_root(\n    name = \"{name}\",\n    testonly = True,\n    deps = [\n{deps}    ],\n)").unwrap_or_default();
     }
@@ -623,7 +615,7 @@ pub fn wrapper_build(targets: &[&str]) -> String {
 
 #[inline]
 #[must_use]
-pub fn wrapper_bzl(rules_dx: &str, check: &[&str], docs: &[&str]) -> String {
+pub fn wrapper_bzl(check: &[String], docs: &[String]) -> String {
     let mut loads = String::new();
     let mut rules = String::from("def _root_impl(_ctx):\n    return []\n");
     for (prefix, aspects) in [("check", check), ("docs", docs)] {
@@ -631,8 +623,7 @@ pub fn wrapper_bzl(rules_dx: &str, check: &[&str], docs: &[&str]) -> String {
         for (index, aspect) in aspects.iter().enumerate() {
             let (file, name) = aspect.split_once('%').unwrap_or((aspect, ""));
             let alias = format!("{prefix}_{index}");
-            writeln!(loads, "load(\"{rules_dx}//{file}\", {alias} = \"{name}\")")
-                .unwrap_or_default();
+            writeln!(loads, "load(\"//{file}\", {alias} = \"{name}\")").unwrap_or_default();
             names.push(alias);
         }
         writeln!(rules, "\n{prefix}_root = rule(\n    implementation = _root_impl,\n    attrs = {{\"deps\": attr.label_list(aspects = [{}])}},\n)",
@@ -884,14 +875,10 @@ mod tests {
     #[test]
     fn guard_consumer_reads_the_generated_table() {
         let table = r#"{"commands": ["dx:env"], "consumer": {"files": {}}, "langs": ["go"],
-            "marks": [".go", ".bazel", ".go"], "resolvers": []}"#;
+            "resolvers": []}"#;
         let guard = guard_consumer(table).expect("guard consumer table");
         assert_eq!(guard.commands, ["dx:env"]);
         assert_eq!(guard.langs, ["go"]);
-        assert_eq!(
-            guard.marks,
-            BTreeSet::from([".bazel".to_owned(), ".go".to_owned()])
-        );
         assert_eq!(guard.resolvers, Vec::<String>::new());
         assert!(guard.consumer.get("files").is_some());
         let no_langs = table.replace(r#"["go"]"#, "[]");
@@ -1153,25 +1140,21 @@ rust_binary rule @@rules_dx+//cli/cli:dx (abc)
     }
 
     #[test]
-    fn the_stub_bundle_holds_the_one_tool_launcher() {
-        let tools = bundle_tools("cfn_lint cfn_lint\n").expect("parses");
-        let names = |windows| {
-            let archive = stub_bundle(&tools[0], windows).expect("writes");
-            let mut names = Vec::new();
-            dx_archive::visit(
-                Cursor::new(archive),
-                dx_archive::Format::TarGz,
-                dx_archive::Limits::default(),
-                |name, _, _| {
-                    names.push(name.to_owned());
-                    Ok(())
-                },
-            )
-            .expect("reads");
-            names
-        };
-        assert_eq!(names(false), ["bin/cfn_lint"]);
-        assert_eq!(names(true), ["bin/cfn_lint", "bin/cfn_lint.cmd"]);
+    fn the_stub_bundle_holds_the_main_script_of_the_tool() {
+        let tools = bundle_tools("ansible_lint_tool ansible_lint\n").expect("parses");
+        let archive = stub_bundle(&tools[0]).expect("writes");
+        let mut names = Vec::new();
+        dx_archive::visit(
+            Cursor::new(archive),
+            dx_archive::Format::TarGz,
+            dx_archive::Limits::default(),
+            |name, _, _| {
+                names.push(name.to_owned());
+                Ok(())
+            },
+        )
+        .expect("reads");
+        assert_eq!(names, ["site-packages/ansible_lint_main.py"]);
     }
 
     #[test]
@@ -1215,14 +1198,13 @@ rust_binary rule @@rules_dx+//cli/cli:dx (abc)
     #[test]
     fn the_wrapper_carries_each_aspect_on_its_deps() {
         let bzl = wrapper_bzl(
-            "@rules_dx",
-            &["go/private/quality:go.bzl%real_go_lint_aspect"],
-            &["tools/docs/go:aspect.bzl%real_go_docs_aspect"],
+            &["go/private/quality:go.bzl%real_go_lint_aspect".to_owned()],
+            &["tools/docs/go:aspect.bzl%real_go_docs_aspect".to_owned()],
         );
         assert_eq!(
             bzl,
-            "load(\"@rules_dx//go/private/quality:go.bzl\", check_0 = \"real_go_lint_aspect\")\n\
-             load(\"@rules_dx//tools/docs/go:aspect.bzl\", docs_0 = \"real_go_docs_aspect\")\n\
+            "load(\"//go/private/quality:go.bzl\", check_0 = \"real_go_lint_aspect\")\n\
+             load(\"//tools/docs/go:aspect.bzl\", docs_0 = \"real_go_docs_aspect\")\n\
              \n\
              def _root_impl(_ctx):\n    return []\n\
              \n\
@@ -1232,7 +1214,7 @@ rust_binary rule @@rules_dx+//cli/cli:dx (abc)
         );
         assert_eq!(
             wrapper_build(&["//a:b"]),
-            "load(\":defs.bzl\", \"check_root\", \"docs_root\")\n\
+            "load(\"@rules_dx//core/quality/testdata:prebuilt_guard.bzl\", \"check_root\", \"docs_root\")\n\
              \n\
              check_root(\n    name = \"check\",\n    testonly = True,\n    deps = [\n        \"//a:b\",\n    ],\n)\n\
              \n\

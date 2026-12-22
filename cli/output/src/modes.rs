@@ -97,54 +97,25 @@ mod tests {
     use super::*;
 
     #[test]
-    fn modes_parse_and_name() {
-        assert_eq!(
-            OutputMode::parse("text", false).expect("text"),
-            OutputMode::Text { quiet: false }
-        );
-        assert_eq!(
-            OutputMode::parse("text", true).expect("quiet"),
-            OutputMode::Text { quiet: true }
-        );
-        let _error1 = OutputMode::parse("diff", false).expect_err("expected an error");
-        assert_eq!(
-            OutputMode::parse("json", true).expect("json"),
-            OutputMode::Json
-        );
-        let _error2 = OutputMode::parse("xml", false).expect_err("expected an error");
-    }
-
-    #[test]
-    fn output_mode_names_are_clap_value_enum() {
-        use clap::ValueEnum as _;
-        assert_eq!(
-            OutputModeName::parse("text").expect("text"),
-            OutputModeName::Text
-        );
-        let _error3 = OutputModeName::parse("diff").expect_err("expected an error");
-        assert_eq!(
-            OutputModeName::parse("json").expect("json"),
-            OutputModeName::Json
-        );
-        let _error4 = OutputModeName::parse("TEXT").expect_err("expected an error");
-        let _error5 = OutputModeName::parse("xml").expect_err("expected an error");
-        let mut values: Vec<String> = OutputModeName::value_variants()
-            .iter()
-            .map(|variant| {
-                variant
-                    .to_possible_value()
-                    .expect("named")
-                    .get_name()
-                    .to_owned()
-            })
-            .collect();
-        values.sort_unstable();
-        assert_eq!(values, ["json", "text"]);
-        assert_eq!(
-            OutputModeName::Text.resolve(true),
-            OutputMode::Text { quiet: true }
-        );
-        assert_eq!(OutputModeName::Json.resolve(false), OutputMode::Json);
+    fn the_output_value_is_text_or_json_and_only_text_can_be_quiet() {
+        for (text, quiet, want) in [
+            ("text", false, OutputMode::Text { quiet: false }),
+            ("text", true, OutputMode::Text { quiet: true }),
+            ("json", false, OutputMode::Json),
+            ("json", true, OutputMode::Json),
+        ] {
+            let mode = OutputMode::parse(text, quiet);
+            assert_eq!(mode, Ok(want), "{text} quiet {quiet}");
+            assert_eq!(want.name(), text);
+        }
+        for text in ["diff", "TEXT", "xml", ""] {
+            assert_eq!(
+                OutputMode::parse(text, false),
+                Err(OutputError::UnknownOutputMode {
+                    value: text.to_owned()
+                })
+            );
+        }
     }
 
     #[test]
@@ -182,12 +153,5 @@ mod tests {
             check_output_conflict(&OutputMode::Json, 1).expect_err("json conflict"),
             OutputError::ConflictingStdoutReport { mode: "json" }
         );
-    }
-
-    #[test]
-    fn mode_names_cover_all_modes() {
-        assert_eq!(OutputMode::Text { quiet: false }.name(), "text");
-        assert_eq!(OutputMode::Diff.name(), "diff");
-        assert_eq!(OutputMode::Json.name(), "json");
     }
 }

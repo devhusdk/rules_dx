@@ -1,16 +1,17 @@
 #[cfg(test)]
 #[path = "check_build_tests.rs"]
 mod tests;
-use crate::{Marked, run_build};
+use crate::{Marked, finished_build, launch_build};
 use alloc::collections::{BTreeMap, BTreeSet};
 use dx_adopt::SourceTree;
 use dx_bep::{Foreign, aspect_key, target_key};
+use dx_error::notice::NoticeCode;
 use dx_exec_core::common::{
-    BAZEL_INTERRUPTED, BuildReadout, Env, PhaseKind, own_account, read_output_events,
-    resolve_failed, server_died,
+    BAZEL_INTERRUPTED, BazelEnd, BuildReadout, Env, PhaseKind, emit_built, own_account,
+    read_output_events, resolve_failed, server_died, stopped_bazel,
 };
 use dx_exec_reports::build_failures::read_build_failures;
-use dx_output::{ActionCounts, MnemonicCpu};
+use dx_output::{ActionCounts, MnemonicCpu, NoticeEvent, OutputMode, notice_event};
 use dx_plan::args::{Command, QualityRequest, UmbrellaRequest};
 use dx_plan::plan::{
     Consumer, OUTPUT_GROUP, QUALITY_COMMANDS, Selection, bundle_event_key, bundles,
@@ -19,6 +20,8 @@ use dx_plan::plan::{
 use dx_plan::resolve::{
     QueryRunner, ResolveError, ResolvedScope, ScopedSources, exclude_inert, resolve,
 };
+use dx_process_core::{interrupted, lifecycle::deadline_passed};
+use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
@@ -32,18 +35,63 @@ pub struct SharedChecks {
     timing: Option<BuildTiming>,
 }
 
+#[derive(Debug, Default)]
+pub(crate) struct Notified {
+    pub(crate) bound_configs: bool,
+    pub(crate) unread: BTreeSet<String>,
+}
+
+impl Notified {
+    pub(crate) fn warn_unread(
+        &mut self,
+        output: OutputMode,
+        out: &mut dyn Write,
+        err: &mut dyn Write,
+        unread: &BTreeMap<String, String>,
+    ) -> Result<(), i32> {
+        for (path, reason) in unread {
+            if !self.unread.insert(path.clone()) {
+                continue;
+            }
+            let message = format!(
+                "skipped {path}, which git does not track: {reason}; make it readable or delete it"
+            );
+            dx_output::write_stderr(
+                err,
+                format_args!("dx: {}: {message}\n", NoticeCode::UnreadableFile.name()),
+            );
+            if output == OutputMode::Json {
+                emit_built(
+                    out,
+                    notice_event(&NoticeEvent {
+                        path: Some(path.clone()),
+                        ..NoticeEvent::warning(NoticeCode::UnreadableFile, message)
+                    }),
+                )?;
+            }
+        }
+        Ok(())
+    }
+}
+
 #[derive(Debug)]
 pub struct UmbrellaChecks {
-    notified: bool,
+    notified: Notified,
     shared: SharedChecks,
 }
 
 impl UmbrellaChecks {
     #[inline]
     #[must_use]
+    pub fn holds_stopped(&self, command: Command) -> bool {
+        self.shared.holds_stopped(command)
+    }
+
+    #[inline]
+    #[must_use]
     pub fn new(request: &UmbrellaRequest) -> Self {
         Self {
-            notified: false,
+            notified: Notified::default(),
             shared: SharedChecks::new(joined_phases(request)),
         }
     }
@@ -58,7 +106,7 @@ impl UmbrellaChecks {
         self.shared.restart();
     }
 
-    pub(crate) const fn split(&mut self) -> (&mut SharedChecks, &mut bool) {
+    pub(crate) const fn split(&mut self) -> (&mut SharedChecks, &mut Notified) {
         (&mut self.shared, &mut self.notified)
     }
 
@@ -71,7 +119,7 @@ impl UmbrellaChecks {
     #[must_use]
     pub fn verifying(request: &UmbrellaRequest, phases: &[Command]) -> Self {
         Self {
-            notified: false,
+            notified: Notified::default(),
             shared: SharedChecks::new(
                 phases
                     .iter()
@@ -187,6 +235,7 @@ struct SharedBuild {
     failing: Option<BTreeSet<Failing>>,
     failures: Option<Rc<dx_bep::BuildFailures>>,
     members: Vec<Member>,
+    stopped: bool,
     unread: usize,
 }
 
@@ -207,6 +256,7 @@ pub(crate) struct SharedRead {
     pub events: Option<Rc<dx_bep::OutputEvents>>,
     pub failures: Option<Rc<dx_bep::BuildFailures>>,
     pub foreign: Foreign,
+    pub stopped: bool,
 }
 
 impl SharedChecks {
@@ -227,6 +277,13 @@ impl SharedChecks {
                 self.discard();
             }
         }
+    }
+
+    fn holds_stopped(&self, command: Command) -> bool {
+        self.plans(command)
+            && self.build.as_ref().is_some_and(|build| {
+                build.stopped && build.members.iter().any(|member| member.command == command)
+            })
     }
 
     pub(crate) const fn memo_mut(&mut self) -> &mut ScopeMemo {
@@ -309,7 +366,7 @@ impl SharedChecks {
                 critical_path_ms: totals.critical_path_ms,
                 finished: build
                     .as_ref()
-                    .is_ok_and(|done| done.code != BAZEL_INTERRUPTED),
+                    .is_ok_and(|done| !done.stopped && done.code != BAZEL_INTERRUPTED),
                 mnemonics: totals
                     .mnemonics
                     .into_iter()
@@ -333,6 +390,7 @@ impl SharedChecks {
             foreign: build.foreign(request.command),
             code: build.phase_code(request.command),
             actions,
+            stopped: build.stopped,
         }))
     }
 }
@@ -436,16 +494,33 @@ impl SharedBuild {
         ) else {
             return Ok(None);
         };
-        let (ran, readout) = run_build(request, env, kind, &plan.argv, &bep);
-        let code = match ran {
-            Ok(code) => code,
-            Err(exit) => return Ok(Some((Err(exit), readout))),
-        };
+        let (ran, readout) = launch_build(request, env, &plan.argv, &bep);
         let events = read_output_events(&bep).ok().map(Rc::new);
-        let failing = failing_targets(events.as_deref(), code, env);
+        let cancelled = interrupted().is_some() && !deadline_passed();
+        let stopped = ran == Ok(BazelEnd::Signalled) && events.is_some() && !cancelled;
+        let code = if stopped {
+            stopped_bazel().exit
+        } else {
+            match finished_build(ran, request, env, kind, &bep) {
+                Ok(code) => code,
+                Err(exit) => return Ok(Some((Err(exit), readout))),
+            }
+        };
+        let failing = if stopped {
+            None
+        } else {
+            failing_targets(events.as_deref(), code, env)
+        };
         let failures = (code != 0i32)
             .then(|| read_build_failures(&bep))
             .flatten()
+            .map(|found| {
+                if stopped {
+                    found.without_cancelled()
+                } else {
+                    found
+                }
+            })
             .map(Rc::new);
         let resolved_members = members
             .iter()
@@ -467,6 +542,7 @@ impl SharedBuild {
             code,
             failing,
             failures,
+            stopped,
             unread: commands.len(),
         };
         Ok(Some((Ok(build), readout)))

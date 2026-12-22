@@ -1,0 +1,54 @@
+Upstream: none (rules_dx only: rules_dx owns the Swift toolchain types and registers their toolchains through //toolchains/swift and //swift/private/toolchain)
+Why: rules_swift registers `//swift/toolchains:all` only as a dev dependency, and its toolchain types are aliases to types in `@rules_dx//swift/private/toolchain`. `@rules_dx//toolchains/swift` registers the pinned Linux and Windows toolchains and `@rules_dx//swift/private/toolchain` the Xcode ones, so a build without Swift targets does not fetch rules_swift for toolchain resolution. A root module that wants the Swift installed on a Linux or Windows host registers `@rules_swift//swift/toolchains:all` itself. Stays rules_dx only: toolchain types alias to rules_dx, which registers the toolchains
+
+diff --git a/MODULE.bazel b/MODULE.bazel
+--- a/MODULE.bazel
++++ b/MODULE.bazel
+@@ -286,7 +286,10 @@
+     dev_dependency = True,
+ )
+ 
+-register_toolchains("//swift/toolchains:all")
++register_toolchains(
++    "//swift/toolchains:all",
++    dev_dependency = True,
++)
+ 
+ # Dev dependencies
+ bazel_dep(name = "bazel_skylib_gazelle_plugin", version = "1.5.0", dev_dependency = True)
+diff --git a/toolchains/BUILD b/toolchains/BUILD
+--- a/toolchains/BUILD
++++ b/toolchains/BUILD
+@@ -1,9 +1,11 @@
+-toolchain_type(
++alias(
+     name = "toolchain_type",
++    actual = "@@//swift/private/toolchain:toolchain_type",
+     visibility = ["//visibility:public"],
+ )
+ 
+-toolchain_type(
++alias(
+     name = "sdk_toolchain_type",
++    actual = "@@//swift/private/toolchain:sdk_toolchain_type",
+     visibility = ["//visibility:public"],
+ )
+diff --git a/swift/toolchains/BUILD b/swift/toolchains/BUILD
+--- a/swift/toolchains/BUILD
++++ b/swift/toolchains/BUILD
+@@ -72,6 +72,7 @@
+     name = "xcode-sdk-toolchain",
+     features = _XCODE_FEATURE_VALUES,
+     tags = ["manual"],
++    visibility = ["//visibility:public"],
+ )
+ 
+ xcode_swift_toolchain(
+@@ -81,6 +82,7 @@
+     implicit_system_modules = "@system_sdk//:implicit_modules",
+     system_modules = "@system_sdk//:all_modules",
+     tags = ["manual"],
++    visibility = ["//visibility:public"],
+ )
+ 
+ [

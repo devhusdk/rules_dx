@@ -16,7 +16,6 @@
   ],
   "setup": {
     "flags": [
-      "build --experimental_strict_java_deps=error",
       "build --javacopt=-Xlint:all"
     ],
     "hubs": [
@@ -55,7 +54,6 @@
   "quality": {
     "bzl": "java/private/quality:jvm.bzl",
     "defaults": {
-      "audit": [],
       "format": [
         "google_java_format"
       ],

@@ -38,11 +38,6 @@ impl AuditTarget<'_> {
         }
     }
 
-    pub(crate) const fn lock_covered(&self) -> bool {
-        match *self {
-            AuditTarget::Configured(_) => true,
-        }
-    }
     pub(crate) const fn name(&self) -> &str {
         match *self {
             AuditTarget::Configured(set) => set.name.as_str(),
@@ -193,8 +188,10 @@ fn parse_one_lock(
         },
         Ecosystem::Pub => locks::parse_pubspec_lock(text),
         Ecosystem::Hex => locks::parse_hex_lock(text),
-        Ecosystem::Fpm => locks::parse_fpm_lock(text),
-        Ecosystem::Zig | Ecosystem::Bazel | Ecosystem::Ansible | Ecosystem::Bicep => Ok(Vec::new()),
+        Ecosystem::Fpm | Ecosystem::Zig | Ecosystem::Ansible | Ecosystem::Bicep => {
+            locks::parse_dx_lock(ecosystem.name(), text)
+        }
+        Ecosystem::Bazel => Ok(Vec::new()),
         Ecosystem::Dub => match rel.rsplit('/').next() {
             Some(name) if name == dependency_sets::dub_selections()? => {
                 locks::parse_dub_selections(text)
@@ -319,6 +316,11 @@ pub(crate) fn lock_texts_for_configured(
     workspace: &Path,
     set: &ResolvedSet,
 ) -> Result<Vec<(String, String)>, AuditError> {
+    if set.ecosystem == Ecosystem::Opam
+        && let Some(rel) = dependency_sets::missing_opam_lock(set)
+    {
+        return Err(AuditError::LockMissing { rel });
+    }
     let mut out = Vec::new();
     let files = if set.ecosystem == Ecosystem::Go {
         &set.manifests

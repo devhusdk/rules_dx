@@ -25,11 +25,10 @@ mod tests {
 
     struct Case {
         envs: Vec<(String, String)>,
-        native: bool,
         out: PathBuf,
         raw: PathBuf,
         runfiles: String,
-        script: String,
+        script: Vec<String>,
         subject: PathBuf,
         tmp: PathBuf,
     }
@@ -109,7 +108,8 @@ mod tests {
 
     fn check_coverage(case: &Case, run: &Run, mode: &str, text: &str) {
         assert_exit(run, "coverage subject failed");
-        if case.native {
+        if let Some((collector, words)) = case.script.split_first() {
+            let args: Vec<&str> = words.iter().map(String::as_str).collect();
             let collector_envs: Vec<(&str, &str)> = borrowed(&case.envs)
                 .into_iter()
                 .map(|entry| {
@@ -120,7 +120,7 @@ mod tests {
                     }
                 })
                 .collect();
-            let collected = run_isolated(Path::new(&case.script), &[], &collector_envs);
+            let collected = run_isolated(Path::new(collector), &args, &collector_envs);
             assert!(
                 collected.status.success(),
                 "collector failed:\n{}",
@@ -180,6 +180,18 @@ mod tests {
             name.starts_with("coverage") && has_extension(name, "dat")
         });
         report
+    }
+
+    fn collector_command(value: &str) -> Vec<String> {
+        value.split(' ').map(collector_path).collect()
+    }
+
+    #[test]
+    fn collector_command_separates_the_program_from_its_arguments() {
+        assert_eq!(
+            collector_command("/abs/dx collect_native"),
+            ["/abs/dx", "collect_native"]
+        );
     }
 
     fn collector_path(value: &str) -> String {
@@ -468,27 +480,23 @@ mod tests {
             ));
             envs.push(var("TEST_WORKSPACE", "_main"));
         }
-        let mut native = false;
-        let mut script = String::new();
+        let mut script = Vec::new();
         for (name, value) in listing.vars {
-            let resolved = if collecting {
+            let resolved = if collecting && name == "CC_CODE_COVERAGE_SCRIPT" {
+                script = collector_command(&value);
+                script.join(" ")
+            } else if collecting {
                 collector_path(&value)
             } else {
                 value
             };
-            if name == "CC_CODE_COVERAGE_SCRIPT" {
-                if !native {
-                    script.clone_from(&resolved);
-                }
-                native = true;
-            }
             envs.push((name, resolved));
         }
         if collecting {
             let source_root = Path::new(&runfiles).join("_main");
             envs.push(var("ROOT", &source_root.to_string_lossy()));
         }
-        if collecting && native {
+        if !script.is_empty() {
             let profile = raw.join("%h-%p-%m.profraw");
             let binary = listing.key.split_once('/').map_or("", |split| split.1);
             envs.push(var("LLVM_PROFILE_FILE", &profile.to_string_lossy()));
@@ -497,7 +505,6 @@ mod tests {
         }
         Case {
             envs,
-            native,
             out,
             raw,
             runfiles,
@@ -573,6 +580,28 @@ mod tests {
             fs::read_to_string(dir.join("runtime.dll")).expect("sibling must stage"),
             "dll"
         );
+    }
+
+    #[test]
+    fn stage_copies_the_dlls_beside_an_exe() {
+        let root = tmp_dir().join("stage_dlls");
+        let pkg = root.join("pkg");
+        fs::create_dir_all(&pkg).expect("package dir must create");
+        fs::write(pkg.join("tool.exe"), "exe").expect("subject must write");
+        fs::write(pkg.join("other.exe"), "other").expect("other subject must write");
+        fs::write(pkg.join("runtime.dll"), "dll").expect("dll must write");
+        let staged = stage(
+            &pkg.join("tool.exe"),
+            "_main/pkg/tool.exe",
+            &root.join("out"),
+            false,
+        );
+        let dir = staged.parent().expect("staged subject must have a dir");
+        assert_eq!(
+            fs::read_to_string(dir.join("runtime.dll")).expect("dll must stage"),
+            "dll"
+        );
+        assert!(!dir.join("other.exe").exists());
     }
 
     #[test]
@@ -693,6 +722,7 @@ mod tests {
             .and_then(|parent| parent.file_name())
             .and_then(|parent| parent.to_str())
             .is_some_and(|parent| has_extension(parent, "siblings"));
+        let loads_dlls = subject.extension().is_some_and(|found| found == "exe");
         let parent = subject.parent().expect("subject has a parent");
         let siblings = fs::read_dir(parent)
             .unwrap_or_else(|error| panic!("read {}: {error}", parent.display()));
@@ -704,8 +734,9 @@ mod tests {
             if has_extension(file, "runfiles") || has_extension(file, "runfiles_manifest") {
                 continue;
             }
-            let wanted =
-                file.starts_with(&format!("{stem}.")) || (sibling_dir && sibling.path().is_file());
+            let wanted = file.starts_with(&format!("{stem}."))
+                || (sibling_dir && sibling.path().is_file())
+                || (loads_dlls && has_extension(file, "dll"));
             if wanted && !dir.join(file).exists() {
                 let _sibling = fs::copy(sibling.path(), dir.join(file)).expect("sibling must copy");
             }

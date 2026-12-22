@@ -1,28 +1,16 @@
-use dx_audit::advisory::CODE_ADVISORY_REFRESH_FAILED;
 use dx_audit::advisory_live::AdvisoryLoadError;
 use dx_audit::exception::SecurityProblem;
 use dx_audit::license_policy::PolicyProblem;
 use dx_error::DxError;
+use dx_error::code::ErrorCode;
 use dx_exec_core::audit_policy::PolicyError;
-use dx_exec_core::common::CODE_AUDIT_FAILED;
-use dx_exec_core::common::CODE_OFFLINE_REQUIRED;
 use std::io::Error;
 
 #[derive(Debug, thiserror::Error)]
 #[non_exhaustive]
 pub enum AuditError {
-    #[error("could not fetch the {family} advisories for {set}: {detail}")]
-    AdvisoryFetch {
-        set: String,
-        family: String,
-        detail: String,
-    },
-    #[error("could not obtain current advisory data for {set}: {detail}")]
-    AdvisoryParse { set: String, detail: String },
-    #[error("could not obtain current advisory data for {set}: unsupported set")]
-    AdvisoryUnsupported { set: String },
-    #[error("could not obtain current advisory data for {set}: {rel} is not valid UTF-8")]
-    AdvisoryUtf8 { set: String, rel: String },
+    #[error(transparent)]
+    Advisory(#[from] AdvisoryLoadError),
     #[error(transparent)]
     Hub(#[from] dx_adopt::AdoptError),
     #[error("invalid license.toml: {error}")]
@@ -40,10 +28,6 @@ pub enum AuditError {
     NoOwningSet { scope: String, sets: String },
     #[error("could not read {rel}: not valid UTF-8")]
     NotUtf8 { rel: String },
-    #[error(
-        "no advisory data on disk for {set}: {detail} (run once without --offline to download it)"
-    )]
-    OfflineRequired { set: String, detail: String },
     #[error("could not read {rel}: {error}")]
     Read {
         rel: String,
@@ -65,41 +49,20 @@ impl From<PolicyError> for AuditError {
     }
 }
 
-impl From<AdvisoryLoadError> for AuditError {
-    #[inline]
-    fn from(source: AdvisoryLoadError) -> Self {
-        match source {
-            AdvisoryLoadError::Fetch {
-                set,
-                family,
-                detail,
-            } => Self::AdvisoryFetch {
-                set,
-                family,
-                detail,
-            },
-            AdvisoryLoadError::OfflineRequired { set, detail } => {
-                Self::OfflineRequired { set, detail }
-            }
-            AdvisoryLoadError::Parse { set, detail } => Self::AdvisoryParse { set, detail },
-            AdvisoryLoadError::Read { rel, error } => Self::Read { rel, error },
-            AdvisoryLoadError::Unsupported { set } => Self::AdvisoryUnsupported { set },
-            AdvisoryLoadError::Utf8 { set, rel } => Self::AdvisoryUtf8 { set, rel },
-        }
-    }
-}
-
 impl AuditError {
     #[inline]
     #[must_use]
-    pub const fn code(&self) -> &'static str {
+    pub const fn code(&self) -> ErrorCode {
         match *self {
-            Self::AdvisoryUnsupported { .. }
-            | Self::AdvisoryUtf8 { .. }
-            | Self::AdvisoryParse { .. }
-            | Self::AdvisoryFetch { .. } => CODE_ADVISORY_REFRESH_FAILED,
-            Self::OfflineRequired { .. } => CODE_OFFLINE_REQUIRED,
-            Self::NoOwningSet { .. }
+            Self::Advisory(
+                AdvisoryLoadError::Fetch { .. }
+                | AdvisoryLoadError::Parse { .. }
+                | AdvisoryLoadError::Unsupported { .. }
+                | AdvisoryLoadError::Utf8 { .. },
+            ) => ErrorCode::AdvisoryRefreshFailed,
+            Self::Advisory(AdvisoryLoadError::OfflineRequired { .. }) => ErrorCode::OfflineRequired,
+            Self::Advisory(AdvisoryLoadError::Read { .. })
+            | Self::NoOwningSet { .. }
             | Self::Read { .. }
             | Self::NotUtf8 { .. }
             | Self::LockMissing { .. }
@@ -107,7 +70,7 @@ impl AuditError {
             | Self::LockUnsupported { .. }
             | Self::LicenseInvalid { .. }
             | Self::SecurityInvalid(_)
-            | Self::Hub(_) => CODE_AUDIT_FAILED,
+            | Self::Hub(_) => ErrorCode::AuditFailed,
         }
     }
 }
@@ -118,14 +81,9 @@ impl From<&AuditError> for DxError {
         let message = audit_error.to_string();
         match *audit_error {
             AuditError::Read { ref error, .. } => Self::from_io(message, error),
-            AuditError::AdvisoryFetch { .. } | AuditError::OfflineRequired { .. } => {
-                Self::infra(message)
-            }
+            AuditError::Advisory(ref error) => Self::from(error),
             AuditError::NoOwningSet { .. }
             | AuditError::NotUtf8 { .. }
-            | AuditError::AdvisoryUnsupported { .. }
-            | AuditError::AdvisoryUtf8 { .. }
-            | AuditError::AdvisoryParse { .. }
             | AuditError::LockMissing { .. }
             | AuditError::LockParse { .. }
             | AuditError::LockUnsupported { .. }

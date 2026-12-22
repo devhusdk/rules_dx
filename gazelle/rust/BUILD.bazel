@@ -1,6 +1,7 @@
 # gazelle:ignore
 
 load("@rules_go//go:def.bzl", "go_library", "go_test")
+load("//core:platform_key.bzl", "except_on")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//gazelle:generation.bzl", "language_generation_test")
 load("//rust:defs.bzl", "rust_test")
@@ -27,6 +28,7 @@ go_library(
         "cargo_toml.go",
         "corpus.go",
         "doc.go",
+        "includes.go",
         "lang.go",
         "lang_generate.go",
         "lang_resolve.go",
@@ -96,27 +98,30 @@ go_test(
         "lang_scopes_test.go",
         "lang_test.go",
         "layout_test.go",
+        "links_test.go",
         "naming_test.go",
         "parser_test.go",
     ],
     data = ["//core/modules:versions.bzl"],
     embed = [":rust"],
+    deps = [
+        "//gazelle/common/fixture",
+        "//gazelle/common/linktest",
+    ],
+)
+
+go_test(
+    name = "rust_symlink_test",
+    size = "small",
+    srcs = ["corpus_symlink_test.go"],
+    embed = [":rust"],
+    target_compatible_with = except_on(["@platforms//os:windows"]),
     deps = ["//gazelle/common/fixture"],
 )
 
 real_source_target(
     name = "corpus_markdown",
-    markdown_srcs = [
-        "testdata/cargo/README.md",
-        "testdata/cargo_workspace/README.md",
-        "testdata/consumer_root/README.md",
-        "testdata/corpus/README.md",
-        "testdata/corpus/sub/notes.md",
-        "testdata/corpus_computed_srcs/README.md",
-        "testdata/merge/README.md",
-        "testdata/merge/crates/stale_corpus/README.md",
-        "testdata/source_only/README.md",
-    ],
+    markdown_srcs = glob(["testdata/**/*.md"]),
     tags = ["corpus"],
 )
 
@@ -130,29 +135,7 @@ real_source_target(
 real_source_target(
     name = "corpus_toml",
     tags = ["corpus"],
-    toml_srcs = [
-        "Cargo.toml",
-        "testdata/cargo/crates/app/Cargo.toml",
-        "testdata/cargo/crates/cdylib/Cargo.toml",
-        "testdata/cargo/crates/proc_macro/Cargo.toml",
-        "testdata/cargo/crates/scripted/Cargo.toml",
-        "testdata/cargo/crates/shapes/Cargo.toml",
-        "testdata/cargo/crates/staticlib/Cargo.toml",
-        "testdata/cargo/crates/suite/Cargo.toml",
-        "testdata/cargo_hub/sub/Cargo.toml",
-        "testdata/cargo_lib_name/Cargo.toml",
-        "testdata/cargo_lib_name_typo/Cargo.toml",
-        "testdata/cargo_workspace/Cargo.toml",
-        "testdata/cargo_workspace/crates/api/Cargo.toml",
-        "testdata/cargo_workspace/crates/app/Cargo.toml",
-        "testdata/corpus/config.toml",
-        "testdata/merge/crates/cargo_trim/Cargo.toml",
-        "testdata/merge/crates/excluded_src/Cargo.toml",
-        "testdata/merge/crates/hub_labels/Cargo.toml",
-        "testdata/merge/crates/hub_settled/Cargo.toml",
-        "testdata/merge/crates/shared_dev/Cargo.toml",
-        "testdata/merge/crates/target_fallback/Cargo.toml",
-    ],
+    toml_srcs = glob(["**/*.toml"]),
 )
 
 module_srcs(name = "module_srcs")

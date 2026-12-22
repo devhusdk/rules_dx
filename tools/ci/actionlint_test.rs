@@ -21,6 +21,8 @@ mod tests {
 
     const CALLERS: [&str; 1] = ["examples/docs-ci/caller.yml"];
 
+    const PINNED_CALL: &str = "uses: devhusdk/rules_dx/.github/workflows/";
+
     const FIXTURE_DIR: &str = "tools/ci/actionlint_fixtures";
 
     const FIXTURE_WORKFLOWS: [&str; 2] = ["invalid.yml", "reusable.yml"];
@@ -149,6 +151,48 @@ mod tests {
             run.status.success(),
             "actionlint rejected {} workflows:\n{}",
             targets.len(),
+            String::from_utf8_lossy(&run.stdout)
+        );
+    }
+
+    fn starters() -> Vec<(String, String)> {
+        let written = dx_adopt::plan_init_files("demo")
+            .expect("dx init plans its files")
+            .into_iter()
+            .filter(|file| matches!(file.kind, dx_adopt::FileKind::CiPin(_)))
+            .map(|file| (file.path, file.content));
+        CALLERS
+            .iter()
+            .map(|caller| ((*caller).to_owned(), dx_testing::read_runfiles(caller)))
+            .chain(written)
+            .collect()
+    }
+
+    fn call_the_checkout(starter: &str) -> String {
+        let (before, call) = starter
+            .split_once(PINNED_CALL)
+            .unwrap_or_else(|| panic!("no pinned call in:\n{starter}"));
+        let (workflow, pinned) = call.split_once('@').expect("pinned workflow");
+        let (_, after) = pinned.split_once('\n').expect("line after the call");
+        format!("{before}uses: ./{WORKFLOWS}/{workflow}\n{after}")
+    }
+
+    #[test]
+    fn every_starter_fits_the_reusable_workflow_it_calls() {
+        let staged = stage(&shipped());
+        let root = staged.path();
+        let targets: Vec<String> = starters()
+            .into_iter()
+            .map(|(path, text)| {
+                let target = format!("{WORKFLOWS}/starter-{}", path.replace('/', "-"));
+                fs::write(root.join(&target), call_the_checkout(&text)).expect("staged starter");
+                target
+            })
+            .collect();
+        let run = lint(root, &targets);
+        assert!(
+            run.status.success(),
+            "a starter does not fit the reusable workflow it calls:\n{}",
             String::from_utf8_lossy(&run.stdout)
         );
     }

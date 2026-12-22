@@ -14,6 +14,7 @@ fn ruby_set() -> ResolvedSet {
         manifests: vec!["app/Gemfile".to_owned()],
         locks: vec!["app/Gemfile.lock".to_owned()],
         repository: None,
+        unread: None,
     }
 }
 
@@ -83,6 +84,7 @@ fn ruby_runs_the_lock_step_and_upgrades_named_gems() {
         manifests: vec!["native/Gemfile".to_owned()],
         locks: vec!["native/ruby.lock.json".to_owned()],
         repository: None,
+        unread: None,
     };
     let set_dir = dir.path().join("native").display().to_string();
     let plan = |request: &Selection, offline: bool, frozen: bool| {
@@ -228,6 +230,7 @@ fn a_whole_set_lock_step_plans_and_checks_the_set_dir() {
             manifests: vec![format!("{dir}/{manifest}")],
             locks: locks.iter().map(|lock| format!("{dir}/{lock}")).collect(),
             repository: None,
+            unread: None,
         };
         let plan = |request: &Selection, offline: bool, frozen: bool| {
             plan_configured(

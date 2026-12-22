@@ -15,6 +15,7 @@ fn configured_set(dir: &str) -> ResolvedSet {
         manifests: vec![format!("{dir}/pyproject.toml")],
         locks: vec![format!("{dir}/uv.lock")],
         repository: None,
+        unread: None,
     }
 }
 
@@ -209,6 +210,7 @@ fn bazel_set(dir: &str, lock: &str) -> ResolvedSet {
         manifests: vec![format!("{dir}/MODULE.bazel")],
         locks: vec![lock.to_owned()],
         repository: None,
+        unread: None,
     }
 }
 
@@ -221,6 +223,7 @@ fn configured_bazel_selective_points_at_update() {
         manifests: vec!["tools/MODULE.bazel".to_owned()],
         locks: vec!["tools/MODULE.bazel.lock".to_owned()],
         repository: None,
+        unread: None,
     };
     let request = Selection::Packages(vec!["rules_cc".to_owned()]);
     let planned = plan_configured(ws(), &set, &request, false, false, &no_head(), &closure())
@@ -339,6 +342,7 @@ fn uv_host_env_that_changes_resolution_is_refused() {
         manifests: vec!["pyproject.toml".to_owned()],
         locks: vec!["uv.lock".to_owned()],
         repository: None,
+        unread: None,
     };
     for key in UV_HOST_ENV {
         let refusal = host_env_refusal(&set, false, &|name| name == key);

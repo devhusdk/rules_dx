@@ -1,7 +1,8 @@
 use crate::WorktreeError;
+use crate::fingerprint::fingerprint;
 use crate::host::{Host, OutputBase};
 use crate::keep::{Keep, keep_on_reuse};
-use crate::pool::Pool;
+use crate::pool::{Pool, Record};
 
 use super::release::{bases_of, teardown};
 use super::trash::Trash;
@@ -35,12 +36,18 @@ pub fn size(bytes: u64) -> String {
     )
 }
 
+pub(super) fn given_up(pool: &Pool, host: &dyn Host, record: &Record) -> bool {
+    record.given_up.is_some()
+        && record.given_up == fingerprint(host, &pool.slot_path(record.slot), &[])
+}
+
 pub(super) fn delete_slot(
     pool: &Pool,
     host: &dyn Host,
     slot: u32,
     bases: &[OutputBase],
     trash: Option<&Trash>,
+    consent: Option<&Record>,
 ) -> Result<Leftover, WorktreeError> {
     let Ok(Some(_quiet)) = pool.try_quiet(slot) else {
         return Ok(Leftover {
@@ -51,6 +58,9 @@ pub(super) fn delete_slot(
     let path = pool.slot_path(slot);
     let broken = pool.record(slot).is_some_and(|record| record.health.broken);
     let guard = || {
+        if consent.is_some_and(|record| given_up(pool, host, record)) {
+            return None;
+        }
         keep_on_reuse(host, &pool.main, &path)
             .filter(|kept| !(broken && *kept == Keep::NoCheckout))
             .map(Keep::reason)

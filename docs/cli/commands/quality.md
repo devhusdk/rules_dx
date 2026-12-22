@@ -46,7 +46,7 @@ dx format [--apply] [--diff] [--unsafe] [--here] [scope ...] [-- bazel-options .
 
 ## Scopes
 
-No scope means `//...`, every target in the workspace. A Bazel target is one buildable unit, such as a library or a test. Pass Bazel labels such as `//cli:dx` or patterns such as `//cli/...`, or workspace-relative files and dirs. `--here` cannot be combined with explicit scopes. A file checks the targets that use it, and dx reports every finding of those targets, in all of their files. `--apply` writes their fixes too. A file that a `.bazelrc` flag names is checked through its owning targets only, and dx prints a `next:` line telling you to run `dx check` to re-check everything that reads it. With `--output=json` the same message is an info `notice` with code `config_readers_unchecked`. Targets that do not fit the target platform are skipped, even when named. See [Scope defaults](scope-defaults.md).
+No scope means `//...`, every target in the workspace. A Bazel target is one buildable unit, such as a library or a test. Pass Bazel labels such as `//cli:dx` or patterns such as `//cli/...`, or workspace-relative files and dirs. `--here` cannot be combined with explicit scopes. A file checks the targets that use it, and dx reports every finding of those targets, in all of their files. `--apply` writes their fixes too. A file that a `.bazelrc` flag names is checked through its owning targets only, and dx prints a `next:` line telling you to run `dx check` to re-check everything that reads it. With `--output=json` the same message is an info `notice` with code `config_readers_unchecked`. An untracked YAML or `.ts` file you have no permission to read is skipped with a warning that names it; with `--output=json` it is also a warning `notice` with code `unreadable_file`. The same file fails the command once git tracks it, or if git cannot list the files of your repository. Targets that do not fit the target platform are skipped, even when named. See [Scope defaults](scope-defaults.md).
 
 ## Bazel options
 
@@ -58,10 +58,11 @@ In a workspace with Rust, all three commands set `--@rules_dx//config:clippy_out
 
 `.dx/bazelrc` also sets these flags:
 
-- Every workspace: `--check_direct_dependencies=error`, so a `MODULE.bazel` that asks for an older version than the build resolves fails. On Linux, `--linkopt` and `--host_linkopt` get `-Wno-unused-command-line-argument`. On Linux and macOS, `--sandbox_default_allow_network=false` cuts the network from sandboxed actions; tag a target that needs it `requires-network`.
+- Every workspace: `--check_direct_dependencies=error`, so a `MODULE.bazel` that asks for an older version than the build resolves fails. On Linux and macOS, `--sandbox_default_allow_network=false` cuts the network from sandboxed actions; tag a target that needs it `requires-network`.
+- Linux and macOS: `--action_env=PATH=/bin:/usr/bin` and the same `--host_action_env`, so an action does not find programs in `/usr/local/bin`. To run your own program from there in an action, make it an input.
 - Rust: `--@rules_dx//config:extra_rustc_flags=--deny=warnings` and `--@rules_dx//config:extra_exec_rustc_flags=--deny=warnings` make rustc warnings errors, for exec tools too. `--@rules_dx//config:transitive_srcs_in_inputs=true` adds the sources of dependencies to rustc inputs, so sandboxed, remote and local builds give the same crate.
 - Python: tests run with `PYTHONWARNINGS=error`.
-- Java: `--javacopt=-Xlint:all` and `--experimental_strict_java_deps=error`.
+- Java: `--javacopt=-Xlint:all`.
 
 To change one, set the flag again in `.bazelrc` after the `.dx/bazelrc` import.
 
@@ -95,7 +96,7 @@ Several targets that fix the same file apply identical fixes once. Fixes that di
 
 With `--platforms`, a finding's JSON `origins` list the Bazel configuration of each host that reported it.
 
-`dx lint` without `--apply` also fails with `build_output_in_change` and exit `1` when the change adds build output or a file over 1 MiB, as [`dx check`](check.md#build-output-check) does. When `git` fails in that check, it exits `2` with `build_output_git_failed`.
+`dx lint` without `--apply` also fails with `build_output_in_change` and exit `1` when the change adds build output or a file over 1 MiB, as [`dx check`](check.md#build-output-check) does. When `git` fails in that check, it exits `3` with `build_output_git_failed`.
 
 ### Severities and rule IDs
 
@@ -112,7 +113,7 @@ dx has no suppression of its own. Use the tool's native inline form:
 | ruff | `# noqa: <code>` |
 | clippy | `#[expect(clippy::<lint>, reason = "...")]`; `#[allow]` is denied |
 | biome | `// biome-ignore <rule>: <reason>` |
-| staticcheck | `//lint:ignore <check> <reason>` |
+| errcheck, govet, staticcheck | `//lint:ignore <rule> <reason>` on the line above, or `//lint:file-ignore <rule> <reason>`; `govet` reports one without a reason |
 | shellcheck | `# shellcheck disable=SC<n>` |
 
 ## Exit codes
@@ -121,7 +122,8 @@ dx has no suppression of its own. Use the tool's native inline form:
 | --- | --- |
 | `0` | Success. |
 | `1` | Findings at or above `--fail-on`; any proposed change in a check; an incomplete result set; a target that did not converge; a conflicting or unapplied fix; a failed report write; build output or a large file in the change (`lint` without `--apply`). |
-| `2` | Usage or scope error, such as a file that no target uses or a directory without a `BUILD` file, or `git` failed in the build output check. |
+| `2` | Usage or scope error, such as a file that no target uses, a directory without a `BUILD` file, or a `--breaking-against` `REF` that names no commit or shares no history with `HEAD`. |
+| `3` | `git` failed in the build output check or for `lint --breaking-against`, `lint --breaking-against` could not get `buf`, or dx could not read a path in the scope or write its temporary files. |
 | Bazel's code | Bazel failed. |
 | `128`+N | A signal stopped dx. |
 
@@ -131,9 +133,9 @@ dx has no suppression of its own. Use the tool's native inline form:
 
 ## Choose tools
 
-Pick the tools in `dx.toml` at the workspace root. dx writes
-`.dx/BUILD.bazel` from it, with the workspace policy and a config target for
-each root tool config. Never edit `.dx/`; it is generated.
+Pick the tools in `dx.toml` at the workspace root. dx writes your choices to
+`.dx/bazelrc`, and each root tool config such as `ruff.toml` is used as it is.
+Never edit `.dx/`; it is generated.
 
 ```toml
 [families.toml]
@@ -149,7 +151,7 @@ exclude = ["//third_party/..."]
 ```
 
 `[families.<id>]` replaces the tools of one
-capability (`lint`, `format`, `typecheck`, `audit`); a capability left out
+capability (`lint`, `format`, `typecheck`); a capability left out
 keeps the default tools. `disabled = true` turns the family off. `[scope]
 exclude` lists Bazel label patterns dx leaves out. Without `dx.toml`, every
 family found in the tree runs the default tools. See the
@@ -160,10 +162,10 @@ TOML files are formatted and linted by `tombi`. To use `taplo` instead, set
 as in the example above.
 
 To add or drop a tool without losing the defaults, start each entry with `+`
-or `-`: `lint = ["+yamllint", "-typos"]`. `format = []` turns formatting off for
-the family. `skip_tools = ["typos"]` drops a tool from every family. A disabled
-family is left out of `dx lint`, `dx typecheck`, `dx format` and `dx check`.
-Changes apply on the next run.
+or `-`: `lint = ["+pydoclint", "-typos"]` under `[families.python]`.
+`format = []` turns formatting off for the family. `skip_tools = ["typos"]`
+drops a tool from every family. A disabled family is left out of `dx lint`,
+`dx typecheck`, `dx format` and `dx check`. Changes apply on the next run.
 
 To change a rule, edit the tool's root config file. See
 [Tool config files](#tool-config-files).
@@ -198,9 +200,11 @@ dx lint -- --@rules_dx//config:tool_<name>=//tools:my_tool
 
 A flag that names any other target fails analysis and says how to wrap it.
 
+dx runs `markdown_check`, `notebook_outputs` and `xml_check` with `quality_markdown`, `quality_notebook` and `quality_xml` as the first argument.
+
 An override applies to the targets dx checks. Tools that a build runs on the execution platform, such as code generators, are built with the pinned default, so an override does not rebuild them.
 
-rules_dx ships ready-made wrappers. `@rules_dx//config:tool_<name>_default` is each flag's default. For `dart`, `julia_format`, `perltidy`, `qmlformat`, `swift_format`, `swift_lint`, `zig_ast_check` and `zig_fmt`, `@rules_dx//config:tool_<name>_fallback` is the rules_dx build of the tool.
+rules_dx ships ready-made wrappers. `@rules_dx//config:tool_<name>_default` is each flag's default. For `asciidoctor`, `dart`, `julia_format`, `perltidy`, `qmlformat`, `swift_format`, `swift_lint`, `zig_ast_check` and `zig_fmt`, `@rules_dx//config:tool_<name>_fallback` is the rules_dx build of the tool.
 
 Every tool in the tables below has an override flag named `tool_<id>`, except `clang_syntax`, `clang_tidy`, `clippy`, `csc`, `elixirc`, `erlc`, `flang`, `fsc`, `ghc`, `javac`, `kotlinc`, `ldc`, `nvcc_syntax`, `ocaml`, `roslyn`, `rustc`, `rustfmt`, `scalac`, `swiftc`, `tsc` and `zig`. `avro_tools` uses `tool_avro`, and `trivy_config` and `trivy_image_config` share `tool_trivy`.
 
@@ -229,7 +233,7 @@ The `actionlint`, `ruff`, `terraform`, `hadolint`, `opa`, `regal`, `ormolu` and 
 | `fortitude` | Lint Fortran | |
 | `flang` | Typecheck Fortran | |
 | `swift_format` | Format Swift | |
-| `swift_lint` | Lint Swift | |
+| `swift_lint`, `swiftlint` | Lint Swift | |
 | `swiftc` | Typecheck Swift | |
 
 `clang_syntax` replays each compile action with `-fsyntax-only`, using the command line Bazel configured. A library with no compile action (header-only) has each workspace header parsed on its own, like `parse_headers` (`.h` as C, `.hh`, `.hpp` and `.hxx` as C++); other libraries check headers only through their compile actions (`--features=parse_headers` adds one per header). Toolchains without a readable command line (clang-cl, params files) fail with an explicit error. Select it with `typecheck = ["clang_syntax"]` on the `cc` family. It is the default typecheck of the `objc` family. It has no fix support.
@@ -244,7 +248,7 @@ The `actionlint`, `ruff`, `terraform`, `hadolint`, `opa`, `regal`, `ormolu` and 
 
 `clang_tidy` drops warnings located in an external repository's header or a generated header under `bazel-out/`. A compile error in such a header still fails the check.
 
-The shipped clang-tidy config is `core/quality/configs/clang_tidy/config.clang-tidy`. It sets `WarningsAsErrors: '*'` and lists 480 single checks from the `android-cloexec`, `bugprone`, `cert`, `clang-analyzer`, `concurrency`, `cppcoreguidelines`, `misc`, `modernize`, `openmp`, `performance`, `portability` and `readability` families and five `google` checks. It leaves out style-only checks, such as `readability-identifier-length`, `readability-identifier-naming` and `modernize-use-auto`, and checks that depend on project input: `android-cloexec-fopen`, `bugprone-throwing-static-initialization`, `cert-err58-cpp`, `clang-analyzer-security.insecureAPI.DeprecatedOrUnsafeBufferHandling`, `concurrency-mt-unsafe`, `cppcoreguidelines-owning-memory`, `cppcoreguidelines-pro-bounds-pointer-arithmetic` and `modernize-use-trailing-return-type`. A clang-tidy upgrade adds no checks until they are listed. It also sets `misc-include-cleaner.IgnoreHeaders` to `(.*/)?_[A-Za-z0-9_]+\.h;(^|.*[/\\])[Ww]indows\.h`. With the first pattern, the public header that a source includes satisfies a symbol that an SDK declares in a private underscore header, such as macOS `_stdlib.h` behind `stdlib.h`. With the second, `windows.h` is not reported as unused when a source includes it before the Win32 sub-headers, such as `fileapi.h`, that need its architecture macros. clang-tidy cannot extend a file at another path, so the config is used as a full copy: bind it with `clang_tidy_config`, and copy it to the root `.clang-tidy` for clangd.
+The shipped clang-tidy config is `core/quality/configs/clang_tidy/config.clang-tidy`. It sets `WarningsAsErrors: '*'` and lists 480 single checks from the `android-cloexec`, `bugprone`, `cert`, `clang-analyzer`, `concurrency`, `cppcoreguidelines`, `misc`, `modernize`, `openmp`, `performance`, `portability` and `readability` families and five `google` checks. It leaves out style-only checks, such as `readability-identifier-length`, `readability-identifier-naming` and `modernize-use-auto`, and checks that depend on project input: `android-cloexec-fopen`, `bugprone-throwing-static-initialization`, `cert-err58-cpp`, `clang-analyzer-security.insecureAPI.DeprecatedOrUnsafeBufferHandling`, `concurrency-mt-unsafe`, `cppcoreguidelines-owning-memory`, `cppcoreguidelines-pro-bounds-pointer-arithmetic` and `modernize-use-trailing-return-type`. A clang-tidy upgrade adds no checks until they are listed. It sets `bugprone-unused-return-value.CheckedReturnTypes` to the clang-tidy defaults plus the CUDA status types. It also sets `misc-include-cleaner.IgnoreHeaders` to `(.*/)?_[A-Za-z0-9_]+\.h;(^|.*[/\\])[Ww]indows\.h`. With the first pattern, the public header that a source includes satisfies a symbol that an SDK declares in a private underscore header, such as macOS `_stdlib.h` behind `stdlib.h`. With the second, `windows.h` is not reported as unused when a source includes it before the Win32 sub-headers, such as `fileapi.h`, that need its architecture macros. clang-tidy cannot extend a file at another path, so the config is used as a full copy: bind it with `clang_tidy_config`, and copy it to the root `.clang-tidy` for clangd.
 
 `phpstan` takes its config from `core/quality/configs/phpstan/config.neon`. It sets no level and registers every rule and check parameter of levels 0 to max and of `phpstan-strict-rules` and `phpstan-deprecation-rules` one by one, so a PHPStan upgrade adds no check. It leaves out `disallowedShortTernary` and the checks PHPStan only enables in bleeding edge. Add a rule with a `services` entry tagged `phpstan.rules.rule`. An ignore comment needs an error identifier and a reason: `@phpstan-ignore return.type (why)`. `@phpstan-ignore-line` and `@phpstan-ignore-next-line` are findings.
 
@@ -253,6 +257,8 @@ The shipped clang-tidy config is `core/quality/configs/clang_tidy/config.clang-t
 Set `allow_unsafe_code = True` on a `rust_library`, `rust_binary`, `rust_test`, `rust_proc_macro`, `rust_shared_library`, `rust_static_library` or `rust_build_script` to let that crate use `unsafe` code. Clippy still requires a `// SAFETY:` comment on each `unsafe` block. Setting both `allow_unsafe_code` and `lint_config` is an error.
 
 `swift_format` and `swift_lint` enable every `swift-format` rule.
+
+`swiftlint` runs the rules that `core/quality/configs/swiftlint/config.yml` lists and turns each finding into an error. The list covers likely bugs that neither `swift-format` nor the compiler reports, such as identical operands, repeated `if` conditions and `unowned` captures. It leaves out layout rules, rules that repeat a `swift-format` rule and rules that need SourceKit. Bind your own file with `dx_tool_config(tool = "swiftlint")`; rules that need SourceKit do not run.
 
 `zig_ast_check` also fails on these patterns. Comments and strings never match.
 
@@ -292,9 +298,24 @@ The Kubernetes lint (`kubeconform`, `helm` and `trivy_config` on manifests and c
 
 `perlcritic` takes its config from `core/quality/configs/perlcritic/`. It runs severity 1 policies and requires `use strict` and `use warnings`, checked `open`, `close` and other builtin calls, three-argument `open` with lexical handles, and a policy name on every `## no critic`. It bans string `eval`, `return undef`, and `no strict` or `no warnings` without a category. It also requires carping, a `$VERSION`, `/msx` on every regex, constants instead of magic numbers, block form instead of postfix controls, and `q{}` instead of empty quotes. It leaves out only `RequireTidyCode` and `RequireTrailingCommas` (perltidy owns layout), `RequirePodSections` and `ProhibitEvilVariables` (project input), and `ProhibitConstantPragma` (it contradicts `ProhibitMagicNumbers`).
 
+`perlcritic` also fails on these patterns, each as an error.
+
+| Rule | Pattern |
+| --- | --- |
+| `guard/reasonless_no_critic` | `## no critic (Policy)` with no reason. Add one after the policy list: `## no critic (ProhibitNoStrict) # symbol table lookup` |
+| `guard/warnings_not_fatal` | `use warnings` without `FATAL => 'all'`. Write `use warnings FATAL => 'all';` |
+
 `shellcheck` reports every finding as a `warning`, style findings included, so they fail the default `--fail-on`. The config sets `external-sources=true`, so shellcheck follows `source` lines. It enables the optional checks `add-default-case`, `avoid-negated-conditions`, `avoid-nullary-conditions`, `check-extra-masked-returns`, `check-set-e-suppressed`, `check-unassigned-uppercase`, `deprecate-which`, `quote-safe-variables` and `useless-use-of-cat`.
 
 `psscriptanalyzer` takes its config from `core/quality/configs/psscriptanalyzer/`. It names every rule it runs in `IncludeRules`: the default rules of the pinned PSScriptAnalyzer except `PSAvoidTrailingWhitespace`, which is layout, and `PSUseCompatibleCmdlets`, which needs a target platform profile from the project, plus the formatting and consistency rules it turns on under `Rules`. `PSAvoidLongLines`, the `PSUseCompatible*` rules and `PSUseConstrainedLanguageMode` stay off.
+
+`psscriptanalyzer` also fails on these patterns, each as an error.
+
+| Rule | Pattern |
+| --- | --- |
+| `guard/script_preamble` | A `.ps1` file that does not start with `Set-StrictMode -Version Latest` (or `3.0`) and `$ErrorActionPreference = 'Stop'`. Files that only define functions, types or Pester blocks pass |
+| `guard/reasonless_suppression` | `SuppressMessageAttribute` with no `Justification`, or an empty one |
+| `guard/silenced_error` | `-ErrorAction SilentlyContinue` or `-ErrorAction Ignore` with no comment on the same line or the line above |
 
 `shfmt` takes its config from `core/quality/configs/shfmt/`, which indents with two spaces. It also simplifies code unless your own config sets `simplify = false`. It picks the shell dialect from the shebang or the file extension.
 
@@ -308,7 +329,7 @@ The Kubernetes lint (`kubeconform`, `helm` and `trivy_config` on manifests and c
 
 `hlint` takes its config from `core/quality/configs/hlint/`. The default hlint hints stay on. The config adds single hints by name, such as `Avoid partial function`, `Use null` and `Use pure`, never a whole hint group. It leaves out the hints of the `extra` group, which suggest functions from the `extra` package. It bans the functions `head`, `tail`, `init`, `last`, `fromJust`, `!!`, `read`, `error`, `undefined`, `unsafePerformIO`, `unsafeCoerce`, `trace`, `traceShow`, `traceM`, `foldl1`, `foldr1`, `maximum`, `minimum` and `genericIndex`, the modules `Debug.Trace`, `System.IO.Unsafe` and `Unsafe.Coerce`, and every `OPTIONS_GHC` flag; set compiler flags in `ghcopts`. These bans are errors.
 
-`zanuda` takes its config from `core/quality/configs/zanuda/`. It enables every lint of the pinned zanuda except `top_file_license`, `on_offer_prologue`, `on_offer_epilogue`, `mutability_check` and `no_docs_parsetree`. A test reads the pinned lint list.
+`zanuda` takes its config from `core/quality/configs/zanuda/`. It enables every lint of the pinned zanuda except `top_file_license`, `on_offer_prologue` and `on_offer_epilogue`. A test reads the pinned lint list.
 
 `dart` takes its config from `core/quality/configs/dart/`. It turns on `strict-casts`, `strict-inference` and `strict-raw-types` and every lint of the pinned analyzer except deprecated ones, incompatible pairs, `do_not_use_environment`, `one_member_abstracts` and the Flutter-codebase rules `diagnostic_describe_all_properties` and `flutter_style_todos`.
 
@@ -327,9 +348,11 @@ The Kubernetes lint (`kubeconform`, `helm` and `trivy_config` on manifests and c
 
 `dialyzer` runs with `-Wunmatched_returns`, `-Wmissing_return`, `-Wextra_return`, `-Werror_handling` and `-Wunderspecs`. Its findings are errors.
 
-With warnings as errors on, `erlc` compiles with `-Werror`, `+warn_untyped_record`, `+warn_unused_import` and `+warn_export_all`. Test apps, `testonly` bytecode and Common Test suites get `+nowarn_export_all` in its place. An `erlang_app` that lists `srcs`, as Gazelle writes them, compiles with the default erlc options, `-Werror` included, and gets none of the other flags. Third-party Hex apps build with `warnings_as_errors = False`. `warnings_as_errors = False` on a target, or `--@rules_dx//config:warnings_as_errors=false`, turns all of them off.
+With warnings as errors on, `erlc` compiles with `-Werror`, `+warn_untyped_record`, `+warn_unused_import`, `+warn_export_vars`, `+warn_export_all` and `+warn_missing_spec`. Every exported function needs a `-spec`. Test apps, `testonly` bytecode and Common Test suites get `+nowarn_export_all` in place of the last two. The functions `leex` generates have no specs, so put `-compile(nowarn_missing_spec).` first in the `Erlang code.` section of an `.xrl` file. Third-party Hex apps build with `warnings_as_errors = False`. `warnings_as_errors = False` on a target, or `--@rules_dx//config:warnings_as_errors=false`, turns all of them off.
 
-`govet`, `errcheck` and `staticcheck` take their configs from `core/quality/configs/`. `govet` runs the `go vet` defaults plus `atomicalign`, `deepequalerrors`, `gofixdirective`, `httpmux`, `inline`, `nilness`, `reflectvaluecompare`, `scannererr`, `shadow` in strict mode, `sortslice`, `sqlrowserr` and `unusedwrite` and the `modernize` suite, plus `bodyclose`, `errorlint`, `exhaustive`, `noctx` and `sqlclosecheck`. errcheck reports `_ = f()`, unchecked type assertions such as `v.(string)`, and errors from `Close` and `fmt.Fprint*`. staticcheck runs an explicit list of 145 checks from the `SA`, `S`, `ST` and `QF` groups plus `U1000`. It leaves out `SA9003`, the naming and comment-style checks `ST1003`, `ST1015`, `ST1016` and `ST1020`-`ST1023`, and the quick fixes `QF1001`-`QF1003`, `QF1005`-`QF1008` and `QF1011`. Its `SA` findings are errors; `S`, `ST` and `U1000` findings are warnings. The editor settings that `dx adopt` writes set gopls `ui.diagnostic.staticcheck` to `false` and turn on the same `govet` and `staticcheck` checks by name in `ui.diagnostic.analyses`.
+`govet`, `errcheck` and `staticcheck` take their configs from `core/quality/configs/`. `govet` runs the `go vet` defaults plus `atomicalign`, `deepequalerrors`, `gofixdirective`, `httpmux`, `inline`, `nilness`, `reflectvaluecompare`, `scannererr`, `shadow` in strict mode, `sortslice`, `sqlrowserr` and `unusedwrite` and the `modernize` suite, plus `bodyclose`, `errorlint`, `exhaustive`, `noctx` and `sqlclosecheck`. errcheck reports `_ = f()`, unchecked type assertions such as `v.(string)`, and errors from `Close` and `fmt.Fprint*`. staticcheck runs an explicit list of 144 checks from the `SA`, `S`, `ST` and `QF` groups plus `U1000`. It leaves out `SA9003`, the naming and comment-style checks `ST1000`, `ST1003`, `ST1015`, `ST1016` and `ST1020`-`ST1023`, and the quick fixes `QF1001`-`QF1003`, `QF1005`-`QF1008` and `QF1011`. Its `SA` findings are errors; `S`, `ST` and `U1000` findings are warnings. The editor settings that `dx init` writes set gopls `ui.diagnostic.staticcheck` to `false` and turn on the same `govet` and `staticcheck` checks by name in `ui.diagnostic.analyses`.
+
+`govet` also runs two dx checks. `exitdefer` reports `os.Exit` and `log.Fatal` after a `defer` in the same block, because the deferred call never runs. It skips calls that the exit makes pointless, such as `cancel()`, `mu.Unlock()` and closing a file. `insecuretls` reports `InsecureSkipVerify: true` and `ssh.InsecureIgnoreHostKey()` outside test files. It accepts `InsecureSkipVerify` in a file that sets `VerifyConnection` or `VerifyPeerCertificate`. Its findings are errors.
 
 `fortitude` takes its config from `core/quality/configs/fortitude/`. It selects 100 stable rules, with a 100-column line limit and no preview rules: `C001`, `C002`, `C003`, `C011`, `C021`, `C022`, `C043`, `C051`, `C061`, `C071`, `C072`, `C081`, `C082`, `C091`, `C092`, `C101`, `C121`, `C122`, `C131`, `C132`, `C141`, `C142`, `C143`, `C151`, `C152`, `C161`, `C171`, `C181`, `C182`, `C183`, `C191`, `E000`, `E001`, `E011`, `FORT001`, `FORT002`, `FORT003`, `FORT004`, `FORT005`, `MOD001`, `MOD002`, `MOD011`, `MOD021`, `MOD031`, `MOD041`, `MOD051`, `MOD201`, `OB011`, `OB012`, `OB013`, `OB021`, `OB031`, `OB041`, `OB051`, `OB061`, `OB071`, `OB081`, `OB091`, `OB092`, `OB093`, `OB094`, `OB201`, `OB211`, `PORT001`, `PORT011`, `PORT012`, `PORT021`, `PORT031`, `S001`, `S002`, `S061`, `S071`, `S081`, `S082`, `S091`, `S101`, `S102`, `S103`, `S104`, `S201`, `S211`, `S212`, `S221`, `S231`, `S232`, `S233`, `S241`, `S242`, `S251`, `S252`, `S253`, `S254`, `S255`, `S261`, `S262`, `S263`, `S271`, `S291`, `S901` and `S902`. It leaves out `C031` and `C032`. Its `C`, `OB` and `PORT` findings are errors; the rest are warnings.
 
@@ -339,7 +362,7 @@ With warnings as errors on, `erlc` compiles with `-Werror`, `+warn_untyped_recor
 
 `ty` takes its config from `core/quality/configs/ty/`. `error-on-warning` fails the run on any warning. It sets these 147 rules to `error`, with no `all`: `abstract-and-final-method`, `abstract-class-instantiation`, `abstract-method-in-final-class`, `ambiguous-protocol-member`, `assert-type-unspellable-subtype`, `blanket-ignore-comment`, `call-abstract-method`, `call-non-callable`, `call-top-callable`, `conflicting-declarations`, `conflicting-metaclass`, `cyclic-class-definition`, `cyclic-type-alias-definition`, `dataclass-field-order`, `deprecated`, `disjoint-cast`, `division-by-zero`, `duplicate-base`, `duplicate-kw-only`, `dynamic-function-decorator-return`, `empty-body`, `escape-character-in-forward-annotation`, `experimental-syntax`, `final-on-non-method`, `final-without-value`, `ignore-comment-unknown-rule`, `implicit-concatenated-string-type-annotation`, `import-not-found`, `incompatible-attribute-override`, `incompatible-method-override`, `incompatible-mutable-override`, `incompatible-property-override`, `inconsistent-mro`, `inconsistent-overload-decorator`, `inconsistent-overload-implementation`, `index-out-of-bounds`, `ineffective-final`, `instance-layout-conflict`, `invalid-argument-type`, `invalid-assignment`, `invalid-attribute-access`, `invalid-await`, `invalid-base`, `invalid-context-manager`, `invalid-dataclass`, `invalid-dataclass-override`, `invalid-declaration`, `invalid-enum-member-annotation`, `invalid-exception-caught`, `invalid-explicit-override`, `invalid-frozen-dataclass-subclass`, `invalid-generic-class`, `invalid-generic-enum`, `invalid-ignore-comment`, `invalid-init-type-variable`, `invalid-legacy-positional-parameter`, `invalid-legacy-type-variable`, `invalid-match-pattern`, `invalid-metaclass`, `invalid-module-getattr-call`, `invalid-named-tuple`, `invalid-named-tuple-override`, `invalid-newtype`, `invalid-parameter-default`, `invalid-paramspec`, `invalid-protocol`, `invalid-return-type`, `invalid-super-argument`, `invalid-syntax-in-forward-annotation`, `invalid-total-ordering`, `invalid-type-alias-type`, `invalid-type-arguments`, `invalid-type-checking-constant`, `invalid-type-form`, `invalid-type-guard-definition`, `invalid-type-variable-bound`, `invalid-type-variable-constraints`, `invalid-type-variable-default`, `invalid-typed-dict-field`, `invalid-typed-dict-header`, `invalid-typed-dict-key`, `invalid-typed-dict-statement`, `invalid-yield`, `isinstance-against-protocol`, `isinstance-against-typed-dict`, `lost-keyword-for-regular-parameter`, `mismatched-sentinel-name`, `mismatched-type-name`, `misplaced-overload-decorator`, `missing-argument`, `missing-attribute`, `missing-overload-implementation`, `missing-override-decorator`, `missing-slot`, `missing-type-argument`, `missing-typed-dict-key`, `missing-union-attribute`, `no-matching-overload`, `non-callable-init-subclass`, `non-literal-typed-dict-key`, `not-iterable`, `not-subscriptable`, `override-of-final-method`, `override-of-final-variable`, `parameter-already-assigned`, `positional-only-parameter-as-kwarg`, `possibly-missing-attribute`, `possibly-missing-implicit-call`, `possibly-missing-import`, `possibly-missing-submodule`, `possibly-unresolved-reference`, `pydantic-discarded-extra-argument`, `raw-string-type-annotation`, `redundant-cast`, `redundant-condition`, `redundant-final-classvar`, `renamed-rule-in-ignore-comment`, `shadowed-type-variable`, `single-overload`, `static-assert-error`, `subclass-of-dataclass-with-order`, `subclass-of-final-class`, `super-call-in-named-tuple-method`, `too-many-positional-arguments`, `truthiness-test-of-callable`, `truthiness-test-of-iterable`, `truthiness-test-of-none-union`, `type-assertion-failure`, `unavailable-implicit-super-arguments`, `unbound-type-variable`, `undefined-reveal`, `unknown-argument`, `unknown-typed-dict-constructor-key`, `unresolved-global`, `unresolved-reference`, `unsound-assignment`, `unsound-return-statement`, `unsound-yield`, `unsupported-base`, `unsupported-bool-conversion`, `unsupported-dynamic-base`, `unsupported-operator`, `unused-awaitable`, `unused-ignore-comment`, `unused-type-ignore-comment`, `useless-overload-body` and `zero-stepsize-in-slice`. So a blanket `# ty: ignore`, an unused suppression comment and `division-by-zero` fail. It leaves out `redundant-condition-strict` and `missing-direct-dependency`.
 
-`rubocop` takes its config from `core/quality/configs/rubocop/`. It sets `DisabledByDefault` and enables 385 listed cops, so only those run: every `Layout` cop, the `Lint` cops of the pinned rubocop including the pending ones, the `Security` cops, a few `Style`, `Naming`, `Bundler`, `Gemspec`, `Migration`, `Performance` and `RSpec` cops, the `Minitest` cops that catch broken tests, and `Sorbet/ForbidTUnsafe`, `Sorbet/ForbidTUntyped` and `Sorbet/StrictSigil`. `Metrics` and the style-only cops are off, and `NewCops` is `disable`, so a rubocop upgrade adds no cop. Security cops report as errors, the rest as warnings.
+`rubocop` takes its config from `core/quality/configs/rubocop/`. It sets `DisabledByDefault`, so only the cops it lists run: the `Layout` cops that `dx format` can fix, the `Lint` cops of the pinned rubocop including the pending ones, the `Security` cops, a few `Style`, `Naming`, `Bundler`, `Gemspec`, `Migration`, `Performance` and `RSpec` cops, the `Minitest` cops that catch broken tests, and `Sorbet/ForbidTUnsafe`, `Sorbet/ForbidTUntyped` and `Sorbet/StrictSigil`. `Metrics` holds methods to a cyclomatic and perceived complexity of 10, parameter lists to 5 and block nesting to 3; the length and ABC size limits and the style-only cops are off. `NewCops` is `disable`, so a rubocop upgrade adds no cop. Security cops report as errors, the rest as warnings.
 
 `dx lint` skips the `Layout` cops of `rubocop`, because `dx format` checks and fixes them.
 
@@ -367,20 +390,20 @@ With warnings as errors on, `erlc` compiles with `-Werror`, `+warn_untyped_recor
 
 | Tool | Checks | Not on |
 | --- | --- | --- |
-| `ruff` | Format and lint Python and Jupyter; audit | |
+| `ruff` | Format and lint Python and Jupyter | |
 | `pydoclint` | Lint Python | |
 | `ty` | Typecheck Python and Jupyter | |
 | `rubocop` | Format and lint Ruby | |
 | `sorbet` | Typecheck Ruby | `windows_x86_64`, `windows_arm64` |
-| `phpcs` | Lint PHP | `windows_arm64` |
-| `phpstan` | Typecheck PHP | `windows_arm64` |
+| `phpcs` | Lint PHP | |
+| `phpstan` | Typecheck PHP | |
 | `perltidy` | Format Perl | |
 | `perlcritic` | Lint Perl | |
 | `stylua` | Format Lua | |
 | `selene` | Lint Lua | `windows_arm64` |
 | `luals` | Typecheck Lua | |
-| `julia_format` | Format Julia | `windows_arm64` |
-| `julialint` | Lint Julia | `windows_arm64` |
+| `julia_format` | Format Julia | |
+| `julialint` | Lint Julia | |
 | `jet` | Typecheck Julia | |
 | `mix_format` | Format Elixir | |
 | `credo` | Lint Elixir | |
@@ -432,6 +455,7 @@ With warnings as errors on, `erlc` compiles with `-Werror`, `+warn_untyped_recor
 | `cmakelint`, `gersemi` | Lint and format CMake | |
 | `checkmake`, `mbake` | Lint and format Make | |
 | `docstrfmt` | Format reStructuredText | |
+| `asciidoctor` | Lint AsciiDoc structure: section levels, unterminated blocks, incomplete table rows, duplicate ids. It does not check includes, attributes or cross references | |
 | `hadolint` | Lint Dockerfiles | |
 | `actionlint` | Lint GitHub workflows | |
 | `zizmor` | Lint GitHub workflows | |
@@ -547,11 +571,13 @@ Each tool reads its own native config file at the repo root. The table lists the
 
 A bound ruff config runs with its own directory as the project root, the same as ruff's own discovery, so `src`, `exclude` and `per-file-ignores` resolve against that directory.
 
+The path in `extend` of a root `ruff.toml` and in `StylesPath` of a root `.vale.ini` must exist inside the repo. When it does not, only the actions that run that tool fail, and the error names the path.
+
 A bound regal config may not set `capabilities.from.url`, use YAML aliases, merge keys or tags. `capabilities.from.file` must be a relative forward-slash path without `.` or `..` segments. Use `capabilities.from.engine` and `version` to pin capabilities.
 
 A bound or root `buf.yaml` may not list `deps`, in v1 or v2, or in a v2 `modules` entry, and may not use YAML aliases, merge keys or tags. `dx` runs buf offline. Declare imported protos as `proto_library` deps instead.
 
-trivy config and terraform typecheck read a Terraform file (`.tf` or `.tf.json`) only when every `module` it calls has a plain `./` or `../` string `source` that stays inside the target's files, and the same holds for every local module those call. Otherwise the file gets a `dx/terraform-module-source` error and the tool skips it (terraform typecheck skips that whole directory). terraform typecheck also checks the `module` blocks in the `run` blocks of test files (`.tftest.hcl` or `.tftest.json`) in the directory and in its `tests` directory, and the Terraform files a dependency keeps in the same directory. A problem in a dependency's file lands on one of your files and names the dependency's file. Vendor the module into your repo and point `source` at that directory.
+trivy config and terraform typecheck read a Terraform file (`.tf` or `.tf.json`) only when every `module` it calls has a plain `./` or `../` string `source` that stays inside the target's files, and the same holds for every local module those call. Otherwise the file gets a `dx/terraform-module-source` error and the tool skips that whole directory (trivy config also skips the directories below it). terraform typecheck also checks the `module` blocks in the `run` blocks of test files (`.tftest.hcl` or `.tftest.json`) in the directory and in its `tests` directory, and the Terraform files a dependency keeps in the same directory. A problem in a dependency's file lands on one of your files and names the dependency's file. Vendor the module into your repo and point `source` at that directory. trivy config scans a directory together with the modules it calls, and reports a finding in a dependency's module on the `module` block that calls it.
 
 ### Change a rule
 

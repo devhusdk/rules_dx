@@ -1,5 +1,8 @@
 Upstream: hermeticbuild/hermetic-llvm#1022
+Why: The wrappers that carry a runtime to the exec configuration of its consumer reset the settings in `//config:runtime_reset.bzl` and the coverage and Go race settings too, so consumers that differ only in those share one copy of each wrapper (upstream: hermeticbuild/hermetic-llvm#1022; drop when an llvm release has it)
 
+diff --git a/tests/runtime_consumer_reset/BUILD.bazel b/tests/runtime_consumer_reset/BUILD.bazel
+new file mode 100644
 --- /dev/null
 +++ b/tests/runtime_consumer_reset/BUILD.bazel
 @@ -0,0 +1,15 @@
@@ -18,9 +21,11 @@ Upstream: hermeticbuild/hermetic-llvm#1022
 +    name = "runtime_consumer_reset_test",
 +    target_under_test = ":roots",
 +)
+diff --git a/tests/runtime_consumer_reset/runtime_consumer_reset_test.bzl b/tests/runtime_consumer_reset/runtime_consumer_reset_test.bzl
+new file mode 100644
 --- /dev/null
 +++ b/tests/runtime_consumer_reset/runtime_consumer_reset_test.bzl
-@@ -0,0 +1,87 @@
+@@ -0,0 +1,85 @@
 +"""Tests that settings the runtimes reset leave the runtime wrappers of their consumers in one configuration."""
 +
 +load("@@//config:runtime_reset.bzl", "RUNTIME_RESET_CARRIED", "RUNTIME_RESET_SETTINGS", "transition_settings")
@@ -53,22 +58,20 @@ Upstream: hermeticbuild/hermetic-llvm#1022
 +    attr_aspects = ["actual"],
 +)
 +
-+def _settings(table, coverage, race):
++def _settings(table, coverage):
 +    return transition_settings(table) | {
 +        "//command_line_option:collect_code_coverage": coverage,
 +        "//command_line_option:instrument_test_targets": coverage,
 +        "//command_line_option:instrumentation_filter": "^//tests[/:]" if coverage else "-/javatests[/:],-/test/java[/:]",
-+        "@@rules_go+//go/config:race": race,
-+        "@@rules_go+//go/private/rules:original_race": "false" if race else "",
 +    }
 +
-+_OUTPUTS = _settings(RUNTIME_RESET_SETTINGS, False, False).keys()
++_OUTPUTS = _settings(RUNTIME_RESET_SETTINGS, False).keys()
 +
 +def _plain_impl(_settings_in, _attr):
-+    return _settings(RUNTIME_RESET_SETTINGS, False, False)
++    return _settings(RUNTIME_RESET_SETTINGS, False)
 +
 +def _carried_impl(_settings_in, _attr):
-+    return _settings(RUNTIME_RESET_CARRIED, True, True)
++    return _settings(RUNTIME_RESET_CARRIED, True)
 +
 +_plain_transition = transition(
 +    implementation = _plain_impl,
@@ -108,32 +111,41 @@ Upstream: hermeticbuild/hermetic-llvm#1022
 +    return analysistest.end(env)
 +
 +runtime_consumer_reset_test = analysistest.make(_runtime_consumer_reset_test_impl)
+diff --git a/toolchain/runtimes/runtime_configuration.bzl b/toolchain/runtimes/runtime_configuration.bzl
 --- a/toolchain/runtimes/runtime_configuration.bzl
 +++ b/toolchain/runtimes/runtime_configuration.bzl
 @@ -3,6 +3,7 @@
  load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
  load("@rules_cc//cc/common:cc_shared_library_info.bzl", "CcSharedLibraryInfo")
- load("//config:defs.bzl", "SANITIZERS")
+ load("//config:defs.bzl", "INSTRUMENTATION_SETTINGS")
 +load("//toolchain/runtimes:with_cfg_runtimes_common.bzl", "runtime_reset_transition_settings")
  
  _CONSUMER = "//toolchain/runtimes:consumer"
  _CONSUMER_PLATFORMS = "//toolchain/runtimes:consumer_platforms"
-@@ -35,7 +36,8 @@
+@@ -25,6 +26,7 @@ _MSVC_CRT_FEATURES = [
+ 
+ _SANITIZER_SETTINGS = ["//config:" + sanitizer for sanitizer in INSTRUMENTATION_SETTINGS]
+ _HOST_SANITIZER_SETTINGS = ["//config:host_" + sanitizer for sanitizer in INSTRUMENTATION_SETTINGS]
++_RUNTIME_RESET = runtime_reset_transition_settings()
+ 
+ def _platform(platform, host_platform):
+     if str(platform) != _HOST_PLATFORM_ALIAS:
+@@ -35,7 +37,8 @@ def _platform(platform, host_platform):
  
  def _record_consumer_impl(settings, _attr):
      host_platform = settings[_HOST_PLATFORM]
 -    result = {_CONSUMER: json.encode({
 +    # The runtime resets these anyway, so its wrappers need not split on them.
-+    result = runtime_reset_transition_settings() | {_CONSUMER: json.encode({
++    result = _RUNTIME_RESET | {_CONSUMER: json.encode({
          "macos_minimum_os": str(settings[_MACOS_MINIMUM_OS]) if settings[_MACOS_MINIMUM_OS] != None else None,
          "msvc_crt": [feature for feature in settings[_FEATURES] if feature in _MSVC_CRT_FEATURES],
          "platforms": [_platform(platform, host_platform) for platform in settings[_PLATFORMS]],
-@@ -56,7 +58,7 @@
+@@ -56,7 +59,7 @@ _record_consumer = transition(
          _MACOS_MINIMUM_OS,
          _PLATFORMS,
      ] + _SANITIZER_SETTINGS + _HOST_SANITIZER_SETTINGS,
 -    outputs = [_CONSUMER] + _SANITIZER_SETTINGS + _HOST_SANITIZER_SETTINGS,
-+    outputs = [_CONSUMER] + _SANITIZER_SETTINGS + _HOST_SANITIZER_SETTINGS + runtime_reset_transition_settings().keys(),
++    outputs = [_CONSUMER] + _SANITIZER_SETTINGS + _HOST_SANITIZER_SETTINGS + _RUNTIME_RESET.keys(),
  )
  
  def _restore_consumer_impl(settings, _attr):

@@ -2,6 +2,7 @@ use crate::lifecycle::{base, nonempty};
 use crate::severity::Severity;
 use crate::validation::{OutputError, check_path};
 use core::cmp::Ordering;
+use dx_error::notice::NoticeCode;
 use serde_json::{Value, json};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -161,7 +162,7 @@ type RelatedKey<'a> = (
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct NoticeEvent {
-    pub code: String,
+    pub code: NoticeCode,
     pub import: Option<String>,
     pub labels: Option<Vec<String>>,
     pub language: Option<String>,
@@ -173,9 +174,9 @@ pub struct NoticeEvent {
 }
 
 impl NoticeEvent {
-    fn at_severity(severity: &str, code: &str, message: String) -> Self {
+    fn at_severity(severity: &str, code: NoticeCode, message: String) -> Self {
         Self {
-            code: code.to_owned(),
+            code,
             import: None,
             labels: None,
             language: None,
@@ -189,14 +190,14 @@ impl NoticeEvent {
 
     #[must_use]
     #[inline]
-    pub fn info<M: Into<String>>(code: &str, message: M) -> Self {
-        Self::at_severity("info", code, message.into())
+    pub fn info<C: Into<NoticeCode>, M: Into<String>>(code: C, message: M) -> Self {
+        Self::at_severity("info", code.into(), message.into())
     }
 
     #[must_use]
     #[inline]
-    pub fn warning<M: Into<String>>(code: &str, message: M) -> Self {
-        Self::at_severity("warning", code, message.into())
+    pub fn warning<C: Into<NoticeCode>, M: Into<String>>(code: C, message: M) -> Self {
+        Self::at_severity("warning", code.into(), message.into())
     }
 }
 
@@ -486,9 +487,8 @@ fn check_notice(notice: &NoticeEvent) -> Result<(), OutputError> {
             value: notice.severity.clone(),
         });
     }
-    nonempty("code", &notice.code)?;
     nonempty("message", &notice.message)?;
-    if notice.code == "ignored_import" {
+    if notice.code == NoticeCode::IgnoredImport {
         let path = notice
             .path
             .as_ref()
@@ -520,7 +520,7 @@ pub fn notice_value(notice: &NoticeEvent) -> Value {
         "severity".to_owned(),
         Value::String(notice.severity.clone()),
     );
-    let _unused28 = map.insert("code".to_owned(), Value::String(notice.code.clone()));
+    let _unused28 = map.insert("code".to_owned(), Value::from(notice.code.name()));
     let _unused29 = map.insert("message".to_owned(), Value::String(notice.message.clone()));
     if let Some(related) = notice.related_command.as_ref() {
         let _unused30 = map.insert("related_command".to_owned(), Value::String(related.clone()));
@@ -767,7 +767,7 @@ mod tests {
     #[test]
     fn ignored_import_notice_shape() {
         let notice = NoticeEvent {
-            code: "ignored_import".to_owned(),
+            code: NoticeCode::IgnoredImport,
             import: Some("optional_runtime_module".to_owned()),
             labels: None,
             language: Some("python".to_owned()),
@@ -804,27 +804,9 @@ mod tests {
     }
 
     #[test]
-    fn diagnostic_events_render_resolution() {
-        let mut resolved = finding();
-        resolved.resolution = Some(Resolution::Remaining);
-        let event = finding_value(&FindingRecord::single(resolved));
-        assert_eq!(
-            event["resolution"],
-            Value::from("remaining"),
-            "an unset resolution must still be rendered when the producer set one"
-        );
-        assert_eq!(event["tool"], Value::from("ruff"));
-        assert_eq!(event["range"]["end_byte"], Value::from(24u64));
-        let initial = finding_value(&FindingRecord::single(finding()));
-        assert!(initial.get("resolution").is_none());
-        assert_eq!(initial["snapshot"], Value::from("initial"));
-        assert_eq!(initial["rule"], Value::from("F401"));
-    }
-
-    #[test]
     fn notice_events_carry_every_field() {
         let notice = NoticeEvent {
-            code: "ignored_import".to_owned(),
+            code: NoticeCode::IgnoredImport,
             import: Some("optional_runtime_module".to_owned()),
             labels: None,
             language: Some("python".to_owned()),
@@ -844,7 +826,7 @@ mod tests {
         assert!(event.get("scope").is_none());
 
         let plain = NoticeEvent {
-            code: "other".to_owned(),
+            code: NoticeCode::ToolSkipped,
             import: None,
             labels: None,
             language: None,
@@ -864,11 +846,14 @@ mod tests {
     #[test]
     fn notice_constructors_match_the_literal() {
         for (severity, notice) in [
-            ("info", NoticeEvent::info("other", "m")),
-            ("warning", NoticeEvent::warning("other", "m")),
+            ("info", NoticeEvent::info(NoticeCode::ToolSkipped, "m")),
+            (
+                "warning",
+                NoticeEvent::warning(NoticeCode::ToolSkipped, "m"),
+            ),
         ] {
             let literal = NoticeEvent {
-                code: "other".to_owned(),
+                code: NoticeCode::ToolSkipped,
                 import: None,
                 labels: None,
                 language: None,
@@ -923,36 +908,9 @@ mod tests {
     }
 
     #[test]
-    fn notice_level_and_scope_rules() {
-        let mut bad_level = NoticeEvent {
-            code: "other".to_owned(),
-            import: None,
-            labels: None,
-            language: None,
-            message: "m".to_owned(),
-            path: None,
-            related_command: None,
-            scope: None,
-            severity: "debug".to_owned(),
-        };
-        let _error2 = notice_event(&bad_level).expect_err("expected an error");
-        bad_level.severity = "info".to_owned();
-        let event = notice_event(&bad_level).expect("plain notice");
-        assert_eq!(event["severity"], Value::String("info".to_owned()));
-        let mut scoped = bad_level;
-        scoped.related_command = Some("lint".to_owned());
-        scoped.scope = Some(vec!["//src/...".to_owned()]);
-        let scoped_event = notice_event(&scoped).expect("scoped notice");
-        assert_eq!(
-            scoped_event["related_command"],
-            Value::String("lint".to_owned())
-        );
-        assert_eq!(
-            scoped_event["scope"][0],
-            Value::String("//src/...".to_owned())
-        );
+    fn an_ignored_import_notice_takes_no_command_and_no_scope() {
         let mut import = NoticeEvent {
-            code: "ignored_import".to_owned(),
+            code: NoticeCode::IgnoredImport,
             import: Some("mod".to_owned()),
             labels: None,
             language: Some("python".to_owned()),
@@ -982,7 +940,7 @@ mod tests {
 
     #[test]
     fn a_notice_with_an_unknown_severity_names_the_value() {
-        let mut notice = NoticeEvent::info("other", "m");
+        let mut notice = NoticeEvent::info(NoticeCode::ToolSkipped, "m");
         for severity in ["error", "debug", ""] {
             notice.severity = severity.to_owned();
             assert_eq!(
@@ -1011,12 +969,6 @@ mod tests {
         sort_diagnostics(&mut forward);
         sort_diagnostics(&mut reversed);
         assert_eq!(forward, reversed);
-    }
-
-    #[test]
-    fn resolutions_keep_their_declared_order() {
-        assert!(Resolution::Fixed < Resolution::Remaining);
-        assert!(Resolution::Remaining < Resolution::NotApplied);
     }
 
     #[test]

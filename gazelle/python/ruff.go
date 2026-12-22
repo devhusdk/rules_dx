@@ -1,10 +1,7 @@
 package python
 
 import (
-	"fmt"
-	"os"
 	"path"
-	"path/filepath"
 
 	"github.com/bazel-contrib/bazel-gazelle/v2/rule"
 	"github.com/bazelbuild/bazel-gazelle/config"
@@ -44,12 +41,9 @@ func ruffFile(c *config.Config, rel string) (string, error) {
 	var raw struct {
 		Tool map[string]any `toml:"tool"`
 	}
-	content, err := os.ReadFile(filepath.Join(c.RepoRoot, filepath.FromSlash(manifest)))
-	if err == nil {
-		err = toml.Unmarshal(common.StripBOM(content), &raw)
-	}
+	err := common.ReadManifest(c.RepoRoot, manifest, func(content []byte) error { return toml.Unmarshal(content, &raw) })
 	if err != nil {
-		return uvManifestFile, fmt.Errorf("cannot read the manifest: %w (%s)", err, manifest)
+		return uvManifestFile, err
 	}
 	if _, ok := raw.Tool["ruff"]; ok {
 		return uvManifestFile, nil
@@ -58,10 +52,9 @@ func ruffFile(c *config.Config, rel string) (string, error) {
 }
 
 func configureRuff(c *config.Config, rel string, f *rule.File, rep common.Reporter) {
-	common.ConfigureOwnedConfigs(c, rel)
 	if file, err := ruffFile(c, rel); file != "" {
 		state := &ruffState{rel: rel, file: file, err: err}
-		state.initOwned = rel == "" && common.OwnsRootConfig(c, ruffTool, file)
+		state.initOwned = rel == "" && file != uvManifestFile && common.BindsRootConfigs(c)
 		c.Exts[ruffExt] = state
 	}
 }

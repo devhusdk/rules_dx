@@ -4,6 +4,7 @@ use crate::backend::{
     check_configured, null_device, plan_configured, runs_bazel, strings,
 };
 use dx_adopt::dependency_sets::{Ecosystem, ResolvedSet, Selection};
+use dx_error::code::ErrorCode;
 use dx_path::host::Os;
 use dx_process::{BazelHead, rc};
 use std::env;
@@ -21,6 +22,7 @@ fn npm_set(name: &str, dir: &str) -> ResolvedSet {
         manifests: vec![format!("{dir}/package.json")],
         locks: vec![format!("{dir}/pnpm-lock.yaml")],
         repository: None,
+        unread: None,
     }
 }
 
@@ -64,7 +66,7 @@ fn non_utf8_set_directory_is_refused_before_any_tool_runs() {
         &UvClosure::default(),
     )
     .expect_err("non-UTF-8 dir");
-    assert_eq!(err.code(), "invalid_path");
+    assert_eq!(err.code(), ErrorCode::InvalidPath);
     let shown = PathBuf::from("/ws\u{fffd}").join("apps/web");
     assert!(
         err.to_string().contains(&shown.display().to_string()),
@@ -275,6 +277,7 @@ pub(super) fn cargo_set(name: &str, dir: &str, repository: &str) -> ResolvedSet 
         manifests: vec![at("Cargo.toml")],
         locks: vec![at("Cargo.lock")],
         repository: Some(repository.to_owned()),
+        unread: None,
     }
 }
 
@@ -376,7 +379,7 @@ fn cargo_tool_labels_name_the_consumer_rules_dx_repo() {
     )
     .expect("module");
     assert_eq!(
-        cargo_tool_labels(workspace),
+        cargo_tool_labels(workspace).expect("labels"),
         (
             "@dx//rust:cargo_binary".to_owned(),
             "@dx//rust:rustc_binary".to_owned()

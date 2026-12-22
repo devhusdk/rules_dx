@@ -2,7 +2,7 @@
 
 load("//core:fetch.bzl", "fetch_pin")
 
-visibility(["//php/tests"])
+visibility("private")
 
 COVERAGE_PREFIX = "dx_php_coverage_"
 

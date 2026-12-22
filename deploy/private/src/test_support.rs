@@ -1,15 +1,20 @@
 use crate::Env;
 use crate::http;
+use crate::run::{OwnerGate, Refusal};
 use crate::tar_archive;
 use alloc::sync::Arc;
+use core::sync::atomic::{AtomicBool, Ordering};
 use dx_archive::ZipWriter;
 use dx_archive_testing::RawTar;
 use dx_test_scratch::TempDir;
+use dx_testing::CommandExt as _;
 use std::collections::HashMap;
+use std::env;
 use std::fs;
 use std::net::TcpListener;
 use std::net::TcpStream;
 use std::path::Path;
+use std::process;
 use std::sync::Mutex;
 use std::thread;
 
@@ -24,6 +29,7 @@ pub(crate) type RawRequest = (String, Vec<(String, String)>, Vec<u8>);
 pub(crate) enum FakeChallenge {
     Basic,
     Bearer,
+    BearerOtherHost,
     #[default]
     None,
 }
@@ -203,6 +209,156 @@ pub(crate) fn fake_env(vars: &[(&str, Option<&str>)]) -> Env {
     vars.iter()
         .filter_map(|pair| pair.1.map(|value| (pair.0, value)))
         .collect()
+}
+
+pub(crate) fn assert_needs_approval(
+    test: &str,
+    gate: &OwnerGate,
+    runfiles: &Path,
+    launch: impl FnOnce(&Env) -> i32,
+) {
+    let refusal = Refusal::NoApproval {
+        action: gate.action,
+        approved: gate.approved,
+        tool: gate.tool,
+    };
+    assert_live_refusal(test, gate, "0", &refusal, runfiles, launch);
+}
+
+pub(crate) fn assert_refuses_placeholder(
+    test: &str,
+    gate: &OwnerGate,
+    version: &str,
+    runfiles: &Path,
+    launch: impl FnOnce(&Env) -> i32,
+) {
+    let refusal = Refusal::Placeholder {
+        tool: gate.tool,
+        version: version.to_owned(),
+    };
+    assert_live_refusal(test, gate, "1", &refusal, runfiles, launch);
+}
+
+fn assert_live_refusal(
+    test: &str,
+    gate: &OwnerGate,
+    approval: &str,
+    refusal: &Refusal,
+    runfiles: &Path,
+    launch: impl FnOnce(&Env) -> i32,
+) {
+    const CHILD: &str = "DX_DEPLOY_LIVE_REFUSAL_CHILD";
+    if env::var_os(CHILD).is_some() {
+        let runfiles_dir = dx_testing::path_text(runfiles);
+        let vars: Env = gate
+            .credentials
+            .iter()
+            .map(|key| (*key, "fake"))
+            .chain([
+                (gate.approved, approval),
+                ("DX_DEPLOY_LIVE", "1"),
+                ("RUNFILES_DIR", runfiles_dir.as_str()),
+            ])
+            .collect();
+        assert_eq!(launch(&vars), 1i32);
+        return;
+    }
+    let run = process::Command::new(env::current_exe().expect("test binary"))
+        .args([test, "--exact", "--nocapture"])
+        .env(CHILD, "1")
+        .env("https_proxy", dx_testing::closed_port_url())
+        .env_remove("no_proxy")
+        .env_remove("NO_PROXY")
+        .run_output()
+        .expect("spawn child");
+    let stderr = String::from_utf8_lossy(&run.stderr);
+    assert!(run.status.success(), "{stderr}");
+    assert!(
+        stderr.lines().any(|line| line == refusal.to_string()),
+        "{stderr}"
+    );
+}
+
+#[cfg(unix)]
+pub(crate) fn launch_env(runfiles: &Path, bin: &Path, vars: &[(&str, &str)]) -> Env {
+    let search_path = dx_testing::path_text(Path::new(&dx_testing::path_with_system_tools(bin)));
+    let runfiles_dir = dx_testing::path_text(runfiles);
+    vars.iter()
+        .copied()
+        .chain([
+            ("PATH", search_path.as_str()),
+            ("RUNFILES_DIR", runfiles_dir.as_str()),
+        ])
+        .collect()
+}
+
+#[cfg(unix)]
+pub(crate) fn live_env(runfiles: &Path, bin: &Path, vars: &[(&str, &str)]) -> Env {
+    launch_env(runfiles, bin, &[vars, &[("DX_DEPLOY_LIVE", "1")]].concat())
+}
+
+pub(crate) struct HangupServer {
+    pub(crate) host: String,
+    connected: Arc<AtomicBool>,
+}
+
+impl HangupServer {
+    pub(crate) fn start() -> Self {
+        let listener = TcpListener::bind("127.0.0.1:0").expect("bind");
+        let host = listener.local_addr().expect("addr").to_string();
+        let connected = Arc::new(AtomicBool::new(false));
+        let seen = Arc::clone(&connected);
+        drop(thread::spawn(move || {
+            for stream in listener.incoming() {
+                seen.store(true, Ordering::SeqCst);
+                drop(stream);
+            }
+        }));
+        Self { host, connected }
+    }
+
+    pub(crate) fn reached(&self) -> bool {
+        self.connected.load(Ordering::SeqCst)
+    }
+}
+
+#[cfg(unix)]
+pub(crate) fn logging_script(path: &Path, body: &str) {
+    dx_testing::executable_script(
+        path,
+        &format!("#!/bin/sh\nprintf '%s\\n' \"$*\" >> \"$0.calls\"\n{body}\n"),
+    );
+}
+
+#[cfg(unix)]
+pub(crate) fn script_calls(path: &Path) -> Vec<String> {
+    let mut log = path.as_os_str().to_owned();
+    log.push(".calls");
+    match fs::read_to_string(&log) {
+        Ok(text) => text.lines().map(str::to_owned).collect(),
+        Err(error) => {
+            assert_eq!(error.kind(), std::io::ErrorKind::NotFound, "{error}");
+            Vec::new()
+        }
+    }
+}
+
+#[cfg(unix)]
+pub(crate) fn calls_once_approved(
+    tool: &Path,
+    runfiles: &Path,
+    approved: &[(&str, &str)],
+    launch: impl Fn(&Env) -> i32,
+) -> Vec<String> {
+    let bin = tool.parent().expect("tool dir");
+    for missing in 0..approved.len() {
+        let mut vars = approved.to_vec();
+        let (name, _) = vars.remove(missing);
+        let code = launch(&live_env(runfiles, bin, &vars));
+        assert_eq!((code, script_calls(tool)), (1, vec![]), "without {name}");
+    }
+    assert_eq!(launch(&live_env(runfiles, bin, approved)), 0);
+    script_calls(tool)
 }
 
 pub(crate) fn runfiles_env(vars: &[(&str, Option<&str>)]) -> Env {
@@ -425,15 +581,20 @@ fn fake_gate(state: &FakeState, call: &FakeCall<'_>) -> Option<FakeReply> {
     }
     let authorized = match state.config.challenge {
         FakeChallenge::None => true,
-        FakeChallenge::Bearer => authorization.as_deref() == Some(&format!("Bearer {FAKE_TOKEN}")),
+        FakeChallenge::Bearer | FakeChallenge::BearerOtherHost => {
+            authorization.as_deref() == Some(&format!("Bearer {FAKE_TOKEN}"))
+        }
         FakeChallenge::Basic => authorization.as_deref() == Some(basic.as_str()),
     };
     if !authorized && !path.starts_with("/upload/") {
+        let bearer = |origin: &str| {
+            format!(
+                "Bearer realm=\"{origin}/token\",service=\"fake.registry\",scope=\"repository:x:pull\""
+            )
+        };
         let challenge = match state.config.challenge {
-            FakeChallenge::Bearer => format!(
-                "Bearer realm=\"{}/token\",service=\"fake.registry\",scope=\"repository:x:pull\"",
-                state.origin
-            ),
+            FakeChallenge::Bearer => bearer(&state.origin),
+            FakeChallenge::BearerOtherHost => bearer(&state.other_origin),
             FakeChallenge::None | FakeChallenge::Basic => "Basic realm=\"fake\"".to_owned(),
         };
         return Some((

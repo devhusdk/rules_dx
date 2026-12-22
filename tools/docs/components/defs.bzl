@@ -61,7 +61,7 @@ def _project_shard(language, name, srcs, tsconfig, entry_points, package, node_m
         package = package,
         source_prefix = native.package_name(),
         config = component_config(language, tsconfig, entry_points),
-        **kwargs
+        **kwargs,
     )
 
 def vue_doc_shard(name, srcs, tsconfig, entry_points, package, node_modules, package_json = None, deps = [], **kwargs):

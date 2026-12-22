@@ -4,7 +4,7 @@ load("//core:pins.bzl", "lock_problems")
 load("//core:repo.bzl", "hub_repo")
 load(":hackage_package.bzl", "hackage_package")
 load(":packages.bzl", "by_name", "cabal_url", "components", "has_revision", "hub_build", "is_sha256", "package_deps", "repo_name", "tool_labels")
-load(":pins.bzl", "OS_LIBRARY_CELLS")
+load(":pins.bzl", "qualified_cells")
 
 visibility(["//haskell/..."])
 
@@ -27,6 +27,7 @@ def declare_packages(mctx, tag):
     problems = pin_problems(lock)
     if problems:
         fail("{}: {}".format(tag.lock, "; ".join(problems)))
+    cells = qualified_cells()
     created = [tag.name]
     for name, package in sorted(by_name(lock).items()):
         archive = package["archives"][0]
@@ -34,14 +35,13 @@ def declare_packages(mctx, tag):
         hackage_package(
             name = repo_name(tag.name, name),
             components = components(package),
-            deps = package_deps(tag.name, lock, package),
+            deps = package_deps(tag.name, lock, package, cells),
             cabal_sha256 = package["extra"]["cabal_revision"]["sha256"] if revised else "",
             cabal_url = cabal_url(package) if revised else "",
-            os_library_cells = OS_LIBRARY_CELLS,
             package = name,
             sha256 = archive["sha256"],
             strip_prefix = archive.get("strip_prefix", ""),
-            tools = tool_labels(tag.name, package),
+            tools = tool_labels(tag.name, package, cells),
             urls = archive["urls"],
             version = package["version"],
         )

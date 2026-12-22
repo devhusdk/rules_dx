@@ -3,7 +3,7 @@
 load("@llvm//platforms:common.bzl", "MSVC_TARGET_STAGE0_SUPPORTED_EXECS")
 load("@llvm//toolchain:cc_toolchain.bzl", "cc_toolchain")
 load("@llvm//toolchain:merged_resource_directory.bzl", "merged_resource_directory")
-load("@llvm//toolchain:selects.bzl", "platform_cc_tool_map", "platform_module_map", "platform_resource_dir")
+load("@llvm//toolchain:selects.bzl", "platform_cc_tool_map", "platform_module_map", "platform_resource_dir", "platform_resource_include_dir")
 load("@llvm//toolchain/args:resource_directory_args.bzl", "resource_directory_args")
 load("@rules_cc//cc/toolchains:tool.bzl", "cc_tool")
 load("@rules_cc//cc/toolchains:tool_map.bzl", "cc_tool_map")
@@ -157,6 +157,11 @@ def clang_cl_toolchains(name):
             actual = platform_resource_dir(exec_os, exec_cpu),
             target_compatible_with = _compatible(exec_os, exec_cpu),
         )
+        native.alias(
+            name = prefix + "_compile_resource_include_directory",
+            actual = platform_resource_include_dir(exec_os, exec_cpu),
+            target_compatible_with = _compatible(exec_os, exec_cpu),
+        )
         merged_resource_directory(
             name = prefix + "_resource_directory",
             parent = ":" + prefix + "_compile_resource_directory",
@@ -165,6 +170,7 @@ def clang_cl_toolchains(name):
         resource_directory_args(
             name = prefix + "_resource_directory_args",
             compile_directory = ":" + prefix + "_compile_resource_directory",
+            compile_include_directory = ":" + prefix + "_compile_resource_include_directory",
             link_directory = ":" + prefix + "_resource_directory",
         )
 

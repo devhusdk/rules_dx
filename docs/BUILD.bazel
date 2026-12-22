@@ -15,6 +15,7 @@ _EXPORTED = [
     "bazel-for-dx-users.md",
     "cli/commands/README.md",
     "cli/commands/audit-update.md",
+    "cli/commands/build-test-coverage.md",
     "cli/commands/config.md",
     "cli/commands/deploy.md",
     "cli/commands/fuzz.md",
@@ -141,6 +142,18 @@ copy_file(
     name = "bazel_preset",
     src = "//tools/bazelrc:page.md",
     out = "bazel-preset.md",
+)
+
+copy_file(
+    name = "command_flags",
+    src = "//cli/cli:command-flags.md",
+    out = "command-flags.md",
+)
+
+copy_file(
+    name = "error_codes",
+    src = "//cli/cli:error-codes.md",
+    out = "error-codes.md",
 )
 
 genrule(

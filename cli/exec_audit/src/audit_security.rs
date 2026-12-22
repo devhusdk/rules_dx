@@ -19,7 +19,7 @@ use crate::audit_uncovered;
 use dx_adopt::dependency_sets::Ecosystem;
 use dx_adopt::dependency_sets::ResolvedSet;
 use dx_audit::advisory;
-use dx_audit::advisory_live::load_advisories;
+use dx_audit::advisory_live::{AdvisoryLoadError, load_advisories};
 use dx_audit::exception;
 use dx_audit::exception::RiskException;
 use dx_audit::exception::SecurityPolicy;
@@ -32,9 +32,9 @@ use dx_audit::vuln::Unassessed;
 use dx_audit::vuln::VULN_RULE_PREFIX;
 use dx_audit::vuln::VulnFinding;
 use dx_error::DxError;
+use dx_error::code::ErrorCode;
 use dx_error::stdio::counted;
 use dx_exec_core::audit_policy;
-use dx_exec_core::common::CODE_AUDIT_FAILED;
 use dx_exec_reports::pinned_tool::QueryBazel;
 use dx_output::DiagnosticEvent;
 use dx_output::Severity;
@@ -44,7 +44,7 @@ use std::path::Path;
 
 pub(crate) struct SecurityResult {
     pub(crate) candidates: Vec<VulnCandidate>,
-    pub(crate) code: &'static str,
+    pub(crate) code: ErrorCode,
     pub(crate) detail: String,
     pub(crate) diagnostics: Vec<DiagnosticEvent>,
     pub(crate) status: FamilyStatus,
@@ -98,7 +98,7 @@ struct SecurityAcc {
     candidates: Vec<VulnCandidate>,
     diagnostics: Vec<DiagnosticEvent>,
     incomplete: Option<String>,
-    incomplete_code: &'static str,
+    incomplete_code: ErrorCode,
     unassessed: Vec<Unassessed>,
     vuln_findings: Vec<VulnFinding>,
 }
@@ -170,10 +170,7 @@ fn collect_target(
     accepted_uncovered: &[&str],
     today: &str,
     offline: bool,
-) -> Result<Option<Assessable>, (&'static str, DxError)> {
-    if !target.lock_covered() {
-        return Ok(None);
-    }
+) -> Result<Option<Assessable>, (ErrorCode, DxError)> {
     let label = target.name().to_owned();
     let (locks, key) = match *target {
         AuditTarget::Configured(set) => (
@@ -186,25 +183,30 @@ fn collect_target(
     };
     let texts = locks.map_err(|error| {
         (
-            CODE_AUDIT_FAILED,
+            ErrorCode::AuditFailed,
             DxError::from(&error).with_context(format!("failed to assess {label}")),
         )
     })?;
-    let parsed = match *target {
-        AuditTarget::Configured(set) => parse_locked_for_configured(set, &texts),
-    };
-    let (packages, lock_paths) =
-        parsed.map_err(|error| (CODE_AUDIT_FAILED, DxError::from(&error)))?;
+    let AuditTarget::Configured(set) = *target;
+    if matches!(
+        set.ecosystem,
+        Ecosystem::Zig | Ecosystem::Ansible | Ecosystem::Bicep
+    ) {
+        return Ok(None);
+    }
+    let (packages, lock_paths) = parse_locked_for_configured(set, &texts)
+        .map_err(|error| (ErrorCode::AuditFailed, DxError::from(&error)))?;
     if !target.advisory_covered() {
         if packages.is_empty() || accepted_uncovered.contains(&label.as_str()) {
             return Ok(None);
         }
         return Err((
-            CODE_AUDIT_FAILED,
+            ErrorCode::AuditFailed,
             DxError::failure(uncovered_message(&label, target.ecosystem_name())),
         ));
     }
-    let fail = |error: AuditError| {
+    let fail = |load_error: AdvisoryLoadError| {
+        let error = AuditError::from(load_error);
         (
             error.code(),
             DxError::from(&error).with_context(format!("failed to assess {label}")),
@@ -212,18 +214,15 @@ fn collect_target(
     };
     let source = advisory::source_base();
     let base = source.as_deref();
-    let mut advisories = load_advisories(workspace, &key, &label, today, offline, base)
-        .map_err(|error| fail(error.into()))?;
+    let mut advisories =
+        load_advisories(workspace, &key, &label, today, offline, base).map_err(fail)?;
     advisories.append(
         &mut advisory_live::load_yanked(workspace, &key, &label, &packages, today, offline, base)
             .map_err(fail)?,
     );
-    let exception_set = match *target {
-        AuditTarget::Configured(set) => set.ecosystem.name().to_owned(),
-    };
     Ok(Some(Assessable {
         advisories,
-        exception_set,
+        exception_set: set.ecosystem.name().to_owned(),
         label,
         lock_paths,
         packages,
@@ -334,6 +333,11 @@ fn assess_target(ctx: &TargetCtx<'_>, target: &AuditTarget<'_>, acc: &mut Securi
         offline,
     } = *ctx;
     let AuditTarget::Configured(set) = *target;
+    if let Some(error) = set.unread.as_ref()
+        && acc.incomplete.is_none()
+    {
+        acc.incomplete = Some(format!("failed to assess {}: {error}", set.name));
+    }
     if set.ecosystem == Ecosystem::Bazel {
         assess_bazel_set(workspace, set, acc);
         return;
@@ -504,7 +508,7 @@ pub(crate) fn run_security(inputs: &SecurityInputs<'_>) -> SecurityResult {
         unassessed: Vec::new(),
         candidates: Vec::new(),
         incomplete,
-        incomplete_code: CODE_AUDIT_FAILED,
+        incomplete_code: ErrorCode::AuditFailed,
     };
     for target in sets {
         assess_target(&ctx, target, &mut acc);

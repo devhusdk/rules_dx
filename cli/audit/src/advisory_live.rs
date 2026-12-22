@@ -5,6 +5,7 @@ use std::path::{Path, PathBuf};
 use crate::advisory::{self, CACHE_REL};
 use crate::advisory_fetch;
 use crate::vuln::{self, Advisory};
+use dx_error::DxError;
 
 #[cfg(test)]
 #[path = "advisory_live_tests.rs"]
@@ -34,6 +35,22 @@ pub enum AdvisoryLoadError {
     Unsupported { set: String },
     #[error("could not obtain current advisory data for {set}: {rel} is not valid UTF-8")]
     Utf8 { set: String, rel: String },
+}
+
+impl From<&AdvisoryLoadError> for DxError {
+    #[inline]
+    fn from(load_error: &AdvisoryLoadError) -> Self {
+        let message = load_error.to_string();
+        match *load_error {
+            AdvisoryLoadError::Read { ref error, .. } => Self::from_io(message, error),
+            AdvisoryLoadError::Fetch { .. } | AdvisoryLoadError::OfflineRequired { .. } => {
+                Self::infra(message)
+            }
+            AdvisoryLoadError::Parse { .. }
+            | AdvisoryLoadError::Unsupported { .. }
+            | AdvisoryLoadError::Utf8 { .. } => Self::failure(message),
+        }
+    }
 }
 
 #[inline]

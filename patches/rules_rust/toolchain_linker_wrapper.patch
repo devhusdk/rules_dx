@@ -1,9 +1,10 @@
 Upstream: hermeticbuild/rules_rust#132, bazelbuild/rules_rust#4463
+Why: `--@rules_rust//rust/settings:toolchain_linker_wrapper` names a file that `rust_toolchain` passes to rustc as its linker, analysed in the toolchain's configuration, while `rust_toolchain.linker` stays in the sysroot. The repository `.bazelrc` sets it to `msvc_link`, which applies to MSVC targets only, including Windows targets cross-built from Linux, so every Rust link drops the build directory from the PE and PDB. The flag has universal scope, so exec tools link through `msvc_link` too; `msvc_link` resets it and links with `rust-lld` and no PDB
 diff --git a/rust/private/toolchain.bzl b/rust/private/toolchain.bzl
 index f147f9e..b40b01d 100644
 --- a/rust/private/toolchain.bzl
 +++ b/rust/private/toolchain.bzl
-@@ -559,7 +559,12 @@ def _rust_toolchain_impl(ctx):
+@@ -591,7 +591,12 @@ def _rust_toolchain_impl(ctx):
  
      # Windows GNU rlibs can require dlltool for raw-dylib imports.
      support_files = depset([ctx.file.dlltool] if ctx.file.dlltool else [], transitive = [sysroot.extra_files])
@@ -16,7 +17,7 @@ index f147f9e..b40b01d 100644
      clippy_runfiles = _default_runfiles_files(ctx.attr.clippy_driver)
      cargo_clippy_runfiles = _default_runfiles_files(ctx.attr.cargo_clippy)
      rustdoc_runfiles = _default_runfiles_files(ctx.attr.rust_doc)
-@@ -605,7 +610,7 @@ def _rust_toolchain_impl(ctx):
+@@ -639,7 +644,7 @@ def _rust_toolchain_impl(ctx):
          libstd_dylib_and_global_allocator_ccinfo = make_local_ccinfo(ctx.attr.global_allocator_library[CcInfo], "std", True),
          libtest_dylib_and_global_allocator_ccinfo = make_local_ccinfo(ctx.attr.global_allocator_library[CcInfo], "test", True),
          make_libstd_and_allocator_ccinfo = make_ccinfo,
@@ -25,7 +26,7 @@ index f147f9e..b40b01d 100644
          linker_preference = linker_preference,
          linker_type = ctx.attr.linker_type or None,
          coverage_supported = bool(ctx.file.llvm_cov) and ctx.attr.rust_std[rust_common.stdlib_info].has_profiler_builtins,
-@@ -969,6 +974,10 @@ rust_toolchain = rule(
+@@ -1009,6 +1014,10 @@ rust_toolchain = rule(
          "_linker_preference": attr.label(
              default = Label("//rust/settings:toolchain_linker_preference"),
          ),

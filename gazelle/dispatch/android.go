@@ -1,9 +1,7 @@
 package dispatch
 
 import (
-	"os"
 	"path"
-	"path/filepath"
 	"strconv"
 	"strings"
 
@@ -16,15 +14,14 @@ import (
 
 const androidApkKind = "android_apk"
 
-func checkAndroid(args language.GenerateArgs) []string {
+func checkAndroid(args language.GenerateArgs, fail common.FailFunc) {
 	if args.File == nil {
-		return nil
+		return
 	}
 	names := make(map[string]bool, len(args.File.Rules))
 	for _, r := range args.File.Rules {
 		names[r.Name()] = true
 	}
-	var errs []string
 	for _, r := range args.File.Rules {
 		if r.Kind() != androidApkKind {
 			continue
@@ -33,24 +30,25 @@ func checkAndroid(args language.GenerateArgs) []string {
 		if !ok {
 			continue
 		}
-		content, err := os.ReadFile(filepath.Join(args.Dir, filepath.FromSlash(rel)))
-		if err != nil {
+		content, ok := common.ReadReported(fail, "android", args.Dir, args.Rel, rel)
+		if !ok {
 			continue
 		}
-		where := "android: //" + args.Rel + ":" + r.Name()
+		report := func(problem string) {
+			fail(common.InPackage(args.Rel), "android: //%s:%s: manifest %s%s", args.Rel, r.Name(), rel, problem)
+		}
 		m, err := common.ParseAndroidManifest(content)
 		if err != nil {
-			errs = append(errs, where+": manifest "+rel+": "+err.Error())
+			report(": " + err.Error())
 			continue
 		}
 		if pkg, ok := effectivePackage(r); ok && m.Package != "" && m.Package != pkg {
-			errs = append(errs, where+": manifest "+rel+" declares package "+strconv.Quote(m.Package)+", want "+strconv.Quote(pkg)+"; set custom_package or fix the manifest")
+			report(" declares package " + strconv.Quote(m.Package) + ", want " + strconv.Quote(pkg) + "; set custom_package or fix the manifest")
 		}
 		if api, ok := minOSLevel(r.Attr("min_os")); ok && m.MinSDK != 0 && api != m.MinSDK {
-			errs = append(errs, where+": manifest "+rel+" declares minSdkVersion "+strconv.Itoa(m.MinSDK)+", but min_os is "+strconv.Itoa(api))
+			report(" declares minSdkVersion " + strconv.Itoa(m.MinSDK) + ", but min_os is " + strconv.Itoa(api))
 		}
 	}
-	return errs
 }
 
 func localManifest(r *rule.Rule, names map[string]bool) (string, bool) {

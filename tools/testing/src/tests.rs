@@ -362,7 +362,7 @@ fn copy_tree_copies_nested_files_and_makes_read_only_ones_writable() {
             .permissions()
             .readonly()
     );
-    dx_os_sys_core::fs::make_writable(&from);
+    dx_tool_sys::fs::make_writable(&from);
 }
 
 #[test]

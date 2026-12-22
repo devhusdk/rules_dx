@@ -1,6 +1,6 @@
 """Writes the platforms each language, limited rule and tool runs on, and why not on the others, as a Rust source file."""
 
-load("//core/modules:langs.bzl", "LANGS", "NON_LANGUAGES")
+load("@dx_langs//:langs.bzl", "LANGS", "NON_LANGUAGES")
 load("//core/platforms:limits.bzl", "LIMITS")
 load("//core/quality/artifacts:hub.bzl", "UNSUPPORTED_TOOLS")
 load(":support.bzl", "SUPPORT_RECORDS", "tool_platforms")
@@ -44,7 +44,8 @@ def _tools():
             if name in unsupported
         } | record.get("unsupported", {})
         if reasons:
-            tools[(record["family"], name)] = "Tool {{ family: {}, name: {}, platforms: &{}, reasons: {} }}".format(
+            tools[(record["family"], name)] = "Tool {{ capability: {}, family: {}, name: {}, platforms: &{}, reasons: {} }}".format(
+                json.encode(record["capability"]),
                 json.encode(record["family"]),
                 json.encode(name),
                 json.encode(record["platforms"]),
@@ -72,6 +73,7 @@ def _unsupported_rs_impl(ctx):
         "",
         "#[derive(Clone, Copy, Debug)]",
         "pub struct Tool {",
+        "    pub capability: &'static str,",
         "    pub family: &'static str,",
         "    pub name: &'static str,",
         "    pub platforms: &'static [&'static str],",

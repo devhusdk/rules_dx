@@ -219,7 +219,8 @@ fn plan_docs_build(invocation: &Invocation, env: &mut Env<'_>) -> Result<DocsPla
             &temp_path_not_utf8(Os::host()),
         ));
     };
-    let extensions = dx_adopt::consumer_file_extensions(env.tree);
+    let extensions = dx_adopt::consumer_file_extensions(env.tree)
+        .map_err(|error| pre_exec(invocation.output, env.out, env.err, &format!("{error}")))?;
     let consumer = extensions
         .as_ref()
         .map(|extensions| Consumer { extensions });

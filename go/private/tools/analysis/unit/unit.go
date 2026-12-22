@@ -1,4 +1,3 @@
-/* Package unit provides the shared analysis unit driver. */
 package unit
 
 import (
@@ -411,6 +410,9 @@ func runChild(tools []Tool) {
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(2)
+	}
+	for _, analyzer := range analyzers {
+		honorIgnores(analyzer)
 	}
 	unitchecker.Main(analyzers...)
 }

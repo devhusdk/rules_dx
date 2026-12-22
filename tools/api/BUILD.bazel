@@ -229,6 +229,15 @@ bzl_srcs(
     for name, src in _STARLARK_DOCS.items()
 ]
 
+starlark_doc_extract(
+    name = "upstream_rules",
+    src = "upstream_rules.bzl",
+    deps = [
+        ":repo_bzl",
+        "@bazel_tools//tools:bzl_srcs",
+    ] + _UPSTREAM_BZL,
+)
+
 public_bzl(
     name = "public_bzl",
     srcs = ["//:module_srcs"],
@@ -316,6 +325,7 @@ real_source_target(
         "BUILD.bazel",
         "bzl_srcs.bzl",
         "public_bzl.bzl",
+        "upstream_rules.bzl",
     ],
     tags = ["corpus"],
 )

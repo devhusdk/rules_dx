@@ -1,8 +1,12 @@
 use crate::markdown::{cell, code, first_sentence, lead, link_text};
 use crate::module::{Kind, Param, Symbol, Tag};
+use crate::upstream::{Forwarded, Origin};
 use crate::{Group, Sources};
+use alloc::collections::BTreeSet;
 use alloc::fmt::Write as _;
 use core::iter;
+
+const BAZEL_ATTRIBUTES: &str = "https://bazel.build/reference/be/common-definitions";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub(crate) enum Section {
@@ -269,11 +273,13 @@ pub(crate) fn symbol_page(group: &Group<'_>, symbol: &Symbol, sources: &Sources<
             },
         );
     }
-    if let Some(rest) = &symbol.rest {
+    if let Some(forwarded) = &symbol.forwarded {
+        push_forwarded(&mut text, symbol, forwarded, sources.common);
+    } else if let Some(rest) = &symbol.rest {
         write!(
             text,
             "\n{} passes other keyword arguments (`**{rest}`) on to the rule it wraps. \
-             This page does not list the attributes of that rule yet, such as `deps` where the rule has it. \
+             This page does not list the attributes of that rule. \
              [Common attributes](../common-attributes.md) explains the ones most rules share.\n",
             code(&symbol.name)
         )
@@ -283,6 +289,35 @@ pub(crate) fn symbol_page(group: &Group<'_>, symbol: &Symbol, sources: &Sources<
         push_tag(&mut text, symbol, tag);
     }
     text
+}
+
+fn push_forwarded(text: &mut String, symbol: &Symbol, forwarded: &Forwarded, common: &[String]) {
+    let repositories: BTreeSet<&str> = forwarded.origins.iter().map(Origin::repository).collect();
+    let repositories: Vec<String> = repositories.into_iter().map(link_text).collect();
+    let rules: Vec<String> = forwarded
+        .origins
+        .iter()
+        .map(|origin| format!("{} in {}", code(&origin.name), code(&origin.load)))
+        .collect();
+    write!(
+        text,
+        "\n## Attributes from {} {{#upstream-attributes}}\n\n\
+         {} passes these on to {}. \
+         It also takes the [attributes that every Bazel rule has]({BAZEL_ATTRIBUTES}).\n",
+        repositories.join(" and "),
+        code(&symbol.name),
+        rules.join(" or ")
+    )
+    .unwrap_or_default();
+    push_params(
+        text,
+        &Table {
+            common,
+            has_default: true,
+            params: &forwarded.params,
+            scope: "",
+        },
+    );
 }
 
 fn push_tag(text: &mut String, symbol: &Symbol, tag: &Tag) {

@@ -250,6 +250,9 @@ startup --host_jvm_args=-XX:+UseStringDeduplication
 # Cap the Bazel server heap at half of host memory.
 startup --host_jvm_args=-XX:MaxRAMPercentage=50
 
+# Give the Bazel server 64 threads for repository fetches, so long archive extractions do not hold up the others.
+startup --host_jvm_args=-Djdk.virtualThreadScheduler.parallelism=64
+
 # Schedule local actions within a quarter of host memory.
 common --local_resources=memory=HOST_RAM*.25
 

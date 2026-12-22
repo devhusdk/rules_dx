@@ -263,7 +263,7 @@ const TELEMETRY_FLAGS: [Flag; 1] = [(
     "Opt out of aspect_tools_telemetry usage reports.",
 )];
 
-const RESOURCE_FLAGS: [Flag; 28] = [
+const RESOURCE_FLAGS: [Flag; 29] = [
     (
         "startup --host_jvm_args=-XX:MaxHeapFreeRatio=30",
         "Let the Bazel server return unused heap to the system sooner.",
@@ -291,6 +291,10 @@ const RESOURCE_FLAGS: [Flag; 28] = [
     (
         "startup --host_jvm_args=-XX:MaxRAMPercentage=50",
         "Cap the Bazel server heap at half of host memory.",
+    ),
+    (
+        "startup --host_jvm_args=-Djdk.virtualThreadScheduler.parallelism=64",
+        "Give the Bazel server 64 threads for repository fetches, so long archive extractions do not hold up the others.",
     ),
     (
         "common --local_resources=memory=HOST_RAM*.25",
@@ -859,6 +863,22 @@ mod tests {
         assert!(
             rendered_flag_lines(&render("my_dx"))
                 .contains("startup --host_jvm_args=-XX:TrimNativeHeapInterval=10000")
+        );
+    }
+
+    #[test]
+    fn a_fetch_can_go_on_while_every_ci_loading_thread_extracts() {
+        let flags = rendered_flag_lines(&render("my_dx"));
+        let threads = |prefix: &str| {
+            flags
+                .iter()
+                .find_map(|line| line.strip_prefix(prefix))
+                .and_then(|count| count.parse::<u32>().ok())
+                .unwrap_or_else(|| panic!("the preset sets no number for {prefix}"))
+        };
+        assert!(
+            threads("startup --host_jvm_args=-Djdk.virtualThreadScheduler.parallelism=")
+                > threads("common:ci --loading_phase_threads=")
         );
     }
 

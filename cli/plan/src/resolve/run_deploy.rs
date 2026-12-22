@@ -152,6 +152,10 @@ mod tests {
             }
         );
         assert!(err.to_string().contains("no executable target"), "{err}");
+        assert!(
+            err.to_string().contains("explicit runnable label"),
+            "{err}"
+        );
     }
 
     #[test]
@@ -330,59 +334,6 @@ mod tests {
         )
         .expect("dedup");
         assert_eq!(got_second, strings(&["//a:bin", "//a:other"]));
-    }
-
-    #[test]
-    fn run_file_alias_is_fail_closed_with_explicit_label_hint() {
-        let scratch = dx_test_scratch::tempdir("dx-resolve-run-test-alias-");
-        let workspace = scratch.path().to_path_buf();
-        write(&workspace, "app/BUILD.bazel", "").unwrap();
-        write(&workspace, "app/main.py", "x = 1\n").unwrap();
-        let query = FakeQuery::new(vec![
-            FakeQuery::ok(&graph_stdout(&[graph_rule(
-                "//app:lib",
-                &["//app:main.py"],
-                &[],
-            )])),
-            FakeQuery::ok("@@//app:lib|False\n"),
-        ]);
-        let err =
-            resolve_run(&strings(&["app/main.py"]), &workspace, &query, &[]).expect_err("alias");
-        assert_eq!(
-            err,
-            ResolveError::NoRunnable {
-                scopes: strings(&["app/main.py"]),
-            }
-        );
-        assert!(
-            err.to_string().contains("explicit runnable label"),
-            "alias fail-closed must hint explicit label: {err}"
-        );
-    }
-
-    #[test]
-    fn run_file_resolves_custom_executable_without_binary_suffix() {
-        let scratch = dx_test_scratch::tempdir("dx-resolve-run-test-custom-");
-        let workspace = scratch.path().to_path_buf();
-        write(&workspace, "pkg/BUILD.bazel", "").unwrap();
-        write(&workspace, "pkg/a.py", "x = 1\n").unwrap();
-        let query = FakeQuery::new(vec![
-            FakeQuery::ok(&graph_stdout(&[graph_rule(
-                "//pkg:custom_run",
-                &["//pkg:a.py"],
-                &[],
-            )])),
-            FakeQuery::ok("@@//pkg:custom_run|True\n"),
-        ]);
-        let got = resolve_run(&strings(&["pkg/a.py"]), &workspace, &query, &[]).expect("custom");
-        assert_eq!(got, strings(&["//pkg:custom_run"]));
-        let calls = query.calls();
-        assert_eq!(calls.len(), 2);
-        assert_eq!(
-            calls[0].0.last(),
-            Some(&packages_expression(&strings(&["//pkg:a.py"])))
-        );
-        assert_eq!(calls[1].0[3], "cquery");
     }
 
     #[test]

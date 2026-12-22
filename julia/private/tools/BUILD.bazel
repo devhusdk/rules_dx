@@ -55,6 +55,7 @@ julia_pkg_resolve(
 
 julia_pkg_resolve_test(
     name = "resolve_test",
+    size = "small",
     resolver = ":resolve",
     target_compatible_with = JULIA_COMPATIBLE_WITH,
 )

@@ -6,6 +6,7 @@ use dx_cli_testing::{
 use dx_exec_core::common::print_actions;
 use dx_output::OutputMode;
 use std::fs;
+use std::path::PathBuf;
 
 #[test]
 fn workflow_bad_report_is_pre_exec() {
@@ -29,13 +30,9 @@ fn workflow_conflicting_option_is_pre_exec() {
 }
 
 #[test]
-#[cfg(unix)]
 fn workflow_non_utf8_bep_is_operational() {
-    use std::ffi::OsString;
-    use std::os::unix::ffi::OsStringExt as _;
-    use std::path::PathBuf;
     let mut harness = Harness::new("wf-nonutf8");
-    harness.temp = PathBuf::from(OsString::from_vec(vec![0xff]));
+    harness.temp = PathBuf::from(dx_test_scratch::non_utf8_name("", ""));
     let (code, _, err) = harness.run(&["build", "--output=text"]);
     assert_eq!(code, 1i32, "{err}");
     assert!(err.contains("unreadable_bep"), "{err}");

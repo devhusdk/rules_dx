@@ -350,7 +350,6 @@ def _android_app_sdk_repo_impl(ctx):
             output = dest,
             strip_prefix = fields[3],
         )
-    ctx.copy(Label("@rules_android//rules/android_sdk_repository:helper.bzl"), "helper.bzl", executable = False)
     substitutions = dict(ctx.attr.substitutions)
     substitutions["__repository_name__"] = ctx.name
     ctx.template("BUILD.bazel", Label("@rules_android//rules/android_sdk_repository:template.bzl"), substitutions = substitutions)

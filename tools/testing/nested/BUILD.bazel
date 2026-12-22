@@ -82,6 +82,7 @@ rust_binary(
     name = "nested_probe",
     testonly = True,
     srcs = ["probe/main.rs"],
+    allow_unsafe_code = True,
     crate_name = "nested_probe",
     crate_root = "probe/main.rs",
 )

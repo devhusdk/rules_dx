@@ -32,7 +32,7 @@ pub use run_deploy::{
 };
 pub use run_temp::{
     bep_path, clean_for_stop, create_run_temp_dir, intended_path, patch_path, remove_on_stop,
-    remove_stale_run_dirs, results_path, run_id,
+    results_path, run_id,
 };
 use std::fs;
 use std::path::{Path, PathBuf};

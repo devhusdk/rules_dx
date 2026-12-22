@@ -40,7 +40,6 @@ use dx_plan::args::Invocation;
 use dx_plan::args::help;
 use dx_plan::args::{is_discovery_exempt, json_output_intent, parse_with_ci};
 use dx_plan::plan;
-use dx_plan::plan::run_temp::RunTempDir;
 use dx_plan::plan::{create_run_temp_dir, remove_on_stop};
 use dx_plan::platform;
 use dx_plan::resolve;
@@ -54,6 +53,7 @@ use dx_process_core::groups::CODE_ORPHAN_PROCESS_GROUP_STOPPED;
 use dx_process_core::groups::Reaped;
 use dx_process_core::heartbeat;
 use dx_process_core::lifecycle::{self, EnvPolicy, StreamOutput, StreamSpec, StreamStdin};
+use dx_process_core::owned_dir::OwnedDir;
 use dx_process_core::state_loss;
 use dx_tool_resolve::cli;
 use dx_worktree::pool::lease_for_dir;
@@ -448,12 +448,8 @@ fn resolve_workspace(invocation: &Invocation, cwd: &Path) -> Result<PathBuf, i32
     }
 }
 
-fn make_run_dir(
-    invocation: &Invocation,
-    temp_base: &Path,
-    pid: u32,
-) -> Result<(RunTempDir, u64), i32> {
-    match create_run_temp_dir(temp_base, pid) {
+fn make_run_dir(invocation: &Invocation, temp_base: &Path) -> Result<(OwnedDir, u64), i32> {
+    match create_run_temp_dir(temp_base) {
         Ok(run) => {
             remove_on_stop(run.0.path());
             Ok(run)
@@ -593,7 +589,7 @@ fn apply_here(invocation: &Invocation, workspace: &Path, cwd: &Path) -> Result<I
     })
 }
 
-fn remove_run_dir(temp_dir: RunTempDir) {
+fn remove_run_dir(temp_dir: OwnedDir) {
     let temp_display = temp_dir.path().display().to_string();
     if let Err(error) = temp_dir.close() {
         write_stderr(
@@ -649,8 +645,7 @@ fn run() -> i32 {
     };
     dx_exec_quality::quality_set::carry_remembered(&mut invocation, &workspace);
     let pid = process::id();
-    let temp_base = env::temp_dir();
-    let (temp_dir, nonce) = match make_run_dir(&invocation, &temp_base, pid) {
+    let (temp_dir, nonce) = match make_run_dir(&invocation, &env::temp_dir()) {
         Ok(run) => run,
         Err(code) => return code,
     };
@@ -663,7 +658,6 @@ fn run() -> i32 {
     if workspace.join("MODULE.bazel").is_file() {
         groups::set_lease_root(&state::local_dir(&workspace));
     }
-    plan::remove_stale_run_dirs(&temp_base);
     let reaped = groups::reap_orphans();
     let runner = BinaryLauncher::new(inherit_stdout, die_by_signal);
     let bazel_query_runner = BinaryQueryRunner {

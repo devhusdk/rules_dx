@@ -177,6 +177,25 @@ pub(crate) fn strip_bom(text: &str) -> &str {
     text.strip_prefix('\u{feff}').unwrap_or(text)
 }
 
+pub(crate) fn conflict_free(input: &str) -> Result<&str, DxError> {
+    let text = strip_bom(input);
+    text.lines()
+        .position(is_conflict_marker)
+        .map_or(Ok(text), |index| {
+            Err(DxError::failure(format!(
+                "invalid lock: line {} is a merge conflict marker",
+                index.saturating_add(1)
+            )))
+        })
+}
+
+pub(crate) fn is_conflict_marker(line: &str) -> bool {
+    ["<<<<<<<", "|||||||", "=======", ">>>>>>>"]
+        .into_iter()
+        .filter_map(|marker| line.strip_prefix(marker))
+        .any(|rest| rest.is_empty() || rest.starts_with(' '))
+}
+
 pub(crate) fn sort_unique(out: &mut Vec<LockedPackage>) {
     out.sort_by(|left, right| (&left.name, &left.version).cmp(&(&right.name, &right.version)));
     out.dedup_by(|later, earlier| earlier.name == later.name && earlier.version == later.version);

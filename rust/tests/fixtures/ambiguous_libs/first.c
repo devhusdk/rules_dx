@@ -1,5 +1,5 @@
-#include <stdint.h>
+#include "rust/tests/fixtures/ambiguous_libs/first.h"
 
-int32_t first_value(void);
+#include <stdint.h>
 
 int32_t first_value(void) { return 1; }

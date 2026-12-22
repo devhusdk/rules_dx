@@ -54,7 +54,6 @@ real_source_target(
         "platforms.bzl",
         "pod.bzl",
         "pod_dep.bzl",
-        "probe.bzl",
         "repositories.bzl",
     ],
     tags = ["corpus"],

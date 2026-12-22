@@ -19,7 +19,6 @@ env:
 
 jobs:
   refresh:
-    name: refresh (open or update the lock pull request)
     runs-on: ubuntu-latest
     timeout-minutes: 60
     permissions:

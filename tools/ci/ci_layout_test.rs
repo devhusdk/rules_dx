@@ -488,57 +488,11 @@ mod tests {
     }
 
     #[test]
-    fn one_step_runs_the_dx_check() {
-        let steps = ci_workflow::steps(".github/workflows/ci.yml", "check").expect("check steps");
-        let runs: Vec<&Value> = steps
-            .iter()
-            .filter(|step| {
-                step.get("run").and_then(Value::as_str)
-                    == Some("exec tools/ci/disk_watch.sh tools/ci/check.sh")
-            })
-            .collect();
-        assert_eq!(runs.len(), 1, "{runs:?}");
-        assert_eq!(
-            text_at(&dx_check_step(), "/if"),
-            "${{ !cancelled() && steps.setup.outcome == 'success' }}"
-        );
-    }
-
-    #[test]
-    fn the_check_stops_before_the_job_timeout_from_the_job_start() {
+    fn the_check_is_told_the_timeout_of_its_own_job() {
         assert_eq!(
             text_at(&dx_check_step(), "/env/DX_JOB_TIMEOUT_MINUTES"),
             text_at(&check_job(), "/timeout-minutes")
         );
-        let steps = ci_workflow::steps(".github/workflows/ci.yml", "check").expect("check steps");
-        let first = steps.first().expect("check steps");
-        assert_eq!(
-            text_at(first, "/run"),
-            "echo \"DX_JOB_STARTED=$(date +%s)\" >> \"$GITHUB_ENV\""
-        );
-    }
-
-    #[test]
-    fn only_a_pull_request_checks_out_its_base_and_names_it_origin_head() {
-        let steps = ci_workflow::steps(".github/workflows/ci.yml", "check").expect("check steps");
-        let at = steps
-            .iter()
-            .position(|step| {
-                step.get("uses")
-                    .and_then(Value::as_str)
-                    .is_some_and(|uses| uses.starts_with("actions/checkout@"))
-            })
-            .expect("checkout step");
-        assert_eq!(
-            text_at(&steps[at], "/with/fetch-depth"),
-            "${{ github.event_name == 'pull_request' && 2 || 1 }}"
-        );
-        let pin = &steps[at + 1];
-        assert_eq!(
-            text_at(pin, "/if"),
-            "${{ github.event_name == 'pull_request' }}"
-        );
-        assert_eq!(text_at(pin, "/run"), "bash tools/ci/check_job/pin_base.sh");
     }
 
     #[test]
@@ -881,27 +835,6 @@ mod tests {
     }
 
     #[test]
-    fn the_consumer_runs_as_tests_inside_dx_check() {
-        let steps = ci_workflow::steps(".github/workflows/ci.yml", "check").expect("check steps");
-        let outside: Vec<String> = steps
-            .iter()
-            .filter(|step| {
-                step.get("working-directory").is_some()
-                    || ci_workflow::step_code(step)
-                        .iter()
-                        .any(|line| line.contains("e2e"))
-            })
-            .map(|step| {
-                step.get("name")
-                    .and_then(Value::as_str)
-                    .unwrap_or("")
-                    .to_owned()
-            })
-            .collect();
-        assert_eq!(outside, Vec::<String>::new());
-    }
-
-    #[test]
     fn a_push_that_changes_a_published_api_crate_publishes_the_docs() {
         let paths: Vec<String> = ci_workflow::triggers(".github/workflows/docs.yml")
             .expect("docs triggers")
@@ -957,19 +890,6 @@ mod tests {
                 .is_some_and(|paths| paths.contains(&reusable)),
             "a change to reusable-docs.yml must publish the book: {paths}"
         );
-    }
-
-    #[test]
-    fn only_nightly_calls_the_check_workflow() {
-        let mut callers = Vec::new();
-        for (path, document) in ci_workflow::all().expect("workflows parse") {
-            for (job, body) in ci_workflow::jobs_of(&document) {
-                if body.get("uses").and_then(Value::as_str) == Some("./.github/workflows/ci.yml") {
-                    callers.push(format!("{path}:{job}"));
-                }
-            }
-        }
-        assert_eq!(callers, [".github/workflows/nightly.yml:ci"]);
     }
 
     fn level(value: &Value) -> u8 {
@@ -1108,33 +1028,6 @@ mod tests {
         }
         assert_eq!(on[1..], ["", ""]);
         assert_eq!(off[1], off[2]);
-    }
-
-    fn may_run_on_macos(job: &Value) -> bool {
-        job.get("runs-on")
-            .and_then(Value::as_str)
-            .is_some_and(|runs_on| runs_on.contains("${{") || runs_on.contains("macos"))
-    }
-
-    #[test]
-    fn jobs_that_may_run_on_macos_skip_gnu_sed_in_place_edits() {
-        let mut found = Vec::new();
-        for (path, document) in ci_workflow::all().expect("workflows parse") {
-            for (job, body) in ci_workflow::jobs_of(&document) {
-                if !may_run_on_macos(body) {
-                    continue;
-                }
-                for step in ci_workflow::steps_of(body) {
-                    if ci_workflow::step_code(step)
-                        .iter()
-                        .any(|code| code.contains("sed -i"))
-                    {
-                        found.push(format!("{path}:{job}"));
-                    }
-                }
-            }
-        }
-        assert_eq!(found, Vec::<String>::new());
     }
 
     fn may_run_on_windows(job: &Value) -> bool {

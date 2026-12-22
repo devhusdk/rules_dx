@@ -68,7 +68,7 @@ dx_format_test(
         "store_test.c",
     ],
     args = CLANG_FORMAT_ARGS,
-    config = "//:.clang-format",
+    config = "//core/quality/configs/clang_format:config.clang-format",
     tool = "@llvm//tools:clang-format",
 )
 

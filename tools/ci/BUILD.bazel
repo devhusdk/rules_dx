@@ -446,6 +446,7 @@ rust_test(
         "//.github:actions",
         "//.github:workflows",
         "//:ruff.toml",
+        "//:tool_configs",
         "//cli:clippy.toml",
         "//cli/cli:BUILD.bazel",
         "//core/quality:corpus_styles/Dx/Markers.yml",
@@ -467,6 +468,7 @@ rust_test(
         normal = True,
         normal_dev = True,
     ) + [
+        "//cli/generate:dx_tool_configs",
         "//cli/path:dx_path",
         "//cli/rc:dx_rc",
         "//tools/bazelrc:dx_preset",

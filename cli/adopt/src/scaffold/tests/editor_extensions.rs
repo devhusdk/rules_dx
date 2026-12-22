@@ -157,7 +157,7 @@ fn extensions_read_the_config_dx_check_reads() {
     let base = editor_settings_value(&files, &EditorTools::default());
     assert_eq!(
         base["ruff.configuration"],
-        "${workspaceFolder}/.dx/config/ruff/base.toml"
+        "${workspaceFolder}/.dx/local/config/ruff/base.toml"
     );
     let tools = EditorTools {
         eslint_config: "eslint.config.mjs".to_owned(),

@@ -2,7 +2,7 @@
 
 load("@bazel_skylib//lib:unittest.bzl", "asserts")
 load("@bazel_skylib//rules:common_settings.bzl", "BuildSettingInfo")
-load("//core/modules:python.bzl", "PYTHON_VERSION")
+load("//core/modules:versions.bzl", "PYTHON_VERSION")
 load("//core/testing:defs.bzl", "target_test")
 
 _PythonVersionInfo = provider(doc = "The Python version flag of a configuration.", fields = ["version"])

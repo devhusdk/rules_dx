@@ -1,8 +1,6 @@
 package erlang
 
 import (
-	"io/fs"
-	"os"
 	"path"
 	"path/filepath"
 	"slices"
@@ -75,23 +73,6 @@ func (l *erlangLang) Imports(c *config.Config, r *rule.Rule, f *rule.File) []res
 	return specs
 }
 
-func listSources(args language.GenerateArgs, dir string) ([]string, error) {
-	var out []string
-	err := common.WalkFollow(os.DirFS(args.Dir), dir, func(p string, isDir bool) error {
-		if !isDir {
-			out = append(out, p)
-			return nil
-		}
-		nested := path.Join(args.Rel, p)
-		if common.IsFile(args.Config, path.Join(nested, RebarConfig)) || common.HasBuildFile(args.Config, nested) {
-			return fs.SkipDir
-		}
-		return nil
-	})
-	sort.Strings(out)
-	return out, err
-}
-
 func matching(files []string, keep func(string) bool) []string {
 	var out []string
 	for _, f := range files {
@@ -103,7 +84,7 @@ func matching(files []string, keep func(string) bool) []string {
 }
 
 func inBuildOutput(c *config.Config, rel string) bool {
-	return common.InsideProject(c, rel, []string{"deps", "_build"}, func(dir string) bool {
+	return common.InsideProject(rel, []string{"deps", "_build"}, func(dir string) bool {
 		return common.IsFile(c, path.Join(dir, RebarConfig))
 	})
 }
@@ -136,7 +117,7 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 	}
 	listed := make(map[string][]string, 4)
 	for _, dir := range []string{SrcDir, IncludeDir, NifDir, TestDir} {
-		files, err := listSources(args, dir)
+		files, err := common.ProjectFiles(args, dir, RebarConfig, common.IsLocalPath)
 		if err != nil {
 			return fail("%v", err)
 		}
@@ -144,7 +125,7 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 	}
 	erls := matching(listed[SrcDir], IsAppSource)
 	generated := matching(listed[SrcDir], func(s string) bool {
-		return isLocal(s) && (strings.HasSuffix(s, ".xrl") || strings.HasSuffix(s, ".yrl"))
+		return strings.HasSuffix(s, ".xrl") || strings.HasSuffix(s, ".yrl")
 	})
 	hdrs := matching(listed[IncludeDir], IsAppHeader)
 	nifSrcs := matching(listed[NifDir], IsNifSource)

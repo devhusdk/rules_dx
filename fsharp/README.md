@@ -65,8 +65,17 @@ moves the pins to newer versions.
 
 ## Quality
 
-`fantomas` formats, `fsharplint` lints and `fsc` typechecks. dx fetches all
-three, so you install nothing:
+`fantomas` formats, `fsharplint` lints and `fsc` typechecks. None of them runs
+until you turn it on in `dx.toml`:
+
+```toml
+[families.fsharp]
+format = ["fantomas"]
+lint = ["fsharplint", "typos"]
+typecheck = ["fsc"]
+```
+
+dx fetches all three, so you install nothing:
 
 ```sh
 bazel run @rules_dx//dx/launch:dx -- format //app/...
@@ -86,5 +95,20 @@ The test assembly counts only with `--instrument_test_targets`. Tag a test
 `no-coverage` to skip it under coverage.
 
 ## Platforms
+
+Set [`platforms`](../platforms/README.md) on a binary or test to build it for another platform:
+
+```starlark
+load("@rules_dx//fsharp:defs.bzl", "fsharp_binary")
+
+fsharp_binary(
+    name = "server",
+    srcs = ["Program.fs"],
+    deps = ["@nuget//fsharp.core"],
+    platforms = ["linux_arm64"],
+)
+```
+
+The runtime and the native libraries of your NuGet packages are then the `linux-arm64` ones.
 
 See the [support matrix](https://devhusdk.github.io/rules_dx/docs/support-matrix.html).

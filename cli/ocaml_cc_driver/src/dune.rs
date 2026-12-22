@@ -1,5 +1,6 @@
 use alloc::collections::BTreeMap;
 use core::fmt::Write as _;
+use dx_os_sys_core::fs::make_writable;
 use dx_process_core::lifecycle::{Exit, run_command_streamed_clean_env};
 use std::env;
 use std::fs;
@@ -144,40 +145,11 @@ fn io(context: &str, error: &Error) -> String {
     format!("{context}: {error}")
 }
 
-#[cfg(unix)]
-fn add_write(path: &Path) {
-    use std::os::unix::fs::PermissionsExt as _;
-    if let Ok(meta) = fs::symlink_metadata(path)
-        && !meta.file_type().is_symlink()
-    {
-        let mut permissions = meta.permissions();
-        permissions.set_mode(permissions.mode() | 0o700);
-        if let Err(error) = fs::set_permissions(path, permissions) {
-            eprintln!("cannot make {} writable: {error}", path.display());
-        }
-    }
-}
-
-#[cfg(not(unix))]
-fn add_write(_path: &Path) {}
-
-fn make_writable(path: &Path) {
-    add_write(path);
-    if let Ok(meta) = fs::symlink_metadata(path)
-        && meta.is_dir()
-        && let Ok(entries) = fs::read_dir(path)
-    {
-        for entry in entries.flatten() {
-            make_writable(&entry.path());
-        }
-    }
-}
-
 pub(crate) fn copy_tree(from: &Path, to: &Path) -> Result<(), String> {
     let meta = fs::metadata(from).map_err(|error| io(&from.display().to_string(), &error))?;
     if meta.is_dir() {
         fs::create_dir_all(to).map_err(|error| io(&to.display().to_string(), &error))?;
-        add_write(to);
+        make_writable(to);
         for entry in fs::read_dir(from).map_err(|error| io(&from.display().to_string(), &error))? {
             let child = entry.map_err(|error| io(&from.display().to_string(), &error))?;
             copy_tree(&child.path(), &to.join(child.file_name()))?;
@@ -188,7 +160,7 @@ pub(crate) fn copy_tree(from: &Path, to: &Path) -> Result<(), String> {
             fs::remove_file(to).map_err(|error| io(&to.display().to_string(), &error))?;
         }
         let _unused1 = fs::copy(from, to).map_err(|error| io(&to.display().to_string(), &error))?;
-        add_write(to);
+        make_writable(to);
     }
     Ok(())
 }

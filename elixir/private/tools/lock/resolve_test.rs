@@ -2,7 +2,7 @@
 mod tests {
     use dx_lock::{Error, Outcome, Spec};
     use dx_lock_testing::NoFetch;
-    use hex_lock::Hex;
+    use elixir_lock::Hex;
     use std::fs;
     use std::path::Path;
 

@@ -1,122 +1,51 @@
 """Which rules_dx patches dx generate gives consumers, and the rule that embeds them in dx."""
 
 load("//core/modules:versions.bzl", "GO_SDK_SDKS", "GO_SDK_VERSION")
-load(":shipped.bzl", "SHIPPED")
+load(":overrides.bzl", "OVERRIDES")
 
 visibility(["//patches/..."])
 
-USER_MODULES = {
-    "aspect_bazel_lib": "aspect_bazel_lib",
-    "aspect_rules_jest": "aspect_rules_jest",
-    "aspect_rules_js": "rules_js",
-    "aspect_rules_ts": "aspect_rules_ts",
-    "aspect_tools_telemetry": "aspect_tools_telemetry",
-    "bazel_lib": "bazel_lib",
-    "bazel_skylib": "bazel_skylib",
-    "bazel_linux_packages": "bazel_linux_packages",
-    "apple_support": "apple_support",
-    "avro-cpp": "avro-cpp",
-    "elfutils": "elfutils",
-    "gazelle": "gazelle",
-    "gcc_toolchain": "gcc_toolchain",
-    "grpc": "grpc",
-    "grpc-java": "grpc-java",
-    "llvm": "llvm",
-    "protobuf": "protobuf",
-    "rules_android": "rules_android",
-    "rules_apple": "rules_apple",
-    "rules_cc": "rules_cc",
-    "rules_dart": "rules_dart",
-    "rules_flutter": "rules_flutter",
-    "rules_foreign_cc": "rules_foreign_cc",
-    "rules_go": "rules_go",
-    "rules_java": "rules_java",
-    "rules_jvm_external": "rules_jvm_external",
-    "rules_kotlin": "rules_kotlin",
-    "rules_m4": "rules_m4",
-    "rules_oci": "rules_oci",
-    "rules_py": "rules_py",
-    "rules_python": "rules_python",
-    "rules_rs": "rules_rs",
-    "rules_shell": "rules_shell",
-    "rules_swift": "rules_swift",
-    "tar.bzl": "tar",
-    "windows_support": "windows_support",
-    "with_cfg.bzl": "with_cfg",
-}
+ROOT_ONLY_PATCHES = [
+    "aspect_tools_telemetry/lockfile_notice_fact.patch",
+    "bazel_skylib/analysis_test_own_instrumented_files.patch",
+    "bazel_skylib/analysis_test_plain_transition.patch",
+    "gcc_toolchain/extracted_archive.patch",
+    "rules_flutter/lock_extension.patch",
+    "windows_support/asan_packages.patch",
+    "windows_support/drop_downloads.patch",
+    "windows_support/dx_cc_extension.patch",
+    "windows_support/license_ids.patch",
+    "windows_support/pins.patch",
+    "windows_support/reproducible_extensions.patch",
+]
 
-ROOT_ONLY_PATCHES = {
-    "aspect_tools_telemetry": [
-        "lockfile_notice_fact.patch",
-    ],
-    "bazel_skylib": [
-        "analysis_test_own_instrumented_files.patch",
-        "analysis_test_plain_transition.patch",
-    ],
-    "gcc_toolchain": [
-        "extracted_archive.patch",
-    ],
-    "rules_flutter": [
-        "lock_extension.patch",
-    ],
-    "windows_support": [
-        "asan_packages.patch",
-        "drop_downloads.patch",
-        "dx_cc_extension.patch",
-        "license_ids.patch",
-        "pins.patch",
-        "reproducible_extensions.patch",
-    ],
-}
+_APPLIED = [patch for override in OVERRIDES for patch in override["patches"]]
 
-def _user_patches_data_impl(ctx):
-    out = ctx.actions.declare_file(ctx.label.name + ".bzl")
-    args = ctx.actions.args()
-    args.add("--patches", ctx.file.patches)
-    args.add("--out", out)
-    args.add_all(USER_MODULES.keys(), before_each = "--user")
-    args.add_all(
-        ["{}:{}".format(module, file) for module, files in ROOT_ONLY_PATCHES.items() for file in files],
-        before_each = "--root-only",
-    )
-    ctx.actions.run(
-        executable = ctx.executable._users,
-        arguments = [args],
-        inputs = [ctx.file.patches],
-        outputs = [out],
-        mnemonic = "UserPatchesData",
-    )
-    return [DefaultInfo(files = depset([out]))]
-
-user_patches_data = rule(
-    implementation = _user_patches_data_impl,
-    doc = "Reads the patches of MODULE.bazel and writes the patches dx generate gives consumers as the SHIPPED list of a .bzl.",
-    attrs = {
-        "patches": attr.label(allow_single_file = True, default = ":module_patches.json"),
-        "_users": attr.label(default = ":users", executable = True, cfg = "exec"),
-    },
-)
+USER_PATCHES = [
+    "//patches/{}:patches".format(package)
+    for package in sorted({patch.rpartition("/")[0]: None for patch in _APPLIED})
+]
 
 def _user_patches_rs_impl(ctx):
     out = ctx.actions.declare_file(ctx.label.name + ".rs")
-    srcs = {}
-    for target in ctx.attr.srcs:
-        for src in target[DefaultInfo].files.to_list():
-            srcs[(src.short_path.split("/")[-2], src.basename)] = src
+    for patch in ROOT_ONLY_PATCHES:
+        if patch not in _APPLIED:
+            fail("ROOT_ONLY_PATCHES lists {}, which patches/overrides.bzl does not list".format(patch))
+    srcs = {"/".join(src.short_path.split("/")[-2:]): src for src in ctx.files.srcs}
     copies = []
     rows = []
-    for module in SHIPPED:
+    for module in OVERRIDES:
         patches = []
-        for label in module["patches"]:
-            package, _, file = label.rpartition("/")
-            src = srcs.get((package, file))
-            if src == None:
-                fail("patches/shipped.bzl names //patches/{}:{}, which no USER_MODULES package has; run `bazel run //patches:update_generated`".format(package, file))
-            path = "{}/{}/{}".format(ctx.label.name, package, file)
+        for patch in module["patches"]:
+            if patch in ROOT_ONLY_PATCHES:
+                continue
+            if patch not in srcs:
+                fail("patches/overrides.bzl names {}, which does not exist; run `bazel run //patches:update_generated`".format(patch))
+            path = "{}/{}".format(ctx.label.name, patch)
             copy = ctx.actions.declare_file(path)
-            ctx.actions.symlink(output = copy, target_file = src)
+            ctx.actions.symlink(output = copy, target_file = srcs[patch])
             copies.append(copy)
-            patches.append("Patch {{ file: {}, text: include_str!({}) }}".format(json.encode(file), json.encode(path)))
+            patches.append("Patch {{ file: {}, text: include_str!({}) }}".format(json.encode(srcs[patch].basename), json.encode(path)))
         rows.append("Module {{ name: {}, opt_in: {}, patch_strip: {}, patches: &[{}], version: {} }}".format(
             json.encode(module["name"]),
             "true" if module.get("opt_in", False) else "false",
@@ -158,11 +87,11 @@ def _user_patches_rs_impl(ctx):
 
 user_patches_rs = rule(
     implementation = _user_patches_rs_impl,
-    doc = "Writes the patches in patches/shipped.bzl as a Rust source with the patch files next to it.",
+    doc = "Writes the patches dx generate gives consumers as a Rust source with the patch files next to it.",
     attrs = {
         "srcs": attr.label_list(
             allow_files = [".patch"],
-            default = ["//patches/{}:patches".format(package) for package in USER_MODULES.values()],
+            default = USER_PATCHES,
         ),
     },
 )

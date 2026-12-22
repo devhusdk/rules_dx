@@ -46,11 +46,12 @@ None. A scope is a usage error.
 It deletes these entries of `.dx/local/`:
 
 - `setups`, `environments`, `generated`;
+- `config`, the tool configs dx generates;
 - `bin`, `bin.next`, `bin.prev`;
 - `ide`, `docs`, `profile`;
 - `results.json`, `remote_cache_last_run.json`, `sync.targets`;
 - `quality_set`, the languages whose tools dx fetches;
-- the caches `generate_clean`, `query_memo`, `dx_build`, `digest_stat_cache`, `input_stat_cache`, `stamp_stat_cache` and `override_stat_caches`;
+- the caches `generate_clean`, `dx_build`, `digest_stat_cache`, `input_stat_cache`, `stamp_stat_cache` and `override_stat_caches`;
 - the entries in `leases` that no running process holds.
 
 It keeps:

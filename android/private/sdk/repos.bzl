@@ -8,8 +8,6 @@ load("//core/pins:dx_android.bzl", "DATA")
 
 visibility(["//android/private/packaging", "//android/private/platforms", "//android/private/toolchain", "//android/tests"])
 
-ANDROID_NDK_REVISION = "27.0.12077973"
-
 ANDROID_NDK_RELEASE = "r27"
 
 ANDROID_API_LEVEL = 31
@@ -519,13 +517,6 @@ def package_repositories(request):
     if "emulator" in request.extra_packages:
         repos["emulator"] = {host: emulator_repository_name(host) for host in sorted(EMULATOR_ARTIFACTS.keys())}
     return repos
-
-def fetches_payload(requests):
-    """Returns whether any request downloads an NDK archive."""
-    for request in requests:
-        if request.enabled:
-            return True
-    return False
 
 def _hub_target(lines, name, repos, actual, error):
     """Appends one hub alias, or an empty filegroup when nothing is acquired."""

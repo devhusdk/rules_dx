@@ -3,9 +3,12 @@
 load("//appimage/private:pins.bzl", "MKSQUASHFS_VERSION", "RUNTIME_VERSION", "TOOL_VERSION")
 load("//core:packaging.bzl", "claim_dest", "data_path")
 load("//core:platform.bzl", "platform_identity", "platform_labels", "platforms_transition", "single_platform_attrs")
+load("//core:platform_key.bzl", "only_on")
 load(":validate.bzl", "appimage_name_errors")
 
 visibility(["//appimage"])
+
+_LINUX_ONLY = only_on([Label("@platforms//os:linux")])
 
 AppImageInfo = provider(
     doc = "Identity of one packaged AppImage.",
@@ -115,10 +118,9 @@ _appimage_package = rule(
 
 def appimage_package(name, platforms = [], target_compatible_with = None, **kwargs):
     """Packages one Linux target binary and its files as an AppImage."""
-    target_compatible_with = target_compatible_with or []
     _appimage_package(
         name = name,
         platforms = [str(label) for label in platform_labels(platforms)],
-        target_compatible_with = ["@platforms//os:linux"] + [c for c in target_compatible_with if c != "@platforms//os:linux"],
+        target_compatible_with = _LINUX_ONLY + (target_compatible_with or []),
         **kwargs
     )

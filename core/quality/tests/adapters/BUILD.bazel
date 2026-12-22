@@ -1,6 +1,5 @@
 load("//core:platform_key.bzl", "only_on", "platform_constraints")
 load("//core/quality:fixtures.bzl", "real_source_target")
-load("//core/quality:suite_membership.bzl", "suite_membership_test")
 load("//rust:defs.bzl", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs", "module_srcs_glob")
 
@@ -69,28 +68,11 @@ rust_test(
     ],
 )
 
-test_suite(
-    name = "adapters",
-    tests = [
-        ":column_units_test",
-        ":column_units_test_upstream",
-        ":qt_adapter_test",
-        ":qt_adapter_test_upstream",
-    ],
-)
-
 real_source_target(
     name = "corpus_starlark",
     testonly = True,
     starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],
-)
-
-suite_membership_test(name = "suite_membership_test")
-
-test_suite(
-    name = "scripts",
-    tests = [":suite_membership_test"],
 )
 
 real_source_target(

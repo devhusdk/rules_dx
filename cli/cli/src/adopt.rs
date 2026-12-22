@@ -8,6 +8,7 @@ mod init;
 mod init_files;
 mod status;
 mod status_tools;
+mod status_unsupported;
 #[cfg(test)]
 mod test_support;
 mod upgrade;

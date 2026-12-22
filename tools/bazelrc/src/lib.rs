@@ -333,8 +333,8 @@ const RESOURCE_FLAGS: [Flag; 29] = [
         "Collect the repository contents cache once the server has idled for 2 minutes.",
     ),
     (
-        "common --repo_contents_cache_gc_min_free_space=50G",
-        "After each command, collect the least recently used repository contents cache entries until the disk has 50 GB free.",
+        "common --repo_contents_cache_gc_min_free_space=20G",
+        "After each command, collect the least recently used repository contents cache entries until the disk has 20 GB free.",
     ),
     (
         "common --action_cache_gc_max_age=14d",

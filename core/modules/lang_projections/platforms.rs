@@ -91,6 +91,16 @@ pub(super) fn platform_table(table: &Value) -> Result<PlatformTable, String> {
         if supported && !host {
             return Err(format!("{name} is supported but not a host"));
         }
+        let reason = row
+            .get("unsupported")
+            .map(|declared| str_at(declared, &format!("{name} unsupported")))
+            .transpose()?
+            .unwrap_or_default();
+        if (host && !supported) == reason.is_empty() {
+            return Err(format!(
+                "{name}: a host that is not supported says why in unsupported, and no other platform does"
+            ));
+        }
         if host {
             found.host.push(name.clone());
         }
@@ -200,8 +210,14 @@ pub(super) fn platforms_rs(table: &Value) -> Result<String, String> {
             let _new_libc = triples.insert(triple.to_owned());
         }
     }
+    let mut reasons = Vec::new();
+    for (name, row) in &parsed.platforms {
+        if let Some(reason) = row.get("unsupported") {
+            reasons.push(format!("({}, {reason})", Value::String(name.clone())));
+        }
+    }
     Ok(format!(
-        "//! Platforms the rules support and the ones that can host the toolchain.\n\n{}{}{}",
+        "//! Platforms the rules support and the ones that can host the toolchain.\n\n{}{}/// Hosts that no language supports, with the reason.\npub const UNSUPPORTED_HOSTS: [(&str, &str); {}] = [{}];\n{}",
         rust_names(
             "HOST_PLATFORMS",
             "Platforms that can host the toolchain.",
@@ -212,6 +228,8 @@ pub(super) fn platforms_rs(table: &Value) -> Result<String, String> {
             "Platforms the rules support.",
             &parsed.supported
         )?,
+        reasons.len(),
+        reasons.join(", "),
         rust_names(
             "RUST_TRIPLES",
             "Rust target triples of every platform and libc variant, sorted.",

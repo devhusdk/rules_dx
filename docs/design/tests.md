@@ -67,7 +67,7 @@ Nested | A test that runs a second Bazel in a consumer workspace. | No other kin
 - A passing test runs that executable from runfiles and asserts its exit code and output.
 - An analysis failure is asserted with `failure_test` on the non-test target.
 - A language test that must fail is a conformance subject.
-- A compile that must fail is recorded by `compile_log` in `//tools/testing/hermetic:compilers.bzl`.
+- A compile that must fail is a `manual` target in a `compile_failures_test` from `//tools/testing/hermetic:compile_log.bzl`. The test runs the failing action itself and checks its exit code and message.
 
 ## Conformance
 

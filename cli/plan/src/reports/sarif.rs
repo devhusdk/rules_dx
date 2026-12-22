@@ -11,9 +11,6 @@ use serde_sarif::sarif::{
     Result as SarifResult, ResultLevel, Run, Sarif, Tool, ToolComponent,
 };
 
-// The line index of one text, built once so every offset in the text maps
-// without rescanning it. Texts too long for a u32 offset have no index and
-// count lines in the prefix instead.
 #[derive(Debug)]
 pub struct TextLines<'text> {
     index: Option<LineIndex>,
@@ -62,9 +59,6 @@ impl<'text> TextLines<'text> {
     }
 }
 
-// Line indexes of snapshot texts, built on first use. A report maps the
-// start and end of every finding and related item, so a file with many
-// findings is indexed once rather than twice per finding.
 #[derive(Debug)]
 pub struct SnapshotLines<'snap> {
     lines: BTreeMap<(Snapshot, &'snap str), TextLines<'snap>>,

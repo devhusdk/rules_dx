@@ -3,6 +3,7 @@
 load("//cc:defs.bzl", "cc_binary", "cc_library", "cc_test")
 load("//cc/private/toolchain:select.bzl", "cc_toolchain_test", "toolchain_transition")
 load("//rust:defs.bzl", "rust_test")
+load(":compile_log.bzl", "compile_failures_test")
 load(":defs.bzl", "COMPILER_PRODUCERS")
 
 _STARTERS = "consumers/cc_fixture/"
@@ -30,71 +31,6 @@ _built_with = rule(
     attrs = {
         "compiler": attr.string(doc = "Compiler flag value to build with.", mandatory = True),
         "srcs": attr.label_list(doc = "Targets to build.", cfg = toolchain_transition),
-    },
-)
-
-_CompileLogInfo = provider(doc = "The captured compile of one target.", fields = {"log": "File with the exit code and output."})
-
-def _dirname(file):
-    return file.dirname
-
-def _compile_log_aspect_impl(target, ctx):
-    upstream = getattr(ctx.rule.attr, "upstream", None)
-    if type(upstream) == "list":
-        upstream = upstream[0]
-    if upstream and _CompileLogInfo in upstream:
-        return [upstream[_CompileLogInfo]]
-    compiles = [action for action in target.actions if action.mnemonic == "CppCompile"]
-    if len(compiles) != 1:
-        fail("%s: want one CppCompile action, got %d" % (target.label, len(compiles)))
-    compile = compiles[0]
-    log = ctx.actions.declare_file(target.label.name + ".compile_log")
-    args = ctx.actions.args()
-    args.add(log)
-    args.add_all(compile.outputs, map_each = _dirname, uniquify = True)
-    args.add("--")
-    args.add_all(compile.argv)
-    ctx.actions.run(
-        executable = ctx.executable._capture,
-        arguments = [args],
-        inputs = compile.inputs,
-        outputs = [log],
-        env = compile.env | {"LC_ALL": "C"},
-        mnemonic = "CompileLog",
-    )
-    return [_CompileLogInfo(log = log)]
-
-_compile_log_aspect = aspect(
-    implementation = _compile_log_aspect_impl,
-    doc = "Runs the compile action of a target through the capture tool.",
-    attr_aspects = ["upstream"],
-    attrs = {
-        "_capture": attr.label(
-            default = Label("//tools/testing/hermetic:compile_capture"),
-            cfg = "exec",
-            executable = True,
-        ),
-    },
-)
-
-def _compile_log_impl(ctx):
-    log = ctx.attr.target[0][_CompileLogInfo].log
-    return [
-        DefaultInfo(files = depset([log]), runfiles = ctx.runfiles(files = [log])),
-        coverage_common.instrumented_files_info(ctx, dependency_attributes = []),
-    ]
-
-compile_log = rule(
-    implementation = _compile_log_impl,
-    doc = "Compiles one single-source library with the selected compiler and records the exit code and output.",
-    attrs = {
-        "compiler": attr.string(doc = "Compiler flag value to build with.", mandatory = True),
-        "target": attr.label(
-            doc = "Library with one source file.",
-            aspects = [_compile_log_aspect],
-            cfg = toolchain_transition,
-            mandatory = True,
-        ),
     },
 )
 
@@ -153,11 +89,10 @@ def compiler_fixture(name, sources, compiler, rejected, target_compatible_with, 
         compiler = compiler,
         target_compatible_with = target_compatible_with,
     )
-    compile_log(
-        name = name + "_rejected_log",
-        testonly = True,
+    compile_failures_test(
+        name = name + "_rejected_test",
+        cases = {sources + "_rejected": ("CppCompile", rejected)},
         compiler = compiler,
-        target = sources + "_rejected",
         target_compatible_with = target_compatible_with,
     )
     rust_test(
@@ -165,12 +100,10 @@ def compiler_fixture(name, sources, compiler, rejected, target_compatible_with, 
         size = "small",
         srcs = ["//tools/testing/hermetic:compiler_fixture_test.rs"],
         crate_root = "//tools/testing/hermetic:compiler_fixture_test.rs",
-        data = [name + "_artifacts", name + "_rejected_log"],
+        data = [name + "_artifacts"],
         env = {
             "DX_ARTIFACTS": "$(rootpaths %s_artifacts)" % name,
             "DX_PRODUCER": producer or COMPILER_PRODUCERS[compiler],
-            "DX_REJECTED": rejected,
-            "DX_REJECTED_LOG": "$(rootpath %s_rejected_log)" % name,
         },
         target_compatible_with = target_compatible_with,
         deps = [

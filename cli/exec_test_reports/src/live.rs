@@ -38,7 +38,6 @@ impl Streamed {
 #[derive(Debug)]
 pub struct LiveTests<'input> {
     bep: &'input Path,
-    // Bytes read past `offset` that do not yet form a whole event.
     buffer: Vec<u8>,
     closed: bool,
     failed: BTreeSet<String>,
@@ -48,8 +47,6 @@ pub struct LiveTests<'input> {
     output: OutputMode,
     progress_at: Instant,
     read_at: Option<Instant>,
-    // None after a malformed test event: no more outcomes stream, as a
-    // whole-stream scan would fail on that event too.
     scan: Option<TestEventScan>,
     started: Instant,
     streamed: Streamed,
@@ -201,8 +198,6 @@ impl<'input> LiveTests<'input> {
             },
             other => other,
         })?;
-        // Only the unscanned tail stays in memory; the events already seen
-        // live on in `scan`.
         drop(self.buffer.drain(..scanned));
         self.offset = offset.saturating_add(u64::try_from(scanned).unwrap_or(u64::MAX));
         for event in events {

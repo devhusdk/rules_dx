@@ -8,7 +8,7 @@ load("@rules_rust//rust/private:utils.bzl", "find_toolchain")
 load("//core:resources.bzl", "dx_tiny_resources")
 load("//core:rlocation.bzl", "repo_relative_path")
 load("//core/quality:sources.bzl", "language_helper_admits")
-load("//tools/docs/ir:shard.bzl", _srcs_manifest_line = "srcs_manifest_line")
+load("//tools/docs/ir:shard.bzl", "srcs_manifest_line")
 
 _RUSTDOC_FLAGS = ["-Zunstable-options", "--output-format=json"]
 
@@ -21,8 +21,6 @@ RustDocInputsInfo = provider(
         "generated": "Repo-relative paths of the generated srcs.",
     },
 )
-
-srcs_manifest_line = _srcs_manifest_line
 
 def _rust_doc_inputs_aspect_impl(_target, ctx):
     upstream = getattr(ctx.rule.attr, "upstream", None)

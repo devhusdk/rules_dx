@@ -61,7 +61,7 @@ type SingleLangSpec struct {
 	IsTestSource        func(name string) bool
 	IsStdLib            func(name string) bool
 	UnresolvedHint      string
-	MissingExternalHint func(repoRoot, pkg, name string) string
+	MissingExternalHint func(c *config.Config, pkg, name string) string
 	QualifiedIDs        func(path string) []string
 	Candidates          func(name string) []string
 	Fallback            []string
@@ -314,7 +314,7 @@ func (l *SingleLang) ResolveSpecFor(c *config.Config, r *rule.Rule, from label.L
 	}
 	var missing func(pkg, name string) string
 	if hint := l.spec.MissingExternalHint; hint != nil {
-		missing = func(pkg, name string) string { return hint(c.RepoRoot, pkg, name) }
+		missing = func(pkg, name string) string { return hint(c, pkg, name) }
 	}
 	return ResolveSpec{
 		LanguageName:        l.spec.LanguageName,

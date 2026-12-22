@@ -12,7 +12,6 @@ fn real_dir(path: &Path) -> bool {
 }
 
 fn read_output_base(dir: PathBuf) -> Option<OutputBase> {
-    // The Bazel client creates `lock` before the server writes the marker.
     let shaped = dir.join("lock").is_file() || real_dir(&dir.join("execroot"));
     if !shaped {
         return None;
@@ -107,7 +106,6 @@ pub(crate) fn linked_output_bases(workspaces: &[PathBuf]) -> Vec<OutputBase> {
 }
 
 fn real_dirs_below(tops: &[&Path], dir: &Path) -> bool {
-    // Like the walk, a base inside the slot must not sit below a symlink such as a linked `.tmp`.
     let stop = tops
         .iter()
         .copied()

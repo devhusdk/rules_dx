@@ -15,7 +15,7 @@ _COMPILER_ATTRS = {
 
 _JAVA_RUNTIME = Label("//flatbuffers:runtime_java")
 
-def _run_flatc(ctx, schemas, flags, staged, out_dir, output, mnemonic, progress_message):
+def _run_flatc(ctx, schemas, flags, staged, out_dir, outputs, mnemonic, progress_message):
     args = ctx.actions.args()
     args.add_all(schemas.stage_roots, before_each = "-I")
     args.add_all(flags)
@@ -25,20 +25,25 @@ def _run_flatc(ctx, schemas, flags, staged, out_dir, output, mnemonic, progress_
         executable = ctx.executable._flatc,
         toolchain = None,
         inputs = schemas.staged,
-        outputs = [output],
+        outputs = outputs,
         arguments = [args],
         mnemonic = mnemonic,
         progress_message = progress_message,
     )
 
 def _generate_cc(ctx, target, schemas):
-    subdir = "_fbs_obj" if ctx.attr.gen_object_api else "_fbs"
+    subdir = target.label.name + ("_fbs_obj" if ctx.attr.gen_object_api else "_fbs")
     flags = ["--cpp", "--keep-prefix"] + (["--gen-object-api"] if ctx.attr.gen_object_api else [])
     headers = []
+    staged_by_dir = {}
+    headers_by_dir = {}
     for src, staged in zip(schemas.direct_srcs, schemas.direct_staged):
         header = ctx.actions.declare_file(subdir + "/" + src.short_path[:-len("." + src.extension)] + "_generated.h")
-        _run_flatc(ctx, schemas, flags, [staged], header.dirname, header, "FlatcCpp", "flatc --cpp " + src.short_path)
         headers.append(header)
+        staged_by_dir.setdefault(header.dirname, []).append(staged)
+        headers_by_dir.setdefault(header.dirname, []).append(header)
+    for out_dir, staged in staged_by_dir.items():
+        _run_flatc(ctx, schemas, flags, staged, out_dir, headers_by_dir[out_dir], "FlatcCpp", "flatc --cpp " + str(target.label))
     pkg = target.label.package
     return struct(srcs = [], hdrs = headers, includes = [], quote_includes = [ctx.bin_dir.path + "/" + (pkg + "/" if pkg else "") + subdir])
 
@@ -59,7 +64,7 @@ flatbuffers_cc_library = schema_cc_library(
 
 def _generate_java(ctx, target, schemas, path):
     tree = ctx.actions.declare_directory(path)
-    _run_flatc(ctx, schemas, ["--java"], schemas.direct_staged, tree.path, tree, "FlatcJava", "flatc --java " + str(target.label))
+    _run_flatc(ctx, schemas, ["--java"], schemas.direct_staged, tree.path, [tree], "FlatcJava", "flatc --java " + str(target.label))
     return [tree]
 
 _java_aspect = schema_java_aspect(
@@ -93,7 +98,7 @@ def _rust_srcs_impl(ctx):
     check_schema_imports(ctx, "flatbuffers", [info])
     generated = ctx.actions.declare_file(ctx.label.name + "_fbs_rs/" + base + "_generated.rs")
     staged = info.direct_staged[info.direct_srcs.index(root)]
-    _run_flatc(ctx, info, ["--rust", "--gen-all"], [staged], generated.dirname, generated, "FlatcRust", "flatc --rust " + root.short_path)
+    _run_flatc(ctx, info, ["--rust", "--gen-all"], [staged], generated.dirname, [generated], "FlatcRust", "flatc --rust " + root.short_path)
     lib = ctx.actions.declare_file(ctx.label.name + "_fbs_rs/lib.rs")
     ctx.actions.write(lib, "pub mod {0}_generated;\npub use {0}_generated::*;\n".format(base))
     return [

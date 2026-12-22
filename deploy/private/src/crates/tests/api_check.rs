@@ -98,10 +98,7 @@ fn api_check_with_the_pinned_semver_checks_binary() {
             dirs.push(dir);
         }
     }
-    if let Some(old) = env::var_os("PATH") {
-        dirs.extend(env::split_paths(&old));
-    }
-    let path = env::join_paths(dirs).expect("PATH");
+    let path = dx_testing::path_prepended(dirs);
     let path_owned = path.to_str().expect("PATH is UTF-8").to_owned();
     let scratch = scratch_dir();
     let repo = scratch.path().join("repo");

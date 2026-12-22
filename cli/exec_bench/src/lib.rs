@@ -13,9 +13,7 @@ use dx_path::host::Os;
 use dx_path::state;
 use dx_plan::args::Invocation;
 use dx_plan::plan::{BuildPlan, WorkflowVerb, bep_path, host_platform_key, plan_workflow};
-use dx_plan::resolve::{
-    ResolvedScope, SelectionContext, exclude, resolve_for_test_with_selection, run_label_query_file,
-};
+use dx_plan::resolve::{ResolvedScope, exclude, resolve_for_test, run_label_query_file};
 use dx_process::Scope;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -528,16 +526,11 @@ fn load_compare_baseline(
 
 fn plan_bench(invocation: &Invocation, env: &mut Env<'_>) -> Result<(BuildPlan, PathBuf), i32> {
     let workspace = env.workspace;
-    let selection = SelectionContext::unconfigured_with_options(
-        invocation.raw_bazel_options(),
-        &invocation.bazel_startup_options,
-    );
-    let resolved = resolve_for_test_with_selection(
+    let resolved = resolve_for_test(
         &invocation.targets,
         workspace,
         env.query_runner,
         &invocation.bazel_startup_options,
-        &selection,
     )
     .map_err(|error| resolve_failed(invocation.output, env.out, env.err, &error))?;
     let tests = run_label_query_file(

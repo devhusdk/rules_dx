@@ -50,8 +50,17 @@ The `csharp/tests/fixtures/adopt_csharp` tree shows a full run.
 
 ## Quality
 
-`csharpier` formats, `roslyn` lints and `csc` typechecks. dx fetches all
-three, so you install nothing:
+`csharpier` formats, `roslyn` lints and `csc` typechecks. None of them runs
+until you turn it on in `dx.toml`:
+
+```toml
+[families.csharp]
+format = ["csharpier"]
+lint = ["roslyn", "typos"]
+typecheck = ["csc"]
+```
+
+dx fetches all three, so you install nothing:
 
 ```sh
 bazel run @rules_dx//dx/launch:dx -- format //app/...
@@ -82,5 +91,19 @@ The test assembly counts only with `--instrument_test_targets`. Tag a test
 `no-coverage` to skip it under coverage.
 
 ## Platforms
+
+Set [`platforms`](../platforms/README.md) on a binary or test to build it for another platform:
+
+```starlark
+load("@rules_dx//csharp:defs.bzl", "csharp_binary")
+
+csharp_binary(
+    name = "server",
+    srcs = ["Program.cs"],
+    platforms = ["linux_arm64"],
+)
+```
+
+The runtime and the native libraries of your NuGet packages are then the `linux-arm64` ones.
 
 See the [support matrix](https://devhusdk.github.io/rules_dx/docs/support-matrix.html).

@@ -8,10 +8,10 @@ use std::time::SystemTime;
 use std::time::UNIX_EPOCH;
 
 use crate::signing::{
-    Flags, Keychain, absolute, base64_decode, caller, codesign, detail, entries, fingerprint, keys,
-    output_path, read_identity, text, value,
+    Flags, Keychain, absolute, archs, base64_decode, caller, codesign, detail, entries,
+    fingerprint, keys, output_path, read_identity, text, value,
 };
-use crate::util::{Env, Outcome, missing, reject, scratch, unzip, usage};
+use crate::util::{Env, Outcome, reject, scratch, unzip, usage};
 use crate::xcode::{CODESIGN, DITTO, PLUTIL, SECURITY, Tools};
 
 pub const PREFIX: &str = "dx-apple-export";
@@ -386,17 +386,7 @@ pub fn run(tools: &Tools<'_>, args: &[String], env: Env<'_>) -> Outcome {
     let executable = value(tools, "CFBundleExecutable", &app.join("Info.plist"))
         .ok_or_else(|| reject(format!("{name} names no CFBundleExecutable")))?;
     let binary = text(&app.join(&executable));
-    let lipo = tools.xcrun(&["lipo", "-archs", &binary]);
-    if lipo.code.is_none() {
-        return Err(missing(format!(
-            "cannot start xcrun: {}",
-            lipo.stderr.trim()
-        )));
-    }
-    if !lipo.success() {
-        return Err(reject(format!("{executable} is not a Mach-O file")));
-    }
-    let archs = lipo.stdout.trim_end_matches('\n').to_owned();
+    let archs = archs(tools, &binary, &executable)?;
     if archs != "arm64" {
         return Err(reject(format!("{executable} carries {archs}, want arm64")));
     }

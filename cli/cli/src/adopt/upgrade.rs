@@ -473,6 +473,12 @@ fn upgrade_with(
         }
     }
     if hands_off {
+        if init_files::has_generated(workspace, &files)
+            && let Err(error) =
+                init_files::sync_generated(workspace, "", &mut Applied::default(), &mut Vec::new())
+        {
+            write_stderr(err, format_args!("dx: warning: {}\n", error.message()));
+        }
         return hand_off(invocation, workspace, runner, to, &wrote, out, err);
     }
     let before = dx_snapshot(workspace);
@@ -579,7 +585,8 @@ fn finish_upgrade(
 
 fn dx_snapshot(workspace: &Path) -> BTreeMap<String, Vec<u8>> {
     let mut files = BTreeMap::new();
-    let Ok(dirs) = fs::read_dir(workspace.join(".dx/config")) else {
+    let bases = dx_generate::bases_dir();
+    let Ok(dirs) = fs::read_dir(workspace.join(&bases)) else {
         return files;
     };
     for dir in dirs.flatten() {
@@ -592,7 +599,7 @@ fn dx_snapshot(workspace: &Path) -> BTreeMap<String, Vec<u8>> {
                 && let Ok(bytes) = fs::read(entry.path())
             {
                 let dir = dir.file_name().to_string_lossy().into_owned();
-                let _replaced = files.insert(format!(".dx/config/{dir}/{name}"), bytes);
+                let _replaced = files.insert(format!("{bases}/{dir}/{name}"), bytes);
             }
         }
     }
@@ -716,7 +723,7 @@ mod tests {
     const OLD: &str = "0.0.0-alpha.1";
     const STALE_AGENTS: &str = "# Mine\n<!-- dx:begin -->\n- old\n<!-- dx:end -->\nTail.\n";
 
-    const TYPOS_BASE: &str = ".dx/config/typos/base.toml";
+    const TYPOS_BASE: &str = ".dx/local/config/typos/base.toml";
 
     struct BlockRestore;
 
@@ -897,10 +904,10 @@ mod tests {
     #[test]
     fn upgrade_refreshes_a_stale_base_and_keeps_the_root_ruff_edit() {
         let (_scratch, root) = synced("dx-adopt-upgrade-ruff-", "pkg/a.py");
-        let base = root.join(".dx/config/ruff/base.toml");
+        let base = root.join(".dx/local/config/ruff/base.toml");
         let fresh = fs::read(&base).expect("base");
         fs::write(&base, "old\n").expect("stale base");
-        let ruff = "extend = \".dx/config/ruff/base.toml\"\n\n[lint]\nignore = [\"E501\"]\n";
+        let ruff = "[lint]\nignore = [\"E501\"]\n";
         fs::write(root.join("ruff.toml"), ruff).expect("ruff.toml");
         let (code, out, err) = run(&upgrade(&["--apply"]), &root);
         assert_eq!(code, 0i32, "{out}{err}");
@@ -911,7 +918,7 @@ mod tests {
         assert_eq!(fs::read(&base).expect("base"), fresh);
         assert!(
             out.lines()
-                .any(|line| line == "ruff: base changed (.dx/config/ruff/base.toml)"),
+                .any(|line| line == "ruff: base changed (.dx/local/config/ruff/base.toml)"),
             "{out}"
         );
     }
@@ -1015,9 +1022,8 @@ mod tests {
         assert_eq!(code, 0i32, "{err}");
         let plan =
             init_files::plan(&root, "refresh", false, &dx_plan::args::Agent::ALL).expect("plan");
-        fs::write(root.join("MODULE.bazel"), dep(module())).expect("module");
+        set_module_version(&root, OLD);
         write_patches(&root);
-        fs::write(root.join("MODULE.bazel"), dep(OLD)).expect("module");
         let ci = root.join(".github/workflows/ci.yml");
         let fresh = dx_adopt::render_consumer_caller();
         fs::write(&ci, fresh.replace(dx_adopt::CONSUMER_WORKFLOW_PIN, "0.0.1")).expect("stale");
@@ -1038,11 +1044,11 @@ mod tests {
         let (code_3, out, err_3) = run(&upgrade(&["--apply"]), &root);
         assert_eq!(code_3, 0i32, "{out}{err_3}");
         let known: Vec<&str> = plan.iter().map(|file| file.path.as_str()).collect();
-        let refreshed: Vec<&str> = wrote(&out)
-            .into_iter()
-            .filter(|path| !path.starts_with("MODULE.bazel"))
-            .collect();
-        for path in &refreshed {
+        let written = wrote(&out);
+        let refreshed = written
+            .strip_prefix(&["MODULE.bazel", "MODULE.bazel.lock"])
+            .unwrap_or_else(|| panic!("{out}"));
+        for path in refreshed {
             assert!(known.contains(path), "{path} is not in the plan");
             assert!(existed.contains(path), "{path} did not exist before");
         }
@@ -1258,6 +1264,19 @@ mod tests {
                 .map(str::to_owned)
             )
         );
+    }
+
+    #[test]
+    fn a_handoff_leaves_the_old_bases_for_the_new_version_to_merge() {
+        let (_scratch, root) = synced("dx-adopt-upgrade-handoff-base-", "b.hs");
+        let base = root.join(TYPOS_BASE);
+        let old = fs::read(&base).expect("base");
+        fs::remove_file(&base).expect("fresh clone");
+        let inv = invocation(&["upgrade", "--apply", "--to=2.0.0"]);
+        let (code, out, err) = run_with(&inv, &root, &Recorder::default());
+        assert_eq!(code, 0i32, "{out}{err}");
+        assert_eq!(fs::read(&base).expect("base"), old);
+        assert!(!wrote(&out).contains(&TYPOS_BASE), "{out}");
     }
 
     #[test]

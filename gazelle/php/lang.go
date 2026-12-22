@@ -65,13 +65,10 @@ func (l *phpLang) Resolve(c *config.Config, ix *resolve.RuleIndex, _ *repo.Remot
 	common.ResolveSingle(c, ix, r, raw, from, spec)
 }
 
-func qualifiedIDs(file string) []string {
-	content, err := common.ReadSource(file)
-	if err != nil {
-		return nil
-	}
+func qualifiedIDs(file string) ([]string, error) {
+	content, err := common.ReadOptional(file)
 	declares, _ := Parse(content)
-	return declares
+	return declares, err
 }
 
 func (l *phpLang) Imports(c *config.Config, r *rule.Rule, f *rule.File) []resolve.ImportSpec {
@@ -83,11 +80,15 @@ func (l *phpLang) Imports(c *config.Config, r *rule.Rule, f *rule.File) []resolv
 	for _, s := range specs {
 		seen[s.Imp] = true
 	}
-	for _, src := range r.AttrStrings("autoload_files") {
+	for _, src := range common.LocalSources(f, r, "autoload_files") {
 		if !isSupported(src) {
 			continue
 		}
-		for _, id := range qualifiedIDs(filepath.Join(filepath.Dir(f.Path), src)) {
+		ids, err := qualifiedIDs(filepath.Join(filepath.Dir(f.Path), src))
+		if err != nil {
+			l.FailRead(f.Pkg, src, err)
+		}
+		for _, id := range ids {
 			if !seen[id] {
 				seen[id] = true
 				specs = append(specs, resolve.ImportSpec{Lang: languageName, Imp: id})

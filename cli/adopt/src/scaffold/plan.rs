@@ -139,7 +139,7 @@ pub fn plan_init_files_at(
         )
     };
     let mut files = plan_init_files_full(module_name, &branch, &extensions, &tools, provider)?;
-    if !families::has_deployment(&tree) {
+    if !families::has_deployment(&tree)? {
         files.retain(|file| file.path != ".github/workflows/release.yml");
     }
     if !root.join("BUILD").exists() && !root.join(ROOT_BUILD).exists() {

@@ -3,7 +3,7 @@
 load("@rules_java//java/common/rules:java_helper.bzl", "helper")
 load("//core:wrapper.bzl", "dx_append_flags", "dx_src_path", "dx_warnings_as_errors")
 
-visibility(["//java/tests"])
+visibility(["//java/tests", "//kotlin/private"])
 
 JAVA_ERROR_PRONE_CHECKS = [
     "EmptyCatch",
@@ -15,6 +15,14 @@ JAVA_ERROR_PRONE_CHECKS = [
     "ReferenceEquality",
     "UnusedVariable",
     "UnusedMethod",
+    "MissingOverride",
+    "MissingCasesInEnumSwitch",
+    "StringSplitter",
+    "DefaultCharset",
+    "JdkObsolete",
+    "JavaUtilDate",
+    "FieldCanBeFinal",
+    "ThrowSpecificExceptions",
 ]
 
 def java_javacopts_with_warnings_as_errors(kwargs):
@@ -24,6 +32,30 @@ def java_javacopts_with_warnings_as_errors(kwargs):
     out, warning_flags = dx_warnings_as_errors(kwargs, on, off)
     out = dx_append_flags(out, "javacopts", ["-Xlint:all,-processing,-serial", "-parameters"])
     return dx_append_flags(out, "javacopts", warning_flags)
+
+_ANDROID = Label("@platforms//os:android")
+
+_ANDROID_SDK_API = Label("//android/private/library:sdk_api")
+
+def jvm_platforms_name_android(platforms):
+    """Returns whether a platforms list can hold an Android platform; a label can stand for any platform."""
+    return any([entry.startswith("android") or ":" in entry or "/" in entry for entry in platforms or []])
+
+def jvm_android_kwargs(srcs, kwargs, runtime_deps = []):
+    """Returns kwargs of a library that compiles against the Android SDK where it builds for Android."""
+    if not srcs or not jvm_platforms_name_android(kwargs.get("platforms")):
+        return kwargs
+    out = dx_append_flags(kwargs, "deps", select({_ANDROID: [_ANDROID_SDK_API], "//conditions:default": []}))
+    if runtime_deps:
+        out = dx_append_flags(out, "runtime_deps", select({_ANDROID: runtime_deps, "//conditions:default": []}))
+    return out
+
+def java_android_kwargs(srcs, kwargs):
+    """Returns java_library kwargs whose javac also takes the Android SDK as the platform classes."""
+    out = jvm_android_kwargs(srcs, kwargs)
+    if out == kwargs or kwargs.get("bootclasspath") != None:
+        return out
+    return dict(out, bootclasspath = select({_ANDROID: _ANDROID_SDK_API, "//conditions:default": None}))
 
 def java_entry_class(name, srcs, package):
     """Returns the class java_* infers for the wrapper name, or None without a Java root."""

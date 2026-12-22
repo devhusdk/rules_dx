@@ -8,8 +8,6 @@ use dx_error::DxError;
 use dx_error::code::ErrorCode;
 use dx_exec_core::common;
 use dx_exec_core::common::CODE_AUDIT_ACCEPTED;
-use dx_exec_core::common::CODE_AUDIT_FAILED;
-use dx_exec_core::common::CODE_INVALID_RESULT;
 use dx_exec_core::common::ReportWriteError;
 use dx_exec_core::common::audit_clean_code;
 use dx_exec_core::common::check_stdout_write;
@@ -65,12 +63,12 @@ pub(crate) struct AuditSummary<'input> {
 }
 
 impl AuditSummary<'_> {
-    fn failure_code(&self, family_name: &str) -> &'static str {
+    fn failure_code(&self, family_name: &str) -> ErrorCode {
         self.run
             .family_codes
             .get(family_name)
             .copied()
-            .unwrap_or(CODE_AUDIT_FAILED)
+            .unwrap_or(ErrorCode::AuditFailed)
     }
     pub(crate) fn message(&self, family_name: &str, fallback: &str) -> String {
         self.run
@@ -140,7 +138,7 @@ pub(crate) fn emit_diagnostics(
                     emit_built(
                         out,
                         error_event(
-                            CODE_INVALID_RESULT,
+                            ErrorCode::InvalidResult,
                             &format!("invalid {} finding: {error}", diagnostic.tool),
                             None,
                             None,
@@ -293,11 +291,11 @@ pub(crate) fn write_reports(
     Ok(reports_ok)
 }
 
-fn write_failed_family(err: &mut dyn Write, code: &str, family_name: &str, message: &str) {
+fn write_failed_family(err: &mut dyn Write, code: ErrorCode, family_name: &str, message: &str) {
     for line in message.lines() {
         dx_output::write_stderr(
             err,
-            format_args!("dx: {code}: audit {family_name}: {line}\n"),
+            format_args!("dx: {}: audit {family_name}: {line}\n", code.name()),
         );
     }
     report_next(err, code);

@@ -9,7 +9,7 @@ use serde_json::{Value, json};
 
 #[inline]
 pub fn error_event(
-    code: &str,
+    code: ErrorCode,
     message: &str,
     path: Option<&str>,
     flag: Option<&str>,
@@ -20,16 +20,14 @@ pub fn error_event(
     Ok(Value::Object(map))
 }
 
-fn known_facts(map: &mut serde_json::Map<String, Value>, code: &str) {
-    if let Some(known) = ErrorCode::parse(code) {
-        let _cause = map.insert("cause".to_owned(), Value::from(known.cause().name()));
-        let _next = map.insert("next".to_owned(), Value::from(known.step()));
-    }
+fn known_facts(map: &mut serde_json::Map<String, Value>, code: ErrorCode) {
+    let _cause = map.insert("cause".to_owned(), Value::from(code.cause().name()));
+    let _next = map.insert("next".to_owned(), Value::from(code.step()));
 }
 
 #[inline]
 pub fn generation_error_event(
-    code: &str,
+    code: ErrorCode,
     message: &str,
     path: Option<&str>,
     phase: Option<&str>,
@@ -59,13 +57,12 @@ pub fn generation_error_event(
 }
 
 fn error_map(
-    code: &str,
+    code: ErrorCode,
     message: &str,
     path: Option<&str>,
     flag: Option<&str>,
     phase: Option<&str>,
 ) -> Result<serde_json::Map<String, Value>, OutputError> {
-    nonempty("code", code)?;
     nonempty("message", message)?;
     if let Some(path_text) = path {
         check_path(path_text)?;
@@ -77,7 +74,7 @@ fn error_map(
         nonempty("phase", ph)?;
     }
     let mut map = base("error");
-    let _unused88 = map.insert("code".to_owned(), Value::String(code.to_owned()));
+    let _unused88 = map.insert("code".to_owned(), Value::from(code.name()));
     let _unused89 = map.insert("message".to_owned(), Value::String(message.to_owned()));
     if let Some(path_text) = path {
         let _unused90 = map.insert("path".to_owned(), Value::String(path_text.to_owned()));
@@ -93,7 +90,7 @@ fn error_map(
 
 #[inline]
 pub fn failure_event(
-    code: &str,
+    code: ErrorCode,
     message: &str,
     phase: Option<&str>,
     facts: &FailureFacts<'_>,

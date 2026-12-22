@@ -82,6 +82,7 @@ USER_BOOK = [
     _doc("Error codes", "error-codes.md"),
     _doc("Dependency sets", "cli/commands/dependency-sets.md"),
     _doc("Scope defaults", "cli/commands/scope-defaults.md"),
+    _doc("Quality tools", "cli/commands/quality-tools.md"),
     _doc("Quality configs", "quality-configs.md"),
     _doc("Bazel preset", "bazel-preset.md"),
     _doc("Supported surface", "supported-surface.md"),

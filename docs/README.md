@@ -18,7 +18,7 @@ Read these in order:
 
 - Start a project: [Tutorial](tutorial.md), [`dx init`](cli/commands/init.md).
 - Build and test: [Build, test, coverage](cli/commands/build-test-coverage.md).
-- Format, lint and typecheck: [Quality](cli/commands/quality.md).
+- Format, lint and typecheck: [Quality](cli/commands/quality.md), [Quality tools](cli/commands/quality-tools.md).
 - Add a dependency: [Generate](cli/commands/generate.md), [Sync](cli/commands/sync.md).
 - Set up CI: [GitHub CI](github-ci.md).
 - Publish a package: [Deploy](cli/commands/deploy.md).
@@ -50,6 +50,7 @@ Read these in order:
 - [Deploy](cli/commands/deploy.md)
 - [Bench](cli/commands/bench.md)
 - [Quality](cli/commands/quality.md)
+- [Quality tools](cli/commands/quality-tools.md)
 - [Check](cli/commands/check.md)
 - [Clean](cli/commands/clean.md)
 - [Lock](cli/commands/lock.md)

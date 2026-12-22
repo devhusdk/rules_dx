@@ -12,10 +12,8 @@ visibility([
 ])
 
 _SHARED_CRATES = [
-    "dx_os_sys_core",
-    "dx_path_core",
-    "dx_path_resolve",
     "dx_portable_name",
+    "dx_tool_sys",
     "quality_exec_schema",
     "quality_manifest",
     "quality_notebook",
@@ -28,6 +26,9 @@ QUALITY_PLAN_CRATES = _SHARED_CRATES + [
     "dx_archive",
     "dx_atomic_fs_core",
     "dx_digest",
+    "dx_host",
+    "dx_os_sys_core",
+    "dx_path_core",
     "quality_adapter",
     "quality_commands",
     "quality_finding",

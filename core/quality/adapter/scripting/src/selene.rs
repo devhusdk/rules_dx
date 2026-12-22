@@ -1,4 +1,4 @@
-use dx_path_core::host::Os;
+use dx_host::Os;
 use serde::Deserialize;
 
 use quality_finding::common::{FileFinding, ParseError, code_name, known_native_for};

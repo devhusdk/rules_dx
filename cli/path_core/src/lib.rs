@@ -1,6 +1,5 @@
 extern crate alloc;
 
-pub mod host;
 pub mod proto_validate;
 pub mod spelling;
 pub mod uri;
@@ -10,6 +9,8 @@ pub use spelling::spell;
 pub use spelling::{Spelling, manifest, msys, native, posix, posix_str};
 pub use uri::{UriError, uri, uri_to_path};
 pub use verbatim::{verbatim, without_verbatim, without_verbatim_in, without_verbatim_str};
+
+use dx_host::drive_prefix;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PathProblem {
@@ -36,12 +37,6 @@ impl PathProblem {
             Self::EmptyComponent => "path must have no empty component",
         }
     }
-}
-
-#[must_use]
-#[inline]
-pub const fn drive_prefix(path: &str) -> bool {
-    matches!(path.as_bytes(), [letter, b':', ..] if letter.is_ascii_alphabetic())
 }
 
 #[must_use]
@@ -181,16 +176,6 @@ mod tests {
             Some(PathProblem::ControlCharacter),
             "an empty component is the least structural rung"
         );
-    }
-
-    #[test]
-    fn drive_prefix_is_the_two_byte_rule() {
-        for path in ["C:", "C:/a", "C:relative", "c:/lowercase", "Z:/a"] {
-            assert!(drive_prefix(path), "drive prefix missed: {path:?}");
-        }
-        for path in ["", "C", ":", "/C:/a", "1:/a", "src/a:b", "CC:/a"] {
-            assert!(!drive_prefix(path), "drive prefix accepted: {path:?}");
-        }
     }
 
     #[test]

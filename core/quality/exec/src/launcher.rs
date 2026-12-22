@@ -1,6 +1,5 @@
 use crate::schema::Runfiles;
-use dx_path_resolve::runfiles::runfiles_dir_beside;
-use dx_path_resolve::{manifest_beside, manifest_for};
+use dx_tool_sys::runfiles::{manifest_beside, manifest_for, runfiles_dir_beside};
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 

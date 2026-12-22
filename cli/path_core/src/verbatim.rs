@@ -34,7 +34,7 @@ pub fn without_verbatim_str(text: &str) -> Cow<'_, str> {
 fn strip_prefix(text: &str) -> Option<(&'static str, &str)> {
     PREFIXES.iter().find_map(|&(prefix, root)| {
         text.strip_prefix(prefix)
-            .filter(|rest| !root.is_empty() || crate::drive_prefix(rest))
+            .filter(|rest| !root.is_empty() || dx_host::drive_prefix(rest))
             .map(|rest| (root, rest))
     })
 }

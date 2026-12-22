@@ -82,10 +82,19 @@ rust_test(
 rust_test(
     name = "env_bin_test",
     size = "small",
-    crate = ":env",
+    srcs = [
+        "src/main.rs",
+        "src/main_tests.rs",
+    ],
+    crate_name = "env",
+    crate_root = "src/main.rs",
     deps = [
         ":dx_env",
         "//cli/error:dx_error",
+        "//cli/output:dx_output",
+        "//cli/path:dx_path",
+        "//cli/path_resolve:dx_path_resolve",
+        "//cli/process:dx_process",
         "//cli/test_scratch:dx_test_scratch",
         "@dx_crates//clap",
         "@dx_crates//tracing",

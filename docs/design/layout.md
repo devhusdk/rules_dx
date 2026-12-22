@@ -32,7 +32,7 @@ Each language owns one top-level directory. `language-skeleton.md` fixes its sha
 
 - A module extension is named after its language (`qt`, `ocaml`), or after its sub-feature if it serves one (`cuda_license`, `zig_deps`).
 - `defs.bzl` is the only file users load. `private/` holds everything else.
-- `cc`, `go`, `haskell` and `zig` each keep a `private/bench_run.rs` with only their output parser. `cli/bench_run` holds the shared runner and the `dx-bench/v1` envelope writer, so every OS gets the same native runner.
+- `cc`, `go`, `haskell` and `zig` each keep a `private/bench_run.rs` with only their output parser, and Rust keeps its parser in `rust/private/tools/bench_report`. `cli/bench_run` holds the shared runner and the `dx-bench/v1` envelope writer, so every OS gets the same native runner.
 - `tests/` holds the language tests, fixtures, Starlark suites and `testdata/`.
 
 ## Labels

@@ -202,7 +202,7 @@ func MarkFixtureTestonly(args language.GenerateArgs, rules ...*rule.Rule) {
 		return
 	}
 	for _, r := range rules {
-		if existingRule(args.File, r) == nil {
+		if ExistingRule(args.File, r.Kind(), r.Name()) == nil {
 			r.SetAttr("testonly", true)
 		}
 	}
@@ -220,12 +220,12 @@ func packageDefaultTestonly(file *rule.File) bool {
 	return false
 }
 
-func existingRule(file *rule.File, r *rule.Rule) *rule.Rule {
+func ExistingRule(file *rule.File, kind, name string) *rule.Rule {
 	if file == nil {
 		return nil
 	}
 	for _, e := range file.Rules {
-		if e.Kind() == r.Kind() && e.Name() == r.Name() {
+		if e.Kind() == kind && e.Name() == name {
 			return e
 		}
 	}

@@ -15,7 +15,7 @@ load("//tools/ide:ide_acquisition.bzl", "ide_acquisition_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs", "module_srcs_glob")
 load("//tools/testing/conformance:defs.bzl", "dx_coverage_test")
 load(":clang_syntax_tests.bzl", "clang_syntax_unit_tests")
-load(":defs_tests.bzl", "cc_wrapper_contract_tests", "objc_library_tests", "objc_warnings_tests")
+load(":defs_tests.bzl", "cc_exec_tool_shared_test", "cc_selected_compiler_shared_test", "cc_wrapper_contract_tests", "objc_library_tests", "objc_warnings_tests")
 load(":failure_tests.bzl", "gcc_unsupported_tests")
 load(":header_language_tests.bzl", "header_language_analysis_tests")
 load(":hub_tests.bzl", "cc_hub_tests")
@@ -352,6 +352,19 @@ cc_toolchain_test(
     tags = ["row:cc_gcc"],
     target_compatible_with = platform_constraints("linux_x86_64"),
     test = "//cc/tests/fixtures/hello:hello_private_header_test",
+)
+
+cc_exec_tool_shared_test(
+    name = "gcc_exec_tool_shared_test",
+    compiler = "gcc",
+    platform = "//tools/platforms:linux_x86_64",
+    target_compatible_with = platform_constraints("linux_x86_64"),
+    tool = "//cc/tests/fixtures/hello",
+)
+
+cc_selected_compiler_shared_test(
+    name = "selected_compiler_shared_test",
+    test = "//cc/tests/fixtures/hello:hello_test",
 )
 
 cc_toolchain_test(

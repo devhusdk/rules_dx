@@ -49,7 +49,7 @@ def qt_rust_library(
         deps = deps + [cxx, cxx_qt],
         allow_unsafe_code = True,
         visibility = visibility,
-        **crate
+        **crate,
     )
     qt_rust_cc_library(
         name = name,
@@ -65,5 +65,5 @@ def qt_rust_library(
         qt = qt,
         copts = copts,
         visibility = visibility,
-        **kwargs
+        **kwargs,
     )

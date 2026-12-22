@@ -3,13 +3,12 @@ use alloc::collections::{BTreeMap, BTreeSet};
 use super::{ReportError, finding_identity};
 use dx_fingerprint::finding::finding_fingerprint;
 use dx_output::{DiagnosticEvent, Severity, Snapshot, sort_diagnostics};
-use line_index::{LineIndex, TextSize, WideEncoding};
-use serde_json::Value;
-use serde_sarif::sarif::{
+use dx_sarif::{
     ArtifactChange, ArtifactContent, ArtifactLocation, Fix, Invocation, Location, Message,
-    Notification, PhysicalLocation, Region, Replacement, ReportingDescriptor,
-    Result as SarifResult, ResultLevel, Run, Sarif, Tool, ToolComponent,
+    Notification, PhysicalLocation, Region, Replacement, ReportingDescriptor, ResultLevel, Run,
+    Sarif, SarifResult, Tool, ToolComponent,
 };
+use line_index::{LineIndex, TextSize, WideEncoding};
 
 #[derive(Debug)]
 pub struct TextLines<'text> {
@@ -117,6 +116,19 @@ const fn sarif_level(severity: Severity) -> ResultLevel {
     }
 }
 
+fn artifact(path: &str) -> ArtifactLocation {
+    ArtifactLocation {
+        uri: Some(path.to_owned()),
+        uri_base_id: None,
+    }
+}
+
+fn message(text: &str) -> Message {
+    Message {
+        text: Some(text.to_owned()),
+    }
+}
+
 fn location(
     finding: &DiagnosticEvent,
     lines: &mut SnapshotLines<'_>,
@@ -141,8 +153,7 @@ fn locate(
         }
         return Ok(None);
     };
-    let artifact = ArtifactLocation::builder().uri(path.clone()).build();
-    if let Some((start, end)) = range {
+    let region = if let Some((start, end)) = range {
         if start > end {
             return Err(ReportError::InvertedRange);
         }
@@ -151,27 +162,22 @@ fn locate(
             .ok_or_else(|| ReportError::MissingSnapshot { path: path.clone() })?;
         let (start_line, start_column) = text.line_col(path, start)?;
         let (end_line, end_column) = text.line_col(path, end)?;
-        let region = Region::builder()
-            .start_line(start_line.cast_signed())
-            .start_column(start_column.cast_signed())
-            .end_line(end_line.cast_signed())
-            .end_column(end_column.cast_signed())
-            .build();
-        let physical = PhysicalLocation::builder()
-            .artifact_location(artifact)
-            .region(region)
-            .build();
-        Ok(Some(
-            Location::builder().physical_location(physical).build(),
-        ))
+        Some(Region {
+            end_column: Some(end_column.cast_signed()),
+            end_line: Some(end_line.cast_signed()),
+            start_column: Some(start_column.cast_signed()),
+            start_line: Some(start_line.cast_signed()),
+        })
     } else {
-        let physical = PhysicalLocation::builder()
-            .artifact_location(artifact)
-            .build();
-        Ok(Some(
-            Location::builder().physical_location(physical).build(),
-        ))
-    }
+        None
+    };
+    Ok(Some(Location {
+        physical_location: Some(PhysicalLocation {
+            artifact_location: Some(artifact(path)),
+            region,
+        }),
+        ..Location::default()
+    }))
 }
 
 fn related_locations(
@@ -182,14 +188,13 @@ fn related_locations(
     for (index, item) in finding.related.iter().enumerate() {
         let mut location = locate(item.path.as_ref(), item.range, finding.snapshot, lines)
             .or_else(|_| locate(item.path.as_ref(), None, finding.snapshot, lines))?
-            .unwrap_or_else(|| Location::builder().build());
+            .unwrap_or_default();
         location.id = Some(i64::try_from(index).unwrap_or(i64::MAX));
-        let text = if item.role.is_empty() {
-            item.message.clone()
+        location.message = Some(if item.role.is_empty() {
+            message(&item.message)
         } else {
-            format!("{}: {}", item.role, item.message)
-        };
-        location.message = Some(Message::builder().text(text).build());
+            message(&format!("{}: {}", item.role, item.message))
+        });
         out.push(location);
     }
     Ok(out)
@@ -234,21 +239,21 @@ fn machine_fix(finding: &DiagnosticEvent, lines: &mut SnapshotLines<'_>) -> Opti
             )
             .ok()??;
             let region = location.physical_location?.region?;
-            replacements.push(
-                Replacement::builder()
-                    .deleted_region(region)
-                    .inserted_content(ArtifactContent::builder().text(text.to_owned()).build())
-                    .build(),
-            );
+            replacements.push(Replacement {
+                deleted_region: region,
+                inserted_content: Some(ArtifactContent {
+                    text: Some(text.to_owned()),
+                }),
+            });
         }
-        changes.push(
-            ArtifactChange::builder()
-                .artifact_location(ArtifactLocation::builder().uri(path.to_owned()).build())
-                .replacements(replacements)
-                .build(),
-        );
+        changes.push(ArtifactChange {
+            artifact_location: artifact(path),
+            replacements,
+        });
     }
-    Some(Fix::builder().artifact_changes(changes).build())
+    Some(Fix {
+        artifact_changes: changes,
+    })
 }
 
 fn result(
@@ -266,44 +271,30 @@ fn result(
             detail: "empty message",
         });
     }
-    let message = Message::builder().text(finding.message.clone()).build();
-    let level = sarif_level(finding.severity);
     let locations = location(finding, lines)?.map(|single| vec![single]);
-    let mut built = match (finding.rule.as_ref(), locations) {
-        (Some(rule), Some(locations)) => SarifResult::builder()
-            .message(message)
-            .level(level)
-            .rule_id(rule.clone())
-            .locations(locations)
-            .build(),
-        (Some(rule), None) => SarifResult::builder()
-            .message(message)
-            .level(level)
-            .rule_id(rule.clone())
-            .build(),
-        (None, Some(locations)) => SarifResult::builder()
-            .message(message)
-            .level(level)
-            .locations(locations)
-            .build(),
-        (None, None) => SarifResult::builder().message(message).level(level).build(),
+    let related = if finding.related.is_empty() {
+        None
+    } else {
+        Some(related_locations(finding, lines)?)
     };
-    if !finding.related.is_empty() {
-        built.related_locations = Some(related_locations(finding, lines)?);
-    }
-    built.rule_index = rule_index;
     let bytes = finding
         .path
         .as_ref()
         .and_then(|path| lines.snapshots.get(&(finding.snapshot, path.clone())))
         .map(String::as_bytes);
-    if let Some(fingerprint) = finding_fingerprint(&finding_identity(finding, bytes)) {
-        built.partial_fingerprints = Some(BTreeMap::from([("dx/v1".to_owned(), fingerprint)]));
-    }
-    if let Some(fix) = machine_fix(finding, lines) {
-        built.fixes = Some(vec![fix]);
-    }
-    Ok(built)
+    let partial_fingerprints = finding_fingerprint(&finding_identity(finding, bytes))
+        .map(|fingerprint| BTreeMap::from([("dx/v1".to_owned(), fingerprint)]));
+    Ok(SarifResult {
+        fixes: machine_fix(finding, lines).map(|fix| vec![fix]),
+        level: Some(sarif_level(finding.severity)),
+        locations,
+        message: message(&finding.message),
+        partial_fingerprints,
+        related_locations: related,
+        rule_id: finding.rule.clone(),
+        rule_index,
+        suppressions: None,
+    })
 }
 
 #[inline]
@@ -361,45 +352,45 @@ pub fn render_sarif_with_failures(
         }
         let descriptors = rules
             .into_iter()
-            .map(|rule| ReportingDescriptor::builder().id(rule.to_owned()).build())
+            .map(|rule| ReportingDescriptor {
+                id: rule.to_owned(),
+            })
             .collect::<Vec<_>>();
-        let driver = ToolComponent::builder()
-            .name(tool.to_owned())
-            .rules(descriptors)
-            .build();
-        let tool_value = Tool::builder().driver(driver).build();
         let failed = failures.get(tool);
-        if complete && failed.is_none() {
-            let mut run = Run::builder().tool(tool_value).results(results).build();
-            run.column_kind = Some(Value::String("unicodeCodePoints".to_owned()));
-            runs.push(run);
-        } else {
-            let mut invocation = Invocation::builder().execution_successful(false).build();
-            invocation.tool_execution_notifications = failed.map(|messages| {
-                messages
-                    .iter()
-                    .map(|text| {
-                        Notification::builder()
-                            .message(Message::builder().text(text.clone()).build())
-                            .level(Value::String("error".to_owned()))
-                            .build()
-                    })
-                    .collect()
-            });
-            let mut run = Run::builder()
-                .tool(tool_value)
-                .results(results)
-                .invocations(vec![invocation])
-                .build();
-            run.column_kind = Some(Value::String("unicodeCodePoints".to_owned()));
-            runs.push(run);
-        }
+        let invocations = (!complete || failed.is_some()).then(|| {
+            vec![Invocation {
+                execution_successful: false,
+                process_start_failure_message: None,
+                tool_configuration_notifications: None,
+                tool_execution_notifications: failed.map(|messages| {
+                    messages
+                        .iter()
+                        .map(|text| Notification {
+                            level: Some("error".to_owned()),
+                            message: message(text),
+                        })
+                        .collect()
+                }),
+            }]
+        });
+        runs.push(Run {
+            column_kind: Some("unicodeCodePoints".to_owned()),
+            invocations,
+            original_uri_base_ids: None,
+            results: Some(results),
+            tool: Tool {
+                driver: ToolComponent {
+                    name: tool.to_owned(),
+                    rules: Some(descriptors),
+                },
+            },
+        });
     }
-    let document = Sarif::builder()
-        .schema("https://json.schemastore.org/sarif-2.1.0.json".to_owned())
-        .runs(runs)
-        .version(Value::String("2.1.0".to_owned()))
-        .build();
+    let document = Sarif {
+        schema: Some("https://json.schemastore.org/sarif-2.1.0.json".to_owned()),
+        runs,
+        version: "2.1.0".to_owned(),
+    };
     Ok(dx_fingerprint::to_json(&document)?)
 }
 
@@ -407,7 +398,7 @@ pub fn render_sarif_with_failures(
 mod tests {
 
     use super::*;
-    use serde_json::json;
+    use serde_json::{Value, json};
 
     fn finding(tool: &str, severity: Severity, path: Option<&str>) -> DiagnosticEvent {
         DiagnosticEvent {
@@ -909,7 +900,7 @@ mod tests {
         assert!(first.partial_fingerprints.is_some());
         assert!(first.rule_index.is_some());
         assert!(typed.runs[0].column_kind.is_some());
-        assert_eq!(typed.version, Value::String("2.1.0".to_owned()));
+        assert_eq!(typed.version, "2.1.0");
         assert_eq!(typed.runs.len(), 2);
         assert_eq!(typed.runs[0].tool.driver.name, "lint-tool");
         assert_eq!(typed.runs[0].results.as_ref().expect("results").len(), 2);

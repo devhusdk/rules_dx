@@ -46,7 +46,7 @@ def csharp_bench(name, *, srcs, deps = None, tags = None, **kwargs):
         srcs = srcs + [Label("//csharp/private:BenchMain.cs")],
         deps = (deps or []) + BENCHMARKDOTNET,
         tags = merge_tags(tags, "dx-bench"),
-        **with_default_size(kwargs)
+        **with_default_size(kwargs),
     )
 
 def csharp_fuzz_test(name, *, srcs, deps = None, visibility = None, tags = None, **kwargs):

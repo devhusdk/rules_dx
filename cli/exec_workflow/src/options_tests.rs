@@ -12,7 +12,7 @@ fn a_users_execution_log_flag_reaches_bazel() {
     let run = harness.probe_with(&inv, &[Some(0i32)]);
     assert_eq!(run.code, 0i32, "{run:?}");
     assert!(run.argv[0].contains(&flag.to_owned()), "{:?}", run.argv);
-    assert!(!harness.workspace.join(".dx/local/explain").exists());
+    assert!(!harness.workspace.join(".cache/dx/explain").exists());
 }
 
 #[test]

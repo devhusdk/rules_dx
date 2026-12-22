@@ -34,7 +34,7 @@ def action_requests(action):
     return requests
 
 def quality_requests(actions):
-    """The requests the plan and standalone runner actions among actions carry; exec actions carry none, and a parse repeats its plan's."""
+    """The requests the plan and standalone runner actions among actions carry; exec and parse actions carry none."""
     return [
         request
         for action in actions

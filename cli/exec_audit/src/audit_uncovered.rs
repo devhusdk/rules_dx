@@ -47,11 +47,11 @@ mod tests {
 }
 use dx_adopt::dependency_sets;
 use dx_error::docs_url;
-use dx_path::state::DX_DIR;
+use dx_path::state::is_dx_dir;
 use std::fs;
 use std::path::Path;
 
-const SKIPPED_DIRS: &[&str] = &["node_modules", DX_DIR, ".git"];
+const SKIPPED_DIRS: &[&str] = &["node_modules", ".git"];
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(super) struct UnownedLock {
@@ -92,6 +92,19 @@ fn unowned_names() -> Result<Vec<(&'static str, &'static str)>, dx_adopt::AdoptE
     Ok(names)
 }
 
+pub(super) fn has_lock(workspace: &Path) -> Result<bool, dx_adopt::AdoptError> {
+    let mut names = unowned_names()?;
+    names.extend(
+        dx_ecosystems::Ecosystem::ALL
+            .into_iter()
+            .flat_map(dx_ecosystems::Ecosystem::lockfiles)
+            .map(|lock| (lock.as_str(), "")),
+    );
+    let mut found = Vec::new();
+    walk(workspace, "", &[], &names, &mut found);
+    Ok(!found.is_empty())
+}
+
 pub(super) fn find_unowned(
     workspace: &Path,
     owned: &[&str],
@@ -124,7 +137,10 @@ fn walk(
             format!("{rel}/{name}")
         };
         if kind.is_dir() {
-            if !name.starts_with("bazel-") && !SKIPPED_DIRS.contains(&name.as_str()) {
+            if !name.starts_with("bazel-")
+                && !SKIPPED_DIRS.contains(&name.as_str())
+                && !is_dx_dir(&entry.path())
+            {
                 walk(&entry.path(), &path, owned, names, found);
             }
             continue;

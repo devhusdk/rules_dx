@@ -1,6 +1,5 @@
 use alloc::collections::BTreeMap;
 use regex::Regex;
-use std::fs;
 use std::path::Path;
 
 use crate::{DepInfo, DepcheckError};
@@ -9,7 +8,7 @@ use super::normalize_lower;
 
 #[inline]
 pub fn parse_dotnet_manifest(path: &Path) -> Result<BTreeMap<String, DepInfo>, DepcheckError> {
-    let text = fs::read_to_string(path).map_err(DepcheckError::ManifestIo)?;
+    let text = dx_conflict::read_to_string(path).map_err(DepcheckError::ManifestIo)?;
     let mut deps = BTreeMap::new();
     let mut group = "Main".to_owned();
     let group_re = Regex::new(r"(?i)^group\s+(\S+)").map_err(DepcheckError::ManifestRegex)?;

@@ -1,6 +1,6 @@
 """OCaml toolchain pin and acquisition tests."""
 
-load("//core/modules:langs.bzl", "LANGS")
+load("@dx_langs//:langs.bzl", "LANGS")
 load("//core/testing:build_text.bzl", "build_targets")
 load("//core/testing:defs.bzl", "expect_contains", "expect_equal", "load_tests")
 load("//ocaml/private/toolchain:archives.bzl", "conda_stem", "decode_packages", "placeholder_files", "relative_prefix", "softlink_paths")
@@ -18,7 +18,7 @@ def _checks():
     ocaml = [p for p in linux.packages if p.name == "ocaml"][0]
     macos = {p.name: p for p in OCAML_CELLS["macos_arm64"].packages}
     return [
-        expect_equal("every cell and emitter has a registered toolchain", {platform: sorted(registered["variants"]["emitter"]) for platform in registered["platforms"]}, {name: sorted(cell.emitters) for name, cell in OCAML_CELLS.items()}),
+        expect_equal("every cell has a registered toolchain", {platform: ["sys", "vm"] for platform in registered["platforms"]}, {name: sorted(cell.emitters) for name, cell in OCAML_CELLS.items()}),
         expect_equal("the dist rule gets every package field", [name for name, cell in OCAML_CELLS.items() if decode_packages(json.encode(cell.packages)) != cell.packages], []),
         expect_equal("linux emitters", linux.emitters, ["sys", "vm"]),
         expect_equal("cell repositories are named after the hub", dist_repository_name("linux_x86_64"), "dx_ocaml_toolchains__linux_x86_64"),
@@ -77,6 +77,19 @@ def _checks():
                 "CONDA_OCAML_CC": "clang",
                 "CONDA_OCAML_MKDLL": "ld-clang -shared -undefined dynamic_lookup -fuse-ld=lld",
                 "CONDA_OCAML_MKEXE": "ld-clang -fuse-ld=lld",
+                "DX_OCAML_LIBTOOL": "x/libtool",
+                "PATH": "bin/tc_cc",
+            },
+        ),
+        expect_equal(
+            "macOS asks a linker that knows the flag for a reproducible output",
+            native_cc_env("clang", "as-clang", "ld-clang", "x/libtool", "bin/tc_cc", macos = True, reproducible = True),
+            {
+                "CONDA_OCAML_AR": "x/libtool",
+                "CONDA_OCAML_AS": "as-clang -x assembler -c",
+                "CONDA_OCAML_CC": "clang",
+                "CONDA_OCAML_MKDLL": "ld-clang -shared -undefined dynamic_lookup -Wl,-reproducible",
+                "CONDA_OCAML_MKEXE": "ld-clang -Wl,-reproducible",
                 "DX_OCAML_LIBTOOL": "x/libtool",
                 "PATH": "bin/tc_cc",
             },

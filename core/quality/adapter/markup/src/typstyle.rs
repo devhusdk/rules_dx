@@ -1,7 +1,7 @@
 use std::path::Path;
 
 use quality_finding::common::{
-    FileFinding, ParseError, as_text, code_name, finding, known_relative, unformatted_at,
+    FileFinding, ParseError, as_text, code_name, finding, known_relative, unformatted_file,
 };
 use quality_finding::{ColumnEncoding, TextPosition, ToolSeverity};
 
@@ -55,7 +55,7 @@ pub fn parse_typstyle(
         };
         let file = known(files, cwd, path)?;
         if !findings.iter().any(|found| found.file == file) {
-            findings.push(unformatted_at(TOOL, file, 1, 1, ColumnEncoding::Scalars));
+            findings.push(unformatted_file(TOOL, file));
         }
     }
     if code == Some(1i32) && findings.is_empty() {
@@ -94,7 +94,7 @@ pub fn parse_typstyle(
             String::new(),
             "syntax error: the source is erroneous".to_owned(),
             ToolSeverity::Error,
-            TextPosition { line: 1, column: 1 },
+            TextPosition::FILE,
             ColumnEncoding::Scalars,
         ));
     }

@@ -1,6 +1,6 @@
 """Curated quality defaults."""
 
-load("//core/modules:langs.bzl", "CORE_FAMILIES", "LANGS")
+load("@dx_langs//:langs.bzl", "CORE_FAMILIES", "LANGS")
 
 visibility(["//config/...", "//core/quality/..."])
 

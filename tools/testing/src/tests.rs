@@ -279,14 +279,12 @@ fn an_update_without_a_checkout_fails_and_names_the_staged_file() {
     perms.set_readonly(true);
     fs::set_permissions(&golden, perms).expect("read-only golden");
     let out = dir.path().join("out");
-    let nogit = dir.path().join("nogit");
     in_child(
         "tests::an_update_without_a_checkout_fails_and_names_the_staged_file",
         dir.path(),
         &[
             ("UPDATE_EXPECT", Path::new("1")),
             ("TEST_UNDECLARED_OUTPUTS_DIR", &out),
-            ("GIT_DIR", &nogit),
         ],
     );
 }
@@ -360,7 +358,7 @@ fn copy_tree_copies_nested_files_and_makes_read_only_ones_writable() {
             .permissions()
             .readonly()
     );
-    dx_os_sys_core::fs::make_writable(&from);
+    dx_tool_sys::fs::make_writable(&from);
 }
 
 #[test]

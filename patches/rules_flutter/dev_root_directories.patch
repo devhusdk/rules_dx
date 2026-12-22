@@ -1,4 +1,5 @@
 Upstream: held (aran/rules_flutter)
+Why: `@flutter_dev_root//:dev_root` names `packages` and `sky_engine` as two directories instead of each of their 5,387 files, so Bazel no longer makes a configured target for each. `dart pub` walks the same tree at run time
 
 diff -ruN a/flutter/private/flutter_dev_root_repo.bzl b/flutter/private/flutter_dev_root_repo.bzl
 --- a/flutter/private/flutter_dev_root_repo.bzl

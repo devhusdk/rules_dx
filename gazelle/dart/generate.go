@@ -77,7 +77,7 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 		}
 	}
 	if !hasPubspec {
-		return common.MergeStaleOwned(args, language.GenerateResult{}, kinds, common.OwnsByName(args, ""))
+		return common.MergeStaleOwned(args, language.GenerateResult{}, kinds, common.OwnsByName(args, ""), writtenMetadata(args.File)...)
 	}
 	content, err := common.ReadSource(filepath.Join(args.Dir, pubManifestFile))
 	if err != nil {
@@ -107,7 +107,10 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 			onDisk[f] = true
 		}
 	}
-	genOuts := common.GenruleOutputs(args.File)
+	var genOuts map[string]bool
+	if args.File != nil {
+		genOuts = common.RuleOutputs(args.File.Rules...)
+	}
 
 	libFiles := make(map[string]bool, len(lib))
 	for _, f := range lib {
@@ -255,9 +258,7 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 	handwritten := map[string]bool{}
 	for _, e := range entries {
 		if e.kind == libKind {
-			m := rule.NewRule(MetadataKind, MetadataName)
-			m.SetAttr("package_name", spec.Name)
-			result.Gen = append(result.Gen, m)
+			result.Gen = append(result.Gen, newMetadata(spec.Name))
 			result.Imports = append(result.Imports, nil)
 			if name := handwrittenLibrary(args.File, e); name != "" {
 				handwritten[name] = true
@@ -280,8 +281,22 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 		result.Imports = append(result.Imports, common.WrapImportSet(e.imports))
 	}
 	return common.MergeStaleOwned(args, result, kinds, func(r *rule.Rule) bool {
-		return !(r.Kind() == libKind && handwritten[r.Name()])
-	})
+		return r.Kind() != MetadataKind && !(r.Kind() == libKind && handwritten[r.Name()])
+	}, writtenMetadata(args.File)...)
+}
+
+func newMetadata(name string) *rule.Rule {
+	m := rule.NewRule(MetadataKind, MetadataName)
+	m.SetAttr("package_name", name)
+	return m
+}
+
+func writtenMetadata(file *rule.File) []*rule.Rule {
+	existing := common.ExistingRule(file, MetadataKind, MetadataName)
+	if existing == nil {
+		return nil
+	}
+	return []*rule.Rule{newMetadata(existing.AttrString("package_name"))}
 }
 
 func handwrittenLibrary(file *rule.File, e *entry) string {

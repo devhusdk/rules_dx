@@ -21,7 +21,7 @@ def _ldc_cell(cell, constraints = [], **fields):
         sha256 = pin["sha256"],
         strip_prefix = pin["strip_prefix"],
         urls = pin["urls"],
-        **fields
+        **fields,
     )
 
 def _unix_cell(cell, linkopts, runtime):

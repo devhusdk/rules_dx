@@ -23,9 +23,6 @@ impl PatchDrops {
                 DxError::from_io(format!("cannot delete {}", patch.path), &error)
             })?;
             edit(root, MODULE, |text| patch_fix::drop_patch(text, patch))?;
-            edit(root, patch_fix::README, |text| {
-                Ok(patch_fix::drop_readme_row(text, patch))
-            })?;
         }
         Ok(())
     }
@@ -53,7 +50,7 @@ fn edit(
         .map_err(|error| DxError::from_io(format!("cannot read {rel}"), &error))?;
     let text_owned = change(&text).map_err(|error| DxError::failure(format!("{rel}: {error}")))?;
     dx_atomic_fs::write_atomic(&path, text_owned.as_bytes())
-        .map_err(|error| DxError::failure(format!("cannot write {rel}: {error}")))
+        .map_err(|error| DxError::from_io(format!("cannot write {rel}: {error}"), &error))
 }
 
 fn root_module(workspace: &Path) -> Result<Option<ModuleFile>, DxError> {

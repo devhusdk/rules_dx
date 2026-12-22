@@ -63,8 +63,8 @@ cc_binary(
         "src/parser-manager.cc",
         "src/parsers/dummy-disassembler.cc",
         "src/parsers/dwarf.cc",
-        "src/parsers/elf-parser.cc",
         "src/parsers/elf.cc",
+        "src/parsers/elf-parser.cc",
         "src/reporter.cc",
         "src/source-file-cache.cc",
         "src/system-mode/file-data.cc",
@@ -79,7 +79,10 @@ cc_binary(
         ":html_data",
         ":system_library_stub",
         ":version",
-    ] + glob(["src/**/*.hh", "src/include/**"]),
+    ] + glob([
+        "src/**/*.hh",
+        "src/include/**",
+    ]),
     copts = [
         "-w",
         "-include",

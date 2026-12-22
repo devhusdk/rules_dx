@@ -2,14 +2,13 @@
 
 load("@rules_go//go:def.bzl", "GoArchive")
 load("//core/quality:family_hooks.bzl", "without")
-load("//core/quality:real_core.bzl", "real_config", "real_config_flag", "real_context", "real_make_aspect", "real_member")
+load("//core/quality:real_core.bzl", "real_config", "real_context", "real_make_aspect", "real_member")
 load("//go/private:go_analysis.bzl", "GO_TOOLCHAIN_TYPE", "GoAnalysisInfo", "go_analysis_aspect", "go_lang_version")
 
 visibility(["//core/quality/testdata", "//tools/testing/conformance", "@dx_quality//..."])
 
 TOOLS = {
     "errcheck": {
-        "config": real_config_flag("//config:config_errcheck"),
         "kind": "upstream",
         "resources": "heavy",
     },
@@ -23,7 +22,6 @@ TOOLS = {
         "resources": "heavy",
     },
     "govet": {
-        "config": real_config_flag("//config:config_govet"),
         "kind": "upstream",
         "resources": "heavy",
     },
@@ -33,7 +31,6 @@ TOOLS = {
         "resources": "light",
     },
     "staticcheck": {
-        "config": real_config_flag("//config:config_staticcheck"),
         "kind": "upstream",
         "resources": "heavy",
     },
@@ -41,18 +38,14 @@ TOOLS = {
 
 SHARD_SPECS = {
     "real_go_format": {
-        "capability": "format",
-        "doc": "Additive Go format family aspect (gofumpt).",
         "toolchains": [config_common.toolchain_type(GO_TOOLCHAIN_TYPE, mandatory = False)],
     },
     "real_go_lint": {
-        "capability": "lint",
         "doc": "Additive Go lint family aspect (errcheck, go vet and staticcheck in one dx_golint pass over rules_go packages).",
         "requires": [go_analysis_aspect],
         "toolchains": [config_common.toolchain_type(GO_TOOLCHAIN_TYPE, mandatory = False)],
     },
     "real_go_typecheck": {
-        "capability": "typecheck",
         "doc": "Additive Go typecheck family aspect (delegated dx_gotype over rules_go packages).",
         "requires": [go_analysis_aspect],
         "toolchains": [config_common.toolchain_type(GO_TOOLCHAIN_TYPE, mandatory = False)],

@@ -1,4 +1,5 @@
 Upstream: held (hermeticbuild/rules_rs)
+Why: Hubs of the `crate` extension share the spoke of a registry crate when they would generate the same one: the same version, checksum, registry settings, platform triples and annotations, the same resolved features, and dependencies that are shared the same way. The hub alias of every such hub points to the one spoke, whose visibility covers all of them, so `dx_crates` and `dx_quality_crates` build a crate like `once_cell` once instead of once per hub. Hubs with other platform triples, such as the `rules_rust` `wasm-bindgen` and `prost` hubs, keep their own spokes because their spokes select on other platforms. Each hub writes `spokes.json`, mapping the `name-version` of every registry crate to the spoke repo it uses, which `@dx_crate_licenses` reads (upstream: held, hermeticbuild/rules_rs; drop when a rules_rs release has it)
 diff --git a/rs/extensions.bzl b/rs/extensions.bzl
 --- a/rs/extensions.bzl
 +++ b/rs/extensions.bzl

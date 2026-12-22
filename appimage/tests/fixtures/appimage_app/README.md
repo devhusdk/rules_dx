@@ -8,7 +8,8 @@ calls a function from a shared library in another package.
 | `app` | `dxappimage`, `greeting.txt`, desktop file, icon, notice, the `app` image and `run_test` |
 | `greet` | `libgreet_shared.so` |
 
-Build on a Linux host:
+Build on a Linux host. On macOS and Windows add `--platform linux_x86_64` to
+`dx build`:
 
 ```sh
 bazel build //appimage/tests/fixtures/appimage_app/app

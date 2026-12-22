@@ -93,7 +93,6 @@
   "quality": {
     "bzl": "haskell/private/quality:haskell.bzl",
     "defaults": {
-      "audit": [],
       "format": [],
       "lint": [
         "typos"

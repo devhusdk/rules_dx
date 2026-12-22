@@ -9,6 +9,8 @@ import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodType;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
+import java.net.URL;
+import java.net.URLClassLoader;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Properties;
@@ -46,7 +48,7 @@ public final class HostedTool {
   /** The entry method's name. */
   private final String method;
 
-  /** The tool's jars. */
+  /** The tool's jars, as {@link ToolJars} wrote them. */
   private final List<String> classpath;
 
   private HostedTool(final String owner, final String method, final List<String> classpath) {
@@ -74,7 +76,11 @@ public final class HostedTool {
     System.setErr(ERR.stream);
     try {
       LogManager.getLogManager().readConfiguration();
-      return CompilerLoader.within(classpath, loader -> invoke(loader, args));
+      return CompilerLoader.within(
+          classpath,
+          loader -> invoke(loader, args),
+          (urls, jdk) ->
+              URLClassLoader.newInstance(urls.toArray(new URL[0]), new ExitCallLoader(jdk)));
     } catch (ReflectiveOperationException err) {
       throw new IOException("cannot run " + owner + "." + method, err);
     } finally {
@@ -98,6 +104,9 @@ public final class HostedTool {
           ? code
           : 0;
     } catch (InvocationTargetException thrown) {
+      if (thrown.getCause() instanceof ExitCall exit) {
+        return exit.code();
+      }
       ERR.stream.print("Exception in thread \"" + Thread.currentThread().getName() + "\" ");
       thrown.getCause().printStackTrace(ERR.stream);
       return 1;

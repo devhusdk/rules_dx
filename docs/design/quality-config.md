@@ -58,13 +58,13 @@ This page fixes the rules for the lint and format configuration that dx ships. T
 ## Files
 
 - A native root config file, when the user has one, wins.
-- Otherwise dx writes the base config to `.dx/local/config/<tool>/base.*`.
+- Otherwise dx writes the base config to `.cache/dx/config/<tool>/base.*`.
 - A user override is a copy of the base in the workspace root. On `dx upgrade` the copy is merged with the new base using a 3-way merge.
-- `.dx/BUILD.bazel` and `.dx/bazelrc` are committed. `.dx/local/` is gitignored and holds the base configs and machine-local settings.
+- `.dx/bazelrc` is committed. `.cache/dx/` is gitignored and holds the base configs and machine-local settings.
 
 ## Security scope and advisory data
 
 - Static analysis and infrastructure-as-code checks are lint.
 - Dependency, secret and image scans belong to `dx security`.
 - SBOM is a report format, not a check.
-- Advisory data is downloaded when `dx security` or `dx license` runs and cached for the day in `.dx/local/advisory/<date>/`.
+- Advisory data is downloaded when `dx security` runs and cached for the day in `.cache/dx/advisory/<date>/`.

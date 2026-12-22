@@ -1,4 +1,5 @@
 Upstream: held (aran/rules_dart)
+Why: `dart_binary`, when a launcher runs its snapshot or kernel, and `dart_test` name their `<name>.launcher.json` in a `launcher_config` output group (empty for an `exe` binary), so the rules_dx forwarders link it beside their own executable without searching the target's runfiles for it. Not posted upstream yet
 
 diff -ruN a/dart/private/dart_binary.bzl b/dart/private/dart_binary.bzl
 --- a/dart/private/dart_binary.bzl

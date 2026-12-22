@@ -1,5 +1,5 @@
 use std::fs;
-use std::fs::{File, TryLockError};
+use std::fs::{DirEntry, File, TryLockError};
 use std::io::{self, ErrorKind, Write as _};
 use std::path::{Path, PathBuf};
 use std::process;
@@ -57,11 +57,7 @@ pub fn lease(root: &Path, limit: u64, holds: &Holds) -> Result<Lease, String> {
         .lock()
         .map_err(|error| format!("cannot lock {}: {error}", guard_path.display()))?;
     let mut held = running(&leases);
-    let nanos = SystemTime::now()
-        .duration_since(SystemTime::UNIX_EPOCH)
-        .map_or(0, |elapsed| {
-            u64::try_from(elapsed.as_nanos()).unwrap_or(u64::MAX)
-        });
+    let nanos = epoch_nanos();
     let name = format!("{nanos}-{}", process::id());
     let lock_path = leases.join(format!("{name}.lock"));
     let lock = open(&lock_path)?;
@@ -93,7 +89,15 @@ pub fn lease(root: &Path, limit: u64, holds: &Holds) -> Result<Lease, String> {
     Ok(Lease { _lock: lock })
 }
 
-fn open(path: &Path) -> Result<File, String> {
+pub(crate) fn epoch_nanos() -> u64 {
+    SystemTime::now()
+        .duration_since(SystemTime::UNIX_EPOCH)
+        .map_or(0, |elapsed| {
+            u64::try_from(elapsed.as_nanos()).unwrap_or(u64::MAX)
+        })
+}
+
+pub(crate) fn open(path: &Path) -> Result<File, String> {
     File::options()
         .create(true)
         .truncate(false)
@@ -140,7 +144,10 @@ fn running(leases: &Path) -> Vec<Holds> {
 }
 
 fn read_record(path: &Path) -> Option<Holds> {
-    let text = fs::read_to_string(path).ok()?;
+    parse_record(&fs::read_to_string(path).ok()?)
+}
+
+fn parse_record(text: &str) -> Option<Holds> {
     let mut lines = text.lines();
     let _nanos: u64 = lines.next()?.parse().ok()?;
     let mut next = || lines.next().map(PathBuf::from);
@@ -154,6 +161,33 @@ fn read_record(path: &Path) -> Option<Holds> {
         install,
         output,
     })
+}
+
+pub(crate) fn outputs(root: &Path) -> Result<Vec<PathBuf>, String> {
+    let mut outputs = Vec::new();
+    for file in listed(&root.join(LEASES))? {
+        let path = file.path();
+        if path.extension().is_some_and(|ext| ext == "lock") {
+            continue;
+        }
+        if let Some(text) = found(&path, fs::read_to_string(&path))? {
+            outputs.extend(parse_record(&text).map(|held| held.output));
+        }
+    }
+    Ok(outputs)
+}
+
+pub(crate) fn listed(dir: &Path) -> Result<Vec<DirEntry>, String> {
+    let entries = fs::read_dir(dir).and_then(Iterator::collect::<io::Result<Vec<_>>>);
+    Ok(found(dir, entries)?.unwrap_or_default())
+}
+
+pub(crate) fn found<T>(path: &Path, read: io::Result<T>) -> Result<Option<T>, String> {
+    match read {
+        Ok(value) => Ok(Some(value)),
+        Err(error) if error.kind() == ErrorKind::NotFound => Ok(None),
+        Err(error) => Err(format!("cannot read {}: {error}", path.display())),
+    }
 }
 
 #[must_use]
@@ -232,7 +266,7 @@ fn evict(root: &Path, limit: u64, held: &[Holds], tag: &str) {
     }
 }
 
-fn move_entry(from: &Path, to: &Path) -> io::Result<()> {
+pub(crate) fn move_entry(from: &Path, to: &Path) -> io::Result<()> {
     match fs::rename(from, to) {
         #[cfg(unix)]
         Err(error) if error.kind() == ErrorKind::PermissionDenied => {
@@ -257,18 +291,12 @@ fn empty_trash(root: &Path) {
 
 #[inline]
 pub fn remove(path: &Path) {
-    dx_os_sys::fs::make_writable(path);
-    if let Err(error) = fs::remove_dir_all(path)
-        && error.kind() != ErrorKind::NotFound
-    {
-        warn(&format!(
-            "nested bazel: cannot delete {}: {error}",
-            path.display()
-        ));
+    if let Err(error) = dx_tool_sys::fs::remove_tree(path) {
+        warn(&format!("nested bazel: {error}"));
     }
 }
 
-fn dirs(parent: &Path) -> Vec<PathBuf> {
+pub(crate) fn dirs(parent: &Path) -> Vec<PathBuf> {
     fs::read_dir(parent)
         .into_iter()
         .flatten()
@@ -280,7 +308,7 @@ fn dirs(parent: &Path) -> Vec<PathBuf> {
         .collect()
 }
 
-fn last_used(path: &Path) -> SystemTime {
+pub(crate) fn last_used(path: &Path) -> SystemTime {
     fs::symlink_metadata(path)
         .and_then(|meta| meta.modified())
         .map_or(SystemTime::UNIX_EPOCH, |time| time.min(SystemTime::now()))

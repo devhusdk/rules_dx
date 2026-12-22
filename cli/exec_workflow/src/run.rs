@@ -332,7 +332,7 @@ mod tests {
     }
 
     #[test]
-    fn run_file_without_runnable_is_operational() {
+    fn run_file_without_runnable_is_a_scope_error() {
         let harness = Harness::new("run-norunnable");
         harness.write_source("pkg/BUILD.bazel", "");
         harness.write_source("pkg/a.py", "x = 1\n");
@@ -341,7 +341,7 @@ mod tests {
             .script_graph(&[graph_rule("//pkg:lib", &["//pkg:a.py"], &[])]);
         harness.query.script_stdout("@@//pkg:lib|False\n");
         let (code, _, err) = harness.run(&["run", "pkg/a.py"]);
-        assert_eq!(code, 1i32, "{err}");
+        assert_eq!(code, 2i32, "{err}");
         assert!(err.contains("no_runnable"), "{err}");
     }
 
@@ -373,7 +373,7 @@ mod tests {
     }
 
     #[test]
-    fn run_ambiguous_is_operational() {
+    fn run_ambiguous_is_a_scope_error() {
         let harness = Harness::new("run-amb");
         harness.write_source("app/BUILD.bazel", "");
         harness.query.script_stdout("//app:two\n//app:one\n");
@@ -381,7 +381,7 @@ mod tests {
             .query
             .script_stdout("@@//app:two|True\n@@//app:one|True\n");
         let (code, _, err) = harness.run(&["run", "app"]);
-        assert_eq!(code, 1i32, "{err}");
+        assert_eq!(code, 2i32, "{err}");
         assert!(err.contains("ambiguous_runnable"), "{err}");
     }
 
@@ -641,12 +641,12 @@ mod tests {
     }
 
     #[test]
-    fn run_pattern_without_runnable_is_operational() {
+    fn run_pattern_without_runnable_is_a_scope_error() {
         let harness = Harness::new("run-pattern-empty");
         harness.write_source("demo/BUILD.bazel", "");
         harness.query.script_stdout("");
         let (code, _, err) = harness.run(&["run", "//demo/..."]);
-        assert_eq!(code, 1i32, "{err}");
+        assert_eq!(code, 2i32, "{err}");
         assert!(err.contains("no_runnable"), "{err}");
     }
 
@@ -729,7 +729,7 @@ mod tests {
         let traced = |argv: &Vec<String>| argv.iter().any(|arg| arg.starts_with("--profile="));
         assert!(traced(&run.argv[0]), "{:?}", run.argv);
         assert!(!traced(&run.argv[1]), "{:?}", run.argv);
-        assert!(harness.workspace.join(".dx/local").join("timings").is_dir());
+        assert!(harness.workspace.join(".cache/dx").join("timings").is_dir());
     }
 
     #[test]
@@ -777,7 +777,7 @@ mod tests {
             .script_graph(&[graph_rule("//pkg:lib", &["//pkg:a.py"], &[])]);
         harness_2.query.script_stdout("@@//pkg:lib|False\n");
         let (code_2, _, err_2) = harness_2.run_with_ci(&["run", "pkg/a.py"], true);
-        assert_eq!(code_2, 1i32, "{err_2}");
+        assert_eq!(code_2, 2i32, "{err_2}");
         assert!(err_2.contains("no_runnable"), "{err_2}");
     }
     #[test]

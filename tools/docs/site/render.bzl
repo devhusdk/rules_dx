@@ -29,9 +29,9 @@ def mdbook_section(title):
     """Returns one sidebar section title of a book."""
     return struct(kind = "section", title = title)
 
-def mdbook_page(title, route, source):
-    """Returns one chapter with the Markdown file it renders."""
-    return struct(kind = "page", route = route, source = source, title = title)
+def mdbook_page(title, route, source, nested = False):
+    """Returns one chapter with the Markdown file it renders, nested under the previous top-level page if asked."""
+    return struct(kind = "page", nested = nested, route = route, source = source, title = title)
 
 def mdbook_chapters_error(chapters):
     """Returns one error string per chapter table mdBook cannot render."""
@@ -40,12 +40,14 @@ def mdbook_chapters_error(chapters):
         return ["docs_site: the book has no chapters"]
     routes = {}
     sections = 0
+    has_parent = False
     for index in range(len(chapters)):
         chapter = chapters[index]
         if index == 0 and chapter.kind != "index":
             errors.append("docs_site: the book must open with the generated index chapter")
         if chapter.kind == "section":
             sections += 1
+            has_parent = False
             if chapter.title.strip() == "":
                 errors.append("docs_site: a sidebar section has no title")
             if index == len(chapters) - 1 or chapters[index + 1].kind == "section":
@@ -61,8 +63,13 @@ def mdbook_chapters_error(chapters):
                           routes[chapter.route] + " and " + chapter.title)
         else:
             routes[chapter.route] = chapter.title
-        if chapter.kind == "page" and chapter.source.strip() == "":
-            errors.append("docs_site: route '" + chapter.route + "' names no source page")
+        if chapter.kind == "page":
+            if chapter.source.strip() == "":
+                errors.append("docs_site: route '" + chapter.route + "' names no source page")
+            if not chapter.nested:
+                has_parent = True
+            elif not has_parent:
+                errors.append("docs_site: nested route '" + chapter.route + "' has no top-level page before it in its section")
         if chapter.title.strip() == "":
             errors.append("docs_site: route '" + chapter.route + "' has no title")
     if sections == 0:
@@ -119,7 +126,8 @@ def mdbook_summary_text(chapters, api_title = ""):
         if chapter.kind == "section":
             lines.append("# " + chapter.title)
         else:
-            lines.append("- [" + chapter.title + "](" + chapter.route + ")")
+            indent = "    " if chapter.kind == "page" and chapter.nested else ""
+            lines.append(indent + "- [" + chapter.title + "](" + chapter.route + ")")
     if api_title != "":
         lines.append("# " + api_title)
     return "\n".join(lines) + "\n"
@@ -131,13 +139,14 @@ def mdbook_index_text(chapters, api_title = ""):
     if landing.intro.strip() != "":
         lines.append(landing.intro)
         lines.append("")
-    pending = ""
+    sections = []
     for chapter in chapters:
         if chapter.kind == "section":
-            pending = chapter.title
-        elif pending != "":
-            lines.append("- [" + pending + "](" + chapter.route + ")")
-            pending = ""
+            sections.append((chapter.title, []))
+        elif sections and not chapter.nested:
+            sections[-1][1].append("[" + chapter.title + "](" + chapter.route + ")")
+    for title, links in sections:
+        lines.append("- **" + title + ":** " + ", ".join(links))
     if api_title != "":
         lines.append("- [" + api_title + "](api.md)")
     return "\n".join(lines) + "\n"
@@ -236,7 +245,7 @@ mdbook_site = rule(
 
 def mdbook_book(name, book_toml, chapters, api = None, testonly = False):
     """Emits the generated book inputs and renders one complete site tree."""
-    mdbook_inputs(name, chapters, api_title = "API Reference" if api else "")
+    mdbook_inputs(name, chapters, api_title = "API reference" if api else "")
     mdbook_site(
         name = name,
         testonly = testonly,

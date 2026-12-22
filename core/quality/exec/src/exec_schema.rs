@@ -86,6 +86,12 @@ impl<'path> Root<'path> {
         if forward != self.path {
             plain.push(forward);
         }
+        // Why: macOS Foundation drops the leading /private from paths, so Swift tools print the short spelling.
+        if let Some(short) = self.path.strip_prefix("/private")
+            && short.starts_with('/')
+        {
+            plain.push(short.to_owned());
+        }
         if let Some((drive, rest)) = drive_split(self.path) {
             let swapped = if drive.is_ascii_uppercase() {
                 drive.to_ascii_lowercase()

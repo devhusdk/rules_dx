@@ -187,19 +187,8 @@ mod tests {
     const DIGEST: &str = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
 
     #[test]
-    fn paths_mirror_result_protocol_rules() {
-        check_path("src/app.py").expect("valid");
-        assert!(check_path("").is_err());
-        assert!(check_path("/abs").is_err());
-        assert!(check_path("C:/Windows/System32/x").is_err());
-        assert!(check_path("a\\b").is_err());
-        assert!(check_path("a//b").is_err());
-        assert!(check_path("./a").is_err());
-        assert!(check_path("a/../b").is_err());
-    }
-
-    #[test]
-    fn path_messages_are_pinned_to_dx_path_ladder() {
+    fn a_path_outside_the_workspace_shape_is_refused_with_its_reason() {
+        check_path("src/app.py").expect("workspace path");
         for (path, reason) in [
             ("", "path must be non-empty"),
             ("/abs", "path must be workspace-relative, not absolute"),

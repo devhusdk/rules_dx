@@ -87,7 +87,7 @@ impl Case {
         seed_rules_dx_lock(case.root(), rules);
         case.write(
             dx_preset::PRESET_FILE,
-            &dx_preset::render_with(dx_preset::DEFAULT_REPO, Some(true)),
+            &dx_preset::render(dx_preset::DEFAULT_REPO),
         );
         case.write(".bazelrc", &format!("{}\n", dx_preset::import_line()));
         case.write(".bazelignore", ".dx\n");

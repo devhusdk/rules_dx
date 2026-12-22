@@ -165,7 +165,7 @@ fn is_yanked(file: &Value) -> bool {
     file.get("yanked").and_then(Value::as_bool).unwrap_or(false)
 }
 
-fn newest(body: &str, prereleases: bool) -> Result<(Version, Option<String>), DxError> {
+pub(crate) fn newest(body: &str, prereleases: bool) -> Result<(Version, Option<String>), DxError> {
     let doc: Value =
         serde_json::from_str(body).map_err(|error| DxError::failure(error.to_string()))?;
     let releases = doc

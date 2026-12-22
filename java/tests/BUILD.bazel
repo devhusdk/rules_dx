@@ -1,12 +1,13 @@
+load("@rules_java//java:defs.bzl", "java_binary")
 load("//core:conformance.bzl", "dx_wrapper_contract_tests")
-load("//core/modules:versions.bzl", "ERROR_PRONE_JVM_FLAGS", "JAVA_MAJOR", "JVM_CHECK_HEAP_FLAGS")
+load("//core/modules:versions.bzl", "ERROR_PRONE_JVM_FLAGS", "JAVA_MAJOR", "JVM_CHECK_HEAP_FLAGS", "JVM_HOST_FLAGS")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//core/testing:defs.bzl", "expect_equal", "expect_true")
 load("//java:defs.bzl", "java_library", "java_test")
 load("//java/private:jazzer.bzl", "jazzer_target_class")
 load("//java/private:kwargs.bzl", "JAVA_ERROR_PRONE_CHECKS", "java_android_kwargs", "java_entry_class", "java_entry_error", "java_entry_kwargs", "java_javacopts_with_warnings_as_errors", "java_test_main_class", "jvm_platforms_name_android")
 load("//java/private/quality:strict_flags.bzl", "JAVAC_STRICT_FLAGS", "KOTLINC_STRICT_FLAGS", "SCALA2_STRICT_FLAGS", "SCALA3_STRICT_FLAGS")
-load("//java/tests:hosted_jar.bzl", "hosted_jar")
+load("//java/private/quality/tools:hosted_jars.bzl", "hosted_jars")
 load("//java/tests:unused_deps_map_test.bzl", "unused_deps_map_test")
 load("//rust:defs.bzl", "rust_test")
 load("//scala/private/quality:scalac_jars.bzl", "runtime_jars_rule", "scalac_toolchain_jars_rule")
@@ -67,13 +68,17 @@ java_test(
     deps = ["//java/private/quality/tools/worker"],
 )
 
-java_library(
+java_binary(
     name = "host_fixture_tool",
-    srcs = ["src/dx/quality/host/FixtureTool.java"],
+    srcs = [
+        "src/dx/quality/host/FixtureCaller.java",
+        "src/dx/quality/host/FixtureTool.java",
+    ],
     javacopts = ["-Xep:SystemOut:OFF"],
+    main_class = "dx.quality.host.FixtureTool",
 )
 
-hosted_jar(
+hosted_jars(
     name = "host_fixture_tool_jar",
     testonly = True,
     tool = ":host_fixture_tool",
@@ -83,7 +88,7 @@ java_test(
     name = "tool_host_test",
     size = "small",
     srcs = ["src/dx/quality/host/ToolHostTest.java"],
-    args = ["$(rlocationpath :host_fixture_tool_jar)"],
+    args = ["$(rlocationpath :host_fixture_tool_jar)"] + JVM_HOST_FLAGS,
     data = [":host_fixture_tool_jar"],
     main_class = "dx.quality.host.ToolHostTest",
     use_testrunner = False,
@@ -91,6 +96,15 @@ java_test(
         "//java/private/quality/tools/jvm_host:jvm_host_lib",
         "//java/private/quality/tools/worker",
     ],
+)
+
+java_test(
+    name = "tool_jars_test",
+    size = "small",
+    srcs = ["src/dx/quality/host/ToolJarsTest.java"],
+    main_class = "dx.quality.host.ToolJarsTest",
+    use_testrunner = False,
+    deps = ["//java/private/quality/tools/jvm_host:jvm_host_lib"],
 )
 
 java_test(
@@ -213,6 +227,7 @@ rust_test(
     crate_root = "pkl_lsp_smoke_test.rs",
     data = [
         "clean.pkl",
+        "two_unused.pkl",
         "unused.pkl",
         "//core/quality/lsp_check",
         "//java/private/quality/tools:pkl_lsp",
@@ -229,6 +244,7 @@ rust_test(
     deps = [
         "//cli/test_scratch:dx_test_scratch",
         "//tools/testing:dx_testing",
+        "@dx_crates//serde_json",
     ],
 )
 
@@ -237,12 +253,10 @@ real_source_target(
     testonly = True,
     starlark_srcs = [
         "BUILD.bazel",
-        "java_toolchain_tests.bzl",
         "jmh_tests.bzl",
         "jvm_compile_tests.bzl",
         "unused_deps_map_test.bzl",
         "jvm_aspects.bzl",
-        "hosted_jar.bzl",
     ],
     tags = ["corpus"],
     visibility = ["//tools/ci:__pkg__"],

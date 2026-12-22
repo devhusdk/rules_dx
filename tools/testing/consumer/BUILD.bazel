@@ -94,6 +94,7 @@ rust_binary(
         ":prebuilt_guard",
         "//cli/adopt:dx_adopt",
         "//cli/families:dx_families",
+        "//core/quality/tool_sys:dx_tool_sys",
         "//tools/testing/nested:dx_nested",
         "@dx_crates//serde_json",
     ],

@@ -341,7 +341,6 @@ fn tail_samples() -> Vec<Value> {
         hint: "h".to_owned(),
         kind: "k".to_owned(),
         line: 3,
-        strength: "hard".to_owned(),
         subject: "s".to_owned(),
     };
     let phase = |event: Value| nest_phase_event(event, "check", "lint", "c1").expect("nest");
@@ -403,7 +402,7 @@ fn tail_samples() -> Vec<Value> {
         })
         .expect("family tools"),
         config_file_event(&ConfigFileEvent {
-            base: Some(".dx/local/config/hlint/base.yaml".to_owned()),
+            base: Some(".cache/dx/config/hlint/base.yaml".to_owned()),
             edited: Some(true),
             file: ".hlint.yaml".to_owned(),
             patch: Some("--- a/.hlint.yaml\n+++ b/.hlint.yaml\n".to_owned()),

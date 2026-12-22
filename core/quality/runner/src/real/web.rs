@@ -1,15 +1,16 @@
-use quality_adapter::json_schema::{self, Filetype, declared_schema};
+use quality_adapter::json_schema;
 use quality_commands::commands;
 use quality_commands::launch::{LaunchError, ResolvedTool};
 use quality_exec_schema::file_url;
 use quality_finding::common::FileFinding;
-use quality_parsers_markup::taplo::{parse_taplo_lint, taplo_schema_offline};
+use quality_parse::remote_schema;
+use quality_parsers_markup::taplo::taplo_schema_offline;
 
 use super::check::{CheckCall, ToolDef};
 use super::split::{CheckInput, SplitCheck, required_config};
 use super::{
-    Invocation, Path, PathBuf, RealBackend, RealTool, RunnerError, each_file_as, execution,
-    missing_base, parse_child, parse_resolved, parse_staged, parsed,
+    Invocation, Path, PathBuf, RealBackend, RealTool, RunnerError, StagedPair, each_file,
+    each_file_as, execution, missing_base, parse_child, parse_known, parse_resolved, parse_staged,
 };
 use core::slice;
 use std::fs;
@@ -20,6 +21,7 @@ pub(super) const MARKDOWN_CHECK_DEFAULT_KINDS: &str =
     include_str!("../../../configs/markdown_check/config.txt");
 
 const PARSED: &[&str] = &[
+    "asciidoctor",
     "biome",
     "djlint",
     "eslint",
@@ -43,6 +45,14 @@ pub(super) fn parser(tool_id: &str, capability: &str) -> Option<&'static str> {
 }
 
 pub(super) const TOOLS: &[ToolDef] = &[
+    ToolDef {
+        id: "asciidoctor",
+        run: |backend, call| {
+            each_file(backend, call, |path| {
+                commands::asciidoctor_check(&call.tool.binary, &[path])
+            })
+        },
+    },
     ToolDef {
         id: "markdown_check",
         run: |backend, call| {
@@ -314,11 +324,7 @@ pub(super) const TOOLS: &[ToolDef] = &[
         run: |backend, call| {
             let tool = call.tool;
             if call.capability != "format" && !tool.upstream_diagnostics.is_empty() {
-                return RealBackend::check_file_family_delegated(
-                    call.tool_id,
-                    tool,
-                    &call.staged.pairs,
-                );
+                return super::delegated::findings(backend, call);
             }
             let format = call.capability == "format";
             let parser = if format { "djlint_format" } else { "djlint" };
@@ -334,6 +340,12 @@ pub(super) const TOOLS: &[ToolDef] = &[
 ];
 
 pub(super) const SPLIT_CHECKS: &[SplitCheck] = &[
+    SplitCheck {
+        each_file: true,
+        id: "asciidoctor",
+        invocation: Some(|input| Ok(commands::asciidoctor_check(&input.tool.binary, input.refs))),
+        per_file_on_failure: |_| false,
+    },
     SplitCheck {
         each_file: false,
         id: "biome",
@@ -466,28 +478,18 @@ pub(super) const SPLIT_CHECKS: &[SplitCheck] = &[
     },
 ];
 
-fn remote_schema(path: &Path) -> Option<String> {
-    let bytes = fs::read(path).ok()?;
-    remote_schema_of(&bytes)
-}
-
-fn remote_schema_of(bytes: &[u8]) -> Option<String> {
-    declared_schema(bytes, Filetype::Toml)
-        .filter(|url| url.starts_with("https://") || url.starts_with("http://"))
-}
-
 pub(super) fn taplo_typecheck_invocations(
     input: &CheckInput<'_>,
     files: &[(String, Vec<u8>)],
-) -> Result<Vec<Invocation>, RunnerError> {
+) -> Result<Vec<(Vec<String>, Invocation)>, RunnerError> {
     let stand_ins = taplo_stand_ins("taplo", input.tool, input.scratch_root)?;
     let root_url = file_url(&input.scratch_root.to_string_lossy());
-    let mut plain: Vec<PathBuf> = Vec::new();
-    let mut pinned: Vec<(PathBuf, String)> = Vec::new();
+    let mut plain: Vec<(String, PathBuf)> = Vec::new();
+    let mut pinned: Vec<(String, PathBuf, String)> = Vec::new();
     for file in files {
         let absolute = super::explicit_steps::staged_path(input.scratch_root, &file.0);
-        let Some(url) = remote_schema_of(&file.1) else {
-            plain.push(absolute);
+        let Some(url) = remote_schema(&file.1) else {
+            plain.push((file.0.clone(), absolute));
             continue;
         };
         if let Some(local) = stand_ins
@@ -505,26 +507,26 @@ pub(super) fn taplo_typecheck_invocations(
                     ),
                 ));
             }
-            pinned.push((absolute, local));
+            pinned.push((file.0.clone(), absolute, local));
         }
     }
     let mut invocations = Vec::new();
     if !plain.is_empty() {
-        let refs: Vec<&Path> = plain.iter().map(PathBuf::as_path).collect();
-        invocations.push(commands::taplo_typecheck(
-            &input.tool.binary,
-            &refs,
-            input.config,
-            None,
+        let refs: Vec<&Path> = plain.iter().map(|file| file.1.as_path()).collect();
+        let invocation = commands::taplo_typecheck(&input.tool.binary, &refs, input.config, None);
+        invocations.push((
+            plain.iter().map(|file| file.0.clone()).collect(),
+            invocation,
         ));
     }
-    for pin in &pinned {
-        invocations.push(commands::taplo_typecheck(
+    for (name, path, schema) in &pinned {
+        let invocation = commands::taplo_typecheck(
             &input.tool.binary,
-            slice::from_ref(&pin.0.as_path()),
+            slice::from_ref(&path.as_path()),
             input.config,
-            Some(&pin.1),
-        ));
+            Some(schema),
+        );
+        invocations.push((vec![name.clone()], invocation));
     }
     Ok(invocations)
 }
@@ -557,44 +559,36 @@ fn taplo_typecheck(
     let tool = call.tool;
     let scratch = &call.staged.scratch;
     let stand_ins = taplo_stand_ins(tool_id, tool, scratch.root())?;
-    let mut plain: Vec<&Path> = Vec::new();
-    let mut pinned: Vec<(&Path, String)> = Vec::new();
+    let mut plain: Vec<&StagedPair> = Vec::new();
+    let mut pinned: Vec<(&StagedPair, String)> = Vec::new();
     let mut findings = Vec::new();
     for pair in &call.staged.pairs {
-        let absolute = &pair.1;
-        let Some(url) = remote_schema(absolute) else {
-            plain.push(absolute);
+        let bytes = fs::read(&pair.1)
+            .map_err(|err| execution(tool_id, format!("read {}: {err}", pair.0)))?;
+        let Some(url) = remote_schema(&bytes) else {
+            plain.push(pair);
             continue;
         };
         match stand_ins
             .as_ref()
             .and_then(|config| json_schema::stand_in_url(config, &url))
         {
-            Some(local) => pinned.push((absolute, local)),
-            None => findings.push(taplo_schema_offline(&absolute.to_string_lossy(), &url)),
+            Some(local) => pinned.push((pair, local)),
+            None => findings.push(taplo_schema_offline(&pair.1.to_string_lossy(), &url)),
         }
     }
-    let mut run = |files: &[&Path], schema: Option<&str>| -> Result<(), RunnerError> {
-        let names: Vec<String> = files
-            .iter()
-            .map(|path| path.to_string_lossy().into_owned())
-            .collect();
-        let strs: Vec<&str> = names.iter().map(String::as_str).collect();
-        let invocation = commands::taplo_typecheck(&tool.binary, files, call.config, schema);
+    let mut run = |files: &[&StagedPair], schema: Option<&str>| -> Result<(), RunnerError> {
+        let paths: Vec<&Path> = files.iter().map(|pair| pair.1.as_path()).collect();
+        let invocation = commands::taplo_typecheck(&tool.binary, &paths, call.config, schema);
         let out = backend.run(tool_id, tool, &invocation, scratch)?;
-        findings.extend(parsed(
-            tool_id,
-            parse_taplo_lint(&out.stderr, out.code, &strs),
-        )?);
+        findings.extend(parse_known(call, "taplo", out, files)?);
         Ok(())
     };
     if !plain.is_empty() {
         run(&plain, None)?;
     }
-    for pair in &pinned {
-        let path = &pair.0;
-        let local = &pair.1;
-        run(slice::from_ref(path), Some(local))?;
+    for (pair, local) in &pinned {
+        run(slice::from_ref(pair), Some(local))?;
     }
     Ok(findings)
 }

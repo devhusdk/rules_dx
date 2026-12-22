@@ -131,7 +131,7 @@ def pub_deploy(name, srcs, package = "", version = "", registry_url = PUB_DEFAUL
         srcs = srcs,
         package_name = pkg,
         version = version,
-        **attrs
+        **attrs,
     )
 
     tool_deployment(name, srcs, build_mode, sbom, size_budget, attrs)

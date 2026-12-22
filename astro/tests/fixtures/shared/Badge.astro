@@ -1,0 +1,15 @@
+---
+interface Props {
+  label: string;
+}
+
+const { label } = Astro.props;
+---
+
+<p class="badge">{label}</p>
+
+<style>
+  .badge {
+    color: teal;
+  }
+</style>

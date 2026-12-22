@@ -38,6 +38,7 @@ jobs:
         run: echo "::error::DX_UPDATE_APP_ID and DX_UPDATE_APP_PRIVATE_KEY are not set, so nothing was built. The pins commit is pushed with the App token, because a commit pushed with the workflow token starts no CI." && exit 1
 
   publish:
+    name: publish
     if: ${{ github.event_name == 'push' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -96,6 +97,7 @@ jobs:
           if-no-files-found: error
 
   upload:
+    name: upload
     needs: build
     runs-on: ubuntu-latest
     timeout-minutes: 60
@@ -136,6 +138,7 @@ jobs:
         run: bash tools/prebuilt/release.sh upload --assets "$RUNNER_TEMP/dx-prebuilt" --repo "$GITHUB_REPOSITORY" --built-for "$GITHUB_REF_NAME" --push "$GITHUB_REF_NAME"
 
   prune:
+    name: prune
     if: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository }}
     runs-on: ubuntu-latest
     timeout-minutes: 30

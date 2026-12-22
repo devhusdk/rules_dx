@@ -1,10 +1,7 @@
 # Android
 
 This directory helps you fetch a pinned Android SDK and build Android apps with rules_dx.
-
-Load its rules in a `BUILD.bazel` file, the file that declares what Bazel
-builds, from `@rules_dx//android:defs.bzl`. The [Android page](https://devhusdk.github.io/rules_dx/docs/languages/android.html) shows
-setup, every rule and the tools dx runs.
+The [Android page](https://devhusdk.github.io/rules_dx/docs/languages/android.html) shows setup, every rule and the tools dx runs.
 
 ## Setup
 

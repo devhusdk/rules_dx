@@ -24,6 +24,7 @@ load(
 load("//qt/private/toolchain:layout_linux.bzl", LINUX_LAYOUT = "LAYOUT")
 load("//qt/private/toolchain:layout_macos.bzl", MACOS_LAYOUT = "LAYOUT")
 load("//qt/private/toolchain:layout_windows.bzl", WINDOWS_LAYOUT = "LAYOUT")
+load("//qt/private/toolchain:modules.bzl", "LAYOUTS", "MODULES")
 load(
     "//qt/private/toolchain:pins.bzl",
     "CELLS",
@@ -50,7 +51,7 @@ load(
     "request_errors",
     "unsupported_hosts",
 )
-load("//qt/private/toolchain:sdk.bzl", "LAYOUTS", "MODULES", "QT_VERSION", "RUNTIME_MIRROR")
+load("//qt/private/toolchain:sdk.bzl", "QT_VERSION", "RUNTIME_MIRROR")
 load("//qt/private/toolchain:tool.bzl", "qt_tool_descriptor")
 
 visibility("private")
@@ -162,7 +163,7 @@ def _pin_checks():
         expect_equal("cells", sorted(CELLS.keys()), ["linux_arm64", "linux_x86_64", "macos_arm64", "windows_arm64", "windows_x86_64"]),
         expect_equal("blocked cells pass the pin checks", [cell for cell in CELLS if CELLS[cell].blocker != "" and cell_errors(cell, CELLS[cell]) != []], []),
         expect_equal("modules", sorted(MODULES.keys()), ["qtbase", "qtdeclarative", "qttools"]),
-        expect_equal("qttools keeps lrelease only", MODULES["qttools"].files, ["bin/lrelease", "modules/Linguist.json", "sbom/qttools-" + QT_VERSION + ".spdx.json"]),
+        expect_equal("qttools keeps lrelease only", MODULES["qttools"].files, ["bin/lrelease", "modules/Linguist.json", "sbom/qttools-{version}.spdx.json"]),
         expect_equal("platform plugins", LINUX_LAYOUT.platform_plugins, ["libqminimal.so", "libqoffscreen.so"]),
         expect_equal("display plugins", LINUX_LAYOUT.display_plugins, {
             "wayland": [
@@ -371,7 +372,7 @@ def _url_checks():
     return [
         expect_equal(
             "qtbase url",
-            url_for(CELLS["linux_x86_64"], "qtbase"),
+            url_for(CELLS["linux_x86_64"], "qtbase", default_request().mirror),
             "https://download.qt.io/online/qtsdkrepository/linux_x64/desktop/qt6_6120/qt6_6120/qt.qt6.6120.linux_gcc_64/" +
             "6.12.0-0-202609280346qtbase-Linux-RHEL_9_6-GCC-Linux-RHEL_9_6-X86_64.7z",
         ),
@@ -383,7 +384,7 @@ def _url_checks():
         ),
         expect_equal(
             "runtime url escapes plus",
-            runtime_url_for(CELLS["linux_x86_64"].runtime, _package("linux_x86_64", "libstdc++")),
+            runtime_url_for(CELLS["linux_x86_64"].runtime, _package("linux_x86_64", "libstdc++"), default_request().runtime_mirror),
             "https://vault.almalinux.org/9.6/BaseOS/x86_64/os/Packages/libstdc%2B%2B-11.5.0-5.el9_5.alma.1.x86_64.rpm",
         ),
         expect_equal(
@@ -393,23 +394,23 @@ def _url_checks():
         ),
         expect_equal(
             "AppStream runtime url",
-            runtime_url_for(CELLS["linux_x86_64"].runtime, _package("linux_x86_64", "libX11")),
+            runtime_url_for(CELLS["linux_x86_64"].runtime, _package("linux_x86_64", "libX11"), default_request().runtime_mirror),
             "https://vault.almalinux.org/9.6/AppStream/x86_64/os/Packages/libX11-1.7.0-11.el9.x86_64.rpm",
         ),
         expect_equal(
             "arm64 qtbase url",
-            url_for(CELLS["linux_arm64"], "qtbase"),
+            url_for(CELLS["linux_arm64"], "qtbase", default_request().mirror),
             "https://download.qt.io/online/qtsdkrepository/linux_arm64/desktop/qt6_6120/qt6_6120/qt.qt6.6120.linux_gcc_arm64/" +
             "6.12.0-0-202609280346qtbase-Linux-Ubuntu_24_04-GCC-Linux-Ubuntu_24_04-AARCH64.7z",
         ),
         expect_equal(
             "arm64 runtime url",
-            runtime_url_for(CELLS["linux_arm64"].runtime, _package("linux_arm64", "libstdc++")),
+            runtime_url_for(CELLS["linux_arm64"].runtime, _package("linux_arm64", "libstdc++"), default_request().runtime_mirror),
             "https://vault.almalinux.org/10.1/BaseOS/aarch64/os/Packages/libstdc%2B%2B-14.3.1-2.1.el10.alma.1.aarch64.rpm",
         ),
         expect_equal(
             "macos qtbase url",
-            url_for(CELLS["macos_arm64"], "qtbase"),
+            url_for(CELLS["macos_arm64"], "qtbase", default_request().mirror),
             "https://download.qt.io/online/qtsdkrepository/mac_x64/desktop/qt6_6120/qt6_6120/qt.qt6.6120.clang_64/" +
             "6.12.0-0-202609280346qtbase-MacOS-MacOS_26-Clang-MacOS-MacOS_26-X86_64-ARM64.7z",
         ),
@@ -526,6 +527,8 @@ def _build_checks():
 
 _REQUIRED = "@required_module//:BUILD.bazel"
 
+_MIRROR = "https://mirror.example.com/qt"
+
 def _module_fake(cell, module):
     calls = []
     present = {}
@@ -536,6 +539,10 @@ def _module_fake(cell, module):
             return struct(dirname = struct(get_child = lambda child: struct(exists = child == "lib")))
         return struct(exists = p in present or p.startswith("_extract/"), realpath = p)
 
+    def download(url, **_options):
+        calls.append("download " + url[0])
+        return struct(wait = lambda: None)
+
     def execute(command):
         calls.append("unpack " + command[-1].rpartition("/")[2])
         return struct(return_code = 0)
@@ -544,7 +551,7 @@ def _module_fake(cell, module):
         attr = struct(
             cell = cell,
             entry = json.encode({"layout": CELLS[cell].layout.os, "spec": cell_spec(CELLS[cell])}),
-            mirror = "",
+            mirror = _MIRROR,
             module = module,
             prefix = cell_repository_name(cell),
             requires = [_REQUIRED],
@@ -553,7 +560,7 @@ def _module_fake(cell, module):
         calls = calls,
         copy = lambda _source, target, **_options: calls.append("copy " + target),
         delete = lambda _path: None,
-        download = lambda **_options: struct(wait = lambda: None),
+        download = download,
         download_and_extract = lambda **options: calls.append("fetch " + options["url"]),
         execute = execute,
         file = lambda *_content, **_options: None,
@@ -569,8 +576,9 @@ def _module_checks():
     ctx = _module_fake("linux_x86_64", "qttools")
     qt_cell(ctx)
     return [
-        expect_equal("a module fetches the 7-Zip its attribute names and unpacks its own archive before it waits for the module it requires", ctx.calls, [
+        expect_equal("a module fetches the 7-Zip and the mirror its attributes name and unpacks its own archive before it waits for the module it requires", ctx.calls, [
             "fetch https://example.com/7z.tar.xz",
+            "download " + url_for(CELLS["linux_x86_64"], "qttools", _MIRROR),
             "unpack " + CELLS["linux_x86_64"].archives["qttools"].archive,
             "wait for the required module",
             "copy lib",

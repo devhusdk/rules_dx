@@ -219,16 +219,7 @@ _DOXYGEN_NOT_APPLICABLE = {
 }
 
 def unmanaged_deps(unmanaged, deps, unmanaged_reason):
-    """Appends the lock files dx has no dependency set for to a deps cell.
-
-    Args:
-        unmanaged: the unmanaged_lockfiles of a lang.json.
-        deps: the dependency sets the cell already names, or None.
-        unmanaged_reason: why those lock files have no set, or None.
-
-    Returns:
-        The deps cell text.
-    """
+    """Returns the deps cell text with the lock files dx has no dependency set for, and why when a reason is given."""
     if not unmanaged:
         return deps
     none = "none for " + " and ".join(["`" + lock + "`" for lock in unmanaged])

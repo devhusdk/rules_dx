@@ -3,6 +3,7 @@ load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("//core:failure_test.bzl", "failure_test")
 load("//core:platform_key.bzl", "except_on")
 load("//core/modules:platforms.bzl", "HOST_PLATFORMS")
+load("//core/testing:binary_check.bzl", "program_check_tests")
 load("//rust:defs.bzl", "rust_binary", "rust_test")
 load("//rust/private/quality:lint_test.bzl", "lint_binary")
 load("//tools/ide:ide_acquisition.bzl", "ide_acquisition_test")
@@ -87,6 +88,14 @@ raw_build_script_prefix_map_test(
     size = "small",
     target_compatible_with = except_on(["@rules_cc//cc/compiler:msvc-cl"]),
     target_under_test = "//tools/docs/rust/fixture:docs_fixture_build_script",
+)
+
+program_check_tests(
+    name = "binary_check",
+    programs = [
+        "//rust/tests/conformance:hello",
+        "//rust/tests/conformance:pass_subject_test",
+    ],
 )
 
 rust_wrapper_registry_tests(

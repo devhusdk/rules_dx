@@ -78,12 +78,11 @@ def resolved_xcode(ctx, kind, owner):
         ))
     return xcode_config, xcode
 
-def check_cell(ctx, kind, cell, sdk, mach_o_platform, platform, platform_type, mnemonic, xcode_config, xcode, inputs):
-    """Runs the library check over one cell and returns its report."""
+def run_cell_check(actions, dx, report, kind, cell, sdk, mach_o_platform, platform, platform_type, mnemonic, xcode_config, xcode, inputs, toolchain = None):
+    """Checks that the Mach-O files of one cell are built for its platform, arch and oldest OS version, and writes report."""
     arch = cell.split("/")[1]
     deployment = str(xcode_config.minimum_os_for_platform_type(platform_type))
-    report = ctx.actions.declare_file(ctx.label.name + ".txt")
-    args = ctx.actions.args()
+    args = actions.args()
     args.add("apple_ops")
     args.add("library-check")
     args.add(kind)
@@ -101,8 +100,8 @@ def check_cell(ctx, kind, cell, sdk, mach_o_platform, platform, platform_type, m
     env = {"PATH": NO_PATH}
     env.update(apple_common.apple_host_system_env(xcode_config))
     env.update(apple_common.target_apple_env(xcode_config, platform))
-    ctx.actions.run(
-        executable = ctx.executable._dx,
+    actions.run(
+        executable = dx,
         arguments = [args],
         inputs = inputs,
         outputs = [report],
@@ -110,8 +109,14 @@ def check_cell(ctx, kind, cell, sdk, mach_o_platform, platform, platform_type, m
         execution_requirements = xcode_config.execution_info(),
         mnemonic = mnemonic,
         resource_set = dx_heavy_resources,
-        progress_message = "Checking the {} library cell of %{{label}}".format(cell),
+        progress_message = "Checking the {} cell of %{{label}}".format(cell),
+        toolchain = toolchain,
     )
+
+def check_cell(ctx, kind, cell, sdk, mach_o_platform, platform, platform_type, mnemonic, xcode_config, xcode, inputs):
+    """Runs the library check over one cell and returns its report."""
+    report = ctx.actions.declare_file(ctx.label.name + ".txt")
+    run_cell_check(ctx.actions, ctx.executable._dx, report, kind, cell, sdk, mach_o_platform, platform, platform_type, mnemonic, xcode_config, xcode, inputs)
     return report
 
 def cell_providers(ctx, cc_infos, report):

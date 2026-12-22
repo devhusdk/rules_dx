@@ -1,5 +1,4 @@
 use crate::procs::*;
-use core::time::Duration;
 #[cfg(unix)]
 use dx_os_sys::process::await_exit_unreaped;
 #[cfg(unix)]
@@ -32,7 +31,7 @@ fn an_exited_child_with_an_open_handle_is_not_alive() {
         .spawn()
         .expect("spawn");
     let pid = child.id();
-    dx_test_wait::pid_gone(pid, Duration::from_secs(30)).unwrap();
+    dx_test_wait::pid_gone(pid, dx_test_wait::time_left()).unwrap();
     assert!(!pid_alive(pid));
     let _: ExitStatus = child.wait().expect("wait");
 }
@@ -76,7 +75,7 @@ fn command_lines_see_a_child_with_a_marker_and_memory() {
         .expect("spawn");
     let pid = child.id();
     let stdout = child.stdout.take().expect("stdout");
-    let ready = dx_test_wait::within("cmd running", Duration::from_secs(30), move || {
+    let ready = dx_test_wait::within("cmd running", dx_test_wait::time_left(), move || {
         let mut line = String::new();
         std::io::BufRead::read_line(&mut std::io::BufReader::new(stdout), &mut line).map(|_| line)
     })
@@ -136,7 +135,7 @@ fn the_command_line_table_has_this_process() {
 pub(crate) fn zombie_child(command: &mut Command) -> Child {
     let child = command.spawn().expect("spawn");
     let raw = child.id().cast_signed();
-    dx_test_wait::within("the child exiting", Duration::from_secs(30), move || {
+    dx_test_wait::within("the child exiting", dx_test_wait::time_left(), move || {
         await_exit_unreaped(raw)
     })
     .unwrap()
@@ -158,14 +157,13 @@ fn an_unreaped_child_is_a_zombie() {
 #[test]
 fn a_child_names_this_process_as_its_parent() {
     let _fork = dx_testing::forking();
-    let mut child = Command::new(dx_testing::process_probe())
-        .arg("--sleep-ms=60000")
-        .spawn()
-        .expect("spawn");
-    let found = parent_and_name(child.id());
-    drop(child.kill());
-    let _: ExitStatus = child.wait().expect("wait");
-    let (parent, name) = found.expect("the child is listed");
+    let child = dx_test_scratch::KillOnDrop::new(
+        Command::new(dx_testing::process_probe())
+            .arg("--hold")
+            .spawn()
+            .expect("spawn"),
+    );
+    let (parent, name) = parent_and_name(child.id()).expect("the child is listed");
     assert_eq!(parent, process::id());
     assert!(name.chars().next().is_some());
 }

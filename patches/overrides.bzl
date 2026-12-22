@@ -1,8 +1,8 @@
-"""Generated from MODULE.bazel and patches/users.bzl by //patches:shipped_generated; refresh with `bazel run //patches:update_generated`."""
+"""Generated from MODULE.bazel by //patches:module_patches; refresh with `bazel run //patches:update_generated`."""
 
 visibility("private")
 
-SHIPPED = json.decode("""[
+OVERRIDES = json.decode("""[
   {
     "name": "rules_rs",
     "patch_strip": 1,
@@ -56,7 +56,8 @@ SHIPPED = json.decode("""[
       "gcc_toolchain/runtime_libs.patch",
       "gcc_toolchain/target_identity.patch",
       "gcc_toolchain/native_include_layout.patch",
-      "gcc_toolchain/reproducible_toolchain.patch"
+      "gcc_toolchain/reproducible_toolchain.patch",
+      "gcc_toolchain/extracted_archive.patch"
     ],
     "version": "0.13.0"
   },
@@ -126,7 +127,13 @@ SHIPPED = json.decode("""[
       "windows_support/host_tools.patch",
       "windows_support/rules_dx_hosts.patch",
       "windows_support/hostarm64_packages.patch",
-      "windows_support/dx_msvc_layout.patch"
+      "windows_support/dx_msvc_layout.patch",
+      "windows_support/pins.patch",
+      "windows_support/reproducible_extensions.patch",
+      "windows_support/dx_cc_extension.patch",
+      "windows_support/license_ids.patch",
+      "windows_support/asan_packages.patch",
+      "windows_support/drop_downloads.patch"
     ],
     "version": "0.5.0"
   },
@@ -217,7 +224,10 @@ SHIPPED = json.decode("""[
   {
     "name": "bazel_skylib",
     "patch_strip": 1,
-    "patches": [],
+    "patches": [
+      "bazel_skylib/analysis_test_plain_transition.patch",
+      "bazel_skylib/analysis_test_own_instrumented_files.patch"
+    ],
     "version": "1.9.2"
   },
   {
@@ -338,6 +348,7 @@ SHIPPED = json.decode("""[
     "name": "rules_flutter",
     "patch_strip": 1,
     "patches": [
+      "rules_flutter/lock_extension.patch",
       "rules_flutter/registered_toolchains_lazy.patch",
       "rules_flutter/fetch_spokes_in_parallel.patch",
       "rules_flutter/fetch_library_dependencies_in_parallel.patch"
@@ -426,7 +437,9 @@ SHIPPED = json.decode("""[
     "name": "aspect_tools_telemetry",
     "opt_in": true,
     "patch_strip": 1,
-    "patches": [],
+    "patches": [
+      "aspect_tools_telemetry/lockfile_notice_fact.patch"
+    ],
     "version": "0.5.1"
   }
 ]""")

@@ -171,9 +171,6 @@ fn collect_target(
     today: &str,
     offline: bool,
 ) -> Result<Option<Assessable>, (&'static str, DxError)> {
-    if !target.lock_covered() {
-        return Ok(None);
-    }
     let label = target.name().to_owned();
     let (locks, key) = match *target {
         AuditTarget::Configured(set) => (
@@ -190,11 +187,15 @@ fn collect_target(
             DxError::from(&error).with_context(format!("failed to assess {label}")),
         )
     })?;
-    let parsed = match *target {
-        AuditTarget::Configured(set) => parse_locked_for_configured(set, &texts),
-    };
-    let (packages, lock_paths) =
-        parsed.map_err(|error| (CODE_AUDIT_FAILED, DxError::from(&error)))?;
+    let AuditTarget::Configured(set) = *target;
+    if matches!(
+        set.ecosystem,
+        Ecosystem::Zig | Ecosystem::Ansible | Ecosystem::Bicep
+    ) {
+        return Ok(None);
+    }
+    let (packages, lock_paths) = parse_locked_for_configured(set, &texts)
+        .map_err(|error| (CODE_AUDIT_FAILED, DxError::from(&error)))?;
     if !target.advisory_covered() {
         if packages.is_empty() || accepted_uncovered.contains(&label.as_str()) {
             return Ok(None);

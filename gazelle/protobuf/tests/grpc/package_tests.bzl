@@ -1,28 +1,19 @@
 """Tests for protos outside the package of the generating rule."""
 
 load("@bazel_skylib//rules:build_test.bzl", "build_test")
-load("//core:failure_test.bzl", "failure_test")
+load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("//csharp:proto.bzl", "csharp_proto_library")
+load("//python:defs.bzl", "python_test")
 load("//python:grpc.bzl", "python_grpc_library")
-load("//typescript/tests:proto_srcs.bzl", "ts_proto_srcs")
+load("//typescript:defs.bzl", "typescript_test")
+load("//typescript:proto.bzl", "typescript_proto_library")
 
 visibility("private")
 
+_ACCOUNT_PROTO = "//typescript/tests/fixtures/proto:account_proto"
+
 def proto_package_tests(name):
-    """Instantiates the tests that generate C# from a proto_library in another package and reject one for Python and TypeScript."""
-    python_grpc_library(
-        name = name + "_py",
-        proto = "//typescript/tests/fixtures/proto:user_proto",
-        py_proto = ":greeter_py_proto",
-        tags = ["manual"],
-        testonly = True,
-    )
-    ts_proto_srcs(
-        name = name + "_ts_srcs",
-        proto = "//typescript/tests/fixtures/proto:user_proto",
-        tags = ["manual"],
-        testonly = True,
-    )
+    """Instantiates the tests that generate C#, Python and TypeScript from a proto_library in another package. The Python and TypeScript proto imports one from a third package, and two targets generate from it."""
     csharp_proto_library(
         name = name + "_cs",
         proto = "//typescript/tests/fixtures/proto:user_proto",
@@ -30,8 +21,61 @@ def proto_package_tests(name):
         testonly = True,
     )
     build_test(name = name + "_cs_test", targets = [":" + name + "_cs"])
-    tests = [":" + name + "_cs_test"]
-    for lang in ["py", "ts"]:
-        failure_test(name = name + "_" + lang + "_test", target = ":" + name + "_" + lang + "_srcs", expected_failure_substring = "must be in the package")
-        tests.append(":" + name + "_" + lang + "_test")
-    native.test_suite(name = name, tests = tests)
+    py_proto_library(
+        name = name + "_py_proto",
+        testonly = True,
+        deps = [_ACCOUNT_PROTO],
+    )
+    stubs = []
+    modules = []
+    for suffix in ["", "_again"]:
+        python_grpc_library(
+            name = name + "_py" + suffix,
+            proto = _ACCOUNT_PROTO,
+            py_proto = ":" + name + "_py_proto",
+            testonly = True,
+        )
+        stubs.append(":" + name + "_py" + suffix)
+        typescript_proto_library(
+            name = name + "_ts" + suffix,
+            testonly = True,
+            proto = _ACCOUNT_PROTO,
+            deps = ["//:node_modules/@bufbuild/protobuf"],
+        )
+        modules.append(":" + name + "_ts" + suffix)
+    python_test(
+        name = name + "_py_test",
+        size = "small",
+        srcs = ["other_package_test.py"],
+        dep_group = "grpc-tests",
+        x86_64_on_windows_arm64 = True,
+        deps = stubs + [
+            ":" + name + "_py_proto",
+            "//gazelle/protobuf/tests/roundtrip/api/v1:v1_py_proto",
+            "@pypi//coverage",
+            "@pypi//grpcio",
+            "@pypi//pytest",
+        ],
+    )
+    typescript_test(
+        name = name + "_ts_test",
+        size = "small",
+        srcs = ["other_package_test.ts"],
+        declaration = True,
+        main = "other_package_test.js",
+        package_json = "//:package_json",
+        runner = "node",
+        tsconfig = "tsconfig.json",
+        deps = modules + [
+            "//:node_modules/@bufbuild/protobuf",
+            "//:node_modules/@types/node",
+        ],
+    )
+    native.test_suite(
+        name = name,
+        tests = [
+            ":" + name + "_cs_test",
+            ":" + name + "_py_test",
+            ":" + name + "_ts_test",
+        ],
+    )

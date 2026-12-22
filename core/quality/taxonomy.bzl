@@ -12,7 +12,7 @@ CORE_TAXONOMY = {
 LANG_JSON_FAMILIES = {
     row["quality"].get("family", lang): row["quality"]["classes"]
     for lang, row in LANGS.items()
-    if "classes" in row.get("quality", {})
+    if row.get("quality", {}).get("classes")
 }
 
 _ROWS = CORE_TAXONOMY | LANG_JSON_FAMILIES

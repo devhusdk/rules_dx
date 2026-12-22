@@ -3,9 +3,5 @@
 visibility("//...")
 
 DATA = {
-    "deployment": {
-        "ios": "17.0",
-        "macos": "14.0",
-    },
     "xcode_version": "16.4",
 }

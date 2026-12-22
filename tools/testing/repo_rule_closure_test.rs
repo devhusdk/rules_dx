@@ -61,6 +61,7 @@ mod tests {
             "cc/private/toolchain/gcc_repo/defs.bzl",
             &[
                 "cc/private/toolchain/gcc_repo/archives.bzl",
+                "core/drop.bzl",
                 "core/private/platform_constraints.bzl",
                 "core/private/toolchain_target.bzl",
             ],
@@ -68,7 +69,10 @@ mod tests {
         ("cli/bep/proto/repo.bzl", &["tools/bazelisk/release.bzl"]),
         ("cli/tests/entrypoint/repos.bzl", &["cli/prebuilt/pins.bzl"]),
         ("core/cell_archive.bzl", &["core/ghcr.bzl"]),
-        ("core/pinned_archive.bzl", &["core/package_metadata.bzl"]),
+        (
+            "core/pinned_archive.bzl",
+            &["core/drop.bzl", "core/package_metadata.bzl"],
+        ),
         (
             "core/quality/artifacts/tool_repo.bzl",
             &["core/quality/artifacts/acquire.bzl"],

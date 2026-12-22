@@ -395,7 +395,7 @@ func sourceOnlyTestImports(tree map[string]*FileFacts, selfContained bool) targe
 }
 
 func (l *rustLang) finish(args language.GenerateArgs, walked []string, edition string, result language.GenerateResult) language.GenerateResult {
-	result, held := yieldToHandwritten(args.File, result)
+	result, held := yieldToHandwritten(args.Config, args.File, result)
 	names := adoptExistingNames(args, edition, result.Gen)
 	maps.Copy(names.rivals, held)
 	separateTestNames(args, walked, edition, names, result.Gen)
@@ -455,7 +455,7 @@ func (l *rustLang) finish(args language.GenerateArgs, walked []string, edition s
 	return mergeStale(args, walked, edition, names.rivals, result)
 }
 
-func yieldToHandwritten(file *rule.File, result language.GenerateResult) (language.GenerateResult, map[*rule.Rule]bool) {
+func yieldToHandwritten(c *config.Config, file *rule.File, result language.GenerateResult) (language.GenerateResult, map[*rule.Rule]bool) {
 	held := make(map[*rule.Rule]bool)
 	if file == nil {
 		return result, held
@@ -471,7 +471,7 @@ func yieldToHandwritten(file *rule.File, result language.GenerateResult) (langua
 		} else {
 			subjects = append(subjects, of, roots[of])
 		}
-		if yielded[of] || r.PrivateAttr(yieldingAttr) != nil && yields(file, r, subjects, held) {
+		if yielded[of] || r.PrivateAttr(yieldingAttr) != nil && yields(c, file, r, subjects, held) {
 			if of == "" {
 				yielded[r.Name()] = true
 			}
@@ -483,15 +483,15 @@ func yieldToHandwritten(file *rule.File, result language.GenerateResult) (langua
 	return kept, held
 }
 
-func yields(file *rule.File, r *rule.Rule, subjects []string, held map[*rule.Rule]bool) bool {
-	root, crate := r.AttrString("crate_root"), ":"+unitTestOf(r)
+func yields(c *config.Config, file *rule.File, r *rule.Rule, subjects []string, held map[*rule.Rule]bool) bool {
+	root, crate := r.AttrString("crate_root"), unitTestOf(r)
 	var rivals []*rule.Rule
 	named := false
 	for _, existing := range file.Rules {
 		if _, owned := rustKinds[existing.Kind()]; !owned && existing.Name() == r.Name() && mentions(file, existing, subjects) {
 			return true
 		}
-		if existing.Kind() != r.Kind() || !hasCrateRoot(file.Pkg, existing, root) && existing.AttrString("crate") != crate {
+		if existing.Kind() != r.Kind() || !hasCrateRoot(file.Pkg, existing, root) && !isSiblingLabel(c, file.Pkg, existing.AttrString("crate"), crate) {
 			continue
 		}
 		rivals = append(rivals, existing)
@@ -633,9 +633,7 @@ func adoptExistingNames(args language.GenerateArgs, edition string, gen []*rule.
 		crate := crates[of]
 		byRoot := func(existing *rule.Rule) bool { return hasCrateRoot(file.Pkg, existing, root) }
 		byCrate := func(existing *rule.Rule) bool {
-			label := existing.AttrString("crate")
-			return existing.AttrString("crate_root") == "" &&
-				(label == ":"+of || existing.Name() == r.Name() && isSiblingLabel(args.Config, file.Pkg, label, of))
+			return existing.AttrString("crate_root") == "" && isSiblingLabel(args.Config, file.Pkg, existing.AttrString("crate"), of)
 		}
 		if root != "" {
 			if !adopt(r, byRoot) && (of == "" || !adopt(r, byCrate)) {
@@ -663,21 +661,21 @@ func adoptExistingNames(args language.GenerateArgs, edition string, gen []*rule.
 		if r.Name() == generated[r] {
 			continue
 		}
-		for _, rival := range rivalRules(file, r, crates[unitTestOf(r)]) {
+		for _, rival := range rivalRules(args.Config, file, r, crates[unitTestOf(r)]) {
 			result.rivals[rival] = true
 		}
 	}
 	return result
 }
 
-func rivalRules(file *rule.File, r *rule.Rule, crate *rule.Rule) []*rule.Rule {
+func rivalRules(c *config.Config, file *rule.File, r *rule.Rule, crate *rule.Rule) []*rule.Rule {
 	root := r.AttrString("crate_root")
 	if root == "" && crate != nil {
 		root = crate.AttrString("crate_root")
 	}
 	var rivals []*rule.Rule
 	for _, existing := range file.Rules {
-		wraps := crate != nil && existing.AttrString("crate") == ":"+crate.Name()
+		wraps := crate != nil && isSiblingLabel(c, file.Pkg, existing.AttrString("crate"), crate.Name())
 		if existing.Kind() != r.Kind() || !wraps && !hasCrateRoot(file.Pkg, existing, root) {
 			continue
 		}

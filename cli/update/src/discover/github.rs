@@ -3,6 +3,7 @@ use crate::edit::gha::{
     parse_workflow_pins, resolve_sha_from_commit_response, split_pin, version_numbers as numbers,
 };
 use alloc::collections::BTreeMap;
+use dx_adopt::scaffold::is_dx_bazel_pin;
 use dx_error::DxError;
 use percent_encoding::{AsciiSet, NON_ALPHANUMERIC, utf8_percent_encode};
 use serde_json::Value;
@@ -95,6 +96,9 @@ pub fn actions(
 pub fn bazelversion(text: &str, base: &str, fetch: &dyn Fetch) -> Findings {
     let mut found = Findings::default();
     let current = text.trim();
+    if is_dx_bazel_pin(current) {
+        return found;
+    }
     if numbers(current).is_none() {
         found.unknown.push(problem(
             BAZELVERSION_SET,
@@ -254,6 +258,7 @@ mod tests {
     use super::*;
     use core::cell::Cell;
     use core::cell::RefCell;
+    use dx_adopt::scaffold::plan_init_files;
 
     const SHA: &str = "0123456789abcdef0123456789abcdef01234567";
 
@@ -412,5 +417,18 @@ mod tests {
         );
         assert_eq!(bazelversion("9.0.0", "b", &fetch), Findings::default());
         assert_eq!(bazelversion("latest", "b", &fetch).unknown.len(), 1);
+    }
+
+    #[test]
+    fn the_bazel_dx_init_pins_is_left_to_dx_upgrade() {
+        let fetch = |url: &str| -> Result<String, DxError> { panic!("looked up {url}") };
+        let files = plan_init_files("demo").expect("init plans");
+        let pin = files
+            .iter()
+            .find(|file| file.path == ".bazelversion")
+            .expect("init writes .bazelversion");
+        assert_eq!(bazelversion(&pin.content, "b", &fetch), Findings::default());
+        let newer = format!("{}0\n", pin.content.trim_end());
+        assert_eq!(bazelversion(&newer, "b", &fetch), Findings::default());
     }
 }

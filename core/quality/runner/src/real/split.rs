@@ -149,6 +149,14 @@ fn planned_path_tools(tool_id: &str, tool: &RealTool) -> Result<Vec<PathTool>, R
         .collect()
 }
 
+fn ran_tool_id<'id>(tool_id: &'id str, tool: &'id RealTool, invocation: &Invocation) -> &'id str {
+    let program = invocation.argv.first().map(Path::new);
+    tool.path_tools
+        .iter()
+        .find(|helper| program == Some(helper.binary.as_path()))
+        .map_or(tool_id, |helper| helper.name.as_str())
+}
+
 fn planned_command(
     tool_id: &str,
     tool: &RealTool,
@@ -490,7 +498,7 @@ fn split_stage_in(
             .and_then(Option::as_ref)
             .map_or((tool_id, tool), |own| (own.0, &own.1));
         step.command = planned_command(step_tool_id, step_tool, found, root)?;
-        step.results = tool_env::check_results(step_tool_id);
+        step.results = tool_env::check_results(ran_tool_id(step_tool_id, step_tool, found));
         step.files = checked.get(at).cloned().flatten();
         step.rendered = rendered.get(at).cloned().flatten();
         step.if_ok = if_ok.get(at).copied().unwrap_or_default();

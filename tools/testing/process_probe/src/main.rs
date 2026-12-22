@@ -30,6 +30,7 @@ Usage: process_probe [options]
   --stdout-text=TEXT            write TEXT to stdout
   --stderr-text=TEXT            write TEXT to stderr
   --sleep-ms=N                  sleep N milliseconds before exiting
+  --hold                        sleep until the test's time is up; for a probe the test ends
   --gate=PATH                   end the sleep early once PATH exists
   --require-env=NAME[=VALUE]    exit 70 unless NAME holds VALUE
   --forbid-env=NAME             exit 71 unless NAME is unset
@@ -43,6 +44,7 @@ Usage: process_probe [options]
   --descendant-own-group        detach the descendant like a daemon, with no output
   --descendant-exit=N           exit code the descendant reports
   --descendant-sleep-ms=N       milliseconds the descendant sleeps
+  --descendant-hold             make the descendant sleep until the test's time is up
   --descendant-stdout-bytes=N   zero bytes the descendant writes to stdout
   --descendant-marker=PATH      file the descendant creates when it finishes
   --marker=PATH                 file this probe creates when it finishes
@@ -126,6 +128,8 @@ const SWITCH_FLAGS: &[&str] = &[
     "--spawn-descendant",
     "--detached-descendant",
     "--descendant-own-group",
+    "--descendant-hold",
+    "--hold",
     "--require-foreground",
     "--ignore-console-ctrl",
 ];
@@ -150,6 +154,7 @@ struct Plan {
     descendant_count_sigint: Option<String>,
     descendant_exit: i32,
     descendant_gate: Option<String>,
+    descendant_hold: bool,
     descendant_marker: Option<String>,
     descendant_own_group: bool,
     descendant_sleep_ms: u64,
@@ -225,6 +230,8 @@ fn parse(args: &[String]) -> Result<Plan, String> {
                     plan.spawn_descendant = true;
                 }
                 "--descendant-own-group" => plan.descendant_own_group = true,
+                "--descendant-hold" => plan.descendant_hold = true,
+                "--hold" => plan.sleep = dx_test_wait::time_left(),
                 _ => plan.spawn_descendant = true,
             }
             continue;
@@ -345,6 +352,9 @@ fn run_descendant(plan: &Plan) -> Result<i32, String> {
         format!("--sleep-ms={}", plan.descendant_sleep_ms),
         format!("--stdout-bytes={}", plan.descendant_stdout_bytes),
     ];
+    if plan.descendant_hold {
+        args.push("--hold".to_owned());
+    }
     if let Some(marker) = plan.descendant_marker.as_ref() {
         args.push(format!("--marker={marker}"));
     }
@@ -364,9 +374,9 @@ fn run_descendant(plan: &Plan) -> Result<i32, String> {
         args = vec![
             "--detached-descendant".to_owned(),
             "--descendant-own-group".to_owned(),
-            "--descendant-sleep-ms=30000".to_owned(),
+            "--descendant-hold".to_owned(),
             format!("--descendant-alive-lock={lock}"),
-            "--sleep-ms=30000".to_owned(),
+            "--hold".to_owned(),
         ];
     }
     let mut base = Command::new(exe);
@@ -401,7 +411,7 @@ fn run_descendant(plan: &Plan) -> Result<i32, String> {
 }
 
 fn wait_for_lock(path: &str) -> Result<(), String> {
-    dx_test_wait::path_appears(Path::new(path), Duration::from_secs(10))
+    dx_test_wait::path_appears(Path::new(path), dx_test_wait::time_left())
         .map_err(|error| format!("the descendant never took {path}: {error}"))
 }
 
@@ -572,12 +582,24 @@ fn signal_group_of(plan: &Plan) -> Result<(), Failure> {
         })
 }
 
+// Why: a test that fails neither opens the gate nor kills a detached probe, but its scratch directory goes away.
 fn sleep_until_gate(plan: &Plan) {
-    let Some(gate) = plan.gate.as_ref() else {
+    let gate = plan.gate.as_ref().map(Path::new);
+    let Some(scratch_file) = gate.or_else(|| plan.alive_lock.as_ref().map(Path::new)) else {
         thread::sleep(plan.sleep);
         return;
     };
-    drop(dx_test_wait::path_appears(Path::new(gate), plan.sleep));
+    let abandoned = || {
+        scratch_file
+            .parent()
+            .is_some_and(|dir| dir != Path::new("") && !dir.exists())
+    };
+    drop(dx_test_wait::watch_until(
+        scratch_file,
+        "the gate opening",
+        plan.sleep,
+        || gate.is_some_and(Path::exists) || abandoned(),
+    ));
 }
 
 fn fail(code: i32, message: &str) -> Failure {
@@ -674,14 +696,14 @@ fn fake_bazel_launch(dir: &Path, app: bool, args: &str) -> Result<i32, String> {
     } else {
         configured
             .arg("--detached-descendant")
-            .arg("--descendant-sleep-ms=120000")
+            .arg("--descendant-hold")
             .arg(format!(
                 "--descendant-alive-lock={}",
                 dir.join(format!("child-{n}")).display()
             ))
     };
     let mut child = command
-        .arg("--sleep-ms=120000")
+        .arg("--hold")
         .arg(format!("--gate={}", dir.join("stop").display()))
         .arg(format!("--alive-lock={}", lock.display()))
         .stdin(Stdio::null())
@@ -937,6 +959,7 @@ mod tests {
             "--print-cwd=1",
             "--print-argv=",
             "--spawn-descendant=yes",
+            "--hold=1",
             "--detached-descendant=1",
             "--ignore-console-ctrl=1",
         ] {

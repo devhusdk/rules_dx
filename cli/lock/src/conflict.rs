@@ -1,3 +1,6 @@
+use std::io;
+use std::path::Path;
+
 #[must_use]
 #[inline]
 pub fn is_conflict_marker(line: &str) -> bool {
@@ -5,6 +8,25 @@ pub fn is_conflict_marker(line: &str) -> bool {
         .into_iter()
         .filter_map(|marker| line.strip_prefix(marker))
         .any(|rest| rest.is_empty() || rest.starts_with(' '))
+}
+
+#[must_use]
+#[inline]
+pub fn conflict_in(text: &str) -> Option<String> {
+    text.lines()
+        .zip(1_usize..)
+        .find(|&(line, _)| is_conflict_marker(line) && !line.starts_with('='))
+        .map(|(_, number)| {
+            format!("merge conflict marker on line {number}; resolve the conflict first")
+        })
+}
+
+#[inline]
+pub fn read_to_string(path: impl AsRef<Path>) -> io::Result<String> {
+    let text = std::fs::read_to_string(path)?;
+    conflict_in(&text).map_or(Ok(text), |conflict| {
+        Err(io::Error::new(io::ErrorKind::InvalidData, conflict))
+    })
 }
 
 #[cfg(test)]

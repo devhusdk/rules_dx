@@ -37,6 +37,7 @@ go_library(
         "buildsnapshot.go",
         "classlang.go",
         "computed.go",
+        "deps.go",
         "directive.go",
         "dirs.go",
         "doc.go",
@@ -79,6 +80,7 @@ go_library(
         "tsconfig.go",
         "walkfollow.go",
         "webcomponent.go",
+        "written.go",
         "xmldecoder.go",
     ],
     embedsrcs = [
@@ -118,6 +120,7 @@ go_test(
         "buildsnapshot_test.go",
         "classlang_test.go",
         "common_test.go",
+        "deps_test.go",
         "dirs_test.go",
         "entries_test.go",
         "erlangnif_test.go",

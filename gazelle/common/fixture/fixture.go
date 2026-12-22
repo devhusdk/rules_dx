@@ -3,9 +3,11 @@ package fixture
 import (
 	"context"
 	"io/fs"
+	"maps"
 	"os"
 	"path"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -79,6 +81,81 @@ func Merge(t testing.TB, newLanguage func() language.Language, args language.Gen
 			t.Errorf("a %s run changed\n%s\nto\n%s", count, once, again)
 			break
 		}
+	}
+	return merged
+}
+
+func MergeDeps(t testing.TB, newLanguage func() language.Language, files map[string]string, build string) string {
+	t.Helper()
+	const rel = "app"
+	root := t.TempDir()
+	WriteAll(t, filepath.Join(root, rel), files)
+	var regular, subdirs []string
+	for _, name := range slices.Sorted(maps.Keys(files)) {
+		if dir, _, nested := strings.Cut(name, "/"); nested {
+			subdirs = append(subdirs, dir)
+		} else {
+			regular = append(regular, name)
+		}
+	}
+	run := func(build string) string {
+		file, err := rule.LoadData(filepath.Join(root, rel, "BUILD.bazel"), rel, []byte(build))
+		if err != nil {
+			t.Fatal(err)
+		}
+		cfg := ResolverConfig(t, file.Directives)
+		cfg.RepoRoot, cfg.ValidBuildFileNames = root, config.DefaultValidBuildFileNames
+		lang := newLanguage()
+		if before, ok := lang.(interface{ Before(context.Context) }); ok {
+			before.Before(context.Background())
+		}
+		lang.Configure(cfg, rel, file)
+		result := lang.GenerateRules(language.GenerateArgs{
+			Config: cfg, Dir: filepath.Join(root, rel), Rel: rel, File: file, RegularFiles: regular, Subdirs: slices.Compact(subdirs),
+		})
+		merger.MergeFile(file, result.Empty, result.Gen, merger.PreResolve, lang.Kinds(), nil)
+		index := resolve.NewRuleIndex(func(*rule.Rule, string) resolve.Resolver { return lang })
+		for _, r := range file.Rules {
+			index.AddRule(cfg, r, file)
+		}
+		index.Finish()
+		for i, r := range result.Gen {
+			lang.Resolve(cfg, index, nil, r, result.Imports[i], label.New("", rel, r.Name()))
+		}
+		if got := refusals(t, lang); len(got) != 0 {
+			t.Fatalf("refusals = %#v, want none", got)
+		}
+		merger.MergeFile(file, result.Empty, result.Gen, merger.PostResolve, lang.Kinds(), nil)
+		return string(file.Format())
+	}
+	once := run(build)
+	if again := run(once); again != once {
+		t.Errorf("a second run changed\n%s\nto\n%s", once, again)
+	}
+	return once
+}
+
+func CheckMergedDeps(t *testing.T, newLanguage func() language.Language, files map[string]string, build, want string) string {
+	t.Helper()
+	merged := MergeDeps(t, newLanguage, files, build)
+	deps := func(text string) string {
+		file, err := rule.LoadData("BUILD.bazel", "app", []byte(text))
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, r := range file.Rules {
+			if expr := r.Attr("deps"); expr != nil {
+				return bzl.FormatString(expr)
+			}
+		}
+		return ""
+	}
+	formatted, err := bzl.ParseBuild("BUILD.bazel", []byte("x(deps = "+want+")\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, want := deps(merged), deps(string(bzl.Format(formatted))); got != want {
+		t.Errorf("deps = %s, want %s", got, want)
 	}
 	return merged
 }

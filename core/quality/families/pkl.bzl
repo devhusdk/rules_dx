@@ -10,7 +10,6 @@ TOOLS = {
         "fallback": "a pkl executable",
         "kind": "file",
         "resources": "medium",
-        "shard": "pkl",
     },
 }
 
@@ -18,12 +17,10 @@ SHARD_SPECS = {
     "real_pkl_format": {
         "capability": "format",
         "doc": "Additive Pkl format family aspect (pkl format).",
-        "shard": "pkl",
     },
     "real_pkl_typecheck": {
         "capability": "typecheck",
         "doc": "Additive Pkl typecheck family aspect (pkl eval, offline, one module per run).",
-        "shard": "pkl",
     },
 }
 
@@ -36,6 +33,7 @@ HOOKS = {"pkl": _FILES_HOOK}
 _CFG = real_config(
     tools = TOOLS,
     shard_specs = SHARD_SPECS,
+    shard = "pkl",
     hook_order = HOOK_ORDER,
     context_hooks = HOOKS,
 )

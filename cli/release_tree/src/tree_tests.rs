@@ -61,6 +61,7 @@ fn a_later_copy_replaces_a_read_only_one() {
     let mut read_only = fs::metadata(&first).expect("stat first").permissions();
     read_only.set_readonly(true);
     fs::set_permissions(&first, read_only).expect("make first read-only");
+    dx_test_scratch::obey_permissions();
     let out = root.join("out");
     let result = run(&args(&[
         out.to_str().unwrap_or_default(),

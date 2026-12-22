@@ -32,6 +32,7 @@ ruby_test(
 
 dx_direct_sources_test(
     name = "greeter_spec_quality_test",
+    size = "small",
     expected = {"ruby": ["greeter_spec.rb"]},
     target_under_test = ":greeter_spec",
 )

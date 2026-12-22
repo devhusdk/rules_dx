@@ -3,6 +3,7 @@
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("//core:platform_analysistest.bzl", "platform_actions_test")
 load("//core:platform_key.bzl", "strip_exe")
+load("//core/testing:defs.bzl", "coverage_subject_settings")
 load("//tools/testing:analysis_actions.bzl", "launch_descriptor_lines")
 
 visibility(["//haskell/tests/fixtures/coverage"])
@@ -33,7 +34,7 @@ def _coverage_impl(ctx):
 _coverage_on_test = analysistest.make(
     _coverage_impl,
     attrs = {"expect_lcov": attr.bool(default = True)},
-    config_settings = {"//command_line_option:collect_code_coverage": True},
+    config_settings = coverage_subject_settings(),
 )
 
 _coverage_off_test = analysistest.make(

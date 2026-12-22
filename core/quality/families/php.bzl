@@ -13,14 +13,12 @@ TOOLS = {
         "fallback": "@rules_dx//config:tool_phpcs_default",
         "kind": "setting",
         "resources": "medium",
-        "shard": "php",
     },
     "phpstan": {
         "config": real_config_flag("//config:config_phpstan"),
         "fallback": "@rules_dx//config:tool_phpstan_default",
         "kind": "setting",
-        "resources": "heavy",
-        "shard": "php",
+        "resources": "medium",
     },
 }
 
@@ -33,13 +31,11 @@ SHARD_SPECS = {
     "real_php_lint": {
         "capability": "lint",
         "doc": "Additive PHP lint family aspect (phpcs).",
-        "shard": "php",
     },
     "real_php_typecheck": {
         "capability": "typecheck",
         "doc": "Additive PHP typecheck family aspect (phpstan).",
         "extra_attrs": _PHPSTAN_ATTRS,
-        "shard": "php",
     },
 }
 
@@ -78,6 +74,7 @@ HOOKS = {"phpstan": _phpstan_hook}
 _CFG = real_config(
     tools = TOOLS,
     shard_specs = SHARD_SPECS,
+    shard = "php",
     hook_order = HOOK_ORDER,
     context_hooks = HOOKS,
 )

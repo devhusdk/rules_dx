@@ -344,6 +344,35 @@ fn split_flags_name_what_is_missing() {
 }
 
 #[test]
+fn parse_rejects_malformed_flags() {
+    for (argv, wanted) in [
+        (vec!["--bogus"], "unknown argument --bogus"),
+        (
+            vec!["--output", "o", "--json={}"],
+            "unknown argument --json={}",
+        ),
+        (vec!["--capture", "c"], "--capture comes before --output"),
+        (vec!["--output"], "--output needs a value"),
+        (
+            vec!["--output", "o", "--capture", "c", "--capture", "d"],
+            "--capture given twice",
+        ),
+        (vec!["--output", "o"], "missing --capture"),
+        (
+            vec!["--output", "o", "--capture", "c"],
+            "missing --parse-plan",
+        ),
+    ] {
+        let args: Vec<String> = argv.iter().map(|arg| (*arg).to_owned()).collect();
+        assert_eq!(
+            crate::split::parse_args(&args),
+            Err(wanted.to_owned()),
+            "{argv:?}"
+        );
+    }
+}
+
+#[test]
 fn grouped_flags_plan_and_parse_each_shard_as_alone() {
     let shards = [fixture("format", "a=1\n"), fixture("lint", "a = 1\n")];
     let path = |file: &Path| file.to_str().unwrap().to_owned();
@@ -356,20 +385,17 @@ fn grouped_flags_plan_and_parse_each_shard_as_alone() {
             capture(vec![staged_run(shard, 0i32, Vec::new())]).to_json(),
         )
         .unwrap();
-        let request = request_flags(&path(&shard.request));
         let grouped_plan = path(&shard.root.join("grouped-plan.json"));
         let grouped_parse_plan = path(&shard.root.join("grouped-parse-plan.json"));
         let grouped = path(&shard.root.join("grouped.pb"));
         plan_flags.extend(["--output".to_owned(), grouped_plan]);
         plan_flags.extend(["--parse-plan".to_owned(), grouped_parse_plan.clone()]);
-        plan_flags.extend(request.iter().cloned());
+        plan_flags.extend(request_flags(&path(&shard.request)));
         parse_flags.extend(["--output".to_owned(), grouped]);
         parse_flags.extend(["--capture".to_owned(), path(&capture_path)]);
         parse_flags.extend(["--parse-plan".to_owned(), grouped_parse_plan]);
         parse_flags.extend(["--shard".to_owned(), "core".to_owned()]);
-        parse_flags.extend(request);
         parse(
-            &path(&shard.request),
             &parse_plan_of(&path(&shard.plan)),
             &path(&capture_path),
             &path(&shard.root.join("alone.pb")),

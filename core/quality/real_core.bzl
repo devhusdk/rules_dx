@@ -387,7 +387,6 @@ def _split_actions(ctx, splits):
             parse_args.add("--capture", captures[index])
             parse_args.add("--parse-plan", parse_plans[index])
             parse_args.add("--shard", splits[index].shard.name)
-            _add_request(parse_args, splits[index].request)
         ctx.actions.run(
             executable = ctx.executable._quality_parse,
             inputs = depset([captures[index] for index in indexes] + [parse_plans[index] for index in indexes], transitive = [inputs]),

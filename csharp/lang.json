@@ -46,20 +46,8 @@
     "windows_x86_64"
   ],
   "pins": [],
-  "entry_points": [
-    "csharp_proto_library",
-    "csharp_library",
-    "csharp_binary",
-    "csharp_test",
-    "csharp_bench",
-    "csharp_fuzz_test",
-    "csharp_doc_shard"
-  ],
   "quality": {
     "bzl": "dotnet/private/quality:dotnet.bzl",
-    "classes": [
-      "csharp"
-    ],
     "file_extensions": [
       ".cs",
       ".csproj"

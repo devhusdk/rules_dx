@@ -220,7 +220,13 @@ fn run(
         .iter()
         .filter(|candidate| registry_for(&registries, candidate) == Some(Registry::Bcr))
         .collect();
-    let (patches, checked) = patch_drop::find(runner, workspace, temp_dir, &bcr);
+    let (patches, checked) = patch_drop::find(
+        runner,
+        &invocation.bazel_startup_options,
+        workspace,
+        temp_dir,
+        &bcr,
+    );
     if let Err(error) = checked {
         found.errors.push(LookupError {
             set: patch_fix::UPSTREAM_TARGET.to_owned(),

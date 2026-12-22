@@ -1685,6 +1685,7 @@ fn flag_released_patches(
     };
     let flagged = match dx_exec_update::released_in_bumps(
         base.runner,
+        &base.request.bazel_startup_options,
         base.workspace,
         base.temp_dir,
         &before,

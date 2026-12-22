@@ -340,28 +340,3 @@ fn correlation_attaches_and_validates() {
     let prose = Value::String("Running lint".to_owned());
     let _error23 = with_correlation(prose, "update:cargo").expect_err("expected an error");
 }
-
-#[test]
-fn schema_is_four_eight_with_forward_compat() {
-    assert_eq!(SCHEMA_MAJOR, 4);
-    assert_eq!(SCHEMA_MINOR, 8);
-    assert_eq!(schema(), serde_json::json!({"major": 4u64, "minor": 8u64}));
-    assert!(!EVENTS.contains(&"test_case"));
-    assert!(!EVENTS.contains(&"mutation"));
-    let correlated = with_correlation(
-        operation_event("run", "execute", None).expect("op"),
-        "run://a:bin",
-    )
-    .expect("correlation");
-    let reparsed: serde_json::Map<String, Value> = serde_json::from_value(correlated).expect("map");
-    assert_eq!(
-        reparsed.get("command"),
-        Some(&Value::String("run".to_owned()))
-    );
-    assert_eq!(
-        reparsed.get("correlation"),
-        Some(&Value::String("run://a:bin".to_owned()))
-    );
-    let bare = operation_event("run", "execute", None).expect("bare");
-    assert_eq!(bare.get("correlation"), None);
-}

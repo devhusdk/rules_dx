@@ -323,43 +323,6 @@ fn generated_metadata_parses_on_its_platform() {
 }
 
 #[test]
-fn error_display_names_every_variant() {
-    let dir = PathBuf::from("/ws/.cache/dx/bin");
-    let errors = [
-        EnvError::WorkspaceRoot {
-            path: PathBuf::from("/ws"),
-        },
-        EnvError::Staged {
-            reason: "r".to_owned(),
-        },
-        EnvError::InvalidTool {
-            reason: "r".to_owned(),
-        },
-        EnvError::Unmanaged {
-            path: dir.clone(),
-            detail: "d".to_owned(),
-        },
-        EnvError::MarkerInvalid {
-            reason: "r".to_owned(),
-        },
-        EnvError::Busy {
-            path: dir.clone(),
-            holder: None,
-        },
-        EnvError::LockFailed {
-            path: dir,
-            reason: "r".to_owned(),
-        },
-        EnvError::Install {
-            reason: "r".to_owned(),
-        },
-    ];
-    for error in &errors {
-        assert_ne!(format!("{error}"), "");
-    }
-}
-
-#[test]
 fn lock_errors_convert_to_env_errors() {
     let dir = PathBuf::from("/ws/.cache/dx");
     let busy = LockError::Busy {

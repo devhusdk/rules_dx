@@ -8,21 +8,21 @@ import (
 	"github.com/devhusdk/rules_dx/gazelle/common/treesitter"
 )
 
-var APISpec = &common.ClassAPISpec{Scan: Scan, Uses: Uses}
-
 const constructor = "<init>"
 
-func Scan(content []byte) (string, map[string]map[string][]string, error) {
-	tree := treesitter.Parse(grammar(), content)
-	defer tree.Release()
+func treeAPI(tree *treesitter.Tree, pkg string, pkgErr error) common.SourceAPI {
 	if tree.Root == nil {
-		return "", nil, nil
-	}
-	pkg, err := packageOf(tree)
-	if err != nil {
-		return "", nil, err
+		return common.SourceAPI{}
 	}
 	imports := explicitImports(tree)
+	api := common.SourceAPI{Uses: treeUses(tree, imports)}
+	if pkgErr == nil {
+		api.Exposed = treeExposed(tree, pkg, imports)
+	}
+	return api
+}
+
+func treeExposed(tree *treesitter.Tree, pkg string, imports map[string]string) map[string]map[string][]string {
 	out := make(map[string]map[string][]string)
 	for _, c := range tree.Root.Children() {
 		kind := tree.Type(c)
@@ -43,17 +43,11 @@ func Scan(content []byte) (string, map[string]map[string][]string, error) {
 		}
 		out[name] = members
 	}
-	return pkg, out, nil
+	return out
 }
 
-func Uses(content []byte) map[string]map[string]bool {
-	tree := treesitter.Parse(grammar(), content)
-	defer tree.Release()
+func treeUses(tree *treesitter.Tree, imports map[string]string) map[string]map[string]bool {
 	out := make(map[string]map[string]bool)
-	if tree.Root == nil {
-		return out
-	}
-	imports := explicitImports(tree)
 	key := func(segs []string) string {
 		if len(segs) == 1 {
 			if fqn, ok := imports[segs[0]]; ok {

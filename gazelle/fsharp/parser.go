@@ -60,12 +60,6 @@ func openTypePath(tree *treesitter.Tree, n *treesitter.Node) string {
 	return ""
 }
 
-func topDeclTree(content []byte) (topDecl, bool) {
-	tree := treesitter.Parse(grammar(), content)
-	defer tree.Release()
-	return treeTopDecl(tree, content)
-}
-
 func treeTopDecl(tree *treesitter.Tree, content []byte) (topDecl, bool) {
 	if tree.Root == nil {
 		return topDecl{}, false
@@ -202,11 +196,6 @@ func parseTopDecl(lines []string) (topDecl, bool) {
 		return topDecl{}, false
 	}
 	return topDecl{}, false
-}
-
-func ParsePackage(content []byte) (string, error) {
-	decl, ok := topDeclTree(content)
-	return sourceFacts{decl: decl, hasDecl: ok}.pkg(), nil
 }
 
 func (f sourceFacts) pkg() string {

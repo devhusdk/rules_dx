@@ -52,12 +52,6 @@ func treeImports(tree *treesitter.Tree) []string {
 	return out
 }
 
-func ParsePackage(content []byte) (string, error) {
-	tree := treesitter.Parse(grammar(), content)
-	defer tree.Release()
-	return treePackage(tree)
-}
-
 func treePackage(tree *treesitter.Tree) (string, error) {
 	var names []string
 	if tree.Root != nil {

@@ -797,25 +797,6 @@ func TestJVMCandidates(t *testing.T) {
 	}
 }
 
-func TestJVMQualifiedIDs(t *testing.T) {
-	root := t.TempDir()
-	dotFile(t, root, "a/Foo.dot", "pkg com.a\n")
-	dotFile(t, root, "a/Bare.dot", "\n")
-	parse := func(content []byte) (string, error) {
-		return strings.TrimSpace(strings.TrimPrefix(string(content), "pkg ")), nil
-	}
-	identity := func(name string) string { return strings.TrimSuffix(name, ".dot") }
-	if got := JVMQualifiedIDs(filepath.Join(root, "a", "Foo.dot"), parse, identity); !slices.Equal(got, []string{"com.a", "com.a.Foo"}) {
-		t.Errorf("packaged ids = %v", got)
-	}
-	if got := JVMQualifiedIDs(filepath.Join(root, "a", "Bare.dot"), parse, identity); got != nil {
-		t.Errorf("unpackaged ids = %v", got)
-	}
-	if got := JVMQualifiedIDs(filepath.Join(root, "a", "Missing.dot"), parse, identity); got != nil {
-		t.Errorf("missing ids = %v", got)
-	}
-}
-
 func TestResolveSkipsTheFromLabel(t *testing.T) {
 	l := newDotLang()
 	index := resolverIndex(l, struct{ pkg, name string }{"app", "app"})

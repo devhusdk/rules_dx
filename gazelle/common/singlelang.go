@@ -76,7 +76,7 @@ type SingleLangSpec struct {
 	IsIndexSource func(name string) bool
 	Directives    []string
 	External      string
-	API           *APISpec
+	Source        func(path string) ([]string, SourceAPI)
 	ConfigureExt  func(c *config.Config, rel string, f *rule.File, rep Reporter)
 }
 
@@ -228,7 +228,7 @@ func (l *SingleLang) Imports(_ *config.Config, r *rule.Rule, f *rule.File) []res
 			continue
 		}
 		path := filepath.Join(filepath.Dir(f.Path), src)
-		if l.spec.API != nil {
+		if l.spec.Source != nil {
 			for _, id := range l.indexSource(path) {
 				add(id)
 			}

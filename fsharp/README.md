@@ -88,7 +88,9 @@ bazel run @rules_dx//dx/launch:dx -- typecheck //app/...
 ```
 
 `fsc` compiles each target a second time with the pinned F# compiler and
-reports its `FS` diagnostics. See the
+reports its `FS` diagnostics. It checks every framework in a
+`target_frameworks` list. When `target_frameworks` is a `select()`, only the
+framework it resolves to is checked. See the
 [quality config table](https://github.com/devhusdk/rules_dx/blob/main/docs/cli/commands/quality.md).
 
 ## Coverage

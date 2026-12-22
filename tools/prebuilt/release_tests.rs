@@ -508,6 +508,7 @@ fn the_registry_names_each_prebuilt_asset_once() {
 }
 
 fn git(dir: &Path, args: &[&str]) -> String {
+    dx_test_git::pin_git();
     let mut command = super::git(dir, args);
     let _configured: &mut Command = command
         .env("GIT_CONFIG_NOSYSTEM", "1")

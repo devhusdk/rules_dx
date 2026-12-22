@@ -15,9 +15,8 @@ fn bytes(encoded: &str) -> Vec<u8> {
 fn fixture_pin() -> Pin {
     Pin {
         arch: "x86_64",
-        asset: "PortableGit-1.0.0.1-64-bit.7z.exe",
         sha256: SFX_SHA256,
-        tag: "v1.0.0.windows.1",
+        url: "https://example.com/v1.0.0.windows.1/PortableGit-1.0.0.1-64-bit.7z.exe",
         version: "1.0.0.1",
     }
 }
@@ -39,19 +38,15 @@ fn pins_cover_both_windows_architectures() {
         let pin = pin_for(arch).expect("pin");
         assert_eq!(pin.sha256.len(), 64);
         assert!(pin.sha256.bytes().all(|second| second.is_ascii_hexdigit()));
-        assert!(pin.asset.starts_with("PortableGit-"));
-        assert!(pin.asset.contains(pin.version));
-        assert!(pin.tag.starts_with('v'));
+        assert!(pin.asset().starts_with("PortableGit-"));
+        assert!(pin.asset().contains(pin.version));
     }
     assert_eq!(pin_for("riscv64"), None);
 }
 
 #[test]
-fn pin_url_names_the_release_asset() {
-    assert_eq!(
-        fixture_pin().url(),
-        "https://github.com/git-for-windows/git/releases/download/v1.0.0.windows.1/PortableGit-1.0.0.1-64-bit.7z.exe"
-    );
+fn a_pin_names_the_asset_its_url_ends_with() {
+    assert_eq!(fixture_pin().asset(), "PortableGit-1.0.0.1-64-bit.7z.exe");
 }
 
 #[test]

@@ -1,5 +1,5 @@
 use super::test_support::{
-    Harness, SeenEnv, TEST_AUDIT_TODAY, events_of_kind, finished_event, json_events,
+    Harness, SeenEnv, TEST_AUDIT_TODAY, events_of_kind, finished_event, json_events, runs_git,
 };
 use alloc::rc::Rc;
 use core::cell::RefCell;
@@ -305,7 +305,7 @@ struct RealGit;
 
 impl QueryRunner for RealGit {
     fn run_query(&self, argv: &[String], cwd: &Path) -> io::Result<QueryResult> {
-        if argv.first().map(String::as_str) != Some("git") {
+        if !runs_git(argv) {
             return Err(io::Error::other(format!("unexpected query {argv:?}")));
         }
         let output = capture::run_captured(capture::git(cwd).args(&argv[1..]), DEFAULT_TIMEOUT)

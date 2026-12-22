@@ -1,4 +1,4 @@
-use dx_path_core::host::Os;
+use dx_host::Os;
 use std::path::Path;
 
 use crate::{ColumnEncoding, Finding, TextPosition, ToolSeverity};
@@ -984,7 +984,7 @@ pub fn strip_ansi(line: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use dx_path_core::host::Os;
+    use dx_host::Os;
     use std::path::Path;
 
     use super::{

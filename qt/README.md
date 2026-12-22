@@ -1,19 +1,7 @@
 # Qt
 
 This directory helps you build Qt apps with a pinned Qt SDK with rules_dx.
-
-Load its rules in a `BUILD.bazel` file, the file that declares what Bazel
-builds, from `@rules_dx//qt:defs.bzl`.
-`extensions.bzl` holds the module extension: the part you call from
-`MODULE.bazel` to set up toolchains and dependencies.
-The tests live in `tests/`. The [Qt page](https://devhusdk.github.io/rules_dx/docs/languages/qt.html) shows
-setup, every rule and the tools dx runs.
-
-Run the Qt tests from a rules_dx checkout:
-
-```sh
-dx test //qt/...
-```
+The [Qt page](https://devhusdk.github.io/rules_dx/docs/languages/qt.html) shows setup, every rule and the tools dx runs.
 
 ## Quality
 

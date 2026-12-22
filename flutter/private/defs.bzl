@@ -8,7 +8,7 @@ load("@rules_flutter//flutter:ios.bzl", _flutter_ios_app = "flutter_ios_app")
 load("@rules_flutter//flutter:providers.bzl", "FlutterApplicationInfo", "FlutterApplicationInputsInfo", "FlutterInfo")
 load("@rules_flutter//flutter:web.bzl", _flutter_web_app = "flutter_web_app", _flutter_web_bundle = "flutter_web_bundle")
 load("//apple/private/bundle:defs.bzl", "XCODE_CC")
-load("//apple/private/ios:cell.bzl", "APPLE_BUILD_HOST")
+load("//apple/private/ios:cell.bzl", "APPLE_BUILD_HOST", "simulator_app_providers")
 load("//core:entry.bzl", "dx_entry_quality_srcs", "dx_infer_main", "dx_main_candidates")
 load("//core:platform.bzl", "PLATFORM_LABELS", "platform_labels")
 load("//core:platform_support.bzl", "compatible_with")
@@ -172,24 +172,7 @@ _ios_simulator_transition = transition(
 )
 
 def _flutter_ios_simulator_app_impl(ctx):
-    bundle = ctx.attr.bundle[0]
-    source = bundle[DefaultInfo].files_to_run.executable
-    default_info = DefaultInfo(
-        files = bundle[DefaultInfo].files,
-        runfiles = bundle[DefaultInfo].default_runfiles,
-    )
-    if source != None:
-        runner = ctx.actions.declare_file(ctx.label.name)
-        ctx.actions.symlink(output = runner, target_file = source, is_executable = True)
-        default_info = DefaultInfo(
-            files = depset([runner], transitive = [bundle[DefaultInfo].files]),
-            runfiles = ctx.runfiles(files = [runner]).merge(bundle[DefaultInfo].default_runfiles),
-            executable = runner,
-        )
-    providers = [default_info, bundle[AppleBundleInfo]]
-    if OutputGroupInfo in bundle:
-        providers.append(bundle[OutputGroupInfo])
-    return providers
+    return simulator_app_providers(ctx, ctx.attr.bundle[0])
 
 _flutter_ios_simulator_app = rule(
     implementation = _flutter_ios_simulator_app_impl,

@@ -3,6 +3,8 @@
 load("//core/testing:defs.bzl", "expect_contains", "expect_equal", "load_tests")
 load("//d/private/lock:hub.bzl", "build_file")
 
+visibility("private")
+
 _FULL = build_file({
     "deps": ["base"],
     "extra": {"d_library": {

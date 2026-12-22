@@ -30,9 +30,9 @@ config_setting(
 )
 
 selects.config_setting_group(
-    name = "windows_without_msvc",
+    name = "windows_toolchain_without_msvc",
     match_all = [
-        "@platforms//os:windows",
+        ":windows_with_toolchain",
         ":host_compiler_not_msvc",
     ],
 )
@@ -77,6 +77,12 @@ cc_library(name = "no_runtime")
 cuda_toolchain_flag(name = "toolchain_flag")
 
 config_setting(
+    name = "windows_with_toolchain",
+    constraint_values = ["@platforms//os:windows"],
+    flag_values = {":toolchain_flag": "true"},
+)
+
+config_setting(
     name = "windows_without_toolchain",
     constraint_values = ["@platforms//os:windows"],
     flag_values = {":toolchain_flag": "false"},
@@ -88,6 +94,7 @@ cuda_toolkit_check(
         CUDA_CELLS,
         "//cuda/private/toolchain",
         cuda_qualified_cells(),
+        "cuda",
     ) + NEEDS_TOOLCHAIN_ON_WINDOWS,
 )
 

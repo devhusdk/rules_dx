@@ -2,7 +2,9 @@ load("@bazel_skylib//lib:selects.bzl", "selects")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("//core:platform_key.bzl", "platform_settings")
 load("//core/modules:langs.bzl", "LANGS", "NON_LANGUAGES")
+load("//core/quality/artifacts:hub.bzl", "UNSUPPORTED_TOOLS")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
+load(":limits.bzl", "LIMITS")
 load(":settings.bzl", "lang_platform_setting", "lang_unsupported")
 
 lang_platform_setting(name = "dart")
@@ -13,7 +15,12 @@ lang_platform_setting(name = "julia")
 
 lang_platform_setting(name = "perl")
 
-[lang_unsupported(name = lang + "_unsupported") for lang in LANGS | NON_LANGUAGES]
+[lang_unsupported(name = lang + "_unsupported") for lang in LANGS | NON_LANGUAGES | LIMITS]
+
+[
+    lang_unsupported(name = "tool_" + tool + "_unsupported")
+    for tool in {tool: None for tools in UNSUPPORTED_TOOLS.values() for tool in tools}
+]
 
 config_setting(
     name = "coverage_linux",
@@ -120,6 +127,7 @@ real_source_target(
     name = "corpus_starlark",
     starlark_srcs = [
         "BUILD.bazel",
+        "limits.bzl",
         "settings.bzl",
     ],
     tags = ["corpus"],

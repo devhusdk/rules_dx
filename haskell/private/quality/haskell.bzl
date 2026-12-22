@@ -11,22 +11,18 @@ HIE_REL = "weeder.hie"
 
 TOOLS = {
     "ghc": {
-        "engine": "split",
         "kind": "upstream",
         "resources": "heavy",
         "shard": "haskell",
-        "split_typecheck": True,
     },
     "hlint": {
         "config": real_config_flag("//config:config_hlint"),
-        "engine": "split",
         "fallback": "an hlint executable",
         "kind": "file",
         "resources": "medium",
         "shard": "haskell",
     },
     "weeder": {
-        "engine": "split",
         "fallback": "a weeder executable",
         "kind": "file",
         "reads_staged_names": True,
@@ -34,7 +30,6 @@ TOOLS = {
         "shard": "haskell",
     },
     "ormolu": {
-        "engine": "split",
         "fallback": "an ormolu executable",
         "kind": "file",
         "resources": "medium",

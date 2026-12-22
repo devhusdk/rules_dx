@@ -8,6 +8,8 @@ visibility(["//ocaml/private"])
 
 DEPS_ORDER = "postorder"
 
+LINKED_PROVIDERS = [[OCamlDepsInfo], [CcInfo], [CcSharedLibraryInfo]]
+
 _DEPS_FIELDS = [
     "sigs",
     "cli_link_deps",

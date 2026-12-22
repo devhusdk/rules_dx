@@ -1,11 +1,11 @@
 #[cfg(test)]
 mod tests {
     use base64 as _;
-    use dx_lock::{Download, Error, Outcome, Spec};
-    use dx_lock_testing::{FixtureFetch, NoFetch};
-    use nuget_lock::{
+    use csharp_lock::{
         Nuget, Tool, assemblies, lock_groups, manifest_frameworks, normalize_version, tools,
     };
+    use dx_lock::{Download, Error, Outcome, Spec};
+    use dx_lock_testing::{FixtureFetch, NoFetch};
     use serde_json as _;
     use std::fs;
     use std::path::Path;

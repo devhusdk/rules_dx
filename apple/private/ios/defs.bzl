@@ -1,9 +1,9 @@
 """The iOS cells apps and frameworks build for."""
 
 load("//apple/private/bundle:defs.bzl", "XCODE_CC")
-load("//apple/private/provisioning:defs.bzl", _deployment_floor = "deployment_floor")
 load("//core:platform.bzl", "platforms_transition")
-load(":validate.bzl", "IOS_PLATFORMS", "IOS_PLATFORM_NAMES", "ios_sdk_for")
+load("//core/modules:platforms.bzl", "MIN_OS_FLOOR")
+load(":validate.bzl", "IOS_PLATFORMS", "IOS_PLATFORM_NAMES")
 
 visibility(["//apple/tests"])
 
@@ -86,7 +86,7 @@ def cell_settings(settings, environment, arch, deployment, xcode, platforms):
     if not platforms:
         return changed
     changed[_PLATFORM_TYPE_SETTING] = "ios"
-    changed[_MINIMUM_OS_SETTING] = deployment if deployment != "" else _deployment_floor(ios_sdk_for(environment))
+    changed[_MINIMUM_OS_SETTING] = deployment or MIN_OS_FLOOR["ios"]
     if xcode != "":
         changed[_XCODE_SETTING] = xcode
     return changed

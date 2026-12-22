@@ -2,6 +2,8 @@
 
 load("//core:rlocation.bzl", "repo_relative_path")
 
+visibility(["//tools/..."])
+
 DocsShardInfo = provider(
     doc = "One validated binary documentation IR shard.",
     fields = {

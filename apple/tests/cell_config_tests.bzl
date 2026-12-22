@@ -3,6 +3,8 @@
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("//cc/tests:resolved_toolchain.bzl", "APPLE_SUPPORT_TOOLCHAIN_ID", "BuiltCcInfo", "built_cc")
 
+visibility(["//apple/tests/fixtures/swift_app"])
+
 def _shared_impl(ctx):
     env = analysistest.begin(ctx)
     builds = analysistest.target_under_test(env)[BuiltCcInfo].builds.to_list()

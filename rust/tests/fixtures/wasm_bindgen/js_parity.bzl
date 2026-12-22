@@ -5,6 +5,8 @@ load("@rules_rust_wasm_bindgen//:providers.bzl", "RustWasmBindgenInfo")
 load("//core/testing:defs.bzl", "starlark_test")
 load("//core/testing:providers.bzl", "DxSubjectInfo")
 
+visibility(["//javascript/tests/fixtures/web_app"])
+
 def _sorted_paths(files):
     """Returns the sorted short paths of one file list."""
     return sorted([f.short_path for f in files])

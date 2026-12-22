@@ -29,7 +29,6 @@ const CLOUDFLARE_GATE: OwnerGate = OwnerGate {
 };
 
 pub(crate) fn cloudflare_pages_main(env: &Env, launch: &PagesLaunch<'_>, argv: &[String]) -> i32 {
-    // LCOV_EXCL_START - reason: process wiring, issue: 1684
     pages_main_with(
         launch,
         argv,
@@ -38,7 +37,6 @@ pub(crate) fn cloudflare_pages_main(env: &Env, launch: &PagesLaunch<'_>, argv: &
         &mut io::stdout(),
         &mut io::stderr(),
     )
-    // LCOV_EXCL_STOP - reason: end process wiring, issue: 1684
 }
 
 fn pages_site(

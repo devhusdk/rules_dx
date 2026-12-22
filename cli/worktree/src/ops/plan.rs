@@ -9,6 +9,7 @@ use crate::host::{
 };
 use crate::keep::keep;
 use crate::pool::{Pool, Record};
+use dx_atomic_fs::path_io::if_exists;
 use dx_os_sys::fs::lock_output_base;
 use std::fs;
 use std::fs::File;
@@ -350,24 +351,55 @@ pub(super) fn unpinned_bazel(pool: &Pool, host: &dyn Host) -> Vec<Binary> {
     let Some(tool) = host.bazelisk() else {
         return Vec::new();
     };
-    bazel_pins(pool, tool.pinned.as_deref())
-        .map(|pins| bazelisk::unpinned(&tool.home, &pins, host.now()))
-        .unwrap_or_default()
+    let pins = bazel_pins(pool, tool.pinned.as_deref());
+    if !pins.complete() {
+        return Vec::new();
+    }
+    bazelisk::unpinned(&tool.home, &pins.known, host.now())
 }
 
-pub(super) fn bazel_pins(pool: &Pool, pinned: Option<&str>) -> Option<Vec<Pin>> {
-    let mut pins = Vec::new();
-    if let Some(value) = pinned {
-        pins.push(bazelisk::pin(value)?);
+#[derive(Debug, Default)]
+pub(super) struct Pins {
+    pub known: Vec<Pin>,
+    pub unresolved: Vec<String>,
+}
+
+impl Pins {
+    fn add(&mut self, pin: Option<Pin>, named_by: impl FnOnce() -> String) {
+        match pin {
+            Some(pin) => self.known.push(pin),
+            None => self.unresolved.push(named_by()),
+        }
     }
-    for each in pool.pools() {
-        for checkout in each.checkouts().ok()? {
-            if !checkout.bare && checkout.path.is_dir() {
-                pins.push(bazelisk::checkout_pin(&checkout.path)?);
+
+    pub(super) const fn complete(&self) -> bool {
+        self.unresolved.is_empty() && !self.known.is_empty()
+    }
+}
+
+pub(super) fn bazel_pins(pool: &Pool, pinned: Option<&str>) -> Pins {
+    let mut pins = Pins::default();
+    if let Some(value) = pinned {
+        pins.add(bazelisk::pin(value), || "USE_BAZEL_VERSION".to_owned());
+    }
+    for found in pool.pools() {
+        let listed = found.and_then(|each| each.checkouts().map_err(|_error| each.main));
+        let checkouts = match listed {
+            Ok(checkouts) => checkouts,
+            Err(unread) => {
+                pins.add(None, || unread.display().to_string());
+                continue;
+            }
+        };
+        for checkout in checkouts {
+            if !checkout.bare && !is_gone(&checkout.path) {
+                pins.add(bazelisk::checkout_pin(&checkout.path), || {
+                    checkout.path.display().to_string()
+                });
             }
         }
     }
-    (!pins.is_empty()).then_some(pins)
+    pins
 }
 
 pub(super) fn drop_binary(host: &dyn Host, binary: &Binary) -> bool {
@@ -388,7 +420,16 @@ pub(super) fn plan_sources(
 ) -> Result<(Vec<PruneBase>, Vec<PruneKeptBase>), WorktreeError> {
     let mut rows = Vec::new();
     let mut kept = Vec::new();
-    for (dir, checkout) in source_builds(pool) {
+    for (dir, read) in source_builds(pool) {
+        let Some(checkout) = read else {
+            kept.push(PruneKeptBase {
+                workspace: dir.join(SOURCE_CHECKOUT_FILE),
+                dir,
+                owner: BaseOwner::Source,
+                reason: "unreadable",
+            });
+            continue;
+        };
         let live = checkout.is_absolute() && !is_gone(&checkout.join(".git"));
         if live && trigger == Trigger::LowDisk {
             continue;
@@ -442,21 +483,21 @@ pub(super) fn is_source_build(pool: &Pool, dir: &Path) -> bool {
     dir.parent() == source_root(pool).as_deref()
 }
 
-pub(super) fn source_builds(pool: &Pool) -> Vec<(PathBuf, PathBuf)> {
+pub(super) fn source_builds(pool: &Pool) -> Vec<(PathBuf, Option<PathBuf>)> {
     let Some(root) = source_root(pool) else {
         return Vec::new();
     };
     let Ok(entries) = fs::read_dir(root) else {
         return Vec::new();
     };
-    let mut builds: Vec<(PathBuf, PathBuf)> = entries
+    let mut builds: Vec<(PathBuf, Option<PathBuf>)> = entries
         .filter_map(Result::ok)
         .map(|entry| entry.path())
         .filter(|dir| dir.is_dir() && !source_build_running(dir))
         .map(|dir| {
-            let checkout = fs::read_to_string(dir.join(SOURCE_CHECKOUT_FILE))
-                .map(PathBuf::from)
-                .unwrap_or_default();
+            let checkout = if_exists(fs::read_to_string(dir.join(SOURCE_CHECKOUT_FILE)))
+                .ok()
+                .map(|path| path.map(PathBuf::from).unwrap_or_default());
             (dir, checkout)
         })
         .collect();

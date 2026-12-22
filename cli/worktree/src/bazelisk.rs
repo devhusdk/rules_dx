@@ -1,3 +1,4 @@
+use dx_atomic_fs::path_io::if_exists;
 use dx_path::host::Os;
 use std::collections::HashMap;
 use std::fs;
@@ -102,20 +103,24 @@ pub(crate) fn pin(value: &str) -> Option<Pin> {
 }
 
 pub(crate) fn checkout_pin(checkout: &Path) -> Option<Pin> {
-    let rc = fs::read_to_string(checkout.join(".bazeliskrc")).unwrap_or_default();
-    let from_rc = rc.lines().find_map(|line| {
+    let read = |name: &str| {
+        if_exists(fs::read_to_string(checkout.join(name)))
+            .ok()
+            .map(Option::unwrap_or_default)
+    };
+    let from_rc = read(".bazeliskrc")?.lines().find_map(|line| {
         line.trim()
             .strip_prefix("USE_BAZEL_VERSION=")
             .map(str::to_owned)
     });
-    let value = from_rc.unwrap_or_else(|| {
-        fs::read_to_string(checkout.join(".bazelversion"))
-            .unwrap_or_default()
+    let value = match from_rc {
+        Some(value) => value,
+        None => read(".bazelversion")?
             .lines()
             .next()
             .unwrap_or_default()
-            .to_owned()
-    });
+            .to_owned(),
+    };
     pin(&value)
 }
 
@@ -383,6 +388,19 @@ mod tests {
         assert_eq!(checkout_pin(root), None);
         dx_test_scratch::write(root, ".bazeliskrc", "BAZELISK_BASE_URL=x\n").unwrap();
         assert_eq!(checkout_pin(root), pin("8.1.0"));
+    }
+
+    #[test]
+    fn a_checkout_with_an_unreadable_version_file_has_an_unknown_pin() {
+        for name in [".bazeliskrc", ".bazelversion"] {
+            let scratch = dx_test_scratch::tempdir("dx-worktree-bazelisk-");
+            let file = scratch.path().join(name);
+            fs::write(&file, b"8.1.0 \xff\n").unwrap();
+            assert_eq!(checkout_pin(scratch.path()), None, "{name}: not UTF-8");
+            fs::remove_file(&file).unwrap();
+            fs::create_dir_all(&file).unwrap();
+            assert_eq!(checkout_pin(scratch.path()), None, "{name}: a directory");
+        }
     }
 
     #[test]

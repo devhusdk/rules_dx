@@ -137,25 +137,6 @@ fn map_related_locations(result: &mut Value, files: &[&str]) {
     }
 }
 
-fn analyzer_failure(result: &Value) -> Option<String> {
-    let rule = result
-        .get("ruleId")
-        .and_then(Value::as_str)
-        .unwrap_or_default();
-    let level = result
-        .get("level")
-        .and_then(Value::as_str)
-        .unwrap_or_default();
-    if !rule.starts_with("AD") && level != "error" && level != "warning" {
-        return None;
-    }
-    let message = result
-        .pointer("/message/text")
-        .and_then(Value::as_str)
-        .unwrap_or_default();
-    Some(format!("{rule}: {message}"))
-}
-
 fn is_compiler_rule(run: &Value, result: &Value) -> bool {
     let rule = result
         .get("ruleId")
@@ -251,10 +232,21 @@ fn scope_result(
         .and_then(Value::as_array)
         .is_some_and(|locations| !locations.is_empty());
     if !has_locations {
-        if let Some(detail) = analyzer_failure(&result) {
-            return Err(ParseError::Incomplete { detail, tool });
+        let raised = matches!(
+            result.get("level").and_then(Value::as_str),
+            Some("error" | "warning")
+        );
+        if rule.starts_with("AD") || (raised && is_compiler_rule(run, &result)) {
+            let message = result
+                .pointer("/message/text")
+                .and_then(Value::as_str)
+                .unwrap_or_default();
+            return Err(ParseError::Incomplete {
+                detail: format!("{rule}: {message}"),
+                tool,
+            });
         }
-        return Ok(None);
+        return Ok(raised.then_some(result));
     }
     if keep_locations(&mut result, files) {
         map_related_locations(&mut result, files);
@@ -392,7 +384,7 @@ pub fn parse_unused_references(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{TextPosition, ToolSeverity};
+    use crate::{Place, TextPosition, ToolSeverity};
 
     const SINGLE: &str = r#"{"version": "2.1.0", "runs": [{"tool": {"driver": {"name": "csc"}}, "results": [{"ruleId": "CA1822", "level": "warning", "message": {"text": "Member 'Greet' does not access instance data"}, "locations": [{"physicalLocation": {"artifactLocation": {"uri": "csharp/tests/fixtures/roslyn/Sample.cs"}, "region": {"startLine": 7, "startColumn": 19, "endLine": 7, "endColumn": 24}}}]}]}]}"#;
 
@@ -540,12 +532,16 @@ mod tests {
         let load = r#"{"version":"2.1.0","runs":[{"tool":{"driver":{"name":"csc"}},"results":[{"ruleId":"CS8034","level":"warning","message":{"text":"Unable to load analyzer"}}]}]}"#;
         let load_error = parse_exit_zero(load.as_bytes(), &["a.cs"]).expect_err("incomplete");
         assert!(load_error.to_string().contains("CS8034"), "{load_error}");
-        let raised = r#"{"version":"2.1.0","runs":[{"tool":{"driver":{"name":"csc"}},"results":[{"ruleId":"CA1016","level":"warning","message":{"text":"Mark assemblies"}}]}]}"#;
-        assert!(
-            parse_exit_zero(raised.as_bytes(), &["a.cs"])
-                .err()
-                .is_some()
-        );
+    }
+
+    #[test]
+    fn roslyn_shows_a_finding_about_the_assembly_on_the_first_file() {
+        let log =
+            csc(r#"{"ruleId":"CA1016","level":"warning","message":{"text":"Mark assemblies"}}"#);
+        let findings = parse_exit_zero(log.as_bytes(), &["a.cs", "b.cs"]).expect("parsed");
+        assert_eq!(files_of(&findings), ["a.cs"]);
+        assert_eq!(findings[0].finding.rule_id, "CA1016");
+        assert_eq!(findings[0].finding.place(), Place::File);
     }
 
     #[test]

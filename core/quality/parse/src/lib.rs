@@ -398,7 +398,10 @@ pub fn parse_output(
         }
         "perlcritic" => parse_perlcritic(&out.stdout, out.code, names),
         "pkl" => parse_pkl(&out.stdout, &out.stderr, out.code, names),
-        "pkl_eval" => parse_pkl_eval(&out.stdout, &out.stderr, out.code, &known(batch)),
+        "pkl_eval" => {
+            let module = sole_name(tool_id, batch)?;
+            parse_pkl_eval(&out.stdout, &out.stderr, out.code, module, &known(batch))
+        }
         "pkl_lsp" => parse_pkl_lsp(&out.stdout, out.code, names),
         "pmd" => parse_pmd(&out.stdout, out.code, names),
         "prettier" => return prettier(tool_id, out, batch),

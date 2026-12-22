@@ -3,11 +3,18 @@ use std::path::Path;
 
 use super::common::{
     FileFinding, ParseError, as_text, code_name, diff_paths, finding, known_relative, path_row_col,
-    unformatted_at,
+    unformatted_at, unplaced,
 };
 use crate::ToolSeverity;
 
 const TOOL: &str = "cue";
+const VALUE_ERRORS: [&str; 2] = ["empty disjunction", "structural cycle"];
+const MODULE_ERRORS: [&str; 4] = [
+    "invalid module file ",
+    "language version ",
+    "module replace for ",
+    "no language version declared in module.cue",
+];
 
 #[inline]
 pub fn parse_cue(
@@ -63,10 +70,8 @@ fn syntax_errors(stderr: &str, files: &[&str], cwd: &Path) -> Result<Vec<FileFin
                 (!relative.is_empty()).then_some((relative, row, column))
             })
         else {
-            return Err(ParseError::shape(
-                TOOL,
-                format!("error without a location: {message}"),
-            ));
+            findings.push(unlocated(files, message)?);
+            continue;
         };
         let file = known_relative(TOOL, files, cwd, path)?;
         findings.push(finding(
@@ -80,6 +85,21 @@ fn syntax_errors(stderr: &str, files: &[&str], cwd: &Path) -> Result<Vec<FileFin
         ));
     }
     Ok(findings)
+}
+
+fn blames_the_files(message: &str) -> bool {
+    VALUE_ERRORS.iter().any(|end| message.ends_with(end))
+        || MODULE_ERRORS.iter().any(|lead| message.starts_with(lead))
+}
+
+fn unlocated(files: &[&str], message: String) -> Result<FileFinding, ParseError> {
+    if !blames_the_files(&message) {
+        return Err(ParseError::shape(
+            TOOL,
+            format!("error without a location: {message}"),
+        ));
+    }
+    unplaced(TOOL, files, String::new(), message, ToolSeverity::Error)
 }
 
 #[inline]
@@ -125,6 +145,7 @@ fn vet_errors(
         }
         let message = line.trim_end().trim_end_matches(':').to_owned();
         let mut located: Vec<(&str, u64, u64)> = Vec::new();
+        let mut elsewhere = None;
         while let Some(next) = lines
             .get(index)
             .filter(|n| n.starts_with(char::is_whitespace))
@@ -132,8 +153,9 @@ fn vet_errors(
             index = index.saturating_add(1);
             if let Some((path, row, column)) = path_row_col(next.trim()) {
                 let relative = path.strip_prefix("./").unwrap_or(path);
-                if let Ok(file) = known_relative(TOOL, known, cwd, relative) {
-                    located.push((file, row, column));
+                match known_relative(TOOL, known, cwd, relative) {
+                    Ok(file) => located.push((file, row, column)),
+                    Err(unknown) => elsewhere = Some(unknown),
                 }
             }
         }
@@ -141,21 +163,21 @@ fn vet_errors(
             .iter()
             .find(|pair| owned.contains(&pair.0))
             .or_else(|| located.first());
-        let Some(&(file, row, column)) = pick else {
-            return Err(ParseError::shape(
+        findings.push(match (pick, elsewhere) {
+            (Some(&(file, row, column)), _) => finding(
                 TOOL,
-                format!("error without a known location: {message}"),
-            ));
-        };
-        findings.push(finding(
-            TOOL,
-            file,
-            String::new(),
-            message,
-            ToolSeverity::Error,
-            TextPosition { line: row, column },
-            ColumnEncoding::Utf8,
-        ));
+                file,
+                String::new(),
+                message,
+                ToolSeverity::Error,
+                TextPosition { line: row, column },
+                ColumnEncoding::Utf8,
+            ),
+            (None, Some(unknown)) => {
+                return Err(ParseError::shape(TOOL, format!("{message}: {unknown}")));
+            }
+            (None, None) => unlocated(owned, message)?,
+        });
     }
     Ok(findings)
 }
@@ -227,12 +249,6 @@ mod tests {
                 .err()
                 .is_some()
         );
-        let missing = "stat /tmp/dx-scratch/gone.cue: no such file or directory\n";
-        assert!(
-            parse_cue(b"", missing.as_bytes(), Some(1i32), &files(), scratch())
-                .err()
-                .is_some()
-        );
         assert!(
             parse_cue(&[0xff], b"", Some(0i32), &files(), scratch())
                 .err()
@@ -299,11 +315,97 @@ mod tests {
                 .err()
                 .is_some()
         );
-        assert!(
-            parse_cue_vet(b"", b"boom\n", Some(1i32), &owned, &vet_files(), scratch())
-                .err()
-                .is_some()
-        );
+    }
+
+    #[test]
+    fn only_value_and_module_errors_are_findings_without_a_position() {
+        let checked = ["/tmp/dx-scratch/main.cue"];
+        let summary = "bar: 2 errors in empty disjunction";
+        for (stderr, expected) in [
+            (
+                "stat /tmp/dx-scratch/gone.cue: no such file or directory\n",
+                None,
+            ),
+            ("open main.cue: permission denied\n", None),
+            ("unknown shorthand flag: 'z' in -z\n", None),
+            ("boom\n", None),
+            (
+                "add failed: open main.cue: permission denied\nexpected '}', found 'EOF':\n    ./main.cue:2:6\n",
+                None,
+            ),
+            (
+                "#T.l: structural cycle\n",
+                Some(vec![("#T.l: structural cycle", TextPosition::FILE)]),
+            ),
+            (
+                "invalid module file cue.mod/module.cue: malformed module path \"example.com/A B@v0\": invalid char 'A'\n",
+                Some(vec![(
+                    "invalid module file cue.mod/module.cue: malformed module path \"example.com/A B@v0\": invalid char 'A'",
+                    TextPosition::FILE,
+                )]),
+            ),
+            (
+                "language version \"x\" in module.cue is not valid semantic version\n",
+                Some(vec![(
+                    "language version \"x\" in module.cue is not valid semantic version",
+                    TextPosition::FILE,
+                )]),
+            ),
+            (
+                "module replace for \"example.com/b@v0\" is not allowed in module.cue; move it to cue.mod/local-module.cue\n",
+                Some(vec![(
+                    "module replace for \"example.com/b@v0\" is not allowed in module.cue; move it to cue.mod/local-module.cue",
+                    TextPosition::FILE,
+                )]),
+            ),
+            (
+                "no language version declared in module.cue; run 'cue mod fix'\n",
+                Some(vec![(
+                    "no language version declared in module.cue; run 'cue mod fix'",
+                    TextPosition::FILE,
+                )]),
+            ),
+            (
+                "bar: 2 errors in empty disjunction:\nbar: conflicting values 1 and 2:\n    ./main.cue:5:11\n",
+                Some(vec![
+                    (summary, TextPosition::FILE),
+                    (
+                        "bar: conflicting values 1 and 2",
+                        TextPosition {
+                            column: 11,
+                            line: 5,
+                        },
+                    ),
+                ]),
+            ),
+        ] {
+            for (command, result) in [
+                (
+                    "fmt",
+                    parse_cue(b"", stderr.as_bytes(), Some(1i32), &checked, scratch()),
+                ),
+                (
+                    "vet",
+                    parse_cue_vet(
+                        b"",
+                        stderr.as_bytes(),
+                        Some(1i32),
+                        &checked,
+                        &vet_files(),
+                        scratch(),
+                    ),
+                ),
+            ] {
+                let found = result.ok();
+                let shown = found.as_ref().map(|findings| {
+                    findings
+                        .iter()
+                        .map(|item| (item.finding.message.as_str(), item.finding.start))
+                        .collect::<Vec<_>>()
+                });
+                assert_eq!(shown, expected, "{command}: {stderr}");
+            }
+        }
     }
 
     #[test]

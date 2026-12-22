@@ -1,4 +1,4 @@
-use super::common::{FileFinding, ParseError, as_text, code_name, known_spelled, point};
+use super::common::{FileFinding, ParseError, as_text, code_name, known_spelled};
 use crate::{ColumnEncoding, Finding, RelatedLocation, TextPosition, ToolSeverity};
 use std::ffi::OsStr;
 use std::path::Path;
@@ -24,12 +24,10 @@ fn span(place: Option<&serde_json::Value>) -> (TextPosition, Option<TextPosition
         place
             .and_then(|place| place.get(key))
             .and_then(serde_json::Value::as_u64)
-            .filter(|line| *line > 0)
     };
-    let first = line("StartLine").unwrap_or(1);
-    let (start, _) = point(first, 1);
+    let start = TextPosition::reported(line("StartLine"), None);
     let end = line("EndLine")
-        .filter(|last| *last > first)
+        .filter(|last| *last > start.line)
         .map(|last| TextPosition {
             line: last,
             column: 1,
@@ -171,6 +169,7 @@ fn parse_report(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::Place;
 
     const DIRTY: &str = r#"{"SchemaVersion":2,"Results":[{"Target":"Dockerfile","Class":"config","Type":"dockerfile","MisconfSummary":{"Successes":0,"Failures":2},"Misconfigurations":[{"ID":"DS-0002","Title":"Image user should not be 'root'","Severity":"HIGH","CauseMetadata":{"StartLine":1,"EndLine":3}},{"ID":"DS-0026","Title":"No HEALTHCHECK defined","Severity":"LOW","CauseMetadata":{}}]}]}"#;
 
@@ -198,8 +197,7 @@ mod tests {
         assert_eq!(findings[0].finding.start.line, 1);
         assert_eq!(findings[0].finding.end.map(|end| end.line), Some(3));
         assert_eq!(findings[1].finding.severity, ToolSeverity::Info);
-        assert_eq!(findings[1].finding.start.line, 1);
-        assert!(findings[1].finding.end.is_none());
+        assert_eq!(findings[1].finding.place(), Place::File);
     }
 
     #[test]
@@ -222,7 +220,7 @@ mod tests {
             [Ok(RelatedLocation {
                 end: Some(TextPosition { line: 4, column: 1 }),
                 file: "main.tf".to_owned(),
-                start: TextPosition { line: 2, column: 1 },
+                start: TextPosition { line: 2, column: 0 },
             })]
         );
     }
@@ -247,10 +245,10 @@ mod tests {
         assert_eq!(
             found,
             [
-                ("dx-bicep-arm/0.json", "AZU-0011", ToolSeverity::Error, 1),
-                ("dx-bicep-arm/0.json", "AZU-0057", ToolSeverity::Warning, 1),
-                ("dx-bicep-arm/0.json", "AZU-0058", ToolSeverity::Info, 1),
-                ("dx-bicep-arm/0.json", "AZU-0059", ToolSeverity::Error, 1),
+                ("dx-bicep-arm/0.json", "AZU-0011", ToolSeverity::Error, 0),
+                ("dx-bicep-arm/0.json", "AZU-0057", ToolSeverity::Warning, 0),
+                ("dx-bicep-arm/0.json", "AZU-0058", ToolSeverity::Info, 0),
+                ("dx-bicep-arm/0.json", "AZU-0059", ToolSeverity::Error, 0),
                 ("dx-bicep-arm/0.json", "AZU-0012", ToolSeverity::Error, 12),
                 ("dx-bicep-arm/0.json", "AZU-0061", ToolSeverity::Warning, 12),
             ]

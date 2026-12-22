@@ -18,7 +18,29 @@ const GAZELLE_TOOLS: &[&str] = &["gazelle"];
 
 const JVM_LANGS: &[&str] = &["java", "kotlin", "scala"];
 
-const LONE_LANG: &str = "java";
+const SETTINGS_LANGS: &[&str] = &["go", "python", "rust", "scala"];
+
+const NO_LANGUAGE_BUILD: &str = r#"load(":defs.bzl", "no_language")
+
+toolchain_type(
+    name = "toolchain_type",
+    tags = ["manual"],
+)
+
+no_language(
+    name = "no_language",
+    tags = ["manual"],
+)
+"#;
+
+const NO_LANGUAGE_BZL: &str = r#"def _no_language_impl(_ctx):
+    return []
+
+no_language = rule(
+    implementation = _no_language_impl,
+    toolchains = [config_common.toolchain_type("//dx_no_language:toolchain_type", mandatory = False)],
+)
+"#;
 
 struct HubNames {
     dx: String,
@@ -61,7 +83,7 @@ pub fn compiles_no_rules_dx_tool(var: &str) {
     roots.extend(guard.resolvers.iter().cloned());
     let target_roots = guard_roots(&tools, &targeted, &names, &bundle, &key, &langs, &mut roots);
     let (case, rules) = consumer_case(langs[0], &composed, &extra);
-    let eager_alone = eager_repos_of_one(&case, &lazy, LONE_LANG);
+    let eager_alone = eager_repos_in_turn(&case, &lazy, langs[0]);
     let listed = case.bazel(&[
         "query",
         "--color=no",
@@ -136,15 +158,29 @@ pub fn compiles_no_rules_dx_tool(var: &str) {
 }
 
 fn cquery(case: &Case, output: &str, query: &str) -> dx_testing::Run {
-    case.bazel(&[
+    case.bazel(&cquery_args(&[output], query))
+}
+
+fn cquery_args<'arg>(flags: &[&'arg str], query: &'arg str) -> Vec<&'arg str> {
+    let mut args = vec![
         "cquery",
         "--color=no",
         "--curses=no",
         "--consistent_labels",
         "--nocheck_visibility",
-        output,
-        query,
-    ])
+    ];
+    args.extend(flags);
+    args.push(query);
+    args
+}
+
+fn settings_off(langs: &[&str]) -> Option<String> {
+    let off: Vec<&str> = SETTINGS_LANGS
+        .iter()
+        .copied()
+        .filter(|lang| !langs.contains(lang))
+        .collect();
+    (!langs.is_empty()).then(|| format!("--repo_env=DX_LANG_SETTINGS_OFF={}", off.join(",")))
 }
 
 fn consumer_case(first: &str, composed: &Composed, extra: &str) -> (Case, PathBuf) {
@@ -213,17 +249,34 @@ fn assert_cquery_reaches(stdout: &str, command_labels: &[String]) {
     }
 }
 
-fn eager_repos_of_one(
+fn eager_repos_in_turn(
     case: &Case,
     lazy: &BTreeMap<String, BTreeSet<String>>,
-    lang: &str,
+    root_lang: &str,
 ) -> Vec<String> {
-    let run = cquery(case, "--output=label", &format!("//{lang}/..."));
-    assert!(run.status.success(), "bazel cquery: {}", run.combined());
-    eager_repos(&fetched_repos(&external_dir(case)), lazy, &[lang])
-        .into_iter()
-        .map(|problem| format!("//{lang} alone {problem}"))
-        .collect()
+    let package = case.root().join("dx_no_language");
+    dx_testing::write(&package.join("defs.bzl"), NO_LANGUAGE_BZL);
+    dx_testing::write(&package.join("BUILD.bazel"), NO_LANGUAGE_BUILD);
+    let external = external_dir(case);
+    let turns: [(&str, &[&str]); 3] = [
+        ("//dx_no_language:no_language", &[]),
+        ("//:all", &[root_lang]),
+        ("//java/...", &[root_lang, "java"]),
+    ];
+    let mut problems = Vec::new();
+    for (pattern, langs) in turns {
+        let off = settings_off(langs);
+        let mut flags = vec!["--output=label"];
+        flags.extend(off.as_deref());
+        let run = case.bazel(&cquery_args(&flags, pattern));
+        assert!(run.status.success(), "bazel cquery: {}", run.combined());
+        problems.extend(
+            eager_repos(&fetched_repos(&external), lazy, langs)
+                .into_iter()
+                .map(|problem| format!("{pattern} {problem}")),
+        );
+    }
+    problems
 }
 
 #[inline]

@@ -3,7 +3,7 @@ Why: `runtime_files` names `share/julia/Compiler`, `base`, `stdlib` and `terminf
 diff --git a/julia/private/toolchain_repo.bzl b/julia/private/toolchain_repo.bzl
 --- a/julia/private/toolchain_repo.bzl
 +++ b/julia/private/toolchain_repo.bzl
-@@ -43,12 +43,20 @@ filegroup(
+@@ -43,12 +43,18 @@ filegroup(
              "etc/**",
              "lib/**",
              "libexec/**",
@@ -15,8 +15,6 @@ diff --git a/julia/private/toolchain_repo.bzl b/julia/private/toolchain_repo.bzl
 -            "share/julia/juliac/**",
 -            "share/julia/test/**",
 +    ) + glob(
-+        # Whole directories, so that Bazel makes one target for each instead of
-+        # one for each of their thousands of files.
 +        include = [
 +            "share/julia/Compiler",
 +            "share/julia/base",

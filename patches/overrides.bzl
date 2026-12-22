@@ -341,7 +341,9 @@ OVERRIDES = json.decode("""[
     "name": "rules_swift",
     "patch_strip": 1,
     "patches": [
+      "rules_swift/windows_installer_extraction.patch",
       "rules_swift/windows_standalone_toolchain.patch",
+      "rules_swift/windows_toolchain_registration.patch",
       "rules_swift/windows_msvc_runtime_library.patch"
     ],
     "version": "4.5.0"

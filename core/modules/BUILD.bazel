@@ -374,17 +374,6 @@ write_source_files(
     visibility = ["//visibility:private"],
 )
 
-test_suite(
-    name = "all",
-    tests = [
-        ":consumer_deps_test",
-        ":lang_json_test",
-        ":lang_projections_test",
-        ":toolchains_test",
-        ":versions_contract",
-    ],
-)
-
 exports_files([
     "cold_start_byte_budget.json",
     "langs.bzl",

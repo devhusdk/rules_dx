@@ -146,15 +146,6 @@ exports_files(
     visibility = ["//tools/ci:__pkg__"],
 )
 
-test_suite(
-    name = "all",
-    tests = [
-        ":dx_shim_test",
-        ":e2e_test",
-        ":fetch_test",
-    ],
-)
-
 real_source_target(
     name = "corpus_starlark",
     starlark_srcs = ["BUILD.bazel"],

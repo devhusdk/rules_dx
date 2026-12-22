@@ -72,7 +72,6 @@
       "python_stub"
     ],
     "defaults": {
-      "audit": [],
       "format": [
         "ruff"
       ],

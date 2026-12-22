@@ -69,7 +69,6 @@
         "github_workflow"
       ],
       "defaults": {
-        "audit": [],
         "format": [
           "yamlfmt"
         ],
@@ -245,7 +244,6 @@
         "nix"
       ],
       "defaults": {
-        "audit": [],
         "format": [],
         "lint": [
           "deadnix",
@@ -275,7 +273,6 @@
         "oci_image"
       ],
       "defaults": {
-        "audit": [],
         "format": [],
         "lint": [
           "trivy_image_config"
@@ -321,7 +318,6 @@
         "shell"
       ],
       "defaults": {
-        "audit": [],
         "format": [
           "shfmt"
         ],
@@ -355,7 +351,6 @@
         "text"
       ],
       "defaults": {
-        "audit": [],
         "format": [],
         "lint": [
           "keep_sorted",
@@ -397,7 +392,6 @@
         "xml"
       ],
       "defaults": {
-        "audit": [],
         "format": [],
         "lint": [
           "typos",
@@ -425,7 +419,6 @@
         "yaml"
       ],
       "defaults": {
-        "audit": [],
         "format": [
           "yamlfmt"
         ],
@@ -475,7 +468,6 @@
         "go_module"
       ],
       "defaults": {
-        "audit": [],
         "format": [
           "modfmt"
         ],
@@ -492,7 +484,6 @@
         "graphql"
       ],
       "defaults": {
-        "audit": [],
         "format": [
           "prettier"
         ],
@@ -513,7 +504,6 @@
         "html"
       ],
       "defaults": {
-        "audit": [],
         "format": [
           "prettier"
         ],
@@ -536,7 +526,6 @@
         "jsonc"
       ],
       "defaults": {
-        "audit": [],
         "format": [
           "biome"
         ],
@@ -556,7 +545,6 @@
         "jupyter"
       ],
       "defaults": {
-        "audit": [],
         "format": [],
         "lint": [
           "notebook_outputs"
@@ -571,7 +559,6 @@
         "markdown"
       ],
       "defaults": {
-        "audit": [],
         "format": [],
         "lint": [
           "lychee",
@@ -592,7 +579,6 @@
         "objcpp"
       ],
       "defaults": {
-        "audit": [],
         "format": [
           "clang_format"
         ],
@@ -611,7 +597,6 @@
         "protobuf"
       ],
       "defaults": {
-        "audit": [],
         "format": [
           "buf"
         ],
@@ -636,7 +621,6 @@
         "starlark"
       ],
       "defaults": {
-        "audit": [],
         "format": [
           "buildifier"
         ],
@@ -663,7 +647,6 @@
         "toml"
       ],
       "defaults": {
-        "audit": [],
         "format": [
           "tombi"
         ],

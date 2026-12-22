@@ -1260,7 +1260,7 @@ mod tests {
             check_printed(&bad_convergence, 1).is_err(),
             "convergence must fail"
         );
-        let bad_capability = printed(1).replace("capability FORMAT", "capability AUDIT");
+        let bad_capability = printed(1).replace("capability FORMAT", "capability UNUSED");
         assert!(
             check_printed(&bad_capability, 1).is_err(),
             "capability must fail"

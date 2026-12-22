@@ -23,10 +23,7 @@ dx_generated_policy(
     name = "policy",
     families = {
         "core": {
-            "disabled": [
-                "audit",
-                "typecheck",
-            ],
+            "disabled": ["typecheck"],
             "format": ["yamlfmt"],
             "lint": [
                 "actionlint",
@@ -34,7 +31,6 @@ dx_generated_policy(
             ],
         },
         "python": {
-            "disabled": ["audit"],
             "format": ["ruff"],
             "lint": [
                 "ruff",

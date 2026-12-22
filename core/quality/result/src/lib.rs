@@ -701,7 +701,7 @@ mod tests {
     #[test]
     fn unknown_enum_values_are_rejected() {
         let mut result = sample();
-        result.capability = 6i32;
+        result.capability = 5i32;
         assert_eq!(validate(&result), Err(Error::InvalidCapability));
 
         result = sample();

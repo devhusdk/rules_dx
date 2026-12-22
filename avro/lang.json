@@ -21,7 +21,6 @@
   "quality": {
     "bzl": "core/quality:families/avro.bzl",
     "defaults": {
-      "audit": [],
       "format": [],
       "lint": [
         "avro_tools",

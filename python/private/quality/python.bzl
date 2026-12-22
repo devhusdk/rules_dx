@@ -11,7 +11,6 @@ TOOLS = {
         "resources": "medium",
     },
     "ruff": {
-        "capabilities": ["format", "lint"],
         "kind": "file",
         "resources": "tiny",
     },

@@ -5,7 +5,6 @@ use crate::curated_defaults_gen::{FAMILIES, OPT_IN_FAMILIES, OVERLAPS, SUPPORTED
 
 #[derive(Clone, Copy, Debug)]
 pub struct FamilyTools {
-    pub audit: &'static [&'static str],
     pub format: &'static [&'static str],
     pub id: &'static str,
     pub lint: &'static [&'static str],
@@ -17,8 +16,7 @@ impl FamilyTools {
         match name {
             "lint" => self.lint,
             "format" => self.format,
-            "typecheck" => self.typecheck,
-            _ => self.audit,
+            _ => self.typecheck,
         }
     }
 }
@@ -33,7 +31,6 @@ pub struct Overlap {
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct FamilySelection {
-    pub audit: Vec<String>,
     pub format: Vec<String>,
     pub lint: Vec<String>,
     pub typecheck: Vec<String>,
@@ -44,8 +41,7 @@ impl FamilySelection {
         match name {
             "lint" => &self.lint,
             "format" => &self.format,
-            "typecheck" => &self.typecheck,
-            _ => &self.audit,
+            _ => &self.typecheck,
         }
     }
 }
@@ -219,7 +215,6 @@ fn apply(
     let over = overrides.unwrap_or(&defaults);
     let id = curated.id;
     Ok(FamilySelection {
-        audit: pick(id, "audit", over.audit.as_deref(), curated.audit, skip)?,
         format: pick(id, "format", over.format.as_deref(), curated.format, skip)?,
         lint: pick(id, "lint", over.lint.as_deref(), curated.lint, skip)?,
         typecheck: pick(
@@ -261,7 +256,6 @@ pub fn effective(config: Option<&DxConfig>) -> Result<Selection, SelectionProble
         .iter()
         .filter(|id| config.is_some_and(|loaded| loaded.families.contains_key(**id)))
         .map(|id| FamilyTools {
-            audit: &[],
             format: &[],
             id,
             lint: &[],

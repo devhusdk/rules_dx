@@ -1,9 +1,10 @@
 """Renders the curated tool selection that dx_config reads from curated_defaults.bzl."""
 
 load("@bazel_skylib//rules:write_file.bzl", "write_file")
-load(":adapters.bzl", "CAPABILITIES", "REAL_ADAPTERS", "REAL_CLASS_TO_FAMILY", "family_tools")
+load(":adapters.bzl", "REAL_ADAPTERS", "REAL_CLASS_TO_FAMILY", "family_tools")
 load(":curated_defaults.bzl", "CROSS_FAMILY_TOOLS", "CURATED_DEFAULTS")
 load(":overlaps.bzl", "overlap_rows")
+load(":sources.bzl", "CAPABILITIES")
 load(":tools.bzl", "TOOLS")
 
 visibility(["//cli/..."])

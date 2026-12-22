@@ -106,9 +106,8 @@
         "defaults": {
           "type": "object",
           "additionalProperties": false,
-          "required": ["audit", "format", "lint", "typecheck"],
+          "required": ["format", "lint", "typecheck"],
           "properties": {
-            "audit": {"$ref": "#/$defs/strings"},
             "format": {"$ref": "#/$defs/strings"},
             "lint": {"$ref": "#/$defs/strings"},
             "typecheck": {"$ref": "#/$defs/strings"}

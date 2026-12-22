@@ -1,10 +1,10 @@
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
 
-use core::cmp::Ordering;
 use core::fmt;
 use dx_lock::{
     Archive, Download, Error, HttpFetch, Lock, Package, Resolution, Resolver, Scratch, Spec,
 };
+use dx_semver::Version;
 use serde_json::{Value, json};
 use std::collections::btree_map::Entry;
 use std::collections::{BTreeMap, BTreeSet};
@@ -18,107 +18,10 @@ const MEMBER_LIMIT: u64 = 8 << 20;
 const ROUNDS: usize = 64;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
-struct Version {
-    numbers: [u64; 3],
-    pre: Option<String>,
-}
-
-impl Version {
-    fn parse(input: &str) -> Option<Self> {
-        let text = input.split('+').next()?;
-        let (core, pre) = match text.split_once('-') {
-            Some((core, pre)) => (core, Some(pre.to_owned())),
-            None => (text, None),
-        };
-        let mut numbers = [0; 3];
-        let mut parts = core.split('.');
-        for slot in &mut numbers {
-            match parts.next() {
-                Some(part) => *slot = part.parse().ok()?,
-                None => break,
-            }
-        }
-        if parts.next().is_some() {
-            return None;
-        }
-        Some(Self { numbers, pre })
-    }
-}
-
-impl Ord for Version {
-    fn clamp(self, min: Self, max: Self) -> Self
-    where
-        Self: Sized,
-    {
-        assert!(min <= max);
-        if self < min {
-            min
-        } else if self > max {
-            max
-        } else {
-            self
-        }
-    }
-
-    fn cmp(&self, other: &Self) -> Ordering {
-        self.numbers.cmp(&other.numbers).then_with(|| {
-            match (self.pre.as_ref(), other.pre.as_ref()) {
-                (None, None) => Ordering::Equal,
-                (None, Some(_)) => Ordering::Greater,
-                (Some(_), None) => Ordering::Less,
-                (Some(left_value), Some(second)) => left_value.cmp(second),
-            }
-        })
-    }
-
-    fn max(self, other: Self) -> Self
-    where
-        Self: Sized,
-    {
-        if self > other { self } else { other }
-    }
-
-    fn min(self, other: Self) -> Self
-    where
-        Self: Sized,
-    {
-        if self <= other { self } else { other }
-    }
-}
-
-impl PartialOrd for Version {
-    fn ge(&self, other: &Self) -> bool {
-        matches!(
-            self.partial_cmp(other),
-            Some(Ordering::Greater | Ordering::Equal)
-        )
-    }
-
-    fn gt(&self, other: &Self) -> bool {
-        matches!(self.partial_cmp(other), Some(Ordering::Greater))
-    }
-
-    fn le(&self, other: &Self) -> bool {
-        matches!(
-            self.partial_cmp(other),
-            Some(Ordering::Less | Ordering::Equal)
-        )
-    }
-
-    fn lt(&self, other: &Self) -> bool {
-        matches!(self.partial_cmp(other), Some(Ordering::Less))
-    }
-
-    fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
-        Some(self.cmp(other))
-    }
-}
-
-#[derive(Clone, Debug, Eq, PartialEq)]
 enum Bound {
     Any,
     Cmp(&'static str, Version),
-    Compatible(Version, usize),
+    Compatible(Version),
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -138,9 +41,9 @@ impl Range {
                 "<" => version < wanted,
                 _ => version == wanted,
             },
-            Bound::Compatible(wanted, parts) => {
-                let keep = if *parts >= 3 { 2 } else { 1 };
-                version >= wanted && version.numbers.get(..keep) == wanted.numbers.get(..keep)
+            Bound::Compatible(wanted) => {
+                let keep = if wanted.parts() >= 3 { 2 } else { 1 };
+                version >= wanted && version.same_prefix(wanted, keep)
             }
         })
     }
@@ -148,7 +51,7 @@ impl Range {
     fn names_prerelease(&self) -> bool {
         self.bounds.iter().any(|bound| match bound {
             Bound::Any => false,
-            Bound::Cmp(_, version) | Bound::Compatible(version, _) => version.pre.is_some(),
+            Bound::Cmp(_, version) | Bound::Compatible(version) => version.is_prerelease(),
         })
     }
 
@@ -174,9 +77,9 @@ impl Range {
             } else {
                 rest
             };
-            let version = Version::parse(version_text).ok_or_else(bad)?;
+            let version = Version::parse(version_text).ok().ok_or_else(bad)?;
             bounds.push(match op {
-                "~>" => Bound::Compatible(version, version_text.split('.').count()),
+                "~>" => Bound::Compatible(version),
                 ">=" => Bound::Cmp(">=", version),
                 "<=" => Bound::Cmp("<=", version),
                 ">" => Bound::Cmp(">", version),
@@ -331,11 +234,11 @@ impl<'input> Dub<'input> {
     ) -> Result<String, Error> {
         let prerelease = ranges.iter().any(Range::names_prerelease);
         let allowed = |version: &Version| {
-            (prerelease || version.pre.is_none())
+            (prerelease || !version.is_prerelease())
                 && ranges.iter().all(|range| range.allows(version))
         };
         if let Some(text) = selected
-            && Version::parse(text).is_some_and(|version| allowed(&version))
+            && Version::parse(text).is_ok_and(|version| allowed(&version))
         {
             return Ok(text.to_owned());
         }
@@ -367,7 +270,7 @@ impl<'input> Dub<'input> {
             serde_json::from_slice(&body).map_err(|error| Error::new(format!("{url}: {error}")))?;
         Ok(list
             .into_iter()
-            .filter_map(|text| Some((Version::parse(&text)?, text)))
+            .filter_map(|text| Some((Version::parse(&text).ok()?, text)))
             .collect())
     }
 }

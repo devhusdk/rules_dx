@@ -130,10 +130,10 @@ pub fn change(candidate: &Candidate) -> String {
 #[must_use]
 #[inline]
 pub fn left_out<'input>(failed: impl IntoIterator<Item = &'input Candidate>) -> String {
-    let lines: String = failed
-        .into_iter()
-        .map(|candidate| format!("- {}\n", change(candidate)))
-        .collect();
+    let mut lines = String::new();
+    for candidate in failed {
+        writeln!(lines, "- {}", change(candidate)).unwrap_or_default();
+    }
     if lines.is_empty() {
         return lines;
     }

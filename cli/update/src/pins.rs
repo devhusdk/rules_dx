@@ -328,13 +328,13 @@ fn move_entry(
             text.replace(&spelling.0, &spelling.1)
         })
     };
-    let urls: Vec<String> = entry
+    let urls: Vec<Value> = entry
         .get("urls")
         .and_then(Value::as_array)
         .into_iter()
         .flatten()
         .filter_map(Value::as_str)
-        .map(&moved)
+        .map(|url| Value::String(moved(url)))
         .collect();
     let first = moved(pinned);
     let digest = if let Some(digest) = digests.get(&first) {
@@ -345,10 +345,7 @@ fn move_entry(
         digest
     };
     drop(entry.insert("sha256".to_owned(), Value::String(digest)));
-    drop(entry.insert(
-        "urls".to_owned(),
-        Value::Array(urls.into_iter().map(Value::String).collect()),
-    ));
+    drop(entry.insert("urls".to_owned(), Value::Array(urls)));
     if let Some(prefix) = entry.get("strip_prefix").and_then(Value::as_str) {
         let prefix = moved(prefix);
         drop(entry.insert("strip_prefix".to_owned(), Value::String(prefix)));
@@ -414,7 +411,6 @@ fn gem_name<'input>(url: &'input str, version: &str) -> Result<&'input str, DxEr
 #[cfg(test)]
 mod tests {
     use super::*;
-    use core::cell::RefCell;
 
     const PINS: &str = r#"{
   "cells": {
@@ -908,9 +904,9 @@ mod tests {
                 "Release_1_19_0",
             ),
         ] {
-            let pins = |tag: &str, version: &str, digest: &str| {
+            let pins = |release: &str, number: &str, digest: &str| {
                 format!(
-                    r#"{{"cells":{{"linux_x86_64":{{"sha256":"{digest}","strip_prefix":"tool-{version}","urls":["https://github.com/o/r/releases/download/{tag}/tool-{version}.tar.gz"]}}}},"version":"{version}"}}"#
+                    r#"{{"cells":{{"linux_x86_64":{{"sha256":"{digest}","strip_prefix":"tool-{number}","urls":["https://github.com/o/r/releases/download/{release}/tool-{number}.tar.gz"]}}}},"version":"{number}"}}"#
                 )
             };
             let text = pins(tag, version, "aa");

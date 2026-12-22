@@ -144,6 +144,12 @@ rust_library(
     ]
 ]
 
+config_setting(
+    name = "windows_opt",
+    constraint_values = ["@platforms//os:windows"],
+    values = {"compilation_mode": "opt"},
+)
+
 rust_binary(
     name = "dx",
     srcs = ["src/main.rs"],
@@ -153,6 +159,7 @@ rust_binary(
     rustc_flags = select({
         ":linux_fastbuild": ["-Cstrip=symbols"],
         ":macos_fastbuild": ["-Cstrip=symbols"],
+        ":windows_opt": ["-Cdebuginfo=line-tables-only"],
         "//conditions:default": [],
     }),
     visibility = ["//visibility:public"],

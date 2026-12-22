@@ -846,7 +846,7 @@ fn rootpaths_keep_forward_slashes_for_windows_style_input() {
 fn the_fake_cache_serves_what_was_put_and_records_every_request() {
     let cache = FakeCache::start().expect("start the cache");
     let port = cache
-        .url
+        .url()
         .rsplit_once(':')
         .and_then(|(_, port)| port.parse().ok())
         .expect("port");

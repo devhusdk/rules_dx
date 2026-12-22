@@ -70,8 +70,8 @@ fn read_headers(reader: &mut impl BufRead) -> IoResult<Vec<(String, String)>> {
     }
 }
 
-fn answer(stream: TcpStream, respond: &dyn Fn(Request) -> Option<Reply>) {
-    let mut reader = BufReader::new(stream);
+fn answer(connection: TcpStream, respond: &dyn Fn(Request) -> Option<Reply>) {
+    let mut reader = BufReader::new(connection);
     let Ok(request) = Request::read(&mut reader) else {
         return;
     };
@@ -197,8 +197,8 @@ where
 
 #[derive(Debug)]
 pub struct FakeCache {
-    pub url: String,
     seen: Arc<Mutex<Vec<Request>>>,
+    url: String,
 }
 
 impl FakeCache {
@@ -224,12 +224,18 @@ impl FakeCache {
                 content_type: "application/octet-stream",
             })
         })?;
-        Ok(Self { url, seen })
+        Ok(Self { seen, url })
     }
 
     #[must_use]
     #[inline]
     pub fn take_requests(&self) -> Vec<Request> {
         core::mem::take(&mut *self.seen.lock().unwrap_or_else(PoisonError::into_inner))
+    }
+
+    #[must_use]
+    #[inline]
+    pub fn url(&self) -> &str {
+        &self.url
     }
 }

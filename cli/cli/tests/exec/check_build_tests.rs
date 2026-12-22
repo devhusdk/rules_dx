@@ -853,15 +853,12 @@ fn a_stopped_joined_build_reports_its_findings_and_finished_tests() {
 
 #[test]
 fn the_tests_keep_their_own_command_where_a_joined_one_would_not_fit() {
-    for (words, heap) in [
-        (&WHOLE_CHECK[..], ANALYSIS_KEEPING_HEAP),
-        (
-            &["check", "//...", "--output=json", "--", "--test_filter=one"],
-            "",
-        ),
-    ] {
+    let filtered = ["check", "//...", "--output=json", "--", "--test_filter=one"];
+    for (words, large_heap) in [(&WHOLE_CHECK[..], true), (&filtered[..], false)] {
         let harness = Harness::umbrella_clean("tests-on-their-own");
-        harness.query.script_info(heap);
+        if large_heap {
+            harness.query.script_info(ANALYSIS_KEEPING_HEAP);
+        }
         let events: Events = [FORMAT_ASPECT, LINT_ASPECT, TYPECHECK_ASPECT]
             .into_iter()
             .flat_map(|aspect| aspect_events(&harness, aspect, "", true))

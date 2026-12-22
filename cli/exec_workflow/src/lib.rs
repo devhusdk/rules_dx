@@ -249,7 +249,7 @@ fn execute_checked(
     }
     let launch = Launch {
         argv: &plan.argv,
-        bep: finished.map_or(&bep, |tests| tests.bep),
+        bep: finished.map_or(bep.as_path(), |tests| tests.bep),
         finished,
         platform_builds: &platform_builds,
         query_runner,

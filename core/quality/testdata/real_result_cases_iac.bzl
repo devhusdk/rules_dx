@@ -22,6 +22,7 @@ def _iac_dirty_case(tool, cls, package, target, contains, config = "default", wi
 IAC_CASES = [
     _iac_dirty_case("ansible_lint", "ansible", "ansible/tests", "dirty", ["command-instead-of-shell"], "shared", windows_x86_64 = False),
     dict(_iac_dirty_case("ansible_lint", "ansible", "ansible/tests", "strict", ["strict/site.yml", "no-prompting", "complexity"], "shared", windows_x86_64 = False), name = "real_result_ansible_lint_strict"),
+    dict(_iac_dirty_case("ansible_lint", "ansible", "ansible/tests", "become_method", ["become_method/site.yml", "schema[playbook]"], "shared", windows_x86_64 = False), name = "real_result_ansible_lint_become_method"),
     dict(_iac_dirty_case("hadolint", "dockerfile", "dockerfile/tests", "ignored", ["ignored.Dockerfile", "DL4006"]), name = "real_result_hadolint_ignored"),
     _iac_dirty_case("bicep", "bicep", "bicep/tests", "dirty", ["no-unused-params", "BCP033"], "shared"),
     dict(_iac_dirty_case("bicep", "bicep", "bicep/tests", "strict_dirty", ["strict_dirty.bicep", "use-description-params", "use-description-vars", "use-description-outputs"], "shared"), name = "real_result_bicep_strict_dirty"),

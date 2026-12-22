@@ -1,17 +1,21 @@
 """ansible-lint entry point with ansible-* shims on PATH."""
 
+import contextlib
+import copy
 import importlib
+import logging
 import os
 import pathlib
 import shlex
 import sys
 import tempfile
+import types
 from collections.abc import MutableMapping, Sequence
 
 sys.path.insert(0, str(pathlib.Path(__file__).absolute().parent))
 
 import ansible_windows
-from tool_bootstrap import import_tool, site_packages
+from tool_bootstrap import Dynamic, import_tool, site_packages
 
 COLLECTIONS_FLAG = "--dx-collections-path"
 COLLECTIONS_ARGS = 2
@@ -19,12 +23,20 @@ USAGE_ERROR = 2
 SHIM_MODULES = {
     "ansible": "ansible.cli.adhoc",
     "ansible-config": "ansible.cli.config",
+    "ansible-doc": "ansible.cli.doc",
     "ansible-galaxy": "ansible.cli.galaxy",
     "ansible-playbook": "ansible.cli.playbook",
 }
 SHIM_MODE = 0o755
 IS_WINDOWS = os.name == "nt"
 SCRIPT = str(pathlib.Path(__file__).absolute())
+Crash = tuple[Dynamic, Dynamic, BaseException]
+VAULT_HEADER = "$ANSIBLE_VAULT"
+ANSIBLE_PACKAGES = frozenset({"ansible", "ansible_collections", "ansiblelint"})
+EMPTY_SECTION_RULES = frozenset({"complexity", "name", "role-name", "var-naming"})
+SECTION_KINDS = frozenset({"handlers", "meta", "playbook", "tasks"})
+ROLE_SECTIONS = frozenset({"dependencies", "roles"})
+SECTIONS = ROLE_SECTIONS | {"handlers", "post_tasks", "pre_tasks", "tasks", "vars"}
 
 
 def shim_main(name: str, args: Sequence[str]) -> int:
@@ -118,6 +130,317 @@ def prepare_env(environ: MutableMapping[str, str], collections: str = "") -> str
     return shims
 
 
+class RuleGuard:
+    """Context manager that collects the exception of one rule and hides it.
+
+    ansible-lint logs such an exception, skips the rest of the file for that rule
+    and counts the rule as passed.
+    """
+
+    def __init__(
+        self, crashes: list[Crash], rule: Dynamic, file: Dynamic, task: Dynamic
+    ) -> None:
+        """Guard one call of a rule.
+
+        Parameters
+        ----------
+        crashes : list[Crash]
+            List that receives the exception.
+        rule : Dynamic
+            Rule that is called.
+        file : Dynamic
+            File that the rule reads.
+        task : Dynamic
+            Task that the rule reads, or None for the whole file.
+
+        """
+        self.crashes = crashes
+        self.rule = rule
+        self.file = file
+        self.task = task
+
+    def __enter__(self) -> None:
+        """Start the guarded call."""
+
+    def __exit__(
+        self,
+        kind: type[BaseException] | None,
+        error: BaseException | None,
+        trace: types.TracebackType | None,
+    ) -> bool:
+        """Collect the exception, unless the rule had nothing to check.
+
+        Returns
+        -------
+        bool
+            Whether the exception stops here.
+
+        """
+        if not isinstance(error, (Exception, SystemExit)):
+            return False
+        if not nothing_to_check(self.rule, self.file, error):
+            self.crashes.append((self.rule, self.task, error))
+        return True
+
+
+def nothing_to_check(rule: Dynamic, file: Dynamic, error: BaseException) -> bool:
+    """Tell whether an exception only says that a valid file has nothing to check.
+
+    Parameters
+    ----------
+    rule : Dynamic
+        Rule that raised.
+    file : Dynamic
+        File that the rule read.
+    error : BaseException
+        The exception.
+
+    Returns
+    -------
+    bool
+        True for a vault file without its password, and for a module that the args
+        rule cannot import here because it needs a library of the managed host or
+        because it runs `main()` on import.
+
+    """
+    if isinstance(error, import_tool("ansible.parsing.vault", "AnsibleVaultError")):
+        return str(file.content).startswith(VAULT_HEADER)
+    if rule.id != "args":
+        return False
+    if isinstance(error, ModuleNotFoundError):
+        expected = str(error.name).partition(".")[0] not in ANSIBLE_PACKAGES
+    else:
+        expected = (
+            isinstance(error, SystemExit)
+            or type(error).__name__ == "ValidationPassedError"
+        )
+    if expected:
+        logging.getLogger("ansiblelint").warning(
+            "Rule args did not check a module in %s: %r", file, error
+        )
+    return expected
+
+
+def as_ansible_reads(entry: Dynamic) -> Dynamic:
+    """Copy a play, task, role or meta file the way Ansible reads it.
+
+    Ansible takes an empty section as an absent one, ignores an empty task and
+    accepts `name` for `role`. The rules in EMPTY_SECTION_RULES raise on these.
+
+    Parameters
+    ----------
+    entry : Dynamic
+        Parsed YAML.
+
+    Returns
+    -------
+    Dynamic
+        The copy, or the same object if it is not a mapping.
+
+    """
+    if not isinstance(entry, dict):
+        return entry
+    copied: Dynamic = copy.copy(entry)
+    for key in SECTIONS.intersection(entry):
+        if entry[key] is None:
+            del copied[key]
+        elif isinstance(entry[key], list):
+            items = [as_ansible_reads(item) for item in entry[key] if item is not None]
+            copied[key] = named_roles(items) if key in ROLE_SECTIONS else items
+    return copied
+
+
+def named_roles(roles: Sequence[Dynamic]) -> list[Dynamic]:
+    """Give each role that is written with `name` the equal `role` key.
+
+    Parameters
+    ----------
+    roles : Sequence[Dynamic]
+        Copied entries of a role list.
+
+    Returns
+    -------
+    list[Dynamic]
+        The entries, without dependencies that only name a download source.
+
+    """
+    named = []
+    for role in roles:
+        if isinstance(role, dict) and "role" not in role:
+            if "name" in role:
+                role["role"] = role["name"]
+            elif "src" in role:
+                continue
+        named.append(role)
+    return named
+
+
+def tolerate_empty_sections(rule: Dynamic) -> None:
+    """Let one rule read files the way Ansible does.
+
+    Parameters
+    ----------
+    rule : Dynamic
+        Rule to change.
+
+    """
+    matchyaml = rule.matchyaml
+
+    def check_yaml(file: Dynamic) -> Dynamic:
+        data = file.data
+        if file.kind not in SECTION_KINDS or not data:
+            return matchyaml(file)
+        file.state = (
+            [as_ansible_reads(entry) for entry in data]
+            if isinstance(data, list)
+            else as_ansible_reads(data)
+        )
+        try:
+            return matchyaml(file)
+        finally:
+            file.state = data
+
+    rule.matchyaml = check_yaml
+
+
+def guard_rule(rule: Dynamic, crashes: list[Crash]) -> None:
+    """Collect what one rule raises and go on with the next task.
+
+    Rules get a task without its empty keywords, which Ansible takes as absent.
+    What a module prints on import stays out of the report on stdout.
+
+    Parameters
+    ----------
+    rule : Dynamic
+        Rule to change.
+    crashes : list[Crash]
+        List that receives the exceptions.
+
+    """
+    if rule.id in EMPTY_SECTION_RULES:
+        tolerate_empty_sections(rule)
+    matchtask = rule.matchtask
+
+    def check_task(task: Dynamic, file: Dynamic = None) -> Dynamic:
+        with RuleGuard(crashes, rule, file, task):
+            keywords = task.normalized_task
+            for key in [key for key, value in keywords.items() if value is None]:
+                del keywords[key]
+            with contextlib.redirect_stdout(sys.stderr):
+                return matchtask(task, file=file)
+        return []
+
+    def guard_file(method: Dynamic) -> Dynamic:
+        def check_file(file: Dynamic) -> Dynamic:
+            with RuleGuard(crashes, rule, file, None):
+                return method(file)
+            return []
+
+        return check_file
+
+    rule.matchtask = check_task
+    for name in ("matchlines", "matchtasks", "matchyaml"):
+        setattr(rule, name, guard_file(getattr(rule, name)))
+
+
+def crash_findings(
+    rules: Dynamic, file: Dynamic, crashes: Sequence[Crash]
+) -> list[Dynamic]:
+    """Turn the exceptions of one file into internal-error findings.
+
+    Parameters
+    ----------
+    rules : Dynamic
+        ansible-lint's rule collection.
+    file : Dynamic
+        File that was checked.
+    crashes : Sequence[Crash]
+        Exceptions raised on the file.
+
+    Returns
+    -------
+    list[Dynamic]
+        One finding per exception. None if `exclude_paths` names the file, which
+        ansible-lint itself ignores for a file on its command line.
+
+    """
+    if not crashes:
+        return []
+    runner = import_tool("ansiblelint.runner", "Runner")(
+        rules=rules, exclude_paths=rules.options.exclude_paths
+    )
+    listed = copy.copy(file)
+    listed.explicit = False
+    if runner.is_excluded(listed):
+        return []
+    match_error = import_tool("ansiblelint.errors", "MatchError")
+    findings = []
+    for rule, task, error in crashes:
+        subject, line = "this file", 1
+        if task is not None:
+            if "internal-error" in task.skip_tags:
+                continue
+            name = task.raw_task.get("name")
+            subject = f'task "{name}"' if name else "a task without a name"
+            line = task.line
+        findings.append(
+            match_error(
+                message=f"Rule {rule.id} could not check {subject}: "
+                f"{type(error).__name__}: {error}",
+                lineno=line,
+                lintable=file,
+                rule=rules["internal-error"],
+            )
+        )
+    return findings
+
+
+def report_rule_errors() -> None:
+    """Report a rule that raised as ansible-lint's own internal-error finding.
+
+    ansible-lint counts such a rule as passed. The findings are added after its
+    tag filter, so a config that selects some tags cannot hide them. They follow
+    `warn_list`, which ansible-lint does not read for its internal rules.
+    """
+    crashes: list[Crash] = []
+    collection = import_tool("ansiblelint.rules", "RulesCollection")
+    register, run = collection.register, collection.run
+
+    def register_rule(rules: Dynamic, rule: Dynamic, **kwargs: Dynamic) -> None:
+        guard_rule(rule, crashes)
+        register(rules, rule, **kwargs)
+
+    def run_rules(
+        rules: Dynamic, file: Dynamic, *args: Dynamic, **kwargs: Dynamic
+    ) -> list[Dynamic]:
+        crashes.clear()
+        found = list(run(rules, file, *args, **kwargs))
+        return found + crash_findings(rules, file, crashes)
+
+    collection.register, collection.run = register_rule, run_rules
+    options = import_tool("ansiblelint.config", "options")
+    internal_error = import_tool("ansiblelint._internal.rules", "RuntimeErrorRule")
+    internal_error.options = property(lambda _rule: options)
+
+
+def name_modules_like_ansible() -> None:
+    """Import a module under the full name that Ansible's plugin loader gives it.
+
+    The args rule takes the short name instead when a task does. The relative
+    imports of `setup` and `set_fact` fail then, and `tempfile` replaces Python's
+    own module.
+    """
+    utils: Dynamic = importlib.import_module("ansiblelint.utils")
+    load = utils.load_plugin
+
+    def load_plugin(name: str) -> Dynamic:
+        plugin = copy.copy(load(name))
+        plugin.plugin_resolved_name = vars(plugin)["_python_module_name"]
+        return plugin
+
+    utils.load_plugin = load_plugin
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     """Run ansible-lint, or one ansible shim when invoked as a dispatcher.
 
@@ -146,7 +469,10 @@ def main(argv: Sequence[str] | None = None) -> int:
         args = args[2:]
     prepare_env(os.environ, collections)
     sys.argv = ["ansible-lint", *args]
-    return int(import_tool("ansiblelint.__main__", "_run_cli_entrypoint")())
+    entry = import_tool("ansiblelint.__main__", "_run_cli_entrypoint")
+    name_modules_like_ansible()
+    report_rule_errors()
+    return int(entry())
 
 
 if __name__ == "__main__":

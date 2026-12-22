@@ -10,11 +10,7 @@ package(default_visibility = [
     "//typescript:__subpackages__",
 ])
 
-exports_files([
-    "defs.bzl",
-    "kwargs.bzl",
-    "proto.bzl",
-])
+exports_files(["defs.bzl"])
 
 js_build_tool(
     name = "tsc",

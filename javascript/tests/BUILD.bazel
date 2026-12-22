@@ -11,8 +11,6 @@ load(":runfiles_tests.bzl", "js_runfiles_probe")
 
 package(default_visibility = ["//visibility:private"])
 
-exports_files(["defs_tests.bzl"])
-
 javascript_wrapper_contract_tests(name = "wrapper_contract_tests")
 
 dev_hub_tests(

@@ -7,8 +7,6 @@ load(":toolchain_tests.bzl", "elixir_metadata_tests")
 
 package(default_visibility = ["//visibility:private"])
 
-exports_files(["defs_tests.bzl"])
-
 elixir_metadata_tests(
     name = "metadata",
     size = "small",

@@ -12,8 +12,6 @@ load(":toolchain_tests.bzl", "ruby_crlf_tests", "ruby_gems_frozen_tests", "ruby_
 
 package(default_visibility = ["//visibility:private"])
 
-exports_files(["defs_tests.bzl"])
-
 ruby_toolchain_contract_tests(
     name = "toolchain_contract_tests",
     size = "small",

@@ -9,19 +9,7 @@ package(default_visibility = [
     "//tools/ci:__pkg__",
 ])
 
-exports_files([
-    "bundle.bzl",
-    "cells.bzl",
-    "constants.bzl",
-    "corpus.bzl",
-    "coverage.bzl",
-    "defs.bzl",
-    "generate.bzl",
-    "providers.bzl",
-    "rust_bridge.bzl",
-    "text.bzl",
-    "validate.bzl",
-])
+exports_files(["defs.bzl"])
 
 qt_corpus(
     name = "corpus_starlark",

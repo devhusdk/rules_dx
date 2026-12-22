@@ -13,11 +13,6 @@ load("//scala/private/quality:scalac_jars.bzl", "runtime_jars_rule", "scalac_too
 load("//tools/ide:ide_acquisition.bzl", "ide_acquisition_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs", "module_srcs_glob")
 
-exports_files([
-    "jmh_tests.bzl",
-    "jvm_compile_tests.bzl",
-])
-
 ide_acquisition_test(
     name = "ide_acquisition_test",
     size = "small",

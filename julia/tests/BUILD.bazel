@@ -31,11 +31,6 @@ _LINUX_X86_64 = platform_constraints("linux_x86_64")
 
 _SOURCE_EXEC = ["@platforms//os:linux"]
 
-exports_files([
-    "precompile_tests.bzl",
-    "defs_tests.bzl",
-])
-
 julia_wrapper_contract_tests(name = "wrapper_contract_tests")
 
 julia_pkg_resolve_test(

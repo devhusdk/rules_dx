@@ -66,13 +66,6 @@ package_group(
     ],
 )
 
-exports_files(
-    [
-        "visibility.bzl",
-    ],
-    visibility = ["//visibility:public"],
-)
-
 filegroup(
     name = "layer_sentinel",
     srcs = ["visibility.bzl"],

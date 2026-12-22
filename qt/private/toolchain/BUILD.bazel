@@ -7,25 +7,11 @@ load(":cell_json.bzl", "qt_cell_data")
 package(default_visibility = ["//visibility:public"])
 
 exports_files([
-    "archives.bzl",
-    "cell_json.bzl",
     "extensions.bzl",
-    "launcher.bzl",
-    "layout_linux.bzl",
-    "layout_macos.bzl",
-    "layout_windows.bzl",
-    "linux_arm64.bzl",
-    "linux_x86_64.bzl",
-    "macos_arm64.bzl",
     "needs.bzl",
-    "pins.bzl",
-    "repos.bzl",
-    "sdk.bzl",
     "tool.bzl",
     "unsupported.bzl",
     "windows.bzl",
-    "windows_arm64.bzl",
-    "windows_x86_64.bzl",
 ])
 
 qt_cell_data()

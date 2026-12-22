@@ -914,10 +914,8 @@ test_suite(
 
 exports_files(
     [
-        "config_flags.bzl",
         "cross_tests.bzl",
         "runtime_reset.bzl",
-        "tool_defaults.bzl",
     ],
     visibility = ["//cli/prebuilt:__pkg__"],
 )

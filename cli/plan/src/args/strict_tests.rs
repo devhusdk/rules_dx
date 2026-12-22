@@ -105,6 +105,10 @@ fn a_repeated_flag_keeps_its_last_value() {
         "lint",
         "--here",
         "--here",
+        "--apply",
+        "--apply",
+        "--quiet",
+        "--quiet",
         "--output=json",
         "--output=text",
         "--fail-on=error",
@@ -112,8 +116,11 @@ fn a_repeated_flag_keeps_its_last_value() {
     ]))
     .expect("repeats parse");
     assert!(got.here);
-    assert_eq!(got.output, dx_output::OutputMode::Text { quiet: false });
+    assert!(got.apply);
+    assert_eq!(got.output, dx_output::OutputMode::Text { quiet: true });
     assert_eq!(got.fail_on, dx_output::Threshold::Info);
+    let clean = parse(&strings(&["clean", "--bazel", "--bazel"])).expect("clean repeats");
+    assert!(clean.clean_bazel);
 }
 
 #[test]

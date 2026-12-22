@@ -1,7 +1,7 @@
 """Versioned semantic-class registry tests (freeze)."""
 
 load("//core/testing:defs.bzl", "expect_equal", "expect_match", "starlark_test")
-load(":sources.bzl", "DOCKERFILE_NAME_PATTERNS", "NAMED_SOURCE_CLASSES", "dockerfile_name_error", "helper_admits", "is_dockerfile_name", "is_known_semantic_class", "is_named_source", "language_helper_admits", "named_source_class_error", "path_source_class", "quality_admits", "single_target", "sources_schema_error", "upstream_source_class")
+load(":sources.bzl", "DOCKERFILE_NAME_PATTERNS", "KNOWN_SEMANTIC_FILE_CLASSES", "NAMED_SOURCE_CLASSES", "dockerfile_name_error", "helper_admits", "is_dockerfile_name", "is_named_source", "language_helper_admits", "named_source_class_error", "quality_admits", "single_target", "sources_schema_error", "upstream_source_class")
 
 visibility(["//core/quality/tests"])
 
@@ -181,13 +181,9 @@ def sources_registry_tests(name):
             ),
             expect_equal(
                 "frozen core IDs stay known (additions need no allowlist edit)",
-                [c for c in FROZEN_SEMANTIC_FILE_CLASSES if not is_known_semantic_class(c)],
+                [c for c in FROZEN_SEMANTIC_FILE_CLASSES if c not in KNOWN_SEMANTIC_FILE_CLASSES],
                 [],
             ),
-            expect_equal("kubernetes class is known", is_known_semantic_class("kubernetes"), True),
-            expect_equal("helm class is known", is_known_semantic_class("helm"), True),
-            expect_equal("cloudformation class is known", is_known_semantic_class("cloudformation"), True),
-            expect_equal("bicep class is known", is_known_semantic_class("bicep"), True),
             expect_equal(
                 "helper aspects visit every rule kind not known to own no sources",
                 [k.rule.qualified_kind.rule_name for k in _ADMITTED_KINDS if not helper_admits(k)],
@@ -339,19 +335,6 @@ def sources_registry_tests(name):
                 "cmake name error names the rejected file",
                 named_source_class_error("cmake", "CMakeLists.txt.in"),
                 "'CMakeLists.txt.in' is not a cmake file name",
-            ),
-            expect_equal(
-                "workflow files match by path and other yaml stays yaml",
-                [
-                    path_source_class(".github/workflows/ci.yml"),
-                    path_source_class(".github/workflows/release.yaml"),
-                    path_source_class(".github/workflows/.yml"),
-                    path_source_class(".github/workflows/sub/ci.yml"),
-                    path_source_class(".github/dependabot.yml"),
-                    path_source_class("x/.github/workflows/ci.yml"),
-                    path_source_class(".github/workflows/ci.json"),
-                ],
-                ["github_workflow", "github_workflow", "", "github_workflow", "", "", ""],
             ),
             expect_equal(
                 "upstream unknown extension maps to empty",

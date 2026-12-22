@@ -12,8 +12,6 @@ LIBRARIES = {
 } | {
     "csharp_lock": "//csharp/private/tools/lock:nuget_lock_lib",
     "dart_lock": "//dart/private/tools/lock:pub_lock_lib",
-    "elixir_lock": "//elixir/private/tools/lock:hex_lock_lib",
-    "fortran_lock": "//fortran/private/tools/lock:fpm_lock_lib",
     "haskell_lock": "//haskell/private/tools/lock:cabal_lock_lib",
     "java_lock": "//java/private/tools/lock/src:maven_lock_lib",
     "ocaml_lock": "//ocaml/private/tools/lock:opam_lock_lib",

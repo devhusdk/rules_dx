@@ -243,6 +243,19 @@ fn eager_repos_of_one(
         .collect()
 }
 
+#[inline]
+pub fn assert_reads_only_analysis_inputs(case: &Case, rules: &Path) {
+    assert_eq!(
+        placeholder_inputs(
+            &case.root().join("MODULE.bazel.lock"),
+            &external_dir(case),
+            rules
+        ),
+        Vec::<String>::new(),
+        "the consumer reads a rules_dx file that analysis_srcs drops"
+    );
+}
+
 fn external_dir(case: &Case) -> PathBuf {
     let info = case.bazel(&["info", "output_base"]);
     assert!(info.status.success(), "bazel info: {}", info.combined());

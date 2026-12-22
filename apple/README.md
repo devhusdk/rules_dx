@@ -311,9 +311,9 @@ bazel test //:ledger_test
 
 Without the runtime flag, or on another host, Bazel skips the test.
 
-The test gets its `env`, `args` and runfiles as on macOS. It has no app
-around it, so test code that needs `UIApplication` with
-`apple_ios_app_test`.
+The test gets its `env`, `args`, runfiles and working directory as on
+macOS. It has no app around it, so test code that needs `UIApplication`
+with `apple_ios_app_test`.
 
 `shard_count` above 1 and coverage fail with an error that names the
 test.

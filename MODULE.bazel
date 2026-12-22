@@ -398,6 +398,7 @@ single_version_override(
     patches = [
         "//patches/gazelle:sdk_path_host_cache_only.patch",
         "//patches/gazelle:package_metadata_license.patch",
+        "//patches/gazelle:no_exec_go_tools.patch",
     ],
     version = "0.54.0",
 )

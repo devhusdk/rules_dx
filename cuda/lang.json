@@ -55,19 +55,8 @@
   "pins": [
     "pins.json"
   ],
-  "entry_points": [
-    "cuda_library",
-    "cuda_binary",
-    "cuda_test",
-    "cuda_objects",
-    "cuda_component_library",
-    "cuda_doc_shard"
-  ],
   "quality": {
     "bzl": "cc/private/quality:cc.bzl",
-    "classes": [
-      "cuda"
-    ],
     "defaults": {
       "audit": [],
       "format": [

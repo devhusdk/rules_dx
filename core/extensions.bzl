@@ -2,8 +2,7 @@
 
 load("//cli/prebuilt:extension.bzl", _dx_prebuilt = "dx_prebuilt")
 load("//cli/prebuilt:gazelle.bzl", _dx_gazelle = "dx_gazelle")
-load("//core:pins_data.bzl", "ARCHIVES", "DATA", "PINS", "TOOLCHAINS")
-load("//core:quality_pins_data.bzl", "QUALITY_DATA")
+load("//core:pins_data.bzl", "ARCHIVES", "DATA", "PINS", "QUALITY_NAMES", "TOOLCHAINS")
 load("//core/modules:quality_members.bzl", "QUALITY_MEMBERS")
 load("//core/quality:bundle_repo.bzl", _dx_quality_repo = "dx_quality_repo")
 load("//core/quality:workspace_repo.bzl", "dx_workspace_repo")
@@ -35,9 +34,12 @@ java_import(
 
 _REFRESH = "run `dx run //core/modules:update_pins_data` to regenerate core/pins_data.bzl"
 
+def _check_name(names, tag, kind):
+    if tag.name not in names:
+        fail("dx_pins.{} {} is not in core/pins_data.bzl; {}".format(kind, tag.name, _REFRESH))
+
 def _entry(table, tag, kind):
-    if tag.name not in table:
-        fail("dx_pins.{} {} is not in core/pins_data.bzl or quality_pins_data.bzl; {}".format(kind, tag.name, _REFRESH))
+    _check_name(table, tag, kind)
     return table[tag.name]
 
 def _dx_pins_impl(mctx):
@@ -45,7 +47,7 @@ def _dx_pins_impl(mctx):
     starlark = {}
     for mod in mctx.modules:
         for tag in mod.tags.data:
-            _entry(DATA | QUALITY_DATA, tag, "data")
+            _check_name(DATA.keys() + QUALITY_NAMES, tag, "data")
         for tag in mod.tags.pin:
             pins = _entry(PINS, tag, "pin")
             if tag.build == None:
@@ -124,7 +126,7 @@ dx_pins = module_extension(
             },
         ),
         "data": tag_class(
-            doc = "One pins.json read at load time only: no repository is made and the content is exported as DATA[name] from //core:pins_data.bzl, or as QUALITY_DATA[name] from quality_pins_data.bzl for dx_quality_* tags.",
+            doc = "One pins.json read at load time only: no repository is made and the content is exported as DATA[name] from //core:pins_data.bzl, or as quality_data()[name] from quality_pins_data.bzl for dx_quality_* tags.",
             attrs = {
                 "name": attr.string(mandatory = True, doc = "Key of the content in DATA."),
                 "pins": attr.label(mandatory = True, allow_single_file = True, doc = "JSON file of version, cells and archives."),

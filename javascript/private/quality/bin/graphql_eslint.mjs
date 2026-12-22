@@ -165,7 +165,7 @@ async function runTypecheck(schemaFiles, documentFiles, files) {
     const { line, column } = graphql.getLocation(loc.source, loc.end);
     return { endLine: line, endColumn: column };
   };
-  const fallback = files[0];
+  const [fallback] = files;
   const owner = (error) => {
     const name = error.nodes?.[0]?.loc?.source?.name ?? error.source?.name;
     return messages.has(name) ? name : fallback;

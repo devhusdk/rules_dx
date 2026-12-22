@@ -190,6 +190,7 @@
 			"performance": {
 				"noAccumulatingSpread": "error",
 				"noAwaitInLoops": "error",
+				"noDelete": "error",
 				"noDynamicNamespaceImportAccess": "error",
 				"noSyncScripts": "error",
 				"noUnwantedPolyfillio": "error",
@@ -205,8 +206,11 @@
 				"useIframeSandbox": "error"
 			},
 			"style": {
+				"noCommonJs": "error",
 				"noDescendingSpecificity": "error",
 				"noDoneCallback": "error",
+				"noIncrementDecrement": "error",
+				"noMagicNumbers": "error",
 				"noMultiAssign": "error",
 				"noMultilineString": "error",
 				"noNamespace": "error",
@@ -236,6 +240,7 @@
 				"useConst": "error",
 				"useDefaultParameterLast": "error",
 				"useDeprecatedReason": "error",
+				"useDestructuring": "error",
 				"useEnumInitializers": "error",
 				"useExponentiationOperator": "error",
 				"useExportType": "error",
@@ -243,15 +248,37 @@
 				"useGlobalThis": "error",
 				"useImportType": "error",
 				"useLiteralEnumMembers": "error",
+				"useNamingConvention": {
+					"level": "error",
+					"options": {
+						"strictCase": false,
+						"conventions": [
+							{
+								"selector": {
+									"kind": "objectLiteralProperty"
+								},
+								"match": ".*"
+							},
+							{
+								"selector": {
+									"kind": "typeProperty"
+								},
+								"match": ".*"
+							}
+						]
+					}
+				},
 				"useNodeAssertStrict": "error",
 				"useNodejsImportProtocol": "error",
 				"useNumberNamespace": "error",
 				"useObjectSpread": "error",
+				"useReactFunctionComponents": "error",
 				"useReadonlyClassProperties": "error",
 				"useReduceTypeParameter": "error",
 				"useShorthandAssign": "error",
 				"useShorthandFunctionType": "error",
 				"useSpreadOverApply": "error",
+				"useSymbolDescription": "error",
 				"useTemplate": "error",
 				"useThisInClassMethods": "error",
 				"useThrowNewError": "error",
@@ -284,6 +311,7 @@
 				"noConstantBinaryExpressions": "error",
 				"noControlCharactersInRegex": "error",
 				"noDebugger": "error",
+				"noDeprecatedImports": "error",
 				"noDeprecatedMediaType": "error",
 				"noDocumentCookie": "error",
 				"noDocumentImportInPage": "error",
@@ -313,6 +341,7 @@
 				"noEmptyInterface": "error",
 				"noEmptyObjectKeys": "error",
 				"noEmptySource": "error",
+				"noEqualsToNull": "error",
 				"noEvolvingTypes": "error",
 				"noExplicitAny": "error",
 				"noExportsInTest": "error",
@@ -328,6 +357,7 @@
 				"noIdenticalTestTitle": "error",
 				"noImplicitAnyLet": "error",
 				"noImportAssign": "error",
+				"noImportCycles": "error",
 				"noImportantInKeyframe": "error",
 				"noIrregularWhitespace": "error",
 				"noJsxLeakedDollar": "error",
@@ -336,6 +366,7 @@
 				"noLoopFunc": "error",
 				"noMisleadingCharacterClass": "error",
 				"noMisleadingInstantiator": "error",
+				"noMisplacedAssertion": "error",
 				"noMisrefactoredShorthandAssign": "error",
 				"noNestedPromises": "error",
 				"noNonNullAssertedOptionalChain": "error",
@@ -349,6 +380,7 @@
 				"noProto": "error",
 				"noPrototypeBuiltins": "error",
 				"noQuickfixBiome": "error",
+				"noReactForwardRef": "error",
 				"noReactNativeDeepImports": "error",
 				"noReactStringRefs": "error",
 				"noRedeclare": "error",
@@ -384,12 +416,14 @@
 				"useErrorMessage": "error",
 				"useGetterReturn": "error",
 				"useGoogleFontDisplay": "error",
+				"useGuardForIn": "error",
 				"useIsArray": "error",
 				"useIterableCallbackReturn": "error",
 				"useNamespaceKeyword": "error",
 				"useNumberToFixedDigitsArgument": "error",
 				"useScopedStyles": "error",
-				"useStaticResponseMethods": "error"
+				"useStaticResponseMethods": "error",
+				"useStrictMode": "error"
 			}
 		}
 	},

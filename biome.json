@@ -49,28 +49,6 @@
 					}
 				}
 			}
-		},
-		{
-			"includes": ["tools/docs/typescript/fixture/src/*.ts"],
-			"linter": {
-				"rules": {
-					"correctness": {
-						"noUnusedPrivateClassMembers": "off"
-					},
-					"style": {
-						"noNamespace": "off",
-						"noParameterProperties": "off",
-						"useConsistentMemberAccessibility": "off",
-						"useConsistentMethodSignatures": "off",
-						"useConsistentTypeDefinitions": "off",
-						"useThisInClassMethods": "off",
-						"useUnifiedTypeSignatures": "off"
-					},
-					"suspicious": {
-						"noEmptyBlockStatements": "off"
-					}
-				}
-			}
 		}
 	]
 }

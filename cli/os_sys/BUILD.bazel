@@ -1,6 +1,6 @@
 load("@dx_crates//dx_os_sys:data.bzl", "all_crate_deps")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
-load("//core:platform_key.bzl", "except_on", "on_windows")
+load("//core:platform_key.bzl", "except_on")
 load("//rust:defs.bzl", "rust_library", "rust_test")
 load("//rust/tests:defs_tests.bzl", "rust_test_srcs_split_tests")
 load("//rust/tests:host_build_test.bzl", "host_build_test")
@@ -66,10 +66,8 @@ rust_test(
     ) + [
         "//cli/os_sys_core:dx_os_sys_core",
         "//cli/test_scratch:dx_test_scratch",
-    ] + on_windows(
-        [],
-        ["//cli/test_wait:dx_test_wait"],
-    ),
+        "//cli/test_wait:dx_test_wait",
+    ],
 )
 
 host_build_test(

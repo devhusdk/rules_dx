@@ -27,6 +27,7 @@ gazelle_languages_test_source(name = "all_languages_test_go")
 
 go_test(
     name = "dispatch_test",
+    size = "small",
     srcs = [
         "build_loads_test.go",
         "conformance_test.go",

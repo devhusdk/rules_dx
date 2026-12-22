@@ -133,6 +133,7 @@ rust_test(
         "//cli/path_core:dx_path_core",
         "//cli/portable_name:dx_portable_name",
         "//cli/test_scratch:dx_test_scratch",
+        "//cli/test_wait:dx_test_wait",
         "//core/quality/manifest:quality_manifest_lib",
         "//core/quality/notebook:quality_notebook_lib",
         "//core/quality/worker:quality_worker",

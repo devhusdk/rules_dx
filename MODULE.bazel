@@ -436,6 +436,7 @@ single_version_override(
     patches = [
         "//patches/rules_apple:llvm_coverage_map.patch",
         "//patches/rules_apple:registered_toolchains_lazy.patch",
+        "//patches/rules_apple:python_explicit_init.patch",
     ],
     version = "5.5.0",
 )

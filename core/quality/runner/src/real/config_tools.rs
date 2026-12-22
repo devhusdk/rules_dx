@@ -9,8 +9,8 @@ use quality_preflight::{regal_preflight, terraform_preflight};
 use super::check::{ToolDef, group_by_parent};
 use super::split::SplitCheck;
 use super::{
-    Path, PathBuf, RealBackend, RealTool, RunnerError, StagedPair, config_lines, deadnix_reports,
-    execution, lines_of, lychee_online, owned_findings, parse_child, parse_child_in, parse_known,
+    Path, PathBuf, RealBackend, RealTool, RunnerError, StagedPair, deadnix_reports, execution,
+    lines_of, lychee_online, owned_findings, parse_child, parse_child_in, parse_known,
     parse_staged, yamlfmt_document_start,
 };
 
@@ -746,8 +746,17 @@ pub(super) fn trivy_severities(
     tool: &RealTool,
     config: Option<&Path>,
 ) -> Result<Vec<String>, RunnerError> {
+    bound_lines(tool_id, tool, config, TRIVY_DEFAULT_SEVERITIES)
+}
+
+fn bound_lines(
+    tool_id: &str,
+    tool: &RealTool,
+    config: Option<&Path>,
+    shipped: &str,
+) -> Result<Vec<String>, RunnerError> {
     let Some(path) = config else {
-        return Ok(lines_of(TRIVY_DEFAULT_SEVERITIES));
+        return Ok(lines_of(shipped));
     };
     let bytes = tool.bound_config().ok_or_else(|| {
         execution(
@@ -944,7 +953,7 @@ pub(super) fn zizmor_check_invocation(
     refs: &[&Path],
     config: Option<&Path>,
 ) -> Result<commands::Invocation, RunnerError> {
-    let persona = config_lines("zizmor", config, ZIZMOR_DEFAULT_PERSONA)?
+    let persona = bound_lines("zizmor", tool, config, ZIZMOR_DEFAULT_PERSONA)?
         .into_iter()
         .next()
         .ok_or_else(|| execution("zizmor", "zizmor config names no persona".to_owned()))?;

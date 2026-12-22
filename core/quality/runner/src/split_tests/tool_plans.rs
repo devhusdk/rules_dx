@@ -2,8 +2,9 @@ use super::fixtures::{
     Fixture, Tool, Upstream, batch_args, batched_fixture, capture, check_argv, edited, joined,
     parsed, planned_from, request_flags, run, scratch_path, tool_request, tool_staged_args,
 };
+use super::plan_parse::bind_config;
 use super::routes::{FIX_ROUTES, UPSTREAM_ONLY};
-use super::tools::{ACTIONLINT, DEADNIX, NOTEBOOK_OUTPUTS, SELENE, SORBET, TAPLO, TYPOS};
+use super::tools::{ACTIONLINT, DEADNIX, NOTEBOOK_OUTPUTS, SELENE, SORBET, TAPLO, TYPOS, ZIZMOR};
 use alloc::collections::BTreeMap;
 use quality_exec::schema::{CleanReport, Convergence, EXECROOT, Plan, Runfiles, SCRATCH};
 use quality_result::decode_validated;
@@ -131,6 +132,22 @@ fn deadnix_plans_the_flags_its_bound_config_names() {
         deadnix_flags(Some("bindings\n")),
         vec!["--no-lambda-arg", "--no-lambda-pattern-names"]
     );
+}
+
+fn zizmor_persona(config: &str) -> String {
+    let (_dir, root, request) = tool_request(&ZIZMOR, "lint", "name: ci\n");
+    bind_config(&root, &request, ZIZMOR.id);
+    fs::write(root.join("bound.cfg"), config).unwrap();
+    let (_plan, planned) = planned_from(&root, &request);
+    let argv = check_argv(&planned);
+    let flag = argv.iter().position(|arg| arg == "--persona").unwrap();
+    argv[flag + 1].clone()
+}
+
+#[test]
+fn zizmor_plans_the_persona_its_bound_config_names() {
+    assert_eq!(zizmor_persona("regular\n"), "regular");
+    assert_eq!(zizmor_persona("auditor\n"), "auditor");
 }
 
 #[test]

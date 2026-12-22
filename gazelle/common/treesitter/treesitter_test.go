@@ -34,20 +34,6 @@ func TestWalkOrderAndText(t *testing.T) {
 	}
 }
 
-func TestFirstChild(t *testing.T) {
-	tree := Parse(java.Language(), []byte(src))
-	defer tree.Release()
-	for kind, want := range map[string]string{"import_declaration": "import c./*x*/D;", "scoped_identifier": ""} {
-		got := ""
-		if c := tree.FirstChild(tree.Root, kind); c != nil {
-			got = tree.Text(c)
-		}
-		if got != want {
-			t.Errorf("FirstChild(%q) = %q, want %q", kind, got, want)
-		}
-	}
-}
-
 func TestDottedDropsCommentsAndWhitespace(t *testing.T) {
 	tree := Parse(java.Language(), []byte("import c . /*x*/ D\n// y\n .E;\n"))
 	defer tree.Release()

@@ -719,11 +719,11 @@ func (l *rustLang) Resolve(c *config.Config, ix *resolve.RuleIndex, _ *repo.Remo
 			}
 		}
 		if len(set) > 0 {
-			platform[constraint] = slices.Sorted(maps.Keys(set))
+			platform[constraint] = sortedKeys(set)
 		}
 	}
-	labels := slices.Sorted(maps.Keys(deps))
-	android := slices.Sorted(maps.Keys(androidDeps))
+	labels := sortedKeys(deps)
+	android := sortedKeys(androidDeps)
 	if len(labels) == 0 && len(android) == 0 && len(platform) == 0 {
 		return
 	}
@@ -748,6 +748,10 @@ func (l *rustLang) Resolve(c *config.Config, ix *resolve.RuleIndex, _ *repo.Remo
 	default:
 		r.SetAttr("deps", depsConcatExpr{base: existing, extra: labels, policy: policy})
 	}
+}
+
+func sortedKeys(m map[string]bool) []string {
+	return slices.Sorted(maps.Keys(m))
 }
 
 func addLocalDep(deps map[string]bool, from label.Label, name string) {

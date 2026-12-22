@@ -1,9 +1,7 @@
 package powershell
 
 import (
-	"maps"
 	"path/filepath"
-	"slices"
 	"sort"
 	"strings"
 
@@ -199,7 +197,7 @@ func scanLibrary(args language.GenerateArgs, modules []string, present, own map[
 			queue = append(queue, helper)
 		}
 	}
-	return slices.Sorted(maps.Keys(inLib)), slices.Sorted(maps.Keys(set)), true
+	return sortedKeys(inLib), sortedKeys(set), true
 }
 
 func readScript(args language.GenerateArgs, file string, rep common.Reporter) (Script, bool) {

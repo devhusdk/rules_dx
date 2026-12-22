@@ -1,8 +1,6 @@
 package julia
 
 import (
-	"maps"
-	"slices"
 	"strings"
 	"testing"
 )
@@ -55,14 +53,14 @@ func TestTestDeps(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := slices.Sorted(maps.Keys(p.TestDeps(nil))); strings.Join(got, ",") != "Test" {
+	if got := sortedKeys(p.TestDeps(nil)); strings.Join(got, ",") != "Test" {
 		t.Errorf("extras deps = %v, want [Test]", got)
 	}
 	o, err := ParseProject("test/Project.toml", []byte("[deps]\nDemo = \""+testUUID+"\"\nOther = \""+testUUID+"\"\n"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := slices.Sorted(maps.Keys(p.TestDeps(&o))); strings.Join(got, ",") != "Other" {
+	if got := sortedKeys(p.TestDeps(&o)); strings.Join(got, ",") != "Other" {
 		t.Errorf("test/Project.toml deps = %v, want [Other] without the package itself", got)
 	}
 }

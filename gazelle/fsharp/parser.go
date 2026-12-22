@@ -116,7 +116,7 @@ func importSet(paths []string) []string {
 			set[dotted] = struct{}{}
 		}
 	}
-	return slices.Sorted(maps.Keys(set))
+	return sortedKeys(set)
 }
 
 func namespaceCandidates(name string) []string {
@@ -141,7 +141,7 @@ func (f sourceFacts) localOpens() []string {
 			set[dotted] = struct{}{}
 		}
 	}
-	return slices.Sorted(maps.Keys(set))
+	return sortedKeys(set)
 }
 
 func (f sourceFacts) topModule() string {
@@ -221,7 +221,7 @@ func ParseDeclaredNames(content []byte) []string {
 			name = name[i+1:]
 		}
 		set[name] = struct{}{}
-		return slices.Sorted(maps.Keys(set))
+		return sortedKeys(set)
 	} else if !ok {
 		return nil
 	}
@@ -256,7 +256,7 @@ func ParseDeclaredNames(content []byte) []string {
 			inType = false
 		}
 	}
-	return slices.Sorted(maps.Keys(set))
+	return sortedKeys(set)
 }
 
 func ParseReferencedNames(content []byte, pkg string) []string {
@@ -303,7 +303,7 @@ func ParseReferencedNames(content []byte, pkg string) []string {
 		}
 		set[chain[0]] = struct{}{}
 	}
-	return slices.Sorted(maps.Keys(set))
+	return sortedKeys(set)
 }
 
 func hasPrefix(chain, prefix []string) bool {
@@ -325,6 +325,10 @@ func isIdentStart(c byte) bool {
 }
 
 func isIdentByte(c byte) bool { return isIdentStart(c) || isDigit(c) || c == '\'' }
+
+func sortedKeys(set map[string]struct{}) []string {
+	return slices.Sorted(maps.Keys(set))
+}
 
 func treeDefinesMain(tree *treesitter.Tree) bool {
 	found := false

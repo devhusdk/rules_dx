@@ -50,9 +50,13 @@ func Analyze(content []byte) (Info, error) {
 	if err := p.run(); err != nil {
 		return Info{}, err
 	}
-	p.info.Imports = slices.Sorted(maps.Keys(p.imports))
-	p.info.StringImports = slices.Sorted(maps.Keys(p.strs))
+	p.info.Imports = sortedKeys(p.imports)
+	p.info.StringImports = sortedKeys(p.strs)
 	return p.info, nil
+}
+
+func sortedKeys(set map[string]bool) []string {
+	return slices.Sorted(maps.Keys(set))
 }
 
 type scanner struct {

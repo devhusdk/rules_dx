@@ -64,17 +64,12 @@ func cleanDir(dir string) string {
 }
 
 func owningPackage(c *config.Config, dir string) (string, bool) {
-	for {
+	for dir := range common.Ancestors(dir) {
 		if common.HasBuildFile(c, dir) {
 			return dir, true
 		}
-		if dir == "" {
-			return "", false
-		}
-		if dir = path.Dir(dir); dir == "." {
-			dir = ""
-		}
 	}
+	return "", false
 }
 
 func lockCheckRules(args language.GenerateArgs, sets []lockSet) []*rule.Rule {

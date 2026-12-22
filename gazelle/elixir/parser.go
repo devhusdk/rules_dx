@@ -399,7 +399,7 @@ func analyze(content []byte) fileInfo {
 			}
 		}
 	}
-	return fileInfo{defs: slices.Sorted(maps.Keys(defs)), refs: slices.Sorted(maps.Keys(refs))}
+	return fileInfo{defs: sortedSet(defs), refs: sortedSet(refs)}
 }
 
 func lastSegment(name string) string {
@@ -407,6 +407,10 @@ func lastSegment(name string) string {
 		return name[i+1:]
 	}
 	return name
+}
+
+func sortedSet(set map[string]bool) []string {
+	return slices.Sorted(maps.Keys(set))
 }
 
 func ParseDefinitions(content []byte) []string { return analyze(content).defs }

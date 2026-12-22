@@ -213,6 +213,13 @@ rustfmt_platform_tests(
 )
 
 lint_binary(
+    name = "adapter_rmeta_probe",
+    testonly = True,
+    tags = ["manual"],
+    targets = ["//core/quality/adapter:quality_adapter"],
+)
+
+lint_binary(
     name = "lint_dirty_findings",
     testonly = True,
     targets = ["//rust/tests/conformance:lint_dirty"],

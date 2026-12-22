@@ -79,6 +79,7 @@ cuda_toolkit_check(
         CUDA_CELLS,
         "//cuda/private/toolchain",
         cuda_qualified_cells(),
+        "cuda",
     ) + NEEDS_TOOLCHAIN_ON_WINDOWS,
 )
 

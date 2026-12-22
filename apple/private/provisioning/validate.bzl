@@ -4,12 +4,6 @@ visibility(["//apple/private/bundle", "//apple/private/ios", "//apple/private/ma
 
 XCODE_LINEAGE = "16."
 
-SDK_FLOORS = {
-    "iphoneos": "17.0",
-    "iphonesimulator": "17.0",
-    "macosx": "14.0",
-}
-
 def _numbers(version):
     parts = version.split(".")
     return [int(part) for part in parts] if all([part.isdigit() for part in parts]) else []

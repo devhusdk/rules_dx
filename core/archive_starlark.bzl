@@ -1,6 +1,6 @@
 """Repository rule that copies the Starlark files of pinned archives, so tests read them without loading their packages."""
 
-visibility("private")
+visibility(["//core/tests"])
 
 _BUILD = """exports_files(["archives.json"])
 
@@ -11,22 +11,31 @@ filegroup(
 )
 """
 
-def _archive_starlark_impl(rctx):
+def copy_starlark(rctx):
+    """Copies the .bzl and .scl files of each root's repository, watching all repositories at once and then all files at once."""
+    rctx.watch(*rctx.attr.roots.keys())
+    copies = {}
     for marker, name in rctx.attr.roots.items():
         root = rctx.path(marker).dirname
         for _ in marker.package.split("/") if marker.package else []:
             root = root.dirname
-        prefix = str(root) + "/"
-        pending = [root]
+        pending = [(root, name)]
         for _ in range(1000000):
             if not pending:
                 break
-            dir = pending.pop()
+            dir, copy = pending.pop()
             for child in dir.readdir():
+                target = "{}/{}".format(copy, child.basename)
                 if child.is_dir:
-                    pending.append(child)
+                    pending.append((child, target))
                 elif child.basename.endswith((".bzl", ".scl")):
-                    rctx.file("{}/{}".format(name, str(child).removeprefix(prefix)), rctx.read(child), executable = False)
+                    copies[target] = child
+    rctx.watch(*copies.values())
+    for target, source in copies.items():
+        rctx.file(target, rctx.read(source), executable = False)
+
+def _archive_starlark_impl(rctx):
+    copy_starlark(rctx)
     rctx.file("archives.json", json.encode(rctx.attr.archives), executable = False)
     rctx.file("BUILD.bazel", _BUILD, executable = False)
     return rctx.repo_metadata(reproducible = False)

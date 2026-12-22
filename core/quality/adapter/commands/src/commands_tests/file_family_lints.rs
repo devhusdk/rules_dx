@@ -281,7 +281,11 @@ fn file_family_lint_checks_are_check_only() {
     assert_argv(
         &rubocop_check(Path::new(BIN), &[rb], None),
         &[],
-        &[("--format", "json"), ("--cache", "false")],
+        &[
+            ("--format", "json"),
+            ("--cache", "false"),
+            ("--except", "Layout"),
+        ],
     );
     assert_argv(
         &rubocop_check(

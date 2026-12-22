@@ -1,0 +1,18 @@
+Upstream: held (JuliaLang/julia)
+--- a/src/support/analyzer_annotations.h
++++ b/src/support/analyzer_annotations.h
+@@ -3,10 +3,11 @@
+ #ifndef __has_feature
+ #define __has_feature(x) 0
+ #endif
+-#if !(defined(__clang__) && __has_feature(nullability))
+-#define _Nonnull
+-#endif
++#if defined(__clang_analyzer__) && __has_feature(nullability)
+ #define JL_NONNULL _Nonnull
++#else
++#define JL_NONNULL
++#endif
+ 
+ #ifdef __clang_gcanalyzer__
+ 

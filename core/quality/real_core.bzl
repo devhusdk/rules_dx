@@ -68,7 +68,7 @@ def real_skip_notes(tools, reasons, messages = {}):
     """Returns one skip note per unavailable tool: its stub's message, or the unsupported reason when known."""
     notes = []
     for tool in tools:
-        if messages.get(tool):
+        if tool in messages:
             notes.append(tool + ": skipped, " + messages[tool])
             continue
         note = tool + ": skipped, no pinned artifact for this execution platform"
@@ -109,8 +109,6 @@ def _real_tool_launch(cfg, target, ctx, stage_tools, delegated, has_toolchain, w
             binaries[tool] = quality_tool_single_file(getattr(ctx.attr, "_" + tool), flag)
             extra[tool] = tool_target[DefaultInfo].default_runfiles.files
         elif kind == "executable":
-            if DxUnavailableToolInfo in tool_target:
-                fail(what + ": " + tool + " is unavailable on this execution platform")
             binaries[tool] = quality_tool_executable(getattr(ctx.attr, "_" + tool), flag).executable
             if spec.get("extra") == "files":
                 extra[tool] = tool_target[DefaultInfo].files
@@ -226,14 +224,17 @@ _REAL_BASE_ATTRS = {
         cfg = "exec",
         allow_files = True,
     ),
-    "_jvm_host": attr.label(
-        default = "@dx_prebuilt//:jvm_host",
+    "_quality_parse": attr.label(
+        default = "@dx_prebuilt//:quality_parse",
         executable = True,
         cfg = "exec",
         allow_files = True,
     ),
-    "_quality_parse": attr.label(
-        default = "@dx_prebuilt//:quality_parse",
+}
+
+_JVM_HOST_ATTRS = {
+    "_jvm_host": attr.label(
+        default = "@dx_prebuilt//:jvm_host",
         executable = True,
         cfg = "exec",
         allow_files = True,
@@ -435,8 +436,9 @@ def _exec_run(ctx, kind, pairs, hosted, tools):
     )
 
 def _real_attrs_for(table, tools):
-    """Builds one shard attr set from the attrs in the tool table."""
-    return _REAL_BASE_ATTRS | {
+    """Builds one shard attr set from the attrs in the tool table; only a shard that hosts a JVM tool depends on the JVM host, whose toolchain fetches a JDK."""
+    host = _JVM_HOST_ATTRS if any(["jvm_entry" in table[tool] for tool in tools]) else {}
+    return _REAL_BASE_ATTRS | host | {
         "_" + tool: _TOOL_FLAG_ATTRS["tool_" + real_tool_flag(table[tool], tool)]
         for tool in tools
         if table[tool]["kind"] in _FLAG_KINDS
@@ -1175,7 +1177,7 @@ def _target_pairs(live, target, ctx, capability):
         return live.idle
     return live.recognized
 
-_BUNDLE_SHARED_ATTRS = _REAL_BASE_ATTRS.keys() + ["unsafe_fixes"]
+_BUNDLE_SHARED_ATTRS = _REAL_BASE_ATTRS.keys() + _JVM_HOST_ATTRS.keys() + ["unsafe_fixes"]
 
 def _bundle_shards(capability, members):
     """Lists the (cfg, shard name) pairs of the capability, in member order."""

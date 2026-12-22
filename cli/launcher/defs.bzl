@@ -28,6 +28,22 @@ def write_native_launcher(ctx, descriptor_text, launcher_name = None):
     runfiles = ctx.runfiles(files = [launcher, descriptor]).merge(ctx.attr._exec_launcher[0][DefaultInfo].default_runfiles)
     return launcher, descriptor, runfiles
 
+RUNTIME_LAUNCHER_ATTRS = {
+    "_runtime": attr.label(default = Label("@dx_prebuilt//:runtime"), executable = True, cfg = no_coverage_transition, doc = "dx-runtime, whose helper the launcher runs."),
+} | NATIVE_LAUNCHER_ATTRS
+
+def runtime_launcher(ctx, tool, lines, runfiles = [], files = None):
+    """Returns the DefaultInfo of a launcher that runs dx-runtime's `tool` helper with the descriptor lines."""
+    launcher, _, launcher_runfiles = write_native_launcher(ctx, "\n".join([
+        "program=" + rlocation_path(ctx, ctx.executable._runtime),
+        "env=DX_RUNTIME_TOOL\t" + tool,
+    ] + lines) + "\n")
+    return DefaultInfo(
+        files = files,
+        executable = launcher,
+        runfiles = launcher_runfiles.merge_all([ctx.attr._runtime[0][DefaultInfo].default_runfiles] + runfiles),
+    )
+
 def subcommand_descriptor(program_key, subcommand, path_args = [], args = []):
     """Returns the launch descriptor text that runs `program_key subcommand [ARG]... [FLAG=PATH]...`."""
     lines = ["program=" + program_key, "arg=" + subcommand]

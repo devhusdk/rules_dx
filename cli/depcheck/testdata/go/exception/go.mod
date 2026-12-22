@@ -1,8 +1,0 @@
-module example.com/hello
-
-go 1.21
-
-require (
-	example.com/greet v1.0.0
-	example.com/buildplugin v0.3.0
-)

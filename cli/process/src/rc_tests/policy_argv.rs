@@ -16,7 +16,10 @@ use std::path::{Path, PathBuf};
 fn configure_real_under_bazel_test_stays_hermetic() {
     let _guard = dx_testing::serial();
     configure_real(Path::new("/nonexistent-dx-workspace"));
-    assert_eq!(current(), &BazelRcPolicy::hermetic());
+    assert!(
+        current() == &BazelRcPolicy::hermetic(),
+        "the policy holds settings of this machine, whose bazelrc lines can carry credentials"
+    );
     assert_eq!(build_verb_options("build", &[]), <[String; 0]>::default());
 }
 

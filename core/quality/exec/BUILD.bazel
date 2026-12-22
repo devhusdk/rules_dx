@@ -25,9 +25,12 @@ rust_library(
     crate_name = "quality_exec_schema",
     crate_root = "src/exec_schema.rs",
     deps = [
-        "//cli/os_sys_core:dx_os_sys_core",
+        "//core/quality/tool_sys:dx_tool_sys",
         "@dx_crates//serde_json",
-    ],
+    ] + on_windows(
+        [],
+        ["@dx_crates//rustix"],
+    ),
 )
 
 rust_test(
@@ -50,10 +53,13 @@ rust_test(
     crate_name = "quality_exec_schema",
     crate_root = "src/exec_schema.rs",
     deps = [
-        "//cli/os_sys_core:dx_os_sys_core",
         "//cli/test_scratch:dx_test_scratch",
+        "//core/quality/tool_sys:dx_tool_sys",
         "@dx_crates//serde_json",
-    ],
+    ] + on_windows(
+        [],
+        ["@dx_crates//rustix"],
+    ),
 )
 
 rust_library(

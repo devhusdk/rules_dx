@@ -3,7 +3,7 @@ use crate::{ColumnEncoding, TextPosition};
 
 use super::common::{
     FileFinding, ParseError, as_text, code_name, extend_last, finding, known, prefixed,
-    unformatted_at,
+    unformatted_file,
 };
 
 const TOOL: &str = "erlfmt";
@@ -34,7 +34,7 @@ pub fn parse_erlfmt(
         if let Some(path) = line.strip_prefix("[warn] ") {
             let checked = known(TOOL, files, path)?;
             if !unformatted.iter().any(|found| found.file == checked) {
-                unformatted.push(unformatted_at(TOOL, checked, 1, 1, ColumnEncoding::Scalars));
+                unformatted.push(unformatted_file(TOOL, checked));
             }
             continue;
         }

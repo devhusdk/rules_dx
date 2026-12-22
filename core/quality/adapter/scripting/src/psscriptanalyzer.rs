@@ -1,5 +1,5 @@
 use quality_finding::common::{
-    FileFinding, ParseError, code_name, finding, json_position, json_text, known, unformatted_at,
+    FileFinding, ParseError, code_name, finding, json_position, json_text, known, unformatted_file,
 };
 use quality_finding::{ColumnEncoding, ToolSeverity};
 
@@ -112,7 +112,7 @@ pub fn parse_psscriptanalyzer_format(
         match entry.get("formatted").and_then(serde_json::Value::as_bool) {
             Some(true) => {}
             Some(false) => {
-                findings.push(unformatted_at(TOOL, checked, 1, 1, ColumnEncoding::Utf16));
+                findings.push(unformatted_file(TOOL, checked));
             }
             None => return Err(ParseError::shape(TOOL, "missing formatted")),
         }

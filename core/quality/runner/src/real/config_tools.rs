@@ -979,7 +979,8 @@ pub(super) fn terraform_init_problems(
             module_source_finding(tool_id, name, problem)
         } else {
             let shown = dx_path_core::posix(file.strip_prefix(root).unwrap_or(&file));
-            let message = format!("{shown}:{}: {}", problem.line, problem.message);
+            let place = terraform_preflight::shown_at(&shown, problem.line);
+            let message = format!("{place}: {}", problem.message);
             module_source_finding(
                 tool_id,
                 fallback,

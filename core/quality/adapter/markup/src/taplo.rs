@@ -1,6 +1,6 @@
 use quality_finding::ToolSeverity;
 use quality_finding::common::{
-    FileFinding, ParseError, code_name, excerpt, finding, known, missing, unformatted_at,
+    FileFinding, ParseError, code_name, excerpt, finding, known, missing, unformatted_file,
 };
 use quality_finding::{ColumnEncoding, TextPosition};
 
@@ -227,7 +227,7 @@ pub fn parse_taplo_format_check(
     match *files {
         [only] => {
             let checked = known(TOOL, files, only)?;
-            findings.push(unformatted_at(TOOL, checked, 1, 1, ColumnEncoding::Scalars));
+            findings.push(unformatted_file(TOOL, checked));
             Ok(findings)
         }
         _ => Err(ParseError::Shape {

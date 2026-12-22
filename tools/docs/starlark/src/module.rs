@@ -1,6 +1,8 @@
 use crate::ApiError;
+use crate::upstream::Forwarded;
 use stardoc_output_proto::stardoc_output::{
     AttributeInfo, AttributeType, FunctionParamInfo, FunctionParamRole, ModuleInfo, OriginKey,
+    StarlarkFunctionInfo,
 };
 
 const REPOSITORY: &str = "@rules_dx//";
@@ -15,7 +17,7 @@ pub(crate) enum Kind {
     Rule,
 }
 
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub(crate) struct Param {
     pub(crate) default: String,
     pub(crate) doc: String,
@@ -36,6 +38,7 @@ pub(crate) struct Tag {
 pub(crate) struct Symbol {
     pub(crate) doc: String,
     pub(crate) file: String,
+    pub(crate) forwarded: Option<Forwarded>,
     pub(crate) group: String,
     pub(crate) kind: Kind,
     pub(crate) name: String,
@@ -69,6 +72,7 @@ pub(crate) fn symbols(module: &ModuleInfo) -> Result<Vec<Symbol>, ApiError> {
     let symbol = |kind, name: &str, doc: &str, origin: Option<&OriginKey>| Symbol {
         doc: doc.to_owned(),
         file: file.to_owned(),
+        forwarded: None,
         group: group.to_owned(),
         kind,
         name: name.to_owned(),
@@ -98,12 +102,7 @@ pub(crate) fn symbols(module: &ModuleInfo) -> Result<Vec<Symbol>, ApiError> {
     let functions = module.func_info.iter().map(|function| {
         let named = function.parameter.iter().any(|param| param.name == "name");
         Symbol {
-            params: function
-                .parameter
-                .iter()
-                .filter(|param| param.role() != FunctionParamRole::ParamRoleKwargs)
-                .map(parameter)
-                .collect(),
+            params: parameters(function),
             rest: function
                 .parameter
                 .iter()
@@ -193,6 +192,36 @@ fn source_path(origin: &OriginKey) -> Option<String> {
     })
 }
 
+pub(crate) fn exported(module: &ModuleInfo) -> impl Iterator<Item = (&str, Vec<Param>)> {
+    let rules = module
+        .rule_info
+        .iter()
+        .map(|rule| (rule.rule_name.as_str(), attributes(&rule.attribute)));
+    let functions = module
+        .func_info
+        .iter()
+        .map(|function| (function.function_name.as_str(), parameters(function)));
+    let macros = module.macro_info.iter().map(|info| {
+        let own: Vec<AttributeInfo> = info
+            .attribute
+            .iter()
+            .filter(|attribute| !attribute.natively_defined)
+            .cloned()
+            .collect();
+        (info.macro_name.as_str(), attributes(&own))
+    });
+    rules.chain(functions).chain(macros)
+}
+
+fn parameters(function: &StarlarkFunctionInfo) -> Vec<Param> {
+    function
+        .parameter
+        .iter()
+        .filter(|param| param.role() != FunctionParamRole::ParamRoleKwargs)
+        .map(parameter)
+        .collect()
+}
+
 fn parameter(param: &FunctionParamInfo) -> Param {
     Param {
         default: param.default_value.clone(),
@@ -220,7 +249,7 @@ fn attributes(infos: &[AttributeInfo]) -> Vec<Param> {
     params
 }
 
-const fn type_name(kind: AttributeType) -> &'static str {
+pub(crate) const fn type_name(kind: AttributeType) -> &'static str {
     match kind {
         AttributeType::Unknown => "value",
         AttributeType::Name => "name",

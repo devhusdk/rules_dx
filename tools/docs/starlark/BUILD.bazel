@@ -10,7 +10,10 @@ load("//tools/visibility:visibility.bzl", "VIS_TOOLS")
 
 package(default_visibility = VIS_TOOLS)
 
-exports_files(["common-attributes.md"])
+exports_files([
+    "common-attributes.md",
+    "upstream-notes.json",
+])
 
 rust_prost_library(
     name = "stardoc_output_rs",
@@ -20,10 +23,12 @@ rust_prost_library(
 rust_library(
     name = "dx_starlark_api",
     srcs = [
+        "src/html.rs",
         "src/lib.rs",
         "src/markdown.rs",
         "src/module.rs",
         "src/page.rs",
+        "src/upstream.rs",
     ],
     crate_name = "dx_starlark_api",
     crate_root = "src/lib.rs",
@@ -44,11 +49,13 @@ rust_test(
     name = "dx_starlark_api_test",
     size = "small",
     srcs = [
+        "src/html.rs",
         "src/lib.rs",
         "src/lib_tests.rs",
         "src/markdown.rs",
         "src/module.rs",
         "src/page.rs",
+        "src/upstream.rs",
     ],
     coverage_lib = ":dx_starlark_api",
     crate_name = "dx_starlark_api",
@@ -66,6 +73,12 @@ rust_test(
 real_source_target(
     name = "corpus_starlark",
     starlark_srcs = ["BUILD.bazel"],
+    tags = ["corpus"],
+)
+
+real_source_target(
+    name = "corpus_json",
+    json_srcs = ["upstream-notes.json"],
     tags = ["corpus"],
 )
 

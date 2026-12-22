@@ -157,14 +157,14 @@ Builds write no index store; build with
   the same package set.
 - C++ resolution stays with `@llvm`.
 
-The build host needs glibc 2.35 or newer. The Swift tools run on the host CPU
+A Linux build host needs glibc 2.35 or newer. The Swift tools run on the host CPU
 and build for `aarch64` and `x86_64` Linux alike. Binaries and tests link the
 Swift runtime statically and need only the system C library.
 
 ### macOS arm64
 
 On macOS, the same rules build with the Xcode installed on the host. Install
-Xcode first; no Swift toolchain is downloaded. Swift targets use the Xcode
+Xcode first; a macOS build downloads no Swift toolchain. Swift targets use the Xcode
 C/C++ toolchain on their own, so your `MODULE.bazel` needs no edits. Binaries
 link the system Swift runtime dynamically.
 
@@ -172,6 +172,12 @@ link the system Swift runtime dynamically.
 dx build //app:hello
 dx test //app:tests
 ```
+
+A macOS arm64 host also builds binaries for `aarch64` and `x86_64` Linux: list
+the platform in `platforms`, as [Writing targets](#writing-targets) shows. The
+first Linux build downloads the 1.6 GB Swift 6.4.2 macOS package and the Linux
+archive for the target CPU from swift.org. These builds need macOS 15 or newer,
+and the macros of Foundation, such as `#Predicate`, do not compile in them.
 
 ### Windows x86_64
 

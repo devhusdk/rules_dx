@@ -108,6 +108,7 @@ mod tests {
             &[
                 "core/deb_closure.bzl",
                 "core/fetch_files.bzl",
+                "core/ghcr.bzl",
                 "core/host.bzl",
             ],
         ),
@@ -157,7 +158,11 @@ mod tests {
         ),
         (
             "swift/private/toolchain/repos.bzl",
-            &["core/host.bzl", "swift/private/toolchain/archives.bzl"],
+            &[
+                "core/ghcr.bzl",
+                "core/host.bzl",
+                "swift/private/toolchain/archives.bzl",
+            ],
         ),
         (
             "typescript/private/playwright/archives.bzl",

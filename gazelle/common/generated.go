@@ -1,6 +1,7 @@
 package common
 
 import (
+	"iter"
 	"os"
 	"path/filepath"
 	"slices"
@@ -13,18 +14,10 @@ import (
 
 var sourceAttrs = []string{"srcs", "hdrs", "main", "crate_root"}
 
-func ruleSources(r *rule.Rule) []string {
+func ruleSources(file *rule.File, r *rule.Rule) []string {
 	var out []string
 	for _, attr := range sourceAttrs {
-		expr := r.Attr(attr)
-		if expr == nil {
-			continue
-		}
-		build.Walk(expr, func(x build.Expr, _ []build.Expr) {
-			if s, ok := x.(*build.StringExpr); ok {
-				out = append(out, s.Value)
-			}
-		})
+		out = append(out, ExprSources(file, r.Attr(attr))...)
 	}
 	return out
 }
@@ -44,7 +37,7 @@ func LocalSources(file *rule.File, r *rule.Rule, attr string) []string {
 		pkg = file.Pkg
 	}
 	var out []string
-	for _, src := range r.AttrStrings(attr) {
+	for _, src := range ExprSources(file, r.Attr(attr)) {
 		if name, ok := LocalSource(pkg, src); ok {
 			out = append(out, name)
 		}
@@ -58,7 +51,7 @@ func sourceOnDisk(dir, src string) bool {
 }
 
 func HasSourceOnDisk(args language.GenerateArgs, r *rule.Rule) bool {
-	return slices.ContainsFunc(ruleSources(r), func(src string) bool {
+	return slices.ContainsFunc(ruleSources(args.File, r), func(src string) bool {
 		name, local := LocalSource(args.Rel, src)
 		return local && sourceOnDisk(args.Dir, name)
 	})
@@ -69,7 +62,7 @@ func OwnsByName(args language.GenerateArgs, libName string) func(*rule.Rule) boo
 		if libName != "" && r.Name() == libName {
 			return true
 		}
-		return len(ruleSources(r)) > 0 && !HasSourceOnDisk(args, r)
+		return len(ruleSources(args.File, r)) > 0 && !HasSourceOnDisk(args, r)
 	}
 }
 
@@ -106,23 +99,32 @@ func ConsumesGenerated(args language.GenerateArgs) func(*rule.Rule) bool {
 		return func(*rule.Rule) bool { return false }
 	}
 	generated := generatedSource(args, nil)
-	return func(r *rule.Rule) bool { return slices.ContainsFunc(ruleSources(r), generated) }
+	return func(r *rule.Rule) bool { return slices.ContainsFunc(ruleSources(args.File, r), generated) }
+}
+
+func regenerated(file *rule.File, gen []*rule.Rule) iter.Seq2[*rule.Rule, *rule.Rule] {
+	return func(yield func(r, old *rule.Rule) bool) {
+		if file == nil {
+			return
+		}
+		existing := make(map[string]*rule.Rule, len(file.Rules))
+		for _, r := range file.Rules {
+			existing[r.Kind()+"\x00"+r.Name()] = r
+		}
+		for _, r := range gen {
+			if old := existing[r.Kind()+"\x00"+r.Name()]; old != nil && !yield(r, old) {
+				return
+			}
+		}
+	}
 }
 
 func keepGeneratedSources(args language.GenerateArgs, kinds map[string]rule.KindInfo, gen []*rule.Rule) {
 	if args.File == nil || len(gen) == 0 {
 		return
 	}
-	existing := make(map[string]*rule.Rule, len(args.File.Rules))
-	for _, r := range args.File.Rules {
-		existing[r.Kind()+"\x00"+r.Name()] = r
-	}
 	generated := generatedSource(args, kinds)
-	for _, r := range gen {
-		old := existing[r.Kind()+"\x00"+r.Name()]
-		if old == nil {
-			continue
-		}
+	for r, old := range regenerated(args.File, gen) {
 		for _, attr := range []string{"srcs", "hdrs"} {
 			list, ok := r.Attr(attr).(*build.ListExpr)
 			if !ok {
@@ -133,7 +135,7 @@ func keepGeneratedSources(args language.GenerateArgs, kinds map[string]rule.Kind
 				name, _ := LocalSource(args.Rel, src)
 				listed[name] = true
 			}
-			for _, src := range old.AttrStrings(attr) {
+			for _, src := range ExprSources(args.File, old.Attr(attr)) {
 				if name, _ := LocalSource(args.Rel, src); !listed[name] && generated(src) {
 					listed[name] = true
 					list.List = append(list.List, &build.StringExpr{Value: src})

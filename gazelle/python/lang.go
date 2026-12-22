@@ -15,7 +15,6 @@ import (
 	"github.com/bazelbuild/bazel-gazelle/config"
 	"github.com/bazelbuild/bazel-gazelle/language"
 	"github.com/bazelbuild/bazel-gazelle/resolve"
-	bzl "github.com/bazelbuild/buildtools/build"
 	"github.com/devhusdk/rules_dx/gazelle/common"
 )
 
@@ -388,11 +387,7 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 		existing := existingRule(args.File, kind, p.name)
 		srcs := keptSources(args, existing, owned, p.srcs)
 		refs = dropLocalRefs(refs, srcs[len(p.srcs):], pkgDotted)
-		if expr := existingSrcsExpr(existing); expr != nil {
-			r.SetAttr("srcs", preservedExpr{expr})
-		} else {
-			r.SetAttr("srcs", srcs)
-		}
+		r.SetAttr("srcs", srcs)
 		r.SetAttr("imports", imports)
 		if p.plain {
 			r.SetAttr("runner", "plain")
@@ -487,23 +482,6 @@ func claimKind(c Claimant) string {
 		return testKind
 	}
 	return libraryKind
-}
-
-type preservedExpr struct{ expr bzl.Expr }
-
-func (p preservedExpr) BzlExpr() bzl.Expr { return p.expr }
-
-func (p preservedExpr) Merge(dst bzl.Expr) bzl.Expr { return dst }
-
-func existingSrcsExpr(existing *rule.Rule) bzl.Expr {
-	if existing == nil {
-		return nil
-	}
-	expr := existing.Attr("srcs")
-	if _, ok := expr.(*bzl.ListExpr); ok || expr == nil {
-		return nil
-	}
-	return expr
 }
 
 func keptSources(args language.GenerateArgs, existing *rule.Rule, owned map[string]bool, srcs []string) []string {

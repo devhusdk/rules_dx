@@ -18,6 +18,7 @@ import (
 	"github.com/bazelbuild/bazel-gazelle/language"
 	"github.com/bazelbuild/bazel-gazelle/repo"
 	"github.com/bazelbuild/bazel-gazelle/resolve"
+	"github.com/bazelbuild/buildtools/build"
 )
 
 const (
@@ -1292,17 +1293,54 @@ dot_library(
 	}
 }
 
-func TestImportsIndexesLabelledSources(t *testing.T) {
-	file, err := rule.LoadData("pkg/BUILD.bazel", "pkg", []byte(`dot_library(name = "a", srcs = [":a.dot", "//pkg:b.dot", "//gen:c.dot"])`))
-	if err != nil {
-		t.Fatal(err)
+func TestImportsIndexesEverySource(t *testing.T) {
+	root := t.TempDir()
+	for _, name := range []string{"a.dot", "b.dot", "c.txt", "sub/d.dot", "nested/e.dot", "nested/BUILD.bazel"} {
+		dotFile(t, root, "pkg/"+name, "")
 	}
-	var got []string
-	for _, spec := range newDotLang().Imports(config.New(), file.Rules[0], file) {
-		got = append(got, spec.Imp)
+	for srcs, want := range map[string][]string{
+		`[":a.dot", "//pkg:b.dot", "//gen:c.dot"]`:                                   {"a", "b"},
+		`glob(["*.dot"])`:                                                            {"a", "b"},
+		`glob(["**/*.dot"], exclude = ["a.*"])`:                                      {"b", "d"},
+		`glob(include = ["{a,b}.dot"], allow_empty = True) + ["x.dot"]`:              {"a", "b", "x"},
+		`["a.dot"] + select({"//os:windows": ["w.dot"], "//os:mac": glob(["b.*"])})`: {"a", "w", "b"},
+	} {
+		file, err := rule.LoadData(filepath.Join(root, "pkg/BUILD.bazel"), "pkg", []byte(`dot_library(name = "a", srcs = `+srcs+`)`))
+		if err != nil {
+			t.Fatal(err)
+		}
+		var got []string
+		for _, spec := range newDotLang().Imports(config.New(), file.Rules[0], file) {
+			got = append(got, spec.Imp)
+		}
+		if !slices.Equal(got, want) {
+			t.Errorf("srcs = %s: imports = %v, want %v", srcs, got, want)
+		}
 	}
-	if want := []string{"a", "b"}; !slices.Equal(got, want) {
-		t.Errorf("imports = %v, want %v", got, want)
+}
+
+func TestKeepSelects(t *testing.T) {
+	expr := func(src string) build.Expr {
+		file, err := build.ParseBuild("BUILD", []byte("x = "+src))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return file.Stmt[0].(*build.AssignExpr).RHS
+	}
+	const onWindows = `select({"//os:windows": ["w.dot", "//pkg:v.dot"]})`
+	for old, want := range map[string]string{
+		`["a.dot", "old.dot"]`:                `["a.dot", "v.dot", "w.dot"]`,
+		`["a.dot", "old.dot"] + ` + onWindows: `["a.dot"] + ` + onWindows,
+		onWindows:                             `["a.dot"] + ` + onWindows,
+		onWindows + ` + (["old.dot"])`:        `["a.dot"] + ` + onWindows,
+		`glob(["*.dot"])`:                     `glob(["*.dot"])`,
+		`SRCS + ` + onWindows:                 `SRCS + ` + onWindows,
+		`["a.dot"] + selects.with_or({"//os:mac": ["w.dot"]})`: `["a.dot", "v.dot"] + selects.with_or({"//os:mac": ["w.dot"]})`,
+	} {
+		got := KeepSelects("pkg", []string{"a.dot", "v.dot", "w.dot"}).Merge(expr(old))
+		if got, want := build.FormatString(got), build.FormatString(expr(want)); got != want {
+			t.Errorf("merging into %s gave %s, want %s", old, got, want)
+		}
 	}
 }
 

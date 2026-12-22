@@ -660,113 +660,14 @@ func (c aliasesUnionExpr) BzlExpr() bzl.Expr {
 
 func (c aliasesUnionExpr) Merge(bzl.Expr) bzl.Expr { return c.BzlExpr() }
 
-type selectKeepingList struct {
-	items []string
-}
-
-func (c selectKeepingList) BzlExpr() bzl.Expr {
-	return rule.ExprFromValue(c.items)
-}
-
-func (c selectKeepingList) Merge(other bzl.Expr) bzl.Expr {
-	selects := handSelects(other, nil)
-	gated := selectLabels(selects)
-	items := make(map[string]bzl.Expr, len(c.items))
-	for _, item := range c.items {
-		if !gated[item] {
-			items[item] = &bzl.StringExpr{Value: item}
-		}
-	}
-	for _, kept := range keptStrings(other) {
-		items[kept.Value] = kept
-	}
-	names := slices.Sorted(maps.Keys(items))
-	var out bzl.Expr
-	if len(names) > 0 {
-		list := &bzl.ListExpr{}
-		for _, name := range names {
-			list.List = append(list.List, items[name])
-		}
-		out = list
-	}
-	for _, sel := range selects {
-		out = plusExpr(out, sel)
-	}
-	return out
-}
-
-func keptStrings(e bzl.Expr) []*bzl.StringExpr {
-	var out []*bzl.StringExpr
-	var walk func(e bzl.Expr)
-	walk = func(e bzl.Expr) {
-		switch e := e.(type) {
-		case *bzl.BinaryExpr:
-			walk(e.X)
-			walk(e.Y)
-		case *bzl.ListExpr:
-			for _, item := range e.List {
-				if str, ok := item.(*bzl.StringExpr); ok && hasKeepComment(str) {
-					out = append(out, str)
-				}
-			}
-		}
-	}
-	if e != nil {
-		walk(e)
-	}
-	return out
-}
-
-func hasKeepComment(e bzl.Expr) bool {
-	comments := e.Comment()
-	for _, group := range [][]bzl.Comment{comments.Before, comments.Suffix} {
-		for _, c := range group {
-			if strings.TrimSpace(strings.TrimPrefix(c.Token, "#")) == "keep" || strings.HasPrefix(strings.TrimSpace(strings.TrimPrefix(c.Token, "#")), "keep:") {
-				return true
-			}
-		}
-	}
-	return false
-}
-
 func selectLabels(selects []bzl.Expr) map[string]bool {
 	labels := make(map[string]bool)
 	for _, sel := range selects {
-		call, ok := sel.(*bzl.CallExpr)
-		if !ok {
-			continue
-		}
-		for _, branch := range selectBranches(call) {
-			if list, ok := branch.(*bzl.ListExpr); ok {
-				for _, item := range list.List {
-					if str, ok := item.(*bzl.StringExpr); ok {
-						labels[str.Value] = true
-					}
-				}
-			}
+		for _, name := range common.ExprSources(nil, sel) {
+			labels[name] = true
 		}
 	}
 	return labels
-}
-
-func isSelectCall(call *bzl.CallExpr) bool {
-	id, ok := call.X.(*bzl.Ident)
-	return ok && (id.Name == "select" || id.Name == "on_windows")
-}
-
-func selectBranches(call *bzl.CallExpr) []bzl.Expr {
-	var out []bzl.Expr
-	for _, arg := range call.List {
-		dict, ok := arg.(*bzl.DictExpr)
-		if !ok {
-			out = append(out, arg)
-			continue
-		}
-		for _, kv := range dict.List {
-			out = append(out, kv.Value)
-		}
-	}
-	return out
 }
 
 type depsConcatExpr struct {
@@ -812,19 +713,12 @@ func (c depsConcatExpr) BzlExpr() bzl.Expr {
 			entries = append(entries, &bzl.KeyValueExpr{Key: &bzl.StringExpr{Value: key}, Value: &bzl.ListExpr{List: items}})
 		}
 		entries = append(entries, &bzl.KeyValueExpr{Key: &bzl.StringExpr{Value: "//conditions:default"}, Value: &bzl.ListExpr{}})
-		out = plusExpr(out, &bzl.CallExpr{X: &bzl.Ident{Name: "select"}, List: []bzl.Expr{&bzl.DictExpr{List: entries, ForceMultiLine: true}}})
+		out = common.Plus(out, &bzl.CallExpr{X: &bzl.Ident{Name: "select"}, List: []bzl.Expr{&bzl.DictExpr{List: entries, ForceMultiLine: true}}})
 	}
 	for _, sel := range c.selects {
-		out = plusExpr(out, sel)
+		out = common.Plus(out, sel)
 	}
 	return out
-}
-
-func plusExpr(x, y bzl.Expr) bzl.Expr {
-	if x == nil {
-		return y
-	}
-	return &bzl.BinaryExpr{X: x, Op: "+", Y: y}
 }
 
 func (c depsConcatExpr) Merge(other bzl.Expr) bzl.Expr {
@@ -888,7 +782,7 @@ func handSelects(other bzl.Expr, managed map[string]bool) []bzl.Expr {
 				walk(e.Y)
 			}
 		case *bzl.CallExpr:
-			if isSelectCall(e) && !selectNamesManaged(e, managed) {
+			if common.IsSelect(e) && !selectNamesManaged(e, managed) {
 				out = append(out, e)
 			}
 		}
@@ -900,16 +794,7 @@ func handSelects(other bzl.Expr, managed map[string]bool) []bzl.Expr {
 }
 
 func selectNamesManaged(sel *bzl.CallExpr, managed map[string]bool) bool {
-	for _, branch := range selectBranches(sel) {
-		if list, ok := branch.(*bzl.ListExpr); ok {
-			for _, item := range list.List {
-				if s, ok := item.(*bzl.StringExpr); ok && managed[s.Value] {
-					return true
-				}
-			}
-		}
-	}
-	return false
+	return slices.ContainsFunc(common.ExprSources(nil, sel), func(name string) bool { return managed[name] })
 }
 
 func handCrateDepsCall(e bzl.Expr) bzl.Expr {
@@ -1051,7 +936,7 @@ func crateRule(kind, name, crateName, root string, tree map[string]*FileFacts, p
 		srcs = append(srcs, strings.TrimPrefix(source, strings.TrimSuffix(pkg, "/")+"/"))
 	}
 	sort.Strings(srcs)
-	r.SetAttr("srcs", selectKeepingList{items: srcs})
+	r.SetAttr("srcs", common.KeepSelects(pkg, srcs))
 	r.SetAttr("crate_root", strings.TrimPrefix(root, strings.TrimSuffix(pkg, "/")+"/"))
 	r.SetAttr("crate_name", crateName)
 	if kind == testKind {

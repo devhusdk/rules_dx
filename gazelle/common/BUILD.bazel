@@ -36,6 +36,7 @@ go_library(
         "api.go",
         "buildsnapshot.go",
         "classlang.go",
+        "computed.go",
         "directive.go",
         "dirs.go",
         "doc.go",

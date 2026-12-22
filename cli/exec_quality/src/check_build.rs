@@ -1,13 +1,13 @@
 #[cfg(test)]
 #[path = "check_build_tests.rs"]
 mod tests;
-use crate::{Marked, run_build};
+use crate::{Marked, finished_build, launch_build};
 use alloc::collections::{BTreeMap, BTreeSet};
 use dx_adopt::SourceTree;
 use dx_bep::{Foreign, aspect_key, target_key};
 use dx_exec_core::common::{
-    BAZEL_INTERRUPTED, BuildReadout, Env, PhaseKind, own_account, read_output_events,
-    resolve_failed, server_died,
+    BAZEL_INTERRUPTED, BazelEnd, BuildReadout, Env, PhaseKind, own_account, read_output_events,
+    resolve_failed, server_died, stopped_bazel,
 };
 use dx_exec_reports::build_failures::read_build_failures;
 use dx_output::{ActionCounts, MnemonicCpu};
@@ -39,6 +39,12 @@ pub struct UmbrellaChecks {
 }
 
 impl UmbrellaChecks {
+    #[inline]
+    #[must_use]
+    pub fn holds_stopped(&self, command: Command) -> bool {
+        self.shared.holds_stopped(command)
+    }
+
     #[inline]
     #[must_use]
     pub fn new(request: &UmbrellaRequest) -> Self {
@@ -187,6 +193,7 @@ struct SharedBuild {
     failing: Option<BTreeSet<Failing>>,
     failures: Option<Rc<dx_bep::BuildFailures>>,
     members: Vec<Member>,
+    stopped: bool,
     unread: usize,
 }
 
@@ -207,6 +214,7 @@ pub(crate) struct SharedRead {
     pub events: Option<Rc<dx_bep::OutputEvents>>,
     pub failures: Option<Rc<dx_bep::BuildFailures>>,
     pub foreign: Foreign,
+    pub stopped: bool,
 }
 
 impl SharedChecks {
@@ -227,6 +235,13 @@ impl SharedChecks {
                 self.discard();
             }
         }
+    }
+
+    fn holds_stopped(&self, command: Command) -> bool {
+        self.plans(command)
+            && self.build.as_ref().is_some_and(|build| {
+                build.stopped && build.members.iter().any(|member| member.command == command)
+            })
     }
 
     pub(crate) const fn memo_mut(&mut self) -> &mut ScopeMemo {
@@ -309,7 +324,7 @@ impl SharedChecks {
                 critical_path_ms: totals.critical_path_ms,
                 finished: build
                     .as_ref()
-                    .is_ok_and(|done| done.code != BAZEL_INTERRUPTED),
+                    .is_ok_and(|done| !done.stopped && done.code != BAZEL_INTERRUPTED),
                 mnemonics: totals
                     .mnemonics
                     .into_iter()
@@ -333,6 +348,7 @@ impl SharedChecks {
             foreign: build.foreign(request.command),
             code: build.phase_code(request.command),
             actions,
+            stopped: build.stopped,
         }))
     }
 }
@@ -436,16 +452,32 @@ impl SharedBuild {
         ) else {
             return Ok(None);
         };
-        let (ran, readout) = run_build(request, env, kind, &plan.argv, &bep);
-        let code = match ran {
-            Ok(code) => code,
-            Err(exit) => return Ok(Some((Err(exit), readout))),
-        };
+        let (ran, readout) = launch_build(request, env, &plan.argv, &bep);
         let events = read_output_events(&bep).ok().map(Rc::new);
-        let failing = failing_targets(events.as_deref(), code, env);
+        let stopped = ran == Ok(BazelEnd::Signalled) && events.is_some();
+        let code = if stopped {
+            stopped_bazel().exit
+        } else {
+            match finished_build(ran, request, env, kind, &bep) {
+                Ok(code) => code,
+                Err(exit) => return Ok(Some((Err(exit), readout))),
+            }
+        };
+        let failing = if stopped {
+            None
+        } else {
+            failing_targets(events.as_deref(), code, env)
+        };
         let failures = (code != 0i32)
             .then(|| read_build_failures(&bep))
             .flatten()
+            .map(|found| {
+                if stopped {
+                    found.without_cancelled()
+                } else {
+                    found
+                }
+            })
             .map(Rc::new);
         let resolved_members = members
             .iter()
@@ -467,6 +499,7 @@ impl SharedBuild {
             code,
             failing,
             failures,
+            stopped,
             unread: commands.len(),
         };
         Ok(Some((Ok(build), readout)))

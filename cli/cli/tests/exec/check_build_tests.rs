@@ -20,12 +20,17 @@ type BothWays = ([Vec<(PhaseRun, String, String)>; 2], [Vec<Vec<String>>; 2]);
 
 struct KilledSharedBuild<R> {
     inner: R,
+    writes_events: bool,
 }
 
 impl<R: Runner> Runner for KilledSharedBuild<R> {
     fn run(&self, argv: &[String], cwd: &Path, env: &[(&str, &str)]) -> io::Result<ChildStatus> {
+        let shared = argv.iter().any(|arg| arg.starts_with("--aspects="));
+        if shared && !self.writes_events {
+            return Ok(ChildStatus::signalled(None));
+        }
         let status = self.inner.run(argv, cwd, env)?;
-        if argv.iter().any(|arg| arg.starts_with("--aspects=")) {
+        if shared {
             return Ok(ChildStatus::signalled(None));
         }
         Ok(status)
@@ -390,6 +395,7 @@ fn a_shared_build_that_is_stopped_is_still_reported_as_the_build() {
     ));
     let runner = KilledSharedBuild {
         inner: harness.runner(),
+        writes_events: true,
     };
     let inv = umbrella_invocation(&harness, &["check", "//test:corpus", "--output=json"]);
     let (code, out, err) = harness.execute_with(&inv, &runner);
@@ -399,12 +405,132 @@ fn a_shared_build_that_is_stopped_is_still_reported_as_the_build() {
         .as_array()
         .expect("phases");
     let names: Vec<&Value> = phases.iter().map(|phase| &phase["phase"]).collect();
-    assert_eq!(names, ["generate", "build", "format"], "{out}");
+    assert_eq!(
+        names,
+        ["generate", "build", "format", "lint", "typecheck"],
+        "{out}"
+    );
     assert_eq!(phases[1]["configured_targets"], 82_361i32, "{out}");
     assert_eq!(phases[1]["processes"]["total"], 9i32, "{out}");
     assert!(phases[2].get("processes").is_none(), "{out}");
     assert!(
         leftover_events(&harness).is_empty(),
         "no bep event files are left behind"
+    );
+}
+
+fn killed_check(name: &str, scope: &str, writes_events: bool) -> (i32, Vec<Value>, String) {
+    let (harness, mut events) = mixed(name, true);
+    events.retain(|&(aspect, _)| aspect != Some(TYPECHECK_ASPECT));
+    let runner = KilledSharedBuild {
+        inner: AspectRunner {
+            inner: harness.runner(),
+            events,
+            builds: RefCell::new(Vec::new()),
+        },
+        writes_events,
+    };
+    let inv = umbrella_invocation(&harness, &["check", scope, "--output=json"]);
+    let (code, out, err) = harness.execute_with(&inv, &runner);
+    assert_eq!(
+        runner.inner.builds.borrow().len(),
+        usize::from(writes_events),
+        "no quality build starts after the stop: {out}{err}"
+    );
+    assert_eq!(
+        harness.build_argv.borrow().len(),
+        1,
+        "only generate runs besides the stopped build: {out}{err}"
+    );
+    assert!(
+        leftover_events(&harness).is_empty(),
+        "no bep event files are left behind"
+    );
+    (code, json_events(&out), out)
+}
+
+fn by_phase<'event>(
+    events: &'event [Value],
+    kind: &str,
+    field: &str,
+) -> Vec<(&'event str, &'event Value)> {
+    events
+        .iter()
+        .filter(|event| event["event"] == kind)
+        .map(|event| (event["phase"].as_str().unwrap_or_default(), &event[field]))
+        .collect()
+}
+
+#[test]
+fn a_stopped_shared_build_reports_the_findings_it_finished() {
+    let (code, events, out) = killed_check("stopped-build-findings", "//test:corpus", true);
+    assert_eq!(code, 1i32, "{out}");
+    assert_eq!(
+        by_phase(&events, "diagnostic", "message"),
+        [
+            ("format", &Value::from("format finding")),
+            ("lint", &Value::from("lint finding")),
+        ],
+        "{out}"
+    );
+    assert_eq!(
+        by_phase(&events, "phase_finished", "exit_code"),
+        [
+            ("generate", &Value::from(0i32)),
+            ("format", &Value::from(1i32)),
+            ("lint", &Value::from(1i32)),
+            ("typecheck", &Value::from(1i32)),
+        ],
+        "{out}"
+    );
+    let stops: Vec<&str> = events
+        .iter()
+        .filter(|event| event["event"] == "error" && event["code"] == "bazel_signalled")
+        .filter_map(|event| event["message"].as_str())
+        .collect();
+    assert_eq!(
+        stops,
+        ["format", "lint", "typecheck"]
+            .map(|phase| format!("Bazel terminated by signal; {phase} results are incomplete")),
+        "{out}"
+    );
+    let finished = events.last().expect("last");
+    assert_eq!(finished["event"], "command_finished", "{out}");
+    assert_eq!(finished["exit_code"], 1i32, "{out}");
+    assert_eq!(finished["results_complete"], false, "{out}");
+}
+
+#[test]
+fn no_test_starts_after_a_stopped_shared_build() {
+    let (code, events, out) = killed_check("stopped-build-tests", "//...", true);
+    assert_eq!(code, 1i32, "{out}");
+    let skipped: Vec<&Value> = events
+        .iter()
+        .filter(|event| event["code"] == "umbrella_phase_skipped")
+        .map(|event| &event["message"])
+        .collect();
+    assert_eq!(
+        skipped,
+        ["test skipped after format failed to run its tools"],
+        "{out}"
+    );
+}
+
+#[test]
+fn a_stopped_shared_build_without_events_skips_the_later_phases() {
+    let (code, events, out) = killed_check("stopped-build-no-events", "//test:corpus", false);
+    assert_eq!(code, 1i32, "{out}");
+    assert_eq!(
+        by_phase(&events, "phase_finished", "exit_code"),
+        [
+            ("generate", &Value::from(0i32)),
+            ("format", &Value::from(1i32)),
+        ],
+        "{out}"
+    );
+    assert_eq!(
+        by_phase(&events, "error", "code"),
+        [("format", &Value::from("bazel_signalled"))],
+        "{out}"
     );
 }

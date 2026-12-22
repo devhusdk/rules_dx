@@ -53,7 +53,10 @@ mod tests {
                 .iter()
                 .find(|entry| entry.0 == name)
                 .map(|entry| &entry.1)
-                .ok_or_else(|| Error::new("not found"))?;
+                .ok_or_else(|| Error::missing("not found"))?;
+            if releases.is_null() {
+                return Err(Error::new("timed out"));
+            }
             Ok(json!({"packages": {name: releases}})
                 .to_string()
                 .into_bytes())
@@ -301,11 +304,13 @@ mod tests {
                 assert_eq!(deps(dir.path(), "acme/app"), ["acme/log"], "{case}");
             } else {
                 let want = if key == "replace" {
-                    "acme/log 3.1.0 replaces psr/log-implementation 3.1.0, but acme/app 1.0.0 requires psr/log-implementation ^1.0"
+                    Error::new(
+                        "acme/log 3.1.0 replaces psr/log-implementation 3.1.0, but acme/app 1.0.0 requires psr/log-implementation ^1.0",
+                    )
                 } else {
-                    "psr/log-implementation: not found"
+                    Error::missing("psr/log-implementation: not found")
                 };
-                assert_eq!(outcome, Err(Error::new(want)), "{case}");
+                assert_eq!(outcome, Err(want), "{case}");
             }
         }
     }
@@ -542,6 +547,56 @@ mod tests {
                 ]),
             ),
             ("acme/loop-c", json!([needs("1.0.0", "acme/loop", "1.1.0")])),
+            (
+                "acme/client",
+                json!([
+                    needs("1.1.0", "acme/base", "^1.0"),
+                    needs("1.0.0", "acme/base", "^2.0"),
+                ]),
+            ),
+            (
+                "acme/moved",
+                json!([
+                    needs("1.1.0", "acme/base", "^2.0"),
+                    needs("1.0.0", "acme/gone", "*"),
+                ]),
+            ),
+            (
+                "acme/logger",
+                json!([
+                    needs("1.1.0", "acme/base", "^1.0"),
+                    release("1.0.0", json!({})),
+                ]),
+            ),
+            ("acme/facade", json!([needs("1.0.0", "acme/tool", "*")])),
+            (
+                "acme/tool",
+                json!([
+                    needs("1.1.0", "acme/base", "^2.0"),
+                    needs("1.0.0", "acme/base", "^1.0"),
+                ]),
+            ),
+            (
+                "acme/uses-virtual",
+                json!([needs("1.0.0", "acme/virtual", "^1.0")]),
+            ),
+            (
+                "acme/provider",
+                json!([
+                    release("1.1.0", json!({})),
+                    release("1.0.0", json!({"provide": {"acme/virtual": "1.0.0"}})),
+                ]),
+            ),
+            (
+                "acme/sdk",
+                (0..=1200i32)
+                    .rev()
+                    .map(|minor| {
+                        let range = if minor == 0i32 { "^1.0" } else { "^2.0" };
+                        needs(&format!("1.{minor}.0"), "acme/base", range)
+                    })
+                    .collect(),
+            ),
             ("acme/right", json!([needs("1.0.0", "acme/base", "^1.0")])),
             ("acme/whole", json!([fork("1.0.0", "acme/part")])),
         ]);
@@ -565,6 +620,35 @@ mod tests {
             (
                 &["acme/loop"],
                 &[("acme/loop", "1.1.0"), ("acme/loop-b", "1.0.0")],
+            ),
+            (
+                &["acme/client", "acme/moved"],
+                &[
+                    ("acme/base", "2.0.0"),
+                    ("acme/client", "1.0.0"),
+                    ("acme/moved", "1.1.0"),
+                ],
+            ),
+            (
+                &["acme/facade", "acme/logger"],
+                &[
+                    ("acme/base", "1.0.0"),
+                    ("acme/facade", "1.0.0"),
+                    ("acme/logger", "1.1.0"),
+                    ("acme/tool", "1.0.0"),
+                ],
+            ),
+            (
+                &["acme/provider", "acme/uses-virtual"],
+                &[("acme/provider", "1.0.0"), ("acme/uses-virtual", "1.0.0")],
+            ),
+            (
+                &["acme/right", "acme/sdk"],
+                &[
+                    ("acme/base", "1.0.0"),
+                    ("acme/right", "1.0.0"),
+                    ("acme/sdk", "1.0.0"),
+                ],
             ),
         ] {
             let require: Value = names.iter().map(|name| (*name, "^1.0")).collect();
@@ -638,6 +722,8 @@ mod tests {
                     release("1.0.0", json!({})),
                 ]),
             ),
+            ("acme/old", json!([php("1.0.0", ">=5.3.0-dev")])),
+            ("acme/odd", json!([php("1.0.0", "five")])),
             (
                 "acme/app",
                 json!([
@@ -654,6 +740,13 @@ mod tests {
             (
                 json!({"acme/app": "^1.0", "php": "^8.4"}),
                 Ok(&[("acme/app", "1.0.0"), ("acme/lib", "1.1.0")]),
+            ),
+            (json!({"acme/old": "*"}), Ok(&[("acme/old", "1.0.0")])),
+            (
+                json!({"acme/odd": "*"}),
+                Err(
+                    "acme/odd requires php: \"five\" is not a release version: invalid digit found in string",
+                ),
             ),
             (
                 json!({"acme/lib": "^1.2"}),
@@ -791,6 +884,19 @@ mod tests {
                 "acme/lib requires acme/base: \"dev-main\" is a branch constraint",
             ),
             (vec![], "acme/lib: not found"),
+            (
+                vec![
+                    (
+                        "acme/lib",
+                        json!([
+                            release("1.1.0", needs("acme/down", "*")),
+                            release("1.0.0", json!({})),
+                        ]),
+                    ),
+                    ("acme/down", Value::Null),
+                ],
+                "acme/down: timed out",
+            ),
             (
                 vec![
                     (
@@ -1002,6 +1108,7 @@ mod tests {
             ("~1.2.3", ["1.2.3", "1.2.9"], ["1.2.2", "1.3"]),
             ("1.2.*", ["1.2.0", "1.2.9"], ["1.1.9", "1.3"]),
             ("1.x", ["1.0", "1.9"], ["0.9", "2.0"]),
+            (">=1.0-dev <2.0-dev", ["1.0", "1.9"], ["0.9", "2.0"]),
             (">1.0 <=2.0", ["1.0.1", "2.0"], ["1.0", "2.0.1"]),
             ("<>1.5 ^1.0", ["1.4", "1.6"], ["1.5", "2.0"]),
             ("v1.2 || ==1.4", ["1.2.0", "1.4.0"], ["1.2.1", "1.5"]),

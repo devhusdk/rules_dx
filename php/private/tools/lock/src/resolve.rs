@@ -66,6 +66,7 @@ enum Op {
     Ne,
 }
 
+#[derive(Clone)]
 struct Clash {
     error: Error,
     ways: Vec<Refused>,
@@ -86,9 +87,8 @@ struct Offer {
 }
 
 enum Miss {
-    Fetch(Error),
     NoRelease,
-    Unreadable(Version, Error),
+    Unreadable(Clash),
 }
 
 struct Pick {
@@ -215,7 +215,14 @@ impl<'download> Php<'download> {
         let bytes = self
             .download
             .bytes(&format!("{METADATA}/{name}.json"))
-            .map_err(|error| Error::new(format!("{name}: {error}")))?;
+            .map_err(|error| {
+                let text = format!("{name}: {error}");
+                if error.is_missing() {
+                    Error::missing(text)
+                } else {
+                    Error::new(text)
+                }
+            })?;
         let mut found: Vec<Release> = expand(name, &bytes)?
             .into_iter()
             .filter_map(|entry| {
@@ -269,7 +276,7 @@ impl<'download> Php<'download> {
             }
             search.refused = refused;
             let clash = match self.settle(roots, root_offers, &mut search, mem::take(&mut start))? {
-                Ok(settled) => match search.clash(&settled)? {
+                Ok(settled) => match search.clash(&settled) {
                     Some(clash) => {
                         start = settled.chosen;
                         clash
@@ -306,7 +313,10 @@ impl<'download> Php<'download> {
             let mut misses = BTreeMap::new();
             for (name, links) in &wanted {
                 if !search.releases.contains_key(name) {
-                    let releases = self.releases(name, &search.php);
+                    let releases = match self.releases(name, &search.php) {
+                        Err(error) if !error.is_missing() => return Err(error),
+                        releases => releases,
+                    };
                     drop(search.releases.insert(name.clone(), releases));
                 }
                 match search.pick(name, links) {
@@ -347,7 +357,7 @@ impl<'download> Php<'download> {
             releases.map(|release| Refused::from([release])).to_vec()
         } else if let Some(round) = stuck {
             search
-                .clash(&round)?
+                .clash(&round)
                 .map_or_else(Vec::new, |clash| clash.ways)
         } else {
             Vec::new()
@@ -458,42 +468,27 @@ impl Search<'_> {
         core
     }
 
-    fn clash(&self, settled: &Settled) -> Result<Option<Clash>, Error> {
+    fn clash(&self, settled: &Settled) -> Option<Clash> {
         let fewest = |clashes: Vec<Clash>| clashes.into_iter().min_by_key(|clash| clash.ways.len());
-        if let Some(clash) = fewest(self.replaced(settled)) {
-            return Ok(Some(clash));
-        }
-        let mut missing = Vec::new();
-        let mut unread = None;
-        for (name, miss) in &settled.misses {
-            let links = settled.wanted.get(name).map_or(&[][..], Vec::as_slice);
-            missing.push(match miss {
-                Miss::Fetch(error) => {
-                    let _first = unread.get_or_insert(error);
-                    continue;
-                }
-                Miss::NoRelease => Clash {
+        let missing = |(name, miss): (&String, &Miss)| match miss {
+            Miss::NoRelease => {
+                let links = settled.wanted.get(name).map_or(&[][..], Vec::as_slice);
+                Clash {
                     error: self.no_release(name, links),
-                    ways: self
-                        .blamed(name, links)
-                        .iter()
-                        .filter_map(|link| settled.refusal(&link.from))
-                        .collect(),
-                },
-                Miss::Unreadable(version, error) => Clash {
-                    error: error.clone(),
-                    ways: vec![Refused::from([(name.clone(), version.clone())])],
-                },
-            });
-        }
-        match (fewest(missing), unread) {
-            (Some(clash), _) => Ok(Some(clash)),
-            (None, Some(error)) => Err(error.clone()),
-            (None, None) => Ok(settled.replaced_twice()),
-        }
+                    ways: self.ways(settled, name, links),
+                }
+            }
+            Miss::Unreadable(clash) => clash.clone(),
+        };
+        fewest(self.replaced(settled))
+            .or_else(|| fewest(settled.misses.iter().map(missing).collect()))
+            .or_else(|| self.replaced_twice(settled))
     }
 
     fn no_release(&self, name: &str, links: &[Link]) -> Error {
+        if let Some(Err(error)) = self.releases.get(name) {
+            return error.clone();
+        }
         let from: Vec<&str> = links.iter().map(|link| link.from.as_str()).collect();
         let from = from.join(", ");
         let other_php = self
@@ -518,9 +513,6 @@ impl Search<'_> {
     }
 
     fn pick(&self, name: &str, links: &[Link]) -> Result<Pick, Miss> {
-        if let Some(Err(error)) = self.releases.get(name) {
-            return Err(Miss::Fetch(error.clone()));
-        }
         let links: Vec<&Link> = links.iter().collect();
         let kept = self.kept.get(name);
         let Release { entry, version, .. } = self
@@ -529,9 +521,13 @@ impl Search<'_> {
             .or_else(|| self.usable(name, &links).next())
             .ok_or(Miss::NoRelease)?;
         for (dep, requirement) in self::links(entry, "require") {
-            if !is_platform(&dep) {
-                let _constraint = required(name, &dep, &requirement)
-                    .map_err(|error| Miss::Unreadable(version.clone(), error))?;
+            if is_php(&dep) || !is_platform(&dep) {
+                let _constraint = required(name, &dep, &requirement).map_err(|error| {
+                    Miss::Unreadable(Clash {
+                        error,
+                        ways: vec![self.requirers(name, &dep, &requirement)],
+                    })
+                })?;
             }
         }
         Ok(Pick {
@@ -554,7 +550,7 @@ impl Search<'_> {
                 let (fitting, clashing): (Vec<_>, Vec<_>) = self
                     .usable(by, &[])
                     .filter_map(|release| {
-                        let fits = replaces(&release.entry, name, &link.constraint)?;
+                        let fits = offered(&release.entry, "replace", name, &link.constraint)?;
                         Some((fits, release))
                     })
                     .partition(|release| release.0);
@@ -564,15 +560,15 @@ impl Search<'_> {
                         .iter()
                         .all(|by_link| by_link.constraint.allows(&release.1.version))
                 });
-                let refused: Refused = clashing
+                let refused = clashing
                     .into_iter()
                     .map(|release| (by.to_owned(), release.1.version.clone()))
                     .collect();
-                let mut ways: Vec<Refused> = (!refused.is_empty())
-                    .then_some(refused)
-                    .into_iter()
-                    .chain(settled.refusal(&link.from))
-                    .collect();
+                let mut ways: Vec<Refused> =
+                    [refused, self.requirers(&link.from, name, &link.requirement)]
+                        .into_iter()
+                        .filter(|way| !way.is_empty())
+                        .collect();
                 if !another {
                     ways.reverse();
                 }
@@ -589,6 +585,42 @@ impl Search<'_> {
             }
         }
         out
+    }
+
+    fn replaced_twice(&self, settled: &Settled) -> Option<Clash> {
+        let mut replaced: BTreeMap<&str, &str> = BTreeMap::new();
+        for offer in settled.offers.iter().filter(|offer| offer.replaces) {
+            let name = offer.name.as_str();
+            let by = offer.by.as_deref().unwrap_or(ROOT);
+            if let Some(first) = replaced.insert(name, by) {
+                return Some(Clash {
+                    error: Error::new(format!(
+                        "{first} and {by} both replace {name}, so both cannot be locked"
+                    )),
+                    ways: [by, first]
+                        .into_iter()
+                        .map(|package| {
+                            self.refusal(package, |entry| link(entry, "replace", name).is_some())
+                        })
+                        .filter(|way| !way.is_empty())
+                        .collect(),
+                });
+            }
+        }
+        None
+    }
+
+    fn refusal(&self, name: &str, refuse: impl Fn(&Map<String, Value>) -> bool) -> Refused {
+        self.usable(name, &[])
+            .filter(|release| refuse(&release.entry))
+            .map(|release| (name.to_owned(), release.version.clone()))
+            .collect()
+    }
+
+    fn requirers(&self, from: &str, name: &str, requirement: &str) -> Refused {
+        self.refusal(from, |entry| {
+            link(entry, "require", name) == Some(requirement)
+        })
     }
 
     fn usable<'search>(
@@ -611,6 +643,45 @@ impl Search<'_> {
                         .contains(&(name.to_owned(), release.version.clone()))
             })
     }
+
+    fn ways(&self, settled: &Settled, name: &str, links: &[Link]) -> Vec<Refused> {
+        let blamed = self.blamed(name, links);
+        let offers = |entry: &Map<String, Value>| {
+            ["replace", "provide"].iter().any(|key| {
+                blamed
+                    .iter()
+                    .any(|wanted| offered(entry, key, name, &wanted.constraint) == Some(true))
+            })
+        };
+        let mut ways: Vec<(&str, Refused)> = blamed
+            .iter()
+            .map(|link| {
+                let way = self.requirers(&link.from, name, &link.requirement);
+                (link.from.as_str(), way)
+            })
+            .chain(
+                settled
+                    .chosen
+                    .keys()
+                    .filter(|package| {
+                        self.usable(package, &[])
+                            .any(|release| offers(&release.entry))
+                    })
+                    .map(|package| {
+                        let way = self.refusal(package, |entry| !offers(entry));
+                        (package.as_str(), way)
+                    }),
+            )
+            .filter(|way| !way.1.is_empty())
+            .collect();
+        ways.sort_by_key(|way| {
+            settled
+                .wanted
+                .get(way.0)
+                .is_some_and(|found| found.iter().any(|link| link.from == ROOT))
+        });
+        ways.into_iter().map(|way| way.1).collect()
+    }
 }
 
 impl Settled {
@@ -622,31 +693,6 @@ impl Settled {
                 format!("{name} {}", version.unwrap_or_default())
             },
         )
-    }
-
-    fn refusal(&self, name: &str) -> Option<Refused> {
-        let package = self.chosen.get(name)?;
-        Some(Refused::from([(name.to_owned(), package.version.clone())]))
-    }
-
-    fn replaced_twice(&self) -> Option<Clash> {
-        let mut replaced: BTreeMap<&str, &str> = BTreeMap::new();
-        for offer in self.offers.iter().filter(|offer| offer.replaces) {
-            let name = offer.name.as_str();
-            let by = offer.by.as_deref().unwrap_or(ROOT);
-            if let Some(first) = replaced.insert(name, by) {
-                return Some(Clash {
-                    error: Error::new(format!(
-                        "{first} and {by} both replace {name}, so both cannot be locked"
-                    )),
-                    ways: [by, first]
-                        .into_iter()
-                        .filter_map(|package| self.refusal(package))
-                        .collect(),
-                });
-            }
-        }
-        None
     }
 
     fn replacer(&self, name: &str) -> Option<&Offer> {
@@ -686,7 +732,11 @@ fn atom(text: &str) -> Result<Vec<Comparator>, String> {
         ("=", Op::Eq),
     ] {
         if let Some(rest) = head.strip_prefix(prefix) {
-            return Ok(vec![comparator(op, partial(rest.trim())?.0)?]);
+            let bound = rest.trim();
+            let release = bound
+                .strip_suffix("-dev")
+                .filter(|_| matches!(op, Op::Ge | Op::Lt));
+            return Ok(vec![comparator(op, partial(release.unwrap_or(bound))?.0)?]);
         }
     }
     if let Some(rest) = head.strip_prefix('^') {
@@ -895,6 +945,11 @@ fn last_part(count: usize) -> Result<usize, String> {
         .ok_or_else(|| "a wildcard version needs a leading part".to_owned())
 }
 
+fn link<'entry>(entry: &'entry Map<String, Value>, key: &str, name: &str) -> Option<&'entry str> {
+    let requirement = entry.get(key)?.get(name)?.as_str()?;
+    Some(own_version(entry, requirement))
+}
+
 fn links(entry: &Map<String, Value>, key: &str) -> BTreeMap<String, String> {
     entry
         .get(key)
@@ -1001,6 +1056,16 @@ pub fn namespaces(entry: &Map<String, Value>) -> Vec<String> {
     out.sort();
     out.dedup();
     out
+}
+
+fn offered(
+    entry: &Map<String, Value>,
+    key: &str,
+    name: &str,
+    constraint: &Constraint,
+) -> Option<bool> {
+    let found = Constraint::parse(link(entry, key, name)?);
+    Some(found.is_ok_and(|offered| constraint.overlaps(&offered)))
 }
 
 fn offers(by: Option<&str>, entry: &Map<String, Value>) -> Vec<Offer> {
@@ -1126,12 +1191,6 @@ fn read_requires(json: &Value, key: &str) -> BTreeMap<String, String> {
         .unwrap_or_default()
 }
 
-fn replaces(entry: &Map<String, Value>, name: &str, constraint: &Constraint) -> Option<bool> {
-    let requirement = entry.get("replace")?.get(name)?.as_str()?;
-    let found = Constraint::parse(own_version(entry, requirement));
-    Some(found.is_ok_and(|offered| constraint.overlaps(&offered)))
-}
-
 fn required(from: &str, name: &str, requirement: &str) -> Result<Constraint, Error> {
     Constraint::parse(requirement)
         .map_err(|error| Error::new(format!("{from} requires {name}: {error}")))
@@ -1155,7 +1214,7 @@ fn runs_on(php: &Version, entry: &Map<String, Value>) -> bool {
     links(entry, "require")
         .iter()
         .filter(|link| is_php(link.0))
-        .all(|link| Constraint::parse(link.1).is_ok_and(|constraint| constraint.allows(php)))
+        .all(|link| Constraint::parse(link.1).map_or(true, |constraint| constraint.allows(php)))
 }
 
 fn satisfies(version: &Version, comparator: &Comparator) -> bool {

@@ -1643,11 +1643,9 @@ name = "dx_adopt"
 version = "0.0.0"
 dependencies = [
  "globset",
- "insta",
  "notify",
  "notify-debouncer-mini",
  "semver",
- "serde",
  "serde_json",
  "thiserror 2.0.20",
  "toml",
@@ -1689,7 +1687,6 @@ dependencies = [
  "mvn_version",
  "nodejs-semver",
  "osv",
- "packageurl",
  "pep440_rs",
  "regex",
  "schemars",
@@ -1733,7 +1730,6 @@ dependencies = [
  "assert_cmd",
  "base64 0.23.1",
  "clap",
- "flate2",
  "predicates",
  "quick-junit",
  "serde",
@@ -1807,6 +1803,7 @@ dependencies = [
  "serde_json",
  "sha1",
  "tempfile",
+ "thiserror 2.0.20",
 ]
 
 [[package]]
@@ -1957,6 +1954,16 @@ dependencies = [
  "chrono",
  "serde_json",
  "tempfile",
+ "tracing",
+]
+
+[[package]]
+name = "dx_exec_workflow"
+version = "0.0.0"
+dependencies = [
+ "flate2",
+ "serde",
+ "serde_json",
  "tracing",
 ]
 
@@ -2273,7 +2280,6 @@ dependencies = [
  "object",
  "serde_json",
  "starlark_syntax",
- "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -2894,7 +2900,6 @@ name = "hermetic"
 version = "0.0.0"
 dependencies = [
  "serde_json",
- "tempfile",
  "windows-sys 0.61.2",
 ]
 
@@ -4139,17 +4144,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "packageurl"
-version = "0.7.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "d33fa1a190c3c9024f21b82e6b30f94137d9c1bf25071e2ab2ba13020135fbaf"
-dependencies = [
- "percent-encoding",
- "serde",
- "thiserror 2.0.20",
-]
-
-[[package]]
 name = "pagable"
 version = "0.4.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4605,7 +4599,6 @@ dependencies = [
  "serde",
  "serde-sarif",
  "serde_json",
- "tempfile",
  "thiserror 2.0.20",
  "toml_edit",
  "url",
@@ -4698,12 +4691,10 @@ dependencies = [
 name = "quality_runner"
 version = "0.0.0"
 dependencies = [
- "clap",
  "serde",
  "serde_json",
  "tempfile",
  "thiserror 2.0.20",
- "tracing",
 ]
 
 [[package]]

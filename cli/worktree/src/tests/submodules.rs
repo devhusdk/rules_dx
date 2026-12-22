@@ -160,9 +160,14 @@ fn release_frees_a_slot_whose_submodule_commits_are_all_on_the_remote() {
         assert!(!released.already_free, "{name}");
 
         commit_in(&slot.path.join("sub"), "mine.txt");
-        assert_ne!(
+        dx_test_git::commit_all(&slot.path, &slot.path, "pin mine");
+        drop(git_in(
+            &slot.path,
+            &["push", "--quiet", "origin", "HEAD:refs/heads/mine"],
+        ));
+        assert_eq!(
             keep_on_reuse(&parent.host, &parent.pool.main, &slot.path),
-            None,
+            Some(Keep::Unpushed),
             "{name}"
         );
     }

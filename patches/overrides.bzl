@@ -197,7 +197,9 @@ OVERRIDES = json.decode("""[
     "patch_strip": 1,
     "patches": [
       "gazelle/sdk_path_host_cache_only.patch",
-      "gazelle/package_metadata_license.patch"
+      "gazelle/package_metadata_license.patch",
+      "gazelle/no_exec_go_tools.patch",
+      "gazelle/read_by_label.patch"
     ],
     "version": "0.54.0"
   },

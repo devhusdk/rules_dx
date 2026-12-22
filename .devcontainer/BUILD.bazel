@@ -13,7 +13,6 @@ rust_test(
     data = [":devcontainer.json"],
     env = {"DX_DEVCONTAINER_EXPECTED": "$(rootpath :devcontainer.json)"},
     tags = ["no-coverage"],
-    target_compatible_with = ["@platforms//os:linux"],
     deps = [
         "//cli/adopt:dx_adopt",
         "//cli/test_scratch:dx_test_scratch",

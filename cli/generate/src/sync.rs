@@ -4,6 +4,7 @@ mod sync_tests;
 use alloc::collections::{BTreeMap, BTreeSet};
 use core::time::Duration;
 use dx_atomic_fs::lease;
+use dx_atomic_fs::path_io::PathIoError;
 use dx_config::config;
 use dx_path::state;
 use std::fs;
@@ -36,6 +37,8 @@ pub enum SyncError {
     Io { path: PathBuf, source: io::Error },
     #[error("{0}")]
     Load(#[from] LoadProblem),
+    #[error(transparent)]
+    Module(#[from] PathIoError),
 }
 
 struct Stale<'input> {
@@ -91,12 +94,12 @@ impl Tree<'_> {
         }
     }
 
-    fn repo(&self) -> String {
+    fn repo(&self) -> Result<String, SyncError> {
         match self.planned.get("MODULE.bazel") {
             Some(text) if !self.root.join("MODULE.bazel").exists() => {
-                dx_module_bazel::rules_dx_repo_of(text)
+                Ok(dx_module_bazel::rules_dx_repo_of(text))
             }
-            _ => dx_module_bazel::rules_dx_repo(self.root),
+            _ => Ok(dx_module_bazel::rules_dx_repo(self.root)?),
         }
     }
 
@@ -179,7 +182,7 @@ impl Snapshot {
             config,
             dx_refs,
             files: reference_files(root, &targets),
-            repo: tree.repo(),
+            repo: tree.repo()?,
             root_files,
             root_build,
             root_texts,

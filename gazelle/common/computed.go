@@ -64,14 +64,10 @@ func ExprSources(file *rule.File, expr build.Expr) []string {
 	return out
 }
 
-func globSources(file *rule.File, call *build.CallExpr) []string {
-	if file == nil || file.Path == "" {
-		return nil
-	}
-	if found, ok := globs.Load(call); ok {
-		return found.([]string)
-	}
-	patterns := map[string][]string{}
+type globCall struct{ include, exclude []string }
+
+func parseGlob(call *build.CallExpr) globCall {
+	var g globCall
 	for i, arg := range call.List {
 		name := ""
 		if i < 2 {
@@ -82,17 +78,34 @@ func globSources(file *rule.File, call *build.CallExpr) []string {
 				name, arg = key.Name, assign.RHS
 			}
 		}
-		patterns[name] = append(patterns[name], ExprSources(nil, arg)...)
+		switch name {
+		case "include":
+			g.include = append(g.include, ExprSources(nil, arg)...)
+		case "exclude":
+			g.exclude = append(g.exclude, ExprSources(nil, arg)...)
+		}
 	}
-	matches := func(list, name string) bool {
-		return slices.ContainsFunc(patterns[list], func(pattern string) bool { return MatchGlob(pattern, name) })
+	return g
+}
+
+func matchesAny(patterns []string, name string) bool {
+	return slices.ContainsFunc(patterns, func(pattern string) bool { return MatchGlob(pattern, name) })
+}
+
+func globSources(file *rule.File, call *build.CallExpr) []string {
+	if file == nil || file.Path == "" {
+		return nil
 	}
-	nested := slices.ContainsFunc(patterns["include"], func(pattern string) bool { return strings.Contains(pattern, "/") || pattern == "**" })
+	if found, ok := globs.Load(call); ok {
+		return found.([]string)
+	}
+	g := parseGlob(call)
+	nested := slices.ContainsFunc(g.include, func(pattern string) bool { return strings.Contains(pattern, "/") || pattern == "**" })
 	dir := filepath.Dir(file.Path)
 	var out []string
 	err := WalkFollow(os.DirFS(dir), ".", func(name string, isDir bool) error {
 		if !isDir {
-			if matches("include", name) && !matches("exclude", name) {
+			if matchesAny(g.include, name) && !matchesAny(g.exclude, name) {
 				out = append(out, name)
 			}
 			return nil
@@ -110,6 +123,22 @@ func globSources(file *rule.File, call *build.CallExpr) []string {
 	}
 	globs.Store(call, out)
 	return out
+}
+
+func globbedByDir(file *rule.File, call *build.CallExpr) []string {
+	if !callsNamed(call, "glob") {
+		return nil
+	}
+	var named []string
+	for _, pattern := range parseGlob(call).include {
+		if root, _, nested := strings.Cut(pattern, "/"); nested && !strings.ContainsAny(root, "*?[{") {
+			named = append(named, pattern)
+		}
+	}
+	if len(named) == 0 {
+		return nil
+	}
+	return slices.DeleteFunc(slices.Clone(globSources(file, call)), func(src string) bool { return !matchesAny(named, src) })
 }
 
 func splitSelects(expr build.Expr) (list *build.ListExpr, selects []build.Expr, ok bool) {

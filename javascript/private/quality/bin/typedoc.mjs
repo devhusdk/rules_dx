@@ -1,5 +1,6 @@
 import { readFile, writeFile } from "node:fs/promises";
 import { isAbsolute, relative } from "node:path";
+import { inspect } from "node:util";
 import * as td from "typedoc";
 
 const ExitCodes = {
@@ -16,9 +17,9 @@ function filteredContainer(container) {
   const proxy = new Proxy(container, {
     get(target, prop) {
       if (prop === "setValue") {
-        return (key, value, configPath) => {
+        return (key, setting, configPath) => {
           if (configPath === undefined) {
-            return target.setValue(key, value);
+            return target.setValue(key, setting);
           }
           dropped.add(key);
         };
@@ -128,8 +129,7 @@ async function main() {
     }
     process.exit(exitCode);
   } catch (error) {
-    console.error("TypeDoc exiting with unexpected error:");
-    console.error(error);
+    process.stderr.write(`TypeDoc exiting with unexpected error:\n${inspect(error)}\n`);
     process.exit(ExitCodes.ExceptionThrown);
   }
 }

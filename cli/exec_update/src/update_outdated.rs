@@ -4,9 +4,11 @@ use core::sync::atomic::{AtomicUsize, Ordering};
 use core::time::Duration;
 use dx_adopt::dependency_sets::{self, Ecosystem, Selection};
 use dx_adopt::loaded_deps::included_modules;
+use dx_atomic_fs::path_io::if_exists;
 use dx_audit::locks;
 use dx_error::DxError;
 use dx_error::code::ErrorCode;
+use dx_error::notice::NoticeCode;
 use dx_exec_core::common::{
     Env, check_stdout_write, dependency_sets_failed, emit_built, operational, pre_exec,
 };
@@ -32,6 +34,7 @@ use dx_update::edit::gha;
 use dx_update::pins;
 use std::env;
 use std::fs;
+use std::io;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -39,11 +42,6 @@ use std::sync::Mutex;
 use std::thread;
 
 const OPAM_SNAPSHOT_ENV: &str = "DX_OPAM_SNAPSHOT_DIR";
-
-pub(crate) const CODE_UPDATE_OUTDATED: &str = "update_outdated";
-pub(crate) const CODE_UPDATE_OUTDATED_UNSUPPORTED: &str = "update_outdated_unsupported";
-pub(crate) const CODE_UPDATE_OUTDATED_UNKNOWN: &str = "update_outdated_unknown";
-pub(crate) const CODE_UPDATE_OUTDATED_OVERRIDDEN: &str = "update_outdated_overridden";
 
 const ACTIONS_SELECTOR: &str = github::ACTIONS_SET;
 const BAZELVERSION_SELECTOR: &str = "bazel:.bazelversion";
@@ -1005,19 +1003,39 @@ fn read_texts(
             workspace::resolve_in_workspace(workspace, manifest).and_then(fs::read_to_string);
         match read {
             Ok(text) => texts.push(text),
-            Err(error) => errors.push(LookupError {
-                set: set.to_owned(),
-                package: manifest.clone(),
-                reason: format!("cannot read {manifest}: {error}"),
-            }),
+            Err(error) => errors.push(unreadable(set, manifest, &error)),
         }
     }
     texts
 }
 
-fn module_files(workspace: &Path) -> Option<Result<Vec<ModuleFile>, String>> {
-    let text = fs::read_to_string(workspace.join("MODULE.bazel")).ok()?;
-    Some(included_modules(workspace, &text).map_err(|error| error.to_string()))
+fn unreadable(set: &str, path: &str, error: &io::Error) -> LookupError {
+    LookupError {
+        set: set.to_owned(),
+        package: path.to_owned(),
+        reason: format!("cannot read {path}: {error}"),
+    }
+}
+
+fn optional<T>(
+    set: &str,
+    path: &str,
+    read: io::Result<T>,
+    errors: &mut Vec<LookupError>,
+) -> Option<T> {
+    match if_exists(read) {
+        Ok(value) => value,
+        Err(error) => {
+            errors.push(unreadable(set, path, &error));
+            None
+        }
+    }
+}
+
+fn module_files(workspace: &Path) -> Result<Vec<ModuleFile>, String> {
+    let text = dx_module_bazel::read_module(&workspace.join("MODULE.bazel"))
+        .map_err(|error| error.to_string())?;
+    included_modules(workspace, &text).map_err(|error| error.to_string())
 }
 
 fn run_builtins(
@@ -1028,9 +1046,13 @@ fn run_builtins(
     found: &mut Findings,
 ) {
     if let Some(ref only) = builtins.actions {
+        let set = github::ACTIONS_SET;
+        let listed = gha::list_workflows(workspace);
+        let paths = optional(set, gha::WORKFLOW_DIR, listed, &mut found.errors);
         let mut flows = Vec::new();
-        for path in gha::list_workflows(workspace).unwrap_or_default() {
-            if let Ok(text) = fs::read_to_string(workspace.join(&path)) {
+        for path in paths.unwrap_or_default() {
+            let read = fs::read_to_string(workspace.join(&path));
+            if let Some(text) = optional(set, &path, read, &mut found.errors) {
                 flows.push((path, text));
             }
         }
@@ -1039,22 +1061,21 @@ fn run_builtins(
             github::actions(&flows, only, github::DEFAULT_BASE, fetch),
         );
     }
-    if let Some(ref only) = builtins.containers
-        && let Ok(text) = fs::read_to_string(workspace.join("MODULE.bazel"))
-    {
-        match ModuleFile::parse(&text) {
+    if let Some(ref only) = builtins.containers {
+        let parsed = dx_module_bazel::read_module(&workspace.join("MODULE.bazel"))
+            .map_err(|error| error.to_string())
+            .and_then(|text| ModuleFile::parse(&text).map_err(|error| error.to_string()));
+        match parsed {
             Ok(module) => merge(found, containers::outdated(&module, only, fetch)),
-            Err(error) => found.errors.push(LookupError {
+            Err(reason) => found.errors.push(LookupError {
                 set: containers::SET.to_owned(),
                 package: "MODULE.bazel".to_owned(),
-                reason: error.to_string(),
+                reason,
             }),
         }
     }
-    if let Some(ref only) = builtins.modules
-        && let Some(modules) = module_files(workspace)
-    {
-        match modules {
+    if let Some(ref only) = builtins.modules {
+        match module_files(workspace) {
             Ok(files) => merge(
                 found,
                 bcr::outdated(&files, only, prereleases, bcr::DEFAULT_BASE, fetch),
@@ -1087,24 +1108,22 @@ fn run_builtins(
                         fetch,
                     ),
                 ),
-                Err(error) => found.errors.push(LookupError {
-                    set: pins::SET.to_owned(),
-                    package: path.clone(),
-                    reason: format!("cannot read {path}: {error}"),
-                }),
+                Err(error) => found.errors.push(unreadable(pins::SET, &path, &error)),
             }
         }
     }
     if builtins.bcr_newest {
         write_bcr_newest(workspace, fetch, found);
     }
-    if builtins.bazelversion
-        && let Ok(text) = fs::read_to_string(workspace.join(".bazelversion"))
-    {
-        merge(
-            found,
-            github::bazelversion(&text, github::DEFAULT_BASE, fetch),
-        );
+    if builtins.bazelversion {
+        let path = ".bazelversion";
+        let read = fs::read_to_string(workspace.join(path));
+        if let Some(text) = optional("bazel", path, read, &mut found.errors) {
+            merge(
+                found,
+                github::bazelversion(&text, github::DEFAULT_BASE, fetch),
+            );
+        }
     }
 }
 
@@ -1181,7 +1200,7 @@ fn emit_json(
                 related_command: command_for(candidate, ecosystem_of(ecosystems, candidate)),
                 scope: Some(vec![scope]),
                 ..NoticeEvent::info(
-                    CODE_UPDATE_OUTDATED,
+                    NoticeCode::UpdateOutdated,
                     format!(
                         "{} is at {}, newest is {}{published}",
                         candidate.package, candidate.current, candidate.latest
@@ -1199,7 +1218,7 @@ fn emit_json(
             notice_event(&NoticeEvent {
                 scope: Some(vec![format!("{}:{}", unknown.set, unknown.package)]),
                 ..NoticeEvent::warning(
-                    CODE_UPDATE_OUTDATED_UNKNOWN,
+                    NoticeCode::UpdateOutdatedUnknown,
                     format!("{}: {}", unknown.package, unknown.reason),
                 )
             }),
@@ -1210,7 +1229,10 @@ fn emit_json(
             out,
             notice_event(&NoticeEvent {
                 scope: Some(vec![format!("{}:{}", over.set, over.package)]),
-                ..NoticeEvent::warning(CODE_UPDATE_OUTDATED_OVERRIDDEN, overridden_message(over))
+                ..NoticeEvent::warning(
+                    NoticeCode::UpdateOutdatedOverridden,
+                    overridden_message(over),
+                )
             }),
         )?;
     }
@@ -1218,7 +1240,7 @@ fn emit_json(
         emit_built(
             out,
             error_event(
-                ErrorCode::UpdateOutdatedLookupFailed.name(),
+                ErrorCode::UpdateOutdatedLookupFailed,
                 &format!("{}:{}: {}", error.set, error.package, error.reason),
                 None,
                 None,
@@ -1251,7 +1273,7 @@ fn unsupported_notice(set: &str) -> Result<serde_json::Value, dx_output::OutputE
         related_command: Some("dx update".to_owned()),
         scope: Some(vec![set.to_owned()]),
         ..NoticeEvent::warning(
-            CODE_UPDATE_OUTDATED_UNSUPPORTED,
+            NoticeCode::UpdateOutdatedUnsupported,
             format!("--outdated does not cover {set} yet"),
         )
     })
@@ -1351,7 +1373,6 @@ fn outdated_hint(ecosystem: Ecosystem) -> String {
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
-    use std::io;
     use std::io::ErrorKind;
     use std::io::Read as _;
     use std::net::TcpListener;
@@ -1841,13 +1862,14 @@ pub(crate) mod tests {
         let manifest = root.join("mirror/gcr.io/v2/distroless/static-debian12/manifests");
         fs::create_dir_all(&manifest).expect("mirror");
         fs::write(manifest.join("latest"), format!("{new}\n")).expect("digest");
-        fs::write(
-            root.join("MODULE.bazel"),
-            format!(
-                "oci.pull(name = \"distroless_static\", image = \"gcr.io/distroless/static-debian12\", digest = \"{old}\")\n"
-            ),
-        )
-        .expect("module");
+        let module = format!(
+            "# caf\u{e9}\noci.pull(name = \"distroless_static\", image = \"gcr.io/distroless/static-debian12\", digest = \"{old}\")\n"
+        );
+        let latin1: Vec<u8> = module
+            .chars()
+            .map(|ch| u8::try_from(u32::from(ch)).expect("latin-1"))
+            .collect();
+        fs::write(root.join("MODULE.bazel"), latin1).expect("module");
         let (builtins, rest) = split_builtin(&["containers".to_owned()]);
         assert!(builtins.full_sets() == [containers::SET] && rest.is_empty());
         let fetch = DirFetch(root.join("mirror"));
@@ -1861,6 +1883,83 @@ pub(crate) mod tests {
             "{:?}",
             collected.found.errors
         );
+    }
+
+    #[test]
+    fn a_builtin_file_it_cannot_read_is_a_lookup_error_and_an_absent_one_is_not() {
+        let selectors = ["github-actions", "bazel:.bazelversion", "containers"].map(str::to_owned);
+        let workflow = ".github/workflows/ci.yml";
+        let cases = [
+            (None, None),
+            (Some(workflow), Some(("github-actions", workflow))),
+            (Some(".bazelversion"), Some(("bazel", ".bazelversion"))),
+        ];
+        for (broken, want) in cases {
+            let scratch = dx_test_scratch::tempdir("dx-builtin-unreadable-");
+            let root = scratch.path();
+            if let Some(path) = broken {
+                dx_test_scratch::write(root, path, "").expect("parents");
+                fs::write(root.join(path), b"\xff\n").expect("bytes");
+            }
+            let (builtins, _) = split_builtin(&selectors);
+            let mirror = DirFetch(root.join("mirror"));
+            let found = collect(root, &[], &[], &builtins, false, &mirror).found;
+            let errors: Vec<(&str, &str)> = found
+                .errors
+                .iter()
+                .map(|error| (error.set.as_str(), error.package.as_str()))
+                .collect();
+            assert_eq!(errors, want.into_iter().collect::<Vec<_>>(), "{broken:?}");
+            assert!(
+                found
+                    .errors
+                    .iter()
+                    .all(|error| error.reason.starts_with("cannot read ")),
+                "{:?}",
+                found.errors
+            );
+        }
+    }
+
+    #[test]
+    fn a_module_file_it_cannot_read_is_a_lookup_error_of_each_set_that_needs_it() {
+        let scratch = dx_test_scratch::tempdir("dx-builtin-module-");
+        let root = scratch.path();
+        fs::create_dir_all(root.join("MODULE.bazel")).expect("folder");
+        let (builtins, _) = split_builtin(&["bazel".to_owned(), "containers".to_owned()]);
+        let mirror = DirFetch(root.join("mirror"));
+        let found = collect(root, &[], &[], &builtins, false, &mirror).found;
+        let errors: Vec<(&str, &str, bool)> = found
+            .errors
+            .iter()
+            .map(|error| {
+                let read = error.reason.starts_with("cannot read ");
+                (error.set.as_str(), error.package.as_str(), read)
+            })
+            .collect();
+        assert_eq!(
+            errors,
+            [
+                (containers::SET, "MODULE.bazel", true),
+                (bcr::SET, "MODULE.bazel", true),
+            ],
+            "{:?}",
+            found.errors
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_workflow_folder_it_cannot_list_is_a_lookup_error() {
+        let scratch = dx_test_scratch::tempdir("dx-builtin-unlisted-");
+        let root = scratch.path();
+        fs::create_dir_all(root.join(".github")).expect("folder");
+        std::os::unix::fs::symlink("workflows", root.join(".github/workflows")).expect("loop");
+        let (builtins, _) = split_builtin(&["github-actions".to_owned()]);
+        let mirror = DirFetch(root.join("mirror"));
+        let found = collect(root, &[], &[], &builtins, false, &mirror).found;
+        assert_eq!(found.errors.len(), 1, "{:?}", found.errors);
+        assert_eq!(found.errors[0].package, ".github/workflows");
     }
 
     #[test]
@@ -1954,7 +2053,10 @@ pub(crate) mod tests {
         let mut out_next = Vec::new();
         emit_json(&mut out_next, &found, &[], &BTreeMap::new(), (&[], &[]), 0).expect("json");
         let json = String::from_utf8_lossy(&out_next);
-        assert!(json.contains(CODE_UPDATE_OUTDATED_OVERRIDDEN), "{json}");
+        assert!(
+            json.contains(NoticeCode::UpdateOutdatedOverridden.name()),
+            "{json}"
+        );
         assert!(json.contains("\"maven:com.google.guava:guava\""), "{json}");
     }
 

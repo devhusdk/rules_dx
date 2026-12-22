@@ -1,7 +1,6 @@
 use super::audit_live_tests::*;
 use super::test_support::*;
 use alloc::collections::BTreeMap;
-use dx_audit::advisory::CODE_ADVISORY_REFRESH_FAILED;
 use dx_audit::exception::SecurityProblem;
 use dx_audit::license_expr::Tier;
 use dx_audit::license_policy;
@@ -860,7 +859,7 @@ fn advisory_loader_rejects_unusable_advisory_data() {
             _ => matches!(error, AuditError::AdvisoryFetch { .. }),
         };
         assert!(expected, "{variant}: {error}");
-        assert_eq!(error.code(), CODE_ADVISORY_REFRESH_FAILED, "{variant}");
+        assert_eq!(error.code(), ErrorCode::AdvisoryRefreshFailed, "{variant}");
     }
 }
 
@@ -1504,16 +1503,16 @@ fn audit_security_and_offline_errors_are_typed() {
     let lock_missing = AuditError::LockMissing {
         rel: dx_ecosystems::Ecosystem::Cargo.lockfiles()[0].clone(),
     };
-    assert_eq!(missing.code(), "offline_required");
-    assert_eq!(lock_missing.code(), "audit_failed");
-    assert_eq!(security.code(), "audit_failed");
+    assert_eq!(missing.code(), ErrorCode::OfflineRequired);
+    assert_eq!(lock_missing.code(), ErrorCode::AuditFailed);
+    assert_eq!(security.code(), ErrorCode::AuditFailed);
     assert_eq!(
         AuditError::OfflineRequired {
             set: "cargo".to_owned(),
             detail: missing.to_string(),
         }
         .code(),
-        "offline_required"
+        ErrorCode::OfflineRequired
     );
 }
 

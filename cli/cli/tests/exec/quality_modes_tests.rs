@@ -401,9 +401,11 @@ fn workspace_clippy_config_without_an_owner_is_refused() {
     harness.write_source("tools/workspace/clippy.toml", "");
     harness.write_source("pkg/BUILD.bazel", "");
     harness.write_source("pkg/src/lib.rs", "pub fn a() {}\n");
-    harness
-        .query
-        .script_graph(&[graph_rule("//pkg:lib", &["//pkg:src/lib.rs"], &[])]);
+    for _query in ["the file's package", "the workspace"] {
+        harness
+            .query
+            .script_graph(&[graph_rule("//pkg:lib", &["//pkg:src/lib.rs"], &[])]);
+    }
     let (code, out, err) = harness.run(&["lint", "tools/workspace/clippy.toml", "--output=json"]);
     assert_eq!(
         (code, error_codes(&out)),
@@ -459,6 +461,20 @@ fn bound_clippy_config_with_an_owner_checks_it_and_prints_the_notice() {
         "{out}{err}"
     );
     assert_eq!(cli::next_steps(&err), [CLIPPY_NOTICE], "{out}{err}");
+}
+
+#[test]
+fn json_starts_the_command_before_the_bound_config_notice() {
+    let harness = bound_clippy_harness("bound-clippy-json");
+    let (code, out, err) = harness.run(&["lint", "tools/workspace/clippy.toml", "--output=json"]);
+    assert_eq!(code, 0i32, "{out}{err}");
+    let events = json_events(&out);
+    assert_eq!(
+        event_kinds(&events)[..2],
+        ["command_started", "notice"],
+        "{out}{err}"
+    );
+    assert_eq!(events[1]["code"], "config_readers_unchecked", "{out}{err}");
 }
 
 #[test]
@@ -1177,9 +1193,11 @@ fn a_named_path_that_no_target_checks_is_refused() {
             harness.write_source("pkg/src/lib.rs", "pub fn a() {}\n");
             harness.write_source("pkg/notes.cfg", "x\n");
             harness.write_source("plain/notes.cfg", "x\n");
-            harness
-                .query
-                .script_graph(&[graph_rule("//pkg:lib", &["//pkg:src/lib.rs"], &[])]);
+            for _query in ["the file's package", "the workspace"] {
+                harness
+                    .query
+                    .script_graph(&[graph_rule("//pkg:lib", &["//pkg:src/lib.rs"], &[])]);
+            }
             let args: Vec<&str> = [command, "--output=json"]
                 .into_iter()
                 .chain(scopes.iter().copied())

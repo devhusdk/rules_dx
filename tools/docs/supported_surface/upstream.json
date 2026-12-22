@@ -28,7 +28,10 @@
   },
   "@rules_android//rules:rules.bzl": {
     "//android:defs.bzl": {
-      "android_library": "android_java_library"
+      "android_library": "android_resources"
+    },
+    "//java:defs.bzl": {
+      "android_library": "java_library"
     }
   },
   "@rules_apple//apple:apple.bzl": {
@@ -150,8 +153,8 @@
     }
   },
   "@rules_kotlin//kotlin:android.bzl": {
-    "//android:defs.bzl": {
-      "kt_android_library": "android_kotlin_library"
+    "//kotlin:defs.bzl": {
+      "kt_android_library": "kotlin_library"
     }
   },
   "@rules_kotlin//kotlin:jvm.bzl": {

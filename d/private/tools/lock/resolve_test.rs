@@ -146,6 +146,7 @@ mod tests {
             ("lib", "1.2.0", LIB),
             ("lib", "1.2.9", LIB),
             ("lib", "1.10.0", LIB),
+            ("lib", "1.11.0-beta.1", LIB),
             ("lib", "2.0.0-rc.9", LIB),
             ("lib", "2.0.0-rc.10", LIB),
             ("lib", "2.0.0-rc.1", LIB),
@@ -166,6 +167,8 @@ mod tests {
             (">=2.0.0-rc.1 <2.0.0", "2.0.0-rc.10"),
             (">=2.0.0-rc.1 <2.0.0-rc.10", "2.0.0-rc.9"),
             ("~>1.2-rc.1", "1.10.0"),
+            (">1.10.0 <2.0.0-rc.1", "1.11.0-beta.1"),
+            (">2.0.0", "3.0.0-beta.1"),
         ] {
             let dir = set(&format!("{{\"dependencies\": {{\"lib\": \"{range}\"}}}}"));
             assert_eq!(lock(dir.path(), &catalog), Ok(Outcome::Written), "{range}");

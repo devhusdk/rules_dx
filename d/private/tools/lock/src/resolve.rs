@@ -48,13 +48,6 @@ impl Range {
         })
     }
 
-    fn names_prerelease(&self) -> bool {
-        self.bounds.iter().any(|bound| match bound {
-            Bound::Any => false,
-            Bound::Cmp(_, version) | Bound::Compatible(version) => version.is_prerelease(),
-        })
-    }
-
     #[inline]
     pub fn parse(input: &str) -> Result<Self, Error> {
         let mut bounds = Vec::new();
@@ -232,11 +225,7 @@ impl<'input> Dub<'input> {
         selected: Option<&str>,
         listed: &mut BTreeMap<String, Vec<(Version, String)>>,
     ) -> Result<String, Error> {
-        let prerelease = ranges.iter().any(Range::names_prerelease);
-        let allowed = |version: &Version| {
-            (prerelease || !version.is_prerelease())
-                && ranges.iter().all(|range| range.allows(version))
-        };
+        let allowed = |version: &Version| ranges.iter().all(|range| range.allows(version));
         if let Some(text) = selected
             && Version::parse(text).is_ok_and(|version| allowed(&version))
         {
@@ -249,7 +238,7 @@ impl<'input> Dub<'input> {
         candidates
             .iter()
             .filter(|entry| allowed(&entry.0))
-            .max_by(|left_value, second| left_value.0.cmp(&second.0))
+            .max_by_key(|entry| (!entry.0.is_prerelease(), &entry.0))
             .map(|entry| entry.1.clone())
             .ok_or_else(|| {
                 let wanted: Vec<&str> = ranges.iter().map(|range| range.text.as_str()).collect();

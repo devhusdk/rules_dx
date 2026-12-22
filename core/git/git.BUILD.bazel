@@ -18,6 +18,20 @@ _DIRS = [
     "xdiff",
 ]
 
+_HEADER_DIRS = [
+    "compat",
+    "compat/fsmonitor",
+    "ewah",
+    "negotiator",
+    "odb",
+    "refs",
+    "reftable",
+    "sha1dc",
+    "sha256/block",
+    "trace2",
+    "xdiff",
+]
+
 _OTHER_PROGRAMS = [
     "daemon.c",
     "http.c",
@@ -110,16 +124,11 @@ cc_binary(
     ) + glob(
         ["*.h"],
     ) + glob([
-        "%s/*.%s" % (dir, extension)
+        "%s/*.c" % dir
         for dir in _DIRS
-        for extension in [
-            "c",
-            "h",
-        ]
     ]) + glob([
-        "compat/*.h",
-        "sha1dc/*.h",
-        "sha256/block/*.h",
+        "%s/*.h" % dir
+        for dir in _HEADER_DIRS
     ]) + [
         "command-list.h",
         "compat/fopen.c",

@@ -19,10 +19,11 @@ fn quoted(text: &str) -> String {
 }
 
 fn array(name: &str, items: &BTreeSet<String>) -> String {
-    let rows: String = items
+    let rows = items
         .iter()
         .map(|item| format!("\t{},\n", quoted(item)))
-        .collect();
+        .collect::<Vec<_>>()
+        .concat();
     format!("static const char *{name}[] = {{\n{rows}\tNULL,\n}};\n")
 }
 
@@ -51,24 +52,32 @@ fn commands(list: &str, pages: &BTreeMap<String, String>) -> Result<String, Stri
             categories.len()
         ));
     }
-    let bits: String = categories
+    let bits = categories
         .iter()
         .enumerate()
         .map(|(bit, category)| format!("#define CAT_{category} (1UL << {bit})\n"))
-        .collect();
-    let mut table = String::new();
-    for (command, words) in rows {
-        let help = pages
-            .get(command)
-            .and_then(|page| synopsis(command, page))
-            .ok_or_else(|| format!("no manual page gives the synopsis of {command}"))?;
-        let mask: String = words.iter().map(|word| format!(" | CAT_{word}")).collect();
-        table.push_str(&format!(
-            "\t{{ {}, N_({}), 0{mask} }},\n",
-            quoted(command),
-            quoted(help)
-        ));
-    }
+        .collect::<Vec<_>>()
+        .concat();
+    let table = rows
+        .iter()
+        .map(|(command, words)| {
+            let help = pages
+                .get(*command)
+                .and_then(|page| synopsis(command, page))
+                .ok_or_else(|| format!("no manual page gives the synopsis of {command}"))?;
+            let mask = words
+                .iter()
+                .map(|word| format!(" | CAT_{word}"))
+                .collect::<Vec<_>>()
+                .concat();
+            Ok(format!(
+                "\t{{ {}, N_({}), 0{mask} }},\n",
+                quoted(command),
+                quoted(help)
+            ))
+        })
+        .collect::<Result<Vec<_>, String>>()?
+        .concat();
     let names = array("category_names", &categories);
     Ok(format!(
         "{COMMAND_STRUCT}{bits}{names}static struct cmdname_help command_list[] = {{\n{table}}};\n"

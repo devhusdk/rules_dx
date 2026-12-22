@@ -383,10 +383,16 @@ const SANDBOX_FLAGS: [Flag; 5] = [
     ),
 ];
 
-const OUTPUT_PATH_FLAGS: [Flag; 1] = [(
-    "common --experimental_output_paths=strip",
-    "Drop the configuration from output paths of actions that support it.",
-)];
+const OUTPUT_PATH_FLAGS: [Flag; 2] = [
+    (
+        "common --experimental_output_paths=strip",
+        "Drop the configuration from output paths of actions that support it.",
+    ),
+    (
+        "common:rules_xcodeproj --experimental_output_paths=off",
+        "Under --config=rules_xcodeproj, keep the configuration in output paths, since that config builds without a sandbox.",
+    ),
+];
 
 const REMOTE_CACHE_FLAGS: [Flag; 7] = [
     (
@@ -896,10 +902,18 @@ mod tests {
     #[test]
     fn output_paths_are_stripped_on_every_host() {
         let flags = rendered_flag_lines(&render("my_dx"));
-        assert!(flags.contains("common --experimental_output_paths=strip"));
-        assert!(!flags.iter().any(
-            |flag| flag.starts_with("common:") && flag.contains("--experimental_output_paths")
-        ));
+        let output_paths: Vec<&str> = flags
+            .iter()
+            .map(String::as_str)
+            .filter(|flag| flag.contains("--experimental_output_paths"))
+            .collect();
+        assert_eq!(
+            output_paths,
+            [
+                "common --experimental_output_paths=strip",
+                "common:rules_xcodeproj --experimental_output_paths=off",
+            ]
+        );
     }
 
     #[test]

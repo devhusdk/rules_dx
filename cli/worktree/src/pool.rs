@@ -5,8 +5,6 @@ use dx_atomic_fs::lease;
 use dx_atomic_fs::lease::ExclusiveLease;
 #[cfg(unix)]
 use dx_process_core::procs;
-#[cfg(unix)]
-use std::ffi::OsStr;
 use std::fs;
 use std::fs::File;
 use std::io;

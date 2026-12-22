@@ -86,6 +86,7 @@ A build, a test or `dx` takes only Bazel, the kernel and these rows from the mac
 ## Checks
 
 - Each converted rule has a test that fails when a host directory returns to its `PATH`.
+- An evidence run with `relocate` fails when the user name, home directory, locale, time zone, temp directory, `JAVA_HOME` or the path of a host tool found through `PATH` reaches an action key in its scope. `docs/design/test-guards.md` describes it.
 - `//core/coreutils:applet_probe_test` runs one applet by name with only the applet directory on `PATH`.
 
 ## Conversion order

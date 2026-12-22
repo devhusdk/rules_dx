@@ -18,6 +18,8 @@ SCRATCH_DIR = "_dx_extract"
 
 ADDON_DIR = "_dx_addon"
 
+IMPORT_FLAGS = ["-I={D_COMPILER_ROOT}/import"]
+
 def ldc_required_paths(cell):
     """Returns the paths one LDC cell's archive must provide."""
     return [cell.ldc, cell.compiler, "etc/ldc2.conf", cell.druntime, cell.phobos]
@@ -148,7 +150,7 @@ def ldc_build(cell):
     return LDC_BUILD.format(
         closure_glob = '        "' + CLOSURE_DIR + '/lib/**",\n' if cell.runtime else "",
         compiler = cell.compiler,
-        compiler_flags = repr(cell.compiler_flags),
+        compiler_flags = repr(cell.compiler_flags + IMPORT_FLAGS),
         data_globs = "".join(['        "' + glob + '",\n' for glob in cell.data_globs]),
         druntime = cell.druntime,
         dub = cell.dub,

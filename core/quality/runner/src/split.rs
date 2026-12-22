@@ -448,7 +448,18 @@ fn without_scratch_roots(text: &str, roots: &[String]) -> String {
 }
 
 #[inline]
-pub fn plan_args(args: &[String]) -> Result<(), String> {
+#[must_use]
+pub fn plan_cli(args: &[String]) -> i32 {
+    quality_worker::main_with("quality_plan", plan_args, args)
+}
+
+#[inline]
+#[must_use]
+pub fn parse_cli(args: &[String]) -> i32 {
+    quality_worker::main_with("quality_parse", parse_args, args)
+}
+
+pub(crate) fn plan_args(args: &[String]) -> Result<(), String> {
     for invocation in entry::invocations(args, &["--output", "--parse-plan"])? {
         let outputs = PlanOutputs {
             parse_plan: invocation.flag("--parse-plan")?,
@@ -459,8 +470,7 @@ pub fn plan_args(args: &[String]) -> Result<(), String> {
     Ok(())
 }
 
-#[inline]
-pub fn parse_args(args: &[String]) -> Result<(), String> {
+pub(crate) fn parse_args(args: &[String]) -> Result<(), String> {
     for invocation in
         entry::invocations(args, &["--output", "--capture", "--parse-plan", "--shard"])?
     {

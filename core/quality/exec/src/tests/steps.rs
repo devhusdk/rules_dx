@@ -36,6 +36,7 @@ fn cli_writes_the_capture() {
 #[test]
 fn the_binary_refuses_an_unknown_argument() {
     let output = Command::new(dx_testing::env_file("DX_QUALITY_EXEC"))
+        .arg("quality_exec")
         .arg("--bogus")
         .run_output()
         .expect("run quality_exec");

@@ -82,10 +82,6 @@ const UNIX: &[Os] = &[Os::Linux, Os::Macos];
 type Table = &'static [(&'static str, Tool, &'static [Os])];
 
 const TOOLS: Table = &[
-    ("quality_runner", Tool::Runner, ALL),
-    ("quality_exec", Tool::QualityExec, ALL),
-    ("quality_parse", Tool::QualityParse, ALL),
-    ("quality_plan", Tool::QualityPlan, ALL),
     ("quality_markdown", Tool::Markdown, ALL),
     ("quality_notebook", Tool::Notebook, ALL),
     ("quality_xml", Tool::Xml, ALL),
@@ -121,6 +117,10 @@ const SUBCOMMANDS: Table = &[
     ("codegen_shard_writer", Tool::CodegenShardWriter, ALL),
     ("compile_check", Tool::CompileCheck, ALL),
     ("env_shard_writer", Tool::EnvShardWriter, ALL),
+    ("quality_exec", Tool::QualityExec, ALL),
+    ("quality_parse", Tool::QualityParse, ALL),
+    ("quality_plan", Tool::QualityPlan, ALL),
+    ("quality_runner", Tool::Runner, ALL),
     ("release_tree", Tool::ReleaseTree, ALL),
     ("api_spec_preflight", Tool::ApiSpecPreflight, ALL),
     ("oapi_codegen", Tool::OapiCodegen, ALL),
@@ -201,12 +201,8 @@ mod tests {
     fn plain_names_pick_their_tool() {
         for os in ALL {
             assert_eq!(
-                tool_for(*os, OsStr::new("quality_runner")),
-                Some(Tool::Runner)
-            );
-            assert_eq!(
-                tool_for(*os, OsStr::new("quality_parse.exe")),
-                Some(Tool::QualityParse)
+                tool_for(*os, OsStr::new("quality_markdown")),
+                Some(Tool::Markdown)
             );
             assert_eq!(
                 tool_for(*os, OsStr::new("quality_xml.exe")),
@@ -278,8 +274,8 @@ mod tests {
     fn exe_suffix_and_directories_are_ignored() {
         for os in ALL {
             assert_eq!(
-                tool_for(*os, OsStr::new("quality_runner.exe")),
-                Some(Tool::Runner)
+                tool_for(*os, OsStr::new("quality_markdown.exe")),
+                Some(Tool::Markdown)
             );
             assert_eq!(
                 tool_for(
@@ -301,7 +297,7 @@ mod tests {
                 "dx.exe",
                 "/usr/local/bin/dx",
                 "",
-                "quality_runner_lib",
+                "quality_markdown_lib",
                 "quality",
                 "conda-ocaml",
                 "conda-ocaml-strip",

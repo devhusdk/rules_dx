@@ -1,4 +1,5 @@
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("//cli/launcher:subcommand_binary.bzl", "subcommand_binary")
 load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load("//tools/visibility:visibility.bzl", "VIS_QUALITY")
@@ -75,13 +76,10 @@ rust_library(
     ],
 )
 
-rust_binary(
+subcommand_binary(
     name = "quality_exec",
-    srcs = ["src/main.rs"],
-    crate_name = "quality_exec",
-    crate_root = "src/main.rs",
-    visibility = ["//visibility:public"],
-    deps = [":quality_exec_lib"],
+    entry = "quality_exec::run_cli",
+    lib = ":quality_exec_lib",
 )
 
 rust_binary(

@@ -98,12 +98,8 @@ fn every_program_name_runs_its_own_tool() {
         ("ghc", Some("ghc_musl: ")),
         ("lsp_check", None),
         ("msvc_lib", None),
-        ("quality_exec", None),
         ("quality_markdown", None),
         ("quality_notebook", None),
-        ("quality_parse", None),
-        ("quality_plan", None),
-        ("quality_runner", None),
         ("quality_xml", None),
     ] {
         assert_refused_by(

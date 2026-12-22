@@ -26,17 +26,19 @@ pub fn command_reference() -> String {
 }
 
 fn shared_flags() -> Vec<Arg> {
-    visible_flags(&CommonArgs::augment_args(clap::Command::new("dx")))
+    visible_flags(CommonArgs::augment_args(clap::Command::new("dx")))
 }
 
 fn own_flags(command: Command, shared: &[Arg]) -> Vec<Arg> {
-    let mut flags = visible_flags(&subcommand_args(command));
+    let mut flags = visible_flags(subcommand_args(command));
     flags.retain(|flag| !shared.contains(flag));
     flags
 }
 
-fn visible_flags(command: &clap::Command) -> Vec<Arg> {
-    command
+fn visible_flags(command: clap::Command) -> Vec<Arg> {
+    let mut built = command.disable_help_flag(true);
+    built.build();
+    built
         .get_arguments()
         .filter(|arg| arg.get_long().is_some() && !arg.is_hide_set())
         .cloned()
@@ -143,7 +145,11 @@ mod tests {
             .long("compare")
             .short('c')
             .value_name("PATH|REF");
-        assert_eq!(flag_cell(&flag), "`-c`, `--compare <PATH\\|REF>`");
+        let cells: Vec<String> = visible_flags(clap::Command::new("dx").arg(flag))
+            .iter()
+            .map(flag_cell)
+            .collect();
+        assert_eq!(cells, ["`-c`, `--compare <PATH\\|REF>`"]);
     }
 
     #[test]

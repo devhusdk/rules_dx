@@ -16,9 +16,12 @@ const DISABLE_AUTO_MERGE: &str = "mutation($id: ID!) { disablePullRequestAutoMer
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(super) struct OpenPr {
+    pub body: String,
     pub cross_repository: bool,
     pub head: String,
     pub number: u64,
+    pub sha: String,
+    pub title: String,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -231,10 +234,14 @@ fn open_pr(pr: &serde_json::Value, repo: &str) -> Option<OpenPr> {
         .get("repo")
         .and_then(|source| source.get("full_name"))
         .and_then(serde_json::Value::as_str);
+    let text = |key: &str| Some(pr.get(key)?.as_str()?.to_owned());
     Some(OpenPr {
-        number: pr.get("number")?.as_u64()?,
-        head: head.get("ref")?.as_str()?.to_owned(),
+        body: text("body").unwrap_or_default(),
         cross_repository: !source.is_some_and(|name| name.eq_ignore_ascii_case(repo)),
+        head: head.get("ref")?.as_str()?.to_owned(),
+        number: pr.get("number")?.as_u64()?,
+        sha: head.get("sha")?.as_str()?.to_owned(),
+        title: text("title")?,
     })
 }
 

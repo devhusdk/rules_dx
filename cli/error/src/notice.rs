@@ -72,6 +72,7 @@ notice_codes! {
     UpdateOutdatedUnsupported = "update_outdated_unsupported",
     UpdatePr = "update_pr",
     UpdatePrSkipped = "update_pr_skipped",
+    UpdatePrUntested = "update_pr_untested",
     UpdateRecovery = "update_recovery",
     UpdateSetBlocked = "update_set_blocked",
     UpdateSetCurrent = "update_set_current",

@@ -25,6 +25,8 @@ jobs:
     permissions:
       contents: write
       pull-requests: write
+    outputs:
+      prs: ${{ steps.publish.outputs.prs }}
     env:
       HAS_APP: ${{ secrets.DX_UPDATE_APP_ID != '' && secrets.DX_UPDATE_APP_PRIVATE_KEY != '' }}
       BUILDBUDDY_API_KEY: ${{ secrets.BUILDBUDDY_API_KEY }}
@@ -52,7 +54,27 @@ jobs:
       - name: Refresh every lock
         run: bash tools/ci/maintenance/refresh_locks.sh
       - name: Open, update or close the lock pull request
+        id: publish
         env:
           GH_TOKEN: ${{ steps.app.outputs.token || github.token }}
           GH_REPO: ${{ github.repository }}
         run: bash tools/ci/maintenance/lock_pull_request.sh
+  merge:
+    name: merge
+    needs: [refresh]
+    if: ${{ !cancelled() && needs.refresh.outputs.prs != '' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        pr: ${{ fromJSON(needs.refresh.outputs.prs) }}
+    permissions:
+      contents: write
+      pull-requests: write
+    uses: ./.github/workflows/tested-merge.yml
+    with:
+      number: ${{ matrix.pr.number }}
+      sha: ${{ matrix.pr.sha }}
+    secrets:
+      BUILDBUDDY_API_KEY: ${{ secrets.BUILDBUDDY_API_KEY }}
+      DX_UPDATE_APP_ID: ${{ secrets.DX_UPDATE_APP_ID }}
+      DX_UPDATE_APP_PRIVATE_KEY: ${{ secrets.DX_UPDATE_APP_PRIVATE_KEY }}

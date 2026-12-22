@@ -1,13 +1,16 @@
+mod auto_merge;
 mod command;
 mod pull_request;
 mod report;
 #[cfg(test)]
 mod tests;
 
+pub use auto_merge::plan_merges;
 pub(super) use command::program;
 
 use crate::github::Forge;
 use crate::github::GitHub;
+use crate::github::OpenPr;
 use crate::patch_drop;
 use crate::patch_drop::PatchDrops;
 use crate::update_outdated::Builtins;
@@ -88,8 +91,9 @@ impl Tools {
     }
 }
 
-struct Rules {
+struct Rules<'run> {
     automerge: Option<Level>,
+    fetch: &'run dyn Fetch,
     max_prs: usize,
     patches: PatchDrops,
 }
@@ -99,6 +103,7 @@ type Step<'input> = dyn FnMut(&[String]) -> Result<(), DxError> + 'input;
 struct Outcome {
     branch: String,
     result: Result<String, DxError>,
+    untested: bool,
 }
 
 struct Advisories<'input> {
@@ -148,9 +153,9 @@ impl Advisories<'_> {
 
 struct Target<'input> {
     base: &'input str,
-    existing: Option<u64>,
+    existing: Option<&'input OpenPr>,
     locks: &'input [String],
-    rules: &'input Rules,
+    rules: &'input Rules<'input>,
     sha: &'input str,
 }
 
@@ -256,6 +261,7 @@ fn run(
     }
     let rules = Rules {
         automerge: Level::limit(invocation.automerge.as_deref().unwrap_or("patch")),
+        fetch,
         max_prs: invocation.max_prs.map_or(DEFAULT_MAX_PRS, usize::from),
         patches,
     };

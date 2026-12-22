@@ -23,6 +23,8 @@ jobs:
       actions: write
       contents: write
       pull-requests: write
+    outputs:
+      prs: ${{ steps.publish.outputs.prs }}
     env:
       HAS_APP: ${{ secrets.DX_UPDATE_APP_ID != '' && secrets.DX_UPDATE_APP_PRIVATE_KEY != '' }}
       BUILDBUDDY_API_KEY: ${{ secrets.BUILDBUDDY_API_KEY }}
@@ -47,6 +49,27 @@ jobs:
       - name: Use the BuildBuddy remote cache
         run: bash tools/ci/remote_cache_rc.sh
       - name: Open update PRs
+        id: publish
         env:
+          BASE: ${{ github.event.repository.default_branch }}
           GH_TOKEN: ${{ steps.app.outputs.token || github.token }}
         run: bash tools/ci/maintenance/update_prs.sh
+  merge:
+    name: merge
+    needs: [update]
+    if: ${{ !cancelled() && needs.update.outputs.prs != '' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        pr: ${{ fromJSON(needs.update.outputs.prs) }}
+    permissions:
+      contents: write
+      pull-requests: write
+    uses: ./.github/workflows/tested-merge.yml
+    with:
+      number: ${{ matrix.pr.number }}
+      sha: ${{ matrix.pr.sha }}
+    secrets:
+      BUILDBUDDY_API_KEY: ${{ secrets.BUILDBUDDY_API_KEY }}
+      DX_UPDATE_APP_ID: ${{ secrets.DX_UPDATE_APP_ID }}
+      DX_UPDATE_APP_PRIVATE_KEY: ${{ secrets.DX_UPDATE_APP_PRIVATE_KEY }}

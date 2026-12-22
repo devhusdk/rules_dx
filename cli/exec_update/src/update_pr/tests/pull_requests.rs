@@ -12,6 +12,7 @@ use crate::update_pr::tests::fixtures::editing_version;
 use crate::update_pr::tests::fixtures::fixture;
 use crate::update_pr::tests::fixtures::fixture_failing;
 use crate::update_pr::tests::fixtures::fixture_with_hook;
+use crate::update_pr::tests::fixtures::no_network;
 use crate::update_pr::tests::fixtures::plans;
 use crate::update_pr::tests::fixtures::plans_to;
 use crate::update_pr::tests::fixtures::rules;
@@ -137,6 +138,21 @@ fn auto_merge_is_on_only_when_the_base_requires_a_check() {
             if let Some((_, reason)) = fail {
                 assert!(result.contains(reason), "{result}");
             }
+            let mut out = Vec::new();
+            emit(&mut out, &outcomes, true, 0).expect("emit");
+            let notice: serde_json::Value = serde_json::Deserializer::from_slice(&out)
+                .into_iter()
+                .next()
+                .expect("a notice")
+                .expect("json");
+            let untested = !required && fail.is_none();
+            let code = if untested {
+                "update_pr_untested"
+            } else {
+                "update_pr"
+            };
+            assert_eq!(notice["code"], code, "{notice}");
+            assert_eq!(notice["scope"], serde_json::json!(["dx-update/cargo"]));
         }
         let merges: Vec<_> = runs.iter().filter_map(|_| merge).collect();
         assert_eq!(fx.merges(), merges, "{listing} {required} {fail:?}");
@@ -263,6 +279,7 @@ fn the_cap_skips_new_groups_only() {
     let mut step = editing(fx.work.clone(), None);
     let rules = Rules {
         automerge: None,
+        fetch: &no_network,
         max_prs: 1,
         patches: PatchDrops::default(),
     };
@@ -286,6 +303,7 @@ fn the_cap_ignores_stale_pull_requests() {
     let mut step = editing(fx.work.clone(), None);
     let rules = Rules {
         automerge: None,
+        fetch: &no_network,
         max_prs: 1,
         patches: PatchDrops::default(),
     };
@@ -317,6 +335,7 @@ fn the_cap_ignores_groups_with_nothing_to_change() {
     };
     let rules = Rules {
         automerge: None,
+        fetch: &no_network,
         max_prs: 1,
         patches: PatchDrops::default(),
     };
@@ -686,34 +705,174 @@ fn an_update_that_fails_is_left_out_and_the_others_are_published() {
 }
 
 #[test]
-fn a_tool_nothing_was_compared_with_is_named_and_merged_with_the_others() {
-    let change = |tool: &str| format!("pins:{}#{tool} 1.0.0 -> 2.0.0", pins::QUALITY_FILE);
-    let items: Vec<Item> = ["lychee", "ruff", "taplo"]
-        .into_iter()
-        .map(|tool| Item {
-            candidate: Candidate {
-                set: pins::SET.into(),
-                package: format!("{}#{tool}", pins::QUALITY_FILE),
-                current: "1.0.0".into(),
-                latest: "2.0.0".into(),
-                published: Some("2026-01-01".into()),
-                prerelease: false,
-                repo: None,
-                tags: None,
-            },
-            registry: Registry::GitHub,
-            untagged: false,
-        })
-        .collect();
+fn an_unchanged_pull_request_still_names_what_is_left_out() {
+    let fx = fixture(r#"[{"number":7,"headRefName":"dx-update/bazel"}]"#);
+    let items = bazel_items();
+    let mut commits = Vec::new();
+    for (outdated, result, edits) in [
+        (&items[1..], "updated #7", 1),
+        (items.as_slice(), "updated the text of #7", 2),
+        (items.as_slice(), "unchanged #7", 2),
+        (&items[1..], "updated the text of #7", 3),
+    ] {
+        let mut step = |words: &[String]| {
+            if words.contains(&"bazel:rules_php".to_owned()) {
+                return Err(DxError::failure("no toolchain"));
+            }
+            fs::write(fx.work.join("rules_go"), "1.1.0\n").expect("write");
+            Ok(())
+        };
+        let outcomes = publish(
+            &fx.work,
+            &fx.tools,
+            &plan(outdated, &[]),
+            &Scope::new(vec!["bazel".into()]),
+            &rules(),
+            &[],
+            &mut step,
+        )
+        .expect("publish");
+        assert_eq!(outcomes[0].result, Ok(result.to_owned()));
+        assert_eq!(fx.edited().len(), edits, "{result}");
+        let (_, text) = fx.edited().pop().expect("edited");
+        assert_eq!(
+            text.contains("bazel:rules_php 0.1.0 -> 0.2.0"),
+            outdated.len() == 2,
+            "{text}"
+        );
+        let args = ["rev-parse", "dx-update/bazel"];
+        commits.push(dx_test_git::git_ok(&fx.origin, &fx.origin, &args));
+        commits.dedup();
+        assert_eq!(commits.len(), 1, "{result}");
+    }
+}
+
+#[test]
+fn a_tool_that_needs_a_newer_other_tool_is_published_after_it_without_help() {
+    let item = |tool: &str| Item {
+        candidate: Candidate {
+            set: pins::SET.into(),
+            package: format!("{tool}.json"),
+            current: "1.0.0".into(),
+            latest: "2.0.0".into(),
+            published: Some("2026-01-01".into()),
+            prerelease: false,
+            repo: None,
+            tags: None,
+        },
+        registry: Registry::GitHub,
+        untagged: false,
+    };
+    let (hadolint, shellcheck) = (item("hadolint"), item("shellcheck"));
+    for (order, runs) in [
+        (
+            [&hadolint, &shellcheck],
+            &[&["hadolint.json", "shellcheck.json"][..]][..],
+        ),
+        (
+            [&shellcheck, &hadolint],
+            &[&["hadolint.json"], &["shellcheck.json"]],
+        ),
+    ] {
+        let fx = fixture("[]");
+        let git = |args: &[&str]| dx_test_git::git_ok(&fx.work, &fx.work, args);
+        let mut outdated: Vec<Item> = order.into_iter().cloned().collect();
+        for expected in runs {
+            let mut step = |words: &[String]| {
+                let Some(file) = words.get(1).and_then(|word| word.strip_prefix("pins:")) else {
+                    return Ok(());
+                };
+                if file == "shellcheck.json" && !fx.work.join("hadolint.json").is_file() {
+                    return Err(DxError::failure("hadolint needs ShellCheck <0.12"));
+                }
+                fs::write(fx.work.join(file), r#"{"cells": {}, "version": "2.0.0"}"#)
+                    .expect("write");
+                Ok(())
+            };
+            let _outcomes = publish(
+                &fx.work,
+                &fx.tools,
+                &plan(&outdated, &[]),
+                &Scope::new(vec![pins::SET.into()]),
+                &rules(),
+                &[],
+                &mut step,
+            )
+            .expect("publish");
+            let changed = git(&["diff", "--name-only", "main", "dx-update/pins"]);
+            assert_eq!(changed.lines().collect::<Vec<_>>(), *expected);
+            drop(git(&["merge", "-q", "--ff-only", "dx-update/pins"]));
+            outdated.retain(|kept| !expected.contains(&kept.candidate.package.as_str()));
+        }
+        assert_eq!(outdated, []);
+    }
+}
+
+#[test]
+fn a_pin_nothing_was_compared_with_is_named_and_merged_with_the_others() {
+    let quality = |tool: &str| format!("{}#{tool}", pins::QUALITY_FILE);
+    let lua = "lua/pins.json".to_owned();
+    let items: Vec<Item> = [
+        quality("lychee"),
+        quality("ruff"),
+        quality("taplo"),
+        lua.clone(),
+    ]
+    .into_iter()
+    .map(|package| Item {
+        candidate: Candidate {
+            set: pins::SET.into(),
+            package,
+            current: "1.0.0".into(),
+            latest: "2.0.0".into(),
+            published: Some("2026-01-01".into()),
+            prerelease: false,
+            repo: None,
+            tags: None,
+        },
+        registry: Registry::GitHub,
+        untagged: false,
+    })
+    .collect();
+    let release = "https://github.com/o/r/releases/download/2.0.0";
     let named = [
-        format!("- {}: windows_x86_64\n", change("lychee")),
-        format!("- {}: linux_x86_64, windows_x86_64\n", change("taplo")),
+        format!(
+            "- pins:{} 1.0.0 -> 2.0.0: windows_x86_64\n",
+            quality("lychee")
+        ),
+        format!(
+            "- pins:{} 1.0.0 -> 2.0.0: linux_x86_64, windows_x86_64\n",
+            quality("taplo")
+        ),
+        format!("- pins:{lua} 1.0.0 -> 2.0.0: {release}/b.zip\n"),
     ];
+    let digests = |url: &str| {
+        match url {
+        "https://api.github.com/repos/o/r/releases/tags/2.0.0" => Ok(
+            r#"{"assets": [{"name": "a.zip", "digest": "sha256:aa"}, {"name": "b.zip", "digest": null}]}"#
+                .to_owned(),
+        ),
+        other => no_network(other),
+    }
+    };
     for (tools, lines) in [(items.as_slice(), named.as_slice()), (&items[1..2], &[])] {
         let fx = fixture("[]");
         let lock = fx.work.join(pins::QUALITY_LOCK);
+        let lua_pins = fx.work.join(&lua);
         let mut step = |_: &[String]| {
-            fs::create_dir_all(lock.parent().expect("parent")).expect("mkdir");
+            for file in [&lock, &lua_pins] {
+                fs::create_dir_all(file.parent().expect("parent")).expect("mkdir");
+            }
+            let cell = |file: &str| serde_json::json!({ "urls": [format!("{release}/{file}")] });
+            let cells = serde_json::json!({
+                "cells": {
+                    "linux_arm64": cell("b.zip"),
+                    "linux_x86_64": cell("a.zip"),
+                    "macos_arm64": cell("b.zip"),
+                },
+                "version": "2.0.0",
+            });
+            fs::write(&lua_pins, cells.to_string()).expect("write");
             fs::write(
                 &lock,
                 r#"{
@@ -733,6 +892,7 @@ fn a_tool_nothing_was_compared_with_is_named_and_merged_with_the_others() {
         };
         let all = Rules {
             automerge: Some(Level::Major),
+            fetch: &digests,
             max_prs: 5,
             patches: PatchDrops::default(),
         };
@@ -774,6 +934,7 @@ fn a_rule_set_minor_and_a_bcr_bump_open_two_pull_requests() {
     let mut step = editing(fx.work.clone(), None);
     let none = Rules {
         automerge: None,
+        fetch: &no_network,
         max_prs: 5,
         patches: PatchDrops::default(),
     };

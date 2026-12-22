@@ -16,27 +16,39 @@ fn github(api: &str, token: Option<&str>) -> GitHub {
 }
 
 #[test]
-fn a_pull_request_from_another_repository_is_marked_cross() {
-    let own = serde_json::json!({"number": 4i32, "head": {"ref": "dx-update/cargo", "repo": {"full_name": "Owner/Repo"}}});
-    let fork = serde_json::json!({"number": 5i32, "head": {"ref": "dx-update/cargo", "repo": {"full_name": "fork/Repo"}}});
-    let gone =
-        serde_json::json!({"number": 6i32, "head": {"ref": "dx-update/cargo", "repo": null}});
-    assert_eq!(
-        open_pr(&own, "owner/repo").map(|pr| (pr.number, pr.cross_repository)),
-        Some((4, false))
-    );
-    assert_eq!(
-        open_pr(&fork, "owner/repo").map(|pr| pr.cross_repository),
-        Some(true)
-    );
-    assert_eq!(
-        open_pr(&gone, "owner/repo").map(|pr| pr.cross_repository),
-        Some(true)
-    );
-    assert_eq!(
-        open_pr(&serde_json::json!({"number": 1i32}), "owner/repo"),
-        None
-    );
+fn an_open_pull_request_is_read_with_its_text_and_commit() {
+    let answer = |body: serde_json::Value, repo: serde_json::Value| {
+        serde_json::json!({
+            "body": body,
+            "head": {"ref": "dx-update/cargo", "repo": repo, "sha": "c0ffee"},
+            "number": 4i32,
+            "title": "deps: update cargo",
+        })
+    };
+    let expected = |body: &str, cross_repository: bool| OpenPr {
+        body: body.to_owned(),
+        cross_repository,
+        head: "dx-update/cargo".to_owned(),
+        number: 4,
+        sha: "c0ffee".to_owned(),
+        title: "deps: update cargo".to_owned(),
+    };
+    let named = |name: &str| serde_json::json!({ "full_name": name });
+    let null = serde_json::Value::Null;
+    for (pr, want) in [
+        (
+            answer("- serde".into(), named("Owner/Repo")),
+            Some(expected("- serde", false)),
+        ),
+        (
+            answer(null.clone(), named("fork/Repo")),
+            Some(expected("", true)),
+        ),
+        (answer(null.clone(), null), Some(expected("", true))),
+        (serde_json::json!({"number": 1i32}), None),
+    ] {
+        assert_eq!(open_pr(&pr, "owner/repo"), want, "{pr}");
+    }
 }
 
 #[test]

@@ -1,0 +1,107 @@
+name: tested-merge
+
+on:
+  workflow_call:
+    inputs:
+      number:
+        description: "Pull request to merge."
+        type: number
+        required: true
+      sha:
+        description: "Head commit of the pull request. Only this commit is checked and merged."
+        type: string
+        required: true
+    secrets:
+      BUILDBUDDY_API_KEY:
+        required: false
+      DX_UPDATE_APP_ID:
+        required: false
+      DX_UPDATE_APP_PRIVATE_KEY:
+        required: false
+
+permissions:
+  contents: read
+
+env:
+  MSYS2_ARG_CONV_EXCL: "//"
+  GIT_CONFIG_COUNT: "2"
+  GIT_CONFIG_KEY_0: init.defaultBranch
+  GIT_CONFIG_VALUE_0: main
+  GIT_CONFIG_KEY_1: checkout.workers
+  GIT_CONFIG_VALUE_1: "0"
+
+jobs:
+  hosts:
+    name: hosts
+    uses: ./.github/workflows/hosts.yml
+    permissions:
+      contents: read
+  check:
+    name: check (${{ matrix.platform }}${{ matrix.symlinks == 'off' && ', symlinks off' || '' }})
+    needs: [hosts]
+    timeout-minutes: 80
+    defaults:
+      run:
+        shell: bash
+    strategy:
+      fail-fast: false
+      matrix:
+        platform: ${{ fromJSON(needs.hosts.outputs.platforms) }}
+        symlinks: ["on"]
+        include:
+          - platform: windows_x86_64
+            symlinks: "off"
+          - platform: windows_arm64
+            symlinks: "off"
+    runs-on: ${{ fromJSON(needs.hosts.outputs.runners)[matrix.platform] }}
+    env:
+      BAZEL_CONFIG: ${{ secrets.BUILDBUDDY_API_KEY != '' && '--config=ci' || '' }}
+      BUILDBUDDY_API_KEY: ${{ secrets.BUILDBUDDY_API_KEY }}
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ inputs.sha }}
+          persist-credentials: false
+      - uses: ./.github/actions/setup-check
+        with:
+          windows-symlinks: ${{ matrix.symlinks }}
+      - name: dx check
+        env:
+          SCOPE: ${{ matrix.platform == 'linux_x86_64' && '--coverage --output=json //...' || '--output=json //...' }}
+        run: exec tools/ci/disk_watch.sh tools/ci/check.sh
+  merge:
+    name: merge the checked commit
+    needs: [check]
+    if: ${{ always() }}
+    runs-on: ubuntu-slim
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      pull-requests: write
+    env:
+      HAS_APP: ${{ secrets.DX_UPDATE_APP_ID != '' && secrets.DX_UPDATE_APP_PRIVATE_KEY != '' }}
+    steps:
+      - uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
+        id: app
+        if: env.HAS_APP == 'true'
+        with:
+          app-id: ${{ secrets.DX_UPDATE_APP_ID }}
+          private-key: ${{ secrets.DX_UPDATE_APP_PRIVATE_KEY }}
+          permission-contents: write
+          permission-pull-requests: write
+          permission-workflows: write
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+          sparse-checkout: tools/ci/maintenance
+      - name: Merge the commit if every check on it passed
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token || github.token }}
+          GH_REPO: ${{ github.repository }}
+          PR: ${{ inputs.number }}
+          SHA: ${{ inputs.sha }}
+          RESULT: ${{ needs.check.result }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: bash tools/ci/maintenance/merge_tested.sh

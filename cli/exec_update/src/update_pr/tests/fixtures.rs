@@ -55,7 +55,7 @@ pub(super) enum ForgeCall {
 struct Recorder {
     calls: Rc<RefCell<Vec<ForgeCall>>>,
     fail: Option<(String, String)>,
-    listing: serde_json::Value,
+    open: RefCell<Vec<OpenPr>>,
     requires_check: Rc<Cell<bool>>,
 }
 
@@ -105,7 +105,14 @@ impl Forge for Recorder {
                 title: title.to_owned(),
                 body: body.to_owned(),
             },
-        )
+        )?;
+        for pr in self.open.borrow_mut().iter_mut() {
+            if pr.number == number {
+                body.clone_into(&mut pr.body);
+                title.clone_into(&mut pr.title);
+            }
+        }
+        Ok(())
     }
 
     fn list_open(&self, base: &str) -> Result<Vec<OpenPr>, DxError> {
@@ -115,22 +122,7 @@ impl Forge for Recorder {
                 base: base.to_owned(),
             },
         )?;
-        Ok(self
-            .listing
-            .as_array()
-            .into_iter()
-            .flatten()
-            .filter_map(|pr| {
-                Some(OpenPr {
-                    number: pr.get("number")?.as_u64()?,
-                    head: pr.get("headRefName")?.as_str()?.to_owned(),
-                    cross_repository: pr
-                        .get("isCrossRepository")
-                        .and_then(serde_json::Value::as_bool)
-                        .unwrap_or(false),
-                })
-            })
-            .collect())
+        Ok(self.open.borrow().clone())
     }
 
     fn requires_check(&self, branch: &str) -> Result<bool, DxError> {
@@ -237,7 +229,7 @@ pub(super) fn fixture_failing(
     let requires_check = Rc::new(Cell::new(true));
     let forge = Recorder {
         calls: Rc::clone(&calls),
-        listing: serde_json::from_str(list_output).expect("listing"),
+        open: RefCell::new(open_prs(list_output)),
         fail: fail.map(|(sub, message)| (sub.to_owned(), message.to_owned())),
         requires_check: Rc::clone(&requires_check),
     };
@@ -252,6 +244,21 @@ pub(super) fn fixture_failing(
         calls,
         requires_check,
     }
+}
+
+fn open_prs(listing: &str) -> Vec<OpenPr> {
+    let listed: Vec<serde_json::Value> = serde_json::from_str(listing).expect("listing");
+    listed
+        .iter()
+        .map(|pr| OpenPr {
+            body: String::new(),
+            cross_repository: pr["isCrossRepository"] == true,
+            head: pr["headRefName"].as_str().expect("head").to_owned(),
+            number: pr["number"].as_u64().expect("number"),
+            sha: pr["headRefOid"].as_str().unwrap_or_default().to_owned(),
+            title: String::new(),
+        })
+        .collect()
 }
 
 impl Fixture {
@@ -334,9 +341,14 @@ pub(super) fn scope() -> Scope {
     Scope::new(vec!["cargo".into(), "npm".into()])
 }
 
-pub(super) fn rules() -> Rules {
+pub(super) fn no_network(url: &str) -> Result<String, DxError> {
+    Err(DxError::failure(format!("unexpected {url}")))
+}
+
+pub(super) fn rules() -> Rules<'static> {
     Rules {
         automerge: Some(Level::Patch),
+        fetch: &no_network,
         max_prs: 5,
         patches: PatchDrops::default(),
     }

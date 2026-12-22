@@ -108,15 +108,3 @@ func withRuffHint(c *config.Config, existing *rule.Rule, state *ruffState, rel s
 	}
 	return append(hints, label)
 }
-
-func existingRule(file *rule.File, kind, name string) *rule.Rule {
-	if file == nil {
-		return nil
-	}
-	for _, r := range file.Rules {
-		if r.Name() == name && r.Kind() == kind {
-			return r
-		}
-	}
-	return nil
-}

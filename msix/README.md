@@ -33,7 +33,7 @@ msix_package(
     identity_name = "Example.App",
     logo = "logo.png",
     notice = ["NOTICE.txt"],
-    platforms = ["@rules_dx//tools/platforms:windows_arm64_no_msvc"],
+    platforms = ["windows_arm64"],
     publisher = "CN=Example",
     version = "1.2.3.0",
 )
@@ -56,9 +56,10 @@ The target takes the `Identity` `Name`, `Publisher` and `Version` and the
 
 Attributes:
 
-- `platforms`: at most one Windows platform label, such as
-  `@rules_dx//tools/platforms:windows_arm64_no_msvc`. Two labels fail
-  analysis with `platforms takes exactly one platform label, got 2`. The package and its `binary`, `libs`
+- `platforms`: at most one Windows platform, `windows_arm64` or
+  `windows_x86_64`. Two platforms fail analysis with
+  `platforms takes exactly one platform, got 2`. The package and its
+  `binary`, `libs`
   and `data` build for it. Unset uses the current target platform. Do not
   set it with `select()`. `target_compatible_with` only marks
   compatibility; it does not pick the platform.

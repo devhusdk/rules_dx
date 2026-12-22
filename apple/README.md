@@ -29,7 +29,7 @@ apple_ios_lib(
     name = "share",
     srcs = ["share.rs"],
     hdrs = ["share_api.h"],
-    platforms = ["@rules_dx//apple:ios_sim_arm64"],
+    platforms = ["ios_sim_arm64"],
     deployment = "17.0",
     xcode_version = "16.4",
     frameworks = ["Foundation"],
@@ -64,8 +64,8 @@ The cells:
 
 `bazel_dep(name = "rules_dx")` brings the Rust toolchains for these triples.
 
-`platforms` names the cell with exactly one `@rules_dx//apple` label:
-`ios_arm64`, `ios_sim_arm64`, or `ios_x86_64`.
+`platforms` takes exactly one of `ios_arm64`, `ios_sim_arm64` and
+`ios_sim_x86_64`.
 
 On its own, the library builds for its own cell at `deployment`
 (default 17.0, the lowest iOS the SDK supports). Inside an app or
@@ -73,8 +73,8 @@ framework, it builds in that app's cell. Linux hosts skip it.
 
 The build fails when:
 
-- `platforms` is empty, lists more than one label, or names a platform
-  that is not an iOS platform label;
+- `platforms` is empty, lists more than one platform, or names one that
+  is not an iOS platform;
 - a device triple, SDK, or arch is set on a simulator cell, or the reverse;
 - `deployment` is below 17.0 or above the Xcode 16 ceiling (18.0), or
   above the iOS version of the build;
@@ -106,7 +106,7 @@ apple_ios_app(
     name = "ledger_app",
     srcs = ["main.m", "LedgerAppDelegate.m"],
     hdrs = ["LedgerAppDelegate.h"],
-    platforms = ["@rules_dx//apple:ios_sim_arm64"],
+    platforms = ["ios_sim_arm64"],
     bundle_id = "com.example.ledger",
     version = "1.0",
     deployment = "17.0",
@@ -128,8 +128,8 @@ apple_ios_app_test(
 
 - `srcs`: the native entry point that calls `UIApplicationMain`. For a
   Swift `@main` module, set `entry` instead. Never set both.
-- `platforms`: exactly one `@rules_dx//apple` label, `ios_arm64`,
-  `ios_sim_arm64`, or `ios_x86_64`, naming the app's cell.
+- `platforms`: exactly one of `ios_arm64`, `ios_sim_arm64` and
+  `ios_sim_x86_64`.
 - `library`: any target with `CcInfo` that links one static archive,
   such as `rust_static_library`.
 - `frameworks`: XCFramework imports, as in
@@ -190,7 +190,7 @@ apple_ios_app(
     name = "ledger_app",
     entry = ":ledger_main",
     library = ":ledger_rust",
-    platforms = ["@rules_dx//apple:ios_sim_arm64"],
+    platforms = ["ios_sim_arm64"],
     bundle_id = "com.example.ledger",
     version = "1.0",
     deployment = "17.0",
@@ -216,7 +216,7 @@ skips them.
 
 #### Device apps
 
-Set `platforms = ["@rules_dx//apple:ios_arm64"]` and
+Set `platforms = ["ios_arm64"]` and
 `provisioning_profile` to a `.mobileprovision` file:
 
 ```python
@@ -225,7 +225,7 @@ apple_ios_app(
     srcs = ["main.m"],
     bundle_id = "com.example.ledger",
     deployment = "17.0",
-    platforms = ["@rules_dx//apple:ios_arm64"],
+    platforms = ["ios_arm64"],
     library = ":ledger_rust",
     provisioning_profile = "ledger_dev.mobileprovision",
     version = "1.0",
@@ -356,9 +356,9 @@ apple_ios_xcframework(
     library = ":share_rust",
     resources = ["rates.txt"],
     platforms = [
-        "@rules_dx//apple:ios_arm64",
-        "@rules_dx//apple:ios_sim_arm64",
-        "@rules_dx//apple:ios_x86_64",
+        "ios_arm64",
+        "ios_sim_arm64",
+        "ios_sim_x86_64",
     ],
 )
 ```
@@ -377,13 +377,12 @@ The build writes:
 - `bazel-bin/<package>/<name>_xcframework.txt`: each slice's library
   identifier, platform, minimum OS, and install name.
 
-Each platform is a `@rules_dx//apple` label: `ios_arm64`,
-`ios_sim_arm64`, or `ios_x86_64`. The framework needs `ios_arm64` and at
-least one simulator platform.
+Each platform is `ios_arm64`, `ios_sim_arm64` or `ios_sim_x86_64`. The
+framework needs `ios_arm64` and at least one simulator platform.
 
 The build fails when:
 
-- a platform is not an iOS platform label or is listed twice, or `ios_arm64` or
+- a platform is not an iOS platform or is listed twice, or `ios_arm64` or
   every simulator platform is missing;
 - `hdrs`, `deployment`, `bundle_id`, `version`, or `library` is missing
   or malformed, or a resource path is empty or absolute;
@@ -417,7 +416,7 @@ apple_dynamic_xcframework_import(
 apple_ios_app(
     name = "till_app",
     srcs = ["main.m"],
-    platforms = ["@rules_dx//apple:ios_sim_arm64"],
+    platforms = ["ios_sim_arm64"],
     bundle_id = "com.example.till",
     version = "2.0",
     deployment = "17.0",
@@ -453,7 +452,7 @@ rust_static_library(
 apple_macos_app(
     name = "ledger",
     srcs = ["main.m"],
-    platforms = ["@rules_dx//tools/platforms:macos_arm64"],
+    platforms = ["macos_arm64"],
     bundle_id = "com.example.ledger",
     version = "1.0",
     deployment = "14.0",
@@ -463,11 +462,10 @@ apple_macos_app(
 )
 ```
 
-- `platforms`: at most one platform label the build reads the arch
-  from. Only `@rules_dx//tools/platforms:macos_arm64` is accepted. Unset
-  uses the current target platform. The bundle always builds for
-  macos/arm64, so there is no universal app: two labels fail with
-  "platforms takes exactly one platform label, got 2", and an x86_64
+- `platforms`: at most one platform, `macos_arm64`. Unset uses the
+  current target platform. The bundle always builds for macos/arm64, so
+  there is no universal app: two platforms fail with
+  "platforms takes exactly one platform, got 2", and an x86_64
   macOS platform fails with "arch 'x86_64' is outside macos".
 - `deployment`: 14.0 by default for macOS apps, and 17.0 for iOS apps
   and XCFrameworks.

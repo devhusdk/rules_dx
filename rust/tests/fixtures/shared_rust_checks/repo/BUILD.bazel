@@ -100,7 +100,7 @@ android_rust_apk(
     name = "consumer_apk",
     testonly = True,
     app_id = "org.example.consumer.tasks",
-    platforms = ["@rules_dx//android:x86_64"],
+    platforms = ["android_x86_64"],
     api_level = 33,
     assets = [
         ":assets/board.txt",

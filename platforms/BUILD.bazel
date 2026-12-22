@@ -1,5 +1,6 @@
 load("@bazel_skylib//rules:common_settings.bzl", "string_flag")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("//core:platform.bzl", "PLATFORM_LABELS")
 load("//core/modules:platforms.bzl", "OS_CONSTRAINTS")
 load("//platforms/private:names.bzl", "PLATFORMS")
 load("//platforms/private:target.bzl", "current_target")
@@ -16,9 +17,9 @@ exports_files([
 [
     alias(
         name = name,
-        actual = "@dx_platforms//:" + name,
+        actual = label,
     )
-    for name in PLATFORMS
+    for name, label in PLATFORM_LABELS.items()
 ]
 
 [

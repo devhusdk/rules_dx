@@ -13,6 +13,7 @@ load("//apple/private/bundle:defs.bzl", "CC_COMPILER", "NO_PATH", "SIGNING_CERTI
 load("//apple/private/bundle:pins.bzl", "IOS_DEPLOYMENT", "XCODE_VERSION")
 load("//apple/private/xcode:license.bzl", "XCODE_LICENSE_ATTR")
 load("//core:no_coverage.bzl", "no_coverage_transition")
+load("//core:platform.bzl", "platform_labels")
 load("//core:resources.bzl", "dx_heavy_resources", "dx_test_cpu", "dx_without_cpu_tags")
 load("//core:wrapper.bzl", "dx_quality_sources", "dx_test_cpu_attr")
 load("//core/quality:sources.bzl", "UPSTREAM_CC_CLASS_EXTENSIONS", "single_target")
@@ -512,7 +513,7 @@ def apple_ios_app(
     deps = deps or []
     tags = tags or []
     composed = library != None or len(frameworks) > 0 or entry != None
-    slices = platform_slices([native.package_relative_label(platform) for platform in platforms])
+    slices = platform_slices(platform_labels(platforms))
     environment, arch = single_cell(slices)
     _app_selection(
         name = name + "_selection" if composed else name,
@@ -1002,7 +1003,7 @@ def apple_ios_xcframework(
     deps = deps or []
     tags = tags or []
     module = bundle_name or name
-    slices = platform_slices([native.package_relative_label(platform) for platform in platforms])
+    slices = platform_slices(platform_labels(platforms))
     _framework_selection(
         name = name + "_selection" if library != None else name,
         bundle_id = bundle_id,

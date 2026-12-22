@@ -40,11 +40,10 @@ Build `:app_apk` for the installable `app_apk.apk`. The package links one
 `lib/<abi>/lib<name>_bin.so` per ABI from the static native deps and signs
 the APK with the debug key. Builds never use a release key.
 
-- `platforms`: the ABIs to build, as platform labels. The default is
-  `@rules_dx//android:arm64-v8a` and `@rules_dx//android:x86_64`. Any
-  other label fails. rules_dx sets up the NDK and Rust toolchains for these
-  two 64-bit ABIs only, so it builds no `armeabi-v7a` or `x86` code. Do not
-  set it with `select()`.
+- `platforms`: the ABIs to build. The default is `android_arm64` and
+  `android_x86_64`. Any other platform fails. rules_dx sets up the NDK
+  and Rust toolchains for these two 64-bit ABIs only, so it builds no
+  `armeabi-v7a` or `x86` code. Do not set it with `select()`.
 - `deps`: the native deps. They need `alwayslink = True` so
   `ANativeActivity_onCreate` stays exported, and `-landroid -llog` as
   link options when they use the NDK APIs.
@@ -167,7 +166,7 @@ load("@rules_dx//android:defs.bzl", "android_check")
 android_check(
     name = "aab_check",
     package = ":app_apk_aab_file",
-    platforms = ["@rules_dx//android:arm64-v8a", "@rules_dx//android:x86_64"],
+    platforms = ["android_arm64", "android_x86_64"],
     resources = ["string/app_name"],
 )
 ```
@@ -175,7 +174,7 @@ android_check(
 | Attribute | Default | Meaning |
 | --- | --- | --- |
 | `package` | required | The `.apk` or `.aab` to check. |
-| `platforms` | `[]` | Platform labels whose ABI must ship a `base/lib/<abi>/*.so`. App Bundles only. |
+| `platforms` | `[]` | Platforms whose ABI must ship a `base/lib/<abi>/*.so`. App Bundles only. |
 | `resources` | `[]` | `type/name` resources the bundle must resolve. App Bundles only. |
 | `size`, `tags`, `visibility` | `"small"`, none, none | Passed to the test. |
 
@@ -478,10 +477,10 @@ On Linux arm64 this skips the APK, native-library and packaging targets.
 
 ### Native platforms
 
-`@rules_dx//android` names the two supported tuples as platforms:
-`android_device` (`aarch64-linux-android`) and `android_emulator`
+The two supported platforms are `android_arm64`
+(`aarch64-linux-android`) and `android_x86_64`
 (`x86_64-linux-android`), at API floor 31. Build one mixed Rust and C
-library for both tuples with `android_native_library` from
+library for both with `android_native_library` from
 `@rules_dx//android:defs.bzl`:
 
 ```python
@@ -495,11 +494,10 @@ android_native_library(
 )
 ```
 
-Each Android platform label in `platforms` gets a `:name_<tuple>` shared
+Each platform in `platforms` gets a `:name_<tuple>` shared
 library, and `:name` groups them.
 
-- `platforms`: default `@rules_dx//android:android_device` and
-  `@rules_dx//android:android_emulator`.
+- `platforms`: default `android_arm64` and `android_x86_64`.
 - `api_level`: the NDK level to compile and link against. Default 31,
   the floor. Each level builds in its own configuration.
 - `edition`: defaults to the repo Rust edition.

@@ -2,7 +2,7 @@
 
 load("//apple/private/bundle:validate.bzl", "bundle_id_errors", "bundle_version_errors")
 load("//apple/private/provisioning:validate.bzl", "provisioning_version_below", "provisioning_version_is_dotted")
-load(":validate.bzl", "IOS_PLATFORMS", "ios_arch_errors", "ios_deployment_errors", "ios_environment_errors", "ios_xcode_errors")
+load(":validate.bzl", "IOS_PLATFORM_NAMES", "ios_arch_errors", "ios_deployment_errors", "ios_environment_errors", "ios_xcode_errors")
 
 visibility(["//apple/tests"])
 
@@ -111,19 +111,18 @@ def ios_test_errors(device_type, os_version, deployment):
 def ios_slice_errors(slices):
     """Returns one error string per rejected framework platform selection."""
     if len(slices) == 0:
-        return ["apple_framework: platforms needs at least one iOS platform label"]
+        return ["apple_framework: platforms needs at least one iOS platform"]
     errors = []
     seen = {}
     has_device = False
     has_simulator = False
-    want = ", ".join([str(IOS_PLATFORMS[key]) for key in sorted(IOS_PLATFORMS.keys())])
+    want = ", ".join(IOS_PLATFORM_NAMES.values())
     for slice in slices:
-        if slice not in IOS_PLATFORMS:
+        if slice not in IOS_PLATFORM_NAMES:
             errors.append("apple_framework: platform '" + slice + "' is not an iOS platform: want " + want)
             continue
-        label = str(IOS_PLATFORMS[slice])
         if slice in seen:
-            errors.append("apple_framework: duplicate platform '" + label + "'")
+            errors.append("apple_framework: duplicate platform '" + IOS_PLATFORM_NAMES[slice] + "'")
             continue
         seen[slice] = True
         if slice.startswith("device/"):
@@ -131,7 +130,7 @@ def ios_slice_errors(slices):
         else:
             has_simulator = True
     if not has_device:
-        errors.append("apple_framework: framework needs the device platform " + str(IOS_PLATFORMS["device/arm64"]))
+        errors.append("apple_framework: framework needs the device platform " + IOS_PLATFORM_NAMES["device/arm64"])
     if not has_simulator:
         errors.append("apple_framework: framework needs at least one simulator platform")
     return errors

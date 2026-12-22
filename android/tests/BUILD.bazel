@@ -170,8 +170,8 @@ android_rust_apk(
     name = "bad_dup_abis",
     app_id = "com.example.app",
     platforms = [
-        "//android:x86_64",
-        "//android:x86_64",
+        "android_x86_64",
+        "android_x86_64",
     ],
     tags = ["manual"],
     deps = [],

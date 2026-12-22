@@ -22,6 +22,9 @@ android_sdk_repository = use_extension("@rules_dx//android:extensions.bzl", "and
 override_repo(android_sdk_repository, androidsdk = "dx_androidsdk")
 ```
 
+Only the root module's `dx_licenses.accept` tags count. A tag in a dependency's
+`MODULE.bazel` is ignored.
+
 You need no `ANDROID_HOME` and no `register_toolchains` line. Bazel
 downloads the NDK, build-tools, platform and platform-tools for your
 machine only when a build needs them.

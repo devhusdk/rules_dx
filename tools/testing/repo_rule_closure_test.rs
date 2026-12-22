@@ -177,7 +177,6 @@ mod tests {
                 "core/modules/platform_keys.bzl",
                 "core/platform_table.bzl",
                 "core/private/toolchain_target.bzl",
-                "core/root_only.bzl",
                 "core/toolchain_hub.bzl",
                 "python/private/pbs_stripped.bzl",
             ],

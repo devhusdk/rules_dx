@@ -71,6 +71,8 @@ Init writes no `dx.toml`, no root tool config such as `ruff.toml` or `biome.json
 
 `terms_sha256` records the hash of each license's terms as `core/licenses/pins.json` pins them today. When the vendor changes the terms and rules_dx updates the pin, the build fails with `dx_licenses: terms of <id> changed: <url>; re-accept with <tag>` until you read the new terms and replace the tag. A tag with `ids` alone stays valid.
 
+Only the root module's `dx_licenses.accept` tags count. A tag in a dependency's `MODULE.bazel` is ignored, so a dependency can never accept a license for you.
+
 The ids are `android-sdk-license`, `apple-xcode-license`, `cuda-eula`, `visual-studio-build-tools` and `windows-sdk-buildtools`. An unknown id, or the flag without `--apply`, is a usage error.
 
 When a language in the tree needs a license id on this host that is neither given nor in `MODULE.bazel`, `--apply` writes nothing and fails:

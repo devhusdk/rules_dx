@@ -126,7 +126,6 @@ struct Search<'run> {
     pinned: &'run str,
     refused: Refused,
     releases: BTreeMap<String, Result<Vec<Release>, Error>>,
-    unreadable: BTreeMap<(String, Version), Error>,
 }
 
 struct Settled {
@@ -134,6 +133,12 @@ struct Settled {
     misses: BTreeMap<String, Miss>,
     offers: Vec<Offer>,
     wanted: Wanted,
+}
+
+struct Walk {
+    first: Option<Error>,
+    open: Vec<Refused>,
+    tried: BTreeSet<Refused>,
 }
 
 impl Constraint {
@@ -162,6 +167,27 @@ impl Constraint {
             .map(|part| conjunction(part.trim()))
             .collect::<Result<Vec<_>, _>>()?;
         Ok(Self(alternatives))
+    }
+}
+
+impl From<Vec<Refused>> for Walk {
+    fn from(open: Vec<Refused>) -> Self {
+        Self {
+            first: None,
+            open,
+            tried: BTreeSet::new(),
+        }
+    }
+}
+
+impl Walk {
+    fn branch(
+        &mut self,
+        refused: &Refused,
+        ways: impl IntoIterator<Item = Refused, IntoIter: DoubleEndedIterator>,
+    ) {
+        self.open
+            .extend(ways.into_iter().rev().map(|way| refused | &way));
     }
 }
 
@@ -276,18 +302,73 @@ impl<'download> Php<'download> {
             pinned,
             refused: Refused::new(),
             releases: BTreeMap::new(),
-            unreadable: BTreeMap::new(),
         };
-        let mut open = vec![Refused::new()];
-        let mut tried = BTreeSet::new();
-        let mut first = None;
+        let mut walk = Walk::from(vec![Refused::new()]);
+        let mut older = None;
+        let mut passed: Vec<(Chosen, Error)> = Vec::new();
+        while let Some(chosen) = self.next_set(roots, root_offers, &mut search, &mut walk)? {
+            if let Some((error, way)) = search.unreadable(&chosen) {
+                walk.branch(
+                    &search.refused,
+                    search.newer(&chosen).into_iter().chain([way]),
+                );
+                passed.push((chosen, error));
+                continue;
+            }
+            let refused = search.refused.clone();
+            let mut newest = chosen;
+            let mut climbed = Vec::new();
+            while !passed.iter().any(|better| is_older(&newest, &better.0)) {
+                let Some(better) = self.newer_set(roots, root_offers, &mut search, &newest)? else {
+                    return Ok(newest);
+                };
+                if let Some((error, _)) = search.unreadable(&better) {
+                    passed.push((better, error));
+                } else if climbed.iter().any(|set| same(set, &better)) {
+                    return Ok(newest);
+                } else {
+                    climbed.push(mem::replace(&mut newest, better));
+                }
+            }
+            search.refused = refused;
+            let chosen = newest;
+            if let Some((better, error)) = passed.iter().find(|better| is_older(&chosen, &better.0))
+            {
+                let _first = older.get_or_insert_with(|| downgrade(&chosen, better, error));
+                walk.branch(&search.refused, search.newer(better));
+                let error = error.clone();
+                passed.push((chosen, error));
+            }
+        }
+        let first = older
+            .or_else(|| Some(passed.into_iter().next()?.1))
+            .or(walk.first)
+            .unwrap_or_else(|| Error::new("no set of releases fits"));
+        Err(if walk.open.is_empty() {
+            first
+        } else {
+            Error::new(format!(
+                "{first}; the search stopped before it tried every older release"
+            ))
+        })
+    }
+
+    fn next_set(
+        &self,
+        roots: &Roots,
+        root_offers: &[Offer],
+        search: &mut Search<'_>,
+        walk: &mut Walk,
+    ) -> Result<Option<Chosen>, Error> {
         let mut start = Chosen::new();
-        while let Some(refused) = open.pop() {
-            if !tried.insert(refused.clone()) {
+        while walk.tried.len() < TRIES
+            && let Some(refused) = walk.open.pop()
+        {
+            if !walk.tried.insert(refused.clone()) {
                 continue;
             }
             search.refused = refused;
-            let outcome = self.settle(roots, root_offers, &mut search, mem::take(&mut start))?;
+            let outcome = self.settle(roots, root_offers, search, mem::take(&mut start))?;
             if let Some(error) = search.absent(roots, root_offers) {
                 return Err(error);
             }
@@ -297,23 +378,45 @@ impl<'download> Php<'download> {
                         start = settled.chosen;
                         clash
                     }
-                    None => {
-                        return search
-                            .downgrade(&settled.chosen)
-                            .map_or(Ok(settled.chosen), Err);
-                    }
+                    None => return Ok(Some(settled.chosen)),
                 },
                 Err(clash) => clash,
             };
-            open.extend(clash.ways.iter().rev().map(|way| &search.refused | way));
-            let error = first.get_or_insert(clash.error);
-            if tried.len() >= TRIES && !open.is_empty() {
-                return Err(Error::new(format!(
-                    "{error}; the search stopped before it tried every older release"
-                )));
-            }
+            walk.branch(&search.refused, clash.ways);
+            let _first = walk.first.get_or_insert(clash.error);
         }
-        Err(first.unwrap_or_else(|| Error::new("no set of releases fits")))
+        Ok(None)
+    }
+
+    fn newer_set(
+        &self,
+        roots: &Roots,
+        root_offers: &[Offer],
+        search: &mut Search<'_>,
+        chosen: &Chosen,
+    ) -> Result<Option<Chosen>, Error> {
+        search.refused = Refused::new();
+        if !search.may_hide_unreadable(chosen) {
+            return Ok(None);
+        }
+        let below: Refused = chosen
+            .iter()
+            .flat_map(|(name, package)| {
+                search
+                    .usable(name, &[])
+                    .filter(|release| release.version < package.version)
+                    .map(|release| (name.clone(), release.version.clone()))
+            })
+            .collect();
+        let mut walk = Walk::from(Vec::new());
+        walk.branch(&below, search.newer(search.unkept(chosen)));
+        while let Some(better) = self.next_set(roots, root_offers, search, &mut walk)? {
+            if is_older(chosen, &better) {
+                return Ok(Some(better));
+            }
+            walk.branch(&search.refused, search.newer(search.unkept(&better)));
+        }
+        Ok(None)
     }
 
     fn settle(
@@ -372,12 +475,7 @@ impl<'download> Php<'download> {
                     moved = Some(versions.map(|version| (name.clone(), version)));
                 }
             }
-            let settled = next.len() == chosen.len()
-                && next.iter().all(|(name, package)| {
-                    chosen
-                        .get(name)
-                        .is_some_and(|previous| previous.version == package.version)
-                });
+            let settled = same(&next, &chosen);
             let round = Settled {
                 chosen,
                 misses,
@@ -549,18 +647,24 @@ impl Search<'_> {
         fewest(clashes).or_else(|| self.locked_twice(settled))
     }
 
-    fn downgrade(&self, chosen: &Chosen) -> Option<Error> {
-        self.unreadable.iter().find_map(|(release, error)| {
-            let newer = chosen
-                .get(&release.0)
-                .is_none_or(|package| package.version < release.1);
-            (newer && self.refused.contains(release)).then(|| {
-                Error::new(format!(
-                    "{error}; to lock an older {}, require one in composer.json",
-                    release.0
-                ))
+    fn newer<'chosen>(
+        &self,
+        chosen: impl IntoIterator<Item = (&'chosen String, &'chosen Pick)>,
+    ) -> Vec<Refused> {
+        chosen
+            .into_iter()
+            .filter_map(|(name, package)| {
+                let (newer, older): (Vec<_>, Vec<_>) = self
+                    .usable(name, &[])
+                    .partition(|release| release.version > package.version);
+                (!newer.is_empty()).then(|| {
+                    older
+                        .into_iter()
+                        .map(|release| (name.clone(), release.version.clone()))
+                        .collect()
+                })
             })
-        })
+            .collect()
     }
 
     fn no_release(&self, name: &str, links: &[Link]) -> Error {
@@ -592,7 +696,7 @@ impl Search<'_> {
         })
     }
 
-    fn pick(&mut self, name: &str, links: &[Link]) -> Result<Pick, Miss> {
+    fn pick(&self, name: &str, links: &[Link]) -> Result<Pick, Miss> {
         let links: Vec<&Link> = links.iter().collect();
         let kept = self.kept.get(name);
         let Release { entry, version, .. } = self
@@ -609,13 +713,10 @@ impl Search<'_> {
             }));
         }
         for (dep, requirement) in self::links(&entry, "require") {
-            if (is_php(&dep) || !is_platform(&dep))
-                && let Err(error) = required(name, &dep, &requirement)
-            {
-                if !only_branches(&requirement) {
-                    let release = (name.to_owned(), version);
-                    let _old = self.unreadable.insert(release, error.clone());
-                }
+            if !is_platform(&dep) && only_branches(&requirement) {
+                let error = Error::new(format!(
+                    "{name} requires {dep} {requirement}, which allows no stable release"
+                ));
                 return Err(Miss::Unusable(Clash {
                     error,
                     ways: vec![self.requirers(name, &dep, &requirement)],
@@ -720,6 +821,38 @@ impl Search<'_> {
         self.refusal(from, |entry| {
             link(entry, "require", name) == Some(requirement)
         })
+    }
+
+    fn may_hide_unreadable(&self, chosen: &Chosen) -> bool {
+        self.releases.iter().any(|(name, found)| {
+            let locked = chosen.get(name).map(|package| &package.version);
+            found.iter().flatten().any(|release| {
+                release.runs
+                    && locked.is_none_or(|version| release.version > *version)
+                    && unread_requirements(name, &release.entry).next().is_some()
+            })
+        })
+    }
+
+    fn unkept<'chosen>(
+        &self,
+        chosen: &'chosen Chosen,
+    ) -> impl Iterator<Item = (&'chosen String, &'chosen Pick)> {
+        chosen
+            .iter()
+            .filter(|(name, package)| self.kept.get(name.as_str()) != Some(&package.version))
+    }
+
+    fn unreadable(&self, chosen: &Chosen) -> Option<(Error, Refused)> {
+        let mut first = None;
+        let mut way = Refused::new();
+        for (name, package) in chosen {
+            for (dep, requirement, error) in unread_requirements(name, &package.entry) {
+                let _error = first.get_or_insert(error);
+                way.append(&mut self.requirers(name, &dep, &requirement));
+            }
+        }
+        Some((first?, way))
     }
 
     fn unsettled(
@@ -857,13 +990,15 @@ fn all_offers(root: &[Offer], chosen: &Chosen) -> Vec<Offer> {
 }
 
 fn atom(text: &str) -> Result<Vec<Comparator>, String> {
-    if matches!(text, "*" | "") {
+    let head = text.split('@').next().unwrap_or(text);
+    if matches!(head, "*" | "") {
         return Ok(Vec::new());
     }
-    if text.starts_with("dev-") || text.contains("@dev") || text.contains(" as ") {
-        return Err(format!("{text:?} is a branch constraint"));
+    if is_branch(text) {
+        return Err(format!(
+            "{text:?} is a branch, and only stable releases lock"
+        ));
     }
-    let head = text.split('@').next().unwrap_or(text);
     for (prefix, op) in [
         (">=", Op::Ge),
         ("<=", Op::Le),
@@ -1002,6 +1137,25 @@ pub fn content_hash(json: &Value) -> String {
     })
 }
 
+fn downgrade(chosen: &Chosen, better: &Chosen, error: &Error) -> Error {
+    let older: Vec<String> = chosen
+        .iter()
+        .filter(|(name, package)| {
+            better
+                .get(*name)
+                .is_some_and(|other| package.version < other.version)
+        })
+        .map(|(name, package)| {
+            let version = package.entry.get("version").and_then(Value::as_str);
+            format!("{name} {}", version.unwrap_or_default())
+        })
+        .collect();
+    Error::new(format!(
+        "{error}; to lock {} instead, require that in composer.json",
+        older.join(", ")
+    ))
+}
+
 fn edges(
     chosen: &Chosen,
     offers: &[Offer],
@@ -1061,11 +1215,24 @@ pub fn expand(name: &str, bytes: &[u8]) -> Result<Vec<Map<String, Value>>, Error
     Ok(out)
 }
 
+fn is_branch(text: &str) -> bool {
+    let head = text.split('@').next().unwrap_or(text);
+    head.starts_with("dev-") || head.ends_with(".x-dev")
+}
+
 fn is_empty(value: &Value) -> bool {
     value.is_null()
         || value.as_str().is_some_and(str::is_empty)
         || value.as_array().is_some_and(Vec::is_empty)
         || value.as_object().is_some_and(Map::is_empty)
+}
+
+fn is_older(chosen: &Chosen, better: &Chosen) -> bool {
+    let mut both = chosen
+        .iter()
+        .filter_map(|(name, package)| Some((&package.version, &better.get(name)?.version)));
+    both.clone().any(|(version, other)| version < other)
+        && both.all(|(version, other)| version <= other)
 }
 
 fn is_php(name: &str) -> bool {
@@ -1294,7 +1461,7 @@ fn only_branches(requirement: &str) -> bool {
         .split('|')
         .map(str::trim)
         .filter(|part| !part.is_empty())
-        .all(|part| part.starts_with("dev-") || part.ends_with(".x-dev"))
+        .all(is_branch)
 }
 
 fn production_closure(
@@ -1350,8 +1517,21 @@ fn read_requires(json: &Value, key: &str) -> BTreeMap<String, String> {
 }
 
 fn required(from: &str, name: &str, requirement: &str) -> Result<Constraint, Error> {
-    Constraint::parse(requirement)
-        .map_err(|error| Error::new(format!("{from} requires {name}: {error}")))
+    let parsed = if from != ROOT {
+        let stable: Vec<&str> = requirement
+            .split('|')
+            .map(str::trim)
+            .filter(|part| !part.is_empty() && !is_branch(part))
+            .collect();
+        Constraint::parse(&stable.join("|"))
+    } else if requirement.contains("@dev") {
+        Err(format!(
+            "{requirement:?} asks for dev versions, and only stable releases lock"
+        ))
+    } else {
+        Constraint::parse(requirement)
+    };
+    parsed.map_err(|error| Error::new(format!("{from} requires {name}: {error}")))
 }
 
 #[inline]
@@ -1383,6 +1563,15 @@ fn runs_on(php: &Version, entry: &Map<String, Value>) -> bool {
         .iter()
         .filter(|link| is_php(link.0))
         .all(|link| Constraint::parse(link.1).map_or(true, |constraint| constraint.allows(php)))
+}
+
+fn same(left: &Chosen, right: &Chosen) -> bool {
+    left.len() == right.len()
+        && left.iter().all(|(name, package)| {
+            right
+                .get(name)
+                .is_some_and(|other| other.version == package.version)
+        })
 }
 
 fn satisfies(version: &Version, comparator: &Comparator) -> bool {
@@ -1436,6 +1625,19 @@ fn unchanged<'lock>(
     })
 }
 
+fn unread_requirements(
+    name: &str,
+    entry: &Map<String, Value>,
+) -> impl Iterator<Item = (String, String, Error)> {
+    links(entry, "require")
+        .into_iter()
+        .filter(|link| is_php(&link.0) || !is_platform(&link.0))
+        .filter_map(move |(dep, requirement)| {
+            let error = required(name, &dep, &requirement).err()?;
+            Some((dep, requirement, error))
+        })
+}
+
 fn wanted(
     roots: &Roots,
     offers: &[Offer],
@@ -1461,8 +1663,11 @@ fn wanted(
                 requirement: requirement.clone(),
             })
         };
-        let constraint =
-            required(&from, &name, &requirement).map_err(|error| unread(None, error))?;
+        let constraint = match required(&from, &name, &requirement) {
+            Ok(constraint) => constraint,
+            Err(error) if from == ROOT => return Err(unread(None, error)),
+            Err(_) => continue,
+        };
         let offer = met_by(offers, chosen, &BTreeSet::new(), &name, &constraint)
             .map_err(|(offer, error)| unread(Some(offer), error))?;
         let package = if let Some(found) = offer {

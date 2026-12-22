@@ -80,9 +80,13 @@ How the lock picks versions:
 - It meets a requirement through `replace` or `provide` only with packages that
   the set already needs. It does not try older releases to find another package
   that offers a missing name. Require that package in `composer.json`.
-- It passes over a release that requires a branch (`dev-main`), because only
-  stable releases lock. If it cannot read another requirement of a release, it
-  fails and names it instead of locking an older release.
+- Only stable releases lock. In a package's requirement it ignores `@dev` and
+  every branch (`dev-main`), and passes over a release that requires only
+  branches.
+- If it cannot read a requirement of a release, such as `^2.0-beta1`, it does
+  not lock that release. It locks another set only when that set is not just an
+  older one. Otherwise it fails, and names the requirement and the older
+  versions to require in `composer.json`.
 - It does not check `conflict` entries
   ([#19814](https://github.com/devhusdk/rules_dx/issues/19814)) or `ext-*`
   requirements.
@@ -92,7 +96,7 @@ How the lock picks versions:
 
 The lock refuses:
 
-- branch constraints in `composer.json` and a `minimum-stability` other than `stable`;
+- branches and `@dev` in `composer.json`, and a `minimum-stability` other than `stable`;
 - `composer-plugin` packages;
 - packages without a zip dist (source-only);
 - a `php` requirement in `composer.json` that excludes the pinned PHP.

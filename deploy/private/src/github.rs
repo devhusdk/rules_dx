@@ -1278,6 +1278,72 @@ mod tests {
         assert_eq!(launch("v1.2.3", &one, "gh", &env), 1);
     }
 
+    #[cfg(unix)]
+    #[test]
+    fn a_signed_release_uploads_each_bundle_and_a_failed_signature_uploads_nothing() {
+        let scratch = scratch_dir();
+        let dir = scratch.path();
+        let assets = ["a.tar.gz", "b.tar.gz"];
+        for asset in assets {
+            drop(dx_testing::write_at(dir, asset, asset));
+        }
+        for (cosign, body, code) in [("signs", "exit 0", 0), ("fails", "[ $1 = version ]", 1)] {
+            let gh_rloc = format!("gh-{cosign}");
+            let gh = dir.join(&gh_rloc);
+            logging_script(&gh, "exit 0");
+            let cosign_path = dir.join(cosign);
+            logging_script(&cosign_path, &format!("echo 'GitVersion: v9.8.7'\n{body}"));
+            let sha256 = dx_digest::sha256_file_hex(&cosign_path).expect("hash");
+            let out = dir.join(format!("out-{cosign}"));
+            let env = live_env(
+                dir,
+                dir,
+                &[("GITHUB_PUBLISH_APPROVED", "1"), ("COSIGN_KEY", "k")],
+            );
+            let got = github_main_checked(
+                &env,
+                &ReleaseTarget {
+                    asset_rlocs: &assets.map(str::to_owned),
+                    deploy_name: "demo",
+                    tag: "v1.2.3",
+                },
+                &ReleaseBody {
+                    notes: &Notes::None,
+                    attestations: &[],
+                    gh_rloc: &gh_rloc,
+                },
+                &GoApi {
+                    mode: "off",
+                    baseline: "registry",
+                    apidiff_rloc: "",
+                    go_rloc: "",
+                    modules: &[],
+                },
+                &Signing {
+                    mode: "required",
+                    cosign_rloc: cosign,
+                    cosign_version: "v9.8.7",
+                    cosign_sha256: &sha256,
+                },
+                &["prog".to_owned(), dx_testing::path_text(&out)],
+            );
+            assert_eq!(got, code, "{cosign}");
+            let bundle = |asset: &str| out.join("signatures").join(bundle_name(asset));
+            let uploads: Vec<String> = assets
+                .iter()
+                .map(|asset| bundle(asset))
+                .chain(assets.iter().map(|asset| dir.join(asset)))
+                .map(|path| dx_testing::path_text(&path))
+                .collect();
+            let create = format!(
+                "release create v1.2.3 {} --draft --verify-tag",
+                uploads.join(" ")
+            );
+            let want: &[String] = if code == 0 { &[create] } else { &[] };
+            assert_eq!(script_calls(&gh), want, "{cosign}");
+        }
+    }
+
     #[test]
     fn github_asset_lines_name_each_asset_with_its_sha256() {
         let scratch = scratch_dir();

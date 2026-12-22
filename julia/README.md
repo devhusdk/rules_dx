@@ -35,17 +35,20 @@ The [Julia page](https://devhusdk.github.io/rules_dx/docs/languages/julia.html) 
    ```python
    julia = use_extension("@rules_dx//julia:extensions.bzl", "julia")
    julia.from_manifest(
-       name = "app_pkgs",
+       name = "julia",
        lockfile = "//:Manifest.bazel.json",
    )
-   use_repo(julia, "app_pkgs")
+   use_repo(julia, "julia")
    ```
+
+5. Depend on a package as `@julia//:<Name>`.
 
 Add `platforms = ["x86_64-linux", "aarch64-macos"]` to fetch artifacts only for those `<arch>-<os>` pairs. On other platforms a package that needs a non-lazy artifact is incompatible.
 
 ## Generate
 
-`dx generate` reads `Project.toml` only.
+`dx generate` reads `Project.toml` and the nearest `Manifest.bazel.json`
+at or above it.
 
 - A `Project.toml` with a `name` and a `src/<name>.jl` gets a
   `julia_library` named `<name>` from `src/**/*.jl`. `Project.toml` becomes
@@ -55,7 +58,10 @@ Add `platforms = ["x86_64-linux", "aarch64-macos"]` to fetch artifacts only for 
 - It leaves a `Project.toml` without a `name` alone.
 - It never generates a `julia_binary`, and it ignores `ext/` and
   `[weakdeps]`.
-- A third-party package needs a `# gazelle:resolve julia` line.
+- A package that the `Manifest.bazel.json` lists resolves to
+  `@julia//:<Name>`. For a manifest elsewhere, or a hub with another name, add
+  `# gazelle:dx_external julia <path> <hub>` to a `BUILD.bazel` above the
+  package.
 
 ## Quality
 

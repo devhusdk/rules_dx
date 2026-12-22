@@ -51,6 +51,7 @@ rules_rust.patch(
         "//patches/rules_rust:prost_metadata_subdir.patch",
         "//patches/rules_rust:prost_tonic_runtime_optional.patch",
         "//patches/rules_rust:proc_macro_exec_forward.patch",
+        "//patches/rules_rust:rust_analyzer_generated_srcs.patch",
         "//patches/rules_rust:dep_srcs_inputs.patch",
         "//patches/rules_rust:cc_common_bzl_library.patch",
         "//patches/rules_rust:clippy_no_linker_inputs.patch",

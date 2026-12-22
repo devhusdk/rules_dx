@@ -12,5 +12,6 @@ mod signals;
 mod support;
 mod sweep;
 mod symlinked_cache;
+mod written;
 
 pub(crate) use self::support::*;

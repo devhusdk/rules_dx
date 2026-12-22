@@ -189,9 +189,18 @@ build that is used again, and `unreadable` for one whose `checkout` file it cann
 | `operation_in_progress` | is in a rebase, merge, cherry-pick, revert or bisect. |
 | `not_a_checkout` | has no `.git`. |
 
-These ignored files do not count: `bazel-*` links, files `.worktreeinclude` copied that you did not change, and
-`.cache/dx/`, except your data in `advisory/`, `bench/`, `fuzz/`, `launcher/`, `timings/` and
-`remote_cache.bazelrc`.
+With `ignored_files`, `release` names the files that block it.
+
+These ignored files do not count:
+
+- `bazel-*` links.
+- Files that `add` copied into the slot and you did not change. `add` records the digest of each one. In a slot
+  without that record, a copy must match the file in the main checkout.
+- `.cache/dx/`, except your data in `advisory/`, `bench/`, `fuzz/`, `launcher/`, `timings/` and
+  `remote_cache.bazelrc`.
+- State that an older dx wrote to `.dx/local/`, while each file still has the form dx gives it.
+
+A copy counts again when its original in the main checkout is gone.
 
 ## When a slot is in use
 

@@ -1,7 +1,7 @@
 use crate::WorktreeError;
 use crate::git;
 use crate::host::{Host, OutputBase, Server, Snapshot, same_path, scan_output_bases};
-use crate::keep::{Keep, keep, touched_within};
+use crate::keep::{Keep, keep, refusal, touched_within};
 use crate::pool::{Health, Pool, Record, Who};
 use core::cell::Cell;
 use dx_error::code::ErrorCode;
@@ -127,7 +127,7 @@ pub(super) fn ensure_pushed(
             &format!(
                 "slot {slot} at {} {}",
                 slot_path.display(),
-                kept.next_step()
+                refusal(host, &pool.main, slot_path, kept)
             ),
         ))
     })
@@ -406,7 +406,11 @@ pub(super) fn release_external(
         if let Some(found) = kept.get() {
             return Err(WorktreeError::refused(
                 found.code(),
-                &format!("worktree {} {}", checkout.path.display(), found.next_step()),
+                &format!(
+                    "worktree {} {}",
+                    checkout.path.display(),
+                    refusal(host, &pool.main, &checkout.path, found)
+                ),
             ));
         }
         if reason == IN_USE {

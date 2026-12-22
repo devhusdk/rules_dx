@@ -21,7 +21,6 @@ CONFIG_JSON = [
 ]
 
 CONFIG_TOML = [
-    "gitleaks/config.toml",
     "fortitude/config.toml",
     "pydoclint/config.toml",
     "lychee/config.toml",

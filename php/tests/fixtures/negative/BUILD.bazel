@@ -2,7 +2,7 @@ load("@rules_dx//php:defs.bzl", "php_binary", "php_library")
 load("@rules_dx//php/private:php.bzl", "php_autoload_tree", "php_composer_package")
 load("//core:failure_test.bzl", "failure_test")
 load("//core/quality:fixtures.bzl", "real_source_target")
-load("//php/tests/negative:negative_tests.bzl", "php_autoload_input_test", "php_autoload_package_test")
+load("//php/tests/fixtures/negative:negative_tests.bzl", "php_autoload_input_test", "php_autoload_package_test")
 
 # gazelle:exclude Dependent.php
 
@@ -95,7 +95,7 @@ php_autoload_tree(
 
 php_autoload_package_test(
     name = "package_files_stage_from_the_declared_list_test",
-    file = "php/tests/negative/Answer.php",
-    root = "php/tests/negative",
+    file = "php/tests/fixtures/negative/Answer.php",
+    root = "php/tests/fixtures/negative",
     target = ":local_package_tree",
 )

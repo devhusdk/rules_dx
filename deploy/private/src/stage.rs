@@ -20,7 +20,7 @@ pub(crate) struct StageError {
 
 impl Display for StageError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "cannot stage {}", self.path.display())
+        write!(f, "cannot stage {}: {}", self.path.display(), self.source)
     }
 }
 

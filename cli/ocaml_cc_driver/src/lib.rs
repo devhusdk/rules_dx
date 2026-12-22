@@ -15,9 +15,7 @@ mod lib_tests;
 use std::ffi::{OsStr, OsString};
 use std::path::Path;
 
-#[must_use]
-#[inline]
-pub fn is_driver(argv0: &OsStr) -> bool {
+fn is_driver(argv0: &OsStr) -> bool {
     compile::is_compile(argv0)
         || Path::new(argv0)
             .file_stem()
@@ -33,6 +31,13 @@ pub fn run_tool(argv0: &OsStr, args: Vec<OsString>) -> i32 {
         return exit_code(compile::run(args));
     }
     exit_code(driver::run(argv0, args))
+}
+
+#[must_use]
+#[inline]
+pub fn run_by_argv0(mut args: impl Iterator<Item = OsString>) -> Option<i32> {
+    let argv0 = args.next()?;
+    is_driver(&argv0).then(|| run_tool(&argv0, args.collect()))
 }
 
 #[must_use]

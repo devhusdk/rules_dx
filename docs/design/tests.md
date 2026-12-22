@@ -11,8 +11,8 @@ Every test target and test macro follows these rules.
 ## Sandbox and cache
 
 - Every test runs sandboxed and has its result cached.
-- No test carries `local`, `no-sandbox`, `no-cache`, `no-remote`, `external` or `requires-network`.
-- A test reads only its declared inputs: never the checkout, the home directory or the network.
+- No test carries `local`, `no-sandbox`, `no-cache`, `no-remote` or `external`. Only a nested test carries `requires-network`.
+- A test reads only its declared inputs: never the checkout, the home directory or, except in a nested test, the network.
 - A test writes only under `TEST_TMPDIR` and its declared outputs.
 
 ## Host tools
@@ -52,9 +52,7 @@ Nested | A test that runs a second Bazel in a consumer workspace. | No other kin
 
 ## Nested Bazel
 
-- Every test that needs Bazel uses the one shared harness in `tools/testing/nested`.
-- The nested build is offline.
-- Every repository the nested build reads is a declared input of the test.
+- Every test that needs Bazel uses the shared harness that `docs/design/nested-tests.md` describes.
 
 ## Speed
 

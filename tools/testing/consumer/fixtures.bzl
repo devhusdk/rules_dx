@@ -126,7 +126,6 @@ def consumer_fixture_tests(name, size):
             src = ":runner",
             args = ["--ignored", "--exact", CASE_FILTER],
             data = [
-                "pending.txt",
                 "//cli/cli:dx",
                 "//cli/cli/tests/fake_generate",
                 "@dx_gazelle//:gazelle",
@@ -138,7 +137,6 @@ def consumer_fixture_tests(name, size):
                 "DX_FAKE_GAZELLE_ARGS": " ".join(GENERATE_EXCLUDES),
                 "DX_CONSUMER_JSON": "$(rlocationpath @dx_consumer_fixtures//:%s.json)" % lang,
                 "DX_CONSUMER_LANG": lang,
-                "DX_CONSUMER_PENDING": "$(rootpath pending.txt)",
             },
             tags = ["consumer-row:" + lang] if lang in CONSUMER_ROWS else [],
         )

@@ -177,9 +177,18 @@ test_suite(
     name = "fixture_tests",
     testonly = True,
     tests = [
+        "//python/tests/fixtures/analysis:coverage_instrumented_test",
+        "//python/tests/fixtures/analysis:declared_dep_test",
+        "//python/tests/fixtures/analysis:no_click_runfiles_test",
+        "//python/tests/fixtures/analysis:undeclared_dep_test",
         "//python/tests/fixtures/entries:helper_test",
         "//python/tests/fixtures/entries:tool_output_test",
         "//python/tests/fixtures/entries:tool_test",
+        "//python/tests/fixtures/fuzz:parse_fuzz_attrs",
+        "//python/tests/fixtures/fuzz:parse_fuzz_run_test",
+        "//python/tests/fixtures/no_srcs:api_sources_test",
+        "//python/tests/fixtures/windows_venv:launch_test",
+        "//python/tests/fixtures/windows_venv:regular_files_test",
     ],
 )
 

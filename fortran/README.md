@@ -48,20 +48,22 @@ List git dependencies in `fpm.toml`. Each one needs a
 `https://github.com/<owner>/<repo>` URL pinned with `tag` or `rev`. Path
 dependencies are skipped.
 
-1. Run `dx update --apply`. It reads the git dependencies of `fpm.toml` and
-   of every archive they name, and writes `fpm.lock.json`.
-2. Call `fpm.lock(name, lock)` in `MODULE.bazel`. It creates the hub `name`:
-   one Bazel repository with a `fortran_library` per locked package.
-3. Depend on a package as `@<name>//<package>`.
+1. In `MODULE.bazel`, declare the lock that step 2 writes:
 
-```python
-fpm = use_extension("@rules_dx//fortran:extensions.bzl", "fpm")
-fpm.lock(
-    name = "fpm",
-    lock = "//:fpm.lock.json",
-)
-use_repo(fpm, "fpm")
-```
+   ```starlark
+   fpm = use_extension("@rules_dx//fortran:extensions.bzl", "fpm")
+   fpm.lock(
+       name = "fpm",
+       lock = "//:fpm.lock.json",
+   )
+   use_repo(fpm, "fpm")
+   ```
+
+   `@fpm` is a hub: one Bazel repository that holds a target for every
+   locked package.
+2. Run `dx generate --apply`. It reads the git dependencies of `fpm.toml` and
+   of every archive they name, and writes `fpm.lock.json`.
+3. Depend on a package as `@fpm//<package>`.
 
 Each package compiles the Fortran sources under its `src` tree and depends on
 the packages its own `fpm.toml` lists. `dx security` and `dx license` list

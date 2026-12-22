@@ -86,11 +86,7 @@ SHARD_SPECS = {
 }
 
 def jvm_classpath(java_info, owned, extra = []):
-    """The real_classpath of a target's owned jars: its runtime and compile classpaths as depsets.
-
-    The runner keeps every runtime jar and drops the compile jars of the same libraries, so
-    analysis never flattens the transitive classpath.
-    """
+    """The real_classpath of a target's owned jars, with the runtime and compile classpaths as depsets that the runner, not analysis, flattens."""
     runtime = [java_info.transitive_runtime_jars]
     compile = [java_info.transitive_compile_time_jars]
     if java_info.compilation_info != None:
@@ -110,8 +106,8 @@ def _spotbugs_hook(target, ctx, resolved, _capability, _what, _shared):
     owned = sorted(owned.values(), key = lambda f: f.short_path)
     extra = [android_sdk_jars(target)]
     if ctx.configuration.coverage_enabled and hasattr(ctx.attr, "_jacoco_runtime"):
-        # SpotBugs needs the JaCoCo runtime to resolve coverage-instrumented classes.
-        extra.append(ctx.attr._jacoco_runtime[JavaInfo].transitive_runtime_jars)
+        classes_that_instrumented_code_calls = ctx.attr._jacoco_runtime[JavaInfo].transitive_runtime_jars
+        extra.append(classes_that_instrumented_code_calls)
     tool_files = []
     inputs = []
     for jar in owned:

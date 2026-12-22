@@ -381,7 +381,13 @@ fn precheck(workspace: &Path, set: &ResolvedSet, mode: RunMode) -> Option<(SetSt
             format!("failed to {verb} {}: {error}{create}", set.name),
         ));
     }
-    if let Err(error) = dependency_sets::check_backend_settings(workspace, set) {
+    if let Err(error) = dependency_sets::check_backend_settings(workspace, set)
+        && (mode == RunMode::Check
+            || !matches!(
+                error,
+                dependency_sets::DependencySetsError::StaleLock { .. }
+            ))
+    {
         return Some((
             settings_status(&error),
             format!("cannot {verb} {}: {error}", set.name),
@@ -422,9 +428,7 @@ const fn settings_status(error: &dependency_sets::DependencySetsError) -> SetSta
         | dependency_sets::DependencySetsError::NoOwningSet { .. }
         | dependency_sets::DependencySetsError::MissingFile { .. }
         | dependency_sets::DependencySetsError::OutsideWorkspace { .. }
-        | dependency_sets::DependencySetsError::StaleJuliaLock { .. }
-        | dependency_sets::DependencySetsError::StaleCpanLock { .. }
-        | dependency_sets::DependencySetsError::StaleCabalLock { .. }
+        | dependency_sets::DependencySetsError::StaleLock { .. }
         | dependency_sets::DependencySetsError::InvalidRepository { .. }
         | dependency_sets::DependencySetsError::Hubs { .. } => SetStatus::Failed,
     }

@@ -745,7 +745,7 @@ mod tests {
         fs::create_dir_all(root.join("pkg")).expect("pkg");
         fs::write(
             root.join("pkg/BUILD.bazel"),
-            "load(\"@rules_dx//deploy:defs.bzl\", \"dx_deployment\")\n\ndx_deployment(name = \"app\")\n",
+            "load(\"@rules_dx//deploy:defs.bzl\", \"deployment\")\n\ndeployment(name = \"app\")\n",
         )
         .expect("build");
         let rows = doc_rows();

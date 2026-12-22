@@ -16,6 +16,7 @@ use super::init_files;
 use super::init_files::Drift;
 use super::operational;
 use super::status_tools;
+use super::status_unsupported::unsupported_checks;
 use crate::exec::remote_cache;
 use alloc::collections::BTreeSet;
 use dx_adopt::FileSnapshot;
@@ -577,6 +578,9 @@ pub(crate) fn execute_status(
     checks.push(remote_cache_check(workspace, &env_get, &|state| {
         state.reachable(cache_dir.as_deref())
     }));
+    if let Some(host) = plan::host_platform_key() {
+        checks.extend(unsupported_checks(&host, &bound.tools));
+    }
     if invocation.output == OutputMode::Json {
         return emit_status_json(invocation, &checks, &bound, &records, &owned, out, err);
     }

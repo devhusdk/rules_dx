@@ -1,8 +1,27 @@
-use super::common::{FileFinding, ParseError, as_text, code_name};
-use crate::{ColumnEncoding, Finding, TextPosition, ToolSeverity};
+use super::common::{FileFinding, ParseError, as_text, code_name, finding};
+use crate::{ColumnEncoding, TextPosition, ToolSeverity};
 use quality_manifest::rendered::RenderedFile;
 
 const TOOL: &str = "helm";
+const CHART_ERRORS: [&str; 17] = [
+    "an error occurred while checking for chart dependencies",
+    "cannot load Chart.lock: ",
+    "cannot load Chart.yaml: ",
+    "cannot load requirements.lock: ",
+    "cannot load requirements.yaml: ",
+    "cannot load values.yaml: ",
+    "chart dependencies processing failed: ",
+    "double-star (**) syntax is not supported",
+    "error unpacking subchart ",
+    "failed to parse ",
+    "invalid chart apiVersion",
+    "library charts are not installable",
+    "syntax error in pattern",
+    "type mismatch on ",
+    "unsupported chart version",
+    "validation: ",
+    "values don't meet the specifications of the schema(s)",
+];
 
 fn join(chart_dir: &str, rel: &str) -> String {
     if chart_dir.is_empty() {
@@ -12,7 +31,7 @@ fn join(chart_dir: &str, rel: &str) -> String {
     }
 }
 
-fn location(message: &str) -> Option<(String, u64, u64)> {
+fn location(message: &str) -> Option<(String, TextPosition)> {
     let delimiters = |ch: char| ch.is_whitespace() || matches!(ch, '(' | ')' | '"' | ',');
     for token in message.split(delimiters) {
         let trimmed = token.trim_end_matches(':');
@@ -22,62 +41,38 @@ fn location(message: &str) -> Option<(String, u64, u64)> {
         let Ok(last) = last_text.parse::<u64>() else {
             continue;
         };
-        let (path, line, column) = match head.rsplit_once(':') {
-            Some((path, line)) if line.parse::<u64>().is_ok() => {
-                (path, line.parse::<u64>().unwrap_or(1), last)
-            }
-            _ => (head, last, 1),
-        };
+        let (path, line, column) = head
+            .rsplit_once(':')
+            .and_then(|(path, line)| Some((path, line.parse::<u64>().ok()?, last)))
+            .unwrap_or((head, last, 0));
         if let Some((_, rel)) = path.split_once('/')
             && !rel.is_empty()
         {
-            return Some((rel.to_owned(), line.max(1), column.max(1)));
+            return Some((rel.to_owned(), TextPosition { column, line }));
         }
     }
     None
 }
 
-fn pick_file(chart_dir: &str, rel: Option<&str>, files: &[&str]) -> Result<String, ParseError> {
-    if let Some(rel) = rel {
-        let candidate = join(chart_dir, rel);
+fn pick_file(
+    chart_dir: &str,
+    named: Option<(String, TextPosition)>,
+    files: &[&str],
+) -> Result<(String, TextPosition), ParseError> {
+    if let Some((rel, start)) = named {
+        let candidate = join(chart_dir, &rel);
         if files.contains(&candidate.as_str()) {
-            return Ok(candidate);
+            return Ok((candidate, start));
         }
     }
     let chart = join(chart_dir, "Chart.yaml");
     if files.contains(&chart.as_str()) {
-        Ok(chart)
+        Ok((chart, TextPosition::FILE))
     } else {
         Err(ParseError::UnknownFile {
             path: chart,
             tool: TOOL,
         })
-    }
-}
-
-fn finding(
-    file: String,
-    rule: &str,
-    message: String,
-    severity: ToolSeverity,
-    at: (u64, u64),
-) -> FileFinding {
-    FileFinding {
-        file,
-        finding: Finding {
-            tool_id: TOOL.to_owned(),
-            rule_id: rule.to_owned(),
-            message,
-            severity,
-            start: TextPosition {
-                line: at.0,
-                column: at.1,
-            },
-            end: None,
-            suggestions: Vec::new(),
-            encoding: ColumnEncoding::Scalars,
-            related: Vec::new(),
-        },
     }
 }
 
@@ -93,12 +88,17 @@ fn one(
     if trimmed.is_empty() {
         return Err(ParseError::shape(TOOL, "a diagnostic without a message"));
     }
-    let (rel, at) = match location(trimmed) {
-        Some((rel, line, column)) => (Some(rel), (line, column)),
-        None => (named.map(str::to_owned), (1, 1)),
-    };
-    let file = pick_file(chart_dir, rel.as_deref(), files)?;
-    Ok(finding(file, rule, trimmed.to_owned(), severity, at))
+    let place = location(trimmed).or_else(|| named.map(|rel| (rel.to_owned(), TextPosition::FILE)));
+    let (file, start) = pick_file(chart_dir, place, files)?;
+    Ok(finding(
+        TOOL,
+        &file,
+        rule.to_owned(),
+        trimmed.to_owned(),
+        severity,
+        start,
+        ColumnEncoding::Scalars,
+    ))
 }
 
 #[inline]
@@ -190,6 +190,12 @@ pub fn parse_helm_lint(
     Ok(findings)
 }
 
+fn blames_the_chart(text: &str, message: &str) -> bool {
+    location(message).is_some()
+        || text.lines().any(|line| line.starts_with("Use --debug"))
+        || CHART_ERRORS.iter().any(|lead| message.starts_with(lead))
+}
+
 #[inline]
 pub fn parse_helm_template_error(
     stderr: &[u8],
@@ -218,10 +224,10 @@ pub fn parse_helm_template_error(
         }
         message.push_str(body);
     }
-    if location(&message).is_none() {
+    if !blames_the_chart(text, &message) {
         return Err(ParseError::shape(
             TOOL,
-            format!("render failure names no template: {message}"),
+            format!("helm template failed before rendering: {message}"),
         ));
     }
     Ok(vec![one(
@@ -316,18 +322,64 @@ mod tests {
         let found_bare = parse_helm_template_error(bare, "c", FILES).expect("parses");
         assert_eq!(
             found_bare[0].finding.start,
-            TextPosition { line: 1, column: 1 }
+            TextPosition { line: 1, column: 0 }
         );
+        for (unplaced, rest) in [
+            (
+                "execution error at (demo/templates/gone.yaml:40:6): boom",
+                "",
+            ),
+            (
+                "chart requires kubeVersion: >=99.0.0 which is incompatible with Kubernetes v1.34.0",
+                "\nUse --debug flag to render out invalid YAML\n",
+            ),
+            (
+                "values don't meet the specifications of the schema(s) in the following chart(s):\ndemo:\n- at '/x': got string, want integer",
+                "",
+            ),
+            (
+                "cannot load Chart.yaml: error converting YAML to JSON: yaml: mapping values are not allowed in this context",
+                "",
+            ),
+            (
+                "chart dependencies processing failed: type mismatch on s: %!t(float64=3)",
+                "",
+            ),
+            ("double-star (**) syntax is not supported", ""),
+            ("error unpacking subchart z.tgz in demo: unexpected EOF", ""),
+            ("invalid chart apiVersion", ""),
+            ("library charts are not installable", ""),
+            ("syntax error in pattern", ""),
+            ("type mismatch on s: %!t(float64=3)", ""),
+        ] {
+            let found_chart = parse_helm_template_error(
+                format!("Error: {unplaced}\n{rest}").as_bytes(),
+                "c",
+                FILES,
+            )
+            .expect("parses");
+            assert_eq!(found_chart[0].file, "c/Chart.yaml");
+            assert_eq!(found_chart[0].finding.message, unplaced);
+            assert_eq!(found_chart[0].finding.start, TextPosition::FILE);
+        }
     }
 
     #[test]
     fn helm_template_error_fails_closed() {
-        assert!(parse_helm_template_error(b"", "c", FILES).err().is_some());
-        assert!(
-            parse_helm_template_error(b"Error: no such thing\n", "c", FILES)
-                .err()
-                .is_some()
-        );
+        for stderr in [
+            "",
+            "Error: no such thing\n",
+            "Error: unknown flag: --frobnicate\n",
+            "Error: open /work/c/values.yaml: no such file or directory\n",
+            "Error: path \"/work/c\" not found\n",
+        ] {
+            assert!(
+                parse_helm_template_error(stderr.as_bytes(), "c", FILES)
+                    .err()
+                    .is_some(),
+                "{stderr}"
+            );
+        }
         let other = b"Error: execution error at (demo/templates/gone.yaml:1:6): boom\n";
         assert!(
             parse_helm_template_error(other, "c", &["c/templates/a.yaml"])

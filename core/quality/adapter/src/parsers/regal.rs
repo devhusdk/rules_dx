@@ -1,6 +1,6 @@
 use serde::Deserialize;
 
-use super::common::{FileFinding, ParseError, as_text, code_name, finding, known_native};
+use super::common::{FileFinding, ParseError, as_text, code_name, finding, known_native, unplaced};
 use crate::ToolSeverity;
 use crate::{ColumnEncoding, TextPosition};
 
@@ -27,7 +27,8 @@ struct Violation {
     title: String,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Default, Deserialize)]
+#[serde(default)]
 struct Location {
     col: u64,
     file: String,
@@ -92,35 +93,24 @@ pub fn parse_regal(
                 ));
             }
         };
-        let Some(location) = violation.location else {
-            return Err(ParseError::shape(
-                TOOL,
-                format!("{} without a location", violation.title),
-            ));
-        };
-        let anchored = location.file.is_empty();
-        let file = if anchored {
-            files.first().copied().ok_or_else(|| {
-                ParseError::shape(
-                    TOOL,
-                    format!("{} without a file or inputs", violation.title),
-                )
-            })?
+        let rule = format!("{}/{}", violation.category, violation.title);
+        let location = violation.location.unwrap_or_default();
+        findings.push(if location.file.is_empty() {
+            unplaced(TOOL, files, rule, violation.description, severity)?
         } else {
-            known_native(TOOL, files, &location.file)?
-        };
-        findings.push(finding(
-            TOOL,
-            file,
-            format!("{}/{}", violation.category, violation.title),
-            violation.description,
-            severity,
-            TextPosition {
-                line: if anchored { 1 } else { location.row },
-                column: if anchored { 1 } else { location.col },
-            },
-            ColumnEncoding::Scalars,
-        ));
+            finding(
+                TOOL,
+                known_native(TOOL, files, &location.file)?,
+                rule,
+                violation.description,
+                severity,
+                TextPosition {
+                    line: location.row,
+                    column: location.col,
+                },
+                ColumnEncoding::Scalars,
+            )
+        });
     }
     let expected = match (errors, findings.len()) {
         (_, 0usize) => 0i32,
@@ -257,6 +247,7 @@ mod tests {
         let found = parse_regal(aggregate.as_bytes(), b"", Some(3i32), &FILES).expect("ok");
         assert_eq!(found.len(), 1);
         assert_eq!(found[0].file, "a.rego");
+        assert_eq!(found[0].finding.start, TextPosition::FILE);
         assert!(
             parse_regal(aggregate.as_bytes(), b"", Some(3i32), &[])
                 .err()

@@ -760,7 +760,8 @@ mod tests {
         code: Option<i32>,
         files: &[&str],
     ) -> Result<Vec<FileFinding>, ParseError> {
-        pkl::parse_pkl_eval(input, input, code, files)
+        let module = files.first().copied().unwrap_or("");
+        pkl::parse_pkl_eval(input, input, code, module, files)
     }
 
     fn fuzz_pkl_lsp(

@@ -48,6 +48,7 @@ pub struct Failure {
     pub excerpt: Option<Excerpt>,
     pub exit: i32,
     pub message: String,
+    pub next: Option<String>,
     pub phase: Option<&'static str>,
     pub status: Option<i32>,
     pub usage: bool,
@@ -69,6 +70,7 @@ impl Failure {
             exit,
             status: None,
             excerpt: None,
+            next: None,
             phase: None,
             usage: true,
         }
@@ -205,6 +207,13 @@ impl Failure {
 
     #[inline]
     #[must_use]
+    pub fn with_next(mut self, next: String) -> Self {
+        self.next = Some(next);
+        self
+    }
+
+    #[inline]
+    #[must_use]
     pub const fn without_usage(mut self) -> Self {
         self.usage = false;
         self
@@ -215,9 +224,15 @@ fn next_hint(failure: &Failure) -> Option<String> {
     if failure.code == CODE_INVALID_ARGUMENTS {
         return None;
     }
-    bazel_hint::recorded()
-        .filter(|hint| hint.code == failure.code)
-        .map(|hint| hint.next)
+    failure
+        .next
+        .as_ref()
+        .map(|next| format!("next: {next}"))
+        .or_else(|| {
+            bazel_hint::recorded()
+                .filter(|hint| hint.code == failure.code)
+                .map(|hint| hint.next)
+        })
         .or_else(|| guidance::next_action(&failure.code).map(str::to_owned))
 }
 
@@ -384,6 +399,16 @@ pub fn report_failure(
         return exit;
     }
     failure.exit
+}
+
+#[inline]
+pub fn report_problems(err: &mut dyn Write, code: ErrorCode, problems: &[String]) {
+    for problem in problems {
+        dx_output::write_stderr(err, format_args!("dx: {}: {problem}\n", code.name()));
+    }
+    if !problems.is_empty() {
+        dx_output::write_stderr(err, format_args!("{}\n", code.next()));
+    }
 }
 
 #[cfg(test)]

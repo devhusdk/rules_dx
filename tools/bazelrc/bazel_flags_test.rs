@@ -2,8 +2,8 @@
 mod tests {
     use base64::Engine as _;
     use base64::engine::general_purpose::STANDARD;
-    use dx_nested as nested;
-    use dx_plan::resolve::selection;
+    use dx_nested_core as nested;
+    use dx_plan::resolve::fetch_options;
     use dx_testing::env_file;
     use std::collections::BTreeSet;
     use std::sync::OnceLock;
@@ -175,16 +175,12 @@ mod tests {
     fn the_flag_lists_dx_forwards_name_only_current_bazel_flags() {
         for (list, flags) in [
             (
-                "selection::REPOSITORY_OPTIONS",
-                selection::REPOSITORY_OPTIONS,
+                "fetch_options::REPOSITORY_OPTIONS",
+                fetch_options::REPOSITORY_OPTIONS,
             ),
             (
-                "selection::QUERY_ONLY_OPTIONS",
-                selection::QUERY_ONLY_OPTIONS,
-            ),
-            (
-                "selection::MODULE_FETCH_OPTIONS",
-                selection::MODULE_FETCH_OPTIONS,
+                "fetch_options::MODULE_FETCH_OPTIONS",
+                fetch_options::MODULE_FETCH_OPTIONS,
             ),
             ("dx_process::STARTUP_OPTIONS", dx_process::STARTUP_OPTIONS),
             (

@@ -1,5 +1,7 @@
 """Corpus of [path, ansible-lint kind, dx class] rows for the layout classifier."""
 
+visibility("private")
+
 LAYOUT_CORPUS = [
     ["roles/web/tasks/main.yml", "tasks", "ansible"],
     ["roles/web/tasks/sub/more.yaml", "tasks", "ansible"],

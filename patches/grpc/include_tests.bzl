@@ -4,6 +4,8 @@ load("@bazel_skylib//lib:unittest.bzl", "asserts")
 load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
 load("//core/testing:defs.bzl", "target_test")
 
+visibility("private")
+
 _CHECKED_IN_UPB_DIRS = ["src/core/ext/upb-gen", "src/core/ext/upbdefs-gen"]
 
 def _no_checked_in_upb_includes_impl(env, target):

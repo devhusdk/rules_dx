@@ -1,13 +1,11 @@
 """Minimal Kotlin wrappers."""
 
-load("@rules_java//java:defs.bzl", "JavaInfo")
 load("@rules_kotlin//kotlin:jvm.bzl", _kt_jvm_binary = "kt_jvm_binary", _kt_jvm_library = "kt_jvm_library", _kt_jvm_test = "kt_jvm_test")
 load("@rules_kotlin//kotlin/internal:defs.bzl", "KtJvmInfo")
 load("@rules_kotlin//kotlin/internal:opts.bzl", "KotlincOptions")
-load("//core:wrapper.bzl", "dx_executable_forward_rule", "dx_forward_spec", "dx_language_spec", "dx_lcov_merger_attr", "dx_library_forward_rule", "dx_warnings_as_errors", "dx_without_warnings_attr", "dx_wrap", "dx_wrap_binary", "dx_wrap_test")
-load("//core/quality:sources.bzl", "QualitySourcesInfo")
-load("//java/private:coverage.bzl", "dx_jvm_test_coverage")
+load("//core:wrapper.bzl", "dx_language_spec", "dx_pick_kwargs", "dx_warnings_as_errors", "dx_without_warnings_attr", "dx_wrap", "dx_wrap_binary", "dx_wrap_test")
 load("//java/private:defs.bzl", "java_deploy_jar_target", "java_jmh_test")
+load("//java/private:forward.bzl", "jvm_binary_forward_rule", "jvm_library_forward_rule", "jvm_test_forward_rule")
 load("//java/private:jazzer.bzl", "jazzer_fuzz", "jazzer_target_class")
 load("//java/private:jmh.bzl", "jmh_bench_generated")
 load(":kwargs.bzl", "kotlin_has_own_opts", "kotlin_kotlinc_opts_with_warnings_as_errors", "kotlin_test_entry_kwargs")
@@ -27,49 +25,19 @@ def _kotlin_coverage_runfiles(ctx):
         return None
     return ctx.runfiles(transitive_files = runner.files)
 
-_DX_KOTLIN_LIBRARY_PROVIDES = [
-    JavaInfo,
-    KtJvmInfo,
-    DefaultInfo,
-    InstrumentedFilesInfo,
-    QualitySourcesInfo,
-]
-
 _DX_KOTLIN_SOURCE_SPECS = [("kotlin", ["kt", "kts"]), ("java", "java")]
 
 _KOTLIN = dx_language_spec(what = "kotlin_*", quality_specs = _DX_KOTLIN_SOURCE_SPECS, allow_files = True)
 
-_kotlin_library_forward = dx_library_forward_rule(
+_kotlin_library_forward = jvm_library_forward_rule(_KOTLIN, required_providers = [(KtJvmInfo, "KtJvmInfo")])
+
+_kotlin_binary_forward = jvm_binary_forward_rule(
     _KOTLIN,
-    dx_forward_spec(
-        provides = _DX_KOTLIN_LIBRARY_PROVIDES,
-        required_providers = [(JavaInfo, "JavaInfo"), (KtJvmInfo, "KtJvmInfo")],
-        upstream_providers = [[JavaInfo]],
-    ),
+    coverage_runfiles = _kotlin_coverage_runfiles,
+    toolchains = [_KT_TOOLCHAIN_TYPE],
 )
 
-_kotlin_binary_forward = dx_executable_forward_rule(
-    _KOTLIN,
-    "executable",
-    dx_forward_spec(
-        upstream_providers = [[JavaInfo]],
-        optional_providers = [JavaInfo],
-        coverage_runfiles = _kotlin_coverage_runfiles,
-        toolchains = [_KT_TOOLCHAIN_TYPE],
-    ),
-)
-
-_kotlin_forward_test = dx_executable_forward_rule(
-    _KOTLIN,
-    "test",
-    dx_forward_spec(
-        upstream_providers = [[JavaInfo]],
-        extra_attrs = dx_lcov_merger_attr(),
-        optional_providers = [JavaInfo],
-        coverage_providers = dx_jvm_test_coverage,
-        runtime = "mandatory",
-    ),
-)
+_kotlin_forward_test = jvm_test_forward_rule(_KOTLIN)
 
 def _kotlin_warnings_as_errors_opts_impl(ctx):
     info = ctx.attr.opts[KotlincOptions]
@@ -96,7 +64,7 @@ def _kotlin_declare_warnings_as_errors_opts(name, kwargs):
     """Declares the per-target options rule when kotlinc_opts or warnings_as_errors is set."""
     if not kotlin_has_own_opts(kwargs):
         return
-    extra = {key: kwargs[key] for key in ("tags", "testonly", "target_compatible_with") if kwargs.get(key) != None}
+    extra = dx_pick_kwargs(kwargs, ("tags", "testonly", "target_compatible_with"))
     if kwargs.get("kotlinc_opts") != None:
         extra["opts"] = kwargs["kotlinc_opts"]
     _, warning_flags = dx_warnings_as_errors(kwargs, True, False)

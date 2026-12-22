@@ -3,10 +3,7 @@ package dx.quality.kotlinc;
 import dx.quality.worker.Worker;
 import java.util.List;
 
-/**
- * Entry point: {@code KotlincMain @params}, or a Bazel persistent worker with {@code
- * --persistent_worker}.
- */
+/** Runs the kotlinc check once or as a Bazel persistent worker. */
 public final class KotlincMain {
   private KotlincMain() {}
 

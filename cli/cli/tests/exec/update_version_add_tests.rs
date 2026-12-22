@@ -38,7 +38,7 @@ fn check_mode_reports_pending_add_without_writing() {
     assert_eq!(
         err,
         format!(
-            "dx: update_widen_failed: update pending: dx_crates:serde 1.0.200 is not declared in {CARGO_PATH} (run `dx update dx_crates:serde 1.0.200 --apply`)\n"
+            "dx: update_widen_failed: update pending: dx_crates:serde 1.0.200 is not declared in {CARGO_PATH}\nnext: run `dx update dx_crates:serde 1.0.200 --apply`.\n"
         )
     );
     assert_eq!(read(&harness, CARGO_PATH), before);
@@ -135,12 +135,12 @@ fn apply_refuses_a_manifest_linking_outside_the_workspace() {
     std::os::unix::fs::symlink(&outside, &at).expect("link");
     let (code, out, err) = harness.run(&["update", "dx_crates:serde", "1.0.200", "--apply"]);
     assert_eq!(code, 1i32, "{out}{err}");
+    let message = format!("failed to widen dx_crates:serde: {CARGO_PATH} leaves the workspace");
     assert_eq!(
-        err,
-        format!(
-            "dx: update_widen_failed: failed to widen dx_crates:serde: {CARGO_PATH} leaves the workspace\n"
-        )
+        cli::stderr_diagnostics(&err),
+        vec![("update_widen_failed", message.as_str())]
     );
+    assert_eq!(cli::next_steps(&err).len(), 1usize, "{err}");
     assert_eq!(fs::read_to_string(&outside).expect("outside"), before);
 }
 
@@ -166,7 +166,7 @@ fn configured_cargo_set_adds_to_its_own_manifest_and_repins() {
     assert_eq!(code, 1i32, "{out}{err}");
     assert_eq!(
         err,
-        "dx: update_widen_failed: update pending: crates:anyhow 1.0.0 is not declared in rs/a/Cargo.toml (run `dx update crates:anyhow 1.0.0 --apply`)\n"
+        "dx: update_widen_failed: update pending: crates:anyhow 1.0.0 is not declared in rs/a/Cargo.toml\nnext: run `dx update crates:anyhow 1.0.0 --apply`.\n"
     );
     assert_unchanged(
         &harness,
@@ -177,8 +177,8 @@ fn configured_cargo_set_adds_to_its_own_manifest_and_repins() {
     assert_eq!(code_4, 0i32, "{out_3}{err_4}");
     assert_eq!(
         out_3,
-        "Widen crates:anyhow to 1.0.0 in every manifest of set crates that declares the crate (then refresh via `dx update crates` automatically)\n\
-         added crates:anyhow at 1.0.0 to rs/a/Cargo.toml and refreshed crates via `dx update crates` automatically (resolver-owned)\n"
+        "Widen crates:anyhow to 1.0.0 in every manifest of set crates that declares the crate (then refresh via `dx update --apply crates` automatically)\n\
+         added crates:anyhow at 1.0.0 to rs/a/Cargo.toml and refreshed crates via `dx update --apply crates` automatically (resolver-owned)\n"
     );
     assert_eq!(
         read(&harness, "rs/a/Cargo.toml"),
@@ -249,8 +249,8 @@ fn configured_nuget_set_adds_without_claiming_a_refresh() {
     assert_eq!(code, 0i32, "{out}{err}");
     assert_eq!(
         out,
-        "Widen nuget:Serilog to 3.0.0 in dotnet/paket.dependencies (paket.lock is not re-resolved: run `paket update` in dotnet, then `dx update nuget`) (offline, cache-only)\n\
-         added nuget:Serilog at 3.0.0 to dotnet/paket.dependencies (paket.lock is not re-resolved: run `paket update` in dotnet, then `dx update nuget`)\n"
+        "Widen nuget:Serilog to 3.0.0 in dotnet/paket.dependencies (paket.lock is not re-resolved: run `paket update` in dotnet, then `dx update --apply nuget`) (offline, cache-only)\n\
+         added nuget:Serilog at 3.0.0 to dotnet/paket.dependencies (paket.lock is not re-resolved: run `paket update` in dotnet, then `dx update --apply nuget`)\n"
     );
     assert_eq!(
         read(&harness, "dotnet/paket.dependencies"),
@@ -272,7 +272,7 @@ fn configured_npm_set_adds_to_its_own_package_json() {
     assert_eq!(code, 1i32, "{out}{err}");
     assert_eq!(
         err,
-        "dx: update_widen_failed: update pending: web:left-pad 1.3.0 is not declared in web/package.json (run `dx update web:left-pad 1.3.0 --apply`)\n"
+        "dx: update_widen_failed: update pending: web:left-pad 1.3.0 is not declared in web/package.json\nnext: run `dx update web:left-pad 1.3.0 --apply`.\n"
     );
     assert_unchanged(&harness, &[("web/package.json", PACKAGE_JSON)]);
     let (code_2, out_2, err_2) = harness.run(&["update", "web:left-pad", "1.3.0", "--apply"]);
@@ -323,7 +323,7 @@ fn configured_go_set_add_check_names_its_go_mod() {
     assert_eq!(code, 1i32, "{err}");
     assert_eq!(
         err,
-        "dx: update_widen_failed: update pending: go:github.com/pkg/errors 0.9.1 is not declared in third_party/go/go.mod (run `dx update go:github.com/pkg/errors 0.9.1 --apply`)\n"
+        "dx: update_widen_failed: update pending: go:github.com/pkg/errors 0.9.1 is not declared in third_party/go/go.mod\nnext: run `dx update go:github.com/pkg/errors 0.9.1 --apply`.\n"
     );
     assert_unchanged(&harness, &[("third_party/go/go.mod", go_mod)]);
 }

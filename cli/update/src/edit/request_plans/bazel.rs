@@ -105,7 +105,11 @@ pub(crate) fn plan_oci_pull(
     };
     let Some(literal) = call.arg("digest").and_then(|arg| match *arg {
         Value::Str(ref literal) => Some(literal),
-        Value::Computed { .. } | Value::Dict(_) | Value::Ident(_) | Value::List(_) => None,
+        Value::Computed { .. }
+        | Value::Dict(_)
+        | Value::Ident(_)
+        | Value::Int(_)
+        | Value::List(_) => None,
     }) else {
         return Err(EditError::UnsupportedManifest {
             manifest: "MODULE.bazel".to_owned(),

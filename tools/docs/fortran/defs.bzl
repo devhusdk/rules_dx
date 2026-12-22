@@ -2,7 +2,7 @@
 
 load("@rules_fortran//fortran:defs.bzl", "FortranInfo")
 load("//core:rlocation.bzl", "repo_relative_path")
-load("//tools/docs/ir:shard.bzl", "DocsShardInfo", "direct_srcs", "direct_srcs_aspect", "srcs_manifest_line")
+load("//tools/docs/ir:shard.bzl", "DocsShardInfo", "direct_srcs", "direct_srcs_aspect", "extract_shard_action", "srcs_manifest_line")
 
 visibility(["//..."])
 
@@ -44,21 +44,7 @@ def fortran_shard_action(ctx, own, package, stem, driver_tool, extract_tool):
         use_default_shell_env = False,
     )
 
-    shard = ctx.actions.declare_file(stem + ".ir.pb")
-    extract = ctx.actions.args()
-    extract.add("fortran_extract")
-    extract.add("--json", json)
-    extract.add("--package", package)
-    extract.add("--out", shard)
-    ctx.actions.run(
-        executable = extract_tool,
-        arguments = [extract],
-        inputs = [json],
-        outputs = [shard],
-        mnemonic = "DxDocsFortranExtract",
-        progress_message = "Extracting Fortran API docs for %{label}",
-        use_default_shell_env = False,
-    )
+    shard = extract_shard_action(ctx, extract_tool, stem, "fortran_extract", "Fortran", [("--json", json), ("--package", package)], [json])
     return struct(shard = shard, json = json, manifest = manifest)
 
 def _fortran_doc_shard_impl(ctx):
@@ -80,7 +66,7 @@ def _fortran_doc_shard_impl(ctx):
         DocsShardInfo(language = "fortran", package = package, shard = action.shard),
     ]
 
-docs_fortran_shard = rule(
+fortran_doc_shard = rule(
     doc = "Converts one Fortran library's public API into a DocIr shard with FORD.",
     implementation = _fortran_doc_shard_impl,
     attrs = {
@@ -104,12 +90,3 @@ docs_fortran_shard = rule(
     },
     provides = [DocsShardInfo],
 )
-
-def fortran_doc_shard(name, lib, package = "", **kwargs):
-    """Declares the DocIr shard of one Fortran library."""
-    docs_fortran_shard(
-        name = name,
-        lib = lib,
-        package = package,
-        **kwargs
-    )

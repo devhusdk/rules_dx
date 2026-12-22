@@ -2,6 +2,7 @@
 use core::mem;
 #[cfg(target_os = "linux")]
 use core::str;
+use rustix::fs::Mode;
 use rustix::io::Errno;
 use rustix::process;
 use rustix::process::{Pid, Signal, WaitId, WaitIdOptions, WaitOptions};
@@ -78,6 +79,11 @@ fn id_result(id: libc::pid_t) -> io::Result<i32> {
 pub fn own_group() -> i32 {
     // SAFETY: getpgrp has no preconditions and cannot fail.
     unsafe { libc::getpgrp() }
+}
+
+#[inline]
+pub fn owner_only_files() {
+    let _previous = process::umask(Mode::RWXG | Mode::RWXO);
 }
 
 #[inline]

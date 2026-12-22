@@ -3,6 +3,8 @@
 load("//core:hub.bzl", "render_config_settings", "render_select")
 load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
 
+visibility("private")
+
 def hub_tests(name):
     starlark_test(
         name = name,

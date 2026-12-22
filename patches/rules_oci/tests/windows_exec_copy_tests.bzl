@@ -6,6 +6,8 @@ load("@rules_pkg//pkg:tar.bzl", "pkg_tar")
 load("//core:platform_analysistest.bzl", "platform_target_test")
 load("//rust:defs.bzl", "rust_test")
 
+visibility("private")
+
 _WINDOWS = [str(Label("//tools/platforms:windows_x86_64_no_msvc"))]
 
 def _impl(env, target):

@@ -1,5 +1,8 @@
-use crate::simctl::{device, list};
-use crate::util::{Env, Failure, Outcome, exit_code, usage};
+use dx_error::exit_byte;
+use dx_error::tool::{Failure, Outcome, usage};
+
+use crate::simctl::{device, list, runtime_id};
+use crate::util::Env;
 use crate::xcode::Tools;
 
 pub const PREFIX: &str = "dx-apple-test-simulator";
@@ -53,10 +56,7 @@ pub fn create(
             "test simulators are never reused; SIMULATOR_REUSE_SIMULATOR must be unset",
         ));
     }
-    let runtime = format!(
-        "com.apple.CoreSimulator.SimRuntime.iOS-{}",
-        os.replace('.', "-")
-    );
+    let runtime = runtime_id(&os);
     let runtimes = list(tools, &["runtimes", "available"], "runtimes")?;
     if !runtimes
         .lines()
@@ -71,7 +71,7 @@ pub fn create(
     let created = tools.xcrun(&["simctl", "create", &name, &device_type, &runtime]);
     if !created.success() {
         return Err(Failure {
-            code: exit_code(created.code),
+            code: exit_byte(created.code),
             message: format!(
                 "xcrun simctl create failed: {}{}",
                 created.stdout, created.stderr
@@ -84,7 +84,7 @@ pub fn create(
     if !booted.success() {
         quiet(tools, &["simctl", "delete", &udid]);
         return Err(Failure {
-            code: exit_code(booted.code),
+            code: exit_byte(booted.code),
             message: format!("simulator {udid} did not boot"),
         });
     }

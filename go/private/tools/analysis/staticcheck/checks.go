@@ -2,7 +2,6 @@
 package staticcheck
 
 import (
-	"flag"
 	"fmt"
 	"go/token"
 	"os"
@@ -138,15 +137,10 @@ func selectAnalyzers(cfg config.Config) []*analysis.Analyzer {
 
 var active = defaultConfig()
 
-func configure(extra []string) error {
-	flags := flag.NewFlagSet("staticcheck", flag.ContinueOnError)
-	path := flags.String("config", "", "staticcheck.conf to apply")
-	if err := flags.Parse(extra); err != nil {
-		return err
-	}
+func configure(path string) error {
 	active = defaultConfig()
-	if *path != "" {
-		cfg, err := loadConfig(*path)
+	if path != "" {
+		cfg, err := loadConfig(path)
 		if err != nil {
 			return err
 		}
@@ -159,6 +153,6 @@ func configure(extra []string) error {
 	return nil
 }
 
-func selected([]string) []*analysis.Analyzer {
+func selected() []*analysis.Analyzer {
 	return selectAnalyzers(active)
 }

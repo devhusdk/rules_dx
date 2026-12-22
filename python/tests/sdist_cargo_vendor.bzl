@@ -2,6 +2,8 @@
 
 load("//core:fetch.bzl", "fetch_pinned")
 
+visibility("private")
+
 _CRATES_IO = "registry+https://github.com/rust-lang/crates.io-index"
 
 def _blocks(text):

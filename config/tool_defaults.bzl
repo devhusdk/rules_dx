@@ -1,5 +1,7 @@
 """Default label of each quality tool label_flag in //config."""
 
+visibility(["//cli/generate", "//core/quality", "//core/quality/testdata", "//rego/private"])
+
 TOOL_DEFAULTS = {
     "tool_actionlint": "@dx_tools//:actionlint",
     "tool_ansible_lint": "@dx_prebuilt//:python_tool_ansible_lint_tool",
@@ -28,7 +30,6 @@ TOOL_DEFAULTS = {
     "tool_dscanner": "//d/private:dscanner",
     "tool_elvis": "//erlang/private/tools:elvis",
     "tool_erlfmt": "//erlang/private/tools:erlfmt",
-    "tool_errcheck": "@dx_prebuilt//:dx_errcheck",
     "tool_eslint": "//javascript/private/quality/bin:eslint",
     "tool_fantomas": "//dotnet/private/quality/tools:fantomas",
     "tool_flatc": "@dx_prebuilt//:flatc",
@@ -37,8 +38,8 @@ TOOL_DEFAULTS = {
     "tool_gersemi": "@dx_tools//:gersemi",
     "tool_gofumpt": "@dx_prebuilt//:dx_gofumpt",
     "tool_google_java_format": "//java/private/quality/tools:google_java_format",
+    "tool_golint": "@dx_prebuilt//:dx_golint",
     "tool_gotype": "@dx_prebuilt//:dx_gotype",
-    "tool_govet": "@dx_prebuilt//:dx_govet",
     "tool_gplint": "//javascript/private/quality/bin:gplint",
     "tool_graphql_eslint": "//javascript/private/quality/bin:graphql_eslint",
     "tool_hadolint": "@dx_tools//:hadolint",
@@ -88,7 +89,6 @@ TOOL_DEFAULTS = {
     "tool_sorbet": "//ruby/private/tools:sorbet",
     "tool_spotbugs": "//java/private/quality/tools:spotbugs",
     "tool_sqlfluff": "@dx_prebuilt//:python_tool_sqlfluff",
-    "tool_staticcheck": "@dx_prebuilt//:dx_staticcheck",
     "tool_stylelint": "//javascript/private/quality/bin:stylelint",
     "tool_stylua": "@dx_tools//:stylua",
     "tool_swift_format": ":no_swift_format",

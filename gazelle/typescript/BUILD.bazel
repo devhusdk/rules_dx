@@ -56,6 +56,7 @@ go_test(
     embed = [":typescript"],
     deps = [
         "//gazelle/common/fixture",
+        "//gazelle/common/treetest",
         "@gazelle//v2/merger",
     ],
 )
@@ -64,7 +65,6 @@ real_source_target(
     name = "corpus_markdown",
     markdown_srcs = [
         "testdata/entries/README.md",
-        "testdata/renamed_tsconfig/README.md",
         "testdata/source_only/README.md",
         "testdata/test_config/README.md",
         "testdata/tsconfig_paths/README.md",

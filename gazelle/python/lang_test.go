@@ -17,6 +17,7 @@ import (
 	"github.com/bazelbuild/bazel-gazelle/resolve"
 	"github.com/devhusdk/rules_dx/gazelle/common"
 	"github.com/devhusdk/rules_dx/gazelle/common/fixture"
+	"github.com/devhusdk/rules_dx/gazelle/common/treetest"
 )
 
 func importNames(t *testing.T, raw any) []string {
@@ -263,18 +264,6 @@ func TestAfterResolvingDepsClean(t *testing.T) {
 	}
 }
 
-func resolverConfig(t *testing.T, directives []rule.Directive) *config.Config {
-	t.Helper()
-	cfg := config.New()
-	resolver := &resolve.Configurer{}
-	resolver.RegisterFlags(nil, "update", cfg)
-	if err := resolver.CheckFlags(nil, cfg); err != nil {
-		t.Fatal(err)
-	}
-	resolver.Configure(cfg, "app", &rule.File{Directives: directives})
-	return cfg
-}
-
 func resolverIndex(lang resolve.Resolver, entries ...struct {
 	pkg  string
 	name string
@@ -301,7 +290,7 @@ func TestResolveBranches(t *testing.T) {
 		struct{ pkg, name string }{"lib/b", "b"},
 		struct{ pkg, name string }{"lib/a", "a"},
 	)
-	cfg := resolverConfig(t, nil)
+	cfg := fixture.ResolverConfig(t, nil)
 	r := rule.NewRule(libraryKind, "app")
 	l.Resolve(cfg, index, nil, r, common.WrapImportSet([]string{"b", "a"}), label.New("", "app", "app"))
 	if got := strings.Join(r.AttrStrings("deps"), ","); got != "//lib/a,//lib/b" {
@@ -336,7 +325,7 @@ func TestResolveBranches(t *testing.T) {
 
 func TestResolveOverride(t *testing.T) {
 	l := newLang()
-	cfg := resolverConfig(t, []rule.Directive{{Key: "resolve", Value: "python python mapped //mapped:dep"}})
+	cfg := fixture.ResolverConfig(t, []rule.Directive{{Key: "resolve", Value: "python python mapped //mapped:dep"}})
 	r := rule.NewRule(libraryKind, "app")
 	l.Resolve(cfg, resolverIndex(l), nil, r, common.WrapImportSet([]string{"mapped"}), label.New("", "app", "app"))
 	if got := strings.Join(r.AttrStrings("deps"), ","); got != "//mapped:dep" {
@@ -346,7 +335,7 @@ func TestResolveOverride(t *testing.T) {
 
 func TestResolveAmbiguous(t *testing.T) {
 	l := newLang()
-	cfg := resolverConfig(t, nil)
+	cfg := fixture.ResolverConfig(t, nil)
 	index := resolverIndex(l,
 		struct{ pkg, name string }{"one", "same"},
 		struct{ pkg, name string }{"two", "same"},
@@ -359,7 +348,7 @@ func TestResolveAmbiguous(t *testing.T) {
 
 func TestResolveAmbiguousIncludingSelfPasses(t *testing.T) {
 	l := newLang()
-	cfg := resolverConfig(t, nil)
+	cfg := fixture.ResolverConfig(t, nil)
 	index := resolverIndex(l,
 		struct{ pkg, name string }{"one", "same"},
 		struct{ pkg, name string }{"two", "same"},
@@ -373,7 +362,7 @@ func TestResolveAmbiguousIncludingSelfPasses(t *testing.T) {
 
 func TestResolveOptionalImport(t *testing.T) {
 	l := newLang()
-	cfg := resolverConfig(t, nil)
+	cfg := fixture.ResolverConfig(t, nil)
 	imps := ParseImports([]byte("try:\n    import fast\nexcept ImportError:\n    fast = None\nimport missing\n"))
 	refs, err := importRefs(imps, "app")
 	if err != nil {
@@ -541,7 +530,7 @@ func TestBinaryKindInfo(t *testing.T) {
 
 func TestResolvePreservesBinaryDeps(t *testing.T) {
 	l := newLang()
-	cfg := resolverConfig(t, nil)
+	cfg := fixture.ResolverConfig(t, nil)
 	bin := rule.NewRule(binaryKind, "main_bin")
 	bin.SetAttr("main", "main.py")
 	bin.SetAttr("deps", []string{":main"})
@@ -557,11 +546,8 @@ func TestResolvePreservesBinaryDeps(t *testing.T) {
 func regenerate(t *testing.T, files map[string]string, build string) *rule.File {
 	t.Helper()
 	root := t.TempDir()
-	var regular []string
-	for name, content := range files {
-		fixture.Write(t, root, "pkg/demo/"+name, content)
-		regular = append(regular, name)
-	}
+	dir := filepath.Join(root, "pkg", "demo")
+	regular := treetest.Write(t, dir, files)
 	file, err := rule.LoadData("BUILD.bazel", "pkg/demo", []byte(build))
 	if err != nil {
 		t.Fatal(err)
@@ -569,7 +555,7 @@ func regenerate(t *testing.T, files map[string]string, build string) *rule.File 
 	l := newLang()
 	result := l.GenerateRules(language.GenerateArgs{
 		Config:       &config.Config{RepoRoot: root},
-		Dir:          filepath.Join(root, "pkg", "demo"),
+		Dir:          dir,
 		Rel:          "pkg/demo",
 		RegularFiles: regular,
 		File:         file,
@@ -719,7 +705,7 @@ func TestConfigureDirectiveForms(t *testing.T) {
 func TestResolveIgnore(t *testing.T) {
 	l := newLang()
 	l.Before(context.Background())
-	cfg := resolverConfig(t, nil)
+	cfg := fixture.ResolverConfig(t, nil)
 	file, err := rule.LoadData("BUILD.bazel", "app", []byte("# gazelle:dx_ignore_import python external\n"))
 	if err != nil {
 		t.Fatal(err)
@@ -742,7 +728,7 @@ func TestResolveIgnore(t *testing.T) {
 func TestResolveMappingIgnoreConflict(t *testing.T) {
 	l := newLang()
 	l.Before(context.Background())
-	cfg := resolverConfig(t, []rule.Directive{{Key: "resolve", Value: "python python mapped //mapped:dep"}})
+	cfg := fixture.ResolverConfig(t, []rule.Directive{{Key: "resolve", Value: "python python mapped //mapped:dep"}})
 	file, err := rule.LoadData("BUILD.bazel", "app", []byte("# gazelle:dx_ignore_import python mapped\n"))
 	if err != nil {
 		t.Fatal(err)

@@ -2,10 +2,8 @@
 
 load("@bazel_skylib//rules:common_settings.bzl", "BuildSettingInfo")
 load("//apple/private/bundle:validate.bzl", "bundle_id_errors")
+load("//apple/private/xcode:launcher.bzl", "APPLE_OPS_LAUNCHER_ATTRS", "apple_ops_launcher")
 load("//apple/private/xcode:license.bzl", "XCODE_LICENSE_ATTR")
-load("//cli/launcher:defs.bzl", "NATIVE_LAUNCHER_ATTRS", "write_native_launcher")
-load("//core:no_coverage.bzl", "no_coverage_transition")
-load("//core:rlocation.bzl", "rlocation_path")
 
 visibility(["//apple", "//apple/tests"])
 
@@ -17,38 +15,36 @@ def simulator_errors(simulator):
         return ["apple_simulator: simulator must be one line"]
     return []
 
+def _built_app(app):
+    bundles = [
+        file
+        for file in app[DefaultInfo].files.to_list()
+        if file.extension in ["ipa", "app"]
+    ]
+    if len(bundles) != 1:
+        fail("apple_simulator: '{}' built {} .ipa or .app outputs, want exactly one".format(app.label, len(bundles)))
+    return bundles[0]
+
 def _simctl_impl(ctx):
     failures = simulator_errors(ctx.attr.simulator)
     if ctx.attr.check_bundle_id:
         failures.extend(bundle_id_errors("apple_simulator", ctx.attr.bundle_id))
     if len(failures) > 0:
         fail("; ".join(failures))
-    xcode = ctx.attr._xcode_config[apple_common.XcodeVersionConfig].xcode_version()
-    lines = [
-        "program=" + rlocation_path(ctx, ctx.executable._runtime),
-        "env=DX_RUNTIME_TOOL\tapple_ops",
-        "arg=simctl",
-        "arg=" + ctx.attr.op,
-        "env=DX_XCODE_VERSION\t" + (str(xcode) if xcode else ""),
-        "env_default=DX_SIMCTL_DEVICE\t" + ctx.attr.simulator,
-    ]
-    runfiles = [ctx.attr._runtime[0][DefaultInfo].default_runfiles]
+    args = ["simctl", ctx.attr.op]
+    env = ["env_default=DX_SIMCTL_DEVICE\t" + ctx.attr.simulator]
     if ctx.attr.bundle_id:
-        lines.append("env=DX_SIMCTL_BUNDLE_ID\t" + ctx.attr.bundle_id)
+        env.append("env=DX_SIMCTL_BUNDLE_ID\t" + ctx.attr.bundle_id)
     if ctx.attr.app:
-        app = ctx.file.app
-        lines.append("path=" + rlocation_path(ctx, app))
-        runfiles.append(ctx.runfiles(files = [app]))
-    launcher, _, launcher_runfiles = write_native_launcher(ctx, "\n".join(lines) + "\n")
-    return DefaultInfo(executable = launcher, runfiles = launcher_runfiles.merge_all(runfiles))
+        args.append(_built_app(ctx.attr.app))
+    return apple_ops_launcher(ctx, args, env)
 
 _simctl = rule(
     implementation = _simctl_impl,
     doc = "A launcher that runs one simctl operation on one simulator.",
     attrs = {
         "app": attr.label(
-            doc = "The single built .ipa or .app to install.",
-            allow_single_file = True,
+            doc = "App target whose single built ipa or app output is installed.",
         ),
         "bundle_id": attr.string(
             doc = "Bundle identifier of the app on the simulator, validated when requested.",
@@ -67,41 +63,9 @@ _simctl = rule(
             doc = "Name or UDID of the simulator to target.",
             mandatory = True,
         ),
-        "_runtime": attr.label(
-            default = Label("@dx_prebuilt//:runtime"),
-            executable = True,
-            cfg = no_coverage_transition,
-            doc = "dx-runtime, whose apple_ops helper runs the operation.",
-        ),
-        "_xcode_config": attr.label(
-            default = configuration_field(
-                name = "xcode_config_label",
-                fragment = "apple",
-            ),
-        ),
-        "_xcode_license": XCODE_LICENSE_ATTR,
-    } | NATIVE_LAUNCHER_ATTRS,
+    } | APPLE_OPS_LAUNCHER_ATTRS,
     executable = True,
     fragments = ["apple"],
-)
-
-def _app_archive_impl(ctx):
-    bundles = [
-        file
-        for file in ctx.attr.app[DefaultInfo].files.to_list()
-        if file.extension in ["ipa", "app"]
-    ]
-    if len(bundles) != 1:
-        fail("apple_simulator: '{}' built {} .ipa or .app outputs, want exactly one".format(ctx.attr.app.label, len(bundles)))
-    return [DefaultInfo(files = depset(bundles))]
-
-_app_archive = rule(
-    implementation = _app_archive_impl,
-    doc = "Exposes the one .ipa or .app an iOS app builds.",
-    attrs = {"app": attr.label(
-        doc = "App target whose single built ipa or app output is installed.",
-        mandatory = True,
-    )},
 )
 
 def apple_simulator_boot(name, simulator = "", visibility = None):
@@ -116,15 +80,9 @@ def apple_simulator_boot(name, simulator = "", visibility = None):
 
 def apple_simulator_install(name, app, simulator = "", visibility = None):
     """Declares an explicit launcher that installs one built app on one simulator."""
-    _app_archive(
-        name = name + "_app",
-        app = app,
-        tags = ["manual"],
-        visibility = ["//visibility:private"],
-    )
     _simctl(
         name = name,
-        app = ":" + name + "_app",
+        app = app,
         op = "install",
         simulator = simulator,
         tags = ["manual"],

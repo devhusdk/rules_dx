@@ -11,11 +11,8 @@ package(default_visibility = [
 exports_files([
     "defs.bzl",
     "pack.ps1",
-    "pins.bzl",
-    "repos.bzl",
     "sign.ps1",
     "toolchain.bzl",
-    "validate.bzl",
 ])
 
 msix_tools_flag(name = "tools_flag")

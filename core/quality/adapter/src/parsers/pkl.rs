@@ -1,6 +1,6 @@
 use super::common::{
     FileFinding, ParseError, as_text, code_name, finding, known_native, known_native_for,
-    unformatted_at,
+    unformatted_at, uri_path,
 };
 use dx_path_core::host::Os;
 
@@ -197,34 +197,11 @@ fn eval_error(stderr: &str, known: &[&str]) -> Result<FileFinding, ParseError> {
 fn frame_location(frame: &str) -> Option<(String, u64)> {
     let inner = frame.strip_suffix(')')?.rsplit_once(" (")?.1;
     let (uri, row) = inner.rsplit_once(", line ")?;
-    let decoded = percent_decode(uri.strip_prefix("file://")?)?;
-    let path = match decoded.strip_prefix('/') {
-        Some(rest) if matches!(rest.as_bytes(), [drive, b':', _, ..] if drive.is_ascii_alphabetic()) => {
-            rest.to_owned()
-        }
-        _ => decoded,
-    };
-    if !path.starts_with('/') && path.as_bytes().get(1).is_none_or(|ch| *ch != b':') {
+    let path = uri_path(uri.strip_prefix("file://")?);
+    if !dx_path_core::is_absolute(&path) {
         return None;
     }
     Some((path, row.parse().ok()?))
-}
-
-fn percent_decode(text: &str) -> Option<String> {
-    let bytes = text.as_bytes();
-    let mut out = Vec::with_capacity(bytes.len());
-    let mut index = 0;
-    while let Some(&byte) = bytes.get(index) {
-        if byte == b'%' {
-            let hex = text.get(index + 1..index + 3)?;
-            out.push(u8::from_str_radix(hex, 16).ok()?);
-            index += 3;
-        } else {
-            out.push(byte);
-            index += 1;
-        }
-    }
-    String::from_utf8(out).ok()
 }
 
 fn frame_column(before: &[&str]) -> u64 {

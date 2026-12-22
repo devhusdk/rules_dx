@@ -5,6 +5,8 @@ load("//core:platform_analysistest.bzl", "platform_actions_test")
 load("//core:platform_key.bzl", "strip_exe")
 load("//tools/testing:analysis_actions.bzl", "launch_descriptor_lines")
 
+visibility("private")
+
 def _coverage_impl(ctx):
     env = analysistest.begin(ctx)
     target = analysistest.target_under_test(env)

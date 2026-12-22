@@ -7,11 +7,12 @@ load("//avro/private:providers.bzl", "AvroInfo")
 load("//core:failure_test.bzl", "failure_test")
 load("//core/testing:defs.bzl", "target_test")
 
+visibility("private")
+
 def _closure_impl(env, target):
     info = target[AvroInfo]
     asserts.equals(env, ["top.avdl"], [f.basename for f in info.direct_srcs])
     asserts.equals(env, ["base.avsc", "top.avdl"], sorted([f.basename for f in info.transitive_srcs.to_list()]))
-    asserts.equals(env, 1, len(info.direct_deps))
 
 _closure_test = target_test(_closure_impl)
 

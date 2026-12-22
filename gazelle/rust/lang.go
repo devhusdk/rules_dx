@@ -233,11 +233,13 @@ func (*rustLang) Imports(_ *config.Config, r *rule.Rule, _ *rule.File) []resolve
 	return []resolve.ImportSpec{{Lang: languageName, Imp: effectiveCrateName(r)}}
 }
 
+var crateNameEscaper = strings.NewReplacer("-", "_", "/", "_")
+
 func effectiveCrateName(r *rule.Rule) string {
 	if name := r.AttrString("crate_name"); name != "" {
 		return name
 	}
-	return strings.NewReplacer("-", "_", "/", "_").Replace(r.Name())
+	return crateNameEscaper.Replace(r.Name())
 }
 
 func effectiveCrateRoot(r *rule.Rule) string {
@@ -719,26 +721,18 @@ func withoutExcluded(files []string, args language.GenerateArgs) []string {
 }
 
 func ownedByAncestorCrate(c *config.Config, rel string) bool {
-	if c == nil || rel == "" {
+	if c == nil {
 		return false
 	}
-	for dir := path.Dir(rel); ; dir = path.Dir(dir) {
-		if dir == "." {
-			dir = ""
-		}
-		abs := filepath.Join(c.RepoRoot, filepath.FromSlash(dir))
+	for dir := range common.Parents(rel) {
 		for _, marker := range []string{cargoManifestFile, "src/lib.rs", "src/main.rs"} {
-			if isRegularFile(filepath.Join(abs, filepath.FromSlash(marker))) {
+			if common.IsFile(c, path.Join(dir, marker)) {
 				return true
 			}
 		}
-		if dir == "" || isRegularFile(filepath.Join(abs, "BUILD.bazel")) || isRegularFile(filepath.Join(abs, "BUILD")) {
+		if common.HasBuildFile(c, dir) {
 			return false
 		}
 	}
-}
-
-func isRegularFile(name string) bool {
-	info, err := os.Stat(name)
-	return err == nil && info.Mode().IsRegular()
+	return false
 }

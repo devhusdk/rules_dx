@@ -384,7 +384,7 @@ mod tests {
     fn an_empty_listing_does_not_end_the_wait() {
         let scratch = dx_test_scratch::tempdir("free_macos_empty");
         let work = scratch.path();
-        let mut mac = held_mac(work);
+        let mac = held_mac(work);
         fs::write(work.join("ls_empty"), "").expect("empty listing");
         dx_testing::assert_success(&mac_run(&mac, work, "start"));
         assert_wait_blocks_until(&mac, work, 2, || {

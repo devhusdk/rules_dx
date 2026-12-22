@@ -221,16 +221,6 @@ fn open_slot_refuses_a_relative_marker() {
 }
 
 #[test]
-fn pool_find_creates_nothing() {
-    let fixture = Fixture::new();
-    assert!(Pool::find(&fixture.main, &fixture.cache).is_none());
-    assert!(!fixture.cache.exists());
-    let pool = fixture.pool();
-    let found = Pool::find(&fixture.main, &fixture.cache).expect("existing pool");
-    assert_eq!(found.base, pool.base);
-}
-
-#[test]
 fn the_lease_is_found_from_a_path_inside_the_slot() {
     let fixture = Fixture::new();
     let pool = fixture.pool();

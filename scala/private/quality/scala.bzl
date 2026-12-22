@@ -3,8 +3,8 @@
 load("@rules_java//java/common:java_info.bzl", "JavaInfo")
 load("@rules_scala//scala:semanticdb_provider.bzl", "SemanticdbInfo")
 load("//core/quality:family_hooks.bzl", "stage", "without")
-load("//core/quality:real_core.bzl", "real_config", "real_context", "real_jvm_entry", "real_make_aspect", "real_member")
-load("//java/private/quality:jvm.bzl", "jvm_check_hook", "jvm_classpath", "jvm_runtime_classpath")
+load("//core/quality:real_core.bzl", "real_config", "real_context", "real_make_aspect", "real_member")
+load("//java/private/quality:jvm.bzl", "jvm_check_hook", "jvm_classpath")
 load(":scalac_check.bzl", "scalac_check_aspect")
 
 visibility(["//core/quality/testdata", "//scala/tests", "//tools/testing/conformance", "@dx_quality//..."])
@@ -17,7 +17,7 @@ TOOLS = {
     },
     "scalafix": {
         "capabilities": ["lint"],
-        "jvm_entry": real_jvm_entry("scalafix.cli.Cli.main", jvm_runtime_classpath),
+        "jvm_entry": "scalafix.cli.Cli.main",
         "kind": "executable",
         "resources": "jvm_lint",
     },

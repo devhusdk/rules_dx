@@ -1,25 +1,20 @@
 """JVM real quality aspects."""
 
-load("@rules_java//java/common:java_common.bzl", "java_common")
 load("@rules_java//java/common:java_info.bzl", "JavaInfo")
 load("//core:platform_key.bzl", "target_is_os")
 load("//core/quality:family_hooks.bzl", "default_files_hook", "stage", "without")
 load("//core/quality:quality_tool.bzl", "quality_tool_binary")
-load("//core/quality:real_core.bzl", "real_classpath", "real_config", "real_context", "real_jvm_entry", "real_make_aspect", "real_member")
+load("//core/quality:real_core.bzl", "real_classpath", "real_config", "real_context", "real_make_aspect", "real_member")
 load("//java/private/quality:jvm_check.bzl", "JvmCheckInfo", "jvm_check_aspect")
 load("//java/private/quality:jvm_info.bzl", "JvmAndroidSdkInfo", "android_sdk_jars")
 load("//java/private/quality/tools:jar_lsp_tool.bzl", "PklLspToolInfo")
 
 visibility(["//core/quality/testdata", "//java/tests", "//kotlin/private/quality", "//scala/private/quality", "//tools/testing/conformance", "@dx_quality//..."])
 
-def jvm_runtime_classpath(tool):
-    """The runtime classpath of a tool that is a java_binary, for real_jvm_entry."""
-    return tool[java_common.JavaRuntimeClasspathInfo].runtime_classpath
-
 TOOLS = {
     "google_java_format": {
         "capabilities": ["format"],
-        "jvm_entry": real_jvm_entry("com.google.googlejavaformat.java.Main.main", jvm_runtime_classpath),
+        "jvm_entry": "com.google.googlejavaformat.java.Main.main",
         "kind": "executable",
         "resources": "jvm_lint",
     },
@@ -30,7 +25,7 @@ TOOLS = {
     },
     "pmd": {
         "capabilities": ["lint"],
-        "jvm_entry": real_jvm_entry("net.sourceforge.pmd.cli.PmdCli.mainWithoutExit", jvm_runtime_classpath),
+        "jvm_entry": "net.sourceforge.pmd.cli.PmdCli.mainWithoutExit",
         "kind": "executable",
         "resources": "jvm_lint",
     },
@@ -41,7 +36,7 @@ TOOLS = {
     },
     "spotbugs": {
         "capabilities": ["lint"],
-        "jvm_entry": real_jvm_entry("edu.umd.cs.findbugs.LaunchAppropriateUI.main", jvm_runtime_classpath),
+        "jvm_entry": "edu.umd.cs.findbugs.LaunchAppropriateUI.main",
         "kind": "executable",
         "resources": "jvm_lint",
     },

@@ -1,6 +1,6 @@
 """Settings the llvm runtime transitions pin to their exec configuration value, and a different value targets carry for each."""
 
-load("@dx_rust_settings//:defs.bzl", "RUST_SETTINGS")
+load("@dx_lang_settings//:defs.bzl", "SETTINGS_OFF")
 load("@rules_scala_config//:config.bzl", "SCALA_VERSION", "SCALA_VERSIONS")
 load("//core/modules:versions.bzl", "PYTHON_VERSION")
 load(":config_flags.bzl", "CONFIG_FLAG_DEFAULTS")
@@ -23,27 +23,73 @@ def runtime_reset_scala(version, versions, carried):
         return {}
     return {Label("@rules_scala_config//:scala_version"): others[0] if carried else version}
 
-_RUST_RESET = {
-    Label("@rules_rust//rust/private:bootstrap_setting"): False,
-    Label("@rules_rust//rust/settings:clippy.toml"): str(Label("@rules_rust//rust/settings:.clippy.toml")),
-    Label("@rules_rust//rust/settings:clippy_flag"): [],
-    Label("@rules_rust//rust/settings:clippy_output_diagnostics"): False,
-    Label("@rules_rust//rust/settings:extra_rustc_flags"): [],
-    Label("@rules_rust//rust/settings:pipelined_compilation"): False,
-    Label("@rules_rust//rust/settings:rustc_output_diagnostics"): True,
-    Label("@rules_rust//rust/settings:toolchain_linker_wrapper"): str(Label("//rust/private/tools/msvc_paths:toolchain_linker")),
-} if RUST_SETTINGS else {}
+def unknown_langs(tables, off):
+    """Returns the names in off that tables has no language for."""
+    return [name for name in off if name not in tables]
 
-_RUST_CARRIED = {
-    Label("@rules_rust//rust/private:bootstrap_setting"): True,
-    Label("@rules_rust//rust/settings:clippy.toml"): str(Label("//:clippy.toml")),
-    Label("@rules_rust//rust/settings:clippy_flag"): ["-Dwarnings"],
-    Label("@rules_rust//rust/settings:clippy_output_diagnostics"): True,
-    Label("@rules_rust//rust/settings:extra_rustc_flags"): ["--deny=warnings"],
-    Label("@rules_rust//rust/settings:pipelined_compilation"): True,
-    Label("@rules_rust//rust/settings:rustc_output_diagnostics"): False,
-    Label("@rules_rust//rust/settings:toolchain_linker_wrapper"): str(Label("@rules_rust//rust/settings:no_toolchain_linker_wrapper")),
-} if RUST_SETTINGS else {}
+def runtime_reset_langs(tables, off):
+    """Returns the entries of every language in tables that off does not list."""
+    unknown = unknown_langs(tables, off)
+    if unknown:
+        fail("--repo_env=DX_LANG_SETTINGS_OFF takes a comma-separated list of {}, not {}".format(", ".join(sorted(tables)), ", ".join(unknown)))
+    return {
+        setting: value
+        for lang, table in tables.items()
+        if lang not in off
+        for setting, value in table.items()
+    }
+
+LANG_RESET = {
+    "go": {
+        Label("@rules_go//go/config:pure"): False,
+        Label("@rules_go//go/private:bootstrap_nogo"): False,
+        Label("@rules_go//go/private/rules:original_pure"): "",
+        Label("@rules_go//go/private/rules:pure_attribute"): "",
+    },
+    "python": {
+        Label("@rules_py//py/private/interpreter:python_version"): PYTHON_VERSION,
+        Label("@rules_py//uv/private/constraints/dep_group:baseline"): "<unset>",
+        Label("@rules_py//uv/private/constraints/dep_group:dep_group"): "",
+    },
+    "rust": {
+        Label("@rules_rust//rust/private:bootstrap_setting"): False,
+        Label("@rules_rust//rust/settings:clippy.toml"): str(Label("@rules_rust//rust/settings:.clippy.toml")),
+        Label("@rules_rust//rust/settings:clippy_flag"): [],
+        Label("@rules_rust//rust/settings:clippy_output_diagnostics"): False,
+        Label("@rules_rust//rust/settings:extra_rustc_flags"): [],
+        Label("@rules_rust//rust/settings:pipelined_compilation"): False,
+        Label("@rules_rust//rust/settings:rustc_output_diagnostics"): True,
+        Label("@rules_rust//rust/settings:toolchain_linker_wrapper"): str(Label("//rust/private/tools/msvc_paths:toolchain_linker")),
+        Label("//rust/private/quality:cross_lint"): False,
+        Label("//rust/private/toolchain:test_browser"): "chrome",
+    },
+}
+
+LANG_CARRIED = {
+    "go": {
+        Label("@rules_go//go/config:pure"): True,
+        Label("@rules_go//go/private:bootstrap_nogo"): True,
+        Label("@rules_go//go/private/rules:original_pure"): "false",
+        Label("@rules_go//go/private/rules:pure_attribute"): "on",
+    },
+    "python": {
+        Label("@rules_py//py/private/interpreter:python_version"): "3.13",
+        Label("@rules_py//uv/private/constraints/dep_group:baseline"): "dev",
+        Label("@rules_py//uv/private/constraints/dep_group:dep_group"): "dev",
+    },
+    "rust": {
+        Label("@rules_rust//rust/private:bootstrap_setting"): True,
+        Label("@rules_rust//rust/settings:clippy.toml"): str(Label("//:clippy.toml")),
+        Label("@rules_rust//rust/settings:clippy_flag"): ["-Dwarnings"],
+        Label("@rules_rust//rust/settings:clippy_output_diagnostics"): True,
+        Label("@rules_rust//rust/settings:extra_rustc_flags"): ["--deny=warnings"],
+        Label("@rules_rust//rust/settings:pipelined_compilation"): True,
+        Label("@rules_rust//rust/settings:rustc_output_diagnostics"): False,
+        Label("@rules_rust//rust/settings:toolchain_linker_wrapper"): str(Label("@rules_rust//rust/settings:no_toolchain_linker_wrapper")),
+        Label("//rust/private/quality:cross_lint"): True,
+        Label("//rust/private/toolchain:test_browser"): "firefox",
+    },
+}
 
 RUNTIME_RESET_SETTINGS = {
     Label("//config:" + name): str(tool_flag_default(name))
@@ -67,18 +113,9 @@ RUNTIME_RESET_SETTINGS = {
     Label("//dart/private/toolchain:track_creation_locations"): False,
     Label("//dart/private/toolchain:import_check"): True,
     Label("//flutter/private/toolchain:profile"): False,
-    Label("@rules_go//go/config:pure"): False,
-    Label("@rules_go//go/private:bootstrap_nogo"): False,
-    Label("@rules_go//go/private/rules:original_pure"): "",
-    Label("@rules_go//go/private/rules:pure_attribute"): "",
-    Label("@rules_py//py/private/interpreter:python_version"): PYTHON_VERSION,
-    Label("@rules_py//uv/private/constraints/dep_group:baseline"): "<unset>",
-    Label("@rules_py//uv/private/constraints/dep_group:dep_group"): "",
-    Label("//rust/private/quality:cross_lint"): False,
-    Label("//rust/private/toolchain:test_browser"): "chrome",
     Label("//zig:kcov"): False,
     Label("//zig/private/toolchain:mode"): "auto",
-} | _RUST_RESET | runtime_reset_scala(SCALA_VERSION, SCALA_VERSIONS, False)
+} | runtime_reset_langs(LANG_RESET, SETTINGS_OFF) | runtime_reset_scala(SCALA_VERSION, SCALA_VERSIONS, False)
 
 RUNTIME_RESET_CARRIED = {
     Label("//config:" + name): str(Label("//config:off_tool"))
@@ -102,15 +139,6 @@ RUNTIME_RESET_CARRIED = {
     Label("//dart/private/toolchain:track_creation_locations"): True,
     Label("//dart/private/toolchain:import_check"): False,
     Label("//flutter/private/toolchain:profile"): True,
-    Label("@rules_go//go/config:pure"): True,
-    Label("@rules_go//go/private:bootstrap_nogo"): True,
-    Label("@rules_go//go/private/rules:original_pure"): "false",
-    Label("@rules_go//go/private/rules:pure_attribute"): "on",
-    Label("@rules_py//py/private/interpreter:python_version"): "3.13",
-    Label("@rules_py//uv/private/constraints/dep_group:baseline"): "dev",
-    Label("@rules_py//uv/private/constraints/dep_group:dep_group"): "dev",
-    Label("//rust/private/quality:cross_lint"): True,
-    Label("//rust/private/toolchain:test_browser"): "firefox",
     Label("//zig:kcov"): True,
     Label("//zig/private/toolchain:mode"): "release_fast",
-} | _RUST_CARRIED | runtime_reset_scala(SCALA_VERSION, SCALA_VERSIONS, True)
+} | runtime_reset_langs(LANG_CARRIED, SETTINGS_OFF) | runtime_reset_scala(SCALA_VERSION, SCALA_VERSIONS, True)

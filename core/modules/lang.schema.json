@@ -23,6 +23,7 @@
       "type": "object",
       "additionalProperties": false,
       "properties": {
+        "build_settings": {"type": "boolean"},
         "cc_toolchains": {"type": "boolean"},
         "licenses": {
           "type": "array",

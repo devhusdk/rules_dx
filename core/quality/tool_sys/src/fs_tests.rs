@@ -41,6 +41,7 @@ fn make_writable_ignores_a_missing_path() {
 #[test]
 fn remove_tree_takes_read_only_trees_and_missing_paths() {
     let scratch = dx_test_scratch::tempdir("dx-remove-tree-");
+    dx_test_scratch::obey_permissions();
     for (name, locked) in [
         ("open", vec![]),
         ("nested", vec!["a/b/file", "a/b"]),
@@ -51,6 +52,11 @@ fn remove_tree_takes_read_only_trees_and_missing_paths() {
         fs::write(tree.join("a/b/file"), "x").expect("file");
         for entry in locked {
             make_read_only(&tree.join(entry));
+        }
+        #[cfg(unix)]
+        if name != "open" {
+            let blocked = fs::remove_dir_all(&tree).expect_err("the mode forbids deleting");
+            assert_eq!(blocked.kind(), ErrorKind::PermissionDenied, "{name}");
         }
         for state in ["present", "missing"] {
             remove_tree(&tree).unwrap_or_else(|error| panic!("{name} {state}: {error}"));
@@ -81,6 +87,7 @@ fn remove_tree_keeps_what_a_link_points_to() {
         })
     };
     let before = modes();
+    dx_test_scratch::obey_permissions();
     remove_tree(&tree).expect("remove");
     assert!(!tree.exists());
     assert_eq!(modes(), before, "what a link points to keeps its mode");

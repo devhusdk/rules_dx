@@ -94,6 +94,7 @@ fn scratch_close_removes_a_read_only_tree() {
     fs::create_dir_all(&locked).expect("locked dir");
     fs::write(locked.join("file"), b"x").expect("file");
     fs::set_permissions(&locked, fs::Permissions::from_mode(0o500)).expect("chmod");
+    dx_test_scratch::obey_permissions();
     scratch.close().expect("close clears read-only entries");
     assert!(!tree.exists());
 }
@@ -111,6 +112,7 @@ fn a_dropped_scratch_takes_its_read_only_tree_along() {
         permissions.set_readonly(true);
         fs::set_permissions(&entry, permissions).expect("read-only");
     }
+    dx_test_scratch::obey_permissions();
     drop(scratch);
     assert!(!tree.exists());
 }

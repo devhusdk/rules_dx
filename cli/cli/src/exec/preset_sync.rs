@@ -3,6 +3,7 @@ use std::io::Write;
 use dx_adopt::SourceTree;
 use dx_exec_core::common;
 use dx_plan::args::{Command, Invocation};
+use dx_shipped_configs::SHIPPED_CONFIGS;
 
 #[inline]
 pub fn sync_preset(invocation: &Invocation, tree: &SourceTree, err: &mut dyn Write) {
@@ -19,7 +20,7 @@ pub fn sync_preset(invocation: &Invocation, tree: &SourceTree, err: &mut dyn Wri
     {
         return;
     }
-    match tree.sync_generated() {
+    match tree.sync_generated(SHIPPED_CONFIGS) {
         Ok(report) => {
             common::record_preset_rewritten(report.written.iter().chain(&report.deleted).cloned());
             for warning in report.warnings {

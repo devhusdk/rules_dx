@@ -4,7 +4,6 @@ use crate::schema::{EXECROOT, SCRATCH_PARENT, SCRATCH_URL, Step};
 #[cfg(unix)]
 use crate::scratch::{SHORT_PREFIX, ShortTmp};
 use crate::{Root, detokenized, execute, expanded, file_url, scrubbed, sorted_json, tokenized};
-use core::time::Duration;
 use dx_testing::fake_tool;
 use std::fs;
 use std::path::{MAIN_SEPARATOR, Path, PathBuf};
@@ -377,8 +376,14 @@ fn a_capture_names_the_exec_root_and_its_real_copy_only_by_token() {
         })
         .collect();
     let planned = plan(&root, &[("a.toml", "x")], vec![only]);
-    let capture =
-        execute(&planned, &exec_root, &parent, Duration::from_secs(60), None).expect("execute");
+    let capture = execute(
+        &planned,
+        &exec_root,
+        &parent,
+        dx_test_wait::time_left(),
+        None,
+    )
+    .expect("execute");
     let printed: Vec<String> = (0..2usize)
         .map(|at| {
             fs::read_to_string(parent.join(format!("printed-{at}.txt")))
@@ -427,7 +432,7 @@ fn a_capture_names_the_short_tmp_only_by_token() {
     }];
     let planned = plan(&root, &[("a.toml", "x")], vec![only]);
     let capture =
-        execute(&planned, &root, &parent, Duration::from_secs(60), None).expect("execute");
+        execute(&planned, &root, &parent, dx_test_wait::time_left(), None).expect("execute");
     let printed = fs::read_to_string(parent.join("printed.txt")).expect("printed");
     assert!(printed.contains(SHORT_PREFIX), "{printed}");
     assert_eq!(
@@ -467,8 +472,14 @@ fn a_tool_in_an_external_repo_does_not_make_the_output_base_an_exec_root() {
     let mut only = stage(&["a.toml"], None);
     only.checks = vec![step(echo)];
     let planned = plan(&root, &[("a.toml", "x")], vec![only]);
-    let capture =
-        execute(&planned, &exec_root, &parent, Duration::from_secs(60), None).expect("execute");
+    let capture = execute(
+        &planned,
+        &exec_root,
+        &parent,
+        dx_test_wait::time_left(),
+        None,
+    )
+    .expect("execute");
     assert_eq!(
         String::from_utf8_lossy(&capture.runs[0].stdout).trim_end(),
         output_text

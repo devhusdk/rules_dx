@@ -60,6 +60,15 @@ ruby_test(
 )
 ```
 
+### Warnings
+
+`ruby_test` turns on Ruby's `deprecated`, `experimental` and `performance`
+warnings. A warning that names a `.rb` file of your repository raises, so the
+test fails at that line. Warnings from gems and from Ruby itself are only
+printed. Child Rubies follow the same rule.
+
+A test that sets `RUBYOPT` in `env` replaces this setup.
+
 ## Generate
 
 `dx generate` writes `ruby_library` and `ruby_test` targets from your `.rb`

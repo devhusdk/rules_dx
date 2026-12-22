@@ -28,6 +28,7 @@ When the build is for none of the listed platforms, the target builds for the fi
 | `ios` | `ios_arm64` |
 | `linux` | `linux_x86_64` |
 | `macos` | `macos_arm64` |
+| `wasip1` | `wasip1_wasm32` |
 | `web` | `web_wasm32` |
 | `windows` | `windows_x86_64` |
 

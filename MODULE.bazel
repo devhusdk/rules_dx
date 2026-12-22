@@ -365,8 +365,8 @@ single_version_override(
     version = "0.3.2",
 )
 
-# floor: equals tested; libz-sys and the kcov source build link it; 1.4 fixes CVE-2026-85091 and six other memory-safety bugs
-bazel_dep(name = "zlib", version = "1.4")
+# floor: equals tested; dev only, the kcov source build links it; 1.4 fixes CVE-2026-85091 and six other memory-safety bugs
+bazel_dep(name = "zlib", version = "1.4", dev_dependency = True)
 
 # floor: equals tested
 bazel_dep(name = "rules_go", version = "0.66.0")
@@ -3379,12 +3379,6 @@ crate.annotation(
     crate = "heapless",
     gen_build_script = "on",
     repositories = ["dx_crates"],
-)
-crate.annotation(
-    crate = "libz-sys",
-    gen_build_script = "off",
-    repositories = ["dx_crates"],
-    deps = ["@zlib"],
 )
 crate.annotation_select(
     build_script_env = {

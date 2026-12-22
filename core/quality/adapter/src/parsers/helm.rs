@@ -3,14 +3,21 @@ use crate::{ColumnEncoding, TextPosition, ToolSeverity};
 use quality_manifest::rendered::RenderedFile;
 
 const TOOL: &str = "helm";
-const CHART_ERRORS: [&str; 10] = [
+const CHART_ERRORS: [&str; 17] = [
     "an error occurred while checking for chart dependencies",
     "cannot load Chart.lock: ",
     "cannot load Chart.yaml: ",
     "cannot load requirements.lock: ",
     "cannot load requirements.yaml: ",
     "cannot load values.yaml: ",
+    "chart dependencies processing failed: ",
+    "double-star (**) syntax is not supported",
+    "error unpacking subchart ",
     "failed to parse ",
+    "invalid chart apiVersion",
+    "library charts are not installable",
+    "syntax error in pattern",
+    "type mismatch on ",
     "unsupported chart version",
     "validation: ",
     "values don't meet the specifications of the schema(s)",
@@ -334,6 +341,16 @@ mod tests {
                 "cannot load Chart.yaml: error converting YAML to JSON: yaml: mapping values are not allowed in this context",
                 "",
             ),
+            (
+                "chart dependencies processing failed: type mismatch on s: %!t(float64=3)",
+                "",
+            ),
+            ("double-star (**) syntax is not supported", ""),
+            ("error unpacking subchart z.tgz in demo: unexpected EOF", ""),
+            ("invalid chart apiVersion", ""),
+            ("library charts are not installable", ""),
+            ("syntax error in pattern", ""),
+            ("type mismatch on s: %!t(float64=3)", ""),
         ] {
             let found_chart = parse_helm_template_error(
                 format!("Error: {unplaced}\n{rest}").as_bytes(),

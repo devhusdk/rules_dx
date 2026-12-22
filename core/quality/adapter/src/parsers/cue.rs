@@ -8,7 +8,13 @@ use super::common::{
 use crate::ToolSeverity;
 
 const TOOL: &str = "cue";
-const UNLOCATED_FINDING: &str = "empty disjunction";
+const VALUE_ERRORS: [&str; 2] = ["empty disjunction", "structural cycle"];
+const MODULE_ERRORS: [&str; 4] = [
+    "invalid module file ",
+    "language version ",
+    "module replace for ",
+    "no language version declared in module.cue",
+];
 
 #[inline]
 pub fn parse_cue(
@@ -81,8 +87,13 @@ fn syntax_errors(stderr: &str, files: &[&str], cwd: &Path) -> Result<Vec<FileFin
     Ok(findings)
 }
 
+fn blames_the_files(message: &str) -> bool {
+    VALUE_ERRORS.iter().any(|end| message.ends_with(end))
+        || MODULE_ERRORS.iter().any(|lead| message.starts_with(lead))
+}
+
 fn unlocated(files: &[&str], message: String) -> Result<FileFinding, ParseError> {
-    if !message.ends_with(UNLOCATED_FINDING) {
+    if !blames_the_files(&message) {
         return Err(ParseError::shape(
             TOOL,
             format!("error without a location: {message}"),
@@ -323,7 +334,7 @@ mod tests {
     }
 
     #[test]
-    fn only_a_disjunction_summary_is_a_finding_without_a_position() {
+    fn only_value_and_module_errors_are_findings_without_a_position() {
         let checked = ["/tmp/dx-scratch/main.cue"];
         let summary = "bar: 2 errors in empty disjunction";
         for (stderr, expected) in [
@@ -334,6 +345,42 @@ mod tests {
             ("open main.cue: permission denied\n", None),
             ("unknown shorthand flag: 'z' in -z\n", None),
             ("boom\n", None),
+            (
+                "add failed: open main.cue: permission denied\nexpected '}', found 'EOF':\n    ./main.cue:2:6\n",
+                None,
+            ),
+            (
+                "#T.l: structural cycle\n",
+                Some(vec![("#T.l: structural cycle", TextPosition::FILE)]),
+            ),
+            (
+                "invalid module file cue.mod/module.cue: malformed module path \"example.com/A B@v0\": invalid char 'A'\n",
+                Some(vec![(
+                    "invalid module file cue.mod/module.cue: malformed module path \"example.com/A B@v0\": invalid char 'A'",
+                    TextPosition::FILE,
+                )]),
+            ),
+            (
+                "language version \"x\" in module.cue is not valid semantic version\n",
+                Some(vec![(
+                    "language version \"x\" in module.cue is not valid semantic version",
+                    TextPosition::FILE,
+                )]),
+            ),
+            (
+                "module replace for \"example.com/b@v0\" is not allowed in module.cue; move it to cue.mod/local-module.cue\n",
+                Some(vec![(
+                    "module replace for \"example.com/b@v0\" is not allowed in module.cue; move it to cue.mod/local-module.cue",
+                    TextPosition::FILE,
+                )]),
+            ),
+            (
+                "no language version declared in module.cue; run 'cue mod fix'\n",
+                Some(vec![(
+                    "no language version declared in module.cue; run 'cue mod fix'",
+                    TextPosition::FILE,
+                )]),
+            ),
             (
                 "bar: 2 errors in empty disjunction:\nbar: conflicting values 1 and 2:\n    ./main.cue:5:11\n",
                 Some(vec![

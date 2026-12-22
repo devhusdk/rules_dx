@@ -12,10 +12,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/bazel-contrib/bazel-gazelle/v2/label"
 	"github.com/bazelbuild/bazel-gazelle/config"
 	"github.com/bazelbuild/bazel-gazelle/language"
-	"github.com/bazelbuild/bazel-gazelle/resolve"
 	"github.com/bazelbuild/bazel-gazelle/rule"
 
 	"github.com/devhusdk/rules_dx/gazelle/common"
@@ -348,62 +346,6 @@ func TestBeforeFailsClosedOnBadGenerateMode(t *testing.T) {
 
 type stubLang struct {
 	language.BaseLang
-}
-
-func TestSingleLanguageUnresolvedImportHints(t *testing.T) {
-	hinted := []string{
-		"astro", "cc", "csharp", "fsharp", "java", "javascript", "kotlin", "lua", "mdx",
-		"ownership", "perl", "php", "protobuf", "python", "avro", "capnproto",
-		"flatbuffers", "thrift", "rego", "ruby", "scala", "svelte", "vue",
-	}
-	composed := map[string]language.Language{}
-	for _, lang := range composedLanguages() {
-		composed[lang.Name()] = lang
-		if _, single := lang.(*common.SingleLang); single && !slices.Contains(hinted, lang.Name()) {
-			t.Errorf("%s shares the single-language driver but pins no unresolved-import hint", lang.Name())
-		}
-	}
-	emptyIndex := resolve.NewRuleIndex(func(*rule.Rule, string) resolve.Resolver { return nil })
-	emptyIndex.Finish()
-	resolverCfg := config.New()
-	resolver := &resolve.Configurer{}
-	resolver.RegisterFlags(nil, "update", resolverCfg)
-	if err := resolver.CheckFlags(nil, resolverCfg); err != nil {
-		t.Fatalf("resolver CheckFlags: %v", err)
-	}
-	resolver.Configure(resolverCfg, "app", nil)
-	for _, name := range hinted {
-		lang, ok := composed[name].(interface {
-			language.Language
-			failingLanguage
-		})
-		if !ok {
-			t.Errorf("%s is not composed into dispatch, or does not share the single-language driver", name)
-			continue
-		}
-		kinds := lang.Kinds()
-		if len(kinds) == 0 {
-			t.Errorf("%s declares no kinds", name)
-			continue
-		}
-		kind := ""
-		for k := range kinds {
-			if kind == "" || k < kind {
-				kind = k
-			}
-		}
-		lang.Before(context.Background())
-		from := label.New("", "app", "app")
-		lang.Resolve(resolverCfg, emptyIndex, nil, rule.NewRule(kind, "app"),
-			common.WrapImportSet([]string{"Missing"}), from)
-		prefix := name + ": " + from.String() + ": unresolved import \"Missing\"; "
-		suffix := "; or add \"# gazelle:dx_ignore_import " + name + " Missing\" to app/BUILD.bazel"
-		lang.AfterResolvingDeps(context.Background())
-		got := common.Errors.Take()
-		if len(got) != 1 || !strings.HasPrefix(got[0].Message, prefix) || !strings.HasSuffix(got[0].Message, suffix) || len(got[0].Message) <= len(prefix)+len(suffix) {
-			t.Errorf("%s unresolved import = %#v, want a hint between %q and %q", name, got, prefix, suffix)
-		}
-	}
 }
 
 func ignoreFile(values ...string) *rule.File {

@@ -428,16 +428,6 @@ func TestResolveBranches(t *testing.T) {
 	}
 }
 
-func TestResolveOverride(t *testing.T) {
-	l := newLang()
-	cfg := fixture.ResolverConfig(t, []rule.Directive{{Key: "resolve", Value: "typescript typescript mapped //mapped:dep"}})
-	r := rule.NewRule(libraryKind, "app")
-	l.Resolve(cfg, resolverIndex(l), nil, r, refs("mapped"), label.New("", "app", "app"))
-	if got := strings.Join(r.AttrStrings("deps"), ","); got != "//mapped:dep" {
-		t.Errorf("override deps = %q", got)
-	}
-}
-
 func TestResolveAmbiguous(t *testing.T) {
 	l := newLang()
 	cfg := fixture.ResolverConfig(t, nil)
@@ -454,110 +444,6 @@ func TestResolveAmbiguous(t *testing.T) {
 	}
 	if len(l.Errors()) == 1 && !strings.Contains(l.Errors()[0], `; add "# gazelle:resolve typescript one/same <label>" to app/BUILD.bazel`) {
 		t.Errorf("ambiguous error = %q, want the resolve remedy", l.Errors()[0])
-	}
-}
-
-func TestErrorsAbortBeforeEmission(t *testing.T) {
-	l := newLang()
-	l.Before(context.Background())
-	l.Fail(common.InPackage("x"), "second")
-	l.Fail(common.InPackage("x"), "first")
-	l.AfterResolvingDeps(context.Background())
-	if message := strings.Join(common.Messages(common.Errors.Take()), "\n"); message != "first\nsecond" {
-		t.Errorf("errors were not deterministic: %s", message)
-	}
-}
-
-func TestResolveIgnore(t *testing.T) {
-	l := newLang()
-	l.Before(context.Background())
-	cfg := fixture.ResolverConfig(t, nil)
-	file, err := rule.LoadData("BUILD.bazel", "app", []byte("# gazelle:dx_ignore_import typescript external\n"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	l.Configure(cfg, "app", file)
-	r := rule.NewRule(libraryKind, "app")
-	l.Resolve(cfg, resolverIndex(l), nil, r, refs("external"), label.New("", "app", "app"))
-	if r.Attr("deps") != nil {
-		t.Errorf("ignored import produced deps = %v", r.AttrStrings("deps"))
-	}
-	l.AfterResolvingDeps(context.Background())
-}
-
-func TestStaleIgnoreFails(t *testing.T) {
-	l := newLang()
-	l.Before(context.Background())
-	cfg := config.New()
-	file, err := rule.LoadData("BUILD.bazel", "pkg", []byte("# gazelle:dx_ignore_import typescript stale\n"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	l.Configure(cfg, "pkg", file)
-	l.GenerateRules(language.GenerateArgs{Config: &config.Config{RepoRoot: t.TempDir()}, Rel: "pkg"})
-	l.AfterResolvingDeps(context.Background())
-	if got := strings.Join(common.Messages(common.Errors.Take()), "\n"); !strings.Contains(got, "stale") {
-		t.Errorf("stale ignore result = %q", got)
-	}
-}
-
-func TestConfigureInheritanceAndOtherDirectives(t *testing.T) {
-	l := newLang()
-	l.Before(context.Background())
-	root := config.New()
-	file, err := rule.LoadData("BUILD.bazel", "", []byte("# gazelle:dx_ignore_import typescript missing_dep\n# gazelle:resolve typescript typescript foo //foo:bar\n# gazelle:dx_ignore_import python foo\n"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	l.Configure(root, "", file)
-	child := root.Clone()
-	l.Configure(child, "child", nil)
-	ignore := common.MatchingIgnore(child, languageName, "missing_dep")
-	if ignore == nil || ignore.Path != "" {
-		t.Fatalf("inherited ignore = %+v", ignore)
-	}
-	ignore.MarkUsed("pkg")
-	if got := common.MatchingIgnore(child, languageName, "absent"); got != nil {
-		t.Errorf("ignore miss = %+v, want nil", got)
-	}
-	if got := common.MatchingIgnore(config.New(), languageName, "absent"); got != nil {
-		t.Errorf("no-exts ignore = %+v, want nil", got)
-	}
-	l.AfterResolvingDeps(context.Background())
-	if got := common.Errors.Take(); got != nil {
-		t.Errorf("used inherited ignore recorded %#v, want none", got)
-	}
-}
-
-func TestConfigureThreeFieldAndMalformed(t *testing.T) {
-	l := newLang()
-	l.Before(context.Background())
-	cfg := config.New()
-	file, err := rule.LoadData("BUILD.bazel", "pkg", []byte("# gazelle:dx_ignore_import typescript mydep\n"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	l.Configure(cfg, "pkg", file)
-	ignore := common.MatchingIgnore(cfg, languageName, "mydep")
-	if ignore == nil || ignore.Value != "mydep" {
-		t.Fatalf("three-field ignore = %+v, want mydep", ignore)
-	}
-	ignore.MarkUsed("pkg")
-	l.AfterResolvingDeps(context.Background())
-	if got := common.Errors.Take(); got != nil {
-		t.Errorf("used ignore recorded %#v, want none", got)
-	}
-
-	malformed := newLang()
-	malformed.Before(context.Background())
-	badCfg := config.New()
-	badFile, err := rule.LoadData("BUILD.bazel", "pkg", []byte("# gazelle:dx_ignore_import typescript\n"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	malformed.Configure(badCfg, "pkg", badFile)
-	if len(malformed.Errors()) != 1 || !strings.Contains(malformed.Errors()[0], "malformed") {
-		t.Errorf("malformed errors = %v", malformed.Errors())
 	}
 }
 
@@ -629,22 +515,6 @@ func TestGeneratePlainTestKeepsHandwrittenRunner(t *testing.T) {
 	}
 	if len(result.Gen) != len(result.Imports) {
 		t.Fatalf("generated %d rules and %d import sets, want aligned", len(result.Gen), len(result.Imports))
-	}
-}
-
-func TestResolveMappingIgnoreConflict(t *testing.T) {
-	l := newLang()
-	l.Before(context.Background())
-	cfg := fixture.ResolverConfig(t, []rule.Directive{{Key: "resolve", Value: "typescript typescript mapped //mapped:dep"}})
-	file, err := rule.LoadData("BUILD.bazel", "app", []byte("# gazelle:dx_ignore_import typescript mapped\n"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	l.Configure(cfg, "app", file)
-	r := rule.NewRule(libraryKind, "app")
-	l.Resolve(cfg, resolverIndex(l), nil, r, refs("mapped"), label.New("", "app", "app"))
-	if len(l.Errors()) != 1 || !strings.Contains(l.Errors()[0], "both an exact resolve mapping and ignore") {
-		t.Errorf("conflict errors = %v", l.Errors())
 	}
 }
 

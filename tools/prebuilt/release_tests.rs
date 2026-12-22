@@ -299,13 +299,20 @@ fn verify_rejects_a_pin_whose_key_the_rebuild_does_not_build() {
 }
 
 #[test]
-fn upload_touches_no_release_when_the_pins_already_name_the_built_bytes() {
+fn upload_changes_no_release_that_already_holds_every_built_file() {
     let dir = tempdir("release-same");
     let built = built_from(dir.path());
     let mut gh = Fake::default();
-    let pins = upload(&mut gh, &built, &built.pins, "notes").expect("upload");
-    assert_eq!(pins, built.pins);
-    assert!(gh.calls.is_empty(), "{:?}", gh.calls);
+    for (tool, pin) in &built.pins {
+        let files = names(&built.files[tool]);
+        let assets: Vec<&str> = files.split(' ').collect();
+        drop(
+            gh.releases
+                .insert(pin.release.clone(), release(false, "", &assets)),
+        );
+    }
+    upload(&mut gh, &built, "notes").expect("upload");
+    assert_eq!(gh.calls, ["releases"]);
 }
 
 #[test]
@@ -326,8 +333,7 @@ fn upload_creates_a_missing_release_and_fills_one_that_lacks_assets() {
             ],
         ),
     ));
-    let pins = upload(&mut gh, &built, &Pins::new(), &built_for("topic")).expect("upload");
-    assert_eq!(pins, built.pins);
+    upload(&mut gh, &built, &built_for("topic")).expect("upload");
     assert_eq!(
         gh.calls,
         [
@@ -509,46 +515,64 @@ fn git(dir: &Path, args: &[&str]) -> String {
     checked(command).unwrap_or_else(|err| panic!("git {args:?}: {err}"))
 }
 
-#[test]
-fn push_commits_changed_pins_on_top_of_the_moved_branch_and_nothing_otherwise() {
-    let scratch = tempdir("release-push");
-    let origin = scratch.path().join("origin.git");
-    let work = scratch.path().join("work");
+fn checkout_of_a_moved_branch(scratch: &Path, later: (&str, &str)) -> (PathBuf, PathBuf) {
+    let origin = scratch.join("origin.git");
+    let work = scratch.join("work");
     std::fs::create_dir_all(&work).expect("mkdir");
-    drop(git(
-        scratch.path(),
-        &["init", "--quiet", "--bare", "origin.git"],
-    ));
+    drop(git(scratch, &["init", "--quiet", "--bare", "origin.git"]));
     drop(git(&work, &["init", "--quiet"]));
-    write_file(&work, super::PINS, "{}\n");
     drop(git(
         &work,
         &["remote", "add", "origin", &origin.display().to_string()],
     ));
-    let commit = |subject: &str| {
+    for (subject, (file, text)) in [("base", (super::PINS, "{}\n")), ("later", later)] {
+        write_file(&work, file, text);
         drop(git(&work, &["add", "."]));
         let identity = ["-c", "user.name=t", "-c", "user.email=t@t"];
-        let args = ["commit", "--quiet", "-m", subject];
-        drop(git(&work, &[&identity[..], &args].concat()));
-    };
-    commit("base");
-    write_file(&work, "later.txt", "later\n");
-    commit("later");
+        let commit = ["commit", "--quiet", "-m", subject];
+        drop(git(&work, &[&identity[..], &commit].concat()));
+    }
     drop(git(
         &work,
         &["push", "--quiet", "origin", "HEAD:refs/heads/topic"],
     ));
     drop(git(&work, &["checkout", "--quiet", "--detach", "HEAD~1"]));
+    (origin, work)
+}
+
+fn topic(origin: &Path) -> (String, String) {
+    (
+        git(origin, &["show", &format!("topic:{}", super::PINS)]),
+        git(origin, &["log", "--format=%s", "topic"]),
+    )
+}
+
+#[test]
+fn push_commits_changed_pins_on_top_of_the_moved_branch_and_nothing_otherwise() {
+    let scratch = tempdir("release-push");
+    let (origin, work) = checkout_of_a_moved_branch(scratch.path(), ("later.txt", "later\n"));
     let unchanged = push(&work, "topic");
     write_file(&work, super::PINS, "{\"a\": {}}\n");
     let changed = push(&work, "topic");
     assert_eq!(unchanged, Ok(false));
     assert_eq!(changed, Ok(true));
-    let pushed = git(&origin, &["show", &format!("topic:{}", super::PINS)]);
-    assert_eq!(pushed, "{\"a\": {}}\n");
-    let subjects = git(&origin, &["log", "--format=%s", "topic"]);
+    let (pins, subjects) = topic(&origin);
+    assert_eq!(pins, "{\"a\": {}}\n");
     assert_eq!(
-        subjects.lines().collect::<Vec<_>>(),
-        [super::COMMIT_MESSAGE, "later", "base"]
+        subjects,
+        format!("{}\nlater\nbase\n", super::COMMIT_MESSAGE)
+    );
+}
+
+#[test]
+fn push_fails_and_keeps_the_pins_the_branch_changed_meanwhile() {
+    let scratch = tempdir("release-push-conflict");
+    let theirs = "{\"b\": {}}\n";
+    let (origin, work) = checkout_of_a_moved_branch(scratch.path(), (super::PINS, theirs));
+    write_file(&work, super::PINS, "{\"a\": {}}\n");
+    drop(push(&work, "topic").expect_err("conflicting pins"));
+    assert_eq!(
+        topic(&origin),
+        (theirs.to_owned(), "later\nbase\n".to_owned())
     );
 }

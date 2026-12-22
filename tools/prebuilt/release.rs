@@ -314,17 +314,9 @@ fn file_name(path: &Path) -> String {
         .unwrap_or_default()
 }
 
-fn upload(gh: &mut dyn GitHub, built: &Built, old: &Pins, notes: &str) -> Result<Pins, String> {
-    let changed: Vec<(&String, &Pin)> = built
-        .pins
-        .iter()
-        .filter(|(tool, pin)| old.get(*tool) != Some(pin))
-        .collect();
-    if changed.is_empty() {
-        return Ok(built.pins.clone());
-    }
+fn upload(gh: &mut dyn GitHub, built: &Built, notes: &str) -> Result<(), String> {
     let releases = gh.releases()?;
-    for (tool, pin) in changed {
+    for (tool, pin) in &built.pins {
         let files = built.files.get(tool).cloned().unwrap_or_default();
         match releases.get(&pin.release) {
             None => gh.create(&pin.release, notes, &files)?,
@@ -339,7 +331,7 @@ fn upload(gh: &mut dyn GitHub, built: &Built, old: &Pins, notes: &str) -> Result
             }
         }
     }
-    Ok(built.pins.clone())
+    Ok(())
 }
 
 fn publish(gh: &mut dyn GitHub, pins: &Pins, target: &str) -> Result<Vec<String>, String> {
@@ -514,7 +506,7 @@ impl GitHub for GhCli {
             &[
                 "--paginate",
                 "--jq",
-                ".[] | {tag: .tag_name, draft: .draft, body: (.body // \"\"), assets: [.assets[].name]}",
+                ".[] | {tag: .tag_name, draft: .draft, body: (.body // \"\"), assets: [.assets[] | select(.state == \"uploaded\") | .name]}",
             ],
         )?;
         lines
@@ -572,7 +564,7 @@ impl GitHub for GhCli {
     }
 
     fn upload(&mut self, tag: &str, files: &[PathBuf]) -> Result<(), String> {
-        let mut command = self.gh(&["release", "upload", tag]);
+        let mut command = self.gh(&["release", "upload", tag, "--clobber"]);
         let _files: &mut Command = command.args(files);
         checked(command).map(drop)
     }
@@ -676,19 +668,19 @@ fn run(args: &[String]) -> Result<String, String> {
             let built = built(&registry, Path::new(required(&options, "assets")?))?;
             let notes = built_for(required(&options, "built-for")?);
             let mut gh = github()?;
-            let pins = upload(&mut gh, &built, &read_pins()?, &notes)?;
-            fs::write(PINS, render_pins(&pins)).map_err(|err| format!("{PINS}: {err}"))?;
+            upload(&mut gh, &built, &notes)?;
+            fs::write(PINS, render_pins(&built.pins)).map_err(|err| format!("{PINS}: {err}"))?;
             let pushed = match options.get("push") {
                 Some(branch) => push(Path::new("."), branch)?,
                 None => false,
             };
             let published = match options.get("publish") {
-                Some(target) => publish(&mut gh, &pins, target)?,
+                Some(target) => publish(&mut gh, &built.pins, target)?,
                 None => Vec::new(),
             };
             Ok(format!(
                 "pinned {} tools; pushed new pins: {pushed}; published: {}",
-                pins.len(),
+                built.pins.len(),
                 published.join(" ")
             ))
         }

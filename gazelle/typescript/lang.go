@@ -200,7 +200,7 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 	sort.Strings(sources)
 	var result language.GenerateResult
 	if common.IsFile(args.Config, path.Join(args.Rel, "tsconfig.json")) {
-		parents, err := common.TSConfigParents(args.Config.RepoRoot, args.Rel)
+		parents, err := common.TSConfigParents(args.Config, args.Rel)
 		if err != nil {
 			rep.Fail(common.InPackage(args.Rel), "typescript: %s: read tsconfig.json: %v", args.Rel, err)
 			return language.GenerateResult{}

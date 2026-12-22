@@ -108,12 +108,12 @@ git config --global core.longpaths true
 
 ## Defender exclusions
 
-Real-time scanning of the output root and `.dx` slows builds. Exclude both
+Real-time scanning of the output root and `.cache\dx` slows builds. Exclude both
 (administrator):
 
 ```powershell
 Add-MpPreference -ExclusionPath 'C:\bz'
-Add-MpPreference -ExclusionPath 'C:\path\to\your\repo\.dx'
+Add-MpPreference -ExclusionPath 'C:\path\to\your\repo\.cache\dx'
 ```
 
 Use the path from `--output_user_root` if you chose another one.

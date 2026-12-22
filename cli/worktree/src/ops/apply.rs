@@ -1,5 +1,6 @@
 use crate::WorktreeError;
 
+use crate::cache::slot_caches;
 use crate::configs::base_of;
 use crate::host::{
     Download, Host, OutputBase, Snapshot, download_used, scan_downloads, scan_output_bases,
@@ -235,7 +236,9 @@ pub(super) fn apply_caches(
                 if leased_or_gone(pool, cache.slot) {
                     Some("held")
                 } else {
-                    (!host.remove_tree(&cache.path)).then_some("busy")
+                    let still_there =
+                        slot_caches(&pool.slot_path(cache.slot)).contains(&cache.path);
+                    (!still_there || !host.remove_tree(&cache.path)).then_some("busy")
                 }
             })
             .unwrap_or_else(|| Some(gate_busy_reason(pool, cache.slot)))

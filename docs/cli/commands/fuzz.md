@@ -27,7 +27,7 @@ dx fuzz --budget 90s --jobs 4
 Replay a crash dx found:
 
 ```sh
-dx run //pkg:parser_run -- --repro .dx/local/fuzz/pkg/parser/crash-<hash>
+dx run //pkg:parser_run -- --repro .cache/dx/fuzz/pkg/parser/crash-<hash>
 ```
 
 ## Usage
@@ -90,13 +90,13 @@ For Jazzer.js, list `@jazzer.js/core` in `package.json` so `node_modules` links 
 Any target tagged `dx-fuzz` with a runner named `<name>_run` next to it works. For each target, dx runs:
 
 ```sh
-bazel run //pkg:parser_run -- --time <seconds> --out .dx/local/fuzz/pkg/parser/
+bazel run //pkg:parser_run -- --time <seconds> --out .cache/dx/fuzz/pkg/parser/
 ```
 
 With `--jobs <n>`, dx also passes the jobs count to the runner:
 
 ```sh
-bazel run //pkg:parser_run -- --time <seconds> --out .dx/local/fuzz/pkg/parser/ --jobs <n>
+bazel run //pkg:parser_run -- --time <seconds> --out .cache/dx/fuzz/pkg/parser/ --jobs <n>
 ```
 
 The runner resolves the output directory against `BUILD_WORKSPACE_DIRECTORY` and writes each crash there as `crash-<hash>`. It must also replay one crash file:
@@ -119,12 +119,12 @@ Text prints `Fuzzing <label> for <n>s` on stderr before each target. `--quiet` h
 
 ```text
 dx: fuzz_crash: //pkg:parser crashed
-next: run `dx run //pkg:parser_run -- --repro .dx/local/fuzz/pkg/parser/crash-<hash>` to replay the crash.
+next: run `dx run //pkg:parser_run -- --repro .cache/dx/fuzz/pkg/parser/crash-<hash>` to replay the crash.
 ```
 
 A runner that stops for another reason prints `dx: fuzz_failed: <runner> exited <code>` and a `next:` line. dx then goes on with the next target. Run `dx explain fuzz_crash` or `dx explain fuzz_failed` to read more. No `dx-fuzz` target in scope prints `dx: no dx-fuzz targets in scope`.
 
-Crash files stay under `.dx/local/fuzz/<package>/<name>/`. The inputs the fuzzer saves stay in `corpus/` in that directory, and the next run of the target starts from them. OCaml targets keep no corpus. The `.gitignore` that `dx init` writes ignores `/.dx/local/`.
+Crash files stay under `.cache/dx/fuzz/<package>/<name>/`. The inputs the fuzzer saves stay in `corpus/` in that directory, and the next run of the target starts from them. OCaml targets keep no corpus. The `.gitignore` that `dx init` writes ignores `/.cache/dx/`.
 
 With `--output json`, dx writes `command_started`, one `error` per crash or runner failure, and `command_finished`. The code is `fuzz_crash` or `fuzz_failed`, and `next` says what to do. A `fuzz_crash` error also has `target`, `runner`, `crash_path`, and `repro`, the command that replays the crash as a list of words.
 

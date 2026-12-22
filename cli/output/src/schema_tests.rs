@@ -403,7 +403,7 @@ fn tail_samples() -> Vec<Value> {
         })
         .expect("family tools"),
         config_file_event(&ConfigFileEvent {
-            base: Some(".dx/local/config/hlint/base.yaml".to_owned()),
+            base: Some(".cache/dx/config/hlint/base.yaml".to_owned()),
             edited: Some(true),
             file: ".hlint.yaml".to_owned(),
             patch: Some("--- a/.hlint.yaml\n+++ b/.hlint.yaml\n".to_owned()),

@@ -16,8 +16,6 @@ use dx_config::LoadProblem;
 
 use crate::{GenerateError, Inputs, RootBuild, ShippedConfigs, bases_dir, references, render};
 
-const KEPT: [&str; 1] = ["local"];
-
 pub(crate) const DX_BUILD: &str = ".dx/BUILD.bazel";
 
 const LOCK_TIMEOUT: Duration = Duration::from_secs(60);
@@ -283,7 +281,7 @@ fn write_files(
             let under = format!("{path}/");
             if files.contains_key(path)
                 || files.keys().any(|rendered| rendered.starts_with(&under))
-                || user_owned(path)
+                || Path::new(path).starts_with(state::KEPT_DIR)
             {
                 continue;
             }
@@ -308,14 +306,12 @@ fn write_files(
             ));
         }
     }
-    if state::dx_dir(root).is_dir() {
-        let stale = Stale {
-            keep: &keep,
-            kept_dirs: &kept_dirs,
-        };
-        for rel in [state::DX_DIR, &bases_dir()] {
-            let _unused2 = remove_stale(&root.join(rel), rel, &stale, &mut report.deleted)?;
-        }
+    let stale = Stale {
+        keep: &keep,
+        kept_dirs: &kept_dirs,
+    };
+    for rel in [state::DX_DIR, &bases_dir()] {
+        let _unused2 = remove_stale(&root.join(rel), rel, &stale, &mut report.deleted)?;
     }
     let mut pending = Vec::new();
     for (rel, bytes) in files {
@@ -338,12 +334,6 @@ fn write_files(
         .written
         .extend(pending.iter().map(|&(_, _, rel)| rel.clone()));
     Ok(report)
-}
-
-fn user_owned(path: &str) -> bool {
-    let rest = path.strip_prefix(".dx/").unwrap_or(path);
-    let top = rest.split('/').next().unwrap_or(rest);
-    KEPT.contains(&top)
 }
 
 fn is_not_found(error: &io::Error) -> bool {
@@ -384,11 +374,11 @@ fn remove_stale(
     entries.sort();
     let mut empty = true;
     for (name, path) in entries {
-        if top && KEPT.contains(&name.as_str()) {
+        let child = format!("{rel}/{name}");
+        if child == state::KEPT_DIR {
             empty = false;
             continue;
         }
-        let child = format!("{rel}/{name}");
         let is_dir = match fs::symlink_metadata(&path) {
             Ok(metadata) => metadata.is_dir(),
             Err(error) if is_not_found(&error) => continue,
@@ -440,7 +430,7 @@ fn reference_files(root: &Path, targets: &BTreeSet<String>) -> BTreeSet<String> 
             .filter_entry(|entry| {
                 let name = entry.file_name().to_string_lossy();
                 !(name == ".git"
-                    || name == ".dx"
+                    || state::is_dx_dir(entry.path())
                     || name == "node_modules"
                     || name.starts_with("bazel-"))
             })

@@ -44,7 +44,7 @@ A few Bazel words you will see on this page:
 - [`dx typecheck`](quality.md): run type checkers.
 - [`dx format`](quality.md): check or rewrite formatting.
 - [`dx check`](check.md): run generate, format, lint and typecheck in order.
-- [`dx clean`](clean.md): reset the rebuildable state in `.dx/local`.
+- [`dx clean`](clean.md): reset the rebuildable state in `.cache/dx`.
 - [`dx lock`](lock.md): update `MODULE.bazel.lock`, or check that it is current.
 - [`dx generate`](generate.md): update BUILD files with Gazelle.
 - [`dx sync`](sync.md): select the tools and generated sources, and refresh the IDE files.

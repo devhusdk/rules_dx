@@ -298,7 +298,7 @@ jobs:
             fi
             case "$id" in
               test|build)
-                cp .dx/local/timings/report.json "$reports/profile-$id.json" 2>/dev/null || true
+                cp .cache/dx/timings/report.json "$reports/profile-$id.json" 2>/dev/null || true
                 ;;
             esac
             if [ "$rc" -eq 0 ]; then
@@ -628,10 +628,10 @@ jobs:
           artifact-ids: ${{ steps.corpus.outputs.id }}
           run-id: ${{ steps.corpus.outputs.run }}
           github-token: ${{ github.token }}
-          path: .dx/local/fuzz
+          path: .cache/dx/fuzz
       - name: Drop crash inputs from the restored corpus
         if: ${{ steps.corpus.outputs.id != '' }}
-        run: find .dx/local/fuzz -type f -name 'crash-*' -delete
+        run: find .cache/dx/fuzz -type f -name 'crash-*' -delete
       - name: Fuzz the dx-fuzz targets
         env:
           FUZZ_TIME: ${{ inputs.fuzz_time }}
@@ -644,13 +644,13 @@ jobs:
         if: ${{ success() && github.ref == format('refs/heads/{0}', steps.corpus.outputs.branch) }}
         uses: devhusdk/rules_dx/.github/actions/assert-no-secret@2c79d159c4a695e38d8aa9554c605a29983877a4 # main
         with:
-          path: .dx/local/fuzz
+          path: .cache/dx/fuzz
       - name: Upload the fuzz corpus
         if: ${{ always() && steps.scan-corpus.outcome == 'success' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ${{ steps.corpus.outputs.name }}
-          path: .dx/local/fuzz
+          path: .cache/dx/fuzz
           if-no-files-found: ignore
           retention-days: 30
           overwrite: true
@@ -659,13 +659,13 @@ jobs:
         if: ${{ failure() }}
         uses: devhusdk/rules_dx/.github/actions/assert-no-secret@2c79d159c4a695e38d8aa9554c605a29983877a4 # main
         with:
-          path: .dx/local/fuzz
+          path: .cache/dx/fuzz
       - name: Upload the crashes
         if: ${{ always() && steps.scan-crashes.outcome == 'success' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: dx-fuzz-crashes
-          path: .dx/local/fuzz/**/crash-*
+          path: .cache/dx/fuzz/**/crash-*
           if-no-files-found: ignore
           retention-days: 30
   deploy-dry-run:
@@ -739,13 +739,13 @@ jobs:
         if: ${{ github.event_name == 'push' && !cancelled() }}
         uses: devhusdk/rules_dx/.github/actions/assert-no-secret@2c79d159c4a695e38d8aa9554c605a29983877a4 # main
         with:
-          path: .dx/local/bench/last.json
+          path: .cache/dx/bench/last.json
       - name: Upload the results
         if: ${{ always() && steps.scan-bench.outcome == 'success' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: dx-bench-linux_x86_64
-          path: .dx/local/bench/last.json
+          path: .cache/dx/bench/last.json
           if-no-files-found: ignore
           retention-days: 90
   dx-ci:

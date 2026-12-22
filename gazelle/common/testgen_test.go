@@ -88,7 +88,7 @@ func ruleSummary(rules []*rule.Rule) string {
 }
 
 func existingFile(rules ...*rule.Rule) *rule.File {
-	f := &rule.File{}
+	f := rule.EmptyFile("BUILD.bazel", "")
 	f.Rules = append(f.Rules, rules...)
 	return f
 }

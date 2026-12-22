@@ -3,11 +3,13 @@ package python
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
 	"github.com/devhusdk/rules_dx/gazelle/common/treetest"
 
+	"github.com/bazel-contrib/bazel-gazelle/v2/merger"
 	"github.com/bazel-contrib/bazel-gazelle/v2/rule"
 	"github.com/bazelbuild/bazel-gazelle/config"
 	"github.com/bazelbuild/bazel-gazelle/language"
@@ -43,6 +45,30 @@ func TestRuffHintKeptForNestedOverrideWhenInitOwned(t *testing.T) {
 	got := withRuffHint(nested, nil, ruffAt(nested), "pkg")
 	if strings.Join(got, ",") != ":ruff_config" {
 		t.Errorf("override hints = %v, want [:ruff_config]", got)
+	}
+}
+
+func TestRuffConfigKeepsHandwrittenData(t *testing.T) {
+	const build = `dx_tool_config(
+    name = "ruff_config",
+    src = "ruff.toml",
+    data = ["shared.toml"],
+    tool = "ruff",
+)
+`
+	root := t.TempDir()
+	regular := treetest.Write(t, root, map[string]string{"ruff.toml": "extend = \"shared.toml\"\n", "shared.toml": ""})
+	file, err := rule.LoadData("BUILD.bazel", "", []byte(build))
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg := config.New()
+	cfg.RepoRoot = root
+	configureRuff(cfg, "", file, nil)
+	result := newLang().GenerateRules(language.GenerateArgs{Config: cfg, Dir: root, RegularFiles: regular, File: file})
+	merger.MergeFile(file, result.Empty, result.Gen, merger.PreResolve, pythonKinds, nil)
+	if got := file.Rules[0].AttrStrings("data"); !slices.Equal(got, []string{"shared.toml"}) {
+		t.Errorf("data = %v, want the handwritten [shared.toml]", got)
 	}
 }
 

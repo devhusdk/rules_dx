@@ -1,0 +1,11 @@
+load("@rules_dx//go:defs.bzl", "go_library")
+
+go_library(
+    name = "embed_kept",
+    srcs = ["kept.go"],
+    embedsrcs = [
+        "gone.txt",
+        "made.txt",  # keep
+    ],
+    visibility = ["//visibility:public"],
+)

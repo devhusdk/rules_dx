@@ -19,7 +19,7 @@ const HONORED: &[(&str, &str, &[u32])] = &[
     ),
     (
         "t.rs",
-        "// @_LINE - reason: thin shim, issue: 1055, policy: docs/cli/commands/build-test-coverage.md",
+        "// @_LINE - reason: thin shim, issue: 1055, policy: docs/cli/commands/coverage.md",
         &[1],
     ),
     (
@@ -269,12 +269,9 @@ fn a_directive_without_a_reason_fails_on_its_line() {
 #[test]
 fn a_policy_without_a_reason_is_rejected() {
     for (text, lineno) in [
+        ("// @_LINE - policy: docs/cli/commands/coverage.md", 1),
         (
-            "// @_LINE - policy: docs/cli/commands/build-test-coverage.md",
-            1,
-        ),
-        (
-            "    // policy: docs/cli/commands/build-test-coverage.md\n    // @_LINE\n    1",
+            "    // policy: docs/cli/commands/coverage.md\n    // @_LINE\n    1",
             2,
         ),
         ("    // policy:   \n    // @_LINE\n    1", 2),

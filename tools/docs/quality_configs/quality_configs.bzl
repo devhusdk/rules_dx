@@ -1,27 +1,28 @@
 """Renders the quality configs page from core/quality/tools.bzl."""
 
 load("@bazel_skylib//rules:write_file.bzl", "write_file")
-load("//core/quality:tool_config_docs.bzl", "default_tools_table", "tool_config_table")
-load("//core/quality:tools.bzl", "TOOLS")
+load("//core/quality:tool_config_docs.bzl", "config_source_list", "default_tools_table", "tool_config_table")
 
 visibility(["//docs"])
-
-_UNGENERATED_EXT = {"biome": "json"}
 
 _INTRO = [
     "# Quality configs",
     "",
-    "rules_dx ships one strict config per tool. To change it, point the tool at your own config: edit the tool's native file at your repo root. The Native files table lists the file each tool reads.",
+    "This page shows you which config file each tool reads and which tools run by default.",
     "",
-    "| Tool | Source | Native file | Shipped config |",
-    "| --- | --- | --- | --- |",
-]
-
-_NATIVE_FILES = [
+    "rules_dx ships a strict config for most tools. They are in [`core/quality/configs`](https://github.com/devhusdk/rules_dx/tree/main/core/quality/configs). To use your own, see [Change a rule](cli/commands/quality-tools.md#change-a-rule).",
     "",
     "## Native files",
     "",
-    "Edit the tool's root file to change a rule. Where the Base column says `override copy`, `dx config override <tool>` writes that file as a copy of the shipped config, and you edit the copy.",
+    "- **Root file:** dx uses this file when it is at the root of your workspace. When a tool lists more than one, dx uses the first one it finds. `none` means dx looks for no file there.",
+    "- **File you can bind:** the name your file must end in when you bind it with `dx_tool_config`.",
+    "- **`dx config override` writes:** the copy of the shipped config that `dx config override <tool>` makes at the root for you to edit.",
+    "",
+]
+
+_CONFIG_SOURCES = [
+    "",
+    "These shipped configs build on rules from the tool's own project:",
     "",
 ]
 
@@ -33,26 +34,9 @@ _DEFAULT_TOOLS = [
     "",
 ]
 
-def _native(config):
-    names = config.files or [("*" + suffix) if suffix.startswith(".") else suffix for suffix in config.suffixes]
-    return ", ".join(["`%s`" % name for name in names])
-
 def quality_configs_page():
     """Returns the lines of the quality configs page."""
-    rows = []
-    for tool in sorted(TOOLS, key = lambda tool: tool.id):
-        config = tool.config
-        ext = config.ext or _UNGENERATED_EXT.get(tool.id, "")
-        if not config.ships_config or not ext:
-            continue
-        rows.append("| `%s` | %s | %s | `core/quality/configs/%s/config.%s` |" % (
-            tool.id,
-            config.config_source,
-            _native(config),
-            config.config_dir or tool.id,
-            ext,
-        ))
-    return _INTRO + rows + _NATIVE_FILES + tool_config_table() + _DEFAULT_TOOLS + default_tools_table()
+    return _INTRO + tool_config_table() + _CONFIG_SOURCES + config_source_list() + _DEFAULT_TOOLS + default_tools_table()
 
 def quality_configs_docs(name, page):
     """Declares the generated quality configs page."""

@@ -45,11 +45,11 @@ func LocalSources(file *rule.File, r *rule.Rule, attr string) []string {
 	return out
 }
 
-func ListsUnder(file *rule.File, kinds map[string]rule.KindInfo, dir string) bool {
+func Lists(file *rule.File, kinds map[string]rule.KindInfo, match func(src string) bool) bool {
 	return file != nil && slices.ContainsFunc(file.Rules, func(r *rule.Rule) bool {
 		_, managed := kinds[r.Kind()]
 		return managed && slices.ContainsFunc(r.AttrKeys(), func(attr string) bool {
-			return slices.ContainsFunc(LocalSources(file, r, attr), func(src string) bool { return strings.HasPrefix(src, dir+"/") })
+			return slices.ContainsFunc(LocalSources(file, r, attr), match)
 		})
 	})
 }

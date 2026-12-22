@@ -1,6 +1,7 @@
 package common
 
 import (
+	"errors"
 	"io/fs"
 	"iter"
 	"os"
@@ -118,10 +119,21 @@ func IsFile(c *config.Config, rel string) bool {
 	return exists && !dir
 }
 
-func RegularFile(name string) bool {
-	info, err := os.Stat(name)
-	return err == nil && info.Mode().IsRegular()
+var ErrNotRegular = errors.New("not a regular file")
+
+func regular(mode fs.FileMode) bool {
+	return mode&(fs.ModeDir|fs.ModeNamedPipe|fs.ModeSocket|fs.ModeDevice) == 0
 }
+
+func CheckRegular(name string) error {
+	info, err := os.Stat(name)
+	if err == nil && !regular(info.Mode()) {
+		return &fs.PathError{Op: "open", Path: name, Err: ErrNotRegular}
+	}
+	return err
+}
+
+func RegularFile(name string) bool { return CheckRegular(name) == nil }
 
 func Exists(c *config.Config, rel string) bool {
 	exists, _ := pathKind(c, rel)

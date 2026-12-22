@@ -2,6 +2,7 @@ package rust
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
 	"io/fs"
 	"maps"
@@ -162,20 +163,17 @@ func planCorpus(args language.GenerateArgs, hasOtherGen bool) *corpusPlan {
 		if slash == "" {
 			slash = "."
 		}
-		if skipCorpusFile(slash) || !maybeRegular(args.Config, name, entry) {
+		typ := corpusType(path.Base(slash))
+		if typ == "" || skipCorpusFile(slash) || fixtureOwned[slash] || localSiblings[slash] {
 			return nil
 		}
-		base := path.Base(slash)
-		switch {
-		case isStarlarkSource(base):
-			add("starlark", slash)
-		case strings.HasSuffix(base, ".md"):
-			add("markdown", slash)
-		case strings.HasSuffix(base, ".toml"):
-			add("toml", slash)
-		case strings.HasSuffix(base, ".json"):
+		if err := checkRegular(args.Config, name, entry); err != nil {
+			if common.Lists(args.File, corpusKinds(), func(src string) bool { return src == slash }) {
+				common.FailRead(plan.fail, languageName, rel, slash, err)
+			}
 			return nil
 		}
+		add(typ, slash)
 		return nil
 	})
 	if args.File != nil {
@@ -274,12 +272,26 @@ func skipCorpusFile(slash string) bool {
 		strings.Contains(slash, ".local.")
 }
 
-func maybeRegular(c *config.Config, name string, entry fs.DirEntry) bool {
-	if entry.IsDir() || entry.Type().IsRegular() {
-		return !entry.IsDir()
+func checkRegular(c *config.Config, name string, entry fs.DirEntry) error {
+	if entry.Type().IsRegular() {
+		return nil
 	}
-	info, err := os.Stat(filepath.Join(c.RepoRoot, filepath.FromSlash(name)))
-	return err != nil || info.Mode().IsRegular()
+	if err := common.CheckRegular(filepath.Join(c.RepoRoot, filepath.FromSlash(name))); errors.Is(err, common.ErrNotRegular) {
+		return err
+	}
+	return nil
+}
+
+func corpusType(base string) string {
+	switch {
+	case isStarlarkSource(base):
+		return "starlark"
+	case strings.HasSuffix(base, ".md"):
+		return "markdown"
+	case strings.HasSuffix(base, ".toml"):
+		return "toml"
+	}
+	return ""
 }
 
 func isStarlarkSource(base string) bool {
@@ -421,7 +433,7 @@ func excludedStarlark(args language.GenerateArgs, fail common.FailFunc) []string
 				}
 				return nil
 			}
-			if skipCorpusFile(slash) || !isStarlarkSource(path.Base(slash)) || !maybeRegular(args.Config, name, entry) {
+			if skipCorpusFile(slash) || !isStarlarkSource(path.Base(slash)) || checkRegular(args.Config, name, entry) != nil {
 				return nil
 			}
 			pkg := packageOf(path.Dir(slash))
@@ -478,7 +490,7 @@ func indexForeignCorpus(c *config.Config) map[string]map[string]bool {
 			}
 			return nil
 		}
-		if (base != "BUILD.bazel" && base != "BUILD") || !maybeRegular(c, rel, entry) {
+		if (base != "BUILD.bazel" && base != "BUILD") || checkRegular(c, rel, entry) != nil {
 			return nil
 		}
 		name := filepath.Join(c.RepoRoot, filepath.FromSlash(rel))

@@ -769,6 +769,19 @@ fn platform_table_rejects_unknown_cpus_and_guest_support() {
 }
 
 #[test]
+fn an_unsupported_host_says_why() {
+    let mut table = sample_platforms();
+    table["platforms"]["linux_arm64"]["supported"] = serde_json::json!(false);
+    assert!(platform_table(&table).is_err());
+    table["platforms"]["linux_arm64"]["unsupported"] = serde_json::json!("");
+    assert!(platform_table(&table).is_err());
+    table["platforms"]["linux_arm64"]["unsupported"] = serde_json::json!("no runner");
+    assert!(platform_table(&table).is_ok());
+    table["platforms"]["linux_arm64"]["supported"] = serde_json::json!(true);
+    assert!(platform_table(&table).is_err());
+}
+
+#[test]
 fn platform_table_checks_names_and_emulators() {
     let mut table = sample_platforms();
     table["platforms"]["linux_arm64"]["emulated_by"] = serde_json::json!("web_wasm32");

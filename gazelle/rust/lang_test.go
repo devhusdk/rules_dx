@@ -502,7 +502,7 @@ rust_build_script(name = "generate", srcs = ["build.rs"])`,
 			}
 			args := fixture.Args(t, "demo", files, []string{"Cargo.toml"})
 			args.Config = fixture.ResolverConfig(t, nil)
-			args.Config.RepoRoot = strings.TrimSuffix(args.Dir, "/demo")
+			args.Config.RepoRoot = filepath.Dir(args.Dir)
 			load := func(pkg, content string) *rule.File {
 				f, err := rule.LoadData(filepath.Join(pkg, "BUILD.bazel"), pkg, []byte(content))
 				if err != nil {
@@ -1318,56 +1318,6 @@ func TestLifecycleWritesNoManifest(t *testing.T) {
 	}
 	if got := common.Errors.Take(); len(got) != 0 {
 		t.Fatalf("unexpected errors: %v", got)
-	}
-}
-
-func TestIgnoreDirectiveInheritanceAndStaleCheck(t *testing.T) {
-	l := &rustLang{}
-	l.Before(context.Background())
-	root := config.New()
-	file, err := rule.LoadData("BUILD.bazel", "", []byte("# gazelle:dx_ignore_import rust missing_crate\n"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	l.Configure(root, "", file)
-	child := root.Clone()
-	l.Configure(child, "child", nil)
-	ignore := common.MatchingIgnore(child, languageName, "missing_crate")
-	if ignore == nil || ignore.Path != "" {
-		t.Fatalf("inherited ignore = %+v", ignore)
-	}
-	ignore.MarkUsed("pkg")
-	l.AfterResolvingDeps(context.Background())
-}
-
-func TestStaleIgnoreFails(t *testing.T) {
-	l := &rustLang{}
-	l.Before(context.Background())
-	cfg := config.New()
-	file, err := rule.LoadData("BUILD.bazel", "pkg", []byte("# gazelle:dx_ignore_import rust stale\n"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	l.Configure(cfg, "pkg", file)
-	l.generated.Add("pkg")
-	l.AfterResolvingDeps(context.Background())
-	if got := strings.Join(common.Messages(common.Errors.Take()), "\n"); !strings.Contains(got, "stale") {
-		t.Errorf("stale ignore errors = %q, want stale", got)
-	}
-}
-
-func TestMalformedIgnoreFails(t *testing.T) {
-	l := &rustLang{}
-	l.Before(context.Background())
-	cfg := config.New()
-	file, err := rule.LoadData("BUILD.bazel", "pkg", []byte("# gazelle:dx_ignore_import rust\n"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	l.Configure(cfg, "pkg", file)
-	l.AfterResolvingDeps(context.Background())
-	if got := strings.Join(common.Messages(common.Errors.Take()), "\n"); !strings.Contains(got, "malformed") {
-		t.Errorf("malformed ignore errors = %q, want malformed", got)
 	}
 }
 

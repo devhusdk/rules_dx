@@ -368,7 +368,7 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 			claimants = append(claimants, Claimant{Name: common.BinaryName(p.name), Source: p.main, Kind: binaryKind})
 		}
 	}
-	if err := checkClaims(args.File, args.OtherGen, claimants); err != nil {
+	if err := common.CheckClaims(args.File, args.OtherGen, claimants); err != nil {
 		rep.Fail(common.InPackage(args.Rel), "python: %s: %v", args.Rel, err)
 		return language.GenerateResult{}
 	}
@@ -411,7 +411,7 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 		keepIgnoredDeps(args, r, refs)
 		result.Gen = append(result.Gen, r)
 		result.Imports = append(result.Imports, common.WrapRefImportSet(mergeRefs(refs)))
-		if p.entry && !common.CoveredBinary(args.File, binaryKind, common.BinaryName(p.name), servesMain(p.main)) {
+		if p.entry && !common.CoveredBinary(args.File, binaryKind, common.BinaryName(p.name), servesMain(p.main)) && !common.HasOwnMain(args, pythonKinds, common.ExistingRule(args.File, binaryKind, common.BinaryName(p.name)), IsEntryFile) {
 			bin := rule.NewRule(binaryKind, common.BinaryName(p.name))
 			bin.SetAttr("main", p.main)
 			bin.SetAttr("imports", imports)
@@ -483,16 +483,6 @@ func conftestLabels(c *config.Config, rel string, sources []string) []string {
 		}
 	}
 	return labels
-}
-
-func claimKind(c Claimant) string {
-	if c.Kind != "" {
-		return c.Kind
-	}
-	if IsTestFile(c.Source) {
-		return testKind
-	}
-	return libraryKind
 }
 
 func keptSources(args language.GenerateArgs, existing *rule.Rule, owned map[string]bool, srcs []string) []string {
@@ -571,15 +561,6 @@ func isPythonKind(kind string) bool {
 	return ok
 }
 
-func checkClaims(file *rule.File, other []*rule.Rule, claimants []Claimant) error {
-	filled := make([]Claimant, len(claimants))
-	for i, c := range claimants {
-		c.Kind = claimKind(c)
-		filled[i] = c
-	}
-	return common.CheckClaims(file, other, filled)
-}
-
 func servesMain(main string) func(*rule.Rule) bool {
 	return func(r *rule.Rule) bool {
 		if m := r.AttrString("main"); m != "" {
@@ -609,7 +590,7 @@ func mergeStale(args language.GenerateArgs, result language.GenerateResult) lang
 		case testKind:
 			return r.AttrString("runner") == ""
 		case binaryKind:
-			return common.GeneratedBinary(r, "deps")
+			return common.GeneratedBinary(r, "deps") && !common.HasOwnMain(args, pythonKinds, r, IsEntryFile)
 		case ruffKind:
 			return r.AttrString("tool") == ruffTool
 		}

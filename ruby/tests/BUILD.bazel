@@ -1,4 +1,3 @@
-load("//core:platform_key.bzl", "except_on")
 load("//core/modules:versions.bzl", "RUBY_VERSION")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
@@ -93,7 +92,6 @@ rebuilt_identical_test(
     name = "bundle_install_rebuilt_identical_test",
     size = "medium",
     target = ":installed_gems",
-    target_compatible_with = except_on(["@platforms//os:macos"]),
 )
 
 no_build_paths_test(

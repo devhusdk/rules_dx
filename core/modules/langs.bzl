@@ -1,6 +1,6 @@
 """Generated from every <lang>/lang.json by //core/modules:lang_projections; refresh with `bazel run //core/modules:update_lang_projections`."""
 
-visibility(["//ansible/...", "//core/...", "//haskell/...", "//julia/...", "//ruby/...", "//tools/..."])
+visibility(["//ansible/...", "//core/...", "//haskell/...", "//julia/...", "//ocaml/...", "//ruby/...", "//tools/..."])
 
 LANGS = json.decode("""{
   "android": {
@@ -2782,6 +2782,58 @@ LANGS = json.decode("""{
       ]
     },
     "title": "OCaml",
+    "toolchains": {
+      "extra": [
+        {
+          "name": "profile",
+          "side": "both",
+          "target": "@dx_ocaml_toolchains__{os}_{cpu}//:{emitter}_profile",
+          "type": "@rules_dx//ocaml:profile_toolchain_type",
+          "variants": {
+            "emitter": {
+              "sys": {
+                "constraints": [
+                  "@rules_dx//ocaml/private/toolchain/platform/executor:sys"
+                ]
+              },
+              "vm": {
+                "constraints": [
+                  "@rules_dx//ocaml/private/toolchain/platform/executor:vm"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "name": "vm",
+          "side": "exec",
+          "target": "@dx_ocaml_toolchains__{os}_{cpu}//:vm",
+          "type": "@rules_dx//ocaml:exec_toolchain_type"
+        }
+      ],
+      "platforms": [
+        "linux_arm64",
+        "linux_x86_64",
+        "macos_arm64"
+      ],
+      "side": "both",
+      "target": "@dx_ocaml_toolchains__{os}_{cpu}//:{emitter}",
+      "type": "@rules_dx//ocaml:toolchain_type",
+      "variants": {
+        "emitter": {
+          "sys": {
+            "constraints": [
+              "@rules_dx//ocaml/private/toolchain/platform/executor:sys"
+            ]
+          },
+          "vm": {
+            "constraints": [
+              "@rules_dx//ocaml/private/toolchain/platform/executor:vm"
+            ]
+          }
+        }
+      }
+    },
     "tools": [
       "topiary",
       "zanuda"

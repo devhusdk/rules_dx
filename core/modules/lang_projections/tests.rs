@@ -94,7 +94,7 @@ fn langs_bzl_drops_the_schema_key() {
         skeleton,
         format!(
             "\"\"\"{REFRESH}\"\"\"\n\n\
-             visibility([\"//ansible/...\", \"//core/...\", \"//haskell/...\", \"//julia/...\", \"//ruby/...\", \"//tools/...\"])\n\n\
+             visibility([\"//ansible/...\", \"//core/...\", \"//haskell/...\", \"//julia/...\", \"//ocaml/...\", \"//ruby/...\", \"//tools/...\"])\n\n\
              LANGS = json.decode(...)\n\n\
              CORE_FAMILIES = json.decode(...)\n\n\
              NON_LANGUAGES = json.decode(...)\n"

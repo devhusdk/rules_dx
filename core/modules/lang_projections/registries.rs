@@ -31,7 +31,7 @@ pub(super) fn langs_bzl(manifests: &Manifests, core: &Value) -> Result<String, S
         &by_manifest_name(&manifests.non_languages)?,
     )?;
     Ok(format!(
-        "\"\"\"{REFRESH}\"\"\"\n\nvisibility([\"//ansible/...\", \"//core/...\", \"//haskell/...\", \"//julia/...\", \"//ruby/...\", \"//tools/...\"])\n\n{langs_line}\n{core_line}\n{others_line}"
+        "\"\"\"{REFRESH}\"\"\"\n\nvisibility([\"//ansible/...\", \"//core/...\", \"//haskell/...\", \"//julia/...\", \"//ocaml/...\", \"//ruby/...\", \"//tools/...\"])\n\n{langs_line}\n{core_line}\n{others_line}"
     ))
 }
 

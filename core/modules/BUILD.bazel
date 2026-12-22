@@ -107,6 +107,7 @@ TOOLCHAINS = [
     "haskell",
     "lua",
     "msix",
+    "ocaml",
     "perl",
     "php",
     "powershell",

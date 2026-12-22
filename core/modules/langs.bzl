@@ -5,17 +5,6 @@ visibility(["//ansible/...", "//core/...", "//haskell/...", "//julia/...", "//ru
 LANGS = json.decode("""{
   "android": {
     "ecosystems": [],
-    "entry_points": [
-      "android_java_library",
-      "android_kotlin_library",
-      "android_apk",
-      "android_apk_set",
-      "android_check",
-      "android_sign",
-      "android_adb_install",
-      "android_adb_start",
-      "android_adb_log"
-    ],
     "family": "core",
     "lockfiles": [],
     "manifests": [],
@@ -39,6 +28,7 @@ LANGS = json.decode("""{
         ]
       },
       "bzl": "android/private/quality:android_sdk.bzl",
+      "classes": [],
       "file_extensions": [],
       "licenses": [
         "android-sdk-license"
@@ -68,9 +58,6 @@ LANGS = json.decode("""{
     "depcheck": "ansible",
     "ecosystems": [
       "ansible"
-    ],
-    "entry_points": [
-      "ansible_library"
     ],
     "family": "core",
     "lockfiles": [
@@ -141,14 +128,6 @@ LANGS = json.decode("""{
       ]
     },
     "ecosystems": [],
-    "entry_points": [
-      "api_spec_go_client",
-      "api_spec_library",
-      "api_spec_python_client",
-      "api_spec_rust_client",
-      "api_spec_typescript_client",
-      "api_spec_protobuf_doc_shard"
-    ],
     "family": "generation",
     "lockfiles": [],
     "manifests": [],
@@ -199,19 +178,6 @@ LANGS = json.decode("""{
   },
   "apple": {
     "ecosystems": [],
-    "entry_points": [
-      "apple_ios_app",
-      "apple_ios_app_test",
-      "apple_ios_xcframework",
-      "apple_ios_export",
-      "apple_macos_app",
-      "apple_macos_sign",
-      "apple_macos_notarize",
-      "apple_simulator_boot",
-      "apple_simulator_install",
-      "apple_simulator_launch",
-      "apple_dynamic_xcframework_import"
-    ],
     "family": "core",
     "lockfiles": [],
     "manifests": [],
@@ -244,9 +210,6 @@ LANGS = json.decode("""{
   },
   "asciidoc": {
     "ecosystems": [],
-    "entry_points": [
-      "asciidoc_library"
-    ],
     "family": "core",
     "lockfiles": [],
     "manifests": [],
@@ -286,12 +249,6 @@ LANGS = json.decode("""{
     },
     "ecosystems": [
       "npm"
-    ],
-    "entry_points": [
-      "astro_library",
-      "astro_build",
-      "astro_test",
-      "astro_doc_shard"
     ],
     "family": "core",
     "lockfiles": [
@@ -348,12 +305,6 @@ LANGS = json.decode("""{
       ]
     },
     "ecosystems": [],
-    "entry_points": [
-      "avro_library",
-      "avro_cc_library",
-      "avro_java_library",
-      "avro_doc_shard"
-    ],
     "family": "generation",
     "lockfiles": [],
     "manifests": [],
@@ -401,10 +352,6 @@ LANGS = json.decode("""{
   "bicep": {
     "ecosystems": [
       "bicep"
-    ],
-    "entry_points": [
-      "bicep_library",
-      "bicep_registry_module"
     ],
     "family": "core",
     "lockfiles": [
@@ -475,12 +422,6 @@ LANGS = json.decode("""{
   },
   "capnproto": {
     "ecosystems": [],
-    "entry_points": [
-      "capnproto_cc_library",
-      "capnproto_java_library",
-      "capnproto_library",
-      "capnproto_rust_library"
-    ],
     "family": "generation",
     "lockfiles": [],
     "manifests": [],
@@ -553,15 +494,6 @@ LANGS = json.decode("""{
       ]
     },
     "ecosystems": [],
-    "entry_points": [
-      "cc_library",
-      "cc_objc_library",
-      "cc_binary",
-      "cc_test",
-      "cc_fuzz_test",
-      "cc_bench",
-      "cc_doc_shard"
-    ],
     "family": "core",
     "lockfiles": [],
     "manifests": [],
@@ -646,9 +578,6 @@ LANGS = json.decode("""{
   },
   "cloudformation": {
     "ecosystems": [],
-    "entry_points": [
-      "cloudformation_library"
-    ],
     "family": "core",
     "lockfiles": [],
     "manifests": [],
@@ -697,9 +626,6 @@ LANGS = json.decode("""{
   },
   "cmake": {
     "ecosystems": [],
-    "entry_points": [
-      "cmake_library"
-    ],
     "family": "core",
     "lockfiles": [],
     "manifests": [
@@ -757,15 +683,6 @@ LANGS = json.decode("""{
     "ecosystems": [
       "nuget"
     ],
-    "entry_points": [
-      "csharp_proto_library",
-      "csharp_library",
-      "csharp_binary",
-      "csharp_test",
-      "csharp_bench",
-      "csharp_fuzz_test",
-      "csharp_doc_shard"
-    ],
     "family": "core",
     "lockfiles": [
       "nuget.lock.json",
@@ -818,14 +735,6 @@ LANGS = json.decode("""{
   },
   "cuda": {
     "ecosystems": [],
-    "entry_points": [
-      "cuda_library",
-      "cuda_binary",
-      "cuda_test",
-      "cuda_objects",
-      "cuda_component_library",
-      "cuda_doc_shard"
-    ],
     "family": "core",
     "lockfiles": [],
     "manifests": [],
@@ -894,14 +803,6 @@ LANGS = json.decode("""{
     },
     "ecosystems": [
       "dub"
-    ],
-    "entry_points": [
-      "d_library",
-      "d_binary",
-      "d_test",
-      "d_fuzz_test",
-      "d_bench",
-      "d_doc_shard"
     ],
     "family": "core",
     "lockfiles": [
@@ -1030,16 +931,6 @@ LANGS = json.decode("""{
     "ecosystems": [
       "pub"
     ],
-    "entry_points": [
-      "dart_codegen",
-      "dart_package_metadata",
-      "dart_library",
-      "dart_binary",
-      "dart_test",
-      "dart_bench",
-      "dart_config",
-      "dart_doc_shard"
-    ],
     "family": "core",
     "lockfiles": [
       "pubspec.lock"
@@ -1112,9 +1003,6 @@ LANGS = json.decode("""{
   },
   "dockerfile": {
     "ecosystems": [],
-    "entry_points": [
-      "dockerfile_library"
-    ],
     "family": "core",
     "lockfiles": [],
     "manifests": [],
@@ -1175,7 +1063,6 @@ LANGS = json.decode("""{
     "ecosystems": [
       "nuget"
     ],
-    "entry_points": [],
     "family": "core",
     "lockfiles": [
       "paket.lock"
@@ -1207,6 +1094,7 @@ LANGS = json.decode("""{
         ]
       },
       "bzl": "dotnet/private/quality:dotnet.bzl",
+      "classes": [],
       "file_extensions": []
     },
     "title": ".NET",
@@ -1248,14 +1136,6 @@ LANGS = json.decode("""{
     },
     "ecosystems": [
       "hex"
-    ],
-    "entry_points": [
-      "elixir_app",
-      "elixir_bench",
-      "elixir_escript_archive",
-      "elixir_escript_headers",
-      "elixir_test",
-      "elixir_doc_shard"
     ],
     "family": "core",
     "lockfiles": [
@@ -1346,20 +1226,6 @@ LANGS = json.decode("""{
     "ecosystems": [
       "hex"
     ],
-    "entry_points": [
-      "erlang_app",
-      "erlang_bench",
-      "erlang_bytecode",
-      "erlang_ct_suite_test",
-      "erlang_erlc_opts",
-      "erlang_escript_archive",
-      "erlang_eunit_test",
-      "erlang_nif",
-      "erlang_release",
-      "erlang_test_app",
-      "erlang_xrl_yrl",
-      "erlang_doc_shard"
-    ],
     "family": "core",
     "lockfiles": [
       "mix.lock"
@@ -1430,13 +1296,6 @@ LANGS = json.decode("""{
   },
   "flatbuffers": {
     "ecosystems": [],
-    "entry_points": [
-      "flatbuffers_library",
-      "flatbuffers_cc_library",
-      "flatbuffers_java_library",
-      "flatbuffers_rust_library",
-      "flatbuffers_conform_test"
-    ],
     "family": "generation",
     "lockfiles": [],
     "manifests": [],
@@ -1486,18 +1345,6 @@ LANGS = json.decode("""{
     "ecosystems": [
       "pub"
     ],
-    "entry_points": [
-      "flutter_gen_l10n",
-      "flutter_library",
-      "flutter_test",
-      "flutter_application",
-      "flutter_font_family",
-      "flutter_font",
-      "flutter_web_app",
-      "flutter_web_bundle",
-      "flutter_android_app",
-      "flutter_ios_app"
-    ],
     "family": "core",
     "lockfiles": [
       "pubspec.lock"
@@ -1539,12 +1386,6 @@ LANGS = json.decode("""{
     },
     "ecosystems": [
       "fpm"
-    ],
-    "entry_points": [
-      "fortran_library",
-      "fortran_binary",
-      "fortran_test",
-      "fortran_doc_shard"
     ],
     "family": "core",
     "lockfiles": [
@@ -1636,14 +1477,6 @@ LANGS = json.decode("""{
     "ecosystems": [
       "nuget"
     ],
-    "entry_points": [
-      "fsharp_library",
-      "fsharp_binary",
-      "fsharp_test",
-      "fsharp_bench",
-      "fsharp_fuzz_test",
-      "fsharp_doc_shard"
-    ],
     "family": "core",
     "lockfiles": [
       "paket.lock"
@@ -1696,14 +1529,6 @@ LANGS = json.decode("""{
     },
     "ecosystems": [
       "go"
-    ],
-    "entry_points": [
-      "go_library",
-      "go_binary",
-      "go_test",
-      "go_fuzz_test",
-      "go_bench",
-      "go_doc_shard"
     ],
     "family": "core",
     "lockfiles": [
@@ -1794,13 +1619,6 @@ LANGS = json.decode("""{
     },
     "ecosystems": [
       "cabal"
-    ],
-    "entry_points": [
-      "haskell_library",
-      "haskell_binary",
-      "haskell_test",
-      "haskell_bench",
-      "haskell_doc_shard"
     ],
     "family": "core",
     "lockfiles": [
@@ -1932,9 +1750,6 @@ LANGS = json.decode("""{
   },
   "helm": {
     "ecosystems": [],
-    "entry_points": [
-      "helm_library"
-    ],
     "family": "core",
     "lockfiles": [],
     "manifests": [
@@ -1992,14 +1807,6 @@ LANGS = json.decode("""{
     },
     "ecosystems": [
       "maven"
-    ],
-    "entry_points": [
-      "java_library",
-      "java_binary",
-      "java_test",
-      "java_fuzz_test",
-      "java_bench",
-      "java_doc_shard"
     ],
     "family": "core",
     "lockfiles": [
@@ -2098,17 +1905,6 @@ LANGS = json.decode("""{
     },
     "ecosystems": [
       "npm"
-    ],
-    "entry_points": [
-      "javascript_library",
-      "javascript_wasm_bindgen_library",
-      "javascript_binary",
-      "javascript_test",
-      "javascript_bench",
-      "javascript_fuzz_test",
-      "javascript_web_app",
-      "javascript_web_bundle",
-      "javascript_doc_shard"
     ],
     "family": "core",
     "lockfiles": [
@@ -2217,16 +2013,6 @@ LANGS = json.decode("""{
     "ecosystems": [
       "julia"
     ],
-    "entry_points": [
-      "julia_library",
-      "julia_binary",
-      "julia_test",
-      "julia_standalone_binary",
-      "julia_bench",
-      "julia_pkg_resolve",
-      "julia_pkg_resolve_test",
-      "julia_doc_shard"
-    ],
     "family": "core",
     "lockfiles": [
       "Manifest.bazel.json"
@@ -2313,14 +2099,6 @@ LANGS = json.decode("""{
     "ecosystems": [
       "maven"
     ],
-    "entry_points": [
-      "kotlin_library",
-      "kotlin_binary",
-      "kotlin_test",
-      "kotlin_bench",
-      "kotlin_fuzz_test",
-      "kotlin_doc_shard"
-    ],
     "family": "core",
     "lockfiles": [
       "maven_install.json"
@@ -2381,10 +2159,6 @@ LANGS = json.decode("""{
   },
   "kubernetes": {
     "ecosystems": [],
-    "entry_points": [
-      "kubernetes_library",
-      "kubernetes_schemas"
-    ],
     "family": "core",
     "lockfiles": [],
     "manifests": [],
@@ -2447,12 +2221,6 @@ LANGS = json.decode("""{
     },
     "ecosystems": [
       "luarocks"
-    ],
-    "entry_points": [
-      "lua_library",
-      "lua_binary",
-      "lua_test",
-      "lua_bench"
     ],
     "family": "core",
     "lockfiles": [],
@@ -2530,9 +2298,6 @@ LANGS = json.decode("""{
   },
   "make": {
     "ecosystems": [],
-    "entry_points": [
-      "make_library"
-    ],
     "family": "core",
     "lockfiles": [],
     "manifests": [],
@@ -2593,12 +2358,6 @@ LANGS = json.decode("""{
     "ecosystems": [
       "npm"
     ],
-    "entry_points": [
-      "mdx_library",
-      "mdx_build",
-      "mdx_test",
-      "mdx_doc_shard"
-    ],
     "family": "core",
     "lockfiles": [
       "pnpm-lock.yaml"
@@ -2647,10 +2406,6 @@ LANGS = json.decode("""{
   },
   "msix": {
     "ecosystems": [],
-    "entry_points": [
-      "msix_package",
-      "msix_sign"
-    ],
     "family": "core",
     "lockfiles": [],
     "manifests": [],
@@ -2706,18 +2461,6 @@ LANGS = json.decode("""{
     },
     "ecosystems": [
       "opam"
-    ],
-    "entry_points": [
-      "ocaml_lex",
-      "ocaml_module",
-      "ocaml_signature",
-      "ocaml_library",
-      "ocaml_binary",
-      "ocaml_test",
-      "ocaml_fuzz_test",
-      "ocaml_bench",
-      "ocaml_dune_library",
-      "ocaml_doc_shard"
     ],
     "family": "core",
     "lockfiles": [],
@@ -2808,13 +2551,6 @@ LANGS = json.decode("""{
     },
     "ecosystems": [
       "cpan"
-    ],
-    "entry_points": [
-      "perl_library",
-      "perl_binary",
-      "perl_test",
-      "perl_bench",
-      "perl_doc_shard"
     ],
     "family": "core",
     "lockfiles": [
@@ -3039,12 +2775,6 @@ LANGS = json.decode("""{
     "ecosystems": [
       "composer"
     ],
-    "entry_points": [
-      "php_library",
-      "php_binary",
-      "php_test",
-      "php_bench"
-    ],
     "family": "core",
     "lockfiles": [
       "composer.lock"
@@ -3140,12 +2870,6 @@ LANGS = json.decode("""{
     },
     "ecosystems": [
       "powershell"
-    ],
-    "entry_points": [
-      "powershell_library",
-      "powershell_binary",
-      "powershell_test",
-      "powershell_doc_shard"
     ],
     "family": "core",
     "lockfiles": [
@@ -3248,15 +2972,6 @@ LANGS = json.decode("""{
     "ecosystems": [
       "uv"
     ],
-    "entry_points": [
-      "python_library",
-      "python_binary",
-      "python_test",
-      "python_fuzz_test",
-      "python_bench",
-      "python_grpc_library",
-      "python_doc_shard"
-    ],
     "family": "python",
     "lockfiles": [
       "uv.lock"
@@ -3343,16 +3058,6 @@ LANGS = json.decode("""{
   },
   "qt": {
     "ecosystems": [],
-    "entry_points": [
-      "qt_frameworks",
-      "qt_cc_library",
-      "qt_qml_module",
-      "qt_cc_binary",
-      "qt_cc_test",
-      "qt_rust_cc_library",
-      "qt_bundle",
-      "qt_rust_library"
-    ],
     "family": "core",
     "lockfiles": [],
     "manifests": [],
@@ -3397,10 +3102,6 @@ LANGS = json.decode("""{
   },
   "rego": {
     "ecosystems": [],
-    "entry_points": [
-      "rego_library",
-      "rego_test"
-    ],
     "family": "core",
     "lockfiles": [],
     "manifests": [],
@@ -3450,9 +3151,6 @@ LANGS = json.decode("""{
   },
   "rst": {
     "ecosystems": [],
-    "entry_points": [
-      "rst_library"
-    ],
     "family": "core",
     "lockfiles": [],
     "manifests": [],
@@ -3485,13 +3183,6 @@ LANGS = json.decode("""{
     },
     "ecosystems": [
       "ruby"
-    ],
-    "entry_points": [
-      "ruby_library",
-      "ruby_binary",
-      "ruby_test",
-      "ruby_bench",
-      "ruby_doc_shard"
     ],
     "family": "core",
     "lockfiles": [
@@ -3583,18 +3274,6 @@ LANGS = json.decode("""{
     },
     "ecosystems": [
       "cargo"
-    ],
-    "entry_points": [
-      "rust_library",
-      "rust_binary",
-      "rust_test",
-      "rust_bench",
-      "rust_proc_macro",
-      "rust_shared_library",
-      "rust_static_library",
-      "rust_fuzz_test",
-      "rust_build_script",
-      "rust_docs_site"
     ],
     "family": "core",
     "lockfiles": [
@@ -3695,14 +3374,6 @@ LANGS = json.decode("""{
     "ecosystems": [
       "maven"
     ],
-    "entry_points": [
-      "scala_library",
-      "scala_binary",
-      "scala_test",
-      "scala_fuzz_test",
-      "scala_bench",
-      "scala_doc_shard"
-    ],
     "family": "core",
     "lockfiles": [
       "maven_install.json"
@@ -3765,9 +3436,6 @@ LANGS = json.decode("""{
   },
   "sql": {
     "ecosystems": [],
-    "entry_points": [
-      "sql_library"
-    ],
     "family": "core",
     "lockfiles": [],
     "manifests": [],
@@ -3814,12 +3482,6 @@ LANGS = json.decode("""{
     },
     "ecosystems": [
       "npm"
-    ],
-    "entry_points": [
-      "svelte_library",
-      "svelte_build",
-      "svelte_test",
-      "svelte_doc_shard"
     ],
     "family": "core",
     "lockfiles": [
@@ -3880,16 +3542,6 @@ LANGS = json.decode("""{
     },
     "ecosystems": [
       "swiftpm"
-    ],
-    "entry_points": [
-      "swift_interop_hint",
-      "swift_library",
-      "swift_library_group",
-      "swift_binary",
-      "swift_test",
-      "swift_fuzz_test",
-      "swift_bench",
-      "swift_doc_shard"
     ],
     "family": "core",
     "lockfiles": [
@@ -3993,10 +3645,6 @@ LANGS = json.decode("""{
   },
   "terraform": {
     "ecosystems": [],
-    "entry_points": [
-      "terraform_library",
-      "terraform_provider"
-    ],
     "family": "core",
     "lockfiles": [
       "terraform.lock.json",
@@ -4071,12 +3719,6 @@ LANGS = json.decode("""{
   },
   "thrift": {
     "ecosystems": [],
-    "entry_points": [
-      "thrift_library",
-      "thrift_cc_library",
-      "thrift_java_library",
-      "thrift_rust_library"
-    ],
     "family": "generation",
     "lockfiles": [],
     "manifests": [],
@@ -4142,17 +3784,6 @@ LANGS = json.decode("""{
     "ecosystems": [
       "npm"
     ],
-    "entry_points": [
-      "typescript_library",
-      "typescript_proto_library",
-      "typescript_binary",
-      "typescript_test",
-      "typescript_bench",
-      "typescript_fuzz_test",
-      "typescript_playwright_test",
-      "typescript_config",
-      "typescript_doc_shard"
-    ],
     "family": "core",
     "lockfiles": [
       "pnpm-lock.yaml"
@@ -4217,12 +3848,6 @@ LANGS = json.decode("""{
     "ecosystems": [
       "npm"
     ],
-    "entry_points": [
-      "vue_library",
-      "vue_build",
-      "vue_test",
-      "vue_doc_shard"
-    ],
     "family": "core",
     "lockfiles": [
       "pnpm-lock.yaml"
@@ -4279,13 +3904,6 @@ LANGS = json.decode("""{
     },
     "ecosystems": [
       "zig"
-    ],
-    "entry_points": [
-      "zig_library",
-      "zig_binary",
-      "zig_test",
-      "zig_bench",
-      "zig_doc_shard"
     ],
     "family": "core",
     "lockfiles": [],
@@ -4766,10 +4384,6 @@ CORE_FAMILIES = json.decode("""{
 NON_LANGUAGES = json.decode("""{
   "appimage": {
     "ecosystems": [],
-    "entry_points": [
-      "AppImageInfo",
-      "appimage_package"
-    ],
     "family": "core",
     "lockfiles": [],
     "manifests": [],

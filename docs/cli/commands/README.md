@@ -516,7 +516,6 @@ upstream modules in `MODULE.bazel`.
 |  |  | `@rules_dx//api_spec:defs.bzl` | `api_spec_rust_client` |
 |  |  | `@rules_dx//api_spec:defs.bzl` | `api_spec_typescript_client` |
 |  |  | `@rules_dx//api_spec:proto.bzl` | `api_spec_protobuf_doc_shard` |
-|  |  | `@rules_dx//appimage:defs.bzl` | `AppImageInfo` |
 |  |  | `@rules_dx//appimage:defs.bzl` | `appimage_package` |
 |  |  | `@rules_dx//apple:defs.bzl` | `apple_ios_export` |
 |  |  | `@rules_dx//apple:defs.bzl` | `apple_macos_notarize` |
@@ -676,6 +675,8 @@ upstream modules in `MODULE.bazel`.
 |  |  | `@rules_dx//rust:defs.bzl` | `rust_shared_library` |
 |  |  | `@rules_dx//rust:defs.bzl` | `rust_static_library` |
 |  |  | `@rules_dx//rust:defs.bzl` | `rust_test` |
+|  |  | `@rules_dx//rust:wasm_bindgen.bzl` | `rust_wasm_bindgen_binary` |
+|  |  | `@rules_dx//rust:wasm_bindgen.bzl` | `rust_wasm_bindgen_test` |
 |  |  | `@rules_dx//scala:defs.bzl` | `scala_bench` |
 |  |  | `@rules_dx//scala:defs.bzl` | `scala_doc_shard` |
 |  |  | `@rules_dx//scala:defs.bzl` | `scala_fuzz_test` |

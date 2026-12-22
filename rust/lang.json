@@ -59,23 +59,8 @@
   "pins": [
     "pins.json"
   ],
-  "entry_points": [
-    "rust_library",
-    "rust_binary",
-    "rust_test",
-    "rust_bench",
-    "rust_proc_macro",
-    "rust_shared_library",
-    "rust_static_library",
-    "rust_fuzz_test",
-    "rust_build_script",
-    "rust_docs_site"
-  ],
   "quality": {
     "bzl": "rust/private/quality:rust.bzl",
-    "classes": [
-      "rust"
-    ],
     "defaults": {
       "audit": [],
       "format": [
@@ -92,25 +77,13 @@
     "file_extensions": [
       ".rs"
     ],
-    "aspects": {
-      "format": [
-        "real_rust_format_aspect"
-      ],
-      "lint": [
-        "real_rust_lint_aspect"
-      ],
-      "typecheck": [
-        "real_rust_typecheck_aspect"
-      ]
-    }
+    "capabilities": [
+      "format",
+      "lint",
+      "typecheck"
+    ]
   },
   "docs": {
-    "bzl": "tools/docs/rust:aspect.bzl",
-    "file_extensions": [
-      ".rs"
-    ],
-    "aspects": [
-      "real_rust_docs_aspect"
-    ]
+    "bzl": "tools/docs/rust:aspect.bzl"
   }
 }

@@ -43,15 +43,6 @@
   "pins": [
     "pins.json"
   ],
-  "entry_points": [
-    "cc_library",
-    "cc_objc_library",
-    "cc_binary",
-    "cc_test",
-    "cc_fuzz_test",
-    "cc_bench",
-    "cc_doc_shard"
-  ],
   "quality": {
     "bzl": "cc/private/quality:cc.bzl",
     "classes": [
@@ -85,17 +76,11 @@
       ".m",
       ".mm"
     ],
-    "aspects": {
-      "format": [
-        "real_cc_format_aspect"
-      ],
-      "lint": [
-        "real_cc_lint_aspect"
-      ],
-      "typecheck": [
-        "real_cc_typecheck_aspect"
-      ]
-    }
+    "capabilities": [
+      "format",
+      "lint",
+      "typecheck"
+    ]
   },
   "docs": {
     "bzl": "tools/docs/cc:aspect.bzl",
@@ -112,9 +97,6 @@
       ".hxx",
       ".inl",
       ".ipp"
-    ],
-    "aspects": [
-      "real_cc_docs_aspect"
     ]
   }
 }

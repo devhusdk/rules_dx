@@ -1,5 +1,5 @@
 use alloc::collections::BTreeMap;
-use serde_json::{Map, Value};
+use serde_json::{Map, Value, json};
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -38,12 +38,47 @@ pub(super) fn manifests(paths: &[PathBuf]) -> Result<Manifests, String> {
         } else {
             &mut languages
         };
-        let _previous = found.insert(dir.to_owned(), read_manifest(path)?);
+        let _previous = found.insert(dir.to_owned(), with_defaults(read_manifest(path)?)?);
     }
     Ok(Manifests {
         languages,
         non_languages,
     })
+}
+
+pub(super) fn with_defaults(mut manifest: Value) -> Result<Value, String> {
+    let name = manifest["name"].as_str().unwrap_or_default().to_owned();
+    let extensions = manifest["quality"].get("file_extensions").cloned();
+    if let Some(docs) = manifest.get_mut("docs").and_then(Value::as_object_mut) {
+        if let Some(marks) = extensions {
+            let _extensions = docs.entry("file_extensions").or_insert(marks);
+        }
+        let _aspects = docs
+            .entry("aspects")
+            .or_insert_with(|| json!([format!("real_{name}_docs_aspect")]));
+    }
+    if let Some(quality) = manifest.get_mut("quality").and_then(Value::as_object_mut) {
+        let family = quality
+            .get("family")
+            .and_then(Value::as_str)
+            .unwrap_or(&name)
+            .to_owned();
+        let _classes = quality.entry("classes").or_insert_with(|| json!([family]));
+        if let Some(Value::Array(capabilities)) = quality.remove("capabilities")
+            && let Some(aspects) = quality
+                .entry("aspects")
+                .or_insert_with(|| json!({}))
+                .as_object_mut()
+        {
+            for value in &capabilities {
+                let capability = str_at(value, "quality.capabilities entry")?;
+                let _aspects = aspects
+                    .entry(capability)
+                    .or_insert_with(|| json!([format!("real_{family}_{capability}_aspect")]));
+            }
+        }
+    }
+    Ok(manifest)
 }
 
 pub(super) fn str_at<'text>(value: &'text Value, what: &str) -> Result<&'text str, String> {

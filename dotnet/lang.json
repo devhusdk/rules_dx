@@ -42,30 +42,21 @@
   "pins": [
     "pins.json"
   ],
-  "entry_points": [],
   "quality": {
     "bzl": "dotnet/private/quality:dotnet.bzl",
+    "classes": [],
     "file_extensions": [],
-    "aspects": {
-      "format": [
-        "real_dotnet_format_aspect"
-      ],
-      "lint": [
-        "real_dotnet_lint_aspect"
-      ],
-      "typecheck": [
-        "real_dotnet_typecheck_aspect"
-      ]
-    }
+    "capabilities": [
+      "format",
+      "lint",
+      "typecheck"
+    ]
   },
   "docs": {
     "bzl": "tools/docs/dotnet:aspect.bzl",
     "file_extensions": [
       ".cs",
       ".fs"
-    ],
-    "aspects": [
-      "real_dotnet_docs_aspect"
     ]
   }
 }

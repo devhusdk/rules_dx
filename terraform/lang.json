@@ -42,15 +42,8 @@
     "windows_x86_64"
   ],
   "pins": [],
-  "entry_points": [
-    "terraform_library",
-    "terraform_provider"
-  ],
   "quality": {
     "bzl": "terraform/private/quality:terraform.bzl",
-    "classes": [
-      "terraform"
-    ],
     "defaults": {
       "audit": [],
       "format": [],
@@ -64,16 +57,10 @@
       ".tf",
       ".tfvars"
     ],
-    "aspects": {
-      "format": [
-        "real_terraform_format_aspect"
-      ],
-      "lint": [
-        "real_terraform_lint_aspect"
-      ],
-      "typecheck": [
-        "real_terraform_typecheck_aspect"
-      ]
-    }
+    "capabilities": [
+      "format",
+      "lint",
+      "typecheck"
+    ]
   }
 }

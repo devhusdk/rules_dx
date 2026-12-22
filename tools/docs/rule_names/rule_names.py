@@ -1,4 +1,4 @@
-"""Keep the Rule names table in docs/cli/commands/README.md in step with lang.json."""
+"""Keep the Rule names table in docs/cli/commands/README.md in step with the rules."""
 
 import json
 import os
@@ -8,6 +8,8 @@ import tempfile
 from pathlib import Path
 
 DOC = "docs/cli/commands/README.md"
+EXPORT = re.compile(r"^([a-z]\w*) = ", re.MULTILINE)
+EXTENSION_FILES = ("extensions.bzl", "repositories.bzl")
 _MANIFEST_ESCAPE = re.compile(r"\\([snb])")
 _UNESCAPED = {"s": " ", "n": "\n", "b": "\\"}
 HEADER = (
@@ -54,36 +56,19 @@ def snapshot_root() -> Path:
     return root
 
 
-def entry_bzl(root: Path, lang: str, name: str) -> str:
-    """Return the top-level <lang>/*.bzl basename defining name, preferring defs.bzl."""
-    pattern = re.compile(
-        rf"^({re.escape(name)}\s*=|def {re.escape(name)}\()", re.MULTILINE
-    )
-    others = sorted(
-        child.name
-        for child in (root / lang).iterdir()
-        if child.name.endswith(".bzl") and child.name != "defs.bzl"
-    )
-    for bzl in ["defs.bzl", *others]:
-        path = root / lang / bzl
-        if path.is_file() and pattern.search(path.read_text(encoding="utf-8")):
-            return bzl
-    return "defs.bzl"
-
-
 def exports(root: Path) -> dict[str, list[str]]:
-    """Return the entry points of every language keyed by the exporting bzl load."""
+    """Return the rules and macros of every language keyed by the exporting load."""
     found: dict[str, list[str]] = {}
     for lang in sorted(child.name for child in root.iterdir()):
-        path = root / lang / "lang.json"
-        if lang.startswith((".", "bazel-")) or not path.is_file():
+        if (
+            lang.startswith((".", "bazel-"))
+            or not (root / lang / "lang.json").is_file()
+        ):
             continue
-        names = sorted(
-            set(json.loads(path.read_text(encoding="utf-8")).get("entry_points", []))
-        )
-        for name in names:
-            load = f"@rules_dx//{lang}:{entry_bzl(root, lang, name)}"
-            found.setdefault(load, []).append(name)
+        for bzl in sorted((root / lang).glob("*.bzl")):
+            exported = sorted(set(EXPORT.findall(bzl.read_text(encoding="utf-8"))))
+            if exported and not bzl.name.endswith(EXTENSION_FILES):
+                found[f"@rules_dx//{lang}:{bzl.name}"] = exported
     return found
 
 
@@ -141,11 +126,11 @@ def main() -> int:
         return 0
     if want != text:
         sys.stderr.write(
-            f"{DOC} is out of date with the lang.json entry points; run: "
+            f"{DOC} is out of date with the rules the languages export; run: "
             "bazel run //tools/docs/rule_names:rule_names_bin -- --write\n"
         )
         return 1
-    sys.stdout.write("Rule names table covers every lang.json entry point\n")
+    sys.stdout.write("Rule names table covers every rule the languages export\n")
     return 0
 
 

@@ -112,8 +112,10 @@ examples/   tested examples
 - `core/modules/lang.schema.json` fixes its fields. A test validates every manifest against it.
 - Every platform the rules support is in `platforms` or in `unsupported`, which maps it to the reason. A gap with no established reason says `unknown`. Tool rows and the support matrix read the reason from here and never repeat it.
 - It drives quality registration, the dx ecosystem registry, `dx init`, the support matrix and the per-language docs.
-- Its `quality` entry names the aspect file and its aspects. dx loads the file when the workspace has a file with an extension in `file_extensions` or a name in `file_names` alone or before a dot.
-- `quality.classes` lists the file classes of its quality taxonomy row, keyed by `quality.family` or else by `name`.
+- Its `quality` entry names the aspect file and, in `capabilities`, what it checks: `format`, `lint` or `typecheck`. The aspect of a capability is `real_<family>_<capability>_aspect`; `quality.aspects` lists the aspects of a capability with other names. dx loads the file when the workspace has a file with an extension in `file_extensions` or a name in `file_names` alone or before a dot.
+- `quality.classes` lists the file classes of its quality taxonomy row, keyed by `quality.family` or else by `name`. Without it, the one class is that key. An empty list means no row.
+- `docs.file_extensions` defaults to `quality.file_extensions`, and `docs.aspects` to `real_<name>_docs_aspect`.
+- `core/modules/lang_projections/manifests.rs` fills in the defaults. A manifest writes only the exceptions.
 - Its `commands` entry maps a tool name to the `@rules_dx` label a dx command runs for the language.
 - `cli/families/languages.json` is generated at build time from the `quality`, `docs`, `setup` and `commands` entries, with `core/quality/core_aspects.json` as its `core` section, and read by the dx plan registry.
 

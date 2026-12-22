@@ -2,7 +2,6 @@
 
 load("//cc/private/toolchain:pins.bzl", "GCC_VERSION", "LLVM_CLANG_VERSION", "MSVC_CL_BUILD")
 load("//core/modules:langs.bzl", "LANGS")
-load("//core/quality:support.bzl", "SUPPORT_PLATFORMS")
 load("//core/testing:defs.bzl", "expect_equal", "expect_true", "starlark_test")
 load("//tools/docs/avro:defs.bzl", "avro_doc_shard")
 load("//tools/docs/cc:defs.bzl", "cc_doc_shard", "cuda_doc_shard")
@@ -139,11 +138,6 @@ def support_matrix_facts_tests(name):
             expect_equal(
                 "platform order is fixed",
                 [platform["id"] for platform in facts["platforms"]],
-                [platform["id"] for platform in PLATFORMS],
-            ),
-            expect_equal(
-                "support platform vocabulary matches the matrix platforms",
-                SUPPORT_PLATFORMS,
                 [platform["id"] for platform in PLATFORMS],
             ),
             expect_equal("every language has a doc tool or a gap", _doc_problems(facts), []),

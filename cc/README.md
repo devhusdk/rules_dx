@@ -230,8 +230,20 @@ On a macOS host, Apple targets, `macos_*` included, build with the Xcode
 toolchain. On Linux and Windows hosts, macOS targets build with `@llvm` and
 the pinned `@macos_sdk`.
 
-With `--strategy=ObjcCompile=local` or `--strategy=CppCompile=local`, Xcode
-compiles fail unless you also pass `--experimental_output_paths=off`.
+A compile fails if `local` is the only strategy Bazel can use for it, as with
+`--spawn_strategy=local` or the tag `no-sandbox` without `no-remote`:
+
+```text
+CppCompile spawn, which requires sandboxing due to path mapping, cannot be executed with any of the available strategies
+```
+
+To fix it, add this line to `.bazelrc`:
+
+```text
+common --experimental_output_paths=off
+```
+
+You do not need this line for rules_xcodeproj.
 
 The minimum macOS version is 14.0 for target and host builds. To change it,
 set all four flags in `.bazelrc`:

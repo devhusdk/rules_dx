@@ -4,6 +4,7 @@ load("//tools/testing:module_srcs.bzl", "module_srcs")
 exports_files([
     "bootstrap_toolchain_type.patch",
     "build_script_debug_info.patch",
+    "build_script_flags_one_pass.patch",
     "build_script_path_mapping.patch",
     "build_script_file_prefix_map.patch",
     "build_script_out_dir_filelist.patch",

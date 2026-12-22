@@ -1022,9 +1022,8 @@ mod tests {
         assert_eq!(code, 0i32, "{err}");
         let plan =
             init_files::plan(&root, "refresh", false, &dx_plan::args::Agent::ALL).expect("plan");
-        fs::write(root.join("MODULE.bazel"), dep(module())).expect("module");
+        set_module_version(&root, OLD);
         write_patches(&root);
-        fs::write(root.join("MODULE.bazel"), dep(OLD)).expect("module");
         let ci = root.join(".github/workflows/ci.yml");
         let fresh = dx_adopt::render_consumer_caller();
         fs::write(&ci, fresh.replace(dx_adopt::CONSUMER_WORKFLOW_PIN, "0.0.1")).expect("stale");
@@ -1045,11 +1044,11 @@ mod tests {
         let (code_3, out, err_3) = run(&upgrade(&["--apply"]), &root);
         assert_eq!(code_3, 0i32, "{out}{err_3}");
         let known: Vec<&str> = plan.iter().map(|file| file.path.as_str()).collect();
-        let refreshed: Vec<&str> = wrote(&out)
-            .into_iter()
-            .filter(|path| !path.starts_with("MODULE.bazel"))
-            .collect();
-        for path in &refreshed {
+        let written = wrote(&out);
+        let refreshed = written
+            .strip_prefix(&["MODULE.bazel", "MODULE.bazel.lock"])
+            .unwrap_or_else(|| panic!("{out}"));
+        for path in refreshed {
             assert!(known.contains(path), "{path} is not in the plan");
             assert!(existed.contains(path), "{path} did not exist before");
         }

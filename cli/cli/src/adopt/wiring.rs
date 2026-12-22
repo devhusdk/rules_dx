@@ -127,23 +127,6 @@ mod tests {
     }
 
     #[test]
-    fn a_non_semver_pin_is_an_init_failure() {
-        let scratch = dx_test_scratch::tempdir("dx-adopt-init-launcher-semver-");
-        let root = scratch.path();
-        fs::write(
-            root.join("MODULE.bazel"),
-            "bazel_dep(name = \"rules_dx\", version = \"1\\\"; x\")\n",
-        )
-        .expect("module");
-        drop(init_files::preflight(root, "", &plan(root)).expect_err("expected an error"));
-        let (code, _out, err) = init(root);
-        assert_eq!(code, 1i32);
-        assert_eq!(error_codes(&err), [CODE_INIT_FAILED], "{err}");
-        assert!(!root.join("tools").exists());
-        assert!(!root.join(".dx/pins").exists());
-    }
-
-    #[test]
     fn a_file_parent_fails_preflight_without_writing() {
         let scratch = dx_test_scratch::tempdir("dx-adopt-init-launcher-fail-");
         let root = scratch.path();

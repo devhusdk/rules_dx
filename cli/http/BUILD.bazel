@@ -2,9 +2,9 @@ load("@dx_crates//dx_http:data.bzl", "all_crate_deps")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
-load("//tools/visibility:visibility.bzl", "VIS_CLI_DEPLOY_QUALITY")
+load("//tools/visibility:visibility.bzl", "VIS_CLI_DEPLOY_QUALITY_TOOLS")
 
-package(default_visibility = VIS_CLI_DEPLOY_QUALITY)
+package(default_visibility = VIS_CLI_DEPLOY_QUALITY_TOOLS)
 
 exports_files([
     "src/github.rs",

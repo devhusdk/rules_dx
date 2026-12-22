@@ -51,6 +51,33 @@ fn calls_read_literals_bindings_and_repo_aliases() {
 }
 
 #[test]
+fn a_repository_name_is_found_whatever_defines_it() {
+    for source in [
+        "module(name = \"hub\")\n",
+        "module(name = \"hub\", repo_name = \"\")\n",
+        "module(name = \"app\", repo_name = \"hub\")\n",
+        "bazel_dep(name = \"hub\", version = \"1\")\n",
+        "bazel_dep(name = \"dep\", version = \"1\", repo_name = \"hub\")\n",
+        "use_repo(ext, \"other\", \"hub\")\n",
+        "use_repo(ext, hub = \"other\")\n",
+        "archive = use_repo_rule(\"@tools//:http.bzl\", \"archive\")\narchive(name = \"hub\")\n",
+    ] {
+        assert!(parse(source).defines_repo("hub"), "{source}");
+    }
+    for source in [
+        "",
+        "module(name = \"hub\", repo_name = \"app\")\n",
+        "bazel_dep(name = \"hub\", version = \"1\", repo_name = \"dep\")\n",
+        "bazel_dep(name = \"hub\", version = \"1\", repo_name = None)\n",
+        "use_repo(hub, \"other\")\n",
+        "use_repo(ext, other = \"hub\")\n",
+        "ext.tag(name = \"hub\")\n",
+    ] {
+        assert!(!parse(source).defines_repo("hub"), "{source}");
+    }
+}
+
+#[test]
 fn maven_artifacts_follow_the_rules_jvm_external_extension() {
     let source = "bazel_dep(name = \"rules_jvm_external\", version = \"7.1\", repo_name = \"jvm\")\n\nmvn = use_extension(\n    \"@jvm//:extensions.bzl\",\n    \"maven\",\n)\nmvn.install(\n    artifacts = [\n        \"junit:junit:4.13.2\",  # \"fake:dep:1.0\"\n        'org.example:demo:jar:tests:1.0.0',\n    ],\n    repositories = [\"https://repo1.maven.org/maven2\"],\n)\nmvn.install(name = \"other\")\nother = use_extension(\"@other//:extensions.bzl\", \"maven\")\nother.install(artifacts = [\"no:no:1\"])\nmaven.install(artifacts = [\"no:no:2\"])\n";
     let file = parse(source);

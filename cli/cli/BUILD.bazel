@@ -160,6 +160,7 @@ rust_binary(
         ":dx_cli",
         "//android/private/packaging/ops",
         "//api_spec/private/codegen",
+        "//appimage/private/tools/packer:appimage_packer_lib",
         "//capnproto/private/tools/capnpc_rust_dx",
         "//cli/codegen_shard",
         "//cli/compile_check:dx_compile_check",
@@ -229,7 +230,6 @@ rust_binary(
     ] + on_windows(
         [],
         [
-            "//appimage/private/tools/packer:appimage_packer_lib",
             "//apple/private/tools/ops",
             "//cli/os_sys:dx_os_sys",
         ],

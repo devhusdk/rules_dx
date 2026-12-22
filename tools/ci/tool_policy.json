@@ -36,8 +36,6 @@
       "archives/platform-tools_r37.0.1-win.zip"
     ],
     "appimage/pins.json": [
-      "archives/appimagetool_aarch64",
-      "archives/appimagetool_x86_64",
       "archives/runtime_aarch64",
       "archives/runtime_x86_64"
     ],

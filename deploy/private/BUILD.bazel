@@ -303,6 +303,7 @@ rust_test(
         "src/crates/registry.rs",
         "src/crates/tests/api_check.rs",
         "src/crates/tests/cargo.rs",
+        "src/crates/tests/deploy.rs",
         "src/crates/tests/manifest.rs",
         "src/crates/tests/mod.rs",
         "src/crates/tests/registry.rs",

@@ -42,7 +42,9 @@ fn newest_crash(workspace: &Path, dir: &str) -> Option<String> {
     Some(format!("{dir}{}", newest.file_name().to_string_lossy()))
 }
 
-pub(crate) fn execute_fuzz(invocation: &Invocation, env: Env<'_>) -> i32 {
+#[must_use]
+#[inline]
+pub fn execute_fuzz(invocation: &Invocation, env: Env<'_>) -> i32 {
     let Env {
         workspace,
         runner,
@@ -206,11 +208,24 @@ fn fuzz_targets(
 
 #[cfg(test)]
 mod tests {
-    use super::super::test_support::{Harness, invocation};
     use super::out_dir;
+    use dx_cli_testing::{Cli, invocation};
     use dx_error::code::ErrorCode;
+    use dx_exec_core::common::Env;
+    use dx_plan::args::Invocation;
     use dx_plan::resolve::QueryResult;
     use dx_testing::cli::{event_kinds, json_events, next_steps, stderr_diagnostics};
+
+    #[derive(Debug)]
+    enum Fuzz {}
+
+    impl Cli for Fuzz {
+        fn execute(invocation: &Invocation, env: Env<'_>) -> i32 {
+            super::execute_fuzz(invocation, env)
+        }
+    }
+
+    type Harness = dx_cli_testing::Harness<Fuzz>;
 
     fn labels(output: &str) -> QueryResult {
         QueryResult {

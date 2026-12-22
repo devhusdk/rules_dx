@@ -35,7 +35,9 @@ fn bazel_clean_argv(invocation: &Invocation) -> Option<Vec<String>> {
     Some(argv)
 }
 
-pub(crate) fn execute_clean(invocation: &Invocation, env: Env<'_>, lock_timeout: Duration) -> i32 {
+#[must_use]
+#[inline]
+pub fn execute_clean(invocation: &Invocation, env: Env<'_>, lock_timeout: Duration) -> i32 {
     let Env {
         workspace,
         runner,
@@ -226,14 +228,27 @@ fn tree_bytes(path: &Path) -> u64 {
 
 #[cfg(test)]
 mod tests {
-    use super::super::test_support::*;
     use core::time::Duration;
-    use dx_atomic_fs::commit::{ManagedRoot, acquire_commit_lock};
+    use dx_atomic_fs::commit::{DEFAULT_COMMIT_LOCK_TIMEOUT, ManagedRoot, acquire_commit_lock};
     use dx_atomic_fs::lease;
     use dx_atomic_fs::lease::GenerationUse;
+    use dx_cli_testing::*;
+    use dx_exec_core::common::Env;
+    use dx_plan::args::Invocation;
     use dx_worktree::bazel::SLOT_CLEAN;
     use std::fs;
     use std::path::PathBuf;
+
+    #[derive(Debug)]
+    enum Clean {}
+
+    impl Cli for Clean {
+        fn execute(invocation: &Invocation, env: Env<'_>) -> i32 {
+            super::execute_clean(invocation, env, DEFAULT_COMMIT_LOCK_TIMEOUT)
+        }
+    }
+
+    type Harness = dx_cli_testing::Harness<Clean>;
 
     fn local(harness: &Harness, name: &str) -> PathBuf {
         harness.workspace.join(".dx/local").join(name)

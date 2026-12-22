@@ -5,7 +5,7 @@ julia_library(
     name = "Broken",
     testonly = True,
     srcs = [
-        "ext/BrokenLinearAlgebraExt.jl",  # keep
+        "ext/BrokenLinearAlgebraExt.jl",
         "src/Broken.jl",
     ],
     data = ["Project.toml"],

@@ -5,8 +5,8 @@ julia_library(
     name = "Shapes",
     testonly = True,
     srcs = [
-        "ext/ShapesCirclesExt.jl",  # keep
-        "ext/ShapesUnitsExt.jl",  # keep
+        "ext/ShapesCirclesExt.jl",
+        "ext/ShapesUnitsExt.jl",
         "src/Shapes.jl",
     ],
     data = ["Project.toml"],

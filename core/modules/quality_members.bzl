@@ -7,6 +7,7 @@ QUALITY_MEMBERS = {
     "ansible": {"bzl": "@rules_dx//ansible/private/quality:ansible.bzl", "capabilities": ["format", "lint"]},
     "api_spec": {"bzl": "@rules_dx//core/quality:families/protobuf.bzl", "capabilities": ["format", "lint", "typecheck"]},
     "asciidoc": {"bzl": "@rules_dx//core/quality:families/core.bzl", "capabilities": ["format", "lint", "typecheck"]},
+    "asciidoctor": {"bzl": "@rules_dx//core/quality:families/core.bzl", "capabilities": ["lint"], "member": "ASCIIDOCTOR_MEMBER"},
     "astro": {"bzl": "@rules_dx//javascript/private/quality:js.bzl", "capabilities": ["format", "lint", "typecheck"]},
     "avro": {"bzl": "@rules_dx//core/quality:families/avro.bzl", "capabilities": ["lint", "typecheck"]},
     "bicep": {"bzl": "@rules_dx//bicep/private/quality:bicep.bzl", "capabilities": ["format", "lint"]},

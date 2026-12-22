@@ -201,7 +201,7 @@ A flag that names any other target fails analysis and says how to wrap it.
 
 An override applies to the targets dx checks. Tools that a build runs on the execution platform, such as code generators, are built with the pinned default, so an override does not rebuild them.
 
-rules_dx ships ready-made wrappers. `@rules_dx//config:tool_<name>_default` is each flag's default. For `dart`, `julia_format`, `perltidy`, `qmlformat`, `swift_format`, `swift_lint`, `zig_ast_check` and `zig_fmt`, `@rules_dx//config:tool_<name>_fallback` is the rules_dx build of the tool.
+rules_dx ships ready-made wrappers. `@rules_dx//config:tool_<name>_default` is each flag's default. For `asciidoctor`, `dart`, `julia_format`, `perltidy`, `qmlformat`, `swift_format`, `swift_lint`, `zig_ast_check` and `zig_fmt`, `@rules_dx//config:tool_<name>_fallback` is the rules_dx build of the tool.
 
 Every tool in the tables below has an override flag named `tool_<id>`, except `clang_syntax`, `clang_tidy`, `clippy`, `csc`, `elixirc`, `erlc`, `flang`, `fsc`, `ghc`, `javac`, `kotlinc`, `ldc`, `nvcc_syntax`, `ocaml`, `roslyn`, `rustc`, `rustfmt`, `scalac`, `swiftc`, `tsc` and `zig`. `avro_tools` uses `tool_avro`, and `trivy_config` and `trivy_image_config` share `tool_trivy`.
 
@@ -443,6 +443,7 @@ With warnings as errors on, `erlc` compiles with `-Werror`, `+warn_untyped_recor
 | `cmakelint`, `gersemi` | Lint and format CMake | |
 | `checkmake`, `mbake` | Lint and format Make | |
 | `docstrfmt` | Format reStructuredText | |
+| `asciidoctor` | Lint AsciiDoc structure: section levels, unterminated blocks, incomplete table rows, duplicate ids. It does not check includes, attributes or cross references | |
 | `hadolint` | Lint Dockerfiles | |
 | `actionlint` | Lint GitHub workflows | |
 | `zizmor` | Lint GitHub workflows | |

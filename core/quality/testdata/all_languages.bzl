@@ -9,7 +9,7 @@ load("//cc/private/quality:cc.bzl", _CC_MEMBER = "MEMBER", _CC_RECOGNIZER = "REC
 load("//cloudformation/private/quality:cloudformation.bzl", _CLOUDFORMATION_MEMBER = "MEMBER", _real_cloudformation_lint_aspect = "real_cloudformation_lint_aspect")
 load("//cmake/private/quality:cmake.bzl", _CMAKE_MEMBER = "MEMBER", _real_cmake_format_aspect = "real_cmake_format_aspect", _real_cmake_lint_aspect = "real_cmake_lint_aspect")
 load("//core/quality:families/avro.bzl", _AVRO_MEMBER = "MEMBER", _real_avro_lint_aspect = "real_avro_lint_aspect", _real_avro_typecheck_aspect = "real_avro_typecheck_aspect")
-load("//core/quality:families/core.bzl", _CORE_MEMBER = "MEMBER", _real_biome_format_aspect = "real_biome_format_aspect", _real_biome_lint_aspect = "real_biome_lint_aspect", _real_docstrfmt_format_aspect = "real_docstrfmt_format_aspect", _real_format_aspect = "real_format_aspect", _real_lint_aspect = "real_lint_aspect", _real_typecheck_aspect = "real_typecheck_aspect", _real_vale_lint_aspect = "real_vale_lint_aspect")
+load("//core/quality:families/core.bzl", _CORE_MEMBER = "MEMBER", _real_asciidoctor_lint_aspect = "real_asciidoctor_lint_aspect", _real_biome_format_aspect = "real_biome_format_aspect", _real_biome_lint_aspect = "real_biome_lint_aspect", _real_docstrfmt_format_aspect = "real_docstrfmt_format_aspect", _real_format_aspect = "real_format_aspect", _real_lint_aspect = "real_lint_aspect", _real_typecheck_aspect = "real_typecheck_aspect", _real_vale_lint_aspect = "real_vale_lint_aspect")
 load("//core/quality:families/cue.bzl", _CUE_MEMBER = "MEMBER", _real_cue_format_aspect = "real_cue_format_aspect", _real_cue_typecheck_aspect = "real_cue_typecheck_aspect")
 load("//core/quality:families/flatbuffers.bzl", _FLATBUFFERS_MEMBER = "MEMBER", _real_flatbuffers_lint_aspect = "real_flatbuffers_lint_aspect", _real_flatbuffers_typecheck_aspect = "real_flatbuffers_typecheck_aspect")
 load("//core/quality:families/html_template.bzl", _HTML_TEMPLATE_MEMBER = "MEMBER", _real_html_template_format_aspect = "real_html_template_format_aspect", _real_html_template_lint_aspect = "real_html_template_lint_aspect")
@@ -116,6 +116,8 @@ real_cmake_lint_aspect = _real_cmake_lint_aspect
 real_avro_lint_aspect = _real_avro_lint_aspect
 
 real_avro_typecheck_aspect = _real_avro_typecheck_aspect
+
+real_asciidoctor_lint_aspect = _real_asciidoctor_lint_aspect
 
 real_biome_format_aspect = _real_biome_format_aspect
 
@@ -483,6 +485,7 @@ real_docs_aspects = [
 _SHARD_ASPECTS = {
     "real_ansible_format": _real_ansible_format_aspect,
     "real_ansible_lint": _real_ansible_lint_aspect,
+    "real_asciidoctor_lint": _real_asciidoctor_lint_aspect,
     "real_avro_lint": _real_avro_lint_aspect,
     "real_avro_typecheck": _real_avro_typecheck_aspect,
     "real_bicep_format": _real_bicep_format_aspect,

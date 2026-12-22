@@ -17,6 +17,7 @@ _EXPORTED = [
     "cli/commands/audit-update.md",
     "cli/commands/config.md",
     "cli/commands/deploy.md",
+    "cli/commands/fuzz.md",
     "cli/commands/generate.md",
     "cli/commands/init.md",
     "cli/commands/quality.md",

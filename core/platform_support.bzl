@@ -14,13 +14,13 @@ def lang_platforms(lang):
     """Returns {id: (os, cpu)} for the platforms a language's lang.json lists."""
     return {id: platform_key(id) for id in lang_cells(lang)}
 
-def platform_support(settings, unsupported = None):
+def platform_support(settings, lang):
     """Returns the config settings a language's targets accept."""
-    return struct(settings = settings, unsupported = unsupported)
+    return struct(lang = lang, settings = settings)
 
 def compatible_with(support):
     """Returns the target_compatible_with select of a platform_support."""
-    return select(compat_cases(support.settings, support.unsupported))
+    return select(compat_cases(support.settings, support.lang))
 
 def lang_support(lang, pinned, package = None):
     """Returns the platform_support of a language's pinned cells on its lang.json platforms."""

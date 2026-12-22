@@ -38,13 +38,16 @@ pub fn unsupported_reason(message: &str, host: &str) -> Option<String> {
         .flatten()
         .find_map(|platform| unsupported_on(title, language.reasons, platform))
         .or_else(|| {
-            let platform = target
-                .filter(|name| !language.platforms.contains(name))
-                .unwrap_or("this platform");
-            Some(format!(
-                "{title} is not supported on {platform}; it runs on {}",
-                language.platforms.join(", ")
-            ))
+            Some(match target {
+                Some(name) if language.platforms.contains(&name) => format!(
+                    "{title} is supported on {name}, but this target needs a host or a tool that is not available here"
+                ),
+                _ => format!(
+                    "{title} is not supported on {}; it runs on {}",
+                    target.unwrap_or("this platform"),
+                    language.platforms.join(", ")
+                ),
+            })
         })
 }
 
@@ -208,6 +211,15 @@ mod tests {
             let expected = format!("Haskell is not supported on {platform}");
             assert!(shown.starts_with(&expected), "{shown}");
         }
+    }
+
+    #[test]
+    fn a_supported_target_platform_is_not_called_unsupported() {
+        let message = requested("cc", "@@//tools/platforms:linux_arm64");
+        assert_eq!(
+            unsupported_reason(&message, "linux_arm64").unwrap(),
+            "C and C++ is supported on linux_arm64, but this target needs a host or a tool that is not available here"
+        );
     }
 
     fn render(output: OutputMode, skipped: &[EventGap]) -> (String, String) {

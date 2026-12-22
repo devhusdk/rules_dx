@@ -22,6 +22,7 @@ load(":hermetic_launcher_tests.bzl", "hermetic_launcher_tests")
 load(":hub_tests.bzl", "hub_tests")
 load(":jammy_runtime_tests.bzl", "jammy_runtime_tests")
 load(":license_tests.bzl", "license_tests")
+load(":limit_gate_tests.bzl", "limit_gate_tests")
 load(":lock_check_tests.bzl", "lock_check_tests")
 load(":lock_hub_tests.bzl", "lock_hub_tests")
 load(":native_coverage_tests.bzl", "native_coverage_tests")
@@ -95,6 +96,8 @@ lock_hub_tests(
 entry_tests(name = "entry")
 
 exec_gate_tests(name = "exec_gate")
+
+limit_gate_tests(name = "limit_gate")
 
 license_tests(name = "license")
 
@@ -281,6 +284,7 @@ real_source_target(
         "cells_tests.bzl",
         "config_tests.bzl",
         "direct_sources.bzl",
+        "entry_point.bzl",
         "entry_tests.bzl",
         "exec_tests.bzl",
         "execution_tests.bzl",
@@ -288,6 +292,7 @@ real_source_target(
         "ghcr_tests.bzl",
         "jammy_runtime_tests.bzl",
         "license_tests.bzl",
+        "limit_gate_tests.bzl",
         "lock_check_tests.bzl",
         "lock_hub_tests.bzl",
         "native_coverage_tests.bzl",

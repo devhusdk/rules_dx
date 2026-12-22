@@ -292,7 +292,7 @@ const KEEP_ANALYSIS_STATE: [&str; 3] = [
 ];
 
 #[derive(Debug, PartialEq, Eq)]
-pub(crate) enum Resolver {
+pub enum Resolver {
     Built(Option<String>),
     Incompatible,
     Unbuilt(String),
@@ -309,7 +309,9 @@ struct Probed {
     failure: Option<String>,
 }
 
-pub(crate) fn ready<'a>(
+#[inline]
+#[must_use]
+pub fn ready<'a>(
     query: &dyn QueryRunner,
     runner: &dyn Runner,
     workspace: &Path,
@@ -359,12 +361,16 @@ pub(crate) fn ready<'a>(
     states
 }
 
-pub(crate) fn keep_analysis_state(mut head: BazelHead) -> BazelHead {
+#[inline]
+#[must_use]
+pub fn keep_analysis_state(mut head: BazelHead) -> BazelHead {
     head.options.extend(KEEP_ANALYSIS_STATE.map(str::to_owned));
     head
 }
 
-pub(crate) fn incompatible(
+#[inline]
+#[must_use]
+pub fn incompatible(
     query: &dyn QueryRunner,
     workspace: &Path,
     head: &BazelHead,
@@ -378,7 +384,9 @@ pub(crate) fn incompatible(
     )
 }
 
-pub(crate) fn run_argv(
+#[inline]
+#[must_use]
+pub fn run_argv(
     head: &BazelHead,
     resolver: &str,
     launcher: Option<&str>,
@@ -390,11 +398,19 @@ pub(crate) fn run_argv(
     }
 }
 
-pub(crate) const fn launcher_env(workspace: &str) -> [(&'static str, &str); 2] {
+#[inline]
+#[must_use]
+pub const fn launcher_env(workspace: &str) -> [(&'static str, &str); 2] {
     [
         ("BUILD_WORKSPACE_DIRECTORY", workspace),
         ("BUILD_WORKING_DIRECTORY", workspace),
     ]
+}
+
+#[inline]
+#[must_use]
+pub fn exit_text(code: Option<i32>) -> String {
+    code.map_or_else(|| "by signal".to_owned(), |code| code.to_string())
 }
 
 fn probe(
@@ -432,7 +448,9 @@ fn probe_argv(head: &BazelHead, resolvers: &[&str]) -> Vec<String> {
     argv
 }
 
-pub(crate) fn incompatible_keys(stdout: &str) -> Vec<String> {
+#[inline]
+#[must_use]
+pub fn incompatible_keys(stdout: &str) -> Vec<String> {
     parse_probes(stdout)
         .into_iter()
         .filter_map(|(key, probe)| (probe == Probe::Incompatible).then_some(key))
@@ -463,17 +481,14 @@ fn query_failure(verb: &str, result: &QueryResult) -> String {
         .map(str::trim)
         .find(|line| line.starts_with("ERROR:"))
         .map_or_else(
-            || {
-                format!(
-                    "bazel {verb} exited {}",
-                    super::generate::exit_text(result.code)
-                )
-            },
+            || format!("bazel {verb} exited {}", exit_text(result.code)),
             str::to_owned,
         )
 }
 
-pub(crate) fn label_key(label: &str) -> Option<String> {
+#[inline]
+#[must_use]
+pub fn label_key(label: &str) -> Option<String> {
     let (_, target) = label.split_once("//")?;
     Some(if target.contains(':') {
         target.to_owned()
@@ -494,10 +509,7 @@ fn build<'a>(
         let argv = backend::resolver_build_argv(head, batch);
         match runner.run(&argv, workspace, run_env) {
             Ok(status) if status.code == Some(0i32) => None,
-            Ok(status) => Some(format!(
-                "bazel exited {}",
-                super::generate::exit_text(status.code)
-            )),
+            Ok(status) => Some(format!("bazel exited {}", exit_text(status.code))),
             Err(error) => Some(error.to_string()),
         }
     };

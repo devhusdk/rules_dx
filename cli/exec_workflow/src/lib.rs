@@ -1,13 +1,16 @@
-use super::profile_report;
-use super::run::execute_run;
-use crate::exec::test_filter;
+mod profile_report;
+mod run;
+mod test_filter;
+
+pub use run::execute_run_until;
+
 use dx_adopt::SourceTree;
 use dx_error::DxError;
 use dx_error::code::ErrorCode;
 use dx_exec_core::common::ActionTally;
 use dx_exec_core::common::{
-    CODE_UNREADABLE_BEP, Env, bazel_failure_code, check_stdout_write, emit_bazel_exit, emit_built,
-    emit_event, emit_started, flush_out, kept_child, operational, pre_exec, read_build_metrics,
+    Env, bazel_failure_code, check_stdout_write, emit_bazel_exit, emit_built, emit_event,
+    emit_started, flush_out, kept_child, operational, pre_exec, read_build_metrics, remove_scratch,
     report_dx_error, resolve_failed, run_bazel, run_bazel_watched, warn_scope_excluded,
 };
 use dx_exec_deploy::execute_deploy;
@@ -27,13 +30,9 @@ use dx_plan::reports::{Destination, PlannedReport, StandardFormat, plan_reports}
 use dx_plan::resolve::QueryRunner;
 use dx_plan::resolve::ResolvedScope;
 use dx_plan::resolve::{ResolveError, exclude_test_support, resolve, resolve_for_test};
-
 use std::fs;
-
 use std::io::Write;
-
 use std::path::Path;
-
 use std::time::Instant;
 
 struct Launch<'a> {
@@ -75,11 +74,15 @@ struct BuildTail<'a> {
     workspace: &'a Path,
 }
 
-pub(crate) fn execute_workflow(invocation: &Invocation, env: Env<'_>) -> i32 {
+#[inline]
+#[must_use]
+pub fn execute_workflow(invocation: &Invocation, env: Env<'_>) -> i32 {
     run_workflow(invocation, env, &mut false, &mut false)
 }
 
-pub(crate) fn execute_workflow_phase(invocation: &Invocation, env: Env<'_>) -> (i32, bool, bool) {
+#[inline]
+#[must_use]
+pub fn execute_workflow_phase(invocation: &Invocation, env: Env<'_>) -> (i32, bool, bool) {
     let mut complete = false;
     let mut host = false;
     let code = run_workflow(invocation, env, &mut complete, &mut host);
@@ -93,7 +96,7 @@ fn run_workflow(
     host: &mut bool,
 ) -> i32 {
     if invocation.command == Command::Run {
-        return execute_run(invocation, env);
+        return run::execute_run(invocation, env);
     }
     if invocation.command == Command::Deploy {
         return execute_deploy(invocation, env);
@@ -174,7 +177,7 @@ fn execute_checked(
             invocation,
             out,
             err,
-            CODE_UNREADABLE_BEP,
+            ErrorCode::UnreadableBep,
             &dx_exec_core::common::temp_path_not_utf8(dx_path::host::Os::host()),
         );
     };
@@ -300,7 +303,7 @@ fn launch_plan(
     let bazel_code = match ran {
         Ok(code) => code,
         Err(exit) => {
-            super::remove_scratch(bep);
+            remove_scratch(bep);
             *host = true;
             return exit;
         }
@@ -318,7 +321,7 @@ fn launch_plan(
             action_counts.clone(),
         )
     {
-        super::remove_scratch(bep);
+        remove_scratch(bep);
         return kept_child(err, bazel_code, exit);
     }
     if matches!(
@@ -364,7 +367,7 @@ fn plan_report_set(invocation: &Invocation, workspace: &Path) -> Result<ReportSe
             .iter()
             .any(|report| StandardFormat::parse(&report.format) == Some(StandardFormat::Results));
     if results_default {
-        super::remove_scratch(&results_path(workspace));
+        remove_scratch(&results_path(workspace));
     }
     let all_reports = match plan_reports(
         workspace,
@@ -523,7 +526,7 @@ fn resolve_scope(
     resolved.map_err(|error| resolve_failed(invocation.output, out, err, &error))
 }
 
-pub(super) fn start_profile(
+pub(crate) fn start_profile(
     invocation: &Invocation,
     workspace: &Path,
     run_id: &str,
@@ -544,7 +547,7 @@ pub(super) fn start_profile(
             invocation.output,
             out,
             err,
-            ErrorCode::TimingsUnavailable.name(),
+            ErrorCode::TimingsUnavailable,
             &error,
         )),
     }
@@ -566,11 +569,11 @@ fn finish_build(
     if bazel_code != 0i32
         && let Err(exit) = report_build_failures(bep, invocation.output, out, err)
     {
-        super::remove_scratch(bep);
+        remove_scratch(bep);
         return kept_child(err, bazel_code, exit);
     }
     if let Err(exit) = skipped_notice(invocation.output, out, err, &read_skipped(bep)) {
-        super::remove_scratch(bep);
+        remove_scratch(bep);
         return kept_child(err, bazel_code, exit);
     }
     let reports = write_failure_reports(
@@ -582,7 +585,7 @@ fn finish_build(
         out,
         err,
     );
-    super::remove_scratch(bep);
+    remove_scratch(bep);
     let reports_ok = match reports {
         Ok(landed) => landed,
         Err(exit) => return kept_child(err, bazel_code, exit),
@@ -615,7 +618,7 @@ fn prepare_trace(workspace: &Path, run_id: &str) -> Result<String, DxError> {
         .ok_or_else(|| DxError::failure("profile path is not UTF-8"))
 }
 
-pub(super) fn announce_profile(
+pub(crate) fn announce_profile(
     invocation: &Invocation,
     workspace: &Path,
     out: &mut dyn Write,
@@ -716,3 +719,5 @@ mod options_tests;
 mod profile_tests;
 #[cfg(test)]
 mod results_tests;
+#[cfg(test)]
+mod test_support;

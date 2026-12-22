@@ -810,14 +810,14 @@ end
         }
     }
 
-    fn elf_dynamic(library: &Path) -> dx_testing::elf::Dynamic {
-        let dynamic = dx_testing::elf::dynamic(library)
+    fn elf_dynamic(library: &Path) -> dx_testing_artifacts::elf::Dynamic {
+        let dynamic = dx_testing_artifacts::elf::dynamic(library)
             .unwrap_or_else(|| panic!("{} is not ELF", library.display()));
         note!("{}: {dynamic:?}", library.display());
         dynamic
     }
 
-    fn not_relative(dynamic: &dx_testing::elf::Dynamic) -> Vec<&str> {
+    fn not_relative(dynamic: &dx_testing_artifacts::elf::Dynamic) -> Vec<&str> {
         dynamic
             .rpath
             .iter()

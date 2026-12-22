@@ -2,7 +2,9 @@
 
 visibility("//...")
 
-QUALITY_DATA = json.decode(r"""
+def quality_data():
+    """Returns the decoded pins.json of every dx_quality_* data tag by tag name."""
+    return json.decode(r"""
 {
   "dx_quality_pins": {
     "sources": {

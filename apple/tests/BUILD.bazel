@@ -16,6 +16,7 @@ load("//core:failure_test.bzl", "failure_test")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//tools/testing:analysis_actions.bzl", "runtime_launcher_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
+load("//tools/testing:path_mapping.bzl", "path_mapped_actions_test")
 load(":binary_check_tests.bzl", "ios_binary_check_tests")
 load(":cell_tests.bzl", "app_config_probe", "app_config_test", "cell_failure_test", "ios_app_config_subject", "macos_app_config_subject", "stub_library")
 load(":ios_app_tests.bzl", "apple_ios_app_tests")
@@ -61,6 +62,27 @@ xcode_config(
     versions = [":xcode_16_2"],
     visibility = ["//visibility:public"],
 )
+
+path_mapped_actions_test(
+    name = "layering_check_modulemap_is_path_mapped_test",
+    size = "small",
+    mnemonics = ["LayeringCheckModuleMap"],
+    target_under_test = "@apple_support//crosstool:generate_layering_check_modulemap",
+)
+
+[
+    path_mapped_actions_test(
+        name = tool + "_is_path_mapped_test",
+        size = "small",
+        mnemonics = ["UniversalTool"],
+        target_under_test = "@apple_support//crosstool:exec_%s.target_config" % tool,
+    )
+    for tool in [
+        "libtool",
+        "wrapped_clang",
+        "wrapped_clang_pp",
+    ]
+]
 
 xcode_license(
     name = "accepted_xcode_license",

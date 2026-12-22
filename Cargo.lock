@@ -1743,7 +1743,6 @@ dependencies = [
  "clap",
  "predicates",
  "quick-junit",
- "serde",
  "serde-sarif",
  "serde_json",
  "sevenz-rust2",
@@ -1920,6 +1919,14 @@ version = "0.0.0"
 name = "dx_exec_fuzz"
 version = "0.0.0"
 dependencies = [
+ "serde_json",
+]
+
+[[package]]
+name = "dx_exec_generate"
+version = "0.0.0"
+dependencies = [
+ "serde",
  "serde_json",
 ]
 

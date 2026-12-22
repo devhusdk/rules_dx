@@ -1,49 +1,86 @@
-"""Runs protoc with protoc-gen-es over one proto_library."""
+"""Compiles proto_library targets to JavaScript modules and TypeScript declarations with protoc-gen-es."""
 
+load("@aspect_rules_js//js:libs.bzl", "js_lib_helpers")
+load("@aspect_rules_js//js:providers.bzl", "JsInfo", "js_info")
 load("@protobuf//bazel/common:proto_info.bzl", "ProtoInfo")
 load("//cli/exec_os:defs.bzl", "ExecOsInfo")
-load("//core:platform_key.bzl", "path_list_separator")
-load("//core:rlocation.bzl", "file_path")
-load("//core/proto:paths.bzl", "check_proto_package", "proto_import_paths", "proto_out_dir")
-load(":defs.bzl", "typescript_library")
+load("//core/proto:paths.bzl", "proto_import_paths", "proto_out_dir", "proto_root")
+load("//core/proto:protoc.bzl", "declare_beside_protos", "run_protoc")
 
 _PROTO_TOOLCHAIN = "@protobuf//bazel/private:proto_toolchain_type"
 
+_RUNTIME_PROTOS = "google/protobuf/"
+
 visibility(["//..."])
 
-def _ts_proto_srcs_impl(ctx):
-    proto_info = ctx.attr.proto[ProtoInfo]
-    check_proto_package(ctx, proto_info)
-    protos = proto_import_paths(proto_info)
-    outs = [ctx.actions.declare_file(src.basename[:-len(".proto")] + "_pb.ts", sibling = src) for src in proto_info.direct_sources]
-    plugin = ctx.executable._plugin
-    descriptors = proto_info.transitive_descriptor_sets
-    windows = ctx.attr._exec_os[ExecOsInfo].windows
-    plugin_path = plugin.path
-    if windows:
-        plugin_path = plugin_path.replace("/", "\\")
-    args = ctx.actions.args()
-    args.add("--plugin=protoc-gen-es=" + plugin_path)
-    args.add("--es_out=target=ts:" + proto_out_dir(ctx.bin_dir.path, proto_info))
-    args.add_joined("--descriptor_set_in", descriptors, join_with = path_list_separator(windows), format_each = "%s", omit_if_empty = True, map_each = file_path)
-    args.add_all(protos)
-    ctx.actions.run(
-        executable = ctx.toolchains[_PROTO_TOOLCHAIN].proto.proto_compiler,
-        toolchain = None,
-        arguments = [args],
-        inputs = descriptors,
-        tools = [ctx.attr._plugin[DefaultInfo].files_to_run],
-        env = {"BAZEL_BINDIR": "."},
-        outputs = outs,
-        mnemonic = "TsProto",
-        progress_message = "Generating TypeScript for %{label}",
-    )
-    return [DefaultInfo(files = depset(outs))]
+_TsProtoInfo = provider(
+    doc = "The modules generated for a proto_library and its dependencies.",
+    fields = {"modules": "Depset of structs, one per proto_library: root, the directory its import paths start in, and import_paths."},
+)
 
-ts_proto_srcs = rule(
-    implementation = _ts_proto_srcs_impl,
+def proto_import_rewrites(root, module):
+    """Returns the protoc-gen-es rewrite_imports values that lead from modules under root to those of another proto_library."""
+    if module.root == root:
+        return []
+    to_bin = "../" * len(root.split("/")) if root else "./"
+    return ["./{}_pb.js:{}{}".format(path.removesuffix(".proto"), to_bin, module.root) for path in module.import_paths]
+
+def _ts_proto_aspect_impl(target, ctx):
+    info = target[ProtoInfo]
+    deps = ctx.rule.attr.deps
+    import_paths = proto_import_paths(info)
+    dep_modules = depset(transitive = [dep[_TsProtoInfo].modules for dep in deps if _TsProtoInfo in dep])
+    modules = dep_modules
+    sources = []
+    types = []
+    if not all([path.startswith(_RUNTIME_PROTOS) for path in import_paths]):
+        root = proto_root(ctx.bin_dir.path, info)
+        modules = depset([struct(root = root, import_paths = tuple(import_paths))], transitive = [dep_modules])
+        sources = declare_beside_protos(ctx.actions, info, "_pb.js")
+        types = declare_beside_protos(ctx.actions, info, "_pb.d.ts")
+        windows = ctx.attr._exec_os[ExecOsInfo].windows
+        plugin = ctx.executable._plugin.path
+        args = ctx.actions.args()
+        args.add("--plugin=protoc-gen-es=" + (plugin.replace("/", "\\") if windows else plugin))
+        args.add("--es_out=" + proto_out_dir(ctx.bin_dir.path, info))
+        args.add("--es_opt=target=js+dts,import_extension=js")
+        args.add_all(
+            dep_modules,
+            map_each = lambda module: proto_import_rewrites(root, module),
+            format_each = "--es_opt=rewrite_imports=%s",
+            allow_closure = True,
+        )
+        run_protoc(
+            ctx.actions,
+            info,
+            args,
+            windows = windows,
+            executable = ctx.toolchains[_PROTO_TOOLCHAIN].proto.proto_compiler,
+            toolchain = None,
+            tools = [ctx.attr._plugin[DefaultInfo].files_to_run],
+            env = {"BAZEL_BINDIR": "."},
+            outputs = sources + types,
+            mnemonic = "TsProto",
+            progress_message = "Generating TypeScript for %{label}",
+        )
+    return [
+        js_info(
+            target = ctx.label,
+            sources = depset(sources),
+            types = depset(types),
+            transitive_sources = js_lib_helpers.gather_transitive_sources(sources, deps),
+            transitive_types = js_lib_helpers.gather_transitive_types(types, deps),
+        ),
+        _TsProtoInfo(modules = modules),
+    ]
+
+ts_proto_aspect = aspect(
+    implementation = _ts_proto_aspect_impl,
+    doc = "Generates the _pb.js and _pb.d.ts modules of a proto_library and its dependencies beside their sources, once for every target that uses them.",
+    attr_aspects = ["deps"],
+    required_providers = [ProtoInfo],
+    provides = [JsInfo, _TsProtoInfo],
     attrs = {
-        "proto": attr.label(doc = "Proto library to generate from.", mandatory = True, providers = [ProtoInfo]),
         "_exec_os": attr.label(
             default = "//cli/exec_os",
             cfg = "exec",
@@ -56,24 +93,43 @@ ts_proto_srcs = rule(
         ),
     },
     toolchains = [config_common.toolchain_type(_PROTO_TOOLCHAIN, mandatory = True)],
-    doc = "Generates the <name>_pb.ts modules of one proto_library.",
 )
 
-def typescript_proto_library(name, proto, deps = None, visibility = None, **kwargs):
-    """Compiles a proto_library to TypeScript with protoc-gen-es; deps should hold @bufbuild/protobuf; proto must sit in the proto_library's package."""
-    ts_proto_srcs(
-        name = name + "_srcs",
-        proto = proto,
-        visibility = ["//visibility:private"],
-        tags = kwargs.get("tags", None),
-        testonly = kwargs.get("testonly", None),
-    )
-    if kwargs.get("tsconfig", None) != None and kwargs.get("isolated_typecheck", None) == None:
-        kwargs["isolated_typecheck"] = False
-    typescript_library(
-        name = name,
-        srcs = [":" + name + "_srcs"],
-        deps = deps,
-        visibility = visibility,
-        **kwargs
-    )
+def _typescript_proto_library_impl(ctx):
+    generated = ctx.attr.proto[JsInfo]
+    targets = [ctx.attr.proto] + ctx.attr.deps
+    transitive_sources = js_lib_helpers.gather_transitive_sources([], targets)
+    return [
+        DefaultInfo(
+            files = generated.sources,
+            runfiles = js_lib_helpers.gather_runfiles(ctx, sources = transitive_sources, deps = ctx.attr.deps),
+        ),
+        js_info(
+            target = ctx.label,
+            sources = generated.sources,
+            types = generated.types,
+            transitive_sources = transitive_sources,
+            transitive_types = js_lib_helpers.gather_transitive_types([], targets),
+            npm_sources = js_lib_helpers.gather_npm_sources(srcs = [], deps = targets),
+            npm_package_store_infos = js_lib_helpers.gather_npm_package_store_infos(targets),
+        ),
+        OutputGroupInfo(types = generated.types),
+    ]
+
+typescript_proto_library = rule(
+    implementation = _typescript_proto_library_impl,
+    doc = "Compiles a proto_library in any package to ES modules with TypeScript declarations. Import <name>_pb.js from the directory of the .proto file; protos it imports are generated too.",
+    attrs = {
+        "deps": attr.label_list(
+            doc = "Runtime of the generated modules: @bufbuild/protobuf, linked in the package of the .proto file or one above it.",
+            providers = [JsInfo],
+        ),
+        "proto": attr.label(
+            doc = "The proto_library to compile.",
+            mandatory = True,
+            providers = [ProtoInfo],
+            aspects = [ts_proto_aspect],
+        ),
+    },
+    provides = [JsInfo],
+)

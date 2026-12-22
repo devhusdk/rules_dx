@@ -11,6 +11,7 @@ module_srcs(
         "BUILD.bazel",
         "paths.bzl",
         "proto_info.bzl",
+        "protoc.bzl",
     ],
 )
 
@@ -60,6 +61,7 @@ real_source_target(
         "BUILD.bazel",
         "paths.bzl",
         "proto_info.bzl",
+        "protoc.bzl",
     ],
     tags = ["corpus"],
 )

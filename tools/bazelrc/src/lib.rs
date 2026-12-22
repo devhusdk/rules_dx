@@ -111,18 +111,10 @@ const COVERAGE_FLAGS: [Flag; 6] = [
     ),
 ];
 
-const LINUX_FLAGS: [Flag; 4] = [
+const LINUX_FLAGS: [Flag; 2] = [
     (
         "common:linux --host_platform=@rules_dx//tools/platforms:host_platform",
         "On Linux, make the host the rules_dx platform of this host, so host and per-platform builds of a target share one configuration.",
-    ),
-    (
-        "build:linux --linkopt=-Wno-unused-command-line-argument",
-        "On Linux, keep clang quiet about compile flags it ignores at link time.",
-    ),
-    (
-        "build:linux --host_linkopt=-Wno-unused-command-line-argument",
-        "On Linux, keep it quiet for host tools too.",
     ),
     (
         "build:linux --sandbox_default_allow_network=false",

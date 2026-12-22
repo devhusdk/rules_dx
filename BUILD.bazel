@@ -388,6 +388,7 @@ _MODULE_SRCS_TEST_PACKAGES = [
     "gazelle/protobuf/tests/grpc",
     "java/tests",
     "java/tests/fixtures/java_app/cli",
+    "julia/private/package_test",
     "kotlin/tests/fixtures/kotlin_app/cli",
     "platforms/tests",
     "python/tests",

@@ -1,11 +1,11 @@
 use crate::html::to_markdown;
 use crate::markdown::code;
-use crate::module::{Param, Symbol, exported};
+use crate::module::{Param, Symbol, exported, type_name};
 use crate::{ApiError, Group};
 use alloc::collections::btree_map::Entry;
 use alloc::collections::{BTreeMap, BTreeSet};
 use core::iter;
-use stardoc_output_proto::stardoc_output::ModuleInfo;
+use stardoc_output_proto::stardoc_output::{AttributeType, ModuleInfo};
 
 type Names = BTreeMap<String, Vec<String>>;
 type Pairs = BTreeMap<String, BTreeMap<String, String>>;
@@ -14,11 +14,29 @@ pub(crate) type Mapping = BTreeMap<String, Pairs>;
 
 #[derive(Debug, Default, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
+pub(crate) struct Override {
+    pub(crate) attribute: String,
+    #[serde(default)]
+    pub(crate) default: Option<String>,
+    #[serde(default)]
+    pub(crate) doc: Option<String>,
+    #[serde(default)]
+    pub(crate) note: Option<String>,
+    #[serde(default)]
+    pub(crate) required: Option<bool>,
+    pub(crate) rules: Vec<String>,
+    #[serde(default, rename = "type")]
+    pub(crate) type_name: Option<String>,
+}
+
+#[derive(Debug, Default, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
 pub(crate) struct Notes {
     pub(crate) also: Names,
     pub(crate) internal: Names,
     pub(crate) not_taken: BTreeMap<String, Names>,
     pub(crate) not_wrapped: Pairs,
+    pub(crate) overrides: BTreeMap<String, Vec<Override>>,
 }
 
 #[derive(Debug, Default)]
@@ -68,6 +86,7 @@ pub(crate) fn join(groups: &mut [Group<'_>], upstream: &Upstream) -> Result<(), 
                 .map(|(name, attributes)| ((file.as_str(), name.as_str()), attributes))
         })
         .collect();
+    let mut overrides = overrides(upstream);
     for symbol in groups.iter_mut().flat_map(|group| &mut group.symbols) {
         let key = (symbol.file.trim_start_matches("@rules_dx"), &*symbol.name);
         let Some(origins) = wanted.remove(&key) else {
@@ -77,6 +96,7 @@ pub(crate) fn join(groups: &mut [Group<'_>], upstream: &Upstream) -> Result<(), 
             continue;
         }
         let dropped = not_taken.remove(&key).map_or(&[][..], Vec::as_slice);
+        let changed = overrides.remove(&key).unwrap_or_default();
         for origin in &origins {
             let Some((name, _)) = rules.get_key_value(origin.name.as_str()) else {
                 return Err(stale(
@@ -87,10 +107,19 @@ pub(crate) fn join(groups: &mut [Group<'_>], upstream: &Upstream) -> Result<(), 
             let _new: bool = used.insert(name);
             used.extend(also(upstream, name));
         }
-        let params = merged(symbol, &origins, &rules, upstream, dropped)?;
+        let mut params = merged(symbol, &origins, &rules, upstream, dropped)?;
+        for change in changed {
+            apply(&mut params, change)?;
+        }
+        params.sort_by_key(|param| !param.required);
         symbol.forwarded = Some(Forwarded { origins, params });
     }
-    if let Some((_, name)) = wanted.keys().chain(not_taken.keys()).next() {
+    if let Some((_, name)) = wanted
+        .keys()
+        .chain(not_taken.keys())
+        .chain(overrides.keys())
+        .next()
+    {
         return Err(stale(name, "takes no upstream attributes"));
     }
     if let Some(name) = rules.keys().find(|name| !used.contains(*name)) {
@@ -98,6 +127,49 @@ pub(crate) fn join(groups: &mut [Group<'_>], upstream: &Upstream) -> Result<(), 
             name,
             "is exported, but no rule passes attributes on to it",
         ));
+    }
+    Ok(())
+}
+
+fn overrides(upstream: &Upstream) -> BTreeMap<(&str, &str), Vec<&Override>> {
+    let mut overrides: BTreeMap<(&str, &str), Vec<&Override>> = BTreeMap::new();
+    for (file, changes) in &upstream.notes.overrides {
+        for change in changes {
+            for rule in &change.rules {
+                overrides.entry((file, rule)).or_default().push(change);
+            }
+        }
+    }
+    overrides
+}
+
+fn apply(params: &mut [Param], change: &Override) -> Result<(), ApiError> {
+    let param = params
+        .iter_mut()
+        .find(|param| param.name == change.attribute)
+        .ok_or_else(|| {
+            stale(
+                &change.attribute,
+                "is overridden, but the rule does not take it from upstream",
+            )
+        })?;
+    if let Some(name) = &change.type_name {
+        let kind = AttributeType::from_str_name(name)
+            .ok_or_else(|| stale(name, "is not an attribute type"))?;
+        param.kind = Some(type_name(kind));
+    }
+    if let Some(default) = &change.default {
+        param.default.clone_from(default);
+    }
+    if let Some(required) = change.required {
+        param.required = required;
+    }
+    if let Some(doc) = &change.doc {
+        param.doc.clone_from(doc);
+    }
+    if let Some(note) = &change.note {
+        let doc = format!("{note} {}", param.doc);
+        doc.trim_end().clone_into(&mut param.doc);
     }
     Ok(())
 }
@@ -239,6 +311,5 @@ fn merged(
             param.doc = format!("Only for {}. {}", names.join(" and "), param.doc);
         }
     }
-    params.sort_by_key(|param| !param.required);
     Ok(params)
 }

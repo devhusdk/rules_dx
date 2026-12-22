@@ -1,6 +1,6 @@
 use super::html::to_markdown;
 use super::markdown::{body, code, first_sentence, inline, lead};
-use super::upstream::{Notes, Upstream};
+use super::upstream::{Notes, Override, Upstream};
 use super::{ApiError, Options, OptionsError, Rendered, Title, parse, render};
 use alloc::collections::BTreeMap;
 use documentation_ir::tool::FlagError;
@@ -384,6 +384,83 @@ fn stale_upstream_names_are_refused() {
     assert_eq!(
         joined(&shares).expect_err("refused"),
         "upstream attributes: 'cc_gone' shares attributes, but is not exported"
+    );
+}
+
+fn overridden(rule: &str, change: Override) -> Upstream {
+    let mut upstream = upstream();
+    upstream.notes.overrides = BTreeMap::from([(
+        "//c:defs.bzl".to_owned(),
+        vec![Override {
+            rules: vec![rule.to_owned()],
+            ..change
+        }],
+    )]);
+    upstream
+}
+
+#[test]
+fn an_override_replaces_what_the_macro_changes() {
+    let page = joined(&overridden(
+        "c_test",
+        Override {
+            attribute: "main".to_owned(),
+            default: Some("True".to_owned()),
+            doc: Some("Whether it has a main.".to_owned()),
+            required: Some(false),
+            type_name: Some("BOOLEAN".to_owned()),
+            ..Override::default()
+        },
+    ))
+    .expect("page");
+    assert!(
+        page.contains("`main` | boolean | `True` | Whether it has a main. |\n"),
+        "{page}"
+    );
+    let noted = joined(&overridden(
+        "c_test",
+        Override {
+            attribute: "srcs".to_owned(),
+            note: Some("Takes files.".to_owned()),
+            required: Some(true),
+            ..Override::default()
+        },
+    ))
+    .expect("page");
+    assert!(
+        noted.contains("| list of labels | required | Takes files. Reads `a < b`. |\n"),
+        "{noted}"
+    );
+}
+
+#[test]
+fn an_override_of_something_that_does_not_exist_is_refused() {
+    let refused = |rule: &str, attribute: &str, type_name: Option<&str>| {
+        joined(&overridden(
+            rule,
+            Override {
+                attribute: attribute.to_owned(),
+                type_name: type_name.map(str::to_owned),
+                ..Override::default()
+            },
+        ))
+        .expect_err("refused")
+    };
+    for attribute in ["gone", "linker", "size"] {
+        assert_eq!(
+            refused("c_test", attribute, None),
+            format!(
+                "upstream attributes: '{attribute}' is overridden, but the rule does not take it from upstream"
+            )
+        );
+    }
+    assert_eq!(
+        refused("c_gone", "main", None),
+        "upstream attributes: 'c_gone' takes no upstream attributes"
+    );
+    assert_eq!(
+        refused("c_test", "main", Some("FLAG")),
+        "upstream attributes: 'FLAG' is not an attribute type"
     );
 }
 

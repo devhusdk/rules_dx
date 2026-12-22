@@ -249,7 +249,7 @@ fn attributes(infos: &[AttributeInfo]) -> Vec<Param> {
     params
 }
 
-const fn type_name(kind: AttributeType) -> &'static str {
+pub(crate) const fn type_name(kind: AttributeType) -> &'static str {
     match kind {
         AttributeType::Unknown => "value",
         AttributeType::Name => "name",

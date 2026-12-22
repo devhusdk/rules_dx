@@ -66,6 +66,23 @@ mod tests {
         link_dir(&real, dest)
     }
 
+    // Why: a tool that resolves links sees the same source path in every sandbox of one checkout, so only a copy shows an output that depends on where the checkout is.
+    fn stage_input(exec_path: &str, source: &Path, dest: &Path) -> io::Result<()> {
+        if exec_path.starts_with("bazel-out/") {
+            return link(source, dest);
+        }
+        if exec_path.starts_with("external/") || source.is_dir() {
+            return link_input(source, dest);
+        }
+        if dest.exists() {
+            return Ok(());
+        }
+        if let Some(parent) = dest.parent() {
+            fs::create_dir_all(parent)?;
+        }
+        fs::copy(source, dest).map(drop)
+    }
+
     fn mapped(path: &str, strip: bool) -> String {
         match path
             .strip_prefix("bazel-out/")
@@ -218,12 +235,8 @@ mod tests {
             let source = dx_testing::rlocation(&format!("{staged}/{exec_path}"))
                 .map_err(|err| err.to_string())?;
             let dest = root.join(&path);
-            let linked = if exec_path.starts_with("bazel-out/") {
-                link(&source, &dest)
-            } else {
-                link_input(&source, &dest)
-            };
-            linked.map_err(|err| format!("stage {path}: {err}"))?;
+            stage_input(&exec_path, &source, &dest)
+                .map_err(|err| format!("stage {path}: {err}"))?;
         }
         stage_trees(action, tools, root, strip)?;
         let outputs: Vec<(String, String)> = list(&action["outputs"])
@@ -456,6 +469,25 @@ mod tests {
                 assert_eq!(fs::read_to_string(root.join(name)).unwrap(), name, "{case}");
             }
             assert!(is_link(&root.join(whole)), "{case}: {whole} is one link");
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn only_a_workspace_source_is_a_copy() {
+        let scratch = dx_test_scratch::tempdir("replay-stage");
+        let root = scratch.path().join("root");
+        for (exec_path, linked) in [
+            ("pkg/a.txt", false),
+            ("external/repo/a.txt", true),
+            ("bazel-out/cfg/bin/a.txt", true),
+        ] {
+            let source = scratch.path().join("source").join(exec_path);
+            dx_testing::write(&source, exec_path);
+            let dest = root.join(exec_path);
+            stage_input(exec_path, &source, &dest).unwrap();
+            assert_eq!(fs::read_to_string(&dest).unwrap(), exec_path);
+            assert_eq!(is_link(&dest), linked, "{exec_path}");
         }
     }
 

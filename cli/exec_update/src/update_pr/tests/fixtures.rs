@@ -319,10 +319,15 @@ impl Fixture {
 }
 
 pub(super) fn plans() -> Vec<GroupPlan> {
-    plan(
-        &[Item {
+    set_plans(&["cargo"])
+}
+
+pub(super) fn set_plans(sets: &[&str]) -> Vec<GroupPlan> {
+    let items: Vec<Item> = sets
+        .iter()
+        .map(|&set| Item {
             candidate: Candidate {
-                set: "cargo".into(),
+                set: set.into(),
                 package: "serde".into(),
                 current: "1.0.0".into(),
                 latest: "2.0.0".into(),
@@ -333,9 +338,9 @@ pub(super) fn plans() -> Vec<GroupPlan> {
             },
             registry: Registry::Crates,
             untagged: false,
-        }],
-        &[],
-    )
+        })
+        .collect();
+    plan(&items, &[])
 }
 
 pub(super) fn scope() -> Scope {
@@ -349,8 +354,10 @@ pub(super) fn no_network(url: &str) -> Result<String, DxError> {
 pub(super) fn rules() -> Rules<'static> {
     Rules {
         automerge: Some(Level::Patch),
+        day: 0,
         export: None,
         fetch: &no_network,
+        fixes_advisory: &|_| false,
         max_prs: 5,
         patches: PatchDrops::default(),
     }

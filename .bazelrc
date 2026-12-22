@@ -26,6 +26,7 @@ build:windows --test_env=DX_NESTED_SHARED=D:/dx-nested
 common --repo_env=DX_QUALITY_SET=rust,text
 common --repo_env=GOPROXY=https://proxy.golang.org|https://goproxy.io
 common --registry=https://bcr.bazel.build
+common --@rules_dx//config:cuda_runtime=@rules_dx//cuda:runtime
 
 common --downloader_config=tools/workspace/downloader.cfg
 

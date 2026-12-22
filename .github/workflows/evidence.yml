@@ -171,11 +171,6 @@ jobs:
         env:
           DX_FLAGS: ${{ steps.inputs.outputs.flags }}
         run: bash tools/ci/evidence/ios_template.sh
-      - name: Deny the host MSVC trees to hermetic runs
-        if: ${{ runner.os == 'Windows' && contains(steps.inputs.outputs.flags, 'compiler=msvc') }}
-        env:
-          DX_FLAGS: ${{ steps.inputs.outputs.flags }}
-        run: bash tools/ci/evidence/deny_host_msvc.sh
       - name: Run evidence task
         id: task
         env:

@@ -151,6 +151,8 @@ fn license_ids(
     let given_ids: BTreeSet<String> = given.iter().cloned().collect();
     let missing: Vec<String> = platform
         .map(|platform| dx_adopt::needed_licenses(&dx_adopt::SourceTree::changing(root), platform))
+        .transpose()
+        .map_err(|error| error.to_string())?
         .unwrap_or_default()
         .into_iter()
         .filter(|needed| !given_ids.contains(&needed.id) && !accepted.contains(&needed.id))

@@ -286,6 +286,7 @@ When `deps` uses a constant, as in `deps = COMMON`, Gazelle keeps it and adds on
 - `oci_image`: each `oci_image` rule in a BUILD file gets an `oci_image_quality` named `<name>_quality` with `image` set to it and `build_files` set to the package BUILD file. A wrapper whose image the BUILD file does not declare is removed.
 - Julia: a `Project.toml` with `src/<name>.jl` gets a `julia_library`, and `test/runtests.jl` adds a `julia_test`.
 - JavaScript and TypeScript: `*.test.*`, `*.spec.*`, and `*_test.*` sources become `js_test` or `typescript_test`. `.d.ts` files are never tests.
+- A `.ts` file that holds a Qt Linguist translation is not TypeScript, so it gets no target and needs no `tsconfig.json`.
 - Scala: sources ending in `Test`, `Spec`, or `Suite` become `scala_test`.
 - Python, JavaScript, and TypeScript: an entry file such as `main.py` or `main.js` gets a binary named `<target>_bin` that depends on `:<target>`. Generate edits or removes only binaries with that shape. A handwritten binary that already runs the entry file stops generate from adding `<target>_bin`.
 - `android_apk` with a custom `manifest`: dx checks the manifest `package` and `minSdkVersion` against the rule. A mismatch exits `1`.

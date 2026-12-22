@@ -731,7 +731,7 @@ fn php_patterns(dep: &str) -> Vec<String> {
 
 pub(crate) fn read_source(path: &Path) -> Result<Option<Vec<u8>>, DepcheckError> {
     match fs::read(path) {
-        Ok(bytes) => Ok(Some(bytes)),
+        Ok(bytes) => Ok((!dx_families::is_qt_translation(path, &bytes)).then_some(bytes)),
         Err(error) if error.kind() == ErrorKind::NotFound => Ok(None),
         Err(source) => Err(DepcheckError::SourcesIo {
             path: path.to_path_buf(),

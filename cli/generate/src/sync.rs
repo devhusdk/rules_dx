@@ -16,6 +16,8 @@ use dx_config::LoadProblem;
 
 use crate::{GenerateError, Inputs, RootBuild, ShippedConfigs, bases_dir, references, render};
 
+type Detect<'run> = dyn FnMut() -> Result<BTreeSet<String>, PathIoError> + 'run;
+
 const KEPT: [&str; 1] = ["local"];
 
 pub(crate) const DX_BUILD: &str = ".dx/BUILD.bazel";
@@ -199,7 +201,7 @@ fn io_error(path: &Path) -> impl FnOnce(io::Error) -> SyncError {
 pub fn sync(
     root: &Path,
     configs: ShippedConfigs<'_>,
-    detect: &mut dyn FnMut() -> BTreeSet<String>,
+    detect: &mut Detect<'_>,
 ) -> Result<SyncReport, SyncError> {
     sync_files(root, configs, detect).map(|(report, _)| report)
 }
@@ -208,7 +210,7 @@ pub fn sync(
 pub fn sync_files(
     root: &Path,
     configs: ShippedConfigs<'_>,
-    detect: &mut dyn FnMut() -> BTreeSet<String>,
+    detect: &mut Detect<'_>,
 ) -> Result<(SyncReport, BTreeMap<String, Vec<u8>>), SyncError> {
     let lock_path = state::sync_lock_path(root);
     let _lock =
@@ -223,7 +225,7 @@ pub fn sync_files(
 pub fn plan(
     root: &Path,
     configs: ShippedConfigs<'_>,
-    detect: &mut dyn FnMut() -> BTreeSet<String>,
+    detect: &mut Detect<'_>,
 ) -> Result<BTreeMap<String, Vec<u8>>, SyncError> {
     plan_from(root, &Snapshot::take(root)?, configs, detect)
 }
@@ -233,7 +235,7 @@ pub fn plan_with(
     root: &Path,
     planned: &BTreeMap<String, String>,
     configs: ShippedConfigs<'_>,
-    detect: &mut dyn FnMut() -> BTreeSet<String>,
+    detect: &mut Detect<'_>,
 ) -> Result<BTreeMap<String, Vec<u8>>, SyncError> {
     let tree = Tree { planned, root };
     plan_from(root, &Snapshot::take_with(&tree)?, configs, detect)
@@ -243,7 +245,7 @@ fn plan_from(
     root: &Path,
     snapshot: &Snapshot,
     configs: ShippedConfigs<'_>,
-    detect: &mut dyn FnMut() -> BTreeSet<String>,
+    detect: &mut Detect<'_>,
 ) -> Result<BTreeMap<String, Vec<u8>>, SyncError> {
     let config = match &snapshot.config {
         None => None,
@@ -258,7 +260,7 @@ fn plan_from(
     let inputs = Inputs {
         config,
         repo: snapshot.repo.clone(),
-        families: detect(),
+        families: detect()?,
         root_texts: snapshot.root_texts.clone(),
         files: snapshot.files.clone(),
         root_files: snapshot.root_files.clone(),

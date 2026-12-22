@@ -2,6 +2,9 @@ extern crate alloc;
 
 use alloc::collections::{BTreeMap, BTreeSet};
 use serde::Deserialize;
+use std::fs::File;
+use std::io::{self, ErrorKind, Read as _};
+use std::path::Path;
 use std::sync::OnceLock;
 
 pub const CODEGEN: &str = "@rules_dx//dx:codegen";
@@ -24,6 +27,7 @@ pub const GENERATE: &str = "@rules_dx//dx:generate";
 pub const GENERATE_CHECK: &str = "@rules_dx//dx:generate_check";
 pub const GITLEAKS: &str = "@rules_dx//core/quality/artifacts:gitleaks";
 const LANGUAGES: &str = include_str!("../languages.json");
+const QT_TRANSLATION_HEAD_BYTES: u64 = 512;
 pub const TRIVY: &str = "@rules_dx//core/quality/artifacts:trivy";
 
 #[derive(Default)]
@@ -628,6 +632,41 @@ where
         .collect();
     found.sort();
     found
+}
+
+#[inline]
+#[must_use]
+pub fn has_ts_extension(path: &Path) -> bool {
+    path.extension()
+        .is_some_and(|extension| extension.eq_ignore_ascii_case("ts"))
+}
+
+#[inline]
+#[must_use]
+pub fn is_qt_translation(path: &Path, head: &[u8]) -> bool {
+    let text = head
+        .strip_prefix(b"\xef\xbb\xbf")
+        .unwrap_or(head)
+        .trim_ascii_start();
+    has_ts_extension(path) && (text.starts_with(b"<?xml") || text.starts_with(b"<!DOCTYPE TS"))
+}
+
+#[inline]
+pub fn is_qt_translation_file(path: &Path) -> io::Result<Option<bool>> {
+    if !has_ts_extension(path) {
+        return Ok(Some(false));
+    }
+    let mut head = Vec::new();
+    match File::open(path)
+        .and_then(|file| file.take(QT_TRANSLATION_HEAD_BYTES).read_to_end(&mut head))
+    {
+        Ok(_) => Ok(Some(is_qt_translation(path, &head))),
+        Err(error) if matches!(error.kind(), ErrorKind::NotFound | ErrorKind::NotADirectory) => {
+            Ok(None)
+        }
+        Err(_) if path.is_dir() => Ok(None),
+        Err(error) => Err(error),
+    }
 }
 
 fn shipped() -> Vec<Manifest> {

@@ -146,7 +146,7 @@ fn rustfmt_location(place: &str) -> Result<(&str, TextPosition, &'static str), P
         [line] => (line, 1, UNFORMATTABLE),
         _ => return Err(missing(TOOL, "error location", place)),
     };
-    if path.is_empty() || line == 0 || column == 0 {
+    if path.is_empty() {
         return Err(missing(TOOL, "error location", place));
     }
     Ok((path, TextPosition { line, column }, rule))

@@ -130,8 +130,8 @@ fn header<'input>(line: &str, files: &[&'input str]) -> Result<Option<Header<'in
     }
     Ok(Some(Header::Located(
         known_native(TOOL, files, path)?,
-        parsed_row.max(1),
-        parsed_column.max(1),
+        parsed_row,
+        parsed_column,
     )))
 }
 

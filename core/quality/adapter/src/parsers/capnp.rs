@@ -1,5 +1,5 @@
-use super::common::{FileFinding, ParseError, code_name};
-use crate::{ColumnEncoding, Finding, TextPosition, ToolSeverity};
+use super::common::{self, FileFinding, ParseError, code_name};
+use crate::{ColumnEncoding, TextPosition, ToolSeverity};
 
 const TOOL: &str = "capnp";
 const CRASH_MARKER: &str = "*** Uncaught exception ***";
@@ -61,35 +61,21 @@ fn crash_message(stderr: &str) -> Option<String> {
     (!message.is_empty()).then(|| message.to_owned())
 }
 
-fn finding(
-    file: &str,
-    severity: ToolSeverity,
-    line: u64,
-    column: u64,
-    message: &str,
-) -> FileFinding {
+fn finding(file: &str, severity: ToolSeverity, start: TextPosition, message: &str) -> FileFinding {
     let rule = if severity == ToolSeverity::Error {
         "error"
     } else {
         "warning"
     };
-    FileFinding {
-        file: file.to_owned(),
-        finding: Finding {
-            tool_id: TOOL.to_owned(),
-            rule_id: rule.to_owned(),
-            message: message.to_owned(),
-            severity,
-            start: TextPosition {
-                line,
-                column: column.max(1),
-            },
-            end: None,
-            suggestions: Vec::new(),
-            encoding: ColumnEncoding::Utf8,
-            related: Vec::new(),
-        },
-    }
+    common::finding(
+        TOOL,
+        file,
+        rule.to_owned(),
+        message.to_owned(),
+        severity,
+        start,
+        ColumnEncoding::Utf8,
+    )
 }
 
 #[inline]
@@ -111,7 +97,12 @@ pub fn parse_capnp(
         let Some(file) = files.first() else {
             return Err(ParseError::shape(TOOL, "no checked file".to_owned()));
         };
-        return Ok(vec![finding(file, ToolSeverity::Error, 1, 1, &message)]);
+        return Ok(vec![finding(
+            file,
+            ToolSeverity::Error,
+            TextPosition::FILE,
+            &message,
+        )]);
     }
     let mut findings = Vec::new();
     let mut errors = 0usize;
@@ -128,7 +119,7 @@ pub fn parse_capnp(
                 format!("unreadable line: {trimmed}"),
             ));
         };
-        if found.message.is_empty() || found.line == 0 {
+        if found.message.is_empty() {
             return Err(ParseError::shape(
                 TOOL,
                 format!("malformed finding: {trimmed}"),
@@ -160,8 +151,10 @@ pub fn parse_capnp(
         findings.push(finding(
             file,
             found.severity,
-            found.line,
-            found.column,
+            TextPosition {
+                line: found.line,
+                column: found.column,
+            },
             message,
         ));
     }
@@ -172,8 +165,7 @@ pub fn parse_capnp(
         findings.push(finding(
             file,
             ToolSeverity::Error,
-            1,
-            1,
+            TextPosition::FILE,
             &format!("blocked by an error in an imported schema: {detail}"),
         ));
         return Ok(findings);

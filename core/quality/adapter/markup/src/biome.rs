@@ -30,12 +30,6 @@ struct BiomePosition {
     line: u64,
 }
 
-impl BiomeLocation {
-    const fn is_whole_file(&self) -> bool {
-        self.start.line == 0 && self.start.column == 0 && self.end.line == 0 && self.end.column == 0
-    }
-}
-
 fn biome_severity(level: &str) -> Result<ToolSeverity, ParseError> {
     match level {
         "error" => Ok(ToolSeverity::Error),
@@ -48,10 +42,10 @@ fn biome_severity(level: &str) -> Result<ToolSeverity, ParseError> {
     }
 }
 
-fn position(at: &BiomePosition) -> TextPosition {
+const fn position(at: &BiomePosition) -> TextPosition {
     TextPosition {
-        line: at.line.max(1),
-        column: at.column.max(1),
+        line: at.line,
+        column: at.column,
     }
 }
 
@@ -65,7 +59,7 @@ fn reported(file: &str, diagnostic: &BiomeDiagnostic) -> Result<FileFinding, Par
             message: diagnostic.message.clone(),
             severity: biome_severity(&diagnostic.severity)?,
             start: position(&location.start),
-            end: (!location.is_whole_file()).then(|| position(&location.end)),
+            end: Some(position(&location.end)),
             suggestions: Vec::new(),
             encoding: ColumnEncoding::Scalars,
             related: Vec::new(),
@@ -177,6 +171,8 @@ pub fn parse_biome_format(
 
 #[cfg(test)]
 mod tests {
+    use quality_finding::Place;
+
     use super::*;
     use std::fs;
 
@@ -284,8 +280,7 @@ mod tests {
         ] {
             assert_eq!(found.len(), 1);
             assert_eq!(found[0].finding.message, TOO_LARGE);
-            assert_eq!(found[0].finding.start, TextPosition { column: 1, line: 1 });
-            assert_eq!(found[0].finding.end, None);
+            assert_eq!(found[0].finding.place(), Place::File);
         }
     }
 

@@ -1,7 +1,7 @@
 use serde::Deserialize;
 
-use quality_finding::common::{FileFinding, ParseError, code_name, known, point};
-use quality_finding::{ColumnEncoding, Finding, ToolSeverity};
+use quality_finding::common::{FileFinding, ParseError, code_name, finding, known};
+use quality_finding::{ColumnEncoding, TextPosition, ToolSeverity};
 
 #[derive(Debug, Deserialize)]
 struct MarkdownLine {
@@ -49,28 +49,19 @@ pub fn parse_markdown_findings(
                 tool: TOOL,
             });
         }
-        if parsed.line == 0 {
-            return Err(ParseError::Shape {
-                detail: format!("zero line for {}", parsed.kind),
-                tool: TOOL,
-            });
-        }
         let checked = known(TOOL, files, &parsed.path)?;
-        let (start, end) = point(parsed.line, 1);
-        findings.push(FileFinding {
-            file: checked.to_owned(),
-            finding: Finding {
-                tool_id: TOOL.to_owned(),
-                rule_id: parsed.kind,
-                message: parsed.message,
-                severity: ToolSeverity::Error,
-                start,
-                end,
-                suggestions: Vec::new(),
-                encoding: ColumnEncoding::Scalars,
-                related: Vec::new(),
+        findings.push(finding(
+            TOOL,
+            checked,
+            parsed.kind,
+            parsed.message,
+            ToolSeverity::Error,
+            TextPosition {
+                line: parsed.line,
+                column: 1,
             },
-        });
+            ColumnEncoding::Scalars,
+        ));
     }
     Ok(findings)
 }
@@ -78,7 +69,6 @@ pub fn parse_markdown_findings(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use quality_finding::TextPosition;
 
     #[test]
     fn markdown_parses_workspace_keyed_findings() {
@@ -125,7 +115,7 @@ mod tests {
     }
 
     #[test]
-    fn markdown_rejects_exits_kinds_lines_and_files() {
+    fn markdown_rejects_exits_kinds_and_files() {
         let clean = "{\"path\":\"doc/guide.md\",\"line\":1,\"kind\":\"heading-hierarchy\",\"message\":\"m\"}";
         assert!(
             parse_markdown_findings(clean.as_bytes(), Some(1i32), &["doc/guide.md"])
@@ -161,13 +151,6 @@ mod tests {
         let unknown_kind = r#"{"path":"doc/guide.md","line":1,"kind":"bad-kind","message":"m"}"#;
         assert!(
             parse_markdown_findings(unknown_kind.as_bytes(), Some(0i32), &["doc/guide.md"])
-                .err()
-                .is_some()
-        );
-        let zero_line =
-            r#"{"path":"doc/guide.md","line":0,"kind":"heading-hierarchy","message":"m"}"#;
-        assert!(
-            parse_markdown_findings(zero_line.as_bytes(), Some(0i32), &["doc/guide.md"])
                 .err()
                 .is_some()
         );

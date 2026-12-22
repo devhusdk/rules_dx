@@ -36,7 +36,10 @@ js_library(
 copy_to_bin(
     name = "vite_tool_entry",
     srcs = ["vite_tool.mjs"],
-    visibility = ["//svelte:__subpackages__"],
+    visibility = [
+        "//astro:__subpackages__",
+        "//svelte:__subpackages__",
+    ],
 )
 
 real_source_target(

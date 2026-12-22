@@ -259,6 +259,7 @@ load("//tools/testing:module_srcs.bzl", "module_srcs")
 # gazelle:exclude astro/tests/fixtures/app
 # gazelle:exclude astro/tests/fixtures/app_config/configs
 # gazelle:exclude astro/tests/fixtures/app_config/src
+# gazelle:exclude astro/tests/fixtures/app_errors
 # gazelle:exclude astro/tests/fixtures/typecheck
 # gazelle:exclude mdx/tests/fixtures/app
 # gazelle:exclude mdx/tests/fixtures/typecheck

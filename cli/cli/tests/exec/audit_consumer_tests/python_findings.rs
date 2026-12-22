@@ -1,6 +1,6 @@
 use super::{
     NO_ADVISORIES, assert_unassessed, clean_runner, consumer_harness, error_event, findings,
-    results_complete, run_with, sarif_results, uv_module, vuln_packages,
+    package_licenses, results_complete, run_with, sarif_results, uv_module, vuln_packages,
 };
 use crate::audit_live_tests::{write_advisory, write_cached};
 use crate::test_support::{event_codes, event_kinds, json_events};
@@ -499,18 +499,13 @@ fn consumer_symlinked_lock_inside_the_workspace_is_read() {
     }
     let runner = clean_runner();
     let (code, out, err) = run_with(&["license", "--output=json"], &runner, &harness);
-    assert_eq!(code, 0i32, "{out}{err}");
-    assert_eq!(err, "", "{err}");
-}
-
-#[test]
-fn consumer_license_reports_no_packages_and_exits_zero() {
-    let harness = consumer_harness("license", &uv_module(), true);
-    let runner = clean_runner();
-    let (code, out, err) = run_with(&["license", "--output=json"], &runner, &harness);
-    assert_eq!(code, 0i32, "{out}{err}");
-    assert_eq!(codes(&out), ["audit_license_clean"], "{out}");
-    assert_eq!(err, "", "{err}");
+    assert_eq!(code, 1i32, "{out}{err}");
+    assert!(results_complete(&out), "{out}");
+    assert_eq!(
+        package_licenses(&out),
+        [("anyio".to_owned(), "UNKNOWN".to_owned())],
+        "{out}"
+    );
 }
 
 #[test]

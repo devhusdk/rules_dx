@@ -374,6 +374,10 @@ where
     let mut out = String::with_capacity(project.len());
     let mut field = false;
     for line in project.split_inclusive('\n') {
+        if line.trim_start().starts_with("--") {
+            out.push_str(line);
+            continue;
+        }
         if !line.starts_with([' ', '\t']) {
             field = line.starts_with("packages:");
         }

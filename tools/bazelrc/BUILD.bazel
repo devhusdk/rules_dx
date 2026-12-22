@@ -82,10 +82,7 @@ rust_test(
         "//tools:buildbuddy-credential-helper.sh",
     ],
     env = {"DX_ROOT_BAZELRC": "$(rootpath //:.bazelrc)"},
-    deps = [
-        ":dx_preset",
-        "//tools/testing:dx_testing",
-    ],
+    deps = ["//tools/testing:dx_testing"],
 )
 
 nested_bazel_test(

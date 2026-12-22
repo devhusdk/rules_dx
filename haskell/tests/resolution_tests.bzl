@@ -29,7 +29,6 @@ def _resolution_test(target):
         _resolution_test_impl,
         attrs = {"suffix": attr.string()},
         config_settings = {
-            "//command_line_option:extra_execution_platforms": [str(Label("//tools/platforms:linux_x86_64"))],
             "//command_line_option:platforms": [str(Label(target))],
         },
         cross_tests = True,

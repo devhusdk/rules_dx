@@ -261,7 +261,6 @@ local_path_override(\n    module_name = \"rules_dx\",\n    path = \"../..\",\n)\
             "MODULE.bazel",
             ".dx/BUILD.bazel",
             ".dx/bazelrc",
-            ".dx/config/ruff/base.toml",
             "third_party/rules_dx/BUILD.bazel",
             "third_party/rules_dx/rules_dx.MODULE.bazel",
         ] {
@@ -270,6 +269,11 @@ local_path_override(\n    module_name = \"rules_dx\",\n    path = \"../..\",\n)\
                 "{path} missing: {names:?}"
             );
         }
+        let local = member(".dx/local/");
+        assert!(
+            !names.iter().any(|name| name.starts_with(&local)),
+            "local state shipped: {names:?}"
+        );
         let include = dx_deploy_tools::archive_read_member(
             &archive,
             &member("third_party/rules_dx/rules_dx.MODULE.bazel"),

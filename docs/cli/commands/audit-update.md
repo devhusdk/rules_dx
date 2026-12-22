@@ -129,8 +129,8 @@ Yanked versions:
 
 - Set `DX_GITLEAKS_BIN` to an absolute path to run another copy. A relative path is rejected and `PATH` is never searched.
 - Without it, dx resolves the label through Bazel. If no artifact is found, the run exits `1` with `secrets auditor unavailable`.
-- Without a `.gitleaks.toml`, the scan uses `.dx/config/gitleaks/base.toml`. When that file is missing, the run fails; run `dx generate` to create it.
-- A `.gitleaks.toml` in the workspace root must start with `[extend]` and `path = ".dx/config/gitleaks/base.toml"`. Every `[[allowlists]]` entry needs a non-empty `description`. The file is reported as a warning.
+- Without a `.gitleaks.toml`, the scan uses the default Gitleaks rules.
+- A `.gitleaks.toml` in the workspace root must start with `[extend]` and `useDefault = true`. Every `[[allowlists]]` entry needs a non-empty `description`. The file is reported as a warning.
 - A `.gitleaksignore` file has no effect.
 - Files git ignores are skipped. Outside git, every file is scanned.
 

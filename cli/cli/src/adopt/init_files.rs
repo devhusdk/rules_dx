@@ -221,7 +221,7 @@ fn generated(
     })
 }
 
-fn sync_generated(
+pub(super) fn sync_generated(
     root: &Path,
     prefix: &str,
     applied: &mut Applied,
@@ -474,12 +474,16 @@ fn refresh(
     {
         record(applied, vec![copilot_md::FILE.to_owned()]);
     }
-    if files.iter().any(|file| {
-        file.kind == Kind::Generated && file.path != "BUILD.bazel" && root.join(&file.path).exists()
-    }) {
+    if has_generated(root, files) {
         sync_generated(root, prefix, applied, notes)?;
     }
     Ok(())
+}
+
+pub(super) fn has_generated(root: &Path, files: &[InitFile]) -> bool {
+    files.iter().any(|file| {
+        file.kind == Kind::Generated && file.path != "BUILD.bazel" && root.join(&file.path).exists()
+    })
 }
 
 pub(super) fn refreshable(root: &Path, file: &InitFile) -> bool {

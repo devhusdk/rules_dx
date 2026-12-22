@@ -31,7 +31,6 @@ rust_library(
         "src/root_block.rs",
         "src/sync.rs",
     ],
-    compile_data = ["//core/quality/configs:all"],
     crate_name = "dx_generate",
     crate_root = "src/lib.rs",
     visibility = VIS_CLI + [
@@ -62,7 +61,6 @@ rust_test(
         "src/sync.rs",
         "src/sync_tests.rs",
     ],
-    compile_data = ["//core/quality/configs:all"],
     coverage_lib = ":dx_generate",
     crate_name = "dx_generate",
     crate_root = "src/lib.rs",

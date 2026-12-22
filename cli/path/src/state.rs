@@ -11,6 +11,7 @@ pub const CURRENT_NEXT: &str = "current.next";
 pub const ENVIRONMENTS: &str = "environments";
 pub const GENERATED: &str = "generated";
 pub const BIN: &str = "bin";
+pub const CONFIG: &str = "config";
 pub const BIN_NEXT: &str = "bin.next";
 pub const BIN_PREV: &str = "bin.prev";
 pub const LEASES: &str = "leases";
@@ -54,7 +55,8 @@ pub const LOCAL_ENTRIES: [&str; 13] = [
     SYNC_TARGETS,
 ];
 
-pub const CLEAN_ENTRIES: [&str; 20] = [
+pub const CLEAN_ENTRIES: [&str; 21] = [
+    CONFIG,
     SETUPS,
     ENVIRONMENTS,
     GENERATED,

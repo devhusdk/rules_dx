@@ -212,15 +212,14 @@ fn each_case_ships_the_bases_of_the_tools_its_policy_runs_and_exports_its_bound_
             })
             .collect();
         assert!(!run.is_empty(), "{name}: {policy:?}");
-        let mut want: BTreeMap<String, &str> = tools_gen::TOOL_CONFIGS
+        let want: BTreeMap<String, &str> = tools_gen::TOOL_CONFIGS
             .iter()
             .filter(|config| run.contains(config.id))
             .filter_map(|config| Some((crate::base_path(config)?, config.shipped)))
             .collect();
-        let _unused = want.insert(crate::GITLEAKS_BASE_PATH.to_owned(), crate::GITLEAKS_CONFIG);
         let shipped: BTreeMap<String, &str> = out
             .iter()
-            .filter(|entry| entry.0.starts_with(".dx/config/"))
+            .filter(|entry| entry.0.starts_with(&crate::bases_dir()))
             .map(|(path, bytes)| {
                 let text = core::str::from_utf8(bytes).expect("utf-8");
                 (path.clone(), text)
@@ -373,11 +372,9 @@ fn gazelle_leaves_generated_files_alone() {
 fn unused_families_are_left_out() {
     let out = rendered(&inputs(None, &[], &["ruff.toml"]));
     let paths: BTreeSet<&str> = out.keys().map(String::as_str).collect();
+    let bases = crate::bases_dir();
     assert!(
-        paths
-            .iter()
-            .filter(|path| path.starts_with(".dx/config/"))
-            .eq([&".dx/config/gitleaks/base.toml"]),
+        !paths.iter().any(|path| path.starts_with(&bases)),
         "{paths:?}"
     );
     assert!(!paths.contains("BUILD.bazel"), "{paths:?}");
@@ -410,7 +407,8 @@ fn a_disabled_family_is_dropped() {
     assert_eq!(policy.disabled, ["python"], "{policy:?}");
     assert!(!policy.families.contains_key("python"), "{policy:?}");
     assert!(
-        !out.keys().any(|path| path.starts_with(".dx/config/ruff/")),
+        !out.keys()
+            .any(|path| path.starts_with(".dx/local/config/ruff/")),
         "{:?}",
         out.keys()
     );
@@ -544,6 +542,10 @@ fn a_reference_that_cannot_be_bound_is_an_error() {
     for (path, problem) in [
         ("../base.toml", "it points outside the repo"),
         ("missing.toml", "no such file or directory in the workspace"),
+        (
+            ".dx/local/config/ruff/base.toml",
+            "it is local state that a fresh clone does not have; run `dx config override`",
+        ),
     ] {
         let config = format!("extend = \"{path}\"\n");
         let case = with_files(

@@ -90,7 +90,7 @@ mod tests {
     use std::path::Path;
     use std::process::Command;
 
-    const BASE: &str = ".dx/config/ruff/base.toml";
+    const GENERATED: &str = ".dx/BUILD.bazel";
 
     #[derive(Default)]
     struct Git {
@@ -129,6 +129,7 @@ mod tests {
             dx_test_scratch::write(&root, "MODULE.bazel", "").unwrap();
             dx_test_scratch::write(&root, "dx.toml", "").unwrap();
             dx_test_scratch::write(&root, "pkg/a.py", "").unwrap();
+            dx_test_scratch::write(&root, ".gitignore", "/.dx/local/\n").unwrap();
             let _unused2 = dx_generate::sync(&root, &mut || {
                 dx_adopt::detected_families(&SourceTree::changing(&root))
             })
@@ -162,8 +163,8 @@ mod tests {
     fn a_workspace_below_the_repository_root_reads_its_own_dx() {
         let scratch = committed_in("e2e");
         let repo = scratch.path();
-        dx_test_scratch::write(repo, BASE, "root\n").unwrap();
-        drop(dx_test_git::git_ok(repo, repo, &["add", BASE]));
+        dx_test_scratch::write(repo, GENERATED, "root\n").unwrap();
+        drop(dx_test_git::git_ok(repo, repo, &["add", GENERATED]));
         drop(dx_test_git::git_ok(
             repo,
             repo,
@@ -171,8 +172,8 @@ mod tests {
         ));
         let root = repo.join("e2e");
         assert!(rules(&root, &[]).is_empty(), "{:?}", rules(&root, &[]));
-        dx_test_scratch::write(&root, BASE, "edited\n").unwrap();
-        let want = vec![(Some(DRIFT_RULE.to_owned()), Some(BASE.to_owned()))];
+        dx_test_scratch::write(&root, GENERATED, "edited\n").unwrap();
+        let want = vec![(Some(DRIFT_RULE.to_owned()), Some(GENERATED.to_owned()))];
         assert_eq!(rules(&root, &[]), want);
     }
 
@@ -180,8 +181,8 @@ mod tests {
     fn a_hand_edit_is_drift() {
         let scratch = committed();
         let root = scratch.path();
-        dx_test_scratch::write(root, BASE, "edited\n").unwrap();
-        let want = vec![(Some(DRIFT_RULE.to_owned()), Some(BASE.to_owned()))];
+        dx_test_scratch::write(root, GENERATED, "edited\n").unwrap();
+        let want = vec![(Some(DRIFT_RULE.to_owned()), Some(GENERATED.to_owned()))];
         assert_eq!(rules(root, &[]), want);
     }
 
@@ -189,11 +190,11 @@ mod tests {
     fn a_staged_edit_the_disk_no_longer_shows_is_drift() {
         let scratch = committed();
         let root = scratch.path();
-        let planned = fs::read(root.join(BASE)).unwrap();
-        dx_test_scratch::write(root, BASE, "edited\n").unwrap();
-        drop(dx_test_git::git_ok(root, root, &["add", BASE]));
-        fs::write(root.join(BASE), planned).unwrap();
-        let want = vec![(Some(DRIFT_RULE.to_owned()), Some(BASE.to_owned()))];
+        let planned = fs::read(root.join(GENERATED)).unwrap();
+        dx_test_scratch::write(root, GENERATED, "edited\n").unwrap();
+        drop(dx_test_git::git_ok(root, root, &["add", GENERATED]));
+        fs::write(root.join(GENERATED), planned).unwrap();
+        let want = vec![(Some(DRIFT_RULE.to_owned()), Some(GENERATED.to_owned()))];
         assert_eq!(rules(root, &[]), want);
     }
 
@@ -205,7 +206,7 @@ mod tests {
         let found = findings(&SourceTree::changing(root), &runner, &[]);
         assert!(found.is_empty(), "{found:?}");
         let tracked = dx_test_git::git_ok(root, root, &["ls-files", "--", ".dx"]);
-        assert!(tracked.lines().count() > 2, "{tracked}");
+        assert!(tracked.lines().count() > 1, "{tracked}");
         assert_eq!(*runner.verbs.borrow(), ["ls-files", "diff"]);
     }
 
@@ -213,8 +214,8 @@ mod tests {
     fn a_committed_edit_the_hook_rewrote_is_drift() {
         let scratch = committed();
         let root = scratch.path();
-        dx_test_scratch::write(root, BASE, "edited\n").unwrap();
-        drop(dx_test_git::git_ok(root, root, &["add", BASE]));
+        dx_test_scratch::write(root, GENERATED, "edited\n").unwrap();
+        drop(dx_test_git::git_ok(root, root, &["add", GENERATED]));
         drop(dx_test_git::git_ok(
             root,
             root,
@@ -224,8 +225,8 @@ mod tests {
             dx_adopt::detected_families(&SourceTree::changing(root))
         })
         .expect("hook");
-        let want = vec![(Some(DRIFT_RULE.to_owned()), Some(BASE.to_owned()))];
-        assert_eq!(rules(root, &[BASE.to_owned()]), want);
+        let want = vec![(Some(DRIFT_RULE.to_owned()), Some(GENERATED.to_owned()))];
+        assert_eq!(rules(root, &[GENERATED.to_owned()]), want);
     }
 
     #[test]
@@ -237,11 +238,11 @@ mod tests {
             root,
             &["rm", "--quiet", "--cached", "-r", ".dx"],
         ));
-        dx_test_scratch::write(root, BASE, "edited\n").unwrap();
+        dx_test_scratch::write(root, GENERATED, "edited\n").unwrap();
         assert!(
-            rules(root, &[BASE.to_owned()]).is_empty(),
+            rules(root, &[GENERATED.to_owned()]).is_empty(),
             "{:?}",
-            rules(root, &[BASE.to_owned()])
+            rules(root, &[GENERATED.to_owned()])
         );
     }
 }

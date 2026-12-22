@@ -1,4 +1,4 @@
-"""The policy macro generated .dx/config/BUILD.bazel files call."""
+"""The policy macro generated .dx/BUILD.bazel files call."""
 
 load("//core/quality:policy.bzl", "CAPABILITIES", "quality_family", "workspace_policy")
 

@@ -1,6 +1,8 @@
 use quality_finding::{ColumnEncoding, TextPosition, ToolSeverity};
 
-use quality_finding::common::{FileFinding, ParseError, as_text, finding};
+use quality_finding::common::{
+    FileFinding, ParseError, as_text, finding, same_drive_path, uri_path,
+};
 
 const TOOL: &str = "luals";
 
@@ -25,9 +27,11 @@ pub fn parse_luals(stdout: &[u8], files: &[&str]) -> Result<Vec<FileFinding>, Pa
     };
     let mut findings: Vec<FileFinding> = Vec::new();
     for (uri, entries) in by_uri {
-        let uri_file = uri_path(uri)
+        let uri_file = uri
+            .strip_prefix("file://")
+            .map(uri_path)
             .ok_or_else(|| ParseError::shape(TOOL, format!("key {uri} is not a file URI")))?;
-        let Some(path) = files.iter().find(|file| same_path(file, &uri_file)) else {
+        let Some(path) = files.iter().find(|file| same_drive_path(file, &uri_file)) else {
             continue;
         };
         let list = entries
@@ -91,45 +95,6 @@ fn one(path: &str, entry: &serde_json::Value) -> Result<FileFinding, ParseError>
         },
         ColumnEncoding::Utf16,
     ))
-}
-
-fn same_path(left: &str, right: &str) -> bool {
-    fn normal(path: &str) -> String {
-        let mut out = path.replace('\\', "/");
-        if out.as_bytes().get(1) == Some(&b':')
-            && let Some(drive) = out.get_mut(..1)
-        {
-            drive.make_ascii_lowercase();
-        }
-        out
-    }
-    normal(left) == normal(right)
-}
-
-fn uri_path(uri: &str) -> Option<String> {
-    let rest = uri.strip_prefix("file://")?;
-    let mut remaining = rest.as_bytes();
-    let mut out: Vec<u8> = Vec::with_capacity(remaining.len());
-    loop {
-        match *remaining {
-            [b'%', ref high, ref low, ref tail @ ..] => {
-                let pair = [*high, *low];
-                let hex = core::str::from_utf8(&pair).ok()?;
-                out.push(u8::from_str_radix(hex, 16).ok()?);
-                remaining = tail;
-            }
-            [ref byte, ref tail @ ..] => {
-                out.push(*byte);
-                remaining = tail;
-            }
-            [] => break,
-        }
-    }
-    let path = String::from_utf8(out).ok()?;
-    if matches!(path.as_bytes(), [b'/', drive, b':', ..] if drive.is_ascii_alphabetic()) {
-        return path.get(1..).map(str::to_owned);
-    }
-    Some(path)
 }
 
 #[cfg(test)]
@@ -213,6 +178,14 @@ mod tests {
         let found = parse_luals(report.as_bytes(), &["C:\\w\\lib\\b.lua"]).expect("parsed");
         let seen: Vec<_> = found.iter().map(|entry| entry.file.as_str()).collect();
         assert_eq!(seen, vec!["C:\\w\\lib\\b.lua"]);
+    }
+
+    #[test]
+    fn luals_keeps_a_backslash_in_a_unix_name_apart_from_a_separator() {
+        let report = r#"{"file:///s/a%5Cb.lua":[{"message":"m","range":{"start":{"line":0,"character":0}},"severity":4}]}"#;
+        let found = parse_luals(report.as_bytes(), &["/s/a/b.lua", "/s/a\\b.lua"]).expect("parsed");
+        let seen: Vec<_> = found.iter().map(|entry| entry.file.as_str()).collect();
+        assert_eq!(seen, ["/s/a\\b.lua"]);
     }
 
     #[test]

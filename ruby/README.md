@@ -26,6 +26,7 @@ List your gems in `Gemfile`. Then:
    rubygems.org API and writes `ruby.lock.json` and `Gemfile.lock` beside
    `Gemfile`.
 3. Depend on the whole bundle as `@gems`, or on one gem as `@gems//<name>`.
+   `dx generate` adds the gem that a `require` names.
 
 The hub downloads each gem by the sha256 in `ruby.lock.json` and installs the
 bundle as one tree with the pinned Bundler. Binaries and tests run the bundle

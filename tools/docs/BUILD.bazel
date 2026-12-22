@@ -1,6 +1,7 @@
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load("//tools/visibility:visibility.bzl", "VIS_TOOLS")
+load(":aspect_tests.bzl", "no_docs_test")
 
 # gazelle:alias_kind docs_extractor rust_library
 
@@ -8,11 +9,18 @@ package(default_visibility = VIS_TOOLS)
 
 exports_files(["aspect.bzl"])
 
+no_docs_test(
+    name = "no_docs_test",
+    size = "small",
+    target_under_test = ":module_srcs",
+)
+
 real_source_target(
     name = "corpus_starlark",
     starlark_srcs = [
         "BUILD.bazel",
         "aspect.bzl",
+        "aspect_tests.bzl",
         "shard_files.bzl",
     ],
     tags = ["corpus"],

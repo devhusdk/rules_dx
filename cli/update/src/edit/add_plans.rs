@@ -1,5 +1,6 @@
 use core::fmt::Write as _;
 use dx_error::DxError;
+use dx_merge::block::eol;
 
 use crate::edit::request::plans::{JsonScan, NPM_SECTIONS, paket_tokens};
 use core::slice::SliceIndex;
@@ -7,14 +8,6 @@ use serde_json::Map;
 use serde_json::Value;
 use toml_edit::Array;
 use toml_edit::Item;
-
-fn line_ending(content: &str) -> &'static str {
-    if content.contains("\r\n") {
-        "\r\n"
-    } else {
-        "\n"
-    }
-}
 
 pub(super) fn insert_cargo_dependency(
     content: &str,
@@ -134,7 +127,7 @@ fn npm_add_to_section(
     if !part(content, at..)?.starts_with('{') {
         return Err(DxError::failure("dependency section is not an object"));
     }
-    let eol = line_ending(content);
+    let eol = eol(content);
     let mut scan = JsonScan { at, text: content };
     let entries = scan
         .members()
@@ -164,7 +157,7 @@ fn npm_fill_empty_section(
     value: &str,
     multiline: bool,
 ) -> Result<String, DxError> {
-    let eol = line_ending(content);
+    let eol = eol(content);
     let parent = line_indent(content, at)?;
     let entry = if multiline {
         format!("{{{eol}{parent}{unit}{key}: {value}{eol}{parent}}}")
@@ -186,7 +179,7 @@ fn npm_add_section(
     value: &str,
     multiline: bool,
 ) -> Result<String, DxError> {
-    let eol = line_ending(content);
+    let eol = eol(content);
     let section = if multiline {
         format!("\"dependencies\": {{{eol}{unit}{unit}{key}: {value}{eol}{unit}}}")
     } else {
@@ -263,7 +256,7 @@ pub(super) fn insert_paket_dependency(
     let Some((start, line)) = anchor.or(fallback) else {
         return Err(DxError::failure("no main-group declaration to add after"));
     };
-    let eol = line_ending(content);
+    let eol = eol(content);
     let indent = leading_whitespace(line)?;
     let end = start.saturating_add(line.len());
     let mut entry = String::new();
@@ -347,7 +340,7 @@ pub(super) fn insert_gem(content: &str, package: &str, version: &str) -> Result<
         (Some(major), None) => major.to_owned(),
         _ => return Err(DxError::failure("empty gem version")),
     };
-    let eol = line_ending(content);
+    let eol = eol(content);
     let mut at = content.len();
     let mut offset = 0usize;
     for line in content.split_inclusive('\n') {

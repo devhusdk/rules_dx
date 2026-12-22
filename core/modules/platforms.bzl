@@ -215,7 +215,7 @@ PLATFORMS = json.decode("""{
     "owner": "core",
     "rust": "x86_64-apple-darwin",
     "supported": false,
-    "unsupported": "unknown"
+    "unsupported": "Intel Macs run in CI only; no language or tool is qualified there yet"
   },
   "wasip1_wasm32": {
     "c": "wasm32-wasip1",
@@ -341,6 +341,12 @@ EMULATED_BY = json.decode("""{
 }""")
 
 GLIBC_FLOOR = "2.28"
+
+MIN_OS_FLOOR = json.decode("""{
+  "android": "31",
+  "ios": "17.0",
+  "macos": "14.0"
+}""")
 
 HOST_PLATFORMS = ["linux_arm64", "linux_x86_64", "macos_arm64", "macos_x86_64", "windows_arm64", "windows_x86_64"]
 

@@ -27,6 +27,7 @@ go_library(
         "cargo_toml.go",
         "corpus.go",
         "doc.go",
+        "includes.go",
         "lang.go",
         "lang_generate.go",
         "lang_resolve.go",

@@ -3,6 +3,7 @@ package rust
 import (
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -933,5 +934,36 @@ struct D;
 	}
 	if strings.Join(got, ",") != strings.Join(want, ",") {
 		t.Errorf("path refs = %v, want %v", got, want)
+	}
+}
+
+func TestParseIncludes(t *testing.T) {
+	cases := map[string]struct {
+		src  string
+		want []IncludeRef
+	}{
+		"const":          {"const A: &str = include_str!(\"a.txt\");\n", []IncludeRef{{Path: "a.txt"}}},
+		"raw string":     {"static A: &[u8] = include_bytes!(r#\"a.bin\"#,);\n", []IncludeRef{{Path: "a.bin"}}},
+		"qualified":      {"const A: &str = std::include_str!(\"a.txt\");\n", []IncludeRef{{Path: "a.txt"}}},
+		"item":           {"include!(\"a.in\");\n", []IncludeRef{{Path: "a.in"}}},
+		"macro argument": {"fn f() { println!(\"{}\", include_str!(\"a.txt\")); }\n", []IncludeRef{{Path: "a.txt"}}},
+		"crate doc":      {"#![doc = include_str!(\"../README.md\")]\n", []IncludeRef{{Path: "../README.md"}}},
+		"item doc":       {"#[cfg_attr(doc, doc = include_str!(\"a.md\"))]\npub struct S;\n", []IncludeRef{{Path: "a.md"}}},
+		"inline module":  {"mod m { const A: &str = include_str!(\"a.txt\"); }\n", []IncludeRef{{Path: "a.txt"}}},
+		"test scope":     {"#[cfg(test)]\nmod tests { const A: &str = include_str!(\"a.txt\"); }\n", []IncludeRef{{Path: "a.txt", CfgTest: true}}},
+		"built path":     {"include!(concat!(env!(\"OUT_DIR\"), \"/a.rs\"));\n", nil},
+		"quoted code":    {"fn f() { quote!(include_str!(\"a.txt\")); }\n", nil},
+		"comment":        {"// include_str!(\"a.txt\")\n", nil},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			facts, err := ParseFacts("lib.rs", []byte(tc.src))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := slices.Compact(facts.Includes); !slices.Equal(got, tc.want) {
+				t.Errorf("includes = %v, want %v", got, tc.want)
+			}
+		})
 	}
 }

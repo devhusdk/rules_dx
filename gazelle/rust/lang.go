@@ -406,6 +406,7 @@ func (l *rustLang) finish(args language.GenerateArgs, walked []string, result la
 		l.fail(common.InPackage(args.Rel), "%v", err)
 		return language.GenerateResult{}
 	}
+	setIncludes(args, result.Gen)
 	for i, r := range result.Gen {
 		if labels := inherited[r]; len(labels) > 0 && i < len(result.Imports) {
 			if current, ok := result.Imports[i].(targetImports); ok {
@@ -612,7 +613,7 @@ func adoptExistingCrateNames(file *rule.File, gen []*rule.Rule) {
 	}
 }
 
-var crateInheritedAttrs = []string{"compile_data", "crate_features", "edition", "proc_macro_deps", "rustc_env", "rustc_env_files", "rustc_flags"}
+var crateInheritedAttrs = []string{compileDataAttr, "crate_features", "edition", "proc_macro_deps", "rustc_env", "rustc_env_files", "rustc_flags"}
 
 func inheritCrateAttrs(file *rule.File, gen []*rule.Rule) (map[*rule.Rule][]string, error) {
 	if file == nil {
@@ -646,7 +647,7 @@ func inheritCrateAttrs(file *rule.File, gen []*rule.Rule) (map[*rule.Rule][]stri
 			}
 			if old != nil {
 				if have := old.Attr(attr); have != nil {
-					if attr == "compile_data" && containsAll(have, value) {
+					if attr == compileDataAttr && containsAll(have, value, includesOf(t)) {
 						continue
 					}
 					if bzl.FormatString(have) != bzl.FormatString(value) {
@@ -662,8 +663,11 @@ func inheritCrateAttrs(file *rule.File, gen []*rule.Rule) (map[*rule.Rule][]stri
 	return deps, nil
 }
 
-func containsAll(have, want bzl.Expr) bool {
+func containsAll(have, want bzl.Expr, known []string) bool {
 	haveSet := map[string]bool{}
+	for _, s := range known {
+		haveSet[s] = true
+	}
 	for _, s := range plainStrings(have) {
 		haveSet[s] = true
 	}

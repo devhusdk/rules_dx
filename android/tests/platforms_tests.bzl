@@ -1,7 +1,7 @@
 """Android native tuple and API level coverage."""
 
-load("//android/private/platforms:defs.bzl", "effective_api_level")
-load("//android/private/platforms:validate.bzl", "TUPLES", "android_cxx_runtime_errors", "android_tuple_errors")
+load("//android/private/platforms:defs.bzl", "min_os_level")
+load("//android/private/platforms:validate.bzl", "TUPLES", "android_cxx_runtime_errors")
 load("//core/testing:defs.bzl", "expect_equal", "load_tests")
 
 def _platform_checks():
@@ -16,20 +16,9 @@ def _platform_checks():
             cpu = "x86_64",
             rust_triple = "x86_64-linux-android",
         )),
-        expect_equal("zero api means the floor", effective_api_level(0), 31),
-        expect_equal("explicit api wins", effective_api_level(34), 34),
-        expect_equal("supported tuple is clean", android_tuple_errors("device", 31), []),
-        expect_equal("zero api is clean", android_tuple_errors("emulator", 0), []),
-        expect_equal(
-            "unknown tuple fails",
-            android_tuple_errors("watch", 31),
-            ["android: unknown tuple 'watch': want device, emulator"],
-        ),
-        expect_equal(
-            "downgraded api fails",
-            android_tuple_errors("device", 29),
-            ["android: api_level 29 is below 31"],
-        ),
+        expect_equal("an unset min_os means the floor", min_os_level({}), 0),
+        expect_equal("the floor is not set twice", min_os_level({"android": "31"}), 0),
+        expect_equal("a higher min_os wins", min_os_level({"android": "34"}), 34),
         expect_equal(
             "known runtimes are clean",
             [android_cxx_runtime_errors(runtime) for runtime in ["shared", "static", "none"]],

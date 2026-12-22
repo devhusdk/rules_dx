@@ -503,7 +503,6 @@ upstream modules in `MODULE.bazel`.
 |  |  | `@rules_dx//android:defs.bzl` | `android_apk` |
 |  |  | `@rules_dx//android:defs.bzl` | `android_apk_set` |
 |  |  | `@rules_dx//android:defs.bzl` | `android_check` |
-|  |  | `@rules_dx//android:defs.bzl` | `android_native_library` |
 |  |  | `@rules_dx//android:defs.bzl` | `android_sign` |
 |  |  | `@rules_dx//ansible:defs.bzl` | `ansible_library` |
 |  |  | `@rules_dx//api_spec:defs.bzl` | `api_spec_go_client` |

@@ -4,6 +4,8 @@ load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("//core:platform_analysistest.bzl", "platform_analysistest")
 load("//cuda/private:defs.bzl", "CUDA_COMPATIBLE_WITH")
 
+visibility("private")
+
 _COMPILER = str(Label("//cc:compiler"))
 _INCOMPATIBLE = [str(Label("@platforms//:incompatible"))]
 _UNSUPPORTED = _INCOMPATIBLE + [str(Label("//core/platforms:cuda_unsupported"))]

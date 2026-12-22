@@ -7,6 +7,8 @@ load("//msix/private:pins.bzl", "BUILDTOOLS_BIN", "BUILDTOOLS_URL", "BUILDTOOLS_
 load("//msix/private:repos.bzl", "UNACCEPTED", "hub_build")
 load("//msix/private:validate.bzl", "msix_alias_errors", "msix_application_errors", "msix_identity_errors", "msix_named_version_errors", "msix_publisher_errors", "msix_version_errors")
 
+visibility("private")
+
 def _rejects(name, errors, value):
     """Checks errors holds a message that quotes the rejected value."""
     return expect_contains(name, "\n".join(errors), "'" + value + "'")

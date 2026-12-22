@@ -3,6 +3,8 @@
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load(":analysis_actions.bzl", "actions_with_mnemonic")
 
+visibility(["//elixir/tests/conformance", "//erlang/tests/conformance"])
+
 _OUTPUT_ROOT = "bazel-out/"
 
 _MAPPED_ROOT = "cfg/"

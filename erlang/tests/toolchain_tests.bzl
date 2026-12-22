@@ -6,6 +6,8 @@ load("//erlang/private/toolchain:archives.bzl", "CLOSURE_DIR", "RESTORE_VARIABLE
 load("//erlang/private/toolchain:pins.bzl", "CELLS", "DIALYZER_PLT_APPS", "DIALYZER_PLT_CORE", "ELVIS_CORE_VERSION", "ELVIS_VERSION", "ERTS_VERSION")
 load("//erlang/private/toolchain:repos.bzl", "hub_build", "nif_compatible_cases", "nif_header_cases", "otp_pin")
 
+visibility("private")
+
 _SOURCE = "#" + """!/bin/sh
 ROOTDIR=%FINAL_ROOTDIR%
 export PROGNAME

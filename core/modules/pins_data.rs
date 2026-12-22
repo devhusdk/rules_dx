@@ -1,6 +1,6 @@
 extern crate alloc;
 
-use alloc::collections::BTreeMap;
+use alloc::collections::{BTreeMap, BTreeSet};
 use core::borrow::Borrow;
 use core::fmt::Write as _;
 use std::env;
@@ -23,6 +23,8 @@ const QUALITY_PREFIX: &str = "dx_quality_";
 
 const DATA_PACKAGE: &str = "//core/pins";
 
+const PINS_OWNER: &str = "core";
+
 const DATA_NAMES: &str = "PINS_DATA_NAMES in core/modules/BUILD.bazel";
 
 const BINDINGS: [&str; 2] = ["dx_pins.", "dx_pins_dev."];
@@ -36,6 +38,7 @@ struct Rendered {
 struct Tables<'files> {
     archives: BTreeMap<String, &'files Value>,
     data: BTreeMap<String, &'files Value>,
+    owners: BTreeMap<String, String>,
     pins: BTreeMap<String, &'files Value>,
     toolchains: BTreeMap<String, Value>,
 }
@@ -127,6 +130,7 @@ fn tables<'files>(
     let mut tables = Tables {
         archives: BTreeMap::new(),
         data: BTreeMap::new(),
+        owners: BTreeMap::new(),
         pins: BTreeMap::new(),
         toolchains: BTreeMap::new(),
     };
@@ -163,6 +167,10 @@ fn tables<'files>(
                 call.line
             ));
         }
+        if kind == "data" {
+            let owner = path.split('/').next().unwrap_or(&path);
+            let _previous = tables.owners.insert(name.clone(), owner.to_owned());
+        }
         if kind == "pin"
             && call.arg("build").is_some()
             && let Some(toolchain_type) = call.str("toolchain_type")
@@ -182,6 +190,22 @@ fn tables<'files>(
 
 fn header(source: &str) -> String {
     format!("\"\"\"{source} {REFRESH}\"\"\"\n")
+}
+
+fn visibility(packages: &[&str]) -> String {
+    let quoted: Vec<String> = packages
+        .iter()
+        .map(|package| format!("\"{package}\""))
+        .collect();
+    format!("\nvisibility([{}])\n", quoted.join(", "))
+}
+
+fn owner_visibility(owner: &str) -> String {
+    let trees: BTreeSet<String> = [PINS_OWNER, owner]
+        .into_iter()
+        .map(|top| format!("//{top}/..."))
+        .collect();
+    visibility(&trees.iter().map(String::as_str).collect::<Vec<_>>())
 }
 
 fn render_value(out: &mut String, name: &str, value: &Value) -> Result<(), String> {
@@ -236,6 +260,7 @@ fn render(tables: &Tables<'_>) -> Result<Rendered, String> {
         )
         .map_err(|error| error.to_string())?;
     }
+    main.push_str(&visibility(&["//..."]));
     render_table(&mut main, "PINS", &tables.pins)?;
     main.push_str("\nDATA = {");
     for name in data.keys() {
@@ -245,10 +270,13 @@ fn render(tables: &Tables<'_>) -> Result<Rendered, String> {
     render_table(&mut main, "ARCHIVES", &tables.archives)?;
     render_table(&mut main, "TOOLCHAINS", &tables.toolchains)?;
     let mut quality_text = header(AGGREGATE);
+    quality_text.push_str(&visibility(&["//core/..."]));
     render_decoded(&mut quality_text, "QUALITY_DATA", &quality)?;
     let mut files = BTreeMap::new();
     for (name, value) in data {
+        let owner = tables.owners.get(name).map_or(PINS_OWNER, String::as_str);
         let mut text = header(ENTRY);
+        text.push_str(&owner_visibility(owner));
         render_value(&mut text, "DATA", value)?;
         let _previous = files.insert(name.to_owned(), text);
     }
@@ -386,10 +414,19 @@ dx_pins.archive(name = "dx_arch", key = "one", pins = "//a:pins.json")
         assert_eq!(rendered.data.keys().collect::<Vec<_>>(), ["dx_data"]);
         let data = rendered.data.get("dx_data").expect("dx_data file");
         assert!(data.contains("DATA = {\n    \"archives\": {\n"), "{data}");
+        assert!(
+            data.contains("\nvisibility([\"//a/...\", \"//core/...\"])\n\nDATA = "),
+            "{data}"
+        );
         assert!(!data.contains("load("), "{data}");
         assert!(!data.contains(AGGREGATE), "{data}");
         assert!(rendered.main.starts_with("\"\"\"Generated from every "));
         assert!(rendered.quality.starts_with("\"\"\"Generated from every "));
+    }
+
+    #[test]
+    fn data_pinned_under_the_owner_names_one_tree() {
+        assert_eq!(owner_visibility("core"), "\nvisibility([\"//core/...\"])\n");
     }
 
     #[test]

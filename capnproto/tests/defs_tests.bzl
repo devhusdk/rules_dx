@@ -9,6 +9,8 @@ load("//core/codegen:codegen_tests.bzl", "codegen_shared_schema_test")
 load("//core/testing:defs.bzl", "target_test")
 load("//tools/testing:analysis_actions.bzl", "actions_with_mnemonic")
 
+visibility("private")
+
 def _closure_impl(env, target):
     info = target[CapnprotoInfo]
     paths = sorted([i.path for i in info.transitive_imports.to_list()])

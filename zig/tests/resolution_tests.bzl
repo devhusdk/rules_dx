@@ -4,6 +4,8 @@ load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("//core/modules:platforms.bzl", "PLATFORMS")
 load("//tools/testing/conformance:resolution.bzl", "resolution_forward_args", "resolution_suite")
 
+visibility("private")
+
 _TARGET_TYPE = str(Label("//zig:target_toolchain_type"))
 
 ResolvedInfo = provider(doc = "The Zig target a platform resolves to.", fields = {"target": "The zig -target string."})

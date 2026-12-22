@@ -5,6 +5,8 @@ load("//core/quality:sources.bzl", "language_helper_admits")
 load("//tools/docs/fortran:defs.bzl", "FORTRAN_SOURCE_EXTENSIONS", "fortran_shard_action")
 load("//tools/docs/ir:shard.bzl", "DocsShardInfo", "docs_shard_groups")
 
+visibility(["//core/quality/testdata"])
+
 def _fortran_docs_shard(target, ctx):
     if _FortranInfo not in target or DocsShardInfo in target:
         return None

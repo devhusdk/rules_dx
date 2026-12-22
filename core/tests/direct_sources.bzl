@@ -3,6 +3,8 @@
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("//core/quality:sources.bzl", "QualitySourcesInfo")
 
+visibility(["//cc/...", "//go/...", "//java/...", "//kotlin/...", "//python/...", "//rego/...", "//scala/..."])
+
 def _direct_sources_test_impl(ctx):
     env = analysistest.begin(ctx)
     target = analysistest.target_under_test(env)

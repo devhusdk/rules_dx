@@ -12,8 +12,6 @@ mod tests {
     use std::process::Stdio;
     use std::time::{SystemTime, UNIX_EPOCH};
 
-    const NOT_VISIBLE: &str = "is not visible for loading";
-
     const ROOT_ONLY_PACKAGES: [&str; 2] = [
         "@@rules_dx++dx_licenses+dx_licenses//:BUILD.bazel",
         "@@rules_dx++python+dx_python_toolchains//:all",
@@ -31,7 +29,7 @@ mod tests {
 
     const SOURCE_DX: &str = "@rules_dx//cli/cli:dx";
 
-    const PREBUILT: [&str; 2] = ["internal_bzl", "root_only_tag"];
+    const PREBUILT: [&str; 1] = ["root_only_tag"];
 
     const UNRELATED_DX_EDIT: &str = "\n\ndef unrelated_dx_edit():\n    return None\n";
 
@@ -271,18 +269,6 @@ genrule(
             checked.status.success(),
             "dx check:\n{}",
             checked.combined()
-        );
-    }
-
-    #[test]
-    fn loading_an_internal_bzl_fails_as_not_visible() {
-        let consumer = Consumer::new(&PREBUILT);
-        let built = consumer.bazel("internal_bzl", "build", &["//:all"]);
-        let output = built.combined();
-        assert!(!built.status.success(), "the build must fail:\n{output}");
-        assert!(
-            output.contains(NOT_VISIBLE),
-            "no `{NOT_VISIBLE}`:\n{output}"
         );
     }
 

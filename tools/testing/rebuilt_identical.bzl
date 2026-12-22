@@ -4,6 +4,8 @@ load("//core:no_coverage.bzl", "no_coverage_transition")
 load("//core:platform_key.bzl", "exe_name", "target_is_windows", "windows_os_attr")
 load("//core:rlocation.bzl", "rlocation_path", "runfiles_path")
 
+visibility(["//core/...", "//elixir/...", "//erlang/...", "//fsharp/...", "//ruby/...", "//rust/...", "//tools/..."])
+
 _ACTION_ENV = "//command_line_option:action_env"
 
 _HOST_ACTION_ENV = "//command_line_option:host_action_env"

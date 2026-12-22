@@ -4,6 +4,8 @@ load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("//core:platform_analysistest.bzl", "platform_analysistest")
 load("//core/exec:defs.bzl", "EXEC_CONSTRAINTS", "exec_only")
 
+visibility("private")
+
 _GateInfo = provider(doc = "The constraints an exec_only gate resolved to.", fields = ["labels"])
 
 def _probe_impl(ctx):

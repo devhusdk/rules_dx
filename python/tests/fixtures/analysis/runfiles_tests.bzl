@@ -3,6 +3,8 @@
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("//core/testing:defs.bzl", "target_test")
 
+visibility("private")
+
 def _runfiles_names(env):
     target = analysistest.target_under_test(env)
     return [f.basename for f in target[DefaultInfo].default_runfiles.files.to_list()]

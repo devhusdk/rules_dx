@@ -4,10 +4,7 @@ load("@bazel_skylib//lib:unittest.bzl", "asserts")
 load("//bicep:extensions.bzl", "manifest_problems")
 load("//bicep/private:providers.bzl", "BicepInfo")
 load("//bicep/private:registry.bzl", "cache_directory", "fetch_failure", "is_digest", "module_layer")
-load("//core:owns_class_test.bzl", "owns_class_test")
 load("//core/testing:defs.bzl", "expect_equal", "starlark_test", "target_test")
-
-owns_bicep_class_test = owns_class_test("bicep", ["app.bicep"])
 
 def _transitive_context_impl(env, target):
     info = target[BicepInfo]

@@ -19,7 +19,7 @@ _NATIVE_FILES = [
     "",
     "## Native files",
     "",
-    "Edit the tool's root file to change a rule. Where the Base column says `extends`, the file extends the dx base, so your edit is the only thing you keep. Where it says `override copy`, the root file is a copy of the base, and you edit the copy.",
+    "Edit the tool's root file to change a rule. Where the Base column says `override copy`, `dx config override <tool>` writes that file as a copy of the shipped config, and you edit the copy.",
     "",
 ]
 

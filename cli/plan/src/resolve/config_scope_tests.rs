@@ -2,7 +2,7 @@ use super::*;
 use crate::resolve::types::KEEP_GOING_PARTIAL;
 use crate::resolve::{FakeQuery, NeverQuery, QueryResult};
 use core::cell::RefCell;
-use dx_test_scratch::write_settled as write;
+use dx_test_scratch::write;
 use dx_testing::cli::strings;
 use std::fs;
 use std::io;

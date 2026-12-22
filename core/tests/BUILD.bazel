@@ -42,7 +42,7 @@ load(":toolchain_tests.bzl", "toolchain_tests")
 load(":warnings_tests.bzl", "warnings_tests")
 load(":wrapper_data_cfg_tests.bzl", "wrapper_data_cfg_tests")
 load(":wrapper_forward_fixture.bzl", "wrapper_forward_fixtures", "wrapper_forward_tests")
-load(":wrapper_tests.bzl", "fuzz_bench_kwargs_tests", "wrapper_forward_spec_tests", "wrapper_kwarg_hooks_tests", "wrapper_optional_forward_tests", "wrapper_resource_tags_tests", "wrapper_shape_kwargs_tests", "wrapper_symlink_naming_tests")
+load(":wrapper_tests.bzl", "fuzz_bench_kwargs_tests", "wrapper_forward_spec_tests", "wrapper_kwarg_hooks_tests", "wrapper_resource_tags_tests", "wrapper_shape_kwargs_tests", "wrapper_symlink_naming_tests")
 
 fuzz_binary_tests(name = "fuzz_binary_tests")
 
@@ -211,8 +211,6 @@ wrapper_forward_spec_tests(
 fuzz_bench_kwargs_tests(name = "fuzz_bench_kwargs")
 
 wrapper_kwarg_hooks_tests(name = "wrapper_kwarg_hooks")
-
-wrapper_optional_forward_tests(name = "wrapper_optional_forward")
 
 wrapper_resource_tags_tests(name = "wrapper_resource_tags")
 

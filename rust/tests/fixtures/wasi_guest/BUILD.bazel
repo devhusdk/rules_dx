@@ -1,6 +1,7 @@
 load("//core/quality:fixtures.bzl", "real_source_target")
-load("//rust:defs.bzl", "rust_test")
+load("//rust:defs.bzl", "rust_binary", "rust_test")
 load("//rust/tests:defs_tests.bzl", "rust_wasi_test_tests")
+load("//tools/testing/hermetic:compile_log.bzl", "compile_failures_test")
 
 package(default_visibility = ["//visibility:public"])
 
@@ -23,6 +24,19 @@ rust_wasi_test_tests(
     size = "small",
     tags = ["row:wasi"],
     target = ":wasi_guest_test",
+)
+
+rust_binary(
+    name = "undeclared_dep",
+    srcs = ["undeclared_dep.rs"],
+    crate_root = "undeclared_dep.rs",
+    platforms = ["wasip1_wasm32"],
+    tags = ["manual"],
+)
+
+compile_failures_test(
+    name = "compile_failures_test",
+    cases = {":undeclared_dep": ("Rustc", "error[E0432]: unresolved import `undeclared_report`")},
 )
 
 real_source_target(

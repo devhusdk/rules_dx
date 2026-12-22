@@ -1,10 +1,10 @@
 """Apple iOS pin and selection coverage."""
 
 load("@apple_support//configs:platforms.bzl", "APPLE_PLATFORMS_CONSTRAINTS")
-load("//apple/private/ios:defs.bzl", "CELL_SETTINGS", "DEVICE_ENV", "SIMULATOR_ENV", "cell_platforms", "cell_settings", "deployment_env", "framework_linkopts", "ios_platform_errors", "platform_for", "platform_slice", "single_cell", "split_platform")
-load("//apple/private/ios:validate.bzl", "ios_arch_errors", "ios_arches", "ios_config_errors", "ios_default_config", "ios_deployment_errors", "ios_environment_errors", "ios_environments", "ios_framework_errors", "ios_sdk_errors", "ios_sdk_for", "ios_triple_errors", "ios_triple_for", "ios_xcode_errors")
+load("//apple/private/ios:defs.bzl", "CELL_SETTINGS", "cell_platforms", "cell_settings", "ios_platform_errors", "platform_for", "platform_slice", "single_cell", "split_platform")
+load("//apple/private/ios:validate.bzl", "ios_arch_errors", "ios_arches", "ios_deployment_errors", "ios_environment_errors", "ios_environments", "ios_sdk_for", "ios_xcode_errors")
 load("//cc/private/toolchain:apple_platforms.bzl", "APPLE_PLATFORMS", "apple_constraints")
-load("//core/testing:defs.bzl", "expect_contains", "expect_equal", "expect_false", "expect_true", "load_tests")
+load("//core/testing:defs.bzl", "expect_equal", "load_tests")
 
 _IOS_DEVICE = Label("@apple_support//platforms:ios_arm64")
 
@@ -46,28 +46,6 @@ def _plain(settings):
     plain["//command_line_option:platforms"] = [str(platform) for platform in settings["//command_line_option:platforms"]]
     return plain
 
-def _ios_selection(**kwargs):
-    base = ios_default_config(kwargs.get("environment", "simulator"))
-    fields = [
-        "arch",
-        "crate_features",
-        "deployment",
-        "environment",
-        "frameworks",
-        "rustc_flags",
-        "sdk",
-        "triple",
-        "xcode_version",
-    ]
-    values = {key: kwargs.get(key, getattr(base, key)) for key in fields}
-    if "environment" not in kwargs:
-        values["environment"] = "simulator"
-    if "arch" not in kwargs:
-        values["arch"] = "arm64"
-    if "xcode_version" not in kwargs:
-        values["xcode_version"] = "16.2"
-    return struct(**values)
-
 def _ios_checks():
     checks = []
     checks.append(expect_equal("environments", ios_environments(), ["device", "simulator"]))
@@ -77,11 +55,6 @@ def _ios_checks():
     checks.append(expect_equal("device sdk", ios_sdk_for("device"), "iphoneos"))
     checks.append(expect_equal("simulator sdk", ios_sdk_for("simulator"), "iphonesimulator"))
     checks.append(expect_equal("unknown environment sdk is empty", ios_sdk_for("watch"), ""))
-    checks.append(expect_equal("device triple", ios_triple_for("device", "arm64"), "aarch64-apple-ios"))
-    checks.append(expect_equal("simulator arm64 triple", ios_triple_for("simulator", "arm64"), "aarch64-apple-ios-sim"))
-    checks.append(expect_equal("simulator x86_64 triple", ios_triple_for("simulator", "x86_64"), "x86_64-apple-ios"))
-    checks.append(expect_equal("device x86_64 triple is empty", ios_triple_for("device", "x86_64"), ""))
-    checks.append(expect_equal("unknown environment triple is empty", ios_triple_for("watch", "arm64"), ""))
     checks.append(expect_equal("device platform splits", split_platform("device/arm64"), ("device", "arm64")))
     checks.append(expect_equal("simulator x86_64 platform splits", split_platform("simulator/x86_64"), ("simulator", "x86_64")))
     checks.append(expect_equal("empty platform splits to nothing", split_platform(""), ("", "")))
@@ -92,11 +65,11 @@ def _ios_checks():
     checks.append(expect_equal("one cell is one slice", single_cell(["simulator/arm64"]), ("simulator", "arm64")))
     checks.append(expect_equal("no slices is no cell", single_cell([]), ("", "")))
     checks.append(expect_equal("two slices is no cell", single_cell(["device/arm64", "simulator/arm64"]), ("", "")))
-    checks.append(expect_equal("supported platform is clean", ios_platform_errors("apple_ios_lib", ["device/arm64"]), []))
+    checks.append(expect_equal("supported platform is clean", ios_platform_errors("apple_ios_app", ["device/arm64"]), []))
     checks.append(expect_equal(
         "unsupported platform fails",
-        ios_platform_errors("apple_ios_lib", [str(_MACOS)]),
-        ["apple_ios_lib: platforms takes one of " + "ios_arm64, ios_sim_arm64, ios_sim_x86_64"],
+        ios_platform_errors("apple_ios_app", [str(_MACOS)]),
+        ["apple_ios_app: platforms takes one of " + "ios_arm64, ios_sim_arm64, ios_sim_x86_64"],
     ))
     checks.append(expect_equal(
         "no platforms fails",
@@ -138,29 +111,6 @@ def _ios_checks():
         ["apple_ios: arch 'armv7' is outside simulator: want arm64, x86_64"],
     ))
     checks.append(expect_equal("unknown environment arch is clean", ios_arch_errors("watch", "arm64"), []))
-    checks.append(expect_equal("empty triple is clean", ios_triple_errors("simulator", "arm64", ""), []))
-    checks.append(expect_equal(
-        "matching triple is clean",
-        ios_triple_errors("simulator", "arm64", "aarch64-apple-ios-sim"),
-        [],
-    ))
-    checks.append(expect_equal(
-        "device triple on the simulator fails",
-        ios_triple_errors("simulator", "arm64", "aarch64-apple-ios"),
-        ["apple_ios: triple 'aarch64-apple-ios' disagrees with simulator/arm64: want 'aarch64-apple-ios-sim'"],
-    ))
-    checks.append(expect_equal(
-        "simulator triple on the device fails",
-        ios_triple_errors("device", "arm64", "aarch64-apple-ios-sim"),
-        ["apple_ios: triple 'aarch64-apple-ios-sim' disagrees with device/arm64: want 'aarch64-apple-ios'"],
-    ))
-    checks.append(expect_equal("empty sdk is clean", ios_sdk_errors("device", ""), []))
-    checks.append(expect_equal("matching sdk is clean", ios_sdk_errors("device", "iphoneos"), []))
-    checks.append(expect_equal(
-        "simulator sdk on the device fails",
-        ios_sdk_errors("device", "iphonesimulator"),
-        ["apple_ios: sdk 'iphonesimulator' disagrees with 'device': want 'iphoneos'"],
-    ))
     checks.append(expect_equal("empty deployment is clean", ios_deployment_errors("device", ""), []))
     checks.append(expect_equal("floor deployment is clean", ios_deployment_errors("device", "17.0"), []))
     checks.append(expect_equal("ceiling deployment is clean", ios_deployment_errors("device", "18.0"), []))
@@ -190,13 +140,6 @@ def _ios_checks():
         "freeform xcode fails",
         ios_xcode_errors("sixteen"),
         ["apple_ios: xcode_version 'sixteen' is not a dotted version"],
-    ))
-    checks.append(expect_equal("no frameworks are clean", ios_framework_errors([]), []))
-    checks.append(expect_equal("named frameworks are clean", ios_framework_errors(["Foundation", "UIKit"]), []))
-    checks.append(expect_equal(
-        "empty framework fails",
-        ios_framework_errors(["Foundation", ""]),
-        ["apple_ios: framework names must not be empty"],
     ))
     checks.append(expect_equal("device platform", str(platform_for("device", "arm64")), str(_IOS_DEVICE)))
     checks.append(expect_equal("simulator arm64 platform", str(platform_for("simulator", "arm64")), str(_IOS_SIM)))
@@ -237,67 +180,9 @@ def _ios_checks():
         _plain(_settings(_MACOS)),
     ))
     checks.append(expect_equal("cell settings", CELL_SETTINGS, _ORDER))
-    checks.append(expect_equal("no frameworks link no flags", framework_linkopts([]), []))
-    checks.append(expect_equal(
-        "frameworks link single-token flags",
-        framework_linkopts(["Foundation", "UIKit"]),
-        ["-Wl,-framework,Foundation", "-Wl,-framework,UIKit"],
-    ))
-    checks.append(expect_equal(
-        "declared deployment pins rustc",
-        deployment_env("device", "18.0"),
-        {"IPHONEOS_DEPLOYMENT_TARGET": "18.0"},
-    ))
-    checks.append(expect_equal(
-        "empty deployment pins rustc to the floor",
-        deployment_env("simulator", ""),
-        {"IPHONEOS_DEPLOYMENT_TARGET": "17.0"},
-    ))
-    checks.append(expect_equal("clean simulator selection", ios_config_errors(_ios_selection()), []))
-    checks.append(expect_equal(
-        "clean device selection",
-        ios_config_errors(_ios_selection(environment = "device")),
-        [],
-    ))
-    checks.append(expect_equal(
-        "explicit cell is clean",
-        ios_config_errors(_ios_selection(
-            environment = "simulator",
-            arch = "x86_64",
-            triple = "x86_64-apple-ios",
-            sdk = "iphonesimulator",
-            deployment = "17.0",
-            frameworks = ["Foundation"],
-            crate_features = ["share"],
-            rustc_flags = ["--cfg", "dx_ios"],
-        )),
-        [],
-    ))
-    checks.append(expect_contains(
-        "missing environment fails the selection",
-        ios_config_errors(_ios_selection(environment = "", arch = "")),
-        "apple_ios: select one environment: want device, simulator",
-    ))
-    checks.append(expect_contains(
-        "device x86_64 fails the selection",
-        ios_config_errors(_ios_selection(environment = "device", arch = "x86_64")),
-        "apple_ios: device builds need arch 'arm64'; 'x86_64' runs on the simulator",
-    ))
-    checks.append(expect_contains(
-        "device triple on the simulator fails the selection",
-        ios_config_errors(_ios_selection(triple = "aarch64-apple-ios")),
-        "apple_ios: triple 'aarch64-apple-ios' disagrees with simulator/arm64: want 'aarch64-apple-ios-sim'",
-    ))
-    checks.append(expect_contains(
-        "too-new deployment fails the selection",
-        ios_config_errors(_ios_selection(deployment = "19.0")),
-        "apple_ios: deployment_target '19.0' is above the Xcode 16 'iphonesimulator' ceiling 18.0",
-    ))
     checks.append(expect_equal("the C toolchain hub names the platforms of apple_support", sorted(APPLE_PLATFORMS.keys()), sorted(APPLE_PLATFORMS_CONSTRAINTS.keys())))
     for arch, constraints in APPLE_PLATFORMS_CONSTRAINTS.items():
         checks.append(expect_equal("the C toolchain hub constrains " + arch + " as apple_support does", apple_constraints(arch), [str(constraint) for constraint in constraints]))
-    checks.append(expect_true("device and simulator stay distinct", DEVICE_ENV != SIMULATOR_ENV))
-    checks.append(expect_false("device and simulator share no triple", ios_triple_for("device", "arm64") == ios_triple_for("simulator", "arm64")))
     return checks
 
 apple_ios_tests = load_tests(_ios_checks)

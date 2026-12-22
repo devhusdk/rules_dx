@@ -1,6 +1,7 @@
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("@rules_dx//dart:defs.bzl", "dart_package_metadata")
 load("@rules_dx//flutter:defs.bzl", "flutter_android_app", "flutter_application", "flutter_font_family", "flutter_library")
+load("@rules_dx//tools/testing/hermetic:compile_log.bzl", "compile_failures_test")
 
 package(default_visibility = ["//flutter/tests/fixtures/flutter_app:__subpackages__"])
 
@@ -13,8 +14,6 @@ exports_files(
     glob(["lib/**"]) + ["BUILD.bazel"],
     visibility = ["//tools/testing/hermetic:__pkg__"],
 )
-
-# Each target fails on purpose. They are manual so //... never builds them.
 
 flutter_application(
     name = "type_error",
@@ -39,6 +38,16 @@ flutter_application(
     package = ":pubspec-metadata",
     tags = ["manual"],
     deps = ["@dx_flutter_app_deps//:flutter"],
+)
+
+compile_failures_test(
+    name = "compile_failures_test",
+    absent = ["assets/missing.json"],
+    cases = {
+        ":missing_asset": ("FlutterAssetBundle", "failures/assets/missing.json"),
+        ":type_error": ("DartKernel", "The argument type 'int' can't be assigned to the parameter type 'String'"),
+        ":undeclared_dep": ("DartImportCheck", "is not a direct dependency of"),
+    },
 )
 
 flutter_font_family(

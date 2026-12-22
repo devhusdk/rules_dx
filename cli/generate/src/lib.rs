@@ -14,12 +14,9 @@ use alloc::collections::{BTreeMap, BTreeSet};
 pub use crate::references::dx_paths;
 pub use crate::sync::{SyncError, SyncReport, plan, plan_with, sync};
 use dx_config::{DxConfig, SelectionProblem};
+use dx_path::state;
 
 use crate::tools_gen::{TOOL_CONFIGS, ToolConfig};
-
-pub const GITLEAKS_BASE_PATH: &str = ".dx/config/gitleaks/base.toml";
-
-const GITLEAKS_CONFIG: &str = include_str!("../../../core/quality/configs/gitleaks/config.toml");
 
 pub const POLICY_LABEL: &str = "//.dx:policy";
 
@@ -187,10 +184,6 @@ struct Tool {
 }
 
 impl Tool {
-    fn base(&self) -> Option<String> {
-        base_path(self.config).map(|path| path.replacen(".dx/", "", 1))
-    }
-
     fn root_file<'input>(&self, root_files: &'input BTreeSet<String>) -> Option<&'input str> {
         root_file(self.config, root_files)
     }
@@ -198,9 +191,15 @@ impl Tool {
 
 #[must_use]
 #[inline]
+pub fn bases_dir() -> String {
+    format!("{}/{}", state::LOCAL_DIR, state::CONFIG)
+}
+
+#[must_use]
+#[inline]
 pub fn base_path(config: &ToolConfig) -> Option<String> {
     (config.kind == "file" && config.ships_config && !config.ext.is_empty())
-        .then(|| format!(".dx/config/{}/base.{}", config_dir(config), config.ext))
+        .then(|| format!("{}/{}/base.{}", bases_dir(), config_dir(config), config.ext))
 }
 
 #[must_use]
@@ -313,17 +312,10 @@ pub fn render(inputs: &Inputs) -> Result<BTreeMap<String, Vec<u8>>, GenerateErro
 
     let mut out = BTreeMap::new();
     for tool in &tools {
-        if let Some(base) = tool.base() {
-            let _unused2 = out.insert(
-                format!(".dx/{base}"),
-                tool.config.shipped.as_bytes().to_vec(),
-            );
+        if let Some(base) = base_path(tool.config) {
+            let _unused2 = out.insert(base, tool.config.shipped.as_bytes().to_vec());
         }
     }
-    let _unused3 = out.insert(
-        GITLEAKS_BASE_PATH.to_owned(),
-        GITLEAKS_CONFIG.as_bytes().to_vec(),
-    );
     let bound: Vec<(&Tool, &str)> = tools
         .iter()
         .filter(|tool| !tool.config.suffixes.is_empty())
@@ -363,7 +355,7 @@ pub fn render(inputs: &Inputs) -> Result<BTreeMap<String, Vec<u8>>, GenerateErro
         .map(String::as_str);
     exports.extend(clippy_toml);
     let _unused5 = out.insert(
-        ".dx/BUILD.bazel".to_owned(),
+        sync::DX_BUILD.to_owned(),
         dx_build(&inputs.repo, &families, &selection.disabled, &bound, &data).into_bytes(),
     );
     let _unused6 = out.insert(
@@ -423,14 +415,9 @@ fn dx_build(
     .unwrap_or_default();
     for entry in bound {
         let (tool, file) = (&entry.0, &entry.1);
-        let mut data: Vec<String> = tool.base().into_iter().collect();
-        data.extend(
-            referenced
-                .get(tool.config.id)
-                .into_iter()
-                .flatten()
-                .cloned(),
-        );
+        let data = referenced
+            .get(tool.config.id)
+            .map_or(&[][..], Vec::as_slice);
         writeln!(
             text,
             "\ndx_tool_config(\n    name = \"{id}\",\n    src = \"//:{file}\",",
@@ -438,7 +425,7 @@ fn dx_build(
         )
         .unwrap_or_default();
         if !data.is_empty() {
-            writeln!(text, "    data = {},", list(&data, 4)).unwrap_or_default();
+            writeln!(text, "    data = {},", list(data, 4)).unwrap_or_default();
         }
         writeln!(text, "    tool = \"{}\",\n)", tool.config.id).unwrap_or_default();
     }

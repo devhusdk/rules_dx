@@ -377,7 +377,6 @@ write_source_files(
 )
 
 exports_files([
-    "cold_start_byte_budget.json",
     "langs.bzl",
     "lock.schema.json",
     "platforms.bzl",
@@ -393,6 +392,7 @@ real_source_target(
         "cuda.bzl",
         "langs.bzl",
         "lock_registry.bzl",
+        "lock_tools.bzl",
         "quality_members.bzl",
         "platform_keys.bzl",
         "platforms.bzl",

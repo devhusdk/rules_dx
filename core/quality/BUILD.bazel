@@ -106,7 +106,6 @@ real_source_target(
         "curated_defaults_tests.bzl",
         "dart_context.bzl",
         "dart_context_tests.bzl",
-        "default_policy.bzl",
         "dx_config_gen.bzl",
         "dx_quality_tests.bzl",
         "families/core.bzl",

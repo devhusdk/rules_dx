@@ -1133,19 +1133,21 @@ mod tests {
 
     #[test]
     fn init_notes_a_gitignore_that_hides_dx_config() {
-        let scratch = dx_test_scratch::tempdir("dx-adopt-init-gitignore-config-");
-        let root = scratch.path().to_path_buf();
-        dx_test_git::init_main(&root, &root);
-        fs::write(root.join(".gitignore"), ".dx/\n").expect("seed");
-        let (code, _out, err) = run(&invocation(&["init", "--apply"]), &root);
-        assert_eq!(code, 0i32, "{err}");
-        assert_eq!(
-            dx_notes(&err),
-            [
-                ".gitignore hides .dx; ignore /.dx/local/ instead of .dx/ so the generated .dx files are committed"
-            ],
-            "{err}"
-        );
+        for hidden in [".dx/\n", "/.dx/bazelrc\n"] {
+            let scratch = dx_test_scratch::tempdir("dx-adopt-init-gitignore-config-");
+            let root = scratch.path().to_path_buf();
+            dx_test_git::init_main(&root, &root);
+            fs::write(root.join(".gitignore"), hidden).expect("seed");
+            let (code, _out, err) = run(&invocation(&["init", "--apply"]), &root);
+            assert_eq!(code, 0i32, "{hidden}: {err}");
+            assert_eq!(
+                dx_notes(&err),
+                [
+                    ".gitignore hides generated .dx files; ignore only /.dx/local/ so the others are committed"
+                ],
+                "{hidden}: {err}"
+            );
+        }
     }
 
     #[test]

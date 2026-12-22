@@ -12,7 +12,6 @@ use core::marker::PhantomData;
 use core::time::Duration;
 pub use delivery_sink::{Fault, Sink};
 use dx_adopt::SourceTree;
-use dx_audit::secrets::BASE_CONFIG_PATH;
 use dx_exec_core::common::{ActionTally, Env};
 use dx_exec_quality_testing as quality;
 pub use dx_exec_quality_testing::{LAST_EVENT, failing_writes};
@@ -406,12 +405,6 @@ impl<C: Cli> Harness<C> {
         let temp = temp_guard.path().to_path_buf();
         let cwd = workspace.clone();
         dx_testing::empty_git_repo(&workspace);
-        dx_test_scratch::write_settled(
-            &workspace,
-            BASE_CONFIG_PATH,
-            "[extend]\nuseDefault = true\n",
-        )
-        .expect("write gitleaks base");
         Self {
             temp_guard,
             workspace_guard,

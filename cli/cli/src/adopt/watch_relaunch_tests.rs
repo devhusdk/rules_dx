@@ -75,9 +75,7 @@ impl Watch {
         {
             use std::os::windows::process::CommandExt as _;
             const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-            let _windowless = command
-                .env("BAZEL_SH", bin.join("bash.exe"))
-                .creation_flags(CREATE_NO_WINDOW);
+            let _windowless = command.creation_flags(CREATE_NO_WINDOW);
         }
         let child = command.spawn().expect("dx starts");
         Self {

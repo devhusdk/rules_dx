@@ -59,7 +59,6 @@ real_source_target(
         "native_coverage.bzl",
         "native_test.bzl",
         "no_coverage.bzl",
-        "owns_class_test.bzl",
         "packaging.bzl",
         "pinned_archive.bzl",
         "plan_shard.bzl",

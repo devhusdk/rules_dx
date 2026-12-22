@@ -83,7 +83,7 @@ fn ruff_configuration_follows_the_root_file() {
     let settings: Value = from_str(&render_editor_settings(&py, &none)).expect("json");
     assert_eq!(
         settings["ruff.configuration"],
-        "${workspaceFolder}/.dx/config/ruff/base.toml"
+        "${workspaceFolder}/.dx/local/config/ruff/base.toml"
     );
     fs::write(root.path().join("ruff.toml"), "").expect("write");
     let tools = EditorTools::detect(&SourceTree::changing(root.path())).expect("detect");
@@ -104,11 +104,11 @@ fn eslint_stylelint_and_biome_follow_root_files_or_the_base() {
     let base = settings_of(&[".ts", ".css"], &EditorTools::default());
     assert_eq!(
         base["eslint.options"]["overrideConfigFile"],
-        "${workspaceFolder}/.dx/config/eslint/base.mjs"
+        "${workspaceFolder}/.dx/local/config/eslint/base.mjs"
     );
     assert_eq!(
         base["stylelint.configFile"],
-        "${workspaceFolder}/.dx/config/stylelint/base.json"
+        "${workspaceFolder}/.dx/local/config/stylelint/base.json"
     );
     assert!(base.get("biome.configurationPath").is_none());
     let tools = EditorTools {

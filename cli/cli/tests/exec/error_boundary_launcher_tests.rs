@@ -93,7 +93,6 @@ impl Consumer {
             .env("FAKE_PROBE", dx_testing::process_probe())
             .envs(dx_testing::hermetic_vars(&self.base))
             .env("TMPDIR", self.base.join("tmp"))
-            .env("BAZEL_SH", "bash")
             .env("FAKE_LOG", self.log())
             .env("FAKE_BEPS", &self.base)
             .stdin(Stdio::null());

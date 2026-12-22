@@ -58,7 +58,6 @@ filegroup(
         "//core/quality/configs/fortitude:files",
         "//core/quality/configs/fsharplint:files",
         "//core/quality/configs/gersemi:files",
-        "//core/quality/configs/gitleaks:files",
         "//core/quality/configs/govet:files",
         "//core/quality/configs/gplint:files",
         "//core/quality/configs/graphql_eslint:files",

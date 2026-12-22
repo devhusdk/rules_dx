@@ -500,10 +500,9 @@ upstream modules in `MODULE.bazel`.
 |  |  | `@rules_dx//android:defs.bzl` | `android_adb_install` |
 |  |  | `@rules_dx//android:defs.bzl` | `android_adb_log` |
 |  |  | `@rules_dx//android:defs.bzl` | `android_adb_start` |
+|  |  | `@rules_dx//android:defs.bzl` | `android_apk` |
 |  |  | `@rules_dx//android:defs.bzl` | `android_apk_set` |
 |  |  | `@rules_dx//android:defs.bzl` | `android_check` |
-|  |  | `@rules_dx//android:defs.bzl` | `android_native_library` |
-|  |  | `@rules_dx//android:defs.bzl` | `android_rust_apk` |
 |  |  | `@rules_dx//android:defs.bzl` | `android_sign` |
 |  |  | `@rules_dx//ansible:defs.bzl` | `ansible_library` |
 |  |  | `@rules_dx//api_spec:defs.bzl` | `api_spec_go_client` |
@@ -515,7 +514,6 @@ upstream modules in `MODULE.bazel`.
 |  |  | `@rules_dx//appimage:defs.bzl` | `AppImageInfo` |
 |  |  | `@rules_dx//appimage:defs.bzl` | `appimage_package` |
 |  |  | `@rules_dx//apple:defs.bzl` | `apple_ios_export` |
-|  |  | `@rules_dx//apple:defs.bzl` | `apple_ios_lib` |
 |  |  | `@rules_dx//apple:defs.bzl` | `apple_macos_notarize` |
 |  |  | `@rules_dx//apple:defs.bzl` | `apple_macos_sign` |
 |  |  | `@rules_dx//apple:defs.bzl` | `apple_simulator_boot` |

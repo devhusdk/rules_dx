@@ -1,0 +1,58 @@
+load("@bazel_skylib//rules:write_file.bzl", "write_file")
+load("//core/modules:lock_tools.bzl", "LOCK_TOOLS")
+load("//core/quality:fixtures.bzl", "real_source_target")
+load("//rust:defs.bzl", "rust_library")
+load("//tools/testing:module_srcs.bzl", "module_srcs")
+
+package(default_visibility = ["//visibility:private"])
+
+LIBRARIES = {
+    name: "{}:{}_lib".format(package, name)
+    for name, package in LOCK_TOOLS.items()
+} | {
+    "csharp_lock": "//csharp/private/tools/lock:nuget_lock_lib",
+    "d_lock": "//d/private/tools/lock:dub_lock_lib",
+    "dart_lock": "//dart/private/tools/lock:pub_lock_lib",
+    "elixir_lock": "//elixir/private/tools/lock:hex_lock_lib",
+    "fortran_lock": "//fortran/private/tools/lock:fpm_lock_lib",
+    "haskell_lock": "//haskell/private/tools/lock:cabal_lock_lib",
+    "java_lock": "//java/private/tools/lock/src:maven_lock_lib",
+    "ocaml_lock": "//ocaml/private/tools/lock:opam_lock_lib",
+}
+
+write_file(
+    name = "lock_tools_rs",
+    out = "lock_tools.rs",
+    content = [
+        "#[must_use]",
+        "#[inline]",
+        "pub fn lock_tool(name: &str) -> Option<fn(&[String]) -> i32> {",
+        "    match name {",
+    ] + [
+        "        \"{}\" => Some({}::run_process),".format(name, library.split(":")[1].removesuffix("_lib"))
+        for name, library in LIBRARIES.items()
+    ] + [
+        "        _ => None,",
+        "    }",
+        "}",
+        "",
+    ],
+    newline = "unix",
+)
+
+rust_library(
+    name = "dx_lock_tools",
+    srcs = [":lock_tools_rs"],
+    crate_name = "dx_lock_tools",
+    crate_root = ":lock_tools_rs",
+    visibility = ["//cli/cli:__pkg__"],
+    deps = LIBRARIES.values(),
+)
+
+real_source_target(
+    name = "corpus_starlark",
+    starlark_srcs = ["BUILD.bazel"],
+    tags = ["corpus"],
+)
+
+module_srcs(name = "module_srcs")

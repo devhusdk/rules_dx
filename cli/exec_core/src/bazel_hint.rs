@@ -124,18 +124,18 @@ fn module_not_found(stderr: &str) -> Option<Hint> {
     } else {
         format!("{name} {version}")
     };
-    let step = if name == RULES_DX {
+    let checkout = if name == RULES_DX {
         format!(
-            "module {module} is not published in the configured registries; get a rules_dx checkout and add `local_path_override(module_name = \"{RULES_DX}\", path = \"<the checkout>\")` to MODULE.bazel, or set a published version there"
+            ", or, for an unpublished version, get a rules_dx checkout and add `local_path_override(module_name = \"{RULES_DX}\", path = \"<the checkout>\")` to MODULE.bazel"
         )
     } else {
-        format!(
-            "module {module} is not in the configured registries; check its name and version in MODULE.bazel and the --registry settings"
-        )
+        String::new()
     };
     Some(Hint {
         code: CODE_MODULE_NOT_FOUND,
-        next: format!("next: {step}, then run the command again."),
+        next: format!(
+            "next: module {module} is not in the configured registries; check its name and version in MODULE.bazel and the --registry settings{checkout}, then run the command again."
+        ),
     })
 }
 
@@ -585,13 +585,15 @@ mod tests {
     }
 
     #[test]
-    fn an_unpublished_rules_dx_names_an_override_that_module_bazel_accepts() {
+    fn a_missing_rules_dx_names_the_registries_then_an_override_that_module_bazel_accepts() {
         let hint = classify(
             "ERROR: Error computing the main repository mapping: in module dependency chain <root> -> rules_dx@1.2.3: module rules_dx@1.2.3 not found in registries:\n* https://bcr.bazel.build/modules/rules_dx/1.2.3/MODULE.bazel: not found",
         )
         .expect("a missing module has a hint");
         assert_eq!(hint.code, "module_not_found");
-        let snippet = hint.next.split('`').nth(1).expect("a line to paste");
+        let (advice, rest) = hint.next.split_once('`').expect("a line to paste");
+        assert!(advice.contains("--registry"), "{advice}");
+        let (snippet, _) = rest.split_once('`').expect("the line ends");
         let module = ModuleFile::parse(snippet).expect("the line parses");
         let [call] = module.calls() else {
             panic!("one call expected: {snippet}");

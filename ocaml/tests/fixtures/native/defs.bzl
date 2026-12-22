@@ -2,6 +2,8 @@
 
 load("//core:wrapper.bzl", "dx_lcov_merger_attr")
 
+visibility(["//ocaml/tests/fixtures/dune_lib"])
+
 _EMITTER = str(Label("//ocaml/private/toolchain:emitter"))
 
 def _sys_impl(_settings, _attr):

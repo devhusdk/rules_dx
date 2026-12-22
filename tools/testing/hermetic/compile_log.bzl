@@ -3,6 +3,8 @@
 load("//cc/private/toolchain:select.bzl", "toolchain_transition")
 load("//rust:defs.bzl", "rust_test")
 
+visibility(["//flutter/tests/...", "//haskell/tests/...", "//ocaml/tests/...", "//rust/tests/..."])
+
 _ActionsInfo = provider(doc = "The actions of one target.", fields = {"actions": "List of actions."})
 
 def _actions_aspect_impl(target, ctx):
@@ -41,7 +43,7 @@ def _compile_log_impl(ctx):
         arguments = [args] + action.args,
         inputs = inputs,
         outputs = [log],
-        env = action.env,
+        env = action.env | {"LC_ALL": "C"},
         mnemonic = "CompileLog",
     )
     return [

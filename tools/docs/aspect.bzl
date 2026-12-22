@@ -3,6 +3,8 @@
 load("//tools/docs/ir:shard.bzl", "DocsShardInfo")
 load("//tools/docs/site:render.bzl", "DocsApiInfo", "DocsSiteInfo")
 
+visibility(["//core/quality/testdata", "//tools/docs/site"])
+
 def _docs_site_groups(target, ctx):
     tree = target[DocsSiteInfo].tree
     manifest = ctx.actions.declare_file(ctx.label.name + ".dx_docs_site")

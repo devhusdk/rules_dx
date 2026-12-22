@@ -224,8 +224,6 @@ android_check(
     resources = ["string/app_name"],
 )
 
-# rules_android 0.8.0 prefers its Starlark android_platforms flag over the native option.
-# A narrower Starlark value from outside must not drop the bundle's own ABIs.
 starlark_platforms(
     name = "app_apk_aab_file_x86_64_flag",
     src = ":app_apk_aab_file",

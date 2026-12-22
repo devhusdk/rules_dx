@@ -24,6 +24,11 @@ PLATFORM_LABELS = {name: moved_host_platform(name) for name in HOST_PLATFORMS} |
     "web_wasm32": Label("@rules_rust//rust/platform:wasm32"),
 }
 
+PLATFORM_LABEL_PREFIXES = {
+    str(Label("//tools/platforms:" + name) if name in HOST_PLATFORMS else label).partition("//")[2]: name
+    for name, label in PLATFORM_LABELS.items()
+}
+
 def platform_error(entry):
     """Returns why a platforms entry is neither a platform name nor a label, or ""."""
     if type(entry) == "Label" or entry in PLATFORM_LABELS or ":" in entry or "/" in entry:

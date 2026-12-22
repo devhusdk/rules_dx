@@ -2,6 +2,8 @@
 
 load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
 
+visibility("private")
+
 def php_runner_attr_test(name, runner, expected):
     """Compares attributes of `runner`, declared earlier in this package, with `expected`."""
     rule = native.existing_rule(runner)

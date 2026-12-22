@@ -144,6 +144,12 @@ pub enum Exit {
 impl Exit {
     #[inline]
     #[must_use]
+    pub fn byte(&self) -> u8 {
+        dx_error::exit_byte(self.code())
+    }
+
+    #[inline]
+    #[must_use]
     pub const fn shell_code(&self) -> i32 {
         match *self {
             Self::Code(code) => code,

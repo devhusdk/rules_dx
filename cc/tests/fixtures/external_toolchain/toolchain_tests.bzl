@@ -4,6 +4,8 @@ load("@bazel_skylib//lib:unittest.bzl", "asserts")
 load("//core/testing:defs.bzl", "starlark_test", "target_test")
 load("//core/testing:providers.bzl", "DxSubjectInfo")
 
+visibility("private")
+
 def _expected(subject, compiler, target, family, driver, abi, coverage, syntax_only):
     return """subject //cc/tests/fixtures/external_toolchain:{subject}
 field cc.abi={abi}

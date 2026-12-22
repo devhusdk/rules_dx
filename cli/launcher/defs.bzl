@@ -4,6 +4,8 @@ load("//core:no_coverage.bzl", "no_coverage_transition")
 load("//core:platform_key.bzl", "exe_name", "strip_exe", "target_is_windows", "windows_os_attr")
 load("//core:rlocation.bzl", "rlocation_path")
 
+visibility(["//..."])
+
 def native_launcher_attrs(launcher = Label("@dx_prebuilt//:launcher")):
     """Returns the attributes of a rule that runs the native launcher built from `launcher`."""
     return {

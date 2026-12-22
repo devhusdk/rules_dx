@@ -3747,6 +3747,7 @@ _fixture_repo(
 dx_pins.archive(
     name = "dx_flatbuffers",
     license = "Apache-2.0",
+    patches = ["//patches/flatbuffers:include_root.patch"],
     pins = "//flatbuffers:pins.json",
 )
 dx_pins.archive(
@@ -3773,6 +3774,7 @@ dx_pins.archive(
         "//patches/capnproto:repo_relative_labels.patch",
         "//patches/capnproto:no_virtual_includes.patch",
         "//patches/capnproto:compile_warnings.patch",
+        "//patches/capnproto:rooted_includes.patch",
     ],
     pins = "//capnproto:pins.json",
 )

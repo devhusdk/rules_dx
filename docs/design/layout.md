@@ -6,7 +6,6 @@ This page fixes the repository layout.
 
 - The repo is one Bazel module, `rules_dx`. Users add one `bazel_dep`.
 - Language rule sets are `bazel_dep`s of `rules_dx` at their `# floor:` versions. Bazel fetches a rule set only when a loaded `.bzl` file needs it.
-- Core never loads a language `.bzl` file, except `core/quality/tools.bzl`, which loads the `_tools.bzl` files.
 - dx loads a language's quality aspects only when the workspace has that language's files.
 - The PHP, Lua and Qt rules live in `php/`, `lua/` and `qt/`, like every other language. Once rules_dx 0.1.0 is in the Bazel Central Registry they move to the rule-set modules `rules_php`, `rules_lua` and `rules_qt`. The rules for rule-set modules on the design pages apply from that move.
 - rules_dx owns the rule-set modules. It depends on each like any upstream rule set, and each depends back as a normal `bazel_dep`.
@@ -127,9 +126,3 @@ examples/   tested examples
 - `dx update` rewrites the files. Nobody edits them by hand.
 - The manifest `pins` field names the language's pin files.
 - A rule-set module reads its own `pins.json` with its own extension, and `dx update` rewrites it in that module's repo.
-
-## Generated files
-
-- A generated file carries a diff test against its generator.
-- Never edit a generated file by hand. Change the source and regenerate.
-- The generators for `lang.json` and `pins.json` outputs live in `tools/`.

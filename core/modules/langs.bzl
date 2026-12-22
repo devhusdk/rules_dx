@@ -375,7 +375,7 @@ LANGS = json.decode("""{
           "real_avro_typecheck_aspect"
         ]
       },
-      "bzl": "core/quality:families/generation.bzl",
+      "bzl": "core/quality:families/avro.bzl",
       "classes": [
         "avro"
       ],
@@ -504,7 +504,7 @@ LANGS = json.decode("""{
           "real_capnp_typecheck_aspect"
         ]
       },
-      "bzl": "core/quality:families/generation.bzl",
+      "bzl": "core/quality:families/capnproto.bzl",
       "classes": [
         "capnp"
       ],
@@ -1460,7 +1460,7 @@ LANGS = json.decode("""{
           "real_flatbuffers_typecheck_aspect"
         ]
       },
-      "bzl": "core/quality:families/generation.bzl",
+      "bzl": "core/quality:families/flatbuffers.bzl",
       "classes": [
         "flatbuffers"
       ],
@@ -4101,7 +4101,7 @@ LANGS = json.decode("""{
           "real_thrift_typecheck_aspect"
         ]
       },
-      "bzl": "core/quality:families/generation.bzl",
+      "bzl": "core/quality:families/thrift.bzl",
       "classes": [
         "thrift"
       ],

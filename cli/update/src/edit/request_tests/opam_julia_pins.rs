@@ -84,11 +84,11 @@ fn opam_refuses_undeclared_and_unconstrained_packages() {
 }
 
 #[test]
-fn opam_versions_start_with_a_digit() {
-    for good in ["1.2.0", "0.9.0~rc1", "2.0+dev", "5"] {
+fn opam_versions_start_with_a_digit_after_an_optional_v() {
+    for good in ["1.2.0", "0.9.0~rc1", "2.0+dev", "5", "v0.17.0"] {
         assert!(opam_request("astring", good).is_ok(), "{good}");
     }
-    for bad in ["v1.0", "latest", ">=1.0", "1 0"] {
+    for bad in ["v", "vv1", "latest", ">=1.0", "1 0"] {
         assert!(opam_request("astring", bad).is_err(), "{bad}");
     }
 }

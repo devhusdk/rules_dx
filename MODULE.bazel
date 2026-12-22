@@ -1569,6 +1569,7 @@ dx_pins.archive(
         "//patches/rules_haskell:cabal_setup_cc.patch",
         "//patches/rules_haskell:merge_objects_target.patch",
         "//patches/rules_haskell:cabal_output_root_paths.patch",
+        "//patches/rules_haskell:stub_coverage_flags.patch",
     ],
     pins = "//haskell:pins.json",
     starlark = "BUILD.bazel",
@@ -3148,13 +3149,13 @@ dx_quality_uv.project(
 )
 dx_quality_uv.project(
     hub_name = "dx_quality_pypi",
-    lock = "//core/quality/tools/python/sqlfluff:uv.lock",
-    pyproject = "//core/quality/tools/python/sqlfluff:pyproject.toml",
+    lock = "//core/quality/tools/python/sqlfluff_deps:uv.lock",
+    pyproject = "//core/quality/tools/python/sqlfluff_deps:pyproject.toml",
 )
 dx_quality_uv.project(
     hub_name = "dx_quality_pypi",
-    lock = "//core/quality/tools/python/docstrfmt:uv.lock",
-    pyproject = "//core/quality/tools/python/docstrfmt:pyproject.toml",
+    lock = "//core/quality/tools/python/docstrfmt_deps:uv.lock",
+    pyproject = "//core/quality/tools/python/docstrfmt_deps:pyproject.toml",
 )
 dx_quality_uv.project(
     hub_name = "dx_quality_pypi",

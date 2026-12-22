@@ -112,7 +112,7 @@ dx has no suppression of its own. Use the tool's native inline form:
 | ruff | `# noqa: <code>` |
 | clippy | `#[expect(clippy::<lint>, reason = "...")]`; `#[allow]` is denied |
 | biome | `// biome-ignore <rule>: <reason>` |
-| staticcheck | `//lint:ignore <check> <reason>` |
+| errcheck, govet, staticcheck | `//lint:ignore <rule> <reason>` on the line above, or `//lint:file-ignore <rule> <reason>`; `govet` reports one without a reason |
 | shellcheck | `# shellcheck disable=SC<n>` |
 
 ## Exit codes

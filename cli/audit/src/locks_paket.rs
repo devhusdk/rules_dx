@@ -5,7 +5,7 @@ use dx_error::DxError;
 
 #[inline]
 pub fn parse_paket_lock(input: &str) -> Result<Vec<LockedPackage>, DxError> {
-    let text = locks::strip_bom(input);
+    let text = locks::conflict_free(input)?;
     let mut out = Vec::new();
     let mut git_section = None;
     for line in text.lines() {

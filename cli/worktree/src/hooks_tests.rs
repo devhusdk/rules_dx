@@ -7,6 +7,8 @@ use crate::pool::Record;
 use crate::tests::*;
 use core::cell::Cell;
 use core::sync::atomic::Ordering;
+use dx_error::code::ErrorCode;
+use dx_error::notice::NoticeCode;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::thread;
@@ -774,7 +776,10 @@ fn create_returns_fetch_failed_when_origin_cannot_be_fetched() {
     let input = serde_json::json!({"name": "agent one", "cwd": fixture.main});
     let created = hook::create(&pool, &host, &who("s1", 10), &input).expect("create");
     assert_eq!(created.warnings.len(), 1, "{:?}", created.warnings);
-    assert_eq!(created.warnings[0].code, "fetch_failed");
+    assert_eq!(
+        created.warnings[0].code,
+        NoticeCode::Error(ErrorCode::FetchFailed)
+    );
     assert_eq!(
         dx_test_git::git_ok(&created.path, &created.path, &["branch", "--show-current"]),
         "worktree-agent-one"
@@ -801,8 +806,8 @@ fn hook_create_on_low_disk_keeps_the_leased_base_and_drops_other_free_bases() {
     let input = serde_json::json!({"name": "agent one", "cwd": fixture.main});
     let created = hook::create(&pool, &host, &me, &input).expect("create");
     assert_eq!(created.slot, right_value.slot, "the warmest free slot");
-    assert!(base_b.exists(), "the leased slot keeps its base");
-    assert!(!base_a.exists());
+    assert!(!emptied(&base_b), "the leased slot keeps its base");
+    assert!(emptied(&base_a));
 }
 
 fn bypassing(session: &str, pid: u32) -> Who {
@@ -829,7 +834,7 @@ fn bypass_add_takes_over_a_branch_another_session_holds() {
         taken
             .warnings
             .iter()
-            .any(|warning| warning.code == "branch_taken_over"),
+            .any(|warning| warning.code == NoticeCode::BranchTakenOver),
         "{:?}",
         taken.warnings
     );
@@ -854,7 +859,7 @@ fn bypass_add_past_the_slot_cap_warns() {
         second
             .warnings
             .iter()
-            .any(|warning| warning.code == "pool_full"),
+            .any(|warning| warning.code == NoticeCode::Error(ErrorCode::PoolFull)),
         "{:?}",
         second.warnings
     );
@@ -881,7 +886,7 @@ fn bypass_release_frees_another_sessions_slot_but_keeps_uncommitted_work() {
         released
             .warnings
             .iter()
-            .any(|warning| warning.code == "slot_leased"),
+            .any(|warning| warning.code == NoticeCode::Error(ErrorCode::SlotLeased)),
         "{:?}",
         released.warnings
     );
@@ -955,7 +960,7 @@ fn hook_create_in_bypass_mode_grows_a_full_pool() {
         created
             .warnings
             .iter()
-            .any(|warning| warning.code == "pool_full"),
+            .any(|warning| warning.code == NoticeCode::Error(ErrorCode::PoolFull)),
         "{:?}",
         created.warnings
     );
@@ -1268,7 +1273,10 @@ fn create_falls_back_to_local_refs_when_origin_is_unreachable() {
     let host = FakeHost::new();
     let input = serde_json::json!({"name": "agent two", "cwd": fixture.main});
     let created = hook::create(&pool, &host, &who("s1", 10), &input).expect("create");
-    assert_eq!(created.warnings[0].code, "fetch_failed");
+    assert_eq!(
+        created.warnings[0].code,
+        NoticeCode::Error(ErrorCode::FetchFailed)
+    );
     assert_eq!(
         dx_test_git::git_ok(&created.path, &created.path, &["branch", "--show-current"]),
         "worktree-agent-two-2"

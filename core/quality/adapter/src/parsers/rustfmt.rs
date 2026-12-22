@@ -15,6 +15,19 @@ struct Notice<'input> {
     title: &'input str,
 }
 
+struct Location<'input> {
+    in_output: bool,
+    path: &'input str,
+    rule: &'static str,
+    start: TextPosition,
+}
+
+struct Hunk<'input> {
+    file: &'input str,
+    lines: Vec<&'input str>,
+    row: u64,
+}
+
 #[inline]
 pub fn parse_rustfmt(
     stdout: &[u8],
@@ -31,6 +44,7 @@ pub fn parse_rustfmt(
         tool: TOOL,
     })?;
     let mut findings = Vec::new();
+    let mut hunks: Vec<Hunk<'_>> = Vec::new();
     for line in stdout_text.lines() {
         if let Some(header) = line.strip_prefix("Diff in ") {
             let (path, row) = rustfmt_header(header)?;
@@ -42,6 +56,13 @@ pub fn parse_rustfmt(
                 1,
                 ColumnEncoding::Scalars,
             ));
+            hunks.push(Hunk {
+                file: checked,
+                lines: Vec::new(),
+                row,
+            });
+        } else if let Some(hunk) = hunks.last_mut() {
+            hunk.lines.push(line);
         }
     }
     for notice in notices(stderr_text) {
@@ -52,15 +73,19 @@ pub fn parse_rustfmt(
             expect_harmless(TOOL, notice.title, HARMLESS)?;
             continue;
         };
-        let (path, start, rule) = rustfmt_location(place)?;
-        let checked = known_lexical(TOOL, files, path)?;
+        let location = rustfmt_location(place)?;
+        let checked = known_lexical(TOOL, files, location.path)?;
         findings.push(finding(
             TOOL,
             checked,
-            rule.to_owned(),
+            location.rule.to_owned(),
             notice.title.to_owned(),
             notice.severity,
-            start,
+            if location.in_output {
+                source_position(&hunks, checked, location.start)
+            } else {
+                location.start
+            },
             ColumnEncoding::Scalars,
         ));
     }
@@ -131,7 +156,55 @@ fn notices(stderr: &str) -> Vec<Notice<'_>> {
     found
 }
 
-fn rustfmt_location(place: &str) -> Result<(&str, TextPosition, &'static str), ParseError> {
+fn source_position(hunks: &[Hunk<'_>], file: &str, output: TextPosition) -> TextPosition {
+    let mut added = 0u64;
+    let mut removed = 0u64;
+    let mut source_line = 0u64;
+    for hunk in hunks.iter().filter(|hunk| hunk.file == file) {
+        let mut output_line = hunk.row.saturating_add(added).saturating_sub(removed);
+        if hunk.row < source_line || output.line < output_line {
+            break;
+        }
+        source_line = hunk.row;
+        for line in &hunk.lines {
+            if line.starts_with('-') {
+                source_line = source_line.saturating_add(1);
+                removed = removed.saturating_add(1);
+                continue;
+            }
+            let inserted = line.starts_with('+');
+            if output_line == output.line {
+                return if inserted {
+                    TextPosition {
+                        line: source_line.saturating_sub(1).max(1),
+                        column: 1,
+                    }
+                } else {
+                    TextPosition {
+                        line: source_line,
+                        column: output.column,
+                    }
+                };
+            }
+            output_line = output_line.saturating_add(1);
+            if inserted {
+                added = added.saturating_add(1);
+            } else {
+                source_line = source_line.saturating_add(1);
+            }
+        }
+    }
+    TextPosition {
+        line: output
+            .line
+            .saturating_add(removed)
+            .saturating_sub(added)
+            .max(1),
+        column: output.column,
+    }
+}
+
+fn rustfmt_location(place: &str) -> Result<Location<'_>, ParseError> {
     let mut path = place;
     let mut numbers: Vec<u64> = Vec::new();
     while let Some((head, tail)) = path.rsplit_once(':')
@@ -140,16 +213,21 @@ fn rustfmt_location(place: &str) -> Result<(&str, TextPosition, &'static str), P
         path = head;
         numbers.push(number);
     }
-    let (line, column, rule) = match *numbers.as_slice() {
-        [column, line] => (line, column, ""),
-        [column, line, _] => (line, column, UNFORMATTABLE),
-        [line] => (line, 1, UNFORMATTABLE),
+    let (line, column, rule, in_output) = match *numbers.as_slice() {
+        [column, line] => (line, column, "", false),
+        [column, line, _] => (line, column, UNFORMATTABLE, true),
+        [line] => (line, 1, UNFORMATTABLE, false),
         _ => return Err(missing(TOOL, "error location", place)),
     };
     if path.is_empty() {
         return Err(missing(TOOL, "error location", place));
     }
-    Ok((path, TextPosition { line, column }, rule))
+    Ok(Location {
+        in_output,
+        path,
+        rule,
+        start: TextPosition { line, column },
+    })
 }
 
 #[cfg(test)]
@@ -230,7 +308,7 @@ mod tests {
                 TextPosition { line: 7, column: 1 },
             ),
             (
-                "error: invalid attribute\n --> /s/x.rs:2\n  |\n2 | #[rustfmt::skipp]\n  |\n\n\nwarning: rustfmt has failed to format. See previous 1 errors.\n\n",
+                "error: invalid attribute\n --> /s/x.rs:2\n  |\n2 | #[rustfmt::other]\n  |\n\n\nwarning: rustfmt has failed to format. See previous 1 errors.\n\n",
                 1i32,
                 ToolSeverity::Error,
                 UNFORMATTABLE,
@@ -263,6 +341,94 @@ mod tests {
             assert_eq!(found[0].finding.severity, severity, "{title}");
             assert_eq!(found[0].finding.start, start, "{title}");
         }
+    }
+
+    #[test]
+    fn rustfmt_places_trailing_whitespace_in_the_checked_text() {
+        const DIFF: &str = concat!(
+            "Diff in /s/x.rs:1:\n",
+            "-fn  a(){b();c();}\n",
+            "+fn a() {\n",
+            "+    b();\n",
+            "+    c();\n",
+            "+}\n",
+            " fn b() {\n",
+            "-  m!(1 2   \n",
+            "+    m!(1 2   \n",
+            "     3);\n",
+            " }\n",
+            " fn c() {}\n",
+            "Diff in /s/x.rs:14:\n",
+            " fn h() {}\n",
+            " fn i() {}\n",
+            " fn j() {}\n",
+            "-fn  k(){}\n",
+            "+fn k() {}\n",
+            " fn l() {}\n",
+            " fn m() {}\n",
+            " fn n() {}\n",
+            "Diff in /s/x.rs:21:\n",
+            " fn o() {}\n",
+            " fn p() {}\n",
+            " fn q() {}\n",
+            "-fn  r(){s();}\n",
+            "+fn r() {\n",
+            "+    s();\n",
+            "+}\n",
+            " fn t() {\n",
+            "     m!(7 8   \n",
+            "     9);\n",
+        );
+        const OTHER: &str = "Diff in /s/other.rs:1:\n-fn  o(){p();}\n+fn o() {\n+    p();\n+}\n";
+        let position = |stdout: &str, line: u64| {
+            let stderr = format!(
+                "error[internal]: left behind trailing whitespace\n --> /s/x.rs:{line}:{line}:11\n"
+            );
+            let found = parse_rustfmt(
+                stdout.as_bytes(),
+                stderr.as_bytes(),
+                Some(1i32),
+                &["/s/x.rs", "/s/other.rs"],
+            )
+            .expect("parsed");
+            found.last().expect("a notice").finding.start
+        };
+        for stdout in [
+            DIFF.to_owned(),
+            DIFF.repeat(2),
+            format!("{OTHER}{DIFF}{OTHER}"),
+        ] {
+            for (reported, line, column) in [
+                (5, 2, 11),
+                (6, 3, 1),
+                (7, 4, 11),
+                (14, 11, 11),
+                (17, 14, 11),
+                (20, 17, 1),
+                (31, 26, 11),
+                (35, 30, 11),
+            ] {
+                assert_eq!(
+                    position(&stdout, reported),
+                    TextPosition { line, column },
+                    "output line {reported} of {stdout}"
+                );
+            }
+        }
+        for stdout in ["", OTHER] {
+            assert_eq!(
+                position(stdout, 6),
+                TextPosition {
+                    line: 6,
+                    column: 11
+                },
+                "{stdout}"
+            );
+        }
+        assert_eq!(
+            position("Diff in /s/x.rs:1:\n+use a;\n fn b() {}\n", 1),
+            TextPosition { line: 1, column: 1 }
+        );
     }
 
     #[test]

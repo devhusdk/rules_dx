@@ -47,6 +47,7 @@ type dubConfig struct {
 	rel     string
 	project *dubProject
 	roots   []string
+	err     error
 }
 
 func dubOf(c *config.Config) *dubConfig {
@@ -57,16 +58,23 @@ func dubOf(c *config.Config) *dubConfig {
 const dubExt = "d.dub"
 
 func configureDub(c *config.Config, rel string, f *rule.File, rep common.Reporter) {
-	cfg := dubOf(c)
-	if project := readDubProject(c, rel); project != nil {
-		next := &dubConfig{rel: rel, project: project}
-		for _, root := range project.Roots(filepath.Join(c.RepoRoot, filepath.FromSlash(rel))) {
-			next.roots = append(next.roots, path.Join(rel, root))
-		}
-		cfg = next
+	manifest := path.Join(rel, common.ManifestName("dub"))
+	if !common.IsFile(c, manifest) {
+		return
 	}
-	if cfg != nil {
-		c.Exts[dubExt] = cfg
+	cfg := &dubConfig{rel: rel}
+	c.Exts[dubExt] = cfg
+	var project *dubProject
+	cfg.err = common.ReadManifest(c.RepoRoot, manifest, func(content []byte) (err error) {
+		project, err = parseDubProject(content)
+		return err
+	})
+	if project == nil {
+		return
+	}
+	cfg.project = project
+	for _, root := range project.Roots(filepath.Join(c.RepoRoot, filepath.FromSlash(rel))) {
+		cfg.roots = append(cfg.roots, path.Join(rel, root))
 	}
 }
 
@@ -117,11 +125,11 @@ func (l *dLang) Imports(_ *config.Config, r *rule.Rule, f *rule.File) []resolve.
 	}
 	var specs []resolve.ImportSpec
 	seen := make(map[string]bool)
-	for _, src := range r.AttrStrings("srcs") {
+	for _, src := range common.LocalSources(f, r, "srcs") {
 		if !isSupported(src) {
 			continue
 		}
-		declared, ok := l.declaredModule(filepath.Join(filepath.Dir(f.Path), filepath.FromSlash(src)))
+		declared, ok := l.declaredModule(f, src)
 		if !ok {
 			continue
 		}
@@ -135,13 +143,17 @@ func (l *dLang) Imports(_ *config.Config, r *rule.Rule, f *rule.File) []resolve.
 	return specs
 }
 
-func (l *dLang) declaredModule(file string) (string, bool) {
+func (l *dLang) declaredModule(f *rule.File, src string) (string, bool) {
+	file := filepath.Join(filepath.Dir(f.Path), filepath.FromSlash(src))
 	if module, ok := l.declared[file]; ok {
 		delete(l.declared, file)
 		return module, true
 	}
-	content, err := common.ReadSource(file)
+	content, err := common.ReadOptional(file)
 	if err != nil {
+		l.FailRead(f.Pkg, src, err)
+	}
+	if content == nil {
 		return "", false
 	}
 	info, err := Analyze(content)
@@ -203,6 +215,10 @@ func (s *dirSources) declaredModules(into map[string]string) {
 
 func (l *dLang) generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, rep common.Reporter) language.GenerateResult {
 	dub := dubOf(args.Config)
+	if dub != nil && dub.err != nil && slices.ContainsFunc(args.RegularFiles, isSupported) {
+		rep.Fail(common.InPackage(dub.rel), "d: %v", dub.err)
+		return language.GenerateResult{}
+	}
 	dubRoot, underDub := dub.importRootOf(args.Rel)
 	srcs := newDirSources(args.Dir)
 	defer srcs.declaredModules(l.declared)

@@ -15,9 +15,11 @@ def _sites_below(root: pathlib.Path) -> Iterator[pathlib.Path]:
     """Yield each site-packages directory below root, following symlinked directories.
 
     Runfiles trees link whole external repositories in as symlinked
-    directories, which ``Path.rglob`` does not descend into.
+    directories, which ``Path.rglob`` does not descend into. Directories are
+    visited by name, so the import order is the same on every filesystem.
     """
     for current, directories, _ in os.walk(root, followlinks=True):
+        directories.sort()
         if SITE_PACKAGES in directories:
             yield pathlib.Path(current) / SITE_PACKAGES
 

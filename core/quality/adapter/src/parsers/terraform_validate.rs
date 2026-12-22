@@ -1,6 +1,6 @@
 use std::path::Path;
 
-use super::common::{FileFinding, ParseError, as_text, code_name, known_lexical};
+use super::common::{FileFinding, ParseError, as_text, code_name, finding, known_lexical};
 use crate::{ColumnEncoding, Finding, TextPosition, ToolSeverity};
 
 const TOOL: &str = "terraform";
@@ -216,7 +216,21 @@ pub fn parse_terraform_validate(
                     format!("validate failed outside any file: {}", clip(&text)),
                 ));
             }
-            Diagnostic::Unlocated { error: false, .. } => {}
+            Diagnostic::Unlocated { error: false, text } => {
+                let file = known
+                    .iter()
+                    .find(|file| Path::new(file).parent() == Some(dir))
+                    .ok_or_else(|| ParseError::shape(TOOL, clip(&text)))?;
+                findings.push(finding(
+                    TOOL,
+                    file,
+                    "validate".to_owned(),
+                    text,
+                    ToolSeverity::Warning,
+                    TextPosition { line: 1, column: 1 },
+                    ColumnEncoding::Scalars,
+                ));
+            }
         }
     }
     if errors != error_count {
@@ -329,10 +343,17 @@ mod tests {
     }
 
     #[test]
-    fn rangeless_warning_is_dropped() {
+    fn rangeless_warning_is_shown_on_a_file_of_its_module() {
         let out = validate_json(true, 0, &diag("warning", "Deprecated", None));
-        let found = parse_terraform_validate(out.as_bytes(), Some(0i32), dir(), KNOWN).unwrap();
-        assert!(found.is_empty(), "{found:?}");
+        for (module, file) in [("/s", "/s/main.tf"), ("/s/child", "/s/child/main.tf")] {
+            let found =
+                parse_terraform_validate(out.as_bytes(), Some(0i32), Path::new(module), KNOWN)
+                    .unwrap();
+            assert_eq!(found.len(), 1, "{module}");
+            assert_eq!(found[0].file, file);
+            assert_eq!(found[0].finding.message, "Deprecated: more");
+            assert_eq!(found[0].finding.severity, ToolSeverity::Warning);
+        }
     }
 
     #[test]

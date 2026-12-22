@@ -12,6 +12,8 @@ use std::path::{Path, PathBuf};
 
 const OUTPUT_BASE_LOCK: &str = "lock";
 const OUTPUT_BASE_OWNER: &str = "DO_NOT_BUILD_HERE";
+const OUTPUT_BASE_REPOSITORIES: &str = "external";
+const REMOVED_REPOSITORIES: &str = "external.removed";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[non_exhaustive]
@@ -212,14 +214,21 @@ pub fn empty_output_base(
 }
 
 fn remove_contents(dir: &Path, remove: impl Fn(&Path) -> bool) -> bool {
+    let mut emptied = set_repositories_aside(dir, &remove);
     let Ok(entries) = std::fs::read_dir(dir).and_then(Iterator::collect::<io::Result<Vec<_>>>)
     else {
         return false;
     };
-    let mut emptied = true;
     for entry in entries {
         let name = entry.file_name();
-        if name == OUTPUT_BASE_LOCK || name == OUTPUT_BASE_OWNER {
+        if [
+            OUTPUT_BASE_LOCK,
+            OUTPUT_BASE_OWNER,
+            OUTPUT_BASE_REPOSITORIES,
+        ]
+        .iter()
+        .any(|kept| name == *kept)
+        {
             continue;
         }
         let path = entry.path();
@@ -230,6 +239,13 @@ fn remove_contents(dir: &Path, remove: impl Fn(&Path) -> bool) -> bool {
         };
     }
     emptied && remove_entry(&dir.join(OUTPUT_BASE_OWNER))
+}
+
+fn set_repositories_aside(dir: &Path, remove: &impl Fn(&Path) -> bool) -> bool {
+    let removed = dir.join(REMOVED_REPOSITORIES);
+    (!removed.exists() || remove(&removed))
+        && std::fs::rename(dir.join(OUTPUT_BASE_REPOSITORIES), &removed)
+            .map_or_else(|error| error.kind() == io::ErrorKind::NotFound, |()| true)
 }
 
 fn remove_entry(path: &Path) -> bool {

@@ -441,6 +441,45 @@ fn an_output_base_is_emptied_under_its_lock_only_while_nothing_uses_it() {
 }
 
 #[test]
+fn a_cleanup_that_stops_halfway_leaves_no_repository_that_bazel_trusts() {
+    let scratch = dx_test_scratch::tempdir("dx-output-base-halfway-");
+    let dir = scratch.path();
+    let repositories = dir.join("external");
+    let marker = repositories.join("@foo.marker");
+    let fetched = repositories.join("foo").join("BUILD");
+    let owner = dir.join("DO_NOT_BUILD_HERE");
+    fs::write(&owner, "/workspace").expect("owner");
+    let stops_halfway = |path: &Path| {
+        let _deleted = fs::remove_file(path.join("foo").join("BUILD"));
+        false
+    };
+    for cleanup in ["the first cleanup", "a cleanup that finds a leftover"] {
+        fs::create_dir_all(repositories.join("foo")).expect("repository");
+        fs::write(&fetched, "").expect("fetched file");
+        fs::write(&marker, "").expect("marker");
+        assert!(
+            !empty_output_base(dir, || true, stops_halfway),
+            "{cleanup}: the base is not empty"
+        );
+        assert!(
+            fetched.exists() || !marker.exists(),
+            "{cleanup}: Bazel trusts a repository that lost a file"
+        );
+        assert!(owner.exists(), "{cleanup}: the base stays listed");
+    }
+    assert!(empty_output_base(
+        dir,
+        || true,
+        |path| fs::remove_dir_all(path).is_ok()
+    ));
+    let left: Vec<_> = fs::read_dir(dir)
+        .expect("base")
+        .map(|entry| entry.expect("entry").file_name())
+        .collect();
+    assert_eq!(left, ["lock"], "a later cleanup removes the leftover too");
+}
+
+#[test]
 fn an_output_base_that_is_gone_counts_as_emptied() {
     let scratch = dx_test_scratch::tempdir("dx-output-base-gone-");
     assert!(empty_output_base(

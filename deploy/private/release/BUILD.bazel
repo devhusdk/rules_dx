@@ -555,6 +555,7 @@ rust_test(
         "//cli/test_scratch:dx_test_scratch",
         "//tools/testing:dx_testing",
         "@dx_crates//serde_json",
+        "@dx_crates//thiserror",
     ],
 )
 
@@ -577,6 +578,7 @@ rust_test(
     deps = [
         "//cli/digest:dx_digest",
         "//cli/test_scratch:dx_test_scratch",
+        "@dx_crates//thiserror",
     ],
 )
 
@@ -800,33 +802,6 @@ notice_file_tests(
     name = "notice_shared_demo_contains_words",
     notice = ":notice_shared_demo_notice",
     want = "=== shared 1.0.0 (MIT) [cargo] ===\nFixture license words for shared (cargo).\n=== shared 1.0.0 (MIT) [npm] ===\nFixture license words for shared (npm).",
-)
-
-test_suite(
-    name = "all",
-    tests = [
-        ":bcr_templates_test",
-        ":bcr_unit",
-        ":candidate_identity_test",
-        ":dx_archive_inventory_test",
-        ":dx_release_tools_test",
-        ":inventory_unit",
-        ":matrix_unit",
-        ":notice_demo_contains_words",
-        ":notice_runtime_demo_lists_runtime",
-        ":notice_shared_demo_contains_words",
-        ":notice_unit",
-        ":release_artifacts_verify",
-        ":release_host_cell_test",
-        ":release_tool_inventory_test",
-        ":runtime_cell_demo_stage_test",
-        ":runtime_cell_notice_lists_runtime",
-        ":runtime_inventory_test",
-        ":runtime_sbom_demo_lists_runtime",
-        ":sbom_quoting_demo_contains_supplier",
-        ":sbom_unit",
-        ":signing_unit",
-    ],
 )
 
 real_source_target(

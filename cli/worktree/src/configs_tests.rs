@@ -168,6 +168,19 @@ fn prune_keeps_stale_configs_while_the_slot_runs_a_server_or_servers_are_unknown
 
 #[test]
 fn prune_keeps_a_stale_config_while_another_process_uses_its_output_base() {
+    prune_keeps_a_stale_config_of_a_base_in_use(FakeHost::occupy);
+}
+
+#[test]
+fn prune_in_a_container_keeps_a_stale_config_of_a_server_it_cannot_see() {
+    prune_keeps_a_stale_config_of_a_base_in_use(|host, base| {
+        host.contained
+            .store(true, core::sync::atomic::Ordering::SeqCst);
+        name_a_server(base);
+    });
+}
+
+fn prune_keeps_a_stale_config_of_a_base_in_use(take: impl Fn(&FakeHost, &Path)) {
     let fixture = Fixture::new();
     let pool = fixture.pool();
     let host = FakeHost::new();
@@ -179,16 +192,14 @@ fn prune_keeps_a_stale_config_while_another_process_uses_its_output_base() {
         host.now(),
         2 * STALE_CONFIG_SECS,
     );
-    host.occupy(&base);
+    take(&host, &base);
     let pruned = ops::prune(&pool, &host, true, false, None).expect("apply");
-    assert_eq!(
-        pruned
-            .skipped_bases
-            .iter()
-            .map(|kept| (kept.owner, kept.reason))
-            .collect::<Vec<_>>(),
-        [(ops::BaseOwner::Config(slot), "server")]
-    );
+    let kept: Vec<_> = pruned
+        .skipped_bases
+        .iter()
+        .map(|kept| (kept.owner, kept.reason))
+        .collect();
+    assert_eq!(kept, [(ops::BaseOwner::Config(slot), "server")]);
     assert!(stale.exists());
 }
 

@@ -88,6 +88,17 @@ public final class ToolHostTest {
         "a run that closes standard output leaves it open for the next",
         reopened.stdout());
 
+    final Path source = Files.writeString(Files.createTempFile("source", ".kt"), "a");
+    final HostedTool unclosed = HostedTool.of("dx.quality.host.FixtureTool.unclosed", List.of(jar));
+    for (final String how : List.of("by name", "by file", "by a class that extends the stream")) {
+      final Ran reread = run(unclosed, how, source.toString());
+      expect(
+          reread.stdout().equals("falsea"),
+          "a file a run leaves open is closed at its end, and " + how + " is one read",
+          reread.toString());
+    }
+    Files.delete(source);
+
     final HostedTool leaky = HostedTool.of("dx.quality.host.FixtureTool.leaky", List.of(jar));
     final Ran once = run(leaky, "set");
     final Ran twice = run(leaky, "set");

@@ -1,5 +1,8 @@
 package dx.quality.host;
 
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.IOException;
 import java.io.PrintStream;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.FutureTask;
@@ -14,6 +17,9 @@ public final class FixtureTool {
 
   /** The root logger, held so that the level a run sets on it is the one the next run sees. */
   private static final Logger ROOT = Logger.getLogger("");
+
+  /** The file the last run read, which nothing closes, as ktfmt closes none of its files. */
+  private static final AtomicReference<FileInputStream> UNCLOSED = new AtomicReference<>();
 
   private FixtureTool() {}
 
@@ -34,6 +40,27 @@ public final class FixtureTool {
   public static void fail(final String... args) {
     if (args.length > 0) {
       throw new IllegalStateException(args[0]);
+    }
+  }
+
+  /** Prints whether the file the last run read is open, then reads the first byte of its own. */
+  public static void unclosed(final String... args) throws IOException {
+    final FileInputStream last = UNCLOSED.getAndSet(opened(args[0], args[1]));
+    System.out.print(last != null && last.getFD().valid());
+    System.out.print((char) UNCLOSED.get().read());
+  }
+
+  private static FileInputStream opened(final String how, final String name) throws IOException {
+    return switch (how) {
+      case "by name" -> new FileInputStream(name);
+      case "by file" -> new FileInputStream(new File(name));
+      default -> new Extended(name);
+    };
+  }
+
+  private static final class Extended extends FileInputStream {
+    Extended(final String name) throws IOException {
+      super(name);
     }
   }
 

@@ -148,7 +148,8 @@ SHIPPED = json.decode("""[
     "patches": [
       "elfutils/musl.patch",
       "elfutils/aarch64_config.patch",
-      "elfutils/package_metadata.patch"
+      "elfutils/package_metadata.patch",
+      "elfutils/unused_lock_result.patch"
     ],
     "version": "0.195"
   },
@@ -157,7 +158,8 @@ SHIPPED = json.decode("""[
     "opt_in": true,
     "patch_strip": 1,
     "patches": [
-      "rules_m4/repo_contents_cache.patch"
+      "rules_m4/repo_contents_cache.patch",
+      "rules_m4/void_pure_attribute.patch"
     ],
     "version": "0.3.1"
   },

@@ -914,7 +914,7 @@ mod tests {
     }
 
     #[test]
-    fn output_paths_are_stripped_except_under_rules_xcodeproj() {
+    fn output_paths_are_stripped_on_every_host() {
         let flags = rendered_flag_lines(&render("my_dx"));
         let output_paths: Vec<&str> = flags
             .iter()

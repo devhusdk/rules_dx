@@ -35,6 +35,8 @@ type cargoTarget struct {
 	crateTypes       []string
 	procMacro        bool
 	flavor           string
+	discovered       bool
+	excluded         bool
 }
 
 func (t *cargoTarget) setName(name string) error {
@@ -130,7 +132,7 @@ func (m *cargoManifest) roots(kind string, files map[string]bool, packagePath st
 	return roots
 }
 
-func (m *cargoManifest) resolvePaths(exists func(string) bool) error {
+func (m *cargoManifest) resolvePaths(exists func(string) bool) {
 	for i := range m.targets {
 		target := &m.targets[i]
 		if target.path != "" {
@@ -147,7 +149,6 @@ func (m *cargoManifest) resolvePaths(exists func(string) bool) error {
 		}
 		target.path = candidates[max(slices.IndexFunc(candidates, exists), 0)]
 	}
-	return m.validateTargetClaims()
 }
 
 func (m *cargoManifest) discovers(kind string) bool {
@@ -157,7 +158,7 @@ func (m *cargoManifest) discovers(kind string) bool {
 	return m.edition != "2015" || !slices.ContainsFunc(m.targets, func(t cargoTarget) bool { return t.kind == kind })
 }
 
-func (m *cargoManifest) withImplicitTargets(files map[string]bool, packagePath string) error {
+func (m *cargoManifest) withImplicitTargets(files map[string]bool, packagePath string, excluded func(string) bool) error {
 	paths := make(map[string]bool)
 	names := make(map[string]bool)
 	for _, target := range m.targets {
@@ -173,7 +174,7 @@ func (m *cargoManifest) withImplicitTargets(files map[string]bool, packagePath s
 			if paths[root.path] || names[kind+":"+root.name] {
 				continue
 			}
-			target := cargoTarget{kind: kind, path: root.path, harness: true}
+			target := cargoTarget{kind: kind, path: root.path, harness: true, discovered: true}
 			if err := target.setName(root.name); err != nil {
 				return fmt.Errorf("rust: Cargo target root %s: %w", path.Join(packagePath, root.path), err)
 			}
@@ -185,6 +186,9 @@ func (m *cargoManifest) withImplicitTargets(files map[string]bool, packagePath s
 		}
 	}
 	m.targets = append(m.targets, implicit...)
+	for i := range m.targets {
+		m.targets[i].excluded = excluded(path.Join(packagePath, m.targets[i].path))
+	}
 	if m.build == nil && files[path.Join(packagePath, "build.rs")] {
 		return fmt.Errorf("rust: %s/build.rs exists without a [package] build key; declare build = \"build.rs\" or build = false", packagePath)
 	}
@@ -195,13 +199,16 @@ func (m *cargoManifest) withImplicitTargets(files map[string]bool, packagePath s
 func (m *cargoManifest) disambiguateLibBin() {
 	bins := make(map[string]bool)
 	for _, target := range m.targets {
-		if target.kind == binaryKind || target.kind == exampleKind || target.kind == benchKind {
+		if !target.excluded && (target.kind == binaryKind || target.kind == exampleKind || target.kind == benchKind) {
 			bins[target.name] = true
 		}
 	}
 	for i := range m.targets {
 		target := &m.targets[i]
-		if target.kind == libraryKind && bins[target.name] {
+		if target.kind != libraryKind {
+			continue
+		}
+		for bins[target.name] {
 			if target.crateName == "" {
 				target.crateName = target.name
 			}
@@ -214,6 +221,9 @@ func (m *cargoManifest) validateTargetClaims() error {
 	seenNames := make(map[string]string)
 	seenPaths := make(map[string]string)
 	for _, target := range m.targets {
+		if target.excluded {
+			continue
+		}
 		if len(target.requiredFeatures) > 0 {
 			return fmt.Errorf("Cargo target %s(%s) requires features %q; required-features stay opt-in: keep a handwritten testonly target selecting them", target.logical, target.kind, strings.Join(target.requiredFeatures, ", "))
 		}
@@ -551,10 +561,6 @@ func parseCargoManifest(manifestPath string, content []byte) (*cargoManifest, er
 		}
 	}
 	if err := manifest.resolveLibFlavors(); err != nil {
-		return nil, fmt.Errorf("rust: %s: %v", manifestPath, err)
-	}
-	manifest.disambiguateLibBin()
-	if err := manifest.validateTargetClaims(); err != nil {
 		return nil, fmt.Errorf("rust: %s: %v", manifestPath, err)
 	}
 	return manifest, nil

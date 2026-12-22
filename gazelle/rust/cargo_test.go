@@ -12,6 +12,16 @@ import (
 	"github.com/bazelbuild/bazel-gazelle/language"
 )
 
+func nothingExcluded(string) bool { return false }
+
+func cargoTargetsOf(source string) (*cargoManifest, error) {
+	manifest, err := parseCargoManifest("Cargo.toml", []byte(source))
+	if err == nil {
+		err = manifest.withImplicitTargets(nil, "", nothingExcluded)
+	}
+	return manifest, err
+}
+
 func TestParseCargoManifest(t *testing.T) {
 	manifest, err := parseCargoManifest("Cargo.toml", []byte(`
 [package]
@@ -60,7 +70,7 @@ func TestParseCargoDefaults(t *testing.T) {
 	if len(manifest.targets) != 0 || manifest.edition != "2015" {
 		t.Fatalf("defaults = %+v", manifest)
 	}
-	if err := manifest.withImplicitTargets(map[string]bool{"src/lib.rs": true}, ""); err != nil {
+	if err := manifest.withImplicitTargets(map[string]bool{"src/lib.rs": true}, "", nothingExcluded); err != nil {
 		t.Fatal(err)
 	}
 	if len(manifest.targets) != 1 || manifest.targets[0].path != "src/lib.rs" {
@@ -95,7 +105,7 @@ func TestParseCargoFailsClosed(t *testing.T) {
 		"[package]\nname = \"demo\"\n[[example]]\n",
 	}
 	for _, source := range cases {
-		if _, err := parseCargoManifest("Cargo.toml", []byte(source)); err == nil {
+		if _, err := cargoTargetsOf(source); err == nil {
 			t.Errorf("expected failure for %q", source)
 		} else if !strings.Contains(err.Error(), "Cargo") && !strings.Contains(err.Error(), "package") {
 			t.Errorf("missing context: %v", err)
@@ -115,7 +125,7 @@ func TestCargoImplicitTargetsKeepCargoCrateName(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := manifest.withImplicitTargets(map[string]bool{"src/lib.rs": true, "src/main.rs": true}, ""); err != nil {
+	if err := manifest.withImplicitTargets(map[string]bool{"src/lib.rs": true, "src/main.rs": true}, "", nothingExcluded); err != nil {
 		t.Fatal(err)
 	}
 	lib, bin := manifest.targets[0], manifest.targets[1]
@@ -135,7 +145,7 @@ func TestCargoImplicitTargets(t *testing.T) {
 		"crates/app/tests/smoke.rs":      true,
 		"crates/app/tests/common/mod.rs": true,
 	}
-	if err := manifest.withImplicitTargets(files, "crates/app"); err != nil {
+	if err := manifest.withImplicitTargets(files, "crates/app", nothingExcluded); err != nil {
 		t.Fatal(err)
 	}
 	if len(manifest.targets) != 3 || manifest.targets[1].kind != binaryKind || manifest.targets[2].name != "smoke_test" {
@@ -153,7 +163,7 @@ func TestCargoImplicitTargets(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if err := single.withImplicitTargets(map[string]bool{file: true}, "pkg"); err != nil {
+		if err := single.withImplicitTargets(map[string]bool{file: true}, "pkg", nothingExcluded); err != nil {
 			t.Fatal(err)
 		}
 		if len(single.targets) != 1 || single.targets[0].name != "demo_app" || single.targets[0].crate() != "demo_app" {
@@ -178,7 +188,7 @@ func TestCargoImplicitTargetsSorted(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if err := manifest.withImplicitTargets(files, "pkg"); err != nil {
+		if err := manifest.withImplicitTargets(files, "pkg", nothingExcluded); err != nil {
 			t.Fatal(err)
 		}
 		if len(manifest.targets) != 1+len(want) || manifest.targets[0].kind != libraryKind {
@@ -240,10 +250,8 @@ func TestCargoTargetRoots(t *testing.T) {
 			for _, file := range tc.files {
 				files["pkg/"+file] = true
 			}
-			if err := manifest.resolvePaths(func(name string) bool { return files["pkg/"+name] }); err != nil {
-				t.Fatal(err)
-			}
-			if err := manifest.withImplicitTargets(files, "pkg"); err != nil {
+			manifest.resolvePaths(func(name string) bool { return files["pkg/"+name] })
+			if err := manifest.withImplicitTargets(files, "pkg", nothingExcluded); err != nil {
 				t.Fatal(err)
 			}
 			var got []string
@@ -271,21 +279,21 @@ func TestCargoImplicitTargetFailures(t *testing.T) {
 		t.Error("duplicate target path accepted")
 	}
 	manifest = &cargoManifest{packageName: "app"}
-	if err := manifest.withImplicitTargets(map[string]bool{"pkg/tests/---.rs": true}, "pkg"); err == nil {
+	if err := manifest.withImplicitTargets(map[string]bool{"pkg/tests/---.rs": true}, "pkg", nothingExcluded); err == nil {
 		t.Error("invalid implicit test name accepted")
 	}
 	manifest = &cargoManifest{packageName: "---"}
-	if err := manifest.withImplicitTargets(map[string]bool{"pkg/src/lib.rs": true}, "pkg"); err == nil {
+	if err := manifest.withImplicitTargets(map[string]bool{"pkg/src/lib.rs": true}, "pkg", nothingExcluded); err == nil {
 		t.Error("invalid implicit package name accepted")
 	}
 	manifest = &cargoManifest{packageName: "app"}
-	if err := manifest.withImplicitTargets(map[string]bool{"pkg/src/lib.rs": true}, "pkg"); err != nil || len(manifest.targets) != 1 {
+	if err := manifest.withImplicitTargets(map[string]bool{"pkg/src/lib.rs": true}, "pkg", nothingExcluded); err != nil || len(manifest.targets) != 1 {
 		t.Errorf("direct implicit library = %+v, %v", manifest.targets, err)
 	}
 }
 
 func TestCargoLibBinDisambiguation(t *testing.T) {
-	manifest, err := parseCargoManifest("Cargo.toml", []byte("[package]\nname = \"demo\"\n[lib]\nname = \"demo\"\npath = \"src/lib.rs\"\n[[bin]]\nname = \"demo\"\npath = \"src/main.rs\"\n"))
+	manifest, err := cargoTargetsOf("[package]\nname = \"demo\"\n[lib]\nname = \"demo\"\npath = \"src/lib.rs\"\n[[bin]]\nname = \"demo\"\npath = \"src/main.rs\"\n")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -294,7 +302,7 @@ func TestCargoLibBinDisambiguation(t *testing.T) {
 	}
 	implicit := &cargoManifest{packageName: "app"}
 	files := map[string]bool{"pkg/src/lib.rs": true, "pkg/src/main.rs": true}
-	if err := implicit.withImplicitTargets(files, "pkg"); err != nil {
+	if err := implicit.withImplicitTargets(files, "pkg", nothingExcluded); err != nil {
 		t.Fatal(err)
 	}
 	if len(implicit.targets) != 2 || implicit.targets[0].name != "app_lib" || implicit.targets[0].crate() != "app" || implicit.targets[1].name != "app" {
@@ -317,7 +325,7 @@ func TestCargoBinOnlyHasNoPhantomLib(t *testing.T) {
 	if len(manifest.targets) != 1 || manifest.targets[0].kind != binaryKind || manifest.targets[0].name != "worker" {
 		t.Fatalf("bin-only targets = %+v", manifest.targets)
 	}
-	if err := manifest.withImplicitTargets(map[string]bool{"crates/worker/src/main.rs": true}, "crates/worker"); err != nil {
+	if err := manifest.withImplicitTargets(map[string]bool{"crates/worker/src/main.rs": true}, "crates/worker", nothingExcluded); err != nil {
 		t.Fatal(err)
 	}
 	if len(manifest.targets) != 1 || manifest.targets[0].kind != binaryKind {
@@ -424,7 +432,7 @@ func TestParseCargoExampleBenchFailures(t *testing.T) {
 		},
 	}
 	for _, tc := range cases {
-		if _, err := parseCargoManifest("Cargo.toml", []byte(tc.source)); err == nil || !strings.Contains(err.Error(), tc.want) {
+		if _, err := cargoTargetsOf(tc.source); err == nil || !strings.Contains(err.Error(), tc.want) {
 			t.Errorf("%s: err = %v, want %q", tc.name, err, tc.want)
 		}
 	}
@@ -461,7 +469,7 @@ func TestParseCargoLibFlavors(t *testing.T) {
 		"[package]\nname = \"demo\"\n[lib]\nproc-macro = true\ncrate-type = [\"rlib\"]\n",
 	}
 	for _, source := range failures {
-		if _, err := parseCargoManifest("Cargo.toml", []byte(source)); err == nil {
+		if _, err := cargoTargetsOf(source); err == nil {
 			t.Errorf("expected failure for %q", source)
 		}
 	}
@@ -493,7 +501,7 @@ func TestParseCargoBuildScript(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := undeclared.withImplicitTargets(map[string]bool{"build.rs": true}, ""); err == nil || !strings.Contains(err.Error(), "build.rs") {
+	if err := undeclared.withImplicitTargets(map[string]bool{"build.rs": true}, "", nothingExcluded); err == nil || !strings.Contains(err.Error(), "build.rs") {
 		t.Errorf("undeclared build.rs err = %v", err)
 	}
 	scoped, err := parseCargoManifest("Cargo.toml", []byte("[package]\nname = \"demo\"\n[build-dependencies]\ncc = \"1\"\nlocal = { path = \"../local\", version = \"0.2\" }\n"))

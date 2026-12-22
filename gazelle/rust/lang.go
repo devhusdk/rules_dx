@@ -442,7 +442,11 @@ func (l *rustLang) finish(args language.GenerateArgs, walked []string, result la
 		result.Imports = append(result.Imports, targetImports{})
 	}
 	common.MarkFixtureTestonly(args, result.Gen...)
-	if err := common.CheckClaims(args.File, args.OtherGen, generatedClaims(args.Rel, result.Gen)); err != nil {
+	err = common.CheckClaims(args.File, args.OtherGen, generatedClaims(args.Rel, result.Gen))
+	if err == nil {
+		err = checkDerivedNames(args, result.Gen)
+	}
+	if err != nil {
 		l.fail(common.InPackage(args.Rel), "rust: %s: %v", args.Rel, err)
 		return language.GenerateResult{}
 	}
@@ -503,6 +507,7 @@ func adoptExistingNames(file *rule.File, gen []*rule.Rule) map[string]string {
 			return existing.Name() == r.Name() && isLibraryKind(existing.Kind())
 		}) {
 			rename(r, name)
+			r.SetPrivateAttr(derivedNameAttr, true)
 		}
 	}
 	adopt := func(r *rule.Rule, match func(*rule.Rule) bool) bool {

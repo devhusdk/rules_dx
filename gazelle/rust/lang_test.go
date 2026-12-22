@@ -241,6 +241,123 @@ func TestGenerateSkipsExcludedCrateRoots(t *testing.T) {
 	}
 }
 
+func TestGenerateLeavesNamesToTheirOwners(t *testing.T) {
+	const library = `rust_library(name = "demo", srcs = ["src/lib.rs"])` + "\n"
+	const shared = `srcs = ["src/bin/demo.rs", "src/bin/shared/mod.rs"], crate_root = "src/bin/demo.rs")`
+	for _, tc := range []struct {
+		name, manifest, build string
+		files                 []string
+		want                  map[string]string
+		fail                  string
+	}{
+		{
+			name:  "an excluded binary beside a test of its name",
+			build: "# gazelle:exclude src/bin/api_test.rs\n",
+			files: []string{"src/bin/api_test.rs", "tests/api.rs"},
+			want:  map[string]string{"api_test": "tests/api.rs"},
+		},
+		{
+			name:  "an excluded binary beside a library of its name",
+			build: "# gazelle:exclude src/bin/demo.rs\n",
+			files: []string{"src/bin/demo.rs", "src/lib.rs"},
+			want:  map[string]string{"demo": "src/lib.rs"},
+		},
+		{
+			name:     "an excluded declared binary beside a test of its name",
+			manifest: "[[bin]]\nname = \"api_test\"\npath = \"tools/api.rs\"\n",
+			build:    "# gazelle:exclude tools\n",
+			files:    []string{"tools/api.rs", "tests/api.rs"},
+			want:     map[string]string{"api_test": "tests/api.rs"},
+		},
+		{
+			name:     "an excluded binary that needs features",
+			manifest: "[[bin]]\nname = \"slow\"\nrequired-features = [\"slow\"]\n",
+			build:    "# gazelle:exclude src/bin/slow.rs\n",
+			files:    []string{"src/bin/slow.rs", "src/lib.rs"},
+			want:     map[string]string{"demo": "src/lib.rs"},
+		},
+		{
+			name:  "the fallback name held by another binary",
+			build: library + `rust_binary(name = "demo_bin", srcs = ["tools/x.rs"])`,
+			files: []string{"src/bin/demo.rs", "src/lib.rs", "tools/x.rs"},
+			fail:  `"demo_bin" claimed by demo/src/bin/demo.rs, handwritten:rust_binary:demo_bin`,
+		},
+		{
+			name:  "the fallback name held by a binary of selected sources",
+			build: library + `rust_binary(name = "demo_bin", srcs = select({"//conditions:default": ["tools/x.rs", "tools/y.rs"]}))`,
+			files: []string{"src/bin/demo.rs", "src/lib.rs", "tools/x.rs"},
+			fail:  `"demo_bin" claimed by demo/src/bin/demo.rs, handwritten:rust_binary:demo_bin`,
+		},
+		{
+			name:  "the fallback name held by a binary of generated sources",
+			build: library + `rust_binary(name = "demo_bin", srcs = [":main_src"])`,
+			files: []string{"src/bin/demo.rs", "src/lib.rs"},
+			fail:  `"demo_bin" claimed by demo/src/bin/demo.rs, handwritten:rust_binary:demo_bin`,
+		},
+		{
+			name:  "the fallback name held by a kept binary",
+			build: library + "# keep\n" + `rust_binary(name = "demo_bin", srcs = ["tools/x.rs"])`,
+			files: []string{"src/bin/demo.rs", "src/lib.rs", "tools/x.rs"},
+			want:  map[string]string{"demo": "src/lib.rs", "demo_bin": "src/bin/demo.rs"},
+		},
+		{
+			name:  "the same binary under a handwritten name",
+			build: library + `rust_binary(name = "demo_bin", srcs = ["tools/x.rs"])` + "\n" + `rust_binary(name = "cli", srcs = ["src/bin/demo.rs"])`,
+			files: []string{"src/bin/demo.rs", "src/lib.rs", "tools/x.rs"},
+			want:  map[string]string{"cli": "src/bin/demo.rs", "demo": "src/lib.rs"},
+		},
+		{
+			name:  "a binary that moved to its own directory",
+			build: library + `rust_binary(name = "demo_bin", ` + shared,
+			files: []string{"src/bin/demo/main.rs", "src/bin/shared/mod.rs", "src/lib.rs"},
+			want:  map[string]string{"demo": "src/lib.rs", "demo_bin": "src/bin/demo/main.rs"},
+		},
+		{
+			name:  "a found binary whose name another one holds",
+			build: `rust_binary(name = "report", srcs = ["tools/report.rs"])`,
+			files: []string{"src/bin/report.rs", "tools/report.rs"},
+			fail:  `"report" claimed by demo/src/bin/report.rs, handwritten:rust_binary:report`,
+		},
+		{
+			name:     "a declared binary with a new path",
+			manifest: "[[bin]]\nname = \"report\"\npath = \"tools/new.rs\"\n",
+			build:    `rust_binary(name = "report", srcs = ["tools/report.rs"])`,
+			files:    []string{"tools/new.rs", "tools/report.rs"},
+			want:     map[string]string{"report": "tools/new.rs"},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			files := map[string]string{"demo/Cargo.toml": "[package]\nname = \"demo\"\n" + tc.manifest}
+			for _, name := range tc.files {
+				files["demo/"+name] = "fn main() {}\n"
+			}
+			args := fixture.Args(t, "demo", files, []string{"Cargo.toml"})
+			file, err := rule.LoadData(filepath.Join(args.Dir, "BUILD.bazel"), args.Rel, []byte(tc.build))
+			if err != nil {
+				t.Fatal(err)
+			}
+			args.File = file
+			args.Config.Exts = map[string]interface{}{}
+			l := &rustLang{}
+			l.Configure(args.Config, args.Rel, file)
+			result := l.GenerateRules(withSubdirs(args))
+			if tc.fail != "" {
+				if len(l.errors) != 1 || !strings.Contains(l.errors[0].Message, tc.fail) || len(result.Gen) != 0 {
+					t.Errorf("generated %d rules, errors %v, want %q", len(result.Gen), l.errors, tc.fail)
+				}
+				return
+			}
+			got := map[string]string{}
+			for _, r := range result.Gen {
+				got[r.Name()] = r.AttrString("crate_root")
+			}
+			if len(l.errors) != 0 || !reflect.DeepEqual(got, tc.want) {
+				t.Errorf("generated %v, want %v (errors %v)", got, tc.want, l.errors)
+			}
+		})
+	}
+}
+
 func TestExcludedLibraryLinksHandwrittenOne(t *testing.T) {
 	const excludes = "# gazelle:exclude src/lib.rs\n# gazelle:exclude build.rs\n"
 	for _, tc := range []struct {

@@ -203,11 +203,8 @@ func (l *rustLang) generateCargo(args language.GenerateArgs, walked, files []str
 		return language.GenerateResult{}
 	}
 	walkedSet, existsSet := setOf(walked), setOf(files)
-	err = manifest.resolvePaths(func(name string) bool { return common.IsFile(args.Config, path.Join(args.Rel, name)) })
-	if err == nil {
-		err = manifest.withImplicitTargets(existsSet, args.Rel)
-	}
-	if err != nil {
+	manifest.resolvePaths(func(name string) bool { return common.IsFile(args.Config, path.Join(args.Rel, name)) })
+	if err := manifest.withImplicitTargets(existsSet, args.Rel, func(name string) bool { return common.Excluded(args.Config, name) }); err != nil {
 		l.fail(common.InPackage(args.Rel), "rust: %s: %v", manifestPath, err)
 		return language.GenerateResult{}
 	}
@@ -235,10 +232,10 @@ func (l *rustLang) generateCargo(args language.GenerateArgs, walked, files []str
 	lib := siblingLib(manifest)
 	libName := siblingLibName(args, lib, existsSet)
 	for _, target := range manifest.targets {
-		root := path.Join(args.Rel, target.path)
-		if common.Excluded(args.Config, root) {
+		if target.excluded {
 			continue
 		}
+		root := path.Join(args.Rel, target.path)
 		if !existsSet[root] {
 			if walkedSet[root] || inNestedPackage(args.Config, args.Rel, root) {
 				continue
@@ -258,6 +255,9 @@ func (l *rustLang) generateCargo(args language.GenerateArgs, walked, files []str
 		}
 		splitTests := excludesTestOnly(target) && hasTestOnly(tree)
 		r := crateRule(dxKindFor(target), target.name, target.crate(), root, tree, args.Rel, splitTests)
+		if target.discovered {
+			r.SetPrivateAttr(derivedNameAttr, true)
+		}
 		if manifest.edition != rulesDxEdition || r.Kind() == benchmarkKind {
 			r.SetAttr("edition", manifest.edition)
 		}
@@ -657,6 +657,26 @@ func generatedClaims(rel string, gen []*rule.Rule) []common.Claimant {
 	return claimants
 }
 
+func checkDerivedNames(args language.GenerateArgs, gen []*rule.Rule) error {
+	consumesGenerated := common.ConsumesGenerated(args)
+	for _, r := range gen {
+		existing := common.ExistingRule(args.File, r.Kind(), r.Name())
+		if r.PrivateAttr(derivedNameAttr) == nil || existing == nil || existing.ShouldKeep() {
+			continue
+		}
+		root := r.AttrString("crate_root")
+		other, _ := common.LocalSource(args.Rel, effectiveCrateRoot(existing))
+		if other == root || slices.Contains(common.LocalSources(args.File, existing, "srcs"), root) {
+			continue
+		}
+		onDisk := common.IsFile(args.Config, path.Join(args.Rel, other)) || other == "" && common.HasSourceOnDisk(args, existing)
+		if onDisk || consumesGenerated(existing) {
+			return &common.CollisionError{Name: r.Name(), Claimants: []string{path.Join(args.Rel, root), "handwritten:" + r.Kind() + ":" + r.Name()}}
+		}
+	}
+	return nil
+}
+
 type crateDepsCall struct {
 	call     cargoCallExpr
 	external bool
@@ -973,7 +993,10 @@ func hasUnitTests(tree map[string]*FileFacts) bool {
 	return false
 }
 
-const unitTestOfAttr = "dx_unit_test_of"
+const (
+	unitTestOfAttr  = "dx_unit_test_of"
+	derivedNameAttr = "dx_derived_name"
+)
 
 func excludesTestOnly(target cargoTarget) bool {
 	switch target.kind {
@@ -1331,9 +1354,8 @@ func siblingLibName(args language.GenerateArgs, lib *cargoTarget, existsSet map[
 	if lib == nil {
 		return ""
 	}
-	root := path.Join(args.Rel, lib.path)
-	if !common.Excluded(args.Config, root) {
-		if existsSet[root] {
+	if !lib.excluded {
+		if existsSet[path.Join(args.Rel, lib.path)] {
 			return lib.name
 		}
 		return ""

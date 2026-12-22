@@ -829,6 +829,11 @@ DATA = {
     "dx_seven_zip": _dx_seven_zip,
 }
 
+QUALITY_NAMES = [
+    "dx_quality_pins",
+    "dx_quality_tools",
+]
+
 ARCHIVES = {
     "apicompat_tool": {
         "sha256": "9f1ff5a1a05d8086f78af35ecaa6346c15dd8619026bf61303350a11f7a6978e",

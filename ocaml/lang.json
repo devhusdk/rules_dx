@@ -79,23 +79,8 @@
   "pins": [
     "pins.json"
   ],
-  "entry_points": [
-    "ocaml_lex",
-    "ocaml_module",
-    "ocaml_signature",
-    "ocaml_library",
-    "ocaml_binary",
-    "ocaml_test",
-    "ocaml_fuzz_test",
-    "ocaml_bench",
-    "ocaml_dune_library",
-    "ocaml_doc_shard"
-  ],
   "quality": {
     "bzl": "ocaml/private/quality:ocaml.bzl",
-    "classes": [
-      "ocaml"
-    ],
     "defaults": {
       "audit": [],
       "format": [
@@ -110,26 +95,13 @@
       ".ml",
       ".mli"
     ],
-    "aspects": {
-      "format": [
-        "real_ocaml_format_aspect"
-      ],
-      "lint": [
-        "real_ocaml_lint_aspect"
-      ],
-      "typecheck": [
-        "real_ocaml_typecheck_aspect"
-      ]
-    }
+    "capabilities": [
+      "format",
+      "lint",
+      "typecheck"
+    ]
   },
   "docs": {
-    "bzl": "tools/docs/ocaml:aspect.bzl",
-    "file_extensions": [
-      ".ml",
-      ".mli"
-    ],
-    "aspects": [
-      "real_ocaml_docs_aspect"
-    ]
+    "bzl": "tools/docs/ocaml:aspect.bzl"
   }
 }

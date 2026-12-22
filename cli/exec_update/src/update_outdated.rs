@@ -7,8 +7,7 @@ use dx_audit::locks;
 use dx_error::DxError;
 use dx_error::code::ErrorCode;
 use dx_exec_core::common::{
-    CODE_OFFLINE_REQUIRED, Env, check_stdout_write, dependency_sets_failed, emit_built,
-    operational, pre_exec,
+    Env, check_stdout_write, dependency_sets_failed, emit_built, operational, pre_exec,
 };
 use dx_exec_core::failure::report_problems;
 use dx_output::{
@@ -269,7 +268,7 @@ fn run(invocation: &Invocation, env: Env<'_>, fetch: &(dyn Fetch + Sync)) -> i32
             invocation,
             out,
             err,
-            CODE_OFFLINE_REQUIRED,
+            ErrorCode::OfflineRequired,
             "dx update --outdated reads package registries; drop --offline",
         );
     }

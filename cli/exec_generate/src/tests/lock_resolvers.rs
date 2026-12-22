@@ -307,26 +307,31 @@ fn apply_runs_cargo_for_the_root_lock_unless_its_own_workspace_is_unread() {
 
 #[test]
 fn apply_reports_a_broken_package_json_beside_a_wired_lock_once() {
-    let mut harness = Harness::new("apply-broken-package-json");
-    harness.intended = Some(intended_witness("default", true, "", ""));
-    for (rel, text) in [
-        (
-            "MODULE.bazel",
-            "npm = use_extension(\"@aspect_rules_js//npm:extensions.bzl\", \"npm\")\nnpm.npm_translate_lock(name = \"npm\", pnpm_lock = \"//:pnpm-lock.yaml\")\nuse_repo(npm, \"npm\")\n",
-        ),
-        ("BUILD.bazel", ""),
-        ("package.json", "{"),
-        ("pnpm-lock.yaml", ""),
-    ] {
-        harness.write_source(rel, text);
-    }
-    let (code, out, err) = harness.run(&["generate", "--apply"]);
-    assert_eq!(code, 1i32, "{out}{err}");
-    let blaming = dx_notes(&err)
+    for (name, settings) in [("no-settings", None), ("settings", Some("packages: []\n"))] {
+        let mut harness = Harness::new(&format!("apply-broken-package-json-{name}"));
+        harness.intended = Some(intended_witness("default", true, "", ""));
+        for (rel, text) in [
+            (
+                "MODULE.bazel",
+                "npm = use_extension(\"@aspect_rules_js//npm:extensions.bzl\", \"npm\")\nnpm.npm_translate_lock(name = \"npm\", pnpm_lock = \"//:pnpm-lock.yaml\")\nuse_repo(npm, \"npm\")\n",
+            ),
+            ("BUILD.bazel", ""),
+            ("package.json", "{"),
+            ("pnpm-lock.yaml", ""),
+        ]
         .into_iter()
-        .filter(|note| note.contains("package.json"))
-        .count();
-    assert_eq!(blaming, 1, "{err}");
+        .chain(settings.map(|text| ("pnpm-workspace.yaml", text)))
+        {
+            harness.write_source(rel, text);
+        }
+        let (code, out, err) = harness.run(&["generate", "--apply"]);
+        assert_eq!(code, 1i32, "{name}: {out}{err}");
+        let blaming = dx_notes(&err)
+            .into_iter()
+            .filter(|note| note.contains("package.json"))
+            .count();
+        assert_eq!(blaming, 1, "{name}: {err}");
+    }
 }
 
 #[test]

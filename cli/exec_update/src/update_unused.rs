@@ -6,6 +6,7 @@ use dx_adopt::dependency_sets::{
     Ecosystem, HexBackend, ResolvedSet, ResolvedTarget, Selection, cargo_fetch_repository,
     hex_backend,
 };
+use dx_atomic_fs::path_io::if_exists;
 use dx_ecosystems::Language;
 use dx_exec_core::common::{check_stdout_write, emit_built};
 use dx_output::{NoticeEvent, notice_event};
@@ -146,9 +147,23 @@ fn graph_only(ecosystem: Ecosystem) -> bool {
     ecosystem.graph_only()
 }
 
-fn uv_hub(workspace: &Path, manifest: &str) -> Option<String> {
-    let text = fs::read_to_string(workspace.join("MODULE.bazel")).ok()?;
-    let module = dx_module_bazel::ModuleFile::parse(&text).ok()?;
+fn unreadable(path: &str, detail: String) -> dx_adopt::AdoptError {
+    dx_adopt::AdoptError::ReadFile {
+        detail,
+        path: path.to_owned(),
+    }
+}
+
+fn module_text(workspace: &Path) -> Result<String, dx_adopt::AdoptError> {
+    dx_module_bazel::read_module(&workspace.join("MODULE.bazel")).map_err(|error| {
+        dx_adopt::AdoptError::LoadModuleFile {
+            detail: error.to_string(),
+        }
+    })
+}
+
+fn uv_hub(module_text: &str, manifest: &str) -> Option<String> {
+    let module = dx_module_bazel::ModuleFile::parse(module_text).ok()?;
     let projects = module.uv_projects().ok()?;
     let project = projects.iter().find(|project| {
         dx_module_bazel::label_path(project.pyproject)
@@ -157,21 +172,21 @@ fn uv_hub(workspace: &Path, manifest: &str) -> Option<String> {
     Some(project.hub_name.to_owned())
 }
 
-fn nuget_hubs(workspace: &Path, set: &ResolvedSet) -> Vec<String> {
+fn nuget_hubs(workspace: &Path, set: &ResolvedSet) -> Result<Vec<String>, dx_adopt::AdoptError> {
     let Some(lock) = set.locks.iter().find(|lock| lock.ends_with(".lock.json")) else {
-        return Vec::new();
+        return Ok(Vec::new());
     };
-    let Ok(text) = fs::read_to_string(workspace.join(lock)) else {
-        return Vec::new();
-    };
-    let Ok(serde_json::Value::Object(root)) = serde_json::from_str::<serde_json::Value>(&text)
+    let Some(text) = if_exists(fs::read_to_string(workspace.join(lock)))
+        .map_err(|error| unreadable(lock, error.to_string()))?
     else {
-        return Vec::new();
+        return Ok(Vec::new());
     };
+    let root: serde_json::Value =
+        serde_json::from_str(&text).map_err(|error| unreadable(lock, error.to_string()))?;
     let Some(groups) = root.get("groups").and_then(serde_json::Value::as_object) else {
-        return Vec::new();
+        return Ok(Vec::new());
     };
-    groups
+    Ok(groups
         .keys()
         .map(|group| {
             if group == "main" {
@@ -180,7 +195,7 @@ fn nuget_hubs(workspace: &Path, set: &ResolvedSet) -> Vec<String> {
                 format!("@{}.{group}", set.name)
             }
         })
-        .collect()
+        .collect())
 }
 
 fn label_key(label: &str) -> Option<String> {
@@ -203,30 +218,28 @@ fn manifest_dir(manifest: &str) -> &str {
     manifest.rsplit_once('/').map_or("", |(dir, _)| dir)
 }
 
-fn used_labels(
-    target: &ResolvedTarget,
+fn hub_scope(
+    workspace: &Path,
+    set: &ResolvedSet,
     manifest: &str,
-    graph: &Graph<'_>,
-) -> Option<BTreeMap<String, String>> {
-    let workspace = graph.workspace;
-    let scope = match target.set.ecosystem {
+) -> Result<Option<String>, dx_adopt::AdoptError> {
+    Ok(match set.ecosystem {
         Ecosystem::Cargo => {
-            format!("@{}//...", cargo_fetch_repository(workspace, &target.set)?)
+            cargo_fetch_repository(workspace, set).map(|hub| format!("@{hub}//..."))
         }
-        Ecosystem::Maven => {
-            format!("@{}//:*", target.set.repository.as_deref()?)
+        Ecosystem::Maven => set.repository.as_deref().map(|hub| format!("@{hub}//:*")),
+        Ecosystem::Uv => {
+            uv_hub(&module_text(workspace)?, manifest).map(|hub| format!("@{hub}//..."))
         }
-        Ecosystem::Uv => format!("@{}//...", uv_hub(workspace, manifest)?),
-        Ecosystem::Npm => format!("//{}:*", manifest_dir(manifest)),
+        Ecosystem::Npm => Some(format!("//{}:*", manifest_dir(manifest))),
         Ecosystem::Nuget => {
-            let hubs = nuget_hubs(workspace, &target.set);
-            if hubs.is_empty() {
-                return None;
-            }
-            hubs.iter()
-                .map(|hub| format!("{hub}//..."))
-                .collect::<Vec<_>>()
-                .join(" + ")
+            let hubs = nuget_hubs(workspace, set)?;
+            (!hubs.is_empty()).then(|| {
+                hubs.iter()
+                    .map(|hub| format!("{hub}//..."))
+                    .collect::<Vec<_>>()
+                    .join(" + ")
+            })
         }
         Ecosystem::Bazel
         | Ecosystem::Ruby
@@ -245,10 +258,17 @@ fn used_labels(
         | Ecosystem::SwiftPm
         | Ecosystem::Cabal
         | Ecosystem::Ansible
-        | Ecosystem::Bicep => return None,
-    };
+        | Ecosystem::Bicep => None,
+    })
+}
+
+fn used_labels(
+    target: &ResolvedTarget,
+    scope: &str,
+    graph: &Graph<'_>,
+) -> Option<BTreeMap<String, String>> {
     let deps = graph.direct_deps()?;
-    let mut labels = graph.labels(&scope)?;
+    let mut labels = graph.labels(scope)?;
     labels.retain(|label| deps.contains(label.as_str()));
     if target.set.ecosystem == Ecosystem::Cargo {
         let mut used = BTreeMap::new();
@@ -270,9 +290,8 @@ fn used_labels(
     Some(used)
 }
 
-fn maven_declared(workspace: &Path, repository: &str) -> Option<Vec<dx_depcheck::DeclaredDep>> {
-    let text = fs::read_to_string(workspace.join("MODULE.bazel")).ok()?;
-    let module = dx_module_bazel::ModuleFile::parse(&text).ok()?;
+fn maven_declared(text: &str, repository: &str) -> Option<Vec<dx_depcheck::DeclaredDep>> {
+    let module = dx_module_bazel::ModuleFile::parse(text).ok()?;
     let mut out = Vec::new();
     for artifact in module.maven_artifacts_of(repository).ok()? {
         let mut parts = artifact.value.split(':');
@@ -340,17 +359,23 @@ fn find_unused_in_graph(
     path: &Path,
     workspace: &Path,
     used: &BTreeMap<String, String>,
-) -> Option<Vec<dx_depcheck::UnusedDep>> {
+) -> Result<Option<Vec<dx_depcheck::UnusedDep>>, dx_adopt::AdoptError> {
     let ecosystem = target.set.ecosystem;
     let declared = if ecosystem == Ecosystem::Maven {
-        maven_declared(workspace, target.set.repository.as_deref()?)?
+        let text = module_text(workspace)?;
+        target
+            .set
+            .repository
+            .as_deref()
+            .and_then(|repository| maven_declared(&text, repository))
     } else {
-        dx_depcheck::declared(eco, path).ok()?
+        let declared = dx_depcheck::declared(eco, path)
+            .map_err(|error| depcheck_failed(workspace, manifest, None, &error))?;
+        Some(declared)
     };
     let dir = manifest_dir(manifest);
-    Some(
-        declared
-            .into_iter()
+    Ok(declared.map(|deps| {
+        deps.into_iter()
             .filter(|dep| {
                 !dep_keys(ecosystem, dir, dep)
                     .iter()
@@ -360,8 +385,8 @@ fn find_unused_in_graph(
                 name: dep.name,
                 line: dep.line,
             })
-            .collect(),
-    )
+            .collect()
+    }))
 }
 
 fn go_repo_name(module: &str) -> String {
@@ -421,9 +446,12 @@ pub(super) fn find(
         for manifest in &target.set.manifests {
             let path = workspace.join(manifest);
             let root = path.parent().unwrap_or(workspace);
-            let from_graph = used_labels(target, manifest, &graph).and_then(|used| {
-                find_unused_in_graph(target, eco, manifest, &path, workspace, &used)
-            });
+            let used = hub_scope(workspace, &target.set, manifest)?
+                .and_then(|scope| used_labels(target, &scope, &graph));
+            let from_graph = match used {
+                Some(used) => find_unused_in_graph(target, eco, manifest, &path, workspace, &used)?,
+                None => None,
+            };
             let found = match from_graph {
                 Some(found) => found,
                 None if graph_only(target.set.ecosystem) => continue,
@@ -501,7 +529,7 @@ pub(super) fn find_missing(
         let set = target.set.name.as_str();
         let excepted: Vec<String> = Vec::new();
         if ecosystem == Ecosystem::Cargo {
-            missing_hubs(&graph, target, eco, &excepted, &mut out);
+            missing_hubs(&graph, target, eco, &excepted, &mut out)?;
         }
         let lock_name = lock_file_name(&target.set)?;
         let lock = target.set.locks.iter().find(|lock| {
@@ -572,18 +600,19 @@ fn missing_hubs(
     eco: Language,
     excepted: &[String],
     out: &mut Vec<Missing>,
-) {
+) -> Result<(), dx_adopt::AdoptError> {
     let workspace = graph.workspace;
     let ecosystem = target.set.ecosystem;
     let mut used = BTreeMap::new();
     let mut known = BTreeSet::new();
     for manifest in &target.set.manifests {
-        let Some(labels) = used_labels(target, manifest, graph) else {
+        let Some(labels) = hub_scope(workspace, &target.set, manifest)?
+            .and_then(|scope| used_labels(target, &scope, graph))
+        else {
             continue;
         };
-        let Ok(declared) = dx_depcheck::declared(eco, &workspace.join(manifest)) else {
-            continue;
-        };
+        let declared = dx_depcheck::declared(eco, &workspace.join(manifest))
+            .map_err(|error| depcheck_failed(workspace, manifest, None, &error))?;
         let dir = manifest_dir(manifest);
         known.extend(
             declared
@@ -619,6 +648,7 @@ fn missing_hubs(
             via: Via::Label(consumer.to_owned()),
         });
     }
+    Ok(())
 }
 
 pub(super) fn emit_missing_text(out: &mut dyn Write, missing: &[Missing]) -> Result<(), i32> {
@@ -979,15 +1009,13 @@ mod tests {
     fn uv_set_asks_its_pip_hub() {
         let dir = dx_test_scratch::tempdir("dx-exec-update-");
         let root = dir.path();
-        write_file(
-            root,
-            "MODULE.bazel",
-            &format!(
-                "uv = use_extension(\"@rules_py//uv:extensions.bzl\", \"uv\")\nuv.project(hub_name = \"pypi\", lock = \"//py:{}\", pyproject = \"//py:{}\")\n",
-                Ecosystem::Uv.lockfile(),
-                manifest_of(Ecosystem::Uv)
-            ),
+        let module = format!(
+            "uv = use_extension(\"@rules_py//uv:extensions.bzl\", \"uv\")\nuv.project(hub_name = \"pypi\", lock = \"//py:{}\", pyproject = \"//py:{}\")\n",
+            Ecosystem::Uv.lockfile(),
+            manifest_of(Ecosystem::Uv)
         );
+        let bytes = [b"# caf\xe9\n".as_slice(), module.as_bytes()].concat();
+        fs::write(root.join("MODULE.bazel"), bytes).expect("module");
         write_file(
             root,
             &format!("py/{}", manifest_of(Ecosystem::Uv)),
@@ -1085,6 +1113,43 @@ mod tests {
             ),
             ["Serilog"]
         );
+    }
+
+    type NugetCase<'input> = (&'input [u8], Option<&'input [u8]>, Option<&'input str>);
+
+    #[test]
+    fn a_nuget_file_it_cannot_read_fails_and_an_absent_lock_does_not() {
+        let manifest = format!("dn/{}", manifest_of(Ecosystem::Nuget));
+        let lock = format!("dn/{}", Ecosystem::Nuget.lockfiles()[0]);
+        let good_manifest = "source https://api.nuget.org/v3/index.json\nnuget Serilog 3.0.0\n";
+        let good_lock = "{\"groups\": {\"main\": {}}}\n";
+        let cases: [NugetCase<'_>; 4] = [
+            (good_manifest.as_bytes(), None, None),
+            (
+                good_manifest.as_bytes(),
+                Some(b"<<<<<<< ours\n"),
+                Some(&lock),
+            ),
+            (good_manifest.as_bytes(), Some(b"\xff"), Some(&lock)),
+            (b"\xff", Some(good_lock.as_bytes()), Some(&manifest)),
+        ];
+        for (manifest_bytes, lock_bytes, want) in cases {
+            let dir = dx_test_scratch::tempdir("dx-exec-update-");
+            let root = dir.path();
+            write_file(root, &manifest, "");
+            fs::write(root.join(&manifest), manifest_bytes).expect("manifest");
+            if let Some(bytes) = lock_bytes {
+                fs::write(root.join(&lock), bytes).expect("lock");
+            }
+            let mut resolved = [target("nuget", Ecosystem::Nuget, &manifest)];
+            resolved[0].set.locks = vec![lock.clone()];
+            let labels = at_hub("nuget", "@{hub}//newtonsoft.json:newtonsoft.json\n");
+            let found = find(root, &resolved, &Labels(&labels), &[]);
+            match want {
+                Some(path) => assert_eq!(unreadable_path(found), path),
+                None => assert_eq!(found.expect("no lock"), []),
+            }
+        }
     }
 
     #[test]

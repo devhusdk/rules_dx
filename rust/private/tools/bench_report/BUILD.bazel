@@ -16,6 +16,7 @@ rust_test(
     name = "dx_bench_report_test",
     size = "small",
     crate = ":dx_bench_report",
+    deps = ["//cli/bench_run:dx_bench_run"],
 )
 
 real_source_target(

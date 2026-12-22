@@ -70,7 +70,9 @@ pub(super) fn merge_owned(
     }
 }
 
-pub(crate) fn is_dx_bazel_pin(pin: &str) -> bool {
+#[must_use]
+#[inline]
+pub fn is_dx_bazel_pin(pin: &str) -> bool {
     PRESET_BAZEL_PIN
         .split_once('/')
         .is_some_and(|(owner, _)| pin.split_once('/').is_some_and(|(found, _)| found == owner))

@@ -10,7 +10,6 @@ TOOLS = {
         "fallback": "a thrift binary",
         "kind": "setting",
         "resources": "tiny",
-        "shard": "thrift",
     },
 }
 
@@ -18,12 +17,10 @@ SHARD_SPECS = {
     "real_thrift_lint": {
         "capability": "lint",
         "doc": "Additive Thrift lint family aspect (thrift).",
-        "shard": "thrift",
     },
     "real_thrift_typecheck": {
         "capability": "typecheck",
         "doc": "Additive Thrift typecheck family aspect (thrift errors only).",
-        "shard": "thrift",
     },
 }
 
@@ -40,6 +37,7 @@ HOOKS = {"thrift": _thrift_hook}
 _CFG = real_config(
     tools = TOOLS,
     shard_specs = SHARD_SPECS,
+    shard = "thrift",
     hook_order = HOOK_ORDER,
     context_hooks = HOOKS,
 )

@@ -125,10 +125,6 @@ mod tests {
             ],
         ),
         (
-            "php/private/toolchain/archives.bzl",
-            &["core/package_metadata.bzl"],
-        ),
-        (
             "python/private/interpreters.bzl",
             &[
                 "core/cell_archive.bzl",

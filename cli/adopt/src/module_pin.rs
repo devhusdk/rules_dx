@@ -274,14 +274,10 @@ mod tests {
         let edit = plan_rules_dx_version(dir.path(), "2.0.0").expect("plan");
         let root = dir.path();
         set_permissions(root, Permissions::from_mode(0o555)).expect("chmod");
+        dx_test_scratch::obey_permissions();
         let result = write_module_edit(root, &edit);
         set_permissions(root, Permissions::from_mode(0o755)).expect("chmod");
         let text = read_to_string(root.join("MODULE.bazel")).expect("read");
-        if dx_test_scratch::running_as_root() {
-            result.expect("root writes through the mode");
-            assert_eq!(text, edit.new);
-            return;
-        }
         assert!(
             result.is_err(),
             "write into a read-only directory must fail"

@@ -275,6 +275,7 @@ testing_rust_test(
         ":dx_testing",
         "//cli/adopt:dx_adopt",
         "//cli/generate:dx_generate",
+        "//cli/generate:dx_shipped_configs",
     ],
 )
 

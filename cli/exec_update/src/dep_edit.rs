@@ -98,7 +98,7 @@ pub(crate) fn unknown_set_error(workspace: &Path, head: &str) -> String {
     )
 }
 
-const fn configured_kind(ecosystem: Ecosystem, foreign: bool) -> Option<ConfiguredKind> {
+pub(crate) const fn configured_kind(ecosystem: Ecosystem, foreign: bool) -> Option<ConfiguredKind> {
     match ecosystem {
         Ecosystem::Bazel => Some(ConfiguredKind::Bazel),
         Ecosystem::Uv if foreign => Some(ConfiguredKind::Uv),

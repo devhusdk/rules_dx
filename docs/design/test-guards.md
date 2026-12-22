@@ -20,6 +20,7 @@ The guards check the rules of `docs/design/tests.md`.
 - `rebuilt_identical_test` in `//tools/testing:rebuilt_identical.bzl` builds its `target` in the configuration of the test, which other targets share, and in one that adds a `TZ`, so each build has its own output tree, and fails when an output file differs. With `in_exec`, the exec configuration of the second build has that `TZ` too. `prebuilt_reproducible_test` in `//tools/prebuilt:reproducible.bzl` is one with `in_exec`, and `//tools/prebuilt:recipes_reproducible` holds one per prebuilt recipe.
 - `action_replay_test` with `mnemonics` replays only the actions with one of those mnemonics and builds only their inputs and outputs, as `//tools/testing:android_manifest_action_replay_test` does for the manifest merge of an APK.
 - `//tools/testing:action_replay_tests` holds one replay test per release language: C++, Go, Haskell, Java, Kotlin, Python, Rust and Scala.
+- `action_replay_test` with `relocated` replays each action twice, the second time with its external repositories copied to another directory, and compares the two replays, tree artifact outputs included. `//tools/testing:ruby_install_relocated_test` does this for the gem install, whose toolchain sits wherever the repository cache is. It does not compare with the output Bazel wrote because the install compiles with the `cc` of the host.
 
 ## Prebuilt guards
 

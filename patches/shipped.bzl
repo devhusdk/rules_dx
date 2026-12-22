@@ -97,7 +97,8 @@ SHIPPED = json.decode("""[
       "llvm/runtime_platform.patch",
       "llvm/prebuilt_runtimes_pins.patch",
       "llvm/package_metadata.patch",
-      "llvm/prebuilt_runtimes_static_crt.patch"
+      "llvm/prebuilt_runtimes_static_crt.patch",
+      "llvm/runtime_consumer_exec_reset.patch"
     ],
     "version": "0.8.27"
   },

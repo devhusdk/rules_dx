@@ -3,9 +3,7 @@ package ownership
 import (
 	"encoding/xml"
 	"errors"
-	"io"
 	"io/fs"
-	"os"
 	"path"
 	"path/filepath"
 	"regexp"
@@ -209,22 +207,13 @@ func (c *headCache) read(name string) fileHead {
 	if head, ok := c.heads[name]; ok {
 		return head
 	}
-	data, err := readHead(filepath.Join(c.dir, name))
+	data, err := common.ReadHead(filepath.Join(c.dir, name), sniffBytes)
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		common.FailRead(c.rep.Fail, languageName, c.pkg, name, err)
 	}
 	head := fileHead{data: data, ok: err == nil}
 	c.heads[name] = head
 	return head
-}
-
-func readHead(name string) ([]byte, error) {
-	file, err := os.Open(name)
-	if err != nil {
-		return nil, err
-	}
-	defer file.Close()
-	return io.ReadAll(io.LimitReader(file, sniffBytes))
 }
 
 func kinds() map[string]rule.KindInfo {

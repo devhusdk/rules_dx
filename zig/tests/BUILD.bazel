@@ -226,6 +226,7 @@ real_source_target(
         "hub_tests.bzl",
         "mode_tests.bzl",
         "resolution_tests.bzl",
+        "translate_c_tests.bzl",
     ],
     tags = ["corpus"],
 )

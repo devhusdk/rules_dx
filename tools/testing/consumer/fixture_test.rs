@@ -51,7 +51,7 @@ fn workspace(files: &BTreeMap<String, String>) -> dx_test_scratch::TempDir {
 fn accepted_ids(files: &BTreeMap<String, String>) -> Vec<String> {
     let module = files.get(STORED_MODULE).map_or("", String::as_str);
     module
-        .split(".accept(ids = [")
+        .split("ids = [")
         .skip(1)
         .filter_map(|tail| tail.split_once(']').map(|(ids, _)| ids))
         .flat_map(|ids| ids.split('"').skip(1).step_by(2))

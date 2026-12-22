@@ -75,6 +75,47 @@ _TARGET_ONLY_DELETED = ["usr/bin", "usr/include", "usr/lib/swift/host", "usr/lib
 
 _TARGET_LIB_DIRS = ["clang", "swift", "swift_static"]
 
+_EMBEDDED = "usr/lib/swift/embedded"
+
+_UNUSED_PREFIXES = (
+    "usr/bin/clangd",
+    "usr/bin/lldb",
+    "usr/bin/repl_swift",
+    "usr/bin/sourcekit-lsp",
+    "usr/bin/swift-build-sdk-interfaces",
+    "usr/lib/libLTO.",
+    "usr/lib/libSwiftSourceKit",
+    "usr/lib/liblldb.",
+    "usr/lib/libsourcekitd",
+    "usr/local/lib/python",
+    "usr/share/sourcekit-lsp",
+)
+
+def swift_linux_unused(paths):
+    """Returns the paths of LLDB, which needs a Python the archive does not hold, of the editor servers, of the Apple-only tools, and of the embedded standard library for other systems."""
+    return [
+        path
+        for path in paths
+        if path.startswith(_UNUSED_PREFIXES) or (path.startswith(_EMBEDDED + "/") and path.rpartition("/")[2].count("-") > 1 and "-linux-" not in path)
+    ]
+
+def _children(repository_ctx, directory):
+    return [directory + "/" + entry.basename for entry in repository_ctx.path(directory).readdir()]
+
+def _delete_unused(repository_ctx, target_only):
+    embedded = _children(repository_ctx, _EMBEDDED)
+    paths = embedded + [
+        path
+        for module in embedded
+        if module.endswith(".swiftmodule")
+        for path in _children(repository_ctx, module)
+    ]
+    if not target_only:
+        for directory in ["usr/bin", "usr/lib", "usr/local/lib", "usr/share"]:
+            paths.extend(_children(repository_ctx, directory))
+    for path in swift_linux_unused(paths):
+        repository_ctx.delete(path)
+
 _TARGET_ONLY_STUBS = SWIFT_LINUX_TOOLS + ["swift-driver", "swift-format", "swift-frontend"]
 
 def swift_target_only_stub(tool, cell):
@@ -150,6 +191,7 @@ def _swift_linux_impl(repository_ctx):
             repository_ctx.file("usr/bin/" + tool, swift_target_only_stub(tool, repository_ctx.attr.cell), executable = True)
     elif not repository_ctx.path("usr/bin/llvm-strip").exists:
         repository_ctx.symlink("usr/bin/llvm-objcopy", "usr/bin/llvm-strip")
+    _delete_unused(repository_ctx, target_only)
     host_libs = repository_ctx.path(repository_ctx.attr.libs.same_package_label("BUILD.bazel")).dirname.get_child("host_libs")
     for lib in SWIFT_HOST_LIBS:
         repository_ctx.copy(host_libs.get_child(lib), "usr/lib/swift/linux/" + lib, watch_src = "yes")

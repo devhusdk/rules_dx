@@ -134,6 +134,9 @@ Builds write no index store; build with
 - Headers and C libraries come from a locked Ubuntu 22.04 package set.
 - Libraries `swiftc` needs on the build host, such as `libncurses`, come from
   the same package set.
+- LLDB, `sourcekit-lsp` and the Embedded Swift modules for systems other than
+  Linux are left out of the unpacked toolchain. The Swift REPL needs LLDB, so
+  it does not run.
 - C++ resolution stays with `@llvm`.
 
 The build host needs glibc 2.35 or newer. The Swift tools run on the host CPU

@@ -9,6 +9,7 @@ load("//core:platform_analysistest.bzl", "platform_actions_test")
 load("//core:platform_key.bzl", "arch_name")
 load("//core/testing:defs.bzl", "expect_equal", "expect_true", "load_tests", "starlark_test")
 load("//tools/testing:analysis_actions.bzl", "actions_with_mnemonic")
+load(":archives.bzl", "swift_linux_unused")
 load(":extensions.bzl", "swift_toolchain_build")
 load(":repos.bzl", "SWIFT_LINUX_CPUS", "swift_libs_build", "swift_linux_stub_build", "swift_linux_stub_filegroups")
 load(":windows.bzl", "SWIFT_WINDOWS", "swift_windows_stub_build")
@@ -162,6 +163,33 @@ def _linux_stub_checks():
         expect_true("libs stub declares sysroot", "name = \"sysroot\"" in stub_libs),
         expect_true("libs declares sysroot", "name = \"sysroot\"" in libs),
         expect_true("libs sysroot points at the sysroot repo", "dx_swift_sysroot_linux_x86_64//:files" in libs),
+        expect_equal("the Linux toolchain drops LLDB, the editor servers and the embedded library of other systems", swift_linux_unused([
+            "usr/bin/clang-21",
+            "usr/bin/lld",
+            "usr/bin/lldb",
+            "usr/bin/lldb-server",
+            "usr/bin/sourcekit-lsp",
+            "usr/bin/swift-package",
+            "usr/lib/libIndexStore.so",
+            "usr/lib/libclang.so.21.0",
+            "usr/lib/liblldb.so.21.0",
+            "usr/lib/swift/embedded/Swift.swiftmodule",
+            "usr/lib/swift/embedded/Swift.swiftmodule/aarch64-unknown-linux-gnu.swiftmodule",
+            "usr/lib/swift/embedded/Swift.swiftmodule/arm64-apple-ios.swiftmodule",
+            "usr/lib/swift/embedded/Swift.swiftmodule/armv8.1m.main-none-none-eabi.swiftmodule",
+            "usr/lib/swift/embedded/Swift.swiftmodule/x86_64-unknown-linux-gnu.swiftmodule",
+            "usr/lib/swift/embedded/libcxxshim.h",
+            "usr/lib/swift/embedded/wasm32-unknown-none-wasm",
+            "usr/lib/swift/embedded/x86_64-unknown-linux-gnu",
+        ]), [
+            "usr/bin/lldb",
+            "usr/bin/lldb-server",
+            "usr/bin/sourcekit-lsp",
+            "usr/lib/liblldb.so.21.0",
+            "usr/lib/swift/embedded/Swift.swiftmodule/arm64-apple-ios.swiftmodule",
+            "usr/lib/swift/embedded/Swift.swiftmodule/armv8.1m.main-none-none-eabi.swiftmodule",
+            "usr/lib/swift/embedded/wasm32-unknown-none-wasm",
+        ]),
     ]
     for cpu in SWIFT_LINUX_CPUS:
         stub = swift_linux_stub_build(cpu)

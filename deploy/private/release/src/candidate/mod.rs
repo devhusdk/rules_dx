@@ -13,7 +13,7 @@ pub use archive::{
 pub use error::{CandidateError, GitError};
 pub use git::{ls_remote_output, read_git_state, remote_tag_commit};
 pub use module_file::{call_end, candidate_module_file, string_fields};
-pub use registry::stage_local_registry;
+pub use registry::{file_url, stage_local_registry};
 
 use crate::{
     BCR_WANT_MODULE, RELEASE_REMOTE, bcr_candidate_version_error, bcr_source_url, bcr_strip_prefix,

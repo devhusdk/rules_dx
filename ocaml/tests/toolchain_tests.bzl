@@ -13,12 +13,14 @@ visibility("private")
 
 def _checks():
     registered = LANGS["ocaml"]["toolchains"]
+    bytecode = [kind for kind in registered["extra"] if kind["type"] == registered["type"]][0]
     hub = build_targets(hub_build())
     linux = OCAML_CELLS["linux_x86_64"]
     ocaml = [p for p in linux.packages if p.name == "ocaml"][0]
     macos = {p.name: p for p in OCAML_CELLS["macos_arm64"].packages}
     return [
-        expect_equal("every cell and emitter has a registered toolchain", {platform: sorted(registered["variants"]["emitter"]) for platform in registered["platforms"]}, {name: sorted(cell.emitters) for name, cell in OCAML_CELLS.items()}),
+        expect_equal("every cell has a registered toolchain", {platform: ["sys", "vm"] for platform in registered["platforms"]}, {name: sorted(cell.emitters) for name, cell in OCAML_CELLS.items()}),
+        expect_equal("machine code needs a compiler of the target platform, bytecode one that runs on the exec platform", [(kind["side"], kind["target"].rpartition(":")[2], kind["target_settings"]) for kind in [registered, bytecode]], [("both", "sys", ["@rules_dx//ocaml/private/toolchain:emitter_sys"]), ("exec", "vm", ["@rules_dx//ocaml/private/toolchain:emitter_vm"])]),
         expect_equal("the dist rule gets every package field", [name for name, cell in OCAML_CELLS.items() if decode_packages(json.encode(cell.packages)) != cell.packages], []),
         expect_equal("linux emitters", linux.emitters, ["sys", "vm"]),
         expect_equal("cell repositories are named after the hub", dist_repository_name("linux_x86_64"), "dx_ocaml_toolchains__linux_x86_64"),

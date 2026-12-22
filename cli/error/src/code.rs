@@ -82,6 +82,12 @@ macro_rules! error_codes {
 }
 
 error_codes! {
+    AdvisoryRefreshFailed = "advisory_refresh_failed" {
+        cause: Operational,
+        summary: "dx could not get current security advisories.",
+        explanation: "`dx security` compares your locked packages with public lists of known vulnerabilities. Without a current list it cannot say that your packages are safe, so it fails. The message names the list and what stopped the download.",
+        next: "check the network and run the command again.",
+    }
     AmbiguousRunnable = "ambiguous_runnable" {
         cause: Input,
         summary: "More than one executable target owns the file or directory you passed.",
@@ -106,6 +112,12 @@ error_codes! {
         explanation: "The lines above name each finding and what stopped the audit. To accept a finding after a review, use `dx security --accept <advisory>` or `dx license --accept <package>` with `--reason` and `--expires`. dx writes the exception to `security.toml` or `license.toml`.",
         next: "fix or accept the findings above and run the command again.",
     }
+    BackendUnavailable = "backend_unavailable" {
+        cause: ToolUnavailable,
+        summary: "dx has no lock tool for this dependency set.",
+        explanation: "dx gets the tool that writes your lock, such as `uv` or `cargo`, through Bazel. It never searches PATH for one. The message names the tool and the variable that points dx at your own copy.",
+        next: "fix the tool error above, or set the variable it names to the tool's absolute path, and run the command again.",
+    }
     BazelFailed = "bazel_failed" {
         cause: Bazel,
         summary: "Bazel exited with an error.",
@@ -117,6 +129,36 @@ error_codes! {
         summary: "A signal stopped Bazel before it finished.",
         explanation: "Something outside dx stopped the Bazel process: another person or program, the end of a CI job, or the operating system when memory ran out.",
         next: "check that the machine has free memory and run the command again.",
+    }
+    BenchCompare = "bench_compare" {
+        cause: Operational,
+        summary: "dx could not use the baseline you want to compare with.",
+        explanation: "`--compare` takes a file with saved results or a git ref. For a git ref, dx downloads the results of the latest workflow run on that branch from GitHub, which needs `GITHUB_TOKEN` or `GH_TOKEN`. `--max-regression` only works together with `--compare`.",
+        next: "pass `--compare <file or git ref>` with saved results and run the command again.",
+    }
+    BenchRegression = "bench_regression" {
+        cause: Operational,
+        summary: "A benchmark is slower than its baseline allows.",
+        explanation: "The result is slower than the baseline by more than `--max-regression` percent and by more than two standard deviations. The error names each benchmark and how much slower it is.",
+        next: "make the benchmarks listed above faster, or pass a higher `--max-regression`, and run the command again.",
+    }
+    BenchResults = "bench_results" {
+        cause: Operational,
+        summary: "A benchmark passed but left no results dx can read.",
+        explanation: "Each benchmark test writes its measurements to a file named `dx-bench.json` in its test outputs. The error names each test whose file is missing or not valid.",
+        next: "make the tests listed above write a valid `dx-bench.json` and run the command again.",
+    }
+    BuildOutputGitFailed = "build_output_git_failed" {
+        cause: Operational,
+        summary: "Git failed while dx looked for build output in your change.",
+        explanation: "Before it starts Bazel, dx asks Git which files you changed. The message holds Git's own error.",
+        next: "fix the Git error above and run the command again.",
+    }
+    BuildOutputInChange = "build_output_in_change" {
+        cause: Operational,
+        summary: "Your change adds build output or a file over 1 MiB.",
+        explanation: "Build output such as `target/`, `node_modules/` or `bazel-*` does not belong in Git, and a large file stays in its history for good. The error lists each path with the reason. To keep a path on purpose, list it under `allow` in the `[large_files]` table of `dx.toml`.",
+        next: "take the files listed above out of the change, or list them under `[large_files] allow` in dx.toml, and run the command again.",
     }
     Cancelled = "cancelled" {
         cause: Operational,
@@ -141,6 +183,12 @@ error_codes! {
         summary: "dx could not work out which lines you changed.",
         explanation: "`min_changed_lines` compares your work with the merge base of `HEAD` and your base branch. The base branch is `base` in the `[git]` table of `dx.toml`, else the default branch. A shallow clone or a missing base branch hides the merge base.",
         next: "fetch the full Git history (`git fetch --unshallow` in a shallow clone), check `[git] base` in dx.toml and run the command again.",
+    }
+    CheckWrote = "check_wrote" {
+        cause: Operational,
+        summary: "A check changed files it should only read.",
+        explanation: "`dx update` without `--apply` must not change your files. The lock tool changed a manifest or a lock anyway, so dx put the old content back and failed the set. That often means the lock is out of date.",
+        next: "run `dx update --apply <set>` with the set named above.",
     }
     CleanFailed = "clean_failed" {
         cause: Operational,
@@ -190,17 +238,35 @@ error_codes! {
         explanation: "Bazel or dx could not write a file. Bazel keeps its outputs and caches outside the workspace, so the full disk can be the one that holds your home directory. `dx worktree prune --apply` removes dx worktrees that nobody uses.",
         next: "free disk space (try `dx worktree prune --apply`) and run the command again.",
     }
+    DocsIndexFailed = "docs_index_failed" {
+        cause: Operational,
+        summary: "dx could not build the page that links your docs together.",
+        explanation: "When a scope has several documentation sites, dx writes one index for all of them. The sites were built, but writing the index failed.",
+        next: "fix the error above and run the command again.",
+    }
     FetchFailed = "fetch_failed" {
         cause: Bazel,
         summary: "Bazel could not download a file the build needs.",
         explanation: "The first build downloads toolchains and dependencies. No network, a proxy, an unknown company certificate or a dead URL stops it. `docs/proxy-and-ca.md` shows how to set up a proxy and a certificate.",
         next: "check the network and proxy settings (HTTPS_PROXY) and run the command again.",
     }
+    FrozenLocked = "frozen_locked" {
+        cause: Operational,
+        summary: "`--frozen` does not allow this command to change manifests or locks.",
+        explanation: "`--frozen` keeps every manifest and lock as it is. The command you ran has to write one, so dx stopped before it changed anything.",
+        next: "run the command again without `--frozen`.",
+    }
     GenerationFailed = "generation_failed" {
         cause: Operational,
         summary: "A step of `dx generate` failed.",
         explanation: "`dx generate` runs one step per kind of generated file. The error names the step that failed.",
         next: "fix the error above and run `dx generate` again.",
+    }
+    IncompleteResults = "incomplete_results" {
+        cause: Collection,
+        summary: "Some targets reported no result, or one dx cannot read.",
+        explanation: "dx reads the result of each target from Bazel. A result is missing when its target did not build, when the result file is not valid, or when Bazel stopped early. dx does not treat a missing result as a pass.",
+        next: "fix the results named above and run the command again.",
     }
     InternalError = "internal_error" {
         cause: Operational,
@@ -225,6 +291,12 @@ error_codes! {
         summary: "A configuration file has a mistake in it.",
         explanation: "dx reads `dx.toml`, `MODULE.bazel` and the manifests and lock files they name. The message names the file and the value dx cannot use.",
         next: "fix the configuration named above and run the command again.",
+    }
+    InvalidPath = "invalid_path" {
+        cause: Input,
+        summary: "A path is not valid UTF-8, so dx cannot pass it to the lock tool.",
+        explanation: "dx hands the path of each manifest to the tool that writes the lock. That only works for paths in UTF-8. The message names the path.",
+        next: "rename the path named above and run the command again.",
     }
     InvalidResult = "invalid_result" {
         cause: Collection,
@@ -280,6 +352,12 @@ error_codes! {
         explanation: "`MODULE.bazel` asks for a module or version that no registry has. A typo, a version that was never released or a missing `--registry` flag is the usual reason.",
         next: "check the module's name and version in MODULE.bazel and the --registry settings, then run the command again.",
     }
+    NoCacheDir = "no_cache_dir" {
+        cause: Operational,
+        summary: "The lock tool has no directory for its cache.",
+        explanation: "Some lock tools keep their downloads in a cache in your user directory. dx finds it through `XDG_CACHE_HOME`, `HOME` or `LOCALAPPDATA`, and none of them is set.",
+        next: "set HOME (LOCALAPPDATA on Windows) or XDG_CACHE_HOME and run the command again.",
+    }
     NoCapability = "no_capability" {
         cause: Operational,
         summary: "The target has nothing for dx to sync.",
@@ -328,6 +406,12 @@ error_codes! {
         explanation: "`dx deploy` takes one deployment target or one executable target. The target you passed is neither.",
         next: "run `dx deploy <label>` with a deployment target or an executable.",
     }
+    OfflineRequired = "offline_required" {
+        cause: Operational,
+        summary: "This command needs the network, and `--offline` forbids it.",
+        explanation: "With `--offline`, dx only uses what is already on disk. The message says what it would have had to download.",
+        next: "run the command again without `--offline`.",
+    }
     PathTooLong = "path_too_long" {
         cause: Host,
         summary: "A file path is longer than Windows allows.",
@@ -352,6 +436,12 @@ error_codes! {
         explanation: "The path after `--report` is a directory, sits in a directory that does not exist, or is not writable.",
         next: "make the report destination writable and run the command again.",
     }
+    ServeFailed = "serve_failed" {
+        cause: Operational,
+        summary: "The docs preview could not start, or it stopped.",
+        explanation: "`dx docs --serve` shows the built site on a local port. That fails when another program uses the port, or when the scope holds no site to show.",
+        next: "fix the error above, or pick another port with `--port`, and run the command again.",
+    }
     ServerCrashed = "server_crashed" {
         cause: Host,
         summary: "The Bazel server stopped in the middle of the build.",
@@ -364,6 +454,12 @@ error_codes! {
         explanation: "Bazel keeps the whole build graph in memory. A large scope such as `//...` can need more than its Java heap holds.",
         next: "the Bazel server ran out of its heap; narrow the scope (one package instead of `//...`) and run the command again, or free memory.",
     }
+    SetupHubs = "setup_hubs" {
+        cause: Operational,
+        summary: "dx could not read the files that describe a dependency set.",
+        explanation: "dx knows which lock and which tool each kind of set uses from data that comes with rules_dx, and it reads some settings from the files of the set. The message names what is wrong.",
+        next: "fix the file named above, or run `dx upgrade` if it comes with rules_dx, and run the command again.",
+    }
     StaleGenerated = "stale_generated" {
         cause: Bazel,
         summary: "The BUILD files do not match the source files.",
@@ -375,6 +471,12 @@ error_codes! {
         summary: "One or more tests failed.",
         explanation: "The build worked and the tests ran. dx lists each failed test with the path of its log.",
         next: "fix the failed tests listed above and run the command again.",
+    }
+    ToolResolveFailed = "tool_resolve_failed" {
+        cause: ToolUnavailable,
+        summary: "dx could not get a tool from Bazel.",
+        explanation: "dx runs the tools your workspace pins and asks Bazel where each one is. The message names the target of the tool and what Bazel answered.",
+        next: "fix the Bazel error above and run the command again.",
     }
     UnreadableBep = "unreadable_bep" {
         cause: Collection,
@@ -411,6 +513,42 @@ error_codes! {
         summary: "dx cannot write to the temporary directory.",
         explanation: "Each run keeps short-lived files in a directory of its own below the system's temporary directory. `TMPDIR` names it, or `TMP` or `TEMP` on Windows.",
         next: "set TMPDIR (TMP or TEMP on Windows) to a directory you can write to and run the command again.",
+    }
+    UpdateFailed = "update_failed" {
+        cause: Operational,
+        summary: "A dependency set could not be checked or updated.",
+        explanation: "The tool that resolves the set failed, or the lock does not match the manifest. The message names the set and what went wrong. Other sets still run.",
+        next: "fix the error above, or refresh an old lock with `dx update --apply <set>`, and run the command again.",
+    }
+    UpdateOutdatedLookupFailed = "update_outdated_lookup_failed" {
+        cause: Operational,
+        summary: "dx could not look up the newest version of a package.",
+        explanation: "`dx update --outdated` asks each package registry for the newest version. The error names the package and what its registry answered. The other packages are still listed.",
+        next: "check the network and the package names above and run the command again.",
+    }
+    UpdatePrFailed = "update_pr_failed" {
+        cause: Operational,
+        summary: "dx could not open or refresh an update pull request.",
+        explanation: "`dx update --pr` updates each dependency set on a branch of its own, pushes it and opens a pull request on GitHub. The message names the branch and the step that failed.",
+        next: "fix the error above and run the command again.",
+    }
+    UpdatePrLookupFailed = "update_pr_lookup_failed" {
+        cause: Operational,
+        summary: "dx could not look up a package, so its update is missing.",
+        explanation: "`dx update --pr` asks each package registry for the newest version before it opens a pull request. The error names the package and what its registry answered.",
+        next: "check the network and the package names above and run the command again.",
+    }
+    UpdateSetUnsupported = "update_set_unsupported" {
+        cause: Operational,
+        summary: "dx cannot check or update this dependency set the way you asked.",
+        explanation: "Some sets have no way to check a lock without writing it, and some can only be updated as a whole. The message names the set and the reason.",
+        next: "refresh the whole set with `dx update --apply <set>`, or change what the message above names.",
+    }
+    UpdateWidenFailed = "update_widen_failed" {
+        cause: Operational,
+        summary: "A manifest does not have the version you asked for.",
+        explanation: "`dx update <set:package> <version>` changes the version in your manifests. Without `--apply` it only checks and fails when a manifest would change. With `--apply` it fails when it cannot edit the manifest safely, and then it changes nothing.",
+        next: "fix the problem above, or edit the manifest by hand, and run the command again.",
     }
     VerificationFailed = "verification_failed" {
         cause: Operational,

@@ -2,9 +2,13 @@ use super::init_files;
 use super::init_files::Drift;
 use super::{AdoptEnv, Invocation, execute_adoption};
 use dx_plan::resolve::{QueryResult, QueryRunner};
+use dx_process::root_lock::ROOT_LOCK;
 use dx_process::{ChildStatus, Runner};
+use dx_worktree::bazelisk::pinned_version;
 use std::cell::RefCell;
 use std::collections::VecDeque;
+use std::ffi::OsString;
+use std::fs;
 use std::io::ErrorKind;
 use std::io::{self, Write};
 use std::path::Path;
@@ -52,6 +56,62 @@ impl Runner for Recorder {
         self.calls.borrow_mut().push(argv.to_vec());
         let code = self.codes.borrow_mut().pop_front().unwrap_or(0i32);
         Ok(ChildStatus::exited(code))
+    }
+}
+
+pub(crate) const BAZEL_PIN: &str = ".bazelversion";
+pub(crate) const STALE_BAZEL: &str = "devhusdk/0.0.1-dx1\n";
+pub(crate) const APPLIED_LOCK: &str = "{\"lockFileVersion\": 1}\n";
+
+pub(crate) struct Bazels {
+    pub(crate) bazelisk: String,
+    pub(crate) exit: i32,
+    pub(crate) other: &'static str,
+    pub(crate) path: OsString,
+    pub(crate) refreshes: RefCell<Vec<(Vec<String>, String)>>,
+}
+
+impl Bazels {
+    pub(crate) fn only(bazelisk: &str) -> Self {
+        Self {
+            bazelisk: bazelisk.to_owned(),
+            exit: 0,
+            other: "bazel 0.0.1-dx1\n",
+            path: OsString::new(),
+            refreshes: RefCell::default(),
+        }
+    }
+}
+
+impl Runner for Bazels {
+    fn run(&self, argv: &[String], cwd: &Path, _env: &[(&str, &str)]) -> io::Result<ChildStatus> {
+        let pin = fs::read_to_string(cwd.join(BAZEL_PIN)).unwrap_or_default();
+        self.refreshes.borrow_mut().push((argv.to_vec(), pin));
+        fs::write(cwd.join(ROOT_LOCK), APPLIED_LOCK)?;
+        Ok(ChildStatus::exited(self.exit))
+    }
+
+    fn vars(&self) -> Vec<(OsString, OsString)> {
+        vec![
+            ("BAZELISK".into(), "/opt/bazelisk".into()),
+            ("PATH".into(), self.path.clone()),
+        ]
+    }
+}
+
+impl QueryRunner for Bazels {
+    fn run_query(&self, argv: &[String], cwd: &Path) -> io::Result<QueryResult> {
+        let stdout = if argv.first() == Some(&self.bazelisk) {
+            let version = pinned_version(cwd).unwrap_or_default();
+            format!("bazel {version}\n")
+        } else {
+            self.other.to_owned()
+        };
+        Ok(QueryResult {
+            code: Some(i32::from(argv.get(1).is_none_or(|arg| arg != "--version"))),
+            stdout: stdout.into_bytes(),
+            stderr: b"Downloading\ncould not download Bazel\n".to_vec(),
+        })
     }
 }
 
@@ -134,6 +194,20 @@ pub(crate) fn run_with(
         inv,
         AdoptEnv {
             runner,
+            ..env(root, &mut out, &mut err)
+        },
+    );
+    spoken(code, out, err)
+}
+
+pub(crate) fn run_bazels(inv: &Invocation, root: &Path, bazels: &Bazels) -> (i32, String, String) {
+    let mut out = Vec::new();
+    let mut err = Vec::new();
+    let code = execute_adoption(
+        inv,
+        AdoptEnv {
+            runner: bazels,
+            query_runner: Some(bazels),
             ..env(root, &mut out, &mut err)
         },
     );

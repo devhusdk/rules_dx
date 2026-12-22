@@ -1,5 +1,6 @@
 use super::super::command::Command;
 use super::super::grammar::cli_command;
+use super::exit_codes;
 use clap::ValueEnum as _;
 
 const README: &str = include_str!("../../../../docs/cli/commands/README.md");
@@ -100,4 +101,21 @@ fn every_help_long_flag_is_documented_on_its_page_or_shared_in_the_readme() {
         }
     }
     assert!(missing.is_empty(), "undocumented flags: {missing:#?}");
+}
+
+#[test]
+fn every_command_lists_the_infrastructure_code_in_its_help_and_on_its_page() {
+    let missing: Vec<&str> = Command::value_variants()
+        .iter()
+        .filter(|command| {
+            let help = exit_codes(**command);
+            let in_help = help
+                .trim_start_matches("Exit codes: ")
+                .split("; ")
+                .any(|entry| entry.starts_with("3 "));
+            !in_help || !page(**command).contains("\n| `3` |")
+        })
+        .map(|command| command.name())
+        .collect();
+    assert_eq!(missing, Vec::<&str>::new());
 }

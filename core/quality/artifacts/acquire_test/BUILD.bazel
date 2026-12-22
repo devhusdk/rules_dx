@@ -45,7 +45,7 @@ nested_bazel_test(
     deps = [
         "//cli/path:dx_path",
         "//tools/testing:dx_testing",
-        "//tools/testing/nested:dx_nested",
+        "//tools/testing/nested:dx_nested_core",
     ],
 )
 

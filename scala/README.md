@@ -1,19 +1,7 @@
 # Scala
 
 This directory helps you build, run and test Scala code with rules_dx.
-
-Load its rules in a `BUILD.bazel` file, the file that declares what Bazel
-builds, from `@rules_dx//scala:defs.bzl`.
-`extensions.bzl` holds the module extension: the part you call from
-`MODULE.bazel` to set up toolchains.
-The tests live in `tests/`. The [Scala page](https://devhusdk.github.io/rules_dx/docs/languages/scala.html) shows
-setup, every rule and the tools dx runs.
-
-Run the Scala tests from a rules_dx checkout:
-
-```sh
-dx test //scala/...
-```
+The [Scala page](https://devhusdk.github.io/rules_dx/docs/languages/scala.html) shows setup, every rule and the tools dx runs.
 
 ## Dependencies
 

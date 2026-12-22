@@ -6,6 +6,7 @@ load("//fortran/private:defs.bzl", "FORTRAN_COMPATIBLE_WITH", "FORTRAN_EXTENSION
 load("//fortran/private:kwargs.bzl", "STRICT_COPTS", "fortran_library_kwargs", "fortran_link_kwargs", "fortran_strict_copts", "fortran_with_defaults")
 load("//fortran/private/toolchain:pins.bzl", "FORTRAN_CELLS")
 load("//rust:defs.bzl", "rust_test")
+load("//tools/testing:rebuilt_identical.bzl", "rebuilt_identical_test")
 load(":toolchain_tests.bzl", "fortran_metadata_tests")
 
 package(default_visibility = ["//visibility:private"])
@@ -174,6 +175,13 @@ rust_test(
         "//cli/test_scratch:dx_test_scratch",
         "//tools/testing:dx_testing",
     ],
+)
+
+rebuilt_identical_test(
+    name = "fortran_compile_rebuilt_identical_test",
+    size = "small",
+    target = "//fortran/tests/conformance:greet",
+    target_compatible_with = ["@platforms//os:linux"],
 )
 
 real_source_target(

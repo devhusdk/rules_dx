@@ -12,8 +12,7 @@ import java.util.concurrent.ConcurrentHashMap;
 final class SrcsManifest {
   private SrcsManifest() {}
 
-  /** Maps the absolute path of each listed source to the path as the manifest wrote it. */
-  /* default */ static Map<Path, String> read(final Path manifest) throws IOException {
+  static Map<Path, String> read(final Path manifest) throws IOException {
     final Map<Path, String> map = new ConcurrentHashMap<>();
     for (final String line : Files.readAllLines(manifest, StandardCharsets.UTF_8)) {
       if (line.isEmpty()) {

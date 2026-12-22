@@ -30,18 +30,21 @@ def _pinned_platforms():
 
 _PINNED_PLATFORMS = _pinned_platforms()
 
-def _with_platforms(record):
-    """Fills in the platforms of a record from the tool artifact table."""
-    if "platforms" in record:
-        return record
-    tool = record["tool"]
+def tool_platforms(tool):
+    """Returns the platforms the pinned artifacts of a tool run on, natively or emulated."""
     pinned = _PINNED_PLATFORMS.get(tool, [])
     platforms = [p for p in pinned if p in SUPPORT_PLATFORMS]
     for platform, source in PLATFORM_FALLBACKS.items():
         if source in pinned and platform not in platforms and tool in EMULATED_TOOLS.get(platform, []):
             platforms.append(platform)
+    return sorted(platforms)
+
+def _with_platforms(record):
+    """Fills in the platforms of a record from the tool artifact table."""
+    if "platforms" in record:
+        return record
     unsupported = record.get("unsupported", {}).keys()
-    return dict(record, platforms = sorted([p for p in platforms if p not in unsupported]))
+    return dict(record, platforms = [p for p in tool_platforms(record["tool"]) if p not in unsupported])
 
 SUPPORT_RECORDS = [_with_platforms(record) for record in _RAW_RECORDS]
 

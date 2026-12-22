@@ -6,6 +6,8 @@ load("//core:wrapper.bzl", "DX_UPSTREAM_TAG", "dx_binary_forward_kwargs", "dx_ex
 load("//core/quality:sources.bzl", "QualitySourcesInfo")
 load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
 
+visibility("private")
+
 def _fake_upstream_impl(ctx):
     providers = [coverage_common.instrumented_files_info(ctx, source_attributes = ["srcs"])]
     if not ctx.attr._executable:
@@ -118,7 +120,7 @@ def wrapper_forward_fixtures(name, hint):
         args = ["--forwarded"],
         aspect_hints = [hint],
         run_env = {"DX_FORWARD": "1"},
-        run_env_inherit = ["HOME"],
+        run_env_inherit = ["DX_FORWARD_INHERITED"],
     )
     dx_wrap_test(
         name = name + "_test",
@@ -129,9 +131,9 @@ def wrapper_forward_fixtures(name, hint):
         args = ["--forwarded"],
         aspect_hints = [hint],
         run_env = {"DX_FORWARD": "1"},
-        run_env_inherit = ["HOME"],
+        run_env_inherit = ["DX_FORWARD_INHERITED"],
         env = {"DX_WRAP_ENV": "1"},
-        env_inherit = ["USER"],
+        env_inherit = ["DX_WRAP_INHERITED"],
     )
 
     _fake_binary(

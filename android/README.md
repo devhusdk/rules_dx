@@ -1,10 +1,7 @@
 # Android
 
 This directory helps you fetch a pinned Android SDK and build Android apps with rules_dx.
-
-Load its rules in a `BUILD.bazel` file, the file that declares what Bazel
-builds, from `@rules_dx//android:defs.bzl`. The [Android page](https://devhusdk.github.io/rules_dx/docs/languages/android.html) shows
-setup, every rule and the tools dx runs.
+The [Android page](https://devhusdk.github.io/rules_dx/docs/languages/android.html) shows setup, every rule and the tools dx runs.
 
 ## Setup
 
@@ -21,6 +18,9 @@ use_repo(android, "dx_android_sdk", "dx_androidsdk")
 android_sdk_repository = use_extension("@rules_dx//android:extensions.bzl", "android_sdk_repository")
 override_repo(android_sdk_repository, androidsdk = "dx_androidsdk")
 ```
+
+Only the root module's `dx_licenses.accept` tags count. A tag in a dependency's
+`MODULE.bazel` is ignored.
 
 You need no `ANDROID_HOME` and no `register_toolchains` line. Bazel
 downloads the NDK, build-tools, platform and platform-tools for your

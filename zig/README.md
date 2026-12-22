@@ -45,6 +45,8 @@ path dependencies do not.
 
 `zig_binary` and `zig_test` build in ReleaseSafe, also under `-c opt`.
 Coverage runs build tests in Debug.
+On macOS, `-c opt` strips binaries and tests, or two builds of the same sources
+would differ. For function names in a panic trace, pass `--strip=never`.
 `--@rules_dx//zig:mode` picks another mode. ReleaseFast, from that
 flag or from the `zigopts` of the target or of a `zig_library` it depends on,
 fails unless the binary or test sets `allow_release_fast = True`. An

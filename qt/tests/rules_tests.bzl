@@ -51,8 +51,19 @@ def _shared_target_names(labels):
         owners.setdefault(label.name, {})[str(label)] = True
     return sorted([name for name, labels_of_name in owners.items() if len(labels_of_name) > 1])
 
+def _system_includes(argv):
+    found = []
+    for i, arg in enumerate(argv):
+        for flag in ["-isystem", "/external:I"]:
+            if arg == flag:
+                found += argv[i + 1:i + 2]
+            elif arg.startswith(flag):
+                found.append(arg.removeprefix(flag))
+    return found
+
 def _unit_checks():
     return [
+        expect_equal("system includes as one or two arguments", _system_includes(["-Ia", "-isystem", "b", "-isystemc", "/external:Id", "/external:W0", "/external:I", "e"]), ["b", "c", "d", "e"]),
         expect_equal("host cell linux x86_64", qt_host_cell(platform_constraints("linux_x86_64")), "linux_x86_64"),
         expect_equal("host cell macos aarch64", qt_host_cell(["@platforms//cpu:aarch64", "@platforms//os:osx"]), "macos_arm64"),
         expect_equal("host cell unqualified os", qt_host_cell(["@platforms//os:freebsd", "@platforms//cpu:x86_64"]), ""),
@@ -537,7 +548,7 @@ def _compile_test_impl(ctx):
     argv = _argv(env, "CppCompile")
     asserts.true(env, "-DDX_QT_SELECTED=1" in argv, "selected copt missing: " + str(argv))
     asserts.true(env, "-Iqt/tests" in argv, "package include missing: " + str(argv))
-    system = [argv[i + 1] for i in range(len(argv) - 1) if argv[i] in ["-isystem", "/external:I"]]
+    system = _system_includes(argv)
     asserts.true(env, len([d for d in system if d.endswith("/include/QtCore")]) > 0, "Qt headers are not system includes: " + str(argv))
     asserts.equals(env, [], [arg for arg in argv if arg.startswith(("-I", "/I")) and arg.endswith("/include/QtCore")])
     return analysistest.end(env)
@@ -547,7 +558,7 @@ _compile_test = _host_test(_compile_test_impl)
 def _runtime_compile_test_impl(ctx):
     env = analysistest.begin(ctx)
     argv = _argv(env, "CppCompile")
-    system = [argv[i + 1] for i in range(len(argv) - 1) if argv[i] in ["-isystem", "/external:I"]]
+    system = _system_includes(argv)
     asserts.true(env, len([d for d in system if d.endswith("/include/QtCore")]) > 0, "the CXX-Qt runtime compiles without the Qt headers: " + str(argv))
     return analysistest.end(env)
 

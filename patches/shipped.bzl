@@ -153,15 +153,6 @@ SHIPPED = json.decode("""[
     "version": "0.195"
   },
   {
-    "name": "rules_m4",
-    "opt_in": true,
-    "patch_strip": 1,
-    "patches": [
-      "rules_m4/repo_contents_cache.patch"
-    ],
-    "version": "0.3.1"
-  },
-  {
     "name": "rules_go",
     "patch_strip": 1,
     "patches": [

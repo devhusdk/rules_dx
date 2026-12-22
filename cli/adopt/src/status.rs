@@ -5,6 +5,7 @@ use std::fs;
 use std::io::ErrorKind;
 use std::path::Path;
 
+use dx_error::docs_url;
 use dx_host_env::Arch;
 use dx_module_bazel::{LoadError, ModuleFile, Value, include_rel, load_with_includes};
 use dx_path::host::Os;
@@ -18,6 +19,7 @@ use dx_versions::{
 };
 
 use super::preflight::preflight;
+use super::scaffold::is_dx_bazel_pin;
 use super::{MODULE_VERSION, read_module_dependency, render_consumer_module_setup};
 use crate::AdoptError;
 use crate::version::version_move_hint;
@@ -114,23 +116,23 @@ fn on_path(names: &[&str], path: Option<OsString>) -> Option<String> {
 
 pub(crate) fn old_pin_note(pin: &str) -> Option<String> {
     let preset = PRESET_BAZEL_VERSION;
-    let trimmed = pin.trim();
-    let (fork, release) = trimmed
-        .strip_prefix("devhusdk/")
-        .map_or((false, trimmed), |release| (true, release));
-    let base = release.split('-').next().unwrap_or(release);
-    let (pinned, target) = (Version::parse(base).ok()?, Version::parse(preset).ok()?);
-    if pinned < target {
-        return Some(format!(
-            "bazel {trimmed} is older than {preset}, which the dx preset targets; raise .bazelversion"
-        ));
-    }
     let patched = PRESET_BAZEL_PIN;
-    (!fork).then(|| {
-        format!(
-            "bazel {trimmed} is not the patched Bazel the dx preset needs; set .bazelversion to {patched}"
-        )
-    })
+    let trimmed = pin.trim();
+    if is_dx_bazel_pin(trimmed) {
+        return (trimmed != patched).then(|| {
+            format!("bazel {trimmed} is not the release this dx needs, which is {patched}")
+        });
+    }
+    let base = trimmed.split('-').next().unwrap_or(trimmed);
+    let (pinned, target) = (Version::parse(base).ok()?, Version::parse(preset).ok()?);
+    let problem = if pinned < target {
+        format!("is older than {preset}, which the dx preset targets")
+    } else {
+        "is not the patched Bazel the dx preset needs".to_owned()
+    };
+    Some(format!(
+        "bazel {trimmed} {problem}; set .bazelversion to {patched}"
+    ))
 }
 
 fn bazel_check(root: &Path, path: Option<OsString>) -> StatusCheck {
@@ -141,13 +143,17 @@ fn bazel_check(root: &Path, path: Option<OsString>) -> StatusCheck {
             "bazel",
             "error",
             "unavailable: .bazelversion is empty".to_owned(),
-            "write the Bazel version to .bazelversion",
+            "dx init",
         ),
         (Ok(text), _) if old_pin_note(&text).is_some() => check(
             "bazel",
             "warn",
             old_pin_note(&text).unwrap_or_default(),
-            "raise .bazelversion",
+            &if is_dx_bazel_pin(&text) {
+                "dx init".to_owned()
+            } else {
+                format!("write {PRESET_BAZEL_PIN} to .bazelversion")
+            },
         ),
         (Ok(text), Some(found)) => check(
             "bazel",
@@ -171,14 +177,14 @@ fn bazel_check(root: &Path, path: Option<OsString>) -> StatusCheck {
             "bazel",
             "warn",
             format!("unknown: no .bazelversion, {found} on PATH"),
-            "write the Bazel version to .bazelversion",
+            "dx init",
         ),
         (Err(_), None) => check(
             "bazel",
             "warn",
             "unknown: no .bazelversion and no bazel or bazelisk on PATH; install Bazelisk"
                 .to_owned(),
-            "write .bazelversion and install Bazelisk",
+            "install Bazelisk, then dx init",
         ),
     }
 }
@@ -478,7 +484,7 @@ pub fn host_check(os: &str, arch: &str) -> StatusCheck {
                 "host",
                 "ok",
                 format!("available: {name} is a v1 execution platform; {note}"),
-                "see docs/github-ci.md for qualified hosts",
+                concat!("see ", docs_url!("github-ci"), " for qualified hosts"),
             )
         },
     )
@@ -638,6 +644,10 @@ mod tests {
         )
     }
 
+    fn other_dx_release() -> String {
+        format!("{}0", dx_preset::PRESET_BAZEL_PIN)
+    }
+
     #[test]
     fn old_pin_note_reads_bazel_versions_leniently() {
         let preset = dx_preset::PRESET_BAZEL_VERSION;
@@ -653,8 +663,9 @@ mod tests {
         let note = super::old_pin_note(&rc).unwrap_or_default();
         assert!(note.contains("older than"), "{rc}: {note}");
         assert!(super::old_pin_note("0.29").is_some());
-        let old_fork = super::old_pin_note("devhusdk/0.29.0-dx1").unwrap_or_default();
-        assert!(old_fork.contains("older than"), "{old_fork}");
+        assert!(note.contains(patched), "{note}");
+        let old_fork = super::old_pin_note(&other_dx_release()).unwrap_or_default();
+        assert!(old_fork.contains(patched), "{old_fork}");
         for pin in ["latest", "8.x", "fork/8.4.0"] {
             assert_eq!(super::old_pin_note(pin), None, "{pin}");
         }
@@ -901,9 +912,15 @@ node.toolchain(node_version = pinned)
         assert_eq!(old.status, "warn", "{}", old.detail);
         assert!(old.detail.contains("8.0.0"), "{}", old.detail);
         assert!(
-            old.detail.contains(dx_preset::PRESET_BAZEL_VERSION),
+            old.hint.contains(dx_preset::PRESET_BAZEL_PIN),
             "{}",
-            old.detail
+            old.hint
+        );
+        fs::write(dir.join(".bazelversion"), other_dx_release()).expect("pin");
+        let moved = super::bazel_check(&dir, path.clone());
+        assert_eq!(
+            (moved.status.as_str(), moved.hint.as_str()),
+            ("warn", "dx init")
         );
         fs::write(dir.join(".bazelversion"), "latest\n").expect("pin");
         let ok = super::bazel_check(&dir, path.clone());

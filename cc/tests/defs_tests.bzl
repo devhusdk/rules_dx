@@ -8,7 +8,7 @@ load("//core:conformance.bzl", "dx_wrapper_contract_tests")
 load("//core:msvc_crt.bzl", "MSVC_CRT_FROM_RUST", "msvc_coverage_copts", "msvc_crt_reset_settings", "msvc_crt_static_settings")
 load("//core:target_toolchain.bzl", "TARGET_TOOLCHAINS", "target_toolchains")
 load("//core/quality:sources.bzl", "QualitySourcesInfo")
-load("//core/testing:defs.bzl", "actions_test", "expect_equal", "target_test")
+load("//core/testing:defs.bzl", "actions_test", "coverage_subject_settings", "expect_equal", "target_test")
 load(":resolved_toolchain.bzl", "built_cc", "built_compilers")
 
 visibility(["//cc/tests/fixtures/copts", "//cc/tests/fixtures/external_toolchain", "//cc/tests/fixtures/hello", "//cc/tests/fixtures/sanitize"])
@@ -87,7 +87,7 @@ def _macos_coverage_tools_impl(env, target):
 
 _macos_coverage_tools_test = target_test(
     _macos_coverage_tools_impl,
-    config_settings = {"//command_line_option:collect_code_coverage": True},
+    config_settings = coverage_subject_settings(),
 )
 
 def cc_macos_coverage_tools_test(name, target, size):
@@ -171,10 +171,7 @@ def _external_coverage_test(toolchain, impl, **settings):
         impl,
         expect_failure = impl != _icx_coverage_impl,
         extra_target_under_test_aspects = [built_cc],
-        config_settings = {
-            "//command_line_option:collect_code_coverage": True,
-            TARGET_TOOLCHAINS: target_toolchains([toolchain]),
-        } | settings,
+        config_settings = coverage_subject_settings() | {TARGET_TOOLCHAINS: target_toolchains([toolchain])} | settings,
     )
 
 _coverage_external_gcc_test = _external_coverage_test(str(Label("//core/tests/target_toolchains:external_gcc")), _coverage_mismatch_impl, **{"//command_line_option:features": []})

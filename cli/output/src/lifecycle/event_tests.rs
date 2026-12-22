@@ -335,6 +335,7 @@ fn finished_renders_bes_url_and_phase_walls() {
                 ..PhaseWall::default()
             },
             PhaseWall::new("build".to_owned(), 90, None).with_build(
+                Some(1200),
                 Some(60),
                 vec![MnemonicCpu {
                     cpu_ms: 40,
@@ -356,7 +357,7 @@ fn finished_renders_bes_url_and_phase_walls() {
         event["phases"],
         serde_json::json!([
             {"phase": "test", "wall_ms": 134_000u64, "processes": {"total": 2u64, "by_kind": {"local": 2u64}}},
-            {"phase": "build", "wall_ms": 90u64, "critical_path_ms": 60u64, "mnemonics": [{"mnemonic": "Rustc", "cpu_ms": 40u64, "executed": 2u64}]},
+            {"phase": "build", "wall_ms": 90u64, "configured_targets": 1200u64, "critical_path_ms": 60u64, "mnemonics": [{"mnemonic": "Rustc", "cpu_ms": 40u64, "executed": 2u64}]},
             {"phase": "lint", "wall_ms": 5u64},
         ])
     );

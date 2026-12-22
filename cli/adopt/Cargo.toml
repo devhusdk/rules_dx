@@ -13,7 +13,6 @@ globset = "0.4"
 notify = "8"
 notify-debouncer-mini = "0.6"
 semver = "1"
-serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 thiserror = "2"
 toml = { version = "1", default-features = false, features = [
@@ -21,7 +20,3 @@ toml = { version = "1", default-features = false, features = [
   "serde",
   "display",
 ] }
-
-[dev-dependencies]
-# Golden pilot: status JSON golden as an insta snapshot.
-insta = "1"

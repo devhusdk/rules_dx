@@ -7,13 +7,30 @@ use dx_plan::args;
 use dx_plan::args::{Command, Invocation};
 use dx_plan::plan;
 use dx_plan::resolve::RepositoryOptionsQuery;
+use dx_process::{ChildStatus, Runner};
 use dx_testing::cli;
 use serde_json::Value;
 use std::fs;
+use std::io;
+use std::path::Path;
 
 type Events = Vec<(Option<&'static str>, String)>;
 
 type BothWays = ([Vec<(PhaseRun, String, String)>; 2], [Vec<Vec<String>>; 2]);
+
+struct KilledSharedBuild<R> {
+    inner: R,
+}
+
+impl<R: Runner> Runner for KilledSharedBuild<R> {
+    fn run(&self, argv: &[String], cwd: &Path, env: &[(&str, &str)]) -> io::Result<ChildStatus> {
+        let status = self.inner.run(argv, cwd, env)?;
+        if argv.iter().any(|arg| arg.starts_with("--aspects=")) {
+            return Ok(ChildStatus::signalled(None));
+        }
+        Ok(status)
+    }
+}
 
 fn mixed(name: &str, lint_succeeds: bool) -> (Harness, Events) {
     let harness = Harness::umbrella_clean(name);
@@ -359,6 +376,33 @@ fn a_lint_failure_fails_only_lint_in_the_umbrella() {
         ],
         "{out}"
     );
+    assert!(
+        leftover_events(&harness).is_empty(),
+        "no bep event files are left behind"
+    );
+}
+
+#[test]
+fn a_shared_build_that_is_stopped_is_still_reported_as_the_build() {
+    let mut harness = Harness::umbrella_clean("shared-build-stopped");
+    harness.build_metrics = Some(String::from(
+        r#"{"id":{"buildMetrics":{}},"buildMetrics":{"targetMetrics":{"targetsConfigured":"82361"},"actionSummary":{"runnerCount":[{"name":"total","count":"9"},{"name":"linux-sandbox","count":"9"}]}},"lastMessage":true}"#,
+    ));
+    let runner = KilledSharedBuild {
+        inner: harness.runner(),
+    };
+    let inv = umbrella_invocation(&harness, &["check", "//test:corpus", "--output=json"]);
+    let (code, out, err) = harness.execute_with(&inv, &runner);
+    assert_ne!(code, 0i32, "{out}{err}");
+    let events = json_events(&out);
+    let phases = events.last().expect("last")["phases"]
+        .as_array()
+        .expect("phases");
+    let names: Vec<&Value> = phases.iter().map(|phase| &phase["phase"]).collect();
+    assert_eq!(names, ["generate", "build", "format"], "{out}");
+    assert_eq!(phases[1]["configured_targets"], 82_361i32, "{out}");
+    assert_eq!(phases[1]["processes"]["total"], 9i32, "{out}");
+    assert!(phases[2].get("processes").is_none(), "{out}");
     assert!(
         leftover_events(&harness).is_empty(),
         "no bep event files are left behind"

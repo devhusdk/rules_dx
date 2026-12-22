@@ -90,6 +90,7 @@ cc_toolchain_test(
 [
     soabi_test(
         name = "soabi_{}_test".format(name),
+        size = "small",
         soabi = soabi,
         target_compatible_with = platform_constraints(host),
         target_under_test = "@dx_python_toolchains//:python_3_12_{}_py_cc_toolchain".format(repo),
@@ -135,7 +136,10 @@ rust_test(
     srcs = ["interpreter_dylibs_test.rs"],
     data = ["@python_3_12_aarch64_apple_darwin//:files"],
     target_compatible_with = platform_constraints("macos_arm64"),
-    deps = ["//tools/testing:dx_testing"],
+    deps = [
+        "//tools/testing:dx_testing",
+        "//tools/testing:dx_testing_artifacts",
+    ],
 )
 
 rust_test(

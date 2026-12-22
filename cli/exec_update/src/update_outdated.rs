@@ -1374,7 +1374,6 @@ fn outdated_hint(ecosystem: Ecosystem) -> String {
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
-    use std::io;
     use std::io::ErrorKind;
     use std::io::Read as _;
     use std::net::TcpListener;
@@ -1921,6 +1920,33 @@ pub(crate) mod tests {
                 found.errors
             );
         }
+    }
+
+    #[test]
+    fn a_module_file_it_cannot_read_is_a_lookup_error_of_each_set_that_needs_it() {
+        let scratch = dx_test_scratch::tempdir("dx-builtin-module-");
+        let root = scratch.path();
+        fs::create_dir_all(root.join("MODULE.bazel")).expect("folder");
+        let (builtins, _) = split_builtin(&["bazel".to_owned(), "containers".to_owned()]);
+        let mirror = DirFetch(root.join("mirror"));
+        let found = collect(root, &[], &[], &builtins, false, &mirror).found;
+        let errors: Vec<(&str, &str, bool)> = found
+            .errors
+            .iter()
+            .map(|error| {
+                let read = error.reason.starts_with("cannot read ");
+                (error.set.as_str(), error.package.as_str(), read)
+            })
+            .collect();
+        assert_eq!(
+            errors,
+            [
+                (containers::SET, "MODULE.bazel", true),
+                (bcr::SET, "MODULE.bazel", true),
+            ],
+            "{:?}",
+            found.errors
+        );
     }
 
     #[cfg(unix)]

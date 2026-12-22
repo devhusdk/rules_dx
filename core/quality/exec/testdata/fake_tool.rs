@@ -90,6 +90,22 @@ fn check(files: &[String]) -> io::Result<i32> {
     Ok(code)
 }
 
+fn append(files: &[String]) -> io::Result<i32> {
+    let mut refused = files.len() > 1;
+    for file in files {
+        refused |= fs::read_to_string(file)?.contains("refused");
+    }
+    let _written = rewrite(files, |text| format!("{text}!"))?;
+    Ok(if refused { 2i32 } else { 0i32 })
+}
+
+fn binary(files: &[String]) -> io::Result<i32> {
+    for file in files {
+        fs::write(file, [0xFF])?;
+    }
+    Ok(0)
+}
+
 fn run(args: &[String]) -> io::Result<i32> {
     let Some((mode, files)) = args.split_first() else {
         return Ok(64);
@@ -98,6 +114,8 @@ fn run(args: &[String]) -> io::Result<i32> {
         "check" => check(files),
         "single" if files.len() > 1 => Ok(2),
         "upper" | "single" => rewrite(files, str::to_ascii_uppercase),
+        "append" => append(files),
+        "binary" => binary(files),
         "noisy" => {
             writeln!(io::stderr(), "warning: noisy")?;
             rewrite(files, str::to_ascii_uppercase)

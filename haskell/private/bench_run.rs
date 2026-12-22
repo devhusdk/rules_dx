@@ -13,9 +13,9 @@ fn picoseconds(text: &str, divisor: f64) -> Option<String> {
         .map(|value| format!("{:.3}", value / divisor))
 }
 
-fn parse_row(line: &str) -> Option<Row> {
-    let (rest, stdev) = line.rsplit_once(',')?;
-    let (name, mean) = rest.rsplit_once(',')?;
+fn parse_row(line: &str, columns: usize) -> Option<Row> {
+    let mut fields = line.rsplitn(columns, ',').skip(columns.checked_sub(3)?);
+    let (stdev, mean, name) = (fields.next()?, fields.next()?, fields.next()?);
     let name = name.strip_prefix('"').unwrap_or(name);
     let name = name.strip_suffix('"').unwrap_or(name);
     Some(Row {
@@ -28,7 +28,9 @@ fn parse_row(line: &str) -> Option<Row> {
 }
 
 fn parse(text: &str) -> Vec<Row> {
-    text.lines().skip(1).filter_map(parse_row).collect()
+    let mut lines = text.lines();
+    let columns = lines.next().map_or(0, |header| header.split(',').count());
+    lines.filter_map(|line| parse_row(line, columns)).collect()
 }
 
 fn per_benchmark_seconds(test_timeout: u64, benchmarks: u64) -> u64 {
@@ -94,6 +96,18 @@ mod tests {
             Some(
                 "{\"schema\":\"dx-bench/v1\",\"results\":[{\"name\":\"All.sum ns/op\",\"unit\":\"ns/op\",\"mean\":1.500,\"stddev\":1.000,\"iterations\":1},{\"name\":\"All.sum, \\\"q\\\" \\\\ ns/op\",\"unit\":\"ns/op\",\"mean\":12.345,\"stddev\":0.050,\"iterations\":1}]}\n"
             )
+        );
+    }
+
+    #[test]
+    fn the_columns_of_the_runtime_statistics_are_not_the_time() {
+        let text = "Name,Mean (ps),2*Stdev (ps),Allocated,Copied,Peak Memory\n\"All.sum, 1\",1500,2000,1152,40,6291456\n";
+        let rows = parse(text);
+        assert_eq!(
+            rows.iter()
+                .map(|row| (row.name.as_str(), row.mean.as_str(), row.stddev.as_str()))
+                .collect::<Vec<_>>(),
+            [("All.sum, 1", "1.500", "1.000")]
         );
     }
 }

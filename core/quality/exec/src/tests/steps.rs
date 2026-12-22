@@ -1,7 +1,7 @@
 use super::{command, fix, plan, run_plan, running, stage, step, temp};
 use crate::engine::ExecError;
 use crate::schema::{Capture, FILES, Rendered, Results, SCRATCH, StdoutTo, Step};
-use crate::{execute, run_cli};
+use crate::{execute, run, run_cli};
 use dx_testing::{CommandExt as _, fake_tool};
 use std::fs;
 use std::path::{MAIN_SEPARATOR, Path};
@@ -28,10 +28,37 @@ fn cli_writes_the_capture() {
     assert_eq!(code, 0i32);
     let capture = Capture::from_json(&fs::read(&capture_path).expect("capture")).expect("parse");
     assert_eq!(capture.runs.len(), 1usize);
-    assert_eq!(run_cli(&["--plan".to_owned()]), 1i32);
-    assert_eq!(run_cli(&["--bogus".to_owned(), "x".to_owned()]), 1i32);
-    let path = plan_path.to_str().expect("utf8").to_owned();
-    assert_eq!(run_cli(&["--plan".to_owned(), path]), 1i32);
+}
+
+#[test]
+fn a_run_without_its_plan_or_capture_says_what_is_wrong() {
+    let root = temp("cli_errors");
+    let planned = plan(&root, &[("a.toml", "A")], vec![stage(&["a.toml"], None)]);
+    let path = |name: &str| root.join(name).to_str().expect("utf8").to_owned();
+    let (good, absent) = (path("plan.json"), path("absent.json"));
+    fs::write(&good, planned.to_json()).expect("plan");
+    let unwritable = root.join("absent").join("capture.json");
+    let unwritable = unwritable.to_str().expect("utf8");
+    for (argv, message) in [
+        (&[][..], "usage: ".to_owned()),
+        (&["--plan", &good], "usage: ".to_owned()),
+        (
+            &["--plan", &good, "--capture"],
+            "--capture needs a value\nusage: ".to_owned(),
+        ),
+        (
+            &["--plan", &absent, "--capture", "c.json"],
+            format!("cannot read {absent}: "),
+        ),
+        (
+            &["--plan", &good, "--capture", unwritable],
+            format!("cannot write {unwritable}: "),
+        ),
+    ] {
+        let owned: Vec<String> = argv.iter().map(|&arg| arg.to_owned()).collect();
+        let err = run(&owned).expect_err("a bad command line");
+        assert!(err.starts_with(&message), "{argv:?}: {err}");
+    }
 }
 
 #[test]
@@ -349,6 +376,47 @@ fn a_rendered_step_runs_once_for_owned_documents_and_once_per_other_file() {
             run.args
         );
     }
+}
+
+#[test]
+fn one_failing_batch_fails_the_whole_rendered_step() {
+    let manifests = "---\n# Source: c/templates/a.yaml\nkind: A\n---\n# Source: c/templates/a.yaml\nkind: B\n---\n# Source: c/templates/other.yaml\nkind: C\n";
+    let outcome = |result_codes: &[i32]| {
+        let root = temp("step_rendered_fails");
+        let rendered = Step {
+            rendered: Some(Rendered {
+                chart_root: "chart".to_owned(),
+                docs: "${scratch}/docs".to_owned(),
+                from: "${scratch}/manifests.yaml".to_owned(),
+            }),
+            results: Results {
+                codes: result_codes.to_vec(),
+                ..Results::default()
+            },
+            ..step(command("single"))
+        };
+        let needing = Step {
+            if_ok: true,
+            ..step(command("stat"))
+        };
+        let mut only = stage(&["chart/templates/a.yaml", "manifests.yaml"], None);
+        only.checks = vec![rendered, needing];
+        let sources = [
+            ("chart/templates/a.yaml", "x"),
+            ("manifests.yaml", manifests),
+        ];
+        let planned = plan(&root, &sources, vec![only]);
+        execute(&planned, &root, &root, dx_test_wait::time_left(), None)
+    };
+    let codes: Vec<Option<i32>> = outcome(&[])
+        .expect("any code is a result")
+        .runs
+        .iter()
+        .map(|run| run.code)
+        .collect();
+    assert_eq!(codes, [Some(2i32), Some(0i32)]);
+    let err = outcome(&[0, 1]).expect_err("2 is not a result code");
+    assert_eq!(err.0, "fake: check exited 2, not a result code [0, 1]");
 }
 
 #[test]

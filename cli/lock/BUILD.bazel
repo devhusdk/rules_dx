@@ -12,10 +12,22 @@ exports_files([
 ])
 
 rust_library(
+    name = "dx_conflict",
+    srcs = ["src/conflict.rs"],
+    crate_name = "dx_conflict",
+    crate_root = "src/conflict.rs",
+)
+
+rust_test(
+    name = "dx_conflict_test",
+    size = "small",
+    crate = ":dx_conflict",
+)
+
+rust_library(
     name = "dx_lock",
     srcs = [
         "src/check.rs",
-        "src/conflict.rs",
         "src/http.rs",
         "src/lib.rs",
         "src/model.rs",
@@ -24,6 +36,7 @@ rust_library(
     crate_name = "dx_lock",
     crate_root = "src/lib.rs",
     deps = all_crate_deps(normal = True) + [
+        ":dx_conflict",
         "//cli/atomic_fs:dx_atomic_fs",
         "//cli/digest:dx_digest",
         "//cli/error:dx_error",
@@ -45,6 +58,7 @@ rust_test(
     size = "small",
     crate = ":dx_lock",
     deps = [
+        ":dx_conflict",
         "//cli/atomic_fs:dx_atomic_fs",
         "//cli/digest:dx_digest",
         "//cli/http:dx_http",

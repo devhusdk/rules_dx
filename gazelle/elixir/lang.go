@@ -77,8 +77,11 @@ func inMixOutput(c *config.Config, rel string) bool {
 }
 
 func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, rep common.Reporter) language.GenerateResult {
-	if !slices.Contains(args.RegularFiles, MixFile) || inMixOutput(args.Config, args.Rel) {
+	if inMixOutput(args.Config, args.Rel) {
 		return language.GenerateResult{}
+	}
+	if !slices.Contains(args.RegularFiles, MixFile) {
+		return common.MergeStaleOwned(args, language.GenerateResult{}, kinds, common.OwnsByName(args, ""))
 	}
 	fail := func(format string, a ...any) language.GenerateResult {
 		rep.Fail(common.InPackage(args.Rel), "elixir: %s: "+format, append([]any{args.Rel}, a...)...)

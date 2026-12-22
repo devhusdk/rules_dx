@@ -17,12 +17,15 @@ mod tests {
     }
 
     #[test]
-    fn rejects_incomplete_or_unknown_config() {
-        assert!(
-            matches!(parse_config("workspace\t_main\n"), Err(ref message) if !message.is_empty())
-        );
-        assert!(matches!(parse_config("bogus\tx\n"), Err(ref message) if !message.is_empty()));
-        assert!(matches!(parse_config("no tab\n"), Err(ref message) if !message.is_empty()));
+    fn an_unusable_config_names_its_key_or_line() {
+        for (text, wanted) in [
+            ("workspace\t_main\n", "config is missing upstream"),
+            ("workspace\t\n", "config is missing workspace"),
+            ("bogus\tx\n", "unknown config key: bogus"),
+            ("no tab\n", "malformed config line: no tab"),
+        ] {
+            assert_eq!(parse_config(text), Err(wanted.to_owned()), "{text:?}");
+        }
     }
 
     #[test]
@@ -71,12 +74,17 @@ mod tests {
             output: "o.info",
             target_args: &[],
         });
-        assert_eq!(args.len(), 7);
-        assert_eq!(quote_arg(""), "\"\"");
+        assert_eq!(
+            args,
+            [
+                "t.dll", "--target", "t.sh", "--format", "lcov", "--output", "o.info"
+            ]
+        );
     }
 
     #[test]
     fn quotes_target_args_by_windows_command_line_rules() {
+        assert_eq!(quote_arg(""), "\"\"");
         assert_eq!(quote_arg("C:\\x\\y"), "C:\\x\\y");
         assert_eq!(
             quote_arg("C:\\Program Files\\x"),
@@ -205,6 +213,116 @@ mod tests {
         assert_eq!(outcome(1), Outcome::TestsFailed(1));
         assert_eq!(outcome(2), Outcome::TestsFailed(2));
         assert_eq!(outcome(101), Outcome::CoverletFailed(101));
+    }
+
+    #[cfg(unix)]
+    mod launched {
+        use super::*;
+        use dx_testing::CommandExt as _;
+        use std::process::Output;
+
+        const LAUNCHER: &str = "DX_COVERLET_TEST_LAUNCHER";
+
+        const FAKE_COVERLET: &str = r#"#!/bin/sh
+printf 'instrumented' >> "$RUNFILES_DIR/_main/p/lib.dll"
+while [ "$1" != --output ]; do shift; done
+printf "$DX_FAKE_REPORT" "$RUNFILES_DIR/_main" > "$2"
+exit "$DX_FAKE_EXIT"
+"#;
+
+        const REPORT: &str =
+            "SF:%s/p/A.cs\nDA:3,1\nend_of_record\nSF:/usr/src/B.cs\nDA:1,1\nend_of_record\n";
+
+        const COVERED: &str = "SF:p/A.cs\nDA:3,1\nend_of_record\n";
+
+        #[test]
+        fn as_the_launcher() {
+            if env::var_os(LAUNCHER).is_some() {
+                let _code = main();
+            }
+        }
+
+        fn launch(dir: &Path, envs: &[(&str, &str)]) -> Output {
+            let files = dir.join("files/_main/p");
+            dx_testing::executable_script(&dir.join("files/coverlet/tool.sh"), FAKE_COVERLET);
+            dx_testing::executable_script(&files.join("t.sh"), "#!/bin/sh\nexit 7\n");
+            dx_testing::write(&files.join("t.dll"), "test");
+            dx_testing::write(&files.join("lib.dll"), "library");
+            dx_testing::write(
+                &files.join("t.coverlet"),
+                "workspace\t_main\nupstream\t_main/p/t.sh\ncoverlet\tcoverlet/tool.sh\ntest_assembly\t_main/p/t.dll\ninstrument\t_main/p/lib.dll\n",
+            );
+            Command::new(env::current_exe().unwrap())
+                .args(["tests::launched::as_the_launcher", "--exact"])
+                .env_remove("COVERAGE_DIR")
+                .env_remove("RUNFILES_MANIFEST_FILE")
+                .env_remove("VERBOSE_COVERAGE")
+                .env(LAUNCHER, "1")
+                .env("DX_COVERLET_CONFIG", "_main/p/t.coverlet")
+                .env("RUNFILES_DIR", dir.join("files"))
+                .env("TEST_TMPDIR", dir.join("tmp"))
+                .envs(envs.iter().copied())
+                .run_output()
+                .unwrap()
+        }
+
+        #[test]
+        fn the_report_and_the_exit_code_follow_coverlet() {
+            for (case, exit, report, code, error, covered) in [
+                ("passed", "0", REPORT, 0, "", Some(COVERED)),
+                ("a test failed", "1", REPORT, 1, "", Some(COVERED)),
+                (
+                    "coverlet failed",
+                    "101",
+                    REPORT,
+                    101,
+                    "dx: coverlet failed\n",
+                    None,
+                ),
+                (
+                    "nothing covered",
+                    "0",
+                    "",
+                    1,
+                    "dx: coverlet wrote no SF: records for _main/p/lib.dll\n",
+                    Some(""),
+                ),
+            ] {
+                let scratch = dx_test_scratch::tempdir("coverlet");
+                let dir = scratch.path();
+                let coverage = dir.join("coverage");
+                let output = launch(
+                    dir,
+                    &[
+                        ("COVERAGE_DIR", &*coverage.to_string_lossy()),
+                        ("DX_FAKE_EXIT", exit),
+                        ("DX_FAKE_REPORT", report),
+                    ],
+                );
+                assert_eq!(output.status.code(), Some(code), "{case}: {output:?}");
+                assert_eq!(String::from_utf8_lossy(&output.stderr), error, "{case}");
+                assert_eq!(
+                    fs::read_to_string(coverage.join("coverlet.dat"))
+                        .ok()
+                        .as_deref(),
+                    covered,
+                    "{case}"
+                );
+                assert_eq!(
+                    dx_testing::read(&dir.join("files/_main/p/lib.dll")),
+                    "library",
+                    "{case}: coverlet instruments a copy"
+                );
+            }
+        }
+
+        #[test]
+        fn a_run_without_coverage_is_the_test_itself() {
+            let scratch = dx_test_scratch::tempdir("coverlet_off");
+            let output = launch(scratch.path(), &[]);
+            assert_eq!(output.status.code(), Some(7), "{output:?}");
+            assert!(!scratch.path().join("tmp").exists());
+        }
     }
 }
 

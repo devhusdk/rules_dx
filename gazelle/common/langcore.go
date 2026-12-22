@@ -159,12 +159,12 @@ func MergeStaleOwned(args language.GenerateArgs, result language.GenerateResult,
 	if args.File == nil {
 		return result
 	}
-	consumesGenerated := ConsumesGenerated(args)
+	consumesGenerated, consumesUndeclared := ConsumesGenerated(args), consumesUndeclared(args, kinds)
 	for _, existing := range args.File.Rules {
 		if _, owned := kinds[existing.Kind()]; !owned || desired[existing.Kind()+"\x00"+existing.Name()] {
 			continue
 		}
-		if hasExcludedSource(args, existing) || HasComputedSources(existing) || consumesGenerated(existing) {
+		if hasExcludedSource(args, existing) || HasComputedSources(existing) || consumesGenerated(existing) || consumesUndeclared(existing) {
 			continue
 		}
 		if owns != nil && !owns(existing) {

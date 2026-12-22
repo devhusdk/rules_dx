@@ -88,7 +88,7 @@ _DOCS_SUBCOMMANDS = {
 _LOCK_SUBCOMMANDS = {
     name: "{}:{}".format(package, name)
     for name, package in LOCK_TOOLS.items()
-} | {"java_lock": "@rules_dx//java/private/tools/lock/src:java_lock"}
+}
 
 DX_SUBCOMMANDS = {
     "android_ops": "@rules_dx//android/private/packaging/ops:android_ops",

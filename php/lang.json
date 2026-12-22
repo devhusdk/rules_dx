@@ -68,36 +68,17 @@
   "pins": [
     "pins.json"
   ],
-  "entry_points": [
-    "php_library",
-    "php_binary",
-    "php_test",
-    "php_bench"
-  ],
   "quality": {
     "bzl": "core/quality:families/php.bzl",
-    "classes": [
-      "php"
-    ],
     "file_extensions": [
       ".php"
     ],
-    "aspects": {
-      "lint": [
-        "real_php_lint_aspect"
-      ],
-      "typecheck": [
-        "real_php_typecheck_aspect"
-      ]
-    }
+    "capabilities": [
+      "lint",
+      "typecheck"
+    ]
   },
   "docs": {
-    "bzl": "tools/docs/php:aspect.bzl",
-    "file_extensions": [
-      ".php"
-    ],
-    "aspects": [
-      "real_php_docs_aspect"
-    ]
+    "bzl": "tools/docs/php:aspect.bzl"
   }
 }

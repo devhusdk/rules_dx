@@ -1273,12 +1273,12 @@ fn remove_tree_deletes_read_only_trees() {
     };
     let plain = build("plain");
     let tree = build("tree");
-    let blocked = fs::remove_dir_all(&plain).is_err();
+    dx_test_scratch::obey_permissions();
+    let blocked = fs::remove_dir_all(&plain).expect_err("the mode forbids deleting");
     assert!(remove_tree(&tree));
+    make_writable(&plain);
+    assert_eq!(blocked.kind(), io::ErrorKind::PermissionDenied);
     assert!(!tree.exists());
-    if blocked {
-        make_writable(&plain);
-    }
 }
 
 #[cfg(windows)]
@@ -1362,7 +1362,7 @@ fn version_line_of_a_missing_tool_is_none() {
 #[test]
 fn first_line_within_ends_early_when_stopped() {
     let _fork = dx_testing::forking();
-    let argv = os_argv(probe_argv(&["--stdout-text=late", "--sleep-ms=5000"]));
+    let argv = os_argv(probe_argv(&["--stdout-text=late", "--hold"]));
     assert_eq!(first_line_within(argv, &|| Some(15i32)), None);
 }
 

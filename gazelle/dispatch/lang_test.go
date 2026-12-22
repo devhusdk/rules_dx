@@ -685,7 +685,7 @@ func apkBuild(attrs string) string {
 func wantAndroidErrors(t *testing.T, l *dispatchLang, want ...string) {
 	t.Helper()
 	if len(l.errors) != len(want) {
-		t.Fatalf("errors = %q, want %d", l.errors, len(want))
+		t.Fatalf("errors = %q, want %d", common.Messages(l.errors), len(want))
 	}
 	for i, w := range want {
 		if !strings.Contains(l.errors[i].Message, w) {
@@ -722,6 +722,24 @@ func TestAndroidMalformedManifestFails(t *testing.T) {
 	l, _ := androidCheck(t, apkBuild("    app_id = \"org.example.adoptandroid\",\n    manifest = \"AndroidManifest.xml\",\n"),
 		map[string]string{"AndroidManifest.xml": "<manifest><uses-sdk></manifest>"})
 	wantAndroidErrors(t, l, "android: //app:adopt_apk: manifest AndroidManifest.xml: malformed manifest")
+}
+
+func TestAndroidReportsAnUnreadableManifest(t *testing.T) {
+	build := apkBuild("    app_id = \"org.example.adoptandroid\",\n    manifest = \"src/AndroidManifest.xml\",\n")
+	for _, tc := range []struct {
+		name  string
+		files map[string]string
+		want  []string
+	}{
+		{"readable", map[string]string{"src/AndroidManifest.xml": androidTestManifest}, nil},
+		{"missing", nil, nil},
+		{"unreadable", map[string]string{"src/AndroidManifest.xml/file": ""}, []string{"android: app: read src/AndroidManifest.xml: "}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			l, _ := androidCheck(t, build, tc.files)
+			wantAndroidErrors(t, l, tc.want...)
+		})
+	}
 }
 
 func TestAndroidGeneratedManifestSkipped(t *testing.T) {
@@ -766,9 +784,9 @@ func TestAndroidCheckWritesNothing(t *testing.T) {
 }
 
 func TestAndroidNilFile(t *testing.T) {
-	if errs := checkAndroid(language.GenerateArgs{Rel: "app"}); errs != nil {
-		t.Errorf("errors = %q, want none", errs)
-	}
+	l := &dispatchLang{}
+	checkAndroid(language.GenerateArgs{Rel: "app"}, l.fail)
+	wantAndroidErrors(t, l)
 }
 
 func TestAfterResolvingDepsRestoresBuildFilesOnFailure(t *testing.T) {

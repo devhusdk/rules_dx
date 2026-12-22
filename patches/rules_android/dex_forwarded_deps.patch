@@ -1,0 +1,20 @@
+Upstream: none (rules_dx only: the rules_dx wrappers keep the wrapped target in an `upstream` attribute)
+--- a/rules/dex_desugar_aspect.bzl
++++ b/rules/dex_desugar_aspect.bzl
+@@ -42,6 +42,7 @@
+     "exports",
+     "runtime",
+     "runtime_deps",
++    "upstream",  # the target a forwarding rule wraps
+ ]
+ 
+ # Also used by the android_binary rule
+@@ -191,7 +192,7 @@
+         return []
+     else:
+         jars = []
+-        if JavaInfo in target:
++        if JavaInfo in target and not getattr(ctx.rule.attr, "upstream", None):
+             jars.extend(target[JavaInfo].runtime_output_jars)
+ 
+         # TODO(b/124540821): Disable R.jar desugaring (with a flag).

@@ -65,7 +65,7 @@ fn prune_apply_deletes_nothing_after_a_signal() {
         ops::prune_apply(&pool, &host, &plan, &pool.lock().expect("lock")).expect_err("stopped");
     assert_eq!(error.signal, Some(15i32));
     assert!(paths.iter().all(|path| path.exists()));
-    assert!(base.exists());
+    assert!(!emptied(&base));
     drop(pool.lock().expect("lock is free again"));
 }
 

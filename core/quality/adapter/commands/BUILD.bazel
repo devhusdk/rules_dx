@@ -30,6 +30,7 @@ rust_library(
         "//cli/atomic_fs_core:dx_atomic_fs_core",
         "//cli/path_core:dx_path_core",
         "//core/quality/exec:quality_exec_schema",
+        "//core/quality/host:dx_host",
     ],
 )
 
@@ -74,6 +75,7 @@ rust_test(
         "//cli/path_core:dx_path_core",
         "//cli/test_scratch:dx_test_scratch",
         "//core/quality/exec:quality_exec_schema",
+        "//core/quality/host:dx_host",
         "//tools/testing:dx_testing",
     ],
 )

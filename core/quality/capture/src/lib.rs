@@ -1,4 +1,4 @@
-use dx_path_core::host::Os;
+use dx_host::Os;
 use std::env;
 use std::ffi::OsString;
 use std::fs::{self, File};
@@ -98,7 +98,7 @@ pub fn expand_bazel(args: &[String], values: &Placeholders<'_>) -> Result<Vec<St
 
 fn root_prefixes(root: &str) -> Vec<Vec<u8>> {
     let bare = root.strip_prefix(r"\\?\").unwrap_or(root);
-    let windows = bare.contains('\\') || dx_path_core::drive_prefix(bare);
+    let windows = bare.contains('\\') || dx_host::drive_prefix(bare);
     let mut spellings = vec![bare.replace('\\', "/")];
     if windows {
         spellings.push(bare.replace('/', "\\"));
@@ -127,7 +127,7 @@ fn root_prefixes(root: &str) -> Vec<Vec<u8>> {
 #[inline]
 pub fn relativize(text: &[u8], root: &str) -> Vec<u8> {
     let prefixes = root_prefixes(root);
-    let drive = dx_path_core::drive_prefix(root.strip_prefix(r"\\?\").unwrap_or(root));
+    let drive = dx_host::drive_prefix(root.strip_prefix(r"\\?\").unwrap_or(root));
     let windows = drive || root.contains('\\');
     let mut out = Vec::with_capacity(text.len());
     let mut rest = text;

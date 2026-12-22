@@ -1,9 +1,9 @@
 use std::path::{Path, PathBuf};
 
+use dx_host::Os;
 use url::Url;
 
 use crate::drive_rooted;
-use crate::host::Os;
 use crate::verbatim::without_verbatim_str;
 
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]

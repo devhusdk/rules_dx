@@ -17,6 +17,7 @@ rust_library(
     deps = all_crate_deps(normal = True) + [
         "//cli/os_sys_core:dx_os_sys_core",
         "//cli/path_core:dx_path_core",
+        "//core/quality/host:dx_host",
     ],
 )
 
@@ -39,6 +40,7 @@ rust_test(
         "//cli/os_sys_core:dx_os_sys_core",
         "//cli/path_core:dx_path_core",
         "//cli/test_scratch:dx_test_scratch",
+        "//core/quality/host:dx_host",
         "//tools/testing:dx_testing",
     ],
 )

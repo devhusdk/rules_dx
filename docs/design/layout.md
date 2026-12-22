@@ -78,7 +78,7 @@ examples/   tested examples
 - `e2e/` keeps no `.dx` or `third_party/rules_dx`: the CI job writes them with this checkout's dx, and the release candidate generates them into the source archive for the BCR presubmit.
 - `ci/` holds one directory per CI system.
 - `patches/` holds upstream patches and the rules_dx registry; the patch table is generated from them.
-- The release archive leaves out the maintainer directories, the root's own `.bcr` and `.dx`, and every package with a test directory in its path: `fixtures`, `testdata`, `tests`, or a name that ends in `_test` or `fixture`. So a shipped package loads no `.bzl` file of a test package. A test helper that shipped packages load lives in `core/testing/` or `tools/testing/`.
+- The release archive leaves out the maintainer directories, the root's own `.bcr` and `.dx`, and every package with a test directory in its path: `fixtures`, `testdata`, `tests`, or a name that ends in `_test` or `fixture`. So a shipped package loads no `.bzl` file of a package that is left out, and only its `testonly` and `corpus` targets name one. A test helper that shipped packages load lives in `core/testing/` or `tools/testing/`.
 - Every `Cargo.toml` ships, because Cargo reads the manifest of each workspace member in the consumer's build.
 - The root holds only language directories with a `lang.json` and the directories above.
 - Every `.bzl` file is loaded, every fixture and Rust file is named by a target or a test, every `filegroup` and exported file has a user, and every directory belongs to a package.

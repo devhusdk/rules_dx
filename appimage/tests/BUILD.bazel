@@ -168,6 +168,7 @@ appimage_package(
 
 appimage_package(
     name = "root_data",
+    testonly = True,
     app_name = "dxhello",
     binary = ":any_cell_bin",
     data = ["//:packaging_root_data"],

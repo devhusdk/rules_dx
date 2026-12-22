@@ -427,11 +427,11 @@ impl Engine<'_> {
             )?;
         }
         for copy in &command.make_copies {
-            copy_path(
-                tool,
+            dx_tool_sys::tree::copy(
                 Path::new(&expanded(&copy.0, root, exec_root)),
                 Path::new(&expanded(&copy.1, root, exec_root)),
-            )?;
+            )
+            .map_err(|err| failed(tool, err.to_string()))?;
         }
         for archive in &command.make_archives {
             let layout = expanded(&archive.0, root, exec_root);
@@ -907,35 +907,6 @@ fn write_made(tool: &str, path: &str, bytes: &[u8]) -> Result<(), ExecError> {
             .map_err(|err| failed(tool, format!("create dir {}: {err}", parent.display())))?;
     }
     fs::write(target, bytes).map_err(|err| failed(tool, format!("write {path}: {err}")))
-}
-
-fn copy_path(tool: &str, from: &Path, to: &Path) -> Result<(), ExecError> {
-    let is_dir = fs::metadata(from)
-        .map_err(|err| failed(tool, format!("stat {}: {err}", from.display())))?
-        .is_dir();
-    if !is_dir {
-        if let Some(parent) = to.parent() {
-            fs::create_dir_all(parent)
-                .map_err(|err| failed(tool, format!("create dir {}: {err}", parent.display())))?;
-        }
-        let _bytes = fs::copy(from, to).map_err(|err| {
-            failed(
-                tool,
-                format!("copy {} to {}: {err}", from.display(), to.display()),
-            )
-        })?;
-        return Ok(());
-    }
-    fs::create_dir_all(to)
-        .map_err(|err| failed(tool, format!("create dir {}: {err}", to.display())))?;
-    let entries = fs::read_dir(from)
-        .map_err(|err| failed(tool, format!("read dir {}: {err}", from.display())))?;
-    for listed in entries {
-        let entry =
-            listed.map_err(|err| failed(tool, format!("read dir {}: {err}", from.display())))?;
-        copy_path(tool, &entry.path(), &to.join(entry.file_name()))?;
-    }
-    Ok(())
 }
 
 fn tool_error(tool: &str, result_codes: &[i32], out: &Output) -> Result<(), ExecError> {

@@ -4,6 +4,7 @@ use crate::lifecycle::{
     SpawnSpec, backend, exit_from, group_stop, poll_exit, run, run_command_until, run_within,
 };
 use core::time::Duration;
+use dx_test_wait::time_left;
 use std::ffi::OsString;
 use std::io;
 use std::process::Command;
@@ -25,7 +26,7 @@ fn controlled_launch_delivers_only_the_declared_environment() {
         capture: CapturePolicy {
             max_bytes: 0x1_0000,
         },
-        timeout: Duration::from_secs(10),
+        timeout: time_left(),
         descendants: Descendants::Owned,
     };
     let (exit, _, _) = finished(
@@ -46,7 +47,7 @@ fn inherited_launch_keeps_the_parent_environment() {
         capture: CapturePolicy {
             max_bytes: 0x1_0000,
         },
-        timeout: Duration::from_secs(10),
+        timeout: time_left(),
         descendants: Descendants::Owned,
     };
     let (exit, _, _) = finished(
@@ -69,7 +70,7 @@ fn inherited_launch_forwards_extra_entries() {
         capture: CapturePolicy {
             max_bytes: 0x1_0000,
         },
-        timeout: Duration::from_secs(10),
+        timeout: time_left(),
         descendants: Descendants::Owned,
     };
     let (exit, _, _) = finished(
@@ -92,7 +93,7 @@ fn exit_code_and_both_streams_round_trip() {
             "--stderr-bytes=1",
             "--exit-code=5",
         ]),
-        Duration::from_secs(10),
+        time_left(),
     );
     let (exit, stdout, stderr) = finished(
         run(&spec).expect("probe runs"),
@@ -113,11 +114,7 @@ fn a_signal_is_a_failed_exit_byte() {
 fn signal_exit_is_distinct_from_an_exit_code() {
     let _fork = dx_testing::forking();
     let scratch = dx_test_scratch::tempdir("dx-lifecycle-");
-    let first = controlled_spec(
-        scratch.path(),
-        probe_argv(&["--exit-code=3"]),
-        Duration::from_secs(10),
-    );
+    let first = controlled_spec(scratch.path(), probe_argv(&["--exit-code=3"]), time_left());
     let (exit, _, _) = finished(run(&first).expect("probe runs"), "probe must exit 3");
     assert_eq!(exit, Exit::Code(3));
     assert_eq!(Exit::Code(0).code(), Some(0i32));
@@ -143,11 +140,11 @@ fn a_terminal_group_child_ended_by_a_stop_signal_is_a_stop() {
 fn polling_a_running_child_gives_up_at_the_deadline() {
     let _fork = dx_testing::forking();
     let mut command = Command::new(dx_testing::process_probe());
-    let _: &mut Command = command.arg("--sleep-ms=30000");
+    let _: &mut Command = command.arg("--hold");
     let mut owned = backend::spawn_owned(&mut command, Descendants::Owned).expect("probe spawns");
     assert!(poll_exit(&mut owned, Instant::now()).is_none());
     backend::terminate_forced(&owned);
-    assert!(poll_exit(&mut owned, Instant::now() + Duration::from_secs(10)).is_some());
+    assert!(poll_exit(&mut owned, Instant::now() + time_left()).is_some());
 }
 
 #[cfg(unix)]
@@ -158,7 +155,7 @@ fn a_signaled_child_reports_its_signal() {
     let spec = controlled_spec(
         scratch.path(),
         probe_argv(&["--raise-signal=15"]),
-        Duration::from_secs(10),
+        time_left(),
     );
     let (exit, _, _) = finished(
         run(&spec).expect("probe runs"),
@@ -196,7 +193,7 @@ fn a_tight_budget_drains_large_output_concurrently() {
     let mut spec = controlled_spec(
         scratch.path(),
         probe_argv(&["--stdout-bytes=1048576"]),
-        Duration::from_secs(5),
+        time_left(),
     );
     spec.capture = CapturePolicy { max_bytes: 4096 };
     assert_eq!(
@@ -212,7 +209,7 @@ fn large_output_drains_without_a_timeout() {
     let spec = controlled_spec(
         scratch.path(),
         probe_argv(&["--stdout-bytes=1048576"]),
-        Duration::from_secs(15),
+        time_left(),
     );
     let (exit, stdout, stderr) = finished(
         run(&spec).expect("large output drains"),
@@ -230,7 +227,7 @@ fn output_past_the_caller_limit_reports_the_limit() {
     let mut spec = controlled_spec(
         scratch.path(),
         probe_argv(&["--stdout-bytes=17"]),
-        Duration::from_secs(10),
+        time_left(),
     );
     spec.capture = CapturePolicy { max_bytes: 16 };
     assert_eq!(
@@ -242,7 +239,7 @@ fn output_past_the_caller_limit_reports_the_limit() {
 #[test]
 fn empty_argv_is_rejected_before_spawning() {
     let scratch = dx_test_scratch::tempdir("dx-lifecycle-");
-    let mut spec = controlled_spec(scratch.path(), Vec::new(), Duration::from_secs(10));
+    let mut spec = controlled_spec(scratch.path(), Vec::new(), time_left());
     spec.capture = CapturePolicy { max_bytes: 16 };
     let err = run(&spec).expect_err("empty argv");
     assert_eq!(err.kind(), io::ErrorKind::InvalidInput);
@@ -255,7 +252,7 @@ fn a_missing_binary_is_an_io_error() {
     let spec = controlled_spec(
         scratch.path(),
         vec![OsString::from("/nonexistent-dx-tool-9f2c1d")],
-        Duration::from_secs(10),
+        time_left(),
     );
     let _unused: io::Error = run(&spec).expect_err("a missing binary fails");
 }
@@ -271,7 +268,7 @@ fn a_prepared_command_keeps_its_removed_variable_out_of_the_child() {
     let outcome = run_command_until(
         &mut command,
         &CapturePolicy { max_bytes: 1024 },
-        Duration::from_secs(20),
+        time_left(),
         Descendants::Owned,
         INTERACTIVE,
         &|| None,

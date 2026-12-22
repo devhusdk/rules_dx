@@ -5,7 +5,7 @@ mod tests {
     use alloc::collections::BTreeMap;
     use configparser::ini::Ini;
     use dx_path::state::{DX_DIR, PRESET};
-    use dx_process::rc::sections::{Line, load_rc};
+    use dx_rc::{Line, load_rc};
     use dx_testing::{read_runfiles, runfiles_root};
     use starlark_syntax as _;
     use std::path::Path;

@@ -1,11 +1,16 @@
+#![forbid(unsafe_code)]
+
+extern crate alloc;
+
 use alloc::collections::BTreeSet;
 use core::mem;
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
-use super::{MAX_IMPORT_DEPTH, flag_value, import_path, sets_flag, tokenize, unquote};
 use dx_path::host::Os;
 use dx_path::state::PRESET;
+
+pub const MAX_IMPORT_DEPTH: usize = 16;
 
 const MAX_CONFIG_DEPTH: usize = 32;
 
@@ -20,13 +25,18 @@ pub struct Line {
 }
 
 impl Line {
-    pub(super) fn is_user_startup(&self) -> bool {
+    #[must_use]
+    #[inline]
+    pub fn is_user_startup(&self) -> bool {
         self.command == "startup" && self.config.is_none() && !self.preset
     }
 
-    pub(super) fn is_startup_any(&self) -> bool {
+    #[must_use]
+    #[inline]
+    pub fn is_startup_any(&self) -> bool {
         self.command == "startup"
     }
+
     #[must_use]
     #[inline]
     pub fn command(&self) -> &str {
@@ -45,7 +55,9 @@ impl Line {
         &self.tokens
     }
 
-    pub(super) fn is_user_test(&self) -> bool {
+    #[must_use]
+    #[inline]
+    pub fn is_user_test(&self) -> bool {
         self.command == "test"
             && !self.preset
             && self
@@ -54,11 +66,15 @@ impl Line {
                 .is_none_or(|config| config == Os::host().as_str())
     }
 
-    pub(super) fn source(&self) -> &Path {
+    #[must_use]
+    #[inline]
+    pub fn source(&self) -> &Path {
         &self.source
     }
 
-    pub(super) const fn number(&self) -> usize {
+    #[must_use]
+    #[inline]
+    pub const fn number(&self) -> usize {
         self.number
     }
 }
@@ -136,7 +152,9 @@ pub fn load_rc(
     lines
 }
 
-pub(super) fn effective_options(lines: &[Line], command: &str, flags: &[String]) -> Vec<String> {
+#[must_use]
+#[inline]
+pub fn effective_options(lines: &[Line], command: &str, flags: &[String]) -> Vec<String> {
     let levels = levels(command);
     let mut out = Vec::new();
     let mut stack = Vec::new();
@@ -148,7 +166,9 @@ pub(super) fn effective_options(lines: &[Line], command: &str, flags: &[String])
     out
 }
 
-pub(super) fn config_names(lines: &[Line]) -> Vec<String> {
+#[must_use]
+#[inline]
+pub fn config_names(lines: &[Line]) -> Vec<String> {
     let names: BTreeSet<&str> = lines
         .iter()
         .filter_map(|line| line.config.as_deref())
@@ -156,13 +176,17 @@ pub(super) fn config_names(lines: &[Line]) -> Vec<String> {
     names.into_iter().map(str::to_owned).collect()
 }
 
-pub(super) fn config_options(lines: &[Line], command: &str, name: &str) -> Vec<String> {
+#[must_use]
+#[inline]
+pub fn config_options(lines: &[Line], command: &str, name: &str) -> Vec<String> {
     let mut out = Vec::new();
     expand_config(lines, levels(command), name, &mut Vec::new(), &mut out);
     out
 }
 
-pub(super) fn any_line_sets(lines: &[Line], names: &[&str]) -> bool {
+#[must_use]
+#[inline]
+pub fn any_line_sets(lines: &[Line], names: &[&str]) -> bool {
     lines.iter().any(|line| {
         line.tokens
             .iter()
@@ -170,7 +194,9 @@ pub(super) fn any_line_sets(lines: &[Line], names: &[&str]) -> bool {
     })
 }
 
-pub(super) fn any_user_line_sets(lines: &[Line], names: &[&str]) -> bool {
+#[must_use]
+#[inline]
+pub fn any_user_line_sets(lines: &[Line], names: &[&str]) -> bool {
     any_line_sets(
         &lines
             .iter()
@@ -181,7 +207,9 @@ pub(super) fn any_user_line_sets(lines: &[Line], names: &[&str]) -> bool {
     )
 }
 
-pub(super) fn any_unscoped_line_sets(lines: &[Line], names: &[&str]) -> bool {
+#[must_use]
+#[inline]
+pub fn any_unscoped_line_sets(lines: &[Line], names: &[&str]) -> bool {
     any_line_sets(
         &lines
             .iter()
@@ -192,7 +220,9 @@ pub(super) fn any_unscoped_line_sets(lines: &[Line], names: &[&str]) -> bool {
     )
 }
 
-pub(super) fn last_disk_cache(options: &[String]) -> Option<&str> {
+#[must_use]
+#[inline]
+pub fn last_disk_cache(options: &[String]) -> Option<&str> {
     let mut winner = None;
     for (index, option) in options.iter().enumerate() {
         let next = options.get(index.saturating_add(1)).map(String::as_str);
@@ -218,7 +248,7 @@ fn rc_files(
 ) -> Vec<PathBuf> {
     let mut files = Vec::new();
     if read_user_rc {
-        files.extend(super::system_rc(env_get, Os::host()));
+        files.extend(system_rc(env_get, Os::host()));
     }
     files.push(workspace.join(".bazelrc"));
     if read_user_rc {
@@ -401,6 +431,96 @@ fn platform_config_enabled(options: &[String]) -> bool {
     enabled
 }
 
+#[must_use]
+#[inline]
+pub fn flag_value<'text>(
+    flag: &'text str,
+    next: Option<&'text str>,
+    name: &str,
+) -> Option<&'text str> {
+    match flag.strip_prefix(name)? {
+        "" => next,
+        rest => rest.strip_prefix('='),
+    }
+}
+
+#[must_use]
+#[inline]
+pub fn sets_flag(flag: &str, name: &str) -> bool {
+    flag.strip_prefix(name)
+        .is_some_and(|rest| rest.is_empty() || rest.starts_with('='))
+}
+
+#[must_use]
+#[inline]
+pub fn system_rc(env_get: &dyn Fn(&str) -> Option<String>, os: Os) -> Option<PathBuf> {
+    match os {
+        Os::Windows => env_get("ProgramData")
+            .filter(|value| !value.is_empty())
+            .map(|data| PathBuf::from(data).join("bazel.bazelrc")),
+        _ => Some(PathBuf::from("/etc/bazel.bazelrc")),
+    }
+}
+
+#[must_use]
+#[inline]
+pub fn tokenize(line: &str) -> Vec<String> {
+    let mut tokens = Vec::new();
+    let mut current = String::new();
+    let mut in_token = false;
+    let mut quote: Option<char> = None;
+    for ch in line.chars() {
+        match quote {
+            Some(open) if ch == open => quote = None,
+            Some(_) => current.push(ch),
+            None if ch == '"' || ch == '\'' => {
+                quote = Some(ch);
+                in_token = true;
+            }
+            None if ch.is_whitespace() => {
+                if in_token {
+                    tokens.push(mem::take(&mut current));
+                    in_token = false;
+                }
+            }
+            None => {
+                current.push(ch);
+                in_token = true;
+            }
+        }
+    }
+    if in_token {
+        tokens.push(current);
+    }
+    tokens
+}
+
+#[must_use]
+#[inline]
+pub fn unquote(token: &str) -> &str {
+    token
+        .strip_prefix('"')
+        .and_then(|inner| inner.strip_suffix('"'))
+        .or_else(|| {
+            let inner = token.strip_prefix('\'')?;
+            inner.strip_suffix('\'')
+        })
+        .unwrap_or(token)
+}
+
+#[must_use]
+#[inline]
+pub fn import_path(raw: &str, workspace: &Path) -> PathBuf {
+    let relative = match raw.strip_prefix("%workspace%") {
+        Some(rest) => rest,
+        None if Path::new(raw).has_root() => return PathBuf::from(raw),
+        None => raw,
+    };
+    let mut path = workspace.to_path_buf();
+    path.extend(relative.split(['/', '\\']).filter(|part| !part.is_empty()));
+    path
+}
+
 #[cfg(test)]
-#[path = "rc_sections_tests.rs"]
-mod rc_sections_tests;
+#[path = "lib_tests.rs"]
+mod lib_tests;

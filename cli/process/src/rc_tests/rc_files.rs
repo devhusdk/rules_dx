@@ -1,9 +1,8 @@
 use super::{Machine, ws_policy};
 use crate::rc::{
-    ResolutionPaths, VerbMask, decode, downloader_config, import_path, read_file, resolution_paths,
-    system_rc,
+    ResolutionPaths, VerbMask, decode, downloader_config, read_file, resolution_paths,
 };
-use dx_path::host::Os;
+use dx_rc::import_path;
 use dx_testing::cli::strings;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -52,19 +51,6 @@ fn read_file_skips_an_rc_that_links_to_a_device() {
     assert_eq!(read_file(&path), None);
 }
 
-#[test]
-fn import_path_joins_workspace_imports_per_component() {
-    let ws = Path::new("/ws");
-    assert_eq!(
-        import_path("%workspace%/rc/nested/a.bazelrc", ws),
-        ws.join("rc").join("nested").join("a.bazelrc")
-    );
-    assert_eq!(
-        import_path("tools\\b.bazelrc", ws),
-        ws.join("tools").join("b.bazelrc")
-    );
-}
-
 #[cfg(windows)]
 #[test]
 fn import_path_reads_under_a_verbatim_workspace() {
@@ -88,24 +74,6 @@ fn verb_mask_ignores_unknown_verbs() {
     assert!(mask.contains("build"));
     assert!(!mask.contains("not-a-verb"));
     assert_eq!(VerbMask::NONE.with("not-a-verb"), VerbMask::NONE);
-}
-
-#[test]
-fn the_system_rc_is_under_program_data_on_windows_and_etc_elsewhere() {
-    let env = |name: &str| (name == "ProgramData").then(|| "C:/ProgramData".to_owned());
-    assert_eq!(
-        system_rc(&env, Os::Windows),
-        Some(PathBuf::from("C:/ProgramData").join("bazel.bazelrc"))
-    );
-    assert_eq!(system_rc(&|_| None, Os::Windows), None);
-    assert_eq!(
-        system_rc(&env, Os::Linux),
-        Some(PathBuf::from("/etc/bazel.bazelrc"))
-    );
-    assert_eq!(
-        system_rc(&env, Os::Macos),
-        Some(PathBuf::from("/etc/bazel.bazelrc"))
-    );
 }
 
 #[test]

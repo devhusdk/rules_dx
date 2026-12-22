@@ -1,9 +1,10 @@
 use super::support::{
     STREAM_BUDGET, Sink, ambient_probe_env, never, probe_argv, streamed, streamed_both,
+    until_end_of_output,
 };
 use crate::lifecycle::{
-    CleanupBudget, EnvPolicy, Exit, StreamGroup, StreamOutcome, StreamStdin, run_command_streamed,
-    run_streamed, stream_group, stream_group_for, stream_stdin, terminal_foreground,
+    EnvPolicy, Exit, StreamGroup, StreamOutcome, StreamStdin, run_command_streamed, run_streamed,
+    stream_group, stream_group_for, stream_stdin, terminal_foreground,
 };
 #[cfg(target_os = "linux")]
 use dx_os_sys::process::own_group;
@@ -25,7 +26,7 @@ fn streamed_exit_code_and_stdout_reach_the_caller() {
             group,
         );
         assert_eq!(
-            run_streamed(spec, STREAM_BUDGET, &never).expect("probe runs"),
+            run_streamed(spec, until_end_of_output(), &never).expect("probe runs"),
             StreamOutcome::Exited(Exit::Code(3))
         );
         assert_eq!(sink.bytes(), b"hello");
@@ -71,7 +72,7 @@ fn streamed_large_output_is_copied_completely() {
         StreamGroup::Owned,
     );
     assert_eq!(
-        run_streamed(spec, CleanupBudget::STANDARD, &never).expect("probe runs"),
+        run_streamed(spec, until_end_of_output(), &never).expect("probe runs"),
         StreamOutcome::Exited(Exit::Code(0))
     );
     assert_eq!(sink.bytes().len(), 0x40_0000);
@@ -147,7 +148,7 @@ fn streamed_stderr_reaches_its_own_sink() {
             group,
         );
         assert_eq!(
-            run_streamed(spec, CleanupBudget::STANDARD, &never).expect("probe runs"),
+            run_streamed(spec, until_end_of_output(), &never).expect("probe runs"),
             StreamOutcome::Exited(Exit::Code(4))
         );
         assert_eq!(out.bytes(), b"to-out");
@@ -178,7 +179,7 @@ fn a_terminal_run_without_a_tty_puts_the_child_in_its_own_group() {
         StreamGroup::Terminal,
     );
     assert_eq!(
-        run_streamed(spec, STREAM_BUDGET, &never).expect("cat runs"),
+        run_streamed(spec, until_end_of_output(), &never).expect("cat runs"),
         StreamOutcome::Exited(Exit::Code(0))
     );
     let stat = String::from_utf8(sink.bytes()).expect("utf-8 stat");
@@ -217,7 +218,7 @@ fn streamed_null_stdin_reads_end_of_file() {
     );
     spec.stdin = StreamStdin::Null;
     assert_eq!(
-        run_streamed(spec, STREAM_BUDGET, &never).expect("shell runs"),
+        run_streamed(spec, until_end_of_output(), &never).expect("shell runs"),
         StreamOutcome::Exited(Exit::Code(0))
     );
     assert_eq!(sink.bytes(), b"read=1\n");

@@ -12,7 +12,7 @@ use std::process::{Child, Command, Stdio};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, TryRecvError};
 use std::sync::{Arc, Condvar, Mutex, PoisonError};
 use std::thread;
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
 pub const MAX_HEADER_BYTES: usize = 0x0001_0000;
 
@@ -243,10 +243,10 @@ impl Session {
     pub fn shutdown(mut self) -> Result<(), Error> {
         let id = self.request("shutdown", serde_json::Value::Null)?;
         let response =
-            self.wait_response(id, "shutdown", Instant::now() + Duration::from_secs(15))?;
+            self.wait_response(id, "shutdown", Instant::now() + dx_test_wait::time_left())?;
         let _unused10 = ok_result(&response)?;
         self.notify("exit", serde_json::Value::Null)?;
-        match dx_test_wait::child_exits(&mut self.child, Duration::from_secs(15)) {
+        match dx_test_wait::child_exits(&mut self.child, dx_test_wait::time_left()) {
             Ok(_) => Ok(()),
             Err(error) => {
                 drop(self.child.kill());
@@ -915,10 +915,10 @@ mod tests {
         let _unused11 = command.args([
             format!("--stdout-text={frames}"),
             "--stderr-text=boom\n".to_owned(),
-            "--sleep-ms=600000".to_owned(),
+            "--hold".to_owned(),
         ]);
         let session = Session::from_command(command).expect("fake server starts");
-        let soon = || Instant::now() + Duration::from_secs(10);
+        let soon = || Instant::now() + dx_test_wait::time_left();
         let first = session
             .wait_publication("file:///a", false, "first", soon())
             .expect("first publication");

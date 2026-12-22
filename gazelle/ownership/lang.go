@@ -213,7 +213,7 @@ func (c *headCache) read(name string) fileHead {
 	case err == nil:
 	case listedInFamily(c.args, name):
 		common.FailRead(c.rep.Fail, languageName, c.args.Rel, name, err)
-	case errors.Is(err, fs.ErrNotExist) || errors.Is(err, errNotRegular):
+	case errors.Is(err, fs.ErrNotExist) || errors.Is(err, common.ErrNotRegular):
 	case isYAML(name):
 		fmt.Fprintf(os.Stderr, "%s: %s: skipped %s: %v\n", languageName, c.args.Rel, name, err)
 	default:
@@ -223,15 +223,9 @@ func (c *headCache) read(name string) fileHead {
 	return head
 }
 
-var errNotRegular = errors.New("not a regular file")
-
 func readHead(name string) (fileHead, error) {
-	info, err := os.Stat(name)
-	if err != nil {
+	if err := common.CheckRegular(name); err != nil {
 		return fileHead{}, err
-	}
-	if !info.Mode().IsRegular() {
-		return fileHead{}, &fs.PathError{Op: "open", Path: name, Err: errNotRegular}
 	}
 	file, err := os.Open(name)
 	if err != nil {

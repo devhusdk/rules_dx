@@ -3,6 +3,7 @@ package common
 import (
 	"io/fs"
 	"os"
+	"path"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -88,6 +89,27 @@ func parseGlob(call *build.CallExpr) globCall {
 	return g
 }
 
+func (g globCall) reaches(dir string) bool {
+	segments := strings.Split(dir, "/")
+	return slices.ContainsFunc(g.include, func(pattern string) bool {
+		return slices.ContainsFunc(expandBraces(pattern), func(p string) bool { return matchesBelow(strings.Split(p, "/"), segments) })
+	}) && !slices.ContainsFunc(g.exclude, func(pattern string) bool {
+		whole := strings.TrimSuffix(pattern, "/*")
+		return path.Base(whole) == "**" && MatchGlob(whole, dir)
+	})
+}
+
+func matchesBelow(pat, dir []string) bool {
+	if len(pat) == 0 {
+		return false
+	}
+	if pat[0] == "**" || len(dir) == 0 {
+		return true
+	}
+	ok, _ := path.Match(pat[0], dir[0])
+	return ok && matchesBelow(pat[1:], dir[1:])
+}
+
 func matchesAny(patterns []string, name string) bool {
 	return slices.ContainsFunc(patterns, func(pattern string) bool { return MatchGlob(pattern, name) })
 }
@@ -100,7 +122,6 @@ func globSources(file *rule.File, call *build.CallExpr) []string {
 		return found.([]string)
 	}
 	g := parseGlob(call)
-	nested := slices.ContainsFunc(g.include, func(pattern string) bool { return strings.Contains(pattern, "/") || pattern == "**" })
 	dir := filepath.Dir(file.Path)
 	var out []string
 	err := WalkFollow(os.DirFS(dir), ".", func(name string, isDir bool) error {
@@ -110,16 +131,15 @@ func globSources(file *rule.File, call *build.CallExpr) []string {
 			}
 			return nil
 		}
-		if !nested || slices.ContainsFunc(config.DefaultValidBuildFileNames, func(build string) bool {
-			info, err := os.Stat(filepath.Join(dir, filepath.FromSlash(name), build))
-			return err == nil && info.Mode().IsRegular()
+		if !g.reaches(name) || slices.ContainsFunc(config.DefaultValidBuildFileNames, func(build string) bool {
+			return RegularFile(filepath.Join(dir, filepath.FromSlash(name), build))
 		}) {
 			return fs.SkipDir
 		}
 		return nil
 	})
 	if err != nil {
-		return nil
+		FailRead(Errors.failFor("glob"), "glob", file.Pkg, strings.Join(g.include, ", "), err)
 	}
 	globs.Store(call, out)
 	return out

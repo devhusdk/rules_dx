@@ -20,6 +20,7 @@ members = [
   "tools/ci/docs_scope",
   "tools/ci/fill_pins",
   "tools/ci/input_validation",
+  "tools/ci/outside_repos",
   "tools/ci/producers",
   "tools/ci",
   "tools/ci/ci_workflow",

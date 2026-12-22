@@ -8,9 +8,8 @@ use std::path::{Path, PathBuf};
 use std::time::UNIX_EPOCH;
 
 use super::apply::drop_download;
-use super::plan::{
-    base_in_use, bazel_pins, drop_binary, orphaned, unpinned_bazel, unused_install_bases,
-};
+use super::plan::{bazel_pins, drop_binary, orphaned, unpinned_bazel, unused_install_bases};
+use super::reclaim::drop_base;
 use super::{DAY_SECS, STALE_AFTER_SECS, Warning};
 
 const UNUSED_AFTER_SECS: u64 = 7 * DAY_SECS;
@@ -69,9 +68,8 @@ pub(crate) fn sweep(pool: &Pool, host: &dyn Host) -> Option<Warning> {
     for base in bases {
         if host.interrupted().is_none()
             && orphaned(host, &base, UNUSED_AFTER_SECS)
-            && !base_in_use(&servers, &base)
             && snapshot.inside(&base.dir) == Some(false)
-            && host.remove_tree(&base.dir)
+            && drop_base(host, &base, None)
         {
             orphans = orphans.saturating_add(1);
         }

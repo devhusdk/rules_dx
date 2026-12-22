@@ -2,7 +2,6 @@ mod auto_sync;
 #[cfg(test)]
 mod changed_coverage_tests;
 
-mod generate;
 pub(crate) mod ide_refresh;
 mod managed;
 mod managed_codegen;
@@ -314,7 +313,7 @@ fn init_then_generate(invocation: &Invocation, env: Env<'_>) -> i32 {
     let mut generate = invocation.clone();
     generate.command = Command::Generate;
     generate.targets = Vec::new();
-    let generate_code = generate::execute_generate(
+    let generate_code = dx_exec_generate::execute_generate(
         &generate,
         Env {
             workspace: &root,
@@ -395,7 +394,7 @@ fn dispatch_inner(invocation: &Invocation, env: Env<'_>) -> i32 {
         | Command::Run
         | Command::Deploy
         | Command::Fetch => dx_exec_workflow::execute_workflow(invocation, env),
-        Command::Generate => generate::execute_generate(invocation, env),
+        Command::Generate => dx_exec_generate::execute_generate(invocation, env),
         Command::Clean => dx_exec_clean::execute_clean(
             invocation,
             env,

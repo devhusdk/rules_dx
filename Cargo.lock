@@ -297,6 +297,7 @@ name = "avro_extract"
 version = "0.0.0"
 dependencies = [
  "serde_json",
+ "thiserror 2.0.20",
 ]
 
 [[package]]
@@ -328,6 +329,7 @@ name = "beam_extract"
 version = "0.0.0"
 dependencies = [
  "serde_json",
+ "thiserror 2.0.20",
 ]
 
 [[package]]
@@ -606,6 +608,7 @@ name = "cc_extract"
 version = "0.0.0"
 dependencies = [
  "quick-xml",
+ "thiserror 2.0.20",
 ]
 
 [[package]]
@@ -885,6 +888,7 @@ name = "component_extract"
 version = "0.0.0"
 dependencies = [
  "serde_json",
+ "thiserror 2.0.20",
 ]
 
 [[package]]
@@ -1304,6 +1308,7 @@ name = "d_extract"
 version = "0.0.0"
 dependencies = [
  "serde_json",
+ "thiserror 2.0.20",
 ]
 
 [[package]]
@@ -1346,6 +1351,7 @@ name = "dart_extract"
 version = "0.0.0"
 dependencies = [
  "serde_json",
+ "thiserror 2.0.20",
 ]
 
 [[package]]
@@ -1581,6 +1587,7 @@ name = "documentation_ir"
 version = "0.0.0"
 dependencies = [
  "serde_json",
+ "thiserror 2.0.20",
 ]
 
 [[package]]
@@ -1593,6 +1600,7 @@ version = "0.0.0"
 dependencies = [
  "serde",
  "serde_json",
+ "thiserror 2.0.20",
 ]
 
 [[package]]
@@ -1722,6 +1730,9 @@ dependencies = [
 [[package]]
 name = "dx_bootstrap"
 version = "0.0.0"
+dependencies = [
+ "thiserror 2.0.20",
+]
 
 [[package]]
 name = "dx_cli"
@@ -1732,7 +1743,6 @@ dependencies = [
  "clap",
  "predicates",
  "quick-junit",
- "serde",
  "serde-sarif",
  "serde_json",
  "sevenz-rust2",
@@ -1913,6 +1923,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "dx_exec_generate"
+version = "0.0.0"
+dependencies = [
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "dx_exec_lock"
 version = "0.0.0"
 
@@ -2045,6 +2063,9 @@ dependencies = [
 [[package]]
 name = "dx_install_tools"
 version = "0.0.0"
+dependencies = [
+ "thiserror 2.0.20",
+]
 
 [[package]]
 name = "dx_js_launcher"
@@ -2068,7 +2089,6 @@ dependencies = [
  "jsonschema",
  "serde",
  "serde_json",
- "tempfile",
 ]
 
 [[package]]
@@ -2193,6 +2213,7 @@ dependencies = [
  "base64 0.23.1",
  "serde",
  "serde_json",
+ "thiserror 2.0.20",
  "yaml_serde",
 ]
 
@@ -2260,6 +2281,7 @@ dependencies = [
  "hex",
  "object",
  "serde_json",
+ "thiserror 2.0.20",
 ]
 
 [[package]]
@@ -2652,6 +2674,7 @@ name = "fortran_extract"
 version = "0.0.0"
 dependencies = [
  "serde_json",
+ "thiserror 2.0.20",
 ]
 
 [[package]]
@@ -2815,6 +2838,7 @@ name = "go_extract"
 version = "0.0.0"
 dependencies = [
  "serde_json",
+ "thiserror 2.0.20",
 ]
 
 [[package]]
@@ -2881,6 +2905,9 @@ dependencies = [
 [[package]]
 name = "haskell_extract"
 version = "0.0.0"
+dependencies = [
+ "thiserror 2.0.20",
+]
 
 [[package]]
 name = "heapless"
@@ -3456,6 +3483,7 @@ name = "julia_extract"
 version = "0.0.0"
 dependencies = [
  "serde_json",
+ "thiserror 2.0.20",
 ]
 
 [[package]]
@@ -3475,6 +3503,7 @@ name = "jvm_convert"
 version = "0.0.0"
 dependencies = [
  "serde_json",
+ "thiserror 2.0.20",
 ]
 
 [[package]]
@@ -3714,6 +3743,7 @@ name = "lua_extract"
 version = "0.0.0"
 dependencies = [
  "serde_json",
+ "thiserror 2.0.20",
 ]
 
 [[package]]
@@ -4045,6 +4075,7 @@ name = "ocaml_extract"
 version = "0.0.0"
 dependencies = [
  "serde_json",
+ "thiserror 2.0.20",
 ]
 
 [[package]]
@@ -4263,6 +4294,7 @@ name = "perl_extract"
 version = "0.0.0"
 dependencies = [
  "serde_json",
+ "thiserror 2.0.20",
 ]
 
 [[package]]
@@ -4343,6 +4375,7 @@ name = "php_extract"
 version = "0.0.0"
 dependencies = [
  "serde_json",
+ "thiserror 2.0.20",
 ]
 
 [[package]]
@@ -4427,6 +4460,7 @@ version = "0.0.0"
 dependencies = [
  "serde",
  "serde_json",
+ "thiserror 2.0.20",
 ]
 
 [[package]]
@@ -4538,6 +4572,9 @@ dependencies = [
 [[package]]
 name = "protobuf_extract"
 version = "0.0.0"
+dependencies = [
+ "thiserror 2.0.20",
+]
 
 [[package]]
 name = "pub_lock"
@@ -4563,6 +4600,7 @@ name = "python_extract"
 version = "0.0.0"
 dependencies = [
  "serde_json",
+ "thiserror 2.0.20",
 ]
 
 [[package]]
@@ -5020,6 +5058,7 @@ name = "ruby_extract"
 version = "0.0.0"
 dependencies = [
  "serde_json",
+ "thiserror 2.0.20",
 ]
 
 [[package]]
@@ -5028,6 +5067,7 @@ version = "0.0.0"
 dependencies = [
  "rustdoc-types",
  "serde_json",
+ "thiserror 2.0.20",
 ]
 
 [[package]]
@@ -5570,6 +5610,7 @@ name = "site_aggregate"
 version = "0.0.0"
 dependencies = [
  "serde_json",
+ "thiserror 2.0.20",
 ]
 
 [[package]]
@@ -5578,6 +5619,7 @@ version = "0.0.0"
 dependencies = [
  "notify",
  "serde_json",
+ "thiserror 2.0.20",
 ]
 
 [[package]]
@@ -5585,6 +5627,7 @@ name = "site_build"
 version = "0.0.0"
 dependencies = [
  "tempfile",
+ "thiserror 2.0.20",
 ]
 
 [[package]]
@@ -5592,6 +5635,7 @@ name = "site_check"
 version = "0.0.0"
 dependencies = [
  "html5gum",
+ "thiserror 2.0.20",
 ]
 
 [[package]]
@@ -5825,6 +5869,7 @@ version = "0.0.0"
 dependencies = [
  "serde",
  "serde_json",
+ "thiserror 2.0.20",
  "yaml_serde",
 ]
 
@@ -5833,6 +5878,7 @@ name = "swift_extract"
 version = "0.0.0"
 dependencies = [
  "serde_json",
+ "thiserror 2.0.20",
 ]
 
 [[package]]
@@ -6285,6 +6331,7 @@ name = "typescript_extract"
 version = "0.0.0"
 dependencies = [
  "serde_json",
+ "thiserror 2.0.20",
 ]
 
 [[package]]
@@ -6965,6 +7012,7 @@ name = "zig_extract"
 version = "0.0.0"
 dependencies = [
  "serde_json",
+ "thiserror 2.0.20",
 ]
 
 [[package]]

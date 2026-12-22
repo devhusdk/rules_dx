@@ -125,7 +125,8 @@ OVERRIDES = json.decode("""[
     "patch_strip": 1,
     "patches": [
       "rules_foreign_cc/cmake_4_1_to_4_5.patch",
-      "rules_foreign_cc/deterministic_ar.patch"
+      "rules_foreign_cc/deterministic_ar.patch",
+      "rules_foreign_cc/cmake_runtime_files.patch"
     ],
     "version": "0.17.0"
   },
@@ -277,7 +278,8 @@ OVERRIDES = json.decode("""[
     "patch_strip": 1,
     "patches": [
       "grpc-java/proto_lang_toolchain.patch",
-      "grpc-java/prebuilt_plugin.patch"
+      "grpc-java/prebuilt_plugin.patch",
+      "grpc-java/register_toolchains_dev.patch"
     ],
     "version": "1.84.0"
   },
@@ -292,6 +294,7 @@ OVERRIDES = json.decode("""[
       "rules_android/public_bzl_library.patch",
       "rules_android/python_explicit_init.patch",
       "rules_android/r8_globals_deterministic.patch",
+      "rules_android/registered_toolchains_lazy.patch",
       "rules_android/zipper_genrules.patch"
     ],
     "version": "0.8.2"

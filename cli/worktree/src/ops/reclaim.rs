@@ -2,23 +2,24 @@ use crate::WorktreeError;
 
 use crate::configs::stale_configs;
 use crate::host::{
-    DiskSpace, Download, Host, OutputBase, Server, download_stores, find_output_bases,
+    DiskSpace, Download, Host, OutputBase, Server, download_stores, find_output_bases, has_owner,
     linked_output_bases, path_key, scan_downloads, scan_output_bases,
 };
 
 use crate::pool::Pool;
 use dx_atomic_fs::lease::ExclusiveLease;
-use dx_os_sys::fs::remove_install_base;
+use dx_os_sys::fs::{empty_output_base, remove_install_base};
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
 use super::apply::drop_download;
 use super::plan::{
-    base_in_use, drop_binary, drop_config, free_slot_bases, orphaned, unpinned_bazel,
+    base_in_use, drop_binary, drop_config, free_slot_bases, occupied, orphaned, unpinned_bazel,
     unused_install_bases,
 };
 use super::release::{bases_of, stop_server};
 use super::slot::size;
+use super::trash::Trash;
 use super::{BASE_DEPTH, DAY_SECS, Reclaim, STALE_AFTER_SECS, Trigger, Warning};
 
 pub(super) const PRUNE_ADVICE: &str = "; run dx worktree prune --apply";
@@ -62,10 +63,22 @@ pub(super) fn low_disk_reading(
     (Some(space), lowest(host.output_roots(&host.servers())))
 }
 
+pub(super) fn drop_base(host: &dyn Host, base: &OutputBase, trash: Option<&Trash>) -> bool {
+    empty_output_base(
+        &base.dir,
+        || {
+            host.servers_checked()
+                .is_some_and(|servers| !base_in_use(&servers, base))
+                && !occupied(host, base)
+        },
+        |dir| trash.is_some_and(|trash| trash.take(host, dir)) || host.remove_tree(dir),
+    )
+}
+
 pub(super) fn drop_bases(host: &dyn Host, owned: &[&OutputBase]) -> bool {
     let mut gone = true;
     for base in owned {
-        gone &= host.remove_tree(&base.dir);
+        gone &= drop_base(host, base, None);
     }
     gone
 }
@@ -145,7 +158,7 @@ pub(super) fn reclaim_host_wide(
         if !disk_low(host, &base.dir) {
             continue;
         }
-        if drop_bases(host, &[base]) {
+        if drop_base(host, base, None) {
             orphans = orphans.saturating_add(1);
         }
     }
@@ -159,7 +172,7 @@ pub(super) fn reclaim_host_wide(
         if !base_stale(host, base, now) || !disk_low(host, &base.dir) {
             continue;
         }
-        if drop_scratch(host, &[base], &scratch) {
+        if drop_base(host, base, None) {
             stale_scratch = stale_scratch.saturating_add(1);
         }
     }
@@ -209,7 +222,7 @@ pub(super) fn reclaim_host_wide(
     if let Some((pool, keep)) = slots_of {
         let left: Vec<(u32, OutputBase)> = scratch
             .iter()
-            .filter(|(_, base)| base.dir.exists())
+            .filter(|(_, base)| has_owner(&base.dir))
             .cloned()
             .collect();
         let picked = free_slot_bases(pool, host, &bases, &left, Trigger::LowDisk, |record| {
@@ -222,7 +235,7 @@ pub(super) fn reclaim_host_wide(
                 } else if stop_server(host, &pool.slot_path(slot)) {
                     Some(false)
                 } else {
-                    drop_scratch(host, &owned, &left).then_some(true)
+                    drop_bases(host, &owned).then_some(true)
                 }
             });
             match dropped.flatten() {
@@ -337,25 +350,4 @@ pub(super) fn hidden_bases(
 pub(super) fn base_stale(host: &dyn Host, base: &OutputBase, now: u64) -> bool {
     host.base_last_used(&base.dir)
         .is_some_and(|used| now.saturating_sub(used) >= STALE_AFTER_SECS)
-}
-
-pub(super) fn drop_scratch(
-    host: &dyn Host,
-    owned: &[&OutputBase],
-    scratch: &[(u32, OutputBase)],
-) -> bool {
-    let mut gone = true;
-    for base in owned {
-        let in_scratch = scratch.iter().any(|(_, known)| known == *base);
-        if in_scratch
-            && host
-                .servers_checked()
-                .is_none_or(|servers| base_in_use(&servers, base))
-        {
-            gone = false;
-            continue;
-        }
-        gone &= host.remove_tree(&base.dir);
-    }
-    gone
 }

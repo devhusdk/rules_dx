@@ -42,7 +42,7 @@ mod system_tests;
 pub(crate) use self::downloads::{download_stores, download_used, scan_downloads};
 pub use self::output_bases::has_output_base;
 pub(crate) use self::output_bases::{
-    find_output_bases, linked_output_bases, scan_install_bases, scan_output_bases,
+    find_output_bases, has_owner, linked_output_bases, scan_install_bases, scan_output_bases,
 };
 pub use self::paths::same_path;
 pub(crate) use self::paths::{is_gone, path_key, resolved};

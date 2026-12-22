@@ -1,7 +1,7 @@
 #[cfg(test)]
 mod tests {
     use consumer_network::prebuilt_guard_test::placeholder_inputs;
-    use dx_nested::{Case, compose, shared_case};
+    use dx_nested::{Case, bazel_in, compose, shared_case};
     use dx_testing::Run;
     use std::collections::BTreeMap;
     use std::env;

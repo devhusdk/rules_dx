@@ -39,9 +39,8 @@ build --features=external_include_paths
 # Do the same for tools built in the exec configuration.
 build --host_features=external_include_paths
 
-# Pick Python wheels for the interpreter rules_dx registers, not rules_python's default.
-
-# Link CUDA code against the static CUDA runtime in every configuration, so tools built for the exec configuration below a CUDA target share one build.
+# Keep the Zig cache in the execution root, not in a host directory that every build shares.
+common --repo_env=RULES_ZIG_CACHE_PREFIX=bazel-out/zig-cache
 
 # Apply the linux, macos and windows config lines on matching hosts.
 common --enable_platform_specific_config
@@ -61,14 +60,14 @@ coverage --instrumentation_filter=^//
 # Instrument test targets so sources a test compiles itself are counted.
 coverage --instrument_test_targets
 
+# On Linux, give actions only the system directories, so a program installed in /usr/local/bin cannot change a result.
+common:linux --action_env=PATH=/bin:/usr/bin
+
+# On Linux, give host-tool actions that PATH too.
+common:linux --host_action_env=PATH=/bin:/usr/bin
+
 # On Linux, make the host the rules_dx platform of this host, so host and per-platform builds of a target share one configuration.
 common:linux --host_platform=@rules_dx//tools/platforms:host_platform
-
-# On Linux, keep clang quiet about compile flags it ignores at link time.
-build:linux --linkopt=-Wno-unused-command-line-argument
-
-# On Linux, keep it quiet for host tools too.
-build:linux --host_linkopt=-Wno-unused-command-line-argument
 
 # On Linux, sandboxed actions have no network unless tagged requires-network.
 build:linux --sandbox_default_allow_network=false
@@ -82,9 +81,6 @@ common:windows --action_env=PATH=/usr/bin;C:\\Windows;C:\\Windows\\System32;C:\\
 # On Windows, give host-tool actions that PATH too.
 common:windows --host_action_env=PATH=/usr/bin;C:\\Windows;C:\\Windows\\System32;C:\\Windows\\System32\\WindowsPowerShell\\v1.0
 
-# On Windows, keep the Zig cache in the execution root.
-common:windows --repo_env=RULES_ZIG_CACHE_PREFIX_WINDOWS=bazel-out/zig-cache
-
 # On Windows, give tests a runfiles directory instead of only a manifest.
 build:windows --enable_runfiles
 
@@ -96,6 +92,12 @@ common:windows --extra_execution_platforms=@rules_dx//tools/platforms:windows_ms
 
 # On Windows, name the MSVC-ABI host output directory wx.
 common:windows --override_platform_cpu_name=@rules_dx//tools/platforms:windows_msvc_host=wx
+
+# On macOS, give actions only the system directories, so a Homebrew program in /usr/local/bin cannot change a result.
+common:macos --action_env=PATH=/bin:/usr/bin
+
+# On macOS, give host-tool actions that PATH too.
+common:macos --host_action_env=PATH=/bin:/usr/bin
 
 # On macOS, make the host the rules_dx platform of this host too.
 common:macos --host_platform=@rules_dx//tools/platforms:host_platform
@@ -179,6 +181,9 @@ build --experimental_worker_sandbox_inmemory_tracking=DxQualityParse
 
 # Drop the configuration from output paths of actions that support it.
 common --experimental_output_paths=strip
+
+# Under --config=rules_xcodeproj, keep the configuration in output paths, since that config builds without a sandbox.
+common:rules_xcodeproj --experimental_output_paths=off
 
 # Compress remote cache transfers with zstd.
 common --remote_cache_compression

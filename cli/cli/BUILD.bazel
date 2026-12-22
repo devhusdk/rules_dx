@@ -693,6 +693,7 @@ rust_test(
         "tests/exec/update_consumer_tests/maven.rs",
         "tests/exec/update_consumer_tests/mod.rs",
         "tests/exec/update_consumer_tests/npm.rs",
+        "tests/exec/update_consumer_tests/rollback.rs",
         "tests/exec/update_consumer_tests/ruby.rs",
         "tests/exec/update_consumer_tests/swift.rs",
         "tests/exec/update_consumer_tests/uv.rs",

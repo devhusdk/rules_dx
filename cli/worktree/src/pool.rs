@@ -5,21 +5,17 @@ use dx_atomic_fs::lease;
 use dx_atomic_fs::lease::ExclusiveLease;
 #[cfg(unix)]
 use dx_process_core::procs;
-#[cfg(unix)]
-use std::ffi::OsStr;
 use std::fs;
 use std::fs::File;
 use std::io;
 use std::io::ErrorKind;
-#[cfg(unix)]
-use std::os::unix::ffi::OsStrExt;
 #[cfg(unix)]
 use std::os::unix::process;
 use std::path::{Path, PathBuf};
 use std::process::id as process_id;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use dx_path::state;
+use dx_path::{path_from_bytes, state};
 use dx_process::rc;
 use serde::{Deserialize, Serialize};
 
@@ -748,24 +744,8 @@ pub fn lease_for_workspace(workspace: &Path) -> Option<(PathBuf, Record)> {
     None
 }
 
-#[cfg(unix)]
-fn marker_main(bytes: &[u8]) -> PathBuf {
-    PathBuf::from(<OsStr as OsStrExt>::from_bytes(bytes))
-}
-
-#[cfg(not(unix))]
-fn marker_main(bytes: &[u8]) -> PathBuf {
-    PathBuf::from(String::from_utf8_lossy(bytes).into_owned())
-}
-
-#[cfg(unix)]
 fn marker_bytes(main: &Path) -> Vec<u8> {
-    OsStrExt::as_bytes(main.as_os_str()).to_vec()
-}
-
-#[cfg(not(unix))]
-fn marker_bytes(main: &Path) -> Vec<u8> {
-    main.to_string_lossy().into_owned().into_bytes()
+    main.as_os_str().as_encoded_bytes().to_vec()
 }
 
 fn claim_marker(marker: &Path, bytes: &[u8]) -> io::Result<bool> {
@@ -792,21 +772,21 @@ fn marker_matches(bytes: &[u8], main: &Path) -> bool {
 }
 
 fn marker_path(bytes: &[u8]) -> Option<PathBuf> {
-    let main = marker_main(marker_line(bytes));
-    main.is_absolute().then_some(main)
+    path_from_bytes(marker_line(bytes).to_vec()).filter(|main| main.is_absolute())
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    #[cfg(unix)]
     #[test]
-    fn the_marker_round_trips_a_non_utf8_path() {
-        use std::os::unix::ffi::OsStrExt as _;
-        let main = Path::new(OsStr::from_bytes(b"/work/repo-\xff"));
-        assert!(marker_matches(&marker_bytes(main), main));
-        assert!(marker_matches(b"/work/repo-\xff\n", main));
-        assert!(!marker_matches(b"/work/repo-\xef\xbf\xbd", main));
+    fn the_marker_matches_a_non_utf8_path_exactly() {
+        let name = dx_test_scratch::non_utf8_name("/work/repo-", "");
+        let main = Path::new(&name);
+        let mut marker = marker_bytes(main);
+        assert!(marker_matches(&marker, main));
+        marker.push(b'\n');
+        assert!(marker_matches(&marker, main));
+        assert!(!marker_matches(main.to_string_lossy().as_bytes(), main));
     }
 
     #[test]

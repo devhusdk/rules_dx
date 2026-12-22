@@ -126,10 +126,10 @@ The `.bazelignore` lists `.dx/local`. An existing `.bazelignore` is left alone. 
 dx: .bazelignore lacks .dx/local; add the dx lines so Bazel skips dx state
 ```
 
-If the `.gitignore` ignores all of `.dx`, it prints:
+If the `.gitignore` ignores a generated `.dx` file, it prints:
 
 ```text
-dx: .gitignore hides .dx; ignore /.dx/local/ instead of .dx/ so the generated .dx files are committed
+dx: .gitignore hides generated .dx files; ignore only /.dx/local/ so the others are committed
 ```
 
 The editor settings point at the managed interpreter and tools, with host-native names. For Rust, they point rust-analyzer at the `rules_rust` discover and flycheck launchers that `dx sync` copies to `.dx/local/ide/rust_analyzer/`. Discover and flycheck each use their own Bazel output base under `.dx/local/ide/`. An output base is the directory where Bazel keeps its build outputs. The file watcher and search exclude `bazel-*` and `.dx/local/ide/`. The settings configure language servers, not debuggers. See [Supported Surface](README.md#supported-surface).
@@ -348,7 +348,8 @@ missing or out of date. Plain `bazel` skips the import while the file does not e
   file may then be deleted. The import is added only when no line, active or
   commented, names `.dx/bazelrc`.
 - `dx check` fails when git tracks a `.bazelrc` that imports `.dx/bazelrc` and
-  does not track `.dx/bazelrc`, or when the tracked copy is stale or edited.
+  does not track `.dx/bazelrc`, when the tracked copy is stale or edited, or
+  when git tracks a file in `.dx/local/`.
 - If the root `.bazelrc` repeats lines the preset owns, or is a symlink, apply
   prints a note and adds no import.
 - Warnings are errors by default in the rules_dx wrappers. Add

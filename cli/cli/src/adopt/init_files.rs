@@ -345,7 +345,7 @@ pub(super) fn apply(
     }
     if dx_adopt::dx_config_git_ignored(root) {
         notes.push(format!(
-            "{prefix}.gitignore hides .dx; ignore /.dx/local/ instead of .dx/ so the generated .dx files are committed"
+            "{prefix}.gitignore hides generated .dx files; ignore only /.dx/local/ so the others are committed"
         ));
     }
     applied.wrote.extend(prefixed(own.wrote));

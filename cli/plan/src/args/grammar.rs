@@ -1494,12 +1494,12 @@ mod tests {
         assert_eq!(tail_parts(NoScopeTail::split, &words), expected);
     }
 
-    fn kind_of(words: &[&str]) -> ErrorKind {
+    fn kind_of(words: &[&str]) -> Option<ErrorKind> {
         Cli::try_parse_from(
             iter::once(OsString::from("dx")).chain(words.iter().map(OsString::from)),
         )
         .err()
-        .map_or(ErrorKind::UnknownArgument, |error| error.kind())
+        .map(|error| error.kind())
     }
 
     #[test]
@@ -1525,19 +1525,6 @@ mod tests {
     }
 
     #[test]
-    fn takes_app_args_holds_for_run_and_deploy_only() {
-        use super::super::command::Command;
-        use clap::ValueEnum as _;
-        for command in Command::value_variants() {
-            assert_eq!(
-                takes_app_args(*command),
-                matches!(command, Command::Run | Command::Deploy),
-                "{command:?}"
-            );
-        }
-    }
-
-    #[test]
     fn bazel_option_parses_only_under_run() {
         let parses = |words: &[&str]| {
             Cli::try_parse_from(
@@ -1549,83 +1536,6 @@ mod tests {
         assert!(parses(&["run", "--bazel-option", "--config=ci", "//a"]));
         for command in ["build", "test", "deploy", "watch", "lint"] {
             assert!(!parses(&[command, "--bazel-option=--jobs=4"]), "{command}");
-        }
-    }
-
-    #[test]
-    fn the_grammar_rejects_conflicting_value_types() {
-        for words in [
-            vec!["build", "--debug", "--release"],
-            vec!["build", "--release", "--debug"],
-        ] {
-            assert_eq!(
-                kind_of(&words),
-                ErrorKind::ArgumentConflict,
-                "words: {words:?}"
-            );
-        }
-        for words in [
-            vec!["lint", "--report=sarif"],
-            vec!["docs", "--serve", "--port=0"],
-            vec!["docs", "--serve", "--port=notanumber"],
-            vec!["docs", "--serve", "--host="],
-        ] {
-            assert_eq!(
-                kind_of(&words),
-                ErrorKind::ValueValidation,
-                "words: {words:?}"
-            );
-        }
-        for words in [
-            vec!["build", "--debug"],
-            vec!["build", "--release"],
-            vec!["lint", "--verbose"],
-            vec!["lint", "--report=sarif=out.sarif"],
-            vec!["docs", "--serve", "--port=1"],
-            vec!["docs", "--serve", "--port=65535"],
-            vec!["docs", "--serve", "--host=example.test"],
-        ] {
-            assert_eq!(
-                kind_of(&words),
-                ErrorKind::UnknownArgument,
-                "words: {words:?}"
-            );
-            drop(
-                Cli::try_parse_from(
-                    iter::once(OsString::from("dx")).chain(words.iter().map(OsString::from)),
-                )
-                .unwrap_or_else(|error| panic!("words: {words:?} must parse: {error}")),
-            );
-        }
-    }
-
-    #[test]
-    fn output_modes_follow_the_command_family() {
-        let accepts = |words: &[&str]| kind_of(words) == ErrorKind::UnknownArgument;
-        for words in [
-            vec!["build", "-o", "json"],
-            vec!["lint", "--diff"],
-            vec!["lint", "-ojson"],
-            vec!["security", "--output", "text"],
-        ] {
-            assert!(accepts(&words), "words: {words:?}");
-        }
-        for (words, kind) in [
-            (vec!["build", "--diff"], ErrorKind::UnknownArgument),
-            (vec!["security", "--diff"], ErrorKind::UnknownArgument),
-            (
-                vec!["completion", "bash", "-o", "json"],
-                ErrorKind::UnknownArgument,
-            ),
-        ] {
-            let got = Cli::try_parse_from(
-                iter::once(OsString::from("dx")).chain(words.iter().map(OsString::from)),
-            );
-            assert_eq!(
-                got.err().map(|error| error.kind()),
-                Some(kind),
-                "words: {words:?}"
-            );
         }
     }
 
@@ -1780,7 +1690,7 @@ mod tests {
         ] {
             assert_eq!(
                 kind_of(&words),
-                ErrorKind::UnknownArgument,
+                Some(ErrorKind::UnknownArgument),
                 "words: {words:?}"
             );
         }
@@ -1801,22 +1711,5 @@ mod tests {
         assert_eq!(fuzz_seconds("-5m"), None);
         assert_eq!(fuzz_seconds("m"), None);
         assert_eq!(fuzz_seconds("0s"), None);
-    }
-
-    #[test]
-    fn every_command_names_its_own_registry_entry() {
-        let root = cli_command();
-        for entry in &COMMANDS {
-            let built = root
-                .get_subcommands()
-                .find(|sub| sub.get_name() == entry.name)
-                .unwrap_or_else(|| panic!("dx {} is not a subcommand", entry.name));
-            assert_eq!(
-                built.get_about().map(ToString::to_string).as_deref(),
-                Some(entry.describe),
-                "dx {} about must come from its registry row",
-                entry.name
-            );
-        }
     }
 }

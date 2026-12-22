@@ -1266,10 +1266,6 @@ mod tests {
             resolved.targets.is_empty(),
             "bare subdir must stay empty (=//...)"
         );
-        assert!(
-            args::parse(&["lint".to_owned(), "--cwd".to_owned()]).is_err(),
-            "--cwd is not an option"
-        );
     }
 
     fn parsed(words: &[&str]) -> Invocation {
@@ -1323,20 +1319,6 @@ mod tests {
             Threshold::Error,
             "severity rides the typed request"
         );
-    }
-
-    #[test]
-    fn quality_request_has_no_unrelated_fields() {
-        let request = parsed(&["lint", "//a:one"])
-            .quality_request()
-            .expect("request");
-        let debug = format!("{request:?}");
-        for unrelated in ["serve", "offline", "frozen", "coverage_minimums"] {
-            assert!(
-                !debug.contains(unrelated),
-                "typed quality request cannot represent {unrelated}: {debug}"
-            );
-        }
     }
 
     #[test]

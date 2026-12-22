@@ -57,7 +57,7 @@ const FLUTTER_MODULE: &str = "rules_flutter";
 
 const JULIA_MODULE: &str = "rules_julia";
 
-const RULES_DX: &str = "rules_dx";
+pub const RULES_DX: &str = "rules_dx";
 
 type Dicts = HashMap<String, Vec<(String, String)>>;
 

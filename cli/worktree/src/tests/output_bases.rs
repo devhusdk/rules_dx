@@ -219,9 +219,13 @@ fn low_disk_and_a_held_slot(used: Use) {
         .expect("reclaim")
         .expect("low disk");
     let dropped = matches!(used, Use::None);
-    let message = &reclaimed.warning.message;
+    let message = &reclaimed.message;
     assert_eq!(emptied(&base), dropped, "{used:?}: {message}");
-    assert_eq!(reclaimed.removed, dropped, "{used:?}: {message}");
+    assert_eq!(
+        message.contains("; nothing to reclaim;"),
+        !dropped,
+        "{used:?}: {message}"
+    );
     assert_eq!(
         message.contains(&format!(
             "; removed the output bases of slot(s) {slot} idle for 8 hours;"

@@ -505,10 +505,14 @@ mod tests {
         write_pins(dir.path(), &empty());
         let (refused, _) = run_bin(dir.path(), 1, &fill);
         dx_testing::assert_exit_code(&refused, 1);
+        let manifest = Path::new(".").join(fill_pins::MANIFEST);
+        let bundle = Path::new(".").join(fill_pins::BUNDLE);
         assert_eq!(
             String::from_utf8_lossy(&refused.stderr),
             format!(
-                "dx-ci: gh attestation verify ./dx-sha256sums.txt --bundle ./dx-sha256sums.txt.sigstore.json --repo {REPO} --cert-identity https://github.com/devhusdk/rules_dx/.github/workflows/release.yml@refs/tags/v1.2.3 --cert-oidc-issuer https://token.actions.githubusercontent.com --source-ref refs/tags/v1.2.3 --deny-self-hosted-runners failed: gh refused\n"
+                "dx-ci: gh attestation verify {} --bundle {} --repo {REPO} --cert-identity https://github.com/devhusdk/rules_dx/.github/workflows/release.yml@refs/tags/v1.2.3 --cert-oidc-issuer https://token.actions.githubusercontent.com --source-ref refs/tags/v1.2.3 --deny-self-hosted-runners failed: gh refused\n",
+                manifest.display(),
+                bundle.display()
             )
         );
         assert_eq!(read_pins(dir.path()), empty());

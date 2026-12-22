@@ -1,7 +1,6 @@
 #[cfg(test)]
 mod tests {
     use core::fmt::Write as _;
-    use core::time::Duration;
     use std::collections::BTreeSet;
     use std::env;
     use std::fs;
@@ -40,7 +39,7 @@ mod tests {
         )
         .expect("command");
         let _configured = command.current_dir(runfiles_root()).args(args);
-        dx_testing::run_command(&mut command, Duration::from_secs(120)).expect("zanuda runs")
+        dx_testing::run_command(&mut command).expect("zanuda runs")
     }
 
     fn lint(list: &Path, report: &Path) -> Run {

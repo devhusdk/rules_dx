@@ -105,23 +105,6 @@ pub(super) fn parent_dirs(dir: &str) -> Vec<&str> {
     out
 }
 
-pub(super) fn opam_lock_inputs(dir: &str, lock_text: &str) -> (Vec<String>, Vec<String>) {
-    let json: serde_json::Value = serde_json::from_str(lock_text).unwrap_or_default();
-    let names: Vec<&str> = json
-        .get("inputs")
-        .and_then(serde_json::Value::as_object)
-        .map(|inputs| inputs.keys().map(String::as_str).collect())
-        .unwrap_or_default();
-    let pick = |suffix: &str| {
-        names
-            .iter()
-            .filter(|name| name.ends_with(suffix))
-            .map(|name| in_dir(dir, name))
-            .collect()
-    };
-    (pick(".opam"), pick(".opam.locked"))
-}
-
 pub(super) fn in_dir(dir: &str, file: &str) -> String {
     match dir {
         "." => file.to_owned(),

@@ -4,8 +4,6 @@ extern crate alloc;
 mod lib_tests;
 
 use alloc::collections::{BTreeMap, BTreeSet};
-use core::error::Error;
-use core::fmt;
 use std::path::Path;
 
 use documentation_ir::proto::{
@@ -35,22 +33,33 @@ const MESSAGE_ENUM: i32 = 4;
 const ENUM_VALUE: i32 = 2;
 const SERVICE_METHOD: i32 = 2;
 
-#[derive(Debug)]
+#[derive(Debug, thiserror::Error)]
 enum ArgsError {
-    Flag(FlagError),
+    #[error(transparent)]
+    Flag(#[from] FlagError),
+    #[error("--src '{value}' is not PROTO=PATH")]
     NotPair { value: String },
+    #[error("--src given twice for '{name}'")]
     RepeatedSrc { name: String },
 }
 
-#[derive(Debug)]
+#[derive(Debug, thiserror::Error)]
 enum ProtobufExtractError {
+    #[error("invalid IR: {0}")]
     InvalidIr(IrError),
+    #[error("invalid package '{package}'")]
     InvalidPackage { package: String },
-    Malformed(DecodeError),
+    #[error("descriptor set is malformed: {0}")]
+    Malformed(#[source] DecodeError),
+    #[error("descriptor set declares no Protobuf API of package '{package}'")]
     NoPublicApi { package: String },
+    #[error("{file} has no source info; run protoc with --include_source_info")]
     NoSourceInfo { file: String },
+    #[error("descriptor set holds '{file}', which is not one of the library's sources")]
     NotASource { file: String },
+    #[error(transparent)]
     Read(PathIoError),
+    #[error(transparent)]
     Write(WriteShardError),
 }
 
@@ -75,70 +84,6 @@ struct Builder<'file> {
     package: String,
     source: String,
     symbols: Vec<Symbol>,
-}
-
-impl fmt::Display for ArgsError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match *self {
-            Self::Flag(ref error) => fmt::Display::fmt(error, f),
-            Self::NotPair { ref value } => write!(f, "--src '{value}' is not PROTO=PATH"),
-            Self::RepeatedSrc { ref name } => write!(f, "--src given twice for '{name}'"),
-        }
-    }
-}
-
-impl Error for ArgsError {
-    fn source(&self) -> Option<&(dyn Error + 'static)> {
-        match *self {
-            Self::Flag(ref error) => Some(error),
-            Self::NotPair { .. } | Self::RepeatedSrc { .. } => None,
-        }
-    }
-}
-
-impl From<FlagError> for ArgsError {
-    fn from(error: FlagError) -> Self {
-        Self::Flag(error)
-    }
-}
-
-impl fmt::Display for ProtobufExtractError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match *self {
-            Self::Read(ref error) => fmt::Display::fmt(error, f),
-            Self::InvalidPackage { ref package } => write!(f, "invalid package '{package}'"),
-            Self::Malformed(ref error) => write!(f, "descriptor set is malformed: {error}"),
-            Self::NoSourceInfo { ref file } => write!(
-                f,
-                "{file} has no source info; run protoc with --include_source_info"
-            ),
-            Self::NotASource { ref file } => write!(
-                f,
-                "descriptor set holds '{file}', which is not one of the library's sources"
-            ),
-            Self::NoPublicApi { ref package } => write!(
-                f,
-                "descriptor set declares no Protobuf API of package '{package}'"
-            ),
-            Self::InvalidIr(ref error) => write!(f, "invalid IR: {error}"),
-            Self::Write(ref error) => fmt::Display::fmt(error, f),
-        }
-    }
-}
-
-impl Error for ProtobufExtractError {
-    fn source(&self) -> Option<&(dyn Error + 'static)> {
-        match *self {
-            Self::Read(ref error) => Some(error),
-            Self::Malformed(ref error) => Some(error),
-            Self::Write(ref error) => Some(error),
-            Self::InvalidPackage { .. }
-            | Self::NoSourceInfo { .. }
-            | Self::NotASource { .. }
-            | Self::NoPublicApi { .. }
-            | Self::InvalidIr(_) => None,
-        }
-    }
 }
 
 impl Locations {

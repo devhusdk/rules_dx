@@ -81,7 +81,7 @@
           "const": 4
         },
         "minor": {
-          "const": 7
+          "const": 8
         }
       },
       "required": [
@@ -631,6 +631,10 @@
                   "by_kind"
                 ],
                 "additionalProperties": false
+              },
+              "configured_targets": {
+                "type": "integer",
+                "minimum": 0
               },
               "critical_path_ms": {
                 "type": "integer",

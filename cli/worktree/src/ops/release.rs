@@ -11,7 +11,7 @@ use super::add::busy_error;
 use super::hold::{hold_known, holder_alive, stamp};
 use super::list::stop_check;
 use super::plan::base_in_use;
-use super::reclaim::{drop_bases, reclaim};
+use super::reclaim::{drop_base, drop_bases, reclaim};
 use super::sweep::sweep;
 use super::trash::Trash;
 use super::{
@@ -59,9 +59,7 @@ pub fn release(
         }
         None => release_external(pool, host, path, force)?,
     };
-    released
-        .warnings
-        .extend(reclaim(pool, host, None).map(|reclaimed| reclaimed.warning));
+    released.warnings.extend(reclaim(pool, host, None));
     released.warnings.extend(sweep(pool, host));
     Ok(released)
 }
@@ -104,15 +102,7 @@ pub(super) fn orphan_record(pool: &Pool, slot: u32) -> Option<Record> {
 
 pub(super) fn gone_slot(pool: &Pool, slot: u32, path: PathBuf, branch: Option<String>) -> Released {
     pool.remove(slot);
-    drop(git::run(
-        &pool.main,
-        &[
-            OsStr::new("worktree"),
-            OsStr::new("unlock"),
-            path.as_os_str(),
-        ],
-    ));
-    drop(git::run(&pool.main, &["worktree", "prune"]));
+    git::forget_worktree(&pool.main, &path);
     Released {
         already_free: true,
         branch,
@@ -347,8 +337,7 @@ pub(super) fn teardown(
         &pool.main,
         &[OsStr::new("worktree"), OsStr::new("unlock"), arg],
     ));
-    let moved = |dir: &Path| trash.is_some_and(|trash| trash.take(host, dir));
-    let gone = moved(path) || {
+    let gone = trash.is_some_and(|trash| trash.take(host, path)) || {
         drop(git::run(
             &pool.main,
             &[
@@ -360,10 +349,10 @@ pub(super) fn teardown(
         ));
         host.remove_tree(path)
     };
-    drop(git::run(&pool.main, &["worktree", "prune"]));
+    git::forget_worktree(&pool.main, path);
     let stuck = owned
         .into_iter()
-        .filter(|base| !moved(&base.dir) && !host.remove_tree(&base.dir))
+        .filter(|base| !drop_base(host, base, trash))
         .cloned()
         .collect();
     Ok(Teardown::Done { gone, stuck })

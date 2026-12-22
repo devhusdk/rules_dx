@@ -4,7 +4,7 @@ use super::{
 };
 use dx_path_core::host::Os;
 use quality_exec_schema::env_key;
-use quality_exec_schema::schema::{EXECROOT, Runfiles, SCRATCH, SCRATCH_PARENT};
+use quality_exec_schema::schema::{EXECROOT, Report, Results, Runfiles, SCRATCH, SCRATCH_PARENT};
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 

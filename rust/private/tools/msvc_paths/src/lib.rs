@@ -2,6 +2,7 @@
 #[cfg(test)]
 mod tests {
     use super::*;
+    use core::slice;
     use std::path::MAIN_SEPARATOR_STR;
 
     const ROOT: &str = r"C:\b\out\execroot\_main";
@@ -169,7 +170,7 @@ mod tests {
         let mut rewriter = Rewriter::new(&sandbox.to_string_lossy(), "../");
         rewriter.learn_resolved_roots(&sandbox, &[b.clone(), "/NOLOGO".to_owned()]);
         assert_eq!(rewriter.rewrite(&b), b);
-        rewriter.learn_resolved_roots(&sandbox, &[a.clone()]);
+        rewriter.learn_resolved_roots(&sandbox, slice::from_ref(&a));
         assert_eq!(
             rewriter.rewrite(&a).replace('\\', "/"),
             "../bazel-out/cfg/bin/linked/a.rlib"

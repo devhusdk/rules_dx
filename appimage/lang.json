@@ -18,8 +18,5 @@
   },
   "pins": [
     "pins.json"
-  ],
-  "entry_points": [
-    "appimage_package"
   ]
 }

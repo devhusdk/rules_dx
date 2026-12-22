@@ -36,7 +36,7 @@ impl Scratch {
 
 impl Drop for Scratch {
     fn drop(&mut self) {
-        if let Err(error) = dx_os_sys::fs::remove_tree(&self.0) {
+        if let Err(error) = dx_tool_sys::fs::remove_tree(&self.0) {
             tracing::info!(%error, "scratch left behind");
         }
     }

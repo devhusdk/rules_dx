@@ -52,7 +52,7 @@ fn stage_data(data: &BTreeSet<String>) -> Result<TempDir, String> {
     let stage = dx_test_scratch::scratch("wasi-data")?;
     for rel in data {
         let target = stage.path().join(rlocation_key(rel));
-        dx_os_sys_core::tree::copy(&resolve_runfiles(rel), &target)
+        dx_tool_sys::tree::copy(&resolve_runfiles(rel), &target)
             .map_err(|error| format!("cannot stage data file {rel}: {error}"))?;
     }
     Ok(stage)

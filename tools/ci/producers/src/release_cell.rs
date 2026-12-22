@@ -6,9 +6,9 @@ use std::fs::Permissions;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use dx_os_sys_core::fs::remove_tree;
 use dx_process_core::capture::{run_captured, run_checked};
 use dx_process_core::lifecycle::{Exit, run_command_streamed};
+use dx_tool_sys::fs::remove_tree;
 
 const BAZEL: &str = "bazel";
 const CODESIGN: &str = "codesign";

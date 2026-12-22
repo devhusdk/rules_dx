@@ -143,7 +143,7 @@ fn assert_login_cleaned_up(push: &SignedPush) {
         "{} was left behind",
         docker_config.display()
     );
-    for (_, entry) in dx_os_sys_core::tree::files(&push.outdir).expect("list outdir") {
+    for (_, entry) in dx_tool_sys::tree::files(&push.outdir).expect("list outdir") {
         let body = fs::read(&entry).expect("read outdir file");
         assert!(
             !String::from_utf8_lossy(&body).contains("\"auths\""),

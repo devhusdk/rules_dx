@@ -59,7 +59,7 @@ fn build(
         ],
         workspace,
     )?;
-    dx_os_sys_core::fs::remove_tree(&base).map_err(|error| error.to_string())
+    dx_tool_sys::fs::remove_tree(&base).map_err(|error| error.to_string())
 }
 
 fn diff_mode(args: &[String], cwd: &Path) -> Result<Vec<String>, String> {

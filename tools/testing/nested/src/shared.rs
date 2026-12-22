@@ -257,7 +257,7 @@ fn empty_trash(root: &Path) {
 
 #[inline]
 pub fn remove(path: &Path) {
-    if let Err(error) = dx_os_sys::fs::remove_tree(path) {
+    if let Err(error) = dx_tool_sys::fs::remove_tree(path) {
         warn(&format!("nested bazel: {error}"));
     }
 }

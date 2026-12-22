@@ -610,7 +610,7 @@ pub(super) fn scalafix_classpath(staged: &[&str], root: &Path) -> ScalafixClassp
 }
 
 fn extract_semanticdb(jar: &Path, into: &Path) -> Result<(), String> {
-    dx_os_sys_core::fs::remove_tree(into).map_err(|err| err.to_string())?;
+    dx_tool_sys::fs::remove_tree(into).map_err(|err| err.to_string())?;
     dx_archive::extract_matching(
         jar,
         dx_archive::Format::Zip,

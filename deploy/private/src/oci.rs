@@ -279,7 +279,7 @@ pub(crate) fn oci_build_layout(
     };
     commit::recover_tree_swap(&swap).map_err(io::Error::other)?;
     for stale in [&staging, &prev] {
-        dx_os_sys_core::fs::remove_tree(stale)?;
+        dx_tool_sys::fs::remove_tree(stale)?;
     }
     let reference = format!("{registry}/{repository}:{tag}");
     let staged = oci_stage_layout(image_tar_src, &staging, &reference, os, architecture)

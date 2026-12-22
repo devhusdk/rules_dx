@@ -33,8 +33,8 @@ rust_binary(
     crate_root = "src/main.rs",
     deps = [
         "//cli/bep:dx_bep",
-        "//cli/os_sys_core:dx_os_sys_core",
         "//cli/process_core:dx_process_core",
+        "//core/quality/tool_sys:dx_tool_sys",
         "//tools/ci/evidence_inputs",
         "//tools/testing:dx_testing",
     ],

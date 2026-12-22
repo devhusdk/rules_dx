@@ -43,7 +43,7 @@ fn strip(contents: &[u8], cwd: &str, os: Os) -> Vec<u8> {
 }
 
 fn strip_tree(root: &Path, cwd: &str, os: Os) -> io::Result<()> {
-    for (_, path) in dx_os_sys_core::tree::files(root)? {
+    for (_, path) in dx_tool_sys::tree::files(root)? {
         let contents = fs::read(&path)?;
         let stripped = strip(&contents, cwd, os);
         if stripped != contents {

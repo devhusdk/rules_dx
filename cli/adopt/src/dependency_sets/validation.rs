@@ -125,7 +125,7 @@ fn valid_name(name: &str) -> bool {
 
 fn escapes_workspace(path: &str) -> bool {
     path.contains('\\')
-        || dx_path_core::drive_prefix(path)
+        || dx_path::drive_prefix(path)
         || dx_path_core::join_relative("", path).is_none()
 }
 

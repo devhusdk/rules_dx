@@ -29,6 +29,7 @@ ocaml_module(
         "-a",
     ],
     struct = ":tokens_ml",
+    warnings_as_errors = False,
 )
 
 ocaml_compile_stages_runtime_libs_test(

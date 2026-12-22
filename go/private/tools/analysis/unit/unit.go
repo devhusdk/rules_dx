@@ -412,6 +412,9 @@ func runChild(tools []Tool) {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(2)
 	}
+	for _, analyzer := range analyzers {
+		honorIgnores(analyzer)
+	}
 	unitchecker.Main(analyzers...)
 }
 

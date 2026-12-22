@@ -12,6 +12,7 @@ use crate::SourceTree;
 use crate::families;
 use alloc::collections::BTreeSet;
 use dx_path::state;
+use dx_preset::PRESET_BAZEL_PIN;
 use std::path::Path;
 
 pub const GITHUB_SETTINGS_STEPS: [&str; 5] = [
@@ -138,7 +139,7 @@ pub fn plan_init_files_at(
         )
     };
     let mut files = plan_init_files_full(module_name, &branch, &extensions, &tools, provider)?;
-    if !families::has_deployment(&tree) {
+    if !families::has_deployment(&tree)? {
         files.retain(|file| file.path != ".github/workflows/release.yml");
     }
     if !root.join("BUILD").exists() && !root.join(ROOT_BUILD).exists() {
@@ -160,6 +161,11 @@ pub(super) fn plan_init_files_full(
 ) -> Result<Vec<ScaffoldFile>, AdoptError> {
     drop(validate_init_module(module_name)?);
     let mut files = vec![
+        ScaffoldFile {
+            content: format!("{PRESET_BAZEL_PIN}\n"),
+            kind: FileKind::BazelPin,
+            path: ".bazelversion".to_owned(),
+        },
         ScaffoldFile {
             content: devcontainer_json(),
             kind: FileKind::DevcontainerPins,

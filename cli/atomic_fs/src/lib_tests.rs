@@ -55,7 +55,7 @@ fn lock_exclusive_waits_then_acquires() {
     let waiter = thread::spawn(move || {
         let file = open_lock_file(&waiter_path);
         let mut waits: u32 = 0;
-        lock_exclusive_waiting(&file, Duration::from_secs(30), &mut || {
+        lock_exclusive_waiting(&file, dx_test_wait::time_left(), &mut || {
             waits += 1;
             blocked.send(()).expect("the test is listening");
         })
@@ -63,7 +63,7 @@ fn lock_exclusive_waits_then_acquires() {
         waits
     });
     waiting
-        .recv_timeout(Duration::from_secs(30))
+        .recv_timeout(dx_test_wait::time_left())
         .expect("waiter blocks on the held lock");
     drop(held);
     assert!(waiter.join().expect("waiter thread") >= 1);

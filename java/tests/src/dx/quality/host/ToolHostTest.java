@@ -117,25 +117,37 @@ public final class ToolHostTest {
                 List.of(
                     "binary=bin/tool",
                     "entry=dx.quality.host.FixtureTool.exit",
+                    "classpath=" + jar,
+                    "binary=bin/located",
+                    "entry=dx.quality.host.FixtureTool.located",
                     "classpath=" + jar),
                 "binary",
                 "entry",
                 "classpath"));
     final String binary = Path.of("bin/tool").toAbsolutePath().toString();
+    final String located = Path.of("bin/located").toAbsolutePath().toString();
+    final String directory = System.getProperty("user.dir");
     final String calls =
-        "{\"argv\":[" + quoted(binary) + ",\"0\",\"\u00e9\"]}\n{\"argv\":[\"other\",\"x\"]}\n";
+        call("elsewhere", binary, "0", "\u00e9")
+            + call("elsewhere", "other", "x")
+            + call("else/where", located);
     final ByteArrayOutputStream answers = new ByteArrayOutputStream();
     ToolHost.serve(
         new ByteArrayInputStream(calls.getBytes(StandardCharsets.UTF_8)),
         answers,
         tools,
         new CompletableFuture<>());
-    final String expected = "ran 0 4 3\n0 \u00e9err" + "spawn\n";
+    final String expected = "ran 0 4 3\n0 \u00e9err" + "spawn\n" + "ran 0 10 0\nelse/where";
     final String answered = answers.toString(StandardCharsets.UTF_8);
     expect(
         answered.equals(expected),
-        "a hosted call is answered with its output and any other is handed back",
+        "a hosted call runs in its directory and is answered with its output, any other handed"
+            + " back",
         answered);
+    expect(
+        directory.equals(System.getProperty("user.dir")),
+        "the host's own directory is back after a call",
+        System.getProperty("user.dir"));
 
     final List<String> flags = List.of(args).subList(1, args.length);
     final Ran hung = host(flags, jar, "hang");
@@ -187,9 +199,16 @@ public final class ToolHostTest {
   private static Ran run(final HostedTool tool, final String... args) throws IOException {
     final ByteArrayOutputStream stdout = new ByteArrayOutputStream();
     final ByteArrayOutputStream stderr = new ByteArrayOutputStream();
-    final int code = tool.run(List.of(args), stdout, stderr);
+    final int code = tool.run(List.of(args), "", stdout, stderr);
     return new Ran(
         code, stdout.toString(StandardCharsets.UTF_8), stderr.toString(StandardCharsets.UTF_8));
+  }
+
+  /** A call that asks the host to run {@code argv} in {@code directory}. */
+  private static String call(final String directory, final String... argv) {
+    return Stream.of(argv)
+        .map(ToolHostTest::quoted)
+        .collect(Collectors.joining(",", "{\"argv\":[", "],\"cwd\":" + quoted(directory) + "}\n"));
   }
 
   private static String quoted(final String text) {

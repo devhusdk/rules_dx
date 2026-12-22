@@ -76,6 +76,11 @@ public final class FixtureTool {
     System.out.close();
   }
 
+  /** Prints the directory it runs in. */
+  public static void located(final String... args) {
+    System.out.print(System.getProperty("user.dir") + String.join(" ", args));
+  }
+
   /** Ends the process that called the tool, then never returns. */
   public static void hang(final String... args) throws InterruptedException {
     ProcessHandle.current().children().forEach(ProcessHandle::destroyForcibly);

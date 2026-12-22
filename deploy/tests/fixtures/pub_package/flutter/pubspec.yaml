@@ -1,0 +1,8 @@
+name: dx_pub_flutter_fixture
+description: Flutter fixture package for pub_deploy.
+version: 1.1.0
+environment:
+  sdk: ^3.0.0
+dependencies:
+  flutter:
+    sdk: flutter

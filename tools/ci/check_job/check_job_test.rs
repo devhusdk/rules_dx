@@ -5,12 +5,16 @@ mod tests {
     use std::process::Command;
 
     fn run(script: &str, work: &TempDir) -> String {
+        run_with_temp(script, work, "temp")
+    }
+
+    fn run_with_temp(script: &str, work: &TempDir, temp: &str) -> String {
         let done = Command::new("bash")
             .arg(dx_testing::env_file(script))
             .current_dir(work.path())
             .env("GITHUB_BASE_REF", "main")
             .env("PATH", dx_test_git::path_with_git([]))
-            .env("RUNNER_TEMP", work.path().join("temp"))
+            .env("RUNNER_TEMP", work.path().join(temp))
             .run_output()
             .unwrap_or_else(|error| panic!("run {script}: {error}"));
         dx_testing::assert_success(&done);
@@ -69,6 +73,16 @@ mod tests {
         assert_eq!(dx_testing::read(&logs.join("test.log")), "log");
         assert!(!logs.join("test.xml").exists());
         assert!(!logs.join("test.outputs").exists());
+    }
+
+    #[test]
+    fn the_test_logs_reach_a_windows_runner_directory() {
+        let work = dx_test_scratch::tempdir("windows-test-logs");
+        dx_test_scratch::write_file(work.path(), "bazel-testlogs/a/test.log", "log");
+        let temp = r"D:\a\_temp";
+        assert_eq!(run_with_temp("DX_TEST_LOGS_SH", &work, temp), "");
+        let log = work.path().join(temp).join("test-logs/a/test.log");
+        assert_eq!(dx_testing::read(&log), "log");
     }
 
     #[test]

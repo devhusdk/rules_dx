@@ -364,11 +364,13 @@ fn a_run_without_updates_publishes_nothing() {
 #[test]
 fn an_update_may_change_the_files_of_every_dependency_set() {
     let module = dx_testing::read(&dx_testing::env_file("DX_ROOT_MODULE"));
-    let registry = dx_adopt::dependency_sets::discover(&module, &|file| Err(file.to_owned()))
+    let github = GitHub::new("allowed-files");
+    let workspace = github.harness.work().join("workspace");
+    dx_test_scratch::write_file(&workspace, "MODULE.bazel", &module);
+    let registry = dx_adopt::dependency_sets::load(&workspace)
         .expect("the root module parses")
         .expect("the root module has dependency sets");
     let protected = |file: &str| file.starts_with(".github/") || file.starts_with("tools/ci/");
-    let github = GitHub::new("allowed-files");
     github.hand_over(UPDATE, &mergeable("sets"), &|root| {
         for set in &registry.sets {
             for file in set.manifests.iter().chain(&set.locks) {

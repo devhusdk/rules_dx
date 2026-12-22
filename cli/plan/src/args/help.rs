@@ -255,7 +255,11 @@ pub(crate) fn exit_codes(command: Command) -> String {
         command,
         Command::Completion | Command::Explain | Command::Worktree
     ) {
-        codes.push("3 infrastructure failures such as a host I/O error");
+        codes.push(if runs_tests(command) {
+            "3 failed tests (Bazel's code) and infrastructure failures such as a host I/O error"
+        } else {
+            "3 infrastructure failures such as a host I/O error"
+        });
     }
     if keeps_bazel_code(command) {
         codes.push("Bazel failures preserve Bazel's code");
@@ -265,7 +269,15 @@ pub(crate) fn exit_codes(command: Command) -> String {
 }
 
 const fn keeps_bazel_code(command: Command) -> bool {
-    runs_bazel(command) && !matches!(command, Command::Lock | Command::Status)
+    matches!(command, Command::Init)
+        || (runs_bazel(command) && !matches!(command, Command::Lock | Command::Status))
+}
+
+const fn runs_tests(command: Command) -> bool {
+    matches!(
+        command,
+        Command::Bench | Command::Check | Command::Coverage | Command::Test
+    )
 }
 
 #[must_use]

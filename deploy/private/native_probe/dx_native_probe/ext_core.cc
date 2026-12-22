@@ -27,7 +27,7 @@ namespace {
 constexpr std::string_view kGreeting = "dx-native-probe native";
 constexpr Py_ssize_t kNoModuleState = -1;
 
-PyObject *Greet(PyObject * /*self*/, PyObject * /*unused*/) {
+PyObject *Greet(PyObject *, PyObject *) {
   const volatile size_t size = kGreeting.size();
   std::array<char, kGreeting.size() + 1> buffer{};
 #ifdef _MSC_VER

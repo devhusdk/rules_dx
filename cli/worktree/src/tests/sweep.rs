@@ -183,10 +183,10 @@ fn the_sweep_drops_output_bases_of_deleted_workspaces_no_server_uses() {
     let pool = fixture.pool();
     let (host, _home) = bazelisk_host(&fixture, "9.1.0\n");
     let roots = roots_of(&fixture, &host);
-    let orphan = output_base(&roots, "orphan", &fixture.cache.join("gone"));
-    let served = output_base(&roots, "served", &fixture.cache.join("also-gone"));
+    let orphan = orphan_base(&host, &roots, "orphan", &fixture.cache.join("gone"));
+    let served = orphan_base(&host, &roots, "served", &fixture.cache.join("also-gone"));
     let live = output_base(&roots, "live", &fixture.main);
-    let entered = output_base(&roots, "entered", &fixture.cache.join("gone-too"));
+    let entered = orphan_base(&host, &roots, "entered", &fixture.cache.join("gone-too"));
     host.occupied
         .lock()
         .expect("occupied")

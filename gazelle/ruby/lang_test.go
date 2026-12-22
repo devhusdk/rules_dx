@@ -263,3 +263,13 @@ func TestImportsIndexPathIdentity(t *testing.T) {
 		t.Errorf("imports = %v, want %v", got, want)
 	}
 }
+
+func TestResolveLockedGem(t *testing.T) {
+	fixture.CheckLockedImports(t, NewLanguage(), fixture.LockedImports{
+		Kind:    LibraryKind,
+		Lock:    common.LockName("ruby"),
+		Content: `{"ecosystem": "ruby", "packages": [{"name": "rspec-core", "provides": ["rspec/core"]}]}`,
+		Imports: common.WrapImportSet([]string{"rspec/core/rake_task"}),
+		Deps:    "@gems//rspec-core",
+	})
+}

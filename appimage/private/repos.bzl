@@ -30,13 +30,13 @@ _UNSUPPORTED_BUILD = """package(default_visibility = ["//visibility:public"])
 
 [filegroup(
     name = name,
-    target_compatible_with = ["@platforms//:incompatible"],
+    target_compatible_with = ["@platforms//:incompatible", "%s"],
 ) for name in ["tools", "runtime_x86_64", "runtime_aarch64"]]
 """
 
 def unsupported_build():
     """Returns the BUILD text of the tool repository on a host without pinned tools."""
-    return _UNSUPPORTED_BUILD
+    return _UNSUPPORTED_BUILD % Label("//core/platforms:appimage_unsupported")
 
 def hub_build():
     """Returns the BUILD text of the tool repository."""

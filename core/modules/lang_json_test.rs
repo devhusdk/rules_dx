@@ -349,7 +349,7 @@ mod tests {
         let root = dx_testing::rules_dx_source().unwrap();
         let tools = fs::read_to_string(root.join("tools/quality/family_tools.bzl"))
             .expect("family_tools.bzl");
-        let mut expected = BTreeSet::from(["//core/modules:platforms.bzl".to_owned()]);
+        let mut expected = BTreeSet::from(["//core/quality:tool_defs.bzl".to_owned()]);
         for dir in language_dirs(&root) {
             for file in tools_files(&root.join(&dir).join("private/quality")) {
                 expected.extend([format!("//{}/private/quality:{file}", dir.display())]);

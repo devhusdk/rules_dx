@@ -174,6 +174,21 @@ cc_library(
     deps = [":dep"],
 )
 
+dx_cc_library(
+    name = "tidy_gated",
+    srcs = ["tidy_gated.c"],
+    aspect_hints = [":tidy_config"],
+    tags = ["manual"],
+)
+
+dx_cc_library(
+    name = "tidy_gated_windows",
+    srcs = ["tidy_gated.c"],
+    aspect_hints = [":tidy_config"],
+    platforms = ["windows_x86_64"],
+    tags = ["manual"],
+)
+
 cc_library(
     name = "external_type_dirty",
     srcs = ["external_type_dirty.c"],

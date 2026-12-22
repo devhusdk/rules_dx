@@ -15,20 +15,20 @@ TOOLS = {
         "config": real_config_flag("//config:config_csharpier"),
         "engine": "split",
         "kind": "executable",
-        "resources": "heavy",
+        "resources": "light",
         "shard": "dotnet",
     },
     "fantomas": {
         "engine": "split",
         "kind": "executable",
-        "resources": "heavy",
+        "resources": "light",
         "shard": "dotnet",
     },
     "fsharplint": {
         "config": real_config_flag("//config:config_fsharplint"),
         "engine": "split",
         "kind": "executable",
-        "resources": "heavy",
+        "resources": "node",
         "shard": "dotnet",
     },
     "csc": {

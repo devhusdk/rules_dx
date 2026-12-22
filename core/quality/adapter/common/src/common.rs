@@ -519,12 +519,6 @@ pub fn last_lines(output: &str) -> String {
 
 #[must_use]
 #[inline]
-pub fn point(line: u64, column: u64) -> (TextPosition, Option<TextPosition>) {
-    (TextPosition { column, line }, None)
-}
-
-#[must_use]
-#[inline]
 pub fn missing(tool: &'static str, what: &str, line: &str) -> ParseError {
     ParseError::shape(tool, format!("malformed {what}: {line}"))
 }

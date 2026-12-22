@@ -78,7 +78,7 @@ fn located_error(line: &str, files: &[&str]) -> Option<FileFinding> {
             rest.split_once(':').map_or("", |(_, tail)| tail),
             "syntax",
         ),
-        (None, _) => (1, 1, rest, "file"),
+        (None, _) => (0, 0, rest, "file"),
     };
     let trimmed = message.trim();
     if trimmed.is_empty() {
@@ -199,10 +199,7 @@ mod tests {
         let read = "src/dirty.erl: no such file or directory\n";
         let read_findings = parse_erlfmt(b"", read.as_bytes(), Some(4i32), &files).expect("parsed");
         assert_eq!(read_findings[0].finding.rule_id, "file");
-        assert_eq!(
-            read_findings[0].finding.start,
-            TextPosition { line: 1, column: 1 }
-        );
+        assert_eq!(read_findings[0].finding.start, TextPosition::FILE);
         let lined = "src/bad.erl:7: bad attribute\n";
         let lined_findings =
             parse_erlfmt(b"", lined.as_bytes(), Some(4i32), &files).expect("parsed");

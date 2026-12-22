@@ -100,10 +100,9 @@ fn problem_finding(
             if shown == root_display {
                 (position, message.to_owned())
             } else {
-                let TextPosition { line, column } = position;
                 (
                     TextPosition::FILE,
-                    format!("{shown}:{line}:{column}: {message}"),
+                    format!("{}: {message}", position.shown_in(&shown)),
                 )
             }
         }
@@ -231,14 +230,17 @@ mod tests {
 
     #[test]
     fn redocly_fragment_findings_land_on_the_root() {
-        let body = problem("struct", "error", "api/schemas/pet.yaml", 4, 11);
-        let findings = parse(&report(1, 0, &body), Some(1i32)).expect("parsed");
-        assert_eq!(findings[0].file, ROOT);
-        assert_eq!(findings[0].finding.place(), Place::File);
-        assert_eq!(
-            findings[0].finding.message,
-            "api/schemas/pet.yaml:4:11: bad struct"
-        );
+        let placed = problem("struct", "error", "api/schemas/pet.yaml", 4, 11);
+        let unplaced = placed.replace(r#""start":{"line":4,"col":11},"#, "");
+        for (body, want) in [
+            (placed, "api/schemas/pet.yaml:4:11: bad struct"),
+            (unplaced, "api/schemas/pet.yaml: bad struct"),
+        ] {
+            let findings = parse(&report(1, 0, &body), Some(1i32)).expect("parsed");
+            assert_eq!(findings[0].file, ROOT);
+            assert_eq!(findings[0].finding.place(), Place::File);
+            assert_eq!(findings[0].finding.message, want);
+        }
     }
 
     #[test]

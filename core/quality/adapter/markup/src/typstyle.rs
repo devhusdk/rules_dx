@@ -94,7 +94,7 @@ pub fn parse_typstyle(
             String::new(),
             "syntax error: the source is erroneous".to_owned(),
             ToolSeverity::Error,
-            TextPosition { line: 1, column: 1 },
+            TextPosition::FILE,
             ColumnEncoding::Scalars,
         ));
     }

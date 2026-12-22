@@ -26,12 +26,10 @@ fn span(place: Option<&serde_json::Value>) -> (TextPosition, Option<TextPosition
             .and_then(serde_json::Value::as_u64)
     };
     let start = TextPosition::reported(line("StartLine"), None);
-    let end = line("EndLine")
-        .filter(|last| *last > start.line)
-        .map(|last| TextPosition {
-            line: last,
-            column: 1,
-        });
+    let end = line("EndLine").map(|last| TextPosition {
+        line: last,
+        column: 1,
+    });
     (start, end)
 }
 

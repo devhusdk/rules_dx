@@ -71,7 +71,7 @@ fn close_syntax(syntax: &mut Option<(&str, usize)>, findings: &mut Vec<FileFindi
             "syntax".to_owned(),
             "was not formatted due to syntax errors".to_owned(),
             ToolSeverity::Error,
-            TextPosition { line: 1, column: 1 },
+            TextPosition::FILE,
             ColumnEncoding::Scalars,
         ));
     }

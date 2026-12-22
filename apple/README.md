@@ -115,9 +115,9 @@ bazel test //:ledger_app_test
 The build writes:
 
 - `bazel-bin/<package>/<name>.ipa`: the app.
-- `bazel-bin/<package>/<name>_library.txt`: the cell, SDK, SDK version,
-  `min_os`, Xcode, and each archive's arch, platform, and minimum OS.
-  Linking waits for this check.
+- `bazel-bin/<package>/<name>_library.txt`: the platform, SDK, SDK
+  version, `min_os`, Xcode, and each archive's arch, platform, and
+  minimum OS. Linking waits for this check.
 
 `apple_ios_app_test` creates and boots a new simulator of `device_type`
 on the exact iOS `os_version` runtime. It runs the XCTest cases inside
@@ -131,8 +131,8 @@ no simulator; the test never falls back to another runtime. An
 The build fails before linking when:
 
 - the library links no static archive or lacks `CcInfo`;
-- an archive misses the cell's arch, is built for another platform
-  (`iphoneos`, `macosx`), or needs a newer iOS than the app;
+- an archive misses the arch of the app's platform, is built for another
+  platform (`iphoneos`, `macosx`), or needs a newer iOS than the app;
 - no Xcode resolves, as on a Linux host, or Bazel resolved a different
   Xcode than the selected one;
 - `min_os` is newer than the iOS SDK of the selected Xcode;
@@ -389,8 +389,9 @@ under `Frameworks/`. Load its resources with
 
 `bazel-bin/<package>/<name>_library.txt` records each framework binary's
 arch, platform, and minimum OS. The app build fails when the imported
-XCFramework has no slice for the cell, or the slice binary misses the
-arch, is built for another platform, or needs a newer iOS than the app.
+XCFramework has no slice for the app's platform, or the slice binary
+misses the arch, is built for another platform, or needs a newer iOS
+than the app.
 
 ### macOS apps
 
@@ -419,7 +420,7 @@ apple_macos_app(
 ```
 
 - `platforms`: at most one platform, `macos_arm64`. Unset uses the
-  current target platform. The bundle always builds for macos/arm64, so
+  current target platform. The bundle always builds for `macos_arm64`, so
   there is no universal app: two platforms fail with
   "platforms takes exactly one platform, got 2", and an x86_64
   macOS platform fails with "arch 'x86_64' is outside macos".
@@ -459,7 +460,7 @@ The identity JSON holds `identity` (`bundle_id`, `executable`,
 (`frameworks`, `plugins`, `resources`), and `signing` (`signature`,
 `executable_sha256`).
 
-The app builds for macos/arm64. The check fails the build when:
+The app builds for `macos_arm64`. The check fails the build when:
 
 - `min_os` is newer than the macOS SDK of the selected Xcode;
 - an `Info.plist` key, the architecture, or the build platform differs

@@ -5,6 +5,7 @@ load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
 load("//ruby/private:gems_repo.bzl", "executable_names")
 load("//rust:defs.bzl", "rust_test")
 load("//tools/ide:ide_acquisition.bzl", "ide_acquisition_test")
+load("//tools/testing:no_build_paths.bzl", "no_build_paths_test")
 load("//tools/testing:rebuilt_identical.bzl", "rebuilt_identical_test")
 load(":defs_tests.bzl", "ruby_wrapper_contract_tests")
 load(":toolchain_tests.bzl", "ruby_crlf_tests", "ruby_gems_frozen_tests", "ruby_metadata_tests", "ruby_ri_docs_tests", "ruby_toolchain_contract_tests")
@@ -94,6 +95,13 @@ rebuilt_identical_test(
     size = "medium",
     target = ":installed_gems",
     target_compatible_with = ["@platforms//os:linux"],
+)
+
+no_build_paths_test(
+    name = "bundle_install_paths_test",
+    size = "small",
+    target_compatible_with = ["@platforms//os:linux"],
+    targets = [":installed_gems"],
 )
 
 rust_test(

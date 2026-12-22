@@ -285,7 +285,7 @@ fn dx_rendered(line: &str) -> bool {
     !entry.contains(" -> ")
         && path.starts_with(state::DX_DIR)
         && path != Path::new(state::DX_DIR)
-        && !path.starts_with(state::LOCAL_DIR)
+        && !path.starts_with(state::KEPT_DIR)
 }
 
 fn bazel_link(checkout: &Path, line: &str, prefix: &str) -> bool {

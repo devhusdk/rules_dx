@@ -12,7 +12,7 @@ use dx_env::{RefreshOptions, identity_hex, parse_staged, refresh};
 use dx_error::DxError;
 use dx_path::host::Os;
 
-const ABOUT: &str = "install the staged environment tree into .dx/local/bin";
+const ABOUT: &str = "install the staged environment tree into .cache/dx/bin";
 const METADATA_CANDIDATES: &[(&str, &str)] = &[
     ("rules_dx/core/env/default_tree.metadata.json", "_main"),
     ("_main/core/env/default_tree.metadata.json", "_main"),
@@ -473,15 +473,15 @@ mod tests {
         let identity = "ab".repeat(32);
         assert_eq!(
             RefreshOutcome::AlreadyCurrent.message(3, &identity),
-            format!("dx sync: already current (.dx/local/bin {identity})")
+            format!("dx sync: already current (.cache/dx/bin {identity})")
         );
         assert_eq!(
             RefreshOutcome::InstalledFresh.message(3, &identity),
-            format!("dx sync: installed 3 tool(s) (.dx/local/bin {identity})")
+            format!("dx sync: installed 3 tool(s) (.cache/dx/bin {identity})")
         );
         assert_eq!(
             RefreshOutcome::InstalledReplacement.message(3, &identity),
-            format!("dx sync: replaced managed tree with 3 tool(s) (.dx/local/bin {identity})")
+            format!("dx sync: replaced managed tree with 3 tool(s) (.cache/dx/bin {identity})")
         );
     }
 }

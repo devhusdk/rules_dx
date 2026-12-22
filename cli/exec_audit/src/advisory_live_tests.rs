@@ -58,7 +58,7 @@ fn yanked_versions_are_fetched_per_missing_package() {
     );
     assert_eq!(hits[0].package, "serde");
     let cached =
-        fs::read_to_string(workspace.join(format!(".dx/local/advisory/{TODAY}/cargo-yanked.json")))
+        fs::read_to_string(workspace.join(format!(".cache/dx/advisory/{TODAY}/cargo-yanked.json")))
             .expect("cached");
     assert_eq!(cached, r#"{"serde":["1.0.100"]}"#);
     fs::remove_dir_all(&upstream).expect("drop mirror");

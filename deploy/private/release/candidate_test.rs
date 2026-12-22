@@ -281,7 +281,7 @@ local_path_override(\n    module_name = \"rules_dx\",\n    path = \"../..\",\n)\
                 "{path} missing: {names:?}"
             );
         }
-        let local = member(".dx/local/");
+        let local = member(".cache/dx/");
         assert!(
             !names.iter().any(|name| name.starts_with(&local)),
             "local state shipped: {names:?}"

@@ -98,7 +98,7 @@ fn consumer_security_reports_each_image_finding_with_one_row_and_fails_on_high()
         .find(|argv| argv[0] == hermetic_trivy() && argv.iter().any(|arg| arg == "--input"))
         .expect("trivy");
     let cache = harness.workspace.join(format!(
-        ".dx/local/advisory/{}/trivy",
+        ".cache/dx/advisory/{}/trivy",
         super::super::test_support::TEST_AUDIT_TODAY
     ));
     assert!(

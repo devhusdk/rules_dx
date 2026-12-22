@@ -70,7 +70,7 @@ With no scope, `dx docs` builds every docs target in the repository (`//...`). `
 
 A scope with no docs targets builds nothing and exits `0`.
 
-When the scope has no docs site but has libraries with doc shards, `dx docs` renders their API into `.dx/local/docs/index` and prints `Docs index: <path>/index.html`.
+When the scope has no docs site but has libraries with doc shards, `dx docs` renders their API into `.cache/dx/docs/index` and prints `Docs index: <path>/index.html`.
 
 Rustdoc lints from a crate's `lint_config` apply to its docs.
 

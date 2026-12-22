@@ -60,7 +60,7 @@ pub(crate) fn after_success(invocation: &Invocation, env: &mut Env<'_>) {
         if setup_hex(workspace) != before {
             dx_output::write_stderr(
                 env.err,
-                format_args!("dx: synced .dx/local (codegen changed)\n"),
+                format_args!("dx: synced .cache/dx (codegen changed)\n"),
             );
         }
         return;
@@ -137,7 +137,7 @@ mod tests {
         assert_eq!(code, 0i32, "{out}{err}");
         assert_eq!(syncs(&harness), 1);
         assert!(
-            err.contains("dx: synced .dx/local (codegen changed)"),
+            err.contains("dx: synced .cache/dx (codegen changed)"),
             "{err}"
         );
     }
@@ -149,7 +149,7 @@ mod tests {
         let (code, out, err) = harness.run(&["build", "--output=json"]);
         assert_eq!(code, 0i32, "{out}{err}");
         assert_eq!(syncs(&harness), 1);
-        assert!(err.contains("dx: synced .dx/local"), "{err}");
+        assert!(err.contains("dx: synced .cache/dx"), "{err}");
         let events = json_events(&out);
         let kinds = event_kinds(&events);
         assert_eq!(

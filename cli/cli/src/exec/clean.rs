@@ -236,7 +236,7 @@ mod tests {
     use std::path::PathBuf;
 
     fn local(harness: &Harness, name: &str) -> PathBuf {
-        harness.workspace.join(".dx/local").join(name)
+        harness.workspace.join(".cache/dx").join(name)
     }
 
     fn fill(harness: &Harness, name: &str) {
@@ -290,7 +290,7 @@ mod tests {
             assert!(local(&harness, name).join("data").exists(), "{name} lost");
         }
         assert_eq!(next_steps(&out), ["dx sync"], "{out}");
-        assert!(out.contains("removed .dx/local/bin ("), "{out}");
+        assert!(out.contains("removed .cache/dx/bin ("), "{out}");
         assert!(harness.build_argv.borrow().is_empty(), "no Bazel launch");
     }
 
@@ -344,8 +344,8 @@ mod tests {
         let notices: Vec<_> = events_of_kind(&events, "notice");
         assert_eq!(notices.len(), 3, "{out}");
         assert!(notices.iter().all(|n| n["code"] == "clean_removed"));
-        assert_eq!(notices[0]["path"], ".dx/local/bin");
-        assert_eq!(notices[0]["message"], "removed .dx/local/bin (1 bytes)");
+        assert_eq!(notices[0]["path"], ".cache/dx/bin");
+        assert_eq!(notices[0]["message"], "removed .cache/dx/bin (1 bytes)");
         assert_eq!(notices[2]["message"], "removed 2 paths (2 bytes)");
         assert_eq!(events.last().expect("finished")["exit_code"], 0i32);
     }

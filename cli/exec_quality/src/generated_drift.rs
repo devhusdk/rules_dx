@@ -4,7 +4,7 @@ use std::fs;
 use dx_adopt::SourceTree;
 use dx_adopt::preset::BAZELRC;
 use dx_output::{DiagnosticEvent, Severity};
-use dx_path::state::{LOCAL_DIR, PRESET};
+use dx_path::state::{DX_DIR, LOCAL_DIR, PRESET};
 use dx_plan::resolve::QueryRunner;
 
 use dx_exec_core::common::git_output;
@@ -26,7 +26,7 @@ pub(crate) fn findings(
         runner,
         workspace,
         "ls-files",
-        &["ls-files", "-z", "--", ".dx", BAZELRC],
+        &["ls-files", "-z", "--", DX_DIR, LOCAL_DIR, BAZELRC],
     ) else {
         return Vec::new();
     };
@@ -47,7 +47,7 @@ pub(crate) fn findings(
         runner,
         workspace,
         "diff",
-        &["diff", "--relative", "--name-only", "-z", "--", ".dx"],
+        &["diff", "--relative", "--name-only", "-z", "--", DX_DIR],
     )
     .ok()
     .map(|out| paths(&out));
@@ -155,7 +155,7 @@ mod tests {
             dx_test_scratch::write(&root, "MODULE.bazel", "").unwrap();
             dx_test_scratch::write(&root, "dx.toml", "").unwrap();
             dx_test_scratch::write(&root, "pkg/a.py", "").unwrap();
-            dx_test_scratch::write(&root, ".gitignore", "/.dx/local/\n").unwrap();
+            dx_test_scratch::write(&root, ".gitignore", "/.cache/dx/\n").unwrap();
             let _unused2 = dx_generate::sync(&root, &mut || {
                 dx_adopt::detected_families(&SourceTree::changing(&root))
             })

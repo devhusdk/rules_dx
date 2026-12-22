@@ -369,8 +369,7 @@ fn fetched_day(root: &Path, day: &str) -> PathBuf {
 
 fn advisory_dir(options: &Options, day: &str) -> PathBuf {
     Path::new(&options.workspace)
-        .join(".dx")
-        .join("local")
+        .join(".cache/dx")
         .join("advisory")
         .join(day)
 }
@@ -380,7 +379,7 @@ fn bootstrap_without_advisory_data_installs_only_the_launcher() {
     let (root, options) = bundle_with_launcher("dx-bootstrap-launcher-only-", b"launcher");
     run(&options, "linux", "x86_64").expect("bootstrap");
     assert!(root.path().join("bin").join("bazel").is_file());
-    assert!(!Path::new(&options.workspace).join(".dx").exists());
+    assert!(!Path::new(&options.workspace).join(".cache").exists());
 }
 
 #[test]
@@ -439,7 +438,7 @@ fn advisory_data_that_is_not_a_fetched_day_is_refused_before_install() {
     );
     assert_eq!(
         error.to_string(),
-        format!("advisory dir must be a .dx/local/advisory/YYYY-MM-DD day: {raw}")
+        format!("advisory dir must be a .cache/dx/advisory/YYYY-MM-DD day: {raw}")
     );
     assert!(!root.path().join("bin").exists());
     options.advisory = Some("/nonexistent/advisory/2026-01-01".to_owned());

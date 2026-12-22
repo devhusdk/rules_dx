@@ -127,7 +127,7 @@ fn workflow_json_lifecycle_and_build_status() {
 #[test]
 fn workflow_json_removes_stale_default_results_before_an_early_failure() {
     let mut harness = Harness::new("wf-stale-results");
-    let stale = harness.workspace.join(".dx/local/results.json");
+    let stale = harness.workspace.join(".cache/dx/results.json");
     fs::create_dir_all(stale.parent().expect("parent")).expect("dx dir");
     fs::write(&stale, "stale").expect("stale results");
     harness.io_error = true;
@@ -147,7 +147,7 @@ fn workflow_json_removes_stale_default_results_before_a_report_error() {
         ("wf-stale-bogus", &["--report=bogus=x"][..]),
     ] {
         let harness = Harness::new(name);
-        let stale = harness.workspace.join(".dx/local/results.json");
+        let stale = harness.workspace.join(".cache/dx/results.json");
         fs::create_dir_all(stale.parent().expect("parent")).expect("dx dir");
         fs::write(&stale, "stale").expect("stale results");
         let mut args = vec!["test", "--output=json"];
@@ -164,7 +164,7 @@ fn workflow_json_removes_stale_default_results_before_a_report_error() {
 #[test]
 fn workflow_json_keeps_default_results_when_a_results_report_is_requested() {
     let mut harness = Harness::new("wf-keep-results");
-    let stale = harness.workspace.join(".dx/local/results.json");
+    let stale = harness.workspace.join(".cache/dx/results.json");
     fs::create_dir_all(stale.parent().expect("parent")).expect("dx dir");
     fs::write(&stale, "stale").expect("stale results");
     harness.io_error = true;
@@ -186,7 +186,7 @@ fn workflow_json_keeps_default_results_when_a_results_report_is_requested() {
 #[test]
 fn workflow_json_build_keeps_stale_results_on_a_report_error() {
     let harness = Harness::new("wf-build-keep-results");
-    let stale = harness.workspace.join(".dx/local/results.json");
+    let stale = harness.workspace.join(".cache/dx/results.json");
     fs::create_dir_all(stale.parent().expect("parent")).expect("dx dir");
     fs::write(&stale, "stale").expect("stale results");
     let (code, out, _) = harness.run(&["build", "--output=json", "--report=bogus=x"]);

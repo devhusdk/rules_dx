@@ -27,7 +27,7 @@ fn prune_ignores_untagged_and_symlinked_dirs() {
     host.live(10);
     let (cache, _, path) = cache_fixture(&fixture, &host, &pool);
     fs::remove_dir_all(&cache).expect("remove");
-    fs::create_dir_all(path.join(".dx").join("plain")).expect("plain");
+    fs::create_dir_all(state::local_dir(&path).join("plain")).expect("plain");
     let real = fixture.cache.join("elsewhere");
     fs::create_dir_all(&real).expect("real");
     fs::write(
@@ -35,7 +35,7 @@ fn prune_ignores_untagged_and_symlinked_dirs() {
         "Signature: 8a477f597d28d172789f06886806bc55\n",
     )
     .expect("tag");
-    dx_os_sys_core::fs::link_dir(&real, &path.join(".dx").join("link")).expect("link");
+    dx_os_sys_core::fs::link_dir(&real, &state::local_dir(&path).join("link")).expect("link");
     let plan = ops::prune_plan(&pool, &host, ops::Trigger::OnDemand).expect("plan");
     assert!(plan.caches.is_empty(), "{:?}", plan.caches);
 }

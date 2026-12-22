@@ -888,7 +888,7 @@ pub(crate) fn assert_refused(refuse: impl Fn(&FakeHost, &ops::Added)) {
 }
 
 pub(super) fn commit_in(path: &Path, name: &str) {
-    fs::write(path.join(name), "n\n").expect("write");
+    dx_testing::write(&path.join(name), "n\n");
     drop(dx_test_git::git_ok(path, path, &["add", name]));
     drop(dx_test_git::git_ok(
         path,
@@ -904,7 +904,7 @@ pub(crate) fn rebuilt_state(slot: &Path) -> PathBuf {
 pub(crate) fn ignore_dx_local(fixture: &Fixture) {
     dx_testing::write(
         &fixture.main.join(".git/info/exclude"),
-        ".dx/local/\n.dx/bazelrc\n",
+        ".cache/dx/\n.dx/bazelrc\n",
     );
 }
 
@@ -958,7 +958,7 @@ pub(crate) fn output_base(roots: &Path, name: &str, workspace: &Path) -> PathBuf
 }
 
 pub(crate) fn tagged_cache(slot: &Path, name: &str) -> PathBuf {
-    let dir = slot.join(".dx").join(name);
+    let dir = state::local_dir(slot).join(name);
     fs::create_dir_all(&dir).expect("cache dir");
     fs::write(
         dir.join("CACHEDIR.TAG"),

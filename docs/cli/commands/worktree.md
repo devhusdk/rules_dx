@@ -188,7 +188,7 @@ each item again right before it deletes it. A kept item prints its reason:
 | `not_a_checkout` | has no `.git`. |
 
 These ignored files do not count: `bazel-*` links, files `.worktreeinclude` copied that you did not change, and
-`.dx/local/`, except your data in `advisory/`, `bench/`, `fuzz/`, `launcher/`, `timings/` and
+`.cache/dx/`, except your data in `advisory/`, `bench/`, `fuzz/`, `launcher/`, `timings/` and
 `remote_cache.bazelrc`.
 
 ## When a slot is in use

@@ -111,7 +111,7 @@ With neither `--debug` nor `--release`, dx uses the `dx_build_dev` build mode. `
 - CPU time per action mnemonic, from the build event stream (absent for `run`);
 - the ten slowest actions and the repository fetch time.
 
-The trace goes to `.dx/local/timings/<run id>.json.gz`. dx keeps the last five. The report goes to `.dx/local/timings/report.json`. With `--output=json`, the report is the message of a `timings_report` notice.
+The trace goes to `.cache/dx/timings/<run id>.json.gz`. dx keeps the last five. The report goes to `.cache/dx/timings/report.json`. With `--output=json`, the report is the message of a `timings_report` notice.
 
 To keep a trace of every Bazel `build`, `test`, `coverage` and `run` call dx makes, including the ones inside `dx check`, set `DX_PROFILE_DIR=<dir>`. dx creates the directory if it is missing and stops if it cannot. Each call writes a trace to `<dir>/<time>-<pid>-<n>-<verb>.json.gz` and a compact execution log, which lists every action with its cache result, to `<dir>/<time>-<pid>-<n>-<verb>.execlog.zst`. dx keeps them all and prints no report. A `--profile` in your Bazel options turns off the dx trace. A `--execution_log_compact_file`, `--execution_log_json_file` or `--execution_log_binary_file` in your Bazel options or in a `.bazelrc` line that applies to the call turns off the dx execution log.
 
@@ -144,7 +144,7 @@ dx build --platform //tools:board //firmware/...
 - A target that sets [`platforms`](https://github.com/devhusdk/rules_dx/blob/main/platforms/README.md) keeps its own choice when the platform is not on its list.
 - dx skips the targets that cannot build for the platform and prints how many.
 - Tests and `dx run` start the program they built, so they need a machine that can run it.
-- The run does not refresh `.dx/local`, which is for the host.
+- The run does not refresh `.cache/dx`, which is for the host.
 
 ## Bazel options
 
@@ -223,7 +223,7 @@ Pass `--report <kind>=<path>`. Repeat it for more reports. `-` writes to stdout.
 - Relative paths start at the workspace root.
 - Parent directories must exist.
 - Two reports with the same path fail before anything runs.
-- With `--output=json` and no `results` report, `dx test` writes `.dx/local/results.json`.
+- With `--output=json` and no `results` report, `dx test` writes `.cache/dx/results.json`.
 
 The `results` file has `record_version`, `exit_code`, `run_id`, `complete`, and `results`. `run_id` matches `command_finished.run_id`. Each result has `target`, `outcome`, `shard`, `duration_millis`, and, when Bazel reports them, `size` (`small`, `medium`, `large` or `enormous`) and `timeout_seconds`. A cached result keeps the time of the run that produced it.
 
@@ -239,9 +239,9 @@ Each failure has `target`, `configuration`, `stage`, `category`, `action`, `diag
 
 dx drops command lines and never reports environment variables.
 
-## Keeping `.dx/local` in step
+## Keeping `.cache/dx` in step
 
-After `dx build`, `dx test`, `dx coverage`, `dx run` or `dx check` succeeds in a workspace that `dx sync` has set up, dx runs `dx sync` again with the targets the last `dx sync` was given. Bazel's action cache decides what to rebuild, so a sync with nothing changed is quick and writes nothing. When the selected setup changes, dx prints `dx: synced .dx/local (codegen changed)` on stderr.
+After `dx build`, `dx test`, `dx coverage`, `dx run` or `dx check` succeeds in a workspace that `dx sync` has set up, dx runs `dx sync` again with the targets the last `dx sync` was given. Bazel's action cache decides what to rebuild, so a sync with nothing changed is quick and writes nothing. When the selected setup changes, dx prints `dx: synced .cache/dx (codegen changed)` on stderr.
 
 A failed sync prints `dx: warning: sync_failed: <reason>; next: dx sync` and keeps the exit code.
 

@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 
 pub const CODE_ADVISORY_REFRESH_FAILED: &str = ErrorCode::AdvisoryRefreshFailed.name();
 
-pub const CACHE_REL: &str = ".dx/local/advisory";
+pub const CACHE_REL: &str = ".cache/dx/advisory";
 
 pub(crate) const SOURCE_BASE_ENV: &str = "DX_ADVISORY_BASE";
 

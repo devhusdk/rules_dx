@@ -170,5 +170,5 @@ fn agent_env_test_run_is_short_quiet_and_complete() {
     assert_eq!(cases.len(), 1, "{out}");
     assert_eq!(cases[0]["name"], "fails", "{out}");
     assert_eq!(cases[0]["message"], "boom", "{out}");
-    assert!(failing.workspace.join(".dx/local/results.json").is_file());
+    assert!(failing.workspace.join(".cache/dx/results.json").is_file());
 }

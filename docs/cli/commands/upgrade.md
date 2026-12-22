@@ -46,7 +46,7 @@ Without `--to`, `dx upgrade` reads `modules/rules_dx/metadata.json` from the reg
 5. The dx block of an existing `AGENTS.md`.
 6. A stale `.dx/bazelrc` preset. `.bazelrc` is untouched.
 7. Missing dx entries in existing hooks files, and the `AGENTS.md` import in an existing `CLAUDE.md`.
-8. Editor files in `.dx/local/ide/`. A failed refresh prints one `ide_refresh_failed` warning and keeps the exit code.
+8. Editor files in `.cache/dx/ide/`. A failed refresh prints one `ide_refresh_failed` warning and keeps the exit code.
 
 Steps 1 and 2 are skipped when `rules_dx` is already at `--to`. No step creates a launcher, `AGENTS.md`, `CLAUDE.md`, `.vscode/settings.json` or `ci.yml`.
 
@@ -64,7 +64,7 @@ note: <entry>: fix by hand
 
 The `MODULE.bazel` and `then:` lines appear only when `MODULE.bazel` would change.
 
-`<path>: refresh` names a stale file when this binary is `<to>`. When `--to` is another version, that version's binary writes the files and this one cannot compare them, so it lists every existing file the refresh may rewrite as `refreshed by rules_dx <to>`, and the check stays pending. `note:` lines (for example a `.bazelignore` without `.dx`) are files refresh never rewrites; they do not keep the check pending.
+`<path>: refresh` names a stale file when this binary is `<to>`. When `--to` is another version, that version's binary writes the files and this one cannot compare them, so it lists every existing file the refresh may rewrite as `refreshed by rules_dx <to>`, and the check stays pending. `note:` lines (for example a `.bazelignore` without `.cache/dx`) are files refresh never rewrites; they do not keep the check pending.
 
 Then:
 
@@ -75,10 +75,10 @@ next: run `dx upgrade --to <to> --apply`.
 
 When the pin is already `<to>`, the message is `rules_dx in MODULE.bazel can move to <to>` if `MODULE.bazel` still differs, else `pin <to> has stale files`. In JSON, the listed lines join the `upgrade_pending` message, separated by `; `.
 
-`--apply` prints `pinned <to> (upgrade from <pin>)`, or `pinned <to> (upgrade current)` on a rerun, then `wrote <path>` for each changed file. During a handoff it prints only `wrote <path>` lines. Then one line per tool whose base file under `.dx/local/config/` changed:
+`--apply` prints `pinned <to> (upgrade from <pin>)`, or `pinned <to> (upgrade current)` on a rerun, then `wrote <path>` for each changed file. During a handoff it prints only `wrote <path>` lines. Then one line per tool whose base file under `.cache/dx/config/` changed:
 
 ```text
-<tool>: base changed|added|removed (.dx/local/config/<dir>/base.<ext>)
+<tool>: base changed|added|removed (.cache/dx/config/<dir>/base.<ext>)
 ```
 
 A root file made by `dx config override <tool>` gets the base change through a three-way merge of your file, the old base named in its `dx: override of base <sha>` comment, and the new base. The comment then names the new base. A conflict leaves `<<<<<<< your file` markers, prints `<file>: merge conflict, resolve the markers` and fails with `upgrade_failed` after every other write. When the old base is neither the pre-upgrade base nor in git history, stderr gets `<file>: base <sha> not in history; compare with dx config diff <tool>` and the file is left alone. This happens when you change the version in `MODULE.bazel` by hand, so use `dx upgrade` instead.

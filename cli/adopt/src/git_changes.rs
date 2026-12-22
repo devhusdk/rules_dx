@@ -236,12 +236,12 @@ mod tests {
     fn dx_state_matches_only_the_top_level_dx_directory() {
         assert!(!is_dx_state(".dx"));
         assert!(!is_dx_state(".dx/pins"));
-        assert!(is_dx_state(".dx/local"));
+        assert!(is_dx_state(".cache/dx"));
         assert!(!is_dx_state(".dx/bazelrc"));
         assert!(!is_dx_state(".dx/BUILD.bazel"));
         assert!(!is_dx_state(".dx/config"));
         assert!(!is_dx_state(".dx/config/ruff/extra.toml"));
-        assert!(is_dx_state(".dx/local/leases/process-groups/1-7.lock"));
+        assert!(is_dx_state(".cache/dx/leases/process-groups/1-7.lock"));
         assert!(!is_dx_state(".dxfoo"));
         assert!(!is_dx_state("a/.dx/x"));
         assert!(!is_dx_state(""));

@@ -269,7 +269,6 @@ fn deleting_free_slots_drops_dx_drift_and_keeps_branch_commits() {
         let me = who("s1", 10);
         let first = ops::add(&pool, &host, &me, &create("feature/a")).expect("a");
         let drifted = ops::add(&pool, &host, &me, &create("feature/b")).expect("b");
-        fs::create_dir_all(drifted.path.join(".dx/local")).expect("dx dir");
         commit_in(&drifted.path, ".dx/bazelrc");
         fs::write(drifted.path.join(".dx/bazelrc"), "rendered again\n").expect("drift");
         fs::write(drifted.path.join(".dx/BUILD.bazel"), "\n").expect("new render");

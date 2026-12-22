@@ -39,7 +39,7 @@ pub const IGNORE_LINES: [&str; 9] = [
     "*.pyc",
     ".gradle/",
     "/build/",
-    "/.dx/local/",
+    "/.cache/dx/",
     "/.vscode/.rules_rust_analyzer/",
 ];
 
@@ -830,7 +830,7 @@ mod tests {
         for dir in ["target", "node_modules", "__pycache__", ".gradle"] {
             assert!(IGNORE_LINES.contains(&format!("{dir}/").as_str()), "{dir}");
         }
-        for line in ["/.dx/local/", "/.vscode/.rules_rust_analyzer/"] {
+        for line in ["/.cache/dx/", "/.vscode/.rules_rust_analyzer/"] {
             assert!(IGNORE_LINES.contains(&line), "{line}");
         }
     }

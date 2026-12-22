@@ -40,7 +40,7 @@ include:
 | `buf_breaking_on_pr` | Default `false`. On merge requests, `check` also runs `dx lint --breaking-against`. |
 | `link_check_online` | Default `false`. Outside merge requests, `check` also runs `dx lint --online //...`. |
 | `deploy_dry_run` | Default `false`. Adds a `deploy_dry_run` job that runs `dx deploy //...`, the dry run of every `deployment` tagged `release` outside `[scope] exclude`. The log is `reports/deploy.log`. |
-| `fuzz` | Default `false`. Adds a `fuzz` job that runs `dx fuzz` on `dx-fuzz` targets. The log is `reports/fuzz.log`; a crash fails the job and keeps `.dx/local/fuzz` under `reports/`. |
+| `fuzz` | Default `false`. Adds a `fuzz` job that runs `dx fuzz` on `dx-fuzz` targets. The log is `reports/fuzz.log`; a crash fails the job and keeps `.cache/dx/fuzz` under `reports/`. |
 | `fuzz_time` | Default `300s`. Time budget per fuzz target: `90s`, `5m` or `1h`. |
 | `bench` | Default `false`. Adds a `bench` job that runs `dx bench`. On merge requests it first benchmarks the merge base in a worktree under `.cache/`, then runs `dx bench --compare` against it. The table is `reports/bench.txt` and the results are `reports/last.json`. |
 | `bench_max_regression` | Default `20`. Percent a benchmark may be slower than the merge base before the `bench` job fails. |
@@ -68,7 +68,7 @@ To run the same steps on another CI provider:
 
 1. Install Bazelisk as `bazel` and check its SHA-256.
 2. Commit `.bazelversion`.
-3. Set `XDG_CACHE_HOME` to `.cache` inside the checkout.
+3. Set `XDG_CACHE_HOME` to `.cache/home` inside the checkout.
 4. Run `mkdir -p reports`, then the `dx` lines above.
 
 ## Consumer setup
@@ -110,7 +110,7 @@ or untracked files. The job prints the missing path or the changed files.
 
 ## Caching
 
-The jobs share one cache of the Bazel repository cache under `.cache/bazel/`.
+The jobs share one cache of the Bazel repository cache under `.cache/home/bazel/`.
 The key is `MODULE.bazel.lock` and `.bazelversion`. Bazelisk is downloaded
 fresh in every job.
 

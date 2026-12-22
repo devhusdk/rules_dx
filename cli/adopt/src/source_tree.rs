@@ -190,8 +190,7 @@ impl SourceTree {
         files.sort();
         let ignored = bazelignore(&self.root);
         files.retain(|path| {
-            path != state::DX_DIR
-                && !path.starts_with(".dx/")
+            !state::in_dx_dirs(Path::new(path))
                 && !ignored.iter().any(|dir| {
                     path.strip_prefix(dir.as_str())
                         .is_some_and(|rest| rest.starts_with('/'))

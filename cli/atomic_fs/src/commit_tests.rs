@@ -298,7 +298,7 @@ fn publish_stage_failure_keeps_the_prior_pointer() {
 fn commit_errors_display() {
     let errors = [
         CommitError::Foreign {
-            path: PathBuf::from("/ws/.dx/local/current.next"),
+            path: PathBuf::from("/ws/.cache/dx/current.next"),
             reason: "r".to_owned(),
         },
         CommitError::Install {
@@ -310,7 +310,7 @@ fn commit_errors_display() {
     }
     let busy = LockError::Busy {
         holder: None,
-        path: PathBuf::from("/ws/.dx/local/.commit.lock"),
+        path: PathBuf::from("/ws/.cache/dx/.commit.lock"),
     };
     assert_ne!(format!("{busy}"), "");
 }

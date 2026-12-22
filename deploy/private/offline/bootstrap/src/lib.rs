@@ -86,7 +86,7 @@ impl fmt::Display for BootstrapError {
             Self::AdvisoryNotFound(ref raw) => write!(f, "advisory dir does not exist: {raw}"),
             Self::AdvisoryNotADay(ref raw) => write!(
                 f,
-                "advisory dir must be a .dx/local/advisory/YYYY-MM-DD day: {raw}"
+                "advisory dir must be a .cache/dx/advisory/YYYY-MM-DD day: {raw}"
             ),
             Self::AdvisoryEntry(ref path) => write!(
                 f,

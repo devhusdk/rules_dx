@@ -715,7 +715,7 @@ mod tests {
     const OLD: &str = "0.0.0-alpha.1";
     const STALE_AGENTS: &str = "# Mine\n<!-- dx:begin -->\n- old\n<!-- dx:end -->\nTail.\n";
 
-    const TYPOS_BASE: &str = ".dx/local/config/typos/base.toml";
+    const TYPOS_BASE: &str = ".cache/dx/config/typos/base.toml";
 
     struct BlockRestore;
 
@@ -896,7 +896,7 @@ mod tests {
     #[test]
     fn upgrade_refreshes_a_stale_base_and_keeps_the_root_ruff_edit() {
         let (_scratch, root) = synced("dx-adopt-upgrade-ruff-", "pkg/a.py");
-        let base = root.join(".dx/local/config/ruff/base.toml");
+        let base = root.join(".cache/dx/config/ruff/base.toml");
         let fresh = fs::read(&base).expect("base");
         fs::write(&base, "old\n").expect("stale base");
         let ruff = "[lint]\nignore = [\"E501\"]\n";
@@ -910,7 +910,7 @@ mod tests {
         assert_eq!(fs::read(&base).expect("base"), fresh);
         assert!(
             out.lines()
-                .any(|line| line == "ruff: base changed (.dx/local/config/ruff/base.toml)"),
+                .any(|line| line == "ruff: base changed (.cache/dx/config/ruff/base.toml)"),
             "{out}"
         );
     }

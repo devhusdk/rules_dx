@@ -20,7 +20,7 @@ def ignored_paths(bazelignore):
 def skipped(path, entry, ignored):
     """True when the walk leaves out the entry at the root-relative path."""
 
-    if path in ignored or path == ".dx/local" or entry.name in _SKIPPED_NAMES or (path == entry.name and entry.name.startswith("bazel-")):
+    if path in ignored or entry.name in _SKIPPED_NAMES or (path == entry.name and entry.name.startswith("bazel-")):
         return True
     return entry.is_dir and entry.is_link
 

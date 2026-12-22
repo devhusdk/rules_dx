@@ -524,12 +524,12 @@ pub(super) fn write_advisory(harness: &Harness, set: &str, json: &str) {
 }
 
 pub(super) fn write_cached(harness: &Harness, family: &str, date: &str, json: &str) {
-    harness.write_source(&format!(".dx/local/advisory/{date}/{family}.json"), json);
+    harness.write_source(&format!(".cache/dx/advisory/{date}/{family}.json"), json);
 }
 
 fn yanked_rel(key: &str) -> String {
     let family = advisory::yanked_family(key).expect("a set with yanked versions");
-    format!(".dx/local/advisory/{TEST_AUDIT_TODAY}/{family}.json")
+    format!(".cache/dx/advisory/{TEST_AUDIT_TODAY}/{family}.json")
 }
 
 fn edit_yanked(

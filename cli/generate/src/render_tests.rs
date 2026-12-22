@@ -408,7 +408,7 @@ fn a_disabled_family_is_dropped() {
     assert!(!policy.families.contains_key("python"), "{policy:?}");
     assert!(
         !out.keys()
-            .any(|path| path.starts_with(".dx/local/config/ruff/")),
+            .any(|path| path.starts_with(".cache/dx/config/ruff/")),
         "{:?}",
         out.keys()
     );
@@ -543,7 +543,7 @@ fn a_reference_that_cannot_be_bound_is_an_error() {
         ("../base.toml", "it points outside the repo"),
         ("missing.toml", "no such file or directory in the workspace"),
         (
-            ".dx/local/config/ruff/base.toml",
+            ".cache/dx/config/ruff/base.toml",
             "it is local state that a fresh clone does not have; run `dx config override`",
         ),
     ] {

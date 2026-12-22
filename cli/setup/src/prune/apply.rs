@@ -42,7 +42,7 @@ pub(crate) fn claim(
     lease::try_acquire_exclusive(dx_dir, generation.kind, &generation.hex).map_err(|error| {
         Failure::Install {
             reason: format!(
-                "cannot probe the lease for .dx/local/{}/{}: {error}",
+                "cannot probe the lease for .cache/dx/{}/{}: {error}",
                 generation.kind.dir_name(),
                 generation.hex
             ),
@@ -630,11 +630,11 @@ mod tests {
                 path: PathBuf::from("/ws"),
             },
             Failure::Busy {
-                path: PathBuf::from("/ws/.dx/local/.commit.lock"),
+                path: PathBuf::from("/ws/.cache/dx/.commit.lock"),
                 holder: None,
             },
             Failure::LockFailed {
-                path: PathBuf::from("/ws/.dx/local/.commit.lock"),
+                path: PathBuf::from("/ws/.cache/dx/.commit.lock"),
                 reason: "r".to_owned(),
             },
             Failure::CurrentInvalid {

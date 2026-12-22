@@ -6,7 +6,7 @@ use super::*;
 use crate::render_tests::policy_in;
 
 const DX_TOML: &str = "";
-const RUFF_BASE: &str = ".dx/local/config/ruff/base.toml";
+const RUFF_BASE: &str = ".cache/dx/config/ruff/base.toml";
 
 fn sync_with(root: &Path, families: &[&str], count: &mut usize) -> Result<SyncReport, SyncError> {
     let mut detect = || {
@@ -95,7 +95,7 @@ fn removing_a_tool_deletes_its_base() {
         "{report:?}"
     );
     assert!(!dir.path().join(RUFF_BASE).exists());
-    assert!(!dir.path().join(".dx/local/config/ruff").exists());
+    assert!(!dir.path().join(".cache/dx/config/ruff").exists());
 }
 
 #[test]
@@ -169,7 +169,8 @@ fn a_deleted_output_is_restored() {
 fn local_survives_and_a_stale_pins_file_and_strays_go() {
     let dir = synced();
     write(dir.path(), ".dx/pins", "dx = \"1.0.0\"\n").unwrap();
-    write(dir.path(), ".dx/local/setups/keep", "x").unwrap();
+    write(dir.path(), ".cache/dx/setups/keep", "x").unwrap();
+    write(dir.path(), ".dx/local/fuzz/crash", "x").unwrap();
     write(dir.path(), ".dx/stray/old.txt", "x").unwrap();
     write(dir.path(), ".dx/config/local", "x").unwrap();
     write(dir.path(), "notes.txt", "x").unwrap();
@@ -183,7 +184,8 @@ fn local_survives_and_a_stale_pins_file_and_strays_go() {
         ]
     );
     assert!(!dir.path().join(".dx/pins").exists());
-    assert!(dir.path().join(".dx/local/setups/keep").exists());
+    assert!(dir.path().join(".cache/dx/setups/keep").exists());
+    assert!(dir.path().join(".dx/local/fuzz/crash").exists());
     assert!(!dir.path().join(".dx/stray").exists());
     assert!(dir.path().join("notes.txt").exists());
 }

@@ -41,9 +41,9 @@ None. A scope is a usage error.
 
 ## What it removes
 
-`dx clean` only touches `.dx/local/`. Committed files under `.dx/` stay. Do not `rm -rf .dx`.
+`dx clean` only touches `.cache/dx/`. Committed files under `.dx/` stay. Do not `rm -rf .dx`.
 
-It deletes these entries of `.dx/local/`:
+It deletes these entries of `.cache/dx/`:
 
 - `setups`, `environments`, `generated`;
 - `config`, the tool configs dx generates;
@@ -63,14 +63,14 @@ It keeps:
 - `remote_cache.bazelrc`: your remote cache settings.
 - `timings/`: your build traces.
 
-dx waits up to 10 seconds for the commit lock, `.dx/local/.commit.lock`. If another dx command still holds it, `dx clean` exits `1` and names that command. With `--bazel` or `--expunge`, dx runs Bazel after it removes the local entries.
+dx waits up to 10 seconds for the commit lock, `.cache/dx/.commit.lock`. If another dx command still holds it, `dx clean` exits `1` and names that command. With `--bazel` or `--expunge`, dx runs Bazel after it removes the local entries.
 
 ## Output
 
 Text prints:
 
 ```text
-removed .dx/local/bin (1024 bytes)
+removed .cache/dx/bin (1024 bytes)
 dx clean: removed 1 paths (1024 bytes)
 next: dx sync
 ```

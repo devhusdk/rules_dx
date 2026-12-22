@@ -3,7 +3,7 @@ use std::io::ErrorKind;
 use std::path::Path;
 
 use dx_path::host::is_reserved_device;
-use dx_path::state::DX_DIR;
+use dx_path::state::{CACHE_DIR, DX_DIR};
 
 use super::{AdoptError, DX_VERSION};
 use crate::Ownership;
@@ -113,7 +113,7 @@ pub fn fresh_blocker(root: &Path) -> Option<String> {
             .filter_map(|entry| {
                 let name = entry.file_name().to_string_lossy().into_owned();
                 let blocks = match name.as_str() {
-                    ".git" | ".bazelversion" | DX_DIR => false,
+                    ".git" | ".bazelversion" | CACHE_DIR | DX_DIR => false,
                     "MODULE.bazel" => !is_fresh_module(&entry.path()),
                     _ => !is_repo_file(&name),
                 };

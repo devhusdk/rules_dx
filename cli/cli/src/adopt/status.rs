@@ -1288,9 +1288,9 @@ mod tests {
         let inv = invocation(&["status", "--output=json", "--capabilities"]);
         let scratch = dx_test_scratch::tempdir("dx-adopt-status-tool-");
         let root = scratch.path().to_path_buf();
-        fs::create_dir_all(root.join(".dx/local/setups")).expect("setups");
+        fs::create_dir_all(root.join(".cache/dx/setups")).expect("setups");
         write_module(&root);
-        fs::write(root.join(".dx/local/setups/current"), "foreign").expect("foreign");
+        fs::write(root.join(".cache/dx/setups/current"), "foreign").expect("foreign");
         let (code, out, err) = run(&inv, &root);
         assert_eq!(code, 1i32);
         assert_eq!(error_codes(&err), [CODE_STATUS_CHECK_FAILED], "{err}");

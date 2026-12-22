@@ -38,7 +38,7 @@ pub fn parse_trivy_source(
         .unwrap_or(source);
     parse_report(stdout, stderr, code, |target| {
         if !target.is_empty() {
-            known_spelled(TOOL, &[source, base], target)?;
+            let _known = known_spelled(TOOL, &[source, base], target)?;
         }
         Ok(source)
     })

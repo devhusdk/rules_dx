@@ -188,7 +188,9 @@ fn trivy_config_scans_the_arm_template_of_each_bicep_file_that_compiles() {
     let mut runs = Vec::new();
     for (index, steps) in checks.chunks(2).enumerate() {
         let template = format!("dx-bicep-arm/{index}.json");
-        let (build, scan) = (&steps[0], &steps[1]);
+        let [build, scan] = steps else {
+            panic!("a build without its scan: {steps:?}");
+        };
         assert!(!build.if_ok && scan.if_ok, "{steps:?}");
         assert_eq!(build.stdout_to, Some(format!("{SCRATCH}/{template}")));
         assert_eq!(

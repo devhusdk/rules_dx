@@ -44,6 +44,23 @@ func TestCrateName(t *testing.T) {
 	}
 }
 
+func TestSiblingLabelRejectsOtherTargets(t *testing.T) {
+	c := &config.Config{RepoName: "workspace"}
+	for _, value := range []string{
+		"",
+		":demo_support",
+		"//crates/demo:demo_support",
+		"//crates/other:demo",
+		"//demo",
+		"@elsewhere//crates/demo",
+		"//crates/demo:",
+	} {
+		if isSiblingLabel(c, "crates/demo", value, "demo") {
+			t.Errorf("isSiblingLabel(%q) = true, want false", value)
+		}
+	}
+}
+
 func TestClashingTestNames(t *testing.T) {
 	const (
 		tested       = "#[test]\nfn works() {}\n"
@@ -56,12 +73,13 @@ func TestClashingTestNames(t *testing.T) {
 )
 `
 	)
-	for _, tc := range []struct {
+	type testCase struct {
 		name  string
 		files map[string]string
 		build string
 		want  map[string]string
-	}{
+	}
+	cases := []testCase{
 		{
 			name:  "new package",
 			files: map[string]string{lib: tested, integration: tested},
@@ -191,7 +209,23 @@ rust_test(
 			},
 			want: map[string]string{"demo_test": "tests/smoke.rs", "demo_unit_test": ":demo"},
 		},
+	}
+	for _, crate := range []string{
+		"demo",
+		"//crates/demo",
+		"//crates/demo:demo",
+		"@//crates/demo",
+		"@@//crates/demo:demo",
+		"@workspace//crates/demo",
 	} {
+		cases = append(cases, testCase{
+			name:  "existing unit test of crate " + crate,
+			files: map[string]string{lib: tested, integration: tested},
+			build: "rust_test(\n    name = \"demo_test\",\n    args = [\"--ignored\"],\n    crate = \"" + crate + "\",\n)\n",
+			want:  map[string]string{"demo_test": ":demo", "demo_integration_test": "tests/demo.rs"},
+		})
+	}
+	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			root := t.TempDir()
 			fixture.WriteAll(t, root, tc.files)
@@ -199,7 +233,7 @@ rust_test(
 			if _, ok := tc.files["crates/demo/Cargo.toml"]; ok {
 				regular = []string{"Cargo.toml"}
 			}
-			c := &config.Config{RepoRoot: root}
+			c := &config.Config{RepoRoot: root, RepoName: "workspace"}
 			build := []byte(tc.build)
 			parsed, err := rule.LoadData("BUILD.bazel", "crates/demo", build)
 			if err != nil {

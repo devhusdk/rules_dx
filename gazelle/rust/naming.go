@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/bazel-contrib/bazel-gazelle/v2/label"
 	"github.com/bazel-contrib/bazel-gazelle/v2/rule"
 	"github.com/bazelbuild/bazel-gazelle/config"
 
@@ -16,6 +17,18 @@ func IntegrationTestName(stem string) string {
 		return stem
 	}
 	return common.UnitTestName(stem)
+}
+
+func isSiblingLabel(c *config.Config, pkg, value, name string) bool {
+	target, err := label.Parse(value)
+	if err != nil {
+		return false
+	}
+	if target.Repo == "@" || target.Repo == c.RepoName {
+		target.Repo = ""
+	}
+	target = target.Abs("", pkg)
+	return target.Repo == "" && target.Pkg == pkg && target.Name == name
 }
 
 func separateTestNames(c *config.Config, file *rule.File, gen []*rule.Rule) {
@@ -41,7 +54,7 @@ func separateTestNames(c *config.Config, file *rule.File, gen []*rule.Rule) {
 		}
 		root := r.AttrString("crate_root")
 		if of := unitTestOf(r); of != "" {
-			if old.AttrString("crate") == ":"+of {
+			if isSiblingLabel(c, file.Pkg, old.AttrString("crate"), of) {
 				return true
 			}
 			root = roots[of]

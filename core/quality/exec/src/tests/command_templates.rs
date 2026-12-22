@@ -39,7 +39,7 @@ fn check_only_records_the_run_with_scratch_tokens() {
 }
 
 #[test]
-fn a_check_fails_on_a_code_outside_its_result_codes_or_a_signal() {
+fn a_check_fails_on_a_code_outside_its_result_codes_a_signal_or_a_jvm_that_did_not_start() {
     let mut cases = vec![
         (Vec::new(), "check", "low", Ok(Some(1i32))),
         (Vec::new(), "error", "UP", Ok(Some(70i32))),
@@ -50,6 +50,14 @@ fn a_check_fails_on_a_code_outside_its_result_codes_or_a_signal() {
             "error",
             "UP",
             Err(r#"fake: check exited 70, not a result code [0, 1]: {"error": "boom"}"#),
+        ),
+        (
+            Vec::new(),
+            "jvm",
+            "UP",
+            Err(
+                "fake: the JVM did not start: Error occurred during initialization of VM\nUnable to load lib/modules",
+            ),
         ),
     ];
     if cfg!(unix) {

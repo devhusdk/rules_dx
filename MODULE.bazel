@@ -69,6 +69,9 @@ rules_rust.patch(
         "//patches/rules_rust:clippy_metadata_output.patch",
         "//patches/rules_rust:package_metadata.patch",
         "//patches/rules_rust:msvc_strip_no_pdb.patch",
+        "//patches/rules_rust:env_path_mapping.patch",
+        "//patches/rules_rust:ambiguous_lib_names.patch",
+        "//patches/rules_rust:wasm_bindgen_path_mapping.patch",
     ],
     strip = 1,
 )
@@ -400,6 +403,8 @@ single_version_override(
     patches = [
         "//patches/gazelle:sdk_path_host_cache_only.patch",
         "//patches/gazelle:package_metadata_license.patch",
+        "//patches/gazelle:no_exec_go_tools.patch",
+        "//patches/gazelle:read_by_label.patch",
     ],
     version = "0.54.0",
 )
@@ -652,6 +657,7 @@ single_version_override(
     patches = [
         "//patches/rules_android:bundle_keystore_properties.patch",
         "//patches/rules_android:create_system_jar_extract.patch",
+        "//patches/rules_android:dex_forwarded_deps.patch",
         "//patches/rules_android:java8_dex_runfiles.patch",
         "//patches/rules_android:jvm_no_initial_heap.patch",
         "//patches/rules_android:public_bzl_library.patch",
@@ -757,16 +763,18 @@ use_repo(
 
 nuget = use_extension("//csharp:extensions.bzl", "nuget")
 nuget.lock(
-    name = "nuget",
+    name = "dx_nuget",
     lock = "//dotnet/private/deps:nuget.lock.json",
 )
 use_repo(
     nuget,
-    "nuget",
-    "nuget.docs_csharp",
-    "nuget.docs_fsharp",
-    "nuget.fsharplint",
-    "nuget.referencetrimmer",
+    **{
+        "nuget": "dx_nuget",
+        "nuget.docs_csharp": "dx_nuget.docs_csharp",
+        "nuget.docs_fsharp": "dx_nuget.docs_fsharp",
+        "nuget.fsharplint": "dx_nuget.fsharplint",
+        "nuget.referencetrimmer": "dx_nuget.referencetrimmer",
+    }
 )
 
 paket = use_extension("//dotnet/private/deps:extension.bzl", "paket")
@@ -865,7 +873,21 @@ maven_tools.install(
         "https://repo1.maven.org/maven2",
     ],
 )
-use_repo(maven_tools, "dx_dokka", "dx_scalafix")
+maven_tools.from_toml(
+    name = "dx_pmd",
+    libs_versions_toml = "//java/private/deps:pmd/libs.versions.toml",
+)
+maven_tools.install(
+    name = "dx_pmd",
+    excluded_artifacts = ["net.sourceforge.pmd:pmd-designer"],
+    fail_if_repin_required = True,
+    lock_file = "//java/private/deps:pmd/maven_install.json",
+    repositories = [
+        "https://maven-central.storage-download.googleapis.com/maven2",
+        "https://repo1.maven.org/maven2",
+    ],
+)
+use_repo(maven_tools, "dx_dokka", "dx_pmd", "dx_scalafix")
 
 osx = use_extension("@llvm//extensions:osx.bzl", "osx")
 osx.frameworks(names = [
@@ -1560,7 +1582,6 @@ dx_pins.archive(
         "//patches/rules_haskell:cc_wrapper_darwin_ffi.patch",
         "//patches/rules_haskell:cabal_binary_dep_data.patch",
         "//patches/rules_haskell:cabal_static_exe.patch",
-        "//patches/rules_haskell:cabal_ghcversion_relpath.patch",
         "//patches/rules_haskell:ghc_xcode_env.patch",
         "//patches/rules_haskell:llvm_backend.patch",
         "//patches/rules_haskell:toolchain_type_alias.patch",
@@ -1569,6 +1590,7 @@ dx_pins.archive(
         "//patches/rules_haskell:cabal_setup_cc.patch",
         "//patches/rules_haskell:merge_objects_target.patch",
         "//patches/rules_haskell:cabal_output_root_paths.patch",
+        "//patches/rules_haskell:stub_coverage_flags.patch",
     ],
     pins = "//haskell:pins.json",
     starlark = "BUILD.bazel",
@@ -1642,36 +1664,6 @@ dx_pins.archive(
         "//patches/rules_julia:sysimage_memory.patch",
     ],
     pins = "//julia:pins.json",
-    starlark = "BUILD.bazel",
-)
-dx_pins.archive(
-    name = "rules_ocaml",
-    bzl_srcs = True,
-    dropped = [
-        ".bazelignore",
-        ".bazelrc",
-        ".gitignore",
-        "MODULE.bazel",
-        "README.adoc",
-        "docs",
-        "stardoc",
-        "tools",
-    ],
-    patches = [
-        "//patches/rules_ocaml:empty_glob.patch",
-        "//patches/rules_ocaml:hermetic_ocaml.patch",
-        "//patches/rules_ocaml:native_cc_env.patch",
-        "//patches/rules_ocaml:option_visibility.patch",
-        "//patches/rules_ocaml:compile_env.patch",
-        "//patches/rules_ocaml:platform_alias.patch",
-        "//patches/rules_ocaml:platform_names.patch",
-        "//patches/rules_ocaml:static_cc_deps.patch",
-        "//patches/rules_ocaml:toolchain_type_alias.patch",
-        "//patches/rules_ocaml:dx_providers.patch",
-        "//patches/rules_ocaml:manifest_level.patch",
-        "//patches/rules_ocaml:keep_host_platform.patch",
-    ],
-    pins = "//ocaml:pins.json",
     starlark = "BUILD.bazel",
 )
 dx_pins.archive(
@@ -1932,11 +1924,17 @@ dx_pins.archive(
 )
 dx_pins.archive(
     name = "cosign_linux_arm64",
+    build = "//deploy/private/release/cosign:cosign.BUILD.bazel",
+    inner = ["data.tar.gz"],
     pins = "//deploy/private/release:pins.json",
+    required = ["usr/bin/cosign-linux-arm64"],
 )
 dx_pins.archive(
     name = "cosign_linux_x86_64",
+    build = "//deploy/private/release/cosign:cosign.BUILD.bazel",
+    inner = ["data.tar.gz"],
     pins = "//deploy/private/release:pins.json",
+    required = ["usr/bin/cosign-linux-amd64"],
 )
 dx_pins.archive(
     name = "cosign_macos_arm64",
@@ -2141,7 +2139,6 @@ use_repo(
     "rules_fortran",
     "rules_haskell",
     "rules_julia",
-    "rules_ocaml",
     "rules_perl",
     "rules_powershell",
     "rules_ruby",
@@ -2209,11 +2206,14 @@ use_repo(
 
 ruby = use_extension("//ruby:extensions.bzl", "ruby")
 ruby.toolchain(name = "ruby")
-ruby.lock(
+use_repo(ruby, "dx_ruby_toolchains", "ruby")
+
+ruby_dev = use_extension("//ruby:extensions.bzl", "ruby", dev_dependency = True)
+ruby_dev.lock(
     name = "gems",
     lock = "//ruby/private/deps:ruby.lock.json",
 )
-use_repo(ruby, "dx_ruby_toolchains", "gems", "ruby")
+use_repo(ruby_dev, "gems")
 
 # floor: equals tested
 bazel_dep(name = "rules_swift", version = "4.5.0")
@@ -2332,6 +2332,7 @@ single_version_override(
         "//patches/rules_flutter:registered_toolchains_lazy.patch",
         "//patches/rules_flutter:fetch_spokes_in_parallel.patch",
         "//patches/rules_flutter:fetch_library_dependencies_in_parallel.patch",
+        "//patches/rules_flutter:web_sdk_without_dart_bin.patch",
     ],
     version = "0.4.1",
 )
@@ -2639,6 +2640,7 @@ use_repo(
     "dx_ocaml_toolchains__linux_arm64",
     "dx_ocaml_toolchains__linux_x86_64",
     "dx_ocaml_toolchains__macos_arm64",
+    "dx_ocaml_tools_duniverse",
 )
 
 opam_dev = use_extension("//ocaml:extensions.bzl", "opam", dev_dependency = True)
@@ -2657,7 +2659,7 @@ opam_dev.lock(
 )
 use_repo(opam_dev, "ocaml_app", "ocaml_fuzz")
 
-register_toolchains("@dx_toolchains//ocaml:all")
+register_toolchains("//toolchains/ocaml:all")
 
 fortran = use_extension("//fortran:extensions.bzl", "fortran")
 use_repo(fortran, "dx_fortran_flang_rt")
@@ -2796,6 +2798,7 @@ use_repo(cabal_dev, "haskell_app_hackage", "haskell_bench_hackage", "haskell_exe
 d = use_extension("//d:extensions.bzl", "d")
 use_repo(
     d,
+    "dx_d_toolchains",
     "dx_d_toolchains__linux_arm64",
     "dx_d_toolchains__linux_arm64_to_linux_x86_64",
     "dx_d_toolchains__linux_x86_64",
@@ -2836,9 +2839,9 @@ single_version_override(
         "//patches/rules_oci:windows_wrappers.patch",
         "//patches/rules_oci:windows_shell_runfiles.patch",
         "//patches/rules_oci:windows_exec_copy.patch",
-        "//patches/rules_oci:windows_wrapper_args.patch",
         "//patches/rules_oci:windows_push.patch",
         "//patches/rules_oci:windows_load.patch",
+        "//patches/rules_oci:windows_script_command.patch",
     ],
     version = "2.3.5",
 )
@@ -3012,7 +3015,10 @@ bazel_dep(name = "aspect_rules_ts", version = "3.10.1")
 single_version_override(
     module_name = "aspect_rules_ts",
     patch_strip = 1,
-    patches = ["//patches/aspect_rules_ts:exec_platform_os.patch"],
+    patches = [
+        "//patches/aspect_rules_ts:exec_platform_os.patch",
+        "//patches/aspect_rules_ts:validator_options_file.patch",
+    ],
     version = "3.10.1",
 )
 
@@ -3776,10 +3782,10 @@ use_repo(
 
 powershell = use_extension("//powershell:extensions.bzl", "powershell")
 powershell.lock(
-    name = "psgallery",
+    name = "dx_psgallery",
     lock = "//powershell/private/deps:powershell.lock.json",
 )
-use_repo(powershell, "psgallery")
+use_repo(powershell, "dx_psgallery")
 
 dx_tools = use_extension("//core/quality/artifacts:extension.bzl", "dx_tools")
 dx_tools.platform(
@@ -3922,7 +3928,6 @@ use_repo(
     "dx_mdbook_macos_x86_64",
     "dx_mdbook_windows_x86_64",
     "dx_nixfmt_linux_x86_64",
-    "dx_ocaml_tools_duniverse",
     "dx_opa_linux_arm64",
     "dx_opa_linux_x86_64",
     "dx_opa_macos_arm64",
@@ -4056,7 +4061,6 @@ use_repo(
     "jvm_google_java_format",
     "jvm_ktfmt",
     "jvm_pkl_lsp",
-    "jvm_pmd_dist",
     "jvm_spotbugs_dist",
     "jvm_tree_sitter",
     "jvm_tree_sitter_pkl",

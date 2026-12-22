@@ -37,7 +37,6 @@ real_source_target(
     name = "corpus_starlark",
     starlark_srcs = [
         "BUILD.bazel",
-        "adapter.bzl",
         "archives.bzl",
         "cells.bzl",
         "extensions.bzl",

@@ -4,7 +4,8 @@ use super::tags::{build_script_cc_env_annotation, string, tag};
 use super::unlocked::declares_dependency;
 use super::{LockHubs, MODULE_FILE};
 use crate::AdoptError;
-use crate::module_pin::ModuleEdit;
+use crate::module_deps::rules_dx_repo;
+use crate::module_pin::{ModuleEdit, read_if_exists};
 use crate::source_tree::{Listing, SourceTree};
 use alloc::sync::Arc;
 use core::cell::OnceCell;
@@ -13,6 +14,7 @@ use dx_families::Hub;
 use dx_module_bazel::{Arg, ModuleFile, NewTag, Value};
 use dx_platforms::RUST_TRIPLES;
 use std::collections::HashMap;
+use std::collections::hash_map::Entry;
 use std::fs;
 use std::path::Path;
 
@@ -168,7 +170,7 @@ impl Planner<'_> {
             .is_none_or(|parsed| !parsed.require.is_empty())
     }
 
-    fn lock_dirs(&self, lock: &str, manifest: &str) -> Vec<String> {
+    fn lock_dirs(&self, lock: &str, manifest: &str) -> Result<Vec<String>, AdoptError> {
         let listing = self.tree_files.get_or_init(|| self.tree.listing());
         let mut candidates: Vec<&str> = listing
             .files
@@ -185,36 +187,38 @@ impl Planner<'_> {
             .collect();
         candidates.insert(0, "");
         let mut by_dir: HashMap<String, Vec<String>> = HashMap::new();
-        let mut found: Vec<String> = candidates
-            .into_iter()
-            .filter(|dir| {
-                !self.gazelle_excluded(dir, &mut by_dir)
-                    && self.exists(&in_dir(dir, lock))
-                    && self.exists(&in_dir(dir, manifest))
-            })
-            .map(str::to_owned)
-            .collect();
+        let mut found: Vec<String> = Vec::new();
+        for dir in candidates {
+            if self.exists(&in_dir(dir, lock))
+                && self.exists(&in_dir(dir, manifest))
+                && !self.gazelle_excluded(dir, &mut by_dir)?
+            {
+                found.push(dir.to_owned());
+            }
+        }
         found.sort();
-        found
+        Ok(found)
     }
 
-    fn gazelle_excluded(&self, dir: &str, by_dir: &mut HashMap<String, Vec<String>>) -> bool {
+    fn gazelle_excluded(
+        &self,
+        dir: &str,
+        by_dir: &mut HashMap<String, Vec<String>>,
+    ) -> Result<bool, AdoptError> {
         let mut ancestor = String::new();
         let mut excluded: Vec<String> = Vec::new();
         for part in dir.split('/').filter(|part| !part.is_empty()) {
-            excluded.extend(
-                by_dir
-                    .entry(ancestor.clone())
-                    .or_insert_with(|| gazelle_excludes(self.root, &ancestor))
-                    .iter()
-                    .cloned(),
-            );
+            let listed = match by_dir.entry(ancestor.clone()) {
+                Entry::Occupied(known) => known.into_mut(),
+                Entry::Vacant(unread) => unread.insert(gazelle_excludes(self.root, &ancestor)?),
+            };
+            excluded.extend(listed.iter().cloned());
             ancestor = in_dir(&ancestor, part);
             if excluded.contains(&ancestor) {
-                return true;
+                return Ok(true);
             }
         }
-        false
+        Ok(false)
     }
 
     fn lock_tag(&mut self, ecosystem: &str) -> Result<(), AdoptError> {
@@ -281,11 +285,17 @@ impl Planner<'_> {
     fn npm(&mut self) -> Result<(), AdoptError> {
         let npm = hub_of("npm")?;
         let npm_manifest = manifest_of("npm")?;
-        let dirs: Vec<String> = self
-            .lock_dirs(lock_of("npm")?, npm_manifest)
-            .into_iter()
-            .filter(|dir| declares_dependency(&self.root.join(dir).join(npm_manifest)))
-            .collect();
+        let mut dirs: Vec<String> = Vec::new();
+        for dir in self.lock_dirs(lock_of("npm")?, npm_manifest)? {
+            match declares_dependency(self.root, &in_dir(&dir, npm_manifest)) {
+                Ok(true) => dirs.push(dir),
+                Ok(false) => {}
+                Err(error) => self.notes.push(format!(
+                    "{error}; {} not wired",
+                    in_dir(&dir, lock_of("npm")?)
+                )),
+            }
+        }
         if dirs.is_empty() {
             return Ok(());
         }
@@ -378,7 +388,7 @@ impl Planner<'_> {
 
     fn pub_(&mut self) -> Result<(), AdoptError> {
         let pubs = hub_of("pub")?;
-        let dirs = self.lock_dirs(lock_of("pub")?, &pubs.manifest);
+        let dirs = self.lock_dirs(lock_of("pub")?, &pubs.manifest)?;
         let Some(dir) = dirs.first() else {
             return Ok(());
         };
@@ -407,7 +417,7 @@ impl Planner<'_> {
     }
 
     fn report_extra_cargo_locks(&mut self) -> Result<(), AdoptError> {
-        for dir in self.lock_dirs(lock_of("cargo")?, manifest_of("cargo")?) {
+        for dir in self.lock_dirs(lock_of("cargo")?, manifest_of("cargo")?)? {
             let label = dir_label(&dir, lock_of("cargo")?);
             let named = self.files.iter().any(|file| {
                 file.cargo_hubs().is_ok_and(|hubs| {
@@ -454,7 +464,7 @@ impl Planner<'_> {
 
     fn uv(&mut self) -> Result<(), AdoptError> {
         let uv = hub_of("uv")?;
-        let dirs = self.lock_dirs(lock_of("uv")?, manifest_of("uv")?);
+        let dirs = self.lock_dirs(lock_of("uv")?, manifest_of("uv")?)?;
         if dirs.is_empty() {
             return Ok(());
         }
@@ -579,7 +589,7 @@ fn plan_with(
     run: impl FnOnce(&mut Planner<'_>) -> Result<(), AdoptError>,
 ) -> Result<LockHubs, AdoptError> {
     let root = tree.root();
-    let Ok(text) = fs::read_to_string(root.join(MODULE_FILE)) else {
+    let Some(text) = read_if_exists(root, MODULE_FILE)? else {
         return Ok(LockHubs::default());
     };
     let read_include = |label: &str| -> Result<String, DxError> {
@@ -594,7 +604,7 @@ fn plan_with(
     let mut plan = Planner {
         files: &files,
         notes: Vec::new(),
-        repo: dx_module_bazel::rules_dx_repo(root),
+        repo: rules_dx_repo(root)?,
         root,
         text: text.clone(),
         tree,

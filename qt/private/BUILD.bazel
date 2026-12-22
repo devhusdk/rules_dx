@@ -3,11 +3,7 @@ load("//core/quality:fixtures.bzl", "real_source_target")
 load("//core/quality:native_config.bzl", "clang_tidy_profile")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
-package(default_visibility = [
-    "//:__pkg__",
-    "//qt:__subpackages__",
-    "//tools/ci:__pkg__",
-])
+package(default_visibility = ["//qt:__subpackages__"])
 
 exports_files(["defs.bzl"])
 

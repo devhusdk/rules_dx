@@ -125,7 +125,7 @@ def _clang_syntax_hook(target, _ctx, resolved, _capability, what, _shared):
         inputs.append(info.diagnostics[i])
         stem = info.diagnostics[i].basename.rpartition(".")[0]
         stage(tool_files, inputs, "dx-clang-syntax/" + stem + "/exit", info.statuses[i])
-        stage(tool_files, inputs, "dx-clang-syntax/" + stem + "/driver", info.drivers[i])
+        stage(tool_files, inputs, "dx-clang-syntax/" + stem + "/driver", info.driver)
     return real_context(upstream = info.diagnostics, late_tool_files = tool_files, late_inputs = inputs)
 
 def _nvcc_syntax_hook(target, _ctx, _resolved, _capability, what, _shared):

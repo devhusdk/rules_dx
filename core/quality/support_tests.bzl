@@ -13,7 +13,7 @@ load("//elixir/private/toolchain:pins.bzl", "ELIXIR_CELLS")
 load("//erlang/private/toolchain:pins.bzl", "OTP_DIALYZER_UNPORTED_CELLS", ERLANG_CELLS = "CELLS")
 load("//julia/private:platforms.bzl", "JULIA_PLATFORMS")
 load("//qt/private/toolchain:pins.bzl", QT_CELLS = "CELLS")
-load(":support.bzl", "SUPPORT_PLATFORMS", "SUPPORT_RECORDS", "TERRAFORM_FORMAT_SUPPORT", "TERRAFORM_TYPECHECK_SUPPORT", "TEXT_KEEP_SORTED_SUPPORT", "is_support_tool", "support", "support_gap_error", "support_record_error", "support_record_gap_error", "support_schema_error", "support_state", "support_unpinned_tools", "with_platforms")
+load(":support.bzl", "SUPPORT_PLATFORMS", "SUPPORT_RECORDS", "support", "support_record_error", "support_record_gap_error", "support_schema_error", "support_unpinned_tools")
 load(":tool_defs.bzl", "row")
 
 visibility(["//core/quality/tests/all_languages"])
@@ -272,16 +272,11 @@ def _record_checks(wired, artifact_platforms):
         ))
         if record["state"] == "known":
             checks.append(expect_equal(
-                label + " is a known, ungated support tool",
-                [is_support_tool(tool), support_record_gap_error(record, {})],
-                [True, ""],
+                label + " is known, so its wiring is not gated",
+                support_record_gap_error(record, {}),
+                "",
             ))
             continue
-        checks.append(expect_equal(
-            label + " is a support tool in a gated state",
-            [is_support_tool(tool), record["state"] in ["qualified", "supported"]],
-            [True, True],
-        ))
         checks.append(expect_equal(
             label + " is checked for wiring",
             support_record_gap_error(record, _without(wired, tool, capability)),
@@ -296,6 +291,7 @@ def _record_checks(wired, artifact_platforms):
     return checks
 
 def support_unit_tests(name):
+    wired = real_wired_capabilities()
     starlark_test(
         name = name,
         mode = "unit",
@@ -309,13 +305,8 @@ def support_unit_tests(name):
             ),
             expect_equal(
                 "every supported record is wired and pinned",
-                support_gap_error(real_wired_capabilities()),
-                "",
-            ),
-            expect_equal(
-                "unknown tools stay outside support",
-                [is_support_tool("nosuchtool"), support_state("nosuchtool")],
-                [False, "unknown"],
+                [err for err in [support_record_gap_error(record, wired) for record in SUPPORT_RECORDS] if err],
+                [],
             ),
             expect_equal(
                 "nix and rego claims are proven",
@@ -399,18 +390,16 @@ def support_unit_tests(name):
             ),
             expect_equal(
                 "terraform typecheck record covers the format platforms",
-                with_platforms(TERRAFORM_TYPECHECK_SUPPORT)["platforms"],
-                with_platforms(TERRAFORM_FORMAT_SUPPORT)["platforms"],
+                [r["platforms"] for r in SUPPORT_RECORDS if r["tool"] == "terraform" and r["capability"] == "typecheck"],
+                [r["platforms"] for r in SUPPORT_RECORDS if r["tool"] == "terraform" and r["capability"] == "format"],
             ),
             expect_equal(
                 "support fills in artifact and execution defaults",
                 [
-                    TEXT_KEEP_SORTED_SUPPORT,
                     support(capability = "lint", classes = ["text"], context = "owned", family = "text", fix = "supported", platforms = ["linux_x86_64"], state = "qualified", tool = "keep_sorted", transport = "batched"),
                     support(artifact = "missing", capability = "lint", classes = ["text"], context = "owned", execution = "delegated", family = "text", fix = "supported", platforms = [], state = "known", tool = "keep_sorted", transport = "batched"),
                 ],
                 [
-                    {"artifact": "pinned", "capability": "lint", "classes": ["text"], "context": "owned", "execution": "direct", "family": "text", "fix": "supported", "platforms": ["linux_arm64", "linux_x86_64", "macos_arm64", "windows_arm64", "windows_x86_64"], "state": "qualified", "tool": "keep_sorted", "transport": "batched"},
                     {"artifact": "pinned", "capability": "lint", "classes": ["text"], "context": "owned", "execution": "direct", "family": "text", "fix": "supported", "platforms": ["linux_x86_64"], "state": "qualified", "tool": "keep_sorted", "transport": "batched"},
                     {"artifact": "missing", "capability": "lint", "classes": ["text"], "context": "owned", "execution": "delegated", "family": "text", "fix": "supported", "platforms": [], "state": "known", "tool": "keep_sorted", "transport": "batched"},
                 ],

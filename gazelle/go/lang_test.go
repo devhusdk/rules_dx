@@ -345,7 +345,7 @@ func TestGenerateTestKindMismatchFails(t *testing.T) {
 	} {
 		fixture.Write(t, root, name, content)
 	}
-	existing := &rule.File{}
+	existing := rule.EmptyFile("BUILD.bazel", "")
 	bin := rule.NewRule("go_binary", "demo_test")
 	existing.Rules = append(existing.Rules, bin)
 	lang := NewLanguage()

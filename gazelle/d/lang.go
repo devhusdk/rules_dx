@@ -446,7 +446,7 @@ func trackStringImports(args language.GenerateArgs, r *rule.Rule, contents map[s
 		}
 		refs[src] = info.StringImports
 	}
-	return common.TrackFileRefs(r, "string_srcs", nil, args.RegularFiles, args.File, refs)
+	return common.NewEntries(args, dKinds).SetFileRefs(r, "string_srcs", nil, refs)
 }
 
 func init() { common.RegisterLanguage(NewLanguage) }

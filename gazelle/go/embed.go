@@ -14,7 +14,6 @@ import (
 
 	"github.com/bazel-contrib/bazel-gazelle/v2/rule"
 	"github.com/bazelbuild/bazel-gazelle/language"
-	"github.com/bazelbuild/buildtools/build"
 	"github.com/devhusdk/rules_dx/gazelle/common"
 	"golang.org/x/mod/module"
 )
@@ -89,22 +88,7 @@ func embeddable(name string) bool {
 	return module.CheckFilePath(name) == nil && !slices.Contains([]string{".bzr", ".hg", ".git", ".svn"}, name)
 }
 
-func unlistedOutputs(args language.GenerateArgs, old *rule.Rule) []string {
-	if old == nil {
-		return slices.Clone(args.GenFiles)
-	}
-	listed := old.AttrStrings("embedsrcs")
-	var outs []string
-	for _, r := range args.File.Rules {
-		if slices.Contains(listed, r.Name()) || slices.Contains(listed, ":"+r.Name()) {
-			outs = append(outs, r.AttrString("out"))
-			outs = append(outs, r.AttrStrings("outs")...)
-		}
-	}
-	return slices.DeleteFunc(slices.Clone(args.GenFiles), func(name string) bool { return slices.Contains(outs, name) })
-}
-
-func embedSources(args language.GenerateArgs, old *rule.Rule, files map[string]File, srcs []string) ([]string, error) {
+func embedSources(args language.GenerateArgs, files map[string]File, srcs []string) ([]string, error) {
 	var patterns []embedPattern
 	for _, src := range srcs {
 		for _, pattern := range files[src].Embeds {
@@ -117,7 +101,7 @@ func embedSources(args language.GenerateArgs, old *rule.Rule, files map[string]F
 	covered := func(name string, dir bool) bool {
 		return embeddable(path.Base(name)) && slices.ContainsFunc(patterns, func(p embedPattern) bool { return p.covers(name, dir) })
 	}
-	out := slices.DeleteFunc(unlistedOutputs(args, old), func(name string) bool { return !covered(name, false) })
+	out := slices.DeleteFunc(slices.Clone(args.GenFiles), func(name string) bool { return !covered(name, false) })
 	err := common.WalkFollow(os.DirFS(args.Dir), ".", func(name string, dir bool) error {
 		if !dir {
 			if covered(name, false) && !slices.Contains(args.Config.ValidBuildFileNames, name) {
@@ -135,46 +119,16 @@ func embedSources(args language.GenerateArgs, old *rule.Rule, files map[string]F
 	return slices.Compact(out), err
 }
 
-type embedMerger struct {
-	files  []string
-	output func(name string) bool
-}
-
-func (m embedMerger) BzlExpr() build.Expr { return rule.ExprFromValue(m.files) }
-
-func (m embedMerger) Merge(old build.Expr) build.Expr {
-	list, ok := old.(*build.ListExpr)
-	if !ok {
-		return old
-	}
-	want := slices.Clone(m.files)
-	for _, item := range list.List {
-		entry, ok := item.(*build.StringExpr)
-		if !ok {
-			return old
-		}
-		if (isLabel(entry.Value) || m.output(entry.Value)) && !slices.Contains(m.files, strings.TrimPrefix(entry.Value, ":")) {
-			want = append(want, entry.Value)
-		}
-	}
-	if merged := rule.MergeList(rule.ExprFromValue(want), list); merged != nil {
-		return merged
-	}
-	return nil
-}
-
-func isLabel(src string) bool {
-	return strings.HasPrefix(src, ":") || strings.HasPrefix(src, "//") || strings.HasPrefix(src, "@")
-}
-
 func setEmbedSources(args language.GenerateArgs, r *rule.Rule, files map[string]File, srcs []string) error {
-	old := common.ExistingRule(args.File, r.Kind(), r.Name())
-	found, err := embedSources(args, old, files, srcs)
+	found, err := embedSources(args, files, srcs)
 	if err != nil {
 		return err
 	}
-	if len(found) > 0 || old != nil && old.Attr("embedsrcs") != nil {
-		r.SetAttr("embedsrcs", embedMerger{files: found, output: common.MayBeOutput(args, goKinds)})
-	}
+	entries := common.NewEntries(args, goKinds)
+	old := entries.Existing(r)
+	readAll := old != nil && entries.OnlyReads(old, "srcs", srcs)
+	entries.Set(r, "embedsrcs", found, func(entry string, kind common.EntryKind) bool {
+		return kind == common.MissingEntry || readAll && common.IsFile(args.Config, path.Join(args.Rel, entry))
+	})
 	return nil
 }

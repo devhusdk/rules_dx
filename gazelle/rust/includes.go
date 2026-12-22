@@ -6,7 +6,6 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/bazel-contrib/bazel-gazelle/v2/label"
 	"github.com/bazel-contrib/bazel-gazelle/v2/rule"
 	"github.com/bazelbuild/bazel-gazelle/language"
 	bzl "github.com/bazelbuild/buildtools/build"
@@ -114,24 +113,26 @@ func includesOf(r *rule.Rule) []string {
 }
 
 func setIncludes(args language.GenerateArgs, gen []*rule.Rule) {
+	entries := common.NewEntries(args, rustKinds)
 	for _, r := range gen {
 		files := slices.DeleteFunc(slices.Clone(includesOf(r)), func(file string) bool { return !ownsFile(args, file) })
 		if len(files) == 0 {
 			continue
 		}
+		target := r
 		if args.File != nil {
 			if prior := matchingRule(args.File.Rules, r); prior != nil && prior.Attr(compileDataAttr) != nil {
-				if !prior.ShouldKeep() && !keptAttr(prior, compileDataAttr) {
-					addIncludes(args, prior, files)
-				}
-				continue
+				target = prior
 			}
 		}
-		if r.Attr(compileDataAttr) == nil {
-			r.SetAttr(compileDataAttr, files)
+		if common.KeptAttr(target, compileDataAttr) {
 			continue
 		}
-		addIncludes(args, r, files)
+		old := target.Attr(compileDataAttr)
+		merged := entries.Merge(old, files, func(_ string, kind common.EntryKind) bool { return kind == common.MissingEntry })
+		if old == nil || bzl.FormatString(merged) != bzl.FormatString(old) {
+			target.SetAttr(compileDataAttr, merged)
+		}
 	}
 }
 
@@ -145,53 +146,4 @@ func ownsFile(args language.GenerateArgs, file string) bool {
 		}
 	}
 	return true
-}
-
-func addIncludes(args language.GenerateArgs, r *rule.Rule, files []string) {
-	list, ok := r.Attr(compileDataAttr).(*bzl.ListExpr)
-	if !ok {
-		return
-	}
-	mayBeOutput := common.MayBeOutput(args, rustKinds)
-	listed := make(map[string]bool)
-	kept := make([]bzl.Expr, 0, len(list.List))
-	for _, item := range list.List {
-		str, ok := item.(*bzl.StringExpr)
-		if !ok {
-			return
-		}
-		l, err := label.Parse(str.Value)
-		if err != nil {
-			return
-		}
-		if l = l.Abs(args.Config.RepoName, args.Rel); l.Pkg != args.Rel || l.Repo != "" && l.Repo != args.Config.RepoName {
-			kept = append(kept, item)
-			continue
-		}
-		if common.IsFile(args.Config, path.Join(args.Rel, l.Name)) {
-			listed[l.Name] = true
-		} else if slices.ContainsFunc(args.File.Rules, func(r *rule.Rule) bool { return r.Name() == l.Name }) {
-			return
-		} else if !rule.ShouldKeep(item) && !mayBeOutput(l.Name) {
-			continue
-		}
-		kept = append(kept, item)
-	}
-	updated := *list
-	updated.List = kept
-	changed := len(kept) < len(list.List)
-	for _, file := range files {
-		if listed[file] {
-			continue
-		}
-		at := slices.IndexFunc(updated.List, func(item bzl.Expr) bool { return item.(*bzl.StringExpr).Value > file })
-		if at < 0 {
-			at = len(updated.List)
-		}
-		updated.List = slices.Insert(updated.List, at, bzl.Expr(&bzl.StringExpr{Value: file}))
-		changed = true
-	}
-	if changed {
-		r.SetAttr(compileDataAttr, &updated)
-	}
 }

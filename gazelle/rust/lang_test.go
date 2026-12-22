@@ -274,9 +274,21 @@ func TestGenerateIncludedFiles(t *testing.T) {
 		{
 			name:  "a renamed file replaces its old name",
 			lib:   "const A: &str = include_str!(\"../a.txt\");\n#[cfg(test)]\nmod checks;\n",
-			build: fmt.Sprintf(kinds, "    compile_data = [\":old.txt\", \"z.txt\"],\n", "    compile_data = [\":old.txt\", \"t.txt\", \"z.txt\"],\n"),
+			build: fmt.Sprintf(kinds, "    compile_data = [\"old.txt\", \"z.txt\"],\n", "    compile_data = [\"old.txt\", \"t.txt\", \"z.txt\"],\n"),
 			demo:  "[\"a.txt\",\"z.txt\"]",
 			test:  "[\"a.txt\",\"t.txt\",\"z.txt\"]",
+		},
+		{
+			name:  "directories stay and cover the files in them",
+			lib:   "const A: &str = include_str!(\"../a.txt\");\nconst D: &str = include_str!(\"../assets/d.txt\");\n",
+			build: fmt.Sprintf(kinds, "    compile_data = [\"assets\"],\n", ""),
+			demo:  "[\"a.txt\",\"assets\"]",
+		},
+		{
+			name:  "selected files stay beside the listed ones",
+			lib:   "const A: &str = include_str!(\"../a.txt\");\nconst M: &str = include_str!(\"../m.txt\");\n",
+			build: fmt.Sprintf(kinds, "    compile_data = [\"//x:y.txt\", \"assets\"] + select({\"//os:windows\": [\"m.txt\"]}),\n", ""),
+			demo:  "[\"//x:y.txt\",\"a.txt\",\"assets\"]+select({\"//os:windows\":[\"m.txt\"]})",
 		},
 		{
 			name:  "missing files marked keep stay",
@@ -296,7 +308,7 @@ func TestGenerateIncludedFiles(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			args := fixture.Args(t, "pkg/demo", map[string]string{
 				"pkg/demo/src/lib.rs": tc.lib, "pkg/demo/src/checks.rs": "const T: &str = include_str!(\"../t.txt\");\n#[test]\nfn t() {}\n",
-				"pkg/demo/a.txt": "", "pkg/demo/m.txt": "", "pkg/demo/t.txt": "", "pkg/demo/z.txt": "",
+				"pkg/demo/a.txt": "", "pkg/demo/assets/d.txt": "", "pkg/demo/m.txt": "", "pkg/demo/t.txt": "", "pkg/demo/z.txt": "",
 				"pkg/up.txt": "", "pkg/demo/sub/BUILD.bazel": "", "pkg/demo/sub/s.txt": "",
 			}, nil)
 			file, err := rule.LoadData("BUILD.bazel", args.Rel, []byte(tc.build))

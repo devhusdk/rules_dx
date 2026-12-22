@@ -394,8 +394,8 @@ func crateDataUse(f *rule.File, gen []*rule.Rule, dropsCall map[*rule.Rule]bool)
 			continue
 		}
 		replaced[prior] = map[string]bool{
-			"aliases": prior.Kind() == r.Kind() && rustKinds[r.Kind()].MergeableAttrs["aliases"] && !keptAttr(prior, "aliases"),
-			"deps":    dropsCall[r] && !keptAttr(prior, "deps"),
+			"aliases": prior.Kind() == r.Kind() && rustKinds[r.Kind()].MergeableAttrs["aliases"] && !common.KeptAttr(prior, "aliases"),
+			"deps":    dropsCall[r] && !common.KeptAttr(prior, "deps"),
 		}
 	}
 	for _, r := range old {
@@ -408,7 +408,7 @@ func crateDataUse(f *rule.File, gen []*rule.Rule, dropsCall map[*rule.Rule]bool)
 	for _, r := range gen {
 		prior := matchingRule(old, r)
 		for _, key := range []string{"aliases", "deps"} {
-			if prior == nil || !(prior.ShouldKeep() || keptAttr(prior, key)) {
+			if prior == nil || !(common.KeptAttr(prior, key)) {
 				markHubCalls(r.Attr(key), use)
 			}
 		}
@@ -420,7 +420,7 @@ func crateDataUse(f *rule.File, gen []*rule.Rule, dropsCall map[*rule.Rule]bool)
 func dropStaleAliasesCall(f *rule.File, gen []*rule.Rule) {
 	for _, r := range gen {
 		prior := matchingRule(f.Rules, r)
-		if prior == nil || prior.ShouldKeep() || r.Attr("aliases") != nil || prior.Kind() != r.Kind() || keptAttr(prior, "aliases") {
+		if prior == nil || prior.ShouldKeep() || r.Attr("aliases") != nil || prior.Kind() != r.Kind() || common.KeptAttr(prior, "aliases") {
 			continue
 		}
 		hub := make(map[string]bool)
@@ -439,7 +439,7 @@ func followManifest(f *rule.File, gen []*rule.Rule, manifest *cargoManifest) {
 		}
 		for _, key := range []string{"edition", "pkg_name", "version"} {
 			old, value := prior.AttrString(key), r.AttrString(key)
-			if old == "" || old == value || keptAttr(prior, key) || key == "edition" && !manifest.declaresEdition {
+			if old == "" || old == value || common.KeptAttr(prior, key) || key == "edition" && !manifest.declaresEdition {
 				continue
 			}
 			if value != "" {
@@ -465,12 +465,6 @@ func matchingRule(old []*rule.Rule, r *rule.Rule) *rule.Rule {
 		}
 	}
 	return nil
-}
-
-// keptAttr matches gazelle's merge, which reads # keep from the attribute assignment.
-func keptAttr(r *rule.Rule, key string) bool {
-	comments := r.AttrComments(key)
-	return comments != nil && rule.ShouldKeep(&bzl.Ident{Comments: *comments})
 }
 
 func markHubCalls(e bzl.Expr, use map[string]bool) {

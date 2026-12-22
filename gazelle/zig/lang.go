@@ -96,12 +96,12 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 			}
 			return r
 		},
-		Extend: func(r *rule.Rule, files []string, contents map[string][]byte) error {
+		Extend: func(r *rule.Rule, _ []string, contents map[string][]byte) error {
 			refs := make(map[string][]string, len(contents))
 			for src, content := range contents {
 				refs[src] = facts(content).fileRefs
 			}
-			return common.TrackFileRefs(r, "extra_srcs", SupportedExts, files, args.File, refs)
+			return common.NewEntries(args, zigKinds).SetFileRefs(r, "extra_srcs", SupportedExts, refs)
 		},
 		Wrap: common.WrapImportSet,
 		Tests: &common.TestSpec{

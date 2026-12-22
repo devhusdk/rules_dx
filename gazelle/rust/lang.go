@@ -68,7 +68,6 @@ func kindInfo() rule.KindInfo {
 		SubstituteAttrs: map[string]bool{"crate": true},
 		MergeableAttrs: map[string]bool{
 			"aliases":      true,
-			"aspect_hints": true,
 			"coverage_lib": true,
 			"crate":        true,
 			"crate_name":   true,

@@ -169,22 +169,26 @@ func TestStringImports(t *testing.T) {
 }
 
 func TestStringImportsFromListedTargets(t *testing.T) {
-	cases := []struct{ name, attr, want string }{
-		{name: "label marked keep", attr: "string_srcs = [\"//x:banner.txt\"],  # keep", want: "//x:banner.txt"},
-		{name: "label", attr: "string_srcs = [\"//x:banner.txt\"],", want: "//x:banner.txt"},
-		{name: "rule of another package", attr: "string_srcs = [\"//x:banner\"],", want: "//x:banner"},
-		{name: "computed list", attr: "string_srcs = select({\"//conditions:default\": [\"//x:banner.txt\"]}),"},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			lang := NewLanguage()
-			result := generate(t, lang, "pkg", map[string]string{"main.d": "enum t = import(\"banner.txt\");\nvoid main() {}\n"},
-				"d_binary(\n    name = \"main\",\n    srcs = [\"main.d\"],\n    "+tc.attr+"\n)\n")
-			if failed(lang) || len(result.Gen) != 1 {
-				t.Fatalf("generated %d rules: %s", len(result.Gen), errorsOf(lang))
+	const selected = `select({"//os:windows": ["//x:win.txt"], "//conditions:default": []})`
+	for name, value := range map[string]string{
+		"label":                       `["//x:banner.txt"]`,
+		"label marked keep":           "[\n        \"//x:banner.txt\",  # keep\n    ]",
+		"rule of another package":     `["//banner"]`,
+		"rule here":                   `[":texts"]`,
+		"bare name of a rule here":    `["texts"]`,
+		"computed list":               selected,
+		"label beside a computed one": `["//x:banner.txt"] + ` + selected,
+		"rule beside a computed list": `["texts"] + ` + selected,
+	} {
+		t.Run(name, func(t *testing.T) {
+			args := fixture.Args(t, "pkg", map[string]string{"pkg/main.d": "enum t = import(\"banner.txt\");\nvoid main() {}\n"}, []string{"main.d"})
+			build := "filegroup(\n    name = \"texts\",\n    srcs = [\"//x:texts\"],\n)\n\nd_binary(\n    name = \"main\",\n    srcs = [\"main.d\"],\n    string_srcs = " + value + ",\n)\n"
+			want, err := rule.LoadData("BUILD.bazel", "pkg", []byte(build))
+			if err != nil {
+				t.Fatal(err)
 			}
-			if got := strings.Join(result.Gen[0].AttrStrings("string_srcs"), ","); got != tc.want {
-				t.Errorf("string_srcs = %q, want %q", got, tc.want)
+			if got, want := string(fixture.Merge(t, NewLanguage, args, build).Format()), string(want.Format()); got != want {
+				t.Errorf("merged\n%s\nwant\n%s", got, want)
 			}
 		})
 	}

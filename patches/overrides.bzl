@@ -240,7 +240,7 @@ OVERRIDES = json.decode("""[
       "protobuf/edition_defaults_python_reset.patch",
       "protobuf/descriptor_set_path_mapping.patch"
     ],
-    "version": "37.0-rc3"
+    "version": "37.1"
   },
   {
     "name": "grpc",

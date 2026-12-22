@@ -571,7 +571,7 @@ single_version_override(
 )
 
 # floor: equals tested
-bazel_dep(name = "protobuf", version = "37.0-rc3")
+bazel_dep(name = "protobuf", version = "37.1")
 single_version_override(
     module_name = "protobuf",
     patch_strip = 1,
@@ -582,7 +582,7 @@ single_version_override(
         "//patches/protobuf:edition_defaults_python_reset.patch",
         "//patches/protobuf:descriptor_set_path_mapping.patch",
     ],
-    version = "37.0-rc3",
+    version = "37.1",
 )
 
 # floor: equals tested

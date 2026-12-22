@@ -1,3 +1,4 @@
+use crate::spawn::shell_signal;
 use alloc::collections::BTreeMap;
 use core::fmt;
 use core::ops::RangeInclusive;
@@ -223,18 +224,19 @@ pub struct Results {
 impl Results {
     #[inline]
     #[must_use]
-    pub fn crash(&self, code: Option<i32>, outputs: &[&[u8]], files: &[String]) -> Option<String> {
-        let Some(exit) = code else {
-            return Some("was killed by a signal".to_owned());
-        };
+    pub fn crash(&self, exit: i32, outputs: &[&[u8]], files: &[String]) -> Option<String> {
         if exit <= LAST_NTSTATUS {
             return Some(format!("crashed with {exit:#X}"));
         }
         if self.codes.is_empty() && SHELL_FAILURES.contains(&exit) {
-            return Some(format!("crashed with exit code {exit}"));
+            return Some(format!("crashed with exit code {}", shown(exit)));
         }
         if !self.codes.is_empty() && !self.codes.contains(&exit) {
-            return Some(format!("exited {exit}, not a result code {:?}", self.codes));
+            return Some(format!(
+                "exited {}, not a result code {:?}",
+                shown(exit),
+                self.codes
+            ));
         }
         let reported = exit == 0i32
             || outputs
@@ -321,6 +323,7 @@ impl Rendered {
 pub struct Stage {
     pub check_budget: Option<u64>,
     pub checks: Vec<Step>,
+    pub config: Option<String>,
     pub files: Vec<String>,
     pub fix: Option<Fix>,
     pub per_file_on_failure: bool,
@@ -545,7 +548,6 @@ impl FixGroup {
 impl Step {
     fn from_value(value: &Value) -> Result<Self, Malformed> {
         let doc = object(value, "step")?;
-        let stdout_to = field(doc, "stdout_to")?;
         let rendered = field(doc, "rendered")?;
         let files = field(doc, "files")?;
         Ok(Self {
@@ -563,11 +565,7 @@ impl Step {
                 Some(Rendered::from_value(rendered)?)
             },
             results: Results::from_value(field(doc, "results")?)?,
-            stdout_to: if stdout_to.is_null() {
-                None
-            } else {
-                Some(text(stdout_to, "stdout_to")?)
-            },
+            stdout_to: optional_text(field(doc, "stdout_to")?, "stdout_to")?,
         })
     }
 
@@ -612,6 +610,7 @@ impl Stage {
             } else {
                 Some(unsigned(budget, "check_budget")?)
             },
+            config: optional_text(field(doc, "config")?, "config")?,
             files: texts(field(doc, "files")?, "files")?,
             fix: if fix.is_null() {
                 None
@@ -634,6 +633,10 @@ impl Stage {
             (
                 "check_budget",
                 self.check_budget.map_or(Value::Null, Value::from),
+            ),
+            (
+                "config",
+                self.config.clone().map_or(Value::Null, Value::String),
             ),
             ("files", string_array(&self.files)),
             ("fix", self.fix.as_ref().map_or(Value::Null, Fix::to_value)),
@@ -685,14 +688,9 @@ impl Plan {
 impl ParseStage {
     fn from_value(value: &Value) -> Result<Self, Malformed> {
         let doc = object(value, "parse stage")?;
-        let config = field(doc, "config")?;
         Ok(Self {
             classes: texts(field(doc, "classes")?, "classes")?,
-            config: if config.is_null() {
-                None
-            } else {
-                Some(text(config, "config")?)
-            },
+            config: optional_text(field(doc, "config")?, "config")?,
             files: texts(field(doc, "files")?, "files")?,
             parsers: texts(field(doc, "parsers")?, "parsers")?,
             per_file_on_failure: flag(field(doc, "per_file_on_failure")?, "per_file_on_failure")?,
@@ -882,6 +880,14 @@ fn text(value: &Value, what: &str) -> Result<String, Malformed> {
         .as_str()
         .map(str::to_owned)
         .ok_or_else(|| bad(format!("{what} is not a string")))
+}
+
+fn shown(exit: i32) -> String {
+    shell_signal(exit).map_or_else(|| exit.to_string(), |signal| format!("{exit}, {signal}"))
+}
+
+fn optional_text(value: &Value, what: &str) -> Result<Option<String>, Malformed> {
+    (!value.is_null()).then(|| text(value, what)).transpose()
 }
 
 fn flag(value: &Value, what: &str) -> Result<bool, Malformed> {

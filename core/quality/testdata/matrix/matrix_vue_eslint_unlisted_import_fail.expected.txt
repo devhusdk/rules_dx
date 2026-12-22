@@ -1,1 +1,1 @@
-pipeline failed: invalid tool output for eslint: eslint output is not the pinned JSON grammar: EOF while parsing a value at line 1 column 0 (config core/quality/testdata/eslint_cfg/eslint.vue_unlisted.mjs): Oops! Something went wrong! :(
+exec failed: eslint: check exited 2, not a result code [0, 1] (config core/quality/testdata/eslint_cfg/eslint.vue_unlisted.mjs): Oops! Something went wrong! :(

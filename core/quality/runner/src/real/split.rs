@@ -562,7 +562,10 @@ fn split_stage_in(
         }
         None => None,
     };
-    let mut stage = Stage::default();
+    let mut stage = Stage {
+        config: tool.config_rel.clone(),
+        ..Stage::default()
+    };
     let explicit = explicit_steps::is_explicit(tool_id, capability);
     stage.check_budget = match (
         check.each_file,

@@ -286,34 +286,40 @@ pub(super) fn short_tmp(tool_id: &str) -> bool {
 
 pub(super) fn check_results(tool_id: &str) -> Results {
     let codes: &[i32] = match tool_id {
-        "fsharplint" | "jet" | "julialint" | "markdown_check" | "psscriptanalyzer"
-        | "qmlformat" | "trivy_image_config" | "xml_check" | "zanuda" => &[0],
+        "buildifier" | "fsharplint" | "jet" | "julialint" | "markdown_check"
+        | "psscriptanalyzer" | "qmlformat" | "spotbugs" | "trivy_config" | "trivy_image_config"
+        | "xml_check" | "zanuda" => &[0],
         "ansible_lint" | "detekt" | "dialyzer" | "jsonnet_lint" | "lychee" | "perlcritic"
         | "stylelint" | "typos" => &[0, 2],
-        "buf" => &[0, 1, 100],
-        "buildifier" | "erlfmt" => &[0, 1, 4],
+        "buf" | "sorbet" => &[0, 100],
+        "erlfmt" => &[0, 1, 4],
         "cfn_lint" => &[0, 2, 4, 6, 8, 10, 12, 14],
         "chktex" | "phpcs" | "terraform" => &[0, 1, 2, 3],
         "dart" => &[0, 1, 2, 3, 65],
         "fantomas" => &[0, 1, 99],
         "gersemi" => &[0, 1, 123],
-        "jsonnetfmt" | "opa" | "perltidy" | "prettier" | "remark" | "tflint" => &[0, 1, 2],
-        "luals" | "ormolu" | "qmllint" | "redocly" | "spotbugs" => &[],
+        "jsonnetfmt" | "opa" | "perltidy" | "prettier" | "remark" | "tflint" | "vale" => &[0, 1, 2],
+        "ormolu" => &[0, 3, 4, 5, 6, 11, 100],
         "pkl" => &[0, 1, 11],
         "pmd" => &[0, 4, 5],
+        "qmllint" => &[-1, 0, 255],
         "regal" => &[0, 2, 3],
         "scalafix" => &[0, 32, 64, 96],
-        "sorbet" => &[0, 100],
         "weeder" => &[0, 228],
         "zizmor" => &[0, 10, 11, 12, 13, 14],
         _ => &[0, 1],
     };
     let report = match tool_id {
-        "cmakelint" | "csharpier" | "djlint" | "docstrfmt" | "elvis" | "erlfmt" | "gersemi"
-        | "google_java_format" | "julia_format" | "ktfmt" | "mbake" | "mix_format" | "prettier"
-        | "pydoclint" | "scalafmt" | "yamllint" => Report::Files,
-        "credo" | "eslint" | "gplint" | "graphql_eslint" | "hadolint" | "hlint" | "phpstan"
-        | "pkl_lsp" | "remark" | "rubocop" | "spotbugs" | "sqlfluff" => Report::Json,
+        "clang_format" | "cmakelint" | "csharpier" | "djlint" | "docstrfmt" | "elvis"
+        | "erlfmt" | "gersemi" | "google_java_format" | "jsonnet_lint" | "jsonnetfmt"
+        | "julia_format" | "keep_sorted" | "ktfmt" | "mbake" | "mix_format" | "opa" | "ormolu"
+        | "prettier" | "pydoclint" | "rustfmt" | "scalafmt" | "taplo" | "yamlfmt" | "yamllint" => {
+            Report::Files
+        }
+        "ast_grep" | "biome" | "checkmake" | "credo" | "eslint" | "fantomas" | "gplint"
+        | "graphql_eslint" | "hadolint" | "hlint" | "kubeconform" | "phpstan" | "pkl_lsp"
+        | "qmllint" | "redocly" | "regal" | "remark" | "rubocop" | "sqlfluff" | "staticcheck"
+        | "tflint" | "vale" => Report::Json,
         _ => Report::None,
     };
     Results {

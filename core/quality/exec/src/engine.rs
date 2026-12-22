@@ -335,7 +335,7 @@ impl Engine<'_> {
                 batch_files.push(file.clone());
             }
             Self::stage(session, stage, current, &batch_targets)?;
-            let accepted = self.spawn_fix(tool, fix, session, &batch_targets, &batch_files)?;
+            let accepted = self.spawn_fix(stage, fix, session, &batch_targets, &batch_files)?;
             if accepted || batch_files.len() == 1 {
                 for (path, file) in batch_targets.iter().zip(&batch_files) {
                     let text = if accepted {
@@ -350,7 +350,7 @@ impl Engine<'_> {
             for (path, file) in batch_targets.iter().zip(&batch_files) {
                 Self::stage(session, stage, current, slice::from_ref(path))?;
                 let text = if self.spawn_fix(
-                    tool,
+                    stage,
                     fix,
                     session,
                     slice::from_ref(path),
@@ -476,7 +476,7 @@ impl Engine<'_> {
         let stdout = fixed(&spawned.out.stdout);
         Ok(Run {
             batch: origin.batch.to_vec(),
-            code: spawned.out.code,
+            code: spawned.out.exit.as_ref().ok().copied(),
             files: files
                 .into_iter()
                 .map(|(path, bytes)| (path, fixed(&bytes)))
@@ -524,8 +524,7 @@ impl Engine<'_> {
                 paths.push(path);
             }
             let spawned = self.spawn(tool, &step.command, scratch, &paths)?;
-            finished(tool, "check", &step.results, &spawned.out, &paths)?;
-            passed &= spawned.out.code == Some(0i32);
+            passed &= finished(stage, "check", &step.results, &spawned.out, &paths)? == 0i32;
             runs.push(Self::record(
                 tool,
                 &step.command,
@@ -700,7 +699,6 @@ impl Engine<'_> {
             None => spawn::run(&os_argv, &cwd, &env, self.timeout)
                 .map_err(|err| failed(tool, format!("spawn: {err}")))?,
         };
-        jvm_started(tool, &out)?;
         let tmp_dir = short_tmp.map(|dir| path_text(dir.path())).transpose()?;
         let real_dirs = real_roots(&self.exec_root, command, &argv, root, &exec_root);
         let recorded = argv
@@ -722,14 +720,14 @@ impl Engine<'_> {
 
     fn spawn_fix(
         &self,
-        tool: &str,
+        stage: &Stage,
         fix: &Fix,
         session: &Session,
         names: &[String],
         files: &[String],
     ) -> Result<bool, ExecError> {
         if fix.groups.is_empty() {
-            return self.spawn_fix_command(tool, fix, &fix.command, session, files);
+            return self.spawn_fix_command(stage, fix, &fix.command, session, files);
         }
         let mut accepted = true;
         for group in &fix.groups {
@@ -740,7 +738,7 @@ impl Engine<'_> {
                 .map(|pair| pair.1.clone())
                 .collect();
             if !taken.is_empty() {
-                accepted &= self.spawn_fix_command(tool, fix, &group.command, session, &taken)?;
+                accepted &= self.spawn_fix_command(stage, fix, &group.command, session, &taken)?;
             }
         }
         Ok(accepted)
@@ -748,27 +746,25 @@ impl Engine<'_> {
 
     fn spawn_fix_command(
         &self,
-        tool: &str,
+        stage: &Stage,
         fix: &Fix,
         command: &Command,
         session: &Session,
         files: &[String],
     ) -> Result<bool, ExecError> {
-        let out = self.spawn(tool, command, &session.scratch, files)?.out;
+        let out = self
+            .spawn(&stage.tool, command, &session.scratch, files)?
+            .out;
         if let Some(line) = crash_line(&fix.crash, &out.stderr) {
-            return Err(failed(tool, format!("fixer crashed: {line}")));
+            return Err(crashed(stage, "fixer crashed", &line));
         }
-        finished(tool, "fixer", &fix.results, &out, files)?;
-        let accepted = out.code.is_some_and(|code| fix.accept.contains(&code))
-            && (!fix.quiet_stderr || out.stderr.is_empty());
+        let code = finished(stage, "fixer", &fix.results, &out, files)?;
+        let accepted = fix.accept.contains(&code) && (!fix.quiet_stderr || out.stderr.is_empty());
         if fix.outputs_only && !accepted {
-            return Err(failed(
-                tool,
-                format!(
-                    "fixer exited {:?}: {}",
-                    out.code,
-                    String::from_utf8_lossy(&out.stderr).trim()
-                ),
+            return Err(crashed(
+                stage,
+                &format!("fixer exited {code}"),
+                String::from_utf8_lossy(&out.stderr).trim(),
             ));
         }
         Ok(accepted)
@@ -839,8 +835,7 @@ impl Engine<'_> {
                 continue;
             }
             let spawned = self.spawn(tool, &step.command, scratch, files)?;
-            finished(tool, "check", &step.results, &spawned.out, files)?;
-            passed = spawned.out.code == Some(0i32);
+            passed = finished(stage, "check", &step.results, &spawned.out, files)? == 0i32;
             failing |= !passed;
             if let Some(template) = step.stdout_to.as_ref().filter(|_| passed) {
                 write_made(
@@ -949,35 +944,55 @@ fn copy_path(tool: &str, from: &Path, to: &Path) -> Result<(), ExecError> {
 }
 
 fn finished(
-    tool: &str,
+    stage: &Stage,
     role: &str,
     results: &Results,
     out: &Output,
     files: &[String],
-) -> Result<(), ExecError> {
-    let Some(crash) = results.crash(out.code, &[&out.stdout, &out.stderr], files) else {
-        return Ok(());
+) -> Result<i32, ExecError> {
+    let reason = if jvm_refused(out) {
+        "the JVM did not start".to_owned()
+    } else if go_crashed(out) {
+        format!("{role} crashed in the Go runtime")
+    } else {
+        match out.exit {
+            Ok(code) => match results.crash(code, &[&out.stdout, &out.stderr], files) {
+                None => return Ok(code),
+                Some(crash) => format!("{role} {crash}"),
+            },
+            Err(ref signal) => format!("{role} was killed by {signal}"),
+        }
     };
-    let output = printed(out);
-    if output.is_empty() {
-        return Err(failed(tool, format!("{role} {crash}")));
-    }
-    Err(failed(tool, format!("{role} {crash}: {output}")))
+    Err(crashed(stage, &reason, &printed(out)))
 }
 
-fn jvm_started(tool: &str, out: &Output) -> Result<(), ExecError> {
-    let refused = [&out.stdout, &out.stderr].into_iter().any(|bytes| {
-        JVM_START_FAILURES
-            .iter()
-            .any(|failure| bytes.starts_with(failure))
-    });
-    if out.code == Some(0i32) || !refused {
-        return Ok(());
+fn crashed(stage: &Stage, reason: &str, output: &str) -> ExecError {
+    let mut detail = reason.to_owned();
+    if let Some(config) = &stage.config {
+        detail = format!("{detail} (config {config})");
     }
-    Err(failed(
-        tool,
-        format!("the JVM did not start: {}", printed(out)),
-    ))
+    if !output.is_empty() {
+        detail = format!("{detail}: {output}");
+    }
+    failed(&stage.tool, detail)
+}
+
+fn jvm_refused(out: &Output) -> bool {
+    out.exit != Ok(0i32)
+        && [&out.stdout, &out.stderr].into_iter().any(|bytes| {
+            JVM_START_FAILURES
+                .iter()
+                .any(|failure| bytes.starts_with(failure))
+        })
+}
+
+fn go_crashed(out: &Output) -> bool {
+    out.exit != Ok(0i32)
+        && out.stderr.split(|&byte| byte == b'\n').any(|line| {
+            let header = line.trim_ascii_end();
+            header == b"runtime stack:"
+                || header.starts_with(b"goroutine ") && header.ends_with(b"]:")
+        })
 }
 
 fn printed(out: &Output) -> String {

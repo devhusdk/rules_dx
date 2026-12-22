@@ -308,10 +308,7 @@ pub fn plan_request(
             .zip(parsers)
             .map(|((stage, planned), parsers)| ParseStage {
                 classes: stage.class_ids.clone(),
-                config: request
-                    .tools
-                    .get(&stage.tool_id)
-                    .and_then(|tool| tool.config_rel.clone()),
+                config: planned.config.clone(),
                 files: stage.source_paths.clone(),
                 parsers,
                 per_file_on_failure: planned.per_file_on_failure,

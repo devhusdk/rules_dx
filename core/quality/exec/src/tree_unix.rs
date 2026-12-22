@@ -1,7 +1,13 @@
 use dx_os_sys_core::process::{SIGKILL, signal};
 use std::io;
-use std::os::unix::process::CommandExt as _;
-use std::process::{Child, Command};
+use std::os::unix::process::{CommandExt as _, ExitStatusExt as _};
+use std::process::{Child, Command, ExitStatus};
+
+pub(crate) fn shell_signal(exit: i32) -> Option<String> {
+    (129i32..=159i32)
+        .contains(&exit)
+        .then(|| super::signal(ExitStatus::from_raw(exit.saturating_sub(128))))
+}
 
 pub(crate) struct Tree {
     group: i32,

@@ -22,7 +22,7 @@ fn a_ran_answer_is_the_tool_output() {
         .call(&args(&["/bin/tool", "a \"b\""]))
         .expect("call")
         .expect("ran");
-    assert_eq!(out.code, Some(3i32));
+    assert_eq!(out.exit, Ok(3i32));
     assert_eq!(out.stdout, b"ab");
     assert_eq!(out.stderr, b"e");
     assert_eq!(
@@ -64,7 +64,7 @@ impl Host for Answering {
         self.calls.borrow_mut().push(argv.to_vec());
         Ok(
             (argv.get(1).map(OsString::as_os_str) == Some("hosted".as_ref())).then(|| Output {
-                code: Some(7),
+                exit: Ok(7),
                 stderr: b"from host".to_vec(),
                 stdout: argv.get(2).map_or_else(Vec::new, |arg| {
                     arg.to_string_lossy().into_owned().into_bytes()

@@ -313,6 +313,8 @@ where
         apply,
         unsafe_fixes,
         online,
+        platform,
+        all_platforms,
         platforms,
         breaking_against,
         debug,
@@ -717,6 +719,13 @@ where
             option: "--include-edits",
         });
     }
+    if all_platforms
+        && bazel_options
+            .iter()
+            .any(|option| option == "--platforms" || option.starts_with("--platforms="))
+    {
+        return Err(ArgsError::AllPlatformsWithPlatforms);
+    }
     if !platforms.is_empty() && (apply || diff) {
         return Err(ArgsError::PlatformsNeedCheck);
     }
@@ -753,6 +762,8 @@ where
         max_findings,
         unsafe_fixes,
         online,
+        platform,
+        all_platforms,
         platforms: listed_platforms,
         coverage_minimums: dx_config::CoverageConfig::default(),
         targets,
@@ -837,16 +848,13 @@ mod startup_tests {
     use super::*;
     use crate::args::help;
     use dx_testing::cli::strings;
-    #[cfg(unix)]
     use std::ffi::OsString;
 
-    #[cfg(unix)]
     #[test]
     fn early_output_flag_reads_past_a_non_utf8_word() {
-        use std::os::unix::ffi::OsStringExt as _;
         let args = [
             OsString::from("lint"),
-            OsString::from_vec(vec![0xff]),
+            dx_test_scratch::non_utf8_name("", ""),
             OsString::from("--output"),
             OsString::from("json"),
         ];

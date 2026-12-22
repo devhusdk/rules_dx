@@ -5,7 +5,7 @@ package(default_visibility = ["//:__subpackages__"])
 
 java_library(
     name = "runner",
-    srcs = ["JmhRunner.java"],
+    srcs = ["src/dx/bench/JmhRunner.java"],
     visibility = ["//visibility:public"],
     runtime_deps = ["@dx_jmh_jopt_simple//jar"],
     deps = [
@@ -28,7 +28,7 @@ java_plugin(
 
 java_binary(
     name = "jmh_generate",
-    srcs = ["JmhGenerate.java"],
+    srcs = ["src/dx/bench/JmhGenerate.java"],
     main_class = "dx.bench.JmhGenerate",
     visibility = [
         "//:__subpackages__",

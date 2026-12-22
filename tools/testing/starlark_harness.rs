@@ -758,10 +758,12 @@ mod tests {
     fn file_report(bytes: &[u8], entry: serde_json::Value) -> (Result<Report>, String) {
         let scratch = dx_test_scratch::tempdir("starlark-harness");
         let dir = scratch.path();
-        let file = dx_testing::write_at(dir, "_main/pkg/t.txt", bytes);
+        let key = "_main/pkg/t.txt";
+        let file = dir.join(key);
+        dx_testing::write(&file, bytes);
         let mut entry = entry;
         entry["label"] = serde_json::json!("//pkg:t");
-        entry["key"] = serde_json::json!("_main/pkg/t.txt");
+        entry["key"] = serde_json::json!(key);
         let value = manifest(serde_json::json!([]), serde_json::json!([entry]));
         let resolver = Resolver::for_tree(dir).expect("tree resolver");
         let mut report = empty_report();

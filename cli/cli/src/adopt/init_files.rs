@@ -4,6 +4,7 @@ use std::path::Path;
 use dx_adopt::scaffold::ScaffoldFile;
 use dx_adopt::{AdoptError, Applied, FileKind, Ownership};
 use dx_plan::args::{Agent, Ci};
+use dx_shipped_configs::SHIPPED_CONFIGS;
 use dx_worktree::setup;
 
 use dx_error::DxError;
@@ -47,11 +48,11 @@ impl InitFile {
             Kind::Scaffold(kind) => match kind {
                 FileKind::WriteOnce if self.path == "MODULE.bazel" => Ownership::Lines,
                 FileKind::WriteOnce => Ownership::Once,
-                FileKind::VscodeKeys => Ownership::Keys,
-                FileKind::VscodeRecommendations | FileKind::Bazelignore => Ownership::Lines,
-                FileKind::CiPin(_) | FileKind::GitlabPin | FileKind::DevcontainerPins => {
-                    Ownership::Pin
-                }
+                FileKind::Bazelignore => Ownership::Lines,
+                FileKind::BazelPin
+                | FileKind::CiPin(_)
+                | FileKind::GitlabPin
+                | FileKind::DevcontainerPins => Ownership::Pin,
                 FileKind::Generated => Ownership::Whole,
             },
             Kind::Preset | Kind::ClaudeImport | Kind::CopilotInstructions => Ownership::Lines,
@@ -134,16 +135,10 @@ pub(super) fn plan_for(
         .flat_map(|agent| agent_paths(*agent).iter().copied())
         .collect();
     let wanted = |path: &str| selected.contains(&path) || root.join(path).exists();
-    let mut scaffold = if fresh {
-        dx_adopt::plan_fresh_files(module)
-    } else {
-        Vec::new()
-    };
-    scaffold.extend(dx_adopt::plan_init_files_at(
-        root,
-        module,
-        ci.map(provider),
-    )?);
+    let mut scaffold = dx_adopt::plan_init_files_at(root, module, ci.map(provider))?;
+    if fresh {
+        scaffold.insert(0, dx_adopt::fresh_module_file(module));
+    }
     let mut entries: Vec<(String, String, Kind)> = scaffold
         .into_iter()
         .map(|file| (file.path, file.content, Kind::Scaffold(file.kind)))
@@ -207,7 +202,7 @@ fn generated(
     root: &Path,
     planned: &BTreeMap<String, String>,
 ) -> Result<BTreeMap<String, Vec<u8>>, AdoptError> {
-    dx_generate::plan_with(root, planned, &mut || {
+    dx_generate::plan_with(root, planned, SHIPPED_CONFIGS, &mut || {
         let mut families = if root.is_dir() {
             dx_adopt::detected_families(&dx_adopt::SourceTree::changing(root))
         } else {
@@ -227,7 +222,7 @@ pub(super) fn sync_generated(
     applied: &mut Applied,
     notes: &mut Vec<String>,
 ) -> Result<(), DxError> {
-    let report = dx_generate::sync(root, &mut || {
+    let report = dx_generate::sync(root, SHIPPED_CONFIGS, &mut || {
         dx_adopt::detected_families(&dx_adopt::SourceTree::changing(root))
     })
     .map_err(|error| DxError::failure(format!("{prefix}.dx not generated: {error}")))?;
@@ -658,8 +653,10 @@ mod tests {
     fn a_workspace_with_only_the_fresh_files_is_still_fresh() {
         let scratch = dx_test_scratch::tempdir("dx-init-headers-fresh-");
         let root = scratch.path();
-        for file in dx_adopt::plan_fresh_files("demo") {
-            fs::write(root.join(&file.path), &file.content).expect("write");
+        let files = plan(root, "demo", true, &[]).expect("plan");
+        for path in ["MODULE.bazel", ".bazelversion"] {
+            let file = files.iter().find(|file| file.path == path).expect(path);
+            fs::write(root.join(path), &file.content).expect(path);
         }
         assert!(dx_adopt::is_fresh_dir(root));
         scratch.close().expect("cleanup");
@@ -1029,7 +1026,7 @@ mod tests {
     }
 
     #[test]
-    fn old_dx_keys_in_vscode_settings_are_stale() {
+    fn edited_vscode_settings_are_not_drift() {
         let scratch = dx_test_scratch::tempdir("dx-init-owned-vscode-");
         let root = scratch.path();
         fs::write(root.join("main.rs"), "fn main() {}\n").expect("source");
@@ -1039,21 +1036,7 @@ mod tests {
         );
         assert_eq!(code, 0i32, "{err}");
         let path = root.join(".vscode/settings.json");
-        let text = fs::read_to_string(&path).expect("read");
-        let key = "rust-analyzer.check.overrideCommand";
-        assert!(text.contains(key), "{text}");
-        let old = serde_json::json!({key: 1i32, "x": 1i32});
-        fs::write(&path, format!("{old}\n")).expect("write");
-        assert!(
-            drift_of(root)
-                .stale
-                .contains(&".vscode/settings.json".to_owned())
-        );
-        let (code_6, _out_5, err_5) = run(
-            &invocation(&["init", "--apply", "--agents=claude,codex,gemini,copilot"]),
-            root,
-        );
-        assert_eq!(code_6, 0i32, "{err_5}");
+        fs::write(&path, "{\"rust-analyzer.check.overrideCommand\": 1}\n").expect("write");
         assert_eq!(drift_of(root), super::Drift::default());
         scratch.close().expect("cleanup");
     }

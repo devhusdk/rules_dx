@@ -491,12 +491,14 @@ fn pkl_lsp_behavior_output(argv: &[OsString], env: &[(OsString, OsString)]) -> C
     assert_eq!(text[dashes + 1], "/fake/jdk/bin/java");
     assert!(text[dashes + 2].starts_with("-Duser.home="));
     assert!(text[dashes + 2].contains(".dx-pkl-lsp"));
-    assert_eq!(text[dashes + 3], "--enable-native-access=ALL-UNNAMED");
-    assert_eq!(text[dashes + 4], "-cp");
+    assert_eq!(text[dashes + 3], "-XX:+UseSerialGC");
+    assert_eq!(text[dashes + 4], "-XX:TieredStopAtLevel=1");
+    assert_eq!(text[dashes + 5], "--enable-native-access=ALL-UNNAMED");
+    assert_eq!(text[dashes + 6], "-cp");
     let classpath = std::env::join_paths(["/fake/pkl-lsp.jar", "/fake/natives.jar"])
         .expect("classpath entries hold no separator");
-    assert_eq!(text[dashes + 5], classpath.to_string_lossy());
-    assert_eq!(text[dashes + 6], "org.pkl.lsp.cli.Main");
+    assert_eq!(text[dashes + 7], classpath.to_string_lossy());
+    assert_eq!(text[dashes + 8], "org.pkl.lsp.cli.Main");
     let file = last_file(argv);
     let source = std::fs::read_to_string(&file).expect("read staged file");
     let (code, stdout) = if source.contains("crash") {

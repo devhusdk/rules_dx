@@ -3,6 +3,8 @@
 load("//core:hub.bzl", "render_config_settings", "render_select")
 load("//core:platform_table.bzl", "platform_constraints")
 
+visibility("private")
+
 _REPOSITORY_PREFIX = "dx_firefox_"
 
 _CELL_KEYS = ["binary", "sha256", "type", "urls"]
@@ -29,6 +31,25 @@ def artifact_errors(pins):
         if pins["version"] not in stem or not stem.endswith("." + cell["type"]):
             errors.append("cell '" + platform + "' url is '" + cell["urls"][0] + "', want a Firefox " + pins["version"] + " ." + cell["type"] + " file")
     return errors
+
+def tool_build(binary):
+    """Returns the BUILD file exposing one acquired Firefox tree and its `binary`."""
+    return "\n".join([
+        "filegroup(",
+        '    name = "binary",',
+        '    srcs = ["extracted/%s"],' % binary,
+        '    visibility = ["//visibility:public"],',
+        ")",
+        "",
+        "filegroup(",
+        '    name = "tool",',
+        "    srcs = glob([",
+        '        "extracted/**",',
+        "    ]),",
+        '    visibility = ["//visibility:public"],',
+        ")",
+        "",
+    ])
 
 def hub_build(pins):
     """Returns the hub BUILD file selecting one pinned artifact per platform."""

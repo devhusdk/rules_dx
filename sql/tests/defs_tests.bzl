@@ -3,6 +3,8 @@
 load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
 load("//sql/private:providers.bzl", "sql_dialect_error")
 
+visibility("private")
+
 def dialect_unit_tests(name):
     """Declares unit tests of the dialect suffix check."""
     starlark_test(name = name, mode = "unit", checks = [

@@ -75,6 +75,7 @@ mod scope_exclude_tests {
 
 pub(crate) use dx_cli_testing::*;
 use dx_plan::args::Invocation;
+use std::path::Path;
 
 #[derive(Debug)]
 pub(crate) enum Unit {}
@@ -82,6 +83,10 @@ pub(crate) enum Unit {}
 impl Cli for Unit {
     fn execute(invocation: &Invocation, env: super::Env<'_>) -> i32 {
         super::execute(invocation, env)
+    }
+
+    fn source_tree(invocation: &Invocation, workspace: &Path) -> SourceTree {
+        super::source_tree(invocation, workspace)
     }
 }
 

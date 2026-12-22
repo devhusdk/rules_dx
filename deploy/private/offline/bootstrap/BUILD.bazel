@@ -1,3 +1,4 @@
+load("@dx_crates//dx_bootstrap:data.bzl", "all_crate_deps")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
@@ -27,7 +28,7 @@ rust_library(
     srcs = ["src/lib.rs"],
     crate_name = "dx_bootstrap",
     crate_root = "src/lib.rs",
-    deps = [
+    deps = all_crate_deps(normal = True) + [
         "//cli/atomic_fs:dx_atomic_fs",
         "//cli/digest:dx_digest",
         "//cli/host_env:dx_host_env",
@@ -47,7 +48,10 @@ rust_test(
     coverage_lib = ":dx_bootstrap",
     crate_name = "dx_bootstrap",
     crate_root = "src/lib.rs",
-    deps = [
+    deps = all_crate_deps(
+        normal = True,
+        normal_dev = True,
+    ) + [
         "//cli/atomic_fs:dx_atomic_fs",
         "//cli/digest:dx_digest",
         "//cli/host_env:dx_host_env",

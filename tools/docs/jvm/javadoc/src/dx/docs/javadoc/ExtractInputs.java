@@ -16,8 +16,7 @@ import java.util.TreeSet;
 final class ExtractInputs {
   private ExtractInputs() {}
 
-  /** Returns the existing sources of the manifest, or nothing after reporting why. */
-  /* default */ static Optional<List<Path>> readSources(final String manifest) throws IOException {
+  static Optional<List<Path>> readSources(final String manifest) throws IOException {
     final List<Path> sources = new ArrayList<>();
     for (final String line : Files.readAllLines(Paths.get(manifest), StandardCharsets.UTF_8)) {
       if (line.isEmpty()) {
@@ -37,12 +36,10 @@ final class ExtractInputs {
     return Optional.of(sources);
   }
 
-  /** Returns the classpath jars this target does not own, or nothing when one is missing. */
-  /* default */ static Optional<Set<String>> readClasspath(
+  static Optional<Set<String>> readSortedClasspath(
       final String classpathFile, final String ownJarsFile) throws IOException {
     final Set<String> ownJars =
         new HashSet<>(Files.readAllLines(Paths.get(ownJarsFile), StandardCharsets.UTF_8));
-    // The classpath file lists every jar once in build order; sorting keeps the output stable.
     final Set<String> classpath = new TreeSet<>();
     for (final String line : Files.readAllLines(Paths.get(classpathFile), StandardCharsets.UTF_8)) {
       if (line.isEmpty() || ownJars.contains(line)) {

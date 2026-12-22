@@ -1,19 +1,7 @@
 # Python
 
 This directory helps you build, run and test Python code with rules_dx.
-
-Load its rules in a `BUILD.bazel` file, the file that declares what Bazel
-builds, from `@rules_dx//python:defs.bzl`.
-`extensions.bzl` holds the module extension: the part you call from
-`MODULE.bazel` to set up toolchains and dependencies.
-The tests live in `tests/`. The [Python page](https://devhusdk.github.io/rules_dx/docs/languages/python.html) shows
-setup, every rule and the tools dx runs.
-
-Run the Python tests from a rules_dx checkout:
-
-```sh
-dx test //python/...
-```
+The [Python page](https://devhusdk.github.io/rules_dx/docs/languages/python.html) shows setup, every rule and the tools dx runs.
 
 ## Dependencies
 
@@ -40,10 +28,10 @@ An import whose top-level module matches a package in `uv.lock` resolves to
 
 `python_test` runs pytest by default, so pytest must be in your project
 dependencies. To run a `main` script instead, set `runner = "plain"`.
-`dx generate` sets `runner = "plain"` for a test file that imports
-`unittest`, not `pytest`, and defines no bare `test` functions. Every other
-test gets `@pypi//pytest`. With either runner, `tempfile` writes under
-`TEST_TMPDIR`.
+`dx generate` sets `runner = "plain"` for a test file that calls
+`unittest.main()`, does not import `pytest`, and defines no bare `test`
+functions. Every other test gets `@pypi//pytest`. With either runner,
+`tempfile` writes under `TEST_TMPDIR`.
 
 `python_test` runs the interpreter with `-Werror`, so a warning fails the
 test. On one target, set `warnings_as_errors = False` to allow warnings.
@@ -56,6 +44,76 @@ common --@rules_dx//config:warnings_as_errors=false
 `python_bench` is a `python_test` for `dx bench`. List `pytest-benchmark` in
 your project dependencies and `@pypi//pytest_benchmark` in `deps`. Each
 benchmark becomes one row of `dx-bench.json`, in seconds.
+
+### gRPC
+
+`python_grpc_library` generates the client and server stubs of the services in
+a `proto_library`. The `proto_library` can be in any package. Add `grpcio` to
+`pyproject.toml`, then:
+
+```starlark
+load("@protobuf//bazel:proto_library.bzl", "proto_library")
+load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
+load("@rules_dx//python:grpc.bzl", "python_grpc_library")
+
+proto_library(
+    name = "greeter_proto",
+    srcs = ["greeter.proto"],
+)
+
+py_proto_library(
+    name = "greeter_py_proto",
+    deps = [":greeter_proto"],
+)
+
+python_grpc_library(
+    name = "greeter_py_grpc",
+    proto = ":greeter_proto",
+    py_proto = ":greeter_py_proto",
+)
+```
+
+- It generates stubs for the `.proto` files of `proto` only. Give each
+  `proto_library` with a service its own `python_grpc_library`.
+- `grpc` names the `grpcio` target. The default is `@pypi//grpcio`.
+
+The stubs need a `grpcio` at least as new as the `grpcio-tools` that
+generated them. With an older one, the import fails with
+`The grpc package installed is at version`. Then generate the stubs with your
+own `grpcio-tools`:
+
+1. Add `grpcio-tools` to `pyproject.toml` at the version of your `grpcio`, and
+   run `dx generate --apply`.
+2. Add `tools/grpc_protoc.py`:
+
+   ```python
+   import sys
+
+   from grpc_tools import protoc
+
+   sys.exit(protoc.main(["protoc", *sys.argv[1:]]))
+   ```
+
+3. Add its target to `tools/BUILD.bazel`:
+
+   ```starlark
+   load("@rules_dx//python:defs.bzl", "python_binary")
+
+   python_binary(
+       name = "grpc_protoc",
+       srcs = ["grpc_protoc.py"],
+       visibility = ["//visibility:public"],
+       deps = ["@pypi//grpcio_tools"],
+   )
+   ```
+
+4. Name the target in your `.bazelrc`:
+
+   ```text
+   common --@rules_dx//config:python_grpc_protoc=//tools:grpc_protoc
+   ```
+
+Every `python_grpc_library` of the build uses that one tool.
 
 ## Quality
 
@@ -73,6 +131,20 @@ To also check docstrings with `pydoclint`, add it in `dx.toml`:
 [families.python]
 lint = ["+pydoclint"]
 ```
+
+## Toolchain
+
+rules_dx fetches its own Python. To name the version in your root
+`MODULE.bazel`:
+
+```starlark
+python = use_extension("@rules_dx//python:extensions.bzl", "python")
+python.toolchain(python_version = "3.12")
+```
+
+A version rules_dx does not pin fails and lists the pinned ones. Only the root
+module's `python.toolchain` tag counts. A tag in a dependency's `MODULE.bazel`
+is ignored.
 
 ## Packaging
 
@@ -108,7 +180,7 @@ the hermetic MSVC runtime.
 ### Runfiles
 
 `python_binary` needs a runfiles directory; a runfiles manifest alone is not
-enough. The consumer preset sets `build:windows --enable_runfiles`.
+enough. On Windows, `.dx/bazelrc` turns the directory on.
 
 ## Platforms
 

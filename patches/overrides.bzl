@@ -22,7 +22,8 @@ OVERRIDES = json.decode("""[
       "rules_rs/bootstrap_toolchain_type.patch",
       "rules_rs/preview_tools_link_rustc_lib.patch",
       "rules_rs/sync_unwind_apple_aarch64.patch",
-      "rules_rs/share_registry_spokes.patch"
+      "rules_rs/share_registry_spokes.patch",
+      "rules_rs/patched_out_dependencies.patch"
     ],
     "version": "0.2.7"
   },
@@ -37,6 +38,14 @@ OVERRIDES = json.decode("""[
       "rules_cc/parse_headers_main_repo.patch"
     ],
     "version": "0.2.30"
+  },
+  {
+    "name": "rules_cc_autoconf",
+    "patch_strip": 1,
+    "patches": [
+      "rules_cc_autoconf/cc_toolchain_type.patch"
+    ],
+    "version": "0.39.0"
   },
   {
     "name": "avro-cpp",
@@ -116,7 +125,8 @@ OVERRIDES = json.decode("""[
     "patch_strip": 1,
     "patches": [
       "rules_foreign_cc/cmake_4_1_to_4_5.patch",
-      "rules_foreign_cc/deterministic_ar.patch"
+      "rules_foreign_cc/deterministic_ar.patch",
+      "rules_foreign_cc/cmake_runtime_files.patch"
     ],
     "version": "0.17.0"
   },
@@ -154,21 +164,19 @@ OVERRIDES = json.decode("""[
     "patch_strip": 1,
     "patches": [
       "elfutils/musl.patch",
-      "elfutils/aarch64_config.patch",
       "elfutils/package_metadata.patch",
       "elfutils/unused_lock_result.patch"
     ],
-    "version": "0.195"
+    "version": "0.195.bcr.1"
   },
   {
     "name": "rules_m4",
     "opt_in": true,
     "patch_strip": 1,
     "patches": [
-      "rules_m4/repo_contents_cache.patch",
       "rules_m4/void_pure_attribute.patch"
     ],
-    "version": "0.3.1"
+    "version": "0.3.2"
   },
   {
     "name": "rules_go",
@@ -181,7 +189,9 @@ OVERRIDES = json.decode("""[
       "rules_go/builder_cc_copy_windows.patch",
       "rules_go/stdlib_unrecorded_ldflags.patch",
       "rules_go/stdlib_without_tools.patch",
-      "rules_go/package_metadata.patch"
+      "rules_go/package_metadata.patch",
+      "rules_go/wasm_platforms.patch",
+      "rules_go/cc_common_bzl_library.patch"
     ],
     "version": "0.66.0"
   },
@@ -217,7 +227,8 @@ OVERRIDES = json.decode("""[
     "patch_strip": 1,
     "patches": [
       "rules_apple/llvm_coverage_map.patch",
-      "rules_apple/registered_toolchains_lazy.patch"
+      "rules_apple/registered_toolchains_lazy.patch",
+      "rules_apple/python_explicit_init.patch"
     ],
     "version": "5.5.0"
   },
@@ -270,7 +281,8 @@ OVERRIDES = json.decode("""[
     "patch_strip": 1,
     "patches": [
       "grpc-java/proto_lang_toolchain.patch",
-      "grpc-java/prebuilt_plugin.patch"
+      "grpc-java/prebuilt_plugin.patch",
+      "grpc-java/register_toolchains_dev.patch"
     ],
     "version": "1.84.0"
   },
@@ -285,6 +297,8 @@ OVERRIDES = json.decode("""[
       "rules_android/public_bzl_library.patch",
       "rules_android/python_explicit_init.patch",
       "rules_android/r8_globals_deterministic.patch",
+      "rules_android/registered_toolchains_lazy.patch",
+      "rules_android/sdk_from_toolchain.patch",
       "rules_android/zipper_genrules.patch"
     ],
     "version": "0.8.2"
@@ -314,6 +328,14 @@ OVERRIDES = json.decode("""[
       "rules_jvm_external/rules_java_defs.patch"
     ],
     "version": "7.2"
+  },
+  {
+    "name": "bazel_features",
+    "patch_strip": 1,
+    "patches": [
+      "bazel_features/fork_version.patch"
+    ],
+    "version": "1.58.0"
   },
   {
     "name": "rules_swift",

@@ -3,6 +3,8 @@
 load("//core:platform.bzl", "DxProbePlatformInfo", "platform_identity", "platforms_transition", "single_platform_attrs")
 load("//core/testing:providers.bzl", "DxSubjectInfo")
 
+visibility("private")
+
 def _platform_subject_impl(ctx):
     """Reports the os and cpu seen for one platform."""
     id = platform_identity(ctx)

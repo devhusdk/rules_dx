@@ -21,9 +21,17 @@ const ExternalDirective = "dx_external"
 type externalParser struct {
 	Discover    string
 	DefaultRepo string
+	HubPerSet   bool
 	Below       func(c *config.Config, rel string) bool
 	Place       func(m externalManifest, rel string) externalManifest
 	Parse       func(content []byte, path string) (externalManifest, error)
+}
+
+func (p externalParser) hubAt(rel string) string {
+	if !p.HubPerSet || rel == "" {
+		return p.DefaultRepo
+	}
+	return p.DefaultRepo + "_" + strings.ReplaceAll(rel, "/", ".")
 }
 
 type externalManifest interface {
@@ -53,11 +61,19 @@ var externalParsers = map[string]externalParser{
 	"hex": {
 		Discover:    registryEntry("hex").Lock,
 		DefaultRepo: registryEntry("hex").Hub,
+		HubPerSet:   true,
 		Parse:       parseHexLockManifest,
+	},
+	"julia": {
+		Discover:    registryEntry("julia").Lock,
+		DefaultRepo: registryEntry("julia").Hub,
+		HubPerSet:   true,
+		Parse:       parseJuliaLockManifest,
 	},
 	"nuget": {
 		Discover:    registryEntry("nuget").Lock,
 		DefaultRepo: registryEntry("nuget").Hub,
+		HubPerSet:   true,
 		Parse:       parseNugetLockManifest,
 	},
 	"npm": {
@@ -72,6 +88,12 @@ type externalSource struct {
 	Repo     string
 	Path     string
 	Manifest externalManifest
+}
+
+type unreadableManifest struct{ err error }
+
+func (m unreadableManifest) Lookup(_, _ string) ([]label.Label, string) {
+	return nil, "cannot read the manifest: " + m.err.Error()
 }
 
 type externalIndex struct {
@@ -149,12 +171,13 @@ func ConfigureExternal(c *config.Config, rel string, f *rule.File) []string {
 		}
 		manifest, err := loadExternal(parser, filepath.Join(c.RepoRoot, filepath.FromSlash(relPath)), relPath)
 		if err != nil {
+			set(eco, append(slices.Clone(sources[eco]), externalSource{Repo: parser.hubAt(rel), Path: relPath, Manifest: unreadableManifest{err}}))
 			continue
 		}
 		if parser.Place != nil {
 			manifest = parser.Place(manifest, rel)
 		}
-		src := externalSource{Repo: parser.DefaultRepo, Path: relPath, Manifest: manifest}
+		src := externalSource{Repo: parser.hubAt(rel), Path: relPath, Manifest: manifest}
 		known.add(eco, src)
 		set(eco, []externalSource{src})
 	}

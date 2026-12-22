@@ -3,8 +3,6 @@ use super::*;
 const HEX_A: &str = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
 const HEX_B: &str = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
 
-const RELEASE: Duration = Duration::from_secs(30);
-
 fn root(scratch: &Path) -> PathBuf {
     state::local_dir(scratch)
 }
@@ -207,11 +205,13 @@ fn spawn_child(test: &str, root: &Path, mode: &str) -> process::Child {
 }
 
 fn wait_for(path: &Path, what: &str) {
-    dx_test_wait::path_appears(path, RELEASE).unwrap_or_else(|error| panic!("{what}: {error}"));
+    dx_test_wait::path_appears(path, dx_test_wait::time_left())
+        .unwrap_or_else(|error| panic!("{what}: {error}"));
 }
 
 fn free(path: &Path, what: &str) {
-    dx_test_wait::lock_free(path, RELEASE).unwrap_or_else(|error| panic!("{what}: {error}"));
+    dx_test_wait::lock_free(path, dx_test_wait::time_left())
+        .unwrap_or_else(|error| panic!("{what}: {error}"));
 }
 
 fn child_main(root: &Path, mode: &str) {

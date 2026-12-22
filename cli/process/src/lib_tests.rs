@@ -74,10 +74,7 @@ fn override_without_marker_fails() {
     );
     assert_eq!(
         err.to_string(),
-        format!(
-            "--workspace {} has no MODULE.bazel (workspace_not_found)",
-            other.display()
-        )
+        format!("--workspace {} has no MODULE.bazel", other.display())
     );
 }
 
@@ -94,10 +91,7 @@ fn missing_module_lists_searched_and_suggests_override() {
             searched: vec![sub, repo]
         }
     );
-    assert_eq!(
-        err.to_string(),
-        "no MODULE.bazel in 2 directories; run inside a workspace, pass --workspace <path>, or run dx init here to start one (workspace_not_found)"
-    );
+    assert_eq!(err.to_string(), "no MODULE.bazel in 2 directories");
 }
 
 #[test]
@@ -1078,7 +1072,7 @@ fn real_fs_dangling_marker_reports_unreadable() {
     assert_eq!(
         err.to_string(),
         format!(
-            "--workspace {}: MODULE.bazel is unreadable ({reason}); check the symlink target or permissions (workspace_unreadable)",
+            "--workspace {}: MODULE.bazel is unreadable: {reason}",
             root.display()
         )
     );
@@ -1094,7 +1088,7 @@ fn real_fs_dangling_marker_reports_unreadable() {
     assert_eq!(
         ancestor_err.to_string(),
         format!(
-            "{}/MODULE.bazel is unreadable ({marker_reason}); check the symlink target or permissions (workspace_unreadable)",
+            "{}/MODULE.bazel is unreadable: {marker_reason}",
             root.display()
         )
     );
@@ -1368,7 +1362,7 @@ fn version_line_of_a_missing_tool_is_none() {
 #[test]
 fn first_line_within_ends_early_when_stopped() {
     let _fork = dx_testing::forking();
-    let argv = os_argv(probe_argv(&["--stdout-text=late", "--sleep-ms=5000"]));
+    let argv = os_argv(probe_argv(&["--stdout-text=late", "--hold"]));
     assert_eq!(first_line_within(argv, &|| Some(15i32)), None);
 }
 
@@ -1448,7 +1442,7 @@ fn real_marker_hint_reports_only_a_broken_marker() {
     link(&target, &root.join("MODULE.bazel")).expect("link");
     assert_eq!(
         broken_marker_hint(root).as_deref(),
-        Some("symlink target is not a regular file")
+        Some("it is not a regular file")
     );
 }
 

@@ -26,7 +26,7 @@ struct Args {
     import_paths: Vec<PathBuf>,
     out: PathBuf,
     own: Vec<String>,
-    provide: BTreeMap<String, String>,
+    provide: BTreeMap<String, Vec<String>>,
     root: PathBuf,
 }
 
@@ -56,9 +56,10 @@ fn parse_args(raw: &[String]) -> Result<Args, String> {
                         !path_value.is_empty() && !ch.is_empty()
                     })
                     .ok_or_else(|| format!("--provide wants IMPORT_PATH=CRATE, got {spec}"))?;
-                if args.provide.insert(path.into(), krate.into()).is_some() {
-                    return Err(format!("--provide given twice for {path}"));
-                }
+                args.provide
+                    .entry(path.into())
+                    .or_default()
+                    .push(krate.into());
             }
             other => return Err(format!("unknown argument {other}")),
         }
@@ -119,7 +120,7 @@ fn owned_modules(own: &[String]) -> Result<Vec<(String, String)>, String> {
 fn resolve_provides(
     request: code_generator_request::Reader<'_>,
     own: &BTreeSet<String>,
-    provide: &BTreeMap<String, String>,
+    provide: &BTreeMap<String, Vec<String>>,
 ) -> Result<HashMap<u64, String>, String> {
     let nodes = request
         .get_nodes()
@@ -168,7 +169,14 @@ fn resolve_provides(
             if own.contains(path) {
                 continue;
             }
-            if let Some(krate) = provide.get(path) {
+            if let Some(krates) = provide.get(path) {
+                let [krate] = krates.as_slice() else {
+                    return Err(format!(
+                        "{filename}: import {written} resolves to /{path}, which more than one \
+                         dependency provides: {}; keep one",
+                        krates.join(", ")
+                    ));
+                };
                 let _unused3 = map.insert(id, krate.clone());
             } else if path == STD_SCHEMA {
                 let _unused4 = map.insert(id, "capnp".to_owned());
@@ -329,13 +337,13 @@ mod tests {
                 n.to_string()
             })
             .collect();
-        let provided = provide
-            .iter()
-            .map(|entry| {
-                let (path_value, ch) = (&entry.0, &entry.1);
-                (path_value.to_string(), ch.to_string())
-            })
-            .collect();
+        let mut provided: BTreeMap<String, Vec<String>> = BTreeMap::new();
+        for (path, krate) in provide {
+            provided
+                .entry((*path).to_owned())
+                .or_default()
+                .push((*krate).to_owned());
+        }
         resolve_provides(reader, &own, &provided)
     }
 
@@ -392,6 +400,20 @@ mod tests {
     }
 
     #[test]
+    fn a_schema_two_crates_provide_fails_only_when_imported() {
+        let two = [("b/common.capnp", "one_rs"), ("b/common.capnp", "two_rs")];
+        let map = resolve(&[("a/shape.capnp", &[])], &[("b/common.capnp", 5)], &two).unwrap();
+        assert!(map.is_empty());
+        let err = resolve(
+            &[("a/shape.capnp", &[("/b/common.capnp", 5)])],
+            &[("b/common.capnp", 5)],
+            &two,
+        )
+        .unwrap_err();
+        assert!(err.contains("one_rs") && err.contains("two_rs"), "{err}");
+    }
+
+    #[test]
     fn rejects_a_compiled_file_that_is_not_owned() {
         let message = request(&[("a/other.capnp", &[])], &[]);
         let reader = message
@@ -435,10 +457,7 @@ mod tests {
         .map(ToString::to_string)
         .collect();
         let args = parse_args(&ok).unwrap();
-        assert_eq!(
-            args.provide.get("b.capnp").map(String::as_str),
-            Some("krate")
-        );
+        assert_eq!(args.provide.get("b.capnp"), Some(&vec!["krate".to_owned()]));
         assert_eq!(args.import_paths, [PathBuf::from("r")]);
         let mut roots = ok.clone();
         roots.extend(["--import-path", "i1", "--import-path", "i2"].map(String::from));
@@ -447,6 +466,12 @@ mod tests {
             [PathBuf::from("i1"), PathBuf::from("i2")]
         );
         let _bogus = parse_args(&["--bogus".to_owned()]).unwrap_err();
+        let mut shared = ok.clone();
+        shared.extend(["--provide", "b.capnp=other"].map(String::from));
+        assert_eq!(
+            parse_args(&shared).unwrap().provide.get("b.capnp"),
+            Some(&vec!["krate".to_owned(), "other".to_owned()])
+        );
         let mut bad = ok;
         bad.push("--provide".into());
         bad.push("nocrate".into());

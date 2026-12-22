@@ -50,6 +50,7 @@ py_binary(
 
 py_unittest_test(
     name = "rst2html_main_test",
+    size = "small",
     srcs = [
         "rst2html_main.py",
         "rst2html_main_test.py",
@@ -123,6 +124,10 @@ alias(
 
 dx_unavailable_tool(
     name = "pypi_attestations_unsupported",
+    reasons = {
+        "macos_x86_64": "cryptography, which pypi-attestations needs, ships no Intel macOS wheel",
+        "windows_arm64": "cryptography, which pypi-attestations needs, ships no Windows arm64 wheel",
+    },
     tool = "pypi_attestations",
 )
 
@@ -151,6 +156,7 @@ py_binary(
 
 py_unittest_test(
     name = "check_jsonschema_main_test",
+    size = "small",
     srcs = [
         "check_jsonschema_main.py",
         "check_jsonschema_main_test.py",

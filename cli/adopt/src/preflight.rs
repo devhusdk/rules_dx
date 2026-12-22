@@ -17,7 +17,6 @@ pub const RULES_DX_DEPS: &[(&str, &str)] = &[
     ("rules_cc", "0.2.30"),
     ("rules_cc_autoconf", "0.39.0"),
     ("llvm", "0.8.28"),
-    ("with_cfg.bzl", "0.12.0"),
     ("windows_support", "0.5.0"),
     ("google_benchmark", "1.10.0"),
     ("libpfm", "4.11.0.bcr.2"),

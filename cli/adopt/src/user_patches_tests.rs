@@ -358,12 +358,10 @@ fn a_consumer_without_cpp_gets_no_override_for_a_dev_only_module() {
 }
 
 #[test]
-fn a_bare_consumer_gets_the_with_cfg_patch_the_llvm_runtimes_need() {
+fn a_bare_consumer_gets_the_llvm_patches() {
     let (_dir, plan) = plan_for(CONSUMER, MODULES);
     assert!(
-        included(&plan)
-            .single_version_override("with_cfg.bzl")
-            .is_ok(),
+        included(&plan).single_version_override("llvm").is_ok(),
         "{plan:?}"
     );
 }

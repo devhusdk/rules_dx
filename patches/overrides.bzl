@@ -95,17 +95,10 @@ OVERRIDES = json.decode("""[
       "llvm/prebuilt_runtimes_pins.patch",
       "llvm/package_metadata.patch",
       "llvm/prebuilt_runtimes_static_crt.patch",
-      "llvm/runtime_consumer_debug_crt.patch"
+      "llvm/runtime_consumer_debug_crt.patch",
+      "llvm/with_cfg_fixed_values.patch"
     ],
     "version": "0.8.28"
-  },
-  {
-    "name": "with_cfg.bzl",
-    "patch_strip": 1,
-    "patches": [
-      "with_cfg/fixed_values.patch"
-    ],
-    "version": "0.12.0"
   },
   {
     "name": "rules_foreign_cc",

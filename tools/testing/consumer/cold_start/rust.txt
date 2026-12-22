@@ -35,6 +35,7 @@ llvm++glibc+glibc
 llvm++glibc+glibc_2.28
 llvm++glibc+glibc_headers_x86_64-linux-gnu.2.28
 llvm++http_archive+toolchain-extra-prebuilts-linux-amd64
+llvm++http_archive+with_cfg.bzl
 llvm++kernel_headers+kernel_headers
 llvm++kernel_headers+linux_kernel_headers_x86.4.19.325
 llvm++llvm+llvm-project
@@ -149,6 +150,5 @@ tar.bzl++toolchains+bsd_tar_toolchains_linux_amd64
 toml.bzl+
 toml2json+
 toml2json++http_file+toml2json_linux_amd64
-with_cfg.bzl+
 yq.bzl+
 yq.bzl++yq+yq_toolchains

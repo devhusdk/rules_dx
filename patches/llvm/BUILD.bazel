@@ -33,6 +33,7 @@ exports_files([
     "package_metadata.patch",
     "prebuilt_runtimes_static_crt.patch",
     "runtime_consumer_debug_crt.patch",
+    "with_cfg_fixed_values.patch",
 ])
 
 real_source_target(

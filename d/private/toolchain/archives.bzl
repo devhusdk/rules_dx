@@ -24,6 +24,15 @@ def ldc_required_paths(cell):
     """Returns the paths one LDC cell's archive must provide."""
     return [cell.ldc, cell.compiler, "etc/ldc2.conf", cell.druntime, cell.phobos]
 
+def ldc_unused(cell, paths):
+    """Returns the bin and lib paths of one LDC cell that its BUILD file does not name."""
+    used = ldc_required_paths(cell) + [cell.dub]
+    return [
+        path
+        for path in paths
+        if path not in used and not (path.endswith(".dll") and path.rpartition("/")[0] + "/*.dll" in cell.data_globs)
+    ]
+
 DMD_FILEGROUP = """filegroup(
     name = "dmd",
     srcs = ["{compiler}"],
@@ -119,6 +128,15 @@ def _overlay_addon(rctx, addon):
         rctx.rename(ADDON_DIR + "/" + path, path)
     rctx.delete(ADDON_DIR)
 
+def _bin_and_lib_paths(rctx):
+    """Lists the entries of bin and of every lib directory of the release."""
+    return [
+        directory.basename + "/" + child.basename
+        for directory in rctx.path(".").readdir()
+        if directory.basename == "bin" or directory.basename.startswith("lib")
+        for child in directory.readdir()
+    ]
+
 def _ldc_impl(rctx):
     cell = decode_ldc(rctx.attr.pin)
     if cell.archive.endswith(".7z"):
@@ -130,6 +148,8 @@ def _ldc_impl(rctx):
     for path in ldc_required_paths(cell):
         if not rctx.path(path).exists:
             fail("LDC archive " + cell.archive + " has no " + path)
+    for path in ldc_unused(cell, _bin_and_lib_paths(rctx)):
+        rctx.delete(path)
     deb_closure(rctx, lambda package: package.urls, cell.runtime, CLOSURE_DIR)
     if cell.wrapper and cell.runtime:
         rctx.file(CLOSURE_MARKER, "")

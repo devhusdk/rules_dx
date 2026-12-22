@@ -5,6 +5,8 @@ load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
 load("//python/private:interpreters.bzl", "PLATFORMS")
 load("//python/private:pbs_stripped.bzl", "PBS_STRIPPED")
 
+visibility("private")
+
 def python_runtime_unit_tests(name):
     """Instantiates the Python runtime ownership keep checks."""
     misnamed = [

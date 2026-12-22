@@ -6,6 +6,8 @@ load("//apple/private/ios:validate.bzl", "ios_arch_errors", "ios_arches", "ios_d
 load("//cc/private/toolchain:apple_platforms.bzl", "APPLE_PLATFORMS", "apple_constraints")
 load("//core/testing:defs.bzl", "expect_equal", "load_tests")
 
+visibility("private")
+
 _IOS_DEVICE = Label("@apple_support//platforms:ios_arm64")
 
 _IOS_SIM = Label("@apple_support//platforms:ios_sim_arm64")

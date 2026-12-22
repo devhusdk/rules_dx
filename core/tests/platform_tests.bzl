@@ -8,6 +8,8 @@ load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
 load("//tools/platforms:defs.bzl", "HOST_PLATFORM")
 load(":platform_subject.bzl", "platform_subject", "platforms_subject")
 
+visibility("private")
+
 def platform_probe_tests(name):
     platform_subject(
         name = name + "_arm64_subject",
@@ -114,7 +116,7 @@ _PRESET_HOST = Label("//tools/platforms:host_platform")
 
 _WINDOWS_MSVC_HOST = Label("//tools/platforms:windows_msvc_host")
 
-_LINUX_ARM64 = Label("//tools/platforms:linux_arm64")
+_LINUX_RISCV64 = Label("//tools/platforms:linux_riscv64")
 
 _HOST_BUILD_CASES = [
     ("empty --platforms", [], _PRESET_HOST, True),
@@ -123,9 +125,9 @@ _HOST_BUILD_CASES = [
     ("@platforms//host under the preset host_platform", [_PLATFORMS_HOST], _PRESET_HOST, False),
     ("windows_msvc_host as --host_platform", [_WINDOWS_MSVC_HOST], _WINDOWS_MSVC_HOST, True),
     ("windows_msvc_host under another --host_platform", [_WINDOWS_MSVC_HOST], _BAZEL_HOST, False),
-    ("an explicit target platform", [_LINUX_ARM64], _PRESET_HOST, False),
-    ("an explicit target platform under windows_msvc_host", [_LINUX_ARM64], _WINDOWS_MSVC_HOST, False),
-    ("multiple platforms", [HOST_PLATFORM, _LINUX_ARM64], _PRESET_HOST, False),
+    ("an explicit target platform", [_LINUX_RISCV64], _PRESET_HOST, False),
+    ("an explicit target platform under windows_msvc_host", [_LINUX_RISCV64], _WINDOWS_MSVC_HOST, False),
+    ("multiple platforms", [HOST_PLATFORM, _LINUX_RISCV64], _PRESET_HOST, False),
 ]
 
 def host_build_tests(name):

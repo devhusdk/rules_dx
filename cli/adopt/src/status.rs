@@ -463,7 +463,7 @@ pub fn host_check(os: &str, arch: &str) -> StatusCheck {
                 "host",
                 "error",
                 format!("unavailable: {os}_{arch} is not a v1 execution platform"),
-                "run dx on linux_x86_64, linux_arm64, macos_arm64, macos_x86_64, windows_x86_64 or windows_arm64",
+                &format!("run dx on one of {}", HOST_PLATFORMS.join(", ")),
             )
         },
         |name| {

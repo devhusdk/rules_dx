@@ -3,8 +3,8 @@ use crate::edit::request::ConfiguredKind;
 use crate::edit::request::EditError;
 use crate::edit::request::EditPlanOutcome;
 use crate::edit::request::UpdateRequest;
-use crate::edit::request::UpdateSet;
 use crate::edit::request::WidenVersion;
+use dx_ecosystems::UpdateSet;
 
 const OPAM: &str = r#"opam-version: "2.0"
 depends: [

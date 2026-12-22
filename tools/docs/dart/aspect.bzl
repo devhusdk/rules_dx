@@ -6,6 +6,8 @@ load("//core/quality:sources.bzl", "language_helper_admits")
 load("//tools/docs/dart:defs.bzl", "dart_shard_action")
 load("//tools/docs/ir:shard.bzl", "DocsShardInfo", "docs_shard_groups")
 
+visibility(["//core/quality/testdata"])
+
 _DART_TOOLCHAIN = "@rules_dart//dart:exec_tools_toolchain_type"
 
 def _dart_docs_shard(target, ctx):

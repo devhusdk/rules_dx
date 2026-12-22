@@ -5,6 +5,8 @@ load("//core:fuzz.bzl", "DxFuzzBinaryInfo", "dx_fuzz_binary_select")
 load("//core:platform_analysistest.bzl", "platform_analysistest")
 load("//tools/testing:stub_target.bzl", "stub_target")
 
+visibility("private")
+
 def _settings_impl(ctx):
     env = analysistest.begin(ctx)
     info = analysistest.target_under_test(env)[DxFuzzBinaryInfo]

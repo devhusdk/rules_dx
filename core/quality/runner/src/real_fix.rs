@@ -8,7 +8,7 @@ use quality_commands::launch::ResolvedTool;
 use quality_exec_schema::schema::{CleanReport, FILES};
 use quality_finding::{FixApplicability, Suggestion};
 
-use super::delegated::{Splice, Spliced, clippy_key};
+use super::delegated::{Splice, Spliced, clippy_key, clippy_upstream_findings};
 use super::{
     AppliedClippy, BTreeMap, BTreeSet, Invocation, MirrorFile, Path, PathBuf, RealBackend,
     RealTool, RunnerError, Scratch, cleaned, execution, missing_base, write_all,
@@ -547,7 +547,7 @@ impl<'session> FixSession<'session> {
             .collect();
         let mut by_path: BTreeMap<String, Vec<(AppliedClippy, Suggestion)>> = BTreeMap::new();
         if !pending.is_empty() {
-            for found in RealBackend::clippy_upstream_findings("clippy", tool, &pending)? {
+            for found in clippy_upstream_findings("clippy", tool, &pending)? {
                 let key = clippy_key(&found);
                 by_path.entry(found.file).or_default().extend(
                     found

@@ -1,4 +1,3 @@
-use quality_adapter::parsers::qmllint::QmllintView;
 use quality_finding::common::FileFinding;
 
 use core::iter;
@@ -174,25 +173,21 @@ pub(super) const TOOLS: &[ToolDef] = &[
     },
     ToolDef {
         id: "clang_tidy",
-        run: |_backend, call| {
+        run: |backend, call| {
             if call.tool.upstream_diagnostics.is_empty() {
                 return Err(execution(
                     call.tool_id,
                     "clang_tidy requires upstream diagnostics from a declared delegated action: direct execution without the authoritative compilation context is rejected".to_owned(),
                 ));
             }
-            RealBackend::check_clang_tidy_delegated(call.tool_id, call.tool, &call.staged.pairs)
+            super::delegated::findings(backend, call)
         },
     },
     ToolDef {
         id: "staticcheck",
         run: |backend, call| {
             if !call.tool.upstream_diagnostics.is_empty() {
-                return RealBackend::check_staticcheck_delegated(
-                    call.tool_id,
-                    call.tool,
-                    &call.staged.pairs,
-                );
+                return super::delegated::findings(backend, call);
             }
             let (refs, names) = paths(call);
             let strs: Vec<&str> = names.iter().map(String::as_str).collect();
@@ -723,15 +718,10 @@ pub(super) fn qmllint_parser(capability: &str) -> &'static str {
 }
 
 fn qmllint(backend: &RealBackend, call: &CheckCall<'_>) -> Result<Vec<FileFinding>, RunnerError> {
-    let pairs = &call.staged.pairs;
     if !call.tool.upstream_diagnostics.is_empty() {
-        let view = if call.capability == "typecheck" {
-            QmllintView::Typecheck
-        } else {
-            QmllintView::Lint
-        };
-        return RealBackend::check_qmllint_delegated(call.tool_id, call.tool, pairs, view);
+        return super::delegated::findings(backend, call);
     }
+    let pairs = &call.staged.pairs;
     let (refs, _) = paths(call);
     let roots = super::staging::qml_import_roots(call.tool_id, &call.staged.resolve_pairs)?;
     let root_refs: Vec<&Path> = roots.iter().map(PathBuf::as_path).collect();

@@ -1,4 +1,3 @@
-use quality_adapter::dockerfile_guard;
 use quality_commands::commands;
 use quality_exec_schema::schema::EXECROOT;
 use quality_finding::common::FileFinding;
@@ -126,7 +125,7 @@ pub(super) const TOOLS: &[ToolDef] = &[
     },
     ToolDef {
         id: "hadolint",
-        run: hadolint,
+        run: lint_family,
     },
     ToolDef {
         id: "checkmake",
@@ -780,21 +779,6 @@ fn rubocop(backend: &RealBackend, call: &CheckCall<'_>) -> Result<Vec<FileFindin
     parse_child(tool_id, "rubocop", out, &strs, scratch.root())
 }
 
-fn hadolint(backend: &RealBackend, call: &CheckCall<'_>) -> Result<Vec<FileFinding>, RunnerError> {
-    let mut findings = lint_family(backend, call)?;
-    if call.tool.upstream_diagnostics.is_empty() {
-        return Ok(findings);
-    }
-    let (refs, names) = paths(call);
-    for (name, path) in names.iter().zip(refs) {
-        let bytes =
-            fs::read(path).map_err(|err| execution(call.tool_id, format!("read {name}: {err}")))?;
-        let source = String::from_utf8_lossy(&bytes);
-        findings.extend(dockerfile_guard::dockerfile_guard(name, &source));
-    }
-    Ok(findings)
-}
-
 fn lint_family(
     backend: &RealBackend,
     call: &CheckCall<'_>,
@@ -802,7 +786,6 @@ fn lint_family(
     let tool_id = call.tool_id;
     let tool = call.tool;
     let scratch = &call.staged.scratch;
-    let pairs = &call.staged.pairs;
     let config = call.config;
     let (refs, _) = paths(call);
     if tool.upstream_diagnostics.is_empty() {
@@ -832,6 +815,6 @@ fn lint_family(
         let out = backend.run(tool_id, tool, &invocation, scratch)?;
         parse_staged(call, tool_id, out, tool_id == "hadolint")
     } else {
-        RealBackend::check_file_family_delegated(tool_id, tool, pairs)
+        super::delegated::findings(backend, call)
     }
 }

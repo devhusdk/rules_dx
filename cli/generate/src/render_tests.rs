@@ -693,21 +693,21 @@ struct RcCase {
     toml: Option<&'static str>,
     families: &'static [&'static str],
     cc_off: bool,
-    rust_off: bool,
+    settings_off: &'static [&'static str],
     clippy: bool,
 }
 
 const fn rc_case(
     families: &'static [&'static str],
     cc_off: bool,
-    rust_off: bool,
+    settings_off: &'static [&'static str],
     clippy: bool,
 ) -> RcCase {
     RcCase {
         toml: None,
         families,
         cc_off,
-        rust_off,
+        settings_off,
         clippy,
     }
 }
@@ -728,21 +728,21 @@ fn the_rc_holds_the_policy_and_the_flags_of_the_detected_families() {
         .find(|config| config.kind == "flags")
         .expect("clippy is the flags tool");
     let cases = [
-        rc_case(&["python"], true, true, false),
-        rc_case(&["java", "python", "core"], true, true, false),
-        rc_case(&["go"], true, true, false),
-        rc_case(&["go", "yaml"], true, true, false),
-        rc_case(&["cc"], false, true, false),
-        rc_case(&["go", "haskell"], false, true, false),
-        rc_case(&["python", "core", "cc"], false, true, false),
-        rc_case(&["rust"], false, false, true),
-        rc_case(&["cc", "rust"], false, false, true),
-        rc_case(&["python", "core", "rust"], false, false, true),
-        rc_case(&[], false, false, false),
-        rc_case(&["core", "json", "markdown"], false, false, false),
+        rc_case(&["python"], true, &["go", "rust"], false),
+        rc_case(&["java", "python", "core"], true, &["go", "rust"], false),
+        rc_case(&["go"], true, &["python", "rust"], false),
+        rc_case(&["go", "yaml"], true, &["python", "rust"], false),
+        rc_case(&["cc"], false, &["go", "python", "rust"], false),
+        rc_case(&["go", "haskell"], false, &["python", "rust"], false),
+        rc_case(&["python", "core", "cc"], false, &["go", "rust"], false),
+        rc_case(&["rust"], false, &["go", "python"], true),
+        rc_case(&["cc", "rust"], false, &["go", "python"], true),
+        rc_case(&["python", "core", "rust"], false, &["go"], true),
+        rc_case(&[], false, &[], false),
+        rc_case(&["core", "json", "markdown"], false, &[], false),
         RcCase {
             toml: Some("[families.cc]\n"),
-            ..rc_case(&["python"], false, true, false)
+            ..rc_case(&["python"], false, &["go", "rust"], false)
         },
     ];
     for case in cases {
@@ -766,9 +766,14 @@ fn the_rc_holds_the_policy_and_the_flags_of_the_detected_families() {
         for (_, flags) in dx_families::setup_flags(detected.iter().copied()) {
             expected.extend(rc_pairs(&flags.join("\n")));
         }
-        if case.rust_off {
-            expected.extend(rc_pairs(&dx_preset::render_rust_off()));
-        }
+        let settings_off: Vec<String> = case
+            .settings_off
+            .iter()
+            .map(|&language| language.to_owned())
+            .collect();
+        expected.extend(rc_pairs(&dx_preset::render_build_settings_off(
+            &settings_off,
+        )));
         if case.cc_off {
             expected.extend(rc_pairs(&dx_preset::render_cc_off("rules_dx")));
         }

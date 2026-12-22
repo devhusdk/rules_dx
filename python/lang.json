@@ -19,6 +19,7 @@
     "Pipfile.lock": "pypi"
   },
   "setup": {
+    "build_settings": true,
     "flags": [
       "common --modify_execution_info=PySdist.*=+block-network",
       "build --test_env=PYTHONWARNINGS=error"

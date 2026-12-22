@@ -276,10 +276,38 @@ impl QualityFiles {
 #[derive(Debug, Clone, Default, Deserialize)]
 #[serde(default)]
 struct Setup {
+    build_settings: bool,
     cc_toolchains: bool,
     flags: Vec<String>,
     hubs: Vec<Hub>,
     licenses: Vec<License>,
+}
+
+#[inline]
+#[must_use]
+pub fn build_settings_off<'names, I>(names: I) -> Vec<String>
+where
+    I: IntoIterator<Item = &'names str>,
+{
+    let wanted: BTreeSet<&str> = names.into_iter().collect();
+    let (used, unused): (Vec<Manifest>, Vec<Manifest>) = shipped()
+        .into_iter()
+        .partition(|manifest| wanted.contains(manifest.name.as_str()));
+    if used.is_empty() {
+        return Vec::new();
+    }
+    let mut off: Vec<String> = unused
+        .into_iter()
+        .filter(|manifest| {
+            manifest
+                .setup
+                .as_ref()
+                .is_some_and(|setup| setup.build_settings)
+        })
+        .map(|manifest| manifest.name)
+        .collect();
+    off.sort_unstable();
+    off
 }
 
 #[inline]
@@ -300,20 +328,6 @@ where
                 .as_ref()
                 .is_some_and(|setup| setup.cc_toolchains)
         })
-}
-
-#[inline]
-#[must_use]
-pub fn rust_settings_off<'names, I>(names: I) -> bool
-where
-    I: IntoIterator<Item = &'names str>,
-{
-    let wanted: BTreeSet<&str> = names.into_iter().collect();
-    let mut languages = shipped()
-        .into_iter()
-        .filter(|manifest| wanted.contains(manifest.name.as_str()))
-        .peekable();
-    languages.peek().is_some() && !languages.any(|manifest| manifest.name == "rust")
 }
 
 #[inline]

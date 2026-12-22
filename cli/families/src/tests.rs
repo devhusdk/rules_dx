@@ -342,11 +342,18 @@ fn cc_toolchains_follow_the_named_languages() {
 }
 
 #[test]
-fn rust_settings_follow_the_named_languages() {
-    assert!(!rust_settings_off(["python", "rust"]));
-    assert!(rust_settings_off(["cc", "core", "yaml"]));
-    assert!(!rust_settings_off(["not_a_language"]));
-    assert!(!rust_settings_off([]));
+fn build_settings_follow_the_named_languages() {
+    assert_eq!(build_settings_off(["python", "rust"]), ["go"]);
+    assert_eq!(
+        build_settings_off(["cc", "core", "yaml"]),
+        ["go", "python", "rust"]
+    );
+    assert_eq!(
+        build_settings_off(["go", "python", "rust"]),
+        Vec::<String>::new()
+    );
+    assert_eq!(build_settings_off(["not_a_language"]), Vec::<String>::new());
+    assert_eq!(build_settings_off([]), Vec::<String>::new());
 }
 
 #[test]

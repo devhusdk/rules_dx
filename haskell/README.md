@@ -1,19 +1,7 @@
 # Haskell
 
 This directory helps you build, run and test Haskell code with rules_dx.
-
-Load its rules in a `BUILD.bazel` file, the file that declares what Bazel
-builds, from `@rules_dx//haskell:defs.bzl`.
-`extensions.bzl` holds the module extension: the part you call from
-`MODULE.bazel` to set up toolchains and dependencies.
-The tests live in `tests/`. The [Haskell page](https://devhusdk.github.io/rules_dx/docs/languages/haskell.html) shows
-setup, every rule and the tools dx runs.
-
-Run the Haskell tests from a rules_dx checkout:
-
-```sh
-dx test //haskell/...
-```
+The [Haskell page](https://devhusdk.github.io/rules_dx/docs/languages/haskell.html) shows setup, every rule and the tools dx runs.
 
 ## Dependencies
 
@@ -22,13 +10,21 @@ dx test //haskell/...
 You need a directory with `.cabal` files and a `cabal.project` that sets
 `index-state:`. Then:
 
-1. Run `dx update --apply`. It runs the pinned cabal-install 3.18.2.0 and
-   writes `cabal.project.freeze` and `cabal.lock.json`. This step needs
-   network access to Hackage.
-2. Run `dx generate --apply`. With `cabal.lock.json` beside the root
-   `cabal.project`, it adds the `cabal.lock` stanza for the `@hackage` hub
-   to `MODULE.bazel`. A hub is one Bazel repository that holds a target for
-   every locked package.
+1. In `MODULE.bazel`, declare the lock that step 2 writes:
+
+   ```starlark
+   cabal = use_extension("@rules_dx//haskell:extensions.bzl", "cabal")
+   cabal.lock(
+       name = "hackage",
+       lock = "//:cabal.lock.json",
+   )
+   use_repo(cabal, "hackage")
+   ```
+
+   `@hackage` is a hub: one Bazel repository that holds a target for every
+   locked package.
+2. Run `dx generate --apply`. It writes `cabal.project.freeze` and
+   `cabal.lock.json` beside `cabal.project`.
 3. Depend on `@hackage//:<package>` for a library, or on
    `@hackage//:<package>-exe-<name>` for an executable.
 

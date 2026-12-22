@@ -2,6 +2,8 @@
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 
+visibility(["//zig/tests/fixtures/bench", "//zig/tests/fixtures/hello"])
+
 _ZIG_MODE = str(Label("//zig/private/toolchain:mode"))
 
 _NO_COVERAGE = {"//command_line_option:collect_code_coverage": False}

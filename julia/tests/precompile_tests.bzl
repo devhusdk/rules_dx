@@ -3,6 +3,8 @@
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("//julia/private:defs.bzl", "JULIA_COMPATIBLE_WITH", "JuliaInfo")
 
+visibility(["//julia/tests/fixtures/hello"])
+
 def _precompile_impl(ctx):
     env = analysistest.begin(ctx)
     actions = analysistest.target_actions(env)

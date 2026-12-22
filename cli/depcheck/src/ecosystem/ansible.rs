@@ -60,8 +60,5 @@ pub fn parse_ansible_manifest(path: &Path) -> Result<BTreeMap<String, DepInfo>, 
 
 #[inline]
 pub fn parse_ansible_lock(path: &Path) -> Result<BTreeMap<String, String>, DepcheckError> {
-    Ok(super::lock_packages(path)?
-        .into_iter()
-        .filter_map(|(name, version)| Some((name, version?)))
-        .collect())
+    super::locked_versions(path)
 }

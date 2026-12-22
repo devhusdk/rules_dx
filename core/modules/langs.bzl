@@ -8,7 +8,6 @@ LANGS = json.decode("""{
     "entry_points": [
       "android_java_library",
       "android_kotlin_library",
-      "android_native_library",
       "android_apk",
       "android_apk_set",
       "android_check",
@@ -376,7 +375,7 @@ LANGS = json.decode("""{
           "real_avro_typecheck_aspect"
         ]
       },
-      "bzl": "core/quality:families/generation.bzl",
+      "bzl": "core/quality:families/avro.bzl",
       "classes": [
         "avro"
       ],
@@ -505,7 +504,7 @@ LANGS = json.decode("""{
           "real_capnp_typecheck_aspect"
         ]
       },
-      "bzl": "core/quality:families/generation.bzl",
+      "bzl": "core/quality:families/capnproto.bzl",
       "classes": [
         "capnp"
       ],
@@ -1461,7 +1460,7 @@ LANGS = json.decode("""{
           "real_flatbuffers_typecheck_aspect"
         ]
       },
-      "bzl": "core/quality:families/generation.bzl",
+      "bzl": "core/quality:families/flatbuffers.bzl",
       "classes": [
         "flatbuffers"
       ],
@@ -2224,6 +2223,8 @@ LANGS = json.decode("""{
       "julia_test",
       "julia_standalone_binary",
       "julia_bench",
+      "julia_pkg_resolve",
+      "julia_pkg_resolve_test",
       "julia_doc_shard"
     ],
     "family": "core",
@@ -3653,7 +3654,6 @@ LANGS = json.decode("""{
         "build --@rules_dx//config:clippy_output_diagnostics=true",
         "build --@rules_dx//config:rustc_output_diagnostics=true",
         "build:windows --@rules_dx//config:toolchain_linker_preference=rust",
-        "build --@rules_dx//config:pipelined_compilation=true",
         "build --@rules_dx//config:transitive_srcs_in_inputs=true",
         "build --@rules_dx//config:extra_rustc_flags=--deny=warnings",
         "build --@rules_dx//config:extra_exec_rustc_flags=--deny=warnings",
@@ -4099,7 +4099,7 @@ LANGS = json.decode("""{
           "real_thrift_typecheck_aspect"
         ]
       },
-      "bzl": "core/quality:families/generation.bzl",
+      "bzl": "core/quality:families/thrift.bzl",
       "classes": [
         "thrift"
       ],
@@ -4466,28 +4466,24 @@ CORE_FAMILIES = json.decode("""{
         "zizmor"
       ],
       "typecheck": []
-    },
-    "owner": "other"
+    }
   },
   "css": {
     "classes": [
       "css",
       "less",
       "scss"
-    ],
-    "owner": "javascript"
+    ]
   },
   "cue": {
     "classes": [
       "cue"
-    ],
-    "owner": "core"
+    ]
   },
   "gherkin": {
     "classes": [
       "gherkin"
-    ],
-    "owner": "core"
+    ]
   },
   "go_module": {
     "classes": [
@@ -4502,8 +4498,7 @@ CORE_FAMILIES = json.decode("""{
         "typos"
       ],
       "typecheck": []
-    },
-    "owner": "other"
+    }
   },
   "graphql": {
     "classes": [
@@ -4518,8 +4513,7 @@ CORE_FAMILIES = json.decode("""{
         "typos"
       ],
       "typecheck": []
-    },
-    "owner": "javascript"
+    }
   },
   "html": {
     "classes": [
@@ -4534,14 +4528,12 @@ CORE_FAMILIES = json.decode("""{
         "typos"
       ],
       "typecheck": []
-    },
-    "owner": "javascript"
+    }
   },
   "html_template": {
     "classes": [
       "html_template"
-    ],
-    "owner": "core"
+    ]
   },
   "json": {
     "classes": [
@@ -4558,14 +4550,12 @@ CORE_FAMILIES = json.decode("""{
         "biome"
       ],
       "typecheck": []
-    },
-    "owner": "other"
+    }
   },
   "jsonnet": {
     "classes": [
       "jsonnet"
-    ],
-    "owner": "core"
+    ]
   },
   "jupyter": {
     "classes": [
@@ -4579,14 +4569,12 @@ CORE_FAMILIES = json.decode("""{
         "typos"
       ],
       "typecheck": []
-    },
-    "owner": "core"
+    }
   },
   "latex": {
     "classes": [
       "latex"
-    ],
-    "owner": "core"
+    ]
   },
   "markdown": {
     "classes": [
@@ -4601,8 +4589,7 @@ CORE_FAMILIES = json.decode("""{
         "typos"
       ],
       "typecheck": []
-    },
-    "owner": "other"
+    }
   },
   "nix": {
     "classes": [
@@ -4616,8 +4603,7 @@ CORE_FAMILIES = json.decode("""{
         "typos"
       ],
       "typecheck": []
-    },
-    "owner": "core"
+    }
   },
   "objc": {
     "classes": [
@@ -4635,8 +4621,7 @@ CORE_FAMILIES = json.decode("""{
       "typecheck": [
         "clang_syntax"
       ]
-    },
-    "owner": "cc"
+    }
   },
   "oci_image": {
     "classes": [
@@ -4651,14 +4636,12 @@ CORE_FAMILIES = json.decode("""{
       "typecheck": [
         "container_structure_test"
       ]
-    },
-    "owner": "deploy"
+    }
   },
   "pkl": {
     "classes": [
       "pkl"
-    ],
-    "owner": "core"
+    ]
   },
   "protobuf": {
     "classes": [
@@ -4674,14 +4657,12 @@ CORE_FAMILIES = json.decode("""{
         "typos"
       ],
       "typecheck": []
-    },
-    "owner": "other"
+    }
   },
   "rst": {
     "classes": [
       "rst"
-    ],
-    "owner": "rst"
+    ]
   },
   "shell": {
     "classes": [
@@ -4697,8 +4678,7 @@ CORE_FAMILIES = json.decode("""{
         "typos"
       ],
       "typecheck": []
-    },
-    "owner": "other"
+    }
   },
   "starlark": {
     "classes": [
@@ -4714,8 +4694,7 @@ CORE_FAMILIES = json.decode("""{
         "typos"
       ],
       "typecheck": []
-    },
-    "owner": "other"
+    }
   },
   "text": {
     "classes": [
@@ -4729,8 +4708,7 @@ CORE_FAMILIES = json.decode("""{
         "typos"
       ],
       "typecheck": []
-    },
-    "owner": "other"
+    }
   },
   "toml": {
     "classes": [
@@ -4746,14 +4724,12 @@ CORE_FAMILIES = json.decode("""{
         "typos"
       ],
       "typecheck": []
-    },
-    "owner": "other"
+    }
   },
   "typst": {
     "classes": [
       "typst"
-    ],
-    "owner": "core"
+    ]
   },
   "xml": {
     "classes": [
@@ -4767,8 +4743,7 @@ CORE_FAMILIES = json.decode("""{
         "xml_check"
       ],
       "typecheck": []
-    },
-    "owner": "core"
+    }
   },
   "yaml": {
     "classes": [
@@ -4783,8 +4758,7 @@ CORE_FAMILIES = json.decode("""{
         "yamllint"
       ],
       "typecheck": []
-    },
-    "owner": "core"
+    }
   }
 }""")
 

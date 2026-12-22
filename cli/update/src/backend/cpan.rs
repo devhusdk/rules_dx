@@ -1,4 +1,4 @@
-use super::resolver::resolver;
+use super::resolver::{self, resolver};
 use super::{
     BackendError, BackendPlan, CheckPlan, Path, ResolvedSet, Run, Selection, UvClosure, bazel,
     carton_argv, carton_env,
@@ -14,7 +14,7 @@ pub(super) fn plan(
     _closure: &UvClosure,
 ) -> Result<BackendPlan, BackendError> {
     match *request {
-        Selection::Full => Ok(BackendPlan::Noop),
+        Selection::Full => resolver::plan(workspace, set, request, offline, frozen, head),
         Selection::Packages(ref modules) => {
             if offline {
                 return Err(BackendError::OfflineRequired {

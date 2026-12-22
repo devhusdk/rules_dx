@@ -5,6 +5,8 @@ load("@rules_rust_wasm_bindgen//:providers.bzl", "RustWasmBindgenInfo")
 load("//core/testing:defs.bzl", "starlark_test")
 load("//core/testing:providers.bzl", "DxSubjectInfo")
 
+visibility(["//javascript/tests/fixtures/web_app"])
+
 def _sorted_paths(files):
     """Returns the sorted short paths of one file list."""
     return sorted([f.short_path for f in files])
@@ -82,11 +84,6 @@ def wasm_js_parity_tests(name, subjects):
             "field transitive.complete=True",
             "field types.match_bindgen=True",
             "field wasm.in_files=True",
-            "aspect_field aspect_seen=True",
-            "aspect_field field_count=6",
-            "aspect_field has_subject=True",
-            "aspect_field subject_label=" + package + ":" + subject,
-            "aspect_field transitive_count=0",
         ]))
     starlark_test(
         name = name,

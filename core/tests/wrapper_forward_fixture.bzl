@@ -6,6 +6,8 @@ load("//core:wrapper.bzl", "DX_UPSTREAM_TAG", "dx_binary_forward_kwargs", "dx_ex
 load("//core/quality:sources.bzl", "QualitySourcesInfo")
 load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
 
+visibility("private")
+
 def _fake_upstream_impl(ctx):
     providers = [coverage_common.instrumented_files_info(ctx, source_attributes = ["srcs"])]
     if not ctx.attr._executable:
@@ -235,12 +237,7 @@ field runfiles_forwarded=True
 field testonly_match=True
 field upstream_instrumented=True
 field wrapper_instrumented=False
-field wrapper_quality_sources=True
-aspect_field aspect_seen=True
-aspect_field field_count=11
-aspect_field has_subject=True
-aspect_field subject_label=//{package}:{name}_lossy_subject
-aspect_field transitive_count=0"""
+field wrapper_quality_sources=True"""
 
 PINNED_OBSERVATIONS = """subject //pkg:t_library
 file t_library.txt
@@ -253,11 +250,6 @@ field testonly_match=True
 field upstream_instrumented=True
 field wrapper_instrumented=True
 field wrapper_quality_sources=True
-aspect_field aspect_seen=True
-aspect_field field_count=9
-aspect_field has_subject=True
-aspect_field subject_label=//pkg:t_library
-aspect_field transitive_count=0
 subject //pkg:t_test
 file t_test.txt
 field args_match=True
@@ -270,9 +262,4 @@ field runfiles_forwarded=True
 field testonly_match=True
 field upstream_instrumented=True
 field wrapper_instrumented=True
-field wrapper_quality_sources=True
-aspect_field aspect_seen=True
-aspect_field field_count=11
-aspect_field has_subject=True
-aspect_field subject_label=//pkg:t_test
-aspect_field transitive_count=0"""
+field wrapper_quality_sources=True"""

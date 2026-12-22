@@ -8,9 +8,7 @@ use std::process::Command;
 use dx_digest::sha256_hex;
 use dx_path::host::host_filename;
 use dx_process_core::capture;
-use dx_process_core::lifecycle::{
-    self, CleanupBudget, EnvPolicy, Exit, StreamOutcome, StreamOutput, StreamSpec,
-};
+use dx_process_core::lifecycle::{Exit, StreamOutput, run_command_routed};
 use dx_worktree::host::same_path;
 use dx_worktree::pool::main_checkout;
 
@@ -126,21 +124,17 @@ fn git(command: &mut Command) -> Result<String, LaunchError> {
 }
 
 pub(crate) fn build(dir: &Path, args: &[String], context: &str) -> Result<(), LaunchError> {
-    let mut command = vec![OsString::from("bazel")];
-    command.extend(args.iter().map(OsString::from));
-    let mut spec = StreamSpec::new(
-        command,
-        dir.to_path_buf(),
-        EnvPolicy::Inherited { extra: Vec::new() },
-        lifecycle::stream_group(),
-    );
-    spec.stdout = StreamOutput::Forward(Box::new(io::stderr()));
     let failed =
         |detail: String| LaunchError::failure(format!("{context} in {}: {detail}", dir.display()));
-    match lifecycle::run_streamed(spec, CleanupBudget::STANDARD, &|| None) {
-        Ok(StreamOutcome::Exited(Exit::Code(0))) => Ok(()),
-        Ok(outcome) => Err(failed(format!(
-            "bazel {} ended with {outcome:?}",
+    let ran = run_command_routed(
+        Command::new("bazel").args(args).current_dir(dir),
+        StreamOutput::Forward(Box::new(io::stderr())),
+        StreamOutput::Inherit,
+    );
+    match ran {
+        Ok(Exit::Code(0)) => Ok(()),
+        Ok(exit) => Err(failed(format!(
+            "bazel {} ended with {exit:?}",
             args.join(" ")
         ))),
         Err(error) => Err(failed(error.to_string())),

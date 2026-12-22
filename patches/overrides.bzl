@@ -22,7 +22,8 @@ OVERRIDES = json.decode("""[
       "rules_rs/bootstrap_toolchain_type.patch",
       "rules_rs/preview_tools_link_rustc_lib.patch",
       "rules_rs/sync_unwind_apple_aarch64.patch",
-      "rules_rs/share_registry_spokes.patch"
+      "rules_rs/share_registry_spokes.patch",
+      "rules_rs/patched_out_dependencies.patch"
     ],
     "version": "0.2.7"
   },
@@ -311,6 +312,14 @@ OVERRIDES = json.decode("""[
       "rules_jvm_external/rules_java_defs.patch"
     ],
     "version": "7.2"
+  },
+  {
+    "name": "bazel_features",
+    "patch_strip": 1,
+    "patches": [
+      "bazel_features/fork_version.patch"
+    ],
+    "version": "1.58.0"
   },
   {
     "name": "rules_swift",

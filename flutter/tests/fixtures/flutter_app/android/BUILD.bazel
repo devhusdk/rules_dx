@@ -11,9 +11,9 @@ exports_files(
 
 flutter_android_app(
     name = "apk",
-    android_abi = "x64",
     application = "//flutter/tests/fixtures/flutter_app/app:native",
     application_id = "dk.devhus.flutterapp",
+    platforms = ["android_x86_64"],
     tags = ["manual"],
     visibility = ["//flutter/tests/fixtures/flutter_app/apk:__pkg__"],
 )

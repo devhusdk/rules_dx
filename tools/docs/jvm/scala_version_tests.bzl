@@ -4,6 +4,8 @@ load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("//core:failure_test.bzl", "failure_test_rule")
 load("//tools/docs/scala:aspect.bzl", "real_scala_docs_aspect")
 
+visibility("private")
+
 _SCALA3 = {str(Label("@rules_scala_config//:scala_version")): "3.3.9"}
 
 def _aspect_impl(ctx):

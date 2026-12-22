@@ -4,13 +4,14 @@ use std::fs;
 use dx_adopt::SourceTree;
 use dx_adopt::preset::BAZELRC;
 use dx_output::{DiagnosticEvent, Severity};
-use dx_path::state::PRESET;
+use dx_path::state::{LOCAL_DIR, PRESET};
 use dx_plan::resolve::QueryRunner;
 
 use dx_exec_core::common::git_output;
 
 const TOOL: &str = "dx";
 const DRIFT_RULE: &str = "dx/generated-drift";
+const STATE_RULE: &str = "dx/tracked-local-state";
 
 pub(crate) fn findings(
     tree: &SourceTree,
@@ -31,6 +32,13 @@ pub(crate) fn findings(
     };
     let tracked_paths = paths(&tracked);
     let mut found = Vec::new();
+    if tracked_paths.iter().any(|path| dx_adopt::is_dx_state(path)) {
+        found.push(finding(
+            STATE_RULE,
+            LOCAL_DIR,
+            format!("{LOCAL_DIR} is committed; run `git rm -r --cached {LOCAL_DIR}`"),
+        ));
+    }
     let Ok(planned) = dx_generate::plan(workspace, &mut || dx_adopt::detected_families(tree))
     else {
         return found;
@@ -63,6 +71,7 @@ pub(crate) fn findings(
         && dx_adopt::inspect_preset(workspace).is_ok_and(|state| state.is_imported())
     {
         found.push(finding(
+            DRIFT_RULE,
             PRESET,
             format!(
                 "{PRESET} is not committed, but {BAZELRC} imports it; commit it, and remove any .gitignore line that matches it"
@@ -82,14 +91,15 @@ fn paths(listing: &[u8]) -> BTreeSet<String> {
 
 fn drift(path: &str, what: &str) -> DiagnosticEvent {
     finding(
+        DRIFT_RULE,
         path,
         format!("{path} {what}; run `dx check --apply` and commit it"),
     )
 }
 
-fn finding(path: &str, message: String) -> DiagnosticEvent {
+fn finding(rule: &str, path: &str, message: String) -> DiagnosticEvent {
     DiagnosticEvent {
-        rule: Some(DRIFT_RULE.to_owned()),
+        rule: Some(rule.to_owned()),
         path: Some(path.to_owned()),
         ..DiagnosticEvent::new(Severity::Error, TOOL, message)
     }
@@ -260,6 +270,18 @@ mod tests {
             "{:?}",
             rules(root, &[GENERATED.to_owned()])
         );
+    }
+
+    #[test]
+    fn committed_local_state_is_one_error() {
+        let scratch = committed();
+        let root = scratch.path();
+        for name in ["one", "two"] {
+            dx_test_scratch::write(root, &format!("{LOCAL_DIR}/{name}"), "").unwrap();
+        }
+        drop(dx_test_git::git_ok(root, root, &["add", "-f", LOCAL_DIR]));
+        let want = vec![(Some(STATE_RULE.to_owned()), Some(LOCAL_DIR.to_owned()))];
+        assert_eq!(rules(root, &[]), want);
     }
 
     #[test]

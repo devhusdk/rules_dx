@@ -10,8 +10,9 @@ visibility(["//qt/tests/fixtures/other"])
 
 _CXX_QT_FILES = Label("//qt/private/tools/rust:cxx_qt_runtime_files")
 
-# Empty keeps a host clang-format from rewriting the C++ cxx-qt generates.
-_BRIDGE_ENV = QT_TOOL_ENV | {"CLANG_FORMAT_BINARY": ""}
+_NO_HOST_CLANG_FORMAT = {"CLANG_FORMAT_BINARY": ""}
+
+_BRIDGE_ENV = QT_TOOL_ENV | _NO_HOST_CLANG_FORMAT
 
 def _generator(ctx):
     if ctx.executable.generator:

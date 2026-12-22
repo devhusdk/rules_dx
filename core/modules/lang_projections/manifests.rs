@@ -3,7 +3,7 @@ use serde_json::{Map, Value};
 use std::fs;
 use std::path::{Path, PathBuf};
 
-const CORE_FAMILY_KEYS: [&str; 3] = ["owner", "classes", "defaults"];
+const CORE_FAMILY_KEYS: [&str; 2] = ["classes", "defaults"];
 
 const NON_LANGUAGE: [&str; 1] = ["appimage"];
 
@@ -91,10 +91,8 @@ pub(super) fn core_families(core: &Value) -> Result<Map<String, Value>, String> 
                 let _previous = entry.insert(key.to_owned(), value.clone());
             }
         }
-        if !entry.contains_key("owner") || !entry.contains_key("classes") {
-            return Err(format!(
-                "core_aspects family {family} needs an owner and classes"
-            ));
+        if !entry.contains_key("classes") {
+            return Err(format!("core_aspects family {family} needs classes"));
         }
         if families
             .insert(family.to_owned(), Value::Object(entry))

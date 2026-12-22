@@ -4,6 +4,8 @@ load("@bazel_skylib//rules:write_file.bzl", "write_file")
 load("//core/quality:tool_config_docs.bzl", "default_tools_table", "tool_config_table")
 load("//core/quality:tools.bzl", "TOOLS")
 
+visibility(["//docs"])
+
 _UNGENERATED_EXT = {"biome": "json"}
 
 _INTRO = [

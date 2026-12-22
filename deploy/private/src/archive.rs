@@ -147,7 +147,7 @@ pub fn member_name_error(name: &str) -> Option<String> {
     if name.contains('=') {
         return Some(format!("archive member name {name:?} must not contain '='"));
     }
-    dx_archive::member_name_error(name).or_else(|| {
+    dx_portable_name::member_name_error(name).or_else(|| {
         (!dx_archive::fits_ustar(name))
             .then(|| format!("archive member name {name:?} {USTAR_LIMIT}"))
     })

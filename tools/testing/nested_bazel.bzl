@@ -4,18 +4,10 @@ load("//core/modules:lock_registry.bzl", "LOCK_REGISTRY")
 
 visibility(["//core/tests", "//tools/testing/hermetic"])
 
-NESTED_BAZEL_HEAP_MB = 1024
-
-_NESTED_BAZEL_OVERHEAD_MB = 384
-
-def nested_bazel_memory_tag(heap_mb = NESTED_BAZEL_HEAP_MB):
-    """Returns the memory resource tag of a nested Bazel test whose inner server has a `heap_mb` heap."""
-    return "resources:memory:%d" % (heap_mb + _NESTED_BAZEL_OVERHEAD_MB)
-
 NESTED_BAZEL_TAGS = [
     "no-coverage",
     "resources:cpu:2",
-    nested_bazel_memory_tag(),
+    "resources:memory:1408",
     "resources:nested_bazel:1",
 ]
 

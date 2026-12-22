@@ -8,7 +8,7 @@ pub mod verbatim;
 
 pub use spelling::spell;
 pub use spelling::{Spelling, manifest, msys, native, posix, posix_str};
-pub use uri::{UriError, uri, uri_to_path};
+pub use uri::{UriError, path_from_bytes, uri, uri_to_path};
 pub use verbatim::{verbatim, without_verbatim, without_verbatim_in, without_verbatim_str};
 
 use idna_adapter as _;

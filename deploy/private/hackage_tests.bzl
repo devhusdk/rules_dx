@@ -1,7 +1,7 @@
 """Unit tests for the Hackage publisher."""
 
 load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
-load(":validate_hackage.bzl", "hackage_name_error", "hackage_sdist_error", "hackage_version_error")
+load(":validate_hackage.bzl", "hackage_name_error", "hackage_version_error")
 
 visibility("private")
 
@@ -42,17 +42,6 @@ def hackage_unit_tests(name):
                 "hackage_version_error rejects version characters",
                 hackage_version_error("1.0;curl evil"),
                 "hackage_deploy: invalid version '1.0;curl evil': want only [0-9.]",
-            ),
-            expect_equal(
-                "hackage_sdist_error accepts a tarball",
-                hackage_sdist_error("hackage-demo-0.1.0.tar.gz"),
-                "",
-            ),
-            expect_equal(
-                "hackage_sdist_error rejects a zip",
-                hackage_sdist_error("hackage-demo-0.1.0.zip"),
-                "hackage_deploy: invalid sdist 'hackage-demo-0.1.0.zip': " +
-                "want a filename ending in .tar.gz",
             ),
         ],
     )

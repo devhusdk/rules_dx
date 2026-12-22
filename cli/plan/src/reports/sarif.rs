@@ -93,11 +93,6 @@ impl<'snap> SnapshotLines<'snap> {
     }
 }
 
-#[inline]
-pub fn byte_to_line(path: &str, text: &str, offset: u64) -> Result<(u64, u64), ReportError> {
-    TextLines::new(text).line_col(path, offset)
-}
-
 const fn check_shape(finding: &DiagnosticEvent) -> Result<(), ReportError> {
     if finding.tool.is_empty() {
         return Err(ReportError::InvalidFinding {
@@ -569,49 +564,52 @@ mod tests {
     }
 
     #[test]
-    fn byte_to_line_counts_lines_and_characters() {
+    fn line_col_counts_lines_and_characters() {
         let text = "ab\nc\u{e9}d\nef";
-        assert_eq!(byte_to_line("f", text, 0), Ok((1, 1)));
-        assert_eq!(byte_to_line("f", text, 2), Ok((1, 3)));
-        assert_eq!(byte_to_line("f", text, 3), Ok((2, 1)));
-        assert_eq!(byte_to_line("f", text, 4), Ok((2, 2)));
-        assert_eq!(byte_to_line("f", text, 7), Ok((2, 4)));
-        assert_eq!(byte_to_line("f", text, 8), Ok((3, 1)));
-        assert_eq!(byte_to_line("f", text, text.len() as u64), Ok((3, 3)));
+        assert_eq!(TextLines::new(text).line_col("f", 0), Ok((1, 1)));
+        assert_eq!(TextLines::new(text).line_col("f", 2), Ok((1, 3)));
+        assert_eq!(TextLines::new(text).line_col("f", 3), Ok((2, 1)));
+        assert_eq!(TextLines::new(text).line_col("f", 4), Ok((2, 2)));
+        assert_eq!(TextLines::new(text).line_col("f", 7), Ok((2, 4)));
+        assert_eq!(TextLines::new(text).line_col("f", 8), Ok((3, 1)));
+        assert_eq!(
+            TextLines::new(text).line_col("f", text.len() as u64),
+            Ok((3, 3))
+        );
     }
 
     #[test]
-    fn byte_to_line_covers_empty_trailing_crlf_and_astral() {
-        assert_eq!(byte_to_line("f", "", 0), Ok((1, 1)));
+    fn line_col_covers_empty_trailing_crlf_and_astral() {
+        assert_eq!(TextLines::new("").line_col("f", 0), Ok((1, 1)));
         let trailing = "ab\n";
-        assert_eq!(byte_to_line("f", trailing, 0), Ok((1, 1)));
-        assert_eq!(byte_to_line("f", trailing, 2), Ok((1, 3)));
-        assert_eq!(byte_to_line("f", trailing, 3), Ok((2, 1)));
+        assert_eq!(TextLines::new(trailing).line_col("f", 0), Ok((1, 1)));
+        assert_eq!(TextLines::new(trailing).line_col("f", 2), Ok((1, 3)));
+        assert_eq!(TextLines::new(trailing).line_col("f", 3), Ok((2, 1)));
         let crlf = "a\r\nb";
-        assert_eq!(byte_to_line("f", crlf, 0), Ok((1, 1)));
-        assert_eq!(byte_to_line("f", crlf, 1), Ok((1, 2)));
-        assert_eq!(byte_to_line("f", crlf, 2), Ok((1, 3)));
-        assert_eq!(byte_to_line("f", crlf, 3), Ok((2, 1)));
-        assert_eq!(byte_to_line("f", crlf, 4), Ok((2, 2)));
+        assert_eq!(TextLines::new(crlf).line_col("f", 0), Ok((1, 1)));
+        assert_eq!(TextLines::new(crlf).line_col("f", 1), Ok((1, 2)));
+        assert_eq!(TextLines::new(crlf).line_col("f", 2), Ok((1, 3)));
+        assert_eq!(TextLines::new(crlf).line_col("f", 3), Ok((2, 1)));
+        assert_eq!(TextLines::new(crlf).line_col("f", 4), Ok((2, 2)));
         let astral = "a\u{1f496}b";
-        assert_eq!(byte_to_line("f", astral, 0), Ok((1, 1)));
-        assert_eq!(byte_to_line("f", astral, 1), Ok((1, 2)));
-        assert_eq!(byte_to_line("f", astral, 5), Ok((1, 3)));
-        assert_eq!(byte_to_line("f", astral, 6), Ok((1, 4)));
+        assert_eq!(TextLines::new(astral).line_col("f", 0), Ok((1, 1)));
+        assert_eq!(TextLines::new(astral).line_col("f", 1), Ok((1, 2)));
+        assert_eq!(TextLines::new(astral).line_col("f", 5), Ok((1, 3)));
+        assert_eq!(TextLines::new(astral).line_col("f", 6), Ok((1, 4)));
     }
 
     #[test]
-    fn byte_to_line_rejects_bad_offsets() {
+    fn line_col_rejects_bad_offsets() {
         let text = "\u{e9}x";
         assert_eq!(
-            byte_to_line("f", text, 1),
+            TextLines::new(text).line_col("f", 1),
             Err(ReportError::BadOffset {
                 path: "f".to_owned(),
                 offset: 1,
             })
         );
         assert_eq!(
-            byte_to_line("f", text, 99),
+            TextLines::new(text).line_col("f", 99),
             Err(ReportError::BadOffset {
                 path: "f".to_owned(),
                 offset: 99,
@@ -620,7 +618,7 @@ mod tests {
         let astral = "a\u{1f496}b";
         for offset in [2, 3, 4] {
             assert_eq!(
-                byte_to_line("f", astral, offset),
+                TextLines::new(astral).line_col("f", offset),
                 Err(ReportError::BadOffset {
                     path: "f".to_owned(),
                     offset,
@@ -630,7 +628,7 @@ mod tests {
     }
 
     #[test]
-    fn snapshot_lines_index_a_text_once_and_map_like_byte_to_line() {
+    fn snapshot_lines_index_a_text_once_and_map_like_a_fresh_index() {
         let text = "ab\nc\u{e9}d\n";
         let snapshots = BTreeMap::from([((Snapshot::Initial, "a".to_owned()), text.to_owned())]);
         let mut lines = SnapshotLines::new(&snapshots);
@@ -638,7 +636,7 @@ mod tests {
             let mapped = lines
                 .get(Snapshot::Initial, "a")
                 .map(|held| held.line_col("a", offset));
-            assert_eq!(mapped, Some(byte_to_line("a", text, offset)));
+            assert_eq!(mapped, Some(TextLines::new(text).line_col("a", offset)));
         }
         assert_eq!(lines.lines.len(), 1);
         assert!(lines.get(Snapshot::Terminal, "a").is_none());

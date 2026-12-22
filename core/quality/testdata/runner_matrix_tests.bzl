@@ -543,7 +543,7 @@ def runner_matrix_suite(name, cases, extra_cases = []):
             bases = ["//core/quality/configs/%s:config" % base_dirs()[t] for t in base_tools],
             expected_file = case.get("expected_file"),
             size = matrix_case_size(case),
-            tags = ["no-coverage", "block-network"] + [tag for tag in case.get("tags", []) if tag != "block-network"],
+            tags = ["no-coverage", "block-network"],
             target_compatible_with = compatible(case),
             **forwarded
         )

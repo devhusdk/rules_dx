@@ -91,7 +91,6 @@ mod tests {
     use quality_finding::Place;
 
     use super::*;
-    use quality_finding::TextPosition;
 
     #[test]
     fn pydoclint_reports_violations_per_header() {

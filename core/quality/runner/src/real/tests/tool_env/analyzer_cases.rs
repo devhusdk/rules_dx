@@ -10,6 +10,16 @@ use super::{Case, RUNFILES_DIR, RUNFILES_MANIFEST_FILE};
 pub(super) const ANALYZER_CASES: &[Case] = &[
     Case {
         capability: "lint",
+        clean_run: nothing,
+        config: None,
+        edition: None,
+        file: "docs/a.adoc",
+        key: "TMPDIR",
+        tool_id: "asciidoctor",
+        path_tools: &[],
+    },
+    Case {
+        capability: "lint",
         clean_run: credo_clean,
         config: Some(".credo.exs"),
         edition: None,

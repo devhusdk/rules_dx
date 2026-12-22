@@ -123,8 +123,6 @@ pub enum CommitsPolicy {
 #[serde(deny_unknown_fields)]
 pub struct FamilyConfig {
     #[serde(default)]
-    pub audit: Option<Vec<String>>,
-    #[serde(default)]
     pub disabled: bool,
     #[serde(default)]
     pub format: Option<Vec<String>>,

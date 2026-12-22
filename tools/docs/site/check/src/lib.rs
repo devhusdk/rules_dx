@@ -435,20 +435,8 @@ fn route_under(root: &str, path: &str) -> String {
 }
 
 fn resolve_route(from: &str, target: &str) -> Option<String> {
-    let mut parts: Vec<&str> = match from.rsplit_once('/') {
-        Some((dir, _)) => dir.split('/').collect(),
-        None => Vec::new(),
-    };
-    for segment in target.split('/') {
-        match segment {
-            "" | "." => {}
-            ".." => {
-                let _unused9 = parts.pop()?;
-            }
-            other => parts.push(other),
-        }
-    }
-    Some(parts.join("/"))
+    let dir = from.rsplit_once('/').map_or("", |(dir, _)| dir);
+    dx_path_core::join_relative(dir, target)
 }
 
 fn anchor_name(line: &str) -> String {

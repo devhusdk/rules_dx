@@ -11,8 +11,7 @@ pub fn finding_identity(diagnostic: &DiagnosticEvent, bytes: Option<&[u8]>) -> F
     let unattributed = diagnostic.path.is_none() && target.is_empty();
     let context = match (diagnostic.path.as_ref(), diagnostic.range) {
         _ if unattributed => None,
-        (None, _) => Some(dx_digest::blake3(b"")),
-        (Some(_), None) => bytes.map(dx_digest::blake3),
+        (None, _) | (Some(_), None) => Some(dx_digest::blake3(b"")),
         (Some(_), Some((start, _))) => bytes.and_then(|bytes| line_context_digest(bytes, start)),
     };
     Finding {
@@ -55,6 +54,16 @@ mod tests {
         );
         let trailing = finding_identity(&ranged(2), Some(b"a\n"));
         assert_eq!(trailing.context, Some(dx_digest::blake3(b"")));
+    }
+
+    #[test]
+    fn findings_on_a_whole_file_keep_their_fingerprint_when_it_changes() {
+        let mut whole = ranged(0);
+        whole.range = None;
+        let fingerprint =
+            |bytes: Option<&[u8]>| finding_fingerprint(&finding_identity(&whole, bytes));
+        assert!(fingerprint(None).is_some());
+        assert_eq!(fingerprint(None), fingerprint(Some(b"a")));
     }
 
     #[test]

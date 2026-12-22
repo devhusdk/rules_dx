@@ -28,7 +28,7 @@ const (
 
 var typescriptKinds = map[string]rule.KindInfo{
 	libraryKind: libraryKindInfo(),
-	testKind:    common.LibraryKindInfo("data", "node_modules"),
+	testKind:    common.LibraryKindInfo("node_modules"),
 	binaryKind:  common.LibraryKindInfo(),
 	configKind:  configKindInfo(),
 	packageKind: {
@@ -180,8 +180,12 @@ type plan struct {
 }
 
 func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep common.Reporter) language.GenerateResult {
+	files, ok := common.WithoutQtTranslations(args, languageName, rep)
+	if !ok {
+		return language.GenerateResult{}
+	}
 	var sources []string
-	for _, name := range args.RegularFiles {
+	for _, name := range files {
 		if isSupported(name) {
 			sources = append(sources, name)
 		}
@@ -212,7 +216,7 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 	}
 	owned := ownedDeclarations(args.File, args.OtherGen)
 	var decls []string
-	for _, name := range args.RegularFiles {
+	for _, name := range files {
 		if IsDeclaration(name) && !modules[ModuleName(name)] && !owned[name] {
 			decls = append(decls, name)
 		}

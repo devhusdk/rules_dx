@@ -1,6 +1,7 @@
 package elixir
 
 import (
+	"cmp"
 	"maps"
 	"slices"
 	"strings"
@@ -361,32 +362,39 @@ func analyze(content []byte) fileInfo {
 					stack = append(stack, frame{module: full, depth: depth})
 					i++
 				}
-			case "alias":
-				target := at(i + 1)
-				if target.kind != tkAlias {
+			case "alias", "require", "import", "use":
+				if at(i+1).is(tkPunct, "(") {
+					i++
+				}
+				if at(i+1).kind != tkAlias {
 					continue
 				}
-				base := expand(target.val)
 				i++
+				names := []string{expand(toks[i].val)}
+				short := ""
 				switch {
 				case at(i+1).is(tkPunct, ".") && at(i+2).is(tkPunct, "{"):
-					i += 2
-					for i+1 < len(toks) && !at(i+1).is(tkPunct, "}") {
-						i++
-						if toks[i].kind == tkAlias && base != "" {
-							full := base + "." + toks[i].val
-							alias(lastSegment(full), full)
+					base := names[0]
+					names = nil
+					for i += 2; i+1 < len(toks) && !at(i+1).is(tkPunct, "}"); i++ {
+						if at(i+1).kind == tkAlias && base != "" {
+							names = append(names, base+"."+at(i+1).val)
 						}
 					}
 					i++
-				case at(i+1).is(tkPunct, ",") && at(i+2).is(tkKey, "as") && at(i+3).kind == tkAlias:
-					if base != "" {
-						alias(at(i+3).val, base)
-					}
+				case (t.val == "alias" || t.val == "require") && at(i+1).is(tkPunct, ",") && at(i+2).is(tkKey, "as") && at(i+3).kind == tkAlias:
+					short = at(i + 3).val
 					i += 3
-				default:
-					if base != "" {
-						alias(lastSegment(base), base)
+				}
+				for _, full := range names {
+					if full == "" {
+						continue
+					}
+					if t.val != "alias" {
+						refs[full] = true
+					}
+					if t.val == "alias" || short != "" {
+						alias(cmp.Or(short, lastSegment(full)), full)
 					}
 				}
 			}

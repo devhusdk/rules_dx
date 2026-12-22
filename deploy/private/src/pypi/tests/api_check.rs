@@ -1,7 +1,7 @@
 use crate::Env;
 use crate::api_compat::Outcome;
 use crate::pypi::PypiApiCheck;
-use crate::pypi::api_check::{griffe_changes, pypi_api_check, pypi_previous_wheel};
+use crate::pypi::api_check::{griffe_changes, griffe_outcome, pypi_api_check, pypi_previous_wheel};
 use crate::test_support::{scratch_dir, stub_tool};
 use std::fs;
 use std::path::Path;
@@ -54,6 +54,34 @@ fn api_check_with_a_git_baseline_runs_griffe_against_the_tag() {
 fn griffe_output_counts_one_breaking_change_per_line() {
     let text = "src/a.py:3: a.f: Parameter was removed\nsrc/b.py:9: b.g: Public object was removed\nnote: x\n";
     assert_eq!(griffe_changes(text).len(), 2);
+}
+
+#[test]
+fn griffe_output_keeps_unchecked_modules_apart_from_breaking_changes() {
+    let unchecked = "could not check pkg.sub: Python 3.12 cannot read the new pkg.sub, line 2: x";
+    let breaking = "src/a.py:3: a.f: Parameter was removed";
+    let run = |success, output: &str| griffe_outcome("1.2.0".to_owned(), success, output);
+    assert_eq!(
+        run(false, &format!("{unchecked}\n{breaking}\n")),
+        Outcome::Incomplete {
+            previous: "1.2.0".to_owned(),
+            changes: vec![breaking.to_owned()],
+            unchecked: vec![unchecked.to_owned()],
+        }
+    );
+    for (success, output, changes) in [
+        (true, "", vec![]),
+        (false, breaking, vec![breaking.to_owned()]),
+        (false, "boom", vec!["griffe failed: boom".to_owned()]),
+    ] {
+        assert_eq!(
+            run(success, output),
+            Outcome::Compared {
+                previous: "1.2.0".to_owned(),
+                changes,
+            }
+        );
+    }
 }
 
 #[test]

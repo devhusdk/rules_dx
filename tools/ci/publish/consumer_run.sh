@@ -35,6 +35,36 @@ bazel build @rules_dx//config:tool_modfmt
 root="$(bazel info execution_root)"
 modfmt="$(bazel cquery --output=files @rules_dx//config:tool_modfmt)"
 "${root}/${modfmt}" -c
+cat > BUILD.bazel << 'EOF'
+load("@rules_dx//go:defs.bzl", "go_library")
+
+go_library(
+    name = "greet",
+    srcs = ["greet.go"],
+    importpath = "example.com/greet",
+)
+EOF
+cat > greet.go << 'EOF'
+package greet
+
+import "fmt"
+
+func Greet(name string) string {
+	return fmt.Sprintf("hello %s", name)
+}
+EOF
+driver=@rules_dx//go/private/ide:gopackagesdriver
+expect_download gopackagesdriver "${driver}" gopackagesdriver
+bazel build "${driver}"
+driver_file="$(bazel cquery --output=files "${driver}")"
+workspace="$(bazel info workspace)"
+packages="$(BUILD_WORKSPACE_DIRECTORY="${workspace}" GOPACKAGESDRIVER_BAZEL=bazel "${root}/${driver_file}" "file=${workspace}/greet.go" <<< '{}')"
+for package in example.com/greet fmt; do
+  if [[ ${packages} != *"\"PkgPath\":\"${package}\""* ]]; then
+    echo "the Go packages driver does not list ${package} for greet.go: ${packages}" >&2
+    exit 1
+  fi
+done
 case "${key}" in
   linux_*)
     expect_download kcov @rules_dx//tools/coverage/kcov:kcov_or_none kcov

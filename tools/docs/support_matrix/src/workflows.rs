@@ -1,12 +1,8 @@
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 
 use serde_json::Value;
 
 pub const HOSTS_TABLE: &str = "tools/ci/input_validation/hosts.txt";
-
-const HOSTS_WORKFLOW: &str = "./.github/workflows/hosts.yml";
-
-const HOSTS_PLATFORMS: &str = "needs.hosts.outputs.platforms";
 
 #[derive(Debug, thiserror::Error)]
 #[error("{path}: {problem}")]
@@ -18,15 +14,11 @@ pub struct WorkflowError {
 
 #[derive(Debug, thiserror::Error)]
 pub enum Problem {
-    #[error("a check platform list is not a JSON list: {0}")]
-    CheckList(#[source] serde_json::Error),
     #[error("host line {0:?} is not `platform runner`")]
     HostLine(String),
     #[error("job {job} has matrix.exclude, so the reader cannot tell which cells run")]
     MatrixExclude { job: String },
-    #[error(
-        "job {job} runs on matrix.platform, but its matrix.platform is neither {HOSTS_PLATFORMS} nor a list of hosts"
-    )]
+    #[error("job {job} runs on matrix.platform, but its matrix.platform is not a list of hosts")]
     MatrixPlatform { job: String },
     #[error("declares no jobs")]
     NoJobs,
@@ -38,6 +30,8 @@ pub enum Problem {
     NotList(&'static str),
     #[error("{0} is not a string")]
     NotString(&'static str),
+    #[error("a platform list is not a JSON list: {0}")]
+    PlatformList(#[source] serde_json::Error),
     #[error("job {job} has platform {platform} with no matrix.include runner")]
     PlatformWithoutRunner { job: String, platform: String },
     #[error(
@@ -72,6 +66,25 @@ fn document(path: &str, text: &str) -> Result<Value, WorkflowError> {
     yaml_serde::from_str(text).map_err(|source| error(path, Problem::Yaml(source)))
 }
 
+fn quoted_platforms(path: &str, expression: &str) -> Result<Vec<String>, WorkflowError> {
+    let mut platforms = Vec::new();
+    for list in expression
+        .split('\'')
+        .skip(1)
+        .step_by(2)
+        .filter(|quoted| quoted.starts_with('['))
+    {
+        let listed: Vec<String> = serde_json::from_str(list)
+            .map_err(|source| error(path, Problem::PlatformList(source)))?;
+        for platform in listed {
+            if !platforms.contains(&platform) {
+                platforms.push(platform);
+            }
+        }
+    }
+    Ok(platforms)
+}
+
 #[inline]
 pub fn check_job(path: &str, text: &str) -> Result<CheckJob, WorkflowError> {
     let document = document(path, text)?;
@@ -82,21 +95,7 @@ pub fn check_job(path: &str, text: &str) -> Result<CheckJob, WorkflowError> {
             Problem::NotString("jobs.check.strategy.matrix.platform"),
         ));
     };
-    let mut platforms = Vec::new();
-    for list in axis
-        .split('\'')
-        .skip(1)
-        .step_by(2)
-        .filter(|quoted| quoted.starts_with('['))
-    {
-        let listed: Vec<String> =
-            serde_json::from_str(list).map_err(|source| error(path, Problem::CheckList(source)))?;
-        for platform in listed {
-            if !platforms.contains(&platform) {
-                platforms.push(platform);
-            }
-        }
-    }
+    let platforms = quoted_platforms(path, axis)?;
     let mut skipped: Option<Vec<String>> = None;
     for value in field(job, "env")
         .as_object()
@@ -130,11 +129,6 @@ pub fn check_job(path: &str, text: &str) -> Result<CheckJob, WorkflowError> {
     })
 }
 
-fn every_host(runners: &BTreeMap<String, String>) -> Vec<String> {
-    let hosts: BTreeSet<&String> = runners.values().collect();
-    hosts.into_iter().cloned().collect()
-}
-
 #[inline]
 pub fn runner_platforms(path: &str, text: &str) -> Result<BTreeMap<String, String>, WorkflowError> {
     let mut runners = BTreeMap::new();
@@ -149,10 +143,6 @@ pub fn runner_platforms(path: &str, text: &str) -> Result<BTreeMap<String, Strin
     Ok(runners)
 }
 
-fn calls_hosts(job: &Value) -> bool {
-    field(job, "uses").as_str() == Some(HOSTS_WORKFLOW)
-}
-
 fn matrix_platforms(
     path: &str,
     id: &str,
@@ -160,23 +150,17 @@ fn matrix_platforms(
     runners: &BTreeMap<String, String>,
 ) -> Result<Vec<String>, WorkflowError> {
     let axis = field(field(field(job, "strategy"), "matrix"), "platform");
-    if axis
-        .as_str()
-        .is_some_and(|text| text.contains(HOSTS_PLATFORMS))
-    {
-        return Ok(every_host(runners));
-    }
-    let mut platforms = Vec::new();
-    for value in axis.as_array().into_iter().flatten() {
-        let Some(platform) = value
-            .as_str()
-            .filter(|path_value| runners.values().any(|handle| handle == path_value))
-        else {
-            return Err(error(path, Problem::MatrixPlatform { job: id.to_owned() }));
-        };
-        platforms.push(platform.to_owned());
-    }
-    if platforms.is_empty() {
+    let platforms = match axis.as_str() {
+        Some(expression) => quoted_platforms(path, expression)?,
+        None => axis
+            .as_array()
+            .into_iter()
+            .flatten()
+            .map(|value| value.as_str().unwrap_or_default().to_owned())
+            .collect(),
+    };
+    let known = |platform: &String| runners.values().any(|host| host == platform);
+    if platforms.is_empty() || !platforms.iter().all(known) {
         return Err(error(path, Problem::MatrixPlatform { job: id.to_owned() }));
     }
     Ok(platforms)
@@ -207,9 +191,6 @@ pub fn workflow_platforms(
     };
     let mut platforms = Vec::new();
     for (id, job) in jobs {
-        if calls_hosts(job) {
-            continue;
-        }
         let Some(runs_on) = field(job, "runs-on").as_str() else {
             return Err(error(path, Problem::NoRunsOn { job: id.clone() }));
         };
@@ -394,7 +375,7 @@ jobs:
     fn rejects_a_check_list_that_is_not_json() {
         let broken = CI.replace("'[\"linux_x86_64\"]'", "'[linux_x86_64]'");
         let error = check_job("ci.yml", &broken).expect_err("not json");
-        assert!(matches!(error.problem, Problem::CheckList(_)), "{error}");
+        assert!(matches!(error.problem, Problem::PlatformList(_)), "{error}");
     }
 
     #[test]
@@ -405,25 +386,12 @@ jobs:
     }
 
     #[test]
-    fn skips_the_hosts_call() {
-        assert_eq!(
-            workflow_platforms(
-                "ci.yml",
-                "jobs:\n  hosts:\n    uses: ./.github/workflows/hosts.yml\n",
-                &hosts()
-            )
-            .expect("platforms"),
-            Vec::<String>::new()
-        );
-    }
-
-    #[test]
     fn reads_hosts_matrix_tag_jobs() {
-        let text = "jobs:\n  c:\n    runs-on: ${{ fromJSON(needs.hosts.outputs.runners)[matrix.platform] }}\n    strategy:\n      matrix:\n        platform: ${{ fromJSON(needs.hosts.outputs.platforms) }}\n    steps:\n      - run: bazel query 'attr(tags, t_1, //...)'\n";
+        let text = "jobs:\n  c:\n    runs-on: ${{ fromJSON(inputs.runners)[matrix.platform] }}\n    strategy:\n      matrix:\n        platform: ${{ fromJSON('[\"linux_x86_64\",\"macos_arm64\"]') }}\n    steps:\n      - run: bazel query 'attr(tags, t_1, //...)'\n";
         let jobs = tag_job_platforms("ci.yml", text, &hosts()).expect("jobs");
         assert_eq!(jobs["t_1"], ["linux_x86_64", "macos_arm64"]);
         let listed = text.replace(
-            "${{ fromJSON(needs.hosts.outputs.platforms) }}",
+            "${{ fromJSON('[\"linux_x86_64\",\"macos_arm64\"]') }}",
             "[macos_arm64]",
         );
         let listed_jobs = tag_job_platforms("ci.yml", &listed, &hosts()).expect("jobs");

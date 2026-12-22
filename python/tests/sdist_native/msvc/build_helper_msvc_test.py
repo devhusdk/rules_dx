@@ -2,7 +2,7 @@
 
 import importlib.util
 import os
-import shutil
+import stat
 import subprocess
 import sys
 import tempfile
@@ -189,14 +189,16 @@ def remap_rust_paths(helper: ModuleType, env: dict[str, str], tmp: str) -> None:
 
 def check_rustc_remap(helper: ModuleType) -> None:
     """Check that rustc gets the remap flag, through rustflags on Windows."""
-    echo = shutil.which("echo")
-    assert echo is not None
     flag = f"--remap-path-prefix={EXECROOT}=."
-    with tempfile.TemporaryDirectory() as tmp:
-        env = {"RUSTC": echo}
+    with tempfile.TemporaryDirectory() as tools, tempfile.TemporaryDirectory() as tmp:
+        script = Path(tools, "print_args")
+        script.write_text('#!/bin/sh\necho "$@"\n', encoding="utf-8")
+        script.chmod(stat.S_IRWXU)
+        rustc = str(script)
+        env = {"RUSTC": rustc}
         remap_rust_paths(helper, env, tmp)
         if os.name == "nt":
-            assert env == {"RUSTC": echo}, env
+            assert env == {"RUSTC": rustc}, env
         else:
             result = subprocess.run(
                 [env["RUSTC"], "lib.rs"], capture_output=True, text=True, check=True
@@ -211,9 +213,9 @@ def check_rustc_remap(helper: ModuleType) -> None:
         ]
         with mock.patch.object(helper.os, "name", "nt"):
             for flags, expected in cases:
-                env = {"RUSTC": echo, **flags}
+                env = {"RUSTC": rustc, **flags}
                 remap_rust_paths(helper, env, tmp)
-                assert env["RUSTC"] == echo, env
+                assert env["RUSTC"] == rustc, env
                 assert env.get("CARGO_ENCODED_RUSTFLAGS") == expected, env
 
 

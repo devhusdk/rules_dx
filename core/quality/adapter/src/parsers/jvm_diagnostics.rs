@@ -108,14 +108,14 @@ pub fn parse_jvm_diagnostics(
             Some((
                 diagnostic.file.clone(),
                 TextPosition {
-                    line: diagnostic.line.max(1),
-                    column: diagnostic.column.max(1),
+                    line: diagnostic.line,
+                    column: diagnostic.column,
                 },
             ))
         } else if diagnostic.file.is_empty() && diagnostic.severity != "note" {
             files
                 .first()
-                .map(|&first| (first.to_owned(), TextPosition { line: 1, column: 1 }))
+                .map(|&first| (first.to_owned(), TextPosition::FILE))
         } else {
             None
         };
@@ -168,7 +168,7 @@ pub fn parse_jvm_diagnostics(
                     "{tool} failed under warnings-as-errors on warnings only in files outside this check: {first}"
                 ),
                 severity: ToolSeverity::Error,
-                start: TextPosition { line: 1, column: 1 },
+                start: TextPosition::FILE,
                 end: None,
                 suggestions: Vec::new(),
                 encoding: column_encoding(tool),
@@ -344,7 +344,7 @@ mod tests {
                 "j/A.java",
                 "compiler.warn.options",
                 ToolSeverity::Error,
-                1u64
+                0u64
             )]
         );
     }
@@ -394,7 +394,7 @@ mod tests {
         let found =
             parse_jvm_diagnostics("javac", &log(1, &body), Some(0i32), &["j/A.java"]).unwrap();
         assert_eq!(found.len(), 1, "{found:?}");
-        assert_eq!(found[0].finding.start, TextPosition { line: 1, column: 1 });
+        assert_eq!(found[0].finding.start, TextPosition::FILE);
         assert_eq!(found[0].finding.severity, ToolSeverity::Error);
     }
 

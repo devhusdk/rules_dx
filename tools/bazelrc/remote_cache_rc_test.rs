@@ -46,7 +46,7 @@ mod tests {
             "common:bb-ro --noremote_upload_local_results",
             "common:bb-ro --remote_local_fallback",
             "common:bb-ro --incompatible_remote_local_fallback_for_remote_cache",
-            "try-import %workspace%/.dx/local/remote_cache.bazelrc",
+            "try-import %workspace%/.cache/dx/remote_cache.bazelrc",
         ] {
             assert!(root.contains(&flag), "the root bazelrc lacks {flag}");
         }

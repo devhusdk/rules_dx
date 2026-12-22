@@ -356,6 +356,9 @@ func StripBOM(content []byte) []byte {
 }
 
 func ReadSource(path string) ([]byte, error) {
+	if err := CheckRegular(path); err != nil {
+		return nil, err
+	}
 	content, err := os.ReadFile(path)
 	if err != nil {
 		return nil, err
@@ -375,6 +378,18 @@ type FailFunc = func(pkg PackageRef, format string, args ...interface{})
 
 func FailRead(fail FailFunc, languageName, pkg, file string, err error) {
 	fail(InPackage(pkg), "%s: %s: read %s: %v", languageName, pkg, file, err)
+}
+
+var noted sync.Map
+
+func NoteSkipped(languageName, name string, err error) {
+	if errors.Is(err, fs.ErrNotExist) {
+		return
+	}
+	note := fmt.Sprintf("%s: skipped %s: %v\n", languageName, name, err)
+	if _, repeated := noted.LoadOrStore(note, true); !repeated {
+		fmt.Fprint(os.Stderr, note)
+	}
 }
 
 func ReadReported(fail FailFunc, languageName, dir, pkg, file string) ([]byte, bool) {
@@ -965,7 +980,7 @@ func ResolveSingle(c *config.Config, ix *resolve.RuleIndex, r *rule.Rule, raw an
 	if r.Kind() != spec.WantKind {
 		return
 	}
-	defer KeepComputed(r, from.Pkg)
+	defer KeepComputed(r, from)
 	deps := make(map[string]bool)
 	add := func(dep label.Label) {
 		if dep == from || (spec.SkipDep != nil && spec.SkipDep(dep)) {
@@ -1069,13 +1084,8 @@ func ResolveSingle(c *config.Config, ix *resolve.RuleIndex, r *rule.Rule, raw an
 	for _, dep := range spec.Implicit {
 		deps[dep] = true
 	}
-	if len(deps) == 0 {
-		return
-	}
-	labels := slices.Sorted(maps.Keys(deps))
-	have := r.AttrStrings(spec.Attr)
-	if union := UnionStrings(have, labels); !slices.Equal(union, have) {
-		r.SetAttr(spec.Attr, union)
+	if union := UnionLabels(from, r.AttrStrings(spec.Attr), slices.Sorted(maps.Keys(deps))); len(union) > 0 {
+		r.SetAttr(spec.Attr, KeepSelects(from, union))
 	}
 }
 

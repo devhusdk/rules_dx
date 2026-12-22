@@ -24,7 +24,7 @@ initial WARNING gplint use-and matrix/gplint_strict_a.feature 412 412 fixable=fa
 initial WARNING gplint use-and matrix/gplint_strict_a.feature 430 430 fixable=false "Step \"Given step 14\" should use And instead of Given "
 initial WARNING gplint use-and matrix/gplint_strict_a.feature 448 448 fixable=false "Step \"Given step 15\" should use And instead of Given "
 initial WARNING gplint no-dupe-feature-names matrix/gplint_strict_b.feature 0 0 fixable=false "Feature name is already used in: matrix/gplint_strict_a.feature"
-initial WARNING gplint max-scenarios-per-file matrix/gplint_strict_c.feature 0 13 fixable=false "Number of scenarios exceeds maximum: 11/10"
+initial WARNING gplint max-scenarios-per-file matrix/gplint_strict_c.feature - - fixable=false "Number of scenarios exceeds maximum: 11/10"
 terminal 20
 terminal WARNING gplint allow-all-caps matrix/gplint_strict_a.feature 17 17 fixable=false "Scenario with all caps are not allowed."
 terminal WARNING gplint name-length matrix/gplint_strict_a.feature 56 56 fixable=false "Scenario name is too long. Length of 79 is longer than the maximum allowed: 70"
@@ -45,5 +45,5 @@ terminal WARNING gplint use-and matrix/gplint_strict_a.feature 412 412 fixable=f
 terminal WARNING gplint use-and matrix/gplint_strict_a.feature 430 430 fixable=false "Step \"Given step 14\" should use And instead of Given "
 terminal WARNING gplint use-and matrix/gplint_strict_a.feature 448 448 fixable=false "Step \"Given step 15\" should use And instead of Given "
 terminal WARNING gplint no-dupe-feature-names matrix/gplint_strict_b.feature 0 0 fixable=false "Feature name is already used in: matrix/gplint_strict_a.feature"
-terminal WARNING gplint max-scenarios-per-file matrix/gplint_strict_c.feature 0 13 fixable=false "Number of scenarios exceeds maximum: 11/10"
+terminal WARNING gplint max-scenarios-per-file matrix/gplint_strict_c.feature - - fixable=false "Number of scenarios exceeds maximum: 11/10"
 replacements 0

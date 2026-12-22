@@ -150,7 +150,13 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 		result.Gen = append(result.Gen, pj)
 		result.Imports = append(result.Imports, common.WrapRefImportSet(nil))
 	}
-	member = member && !hasTypeScript(args.RegularFiles)
+	if member {
+		files, ok := common.WithoutQtTranslations(args, languageName, rep)
+		if !ok {
+			return language.GenerateResult{}
+		}
+		member = !hasTypeScript(files)
+	}
 	if len(sources) == 0 {
 		if member {
 			result = addPackage(result, nil)

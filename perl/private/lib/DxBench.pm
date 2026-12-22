@@ -1,7 +1,7 @@
 package DxBench;
 
 use strict;
-use warnings;
+use warnings FATAL => 'all';
 use Benchmark qw(timeit);
 use Exporter qw(import);
 use Time::HiRes qw(time);

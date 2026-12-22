@@ -7,7 +7,7 @@ use std::io;
 use std::os::unix::process::parent_id;
 
 pub(super) fn group_alive(pgid: i32) -> bool {
-    pgid > 1i32 && process::probe(pgid.saturating_neg()) == Presence::Reachable
+    process::group_running(pgid)
 }
 
 pub(super) fn own_groups() -> Vec<i32> {

@@ -3,6 +3,7 @@
 load("@dx_crates//maven_lock:data.bzl", "all_crate_deps")
 load("@rules_java//java:java_binary.bzl", "java_binary")
 load("//cli/lock:lock_tool.bzl", "lock_tool")
+load("//core:platform_key.bzl", "except_on")
 
 java_binary(
     name = "resolver",
@@ -22,13 +23,14 @@ lock_tool(
         "--java": "//java/private/quality/tools:jdk_java",
         "--resolver-jar": "@dx_prebuilt//:maven_resolver_deploy.jar",
     },
-    test_compatible_with = ["@platforms//os:linux"],
+    test_compatible_with = except_on(["@platforms//os:windows"]),
     test_data = [
         "//java/private/quality/tools:jdk",
         "//java/tests/fixtures/maven_lock:repo",
     ],
     test_deps = [
         "//cli/digest:dx_digest",
+        "//cli/path:dx_path",
         "//tools/testing:dx_testing",
     ],
     test_files = {

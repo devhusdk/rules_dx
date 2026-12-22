@@ -72,10 +72,9 @@ pub mod compose {
                     .or_insert(text);
             }
         }
-        let mut preset = String::new();
-        if dx_families::rust_settings_off(langs.iter().copied()) {
-            preset.push_str(&dx_preset::render_rust_off());
-        }
+        let mut preset = dx_preset::render_build_settings_off(&dx_families::build_settings_off(
+            langs.iter().copied(),
+        ));
         if dx_families::cc_toolchains_off(langs.iter().copied()) {
             preset.push_str(&dx_preset::render_cc_off(dx_preset::DEFAULT_REPO));
         }
@@ -130,7 +129,15 @@ pub mod compose {
                     .files
                     .contains_key("third_party/rules_dx/BUILD.bazel")
             );
-            assert!(composed.preset.contains(&dx_preset::render_rust_off()));
+            assert!(
+                composed
+                    .preset
+                    .contains(&dx_preset::render_build_settings_off(&[
+                        "python".to_owned(),
+                        "rust".to_owned(),
+                        "scala".to_owned()
+                    ]))
+            );
         }
 
         #[test]

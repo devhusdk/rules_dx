@@ -335,9 +335,9 @@ def _compile_check_impl(target, ctx):
         command = options + getattr(rewritten, "options", [])
         source = rewritten.source
         if spec.tool == "ghc":
-            srcs = [f.path for f in ctx.rule.files.srcs if f.path.endswith((".hs", ".lhs"))]
+            srcs = [f.path for f in ctx.rule.files.srcs if f.path.endswith((".hs", ".hsc", ".lhs"))]
             if len(srcs) == 0:
-                fail("compile_check: " + str(target.label) + ": no .hs or .lhs source")
+                fail("compile_check: " + str(target.label) + ": no .hs, .hsc or .lhs source")
             source = srcs[0]
         if spec.tool == "ocaml":
             files = ctx.rule.files

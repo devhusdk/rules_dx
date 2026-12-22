@@ -342,11 +342,18 @@ fn cc_toolchains_follow_the_named_languages() {
 }
 
 #[test]
-fn rust_settings_follow_the_named_languages() {
-    assert!(!rust_settings_off(["python", "rust"]));
-    assert!(rust_settings_off(["cc", "core", "yaml"]));
-    assert!(!rust_settings_off(["not_a_language"]));
-    assert!(!rust_settings_off([]));
+fn build_settings_follow_the_named_languages() {
+    assert_eq!(build_settings_off(["python", "rust"]), ["go", "scala"]);
+    assert_eq!(
+        build_settings_off(["cc", "core", "yaml"]),
+        ["go", "python", "rust", "scala"]
+    );
+    assert_eq!(
+        build_settings_off(["go", "python", "rust", "scala"]),
+        Vec::<String>::new()
+    );
+    assert_eq!(build_settings_off(["not_a_language"]), Vec::<String>::new());
+    assert_eq!(build_settings_off([]), Vec::<String>::new());
 }
 
 #[test]
@@ -467,12 +474,42 @@ fn installed_lists_every_family_id_of_the_aspect_files() {
 #[test]
 fn a_core_tool_runs_only_with_one_of_its_aspects() {
     let core = installed(["core/quality:families/core.bzl%real_lint_aspect"]);
-    for tool in ["biome", "docstrfmt", "vale"] {
+    for tool in ["asciidoctor", "biome", "docstrfmt", "vale"] {
         assert!(!core.contains(&tool.to_owned()), "{tool}: {core:?}");
     }
     let biome = installed(["core/quality:families/core.bzl%real_biome_lint_aspect"]);
     assert!(biome.contains(&"biome".to_owned()), "{biome:?}");
     assert!(!biome.contains(&"vale".to_owned()), "{biome:?}");
+}
+
+#[test]
+fn only_linguist_ts_files_are_qt_translations() {
+    let scratch = dx_test_scratch::tempdir("dx-families-");
+    std::fs::create_dir_all(scratch.path().join("module.ts")).expect("directory");
+    for (name, text, want) in [
+        (
+            "xml.ts",
+            "<?xml version=\"1.0\"?>\n<!DOCTYPE TS>\n<TS/>\n",
+            true,
+        ),
+        ("doctype.ts", "<!DOCTYPE TS><TS/>", true),
+        ("UPPER.TS", "<!DOCTYPE TS>\n", true),
+        ("bom.ts", "\u{feff}\r\n\t <?xml version=\"1.0\"?>\n", true),
+        ("form_feed.ts", "\u{c}<?xml version=\"1.0\"?>\n", true),
+        ("app.ts", "const x = `<?xml version=\"1.0\"?>`;\n", false),
+        ("empty.ts", "", false),
+        ("app.tsx", "<?xml version=\"1.0\"?>\n", false),
+        ("pom.xml", "<?xml version=\"1.0\"?>\n", false),
+    ] {
+        let path = scratch.path().join(name);
+        std::fs::write(&path, text).expect("write");
+        let found = is_qt_translation_file(&path).expect("read");
+        assert_eq!(found, Some(want), "{name}");
+    }
+    for name in ["missing.ts", "app.ts/child.ts", "module.ts"] {
+        let found = is_qt_translation_file(&scratch.path().join(name));
+        assert_eq!(found.expect("no file"), None, "{name}");
+    }
 }
 
 fn parse_docs(texts: &[&str]) -> Result<Vec<DocsFiles>, serde_json::Error> {

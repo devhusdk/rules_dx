@@ -66,14 +66,24 @@ fn cue_vet_fake(
         .split_once(':')
         .ok_or_else(|| io::Error::other("cue target has no package"))?;
     fake_check(dir == "." || dir.starts_with("./"), &format!("{targets:?}"))?;
-    let main = cwd.join(dir).join("main.cue");
-    let text = std::fs::read_to_string(&main).unwrap_or_default();
-    if text.contains("BAD") {
-        return Ok(ChildOutput {
-            code: Some(1),
-            stdout: Vec::new(),
-            stderr: b"name: conflicting values 1 and string:\n    ./main.cue:1:1\n".to_vec(),
-        });
+    let read = |rel: &str| std::fs::read_to_string(cwd.join(rel)).unwrap_or_default();
+    let broken = |stderr: &str| ChildOutput {
+        code: Some(1),
+        stdout: Vec::new(),
+        stderr: stderr.as_bytes().to_vec(),
+    };
+    if !read("cue.mod/module.cue").contains("language") {
+        return Ok(broken(
+            "no language version declared in module.cue; run 'cue mod fix'\n",
+        ));
+    }
+    if dir == "." && read("main.cue").contains("BAD") {
+        return Ok(broken(
+            "name: conflicting values 1 and string:\n    ./main.cue:1:1\n",
+        ));
+    }
+    if dir == "./lib" && read("lib/g.cue").contains("#T") {
+        return Ok(broken("#T.l: structural cycle\n"));
     }
     Ok(ChildOutput {
         code: Some(0),
@@ -488,26 +498,48 @@ fn terraform_typecheck_runs_every_directory_and_deduplicates_findings() {
     );
 }
 
-fn cue_module(main: &str) -> BTreeMap<String, String> {
-    let mut files = single("app/main.cue", main);
-    let _unused_61 = files.insert(
-        "app/cue.mod/module.cue".to_owned(),
-        "module: \"x.com/app\"\n".to_owned(),
-    );
-    let _unused_62 = files.insert("app/lib/g.cue".to_owned(), "package lib\n".to_owned());
-    files
+fn cue_module(module: &str, main: &str, lib: &str) -> BTreeMap<String, String> {
+    [
+        ("app/cue.mod/module.cue", module),
+        ("app/lib/g.cue", lib),
+        ("app/main.cue", main),
+    ]
+    .into_iter()
+    .map(|(path, text)| (path.to_owned(), text.to_owned()))
+    .collect()
 }
 
 #[test]
 fn cue_typecheck_vets_per_package_from_the_module_root() {
+    const MODULE: &str = "module: \"x.com/app\"\nlanguage: version: \"v0.17.0\"\n";
+    const APP: &str = "package app\n";
+    const LIB: &str = "package lib\n";
     let backend = backend_for("cue", plain_tool(), cue_vet_fake);
-    let clean = backend
-        .diagnose("cue", "typecheck", &cue_module("package app\n"))
-        .expect("diagnosed");
-    assert!(clean.is_empty(), "{clean:?}");
-    let found = backend
-        .diagnose("cue", "typecheck", &cue_module("package app\nBAD\n"))
-        .expect("diagnosed");
-    assert_eq!(found.len(), 1, "{found:?}");
-    assert_eq!(found[0].path, "app/main.cue");
+    for (files, expected) in [
+        (cue_module(MODULE, APP, LIB), vec![]),
+        (
+            cue_module(MODULE, "package app\nBAD\n", LIB),
+            vec![("app/main.cue", "name: conflicting values 1 and string")],
+        ),
+        (
+            cue_module(MODULE, APP, "package lib\n#T: l: #T\n"),
+            vec![("app/lib/g.cue", "#T.l: structural cycle")],
+        ),
+        (
+            cue_module("module: \"x.com/app\"\n", APP, LIB),
+            vec![(
+                "app/cue.mod/module.cue",
+                "no language version declared in module.cue; run 'cue mod fix'",
+            )],
+        ),
+    ] {
+        let found = backend
+            .diagnose("cue", "typecheck", &files)
+            .expect("diagnosed");
+        let shown: Vec<(&str, &str)> = found
+            .iter()
+            .map(|item| (item.path.as_str(), item.message.as_str()))
+            .collect();
+        assert_eq!(shown, expected);
+    }
 }

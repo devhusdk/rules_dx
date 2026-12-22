@@ -1,4 +1,3 @@
-// Package golint is a lint fixture.
 package golint
 
 import (

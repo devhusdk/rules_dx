@@ -1,7 +1,7 @@
 package Base;
 
 use strict;
-use warnings;
+use warnings FATAL => 'all';
 
 sub value { return 42; }
 

@@ -65,7 +65,7 @@ fn document<'input>(
 
 fn position(document: Option<&Document>, path: &str, message: &str) -> TextPosition {
     let Some(document) = document else {
-        return TextPosition { line: 1, column: 1 };
+        return TextPosition::FILE;
     };
     let named = message
         .strip_prefix(ADDITIONAL)
@@ -113,7 +113,7 @@ fn resource_findings(
             tool: TOOL,
         })?;
     let document = document(target, resource)?;
-    let start = document.map_or(TextPosition { line: 1, column: 1 }, |doc| TextPosition {
+    let start = document.map_or(TextPosition::FILE, |doc| TextPosition {
         line: doc.line,
         column: doc.column,
     });

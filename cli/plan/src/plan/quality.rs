@@ -996,22 +996,24 @@ mod tests {
         let rust = extensions(&[".rs"]);
         let found = bundles(&commands, Some(Consumer { extensions: &rust }));
         assert!(found.families.contains(&"core".to_owned()), "{found:?}");
-        for tool in ["biome", "docstrfmt", "vale"] {
+        for tool in ["asciidoctor", "biome", "docstrfmt", "vale"] {
             assert!(
                 !found.families.contains(&tool.to_owned()),
                 "{tool}: {found:?}"
             );
         }
         let docs = extensions(&[
+            ".adoc",
             ".json",
             ".md",
             ".rst",
+            "tool:asciidoctor",
             "tool:biome",
             "tool:docstrfmt",
             "tool:vale",
         ]);
         let found_second = bundles(&commands, Some(Consumer { extensions: &docs }));
-        for tool in ["biome", "docstrfmt", "vale"] {
+        for tool in ["asciidoctor", "biome", "docstrfmt", "vale"] {
             assert!(
                 found_second.families.contains(&tool.to_owned()),
                 "{tool}: {found_second:?}"

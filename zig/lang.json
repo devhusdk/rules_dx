@@ -148,7 +148,6 @@
   "quality": {
     "bzl": "zig/private/quality:zig.bzl",
     "defaults": {
-      "audit": [],
       "format": [
         "zig_fmt"
       ],

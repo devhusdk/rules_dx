@@ -57,10 +57,20 @@ mod tests {
         }
         assert_eq!(seen.len(), 2usize);
         assert_eq!(seen[0], seen[1], "the PATH followed the host");
-        assert!(
-            seen[0].contains(r"C:\\Program Files\\Git\\cmd"),
-            "git.exe must stay reachable: {}",
+        let place = |dir: &str| {
             seen[0]
-        );
+                .split([';', '=', '\''])
+                .position(|entry| entry == format!(r"C:\\Program Files\\Git\\{dir}"))
+                .unwrap_or_else(|| panic!("{dir} is not on the test PATH: {}", seen[0]))
+        };
+        for native in [r"ucrt64\\bin", r"clangarm64\\bin"] {
+            for wrapper in ["bin", "cmd"] {
+                assert!(
+                    place(native) < place(wrapper),
+                    "{wrapper} starts git through its wrapper before {native}: {}",
+                    seen[0]
+                );
+            }
+        }
     }
 }

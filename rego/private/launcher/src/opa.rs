@@ -93,7 +93,7 @@ pub(crate) fn opa_args(test_only: Option<&str>, user_args: &[String]) -> Vec<Str
 }
 
 pub(crate) fn stage(resolver: &Resolver, descriptor: &Descriptor, root: &Path) -> io::Result<()> {
-    dx_os_sys_core::fs::remove_tree(root)?;
+    dx_tool_sys::fs::remove_tree(root)?;
     fs::create_dir_all(root)?;
     for (key, dest) in descriptor.files.iter().map(|entry| (&entry.0, &entry.1)) {
         let source = resolver.lookup(key)?;

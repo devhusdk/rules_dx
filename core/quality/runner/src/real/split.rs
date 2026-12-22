@@ -6,7 +6,7 @@ use super::{
     execution, failed, scripting, staging, tool_env,
 };
 use alloc::collections::{BTreeSet, VecDeque};
-use dx_path_core::host::Os;
+use dx_host::Os;
 use quality_exec_schema::file_url;
 use quality_exec_schema::schema::{
     Command, FILE_DIRS, FILES, Fix, FixGroup, PathTool, Run, SCRATCH, SCRATCH_JSON, SCRATCH_URL,

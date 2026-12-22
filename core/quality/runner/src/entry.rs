@@ -618,7 +618,7 @@ pub(crate) fn stage_tool_file(
         rel: rel.to_owned(),
         tool: tool_id.to_owned(),
     };
-    for (name, file) in dx_os_sys_core::tree::files_as(rel, Path::new(exec)).map_err(unreadable)? {
+    for (name, file) in dx_tool_sys::tree::files_as(rel, Path::new(exec)).map_err(unreadable)? {
         out.push((name, fs::read(file).map_err(unreadable)?));
     }
     Ok(())

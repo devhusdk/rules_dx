@@ -2,7 +2,7 @@ extern crate alloc;
 
 use alloc::collections::BTreeSet;
 use dx_nested::compose::compose_consumer;
-use dx_os_sys_core::fs::remove_tree;
+use dx_tool_sys::fs::remove_tree;
 use serde_json::{Value, json};
 use std::env;
 use std::fs;

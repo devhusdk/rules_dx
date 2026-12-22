@@ -107,7 +107,7 @@ pub fn install_shim(src: &Path, dst: &Path) -> Result<(), String> {
         clean_old_shims(parent, dst);
     }
     if fs::symlink_metadata(dst).is_ok() {
-        dx_os_sys::fs::make_writable(dst);
+        dx_tool_sys::fs::make_writable(dst);
         if fs::remove_file(dst).is_err() {
             let aside = old_shim(dst, process::id());
             fs::rename(dst, &aside)
@@ -115,7 +115,7 @@ pub fn install_shim(src: &Path, dst: &Path) -> Result<(), String> {
         }
     }
     copy_outside_this_process(src, dst)?;
-    dx_os_sys::fs::make_writable(dst);
+    dx_tool_sys::fs::make_writable(dst);
     dx_os_sys::fs::set_executable(dst)
         .map_err(|error| format!("cannot chmod {}: {error}", dst.display()))
 }
@@ -161,7 +161,7 @@ fn clean_old_shims(dir: &Path, dst: &Path) {
     };
     for entry in entries.filter_map(Result::ok) {
         if entry.file_name().to_string_lossy().starts_with(&name) {
-            dx_os_sys::fs::make_writable(&entry.path());
+            dx_tool_sys::fs::make_writable(&entry.path());
             dx_atomic_fs::discard_file(entry.path());
         }
     }

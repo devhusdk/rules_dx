@@ -1279,7 +1279,7 @@ fn first_line_within(argv: Vec<OsString>, stop: &dyn Fn() -> Option<i32>) -> Opt
 #[must_use]
 #[inline]
 pub fn remove_tree(path: &Path) -> bool {
-    if dx_os_sys::fs::remove_tree(path).is_err() {
+    if dx_tool_sys::fs::remove_tree(path).is_err() {
         dx_atomic_fs::discard_dir(path);
     }
     !path.exists()

@@ -103,7 +103,10 @@ rust_test(
     data = [":hello"],
     env = {"HELLO": "$(rlocationpath :hello)"},
     target_compatible_with = ["@platforms//os:macos"],
-    deps = ["//tools/testing:dx_testing"],
+    deps = [
+        "//tools/testing:dx_testing",
+        "//tools/testing:dx_testing_artifacts",
+    ],
 )
 
 real_source_target(

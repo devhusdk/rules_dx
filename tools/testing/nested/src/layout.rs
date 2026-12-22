@@ -97,7 +97,7 @@ pub fn reset(root: &Path) -> Result<(), String> {
         let path = entry.path();
         let is_dir = fs::symlink_metadata(&path).is_ok_and(|meta| meta.is_dir());
         if is_dir {
-            dx_os_sys::fs::remove_tree(&path).map_err(|error| error.to_string())?;
+            dx_tool_sys::fs::remove_tree(&path).map_err(|error| error.to_string())?;
         } else {
             remove_entry(Os::host(), &path)
                 .map_err(|error| format!("remove {}: {error}", path.display()))?;

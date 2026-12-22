@@ -313,7 +313,7 @@ pub(super) const TOOLS: &[ToolDef] = &[
                 let from = std::env::current_dir()
                     .map_err(|err| execution(tool_id, format!("working directory: {err}")))?
                     .join(source);
-                dx_os_sys_core::tree::copy(&from, &layout_dir)
+                dx_tool_sys::tree::copy(&from, &layout_dir)
                     .map_err(|err| execution(tool_id, err.to_string()))?;
                 write_image_ignore(scratch.root())
                     .map_err(|err| execution(tool_id, format!("write ignore file: {err}")))?;

@@ -17,7 +17,7 @@ pub(crate) fn run(args: &[String]) -> Result<(), String> {
             "--copy" => {
                 let source = rest.next().ok_or("--copy needs a source")?;
                 let rel_arg = rest.next().ok_or("--copy needs a path")?;
-                dx_os_sys_core::tree::copy(Path::new(source), &below(&out, rel_arg)?)
+                dx_tool_sys::tree::copy(Path::new(source), &below(&out, rel_arg)?)
                     .map_err(|error| error.to_string())?;
             }
             other => return Err(format!("unknown step {other}")),

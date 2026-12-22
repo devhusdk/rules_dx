@@ -97,8 +97,8 @@ rust_library(
     crate_root = "//rust/private:wasi_run.rs",
     visibility = ["//visibility:public"],
     deps = [
-        "//cli/os_sys_core:dx_os_sys_core",
         "//cli/test_scratch:dx_test_scratch",
+        "//core/quality/tool_sys:dx_tool_sys",
         "//tools/testing:dx_testing",
     ],
 )

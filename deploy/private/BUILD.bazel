@@ -174,6 +174,7 @@ rust_library(
         "//cli/process_core:dx_process_core",
         "//cli/sbom:dx_sbom",
         "//cli/semver:dx_semver",
+        "//core/quality/tool_sys:dx_tool_sys",
     ],
 )
 
@@ -460,6 +461,7 @@ rust_test(
         "//cli/semver:dx_semver",
         "//cli/test_git:dx_test_git",
         "//cli/test_scratch:dx_test_scratch",
+        "//core/quality/tool_sys:dx_tool_sys",
         "//tools/testing:dx_testing",
     ],
 )
@@ -845,6 +847,7 @@ rust_test(
     deps = [
         "//cli/test_scratch:dx_test_scratch",
         "//tools/testing:dx_testing",
+        "//tools/testing:dx_testing_artifacts",
         "@dx_crates//flate2",
         "@dx_crates//serde_json",
         "@dx_crates//tar",

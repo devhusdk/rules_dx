@@ -143,14 +143,13 @@ fn named_files(
 ) -> Result<Vec<(String, String)>, RunnerError> {
     let mut out = Vec::with_capacity(pairs.len());
     for pair in pairs {
-        let files =
-            dx_os_sys_core::tree::files_as(&pair.0, Path::new(&pair.1)).map_err(|error| {
-                RunnerError::UnreadableToolFile {
-                    detail: error.to_string(),
-                    rel: pair.0.clone(),
-                    tool: tool_id.to_owned(),
-                }
-            })?;
+        let files = dx_tool_sys::tree::files_as(&pair.0, Path::new(&pair.1)).map_err(|error| {
+            RunnerError::UnreadableToolFile {
+                detail: error.to_string(),
+                rel: pair.0.clone(),
+                tool: tool_id.to_owned(),
+            }
+        })?;
         out.extend(
             files
                 .into_iter()

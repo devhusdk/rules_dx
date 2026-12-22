@@ -283,7 +283,7 @@ fn runfiles_entries() -> Result<(Vec<Entry>, Option<PathBuf>), String> {
     let Some(root) = dir else {
         return Err("no runfiles: set RUNFILES_DIR or RUNFILES_MANIFEST_FILE".to_owned());
     };
-    let entries = dx_os_sys_core::tree::files(&root)
+    let entries = dx_tool_sys::tree::files(&root)
         .map_err(|error| format!("cannot list the runfiles: {error}"))?
         .into_iter()
         .filter(|(name, _)| name != "MANIFEST")
@@ -317,7 +317,7 @@ fn link(src: &Path, dst: &Path) -> io::Result<()> {
     } else {
         std::os::windows::fs::symlink_file(src, dst)
     };
-    linked.or_else(|_| dx_os_sys_core::tree::copy(src, dst))
+    linked.or_else(|_| dx_tool_sys::tree::copy(src, dst))
 }
 
 fn writable_copy(src: &Path, dst: &Path) -> io::Result<()> {
@@ -325,7 +325,7 @@ fn writable_copy(src: &Path, dst: &Path) -> io::Result<()> {
 }
 
 fn build_mirror(root: &Path, entries: &[Entry], copies: &BTreeSet<String>) -> io::Result<()> {
-    dx_os_sys_core::fs::remove_tree(root)?;
+    dx_tool_sys::fs::remove_tree(root)?;
     fs::create_dir_all(root)?;
     let plan = plan::plan(entries, copies);
     let place = |rlocation: &str| -> io::Result<PathBuf> {

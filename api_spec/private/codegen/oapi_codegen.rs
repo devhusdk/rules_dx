@@ -72,7 +72,7 @@ fn run(args: &[String]) -> Result<i32, String> {
     let cwd = env::current_dir().map_err(|error| format!("current directory: {error}"))?;
     let scratch = scratch_dir(&cwd, &parsed.out);
     let result = generate(&parsed, &cwd, &scratch);
-    let removed = dx_os_sys_core::fs::remove_tree(&scratch);
+    let removed = dx_tool_sys::fs::remove_tree(&scratch);
     let code = result?;
     removed.map_err(|error| error.to_string())?;
     Ok(code)

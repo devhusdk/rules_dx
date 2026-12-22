@@ -10,7 +10,6 @@ visibility("public")
 TOOLS = {
     "phpcs": {
         "config": real_config_flag("//config:config_phpcs"),
-        "engine": "split",
         "fallback": "@rules_dx//config:tool_phpcs_default",
         "kind": "setting",
         "resources": "medium",
@@ -18,12 +17,10 @@ TOOLS = {
     },
     "phpstan": {
         "config": real_config_flag("//config:config_phpstan"),
-        "engine": "split",
         "fallback": "@rules_dx//config:tool_phpstan_default",
         "kind": "setting",
         "resources": "heavy",
         "shard": "php",
-        "split_typecheck": True,
     },
 }
 

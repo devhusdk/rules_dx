@@ -9,16 +9,13 @@ visibility(["//core/quality/testdata", "//tools/testing/conformance", "@dx_quali
 
 TOOLS = {
     "terraform": {
-        "engine": "split",
         "env": [["CHECKPOINT_DISABLE", "1"], ["TF_IN_AUTOMATION", "1"], ["TF_INPUT", "0"]],
         "kind": "file",
         "resources": "light",
         "shard": "terraform",
-        "split_typecheck": True,
     },
     "tflint": {
         "config": real_config_flag("//config:config_tflint"),
-        "engine": "split",
         "env": [["CHECKPOINT_DISABLE", "1"]],
         "kind": "file",
         "resources": "tiny",
@@ -28,7 +25,6 @@ TOOLS = {
         "flag": "trivy",
         "classes": ["terraform"],
         "config": real_config_flag("//config:config_trivy_config"),
-        "engine": "split",
         "kind": "file",
         "resources": "light",
         "shard": "terraform",

@@ -30,6 +30,10 @@ def nested_bazel_size(name, size = None):
         fail("%s: a nested Bazel test is size large or enormous, not %r" % (name, size))
     return size
 
+def nested_bazel_timeout(size, timeout = None):
+    """Returns the timeout of a nested Bazel test of `size`: moderate for large, the default of the size for enormous, unless `timeout` is given (docs/design/nested-tests.md)."""
+    return timeout or ("moderate" if size == "large" else None)
+
 _NESTED_BAZEL_BIN = str(Label("//tools/testing:nested_bazel_bin"))
 
 _NESTED_BAZEL_SHIM = str(Label("//tools/testing:nested_bazel_shim"))

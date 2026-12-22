@@ -399,7 +399,7 @@ fn a_cargo_workspace_dx_cannot_read_keeps_every_set() {
             .filter_map(|set| Some(format!("{}: {}", set.name, set.unread.as_ref()?)))
             .collect();
         assert_eq!(unread.len(), 1, "{unread:?}");
-        for part in ["crates: "].iter().chain(&named) {
+        for part in core::iter::once(&"crates: ").chain(&named) {
             assert!(unread[0].contains(part), "{part}: {unread:?}");
         }
     }

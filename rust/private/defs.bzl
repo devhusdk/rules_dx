@@ -480,6 +480,12 @@ _FUZZ_RUSTC_FLAGS = [
     "-Zexternal-clangrt",
 ]
 
+_FUZZ_WINDOWS_RUSTC_FLAGS = [
+    "-Clink-arg=/SUBSYSTEM:CONSOLE",
+    "-Zunstable-options",
+    "--extern=force:dx_fuzz_panic",
+]
+
 FUZZ_COMPATIBLE_WITH = select({
     Label("//core/env:windows_arm64"): unsupported("rust_fuzz"),
     "//conditions:default": [],
@@ -503,9 +509,10 @@ def rust_fuzz_test(name, *, srcs, deps = None, visibility = None, tags = None, r
                 Label("//rust/private:fuzz_asan_runtime_windows"),
                 Label("//rust/private:fuzz_asan_runtime_thunk_windows"),
                 Label("//rust/private:fuzz_libfuzzer"),
+                Label("//rust/private/tools/fuzz_panic:dx_fuzz_panic"),
             ],
         ),
-        "rustc_flags": _FUZZ_RUSTC_FLAGS + on_windows(["-Clink-arg=/SUBSYSTEM:CONSOLE"], []) + (rustc_flags or []),
+        "rustc_flags": _FUZZ_RUSTC_FLAGS + on_windows(_FUZZ_WINDOWS_RUSTC_FLAGS, []) + (rustc_flags or []),
         "rustc_env": dict(rustc_env or {}, RUSTC_BOOTSTRAP = "1"),
         "target_compatible_with": FUZZ_COMPATIBLE_WITH,
     }

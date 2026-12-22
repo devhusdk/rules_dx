@@ -1,6 +1,7 @@
 # gazelle:ignore
 load("@bazel_skylib//rules:build_test.bzl", "build_test")
 load("//android:defs.bzl", "android_java_library", "android_kotlin_library")
+load("//android/tests:aar_import_tests.bzl", "aar_import_tests")
 load(":android_library_tests.bzl", "android_library_providers_test", "android_sdk_classpath_tests")
 
 package(default_visibility = ["//android/tests:__pkg__"])
@@ -40,6 +41,22 @@ build_test(
         ":java_screen",
         ":kotlin_screen",
     ],
+)
+
+android_java_library(
+    name = "aar_banner",
+    testonly = True,
+    srcs = ["java/com/example/dxaar/Banner.java"],
+    custom_package = "com.example.dxaar",
+    manifest = "aar/AndroidManifest.xml",
+    resource_files = ["aar/res/values/strings.xml"],
+)
+
+aar_import_tests(
+    name = "aar_import",
+    size = "small",
+    aar = ":aar_banner.aar",
+    package = "com.example.dxaar",
 )
 
 android_library_providers_test(

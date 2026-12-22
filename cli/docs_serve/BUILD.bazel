@@ -19,7 +19,10 @@ rust_test(
     name = "dx_docs_serve_test",
     size = "small",
     crate = ":dx_docs_serve",
-    deps = ["//cli/test_scratch:dx_test_scratch"],
+    deps = [
+        "//cli/test_scratch:dx_test_scratch",
+        "//cli/test_wait:dx_test_wait",
+    ],
 )
 
 real_source_target(

@@ -1,3 +1,4 @@
+use std::fs;
 use std::io;
 use std::path::Path;
 
@@ -22,8 +23,11 @@ pub fn conflict_in(text: &str) -> Option<String> {
 }
 
 #[inline]
-pub fn read_to_string(path: impl AsRef<Path>) -> io::Result<String> {
-    let text = std::fs::read_to_string(path)?;
+pub fn read_to_string<P>(path: P) -> io::Result<String>
+where
+    P: AsRef<Path>,
+{
+    let text = fs::read_to_string(path)?;
     conflict_in(&text).map_or(Ok(text), |conflict| {
         Err(io::Error::new(io::ErrorKind::InvalidData, conflict))
     })

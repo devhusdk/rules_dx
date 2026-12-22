@@ -9,7 +9,7 @@ load("@rules_rust//rust/private:clippy.bzl", "ClippyFlagsInfo")
 load("@rules_rust//rust/private:providers.bzl", "ProcMacroExecInfo")
 load("@rules_rust//rust/private:rustc.bzl", "collect_deps", "get_error_format")
 load("@rules_rust//rust/settings:incompatible.bzl", "IncompatibleFlagInfo")
-load("//core/quality:sources.bzl", "forwarded_upstream", "language_helper_admits", "single_target")
+load("//core/quality:sources.bzl", "language_helper_admits", "single_target")
 load("//rust/private/toolchain:bindings.bzl", "CLIPPY_TOOLCHAIN_TYPE", "RUST_TOOLCHAIN_TYPE")
 
 visibility(["//core/quality", "//rust/private", "//rust/tests"])
@@ -39,6 +39,8 @@ PRINT_FULL_TYPES = "--verbose"
 UNSAFE_CODE_ALLOWED = Label("//rust/private/quality:unsafe_code_allowed")
 
 ALLOW_UNSAFE_CODE = "-Aunsafe_code"
+
+_FORWARDED_ATTRS = ["upstream", "target_actual", "wasm_file"]
 
 TEST_EXEMPT_LINTS = [
     "clippy::exit",
@@ -91,17 +93,12 @@ def _package_clippy_config(crate_info, label, default):
             return f
     return default
 
-def forwarded_info(target, attrs, provider):
-    """Returns provider from the upstream, exec proc macro or wasm_file target this wrapper forwards, else None."""
-    upstream = forwarded_upstream(attrs, provider)
-    if upstream != None:
-        return upstream[provider]
-    if ProcMacroExecInfo in target and provider in single_target(attrs.actual):
-        return single_target(attrs.actual)[provider]
-    if hasattr(attrs, "wasm_file"):
-        wasm = single_target(attrs.wasm_file)
-        if provider in wasm:
-            return wasm[provider]
+def forwarded_info(attrs, provider):
+    """Returns provider from the upstream, target-configured proc macro or wasm_file target this wrapper forwards, else None."""
+    for name in _FORWARDED_ATTRS:
+        forwarded = single_target(getattr(attrs, name, None))
+        if forwarded != None and provider in forwarded:
+            return forwarded[provider]
     return None
 
 def _library_infos(ctx):
@@ -147,7 +144,7 @@ def _variant(target, crate_info, deps, metadata):
 
 def _dx_clippy_aspect_impl(target, ctx):
     """Runs Clippy on the crate against the Clippy metadata of its libraries, and the rustc metadata of those that write none."""
-    forwarded = forwarded_info(target, ctx.rule.attr, DxClippyInfo)
+    forwarded = forwarded_info(ctx.rule.attr, DxClippyInfo)
     if forwarded != None:
         return [forwarded]
     infos = _library_infos(ctx)
@@ -155,14 +152,14 @@ def _dx_clippy_aspect_impl(target, ctx):
     if OutputGroupInfo in target and hasattr(target[OutputGroupInfo], "clippy_checks"):
         return [unlinted]
     crate_info = rust_clippy_action.get_clippy_ready_crate_info(target, ctx)
-    if not crate_info:
+    if not crate_info or ProcMacroExecInfo in target:
         return [unlinted]
 
     plain_only = any([info.plain_only for info in infos.values()])
     out_dir = ctx.label.name + ".dx_clippy"
     deps = crate_info.deps
     metadata = None
-    if not plain_only and crate_info.type != "proc-macro":
+    if not plain_only:
         deps = _variant_deps(crate_info, infos)
         if crate_info.type in ("lib", "rlib") and not crate_info.is_test:
             metadata = ctx.actions.declare_file(
@@ -202,7 +199,7 @@ def _dx_clippy_aspect_impl(target, ctx):
 
 dx_clippy_aspect = aspect(
     implementation = _dx_clippy_aspect_impl,
-    attr_aspects = ["actual", "crate", "deps", "upstream", "wasm_file"],
+    attr_aspects = ["crate", "deps"] + _FORWARDED_ATTRS,
     propagation_predicate = language_helper_admits("rust"),
     doc = "Runs clippy with unused_crate_dependencies forced to a warning and keeps its JSON diagnostics, which dx lint and the lint tests both read. Each library's Clippy also writes the .rmeta its dependents' Clippy reads, as cargo clippy does, so dx check type-checks a library once.",
     fragments = ["cpp"],

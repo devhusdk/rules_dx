@@ -473,6 +473,7 @@ real_source_target(
         "//apple/tests/fixtures/macos_ledger:BUILD.bazel",
         "//apple/tests/fixtures/rules_apple_covmap:BUILD.bazel",
         "//apple/tests/fixtures/shared_core:BUILD.bazel",
+        "//apple/tests/fixtures/simulator_test:BUILD.bazel",
         "//apple/tests/fixtures/swift_app/main:BUILD.bazel",
         "//apple/tests/fixtures/swift_app:BUILD.bazel",
         "//apple/tests/fixtures/xcframework_share:BUILD.bazel",

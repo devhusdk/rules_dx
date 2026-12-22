@@ -430,6 +430,7 @@ fn parse_child(
             around: &[],
             config: None,
             cwd,
+            docs: &[],
             names,
             rels: &[],
             staged: names,
@@ -475,6 +476,7 @@ fn parse_read(
             around: &[],
             config: None,
             cwd: call.staged.scratch.root(),
+            docs: &[],
             names,
             rels: &[],
             staged: names,
@@ -518,6 +520,7 @@ fn parse_staged(
             around: &[],
             config: call.config.and_then(Path::to_str),
             cwd: call.staged.scratch.root(),
+            docs: &[],
             names: &names,
             rels: &rels,
             staged: &names,
@@ -531,46 +534,69 @@ fn parse_known(
     call: &check::CheckCall<'_>,
     parser: &str,
     out: ChildOutput,
-    checked: &[&(String, PathBuf)],
+    checked: &[&StagedPair],
 ) -> Result<Vec<FileFinding>, RunnerError> {
+    with_batch(call, checked, |batch| {
+        parse_child_in(call.tool_id, parser, out, batch)
+    })
+}
+
+fn with_batch<T>(
+    call: &check::CheckCall<'_>,
+    checked: &[&StagedPair],
+    parse: impl FnOnce(&quality_parse::Batch<'_>) -> Result<T, RunnerError>,
+) -> Result<T, RunnerError> {
     let subject = parse_subject(call.tool_id, call.tool);
-    let shown = |path: &PathBuf| path.to_string_lossy().into_owned();
-    let staged: Vec<String> = call
+    let read = |pair: &StagedPair| -> Result<(String, String, String), RunnerError> {
+        let bytes = std::fs::read(&pair.1)
+            .map_err(|err| execution(call.tool_id, format!("read {}: {err}", pair.0)))?;
+        Ok((
+            pair.1.to_string_lossy().into_owned(),
+            pair.0.clone(),
+            String::from_utf8_lossy(&bytes).into_owned(),
+        ))
+    };
+    let owned = call
         .staged
         .pairs
         .iter()
-        .map(|pair| shown(&pair.1))
-        .collect();
-    let names: Vec<String> = checked.iter().map(|pair| shown(&pair.1)).collect();
-    let rels: Vec<&str> = checked.iter().map(|pair| pair.0.as_str()).collect();
-    let resolves: Vec<String> = call
+        .map(read)
+        .collect::<Result<Vec<_>, _>>()?;
+    let context = call
         .staged
-        .resolve_pairs
+        .sibling_pairs
         .iter()
-        .map(|pair| shown(&pair.1))
-        .collect();
-    let around: Vec<(&str, &str)> = resolves
+        .chain(&call.staged.resolve_pairs)
+        .map(read)
+        .collect::<Result<Vec<_>, _>>()?;
+    let staged: Vec<&str> = owned.iter().map(|entry| entry.0.as_str()).collect();
+    let around: Vec<(&str, &str)> = context
         .iter()
-        .map(String::as_str)
-        .zip(call.staged.resolve_pairs.iter().map(|pair| pair.0.as_str()))
+        .map(|entry| (entry.0.as_str(), entry.1.as_str()))
         .collect();
-    let names: Vec<&str> = names.iter().map(String::as_str).collect();
-    let staged: Vec<&str> = staged.iter().map(String::as_str).collect();
-    parse_child_in(
-        call.tool_id,
-        parser,
-        out,
-        &quality_parse::Batch {
-            around: &around,
-            config: call.config.and_then(Path::to_str),
-            cwd: call.staged.scratch.root(),
-            names: &names,
-            rels: &rels,
-            staged: &staged,
-            subject: subject.as_deref(),
-            texts: &[],
-        },
-    )
+    let docs: Vec<(&str, &str)> = owned
+        .iter()
+        .chain(&context)
+        .map(|entry| (entry.1.as_str(), entry.2.as_str()))
+        .collect();
+    let picked: Vec<&(String, String, String)> = owned
+        .iter()
+        .filter(|entry| checked.iter().any(|pair| pair.0 == entry.1))
+        .collect();
+    let names: Vec<&str> = picked.iter().map(|entry| entry.0.as_str()).collect();
+    let rels: Vec<&str> = picked.iter().map(|entry| entry.1.as_str()).collect();
+    let texts: Vec<&[u8]> = picked.iter().map(|entry| entry.2.as_bytes()).collect();
+    parse(&quality_parse::Batch {
+        around: &around,
+        config: call.config.and_then(Path::to_str),
+        cwd: call.staged.scratch.root(),
+        docs: &docs,
+        names: &names,
+        rels: &rels,
+        staged: &staged,
+        subject: subject.as_deref(),
+        texts: &texts,
+    })
 }
 
 fn owned_findings(
@@ -622,6 +648,7 @@ fn parse_resolved(
             around: &[],
             config: call.config.and_then(Path::to_str),
             cwd: root,
+            docs: &[],
             names: &names,
             rels: &rels,
             staged: &names,
@@ -679,6 +706,7 @@ fn each_file_as(
                 around: &[],
                 config: call.config.and_then(Path::to_str),
                 cwd: scratch.root(),
+                docs: &[],
                 names: &[name.as_ref()],
                 rels: &[workspace.as_str()],
                 staged: &staged,
@@ -698,7 +726,7 @@ pub(crate) fn parse_subject(tool_id: &str, tool: &RealTool) -> Option<String> {
                 .to_str()?
                 .to_owned(),
         ),
-        "trivy_config" => config_tools::helm_chart_root(tool),
+        "helm" | "trivy_config" => config_tools::helm_chart_root(tool),
         _ => None,
     }
 }
@@ -723,6 +751,14 @@ pub(crate) fn step_parsers(
                 .iter()
                 .map(|_| schema::schema_parser(tool_id, capability))
                 .collect(),
+            "buf" => {
+                let parser = match capability {
+                    "format" => "buf_format",
+                    "typecheck" => "buf_build",
+                    _ => "buf_lint",
+                };
+                steps.iter().map(|_| parser.to_owned()).collect()
+            }
             "cue" => steps.iter().map(|_| "cue_vet".to_owned()).collect(),
             "opa" => steps.iter().map(|_| "opa_check".to_owned()).collect(),
             "pkl" => steps.iter().map(|_| "pkl_eval".to_owned()).collect(),
@@ -744,7 +780,12 @@ pub(crate) fn step_parsers(
                 .map(|(_, parser)| (*parser).to_owned())
                 .collect(),
             "trivy_config" => config_tools::trivy_config_parsers(tool, steps),
-            "container_structure_test"
+            "avro_tools"
+            | "helm"
+            | "redocly"
+            | "taplo"
+            | "ty"
+            | "container_structure_test"
             | "credo"
             | "dialyzer"
             | "elvis"

@@ -1,17 +1,13 @@
-use quality_adapter::parsers::avro::{avdl_imports, parse_avro};
-use quality_adapter::parsers::buf::{parse_buf_format, parse_buf_lint};
 use quality_preflight::buf_preflight;
 
 use super::check::{CheckCall, ToolDef};
 use super::{
-    ChildOutput, FileFinding, Path, PathBuf, RealBackend, RunnerError, commands, execution,
-    parse_child_in, parsed,
+    ChildOutput, FileFinding, Path, PathBuf, RealBackend, RunnerError, StagedPair, commands,
+    execution, parse_child_in, parse_known,
 };
-use quality_exec_schema::paths::lexical_normal;
 use quality_exec_schema::schema::EXECROOT;
 use std::fs;
 use std::path;
-use std::path::MAIN_SEPARATOR;
 
 pub(super) const TOOLS: &[ToolDef] = &[
     ToolDef {
@@ -89,56 +85,28 @@ pub(super) const TOOLS: &[ToolDef] = &[
     ToolDef {
         id: "avro_tools",
         run: |backend, call| {
-            let pairs = &call.staged.pairs;
-            let resolve_pairs = &call.staged.resolve_pairs;
-            let sibling_pairs = &call.staged.sibling_pairs;
-
-            let root = dx_path_core::without_verbatim(
-                &fs::canonicalize(call.staged.scratch.root()).map_err(|err| {
-                    execution(call.tool_id, format!("canonicalize scratch root: {err}"))
-                })?,
-            );
-            let out_dir = root.join(".dx-avro-out");
+            let staged = call.staged;
+            let out_dir = staged.scratch.root().join(".dx-avro-out");
             fs::create_dir_all(&out_dir)
                 .map_err(|err| execution(call.tool_id, format!("create output dir: {err}")))?;
-            let mut staged: Vec<PathBuf> = pairs.iter().map(|pair| root.join(&pair.0)).collect();
-            staged.extend(sibling_pairs.iter().map(|pair| pair.1.clone()));
-            staged.extend(resolve_pairs.iter().map(|pair| pair.1.clone()));
+            let schemas: Vec<&Path> = staged
+                .pairs
+                .iter()
+                .chain(&staged.sibling_pairs)
+                .chain(&staged.resolve_pairs)
+                .map(|pair| pair.1.as_path())
+                .filter(|path| path.extension().is_some_and(|ext| ext == "avsc"))
+                .collect();
             let mut findings = Vec::new();
-            for pair in pairs {
-                let (workspace, absolute) = (&pair.0, &pair.1);
-                let file = dx_path_core::without_verbatim(
-                    &fs::canonicalize(root.join(workspace)).map_err(|err| {
-                        execution(call.tool_id, format!("resolve {workspace}: {err}"))
-                    })?,
-                );
-                let deps: Vec<&Path> = staged
+            for pair in &staged.pairs {
+                let deps: Vec<&Path> = schemas
                     .iter()
-                    .filter(|dep| dep.extension().is_some_and(|ext| ext == "avsc"))
-                    .filter(|dep| **dep != file)
-                    .map(PathBuf::as_path)
+                    .copied()
+                    .filter(|dep| *dep != pair.1.as_path())
                     .collect();
-                if file.extension().is_some_and(|ext| ext == "avdl") {
-                    let source = fs::read_to_string(&file).map_err(|err| {
-                        execution(call.tool_id, format!("read {workspace}: {err}"))
-                    })?;
-                    let outside = avdl_imports_outside(&source, &file, &root);
-                    declared_input_escape(call.tool_id, workspace, &root, &outside)?;
-                }
-                let invocation = commands::avro_check(&call.tool.binary, &file, &deps, &out_dir);
-                let out =
-                    backend.run(call.tool_id, call.tool, &invocation, &call.staged.scratch)?;
-                let name = file.to_string_lossy().into_owned();
-                let found = parsed(
-                    call.tool_id,
-                    parse_avro(&out.stderr, out.code, &[name.as_str()]),
-                )?;
-                let scratch_prefix = format!("{}{}", root.display(), MAIN_SEPARATOR);
-                for mut item in found {
-                    item.file = absolute.to_string_lossy().into_owned();
-                    item.finding.message = item.finding.message.replace(&scratch_prefix, "");
-                    findings.push(item);
-                }
+                let invocation = commands::avro_check(&call.tool.binary, &pair.1, &deps, &out_dir);
+                let out = backend.run(call.tool_id, call.tool, &invocation, &staged.scratch)?;
+                findings.extend(parse_known(call, "avro_tools", out, &[pair])?);
             }
             Ok(findings)
         },
@@ -174,6 +142,7 @@ fn checked(
             around: &[],
             config: None,
             cwd: root,
+            docs: &[],
             names: &[name],
             rels: &[workspace],
             staged: &[name],
@@ -233,20 +202,10 @@ fn buf_format(
 ) -> Result<Vec<FileFinding>, RunnerError> {
     let mut findings = Vec::new();
     for pair in &call.staged.pairs {
-        let (workspace, absolute) = (&pair.0, &pair.1);
         let invocation =
-            commands::buf_format_check(&call.tool.binary, &[absolute.as_path()], root, call.config);
+            commands::buf_format_check(&call.tool.binary, &[pair.1.as_path()], root, call.config);
         let out = backend.run(call.tool_id, call.tool, &invocation, &call.staged.scratch)?;
-        let input = fs::read(absolute)
-            .map_err(|err| execution(call.tool_id, format!("read {workspace}: {err}")))?;
-        let found = parsed(
-            call.tool_id,
-            parse_buf_format(&out.stdout, &out.stderr, out.code, &input, workspace),
-        )?;
-        for mut item in found {
-            item.file = absolute.to_string_lossy().into_owned();
-            findings.push(item);
-        }
+        findings.extend(parse_known(call, "buf_format", out, &[pair])?);
     }
     Ok(findings)
 }
@@ -256,36 +215,14 @@ fn buf_lint(
     call: &CheckCall<'_>,
     root: &Path,
 ) -> Result<Vec<FileFinding>, RunnerError> {
-    let pairs = &call.staged.pairs;
-    let resolve_pairs = &call.staged.resolve_pairs;
+    let checked: Vec<&StagedPair> = call.staged.pairs.iter().collect();
     let typecheck = call.capability == "typecheck";
-    let mut linted: Vec<(PathBuf, &Path)> = Vec::with_capacity(pairs.len());
-    for pair in pairs {
-        let (workspace, absolute) = (&pair.0, &pair.1);
-        let import_copy = import_path_copy(call.tool_id, workspace, absolute, resolve_pairs)?;
-        linted.push((import_copy.unwrap_or_else(|| absolute.clone()), absolute));
+    let mut linted: Vec<PathBuf> = Vec::with_capacity(checked.len());
+    for pair in &checked {
+        let copy = import_path_copy(call.tool_id, &pair.0, &pair.1, &call.staged.resolve_pairs)?;
+        linted.push(copy.unwrap_or_else(|| pair.1.clone()));
     }
-    let targets: Vec<&Path> = linted.iter().map(|entry| entry.0.as_path()).collect();
-    let owned_names: Vec<String> = targets
-        .iter()
-        .map(|copy| copy.to_string_lossy().into_owned())
-        .collect();
-    let names: Vec<&str> = owned_names.iter().map(String::as_str).collect();
-    let mut owned_context: Vec<(String, &str)> = Vec::new();
-    for pair in resolve_pairs {
-        let (import, copy) = (&pair.0, &pair.1);
-        if linted.iter().any(|entry| &entry.0 == copy) {
-            continue;
-        }
-        owned_context.push((copy.to_string_lossy().into_owned(), import.as_str()));
-        if let Ok(relative) = copy.strip_prefix(root) {
-            owned_context.push((relative.to_string_lossy().into_owned(), import.as_str()));
-        }
-    }
-    let context: Vec<(&str, &str)> = owned_context
-        .iter()
-        .map(|entry| (entry.0.as_str(), entry.1))
-        .collect();
+    let targets: Vec<&Path> = linted.iter().map(PathBuf::as_path).collect();
     let image_dir = call.staged.scratch.root().join(".dx-buf-out");
     fs::create_dir_all(&image_dir)
         .map_err(|err| execution(call.tool_id, format!("create output dir: {err}")))?;
@@ -301,72 +238,14 @@ fn buf_lint(
         commands::buf_lint_check(&call.tool.binary, &targets, root, call.config)
     };
     let out = backend.run(call.tool_id, call.tool, &invocation, &call.staged.scratch)?;
-    let mut found = parsed(
-        call.tool_id,
-        parse_buf_lint(
-            if typecheck { &out.stderr } else { &out.stdout },
-            out.code,
-            &names,
-            &context,
-        ),
-    )?;
-    if let Some(absolute_image) = breaking_image(call.tool_id, call.tool)?.filter(|_| !typecheck) {
-        let breaking_invocation =
-            commands::buf_breaking_check(&call.tool.binary, &absolute_image, root, call.config);
-        let breaking_out = backend.run(
-            call.tool_id,
-            call.tool,
-            &breaking_invocation,
-            &call.staged.scratch,
-        )?;
-        found.extend(parsed(
-            call.tool_id,
-            parse_buf_lint(&breaking_out.stdout, breaking_out.code, &names, &context),
-        )?);
+    let parser = if typecheck { "buf_build" } else { "buf_lint" };
+    let mut found = parse_known(call, parser, out, &checked)?;
+    if let Some(image) = breaking_image(call.tool_id, call.tool)?.filter(|_| !typecheck) {
+        let breaking = commands::buf_breaking_check(&call.tool.binary, &image, root, call.config);
+        let breaking_out = backend.run(call.tool_id, call.tool, &breaking, &call.staged.scratch)?;
+        found.extend(parse_known(call, parser, breaking_out, &checked)?);
     }
-    let mut owned = Vec::with_capacity(found.len());
-    for mut item in found {
-        if let Some(linted_pair) = linted
-            .iter()
-            .find(|candidate| candidate.0.to_string_lossy() == item.file)
-        {
-            item.file = linted_pair.1.to_string_lossy().into_owned();
-        }
-        owned.push(item);
-    }
-    Ok(owned)
-}
-
-fn declared_input_escape(
-    tool_id: &str,
-    source: &str,
-    root: &Path,
-    dependencies: &[String],
-) -> Result<(), RunnerError> {
-    let clean_root = dx_path_core::without_verbatim(root);
-    for dependency in dependencies {
-        let normal = lexical_normal(Path::new(dependency));
-        let inside = fs::canonicalize(&normal)
-            .map(|real| dx_path_core::without_verbatim(&real))
-            .is_ok_and(|real| real.starts_with(&clean_root));
-        if !inside {
-            return Err(execution(
-                tool_id,
-                format!("include '{dependency}' is outside the declared inputs of {source}"),
-            ));
-        }
-    }
-    Ok(())
-}
-
-fn avdl_imports_outside(source: &str, file: &Path, root: &Path) -> Vec<String> {
-    let dir = file.parent().unwrap_or(root);
-    avdl_imports(source)
-        .into_iter()
-        .map(|import| lexical_normal(&dir.join(import)))
-        .filter(|path| !path.starts_with(root))
-        .map(|path| path.to_string_lossy().into_owned())
-        .collect()
+    Ok(found)
 }
 
 fn import_path_copy(
@@ -405,7 +284,3 @@ pub(super) fn matching_import(
         .or_else(|| same.first())
         .map(|candidate| candidate.1.to_path_buf())
 }
-
-#[cfg(test)]
-#[path = "schema_declared_input_tests.rs"]
-mod declared_input_tests;

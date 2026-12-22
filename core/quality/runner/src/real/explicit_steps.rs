@@ -313,7 +313,7 @@ pub(super) fn plan(
         "cue" => return cue(input, files, around),
         "opa" => vec![opa_check_step(input, files, around.resolves)],
         "pkl" => pkl_steps(input, files, around.sources)?,
-        "taplo" => taplo_steps(input, files, around.sources)?,
+        "taplo" => return taplo(input, files, around.sources),
         "credo" => {
             let owned: Vec<PathBuf> = files
                 .iter()
@@ -383,7 +383,10 @@ pub(super) fn plan(
         }
     };
     let checked = match tool_id {
-        "capnp" | "flatc" | "pkl" | "thrift" => {
+        "avro_tools" | "capnp" | "flatc" | "pkl" | "redocly" | "thrift" => {
+            files.iter().map(|name| Some(vec![name.clone()])).collect()
+        }
+        "buf" if input.capability == "format" => {
             files.iter().map(|name| Some(vec![name.clone()])).collect()
         }
         "regal" => vec![Some(files.to_vec())],
@@ -436,17 +439,25 @@ fn sqlfluff(input: &CheckInput<'_>, files: &[String], root: &str) -> Result<Expl
     Ok(explicit)
 }
 
-fn taplo_steps(
+fn taplo(
     input: &CheckInput<'_>,
     files: &[String],
     sources: &[FileInput],
-) -> Result<Vec<Invocation>, RunnerError> {
+) -> Result<Explicit, RunnerError> {
     const TOOL: &str = "taplo";
     let mut read = Vec::with_capacity(files.len());
     for name in files {
         read.push((name.clone(), source(TOOL, name, sources)?.to_vec()));
     }
-    super::web::taplo_typecheck_invocations(input, &read)
+    let (checked, invocations) = super::web::taplo_typecheck_invocations(input, &read)?
+        .into_iter()
+        .map(|(names, invocation)| (Some(names), invocation))
+        .unzip();
+    Ok(Explicit {
+        checked,
+        invocations,
+        ..Explicit::default()
+    })
 }
 
 fn regal_steps(

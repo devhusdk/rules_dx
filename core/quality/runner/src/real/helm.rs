@@ -1,18 +1,19 @@
-use quality_adapter::parsers::helm::{parse_helm_lint, parse_helm_template_error, split_rendered};
+use quality_adapter::parsers::helm::split_rendered;
 use quality_finding::common::FileFinding;
 use std::path::{Component, Path, PathBuf};
 
 use quality_commands::commands;
 use quality_exec_schema::scratch::Scratch;
-use quality_finding::TextPosition;
-use quality_manifest::kubernetes_preflight::{self, Document};
-use quality_manifest::rendered::{RenderedFile, join_rel};
+use quality_manifest::rendered::document_batches;
 
-use super::check::ToolDef;
+use super::check::{CheckCall, ToolDef};
 use super::explicit_steps::{Explicit, Gate};
 use super::kubeconform::docs_dir;
 use super::split::{CheckInput, tokenized};
-use super::{RealBackend, RealTool, RunnerError, StagedScratch, execution, parsed};
+use super::{
+    ChildOutput, RealBackend, RealTool, RunnerError, StagedPair, execution, failed, parsed,
+    with_batch,
+};
 use quality_exec_schema::schema::{FILES, Rendered};
 
 const RENDERED_REL: &str = "dx-helm/rendered.yaml";
@@ -21,7 +22,7 @@ const STATE_REL: &str = "dx-helm";
 
 pub(super) const TOOL: ToolDef = ToolDef {
     id: "helm",
-    run: |backend, call| backend.check_helm(call.tool_id, call.tool, call.staged, call.config),
+    run: RealBackend::check_helm,
 };
 
 struct HelmContext {
@@ -31,19 +32,11 @@ struct HelmContext {
     values: Vec<String>,
 }
 
-type RenderedEntry = (String, String, Vec<Document>);
-
-type PreflightEntries = (Vec<RenderedEntry>, Vec<(String, RenderedEntry)>);
-
 impl RealBackend {
-    pub(super) fn check_helm(
-        &self,
-        tool_id: &str,
-        tool: &RealTool,
-        staged: &StagedScratch,
-        config: Option<&Path>,
-    ) -> Result<Vec<FileFinding>, RunnerError> {
-        let scratch = &staged.scratch;
+    pub(super) fn check_helm(&self, call: &CheckCall<'_>) -> Result<Vec<FileFinding>, RunnerError> {
+        let tool_id = call.tool_id;
+        let tool = call.tool;
+        let scratch = &call.staged.scratch;
         if !tool.upstream_diagnostics.is_empty() {
             return Err(execution(
                 tool_id,
@@ -51,7 +44,7 @@ impl RealBackend {
             ));
         }
         let context = helm_context(tool_id, tool)?;
-        let Some(config_path) = config else {
+        let Some(config_path) = call.config else {
             return Err(execution(
                 tool_id,
                 "helm needs a kubernetes_schemas config".to_owned(),
@@ -63,27 +56,13 @@ impl RealBackend {
         let (chart_abs, value_paths) = chart_paths(tool_id, scratch, &context)?;
         let value_refs: Vec<&Path> = value_paths.iter().map(PathBuf::as_path).collect();
         let helm = helm_tool(tool_id, tool, scratch)?;
-        let names: Vec<&str> = staged.pairs.iter().map(|pair| pair.0.as_str()).collect();
-        let absolute_of = |workspace: &str| {
-            staged
-                .pairs
-                .iter()
-                .find(|pair| pair.0 == workspace)
-                .map(|pair| pair.1.clone())
-        };
-
         let lint = commands::helm_lint(
             &helm.binary,
             &chart_abs,
             &value_refs,
             &kube.kubernetes_version,
         );
-        let out = self.run(tool_id, &helm, &lint, scratch)?;
-        let mut findings = parsed(
-            tool_id,
-            parse_helm_lint(&out.stdout, out.code, &context.chart_root, &names),
-        )?;
-
+        let linted = output(self.run(tool_id, &helm, &lint, scratch)?);
         let template = commands::helm_template(
             &helm.binary,
             &context.release,
@@ -92,76 +71,35 @@ impl RealBackend {
             &value_refs,
             &kube.kubernetes_version,
         );
-        let template_out = self.run(tool_id, &helm, &template, scratch)?;
-        if template_out.code != Some(0i32) {
-            findings.extend(parsed(
-                tool_id,
-                parse_helm_template_error(&template_out.stderr, &context.chart_root, &names),
-            )?);
-            return Self::finish_helm(tool_id, staged, findings, &context);
-        }
-        let rendered = parsed(tool_id, split_rendered(&template_out.stdout))?;
-        let chart_yaml = join_rel(&context.chart_root, "Chart.yaml");
-        let (owned, unowned) = preflight_rendered(
-            tool_id,
-            &rendered,
-            &chart_yaml,
-            &context,
-            &absolute_of,
-            &mut findings,
-        )?;
-        let kubeconform = kubeconform_tool(kubeconform_binary);
-        findings.extend(
-            self.validate_documents("kubeconform", &kubeconform, scratch, config_path, &owned)?
-                .into_iter()
-                .map(reset_position),
-        );
-        for (path, entry) in unowned {
-            let found = self.validate_documents(
-                "kubeconform",
-                &kubeconform,
-                scratch,
-                config_path,
-                core::slice::from_ref(&entry),
-            )?;
-            findings.extend(found.into_iter().map(|item| moved_finding(item, &path)));
-        }
-        Self::finish_helm(tool_id, staged, findings, &context)
-    }
-
-    fn finish_helm(
-        tool_id: &str,
-        staged: &StagedScratch,
-        mut findings: Vec<FileFinding>,
-        context: &HelmContext,
-    ) -> Result<Vec<FileFinding>, RunnerError> {
-        let chart_yaml = join_rel(&context.chart_root, "Chart.yaml");
-        let fallback = staged
-            .pairs
-            .iter()
-            .find(|pair| pair.0 == chart_yaml)
-            .map(|pair| pair.1.to_string_lossy().into_owned())
-            .ok_or_else(|| {
-                execution(
-                    tool_id,
-                    format!("{chart_yaml} is not among the staged files"),
-                )
-            })?;
-        for found in &mut findings {
-            "helm".clone_into(&mut found.finding.tool_id);
-            if let Some(pair) = staged.pairs.iter().find(|entry| entry.0 == found.file) {
-                found.file = pair.1.to_string_lossy().into_owned();
-            } else if !staged
-                .pairs
-                .iter()
-                .any(|entry| entry.1.to_string_lossy() == found.file.as_str())
-            {
-                found.finding.message = format!("{} ({})", found.finding.message, found.file);
-                found.file.clone_from(&fallback);
-                found.finding.start = TextPosition { line: 1, column: 1 };
+        let templated = output(self.run(tool_id, &helm, &template, scratch)?);
+        let mut documents = Vec::new();
+        if templated.code == Some(0i32) {
+            let kubeconform = kubeconform_tool(kubeconform_binary);
+            let rendered = parsed(tool_id, split_rendered(&templated.stdout))?;
+            let owns = |path: &str| call.staged.pairs.iter().any(|pair| pair.0 == path);
+            for texts in document_batches(&rendered, &context.chart_root, &owns) {
+                documents.push(output(self.run_documents(
+                    "kubeconform",
+                    &kubeconform,
+                    scratch,
+                    config_path,
+                    &texts,
+                )?));
             }
         }
-        Ok(findings)
+        let every: Vec<&StagedPair> = call.staged.pairs.iter().collect();
+        with_batch(call, &every, |batch| {
+            quality_parse::parse_helm(tool_id, &linted, &templated, &documents, batch)
+                .map_err(failed)
+        })
+    }
+}
+
+fn output(out: ChildOutput) -> quality_parse::Output {
+    quality_parse::Output {
+        code: out.code,
+        stderr: out.stderr,
+        stdout: out.stdout,
     }
 }
 
@@ -173,19 +111,6 @@ fn clean_rel(value: &str, allow_empty: bool) -> bool {
         && Path::new(value)
             .components()
             .all(|part| matches!(part, Component::Normal(_)))
-}
-
-fn moved_finding(mut found: FileFinding, rendered: &str) -> FileFinding {
-    found.finding.message = format!("rendered {rendered}: {}", found.finding.message);
-    found.finding.start = TextPosition { line: 1, column: 1 };
-    found.finding.end = None;
-    found
-}
-
-const fn reset_position(mut found: FileFinding) -> FileFinding {
-    found.finding.start = TextPosition { line: 1, column: 1 };
-    found.finding.end = None;
-    found
 }
 
 fn helm_state(scratch: &Scratch, tool_id: &str, name: &str) -> Result<String, RunnerError> {
@@ -230,63 +155,6 @@ fn helm_tool(tool_id: &str, tool: &RealTool, scratch: &Scratch) -> Result<RealTo
     helm.extra_env
         .push(("HELM_NO_PLUGINS".to_owned(), "1".to_owned()));
     Ok(helm)
-}
-
-fn preflight_rendered(
-    tool_id: &str,
-    rendered: &[RenderedFile],
-    chart_yaml: &str,
-    context: &HelmContext,
-    absolute_of: &dyn Fn(&str) -> Option<PathBuf>,
-    findings: &mut Vec<FileFinding>,
-) -> Result<PreflightEntries, RunnerError> {
-    let mut owned: Vec<RenderedEntry> = Vec::new();
-    let mut unowned: Vec<(String, RenderedEntry)> = Vec::new();
-    for file in rendered {
-        let candidate = join_rel(&context.chart_root, &file.path);
-        let known = absolute_of(&candidate);
-        let has_owner = known.is_some();
-        let (workspace, absolute) = if let Some(absolute) = known {
-            (candidate, absolute)
-        } else {
-            let absolute = absolute_of(chart_yaml).ok_or_else(|| {
-                execution(
-                    tool_id,
-                    format!("{chart_yaml} is not among the staged files"),
-                )
-            })?;
-            (chart_yaml.to_owned(), absolute)
-        };
-        let checked = kubernetes_preflight::check_file(&file.path, file.text.as_bytes());
-        let entry = (
-            workspace,
-            absolute.to_string_lossy().into_owned(),
-            checked.documents,
-        );
-        if has_owner {
-            findings.extend(checked.problems.into_iter().map(|problem| {
-                reset_position(quality_parse::preflight_finding(
-                    "kubeconform",
-                    &absolute.to_string_lossy(),
-                    problem,
-                ))
-            }));
-            owned.push(entry);
-        } else {
-            for problem in checked.problems {
-                findings.push(moved_finding(
-                    quality_parse::preflight_finding(
-                        "kubeconform",
-                        &absolute.to_string_lossy(),
-                        problem,
-                    ),
-                    &file.path,
-                ));
-            }
-            unowned.push((file.path.clone(), entry));
-        }
-    }
-    Ok((owned, unowned))
 }
 
 fn kube_inputs(

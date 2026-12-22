@@ -105,6 +105,7 @@ fn parse(
             around,
             config: None,
             cwd: root,
+            docs: &[],
             names,
             rels: &[],
             staged: names,

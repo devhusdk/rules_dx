@@ -30,9 +30,17 @@ fn fnv1a(text: &str) -> u64 {
         })
 }
 
-pub(crate) fn nested_root(os: Os, tmpdir: &Path, shared: Option<&Path>) -> PathBuf {
+pub(crate) fn nested_root(
+    os: Os,
+    tmpdir: &Path,
+    shared: Option<&Path>,
+    usable: &dyn Fn(&Path) -> bool,
+) -> PathBuf {
     match os {
-        Os::Windows => windows_root(tmpdir, shared),
+        Os::Windows => windows_root(
+            tmpdir,
+            shared.filter(|dir| usable(&windows_root(tmpdir, Some(dir)))),
+        ),
         _ => tmpdir.join("nested"),
     }
 }

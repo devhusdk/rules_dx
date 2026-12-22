@@ -109,7 +109,3 @@ func (p Project) TestDeps(override *Project) map[string]string {
 	delete(out, p.Name)
 	return out
 }
-
-func sortedKeys(m map[string]string) []string {
-	return slices.Sorted(maps.Keys(m))
-}

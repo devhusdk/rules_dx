@@ -233,11 +233,13 @@ func (*rustLang) Imports(_ *config.Config, r *rule.Rule, _ *rule.File) []resolve
 	return []resolve.ImportSpec{{Lang: languageName, Imp: effectiveCrateName(r)}}
 }
 
+var crateNameEscaper = strings.NewReplacer("-", "_", "/", "_")
+
 func effectiveCrateName(r *rule.Rule) string {
 	if name := r.AttrString("crate_name"); name != "" {
 		return name
 	}
-	return strings.NewReplacer("-", "_", "/", "_").Replace(r.Name())
+	return crateNameEscaper.Replace(r.Name())
 }
 
 func effectiveCrateRoot(r *rule.Rule) string {

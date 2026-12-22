@@ -165,10 +165,6 @@ mod tests {
         ("perl/private/hub.bzl", &[]),
         ("php/private/coverage/repos.bzl", &["core/fetch.bzl"]),
         (
-            "php/private/toolchain/archives.bzl",
-            &["core/fetch.bzl", "core/package_metadata.bzl"],
-        ),
-        (
             "python/private/interpreters.bzl",
             &[
                 "core/cell_archive.bzl",
@@ -236,7 +232,6 @@ mod tests {
         ("tools/bazelrc/repos.bzl", &[]),
         ("tools/ci/repos.bzl", &[]),
         ("tools/docs/ruby/repos.bzl", &["core/fetch.bzl"]),
-        ("tools/docs/site/browser/archives.bzl", &["core/fetch.bzl"]),
         (
             "typescript/private/playwright/archives.bzl",
             &[

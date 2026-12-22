@@ -6,7 +6,6 @@ mod tests {
         Launch, ProbeRun, event, event_codes, event_kinds, events_of_kind, expect_args_contain,
         finished_event, graph_rule, invocation, json_events, plan_summaries, stderr_diagnostics,
     };
-    use dx_exec_core::common::CODE_DISK_LOW;
     use dx_plan::args::Command;
     use dx_plan::args::ReportRequest;
     use dx_plan::args::parse;
@@ -507,7 +506,7 @@ mod tests {
         let err_7 = String::from_utf8(err).expect("stderr");
         assert_eq!(run.code, 36i32, "{err_7}");
         assert!(
-            matches!(stderr_diagnostics(&err_7)[..], [(CODE_DISK_LOW, _)]),
+            matches!(stderr_diagnostics(&err_7)[..], [("disk_low", _)]),
             "{err_7}"
         );
     }
@@ -873,11 +872,11 @@ mod tests {
 }
 
 use dx_error::code::ErrorCode;
+use dx_error::notice::NoticeCode;
 use dx_exec_core::common::{
-    AppExit, CODE_APPLICATION_FAILED, CODE_TARGETS_SKIPPED, Env, Failure, app_exited_line,
-    app_signalled_line, bazel_exit_event, bazel_failure_code, emit_built, emit_event, kept_child,
-    pre_exec, report_failure, resolve_failed, run_bazel, run_bazel_app, run_bazel_app_withdrawable,
-    run_bazel_withdrawable,
+    AppExit, Env, Failure, app_exited_line, app_signalled_line, bazel_exit_event,
+    bazel_failure_code, emit_built, emit_event, kept_child, pre_exec, report_failure,
+    resolve_failed, run_bazel, run_bazel_app, run_bazel_app_withdrawable, run_bazel_withdrawable,
 };
 use dx_exec_reports::lock_tools::{incompatible_keys, label_key};
 use dx_output::validation;
@@ -1174,7 +1173,7 @@ fn report_skipped(
         match output {
             OutputMode::Json => emit_built(
                 out,
-                notice_event(&NoticeEvent::info(CODE_TARGETS_SKIPPED, message)),
+                notice_event(&NoticeEvent::info(NoticeCode::TargetsSkipped, message)),
             )?,
             OutputMode::Text { quiet: _quiet } => {
                 dx_output::write_stderr(err, format_args!("dx: {message}\n"));
@@ -1239,7 +1238,7 @@ fn application_failed_event(
         Some(signo) => format!("bazel run {target} terminated by signal {signo}"),
         None => format!("bazel run {target} exited {code} (see stderr diagnostics)"),
     };
-    let event = bazel_exit_event(CODE_APPLICATION_FAILED, &message, code, "execute")?;
+    let event = bazel_exit_event(ErrorCode::ApplicationFailed, &message, code, "execute")?;
     Ok(dx_output::with_correlation(event.clone(), &run_correlation(target)).unwrap_or(event))
 }
 

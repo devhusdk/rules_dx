@@ -3,6 +3,7 @@ use super::{
     execution,
 };
 use dx_host::Os;
+use quality_adapter::parsers::cue;
 use quality_exec_schema::env_key;
 use quality_exec_schema::schema::{EXECROOT, Report, Results, Runfiles, SCRATCH, SCRATCH_PARENT};
 use std::ffi::OsString;
@@ -329,11 +330,11 @@ pub(super) fn check_results(tool_id: &str, subcommand: &str) -> Results {
     };
     let report = match tool_id {
         "bicep" if subcommand == "lint" => Report::Json,
-        "bicep" | "ty" => Report::Located,
+        "bicep" | "cue" | "ty" => Report::Located,
         "helm" if subcommand == "lint" => Report::Dirs,
         "terraform" if subcommand == "fmt" => Report::Files,
-        "checkmake" | "clang_format" | "cmakelint" | "csharpier" | "cue" | "djlint"
-        | "docstrfmt" | "elvis" | "erlfmt" | "gersemi" | "google_java_format" | "jsonnet_lint"
+        "checkmake" | "clang_format" | "cmakelint" | "csharpier" | "djlint" | "docstrfmt"
+        | "elvis" | "erlfmt" | "gersemi" | "google_java_format" | "jsonnet_lint"
         | "julia_format" | "keep_sorted" | "ktfmt" | "mbake" | "mix_format" | "nixfmt" | "opa"
         | "ormolu" | "prettier" | "pydoclint" | "rustfmt" | "scalafmt" | "shfmt" | "stylua"
         | "taplo" | "yamlfmt" | "yamllint" => Report::Files,
@@ -343,17 +344,17 @@ pub(super) fn check_results(tool_id: &str, subcommand: &str) -> Results {
         | "terraform" | "tflint" | "vale" => Report::Json,
         _ => Report::None,
     };
-    let phrases: &[&str] = match tool_id {
-        "cue" if subcommand == "vet" => &[
-            ".cue:",
-            "empty disjunction",
-            "module.cue",
-            "structural cycle",
-        ],
-        "helm" if subcommand == "lint" => &["Error: failed to parse "],
-        _ => &[],
+    let phrases = match tool_id {
+        "cue" => [
+            ["\n    .", "\n+++ "].as_slice(),
+            &cue::MODULE_ERRORS,
+            &cue::VALUE_ERRORS,
+        ]
+        .concat(),
+        "helm" if subcommand == "lint" => vec!["Error: failed to parse "],
+        _ => Vec::new(),
     };
-    results(codes, phrases, report)
+    results(codes, &phrases, report)
 }
 
 pub(super) fn fix_results(tool_id: &str) -> Results {

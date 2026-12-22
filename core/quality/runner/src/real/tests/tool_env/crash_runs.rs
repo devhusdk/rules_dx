@@ -69,7 +69,19 @@ const CRASHED_CHECKS: &[Failure] = &[
     ),
     stderr("cue fmt", 1, "/s/c.cue", "unknown flag: --nope\n"),
     stderr("cue fmt", 1, "/s/d.cue", ""),
+    stderr(
+        "cue fmt",
+        1,
+        "/s/lib/a.cue",
+        "add failed: open /s/lib/a.cue: permission denied\n",
+    ),
     stderr("cue vet", 1, "/s/c.cue", "unknown flag: --nope\n"),
+    stderr(
+        "cue vet",
+        1,
+        "/s/lib/a.cue",
+        "open /s/lib/a.cue: permission denied\n",
+    ),
     stderr(
         "detekt",
         1,

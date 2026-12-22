@@ -346,6 +346,22 @@ const RUNS: &[Run] = &[
         stderr: "expected '}', found 'EOF':\n    ./b.cue:2:6\n",
     },
     Run {
+        tool: "cue fmt",
+        parse: Parse::With(cue_fmt),
+        code: 1,
+        files: &["/s/lib/a.cue"],
+        stdout: "",
+        stderr: "no language version declared in module.cue\n",
+    },
+    Run {
+        tool: "cue fmt",
+        parse: Parse::With(cue_fmt),
+        code: 1,
+        files: &["/s/lib/a.cue"],
+        stdout: "",
+        stderr: "invalid module file /s/cue.mod/module.cue: malformed module path \"example.com/A B@v0\": invalid char 'A'\n",
+    },
+    Run {
         tool: "cue vet",
         parse: Parse::With(cue_vet),
         code: 1,

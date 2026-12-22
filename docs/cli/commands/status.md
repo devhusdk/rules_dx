@@ -40,7 +40,7 @@ None. A scope is a usage error.
 | `toolchain.<lang>` | One record per language found in `MODULE.bazel`, for `python`, `go`, `node`, `jdk`, `dotnet` and `swift`, with the version from its extension tag (`python.toolchain`, `go_sdk.download`, `node.toolchain`, `dotnet.toolchain`, `swift.toolchain`). `warn` with `unknown` when no literal version is declared, as for `jdk`. |
 | `bazel` | `.bazelversion` and `bazel` or `bazelisk` on `PATH`. `warn` names the version this `dx` needs when `.bazelversion` has an older `devhusdk/` version or a Bazel without the rules_dx patches. |
 | `module` | `rules_dx` version in `MODULE.bazel` (or an `include()`d file) against the `dx` version. A `single_version_override` version wins over `bazel_dep`. `error` when it is missing or another version: run `dx init` or `dx upgrade`. `warn` when another override sets it. |
-| `init_plan` | Read-only `dx init` plan. `warn` names hard conflicts. |
+| `init_plan` | Whether `dx init` can compare `MODULE.bazel` and `.bazelrc` for its [plan](init.md#init-plan). `warn` names what it could not read. |
 | `host` | Host is linux_x86_64, linux_arm64, macos_arm64, macos_x86_64, windows_x86_64 or windows_arm64. Says why when no language supports it. |
 | `exec_tools` | `warn` when `--host_compilation_mode=fastbuild` is not set for `build` or `dx_build_dev`. |
 | `tools` | Tools selected by `dx sync`. `warn` when none; `error` when a link or `values.json` is missing or corrupt. |

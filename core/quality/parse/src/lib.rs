@@ -409,7 +409,7 @@ pub fn parse_output(
                     String::from_utf8_lossy(&out.stderr).trim()
                 )
             })?;
-            parse_tombi(&report, &out.stderr, out.code, names)
+            parse_tombi(&report, &out.stderr, out.code, names, config_dir(batch))
         }
         "topiary" => parse_topiary(&out.stdout, out.code, names),
         "typos" => parse_typos(&out.stdout, out.code, names),
@@ -445,16 +445,20 @@ pub fn parse_output(
     found.map_err(|err| failure(tool_id, err))
 }
 
+fn config_dir<'a>(batch: &Batch<'a>) -> &'a Path {
+    batch
+        .config
+        .and_then(|config| Path::new(config).parent())
+        .unwrap_or(batch.cwd)
+}
+
 fn biome(
     tool_id: &str,
     parser: &str,
     out: &Output,
     batch: &Batch<'_>,
 ) -> Result<Vec<FileFinding>, Failure> {
-    let cwd = batch
-        .config
-        .and_then(|config| Path::new(config).parent())
-        .unwrap_or(batch.cwd);
+    let cwd = config_dir(batch);
     let shown: Vec<Cow<'_, str>> = batch
         .names
         .iter()

@@ -460,6 +460,38 @@ fn biome_findings_named_from_its_config_directory_land_on_the_files_the_run_chec
 }
 
 #[test]
+fn tombi_findings_named_from_its_config_directory_land_on_the_files_the_run_checked() {
+    let staged = staged();
+    let files = texts(&[("web/a.toml", "a=1\n")]);
+    let stage = ParseStage {
+        config: Some("web/tombi.toml".to_owned()),
+        parsers: vec!["tombi".to_owned()],
+        tool: "tombi".to_owned(),
+        ..ParseStage::default()
+    };
+    let report = staged.scratch.resolve(Path::new(TOMBI_REPORT_REL)).unwrap();
+    let entries = serde_json::json!([{
+        "code": "not-formatted",
+        "message": "not formatted",
+        "path": "a.toml",
+        "range": null,
+    }]);
+    let run = Run {
+        batch: batch(&["web/a.toml"]),
+        code: Some(1),
+        files: BTreeMap::from([(
+            String::from_utf8(staged.recorded(report.to_str().unwrap().as_bytes())).unwrap(),
+            staged.recorded(entries.to_string().as_bytes()),
+        )]),
+        ..Run::default()
+    };
+    assert_eq!(
+        paths(staged.diagnosed_in(&stage, &[run], &files)),
+        Ok(vec!["web/a.toml".to_owned()])
+    );
+}
+
+#[test]
 fn a_batch_that_does_not_parse_is_read_from_the_per_file_reruns_that_follow_it() {
     let staged = staged();
     let files = texts(&[("a.toml", "a = 1\n"), ("b.toml", "b=1\n")]);

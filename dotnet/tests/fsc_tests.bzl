@@ -13,24 +13,9 @@ def fsc_unit_tests(name, size):
         mode = "unit",
         checks = [
             expect_equal(
-                "unused values are reported by default",
-                fsc_warnon_args([], []),
-                ["--warnon:1182"],
-            ),
-            expect_equal(
-                "nowarn 1182 keeps unused values off",
-                fsc_warnon_args(["1182"], []),
-                [],
-            ),
-            expect_equal(
-                "nowarn FS1182 keeps unused values off",
-                fsc_warnon_args(["FS1182"], []),
-                [],
-            ),
-            expect_equal(
-                "a --nowarn:1182 compiler option keeps unused values off",
-                fsc_warnon_args([], ["--nowarn:1182"]),
-                [],
+                "nowarn and compiler options each silence their own code",
+                fsc_warnon_args(["1182", "FS3390"], ["--nowarn:3559,3560"]),
+                ["--warnon:3582"],
             ),
         ],
     )

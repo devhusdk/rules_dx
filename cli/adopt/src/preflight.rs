@@ -22,7 +22,6 @@ pub const RULES_DX_DEPS: &[(&str, &str)] = &[
     ("google_benchmark", "1.10.0"),
     ("libpfm", "4.11.0.bcr.2"),
     ("rules_python", "2.5.2"),
-    ("zlib", "1.4"),
     ("rules_go", "0.66.0"),
     ("gazelle", "0.54.0"),
     ("rules_shell", "0.10.0"),

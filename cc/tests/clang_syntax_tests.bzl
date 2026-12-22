@@ -45,10 +45,10 @@ def clang_syntax_unit_tests(name, **kwargs):
                 "CUDA: separated host flags keep their value from the next -Xcompiler argument",
                 [
                     _runs(argv, run)
-                    for argv in [cuda_tidy_argv("tidy", ["external/cuda/bin/nvcc", "-Xcompiler", "-target", "-Xcompiler", "x86_64-linux-gnu", "-Xcompiler", "-nostdlibinc", "-Xcompiler", "-isystem", "-Xcompiler", "libcxx/include", "-Xcompiler", "-Wall", "-Xcompiler", "--sysroot=/dev/null", "-c", "a.cu"], "a.cu").argv]
-                    for run in [["-target", "x86_64-linux-gnu"], ["-nostdlibinc"], ["-isystem", "libcxx/include"], ["--sysroot=/dev/null"]]
+                    for argv in [cuda_tidy_argv("tidy", ["external/cuda/bin/nvcc", "-Xcompiler", "-target", "-Xcompiler", "x86_64-linux-gnu", "-Xcompiler", "-nostdlibinc", "-Xcompiler", "-isystem", "-Xcompiler", "libcxx/include", "-Xcompiler", "-stdlib++-isystemlibcxx/include/c++/v1", "-Xcompiler", "-Wall", "-Xcompiler", "--sysroot=/dev/null", "-c", "a.cu"], "a.cu").argv]
+                    for run in [["-target", "x86_64-linux-gnu"], ["-nostdlibinc"], ["-isystem", "libcxx/include"], ["-stdlib++-isystemlibcxx/include/c++/v1"], ["--sysroot=/dev/null"]]
                 ],
-                [True, True, True, True],
+                [True, True, True, True, True],
             ),
             expect_equal(
                 "CUDA: extra header directories become -isystem flags",

@@ -41,6 +41,7 @@ llvm++llvm+llvm-project
 llvm++llvm+llvm_prebuilt_runtimes
 llvm++llvm+llvm_version
 llvm++llvm_toolchain_minimal+llvm-toolchain-minimal-linux-amd64
+llvm++llvm_toolchain_minimal+llvm-toolchain-minimal-resource-dir
 package_metadata+
 platforms
 platforms+host_platform+host_platform

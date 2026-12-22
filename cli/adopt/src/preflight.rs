@@ -16,7 +16,7 @@ pub const RULES_DX_DEPS: &[(&str, &str)] = &[
     ("package_metadata", "0.0.15"),
     ("rules_cc", "0.2.30"),
     ("rules_cc_autoconf", "0.39.0"),
-    ("llvm", "0.8.27"),
+    ("llvm", "0.8.28"),
     ("with_cfg.bzl", "0.12.0"),
     ("windows_support", "0.5.0"),
     ("google_benchmark", "1.10.0"),

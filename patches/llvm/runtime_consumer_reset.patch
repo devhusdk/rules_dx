@@ -1,5 +1,7 @@
 Upstream: hermeticbuild/hermetic-llvm#1022
 
+diff --git a/tests/runtime_consumer_reset/BUILD.bazel b/tests/runtime_consumer_reset/BUILD.bazel
+new file mode 100644
 --- /dev/null
 +++ b/tests/runtime_consumer_reset/BUILD.bazel
 @@ -0,0 +1,15 @@
@@ -18,6 +20,8 @@ Upstream: hermeticbuild/hermetic-llvm#1022
 +    name = "runtime_consumer_reset_test",
 +    target_under_test = ":roots",
 +)
+diff --git a/tests/runtime_consumer_reset/runtime_consumer_reset_test.bzl b/tests/runtime_consumer_reset/runtime_consumer_reset_test.bzl
+new file mode 100644
 --- /dev/null
 +++ b/tests/runtime_consumer_reset/runtime_consumer_reset_test.bzl
 @@ -0,0 +1,87 @@
@@ -108,17 +112,18 @@ Upstream: hermeticbuild/hermetic-llvm#1022
 +    return analysistest.end(env)
 +
 +runtime_consumer_reset_test = analysistest.make(_runtime_consumer_reset_test_impl)
+diff --git a/toolchain/runtimes/runtime_configuration.bzl b/toolchain/runtimes/runtime_configuration.bzl
 --- a/toolchain/runtimes/runtime_configuration.bzl
 +++ b/toolchain/runtimes/runtime_configuration.bzl
 @@ -3,6 +3,7 @@
  load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
  load("@rules_cc//cc/common:cc_shared_library_info.bzl", "CcSharedLibraryInfo")
- load("//config:defs.bzl", "SANITIZERS")
+ load("//config:defs.bzl", "INSTRUMENTATION_SETTINGS")
 +load("//toolchain/runtimes:with_cfg_runtimes_common.bzl", "runtime_reset_transition_settings")
  
  _CONSUMER = "//toolchain/runtimes:consumer"
  _CONSUMER_PLATFORMS = "//toolchain/runtimes:consumer_platforms"
-@@ -35,7 +36,8 @@
+@@ -35,7 +36,8 @@ def _platform(platform, host_platform):
  
  def _record_consumer_impl(settings, _attr):
      host_platform = settings[_HOST_PLATFORM]
@@ -128,7 +133,7 @@ Upstream: hermeticbuild/hermetic-llvm#1022
          "macos_minimum_os": str(settings[_MACOS_MINIMUM_OS]) if settings[_MACOS_MINIMUM_OS] != None else None,
          "msvc_crt": [feature for feature in settings[_FEATURES] if feature in _MSVC_CRT_FEATURES],
          "platforms": [_platform(platform, host_platform) for platform in settings[_PLATFORMS]],
-@@ -56,7 +58,7 @@
+@@ -56,7 +58,7 @@ _record_consumer = transition(
          _MACOS_MINIMUM_OS,
          _PLATFORMS,
      ] + _SANITIZER_SETTINGS + _HOST_SANITIZER_SETTINGS,

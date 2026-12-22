@@ -9,7 +9,7 @@ _CLANG_MAJOR = LLVM_CLANG_VERSION.split(".")[0]
 
 EXPECTED_IDENTITY_OBSERVATIONS = """subject //cc/tests:identity_under_test
 field cc.abi=itanium
-field cc.builtin_includes=external/llvm++glibc+glibc_headers_x86_64-linux-gnu.2.28/include | external/llvm++kernel_headers+linux_kernel_headers_x86.4.19.325/include | external/llvm++llvm+llvm-project/compiler-rt/include | external/llvm++llvm_toolchain_minimal+llvm-toolchain-minimal-linux-amd64/lib/clang/%s | external/llvm++llvm_toolchain_minimal+llvm-toolchain-minimal-linux-amd64/lib/clang/%s/include
+field cc.builtin_includes=external/llvm++glibc+glibc_headers_x86_64-linux-gnu.2.28/include | external/llvm++kernel_headers+linux_kernel_headers_x86.4.19.325/include | external/llvm++llvm+llvm-project/compiler-rt/include | external/llvm++llvm_toolchain_minimal+llvm-toolchain-minimal-resource-dir/lib/clang/%s | external/llvm++llvm_toolchain_minimal+llvm-toolchain-minimal-resource-dir/lib/clang/%s/include
 field cc.compiler=clang
 field cc.coverage=llvm
 field cc.driver=gnu

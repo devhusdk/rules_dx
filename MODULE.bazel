@@ -128,7 +128,6 @@ single_version_override(
 )
 
 _LLVM_PATCHES = [
-    "//patches/llvm:clang_cl_profile_no_mingw.patch",
     "//patches/llvm:profile_wasi.patch",
     "//patches/llvm:msvc_source_directories.patch",
     "//patches/llvm:lse_atomic_sources.patch",
@@ -136,8 +135,6 @@ _LLVM_PATCHES = [
     "//patches/llvm:macos_sdk_resolve_symlinks.patch",
     "//patches/llvm:msvc_fuzzer.patch",
     "//patches/llvm:msvc_coverage.patch",
-    "//patches/llvm:mingw_coff_no_timestamp.patch",
-    "//patches/llvm:internal_symbolizer_linkmode.patch",
     "//patches/llvm:runtime_config_reset.patch",
     "//patches/llvm:runtime_go_race_reset.patch",
     "//patches/llvm:runtime_exec_configuration.patch",
@@ -147,7 +144,6 @@ _LLVM_PATCHES = [
     "//patches/llvm:glibc_crt1_runtime_configuration.patch",
     "//patches/llvm:stage0_linkmode.patch",
     "//patches/llvm:runtime_consumer_reset.patch",
-    "//patches/llvm:mingw_sanitizer_ms_extensions.patch",
     "//patches/llvm:coverage_instrumentation_filter.patch",
     "//patches/llvm:version_tags.patch",
     "//patches/llvm:runtime_consumer_os_reset.patch",
@@ -162,15 +158,16 @@ _LLVM_PATCHES = [
     "//patches/llvm:prebuilt_runtimes_pins.patch",
     "//patches/llvm:package_metadata.patch",
     "//patches/llvm:prebuilt_runtimes_static_crt.patch",
+    "//patches/llvm:runtime_consumer_debug_crt.patch",
 ]
 
 # floor: equals tested
-bazel_dep(name = "llvm", version = "0.8.27")
+bazel_dep(name = "llvm", version = "0.8.28")
 single_version_override(
     module_name = "llvm",
     patch_strip = 1,
     patches = _LLVM_PATCHES,
-    version = "0.8.27",
+    version = "0.8.28",
 )
 
 # floor: equals tested; patched, consumers get the patches from dx generate

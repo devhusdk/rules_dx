@@ -2,16 +2,13 @@ load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
 exports_files([
-    "clang_cl_profile_no_mingw.patch",
     "profile_wasi.patch",
     "msvc_source_directories.patch",
     "lse_atomic_sources.patch",
     "stage0_runtime_features.patch",
     "macos_sdk_resolve_symlinks.patch",
     "msvc_fuzzer.patch",
-    "mingw_coff_no_timestamp.patch",
     "msvc_coverage.patch",
-    "internal_symbolizer_linkmode.patch",
     "runtime_config_reset.patch",
     "runtime_go_race_reset.patch",
     "runtime_exec_configuration.patch",
@@ -21,7 +18,6 @@ exports_files([
     "glibc_crt1_runtime_configuration.patch",
     "stage0_linkmode.patch",
     "runtime_consumer_reset.patch",
-    "mingw_sanitizer_ms_extensions.patch",
     "coverage_instrumentation_filter.patch",
     "version_tags.patch",
     "runtime_consumer_os_reset.patch",
@@ -36,6 +32,7 @@ exports_files([
     "prebuilt_runtimes_pins.patch",
     "package_metadata.patch",
     "prebuilt_runtimes_static_crt.patch",
+    "runtime_consumer_debug_crt.patch",
 ])
 
 real_source_target(

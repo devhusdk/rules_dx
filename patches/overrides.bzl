@@ -65,7 +65,6 @@ OVERRIDES = json.decode("""[
     "name": "llvm",
     "patch_strip": 1,
     "patches": [
-      "llvm/clang_cl_profile_no_mingw.patch",
       "llvm/profile_wasi.patch",
       "llvm/msvc_source_directories.patch",
       "llvm/lse_atomic_sources.patch",
@@ -73,8 +72,6 @@ OVERRIDES = json.decode("""[
       "llvm/macos_sdk_resolve_symlinks.patch",
       "llvm/msvc_fuzzer.patch",
       "llvm/msvc_coverage.patch",
-      "llvm/mingw_coff_no_timestamp.patch",
-      "llvm/internal_symbolizer_linkmode.patch",
       "llvm/runtime_config_reset.patch",
       "llvm/runtime_go_race_reset.patch",
       "llvm/runtime_exec_configuration.patch",
@@ -84,7 +81,6 @@ OVERRIDES = json.decode("""[
       "llvm/glibc_crt1_runtime_configuration.patch",
       "llvm/stage0_linkmode.patch",
       "llvm/runtime_consumer_reset.patch",
-      "llvm/mingw_sanitizer_ms_extensions.patch",
       "llvm/coverage_instrumentation_filter.patch",
       "llvm/version_tags.patch",
       "llvm/runtime_consumer_os_reset.patch",
@@ -98,9 +94,10 @@ OVERRIDES = json.decode("""[
       "llvm/runtime_platform.patch",
       "llvm/prebuilt_runtimes_pins.patch",
       "llvm/package_metadata.patch",
-      "llvm/prebuilt_runtimes_static_crt.patch"
+      "llvm/prebuilt_runtimes_static_crt.patch",
+      "llvm/runtime_consumer_debug_crt.patch"
     ],
-    "version": "0.8.27"
+    "version": "0.8.28"
   },
   {
     "name": "with_cfg.bzl",

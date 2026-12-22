@@ -309,11 +309,6 @@ build_test(
     targets = [":mingw_fuzzer_windows_x86_64"],
 )
 
-test_suite(
-    name = "internal_symbolizer_linkmode_test",
-    tests = ["@llvm//tests/internal_symbolizer_linkmode:internal_symbolizer_linkmode_test"],
-)
-
 _PARITY_BUILTINS = {
     "linux_x86_64_gnu.2.28": "lib/libclang_rt.builtins.a",
     "windows_aarch64_msvc": "lib/clang_rt.builtins.lib",
@@ -402,6 +397,15 @@ test_suite(
 test_suite(
     name = "runtime_msvc_crt_test",
     tests = ["@llvm//tests/runtime_consumers:runtime_msvc_crt_test"],
+)
+
+test_suite(
+    name = "runtime_debug_crt_test",
+    tests = [
+        "@llvm//tests/runtime_consumers:runtime_mingw_debug_test",
+        "@llvm//tests/runtime_consumers:runtime_msvc_debug_crt_test",
+        "@llvm//tests/runtime_consumers:runtime_other_os_debug_test",
+    ],
 )
 
 test_suite(
@@ -635,7 +639,19 @@ no_copy_test(
 )
 
 no_copy_test(
+    name = "msvc_dynamic_debug_runtime_libraries_test",
+    size = "small",
+    target_under_test = "@llvm//runtimes/msvc:msvc_dynamic_debug_runtime_libraries",
+)
+
+no_copy_test(
     name = "msvc_static_runtime_libraries_test",
     size = "small",
     target_under_test = "@llvm//runtimes/msvc:msvc_static_runtime_libraries",
+)
+
+no_copy_test(
+    name = "msvc_static_debug_runtime_libraries_test",
+    size = "small",
+    target_under_test = "@llvm//runtimes/msvc:msvc_static_debug_runtime_libraries",
 )

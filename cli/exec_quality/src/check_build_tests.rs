@@ -65,6 +65,7 @@ fn shared_build(
                 .collect()
         }),
         failures: None,
+        stopped: false,
         unread: 2,
     }
 }

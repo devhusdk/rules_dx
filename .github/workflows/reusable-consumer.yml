@@ -490,6 +490,7 @@ jobs:
           line="runner: os=${RUNNER_OS:-unknown} arch=${RUNNER_ARCH:-unknown} image=${ImageOS:-unknown} version=${ImageVersion:-unknown} bazel=$(bazel --version 2>&1 | head -n 1 || true)"
           echo "$line" | tee -a "$GITHUB_STEP_SUMMARY" || true
   security-audit:
+    name: security-audit (${{ matrix.platform }})
     needs: [validate]
     concurrency:
       group: dx-ci-${{ github.workflow }}-${{ needs.validate.outputs.default_branch_push == 'true' && github.ref || github.run_id }}-${{ inputs.invocation_id }}-security-audit-${{ matrix.platform }}

@@ -19,6 +19,7 @@ env:
 
 jobs:
   unlabelled-issues:
+    name: unlabelled-issues
     runs-on: ubuntu-slim
     timeout-minutes: 5
     permissions:
@@ -35,6 +36,7 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: bash tools/ci/maintenance/unlabelled_issues.sh
   missing-labels:
+    name: missing-labels
     runs-on: ubuntu-slim
     timeout-minutes: 5
     permissions:
@@ -50,6 +52,7 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: bash tools/ci/maintenance/missing_labels.sh
   blocked-issues:
+    name: blocked-issues
     runs-on: ubuntu-slim
     timeout-minutes: 10
     permissions:
@@ -70,6 +73,7 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: bash tools/ci/maintenance/blocked_issues.sh
   dispatch:
+    name: dispatch
     if: ${{ github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-slim
     timeout-minutes: 5

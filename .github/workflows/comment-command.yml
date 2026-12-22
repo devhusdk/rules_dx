@@ -5,10 +5,7 @@ on:
     types: [created]
 
 permissions:
-  actions: write
   contents: read
-  issues: write
-  pull-requests: write
 
 concurrency:
   group: comment-command-${{ github.event.comment.id }}
@@ -19,6 +16,11 @@ jobs:
     name: dispatch evidence
     if: ${{ startsWith(github.event.comment.body, '/evidence') && contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.comment.author_association) }}
     timeout-minutes: 5
+    permissions:
+      actions: write
+      contents: read
+      issues: write
+      pull-requests: write
     runs-on: ubuntu-slim
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7

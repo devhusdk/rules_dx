@@ -20,6 +20,7 @@ import (
 
 const (
 	languageName = "protobuf"
+	optionDeps   = "option_deps"
 	rustKind     = "rust_prost_library"
 	rustSuffix   = "_rs"
 	rustRepo     = "rules_rust_prost"
@@ -39,11 +40,17 @@ const (
 var csRuntime = "@" + common.HubName("nuget") + "//google.protobuf"
 
 var kinds = withBindings(map[string]rule.KindInfo{
-	LibraryKind: common.LibraryKindInfo("data", "strip_import_prefix"),
+	LibraryKind: libraryKindInfo(),
 	rustKind:    protoRefKind(),
 	tsKind:      tsKindInfo(),
 	csKind:      csKindInfo(),
 })
+
+func libraryKindInfo() rule.KindInfo {
+	info := common.LibraryKindInfo("data", "strip_import_prefix", optionDeps)
+	info.ResolveAttrs[optionDeps] = true
+	return info
+}
 
 func protoRefKind() rule.KindInfo {
 	return rule.KindInfo{
@@ -134,6 +141,11 @@ func (l *protoLang) Resolve(c *config.Config, ix *resolve.RuleIndex, _ *repo.Rem
 		return []label.Label{dep}, ""
 	}
 	common.ResolveSingle(c, ix, r, raw, from, spec)
+	if r.Kind() == LibraryKind {
+		spec.Attr = optionDeps
+		options := l.files.library(filepath.Join(c.RepoRoot, from.Pkg), r).OptionImports
+		common.ResolveSingle(c, ix, r, common.WrapImportSet(options), from, spec)
+	}
 }
 
 func (l *protoLang) Imports(c *config.Config, r *rule.Rule, f *rule.File) []resolve.ImportSpec {

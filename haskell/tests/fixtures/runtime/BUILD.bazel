@@ -43,6 +43,13 @@ haskell_repl_tools_test(
     target_compatible_with = HASKELL_COMPATIBLE_WITH,
 )
 
+haskell_library(
+    name = "char_bits",
+    srcs = ["src/CharBits.hsc"],
+    target_compatible_with = HASKELL_COMPATIBLE_WITH,
+    deps = ["@dx_haskell_toolchains//lib:base"],
+)
+
 haskell_binary(
     name = "probe_bin",
     srcs = ["src/Main.hs"],
@@ -61,6 +68,16 @@ haskell_test(
     target_compatible_with = HASKELL_COMPATIBLE_WITH,
     deps = [
         ":probe",
+        "@dx_haskell_toolchains//lib:base",
+    ],
+)
+
+haskell_test(
+    name = "char_bits_test",
+    srcs = ["test/CharBitsTest.hs"],
+    target_compatible_with = HASKELL_COMPATIBLE_WITH,
+    deps = [
+        ":char_bits",
         "@dx_haskell_toolchains//lib:base",
     ],
 )

@@ -1,4 +1,4 @@
-Stage GHC, the C toolchain and Python fewer times per action. runghc is a provider with GHC's files instead of a Python program with its own runfiles, cc_wrapper's runfiles leave out the C toolchain that the actions already list, and Cabal actions take python3 from cabal_wrapper's runfiles. The REPL still gets the C toolchain from the Haskell toolchain, and hsc2hs lists it itself.
+Stage GHC, the C toolchain and Python fewer times per action. runghc is a provider with GHC's files instead of a Python program with its own runfiles, cc_wrapper's runfiles leave out the C toolchain that the actions already list, and Cabal actions take python3 from cabal_wrapper's runfiles. That needs a runfiles tree, which Windows only has with --enable_runfiles; without one cabal_wrapper itself already stops with "Cannot find .runfiles directory". The REPL still gets the C toolchain from the Haskell toolchain, and hsc2hs lists it itself.
 Upstream: held (tweag/rules_haskell)
 --- a/haskell/cabal.bzl
 +++ b/haskell/cabal.bzl

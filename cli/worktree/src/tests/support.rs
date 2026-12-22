@@ -14,12 +14,13 @@ use dx_atomic_fs::lease::SharedLease;
 #[cfg(target_os = "linux")]
 use dx_os_sys::process::{SIGKILL, signal};
 use dx_path::state;
+#[cfg(target_os = "linux")]
+use dx_process_core::procs;
+use dx_test_wait::time_left;
 use std::fs;
 use std::fs::File;
 #[cfg(unix)]
 use std::fs::Permissions;
-#[cfg(target_os = "linux")]
-use std::io::BufReader;
 #[cfg(unix)]
 use std::os::unix::fs::symlink;
 use std::path::{Path, PathBuf};
@@ -642,27 +643,36 @@ pub(crate) mod shell_in {
     use super::*;
 
     pub(crate) struct ShellIn {
+        _scratch: dx_test_scratch::TempDir,
+        _shell: dx_test_scratch::KillOnDrop,
         pub caller: u32,
-        pub shell: process::Child,
     }
 
     impl ShellIn {
         pub(crate) fn start(dir: &Path) -> Self {
-            use std::io::BufRead as _;
-            let mut shell = process::Command::new("sh")
-                .args(["-c", "sleep 600 & echo $!; wait"])
-                .current_dir(dir)
-                .stdin(process::Stdio::null())
-                .stdout(process::Stdio::piped())
-                .spawn()
-                .expect("shell");
-            let mut line = String::new();
-            let _read = BufReader::new(shell.stdout.take().expect("stdout"))
-                .read_line(&mut line)
-                .expect("caller pid");
+            let scratch = dx_test_scratch::tempdir("dx-worktree-shell-");
+            let armed = scratch.path().join("caller.alive");
+            let shell = dx_test_scratch::KillOnDrop::new(
+                process::Command::new(dx_testing::process_probe())
+                    .args(["--spawn-descendant", "--descendant-hold"])
+                    .arg(format!("--descendant-alive-lock={}", armed.display()))
+                    .current_dir(dir)
+                    .stdin(process::Stdio::null())
+                    .spawn()
+                    .expect("shell"),
+            );
+            dx_testing::wait_armed(&armed);
+            let caller = procs::command_line_table()
+                .into_iter()
+                .map(|(pid, _)| pid)
+                .find(|pid| {
+                    procs::parent_and_name(*pid).is_some_and(|(parent, _)| parent == shell.id())
+                })
+                .expect("the shell's child");
             Self {
-                shell,
-                caller: line.trim().parse().expect("caller pid"),
+                _scratch: scratch,
+                _shell: shell,
+                caller,
             }
         }
     }
@@ -671,8 +681,6 @@ pub(crate) mod shell_in {
         fn drop(&mut self) {
             let caller = i32::try_from(self.caller).expect("pid");
             drop(signal(caller, SIGKILL));
-            drop(self.shell.kill());
-            drop(self.shell.wait());
         }
     }
 }
@@ -942,7 +950,7 @@ pub(crate) fn slot_one(listing: &ops::Listing) -> &ops::Row {
 }
 
 pub(crate) fn run_dx_in(pool: &Pool, slot: u32) -> SharedLease {
-    lease::acquire_shared_at(&pool.busy_path(slot), Duration::from_secs(10)).expect("busy lock")
+    lease::acquire_shared_at(&pool.busy_path(slot), time_left()).expect("busy lock")
 }
 
 pub(crate) fn output_base(roots: &Path, name: &str, workspace: &Path) -> PathBuf {
@@ -1278,7 +1286,7 @@ pub(crate) fn run_dx_at(pool: &Pool, host: &FakeHost, path: &Path) -> BusyHold {
         .parent()
         .expect("pool base")
         .to_path_buf();
-    hold_busy_at(&base, &record, Duration::from_secs(5), command_clock).expect("busy gate")
+    hold_busy_at(&base, &record, time_left(), command_clock).expect("busy gate")
 }
 
 pub(crate) fn finish_dx_at(host: &FakeHost, held: BusyHold) {

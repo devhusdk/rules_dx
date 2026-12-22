@@ -186,7 +186,10 @@ pub fn remove_install_base(dir: &Path, remove: impl FnOnce(&Path) -> bool) -> bo
     else {
         return false;
     };
-    try_lock_exclusive(&file).unwrap_or(false) && remove(dir) && std::fs::remove_file(&lock).is_ok()
+    // Why: a Bazel command that waits for the lock of an install that stays must not hold a deleted file.
+    try_lock_exclusive(&file).unwrap_or(false)
+        && remove(dir)
+        && (dir.exists() || std::fs::remove_file(&lock).is_ok())
 }
 
 #[inline]
@@ -206,6 +209,9 @@ pub fn empty_output_base(
     unused: impl FnOnce() -> bool,
     remove: impl Fn(&Path) -> bool,
 ) -> bool {
+    if is_link(dir) {
+        return false;
+    }
     match lock_output_base(dir) {
         Ok(Some(_lock)) => unused() && remove_contents(dir, remove),
         Ok(None) => false,

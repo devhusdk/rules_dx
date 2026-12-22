@@ -4,8 +4,8 @@ use crate::cache;
 use crate::configs::{stale_configs, still_stale};
 use crate::git;
 use crate::host::{
-    Host, OutputBase, Server, Snapshot, download_stores, is_gone, same_path, scan_install_bases,
-    scan_output_bases,
+    Host, INSTALL_BASE_MIN_AGE, OutputBase, Server, Snapshot, UnseenServers, download_stores,
+    install_name, is_gone, same_path, scan_install_bases, scan_output_bases,
 };
 use crate::keep::keep;
 use crate::pool::{Pool, Record};
@@ -14,7 +14,7 @@ use dx_atomic_fs::path_io::if_exists;
 use dx_os_sys::fs::lock_output_base;
 use std::fs;
 use std::fs::{DirEntry, File};
-use std::io;
+use std::io::{self, ErrorKind};
 use std::path::{Path, PathBuf};
 
 use super::apply::{prune_apply, stale_downloads};
@@ -22,10 +22,12 @@ use super::hold::holder_running;
 use super::list::{measure, prunable_slots};
 use super::reclaim::disk_low;
 use super::release::{bases_of, external_plan_reason, server_in};
+use super::sweep::{last_build, last_builds};
 use super::{
-    Applied, BaseOwner, DAY_SECS, PruneBase, PruneCache, PruneExternal, PruneKept, PruneKeptBase,
-    PrunePlan, PruneRelease, PruneSlot, Pruned, RELEASE_IDLE_SECS, RELEASE_LIVE_IDLE_SECS,
-    SOURCE_CHECKOUT_FILE, SOURCE_DIR, SOURCE_LOCK_FILE, STALE_AFTER_SECS, Trigger,
+    Applied, BaseOwner, DAY_SECS, HIDDEN, PruneBase, PruneCache, PruneExternal, PruneKept,
+    PruneKeptBase, PrunePlan, PruneRelease, PruneSlot, Pruned, RELEASE_IDLE_SECS,
+    RELEASE_LIVE_IDLE_SECS, SOURCE_CHECKOUT_FILE, SOURCE_DIR, SOURCE_LOCK_FILE, STALE_AFTER_SECS,
+    Trigger,
 };
 
 #[inline]
@@ -183,8 +185,9 @@ pub(super) fn last_activity(
         })
         .filter_map(|server| host.server_last_used(server))
         .chain(
-            bases_of(bases, path)
-                .into_iter()
+            bases
+                .iter()
+                .filter(|base| same_path(&base.workspace, path))
                 .filter_map(|base| host.base_last_used(&base.dir)),
         )
         .chain([
@@ -274,10 +277,7 @@ pub(super) fn plan_externals(
             continue;
         }
         let mut bytes = measure(host, &checkout.path)?;
-        for base in bases
-            .iter()
-            .filter(|base| same_path(&base.workspace, &checkout.path))
-        {
+        for base in bases_of(bases, &checkout.path) {
             bytes = bytes.saturating_add(measure(host, &base.dir)?);
         }
         externals.push(PruneExternal {
@@ -300,14 +300,21 @@ pub(super) fn plan_orphans(
         if !is_gone(&base.workspace) {
             continue;
         }
-        if base_in_use(servers, base) {
+        let served = base_in_use(servers, base);
+        if !served && !unused_for(host, base, DAY_SECS) {
+            continue;
+        }
+        let reason = served
+            .then_some("server")
+            .or_else(|| orphan_kept_because(host, base));
+        if let Some(reason) = reason {
             kept.push(PruneKeptBase {
                 dir: base.dir.clone(),
                 owner: BaseOwner::Orphan,
-                reason: "server",
+                reason,
                 workspace: base.workspace.clone(),
             });
-        } else if orphaned(host, base, DAY_SECS) {
+        } else {
             orphans.push(PruneBase {
                 bytes: measure(host, &base.dir)?,
                 dir: base.dir.clone(),
@@ -323,17 +330,27 @@ pub(super) fn plan_installs(
     host: &dyn Host,
     servers: &[Server],
     roots: &[PathBuf],
-) -> Result<Vec<PruneBase>, WorktreeError> {
+) -> Result<(Vec<PruneBase>, Vec<PruneKeptBase>), WorktreeError> {
     let mut installs = Vec::new();
-    for dir in unused_install_bases(servers, roots) {
-        installs.push(PruneBase {
-            bytes: measure(host, &dir)?,
-            workspace: dir.clone(),
-            dir,
-            owner: BaseOwner::Install,
-        });
+    let mut kept = Vec::new();
+    for (dir, used) in idle_install_bases(host, servers, roots) {
+        match used {
+            Some(true) => {}
+            Some(false) => installs.push(PruneBase {
+                bytes: measure(host, &dir)?,
+                workspace: dir.clone(),
+                dir,
+                owner: BaseOwner::Install,
+            }),
+            None => kept.push(PruneKeptBase {
+                workspace: dir.clone(),
+                dir,
+                owner: BaseOwner::Install,
+                reason: HIDDEN,
+            }),
+        }
     }
-    Ok(installs)
+    Ok((installs, kept))
 }
 
 pub(super) fn plan_bazel(pool: &Pool, host: &dyn Host) -> Result<Vec<PruneBase>, WorktreeError> {
@@ -455,16 +472,29 @@ pub(super) fn plan_sources(
         {
             continue;
         }
-        if owned.iter().any(|base| base_in_use(servers, base)) {
-            kept.extend(owned.iter().map(|base| PruneKeptBase {
-                dir: base.dir.clone(),
-                owner: BaseOwner::Source,
-                reason: "server",
-                workspace: checkout.clone(),
-            }));
+        let keep = |base: &OutputBase, reason| PruneKeptBase {
+            dir: base.dir.clone(),
+            owner: BaseOwner::Source,
+            reason,
+            workspace: checkout.clone(),
+        };
+        let used = if owned.iter().any(|base| base_in_use(servers, base)) {
+            Some("server")
+        } else {
+            owned
+                .iter()
+                .any(|base| server_hidden(host, base))
+                .then_some(HIDDEN)
+        };
+        if let Some(reason) = used {
+            kept.extend(owned.iter().map(|base| keep(base, reason)));
             continue;
         }
         for base in owned {
+            if let Some(reason) = base.kept_because() {
+                kept.push(keep(base, reason));
+                continue;
+            }
             rows.push(PruneBase {
                 bytes: measure(host, &base.dir)?,
                 dir: base.dir.clone(),
@@ -572,8 +602,27 @@ pub(super) fn plan_listed(
     bases: &[OutputBase],
     trigger: Trigger,
     slots: &[PruneSlot],
-) -> Result<Vec<PruneBase>, WorktreeError> {
+) -> Result<(Vec<PruneBase>, Vec<PruneKeptBase>), WorktreeError> {
     let mut listed_bases = Vec::new();
+    let mut kept = Vec::new();
+    if trigger == Trigger::OnDemand {
+        for record in pool.records().into_iter().filter(|record| !record.held) {
+            let path = pool.slot_path(record.slot);
+            kept.extend(
+                bases
+                    .iter()
+                    .filter(|base| same_path(&base.workspace, &path))
+                    .filter_map(|base| {
+                        Some(PruneKeptBase {
+                            dir: base.dir.clone(),
+                            owner: BaseOwner::Slot(record.slot),
+                            reason: base.kept_because()?,
+                            workspace: base.workspace.clone(),
+                        })
+                    }),
+            );
+        }
+    }
     for (slot, owned) in free_slot_bases(pool, host, bases, &[], trigger, |record| {
         slots.iter().any(|planned| planned.slot == record.slot)
     }) {
@@ -586,7 +635,7 @@ pub(super) fn plan_listed(
             });
         }
     }
-    Ok(listed_bases)
+    Ok((listed_bases, kept))
 }
 
 pub(super) fn plan_caches(
@@ -642,7 +691,9 @@ pub(super) fn plan_with_age(
     let default = git::default_base(&pool.main).ok().map(|base| base.commit);
     let (externals, kept_externals) = plan_externals(pool, host, &bases, default.as_deref())?;
     let (mut base_rows, mut kept_bases) = plan_orphans(host, &servers, &bases)?;
-    base_rows.extend(plan_installs(host, &servers, &roots)?);
+    let (installs, kept_installs) = plan_installs(host, &servers, &roots)?;
+    base_rows.extend(installs);
+    kept_bases.extend(kept_installs);
     let (sources, kept_sources) = plan_sources(pool, host, &servers, &bases, trigger)?;
     base_rows.extend(sources);
     kept_bases.extend(kept_sources);
@@ -652,7 +703,9 @@ pub(super) fn plan_with_age(
         now,
         download_age,
     )?;
-    base_rows.extend(plan_listed(pool, host, &bases, trigger, &slots)?);
+    let (listed, kept_listed) = plan_listed(pool, host, &bases, trigger, &slots)?;
+    base_rows.extend(listed);
+    kept_bases.extend(kept_listed);
     let configs = plan_configs(pool, host, &bases, &base_rows, &slots, &releases)?;
     base_rows.extend(configs);
     base_rows.extend(plan_bazel(pool, host)?);
@@ -732,19 +785,61 @@ pub(super) fn drop_config(
     .unwrap_or(Some("busy"))
 }
 
-pub(super) fn install_base_in_use(servers: &[Server], dir: &Path) -> bool {
+// Why: a container's server names its own path; an install base is named after its content, so the name still tells.
+fn install_base_in_use(servers: &[Server], dir: &Path) -> bool {
     servers.iter().any(|server| {
         server
             .install_base
             .as_deref()
-            .is_none_or(|used| same_path(used, dir))
+            .is_none_or(|used| install_name(used) == install_name(dir) || same_path(used, dir))
     })
 }
 
-pub(super) fn unused_install_bases(servers: &[Server], roots: &[PathBuf]) -> Vec<PathBuf> {
-    scan_install_bases(roots)
+pub(super) fn install_occupied(
+    host: &dyn Host,
+    servers: &[Server],
+    processes: &Snapshot<'_>,
+    dir: &Path,
+) -> Option<bool> {
+    if install_base_in_use(servers, dir) {
+        return Some(true);
+    }
+    if host.unseen_servers() != UnseenServers::None {
+        return None;
+    }
+    processes.inside(dir)
+}
+
+fn idle_install_bases(
+    host: &dyn Host,
+    servers: &[Server],
+    roots: &[PathBuf],
+) -> Vec<(PathBuf, Option<bool>)> {
+    let builds = last_builds(host, &scan_output_bases(roots));
+    let processes = Snapshot::new(host);
+    scan_install_bases(&host.install_roots(servers))
         .into_iter()
-        .filter(|dir| !install_base_in_use(servers, dir))
+        .filter(|dir| {
+            last_build(dir, &builds).is_none_or(|used| {
+                host.now().saturating_sub(used) >= INSTALL_BASE_MIN_AGE.as_secs()
+            })
+        })
+        .map(|dir| {
+            let used = install_occupied(host, servers, &processes, &dir);
+            (dir, used)
+        })
+        .collect()
+}
+
+pub(super) fn unused_install_bases(
+    host: &dyn Host,
+    servers: &[Server],
+    roots: &[PathBuf],
+) -> Vec<PathBuf> {
+    idle_install_bases(host, servers, roots)
+        .into_iter()
+        .filter(|(_, used)| *used == Some(false))
+        .map(|(dir, _)| dir)
         .collect()
 }
 
@@ -753,8 +848,23 @@ fn unused_secs(host: &dyn Host, base: &OutputBase) -> Option<u64> {
     Some(host.now().saturating_sub(used))
 }
 
+fn unused_for(host: &dyn Host, base: &OutputBase, min_unused: u64) -> bool {
+    unused_secs(host, base).is_some_and(|secs| secs >= min_unused)
+}
+
 pub(super) fn orphaned(host: &dyn Host, base: &OutputBase, min_unused: u64) -> bool {
-    is_gone(&base.workspace) && unused_secs(host, base).is_some_and(|secs| secs >= min_unused)
+    is_gone(&base.workspace)
+        && unused_for(host, base, min_unused)
+        && orphan_kept_because(host, base).is_none()
+}
+
+// Why: a workspace that is gone here can be a path inside a container.
+pub(super) fn orphan_kept_because(host: &dyn Host, base: &OutputBase) -> Option<&'static str> {
+    base.kept_because().or_else(|| {
+        let contained =
+            host.unseen_servers() != UnseenServers::None && named_server(base).is_some();
+        (contained || server_hidden(host, base)).then_some(HIDDEN)
+    })
 }
 
 pub(super) fn occupied(host: &dyn Host, base: &OutputBase) -> bool {
@@ -762,14 +872,32 @@ pub(super) fn occupied(host: &dyn Host, base: &OutputBase) -> bool {
 }
 
 fn server_hidden(host: &dyn Host, base: &OutputBase) -> bool {
-    !host.sees_host_processes() && !is_gone(&base.dir.join("server").join("server.pid.txt"))
+    let hidden = |text: &str| {
+        text.trim()
+            .parse()
+            .ok()
+            .is_none_or(|pid| host.process_hidden(pid))
+    };
+    let on_linux = || !is_gone(&base.dir.join("server").join("server.starttime"));
+    named_server(base).is_some_and(|text| match host.unseen_servers() {
+        UnseenServers::Any => true,
+        UnseenServers::InLinuxContainers => on_linux() || hidden(&text),
+        UnseenServers::None => hidden(&text),
+    })
+}
+
+// Why: a Bazel server halts once this file no longer holds its process ID, so each running server has one.
+fn named_server(base: &OutputBase) -> Option<String> {
+    match fs::read_to_string(base.dir.join("server").join("server.pid.txt")) {
+        Err(error) if error.kind() == ErrorKind::NotFound => None,
+        read => Some(read.unwrap_or_default()),
+    }
 }
 
 pub(super) fn base_in_use(servers: &[Server], base: &OutputBase) -> bool {
     servers.iter().any(|server| {
-        server
-            .output_base
-            .as_deref()
-            .is_some_and(|dir| same_path(dir, &base.dir))
+        server.output_base.as_deref().is_some_and(|dir| {
+            same_path(dir, &base.dir) || (dir.file_name() == base.dir.file_name() && !dir.exists())
+        })
     })
 }

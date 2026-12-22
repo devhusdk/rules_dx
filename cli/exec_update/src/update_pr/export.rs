@@ -14,18 +14,23 @@ pub(super) fn directory(root: &Path, dir: &str) -> Result<PathBuf, String> {
     Ok(path)
 }
 
-fn write_record(dir: &Path, branch: &str, record: &serde_json::Value) -> Result<PathBuf, DxError> {
+fn create_folder(dir: &Path, branch: &str) -> Result<PathBuf, DxError> {
     let folder = dir.join(branch);
-    let file = folder.join("update.json");
     fs::create_dir_all(&folder)
-        .and_then(|()| dx_atomic_fs::write_scratch(&file, record.to_string().as_bytes()))
-        .map_err(|error| DxError::from_io(format!("cannot write {}", file.display()), &error))?;
+        .map_err(|error| DxError::from_io(format!("cannot create {}", folder.display()), &error))?;
     Ok(folder)
 }
 
+fn write_record(folder: &Path, record: &serde_json::Value) -> Result<String, DxError> {
+    let file = folder.join("update.json");
+    dx_atomic_fs::write_scratch(&file, record.to_string().as_bytes())
+        .map_err(|error| DxError::from_io(format!("cannot write {}", file.display()), &error))?;
+    Ok(format!("exported to {}", folder.display()))
+}
+
 pub(super) fn close(dir: &Path, branch: &str, comment: &str) -> Result<String, DxError> {
-    write_record(dir, branch, &serde_json::json!({ "close": comment }))
-        .map(|folder| format!("exported to {}", folder.display()))
+    let folder = create_folder(dir, branch)?;
+    write_record(&folder, &serde_json::json!({ "close": comment }))
 }
 
 pub(super) fn update(
@@ -34,7 +39,7 @@ pub(super) fn update(
     (branch, sha): (&str, &str),
     record: &serde_json::Value,
 ) -> Result<String, DxError> {
-    let folder = write_record(dir, branch, record)?;
+    let folder = create_folder(dir, branch)?;
     let output = format!("--output={}", folder.join("changes.patch").display());
     let _written = git(&[
         "diff-tree",
@@ -46,5 +51,5 @@ pub(super) fn update(
         sha,
         "HEAD",
     ])?;
-    Ok(format!("exported to {}", folder.display()))
+    write_record(&folder, record)
 }

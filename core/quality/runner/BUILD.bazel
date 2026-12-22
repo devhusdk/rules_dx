@@ -235,6 +235,7 @@ rust_test(
         "src/real/tests/tool_env/analyzer_cases.rs",
         "src/real/tests/tool_env/case_tools.rs",
         "src/real/tests/tool_env/clean_runs.rs",
+        "src/real/tests/tool_env/crash_runs.rs",
         "src/real/tests/tool_env/finding_runs.rs",
         "src/real/tests/tool_env/formatter_cases.rs",
         "src/real/tests/tool_env/mod.rs",

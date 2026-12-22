@@ -22,7 +22,10 @@ use crate::update_outdated::registry_for;
 use crate::update_outdated::split_builtin;
 use alloc::collections::BTreeMap;
 use child_exits::ChildExits;
+use chrono::Datelike as _;
 use command::tail;
+use core::cell::RefCell;
+use core::mem;
 use core::time::Duration;
 use dx_adopt::dependency_sets;
 use dx_adopt::dependency_sets::Ecosystem;
@@ -94,8 +97,10 @@ impl Tools {
 
 struct Rules<'run> {
     automerge: Option<Level>,
+    day: usize,
     export: Option<PathBuf>,
     fetch: &'run dyn Fetch,
+    fixes_advisory: &'run dyn Fn(&Candidate) -> bool,
     max_prs: usize,
     patches: PatchDrops,
 }
@@ -253,17 +258,20 @@ fn run(
     if let Err(error) = checked {
         found.fail(patch_fix::UPSTREAM_TARGET, "", &error);
     }
-    let mut advisories = Advisories {
+    let today = audit_policy::today_utc(audit_today);
+    let day = day_number(&today);
+    let advisories = RefCell::new(Advisories {
         workspace,
-        today: audit_policy::today_utc(audit_today),
+        today,
         ecosystems: &ecosystems,
         loaded: BTreeMap::new(),
         found: Findings::default(),
-    };
-    let (kept, skipped) = filter(&found.candidates, &policy, &mut |candidate| {
-        patches.urgent(candidate) || advisories.fixed(candidate)
     });
-    found.merge(advisories.found);
+    let fixes_advisory = |candidate: &Candidate| advisories.borrow_mut().fixed(candidate);
+    let (kept, skipped) = filter(&found.candidates, &policy, &mut |candidate| {
+        patches.urgent(candidate) || fixes_advisory(candidate)
+    });
+    found.merge(mem::take(&mut advisories.borrow_mut().found));
     if let Err(exit) = emit_unknown(out, &found.unknown, json) {
         return exit;
     }
@@ -274,8 +282,10 @@ fn run(
     }
     let rules = Rules {
         automerge: Level::limit(invocation.automerge.as_deref().unwrap_or("patch")),
+        day,
         export,
         fetch,
+        fixes_advisory: &fixes_advisory,
         max_prs: invocation.max_prs.map_or(DEFAULT_MAX_PRS, usize::from),
         patches,
     };
@@ -338,7 +348,15 @@ fn run(
             );
         }
     };
+    found.merge(mem::take(&mut advisories.borrow_mut().found));
     report_outcomes(out, err, &outcomes, &found, json)
+}
+
+fn day_number(today: &str) -> usize {
+    chrono::NaiveDate::parse_from_str(today, "%Y-%m-%d")
+        .ok()
+        .and_then(|date| usize::try_from(date.num_days_from_ce()).ok())
+        .unwrap_or_default()
 }
 
 fn scope_of(full_sets: Vec<String>, found: &Findings) -> Scope {

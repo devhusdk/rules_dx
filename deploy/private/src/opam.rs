@@ -442,7 +442,8 @@ pub(crate) fn opam_main(
         return 1;
     }
     if OwnerGate::requested(|key: &str| env.or_empty(key)) {
-        let Some(secrets) = OPAM_GATE.live_secrets(|key: &str| env.or_empty(key), None) else {
+        let Some(secrets) = OPAM_GATE.live_secrets(|key: &str| env.or_empty(key), Some(version))
+        else {
             return 1;
         };
         return match opam_live_pull_request(
@@ -608,19 +609,34 @@ mod tests {
         );
     }
 
+    fn launch_demo(dir: &Path, version: &str, env: &Env) -> i32 {
+        let opam = dx_testing::path_text(&stub_opam(dir, "succeed"));
+        let text = format!("opam-version: \"2.0\"\nname: \"demo\"\nversion: \"{version}\"\n");
+        let file = dx_testing::path_text(&dx_testing::write_at(dir, "demo.opam", text));
+        let argv = ["prog".to_owned(), dx_testing::path_text(&dir.join("out"))];
+        opam_main(env, &opam, &file, "demo", "demo", version, &argv)
+    }
+
     #[test]
     fn a_live_run_without_approval_opens_no_pull_request() {
         let scratch = crate::test_support::scratch_dir();
-        let dir = scratch.path();
-        let opam = dx_testing::path_text(&stub_opam(dir, "succeed"));
-        let text = "opam-version: \"2.0\"\nname: \"demo\"\nversion: \"1.0.0\"\n";
-        let file = dx_testing::path_text(&dx_testing::write_at(dir, "demo.opam", text));
-        let argv = ["prog".to_owned(), dx_testing::path_text(&dir.join("out"))];
         crate::test_support::assert_needs_approval(
             "opam::tests::a_live_run_without_approval_opens_no_pull_request",
             &OPAM_GATE,
-            dir,
-            |env| opam_main(env, &opam, &file, "demo", "demo", "1.0.0", &argv),
+            scratch.path(),
+            |env| launch_demo(scratch.path(), "1.0.0", env),
+        );
+    }
+
+    #[test]
+    fn a_live_run_of_a_placeholder_version_opens_no_pull_request() {
+        let scratch = crate::test_support::scratch_dir();
+        crate::test_support::assert_refuses_placeholder(
+            "opam::tests::a_live_run_of_a_placeholder_version_opens_no_pull_request",
+            &OPAM_GATE,
+            "0.0.0",
+            scratch.path(),
+            |env| launch_demo(scratch.path(), "0.0.0", env),
         );
     }
 

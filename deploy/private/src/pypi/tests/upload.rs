@@ -1,9 +1,9 @@
-use super::upload_fixture;
+use super::{upload_fixture, wheel_bytes};
 use crate::Env;
 use crate::pypi::auth::{PypiAuth, pypi_auth, pypi_credentials, pypi_scrub};
-use crate::pypi::pypi_main;
 use crate::pypi::upload::{PypiUpload, pypi_duplicate_note, pypi_upload};
-use crate::test_support::{fake_env, scratch_dir, stub_tool};
+use crate::pypi::{PYPI_GATE, pypi_main};
+use crate::test_support::{assert_refuses_placeholder, fake_env, scratch_dir, stub_tool};
 use dx_testing::{path_text, sidecar_named, sidecar_reply};
 use std::fs;
 use std::path::Path;
@@ -290,6 +290,22 @@ fn pypi_token_reaches_twine_in_the_environment_only() {
     for line in ["TWINE_USERNAME=__token__", "TWINE_PASSWORD=pypi-s3cret"] {
         assert!(vars.lines().any(|var| var == line), "missing {line}");
     }
+}
+
+#[test]
+fn a_live_run_of_a_placeholder_version_is_refused() {
+    let scratch = scratch_dir();
+    let dir = scratch.path();
+    let wheel = "pkg-0.0.0-py3-none-any.whl";
+    fs::write(dir.join(wheel), wheel_bytes(&[])).expect("wheel");
+    let argv = ["prog".to_owned(), path_text(&dir.join("out"))];
+    assert_refuses_placeholder(
+        "pypi::tests::upload::a_live_run_of_a_placeholder_version_is_refused",
+        &PYPI_GATE,
+        "0.0.0",
+        dir,
+        |env| pypi_main(env, wheel, "", "pkg", "https://pypi.invalid", &argv),
+    );
 }
 
 #[test]

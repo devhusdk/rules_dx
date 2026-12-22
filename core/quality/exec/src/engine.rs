@@ -113,24 +113,27 @@ impl Engine<'_> {
     }
 
     fn captured(
-        tool: &str,
+        stage: &Stage,
         command: &Command,
+        out: &Output,
         root: &str,
         exec_root: &str,
         roots: &[Root<'_>],
     ) -> Result<BTreeMap<String, Vec<u8>>, ExecError> {
+        let tool = &stage.tool;
         let mut files = BTreeMap::new();
         for template in &command.outputs {
             let path = expanded(template, root, exec_root);
-            match fs::read(&path) {
-                Ok(bytes) => {
-                    let name =
-                        String::from_utf8_lossy(&tokenized(path.as_bytes(), roots)).into_owned();
-                    let _unused = files.insert(name, bytes);
+            let name = String::from_utf8_lossy(&tokenized(path.as_bytes(), roots)).into_owned();
+            let bytes = fs::read(&path).map_err(|err| match err.kind() {
+                io::ErrorKind::NotFound => {
+                    crashed(stage, &format!("check did not write {name}"), &printed(out))
                 }
-                Err(err) if err.kind() == io::ErrorKind::NotFound => {}
-                Err(err) => return Err(failed(tool, format!("read output {path}: {err}"))),
-            }
+                _ => failed(tool, format!("read output {path}: {err}")),
+            })?;
+            fs::remove_file(&path)
+                .map_err(|err| failed(tool, format!("remove output {path}: {err}")))?;
+            let _unused = files.insert(name, bytes);
         }
         Ok(files)
     }
@@ -451,7 +454,7 @@ impl Engine<'_> {
     }
 
     fn record(
-        tool: &str,
+        stage: &Stage,
         command: &Command,
         spawned: Spawned,
         root: &str,
@@ -460,7 +463,7 @@ impl Engine<'_> {
         (origin, step): (Origin<'_>, usize),
     ) -> Result<Run, ExecError> {
         let roots = spawned.roots(root, exec_root);
-        let files = Self::captured(tool, command, root, exec_root, &roots)?;
+        let files = Self::captured(stage, command, &spawned.out, root, exec_root, &roots)?;
         let fixed = |bytes: &[u8]| scrubbed(&tokenized(bytes, &roots), &command.scrub);
         let stdout = fixed(&spawned.out.stdout);
         Ok(Run {
@@ -515,7 +518,7 @@ impl Engine<'_> {
             let spawned = self.spawn(tool, &step.command, scratch, &paths)?;
             passed &= finished(stage, "check", &step.results, &spawned.out, &paths)? == 0i32;
             runs.push(Self::record(
-                tool,
+                stage,
                 &step.command,
                 spawned,
                 root,
@@ -837,7 +840,7 @@ impl Engine<'_> {
                 }
             }
             runs.push(Self::record(
-                tool,
+                stage,
                 &step.command,
                 spawned,
                 root,

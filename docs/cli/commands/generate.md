@@ -207,7 +207,27 @@ When `.dx/BUILD.bazel` from `dx generate` already has a `dx_tool_config(tool = "
 
 `dx_ignore_import` takes every language `dx generate` writes rules for, including schema languages such as `protobuf` and `avro`. An unknown language fails, and the error lists the accepted ones.
 
-`dx_external` ecosystems: `go` (`go.mod`, no repo), `maven` (`maven_install.json`, repo `maven`), `python` (`uv.lock`, repo `pypi`), `pub` (`pubspec.lock`, repo `pub_deps`), `dub` (`dub.json` with `dub.selections.json`, repo `dub`), `npm` (root `package.json`). Repeat the line to use several files. `off` drops an inherited file. Without the directive, a `go.mod`, `maven_install.json`, `uv.lock`, `pubspec.lock`, or root `package.json` applies to its directory and below. When an import is unresolved but such a file in another directory provides it, the error names the `dx_external` line to add.
+Most repositories need no `dx_external`. Each file below applies to its own directory and the ones under it:
+
+| Ecosystem | File | Default `<repo>` |
+| --- | --- | --- |
+| `composer` | `composer.lock.json` | `composer` |
+| `cpan` | `cpan.lock.json` | `cpan` |
+| `dub` | `dub.lock.json` | `dub` |
+| `go` | `go.mod` | none; the directive takes no `<repo>` |
+| `hex` | `hex.lock.json` | `hex` |
+| `luarocks` | `luarocks.lock.json` | `rocks` |
+| `maven` | `maven_install.json` | `maven` |
+| `npm` | `package.json` at the root, beside a `pnpm-lock.yaml` or in a pnpm workspace member | none; the directive takes no `<repo>` |
+| `nuget` | `nuget.lock.json` | `nuget` |
+| `pub` | `pubspec.lock` | `pub_deps` |
+| `python` | `uv.lock` | `pypi` |
+| `swiftpm` | `swiftpm.lock.json` | `swiftpkg` |
+| `zig` | `zig.lock.json` | `zig` |
+
+A lock of `composer`, `cpan`, `dub`, `luarocks`, `swiftpm` or `zig` below the root has the default `<repo>_<directory>`, with `/` written as `.`, such as `dub_tools.app`.
+
+Use `dx_external` when the file is in another directory or your hub has another name. Repeat the line to use several files. `off` drops an inherited file. When an import is unresolved but such a file in another directory provides it, the error names the `dx_external` line to add.
 
 ```starlark
 # gazelle:dx_external maven third_party/jvm/maven_install.json maven
@@ -241,9 +261,11 @@ An import resolves in this order:
 | `java`, `kotlin`, `scala` | `maven_install.json`, as `@maven//:<group>_<artifact>`. A package in several artifacts needs a `resolve` mapping. |
 | `rust` | `Cargo.toml`. A target that uses every crate in its scope, or a crate from a `[target.*]` table, gets `all_crate_deps`; otherwise it lists the crates it uses as `@<hub>//<package>`. An undeclared `runfiles` resolves to `@rules_rust//rust/runfiles`. When the root `MODULE.bazel` imports `rules_rust_prost` with `use_repo`, an undeclared `prost`, `prost_types` or `tonic` resolves to `@rules_dx//rust:<crate>`. |
 | `python` | `uv.lock`, as `@pypi//<name>`. Lowercase the name and replace `-`, `_`, `.` with `_`. A different import name needs a `resolve` mapping. |
-| `javascript`, `typescript` | Root `package.json`, as `//:node_modules/<package>`. |
+| `javascript`, `typescript` | `package.json`, as `//<its directory>:node_modules/<package>`. |
 | `julia` | `[deps]` of `Project.toml`. Anything else needs a `resolve` line. |
-| `csharp`, `fsharp`, `lua`, `ruby`, `perl`, `php`, others | One `resolve` line per import. |
+| `dart` | `pubspec.lock`, as `@pub_deps//:<package>`. |
+| `csharp`, `d`, `elixir`, `lua`, `perl`, `php`, `swift`, `zig` | The lock of the language in the table above, as `@<repo>//<package>`. |
+| `erlang`, `fsharp`, `haskell`, `powershell`, `ruby` | One `resolve` line per import. |
 
 ## Generated targets by language
 

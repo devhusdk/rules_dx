@@ -47,7 +47,7 @@ List your packages in a `paket.dependencies` file. Then:
 `dx generate` writes `csharp_library`, `csharp_binary` and `csharp_test`
 targets from your `.cs` files and their `using` directives. A `using` of a
 namespace that a local library declares resolves to that library. Any other
-namespace resolves to the package in `paket.lock` named after it, so
+namespace resolves to the package in `nuget.lock.json` named after it, so
 `Newtonsoft.Json.Linq` resolves to `newtonsoft.json`.
 
 The `csharp/tests/fixtures/adopt_csharp` tree shows a full run.

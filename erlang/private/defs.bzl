@@ -12,7 +12,7 @@ load("//core:platform_key.bzl", "SHARED_LIBRARY_SUFFIXES", "on_windows", "target
 load("//core:rlocation.bzl", "runfiles_path")
 load("//core:wrapper.bzl", "dx_binary_forward_kwargs", "dx_binary_upstream_kwargs", "dx_executable_forward_rule", "dx_forward_data_attr", "dx_forward_spec", "dx_forwarded_run_environment", "dx_language_kwargs", "dx_language_spec", "dx_lcov_merger_attr", "dx_library_forward_rule", "dx_private_dep_rule", "dx_quality_sources", "dx_test_forward_kwargs", "dx_test_upstream_kwargs", "dx_upstream_tags", "dx_wrap", "dx_wrap_test")
 load("//core/quality:sources.bzl", "QualitySourcesInfo")
-load("//erlang/private:beam.bzl", "beam_info")
+load("//erlang/private:beam.bzl", "NIFS_ATTR", "beam_providers")
 load("//erlang/private:providers.bzl", "BeamInfo", "ErlangNifInfo", "OtpToolInfo", "flat_deps", _ErlangAppInfo = "ErlangAppInfo")
 load("//erlang/private/toolchain:otp.bzl", "otp_runfiles")
 load("//erlang/private/toolchain:pins.bzl", "CELLS", "OTP_DIALYZER_UNPORTED_CELLS", "OTP_NIF_UNPORTED_CELLS")
@@ -21,7 +21,7 @@ load(":compile.bzl", _DEFAULT_ERLC_OPTS = "DEFAULT_ERLC_OPTS", _DEFAULT_TEST_ERL
 load(":ct.bzl", _ct_test = "ct_test")
 load(":escript.bzl", _escript_archive = "escript_archive")
 load(":eunit.bzl", _eunit_test = "eunit_test")
-load(":kwargs.bzl", "erlang_app_forward_kwargs", "erlang_bytecode_kwargs", "erlang_erlc_kwargs", "erlang_kwargs", "nif_library_name", "release_priv_path", _ERLANG_CELLS = "ERLANG_CELLS", _ERLANG_COMPATIBLE_WITH = "ERLANG_COMPATIBLE_WITH")
+load(":kwargs.bzl", "beam_app_forward_kwargs", "erlang_bytecode_kwargs", "erlang_erlc_kwargs", "erlang_kwargs", "is_label", "nif_library_name", "nif_priv", "release_priv_path", _ERLANG_CELLS = "ERLANG_CELLS", _ERLANG_COMPATIBLE_WITH = "ERLANG_COMPATIBLE_WITH")
 load(":launch.bzl", _otp_launch_descriptor = "otp_launch_descriptor")
 load(":xrl_yrl.bzl", _erlang_xrl_yrl = "erlang_xrl_yrl")
 
@@ -52,24 +52,14 @@ _SPECS = [("erlang", ["erl", "hrl"])]
 
 _EXTS = [".erl", ".hrl"]
 
-def _beam_info(ctx, upstream):
-    nifs = [nif[ErlangNifInfo] for nif in ctx.attr.nifs]
-    return [ErlangNifInfo(
-        libraries = depset(transitive = [nif.libraries for nif in nifs]),
-        objects_lists = depset(transitive = [nif.objects_lists for nif in nifs]),
-    ), beam_info(upstream, [])]
-
 _ERLANG = dx_language_spec(what = "erlang_*", quality_specs = _SPECS, allow_files = _EXTS)
 
 _erlang_app_forward = dx_library_forward_rule(
     _ERLANG,
     dx_forward_spec(
-        extra_providers = _beam_info,
+        extra_providers = beam_providers,
         provides = [_ErlangAppInfo, BeamInfo, ErlangNifInfo, DefaultInfo, InstrumentedFilesInfo, QualitySourcesInfo],
-        extra_attrs = {"nifs": attr.label_list(
-            doc = "erlang_nif targets this app loads from its priv directory.",
-            providers = [ErlangNifInfo],
-        )},
+        extra_attrs = NIFS_ATTR,
         required_providers = [(_ErlangAppInfo, "ErlangAppInfo")],
         upstream_providers = [[_ErlangAppInfo]],
         runtime = "besteffort",
@@ -227,9 +217,6 @@ def ct_suite_source(suite_name):
     """Returns the source file one Common Test suite compiles."""
     return "test/" + suite_name + ".erl"
 
-def _is_label(entry):
-    return entry.startswith(":") or entry.startswith("//") or entry.startswith("@")
-
 def _listed(kwargs, attrs):
     entries = []
     for attr in attrs:
@@ -244,7 +231,7 @@ def app_sources(kwargs, glob = None):
     if kwargs.get("beam_files") != None:
         return []
     glob = glob if glob != None else native.glob
-    excluded = [entry for entry in _listed(kwargs, ["extra_srcs", "extra_hdrs"]) if not _is_label(entry)]
+    excluded = [entry for entry in _listed(kwargs, ["extra_srcs", "extra_hdrs"]) if not is_label(entry)]
     return glob(ERLANG_SOURCE_GLOBS, exclude = excluded, allow_empty = True)
 
 def _app(upstream_macro, defaults, name, testonly, visibility, kwargs):
@@ -253,13 +240,13 @@ def _app(upstream_macro, defaults, name, testonly, visibility, kwargs):
     nifs = kwargs.pop("nifs", [])
     if nifs:
         if kwargs.get("srcs") != None:
-            extra = kwargs.pop("extra_priv", [])
-            kwargs["priv"] = native.glob(["priv/**/*"], exclude = [e for e in extra if not _is_label(e)], allow_empty = True) + extra + nifs
+            kwargs["priv"] = nif_priv(kwargs, nifs)
+            kwargs.pop("extra_priv", None)
         else:
             kwargs["extra_priv"] = list(kwargs.get("extra_priv", [])) + nifs
     owned = app_sources(kwargs)
     upstream_macro(name = name + "_upstream", testonly = testonly, tags = dx_upstream_tags(tags), **kwargs)
-    forward_kwargs = erlang_app_forward_kwargs(testonly, nifs, tags, kwargs)
+    forward_kwargs = beam_app_forward_kwargs(testonly, nifs, tags, kwargs)
     _erlang_app_forward(
         name = name,
         upstream = ":" + name + "_upstream",

@@ -133,9 +133,9 @@ dx has no suppression of its own. Use the tool's native inline form:
 
 ## Choose tools
 
-Pick the tools in `dx.toml` at the workspace root. dx writes
-`.dx/BUILD.bazel` from it, with the workspace policy and a config target for
-each root tool config. Never edit `.dx/`; it is generated.
+Pick the tools in `dx.toml` at the workspace root. dx writes your choices to
+`.dx/bazelrc`, and each root tool config such as `ruff.toml` is used as it is.
+Never edit `.dx/`; it is generated.
 
 ```toml
 [families.toml]
@@ -570,6 +570,8 @@ Set `root` and `baseline_root` when a library owns more than one schema.
 Each tool reads its own native config file at the repo root. The table lists the file, whether dx can extend the dx base from it, and where the shipped config comes from. Tag a target `no-lint` or `no-format` to skip it.
 
 A bound ruff config runs with its own directory as the project root, the same as ruff's own discovery, so `src`, `exclude` and `per-file-ignores` resolve against that directory.
+
+The path in `extend` of a root `ruff.toml` and in `StylesPath` of a root `.vale.ini` must exist inside the repo. When it does not, only the actions that run that tool fail, and the error names the path.
 
 A bound regal config may not set `capabilities.from.url`, use YAML aliases, merge keys or tags. `capabilities.from.file` must be a relative forward-slash path without `.` or `..` segments. Use `capabilities.from.engine` and `version` to pin capabilities.
 

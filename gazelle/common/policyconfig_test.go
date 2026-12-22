@@ -4,54 +4,31 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+
+	"github.com/bazelbuild/bazel-gazelle/config"
 )
 
-func TestInitOwnedConfigs(t *testing.T) {
-	root := t.TempDir()
-	if got := InitOwnedConfigs(root); got != nil {
-		t.Errorf("missing file = %v, want nil", got)
+func TestBindsRootConfigs(t *testing.T) {
+	cfg := config.New()
+	cfg.RepoRoot = t.TempDir()
+	if BindsRootConfigs(cfg) {
+		t.Error("a workspace without .dx/bazelrc binds its root configs")
 	}
-	dir := filepath.Join(root, ".dx")
-	if err := os.MkdirAll(dir, 0o755); err != nil {
+	rc := filepath.Join(cfg.RepoRoot, ".dx", "bazelrc")
+	if err := os.MkdirAll(filepath.Dir(rc), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	build := `load("@rules_dx//core:defs.bzl", "dx_generated_policy", "dx_tool_config")
-
-dx_tool_config(
-    name = "ruff",
-    src = "//:ruff.toml",
-    data = ["ruff/config.toml"],
-    tool = "ruff",
-)
-
-dx_tool_config(
-    name = "eslint",
-    src = "//:eslint.config.mjs",
-    tool = "eslint",
-)
-
-dx_generated_policy(
-    name = "policy",
-    configs = [
-        ":ruff",
-        ":eslint",
-    ],
-)
-`
-	if err := os.WriteFile(filepath.Join(dir, "BUILD.bazel"), []byte(build), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	got := InitOwnedConfigs(root)
-	if len(got) != 2 || got["ruff"] != "//:ruff.toml" || got["eslint"] != "//:eslint.config.mjs" {
-		t.Errorf("InitOwnedConfigs = %v", got)
-	}
-	if _, ok := got["policy"]; ok {
-		t.Errorf("InitOwnedConfigs read the policy rule: %v", got)
-	}
-	if err := os.WriteFile(filepath.Join(dir, "BUILD.bazel"), []byte("dx_tool_config(\n"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	if got := InitOwnedConfigs(root); got != nil {
-		t.Errorf("unparsable file = %v, want nil", got)
+	for text, want := range map[string]bool{
+		"build --verbose_failures\n":                                           false,
+		"# common --repo_env=DX_FAMILIES=go\n":                                 false,
+		"build --verbose_failures\ncommon --repo_env=DX_FAMILIES=go,python\n":  true,
+		"build --verbose_failures\r\ncommon --repo_env=DX_FAMILIES=python\r\n": true,
+	} {
+		if err := os.WriteFile(rc, []byte(text), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if got := BindsRootConfigs(cfg); got != want {
+			t.Errorf("%q: BindsRootConfigs = %v, want %v", text, got, want)
+		}
 	}
 }

@@ -10,12 +10,11 @@ mod tests {
             dx_adopt::detected_families(&dx_adopt::SourceTree::changing(&root))
         })
         .unwrap_or_else(|error| panic!("dx generate: {error}"));
-        for path in [".dx/BUILD.bazel", ".dx/bazelrc"] {
-            let have = fs::read(root.join(path)).unwrap_or_else(|error| panic!("{path}: {error}"));
-            assert!(
-                planned.get(path) == Some(&have),
-                "{path} differs from the dx generate output; run `dx check --apply`"
-            );
-        }
+        let path = ".dx/bazelrc";
+        let have = fs::read(root.join(path)).unwrap_or_else(|error| panic!("{path}: {error}"));
+        assert!(
+            planned.get(path) == Some(&have),
+            "{path} differs from the dx generate output; run `dx check --apply`"
+        );
     }
 }

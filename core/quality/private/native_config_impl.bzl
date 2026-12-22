@@ -71,9 +71,11 @@ def staged_config_rel(tool_id, config_rel):
     directory, slash, _ = config_rel.rpartition("/")
     return directory + slash + name
 
+WORKSPACE_FILES_ROOT = "../%s/" % Label("@dx_workspace//:BUILD.bazel").repo_name
+
 def native_config_scratch_rel(short_path):
-    """Maps a short_path to a scratch-relative path ('../repo/p' -> '_external/repo/p'), or None if it still escapes."""
-    rel = short_path
+    """Maps a short_path to a scratch-relative path ('../repo/p' -> '_external/repo/p', a file of @dx_workspace to its workspace path), or None if it still escapes."""
+    rel = short_path.removeprefix(WORKSPACE_FILES_ROOT)
     if rel.startswith("../"):
         rel = "_external/" + rel[3:]
     if ".." in rel.split("/"):

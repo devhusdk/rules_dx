@@ -68,6 +68,9 @@ func separateTestNames(c *config.Config, file *rule.File, gen []*rule.Rule) {
 				return r
 			}
 		}
+		if existing[name] != nil {
+			return nil
+		}
 		for _, r := range claimants {
 			if unitTestOf(r) == "" {
 				return r
@@ -75,9 +78,13 @@ func separateTestNames(c *config.Config, file *rule.File, gen []*rule.Rule) {
 		}
 		return claimants[0]
 	}
+	clashing := make(map[string]bool)
+	for name, claimants := range byName {
+		clashing[name] = len(claimants) > 1
+	}
 	for _, r := range gen {
 		old := r.Name()
-		if r.Kind() != testKind || len(byName[old]) < 2 || keeper(old) == r {
+		if r.Kind() != testKind || !clashing[old] || keeper(old) == r {
 			continue
 		}
 		qualifier := "_integration"

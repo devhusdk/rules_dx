@@ -2329,10 +2329,10 @@ single_version_override(
     patch_strip = 1,
     patches = [
         "//patches/rules_flutter:lock_extension.patch",
+        "//patches/rules_flutter:dev_root_directories.patch",
         "//patches/rules_flutter:registered_toolchains_lazy.patch",
         "//patches/rules_flutter:fetch_spokes_in_parallel.patch",
         "//patches/rules_flutter:fetch_library_dependencies_in_parallel.patch",
-        "//patches/rules_flutter:dev_root_directories.patch",
     ],
     version = "0.4.1",
 )

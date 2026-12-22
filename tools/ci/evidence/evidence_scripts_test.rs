@@ -2,6 +2,7 @@
 mod tests {
     use dx_test_scratch::TempDir;
     use dx_testing::CommandExt as _;
+    use std::fs;
     use std::path::Path;
     use std::process::{Command, Output};
 
@@ -290,10 +291,16 @@ mod tests {
         let harness = Harness::new("bazel", INSTALLED);
         dx_testing::assert_success(&task(
             &harness,
-            &[("DX_RELOCATE", "true"), ("DX_TASK", "build")],
+            &[
+                ("DX_RELOCATE", "true"),
+                ("DX_TASK", "build"),
+                ("HOME", "/host/home"),
+            ],
         ));
         let work = harness.work().display();
-        let base = format!("--output_user_root=/root --output_base={work}/relocated-base");
+        let base = format!(
+            "--output_user_root=/root --output_base={work}/relocated-base --nohome_rc --bazelrc=/host/home/.bazelrc"
+        );
         let calls = harness.calls();
         assert_eq!(calls.len(), 7, "{calls:?}");
         assert!(calls[0].starts_with("build "), "{calls:?}");
@@ -326,28 +333,46 @@ mod tests {
         );
     }
 
-    #[test]
-    fn a_relocated_build_sees_another_user_locale_and_temp_directory() {
-        let host = [
-            ("JAVA_HOME", "/host/java"),
-            ("LANG", "C.UTF-8"),
-            ("LOGNAME", "runner"),
-            ("TEMP", "/host/tmp"),
-            ("TMP", "/host/tmp"),
-            ("TMPDIR", "/host/tmp"),
-            ("TZ", "UTC"),
-            ("USER", "runner"),
-            ("USERNAME", "runner"),
-        ];
-        let harness = Harness::new(
-            "bazel",
-            &format!(
-                "case \"$*\" in\n  *_file=*/first.exec.log*) env > \"$RUNNER_TEMP/first.env\" ;;\n  *_file=*/relocated.exec.log*) env > \"$RUNNER_TEMP/relocated.env\" ;;\nesac\n{INSTALLED}"
-            ),
+    const TOOLS_AND_ENV: &str = "case \"$*\" in\n  *_file=*/first.exec.log*) seen=first ;;\n  *_file=*/relocated.exec.log*) seen=relocated ;;\n  *) exit 0 ;;\nesac\nenv > \"$RUNNER_TEMP/$seen.env\"\nfor tool in bazel env; do command -v \"$tool\"; done > \"$RUNNER_TEMP/$seen.tools\"\n";
+
+    const HOST: [(&str, &str); 11] = [
+        ("HOME", "/host/home"),
+        ("JAVA_HOME", "/host/java"),
+        ("LANG", "C.UTF-8"),
+        ("LOGNAME", "runner"),
+        ("TEMP", "/host/tmp"),
+        ("TMP", "/host/tmp"),
+        ("TMPDIR", "/host/tmp"),
+        ("TZ", "UTC"),
+        ("USER", "runner"),
+        ("USERNAME", "runner"),
+        ("USERPROFILE", "/host/home"),
+    ];
+
+    fn relocated_on(os: &str) -> Harness {
+        let harness = Harness::new("bazel", &format!("{INSTALLED}{TOOLS_AND_ENV}"));
+        let bin = harness.work().join("bin");
+        dx_testing::shell_script(
+            &bin.join("cygpath"),
+            "case \"$1\" in\n  -S) echo \"$RUNNER_TEMP/bin\" ;;\n  -m) printf '%s\\n' \"$3\" | sed 's#^#C:#; s#:/#;C:/#2g' ;;\n  -u) printf '%s\\n' \"$3\" | sed \"s#P:/#$RUNNER_TEMP/drive/#g; s#;#:#g\" ;;\nesac\n",
         );
-        let mut env = vec![("DX_RELOCATE", "true"), ("DX_TASK", "build")];
-        env.extend_from_slice(&host);
+        dx_testing::shell_script(
+            &bin.join("subst.exe"),
+            "[ \"$*\" = 'P: C:\\' ] && ln -s / \"$RUNNER_TEMP/drive\"\n",
+        );
+        let mut env = vec![
+            ("DX_RELOCATE", "true"),
+            ("DX_TASK", "build"),
+            ("RUNNER_OS", os),
+        ];
+        env.extend_from_slice(&HOST);
         dx_testing::assert_success(&task(&harness, &env));
+        harness
+    }
+
+    #[test]
+    fn a_relocated_build_sees_another_user_home_locale_and_temp_directory() {
+        let harness = relocated_on("Linux");
         let [first, relocated] = ["first.env", "relocated.env"].map(|name| harness.read(name));
         let mut changed: Vec<&str> = first
             .lines()
@@ -355,17 +380,42 @@ mod tests {
             .filter_map(|line| line.split_once('=').map(|(name, _)| name))
             .collect();
         changed.sort_unstable();
-        let mut expected: Vec<&str> = host.iter().map(|(name, _)| *name).collect();
-        expected.push("PATH");
+        let mut expected: Vec<&str> = HOST.iter().map(|(name, _)| *name).collect();
+        expected.extend(["PATH", "_"]);
         expected.sort_unstable();
         assert_eq!(changed, expected);
+        for name in ["other-home", "other-temp"] {
+            assert!(harness.work().join(name).is_dir(), "{name}");
+        }
+        let calls = harness.calls();
         let temp = harness.work().join("other-temp");
-        assert!(temp.is_dir());
         assert!(
-            harness.calls()[4].contains(&format!(" --sandbox_writable_path={} ", temp.display())),
-            "{:?}",
-            harness.calls()
+            calls[4].contains(&format!(" --sandbox_writable_path={} ", temp.display())),
+            "{calls:?}"
         );
+        assert!(
+            calls[4].ends_with(" --config=x --y --repo_env=JAVA_HOME=/dx-other-java"),
+            "{calls:?}"
+        );
+    }
+
+    #[test]
+    fn a_relocated_build_finds_the_same_host_tools_at_other_paths() {
+        for os in ["Linux", "Windows"] {
+            let harness = relocated_on(os);
+            let [first, relocated] =
+                ["first.tools", "relocated.tools"].map(|name| harness.read(name));
+            assert_eq!(first.lines().count(), 2, "{os}: {first}");
+            assert_eq!(relocated.lines().count(), 2, "{os}: {relocated}");
+            for (before, after) in first.lines().zip(relocated.lines()) {
+                assert_ne!(before, after, "{os}");
+                assert_eq!(
+                    fs::canonicalize(before).unwrap(),
+                    fs::canonicalize(after).unwrap(),
+                    "{os}"
+                );
+            }
+        }
     }
 
     const COVERED: &str = "case \"$*\" in\n  query*) echo //a:lib ;;\n  *off*starlark*) echo False ;;\n  *starlark*) echo True ;;\n  *.query) printf '%s\\n' '//a:build (abc12)' '//a:off (def34)'; exit \"${QUERY_EXIT-0}\" ;;\n  *.path) echo path ;;\nesac\n";

@@ -540,9 +540,20 @@ mod tests {
         code: Option<i32>,
         files: &[&str],
     ) -> Result<Vec<FileFinding>, ParseError> {
-        drop(helm::parse_helm_template_error(input, "", files));
+        let values: Vec<(&str, &str)> = files.iter().map(|file| (*file, *file)).collect();
+        let chart = helm::Chart {
+            dir: "",
+            files,
+            values: &values,
+        };
         drop(helm::split_rendered(input));
-        helm::parse_helm_lint(input, code, "", files)
+        let linted = helm::parse_helm_lint(input, input, code, &chart);
+        drop(helm::parse_helm_template_error(
+            input,
+            &chart,
+            linted.as_deref().unwrap_or_default(),
+        ));
+        linted
     }
 
     fn fuzz_jet(
@@ -678,7 +689,14 @@ mod tests {
         code: Option<i32>,
         files: &[&str],
     ) -> Result<Vec<FileFinding>, ParseError> {
-        cue::parse_cue_vet(input, input, code, files, files, Path::new("/"))
+        let first = files.first().copied().unwrap_or_default();
+        let vetted = cue::VetFiles {
+            known: files,
+            module: first,
+            owned: files,
+            package: first,
+        };
+        cue::parse_cue_vet(input, input, code, &vetted, Path::new("/"))
     }
 
     fn fuzz_bicep_lint(

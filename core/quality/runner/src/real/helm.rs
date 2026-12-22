@@ -1,4 +1,6 @@
-use quality_adapter::parsers::helm::{parse_helm_lint, parse_helm_template_error, split_rendered};
+use quality_adapter::parsers::helm::{
+    Chart, parse_helm_lint, parse_helm_template_error, split_rendered,
+};
 use quality_finding::common::FileFinding;
 use std::path::{Component, Path, PathBuf};
 
@@ -7,12 +9,14 @@ use quality_exec_schema::scratch::Scratch;
 use quality_finding::TextPosition;
 use quality_manifest::kubernetes_preflight::{self, Document};
 use quality_manifest::rendered::{RenderedFile, join_rel};
+use quality_manifest::yaml_index::scan_yaml;
 
 use super::check::ToolDef;
-use super::explicit_steps::{Explicit, Gate};
+use super::explicit_steps::{Explicit, Gate, source};
 use super::kubeconform::docs_dir;
 use super::split::{CheckInput, tokenized};
 use super::{RealBackend, RealTool, RunnerError, StagedScratch, execution, parsed};
+use crate::FileInput;
 use quality_exec_schema::schema::{FILES, Rendered};
 
 const RENDERED_REL: &str = "dx-helm/rendered.yaml";
@@ -71,6 +75,21 @@ impl RealBackend {
                 .find(|pair| pair.0 == workspace)
                 .map(|pair| pair.1.clone())
         };
+        let value_texts: Vec<String> = value_paths
+            .iter()
+            .map(|path| path.to_string_lossy().into_owned())
+            .collect();
+        let values: Vec<(&str, &str)> = context
+            .values
+            .iter()
+            .map(String::as_str)
+            .zip(value_texts.iter().map(String::as_str))
+            .collect();
+        let chart = Chart {
+            dir: &context.chart_root,
+            files: &names,
+            values: &values,
+        };
 
         let lint = commands::helm_lint(
             &helm.binary,
@@ -81,8 +100,13 @@ impl RealBackend {
         let out = self.run(tool_id, &helm, &lint, scratch)?;
         let mut findings = parsed(
             tool_id,
-            parse_helm_lint(&out.stdout, out.code, &context.chart_root, &names),
+            parse_helm_lint(&out.stdout, &out.stderr, out.code, &chart),
         )?;
+        let chart_bytes = std::fs::read(staged_chart_yaml(tool_id, staged, &context)?)
+            .map_err(|err| execution(tool_id, format!("read Chart.yaml: {err}")))?;
+        if is_library(&chart_bytes) {
+            return Self::finish_helm(tool_id, staged, findings, &context);
+        }
 
         let template = commands::helm_template(
             &helm.binary,
@@ -96,7 +120,7 @@ impl RealBackend {
         if template_out.code != Some(0i32) {
             findings.extend(parsed(
                 tool_id,
-                parse_helm_template_error(&template_out.stderr, &context.chart_root, &names),
+                parse_helm_template_error(&template_out.stderr, &chart, &findings),
             )?);
             return Self::finish_helm(tool_id, staged, findings, &context);
         }
@@ -135,18 +159,9 @@ impl RealBackend {
         mut findings: Vec<FileFinding>,
         context: &HelmContext,
     ) -> Result<Vec<FileFinding>, RunnerError> {
-        let chart_yaml = join_rel(&context.chart_root, "Chart.yaml");
-        let fallback = staged
-            .pairs
-            .iter()
-            .find(|pair| pair.0 == chart_yaml)
-            .map(|pair| pair.1.to_string_lossy().into_owned())
-            .ok_or_else(|| {
-                execution(
-                    tool_id,
-                    format!("{chart_yaml} is not among the staged files"),
-                )
-            })?;
+        let fallback = staged_chart_yaml(tool_id, staged, context)?
+            .to_string_lossy()
+            .into_owned();
         for found in &mut findings {
             "helm".clone_into(&mut found.finding.tool_id);
             if let Some(pair) = staged.pairs.iter().find(|entry| entry.0 == found.file) {
@@ -163,6 +178,38 @@ impl RealBackend {
         }
         Ok(findings)
     }
+}
+
+fn staged_chart_yaml<'staged>(
+    tool_id: &str,
+    staged: &'staged StagedScratch,
+    context: &HelmContext,
+) -> Result<&'staged Path, RunnerError> {
+    let chart_yaml = join_rel(&context.chart_root, "Chart.yaml");
+    staged
+        .pairs
+        .iter()
+        .find(|pair| pair.0 == chart_yaml)
+        .map(|pair| pair.1.as_path())
+        .ok_or_else(|| {
+            execution(
+                tool_id,
+                format!("{chart_yaml} is not among the staged files"),
+            )
+        })
+}
+
+fn is_library(chart_yaml: &[u8]) -> bool {
+    core::str::from_utf8(chart_yaml)
+        .ok()
+        .and_then(|text| scan_yaml(text, &["/type"]).ok())
+        .and_then(|documents| documents.into_iter().next())
+        .is_some_and(|chart| {
+            chart
+                .captured
+                .get("/type")
+                .is_some_and(|kind| kind == "library")
+        })
 }
 
 fn clean_rel(value: &str, allow_empty: bool) -> bool {
@@ -417,7 +464,11 @@ fn helm_context(tool_id: &str, tool: &RealTool) -> Result<HelmContext, RunnerErr
     })
 }
 
-pub(super) fn plan(input: &CheckInput<'_>, root: &str) -> Result<Explicit, RunnerError> {
+pub(super) fn plan(
+    input: &CheckInput<'_>,
+    sources: &[FileInput],
+    root: &str,
+) -> Result<Explicit, RunnerError> {
     const TOOL: &str = "helm";
     let tool = input.tool;
     let context = helm_context(TOOL, tool)?;
@@ -440,6 +491,14 @@ pub(super) fn plan(input: &CheckInput<'_>, root: &str) -> Result<Explicit, Runne
         &value_refs,
         &kube.kubernetes_version,
     );
+    let chart_yaml = join_rel(&context.chart_root, "Chart.yaml");
+    if is_library(source(TOOL, &chart_yaml, sources)?) {
+        return Ok(Explicit {
+            invocations: vec![lint],
+            tools: vec![Some((TOOL, helm))],
+            ..Explicit::default()
+        });
+    }
     let template = commands::helm_template(
         &helm.binary,
         &context.release,

@@ -369,7 +369,7 @@ pub(super) fn plan(
         )?],
         "sqlfluff" => return sqlfluff(input, files, root),
         "terraform" => return terraform(input, files, root),
-        "helm" => return super::helm::plan(input, root),
+        "helm" => return super::helm::plan(input, around.sources, root),
         "trivy_config" => return trivy_config(input, files),
         "zanuda" => return zanuda(input, files, root),
         "jet" => return jet(input, files, root),
@@ -1064,7 +1064,7 @@ fn weeder_step(
     )])
 }
 
-fn source<'bytes>(
+pub(super) fn source<'bytes>(
     tool_id: &str,
     file: &str,
     sources: &'bytes [FileInput],

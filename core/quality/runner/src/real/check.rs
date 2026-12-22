@@ -1,4 +1,4 @@
-use quality_adapter::parsers::cue::parse_cue_vet;
+use quality_adapter::parsers::cue::{VetFiles, parse_cue_vet};
 use quality_adapter::parsers::pkl::parse_pkl_eval;
 use quality_adapter::parsers::terraform_validate::{
     parse_terraform_init, parse_terraform_validate,
@@ -8,6 +8,7 @@ use quality_finding::common::FileFinding;
 use std::path::{Path, PathBuf};
 
 use quality_commands::commands;
+use quality_manifest::rendered::join_rel;
 
 use super::{
     ChildOutput, Invocation, RealBackend, RealTool, RunnerError, Scratch, StagedScratch,
@@ -57,8 +58,8 @@ impl RealBackend {
                 .chain(staged.resolve_pairs.iter())
                 .map(|row| row.0.as_str()),
         );
-        let mut groups: collections::BTreeSet<(String, String, String)> =
-            collections::BTreeSet::new();
+        let mut groups: collections::BTreeMap<(String, String, String), String> =
+            collections::BTreeMap::new();
         for row in &staged.pairs {
             let ws = &row.0;
             let absolute = &row.1;
@@ -67,7 +68,9 @@ impl RealBackend {
             }
             let text = fs::read_to_string(absolute)
                 .map_err(|err| execution(tool_id, format!("read {ws}: {err}")))?;
-            let _unused = groups.insert(cue_vet_group(&modules, ws, &text));
+            let _unused = groups
+                .entry(cue_vet_group(&modules, ws, &text))
+                .or_insert_with(|| absolute.to_string_lossy().into_owned());
         }
         let owned_paths: Vec<String> = staged
             .pairs
@@ -86,21 +89,45 @@ impl RealBackend {
         let known: Vec<&str> = known_paths.iter().map(String::as_str).collect();
         let mut findings = Vec::new();
         let mut reported = Vec::new();
-        for row in &groups {
-            let root = &row.0;
-            let dir = &row.1;
-            let package = &row.2;
+        for (group, first) in &groups {
+            let (root, dir, package) = group;
+            let module_name = join_rel(root, "cue.mod/module.cue");
+            let module = staged
+                .pairs
+                .iter()
+                .position(|row| row.0 == module_name)
+                .and_then(|at| owned.get(at).copied())
+                .or_else(|| {
+                    groups
+                        .iter()
+                        .find(|other| other.0.0 == *root)
+                        .map(|other| other.1.as_str())
+                })
+                .unwrap_or(first);
             let target = PathBuf::from(cue_vet_spec(root, dir, package));
             let invocation = commands::cue_vet(&tool.binary, &[target.as_path()], root);
             let out = self.run(tool_id, tool, &invocation, scratch)?;
             let cwd = scratch.root().join(root);
             let found = parsed(
                 tool_id,
-                parse_cue_vet(&out.stdout, &out.stderr, out.code, &owned, &known, &cwd),
+                parse_cue_vet(
+                    &out.stdout,
+                    &out.stderr,
+                    out.code,
+                    &VetFiles {
+                        known: &known,
+                        module,
+                        owned: &owned,
+                        package: first,
+                    },
+                    &cwd,
+                ),
             )?;
             for item in found {
                 if owned.contains(&item.file.as_str()) {
-                    findings.push(item);
+                    if !findings.contains(&item) {
+                        findings.push(item);
+                    }
                 } else {
                     reported.push(item.file);
                 }

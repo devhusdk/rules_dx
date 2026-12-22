@@ -186,49 +186,25 @@ pub fn remove_install_base(dir: &Path, remove: impl FnOnce(&Path) -> bool) -> bo
 
 #[cfg(any(target_os = "linux", target_vendor = "apple"))]
 const SET_LOCK: libc::c_int = libc::F_OFD_SETLK;
-#[cfg(any(target_os = "linux", target_vendor = "apple"))]
-const WAIT_FOR_LOCK: libc::c_int = libc::F_OFD_SETLKW;
 #[cfg(all(unix, not(target_os = "linux"), not(target_vendor = "apple")))]
 const SET_LOCK: libc::c_int = libc::F_SETLK;
-#[cfg(all(unix, not(target_os = "linux"), not(target_vendor = "apple")))]
-const WAIT_FOR_LOCK: libc::c_int = libc::F_SETLKW;
 
 #[cfg(unix)]
-fn set_exclusive_lock(file: &File, command: libc::c_int) -> io::Result<()> {
+#[inline]
+pub fn try_lock_exclusive(file: &File) -> io::Result<bool> {
     // SAFETY: a zeroed `flock` is a valid value; it already describes the whole file from offset 0.
     let mut lock: libc::flock = unsafe { mem::zeroed() };
     lock.l_type = short(libc::F_WRLCK)?;
     lock.l_whence = short(libc::SEEK_SET)?;
     // SAFETY: the fd is borrowed open for the call and `lock` is a valid `flock` that outlives it.
-    let status = unsafe { libc::fcntl(file.as_raw_fd(), command, &raw const lock) };
+    let status = unsafe { libc::fcntl(file.as_raw_fd(), SET_LOCK, &raw const lock) };
     if status == 0i32 {
-        Ok(())
-    } else {
-        Err(io::Error::last_os_error())
+        return Ok(true);
     }
-}
-
-#[cfg(unix)]
-#[inline]
-pub fn lock_exclusive(file: &File) -> io::Result<()> {
-    set_exclusive_lock(file, WAIT_FOR_LOCK)
-}
-
-#[cfg(windows)]
-#[inline]
-pub fn lock_exclusive(file: &File) -> io::Result<()> {
-    file.lock()
-}
-
-#[cfg(unix)]
-#[inline]
-pub fn try_lock_exclusive(file: &File) -> io::Result<bool> {
-    match set_exclusive_lock(file, SET_LOCK) {
-        Ok(()) => Ok(true),
-        Err(error) => match error.raw_os_error() {
-            Some(libc::EAGAIN | libc::EACCES) => Ok(false),
-            _ => Err(error),
-        },
+    let error = io::Error::last_os_error();
+    match error.raw_os_error() {
+        Some(libc::EAGAIN | libc::EACCES) => Ok(false),
+        _ => Err(error),
     }
 }
 

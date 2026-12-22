@@ -2,6 +2,7 @@ use super::MODULE_BAZEL;
 use super::validation::manifest_dir;
 use crate::AdoptError;
 use dx_ecosystems::Ecosystem;
+use dx_error::{DxError, ErrorKind, Location};
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct DependencySet {
@@ -11,6 +12,7 @@ pub struct DependencySet {
     pub name: String,
     pub repository: Option<String>,
     pub scopes: Vec<String>,
+    pub unread: Option<DependencySetsError>,
 }
 
 impl DependencySet {
@@ -64,6 +66,7 @@ pub struct ResolvedSet {
     pub manifests: Vec<String>,
     pub name: String,
     pub repository: Option<String>,
+    pub unread: Option<DependencySetsError>,
 }
 
 impl ResolvedSet {
@@ -77,8 +80,15 @@ impl ResolvedSet {
             manifests: set.manifests.clone(),
             name: set.name.clone(),
             repository: set.repository.clone(),
+            unread: set.unread.clone(),
         }
     }
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct UnreadCargo {
+    pub error: DependencySetsError,
+    pub locks: Vec<String>,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq, thiserror::Error)]
@@ -92,7 +102,7 @@ pub enum DependencySetsError {
     )]
     EscapingPath { name: String, path: String },
     #[error("{detail}")]
-    Hubs { detail: String },
+    Hubs { detail: DxError },
     #[error(
         "invalid {MODULE_BAZEL}: dependency set {name:?} manifest {path:?} must be named {want} for ecosystem {ecosystem}"
     )]
@@ -117,7 +127,11 @@ pub enum DependencySetsError {
     )]
     InvalidRepository { name: String, repository: String },
     #[error("invalid {rel}: {detail}")]
-    InvalidToml { detail: String, rel: String },
+    InvalidToml {
+        detail: String,
+        line: Option<usize>,
+        rel: String,
+    },
     #[error("dependency set {name:?} is missing {path} (declared in {rel})")]
     MissingFile {
         name: String,
@@ -133,7 +147,7 @@ pub enum DependencySetsError {
         path: String,
     },
     #[error("cannot read dependency sets from {MODULE_BAZEL}: {detail}")]
-    Module { detail: String },
+    Module { detail: DxError },
     #[error(
         "no owning dependency set for {scope:?} (non-dependency paths are out of dependency-set scope; sets: {names})"
     )]
@@ -160,7 +174,7 @@ pub enum DependencySetsError {
     UnknownSelector { names: String, selector: String },
     #[error("dependency set {name:?} cannot resolve cargo hub {repository:?}: {detail}")]
     UnsupportedCargoHub {
-        detail: String,
+        detail: DxError,
         name: String,
         repository: String,
     },
@@ -168,7 +182,7 @@ pub enum DependencySetsError {
     UnsupportedGoLayout { detail: String, name: String },
     #[error("dependency set {name:?} cannot resolve maven hub {repository:?}: {detail}")]
     UnsupportedMavenHub {
-        detail: String,
+        detail: DxError,
         name: String,
         repository: String,
     },
@@ -184,17 +198,69 @@ pub enum DependencySetsError {
     UnsupportedSettings { detail: String, name: String },
 }
 
+impl DependencySetsError {
+    #[inline]
+    #[must_use]
+    pub fn location(&self) -> Option<Location> {
+        match *self {
+            Self::ConflictingOwnership { .. }
+            | Self::DuplicateName { .. }
+            | Self::EscapingPath { .. }
+            | Self::InvalidManifest { .. }
+            | Self::InvalidName { .. }
+            | Self::InvalidRepository { .. } => Some(Location::new(MODULE_BAZEL)),
+            Self::Hubs { ref detail }
+            | Self::Module { ref detail }
+            | Self::UnsupportedCargoHub { ref detail, .. }
+            | Self::UnsupportedMavenHub { ref detail, .. } => detail.location().cloned(),
+            Self::InvalidToml { line, ref rel, .. } => {
+                Some(Location::new(rel.as_str()).with_line(line))
+            }
+            Self::MissingFile { ref rel, .. }
+            | Self::NotUtf8 { ref rel, .. }
+            | Self::OutsideWorkspace { ref rel, .. }
+            | Self::Read { ref rel, .. } => Some(Location::new(rel.as_str())),
+            Self::StaleLock { ref lock, .. } => Some(Location::new(lock.as_str())),
+            _ => None,
+        }
+    }
+}
+
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct ResolvedTarget {
     pub request: Selection,
     pub set: ResolvedSet,
 }
 
+impl DependencySetsError {
+    #[must_use]
+    #[inline]
+    pub const fn is_read(&self) -> bool {
+        matches!(*self, Self::Read { .. })
+    }
+}
+
+impl From<&DependencySetsError> for DxError {
+    #[inline]
+    fn from(error: &DependencySetsError) -> Self {
+        let kind = if error.is_read() {
+            ErrorKind::Infra
+        } else {
+            ErrorKind::Failure
+        };
+        Self::new(kind, error.to_string()).with_location(error.location())
+    }
+}
+
 impl From<AdoptError> for DependencySetsError {
     #[inline]
     fn from(error: AdoptError) -> Self {
-        Self::Hubs {
-            detail: error.to_string(),
+        let location = error.location();
+        match error {
+            AdoptError::ReadFile { detail, path } => Self::Read { detail, rel: path },
+            other => Self::Hubs {
+                detail: DxError::failure(other.to_string()).with_location(location),
+            },
         }
     }
 }

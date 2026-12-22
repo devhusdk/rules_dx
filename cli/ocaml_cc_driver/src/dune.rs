@@ -1,12 +1,17 @@
 use alloc::collections::BTreeMap;
 use core::fmt::Write as _;
-use dx_os_sys_core::fs::make_writable;
 use dx_process_core::lifecycle::{Exit, run_command_streamed_clean_env};
+use dx_tool_sys::fs::make_writable;
 use std::env;
 use std::fs;
-use std::io::Error;
-use std::path::Path;
+use std::io::{Error, Write as _};
+use std::path::{Path, PathBuf};
 use std::process::Command;
+
+pub(crate) const FIXED_LIBRARY_DEFAULT: [&str; 2] = [
+    "-set-runtime-default",
+    "standard_library_default=/dx/root/lib/ocaml",
+];
 
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) enum Step {
@@ -38,17 +43,20 @@ pub(crate) struct Request {
     pub step: Step,
 }
 
-struct Scratch(tempfile::TempDir);
+pub(crate) struct Scratch {
+    dir: tempfile::TempDir,
+    path: PathBuf,
+}
 
 impl Scratch {
-    fn path(&self) -> &Path {
-        self.0.path()
+    pub(crate) fn path(&self) -> &Path {
+        &self.path
     }
 }
 
 impl Drop for Scratch {
     fn drop(&mut self) {
-        make_writable(self.0.path());
+        make_writable(self.dir.path());
     }
 }
 
@@ -146,31 +154,19 @@ fn io(context: &str, error: &Error) -> String {
 }
 
 pub(crate) fn copy_tree(from: &Path, to: &Path) -> Result<(), String> {
-    let meta = fs::metadata(from).map_err(|error| io(&from.display().to_string(), &error))?;
-    if meta.is_dir() {
-        fs::create_dir_all(to).map_err(|error| io(&to.display().to_string(), &error))?;
-        make_writable(to);
-        for entry in fs::read_dir(from).map_err(|error| io(&from.display().to_string(), &error))? {
-            let child = entry.map_err(|error| io(&from.display().to_string(), &error))?;
-            copy_tree(&child.path(), &to.join(child.file_name()))?;
-        }
-    } else {
-        if to.exists() {
-            make_writable(to);
-            fs::remove_file(to).map_err(|error| io(&to.display().to_string(), &error))?;
-        }
-        let _unused1 = fs::copy(from, to).map_err(|error| io(&to.display().to_string(), &error))?;
-        make_writable(to);
-    }
+    dx_tool_sys::tree::copy(from, to).map_err(|error| error.to_string())?;
+    make_writable(to);
     Ok(())
 }
 
-fn scratch_dir() -> Result<Scratch, String> {
-    tempfile::Builder::new()
+pub(crate) fn scratch_in(parent: &Path) -> Result<Scratch, String> {
+    let dir = tempfile::Builder::new()
         .prefix("dx_dune.")
-        .tempdir()
-        .map(Scratch)
-        .map_err(|error| io("scratch directory", &error))
+        .tempdir_in(parent)
+        .map_err(|error| io("scratch directory", &error))?;
+    let path = fs::canonicalize(dir.path())
+        .map_err(|error| io(&dir.path().display().to_string(), &error))?;
+    Ok(Scratch { dir, path })
 }
 
 fn run(
@@ -301,6 +297,19 @@ fn step_env(
     Ok(env)
 }
 
+pub(crate) fn fix_library_default(workspace: &Path) -> Result<(), String> {
+    let path = workspace.join("dune-workspace");
+    fs::File::create_new(&path)
+        .and_then(|mut file| {
+            write!(
+                file,
+                "(lang dune 3.0)\n(env\n (_\n  (link_flags\n   (:standard {}))))\n",
+                FIXED_LIBRARY_DEFAULT.join(" ")
+            )
+        })
+        .map_err(|error| io(&path.display().to_string(), &error))
+}
+
 fn require_file(path: &Path, message: &str) -> Result<(), String> {
     if path.is_file() {
         Ok(())
@@ -379,7 +388,7 @@ fn install_library(
 
 pub(crate) fn execute(request: &Request) -> Result<(), String> {
     let root = env::current_dir().map_err(|error| io("current directory", &error))?;
-    let scratch = scratch_dir()?;
+    let scratch = scratch_in(&env::temp_dir())?;
     let ocaml_bin = root.join(&request.ocaml_bin);
     let env = step_env(&root, scratch.path(), &ocaml_bin)?;
     let jobs = request.jobs.as_str();
@@ -403,6 +412,7 @@ pub(crate) fn execute(request: &Request) -> Result<(), String> {
         } => {
             let dir = scratch.path().join("ws");
             copy_tree(&root.join(workspace), &dir)?;
+            fix_library_default(&dir)?;
             let goal = format!("./{target}");
             run(
                 &root.join(dune),

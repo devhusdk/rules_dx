@@ -1,4 +1,5 @@
 Upstream: bazel-contrib/rules_go#4861
+Why: The builder copies itself to `builder-cc.exe` on Windows, instead of making a symlink, when a C toolchain is configured and `pure` is off. A symlink needs Developer Mode or a privilege, so `GoLink` failed without them, even for binaries that don't use cgo
 --- a/go/tools/builders/cgo2.go
 +++ b/go/tools/builders/cgo2.go
 @@ -23,7 +23,6 @@ package main

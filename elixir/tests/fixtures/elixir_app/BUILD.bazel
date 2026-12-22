@@ -7,7 +7,6 @@ exports_files(
     [
         "hex.lock.json",
         "mix.exs",
-        "mix.lock",
     ],
     visibility = ["//visibility:public"],
 )

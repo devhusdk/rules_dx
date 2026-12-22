@@ -3,6 +3,8 @@ load("//core:platform_key.bzl", "platform_constraints")
 load("//deploy/private:go_sdk.bzl", "dx_go_binary_file")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
+package(default_visibility = ["//visibility:public"])
+
 SEMVER_CHECKS_PLATFORMS = {name[len("semver_checks_"):]: pin for name, pin in ARCHIVES.items() if name.startswith("semver_checks_")}
 
 CONAN_PLATFORMS = {name[len("conan_"):]: pin for name, pin in ARCHIVES.items() if name.startswith("conan_")}
@@ -10,8 +12,6 @@ CONAN_PLATFORMS = {name[len("conan_"):]: pin for name, pin in ARCHIVES.items() i
 GH_PLATFORMS = {name[len("gh_"):]: pin for name, pin in ARCHIVES.items() if name.startswith("gh_")}
 
 OPAM_PLATFORMS = {name[len("opam_"):]: pin for name, pin in ARCHIVES.items() if name.startswith("opam_")}
-
-package(default_visibility = ["//visibility:public"])
 
 exports_files(
     [

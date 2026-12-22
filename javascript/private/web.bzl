@@ -158,7 +158,7 @@ def javascript_web_app(name, html, bindgen, assets = None, threads = False, visi
         assets = assets or {},
         threads = threads,
         visibility = visibility,
-        **kwargs
+        **kwargs,
     )
 
 def _web_bundle_arg(value, paths):
@@ -270,5 +270,5 @@ def javascript_web_bundle(
         config = config,
         entry = entry,
         visibility = visibility,
-        **kwargs
+        **kwargs,
     )

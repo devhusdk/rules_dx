@@ -1,0 +1,113 @@
+Upstream: held (hermeticbuild/rules_rust), held (bazelbuild/rules_rust)
+Why: A `rust_static_library` passes on the linker flags, linker inputs and shared libraries of every crate below it, and a `rust_shared_library` the shared libraries, in the order a binary links them. They came from the `CcInfo` of the direct dependencies, which a rules_dx `rust_library` does not have, so whatever was set below one was lost, and the order came out reversed. Flags also go through as they are written: one of several equal flags of a target was kept, so `-framework Security -framework CoreFoundation` reached the final link as `-framework Security CoreFoundation` and failed
+A staticlib or cdylib now reads what it leaves to the final link from its own `DepInfo.transitive_noncrates`, the linker inputs a binary with the same deps links. It read the `CcInfo` of each direct dep, so a crate behind a rule that forwards only `CrateInfo` and `DepInfo` lost the user link flags, additional inputs and shared libraries of everything below it. Each target's flags also went through a depset, which kept one of several equal flags, so `-framework Security -framework CoreFoundation` lost its second `-framework`; the list now goes through as it is. The inputs keep the order a binary links them in: a default-order depset inside the topological one of `merge_cc_infos` comes out reversed. With `experimental_link_std_dylib` a cdylib adds the std dylib it loads itself: `DepInfo` does not list it, and it came from the `CcInfo` of an rlib below.
+diff --git a/rust/private/rustc.bzl b/rust/private/rustc.bzl
+index 2f471e6..b713278 100644
+--- a/rust/private/rustc.bzl
++++ b/rust/private/rustc.bzl
+@@ -2864,6 +2864,7 @@ def rustc_compile(
+         ctx,
+         attr,
+         crate_info,
++        dep_info,
+         rust_toolchain,
+         cc_toolchain,
+         feature_configuration,
+@@ -3160,9 +3161,9 @@ def _is_dylib(dep):
+     """
+     return not bool(dep.static_library or dep.pic_static_library)
+ 
+-def _collect_nonstatic_linker_inputs(cc_info, include_final_link_requirements):
++def _collect_nonstatic_linker_inputs(linker_inputs, include_final_link_requirements):
+     nonstatic_linker_inputs = []
+-    for linker_input in cc_info.linking_context.linker_inputs.to_list():
++    for linker_input in linker_inputs.to_list():
+         dylibs = [
+             lib
+             for lib in linker_input.libraries
+@@ -3174,7 +3175,7 @@ def _collect_nonstatic_linker_inputs(cc_info, include_final_link_requirements):
+             nonstatic_linker_inputs.append(cc_common.create_linker_input(
+                 owner = linker_input.owner,
+                 libraries = depset(dylibs),
+-                user_link_flags = depset(user_link_flags),
++                user_link_flags = user_link_flags,
+                 additional_inputs = depset(additional_inputs),
+             ))
+     return nonstatic_linker_inputs
+@@ -3217,6 +3218,7 @@ def establish_cc_info(
+         ctx,
+         attr,
+         crate_info,
++        dep_info,
+         toolchain,
+         cc_toolchain,
+         feature_configuration,
+@@ -3230,6 +3232,7 @@ def establish_cc_info(
+         ctx (ctx): The rule's context object
+         attr (struct): Attributes to use in gathering CcInfo
+         crate_info (CrateInfo): The CrateInfo provider of the target crate
++        dep_info (DepInfo): The DepInfo provider of the target crate
+         toolchain (rust_toolchain): The current `rust_toolchain`
+         cc_toolchain (CcToolchainInfo): The current `CcToolchainInfo`
+         feature_configuration (FeatureConfiguration): Feature configuration to be queried.
+@@ -3347,23 +3350,31 @@ def establish_cc_info(
+         toolchain.stdlib_linkflags,
+     ]
+ 
+-    # Flattening is okay since crate_info.deps only records direct deps.
+-    for dep in crate_info.deps.to_list():
+-        for dep_cc_info in _collect_dep_cc_infos(dep):
+-            # Static dependencies are bundled into both crate types. Shared libraries
+-            # remain final-link dependencies, as do a staticlib's user link flags.
+-            if crate_info.type in ["cdylib", "staticlib"]:
+-                nonstatic_linker_inputs = _collect_nonstatic_linker_inputs(
+-                    dep_cc_info,
+-                    include_final_link_requirements = crate_info.type == "staticlib",
+-                )
+-                if nonstatic_linker_inputs:
+-                    linking_context = cc_common.create_linking_context(
+-                        linker_inputs = depset(nonstatic_linker_inputs),
+-                    )
+-                    cc_infos.append(CcInfo(linking_context = linking_context))
+-            else:
+-                cc_infos.append(dep_cc_info)
++    if crate_info.type in ["cdylib", "staticlib"]:
++        # Static dependencies are bundled into both crate types. Shared libraries
++        # remain final-link dependencies, as do a staticlib's user link flags.
++        # These come from DepInfo, which every crate has, and not from the CcInfo
++        # of the deps: a rule that wraps a crate may forward only its CrateInfo
++        # and DepInfo. The topological order is the order a binary links them in.
++        nonstatic_linker_inputs = _collect_nonstatic_linker_inputs(
++            dep_info.transitive_noncrates,
++            include_final_link_requirements = crate_info.type == "staticlib",
++        )
++        if crate_info.type == "cdylib" and toolchain._link_std_dylib:
++            # DepInfo does not list the std dylib, which the cdylib loads.
++            nonstatic_linker_inputs.extend(_collect_nonstatic_linker_inputs(
++                _get_std_and_alloc_info(ctx, toolchain, crate_info, True).linking_context.linker_inputs,
++                include_final_link_requirements = False,
++            ))
++        if nonstatic_linker_inputs:
++            linking_context = cc_common.create_linking_context(
++                linker_inputs = depset(nonstatic_linker_inputs, order = "topological"),
++            )
++            cc_infos.append(CcInfo(linking_context = linking_context))
++    else:
++        # Flattening is okay since crate_info.deps only records direct deps.
++        for dep in crate_info.deps.to_list():
++            cc_infos.extend(_collect_dep_cc_infos(dep))
+ 
+     if crate_info.type in ("rlib", "lib"):
+         # We're an rlib or lib, which uses the default toolchain setting for std dylib linking.
+diff --git a/test/unit/cc_info/cc_info_test.bzl b/test/unit/cc_info/cc_info_test.bzl
+index 293bb2a..943f866 100644
+--- a/test/unit/cc_info/cc_info_test.bzl
++++ b/test/unit/cc_info/cc_info_test.bzl
+@@ -513,6 +513,7 @@ def _mock_rust_library_with_custom_owner_impl(ctx):
+         ctx = ctx,
+         attr = ctx.attr,
+         crate_info = crate_info,
++        dep_info = None,
+         toolchain = mock_toolchain,
+         cc_toolchain = None,
+         feature_configuration = None,

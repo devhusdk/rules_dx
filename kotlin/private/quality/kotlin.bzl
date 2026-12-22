@@ -1,6 +1,6 @@
 """Kotlin real quality aspects."""
 
-load("//core/quality:real_core.bzl", "real_config", "real_config_flag", "real_make_aspect", "real_member")
+load("//core/quality:real_core.bzl", "real_config", "real_make_aspect", "real_member")
 load("//java/private/quality:jvm.bzl", "RECOGNIZER", "jvm_check_hook")
 load(":kotlinc_check.bzl", "kotlinc_check_aspect")
 
@@ -9,7 +9,7 @@ visibility(["//core/quality/testdata", "//tools/testing/conformance", "@dx_quali
 TOOLS = {
     "detekt": {
         "capabilities": ["lint"],
-        "config": real_config_flag("//config:config_detekt"),
+        "jvm_entry": "io.gitlab.arturbosch.detekt.cli.Main.main",
         "kind": "executable",
         "resources": "jvm_lint",
     },
@@ -20,22 +20,14 @@ TOOLS = {
     },
     "ktfmt": {
         "capabilities": ["format"],
+        "jvm_entry": "com.facebook.ktfmt.cli.Main.main",
         "kind": "executable",
         "resources": "jvm_lint",
     },
 }
 
 SHARD_SPECS = {
-    "real_kotlin_format": {
-        "capability": "format",
-        "doc": "Additive Kotlin format family aspect (ktfmt).",
-    },
-    "real_kotlin_lint": {
-        "capability": "lint",
-        "doc": "Additive Kotlin lint family aspect (detekt).",
-    },
     "real_kotlin_typecheck": {
-        "capability": "typecheck",
         "doc": "Additive Kotlin typecheck family aspect (delegated kotlinc over rules_kotlin targets).",
         "requires": [kotlinc_check_aspect],
     },

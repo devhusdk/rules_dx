@@ -16,17 +16,6 @@ TOOLS = {
     },
 }
 
-SHARD_SPECS = {
-    "real_jsonnet_format": {
-        "capability": "format",
-        "doc": "Additive Jsonnet format family aspect (jsonnetfmt).",
-    },
-    "real_jsonnet_lint": {
-        "capability": "lint",
-        "doc": "Additive Jsonnet lint family aspect (jsonnet-lint).",
-    },
-}
-
 HOOK_ORDER = ["jsonnetfmt", "jsonnet_lint"]
 
 HOOKS = {
@@ -36,7 +25,6 @@ HOOKS = {
 
 _CFG = real_config(
     tools = TOOLS,
-    shard_specs = SHARD_SPECS,
     shard = "jsonnet",
     hook_order = HOOK_ORDER,
     context_hooks = HOOKS,

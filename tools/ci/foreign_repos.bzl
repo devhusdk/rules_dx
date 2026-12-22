@@ -45,8 +45,8 @@ _TOOLCHAIN_TYPES = [
     Label("//d:toolchain_type"),
     Label("//perl:exec_toolchain_type"),
     Label("//perl:toolchain_type"),
+    Label("//python/private/toolchain:toolchain_type"),
     Label("@llvm//toolchain/reset:toolchain_type"),
-    Label("@rules_python//python:toolchain_type"),
     Label("@rules_rust//rust:toolchain_type"),
 ]
 

@@ -158,7 +158,7 @@ fn malformed_and_truncated_files_never_parse() {
     ] {
         match ModuleFile::parse(source) {
             Err(ModuleError::Syntax { line: at, message }) => {
-                assert_eq!(at, line, "{source}: {message}");
+                assert_eq!(at, Some(line), "{source}: {message}");
                 assert!(!message.is_empty(), "{source}");
             }
             other => panic!("{source}: {other:?}"),

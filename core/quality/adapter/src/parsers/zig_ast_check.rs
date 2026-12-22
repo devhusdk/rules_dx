@@ -58,7 +58,7 @@ pub(super) fn zig_errors(
                 ),
                 None => continue,
             },
-            Err(_) if rest.contains("error:") => (TextPosition { line: 1, column: 1 }, rest.trim()),
+            Err(_) if rest.contains("error:") => (TextPosition::FILE, rest.trim()),
             Err(_) => continue,
         };
         out.push(finding(
@@ -109,13 +109,13 @@ mod tests {
     }
 
     #[test]
-    fn unparseable_errors_are_kept_at_the_top_of_their_file() {
+    fn unparseable_errors_are_shown_on_their_file() {
         let err = "lib/a.zig:2:9: error: unused local variable\nlib/a.zig: error: unexpected end of file\n";
         let found = parse_zig_ast_check(b"", err.as_bytes(), Some(1i32), &FILES).expect("parsed");
         assert_eq!(found.len(), 2);
         assert_eq!(found[1].file, "lib/a.zig");
         assert_eq!(found[1].finding.message, "error: unexpected end of file");
-        assert_eq!(found[1].finding.start, TextPosition { line: 1, column: 1 });
+        assert_eq!(found[1].finding.start, TextPosition::FILE);
     }
 
     #[test]

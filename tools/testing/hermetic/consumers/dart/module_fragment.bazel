@@ -1,8 +1,0 @@
-bazel_dep(name = "rules_dart", version = "0.12.1")
-
-pub = use_extension("@rules_dx//dart:extensions.bzl", "pub")
-pub.from_lock(
-    name = "dart_app_pub",
-    lock = "//third_party/dart:pubspec.lock",
-)
-use_repo(pub, dx_dart_deps = "dart_app_pub")

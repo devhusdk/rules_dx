@@ -46,8 +46,8 @@ IMAGE_RUNTIMES = {
         "linux/arm64": "@nodejs_linux_arm64//:node_bin",
     },
     "python": {
-        "linux/amd64": "@python_3_12_x86_64_unknown_linux_gnu//:files",
-        "linux/arm64": "@python_3_12_aarch64_unknown_linux_gnu//:files",
+        "linux/amd64": "@python_x86_64_unknown_linux_gnu//:files",
+        "linux/arm64": "@python_aarch64_unknown_linux_gnu//:files",
     },
 }
 

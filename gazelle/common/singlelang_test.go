@@ -1134,23 +1134,28 @@ func TestResolveSingleLetsAMappingBeatStdLib(t *testing.T) {
 
 func TestGeneratedBinary(t *testing.T) {
 	for _, tc := range []struct {
-		name string
-		deps []string
-		want bool
+		name, main string
+		deps       []string
+		want       bool
 	}{
-		{"main_bin", []string{":main"}, true},
-		{"main_bin", []string{":greet", ":main"}, true},
-		{"main_bin", nil, false},
-		{"main_bin", []string{":other"}, false},
-		{"hello", []string{":main"}, false},
-		{"_bin", []string{":"}, false},
+		{"main_bin", "", []string{":main"}, true},
+		{"main_bin", "", []string{":greet", ":main"}, true},
+		{"main_bin", "", nil, false},
+		{"main_bin", "", []string{":other"}, false},
+		{"main_bin", "main.py", []string{":other"}, false},
+		{"main_bin", "cli.py", []string{":cli"}, true},
+		{"hello", "", []string{":main"}, false},
+		{"_bin", "", []string{":"}, false},
 	} {
 		r := rule.NewRule("bin", tc.name)
+		if tc.main != "" {
+			r.SetAttr("main", tc.main)
+		}
 		if tc.deps != nil {
 			r.SetAttr("deps", tc.deps)
 		}
 		if got := GeneratedBinary(r, "deps"); got != tc.want {
-			t.Errorf("GeneratedBinary(%s %v) = %v, want %v", tc.name, tc.deps, got, tc.want)
+			t.Errorf("GeneratedBinary(%s %q %v) = %v, want %v", tc.name, tc.main, tc.deps, got, tc.want)
 		}
 	}
 }
@@ -1224,8 +1229,8 @@ filegroup(name = "other")
 func TestMergeStaleOwnedKeepsRulesWithOtherSources(t *testing.T) {
 	kinds := map[string]rule.KindInfo{dotKind: LibraryKindInfo()}
 	for name, tc := range map[string]struct {
-		parent, directives, srcs string
-		stale                    bool
+		parent, directives, macro, srcs string
+		stale                           bool
 	}{
 		"missing file":                  {srcs: `["gone.dot"]`, stale: true},
 		"excluded file":                 {directives: "# gazelle:exclude dirty.*\n", srcs: `["dirty.dot"]`},
@@ -1241,6 +1246,7 @@ func TestMergeStaleOwnedKeepsRulesWithOtherSources(t *testing.T) {
 		"label of a sibling's output":   {srcs: `["//pkg:made.dot"]`},
 		"label of a sibling":            {srcs: `[":make"]`},
 		"label of an undeclared file":   {srcs: `[":macro.dot"]`},
+		"file that a macro may write":   {macro: "generate(name = \"gen\")\n", srcs: `["gone.dot"]`},
 		"label of an undeclared target": {srcs: `[":macro"]`},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -1248,7 +1254,7 @@ func TestMergeStaleOwnedKeepsRulesWithOtherSources(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			file, err := rule.LoadData("pkg/BUILD.bazel", "pkg", []byte(tc.directives+`genrule(name = "make", outs = ["made.dot"])
+			file, err := rule.LoadData("pkg/BUILD.bazel", "pkg", []byte(tc.directives+tc.macro+`genrule(name = "make", outs = ["made.dot"])
 dot_library(name = "handwritten", srcs = `+tc.srcs+`)
 `))
 			if err != nil {
@@ -1337,7 +1343,7 @@ func TestKeepSelects(t *testing.T) {
 		`SRCS + ` + onWindows:                 `SRCS + ` + onWindows,
 		`["a.dot"] + selects.with_or({"//os:mac": ["w.dot"]})`: `["a.dot", "v.dot"] + selects.with_or({"//os:mac": ["w.dot"]})`,
 	} {
-		got := KeepSelects("pkg", []string{"a.dot", "v.dot", "w.dot"}).Merge(expr(old))
+		got := KeepSelects(label.New("", "pkg", "app"), []string{"a.dot", "v.dot", "w.dot"}).Merge(expr(old))
 		if got, want := build.FormatString(got), build.FormatString(expr(want)); got != want {
 			t.Errorf("merging into %s gave %s, want %s", old, got, want)
 		}

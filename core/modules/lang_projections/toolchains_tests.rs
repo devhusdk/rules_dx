@@ -321,6 +321,44 @@ fn zig_shape_is_platforms_by_an_abi_axis_with_zig_target_labels() {
 }
 
 #[test]
+fn an_extra_with_empty_platforms_is_one_platformless_cell_beside_a_platform_main() {
+    let manifest = serde_json::json!({"toolchains": {
+        "type": "@l//:a",
+        "platforms": ["linux_arm64"],
+        "target": "@h_{platform}//:toolchain",
+        "extra": [{
+            "name": "odd",
+            "type": "@l//:b",
+            "side": "target",
+            "platforms": [],
+            "target": "@t//:{triple}",
+            "variants": {"triple": {"x86_32-linux": {"constraints": ["@platforms//cpu:x86_32"]}}}
+        }]
+    }});
+    assert_eq!(
+        rows(&manifest, &two_platforms()),
+        [
+            row(
+                "r97_exec_linux_arm64",
+                Some(owned(&ARM64)),
+                None,
+                &[],
+                "@h_linux_arm64//:toolchain",
+                "@l//:a"
+            ),
+            row(
+                "r98_target_odd_x86_32-linux",
+                None,
+                Some(owned(&["@platforms//cpu:x86_32"])),
+                &[],
+                "@t//:x86_32-linux",
+                "@l//:b",
+            ),
+        ]
+    );
+}
+
+#[test]
 fn swift_shape_is_every_exec_by_target_pair_plus_a_libc_axis() {
     let manifest = serde_json::json!({"toolchains": {
         "type": "@rules_dx//swift:toolchain_type",

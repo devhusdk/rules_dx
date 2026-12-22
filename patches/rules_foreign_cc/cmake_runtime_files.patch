@@ -1,4 +1,5 @@
 Upstream: held (bazel-contrib/rules_foreign_cc)
+Why: The prebuilt CMake toolchain holds `bin` and `share/cmake-*` without `Help`, so the 7,197 manual files of the release are not targets, and not inputs of each `cmake` action
 diff --git a/toolchains/private/binary_spokes.bzl b/toolchains/private/binary_spokes.bzl
 --- a/toolchains/private/binary_spokes.bzl
 +++ b/toolchains/private/binary_spokes.bzl

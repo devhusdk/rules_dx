@@ -5,6 +5,7 @@ load("//core:canonical.bzl", "strip_canonical")
 load(
     "//core/quality/testdata:all_languages.bzl",
     "real_ansible_lint_aspect",
+    "real_asciidoctor_lint_aspect",
     "real_avro_lint_aspect",
     "real_avro_typecheck_aspect",
     "real_bicep_format_aspect",
@@ -21,7 +22,6 @@ load(
     "real_cmake_lint_aspect",
     "real_cue_format_aspect",
     "real_cue_typecheck_aspect",
-    "real_d_format_aspect",
     "real_d_lint_aspect",
     "real_d_typecheck_aspect",
     "real_dart_format_aspect",
@@ -217,7 +217,6 @@ _REAL_ASPECTS = [
     real_dart_format_aspect,
     real_dart_lint_aspect,
     real_dart_typecheck_aspect,
-    real_d_format_aspect,
     real_d_lint_aspect,
     real_perl_format_aspect,
     real_perl_lint_aspect,
@@ -285,7 +284,7 @@ def real_aspect_subject(target, name = None, **kwargs):
     _real_aspect_subject(
         name = name or native.package_relative_label(target).name + "_subject",
         target = target,
-        **kwargs
+        **kwargs,
     )
 
 _CORE_ASPECTS = [real_lint_aspect, real_biome_lint_aspect, real_vale_lint_aspect, real_format_aspect, real_biome_format_aspect, real_docstrfmt_format_aspect, real_typecheck_aspect]
@@ -294,7 +293,7 @@ real_rust_aspect_subject = real_subject_rule(_CORE_ASPECTS + [real_rust_lint_asp
 
 real_go_aspect_subject = real_subject_rule(_CORE_ASPECTS + [real_go_lint_aspect, real_go_format_aspect, real_go_typecheck_aspect])
 
-real_d_aspect_subject = real_subject_rule(_CORE_ASPECTS + [real_d_lint_aspect, real_d_format_aspect, real_d_typecheck_aspect])
+real_d_aspect_subject = real_subject_rule(_CORE_ASPECTS + [real_d_lint_aspect, real_d_typecheck_aspect])
 
 real_zig_aspect_subject = real_subject_rule(_CORE_ASPECTS + [real_zig_lint_aspect, real_zig_format_aspect, real_zig_typecheck_aspect])
 
@@ -326,9 +325,11 @@ real_sql_aspect_subject = real_subject_rule(_CORE_ASPECTS + [real_sql_lint_aspec
 
 real_core_aspect_subject = real_subject_rule(_CORE_ASPECTS)
 
+real_asciidoc_aspect_subject = real_subject_rule(_CORE_ASPECTS + [real_asciidoctor_lint_aspect])
+
 REAL_SUBJECT_BY_CLASS = {
     "api_spec": real_js_aspect_subject,
-    "asciidoc": real_core_aspect_subject,
+    "asciidoc": real_asciidoc_aspect_subject,
     "avro": _real_aspect_subject,
     "ansible": _real_aspect_subject,
     "bicep": _real_aspect_subject,
@@ -361,6 +362,7 @@ REAL_SUBJECT_BY_CLASS = {
     "fsharp": real_dotnet_aspect_subject,
     "go": real_go_aspect_subject,
     "haskell": real_haskell_aspect_subject,
+    "html_template": _real_aspect_subject,
     "java": real_jvm_aspect_subject,
     "kotlin": real_kotlin_aspect_subject,
     "objc": real_cc_aspect_subject,

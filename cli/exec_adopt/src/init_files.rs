@@ -74,10 +74,7 @@ pub(super) struct Drift {
 
 fn adopt_refresh(what: &str, error: &AdoptError) -> DxError {
     let mapped = from_adopt("", error);
-    DxError::new(
-        mapped.kind(),
-        format!("{what} not refreshed: {}", mapped.message()),
-    )
+    mapped.reworded(format!("{what} not refreshed: {}", mapped.message()))
 }
 
 fn unparsable_notes(prefix: &str, paths: &[&str]) -> Vec<String> {
@@ -204,15 +201,15 @@ fn generated(
 ) -> Result<BTreeMap<String, Vec<u8>>, AdoptError> {
     dx_generate::plan_with(root, planned, SHIPPED_CONFIGS, &mut || {
         let mut families = if root.is_dir() {
-            dx_adopt::detected_families(&dx_adopt::SourceTree::changing(root))
+            dx_adopt::detected_families(&dx_adopt::SourceTree::changing(root))?
         } else {
             BTreeSet::new()
         };
         families.extend(dx_adopt::families_of(planned.keys().map(String::as_str)));
-        families
+        Ok(families)
     })
     .map_err(|error| AdoptError::Generate {
-        detail: error.to_string(),
+        detail: error.in_workspace(root),
     })
 }
 
@@ -222,10 +219,7 @@ pub(super) fn sync_generated(
     applied: &mut Applied,
     notes: &mut Vec<String>,
 ) -> Result<(), DxError> {
-    let report = dx_generate::sync(root, SHIPPED_CONFIGS, &mut || {
-        dx_adopt::detected_families(&dx_adopt::SourceTree::changing(root))
-    })
-    .map_err(|error| DxError::failure(format!("{prefix}.dx not generated: {error}")))?;
+    let (report, synced) = dx_adopt::SourceTree::changing(root).sync_generated(SHIPPED_CONFIGS);
     applied
         .wrote
         .extend(report.written.iter().map(|path| format!("{prefix}{path}")));
@@ -236,7 +230,11 @@ pub(super) fn sync_generated(
             .map(|path| format!("removed:{prefix}{path}")),
     );
     notes.extend(report.warnings);
-    Ok(())
+    synced.map_err(|error| {
+        let problem = error.in_workspace(root);
+        let place = problem.location().map(|place| place.clone().under(prefix));
+        DxError::failure(format!("{prefix}.dx not generated: {problem}")).with_location(place)
+    })
 }
 
 fn check_module_version(root: &Path) -> Result<(), DxError> {
@@ -335,12 +333,12 @@ pub(super) fn apply(
         .is_ok_and(|text| !dx_adopt::bazelignore_covers_dx(&text))
     {
         notes.push(format!(
-            "{prefix}.bazelignore lacks .dx/local; add the dx lines so Bazel skips dx state"
+            "{prefix}.bazelignore lacks .cache/dx; add the dx lines so Bazel skips dx state"
         ));
     }
     if dx_adopt::dx_config_git_ignored(root) {
         notes.push(format!(
-            "{prefix}.gitignore hides generated .dx files; ignore only /.dx/local/ so the others are committed"
+            "{prefix}.gitignore hides generated .dx files; ignore only /.cache/dx/ so the others are committed"
         ));
     }
     applied.wrote.extend(prefixed(own.wrote));
@@ -360,7 +358,8 @@ pub(super) fn apply(
         preset_written.map_err(|error| from_adopt(prefix, &error))?;
     }
     if has(|kind| *kind == Kind::Hooks) {
-        let outcome = setup::apply(root, &hook_paths(files)).map_err(|error| io_error(&error))?;
+        let mut outcome = setup::Outcome::default();
+        let hooked = setup::apply(root, &hook_paths(files), &mut outcome);
         applied
             .wrote
             .extend(outcome.wrote.iter().map(|path| format!("{prefix}{path}")));
@@ -378,6 +377,7 @@ pub(super) fn apply(
                 outcome.missing_allow.join("; ")
             ));
         }
+        hooked.map_err(|error| io_error(&error))?;
     }
     if has(|kind| *kind == Kind::AgentsBlock)
         && agents::write(root, true).map_err(|error| io_error(&error))?
@@ -444,14 +444,16 @@ fn refresh(
         .collect();
     if !scaffold.is_empty() {
         let mut own = Applied::default();
-        dx_adopt::refresh_scaffold(root, &scaffold, &mut own)
-            .map_err(|error| adopt_refresh("editor and CI files", &error))?;
+        let refreshed = dx_adopt::refresh_scaffold(root, &scaffold, &mut own);
         record(applied, own.wrote);
+        refreshed.map_err(|error| adopt_refresh("editor and CI files", &error))?;
     }
     if has(|kind| *kind == Kind::Hooks) {
-        let outcome = setup::refresh(root).map_err(|error| io_refresh("hooks", &error))?;
+        let mut outcome = setup::Outcome::default();
+        let refreshed = setup::refresh(root, &mut outcome);
         notes.extend(unparsable_notes(prefix, &outcome.unparsable));
         record(applied, outcome.wrote);
+        refreshed.map_err(|error| io_refresh("hooks", &error))?;
     }
     if has(|kind| *kind == Kind::AgentsBlock)
         && agents::write(root, false).map_err(|error| io_refresh("AGENTS.md", &error))?
@@ -1013,7 +1015,21 @@ mod tests {
         fs::write(root.join("CLAUDE.md"), "# Mine\n").expect("claude");
         let path = dx_adopt::preset_paths().remove(0);
         fs::write(root.join(&path), "changed\n").expect("preset");
-        let stale = drift_of(root).stale.join("\n");
+        let generated: Vec<String> = plan(root, "my_project", false, &Agent::ALL)
+            .expect("plan")
+            .into_iter()
+            .filter(|file| file.kind == super::Kind::Generated)
+            .map(|file| file.path)
+            .collect();
+        assert!(!generated.is_empty(), "{path}");
+        for file in &generated {
+            fs::write(root.join(file), "changed\n").expect("generated");
+        }
+        let drift = drift_of(root);
+        for file in &generated {
+            assert!(drift.stale.contains(file), "{file}: {drift:?}");
+        }
+        let stale = drift.stale.join("\n");
         for want in [
             ".bazelignore",
             "AGENTS.md",

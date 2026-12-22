@@ -11,19 +11,15 @@ while read -r built; do
   cp "${root}/${built}" "${out}/"
 done <<< "${files}"
 for asset in "${out}"/*.tar.gz; do
-  case "${asset##*/}" in
-    *-windows-*) launcher='^\./bin/[a-z_]+\.cmd$' ;;
-    *) launcher='^\./bin/[a-z_]+$' ;;
-  esac
   entries="$(tar -tzf "${asset}")"
-  launchers=0
+  mains=0
   while read -r entry; do
-    if [[ ${entry} =~ ${launcher} ]]; then
-      launchers=$((launchers + 1))
+    if [[ ${entry} =~ ^\./site-packages/[a-z_]+_main\.py$ ]]; then
+      mains=$((mains + 1))
     fi
   done <<< "${entries}"
-  if [[ ${launchers} != 1 ]]; then
-    echo "${asset} has no single bin/ launcher" >&2
+  if [[ ${mains} != 1 ]]; then
+    echo "${asset} has no single site-packages/ main script" >&2
     exit 1
   fi
 done

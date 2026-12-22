@@ -11,8 +11,8 @@ load(
     "real_python_typecheck_aspect",
     _ASPECTS_BY_RESULT = "REAL_ASPECTS_BY_RESULT",
 )
-load("//core/quality/testdata:config_subject.bzl", "config_attr", "config_subject_rule", "config_transition")
 load("//core/quality/testdata:exec_os.bzl", "ExecOsInfo", _exec_os = "exec_os")
+load("//core/testing:config_subject.bzl", "config_attr", "config_subject_rule", "config_transition")
 load("//core/testing:defs.bzl", "target_test")
 
 visibility(["//core/..."])
@@ -104,7 +104,7 @@ _consumer_policy_test = rule(
                 cfg = config_transition,
             )
             for key, aspect in _ASPECTS_BY_RESULT.items()
-        }
+        },
     ),
 )
 
@@ -270,5 +270,5 @@ def consumer_policy_tests(name, cases, **kwargs):
             macos_x86_64_exec_skipped = macos_skipped,
             config = case["config"],
             exec_os = ":" + exec_os,
-            **dict(kwargs, **subjects)
+            **dict(kwargs, **subjects),
         )

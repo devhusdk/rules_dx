@@ -20,7 +20,6 @@ def haskell_shard_action(ctx, info, package, config, stem, extract_tool):
     css = ctx.actions.declare_file(stem + ".haddock.css")
     ctx.actions.write(css, "")
     hoogle = ctx.actions.declare_directory(stem + ".hoogle")
-    tmp = ctx.actions.declare_directory(stem + ".haddock_tmp")
     args = ctx.actions.args()
     args.add("--package-name=" + package)
     args.add("--hoogle")
@@ -38,9 +37,9 @@ def haskell_shard_action(ctx, info, package, config, stem, extract_tool):
         "RULES_HASKELL_GHC_PATH": toolchain.tools.ghc.path,
         "RULES_HASKELL_GHC_PKG_PATH": toolchain.tools.ghc_pkg.path,
         "RULES_HASKELL_LIBDIR_PATH": toolchain.libdir_path,
-        "TEMP": tmp.path,
-        "TMP": tmp.path,
-        "TMPDIR": tmp.path,
+        "TEMP": hoogle.path,
+        "TMP": hoogle.path,
+        "TMPDIR": hoogle.path,
     }
     if toolchain.locale_archive != None:
         env["LOCALE_ARCHIVE"] = toolchain.locale_archive.path
@@ -60,7 +59,7 @@ def haskell_shard_action(ctx, info, package, config, stem, extract_tool):
             depset(toolchain.libdir),
             depset([toolchain.locale_archive] if toolchain.locale_archive != None else []),
         ]),
-        outputs = [hoogle, tmp],
+        outputs = [hoogle],
         env = env,
         mnemonic = "DxDocsHaddock",
         toolchain = HASKELL_TOOLCHAIN,

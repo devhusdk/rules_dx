@@ -1,7 +1,7 @@
 """Exposes the scalafix lint results of one target under the scalafix_aux configuration."""
 
-load("//core/quality/testdata:config_subject.bzl", "config_results")
 load("//core/quality/testdata:subject_rule.bzl", "real_subject_rule")
+load("//core/testing:config_subject.bzl", "config_results")
 load("//scala/tests:scala_aspects.bzl", "real_scala_lint_aspect")
 
 visibility(["//core/quality/testdata"])

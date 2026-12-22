@@ -1,7 +1,7 @@
 """Runs a sancov-instrumented native test and writes its LCOV report for Bazel coverage."""
 
 load("//core:no_coverage.bzl", "no_coverage_transition")
-load("//core:platform_key.bzl", "macos_os_attr", "target_is_macos")
+load("//core:platform_key.bzl", "macos_os_attr", "target_is_macos", "target_is_windows", "windows_os_attr")
 load("//core:rlocation.bzl", "rlocation_path")
 load("//core:wrapper.bzl", "dx_forwarded_run_environment")
 
@@ -21,11 +21,13 @@ def dx_sancov_attrs():
             executable = True,
             cfg = "target",
         ),
+        "_windows_os": windows_os_attr(),
     }
 
 def dx_sancov_test_coverage(ctx, upstream, sources, dependency_attributes = ["upstream"]):
-    """Returns coverage providers that read the sancov PCs the upstream test writes, on macOS only."""
-    if not target_is_macos(ctx):
+    """Returns coverage providers that read the sancov PCs the upstream test writes, on macOS and Windows only."""
+    macos = target_is_macos(ctx)
+    if not macos and not target_is_windows(ctx):
         return None
     instrumented = coverage_common.instrumented_files_info(
         ctx,
@@ -37,16 +39,15 @@ def dx_sancov_test_coverage(ctx, upstream, sources, dependency_attributes = ["up
     ctx.actions.write(manifest, "".join([f.short_path + "\n" for f in sources]))
     exe = upstream[DefaultInfo].files_to_run.executable
     symbolizer = ctx.file._dx_sancov_symbolizer
-    dsym = upstream[OutputGroupInfo].dsyms.to_list()[0]
+    dsyms = upstream[OutputGroupInfo].dsyms.to_list() if macos else []
     launcher = ctx.attr._dx_sancov_launcher[0][DefaultInfo]
     env = {
         "DX_LLVM_SYMBOLIZER": rlocation_path(ctx, symbolizer),
-        "DX_SANCOV_DSYM": rlocation_path(ctx, dsym),
         "DX_SANCOV_SOURCES": rlocation_path(ctx, manifest),
         "DX_RUNTIME_TOOL": "sancov",
         "DX_SANCOV_UPSTREAM": rlocation_path(ctx, exe),
-    }
-    runfiles = ctx.runfiles(files = [manifest, exe, symbolizer, dsym] + sources).merge_all([
+    } | {"DX_SANCOV_DSYM": rlocation_path(ctx, dsym) for dsym in dsyms}
+    runfiles = ctx.runfiles(files = [manifest, exe, symbolizer] + dsyms + sources).merge_all([
         upstream[DefaultInfo].default_runfiles,
         launcher.default_runfiles,
     ])

@@ -1,0 +1,73 @@
+Upstream: held (bazelbuild/rules_swift)
+Why: `extract_windows_installer.ps1` leaves out what a toolchain that builds for Windows on one CPU never reads: the Windows SDK, XCTest and Testing files of the other CPUs, the clang runtimes of the other CPUs and of Android, and the tools for ELF, Mach-O and WebAssembly (`dsymutil`, `ld.lld`, `ld64.lld`, `LTO.dll`, `swift-autolink-extract` and `wasm-ld`). It does not unpack the SDK cabinets of the other CPUs.
+--- a/swift/internal/extensions/extract_windows_installer.ps1
++++ b/swift/internal/extensions/extract_windows_installer.ps1
+@@ -13,6 +13,9 @@
+ # The toolchain's executables load the runtime DLLs as side-by-side
+ # assemblies, so they are staged next to them to run without the runtime on
+ # Path. Runs with PowerShell 7 and runs no program but -SevenZip.
++#
++# The toolchain builds for Windows on -Cpu only, so the Windows SDK of the other
++# CPUs and the linkers, tools and clang runtimes for other systems are left out.
+ 
+ param(
+     [Parameter(Mandatory = $true)][string]$Installer,
+@@ -24,6 +27,25 @@
+ $ErrorActionPreference = "Stop"
+ [System.Text.Encoding]::RegisterProvider([System.Text.CodePagesEncodingProvider]::Instance)
+ 
++$cpus = @{
++    "aarch64" = @{ Bin = "bin64a"; Cabinet = "sdk.windows.arm64.cab" }
++    "i686" = @{ Bin = "bin32"; Cabinet = "sdk.windows.x86.cab" }
++    "x86_64" = @{ Bin = "bin64"; Cabinet = "sdk.windows.x64.cab" }
++}
++$otherCpus = @($cpus.Keys | Where-Object { $_ -ne $Cpu })
++$otherNames = $otherCpus -join "|"
++$otherBins = ($otherCpus | ForEach-Object { $cpus[$_].Bin }) -join "|"
++$unusedCabinets = @($otherCpus | ForEach-Object { $cpus[$_].Cabinet })
++$unusedFiles = @(
++    "/Redistributables/"
++    "/Windows\.platform/Developer/Library/[^/]+/usr/($otherBins)/"
++    "/usr/lib/swift(_static)?/windows/($otherNames)/"
++    "/usr/lib/swift(_static)?/windows/[^/]+\.swiftmodule/($otherNames)-unknown-windows-msvc\."
++    "/usr/lib/clang/\d+/lib/($otherNames)-unknown-windows-msvc/"
++    "/usr/lib/clang/\d+/lib/(aarch64|armv7|i686|x86_64)-unknown-linux-android\d+/"
++    "/usr/bin/(LTO\.dll|(dsymutil|ld\.lld|ld64\.lld|swift-autolink-extract|wasm-ld)\.exe)$"
++) -join "|"
++
+ function Fail($message) {
+     [Console]::Error.WriteLine("extract_windows_installer: $message")
+     if ($script:trees -and (Test-Path -LiteralPath $script:trees)) {
+@@ -218,7 +240,7 @@
+     if ($files.Count -eq 0) { return }
+     $payload = Join-Path $scratch "files"
+     foreach ($row in (Read-Table $database $pool $schema "Media" @("Cabinet"))) {
+-        if ($row.Cabinet -eq "") { continue }
++        if ($row.Cabinet -eq "" -or $unusedCabinets -contains $row.Cabinet) { continue }
+         $cabinet = if ($row.Cabinet.StartsWith("#")) { Join-Path $database $row.Cabinet.Substring(1) } else { Join-Path $msi.DirectoryName $row.Cabinet }
+         if (-not (Test-Path -LiteralPath $cabinet)) { Fail "cabinet $($row.Cabinet) of $($msi.Name) is missing" }
+         Expand-Archive7 $cabinet $payload
+@@ -230,11 +252,12 @@
+     }
+     $resolved = @{}
+     foreach ($row in $files) {
+-        if (-not $sources.ContainsKey($row.File)) { Fail "file $($row.File) of $($msi.Name) is in none of its cabinets" }
+         if (-not $components.ContainsKey($row.Component_)) { Fail "file $($row.File) of $($msi.Name) names the unknown component $($row.Component_)" }
+         $directory = Join-Path $target (Resolve-Directory $directories $redirects $resolved $components[$row.Component_] 0)
+-        $null = [System.IO.Directory]::CreateDirectory($directory)
+         $destination = Join-Path $directory (Get-LongName $row.FileName)
++        if ($destination.Substring($target.Length).Replace("\", "/") -match $unusedFiles) { continue }
++        if (-not $sources.ContainsKey($row.File)) { Fail "file $($row.File) of $($msi.Name) is in none of its cabinets" }
++        $null = [System.IO.Directory]::CreateDirectory($directory)
+         if (Test-Path -LiteralPath $destination) {
+             $existing = New-Object System.IO.FileInfo $destination
+             $incoming = New-Object System.IO.FileInfo $sources[$row.File]
+@@ -431,7 +454,7 @@
+     }
+ }
+ 
+-$binDir = @{ "x86_64" = "bin64"; "aarch64" = "bin64a" }[$Cpu]
++$binDir = $cpus[$Cpu].Bin
+ $testingDll = "Platforms\Windows.platform\Developer\Library\$($testing.Name)\usr\$binDir\Testing.dll"
+ foreach ($required in @("usr\bin\swiftc.exe", "usr\bin\swift-symbolgraph-extract.exe", "Runtimes\usr\bin\swiftCore.dll", "Platforms\Windows.platform\Developer\SDKs\Windows.sdk\usr\lib\swift\windows\$Cpu\swiftrt.obj", "Platforms\Windows.platform\Developer\Library\$($xctest.Name)\usr\$binDir\XCTest.dll", "Platforms\Windows.platform\Developer\Library\$($testing.Name)\usr\lib\swift\windows\Testing.swiftmodule", $testingDll)) {
+     if (-not (Test-Path -LiteralPath (Join-Path $Out $required))) { Fail "$required is missing from the extracted layout" }

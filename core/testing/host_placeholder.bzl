@@ -18,4 +18,4 @@ _test = platform_analysistest(
 
 def host_placeholder_test(name, tool, placeholder):
     """Checks the tool resolves to the placeholder on macOS x86_64."""
-    _test(name = name, target_under_test = tool, placeholder = placeholder, testonly = True)
+    _test(name = name, size = "small", target_under_test = tool, placeholder = placeholder, testonly = True)

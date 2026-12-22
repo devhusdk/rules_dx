@@ -253,20 +253,22 @@ fn consumer_failed_uv_fails_its_set_and_keeps_the_others() {
     let signalled = ScriptRunner::new(&[("consumer-uv:services/worker", None)]);
     let mut unlaunchable = ScriptRunner::new(&[]);
     unlaunchable.io_error = true;
-    for (name, runner_each, argv) in [
+    for (name, runner_each, argv, expected) in [
         (
             "signalled",
             signalled,
             &["update", "--apply", "deps-worker", "--output=json"][..],
+            dx_error::EXIT_FAILURE,
         ),
         (
             "unlaunchable",
             unlaunchable,
             &["update", "deps-worker", "--output=json"][..],
+            dx_error::EXIT_INFRA,
         ),
     ] {
         let (code_each, out_each, err_each, _) = run_consumer(argv, &runner_each);
-        assert_eq!(code_each, 1i32, "{name}: {out_each}{err_each}");
+        assert_eq!(code_each, expected, "{name}: {out_each}{err_each}");
         assert_eq!(
             set_outcomes(&out_each),
             outcomes(&[

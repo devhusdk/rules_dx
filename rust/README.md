@@ -137,7 +137,7 @@ common --@rules_dx//config:warnings_as_errors=false
 
 `dx lint` denies `unsafe` code. Set `allow_unsafe_code = True` on a target that
 needs it, and write a `// SAFETY:` comment on each `unsafe` block. See
-[quality](../docs/cli/commands/quality.md) for every lint.
+[Quality tools](../docs/cli/commands/quality-tools.md#rust) for the other rules.
 
 ## Bench and fuzz
 
@@ -313,6 +313,39 @@ for example under `--spawn_strategy=local`, a local fallback or on a Windows
 host building for Linux, the linker can take the library's `.so` instead, and
 the binary fails with `cannot open shared object file`. If the sandbox is off,
 set `linkstatic = True` on those `cc_library` targets.
+
+To pass options to the linker, set `linkopts`. `platform_select` picks them per
+platform:
+
+```python
+load("@rules_dx//platforms:defs.bzl", "platform_select")
+load("@rules_dx//rust:defs.bzl", "rust_binary")
+
+rust_binary(
+    name = "agent",
+    srcs = ["main.rs"],
+    linkopts = platform_select({
+        "android": ["-llog"],
+        "windows": ["/STACK:4194304"],
+        "default": [],
+    }),
+)
+```
+
+`linkopts` on a `rust_library` or `rust_static_library` reach every program that
+links it.
+
+To name a file in `linkopts`, such as a linker script, list it in
+`additional_linker_inputs` too:
+
+```python
+rust_binary(
+    name = "firmware",
+    srcs = ["main.rs"],
+    additional_linker_inputs = ["app.lds"],
+    linkopts = ["-Wl,-T,$(execpath app.lds)"],
+)
+```
 
 ### Browser
 

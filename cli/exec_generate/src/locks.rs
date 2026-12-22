@@ -1,4 +1,4 @@
-use super::wiring::Wiring;
+use super::wiring::{Wiring, unread};
 use dx_adopt::ResolverSet;
 use dx_adopt::SourceTree;
 use dx_adopt::dependency_sets::Ecosystem;
@@ -76,17 +76,31 @@ pub(super) fn root_lock(
 pub(super) fn resolver_sets(
     env: &mut Env<'_>,
     wiring: &mut Wiring<'_>,
+    unlocked: &[&str],
 ) -> Option<Vec<ResolverSet>> {
-    match dx_adopt::resolver_sets(env.tree) {
-        Ok(sets) => Some(sets),
+    let sets = match dx_adopt::resolver_sets(env.tree) {
+        Ok(sets) => sets,
         Err(error) => {
-            wiring.failed(env.err, format!("lock sets not read: {error}"));
-            None
+            wiring.failed(env.err, unread("lock sets", &error));
+            return None;
+        }
+    };
+    for set in sets.iter().filter(|set| !root_lock_seeded(set, unlocked)) {
+        if let Some(error) = set.unread.as_ref() {
+            wiring.failed(env.err, unread(&format!("lock set {}", set.name), error));
         }
     }
+    Some(sets)
 }
 
-pub(super) fn lock_check_sets(sets: &[ResolverSet]) -> String {
+fn root_lock_seeded(set: &ResolverSet, unlocked: &[&str]) -> bool {
+    set.dir == "." && unlocked.contains(&set.manifest)
+}
+
+pub(super) fn lock_check_sets(sets: &[ResolverSet]) -> Option<String> {
+    if sets.iter().any(|set| set.unread.is_some()) {
+        return None;
+    }
     let rows: Vec<serde_json::Value> = sets
         .iter()
         .map(|set| {
@@ -97,7 +111,7 @@ pub(super) fn lock_check_sets(sets: &[ResolverSet]) -> String {
             })
         })
         .collect();
-    serde_json::Value::Array(rows).to_string()
+    Some(serde_json::Value::Array(rows).to_string())
 }
 
 pub(super) fn lock_sets(
@@ -117,7 +131,8 @@ pub(super) fn lock_sets(
     let sets_2: Vec<_> = sets
         .iter()
         .filter(|set| {
-            !(set.dir == "." && unlocked.contains(&set.manifest))
+            set.unread.is_none()
+                && !root_lock_seeded(set, unlocked)
                 && generate_scope_visits(resolved, &set.dir)
         })
         .collect();

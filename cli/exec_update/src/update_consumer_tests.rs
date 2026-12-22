@@ -1,24 +1,24 @@
 use super::launch_with;
 use super::lock_refresh_head;
-#[cfg(unix)]
 use crate::staged::Scratch;
 use dx_plan::args;
 use dx_process::root_lock;
 use dx_testing::cli;
 use std::cell::RefCell;
-#[cfg(unix)]
 use std::fs;
-#[cfg(unix)]
-use std::fs::Permissions;
-#[cfg(unix)]
+
 #[test]
 fn scratch_removal_survives_a_read_only_module_cache() {
-    use std::os::unix::fs::PermissionsExt as _;
     let scratch = Scratch::create("readonly").expect("scratch");
     let dir = scratch.0.join("gomodcache/pkg/mod");
     fs::create_dir_all(&dir).expect("dir");
-    fs::write(dir.join("f.go"), "package f\n").expect("file");
-    fs::set_permissions(&dir, Permissions::from_mode(0o500)).expect("chmod");
+    let file = dir.join("f.go");
+    fs::write(&file, "package f\n").expect("file");
+    for entry in [&file, &dir] {
+        let mut permissions = fs::metadata(entry).expect("entry").permissions();
+        permissions.set_readonly(true);
+        fs::set_permissions(entry, permissions).expect("read-only");
+    }
     dx_test_scratch::obey_permissions();
     let path = scratch.0.clone();
     drop(scratch);

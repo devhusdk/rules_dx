@@ -16,10 +16,12 @@ import (
 	"github.com/bazelbuild/bazel-gazelle/language"
 	"github.com/bazelbuild/bazel-gazelle/repo"
 	"github.com/bazelbuild/bazel-gazelle/resolve"
+	"github.com/bazelbuild/buildtools/build"
 )
 
 const (
 	languageName = "protobuf"
+	optionDeps   = "option_deps"
 	rustKind     = "rust_prost_library"
 	rustSuffix   = "_rs"
 	rustRepo     = "rules_rust_prost"
@@ -39,11 +41,17 @@ const (
 var csRuntime = "@" + common.HubName("nuget") + "//google.protobuf"
 
 var kinds = withBindings(map[string]rule.KindInfo{
-	LibraryKind: common.LibraryKindInfo("data", "strip_import_prefix"),
+	LibraryKind: libraryKindInfo(),
 	rustKind:    protoRefKind(),
 	tsKind:      tsKindInfo(),
 	csKind:      csKindInfo(),
 })
+
+func libraryKindInfo() rule.KindInfo {
+	info := common.LibraryKindInfo("data", "strip_import_prefix")
+	info.ResolveAttrs[optionDeps] = true
+	return info
+}
 
 func protoRefKind() rule.KindInfo {
 	return rule.KindInfo{
@@ -78,6 +86,13 @@ func extraKindDefs() map[string]string {
 	defs[tsKind] = tsDefs
 	defs[csKind] = csDefs
 	return defs
+}
+
+const writtenKey = "dx_written_library"
+
+type writtenLibrary struct {
+	file *rule.File
+	rule *rule.Rule
 }
 
 type protoLang struct {
@@ -134,6 +149,27 @@ func (l *protoLang) Resolve(c *config.Config, ix *resolve.RuleIndex, _ *repo.Rem
 		return []label.Label{dep}, ""
 	}
 	common.ResolveSingle(c, ix, r, raw, from, spec)
+	if r.Kind() == LibraryKind {
+		spec.Attr = optionDeps
+		options := l.files.library(filepath.Join(c.RepoRoot, from.Pkg), r).OptionImports
+		common.ResolveSingle(c, ix, r, common.WrapImportSet(options), from, spec)
+		l.keepUnreadOptionDeps(c, r, from)
+	}
+}
+
+func (l *protoLang) keepUnreadOptionDeps(c *config.Config, r *rule.Rule, from label.Label) {
+	old, ok := r.PrivateAttr(writtenKey).(writtenLibrary)
+	if !ok || old.rule.Attr(optionDeps) == nil {
+		return
+	}
+	srcs, unread := common.ReadItems(old.file, old.rule.Attr("srcs"))
+	if len(unread) == 0 && !slices.ContainsFunc(srcs, func(src *build.StringExpr) bool {
+		name, local := common.LocalSource(from.Pkg, src.Value)
+		return !local || !l.files.has(filepath.Join(c.RepoRoot, from.Pkg, name))
+	}) {
+		return
+	}
+	r.SetAttr(optionDeps, common.KeepListed(from, old.file, optionDeps, r.Attr(optionDeps)))
 }
 
 func (l *protoLang) Imports(c *config.Config, r *rule.Rule, f *rule.File) []resolve.ImportSpec {
@@ -167,7 +203,7 @@ func (l *protoLang) resolveBinding(c *config.Config, ix *resolve.RuleIndex, r *r
 	if !ok {
 		return
 	}
-	defer common.KeepComputed(r, from.Pkg)
+	defer common.KeepComputed(r, from)
 	spec := l.ResolveSpecFor(c, r, from)
 	deps := map[string]bool{}
 	for _, dep := range base {
@@ -198,7 +234,7 @@ func (l *protoLang) resolveBinding(c *config.Config, ix *resolve.RuleIndex, r *r
 		r.DelAttr("deps")
 		return
 	}
-	r.SetAttr("deps", slices.Sorted(maps.Keys(deps)))
+	r.SetAttr("deps", common.KeepSelects(from, slices.Sorted(maps.Keys(deps))))
 }
 
 func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, files fileCache, rep common.Reporter) language.GenerateResult {
@@ -244,50 +280,20 @@ func addRustLibraries(args language.GenerateArgs, result language.GenerateResult
 
 func setLibraryData(args language.GenerateArgs, result language.GenerateResult, files fileCache) {
 	tonic := common.ModuleRepos(args.Config.RepoRoot)[rustRepo] && common.ModuleDeps(args.Config.RepoRoot)["rules_dx"]
+	entries := common.NewEntries(args, kinds)
 	for _, lib := range result.Gen {
 		if lib.Kind() != LibraryKind {
 			continue
 		}
-		existing := existingLibrary(args.File, lib)
-		if existing != nil && existing.Attr("data") != nil && existing.AttrStrings("data") == nil {
-			lib.SetAttr("data", existing.Attr("data"))
-			continue
-		}
 		var data []string
-		if existing != nil {
-			for _, entry := range existing.AttrStrings("data") {
-				if !tonic || entry != tonicRuntime {
-					data = append(data, entry)
-				}
-			}
-		}
 		if tonic && files.library(args.Dir, lib).HasService {
 			data = append(data, tonicRuntime)
 		}
-		if len(data) > 0 {
-			lib.SetAttr("data", data)
+		if old := entries.Existing(lib); old != nil {
+			lib.SetPrivateAttr(writtenKey, writtenLibrary{file: args.File, rule: old})
 		}
+		entries.Set(lib, "data", data, func(entry string, _ common.EntryKind) bool { return tonic && entry == tonicRuntime })
 	}
-}
-
-func existingLibrary(f *rule.File, lib *rule.Rule) *rule.Rule {
-	if f == nil {
-		return nil
-	}
-	var bySrcs *rule.Rule
-	srcs := strings.Join(lib.AttrStrings("srcs"), "\x00")
-	for _, r := range f.Rules {
-		if r.Kind() != LibraryKind {
-			continue
-		}
-		if r.Name() == lib.Name() {
-			return r
-		}
-		if bySrcs == nil && strings.Join(r.AttrStrings("srcs"), "\x00") == srcs {
-			bySrcs = r
-		}
-	}
-	return bySrcs
 }
 
 func addTypeScriptLibraries(args language.GenerateArgs, result language.GenerateResult) language.GenerateResult {
@@ -319,6 +325,7 @@ func addProtoRefs(args language.GenerateArgs, result language.GenerateResult, en
 		case csKind:
 			r.SetAttr("deps", []string{csRuntime})
 		}
+		common.InheritTestonly(args.File, kinds[LibraryKind], lib, r)
 		if common.ShouldSetVisibility(args) {
 			r.SetAttr("visibility", []string{"//visibility:public"})
 		}

@@ -1,4 +1,5 @@
 Upstream: hermeticbuild/hermetic-llvm#1065, hermeticbuild/hermetic-llvm#1066
+Why: The `glibc`, `kernel_headers` and `gcc` extensions take a root-module `versions` tag, and only the listed versions get repositories and `select()` branches. rules_dx lists the glibc, Linux UAPI header and libstdc++ versions its platforms use, so a query that follows every branch no longer downloads the other versions (upstream: hermeticbuild/hermetic-llvm#1066; drop when an llvm release has it)
 
 diff --git a/3rd_party/gcc/extension/BUILD.bazel b/3rd_party/gcc/extension/BUILD.bazel
 index d5aed6a..3ef3405 100644
@@ -291,18 +292,18 @@ index 0000000..efad5fd
 +            requested = tag.versions
 +    return requested
 diff --git a/runtimes/glibc/extension/BUILD.bazel b/runtimes/glibc/extension/BUILD.bazel
-index 9a124bc..1ac65bd 100644
+index c540b68..f828465 100644
 --- a/runtimes/glibc/extension/BUILD.bazel
 +++ b/runtimes/glibc/extension/BUILD.bazel
-@@ -12,6 +12,7 @@ bzl_library(
-     deps = [
+@@ -14,6 +14,7 @@ bzl_library(
+         "//3rd_party/libc/glibc:helpers",
          "//constraints/libc:libc_versions",
          "//platforms:common",
 +        "//private:root_versions",
          "@bazel_features//:features",
          "@bazel_tools//tools/build_defs/repo:cache.bzl",
          "@bazel_tools//tools/build_defs/repo:http.bzl",
-@@ -26,5 +27,6 @@ bzl_library(
+@@ -28,5 +29,6 @@ bzl_library(
      deps = [
          "//constraints/libc:libc_versions",
          "//platforms:common",
@@ -310,20 +311,21 @@ index 9a124bc..1ac65bd 100644
      ],
  )
 diff --git a/runtimes/glibc/extension/glibc.bzl b/runtimes/glibc/extension/glibc.bzl
-index ffc207d..2b5b8e7 100644
+index e5c8890..66562d3 100644
 --- a/runtimes/glibc/extension/glibc.bzl
 +++ b/runtimes/glibc/extension/glibc.bzl
-@@ -1,7 +1,8 @@
- load("@bazel_features//:features.bzl", "bazel_features")
+@@ -2,8 +2,9 @@ load("@bazel_features//:features.bzl", "bazel_features")
  load("@bazel_tools//tools/build_defs/repo:http.bzl", "http_archive")
+ load("//:http_bsdtar_archive.bzl", "http_bsdtar_archive")
+ load("//3rd_party/libc/glibc:helpers.bzl", "GLIBC_HEADER_DIRS", "GLIBC_IO_COMPAT_SRCS")
 -load("//constraints/libc:libc_versions.bzl", "GLIBC_VERSIONS", "glibc_supported")
 +load("//constraints/libc:libc_versions.bzl", "DEFAULT_LIBC", "GLIBC_VERSIONS", "glibc_supported")
  load("//platforms:common.bzl", "LIBC_SUPPORTED_TARGETS")
 +load("//private:root_versions.bzl", "keep_versions", "root_versions", "versions_tag")
  
- # glibc's source/header triples do not always match our (os, arch) names.
- # For arches whose canonical glibc triple differs, list the override here.
-@@ -106,10 +107,15 @@ def _glibc_release_strip_prefix(version):
+ # bsdtar's * matches slashes, so *sysdeps also matches ports/sysdeps.
+ GLIBC_ARCHIVE_INCLUDES = [directory + "/*.h" for directory in GLIBC_HEADER_DIRS] + GLIBC_IO_COMPAT_SRCS + [
+@@ -116,10 +117,15 @@ def _glibc_release_strip_prefix(version):
  
  def _glibc_trampoline_repository_impl(repository_ctx):
      repository_ctx.template("BUILD.bazel", repository_ctx.attr._build_file)
@@ -339,7 +341,7 @@ index ffc207d..2b5b8e7 100644
          "_build_file": attr.label(
              allow_single_file = True,
              default = ":trampoline.BUILD.bazel",
-@@ -127,7 +133,13 @@ def _glibc_impl(module_ctx):
+@@ -137,7 +143,13 @@ def _glibc_impl(module_ctx):
              file_content = module_ctx.read(file_path)
              index = json.decode(file_content, default = None)
  
@@ -351,10 +353,10 @@ index ffc207d..2b5b8e7 100644
 +        "glibc",
 +    )
 +    for version in versions:
-         http_archive(
+         http_bsdtar_archive(
              name = "glibc_%s" % version,
              urls = _glibc_release_urls(version),
-@@ -185,6 +197,7 @@ def _glibc_impl(module_ctx):
+@@ -196,6 +208,7 @@ def _glibc_impl(module_ctx):
  
      _glibc_trampoline_repository(
          name = "glibc",
@@ -362,7 +364,7 @@ index ffc207d..2b5b8e7 100644
      )
  
      repos = ["glibc"]
-@@ -216,5 +229,6 @@ glibc = module_extension(
+@@ -227,5 +240,6 @@ glibc = module_extension(
      implementation = _glibc_impl,
      tag_classes = {
          "index": glibc_index,

@@ -1,5 +1,6 @@
 use super::error::{NpmApiCheck, NpmError};
 use super::manifest_name;
+use super::pack::npm_manifest_version;
 use crate::Env;
 use crate::api_compat::{
     Baseline, Outcome, fetch_to_with, fetch_with, highest_below, previous_git_tag, workspace_dir,
@@ -36,11 +37,7 @@ fn package_version_and_types(package_dir: &Path) -> Result<(String, Option<Strin
     let body =
         fs::read_to_string(package_dir.join(manifest_name())).map_err(NpmError::ManifestRead)?;
     let json: serde_json::Value = serde_json::from_str(&body).map_err(NpmError::ManifestJson)?;
-    let version = json
-        .get("version")
-        .and_then(serde_json::Value::as_str)
-        .unwrap_or("")
-        .to_owned();
+    let version = npm_manifest_version(&json);
     let types = json
         .get("types")
         .and_then(serde_json::Value::as_str)

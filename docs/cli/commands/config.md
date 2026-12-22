@@ -6,7 +6,7 @@ All three files live in the workspace root, the directory that holds `MODULE.baz
 
 ## `dx config`
 
-Lists the config file each tool reads and the base dx writes for it under `.dx/local/config/`.
+Lists the config file each tool reads and the base dx writes for it under `.cache/dx/config/`.
 
 ```sh
 dx config
@@ -20,7 +20,7 @@ dx config --output json
 dx config [<tool> | diff <tool> | override <tool>] [--output text|json]
 ```
 
-`<tool>` is a tool id, such as `ruff` or `hlint`. A tool's root file is its config file in the workspace root, such as `ruff.toml`. The base is the file dx renders for it, such as `.dx/local/config/ruff/base.toml`.
+`<tool>` is a tool id, such as `ruff` or `hlint`. A tool's root file is its config file in the workspace root, such as `ruff.toml`. The base is the file dx renders for it, such as `.cache/dx/config/ruff/base.toml`.
 
 ### Forms
 
@@ -38,8 +38,8 @@ The copy does not refer to the base, so an editor plugin with its own tool binar
 `dx config` prints one line per tool:
 
 ```text
-ruff  ruff.toml  override of .dx/local/config/ruff/base.toml  edited
-taplo  -  dx base .dx/local/config/taplo/base.toml
+ruff  ruff.toml  override of .cache/dx/config/ruff/base.toml  edited
+taplo  -  dx base .cache/dx/config/taplo/base.toml
 ```
 
 | Column | Meaning |
@@ -56,7 +56,7 @@ With `--output json`, dx prints `command_started`, one `config_file` event per f
 | `tool` | The tool id. |
 | `file` | The file path. |
 | `role` | `root` or `base`. |
-| `base` | The relation, such as `override of .dx/local/config/ruff/base.toml`, or `dx base`. |
+| `base` | The relation, such as `override of .cache/dx/config/ruff/base.toml`, or `dx base`. |
 | `edited` | `true` when the root file has the override comment. |
 | `patch` | `dx config diff` only: the unified diff as one string, empty when unchanged. |
 
@@ -134,10 +134,17 @@ Replaces the curated tools of one family. A capability you leave out keeps the c
 | `lint` | array of strings | curated | Tool ids that lint the family. |
 | `format` | array of strings | curated | Tool ids that format the family. |
 | `typecheck` | array of strings | curated | Tool ids that typecheck the family. |
-| `audit` | array of strings | curated | Tool ids that audit the family, for `dx security` and `dx license`. Their policy lives in `security.toml` and `license.toml`. |
 | `disabled` | boolean | `false` | Turns the whole family off. |
 
-A plain list replaces the curated tools: `lint = ["clippy"]`. A list whose entries all start with `+` or `-` edits the curated tools instead, so tools added to the curated set later still reach you: `lint = ["+yamllint", "-typos"]`. Mixing the two forms fails the run. An unknown tool id fails the run.
+A plain list replaces the curated tools: `lint = ["clippy"]`. A list whose entries all start with `+` or `-` edits the curated tools instead, so tools added to the curated set later still reach you: `lint = ["+pydoclint", "-typos"]` under `[families.python]`. Mixing the two forms fails the run.
+
+Each family supports its own tools for each capability. Any other tool id fails the run, and the error lists the ones you can use:
+
+```text
+family `yaml` in dx.toml has no `format` tool `yamllint`; choose from `yamlfmt`
+```
+
+A tool that does not run on your platform is still a valid choice.
 
 ### dx.toml `[scope]`
 
@@ -186,7 +193,7 @@ dx reads the key from `DX_REMOTE_CACHE_KEY`, else from `~/.config/dx/remote-cach
 
 ## security.toml
 
-Sets the policy for `dx security`. dx merges this file over the dx base. The commands are in [Audit, Update](audit-update.md).
+Sets the policy for `dx security`. dx merges this file over the dx base. The commands are in [`dx security` and `dx license`](audit.md).
 
 `versions` uses the version range syntax of the dependency set's ecosystem.
 
@@ -225,7 +232,7 @@ Three `set` values are not dependency sets:
 
 ## license.toml
 
-Sets the policy for `dx license`. dx merges this file over the dx base. The commands are in [Audit, Update](audit-update.md).
+Sets the policy for `dx license`. dx merges this file over the dx base. The commands are in [`dx security` and `dx license`](audit.md).
 
 A list you set here replaces the dx base's list. A list you leave out comes from the dx base. The dx base's `review` lists are empty.
 

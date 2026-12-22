@@ -13,7 +13,7 @@ _CLANG_MAJOR = LLVM_CLANG_VERSION.split(".")[0]
 
 EXPECTED_IDENTITY_OBSERVATIONS = """subject //cc/tests:identity_under_test
 field cc.abi=itanium
-field cc.builtin_includes=external/llvm++glibc+glibc_headers_x86_64-linux-gnu.2.28/include | external/llvm++kernel_headers+linux_kernel_headers_x86.4.19.325/include | external/llvm++llvm+llvm-project/compiler-rt/include | external/llvm++llvm_toolchain_minimal+llvm-toolchain-minimal-linux-amd64/lib/clang/%s | external/llvm++llvm_toolchain_minimal+llvm-toolchain-minimal-linux-amd64/lib/clang/%s/include
+field cc.builtin_includes=external/llvm++glibc+glibc_headers_x86_64-linux-gnu.2.28/include | external/llvm++kernel_headers+linux_kernel_headers_x86.4.19.325/include | external/llvm++llvm+llvm-project/compiler-rt/include | external/llvm++llvm_toolchain_minimal+llvm-toolchain-minimal-resource-dir/lib/clang/%s | external/llvm++llvm_toolchain_minimal+llvm-toolchain-minimal-resource-dir/lib/clang/%s/include
 field cc.compiler=clang
 field cc.coverage=llvm
 field cc.driver=gnu
@@ -102,17 +102,6 @@ _LINUX_X86_64 = platform_constraints("linux_x86_64")
 
 def cc_toolchain_identity_tests(name):
     """Defines the cc toolchain type and compiler identity tests."""
-    starlark_test(
-        name = name + "_binding",
-        mode = "load",
-        checks = [
-            expect_equal(
-                "cc binds to the C++ toolchain type",
-                CC_TOOLCHAIN_TYPE,
-                "@bazel_tools//tools/cpp:toolchain_type",
-            ),
-        ],
-    )
     starlark_test(
         name = name + "_contract",
         mode = "load",

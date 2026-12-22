@@ -1,11 +1,18 @@
 """Tests for the settings the llvm runtime transitions reset."""
 
 load("@bazel_skylib//lib:unittest.bzl", "asserts")
-load("//config:runtime_reset.bzl", "RUNTIME_RESET_CARRIED", "RUNTIME_RESET_SETTINGS", "runtime_reset_scala", "transition_settings")
-load("//config:rust_settings.bzl", "rust_settings_bzl")
+load("@dx_langs//:langs.bzl", "LANGS")
+load("//config:lang_settings.bzl", "lang_settings_bzl", "scala_versions_bzl")
+load("//config:runtime_reset.bzl", "LANG_CARRIED", "LANG_RESET", "RUNTIME_RESET_CARRIED", "RUNTIME_RESET_SETTINGS", "runtime_reset_langs", "runtime_reset_scala", "transition_settings", "unknown_langs")
 load("//core/testing:defs.bzl", "expect_equal", "starlark_test", "target_test")
 
 visibility("private")
+
+_SETTINGS_LANGS = sorted([
+    name
+    for name, lang in LANGS.items()
+    if lang.get("setup", {}).get("build_settings", False)
+])
 
 def runtime_reset_tests(name):
     """Declares a test that every setting the llvm runtime transitions reset has a carried value other than its default."""
@@ -26,16 +33,26 @@ def runtime_reset_tests(name):
             expect_equal("runtime_reset_scala_single_version", runtime_reset_scala("3.3.9", ["3.3.9"], True).values(), []),
             expect_equal("runtime_reset_scala_default", runtime_reset_scala("3.3.9", ["3.3.9", "2.13.16"], False).values(), ["3.3.9"]),
             expect_equal("runtime_reset_scala_carried", runtime_reset_scala("3.3.9", ["3.3.9", "2.13.16"], True).values(), ["2.13.16"]),
-            expect_equal("runtime_reset_rust_settings", Label("@rules_rust//rust/settings:clippy_flag") in RUNTIME_RESET_SETTINGS, True),
+            expect_equal("runtime_reset_langs", sorted(LANG_RESET.keys()), _SETTINGS_LANGS),
+            expect_equal("runtime_reset_langs_carried", sorted(LANG_CARRIED.keys()), _SETTINGS_LANGS),
+            expect_equal(
+                "runtime_reset_langs_on",
+                [str(setting) for table in LANG_RESET.values() for setting in table if setting not in RUNTIME_RESET_SETTINGS],
+                [],
+            ),
+            expect_equal("runtime_reset_langs_off", runtime_reset_langs({"go": {"a": 1}, "rust": {"b": 2}}, ["go"]), {"b": 2}),
             expect_equal(
                 "runtime_reset_transition_settings",
                 transition_settings({"extra_toolchains": [], Label("//zig:kcov"): True}),
                 {"//command_line_option:extra_toolchains": [], str(Label("//zig:kcov")): True},
             ),
-            expect_equal("rust_settings_unset", rust_settings_bzl(None).endswith("\nRUST_SETTINGS = True\n"), True),
-            expect_equal("rust_settings_empty", rust_settings_bzl("").endswith("\nRUST_SETTINGS = True\n"), True),
-            expect_equal("rust_settings_off", rust_settings_bzl("off").endswith("\nRUST_SETTINGS = False\n"), True),
-            expect_equal("rust_settings_unknown", rust_settings_bzl("on"), None),
+            expect_equal("lang_settings_unset", lang_settings_bzl(None).endswith("\nSETTINGS_OFF = []\n"), True),
+            expect_equal("lang_settings_empty", lang_settings_bzl("").endswith("\nSETTINGS_OFF = []\n"), True),
+            expect_equal("lang_settings_off", lang_settings_bzl("go,rust").endswith("\nSETTINGS_OFF = [\"go\",\"rust\"]\n"), True),
+            expect_equal("lang_settings_scala_on", "rules_scala_config//:config.bzl" in scala_versions_bzl("go"), True),
+            expect_equal("lang_settings_scala_off", "load(" in scala_versions_bzl("go,scala"), False),
+            expect_equal("lang_settings_never_load", "load(" in lang_settings_bzl("go"), False),
+            expect_equal("runtime_reset_langs_unknown", unknown_langs({"go": {}, "rust": {}}, ["go", "off"]), ["off"]),
         ],
     )
 

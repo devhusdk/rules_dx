@@ -1,4 +1,5 @@
 Upstream: hermeticbuild/rules_rust#175, hermeticbuild/rules_rust#174, bazelbuild/rules_rust#4607, bazelbuild/rules_rust#4604
+Why: `rust_toolchain` stages the `rust_std` files only through its generated sysroot, and adds the original files to rustc, Clippy and rustdoc actions only when `stdlib_linkflags`, `extra_rustc_flags` or `extra_exec_rustc_flags` names one of them with `$(location)`. Each such action had the standard library twice in its inputs, 63 extra files for the Linux toolchain
 diff --git a/rust/private/toolchain.bzl b/rust/private/toolchain.bzl
 --- a/rust/private/toolchain.bzl
 +++ b/rust/private/toolchain.bzl

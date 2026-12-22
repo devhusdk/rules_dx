@@ -30,7 +30,7 @@ dx_format_test(
         "//cuda/tests/fixtures/cuda_app/kernels:format_srcs",
     ],
     args = CLANG_FORMAT_ARGS,
-    config = "//:.clang-format",
+    config = "//core/quality/configs/clang_format:config.clang-format",
     tool = "@llvm//tools:clang-format",
 )
 

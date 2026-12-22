@@ -8,9 +8,7 @@ package(default_visibility = ["//visibility:public"])
 
 exports_files([
     "NOTICE.txt",
-    "greeting.txt",
     "logo.png",
-    "main.c",
 ])
 
 cc_binary(

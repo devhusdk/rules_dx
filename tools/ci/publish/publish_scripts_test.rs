@@ -87,17 +87,20 @@ mod tests {
         assert!(log.contains(reason), "{log}");
     }
 
-    fn versions(adopted: &str) -> Output {
+    fn versions([pins, module, dx, adopted]: [&str; 4]) -> Output {
         Harness::new("versions")
-            .file("cli/prebuilt/pins.bzl", "DX_VERSION = \"1.2.3\"\n")
+            .file(
+                "cli/prebuilt/pins.bzl",
+                &format!("DX_VERSION = \"{pins}\"\n"),
+            )
             .file(
                 "MODULE.bazel",
-                "module(\n    name = \"rules_dx\",\n    version = \"1.2.3\",\n)\n\nbazel_dep(\n    version = \"9\",\n)\n",
+                &format!("module(\n    name = \"rules_dx\",\n    version = \"{module}\",\n)\n\nbazel_dep(\n    version = \"9\",\n)\n"),
             )
             .file(
                 "cli/adopt/src/version.rs",
                 &format!(
-                    "pub const DX_VERSION: &str = \"1.2.3\";\npub const MODULE_VERSION: &str = \"{adopted}\";\n"
+                    "pub const DX_VERSION: &str = \"{dx}\";\npub const MODULE_VERSION: &str = \"{adopted}\";\n"
                 ),
             )
             .run("DX_CHECK_VERSIONS_SH", &[])
@@ -105,30 +108,445 @@ mod tests {
 
     #[test]
     fn every_committed_version_equals_the_tag() {
-        dx_testing::assert_success(&versions("1.2.3"));
-        assert_refused(
-            &versions("1.2.2"),
-            "cli/adopt/src/version.rs MODULE_VERSION says 1.2.2 but the tag is v1.2.3",
+        dx_testing::assert_success(&versions(["1.2.3"; 4]));
+        for (stale, name) in [
+            "cli/prebuilt/pins.bzl DX_VERSION",
+            "MODULE.bazel module version",
+            "cli/adopt/src/version.rs DX_VERSION",
+            "cli/adopt/src/version.rs MODULE_VERSION",
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let committed =
+                std::array::from_fn(|file| if file == stale { "1.2.2" } else { "1.2.3" });
+            assert_refused(
+                &versions(committed),
+                &format!("{name} says 1.2.2 but the tag is v1.2.3"),
+            );
+        }
+    }
+
+    const RELEASED_DX: &str = "dx";
+    const RELEASED_DX_SHA256: &str =
+        "4aefa7ecdcdf90ce93a0bd2d69088f05fde22796806d2e224ca2fb84e3d7eda6";
+
+    fn release(platforms: &[&str]) -> Harness {
+        Harness::new("checksums")
+            .with("jq", &format!("*) printf '%s\\n' {} ;;", platforms.join(" ")))
+            .with("tar", &format!("*) echo {RELEASED_DX} ;;"))
+            .with("unzip", &format!("*) echo {RELEASED_DX} ;;"))
+            .with(
+                "bazel",
+                "'info execution_root') echo \"$PWD\" ;;\ncquery*:python_bundle_assets) echo bundles.txt ;;",
+            )
+            .file(
+                "bundles.txt",
+                &dx_testing::read(&dx_testing::env_file("DX_PYTHON_BUNDLE_ASSETS")),
+            )
+    }
+
+    fn collect(harness: &Harness, sha: &str) -> Output {
+        harness.run(
+            "DX_COLLECT_CHECKSUMS_SH",
+            &[
+                ("CELLS_SHA", sha),
+                ("CELLS_VERSION", "1.2.3"),
+                ("PLATFORMS", "[]"),
+            ],
+        )
+    }
+
+    fn starter_pin(bazel: &str) -> (Harness, Output) {
+        let harness = Harness::new("starter-pin")
+            .with("bazel", bazel)
+            .with("git", "")
+            .file(
+                "cli/adopt/src/scaffold/workflow.rs",
+                "pub const CONSUMER_WORKFLOW_PIN: &str = \"0123abcd\";\n",
+            );
+        let done = harness.run("DX_CHECK_STARTER_PIN_SH", &[]);
+        (harness, done)
+    }
+
+    #[test]
+    fn the_starter_pin_is_fetched_then_checked() {
+        let (harness, done) = starter_pin("");
+        dx_testing::assert_success(&done);
+        assert_eq!(
+            harness.calls(""),
+            [
+                "git fetch --depth=1 origin 0123abcd",
+                "bazel run //deploy/private/release:bump_version -- --check",
+            ]
         );
+        let (_, refused) = starter_pin("*) echo pin differs; exit 1 ;;");
+        assert_refused(&refused, "pin differs");
     }
 
     #[test]
     fn a_missing_release_file_stops_the_checksums() {
-        let harness = Harness::new("checksums")
-            .with("jq", "*) echo linux_x86_64 ;;")
-            .file("out/dx-linux-x86_64.tar.gz", "");
-        let run = |sha| {
-            harness.run(
-                "DX_COLLECT_CHECKSUMS_SH",
-                &[
-                    ("CELLS_SHA", sha),
-                    ("CELLS_VERSION", "1.2.3"),
-                    ("PLATFORMS", "[]"),
-                ],
+        let harness = release(&["linux_x86_64"]).file("out/dx-linux-x86_64.tar.gz", "");
+        assert_refused(&collect(&harness, "other"), "want abc, got other");
+        assert_refused(
+            &collect(&harness, "abc"),
+            "want a non-empty out/dx-linux-x86_64.tar.gz",
+        );
+    }
+
+    fn with_archive(harness: Harness, archive: &str) -> Harness {
+        let archived = harness
+            .file(&format!("out/{archive}"), archive)
+            .file(&format!("out/{archive}.spdx.json"), "{}");
+        let hash = dx_testing::must(
+            dx_testing::sha256_file(&archived.work().join("out").join(archive)),
+            archive,
+        );
+        archived.file(
+            &format!("out/{archive}.sha256"),
+            &format!("{hash}  {archive}\n"),
+        )
+    }
+
+    #[test]
+    fn a_complete_release_lists_every_registry_asset_once() {
+        let registry = dx_testing::read(&dx_testing::env_file("DX_VERSION_REGISTRY"));
+        let entries: Vec<[&str; 3]> = registry
+            .lines()
+            .map(|line| {
+                dx_testing::must(line.split(' ').collect::<Vec<_>>().try_into(), "registry")
+            })
+            .collect();
+        let (dx, others): (Vec<&[&str; 3]>, Vec<_>) =
+            entries.iter().partition(|entry| entry[0] == "dx");
+        let platforms: Vec<&str> = dx.iter().map(|entry| entry[1]).collect();
+        let mut harness = release(&platforms);
+        for [_, platform, asset] in dx {
+            let cell = platform.replacen('_', "-", 1);
+            if platform.starts_with("windows_") {
+                harness = with_archive(harness, &format!("{asset}.zip"));
+                harness = with_archive(harness, &format!("{asset}-pdb.zip"));
+                harness = harness.file(&format!("out/dx-shim-{cell}.exe"), RELEASED_DX_SHA256);
+            } else {
+                harness = with_archive(harness, &format!("{asset}.tar.gz"));
+                harness = harness.file(&format!("out/dx-shim-{cell}"), RELEASED_DX_SHA256);
+            }
+        }
+        for asset in others.iter().map(|entry| entry[2]).chain([
+            "dx-haskell-gmp-LICENSE",
+            "dx-haskell-gmp-ghc-source.tar.xz",
+            "dx-haskell-gmp-source.patch",
+            "dx-haskell-gmp-source.tar.xz",
+            "dx-ldoc-main-LICENSE",
+        ]) {
+            harness = harness.file(&format!("out/{asset}"), asset);
+        }
+
+        dx_testing::assert_success(&collect(&harness, "abc"));
+
+        let manifests: String = ["", "gazelle-", "jar-", "haskell-", "tool-"]
+            .map(|kind| harness.read(&format!("out/dx-{kind}sha256sums.txt")))
+            .concat();
+        let listed: Vec<&str> = manifests
+            .lines()
+            .filter_map(|line| line.split_once("  "))
+            .map(|(_, file)| file)
+            .collect();
+        let uploaded = harness.read("out/files.list");
+        for [_, _, asset] in &entries {
+            assert_eq!(
+                listed.iter().filter(|file| *file == asset).count(),
+                1,
+                "{asset} in the checksum manifests"
+            );
+            assert!(
+                uploaded.lines().any(|file| file == *asset),
+                "{asset} in files.list"
+            );
+        }
+    }
+
+    #[test]
+    fn a_released_shim_must_hold_the_hash_of_its_dx() {
+        let run = |shim: &str| {
+            let mut harness = release(&["linux_x86_64"]).file("out/dx-shim-linux-x86_64", shim);
+            for name in [
+                "dx-gazelle-linux-x86_64",
+                "dx-linux-x86_64.tar.gz",
+                "dx-linux-x86_64.tar.gz.sha256",
+                "dx-linux-x86_64.tar.gz.spdx.json",
+            ] {
+                harness = harness.file(&format!("out/{name}"), "x");
+            }
+            collect(&harness, "abc")
+        };
+        assert_refused(
+            &run(&format!("\0{RELEASED_DX_SHA256}\0")),
+            "want a non-empty out/dx-launcher-linux-x86_64",
+        );
+        for other in ["\0", &RELEASED_DX_SHA256.replace('0', "1")] {
+            assert_refused(
+                &run(other),
+                "out/dx-shim-linux-x86_64 does not hold the sha256 of out/dx-linux-x86_64",
+            );
+        }
+    }
+
+    const MANIFESTS: [&str; 5] = [
+        "dx-sha256sums.txt",
+        "dx-gazelle-sha256sums.txt",
+        "dx-jar-sha256sums.txt",
+        "dx-haskell-sha256sums.txt",
+        "dx-tool-sha256sums.txt",
+    ];
+
+    fn hash_line(harness: &Harness, path: &str) -> String {
+        let hash = dx_testing::must(dx_testing::sha256_file(&harness.work().join(path)), path);
+        let name = path.rsplit('/').next().unwrap_or(path);
+        format!("{hash}  {name}\n")
+    }
+
+    fn released(dir: &str) -> Harness {
+        let mut harness = Harness::new("released");
+        for name in [
+            "rules_dx-1.2.3.tar.gz",
+            "rules_dx-1.2.3.docs.tar.gz",
+            "source.json",
+            "files.list",
+        ] {
+            harness = harness.file(&format!("{dir}/{name}"), name);
+        }
+        let source_sum = hash_line(&harness, &format!("{dir}/rules_dx-1.2.3.tar.gz"));
+        harness = harness
+            .file(&format!("{dir}/rules_dx-1.2.3.tar.gz.sha256"), &source_sum)
+            .file(&format!("{dir}/dx-prebuilt-sha256sums.txt"), "");
+        for manifest in MANIFESTS {
+            let asset = format!("{dir}/of-{manifest}");
+            harness = harness.file(&asset, manifest);
+            let line = hash_line(&harness, &asset);
+            harness = harness.file(&format!("{dir}/{manifest}"), &line);
+        }
+        harness
+    }
+
+    #[test]
+    fn only_a_complete_build_with_its_checksums_is_released() {
+        dx_testing::assert_success(&released("out").run("DX_CHECK_INPUTS_SH", &[]));
+        for (path, reason) in [
+            (
+                "out/of-dx-tool-sha256sums.txt",
+                "of-dx-tool-sha256sums.txt: FAILED",
+            ),
+            (
+                "out/rules_dx-1.2.3.tar.gz",
+                "want a non-empty out/rules_dx-1.2.3.tar.gz",
+            ),
+            ("out/source.json", "want a non-empty out/source.json"),
+        ] {
+            let harness = released("out").file(path, "");
+            assert_refused(&harness.run("DX_CHECK_INPUTS_SH", &[]), reason);
+        }
+        let without_prebuilts = released("out");
+        std::fs::remove_file(
+            without_prebuilts
+                .work()
+                .join("out/dx-prebuilt-sha256sums.txt"),
+        )
+        .expect("remove the manifest");
+        assert_refused(
+            &without_prebuilts.run("DX_CHECK_INPUTS_SH", &[]),
+            "want out/dx-prebuilt-sha256sums.txt",
+        );
+    }
+
+    #[test]
+    fn a_published_file_that_differs_from_its_checksum_fails_the_release() {
+        let downloaded = || {
+            released("verify").with("gh", "").with(
+                "tar",
+                "*) printf '#!/bin/sh\\n' > verify/dx; chmod +x verify/dx ;;",
             )
         };
-        assert_refused(&run("other"), "want abc, got other");
-        assert_refused(&run("abc"), "want a non-empty out/dx-linux-x86_64.tar.gz");
+        dx_testing::assert_success(&downloaded().run("DX_CHECK_PUBLISHED_SH", &[]));
+        for changed in ["rules_dx-1.2.3.tar.gz", "of-dx-gazelle-sha256sums.txt"] {
+            let harness = downloaded().file(&format!("verify/{changed}"), "changed");
+            assert_refused(
+                &harness.run("DX_CHECK_PUBLISHED_SH", &[]),
+                &format!("{changed}: FAILED"),
+            );
+        }
+    }
+
+    #[test]
+    fn every_manifest_and_every_file_it_lists_is_attested() {
+        let harness = released("out").file(
+            "out/dx-prebuilt-sha256sums.txt",
+            &format!("{}  of-prebuilt\n", "ab".repeat(32)),
+        );
+        dx_testing::assert_success(&harness.run("DX_ATTESTATION_SUBJECTS_SH", &[]));
+        let mut subjects: Vec<String> = harness
+            .read("subjects.txt")
+            .lines()
+            .map(|line| format!("{line}\n"))
+            .collect();
+        let mut wanted = Vec::new();
+        for manifest in MANIFESTS.into_iter().chain(["dx-prebuilt-sha256sums.txt"]) {
+            wanted.push(harness.read(&format!("out/{manifest}")));
+            wanted.push(hash_line(&harness, &format!("out/{manifest}")));
+        }
+        subjects.sort();
+        wanted.sort();
+        assert_eq!(subjects, wanted);
+    }
+
+    #[test]
+    fn each_bundle_is_kept_under_the_name_of_the_file_it_signs() {
+        let harness = Harness::new("bundles")
+            .file("sums", "sums")
+            .file("source", "source")
+            .file("docs", "docs")
+            .file("out/keep", "");
+        dx_testing::assert_success(&harness.run(
+            "DX_KEEP_BUNDLES_SH",
+            &[
+                ("BUNDLE_PATH", "sums"),
+                ("SOURCE_BUNDLE_PATH", "source"),
+                ("DOCS_BUNDLE_PATH", "docs"),
+            ],
+        ));
+        for (bundle, signs) in [
+            (BUNDLE, "sums"),
+            (SOURCE_BUNDLE, "source"),
+            ("rules_dx-1.2.3.docs.tar.gz.intoto.jsonl", "docs"),
+        ] {
+            assert_eq!(harness.read(&format!("out/{bundle}")), signs, "{bundle}");
+        }
+    }
+
+    const IDENTITY: &str = "--repo owner/repo --cert-identity https://github.com/owner/repo/.github/workflows/release.yml@refs/tags/v1.2.3 --cert-oidc-issuer https://token.actions.githubusercontent.com --source-ref refs/tags/v1.2.3 --deny-self-hosted-runners";
+
+    #[test]
+    fn every_archive_is_verified_against_the_release_workflow_of_its_tag() {
+        let verify = |refused: &str| {
+            let harness = Harness::new("attested")
+                .with("jq", "*) printf '%s\\n' linux_arm64 windows_x86_64 ;;")
+                .with("gh", &format!("*{refused}*) echo refused; exit 1 ;;"));
+            let done = harness.run("DX_VERIFY_BUNDLE_SH", &[("PLATFORMS", "[]")]);
+            (harness, done)
+        };
+        let (harness, done) = verify("none");
+        dx_testing::assert_success(&done);
+        let wanted: Vec<String> = MANIFESTS
+            .into_iter()
+            .chain([
+                "dx-prebuilt-sha256sums.txt",
+                "dx-linux-arm64.tar.gz",
+                "dx-linux-arm64.tar.gz.spdx.json",
+                "dx-windows-x86_64.zip",
+                "dx-windows-x86_64.zip.spdx.json",
+                "dx-windows-x86_64-pdb.zip",
+                "dx-windows-x86_64-pdb.zip.spdx.json",
+            ])
+            .map(|file| {
+                format!("gh attestation verify out/{file} --bundle out/{BUNDLE} {IDENTITY}")
+            })
+            .collect();
+        assert_eq!(harness.calls("gh"), wanted);
+        assert_refused(&verify("out/dx-linux-arm64.tar.gz").1, "refused");
+    }
+
+    #[test]
+    fn a_consumer_verifies_its_archive_and_the_source_before_running_them() {
+        let verify = |refused: &str| {
+            let harness = Harness::new("consumer-verify")
+                .with("gh", &format!("*{refused}*) echo refused; exit 1 ;;"))
+                .file("consumer/keep", "");
+            let done = harness.run(
+                "DX_CONSUMER_VERIFY_SH",
+                &[("ARCHIVE", "dx-linux-arm64.tar.gz"), ("TAG", "v1.2.3")],
+            );
+            (harness, done)
+        };
+        let (harness, done) = verify("none");
+        dx_testing::assert_success(&done);
+        assert_eq!(
+            harness.calls("gh"),
+            [
+                format!("gh attestation verify dx-linux-arm64.tar.gz --bundle {BUNDLE} {IDENTITY}"),
+                format!(
+                    "gh attestation verify rules_dx-1.2.3.tar.gz --bundle {SOURCE_BUNDLE} {IDENTITY}"
+                ),
+            ]
+        );
+        for file in [
+            "verify?dx-linux-arm64.tar.gz",
+            "verify?rules_dx-1.2.3.tar.gz",
+        ] {
+            assert_refused(&verify(file).1, "refused");
+        }
+    }
+
+    #[test]
+    fn the_source_archive_ships_the_released_pins_and_the_assets_without_their_proofs() {
+        const PINS: &str = "cli/prebuilt/pins.bzl";
+        const SHIPPED: [&str; 4] = [
+            "dx-linux-x86_64",
+            "dx-linux-x86_64.sha256",
+            "dx-mbake-linux-x86_64.tar.gz",
+            "dx-sha256sums.txt",
+        ];
+        const LEFT_OUT: [&str; 7] = [
+            BUNDLE,
+            "dx-linux-x86_64.tar.gz",
+            "dx-linux-x86_64.tar.gz.sha256",
+            "dx-linux-x86_64.tar.gz.spdx.json",
+            "dx-windows-arm64.zip",
+            "dx-windows-arm64.zip.sha256",
+            "dx-windows-arm64-pdb.zip",
+        ];
+        let mut harness = Harness::new("source")
+            .with("bazel", "*fill_pins_bin*) echo filled > pins.bzl ;;")
+            .file(PINS, "committed")
+            .file("source/keep", "")
+            .file(
+                "out/files.list",
+                &format!("{}\n", [&SHIPPED[..], &LEFT_OUT].concat().join("\n")),
+            );
+        for name in SHIPPED.into_iter().chain(LEFT_OUT) {
+            harness = harness.file(&format!("out/{name}"), name);
+        }
+        let work = harness.work().display().to_string();
+        let source = format!("{work}/source");
+        dx_testing::assert_success(
+            &harness.run("DX_SOURCE_ARCHIVE_SH", &[("SOURCE_DIR", &source)]),
+        );
+        let mut shipped: Vec<String> = dx_testing::must(std::fs::read_dir(&source), &source)
+            .map(|entry| {
+                dx_testing::must(entry, &source)
+                    .file_name()
+                    .to_string_lossy()
+                    .into_owned()
+            })
+            .collect();
+        shipped.sort();
+        let mut wanted = [&SHIPPED[..], &["files.list", "keep"]].concat();
+        wanted.sort_unstable();
+        assert_eq!(shipped, wanted);
+        assert_eq!(harness.read(PINS), "committed");
+        let manifests = MANIFESTS
+            .map(|manifest| format!(" --manifest {work}/out/{manifest}"))
+            .concat();
+        assert_eq!(
+            harness.calls("bazel"),
+            [
+                format!(
+                    "bazel run //tools/ci/fill_pins:fill_pins_bin -- v1.2.3{manifests} --pins {work}/pins.bzl --repo owner/repo"
+                ),
+                format!(
+                    "bazel run //deploy/private/release:source_archive -- v1.2.3 abc {source} --pins {work}/pins.bzl"
+                ),
+            ]
+        );
     }
 
     fn plan(assets: &str, git_ref: &str) -> (Harness, Output) {
@@ -157,10 +575,18 @@ mod tests {
         assert_eq!(harness.read("output"), "attest=true\n");
         let (_, refused) = plan("other", "refs/heads/main");
         assert_refused(&refused, "Refusing to sign from refs/heads/main");
+        let undrafted = Harness::new("undrafted").with("gh", "*) exit 1 ;;");
+        assert_refused(
+            &undrafted.run(
+                "DX_PLAN_ATTESTATION_SH",
+                &[("GITHUB_REF", "refs/tags/v1.2.3")],
+            ),
+            "No release for v1.2.3",
+        );
     }
 
     #[test]
-    fn a_dry_run_lists_every_asset_but_the_bundles() {
+    fn only_a_dry_run_leaves_the_bundles_out_of_the_assets() {
         let mut harness =
             Harness::new("assets").file("out/files.list", &format!("dx-a\n{BUNDLE}\n"));
         for name in [
@@ -192,16 +618,40 @@ mod tests {
             &harness.run("DX_LIST_ASSETS_SH", &[("DRY_RUN", "false")]),
             &format!("want a non-empty out/{BUNDLE}"),
         );
+        let bundles = [
+            BUNDLE,
+            SOURCE_BUNDLE,
+            "rules_dx-1.2.3.docs.tar.gz.intoto.jsonl",
+        ];
+        for bundle in bundles {
+            harness = harness.file(&format!("out/{bundle}"), "x");
+        }
+        dx_testing::assert_success(&harness.run("DX_LIST_ASSETS_SH", &[("DRY_RUN", "false")]));
+        let released = harness.read("paths.txt");
+        for bundle in bundles {
+            assert!(
+                released
+                    .lines()
+                    .any(|path| path == format!("{out}{bundle}")),
+                "{bundle}: {released}"
+            );
+        }
     }
 
     #[test]
     fn a_failed_upload_still_writes_the_ledger() {
         let harness = Harness::new("upload")
-            .with("bazel", "*) echo ledger; exit 4 ;;")
+            .with(
+                "bazel",
+                "*) echo \"ledger dry_run=$RELEASE_DRY_RUN approve=$RELEASE_APPROVE\"; exit 4 ;;",
+            )
             .file("paths.txt", "/out/a\n/out/b\n");
         let done = harness.run("DX_UPLOAD_ASSETS_SH", &[]);
         assert_eq!(done.status.code(), Some(4i32));
-        assert_eq!(harness.read("summary"), "```json\nledger\n```\n");
+        assert_eq!(
+            harness.read("summary"),
+            "```json\nledger dry_run=0 approve=1\n```\n"
+        );
         assert_eq!(
             harness.calls("bazel"),
             ["bazel run //deploy/private/release:release_driver -- v1.2.3 abc /out/a /out/b"]
@@ -227,10 +677,19 @@ mod tests {
     }
 
     fn pins(version: &str, app: &str) -> (Harness, String) {
+        pins_with(
+            version,
+            app,
+            "'diff --quiet '* | 'ls-remote '*) exit 1 ;;",
+            "",
+        )
+    }
+
+    fn pins_with(version: &str, app: &str, git: &str, gh: &str) -> (Harness, String) {
         let harness = Harness::new("pins")
             .with("bazel", "")
-            .with("git", "'diff --quiet '* | 'ls-remote '*) exit 1 ;;")
-            .with("gh", "")
+            .with("git", git)
+            .with("gh", gh)
             .file(
                 "cli/prebuilt/pins.bzl",
                 &format!("DX_VERSION = \"{version}\"\n"),
@@ -252,6 +711,20 @@ mod tests {
         assert_eq!(without_app.calls("git push"), [PUSH_PINS]);
         assert_eq!(without_app.calls("gh pr create"), Vec::<String>::new());
         assert!(log.contains("Open it with: gh pr create"), "{log}");
+    }
+
+    #[test]
+    fn pins_that_are_already_proposed_are_not_proposed_again() {
+        let changed = "'diff --quiet '*) exit 1 ;;";
+        for (git, gh, proposals) in [
+            ("", "", 0usize),
+            (changed, "", 1usize),
+            (changed, "'pr list '*) echo 7 ;;", 0usize),
+        ] {
+            let (harness, _) = pins_with("1.2.3", "true", git, gh);
+            assert_eq!(harness.calls("git push"), Vec::<String>::new());
+            assert_eq!(harness.calls("gh pr create").len(), proposals, "{git} {gh}");
+        }
     }
 
     #[test]
@@ -278,7 +751,6 @@ mod tests {
             let done = harness.run(
                 "DX_DRY_RUN_SH",
                 &[
-                    ("APPROVE", "false"),
                     ("CELLS_SHA", ""),
                     ("CELLS_VERSION", ""),
                     ("WORKFLOW_REF", ""),
@@ -294,16 +766,24 @@ mod tests {
         }
     }
 
-    fn consumer(golint: &str) -> (Harness, Output) {
+    const DOWNLOADED_DRIVER: &str = "x/dx_prebuilt/linux_aarch64/gopackagesdriver";
+
+    fn consumer(golint: &str, driver: &str, answer: &str) -> (Harness, Output) {
         let harness = Harness::new("consumer")
             .with(
                 "bazel",
                 &format!(
-                    "*' -- --version') echo dx 1.2.3 ;;\n'info execution_root') echo \"$PWD\" ;;\n*:tool_modfmt) echo modfmt ;;\n*:dx) echo x/dx_prebuilt/linux_aarch64/dx ;;\n*:topiary_tool) echo x/dx_prebuilt/linux_aarch64/topiary ;;\n*:progenitor_tool) echo x/dx_prebuilt/linux_aarch64/progenitor ;;\n*:tool_golint) echo {golint} ;;\n*:kcov_or_none) echo x/dx_prebuilt/linux_aarch64/kcov ;;\n*:to_lcov_or_none) echo x/dx_prebuilt/linux_aarch64/runtime ;;"
+                    "*' -- --version') echo dx 1.2.3 ;;\n'info execution_root' | 'info workspace') echo \"$PWD\" ;;\n*:tool_modfmt) echo modfmt ;;\n*:dx) echo x/dx_prebuilt/linux_aarch64/dx ;;\n*:topiary_tool) echo x/dx_prebuilt/linux_aarch64/topiary ;;\n*:progenitor_tool) echo x/dx_prebuilt/linux_aarch64/progenitor ;;\n*:tool_golint) echo {golint} ;;\n*:gopackagesdriver) echo {driver} ;;\n*:kcov_or_none) echo x/dx_prebuilt/linux_aarch64/kcov ;;\n*:to_lcov_or_none) echo x/dx_prebuilt/linux_aarch64/runtime ;;"
                 ),
             )
             .file("consumer/MODULE.bazel", "");
         dx_testing::shell_script(&harness.work().join("consumer/modfmt"), "");
+        dx_testing::shell_script(
+            &harness.work().join("consumer").join(DOWNLOADED_DRIVER),
+            &format!(
+                "read -r request\ncase \"$request $BUILD_WORKSPACE_DIRECTORY $*\" in\n\"{{}} $PWD file=$PWD/greet.go\") {answer} ;;\nesac\n"
+            ),
+        );
         let done = harness.run(
             "DX_CONSUMER_RUN_SH",
             &[
@@ -318,14 +798,66 @@ mod tests {
 
     #[test]
     fn a_consumer_must_run_the_published_downloads() {
-        let (harness, done) = consumer("x/dx_prebuilt/linux_aarch64/dx_golint");
+        const GOLINT: &str = "x/dx_prebuilt/linux_aarch64/dx_golint";
+        const PACKAGES: &str =
+            r#"echo '{"Packages":[{"PkgPath":"example.com/greet"},{"PkgPath":"fmt"}]}'"#;
+        let (harness, done) = consumer(GOLINT, DOWNLOADED_DRIVER, PACKAGES);
         dx_testing::assert_success(&done);
-        assert_eq!(harness.read("summary").lines().count(), 9);
-        let (_, built) = consumer("bazel-out/bin/dx_golint");
-        assert_refused(
-            &built,
-            "@rules_dx//config:tool_golint is not the dx_prebuilt/linux_aarch64/dx_golint download",
-        );
+        let summary = harness.read("summary");
+        for (name, file) in [
+            ("dx", "dx"),
+            ("topiary", "topiary"),
+            ("progenitor", "progenitor"),
+            ("dx_golint", "dx_golint"),
+            ("gopackagesdriver", "gopackagesdriver"),
+            ("kcov", "kcov"),
+            ("to_lcov", "runtime"),
+        ] {
+            assert!(
+                summary.contains(&format!("- {name}: x/dx_prebuilt/linux_aarch64/{file}\n")),
+                "{name}: {summary}"
+            );
+        }
+        for (golint, driver, answer, reason) in [
+            (
+                "bazel-out/bin/dx_golint",
+                DOWNLOADED_DRIVER,
+                PACKAGES,
+                "@rules_dx//config:tool_golint is not the dx_prebuilt/linux_aarch64/dx_golint download",
+            ),
+            (
+                GOLINT,
+                "bazel-out/bin/gopackagesdriver",
+                PACKAGES,
+                "@rules_dx//go/private/ide:gopackagesdriver is not the dx_prebuilt/linux_aarch64/gopackagesdriver download",
+            ),
+            (
+                GOLINT,
+                DOWNLOADED_DRIVER,
+                "echo 'error: unable to load JSON files' >&2",
+                "does not list example.com/greet",
+            ),
+            (
+                GOLINT,
+                DOWNLOADED_DRIVER,
+                r#"echo '{"Packages":[]}'"#,
+                "does not list example.com/greet",
+            ),
+            (
+                GOLINT,
+                DOWNLOADED_DRIVER,
+                r#"echo '{"Packages":[{"PkgPath":"example.com/greet"}]}'"#,
+                "does not list fmt",
+            ),
+            (
+                GOLINT,
+                DOWNLOADED_DRIVER,
+                "echo 'the driver crashed' >&2; exit 1",
+                "the driver crashed",
+            ),
+        ] {
+            assert_refused(&consumer(golint, driver, answer).1, reason);
+        }
     }
 
     #[test]

@@ -1,7 +1,7 @@
 Upstream: tweag/rules_haskell#2499
 --- a/haskell/cabal.bzl
 +++ b/haskell/cabal.bzl
-@@ -965,6 +965,19 @@
+@@ -1001,6 +1001,19 @@
          "_install/{}_data".format(hs.label.name),
          sibling = cabal,
      )
@@ -21,7 +21,7 @@ Upstream: tweag/rules_haskell#2499
      attr_tools = [tool[DefaultInfo].files_to_run for tool in ctx.attr.tools]
      darwin_tools = _darwin_tools(ctx, hs, cc)
      c = _prepare_cabal_inputs(
-@@ -1040,7 +1053,7 @@
+@@ -1077,7 +1090,7 @@
          files = depset([binary]),
          executable = binary,
          runfiles = ctx.runfiles(

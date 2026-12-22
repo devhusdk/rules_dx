@@ -24,9 +24,10 @@ const UNRESERVED: &AsciiSet = &NON_ALPHANUMERIC
 
 const NO_RELEASE: &str = "no GitHub release";
 
-struct Release {
-    published: Option<String>,
-    tag: String,
+pub(crate) struct Release {
+    pub(crate) assets_updated: Option<String>,
+    pub(crate) published: Option<String>,
+    pub(crate) tag: String,
 }
 
 #[inline]
@@ -81,7 +82,7 @@ pub fn actions(
                 continue;
             };
             if release.is_none() {
-                release = Some(latest_release(&package, "", base, fetch));
+                release = Some(stable_release(&package, base, fetch));
             }
             judge(ACTIONS_SET, &package, known, release.as_ref(), &mut found);
         }
@@ -107,7 +108,7 @@ pub fn bazelversion(text: &str, base: &str, fetch: &dyn Fetch) -> Findings {
         ));
         return found;
     }
-    let release = latest_release("bazelbuild/bazel", "", base, fetch);
+    let release = stable_release("bazelbuild/bazel", base, fetch);
     judge(
         BAZELVERSION_SET,
         BAZELVERSION_PACKAGE,
@@ -123,15 +124,19 @@ pub fn bazelversion(text: &str, base: &str, fetch: &dyn Fetch) -> Findings {
 
 fn problem(set: &str, package: &str, reason: String) -> LookupError {
     LookupError {
+        location: None,
         package: package.to_owned(),
         reason,
         set: set.to_owned(),
     }
 }
 
+pub(crate) fn is_commit(reference: &str) -> bool {
+    reference.len() == 40 && reference.chars().all(|ch| ch.is_ascii_hexdigit())
+}
+
 fn current_version(reference: &str, comment: Option<&str>) -> Option<String> {
-    let sha = reference.len() == 40 && reference.chars().all(|ch| ch.is_ascii_hexdigit());
-    let candidate = if sha {
+    let candidate = if is_commit(reference) {
         comment?.split_whitespace().next()?
     } else {
         reference
@@ -150,6 +155,7 @@ fn judge(
         Some(Ok(fresh)) => fresh,
         Some(Err(error)) => {
             let lookup_error = LookupError {
+                location: None,
                 package: package.to_owned(),
                 reason: error.reason.clone(),
                 set: set.to_owned(),
@@ -197,59 +203,67 @@ pub fn commit_sha(
     resolve_sha_from_commit_response(&body).map_err(|error| DxError::failure(error.to_string()))
 }
 
-#[inline]
-pub fn latest_tag(
-    package: &str,
-    prefix: &str,
-    base: &str,
-    fetch: &dyn Fetch,
-) -> Result<String, DxError> {
-    latest_release(package, prefix, base, fetch)
-        .map(|release| {
-            release
-                .tag
-                .strip_prefix(prefix)
-                .unwrap_or(&release.tag)
-                .to_owned()
-        })
-        .map_err(|error| DxError::failure(error.reason))
+fn stable_release(package: &str, base: &str, fetch: &dyn Fetch) -> Result<Release, LookupError> {
+    let release = latest_release(package, base, fetch)
+        .map_err(|error| problem("", package, error.to_string()))?;
+    if release.tag.contains('-') {
+        return Err(problem("", package, NO_RELEASE.to_owned()));
+    }
+    Ok(release)
 }
 
-fn latest_release(
+pub(crate) fn latest_release(
     package: &str,
-    prefix: &str,
     base: &str,
     fetch: &dyn Fetch,
-) -> Result<Release, LookupError> {
-    let fail = |reason: String| problem("", package, reason);
+) -> Result<Release, DxError> {
     let body = fetch
         .get(&format!("{base}/repos/{package}/releases/latest"))
-        .map_err(|reason| {
-            fail(if reason.message() == "HTTP 404" {
-                NO_RELEASE.to_owned()
+        .map_err(|error| {
+            if error.message() == "HTTP 404" {
+                DxError::failure(NO_RELEASE)
             } else {
-                reason.to_string()
-            })
+                error
+            }
         })?;
-    let json: Value = serde_json::from_str(&body).map_err(|error| fail(error.to_string()))?;
-    let tag = json
-        .get("tag_name")
-        .and_then(Value::as_str)
-        .ok_or_else(|| fail("release has no tag_name".to_owned()))?;
-    let Some(version) = tag.strip_prefix(prefix) else {
-        return Err(fail(format!(
-            "the latest tag {tag} does not start with {prefix:?}"
-        )));
-    };
-    if version.contains('-') {
-        return Err(fail(NO_RELEASE.to_owned()));
-    }
+    read_release(&parse(&body)?)
+}
+
+pub(crate) fn recent_releases(
+    package: &str,
+    base: &str,
+    fetch: &dyn Fetch,
+) -> Result<Vec<Release>, DxError> {
+    let listing = parse(&fetch.get(&format!("{base}/repos/{package}/releases"))?)?;
+    listing
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|release| {
+            ["draft", "prerelease"]
+                .iter()
+                .all(|flag| release.get(flag).and_then(Value::as_bool) != Some(true))
+        })
+        .map(read_release)
+        .collect()
+}
+
+fn parse(body: &str) -> Result<Value, DxError> {
+    serde_json::from_str(body).map_err(|error| DxError::failure(error.to_string()))
+}
+
+fn read_release(json: &Value) -> Result<Release, DxError> {
+    let text = |key: &str| json.get(key).and_then(Value::as_str).map(str::to_owned);
+    let assets = json.get("assets").and_then(Value::as_array);
     Ok(Release {
-        published: json
-            .get("published_at")
-            .and_then(Value::as_str)
+        assets_updated: assets
+            .into_iter()
+            .flatten()
+            .filter_map(|asset| asset.get("updated_at")?.as_str())
+            .max()
             .map(str::to_owned),
-        tag: tag.to_owned(),
+        published: text("published_at"),
+        tag: text("tag_name").ok_or_else(|| DxError::failure("release has no tag_name"))?,
     })
 }
 
@@ -278,21 +292,23 @@ mod tests {
     }
 
     #[test]
-    fn latest_tag_strips_the_prefix_and_checks_prereleases_after_it() {
-        let tag = |name: &str, prefix: &str| {
-            let body = release(name);
-            latest_tag("o/r", prefix, "b", &move |_: &str| Ok(body.clone()))
-        };
-        assert_eq!(tag("capnp-v0.28.0", "capnp-v"), Ok("0.28.0".to_owned()));
-        assert_eq!(tag("v1.2.0", ""), Ok("v1.2.0".to_owned()));
-        drop(tag("capnp-v0.28.0-rc1", "capnp-v").expect_err("expected an error"));
-        drop(tag("capnp-v0.28.0", "").expect_err("expected an error"));
-        assert!(
-            tag("0.28.0", "v")
-                .expect_err("prefix")
-                .message()
-                .contains("does not start with \"v\"")
-        );
+    fn recent_releases_leaves_out_drafts_and_prereleases() {
+        let listing = r#"[
+            {"tag_name":"v3","draft":true,"prerelease":false},
+            {"tag_name":"nightly","draft":false,"prerelease":true},
+            {"tag_name":"v2","draft":false,"prerelease":false,"published_at":"2026-01-01T00:00:00Z"},
+            {"tag_name":"v1"}
+        ]"#;
+        let found = recent_releases("o/r", "b", &|url: &str| {
+            assert_eq!(url, "b/repos/o/r/releases");
+            Ok(listing.to_owned())
+        })
+        .expect("releases");
+        let got: Vec<(&str, Option<&str>)> = found
+            .iter()
+            .map(|release| (release.tag.as_str(), release.published.as_deref()))
+            .collect();
+        assert_eq!(got, [("v2", Some("2026-01-01T00:00:00Z")), ("v1", None)]);
     }
 
     #[test]

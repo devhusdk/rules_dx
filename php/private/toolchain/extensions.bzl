@@ -12,6 +12,7 @@ def _php_impl(mctx):
     php_version = pins["version"]
     tools = pins["tools"]
     for cell in sorted(PHP_CELLS.keys()):
+        pin = pins["cells"][PHP_CELLS[cell].pin]
         pinned_archive(
             name = runtime_repository_name(cell),
             files = {
@@ -19,8 +20,8 @@ def _php_impl(mctx):
                 VERSION_FILE: php_version + "\n",
             },
             required = [PHP_CELLS[cell].interpreter],
-            sha256 = pins["cells"][cell]["sha256"],
-            urls = pins["cells"][cell]["urls"],
+            sha256 = pin["sha256"],
+            urls = pin["urls"],
         )
     for name, file, pin in [
         ("php_composer", "composer.phar", tools["composer"]),

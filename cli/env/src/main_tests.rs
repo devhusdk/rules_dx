@@ -278,14 +278,14 @@ fn every_refresh_outcome_names_its_own_line() {
     let identity = "ab".repeat(32);
     assert_eq!(
         RefreshOutcome::AlreadyCurrent.message(3, &identity),
-        format!("dx sync: already current (.dx/local/bin {identity})")
+        format!("dx sync: already current (.cache/dx/bin {identity})")
     );
     assert_eq!(
         RefreshOutcome::InstalledFresh.message(3, &identity),
-        format!("dx sync: installed 3 tool(s) (.dx/local/bin {identity})")
+        format!("dx sync: installed 3 tool(s) (.cache/dx/bin {identity})")
     );
     assert_eq!(
         RefreshOutcome::InstalledReplacement.message(3, &identity),
-        format!("dx sync: replaced managed tree with 3 tool(s) (.dx/local/bin {identity})")
+        format!("dx sync: replaced managed tree with 3 tool(s) (.cache/dx/bin {identity})")
     );
 }

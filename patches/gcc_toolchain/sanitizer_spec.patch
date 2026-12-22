@@ -1,4 +1,5 @@
 Upstream: f0rmiga/gcc-toolchain#253
+Why: Ships `libsanitizer.spec` so GCC `-fsanitize=` links in the sandbox
 --- a/toolchain/defs.bzl
 +++ b/toolchain/defs.bzl
 @@ -1081,6 +1081,7 @@

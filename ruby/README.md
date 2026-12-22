@@ -141,5 +141,5 @@ them on the load path only under coverage. Your `Gemfile` needs neither, and
 ## Platforms
 
 The [support matrix](https://devhusdk.github.io/rules_dx/docs/support-matrix.html) lists the platforms. The
-[quality commands page](../docs/cli/commands/quality.md) lists where each
+[quality tools page](../docs/cli/commands/quality-tools.md) lists where each
 quality tool runs.

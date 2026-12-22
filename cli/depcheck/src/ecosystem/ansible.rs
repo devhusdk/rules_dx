@@ -1,5 +1,4 @@
 use alloc::collections::BTreeMap;
-use std::fs;
 use std::path::Path;
 use yaml_serde::Value as Yaml;
 
@@ -11,11 +10,24 @@ const fn manifest_error(message: String) -> DepcheckError {
     DepcheckError::ManifestParse(message)
 }
 
+fn requirements(path: &Path) -> Result<Yaml, DepcheckError> {
+    let text = dx_conflict::read_to_string(path).map_err(DepcheckError::ManifestIo)?;
+    yaml_serde::from_str(&text)
+        .map_err(|error| manifest_error(format!("invalid {}: {error}", path.display())))
+}
+
+pub(crate) fn declares_roles(path: &Path) -> Result<bool, DepcheckError> {
+    let root = requirements(path)?;
+    Ok(root
+        .get("roles")
+        .unwrap_or(&root)
+        .as_sequence()
+        .is_some_and(|roles| !roles.is_empty()))
+}
+
 #[inline]
 pub fn parse_ansible_manifest(path: &Path) -> Result<BTreeMap<String, DepInfo>, DepcheckError> {
-    let text = fs::read_to_string(path).map_err(DepcheckError::ManifestIo)?;
-    let root: Yaml = yaml_serde::from_str(&text)
-        .map_err(|error| manifest_error(format!("invalid {}: {error}", path.display())))?;
+    let root = requirements(path)?;
     let Some(collections) = root.get("collections").filter(|value| !value.is_null()) else {
         return Ok(BTreeMap::new());
     };

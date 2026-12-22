@@ -16,9 +16,14 @@
   ],
   "unmanaged_lockfiles": {
     "poetry.lock": "pypi",
-    "Pipfile.lock": "pypi"
+    "Pipfile.lock": "pypi",
+    "pdm.lock": "pypi"
+  },
+  "unmanaged_manifests": {
+    "requirements*.txt": "pypi"
   },
   "setup": {
+    "build_settings": true,
     "flags": [
       "common --modify_execution_info=PySdist.*=+block-network",
       "build --test_env=PYTHONWARNINGS=error"
@@ -38,7 +43,7 @@
     ]
   },
   "commands": {
-    "python_interpreter": "@rules_dx//cli/update:python_interpreter",
+    "python_interpreter": "@rules_dx//python:interpreter",
     "python_tool": "@rules_dx//python/private/ide:python_tool"
   },
   "tools": [
@@ -53,6 +58,47 @@
     "windows_arm64",
     "windows_x86_64"
   ],
+  "toolchains": {
+    "type": "@rules_dx//python/private/toolchain:toolchain_type",
+    "side": "target",
+    "target": "@dx_python_toolchains//:runtime_{platform}",
+    "target_settings": [
+      "@rules_dx//config:toolchains_on"
+    ],
+    "platforms": [
+      "linux_arm64",
+      "linux_x86_64",
+      "macos_arm64",
+      "macos_x86_64",
+      "windows_arm64",
+      "windows_x86_64"
+    ],
+    "extra": [
+      {
+        "name": "cc",
+        "type": "@rules_dx//python/private/toolchain:cc_toolchain_type",
+        "side": "target",
+        "target": "@dx_python_toolchains//:py_cc_{platform}"
+      },
+      {
+        "name": "exec_tools",
+        "type": "@rules_dx//python/private/toolchain:exec_tools_toolchain_type",
+        "target": "@dx_python_toolchains//:rules_python_exec_tools"
+      },
+      {
+        "name": "native_build",
+        "type": "@rules_dx//python/private/toolchain:native_build_toolchain_type",
+        "side": "both",
+        "target": "@rules_py//py/private/toolchain:empty",
+        "target_settings": []
+      },
+      {
+        "name": "rules_py_exec_tools",
+        "type": "@rules_dx//python/private/toolchain:rules_py_exec_tools_toolchain_type",
+        "target": "@dx_python_toolchains//:runtime_{platform}"
+      }
+    ]
+  },
   "limits": {
     "python_fuzz": {
       "title": "python_fuzz_test",
@@ -72,7 +118,6 @@
       "python_stub"
     ],
     "defaults": {
-      "audit": [],
       "format": [
         "ruff"
       ],

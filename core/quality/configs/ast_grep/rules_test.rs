@@ -1,6 +1,5 @@
 #[cfg(test)]
 mod tests {
-    use core::time::Duration;
     use dx_testing::{env_file, path_text, run_command, write};
     use quality_adapter::parsers::sarif::parse_sarif;
     use quality_commands::commands::ast_grep_check;
@@ -77,11 +76,8 @@ mod tests {
             let shown = path_text(&file);
             let invocation = ast_grep_check(&ast_grep, &[file.as_path()], &pack);
             let (program, args) = invocation.argv.split_first().expect("program");
-            let out = run_command(
-                Command::new(program).args(args).current_dir(scratch.path()),
-                Duration::from_secs(60),
-            )
-            .expect("run ast-grep");
+            let out = run_command(Command::new(program).args(args).current_dir(scratch.path()))
+                .expect("run ast-grep");
             let code = out.status.code();
             assert_eq!(code, Some(i32::from(!want.is_empty())), "{name}: {out:?}");
             let found = parse_sarif(

@@ -41,6 +41,7 @@ declared_simulator(
 
 real_source_target(
     name = "corpus_markdown",
+    markdown_siblings = ["//platforms:README.md"],
     markdown_srcs = ["README.md"],
     tags = ["corpus"],
 )

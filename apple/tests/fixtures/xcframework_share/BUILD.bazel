@@ -26,7 +26,6 @@ apple_ios_xcframework(
     hdrs = ["share_api.h"],
     bundle_id = "com.example.share",
     bundle_name = "Share",
-    deployment = "17.0",
     library = ":share_rust",
     platforms = [
         "ios_arm64",

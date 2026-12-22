@@ -2,7 +2,7 @@
 
 load("//apple/private/bundle:validate.bzl", "bundle_id_errors", "bundle_version_errors")
 load("//apple/private/provisioning:defs.bzl", "XCODE_LINEAGE", "ceiling_for", "deployment_floor")
-load("//apple/private/provisioning:validate.bzl", "provisioning_version_below")
+load("//apple/private/provisioning:validate.bzl", "provisioning_version_below", "provisioning_version_is_dotted")
 load("//core:platform_key.bzl", "except_on", "platform_constraints")
 load("//core/modules:platforms.bzl", "HOST_PLATFORMS", "PLATFORMS")
 
@@ -48,17 +48,10 @@ def macos_plugin_errors(plugins):
         seen.append(plugin)
     return errors
 
-def _dotted(version):
-    parts = version.split(".")
-    for part in parts:
-        if part == "" or not part.isdigit():
-            return False
-    return True
-
 def _deployment_errors(deployment):
     if deployment == "":
         return ["apple_macos_app: deployment names the minimum macOS version"]
-    if not _dotted(deployment):
+    if not provisioning_version_is_dotted(deployment):
         return ["apple_macos_app: deployment '" + deployment + "' is not a dotted version"]
     errors = []
     floor = deployment_floor("macosx")
@@ -76,7 +69,7 @@ def macos_app_errors(config):
         errors.append("apple_macos_app: arch '" + config.arch + "' is outside macos: want " + ", ".join(MACOS_ARCHES))
     errors.extend(_deployment_errors(config.deployment))
     if config.xcode_version != "":
-        if not _dotted(config.xcode_version):
+        if not provisioning_version_is_dotted(config.xcode_version):
             errors.append("apple_macos_app: xcode_version '" + config.xcode_version + "' is not a dotted version")
         elif not config.xcode_version.startswith(XCODE_LINEAGE):
             errors.append("apple_macos_app: xcode '" + config.xcode_version + "' is outside " + XCODE_LINEAGE.rstrip("."))

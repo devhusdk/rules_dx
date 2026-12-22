@@ -1,6 +1,7 @@
 """Validation of the iOS attributes."""
 
 load("//apple/private/provisioning:defs.bzl", _XCODE_LINEAGE = "XCODE_LINEAGE", _ceiling_for = "ceiling_for", _deployment_floor = "deployment_floor")
+load("//apple/private/provisioning:validate.bzl", "provisioning_version_below", "provisioning_version_is_dotted")
 load("//core/modules:platforms.bzl", "PLATFORMS")
 
 visibility(["//apple/tests"])
@@ -32,8 +33,6 @@ _ENVIRONMENTS = {
         },
     ),
 }
-
-_DIGITS = "0123456789"
 
 def ios_environments():
     """Returns the supported iOS library environment names."""
@@ -96,48 +95,11 @@ def ios_sdk_errors(environment, sdk):
         return []
     return ["apple_ios: sdk '" + sdk + "' disagrees with '" + environment + "': want '" + want + "'"]
 
-def _parts(version):
-    numbers = []
-    for part in version.split("."):
-        if part == "":
-            return []
-        for char in part.elems():
-            if char not in _DIGITS:
-                return []
-        numbers.append(int(part))
-    return numbers
-
-def _above(version, ceiling):
-    left = _parts(version)
-    right = _parts(ceiling)
-    if len(left) == 0 or len(right) == 0:
-        return False
-    width = max(len(left), len(right))
-    for index in range(width):
-        first = left[index] if index < len(left) else 0
-        second = right[index] if index < len(right) else 0
-        if first != second:
-            return first > second
-    return False
-
-def _below(version, minimum):
-    left = _parts(version)
-    right = _parts(minimum)
-    if len(left) == 0 or len(right) == 0:
-        return False
-    width = max(len(left), len(right))
-    for index in range(width):
-        first = left[index] if index < len(left) else 0
-        second = right[index] if index < len(right) else 0
-        if first != second:
-            return first < second
-    return False
-
 def ios_xcode_errors(version):
     """Returns one error string when the Xcode version leaves the lineage."""
     if version == "":
         return []
-    if len(_parts(version)) == 0:
+    if not provisioning_version_is_dotted(version):
         return ["apple_ios: xcode_version '" + version + "' is not a dotted version"]
     if not version.startswith(_XCODE_LINEAGE):
         return ["apple_ios: xcode '" + version + "' is outside " + _XCODE_LINEAGE.rstrip(".")]
@@ -147,15 +109,15 @@ def ios_deployment_errors(environment, deployment):
     """Returns one error string per rejected deployment target selection."""
     if deployment == "":
         return []
-    if len(_parts(deployment)) == 0:
+    if not provisioning_version_is_dotted(deployment):
         return ["apple_ios: deployment_target '" + deployment + "' is not a dotted version"]
     sdk = ios_sdk_for(environment)
     floor = _deployment_floor(sdk) if sdk != "" else ""
     errors = []
-    if floor != "" and _below(deployment, floor):
+    if floor != "" and provisioning_version_below(deployment, floor):
         errors.append("apple_ios: deployment_target '" + deployment + "' is below " + floor)
     ceiling = _ceiling_for(sdk)
-    if ceiling != "" and _above(deployment, ceiling):
+    if ceiling != "" and provisioning_version_below(ceiling, deployment):
         errors.append("apple_ios: deployment_target '" + deployment + "' is above the Xcode 16 '" + sdk + "' ceiling " + ceiling)
     return errors
 

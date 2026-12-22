@@ -1,4 +1,4 @@
-Upstream: held (hermeticbuild/hermetic-launcher)
+Upstream: hermeticbuild/hermetic-launcher#104
 diff --git a/launcher/private/runtime/win32.h b/launcher/private/runtime/win32.h
 index e28b828..528f4bb 100644
 --- a/launcher/private/runtime/win32.h

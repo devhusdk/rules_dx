@@ -67,11 +67,18 @@ def cross_lint_branches(value):
     """Returns select branches that pick value under the per-host lint transition, for a select whose other keys match platform keys."""
     return {Label("//rust/private/quality:%s_%s" % (_CROSS_LINT, host)): value for host in CLIPPY_HOSTS}
 
+def _compile_data(kwargs):
+    """Returns the data labels whose location rustc_env expands; rustc needs them to compile the crate."""
+    data, rustc_env = kwargs.get("data"), kwargs.get("rustc_env")
+    if type(data) != "list" or type(rustc_env) != "dict":
+        return []
+    return [label for label in data if any([" %s)" % label in value for value in rustc_env.values()])]
+
 def cross_lint_compile_only(kwargs):
-    """Returns kwargs with data, env, args and link_deps emptied under the per-host lint transition; selects stay as given."""
+    """Returns kwargs with env, args, link_deps and the data rustc_env does not name emptied under the per-host lint transition; selects stay as given, and so does data when env or args is a select."""
     out = dict(kwargs)
     selected = [key for key in ("env", "args") if type(out.get(key)) == "select"]
-    for key, empty in (("data", []), ("env", {}), ("args", []), ("link_deps", [])):
+    for key, empty in (("data", _compile_data(kwargs)), ("env", {}), ("args", []), ("link_deps", [])):
         value = out.get(key)
         if value == None or type(value) == "select" or (key == "data" and selected):
             continue

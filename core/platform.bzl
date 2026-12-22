@@ -4,7 +4,7 @@ load("//core:platform_key.bzl", "target_has", "windows_os_attr")
 load("//core/modules:platforms.bzl", "HOST_PLATFORMS")
 load("//tools/platforms:defs.bzl", "HOST_PLATFORM", "moved_host_platform")
 
-visibility(["//android/...", "//appimage/...", "//apple/...", "//cc/...", "//core/...", "//deploy/...", "//dotnet/private/...", "//erlang/...", "//flutter/private/...", "//msix/...", "//ocaml/...", "//platforms/...", "//python/...", "//qt/...", "//rust/...", "//swift/...", "//tools/testing/conformance/..."])
+visibility(["//android/...", "//appimage/...", "//apple/...", "//cc/...", "//core/...", "//deploy/...", "//dotnet/private/...", "//erlang/...", "//flutter/private/...", "//msix/...", "//ocaml/...", "//platforms/...", "//python/...", "//qt/...", "//rust/...", "//swift/...", "//tools/docs/support_matrix/...", "//tools/testing/conformance/..."])
 
 DxProbePlatformInfo = provider(
     doc = "Operating system and cpu of the platform a probe was built for.",
@@ -134,17 +134,6 @@ platform_probe = rule(
     },
 )
 
-PLATFORM_ATTRS = {
-    "platform": attr.label(
-        doc = "Platform the recorded os and cpu describe. Defaults to the current target platform.",
-        providers = [platform_common.PlatformInfo],
-    ),
-    "_platform_probe": attr.label(
-        cfg = platform_transition,
-        default = Label("//core:platform_probe"),
-    ),
-}
-
 def single_platform_attrs(rule):
     """Returns the platforms attr and probe of a rule that builds for at most one platform."""
     return {
@@ -158,7 +147,7 @@ def single_platform_attrs(rule):
     }
 
 def platform_identity(ctx):
-    """Returns the DxProbePlatformInfo for ctx.attr.platform, or for the current platform when unset."""
+    """Returns the DxProbePlatformInfo for the one entry of ctx.attr.platforms, or for the current platform when empty."""
     return ctx.attr._platform_probe[0][DxProbePlatformInfo]
 
 def single_platform_error(rule, platforms):

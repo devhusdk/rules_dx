@@ -4,6 +4,7 @@ use alloc::collections::BTreeMap;
 use alloc::fmt;
 use core::error::Error;
 use core::time::Duration;
+use dx_atomic_fs::path_io;
 use dx_path::host::Os;
 use dx_process_core::capture;
 use dx_process_core::capture::Captured;
@@ -189,12 +190,8 @@ impl DeployRun {
             return None;
         }
         let outdir = deploy_outdir(env, argv);
-        if fs::create_dir_all(&outdir).is_err() {
-            drop(writeln!(
-                io::stderr(),
-                "{tool}: cannot create {}",
-                outdir.display()
-            ));
+        if let Err(error) = path_io::create_dir_all(&outdir) {
+            drop(writeln!(io::stderr(), "{tool}: {error}"));
             return None;
         }
         Some(Self::new(env.clone(), tool, outdir))

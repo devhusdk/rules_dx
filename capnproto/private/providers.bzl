@@ -1,6 +1,6 @@
 """Providers of the Cap'n Proto rules."""
 
-visibility(["//capnproto", "//capnproto/tests"])
+visibility(["//capnproto", "//capnproto/tests", "//core/quality"])
 
 CapnprotoInfo = provider(
     doc = "Cap'n Proto schemas of one library and its transitive dependencies.",

@@ -42,7 +42,7 @@ Without `--to`, `dx upgrade` reads `modules/rules_dx/metadata.json` from the reg
 1. The `rules_dx` `bazel_dep` version in the root `MODULE.bazel`. It must be one line, `bazel_dep(name = "rules_dx", version = "...")`. A dep in an `include()`d file or spread over several lines is refused and nothing is written.
 2. `MODULE.bazel.lock`, through `bazel mod deps --lockfile_mode=update`. Skipped when absent. When an extension locks an entry other than `general`, so the lock would differ per host, `dx upgrade` names the extension, restores both files and exits `1`.
 3. When `--to` differs from this `dx`, the `--to` binary runs `bazel run @rules_dx//:dx -- upgrade --to <to> --apply` and writes the rest. This `dx` returns its exit code.
-4. Dx-owned keys of an existing `.vscode/settings.json` and the `uses:` pin in an existing `.github/workflows/ci.yml`. The caller carries no version input.
+4. The `uses:` pin in an existing `.github/workflows/ci.yml`. The caller carries no version input.
 5. The dx block of an existing `AGENTS.md`.
 6. A stale `.dx/bazelrc` preset. `.bazelrc` is untouched.
 7. Missing dx entries in existing hooks files, and the `AGENTS.md` import in an existing `CLAUDE.md`.
@@ -69,7 +69,8 @@ The `MODULE.bazel` and `then:` lines appear only when `MODULE.bazel` would chang
 Then:
 
 ```text
-dx: upgrade_pending: pin <pin> can move to <to> (run `dx upgrade --to <to> --apply`)
+dx: upgrade_pending: pin <pin> can move to <to>
+next: run `dx upgrade --to <to> --apply`.
 ```
 
 When the pin is already `<to>`, the message is `rules_dx in MODULE.bazel can move to <to>` if `MODULE.bazel` still differs, else `pin <to> has stale files`. In JSON, the listed lines join the `upgrade_pending` message, separated by `; `.
@@ -87,7 +88,8 @@ Refusals write nothing and emit `upgrade_failed`: no single `bazel_dep(name = "r
 A failure after the pin lands keeps the pin:
 
 ```text
-dx: upgrade_failed: pinned <to> but <step> not refreshed: <error>; recovery: rerun `dx upgrade --to <to> --apply` (idempotent)
+dx: upgrade_failed: pinned <to> but <step> not refreshed: <error>
+next: fix the error above and run `dx upgrade --to <to> --apply`.
 ```
 
 `dx upgrade` writes no reports.

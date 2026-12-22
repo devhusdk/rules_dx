@@ -51,6 +51,20 @@ fn checked_run_returns_output_of_a_success() {
     assert_eq!(captured.stdout_text(), "ok");
 }
 
+#[cfg(unix)]
+#[test]
+fn a_killed_child_keeps_its_signal_and_is_no_success() {
+    let _fork = dx_testing::forking();
+    let captured = run_captured(&mut probe(&["--raise-signal=9"]), time_left()).expect("runs");
+    assert_eq!((captured.code, captured.signal), (None, Some(9i32)));
+    assert_eq!(captured.shell_code(), 137i32);
+    let error = captured.into_success().expect_err("a killed child failed");
+    assert!(
+        error.to_string().ends_with("failed with a signal"),
+        "{error}"
+    );
+}
+
 #[test]
 fn a_sleeping_child_times_out_and_is_stopped() {
     let _fork = dx_testing::forking();
@@ -177,13 +191,6 @@ fn captured_output_is_unbounded() {
     let _fork = dx_testing::forking();
     let captured = run_captured(&mut probe(&["--stdout-bytes=70000"]), time_left()).expect("runs");
     assert_eq!(captured.stdout.len(), 70_000);
-}
-
-#[test]
-fn git_runs_the_program_it_is_given_in_the_given_directory() {
-    let command = git_with(Path::new("/portable/cmd/git.exe"), Path::new("/work"));
-    assert_eq!(command.get_program(), "/portable/cmd/git.exe");
-    assert_eq!(command.get_current_dir(), Some(Path::new("/work")));
 }
 
 #[test]

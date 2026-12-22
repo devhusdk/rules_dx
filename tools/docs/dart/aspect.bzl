@@ -2,6 +2,7 @@
 
 load("@rules_dart//dart:providers.bzl", _DartInfo = "DartInfo")
 load("//core:rlocation.bzl", "repo_relative_path")
+load("//core/quality:sources.bzl", "language_helper_admits")
 load("//tools/docs/dart:defs.bzl", "dart_shard_action")
 load("//tools/docs/ir:shard.bzl", "DocsShardInfo")
 
@@ -30,6 +31,7 @@ def _real_dart_docs_aspect_impl(target, ctx):
 real_dart_docs_aspect = aspect(
     implementation = _real_dart_docs_aspect_impl,
     doc = "Puts the Dart docs shard of a target in dx_results and dx_docs_shards.",
+    propagation_predicate = language_helper_admits("dart"),
     attrs = {
         "_dart_doc": attr.label(
             cfg = "exec",

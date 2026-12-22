@@ -1,6 +1,7 @@
 """Go documentation shard aspect."""
 
 load("@rules_go//go:def.bzl", "GoInfo")
+load("//core/quality:sources.bzl", "language_helper_admits")
 load("//tools/docs/go:defs.bzl", "go_shard_action")
 load("//tools/docs/ir:shard.bzl", "DocsShardInfo")
 
@@ -23,6 +24,7 @@ def _real_go_docs_aspect_impl(target, ctx):
 real_go_docs_aspect = aspect(
     implementation = _real_go_docs_aspect_impl,
     doc = "Puts the Go docs shard of a target in dx_results and dx_docs_shards.",
+    propagation_predicate = language_helper_admits("go"),
     attrs = {
         "_driver": attr.label(
             cfg = "exec",

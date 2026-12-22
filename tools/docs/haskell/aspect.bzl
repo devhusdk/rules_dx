@@ -1,6 +1,7 @@
 """Haskell documentation shard aspect."""
 
 load("@rules_haskell//haskell:providers.bzl", _HaskellInfo = "HaskellInfo")
+load("//core/quality:sources.bzl", "language_helper_admits")
 load("//tools/docs/haskell:defs.bzl", "HASKELL_TOOLCHAIN", "haskell_shard_action")
 load("//tools/docs/ir:shard.bzl", "DocsShardInfo")
 
@@ -22,6 +23,7 @@ def _real_haskell_docs_aspect_impl(target, ctx):
 real_haskell_docs_aspect = aspect(
     implementation = _real_haskell_docs_aspect_impl,
     doc = "Puts the Haskell docs shard of a target in dx_results and dx_docs_shards.",
+    propagation_predicate = language_helper_admits("haskell"),
     attrs = {
         "_haskell_extract": attr.label(
             cfg = "exec",

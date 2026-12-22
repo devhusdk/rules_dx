@@ -1,6 +1,7 @@
 """Fortran documentation shard aspect."""
 
 load("@rules_fortran//fortran:defs.bzl", _FortranInfo = "FortranInfo")
+load("//core/quality:sources.bzl", "language_helper_admits")
 load("//tools/docs/fortran:defs.bzl", "FORTRAN_SOURCE_EXTENSIONS", "fortran_shard_action")
 load("//tools/docs/ir:shard.bzl", "DocsShardInfo")
 
@@ -23,6 +24,7 @@ def _real_fortran_docs_aspect_impl(target, ctx):
 real_fortran_docs_aspect = aspect(
     implementation = _real_fortran_docs_aspect_impl,
     doc = "Puts the Fortran docs shard of a target in dx_results and dx_docs_shards.",
+    propagation_predicate = language_helper_admits("fortran"),
     attrs = {
         "_ford_driver": attr.label(
             cfg = "exec",

@@ -5,6 +5,7 @@ use std::io::{self, Write as _};
 use std::path::{Path, PathBuf};
 
 #[inline]
+#[must_use]
 pub fn archiver(argv: &[String]) -> i32 {
     match expand_arguments(argv) {
         Ok(expanded) => archive_with_args(&expanded),

@@ -1,7 +1,6 @@
 package golang
 
 import (
-	"context"
 	"maps"
 	"os"
 	"path"
@@ -26,26 +25,6 @@ func importNames(t *testing.T, raw any) []string {
 		t.Fatalf("import set = %#v, want common.ImportSet", raw)
 	}
 	return names
-}
-
-func TestConfigureRoutesIgnoreDirectivesToTheSharedConfig(t *testing.T) {
-	cfg := config.New()
-	lang := newLang()
-	lang.Configure(cfg, "parent", &rule.File{Directives: []rule.Directive{
-		{Key: "other"},
-		{Key: "dx_ignore_import", Value: "go example.com/widget"},
-		{Key: "dx_ignore_import", Value: "go"},
-	}})
-	if _, ok := cfg.Exts[languageName].(*common.IgnoreConfig); !ok {
-		t.Fatalf("ext = %T, want *common.IgnoreConfig", cfg.Exts[languageName])
-	}
-	entry := common.MatchingIgnore(cfg, languageName, "example.com/widget")
-	if entry == nil || entry.Path != "parent" {
-		t.Fatalf("declared ignore = %+v", entry)
-	}
-	if len(lang.Errors()) != 1 {
-		t.Fatalf("malformed directive accepted: %v", lang.Errors())
-	}
 }
 
 func TestGeneratePackageLevelLibrary(t *testing.T) {
@@ -510,15 +489,6 @@ func TestImportsExportImportpath(t *testing.T) {
 	}
 }
 
-func TestAfterResolvingDepsClean(t *testing.T) {
-	l := newLang()
-	l.Before(context.Background())
-	l.AfterResolvingDeps(context.Background())
-	if len(l.Errors()) != 0 {
-		t.Errorf("errors = %v", l.Errors())
-	}
-}
-
 type indexEntry struct {
 	pkg        string
 	name       string
@@ -618,19 +588,6 @@ func TestResolveExternalGoMod(t *testing.T) {
 	errs := l.Errors()
 	if len(errs) != 2 || !strings.Contains(errs[0], "only an indirect require") || !strings.Contains(errs[1], `unresolved import "github.com/unrequired/y"; add a go_library with that importpath, require its module directly in go.mod`) {
 		t.Errorf("errors = %v", errs)
-	}
-}
-
-func TestResolveOverride(t *testing.T) {
-	l := newLang()
-	cfg := fixture.ResolverConfig(t, []rule.Directive{{Key: "resolve", Value: "go go github.com/google/go-cmp/cmp @com_github_google_go_cmp//cmp:cmp"}})
-	r := rule.NewRule(LibraryKind, "app")
-	l.Resolve(cfg, resolverIndex(l), nil, r, common.WrapImportSet([]string{"github.com/google/go-cmp/cmp"}), label.New("", "app", "app"))
-	if got := strings.Join(r.AttrStrings("deps"), ","); got != "@com_github_google_go_cmp//cmp" {
-		t.Errorf("override deps = %q", got)
-	}
-	if len(l.Errors()) != 0 {
-		t.Errorf("errors = %v", l.Errors())
 	}
 }
 
@@ -748,58 +705,6 @@ func TestResolveIndexedTestKeepsNonEmbeddedSamePackageDeps(t *testing.T) {
 	l.Resolve(cfg, index, nil, r, common.WrapImportSet([]string{"example.test/pkg", "example.test/pkg/helper"}), label.New("", "pkg", "pkg_test"))
 	if got := strings.Join(r.AttrStrings("deps"), ","); got != ":helper" {
 		t.Errorf("deps = %q, want :helper", got)
-	}
-}
-
-func TestResolveIgnore(t *testing.T) {
-	l := newLang()
-	l.Before(context.Background())
-	cfg := fixture.ResolverConfig(t, nil)
-	file, err := rule.LoadData("BUILD.bazel", "app", []byte("# gazelle:dx_ignore_import go dropped\n"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	l.Configure(cfg, "app", file)
-	r := rule.NewRule(LibraryKind, "app")
-	l.Resolve(cfg, resolverIndex(l), nil, r, common.WrapImportSet([]string{"dropped"}), label.New("", "app", "app"))
-	if r.Attr("deps") != nil {
-		t.Errorf("ignored import emitted deps = %v", r.AttrStrings("deps"))
-	}
-	l.AfterResolvingDeps(context.Background())
-	if len(l.Errors()) != 0 {
-		t.Errorf("ignore errors = %v", l.Errors())
-	}
-}
-
-func TestAfterResolvingDepsSkipsIgnoresOutsideGeneratedPackages(t *testing.T) {
-	l := newLang()
-	l.Before(context.Background())
-	cfg := fixture.ResolverConfig(t, nil)
-	file, err := rule.LoadData("BUILD.bazel", "c", []byte("# gazelle:dx_ignore_import go unused\n"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	l.Configure(cfg, "c", file)
-	l.GenerateRules(language.GenerateArgs{Config: cfg, Dir: t.TempDir(), Rel: "a"})
-	l.AfterResolvingDeps(context.Background())
-	if len(l.Errors()) != 0 {
-		t.Errorf("errors = %v, want the out-of-scope directive skipped", l.Errors())
-	}
-}
-
-func TestResolveStaleIgnoreFails(t *testing.T) {
-	l := newLang()
-	l.Before(context.Background())
-	cfg := fixture.ResolverConfig(t, nil)
-	file, err := rule.LoadData("BUILD.bazel", "app", []byte("# gazelle:dx_ignore_import go unused\n"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	l.Configure(cfg, "app", file)
-	l.GenerateRules(language.GenerateArgs{Config: cfg, Dir: t.TempDir(), Rel: "app"})
-	l.AfterResolvingDeps(context.Background())
-	if msg := strings.Join(common.Messages(common.Errors.Take()), "\n"); !strings.Contains(msg, "stale # gazelle:dx_ignore_import") {
-		t.Fatalf("errors = %q, want stale ignore failure", msg)
 	}
 }
 

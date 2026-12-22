@@ -4,6 +4,7 @@ import (
 	"path"
 	"slices"
 	"strings"
+	"sync"
 
 	"github.com/bazel-contrib/bazel-gazelle/v2/rule"
 	"github.com/bazelbuild/bazel-gazelle/language"
@@ -15,6 +16,16 @@ var outputlessKinds = []string{"alias", "config_setting", "exports_files", "file
 func declaresOutputs(kind string) bool {
 	return slices.Contains(outputlessKinds, kind) || strings.HasSuffix(kind, "_binary") || strings.HasSuffix(kind, "_test")
 }
+
+var registeredKinds = sync.OnceValue(func() map[string]bool {
+	kinds := make(map[string]bool)
+	for _, lang := range RegisteredLanguages() {
+		for kind := range lang.Kinds() {
+			kinds[kind] = true
+		}
+	}
+	return kinds
+})
 
 func MayBeOutput(args language.GenerateArgs, kinds map[string]rule.KindInfo) func(name string) bool {
 	known := make(map[string]bool)
@@ -33,12 +44,12 @@ func MayBeOutput(args language.GenerateArgs, kinds map[string]rule.KindInfo) fun
 				known[name] = true
 			}
 			_, own := kinds[r.Kind()]
-			if len(outs) == 0 && !own && !declaresOutputs(r.Kind()) {
+			if len(outs) == 0 && !own && !registeredKinds()[r.Kind()] && !declaresOutputs(r.Kind()) {
 				undeclared = true
 			}
 		}
 	}
 	return func(name string) bool {
-		return !IsFile(args.Config, path.Join(args.Rel, name)) && (undeclared || known[name])
+		return (undeclared || known[name]) && !IsFile(args.Config, path.Join(args.Rel, name))
 	}
 }

@@ -1,6 +1,7 @@
 use super::{command, fix, plan, run_plan, running, stage, step, temp};
-use crate::run_cli;
-use crate::schema::{Capture, FILES, Rendered, SCRATCH, Step};
+use crate::engine::ExecError;
+use crate::schema::{Capture, FILES, Rendered, SCRATCH, StdoutTo, Step};
+use crate::{execute, run_cli};
 use dx_testing::{CommandExt as _, fake_tool};
 use std::fs;
 use std::path::{MAIN_SEPARATOR, Path};
@@ -204,7 +205,11 @@ fn a_gated_step_follows_the_step_just_before_it_not_an_earlier_failure() {
     }
 }
 
-fn staged_stdout(mode: &str, content: &str) -> (Capture, String) {
+fn staged_stdout(
+    mode: &str,
+    content: &str,
+    arm_template: bool,
+) -> Result<(Capture, String), ExecError> {
     let root = temp("step_stdout");
     let sep = MAIN_SEPARATOR;
     let listing = format!("{SCRATCH}{sep}dx-steps{sep}listing.txt");
@@ -221,7 +226,10 @@ fn staged_stdout(mode: &str, content: &str) -> (Capture, String) {
             if_ok: false,
             optional: false,
             rendered: None,
-            stdout_to: Some(listing.clone()),
+            stdout_to: Some(StdoutTo {
+                arm_template,
+                path: listing.clone(),
+            }),
         },
         step(running(vec![
             fake_tool(),
@@ -230,12 +238,13 @@ fn staged_stdout(mode: &str, content: &str) -> (Capture, String) {
         ])),
     ];
     let plan = plan(&root, &[("a.toml", content)], vec![only]);
-    (run_plan(&root, &plan), listing)
+    let capture = execute(&plan, &root, &root, dx_test_wait::time_left(), None)?;
+    Ok((capture, listing))
 }
 
 #[test]
 fn a_step_reads_the_stdout_an_earlier_step_wrote() {
-    let (capture, listing) = staged_stdout("stat", "low");
+    let (capture, listing) = staged_stdout("stat", "low", false).expect("steps");
     let [ref wrote, ref read] = *capture.runs.as_slice() else {
         panic!("two runs: {:?}", capture.runs)
     };
@@ -247,8 +256,21 @@ fn a_step_reads_the_stdout_an_earlier_step_wrote() {
 }
 
 #[test]
+fn a_later_step_reads_the_resources_of_an_arm_template_as_a_list() {
+    let symbolic = r#"{"resources":{"a":{"existing":true},"b":{}}}"#;
+    let (capture, _listing) = staged_stdout("stat", symbolic, true).expect("steps");
+    let [ref wrote, ref read] = *capture.runs.as_slice() else {
+        panic!("two runs: {:?}", capture.runs)
+    };
+    assert_eq!(wrote.stdout, format!("{symbolic}\n").into_bytes());
+    assert_eq!(read.stdout, b"{\n  \"resources\": [\n    {}\n  ]\n}\n");
+    let cut = staged_stdout("stat", "{", true).expect_err("a cut template");
+    assert!(cut.0.contains("ARM template"), "{}", cut.0);
+}
+
+#[test]
 fn a_failed_step_leaves_its_stdout_unwritten() {
-    let (capture, _listing) = staged_stdout("check", "low");
+    let (capture, _listing) = staged_stdout("check", "low", false).expect("steps");
     let [ref failed, ref read] = *capture.runs.as_slice() else {
         panic!("two runs: {:?}", capture.runs)
     };
@@ -280,7 +302,7 @@ fn rendered_step(manifests: &str) -> Capture {
             if_ok: false,
             optional: false,
             rendered: None,
-            stdout_to: Some(listing.clone()),
+            stdout_to: Some(listing.clone().into()),
         },
         Step {
             files: None,

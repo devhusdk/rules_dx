@@ -2,7 +2,7 @@ use alloc::collections::BTreeMap;
 use core::fmt;
 use serde_json::{Map, Value};
 
-pub const SCHEMA_VERSION: u64 = 28;
+pub const SCHEMA_VERSION: u64 = 29;
 pub const SCRATCH: &str = "${scratch}";
 pub const EXECROOT: &str = "${execroot}";
 pub const SCRATCH_JSON: &str = "${scratch_json}";
@@ -186,7 +186,40 @@ pub struct Step {
     pub optional: bool,
     pub rendered: Option<Rendered>,
     pub result_codes: Vec<i32>,
-    pub stdout_to: Option<String>,
+    pub stdout_to: Option<StdoutTo>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct StdoutTo {
+    pub arm_template: bool,
+    pub path: String,
+}
+
+impl From<String> for StdoutTo {
+    #[inline]
+    fn from(path: String) -> Self {
+        Self {
+            arm_template: false,
+            path,
+        }
+    }
+}
+
+impl StdoutTo {
+    fn from_value(value: &Value) -> Result<Self, Malformed> {
+        let doc = object(value, "stdout_to")?;
+        Ok(Self {
+            arm_template: flag(field(doc, "arm_template")?, "arm_template")?,
+            path: text(field(doc, "path")?, "path")?,
+        })
+    }
+
+    fn to_value(&self) -> Value {
+        document(vec![
+            ("arm_template", Value::Bool(self.arm_template)),
+            ("path", Value::String(self.path.clone())),
+        ])
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
@@ -462,7 +495,7 @@ impl Step {
             stdout_to: if stdout_to.is_null() {
                 None
             } else {
-                Some(text(stdout_to, "stdout_to")?)
+                Some(StdoutTo::from_value(stdout_to)?)
             },
         })
     }
@@ -485,7 +518,9 @@ impl Step {
             ("result_codes", code_array(&self.result_codes)),
             (
                 "stdout_to",
-                self.stdout_to.clone().map_or(Value::Null, Value::String),
+                self.stdout_to
+                    .as_ref()
+                    .map_or(Value::Null, StdoutTo::to_value),
             ),
         ])
     }

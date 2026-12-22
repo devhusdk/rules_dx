@@ -52,6 +52,7 @@ IAC_CASES = [
     split_case("trivy_config", "lint", "bicep", "bicep_clean", "//bicep/tests/conformance:conformance", "bicep/tests/conformance/clean.bicep", "AZU-"),
     split_case("trivy_config", "lint", "bicep", "bicep_dirty", "//bicep/tests/conformance:trivy_dirty", "bicep/tests/conformance/trivy_dirty.bicep", "AZU-"),
     split_case("trivy_config", "lint", "bicep", "bicep_no_properties_dirty", "//bicep/tests/conformance:trivy_no_properties_dirty", "bicep/tests/conformance/trivy_no_properties_dirty.bicep", "AZU-0011"),
+    split_case("trivy_config", "lint", "bicep", "bicep_module_dirty", "//bicep/tests/conformance:trivy_module_dirty", "bicep/tests/conformance/trivy_module_dirty.bicep", "AZU-0008"),
     split_case("terraform", "format", "terraform", "format_clean", "//terraform/tests/conformance:conformance", "terraform/tests/conformance/clean/main.tf", "terraform/tests/conformance/format_dirty/main.tf"),
     split_case("terraform", "format", "terraform", "unformatted", "//terraform/tests/conformance:format_dirty", "terraform/tests/conformance/format_dirty/main.tf", "terraform/tests/conformance/format_dirty/main.tf"),
     split_case("terraform", "typecheck", "terraform", "typecheck_clean", "//terraform/tests/conformance:conformance", "terraform/tests/conformance/clean/main.tf", "validate"),

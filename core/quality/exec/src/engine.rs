@@ -18,6 +18,7 @@ use core::fmt;
 use core::time::Duration;
 use core::{mem, slice};
 use quality_exec_schema::paths::directory_files;
+use quality_manifest::arm_template::resource_list;
 use quality_manifest::rendered::{document_batches, split_rendered};
 use std::env;
 use std::ffi::OsString;
@@ -831,12 +832,15 @@ impl Engine<'_> {
             tool_error(tool, &step.result_codes, &spawned.out)?;
             passed = spawned.out.code == Some(0i32);
             failing |= !passed;
-            if let Some(template) = step.stdout_to.as_ref().filter(|_| passed) {
-                write_made(
-                    tool,
-                    &expanded(template, root, &exec_root),
-                    &spawned.out.stdout,
-                )?;
+            if let Some(stdout_to) = step.stdout_to.as_ref().filter(|_| passed) {
+                let path = expanded(&stdout_to.path, root, &exec_root);
+                if stdout_to.arm_template {
+                    let listed = resource_list(&spawned.out.stdout)
+                        .map_err(|err| failed(tool, format!("ARM template: {err}")))?;
+                    write_made(tool, &path, &listed)?;
+                } else {
+                    write_made(tool, &path, &spawned.out.stdout)?;
+                }
             }
             runs.push(Self::record(
                 tool,

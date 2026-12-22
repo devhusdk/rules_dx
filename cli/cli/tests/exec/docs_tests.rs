@@ -9,6 +9,7 @@ use dx_plan::plan::BAZEL_SETTINGS;
 use dx_plan::resolve::QueryResult;
 use dx_process::{ChildStatus, Runner};
 use dx_testing::cli::{plan_summaries, stderr_diagnostics, strings};
+use std::ffi::OsString;
 use std::fs;
 use std::io;
 use std::io::Error;
@@ -708,6 +709,10 @@ impl<R: Runner> Runner for NoBrowser<R> {
         } else {
             (self.opened)()
         }
+    }
+
+    fn vars(&self) -> Vec<(OsString, OsString)> {
+        self.build.vars()
     }
 }
 

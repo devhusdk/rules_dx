@@ -6,6 +6,7 @@ use dx_process::{ChildStatus, Runner};
 use dx_process_core::{interrupted, lifecycle, record_interrupt};
 use dx_test_wait::{time_left, within};
 use serde_json::Value;
+use std::ffi::OsString;
 use std::io;
 use std::path::Path;
 use std::thread;
@@ -30,6 +31,10 @@ impl<R: Runner> Runner for StoppedDuringBuild<R> {
             return Ok(ChildStatus::signalled(None));
         }
         Ok(status)
+    }
+
+    fn vars(&self) -> Vec<(OsString, OsString)> {
+        self.inner.vars()
     }
 }
 

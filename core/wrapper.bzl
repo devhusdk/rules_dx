@@ -182,17 +182,22 @@ def dx_runtime_dlls(ctx):
         seen[dll.basename] = dll
     return seen.values()
 
-def dx_symlink_default_info(ctx, what, extra_runfiles = None, executable = None, sibling_files = [], allow_file = False):
-    """Builds the executable DefaultInfo symlinking the upstream binary, or with allow_file its only file, or a replacement executable, with sibling_files symlinked next to it."""
-    upstream = dx_upstream(ctx)
-    exe = dx_upstream_executable(upstream, what, allow_file)
+def dx_symlink_with_siblings(ctx, executable, sibling_files):
+    """Links executable under the forwarder's own name, or copies it with sibling_files symlinked next to the copy, and returns it and the siblings."""
     directory = ctx.label.name + ".siblings/" if sibling_files else ""
-    link = dx_symlink_executable(ctx, executable if executable != None else exe, directory)
+    link = dx_symlink_executable(ctx, executable, directory)
     siblings = []
     for sibling in sibling_files:
         copy = ctx.actions.declare_file(directory + sibling.basename)
         ctx.actions.symlink(output = copy, target_file = sibling)
         siblings.append(copy)
+    return link, siblings
+
+def dx_symlink_default_info(ctx, what, extra_runfiles = None, executable = None, sibling_files = [], allow_file = False):
+    """Builds the executable DefaultInfo symlinking the upstream binary, or with allow_file its only file, or a replacement executable, with sibling_files symlinked next to it."""
+    upstream = dx_upstream(ctx)
+    exe = dx_upstream_executable(upstream, what, allow_file)
+    link, siblings = dx_symlink_with_siblings(ctx, executable if executable != None else exe, sibling_files)
     merged = [upstream[DefaultInfo].default_runfiles] + [dep[DefaultInfo].default_runfiles for dep in getattr(ctx.attr, "data", [])]
     if extra_runfiles != None:
         merged.append(extra_runfiles)

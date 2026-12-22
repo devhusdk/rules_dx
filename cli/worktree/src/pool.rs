@@ -3,6 +3,7 @@ use core::sync::atomic::Ordering;
 use core::time::Duration;
 use dx_atomic_fs::lease;
 use dx_atomic_fs::lease::ExclusiveLease;
+use dx_error::code::ErrorCode;
 #[cfg(unix)]
 use dx_process_core::procs;
 use std::fs;
@@ -285,7 +286,7 @@ impl Pool {
             }
         }
         Err(WorktreeError::refused(
-            "pool_unavailable",
+            ErrorCode::PoolUnavailable,
             &format!(
                 "cannot name a pool for this repository; remove unused pool directories under {}",
                 cache_base.display()
@@ -298,7 +299,7 @@ impl Pool {
             |error| {
                 if error.kind() == ErrorKind::WouldBlock {
                     WorktreeError::refused(
-                        "pool_busy",
+                        ErrorCode::PoolBusy,
                         "another dx worktree command holds the pool lock; run the command again",
                     )
                 } else {
@@ -428,8 +429,9 @@ impl Pool {
     }
 
     pub(crate) fn write(&self, record: &Record) -> Result<(), WorktreeError> {
-        let bytes = serde_json::to_vec_pretty(record)
-            .map_err(|error| WorktreeError::refused("record_unwritable", &error.to_string()))?;
+        let bytes = serde_json::to_vec_pretty(record).map_err(|error| {
+            WorktreeError::refused(ErrorCode::RecordUnwritable, &error.to_string())
+        })?;
         dx_atomic_fs::write_scratch(&self.record_path(record.slot), &bytes)
             .map_err(WorktreeError::from)
     }
@@ -549,7 +551,7 @@ fn parent_pid(preferred: Option<u32>) -> u32 {
 pub fn cache_base(env_get: &dyn Fn(&str) -> Option<String>) -> Result<PathBuf, WorktreeError> {
     let cache = rc::user_cache_dir(env_get).ok_or_else(|| {
         WorktreeError::refused(
-            "no_home",
+            ErrorCode::NoHome,
             "cannot find a cache directory for the worktree pool; set XDG_CACHE_HOME, HOME or LOCALAPPDATA",
         )
     })?;
@@ -569,7 +571,7 @@ pub fn main_checkout(dir: &Path) -> Result<PathBuf, WorktreeError> {
     )
     .map_err(|error| {
         WorktreeError::usage(
-            "not_a_repository",
+            ErrorCode::NotARepository,
             &format!(
                 "{} is not inside a git repository ({}); run dx worktree from a git checkout",
                 dir.display(),
@@ -582,7 +584,7 @@ pub fn main_checkout(dir: &Path) -> Result<PathBuf, WorktreeError> {
     let git_dir = PathBuf::from(lines.next().unwrap_or_default().trim());
     if git::checkouts(dir)?.first().is_some_and(|entry| entry.bare) {
         return Err(WorktreeError::usage(
-            "bare_repository",
+            ErrorCode::BareRepository,
             "dx worktree needs a repository with a main checkout, not a bare one; clone it without --bare and run dx worktree there",
         ));
     }
@@ -592,7 +594,7 @@ pub fn main_checkout(dir: &Path) -> Result<PathBuf, WorktreeError> {
         .or_else(|| pool_marker(dir))
         .ok_or_else(|| {
             WorktreeError::usage(
-                "no_main_checkout",
+                ErrorCode::NoMainCheckout,
                 "cannot find the main checkout; run dx worktree from it",
             )
         })
@@ -1108,7 +1110,7 @@ mod tests {
                 .join("worktrees"))
         );
         let error = cache_base(&|_| None).unwrap_err();
-        assert_eq!(error.code, "no_home");
+        assert_eq!(error.code, ErrorCode::NoHome);
         assert!(
             error.message.contains("XDG_CACHE_HOME"),
             "{}",

@@ -2,7 +2,6 @@ mod auto_sync;
 #[cfg(test)]
 mod changed_coverage_tests;
 
-pub mod first_run;
 pub(crate) mod ide_refresh;
 mod managed;
 mod managed_codegen;
@@ -10,7 +9,6 @@ mod managed_env;
 mod managed_prepare;
 mod managed_staging;
 pub mod preset_sync;
-pub mod remote_cache;
 mod sync_prune;
 #[cfg(test)]
 pub(crate) mod test_support;
@@ -26,6 +24,7 @@ use dx_exec_core::common;
 use dx_exec_core::common::LatchedOut;
 use dx_output::OutputMode;
 use dx_process::runner::Holding;
+use dx_shipped_configs::SHIPPED_CONFIGS;
 use dx_worktree::pool::BusyHold;
 use dx_worktree::pool::POOL_LOCK_WAIT;
 use dx_worktree::pool::Who;
@@ -337,7 +336,9 @@ fn init_then_generate(invocation: &Invocation, env: Env<'_>) -> i32 {
     if generate_code != 0i32 {
         return generate_code;
     }
-    match dx_generate::sync(&root, &mut || dx_adopt::detected_families(&tree)) {
+    match dx_generate::sync(&root, SHIPPED_CONFIGS, &mut || {
+        dx_adopt::detected_families(&tree)
+    }) {
         Ok(_) => 0,
         Err(error) => {
             dx_output::write_stderr(

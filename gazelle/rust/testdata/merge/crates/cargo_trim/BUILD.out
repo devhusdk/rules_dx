@@ -5,7 +5,7 @@ rust_library(
     srcs = ["src/lib.rs"],
     crate_name = "trim",
     crate_root = "src/lib.rs",
-    edition = "2021",
+    edition = "2015",
     visibility = ["//visibility:public"],
     deps = [],
 )

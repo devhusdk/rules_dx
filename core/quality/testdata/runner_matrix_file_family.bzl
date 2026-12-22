@@ -1850,7 +1850,7 @@ FILE_FAMILY_CASES = [
         binary = "//perl/private/tools:perlcritic",
         source_class = "perl",
         generated = {
-            "matrix/perlcritic_clean.pl": "package main;\nuse strict;\nuse warnings;\nprint \"hello\\n\";\n1;\n",
+            "matrix/perlcritic_clean.pl": "package main;\nuse strict;\nuse warnings FATAL => 'all';\nprint \"hello\\n\";\n1;\n",
         },
         tool_env = ["perlcritic=RUNFILES_DIR=$TEST_SRCDIR"],
     ),
@@ -1872,7 +1872,20 @@ FILE_FAMILY_CASES = [
         binary = "//perl/private/tools:perlcritic",
         source_class = "perl",
         generated = {
-            "matrix/perlcritic_profile.pl": "package main;\nuse strict;\nuse warnings;\nour $VERSION = '1.0';\n\nsub run {\n    my $unused;\n    unlink q{x};\n    return 42;\n}\n\n1;\n",
+            "matrix/perlcritic_profile.pl": "package main;\nuse strict;\nuse warnings FATAL => 'all';\nour $VERSION = '1.0';\n\nsub run {\n    my $unused;\n    unlink q{x};\n    return 42;\n}\n\n1;\n",
+        },
+        platforms = ["linux_x86_64"],
+        config = "//core/quality/configs/perlcritic:config.perlcriticrc",
+        tool_env = ["perlcritic=RUNFILES_DIR=$TEST_SRCDIR"],
+    ),
+    matrix_case(
+        name = "matrix_perl_lint_guards",
+        capability = "lint",
+        tool = "perlcritic",
+        binary = "//perl/private/tools:perlcritic",
+        source_class = "perl",
+        generated = {
+            "matrix/perlcritic_guards.pl": "package main;\nuse strict;\nuse warnings;\nour $VERSION = '1.0';\n\nsub run {\n    return 42;    ## no critic (ProhibitMagicNumbers)\n}\n\n1;\n",
         },
         platforms = ["linux_x86_64"],
         config = "//core/quality/configs/perlcritic:config.perlcriticrc",

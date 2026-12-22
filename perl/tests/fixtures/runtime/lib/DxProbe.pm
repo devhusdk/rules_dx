@@ -1,7 +1,7 @@
 package DxProbe;
 
 use strict;
-use warnings;
+use warnings FATAL => 'all';
 use English qw(-no_match_vars);
 
 our $VERSION = '0.1.0';

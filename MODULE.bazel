@@ -2630,6 +2630,7 @@ use_repo(
     "dx_ocaml_toolchains__linux_arm64",
     "dx_ocaml_toolchains__linux_x86_64",
     "dx_ocaml_toolchains__macos_arm64",
+    "dx_ocaml_tools_duniverse",
 )
 
 opam_dev = use_extension("//ocaml:extensions.bzl", "opam", dev_dependency = True)
@@ -3914,7 +3915,6 @@ use_repo(
     "dx_mdbook_macos_x86_64",
     "dx_mdbook_windows_x86_64",
     "dx_nixfmt_linux_x86_64",
-    "dx_ocaml_tools_duniverse",
     "dx_opa_linux_arm64",
     "dx_opa_linux_x86_64",
     "dx_opa_macos_arm64",

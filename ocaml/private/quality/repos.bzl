@@ -2,7 +2,7 @@
 
 load("//core:fetch.bzl", "fetch_pinned")
 
-visibility(["//core/quality/artifacts", "//ocaml/tests"])
+visibility(["//ocaml/private/toolchain", "//ocaml/tests"])
 
 _PRUNED = ["test", "tests", "doc", "docs", "bench", "example", "examples", "review_tests"]
 

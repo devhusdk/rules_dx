@@ -1,9 +1,10 @@
 """D toolchain pin and acquisition tests."""
 
 load("//core/testing:defs.bzl", "expect_contains", "expect_equal", "expect_true", "starlark_test")
-load("//d/private/toolchain:archives.bzl", "ldc_required_paths", "ldc_runtime")
+load("//d/private/toolchain:archives.bzl", "decode_ldc", "ldc_build", "ldc_required_paths")
 load("//d/private/toolchain:ldmd2.bzl", "ldmd2_descriptor")
 load("//d/private/toolchain:pins.bzl", "LDC_CELLS", "LDC_VERSION")
+load("//d/private/toolchain:repos.bzl", "ldc_pin", "ldc_runtime")
 
 def _checks():
     linux = LDC_CELLS["linux_x86_64"]
@@ -12,6 +13,9 @@ def _checks():
         expect_true("every prefix names the version", all([LDC_VERSION in cell.strip_prefix for cell in LDC_CELLS.values()])),
         expect_true("macos has no librt", "-lrt" not in LDC_CELLS["macos_arm64"].linkopts),
         expect_equal("macos has no runtime closure", ldc_runtime("macos_arm64"), []),
+        expect_equal("the LDC rule gets every cell's build from its pin", [name for name, cell in LDC_CELLS.items() if ldc_build(decode_ldc(ldc_pin(name))) != ldc_build(cell)], []),
+        expect_equal("the LDC rule gets the closure each cell names", {name: [package.package for package in decode_ldc(ldc_pin(name)).runtime] for name in LDC_CELLS}, {name: [package.package for package in ldc_runtime(name)] for name in LDC_CELLS}),
+        expect_equal("the LDC rule gets the windows arm64 addon", decode_ldc(ldc_pin("windows_arm64")).addon, LDC_CELLS["windows_arm64"].addon),
         expect_true("acquisition requires the real compiler", "bin/ldc2" in ldc_required_paths(linux)),
         expect_true("windows archives are 7z", all([cell.archive.endswith(".7z") for cell in windows])),
         expect_true("windows cells use the msvc abi", all([("@llvm//constraints/windows/abi:msvc" in cell.exec_compatible_with) for cell in windows])),

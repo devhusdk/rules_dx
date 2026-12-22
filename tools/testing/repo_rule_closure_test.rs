@@ -113,12 +113,8 @@ mod tests {
                 "core/deb_closure.bzl",
                 "core/fetch.bzl",
                 "core/host.bzl",
-                "core/jammy_runtime.bzl",
-                "core/pins/dx_d.bzl",
                 "core/pins/dx_seven_zip.bzl",
-                "core/private/platform_constraints.bzl",
                 "core/seven_zip.bzl",
-                "d/private/toolchain/pins.bzl",
             ],
         ),
         (

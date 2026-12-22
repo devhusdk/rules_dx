@@ -366,7 +366,7 @@ pub(crate) fn write_and_refresh(
         .map(|(target, bytes, _)| (target.as_path(), *bytes))
         .collect();
     let pins_guard = (request.set == UpdateSet::Pins).then(|| {
-        let manifests = planned.iter().map(|&(ref manifest, _)| manifest.as_str());
+        let manifests = planned.iter().map(|(manifest, _)| manifest.as_str());
         FileGuard::take(workspace, manifests.chain([pins::QUALITY_LOCK]))
     });
     if let Err((failed, _)) = dx_atomic_fs::write_atomic_all(&batch) {

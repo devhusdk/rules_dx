@@ -317,10 +317,10 @@ fn publish_one(
     let _unused4 = git(&["add", "-A"])?;
     commit_all(&git, &group)?;
     let numstat = git(&["diff", "--numstat", sha, "HEAD"])?;
-    let skipped = failed.iter().map(|&(ref candidate, _)| candidate);
-    let text = body(&group, &lock_numstat(&numstat, locks))
-        + &uncompared(&group, &quality_lock(root)?)
-        + &left_out(skipped);
+    let skipped = failed.iter().map(|(candidate, _)| candidate);
+    let mut text = body(&group, &lock_numstat(&numstat, locks));
+    text.push_str(&uncompared(&group, &quality_lock(root)?));
+    text.push_str(&left_out(skipped));
     refresh_tracking(&git, branch);
     if let Some(number) = existing
         && remote_unchanged(&git, branch, sha)

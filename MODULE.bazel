@@ -177,6 +177,7 @@ _LLVM_PATCHES = [
     "//patches/llvm:runtime_consumer_debug_crt.patch",
     "//patches/llvm:with_cfg_fixed_values.patch",
     "//patches/llvm:runtime_consumer_exec_reset.patch",
+    "//patches/llvm:unused_runtime_link_args.patch",
 ]
 
 # floor: equals tested

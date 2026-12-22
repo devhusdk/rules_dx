@@ -1047,7 +1047,9 @@ func TestResolveRenamedProviders(t *testing.T) {
 		t.Fatal(err)
 	}
 	l := &rustLang{}
-	l.resolveRenamedProviders(language.GenerateArgs{Config: &config.Config{RepoRoot: root}, Rel: "app"}, m)
+	if err := l.resolveRenamedProviders(language.GenerateArgs{Config: &config.Config{RepoRoot: root}, Rel: "app"}, m); err != nil {
+		t.Fatal(err)
+	}
 	for key, want := range map[string]string{"apiv": "api_core", "missing": "nope_pkg", "escape": "esc", "plain": ""} {
 		if got := m.normalDeps[key].crate; got != want {
 			t.Errorf("%s crate = %q, want %q", key, got, want)

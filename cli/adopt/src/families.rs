@@ -458,15 +458,15 @@ pub fn consumer_file_extensions(tree: &SourceTree) -> Option<BTreeSet<String>> {
     (!module_deps::is_rules_dx_root(tree.root())).then(|| file_extensions(tree))
 }
 
-pub(crate) fn has_deployment(tree: &SourceTree) -> bool {
+pub(crate) fn has_deployment(tree: &SourceTree) -> Result<bool, AdoptError> {
     let root = tree.root();
-    let repo = dx_module_bazel::rules_dx_repo(root);
-    tree.listing().files.iter().any(|path| {
+    let repo = module_deps::rules_dx_repo(root)?;
+    Ok(tree.listing().files.iter().any(|path| {
         let name = path.rsplit('/').next().unwrap_or(path);
         matches!(name, "BUILD" | "BUILD.bazel")
             && fs::read_to_string(root.join(path))
                 .is_ok_and(|text| declares_deployment(&text, &repo))
-    })
+    }))
 }
 
 fn declares_deployment(text: &str, repo: &str) -> bool {

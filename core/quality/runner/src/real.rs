@@ -38,7 +38,7 @@ use std::path::{Path, PathBuf};
 use dx_path_core::host::Os;
 use quality_commands::commands::{self, Invocation};
 use quality_commands::exec::{self, ChildOutput, MirrorFile};
-use quality_exec_schema::schema::{Run, Step};
+use quality_exec_schema::schema::Step;
 use quality_exec_schema::scratch::Scratch;
 use quality_exec_schema::{launcher, wrapper};
 
@@ -46,10 +46,8 @@ use crate::RunnerError;
 
 pub(crate) use quality_real_tools::REAL_TOOLS;
 
-pub(crate) use explicit_steps::{
-    Surroundings, checks_staged_names, reads_staged_names, reads_tool_files,
-};
-pub(crate) use pipeline::{ParsedRuns, run_real_pipeline_with_resolve, run_replayed_pipeline};
+pub(crate) use explicit_steps::{Surroundings, reads_staged_names, reads_tool_files};
+pub(crate) use pipeline::{ParsedRuns, run_parsed_pipeline, run_real_pipeline_with_resolve};
 pub(crate) use read_sources::{plans_search_paths, reads_resolves, reads_sources};
 pub(crate) use split::{is_delegated, split_stage};
 
@@ -112,7 +110,6 @@ pub(crate) struct RealBackend {
     argv_limit: fn(&OsStr) -> Option<usize>,
     clippy_fixes: RefCell<delegated::ClippyFixes>,
     last_stderr: RefCell<Vec<u8>>,
-    replay: Option<RefCell<split::Replay>>,
     scratch_parent: PathBuf,
     scratch_roots: RefCell<Vec<PathBuf>>,
     shard: String,
@@ -122,12 +119,6 @@ pub(crate) struct RealBackend {
 }
 
 impl RealBackend {
-    pub(crate) fn finish_replay(&self, producer: &str) -> Result<(), RunnerError> {
-        self.replay
-            .as_ref()
-            .map_or(Ok(()), |replay| replay.borrow().finish(producer))
-    }
-
     pub(crate) fn fresh_scratch(&self, tool_id: &str) -> Result<Scratch, RunnerError> {
         let scratch = Scratch::create(&self.scratch_parent)
             .map_err(|err| execution(tool_id, format!("scratch: {err}")))?;
@@ -202,7 +193,6 @@ impl RealBackend {
             argv_limit: commands::native_argv_limit,
             clippy_fixes: RefCell::default(),
             last_stderr: RefCell::new(Vec::new()),
-            replay: None,
             scratch_parent,
             scratch_roots: RefCell::new(Vec::new()),
             shard: String::new(),
@@ -226,13 +216,6 @@ impl RealBackend {
         scratch: &Scratch,
     ) -> Result<ChildOutput, RunnerError> {
         self.last_stderr.borrow_mut().clear();
-        if let Some(replay) = self.replay.as_ref() {
-            let out = replay
-                .borrow_mut()
-                .next(tool_id, &invocation.argv, scratch.root())?;
-            self.last_stderr.borrow_mut().clone_from(&out.stderr);
-            return Ok(out);
-        }
         let cwd = scratch.root().join(&invocation.cwd_rel);
         let mut env = base_env(tool_id, tool, scratch)?;
         let socket_dir = if uses_short_socket_dir(Os::host(), tool_env::short_tmp(tool_id)) {
@@ -293,12 +276,6 @@ impl RealBackend {
             .ok_or_else(|| RunnerError::UnknownTool {
                 tool_id: tool_id.to_owned(),
             })
-    }
-
-    #[must_use]
-    pub(crate) fn with_replay(mut self, runs: Vec<Run>) -> Self {
-        self.replay = Some(RefCell::new(split::Replay::new(runs)));
-        self
     }
 
     #[must_use]
@@ -822,7 +799,7 @@ pub(crate) fn step_parsers(
             | "trivy_image_config"
             | "weeder"
             | "zanuda" => steps.iter().map(|_| tool_id.to_owned()).collect(),
-            _ => Vec::new(),
+            _ => return Err(execution(tool_id, format!("{tool_id} has no parser"))),
         });
     }
     let parser = single_run::parser(tool_id)
@@ -842,9 +819,14 @@ pub(crate) fn step_parsers(
             .into_iter()
             .find(|id| *id == tool_id)
         });
-    Ok(parser.map_or_else(Vec::new, |parser| {
-        steps.iter().map(|_| parser.to_owned()).collect()
-    }))
+    steps
+        .iter()
+        .map(|_| {
+            parser
+                .map(str::to_owned)
+                .ok_or_else(|| execution(tool_id, format!("{tool_id} has no parser")))
+        })
+        .collect()
 }
 
 fn failed(failure: quality_parse::Failure) -> RunnerError {

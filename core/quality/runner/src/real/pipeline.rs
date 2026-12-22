@@ -176,7 +176,7 @@ struct StageCall<'call> {
 }
 
 #[inline]
-pub(crate) fn run_replayed_pipeline(
+pub(crate) fn run_parsed_pipeline(
     producer: &str,
     capability: &str,
     stages: &[StageSpec],
@@ -204,13 +204,15 @@ pub(crate) fn run_replayed_pipeline(
             Ok((terminal, rounds, convergence))
         },
         |call| {
-            let planned = parsed.stages.get(call.index);
-            if let Some(reports) = planned.and_then(|stage| stage.upstream.as_ref()) {
+            let planned = parsed.stages.get(call.index).ok_or_else(|| {
+                execution(
+                    &call.stage.tool_id,
+                    format!("the parse plan has no stage {}", call.index),
+                )
+            })?;
+            if let Some(reports) = planned.upstream.as_ref() {
                 return backend.parse_upstream(capability, reports, call);
             }
-            let Some(parse_stage) = planned.filter(|stage| !stage.parsers.is_empty()) else {
-                return backend.diagnose_call(capability, call);
-            };
             let (runs, rest): (Vec<Run>, Vec<Run>) = mem::take(&mut *pending.borrow_mut())
                 .into_iter()
                 .partition(|run| {
@@ -218,10 +220,9 @@ pub(crate) fn run_replayed_pipeline(
                         && usize::try_from(run.stage).is_ok_and(|stage| stage == call.index)
                 });
             *pending.borrow_mut() = rest;
-            backend.parse_runs(parse_stage, &runs, call)
+            backend.parse_runs(planned, &runs, call)
         },
     )
-    .and_then(|result| backend.finish_replay(producer).map(|()| result))
     .and_then(|result| {
         pending
             .borrow()

@@ -5,7 +5,7 @@ use super::unlocked::{declares_dependency, package_json};
 use super::{LockHubs, MODULE_FILE};
 use crate::AdoptError;
 use crate::module_deps::rules_dx_repo;
-use crate::module_pin::{ModuleEdit, read_if_exists, read_listed};
+use crate::module_pin::{ModuleEdit, read_error, read_if_exists, read_listed};
 use crate::source_tree::{Listing, SourceTree};
 use alloc::sync::Arc;
 use core::cell::OnceCell;
@@ -227,15 +227,17 @@ impl Planner<'_> {
         let (Some(lock_pattern), Some(tag_name)) = (eco.lock.as_deref(), eco.tag.as_deref()) else {
             return Ok(());
         };
-        let (Some(lock), Some(_)) = (self.root_file(lock_pattern), self.root_file(&eco.manifest))
-        else {
-            return Ok(());
-        };
         if self
             .files
             .iter()
             .any(|file| !file.hub_bindings(&eco.extension, &eco.ecosystem).is_empty())
         {
+            return Ok(());
+        }
+        let Some(lock) = self.root_file(lock_pattern)? else {
+            return Ok(());
+        };
+        if self.root_file(&eco.manifest)?.is_none() {
             return Ok(());
         }
         let tags = vec![tag(
@@ -441,8 +443,8 @@ impl Planner<'_> {
         }
     }
 
-    fn root_file(&self, pattern: &str) -> Option<String> {
-        root_match(self.root, pattern)
+    fn root_file(&self, pattern: &str) -> Result<Option<String>, AdoptError> {
+        root_match(self.root, pattern).map_err(read_error(pattern))
     }
 
     fn uv(&mut self) -> Result<(), AdoptError> {

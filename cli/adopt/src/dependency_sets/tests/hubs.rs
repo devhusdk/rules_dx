@@ -406,6 +406,39 @@ fn a_cargo_workspace_dx_cannot_read_keeps_every_set() {
 }
 
 #[test]
+fn a_pubspec_dx_cannot_read_marks_only_its_own_set() {
+    let module = ["app", "gone", "tool"]
+        .map(|name| {
+            let hub = dx_families::hub("pub").expect("hub");
+            format!(
+                "pub = use_extension(\"{}\", \"pub\")\npub.from_lock(name = \"{name}\", lock = \"//{name}:pubspec.lock\")\n",
+                hub.extension
+            )
+        })
+        .concat();
+    let registry = discover(&module, &|rel: &str| match rel {
+        "app/pubspec.yaml" => Err(ErrorKind::InvalidData.into()),
+        "tool/pubspec.yaml" => Ok("name: tool\n".to_owned()),
+        _ => Err(ErrorKind::NotFound.into()),
+    })
+    .expect("valid hubs")
+    .expect("hubs");
+    assert_eq!(registry.names(), ["app", "gone", "tool"]);
+    let unread: Vec<(&str, bool)> = registry
+        .sets
+        .iter()
+        .filter_map(|set| {
+            let error = set.unread.as_ref()?;
+            Some((
+                set.name.as_str(),
+                matches!(*error, DependencySetsError::Read { ref rel, .. } if rel == "app/pubspec.yaml"),
+            ))
+        })
+        .collect();
+    assert_eq!(unread, [("app", true)]);
+}
+
+#[test]
 fn maven_installs_with_a_lock_file_become_sets() {
     let module = format!(
         "{MAVEN_EXT}maven.from_toml(libs_versions_toml = \"//third_party:libs.versions.toml\")\nmaven.install(lock_file = \"//third_party:maven_install.json\")\nmaven.install(name = \"tool\", artifacts = [\"a:b:1\"], lock_file = \"//tools:tool_install.json\")\nmaven.install(name = \"nolock\")\n"

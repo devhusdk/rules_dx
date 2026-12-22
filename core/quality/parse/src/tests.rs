@@ -1319,7 +1319,7 @@ fn buf_reports_a_copy_on_its_owned_file_and_refuses_a_broken_import() {
         ("gen/b.proto", "syntax = \"proto2\";\n"),
     ]);
     let around: BTreeMap<&String, &String> = around.iter().collect();
-    for parser in ["buf_lint", "buf_build"] {
+    for parser in ["buf_breaking", "buf_build", "buf_lint"] {
         let diagnosed = |rel: &str| {
             let path = staged.scratch.resolve(Path::new(rel)).unwrap();
             let record = serde_json::json!({
@@ -1371,6 +1371,58 @@ fn buf_reports_a_copy_on_its_owned_file_and_refuses_a_broken_import() {
             "{parser}"
         );
     }
+}
+
+#[test]
+fn buf_breaking_skips_what_the_base_holds_outside_the_batch() {
+    let staged = staged();
+    let files = texts(&[("api/a.proto", "syntax = \"proto3\";\n")]);
+    let around = texts(&[("gen/b.proto", "syntax = \"proto2\";\n")]);
+    let around: BTreeMap<&String, &String> = around.iter().collect();
+    let record = |kind: &str, rel: Option<&str>| {
+        let path = rel.map(|name| staged.scratch.resolve(Path::new(name)).unwrap());
+        let mut record = serde_json::json!({
+            "message": "changed",
+            "start_column": 1,
+            "start_line": 1,
+            "type": kind,
+        });
+        if let Some(path) = path {
+            record["path"] = path.to_str().unwrap().into();
+        }
+        format!("{record}\n")
+    };
+    let report = [
+        record("FILE_NO_DELETE", None),
+        record("FIELD_SAME_TYPE", Some("gen/b.proto")),
+        record("FIELD_SAME_NAME", Some("api/a.proto")),
+    ]
+    .concat();
+    let run = Run {
+        batch: batch(&["api/a.proto"]),
+        code: Some(100),
+        stdout: staged.recorded(report.as_bytes()),
+        ..Run::default()
+    };
+    let stage = ParseStage {
+        parsers: vec!["buf_breaking".to_owned()],
+        tool: "buf".to_owned(),
+        ..ParseStage::default()
+    };
+    let found = diagnose(
+        &stage,
+        &[run],
+        &files,
+        &around,
+        &staged.scratch,
+        &staged.execroot,
+    )
+    .unwrap();
+    let rules: Vec<(&str, &str)> = found
+        .iter()
+        .map(|each| (each.path.as_str(), each.rule_id.as_str()))
+        .collect();
+    assert_eq!(rules, [("api/a.proto", "FIELD_SAME_NAME")]);
 }
 
 #[test]

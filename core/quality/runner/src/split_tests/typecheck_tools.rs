@@ -53,10 +53,11 @@ fn buf_lints_the_import_copy_and_compares_against_the_base_image() {
         request,
         root,
     };
-    let mut clean = capture(vec![
-        step_run(&planned, 0, 0i32),
-        step_run(&planned, 1, 0i32),
-    ]);
+    let mut undeleted = step_run(&planned, 1, 100i32);
+    undeleted.stdout =
+        br#"{"type":"FILE_NO_DELETE","message":"Previously present file \"b.proto\" was deleted."}"#
+            .to_vec();
+    let mut clean = capture(vec![step_run(&planned, 0, 0i32), undeleted]);
     clean.convergence = Convergence::Stable;
     clean.rounds = 1;
     assert_eq!(

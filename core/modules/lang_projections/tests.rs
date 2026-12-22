@@ -590,6 +590,7 @@ pub(super) fn sample_platforms() -> Value {
     serde_json::json!({
         "os": {"linux": ["@platforms//os:linux"], "web": ["@platforms//os:none", "@platforms//cpu:wasm32"]},
         "cpu": {"arm64": "@platforms//cpu:aarch64", "wasm32": "@platforms//cpu:wasm32"},
+        "glibc": "2.17",
         "platforms": {
             "linux_arm64": {"os": "linux", "cpu": "arm64", "owner": "core", "host": true, "supported": true, "rust": "aarch64-unknown-linux-gnu", "c": "aarch64-unknown-linux-gnu", "names": {"gnu": "gnu", "triple": "arm64-gnu"}},
             "web_wasm32": {"os": "web", "cpu": "wasm32", "owner": "core", "host": false, "supported": false, "rust": "wasm32-unknown-unknown", "c": "wasm32-unknown-unknown", "names": {"gnu": "mac", "triple": "aarch64-mac"}}
@@ -629,6 +630,7 @@ fn platforms_bzl_resolves_constraints_once_and_lists_hosts() {
              OS_CONSTRAINTS = json.decode(...)\n\n\
              CPU_CONSTRAINTS = json.decode(...)\n\n\
              EMULATED_BY = json.decode(...)\n\n\
+             GLIBC_FLOOR = \"2.17\"\n\n\
              HOST_PLATFORMS = [\"linux_arm64\"]\n\n\
              SUPPORTED_PLATFORMS = [\"linux_arm64\"]\n"
         )

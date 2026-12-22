@@ -867,22 +867,41 @@ func TestOwnershipAndExistingClaimsFail(t *testing.T) {
 	if err := common.CheckClaims(nil, nil, generatedClaims("pkg", generated)); err != nil {
 		t.Errorf("unique generated target rejected: %v", err)
 	}
+	unit, integration := rule.NewRule(testKind, "app_test"), rule.NewRule(testKind, "app_test")
+	unit.SetAttr("crate", ":app")
+	integration.SetAttr("crate_root", "tests/app.rs")
+	err := common.CheckClaims(nil, nil, generatedClaims("pkg", []*rule.Rule{unit, integration}))
+	if err == nil || !strings.Contains(err.Error(), "claimed by unit tests of :app, pkg/tests/app.rs") {
+		t.Errorf("test name collision = %v", err)
+	}
 }
 
 func resolverIndex(lang *rustLang, entries ...struct {
 	pkg  string
 	name string
 }) *resolve.RuleIndex {
+	var files []*rule.File
+	for _, entry := range entries {
+		r := rule.NewRule(libraryKind, entry.name)
+		r.SetAttr("crate_name", entry.name)
+		f := rule.EmptyFile(filepath.Join(entry.pkg, "BUILD.bazel"), entry.pkg)
+		f.Rules = append(f.Rules, r)
+		files = append(files, f)
+	}
+	return fileIndex(lang, files...)
+}
+
+func fileIndex(lang *rustLang, files ...*rule.File) *resolve.RuleIndex {
 	index := resolve.NewRuleIndex(func(r *rule.Rule, _ string) resolve.Resolver {
 		if _, ok := rustKinds[r.Kind()]; ok {
 			return lang
 		}
 		return nil
 	})
-	for _, entry := range entries {
-		r := rule.NewRule(libraryKind, entry.name)
-		r.SetAttr("crate_name", entry.name)
-		index.AddRule(config.New(), r, rule.EmptyFile(filepath.Join(entry.pkg, "BUILD.bazel"), entry.pkg))
+	for _, f := range files {
+		for _, r := range f.Rules {
+			index.AddRule(config.New(), r, f)
+		}
 	}
 	index.Finish()
 	return index

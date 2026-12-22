@@ -307,8 +307,8 @@ pub(super) fn execute_config(
 mod tests {
 
     use super::*;
-    use crate::adopt::execute_adoption;
-    use crate::adopt::test_support::{env, events_of_kind, invocation, json_events};
+    use crate::execute_adoption;
+    use crate::test_support::{env, events_of_kind, invocation, json_events};
     use dx_error::ErrorKind;
     use serde_json::Value;
 

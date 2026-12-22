@@ -22,6 +22,10 @@ pub const CURRENT_LINK_NAME: &str = state::CURRENT;
 
 pub const CURRENT_STAGE_NAME: &str = state::CURRENT_NEXT;
 
+pub const ENV_ARTIFACTS_DIR: &str = "artifacts";
+
+pub const ENV_VALUES_FILE: &str = "values.json";
+
 pub const ENVIRONMENTS_DIR_NAME: &str = GenerationUse::Environment.dir_name();
 
 pub const ENVIRONMENT_LINK_NAME: &str = "environment";

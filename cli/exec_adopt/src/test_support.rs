@@ -1,7 +1,7 @@
 use super::init_files;
 use super::init_files::Drift;
 use super::{AdoptEnv, Invocation, execute_adoption};
-use dx_plan::resolve::{QueryResult, QueryRunner};
+use dx_error::DxError;
 use dx_process::{ChildStatus, Runner};
 use std::cell::RefCell;
 use std::collections::VecDeque;
@@ -9,20 +9,8 @@ use std::io::ErrorKind;
 use std::io::{self, Write};
 use std::path::Path;
 
-pub(crate) use crate::test_support::parsed as invocation;
+pub(crate) use dx_cli_testing::invocation;
 pub(crate) use dx_testing::cli::{event, event_kinds, events_of_kind, json_events};
-
-pub(crate) struct NullQuery;
-
-impl QueryRunner for NullQuery {
-    fn run_query(&self, _argv: &[String], _cwd: &Path) -> io::Result<QueryResult> {
-        Ok(QueryResult {
-            code: Some(0),
-            stdout: b"//a:one\n".to_vec(),
-            stderr: Vec::new(),
-        })
-    }
-}
 
 pub(crate) struct NoRunner;
 
@@ -105,6 +93,10 @@ impl Write for Truncated {
     }
 }
 
+fn no_registry(url: &str) -> Result<String, DxError> {
+    Err(DxError::infra(format!("{url} is not served")))
+}
+
 pub(crate) fn env<'a>(
     root: &'a Path,
     out: &'a mut dyn Write,
@@ -113,7 +105,8 @@ pub(crate) fn env<'a>(
     AdoptEnv {
         workspace: root,
         runner: &NoRunner,
-        query_runner: None,
+        refresh_ide: &|| None,
+        registry: &no_registry,
         out,
         err,
     }
@@ -161,14 +154,6 @@ mod tests {
 
     fn kind(result: io::Result<usize>) -> Result<usize, ErrorKind> {
         result.map_err(|error| error.kind())
-    }
-
-    #[test]
-    fn null_query_reports_one_target_and_success() {
-        let result = NullQuery.run_query(&[], Path::new("/")).expect("query");
-        assert_eq!(result.code, Some(0i32));
-        assert_eq!(result.stdout, b"//a:one\n");
-        assert!(result.stderr.is_empty(), "{:?}", result.stderr);
     }
 
     #[test]

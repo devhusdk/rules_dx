@@ -30,10 +30,12 @@
 #include <cstdint>
 #elif defined(_WIN32)
 #include <windows.h>
-// psapi.h must follow windows.h.
-#include <psapi.h>
-
+// The other Windows headers must follow windows.h.
+#include <libloaderapi.h>
+#include <minwindef.h>
 #include <process.h>
+#include <processthreadsapi.h>
+#include <psapi.h>
 
 #include <cstdio>
 
@@ -80,21 +82,21 @@ QSet<QString> MappedObjects() {
   QSet<QString> paths;
   std::vector<HMODULE> modules(kMaxModules);
   DWORD needed = 0;
-  if (!K32EnumProcessModules(
-          GetCurrentProcess(), modules.data(),
-          static_cast<DWORD>(modules.size() * sizeof(HMODULE)), &needed)) {
+  const BOOL listed = K32EnumProcessModules(
+      GetCurrentProcess(), modules.data(),
+      static_cast<DWORD>(modules.size() * sizeof(HMODULE)), &needed);
+  if (listed == 0) {
     return paths;
   }
-  const size_t count =
-      std::min<size_t>(needed / sizeof(HMODULE), modules.size());
-  for (size_t index = 0; index < count; ++index) {
-    wchar_t buffer[kMaxPathChars];
+  modules.resize(std::min<size_t>(needed / sizeof(HMODULE), modules.size()));
+  std::vector<wchar_t> buffer(kMaxPathChars);
+  for (HMODULE handle : modules) {
     const DWORD length =
-        GetModuleFileNameW(modules[index], buffer, kMaxPathChars);
+        GetModuleFileNameW(handle, buffer.data(), kMaxPathChars);
     if (length == 0 || length >= kMaxPathChars) {
       continue;
     }
-    paths.insert(QString::fromWCharArray(buffer, length)
+    paths.insert(QString::fromWCharArray(buffer.data(), length)
                      .replace(QLatin1Char('\\'), QLatin1Char('/')));
   }
   return paths;
@@ -339,18 +341,21 @@ void GuiTest::loadsOneQtCore() {
 
 #ifdef _WIN32
 namespace {
-QtMessageHandler previousHandler = nullptr;
+QtMessageHandler &PreviousHandler() {
+  static QtMessageHandler handler = nullptr;
+  return handler;
+}
 
 // qAbort ends in __fastfail, which Windows Error Reporting can hold forever.
 void exitOnFatal(QtMsgType type, const QMessageLogContext &context,
                  const QString &message) {
-  if (previousHandler != nullptr) {
-    previousHandler(type, context, message);
+  if (PreviousHandler() != nullptr) {
+    PreviousHandler()(type, context, message);
   } else {
     std::cerr << qPrintable(message) << "\n";
   }
   if (type == QtFatalMsg) {
-    std::fflush(nullptr);
+    (void)std::fflush(nullptr);
     _exit(1);
   }
 }
@@ -359,7 +364,7 @@ void exitOnFatal(QtMsgType type, const QMessageLogContext &context,
 
 int main(int argc, char **argv) {
 #ifdef _WIN32
-  previousHandler = qInstallMessageHandler(exitOnFatal);
+  PreviousHandler() = qInstallMessageHandler(exitOnFatal);
 #endif
   const QApplication app(argc, argv);
   GuiTest test;

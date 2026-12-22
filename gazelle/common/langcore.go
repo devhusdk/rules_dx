@@ -12,6 +12,7 @@ import (
 	"slices"
 	"sort"
 	"strings"
+	"sync"
 
 	"github.com/bazel-contrib/bazel-gazelle/v2/label"
 	"github.com/bazel-contrib/bazel-gazelle/v2/rule"
@@ -370,6 +371,20 @@ func ReadOptional(path string) ([]byte, error) {
 	return content, err
 }
 
+type FailFunc = func(pkg PackageRef, format string, args ...interface{})
+
+func FailRead(fail FailFunc, languageName, pkg, file string, err error) {
+	fail(InPackage(pkg), "%s: %s: read %s: %v", languageName, pkg, file, err)
+}
+
+func ReadReported(fail FailFunc, languageName, dir, pkg, file string) ([]byte, bool) {
+	content, err := ReadOptional(filepath.Join(dir, filepath.FromSlash(file)))
+	if err != nil {
+		FailRead(fail, languageName, pkg, file, err)
+	}
+	return content, content != nil
+}
+
 type ManifestError struct {
 	Path string
 	Err  error
@@ -490,10 +505,13 @@ func GenerateSingleDir(args language.GenerateArgs, kinds map[string]rule.KindInf
 			headers = append(headers, name)
 		}
 	}
-	libName, _ := dirLibraryName(args, spec)
+	libName := sync.OnceValue(func() string {
+		name, _ := dirLibraryName(args, spec)
+		return name
+	})
 	if len(sources) > 0 || len(headers) > 0 {
 		claimed := handwrittenSources(args.File, kinds, func(kind, name string) bool {
-			return !spec.OwnsByName || name == libName
+			return !spec.OwnsByName || name == libName()
 		})
 		for src := range handwrittenTestSources(args.File, spec.Tests) {
 			claimed[src] = true
@@ -646,13 +664,13 @@ func GenerateSingleDir(args language.GenerateArgs, kinds map[string]rule.KindInf
 	return MergeStaleOwned(args, result, kinds, owns)
 }
 
-func handwrittenLibraryTests(args language.GenerateArgs, spec SingleDirSpec, libName string) map[string]bool {
+func handwrittenLibraryTests(args language.GenerateArgs, spec SingleDirSpec, libName func() string) map[string]bool {
 	file := args.File
 	if file == nil || !spec.OwnsByName || spec.Tests == nil {
 		return nil
 	}
 	handwritten := slices.ContainsFunc(file.Rules, func(r *rule.Rule) bool {
-		return r.Kind() == spec.LibraryKind && r.Name() != libName && HasSourceOnDisk(args, r)
+		return r.Kind() == spec.LibraryKind && r.Name() != libName() && HasSourceOnDisk(args, r)
 	})
 	if !handwritten {
 		return nil

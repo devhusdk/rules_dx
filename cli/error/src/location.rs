@@ -2,7 +2,7 @@ use std::path::Path;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Location {
-    file: String,
+    file: Box<str>,
     line: Option<usize>,
 }
 
@@ -26,7 +26,7 @@ impl Location {
         F: Into<String>,
     {
         Self {
-            file: file.into(),
+            file: file.into().into_boxed_str(),
             line: None,
         }
     }
@@ -34,11 +34,11 @@ impl Location {
     #[inline]
     #[must_use]
     pub fn under(self, prefix: &str) -> Self {
-        if Path::new(&self.file).is_absolute() {
+        if Path::new(self.file()).is_absolute() {
             return self;
         }
         Self {
-            file: format!("{prefix}{}", self.file),
+            file: format!("{prefix}{}", self.file).into(),
             ..self
         }
     }

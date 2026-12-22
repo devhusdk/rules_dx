@@ -51,6 +51,18 @@ fn a_clean_lint_succeeds_with_or_without_bazel_options() {
     }
 }
 
+#[test]
+fn a_quiet_clean_lint_prints_nothing() {
+    let mut harness = Harness::new("check-clean-quiet");
+    harness.write_source("src/a.py", "x = 1\n");
+    drop(harness.results.insert(
+        "//test:corpus".to_owned(),
+        harness.valid_result(vec![], vec![]),
+    ));
+    let (code, out, err) = harness.run(&["lint", "//...", "--output=text", "--quiet"]);
+    assert_eq!((code, out.as_str(), err.as_str()), (0i32, "", ""));
+}
+
 fn lines(text: &str) -> Vec<&str> {
     text.lines().collect()
 }

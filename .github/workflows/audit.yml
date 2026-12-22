@@ -19,7 +19,6 @@ env:
 
 jobs:
   unlabelled-issues:
-    name: unlabelled-issues (open issues without a priority label)
     runs-on: ubuntu-slim
     timeout-minutes: 5
     permissions:
@@ -47,7 +46,6 @@ jobs:
             echo "::warning title=Unlabelled issue::$line needs a P0 to P3 label"
           done < unlabelled.txt
   missing-labels:
-    name: missing-labels (documented labels missing from the repository)
     runs-on: ubuntu-slim
     timeout-minutes: 5
     permissions:
@@ -76,7 +74,6 @@ jobs:
             echo "::warning title=Missing label::label $name is documented or used by an issue template but does not exist"
           done < missing.txt
   blocked-issues:
-    name: blocked-issues (unblock issues whose blockers are done)
     runs-on: ubuntu-slim
     timeout-minutes: 10
     permissions:
@@ -150,7 +147,6 @@ jobs:
           done 3< <(gh issue list --label blocked --state open --limit 1000 --json number,body \
             --jq '.[] | "\(.number)\t\(.body | gsub("\r"; "") | split("\n") | map(select(test("^Blocked on:"; "i"))) | first // "")"')
   dispatch:
-    name: dispatch (dx-update daily)
     if: ${{ github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-slim
     timeout-minutes: 5

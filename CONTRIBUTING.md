@@ -1,8 +1,8 @@
 # Contributing
 
-This page helps you change rules_dx and get your change merged. rules_dx runs everything through Bazel, the build tool that builds and tests each part of the repo. `dx` is the repo's own copy of `dx`.
+This page helps you change rules_dx and get your change merged. You run everything with `dx`, which calls Bazel, the tool that builds and tests each part of the repo. In this repo `dx` runs from your checkout's own source; see [The dx you run here](#the-dx-you-run-here).
 
-Read [AGENTS.md](AGENTS.md) before you change code, and `docs/design/layout.md` before you add or move a language.
+Read [AGENTS.md](AGENTS.md) before you change code, and the [layout rules](docs/design/layout.md) before you add or move a language.
 
 ## Make a change
 
@@ -51,10 +51,10 @@ To run everything, use `dx test //...`. `//...` means every target in the repo, 
 A slot is a second checkout with its own branch and Bazel server. Use one to keep a change, or an agent, apart from your clone:
 
 ```sh
-dx worktree add <branch>
+cd "$(dx worktree add <branch> --path-only)"
 ```
 
-Run the same steps in the path it prints. Free the slot once the pull request is open:
+Then follow the same steps. Free the slot once the pull request is open:
 
 ```sh
 dx worktree release
@@ -62,7 +62,7 @@ dx worktree release
 
 ## What CI runs
 
-A pull request runs one `check (<host>)` job per platform. Windows also has `check (<host>, symlinks off)`, which runs without symlinks. Each job runs `dx check --output=json //...`, and `check (linux_x86_64)` adds `--coverage`. The `e2e` consumer checks are tests in `//tools/ci`. No test is left out by its tags. The merge queue and a push to `main` run the same jobs. A newer push cancels the run of an older one. The docs publish also runs on a push to `main`.
+A pull request runs one `check (<host>)` job per platform. Windows also has `check (<host>, symlinks off)`, which runs without symlinks. Each job runs `dx check --output=json //...`, and `check (linux_x86_64)` adds `--coverage`. The `e2e` consumer checks are tests in `//tools/ci`. No test is left out by its tags. The merge queue and a push to `main` run the same jobs. A newer push to a pull request cancels its older run. The docs publish also runs on a push to `main`.
 
 The full `dx check` and every test, the `e2e` consumer tests included, run every night on every platform through `nightly.yml`. A failed nightly opens the issue `nightly CI failed`. To start that run on a branch, dispatch `ci.yml`:
 
@@ -119,7 +119,7 @@ dx run //tools/testing:locks -- --check
 dx status
 ```
 
-The `remote_cache` line of `dx status` shows where the key came from and the remote cache hits of the last build. See `docs/remote-cache.md`.
+The `remote_cache` line of `dx status` shows where the key came from and the remote cache hits of the last build. See [Remote cache](docs/remote-cache.md).
 
 Never put the key in `user.bazelrc` or any other rc file, and never pass `--announce_rc`.
 
@@ -158,8 +158,6 @@ Use these steps when you or an agent start from a fresh Linux checkout, such as 
    ```
 
    After step 1, on 4 CPUs and 8 GB of memory, this takes about 11 seconds.
-
-Until dx is built, the hooks in `.claude/settings.json` let commands run without building it. They still stop `dx deploy --apply`.
 
 Without user namespaces, Bazel uses `processwrapper-sandbox` instead of `linux-sandbox` on its own. You need no flag.
 

@@ -15,20 +15,8 @@ TOOLS = {
     },
 }
 
-SHARD_SPECS = {
-    "real_make_lint": {
-        "capability": "lint",
-        "doc": "Additive Makefile lint family aspect (checkmake).",
-    },
-    "real_make_format": {
-        "capability": "format",
-        "doc": "Additive Makefile format family aspect (mbake).",
-    },
-}
-
 _CFG = real_config(
     tools = TOOLS,
-    shard_specs = SHARD_SPECS,
     shard = "make",
 )
 

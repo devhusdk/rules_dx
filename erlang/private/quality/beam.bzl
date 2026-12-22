@@ -48,28 +48,8 @@ TOOLS = {
 }
 
 SHARD_SPECS = {
-    "real_erlang_format": {
-        "capability": "format",
-        "doc": "Additive Erlang format family aspect (erlfmt).",
-    },
-    "real_erlang_lint": {
-        "capability": "lint",
-        "doc": "Additive Erlang lint family aspect (elvis).",
-    },
     "real_erlang_typecheck": {
-        "capability": "typecheck",
-        "doc": "Additive Erlang typecheck family aspect (dialyzer, erlc and elixirc warnings).",
         "requires": [erlc_aspect, elixirc_aspect],
-    },
-    "real_elixir_format": {
-        "capability": "format",
-        "doc": "Additive Elixir format family aspect (mix format).",
-        "shard": "elixir",
-    },
-    "real_elixir_lint": {
-        "capability": "lint",
-        "doc": "Additive Elixir lint family aspect (credo).",
-        "shard": "elixir",
     },
 }
 

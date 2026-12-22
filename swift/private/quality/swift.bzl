@@ -23,18 +23,9 @@ TOOLS = {
 }
 
 SHARD_SPECS = {
-    "real_swift_format": {
-        "capability": "format",
-        "doc": "Additive Swift format family aspect (swift-format).",
-    },
     "real_swift_typecheck": {
-        "capability": "typecheck",
         "doc": "Additive Swift typecheck family aspect (swiftc -typecheck replay of the compile action).",
         "requires": [compile_check_aspect],
-    },
-    "real_swift_lint": {
-        "capability": "lint",
-        "doc": "Additive Swift lint family aspect (swift-lint).",
     },
 }
 

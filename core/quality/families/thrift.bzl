@@ -13,17 +13,6 @@ TOOLS = {
     },
 }
 
-SHARD_SPECS = {
-    "real_thrift_lint": {
-        "capability": "lint",
-        "doc": "Additive Thrift lint family aspect (thrift).",
-    },
-    "real_thrift_typecheck": {
-        "capability": "typecheck",
-        "doc": "Additive Thrift typecheck family aspect (thrift errors only).",
-    },
-}
-
 def _thrift_hook(target, _ctx, _resolved, _capability, _what, _shared):
     if ThriftInfo not in target:
         return real_context()
@@ -36,7 +25,6 @@ HOOKS = {"thrift": _thrift_hook}
 
 _CFG = real_config(
     tools = TOOLS,
-    shard_specs = SHARD_SPECS,
     shard = "thrift",
     hook_order = HOOK_ORDER,
     context_hooks = HOOKS,

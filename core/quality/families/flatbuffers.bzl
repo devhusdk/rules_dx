@@ -14,17 +14,6 @@ TOOLS = {
     },
 }
 
-SHARD_SPECS = {
-    "real_flatbuffers_lint": {
-        "capability": "lint",
-        "doc": "Additive FlatBuffers lint family aspect (flatc).",
-    },
-    "real_flatbuffers_typecheck": {
-        "capability": "typecheck",
-        "doc": "Additive FlatBuffers typecheck family aspect (flatc errors only).",
-    },
-}
-
 def _flatc_line(f):
     ws_path = native_config_scratch_rel(f.short_path)
     if ws_path == None:
@@ -42,7 +31,6 @@ HOOKS = {"flatc": _flatc_hook}
 
 _CFG = real_config(
     tools = TOOLS,
-    shard_specs = SHARD_SPECS,
     shard = "flatbuffers",
     hook_order = HOOK_ORDER,
     context_hooks = HOOKS,

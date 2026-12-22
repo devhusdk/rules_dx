@@ -25,7 +25,6 @@ TOOLS = {
 
 SHARD_SPECS = {
     "real_ocaml_lint": {
-        "capability": "lint",
         "doc": "Additive OCaml lint family aspect (zanuda; target-coupled via OCamlCmtInfo).",
         "extra_attrs": {
             "_ocaml_stdlib": attr.label(
@@ -35,12 +34,7 @@ SHARD_SPECS = {
             ),
         },
     },
-    "real_ocaml_format": {
-        "capability": "format",
-        "doc": "Additive OCaml format family aspect (topiary).",
-    },
     "real_ocaml_typecheck": {
-        "capability": "typecheck",
         "doc": "Additive OCaml typecheck family aspect (ocamlc -stop-after typing replay of the compile action).",
         "requires": [compile_check_aspect],
     },

@@ -22,18 +22,9 @@ TOOLS = {
 }
 
 SHARD_SPECS = {
-    "real_python_format": {
-        "capability": "format",
-        "doc": "Additive Python format family aspect (ruff format).",
-    },
-    "real_python_typecheck": {
-        "capability": "typecheck",
-        "doc": "Additive Python typecheck family aspect (ty).",
-    },
-    "real_python_lint": {
-        "capability": "lint",
-        "doc": "Additive Python lint family aspect (pydoclint).",
-    },
+    "real_python_format": {"capability": "format"},
+    "real_python_typecheck": {"capability": "typecheck"},
+    "real_python_lint": {"capability": "lint"},
 }
 
 def ty_search_lines(f, workspace_name):

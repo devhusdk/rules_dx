@@ -34,18 +34,14 @@ _SHARD_TOOLCHAINS = rust_toolchain_toolchains(mandatory = False)
 
 SHARD_SPECS = {
     "real_rust_format": {
-        "capability": "format",
-        "doc": "Additive Rust format family aspect (toolchain rustfmt).",
         "toolchains": _SHARD_TOOLCHAINS,
     },
     "real_rust_lint": {
-        "capability": "lint",
         "doc": "Additive Rust lint family aspect (delegated Clippy).",
         "requires": [dx_clippy_aspect],
         "toolchains": _SHARD_TOOLCHAINS,
     },
     "real_rust_typecheck": {
-        "capability": "typecheck",
         "doc": "Additive Rust typecheck family aspect (delegated rustc).",
         "requires": [dx_rustc_aspect],
         "toolchains": _SHARD_TOOLCHAINS,

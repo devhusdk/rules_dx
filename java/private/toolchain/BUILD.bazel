@@ -1,6 +1,5 @@
 # gazelle:exclude PatchJar.java
 
-load("@bazel_skylib//lib:selects.bzl", "selects")
 load("@bazel_skylib//rules:select_file.bzl", "select_file")
 load("@rules_dx//core/modules:platform_keys.bzl", "HOST_PLATFORMS")
 load("@rules_dx//core/modules:versions.bzl", "JAVA_MAJOR")
@@ -11,9 +10,10 @@ load("@rules_java//toolchains:default_java_toolchain.bzl", "bootclasspath", "def
 load("//core:pins_data.bzl", "ARCHIVES")
 load("//core:platform_key.bzl", "platform_settings")
 load("//core/testing:defs.bzl", "expect_equal", "expect_true", "starlark_test")
-load("//java/tests:java_toolchain_tests.bzl", "java_class_files_test", "java_coverage_sandboxing_test", "java_multiplex_sandboxing_test", "patched_jar_runtime_test")
+load("//java/private/toolchain/hub:versions.bzl", "DX_LANGUAGE_VERSIONS")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load(":exec_java_runtime.bzl", "exec_java_runtime")
+load(":java_toolchain_tests.bzl", "java_class_files_test", "java_coverage_sandboxing_test", "java_multiplex_sandboxing_test", "patched_jar_runtime_test")
 load(":patched_jar.bzl", "patched_jar")
 
 package_group(
@@ -30,14 +30,9 @@ java_package_configuration(
 _JAVA_RUNTIME = "@rules_java//toolchains:remotejdk_" + JAVA_MAJOR
 
 _JAVABUILDER_PINS = [
+    "dx_javabuilder_blaze_javac_main",
     "dx_javabuilder_build_request",
     "dx_javabuilder_jacoco_processor",
-]
-
-_VERSIONS = [
-    "11",
-    "17",
-    "21",
 ]
 
 platform_settings(
@@ -76,19 +71,11 @@ _NEWER_RUNTIMES = [
     JAVA_MAJOR,
 ]
 
-[
-    config_setting(
-        name = "runtime_remotejdk_%s" % version,
-        values = {"java_runtime_version": "remotejdk_%s" % version},
-    )
-    for version in _NEWER_RUNTIMES
-]
-
 _RULES_JAVA_CLASSPATH = ["@rules_java//toolchains:platformclasspath"]
 
 _BOOTCLASSPATHS = {
     "17": select({
-        ":runtime_remotejdk_%s" % version: [":platformclasspath_17"]
+        "//java/private/toolchain/hub:runtime_%s" % version: [":platformclasspath_17"]
         for version in _NEWER_RUNTIMES
     } | {"//conditions:default": _RULES_JAVA_CLASSPATH}),
 }
@@ -105,7 +92,7 @@ _BOOTCLASSPATHS = {
         target_version = version,
         toolchain_definition = False,
     )
-    for version in _VERSIONS
+    for version in DX_LANGUAGE_VERSIONS
 ]
 
 [
@@ -114,7 +101,7 @@ _BOOTCLASSPATHS = {
         size = "small",
         target_under_test = ":toolchain_jdk_%s" % version,
     )
-    for version in _VERSIONS
+    for version in DX_LANGUAGE_VERSIONS
 ]
 
 [
@@ -123,7 +110,7 @@ _BOOTCLASSPATHS = {
         size = "small",
         target_under_test = ":toolchain_jdk_%s" % version,
     )
-    for version in _VERSIONS
+    for version in DX_LANGUAGE_VERSIONS
 ]
 
 java_class_files_test(
@@ -135,6 +122,7 @@ java_class_files_test(
 patched_jar(
     name = "JavaBuilder_deploy",
     srcs = [
+        "@dx_javabuilder_blaze_javac_main//file",
         "@dx_javabuilder_build_request//file",
         "@dx_javabuilder_jacoco_processor//file",
     ],
@@ -166,40 +154,13 @@ patched_jar_runtime_test(
     target_under_test = ":JavaBuilder_deploy",
 )
 
-[
-    config_setting(
-        name = "version_%s" % version,
-        values = {"java_language_version": version},
-    )
-    for version in _VERSIONS
-]
-
-config_setting(
-    name = "version_default",
-    values = {"java_language_version": ""},
-)
-
-selects.config_setting_group(
-    name = "version_supported",
-    match_any = [":version_default"] + [":version_%s" % version for version in _VERSIONS],
-)
-
 alias(
     name = "toolchain_jdk",
-    actual = select({":version_default": ":toolchain_jdk_11"} | {
-        ":version_%s" % version: ":toolchain_jdk_%s" % version
-        for version in _VERSIONS
+    actual = select({"//java/private/toolchain/hub:language_default": ":toolchain_jdk_11"} | {
+        "//java/private/toolchain/hub:language_%s" % version: ":toolchain_jdk_%s" % version
+        for version in DX_LANGUAGE_VERSIONS
     }),
-)
-
-toolchain(
-    name = "toolchain_jdk_definition",
-    target_settings = [
-        "//config:toolchains_on",
-        ":version_supported",
-    ],
-    toolchain = ":toolchain_jdk",
-    toolchain_type = "@bazel_tools//tools/jdk:toolchain_type",
+    visibility = ["//java/private/toolchain/hub:__pkg__"],
 )
 
 real_source_target(
@@ -208,6 +169,7 @@ real_source_target(
         "BUILD.bazel",
         "exec_java_runtime.bzl",
         "java17_classes.BUILD.bazel",
+        "java_toolchain_tests.bzl",
         "patched_jar.bzl",
     ],
     tags = ["corpus"],

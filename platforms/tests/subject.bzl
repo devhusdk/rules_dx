@@ -1,6 +1,7 @@
-"""Subjects that report a platform_select value on the platform they build for."""
+"""Subjects that report a platform_select value on the platform they build for, or the configurations their deps build in."""
 
-load("//core:wrapper.bzl", "dx_forward_spec", "dx_language_spec", "dx_library_forward_rule", "dx_wrap")
+load("//core:platform.bzl", "PLATFORMS_ATTRS", "moved_platform_transition")
+load("//core:wrapper.bzl", "dx_forward_spec", "dx_language_spec", "dx_library_forward_rule", "dx_platform_kwargs", "dx_wrap")
 load("//core/quality:sources.bzl", "QualitySourcesInfo")
 load("//core/testing:providers.bzl", "DxSubjectInfo")
 
@@ -16,7 +17,7 @@ _value_upstream = rule(
 )
 
 _value_forward = dx_library_forward_rule(
-    dx_language_spec(what = "moved_subject", quality_specs = [], allow_files = False),
+    dx_language_spec(what = "moved_subject", quality_specs = [], allow_files = False, wasm = True),
     dx_forward_spec(
         provides = [DefaultInfo, DxSubjectInfo, QualitySourcesInfo],
         required_providers = [(DxSubjectInfo, "DxSubjectInfo")],
@@ -45,4 +46,75 @@ platform_subject = rule(
         "platform": attr.string(mandatory = True, doc = "Label of the platform to build on."),
         "value": attr.string(doc = "A platform_select value."),
     },
+)
+
+_BuildsInfo = provider(
+    doc = "The configurations a target and its deps are built in.",
+    fields = {"builds": "Depset of structs with the name, output directory and minimum iOS version of each build."},
+)
+
+_BUILD_ATTRS = {"deps": attr.label_list(providers = [_BuildsInfo], doc = "Targets whose builds are recorded too.")}
+
+def _build_impl(ctx):
+    minimum = ctx.fragments.apple.ios_minimum_os_flag
+    own = struct(
+        directory = ctx.bin_dir.path,
+        ios = "unset" if minimum == None else str(minimum),
+        name = ctx.label.name,
+    )
+    return [
+        DefaultInfo(files = depset([])),
+        _BuildsInfo(builds = depset([own], transitive = [dep[_BuildsInfo].builds for dep in ctx.attr.deps])),
+    ]
+
+build_leaf = rule(
+    implementation = _build_impl,
+    doc = "Records its builds without a transition.",
+    attrs = _BUILD_ATTRS,
+    fragments = ["apple"],
+)
+
+_build_library_forward = dx_library_forward_rule(
+    dx_language_spec(what = "build_library", quality_specs = [], allow_files = False, wasm = True),
+    dx_forward_spec(
+        provides = [DefaultInfo, _BuildsInfo, QualitySourcesInfo],
+        required_providers = [(_BuildsInfo, "_BuildsInfo")],
+        runtime = "besteffort",
+    ),
+)
+
+def build_library(name, **kwargs):
+    """Declares a wrapped library that records its builds."""
+    dx_wrap(name, build_leaf, _build_library_forward, **kwargs)
+
+_build_app = rule(
+    implementation = _build_impl,
+    doc = "Records its builds below the transition of a wrapped binary or test.",
+    cfg = moved_platform_transition(),
+    attrs = _BUILD_ATTRS | PLATFORMS_ATTRS,
+    fragments = ["apple"],
+)
+
+def build_app(name, deps, platforms = None, min_os = None, tags = []):
+    """Declares a target with the transition of a wrapped binary or test that records its builds."""
+    _build_app(name = name, tags = tags, deps = deps, **dx_platform_kwargs({"min_os": min_os, "platforms": platforms}))
+
+def _forks_impl(ctx):
+    builds = depset(transitive = [dep[_BuildsInfo].builds for dep in ctx.attr.deps]).to_list()
+    directories = {}
+    for build in builds:
+        directories.setdefault(build.name, {})[build.directory] = True
+    forked = sorted([name for name, found in directories.items() if len(found) > 1])
+    return [
+        DefaultInfo(files = depset([])),
+        DxSubjectInfo(fields = {
+            "forked": ",".join(forked) or "none",
+            "ios": ",".join(sorted({build.ios: True for build in builds if build.name == ctx.attr.leaf})),
+        }),
+    ]
+
+forks_subject = rule(
+    implementation = _forks_impl,
+    doc = "Reports the targets its deps build in more than one configuration, and the minimum iOS versions of one of them.",
+    attrs = _BUILD_ATTRS | {"leaf": attr.string(mandatory = True, doc = "Name of the target whose minimum iOS versions are reported.")},
 )

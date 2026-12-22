@@ -62,7 +62,6 @@ pub enum RenderedFinding {
     NoList,
     NoNavigation { route: String },
     NoPages,
-    NoPrint,
     NoSearchObject,
     NoSearchToggle,
     NoSidebarToggle,
@@ -108,7 +107,6 @@ impl fmt::Display for RenderedFinding {
             Self::NoList => f.write_str("index.html renders no list"),
             Self::NoNavigation { ref route } => write!(f, "{route} has no navigation element"),
             Self::NoPages => f.write_str("rendered site has no HTML page"),
-            Self::NoPrint => f.write_str("rendered site has no print.html"),
             Self::NoSearchObject => f.write_str("the search index holds no search object"),
             Self::NoSearchToggle => f.write_str("index.html has no search toggle"),
             Self::NoSidebarToggle => f.write_str("index.html has no sidebar toggle"),
@@ -134,31 +132,20 @@ pub fn usage() -> String {
 
 #[inline]
 pub fn pages(root: &Path) -> Result<Vec<Page>, PathIoError> {
-    let mut out = Vec::new();
-    walk(root, root, &mut out)?;
+    let files = dx_tool_sys::tree::files(root).map_err(|source| PathIoError::List {
+        path: root.to_path_buf(),
+        source,
+    })?;
+    let mut out = files
+        .into_iter()
+        .filter(|(_, path)| path.extension().is_some_and(|ext| ext == "html"))
+        .map(|(route, path)| page(route, &path))
+        .collect::<Result<Vec<_>, _>>()?;
     out.sort_by_key(|page| page.route.clone());
     Ok(out)
 }
 
-fn walk(root: &Path, dir: &Path, out: &mut Vec<Page>) -> Result<(), PathIoError> {
-    for path in path_io::read_dir(dir)? {
-        if path.is_dir() {
-            walk(root, &path, out)?;
-            continue;
-        }
-        if path.extension().is_some_and(|ext| ext == "html") {
-            out.push(page(root, &path)?);
-        }
-    }
-    Ok(())
-}
-
-fn page(root: &Path, path: &Path) -> Result<Page, PathIoError> {
-    let route = path
-        .strip_prefix(root)
-        .unwrap_or(path)
-        .to_string_lossy()
-        .replace('\\', "/");
+fn page(route: String, path: &Path) -> Result<Page, PathIoError> {
     let document = html::parse(&path_io::read_to_string(path)?);
     let elements = document.elements();
     let named = |name: &'static str| elements.iter().filter(move |element| element.name == name);
@@ -461,9 +448,6 @@ pub fn check_rendered(rendered: &Rendered, forbid: &[String]) -> Vec<RenderedFin
         if let Err(error) = asset(root, logical) {
             return vec![RenderedFinding::Asset(error)];
         }
-    }
-    if !root.join("print.html").is_file() {
-        return vec![RenderedFinding::NoPrint];
     }
 
     let search = match path_io::read_to_string(&search_index) {

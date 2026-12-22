@@ -1,4 +1,4 @@
-"""Analysis tests that the Swift toolchain resolved for a Linux exec and target cpu does not change."""
+"""Analysis tests that the Swift toolchain resolved for an exec platform and a Linux target does not change."""
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("//config:cross_tests.bzl", "cross_tests_compatible_with")
@@ -27,7 +27,7 @@ _resolved = rule(
 
 _forward = rule(
     doc = "Forwards the resolved toolchains built for an exec and target platform.",
-    **resolution_forward_args(ResolvedInfo)
+    **resolution_forward_args(ResolvedInfo),
 )
 
 def _test_impl(ctx):
@@ -36,31 +36,32 @@ def _test_impl(ctx):
     asserts.equals(env, ctx.attr.exec_root + "/usr", resolved.exec_root)
     asserts.true(env, [flag for flag in resolved.target_flags if ctx.attr.target_root in flag], "no target runtime flag: " + str(resolved.target_flags))
     if ctx.attr.exec_root != ctx.attr.target_root:
-        asserts.equals(env, [], [flag for flag in resolved.target_flags if ctx.attr.exec_root in flag], "the runtime links the exec cpu")
+        asserts.equals(env, [], [flag for flag in resolved.target_flags if ctx.attr.exec_root in flag], "the runtime links the exec platform")
     return analysistest.end(env)
 
 _test = analysistest.make(
     _test_impl,
     attrs = {
-        "exec_root": attr.string(mandatory = True, doc = "Root of the Swift archive of the exec cpu."),
-        "target_root": attr.string(mandatory = True, doc = "Root of the Swift archive of the target cpu."),
+        "exec_root": attr.string(mandatory = True, doc = "Root of the Swift archive of the exec platform."),
+        "target_root": attr.string(mandatory = True, doc = "Root of the Swift archive of the target platform."),
     },
 )
 
-_CPUS = {"linux_arm64": "aarch64", "linux_x86_64": "x86_64"}
+_ARCHIVES = {"linux_arm64": "linux_aarch64", "linux_x86_64": "linux_x86_64", "macos_arm64": "macos_aarch64"}
+_TARGETS = ["linux_arm64", "linux_x86_64"]
 
 def swift_resolution_tests(name, size):
-    """Declares one test per Linux exec and target pair that checks the Swift toolchain it resolves to; only the host pair runs without --//config:cross_tests."""
+    """Declares one test per exec platform and Linux target that checks the Swift toolchain it resolves to; only the host pair runs without --//config:cross_tests."""
     resolution_suite(name, _resolved, _forward, _test, [
         {
             "name": "{}_to_{}".format(exec_platform, platform),
             "subject": {"exec_platform": "//tools/platforms:" + exec_platform, "platform": "//tools/platforms:" + platform},
             "test": {
-                "exec_root": Label("@dx_swift_linux_" + exec_cpu + "//:files").repo_root,
-                "target_root": Label("@dx_swift_linux_" + target_cpu + "//:files").repo_root,
+                "exec_root": Label("@dx_swift_" + exec_archive + "//:files").repo_root,
+                "target_root": Label("@dx_swift_" + _ARCHIVES[platform] + "//:files").repo_root,
             },
             "compatible_with": ["@platforms//os:linux"] + cross_tests_compatible_with(exec_platform if exec_platform == platform else None),
         }
-        for exec_platform, exec_cpu in _CPUS.items()
-        for platform, target_cpu in _CPUS.items()
+        for exec_platform, exec_archive in _ARCHIVES.items()
+        for platform in _TARGETS
     ], size)

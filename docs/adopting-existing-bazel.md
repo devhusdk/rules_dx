@@ -18,8 +18,9 @@ package at a time.
 2. Install `dx` as in the [tutorial](tutorial.md#install).
 
 3. Add rules_dx to `MODULE.bazel`. `MODULE.bazel` is the file at the repo root
-   that names your Bazel module and the modules it depends on. Use the version
-   that `dx --version` prints:
+   that names your Bazel module and the modules it depends on. Run
+   `dx --version`: it stops and prints the line to add, with the version filled
+   in:
 
    ```python
    bazel_dep(name = "rules_dx", version = "...")
@@ -27,20 +28,22 @@ package at a time.
 
 4. Use the Bazel that rules_dx needs. `.bazelversion` names the Bazel that
    Bazelisk runs. If your repo has that file, write the version from the
-   `bazel` line of `dx status` to it, then run your tests again:
+   `bazel` line of `dx status` to it:
 
    ```sh
    dx status
-   bazel test //...
    ```
 
-   If it has none, `dx init --apply` in the next step writes it.
+   If it has none, `dx init --apply` in the next step writes it. Do not run
+   Bazel before that step: it also writes the patches that rules_dx needs, and
+   without them Bazel fails to load rules_dx.
 
-5. Preview what `dx init` would write, then write it:
+5. Preview what `dx init` would write, write it, then run your tests again:
 
    ```sh
    dx init
    dx init --apply
+   bazel test //...
    ```
 
    `dx init --apply` keeps your `MODULE.bazel`. It ends by running

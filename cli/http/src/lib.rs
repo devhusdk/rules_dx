@@ -27,6 +27,7 @@ use std::fs;
 use std::thread;
 use ureq::tls;
 
+pub use proxy::{ProxyInUse, proxy_in_use};
 pub use rewrites::Rewrites;
 
 pub use ureq::http::HeaderMap;
@@ -385,7 +386,7 @@ impl Client {
         settings: Settings,
         env: impl Fn(&str) -> Option<String>,
     ) -> Result<Self, Error> {
-        let env = |name: &str| env(name).filter(|value| !value.trim().is_empty());
+        let env = |name: &str| set_value(&env, name);
         let proxies = Proxies::from_env(&env);
         let tls = TlsConfig::builder()
             .provider(TlsProvider::Rustls)
@@ -581,6 +582,19 @@ fn classify(url: &str, error: &ureq::Error) -> Failure {
         Failure::Transient(error)
     } else {
         Failure::Final(error)
+    }
+}
+
+fn set_value(env: &dyn Fn(&str) -> Option<String>, name: &str) -> Option<String> {
+    env(name).filter(|value| !value.trim().is_empty())
+}
+
+#[inline]
+pub fn ca_bundle_in_use(env: &dyn Fn(&str) -> Option<String>) -> Result<Option<String>, Error> {
+    let env = |name: &str| set_value(env, name);
+    match root_certs(&env)? {
+        RootCerts::Specific(_) => Ok(env(CA_BUNDLE_ENV)),
+        _ => Ok(None),
     }
 }
 

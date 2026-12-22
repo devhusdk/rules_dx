@@ -1,5 +1,7 @@
 """Case constructors shared by the real-result family case files."""
 
+load("//config:cross_tests.bzl", "cross_tests_compatible_with")
+
 visibility("private")
 
 def split_case(tool, capability, cls, kind, target, file, finding, config = "shared"):
@@ -57,4 +59,18 @@ def split_clean_case(tool, source_class, target, contains):
         "macos_arm64": True,
         "windows_x86_64": True,
         "windows_arm64": True,
+    }
+
+def gated_lint_case(tool, cls, kind, target, contains, absent, config = "shared"):
+    """Returns a lint case on code that differs per platform; it runs on the cross test runner only, so one host lints for every platform a case names."""
+    return {
+        "name": "real_result_%s_%s" % (tool, kind),
+        "target": target,
+        "config": config,
+        "tool": tool,
+        "capability": "lint",
+        "class": cls,
+        "contains": contains,
+        "absent": absent,
+        "target_compatible_with": cross_tests_compatible_with(),
     }

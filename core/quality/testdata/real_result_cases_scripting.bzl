@@ -32,9 +32,12 @@ SCRIPTING_CASES = [
         "class": "typescript",
         "linux_arm64": True,
         "macos_arm64": True,
-        "contains": ["eslint_typed_owned/app/app.ts", "no-floating-promises"],
+        "contains": ["eslint_typed_owned/app/app.ts", "no-floating-promises", "no-unnecessary-type-assertion"],
         "absent": ["no-unsafe-", "Parsing error", "was not found by the project service"],
     },
+    split_case("eslint", "lint", "typescript", "typed_test_dirty", "//core/quality/testdata/eslint_typed_owned/app:app_test", "core/quality/testdata/eslint_typed_owned/app/app_test.ts", "no-floating-promises"),
+    split_case("eslint", "lint", "typescript", "typed_binary_dirty", "//core/quality/testdata/eslint_typed_owned/app:app_main", "core/quality/testdata/eslint_typed_owned/app/app_main.ts", "no-floating-promises"),
+    split_case("eslint", "lint", "typescript", "typed_node_test_clean", "//core/quality/testdata/eslint_typed_owned/app:node_test", "core/quality/testdata/eslint_typed_owned/app/node_test.ts", "no-floating-promises"),
     {
         "name": "real_result_sorbet_clean",
         "target": "//core/quality/testdata/ruby_owned:clean",

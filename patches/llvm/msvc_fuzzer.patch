@@ -1,9 +1,10 @@
 Upstream: hermeticbuild/hermetic-llvm#971
+Why: The MSVC ABI accepts the `fuzzer` feature and stages `clang_rt.fuzzer*`; compiler-rt builds libFuzzer against libc++ headers without mingw headers; `asan` stays unsupported (upstream: hermeticbuild/hermetic-llvm#971; drop when an llvm release has it).
 diff --git a/3rd_party/llvm-project/x.x/compiler-rt/compiler-rt.BUILD.bazel b/3rd_party/llvm-project/x.x/compiler-rt/compiler-rt.BUILD.bazel
-index 4524b43..e1e4ce8 100644
+index bca3b38..f817e13 100644
 --- a/3rd_party/llvm-project/x.x/compiler-rt/compiler-rt.BUILD.bazel
 +++ b/3rd_party/llvm-project/x.x/compiler-rt/compiler-rt.BUILD.bazel
-@@ -931,6 +931,9 @@ cc_library(
+@@ -934,6 +934,9 @@ cc_library(
              "@llvm-project//libcxxabi:headers",
              ":linux_libc_headers",
          ],
@@ -14,10 +15,10 @@ index 4524b43..e1e4ce8 100644
              "@llvm-project//libcxx:headers",
              "@llvm-project//libcxxabi:headers",
 diff --git a/runtimes/BUILD.bazel b/runtimes/BUILD.bazel
-index 95b96d0..a52cc77 100644
+index 6f4f38f..fec3eb3 100644
 --- a/runtimes/BUILD.bazel
 +++ b/runtimes/BUILD.bazel
-@@ -239,6 +239,15 @@ alias(
+@@ -265,6 +265,15 @@ alias(
      visibility = ["//visibility:public"],
  )
  
@@ -33,7 +34,7 @@ index 95b96d0..a52cc77 100644
  resource_directory(
      name = "resource_directory_default",
      srcs = select({
-@@ -254,6 +263,11 @@ resource_directory(
+@@ -280,6 +289,11 @@ resource_directory(
              "//runtimes/compiler-rt:clang_rt.builtins.static": "libclang_rt.builtins",
          },
      }) | select({
@@ -46,7 +47,7 @@ index 95b96d0..a52cc77 100644
              "//runtimes/compiler-rt:clang_rt.fuzzer.static": "libclang_rt.fuzzer",
              "//runtimes/compiler-rt:clang_rt.fuzzer_no_main.static": "libclang_rt.fuzzer_no_main",
 diff --git a/toolchain/features/msvc/BUILD.bazel b/toolchain/features/msvc/BUILD.bazel
-index 91ddc90..ccc9073 100644
+index 16e8fc0..b125e40 100644
 --- a/toolchain/features/msvc/BUILD.bazel
 +++ b/toolchain/features/msvc/BUILD.bazel
 @@ -28,7 +28,6 @@ _UNSUPPORTED_FEATURES = [
@@ -57,11 +58,11 @@ index 91ddc90..ccc9073 100644
      "gcc_coverage_map_format",
      "llvm_coverage_map_format",
      "lsan",
-@@ -94,6 +93,7 @@ msvc_configuration_validation(
+@@ -93,6 +92,7 @@ msvc_configuration_validation(
      unsupported_build_settings = [
-         "//config:" + sanitizer
-         for sanitizer in SANITIZERS
-+        if sanitizer != "fuzzer"
+         "//config:" + setting
+         for setting in INSTRUMENTATION_SETTINGS
++        if setting != "fuzzer"
      ],
      unsupported_features = _UNSUPPORTED_FEATURES + ["supports_start_end_lib"],
  )

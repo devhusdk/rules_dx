@@ -1,4 +1,3 @@
-// Package fuzz holds a parser with a planted crash for the fuzz fixture.
 package fuzz
 
 func Parse(data []byte) int {

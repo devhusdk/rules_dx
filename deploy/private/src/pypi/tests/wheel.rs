@@ -65,17 +65,30 @@ fn pypi_rejects_extension_built_for_other_python() {
 }
 
 #[test]
-fn pypi_accepts_windows_pyd_and_rejects_pyd_on_linux() {
+fn pypi_accepts_a_pyd_in_a_windows_wheel() {
     let scratch = scratch_dir();
     let windows = scratch.path().join("pkg-1.0-cp312-cp312-win_amd64.whl");
     let metadata = wheel_file(&["cp312-cp312-win_amd64"], false);
     let bytes = wheel_bytes_with(&["pkg/_core.cp312-win_amd64.pyd"], Some(&metadata));
     fs::write(&windows, &bytes).expect("wheel");
     let _success_1337 = pypi_check_pair(&windows, None).expect("expected success");
-    let metadata_next = wheel_file(&["cp312-cp312-linux_x86_64"], false);
-    let bytes_next = wheel_bytes_with(&["pkg/_core.pyd"], Some(&metadata_next));
-    let error = wheel_error("pkg-1.0-cp312-cp312-linux_x86_64.whl", &bytes_next);
-    assert!(error.contains("contains pkg/_core.pyd"), "{error}");
+}
+
+#[test]
+fn pypi_rejects_an_extension_of_another_platform_or_abi() {
+    for (tag, file, want) in [
+        ("cp312-cp312-linux_x86_64", "pkg/_core.pyd", ""),
+        ("cp312-cp312-win_amd64", "pkg/_core.so", ""),
+        (
+            "cp312-cp312-linux_x86_64",
+            "pkg/_core.abi3.so",
+            " built for abi3",
+        ),
+    ] {
+        let bytes = wheel_bytes_with(&[file], Some(&wheel_file(&[tag], false)));
+        let error = wheel_error(&format!("pkg-1.0-{tag}.whl"), &bytes);
+        assert!(error.contains(&format!("contains {file}{want}")), "{error}");
+    }
 }
 
 #[test]

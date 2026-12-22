@@ -2,6 +2,7 @@ use crate::git;
 use crate::hook;
 use crate::ops::{self, State};
 use crate::pool::Pool;
+use dx_error::code::ErrorCode;
 use dx_test_wait::time_left;
 use std::fs;
 use std::path::PathBuf;
@@ -92,7 +93,7 @@ fn open_refuses_a_bare_repository() {
     let fixture = Fixture::new();
     let origin = fixture.main.with_file_name("origin.git");
     let refused = Pool::open(&origin, &fixture.cache).expect_err("bare");
-    assert_eq!(refused.code, "bare_repository");
+    assert_eq!(refused.code, ErrorCode::BareRepository);
     assert!(
         refused.message.contains("without --bare"),
         "{}",
@@ -103,7 +104,7 @@ fn open_refuses_a_bare_repository() {
 #[test]
 fn hook_parse_refusal_names_stdin() {
     let refused = hook::parse("").expect_err("empty");
-    assert_eq!(refused.code, "bad_hook_input");
+    assert_eq!(refused.code, ErrorCode::BadHookInput);
     assert!(refused.message.contains("on stdin"), "{}", refused.message);
 }
 
@@ -141,7 +142,7 @@ fn open_refuses_a_linked_worktree_of_a_bare_repository() {
         ],
     ));
     let refused = Pool::open(&linked, &fixture.cache).expect_err("bare linked");
-    assert_eq!(refused.code, "bare_repository");
+    assert_eq!(refused.code, ErrorCode::BareRepository);
     assert!(
         refused.message.contains("without --bare"),
         "{}",
@@ -154,7 +155,7 @@ fn open_refuses_a_directory_outside_git() {
     let outside = dx_test_scratch::tempdir("dx-worktree-open-");
     let cache = outside.path().join("cache");
     let refused = Pool::open(outside.path(), &cache).expect_err("not a repo");
-    assert_eq!(refused.code, "not_a_repository");
+    assert_eq!(refused.code, ErrorCode::NotARepository);
     assert!(refused.usage);
     assert!(
         refused
@@ -218,16 +219,6 @@ fn open_slot_refuses_a_marker_whose_main_checkout_is_gone() {
 fn open_slot_refuses_a_relative_marker() {
     let (_scratch, gone) = marker_pool(Some(".\n"), true);
     assert!(Pool::open_slot(&gone).is_none());
-}
-
-#[test]
-fn pool_find_creates_nothing() {
-    let fixture = Fixture::new();
-    assert!(Pool::find(&fixture.main, &fixture.cache).is_none());
-    assert!(!fixture.cache.exists());
-    let pool = fixture.pool();
-    let found = Pool::find(&fixture.main, &fixture.cache).expect("existing pool");
-    assert_eq!(found.base, pool.base);
 }
 
 #[test]

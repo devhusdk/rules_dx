@@ -1,6 +1,6 @@
 use crate::advisory_live;
 use crate::audit_accept::VulnCandidate;
-use crate::audit_error::AuditError;
+use crate::audit_error::{AuditError, entry_problem, joined};
 use crate::audit_images;
 use crate::audit_locks::AuditTarget;
 use crate::audit_locks::LockPaths;
@@ -19,7 +19,7 @@ use crate::audit_uncovered;
 use dx_adopt::dependency_sets::Ecosystem;
 use dx_adopt::dependency_sets::ResolvedSet;
 use dx_audit::advisory;
-use dx_audit::advisory_live::load_advisories;
+use dx_audit::advisory_live::{AdvisoryLoadError, load_advisories};
 use dx_audit::exception;
 use dx_audit::exception::RiskException;
 use dx_audit::exception::SecurityPolicy;
@@ -31,10 +31,10 @@ use dx_audit::vuln::LockedPackage;
 use dx_audit::vuln::Unassessed;
 use dx_audit::vuln::VULN_RULE_PREFIX;
 use dx_audit::vuln::VulnFinding;
-use dx_error::DxError;
+use dx_error::code::ErrorCode;
 use dx_error::stdio::counted;
+use dx_error::{DxError, Location};
 use dx_exec_core::audit_policy;
-use dx_exec_core::common::CODE_AUDIT_FAILED;
 use dx_exec_reports::pinned_tool::QueryBazel;
 use dx_output::DiagnosticEvent;
 use dx_output::Severity;
@@ -44,9 +44,10 @@ use std::path::Path;
 
 pub(crate) struct SecurityResult {
     pub(crate) candidates: Vec<VulnCandidate>,
-    pub(crate) code: &'static str,
+    pub(crate) code: ErrorCode,
     pub(crate) detail: String,
     pub(crate) diagnostics: Vec<DiagnosticEvent>,
+    pub(crate) location: Option<Location>,
     pub(crate) status: FamilyStatus,
     pub(crate) uncovered_sets: Vec<String>,
 }
@@ -81,7 +82,7 @@ struct Assessable {
 struct PolicyChecks<'input> {
     accepted_uncovered: Vec<&'input str>,
     live_exceptions: Vec<&'input RiskException>,
-    problems: Vec<String>,
+    problems: Vec<DxError>,
 }
 
 #[derive(Clone, Copy)]
@@ -97,10 +98,19 @@ struct TargetCtx<'input> {
 struct SecurityAcc {
     candidates: Vec<VulnCandidate>,
     diagnostics: Vec<DiagnosticEvent>,
-    incomplete: Option<String>,
-    incomplete_code: &'static str,
+    incomplete: Option<DxError>,
+    incomplete_code: ErrorCode,
     unassessed: Vec<Unassessed>,
     vuln_findings: Vec<VulnFinding>,
+}
+
+impl SecurityAcc {
+    fn note_incomplete(&mut self, code: ErrorCode, error: DxError) {
+        if self.incomplete.is_none() {
+            self.incomplete = Some(error);
+            self.incomplete_code = code;
+        }
+    }
 }
 
 impl<'input> SecurityInputs<'input> {
@@ -170,10 +180,7 @@ fn collect_target(
     accepted_uncovered: &[&str],
     today: &str,
     offline: bool,
-) -> Result<Option<Assessable>, (&'static str, DxError)> {
-    if !target.lock_covered() {
-        return Ok(None);
-    }
+) -> Result<Option<Assessable>, (ErrorCode, DxError)> {
     let label = target.name().to_owned();
     let (locks, key) = match *target {
         AuditTarget::Configured(set) => (
@@ -186,25 +193,30 @@ fn collect_target(
     };
     let texts = locks.map_err(|error| {
         (
-            CODE_AUDIT_FAILED,
+            ErrorCode::AuditFailed,
             DxError::from(&error).with_context(format!("failed to assess {label}")),
         )
     })?;
-    let parsed = match *target {
-        AuditTarget::Configured(set) => parse_locked_for_configured(set, &texts),
-    };
-    let (packages, lock_paths) =
-        parsed.map_err(|error| (CODE_AUDIT_FAILED, DxError::from(&error)))?;
+    let AuditTarget::Configured(set) = *target;
+    if matches!(
+        set.ecosystem,
+        Ecosystem::Zig | Ecosystem::Ansible | Ecosystem::Bicep
+    ) {
+        return Ok(None);
+    }
+    let (packages, lock_paths) = parse_locked_for_configured(set, &texts)
+        .map_err(|error| (ErrorCode::AuditFailed, DxError::from(&error)))?;
     if !target.advisory_covered() {
         if packages.is_empty() || accepted_uncovered.contains(&label.as_str()) {
             return Ok(None);
         }
         return Err((
-            CODE_AUDIT_FAILED,
+            ErrorCode::AuditFailed,
             DxError::failure(uncovered_message(&label, target.ecosystem_name())),
         ));
     }
-    let fail = |error: AuditError| {
+    let fail = |load_error: AdvisoryLoadError| {
+        let error = AuditError::from(load_error);
         (
             error.code(),
             DxError::from(&error).with_context(format!("failed to assess {label}")),
@@ -212,18 +224,15 @@ fn collect_target(
     };
     let source = advisory::source_base();
     let base = source.as_deref();
-    let mut advisories = load_advisories(workspace, &key, &label, today, offline, base)
-        .map_err(|error| fail(error.into()))?;
+    let mut advisories =
+        load_advisories(workspace, &key, &label, today, offline, base).map_err(fail)?;
     advisories.append(
         &mut advisory_live::load_yanked(workspace, &key, &label, &packages, today, offline, base)
             .map_err(fail)?,
     );
-    let exception_set = match *target {
-        AuditTarget::Configured(set) => set.ecosystem.name().to_owned(),
-    };
     Ok(Some(Assessable {
         advisories,
-        exception_set,
+        exception_set: set.ecosystem.name().to_owned(),
         label,
         lock_paths,
         packages,
@@ -281,14 +290,15 @@ fn vuln_diagnostic(finding: &VulnFinding, lock_paths: &LockPaths) -> DiagnosticE
 
 fn check_policy<'input>(policy: &'input SecurityPolicy, today: &str) -> PolicyChecks<'input> {
     let mut accepted_uncovered: Vec<&str> = Vec::new();
-    let mut exception_problems: Vec<String> = Vec::new();
+    let mut exception_problems: Vec<DxError> = Vec::new();
     for acceptance in &policy.uncovered {
         match exception::validate_uncovered(acceptance, today) {
             Ok(()) => accepted_uncovered.push(acceptance.set.as_str()),
-            Err(problem) => exception_problems.push(format!(
-                "security.toml:{}: {}: {problem}",
+            Err(problem) => exception_problems.push(entry_problem(
+                "security.toml",
                 acceptance.line,
-                acceptance.entry_label()
+                &acceptance.entry_label(),
+                &problem,
             )),
         }
     }
@@ -296,10 +306,11 @@ fn check_policy<'input>(policy: &'input SecurityPolicy, today: &str) -> PolicyCh
     for exception in &policy.exceptions {
         match exception::validate_exception(exception, today) {
             Ok(()) => live_exceptions.push(exception),
-            Err(problem) => exception_problems.push(format!(
-                "security.toml:{}: {}: {problem}",
+            Err(problem) => exception_problems.push(entry_problem(
+                "security.toml",
                 exception.line,
-                exception.entry_label()
+                &exception.entry_label(),
+                &problem,
             )),
         }
     }
@@ -313,9 +324,10 @@ fn check_policy<'input>(policy: &'input SecurityPolicy, today: &str) -> PolicyCh
 fn assess_bazel_set(workspace: &Path, set: &ResolvedSet, acc: &mut SecurityAcc) {
     match bazel_inputs_for_configured(workspace, set) {
         Err(error) => {
-            if acc.incomplete.is_none() {
-                acc.incomplete = Some(format!("failed to assess {}: {error}", set.name));
-            }
+            acc.note_incomplete(
+                ErrorCode::AuditFailed,
+                DxError::from(&error).with_context(format!("failed to assess {}", set.name)),
+            );
         }
         Ok((inventory, lock_rel)) => {
             acc.diagnostics
@@ -334,16 +346,19 @@ fn assess_target(ctx: &TargetCtx<'_>, target: &AuditTarget<'_>, acc: &mut Securi
         offline,
     } = *ctx;
     let AuditTarget::Configured(set) = *target;
+    if let Some(error) = set.unread.as_ref() {
+        acc.note_incomplete(
+            ErrorCode::AuditFailed,
+            DxError::from(error).with_context(format!("failed to assess {}", set.name)),
+        );
+    }
     if set.ecosystem == Ecosystem::Bazel {
         assess_bazel_set(workspace, set, acc);
         return;
     }
     let assessable = match collect_target(workspace, target, accepted_uncovered, today, offline) {
         Err((code, error)) => {
-            if acc.incomplete.is_none() {
-                acc.incomplete = Some(error.to_string());
-                acc.incomplete_code = code;
-            }
+            acc.note_incomplete(code, error);
             return;
         }
         Ok(None) => return,
@@ -380,25 +395,24 @@ fn assess_target(ctx: &TargetCtx<'_>, target: &AuditTarget<'_>, acc: &mut Securi
             finding.level = "info";
         }
     }
-    if !problems.is_empty() {
-        let first = problems.first().map_or_else(
-            || "exception validation failed".to_owned(),
-            ToString::to_string,
+    if let Some(problem) = problems.first() {
+        acc.note_incomplete(
+            ErrorCode::AuditFailed,
+            DxError::failure(format!("failed to assess {label}: {problem}"))
+                .with_location(Some(Location::new("security.toml"))),
         );
-        if acc.incomplete.is_none() {
-            acc.incomplete = Some(format!("failed to assess {label}: {first}"));
-        }
     }
     for finding in &unexempted {
         acc.diagnostics.push(vuln_diagnostic(finding, &lock_paths));
     }
     for item in &unassessed {
-        if acc.incomplete.is_none() {
-            acc.incomplete = Some(format!(
+        acc.note_incomplete(
+            ErrorCode::AuditFailed,
+            DxError::failure(format!(
                 "incomplete assessment: {} in {label} ({})",
                 item.package, item.reason
-            ));
-        }
+            )),
+        );
     }
     acc.vuln_findings.extend(unexempted);
     acc.unassessed.extend(unassessed);
@@ -457,6 +471,7 @@ fn policy_failure(error: &AuditError, mut diagnostics: Vec<DiagnosticEvent>) -> 
         diagnostics,
         detail: error.to_string(),
         code: error.code(),
+        location: DxError::from(error).location().cloned(),
         candidates: Vec::new(),
         uncovered_sets: Vec::new(),
     }
@@ -485,11 +500,7 @@ pub(crate) fn run_security(inputs: &SecurityInputs<'_>) -> SecurityResult {
         live_exceptions,
         problems: exception_problems,
     } = check_policy(&policy, today);
-    let incomplete = if exception_problems.is_empty() {
-        secrets_incomplete
-    } else {
-        Some(exception_problems.join("\n"))
-    };
+    let incomplete = joined(&exception_problems).or(secrets_incomplete);
     let ctx = TargetCtx {
         workspace,
         policy: &policy,
@@ -504,7 +515,7 @@ pub(crate) fn run_security(inputs: &SecurityInputs<'_>) -> SecurityResult {
         unassessed: Vec::new(),
         candidates: Vec::new(),
         incomplete,
-        incomplete_code: CODE_AUDIT_FAILED,
+        incomplete_code: ErrorCode::AuditFailed,
     };
     for target in sets {
         assess_target(&ctx, target, &mut acc);
@@ -530,7 +541,7 @@ pub(crate) fn run_security(inputs: &SecurityInputs<'_>) -> SecurityResult {
         .saturating_add(images.failing);
     let has_incomplete = acc.incomplete.is_some() || !acc.unassessed.is_empty();
     let (status, base_detail) = status_and_detail(
-        acc.incomplete.as_deref(),
+        acc.incomplete.as_ref().map(DxError::message),
         has_incomplete,
         secret_findings.len(),
         failing_vuln_count,
@@ -546,6 +557,7 @@ pub(crate) fn run_security(inputs: &SecurityInputs<'_>) -> SecurityResult {
         diagnostics: acc.diagnostics,
         detail,
         code: acc.incomplete_code,
+        location: acc.incomplete.and_then(|error| error.location().cloned()),
         candidates: acc.candidates,
         uncovered_sets: uncovered.iter().map(|name| (*name).to_owned()).collect(),
     }

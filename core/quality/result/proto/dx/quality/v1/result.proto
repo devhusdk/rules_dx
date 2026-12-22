@@ -24,10 +24,8 @@ enum Capability {
   CAPABILITY_TYPECHECK = 2;
   // Formatting.
   CAPABILITY_FORMAT = 3;
-  // Dependency and security audit.
-  CAPABILITY_AUDIT = 4;
   // Unused dependency detection.
-  CAPABILITY_UNUSED = 5;
+  CAPABILITY_UNUSED = 4;
 }
 
 // How a pipeline that completed its analysis ended.
@@ -54,7 +52,8 @@ message Diagnostic {
   string rule_id = 4;
   // Workspace source path; empty for a finding without one.
   string path = 5;
-  // Range presence is required exactly when `path` is set.
+  // Inclusive start byte offset of the range. A finding on a whole file has a
+  // `path` and no range.
   optional uint64 start_byte = 6;
   // Exclusive end byte offset of the range.
   optional uint64 end_byte = 7;
@@ -90,7 +89,8 @@ message Related {
   string message = 2;
   // Workspace source path; empty when unresolved.
   string path = 3;
-  // Inclusive start byte offset of the range.
+  // Inclusive start byte offset of the range. An item on a whole file has a
+  // `path` and no range.
   optional uint64 start_byte = 4;
   // Exclusive end byte offset of the range.
   optional uint64 end_byte = 5;

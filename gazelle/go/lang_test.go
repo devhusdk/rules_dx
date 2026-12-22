@@ -1,8 +1,9 @@
 package golang
 
 import (
-	"context"
+	"maps"
 	"os"
+	"path"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -24,26 +25,6 @@ func importNames(t *testing.T, raw any) []string {
 		t.Fatalf("import set = %#v, want common.ImportSet", raw)
 	}
 	return names
-}
-
-func TestConfigureRoutesIgnoreDirectivesToTheSharedConfig(t *testing.T) {
-	cfg := config.New()
-	lang := newLang()
-	lang.Configure(cfg, "parent", &rule.File{Directives: []rule.Directive{
-		{Key: "other"},
-		{Key: "dx_ignore_import", Value: "go example.com/widget"},
-		{Key: "dx_ignore_import", Value: "go"},
-	}})
-	if _, ok := cfg.Exts[languageName].(*common.IgnoreConfig); !ok {
-		t.Fatalf("ext = %T, want *common.IgnoreConfig", cfg.Exts[languageName])
-	}
-	entry := common.MatchingIgnore(cfg, languageName, "example.com/widget")
-	if entry == nil || entry.Path != "parent" {
-		t.Fatalf("declared ignore = %+v", entry)
-	}
-	if len(lang.Errors()) != 1 {
-		t.Fatalf("malformed directive accepted: %v", lang.Errors())
-	}
 }
 
 func TestGeneratePackageLevelLibrary(t *testing.T) {
@@ -344,7 +325,7 @@ func TestGenerateTestKindMismatchFails(t *testing.T) {
 	} {
 		fixture.Write(t, root, name, content)
 	}
-	existing := &rule.File{}
+	existing := rule.EmptyFile("BUILD.bazel", "")
 	bin := rule.NewRule("go_binary", "demo_test")
 	existing.Rules = append(existing.Rules, bin)
 	lang := NewLanguage()
@@ -361,25 +342,49 @@ func TestGenerateTestKindMismatchFails(t *testing.T) {
 	fixture.WantRefusal(t, fixture.Refusal(t, lang), "go: pkg/demo: target name \"demo_test\" is claimed by generated go_test(pkg/demo) and existing go_binary")
 }
 
-func TestGenerateStaleTestSwept(t *testing.T) {
-	root := t.TempDir()
-	fixture.Write(t, root, "pkg/demo/demo.go", "package demo\n")
-	existing, err := rule.LoadData("BUILD.bazel", "pkg/demo", []byte("load(\"@rules_dx//go:defs.bzl\", \"go_library\", \"go_test\")\n\ngo_library(name = \"demo\", srcs = [\"demo.go\"])\n\ngo_test(name = \"demo_test\", srcs = [\"old_test.go\"], embed = [\":demo\"])\n"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	result := NewLanguage().GenerateRules(language.GenerateArgs{
-		Config:       &config.Config{RepoRoot: root},
-		Dir:          filepath.Join(root, "pkg", "demo"),
-		Rel:          "pkg/demo",
-		RegularFiles: []string{"demo.go"},
-		File:         existing,
-	})
-	if len(result.Gen) != 1 {
-		t.Fatalf("generated %d rules, want 1 library", len(result.Gen))
-	}
-	if len(result.Empty) != 1 || result.Empty[0].Kind() != TestKind || result.Empty[0].Name() != "demo_test" {
-		t.Fatalf("empty = %+v, want stale go_test(demo_test) swept", result.Empty)
+func TestGenerateStaleTargetsSwept(t *testing.T) {
+	const build = `load("@rules_dx//go:defs.bzl", "go_bench", "go_library", "go_test")
+
+go_library(name = "demo", srcs = ["demo.go"])
+
+go_test(name = "demo_test", srcs = ["demo_test.go"], embed = [":demo"])
+
+go_bench(name = "demo_bench", srcs = ["demo_test.go"], embed = [":demo"])
+`
+	for _, tc := range []struct {
+		name, test string
+		gen, empty []string
+	}{
+		{"no tests", "", []string{"demo"}, []string{"demo_test", "demo_bench"}},
+		{"no benchmarks", "package demo\n\nfunc TestBenchmark() {}\n", []string{"demo", "demo_test"}, []string{"demo_bench"}},
+		{"syntax error", "package demo\n\nfunc broken() { x := }\n\nfunc BenchmarkParse(b *testing.B) {}\n", []string{"demo", "demo_test", "demo_bench"}, nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			files, regular := map[string]string{"pkg/demo/demo.go": "package demo\n"}, []string{"demo.go"}
+			if tc.test != "" {
+				files["pkg/demo/demo_test.go"] = tc.test
+				regular = append(regular, "demo_test.go")
+			}
+			args := fixture.Args(t, "pkg/demo", files, regular)
+			var err error
+			if args.File, err = rule.LoadData("BUILD.bazel", "pkg/demo", []byte(build)); err != nil {
+				t.Fatal(err)
+			}
+			result := NewLanguage().GenerateRules(args)
+			names := func(rules []*rule.Rule) []string {
+				var out []string
+				for _, r := range rules {
+					out = append(out, r.Name())
+				}
+				return out
+			}
+			if got := names(result.Gen); !slices.Equal(got, tc.gen) {
+				t.Errorf("generated %q, want %q", got, tc.gen)
+			}
+			if got := names(result.Empty); !slices.Equal(got, tc.empty) {
+				t.Errorf("empty = %q, want %q", got, tc.empty)
+			}
+		})
 	}
 }
 
@@ -397,7 +402,7 @@ func TestGoImportPathUsesModfile(t *testing.T) {
 	} {
 		root := t.TempDir()
 		fixture.Write(t, root, "go.mod", tc.gomod)
-		got, ok := goImportPath(&config.Config{RepoRoot: root}, "pkg/demo")
+		got, ok := goImportPath(&config.Config{RepoRoot: root}, "pkg/demo", newLang())
 		if got != tc.want || ok != tc.ok {
 			t.Errorf("goImportPath(%q) = %q,%v, want %q,%v", tc.gomod, got, ok, tc.want, tc.ok)
 		}
@@ -481,15 +486,6 @@ func TestImportsExportImportpath(t *testing.T) {
 	testRule.SetAttr("importpath", "example.test/demo/lib")
 	if got := lang.Imports(&config.Config{}, testRule, nil); got != nil {
 		t.Errorf("test imports = %+v, want nil (tests are never dependencies)", got)
-	}
-}
-
-func TestAfterResolvingDepsClean(t *testing.T) {
-	l := newLang()
-	l.Before(context.Background())
-	l.AfterResolvingDeps(context.Background())
-	if len(l.Errors()) != 0 {
-		t.Errorf("errors = %v", l.Errors())
 	}
 }
 
@@ -592,19 +588,6 @@ func TestResolveExternalGoMod(t *testing.T) {
 	errs := l.Errors()
 	if len(errs) != 2 || !strings.Contains(errs[0], "only an indirect require") || !strings.Contains(errs[1], `unresolved import "github.com/unrequired/y"; add a go_library with that importpath, require its module directly in go.mod`) {
 		t.Errorf("errors = %v", errs)
-	}
-}
-
-func TestResolveOverride(t *testing.T) {
-	l := newLang()
-	cfg := fixture.ResolverConfig(t, []rule.Directive{{Key: "resolve", Value: "go go github.com/google/go-cmp/cmp @com_github_google_go_cmp//cmp:cmp"}})
-	r := rule.NewRule(LibraryKind, "app")
-	l.Resolve(cfg, resolverIndex(l), nil, r, common.WrapImportSet([]string{"github.com/google/go-cmp/cmp"}), label.New("", "app", "app"))
-	if got := strings.Join(r.AttrStrings("deps"), ","); got != "@com_github_google_go_cmp//cmp" {
-		t.Errorf("override deps = %q", got)
-	}
-	if len(l.Errors()) != 0 {
-		t.Errorf("errors = %v", l.Errors())
 	}
 }
 
@@ -722,58 +705,6 @@ func TestResolveIndexedTestKeepsNonEmbeddedSamePackageDeps(t *testing.T) {
 	l.Resolve(cfg, index, nil, r, common.WrapImportSet([]string{"example.test/pkg", "example.test/pkg/helper"}), label.New("", "pkg", "pkg_test"))
 	if got := strings.Join(r.AttrStrings("deps"), ","); got != ":helper" {
 		t.Errorf("deps = %q, want :helper", got)
-	}
-}
-
-func TestResolveIgnore(t *testing.T) {
-	l := newLang()
-	l.Before(context.Background())
-	cfg := fixture.ResolverConfig(t, nil)
-	file, err := rule.LoadData("BUILD.bazel", "app", []byte("# gazelle:dx_ignore_import go dropped\n"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	l.Configure(cfg, "app", file)
-	r := rule.NewRule(LibraryKind, "app")
-	l.Resolve(cfg, resolverIndex(l), nil, r, common.WrapImportSet([]string{"dropped"}), label.New("", "app", "app"))
-	if r.Attr("deps") != nil {
-		t.Errorf("ignored import emitted deps = %v", r.AttrStrings("deps"))
-	}
-	l.AfterResolvingDeps(context.Background())
-	if len(l.Errors()) != 0 {
-		t.Errorf("ignore errors = %v", l.Errors())
-	}
-}
-
-func TestAfterResolvingDepsSkipsIgnoresOutsideGeneratedPackages(t *testing.T) {
-	l := newLang()
-	l.Before(context.Background())
-	cfg := fixture.ResolverConfig(t, nil)
-	file, err := rule.LoadData("BUILD.bazel", "c", []byte("# gazelle:dx_ignore_import go unused\n"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	l.Configure(cfg, "c", file)
-	l.GenerateRules(language.GenerateArgs{Config: cfg, Dir: t.TempDir(), Rel: "a"})
-	l.AfterResolvingDeps(context.Background())
-	if len(l.Errors()) != 0 {
-		t.Errorf("errors = %v, want the out-of-scope directive skipped", l.Errors())
-	}
-}
-
-func TestResolveStaleIgnoreFails(t *testing.T) {
-	l := newLang()
-	l.Before(context.Background())
-	cfg := fixture.ResolverConfig(t, nil)
-	file, err := rule.LoadData("BUILD.bazel", "app", []byte("# gazelle:dx_ignore_import go unused\n"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	l.Configure(cfg, "app", file)
-	l.GenerateRules(language.GenerateArgs{Config: cfg, Dir: t.TempDir(), Rel: "app"})
-	l.AfterResolvingDeps(context.Background())
-	if msg := strings.Join(common.Messages(common.Errors.Take()), "\n"); !strings.Contains(msg, "stale # gazelle:dx_ignore_import") {
-		t.Fatalf("errors = %q, want stale ignore failure", msg)
 	}
 }
 
@@ -948,14 +879,14 @@ func TestGoRootHint(t *testing.T) {
 	for mod, want := range cases {
 		root := t.TempDir()
 		fixture.Write(t, root, "go.mod", mod)
-		if got := goRootHint(language.GenerateArgs{Config: &config.Config{RepoRoot: root}, Dir: root}); got != want {
+		if got := goRootHint(language.GenerateArgs{Config: &config.Config{RepoRoot: root}, Dir: root}, newLang()); got != want {
 			t.Errorf("goRootHint(%q) = %q, want %q", mod, got, want)
 		}
 	}
-	if got := goRootHint(language.GenerateArgs{Rel: "pkg", Config: &config.Config{RepoRoot: t.TempDir()}}); got != "" {
+	if got := goRootHint(language.GenerateArgs{Rel: "pkg", Config: &config.Config{RepoRoot: t.TempDir()}}, newLang()); got != "" {
 		t.Errorf("goRootHint(pkg) = %q, want empty", got)
 	}
-	if got := goRootHint(language.GenerateArgs{}); got != "" {
+	if got := goRootHint(language.GenerateArgs{}, newLang()); got != "" {
 		t.Errorf("goRootHint(nil config) = %q, want empty", got)
 	}
 }
@@ -1000,5 +931,92 @@ func TestGenerateJSWasmFileDropsSyscallJS(t *testing.T) {
 	}
 	if got := importNames(t, result.Imports[0]); len(got) != 0 {
 		t.Errorf("library imports = %v, want none (syscall/js is stdlib)", got)
+	}
+}
+
+func TestGenerateEmbedSources(t *testing.T) {
+	files := map[string]string{
+		"pkg/demo/a.txt":            "",
+		"pkg/demo/_b.txt":           "",
+		"pkg/demo/web/index.html":   "",
+		"pkg/demo/web/.hidden.html": "",
+		"pkg/demo/web/js/app.js":    "",
+		"pkg/demo/web/js/_app.js":   "",
+		"pkg/demo/web/.git/config":  "",
+		"pkg/demo/sub/go.mod":       "module sub\n",
+		"pkg/demo/sub/c.txt":        "",
+	}
+	for _, tc := range []struct {
+		pattern string
+		want    []string
+	}{
+		{"a.txt", []string{"a.txt"}},
+		{"*.txt", []string{"_b.txt", "a.txt"}},
+		{"web", []string{"web/index.html", "web/js/app.js"}},
+		{"all:web", []string{"web/.hidden.html", "web/index.html", "web/js/_app.js", "web/js/app.js"}},
+		{"web/*/*.js", []string{"web/js/_app.js", "web/js/app.js"}},
+		{"sub", nil},
+		{"missing.txt", nil},
+	} {
+		t.Run(tc.pattern, func(t *testing.T) {
+			tree := maps.Clone(files)
+			tree["pkg/demo/demo.go"] = "package demo\n\nimport \"embed\"\n\n//go:embed " + tc.pattern + "\nvar files embed.FS\n"
+			result := fixture.Generate(t, NewLanguage(), tree, []string{"demo.go", "a.txt", "_b.txt"})
+			if len(result.Gen) != 1 {
+				t.Fatalf("generated %d rules, want 1", len(result.Gen))
+			}
+			if got := result.Gen[0].AttrStrings("embedsrcs"); !slices.Equal(got, tc.want) {
+				t.Errorf("embedsrcs = %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
+
+func TestGenerateReportsAnUnreadableGoMod(t *testing.T) {
+	for _, rel := range []string{"", "pkg/demo"} {
+		t.Run("in //"+rel, func(t *testing.T) {
+			fixture.CheckReads(t, NewLanguage, "go.mod", func(t *testing.T) language.GenerateArgs {
+				return fixture.Args(t, rel, map[string]string{
+					"go.mod":                  "module example.com/demo\n",
+					path.Join(rel, "demo.go"): "package demo\n",
+				}, []string{"demo.go"})
+			})
+		})
+	}
+}
+
+func TestGenerateIgnoresTheGoModOfABinary(t *testing.T) {
+	args := fixture.Args(t, "cmd/demo", map[string]string{
+		"go.mod":           "module example.com/demo\n",
+		"cmd/demo/main.go": "package main\n\nfunc main() {}\n",
+	}, []string{"main.go"})
+	args.Config.Exts = map[string]interface{}{}
+	common.CacheDirs(args.Config)
+	if !common.IsFile(args.Config, "go.mod") {
+		t.Fatal("go.mod is not a file")
+	}
+	fixture.ReplaceWithDirectory(t, filepath.Join(args.Config.RepoRoot, "go.mod"))
+	lang := NewLanguage()
+	if result := lang.GenerateRules(args); len(result.Gen) != 1 || result.Gen[0].Kind() != BinaryKind {
+		t.Errorf("generated %+v, want one %s", result.Gen, BinaryKind)
+	}
+	fixture.WantRefusals(t, lang, nil)
+}
+
+func TestEveryPackageReportsAnUnreadableGoMod(t *testing.T) {
+	cfg := config.New()
+	cfg.RepoRoot = t.TempDir()
+	fixture.Write(t, cfg.RepoRoot, "go.mod", "module example.com/demo\n")
+	common.CacheDirs(cfg)
+	if !common.IsFile(cfg, "go.mod") {
+		t.Fatal("go.mod is not a file")
+	}
+	fixture.ReplaceWithDirectory(t, filepath.Join(cfg.RepoRoot, "go.mod"))
+	for _, rel := range []string{"first", "second"} {
+		lang := newLang()
+		goImportPath(cfg, rel, lang)
+		if len(lang.Errors()) != 1 {
+			t.Errorf("%s: errors = %q, want one", rel, lang.Errors())
+		}
 	}
 }

@@ -167,10 +167,7 @@ fn parse_release(set: &'static str, text: &str) -> Result<WidenVersion, VersionE
 }
 
 fn parse_digest(set: &'static str, text: &str) -> Result<WidenVersion, VersionError> {
-    let valid = text
-        .strip_prefix("sha256:")
-        .is_some_and(|hex| hex.len() == 64 && hex.bytes().all(|second| second.is_ascii_hexdigit()));
-    if valid {
+    if dx_digest::is_sha256_digest(text) {
         Ok(WidenVersion::Digest(text.to_ascii_lowercase()))
     } else {
         Err(VersionError::InvalidDigest {
@@ -208,8 +205,9 @@ fn parse_gem(set: &'static str, text: &str) -> Result<WidenVersion, VersionError
 }
 
 fn parse_opam(set: &'static str, text: &str) -> Result<WidenVersion, VersionError> {
-    let valid = text.starts_with(|ch: char| ch.is_ascii_digit())
-        && text
+    let number = text.strip_prefix('v').unwrap_or(text);
+    let valid = number.starts_with(|ch: char| ch.is_ascii_digit())
+        && number
             .chars()
             .all(|ch| ch.is_ascii_alphanumeric() || matches!(ch, '.' | '+' | '-' | '~' | '_'));
     if valid {
@@ -224,7 +222,10 @@ fn parse_opam(set: &'static str, text: &str) -> Result<WidenVersion, VersionErro
 
 fn parse_cpan(set: &'static str, text: &str) -> Result<WidenVersion, VersionError> {
     let digits = |part: &str| !part.is_empty() && part.chars().all(|ch| ch.is_ascii_digit());
-    let valid = text.strip_prefix('v').map_or_else(
+    let dotted_number = text
+        .strip_prefix('v')
+        .or_else(|| (text.split('.').count() > 2).then_some(text));
+    let valid = dotted_number.map_or_else(
         || match text.split_once('.') {
             None => digits(text),
             Some((whole, fraction)) => {

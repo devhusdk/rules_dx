@@ -20,7 +20,6 @@ mod tests {
 
     #[test]
     fn the_test_path_does_not_depend_on_the_host() {
-        let mut seen = Vec::new();
         for (shell, system) in [
             ("C:\\Program Files\\Git\\usr\\bin\\bash.exe", "C:\\Windows"),
             ("D:\\tools\\git\\usr\\bin\\bash.exe", "D:\\WINNT"),
@@ -45,22 +44,12 @@ mod tests {
                 .run_output()
                 .expect("run bash");
             dx_testing::assert_success(&done);
-            let rc = fs::read_to_string(work.join("user.bazelrc")).expect("user.bazelrc");
-            let line = rc
-                .lines()
-                .find(|line| line.contains("--test_env=PATH="))
-                .expect("a test PATH line")
-                .to_owned();
-            seen.push(line);
+            assert!(
+                !work.join("user.bazelrc").exists(),
+                "Bazel flags from the host at {shell} change every test's cache key"
+            );
             let env = fs::read_to_string(work.join("github_env")).expect("github_env");
             assert_eq!(env, "BAZEL_SH=C:/Program Files/Git/usr/bin/bash.exe\n");
         }
-        assert_eq!(seen.len(), 2usize);
-        assert_eq!(seen[0], seen[1], "the PATH followed the host");
-        assert!(
-            seen[0].contains(r"C:\\Program Files\\Git\\cmd"),
-            "git.exe must stay reachable: {}",
-            seen[0]
-        );
     }
 }

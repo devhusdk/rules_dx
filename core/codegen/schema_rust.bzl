@@ -14,7 +14,7 @@ def schema_rust_library(srcs_rule, runtime, name, library, crate_name, deps, cod
         tags = kwargs.get("tags"),
         testonly = kwargs.get("testonly"),
         visibility = kwargs.get("visibility"),
-        **srcs_attrs
+        **srcs_attrs,
     )
     rust_library(**({
         "crate_name": (crate_name or name).replace("-", "_"),

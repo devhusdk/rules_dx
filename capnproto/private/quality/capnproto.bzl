@@ -10,20 +10,6 @@ TOOLS = {
         "fallback": "a capnp binary",
         "kind": "setting",
         "resources": "tiny",
-        "shard": "capnp",
-    },
-}
-
-SHARD_SPECS = {
-    "real_capnp_lint": {
-        "capability": "lint",
-        "doc": "Additive Cap'n Proto lint family aspect (capnp).",
-        "shard": "capnp",
-    },
-    "real_capnp_typecheck": {
-        "capability": "typecheck",
-        "doc": "Additive Cap'n Proto typecheck family aspect (capnp errors only).",
-        "shard": "capnp",
     },
 }
 
@@ -39,7 +25,7 @@ HOOKS = {"capnp": _capnp_hook}
 
 _CFG = real_config(
     tools = TOOLS,
-    shard_specs = SHARD_SPECS,
+    shard = "capnp",
     hook_order = HOOK_ORDER,
     context_hooks = HOOKS,
 )

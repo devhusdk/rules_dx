@@ -45,6 +45,19 @@ path dependencies do not.
 
 `zig_binary` and `zig_test` build in ReleaseSafe, also under `-c opt`.
 Coverage runs build tests in Debug.
+
+What a panic trace shows depends on the build:
+
+| Build | Panic trace |
+| --- | --- |
+| `-c opt` on macOS | function names, no files or lines; add `--strip=never` for those |
+| `-c opt` on Linux, `-c dbg` | function names, files and lines |
+| `fastbuild` (the default) without `--strip=never` | none |
+| `--strip=always`, `strip_debug_symbols = True`, mode `release_small` | none |
+
+On macOS, a binary or test built with `--strip=never` or `-c dbg` holds the path
+and time of its object file, so two builds of the same sources differ.
+
 `--@rules_dx//zig:mode` picks another mode. ReleaseFast, from that
 flag or from the `zigopts` of the target or of a `zig_library` it depends on,
 fails unless the binary or test sets `allow_release_fast = True`. An
@@ -87,7 +100,7 @@ dx lint
 and reports syntax and AST errors. It also fails on
 `catch unreachable`, `catch {}`, `std.debug.print` outside tests,
 `@panic("TODO...")`, and `@ptrCast`, `@alignCast` or `@intCast` without a
-`// SAFETY:` comment. [Quality](../docs/cli/commands/quality.md)
+`// SAFETY:` comment. [Quality tools](../docs/cli/commands/quality-tools.md#zig)
 lists the rule IDs.
 
 To typecheck, turn on `zig` in `dx.toml`:
@@ -110,9 +123,9 @@ it. Coverage counts the sources of libraries in `deps`. The test's own sources
 count only with `--instrument_test_targets`. Tag a test `no-coverage` to skip
 it.
 
-On macOS the test builds with `-ffuzz` and writes sancov counters instead. On Windows a Zig test writes no coverage. Zig
-cannot emit `-fprofile-instr-generate`, so LLVM source-based coverage is not
-available.
+On macOS and Windows the test writes sancov counters instead. It builds with
+`-ffuzz` on macOS and `-fsanitize-coverage-trace-pc-guard` on Windows. Zig cannot
+emit `-fprofile-instr-generate`, so LLVM source-based coverage is not available.
 
 ## Bench and fuzz
 

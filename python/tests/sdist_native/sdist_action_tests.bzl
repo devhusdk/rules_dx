@@ -88,7 +88,7 @@ def sdist_action_tests(name, target):
             testonly = True,
             target_compatible_with = constraints,
             target_under_test = target,
-            **attrs
+            **attrs,
         )
         tests.append(test)
     native.test_suite(name = name, tests = tests, testonly = True)

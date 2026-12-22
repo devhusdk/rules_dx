@@ -22,13 +22,15 @@ func DirTargetName(dir string) (string, error) { return common.DirTargetName(dir
 
 func Identity(name string) string { return common.Stem(name, SupportedExts) }
 
-func declaredModule(path string) []string {
-	if content, err := common.ReadSource(path); err == nil {
-		if m := ParseModule(content); m != "" {
-			return []string{m}
-		}
+func declaredModule(path string) ([]string, error) {
+	content, err := common.ReadOptional(path)
+	if err != nil {
+		return nil, err
 	}
-	return []string{Identity(filepath.Base(path))}
+	if m := ParseModule(content); m != "" {
+		return []string{m}, nil
+	}
+	return []string{Identity(filepath.Base(path))}, nil
 }
 
 var stdlibPrefixes = []string{

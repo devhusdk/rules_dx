@@ -160,10 +160,12 @@ fn composer_edit_refuses_undeclared_and_complex_constraints() {
 
 #[test]
 fn cpan_versions_are_decimal_or_dotted() {
-    for good in ["2.06", "1.002_003", "v1.0.35", "3"] {
+    for good in ["2.06", "1.002_003", "v1.0.35", "1.0.35", "3"] {
         assert!(cpan_request("Moo", good).is_ok(), "{good}");
     }
-    for bad in ["1.0.35", "v1", "1.2_3_4", "2.0-rc1", "latest", "^2.0"] {
+    for bad in [
+        "1.0.", "1.0.3_5", "v1", "1.2_3_4", "2.0-rc1", "latest", "^2.0",
+    ] {
         assert!(cpan_request("Moo", bad).is_err(), "{bad}");
     }
 }

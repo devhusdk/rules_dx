@@ -17,6 +17,7 @@ use dx_plan::resolve::QueryResult;
 use dx_testing::cli;
 use dx_update::backend;
 use std::collections::HashMap;
+use std::ffi::OsString;
 use std::io;
 
 struct ModuleAtRefresh<'a> {
@@ -48,6 +49,10 @@ impl dx_process::Runner for ModuleAtRefresh<'_> {
                 .push(dx_adopt::module_deps(self.workspace));
         }
         self.inner.run(argv, cwd, env)
+    }
+
+    fn vars(&self) -> Vec<(OsString, OsString)> {
+        self.inner.vars()
     }
 }
 

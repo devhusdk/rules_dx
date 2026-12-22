@@ -71,9 +71,7 @@ pub(super) const TOOLS: &[ToolDef] = &[
                 let Some(cfg) = call.config else {
                     return Err(missing_base(tool_id));
                 };
-                if backend.replay.is_none() {
-                    RealBackend::extract_scalafix_semanticdb(tool_id, tool, scratch)?;
-                }
+                RealBackend::extract_scalafix_semanticdb(tool_id, tool, scratch)?;
                 let classpath = super::staging::scalafix_classpath(
                     &super::staging::staged_names(tool),
                     scratch.root(),
@@ -159,7 +157,7 @@ pub(super) const TOOLS: &[ToolDef] = &[
                     let out = backend.run(tool_id, tool, &invocation, scratch)?;
                     parse_child(tool_id, tool_id, out, &strs, scratch.root())
                 } else {
-                    RealBackend::check_fsharplint_delegated(tool_id, tool, pairs)
+                    super::delegated::findings(backend, call)
                 }
             }
         },

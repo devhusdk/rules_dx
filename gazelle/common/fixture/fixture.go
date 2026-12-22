@@ -3,8 +3,11 @@ package fixture
 import (
 	"context"
 	"io/fs"
+	"maps"
 	"os"
+	"path"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -15,7 +18,9 @@ import (
 	"github.com/bazel-contrib/bazel-gazelle/v2/rule"
 	"github.com/bazelbuild/bazel-gazelle/config"
 	"github.com/bazelbuild/bazel-gazelle/language"
+	"github.com/bazelbuild/bazel-gazelle/merger"
 	"github.com/bazelbuild/bazel-gazelle/resolve"
+	bzl "github.com/bazelbuild/buildtools/build"
 )
 
 func Write(t testing.TB, root, name, content string) {
@@ -53,6 +58,168 @@ func GenerateAt(t testing.TB, lang language.Language, rel string, files map[stri
 	return lang.GenerateRules(Args(t, rel, files, regular))
 }
 
+func Merge(t testing.TB, newLanguage func() language.Language, args language.GenerateArgs, build string) *rule.File {
+	t.Helper()
+	run := func(build string) *rule.File {
+		file, err := rule.LoadData(filepath.Join(args.Dir, "BUILD.bazel"), args.Rel, []byte(build))
+		if err != nil {
+			t.Fatal(err)
+		}
+		args.File = file
+		lang := newLanguage()
+		result := lang.GenerateRules(args)
+		if got := refusals(t, lang); len(got) != 0 {
+			t.Fatalf("refusals = %#v, want none", got)
+		}
+		merger.MergeFile(file, result.Empty, result.Gen, merger.PreResolve, lang.Kinds(), nil)
+		return file
+	}
+	merged := run(build)
+	once := string(merged.Format())
+	for _, count := range []string{"second", "third"} {
+		if again := string(run(once).Format()); again != once {
+			t.Errorf("a %s run changed\n%s\nto\n%s", count, once, again)
+			break
+		}
+	}
+	return merged
+}
+
+func MergeDeps(t testing.TB, newLanguage func() language.Language, files map[string]string, build string) string {
+	t.Helper()
+	const rel = "app"
+	root := t.TempDir()
+	WriteAll(t, filepath.Join(root, rel), files)
+	var regular, subdirs []string
+	for _, name := range slices.Sorted(maps.Keys(files)) {
+		if dir, _, nested := strings.Cut(name, "/"); nested {
+			subdirs = append(subdirs, dir)
+		} else {
+			regular = append(regular, name)
+		}
+	}
+	run := func(build string) string {
+		file, err := rule.LoadData(filepath.Join(root, rel, "BUILD.bazel"), rel, []byte(build))
+		if err != nil {
+			t.Fatal(err)
+		}
+		cfg := ResolverConfig(t, file.Directives)
+		cfg.RepoRoot, cfg.ValidBuildFileNames = root, config.DefaultValidBuildFileNames
+		lang := newLanguage()
+		if before, ok := lang.(interface{ Before(context.Context) }); ok {
+			before.Before(context.Background())
+		}
+		lang.Configure(cfg, rel, file)
+		result := lang.GenerateRules(language.GenerateArgs{
+			Config: cfg, Dir: filepath.Join(root, rel), Rel: rel, File: file, RegularFiles: regular, Subdirs: slices.Compact(subdirs),
+		})
+		merger.MergeFile(file, result.Empty, result.Gen, merger.PreResolve, lang.Kinds(), nil)
+		index := resolve.NewRuleIndex(func(*rule.Rule, string) resolve.Resolver { return lang })
+		for _, r := range file.Rules {
+			index.AddRule(cfg, r, file)
+		}
+		index.Finish()
+		for i, r := range result.Gen {
+			lang.Resolve(cfg, index, nil, r, result.Imports[i], label.New("", rel, r.Name()))
+		}
+		if got := refusals(t, lang); len(got) != 0 {
+			t.Fatalf("refusals = %#v, want none", got)
+		}
+		merger.MergeFile(file, result.Empty, result.Gen, merger.PostResolve, lang.Kinds(), nil)
+		return string(file.Format())
+	}
+	once := run(build)
+	if again := run(once); again != once {
+		t.Errorf("a second run changed\n%s\nto\n%s", once, again)
+	}
+	return once
+}
+
+func CheckMergedDeps(t *testing.T, newLanguage func() language.Language, files map[string]string, build, want string) string {
+	t.Helper()
+	merged := MergeDeps(t, newLanguage, files, build)
+	deps := func(text string) string {
+		file, err := rule.LoadData("BUILD.bazel", "app", []byte(text))
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, r := range file.Rules {
+			if expr := r.Attr("deps"); expr != nil {
+				return bzl.FormatString(expr)
+			}
+		}
+		return ""
+	}
+	formatted, err := bzl.ParseBuild("BUILD.bazel", []byte("x(deps = "+want+")\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, want := deps(merged), deps(string(bzl.Format(formatted))); got != want {
+		t.Errorf("deps = %s, want %s", got, want)
+	}
+	return merged
+}
+
+type Step struct {
+	Write        map[string]string
+	Remove       []string
+	Replace, New string
+	Want         map[string]string
+}
+
+func Rerun(t *testing.T, newLanguage func() language.Language, build string, steps ...Step) *rule.File {
+	t.Helper()
+	const rel = "pkg/demo"
+	root := t.TempDir()
+	dir := filepath.Join(root, filepath.FromSlash(rel))
+	format := func(expr bzl.Expr) string {
+		return strings.NewReplacer(",\n]", "]", ",\n}", "}", "\n", "", " ", "").Replace(bzl.FormatString(expr))
+	}
+	var merged *rule.File
+	for i, step := range steps {
+		WriteAll(t, dir, step.Write)
+		for _, name := range step.Remove {
+			if err := os.Remove(filepath.Join(dir, filepath.FromSlash(name))); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if !strings.Contains(build, step.Replace) {
+			t.Fatalf("step %d: %q is not in\n%s", i, step.Replace, build)
+		}
+		build = strings.Replace(build, step.Replace, step.New, 1)
+		Write(t, dir, "BUILD.bazel", build)
+		args := Args(t, rel, nil, nil)
+		args.Config.RepoRoot, args.Dir = root, dir
+		args.Config.Exts = map[string]any{}
+		entries, err := os.ReadDir(dir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, entry := range entries {
+			if entry.IsDir() {
+				args.Subdirs = append(args.Subdirs, entry.Name())
+			} else {
+				args.RegularFiles = append(args.RegularFiles, entry.Name())
+			}
+		}
+		merged = Merge(t, newLanguage, args, build)
+		build = string(merged.Format())
+		got := map[string]string{}
+		for _, r := range merged.Rules {
+			got[r.Name()] = r.Kind()
+			for _, key := range r.AttrKeys() {
+				got[r.Name()+"."+key] = format(r.Attr(key))
+			}
+		}
+		for key, want := range step.Want {
+			if got[key] != want {
+				t.Errorf("step %d: %s = %s, want %s in\n%s", i, key, got[key], want, build)
+			}
+		}
+	}
+	return merged
+}
+
 func Generate(t testing.TB, lang language.Language, files map[string]string, regular []string) language.GenerateResult {
 	t.Helper()
 	return GenerateAt(t, lang, "pkg/demo", files, regular)
@@ -83,18 +250,38 @@ func CheckRootLibrary(t *testing.T, lang language.Language, kind string, files m
 	}
 }
 
-func Refusal(t testing.TB, lang language.Language) string {
+func refusals(t testing.TB, lang language.Language) []string {
 	t.Helper()
 	lm, ok := lang.(language.LifecycleManager)
 	if !ok {
 		t.Fatalf("%T does not implement language.LifecycleManager", lang)
 	}
 	lm.AfterResolvingDeps(context.Background())
-	got := common.Errors.Take()
-	if len(got) != 1 {
-		t.Fatalf("refusals = %#v, want exactly one", got)
+	return common.Messages(common.Errors.Take())
+}
+
+func WantRefusals(t testing.TB, lang language.Language, want []string) {
+	t.Helper()
+	WantMessages(t, refusals(t, lang), want)
+}
+
+func WantMessages(t testing.TB, got, want []string) {
+	t.Helper()
+	if len(got) != len(want) {
+		t.Fatalf("messages = %q, want %q", got, want)
 	}
-	return got[0].Message
+	for i := range want {
+		WantRefusal(t, got[i], want[i])
+	}
+}
+
+func Refusal(t testing.TB, lang language.Language) string {
+	t.Helper()
+	got := refusals(t, lang)
+	if len(got) != 1 {
+		t.Fatalf("refusals = %q, want exactly one", got)
+	}
+	return got[0]
 }
 
 func Refuse(t testing.TB, lang language.Language, files map[string]string, regular []string) string {
@@ -104,6 +291,48 @@ func Refuse(t testing.TB, lang language.Language, files map[string]string, regul
 		t.Fatalf("generated %d rules, want 0 with a recorded failure", len(result.Gen))
 	}
 	return Refusal(t, lang)
+}
+
+func ReplaceWithDirectory(t testing.TB, name string) {
+	t.Helper()
+	if err := os.Remove(name); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(name, 0o755); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func CheckReads(t *testing.T, newLang func() language.Language, file string, setup func(t *testing.T) language.GenerateArgs) {
+	t.Helper()
+	for _, tc := range []struct {
+		name   string
+		change func(t testing.TB, name string)
+		want   []string
+	}{
+		{"readable", func(testing.TB, string) {}, nil},
+		{"missing", func(t testing.TB, name string) {
+			if err := os.Remove(name); err != nil {
+				t.Fatal(err)
+			}
+		}, nil},
+		{"unreadable", ReplaceWithDirectory, []string{": read " + path.Base(file) + ": "}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			args := setup(t)
+			if args.Config.Exts == nil {
+				args.Config.Exts = map[string]interface{}{}
+			}
+			common.CacheDirs(args.Config)
+			if !common.IsFile(args.Config, file) {
+				t.Fatalf("%s is not a file", file)
+			}
+			tc.change(t, filepath.Join(args.Config.RepoRoot, filepath.FromSlash(file)))
+			lang := newLang()
+			lang.GenerateRules(args)
+			WantRefusals(t, lang, tc.want)
+		})
+	}
 }
 
 func ParsedPackage(parsed common.ParsedSource) (string, error) {
@@ -176,6 +405,44 @@ func CheckMavenInstall(t *testing.T, newLanguage func() language.Language, kind 
 				Deps:       tc.want,
 			})
 		})
+	}
+}
+
+func CheckUnreadableSource(t *testing.T, newLanguage func() language.Language, kind, attr, src string) {
+	t.Helper()
+	for _, tc := range []struct {
+		name  string
+		files map[string]string
+		want  []string
+	}{
+		{"missing", nil, nil},
+		{"unreadable", map[string]string{"pkg/" + src + "/child": ""}, []string{"read " + src + ":"}},
+	} {
+		t.Run(attr+" "+tc.name, func(t *testing.T) {
+			root := t.TempDir()
+			WriteAll(t, root, tc.files)
+			f := rule.EmptyFile(filepath.Join(root, "pkg", "BUILD.bazel"), "pkg")
+			r := rule.NewRule(kind, "pkg")
+			r.SetAttr(attr, []string{src})
+			r.Insert(f)
+			common.Errors.Reset()
+			lang := newLanguage()
+			lang.Imports(&config.Config{RepoRoot: root}, r, f)
+			lang.(language.LifecycleManager).AfterResolvingDeps(context.Background())
+			WantErrors(t, common.Messages(common.Errors.Take()), tc.want...)
+		})
+	}
+}
+
+func WantErrors(t testing.TB, got []string, want ...string) {
+	t.Helper()
+	if len(got) != len(want) {
+		t.Fatalf("errors = %q, want one for each of %q", got, want)
+	}
+	for i, w := range want {
+		if !strings.Contains(got[i], w) {
+			t.Errorf("error %d = %q, want it to contain %q", i, got[i], w)
+		}
 	}
 }
 

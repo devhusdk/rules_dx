@@ -21,7 +21,6 @@ exports_files(
 quality_family(
     name = "cc_syntax_family",
     disabled = [
-        "audit",
         "format",
         "lint",
     ],
@@ -40,7 +39,6 @@ workspace_policy(
 
 quality_family(
     name = "objc_family",
-    disabled = ["audit"],
     family_id = "objc",
     format = ["clang_format"],
     lint = ["clang_tidy"],
@@ -65,7 +63,6 @@ dx_tool_config(
 quality_family(
     name = "cc_tidy_family",
     disabled = [
-        "audit",
         "format",
         "typecheck",
     ],
@@ -177,6 +174,29 @@ cc_library(
     deps = [":dep"],
 )
 
+dx_cc_library(
+    name = "tidy_gated",
+    srcs = ["tidy_gated.c"],
+    aspect_hints = [":tidy_config"],
+    tags = ["manual"],
+)
+
+dx_cc_library(
+    name = "tidy_gated_windows",
+    srcs = ["tidy_gated.c"],
+    aspect_hints = [":tidy_config"],
+    platforms = ["windows_x86_64"],
+    tags = ["manual"],
+)
+
+cc_library(
+    name = "external_type_dirty",
+    srcs = ["external_type_dirty.c"],
+    aspect_hints = [":tidy_config"],
+    tags = ["manual"],
+    deps = ["@c_app_cjson//:cjson"],
+)
+
 cc_library(
     name = "tidy_crt",
     srcs = ["tidy_crt.c"],
@@ -193,6 +213,17 @@ cc_library(
         "//core/quality/testdata:__pkg__",
         "//core/quality/tests:__pkg__",
     ],
+    deps = [":dep"],
+)
+
+cc_library(
+    name = "two_sources",
+    srcs = [
+        "clean.c",
+        "dirty.c",
+    ],
+    copts = ["-DCLEAN_OFFSET=1"],
+    tags = ["manual"],
     deps = [":dep"],
 )
 

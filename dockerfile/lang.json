@@ -8,7 +8,8 @@
   "lockfiles": [],
   "tools": [
     "hadolint",
-    "prettier"
+    "prettier",
+    "trivy_config"
   ],
   "platforms": [
     "linux_arm64",
@@ -21,10 +22,10 @@
   "quality": {
     "bzl": "dockerfile/private/quality:dockerfile.bzl",
     "defaults": {
-      "audit": [],
       "format": [],
       "lint": [
         "hadolint",
+        "trivy_config",
         "typos"
       ],
       "typecheck": []

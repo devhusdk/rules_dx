@@ -3,7 +3,7 @@
 load("@bazel_skylib//lib:paths.bzl", "paths")
 load("//core:rlocation.bzl", "repo_relative_path")
 load("//core/quality:sources.bzl", "language_helper_admits")
-load("//tools/docs/ir:shard.bzl", "extract_shard_action")
+load("//tools/docs/ir:shard.bzl", "extract_shard_action", "scratch_path")
 
 visibility("private")
 
@@ -67,10 +67,9 @@ def python_shard_action(ctx, info, package, docstyle, stem, driver_tool, extract
     roots.set_param_file_format("multiline")
     roots.add_all(info.imports)
     ctx.actions.write(imports, roots)
-    pyroot = ctx.actions.declare_directory(stem + ".pyroot")
-    root = pyroot.path
     manifest = ctx.actions.declare_file(stem + ".srcs.tsv")
     json = ctx.actions.declare_file(stem + ".griffe.json")
+    root = scratch_path(json, stem, ".pyroot")
     driver = ctx.actions.args()
     driver.add("--root", root)
     driver.add("--package", package)
@@ -86,7 +85,7 @@ def python_shard_action(ctx, info, package, docstyle, stem, driver_tool, extract
         executable = driver_tool,
         arguments = [driver],
         inputs = depset([sources, imports], transitive = [info.transitive_sources]),
-        outputs = [json, manifest, pyroot],
+        outputs = [json, manifest],
         mnemonic = "DxDocsGriffe",
         progress_message = "Reading Python API docs for %{label}",
         use_default_shell_env = False,

@@ -1,0 +1,89 @@
+Upstream: held (periareon/rules_julia)
+diff --git a/julia/pkg/tests/manifest_toml/artifacts_test.bzl b/julia/pkg/tests/manifest_toml/artifacts_test.bzl
+--- a/julia/pkg/tests/manifest_toml/artifacts_test.bzl
++++ b/julia/pkg/tests/manifest_toml/artifacts_test.bzl
+@@ -202,6 +202,32 @@
+     data = choose_variants(artifacts["Data"])
+     asserts.equals(env, [""], data.selected.keys())
+ 
++    # Windows aarch64 runs the x86_64 Julia, so it gets the x86_64 variants
++    # and never the native ones.
++    windows = [
++        {"sha256": "w-aarch64", "tags": {"arch": "aarch64", "os": "windows"}},
++        {"sha256": "w-i686", "tags": {"arch": "i686", "os": "windows"}},
++        {"sha256": "w-x86_64", "tags": {"arch": "x86_64", "os": "windows"}},
++    ]
++    everywhere = choose_variants(windows)
++    asserts.equals(
++        env,
++        {
++            "platform__windows_aarch64": ["w-x86_64"],
++            "platform__windows_i686": ["w-i686"],
++            "platform__windows_x86_64": ["w-x86_64"],
++        },
++        {name: [v["sha256"] for v in choice.variants] for name, choice in everywhere.selected.items()},
++    )
++    asserts.equals(
++        env,
++        ["@platforms//os:windows", "@platforms//cpu:aarch64"],
++        everywhere.selected["platform__windows_aarch64"].key.constraint_values,
++    )
++    asserts.equals(env, ["w-aarch64"], [variant["sha256"] for variant, _reason in everywhere.skipped])
++    asserts.equals(env, ["platform__windows_aarch64"], choose_variants(windows, ["aarch64-windows"]).selected.keys())
++    asserts.equals(env, ["platform__windows_x86_64"], choose_variants(windows, ["x86_64-windows"]).selected.keys())
++
+     return unittest.end(env)
+ 
+ _choose_variants_test = unittest.make(_choose_variants_test_impl)
+diff --git a/julia/private/platforms.bzl b/julia/private/platforms.bzl
+--- a/julia/private/platforms.bzl
++++ b/julia/private/platforms.bzl
+@@ -187,6 +187,20 @@
+     versions = [_version_tuple(extra[key]) for key in sorted(extra.keys())]
+     return (-len(extra), versions)
+ 
++def _loading_platforms(tags):
++    """Return the tags of the platforms whose Julia loads a variant.
++
++    Julia has no Windows build for `aarch64`. The `x86_64` one runs there under
++    emulation, so it loads the `x86_64` variants and cannot load native ones.
++    """
++    if tags.get("os") != "windows":
++        return [tags]
++    if tags.get("arch") == "aarch64":
++        return []
++    if tags.get("arch") == "x86_64":
++        return [tags, tags | {"arch": "aarch64"}]
++    return [tags]
++
+ def choose_variants(variants, platforms = []):
+     """Pick the variants to offer for every selectable platform.
+ 
+@@ -209,15 +223,18 @@
+     groups = {}
+     skipped = []
+     for variant in variants:
+-        tags = variant["tags"]
+-        if platforms and "os" in tags and "{}-{}".format(tags.get("arch"), tags["os"]) not in platforms:
+-            skipped.append((variant, "platform `{}-{}` is not in `platforms`".format(tags.get("arch"), tags["os"])))
+-            continue
+-        key = selection_key(tags)
+-        if not key.supported:
+-            skipped.append((variant, key.reason))
+-            continue
+-        groups.setdefault(key.name, (key, {}))[1].setdefault(abi_suffix(variant["tags"]), []).append(variant)
++        loading = _loading_platforms(variant["tags"])
++        if not loading:
++            skipped.append((variant, "Julia runs as `x86_64` on Windows `aarch64`"))
++        for tags in loading:
++            if platforms and "os" in tags and "{}-{}".format(tags.get("arch"), tags["os"]) not in platforms:
++                skipped.append((variant, "platform `{}-{}` is not in `platforms`".format(tags.get("arch"), tags["os"])))
++                continue
++            key = selection_key(tags)
++            if not key.supported:
++                skipped.append((variant, key.reason))
++                continue
++            groups.setdefault(key.name, (key, {}))[1].setdefault(abi_suffix(tags), []).append(variant)
+ 
+     selected = {}
+     for name, (key, by_abi) in groups.items():

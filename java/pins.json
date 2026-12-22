@@ -58,6 +58,15 @@
         "https://github.com/bell-sw/Liberica/releases/download/17.0.21.1+5/bellsoft-jdk17.0.21.1+5-windows-amd64-lite.zip"
       ]
     },
+    "dx_javabuilder_blaze_javac_main": {
+      "version": "v23.0",
+      "type": "file",
+      "path": "src/java_tools/buildjar/java/com/google/devtools/build/buildjar/javac/BlazeJavacMain.java",
+      "sha256": "ae01eb63303689401d2ce36dba2668d1feb253ce3a8fba1ccaef2e8b23edc6f1",
+      "urls": [
+        "https://raw.githubusercontent.com/bazelbuild/bazel/03f98ec855ba2cddafcff3b199b3dc87a89dc98d/src/java_tools/buildjar/java/com/google/devtools/build/buildjar/javac/BlazeJavacMain.java"
+      ]
+    },
     "dx_javabuilder_build_request": {
       "version": "v23.0",
       "type": "file",

@@ -10,8 +10,8 @@ visibility(["//cc/tests"])
 
 CC_TOOLCHAIN_TYPE = "@bazel_tools//tools/cpp:toolchain_type"
 
-_GCC = str(Label("//cc/private/toolchain:gcc_selected"))
-_MSVC = str(Label("//cc/private/toolchain:msvc_selected"))
+_GCC = str(Label("//cc:gcc_selected"))
+_MSVC = str(Label("//cc:msvc_selected"))
 _MSVC_EXEC_TOOLCHAIN_TYPE = str(Label("//cc/private/toolchain/msvc:exec_toolchain_type"))
 _ON = str(Label("//config:toolchains_on"))
 _GATE = str(Label("//config:toolchains_gate"))
@@ -105,14 +105,13 @@ def _fuzzer():
 def _apple():
     return sorted([
         _entry(
-            name = "xcode_" + arch + "_" + cpu,
-            exec_compatible_with = _platform("macos", cpu),
+            name = "xcode_" + arch,
+            exec_compatible_with = ["@platforms//os:macos"],
             target_compatible_with = apple_constraints(arch),
             target_settings = [_GATE],
             toolchain = "@apple_support//toolchain",
         )
         for arch in APPLE_PLATFORMS.keys()
-        for cpu in ["arm64", "x86_64"]
     ], key = lambda e: e.name)
 
 def _clang_cl():
@@ -128,7 +127,7 @@ def _clang_cl():
         for (target_os, target_cpu) in WINDOWS_TARGETS
     ], key = lambda e: e.name)
 
-def _llvm_pair(prefix, exec_os, exec_cpu, target_os, target_cpu, stage_setting, cc_toolchain, msvc_execs):
+def _llvm_pair(prefix, exec_os, exec_cpu, target_os, target_cpu, stage_setting, cc_toolchain, msvc_execs = []):
     name = "llvm_{}{}_{}_to_{}_{}".format(prefix, exec_os, exec_cpu, target_os, target_cpu)
     settings = [_ON, stage_setting]
     if target_os == "windows":
@@ -160,7 +159,6 @@ def _llvm():
                 target_cpu,
                 _STAGE0,
                 "@llvm//toolchain:{}_{}_cc_toolchain".format(exec_os, exec_cpu),
-                MSVC_TARGET_STAGE0_SUPPORTED_EXECS,
             ))
     return sorted(entries, key = lambda e: e.name)
 
@@ -177,7 +175,7 @@ def cc_hub_bootstrap_entries():
                     target_os,
                     target_cpu,
                     stage_setting,
-                    "@llvm//toolchain:{}_{}_{}_cc_toolchain".format(stage, exec_os, exec_cpu),
+                    "@llvm//toolchain/bootstrap:{}_{}_{}_cc_toolchain".format(stage, exec_os, exec_cpu),
                     MSVC_TARGET_BOOTSTRAP_SUPPORTED_EXECS,
                 ))
     return sorted(entries, key = lambda e: e.name)

@@ -1,5 +1,6 @@
 pub mod ansible;
 pub mod beam;
+pub mod bicep;
 pub mod cc;
 pub mod common;
 pub mod dart;

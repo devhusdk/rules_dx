@@ -1,4 +1,5 @@
 Upstream: hermeticbuild/rules_rs#434, hermeticbuild/rules_rs#435
+Why: The clippy, rustfmt and rust-analyzer repositories link the `lib/` of the rustc repository beside their binaries and alias its `rustc_driver_lib`, which holds `lib/` and the `bin/` DLLs without the libLLVM links for `rust-objcopy`, instead of downloading the rustc component again, so Clippy and rustfmt actions stage one copy of `librustc_driver` and `libLLVM`, and the clippy, rustfmt and rust-analyzer repositories are each about 370 MB smaller
 diff --git a/rs/private/rust_repository_utils.bzl b/rs/private/rust_repository_utils.bzl
 --- a/rs/private/rust_repository_utils.bzl
 +++ b/rs/private/rust_repository_utils.bzl

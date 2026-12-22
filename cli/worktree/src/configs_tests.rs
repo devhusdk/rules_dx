@@ -1,5 +1,5 @@
 use super::configs::{STALE_CONFIG_SECS, stale_configs};
-use super::host::{Host as _, OutputBase};
+use super::host::{Host as _, OutputBase, UnseenServers};
 use super::ops;
 use super::pool::Pool;
 use crate::tests::*;
@@ -91,6 +91,7 @@ fn read_only(path: &Path) {
     let mut permissions = std::fs::metadata(path).expect("entry").permissions();
     permissions.set_readonly(true);
     std::fs::set_permissions(path, permissions).expect("read-only");
+    dx_test_scratch::obey_permissions();
 }
 
 #[test]
@@ -172,10 +173,9 @@ fn prune_keeps_a_stale_config_while_another_process_uses_its_output_base() {
 }
 
 #[test]
-fn prune_in_a_container_keeps_a_stale_config_of_a_server_it_cannot_see() {
+fn prune_keeps_a_stale_config_of_a_server_it_cannot_see() {
     prune_keeps_a_stale_config_of_a_base_in_use(|host, base| {
-        host.contained
-            .store(true, core::sync::atomic::Ordering::SeqCst);
+        *host.unseen.lock().expect("unseen") = UnseenServers::Any;
         name_a_server(base);
     });
 }
@@ -262,11 +262,10 @@ fn low_disk_reclaim_drops_stale_configs_of_other_slots_only() {
         .expect("low disk");
     assert!(
         reclaimed
-            .warning
             .message
             .contains("removed 1 stale config dir(s) inside a slot"),
         "{}",
-        reclaimed.warning.message
+        reclaimed.message
     );
     assert!(!other.exists());
     assert!(building.exists(), "the slot that builds keeps its configs");

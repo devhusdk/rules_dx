@@ -22,7 +22,7 @@ AvailableLibraries.1.SupportedArchitectures.0=arm64
 AvailableLibraries.1.SupportedArchitectures.1=x86_64
 ";
 
-const SLICES: &str = "device/arm64,simulator/arm64,simulator/x86_64";
+const SLICES: &str = "ios_arm64,ios_sim_arm64,ios_sim_x86_64";
 
 const DEVICE: &str = "Share.xcframework/ios-arm64/Share.framework";
 const SIMULATOR: &str = "Share.xcframework/ios-arm64_x86_64-simulator/Share.framework";
@@ -210,12 +210,12 @@ fn a_truthful_xcframework_records_every_slice_and_is_published() {
         "xcframework=Share
 bundle_id=com.example.share
 version=1.4
-deployment=17.0
+min_os=17.0
 xcode=16.4.0.16F6
 resources=rates.txt
-slice=device/arm64 library=ios-arm64 platform=iphoneos minos=17.0 install_name=@rpath/Share.framework/Share
-slice=simulator/arm64 library=ios-arm64_x86_64-simulator platform=iphonesimulator minos=17.0 install_name=@rpath/Share.framework/Share
-slice=simulator/x86_64 library=ios-arm64_x86_64-simulator platform=iphonesimulator minos=17.0 install_name=@rpath/Share.framework/Share
+slice=ios_arm64 library=ios-arm64 platform=iphoneos minos=17.0 install_name=@rpath/Share.framework/Share
+slice=ios_sim_arm64 library=ios-arm64_x86_64-simulator platform=iphonesimulator minos=17.0 install_name=@rpath/Share.framework/Share
+slice=ios_sim_x86_64 library=ios-arm64_x86_64-simulator platform=iphonesimulator minos=17.0 install_name=@rpath/Share.framework/Share
 "
     );
     assert_eq!(fs::read(&checked.out).unwrap(), checked.archive);
@@ -232,8 +232,8 @@ slice=simulator/x86_64 library=ios-arm64_x86_64-simulator platform=iphonesimulat
 fn missing_and_undeclared_slices_fail() {
     let mut tree = Tree::new();
     rejects(
-        &check_with(&tree, "device/arm64,simulator/arm64", "rates.txt"),
-        "Share.xcframework carries the undeclared slice simulator/x86_64",
+        &check_with(&tree, "ios_arm64,ios_sim_arm64", "rates.txt"),
+        "Share.xcframework carries the undeclared slice ios_sim_x86_64",
     );
 
     tree.set(
@@ -248,7 +248,7 @@ fn missing_and_undeclared_slices_fail() {
     tree.set(&format!("{SIMULATOR}/Share.archs"), "arm64");
     rejects(
         &check(&tree),
-        "Share.xcframework misses the declared slice simulator/x86_64",
+        "Share.xcframework misses the declared slice ios_sim_x86_64",
     );
 }
 
@@ -268,7 +268,7 @@ fn a_slice_listed_twice_fails() {
     );
     rejects(
         &check(&tree),
-        "slice simulator/arm64 appears in more than one library",
+        "slice ios_sim_arm64 appears in more than one library",
     );
 }
 
@@ -281,7 +281,7 @@ fn a_slice_built_for_the_other_platform_fails() {
     );
     rejects(
         &check(&tree),
-        "slice simulator/arm64 declares build platform '2', want 7 for iphonesimulator",
+        "slice ios_sim_arm64 declares build platform '2', want 7 for iphonesimulator",
     );
 
     tree.set(
@@ -290,17 +290,17 @@ fn a_slice_built_for_the_other_platform_fails() {
     );
     rejects(
         &check(&tree),
-        "slice simulator/arm64 declares build platform '2 7', want 7 for iphonesimulator",
+        "slice ios_sim_arm64 declares build platform '2 7', want 7 for iphonesimulator",
     );
 }
 
 #[test]
-fn a_slice_above_the_framework_deployment_fails() {
+fn a_slice_above_the_framework_min_os_fails() {
     let mut tree = Tree::new();
     tree.set(&format!("{DEVICE}/Share.arm64.loads"), &loads("2", "18.0"));
     rejects(
         &check(&tree),
-        "slice device/arm64 needs iOS 18.0, above the framework deployment 17.0",
+        "slice ios_arm64 needs iOS 18.0, above the framework min_os 17.0",
     );
 
     tree.set(
@@ -309,7 +309,7 @@ fn a_slice_above_the_framework_deployment_fails() {
     );
     rejects(
         &check(&tree),
-        "slice device/arm64 declares no minimum iOS version",
+        "slice ios_arm64 declares no minimum iOS version",
     );
 }
 
@@ -405,7 +405,7 @@ fn wrong_bundle_metadata_and_install_names_fail() {
     );
     rejects(
         &check(&tree),
-        "slice device/arm64 installs as '@rpath/libShare.dylib', want @rpath/Share.framework/Share",
+        "slice ios_arm64 installs as '@rpath/libShare.dylib', want @rpath/Share.framework/Share",
     );
 }
 

@@ -1,0 +1,134 @@
+Upstream: held (lukasoyen/bazel_linux_packages)
+Why: A macOS host unpacks the pinned Debian and Ubuntu packages with its own `tar` and `ln` and the pinned macOS zstd and Bazel unpacks the package indices, so a macOS build for Linux has the Ubuntu sysroot; upstream unpacks with a Linux busybox only. `patchelf` is fetched only for a sysroot that sets `fix_rpath_with_patchelf`
+diff --git a/MODULE.bazel b/MODULE.bazel
+index f031c2c..63e387a 100644
+--- a/MODULE.bazel
++++ b/MODULE.bazel
+@@ -44,6 +44,8 @@ http_archive(
+ )
+ 
+ bazel_lib_toolchains = use_extension("@bazel_lib//lib:extensions.bzl", "toolchains")
++use_repo(bazel_lib_toolchains, "zstd_darwin_amd64")
++use_repo(bazel_lib_toolchains, "zstd_darwin_arm64")
+ use_repo(bazel_lib_toolchains, "zstd_linux_amd64")
+ use_repo(bazel_lib_toolchains, "zstd_linux_arm64")
+ 
+diff --git a/apt/private/deb_install.bzl b/apt/private/deb_install.bzl
+index 7907b38..d8e5f2b 100644
+--- a/apt/private/deb_install.bzl
++++ b/apt/private/deb_install.bzl
+@@ -261,8 +261,8 @@ def is_install_reproducible(attrs):
+     return not (absolute_interpreter or attrs.add_files or attrs.post_install_cmd)
+ 
+ def _deb_install_impl(rctx):
+-    busybox = util.get_host_tool(rctx, "busybox", "bin/busybox")
+-    patchelf = util.get_host_tool(rctx, "patchelf", "bin/patchelf")
++    busybox = util.get_applet_runner(rctx)
++    patchelf = util.get_host_tool(rctx, "patchelf", "bin/patchelf") if rctx.attr.fix_rpath_with_patchelf else None
+     zstd = util.get_host_tool(rctx, "zstd", "zstd")
+     index = json.decode(rctx.read(util.get_repo_path(rctx, rctx.attr.source, "index.json")))
+     interpreter_path = None
+diff --git a/apt/private/deb_repository.bzl b/apt/private/deb_repository.bzl
+--- a/apt/private/deb_repository.bzl
++++ b/apt/private/deb_repository.bzl
+@@ -5,12 +5,7 @@
+ 
+ # Try the most common index formats first. Keep the archive for Bazel's cache
+ # and overwrite the decompressed Packages file on a retry.
+-_DECOMPRESS = {
+-    ".xz": ["xz", "-d", "-k", "-f"],
+-    ".gz": ["gzip", "-d", "-k", "-f"],
+-    ".bz2": ["bzip2", "-d", "-k", "-f"],
+-    "": ["true"],
+-}
++_INDEX_FORMATS = [".xz", ".gz", ".bz2", ""]
+ 
+ def _index_url(uri, dist, comp, arch):
+     return "{}/dists/{}/{}/binary-{}/Packages".format(uri, dist, comp, arch)
+@@ -18,12 +13,11 @@
+ def _fetch_package_index(rctx, url, dist, comp, arch, integrity, check_for_failure = True):
+     target_triple = "{dist}/{comp}/{arch}".format(dist = dist, comp = comp, arch = arch)
+     base_url = _index_url(url, dist, comp, arch)
+-    busybox = util.get_host_tool(rctx, "busybox", "bin/busybox")
+     failed_attempts = []
+ 
+     updated_integrity = {}
+ 
+-    for (ext, cmd) in _DECOMPRESS.items():
++    for ext in _INDEX_FORMATS:
+         output = "{}/Packages{}".format(target_triple, ext)
+         dist_url = base_url + ext
+         download = rctx.download(
+@@ -32,30 +26,24 @@
+             integrity = integrity.get(dist_url, ""),
+             allow_fail = True,
+         )
+-        decompress_r = None
+         if download.success:
+-            decompress_r = rctx.execute([busybox] + cmd + [output])
+-            if decompress_r.return_code == 0:
+-                updated_integrity[dist_url] = download.integrity
+-                break
++            if ext:
++                rctx.extract(output, output = target_triple)
++            updated_integrity[dist_url] = download.integrity
++            break
+ 
+         # Failed downloads can leave partial files. Do not include those in a
+         # reproducible repository when a later archive format succeeds.
+         if hasattr(rctx, "delete"):  # Module extensions already use a scratch directory.
+             rctx.delete(output)
+             rctx.delete("{}/Packages".format(target_triple))
+-        failed_attempts.append((dist_url, download, decompress_r))
+-
+-    if check_for_failure and len(failed_attempts) == len(_DECOMPRESS):
+-        attempt_messages = []
+-        for (url, download, decompress) in failed_attempts:
+-            reason = "unknown"
+-            if not download.success:
+-                reason = "Download failed. See warning above for details."
+-            elif decompress.return_code != 0:
+-                reason = "Decompression failed with non-zero exit code.\n\n{}\n{}".format(decompress.stderr, decompress.stdout)
++        failed_attempts.append(dist_url)
+ 
+-            attempt_messages.append("""\n*) Failed '{}'\n\n{}""".format(url, reason))
++    if check_for_failure and len(failed_attempts) == len(_INDEX_FORMATS):
++        attempt_messages = [
++            "\n*) Failed '{}'\n\nDownload failed. See warning above for details.".format(url)
++            for url in failed_attempts
++        ]
+ 
+         fail("""
+ ** Tried to download {} different package indices and all failed.
+@@ -288,7 +276,7 @@
+     pins = {}
+     for dist, comp, arch in _indices(cfg):
+         base = _index_url(source["uri"], dist, comp, arch)
+-        for ext in _DECOMPRESS:
++        for ext in _INDEX_FORMATS:
+             url = base + ext
+             if integrity.get(url):
+                 pins[url] = integrity[url]
+diff --git a/apt/private/util.bzl b/apt/private/util.bzl
+index a4d8618..dc27419 100644
+--- a/apt/private/util.bzl
++++ b/apt/private/util.bzl
+@@ -54,11 +54,18 @@ def _get_host_tool(rctx, repo, name):
+         name,
+     ))))
+ 
++def _get_applet_runner(rctx):
++    """Returns the program that runs `tar`, `ln` and `find` by name: the pinned busybox, or on macOS, which busybox has no build for, `env` with the tools of the system."""
++    if repo_utils.is_darwin(rctx):
++        return "/usr/bin/env"
++    return _get_host_tool(rctx, "busybox", "bin/busybox")
++
+ util = struct(
+     sanitize = _sanitize,
+     set_dict = _set_dict,
+     get_dict = _get_dict,
+     warning = _warning,
+     get_repo_path = _get_repo_path,
++    get_applet_runner = _get_applet_runner,
+     get_host_tool = _get_host_tool,
+ )

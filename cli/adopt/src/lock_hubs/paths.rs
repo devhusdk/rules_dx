@@ -1,4 +1,8 @@
+use crate::AdoptError;
+use crate::module_pin::read_build_file;
+use dx_atomic_fs::path_io::if_exists;
 use std::fs;
+use std::io;
 use std::path::Path;
 
 fn clean_rel(path: &str) -> &str {
@@ -14,15 +18,11 @@ pub(super) fn dir_label(dir: &str, file: &str) -> String {
 }
 
 #[inline]
-#[must_use]
-pub fn gazelle_excludes(root: &Path, dir: &str) -> Vec<String> {
-    let Some(build) = ["BUILD.bazel", "BUILD"]
-        .iter()
-        .find_map(|name| fs::read_to_string(root.join(dir).join(name)).ok())
-    else {
-        return Vec::new();
+pub fn gazelle_excludes(root: &Path, dir: &str) -> Result<Vec<String>, AdoptError> {
+    let Some((_, build)) = read_build_file(root, dir)? else {
+        return Ok(Vec::new());
     };
-    build
+    Ok(build
         .lines()
         .filter_map(|line| line.trim().strip_prefix("# gazelle:exclude"))
         .filter_map(|rest| rest.split_whitespace().next().map(clean_rel))
@@ -33,24 +33,30 @@ pub fn gazelle_excludes(root: &Path, dir: &str) -> Vec<String> {
                 format!("{dir}/{target}")
             }
         })
-        .collect()
+        .collect())
 }
 
 pub(super) fn root_label(file: &str) -> String {
     format!("//:{file}")
 }
 
-pub(crate) fn root_match(root: &Path, pattern: &str) -> Option<String> {
+pub(crate) fn root_match(root: &Path, pattern: &str) -> io::Result<Option<String>> {
     let Some(suffix) = pattern.strip_prefix('*') else {
-        return root.join(pattern).is_file().then(|| pattern.to_owned());
+        let found = if_exists(fs::metadata(root.join(pattern)))?;
+        return Ok(found
+            .is_some_and(|meta| meta.is_file())
+            .then(|| pattern.to_owned()));
     };
-    let mut names: Vec<String> = fs::read_dir(root)
-        .ok()?
-        .flatten()
-        .filter(|entry| entry.file_type().is_ok_and(|kind| kind.is_file()))
-        .map(|entry| entry.file_name().to_string_lossy().into_owned())
-        .filter(|name| name.ends_with(suffix) && name != suffix)
-        .collect();
-    names.sort();
-    names.into_iter().next()
+    let Some(entries) = if_exists(fs::read_dir(root))? else {
+        return Ok(None);
+    };
+    let mut names = Vec::new();
+    for listed in entries {
+        let entry = listed?;
+        let name = entry.file_name().to_string_lossy().into_owned();
+        if name.ends_with(suffix) && name != suffix && entry.file_type()?.is_file() {
+            names.push(name);
+        }
+    }
+    Ok(names.into_iter().min())
 }

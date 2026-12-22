@@ -2,7 +2,6 @@
 mod tests {
     use dx_test_scratch::TempDir;
     use dx_testing::CommandExt as _;
-    use std::path::Path;
     use std::process::Command;
 
     fn run(script: &str, work: &TempDir) -> String {
@@ -10,6 +9,7 @@ mod tests {
             .arg(dx_testing::env_file(script))
             .current_dir(work.path())
             .env("GITHUB_BASE_REF", "main")
+            .env("PATH", dx_test_git::path_with_git([]))
             .env("RUNNER_TEMP", work.path().join("temp"))
             .run_output()
             .unwrap_or_else(|error| panic!("run {script}: {error}"));
@@ -17,30 +17,18 @@ mod tests {
         dx_testing::exit_codes::stdout(&done)
     }
 
-    fn git(work: &Path, args: &[&str]) -> String {
-        let done = Command::new("git")
-            .args(["-c", "user.name=t", "-c", "user.email=t@example.com"])
-            .args(["-c", "commit.gpgsign=false"])
-            .args(args)
-            .current_dir(work)
-            .run_output()
-            .expect("run git");
-        dx_testing::assert_success(&done);
-        dx_testing::exit_codes::stdout(&done).trim().to_owned()
-    }
-
     #[test]
     fn origin_head_names_the_first_parent_of_the_merge() {
         let work = dx_test_scratch::tempdir("pin-base");
-        let root = work.path();
-        drop(git(root, &["init", "-q", "-b", "topic"]));
-        drop(git(root, &["commit", "-q", "--allow-empty", "-m", "base"]));
-        let base = git(root, &["rev-parse", "HEAD"]);
-        drop(git(root, &["commit", "-q", "--allow-empty", "-m", "merge"]));
+        let git = |args: &[&str]| dx_test_git::git_ok(work.path(), work.path(), args);
+        dx_test_git::init_branch(work.path(), work.path(), "topic");
+        drop(git(&["commit", "-q", "--allow-empty", "-m", "base"]));
+        let base = git(&["rev-parse", "HEAD"]);
+        drop(git(&["commit", "-q", "--allow-empty", "-m", "merge"]));
         drop(run("DX_PIN_BASE_SH", &work));
-        assert_eq!(git(root, &["rev-parse", "origin/HEAD"]), base);
+        assert_eq!(git(&["rev-parse", "origin/HEAD"]), base);
         assert_eq!(
-            git(root, &["symbolic-ref", "refs/remotes/origin/HEAD"]),
+            git(&["symbolic-ref", "refs/remotes/origin/HEAD"]),
             "refs/remotes/origin/main"
         );
     }

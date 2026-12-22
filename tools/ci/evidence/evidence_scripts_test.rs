@@ -222,6 +222,166 @@ mod tests {
         }
     }
 
+    fn validate(harness: &Harness, inputs: &[(&str, &str)]) -> Output {
+        dx_test_scratch::write_file(
+            harness.work(),
+            "tools/ci/input_validation/hosts.txt",
+            "linux_x86_64 ubuntu-latest\nwindows_arm64 windows-11-arm\n",
+        );
+        let output = harness.work().join("output").display().to_string();
+        let mut env = vec![
+            ("DX_PLATFORMS", r#"["linux_x86_64"]"#),
+            ("DX_SCOPE", "//a:t"),
+            ("DX_TASK", "test"),
+            ("DX_TEST_TIMEOUT", "600"),
+            ("GITHUB_OUTPUT", output.as_str()),
+        ];
+        env.extend_from_slice(inputs);
+        harness.run("DX_VALIDATE_INPUTS_SH", &[], &env)
+    }
+
+    #[test]
+    fn accepted_inputs_become_normalized_step_outputs() {
+        type Case<'a> = (&'a [(&'a str, &'a str)], [&'a str; 4]);
+        let cases: [Case<'_>; 8] = [
+            (&[], ["//a:t", "test", "", "false"]),
+            (
+                &[("DX_SCOPE", "//a/...\t//b:t\n//c:*  //d/private/...")],
+                ["//a/... //b:t //c:* //d/private/...", "test", "", "false"],
+            ),
+            (
+                &[("DX_FLAGS", "--//cc:compiler=msvc  --config=ci")],
+                ["//a:t", "test", "--//cc:compiler=msvc --config=ci", "false"],
+            ),
+            (
+                &[
+                    ("DX_DISPLAYS", "xcb,wayland"),
+                    ("DX_PLATFORMS", r#"[ "linux_x86_64", "windows_arm64" ]"#),
+                    ("DX_RELOCATE", "true"),
+                    ("DX_TASK", "build"),
+                    ("DX_WINDOWS_SYMLINKS", "off"),
+                ],
+                ["//a:t", "build", "", "true"],
+            ),
+            (
+                &[("DX_RELOCATE", "true"), ("DX_WINDOWS_SYMLINKS", "on")],
+                ["//a:t", "test", "", "true"],
+            ),
+            (
+                &[("DX_RELOCATE", "false"), ("DX_TASK", "coverage")],
+                ["//a:t", "coverage", "", "false"],
+            ),
+            (
+                &[("DX_TASK", "build_scripts")],
+                ["//a:t", "build_scripts", "", "false"],
+            ),
+            (&[("DX_TASK", "check")], ["//a:t", "check", "", "false"]),
+        ];
+        for (inputs, [scope, name, flags, relocate]) in cases {
+            let harness = Harness::new("bazel", PASS);
+            dx_testing::assert_success(&validate(&harness, inputs));
+            assert_eq!(
+                harness.read("output"),
+                format!(
+                    "scope={scope}\ntask={name}\ntest_timeout=600\nflags={flags}\nrelocate={relocate}\n"
+                )
+            );
+            assert!(harness.calls().is_empty(), "{inputs:?}");
+        }
+    }
+
+    #[test]
+    fn a_rejected_input_is_named_and_writes_no_step_output() {
+        let cases: [(&str, &[(&str, &str)]); 8] = [
+            (
+                "DX_SCOPE",
+                &[
+                    ("", "at least one target pattern"),
+                    (" \t\n", "at least one target pattern"),
+                    ("//a/... b/...", "'b/...'"),
+                    ("//a/... //$(id)", "'//$(id)'"),
+                    ("//a`id`", "'//a`id`'"),
+                    ("//a;id", "'//a;id'"),
+                    ("//a|b", "'//a|b'"),
+                    ("//\"a\"", "'//\"a\"'"),
+                    ("@other//a", "'@other//a'"),
+                    ("-//a", "'-//a'"),
+                    ("//a:", "'//a:'"),
+                    ("//a:b:c", "'//a:b:c'"),
+                    ("//a:*b", "'//a:*b'"),
+                    ("*", "'*'"),
+                ],
+            ),
+            (
+                "DX_PLATFORMS",
+                &[
+                    ("", "JSON array"),
+                    ("[]", "JSON array"),
+                    ("[1]", "JSON array"),
+                    ("[linux", "JSON array"),
+                    ("{}", "JSON array"),
+                    (r#""linux_x86_64""#, "JSON array"),
+                    (r#"[["linux_x86_64"]]"#, "JSON array"),
+                    (r#"["linux_x86_64 windows_arm64"]"#, "JSON array"),
+                    (r#"["linux_x86_64","linux_x86_64"]"#, "twice"),
+                    (r#"["plan9_x86_64"]"#, "unknown platform 'plan9_x86_64'"),
+                ],
+            ),
+            (
+                "DX_TEST_TIMEOUT",
+                &[
+                    ("", "whole seconds"),
+                    ("1.5", "whole seconds"),
+                    ("10s", "whole seconds"),
+                    ("$(id)", "whole seconds"),
+                    ("10\ntask=x", "whole seconds"),
+                ],
+            ),
+            (
+                "DX_FLAGS",
+                &[
+                    ("--output_base=x", "'--output_base=x'"),
+                    ("--config=ci --//a:b", "'--//a:b'"),
+                    ("--//a:b=", "'--//a:b='"),
+                    ("--//=b", "'--//=b'"),
+                    ("--//a:b=$(id)", "'--//a:b=$(id)'"),
+                    ("--config=", "'--config='"),
+                    ("-c", "'-c'"),
+                ],
+            ),
+            (
+                "DX_TASK",
+                &[("deploy", "'deploy'"), ("test\nflags=x", "task must be")],
+            ),
+            ("DX_DISPLAYS", &[("mir", "'mir'")]),
+            ("DX_RELOCATE", &[("yes", "'yes'")]),
+            ("DX_WINDOWS_SYMLINKS", &[("OFF", "'OFF'")]),
+        ];
+        for (name, values) in cases {
+            for &(value, says) in values {
+                assert_rejected(&[(name, value)], says);
+            }
+        }
+        for name in ["coverage", "build_scripts", "check"] {
+            assert_rejected(
+                &[("DX_RELOCATE", "true"), ("DX_TASK", name)],
+                "relocate supports test and build",
+            );
+        }
+    }
+
+    fn assert_rejected(inputs: &[(&str, &str)], says: &str) {
+        let harness = Harness::new("bazel", PASS);
+        let done = validate(&harness, inputs);
+        assert_eq!(done.status.code(), Some(1i32), "{inputs:?}");
+        let error = String::from_utf8_lossy(&done.stderr);
+        assert!(
+            error.starts_with("evidence input rejected: ") && error.contains(says),
+            "{inputs:?}: {error}"
+        );
+        assert!(!harness.work().join("output").exists(), "{inputs:?}");
+    }
+
     fn task(harness: &Harness, env: &[(&str, &str)]) -> Output {
         let mut all = vec![
             ("DX_FLAGS", "--config=x --y"),
@@ -282,17 +442,26 @@ mod tests {
         );
     }
 
+    const INSTALLED: &str =
+        "case \"$*\" in\n  'info install_base') echo /root/install/abc12 ;;\nesac\n";
+
     #[test]
     fn a_relocated_build_runs_again_in_another_output_base_and_is_compared() {
-        let harness = Harness::new("bazel", PASS);
+        let harness = Harness::new("bazel", INSTALLED);
         dx_testing::assert_success(&task(
             &harness,
-            &[("DX_RELOCATE", "true"), ("DX_TASK", "build")],
+            &[
+                ("DX_RELOCATE", "true"),
+                ("DX_TASK", "build"),
+                ("HOME", "/host/home"),
+            ],
         ));
         let work = harness.work().display();
-        let base = format!("--output_base={work}/relocated-base");
+        let base = format!(
+            "--output_user_root=/root --output_base={work}/relocated-base --noexperimental_remote_repo_contents_cache --nohome_rc --bazelrc=/host/home/.bazelrc"
+        );
         let calls = harness.calls();
-        assert_eq!(calls.len(), 6, "{calls:?}");
+        assert_eq!(calls.len(), 7, "{calls:?}");
         assert!(calls[0].starts_with("build "), "{calls:?}");
         assert!(
             calls[0].contains(&format!(
@@ -302,62 +471,282 @@ mod tests {
         );
         assert_eq!(calls[1], "shutdown");
         assert!(calls[2].ends_with("//tools/testing:action_replay_tests"));
-        assert!(calls[3].starts_with(&format!("{base} build ")), "{calls:?}");
+        assert_eq!(calls[3], "info install_base");
+        assert!(calls[4].starts_with(&format!("{base} build ")), "{calls:?}");
         assert!(
-            calls[3].contains(&format!(
+            calls[4].contains(&format!(
                 "--execution_log_compact_file={work}/evidence/relocated.exec.log"
             )),
             "{calls:?}"
         );
         assert!(
-            !calls[3].contains("--notrack_incremental_state"),
+            !calls[4].contains("--notrack_incremental_state"),
             "{calls:?}"
         );
-        assert_eq!(calls[4], format!("{base} shutdown"));
+        assert_eq!(calls[5], format!("{base} shutdown"));
         assert!(
-            calls[5].ends_with(&format!(
+            calls[6].ends_with(&format!(
                 "-- relocated {work}/evidence/first.exec.log {work}/evidence/relocated.exec.log"
             )),
             "{calls:?}"
         );
     }
 
-    const COVERED: &str = "case \"$*\" in\n  query*) echo //a:lib ;;\n  *off*starlark*) echo False ;;\n  *starlark*) echo True ;;\n  *.query) printf '%s\\n' '//a:build (abc12)' '//a:off (def34)'; exit \"${QUERY_EXIT-0}\" ;;\n  *.path) echo path ;;\nesac\n";
+    const TOOLS_AND_ENV: &str = "case \"$*\" in\n  *_file=*/first.exec.log*) seen=first ;;\n  *_file=*/relocated.exec.log*) seen=relocated ;;\n  *) exit 0 ;;\nesac\nenv > \"$RUNNER_TEMP/$seen.env\"\nfor tool in bazel env; do command -v \"$tool\"; done > \"$RUNNER_TEMP/$seen.tools\"\nwhile read -r tool; do (cd \"${tool%/*}\" && pwd -P); done < \"$RUNNER_TEMP/$seen.tools\" > \"$RUNNER_TEMP/$seen.directories\"\n[ \"$seen\" = first ] || exit \"$RELOCATED_STATUS\"\n";
+
+    const HOST: [(&str, &str); 11] = [
+        ("HOME", "/host/home"),
+        ("JAVA_HOME", "/host/java"),
+        ("LANG", "C.UTF-8"),
+        ("LOGNAME", "runner"),
+        ("TEMP", "/host/tmp"),
+        ("TMP", "/host/tmp"),
+        ("TMPDIR", "/host/tmp"),
+        ("TZ", "UTC"),
+        ("USER", "runner"),
+        ("USERNAME", "runner"),
+        ("USERPROFILE", "/host/home"),
+    ];
+
+    fn relocated_on(os: &str, status: i32) -> Harness {
+        relocated_with(os, status, 0).0
+    }
+
+    fn relocated_with(os: &str, status: i32, removal_status: i32) -> (Harness, Output) {
+        let harness = Harness::new("bazel", &format!("{INSTALLED}{TOOLS_AND_ENV}"));
+        let bin = harness.work().join("bin");
+        dx_testing::shell_script(
+            &bin.join("cygpath"),
+            "case \"$1\" in\n  -S) echo \"$RUNNER_TEMP/bin\" ;;\n  -m) printf '%s\\n' \"$3\" | sed 's#^#C:#; s#:/#;C:/#2g' ;;\n  -u) printf '%s\\n' \"$3\" | sed \"s#P:/#$RUNNER_TEMP/drive/#g; s#;#:#g\" ;;\nesac\n",
+        );
+        dx_testing::shell_script(
+            &bin.join("subst.exe"),
+            "case \"$*\" in\n  'P: C:\\') ln -s / \"$RUNNER_TEMP/drive\" ;;\n  'P: /D') rm \"$RUNNER_TEMP/drive\"; exit \"$REMOVAL_STATUS\" ;;\n  *) exit 1 ;;\nesac\n",
+        );
+        let relocated_status = status.to_string();
+        let drive_removal_status = removal_status.to_string();
+        let mut env = vec![
+            ("DX_RELOCATE", "true"),
+            ("DX_TASK", "build"),
+            ("RELOCATED_STATUS", relocated_status.as_str()),
+            ("REMOVAL_STATUS", drive_removal_status.as_str()),
+            ("RUNNER_OS", os),
+        ];
+        env.extend_from_slice(&HOST);
+        let done = task(&harness, &env);
+        assert_eq!(done.status.code(), Some(status), "{os}: {done:?}");
+        (harness, done)
+    }
 
     #[test]
-    fn build_scripts_lists_the_instances_with_coverage_on() {
-        for (exit, first) in [("0", "== //a:build (abc12)"), ("3", "INCOMPLETE")] {
-            let harness = Harness::new("bazel", COVERED);
-            let done = task(
-                &harness,
-                &[
-                    ("DX_SCOPE", "//a/..."),
-                    ("DX_TASK", "build_scripts"),
-                    ("QUERY_EXIT", exit),
-                ],
-            );
+    fn a_relocated_build_sees_another_user_home_locale_and_temp_directory() {
+        let harness = relocated_on("Linux", 0);
+        let [first, relocated] = ["first.env", "relocated.env"].map(|name| harness.read(name));
+        let mut changed: Vec<&str> = first
+            .lines()
+            .filter(|line| !relocated.lines().any(|other| other == *line))
+            .filter_map(|line| line.split_once('=').map(|(name, _)| name))
+            .collect();
+        changed.sort_unstable();
+        let mut expected: Vec<&str> = HOST.iter().map(|(name, _)| *name).collect();
+        expected.extend(["PATH", "_"]);
+        expected.sort_unstable();
+        assert_eq!(changed, expected);
+        for name in ["other-home", "other-temp"] {
+            assert!(harness.work().join(name).is_dir(), "{name}");
+        }
+        let calls = harness.calls();
+        let temp = harness.work().join("other-temp");
+        assert!(
+            calls[4].contains(&format!(" --sandbox_writable_path={} ", temp.display())),
+            "{calls:?}"
+        );
+        assert!(
+            calls[4].ends_with(
+                " --config=x --y --repo_env=JAVA_HOME=/dx-other-java --repo_contents_cache="
+            ),
+            "{calls:?}"
+        );
+    }
+
+    #[test]
+    fn a_relocated_build_finds_the_same_host_tools_at_other_paths() {
+        for os in ["Linux", "Windows"] {
+            let harness = relocated_on(os, 0);
+            let [first, relocated] =
+                ["first.tools", "relocated.tools"].map(|name| harness.read(name));
+            assert_eq!(first.lines().count(), 2, "{os}: {first}");
+            assert_eq!(relocated.lines().count(), 2, "{os}: {relocated}");
+            for (before, after) in first.lines().zip(relocated.lines()) {
+                assert_ne!(before, after, "{os}");
+            }
             assert_eq!(
-                done.status.code().map(|code| code.to_string()).as_deref(),
-                Some(exit)
-            );
-            let covered = harness.read("evidence/build-scripts.txt");
-            assert!(covered.starts_with(first), "{covered}");
-            assert!(
-                covered.ends_with("== //a:build (abc12)\npath\n"),
-                "{covered}"
-            );
-            assert!(
-                harness
-                    .read("evidence/evidence.log")
-                    .contains("1 cargo_build_script instances"),
+                harness.read("first.directories"),
+                harness.read("relocated.directories"),
+                "{os}"
             );
         }
     }
 
     #[test]
+    fn a_relocated_build_removes_the_other_paths_when_it_passes_or_fails() {
+        for (os, link) in [("Linux", "other-root"), ("Windows", "drive")] {
+            for status in [0, 3] {
+                let harness = relocated_on(os, status);
+                let link = harness.work().join(link);
+                let tools = harness.read("relocated.tools");
+                assert!(
+                    tools.starts_with(&link.display().to_string()),
+                    "{os}: {tools}"
+                );
+                assert!(!link.is_symlink(), "{os}, status {status}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_drive_that_cannot_be_removed_is_reported_and_keeps_the_result() {
+        for status in [0, 3] {
+            let (_harness, done) = relocated_with("Windows", status, 1);
+            let shown = String::from_utf8_lossy(&done.stdout);
+            let warnings: Vec<&str> = shown
+                .lines()
+                .filter(|line| line.starts_with("::warning::"))
+                .collect();
+            assert_eq!(
+                warnings,
+                ["::warning::The drive P: was not removed."],
+                "{done:?}"
+            );
+        }
+    }
+
+    const ANALYZED: &str = "case \"$*\" in\n  query*) echo //a:lib ;;\n  cquery*) cat graph.json; exit \"${QUERY_EXIT-0}\" ;;\nesac\n";
+
+    fn node(label: &str, class: &str, config: &str, deps: &[(&str, &str)]) -> String {
+        let deps = deps
+            .iter()
+            .map(|(dep, dep_config)| {
+                format!(r#"{{"label":"{dep}","configurationChecksum":"{dep_config}9"}}"#)
+            })
+            .collect::<Vec<_>>()
+            .join(",");
+        format!(
+            r#"{{"target":{{"type":"RULE","rule":{{"name":"{label}","ruleClass":"{class}","configuredRuleInput":[{deps}]}}}},"configuration":{{"checksum":"{config}9"}}}}"#
+        )
+    }
+
+    fn generated(label: &str, rule: &str, config: &str) -> String {
+        format!(
+            r#"{{"target":{{"type":"GENERATED_FILE","generatedFile":{{"name":"{label}","generatingRule":"{rule}"}}}},"configuration":{{"checksum":"{config}9"}}}}"#
+        )
+    }
+
+    fn graph(nodes: &[String]) -> String {
+        let configurations = [("aaaaaaa", "true"), ("bbbbbbb", "false")].map(|(id, covered)| {
+            format!(
+                r#"{{"checksum":"{id}9","fragmentOptions":[{{"name":"CoreOptions","options":[{{"name":"stamp","value":"true"}},{{"name":"collect_code_coverage","value":"{covered}"}}]}}]}}"#
+            )
+        });
+        format!(
+            r#"{{"results":[{}],"configurations":[{}]}}"#,
+            nodes.join(","),
+            configurations.join(",")
+        )
+    }
+
+    fn build_scripts(nodes: &[String], exit: &str) -> (Harness, Option<i32>) {
+        let harness = Harness::new("bazel", ANALYZED);
+        dx_test_scratch::write_file(harness.work(), "graph.json", &graph(nodes));
+        let done = task(
+            &harness,
+            &[
+                ("DX_SCOPE", "//a/..."),
+                ("DX_TASK", "build_scripts"),
+                ("QUERY_EXIT", exit),
+            ],
+        );
+        (harness, done.status.code())
+    }
+
+    #[test]
+    fn build_scripts_prints_one_shortest_path_to_each_instance_with_coverage_on() {
+        const ON: &str = "aaaaaaa";
+        const OFF: &str = "bbbbbbb";
+        let top = |deps| node("//a:lib", "rust_library", ON, deps);
+        let script = node("//a:build", "cargo_build_script", ON, &[]);
+        let cases = [
+            ("no build script", vec![], ""),
+            (
+                "coverage off",
+                vec![
+                    top(&[("//a:build", OFF)]),
+                    node("//a:build", "cargo_build_script", OFF, &[]),
+                ],
+                "",
+            ),
+            (
+                "both configurations",
+                vec![
+                    top(&[("//a:build", OFF), ("//a:build", ON)]),
+                    node("//a:build", "cargo_build_script", OFF, &[]),
+                    script.clone(),
+                ],
+                "== //a:build (aaaaaaa)\n//a:lib (aaaaaaa)\n//a:build (aaaaaaa)\n",
+            ),
+            (
+                "two ways",
+                vec![
+                    node("//a:mid", "rust_library", OFF, &[("//a:build", ON)]),
+                    top(&[("//a:far", ON), ("//a:mid", OFF), ("//b:unlisted", ON)]),
+                    node("//a:far", "rust_library", ON, &[("//a:farther", ON)]),
+                    node("//a:farther", "rust_library", ON, &[("//a:build", ON)]),
+                    script.clone(),
+                ],
+                "== //a:build (aaaaaaa)\n//a:lib (aaaaaaa)\n//a:mid (bbbbbbb)\n//a:build (aaaaaaa)\n",
+            ),
+            (
+                "generated file",
+                vec![
+                    top(&[("//a:out.rs", ON)]),
+                    generated("//a:out.rs", "//a:build", ON),
+                    script,
+                ],
+                "== //a:build (aaaaaaa)\n//a:lib (aaaaaaa)\n//a:out.rs (aaaaaaa)\n//a:build (aaaaaaa)\n",
+            ),
+        ];
+        for (name, nodes, expected) in cases {
+            let (harness, code) = build_scripts(&nodes, "0");
+            assert_eq!(code, Some(0i32), "{name}");
+            assert_eq!(
+                harness.read("evidence/build-scripts.txt"),
+                expected,
+                "{name}"
+            );
+            let calls = harness.calls();
+            assert_eq!(calls.len(), 2, "{name}: {calls:?}");
+            assert!(calls[0].starts_with("query "), "{name}: {calls:?}");
+            assert!(calls[1].starts_with("cquery "), "{name}: {calls:?}");
+        }
+    }
+
+    #[test]
+    fn build_scripts_marks_the_list_of_a_partly_analyzed_scope() {
+        let nodes = [node("//a:build", "cargo_build_script", "aaaaaaa", &[])];
+        let (harness, code) = build_scripts(&nodes, "3");
+        assert_eq!(code, Some(3i32));
+        let covered = harness.read("evidence/build-scripts.txt");
+        assert!(covered.starts_with("INCOMPLETE"), "{covered}");
+        assert!(
+            covered.ends_with("== //a:build (aaaaaaa)\n//a:build (aaaaaaa)\n"),
+            "{covered}"
+        );
+    }
+
+    #[test]
     fn build_scripts_refuses_a_scope_it_cannot_cover() {
         for (scope, answers, code) in [
-            ("//a/... -//a:b", COVERED, 2i32),
+            ("//a/... -//a:b", ANALYZED, 2i32),
             ("//a:manual", PASS, 2i32),
             ("//a:broken", "exit 7\n", 7i32),
         ] {

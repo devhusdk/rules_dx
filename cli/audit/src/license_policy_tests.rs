@@ -85,19 +85,19 @@ fn set_adjustments_merge_additively_and_conflicts_fail() {
         set: "npm-root".to_owned(),
     };
     tables.validate_set(&additive).expect("additive merges");
-    let conflicting = SetAdjustment {
-        review: std::iter::once(&"MIT")
-            .map(|item| (*item).to_owned())
-            .collect(),
-        set: "npm-root".to_owned(),
-    };
-    assert_eq!(
-        tables.validate_set(&conflicting),
-        Err(PolicyProblem::SetConflict {
-            identity: "MIT".to_owned(),
+    for listed in ["MIT", "MPL-2.0", "GPL-3.0-only", "AGPL-3.0-only"] {
+        let conflicting = SetAdjustment {
+            review: core::iter::once(listed.to_owned()).collect(),
             set: "npm-root".to_owned(),
-        })
-    );
+        };
+        assert_eq!(
+            tables.validate_set(&conflicting),
+            Err(PolicyProblem::SetConflict {
+                identity: listed.to_owned(),
+                set: "npm-root".to_owned(),
+            })
+        );
+    }
 }
 
 #[test]
@@ -217,17 +217,6 @@ fn license_exception_rejects_empty_fields_bad_dates_and_expiry() {
 fn license_exception_without_finding_is_obsolete() {
     assert!(is_obsolete(&exception(), &[]));
     drop(check_applies(&exception(), &[]).unwrap_err());
-    assert!(!is_obsolete(&exception(), &[finding()]));
-    let other_set = LicenseFinding {
-        set: "npm".to_owned(),
-        ..finding()
-    };
-    assert!(is_obsolete(&exception(), &[other_set]));
-    let other_license = LicenseFinding {
-        license: "MIT".to_owned(),
-        ..finding()
-    };
-    assert!(is_obsolete(&exception(), &[other_license]));
 }
 
 #[test]
@@ -312,13 +301,29 @@ fn license_exceptions_read_versions_in_the_syntax_of_their_set() {
 }
 
 #[test]
-fn a_license_exception_covers_only_its_own_set() {
-    let other_set = LicenseFinding {
-        set: "npm".to_owned(),
-        ..finding()
-    };
+fn a_license_exception_covers_only_the_set_package_and_license_it_names() {
     assert!(license_exception_covers(&exception(), &finding()));
-    assert!(!license_exception_covers(&exception(), &other_set));
+    assert!(!is_obsolete(&exception(), &[finding()]));
+    for other in [
+        LicenseFinding {
+            set: "npm".to_owned(),
+            ..finding()
+        },
+        LicenseFinding {
+            package: "another".to_owned(),
+            ..finding()
+        },
+        LicenseFinding {
+            license: "SSPL-1.0".to_owned(),
+            ..finding()
+        },
+    ] {
+        assert!(!license_exception_covers(&exception(), &other), "{other:?}");
+        assert!(
+            is_obsolete(&exception(), slice::from_ref(&other)),
+            "{other:?}"
+        );
+    }
 }
 
 const fn doc_example() -> &'static str {
@@ -417,7 +422,10 @@ fn loader_rejects_unknown_fields_typos_and_malformed_toml() {
         assert!(
             matches!(
                 load(bad),
-                Err(PolicyProblem::InvalidLicensesToml { message: _message })
+                Err(PolicyProblem::InvalidLicensesToml {
+                    line: _line,
+                    message: _message
+                })
             ),
             "{bad:?} must fail as invalid TOML"
         );
@@ -544,7 +552,10 @@ fn loader_rejects_empty_inventory_fields_and_unknown_keys() {
     assert!(
         matches!(
             load(typo),
-            Err(PolicyProblem::InvalidLicensesToml { message: _message })
+            Err(PolicyProblem::InvalidLicensesToml {
+                line: _line,
+                message: _message
+            })
         ),
         "typo'd inventory key must fail as invalid TOML"
     );

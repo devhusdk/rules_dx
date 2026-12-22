@@ -1,5 +1,6 @@
 Upstream: held (hermeticbuild/rules_rust)
-rustc passes /DEBUG to the MSVC linker whatever -Cstrip says, and under /Brepro the hash of the PDB, which names object and library paths, becomes the PE's debug GUID and timestamp. A link in a compilation mode that strips debug info now passes /DEBUG:NONE and declares no PDB, so its bytes follow from the sources alone.
+Why: An MSVC `bin`, `cdylib`, `dylib` or `proc-macro` link in a compilation mode whose `strip_level` is not `none` passes `/DEBUG:NONE` and declares no `.pdb`. rustc passes `/DEBUG` whatever the strip level, and under `/Brepro` the PDB's hash, which covers the object and library paths and so the configuration directory, becomes the PE's debug GUID and timestamp; an opt build of the same sources in another configuration gave other bytes. A crate whose `rustc_flags` set a debuginfo level keeps its `.pdb` (held for hermeticbuild/rules_rust)
+rustc passes /DEBUG to the MSVC linker whatever -Cstrip says, and under /Brepro the hash of the PDB, which names object and library paths, becomes the PE's debug GUID and timestamp. A link in a compilation mode that strips debug info now passes /DEBUG:NONE and declares no PDB, so its bytes follow from the sources alone. A crate whose rustc_flags set a debuginfo level keeps its PDB.
 diff --git a/rust/private/rustc.bzl b/rust/private/rustc.bzl
 --- a/rust/private/rustc.bzl
 +++ b/rust/private/rustc.bzl
@@ -7,38 +8,44 @@ diff --git a/rust/private/rustc.bzl b/rust/private/rustc.bzl
          if not _requests_debuginfo(flags):
              strip_level = "debuginfo"
      rustc_flags.add(strip_level, format = "--codegen=strip=%s")
-+    if _msvc_link_without_pdb(toolchain, crate_info, compilation_mode):
++    if _msvc_link_without_pdb(toolchain, crate_info, compilation_mode, getattr(attr, "rustc_flags", [])):
 +        rustc_flags.add("--codegen=link-arg=/DEBUG:NONE")
  
      # For determinism to help with build distribution and such
      if remap_path_prefix != None:
-@@ -1954,6 +1956,20 @@
+@@ -1954,6 +1956,22 @@
  
      return False
  
-+def _msvc_link_without_pdb(toolchain, crate_info, compilation_mode):
++def _msvc_link_without_pdb(toolchain, crate_info, compilation_mode, rustc_flags):
 +    """Whether an MSVC link drops its PDB because the compilation mode strips debug info.
 +
 +    rustc passes /DEBUG to the MSVC linker whatever -Cstrip says. The PDB then
 +    names the object and library paths, and its hash lands in the PE as the
 +    debug directory GUID and the /Brepro timestamp, so the same sources linked
-+    under another output path give other bytes.
++    under another output path give other bytes. A crate whose rustc_flags set
++    a debuginfo level keeps its PDB.
 +    """
 +    return (
 +        toolchain.target_abi == "msvc" and
 +        compilation_mode.strip_level != "none" and
-+        crate_info.type in ("bin", "cdylib", "dylib", "proc-macro")
++        crate_info.type in ("bin", "cdylib", "dylib", "proc-macro") and
++        not _requests_debuginfo(rustc_flags)
 +    )
 +
  def _requests_debuginfo(flags):
      """Whether `flags` set a rustc debuginfo level."""
      for flag in flags:
-@@ -2516,7 +2532,7 @@
+@@ -2516,7 +2534,11 @@
          dsym_folder = ctx.actions.declare_directory(crate_info.output.basename + ".dSYM", sibling = crate_info.output)
  
      if crate_info.type in ("cdylib", "bin") and not use_cc_common_link:
 -        pdb_off = [f for f in getattr(ctx.attr, "rustc_flags", []) if f.lower().endswith("link-arg=/debug:none")]
-+        pdb_off = _msvc_link_without_pdb(rust_toolchain, crate_info, get_compilation_mode_opts(ctx, rust_toolchain)) or [f for f in getattr(ctx.attr, "rustc_flags", []) if f.lower().endswith("link-arg=/debug:none")]
++        target_flags = getattr(ctx.attr, "rustc_flags", [])
++        pdb_off = (
++            _msvc_link_without_pdb(rust_toolchain, crate_info, get_compilation_mode_opts(ctx, rust_toolchain), target_flags) or
++            [f for f in target_flags if f.lower().endswith("link-arg=/debug:none")]
++        )
          if rust_toolchain.target_abi == "msvc" and not pdb_off:
              pdb_file = ctx.actions.declare_file(crate_info.output.basename[:-len(crate_info.output.extension)] + "pdb", sibling = crate_info.output)
              action_outputs.append(pdb_file)

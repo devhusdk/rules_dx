@@ -1,10 +1,6 @@
-use quality_adapter::dockerfile_guard;
 use quality_commands::commands;
 use quality_exec_schema::schema::EXECROOT;
 use quality_finding::common::FileFinding;
-use quality_parsers_scripting::jet::parse_jet;
-use quality_parsers_scripting::julialint::parse_julialint;
-use quality_parsers_scripting::luals::parse_luals;
 
 use super::check::{CheckCall, ToolDef, real_launcher};
 use super::single_run::paths;
@@ -12,7 +8,7 @@ use super::split::{SplitCheck, required_config};
 use super::{
     Invocation, JULIALINT_SHIPPED, PKL_LSP_HOME_REL, Path, PathBuf, RealBackend, RealTool,
     RunnerError, each_file, execution, missing_base, parse_child, parse_child_in, parse_resolved,
-    parse_staged, parsed, tool_env,
+    parse_staged, tool_env,
 };
 use std::ffi::OsString;
 use std::fs;
@@ -129,7 +125,7 @@ pub(super) const TOOLS: &[ToolDef] = &[
     },
     ToolDef {
         id: "hadolint",
-        run: hadolint,
+        run: lint_family,
     },
     ToolDef {
         id: "checkmake",
@@ -389,9 +385,11 @@ fn dialyzer(backend: &RealBackend, call: &CheckCall<'_>) -> Result<Vec<FileFindi
             around: &[],
             config: None,
             cwd: scratch.root(),
+            docs: &[],
             names: &strs,
             rels: &rels,
             staged: &strs,
+            subject: None,
             texts: &[],
         },
     )
@@ -432,19 +430,7 @@ fn jet(backend: &RealBackend, call: &CheckCall<'_>) -> Result<Vec<FileFinding>, 
     let tool_id = call.tool_id;
     let tool = call.tool;
     let scratch = &call.staged.scratch;
-    let pairs = &call.staged.pairs;
-    let root = dx_path_core::without_verbatim(
-        &fs::canonicalize(scratch.root())
-            .map_err(|err| execution(tool_id, format!("canonicalize scratch root: {err}")))?,
-    );
-    let mut owned: Vec<(PathBuf, &PathBuf)> = Vec::with_capacity(pairs.len());
-    for (workspace, absolute) in pairs.iter().map(|pair| (&pair.0, &pair.1)) {
-        let real = dx_path_core::without_verbatim(
-            &fs::canonicalize(absolute)
-                .map_err(|err| execution(tool_id, format!("resolve {workspace}: {err}")))?,
-        );
-        owned.push((real, absolute));
-    }
+    let root = scratch.root();
     let work = root.join(".dx-jet");
     fs::create_dir_all(&work)
         .map_err(|err| execution(tool_id, format!("stage jet work dir: {err}")))?;
@@ -452,38 +438,11 @@ fn jet(backend: &RealBackend, call: &CheckCall<'_>) -> Result<Vec<FileFinding>, 
     let invocation = commands::jet_check(
         &tool.binary,
         &root.join("dx-jet/config.toml"),
-        &root,
+        root,
         &report,
     );
     let out = backend.run(tool_id, tool, &invocation, scratch)?;
-    let body = fs::read(&report).map_err(|err| {
-        execution(
-            tool_id,
-            format!(
-                "no report (exit {:?}): {err}: {}",
-                out.code,
-                String::from_utf8_lossy(&out.stderr)
-                    .lines()
-                    .next()
-                    .unwrap_or("")
-            ),
-        )
-    })?;
-    let real_names: Vec<String> = owned
-        .iter()
-        .map(|pair| pair.0.to_string_lossy().into_owned())
-        .collect();
-    let real_strs: Vec<&str> = real_names.iter().map(String::as_str).collect();
-    let mut findings = parsed(tool_id, parse_jet(&body, &real_strs))?;
-    for found in &mut findings {
-        if let Some(hit) = owned
-            .iter()
-            .find(|pair| pair.0.to_string_lossy() == found.file.as_str())
-        {
-            found.file = hit.1.to_string_lossy().into_owned();
-        }
-    }
-    Ok(findings)
+    parse_staged(call, "jet", out, false)
 }
 
 pub(super) fn pkl_lsp_invocation(
@@ -533,12 +492,10 @@ fn pkl_lsp(backend: &RealBackend, call: &CheckCall<'_>) -> Result<Vec<FileFindin
     let scratch = &call.staged.scratch;
     let (refs, _) = paths(call);
     let mut invocation = pkl_lsp_invocation(call.tool, scratch.root(), &refs)?;
-    if backend.replay.is_none() {
-        let launchers = tool_env::resolved_args(tool_id, call.tool);
-        for arg in &mut invocation.argv {
-            if launchers.iter().any(|launcher| *arg == **launcher) {
-                *arg = real_launcher(Path::new(&*arg)).into_os_string();
-            }
+    let launchers = tool_env::resolved_args(tool_id, call.tool);
+    for arg in &mut invocation.argv {
+        if launchers.iter().any(|launcher| *arg == **launcher) {
+            *arg = real_launcher(Path::new(&*arg)).into_os_string();
         }
     }
     fs::create_dir_all(scratch.root().join(PKL_LSP_HOME_REL))
@@ -551,8 +508,7 @@ fn julialint(backend: &RealBackend, call: &CheckCall<'_>) -> Result<Vec<FileFind
     let tool_id = call.tool_id;
     let tool = call.tool;
     let scratch = &call.staged.scratch;
-    let (refs, names) = paths(call);
-    let strs: Vec<&str> = names.iter().map(String::as_str).collect();
+    let (refs, _) = paths(call);
     let work = scratch.root().join(".dx-julialint");
     fs::create_dir_all(&work)
         .map_err(|err| execution(tool_id, format!("stage julialint work dir: {err}")))?;
@@ -567,46 +523,15 @@ fn julialint(backend: &RealBackend, call: &CheckCall<'_>) -> Result<Vec<FileFind
     };
     let invocation = commands::julialint_check(&tool.binary, &work, &report, &config, &refs);
     let out = backend.run(tool_id, tool, &invocation, scratch)?;
-    let body = fs::read(&report).map_err(|err| {
-        execution(
-            tool_id,
-            format!(
-                "no report (exit {:?}): {err}: {}",
-                out.code,
-                String::from_utf8_lossy(&out.stderr)
-                    .lines()
-                    .next()
-                    .unwrap_or("")
-            ),
-        )
-    })?;
-    parsed(tool_id, parse_julialint(&body, out.code, &strs))
+    parse_staged(call, "julialint", out, false)
 }
 
 fn luals(backend: &RealBackend, call: &CheckCall<'_>) -> Result<Vec<FileFinding>, RunnerError> {
     let tool_id = call.tool_id;
     let tool = call.tool;
     let scratch = &call.staged.scratch;
-    let pairs = &call.staged.pairs;
     let config = call.config.ok_or_else(|| missing_base(tool_id))?;
-    let root = real_launcher(scratch.root());
-    if !root.is_dir() {
-        return Err(execution(
-            tool_id,
-            "canonicalize scratch root: not a directory".to_owned(),
-        ));
-    }
-    let mut owned: Vec<(PathBuf, &PathBuf)> = Vec::with_capacity(pairs.len());
-    for (workspace, absolute) in pairs.iter().map(|pair| (&pair.0, &pair.1)) {
-        let real = real_launcher(absolute);
-        if !real.exists() {
-            return Err(execution(
-                tool_id,
-                format!("resolve {workspace}: not found"),
-            ));
-        }
-        owned.push((real, absolute));
-    }
+    let root = scratch.root();
     let work = root.join(".dx-luals");
     fs::create_dir_all(&work)
         .map_err(|err| execution(tool_id, format!("stage luals work dir: {err}")))?;
@@ -630,36 +555,9 @@ fn luals(backend: &RealBackend, call: &CheckCall<'_>) -> Result<Vec<FileFinding>
     )
     .map_err(|err| execution(tool_id, format!("write luals config: {err}")))?;
     let report = work.join("check.json");
-    let invocation = commands::luals_check(&tool.binary, &root, &work, &report, &luarc);
+    let invocation = commands::luals_check(&tool.binary, root, &work, &report, &luarc);
     let out = backend.run(tool_id, tool, &invocation, scratch)?;
-    let body = fs::read(&report).map_err(|err| {
-        execution(
-            tool_id,
-            format!(
-                "no report (exit {:?}): {err}: {}",
-                out.code,
-                String::from_utf8_lossy(&out.stderr)
-                    .lines()
-                    .next()
-                    .unwrap_or("")
-            ),
-        )
-    })?;
-    let real_names: Vec<String> = owned
-        .iter()
-        .map(|pair| pair.0.to_string_lossy().into_owned())
-        .collect();
-    let real_strs: Vec<&str> = real_names.iter().map(String::as_str).collect();
-    let mut findings = parsed(tool_id, parse_luals(&body, &real_strs))?;
-    for found in &mut findings {
-        if let Some(hit) = owned
-            .iter()
-            .find(|pair| pair.0.to_string_lossy() == found.file.as_str())
-        {
-            found.file = hit.1.to_string_lossy().into_owned();
-        }
-    }
-    Ok(findings)
+    parse_staged(call, "luals", out, false)
 }
 
 pub(super) fn phpstan_setup(
@@ -879,21 +777,6 @@ fn rubocop(backend: &RealBackend, call: &CheckCall<'_>) -> Result<Vec<FileFindin
     parse_child(tool_id, "rubocop", out, &strs, scratch.root())
 }
 
-fn hadolint(backend: &RealBackend, call: &CheckCall<'_>) -> Result<Vec<FileFinding>, RunnerError> {
-    let mut findings = lint_family(backend, call)?;
-    if call.tool.upstream_diagnostics.is_empty() {
-        return Ok(findings);
-    }
-    let (refs, names) = paths(call);
-    for (name, path) in names.iter().zip(refs) {
-        let bytes =
-            fs::read(path).map_err(|err| execution(call.tool_id, format!("read {name}: {err}")))?;
-        let source = String::from_utf8_lossy(&bytes);
-        findings.extend(dockerfile_guard::dockerfile_guard(name, &source));
-    }
-    Ok(findings)
-}
-
 fn lint_family(
     backend: &RealBackend,
     call: &CheckCall<'_>,
@@ -901,7 +784,6 @@ fn lint_family(
     let tool_id = call.tool_id;
     let tool = call.tool;
     let scratch = &call.staged.scratch;
-    let pairs = &call.staged.pairs;
     let config = call.config;
     let (refs, _) = paths(call);
     if tool.upstream_diagnostics.is_empty() {
@@ -931,6 +813,6 @@ fn lint_family(
         let out = backend.run(tool_id, tool, &invocation, scratch)?;
         parse_staged(call, tool_id, out, tool_id == "hadolint")
     } else {
-        RealBackend::check_file_family_delegated(tool_id, tool, pairs)
+        super::delegated::findings(backend, call)
     }
 }

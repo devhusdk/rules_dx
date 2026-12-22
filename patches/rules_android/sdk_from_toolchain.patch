@@ -1,4 +1,5 @@
 Upstream: held (bazelbuild/rules_android)
+Why: The core jar of `//tools/jdk:bootclasspath_android_only`, the `aapt2` and `adb` of the default Android toolchain and the mobile-install tools come from the resolved Android SDK toolchain instead of fixed `@androidsdk` labels, `android_sdk` takes the core jar as `core_jar`, and the toolchain's placeholder tools are `//tools/android:fail`, so Android builds use the SDK that rules_dx registers without an `override_repo` in the root module
 
 diff --git a/mobile_install/BUILD b/mobile_install/BUILD
 index e77a8b6..c6e4208 100644

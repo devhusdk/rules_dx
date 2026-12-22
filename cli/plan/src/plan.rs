@@ -9,6 +9,7 @@ pub mod workflow;
 use crate::args;
 
 use alloc::borrow::Cow;
+use dx_atomic_fs::path_io::PathIoError;
 use dx_error::DxError;
 use dx_process::rc;
 use dx_process::{ArgvPolicy, ProtectedFlag, SharedSettingGuards, WorkflowArgv};
@@ -342,8 +343,9 @@ pub fn set_pattern_dir(dir: &Path) {
 }
 
 #[inline]
-pub fn set_rules_dx_repo(workspace: &Path) {
-    drop(RULES_DX_REPO.set(dx_module_bazel::rules_dx_repo(workspace)));
+pub fn set_rules_dx_repo(workspace: &Path) -> Result<(), PathIoError> {
+    drop(RULES_DX_REPO.set(dx_module_bazel::rules_dx_repo(workspace)?));
+    Ok(())
 }
 
 #[inline]
@@ -610,7 +612,7 @@ mod tests {
     }
 
     fn preset_with(families: &[&str]) -> String {
-        let mut text = dx_preset::render_with("rules_dx", Some(true));
+        let mut text = dx_preset::render("rules_dx");
         for (_, flags) in dx_families::setup_flags(families.iter().copied()) {
             for flag in flags {
                 text.push_str(&flag);

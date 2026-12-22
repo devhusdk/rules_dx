@@ -33,7 +33,7 @@ alias(
 real_source_target(
     name = "corpus_markdown",
     markdown_siblings = [
-        "//docs:cli/commands/quality.md",
+        "//docs:cli/commands/quality-tools.md",
     ],
     markdown_srcs = ["README.md"],
     tags = ["corpus"],

@@ -1,17 +1,9 @@
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("@rules_dx//dart:defs.bzl", "dart_config")
 
-_PUBLIC = ["//visibility:public"]
-
 package(default_visibility = ["//visibility:public"])
 
-exports_files(
-    [
-        "BUILD.bazel",
-        "analysis_options.yaml",
-    ],
-    visibility = ["@rules_dx//tools/testing/hermetic:__pkg__"],
-)
+_PUBLIC = ["//visibility:public"]
 
 dart_config(
     name = "dart_config",

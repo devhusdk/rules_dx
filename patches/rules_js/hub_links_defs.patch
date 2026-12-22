@@ -1,4 +1,5 @@
 Upstream: aspect-build/rules_js#3107, aspect-build/rules_js#3108
+Why: The `npm_translate_lock` hub repo holds every package's links `defs.bzl`, so loading the hub's `defs.bzl` fetches no per-package `__links` repo
 diff --git a/npm/extensions.bzl b/npm/extensions.bzl
 index ae5edb9..281dfb1 100644
 --- a/npm/extensions.bzl

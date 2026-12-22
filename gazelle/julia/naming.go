@@ -12,6 +12,7 @@ const (
 	LibraryKind  = "julia_library"
 	TestKind     = "julia_test"
 	SrcDir       = "src"
+	ExtDir       = "ext"
 	TestDir      = "test"
 	TestEntry    = "test/runtests.jl"
 	languageName = "julia"
@@ -20,7 +21,7 @@ const (
 var ProjectFile = common.ManifestName("julia")
 
 func IsSrc(src string) bool {
-	return common.IsLocalPath(src) && strings.HasPrefix(src, SrcDir+"/") && strings.HasSuffix(src, ".jl")
+	return common.IsLocalPath(src) && (strings.HasPrefix(src, SrcDir+"/") || strings.HasPrefix(src, ExtDir+"/")) && strings.HasSuffix(src, ".jl")
 }
 
 func IsTestSrc(src string) bool {

@@ -1,0 +1,69 @@
+load("//core:platform_key.bzl", "platform_constraints")
+load("//rust:defs.bzl", "rust_test")
+load("//swift:defs.bzl", "swift_test")
+
+exports_files(
+    ["BUILD.bazel"],
+    visibility = ["//:__pkg__"],
+)
+
+rust_test(
+    name = "rust_simulator_test",
+    size = "small",
+    srcs = ["simulator_test.rs"],
+    data = ["greeting.txt"],
+    env = {
+        "DX_GREETING": "hello env",
+        "DX_GREETING_KEY": "$(rlocationpath greeting.txt)",
+        "DX_GREETING_PATH": "$(rootpath greeting.txt)",
+    },
+    platforms = ["ios_sim_arm64"],
+)
+
+swift_test(
+    name = "swift_simulator_test",
+    size = "small",
+    srcs = [
+        "SimulatorTesting.swift",
+        "SimulatorXCTest.swift",
+    ],
+    data = ["greeting.txt"],
+    env = {
+        "DX_GREETING": "hello env",
+        "DX_GREETING_KEY": "$(rlocationpath greeting.txt)",
+    },
+    platforms = ["ios_sim_arm64"],
+)
+
+swift_test(
+    name = "ios_minimum_test",
+    size = "small",
+    srcs = ["IosMinimumTesting.swift"],
+    min_os = {"ios": "18.0"},
+    platforms = ["ios_sim_arm64"],
+)
+
+# Why: endings_test runs it and expects it to fail, abort and hang.
+rust_test(
+    name = "endings",
+    size = "small",
+    srcs = ["endings.rs"],
+    platforms = ["ios_sim_arm64"],
+    tags = ["manual"],
+)
+
+rust_test(
+    name = "endings_test",
+    size = "medium",
+    srcs = ["endings_test.rs"],
+    data = [":endings"],
+    env = {"DX_ENDINGS": "$(rootpaths :endings)"},
+    tags = ["resources:ios_simulator:1"],
+    target_compatible_with = platform_constraints("macos_arm64"),
+    deps = [
+        "//cli/os_sys_core:dx_os_sys_core",
+        "//cli/test_scratch:dx_test_scratch",
+        "//cli/test_wait:dx_test_wait",
+        "//tools/testing:dx_testing",
+    ],
+)

@@ -3,7 +3,7 @@ use super::recording::text_of;
 use super::{CONFIGS, Case, DIRS, WRAPPERS};
 use crate::real::explicit_steps::staged_path;
 use crate::real::tool_env;
-use dx_path_core::host::Os;
+use dx_host::Os;
 use quality_exec::launcher;
 use quality_exec::schema::Command;
 use quality_exec::schema::FILES;
@@ -172,15 +172,12 @@ pub(super) fn drop_short_tmp(
     spawned_env: &mut Vec<(String, String)>,
     planned_env: &mut Vec<(String, String)>,
 ) {
-    if !cfg!(unix) {
-        return;
-    }
     assert_eq!(
         command.short_tmp,
         tool_env::short_tmp(tool_id),
         "{label} short tmp"
     );
-    if !command.short_tmp {
+    if !command.short_tmp || Os::host() == Os::Windows {
         return;
     }
     let temp_keys = ["TMPDIR", "TEMP", "TMP"];

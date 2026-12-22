@@ -1,4 +1,5 @@
 Upstream: none (rules_dx only: rules_dx registers the Kotlin toolchain through @dx_toolchains//kotlin)
+Why: rules_kotlin does not register its default toolchain; rules_dx registers it as `@dx_toolchains//kotlin:default_toolchain`, so a build without Kotlin targets does not fetch the rules_kotlin archive for toolchain resolution. Stays rules_dx only: toolchain types alias to rules_dx, which registers the toolchains
 
 diff --git a/MODULE.bazel b/MODULE.bazel
 index 168be08..6ce4f06 100644

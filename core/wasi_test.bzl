@@ -5,7 +5,7 @@ load(":no_coverage.bzl", "COVERAGE_SETTINGS", "coverage_settings", "no_coverage_
 load(":platform.bzl", "PLATFORM_LABELS", "platforms_transition")
 load(":wrapper.bzl", "dx_executable_forward_rule", "dx_forward_spec", "dx_wrap_test")
 
-visibility(["//cc/private", "//core/tests", "//rust/private", "//zig/private"])
+visibility(["//cc/private", "//core/tests", "//go/private", "//rust/private", "//zig/private"])
 
 _WASI = ["wasip1", "wasip1_wasm32"]
 
@@ -73,7 +73,7 @@ def dx_wasi_test_rule(language, filter_argument = False, extra_attrs = {}, **spe
         upstream_cfg = _wasi_transition,
         launcher = _wasi_launcher,
         extra_providers = _wasi_run_environment(filter_argument),
-        **spec
+        **spec,
     ))
 
 def dx_wrap_wasi_test(name, upstream_rule, forward_rule, srcs, visibility = None, upstream_kwargs = None, extra_forward_kwargs = {}, **kwargs):
@@ -87,5 +87,5 @@ def dx_wrap_wasi_test(name, upstream_rule, forward_rule, srcs, visibility = None
         upstream_kwargs = upstream_kwargs,
         extra_forward_kwargs = {"data": kwargs.get("data") or []} | extra_forward_kwargs,
         coverage_collector = False,
-        **{key: value for key, value in kwargs.items() if key != "platforms"}
+        **{key: value for key, value in kwargs.items() if key != "platforms"},
     )

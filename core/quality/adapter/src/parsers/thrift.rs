@@ -1,6 +1,5 @@
-use super::common::same_drive_path;
-use super::common::{FileFinding, ParseError, code_name};
-use crate::{ColumnEncoding, Finding, TextPosition, ToolSeverity};
+use super::common::{self, FileFinding, ParseError, code_name, same_drive_path};
+use crate::{ColumnEncoding, TextPosition, ToolSeverity};
 
 const TOOL: &str = "thrift";
 
@@ -52,23 +51,15 @@ fn finding(file: &str, severity: ToolSeverity, line: u64, message: &str) -> File
     } else {
         "warning"
     };
-    FileFinding {
-        file: file.to_owned(),
-        finding: Finding {
-            tool_id: TOOL.to_owned(),
-            rule_id: rule.to_owned(),
-            message: message.to_owned(),
-            severity,
-            start: TextPosition {
-                line: line.max(1),
-                column: 1,
-            },
-            end: None,
-            suggestions: Vec::new(),
-            encoding: ColumnEncoding::Utf8,
-            related: Vec::new(),
-        },
-    }
+    common::finding(
+        TOOL,
+        file,
+        rule.to_owned(),
+        message.to_owned(),
+        severity,
+        TextPosition { line, column: 0 },
+        ColumnEncoding::Utf8,
+    )
 }
 
 fn undefined_type(line: &str) -> bool {
@@ -98,7 +89,7 @@ fn scan_stdout(out: &str, files: &[&str], first: &str, scan: &mut Scan) -> Resul
             scan.errors += 1usize;
             scan.own_errors += 1;
             scan.findings
-                .push(finding(first, ToolSeverity::Error, 1, trimmed));
+                .push(finding(first, ToolSeverity::Error, 0, trimmed));
             continue;
         }
         let Some(found) = tagged(trimmed, "WARNING") else {
@@ -119,7 +110,7 @@ fn scan_stdout(out: &str, files: &[&str], first: &str, scan: &mut Scan) -> Resul
         let duplicate = scan.findings.iter().any(|known| {
             known.file == **file
                 && known.finding.severity == ToolSeverity::Warning
-                && known.finding.start.line == found.line.max(1)
+                && known.finding.start.line == found.line
                 && known.finding.message == found.rest
         });
         if !duplicate {
@@ -234,7 +225,7 @@ pub fn parse_thrift(
         findings.push(finding(
             first,
             ToolSeverity::Error,
-            1,
+            0,
             &format!("blocked by an error in an included schema: {detail}"),
         ));
     }
@@ -293,7 +284,7 @@ Program: /s/pkg/a.thrift\n"
         let found = &report.findings[0];
         assert_eq!(found.file, FILE);
         assert_eq!(found.finding.severity, ToolSeverity::Warning);
-        assert_eq!(found.finding.start, TextPosition { line: 3, column: 1 });
+        assert_eq!(found.finding.start, TextPosition { line: 3, column: 0 });
         assert!(found.finding.message.starts_with("64-bit constant"));
     }
 

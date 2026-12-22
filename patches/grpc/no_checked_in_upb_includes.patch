@@ -1,4 +1,5 @@
 Upstream: grpc/grpc#43924, grpc/grpc#44196
+Why: grpc no longer adds its checked-in upb output directories to every include path, so its copies of the well-known-type headers no longer shadow the ones generated from protobuf
 diff --git a/bazel/grpc_build_system.bzl b/bazel/grpc_build_system.bzl
 --- a/bazel/grpc_build_system.bzl
 +++ b/bazel/grpc_build_system.bzl

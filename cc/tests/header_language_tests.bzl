@@ -100,7 +100,7 @@ def header_language_analysis_tests(name, **kwargs):
         name = name + "_external_cpp_test",
         target_under_test = ":" + name + "_header_only",
         subject = name + "_header_only",
-        **kwargs
+        **kwargs,
     )
     cc_library(
         name = name + "_local_dep",
@@ -118,7 +118,7 @@ def header_language_analysis_tests(name, **kwargs):
         name = name + "_stops_at_external_test",
         target_under_test = ":" + name + "_mixed",
         local_dep = name + "_local_dep",
-        **kwargs
+        **kwargs,
     )
     write_file(
         name = name + "_extensionless_header",
@@ -142,5 +142,5 @@ def header_language_analysis_tests(name, **kwargs):
         target_under_test = ":" + name + "_extensionless_user",
         dep = name + "_extensionless",
         subject = name + "_extensionless_user",
-        **kwargs
+        **kwargs,
     )

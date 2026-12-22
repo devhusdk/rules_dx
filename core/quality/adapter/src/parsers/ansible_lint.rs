@@ -4,12 +4,7 @@ use super::common::{FileFinding, ParseError, code_name};
 use super::sarif::{read_sarif, sarif_findings};
 
 const TOOL: &str = "ansible_lint";
-const ALWAYS_ERROR: [&str; 4] = [
-    "syntax-check",
-    "load-failure",
-    "parser-error",
-    "internal-error",
-];
+const ALWAYS_ERROR: [&str; 3] = ["syntax-check", "load-failure", "parser-error"];
 
 fn last_line(stderr: &[u8]) -> String {
     String::from_utf8_lossy(stderr)
@@ -50,9 +45,9 @@ pub fn parse_ansible_lint(
     let errors = findings
         .iter()
         .any(|item| item.finding.severity == ToolSeverity::Error);
-    if code == Some(2i32) && !errors {
+    if code == Some(2i32) && findings.is_empty() {
         return Err(ParseError::Shape {
-            detail: format!("exit 2 without an error result: {}", last_line(stderr)),
+            detail: format!("exit 2 without a result: {}", last_line(stderr)),
             tool: TOOL,
         });
     }
@@ -121,6 +116,27 @@ mod tests {
         let body = result("name[play]", "warning", "a.yml");
         let out = parse_ansible_lint(log(&body).as_bytes(), b"", Some(0i32), &FILES).expect("warn");
         assert_eq!(out.len(), 1);
+    }
+
+    #[test]
+    fn internal_error_follows_the_warn_list() {
+        for (level, severity, code) in [
+            ("error", ToolSeverity::Error, 2i32),
+            ("warning", ToolSeverity::Warning, 0i32),
+        ] {
+            let body = result("internal-error", level, "a.yml");
+            let out = parse_ansible_lint(log(&body).as_bytes(), b"", Some(code), &FILES)
+                .expect("internal error");
+            assert_eq!(out[0].finding.severity, severity, "{level}");
+        }
+    }
+
+    #[test]
+    fn strict_mode_fails_on_warnings_alone() {
+        let body = result("name[play]", "warning", "a.yml");
+        let out =
+            parse_ansible_lint(log(&body).as_bytes(), b"", Some(2i32), &FILES).expect("strict");
+        assert_eq!(out[0].finding.severity, ToolSeverity::Warning);
     }
 
     #[test]

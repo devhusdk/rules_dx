@@ -48,7 +48,7 @@ def dx_lib_bench_test(name, lib_rule, test, kwargs, tags = None, deps_attr = "de
     test(
         name = name,
         tags = merge_tags(tags, "dx-bench"),
-        **with_default_size(kwargs | {deps_attr: deps})
+        **with_default_size(kwargs | {deps_attr: deps}),
     )
 
 def dx_bench_test(
@@ -79,7 +79,7 @@ def dx_bench_test(
         visibility = ["//visibility:private"],
         testonly = True,
         tags = tags,
-        **build
+        **build,
     )
     args = (["$(rootpath :" + binary + ")"] if pass_binary else []) + (argv or []) + run.pop("args", [])
     if args:
@@ -90,5 +90,5 @@ def dx_bench_test(
         tags = merge_tags(tags, "dx-bench"),
         testonly = True,
         visibility = visibility,
-        **(dict(runner_kwargs or {}) | run)
+        **(dict(runner_kwargs or {}) | run),
     )

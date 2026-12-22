@@ -216,7 +216,6 @@ rust_test(
         "src/real/redocly.rs",
         "src/real/rustfmt.rs",
         "src/real/schema.rs",
-        "src/real/schema_declared_input_tests.rs",
         "src/real/scripting.rs",
         "src/real/single_run.rs",
         "src/real/split.rs",

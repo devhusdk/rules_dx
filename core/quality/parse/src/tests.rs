@@ -74,7 +74,14 @@ impl Staged {
         runs: &[Run],
         files: &BTreeMap<String, String>,
     ) -> Result<Vec<(String, Option<u64>, String)>, Failed> {
-        let found = diagnose(stage, runs, files, &[], &self.scratch, &self.execroot)?;
+        let found = diagnose(
+            stage,
+            runs,
+            files,
+            &BTreeMap::new(),
+            &self.scratch,
+            &self.execroot,
+        )?;
         Ok(found
             .into_iter()
             .map(|diagnostic| (diagnostic.path, diagnostic.start_byte, diagnostic.message))
@@ -98,6 +105,7 @@ fn unchecked() -> Batch<'static> {
         around: &[],
         config: None,
         cwd: Path::new(""),
+        docs: &[],
         names: &[],
         rels: &[],
         staged: &[],
@@ -972,7 +980,7 @@ fn rustfmt_keeps_stage_findings_once_and_fails_on_a_supporting_file_it_cannot_pa
             &stage,
             &[run],
             &files,
-            &[&sibling],
+            &BTreeMap::from([(&sibling, &String::new())]),
             &staged.scratch,
             &staged.execroot,
         )
@@ -1192,7 +1200,7 @@ fn bicep_keeps_the_findings_on_the_checked_file_and_fails_on_a_referenced_module
             &stage(parser),
             &[checked],
             &files,
-            &[&module_rel],
+            &BTreeMap::from([(&module_rel, &String::new())]),
             &staged.scratch,
             &staged.execroot,
         )
@@ -1293,30 +1301,351 @@ fn a_schema_include_outside_the_scratch_is_an_execution_failure() {
     let staged = staged();
     let files = texts(&[("pkg/a.thrift", "include \"../b.thrift\"\n")]);
     let path = staged.scratch.resolve(Path::new("pkg/a.thrift")).unwrap();
-    let outside = Path::new(&staged.execroot).join("b.thrift");
-    let stdout = format!(
-        "Scanning {} for includes\nScanning {} for includes\n",
-        path.display(),
-        outside.display()
-    );
+    let absolute = Path::new(&staged.execroot).join("b.thrift");
+    let parent = path.with_file_name("..").join("..").join("b.thrift");
+    for outside in [absolute, parent] {
+        let stdout = format!(
+            "Scanning {} for includes\nScanning {} for includes\n",
+            path.display(),
+            outside.display()
+        );
+        let run = Run {
+            batch: batch(&["pkg/a.thrift"]),
+            code: Some(0),
+            stdout: staged.recorded(stdout.as_bytes()),
+            ..Run::default()
+        };
+        assert_eq!(
+            staged.diagnosed(&["thrift"], &[run], &files),
+            Err(Failed {
+                failure: Failure::Execution {
+                    detail: format!(
+                        "include '{}' is outside the declared inputs of pkg/a.thrift",
+                        outside.display()
+                    ),
+                    tool_id: "thrift".to_owned(),
+                },
+                stderr: Vec::new(),
+            })
+        );
+    }
+}
+
+#[test]
+fn an_avdl_import_must_stay_inside_the_scratch() {
+    let staged = staged();
     let run = Run {
-        batch: batch(&["pkg/a.thrift"]),
+        batch: batch(&["pkg/a.avdl"]),
         code: Some(0),
-        stdout: staged.recorded(stdout.as_bytes()),
         ..Run::default()
     };
+    let diagnosed = |source: &str| {
+        staged
+            .diagnosed(
+                &["avro_tools"],
+                slice::from_ref(&run),
+                &texts(&[("pkg/a.avdl", source)]),
+            )
+            .map_err(|failed| failed.failure)
+    };
     assert_eq!(
-        staged.diagnosed(&["thrift"], &[run], &files),
-        Err(Failed {
-            failure: Failure::Execution {
-                detail: format!(
-                    "include '{}' is outside the declared inputs of pkg/a.thrift",
-                    outside.display()
-                ),
-                tool_id: "thrift".to_owned(),
-            },
-            stderr: Vec::new(),
+        diagnosed("protocol P { import schema \"../b.avsc\"; }\n"),
+        Ok(Vec::new())
+    );
+    let outside = staged.scratch.root().with_file_name("outside.avsc");
+    assert_eq!(
+        diagnosed("protocol P { import idl \"b.avdl\"; import schema \"../../outside.avsc\"; }\n"),
+        Err(Failure::Execution {
+            detail: format!(
+                "include '{}' is outside the declared inputs of pkg/a.avdl",
+                outside.display()
+            ),
+            tool_id: "avro_tools".to_owned(),
         })
+    );
+}
+
+#[test]
+fn buf_reports_a_copy_on_its_owned_file_and_refuses_a_broken_import() {
+    let staged = staged();
+    let owned = "syntax = \"proto3\";\n";
+    let files = texts(&[("api/a.proto", owned)]);
+    let around = texts(&[
+        ("gen/api/a.proto", owned),
+        ("gen/b.proto", "syntax = \"proto2\";\n"),
+    ]);
+    let around: BTreeMap<&String, &String> = around.iter().collect();
+    for parser in ["buf_breaking", "buf_build", "buf_lint"] {
+        let diagnosed = |rel: &str| {
+            let path = staged.scratch.resolve(Path::new(rel)).unwrap();
+            let record = serde_json::json!({
+                "message": "broken",
+                "path": path.to_str().unwrap(),
+                "start_column": 1,
+                "start_line": 1,
+                "type": "COMPILE",
+            });
+            let report = staged.recorded(format!("{record}\n").as_bytes());
+            let (stderr, stdout) = if parser == "buf_build" {
+                (report, Vec::new())
+            } else {
+                (Vec::new(), report)
+            };
+            let run = Run {
+                batch: batch(&["api/a.proto"]),
+                code: Some(100),
+                stderr,
+                stdout,
+                ..Run::default()
+            };
+            let stage = ParseStage {
+                parsers: vec![parser.to_owned()],
+                tool: "buf".to_owned(),
+                ..ParseStage::default()
+            };
+            diagnose(
+                &stage,
+                &[run],
+                &files,
+                &around,
+                &staged.scratch,
+                &staged.execroot,
+            )
+            .map(|found| found.into_iter().map(|each| each.path).collect::<Vec<_>>())
+            .map_err(|failed| failed.failure)
+        };
+        assert_eq!(
+            diagnosed("gen/api/a.proto"),
+            Ok(vec!["api/a.proto".to_owned()]),
+            "{parser}"
+        );
+        assert!(
+            matches!(
+                diagnosed("gen/b.proto"),
+                Err(Failure::Execution { detail, .. }) if detail.contains("gen/b.proto:1:1: broken")
+            ),
+            "{parser}"
+        );
+    }
+}
+
+#[test]
+fn buf_breaking_skips_what_the_base_holds_outside_the_batch() {
+    let staged = staged();
+    let files = texts(&[("api/a.proto", "syntax = \"proto3\";\n")]);
+    let around = texts(&[("gen/b.proto", "syntax = \"proto2\";\n")]);
+    let around: BTreeMap<&String, &String> = around.iter().collect();
+    let record = |kind: &str, rel: Option<&str>| {
+        let path = rel.map(|name| staged.scratch.resolve(Path::new(name)).unwrap());
+        let mut record = serde_json::json!({
+            "message": "changed",
+            "start_column": 1,
+            "start_line": 1,
+            "type": kind,
+        });
+        if let Some(path) = path {
+            record["path"] = path.to_str().unwrap().into();
+        }
+        format!("{record}\n")
+    };
+    let report = [
+        record("FILE_NO_DELETE", None),
+        record("FIELD_SAME_TYPE", Some("gen/b.proto")),
+        record("FIELD_SAME_NAME", Some("api/a.proto")),
+    ]
+    .concat();
+    let run = Run {
+        batch: batch(&["api/a.proto"]),
+        code: Some(100),
+        stdout: staged.recorded(report.as_bytes()),
+        ..Run::default()
+    };
+    let stage = ParseStage {
+        parsers: vec!["buf_breaking".to_owned()],
+        tool: "buf".to_owned(),
+        ..ParseStage::default()
+    };
+    let found = diagnose(
+        &stage,
+        &[run],
+        &files,
+        &around,
+        &staged.scratch,
+        &staged.execroot,
+    )
+    .unwrap();
+    let rules: Vec<(&str, &str)> = found
+        .iter()
+        .map(|each| (each.path.as_str(), each.rule_id.as_str()))
+        .collect();
+    assert_eq!(rules, [("api/a.proto", "FIELD_SAME_NAME")]);
+}
+
+#[test]
+fn redocly_preflight_findings_replace_a_report_the_tool_could_not_write() {
+    let staged = staged();
+    let root = "openapi: 3.1.0\ncomponents:\n  schemas:\n    A:\n      $ref: b.yaml\n";
+    let files = texts(&[("a.yaml", root)]);
+    let stage = ParseStage {
+        parsers: vec!["redocly".to_owned()],
+        tool: "redocly".to_owned(),
+        ..ParseStage::default()
+    };
+    let diagnosed = |around: &BTreeMap<String, String>| {
+        let run = Run {
+            batch: batch(&["a.yaml"]),
+            code: Some(1),
+            stderr: b"boom\n".to_vec(),
+            ..Run::default()
+        };
+        diagnose(
+            &stage,
+            &[run],
+            &files,
+            &around.iter().collect(),
+            &staged.scratch,
+            &staged.execroot,
+        )
+        .map(|found| {
+            found
+                .into_iter()
+                .map(|each| (each.path, each.message))
+                .collect::<Vec<_>>()
+        })
+        .map_err(|failed| failed.failure)
+    };
+    assert_eq!(
+        diagnosed(&BTreeMap::new()),
+        Ok(vec![(
+            "a.yaml".to_owned(),
+            "$ref b.yaml names b.yaml, which is not a staged api_spec source, ref or dep"
+                .to_owned()
+        )])
+    );
+    assert_eq!(
+        diagnosed(&texts(&[("b.yaml", "type: object\n")])),
+        Err(Failure::Execution {
+            detail: "a.yaml: exit 1: boom".to_owned(),
+            tool_id: "redocly".to_owned(),
+        })
+    );
+}
+
+#[test]
+fn ty_places_a_cell_script_finding_in_the_notebook_text() {
+    let staged = staged();
+    let notebook = r#"{"cells": [{"cell_type": "markdown", "metadata": {}, "source": ["x"]}, {"cell_type": "code", "execution_count": null, "metadata": {}, "outputs": [], "source": ["import absent\n"]}], "metadata": {"language_info": {"name": "python"}}, "nbformat": 4, "nbformat_minor": 5}"#;
+    let files = texts(&[("n.ipynb", notebook), ("x.py", "import gone\n")]);
+    let run = Run {
+        batch: batch(&["n.ipynb", "x.py"]),
+        code: Some(1),
+        stdout: b"n.ipynb.py:2:8: error[unresolved-import] no absent\nx.py:1:8: error[unresolved-import] no gone\nFound 2 diagnostics\n".to_vec(),
+        ..Run::default()
+    };
+    let in_cell = notebook.find("absent").unwrap();
+    assert_eq!(
+        staged.diagnosed(&["ty"], &[run], &files),
+        Ok(vec![
+            (
+                "n.ipynb".to_owned(),
+                Some(u64::try_from(in_cell).unwrap()),
+                "cell 2, line 1: no absent".to_owned()
+            ),
+            ("x.py".to_owned(), Some(7), "no gone".to_owned()),
+        ])
+    );
+}
+
+#[test]
+fn taplo_names_each_offline_schema_that_no_run_checked() {
+    let staged = staged();
+    let declared = "#:schema https://example.com/s.json\na = 1\n";
+    let files = texts(&[
+        ("checked.toml", declared),
+        ("offline.toml", declared),
+        ("plain.toml", "a = 1\n"),
+    ]);
+    let run = Run {
+        batch: batch(&["checked.toml"]),
+        code: Some(0),
+        ..Run::default()
+    };
+    let found = staged.diagnosed(&["taplo"], &[run], &files).unwrap();
+    let placed: Vec<(&str, Option<u64>)> =
+        found.iter().map(|each| (each.0.as_str(), each.1)).collect();
+    assert_eq!(placed, [("offline.toml", Some(0))]);
+}
+
+#[test]
+fn helm_places_rendered_findings_on_templates_and_subcharts_on_chart_yaml() {
+    let staged = staged();
+    let files = texts(&[
+        ("c/Chart.yaml", "name: demo\n"),
+        ("c/templates/a.yaml", "kind: Pod\n"),
+    ]);
+    let stage = ParseStage {
+        parsers: vec!["helm".to_owned(); 3],
+        subject: Some("c".to_owned()),
+        tool: "helm".to_owned(),
+        ..ParseStage::default()
+    };
+    let document = staged
+        .scratch
+        .resolve(Path::new("dx-kubeconform/docs/0.yaml"))
+        .unwrap();
+    let report = serde_json::json!({"resources": [{
+        "filename": document.to_str().unwrap(),
+        "kind": "Pod",
+        "name": "a",
+        "version": "v1",
+        "status": "statusInvalid",
+        "msg": "",
+        "validationErrors": [{"path": "/spec", "msg": "missing"}],
+    }]});
+    let pod = "apiVersion: v1\nkind: Pod\nmetadata:\n  name: a\n";
+    let run = |step: u64, code: i32, stdout: Vec<u8>| Run {
+        code: Some(code),
+        step,
+        stdout,
+        ..Run::default()
+    };
+    let validated = || run(2, 1, staged.recorded(report.to_string().as_bytes()));
+    let mut runs = vec![
+        run(0, 0, b"1 chart(s) linted, 0 chart(s) failed\n".to_vec()),
+        run(
+            1,
+            0,
+            format!(
+                "---\n# Source: demo/templates/a.yaml\n{pod}---\n# Source: demo/charts/sub/templates/b.yaml\n{pod}"
+            )
+            .into_bytes(),
+        ),
+        validated(),
+    ];
+    assert_eq!(
+        staged
+            .diagnosed_in(&stage, &runs, &files)
+            .map_err(|failed| failed.failure),
+        Err(Failure::Execution {
+            detail: "the chart renders 2 document batches, but kubeconform checked 1".to_owned(),
+            tool_id: "helm".to_owned(),
+        })
+    );
+    runs.push(validated());
+    assert_eq!(
+        staged.diagnosed_in(&stage, &runs, &files),
+        Ok(vec![
+            (
+                "c/templates/a.yaml".to_owned(),
+                Some(0),
+                "/spec: missing".to_owned()
+            ),
+            (
+                "c/Chart.yaml".to_owned(),
+                Some(0),
+                "rendered charts/sub/templates/b.yaml: /spec: missing".to_owned()
+            ),
+        ])
     );
 }
 
@@ -1415,6 +1744,7 @@ fn findings_by_scratch_relative_name_land_on_the_staged_file() {
                 around: &[],
                 config: None,
                 cwd: root,
+                docs: &[],
                 names: &names,
                 rels: &["lib/a.ex", "lib/b.ex"],
                 staged: &names,
@@ -1461,6 +1791,7 @@ fn findings_by_workspace_name_land_on_the_staged_file() {
                 around: &[],
                 config: None,
                 cwd: Path::new("/s/scratch"),
+                docs: &[],
                 names: &names,
                 rels: &["src/a.erl"],
                 staged: &names,
@@ -1654,7 +1985,7 @@ fn only_a_failure_in_dependencies_alone_fails_the_stage() {
             &stage,
             &[run(0, "m/a.cue", broken), run(1, "m/b.cue", second)],
             &files,
-            &[&module, &dependency],
+            &BTreeMap::from([(&module, &String::new()), (&dependency, &String::new())]),
             &staged.scratch,
             &staged.execroot,
         )

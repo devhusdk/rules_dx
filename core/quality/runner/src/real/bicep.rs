@@ -86,6 +86,7 @@ impl RealBackend {
                         around: &around,
                         config: None,
                         cwd: scratch.root(),
+                        docs: &[],
                         names: &[name],
                         rels: &[workspace.as_str()],
                         staged: &staged_names,

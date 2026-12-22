@@ -86,6 +86,7 @@ pub(super) const TOOLS: &[ToolDef] = &[
                             around: &[],
                             config: None,
                             cwd: scratch.root(),
+                            docs: &[],
                             names: &[file.as_ref()],
                             rels: &[workspace.as_str()],
                             staged: &[file.as_ref()],

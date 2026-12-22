@@ -108,14 +108,10 @@ func ShapeCrate(roots CrateRoots, libUnitTest, binUnitTest bool) (*CrateShape, e
 		claim(target, root)
 	}
 	if libUnitTest && roots.LibRoot != "" {
-		target := common.UnitTestName(shape.LibTarget)
 		shape.LibUnitTest = true
-		claim(target, roots.LibRoot+" [unit]")
 	}
 	if binUnitTest && roots.BinRoot != "" {
-		target := common.UnitTestName(shape.BinTarget)
 		shape.BinUnitTest = true
-		claim(target, roots.BinRoot+" [unit]")
 	}
 	if err := common.CheckClaims(nil, nil, claimants); err != nil {
 		return nil, err

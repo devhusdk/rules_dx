@@ -21,8 +21,12 @@ fn main() -> ExitCode {
 
 fn run(requested: Option<PathBuf>) -> Result<(), DxError> {
     let out = requested.ok_or_else(|| DxError::usage("usage: dx_man <output-file>"))?;
-    let buffer = args::man_page()
-        .map_err(|error| DxError::failure(format!("dx_man: render failed: {error}")))?;
+    let buffer = if out.extension().is_some_and(|extension| extension == "md") {
+        args::command_reference().into_bytes()
+    } else {
+        args::man_page()
+            .map_err(|error| DxError::failure(format!("dx_man: render failed: {error}")))?
+    };
     if let Some(parent) = out.parent()
         && !parent.as_os_str().is_empty()
     {
@@ -66,6 +70,17 @@ mod tests {
         assert_eq!(
             fs::read(&out).expect("read the page"),
             args::man_page().expect("render the page")
+        );
+    }
+
+    #[test]
+    fn a_markdown_output_gets_the_command_reference() {
+        let dir = dx_test_scratch::tempdir("dx_man");
+        let out = dir.path().join("command-flags.md");
+        run(Some(out.clone())).expect("write the page");
+        assert_eq!(
+            fs::read_to_string(&out).expect("read the page"),
+            args::command_reference()
         );
     }
 

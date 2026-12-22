@@ -8,7 +8,7 @@ load(":bundles.bzl", "format", "lint", "members")
 load(":families/core.bzl", "real_format_aspect", "real_lint_aspect")
 load(":families/text.bzl", "real_text_lint_aspect")
 
-visibility(["//core/quality/dx_quality_test/..."])
+visibility(["//core/quality/tests/dx_quality"])
 
 _MEMBERS = {
     "rust": {"bzl": "@rules_dx//rust/private/quality:rust.bzl", "capabilities": ["format", "lint", "typecheck"]},
@@ -91,7 +91,7 @@ def dx_quality_analysis_tests(name):
         ("lint", _LINT_ROWS, _separate_lint_test, _bundle_lint_test),
     ]:
         if rows:
-            separate(name = name + "_separate_" + suffix, target_under_test = target)
-            bundle(name = name + "_bundle_" + suffix, target_under_test = target)
+            separate(name = name + "_separate_" + suffix, size = "small", target_under_test = target)
+            bundle(name = name + "_bundle_" + suffix, size = "small", target_under_test = target)
             tests += [name + "_separate_" + suffix, name + "_bundle_" + suffix]
     native.test_suite(name = name, tests = tests)

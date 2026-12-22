@@ -7,6 +7,7 @@ mod tags;
 mod tests;
 mod unlocked;
 
+use crate::dependency_sets::DependencySetsError;
 use crate::module_pin::ModuleEdit;
 
 pub use lookup::{lock_of, manifest_of, state_of};
@@ -36,4 +37,5 @@ pub struct ResolverSet {
     pub manifest: &'static str,
     pub name: String,
     pub resolver: &'static str,
+    pub unread: Option<DependencySetsError>,
 }

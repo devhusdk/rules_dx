@@ -30,6 +30,10 @@ cuda_library(
         "sm_120",
     ],
     rdc = True,
+    visibility = [
+        "//cuda/tests:__subpackages__",
+        "//tools/testing:__pkg__",
+    ],
     deps = [":scale"],
 )
 

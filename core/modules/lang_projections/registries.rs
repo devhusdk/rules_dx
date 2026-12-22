@@ -5,12 +5,13 @@ use serde_json::{Map, Value};
 
 pub(super) const REFRESH: &str = "Generated from every <lang>/lang.json by //core/modules:lang_projections; refresh with `bazel run //core/modules:update_lang_projections`.";
 
-const STARLARK_KEYS: [&str; 7] = [
+const STARLARK_KEYS: [&str; 8] = [
     "limits",
     "platforms",
     "quality",
     "setup",
     "title",
+    "toolchains",
     "unmanaged_lockfiles",
     "unsupported",
 ];
@@ -41,7 +42,7 @@ pub(super) fn langs_bzl(manifests: &Manifests, core: &Value) -> Result<String, S
         &by_manifest_name(&manifests.non_languages)?,
     )?;
     Ok(format!(
-        "\"\"\"{REFRESH}\"\"\"\n\nvisibility([\"//ansible/...\", \"//core/...\", \"//haskell/...\", \"//julia/...\", \"//ruby/...\", \"//tools/...\"])\n\n{langs_line}\n{core_line}\n{others_line}"
+        "\"\"\"{REFRESH}\"\"\"\n\nvisibility([\"//ansible/...\", \"//config/tests\", \"//core/...\", \"//haskell/...\", \"//julia/...\", \"//ocaml/...\", \"//ruby/...\", \"//tools/...\"])\n\n{langs_line}\n{core_line}\n{others_line}"
     ))
 }
 

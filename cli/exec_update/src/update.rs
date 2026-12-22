@@ -6,10 +6,10 @@ use alloc::collections::BTreeMap;
 use dx_adopt::dependency_sets;
 use dx_adopt::dependency_sets::Registry;
 use dx_error::code::ErrorCode;
+use dx_error::notice::NoticeCode;
 use dx_exec_core::common::{
-    CODE_UPDATE_SET_BLOCKED, CODE_UPDATE_SET_CURRENT, CODE_UPDATE_SET_PINNED,
-    CODE_UPDATE_SET_SUCCESS, Env, check_stdout_write, dependency_sets_failed, emit_built,
-    emit_event, pre_exec, report_dx_error,
+    Env, check_stdout_write, dependency_sets_failed, emit_built, emit_event, pre_exec,
+    report_dx_error,
 };
 use dx_output::{
     FinishedCounts, NoticeEvent, OutputMode, command_finished, error_event, notice_event,
@@ -453,7 +453,7 @@ fn emit_settled_json(
 ) -> Result<(), i32> {
     let (code, fallback) = match status {
         ReportedStatus::Current => (
-            CODE_UPDATE_SET_CURRENT,
+            NoticeCode::UpdateSetCurrent,
             format!("{set_name} lockfile current"),
         ),
         ReportedStatus::Updated
@@ -461,7 +461,7 @@ fn emit_settled_json(
         | ReportedStatus::Unsupported
         | ReportedStatus::Failed
         | ReportedStatus::Blocked => (
-            CODE_UPDATE_SET_PINNED,
+            NoticeCode::UpdateSetPinned,
             format!("{set_name} pins are manual; nothing to resolve"),
         ),
     };
@@ -498,7 +498,7 @@ fn emit_outcome_json(
             let built = notice_event(&NoticeEvent {
                 related_command: Some("update".to_owned()),
                 scope: Some(vec![set_name.to_owned()]),
-                ..NoticeEvent::info(CODE_UPDATE_SET_SUCCESS, message)
+                ..NoticeEvent::info(NoticeCode::UpdateSetSuccess, message)
             })
             .map(|event| with_correlation(event.clone(), &correlation).unwrap_or(event));
             emit_built(out, built)?;
@@ -553,7 +553,7 @@ fn emit_outcome_json(
                 notice_event(&NoticeEvent {
                     related_command: Some("update".to_owned()),
                     scope: Some(vec![set_name.to_owned()]),
-                    ..NoticeEvent::warning(CODE_UPDATE_SET_BLOCKED, message.clone())
+                    ..NoticeEvent::warning(NoticeCode::UpdateSetBlocked, message.clone())
                 })
                 .map(|event| with_correlation(event.clone(), &correlation).unwrap_or(event)),
             )?;
@@ -585,14 +585,18 @@ fn emit_update_json(
             notice_event(&NoticeEvent {
                 related_command: Some("update".to_owned()),
                 scope: Some(plan.retry_sets.clone()),
-                ..NoticeEvent::warning(recovery::RECOVERY_CODE, plan.message.clone())
+                ..NoticeEvent::warning(NoticeCode::UpdateRecovery, plan.message.clone())
             }),
         ) {
             return exit_4;
         }
         dx_output::write_stderr(
             err,
-            format_args!("dx: {}: {}\n", recovery::RECOVERY_CODE, plan.message),
+            format_args!(
+                "dx: {}: {}\n",
+                NoticeCode::UpdateRecovery.name(),
+                plan.message
+            ),
         );
     }
     let finished = command_finished(
@@ -663,7 +667,11 @@ fn emit_update_text(
     if let Some(plan) = recovery {
         dx_output::write_stderr(
             err,
-            format_args!("dx: {}: {}\n", recovery::RECOVERY_CODE, plan.message),
+            format_args!(
+                "dx: {}: {}\n",
+                NoticeCode::UpdateRecovery.name(),
+                plan.message
+            ),
         );
     }
     if verbose
@@ -739,6 +747,7 @@ mod tests {
                 locks: vec![lock_path],
                 scopes: Vec::new(),
                 repository: None,
+                unread: None,
             }],
         };
         (dir, registry)

@@ -12,6 +12,7 @@ mod trash;
 
 use super::WorktreeError;
 use super::git;
+use dx_error::notice::NoticeCode;
 
 use super::host::{Download, OutputBase, Server};
 
@@ -31,8 +32,6 @@ const BASE_DEPTH: usize = 2;
 pub const STOP_GRACE_SECS: u64 = 30 * 60;
 
 const LINGER_STEP: Duration = Duration::from_millis(50);
-
-const SLOT_UNCLEAN: &str = "slot_unclean";
 
 const IN_USE: &str = "in use";
 const SOURCE_DIR: &str = "source";
@@ -139,14 +138,14 @@ impl Added {
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct Warning {
-    pub code: &'static str,
+    pub code: NoticeCode,
     pub message: String,
 }
 
 impl Warning {
     #[must_use]
     #[inline]
-    pub const fn new(code: &'static str, message: String) -> Self {
+    pub const fn new(code: NoticeCode, message: String) -> Self {
         Self { code, message }
     }
 }

@@ -1,0 +1,7 @@
+name = "Tile"
+uuid = "f6b20d8e-4c15-4a7d-8e93-05c9d7a1b815"
+version = "0.1.0"
+
+[deps]
+Shapes = "8f1d3b62-07ae-4c95-b3d8-64c2a9e07f12"
+Units = "2e6b7c40-91d5-4f3a-8c27-5a0de1b49c11"

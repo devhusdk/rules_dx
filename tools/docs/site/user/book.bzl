@@ -41,6 +41,7 @@ USER_BOOK = [
         "docs/cli/commands/README.md",
         "//docs:cli/commands/README.md",
     ),
+    mdbook_page("Command Flags", "docs/command-flags.md", "//docs:command-flags.md"),
     mdbook_page(
         "Build, Test, Coverage, Run",
         "docs/cli/commands/build-test-coverage.md",

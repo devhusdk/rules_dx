@@ -6,13 +6,6 @@ _PUBLIC = ["//visibility:public"]
 
 package(default_visibility = _PUBLIC)
 
-exports_files(
-    glob(["*"]) + ["styles/House/Todo.yml"],
-    visibility = [
-        "//tools/testing/hermetic:__pkg__",
-    ],
-)
-
 dx_generated_policy(
     name = "policy",
     defaults = False,

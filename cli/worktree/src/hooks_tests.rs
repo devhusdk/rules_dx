@@ -7,6 +7,8 @@ use crate::pool::Record;
 use crate::tests::*;
 use core::cell::Cell;
 use core::sync::atomic::Ordering;
+use dx_error::code::ErrorCode;
+use dx_error::notice::NoticeCode;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::thread;
@@ -589,7 +591,7 @@ fn a_stopped_subagent_leaves_its_slot_reclaimable_by_another_agent() {
         &["push", "--quiet", "-u", "origin", "feature/a"],
     ));
     let held = ops::add(&pool, &host, &second, &existing("feature/a")).expect_err("live");
-    assert_eq!(held.code, "branch_held");
+    assert_eq!(held.code, ErrorCode::BranchHeld);
     let stop = serde_json::json!({"agent_id": "a2"});
     assert_eq!(
         hook::stop(&pool, &host, &first, &stop).expect("stop"),
@@ -609,7 +611,7 @@ fn a_stopped_subagent_leaves_its_slot_reclaimable_by_another_agent() {
         "a stop ends a turn; the agent may resume"
     );
     let refused = ops::add(&pool, &host, &second, &existing("feature/a")).expect_err("quiet");
-    assert_eq!(refused.code, "branch_held");
+    assert_eq!(refused.code, ErrorCode::BranchHeld);
     assert_eq!(pool.record(1).expect("record").stopped_at, Some(host.now()));
     host.advance(ops::STOP_GRACE_SECS);
     let reclaimed_row = ops::list(&pool, &host, false).expect("list").rows.remove(0);
@@ -774,7 +776,10 @@ fn create_returns_fetch_failed_when_origin_cannot_be_fetched() {
     let input = serde_json::json!({"name": "agent one", "cwd": fixture.main});
     let created = hook::create(&pool, &host, &who("s1", 10), &input).expect("create");
     assert_eq!(created.warnings.len(), 1, "{:?}", created.warnings);
-    assert_eq!(created.warnings[0].code, "fetch_failed");
+    assert_eq!(
+        created.warnings[0].code,
+        NoticeCode::Error(ErrorCode::FetchFailed)
+    );
     assert_eq!(
         dx_test_git::git_ok(&created.path, &created.path, &["branch", "--show-current"]),
         "worktree-agent-one"
@@ -821,7 +826,7 @@ fn bypass_add_takes_over_a_branch_another_session_holds() {
     host.live(20);
     let added = ops::add(&pool, &host, &who("s1", 10), &create("feature/a")).expect("add");
     let refused = ops::add(&pool, &host, &who("s2", 20), &existing("feature/a")).expect_err("held");
-    assert_eq!(refused.code, "branch_held");
+    assert_eq!(refused.code, ErrorCode::BranchHeld);
     let taken = ops::add(&pool, &host, &bypassing("s2", 20), &existing("feature/a"))
         .expect("bypass takes over");
     assert_eq!(taken.path, added.path);
@@ -829,7 +834,7 @@ fn bypass_add_takes_over_a_branch_another_session_holds() {
         taken
             .warnings
             .iter()
-            .any(|warning| warning.code == "branch_taken_over"),
+            .any(|warning| warning.code == NoticeCode::BranchTakenOver),
         "{:?}",
         taken.warnings
     );
@@ -847,14 +852,14 @@ fn bypass_add_past_the_slot_cap_warns() {
     let me = who("s1", 10);
     let _first = ops::add(&pool, &host, &me, &create("feature/a")).expect("a");
     let full = ops::add(&pool, &host, &me, &create("feature/b")).expect_err("full");
-    assert_eq!(full.code, "pool_full");
+    assert_eq!(full.code, ErrorCode::PoolFull);
     let second = ops::add(&pool, &host, &bypassing("s1", 10), &create("feature/b"))
         .expect("bypass grows the pool");
     assert!(
         second
             .warnings
             .iter()
-            .any(|warning| warning.code == "pool_full"),
+            .any(|warning| warning.code == NoticeCode::Error(ErrorCode::PoolFull)),
         "{:?}",
         second.warnings
     );
@@ -873,7 +878,7 @@ fn bypass_release_frees_another_sessions_slot_but_keeps_uncommitted_work() {
     fs::write(dirty.path.join("a.txt"), "changed\n").expect("edit");
     let refused =
         ops::release(&pool, &host, &who("s2", 20), &added.path, false).expect_err("not yours");
-    assert_eq!(refused.code, "slot_leased");
+    assert_eq!(refused.code, ErrorCode::SlotLeased);
     let released = ops::release(&pool, &host, &bypassing("s2", 20), &added.path, false)
         .expect("bypass releases");
     assert!(!released.already_free);
@@ -881,13 +886,13 @@ fn bypass_release_frees_another_sessions_slot_but_keeps_uncommitted_work() {
         released
             .warnings
             .iter()
-            .any(|warning| warning.code == "slot_leased"),
+            .any(|warning| warning.code == NoticeCode::Error(ErrorCode::SlotLeased)),
         "{:?}",
         released.warnings
     );
     let kept = ops::release(&pool, &host, &bypassing("s2", 20), &dirty.path, false)
         .expect_err("dirty work stays");
-    assert_eq!(kept.code, "dirty_slot");
+    assert_eq!(kept.code, ErrorCode::DirtySlot);
     assert!(kept.message.contains("--force"), "{}", kept.message);
 }
 
@@ -901,7 +906,7 @@ fn bypass_takes_over_a_stale_holders_branch_and_keeps_its_work() {
     host.advance(ops::STOP_GRACE_SECS);
     fs::write(first.path.join("a.txt"), "dirty\n").expect("dirty");
     let refused = ops::add(&pool, &host, &who("s2", 20), &existing("feature/a")).expect_err("held");
-    assert_eq!(refused.code, "branch_held");
+    assert_eq!(refused.code, ErrorCode::BranchHeld);
     let taken = ops::add(&pool, &host, &bypassing("s2", 20), &existing("feature/a"))
         .expect("bypass takes over");
     assert_eq!(taken.path, first.path);
@@ -919,7 +924,7 @@ fn bypass_takes_over_a_stale_holders_branch_and_keeps_its_work() {
     );
     let kept = ops::release(&pool, &host, &bypassing("s3", 20), &first.path, false)
         .expect_err("dirty work stays");
-    assert_eq!(kept.code, "dirty_slot");
+    assert_eq!(kept.code, ErrorCode::DirtySlot);
     assert!(kept.message.contains("--force"), "{}", kept.message);
 }
 
@@ -946,7 +951,7 @@ fn hook_create_in_bypass_mode_grows_a_full_pool() {
     let _first = ops::add(&pool, &host, &who("s1", 10), &create("feature/a")).expect("a");
     let input = serde_json::json!({"name": "agent one", "cwd": fixture.main});
     let full = hook::create(&pool, &host, &who("s1", 10), &input).expect_err("full");
-    assert_eq!(full.code, "pool_full");
+    assert_eq!(full.code, ErrorCode::PoolFull);
     let bypass = serde_json::json!({
         "name": "agent one", "cwd": fixture.main, "permission_mode": "bypassPermissions",
     });
@@ -955,7 +960,7 @@ fn hook_create_in_bypass_mode_grows_a_full_pool() {
         created
             .warnings
             .iter()
-            .any(|warning| warning.code == "pool_full"),
+            .any(|warning| warning.code == NoticeCode::Error(ErrorCode::PoolFull)),
         "{:?}",
         created.warnings
     );
@@ -970,7 +975,7 @@ fn hook_create_on_full_disk_refuses() {
     host.script_disk(&fixture.cache, FULL);
     let input = serde_json::json!({"name": "agent one", "cwd": fixture.main});
     let error = hook::create(&pool, &host, &who("s1", 10), &input).expect_err("full");
-    assert_eq!(error.code, "disk_full");
+    assert_eq!(error.code, ErrorCode::DiskFull);
 }
 
 #[test]
@@ -991,7 +996,7 @@ fn a_hook_created_slot_belongs_to_the_first_agent_that_works_in_it() {
         None
     );
     let refused = ops::release(&pool, &host, &sibling, &path, false).expect_err("not claimed");
-    assert_eq!(refused.code, "slot_leased");
+    assert_eq!(refused.code, ErrorCode::SlotLeased);
     let inside = path.join("sub");
     fs::create_dir_all(&inside).expect("mkdir");
     assert_eq!(
@@ -1013,7 +1018,7 @@ fn a_hook_created_slot_belongs_to_the_first_agent_that_works_in_it() {
     assert!(again.reused);
     assert_eq!(again.slot, slot);
     let held = ops::add(&pool, &host, &sibling, &existing("worktree-agent-one")).expect_err("held");
-    assert_eq!(held.code, "branch_held");
+    assert_eq!(held.code, ErrorCode::BranchHeld);
     let stop = serde_json::json!({"agent_id": "a1"});
     assert_eq!(
         hook::stop(&pool, &host, &first, &stop).expect("stop"),
@@ -1268,7 +1273,10 @@ fn create_falls_back_to_local_refs_when_origin_is_unreachable() {
     let host = FakeHost::new();
     let input = serde_json::json!({"name": "agent two", "cwd": fixture.main});
     let created = hook::create(&pool, &host, &who("s1", 10), &input).expect("create");
-    assert_eq!(created.warnings[0].code, "fetch_failed");
+    assert_eq!(
+        created.warnings[0].code,
+        NoticeCode::Error(ErrorCode::FetchFailed)
+    );
     assert_eq!(
         dx_test_git::git_ok(&created.path, &created.path, &["branch", "--show-current"]),
         "worktree-agent-two-2"

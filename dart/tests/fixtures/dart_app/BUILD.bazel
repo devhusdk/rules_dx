@@ -5,14 +5,6 @@ _PUBLIC = ["//visibility:public"]
 
 package(default_visibility = ["//visibility:public"])
 
-exports_files(
-    [
-        "BUILD.bazel",
-        "analysis_options.yaml",
-    ],
-    visibility = ["@rules_dx//tools/testing/hermetic:__pkg__"],
-)
-
 dart_config(
     name = "dart_config",
     src = "analysis_options.yaml",

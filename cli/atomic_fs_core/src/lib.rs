@@ -308,7 +308,7 @@ fn persist(
         if !cfg!(windows) || !is_read_only_file(&target) {
             return Err(refused.error);
         }
-        dx_os_sys_core::fs::make_writable(&target);
+        dx_tool_sys::fs::make_writable(&target);
         refused.path.persist(&target).map_err(|err| err.error)?;
     }
     #[cfg(unix)]

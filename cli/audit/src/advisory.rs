@@ -2,7 +2,7 @@ use std::env;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-pub const CACHE_REL: &str = ".dx/local/advisory";
+pub const CACHE_REL: &str = ".cache/dx/advisory";
 
 pub(crate) const SOURCE_BASE_ENV: &str = "DX_ADVISORY_BASE";
 

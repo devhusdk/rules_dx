@@ -101,4 +101,4 @@ def compile_signature(ctx, module, src, sigs):
     cmi = work_file(ctx, module + ".cmi")
     cmti = work_file(ctx, module + ".cmti") if "-bin-annot" in options else None
     run_compiler(ctx, "CompileOcamlSignature", rewritten_source(ctx, module, src), options, sigs, [cmi] + ([cmti] if cmti else []))
-    return OCamlSignatureInfo(cmi = cmi, cmti = cmti, mli = src, xmo = "-opaque" not in options)
+    return OCamlSignatureInfo(cmi = cmi, cmti = cmti, xmo = "-opaque" not in options)

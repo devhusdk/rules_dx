@@ -1,4 +1,5 @@
 use crate::WorktreeError;
+use dx_error::notice::NoticeCode;
 
 use crate::configs::stale_configs;
 use crate::host::{
@@ -146,7 +147,7 @@ fn drop_idle_held_bases(
 pub(crate) fn reclaim(pool: &Pool, host: &dyn Host, keep: Option<u32>) -> Option<Warning> {
     reclaim_if_low(pool, host, keep).unwrap_or_else(|error| {
         Some(Warning {
-            code: "disk_low",
+            code: NoticeCode::DiskLow,
             message: format!("low disk, cannot reclaim output bases: {error}"),
         })
     })
@@ -332,7 +333,7 @@ pub(super) fn reclaim_locked(
         message.push_str(PRUNE_ADVICE);
     }
     Warning {
-        code: "disk_low",
+        code: NoticeCode::DiskLow,
         message,
     }
 }

@@ -1,11 +1,13 @@
 package dx.quality.host;
 
 import java.io.PrintStream;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.FutureTask;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
-/** Entry methods {@link ToolHostTest} hosts the way it hosts PMD and SpotBugs. */
+/** Entry methods {@link ToolHostTest} hosts the way it hosts PMD and google-java-format. */
 public final class FixtureTool {
   /** The standard error the first run saw, kept the way some loggers keep it. */
   private static final AtomicReference<PrintStream> FIRST_ERR = new AtomicReference<>();
@@ -19,6 +21,13 @@ public final class FixtureTool {
     System.out.print(String.join(" ", args));
     System.err.print("err");
     return Integer.parseInt(args[0]);
+  }
+
+  /** Prints a number too wide for one constant pool entry, then exits before its last line. */
+  public static void main(final String... args) {
+    System.out.print(Long.MAX_VALUE);
+    System.exit(Integer.parseInt(args[0]));
+    System.out.print("after the exit");
   }
 
   /** Throws when asked to, else prints nothing. */
@@ -38,6 +47,23 @@ public final class FixtureTool {
   public static void closing(final String... args) {
     System.out.print(args[0]);
     System.out.close();
+  }
+
+  /** Ends the process that called the tool, then never returns. */
+  public static void hang(final String... args) throws InterruptedException {
+    ProcessHandle.current().children().forEach(ProcessHandle::destroyForcibly);
+    new CountDownLatch(args.length + 1).await();
+  }
+
+  /** Runs out of memory in a static initializer and ends as if nothing happened. */
+  public static void exhausted(final String... args) {
+    new FutureTask<>(() -> Rows.ALL.length + args.length).run();
+  }
+
+  /** A class that needs more memory than any JVM gives one array. */
+  private static final class Rows {
+    /** The array that does not fit. */
+    private static final long[] ALL = new long[Integer.MAX_VALUE];
   }
 
   /** Prints the property it then sets, logs a warning, then turns logging off. */

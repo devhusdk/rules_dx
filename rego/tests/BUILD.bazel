@@ -3,8 +3,8 @@
 
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("//core:failure_test.bzl", "failure_test")
+load("//core/testing:no_coverage_build_scripts.bzl", "no_coverage_build_scripts_test")
 load("//core/tests:direct_sources.bzl", "dx_direct_sources_test")
-load("//core/tests:no_coverage_tests.bzl", "no_coverage_build_scripts_test")
 load("//rego:defs.bzl", "rego_library", "rego_test")
 load("//rego/private:defs.bzl", "rego_exec")
 load("//rust:defs.bzl", "rust_test")

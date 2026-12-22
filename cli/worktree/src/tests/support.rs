@@ -555,12 +555,11 @@ impl Fixture {
         clone
     }
 
-    #[cfg(unix)]
     pub(crate) fn linked() -> Self {
         let fixture = Self::new();
         let real = fixture.cache.with_file_name("real-cache");
         fs::create_dir_all(&real).expect("real cache");
-        symlink(&real, &fixture.cache).expect("cache link");
+        dx_os_sys_core::fs::link_dir(&real, &fixture.cache).expect("cache link");
         fixture
     }
 
@@ -616,33 +615,36 @@ impl Fixture {
     pub(crate) fn submodule() -> Self {
         let fixture = Self::new();
         let root = fixture.cache.parent().expect("root").to_path_buf();
+        let origin = root.join("origin.git").to_string_lossy().into_owned();
         let outer = root.join("super");
+        let module = outer.join("mod");
+        let modules = outer.join(".git").join("modules");
         fs::create_dir_all(&outer).expect("super dir");
         dx_test_git::init_main(&outer, &outer);
         drop(dx_test_git::git_ok(
             &outer,
             &outer,
+            &["clone", "--quiet", &origin, "mod"],
+        ));
+        fs::create_dir_all(&modules).expect("modules dir");
+        fs::rename(module.join(".git"), modules.join("mod")).expect("absorbed git dir");
+        fs::write(module.join(".git"), "gitdir: ../.git/modules/mod\n").expect("git link");
+        for args in [
             &[
-                "-c",
-                "protocol.file.allow=always",
-                "submodule",
-                "--quiet",
-                "add",
-                &root.join("origin.git").to_string_lossy(),
-                "mod",
-            ],
-        ));
-        drop(dx_test_git::git_ok(
-            &outer,
-            &outer,
+                "config",
+                "-f",
+                ".git/modules/mod/config",
+                "core.worktree",
+                "../../../mod",
+            ][..],
+            &["config", "-f", ".gitmodules", "submodule.mod.path", "mod"],
+            &["config", "-f", ".gitmodules", "submodule.mod.url", &origin],
+            &["add", ".gitmodules", "mod"],
             &["commit", "--quiet", "-m", "add mod"],
-        ));
-        let main = fs::canonicalize(outer.join("mod")).expect("canonical mod");
-        drop(dx_test_git::git_ok(
-            &main,
-            &main,
-            &["checkout", "--quiet", "main"],
-        ));
+        ] {
+            drop(dx_test_git::git_ok(&outer, &outer, args));
+        }
+        let main = fs::canonicalize(module).expect("canonical mod");
         drop(dx_test_git::git_ok(
             &main,
             &main,
@@ -747,8 +749,8 @@ pub(crate) fn build_template(root: &Path) {
             repo,
             &["config", "maintenance.auto", "false"],
         ));
-        for sample in fs::read_dir(&hooks).expect("hooks") {
-            fs::remove_file(sample.expect("sample").path()).expect("drop sample hook");
+        if hooks.exists() {
+            fs::remove_dir_all(&hooks).expect("drop sample hooks");
         }
     }
     fs::write(main.join("a.txt"), "one\n").expect("write");
@@ -910,7 +912,7 @@ pub(crate) fn assert_refused(refuse: impl Fn(&FakeHost, &ops::Added)) {
 }
 
 pub(super) fn commit_in(path: &Path, name: &str) {
-    fs::write(path.join(name), "n\n").expect("write");
+    dx_testing::write(&path.join(name), "n\n");
     drop(dx_test_git::git_ok(path, path, &["add", name]));
     drop(dx_test_git::git_ok(
         path,
@@ -926,7 +928,7 @@ pub(crate) fn rebuilt_state(slot: &Path) -> PathBuf {
 pub(crate) fn ignore_dx_local(fixture: &Fixture) {
     dx_testing::write(
         &fixture.main.join(".git/info/exclude"),
-        ".dx/local/\n.dx/bazelrc\n",
+        ".cache/dx/\n.dx/bazelrc\n",
     );
 }
 
@@ -1003,7 +1005,7 @@ pub(crate) fn emptied(base: &Path) -> bool {
 }
 
 pub(crate) fn tagged_cache(slot: &Path, name: &str) -> PathBuf {
-    let dir = slot.join(".dx").join(name);
+    let dir = state::local_dir(slot).join(name);
     fs::create_dir_all(&dir).expect("cache dir");
     fs::write(
         dir.join("CACHEDIR.TAG"),
@@ -1197,9 +1199,8 @@ pub(crate) fn idle_slot_with_base(
     (slot, path, base)
 }
 
-#[cfg(unix)]
 pub(crate) fn physical(path: &Path) -> PathBuf {
-    fs::canonicalize(path).expect("canonical")
+    dx_path::without_verbatim(&fs::canonicalize(path).expect("canonical"))
 }
 
 pub(crate) fn two_stale_slots(pool: &Pool, host: &FakeHost) -> Vec<PathBuf> {

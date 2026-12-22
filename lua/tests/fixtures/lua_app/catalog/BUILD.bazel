@@ -5,13 +5,11 @@ APPS = ["//lua/tests/fixtures/lua_app:__subpackages__"]
 
 exports_files(
     [
-        "BUILD.bazel",
         "catalog_test.lua",
         "init.lua",
         "parse.lua",
-        "units.tsv",
     ],
-    visibility = ["@rules_dx//tools/testing/hermetic:__pkg__"] + APPS,
+    visibility = APPS,
 )
 
 filegroup(

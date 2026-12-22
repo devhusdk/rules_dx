@@ -5,6 +5,8 @@ use crate::ops::PruneKeptBase;
 use crate::ops::{self, State};
 use core::sync::atomic::Ordering;
 use core::time::Duration;
+use dx_error::code::ErrorCode;
+use dx_error::notice::NoticeCode;
 use std::fs;
 use std::path::PathBuf;
 use std::time::SystemTime;
@@ -21,7 +23,7 @@ fn a_gone_holder_does_not_let_another_session_release_before_it_is_reclaimable()
     fs::write(added.path.join("a.txt"), "dirty\n").expect("dirty");
     let refused =
         ops::release(&pool, &host, &who("s2", 20), &added.path, false).expect_err("not yours");
-    assert_eq!(refused.code, "slot_leased");
+    assert_eq!(refused.code, ErrorCode::SlotLeased);
     assert_eq!(
         refused.message,
         format!(
@@ -138,17 +140,17 @@ fn a_slot_with_a_running_dx_command_is_not_reclaimed_or_released() {
     assert_eq!(slot_one(&listing).state, State::Held);
     assert!(slot_one(&listing).busy);
     let refused = ops::add(&pool, &host, &who("s2", 20), &existing("feature/a")).expect_err("busy");
-    assert_eq!(refused.code, "branch_held");
+    assert_eq!(refused.code, ErrorCode::BranchHeld);
     let mut forced = existing("feature/a");
     forced.force = true;
     let forced_refusal = ops::add(&pool, &host, &who("s2", 20), &forced).expect_err("busy");
-    assert_eq!(forced_refusal.code, "slot_busy");
+    assert_eq!(forced_refusal.code, ErrorCode::SlotBusy);
     let second = ops::add(&pool, &host, &who("s2", 20), &create("feature/b")).expect("second");
     assert_eq!(second.slot, 2);
     for force in [false, true] {
         let release_refusal =
             ops::release(&pool, &host, &who("s2", 20), &first.path, force).expect_err("busy");
-        assert_eq!(release_refusal.code, "slot_busy");
+        assert_eq!(release_refusal.code, ErrorCode::SlotBusy);
         assert_eq!(
             release_refusal.message,
             format!(
@@ -228,7 +230,7 @@ fn low_disk_add_leases_the_warmest_slot_and_drops_other_free_bases_oldest_first(
     let warnings: Vec<&ops::Warning> = held
         .warnings
         .iter()
-        .filter(|warning| warning.code == "disk_low")
+        .filter(|warning| warning.code == NoticeCode::DiskLow)
         .collect();
     assert_eq!(warnings.len(), 1);
     assert_eq!(
@@ -257,7 +259,7 @@ fn add_refuses_disk_full_after_reclaim() {
     let records = pool.records().len();
     host.script_disk(&fixture.cache, FULL);
     let error = ops::add(&pool, &host, &me, &create("feature/b")).expect_err("full");
-    assert_eq!(error.code, "disk_full");
+    assert_eq!(error.code, ErrorCode::DiskFull);
     assert_eq!(
         error.message,
         format!(
@@ -295,7 +297,7 @@ fn low_disk_add_keeps_the_base_of_the_slot_it_leases() {
     let warnings: Vec<&ops::Warning> = right_value
         .warnings
         .iter()
-        .filter(|warning| warning.code == "disk_low")
+        .filter(|warning| warning.code == NoticeCode::DiskLow)
         .collect();
     assert_eq!(warnings.len(), 1, "{:?}", right_value.warnings);
     assert_eq!(
@@ -326,7 +328,7 @@ fn full_disk_add_drops_the_leased_slot_base_as_a_last_resort() {
     let warnings: Vec<&ops::Warning> = right_value
         .warnings
         .iter()
-        .filter(|warning| warning.code == "disk_low")
+        .filter(|warning| warning.code == NoticeCode::DiskLow)
         .collect();
     assert_eq!(warnings.len(), 1, "{:?}", right_value.warnings);
     assert_eq!(
@@ -385,7 +387,7 @@ fn full_disk_add_keeps_the_reused_slot_base_while_its_server_runs() {
     host.stubborn(84);
     host.script_space(&[FULL, FULL, FULL, FULL, OK]);
     let err = ops::add(&pool, &host, &me, &create("feature/b")).expect_err("full");
-    assert_eq!(err.code, "disk_full");
+    assert_eq!(err.code, ErrorCode::DiskFull);
     assert!(!emptied(&base));
 }
 
@@ -417,7 +419,7 @@ fn full_small_disk_reclaims_free_slot_base_before_refusing() {
     let base = output_base(&roots, "a", &left_value.path);
     host.script_disk(&fixture.cache, TINY_FULL);
     let error = ops::add(&pool, &host, &me, &create("feature/b")).expect_err("full");
-    assert_eq!(error.code, "disk_full");
+    assert_eq!(error.code, ErrorCode::DiskFull);
     assert!(emptied(&base), "reclaim ran on a full disk over 10% free");
 }
 
@@ -429,7 +431,7 @@ fn full_small_disk_with_nothing_to_reclaim_refuses() {
     host.live(10);
     host.script_disk(&fixture.cache, TINY_FULL);
     let error = ops::add(&pool, &host, &who("s1", 10), &create("feature/a")).expect_err("full");
-    assert_eq!(error.code, "disk_full");
+    assert_eq!(error.code, ErrorCode::DiskFull);
 }
 
 #[test]
@@ -670,7 +672,7 @@ fn release_on_low_disk_drops_the_least_recently_used_free_base_first() {
         vec![ch.path, right_value.path.clone()]
     );
     assert_eq!(released.warnings.len(), 1);
-    assert_eq!(released.warnings[0].code, "disk_low");
+    assert_eq!(released.warnings[0].code, NoticeCode::DiskLow);
     assert_eq!(
         released.warnings[0].message,
         format!(

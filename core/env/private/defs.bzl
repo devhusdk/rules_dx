@@ -4,7 +4,7 @@ load("//core:platform_key.bzl", "exe_name", "target_is_windows", "windows_os_att
 load("//core/testing:providers.bzl", "DxSubjectInfo", "display_label")
 load(":validate.bzl", "env_collision_error", "env_tool_error")
 
-visibility(["//core/env", "//core/env/tests"])
+visibility(["//core/env"])
 
 EnvInfo = provider(
     doc = "Transitively composed bootstrap environment tool records.",

@@ -2,7 +2,9 @@ use super::common::same_drive_path;
 use crate::ToolSeverity;
 use crate::{ColumnEncoding, TextPosition};
 
-use super::common::{FileFinding, ParseError, as_text, code_name, finding, known, unformatted_at};
+use super::common::{
+    FileFinding, ParseError, as_text, code_name, finding, known, unformatted_file,
+};
 
 const TOOL: &str = "dart";
 
@@ -73,7 +75,7 @@ pub fn parse_dart_format(
     }
     let mut findings: Vec<FileFinding> = changed
         .into_iter()
-        .map(|file| unformatted_at(TOOL, file, 1, 1, ColumnEncoding::Scalars))
+        .map(|file| unformatted_file(TOOL, file))
         .collect();
     findings.extend(errors);
     Ok(findings)

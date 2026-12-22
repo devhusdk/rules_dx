@@ -4,6 +4,7 @@ use crate::ops::PruneExternal;
 use crate::ops::PruneKept;
 use crate::ops::{self, State};
 use core::sync::atomic::Ordering;
+use dx_error::code::ErrorCode;
 use std::fs;
 use std::fs::File;
 use std::path::{Path, PathBuf};
@@ -77,7 +78,7 @@ fn hand_made_checkouts_are_listed_as_external() {
     assert_eq!(ops::path_of(&pool, "by-hand").expect("path"), hand);
     let refused =
         ops::add(&pool, &host, &who("s1", 10), &existing("by-hand")).expect_err("checked out");
-    assert_eq!(refused.code, "branch_held");
+    assert_eq!(refused.code, ErrorCode::BranchHeld);
     assert!(refused.message.contains("cd "), "{}", refused.message);
     assert!(
         refused.message.ends_with("or pick another branch"),
@@ -133,7 +134,7 @@ fn release_reports_busy_when_an_external_worktree_cannot_be_deleted() {
     ));
     host.stick(&hand);
     let refused = ops::release(&pool, &host, &who("s1", 10), &hand, false).expect_err("busy");
-    assert_eq!(refused.code, "busy");
+    assert_eq!(refused.code, ErrorCode::Busy);
     assert!(hand.exists());
 }
 
@@ -151,13 +152,13 @@ fn release_refuses_a_dirty_or_unpushed_external_worktree_until_forced() {
     ));
     fs::write(hand.join("wip.txt"), "x").expect("wip");
     let dirty = ops::release(&pool, &host, &me, &hand, false).expect_err("dirty");
-    assert_eq!(dirty.code, "dirty_slot");
+    assert_eq!(dirty.code, ErrorCode::DirtySlot);
     assert!(hand.exists());
     fs::remove_file(hand.join("wip.txt")).expect("clean");
     fs::write(hand.join("b.txt"), "y").expect("b");
     dx_test_git::commit_all(&hand, &hand, "local");
     let ahead = ops::release(&pool, &host, &me, &hand, false).expect_err("unpushed");
-    assert_eq!(ahead.code, "unpushed_commits");
+    assert_eq!(ahead.code, ErrorCode::UnpushedCommits);
     assert!(hand.exists());
     fs::write(hand.join("wip.txt"), "x").expect("wip");
     let _unused192 = ops::release(&pool, &host, &me, &hand, true).expect("forced");
@@ -177,7 +178,7 @@ fn release_rechecks_an_external_worktree_after_taking_the_lock() {
     ));
     *host.edit_on_scan.lock().expect("edit") = Some(hand.join("late.txt"));
     let dirty = ops::release(&pool, &host, &who("s1", 10), &hand, false).expect_err("dirty");
-    assert_eq!(dirty.code, "dirty_slot");
+    assert_eq!(dirty.code, ErrorCode::DirtySlot);
     assert!(hand.join("late.txt").exists());
 }
 
@@ -506,7 +507,7 @@ fn assert_prune_keeps(blocker: Blocker, reason: &str) {
     assert!(hand.join("t.txt").exists(), "{blocker:?}");
 }
 
-fn assert_release_keeps(blocker: Blocker, force: bool, code: &str) {
+fn assert_release_keeps(blocker: Blocker, force: bool, code: ErrorCode) {
     let fixture = Fixture::new();
     let pool = fixture.pool();
     let host = FakeHost::new();
@@ -534,11 +535,11 @@ fn prune_keeps_an_external_worktree_with_work_in_it() {
 #[test]
 fn release_keeps_an_external_worktree_with_work_in_it() {
     for (blocker, code) in [
-        (Blocker::Dirty, "dirty_slot"),
-        (Blocker::Ignored, "ignored_files"),
-        (Blocker::NoGit, "not_a_checkout"),
-        (Blocker::Operation, "operation_in_progress"),
-        (Blocker::Unpushed, "unpushed_commits"),
+        (Blocker::Dirty, ErrorCode::DirtySlot),
+        (Blocker::Ignored, ErrorCode::IgnoredFiles),
+        (Blocker::NoGit, ErrorCode::NotACheckout),
+        (Blocker::Operation, ErrorCode::OperationInProgress),
+        (Blocker::Unpushed, ErrorCode::UnpushedCommits),
     ] {
         assert_release_keeps(blocker, false, code);
     }
@@ -620,6 +621,6 @@ fn prune_keeps_an_external_worktree_in_use_or_in_doubt() {
 #[test]
 fn release_keeps_an_external_worktree_in_use_or_in_doubt() {
     for blocker in [Blocker::Occupied, Blocker::Doubtful, Blocker::Blind] {
-        assert_release_keeps(blocker, true, "busy");
+        assert_release_keeps(blocker, true, ErrorCode::Busy);
     }
 }

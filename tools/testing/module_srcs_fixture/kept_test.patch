@@ -1,0 +1,5 @@
+--- a/greeting_test.txt
++++ b/greeting_test.txt
+@@ -1 +1 @@
+-hello
++hello world

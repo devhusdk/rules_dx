@@ -356,6 +356,9 @@ func StripBOM(content []byte) []byte {
 }
 
 func ReadSource(path string) ([]byte, error) {
+	if err := CheckRegular(path); err != nil {
+		return nil, err
+	}
 	content, err := os.ReadFile(path)
 	if err != nil {
 		return nil, err
@@ -375,6 +378,18 @@ type FailFunc = func(pkg PackageRef, format string, args ...interface{})
 
 func FailRead(fail FailFunc, languageName, pkg, file string, err error) {
 	fail(InPackage(pkg), "%s: %s: read %s: %v", languageName, pkg, file, err)
+}
+
+var noted sync.Map
+
+func NoteSkipped(languageName, name string, err error) {
+	if errors.Is(err, fs.ErrNotExist) {
+		return
+	}
+	note := fmt.Sprintf("%s: skipped %s: %v\n", languageName, name, err)
+	if _, repeated := noted.LoadOrStore(note, true); !repeated {
+		fmt.Fprint(os.Stderr, note)
+	}
 }
 
 func ReadReported(fail FailFunc, languageName, dir, pkg, file string) ([]byte, bool) {
@@ -431,20 +446,6 @@ func ReadImports(args language.GenerateArgs, languageName string, files []string
 	return slices.Sorted(maps.Keys(names))
 }
 
-type KindAttr struct {
-	Name  string
-	Value any
-}
-
-type KindVariant struct {
-	Kind         string
-	DefsPackage  string
-	Selects      func(root string) bool
-	IsPlatform   func(root string) bool
-	Attrs        func(pkg string) []KindAttr
-	NeedsPackage string
-}
-
 type ParsedSource struct {
 	Package    string
 	PackageErr error
@@ -455,7 +456,7 @@ type ParsedSource struct {
 }
 
 type SingleDirSpec struct {
-	Variant      *KindVariant
+	Android      bool
 	OwnsByName   bool
 	LanguageName string
 	LibraryKind  string
@@ -606,11 +607,7 @@ func GenerateSingleDir(args language.GenerateArgs, kinds map[string]rule.KindInf
 	}
 	var claimants []Claimant
 	if hasLib {
-		libKinds := []string{spec.LibraryKind}
-		if spec.Variant != nil {
-			libKinds = append(libKinds, spec.Variant.Kind)
-		}
-		claimants = append(claimants, Claimant{Name: lib.name, Source: args.Rel, Kind: lib.kind, Kinds: libKinds})
+		claimants = append(claimants, Claimant{Name: lib.name, Source: args.Rel, Kind: lib.kind, Kinds: []string{spec.LibraryKind}})
 	}
 	for _, p := range plans {
 		testKinds := append([]string{spec.Tests.Kind}, spec.Tests.AltKinds...)
@@ -898,31 +895,13 @@ func generateDirLibrary(args language.GenerateArgs, spec SingleDirSpec, sources,
 		rep.Fail(InPackage(args.Rel), "%s: %s: mixed packages %s in one directory; split the directory before adopting generation", spec.LanguageName, args.Rel, strings.Join(names, ", "))
 		return dirLibrary{}, false
 	}
-	libraryKind := spec.LibraryKind
-	variant := spec.Variant
-	chosen := false
-	if variant != nil {
-		for _, root := range raw {
-			if variant.Selects(root) && !mappedByOverride(args.Config, spec.LanguageName, spec.Candidates, root) {
-				chosen = true
-				break
-			}
-		}
+	fromSDK := func(root string, isSDK func(string) bool) bool {
+		return spec.Android && isSDK(root) && !mappedByOverride(args.Config, spec.LanguageName, spec.Candidates, root)
 	}
-	var pkg string
-	if chosen {
-		libraryKind = variant.Kind
-		for p := range packages {
-			pkg = p
-		}
-		if pkg == "" {
-			rep.Fail(InPackage(args.Rel), "%s: %s: %s", spec.LanguageName, args.Rel, variant.NeedsPackage)
-			return dirLibrary{}, false
-		}
-	}
+	android := slices.ContainsFunc(raw, func(root string) bool { return fromSDK(root, IsAndroidSDKPlatform) })
 	var imports []string
 	for _, root := range raw {
-		if chosen && variant.IsPlatform(root) && !mappedByOverride(args.Config, spec.LanguageName, spec.Candidates, root) {
+		if android && fromSDK(root, IsAndroidPlatformImport) {
 			continue
 		}
 		if skipStdLib(args, spec.LanguageName, spec.IsStdLib, spec.Candidates, root) {
@@ -951,23 +930,21 @@ func generateDirLibrary(args language.GenerateArgs, spec SingleDirSpec, sources,
 	makeRule := spec.MakeRule
 	if makeRule == nil {
 		makeRule = func(ruleName string, srcs []string, _ []string) *rule.Rule {
-			r := rule.NewRule(libraryKind, ruleName)
+			r := rule.NewRule(spec.LibraryKind, ruleName)
 			r.SetAttr("srcs", srcs)
 			return r
 		}
 	}
 	lib := makeRule(name, ordered, headers)
-	lib.SetKind(libraryKind)
+	lib.SetKind(spec.LibraryKind)
 	if spec.Extend != nil {
 		if err := spec.Extend(lib, args.RegularFiles, contents); err != nil {
 			rep.Fail(InPackage(args.Rel), "%s: %s: %v", spec.LanguageName, args.Rel, err)
 			return dirLibrary{}, false
 		}
 	}
-	if chosen {
-		for _, a := range variant.Attrs(pkg) {
-			lib.SetAttr(a.Name, a.Value)
-		}
+	if android {
+		lib.SetAttr("platforms", []string{"android"})
 	}
 	return dirLibrary{name: name, kind: lib.Kind(), rule: lib, imports: imports, empty: len(sources) == 0 && len(headers) == 0}, true
 }
@@ -1003,7 +980,7 @@ func ResolveSingle(c *config.Config, ix *resolve.RuleIndex, r *rule.Rule, raw an
 	if r.Kind() != spec.WantKind {
 		return
 	}
-	defer KeepComputed(r, from.Pkg)
+	defer KeepComputed(r, from)
 	deps := make(map[string]bool)
 	add := func(dep label.Label) {
 		if dep == from || (spec.SkipDep != nil && spec.SkipDep(dep)) {
@@ -1107,13 +1084,8 @@ func ResolveSingle(c *config.Config, ix *resolve.RuleIndex, r *rule.Rule, raw an
 	for _, dep := range spec.Implicit {
 		deps[dep] = true
 	}
-	if len(deps) == 0 {
-		return
-	}
-	labels := slices.Sorted(maps.Keys(deps))
-	have := r.AttrStrings(spec.Attr)
-	if union := UnionStrings(have, labels); !slices.Equal(union, have) {
-		r.SetAttr(spec.Attr, union)
+	if union := UnionLabels(from, r.AttrStrings(spec.Attr), slices.Sorted(maps.Keys(deps))); len(union) > 0 {
+		r.SetAttr(spec.Attr, KeepSelects(from, union))
 	}
 }
 

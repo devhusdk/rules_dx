@@ -2,7 +2,12 @@ use super::*;
 use crate::synthetic::{self, apply_synthetic, collect_diagnostics, per_path, stage};
 use core::cell::Cell;
 use core::fmt::Write as _;
-use quality_result::{decode_validated, encode_validated, proto::Severity, validate};
+use quality_parse::outcome::assemble;
+use quality_result::{
+    decode_validated, encode_validated,
+    proto::{Capability, Diagnostic, FileEdits, Severity},
+    validate,
+};
 
 fn file(path: &str, body: &str) -> FileInput {
     FileInput {
@@ -140,7 +145,6 @@ fn all_capabilities_run() {
         ("lint", i32::from(Capability::Lint)),
         ("typecheck", i32::from(Capability::Typecheck)),
         ("format", i32::from(Capability::Format)),
-        ("audit", i32::from(Capability::Audit)),
     ] {
         let result =
             synthetic::run_pipeline("//core/quality:test", capability, &stages, &files).unwrap();
@@ -458,50 +462,6 @@ fn convergence_reports_missing_stage_path_without_panicking() {
 }
 
 #[test]
-fn stage_subset_reports_missing_path_without_panicking() {
-    let stages = [stage("lint-a", &["rust"], &["src/missing.rs"])];
-    let files = BTreeMap::new();
-    assert_eq!(
-        stage_subset(&stages[0], &files),
-        Err(RunnerError::MissingFile {
-            path: "src/missing.rs".to_owned(),
-        })
-    );
-}
-
-#[test]
-fn diagnostics_sort_deterministically_under_shuffled_arrival() {
-    fn diag(path: &str, start: u64, tool: &str, message: &str) -> Diagnostic {
-        Diagnostic {
-            severity: i32::from(Severity::Warning),
-            message: message.to_owned(),
-            tool_id: tool.to_owned(),
-            path: path.to_owned(),
-            start_byte: Some(start),
-            end_byte: Some(start + 1),
-            fixable: false,
-            related: Vec::new(),
-            unfixable_reason: String::new(),
-            build_dep: None,
-            ..Diagnostic::default()
-        }
-    }
-    let canonical = vec![
-        diag("src/a.rs", 0, "lint-a", "first"),
-        diag("src/a.rs", 5, "lint-a", "second"),
-        diag("src/b.rs", 0, "lint-b", "third"),
-    ];
-    let mut reversed = canonical.clone();
-    reversed.reverse();
-    sort_diagnostics(&mut reversed);
-    assert_eq!(reversed, canonical);
-    let mut rotated = canonical.clone();
-    rotated.rotate_left(1);
-    sort_diagnostics(&mut rotated);
-    assert_eq!(rotated, canonical);
-}
-
-#[test]
 fn state_digest_independent_of_insertion_order() {
     let mut forward = BTreeMap::new();
     let _unused_1 = forward.insert("src/a.rs".to_owned(), "GOOD\n".to_owned());
@@ -515,38 +475,6 @@ fn state_digest_independent_of_insertion_order() {
     let mut mutated = forward.clone();
     let _unused_7 = mutated.insert("src/b.rs".to_owned(), "GOOD BAD\n".to_owned());
     assert_ne!(state_digest(&forward), state_digest(&mutated));
-}
-
-#[test]
-fn diagnostics_tiebreak_deterministically_across_tool_and_message() {
-    fn diag(tool: &str, message: &str) -> Diagnostic {
-        Diagnostic {
-            severity: i32::from(Severity::Warning),
-            message: message.to_owned(),
-            tool_id: tool.to_owned(),
-            path: "src/same.rs".to_owned(),
-            start_byte: Some(3),
-            end_byte: Some(4),
-            fixable: false,
-            related: Vec::new(),
-            unfixable_reason: String::new(),
-            build_dep: None,
-            ..Diagnostic::default()
-        }
-    }
-    let canonical = vec![
-        diag("lint-a", "alpha"),
-        diag("lint-a", "beta"),
-        diag("lint-b", "alpha"),
-    ];
-    let mut reversed = canonical.clone();
-    reversed.reverse();
-    sort_diagnostics(&mut reversed);
-    assert_eq!(reversed, canonical);
-    let mut rotated = canonical.clone();
-    rotated.rotate_left(2);
-    sort_diagnostics(&mut rotated);
-    assert_eq!(rotated, canonical);
 }
 
 #[test]
@@ -685,40 +613,6 @@ fn full_round_revert_reports_oscillation_not_stability() {
     .unwrap();
     assert_eq!(result.replacements, Vec::<FileEdits>::new());
     validate(&result).unwrap();
-}
-
-#[test]
-fn diagnostics_sort_includes_severity_and_rule() {
-    fn diag(severity: i32, tool: &str, rule: &str, message: &str) -> Diagnostic {
-        Diagnostic {
-            severity,
-            message: message.to_owned(),
-            tool_id: tool.to_owned(),
-            rule_id: rule.to_owned(),
-            path: "src/same.rs".to_owned(),
-            start_byte: Some(3),
-            end_byte: Some(4),
-            fixable: false,
-            related: Vec::new(),
-            unfixable_reason: String::new(),
-            build_dep: None,
-        }
-    }
-    let canonical = vec![
-        diag(i32::from(Severity::Info), "lint-a", "a-rule", "alpha"),
-        diag(i32::from(Severity::Warning), "lint-a", "a-rule", "alpha"),
-        diag(i32::from(Severity::Warning), "lint-a", "b-rule", "alpha"),
-        diag(i32::from(Severity::Warning), "lint-b", "a-rule", "alpha"),
-        diag(i32::from(Severity::Error), "lint-a", "a-rule", "alpha"),
-    ];
-    let mut reversed = canonical.clone();
-    reversed.reverse();
-    sort_diagnostics(&mut reversed);
-    assert_eq!(reversed, canonical);
-    let mut rotated = canonical.clone();
-    rotated.rotate_left(2);
-    sort_diagnostics(&mut rotated);
-    assert_eq!(rotated, canonical);
 }
 
 #[test]

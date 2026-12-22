@@ -38,7 +38,7 @@ rust_library(
         "src/locks_composer.rs",
         "src/locks_cpan.rs",
         "src/locks_dub.rs",
-        "src/locks_fpm.rs",
+        "src/locks_dx.rs",
         "src/locks_hex.rs",
         "src/locks_julia.rs",
         "src/locks_licenses.rs",
@@ -89,6 +89,7 @@ rust_library(
         "//cli/lock:dx_lock",
         "//cli/module_bazel:dx_module_bazel",
         "//cli/process:dx_process",
+        "//cli/sarif:dx_sarif",
     ],
 )
 
@@ -123,7 +124,7 @@ rust_test(
         "src/locks_composer.rs",
         "src/locks_cpan.rs",
         "src/locks_dub.rs",
-        "src/locks_fpm.rs",
+        "src/locks_dx.rs",
         "src/locks_hex.rs",
         "src/locks_julia.rs",
         "src/locks_licenses.rs",
@@ -196,6 +197,7 @@ rust_test(
         "//cli/lock:dx_lock",
         "//cli/module_bazel:dx_module_bazel",
         "//cli/process:dx_process",
+        "//cli/sarif:dx_sarif",
         "//cli/test_scratch:dx_test_scratch",
         "//tools/testing:dx_testing",
     ],

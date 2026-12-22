@@ -9,6 +9,8 @@ use core::cmp::Reverse;
 use core::mem;
 use core::time::Duration;
 use dx_atomic_fs::lease::ExclusiveLease;
+use dx_error::code::ErrorCode;
+use dx_error::notice::NoticeCode;
 use dx_error::stdio::counted;
 use std::ffi::OsStr;
 use std::fs;
@@ -25,8 +27,7 @@ use super::slot::{delete_slot, size};
 use super::sweep::sweep;
 use super::trash::Trash;
 use super::{
-    AddRequest, Added, Choice, FREE_LOCK_REASON, Hold, Missed, SLOT_UNCLEAN, STALE_AFTER_SECS,
-    Start, Warning,
+    AddRequest, Added, Choice, FREE_LOCK_REASON, Hold, Missed, STALE_AFTER_SECS, Start, Warning,
 };
 
 pub(super) fn resolve_start(
@@ -38,13 +39,13 @@ pub(super) fn resolve_start(
     if let Some(requested) = create {
         if git::branch_exists(main, branch) {
             return Err(WorktreeError::usage(
-                "branch_exists",
+                ErrorCode::BranchExists,
                 &format!("branch {branch} already exists; run the command without --create"),
             ));
         }
         return git::base(main, requested).map(Start::Create).ok_or_else(|| {
             WorktreeError::usage(
-                "unknown_ref",
+                ErrorCode::UnknownRef,
                 &format!(
                     "--create base {requested} does not name a commit; pass --create=origin/<branch> or a commit"
                 ),
@@ -73,7 +74,7 @@ pub(super) fn rank(candidates: &mut Vec<&Record>, branch: &str, digest: Option<&
 
 pub(super) fn busy_error(pool: &Pool, slot: u32) -> WorktreeError {
     WorktreeError::refused(
-        "slot_busy",
+        ErrorCode::SlotBusy,
         &format!(
             "slot {slot} at {} is running a dx command; wait for it to finish",
             pool.slot_path(slot).display()
@@ -124,7 +125,7 @@ pub(super) fn renew(
     renewed.last_used = now;
     pool.write(&renewed)?;
     Ok(Some(Warning {
-        code: "holder_renewed",
+        code: NoticeCode::HolderRenewed,
         message: format!(
             "the recorded holder of slot {} was not running; it is now pid {}",
             record.slot, who.pid
@@ -176,7 +177,7 @@ pub fn add(
 pub(crate) fn check_branch(pool: &Pool, branch: &str) -> Result<(), WorktreeError> {
     if branch.is_empty() || !git::succeeds(&pool.main, &["check-ref-format", "--branch", branch]) {
         return Err(WorktreeError::usage(
-            "invalid_branch",
+            ErrorCode::InvalidBranch,
             &format!(
                 "{branch:?} is not a branch name; pick a name that git check-ref-format --branch accepts"
             ),
@@ -198,7 +199,7 @@ pub(crate) fn refresh(pool: &Pool, host: &dyn Host) -> Result<Vec<Warning>, Work
         stop_check(host)?;
         if git::succeeds(&pool.main, &["remote", "get-url", "origin"]) {
             warnings.push(Warning {
-                code: "fetch_failed",
+                code: NoticeCode::Error(ErrorCode::FetchFailed),
                 message: format!("cannot fetch origin, using local refs: {error}"),
             });
         }
@@ -254,7 +255,7 @@ fn lease_retrying(
             }) => {
                 warnings = kept;
                 warnings.push(Warning {
-                    code: "slot_skipped",
+                    code: NoticeCode::SlotSkipped,
                     message: format!(
                         "skipped free slot {slot}: {}; fix its permissions or run `dx worktree prune --apply`",
                         error.message
@@ -305,13 +306,13 @@ pub(super) fn held_branch(
         }
         if who.bypass {
             warnings.push(Warning {
-                code: "branch_taken_over",
+                code: NoticeCode::BranchTakenOver,
                 message: format!("{message}; took it over in bypass mode"),
             });
             return adopt(pool, host, who, record, now, warnings).map(Some);
         }
         message.push_str("; pick another branch or pass --force to take it over");
-        return Err(WorktreeError::refused("branch_held", &message).into());
+        return Err(WorktreeError::refused(ErrorCode::BranchHeld, &message).into());
     }
     Ok(None)
 }
@@ -352,7 +353,7 @@ pub(super) fn ensure_not_checked_out(
                 .is_some_and(|record| same_path(&checkout.path, &pool.slot_path(record.slot)))
         {
             return Err(WorktreeError::refused(
-                "branch_held",
+                ErrorCode::BranchHeld,
                 &format!(
                     "branch {branch} is checked out at {p}; cd {p} or pick another branch",
                     p = checkout.path.display()
@@ -425,12 +426,12 @@ pub(super) fn pool_room(
     );
     if who.bypass {
         return Ok(Some(Warning {
-            code: "pool_full",
+            code: NoticeCode::Error(ErrorCode::PoolFull),
             message: format!("{full}; added a slot anyway in bypass mode"),
         }));
     }
     Err(WorktreeError::refused(
-        "pool_full",
+        ErrorCode::PoolFull,
         &format!("{full}; release a slot with `dx worktree release`, or raise {MAX_SLOTS_ENV}"),
     ))
 }
@@ -484,7 +485,7 @@ pub(super) fn disk_pressure(
             }
             None => {
                 warning = Some(Warning {
-                    code: "disk_low",
+                    code: NoticeCode::DiskLow,
                     message: format!("{dropped}{advice}"),
                 });
             }
@@ -498,7 +499,7 @@ pub(super) fn holder_gone(host: &dyn Host, who: &Who) -> Option<Warning> {
         return None;
     }
     Some(Warning {
-        code: "holder_gone",
+        code: NoticeCode::HolderGone,
         message: format!(
             "holder pid {} is not running, so the slot can be reclaimed once its tree is clean and pushed; run add from the long-lived agent shell",
             who.pid
@@ -656,7 +657,7 @@ pub(super) fn lease_once(
             remove_fresh_slot(pool, host, slot);
         } else {
             free_failed_slot(pool, slot, &placeholder);
-            if takeover.is_none() && error.code == SLOT_UNCLEAN {
+            if takeover.is_none() && error.code == ErrorCode::SlotUnclean {
                 return Err(Missed::Unclean {
                     error,
                     slot,
@@ -686,7 +687,7 @@ pub(super) fn clean_slot(host: &dyn Host, path: &Path) -> Result<(), WorktreeErr
     const CLEAN: [&str; 4] = ["clean", "-ffdxq", "-e", "/bazel-*"];
     let unclean = |reason: String| {
         WorktreeError::refused(
-            SLOT_UNCLEAN,
+            ErrorCode::SlotUnclean,
             &format!("cannot clean {}: {reason}", path.display()),
         )
     };
@@ -700,7 +701,7 @@ pub(super) fn clean_slot(host: &dyn Host, path: &Path) -> Result<(), WorktreeErr
         .filter(|entry| !entry.is_empty() && !entry.starts_with("bazel-"))
     {
         let full = path.join(entry.trim_end_matches('/'));
-        dx_os_sys::fs::make_writable(&full);
+        dx_tool_sys::fs::make_writable(&full);
         if entry.ends_with('/') && !host.remove_tree(&full) {
             return Err(unclean(format!("{entry} cannot be deleted")));
         }
@@ -744,7 +745,7 @@ pub(super) fn make_room(
         }
     }
     Err(WorktreeError::refused(
-        "disk_full",
+        ErrorCode::DiskFull,
         &format!(
             "disk full: {} free at {}; cannot check out {branch}; free disk space with `dx worktree prune --apply --bases`",
             size(space.free),

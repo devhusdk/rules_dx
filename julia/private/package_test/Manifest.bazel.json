@@ -1,0 +1,64 @@
+{
+  "Aqua": {
+    "deps": [
+      "Compat",
+      "Pkg",
+      "Test"
+    ],
+    "integrity": "sha256-aLcbQSyZGvUShyOWMHSq4kDeUNErnSliizDK43kYrcg=",
+    "urls": [
+      "https://pkg.julialang.org/package/4c88cf16-eb10-579e-8560-4a9242c79595/dcef9d014ddd0904947ccc0bec8f5c14f8b8add1"
+    ],
+    "uuid": "4c88cf16-eb10-579e-8560-4a9242c79595",
+    "version": "0.8.19"
+  },
+  "Compat": {
+    "deps": [
+      "TOML",
+      "UUIDs"
+    ],
+    "integrity": "sha256-w9CS6Jru2m/OuozmecPm4u6o4zfTn5uMWv1mkevsVzQ=",
+    "urls": [
+      "https://pkg.julialang.org/package/34da2185-b29b-5c13-b0c7-acf172513d20/9d8a54ce4b17aa5bdce0ea5c34bc5e7c340d16ad"
+    ],
+    "uuid": "34da2185-b29b-5c13-b0c7-acf172513d20",
+    "version": "4.18.1"
+  },
+  "ExplicitImports": {
+    "deps": [
+      "Markdown",
+      "Pkg",
+      "PrecompileTools",
+      "TOML",
+      "Test"
+    ],
+    "integrity": "sha256-GUhg96kc5utTz/EVklcHA2vCMBA8EEFrJsy+MedOtY8=",
+    "urls": [
+      "https://pkg.julialang.org/package/7d51a73a-1435-4ff3-83d9-f097790105c7/a8b6c26bf0ea9f8c4bad71e109a5fa64f34be392"
+    ],
+    "uuid": "7d51a73a-1435-4ff3-83d9-f097790105c7",
+    "version": "1.15.0"
+  },
+  "PrecompileTools": {
+    "deps": [
+      "Preferences"
+    ],
+    "integrity": "sha256-IACxnVx78Zb2HTe9ejnWgD2b5FtjDmOBP0xDeigdZgI=",
+    "urls": [
+      "https://pkg.julialang.org/package/aea7be01-6a6a-4083-8856-8a6e6704d82a/1e697ad6f68af89cd3651bbe9b4a7b5d800adf5a"
+    ],
+    "uuid": "aea7be01-6a6a-4083-8856-8a6e6704d82a",
+    "version": "1.4.0"
+  },
+  "Preferences": {
+    "deps": [
+      "TOML"
+    ],
+    "integrity": "sha256-birvB13sK50xf2yN37EjsfoBKiKBEhiAbkNDaDerBqk=",
+    "urls": [
+      "https://pkg.julialang.org/package/21216c6a-2e73-6563-6e65-726566657250/aef1987d90dcc2e2cbd919ad10b2d25bcce4f418"
+    ],
+    "uuid": "21216c6a-2e73-6563-6e65-726566657250",
+    "version": "1.6.1"
+  }
+}

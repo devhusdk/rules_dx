@@ -11,6 +11,7 @@ mod wiring;
 use alloc::collections::BTreeSet;
 use core::ops::Range;
 use dx_error::code::ErrorCode;
+use dx_error::notice::NoticeCode;
 use dx_exec_core::common::{
     Env, PhaseEffects, PhaseKind, PhaseRun, bazel_failure_code, check_stdout_write,
     emit_bazel_exit, emit_built, emit_event, kept_child, operational_output, pre_exec,
@@ -35,7 +36,8 @@ use dx_plan::resolve::{ResolvedScope, resolve_for_generate};
 use dx_source_stamp::{SourceStamp, WorkspaceStamp};
 use dx_tool_resolve::Bazel as _;
 use locks::{crate_inputs_visited, lock_check_sets, lock_sets, resolver_sets, root_lock};
-use serde::{Deserialize, Serialize};
+use serde::de::Error as _;
+use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use std::fs;
 use std::io::Write;
 use std::path::Path;
@@ -48,10 +50,26 @@ struct Recorded {
     after: Vec<String>,
     before: Vec<String>,
     host: BTreeSet<String>,
-    notices: Vec<RecordedNotice>,
+    #[serde(deserialize_with = "read_notices", serialize_with = "write_notices")]
+    notices: Vec<NoticeEvent>,
 }
 
-#[derive(Debug, PartialEq, Eq, Serialize, Deserialize)]
+fn read_notices<'de, D: Deserializer<'de>>(from: D) -> Result<Vec<NoticeEvent>, D::Error> {
+    Vec::<RecordedNotice>::deserialize(from)?
+        .into_iter()
+        .map(|notice| {
+            notice
+                .event()
+                .ok_or_else(|| D::Error::custom("unknown notice code"))
+        })
+        .collect()
+}
+
+fn write_notices<S: Serializer>(notices: &[NoticeEvent], to: S) -> Result<S::Ok, S::Error> {
+    to.collect_seq(notices.iter().map(RecordedNotice::from))
+}
+
+#[derive(Serialize, Deserialize)]
 struct RecordedNotice {
     code: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -73,7 +91,7 @@ struct RecordedNotice {
 impl From<&NoticeEvent> for RecordedNotice {
     fn from(notice: &NoticeEvent) -> Self {
         Self {
-            code: notice.code.clone(),
+            code: notice.code.name().to_owned(),
             import: notice.import.clone(),
             labels: notice.labels.clone(),
             language: notice.language.clone(),
@@ -86,19 +104,19 @@ impl From<&NoticeEvent> for RecordedNotice {
     }
 }
 
-impl From<RecordedNotice> for NoticeEvent {
-    fn from(notice: RecordedNotice) -> Self {
-        Self {
-            code: notice.code,
-            import: notice.import,
-            labels: notice.labels,
-            language: notice.language,
-            message: notice.message,
-            path: notice.path,
-            related_command: notice.related_command,
-            scope: notice.scope,
-            severity: notice.severity,
-        }
+impl RecordedNotice {
+    fn event(self) -> Option<NoticeEvent> {
+        Some(NoticeEvent {
+            code: NoticeCode::parse(&self.code)?,
+            import: self.import,
+            labels: self.labels,
+            language: self.language,
+            message: self.message,
+            path: self.path,
+            related_command: self.related_command,
+            scope: self.scope,
+            severity: self.severity,
+        })
     }
 }
 
@@ -226,24 +244,27 @@ fn run_generate_request(
         .filter(|run| run.host.iter().all(|input| host_inputs::holds(input)));
     let unchanged = recorded.is_some();
     let (mut wiring, unlocked, after, notices) = if let Some(run) = recorded {
-        let notices = run.notices.into_iter().map(NoticeEvent::from).collect();
         (
             replay_notes(env.err, run.before),
             Some(Vec::new()),
             run.after,
-            notices,
+            run.notices,
         )
     } else {
         let (wiring, unlocked) = wire_module(request, &mut env);
         (wiring, unlocked, Vec::new(), Vec::new())
     };
     let locks_from = wiring.notices.len();
-    let sets = resolver_sets(&mut env, &mut wiring);
+    let sets = resolver_sets(
+        &mut env,
+        &mut wiring,
+        unlocked.as_deref().unwrap_or_default(),
+    );
     if apply && let (Some(manifests), Some(found)) = (unlocked.as_deref(), sets.as_deref()) {
         lock_sets(request, &mut env, &mut wiring, found, manifests, &resolved);
     }
     let locks = locks_from..wiring.notices.len();
-    let checked = sets.as_deref().map(lock_check_sets);
+    let checked = sets.as_deref().and_then(lock_check_sets);
     let Generated {
         bazel_code,
         mut projected,
@@ -349,7 +370,7 @@ fn clean_body(
         after: messages(wiring.notices.get(locks.end..).unwrap_or_default()),
         before: messages(wiring.notices.get(..locks.start).unwrap_or_default()),
         host,
-        notices: notices.iter().map(RecordedNotice::from).collect(),
+        notices: notices.to_vec(),
     };
     let mut body = CLEAN.to_vec();
     body.extend(serde_json::to_vec(&recorded).unwrap_or_default());

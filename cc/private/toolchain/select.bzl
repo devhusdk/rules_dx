@@ -13,6 +13,8 @@ visibility(["//cc/tests", "//cc/tests/fixtures/custom_gcc", "//cc/tests/fixtures
 
 _COMPILER = str(Label("//cc:compiler"))
 
+_TARGET_COMPILER = str(Label("//cc:target_compiler"))
+
 _FEATURES = "//command_line_option:features"
 
 _MODE = "//command_line_option:compilation_mode"
@@ -32,11 +34,15 @@ def _features(inherited, extra):
             features.append(f)
     return features
 
+def _target_compiler(settings, compiler):
+    """Returns the //cc:target_compiler that selects compiler, empty when //cc:compiler already does, so both build in one configuration."""
+    return "" if compiler == settings[_COMPILER] else compiler
+
 def _impl(settings, attr, _platforms):
     features = _features(settings[_FEATURES], getattr(attr, "extra_features", []))
-    compiler = attr.compiler or settings[_COMPILER]
+    compiler = attr.compiler or settings[_TARGET_COMPILER] or settings[_COMPILER]
     out = coverage_settings(settings, cc_compiler_identity(CC_COMPILERS[compiler], "").coverage != "") | {
-        _COMPILER: compiler,
+        _TARGET_COMPILER: _target_compiler(settings, compiler),
         _FEATURES: features,
         _MODE: getattr(attr, "compilation_mode", "") or settings[_MODE],
         TARGET_TOOLCHAINS: target_toolchains(getattr(attr, "target_toolchains", []), settings[TARGET_TOOLCHAINS]),
@@ -47,8 +53,8 @@ def _impl(settings, attr, _platforms):
 
 toolchain_transition = platforms_transition(
     _impl,
-    inputs = [_COMPILER, _FEATURES, _MODE, TARGET_TOOLCHAINS] + COVERAGE_SETTINGS + _LLVM_SANITIZERS.values(),
-    outputs = [_COMPILER, _FEATURES, _MODE, TARGET_TOOLCHAINS] + COVERAGE_SETTINGS + _LLVM_SANITIZERS.values(),
+    inputs = [_COMPILER, _TARGET_COMPILER, _FEATURES, _MODE, TARGET_TOOLCHAINS] + COVERAGE_SETTINGS + _LLVM_SANITIZERS.values(),
+    outputs = [_TARGET_COMPILER, _FEATURES, _MODE, TARGET_TOOLCHAINS] + COVERAGE_SETTINGS + _LLVM_SANITIZERS.values(),
 )
 
 def _test_impl(ctx):
@@ -95,15 +101,15 @@ _cc_toolchain_test = rule(
 def _files_transition_impl(settings, attr, _platforms):
     features = _features(settings[_FEATURES], getattr(attr, "extra_features", []))
     return coverage_settings(settings) | {
-        _COMPILER: attr.compiler,
+        _TARGET_COMPILER: _target_compiler(settings, attr.compiler),
         _FEATURES: features,
         _MODE: getattr(attr, "compilation_mode", "") or settings[_MODE],
     }
 
 _files_transition = platforms_transition(
     _files_transition_impl,
-    inputs = [_FEATURES, _MODE] + COVERAGE_SETTINGS,
-    outputs = [_COMPILER, _FEATURES, _MODE] + COVERAGE_SETTINGS,
+    inputs = [_COMPILER, _FEATURES, _MODE] + COVERAGE_SETTINGS,
+    outputs = [_TARGET_COMPILER, _FEATURES, _MODE] + COVERAGE_SETTINGS,
 )
 
 def _files_impl(ctx):
@@ -160,17 +166,17 @@ def cc_toolchain_binary(name, **kwargs):
 
 _FILTER = "//command_line_option:instrumentation_filter"
 
-def _gcov_transition_impl(_settings, attr):
+def _gcov_transition_impl(settings, attr):
     return {
-        _COMPILER: "gcc",
+        _TARGET_COMPILER: _target_compiler(settings, "gcc"),
         _COVERAGE: True,
         _FILTER: attr.instrumentation_filter,
     }
 
 _gcov_transition = transition(
     implementation = _gcov_transition_impl,
-    inputs = [],
-    outputs = [_COMPILER, _COVERAGE, _FILTER],
+    inputs = [_COMPILER],
+    outputs = [_TARGET_COMPILER, _COVERAGE, _FILTER],
 )
 
 def _gcov_tool_impl(ctx):

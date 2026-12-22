@@ -579,10 +579,10 @@ mod tests {
 
     #[test]
     fn aspects_of_a_language_run_only_on_its_platforms() {
-        let php = "core/quality:families/php.bzl%real_php_lint_aspect";
-        assert!(spec(Command::Lint).aspects.contains(&php));
-        assert!(runs_on(php, "linux_x86_64"));
-        assert!(!runs_on(php, "windows_arm64"));
+        let haskell = "haskell/private/quality:haskell.bzl%real_haskell_lint_aspect";
+        assert!(spec(Command::Lint).aspects.contains(&haskell));
+        assert!(runs_on(haskell, "linux_x86_64"));
+        assert!(!runs_on(haskell, "windows_arm64"));
         let core = "core/quality:families/core.bzl%real_lint_aspect";
         assert!(runs_on(core, "windows_arm64"));
     }

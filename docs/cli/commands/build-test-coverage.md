@@ -115,7 +115,7 @@ With neither `--debug` nor `--release`, dx uses the `dx_build_dev` build mode. `
 - CPU time per action mnemonic, from the build event stream (absent for `run`);
 - the ten slowest actions and the repository fetch time.
 
-The trace goes to `.dx/local/timings/<run id>.json.gz`. dx keeps the last five. The report goes to `.dx/local/timings/report.json`. With `--output=json`, the report is the message of a `timings_report` notice.
+The trace goes to `.cache/dx/timings/<run id>.json.gz`. dx keeps the last five. The report goes to `.cache/dx/timings/report.json`. With `--output=json`, the report is the message of a `timings_report` notice.
 
 To keep a trace of every Bazel `build`, `test`, `coverage` and `run` call dx makes, including the ones inside `dx check`, set `DX_PROFILE_DIR=<dir>`. dx creates the directory if it is missing and stops if it cannot. Each call writes a trace to `<dir>/<time>-<pid>-<n>-<verb>.json.gz` and a compact execution log, which lists every action with its cache result, to `<dir>/<time>-<pid>-<n>-<verb>.execlog.zst`. dx keeps them all and prints no report. A `--profile` in your Bazel options turns off the dx trace. A `--execution_log_compact_file`, `--execution_log_json_file` or `--execution_log_binary_file` in your Bazel options or in a `.bazelrc` line that applies to the call turns off the dx execution log.
 
@@ -148,7 +148,7 @@ dx build --platform //tools:board //firmware/...
 - A target that sets [`platforms`](https://github.com/devhusdk/rules_dx/blob/main/platforms/README.md) keeps its own choice when the platform is not on its list.
 - dx skips the targets that cannot build for the platform and prints how many.
 - Tests and `dx run` start the program they built, so they need a machine that can run it.
-- The run does not refresh `.dx/local`, which is for the host.
+- The run does not refresh `.cache/dx`, which is for the host.
 
 A target with several entries in its `platforms` list builds for one of them. `--all-platforms` builds the others too:
 
@@ -234,13 +234,13 @@ Pass `--report <kind>=<path>`. Repeat it for more reports. `-` writes to stdout.
 | `junit` | `test` | JUnit XML. |
 | `results` | `check`, `test`, `coverage` | JSON with every test result. |
 | `failures` | `build`, `test`, `coverage` | JSON with this run's failures. Written on success with an empty list. |
-| `lcov` | `coverage` | Combined LCOV. |
-| `sources` | `coverage` | JSON with the owned, absent, and orphan sources. |
+| `lcov` | `coverage`, `check --coverage` | Combined LCOV. |
+| `sources` | `coverage`, `check --coverage` | JSON with the owned, absent, and orphan sources. |
 
 - Relative paths start at the workspace root.
 - Parent directories must exist.
 - Two reports with the same path fail before anything runs.
-- With `--output=json` and no `results` report, `dx test` writes `.dx/local/results.json`.
+- With `--output=json` and no `results` report, `dx test` writes `.cache/dx/results.json`.
 
 The `results` file has `record_version`, `exit_code`, `run_id`, `complete`, and `results`. `run_id` matches `command_finished.run_id`. Each result has `target`, `outcome`, `shard`, `duration_millis`, and, when Bazel reports them, `size` (`small`, `medium`, `large` or `enormous`) and `timeout_seconds`. A cached result keeps the time of the run that produced it.
 
@@ -256,9 +256,9 @@ Each failure has `target`, `configuration`, `stage`, `category`, `action`, `diag
 
 dx drops command lines and never reports environment variables.
 
-## Keeping `.dx/local` in step
+## Keeping `.cache/dx` in step
 
-After `dx build`, `dx test`, `dx coverage`, `dx run` or `dx check` succeeds in a workspace that `dx sync` has set up, dx runs `dx sync` again with the targets the last `dx sync` was given. The sync uses the build mode and the Bazel options of the command it follows. Bazel's action cache decides what to rebuild, so a sync with nothing changed is quick and writes nothing. When the selected setup changes, dx prints `dx: synced .dx/local (codegen changed)` on stderr.
+After `dx build`, `dx test`, `dx coverage`, `dx run` or `dx check` succeeds in a workspace that `dx sync` has set up, dx runs `dx sync` again with the targets the last `dx sync` was given. The sync uses the build mode and the Bazel options of the command it follows. Bazel's action cache decides what to rebuild, so a sync with nothing changed is quick and writes nothing. When the selected setup changes, dx prints `dx: synced .cache/dx (codegen changed)` on stderr.
 
 A failed sync prints `dx: warning: sync_failed: <reason>; next: dx sync` and keeps the exit code.
 
@@ -310,7 +310,7 @@ coverage --test_tag_filters=-no-coverage,-dx-no-coverage-collector
 
 When every test passes and every coverage report is empty, for example a scope of shell tests only, `dx coverage` succeeds with an empty LCOV and prints `coverage_empty`.
 
-Zig tests run under kcov on Linux and write sancov counters on macOS. Fortran tests run under kcov, which runs on Linux only. A Zig test on Windows, a Fortran test on macOS or Windows, and either on a Linux cell with no kcov pin in the rules_dx release write no coverage. The LCOV counts the sources of the libraries in `deps`, plus the test sources.
+Zig tests run under kcov on Linux and write sancov counters on macOS and Windows. Fortran tests run under kcov, which runs on Linux only. A Fortran test on macOS or Windows, and a Zig or Fortran test on a Linux cell with no kcov pin in the rules_dx release write no coverage. The LCOV counts the sources of the libraries in `deps`, plus the test sources.
 
 ## Exclude code from coverage
 
@@ -348,6 +348,7 @@ Ctrl-C, `SIGTERM`, and `SIGHUP` stop the run. Child processes get the signal. `d
 | `0` | Success. |
 | `1` | Operational failure, `no_tests`, incomplete test results, incomplete coverage, coverage below minimum, a failed report write, or an app that failed to launch. |
 | `2` | Usage, scope, or owner error. |
+| `3` | `--timings` could not create the directory for its trace. |
 | Bazel's code | Bazel failed. dx keeps Bazel's exit code. `3` means tests failed. |
 | The app's code | `dx run`: the first app that exited nonzero. |
 | `128`+N | The app or dx died by signal N. |

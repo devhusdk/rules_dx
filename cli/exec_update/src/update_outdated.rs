@@ -8,6 +8,7 @@ use dx_atomic_fs::path_io::if_exists;
 use dx_audit::locks;
 use dx_error::DxError;
 use dx_error::code::ErrorCode;
+use dx_error::notice::NoticeCode;
 use dx_exec_core::common::{
     Env, check_stdout_write, dependency_sets_failed, emit_built, operational, pre_exec,
 };
@@ -41,11 +42,6 @@ use std::sync::Mutex;
 use std::thread;
 
 const OPAM_SNAPSHOT_ENV: &str = "DX_OPAM_SNAPSHOT_DIR";
-
-pub(crate) const CODE_UPDATE_OUTDATED: &str = "update_outdated";
-pub(crate) const CODE_UPDATE_OUTDATED_UNSUPPORTED: &str = "update_outdated_unsupported";
-pub(crate) const CODE_UPDATE_OUTDATED_UNKNOWN: &str = "update_outdated_unknown";
-pub(crate) const CODE_UPDATE_OUTDATED_OVERRIDDEN: &str = "update_outdated_overridden";
 
 const ACTIONS_SELECTOR: &str = github::ACTIONS_SET;
 const BAZELVERSION_SELECTOR: &str = "bazel:.bazelversion";
@@ -507,6 +503,14 @@ fn collect_target(
     };
     let name = target.set.name.as_str();
     let _unused1 = acc.ecosystems.insert(name.to_owned(), target.set.ecosystem);
+    if let Some(error) = target.set.unread.as_ref() {
+        acc.read_errors.push(LookupError {
+            set: name.to_owned(),
+            package: String::new(),
+            reason: error.to_string(),
+        });
+        return acc;
+    }
     let cx = Ctx {
         fetch,
         name,
@@ -1204,7 +1208,7 @@ fn emit_json(
                 related_command: command_for(candidate, ecosystem_of(ecosystems, candidate)),
                 scope: Some(vec![scope]),
                 ..NoticeEvent::info(
-                    CODE_UPDATE_OUTDATED,
+                    NoticeCode::UpdateOutdated,
                     format!(
                         "{} is at {}, newest is {}{published}",
                         candidate.package, candidate.current, candidate.latest
@@ -1222,7 +1226,7 @@ fn emit_json(
             notice_event(&NoticeEvent {
                 scope: Some(vec![format!("{}:{}", unknown.set, unknown.package)]),
                 ..NoticeEvent::warning(
-                    CODE_UPDATE_OUTDATED_UNKNOWN,
+                    NoticeCode::UpdateOutdatedUnknown,
                     format!("{}: {}", unknown.package, unknown.reason),
                 )
             }),
@@ -1233,7 +1237,10 @@ fn emit_json(
             out,
             notice_event(&NoticeEvent {
                 scope: Some(vec![format!("{}:{}", over.set, over.package)]),
-                ..NoticeEvent::warning(CODE_UPDATE_OUTDATED_OVERRIDDEN, overridden_message(over))
+                ..NoticeEvent::warning(
+                    NoticeCode::UpdateOutdatedOverridden,
+                    overridden_message(over),
+                )
             }),
         )?;
     }
@@ -1274,7 +1281,7 @@ fn unsupported_notice(set: &str) -> Result<serde_json::Value, dx_output::OutputE
         related_command: Some("dx update".to_owned()),
         scope: Some(vec![set.to_owned()]),
         ..NoticeEvent::warning(
-            CODE_UPDATE_OUTDATED_UNSUPPORTED,
+            NoticeCode::UpdateOutdatedUnsupported,
             format!("--outdated does not cover {set} yet"),
         )
     })
@@ -1598,6 +1605,7 @@ pub(crate) mod tests {
                         manifests: vec![path],
                         locks: Vec::new(),
                         repository: None,
+                        unread: None,
                     },
                     request: Selection::Full,
                 }
@@ -1643,6 +1651,7 @@ pub(crate) mod tests {
                 manifests: vec![gone.clone()],
                 locks: Vec::new(),
                 repository: None,
+                unread: None,
             },
             request: Selection::Full,
         };
@@ -1680,6 +1689,7 @@ pub(crate) mod tests {
                 manifests: vec![gemfile.clone()],
                 locks: Vec::new(),
                 repository: None,
+                unread: None,
             },
             request: Selection::Full,
         };
@@ -1706,6 +1716,46 @@ pub(crate) mod tests {
                 )
             )]
         );
+    }
+
+    #[test]
+    fn a_set_dx_could_not_read_is_a_lookup_error_beside_the_others() {
+        let dir = dx_test_scratch::tempdir("dx-exec-update-");
+        let unread = dependency_sets::DependencySetsError::InvalidToml {
+            detail: "line 1".to_owned(),
+            rel: "rs/Cargo.toml".to_owned(),
+        };
+        let target =
+            |name: &str, ecosystem: Ecosystem, error: Option<_>| dependency_sets::ResolvedTarget {
+                set: dependency_sets::ResolvedSet {
+                    name: name.into(),
+                    ecosystem,
+                    dir: name.into(),
+                    manifests: vec![format!("{name}/{}", ecosystem.manifest_name())],
+                    locks: Vec::new(),
+                    repository: None,
+                    unread: error,
+                },
+                request: Selection::Full,
+            };
+        let collected = collect(
+            dir.path(),
+            &[],
+            &[
+                target("rs", Ecosystem::Cargo, Some(unread.clone())),
+                target("web", Ecosystem::Npm, None),
+            ],
+            &Builtins::default(),
+            false,
+            &DirFetch(dir.path().to_owned()),
+        );
+        let errors: Vec<(&str, bool)> = collected
+            .found
+            .errors
+            .iter()
+            .map(|error| (error.set.as_str(), error.reason == unread.to_string()))
+            .collect();
+        assert_eq!(errors, [("rs", true), ("web", false)]);
     }
 
     #[test]
@@ -2098,7 +2148,10 @@ pub(crate) mod tests {
         let mut out_next = Vec::new();
         emit_json(&mut out_next, &found, &[], &BTreeMap::new(), (&[], &[]), 0).expect("json");
         let json = String::from_utf8_lossy(&out_next);
-        assert!(json.contains(CODE_UPDATE_OUTDATED_OVERRIDDEN), "{json}");
+        assert!(
+            json.contains(NoticeCode::UpdateOutdatedOverridden.name()),
+            "{json}"
+        );
         assert!(json.contains("\"maven:com.google.guava:guava\""), "{json}");
     }
 

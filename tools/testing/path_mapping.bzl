@@ -3,7 +3,7 @@
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load(":analysis_actions.bzl", "actions_with_mnemonic")
 
-visibility(["//elixir/tests/conformance", "//erlang/tests/conformance", "//ocaml/tests/fixtures/negative", "//rust/tests/fixtures/wasm_bindgen"])
+visibility(["//apple/tests", "//elixir/tests/conformance", "//erlang/tests/conformance", "//ocaml/tests/fixtures/negative", "//ruby/tests", "//rust/tests/fixtures/wasm_bindgen"])
 
 _OUTPUT_ROOT = "bazel-out/"
 

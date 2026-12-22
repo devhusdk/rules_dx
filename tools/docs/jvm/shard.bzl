@@ -3,7 +3,7 @@
 load("@rules_java//java/common:java_info.bzl", "JavaInfo")
 load("//core:resources.bzl", "dx_heavy_resources")
 load("//core:rlocation.bzl", "file_path")
-load("//tools/docs/ir:shard.bzl", "DocsShardInfo", "docs_shard_groups", "extract_shard_action", "srcs_manifest")
+load("//tools/docs/ir:shard.bzl", "DocsShardInfo", "docs_package", "docs_shard_groups", "extract_shard_action", "srcs_manifest")
 
 visibility(["//tools/docs/kotlin", "//tools/docs/scala"])
 
@@ -85,5 +85,5 @@ def jvm_docs_aspect_result(target, ctx, language):
     if ctx.toolchains[JAVA_TOOLCHAIN] == None:
         return []
     adapter = getattr(ctx.executable, "_" + language + "_extract")
-    action = jvm_shard_action(ctx, language, target[JavaInfo], srcs, ctx.label.name, [], "_dx_docs/" + ctx.label.name, adapter, ctx.executable._jvm_convert)
+    action = jvm_shard_action(ctx, language, target[JavaInfo], srcs, docs_package(ctx), [], "_dx_docs/" + ctx.label.name, adapter, ctx.executable._jvm_convert)
     return docs_shard_groups(action.shard)

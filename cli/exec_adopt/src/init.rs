@@ -1,8 +1,8 @@
 use dx_error::stdio::counted;
 use std::io::Write;
 
+use dx_error::notice::NoticeCode;
 use dx_exec_core::common::{check_stdout_write, emit_built, emit_event, refusal, report_dx_error};
-use dx_exec_core::notice_codes::{CODE_INIT_ABSENT, CODE_INIT_PLAN_PARTIAL};
 use dx_output::{
     FinishedCounts, NoticeEvent, OutputMode, PlanFindingEvent, command_finished, command_started,
     init_plan_event, notice_event, write_next_step, write_stderr,
@@ -151,6 +151,8 @@ fn license_ids(
     let given_ids: BTreeSet<String> = given.iter().cloned().collect();
     let missing: Vec<String> = platform
         .map(|platform| dx_adopt::needed_licenses(&dx_adopt::SourceTree::changing(root), platform))
+        .transpose()
+        .map_err(|error| error.to_string())?
         .unwrap_or_default()
         .into_iter()
         .filter(|needed| !given_ids.contains(&needed.id) && !accepted.contains(&needed.id))
@@ -394,10 +396,10 @@ pub(crate) fn execute_init(
 fn sync_step(runner: &str, envrc_refused: bool) -> String {
     if envrc_refused {
         format!(
-            "run `{runner} sync` to fill .dx/local; .envrc already exists, so add these lines to it, then `direnv allow`: PATH_add .dx/local/bin and watch_file .dx/local/current"
+            "run `{runner} sync` to fill .cache/dx; .envrc already exists, so add these lines to it, then `direnv allow`: PATH_add .cache/dx/bin and watch_file .cache/dx/current"
         )
     } else {
-        format!("run `{runner} sync` to fill .dx/local, then `direnv allow`")
+        format!("run `{runner} sync` to fill .cache/dx, then `direnv allow`")
     }
 }
 
@@ -481,7 +483,10 @@ fn emit_check_plan(
         for note in &plan.notes {
             emit_built(
                 out,
-                notice_event(&NoticeEvent::info(CODE_INIT_PLAN_PARTIAL, note.clone())),
+                notice_event(&NoticeEvent::info(
+                    NoticeCode::InitPlanPartial,
+                    note.clone(),
+                )),
             )?;
         }
     } else if let Some(plan) = plan
@@ -604,7 +609,8 @@ fn check_init(
         let apply = target.apply_command();
         if json {
             if !absent.is_empty() {
-                let notice = NoticeEvent::info(CODE_INIT_ABSENT, absent_message(&absent, &apply));
+                let notice =
+                    NoticeEvent::info(NoticeCode::InitAbsent, absent_message(&absent, &apply));
                 if let Err(exit) = emit_built(out, notice_event(&notice)) {
                     return exit;
                 }
@@ -956,7 +962,14 @@ mod tests {
             [("init_failed", ".vscode is not a directory")],
             "{err}"
         );
-        for path in [".dx", "tools", ".claude", "AGENTS.md", "CLAUDE.md"] {
+        for path in [
+            ".cache",
+            ".dx",
+            "tools",
+            ".claude",
+            "AGENTS.md",
+            "CLAUDE.md",
+        ] {
             assert!(!root.join(path).exists(), "{path}");
         }
     }
@@ -1127,20 +1140,20 @@ mod tests {
         assert_eq!(code, 0i32, "{err}");
         assert_eq!(
             advice(&err),
-            [".bazelignore lacks .dx/local; add the dx lines so Bazel skips dx state"],
+            [".bazelignore lacks .cache/dx; add the dx lines so Bazel skips dx state"],
             "{err}"
         );
         assert_eq!(
             fs::read_to_string(root.join(".bazelignore")).expect("read"),
             "node_modules\n"
         );
-        fs::write(root.join(".bazelignore"), "node_modules\n.dx/local\n").expect("seed");
+        fs::write(root.join(".bazelignore"), "node_modules\n.cache/dx\n").expect("seed");
         let (code_12, _out_6, err_7) = run(&inv, &root);
         assert_eq!(code_12, 0i32, "{err_7}");
         assert!(advice(&err_7).is_empty(), "{err_7}");
         assert_eq!(
             fs::read_to_string(root.join(".bazelignore")).expect("read"),
-            "node_modules\n.dx/local\n"
+            "node_modules\n.cache/dx\n"
         );
     }
 
@@ -1156,7 +1169,7 @@ mod tests {
             assert_eq!(
                 dx_notes(&err),
                 [
-                    ".gitignore hides generated .dx files; ignore only /.dx/local/ so the others are committed"
+                    ".gitignore hides generated .dx files; ignore only /.cache/dx/ so the others are committed"
                 ],
                 "{hidden}: {err}"
             );
@@ -1531,7 +1544,7 @@ mod tests {
 
     #[test]
     fn github_settings_steps_only_for_github_workflows() {
-        let sync = "run `dx sync` to fill .dx/local, then `direnv allow`";
+        let sync = "run `dx sync` to fill .cache/dx, then `direnv allow`";
         let scratch = dx_test_scratch::tempdir("dx-adopt-init-github-notes-");
         let root = scratch.path().to_path_buf();
         let (code, _, err) = run(&invocation(&["init", "--apply", "--ci=github"]), &root);
@@ -1562,7 +1575,7 @@ mod tests {
         assert_eq!(
             next_lines(&err),
             [
-                "run `dx sync` to fill .dx/local; .envrc already exists, so add these lines to it, then `direnv allow`: PATH_add .dx/local/bin and watch_file .dx/local/current"
+                "run `dx sync` to fill .cache/dx; .envrc already exists, so add these lines to it, then `direnv allow`: PATH_add .cache/dx/bin and watch_file .cache/dx/current"
             ],
             "{err}"
         );

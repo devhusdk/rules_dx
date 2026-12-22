@@ -2,7 +2,7 @@ use alloc::collections::BTreeMap;
 use core::fmt;
 use serde_json::{Map, Value};
 
-pub const SCHEMA_VERSION: u64 = 28;
+pub const SCHEMA_VERSION: u64 = 32;
 pub const SCRATCH: &str = "${scratch}";
 pub const EXECROOT: &str = "${execroot}";
 pub const SCRATCH_JSON: &str = "${scratch_json}";
@@ -183,10 +183,42 @@ pub struct Step {
     pub command: Command,
     pub files: Option<Vec<String>>,
     pub if_ok: bool,
-    pub optional: bool,
     pub rendered: Option<Rendered>,
     pub result_codes: Vec<i32>,
-    pub stdout_to: Option<String>,
+    pub stdout_to: Option<StdoutTo>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct StdoutTo {
+    pub arm_template: bool,
+    pub path: String,
+}
+
+impl From<String> for StdoutTo {
+    #[inline]
+    fn from(path: String) -> Self {
+        Self {
+            arm_template: false,
+            path,
+        }
+    }
+}
+
+impl StdoutTo {
+    fn from_value(value: &Value) -> Result<Self, Malformed> {
+        let doc = object(value, "stdout_to")?;
+        Ok(Self {
+            arm_template: flag(field(doc, "arm_template")?, "arm_template")?,
+            path: text(field(doc, "path")?, "path")?,
+        })
+    }
+
+    fn to_value(&self) -> Value {
+        document(vec![
+            ("arm_template", Value::Bool(self.arm_template)),
+            ("path", Value::String(self.path.clone())),
+        ])
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
@@ -236,13 +268,21 @@ pub struct Plan {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct UpstreamReports {
+    pub files: Vec<(String, String)>,
+    pub reports: Vec<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct ParseStage {
     pub classes: Vec<String>,
     pub config: Option<String>,
     pub files: Vec<String>,
     pub parsers: Vec<String>,
     pub per_file_on_failure: bool,
+    pub subject: Option<String>,
     pub tool: String,
+    pub upstream: Option<UpstreamReports>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
@@ -452,7 +492,6 @@ impl Step {
                 Some(texts(files, "files")?)
             },
             if_ok: flag(field(doc, "if_ok")?, "if_ok")?,
-            optional: flag(field(doc, "optional")?, "optional")?,
             rendered: if rendered.is_null() {
                 None
             } else {
@@ -462,7 +501,7 @@ impl Step {
             stdout_to: if stdout_to.is_null() {
                 None
             } else {
-                Some(text(stdout_to, "stdout_to")?)
+                Some(StdoutTo::from_value(stdout_to)?)
             },
         })
     }
@@ -475,7 +514,6 @@ impl Step {
                 self.files.as_deref().map_or(Value::Null, string_array),
             ),
             ("if_ok", Value::Bool(self.if_ok)),
-            ("optional", Value::Bool(self.optional)),
             (
                 "rendered",
                 self.rendered
@@ -485,7 +523,9 @@ impl Step {
             ("result_codes", code_array(&self.result_codes)),
             (
                 "stdout_to",
-                self.stdout_to.clone().map_or(Value::Null, Value::String),
+                self.stdout_to
+                    .as_ref()
+                    .map_or(Value::Null, StdoutTo::to_value),
             ),
         ])
     }
@@ -578,10 +618,29 @@ impl Plan {
     }
 }
 
+impl UpstreamReports {
+    fn from_value(value: &Value) -> Result<Self, Malformed> {
+        let doc = object(value, "upstream")?;
+        Ok(Self {
+            files: pairs(field(doc, "files")?, "files")?,
+            reports: texts(field(doc, "reports")?, "reports")?,
+        })
+    }
+
+    fn to_value(&self) -> Value {
+        document(vec![
+            ("files", pair_array(&self.files)),
+            ("reports", string_array(&self.reports)),
+        ])
+    }
+}
+
 impl ParseStage {
     fn from_value(value: &Value) -> Result<Self, Malformed> {
         let doc = object(value, "parse stage")?;
         let config = field(doc, "config")?;
+        let subject = field(doc, "subject")?;
+        let upstream = field(doc, "upstream")?;
         Ok(Self {
             classes: texts(field(doc, "classes")?, "classes")?,
             config: if config.is_null() {
@@ -592,7 +651,17 @@ impl ParseStage {
             files: texts(field(doc, "files")?, "files")?,
             parsers: texts(field(doc, "parsers")?, "parsers")?,
             per_file_on_failure: flag(field(doc, "per_file_on_failure")?, "per_file_on_failure")?,
+            subject: if subject.is_null() {
+                None
+            } else {
+                Some(text(subject, "subject")?)
+            },
             tool: text(field(doc, "tool")?, "tool")?,
+            upstream: if upstream.is_null() {
+                None
+            } else {
+                Some(UpstreamReports::from_value(upstream)?)
+            },
         })
     }
 
@@ -606,7 +675,17 @@ impl ParseStage {
             ("files", string_array(&self.files)),
             ("parsers", string_array(&self.parsers)),
             ("per_file_on_failure", Value::Bool(self.per_file_on_failure)),
+            (
+                "subject",
+                self.subject.clone().map_or(Value::Null, Value::String),
+            ),
             ("tool", Value::String(self.tool.clone())),
+            (
+                "upstream",
+                self.upstream
+                    .as_ref()
+                    .map_or(Value::Null, UpstreamReports::to_value),
+            ),
         ])
     }
 }

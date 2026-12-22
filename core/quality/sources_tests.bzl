@@ -64,7 +64,6 @@ _INERT_KINDS = [
     _kind(Label("//deploy/private:github.bzl"), "_github_config"),
     _kind(Label("//erlang/tests:escript_tool_tests.bzl"), "_tool_subject"),
     _kind(Label("//julia/private/runtime:defs.bzl"), "julia_shipped_libs"),
-    _kind(Label("//patches/with_cfg:fixed_values_tests.bzl"), "_plain"),
     _kind(Label("//platforms/tests:subject.bzl"), "_value_forward"),
     _kind(Label("//platforms/tests:subject.bzl"), "_value_upstream"),
     _kind(Label("//platforms/tests:subject.bzl"), "platform_subject"),

@@ -1,5 +1,6 @@
 """Which classes each quality tool handles, and which families have no tool."""
 
+load(":sources.bzl", "CAPABILITIES")
 load(":taxonomy.bzl", "CLASS_TO_FAMILY")
 load(":tool_defs.bzl", "is_canonical_token")
 load(":tools.bzl", "TOOLS")
@@ -10,12 +11,27 @@ REAL_ADAPTERS = {tool.id: tool.adapters for tool in TOOLS}
 
 REAL_CLASS_TO_FAMILY = CLASS_TO_FAMILY
 
+def family_tools(adapters, class_to_family):
+    """Maps each family to the sorted tools with an adapter for one of its classes, per capability."""
+    families = {
+        family: {capability: {} for capability in CAPABILITIES}
+        for family in class_to_family.values()
+    }
+    for tool_id, capabilities in adapters.items():
+        for capability, classes in capabilities.items():
+            for class_id in classes:
+                families[class_to_family[class_id]][capability][tool_id] = True
+    return {
+        family: {capability: sorted(tools.keys()) for capability, tools in capabilities.items()}
+        for family, capabilities in families.items()
+    }
+
 NOT_APPLICABLE = {
     "lint": {
         "cue": "cue vet is the only CUE analysis and it is already the typecheck capability; the pinned cue binary has no separate linter",
     },
     "format": {
-        "asciidoc": "markup; no maintained AsciiDoc formatter exists, asciidoctor only converts",
+        "asciidoc": "markup; no maintained AsciiDoc formatter exists, asciidoctor only lints and converts",
         "capnp": "schema IDL; no maintained .capnp formatter exists, capnp only validates",
         "flatbuffers": "schema IDL; no maintained .fbs formatter exists, flatc only validates",
         "oci_image": "image config; an image is a tar of layers, not text",
@@ -83,7 +99,7 @@ def adapter_registry_schema_error():
         if not is_canonical_token(tool_id):
             return "adapter registry: non-canonical tool '" + str(tool_id) + "'"
         for capability in REAL_ADAPTERS[tool_id]:
-            if capability not in ["audit", "format", "lint", "typecheck"]:
+            if capability not in ["format", "lint", "typecheck"]:
                 return "adapter registry: unknown capability '" + capability + "' for tool '" + tool_id + "'"
             for class_id in REAL_ADAPTERS[tool_id][capability]:
                 if not is_canonical_token(class_id):

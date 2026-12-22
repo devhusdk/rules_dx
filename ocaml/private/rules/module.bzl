@@ -49,7 +49,7 @@ def _ocaml_module_impl(ctx):
             files = depset([struct_file]),
             runfiles = ctx.runfiles(ctx.files.data).merge_all(merged.runfiles + [dep[DefaultInfo].default_runfiles for dep in ctx.attr.data]),
         ),
-        OCamlModuleInfo(modname = module, cmi = cmi, cmti = cmti, struct = struct_file, ofile = object, cmt = cmt),
+        OCamlModuleInfo(modname = module, struct = struct_file, ofile = object),
         OCamlDepsInfo(
             sigs = deps_depset([cmi] + ([struct_file] if native and inlinable else []), deps.sigs),
             cli_link_deps = deps_depset([struct_file], deps.cli_link_deps),

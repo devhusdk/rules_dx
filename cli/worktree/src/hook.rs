@@ -1,4 +1,6 @@
 use core::mem;
+use dx_error::code::ErrorCode;
+use dx_error::notice::NoticeCode;
 use std::collections::HashSet;
 use std::env;
 use std::path::{Path, PathBuf};
@@ -224,7 +226,7 @@ fn field(input: &Value, name: &str) -> Option<String> {
 
 fn missing(kind: Kind, field: &str) -> WorktreeError {
     WorktreeError::usage(
-        "bad_hook_input",
+        ErrorCode::BadHookInput,
         &format!(
             "hook input has no {field}; run dx worktree hook {} from the {} hook",
             kind.word(),
@@ -237,7 +239,7 @@ fn missing(kind: Kind, field: &str) -> WorktreeError {
 pub fn parse(stdin: &str) -> Result<Value, WorktreeError> {
     serde_json::from_str(stdin).map_err(|error| {
         WorktreeError::usage(
-            "bad_hook_input",
+            ErrorCode::BadHookInput,
             &format!("hook input: {error}; pass the agent's hook JSON on stdin"),
         )
     })
@@ -363,7 +365,9 @@ pub fn create(
     let stem = branch_for(&name);
     ops::check_branch(pool, &stem)?;
     let has_origin = git::succeeds(&pool.main, &["remote", "get-url", "origin"]);
-    let fetched = !warnings.iter().any(|w| w.code == "fetch_failed");
+    let fetched = !warnings
+        .iter()
+        .any(|w| w.code == NoticeCode::Error(ErrorCode::FetchFailed));
     let remote = if has_origin && fetched {
         let heads = git::remote_heads(&pool.main, &stem, &|| host.interrupted()).ok();
         if heads.is_none()

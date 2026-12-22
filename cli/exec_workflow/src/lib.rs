@@ -7,6 +7,7 @@ pub use run::execute_run_until;
 use dx_adopt::SourceTree;
 use dx_error::DxError;
 use dx_error::code::ErrorCode;
+use dx_error::notice::NoticeCode;
 use dx_exec_core::common::ActionTally;
 use dx_exec_core::common::{
     Env, bazel_failure_code, check_stdout_write, emit_bazel_exit, emit_built, emit_event,
@@ -750,10 +751,10 @@ pub(crate) fn announce_profile(
         local: count.local,
     });
     let bytes = totals.as_ref().and_then(|found| found.bytes_received);
-    let parsed = profile_report::read_trace(Path::new(trace))
+    let parsed = profile_report::open_trace(Path::new(trace))
         .map_err(|error| error.to_string())
-        .and_then(|text| {
-            profile_report::build(&text, cache, bytes).map_err(|error| error.to_string())
+        .and_then(|opened| {
+            profile_report::build(opened, cache, bytes).map_err(|error| error.to_string())
         })
         .map(|report| profile_report::Report { totals, ..report });
     let report = match parsed {
@@ -764,7 +765,7 @@ pub(crate) fn announce_profile(
                 let notice = NoticeEvent {
                     related_command: Some(invocation.command.name().to_owned()),
                     path: Some(trace.to_owned()),
-                    ..NoticeEvent::warning(profile_report::CODE_PROFILE_UNREADABLE, message)
+                    ..NoticeEvent::warning(NoticeCode::TimingsUnreadable, message)
                 };
                 return emit_built(out, notice_event(&notice));
             }
@@ -789,7 +790,7 @@ pub(crate) fn announce_profile(
         let notice = NoticeEvent {
             related_command: Some(invocation.command.name().to_owned()),
             path: Some(report_file.display().to_string()),
-            ..NoticeEvent::info(profile_report::CODE_PROFILE_REPORT, value.to_string())
+            ..NoticeEvent::info(NoticeCode::TimingsReport, value.to_string())
         };
         return emit_built(out, notice_event(&notice));
     }

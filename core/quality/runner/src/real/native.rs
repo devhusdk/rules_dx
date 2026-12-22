@@ -1,4 +1,3 @@
-use quality_adapter::parsers::qmllint::{QmllintView, parse_qmllint};
 use quality_finding::common::FileFinding;
 
 use core::iter;
@@ -7,7 +6,7 @@ use super::check::{CheckCall, ToolDef};
 use super::split::{SplitCheck, required_config};
 use super::{
     Invocation, Path, PathBuf, RealBackend, RealTool, RunnerError, commands, each_file, execution,
-    fortran_free_form, parse_child, parse_read, parse_resolved, parse_staged, parsed,
+    fortran_free_form, parse_child, parse_read, parse_resolved, parse_staged,
 };
 use quality_parse::{DART_OPTIONS_REL, DART_REPORT_REL};
 
@@ -96,6 +95,7 @@ const PARSED: &[&str] = &[
     "staticcheck",
     "swift_format",
     "swift_lint",
+    "swiftlint",
     "tinymist",
     "zig_ast_check",
     "zig_fmt",
@@ -174,25 +174,13 @@ pub(super) const TOOLS: &[ToolDef] = &[
     },
     ToolDef {
         id: "clang_tidy",
-        run: |_backend, call| {
-            if call.tool.upstream_diagnostics.is_empty() {
-                return Err(execution(
-                    call.tool_id,
-                    "clang_tidy requires upstream diagnostics from a declared delegated action: direct execution without the authoritative compilation context is rejected".to_owned(),
-                ));
-            }
-            RealBackend::check_clang_tidy_delegated(call.tool_id, call.tool, &call.staged.pairs)
-        },
+        run: super::delegated::findings,
     },
     ToolDef {
         id: "staticcheck",
         run: |backend, call| {
             if !call.tool.upstream_diagnostics.is_empty() {
-                return RealBackend::check_staticcheck_delegated(
-                    call.tool_id,
-                    call.tool,
-                    &call.staged.pairs,
-                );
+                return super::delegated::findings(backend, call);
             }
             let (refs, names) = paths(call);
             let strs: Vec<&str> = names.iter().map(String::as_str).collect();
@@ -304,6 +292,26 @@ pub(super) const TOOLS: &[ToolDef] = &[
             parse_child(
                 call.tool_id,
                 "swift_lint",
+                out,
+                &strs,
+                call.staged.scratch.root(),
+            )
+        },
+    },
+    ToolDef {
+        id: "swiftlint",
+        run: |backend, call| {
+            let (refs, names) = paths(call);
+            let strs: Vec<&str> = names.iter().map(String::as_str).collect();
+            let config = RealBackend::config_abs(call.tool_id, call.tool, &call.staged.scratch)?;
+            let out = run(
+                backend,
+                call,
+                &commands::swiftlint(&call.tool.binary, &refs, config.as_deref()),
+            )?;
+            parse_child(
+                call.tool_id,
+                "swiftlint",
                 out,
                 &strs,
                 call.staged.scratch.root(),
@@ -623,6 +631,18 @@ pub(super) const SPLIT_CHECKS: &[SplitCheck] = &[
         per_file_on_failure: |_| false,
     },
     SplitCheck {
+        each_file: false,
+        id: "swiftlint",
+        invocation: Some(|input| {
+            Ok(commands::swiftlint(
+                &input.tool.binary,
+                input.refs,
+                input.config,
+            ))
+        }),
+        per_file_on_failure: |_| false,
+    },
+    SplitCheck {
         each_file: true,
         id: "zig_ast_check",
         invocation: Some(|input| {
@@ -714,18 +734,20 @@ fn buildifier(
     )
 }
 
-fn qmllint(backend: &RealBackend, call: &CheckCall<'_>) -> Result<Vec<FileFinding>, RunnerError> {
-    let view = if call.capability == "typecheck" {
-        QmllintView::Typecheck
+pub(super) fn qmllint_parser(capability: &str) -> &'static str {
+    if capability == "typecheck" {
+        "qmllint_typecheck"
     } else {
-        QmllintView::Lint
-    };
-    let pairs = &call.staged.pairs;
-    if !call.tool.upstream_diagnostics.is_empty() {
-        return RealBackend::check_qmllint_delegated(call.tool_id, call.tool, pairs, view);
+        "qmllint"
     }
-    let (refs, names) = paths(call);
-    let strs: Vec<&str> = names.iter().map(String::as_str).collect();
+}
+
+fn qmllint(backend: &RealBackend, call: &CheckCall<'_>) -> Result<Vec<FileFinding>, RunnerError> {
+    if !call.tool.upstream_diagnostics.is_empty() {
+        return super::delegated::findings(backend, call);
+    }
+    let pairs = &call.staged.pairs;
+    let (refs, _) = paths(call);
     let roots = super::staging::qml_import_roots(call.tool_id, &call.staged.resolve_pairs)?;
     let root_refs: Vec<&Path> = roots.iter().map(PathBuf::as_path).collect();
     if let Some(settings) = call.config {
@@ -734,10 +756,7 @@ fn qmllint(backend: &RealBackend, call: &CheckCall<'_>) -> Result<Vec<FileFindin
     let invocation =
         commands::qmllint_check(&call.tool.binary, &refs, &root_refs, call.config.is_some());
     let out = run(backend, call, &invocation)?;
-    parsed(
-        call.tool_id,
-        parse_qmllint(&out.stdout, out.code, &strs, view),
-    )
+    parse_staged(call, qmllint_parser(call.capability), out, false)
 }
 
 fn dart(backend: &RealBackend, call: &CheckCall<'_>) -> Result<Vec<FileFinding>, RunnerError> {

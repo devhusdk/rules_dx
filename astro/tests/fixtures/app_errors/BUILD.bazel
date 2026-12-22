@@ -9,7 +9,11 @@ package(
 javascript_test(
     name = "build_errors_test",
     srcs = ["build_errors.test.js"],
-    data = glob(["build_fail/**"]) + [
+    data = glob([
+        "build_fail/**",
+        "import_fail/**",
+        "shared/**",
+    ]) + [
         "//:node_modules/astro",
         "//javascript/private:vite_tool_entry",
     ],

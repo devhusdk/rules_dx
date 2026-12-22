@@ -53,7 +53,7 @@ def _ocaml_library_impl(ctx):
     return [
         DefaultInfo(files = depset([archive]), runfiles = ctx.runfiles().merge_all(merged.runfiles)),
         OCamlArchiveInfo(archive = archive),
-        OCamlLibraryInfo(name = ctx.label.name, manifest = members.manifest, ofiles = members.ofiles),
+        OCamlLibraryInfo(manifest = members.manifest, ofiles = members.ofiles),
         OCamlDepsInfo(
             sigs = deps_depset(transitive = deps.sigs),
             cli_link_deps = link_order,

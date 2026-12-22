@@ -1,4 +1,4 @@
-use dx_path_core::host::Os;
+use dx_host::Os;
 use serde_json::Value;
 
 use crate::ToolSeverity;
@@ -83,7 +83,7 @@ fn parse_ghc_for(
                 rule_id,
                 message,
                 severity,
-                TextPosition { column: 1, line: 1 },
+                TextPosition::FILE,
                 ColumnEncoding::ScalarsTabs { width: 8 },
             ));
             continue;
@@ -225,7 +225,7 @@ mod tests {
             for entry in found {
                 assert_eq!(entry.file, FILE);
                 assert_eq!(entry.finding.message, message);
-                assert_eq!(entry.finding.start, TextPosition { column: 1, line: 1 });
+                assert_eq!(entry.finding.start, TextPosition::FILE);
             }
         }
     }

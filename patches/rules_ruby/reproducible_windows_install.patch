@@ -1,0 +1,23 @@
+Upstream: held (bazel-contrib/rules_ruby)
+--- a/ruby/private/bundle_install/bundle_install.cmd.tpl
++++ b/ruby/private/bundle_install/bundle_install.cmd.tpl
+@@ -3,6 +3,19 @@
+ {env}
+ 
+ {ruby_path} {bundler_exe} install --standalone --local {extra_args}
++set "install_status=%errorlevel%"
+ {binstubs_cmd}
++set "binstubs_status=%errorlevel%"
++
++rem The build logs and the extension Makefiles name the output base and a random temporary directory.
++rem mkmf writes each Makefile next to its extconf.rb; nothing reads it after the build.
++set "bundle_dir=%CD%\{bundle_path}"
++set "bundle_dir=%bundle_dir:/=\%"
++for /r "%bundle_dir%" %%G in (gem_make.out mkmf.log) do if exist "%%G" del "%%G"
++for /r "%bundle_dir%" %%G in (extconf.rb) do if exist "%%G" if exist "%%~dpGMakefile" del "%%~dpGMakefile"
++
++rem A batch file goes on after a failed command: report the first failure, not the cleanup's status.
++if not "%install_status%"=="0" exit /b %install_status%
++exit /b %binstubs_status%
+ 
+ :: vim: ft=dosbatch

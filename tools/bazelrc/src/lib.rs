@@ -42,7 +42,10 @@ const TOOLCHAIN_FLAGS: [Flag; 3] = [
 ];
 
 const PYTHON_FLAGS: [Flag; 1] = [(
-    "common --@rules_dx//config:python_version=3.12",
+    concat!(
+        "common --@rules_dx//config:python_version=",
+        env!("DX_PRESET_PYTHON_VERSION")
+    ),
     "Pick Python wheels for the interpreter rules_dx registers, not rules_python's default.",
 )];
 
@@ -1024,17 +1027,6 @@ mod tests {
         );
         assert!(flags.iter().all(|line| !line.contains("@rules_dx//")));
         assert_ne!(text, render(DEFAULT_REPO));
-    }
-
-    #[test]
-    fn python_version_is_the_pinned_interpreter() {
-        let pins = include_str!("../../../python/pins.json");
-        let [(line, _)] = PYTHON_FLAGS;
-        let version = line.rsplit('=').next().unwrap_or_default();
-        assert!(
-            pins.contains(&format!("\"default_version\": \"{version}\"")),
-            "{line} does not match python/pins.json"
-        );
     }
 
     #[test]

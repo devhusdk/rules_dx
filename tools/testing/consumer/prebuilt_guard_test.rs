@@ -405,8 +405,8 @@ fn stub_pins(
         };
         let stub = stubs.join(tool);
         if let Some(python) = bundle.iter().find(|python| &python.name == tool) {
-            let archive = stub_bundle(python, os == "windows")
-                .unwrap_or_else(|error| panic!("stub {tool} archive: {error}"));
+            let archive =
+                stub_bundle(python).unwrap_or_else(|error| panic!("stub {tool} archive: {error}"));
             fs::create_dir_all(&stubs)
                 .and_then(|()| fs::write(&stub, archive))
                 .unwrap_or_else(|error| panic!("write {}: {error}", stub.display()));

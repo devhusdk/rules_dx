@@ -420,7 +420,8 @@ OVERRIDES = json.decode("""[
       "rules_js/coverage_source_maps.patch",
       "rules_js/coverage_runfiles_urls.patch",
       "rules_js/share_package_repos.patch",
-      "rules_js/coverage_report_cjs.patch"
+      "rules_js/coverage_report_cjs.patch",
+      "rules_js/hub_links_text.patch"
     ],
     "version": "3.6.1"
   },

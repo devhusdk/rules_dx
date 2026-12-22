@@ -1,0 +1,29 @@
+load("@rules_dx//php:defs.bzl", "php_bench")
+load("//core/quality:fixtures.bzl", "real_source_target")
+load(":bench_tests.bzl", "php_runner_attr_test")
+
+package(
+    default_testonly = True,
+    default_visibility = ["//visibility:public"],
+)
+
+php_bench(
+    name = "sum_bench",
+    srcs = ["SumBench.php"],
+)
+
+real_source_target(
+    name = "corpus_starlark",
+    testonly = True,
+    starlark_srcs = [
+        "BUILD.bazel",
+        "bench_tests.bzl",
+    ],
+    tags = ["corpus"],
+)
+
+php_runner_attr_test(
+    name = "sum_bench_default_size",
+    expected = {"size": "small"},
+    runner = "sum_bench",
+)

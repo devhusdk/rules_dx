@@ -6,8 +6,6 @@ load(":resolution_tests.bzl", "perl_resolution_tests")
 
 package(default_visibility = ["//visibility:private"])
 
-exports_files(["defs_tests.bzl"])
-
 perl_wrapper_contract_tests(name = "wrapper_contract_tests")
 
 perl_resolution_tests(

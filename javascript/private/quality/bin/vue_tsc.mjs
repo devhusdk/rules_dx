@@ -1,39 +1,23 @@
-import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
-import { dirname, relative, resolve } from "node:path";
+import { reportParseErrors } from "./tsc_common.mjs";
 
 const require = createRequire(import.meta.url);
 const core = createRequire(createRequire(require.resolve("vue-tsc/package.json")).resolve("@vue/language-core"));
 const compiler = core("@vue/compiler-dom");
 
-function parseErrors() {
-  const flag = process.argv.indexOf("--project");
-  if (flag < 0) return [];
-  const project = resolve(process.argv[flag + 1]);
-  const files = JSON.parse(readFileSync(project, "utf8")).files ?? [];
-  const lines = [];
-  for (const file of files.filter((name) => name.endsWith(".vue"))) {
-    const path = resolve(dirname(project), file);
-    const shown = relative(process.cwd(), path).replaceAll("\\", "/");
-    compiler.parse(readFileSync(path, "utf8"), {
-      comments: true,
-      isNativeTag: () => true,
-      isPreTag: () => true,
-      parseMode: "sfc",
-      onError: (error) => {
-        const rule = String(compiler.ErrorCodes?.[error.code] ?? `code_${error.code}`).toLowerCase();
-        const start = error.loc?.start ?? { line: 1, column: 1 };
-        lines.push(`${shown}(${start.line},${start.column}): error vue/${rule}: ${error.message}`);
-      },
-    });
-  }
-  return lines;
-}
-
-const errors = parseErrors();
-for (const line of errors) console.log(line);
-process.on("exit", (code) => {
-  if (errors.length > 0 && code === 0) process.exitCode = 2;
+await reportParseErrors("vue", (_path, source) => {
+  const errors = [];
+  compiler.parse(source, {
+    comments: true,
+    isNativeTag: () => true,
+    isPreTag: () => true,
+    parseMode: "sfc",
+    onError: (error) => {
+      const { line, column } = error.loc?.start ?? { line: 1, column: 1 };
+      errors.push({ line, column, rule: compiler.ErrorCodes?.[error.code] ?? `code_${error.code}`, message: error.message });
+    },
+  });
+  return errors;
 });
 
 require("vue-tsc").run(require.resolve("typescript/lib/tsc"));

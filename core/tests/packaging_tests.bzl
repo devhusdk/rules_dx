@@ -6,6 +6,8 @@ load("//core:rlocation.bzl", "external_path", "repo_relative_path", "rlocation_p
 load("//core:target_toolchain.bzl", "target_toolchains")
 load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
 
+visibility("private")
+
 def _data_path_checks():
     root = struct(repo_name = "", package = "")
     pkg = struct(repo_name = "", package = "pkg")

@@ -2,10 +2,9 @@
 
 load(":adapters.bzl", "REAL_ADAPTERS")
 load(":native_config.bzl", "DxNativeConfigInfo")
+load(":sources.bzl", "CAPABILITIES")
 
 visibility(["//cc/private", "//config/...", "//core/quality/...", "//dart/private/quality", "//dotnet/private/quality", "//go/private"])
-
-CAPABILITIES = ["lint", "typecheck", "format", "audit"]
 
 FamilyPolicyInfo = provider(
     doc = "Tool-ID selection per capability for one quality policy family.",

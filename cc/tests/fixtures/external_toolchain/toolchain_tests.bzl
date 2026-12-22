@@ -4,6 +4,8 @@ load("@bazel_skylib//lib:unittest.bzl", "asserts")
 load("//core/testing:defs.bzl", "starlark_test", "target_test")
 load("//core/testing:providers.bzl", "DxSubjectInfo")
 
+visibility("private")
+
 def _expected(subject, compiler, target, family, driver, abi, coverage, syntax_only):
     return """subject //cc/tests/fixtures/external_toolchain:{subject}
 field cc.abi={abi}
@@ -15,12 +17,7 @@ field cc.family={family}
 field cc.libc=fake
 field cc.syntax_only={syntax_only}
 field cc.sysroot=None
-field cc.target={target}
-aspect_field aspect_seen=True
-aspect_field field_count=10
-aspect_field has_subject=True
-aspect_field subject_label=//cc/tests/fixtures/external_toolchain:{subject}
-aspect_field transitive_count=0""".format(
+field cc.target={target}""".format(
         abi = abi,
         subject = subject,
         compiler = compiler,

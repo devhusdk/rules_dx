@@ -1,19 +1,7 @@
 # PHP
 
 This directory helps you build, run and test PHP code with rules_dx.
-
-Load its rules in a `BUILD.bazel` file, the file that declares what Bazel
-builds, from `@rules_dx//php:defs.bzl`.
-`extensions.bzl` holds the module extension: the part you call from
-`MODULE.bazel` to set up toolchains and dependencies.
-The tests live in `tests/`. The [PHP page](https://devhusdk.github.io/rules_dx/docs/languages/php.html) shows
-setup, every rule and the tools dx runs.
-
-Run the PHP tests from a rules_dx checkout:
-
-```sh
-dx test //php/...
-```
+The [PHP page](https://devhusdk.github.io/rules_dx/docs/languages/php.html) shows setup, every rule and the tools dx runs.
 
 ## Dependencies
 
@@ -56,14 +44,12 @@ $path = Runfiles::create()->rlocation('_main/app/data.txt');
 
 List your requirements in `composer.json`. Then:
 
-1. Run `dx update --apply`. It resolves the requirements from the Packagist
-   API and writes `composer.lock.json` beside `composer.json`. It also
-   writes the `composer.lock` that Composer reads.
-2. Run `dx generate --apply`. With `composer.lock.json` beside the root
-   `composer.json`, it adds the `composer.lock` stanza for the `@composer`
-   hub to `MODULE.bazel`. A hub is one Bazel repository that holds a target
-   for every locked package.
-3. Put a package in the `deps` of a `php_library`, `php_binary` or
+1. Run `dx generate --apply`. It resolves the requirements from the
+   Packagist API and writes `composer.lock.json` and the `composer.lock` that
+   Composer reads beside `composer.json`. For a `composer.json` at the root
+   it also adds the `@composer` hub to `MODULE.bazel`. A hub is one Bazel
+   repository that holds a target for every locked package.
+2. Put a package in the `deps` of a `php_library`, `php_binary` or
    `php_test` as `@composer//<vendor>/<name>`, for example
    `@composer//psr/http-factory`.
 
@@ -126,13 +112,12 @@ own rules: the current namespace and the `use` aliases.
 
 ## Quality
 
-PHP sources form the `php` class, so `dx check` sees them. Select the tools
-in a `php` family in `dx.toml`:
+No tool checks PHP until you turn it on in `dx.toml`:
 
 ```toml
 [families.php]
 format = ["prettier"]
-lint = ["phpcs"]
+lint = ["phpcs", "typos"]
 typecheck = ["phpstan"]
 ```
 

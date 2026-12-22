@@ -12,6 +12,7 @@ use crate::test_support::Harness;
 use crate::update_live::Launch;
 use crate::update_live::ScriptRunner;
 use crate::update_live::fake_pinned;
+use dx_error::code::ErrorCode;
 use dx_plan::args::help::usage_banner;
 
 const CARGO_MANIFEST: &str =
@@ -228,7 +229,7 @@ fn consumer_cargo_package_failure_stays_with_its_own_set() {
         (
             1i32,
             "Running update for crates:serde, tool_crates\nupdated tool_crates (consumer-rs/tools/Cargo.lock)\ndx update: 1 updated, 1 failed\n",
-            "dx: update_failed: failed to update crates: updater exited 1\ndx: update_recovery: recovery: rerun `dx update --apply crates:serde` for 1 not-updated set(s) (1 succeeded, 1 failed); retry is idempotent; to discard kept successes run `git checkout -- consumer-rs/tools/Cargo.lock`\n"
+            "dx: update_failed: failed to update crates: `cargo update` exited 1\ndx: update_recovery: recovery: rerun `dx update --apply crates:serde` for 1 not-updated set(s) (1 succeeded, 1 failed); retry is idempotent; to discard kept successes run `git checkout -- consumer-rs/tools/Cargo.lock`\n"
         )
     );
     assert_eq!(runner.calls.borrow().len(), 2);
@@ -244,7 +245,7 @@ fn consumer_cargo_failure_stays_with_its_own_set() {
         (
             1i32,
             "Running update --check for crates, deps-frontend, jobs, tool_crates, web\ncrates lockfile current (consumer-rs/crates/Cargo.lock)\ndeps-frontend lockfile current (apps/frontend/uv.lock)\njobs lockfile current (consumer-npm/jobs/pnpm-lock.yaml)\nweb lockfile current (consumer-npm/web/pnpm-lock.yaml)\ndx update: 4 current, 1 failed\n",
-            "dx: update_failed: failed to check tool_crates: updater exited 1; if the lock is stale, refresh it with `dx update --apply tool_crates`\ndx: update_recovery: recovery: rerun `dx update tool_crates` for 1 not-updated set(s) (4 succeeded, 1 failed); retry is idempotent; nothing to roll back\n"
+            "dx: update_failed: failed to check tool_crates: `bazel fetch` exited 1; if the lock is stale, refresh it with `dx update --apply tool_crates`\ndx: update_recovery: recovery: rerun `dx update tool_crates` for 1 not-updated set(s) (4 succeeded, 1 failed); retry is idempotent; nothing to roll back\n"
         )
     );
     assert_eq!(runner.calls.borrow().len(), 5);
@@ -369,7 +370,10 @@ fn module_config_errors_skip_the_usage_banner_that_selector_errors_print() {
             "cargo-manifest",
             wrong_manifest,
             "update",
-            "dx: invalid_config: invalid MODULE.bazel: dependency set \"crates\" manifest \"rs/cargo.toml\" must be named Cargo.toml for ecosystem cargo\n".to_owned(),
+            format!(
+                "dx: invalid_config: invalid MODULE.bazel: dependency set \"crates\" manifest \"rs/cargo.toml\" must be named Cargo.toml for ecosystem cargo\n{}\n",
+                ErrorCode::InvalidConfig.next()
+            ),
         ),
         (
             "unknown-selector",

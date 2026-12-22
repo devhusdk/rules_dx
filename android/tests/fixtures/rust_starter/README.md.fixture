@@ -26,4 +26,4 @@ bazel run :demo-app_log
 ```
 
 The launchers name emulator-5554. The APK is debug-signed, so no keys are needed.
-The app ID, ABIs and API level are attributes of `:demo-app_apk` in BUILD.bazel.
+The app ID, platforms and minimum OS are attributes of `:demo-app_apk` in BUILD.bazel.

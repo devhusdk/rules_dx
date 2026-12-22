@@ -27,7 +27,7 @@ oci_image_from_binary(
 oci_deploy(
     name = "publish",
     image_tar = ":image",
-    platform = "//tools/platforms:linux_x86_64",
+    platforms = ["linux_x86_64"],
 )
 
 oci_image_from_binary(

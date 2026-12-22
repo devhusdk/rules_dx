@@ -401,8 +401,21 @@ fn head_ref(checkout: &Path) -> Option<HeadRef> {
     }
 }
 
-pub(super) fn default_base(repo: &Path) -> Result<String, WorktreeError> {
-    if let Ok(name) = line(
+#[derive(Debug)]
+pub(super) struct Base {
+    pub commit: String,
+    pub name: String,
+}
+
+pub(super) fn base(repo: &Path, name: &str) -> Option<Base> {
+    commit_of(repo, name).map(|commit| Base {
+        commit,
+        name: name.to_owned(),
+    })
+}
+
+pub(super) fn default_base(repo: &Path) -> Result<Base, WorktreeError> {
+    let head = line(
         repo,
         &[
             "symbolic-ref",
@@ -410,24 +423,22 @@ pub(super) fn default_base(repo: &Path) -> Result<String, WorktreeError> {
             "--short",
             "refs/remotes/origin/HEAD",
         ],
-    ) && !name.is_empty()
-        && ref_exists(repo, &name)
-    {
-        return Ok(name);
-    }
-    for candidate in ["origin/main", "origin/master"] {
-        if succeeds(repo, &["rev-parse", "--verify", "--quiet", candidate]) {
-            return Ok(candidate.to_owned());
-        }
-    }
-    Err(WorktreeError::refused(
-        "no_default_branch",
-        "cannot find the default branch: origin/HEAD, origin/main and origin/master are all missing; pass --create=<ref>",
-    ))
+    )
+    .ok();
+    head.as_deref()
+        .into_iter()
+        .chain(["origin/main", "origin/master"])
+        .find_map(|name| base(repo, name))
+        .ok_or_else(|| {
+            WorktreeError::refused(
+                "no_default_branch",
+                "cannot find the default branch: origin/HEAD, origin/main and origin/master are all missing; pass --create=<ref>",
+            )
+        })
 }
 
-pub(super) fn ref_exists(repo: &Path, name: &str) -> bool {
-    succeeds(
+pub(super) fn commit_of(repo: &Path, name: &str) -> Option<String> {
+    line(
         repo,
         &[
             "rev-parse",
@@ -436,33 +447,12 @@ pub(super) fn ref_exists(repo: &Path, name: &str) -> bool {
             &format!("{name}^{{commit}}"),
         ],
     )
+    .ok()
 }
 
-pub(super) fn branch_behind(repo: &Path, name: &str, base: &str) -> bool {
-    let tip = line(
-        repo,
-        &[
-            "rev-parse",
-            "--verify",
-            "--quiet",
-            &format!("refs/heads/{name}^{{commit}}"),
-        ],
-    );
-    let head = line(
-        repo,
-        &[
-            "rev-parse",
-            "--verify",
-            "--quiet",
-            &format!("{base}^{{commit}}"),
-        ],
-    );
-    match (tip, head) {
-        (Ok(tip_rev), Ok(head_rev)) if tip_rev != head_rev => {
-            succeeds(repo, &["merge-base", "--is-ancestor", &tip_rev, &head_rev])
-        }
-        _ => false,
-    }
+pub(super) fn branch_behind(repo: &Path, name: &str, commit: &str) -> bool {
+    commit_of(repo, &format!("refs/heads/{name}"))
+        .is_some_and(|tip| tip != commit && is_ancestor(repo, &tip, commit))
 }
 
 pub(super) fn branch_exists(repo: &Path, branch: &str) -> bool {

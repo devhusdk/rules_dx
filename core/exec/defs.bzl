@@ -1,5 +1,6 @@
 """Gates that follow the registered execution platforms, so targets never read the host's constraints."""
 
+load("//core:cells.bzl", "unsupported")
 load("//core:toolchain_flag.bzl", "toolchain_flag_rule")
 
 visibility(["//apple/...", "//cc/...", "//core/...", "//flutter/..."])
@@ -40,11 +41,11 @@ exec_windows_arm64_flag = toolchain_flag_rule(exec_toolchain_type("windows_arm64
 
 exec_windows_x86_64_flag = toolchain_flag_rule(exec_toolchain_type("windows_x86_64"))
 
-def exec_only(key, compatible = []):
-    """Returns a select of compatible when an execution platform of key is registered, else @platforms//:incompatible."""
+def exec_only(key, lang, compatible = []):
+    """Returns a select of compatible when an execution platform of key is registered, else the language's unsupported labels."""
     return select({
         Label("//core/exec:" + key): compatible,
-        "//conditions:default": [Label("@platforms//:incompatible")],
+        "//conditions:default": unsupported(lang),
     })
 
 def exec_probe_toolchains(name, keys):

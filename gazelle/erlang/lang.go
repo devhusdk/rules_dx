@@ -1,8 +1,6 @@
 package erlang
 
 import (
-	"io/fs"
-	"os"
 	"path"
 	"path/filepath"
 	"slices"
@@ -75,23 +73,6 @@ func (l *erlangLang) Imports(c *config.Config, r *rule.Rule, f *rule.File) []res
 	return specs
 }
 
-func listSources(root, dir string) ([]string, error) {
-	var out []string
-	err := common.WalkFollow(os.DirFS(root), dir, func(p string, isDir bool) error {
-		if !isDir {
-			out = append(out, p)
-			return nil
-		}
-		full := filepath.Join(root, filepath.FromSlash(p))
-		if _, err := os.Stat(filepath.Join(full, RebarConfig)); err == nil || hasBuildFile(full) {
-			return fs.SkipDir
-		}
-		return nil
-	})
-	sort.Strings(out)
-	return out, err
-}
-
 func matching(files []string, keep func(string) bool) []string {
 	var out []string
 	for _, f := range files {
@@ -102,34 +83,15 @@ func matching(files []string, keep func(string) bool) []string {
 	return out
 }
 
-func hasBuildFile(dir string) bool {
-	for _, n := range []string{"BUILD", "BUILD.bazel"} {
-		if _, err := os.Stat(filepath.Join(dir, n)); err == nil {
-			return true
-		}
-	}
-	return false
-}
-
-var buildOutputDirs = []string{"deps", "_build"}
-
-func inBuildOutput(root, rel string) bool {
-	parts := strings.Split(rel, "/")
-	for i, part := range parts {
-		if rel == "" || !slices.Contains(buildOutputDirs, part) {
-			continue
-		}
-		parent := filepath.Join(append([]string{root}, parts[:i]...)...)
-		if _, err := os.Stat(filepath.Join(parent, RebarConfig)); err == nil {
-			return true
-		}
-	}
-	return false
+func inBuildOutput(c *config.Config, rel string) bool {
+	return common.InsideProject(rel, []string{"deps", "_build"}, func(dir string) bool {
+		return common.IsFile(c, path.Join(dir, RebarConfig))
+	})
 }
 
 func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, rep common.Reporter) language.GenerateResult {
-	appSrcPath := common.AppSrcFile(args.Dir)
-	if (appSrcPath == "" && !slices.Contains(args.RegularFiles, RebarConfig)) || inBuildOutput(args.Config.RepoRoot, args.Rel) {
+	appSrcPath := common.AppSrcFile(args.Config, args.Rel)
+	if (appSrcPath == "" && !slices.Contains(args.RegularFiles, RebarConfig)) || inBuildOutput(args.Config, args.Rel) {
 		return language.GenerateResult{}
 	}
 	fail := func(format string, a ...any) language.GenerateResult {
@@ -138,14 +100,14 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 	}
 	var meta AppSrc
 	if appSrcPath != "" {
-		content, err := common.ReadSource(appSrcPath)
+		content, err := common.ReadSource(filepath.Join(args.Config.RepoRoot, filepath.FromSlash(appSrcPath)))
 		if err != nil {
-			return fail("read %s: %v", filepath.Base(appSrcPath), err)
+			return fail("read %s: %v", path.Base(appSrcPath), err)
 		}
 		meta = ParseAppSrc(content)
 	}
 	if meta.Name == "" && appSrcPath != "" {
-		meta.Name = strings.TrimSuffix(filepath.Base(appSrcPath), ".app.src")
+		meta.Name = strings.TrimSuffix(path.Base(appSrcPath), ".app.src")
 	}
 	if meta.Name == "" {
 		meta.Name = filepath.Base(args.Dir)
@@ -155,7 +117,7 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 	}
 	listed := make(map[string][]string, 4)
 	for _, dir := range []string{SrcDir, IncludeDir, NifDir, TestDir} {
-		files, err := listSources(args.Dir, dir)
+		files, err := common.ProjectFiles(args, dir, RebarConfig, common.IsLocalPath)
 		if err != nil {
 			return fail("%v", err)
 		}
@@ -163,7 +125,7 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 	}
 	erls := matching(listed[SrcDir], IsAppSource)
 	generated := matching(listed[SrcDir], func(s string) bool {
-		return isLocal(s) && (strings.HasSuffix(s, ".xrl") || strings.HasSuffix(s, ".yrl"))
+		return strings.HasSuffix(s, ".xrl") || strings.HasSuffix(s, ".yrl")
 	})
 	hdrs := matching(listed[IncludeDir], IsAppHeader)
 	nifSrcs := matching(listed[NifDir], IsNifSource)

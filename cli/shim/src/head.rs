@@ -6,10 +6,11 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use dx_digest::sha256_hex;
+use dx_path::host::host_filename;
 use dx_process_core::capture;
-use dx_process_core::lifecycle::{
-    self, CleanupBudget, EnvPolicy, Exit, StreamOutcome, StreamOutput, StreamSpec,
-};
+use dx_process_core::lifecycle::{Exit, StreamOutput, run_command_routed};
+use dx_worktree::host::same_path;
+use dx_worktree::pool::main_checkout;
 
 use crate::protocol::LaunchError;
 use crate::spec::{Flags, Spec};
@@ -17,47 +18,103 @@ use crate::spec::{Flags, Spec};
 const TOOL_TIMEOUT: Duration = Duration::from_secs(300);
 const SERVER_IDLE: &str = "--max_idle_secs=600";
 const CHECKOUT_FILE: &str = "checkout";
+const COPIES_DIR: &str = "bin";
+const CURRENT_FILE: &str = "tree";
 
-pub(crate) fn runs_from_head(own: bool, root: &Path, args: &[OsString]) -> bool {
-    own && args.first().is_some_and(|first| first == "worktree") && root.join(".git").is_dir()
+pub(crate) struct SharedBuild {
+    dir: PathBuf,
+    from_main: bool,
+    main: PathBuf,
 }
 
-pub(crate) fn build_dir(cache: &Path, root: &Path) -> PathBuf {
-    let key = sha256_hex(root.as_os_str().as_encoded_bytes());
-    cache.join("source").join(key.get(..16).unwrap_or(&key))
-}
-
-pub(crate) fn dx_from_head(root: &Path, dir: &Path) -> Result<PathBuf, LaunchError> {
-    let src = dir.join("src");
-    fs::create_dir_all(&src).map_err(|error| io_failure("create", &src, &error))?;
-    let lock_path = dir.join("lock");
-    let lock = File::create(&lock_path).map_err(|error| io_failure("open", &lock_path, &error))?;
-    lock.lock()
-        .map_err(|error| io_failure("lock", &lock_path, &error))?;
-    let checkout = dir.join(CHECKOUT_FILE);
-    fs::write(&checkout, root.to_string_lossy().as_bytes())
-        .map_err(|error| io_failure("write", &checkout, &error))?;
-    let tree = git(capture::git_isolated(root).args(["rev-parse", "HEAD^{tree}"]))?;
-    let stamp = dir.join("tree");
-    if fs::read_to_string(&stamp).is_ok_and(|built| built == tree)
-        && let Some(bin) = Spec::read(&src)
-            .ok()
-            .map(|spec| spec.binary(&src))
-            .filter(|bin| bin.is_file())
-    {
-        return Ok(bin);
+impl SharedBuild {
+    pub(crate) fn of(root: &Path, cache: &Path) -> Option<Self> {
+        let real = fs::canonicalize(main_checkout(root).ok()?).ok()?;
+        let main = dx_path::without_verbatim(&real);
+        let key = sha256_hex(main.as_os_str().as_encoded_bytes());
+        Some(Self {
+            dir: cache.join("source").join(key.get(..16).unwrap_or(&key)),
+            from_main: same_path(root, &main),
+            main,
+        })
     }
-    let mut work_tree = OsString::from("--work-tree=");
-    work_tree.push(&src);
-    let _checkout = git(capture::git_isolated(root)
-        .env("GIT_INDEX_FILE", dir.join("index"))
-        .arg(work_tree)
-        .args(["read-tree", "--reset", "-u", &tree]))?;
-    let spec = Spec::read(&src)?;
-    let flags = Flags::new(vec![SERVER_IDLE.to_owned()], Vec::new());
-    build(&src, &spec.build_args(&flags), "cannot build dx from HEAD")?;
-    fs::write(&stamp, &tree).map_err(|error| io_failure("write", &stamp, &error))?;
-    Ok(spec.binary(&src))
+
+    pub(crate) fn dx(&self) -> Result<PathBuf, LaunchError> {
+        if let Some(bin) = self.settled() {
+            return Ok(bin);
+        }
+        fs::create_dir_all(&self.dir).map_err(|error| io_failure("create", &self.dir, &error))?;
+        let lock_path = self.dir.join("lock");
+        let lock =
+            File::create(&lock_path).map_err(|error| io_failure("open", &lock_path, &error))?;
+        lock.lock()
+            .map_err(|error| io_failure("lock", &lock_path, &error))?;
+        if let Some(bin) = self.settled() {
+            return Ok(bin);
+        }
+        let tree = git(capture::git_isolated(&self.main).args(["rev-parse", "HEAD^{tree}"]))?;
+        let bin = self.copy_of(&tree);
+        if !bin.is_file() {
+            self.build(&tree, &bin)?;
+        }
+        self.publish(&tree)?;
+        Ok(bin)
+    }
+
+    fn settled(&self) -> Option<PathBuf> {
+        if self.from_main {
+            return None;
+        }
+        let tree = fs::read_to_string(self.dir.join(CURRENT_FILE)).ok()?;
+        Some(self.copy_of(&tree)).filter(|bin| bin.is_file())
+    }
+
+    fn copy_of(&self, tree: &str) -> PathBuf {
+        self.dir
+            .join(COPIES_DIR)
+            .join(tree)
+            .join(host_filename("dx"))
+    }
+
+    fn build(&self, tree: &str, bin: &Path) -> Result<(), LaunchError> {
+        let src = self.dir.join("src");
+        fs::create_dir_all(&src).map_err(|error| io_failure("create", &src, &error))?;
+        let checkout = self.dir.join(CHECKOUT_FILE);
+        dx_atomic_fs::write_atomic(&checkout, self.main.to_string_lossy().as_bytes())
+            .map_err(|error| io_failure("write", &checkout, &error))?;
+        let index = self.dir.join("index");
+        dx_atomic_fs::discard_file(index.with_extension("lock"));
+        let mut work_tree = OsString::from("--work-tree=");
+        work_tree.push(&src);
+        let _checkout = git(capture::git_isolated(&self.main)
+            .env("GIT_INDEX_FILE", &index)
+            .arg(work_tree)
+            .args(["read-tree", "--reset", "-u", tree]))?;
+        let spec = Spec::read(&src)?;
+        let flags = Flags::new(vec![SERVER_IDLE.to_owned()], Vec::new());
+        build(&src, &spec.build_args(&flags), "cannot build dx from HEAD")?;
+        dx_atomic_fs::copy_atomic(&spec.binary(&src), bin)
+            .map_err(|error| io_failure("write", bin, &error))
+    }
+
+    fn publish(&self, tree: &str) -> Result<(), LaunchError> {
+        let current = self.dir.join(CURRENT_FILE);
+        let last = fs::read_to_string(&current).unwrap_or_default();
+        if last == tree {
+            return Ok(());
+        }
+        dx_atomic_fs::write_atomic(&current, tree.as_bytes())
+            .map_err(|error| io_failure("write", &current, &error))?;
+        let copies = self.dir.join(COPIES_DIR);
+        let entries = fs::read_dir(&copies).map_err(|error| io_failure("read", &copies, &error))?;
+        for entry in entries.flatten() {
+            let name = entry.file_name();
+            if name != *tree && name != *last {
+                dx_atomic_fs::discard_dir(entry.path());
+            }
+        }
+        Ok(())
+    }
 }
 
 fn git(command: &mut Command) -> Result<String, LaunchError> {
@@ -67,21 +124,17 @@ fn git(command: &mut Command) -> Result<String, LaunchError> {
 }
 
 pub(crate) fn build(dir: &Path, args: &[String], context: &str) -> Result<(), LaunchError> {
-    let mut command = vec![OsString::from("bazel")];
-    command.extend(args.iter().map(OsString::from));
-    let mut spec = StreamSpec::new(
-        command,
-        dir.to_path_buf(),
-        EnvPolicy::Inherited { extra: Vec::new() },
-        lifecycle::stream_group(),
-    );
-    spec.stdout = StreamOutput::Forward(Box::new(io::stderr()));
     let failed =
         |detail: String| LaunchError::failure(format!("{context} in {}: {detail}", dir.display()));
-    match lifecycle::run_streamed(spec, CleanupBudget::STANDARD, &|| None) {
-        Ok(StreamOutcome::Exited(Exit::Code(0))) => Ok(()),
-        Ok(outcome) => Err(failed(format!(
-            "bazel {} ended with {outcome:?}",
+    let ran = run_command_routed(
+        Command::new("bazel").args(args).current_dir(dir),
+        StreamOutput::Forward(Box::new(io::stderr())),
+        StreamOutput::Inherit,
+    );
+    match ran {
+        Ok(Exit::Code(0)) => Ok(()),
+        Ok(exit) => Err(failed(format!(
+            "bazel {} ended with {exit:?}",
             args.join(" ")
         ))),
         Err(error) => Err(failed(error.to_string())),
@@ -96,27 +149,66 @@ fn io_failure(action: &str, path: &Path, error: &io::Error) -> LaunchError {
 mod tests {
     use super::*;
 
-    #[test]
-    fn only_worktree_commands_in_the_main_checkout_run_from_head() {
-        let main = dx_test_scratch::tempdir("dx-shim-");
-        fs::create_dir_all(main.path().join(".git")).expect("git dir");
-        let slot = dx_test_scratch::tempdir("dx-shim-");
-        fs::write(slot.path().join(".git"), "gitdir: elsewhere\n").expect("git file");
-        let worktree = [OsString::from("worktree"), OsString::from("add")];
-        let check = [OsString::from("check")];
-        assert!(runs_from_head(true, main.path(), &worktree));
-        assert!(!runs_from_head(true, main.path(), &check));
-        assert!(!runs_from_head(true, main.path(), &[]));
-        assert!(!runs_from_head(false, main.path(), &worktree));
-        assert!(!runs_from_head(true, slot.path(), &worktree));
+    fn repo(scratch: &Path, name: &str) -> PathBuf {
+        let root = scratch.join(name);
+        fs::create_dir_all(&root).expect("repo dir");
+        fs::write(root.join("file"), name).expect("file");
+        dx_test_git::init_main(&root, scratch);
+        dx_test_git::commit_all(&root, scratch, "one");
+        root
     }
 
     #[test]
-    fn each_checkout_gets_its_own_build_dir() {
-        let cache = Path::new("/cache");
-        let one = build_dir(cache, Path::new("/code/one"));
-        assert_eq!(one, build_dir(cache, Path::new("/code/one")));
-        assert_ne!(one, build_dir(cache, Path::new("/code/two")));
-        assert!(one.starts_with("/cache/source"));
+    fn every_checkout_of_a_repo_shares_the_build_of_its_main_checkout() {
+        let scratch = dx_test_scratch::tempdir("dx-shim-");
+        let main = repo(scratch.path(), "main");
+        let slot = scratch.path().join("slot");
+        drop(dx_test_git::git_ok(
+            &main,
+            scratch.path(),
+            &[
+                "worktree",
+                "add",
+                "--quiet",
+                "--detach",
+                &slot.to_string_lossy(),
+            ],
+        ));
+        let cache = scratch.path().join("cache");
+        let in_main = SharedBuild::of(&main, &cache).expect("main");
+        let in_slot = SharedBuild::of(&slot, &cache).expect("slot");
+        assert!(in_main.from_main);
+        assert!(!in_slot.from_main);
+        assert_eq!(in_main.dir, in_slot.dir);
+        assert_eq!(in_main.main, in_slot.main);
+        assert!(in_main.dir.starts_with(cache.join("source")));
+    }
+
+    #[test]
+    fn each_repo_gets_its_own_build() {
+        let scratch = dx_test_scratch::tempdir("dx-shim-");
+        let [one, two] = ["one", "two"].map(|name| {
+            SharedBuild::of(&repo(scratch.path(), name), scratch.path()).expect("build")
+        });
+        assert_ne!(one.dir, two.dir);
+    }
+    #[test]
+    fn a_new_build_keeps_the_copy_it_replaces_and_drops_older_ones() {
+        let scratch = dx_test_scratch::tempdir("dx-shim-");
+        let built = scratch.path().join("built");
+        fs::write(&built, "dx").expect("built");
+        let slot = SharedBuild {
+            dir: scratch.path().join("shared"),
+            from_main: false,
+            main: scratch.path().to_path_buf(),
+        };
+        assert_eq!(slot.settled(), None);
+        for tree in ["one", "two", "three"] {
+            dx_atomic_fs::copy_atomic(&built, &slot.copy_of(tree)).expect("copy");
+            slot.publish(tree).expect("publish");
+            assert_eq!(slot.settled(), Some(slot.copy_of(tree)));
+        }
+        assert!(!slot.copy_of("one").exists());
+        assert!(slot.copy_of("two").is_file());
     }
 }

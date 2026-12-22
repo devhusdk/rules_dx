@@ -8,12 +8,8 @@ package(default_visibility = [
 ])
 
 exports_files([
-    "compile.bzl",
     "defs.bzl",
-    "ex_unit.bzl",
-    "hex.bzl",
     "kwargs.bzl",
-    "providers.bzl",
 ])
 
 real_source_target(

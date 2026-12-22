@@ -38,17 +38,6 @@ CONFIG_TOOL_ALIASES = {"helm": "kubeconform"}
 
 _NATIVE_CONFIG_SUFFIXES = {tool.id: tool.config.suffixes for tool in TOOLS if tool.config.suffixes}
 
-def native_config_extensions(tool_id):
-    """Returns the accepted config suffixes for a real tool ID."""
-    if tool_id not in _NATIVE_CONFIG_SUFFIXES:
-        fail("native_config: unknown tool '" + tool_id +
-             "': want one of " + ", ".join(sorted(_NATIVE_CONFIG_SUFFIXES.keys())))
-    return _NATIVE_CONFIG_SUFFIXES[tool_id]
-
-def native_config_extension(tool_id):
-    """Returns the canonical config suffix for a real tool ID."""
-    return native_config_extensions(tool_id)[0]
-
 def _native_config_suffix_error(tool_id, config_path, wants):
     if len(wants) == 1:
         return ("native_config (" + tool_id + "): src must end in '" + wants[0] +

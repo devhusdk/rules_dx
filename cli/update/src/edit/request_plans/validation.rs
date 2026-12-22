@@ -1,7 +1,7 @@
 use crate::edit::request::EditError;
-use crate::edit::request::UpdateSet;
 use crate::pins;
 use dx_adopt::lock_hubs::manifest_of;
+use dx_ecosystems::UpdateSet;
 use dx_module_bazel::identity;
 
 const BAZEL_CHARSET: &str = "bazel modules use [A-Za-z0-9_.-] only (or .bazelversion)";

@@ -10,6 +10,7 @@ load("@rules_flutter//flutter:web.bzl", _flutter_web_app = "flutter_web_app", _f
 load("//apple/private/bundle:defs.bzl", "CC_COMPILER", "XCODE_CC")
 load("//apple/private/ios:cell.bzl", "APPLE_BUILD_HOST")
 load("//core:entry.bzl", "dx_entry_quality_srcs", "dx_infer_main", "dx_main_candidates")
+load("//core:platform.bzl", "PLATFORM_LABELS", "platform_labels")
 load("//core:platform_support.bzl", "compatible_with")
 load("//core:wrapper.bzl", "DX_EXEC_PROVIDES", "dx_executable_forward_rule", "dx_forward_spec", "dx_language_kwargs", "dx_language_spec", "dx_lcov_merger_attr", "dx_library_forward_rule", "dx_wrap", "dx_wrap_binary", "dx_wrap_test")
 load("//core/quality:sources.bzl", "QualitySourcesInfo", "QualityToolsInfo")
@@ -28,12 +29,7 @@ FLUTTER_SOURCE_EXTS = [".dart"]
 
 FLUTTER_COMPATIBLE_WITH = compatible_with(FLUTTER_SUPPORT)
 
-_FLUTTER_ANDROID_PLATFORMS = {
-    "arm64": Label("@rules_android//:arm64-v8a"),
-    "x64": Label("@rules_android//:x86_64"),
-}
-
-FLUTTER_ANDROID_ABIS = sorted(_FLUTTER_ANDROID_PLATFORMS.keys())
+_ANDROID_PLATFORMS = ["android_arm64", "android_x86_64"]
 
 _FLUTTER = dx_language_spec(what = "flutter_*", quality_specs = DART_SOURCE_SPECS, allow_files = FLUTTER_SOURCE_EXTS, quality_tools = DART_QUALITY_TOOLS)
 
@@ -133,10 +129,12 @@ def flutter_web_bundle(name, *, application, **kwargs):
     """Thin wrapper over flutter_web_bundle, for dart2js or canvaskit builds."""
     _flutter_web_bundle(name = name, application = application, **dx_language_kwargs(kwargs, compatible_with = FLUTTER_COMPATIBLE_WITH))
 
-def flutter_android_app(name, application, application_id, android_abi = "arm64", visibility = None, **kwargs):
-    """Thin wrapper over flutter_android_app. An unknown android_abi fails when the target is analyzed."""
-    if android_abi not in FLUTTER_ANDROID_ABIS:
-        _declare_invalid(name, "flutter_android_app: android_abi '{}' is unknown: want {}".format(android_abi, ", ".join(FLUTTER_ANDROID_ABIS)), kwargs, visibility)
+def flutter_android_app(name, application, application_id, platforms = ["android_arm64"], visibility = None, **kwargs):
+    """Thin wrapper over flutter_android_app, one APK that holds the ABI of each of its platforms."""
+    android_platforms = platform_labels(platforms)
+    known = [PLATFORM_LABELS[platform] for platform in _ANDROID_PLATFORMS]
+    if not platforms or [label for label in android_platforms if label not in known]:
+        _declare_invalid(name, "flutter_android_app: platforms {} must name one or more of {}".format(platforms, ", ".join(_ANDROID_PLATFORMS)), kwargs, visibility)
         return
     app_kwargs = dx_language_kwargs(kwargs, compatible_with = FLUTTER_COMPATIBLE_WITH)
     tags = app_kwargs.get("tags") or []
@@ -149,7 +147,7 @@ def flutter_android_app(name, application, application_id, android_abi = "arm64"
     )
     _flutter_android_build(
         name = name,
-        android_platforms = [_FLUTTER_ANDROID_PLATFORMS[android_abi]],
+        android_platforms = android_platforms,
         targets = [":" + name + "_apk"],
         tags = tags,
         testonly = app_kwargs.get("testonly"),

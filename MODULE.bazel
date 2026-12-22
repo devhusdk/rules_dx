@@ -154,7 +154,6 @@ _LLVM_PATCHES = [
     "//patches/llvm:msvc_fuzzer.patch",
     "//patches/llvm:msvc_coverage.patch",
     "//patches/llvm:runtime_config_reset.patch",
-    "//patches/llvm:runtime_go_race_reset.patch",
     "//patches/llvm:runtime_exec_configuration.patch",
     "//patches/llvm:runtime_dx_settings_reset.patch",
     "//patches/llvm:prebuilt_runtimes.patch",

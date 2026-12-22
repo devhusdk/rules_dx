@@ -23,6 +23,8 @@ _MACOS = str(Label("@apple_support//platforms:macos_arm64"))
 
 _COMPILER = str(Label("//cc:compiler"))
 
+_TARGET_COMPILER = str(Label("//cc:target_compiler"))
+
 _SIGNING_CERTIFICATE = str(Label("@rules_apple//apple/build_settings:signing_certificate_name"))
 
 def _stub_library_impl(_ctx):
@@ -115,6 +117,7 @@ _AppConfigInfo = provider(
     fields = {
         "compiler": "The //cc:compiler value.",
         "identity": "The signing_certificate_name value.",
+        "target_compiler": "The //cc:target_compiler value.",
     },
 )
 
@@ -122,14 +125,16 @@ def _app_config_probe_impl(ctx):
     return [_AppConfigInfo(
         compiler = ctx.attr._compiler[BuildSettingInfo].value,
         identity = ctx.attr._identity[BuildSettingInfo].value,
+        target_compiler = ctx.attr._target_compiler[BuildSettingInfo].value,
     )]
 
 app_config_probe = rule(
     implementation = _app_config_probe_impl,
-    doc = "Reports the compiler and the rules_apple signing identity of its configuration.",
+    doc = "Reports the compilers and the rules_apple signing identity of its configuration.",
     attrs = {
         "_compiler": attr.label(default = _COMPILER),
         "_identity": attr.label(default = _SIGNING_CERTIFICATE),
+        "_target_compiler": attr.label(default = _TARGET_COMPILER),
     },
 )
 
@@ -151,12 +156,14 @@ macos_app_config_subject = _app_config_subject(macos_app_transition)
 def _app_config_impl(env, target):
     asserts.equals(env, "llvm", target[_AppConfigInfo].compiler)
     asserts.equals(env, "-", target[_AppConfigInfo].identity)
+    asserts.equals(env, "", target[_AppConfigInfo].target_compiler)
 
 _app_config_test = target_test(
     _app_config_impl,
     config_settings = {
         _COMPILER: "gcc",
         _SIGNING_CERTIFICATE: "Apple Development",
+        _TARGET_COMPILER: "gcc",
     },
 )
 

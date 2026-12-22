@@ -31,7 +31,7 @@ _LINUX_X86_64 = platform_constraints("linux_x86_64")
 
 _WINDOWS = ["@platforms//os:windows"]
 
-_COMPILER = str(Label("//cc:compiler"))
+_TARGET_COMPILER = str(Label("//cc:target_compiler"))
 
 _FEATURES = "//command_line_option:features"
 
@@ -53,10 +53,10 @@ def _unit_checks():
         expect_equal("host without a cell keeps", qt_platforms(struct(platforms = []), True, ""), []),
         expect_equal("macos host build takes the shared platform", qt_platforms(struct(platforms = []), True, "macos_arm64"), [str(Label("//tools/platforms:macos_arm64"))]),
         expect_equal("platforms a build reaches have distinct target names", _shared_target_names([Label(p) for p in QT_PLATFORMS.values()] + [Label("//tools/platforms:" + name) for name in HOST_PLATFORMS] + [HOST_PLATFORM]), []),
-        expect_equal("windows qt platform builds with msvc", qt_platform_settings({_COMPILER: "", _FEATURES: []}, [QT_PLATFORMS["windows_x86_64"]]), {_COMPILER: "msvc", _FEATURES: []}),
-        expect_equal("linux qt platform keeps compiler", qt_platform_settings({_COMPILER: "gcc", _FEATURES: []}, [QT_PLATFORMS["linux_x86_64"]]), {_COMPILER: "gcc", _FEATURES: []}),
-        expect_equal("current platform keeps compiler", qt_platform_settings({_COMPILER: "clang", _FEATURES: []}, []), {_COMPILER: "clang", _FEATURES: []}),
-        expect_equal("qt platform restores static cpp runtimes", qt_platform_settings({_COMPILER: "", _FEATURES: ["a", "-static_link_cpp_runtimes", "b"]}, []), {_COMPILER: "", _FEATURES: ["a", "b"]}),
+        expect_equal("windows qt platform builds with msvc", qt_platform_settings({_TARGET_COMPILER: "", _FEATURES: []}, [QT_PLATFORMS["windows_x86_64"]]), {_TARGET_COMPILER: "msvc", _FEATURES: []}),
+        expect_equal("linux qt platform keeps compiler", qt_platform_settings({_TARGET_COMPILER: "gcc", _FEATURES: []}, [QT_PLATFORMS["linux_x86_64"]]), {_TARGET_COMPILER: "gcc", _FEATURES: []}),
+        expect_equal("current platform keeps compiler", qt_platform_settings({_TARGET_COMPILER: "clang", _FEATURES: []}, []), {_TARGET_COMPILER: "clang", _FEATURES: []}),
+        expect_equal("qt platform restores static cpp runtimes", qt_platform_settings({_TARGET_COMPILER: "", _FEATURES: ["a", "-static_link_cpp_runtimes", "b"]}, []), {_TARGET_COMPILER: "", _FEATURES: ["a", "b"]}),
         expect_equal("consumer identity linux_arm64", qt_consumer_identity("linux_arm64"), struct(arch = "aarch64", os = "linux", min_runtime = "glibc-2.39")),
         expect_equal("consumer identity linux_x86_64", qt_consumer_identity("linux_x86_64"), struct(arch = "x86_64", os = "linux", min_runtime = "glibc-2.34")),
         expect_equal("consumer identity macos_arm64", qt_consumer_identity("macos_arm64"), struct(arch = "aarch64", os = "macos", min_runtime = "macos-14.4")),

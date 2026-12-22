@@ -68,9 +68,7 @@ _cuda_library_forward = dx_library_forward_rule(
 _HOST_COMPILER = on_windows("msvc", "")
 
 MSVC_LINK_ON_WINDOWS = select({
-    Label("//cuda/private/toolchain:windows_msvc"): [],
-    Label("//cuda/private/toolchain:windows_without_toolchain"): [],
-    Label("@platforms//os:windows"): unsupported("cuda_library_without_msvc"),
+    Label("//cuda/private/toolchain:windows_toolchain_without_msvc"): unsupported("cuda_library_without_msvc"),
     "//conditions:default": [],
 })
 
@@ -109,7 +107,7 @@ _EMPTY_SRCS = on_windows([Label("//cuda/private/toolchain:empty.cu")], [])
 _UPSTREAM_ONLY_UNDER_TRANSITION = only_on([Label("//cuda/private/toolchain:static_runtime_enabled")])
 
 _ALLOW_UNSUPPORTED_COMPILER = select({
-    Label("//cc/private/toolchain:gcc_selected"): [],
+    Label("//cc:gcc_selected"): [],
     "//conditions:default": ["nvcc_allow_unsupported_compiler"],
 })
 

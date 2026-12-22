@@ -211,6 +211,7 @@ def app_transition(platform_type, cpus_setting, cpus, settings = {}):
     fixed = settings | {
         _SIGNING_CERTIFICATE: "-",
         str(Label("//cc:compiler")): "llvm",
+        str(Label("//cc:target_compiler")): "",
         "//command_line_option:apple_platform_type": platform_type,
         "//command_line_option:xcode_version": XCODE_VERSION,
     }

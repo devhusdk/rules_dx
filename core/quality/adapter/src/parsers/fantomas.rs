@@ -88,7 +88,7 @@ fn file_findings(
                     entry.message.clone(),
                     ToolSeverity::Error,
                     TextPosition::FILE,
-                    ColumnEncoding::Scalars,
+                    ColumnEncoding::Utf16,
                 ));
             }
             let about_the_file = entry.message.ends_with(UNPARSED);
@@ -113,7 +113,7 @@ fn file_findings(
                     message,
                     diagnostic.severity()?,
                     start,
-                    ColumnEncoding::Scalars,
+                    ColumnEncoding::Utf16,
                 ));
             }
         }
@@ -308,10 +308,26 @@ mod tests {
                 message.to_owned(),
                 severity,
                 start,
-                ColumnEncoding::Scalars,
+                ColumnEncoding::Utf16,
             );
             assert_eq!(found, [want], "{name}");
         }
+    }
+
+    #[test]
+    fn fantomas_counts_columns_in_utf16() {
+        let text = "module Sample\nlet x = \"\u{1f600}\u{1f600}\" )\n";
+        let range =
+            r#", "range": {"startLine": 2, "startColumn": 16, "endLine": 2, "endColumn": 17}"#;
+        let found = run(&failed(UNREADABLE, &diagnostic("error", range)), 1i32).expect("parsed");
+        let starts: Vec<Option<usize>> = found
+            .iter()
+            .map(|found| {
+                let placed = crate::place_finding(&found.finding, FILE, text).expect("placed");
+                placed.start_byte.and_then(|at| usize::try_from(at).ok())
+            })
+            .collect();
+        assert_eq!(starts, [text.find(')')]);
     }
 
     #[test]

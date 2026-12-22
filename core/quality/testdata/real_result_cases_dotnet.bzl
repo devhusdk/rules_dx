@@ -1,6 +1,6 @@
 """Real-result cases for C# and F# tools."""
 
-load(":real_result_case_kinds.bzl", "split_case")
+load(":real_result_case_kinds.bzl", "split_case", "typecheck_case")
 
 visibility("private")
 
@@ -25,6 +25,8 @@ DOTNET_CASES = [
         "contains": [],
         "absent": ["CA1", "CA2", "IDE0", "Fatal error"],
     },
+    typecheck_case("csc", "csharp", "clean", "//core/quality/testdata/dotnet_owned:nullable_clean", ["NullableClean.cs"], ["CS8632", "Fatal error"]),
+    typecheck_case("csc", "csharp", "dirty", "//core/quality/testdata/dotnet_owned:nullable_dirty", ["NullableDirty.cs", "CS8603"], ["Fatal error"]),
     {
         "name": "real_result_fsc_clean",
         "target": "//core/quality/testdata/fsharp_owned:clean",

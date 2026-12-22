@@ -1,6 +1,6 @@
 """Reads generated BUILD text back into calls, so tests check targets and attributes, not substrings."""
 
-visibility(["//cli/prebuilt", "//core", "//core/tests", "//haskell/tests", "//msix/tests", "//ocaml/tests", "//qt/tests", "//swift/tests"])
+visibility(["//cli/prebuilt", "//core", "//core/tests", "//d/tests", "//haskell/tests", "//msix/tests", "//ocaml/tests", "//qt/tests", "//swift/tests"])
 
 _CONSTANTS = {"False": False, "None": None, "True": True}
 

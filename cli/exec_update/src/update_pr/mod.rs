@@ -59,9 +59,6 @@ use std::io::Write;
 use std::path::Path;
 use std::path::PathBuf;
 
-pub(crate) const CODE_UPDATE_PR: &str = "update_pr";
-pub(crate) const CODE_UPDATE_PR_SKIPPED: &str = "update_pr_skipped";
-
 pub(super) const BOT_NAME: &str = "github-actions[bot]";
 pub(super) const BOT_EMAIL: &str = "41898282+github-actions[bot]@users.noreply.github.com";
 
@@ -227,7 +224,13 @@ fn run(
         .iter()
         .filter(|candidate| registry_for(&registries, candidate) == Some(Registry::Bcr))
         .collect();
-    let (patches, checked) = patch_drop::find(runner, workspace, temp_dir, &bcr);
+    let (patches, checked) = patch_drop::find(
+        runner,
+        &invocation.bazel_startup_options,
+        workspace,
+        temp_dir,
+        &bcr,
+    );
     if let Err(error) = checked {
         found.errors.push(LookupError {
             set: patch_fix::UPSTREAM_TARGET.to_owned(),

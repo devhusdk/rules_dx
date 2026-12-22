@@ -4,6 +4,8 @@ use crate::host::{Host, OutputBase, Server, Snapshot, same_path, scan_output_bas
 use crate::keep::{Keep, keep, touched_within};
 use crate::pool::{Health, Pool, Record, Who};
 use core::cell::Cell;
+use dx_error::code::ErrorCode;
+use dx_error::notice::NoticeCode;
 use std::path::{Path, PathBuf};
 
 use super::add::busy_error;
@@ -180,7 +182,7 @@ pub(super) fn release_locked(
     let mut warnings = Vec::new();
     if !reclaimable && who.bypass {
         warnings.push(Warning {
-            code: "slot_leased",
+            code: NoticeCode::Error(ErrorCode::SlotLeased),
             message: format!(
                 "slot {slot} is leased to {}; released it anyway in bypass mode",
                 record

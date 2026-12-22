@@ -4,4 +4,4 @@ export function message() {
 	return `entry ${suffix("x")}`;
 }
 
-console.log(message());
+process.stdout.write(`${message()}\n`);

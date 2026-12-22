@@ -3,6 +3,8 @@ use crate::keep::{Keep, keep, keep_on_reuse};
 use crate::ops::{self, AddRequest};
 use core::sync::atomic::Ordering;
 use core::time::Duration;
+use dx_error::code::ErrorCode;
+use dx_error::notice::NoticeCode;
 use dx_path::state;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -21,7 +23,10 @@ fn add_warns_when_origin_cannot_be_fetched() {
     fixture.set_origin(&missing);
     let added = ops::add(&pool, &host, &who("s1", 10), &create("feature/a")).expect("add");
     assert_eq!(added.warnings.len(), 1, "{:?}", added.warnings);
-    assert_eq!(added.warnings[0].code, "fetch_failed");
+    assert_eq!(
+        added.warnings[0].code,
+        NoticeCode::Error(ErrorCode::FetchFailed)
+    );
     assert_eq!(
         dx_test_git::git_ok(&added.path, &added.path, &["branch", "--show-current"]),
         "feature/a"
@@ -49,9 +54,12 @@ fn another_session_cannot_renew() {
     host.advance(ops::STOP_GRACE_SECS);
     host.live(20);
     let other = ops::add(&pool, &host, &who("s2", 20), &existing("feature/a"));
-    let renewed = other
-        .iter()
-        .any(|added| added.warnings.iter().any(|w| w.code == "holder_renewed"));
+    let renewed = other.iter().any(|added| {
+        added
+            .warnings
+            .iter()
+            .any(|w| w.code == NoticeCode::HolderRenewed)
+    });
     assert!(!renewed, "{other:?}");
     let record = pool
         .records()
@@ -77,7 +85,10 @@ fn re_adding_a_held_branch_does_not_fetch_origin() {
     assert!(again.warnings.is_empty(), "{:?}", again.warnings);
     let other = ops::add(&pool, &host, &who("s1", 10), &create("feature/b")).expect("add b");
     assert_eq!(other.warnings.len(), 1, "{:?}", other.warnings);
-    assert_eq!(other.warnings[0].code, "fetch_failed");
+    assert_eq!(
+        other.warnings[0].code,
+        NoticeCode::Error(ErrorCode::FetchFailed)
+    );
 }
 
 #[test]
@@ -538,7 +549,7 @@ fn skipped(added: &ops::Added) -> Vec<&str> {
     added
         .warnings
         .iter()
-        .filter(|warning| warning.code == "slot_skipped")
+        .filter(|warning| warning.code == NoticeCode::SlotSkipped)
         .map(|warning| warning.message.as_str())
         .collect()
 }
@@ -1462,7 +1473,7 @@ mod unix {
             second
                 .warnings
                 .iter()
-                .all(|warning| warning.code != "slot_skipped")
+                .all(|warning| warning.code != NoticeCode::SlotSkipped)
         );
     }
 
@@ -1476,16 +1487,11 @@ mod unix {
         let path = free_slot_with_read_only_ignored_tree(&fixture, &pool, &host, &me);
         host.stick(&state::dx_dir(&path));
         let second = ops::add(&pool, &host, &me, &create("feature/b")).expect("next slot");
-        if dx_test_scratch::running_as_root() {
-            assert_eq!(second.path, path);
-            assert!(!rebuilt_state(&path).exists(), "read-only tree cleaned");
-            return;
-        }
         assert_ne!(second.path, path);
         let skipped: Vec<&ops::Warning> = second
             .warnings
             .iter()
-            .filter(|warning| warning.code == "slot_skipped")
+            .filter(|warning| warning.code == NoticeCode::SlotSkipped)
             .collect();
         assert_eq!(skipped.len(), 1, "{:?}", second.warnings);
         assert!(
@@ -1636,7 +1642,7 @@ fn bypass_add_reuses_a_free_slot_that_holds_only_state_dx_wrote() {
         second
             .warnings
             .iter()
-            .all(|warning| warning.code != "pool_full"),
+            .all(|warning| warning.code != NoticeCode::Error(ErrorCode::PoolFull)),
         "{:?}",
         second.warnings
     );

@@ -2,6 +2,7 @@ use crate::bazelisk;
 use crate::host::{Host, OutputBase, Snapshot, download_stores, scan_downloads, scan_output_bases};
 use crate::pool::Pool;
 use core::hash::Hash;
+use dx_error::notice::NoticeCode;
 use dx_os_sys::fs::remove_install_base;
 use std::collections::HashMap;
 use std::fs;
@@ -147,7 +148,7 @@ pub(crate) fn sweep(pool: &Pool, host: &dyn Host) -> Option<Warning> {
         ));
     }
     (!parts.is_empty()).then(|| Warning {
-        code: "bazel_unused",
+        code: NoticeCode::BazelUnused,
         message: parts.join("; "),
     })
 }

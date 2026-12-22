@@ -16,8 +16,11 @@ type npmManifest struct {
 	dir      string
 }
 
-func npmBelow(c *config.Config, rel string) bool {
-	return IsFile(c, path.Join(rel, npmLockFile)) || IsPnpmWorkspaceMember(c, rel)
+func npmBelow(c *config.Config, rel string) (bool, error) {
+	if IsFile(c, path.Join(rel, npmLockFile)) {
+		return true, nil
+	}
+	return IsPnpmWorkspaceMember(c, rel)
 }
 
 func placeNpmManifest(m externalManifest, rel string) externalManifest {

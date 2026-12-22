@@ -1,4 +1,6 @@
 use core::mem;
+use dx_error::code::ErrorCode;
+use dx_error::notice::NoticeCode;
 use std::collections::HashSet;
 use std::env;
 use std::path::{Path, PathBuf};
@@ -363,7 +365,9 @@ pub fn create(
     let warnings = ops::refresh(pool, host)?;
     let stem = branch_for(&name);
     ops::check_branch(&stem)?;
-    let fetched = !warnings.iter().any(|w| w.code == "fetch_failed");
+    let fetched = !warnings
+        .iter()
+        .any(|w| w.code == NoticeCode::Error(ErrorCode::FetchFailed));
     let remote = if fetched {
         let heads = git::remote_heads(&pool.main, &stem, &|| host.interrupted()).ok();
         if heads.is_none()

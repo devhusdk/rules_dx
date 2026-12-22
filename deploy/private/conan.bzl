@@ -80,7 +80,7 @@ def conan_deploy(name, recipe, remote, remote_url, package = "", version = "", c
         remote = remote,
         remote_url = remote_url,
         version = version,
-        **attrs
+        **attrs,
     )
 
     tool_deployment(name, [recipe], build_mode, sbom, size_budget, attrs)

@@ -90,7 +90,7 @@ def test_runner_tests(name):
             srcs = [],
             platforms = ["ios_sim_arm64"],
             tags = ["cpu:2", "manual"],
-            **kwargs
+            **kwargs,
         )
     _launched_test(name = name + "_launched", size = "small", target_under_test = ":" + name + "_subject")
     _shard_failure_test(

@@ -28,6 +28,7 @@ mod scratch_tests;
 pub mod setup;
 #[cfg(test)]
 mod tests;
+mod written;
 
 use core::fmt::{self, Display, Formatter};
 use dx_error::code::ErrorCode;

@@ -260,7 +260,7 @@ def android_apk(
         tags = tags,
         target_compatible_with = compatible,
         visibility = ["//visibility:private"],
-        **kwargs
+        **kwargs,
     )
     _android_apk(
         name = name,

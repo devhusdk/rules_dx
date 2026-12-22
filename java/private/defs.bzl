@@ -47,7 +47,7 @@ def java_deploy_jar_target(name, visibility, kwargs, from_runtime_deps = False):
             runtime_deps = [":" + actual],
             tags = dx_upstream_tags(kwargs.get("tags")),
             visibility = ["//visibility:private"],
-            **common
+            **common,
         )
         actual = name + "_upstream_fat"
     native.filegroup(
@@ -55,7 +55,7 @@ def java_deploy_jar_target(name, visibility, kwargs, from_runtime_deps = False):
         srcs = [":" + actual + "_deploy.jar"],
         tags = kwargs.get("tags"),
         visibility = visibility,
-        **common
+        **common,
     )
 
 def java_binary(name, *, srcs = None, visibility = None, **kwargs):
@@ -77,7 +77,7 @@ def java_test(name, *, srcs = None, visibility = None, **kwargs):
         srcs,
         visibility = visibility,
         upstream_kwargs = upstream_kwargs,
-        **dx_without_warnings_attr(kwargs)
+        **dx_without_warnings_attr(kwargs),
     )
 
 def java_jmh_test(name, *, runtime_deps, **kwargs):
@@ -89,7 +89,7 @@ def java_jmh_test(name, *, runtime_deps, **kwargs):
         [],
         upstream_kwargs = dict(kwargs, main_class = _JMH_MAIN, use_testrunner = False, runtime_deps = runtime_deps),
         quality_srcs = [],
-        **kwargs
+        **kwargs,
     )
 
 def java_fuzz_test(name, *, srcs = None, target_class = None, deps = None, visibility = None, tags = None, **kwargs):

@@ -56,7 +56,7 @@ dx reads sets from the hubs in the root `MODULE.bazel` and the files it `include
 | `bicep.lock` of `@rules_dx//bicep:extensions.bzl` | `name` | `*.bicep` beside the lock | `lock` |
 
 - Hub arguments must be literal. A computed argument, two sets with one name, or two sets that own one manifest or lock exit `2` before anything runs.
-- With no hubs, `dx update` exits `2`. With `--outdated` or `--pr` it still checks the [built-in names](update.md#selectors). `dx security` and `dx license` exit `2` and print an example hub.
+- With no hubs, `dx update` exits `2`. With `--outdated` or `--pr` it still checks the [built-in names](update.md#selectors). For `dx security` and `dx license`, see [their scopes](audit.md#scopes).
 - A `powershell.lock` hub is not a dependency set. `dx generate --apply` writes its `powershell.lock.json`, but `dx update`, `dx security` and `dx license` do not read it.
 
 ## npm
@@ -119,7 +119,7 @@ use_repo(maven, "maven")
 - `dx generate --apply` creates what the lock needs: `third_party/BUILD.bazel` when it is missing, the lock pinned with `bazel run @maven//:pin` when it is missing or empty, and `# gazelle:dx_external maven third_party/maven_install.json maven` in the root `BUILD.bazel`. A lock at the root needs no directive. With a renamed `use_repo` it only prints what to add.
 - `--apply` runs `bazel run @<repository>//:pin` with `RULES_JVM_EXTERNAL_REPIN=1`. A check runs `bazel fetch --repo=@<repository>`; a stale lock fails with `` `bazel fetch` exited <code> ``.
 - A check is unsupported when `fail_if_repin_required` is `False` or computed, the lock is empty or lacks `__INPUT_ARTIFACTS_HASH` and `__RESOLVED_ARTIFACTS_HASH`, or the host sets `REPIN` or `RULES_JVM_EXTERNAL_REPIN`.
-- Host `COURSIER_MIRRORS`, `COURSIER_REPOSITORIES`, `COURSIER_CREDENTIALS`, `COURSIER_CONFIG_DIR` and `SCALA_CLI_CONFIG` are refused.
+- Host `COURSIER_MIRRORS`, `COURSIER_REPOSITORIES`, `COURSIER_CREDENTIALS`, `COURSIER_CONFIG_DIR` and `SCALA_CLI_CONFIG` make the set unsupported.
 - A set takes no `set:package` for update or check. Widen with `dx update <set>:<group>:<artifact> <version>`.
 - `--outdated` compares the version in the lock, not the one in `MODULE.bazel`.
 - A set whose manifest is a `libs.versions.toml` version catalog and whose lock has no `__INPUT_ARTIFACTS_HASH` runs the maven lock step instead. `--apply` resolves the versions the catalog names and rewrites `maven_install.json`. A check runs the lock step with `--check` and fails when the lock was not written for the current catalog. To move one artifact, edit its version in the catalog; `set:package` is refused. `--offline` fails with `offline_required`, and `--apply --frozen` with `frozen_locked`.
@@ -167,7 +167,7 @@ export "$(dx tool_resolve --label @rules_dx//python:interpreter --var DX_UV_PYTH
 - `--apply` runs `uv lock` in the set directory and writes that lock only. A check runs `uv lock --check` and fails with `` `uv lock` exited 1 `` when stale.
 - Both pass `--no-config --no-cache --no-python-downloads --python <DX_UV_PYTHON>` with an empty environment, so `HOME`, `XDG_CONFIG_HOME` and user `uv.toml` are ignored. A check with `--offline` adds `--offline`; a lock that needs a download fails with `` `uv lock` exited 1 ``, the same exit as a stale lock.
 - The set is unsupported when your shell sets `UV_INDEX_URL`, `UV_EXTRA_INDEX_URL`, `UV_DEFAULT_INDEX`, `UV_INDEX`, `UV_FIND_LINKS`, `UV_NO_INDEX`, `UV_INDEX_STRATEGY`, `UV_CONFIG_FILE`, `UV_EXCLUDE_NEWER`, `UV_INSECURE_HOST` or `UV_NO_BUILD_ISOLATION`.
-- A `uv.toml` in the set directory or a parent inside the workspace makes the set unsupported. A `[tool.uv]` key other than `sources`, `workspace`, `dev-dependencies`, `default-groups`, `conflicts`, `package`, `managed`, `override-dependencies` or `constraint-dependencies` also makes the set unsupported.
+- A `uv.toml` in the set directory or a parent inside the workspace makes the set unsupported. So does a `pyproject.toml` with `[tool.uv.workspace]` in such a parent. A `[tool.uv]` key other than `sources`, `workspace`, `dev-dependencies`, `default-groups`, `conflicts`, `package`, `managed`, `override-dependencies` or `constraint-dependencies` also makes the set unsupported.
 - `set:package` without a version is unsupported: the set refreshes as a whole.
 - `dx security` matches every `uv.lock` package against the `pypi` advisories with PEP 440 versions and PEP 503 names. Workspace members are skipped. Packages from git, path, url, directory or a registry other than pypi.org are unassessed and the run exits `1`. A `security.toml` exception uses `set = "<name>"` and a PEP 440 `versions` range.
 
@@ -216,8 +216,8 @@ use_repo(julia, "julia_app_pkgs")
 - `dx update <set>:<Package> <version>` sets the package's `[compat]` entry in `Project.toml`, keeping a leading `=` or `~`, and adds the entry when it is absent. A package not in `[deps]`, or an entry that lists several ranges, is refused. `--apply` then runs `Pkg.update` and the set's `julia_pkg_resolve`.
 - `dx security` reads the versioned packages of `Manifest.toml` (format 2.0, stdlibs skipped) and matches them against the `Julia` advisories.
 - `dx update --apply <set>` needs a `julia_pkg_resolve` target in the package of the lock file, and a check needs a `julia_pkg_resolve_test` target there. Both rules come from `@rules_dx//julia:defs.bzl`. Without the target the set is unsupported. `<set>:<Package>` with `--apply` updates only that package.
-- `--offline` fails with `offline_required`.
-- `Manifest.toml` and `Manifest.bazel.json` must name the same versions, or dx refuses the set and names the stale lock.
+- `--offline` fails with `offline_required`, and `--apply --frozen` with `frozen_locked`.
+- `Manifest.toml` and `Manifest.bazel.json` must name the same versions, or a check fails and names the stale lock.
 
 ## composer
 

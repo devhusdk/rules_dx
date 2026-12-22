@@ -2,7 +2,7 @@
 
 load("@rules_dart//dart:providers.bzl", "DartInfo")
 load("//core:resources.bzl", "dx_dart_doc_resources")
-load("//tools/docs/ir:shard.bzl", "DocsShardInfo", "extract_shard_action")
+load("//tools/docs/ir:shard.bzl", "DocsShardInfo", "extract_shard_action", "scratch_path")
 
 visibility(["//..."])
 
@@ -30,7 +30,6 @@ def dart_shard_action(ctx, info, package, stem, doc_tool, extract_tool):
     files.add_all(info.transitive_srcs, map_each = _source_row)
     ctx.actions.write(srcs, files)
     html = ctx.actions.declare_directory(stem + ".html")
-    home = ctx.actions.declare_directory(stem + ".home")
     args = ctx.actions.args()
     args.add("dart_doc")
     args.add("--dart", sdk.dart)
@@ -38,14 +37,14 @@ def dart_shard_action(ctx, info, package, stem, doc_tool, extract_tool):
     args.add("--srcs", srcs)
     args.add("--own", own)
     args.add("--label", str(ctx.label))
-    args.add("--scratch", home.path)
+    args.add("--scratch", scratch_path(html, stem, ".home"))
     args.add("--html", html.path)
     ctx.actions.run(
         executable = doc_tool,
         arguments = [args],
         inputs = depset([packages, srcs], transitive = [info.transitive_srcs]),
         tools = sdk.files.all,
-        outputs = [html, home],
+        outputs = [html],
         mnemonic = "DxDocsDartDoc",
         resource_set = dx_dart_doc_resources,
         toolchain = _DART_TOOLCHAIN,

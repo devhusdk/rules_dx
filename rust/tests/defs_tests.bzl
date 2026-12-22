@@ -235,7 +235,7 @@ def rust_native_coverage_tests(name, target, objects_list, **kwargs):
         size = "small",
         target_under_test = target,
         objects_list = objects_list,
-        **kwargs
+        **kwargs,
     )
 
 def _default_crate_name_impl(ctx):

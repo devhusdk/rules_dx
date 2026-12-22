@@ -1430,7 +1430,7 @@ fn real_gitleaks_skips_git_ignored_paths_but_scans_tracked_and_untracked_files()
 }
 
 #[test]
-pub(super) fn audit_live_consumer_without_dependency_sets_is_an_input_error() {
+pub(super) fn audit_live_consumer_with_a_lock_and_no_dependency_sets_is_an_input_error() {
     let runner = AuditRunner::clean();
     let harness = Harness::new("audit-live-no-sets");
     fs::write(
@@ -1438,6 +1438,7 @@ pub(super) fn audit_live_consumer_without_dependency_sets_is_an_input_error() {
         "module(name = \"app\")\n",
     )
     .expect("write MODULE.bazel");
+    write_cargo_lock(&harness);
     let invocation =
         args::parse(&["security".to_owned(), "--output=json".to_owned()]).expect("parse");
     let (code, out, _err) = harness.execute_with(&invocation, &runner);

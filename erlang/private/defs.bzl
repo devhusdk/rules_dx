@@ -249,7 +249,7 @@ def _app(upstream_macro, defaults, name, testonly, visibility, kwargs):
         upstream = ":" + name + "_upstream",
         srcs = owned,
         visibility = visibility,
-        **forward_kwargs
+        **forward_kwargs,
     )
 
 def nif_priv_path(name, windows = False):
@@ -338,7 +338,7 @@ def erlang_nif(name, srcs, hdrs = [], deps = None, copts = [], visibility = None
         copts = copts,
         alwayslink = True,
         visibility = ["//visibility:private"],
-        **{key: value for key, value in kwargs.items() if key != "platforms"}
+        **{key: value for key, value in kwargs.items() if key != "platforms"},
     )
     _cc_binary(
         name = so_name,
@@ -372,7 +372,7 @@ def erlang_nif(name, srcs, hdrs = [], deps = None, copts = [], visibility = None
         tags = tags,
         testonly = testonly,
         visibility = visibility,
-        **platform_kwargs
+        **platform_kwargs,
     )
 
 def _package_path(label):
@@ -480,7 +480,7 @@ def erlang_escript_archive(name, visibility = None, **kwargs):
         srcs = srcs,
         data = data,
         visibility = visibility,
-        **dx_binary_forward_kwargs(kwargs)
+        **dx_binary_forward_kwargs(kwargs),
     )
 
 def erlang_eunit_test(name = "eunit", *, visibility = None, **kwargs):
@@ -513,7 +513,7 @@ def _ct_suite_bytecode(suite, kwargs):
         erlc_opts = ":" + bytecode + "_erlc_opts",
         dest = "test",
         deps = [":test_erlang_app"] + (kwargs.get("deps") or []),
-        **common
+        **common,
     )
 
 def erlang_ct_suite_test(name, *, suite_name = "", visibility = None, **kwargs):
@@ -529,7 +529,7 @@ def erlang_ct_suite_test(name, *, suite_name = "", visibility = None, **kwargs):
         compiled_suites = [":" + suite + "_beam_files"],
         data = native.glob(["test/" + suite + "_data/**/*"], allow_empty = True) + (upstream.pop("data", None) or []),
         deps = [":test_erlang_app"] + (upstream.pop("deps", None) or []) + (upstream.pop("runtime_deps", None) or []),
-        **upstream
+        **upstream,
     )
     _erlang_forward_test(
         name = name,
@@ -538,7 +538,7 @@ def erlang_ct_suite_test(name, *, suite_name = "", visibility = None, **kwargs):
         srcs = [ct_suite_source(suite)],
         apps = [":test_erlang_app"] + (kwargs.get("deps") or []) + (kwargs.get("runtime_deps") or []),
         visibility = visibility,
-        **dx_test_forward_kwargs(kwargs)
+        **dx_test_forward_kwargs(kwargs),
     )
 
 _erlang_benchmark_lib = dx_private_dep_rule(

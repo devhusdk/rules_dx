@@ -43,7 +43,7 @@ dx update --apply <set:package>
 | `--allow-major` | Includes major version updates. Needs `--pr`. |
 | `--max-prs=<n>` | Opens no new pull request once `n` `dx-update/` pull requests are open. Default `5`. Needs `--pr`. |
 | `--export=<dir>` | Writes each update to this directory and changes nothing on GitHub. Needs `--pr`. See [Export](#export). |
-| `--offline` | Runs without network. A set that needs a download fails with `offline_required`. |
+| `--offline` | Runs without network. A set that cannot run offline fails with `offline_required`. |
 | `--frozen` | Keeps manifests and locks unchanged. `--apply` fails with `frozen_locked` when a resolver would write. |
 | `--fail-on info\|warning\|error` | Only `--outdated` reads it. Unused and missing dependencies are warnings, so `warning` (the default) and `info` exit `1` when any is listed. |
 | `--bazel-startup-option <token>` | Passes one Bazel startup option to every Bazel run. Repeatable. Takes `--output_base=<path>` or `--output_user_root=<path>`. |
@@ -72,10 +72,10 @@ A check validates the selected sets and writes nothing. `--apply` refreshes the 
 - Sets dx cannot check report `unsupported` and fail the run. Refresh them with `dx update --apply <set>`. A bare `dx update` exits `1` when any set is unsupported.
 - Checks that run Bazel restore any manifest or lock they changed and fail the set with `check_wrote`, naming the restored paths.
 - When a set fails under `--apply`, dx puts its manifests and locks back as they were and names them in the failure line: `<paths> (restored)`. The other sets keep their updates. If dx cannot put a file back, the line names the file and what to do.
-- When no set was updated, dx also puts `MODULE.bazel.lock` back. When `--prune` or `--add-missing` fails, it puts every selected set back. Both print `dx: update_restored: <paths> (restored)` on stderr.
+- When no set was updated, dx also puts `MODULE.bazel.lock` back. When `--prune`, `--add-missing` or the add of a named package fails, it puts every selected set back. Both print `dx: update_restored: <paths> (restored)` on stderr.
 - When the updated sets are fine but `MODULE.bazel.lock` cannot be refreshed, the run fails, restores that file and prints the `bazel mod deps` command to run after you fix the error.
 - If you stop dx during an update, it restores nothing. Review the changes with `git diff`.
-- A check with `--offline` runs without downloads for `cargo`, `maven`, `npm` and `uv` sets and for Flutter `pub` sets. A `composer` check ignores the flag. The other sets fail with `offline_required`.
+- A check with `--offline` runs without downloads for `cargo`, `npm` and `uv` sets, for `maven` sets that use `maven.install`, and for Flutter `pub` sets. A `composer` check ignores the flag. The other sets fail with `offline_required`.
 - For every set, `--apply --offline` fails with `offline_required` and `--apply --frozen` fails with `frozen_locked`, unless [Dependency Sets](dependency-sets.md) says otherwise.
 
 ### Prune and add missing
@@ -94,18 +94,26 @@ dx: update_added: <set>: <name> <version> (added to <manifest>)
 
 ## Output
 
-JSON emits `command_started`, then per set one `notice` (`update_set_success`, `update_set_current`, `update_set_pinned`, `update_set_blocked`) or one `error` (`update_failed`, `update_set_unsupported`, `offline_required`, `frozen_locked`, `backend_unavailable`). An applied set emits one `change` event per edited file before its success notice. A failed run emits an `update_recovery` notice. Every run ends with `command_finished`.
+JSON emits these events in this order:
 
-Text prints `dx: <code>: <message>` on stderr per failure, then a count of updated, current, pinned, unsupported, failed and blocked sets. A failed run prints the rerun command: `dx update --apply <sets>` after `--apply`, or `dx update <sets>` after a check. If other sets were updated, it also prints `git checkout -- <paths>` with the files they changed, in case you want to discard them. When a check finds a missing lock, or its check tool exits nonzero, the set's failure line also names `dx update --apply <set>`, which creates or refreshes the lock; after `--offline` it also suggests rerunning the check online, since a stale lock and an uncached input fail the same way. A failed `set:package` selection reruns with the same selection; an unsupported one reruns the whole set.
+1. `command_started`.
+2. One event per set. A `notice` is `update_set_success`, `update_set_current` or `update_set_pinned`. An `error` has a code such as `update_failed`, `update_set_unsupported`, `check_wrote`, `offline_required`, `frozen_locked` or `backend_unavailable`.
+3. An `update_recovery` notice with the commands to run next, when a set failed or is unsupported.
+4. An `update_failed` error, when `MODULE.bazel.lock` could not be refreshed.
+5. `command_finished`.
+
+A run that fails before it reaches the sets, for example because of an unknown set, emits one `error` and `command_finished`.
+
+Text prints `dx: <code>: <message>` on stderr per failure, then a count of the updated, current, pinned, unsupported and failed sets, which `--quiet` hides. A run with a failed or unsupported set prints the rerun command: `dx update --apply <sets>` after `--apply`, or `dx update <sets>` after a check. If other sets were updated, it also prints `git checkout -- <paths>` with the files they changed, in case you want to discard them. When a check finds a missing lock, or its check tool exits nonzero, the set's failure line also names `dx update --apply <set>`, which creates or refreshes the lock; after `--offline` it also suggests rerunning the check online, since a stale lock and an uncached input fail the same way. A failed `set:package` selection reruns with the same selection; an unsupported one reruns the whole set.
 
 ## Exit codes
 
 | Code | Meaning |
 | --- | --- |
 | `0` | Success. |
-| `1` | A set is unsupported, failed or blocked; a pending widen without `--apply`; a failed lookup; an unused or missing dependency at `--fail-on`; a refreshed `MODULE.bazel.lock` with an entry other than `general`; or another operational failure. |
+| `1` | A set is unsupported or failed; a pending widen without `--apply`; a failed lookup; an unused or missing dependency at `--fail-on`; a refreshed `MODULE.bazel.lock` with an entry other than `general`; or another operational failure. |
 | `2` | Usage or scope error, an unknown set, or an `invalid_config` error for dependency sets in `MODULE.bazel` that dx cannot load. |
-| `3` | A read or write failure, a tool that dx finds but cannot start, or a `git` that cannot start or times out. |
+| `3` | A read or write failure, a tool that dx finds but cannot start, or a `git` that cannot start or times out, or a registry that dx cannot reach. |
 
 A manifest that dx cannot parse, a missing or non-UTF-8 manifest, `.bazelversion`, workflow directory or commit JSON file, a refused edit, a dirty working tree, a `git` that exits nonzero, and a GitHub request that is refused all exit `1`.
 
@@ -121,7 +129,7 @@ dx update --outdated github-actions bazel:.bazelversion
 
 When a manifest has merge conflict markers, the lookup of its set fails and names the file. Resolve the conflict, then run it again.
 
-Each set is checked against the public registry of its language. `ansible`, `bicep`, `fpm` and `zig` sets are not checked: they print an `update_outdated_unsupported` warning. A `set:package` selector limits the lookup.
+Each set is checked against the public registry of its language. `ansible`, `bicep`, `fpm` and `zig` sets are not checked: text prints `<set>: --outdated does not cover this set yet`, and JSON emits an `update_outdated_unsupported` warning. A `set:package` selector limits the lookup.
 
 This table says what dx reads and skips where that is not obvious:
 
@@ -149,17 +157,17 @@ Built-in selectors also run with no selector, except `bcr:newest`:
 
 - `github-actions` checks every remote `uses:` pin in `.github/workflows`. `github-actions:<owner>/<repo>` checks one repo. A pin is read from its tag (`@v4`) or from a trailing comment (`@<sha> # v4.1.0`).
 - `bazel` checks the Bazel modules and `.bazelversion`. `bazel:<module>` checks one module, and `bazel:.bazelversion` only `.bazelversion`. Both skip the patched Bazel that `dx init` pins, which `dx upgrade` moves.
-- `containers` compares each `oci.pull` digest in `MODULE.bazel` with the current digest of the image's `latest` tag. `containers:<name>` checks one pull. Apply a new digest with `dx update containers:<name> sha256:<digest> --apply`.
+- `containers` compares each `oci.pull` digest in `MODULE.bazel` with the current digest of the image's `latest` tag. `containers:<name>` checks one pull. To apply a new digest, edit it in `MODULE.bazel` or run `dx update --pr containers:<name>`. The command line does not take a digest as a version.
 - `pins` checks the versions and downloads in `pins.json` files. See [Pins](#pins).
 - `bcr:newest` is for a rules_dx checkout. It writes `core/modules/bcr_newest.json`: the newest stable version in the Bazel Central Registry (BCR) of each `bazel_dep` in `MODULE.bazel`. Modules with a `local_path_override`, `git_override` or `archive_override` are left out.
-- Pins with no readable version, repos with no release, modules that are not in the Bazel Central Registry, quality tools released elsewhere, and `pins.json` entries and keys dx cannot follow print `<set>:<package>: unknown (<reason>)` and an `update_outdated_unknown` warning, with `--outdated` and with `--pr`. The exit code is unchanged.
+- Pins with no readable version, repos with no release, modules that are not in the Bazel Central Registry, quality tools released elsewhere, and `pins.json` entries and keys dx cannot follow print `<set>:<package>: unknown (<reason>)`, or emit an `update_outdated_unknown` warning in JSON, with `--outdated` and with `--pr`. The exit code is unchanged.
 - Set `GH_TOKEN` or `GITHUB_TOKEN` to raise GitHub's limit of 60 requests an hour. The token goes to `api.github.com` only.
 
-Text prints one line per package: `<set>:<package> <current> -> <latest> (published <time>): <command>`. `dub` and `luarocks` sets have no apply command, so the line says `edit the dependencies in <manifest>, then run dx update`. JSON emits `command_started`, one `update_outdated` notice per package (`scope` is `<set>:<package>`, `related_command` is `dx update <set>:<package> <version>`, absent for `dub` and `luarocks`), one `update_outdated_lookup_failed` error per failed lookup, and `command_finished`.
+Text prints one line per package: `<set>:<package> <current> -> <latest> (published <time>): <command>`. `dub` and `luarocks` sets have no apply command, so the line says `edit the dependencies in <manifest>, then run dx update`. JSON emits `command_started`, one `update_outdated` notice per package (`scope` is `<set>:<package>`, `related_command` is `dx update <set>:<package> <version>`, absent for `dub` and `luarocks`), the warnings this section names, one `update_outdated_lookup_failed` error per failed lookup, `update_unused` and `update_missing` notices, and `command_finished`. A failed lookup is also printed on stderr.
 
 Apply a listed version with `dx update <set>:<package> <version> --apply`. Refresh in-range versions with `dx update --apply <set>`.
 
-When a `maven` resolution picked another version than an artifact asks for, it prints `<set>:<group>:<artifact>: overridden (...)` and an `update_outdated_overridden` warning naming both. The exit code is unchanged.
+When a `maven` resolution picked another version than an artifact asks for, text prints `<set>:<group>:<artifact>: overridden (...)`, and JSON emits an `update_outdated_overridden` warning. Both name the two versions. The exit code is unchanged.
 
 ### Pins
 
@@ -216,9 +224,9 @@ For both:
 | Code | Meaning |
 | --- | --- |
 | `0` | Lookups finished, also with outdated packages. |
-| `1` | A lookup failed, dx could not parse a manifest or lock, or an unused or missing entry at `--fail-on`. |
+| `1` | A lookup failed, for example because a registry answered with an error, `--offline`, dx could not parse a manifest or lock, or an unused or missing entry at `--fail-on`. |
 | `2` | Usage or scope error, or an `invalid_config` error for dependency sets in `MODULE.bazel` that dx cannot load. |
-| `3` | dx could not read a manifest, lock or source file, or could not start Bazel, for example because of file permissions. |
+| `3` | dx could not read a manifest, lock or source file, could not start Bazel, or could not reach a registry. |
 
 ## Pull requests
 
@@ -333,17 +341,16 @@ dx update --apply web:vue 3.5.42
 dx update --apply web:left-pad
 ```
 
-One `set:package` and one version move that requirement to the new version, which dx calls widening, or declare the package when the set lacks it. A version starts with a digit, or with `v` and a digit, or is a commit SHA. The set is a [dependency set](dependency-sets.md) or a built-in: `bazel`, `containers`, `github-actions` or `pins`. Any other set exits `2` and lists the valid names.
+One `set:package` and one version move that requirement to the new version, which dx calls widening, or declare the package when the set lacks it. A version starts with a digit, or with `v` and a digit, or is a commit SHA. The set is a [dependency set](dependency-sets.md) or a built-in: `bazel`, `github-actions` or `pins`. An unknown set exits `2` and lists the valid names. `ansible`, `bicep`, `dub`, `fpm`, `luarocks` and `zig` sets cannot do this: they fail with `update_widen_failed` and exit `1`.
 
-- Without `--apply`, it exits `0` when the manifest already declares the version, and `1` with `update drift` (widen) or `update pending` (add).
-- A version already declared reports `update_no_change`, writes nothing and exits `0`, also under `--frozen` or `--offline`. `pins` is the exception: `--apply` runs its refresh again, so it finishes an update that was stopped. For a quality tool, a run without `--apply` reports `update drift` while `lock.json` holds another version.
+- Without `--apply`, it exits `0` when the manifest already declares the version, and `1` with an `update_widen_failed` error that says `update drift` (widen) or `update pending` (add).
+- A version already declared reports `update_no_change`, writes nothing and exits `0`, also under `--frozen` or `--offline`. Under `--offline`, `pins` and a `github-actions` tag fail with `offline_required` even then. `pins` with `--apply` also runs its refresh again, so it finishes an update that was stopped. For a quality tool, a run without `--apply` reports `update drift` while `lock.json` holds another version.
 - `github-actions` and `bazel:.bazelversion` cannot add.
 - `--apply <set>:<package>` with no version declares a missing `cargo`, `npm`, `uv` or `ruby` package at its latest stable version, prints `dx: update_added: ...` and locks it. A package the set already declares stays a plain selector. `--offline` and `--frozen` skip the add.
 
 | Set | Edit |
 | --- | --- |
 | `bazel` | The `bazel_dep` version and the `version` of its `single_version_override`, keeping patches and the `# floor:` lines. |
-| `containers` | The `oci.pull` digest. |
 | `github-actions` | A tag resolves to its commit SHA through `api.github.com` (`GH_TOKEN` or `GITHUB_TOKEN` when set). The SHA is written in every workflow that uses the action; a `# v4` comment becomes the tag. A step reused through a YAML anchor is edited once, at the anchor. A workflow that reaches the action through an alias of its `uses:` value, a merge key, or a `uses:` anchored outside a job or step is refused. `--offline` fails a tag with `offline_required`; pass a SHA. |
 | `pins` | A `pins.json` that a top-level `<dir>/lang.json` lists: version, URLs, `strip_prefix` and sha256 of every cell. `pins:<path>#<archive>` moves only that `archives` entry. In a file with a `suite`, the version is a snapshot such as `20261221T191031Z`, and every package moves to its file and sha256 in that snapshot. `pins:core/quality/artifacts/pins.json#<tool>` moves one quality tool, then runs `bazel run //core/quality/artifacts:update -- --tool <tool>`, which downloads the tool for every platform and writes `lock.json`. Each download is compared with the publisher's checksum, or else with the SHA-256 that GitHub, or the integrity that npm, lists for the file; a mismatch fails the update. |
 | `cabal` | Bound in `build-depends`, then resolves again. |
@@ -367,14 +374,15 @@ A missing package goes into the same manifest in the same shape: a `bazel_dep` a
 
 After the edit, dx refreshes the lock:
 
-- `cargo`, `go`, `maven`, `npm` and `nuget` refresh through `dx update --apply <set>`. A failed refresh keeps the widen, puts the set's locks back, names the command that failed and the one to run next, and exits `1`. If dx could not start the command, for example because of file permissions, it exits `3`.
+- Most dependency sets run the lock tool of the set. When the refresh fails, dx keeps the edit, puts the set's locks back, reports `update_failed` with the command to run next, and exits `1`. If dx could not start the tool, for example because of file permissions, it exits `3`.
+- `nuget` refreshes nothing. dx prints the two commands to run.
 - A set whose lock is a `MODULE.bazel.lock` refreshes it with `bazel mod deps --lockfile_mode=update`. When an extension then locks an entry other than `general`, so the lock would differ per host, the run names the extension, keeps the widen, puts the lock back and exits `1`.
-- `bazel`, `containers` and `github-actions` refresh nothing, and `pins` refreshes only what the table names. Review the diff and run `bazel build //...`. When the `pins` refresh fails, dx puts `pins.json` and `lock.json` back and exits `1`, or `3` if it could not start Bazel.
-- When a widen is pending, a set that needs a refresh fails before widening: `offline_required` under `--offline`, `frozen_locked` under `--frozen`.
+- `bazel` and `github-actions` refresh nothing, and `pins` refreshes only what the table names. Review the diff and run `bazel build //...`. When the `pins` refresh fails, dx puts `pins.json` and `lock.json` back, reports `update_widen_failed` and exits `1`, or `3` if it could not start Bazel.
+- With `--apply`, a pending widen or add fails before dx writes anything: with `frozen_locked` under `--frozen` for every set, and with `offline_required` under `--offline` when the refresh needs the network.
 
 Duplicate declarations, a missing or computed version or name, and a `MODULE.bazel` dx cannot parse fail without writing. Without a version or `--pr`, `dx update` never touches a `bazel_dep` or its override.
 
-JSON emits an `add_declared` notice for an insert, an `update_widened` notice per written manifest, and an `update_set_success` notice after the lock refresh.
+JSON emits `command_started`, then one `add_declared` notice for an insert or one `update_widened` notice for a widen. Its `path` names every manifest dx wrote. After a lock refresh comes an `update_set_success` notice, or an `update_failed` error when the refresh fails. `command_finished` is last.
 
 ### Exit codes for one package
 
@@ -383,7 +391,7 @@ JSON emits an `add_declared` notice for an insert, an `update_widened` notice pe
 | `0` | Success. |
 | `1` | A pending widen without `--apply`, or an operational failure. |
 | `2` | Usage or scope error, an unknown set, or an `invalid_config` error for dependency sets in `MODULE.bazel` that dx cannot load. |
-| `3` | dx could not read or write a file, or could not start a tool, for example because of file permissions. |
+| `3` | dx could not read or write a file, could not start a tool, or could not reach a registry. |
 
 ## Tool Resolution
 

@@ -104,7 +104,7 @@ _consumer_policy_test = rule(
                 cfg = config_transition,
             )
             for key, aspect in _ASPECTS_BY_RESULT.items()
-        }
+        },
     ),
 )
 
@@ -270,5 +270,5 @@ def consumer_policy_tests(name, cases, **kwargs):
             macos_x86_64_exec_skipped = macos_skipped,
             config = case["config"],
             exec_os = ":" + exec_os,
-            **dict(kwargs, **subjects)
+            **dict(kwargs, **subjects),
         )

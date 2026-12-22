@@ -151,5 +151,5 @@ def julia_package_test(name, lib, *, module = None, size = "medium", tags = None
         args = [module or native.package_relative_label(lib).name],
         deps = [lib, ":" + name + "_dx_package_checks"],
         tags = tags,
-        **kwargs
+        **kwargs,
     )

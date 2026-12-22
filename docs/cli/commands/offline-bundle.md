@@ -42,11 +42,11 @@ Read the bundle from `bazel-bin/<pkg>/<name>/`:
 
 The bundle holds no advisory data. To carry it to the offline host:
 
-1. On a connected machine, run `dx security` or `dx license` in the workspace. They download the current data into `.cache/dx/advisory/<YYYY-MM-DD>/`. See [Advisory Data](audit.md#advisory-data).
+1. On a connected machine, run `dx security` in the workspace. It downloads the current data into `.cache/dx/advisory/<YYYY-MM-DD>/`. See [Advisory Data](audit.md#advisory-data).
 2. Copy that day directory to the offline host next to the bundle.
 3. Pass it with `--advisory`.
 
-On the offline host, `dx security --offline` and `dx license --offline` use the newest day on disk.
+On the offline host, `dx security --offline` uses the newest day on disk.
 
 ## `bootstrap_offline`
 

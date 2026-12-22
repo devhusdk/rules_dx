@@ -9,7 +9,7 @@ dx license
 
 Each finding is one line that names the file, the package and the rule. To fix a vulnerable dependency, move it to a fixed version with [`dx update`](update.md). To allow a finding you have reviewed, [accept it](#accept-a-finding) with a reason and an end date.
 
-Both commands read your [dependency sets](dependency-sets.md). A dependency set is one lock file plus the manifests it locks, such as `Cargo.lock` and `Cargo.toml`. Neither command changes files in your repo, except with `--accept`. The advisory data they download goes to `.cache/dx/advisory`.
+Both commands read your [dependency sets](dependency-sets.md). A dependency set is one lock file plus the manifests it locks, such as `Cargo.lock` and `Cargo.toml`. Neither command changes files in your repo, except with `--accept`. `dx security` downloads advisory data to `.cache/dx/advisory`.
 
 More examples:
 
@@ -33,7 +33,7 @@ dx license  [--here] [--offline] [--frozen] [--fail-on info|warning|error] [--re
 | Flag | What it does |
 | --- | --- |
 | `--here` | Uses the current directory tree. Not with scopes. |
-| `--offline` | Runs without network. Uses the newest advisory data on disk, or fails with `offline_required`. |
+| `--offline` | Runs without network. `dx security` uses the newest [advisory data](#advisory-data) on disk and fails when there is none. `dx license` needs no advisory data. |
 | `--frozen` | Keeps manifest and lock resolution unchanged. |
 | `--fail-on info\|warning\|error` | Fails on findings at this severity or above. Default `warning`. |
 | `--report sarif=<dest>` | Writes SARIF, the static analysis results format code hosts read. Repeatable. `-` is stdout. |
@@ -61,25 +61,31 @@ A scope is a dependency set name, a package or a target. A target is something B
 - Overlapping paths select every owner. `//...` and `MODULE.bazel` select every set.
 - Each set reads its whole lock file.
 - A scope that owns no set exits `2`.
-- With no dependency set in `MODULE.bazel`, both commands exit `2` and print an example.
+- With no dependency set in `MODULE.bazel`, and no lock file that dx knows in the workspace, a run on the whole workspace passes. `dx security` still scans for secrets. `MODULE.bazel.lock` does not count as such a lock file.
+- With no dependency set, but with such a lock file or another scope than `//...`, both commands exit `2` and print an example.
 
 ## Output
 
-Text prints one line per finding, then a summary. `--quiet` hides the summary.
+Text prints one line per finding, then a summary. `--quiet` hides the summary. A failed run also prints `dx: <code>: <message>` on stderr.
 
 ```text
 <path>: <severity>: <message> [<rule>]
 ```
 
-Lines go to stderr when a report goes to stdout.
+When a report goes to stdout, the lines go to stderr and there is no summary.
 
-JSON emits one `diagnostic` event per finding with `tool`, `rule`, `path`, `severity` and `message`.
+JSON emits `command_started`, the events below and `command_finished`. Each finding is one `diagnostic` event with `tool`, `rule`, `path`, `severity` and `message`.
 
 - Vulnerability: tool `vuln`, rule `vuln/<advisory>`, `package` with `name`, `version` and `fixed`.
+- Image vulnerability: tool `trivy`, rule `trivy/<advisory>`.
 - License: tool `license`, rule `license/<license>`, `package` with `name`, `version` and `license`.
-- Secret: the rule is the Gitleaks rule id, for example `aws-access-token`.
-- A clean family emits a `notice`: `audit_security_clean` or `audit_license_clean`.
-- A failed family emits an `error`: `advisory_refresh_failed` (advisory data that could not be downloaded or read), `offline_required` or `audit_failed`.
+- Secret: tool `gitleaks`, the rule is the Gitleaks rule id, for example `aws-access-token`.
+- An accepted finding emits an `audit_accepted` notice, and each report a `report` event.
+- A clean run emits a `notice`: `audit_security_clean` or `audit_license_clean`.
+- A failed run emits an `error`. For `dx license` the code is always `audit_failed`. For `dx security` it is one of these:
+  - `advisory_refresh_failed`: advisory data for a lock file could not be downloaded or parsed.
+  - `offline_required`: `--offline` found no advisory data on disk for a lock file.
+  - `audit_failed`: everything else, such as a finding or a problem with the trivy database.
 
 ## Reports
 
@@ -97,8 +103,8 @@ Both commands share these.
 | Code | Meaning |
 | --- | --- |
 | `0` | Success. |
-| `1` | A finding at or above `--fail-on`, an unassessed package, `offline_required`, an expired or unmatched exception, a `security.toml`, `license.toml` or `Cargo.toml` that dx cannot read or parse, a failed `--verify`, or another operational failure. |
-| `2` | Usage error, a scope that owns no set, a workspace with no dependency set, an `--accept` that matches no finding, or an `invalid_config` error for dependency sets in `MODULE.bazel` that dx cannot load. |
+| `1` | A finding at or above `--fail-on`, an unassessed package or missing advisory data in `dx security`, an expired or unmatched exception, a `security.toml`, `license.toml` or `Cargo.toml` that dx cannot read or parse, a failed `--verify`, or another operational failure. |
+| `2` | Usage error, a scope that owns no set, a workspace with [no dependency set](#scopes) that does not pass, an `--accept` that matches no finding, or an `invalid_config` error for dependency sets in `MODULE.bazel` that dx cannot load. |
 | `3` | dx could not read `MODULE.bazel`, or `--accept` could not read or write `security.toml` or `license.toml`, for example because of file permissions. |
 
 ## Vulnerabilities
@@ -151,7 +157,7 @@ When the scope holds `oci_deploy` targets, the rule that publishes a container i
 - An `[[exception]]` covers an image finding when its `set` is `oci` or a label pattern that matches the `oci_deploy` target, such as `//app/...`.
 - With no `oci_deploy` in scope, nothing is built and the output is unchanged.
 - Options after `--` go to that image build, such as `dx security -- --config=ci`. They do not combine with `--verify`.
-- Under `--offline`, the scan uses the newest trivy database on disk. With none, it fails with `advisory_refresh_failed`.
+- Under `--offline`, the scan uses the newest trivy database on disk. With none, it fails with `audit_failed`.
 
 ## `security.toml`
 
@@ -253,7 +259,7 @@ dx security --verify dx-linux-x86_64.tar.gz --repo devhusdk/rules_dx --bundle dx
 
 ## Advisory Data
 
-`dx security` and `dx license` download current advisory data when they run:
+`dx security` downloads current advisory data when it runs. `dx license` uses none. The data is:
 
 - the OSV `all.zip` of each advisory family the scoped locks need, and the CPANSA release JSON for `cpan`;
 - yanked versions for each locked cargo crate and `uv` package;
@@ -261,8 +267,8 @@ dx security --verify dx-linux-x86_64.tar.gz --repo devhusdk/rules_dx --bundle dx
 
 The data lands in `.cache/dx/advisory/<YYYY-MM-DD>/`, named by today's UTC date. Later runs that day reuse it. A download that day removes the same file from older days.
 
-- A download or conversion that fails is `advisory_refresh_failed`. The run is never clean.
-- `--offline` downloads nothing and uses the newest day on disk that has the file. With none, it fails with `offline_required`.
+- When a download fails or its data cannot be parsed, the run fails with `advisory_refresh_failed`. For the trivy database the code is `audit_failed`.
+- `--offline` downloads nothing and uses the newest day on disk that has the file. With none, it fails with `offline_required`. For the trivy database the code is `audit_failed`.
 - `DX_ADVISORY_BASE=<url>` reads the downloads from a mirror, except the trivy database: `https://<host>/<path>` becomes `<url>/<host>/<path>`. `https://` and `file://` bases work.
 - The trivy database comes from trivy's own source. dx passes no environment variables to trivy, so `TRIVY_DB_REPOSITORY` has no effect.
 - To carry a day to an airgapped host, see [Offline bundle](offline-bundle.md).

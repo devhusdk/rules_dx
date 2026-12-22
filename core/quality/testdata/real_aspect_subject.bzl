@@ -284,7 +284,7 @@ def real_aspect_subject(target, name = None, **kwargs):
     _real_aspect_subject(
         name = name or native.package_relative_label(target).name + "_subject",
         target = target,
-        **kwargs
+        **kwargs,
     )
 
 _CORE_ASPECTS = [real_lint_aspect, real_biome_lint_aspect, real_vale_lint_aspect, real_format_aspect, real_biome_format_aspect, real_docstrfmt_format_aspect, real_typecheck_aspect]

@@ -2,7 +2,7 @@ use crate::WorktreeError;
 use crate::fingerprint::fingerprint;
 use crate::git::{self, Refs};
 use crate::host::{Host, OutputBase, Server, Snapshot, resolved, same_path, scan_output_bases};
-use crate::keep::{Keep, is_empty_or_gone, keep, keep_on_reuse, touched_within};
+use crate::keep::{Keep, is_empty_or_gone, keep, keep_on_reuse, refusal, touched_within};
 use crate::pool::{Health, Pool, Record, Records, Who};
 use core::cell::Cell;
 use dx_error::code::ErrorCode;
@@ -157,7 +157,7 @@ fn gone_slot(
     if !force {
         ensure_pushed(pool, host, slot, &path)?;
         if pool.record(slot).is_none() && !matches!(git::registered(&pool.main, &path), Ok(None)) {
-            return Err(slot_kept(slot, &path, Keep::Missing));
+            return Err(slot_kept(host, &pool.main, slot, &path, Keep::Missing));
         }
     }
     pool.forget(slot);
@@ -171,10 +171,14 @@ fn gone_slot(
     })
 }
 
-fn slot_kept(slot: u32, path: &Path, kept: Keep) -> WorktreeError {
+fn slot_kept(host: &dyn Host, main: &Path, slot: u32, path: &Path, kept: Keep) -> WorktreeError {
     WorktreeError::refused(
         kept.code(),
-        &format!("slot {slot} at {} {}", path.display(), kept.next_step()),
+        &format!(
+            "slot {slot} at {} {}",
+            path.display(),
+            refusal(host, main, path, kept)
+        ),
     )
 }
 
@@ -184,7 +188,9 @@ pub(super) fn ensure_pushed(
     slot: u32,
     slot_path: &Path,
 ) -> Result<(), WorktreeError> {
-    keep(host, &pool.main, slot_path).map_or(Ok(()), |kept| Err(slot_kept(slot, slot_path, kept)))
+    keep(host, &pool.main, slot_path).map_or(Ok(()), |kept| {
+        Err(slot_kept(host, &pool.main, slot, slot_path, kept))
+    })
 }
 
 pub(super) fn release_locked(
@@ -524,7 +530,11 @@ pub(super) fn release_external(
         if let Some(found) = kept.get() {
             return Err(WorktreeError::refused(
                 found.code(),
-                &format!("worktree {} {}", checkout.path.display(), found.next_step()),
+                &format!(
+                    "worktree {} {}",
+                    checkout.path.display(),
+                    refusal(host, &pool.main, &checkout.path, found)
+                ),
             ));
         }
         if reason == IN_USE {

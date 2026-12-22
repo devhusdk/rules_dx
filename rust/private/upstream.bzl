@@ -80,7 +80,7 @@ def rust_upstream(rule):
             name = name,
             deps = (deps or []) + (proc_macro_deps or []),
             proc_macro_deps = proc_macro_deps,
-            **kwargs
+            **kwargs,
         )
 
     return _wrapped

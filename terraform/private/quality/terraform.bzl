@@ -65,7 +65,7 @@ def _terraform_hook(target, ctx, resolved, capability, what, shared):
         transitive_inputs = [provider.files for provider in providers],
         resolve_lists = lists,
         env = env,
-        **_preflight_context(ctx)
+        **_preflight_context(ctx),
     )
 
 HOOK_ORDER = ["terraform", "trivy_config"]

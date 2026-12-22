@@ -92,6 +92,19 @@ fn unowned_names() -> Result<Vec<(&'static str, &'static str)>, dx_adopt::AdoptE
     Ok(names)
 }
 
+pub(super) fn has_lock(workspace: &Path) -> Result<bool, dx_adopt::AdoptError> {
+    let mut names = unowned_names()?;
+    names.extend(
+        dx_ecosystems::Ecosystem::ALL
+            .into_iter()
+            .flat_map(dx_ecosystems::Ecosystem::lockfiles)
+            .map(|lock| (lock.as_str(), "")),
+    );
+    let mut found = Vec::new();
+    walk(workspace, "", &[], &names, &mut found);
+    Ok(!found.is_empty())
+}
+
 pub(super) fn find_unowned(
     workspace: &Path,
     owned: &[&str],

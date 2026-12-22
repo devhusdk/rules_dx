@@ -173,5 +173,5 @@ def action_replay_test(name, targets, mnemonics = [], relocated = False, tools =
             Label("@platforms//os:macos"): [Label("//apple/private/tools/ops")],
             "//conditions:default": [],
         }),
-        **kwargs
+        **kwargs,
     )

@@ -227,9 +227,20 @@ A submodule commit that only a tag holds counts as unpushed, because git does no
 remote has. So a submodule whose remote has a tag outside its branches always keeps the slot. A commit
 that no branch holds counts as pushed only when the last `git fetch` in the submodule got it from `origin`.
 
-These ignored files do not count: `bazel-*` links, files `.worktreeinclude` copied that you did not change, and
-`.cache/dx/`, except your data in `advisory/`, `bench/`, `fuzz/`, `launcher/`, `timings/` and
-`remote_cache.bazelrc`.
+With `ignored_files`, `release` names the files that block it.
+
+These ignored files do not count:
+
+- `bazel-*` links.
+- Files that `add` copied into the slot and you did not change. `add` records the digest of each one. In a slot
+  without that record, a copy must match the file in the main checkout.
+- `.cache/dx/`, except your data in `advisory/`, `bench/`, `fuzz/`, `launcher/`, `timings/` and
+  `remote_cache.bazelrc`.
+- In `.dx/local/`, where an older dx kept its state: `dx_build`, `quality_set`, an empty `sync.lock` and the stat
+  caches, while each still has the form dx gives it. Other files there count, also those an older dx wrote, such as
+  `generate_clean` and `results.json`: nothing in them shows whether you changed them.
+
+A copy counts again when its original in the main checkout is gone.
 
 ## When a slot is in use
 

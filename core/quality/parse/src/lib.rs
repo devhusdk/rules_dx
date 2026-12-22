@@ -68,6 +68,7 @@ use quality_adapter::parsers::tflint::parse_tflint;
 use quality_adapter::parsers::thrift::parse_thrift;
 use quality_adapter::parsers::topiary::parse_topiary;
 use quality_adapter::parsers::weeder::parse_weeder;
+use quality_adapter::parsers::zanuda::parse_zanuda;
 use quality_adapter::parsers::zig_ast_check::parse_zig_ast_check;
 use quality_adapter::parsers::zig_fmt::parse_zig_fmt;
 use quality_adapter::parsers::zizmor::parse_zizmor;
@@ -103,7 +104,10 @@ use quality_parsers_markup::vale::parse_vale;
 use quality_parsers_markup::xml_check::parse_xml_check;
 use quality_parsers_markup::yamlfmt::parse_yamlfmt;
 use quality_parsers_markup::yamllint::parse_yamllint;
+use quality_parsers_scripting::jet::parse_jet;
 use quality_parsers_scripting::julia_format::parse_julia_format;
+use quality_parsers_scripting::julialint::parse_julialint;
+use quality_parsers_scripting::luals::parse_luals;
 use quality_parsers_scripting::perlcritic::parse_perlcritic;
 use quality_parsers_scripting::perltidy::parse_perltidy;
 use quality_parsers_scripting::phpcs::parse_phpcs;
@@ -135,8 +139,12 @@ pub struct Output {
 pub const DART_OPTIONS_REL: &str = "analysis_options.yaml";
 pub const DART_REPORT_REL: &str = ".dx-dart-report.json";
 pub const DETEKT_REPORT_REL: &str = ".dx-detekt/report.xml";
+pub const JET_REPORT_REL: &str = ".dx-jet/report.json";
+pub const JULIALINT_REPORT_REL: &str = ".dx-julialint/report.json";
 pub const KUBECONFORM_DOCS_REL: &str = "dx-kubeconform/docs";
+pub const LUALS_REPORT_REL: &str = ".dx-luals/check.json";
 pub const TOMBI_REPORT_REL: &str = "dx-tombi/report.json";
+pub const ZANUDA_REPORT_REL: &str = "dx-zanuda/out.jsonl";
 
 #[derive(Debug, Clone, Copy)]
 pub struct Batch<'a> {
@@ -233,14 +241,7 @@ pub fn parse_output(
         }
         "deadnix" => parse_deadnix(&out.stdout, &out.stderr, out.code, names),
         "detekt" => {
-            let report = written(tool_id, batch, DETEKT_REPORT_REL, |err| {
-                let first = String::from_utf8_lossy(&out.stderr);
-                format!(
-                    "no report (exit {:?}): {err}: {}",
-                    out.code,
-                    first.lines().next().unwrap_or("")
-                )
-            })?;
+            let report = report(tool_id, out, batch, DETEKT_REPORT_REL)?;
             parse_detekt(&report, out.code, names)
         }
         "dialyzer" => {
@@ -294,9 +295,17 @@ pub fn parse_output(
             })
         }
         "hlint" => parse_hlint(&out.stdout, &out.stderr, out.code, names),
+        "jet" => {
+            let report = report(tool_id, out, batch, JET_REPORT_REL)?;
+            parse_jet(&report, names)
+        }
         "jsonnet_lint" => parse_jsonnet_lint(&out.stdout, &out.stderr, out.code, names),
         "jsonnetfmt" => parse_jsonnetfmt(&out.stdout, &out.stderr, out.code, names),
         "julia_format" => parse_julia_format(&out.stdout, &out.stderr, out.code, names),
+        "julialint" => {
+            let report = report(tool_id, out, batch, JULIALINT_REPORT_REL)?;
+            parse_julialint(&report, out.code, names)
+        }
         "keep_sorted" => parse_keep_sorted_lint(&out.stdout, out.code, names),
         "ktfmt" => parse_ktfmt(&out.stdout, out.code, names),
         "kubeconform" => return kubeconform(tool_id, out, batch),
@@ -304,6 +313,10 @@ pub fn parse_output(
             return each_file(tool_id, batch, |name| {
                 parse_latexindent(&out.stdout, &out.stderr, out.code, &[name])
             });
+        }
+        "luals" => {
+            let report = report(tool_id, out, batch, LUALS_REPORT_REL)?;
+            parse_luals(&report, names)
         }
         "lychee" => return lychee(tool_id, out, batch),
         "markdown_check" => {
@@ -423,6 +436,10 @@ pub fn parse_output(
         "xml_check" => parse_xml_check(&out.stdout, out.code, names),
         "yamlfmt" => parse_yamlfmt(&out.stderr, out.code, names),
         "yamllint" => parse_yamllint(&out.stdout, out.code, names),
+        "zanuda" => {
+            let report = report(tool_id, out, batch, ZANUDA_REPORT_REL)?;
+            parse_zanuda(&report, &out.stderr, out.code, names)
+        }
         "zig_ast_check" => {
             let (name, text) = sole_input(tool_id, batch)?;
             let mut found = each_file(tool_id, batch, |only| {
@@ -958,6 +975,19 @@ fn renamed<'a>(
             detail: format!("finding names unstaged file: {file}"),
             tool_id: tool_id.to_owned(),
         })
+}
+
+fn report(tool_id: &str, out: &Output, batch: &Batch<'_>, rel: &str) -> Result<Vec<u8>, Failure> {
+    written(tool_id, batch, rel, |err| {
+        format!(
+            "no report (exit {:?}): {err}: {}",
+            out.code,
+            String::from_utf8_lossy(&out.stderr)
+                .lines()
+                .next()
+                .unwrap_or("")
+        )
+    })
 }
 
 fn written(

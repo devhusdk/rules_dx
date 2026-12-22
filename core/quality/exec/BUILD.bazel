@@ -25,6 +25,7 @@ rust_library(
     crate_root = "src/exec_schema.rs",
     deps = [
         "//cli/os_sys_core:dx_os_sys_core",
+        "//cli/path_resolve:dx_path_resolve",
         "@dx_crates//serde_json",
     ],
 )
@@ -50,6 +51,7 @@ rust_test(
     crate_root = "src/exec_schema.rs",
     deps = [
         "//cli/os_sys_core:dx_os_sys_core",
+        "//cli/path_resolve:dx_path_resolve",
         "//cli/test_scratch:dx_test_scratch",
         "@dx_crates//serde_json",
     ],

@@ -42,6 +42,15 @@ List your packages in a `paket.dependencies` file. Then:
 `nuget Google.Protobuf 3.37.0` to `paket.dependencies` and put
 `@nuget//google.protobuf` in `deps`.
 
+## Null checks
+
+Every `csharp_*` target compiles with nullable reference types on: the
+compiler warns where a value that can be null goes to a place that does not
+allow null, and by default a warning fails the build. Write `string?` for a
+string that may be null.
+
+To turn this off for one target, set `nullable = "disable"` on it.
+
 ## Generate
 
 `dx generate` writes `csharp_library`, `csharp_binary` and `csharp_test`

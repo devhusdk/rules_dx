@@ -785,6 +785,7 @@ single_version_override(
     patch_strip = 1,
     patches = [
         "//patches/rules_jvm_external:rules_java_defs.patch",
+        "//patches/rules_jvm_external:stamp_compile_jar.patch",
     ],
     version = "7.2",
 )

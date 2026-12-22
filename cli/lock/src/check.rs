@@ -8,7 +8,7 @@ pub const PUB_MARKER: &str = "# dx inputs sha256: ";
 
 pub const MAVEN_MARKER: &str = "__DX_INPUTS_SHA256";
 
-pub const SUBCOMMAND: &str = "lock_check";
+const SUBCOMMAND: &str = "lock_check";
 
 const USAGE: &str = "\
 --set <name>        the dependency set the stale message names

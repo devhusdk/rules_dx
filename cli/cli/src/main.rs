@@ -320,7 +320,7 @@ fn run_as_tool() -> Option<i32> {
         Tool::CodegenShardWriter => codegen_shard::writer::run_process(&lossy(args)),
         Tool::DeployTool => dx_deploy_tools::deploy_tool_main(&named("deploy_tool", args)),
         Tool::ReleaseTree => release_tree::run_process(&lossy(args)),
-        Tool::Capture => capture::run_process(args),
+        Tool::Capture => capture::run_process(&args.collect::<Vec<_>>()),
         Tool::CompileCheck => dx_compile_check::run_process(&lossy(args)),
         Tool::ApiSpecPreflight => preflight::run_process(&lossy(args)),
         Tool::OapiCodegen => oapi_codegen::run_process(&lossy(args)),

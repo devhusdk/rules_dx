@@ -574,8 +574,8 @@ pub(super) fn requested(repo: &Path, branch: &str, base: &str) -> Requested {
         [&local_ref(branch), &commit, &format!("{commit}:{LOCKFILE}")],
     );
     Requested {
-        base: id.map(|commit| Base {
-            commit,
+        base: id.map(|found| Base {
+            commit: found,
             name: base.to_owned(),
         }),
         branch_exists: local.is_some(),
@@ -595,9 +595,9 @@ pub(super) fn is_branch_name(name: &str) -> bool {
         && !name.contains("..")
         && !name.contains("@{")
         && !name.contains(|ch: char| ch.is_ascii_control() || " *:?[\\^~".contains(ch))
-        && name
-            .split('/')
-            .all(|part| !part.is_empty() && !part.starts_with('.') && !part.ends_with(".lock"))
+        && name.split('/').all(|part| {
+            !part.is_empty() && !part.starts_with('.') && part.strip_suffix(".lock").is_none()
+        })
 }
 
 pub(super) fn admin_dir(checkout: &Path) -> Option<PathBuf> {

@@ -538,6 +538,41 @@ fn a_reused_slot_drops_dx_drift_when_it_stays_on_the_same_commit() {
 }
 
 #[test]
+fn a_reused_slot_loses_its_leftovers_only_once_the_switch_goes_ahead() {
+    let fixture = Fixture::new();
+    ignore_dx_local(&fixture);
+    let pool = fixture.pool();
+    let host = FakeHost::new();
+    let me = who("s1", 10);
+    fs::create_dir_all(fixture.main.join(".dx")).expect("dx dir");
+    commit_in(&fixture.main, ".dx/config");
+    let old = ops::add(&pool, &host, &me, &from_head("feature/old")).expect("old slot");
+    let _released = ops::release(&pool, &host, &me, &old.path, true).expect("release");
+    let ignored = rebuilt_state(&old.path).join("junk.txt");
+    let untracked = old.path.join(".dx/BUILD.bazel");
+    for file in [&ignored, &untracked] {
+        dx_testing::write(file, "left\n");
+    }
+    commit_in(&fixture.main, ".dx/BUILD.bazel");
+    let lock = git::admin_dir(&old.path)
+        .expect("git dir")
+        .join("index.lock");
+    fs::write(&lock, "").expect("lock");
+
+    let refused = ops::add(&pool, &host, &me, &from_head("feature/a")).expect_err("index locked");
+
+    assert_eq!(refused.code, "git_failed");
+    for file in [&ignored, &untracked] {
+        assert_eq!(fs::read_to_string(file).expect("kept"), "left\n");
+    }
+    fs::remove_file(&lock).expect("unlock");
+    let added = ops::add(&pool, &host, &me, &from_head("feature/a")).expect("add");
+    assert_eq!(added.path, old.path);
+    assert!(!ignored.exists());
+    assert_eq!(fs::read_to_string(&untracked).expect("tracked"), "n\n");
+}
+
+#[test]
 fn add_prefers_the_free_slot_with_the_same_bazel_lock() {
     let fixture = Fixture::new();
     let pool = fixture.pool();

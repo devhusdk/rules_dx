@@ -750,17 +750,9 @@ pub(super) fn switch_slot(
     host: &dyn Host,
     switch: &SlotSwitch<'_>,
 ) -> Result<(), WorktreeError> {
-    let SlotSwitch {
-        branch,
-        fresh,
-        reclaimed,
-        slot,
-        start,
-    } = *switch;
-    let path = pool.slot_path(slot);
-    let mut args = vec!["switch", "--quiet"];
+    let path = pool.slot_path(switch.slot);
     stop_check(host)?;
-    if fresh {
+    if switch.fresh {
         fs::create_dir_all(&pool.base).map_err(WorktreeError::from)?;
         let _unused4 = git::run(
             &pool.main,
@@ -770,38 +762,57 @@ pub(super) fn switch_slot(
                 OsStr::new("--detach"),
                 OsStr::new("--quiet"),
                 path.as_os_str(),
-                OsStr::new(start.commit()),
+                OsStr::new(switch.start.commit()),
             ],
         )?;
     } else {
-        if reclaimed {
+        if switch.reclaimed {
             let _unused5 = stop_server(host, &path);
             stop_check(host)?;
         }
         git::unlock_worktree(&path);
-        clean_slot(host, &path)?;
-        args.push("--discard-changes");
     }
-    match start {
-        Start::Local(_) => args.push(branch),
-        Start::Create(_) | Start::Remote(_) => {
-            args.extend(["-c", branch, "--no-track", start.commit()]);
-        }
-    }
-    let _unused6 = git::run(&path, &args)?;
-    if matches!(start, Start::Remote(_)) {
-        track_origin(&path, branch)?;
+    if let Err(error) = enter_branch(host, &path, switch) {
+        leave_branch(&path, switch);
+        return Err(error);
     }
     let _unused8 = copy_includes(host, &pool.main, &path)?;
     Ok(())
 }
 
-fn track_origin(path: &Path, branch: &str) -> Result<(), WorktreeError> {
-    let upstream = format!("--set-upstream-to=origin/{branch}");
-    let tracked = git::run(path, &["branch", "--quiet", &upstream, branch]);
-    if tracked.is_err() {
-        drop(git::run(path, &["switch", "--quiet", "--detach"]));
-        drop(git::run(path, &["branch", "--quiet", "-d", branch]));
+fn enter_branch(
+    host: &dyn Host,
+    path: &Path,
+    switch: &SlotSwitch<'_>,
+) -> Result<(), WorktreeError> {
+    let branch = switch.branch;
+    let mut args = vec!["switch", "--quiet"];
+    if !switch.fresh {
+        args.push("--force");
     }
-    tracked.map(drop)
+    match switch.start {
+        Start::Local(_) => args.push(branch),
+        Start::Create(_) | Start::Remote(_) => {
+            args.extend(["-c", branch, "--no-track", switch.start.commit()]);
+        }
+    }
+    let _unused6 = git::run(path, &args)?;
+    if matches!(switch.start, Start::Remote(_)) {
+        let upstream = format!("--set-upstream-to=origin/{branch}");
+        let _unused7 = git::run(path, &["branch", "--quiet", &upstream, branch])?;
+    }
+    if switch.fresh {
+        return Ok(());
+    }
+    clean_slot(host, path)
+}
+
+fn leave_branch(path: &Path, switch: &SlotSwitch<'_>) {
+    if git::current_branch(path).as_deref() != Some(switch.branch) {
+        return;
+    }
+    drop(git::run(path, &["switch", "--quiet", "--detach"]));
+    if !matches!(switch.start, Start::Local(_)) {
+        drop(git::run(path, &["branch", "--quiet", "-d", switch.branch]));
+    }
 }

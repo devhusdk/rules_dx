@@ -6,11 +6,13 @@ load("//core:cells.bzl", "cell_cases")
 load("//core:conformance.bzl", "dx_wrapper_contract_tests")
 load("//core:failure_test.bzl", "failure_test")
 load("//core:platform_analysistest.bzl", "platform_target_test")
-load("//core/testing:defs.bzl", "expect_contains", "expect_equal")
+load("//core/testing:defs.bzl", "coverage_subject_settings", "expect_contains", "expect_equal")
 load("//erlang/private:defs.bzl", "ERLANG_COMPATIBLE_WITH", "ERLANG_SOURCE_GLOBS", "LOCAL_NODE_ARGS", "app_sources", "ct_run_args", "ct_suite_source", "escript_nif_message", "lcov_apps_dirs", "native_priv_files", "nif_linkopts", "nif_priv_path", "otp_launch_descriptor")
 load("//erlang/private:kwargs.bzl", "beam_app_forward_kwargs", "erlang_bytecode_kwargs", "erlang_erlc_kwargs", "erlang_kwargs", "nif_library_name", "nif_priv", "release_priv_path")
 load("//erlang/private:providers.bzl", "BeamInfo")
 load("//tools/testing:analysis_actions.bzl", "actions_with_mnemonic", "launch_descriptor_lines")
+
+visibility(["//elixir/tests/fixtures/runtime", "//erlang/tests/fixtures/negative/declared_dep", "//erlang/tests/fixtures/nif_cpp", "//erlang/tests/fixtures/nif_escript", "//erlang/tests/fixtures/runtime"])
 
 def _glob(patterns, exclude = [], **_kwargs):
     return [",".join(patterns) + "!" + ",".join(exclude)]
@@ -115,10 +117,7 @@ def _check_macos_nif_coverage(env, target):
 
 _macos_nif_coverage_test = platform_target_test(
     _check_macos_nif_coverage,
-    config_settings = {
-        "//command_line_option:collect_code_coverage": True,
-        "//command_line_option:platforms": str(Label("//tools/platforms:macos_arm64")),
-    },
+    config_settings = coverage_subject_settings() | {"//command_line_option:platforms": str(Label("//tools/platforms:macos_arm64"))},
 )
 
 def erlang_macos_nif_coverage_test(name, target):

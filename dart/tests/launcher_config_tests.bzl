@@ -2,7 +2,10 @@
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("//core:platform_analysistest.bzl", "platform_analysistest")
+load("//core/testing:defs.bzl", "coverage_subject_settings")
 load("//dart/private:defs.bzl", "DART_COMPATIBLE_WITH")
+
+visibility(["//dart/tests/fixtures/runtime"])
 
 def _launcher_config_test_impl(ctx):
     env = analysistest.begin(ctx)
@@ -29,10 +32,7 @@ def _vm_service_test_impl(ctx):
 
 vm_service_test = platform_analysistest(
     _vm_service_test_impl,
-    config_settings = {
-        "//command_line_option:collect_code_coverage": True,
-        "//command_line_option:platforms": str(Label("//tools/platforms:linux_x86_64")),
-    },
+    config_settings = coverage_subject_settings() | {"//command_line_option:platforms": str(Label("//tools/platforms:linux_x86_64"))},
 )
 
 def launcher_config_tests(name):

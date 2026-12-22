@@ -1,4 +1,7 @@
-module(name = "mid", version = "0.0.0")
+module(
+    name = "mid",
+    version = "0.0.0",
+)
 
 bazel_dep(name = "rules_dx")
 

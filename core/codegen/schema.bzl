@@ -9,6 +9,8 @@ load("//core:stage.bzl", "check_schema_imports", "check_schema_outputs")
 load("//core:wrapper.bzl", "dx_quality_sources")
 load(":codegen.bzl", "CODEGEN_LIBRARY_ATTRS", "codegen_library_providers", "codegen_package_file", "codegen_srcjar", "codegen_tree_file")
 
+visibility(["//avro/private", "//capnproto/private", "//flatbuffers/private", "//thrift/private"])
+
 SCHEMA_JAVA_TOOLCHAIN = "@bazel_tools//tools/jdk:toolchain_type"
 
 SchemaCcInfo = provider(

@@ -10,12 +10,13 @@ load("@rules_cc//cc:objc_library.bzl", "objc_library")
 load("@rules_cc//cc/common:cc_common.bzl", "cc_common")
 load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
 load("//apple/private/bundle:defs.bzl", "CC_COMPILER", "NO_PATH", "SIGNING_CERTIFICATE", "XCODE_CC", "cell_providers", "check_cell", "display", "flat_resources", "framework_binaries", "info_plist", "label_text", "library_archives", "resolved_xcode")
-load("//apple/private/bundle:pins.bzl", "IOS_DEPLOYMENT", "XCODE_VERSION")
+load("//apple/private/bundle:pins.bzl", "XCODE_VERSION")
 load("//apple/private/xcode:license.bzl", "XCODE_LICENSE_ATTR")
 load("//core:no_coverage.bzl", "no_coverage_transition")
 load("//core:platform.bzl", "platform_labels")
 load("//core:resources.bzl", "dx_heavy_resources", "dx_test_cpu", "dx_without_cpu_tags")
 load("//core:wrapper.bzl", "dx_quality_sources", "dx_test_cpu_attr")
+load("//core/modules:platforms.bzl", "MIN_OS_FLOOR")
 load("//core/quality:sources.bzl", "UPSTREAM_CC_CLASS_EXTENSIONS", "single_target")
 load(":app_validate.bzl", "ios_app_errors", "ios_test_coverage_kwargs", "ios_test_errors", "ios_test_source_errors", "ios_xcframework_errors", "ios_xcframework_header_name_errors")
 load(
@@ -25,6 +26,7 @@ load(
     "MACH_O_PLATFORMS",
     "MULTI_CPUS",
     "ios_platform",
+    "simulator_app_providers",
     "target_cell",
 )
 load(":defs.bzl", "ios_cell_transition", "ios_platform_errors", "ios_platforms", "platform_slices", "single_cell")
@@ -337,28 +339,9 @@ _device_app = rule(
 )
 
 def _simulator_app_impl(ctx):
-    bundle = single_target(ctx.attr.bundle)
-    source = bundle[DefaultInfo].files_to_run.executable
-    default_info = DefaultInfo(
-        files = bundle[DefaultInfo].files,
-        runfiles = bundle[DefaultInfo].default_runfiles,
-    )
-    if source != None:
-        runner = ctx.actions.declare_file(ctx.label.name)
-        ctx.actions.symlink(output = runner, target_file = source, is_executable = True)
-        default_info = DefaultInfo(
-            files = depset([runner], transitive = [bundle[DefaultInfo].files]),
-            runfiles = ctx.runfiles(files = [runner]).merge(bundle[DefaultInfo].default_runfiles),
-            executable = runner,
-        )
-    providers = [
-        default_info,
-        bundle[AppleBundleInfo],
+    return simulator_app_providers(ctx, single_target(ctx.attr.bundle)) + [
         dx_quality_sources(ctx.files.srcs + ctx.files.hdrs, _QUALITY_SPECS, str(ctx.label)),
     ]
-    if OutputGroupInfo in bundle:
-        providers.append(bundle[OutputGroupInfo])
-    return providers
 
 def _simulator_cell_impl(settings, attr):
     xcode = attr.xcode_version if attr.xcode_version != "" else settings[_XCODE_VERSION]
@@ -431,7 +414,7 @@ def apple_ios_app(
         testonly = None,
         visibility = None):
     """Builds one upstream iOS application bundle."""
-    deployment = deployment or IOS_DEPLOYMENT
+    deployment = deployment or MIN_OS_FLOOR["ios"]
     xcode_version = xcode_version or XCODE_VERSION
     srcs = srcs or []
     deps = deps or []
@@ -671,7 +654,7 @@ def apple_ios_app_test(
         visibility = None,
         **kwargs):
     """Runs XCTest cases inside one app on a declared simulator device and runtime."""
-    deployment = deployment or IOS_DEPLOYMENT
+    deployment = deployment or MIN_OS_FLOOR["ios"]
     srcs = srcs or []
     deps = deps or []
     tags = tags or []
@@ -922,7 +905,7 @@ def apple_ios_xcframework(
         testonly = None,
         visibility = None):
     """Builds and checks one XCFramework over a Rust static library and public headers."""
-    deployment = deployment or IOS_DEPLOYMENT
+    deployment = deployment or MIN_OS_FLOOR["ios"]
     xcode_version = xcode_version or XCODE_VERSION
     deps = deps or []
     tags = tags or []

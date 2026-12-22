@@ -3,6 +3,8 @@
 load("//core:hub.bzl", "render_config_settings", "render_select")
 load("//core:platform_table.bzl", "platform_constraints")
 
+visibility("private")
+
 _REPOSITORY_PREFIX = "dx_firefox_"
 
 _CELL_KEYS = ["binary", "sha256", "type", "urls"]

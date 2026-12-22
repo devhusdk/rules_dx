@@ -12,13 +12,11 @@ import javax.lang.model.type.DeclaredType;
 final class AnnotationFacts {
   private AnnotationFacts() {}
 
-  /** The annotations written on an element. */
-  /* default */ static List<? extends AnnotationMirror> annotationsOf(final Element element) {
+  static List<? extends AnnotationMirror> annotationsOf(final Element element) {
     return element.getAnnotationMirrors();
   }
 
-  /** The declaration of an annotation's type. */
-  /* default */ static Element typeOf(final AnnotationMirror mirror) {
+  static Element typeOf(final AnnotationMirror mirror) {
     return elementOf(mirror.getAnnotationType());
   }
 
@@ -26,14 +24,12 @@ final class AnnotationFacts {
     return type.asElement();
   }
 
-  /** The values written in an annotation. */
-  /* default */ static Map<? extends ExecutableElement, ? extends AnnotationValue> valuesOf(
+  static Map<? extends ExecutableElement, ? extends AnnotationValue> valuesOf(
       final AnnotationMirror mirror) {
     return mirror.getElementValues();
   }
 
-  /** The value an annotation value holds. */
-  /* default */ static Object valueOf(final AnnotationValue value) {
+  static Object valueOf(final AnnotationValue value) {
     return value.getValue();
   }
 }

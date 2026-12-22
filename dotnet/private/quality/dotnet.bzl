@@ -13,45 +13,36 @@ visibility(["//core/quality/testdata", "//tools/testing/conformance", "@dx_quali
 TOOLS = {
     "csharpier": {
         "config": real_config_flag("//config:config_csharpier"),
-        "engine": "split",
         "kind": "executable",
-        "resources": "heavy",
+        "resources": "light",
         "shard": "dotnet",
     },
     "fantomas": {
-        "engine": "split",
         "kind": "executable",
-        "resources": "heavy",
+        "resources": "light",
         "shard": "dotnet",
     },
     "fsharplint": {
         "config": real_config_flag("//config:config_fsharplint"),
-        "engine": "split",
         "kind": "executable",
-        "resources": "heavy",
+        "resources": "node",
         "shard": "dotnet",
     },
     "csc": {
-        "engine": "split",
         "kind": "upstream",
         "resources": "heavy",
         "shard": "dotnet",
-        "split_typecheck": True,
     },
     "fsc": {
-        "engine": "split",
         "kind": "upstream",
         "resources": "heavy",
         "shard": "dotnet",
-        "split_typecheck": True,
     },
     "roslyn": {
         "config": real_config_flag("//config:config_roslyn"),
-        "engine": "split",
         "kind": "upstream",
         "resources": "heavy",
         "shard": "dotnet",
-        "split_typecheck": True,
     },
 }
 

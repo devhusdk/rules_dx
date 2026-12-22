@@ -1,6 +1,0 @@
-load("@rules_dx//core/quality:taxonomy.bzl", "TAXONOMY")
-
-filegroup(
-    name = "all",
-    tags = [str(len(TAXONOMY))],
-)

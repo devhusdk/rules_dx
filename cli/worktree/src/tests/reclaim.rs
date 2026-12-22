@@ -7,6 +7,7 @@ use core::sync::atomic::Ordering;
 use core::time::Duration;
 use std::fs;
 use std::path::PathBuf;
+use std::time::SystemTime;
 
 use super::*;
 
@@ -212,7 +213,7 @@ fn low_disk_add_leases_the_warmest_slot_and_drops_other_free_bases_oldest_first(
         host.advance(10);
         bases.push(output_base(&roots, &format!("s{}", slot.slot), &slot.path));
     }
-    let orphan = output_base(&roots, "orphan", &fixture.cache.join("gone"));
+    let orphan = orphan_base(&host, &roots, "orphan", &fixture.cache.join("gone"));
     host.script_space(&[LOW, LOW, LOW, LOW, OK, OK]);
     let held = ops::add(&pool, &host, &me, &create("feature/d")).expect("d");
     assert_eq!(
@@ -530,7 +531,7 @@ fn reclaim_for_build_skips_plenty_or_unknown_disk() {
     let host = FakeHost::new();
     let roots = fixture.cache.join("bazel-root");
     host.roots.lock().expect("roots").push(roots.clone());
-    let orphan = output_base(&roots, "orphan", &fixture.cache.join("gone"));
+    let orphan = orphan_base(&host, &roots, "orphan", &fixture.cache.join("gone"));
     host.script_space(&[OK]);
     assert_eq!(
         crate::reclaim_for_build_with(&fixture.main, &fixture.cache, &host),
@@ -555,7 +556,7 @@ fn reclaim_for_build_without_a_pool_drops_orphans_and_creates_no_pool() {
         .expect("parent")
         .join("unpooled-roots");
     host.roots.lock().expect("roots").push(roots.clone());
-    let orphan = output_base(&roots, "orphan", &fixture.main.join("gone"));
+    let orphan = orphan_base(&host, &roots, "orphan", &fixture.main.join("gone"));
     host.script_space(&[LOW, LOW, OK]);
     let message = crate::reclaim_for_build_with(&fixture.main, &fixture.cache, &host)
         .expect("a reclaim message");
@@ -583,8 +584,7 @@ fn low_disk_reclaim_drops_install_bases_no_server_uses() {
     host.roots.lock().expect("roots").push(roots.clone());
     let stale = install_base(&roots, "stale");
     let used = install_base(&roots, "used");
-    let fresh = roots.join("install/fresh");
-    fs::create_dir_all(&fresh).expect("fresh");
+    let fresh = install_base_at(&roots, "fresh", SystemTime::now());
     host.servers.lock().expect("servers").push(Server {
         pid: 7,
         rss_bytes: 0,
@@ -623,7 +623,7 @@ fn reclaim_for_build_without_a_pool_keeps_orphans_a_server_uses() {
         .join("unpooled-roots");
     host.roots.lock().expect("roots").push(roots.clone());
     let gone = fixture.main.join("gone");
-    let orphan = output_base(&roots, "orphan", &gone);
+    let orphan = orphan_base(&host, &roots, "orphan", &gone);
     host.servers.lock().expect("servers").push(Server {
         pid: 42,
         rss_bytes: 0,
@@ -652,7 +652,7 @@ fn reclaim_for_build_without_a_pool_skips_plenty_or_unknown_disk() {
         .expect("parent")
         .join("unpooled-roots");
     host.roots.lock().expect("roots").push(roots.clone());
-    let orphan = output_base(&roots, "orphan", &fixture.main.join("gone"));
+    let orphan = orphan_base(&host, &roots, "orphan", &fixture.main.join("gone"));
     host.script_space(&[OK]);
     assert_eq!(
         crate::reclaim_for_build_with(&fixture.main, &fixture.cache, &host),
@@ -735,7 +735,7 @@ fn plenty_of_disk_reclaims_nothing_and_takes_no_lock() {
     let host = FakeHost::new();
     let roots = fixture.cache.join("bazel-root");
     host.roots.lock().expect("roots").push(roots.clone());
-    let orphan = output_base(&roots, "orphan", &fixture.cache.join("gone"));
+    let orphan = orphan_base(&host, &roots, "orphan", &fixture.cache.join("gone"));
     let _held = pool.lock().expect("lock");
     host.script_space(&[OK]);
     assert_eq!(
@@ -765,7 +765,7 @@ fn low_disk_keeps_orphan_bases_a_server_still_uses() {
     let host = FakeHost::new();
     let roots = fixture.cache.join("bazel-root");
     host.roots.lock().expect("roots").push(roots.clone());
-    let orphan = output_base(&roots, "orphan", &fixture.cache.join("gone"));
+    let orphan = orphan_base(&host, &roots, "orphan", &fixture.cache.join("gone"));
     host.servers.lock().expect("servers").push(Server {
         pid: 42,
         rss_bytes: 0,
@@ -844,7 +844,7 @@ fn low_disk_on_another_output_root_reclaims_bases_on_that_root() {
     let left_value = ops::add(&pool, &host, &me, &create("feature/a")).expect("a");
     let _unused116 = ops::release(&pool, &host, &me, &left_value.path, true).expect("release");
     let base = output_base(&roots, "a", &left_value.path);
-    let orphan = output_base(&roots, "orphan", &fixture.cache.join("gone"));
+    let orphan = orphan_base(&host, &roots, "orphan", &fixture.cache.join("gone"));
     host.script_disk(&fixture.cache, OK);
     host.script_disk(&roots, ROOT_LOW);
     let reclaimed = ops::reclaim_if_low(&pool, &host, None)
@@ -881,8 +881,8 @@ fn low_disk_on_another_output_root_keeps_bases_on_a_root_with_room() {
     let _unused118 = ops::release(&pool, &host, &me, &right_value.path, true).expect("release b");
     let base_a = output_base(&roomy, "a", &left_value.path);
     let base_b = output_base(&low, "b", &right_value.path);
-    let orphan_low = output_base(&low, "orphan", &fixture.cache.join("gone"));
-    let orphan_roomy = output_base(&roomy, "orphan", &fixture.cache.join("gone2"));
+    let orphan_low = orphan_base(&host, &low, "orphan", &fixture.cache.join("gone"));
+    let orphan_roomy = orphan_base(&host, &roomy, "orphan", &fixture.cache.join("gone2"));
     host.script_disk(&fixture.cache, OK);
     host.script_disk(&low, ROOT_LOW);
     host.script_disk(&roomy, OK);
@@ -977,7 +977,9 @@ fn prune_reclaims_output_bases_of_removed_claude_worktree_checkouts() {
         )
         .expect("marker");
         fs::write(base.join("lock"), "").expect("lock");
+        host.build_in(&base);
     }
+    host.advance(DAY);
     host.roots.lock().expect("roots").push(roots.clone());
     let served = output_base(&roots, "served", &fixture.cache.join("served"));
     host.servers.lock().expect("servers").push(Server {

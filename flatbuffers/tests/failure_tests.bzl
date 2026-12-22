@@ -6,6 +6,8 @@ load("//flatbuffers/private:defs.bzl", "FlatBuffersInfo")
 load("//tools/testing:analysis_actions.bzl", "actions_with_mnemonic")
 load("//tools/testing/conformance:staging.bzl", "undeclared_input_test")
 
+visibility("private")
+
 def _stage_args_impl(env, actions):
     action = [a for a in actions if a.mnemonic == "FlatcRust"][0]
     argv = action.argv

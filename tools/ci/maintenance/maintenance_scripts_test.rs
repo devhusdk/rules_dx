@@ -52,7 +52,7 @@ mod tests {
                 .run_output()
                 .unwrap_or_else(|error| panic!("run {script}: {error}"));
             dx_testing::assert_success(&done);
-            dx_testing::text(&done.stdout)
+            dx_testing::exit_codes::stdout(&done)
         }
 
         fn unblock(&self) -> String {
@@ -62,10 +62,10 @@ mod tests {
         }
 
         fn refresh(&self) {
-            let _log: String = self.run(
+            drop(self.run(
                 "DX_LOCK_PULL_REQUEST_SH",
                 &[("BASE", "main"), ("BRANCH", "locks/refresh")],
-            );
+            ));
         }
 
         fn calls(&self, wanted: &[&str]) -> Vec<String> {
@@ -209,10 +209,9 @@ mod tests {
             harness.unblock(),
             "::warning title=No release to check::#1: a/b has no latest GitHub release\n"
         );
-        assert!(
-            harness
-                .calls(&["gh issue comment", "gh issue edit"])
-                .is_empty()
+        assert_eq!(
+            harness.calls(&["gh issue comment", "gh issue edit"]),
+            Vec::<String>::new()
         );
     }
 

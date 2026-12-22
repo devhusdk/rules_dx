@@ -8,6 +8,8 @@ use super::{
     tally_cases, validate_lcov,
 };
 use core::str;
+use dx_error::code::ErrorCode;
+use dx_exec_core::failure::report_problems;
 use dx_source_stamp::par_map;
 use std::io;
 
@@ -381,20 +383,19 @@ pub(super) fn announce_no_collector(
         }
         return Ok(true);
     }
-    for entry in tests {
-        let label = &entry.0;
-        let message = format!("no coverage collector for {label}");
-        if output == OutputMode::Json {
+    let messages: Vec<String> = tests
+        .iter()
+        .map(|entry| format!("no coverage collector for {}", entry.0))
+        .collect();
+    if output == OutputMode::Json {
+        for message in &messages {
             emit_built(
                 out,
-                dx_output::error_event(CODE_NO_COVERAGE_COLLECTOR, &message, None, None, None),
+                dx_output::error_event(CODE_NO_COVERAGE_COLLECTOR, message, None, None, None),
             )?;
-        } else {
-            dx_output::write_stderr(
-                err,
-                format_args!("dx: {CODE_NO_COVERAGE_COLLECTOR}: {message}\n"),
-            );
         }
+    } else {
+        report_problems(err, ErrorCode::NoCoverageCollector, &messages);
     }
     Ok(tests.is_empty())
 }

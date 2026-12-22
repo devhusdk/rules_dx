@@ -25,8 +25,6 @@ HEX_SOURCES = {
     for name, pin in _PINS["hex"].items()
 }
 
-GLIBC_FLOOR = "2.35"
-
 _RUNTIME = ["libtinfo6", "zlib1g", "gcc-12-base", "libgcc-s1", "libstdc++6", "libssl3"]
 
 def _cell(cell, constraints, runtime = []):

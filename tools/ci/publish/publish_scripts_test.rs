@@ -80,8 +80,8 @@ mod tests {
     fn assert_refused(done: &Output, reason: &str) {
         let log = format!(
             "{}{}",
-            dx_testing::text(&done.stdout),
-            dx_testing::text(&done.stderr)
+            dx_testing::exit_codes::stdout(done),
+            dx_testing::exit_codes::stderr(done)
         );
         assert_eq!(done.status.code(), Some(1i32), "{log}");
         assert!(log.contains(reason), "{log}");
@@ -240,7 +240,7 @@ mod tests {
             &[("DEFAULT_BRANCH", "main"), ("HAS_APP", app)],
         );
         dx_testing::assert_success(&done);
-        (harness, dx_testing::text(&done.stdout))
+        (harness, dx_testing::exit_codes::stdout(&done))
     }
 
     #[test]
@@ -250,7 +250,7 @@ mod tests {
         assert_eq!(harness.calls("gh pr create").len(), 1);
         let (without_app, log) = pins("1.2.3", "false");
         assert_eq!(without_app.calls("git push"), [PUSH_PINS]);
-        assert!(without_app.calls("gh pr create").is_empty());
+        assert_eq!(without_app.calls("gh pr create"), Vec::<String>::new());
         assert!(log.contains("Open it with: gh pr create"), "{log}");
     }
 

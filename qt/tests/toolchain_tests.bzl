@@ -52,6 +52,8 @@ load(
 load("//qt/private/toolchain:sdk.bzl", "LAYOUTS", "MODULES", "QT_VERSION", "RUNTIME_MIRROR")
 load("//qt/private/toolchain:tool.bzl", "qt_tool_descriptor")
 
+visibility("private")
+
 def _request(**kwargs):
     base = default_request()
     return struct(**{key: kwargs.get(key, getattr(base, key)) for key in [

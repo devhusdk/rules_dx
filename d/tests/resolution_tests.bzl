@@ -4,6 +4,8 @@ load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("//config:cross_tests.bzl", "cross_tests_compatible_with")
 load("//tools/testing/conformance:resolution.bzl", "resolution_forward_args", "resolution_suite")
 
+visibility("private")
+
 _TYPE = str(Label("//d:toolchain_type"))
 
 _ResolvedInfo = provider(doc = "The compiler and runtime a platform pair resolves to.", fields = {"compiler": "Label of the compiler.", "druntime": "Label of the runtime."})

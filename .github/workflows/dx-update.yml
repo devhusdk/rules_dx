@@ -45,12 +45,7 @@ jobs:
         with:
           build-dx: true
       - name: Use the BuildBuddy remote cache
-        run: |
-          [ -n "${BB_ARGS:-}" ] || { echo "::warning::BUILDBUDDY_API_KEY is not set, so updates are verified on this runner and may time out."; exit 0; }
-          {
-            echo "common $BAZEL_CONFIG"
-            echo "common $BB_ARGS"
-          } >> user.bazelrc
+        run: bash tools/ci/remote_cache_rc.sh
       - name: Open update PRs
         env:
           GH_TOKEN: ${{ steps.app.outputs.token || github.token }}

@@ -52,6 +52,13 @@ where
     lookup::join_around(front, &ambient, []).expect("join PATH")
 }
 
+#[cfg(unix)]
+#[must_use]
+#[inline]
+pub fn path_with_system_tools(fakes: &Path) -> OsString {
+    path_value([fakes, Path::new("/usr/bin"), Path::new("/bin")])
+}
+
 #[must_use]
 #[track_caller]
 #[inline]

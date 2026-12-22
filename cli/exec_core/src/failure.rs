@@ -48,6 +48,7 @@ pub struct Failure {
     pub excerpt: Option<Excerpt>,
     pub exit: i32,
     pub message: String,
+    pub next: Option<String>,
     pub phase: Option<&'static str>,
     pub status: Option<i32>,
     pub usage: bool,
@@ -69,6 +70,7 @@ impl Failure {
             exit,
             status: None,
             excerpt: None,
+            next: None,
             phase: None,
             usage: true,
         }
@@ -205,28 +207,50 @@ impl Failure {
 
     #[inline]
     #[must_use]
+    pub fn with_next(mut self, next: String) -> Self {
+        self.next = Some(next);
+        self
+    }
+
+    #[inline]
+    #[must_use]
     pub const fn without_usage(mut self) -> Self {
         self.usage = false;
         self
     }
 }
 
+fn code_hint(code: &str) -> Option<String> {
+    bazel_hint::recorded()
+        .filter(|hint| hint.code == code)
+        .map(|hint| hint.next)
+        .or_else(|| guidance::next_action(code).map(str::to_owned))
+}
+
+pub(crate) fn code_step(code: &str) -> Option<String> {
+    code_hint(code).map(|hint| plain_step(&hint).to_owned())
+}
+
+pub(crate) fn plain_step(hint: &str) -> &str {
+    hint.strip_prefix("next: ").unwrap_or(hint)
+}
+
 fn next_hint(failure: &Failure) -> Option<String> {
     if failure.code == CODE_INVALID_ARGUMENTS {
         return None;
     }
-    bazel_hint::recorded()
-        .filter(|hint| hint.code == failure.code)
-        .map(|hint| hint.next)
-        .or_else(|| guidance::next_action(&failure.code).map(str::to_owned))
+    failure
+        .next
+        .as_ref()
+        .map(|next| format!("next: {next}"))
+        .or_else(|| code_hint(&failure.code))
 }
 
 fn next_step(failure: &Failure) -> Option<String> {
     if failure.shows_usage() {
         return None;
     }
-    let hint = next_hint(failure)?;
-    Some(hint.strip_prefix("next: ").unwrap_or(&hint).to_owned())
+    next_hint(failure).map(|hint| plain_step(&hint).to_owned())
 }
 
 #[inline]
@@ -384,6 +408,23 @@ pub fn report_failure(
         return exit;
     }
     failure.exit
+}
+
+#[inline]
+pub fn report_next(err: &mut dyn Write, code: &str) {
+    if let Some(next) = guidance::next_action(code) {
+        dx_output::write_stderr(err, format_args!("{next}\n"));
+    }
+}
+
+#[inline]
+pub fn report_problems(err: &mut dyn Write, code: ErrorCode, problems: &[String]) {
+    for problem in problems {
+        dx_output::write_stderr(err, format_args!("dx: {}: {problem}\n", code.name()));
+    }
+    if !problems.is_empty() {
+        report_next(err, code.name());
+    }
 }
 
 #[cfg(test)]

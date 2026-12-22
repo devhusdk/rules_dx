@@ -8,6 +8,8 @@ load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
 load("//tools/platforms:defs.bzl", "HOST_PLATFORM")
 load(":platform_subject.bzl", "platform_subject", "platforms_subject")
 
+visibility("private")
+
 def platform_probe_tests(name):
     platform_subject(
         name = name + "_arm64_subject",

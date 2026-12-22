@@ -5,6 +5,8 @@ load("//core/quality:sources.bzl", "language_helper_admits")
 load("//tools/docs/haskell:defs.bzl", "HASKELL_TOOLCHAIN", "haskell_shard_action")
 load("//tools/docs/ir:shard.bzl", "DocsShardInfo", "docs_shard_groups")
 
+visibility(["//core/quality/testdata"])
+
 def _haskell_docs_shard(target, ctx):
     if _HaskellInfo not in target or DocsShardInfo in target:
         return None

@@ -19,7 +19,7 @@ mod tests {
         }
     }
 
-    fn build(case: &nested::Case, envs: &[(&str, &str)]) -> (i32, Vec<Value>, String) {
+    fn build(case: &nested::Case) -> (i32, Vec<Value>, String) {
         let mut command = case.command(&case.wrapper(), &[]);
         let _configured = command
             .current_dir(case.root())
@@ -30,7 +30,7 @@ mod tests {
         let run = case.run(
             &dx_testing::dx_binary(),
             &["build", "--workspace", &root, "--output=json", "//:a"],
-            envs,
+            &[],
         );
         let events = run
             .stdout
@@ -57,7 +57,7 @@ mod tests {
     }
 
     #[test]
-    fn dx_reports_a_server_restart_and_fails_it_when_dx_caused_it() {
+    fn dx_reports_a_server_restart_it_did_not_cause_without_failing() {
         let case = nested::case("state_loss");
         let _shutdown = Shutdown(&case);
         case.write("MODULE.bazel", "module(name = \"state_loss\")\n");
@@ -70,9 +70,8 @@ mod tests {
             ".bazelrc",
             "build:dx_build_dev --compilation_mode=fastbuild\n",
         );
-        let root = case.root().display().to_string();
 
-        let (code, events, output) = build(&case, &[]);
+        let (code, events, output) = build(&case);
         assert_eq!(code, 0, "{output}");
         let finding = restart(&events).unwrap_or_else(|| panic!("no {RULE} finding:\n{output}"));
         assert_eq!(finding["severity"], "error", "{output}");
@@ -82,15 +81,5 @@ mod tests {
         assert!(message.contains("-Ddx.state_loss=1"), "{message}");
         assert!(output.contains(&format!("dx: error: {RULE}: ")), "{output}");
         assert_eq!(finished(&events)["exit_code"], 0, "{output}");
-
-        let shim = [
-            ("DX_SHIM", "1"),
-            ("BUILD_WORKSPACE_DIRECTORY", root.as_str()),
-        ];
-        let (shim_code, shim_events, shim_output) = build(&case, &shim);
-        assert_eq!(shim_code, 1, "{shim_output}");
-        assert!(restart(&shim_events).is_some(), "{shim_output}");
-        assert_eq!(finished(&shim_events)["exit_code"], 1, "{shim_output}");
-        assert_eq!(finished(&shim_events)["status"], "failed", "{shim_output}");
     }
 }

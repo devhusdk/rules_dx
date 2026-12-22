@@ -39,9 +39,8 @@ fn run() -> io::Result<ExitCode> {
                 .filter(|pair| env::var_os(&pair.0).is_none())
                 .cloned(),
         );
-    let code = lifecycle::run_command_streamed(&command)?.code();
     Ok(ExitCode::from(
-        code.and_then(|value| u8::try_from(value).ok()).unwrap_or(1),
+        lifecycle::run_command_streamed(&command)?.byte(),
     ))
 }
 

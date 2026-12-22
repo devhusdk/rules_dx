@@ -537,10 +537,7 @@ mod tests {
             text_at(pin, "/if"),
             "${{ github.event_name == 'pull_request' }}"
         );
-        assert_eq!(
-            text_at(pin, "/run"),
-            "git update-ref \"refs/remotes/origin/$GITHUB_BASE_REF\" 'HEAD^1'\ngit symbolic-ref refs/remotes/origin/HEAD \"refs/remotes/origin/$GITHUB_BASE_REF\"\n"
-        );
+        assert_eq!(text_at(pin, "/run"), "bash tools/ci/check_job/pin_base.sh");
     }
 
     #[test]

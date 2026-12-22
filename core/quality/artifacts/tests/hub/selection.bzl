@@ -7,6 +7,8 @@ load("//core/quality/artifacts:hub_render.bzl", "artifact_map_errors", "artifact
 load("//core/testing:defs.bzl", "expect_contains", "expect_equal", "expect_false", "expect_true", "starlark_test")
 load("//core/testing:providers.bzl", "DxSubjectInfo")
 
+visibility("private")
+
 _TOOL_ARTIFACTS = [a for t in QUALITY_DATA["dx_quality_tools"].values() for a in t.values()]
 
 _CONSTRAINT_LABELS = {

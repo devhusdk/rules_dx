@@ -1992,6 +1992,9 @@ the breaking changes.
 A first release passes. When the earlier release cannot be fetched, the check
 prints why and is skipped. The tools are pinned and come with the rule.
 
+griffe reads Python source. If the earlier release holds a module it cannot
+parse, that module counts as a breaking change unless its source is unchanged.
+
 | Rule | Tool | `registry` reads | `git` reads |
 | --- | --- | --- | --- |
 | `crates_deploy` | cargo-semver-checks | crates.io | the crate directory at the tag |

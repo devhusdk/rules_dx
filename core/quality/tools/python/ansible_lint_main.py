@@ -1,6 +1,7 @@
 """ansible-lint entry point with ansible-* shims on PATH."""
 
 import importlib
+import logging
 import os
 import pathlib
 import shlex
@@ -11,7 +12,7 @@ from collections.abc import MutableMapping, Sequence
 sys.path.insert(0, str(pathlib.Path(__file__).absolute().parent))
 
 import ansible_windows
-from tool_bootstrap import import_tool, site_packages
+from tool_bootstrap import Dynamic, import_tool, site_packages
 
 COLLECTIONS_FLAG = "--dx-collections-path"
 COLLECTIONS_ARGS = 2
@@ -19,6 +20,7 @@ USAGE_ERROR = 2
 SHIM_MODULES = {
     "ansible": "ansible.cli.adhoc",
     "ansible-config": "ansible.cli.config",
+    "ansible-doc": "ansible.cli.doc",
     "ansible-galaxy": "ansible.cli.galaxy",
     "ansible-playbook": "ansible.cli.playbook",
 }
@@ -118,6 +120,70 @@ def prepare_env(environ: MutableMapping[str, str], collections: str = "") -> str
     return shims
 
 
+class RuleErrors(logging.Handler):
+    """Collects the rule exceptions ansible-lint logs and then ignores.
+
+    ansible-lint passes the exception object as an argument of the log record,
+    so no message text is matched.
+    """
+
+    def __init__(self) -> None:
+        """Start with no collected errors."""
+        super().__init__()
+        self.messages: list[str] = []
+
+    def emit(self, record: logging.LogRecord) -> None:
+        """Keep the message of a record that carries an exception.
+
+        Parameters
+        ----------
+        record : logging.LogRecord
+            Record logged by the rule base class.
+
+        """
+        if any(isinstance(arg, Exception) for arg in record.args or ()):
+            self.messages.append(record.getMessage())
+
+    def take(self) -> list[str]:
+        """Return the collected messages and forget them.
+
+        Returns
+        -------
+        list[str]
+            One message per rule that raised since the last call.
+
+        """
+        taken, self.messages = self.messages, []
+        return taken
+
+
+def report_rule_errors() -> None:
+    """Report a rule that raised as ansible-lint's own internal-error finding.
+
+    ansible-lint counts such a rule as passed. The findings are added after its
+    tag filter, so a config that selects some tags cannot hide them.
+    """
+    errors = RuleErrors()
+    logger = import_tool("ansiblelint._internal.rules", "_logger")
+    logger.setLevel(logging.WARNING)
+    logger.addHandler(errors)
+    match_error = import_tool("ansiblelint.errors", "MatchError")
+    collection = import_tool("ansiblelint.rules", "RulesCollection")
+    run = collection.run
+
+    def run_rules(
+        rules: Dynamic, file: Dynamic, *args: Dynamic, **kwargs: Dynamic
+    ) -> list[Dynamic]:
+        found = list(run(rules, file, *args, **kwargs))
+        found.extend(
+            match_error(message=message, lintable=file, rule=rules["internal-error"])
+            for message in errors.take()
+        )
+        return found
+
+    collection.run = run_rules
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     """Run ansible-lint, or one ansible shim when invoked as a dispatcher.
 
@@ -146,7 +212,9 @@ def main(argv: Sequence[str] | None = None) -> int:
         args = args[2:]
     prepare_env(os.environ, collections)
     sys.argv = ["ansible-lint", *args]
-    return int(import_tool("ansiblelint.__main__", "_run_cli_entrypoint")())
+    entry = import_tool("ansiblelint.__main__", "_run_cli_entrypoint")
+    report_rule_errors()
+    return int(entry())
 
 
 if __name__ == "__main__":

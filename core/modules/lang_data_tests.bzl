@@ -2,8 +2,8 @@
 
 load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
 load(":lang_data.bzl", "core_families", "core_families_error", "names_error", "starlark_langs", "with_defaults")
-load(":languages.bzl", "LANGUAGES", "NON_LANGUAGES")
 load(":langs.bzl", "LANGS", _NON_LANGUAGES = "NON_LANGUAGES")
+load(":languages.bzl", "LANGUAGES", "NON_LANGUAGES")
 
 visibility("private")
 

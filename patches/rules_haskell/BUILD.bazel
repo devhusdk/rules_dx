@@ -24,6 +24,7 @@ exports_files([
     "cabal_setup_cc.patch",
     "merge_objects_target.patch",
     "cabal_output_root_paths.patch",
+    "stub_coverage_flags.patch",
 ])
 
 real_source_target(

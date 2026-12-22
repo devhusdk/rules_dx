@@ -944,24 +944,11 @@ dx_wrapper_contract_tests(
         ),
         expect_equal(
             "inner kwargs take tags without cpu reservations",
-            typescript_inner_kwargs(
-                [
-                    "block-network",
-                    "cpu:4",
-                ],
-                {},
-            ),
-            {"tags": ["block-network"]},
-        ),
-        expect_equal(
-            "inner kwargs fall back to kwargs tags",
-            typescript_inner_kwargs(
-                None,
-                {"tags": [
-                    "block-network",
-                    "resources:cpu:4",
-                ]},
-            ),
+            typescript_inner_kwargs({"tags": [
+                "block-network",
+                "cpu:4",
+                "resources:cpu:4",
+            ]}),
             {"tags": ["block-network"]},
         ),
         expect_equal(
@@ -979,26 +966,20 @@ dx_wrapper_contract_tests(
         ),
         expect_equal(
             "inner kwargs forward target_compatible_with",
-            typescript_inner_kwargs(
-                None,
-                {"target_compatible_with": ["@platforms//:incompatible"]},
-            ),
+            typescript_inner_kwargs({"target_compatible_with": ["@platforms//:incompatible"]}),
             {"target_compatible_with": ["@platforms//:incompatible"]},
         ),
         expect_equal(
             "inner kwargs drop test-only keys",
-            typescript_inner_kwargs(
-                None,
-                {
-                    "size": "small",
-                    "env": {"A": "b"},
-                },
-            ),
+            typescript_inner_kwargs({
+                "size": "small",
+                "env": {"A": "b"},
+            }),
             {},
         ),
         expect_equal(
             "inner kwargs empty",
-            typescript_inner_kwargs(None, {}),
+            typescript_inner_kwargs({}),
             {},
         ),
     ],

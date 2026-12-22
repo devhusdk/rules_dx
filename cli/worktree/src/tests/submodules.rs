@@ -17,12 +17,64 @@ struct Parent {
     host: FakeHost,
     library: PathBuf,
     pool: Pool,
+    url: String,
 }
 
-fn submodule(dir: &Path, args: &[&str]) {
-    let mut all = vec!["-c", "protocol.file.allow=always", "submodule", "--quiet"];
-    all.extend(args);
-    drop(git_in(dir, &all));
+const SUB_URL: &str = "submodule.libs/sub.url";
+
+// Why: `git submodule` is a shell script that the pinned Git of the Windows tests does not have.
+fn clone_sub(checkout: &Path, url: &str) -> PathBuf {
+    let sub = checkout.join("sub");
+    let git_dir = git_in(checkout, &["rev-parse", "--absolute-git-dir"]);
+    let modules = format!("{git_dir}/modules/libs/sub");
+    fs::create_dir_all(Path::new(&modules).parent().expect("libs")).expect("modules");
+    drop(git_in(
+        checkout,
+        &[
+            "clone",
+            "--quiet",
+            "--separate-git-dir",
+            &modules,
+            url,
+            "sub",
+        ],
+    ));
+    let worktree = dx_path::posix(&sub);
+    drop(git_in(&sub, &["config", "core.worktree", &worktree]));
+    drop(git_in(checkout, &["config", SUB_URL, url]));
+    sub
+}
+
+fn add_sub(checkout: &Path, url: &str) {
+    drop(clone_sub(checkout, url));
+    for (key, value) in [("path", "sub"), ("url", url), ("branch", "main")] {
+        let key = format!("submodule.libs/sub.{key}");
+        drop(git_in(
+            checkout,
+            &["config", "-f", ".gitmodules", &key, value],
+        ));
+    }
+    drop(git_in(checkout, &["add", ".gitmodules", "sub"]));
+}
+
+fn check_out_sub(checkout: &Path, url: &str) {
+    let sub = clone_sub(checkout, url);
+    let pin = git_in(checkout, &["rev-parse", "HEAD:sub"]);
+    // Why: like `git submodule update`, which fetches a pin by its id only when the clone does not have it.
+    if git_in(&sub, &["rev-list", "--all"])
+        .lines()
+        .all(|commit| commit != pin)
+    {
+        drop(git_in(&sub, &["fetch", "--quiet", "origin", &pin]));
+    }
+    drop(git_in(&sub, &["checkout", "--quiet", "--detach", &pin]));
+}
+
+fn empty_sub(checkout: &Path) {
+    let sub = checkout.join("sub");
+    fs::remove_dir_all(&sub).expect("delete sub");
+    fs::create_dir_all(&sub).expect("empty sub");
+    drop(git_in(checkout, &["config", "--unset", SUB_URL]));
 }
 
 impl Parent {
@@ -42,15 +94,13 @@ impl Parent {
         // Why: a clone from a plain path copies every object, also those that no branch or tag of the library holds.
         let posix = dx_path::posix(&library);
         let url = format!("file:///{}", posix.trim_start_matches('/'));
-        submodule(
-            &fixture.main,
-            &["add", "--branch", "main", "--name", "libs/sub", &url, "sub"],
-        );
+        add_sub(&fixture.main, &url);
         let parent = Self {
             host: FakeHost::new(),
             library,
             pool: fixture.pool(),
             fixture,
+            url,
         };
         parent.publish("add sub");
         parent
@@ -76,7 +126,7 @@ impl Parent {
         let me = who("s1", 10);
         let added = ops::add(&self.pool, &self.host, &me, &from_head("feature/a")).expect("slot");
         if checked_out {
-            submodule(&added.path, &["update", "--init"]);
+            check_out_sub(&added.path, &self.url);
         }
         added
     }
@@ -160,7 +210,7 @@ fn release_keeps_a_slot_whose_submodule_has_the_only_copy_of_a_commit() {
             let sub = slot.join("sub");
             drop(git_in(&sub, &["checkout", "--quiet", "-b", "mine"]));
             commit_in(&sub, "mine.txt");
-            submodule(slot, &["deinit", "--force", "sub"]);
+            empty_sub(slot);
         }),
     ];
     for (name, work) in cases {

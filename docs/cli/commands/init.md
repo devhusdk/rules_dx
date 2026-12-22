@@ -118,7 +118,7 @@ A new `.claude/settings.json` also carries a `permissions.allow` list for the re
 
 ## Ignore files and editor settings
 
-The `.gitignore` lists `target/`, `/bazel-*`, `node_modules/`, `__pycache__/`, `*.pyc`, `.gradle/`, `/build/`, `/.dx/bazelrc`, `/.dx/local/` and `/.vscode/.rules_rust_analyzer/`.
+The `.gitignore` lists `target/`, `/bazel-*`, `node_modules/`, `__pycache__/`, `*.pyc`, `.gradle/`, `/build/`, `/.dx/local/` and `/.vscode/.rules_rust_analyzer/`.
 
 The `.bazelignore` lists `.dx/local`. An existing `.bazelignore` is left alone. If it lists neither `.dx` nor `.dx/local`, `dx init --apply` prints this to stderr:
 
@@ -207,7 +207,7 @@ A file that dx creates and whose format has comments starts with a one-line `dx:
 
 | Path | dx owns | What `dx init --apply` updates |
 | --- | --- | --- |
-| `.dx/bazelrc` | whole | Generated from `dx.toml`, not committed. Rewritten when it differs, by `dx init --apply`, `dx upgrade --apply` and every other dx command except `status`, `completion` and `worktree`. It sets `--@rules_dx//config:tool_<tool>=@rules_dx//config:off_tool` for each tool no selected family runs, so Bazel never fetches it. When the tree or `dx.toml` has a language and no language there needs a C or C++ toolchain, it also sets `--repo_env=DX_CC_TOOLCHAINS=off` and turns off Bazel's host C and C++ toolchain detection on Linux and macOS, so Bazel registers and fetches no C or C++ toolchain there. Add `[families.cc]` to `dx.toml` to keep them, for example for a Python sdist with native code. When the tree or `dx.toml` has a language and none is Rust, it sets `--repo_env=DX_RUST_SETTINGS=off`, so a C or C++ build does not fetch rules_rust. |
+| `.dx/bazelrc` | whole | Generated from `dx.toml`; commit it like a lockfile. [`dx check`](check.md) fails when the committed copy is missing or differs. Rewritten when it differs, by `dx init --apply`, `dx upgrade --apply` and every other dx command except `status`, `completion` and `worktree`. It sets `--@rules_dx//config:tool_<tool>=@rules_dx//config:off_tool` for each tool no selected family runs, so Bazel never fetches it. When the tree or `dx.toml` has a language and no language there needs a C or C++ toolchain, it also sets `--repo_env=DX_CC_TOOLCHAINS=off` and turns off Bazel's host C and C++ toolchain detection on Linux and macOS, so Bazel registers and fetches no C or C++ toolchain there. Add `[families.cc]` to `dx.toml` to keep them, for example for a Python sdist with native code. When the tree or `dx.toml` has a language and none is Rust, it sets `--repo_env=DX_RUST_SETTINGS=off`, so a C or C++ build does not fetch rules_rust. |
 | `.bazelrc` | lines | Created when missing. A `try-import %workspace%/.dx/bazelrc` line is added at the top when no line names it, and `try-import %workspace%/user.bazelrc` at the bottom when no line names it. Other lines stay. |
 | `MODULE.bazel` | lines | Written in a fresh directory. |
 | `.bazelversion` | once | Written in a fresh directory only. |
@@ -339,16 +339,16 @@ To adopt `rules_dx` in a repo that already uses upstream rules, see
 and puts a `try-import %workspace%/.dx/bazelrc` line at the top of the root
 `.bazelrc` (created when missing; its other bytes, BOM and line endings stay as
 they are) and `try-import %workspace%/user.bazelrc` at the bottom when no line
-names `user.bazelrc`. `.dx/bazelrc` is gitignored. Before each command, dx writes
-it when it is missing or out of date, so a fresh clone needs no extra step.
-Plain `bazel` skips the import while the file does not exist.
+names `user.bazelrc`. Commit `.dx/bazelrc`, so plain `bazel` on a fresh clone
+builds with the same flags as CI. Before each command, dx writes it when it is
+missing or out of date. Plain `bazel` skips the import while the file does not exist.
 [Bazel preset](https://devhusdk.github.io/rules_dx/docs/bazel-preset.html) lists every line it writes.
 
 - Opt out of the preset by commenting its import out (`# try-import ...`); the
   file may then be deleted. The import is added only when no line, active or
   commented, names `.dx/bazelrc`.
-- If git lists `.dx/bazelrc`, both modes print a note to run
-  `git rm --cached .dx/bazelrc`; dx never runs it.
+- `dx check` fails when git tracks a `.bazelrc` that imports `.dx/bazelrc` and
+  does not track `.dx/bazelrc`, or when the tracked copy is stale or edited.
 - If the root `.bazelrc` repeats lines the preset owns, or is a symlink, apply
   prints a note and adds no import.
 - Warnings are errors by default in the rules_dx wrappers. Add

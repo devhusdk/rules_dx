@@ -1,15 +1,38 @@
 use std::fs::File;
 use std::path::Path;
 use std::process::{Child, ExitStatus};
+use std::sync::LazyLock;
 use std::sync::mpsc::{self, RecvTimeoutError};
 use std::time::{Duration, Instant};
 
 const RECHECK_EVERY: Duration = Duration::from_millis(50);
 
+const REPORT_MARGIN: Duration = Duration::from_secs(5);
+
+const LIMIT_OUTSIDE_BAZEL: Duration = Duration::from_secs(300);
+
+static FIRST_WAIT: LazyLock<Instant> = LazyLock::new(Instant::now);
+
 #[derive(Debug, Clone, Copy)]
 pub enum Exit {
     Exited(ExitStatus),
     Killed(ExitStatus),
+}
+
+// Why: a wait with its own shorter limit turns a slow machine into a red test. Waiting until just before Bazel ends the test still names what hung.
+#[inline]
+#[must_use]
+pub fn time_left() -> Duration {
+    let elapsed = FIRST_WAIT.elapsed();
+    wait_limit(std::env::var("TEST_TIMEOUT").ok().as_deref()).saturating_sub(elapsed)
+}
+
+fn wait_limit(test_timeout: Option<&str>) -> Duration {
+    test_timeout
+        .and_then(|secs| secs.trim().parse().ok())
+        .map_or(LIMIT_OUTSIDE_BAZEL, |secs| {
+            Duration::from_secs(secs).saturating_sub(REPORT_MARGIN)
+        })
 }
 
 #[inline]
@@ -43,39 +66,38 @@ pub fn watch_until(
     limit: Duration,
     mut done: impl FnMut() -> bool,
 ) -> Result<(), String> {
-    use notify::{RecursiveMode, Watcher as _};
     let deadline = Instant::now() + limit;
-    let parent = path
-        .parent()
-        .ok_or_else(|| format!("{} has no parent to watch", path.display()))?;
-    let watched = parent
-        .ancestors()
-        .find(|dir| dir.is_dir())
-        .ok_or_else(|| format!("no ancestor of {} exists", path.display()))?;
-    let mode = if watched == parent {
-        RecursiveMode::NonRecursive
-    } else {
-        RecursiveMode::Recursive
-    };
     let (sender, events) = mpsc::channel();
-    let mut subscription = notify::recommended_watcher(sender)
-        .map_err(|error| format!("watch {}: {error}", watched.display()))?;
-    subscription
-        .watch(watched, mode)
-        .map_err(|error| format!("watch {}: {error}", watched.display()))?;
+    let _watcher = watcher(path, sender);
     while !done() {
         let left = deadline.saturating_duration_since(Instant::now());
         if left.is_zero() {
             return Err(format!("{what} did not happen within {limit:?}"));
         }
-        match events.recv_timeout(left.min(RECHECK_EVERY)) {
-            Ok(_) | Err(RecvTimeoutError::Timeout) => {}
-            Err(RecvTimeoutError::Disconnected) => {
-                return Err(format!("the watcher on {} stopped", watched.display()));
-            }
+        let pause = left.min(RECHECK_EVERY);
+        if let Err(RecvTimeoutError::Disconnected) = events.recv_timeout(pause) {
+            std::thread::sleep(pause);
         }
     }
     Ok(())
+}
+
+// Why: events only make a wait end sooner. A busy host can be out of watches, or remove a directory while it is added, and neither may fail the wait.
+fn watcher(
+    path: &Path,
+    events: mpsc::Sender<notify::Result<notify::Event>>,
+) -> Option<notify::RecommendedWatcher> {
+    use notify::{RecursiveMode, Watcher as _};
+    let parent = path.parent()?;
+    let watched = parent.ancestors().find(|dir| dir.is_dir())?;
+    let mode = if watched == parent {
+        RecursiveMode::NonRecursive
+    } else {
+        RecursiveMode::Recursive
+    };
+    let mut watcher = notify::recommended_watcher(events).ok()?;
+    watcher.watch(watched, mode).ok()?;
+    Some(watcher)
 }
 
 #[derive(Debug)]
@@ -160,8 +182,6 @@ mod tests {
 
     const HOLD: &str = "DX_TEST_WAIT_HOLD";
 
-    const LONG: Duration = Duration::from_secs(60);
-
     fn scratch(prefix: &str) -> dx_test_scratch::TempDir {
         dx_test_scratch::tempdir(prefix)
     }
@@ -187,8 +207,21 @@ mod tests {
     }
 
     #[test]
+    fn a_wait_ends_shortly_before_bazel_ends_the_test() {
+        for secs in [60u64, 300, 900, 3600] {
+            let timeout = Duration::from_secs(secs);
+            let limit = wait_limit(Some(&secs.to_string()));
+            assert!(limit < timeout, "{limit:?} of {timeout:?}");
+            assert!(limit > timeout / 2, "{limit:?} of {timeout:?}");
+        }
+        for unusable in [None, Some(""), Some("soon")] {
+            assert!(!wait_limit(unusable).is_zero(), "{unusable:?}");
+        }
+    }
+
+    #[test]
     fn within_returns_the_work_or_names_what_never_finished() {
-        assert_eq!(within("one", LONG, || 1u32), Ok(1));
+        assert_eq!(within("one", time_left(), || 1u32), Ok(1));
         let (_keep, never) = mpsc::channel::<()>();
         let error =
             within("the never", Duration::ZERO, move || never.recv()).expect_err("never finishes");
@@ -206,20 +239,22 @@ mod tests {
             std::fs::create_dir_all(created.parent().expect("parent"))?;
             std::fs::write(&created, "x")
         });
-        path_appears(&path, LONG).unwrap();
+        path_appears(&path, time_left()).unwrap();
         writer.join().expect("writer").unwrap();
     }
 
     #[test]
     fn watch_until_rechecks_a_condition_no_file_event_announces() {
         let dir = scratch("dx-wait-recheck-");
-        let mut checks: usize = 0;
-        watch_until(&dir.path().join("quiet"), "the third check", LONG, || {
-            checks += 1;
-            checks >= 3
-        })
-        .unwrap();
-        assert_eq!(checks, 3);
+        for path in [dir.path().join("quiet"), "/".into()] {
+            let mut checks: usize = 0;
+            watch_until(&path, "the third check", time_left(), || {
+                checks += 1;
+                checks >= 3
+            })
+            .unwrap();
+            assert_eq!(checks, 3, "{}", path.display());
+        }
     }
 
     #[test]
@@ -228,7 +263,7 @@ mod tests {
         let path = dir.path().join("never");
         let mut child = holder();
         drop(child.stdin.take());
-        let stopped = until_or_exited(&mut child, |c| c, &path, "never", LONG, |_| false);
+        let stopped = until_or_exited(&mut child, |c| c, &path, "never", time_left(), |_| false);
         assert!(matches!(stopped, Err(Stopped::Exited(status)) if status.success()));
     }
 
@@ -238,7 +273,7 @@ mod tests {
         let path = dir.path().join("never");
         let mut child = holder();
         let _stdin = child.stdin.take();
-        until_or_exited(&mut child, |c| c, &path, "now", LONG, |_| true).unwrap();
+        until_or_exited(&mut child, |c| c, &path, "now", time_left(), |_| true).unwrap();
         let stopped = until_or_exited(&mut child, |c| c, &path, "late", Duration::ZERO, |_| false);
         assert!(matches!(stopped, Err(Stopped::Limit(ref m)) if m.contains("late did not happen")));
         child.kill().unwrap();
@@ -254,7 +289,7 @@ mod tests {
         let error = lock_free(&path, Duration::ZERO).expect_err("held");
         assert!(error.contains("coming free did not happen"), "{error}");
         drop(held);
-        lock_free(&path, LONG).unwrap();
+        lock_free(&path, time_left()).unwrap();
     }
 
     #[test]
@@ -263,9 +298,9 @@ mod tests {
         let pid = child.id();
         assert!(pid_gone(pid, Duration::ZERO).is_err());
         drop(child.stdin.take());
-        pid_gone(pid, LONG).unwrap();
+        pid_gone(pid, time_left()).unwrap();
         assert!(matches!(
-            exit_within(child, LONG).unwrap(),
+            exit_within(child, time_left()).unwrap(),
             Exit::Exited(status) if status.success()
         ));
     }

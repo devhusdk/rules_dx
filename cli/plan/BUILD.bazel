@@ -244,6 +244,7 @@ rust_test(
         "//cli/source_stamp:dx_source_stamp",
         "//cli/test_git:dx_test_git",
         "//cli/test_scratch:dx_test_scratch",
+        "//cli/test_wait:dx_test_wait",
         "//cli/tree_digest:dx_tree_digest",
         "//cli/update:dx_update",
         "//cli/worktree:dx_worktree",

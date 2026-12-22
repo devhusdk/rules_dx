@@ -30,6 +30,16 @@ fn settle_after_skipped_launch(scratch: &Path) {
     assert!(done.exists(), "the sentinel probe never finished");
 }
 
+// Why: the drain limit under test also cuts off the copy of the child's own output, so the child stays until that output has arrived.
+fn open_once_copied(sink: &Sink, expected: &[u8], gate: &Path) -> impl Fn() -> Option<i32> {
+    move || {
+        if !gate.exists() && sink.bytes() == expected {
+            fs::write(gate, b"").expect("open the main gate");
+        }
+        None
+    }
+}
+
 #[test]
 fn streamed_stop_before_launch_never_spawns() {
     let _fork = dx_testing::forking();
@@ -60,7 +70,7 @@ fn streamed_stop_kills_an_owned_tree_that_ignores_it() {
         scratch.path(),
         probe_argv(&[
             "--spawn-descendant",
-            "--descendant-sleep-ms=30000",
+            "--descendant-hold",
             &format!("--descendant-alive-lock={}", lock.display()),
             &format!("--descendant-marker={}", marker.display()),
         ]),
@@ -80,21 +90,25 @@ fn streamed_drain_is_bounded_when_a_descendant_keeps_stdout() {
     let _fork = dx_testing::forking();
     let scratch = dx_test_scratch::tempdir("dx-lifecycle-");
     let (lock, marker) = lock_and_marker(scratch.path(), "descendant");
+    let gate = scratch.path().join("main.gate");
     let sink = Sink::default();
     let spec = streamed(
         scratch.path(),
         probe_argv(&[
             "--stdout-text=first",
             "--detached-descendant",
-            "--descendant-sleep-ms=30000",
+            "--descendant-hold",
             &format!("--descendant-alive-lock={}", lock.display()),
             &format!("--descendant-marker={}", marker.display()),
+            "--hold",
+            &format!("--gate={}", gate.display()),
         ]),
         &sink,
         StreamGroup::Owned,
     );
+    let exit_once_copied = open_once_copied(&sink, b"first", &gate);
     assert_eq!(
-        run_streamed(spec, STREAM_BUDGET, &never).expect("probe runs"),
+        run_streamed(spec, STREAM_BUDGET, &exit_once_copied).expect("probe runs"),
         StreamOutcome::Exited(Exit::Code(0))
     );
     assert_cut_short(&lock, &marker);
@@ -112,7 +126,7 @@ fn streamed_stop_with_both_streams_forwarded_kills_the_owned_tree() {
         scratch.path(),
         probe_argv(&[
             "--spawn-descendant",
-            "--descendant-sleep-ms=30000",
+            "--descendant-hold",
             &format!("--descendant-alive-lock={}", lock.display()),
             &format!("--descendant-marker={}", marker.display()),
         ]),
@@ -133,6 +147,7 @@ fn streamed_drain_is_bounded_when_a_descendant_keeps_stderr() {
     let _fork = dx_testing::forking();
     let scratch = dx_test_scratch::tempdir("dx-lifecycle-");
     let (lock, marker) = lock_and_marker(scratch.path(), "descendant");
+    let gate = scratch.path().join("main.gate");
     let out = Sink::default();
     let err = Sink::default();
     let mut spec = streamed_both(
@@ -140,17 +155,20 @@ fn streamed_drain_is_bounded_when_a_descendant_keeps_stderr() {
         probe_argv(&[
             "--stderr-text=first",
             "--detached-descendant",
-            "--descendant-sleep-ms=30000",
+            "--descendant-hold",
             &format!("--descendant-alive-lock={}", lock.display()),
             &format!("--descendant-marker={}", marker.display()),
+            "--hold",
+            &format!("--gate={}", gate.display()),
         ]),
         &out,
         &err,
         StreamGroup::Owned,
     );
     spec.stdout = StreamOutput::Inherit;
+    let exit_once_copied = open_once_copied(&err, b"first", &gate);
     assert_eq!(
-        run_streamed(spec, STREAM_BUDGET, &never).expect("probe runs"),
+        run_streamed(spec, STREAM_BUDGET, &exit_once_copied).expect("probe runs"),
         StreamOutcome::Exited(Exit::Code(0))
     );
     assert_cut_short(&lock, &marker);
@@ -170,10 +188,10 @@ fn streamed_stop_during_drain_cleans_up_the_owned_descendant() {
         scratch.path(),
         probe_argv(&[
             "--detached-descendant",
-            "--descendant-sleep-ms=30000",
+            "--descendant-hold",
             &format!("--descendant-alive-lock={}", lock.display()),
             &format!("--descendant-marker={}", marker.display()),
-            "--sleep-ms=30000",
+            "--hold",
             &format!("--gate={}", main_gate.display()),
             &format!("--alive-lock={}", main_lock.display()),
             &format!("--marker={}", main_marker.display()),
@@ -206,11 +224,11 @@ fn streamed_terminal_stop_during_drain_returns_without_waiting() {
         scratch.path(),
         probe_argv(&[
             "--detached-descendant",
-            "--descendant-sleep-ms=30000",
+            "--descendant-hold",
             &format!("--descendant-alive-lock={}", lock.display()),
             &format!("--descendant-marker={}", marker.display()),
             &format!("--descendant-gate={}", gate.display()),
-            "--sleep-ms=30000",
+            "--hold",
             &format!("--gate={}", main_gate.display()),
             &format!("--alive-lock={}", main_lock.display()),
             &format!("--marker={}", main_marker.display()),
@@ -279,7 +297,7 @@ fn streamed_self_exit_stops_the_rest_of_the_owned_group() {
     let (lock, marker) = lock_and_marker(scratch.path(), "leftover");
     let sink = Sink::default();
     let script = format!(
-        "mkfifo '{up}' || exit 9; '{probe}' --alive-lock='{lock}' --marker='{marker}' --stdout-text=up --sleep-ms=30000 >'{up}' 2>/dev/null & head -c 2 '{up}' >/dev/null; exit 0",
+        "mkfifo '{up}' || exit 9; '{probe}' --alive-lock='{lock}' --marker='{marker}' --stdout-text=up --hold >'{up}' 2>/dev/null & head -c 2 '{up}' >/dev/null; exit 0",
         probe = dx_testing::process_probe().display(),
         lock = lock.display(),
         marker = marker.display(),
@@ -308,7 +326,7 @@ fn streamed_self_exit_stops_a_descendant_holding_stdout() {
         scratch.path(),
         probe_argv(&[
             "--detached-descendant",
-            "--descendant-sleep-ms=30000",
+            "--descendant-hold",
             &format!("--descendant-alive-lock={}", lock.display()),
             &format!("--descendant-marker={}", marker.display()),
         ]),
@@ -334,7 +352,7 @@ fn streamed_self_exit_leaves_a_detached_server_running() {
         probe_argv(&[
             "--detached-descendant",
             "--descendant-own-group",
-            "--descendant-sleep-ms=30000",
+            "--descendant-hold",
             &format!("--descendant-alive-lock={}", lock.display()),
             &format!(
                 "--descendant-gate={}",
@@ -363,7 +381,7 @@ fn streamed_withdraw_terminates_the_owned_tree() {
         scratch.path(),
         probe_argv(&[
             "--spawn-descendant",
-            "--descendant-sleep-ms=30000",
+            "--descendant-hold",
             &format!("--descendant-alive-lock={}", lock.display()),
             &format!("--descendant-marker={}", marker.display()),
         ]),
@@ -386,7 +404,7 @@ fn streamed_withdraw_kills_a_tree_that_ignores_sigterm() {
     let (lock, marker) = lock_and_marker(scratch.path(), "child");
     let sink = Sink::default();
     let script = format!(
-        "trap '' TERM; exec '{probe}' --alive-lock='{lock}' --marker='{marker}' --sleep-ms=30000",
+        "trap '' TERM; exec '{probe}' --alive-lock='{lock}' --marker='{marker}' --hold",
         probe = dx_testing::process_probe().display(),
         lock = lock.display(),
         marker = marker.display(),
@@ -445,7 +463,7 @@ fn a_stop_seen_after_spawning_cancels_the_run() {
     let sink = Sink::default();
     let spec = streamed(
         scratch.path(),
-        probe_argv(&["--sleep-ms=30000"]),
+        probe_argv(&["--hold"]),
         &sink,
         StreamGroup::Owned,
     );

@@ -1,7 +1,6 @@
 extern crate alloc;
 
 use alloc::collections::BTreeMap;
-use core::time::Duration;
 use std::fs;
 use std::path::Path;
 
@@ -89,8 +88,7 @@ fn init(root: &Path, licenses: &[String]) -> Result<dx_testing::Run, String> {
     for id in licenses {
         let _accepted = command.args(["--accept-license", id]);
     }
-    dx_testing::run_command(&mut command, Duration::from_secs(60))
-        .map_err(|error| format!("dx init --apply: {error}"))
+    dx_testing::run_command(&mut command).map_err(|error| format!("dx init --apply: {error}"))
 }
 
 fn differences(files: &BTreeMap<String, String>, root: &Path) -> Vec<String> {

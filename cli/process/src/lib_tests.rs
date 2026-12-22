@@ -1368,7 +1368,7 @@ fn version_line_of_a_missing_tool_is_none() {
 #[test]
 fn first_line_within_ends_early_when_stopped() {
     let _fork = dx_testing::forking();
-    let argv = os_argv(probe_argv(&["--stdout-text=late", "--sleep-ms=5000"]));
+    let argv = os_argv(probe_argv(&["--stdout-text=late", "--hold"]));
     assert_eq!(first_line_within(argv, &|| Some(15i32)), None);
 }
 

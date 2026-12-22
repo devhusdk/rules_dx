@@ -21,14 +21,8 @@
     "windows_x86_64"
   ],
   "pins": [],
-  "entry_points": [
-    "helm_library"
-  ],
   "quality": {
     "bzl": "kubernetes/private/quality:kubernetes.bzl",
-    "classes": [
-      "helm"
-    ],
     "defaults": {
       "audit": [],
       "format": [],

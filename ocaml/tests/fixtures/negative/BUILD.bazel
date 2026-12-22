@@ -5,7 +5,7 @@ load("//ocaml/private/rules:binary.bzl", binary_rule = "ocaml_binary")
 load("//ocaml/private/rules:library.bzl", library_rule = "ocaml_library")
 load("//ocaml/private/rules:module.bzl", module_rule = "ocaml_module")
 load("//ocaml/private/rules:signature.bzl", signature_rule = "ocaml_signature")
-load("//ocaml/tests/fixtures/negative:negative_tests.bzl", "ocaml_archive_test", "ocaml_compile_input_test", "ocaml_hermetic_link_test", "ocaml_link_archive_test")
+load("//ocaml/tests/fixtures/negative:negative_tests.bzl", "ocaml_archive_test", "ocaml_bytecode_path_mapped_test", "ocaml_compile_input_test", "ocaml_hermetic_link_test", "ocaml_link_archive_test")
 load("//tools/testing:action_input.bzl", "LINUX_X86_64", "action_input_test")
 load("//tools/testing:path_mapping.bzl", "path_mapped_actions_test")
 
@@ -268,5 +268,23 @@ action_input_test(
     file = "lib/ocaml/stdlib.cmi",
     mnemonic = "LinkOCamlExecutable",
     present = False,
+    target = ":rule_app",
+)
+
+ocaml_bytecode_path_mapped_test(
+    name = "rule_bytecode_module_is_path_mapped_test",
+    mnemonic = "CompileOCamlModule",
+    target = ":rule_declared_dep",
+)
+
+ocaml_bytecode_path_mapped_test(
+    name = "rule_bytecode_archive_is_path_mapped_test",
+    mnemonic = "ArchiveOCamlLibrary",
+    target = ":rule_pair",
+)
+
+ocaml_bytecode_path_mapped_test(
+    name = "rule_bytecode_link_is_path_mapped_test",
+    mnemonic = "LinkOCamlExecutable",
     target = ":rule_app",
 )

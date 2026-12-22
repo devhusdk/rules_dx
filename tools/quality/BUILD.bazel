@@ -12,6 +12,7 @@ write_file(
     name = "tools_registry",
     out = "tools_registry.bzl.out",
     content = tools_registry_bzl().splitlines() + [""],
+    newline = "unix",
     visibility = ["//core/quality:__pkg__"],
 )
 

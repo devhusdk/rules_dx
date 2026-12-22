@@ -1,6 +1,6 @@
 """Validators for the hackage deploy rule."""
 
-load(":validate.bzl", "ALNUM", "charset_error", "suffix_error")
+load(":validate.bzl", "ALNUM", "charset_error")
 
 visibility("private")
 
@@ -28,15 +28,4 @@ def hackage_version_error(version):
         _VALID_VERSION_CHARS,
         "a non-empty version (for example '0.1.0')",
         "only [0-9.]",
-    )
-
-def hackage_sdist_error(filename):
-    """Validates one sdist filename value."""
-    return suffix_error(
-        "hackage_deploy",
-        "sdist",
-        filename,
-        ".tar.gz",
-        "a non-empty .tar.gz filename",
-        "a filename ending in .tar.gz",
     )

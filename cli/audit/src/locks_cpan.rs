@@ -5,7 +5,7 @@ use dx_error::DxError;
 
 #[inline]
 pub fn parse_cpanfile_snapshot(input: &str) -> Result<Vec<LockedPackage>, DxError> {
-    let text = locks::strip_bom(input);
+    let text = locks::conflict_free(input)?;
     let mut in_distributions = false;
     let mut out = Vec::new();
     for raw in text.lines() {

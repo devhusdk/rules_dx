@@ -1,8 +1,6 @@
 extern crate alloc;
 
 use alloc::collections::{BTreeMap, BTreeSet};
-use core::error;
-use core::fmt;
 use core::time::Duration;
 use std::env;
 use std::path::Path;
@@ -18,70 +16,30 @@ const DIR: &str = "tools/docs/support_matrix";
 const USAGE: &str = "usage: row_tests <bazel> <platform> [bazel flags]";
 const BAZEL_TIMEOUT: Duration = Duration::from_mins(30);
 
-#[derive(Debug)]
+#[derive(Debug, thiserror::Error)]
 enum RowTestsError {
-    Bazel {
-        verb: String,
-        stderr: String,
-    },
-    NoRule {
-        line: String,
-    },
+    #[error("bazel {verb} failed: {stderr}")]
+    Bazel { verb: String, stderr: String },
+    #[error("no rule in {line}")]
+    NoRule { line: String },
+    #[error("run with bazel run so BUILD_WORKSPACE_DIRECTORY is set")]
     NoWorkspace,
+    #[error("bad query line {line}: {source}")]
     QueryLine {
         line: String,
         source: serde_json::Error,
     },
+    #[error("serialize {path}: {source}")]
     Serialize {
         path: String,
         source: serde_json::Error,
     },
-    Spawn {
-        program: String,
-        source: RunError,
-    },
+    #[error("run {program}: {source}")]
+    Spawn { program: String, source: RunError },
+    #[error("{USAGE}")]
     Usage,
+    #[error(transparent)]
     Write(PathIoError),
-}
-
-impl fmt::Display for RowTestsError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match *self {
-            Self::Usage => f.write_str(USAGE),
-            Self::NoWorkspace => {
-                f.write_str("run with bazel run so BUILD_WORKSPACE_DIRECTORY is set")
-            }
-            Self::Spawn {
-                ref program,
-                ref source,
-            } => write!(f, "run {program}: {source}"),
-            Self::Bazel {
-                ref verb,
-                ref stderr,
-            } => write!(f, "bazel {verb} failed: {stderr}"),
-            Self::QueryLine {
-                ref line,
-                ref source,
-            } => write!(f, "bad query line {line}: {source}"),
-            Self::NoRule { ref line } => write!(f, "no rule in {line}"),
-            Self::Serialize {
-                ref path,
-                ref source,
-            } => write!(f, "serialize {path}: {source}"),
-            Self::Write(ref source) => source.fmt(f),
-        }
-    }
-}
-
-impl error::Error for RowTestsError {
-    fn source(&self) -> Option<&(dyn error::Error + 'static)> {
-        match *self {
-            Self::Spawn { ref source, .. } => Some(source),
-            Self::QueryLine { ref source, .. } | Self::Serialize { ref source, .. } => Some(source),
-            Self::Write(ref source) => Some(source),
-            Self::Usage | Self::NoWorkspace | Self::Bazel { .. } | Self::NoRule { .. } => None,
-        }
-    }
 }
 
 fn bazel(

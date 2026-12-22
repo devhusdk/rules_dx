@@ -5,7 +5,7 @@ extern crate alloc;
 mod lib_tests;
 mod relativize;
 use alloc::collections::{BTreeMap, BTreeSet, VecDeque};
-use core::fmt::{self, Write as _};
+use core::fmt::Write as _;
 
 use alloc::collections::btree_map;
 use documentation_ir::proto::{DocIr, Relations, SourceRef, Symbol, SymbolKind, Visibility};
@@ -36,78 +36,39 @@ pub struct Source {
     pub generated: bool,
 }
 
-#[derive(Debug)]
+#[derive(Debug, thiserror::Error)]
 pub enum RustExtractError {
+    #[error("re-export name '{base}' collides with '{other}' in the same namespace")]
     Collision { base: String, other: String },
+    #[error("entry index {index} out of range")]
     EntryOutOfRange { index: usize },
+    #[error("entry {index} has no final id")]
     EntryWithoutId { index: usize },
+    #[error("rustdoc JSON documents '{found}', not crate '{krate}'")]
     ForeignCrate { found: String, krate: String },
+    #[error(
+        "rustdoc JSON format_version {} is not the supported {FORMAT_VERSION}",
+        format_version_text(*.found)
+    )]
     FormatVersion { found: Option<u64> },
-    Malformed(serde_json::Error),
+    #[error("malformed rustdoc JSON: {0}")]
+    Malformed(#[source] serde_json::Error),
+    #[error("crate '{krate}' has no public API")]
     NoPublicApi { krate: String },
+    #[error("rustdoc JSON has no root module")]
     NoRoot,
+    #[error("source '{file}' of '{item}' is not a crate source")]
     NotCrateSource { file: String, item: String },
+    #[error(transparent)]
     Read(PathIoError),
+    #[error(transparent)]
     Sources(SourcesError),
+    #[error(transparent)]
     Write(WriteShardError),
 }
 
-impl fmt::Display for RustExtractError {
-    #[inline]
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match *self {
-            Self::Collision {
-                ref base,
-                ref other,
-            } => write!(
-                f,
-                "re-export name '{base}' collides with '{other}' in the same namespace"
-            ),
-            Self::EntryOutOfRange { index } => write!(f, "entry index {index} out of range"),
-            Self::EntryWithoutId { index } => write!(f, "entry {index} has no final id"),
-            Self::ForeignCrate {
-                ref found,
-                ref krate,
-            } => write!(f, "rustdoc JSON documents '{found}', not crate '{krate}'"),
-            Self::FormatVersion { found: Some(found) } => write!(
-                f,
-                "rustdoc JSON format_version {found} is not the supported {FORMAT_VERSION}"
-            ),
-            Self::FormatVersion { found: None } => write!(
-                f,
-                "rustdoc JSON format_version none is not the supported {FORMAT_VERSION}"
-            ),
-            Self::Malformed(ref error) => write!(f, "malformed rustdoc JSON: {error}"),
-            Self::NoPublicApi { ref krate } => write!(f, "crate '{krate}' has no public API"),
-            Self::NoRoot => f.write_str("rustdoc JSON has no root module"),
-            Self::NotCrateSource { ref file, ref item } => {
-                write!(f, "source '{file}' of '{item}' is not a crate source")
-            }
-            Self::Read(ref error) => error.fmt(f),
-            Self::Sources(ref error) => error.fmt(f),
-            Self::Write(ref error) => error.fmt(f),
-        }
-    }
-}
-
-impl core::error::Error for RustExtractError {
-    #[inline]
-    fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
-        match *self {
-            Self::Malformed(ref error) => Some(error),
-            Self::Read(ref error) => Some(error),
-            Self::Sources(ref error) => Some(error),
-            Self::Write(ref error) => Some(error),
-            Self::Collision { .. }
-            | Self::EntryOutOfRange { .. }
-            | Self::EntryWithoutId { .. }
-            | Self::ForeignCrate { .. }
-            | Self::FormatVersion { .. }
-            | Self::NoPublicApi { .. }
-            | Self::NoRoot
-            | Self::NotCrateSource { .. } => None,
-        }
-    }
+fn format_version_text(found: Option<u64>) -> String {
+    found.map_or_else(|| "none".to_owned(), |version| version.to_string())
 }
 
 type Pos = (String, u64, u64);

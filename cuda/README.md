@@ -32,16 +32,20 @@ nvcc warnings fail the build by default. `cuda_library`, `cuda_objects`,
 
 ```text
 -Werror=all-warnings,cross-execution-space-call
--Wreorder -Wdefault-stream-launch -Wmissing-launch-bounds
--Wext-lambda-captures-this --display-error-number
+-Wreorder -Wdefault-stream-launch -Wext-lambda-captures-this
+--display-error-number
 ```
 
-Give every kernel `__launch_bounds__` and every launch an explicit stream:
+On Linux nvcc also passes the host compiler
+`-Wall -Wextra -Wshadow -Wconversion -Wcast-qual -Wundef`. With clang,
+`-Wconversion` rejects a signed grid size, so cast it to `unsigned int`.
+
+Give every launch an explicit stream:
 
 ```cuda
 __global__ void __launch_bounds__(256) saxpy(int n, float a, const float* x, float* y);
 
-saxpy<<<(n + 255) / 256, 256, 0, stream>>>(n, a, x, y);
+saxpy<<<static_cast<unsigned int>((n + 255) / 256), 256, 0, stream>>>(n, a, x, y);
 ```
 
 On one target, set `warnings_as_errors = False` to keep the warnings but not
@@ -57,6 +61,11 @@ fails on `-w`, `--disable-warnings`, `-Wno-*`, `--diag-suppress`,
 `--expt-relaxed-constexpr`, `--use_fast_math` and the MSVC `/w`, `/W0` and
 `/wd*`, also when passed on through `-Xcompiler`, `-Xcudafe` or `-Xptxas`. Fix
 the code instead.
+
+`clang_tidy` fails when code ignores a `cudaError_t`, `CUresult`,
+`cublasStatus_t`, `cufftResult` or `curandStatus_t` that a call returns. It
+does not see calls whose name a CUDA header replaces with a macro, such as
+`cublasSaxpy`.
 
 ### GPU tests
 

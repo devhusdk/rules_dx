@@ -1082,11 +1082,12 @@ fn report_write_failures_name_the_destination_and_one_fix_per_kind() {
     #[cfg(unix)]
     let mut cases = cases;
     #[cfg(unix)]
-    if !dx_test_scratch::running_as_root() {
+    {
         use std::os::unix::fs::PermissionsExt as _;
         let locked = root.join("locked");
         fs::create_dir_all(&locked).expect("mkdir");
         fs::set_permissions(&locked, fs::Permissions::from_mode(0o500)).expect("chmod");
+        dx_test_scratch::obey_permissions();
         cases.push((
             Destination::File("locked/out.sarif".to_owned()),
             format!(
@@ -1125,7 +1126,7 @@ fn report_write_failures_name_the_destination_and_one_fix_per_kind() {
         .collect();
     left.sort();
     let mut expected = vec!["taken"];
-    if cfg!(unix) && !dx_test_scratch::running_as_root() {
+    if cfg!(unix) {
         expected.insert(0, "locked");
     }
     assert_eq!(left, expected, "no report or staging file is left");
@@ -1185,7 +1186,7 @@ fn collect_targets_names_the_failure_by_stage() {
     let error = collect_targets(&bep, "dx_results", dir.path()).expect_err("absent");
     let message = error.message();
     assert_eq!(error.exit_code(), 1i32);
-    assert_eq!(bep_error_code(&error), CODE_UNREADABLE_BEP);
+    assert_eq!(bep_error_code(&error), ErrorCode::UnreadableBep);
     assert_eq!(
         message,
         format!(
@@ -1265,7 +1266,7 @@ fn frozen_summary_marks_only_frozen_invocations() {
 
 #[test]
 fn failure_events_report_a_broken_stdout() {
-    let failure = Failure::new("invalid_arguments", "boom", 2);
+    let failure = Failure::new(ErrorCode::InvalidArguments, "boom", 2);
     assert_eq!(
         emit_failure_events(&mut BrokenPipeWriter, &failure),
         Err(128i32 + 13i32)
@@ -1282,7 +1283,7 @@ fn operational_returns_broken_pipe_on_truncated_stdout() {
         &invocation,
         &mut BrokenPipeWriter,
         &mut err,
-        "launch_failed",
+        ErrorCode::LaunchFailed,
         "boom",
     );
     assert_eq!(code, 128i32 + 13i32);
@@ -1297,7 +1298,13 @@ fn report_dx_error_exits_by_kind_and_keeps_the_code() {
     ];
     for (error, exit, cause) in table {
         let (mut out, mut err) = (Vec::new(), Vec::new());
-        let got = report_dx_error(OutputMode::Json, &mut out, &mut err, "update.test", &error);
+        let got = report_dx_error(
+            OutputMode::Json,
+            &mut out,
+            &mut err,
+            ErrorCode::UpdateFailed,
+            &error,
+        );
         assert_eq!(got, exit, "{error}");
         let events: Vec<serde_json::Value> = String::from_utf8(out)
             .unwrap()
@@ -1315,9 +1322,10 @@ fn report_dx_error_exits_by_kind_and_keeps_the_code() {
             [
                 serde_json::json!({
                     "cause": cause,
-                    "code": "update.test",
+                    "code": "update_failed",
                     "event": "error",
                     "message": error.message(),
+                    "next": ErrorCode::UpdateFailed.step(),
                 }),
                 serde_json::json!({
                     "event": "command_finished",

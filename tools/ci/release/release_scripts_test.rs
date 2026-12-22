@@ -177,7 +177,7 @@ mod tests {
         let harness = Harness::new("haskell", "printf '%s\\n' wrapper.sh hpc_lcov");
         dx_testing::shell_script(&harness.work().join("root/hpc_lcov"), "");
         harness.stub("readelf", readelf);
-        harness.run("DX_HASKELL_TOOLS_SH", &[("HOST", "linux-arm64")])
+        harness.run("DX_HASKELL_TOOLS_SH", &[("PLATFORM", "linux_arm64")])
     }
 
     #[test]

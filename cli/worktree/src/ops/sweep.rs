@@ -2,9 +2,11 @@ use crate::bazelisk;
 use crate::host::{Host, OutputBase, Snapshot, download_stores, scan_downloads, scan_output_bases};
 use crate::pool::Pool;
 use core::hash::Hash;
+use dx_atomic_fs::path_io::if_exists;
 use dx_os_sys::fs::remove_install_base;
 use std::collections::HashMap;
 use std::fs;
+use std::io;
 use std::path::{Path, PathBuf};
 use std::time::UNIX_EPOCH;
 
@@ -20,6 +22,7 @@ const UNUSED_AFTER_SECS: u64 = 7 * DAY_SECS;
 const REPLACED_AFTER_SECS: u64 = DAY_SECS;
 const SWEEP_EVERY_SECS: u64 = DAY_SECS;
 const SWEEP_STAMP: &str = "bazel-sweep";
+const LABEL_FILE: &str = "build-label.txt";
 
 type RootLabel = (PathBuf, String);
 
@@ -32,7 +35,7 @@ pub(crate) fn sweep(pool: &Pool, host: &dyn Host) -> Option<Warning> {
     let pins = bazel_pins(
         pool,
         host.bazelisk().and_then(|tool| tool.pinned).as_deref(),
-    )?;
+    );
     let roots = host.output_roots(&servers);
     let bases = scan_output_bases(&roots);
     let builds = last_builds(host, &bases);
@@ -45,21 +48,30 @@ pub(crate) fn sweep(pool: &Pool, host: &dyn Host) -> Option<Warning> {
     );
     let unused = |used: u64| now.saturating_sub(used) >= UNUSED_AFTER_SECS;
     let known: Vec<String> = labels.keys().cloned().collect();
-    let pinned = bazelisk::pinned_labels(&pins, &known);
+    let pinned = bazelisk::pinned_labels(&pins.known, &known);
     let mut installs = 0usize;
     let mut replaced = 0usize;
+    let mut unread = Vec::new();
     for dir in unused_install_bases(&servers, &roots) {
         let Some(used) = install_used(&dir, &builds) else {
             continue;
         };
-        let key = root_label(&dir);
+        let Ok(key) = root_label(&dir) else {
+            if unused(used) {
+                unread.push(dir.join(LABEL_FILE).display().to_string());
+            }
+            continue;
+        };
         let newer = key
             .as_ref()
             .and_then(|key| newest_in_root.get(key))
             .is_some_and(|last| used < *last);
         let counter = if newer && now.saturating_sub(used) >= REPLACED_AFTER_SECS {
             &mut replaced
-        } else if unused(used) && !key.is_some_and(|(_, label)| pinned.contains(&label)) {
+        } else if pins.complete()
+            && unused(used)
+            && !key.is_some_and(|(_, label)| pinned.contains(&label))
+        {
             &mut installs
         } else {
             continue;
@@ -146,6 +158,20 @@ pub(crate) fn sweep(pool: &Pool, host: &dyn Host) -> Option<Warning> {
             slot_numbers(&free)
         ));
     }
+    if !pins.unresolved.is_empty() {
+        parts.push(format!(
+            "kept the Bazel versions and install bases unused for {} days, because dx cannot tell which version these need: {}",
+            UNUSED_AFTER_SECS / DAY_SECS,
+            pins.unresolved.join(", ")
+        ));
+    }
+    if !unread.is_empty() {
+        parts.push(format!(
+            "kept {} Bazel install base(s) whose version dx cannot read: {}",
+            unread.len(),
+            unread.join(", ")
+        ));
+    }
     (!parts.is_empty()).then(|| Warning {
         code: "bazel_unused",
         message: parts.join("; "),
@@ -191,15 +217,18 @@ fn install_uses(roots: &[PathBuf], builds: &HashMap<PathBuf, u64>) -> Vec<(RootL
         .flatten()
         .filter_map(|entry| {
             let dir = entry.ok()?.path();
-            Some((root_label(&dir)?, install_used(&dir, builds)?))
+            Some((root_label(&dir).ok()??, install_used(&dir, builds)?))
         })
         .collect()
 }
 
-fn root_label(install: &Path) -> Option<RootLabel> {
-    let text = fs::read_to_string(install.join("build-label.txt")).ok()?;
+fn root_label(install: &Path) -> io::Result<Option<RootLabel>> {
+    let text = if_exists(fs::read_to_string(install.join(LABEL_FILE)))?.unwrap_or_default();
     let label = text.trim();
-    (!label.is_empty()).then_some((install.parent()?.to_path_buf(), label.to_owned()))
+    Ok(install
+        .parent()
+        .filter(|_| !label.is_empty())
+        .map(|root| (root.to_path_buf(), label.to_owned())))
 }
 
 fn modified(path: &Path) -> Option<u64> {

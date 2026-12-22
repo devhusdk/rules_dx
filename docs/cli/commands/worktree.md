@@ -456,6 +456,10 @@ They delete a Bazel install already after a day without use when its output user
 recently used install of the same version. A build in any output base dx knows counts as use of the
 install it ran with.
 
+While dx cannot tell which Bazel version a checkout, `USE_BAZEL_VERSION` or another repository's pool needs, the
+daily cleanup keeps the versions and installs unused for 7 days and prints what it could not read or resolve. It
+also keeps and prints an install whose `build-label.txt` it cannot read.
+
 When dx cannot read one of your processes, both cleanups do less: low disk deletes no output base
 of a leased slot, and the daily cleanup deletes no output base at all. That is always so on Windows and
 inside a container, and on Linux while a command you started with `sudo` runs.

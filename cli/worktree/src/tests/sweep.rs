@@ -218,6 +218,100 @@ fn the_sweep_drops_bazel_versions_unused_for_a_week() {
     assert!(fetched.exists(), "a version fetched 3 days ago stays");
 }
 
+fn other_marker(fixture: &Fixture) -> PathBuf {
+    fixture.cache.join("other").join(".dx").join("repo")
+}
+
+type Unresolved = (&'static str, fn(&Fixture, &FakeHost) -> String);
+
+#[test]
+fn an_unknown_bazel_version_stops_only_the_cleanup_of_unused_versions() {
+    let cases: [Unresolved; 5] = [
+        ("unreadable version file", |fixture, _host| {
+            let slot = hand_checkout(fixture, "unreadable");
+            fs::write(slot.join(".bazelversion"), b"9.0.0 \xff\n").expect("version file");
+            let checkout = listed(&fixture.main, &slot).expect("listed");
+            checkout.path.display().to_string()
+        }),
+        ("unknown version", |fixture, _host| {
+            fs::write(fixture.main.join(".bazelversion"), "last_green\n").expect("version file");
+            fixture.pool().main.display().to_string()
+        }),
+        ("unknown variable", |_fixture, host| {
+            let mut tool = host.bazelisk.lock().expect("bazelisk");
+            tool.as_mut().expect("bazelisk").pinned = Some("last_green".to_owned());
+            "USE_BAZEL_VERSION".to_owned()
+        }),
+        ("unreadable pool marker", |fixture, _host| {
+            let marker = other_marker(fixture);
+            fs::create_dir_all(&marker).expect("marker");
+            marker.display().to_string()
+        }),
+        ("empty pool marker", |fixture, _host| {
+            dx_test_scratch::write(&fixture.cache, "other/.dx/repo", "").expect("marker");
+            other_marker(fixture).display().to_string()
+        }),
+    ];
+    for (name, spoil) in cases {
+        let fixture = Fixture::new();
+        let pool = fixture.pool();
+        let (host, home) = bazelisk_host(&fixture, "9.1.0\n");
+        let named_by = spoil(&fixture, &host);
+        let roots = roots_of(&fixture, &host);
+        let now = host.now();
+        let _newest = labelled_base(&roots, "newest", "9.1.0", now);
+        let replaced = labelled_base(&roots, "replaced", "9.1.0", now - DAY);
+        let orphan = orphan_base(&host, &roots, "orphan", &fixture.cache.join("gone"));
+        let unused = [
+            labelled_base(&roots, "unused", "9.0.0", now - 8 * DAY),
+            bazel_binary(&home, "bazelbuild", "9.0.0", "aa"),
+        ];
+        let kept = format!(
+            "kept the Bazel versions and install bases unused for 7 days, because dx cannot tell \
+             which version these need: {named_by}"
+        );
+        let first = ops::sweep(&pool, &host).expect("a sweep message");
+        assert_eq!(
+            first.message,
+            format!(
+                "removed 1 Bazel install base(s) replaced by a newer one of the same version; \
+                 removed 1 orphaned output base(s); {kept}"
+            ),
+            "{name}"
+        );
+        assert!(!replaced.exists() && emptied(&orphan), "{name}");
+        host.advance(DAY);
+        let next = ops::sweep(&pool, &host).expect("a sweep message");
+        assert_eq!(next.message, kept, "{name}");
+        for dir in &unused {
+            assert!(dir.exists(), "{name}: {}", dir.display());
+        }
+    }
+}
+
+#[test]
+fn the_sweep_keeps_and_names_an_unused_install_base_whose_label_it_cannot_read() {
+    let fixture = Fixture::new();
+    let pool = fixture.pool();
+    let (host, _home) = bazelisk_host(&fixture, "9.1.0\n");
+    let roots = roots_of(&fixture, &host);
+    let now = host.now();
+    let unread = labelled_base(&roots, "unread", "9.1.0", now - 8 * DAY);
+    let label = unread.join("build-label.txt");
+    fs::write(&label, b"9.1.0 \xff").expect("label");
+    dx_test_scratch::set_modified(&unread, at(now - 8 * DAY)).expect("age");
+    let unlabelled = install_base_at(&roots, "unlabelled", at(now - 8 * DAY));
+    let warning = ops::sweep(&pool, &host).expect("a sweep message");
+    assert_eq!(
+        warning.message,
+        format!(
+            "{MESSAGE_BASES}; kept 1 Bazel install base(s) whose version dx cannot read: {}",
+            label.display()
+        )
+    );
+    assert!(unread.exists() && !unlabelled.exists());
+}
+
 #[test]
 fn the_sweep_runs_at_most_once_a_day() {
     let fixture = Fixture::new();

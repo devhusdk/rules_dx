@@ -351,24 +351,55 @@ pub(super) fn unpinned_bazel(pool: &Pool, host: &dyn Host) -> Vec<Binary> {
     let Some(tool) = host.bazelisk() else {
         return Vec::new();
     };
-    bazel_pins(pool, tool.pinned.as_deref())
-        .map(|pins| bazelisk::unpinned(&tool.home, &pins, host.now()))
-        .unwrap_or_default()
+    let pins = bazel_pins(pool, tool.pinned.as_deref());
+    if !pins.complete() {
+        return Vec::new();
+    }
+    bazelisk::unpinned(&tool.home, &pins.known, host.now())
 }
 
-pub(super) fn bazel_pins(pool: &Pool, pinned: Option<&str>) -> Option<Vec<Pin>> {
-    let mut pins = Vec::new();
-    if let Some(value) = pinned {
-        pins.push(bazelisk::pin(value)?);
+#[derive(Debug, Default)]
+pub(super) struct Pins {
+    pub known: Vec<Pin>,
+    pub unresolved: Vec<String>,
+}
+
+impl Pins {
+    fn add(&mut self, pin: Option<Pin>, named_by: impl FnOnce() -> String) {
+        match pin {
+            Some(pin) => self.known.push(pin),
+            None => self.unresolved.push(named_by()),
+        }
     }
-    for each in pool.pools() {
-        for checkout in each.checkouts().ok()? {
-            if !checkout.bare && checkout.path.is_dir() {
-                pins.push(bazelisk::checkout_pin(&checkout.path)?);
+
+    pub(super) const fn complete(&self) -> bool {
+        self.unresolved.is_empty() && !self.known.is_empty()
+    }
+}
+
+pub(super) fn bazel_pins(pool: &Pool, pinned: Option<&str>) -> Pins {
+    let mut pins = Pins::default();
+    if let Some(value) = pinned {
+        pins.add(bazelisk::pin(value), || "USE_BAZEL_VERSION".to_owned());
+    }
+    for found in pool.pools() {
+        let listed = found.and_then(|each| each.checkouts().map_err(|_error| each.main));
+        let checkouts = match listed {
+            Ok(checkouts) => checkouts,
+            Err(unread) => {
+                pins.add(None, || unread.display().to_string());
+                continue;
+            }
+        };
+        for checkout in checkouts {
+            if !checkout.bare && !is_gone(&checkout.path) {
+                pins.add(bazelisk::checkout_pin(&checkout.path), || {
+                    checkout.path.display().to_string()
+                });
             }
         }
     }
-    (!pins.is_empty()).then_some(pins)
+    pins
 }
 
 pub(super) fn drop_binary(host: &dyn Host, binary: &Binary) -> bool {

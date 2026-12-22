@@ -3,6 +3,7 @@ use core::sync::atomic::Ordering;
 use core::time::Duration;
 use dx_atomic_fs::lease;
 use dx_atomic_fs::lease::ExclusiveLease;
+use dx_atomic_fs::path_io::if_exists;
 #[cfg(unix)]
 use dx_process_core::procs;
 #[cfg(unix)]
@@ -350,25 +351,44 @@ impl Pool {
         })
     }
 
-    pub(crate) fn pools(&self) -> Vec<Self> {
+    pub(crate) fn pools(&self) -> Vec<Result<Self, PathBuf>> {
         let Some(cache_base) = self.base.parent() else {
             return Vec::new();
         };
-        let Ok(entries) = fs::read_dir(cache_base) else {
-            return Vec::new();
+        let Ok(entries) = if_exists(fs::read_dir(cache_base)) else {
+            return vec![Err(cache_base.to_path_buf())];
         };
         entries
-            .filter_map(Result::ok)
+            .into_iter()
+            .flatten()
             .filter_map(|entry| {
-                let base = entry.path();
-                let main = marker_path(&fs::read(state::dx_dir(&base).join("repo")).ok()?)?;
-                main.is_dir().then_some(Self {
-                    base,
-                    lock_wait: self.lock_wait,
-                    main,
-                })
+                entry.map_or_else(
+                    |_unread| Some(Err(cache_base.to_path_buf())),
+                    |found| self.sibling(found.path()).transpose(),
+                )
             })
             .collect()
+    }
+
+    fn sibling(&self, base: PathBuf) -> Result<Option<Self>, PathBuf> {
+        let marker = state::dx_dir(&base).join("repo");
+        let Ok(read) = if_exists(fs::read(&marker)) else {
+            return Err(marker);
+        };
+        let Some(bytes) = read else {
+            return Ok(None);
+        };
+        let Some(main) = marker_path(&bytes) else {
+            return Err(marker);
+        };
+        let Ok(found) = if_exists(fs::metadata(&main)) else {
+            return Err(main);
+        };
+        Ok(found.is_some_and(|meta| meta.is_dir()).then_some(Self {
+            base,
+            lock_wait: self.lock_wait,
+            main,
+        }))
     }
 
     pub(crate) fn record(&self, slot: u32) -> Option<Record> {

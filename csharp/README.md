@@ -19,20 +19,24 @@ dx test //csharp/...
 
 ### NuGet packages
 
-List your packages in a `paket.dependencies` file. `dx update --apply` locks
-them into `nuget.lock.json`. Then declare the lock in your `MODULE.bazel`:
+List your packages in a `paket.dependencies` file. Then:
 
-```python
-nuget = use_extension("@rules_dx//csharp:extensions.bzl", "nuget")
-nuget.lock(
-    name = "nuget",
-    lock = "//third_party/dotnet:nuget.lock.json",
-)
-use_repo(nuget, "nuget")
-```
+1. In `MODULE.bazel`, declare the lock that step 2 writes:
 
-Depend on a package as `@nuget//<lowercase package id>`. `dx update nuget`
-moves the pins to newer versions.
+   ```starlark
+   nuget = use_extension("@rules_dx//csharp:extensions.bzl", "nuget")
+   nuget.lock(
+       name = "nuget",
+       lock = "//:nuget.lock.json",
+   )
+   use_repo(nuget, "nuget")
+   ```
+
+   `@nuget` is a hub: one Bazel repository that holds a target for every
+   locked package.
+2. Run `dx generate --apply`. It writes `nuget.lock.json` and `paket.lock`
+   beside `paket.dependencies`.
+3. Depend on a package as `@nuget//<lowercase package id>`.
 
 `csharp_proto_library` needs Google.Protobuf. Add
 `nuget Google.Protobuf 3.37.0` to `paket.dependencies` and put

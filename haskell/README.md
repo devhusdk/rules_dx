@@ -22,13 +22,21 @@ dx test //haskell/...
 You need a directory with `.cabal` files and a `cabal.project` that sets
 `index-state:`. Then:
 
-1. Run `dx update --apply`. It runs the pinned cabal-install 3.18.2.0 and
-   writes `cabal.project.freeze` and `cabal.lock.json`. This step needs
-   network access to Hackage.
-2. Run `dx generate --apply`. With `cabal.lock.json` beside the root
-   `cabal.project`, it adds the `cabal.lock` stanza for the `@hackage` hub
-   to `MODULE.bazel`. A hub is one Bazel repository that holds a target for
-   every locked package.
+1. In `MODULE.bazel`, declare the lock that step 2 writes:
+
+   ```starlark
+   cabal = use_extension("@rules_dx//haskell:extensions.bzl", "cabal")
+   cabal.lock(
+       name = "hackage",
+       lock = "//:cabal.lock.json",
+   )
+   use_repo(cabal, "hackage")
+   ```
+
+   `@hackage` is a hub: one Bazel repository that holds a target for every
+   locked package.
+2. Run `dx generate --apply`. It writes `cabal.project.freeze` and
+   `cabal.lock.json` beside `cabal.project`.
 3. Depend on `@hackage//:<package>` for a library, or on
    `@hackage//:<package>-exe-<name>` for an executable.
 

@@ -110,13 +110,16 @@ Build outputs and caches grow over time. `dx clean --bazel` frees disk; see
 
 ## Generated targets dx adds
 
-A dx macro adds targets next to yours. They show up in `bazel query`, error
-messages, and `--test_filter`. Do not reuse these names in the same package.
+A dx macro adds targets next to yours. They show up in `bazel query` and in
+error messages. Most take the name of your target plus a suffix, such as
+`<name>_upstream`. Depend on `<name>`, not on them, and do not reuse their
+names in the same package.
 
-- Every dx wrapper: `<name>_upstream`. Private.
-- `typescript_library`: `tsconfig_<name>.json` (generated file).
-- TypeScript tests: `<name>_ts`. Private.
-- Kotlin with `kotlinc_opts`: `<name>_kotlinc_opts`. Private.
+To list every target in a package:
+
+```sh
+bazel query --output=label_kind //hello:all
+```
 
 ## Next steps
 

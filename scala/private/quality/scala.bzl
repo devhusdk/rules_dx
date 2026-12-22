@@ -19,6 +19,7 @@ TOOLS = {
     "scalafix": {
         "capabilities": ["lint"],
         "config": real_config_flag("//config:config_scalafix"),
+        "jvm_entry": "scalafix.cli.Cli.main",
         "kind": "executable",
         "resources": "jvm_lint",
         "shard": "scala",

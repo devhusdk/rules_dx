@@ -74,7 +74,7 @@ public final class HostedTool {
     System.setErr(ERR.stream);
     try {
       LogManager.getLogManager().readConfiguration();
-      return CompilerLoader.within(classpath, loader -> invoke(loader, args));
+      return CompilerLoader.within(classpath, ToolLoader::new, loader -> invoke(loader, args));
     } catch (ReflectiveOperationException err) {
       throw new IOException("cannot run " + owner + "." + method, err);
     } finally {
@@ -98,6 +98,9 @@ public final class HostedTool {
           ? code
           : 0;
     } catch (InvocationTargetException thrown) {
+      if (thrown.getCause() instanceof ExitCall exit) {
+        return exit.code();
+      }
       ERR.stream.print("Exception in thread \"" + Thread.currentThread().getName() + "\" ");
       thrown.getCause().printStackTrace(ERR.stream);
       return 1;

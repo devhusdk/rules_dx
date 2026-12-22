@@ -13,6 +13,7 @@ visibility(["//android/tests/conformance", "//core/quality/testdata", "//java/te
 TOOLS = {
     "google_java_format": {
         "capabilities": ["format"],
+        "jvm_entry": "com.google.googlejavaformat.java.Main.main",
         "kind": "executable",
         "resources": "jvm_lint",
         "shard": "jvm",

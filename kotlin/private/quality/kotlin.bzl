@@ -10,6 +10,7 @@ TOOLS = {
     "detekt": {
         "capabilities": ["lint"],
         "config": real_config_flag("//config:config_detekt"),
+        "jvm_entry": "io.gitlab.arturbosch.detekt.cli.Main.main",
         "kind": "executable",
         "resources": "jvm_lint",
         "shard": "kotlin",
@@ -22,6 +23,7 @@ TOOLS = {
     },
     "ktfmt": {
         "capabilities": ["format"],
+        "jvm_entry": "com.facebook.ktfmt.cli.Main.main",
         "kind": "executable",
         "resources": "jvm_lint",
         "shard": "kotlin",

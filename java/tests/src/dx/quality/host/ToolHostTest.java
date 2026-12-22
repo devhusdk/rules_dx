@@ -27,6 +27,13 @@ public final class ToolHostTest {
     expect(ran.stdout().equals("3 a b"), "stdout is captured", ran.stdout());
     expect(ran.stderr().equals("err"), "stderr is captured", ran.stderr());
 
+    final Ran exited = run(HostedTool.of("dx.quality.host.FixtureTool.main", List.of(jar)), "4");
+    expect(exited.code() == 4, "System.exit ends the tool only", String.valueOf(exited.code()));
+    expect(
+        exited.stdout().equals("9223372036854775807") && exited.stderr().isEmpty(),
+        "an exit keeps what the tool printed before it",
+        exited.stdout() + exited.stderr());
+
     final Ran thrown = run(HostedTool.of("dx.quality.host.FixtureTool.fail", List.of(jar)), "boom");
     expect(thrown.code() == 1, "a throw is exit 1", String.valueOf(thrown.code()));
     expect(

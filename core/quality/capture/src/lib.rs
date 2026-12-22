@@ -278,11 +278,12 @@ fn text(value: OsString) -> Result<String, String> {
         .map_err(|raw| format!("not UTF-8: {}", raw.to_string_lossy()))
 }
 
-fn execute<I>(args: I) -> Result<i32, String>
-where
-    I: IntoIterator<Item = OsString>,
-{
-    let words = args.into_iter().map(text).collect::<Result<Vec<_>, _>>()?;
+fn execute(args: &[OsString]) -> Result<i32, String> {
+    let words = args
+        .iter()
+        .cloned()
+        .map(text)
+        .collect::<Result<Vec<_>, _>>()?;
     let request = parse(words).map_err(|error| format!("{error}\n{USAGE}"))?;
     let current = env::current_dir().map_err(|error| error.to_string())?;
     let cwd = text(current.into_os_string())?;
@@ -302,10 +303,7 @@ where
 
 #[inline]
 #[must_use]
-pub fn run_process<I>(args: I) -> i32
-where
-    I: IntoIterator<Item = OsString>,
-{
+pub fn run_process(args: &[OsString]) -> i32 {
     execute(args).unwrap_or_else(|error| {
         drop(writeln!(io::stderr(), "capture: {error}"));
         2i32

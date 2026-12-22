@@ -1,0 +1,27 @@
+load("@rules_dotnet//dotnet:defs.bzl", "csharp_library")
+load("//core/quality:fixtures.bzl", "real_source_target")
+load("//dotnet/private:benchmarkdotnet.bzl", "BENCHMARKDOTNET_CLOSURE")
+load("//tools/testing:module_srcs.bzl", "module_srcs")
+
+package(default_visibility = ["//:__subpackages__"])
+
+csharp_library(
+    name = "dx_bench_runner",
+    srcs = ["BenchRunner.cs"],
+    nullable = "enable",
+    target_frameworks = [
+        "net8.0",
+        "net9.0",
+        "net10.0",
+    ],
+    visibility = ["//visibility:public"],
+    deps = BENCHMARKDOTNET_CLOSURE,
+)
+
+real_source_target(
+    name = "corpus_starlark",
+    starlark_srcs = ["BUILD.bazel"],
+    tags = ["corpus"],
+)
+
+module_srcs(name = "module_srcs")

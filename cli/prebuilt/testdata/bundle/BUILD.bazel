@@ -1,6 +1,5 @@
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 
-# A two-file bundle laid out like a release tools bundle, for the bundle rule tests.
 filegroup(
     name = "files",
     srcs = glob(

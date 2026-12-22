@@ -18,8 +18,8 @@ import "pkg/x.proto";
 message M { string s = 1; }
 `
 	want := []string{"google/protobuf/timestamp.proto", "other/y.proto", "pkg/x.proto"}
-	if got := ParseImports([]byte(src)); !reflect.DeepEqual(got, want) {
-		t.Errorf("ParseImports = %v, want %v", got, want)
+	if got := Parse([]byte(src)).Imports; !reflect.DeepEqual(got, want) {
+		t.Errorf("Imports = %v, want %v", got, want)
 	}
 }
 
@@ -32,7 +32,7 @@ func TestHasService(t *testing.T) {
 		"message Service { string service = 1; }":        false,
 	}
 	for in, want := range cases {
-		if got := HasService([]byte(in)); got != want {
+		if got := Parse([]byte(in)).HasService; got != want {
 			t.Errorf("HasService(%q) = %v, want %v", in, got, want)
 		}
 	}

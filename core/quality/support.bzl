@@ -8,26 +8,16 @@ load(":tools.bzl", "TOOLS")
 
 visibility(["//core/...", "//tools/..."])
 
-SUPPORT_DEFAULTS = {
+_DEFAULTS = {
     "artifact": "pinned",
     "execution": "direct",
 }
 
 def support(**overrides):
     """Returns one support record with the shared defaults filled in."""
-    return dict(SUPPORT_DEFAULTS, **overrides)
+    return dict(_DEFAULTS, **overrides)
 
 _RAW_RECORDS = [support(**record) for tool in TOOLS for record in tool.support]
-
-def _record(family, tool, capability):
-    for record in _RAW_RECORDS:
-        if (record["family"], record["tool"], record["capability"]) == (family, tool, capability):
-            return record
-    fail("support: no record for %s %s %s" % (family, tool, capability))
-
-TERRAFORM_FORMAT_SUPPORT = _record("terraform", "terraform", "format")
-TERRAFORM_TYPECHECK_SUPPORT = _record("terraform", "terraform", "typecheck")
-TEXT_KEEP_SORTED_SUPPORT = _record("text", "keep_sorted", "lint")
 
 SUPPORT_PLATFORMS = TOOL_PLATFORMS + sorted(PLATFORM_FALLBACKS.keys())
 
@@ -40,20 +30,23 @@ def _pinned_platforms():
 
 _PINNED_PLATFORMS = _pinned_platforms()
 
-def with_platforms(record):
-    """Fills in the platforms of a record from the tool artifact table."""
-    if "platforms" in record:
-        return record
-    tool = record["tool"]
+def tool_platforms(tool):
+    """Returns the platforms the pinned artifacts of a tool run on, natively or emulated."""
     pinned = _PINNED_PLATFORMS.get(tool, [])
     platforms = [p for p in pinned if p in SUPPORT_PLATFORMS]
     for platform, source in PLATFORM_FALLBACKS.items():
         if source in pinned and platform not in platforms and tool in EMULATED_TOOLS.get(platform, []):
             platforms.append(platform)
-    unsupported = record.get("unsupported", {}).keys()
-    return dict(record, platforms = sorted([p for p in platforms if p not in unsupported]))
+    return sorted(platforms)
 
-SUPPORT_RECORDS = [with_platforms(record) for record in _RAW_RECORDS]
+def _with_platforms(record):
+    """Fills in the platforms of a record from the tool artifact table."""
+    if "platforms" in record:
+        return record
+    unsupported = record.get("unsupported", {}).keys()
+    return dict(record, platforms = [p for p in tool_platforms(record["tool"]) if p not in unsupported])
+
+SUPPORT_RECORDS = [_with_platforms(record) for record in _RAW_RECORDS]
 
 def _is_unbuilt(record):
     """Reports whether a record names a tool with no pinned build on any platform."""
@@ -165,25 +158,3 @@ def support_record_gap_error(record, wired):
     if record["artifact"] != "pinned":
         return prefix + " but has no pinned artifact"
     return ""
-
-def support_gap_error(wired):
-    """Returns the first wiring or pin gap across every support record."""
-    for record in SUPPORT_RECORDS:
-        err = support_record_gap_error(record, wired)
-        if err != "":
-            return err
-    return ""
-
-def is_support_tool(tool_id):
-    """Reports whether a tool carries an explicit support record."""
-    for record in SUPPORT_RECORDS:
-        if tool_id == record["tool"]:
-            return True
-    return False
-
-def support_state(tool_id):
-    """Returns the recorded support state for one tool, or unknown."""
-    for record in SUPPORT_RECORDS:
-        if tool_id == record["tool"]:
-            return record["state"]
-    return "unknown"

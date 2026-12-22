@@ -6,7 +6,6 @@ visibility("private")
 
 def _scala_impl(mctx):
     scala_toolchains(
-        fetch_sources = True,
         scala = True,
         scalatest = True,
     )

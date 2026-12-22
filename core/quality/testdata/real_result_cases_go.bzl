@@ -49,7 +49,7 @@ GO_CASES = [
     _go_case("errcheck", "lint", "assert", "//go/tests/fixtures/errcheck:assert", ["unchecked error", "assert.go"], []),
     _go_case("golint", "lint", "clean", "//go/tests/fixtures/golint:clean", ["errcheck", "govet", "staticcheck"], ["unchecked error", "non-constant format string", "SA4017"]),
     _go_case("golint", "lint", "dirty", "//go/tests/fixtures/golint:app", ["unchecked error", "non-constant format string", "app.go", "SA4017", "tagged_on.go"], ["gen.go"]),
-    _go_case("govet", "lint", "override", "//go/tests/fixtures/errcheck:dirty", ["unchecked error"], [], config = "tool_overrides"),
+    _go_case("errcheck", "lint", "override", "//go/tests/fixtures/errcheck:dirty", ["errcheck"], ["unchecked error"], config = "tool_overrides"),
     split_case("gofumpt", "format", "go", "clean", "//go/tests/conformance:conformance", "go/tests/conformance/greet.go", "file is not formatted", config = "default"),
     split_case("gofumpt", "format", "go", "unformatted", "//go/tests/conformance:format_dirty", "go/tests/conformance/format_dirty.go", "file is not formatted", config = "default"),
     split_case("modfmt", "format", "go", "clean", "//core/quality/testdata/split_sources:go_mod_clean", "core/quality/testdata/split_sources/mod_clean/go.mod", "file is not formatted", config = "default"),

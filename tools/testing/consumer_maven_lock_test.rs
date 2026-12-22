@@ -1,4 +1,4 @@
-use dx_nested::{CONSUMER_MAVEN_LOCK_ENV, consumer_maven};
+use dx_nested_core::{CONSUMER_MAVEN_LOCK_ENV, consumer_maven};
 use dx_testing::{read, rlocation};
 use serde_json::Value;
 use std::env;

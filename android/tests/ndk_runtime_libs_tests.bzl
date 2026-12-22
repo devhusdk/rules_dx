@@ -6,6 +6,8 @@ load("//android/private/sdk:archives.bzl", "NDK_RUNTIME_LIBS")
 load("//android/private/sdk:repos.bzl", "NDK_PREBUILT", "NDK_TOOL_SUFFIX")
 load("//core:platform_analysistest.bzl", "platform_analysistest")
 
+visibility(["//android/tests/fixtures/native_lib"])
+
 _NDK_TOOLS = ["clang", "ld.lld", "llvm-ar", "llvm-strip"]
 
 def _ndk_tool_host(path):
@@ -39,7 +41,7 @@ _ndk_runtime_libs_test = platform_analysistest(
     _ndk_runtime_libs_impl,
     attrs = {"mnemonics": attr.string_list(doc = "Action mnemonics that must run an NDK tool.")},
     config_settings = {
-        "//command_line_option:platforms": [str(Label("//android:android_device"))],
+        "//command_line_option:platforms": [str(Label("//android:arm64-v8a"))],
     },
 )
 

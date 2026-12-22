@@ -1,6 +1,7 @@
 use super::{Kind, OPT_IN_TAG, Record};
 use crate::resolve::{QueryFailure, ResolveError};
 use alloc::borrow::Cow;
+use alloc::collections::BTreeMap;
 use alloc::sync::Arc;
 use core::fmt;
 use core::marker::PhantomData;
@@ -88,15 +89,39 @@ fn not_json(detail: String, expression: &str) -> ResolveError {
     ResolveError::query(expression, QueryFailure::Output { detail })
 }
 
+fn raw_inputs(line: &Line<'_>) -> Option<(String, Vec<String>)> {
+    let rule = line.rule.as_ref()?;
+    let inputs = rule.input.texts().map(str::to_owned).collect();
+    Some((rule.name.text()?.to_owned(), inputs))
+}
+
+pub(super) fn parse_inputs(
+    bytes: &[u8],
+    expression: &str,
+) -> Result<BTreeMap<String, Vec<String>>, ResolveError> {
+    Ok(parse_lines(bytes, expression, raw_inputs)?
+        .into_iter()
+        .flatten()
+        .collect())
+}
+
 pub(super) fn parse_records(
     bytes: &[u8],
     expression: &str,
 ) -> Result<Vec<Option<Record>>, ResolveError> {
+    parse_lines(bytes, expression, record_of)
+}
+
+fn parse_lines<T: Send>(
+    bytes: &[u8],
+    expression: &str,
+    read: impl Fn(&Line<'_>) -> Option<T> + Sync,
+) -> Result<Vec<Option<T>>, ResolveError> {
     let text = core::str::from_utf8(bytes)
         .map_err(|_utf8| not_json("query output is not UTF-8".to_owned(), expression))?;
     let lines = lines_of(text);
     let parsed = par_map(&lines, |line| {
-        serde_json::from_str::<Line<'_>>(line).map(|line| record_of(&line))
+        serde_json::from_str::<Line<'_>>(line).map(|line| read(&line))
     });
     let mut records = Vec::with_capacity(parsed.len());
     for entry in parsed {

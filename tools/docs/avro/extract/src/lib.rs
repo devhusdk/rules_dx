@@ -4,6 +4,7 @@ use std::collections::BTreeMap;
 use std::fmt::{self, Write as _};
 
 use core::error::Error;
+use documentation_ir::is_valid_package;
 use documentation_ir::proto::{
     DocIr, Extension, Param, Relations, Returns, SourceRef, Symbol, SymbolKind, Visibility,
 };
@@ -584,7 +585,7 @@ pub fn convert(
     options: &Options,
 ) -> Result<DocIr, AvroExtractError> {
     let package = options.package.as_str();
-    if package.is_empty() || package.contains(':') || package.chars().any(char::is_whitespace) {
+    if !is_valid_package(package) {
         return Err(AvroExtractError::InvalidPackage {
             package: package.to_owned(),
         });

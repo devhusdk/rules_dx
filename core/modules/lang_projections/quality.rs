@@ -69,6 +69,7 @@ pub(super) fn conformance_quality_bzl(
         )
         .map_err(|error| error.to_string())?;
     }
+    text.push_str("\nvisibility([\"//...\"])\n");
     for subject in &subjects {
         let lang = subject.0;
         for entry in &subject.1 {

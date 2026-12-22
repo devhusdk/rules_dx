@@ -3,8 +3,11 @@ use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
-use crate::util::{Failure, Outcome, reject, unzip, usage};
-use crate::xcode::{PLUTIL, Tools, components};
+use dx_error::tool::{Failure, Outcome, reject, usage};
+
+use crate::signing::value;
+use crate::util::{in_work_dir, unzip};
+use crate::xcode::{Tools, components};
 
 pub const PREFIX: &str = "apple_ios_xcframework";
 
@@ -39,7 +42,7 @@ struct Check<'a> {
 
 impl Check<'_> {
     fn expect(&self, key: &str, plist: &Path, want: &str, what: &str) -> Result<(), Failure> {
-        let got = self.value(key, plist).unwrap_or_default();
+        let got = value(self.tools, key, plist).unwrap_or_default();
         if got == want {
             Ok(())
         } else {
@@ -94,17 +97,23 @@ impl Check<'_> {
         let name = self.name;
         let index_plist = root.join("Info.plist");
         let entry = format!("AvailableLibraries.{index}");
-        let platform = self
-            .value(&format!("{entry}.SupportedPlatform"), &index_plist)
-            .unwrap_or_default();
+        let platform = value(
+            self.tools,
+            &format!("{entry}.SupportedPlatform"),
+            &index_plist,
+        )
+        .unwrap_or_default();
         if platform != "ios" {
             return Err(reject(format!(
                 "library {identifier} is for '{platform}', want ios"
             )));
         }
-        let variant = self
-            .value(&format!("{entry}.SupportedPlatformVariant"), &index_plist)
-            .unwrap_or_default();
+        let variant = value(
+            self.tools,
+            &format!("{entry}.SupportedPlatformVariant"),
+            &index_plist,
+        )
+        .unwrap_or_default();
         let (environment, sdk, code, supported) = match variant.as_str() {
             "" => ("device", "iphoneos", "2", "iPhoneOS"),
             "simulator" => ("simulator", "iphonesimulator", "7", "iPhoneSimulator"),
@@ -114,9 +123,8 @@ impl Check<'_> {
                 )));
             }
         };
-        let path = self
-            .value(&format!("{entry}.LibraryPath"), &index_plist)
-            .unwrap_or_default();
+        let path =
+            value(self.tools, &format!("{entry}.LibraryPath"), &index_plist).unwrap_or_default();
         if path != format!("{name}.framework") {
             return Err(reject(format!(
                 "library {identifier} has path '{path}', want {name}.framework"
@@ -218,7 +226,8 @@ impl Check<'_> {
     ) -> Result<(), Failure> {
         let mut listed: Vec<String> = Vec::new();
         let mut position = 0usize;
-        while let Some(arch) = self.value(
+        while let Some(arch) = value(
+            self.tools,
             &format!("{}.SupportedArchitectures.{position}", lib.entry),
             &lib.index_plist,
         ) {
@@ -260,15 +269,6 @@ impl Check<'_> {
             }
         }
         Ok(())
-    }
-
-    fn value(&self, key: &str, plist: &Path) -> Option<String> {
-        let out = self.tools.tool(
-            PLUTIL,
-            &["-extract", key, "raw", "-o", "-", &plist.to_string_lossy()],
-        );
-        out.success()
-            .then(|| out.stdout.trim_end_matches('\n').to_owned())
     }
 }
 
@@ -358,7 +358,8 @@ fn verify(tools: &Tools<'_>, args: &[String], work: &Path) -> Result<(), Failure
     );
     let mut found: Vec<String> = Vec::new();
     let mut index = 0usize;
-    while let Some(identifier) = check.value(
+    while let Some(identifier) = value(
+        check.tools,
         &format!("AvailableLibraries.{index}.LibraryIdentifier"),
         &index_plist,
     ) {
@@ -394,15 +395,5 @@ fn verify(tools: &Tools<'_>, args: &[String], work: &Path) -> Result<(), Failure
 
 #[inline]
 pub fn run(tools: &Tools<'_>, args: &[String]) -> Outcome {
-    let report = args.first().map_or("", String::as_str);
-    let work = PathBuf::from(format!("{report}.unpacked"));
-    dx_atomic_fs::discard_dir(&work);
-    let result = verify(tools, args, &work);
-    dx_atomic_fs::discard_dir(&work);
-    if result.is_err()
-        && let Some(out) = args.get(1)
-    {
-        dx_atomic_fs::discard_file(out);
-    }
-    result.map(|()| 0)
+    in_work_dir(args, |work| verify(tools, args, work))
 }

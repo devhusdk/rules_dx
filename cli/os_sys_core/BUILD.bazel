@@ -22,6 +22,7 @@ rust_library(
     allow_unsafe_code = True,
     crate_name = "dx_os_sys_core",
     crate_root = "src/lib.rs",
+    visibility = VIS_CLI_DEPLOY_QUALITY_TOOLS + VIS_TOOLS_CLI_TEST + ["//apple/private/tools/ops:__pkg__"],
     deps = all_crate_deps(normal = True),
 )
 

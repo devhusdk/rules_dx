@@ -4,6 +4,8 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitStatus, Stdio};
 
+const RESTART: &str = "WARNING: Running Bazel server needs to be killed, because the following startup options are different:\n  - Only in old server: --host_jvm_args=-Dx=1\n  - Only in new server: \n";
+
 struct Finished {
     scratch: dx_test_scratch::TempDir,
     status: ExitStatus,
@@ -26,41 +28,48 @@ impl Finished {
     }
 }
 
-fn run(name: &str, words: &[&str], probe_args: &str) -> Finished {
-    let scratch = dx_test_scratch::tempdir(name);
-    let base = scratch.path().to_path_buf();
+fn dx_command(base: &Path, words: &[&str], probe_args: &str) -> Command {
     let workspace = base.join("ws");
     let bin = base.join("bin");
     let tmp = base.join("tmp");
-    for dir in [&workspace, &bin, &tmp, &workspace.join(".dx")] {
+    for dir in [&workspace, &bin, &tmp] {
         fs::create_dir_all(dir).expect("probe dir");
     }
     fs::write(workspace.join("MODULE.bazel"), SAMPLE_MODULE).expect("module");
-    fs::write(workspace.join(".dx/pins"), "0.0.0\n").expect("pin");
     fs::write(workspace.join("BUILD.bazel"), "").expect("build file");
     dx_testing::empty_git_repo(&workspace);
     install_fake_bazel(&bin);
-    let output = Command::new(dx_testing::dx_binary())
+    let mut command = Command::new(dx_testing::dx_binary());
+    let _configured = command
         .args(words)
         .current_dir(&workspace)
         .env_clear()
         .env("PATH", bin.as_os_str())
-        .envs(dx_testing::hermetic_vars(&base))
+        .envs(dx_testing::hermetic_vars(base))
         .env("TMPDIR", &tmp)
-        .env("FAKE_BEPS", &base)
+        .env("FAKE_BEPS", base)
         .env("FAKE_BAZEL_LOG", base.join("bazel.log"))
         .env("FAKE_PROBE", dx_testing::process_probe())
         .env("FAKE_PROBE_ARGS", probe_args)
         .env("FAKE_VERBS", "build,run,test")
-        .stdin(Stdio::null())
-        .run_output()
-        .expect("dx runs");
+        .stdin(Stdio::null());
+    command
+}
+
+fn finish(scratch: dx_test_scratch::TempDir, mut command: Command) -> Finished {
+    let output = command.run_output().expect("dx runs");
     Finished {
         scratch,
         status: output.status,
         stderr: output.stderr,
         stdout: output.stdout,
     }
+}
+
+fn run(name: &str, words: &[&str], probe_args: &str) -> Finished {
+    let scratch = dx_test_scratch::tempdir(name);
+    let command = dx_command(scratch.path(), words, probe_args);
+    finish(scratch, command)
 }
 
 pub(crate) fn json_events(stdout: &[u8]) -> Vec<serde_json::Value> {
@@ -133,4 +142,35 @@ fn a_failed_build_keeps_its_status_and_reports_it() {
         "{events:?}"
     );
     assert_eq!(finished_exit(&events), Some(3));
+}
+
+#[test]
+fn a_bazel_restart_fails_a_build_only_behind_the_shim() {
+    for (shim, code, status) in [(false, 0i32, "ok"), (true, 1i32, "failed")] {
+        let scratch = dx_test_scratch::tempdir("dx-stream-restart-");
+        let base = scratch.path();
+        let words = ["build", "//...", "--output=json"];
+        let mut command = dx_command(base, &words, "--exit-code=0");
+        let _warns = command
+            .env("PROCESS_PROBE_CALL_LOG", base.join("call.log"))
+            .env("PROCESS_PROBE_CALL_STDERR", RESTART);
+        if shim {
+            let _shimmed = command
+                .env("DX_SHIM", "1")
+                .env("BUILD_WORKSPACE_DIRECTORY", base.join("ws"));
+        }
+        let done = finish(scratch, command);
+        assert_eq!(done.status.code(), Some(code), "{}", done.context());
+        let events = json_events(&done.stdout);
+        assert!(
+            events.iter().any(|event| {
+                event["event"] == "diagnostic" && event["rule"] == "bazel_server_restarted"
+            }),
+            "{events:?}"
+        );
+        let end = events.last().expect("events");
+        assert_eq!(end["event"], "command_finished", "{events:?}");
+        assert_eq!(end["exit_code"], code, "{events:?}");
+        assert_eq!(end["status"], status, "{events:?}");
+    }
 }

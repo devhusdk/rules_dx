@@ -5,10 +5,10 @@ load("//config:tool_defaults.bzl", "TOOL_DEFAULTS")
 load("//core:resources.bzl", "DX_QUALITY_TIERS", "dx_quality_resource_set", "dx_quality_worker_resources")
 load("//core/modules:quality_members.bzl", "QUALITY_ATTR_ASPECTS")
 load("//core/quality:adapters.bzl", "REAL_ADAPTERS", "REAL_CLASS_TO_FAMILY")
-load("//core/quality:pipeline.bzl", "aspect_capability_blocked", "aspect_direct_maps", "aspect_direct_maps_or_error", "aspect_family_selections", "filter_pipeline_by_tools", "harness_pipeline", "ordered_pipeline_paths", "pipeline_inputs_for_paths", "pipeline_tool_error", "real_request_doc", "real_request_mapping", "real_request_stage", "real_request_tool", "real_request_tool_env", "real_request_tool_file", "resolve_pipeline", "restrict_pipeline_classes")
-load("//core/quality:policy.bzl", "CAPABILITIES", "QualityPolicyInfo", "family_section_error")
+load("//core/quality:pipeline.bzl", "aspect_capability_blocked", "aspect_direct_maps", "aspect_direct_maps_or_error", "filter_pipeline_by_tools", "harness_pipeline", "ordered_pipeline_paths", "pipeline_inputs_for_paths", "real_request_doc", "real_request_mapping", "real_request_stage", "real_request_tool", "real_request_tool_env", "real_request_tool_file", "resolve_pipeline", "restrict_pipeline_classes")
+load("//core/quality:policy.bzl", "QualityPolicyInfo", "family_section_error")
 load("//core/quality:quality_tool.bzl", "quality_tool_binary", "quality_tool_executable", "quality_tool_single_file")
-load("//core/quality:sources.bzl", "QualitySourcesInfo", "QualityToolsInfo", "check_direct_sources", "holds_workspace_source", "quality_admits", "upstream_source_class")
+load("//core/quality:sources.bzl", "CAPABILITIES", "QualitySourcesInfo", "QualityToolsInfo", "check_direct_sources", "holds_workspace_source", "quality_admits", "upstream_source_class")
 load("//core/quality:support.bzl", "support_unpinned_tools", "support_unsupported_reasons")
 load("//core/quality:unavailable_tool.bzl", "DxUnavailableToolInfo")
 load("//core/quality/private:native_config_impl.bzl", "CONFIG_TOOL_ALIASES", "DxNativeConfigInfo", "bound_config_targets", "collect_native_configs", "missing_required_config_error", "native_config_scratch_rel", "policy_config_targets", "staged_config_rel", "takes_config")
@@ -64,10 +64,13 @@ def real_unavailable_tools(tools, stage_tools, delegated, pinned_counts, marked 
         if tool not in delegated and (marked.get(tool, False) or (tools[tool]["kind"] == "file" and "fallback" in tools[tool] and pinned_counts.get(tool, 1) == 0))
     ])
 
-def real_skip_notes(tools, reasons):
-    """Returns one skip note per unavailable tool, naming the unsupported reason when known."""
+def real_skip_notes(tools, reasons, messages = {}):
+    """Returns one skip note per unavailable tool: its stub's message, or the unsupported reason when known."""
     notes = []
     for tool in tools:
+        if messages.get(tool):
+            notes.append(tool + ": skipped, " + messages[tool])
+            continue
         note = tool + ": skipped, no pinned artifact for this execution platform"
         if tool in reasons:
             note += " (" + reasons[tool] + ")"
@@ -589,6 +592,7 @@ def real_config(tools, shard_specs, hook_order = [], context_hooks = {}, source_
 def _config_struct(tools, shards, hook_order, context_hooks, source_recognizers, harness_sources, toolchain, check_policy, merge_error):
     return struct(
         tools = tools,
+        tool_classes = {tool: spec["classes"] for tool, spec in tools.items() if "classes" in spec},
         shards = shards,
         wired = {
             capability: sorted([tool for tool in tools if capability in tools[tool]["capabilities"]])
@@ -647,10 +651,6 @@ def real_merged_config(cfgs, source_recognizers = [], harness_sources = None, to
 def real_in_main_repo(ctx):
     """Propagation predicate that keeps a quality aspect out of external repositories, where it reports nothing."""
     return ctx.rule.label.repo_name == ""
-
-def real_wired_tools(cfg):
-    """Maps each capability to the sorted tool names the table wires for it."""
-    return {capability: list(tools) for capability, tools in cfg.wired.items()}
 
 _UNPINNED = {capability: support_unpinned_tools(capability) for capability in CAPABILITIES}
 
@@ -737,12 +737,10 @@ def _real_classify_impl(target, ctx):
     resolved = {}
     failures = {}
     for capability in capabilities:
-        selections = aspect_family_selections(policy, capability)
-        tool_error = pipeline_tool_error(selections, REAL_ADAPTERS)
-        if tool_error != "":
-            failures[capability] = tool_error
+        if policy.tool_errors[capability] != "":
+            failures[capability] = policy.tool_errors[capability]
             continue
-        resolved[capability] = resolve_pipeline(target_classes, direct_paths, capability, selections, REAL_CLASS_TO_FAMILY, REAL_ADAPTERS)
+        resolved[capability] = resolve_pipeline(target_classes, direct_paths, capability, policy.selections[capability], REAL_CLASS_TO_FAMILY, REAL_ADAPTERS)
     return [RealClassInfo(direct_files = direct_files, path_to_file = path_to_file, resolved = resolved, failures = failures)]
 
 def _bundle_admits(ctx):
@@ -798,7 +796,9 @@ def real_resolved_stages(cfg, target, ctx, capability, what):
     (target_classes, direct_files, direct_paths, path_to_file) = aspect_direct_maps(direct_sources, what)
     if len(target_classes) == 0:
         return ([], None, None)
-    resolved = resolve_pipeline(target_classes, direct_paths, capability, aspect_family_selections(policy, capability), REAL_CLASS_TO_FAMILY, REAL_ADAPTERS)
+    if policy.tool_errors[capability] != "":
+        fail(policy.tool_errors[capability])
+    resolved = resolve_pipeline(target_classes, direct_paths, capability, policy.selections[capability], REAL_CLASS_TO_FAMILY, REAL_ADAPTERS)
     if harness != None:
         resolved = harness_pipeline(resolved, harness.tool, own_paths)
     return (resolved, direct_files, path_to_file)
@@ -817,13 +817,14 @@ def _real_pipeline_action(cfg, target, ctx, capability, allowed_tools, output_su
     resolved = filter_pipeline_by_tools(resolved, allowed_tools)
     if len(resolved) == 0:
         return []
-    resolved = restrict_pipeline_classes(
-        resolved,
-        {tool: spec["classes"] for tool, spec in cfg.tools.items() if "classes" in spec},
-        {class_id: [f.short_path for f in files] for class_id, files in direct_files.items()},
-    )
-    if len(resolved) == 0:
-        return []
+    if len(cfg.tool_classes) > 0:
+        resolved = restrict_pipeline_classes(
+            resolved,
+            cfg.tool_classes,
+            {class_id: [f.short_path for f in files] for class_id, files in direct_files.items()},
+        )
+        if len(resolved) == 0:
+            return []
 
     shared = struct(path_to_file = path_to_file, direct_files = direct_files, has_toolchain = has_toolchain)
     contexts = {}
@@ -840,7 +841,12 @@ def _real_pipeline_action(cfg, target, ctx, capability, allowed_tools, output_su
     stage_tools = [stage["tool"] for stage in resolved]
     delegated = {tool: True for tool, found in contexts.items() if found.delegated}
     pinned_counts = {tool: len(_tool_binary(cfg, ctx, tool)[DefaultInfo].files.to_list()) for tool in stage_tools if cfg.tools[tool]["kind"] == "file" and "fallback" in cfg.tools[tool]}
-    marked = {tool: True for tool in stage_tools if cfg.tools[tool]["kind"] in ["executable", "file", "setting"] and DxUnavailableToolInfo in _tool_binary(cfg, ctx, tool)}
+    stubs = {
+        tool: _tool_binary(cfg, ctx, tool)[DxUnavailableToolInfo].message
+        for tool in stage_tools
+        if cfg.tools[tool]["kind"] in ["executable", "file", "setting"] and DxUnavailableToolInfo in _tool_binary(cfg, ctx, tool)
+    }
+    marked = {tool: True for tool in stubs}
     target_unavailable = getattr(target[QualityToolsInfo], "unavailable", []) if QualityToolsInfo in target else []
     for tool in stage_tools:
         if "target_tool" in cfg.tools[tool] and tool in target_unavailable and _tool_binary(cfg, ctx, tool)[DefaultInfo].files_to_run.executable == None:
@@ -849,7 +855,7 @@ def _real_pipeline_action(cfg, target, ctx, capability, allowed_tools, output_su
     skip_groups = {}
     if len(unavailable) > 0:
         resolved = [stage for stage in resolved if stage["tool"] not in unavailable]
-        notes = real_skip_notes(unavailable, support_unsupported_reasons(unavailable))
+        notes = real_skip_notes(unavailable, support_unsupported_reasons(unavailable), stubs)
         note_file = ctx.actions.declare_file(target.label.name + "-real-" + capability + output_suffix + "-skips.txt")
         ctx.actions.write(note_file, "\n".join(notes) + "\n")
         skip_groups = {"dx_skips": depset([note_file])}
@@ -858,8 +864,8 @@ def _real_pipeline_action(cfg, target, ctx, capability, allowed_tools, output_su
         stage_tools = [stage["tool"] for stage in resolved]
     contexts = {tool: found for tool, found in contexts.items() if tool in stage_tools}
 
-    bound_targets = real_config_targets(ctx, stage_tools, str(target.label))
-    configs_by_tool = collect_native_configs([], stage_tools, str(target.label), {tool: t[DxNativeConfigInfo] for tool, t in bound_targets.items()})
+    bound_targets = collect_native_configs([], stage_tools, str(target.label), real_config_targets(ctx, stage_tools, str(target.label)))
+    configs_by_tool = {tool: t[DxNativeConfigInfo] for tool, t in bound_targets.items()}
 
     for stage in resolved:
         config_error = missing_required_config_error(stage["tool"], configs_by_tool)

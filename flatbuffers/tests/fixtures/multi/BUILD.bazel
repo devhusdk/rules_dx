@@ -5,7 +5,6 @@ load("//flatbuffers:defs.bzl", "flatbuffers_library")
 
 package(default_visibility = ["//flatbuffers:__subpackages__"])
 
-# Owns two schemas, so a Rust crate over it must name its root.
 flatbuffers_library(
     name = "multi",
     srcs = [

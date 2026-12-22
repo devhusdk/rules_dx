@@ -7,7 +7,8 @@ load("//javascript/private:frameworks.bzl", "dx_framework_build", "dx_framework_
 visibility(["//..."])
 
 _jest_config = dx_framework_jest_config_rule(
-    Label("//astro/private:jest_config"),
+    "astro",
+    Label("//astro/private:jest_transform"),
     "Provides the Astro jest config.",
 )
 

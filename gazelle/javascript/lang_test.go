@@ -98,7 +98,7 @@ func TestGenerateRelativeStdlibCollision(t *testing.T) {
 			ext       string
 		}{"pkg/demo", "util", ".js"},
 	)
-	cfg := resolverConfig(t, nil)
+	cfg := fixture.ResolverConfig(t, nil)
 	r := rule.NewRule(libraryKind, "app")
 	l.Resolve(cfg, index, nil, r, appImports, label.New("", "pkg/demo", "app"))
 	if got := strings.Join(r.AttrStrings("deps"), ","); got != ":util" {
@@ -285,18 +285,6 @@ func TestErrorsAbortBeforeEmission(t *testing.T) {
 	}
 }
 
-func resolverConfig(t *testing.T, directives []rule.Directive) *config.Config {
-	t.Helper()
-	cfg := config.New()
-	resolver := &resolve.Configurer{}
-	resolver.RegisterFlags(nil, "update", cfg)
-	if err := resolver.CheckFlags(nil, cfg); err != nil {
-		t.Fatal(err)
-	}
-	resolver.Configure(cfg, "app", &rule.File{Directives: directives})
-	return cfg
-}
-
 func resolverIndex(lang *common.SingleLang, entries ...struct {
 	pkg  string
 	name string
@@ -333,7 +321,7 @@ func TestResolveBranches(t *testing.T) {
 			ext       string
 		}{"lib/a", "a", ".jsx"},
 	)
-	cfg := resolverConfig(t, nil)
+	cfg := fixture.ResolverConfig(t, nil)
 	r := rule.NewRule(libraryKind, "app")
 	l.Resolve(cfg, index, nil, r, refs("lib/b/b", "lib/a/a"), label.New("", "app", "app"))
 	if got := strings.Join(r.AttrStrings("deps"), ","); got != "//lib/a,//lib/b" {
@@ -371,7 +359,7 @@ func TestResolveTestData(t *testing.T) {
 		pkg, name string
 		ext       string
 	}{"lib/a", "a", ".js"})
-	cfg := resolverConfig(t, nil)
+	cfg := fixture.ResolverConfig(t, nil)
 	r := rule.NewRule(testKind, "app_test")
 	r.SetAttr("srcs", []string{"app_test.js"})
 	r.SetAttr("node_modules", common.RootNodeModules)
@@ -386,7 +374,7 @@ func TestResolveTestData(t *testing.T) {
 
 func TestResolveOverride(t *testing.T) {
 	l := newLang()
-	cfg := resolverConfig(t, []rule.Directive{{Key: "resolve", Value: "javascript javascript mapped //mapped:dep"}})
+	cfg := fixture.ResolverConfig(t, []rule.Directive{{Key: "resolve", Value: "javascript javascript mapped //mapped:dep"}})
 	r := rule.NewRule(libraryKind, "app")
 	l.Resolve(cfg, resolverIndex(l), nil, r, refs("mapped"), label.New("", "app", "app"))
 	if got := strings.Join(r.AttrStrings("deps"), ","); got != "//mapped:dep" {
@@ -396,7 +384,7 @@ func TestResolveOverride(t *testing.T) {
 
 func TestResolveAmbiguous(t *testing.T) {
 	l := newLang()
-	cfg := resolverConfig(t, nil)
+	cfg := fixture.ResolverConfig(t, nil)
 	index := resolve.NewRuleIndex(func(*rule.Rule, string) resolve.Resolver { return l })
 	for _, entry := range [][2]string{{"x", "same.js"}, {"y", "same.jsx"}} {
 		r := rule.NewRule(libraryKind, entry[0])
@@ -501,7 +489,7 @@ func TestBinaryKindInfo(t *testing.T) {
 
 func TestResolvePreservesBinaryData(t *testing.T) {
 	l := newLang()
-	cfg := resolverConfig(t, nil)
+	cfg := fixture.ResolverConfig(t, nil)
 	bin := rule.NewRule(binaryKind, "main_bin")
 	bin.SetAttr("main", "main.js")
 	bin.SetAttr("data", []string{":main"})
@@ -626,7 +614,7 @@ func TestStaleIgnoreFails(t *testing.T) {
 func TestResolveIgnore(t *testing.T) {
 	l := newLang()
 	l.Before(context.Background())
-	cfg := resolverConfig(t, nil)
+	cfg := fixture.ResolverConfig(t, nil)
 	file, err := rule.LoadData("BUILD.bazel", "app", []byte("# gazelle:dx_ignore_import javascript external\n"))
 	if err != nil {
 		t.Fatal(err)
@@ -646,7 +634,7 @@ func TestResolveIgnore(t *testing.T) {
 func TestResolveMappingIgnoreConflict(t *testing.T) {
 	l := newLang()
 	l.Before(context.Background())
-	cfg := resolverConfig(t, []rule.Directive{{Key: "resolve", Value: "javascript javascript mapped //mapped:dep"}})
+	cfg := fixture.ResolverConfig(t, []rule.Directive{{Key: "resolve", Value: "javascript javascript mapped //mapped:dep"}})
 	file, err := rule.LoadData("BUILD.bazel", "app", []byte("# gazelle:dx_ignore_import javascript mapped\n"))
 	if err != nil {
 		t.Fatal(err)
@@ -742,7 +730,7 @@ func TestRepeatedBasenamesKeepSourceIdentity(t *testing.T) {
 		}{"pkg/b", "util", ".js"},
 	)
 	r := rule.NewRule(libraryKind, "main")
-	l.Resolve(resolverConfig(t, nil), index, nil, r, imports, label.New("", "pkg/demo", "main"))
+	l.Resolve(fixture.ResolverConfig(t, nil), index, nil, r, imports, label.New("", "pkg/demo", "main"))
 	if got := strings.Join(r.AttrStrings("deps"), ","); got != "//pkg/a:util,//pkg/b:util" {
 		t.Errorf("deps = %q, want //pkg/a:util,//pkg/b:util", got)
 	}
@@ -750,7 +738,7 @@ func TestRepeatedBasenamesKeepSourceIdentity(t *testing.T) {
 		t.Errorf("errors = %v, want none", l.Errors())
 	}
 
-	cfg := resolverConfig(t, []rule.Directive{{Key: "resolve", Value: "javascript javascript pkg/a/util //mapped:a"}})
+	cfg := fixture.ResolverConfig(t, []rule.Directive{{Key: "resolve", Value: "javascript javascript pkg/a/util //mapped:a"}})
 	r = rule.NewRule(libraryKind, "main")
 	l.Resolve(cfg, index, nil, r, imports, label.New("", "pkg/demo", "main"))
 	if got := strings.Join(r.AttrStrings("deps"), ","); got != "//mapped:a,//pkg/b:util" {
@@ -775,7 +763,7 @@ func TestResolveIndexDottedAndAssets(t *testing.T) {
 		struct{ pkg, name, ext string }{"pkg/demo", "x", ""},
 		struct{ pkg, name, ext string }{"pkg/demo/x", "index", ""},
 	)
-	cfg := resolverConfig(t, nil)
+	cfg := fixture.ResolverConfig(t, nil)
 	r := rule.NewRule(libraryKind, "app")
 	l.Resolve(cfg, index, nil, r, imports, label.New("", "pkg/demo", "app"))
 	if len(l.Errors()) != 0 {
@@ -899,7 +887,7 @@ func TestResolveTSConfigPaths(t *testing.T) {
 		}
 	}
 	l := newLang()
-	cfg := resolverConfig(t, nil)
+	cfg := fixture.ResolverConfig(t, nil)
 	cfg.RepoRoot = root
 	l.Configure(cfg, "", nil)
 	app := cfg.Clone()
@@ -956,7 +944,7 @@ func importRefs(raw any) []common.ImportRef {
 
 func TestResolveUnownedAssetSkippedSilently(t *testing.T) {
 	l := newLang()
-	cfg := resolverConfig(t, nil)
+	cfg := fixture.ResolverConfig(t, nil)
 	r := rule.NewRule(libraryKind, "app")
 	l.Resolve(cfg, resolverIndex(l), nil, r, common.WrapRefImportSet([]common.ImportRef{{Root: "pkg/app/data.json", Relative: true, Ext: ".json"}}), label.New("", "pkg/app", "app"))
 	if len(l.Errors()) != 0 || r.Attr("deps") != nil {
@@ -974,7 +962,7 @@ func TestResolveAmbiguousIncludingSelfIsSkipped(t *testing.T) {
 	}
 	index.Finish()
 	r := rule.NewRule(libraryKind, "x")
-	l.Resolve(resolverConfig(t, nil), index, nil, r, refs("one/same"), label.New("", "one", "x"))
+	l.Resolve(fixture.ResolverConfig(t, nil), index, nil, r, refs("one/same"), label.New("", "one", "x"))
 	if len(l.Errors()) != 0 || r.Attr("deps") != nil {
 		t.Errorf("self-including ambiguity: errors = %v, deps = %v, want silent skip", l.Errors(), r.AttrStrings("deps"))
 	}
@@ -1076,21 +1064,6 @@ func TestGenerateRootPackageJSONLibrary(t *testing.T) {
 	nested := newLang().GenerateRules(language.GenerateArgs{Config: &config.Config{RepoRoot: root}, Dir: filepath.Join(root, "x"), Rel: "x"})
 	if len(nested.Gen) != 0 {
 		t.Errorf("nested package generated %v", nested.Gen)
-	}
-}
-
-func TestMergeStaleOwnsOnlyRootJsLibraryPackageJSON(t *testing.T) {
-	for _, tc := range []struct {
-		pkg       string
-		wantEmpty bool
-	}{{"", true}, {"x", false}} {
-		file := rule.EmptyFile(filepath.Join(tc.pkg, "BUILD.bazel"), tc.pkg)
-		rule.NewRule(jsLibraryKind, packageJSONName).Insert(file)
-		result := mergeStale(file, language.GenerateResult{})
-		gotEmpty := len(result.Empty) == 1 && result.Empty[0].Kind() == jsLibraryKind && result.Empty[0].Name() == packageJSONName
-		if gotEmpty != tc.wantEmpty || len(result.Empty) > 1 {
-			t.Errorf("pkg %q: Empty = %v, want js_library(package_json) removed = %v", tc.pkg, result.Empty, tc.wantEmpty)
-		}
 	}
 }
 

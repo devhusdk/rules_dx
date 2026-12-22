@@ -5,7 +5,9 @@ load("//core:pins_data.bzl", "ARCHIVES", "DATA", "PINS")
 load("//core:quality_pins_data.bzl", "QUALITY_DATA")
 load("//core:toolchain.bzl", "digest_problems", "pin_checks")
 load("//core/modules:platforms.bzl", "HOST_PLATFORMS")
-load("//core/testing:defs.bzl", "expect_equal", "expect_true", "starlark_test")
+load("//core/testing:defs.bzl", "expect_equal", "expect_true", "load_tests")
+
+visibility("private")
 
 def _archive(pin):
     return struct(
@@ -62,10 +64,4 @@ def _checks():
     ]
     return checks
 
-def pins_tests(name):
-    """Declares the test that runs pin_checks over every pins.json."""
-    starlark_test(
-        name = name,
-        mode = "load",
-        checks = _checks(),
-    )
+pins_tests = load_tests(_checks)

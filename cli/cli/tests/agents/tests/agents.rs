@@ -1,5 +1,6 @@
 #[cfg(test)]
 mod tests {
+    use dx_testing::cli::next_steps;
     use dx_testing::env_file;
     use dx_testing::{read, write};
     use serde_json::Value;
@@ -529,11 +530,19 @@ mod tests {
             bad_create.stdout, bad_create.stderr
         );
         assert_eq!(
-            (bad_create.stdout.as_str(), bad_create.stderr.as_str()),
+            (bad_create.stdout.as_str(), bad_create.stderr.lines().next()),
             (
                 "",
-                "dx worktree: hook input: EOF while parsing a value at line 1 column 0; pass the agent's hook JSON on stdin\n"
+                Some(
+                    "dx: bad_hook_input: hook input: EOF while parsing a value at line 1 column 0; pass the agent's hook JSON on stdin"
+                )
             )
+        );
+        assert_eq!(
+            next_steps(&bad_create.stderr).len(),
+            1,
+            "{}",
+            bad_create.stderr
         );
 
         let created = run(

@@ -272,12 +272,15 @@ mod tests {
         dx_testing::assert_success(&output);
         assert_eq!(stdout(&output), "shim=1\narg=[b]\n");
         let calls = fs::read_to_string(log).expect("log");
-        assert_eq!(calls, "run @rules_dx//:dx -- a\nbuild //cli/cli:dx\n");
+        assert_eq!(
+            calls,
+            "run @rules_dx//dx/launch:dx -- a\nbuild //cli/cli:dx\n"
+        );
         assert_eq!(fixture.server.hits(), 0usize);
     }
 
     #[test]
-    fn the_rules_dx_repo_skips_bazel_only_while_inputs_and_binary_match_its_last_no_op_build() {
+    fn the_rules_dx_repo_skips_bazel_only_while_inputs_and_binary_match_its_last_build() {
         let fixture = Fixture::new();
         let root = fixture.workspace.path();
         let (bin, log) = Fixture::stub_bazel();
@@ -317,13 +320,13 @@ mod tests {
 
     #[cfg(unix)]
     #[test]
-    fn the_rules_dx_repo_keeps_asking_bazel_while_each_build_replaces_dx() {
+    fn the_rules_dx_repo_skips_bazel_right_after_a_build_that_replaced_dx() {
         let fixture = Fixture::new();
         let root = fixture.workspace.path();
         let bin = dx_test_scratch::tempdir("dx-shim-");
         let log = bin.path().join("calls");
         let script = format!(
-            "#!/bin/sh\necho \"$*\" >> '{}'\nnext=bazel-bin/cli/cli/next\nprintf '#!/bin/sh\\necho \"shim=$DX_SHIM $*\"\\n' > $next\n/bin/chmod +x $next\n/usr/bin/touch -t 200001010000 $next\n/bin/mv $next bazel-bin/cli/cli/dx\n",
+            "#!/bin/sh\necho \"$*\" >> '{}'\nnext=bazel-bin/cli/cli/next\nprintf '#!/bin/sh\\necho \"shim=$DX_SHIM $*\"\\n' > $next\n/bin/chmod +x $next\n/bin/mv $next bazel-bin/cli/cli/dx\n",
             log.display()
         );
         dx_testing::executable_script(&bin.path().join("bazel"), &script);
@@ -332,7 +335,7 @@ mod tests {
         dx_test_scratch::settle_tree(root).expect("settle workspace");
         dx_test_scratch::settle_tree(bin.path()).expect("settle bazel");
         dx_test_scratch::settle_tree(fixture.outputs.path()).expect("settle outputs");
-        for (arg, builds) in [("one", 1), ("two", 2), ("three", 3)] {
+        for arg in ["one", "two", "three"] {
             let output = fixture
                 .command(root, &[arg])
                 .env("PATH", bin.path())
@@ -341,7 +344,7 @@ mod tests {
             dx_testing::assert_success(&output);
             assert_eq!(stdout(&output), format!("shim=1 {arg}\n"));
             let calls = fs::read_to_string(&log).expect("log");
-            assert_eq!(calls, "build //cli/cli:dx\n".repeat(builds));
+            assert_eq!(calls, "build //cli/cli:dx\n");
         }
     }
 
@@ -401,55 +404,87 @@ mod tests {
     }
 
     #[cfg(unix)]
+    struct SourceRepo {
+        bin: dx_test_scratch::TempDir,
+        fixture: Fixture,
+    }
+
+    #[cfg(unix)]
+    impl SourceRepo {
+        fn build_dir(&self) -> PathBuf {
+            let dirs = fs::read_dir(self.fixture.cache.path().join("source"))
+                .expect("source")
+                .map(|entry| fs::canonicalize(entry.expect("entry").path()).expect("build dir"))
+                .collect::<Vec<_>>();
+            let [dir] = dirs.as_slice() else {
+                panic!("one build dir: {dirs:?}");
+            };
+            dir.clone()
+        }
+
+        fn builds(&self) -> String {
+            fs::read_to_string(self.bin.path().join("calls")).expect("log")
+        }
+
+        fn commit(&self, marker: &str) {
+            fs::write(self.root().join("marker"), marker).expect("marker");
+            dx_test_git::commit_all(self.root(), self.root(), marker);
+        }
+
+        fn new() -> Self {
+            let fixture = Fixture::new();
+            let bin = dx_test_scratch::tempdir("dx-shim-");
+            let script = format!(
+                "#!/bin/sh\necho \"$(pwd) $*\" >> '{}'\n[ \"$(cat marker)\" != broken ] || exit 1\nmkdir -p bazel-bin/cli/cli\nprintf '#!/bin/sh\\necho \"shim=$DX_SHIM cwd=$(pwd) $*\"\\n' > bazel-bin/cli/cli/dx\nchmod +x bazel-bin/cli/cli/dx\n",
+                bin.path().join("calls").display()
+            );
+            dx_testing::executable_script(&bin.path().join("bazel"), &script);
+            let repo = Self { bin, fixture };
+            rules_dx_repo(repo.root());
+            dx_test_git::init_main(repo.root(), repo.root());
+            repo.commit("one");
+            repo
+        }
+
+        fn output(&self, cwd: &Path, args: &[&str]) -> Output {
+            let mut path = self.bin.path().as_os_str().to_owned();
+            path.push(":");
+            path.push(env::var_os("PATH").unwrap_or_default());
+            self.fixture
+                .command(cwd, args)
+                .env("PATH", path)
+                .run_output()
+                .expect("run launcher")
+        }
+
+        fn root(&self) -> &Path {
+            self.fixture.workspace.path()
+        }
+
+        fn runs(&self, cwd: &Path, args: &[&str]) {
+            let output = self.output(cwd, args);
+            dx_testing::assert_success(&output);
+            assert_eq!(
+                stdout(&output),
+                format!("shim=1 cwd={} {}\n", cwd.display(), args.join(" "))
+            );
+        }
+    }
+
+    #[cfg(unix)]
     #[test]
     fn worktree_in_the_main_checkout_runs_dx_built_from_head_elsewhere() {
-        let fixture = Fixture::new();
-        let root = fixture.workspace.path();
-        let bin = dx_test_scratch::tempdir("dx-shim-");
-        let log = bin.path().join("calls");
-        let script = format!(
-            "#!/bin/sh\necho \"$(pwd) $*\" >> '{}'\nmkdir -p bazel-bin/cli/cli\nprintf '#!/bin/sh\\necho \"shim=$DX_SHIM cwd=$(pwd) $*\"\\n' > bazel-bin/cli/cli/dx\nchmod +x bazel-bin/cli/cli/dx\n",
-            log.display()
-        );
-        dx_testing::executable_script(&bin.path().join("bazel"), &script);
-        let mut path = bin.path().as_os_str().to_owned();
-        path.push(":");
-        path.push(env::var_os("PATH").unwrap_or_default());
-        let run = |args: &[&str]| {
-            let output = fixture
-                .command(root, args)
-                .env("PATH", &path)
-                .run_output()
-                .expect("run launcher");
-            dx_testing::assert_success(&output);
-            stdout(&output)
-        };
-        rules_dx_repo(root);
-        fs::write(root.join("marker"), "one").expect("marker");
-        dx_test_git::init_main(root, root);
-        dx_test_git::commit_all(root, root, "one");
-        fs::write(root.join("dirty"), "uncommitted").expect("dirty");
-
-        let here = fs::canonicalize(root).expect("canonical");
-        let expected = format!("shim=1 cwd={} worktree list\n", here.display());
-        assert_eq!(run(&["worktree", "list"]), expected);
-        assert_eq!(run(&["worktree", "list"]), expected);
-        let sources = fs::read_dir(fixture.cache.path().join("source"))
-            .expect("source")
-            .map(|entry| entry.expect("entry").path().join("src"))
-            .collect::<Vec<_>>();
-        let [src] = sources.as_slice() else {
-            panic!("one build dir: {sources:?}");
-        };
-        let src_dir = fs::canonicalize(src).expect("src");
-        let built = format!(
-            "{} --max_idle_secs=600 build //cli/cli:dx\n",
-            src_dir.display()
-        );
-        assert_eq!(fs::read_to_string(&log).expect("log"), built);
-        let checkout = src.parent().expect("build dir").join("checkout");
+        let repo = SourceRepo::new();
+        let here = fs::canonicalize(repo.root()).expect("canonical");
+        fs::write(here.join("dirty"), "uncommitted").expect("dirty");
+        repo.runs(&here, &["worktree", "list"]);
+        repo.runs(&here, &["worktree", "list"]);
+        let dir = repo.build_dir();
+        let src = dir.join("src");
+        let built = format!("{} --max_idle_secs=600 build //cli/cli:dx\n", src.display());
+        assert_eq!(repo.builds(), built);
         assert_eq!(
-            fs::read_to_string(checkout).expect("checkout"),
+            fs::read_to_string(dir.join("checkout")).expect("checkout"),
             here.to_string_lossy()
         );
         assert_eq!(
@@ -458,30 +493,89 @@ mod tests {
         );
         assert!(!src.join("dirty").exists());
 
-        drop(dx_test_git::git_ok(root, root, &["rm", "-q", "marker"]));
-        fs::write(root.join("other"), "two").expect("other");
-        drop(dx_test_git::git_ok(root, root, &["add", "other"]));
         drop(dx_test_git::git_ok(
-            root,
-            root,
+            &here,
+            &here,
+            &["mv", "marker", "other"],
+        ));
+        drop(dx_test_git::git_ok(
+            &here,
+            &here,
             &["commit", "-q", "-m", "two"],
         ));
-        assert_eq!(run(&["worktree", "list"]), expected);
-        assert_eq!(fs::read_to_string(&log).expect("log"), built.repeat(2));
+        repo.runs(&here, &["worktree", "list"]);
+        assert_eq!(repo.builds(), built.repeat(2));
         assert!(!src.join("marker").exists());
-        assert_eq!(fs::read_to_string(src.join("other")).expect("other"), "two");
+        assert_eq!(fs::read_to_string(src.join("other")).expect("other"), "one");
 
+        repo.runs(&here, &["check"]);
         assert_eq!(
-            run(&["check"]),
-            format!("shim=1 cwd={} check\n", here.display())
+            repo.builds(),
+            format!("{built}{built}{} build //cli/cli:dx\n", here.display())
         );
-        let calls = fs::read_to_string(&log).expect("log");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn worktree_in_a_slot_runs_the_last_build_of_the_main_checkout() {
+        let repo = SourceRepo::new();
+        let slots = dx_test_scratch::tempdir("dx-shim-");
+        let slot = fs::canonicalize(slots.path()).expect("slots").join("1");
+        drop(dx_test_git::git_ok(
+            repo.root(),
+            repo.root(),
+            &[
+                "worktree",
+                "add",
+                "--quiet",
+                "-b",
+                "topic",
+                &slot.to_string_lossy(),
+            ],
+        ));
+        fs::write(slot.join("marker"), "changed in the slot").expect("marker");
+
+        repo.runs(&slot, &["worktree", "release"]);
+        let dir = repo.build_dir();
+        let src = dir.join("src");
+        let built = format!("{} --max_idle_secs=600 build //cli/cli:dx\n", src.display());
+        assert_eq!(repo.builds(), built);
         assert_eq!(
-            calls,
-            format!(
-                "{built}{built}{here} build //cli/cli:dx\n",
-                here = here.display()
-            )
+            fs::read_to_string(src.join("marker")).expect("marker"),
+            "one"
+        );
+
+        fs::write(slot.join("marker"), "changed again").expect("marker");
+        repo.commit("two");
+        fs::remove_dir_all(src.join("bazel-bin")).expect("pruned output base");
+        for args in [
+            ["worktree", "release"].as_slice(),
+            &["worktree", "--help"],
+            &["worktree", "release", "--help"],
+        ] {
+            repo.runs(&slot, args);
+        }
+        assert_eq!(repo.builds(), built);
+
+        let here = fs::canonicalize(repo.root()).expect("canonical");
+        repo.runs(&here, &["worktree", "list"]);
+        assert_eq!(repo.builds(), built.repeat(2));
+
+        fs::write(dir.join("index.lock"), "").expect("killed git");
+        repo.commit("broken");
+        dx_testing::assert_exit_code(&repo.output(&here, &["worktree", "list"]), 1);
+        assert_eq!(repo.builds(), built.repeat(3));
+        repo.runs(&slot, &["worktree", "release"]);
+        assert_eq!(repo.builds(), built.repeat(3));
+
+        repo.commit("two");
+        repo.runs(&here, &["worktree", "list"]);
+        assert_eq!(repo.builds(), built.repeat(3));
+
+        repo.runs(&slot, &["check"]);
+        assert_eq!(
+            repo.builds(),
+            format!("{}{} build //cli/cli:dx\n", built.repeat(3), slot.display())
         );
     }
 
@@ -499,7 +593,7 @@ mod tests {
         assert_eq!(stderr(&output), "");
         assert_eq!(
             fs::read_to_string(log).expect("log"),
-            "run @rules_dx//:dx -- m\n"
+            "run @rules_dx//dx/launch:dx -- m\n"
         );
         assert_eq!(fixture.server.hits(), 0usize);
     }

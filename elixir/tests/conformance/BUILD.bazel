@@ -1,7 +1,9 @@
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("//elixir:defs.bzl", "elixir_app", "elixir_escript_archive", "elixir_escript_headers", "elixir_test")
 load("//elixir/private:defs.bzl", "ELIXIR_COMPATIBLE_WITH")
+load("//tools/testing:action_input.bzl", "LINUX_X86_64")
 load("//tools/testing:path_mapping.bzl", "path_mapped_actions_test")
+load("//tools/testing:rebuilt_identical.bzl", "rebuilt_identical_test")
 load("//tools/testing/conformance:defs.bzl", "dx_conformance_suite")
 
 package(
@@ -134,6 +136,13 @@ dx_conformance_suite(
         "data": "data.txt",
         "expected": "hello runfiles",
     },
+)
+
+rebuilt_identical_test(
+    name = "escript_identical_test",
+    size = "small",
+    target = ":hello_upstream",
+    target_compatible_with = ELIXIR_COMPATIBLE_WITH + LINUX_X86_64,
 )
 
 real_source_target(

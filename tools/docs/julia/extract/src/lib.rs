@@ -9,12 +9,11 @@ use core::fmt;
 use std::path::Path;
 
 use documentation_ir::json::{JsonError, boolean, field, number, string, strings};
-use documentation_ir::proto::{
-    DocIr, Extension, Relations, SourceRef, Symbol, SymbolKind, Visibility,
-};
+use documentation_ir::proto::{DocIr, Relations, SourceRef, Symbol, SymbolKind, Visibility};
 use documentation_ir::tool::{
     PathIoError, ShardOptions, WriteShardError, parse_shard_options, path_io,
 };
+use documentation_ir::{extension, is_valid_package, normalize_text, sorted_shard};
 use serde_json::Value;
 
 const LANGUAGE: &str = "julia";
@@ -176,19 +175,8 @@ fn qualified(path: &str) -> String {
         .join(".")
 }
 
-fn normalize(text: &str) -> String {
-    text.replace("\r\n", "\n").trim_end().to_owned()
-}
-
-fn extension(key: &str, value: &str) -> Extension {
-    Extension {
-        key: key.to_owned(),
-        value: value.as_bytes().to_vec(),
-    }
-}
-
 fn symbol(object: &Object, modules: &BTreeSet<&str>, prefix: &str, config: &str) -> Symbol {
-    let doc = normalize(&object.doc);
+    let doc = normalize_text(&object.doc);
     let mut incomplete = Vec::new();
     if doc.is_empty() {
         incomplete.push("doc".to_owned());
@@ -253,7 +241,7 @@ fn symbol(object: &Object, modules: &BTreeSet<&str>, prefix: &str, config: &str)
 }
 
 fn convert(json: &str, package: &str) -> Result<DocIr, JuliaExtractError> {
-    if package.is_empty() || package.contains(':') || package.chars().any(char::is_whitespace) {
+    if !is_valid_package(package) {
         return Err(JuliaExtractError::InvalidPackage {
             package: package.to_owned(),
         });
@@ -295,12 +283,5 @@ fn convert(json: &str, package: &str) -> Result<DocIr, JuliaExtractError> {
             package: package.to_owned(),
         });
     }
-    symbols.sort_by(|left, right| left.id.cmp(&right.id));
-    let shard = DocIr {
-        language: LANGUAGE.to_owned(),
-        package: package.to_owned(),
-        symbols,
-    };
-    documentation_ir::validate_shard(&shard).map_err(JuliaExtractError::InvalidIr)?;
-    Ok(shard)
+    sorted_shard(LANGUAGE, package, symbols).map_err(JuliaExtractError::InvalidIr)
 }

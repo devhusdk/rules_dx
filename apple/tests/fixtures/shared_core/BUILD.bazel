@@ -38,8 +38,8 @@ apple_ios_xcframework(
     deployment = "17.0",
     library = ":core_rust",
     platforms = [
-        "@apple_support//platforms:ios_arm64",
-        "@apple_support//platforms:ios_sim_arm64",
+        "ios_arm64",
+        "ios_sim_arm64",
     ],
     resources = ["board.txt"],
     version = "1.0",

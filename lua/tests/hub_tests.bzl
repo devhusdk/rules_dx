@@ -1,8 +1,10 @@
 """The checks on the rocks hub BUILD file."""
 
 load("//core:pins.bzl", "lock_problems")
-load("//core/testing:defs.bzl", "expect_contains", "expect_equal", "starlark_test")
+load("//core/testing:defs.bzl", "expect_contains", "expect_equal", "load_tests")
 load("//lua/private/lock:hub.bzl", "build_file", "luarocks_problems")
+
+visibility("private")
 
 _NESTED = build_file({
     "deps": ["inspect", "known"],
@@ -47,11 +49,4 @@ def _checks():
         expect_equal("the load is the lua defs", _FLAT.split("\n")[0], 'load("%s", "lua_library")' % str(Label("//lua:defs.bzl"))),
     ]
 
-def lua_hub_tests(name, size):
-    """Declares the test that runs the rocks hub checks."""
-    starlark_test(
-        name = name,
-        mode = "load",
-        checks = _checks(),
-        size = size,
-    )
+lua_hub_tests = load_tests(_checks)

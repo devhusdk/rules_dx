@@ -3,7 +3,7 @@
 load("//core:deb_closure.bzl", "deb_closure")
 load("//core:fetch.bzl", "fetch_pin")
 load("//core:host.bzl", "host_cell")
-load("//core:jammy_runtime.bzl", "JAMMY_RUNTIME", "jammy_deb_urls")
+load("//core:jammy_runtime.bzl", "jammy_packages")
 
 visibility("private")
 
@@ -39,7 +39,7 @@ def _link_closure(rctx, binary):
         fail("{}: the Linux grpc-java plugin gets its RPATH from patchelf, which is pinned for {} hosts only, not {}".format(rctx.name, ", ".join(sorted(patchelf_pins)), host))
     patchelf_pin = patchelf_pins[host]
     fetch_pin(rctx, patchelf_pin, output = _PATCHELF)
-    deb_closure(rctx, jammy_deb_urls, [package for package in JAMMY_RUNTIME[rctx.attr.cell] if package.package in _CLOSURE_PACKAGES], _CLOSURE_DIR)
+    deb_closure(rctx, lambda package: package.urls, jammy_packages(rctx.attr.cell, _CLOSURE_PACKAGES), _CLOSURE_DIR)
     result = rctx.execute([rctx.path(_PATCHELF + "/" + patchelf_pin["binary"]), "--force-rpath", "--set-rpath", "$ORIGIN/" + _CLOSURE_LIB, binary])
     if result.return_code != 0:
         fail("{}: patchelf failed ({}):\n{}{}".format(rctx.name, result.return_code, result.stdout, result.stderr))

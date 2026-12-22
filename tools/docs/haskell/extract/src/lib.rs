@@ -5,6 +5,7 @@ use core::error::Error;
 use core::fmt::{self, Write as _};
 use core::mem;
 use documentation_ir::proto::{DocIr, Extension, SourceRef, Symbol, SymbolKind, Visibility};
+use documentation_ir::sorted_shard;
 use documentation_ir::tool::{
     self, FlagError, PathIoError, Source, SourcesError, WriteShardError, parse_sources, path_io,
 };
@@ -316,14 +317,7 @@ fn convert(
     }
     symbols.sort_by(|left, right| left.id.cmp(&right.id));
     disambiguate_ids(&mut symbols);
-    symbols.sort_by(|left, right| left.id.cmp(&right.id));
-    let shard = DocIr {
-        language: LANGUAGE.to_owned(),
-        package: package.to_owned(),
-        symbols,
-    };
-    documentation_ir::validate_shard(&shard).map_err(HaskellExtractError::InvalidIr)?;
-    Ok(shard)
+    sorted_shard(LANGUAGE, package, symbols).map_err(HaskellExtractError::InvalidIr)
 }
 
 fn disambiguate_ids(symbols: &mut [Symbol]) {

@@ -526,7 +526,7 @@ pub(super) fn plan_with_age(
     let bases = scan_output_bases(&roots);
     let slots = plan_slots(pool, host, &bases, now)?;
     let releases = plan_releases(pool, host, &servers, &bases)?;
-    let default = git::default_base(&pool.main).ok();
+    let default = git::default_base(&pool.main).ok().map(|base| base.commit);
     let (externals, kept_externals) = plan_externals(pool, host, &bases, default.as_deref())?;
     let (mut base_rows, mut kept_bases) = plan_orphans(host, &servers, &bases)?;
     base_rows.extend(plan_installs(host, &servers, &roots)?);

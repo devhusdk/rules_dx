@@ -30,7 +30,7 @@ load(":cells.bzl", _QT_BUNDLE_COMPATIBLE_WITH = "QT_BUNDLE_COMPATIBLE_WITH", _QT
 load(":constants.bzl", "QT_CC_HDRS", "QT_GENERATED", "QT_QML_SRCS", _QT_REPOSITORY = "QT_REPOSITORY")
 load(":coverage.bzl", "qt_coverage_failure")
 load(":generate.bzl", _qt_generate = "qt_generate")
-load(":platform.bzl", "QT_PLATFORMS_ATTR", "QT_PLATFORM_TRANSITION")
+load(":platform.bzl", "QT_PLATFORMS_ATTR", "QT_PLATFORM_TRANSITION", "qt_platform_labels")
 load(":providers.bzl", "QtInfo")
 load(":rust_bridge.bzl", _qt_rust_bridge = "qt_rust_bridge", _qt_rust_crate = "qt_rust_crate", _qt_rust_runtime_files = "qt_rust_runtime_files")
 load(":text.bzl", _qt_framework_path = "qt_framework_path", _qt_identifier = "qt_identifier", _qt_module_path = "qt_module_path", _qt_package_path = "qt_package_path", _qt_qmldir = "qt_qmldir", _qt_qrc = "qt_qrc", _qt_version_parts = "qt_version_parts")
@@ -450,7 +450,7 @@ def _windows_console(test, modules):
 def _executable(rule_kind, name, srcs, hdrs, moc_hdrs, forms, resources, resource_prefix, translations, deps, modules, qt, plugins, copts, visibility, kwargs):
     _gate(kwargs)
     _tidy_profile(kwargs, rule_kind == "test" or "test" in modules)
-    platforms = [str(native.package_relative_label(p)) for p in kwargs.pop("platforms", [])]
+    platforms = qt_platform_labels(kwargs.pop("platforms", []))
     for plugin in plugins:
         if plugin not in RUNTIME_PLUGINS:
             fail("qt_cc_" + rule_kind + ": plugin '" + plugin + "' is not one of " + ", ".join(sorted(RUNTIME_PLUGINS.keys())))
@@ -561,6 +561,7 @@ def qt_rust_runtime(name, core, **kwargs):
     )
     _output_group(name + "_hdrs", ":" + name + "_files", "qt_rust_hdrs")
     _output_group(name + "_srcs", ":" + name + "_files", "qt_rust_srcs")
+    _system_headers(kwargs)
     _cc_library(
         name = name,
         srcs = [":" + name + "_srcs"],
@@ -568,8 +569,6 @@ def qt_rust_runtime(name, core, **kwargs):
         copts = _pic_copts(),
         includes = [name + "_files"],
         deps = [core],
-        # The Qt cells export their include paths as external ones, which a consumer without this feature compiles without.
-        features = ["external_include_paths"],
         alwayslink = True,
         linkstatic = True,
         linkopts = kwargs.pop("linkopts", []),

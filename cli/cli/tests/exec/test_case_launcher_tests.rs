@@ -43,11 +43,10 @@ fn run(
     let bin = base.join("bin");
     let tmp = base.join("tmp");
     let logs = base.join("logs");
-    for dir in [&workspace, &bin, &tmp, &logs, &workspace.join(".dx")] {
+    for dir in [&workspace, &bin, &tmp, &logs] {
         fs::create_dir_all(dir).expect("dir");
     }
     fs::write(workspace.join("MODULE.bazel"), ACME_MODULE).expect("module");
-    fs::write(workspace.join(".dx/pins"), "0.0.0\n").expect("pin");
     fs::write(workspace.join("BUILD.bazel"), "").expect("build file");
     dx_testing::empty_git_repo(&workspace);
     let fresh = logs.join("fresh.xml");

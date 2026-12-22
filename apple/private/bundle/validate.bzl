@@ -1,10 +1,10 @@
 """Validation of the Apple bundle attributes."""
 
+load("//apple/private/provisioning:validate.bzl", "provisioning_version_is_dotted")
+
 visibility(["//apple/private/ios", "//apple/private/macos", "//apple/private/signing", "//apple/tests"])
 
 _ID_CHARS = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_"
-
-_DIGITS = "0123456789"
 
 def bundle_id_errors(kind, bundle_id):
     """Returns one error string when the bundle identifier leaves reverse-DNS."""
@@ -25,10 +25,6 @@ def bundle_version_errors(kind, version):
     """Returns one error string when the bundle version leaves dotted digits."""
     if version == "":
         return [kind + ": bundle version must not be empty"]
-    for part in version.split("."):
-        if part == "":
-            return [kind + ": bundle version '" + version + "' is not a dotted version"]
-        for char in part.elems():
-            if char not in _DIGITS:
-                return [kind + ": bundle version '" + version + "' is not a dotted version"]
+    if not provisioning_version_is_dotted(version):
+        return [kind + ": bundle version '" + version + "' is not a dotted version"]
     return []

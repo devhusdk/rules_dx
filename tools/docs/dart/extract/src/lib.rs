@@ -8,8 +8,9 @@ use alloc::collections::BTreeMap;
 use core::fmt;
 
 use documentation_ir::json::{self, JsonError};
-use documentation_ir::proto::{DocIr, Extension, Relations, Symbol, SymbolKind, Visibility};
+use documentation_ir::proto::{DocIr, Relations, Symbol, SymbolKind, Visibility};
 use documentation_ir::tool::{FlagError, PathIoError, WriteShardError, path_io};
+use documentation_ir::{extension, is_valid_package, sorted_shard};
 use std::path::Path;
 
 use serde_json::Value;
@@ -179,15 +180,8 @@ fn kind_of(kind: u64, parent_kind: Option<u64>) -> Option<(SymbolKind, &'static 
     })
 }
 
-fn extension(key: &str, value: &str) -> Extension {
-    Extension {
-        key: key.to_owned(),
-        value: value.as_bytes().to_vec(),
-    }
-}
-
 pub fn convert(json: &str, package: &str) -> Result<DocIr, DartExtractError> {
-    if package.is_empty() || package.contains(':') || package.chars().any(char::is_whitespace) {
+    if !is_valid_package(package) {
         return Err(DartExtractError::InvalidPackage {
             package: package.to_owned(),
         });
@@ -266,12 +260,5 @@ pub fn convert(json: &str, package: &str) -> Result<DocIr, DartExtractError> {
             package: package.to_owned(),
         });
     }
-    symbols.sort_by(|item, right| item.id.cmp(&right.id));
-    let shard = DocIr {
-        language: LANGUAGE.to_owned(),
-        package: package.to_owned(),
-        symbols,
-    };
-    documentation_ir::validate_shard(&shard).map_err(DartExtractError::InvalidIr)?;
-    Ok(shard)
+    sorted_shard(LANGUAGE, package, symbols).map_err(DartExtractError::InvalidIr)
 }

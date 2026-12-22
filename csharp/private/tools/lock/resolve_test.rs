@@ -1,11 +1,11 @@
 #[cfg(test)]
 mod tests {
     use base64 as _;
-    use dx_lock::{Download, Error, Outcome};
-    use dx_lock_testing::{FixtureFetch, NoFetch};
-    use nuget_lock::{
+    use csharp_lock::{
         Nuget, Tool, assemblies, lock_groups, manifest_frameworks, normalize_version, tools,
     };
+    use dx_lock::{Download, Error, Outcome, Spec};
+    use dx_lock_testing::{FixtureFetch, NoFetch};
     use serde_json as _;
     use std::fs;
     use std::path::Path;
@@ -61,7 +61,7 @@ NUGET
 
     fn lock(dir: &Path, registry: &Registry) -> Result<Outcome, Error> {
         let hub = dx_families::hub("nuget").expect("nuget is registered");
-        let spec = Nuget::spec(hub);
+        let spec = Spec::from(hub);
         dx_lock_testing::lock(&spec, dir, &Nuget::new(&spec, registry), &NoFetch)
     }
 

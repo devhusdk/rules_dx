@@ -13,24 +13,21 @@ fn tail(path: &Path) -> String {
     text.lines().skip(skip).collect::<Vec<_>>().join("\n")
 }
 
-fn consumer(name: &str, committed: &str) -> Result<dx_nested::Case, String> {
-    let Ok(rel) = env::var("DX_HERMETIC_MANIFEST") else {
-        let case =
-            dx_nested::Case::consumer("consumer_maven_pin", &dx_nested::consumer_maven(name))?;
-        case.write("BUILD.bazel", "");
-        case.write(name, committed);
-        return Ok(case);
-    };
-    let text = dx_testing::read(&dx_testing::resolve_runfiles(&rel));
-    let base = env::current_dir().map_err(|error| format!("no runfiles cwd: {error}"))?;
-    let manifest = hermetic::parse_manifest(&text, &base)?;
-    let source = hermetic::source_tree(&manifest)?;
-    let case = dx_nested::case("cpp_rust_pin");
-    hermetic::materialize(&manifest, case.root(), &source, "cc")?;
+fn consumer(name: &str, committed: &str) -> Result<dx_nested_core::Case, String> {
+    let case = dx_nested_core::Case::consumer(
+        "consumer_maven_pin",
+        &dx_nested_core::consumer_maven(name),
+    )?;
+    case.write("BUILD.bazel", "");
+    case.write(name, committed);
     Ok(case)
 }
 
-fn pin(case: &dx_nested::Case, name: &str) -> Result<String, String> {
+fn lock_differs(committed: &str, pinned: &str) -> bool {
+    committed.replace("\r\n", "\n") != pinned.replace("\r\n", "\n")
+}
+
+fn pin(case: &dx_nested_core::Case, name: &str) -> Result<String, String> {
     let log_path = case.root().with_extension("pin.log");
     let log = File::create(&log_path).map_err(|error| format!("no pin log: {error}"))?;
     let hub = &dx_families::hub("maven")
@@ -79,7 +76,7 @@ fn run() -> Result<String, String> {
         .and_then(|name| name.to_str())
         .ok_or_else(|| format!("DX_MAVEN_LOCK {rel} names no file"))?;
     let pinned = pin(&consumer(name, &committed)?, name)?;
-    if !hermetic::lock_differs(&committed, &pinned) {
+    if !lock_differs(&committed, &pinned) {
         return Ok(format!("{rel} is up to date"));
     }
     fs::write(&lock, pinned)
@@ -89,7 +86,7 @@ fn run() -> Result<String, String> {
 
 fn main() -> ExitCode {
     let result = run();
-    dx_nested::release();
+    dx_nested_core::release();
     match result {
         Ok(line) => {
             drop(writeln!(io::stdout(), "{line}"));
@@ -99,5 +96,25 @@ fn main() -> ExitCode {
             drop(writeln!(io::stderr(), "{error}"));
             ExitCode::FAILURE
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::lock_differs;
+
+    #[test]
+    fn lock_differs_accepts_the_same_lock() {
+        assert!(!lock_differs("{\"a\": 1}\n", "{\"a\": 1}\n"));
+    }
+
+    #[test]
+    fn lock_differs_reports_a_different_lock() {
+        assert!(lock_differs("{\"a\": 1}\n", "{\"a\": 2}\n"));
+    }
+
+    #[test]
+    fn lock_differs_ignores_crlf() {
+        assert!(!lock_differs("a\r\nb\r\n", "a\nb\n"));
     }
 }

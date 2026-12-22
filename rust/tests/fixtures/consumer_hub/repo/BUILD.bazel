@@ -1,7 +1,5 @@
 load("@rules_dx//rust:defs.bzl", "rust_library")
 
-exports_files(["crates.bzl"])
-
 rust_library(
     name = "greeting",
     srcs = ["greeting.rs"],

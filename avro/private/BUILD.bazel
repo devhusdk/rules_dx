@@ -8,10 +8,8 @@ package(default_visibility = [
 ])
 
 exports_files([
-    "codegen.bzl",
     "defs.bzl",
     "missing.bzl",
-    "providers.bzl",
 ])
 
 real_source_target(

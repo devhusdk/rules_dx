@@ -320,14 +320,16 @@ mod tests {
         let range =
             r#", "range": {"startLine": 2, "startColumn": 16, "endLine": 2, "endColumn": 17}"#;
         let found = run(&failed(UNREADABLE, &diagnostic("error", range)), 1i32).expect("parsed");
-        let starts: Vec<Option<usize>> = found
+        let starts: Vec<Option<u64>> = found
             .iter()
             .map(|found| {
-                let placed = crate::place_finding(&found.finding, FILE, text).expect("placed");
-                placed.start_byte.and_then(|at| usize::try_from(at).ok())
+                crate::place_finding(&found.finding, FILE, text)
+                    .expect("placed")
+                    .start_byte
             })
             .collect();
-        assert_eq!(starts, [text.find(')')]);
+        let bracket = text.find(')').and_then(|at| u64::try_from(at).ok());
+        assert_eq!(starts, [bracket]);
     }
 
     #[test]

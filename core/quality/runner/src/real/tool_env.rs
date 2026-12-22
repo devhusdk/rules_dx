@@ -335,9 +335,8 @@ pub(super) fn fix_results(tool_id: &str) -> Results {
         | "rubocop" => (&[0, 1], Report::Files),
         "dart" => (&[0, 65], Report::None),
         "eslint" => (&[0, 1], Report::Json),
-        "perltidy" => (&[0, 2], Report::None),
+        "perltidy" | "stylelint" => (&[0, 2], Report::None),
         "prettier" | "remark" => (&[0, 2], Report::Files),
-        "stylelint" => (&[0, 2], Report::None),
         _ => (&[], Report::None),
     };
     Results {

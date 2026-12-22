@@ -21,6 +21,7 @@ const batch =
   '@if not defined REMOTE_CACHE_HEADER if exist "%~dp0header" set /p REMOTE_CACHE_HEADER=<"%~dp0header"\r\n' +
   '@for /f "tokens=1* delims==" %%a in ("%REMOTE_CACHE_HEADER%") do @echo {"headers":{"%%a":["%%b"]}}\r\n';
 
+let host = "remote.buildbuddy.io";
 let args = process.env.DX_REMOTE_CACHE_ARG || "";
 const configured = process.env.REMOTE_CACHE_HEADER || "";
 const key = process.env.BUILDBUDDY_API_KEY || "";
@@ -37,7 +38,6 @@ if (configured !== "" || key !== "") {
       'The remote cache header has a character the credential helper cannot carry: one of " \\ % & | < > ^',
     );
   }
-  let host = "remote.buildbuddy.io";
   if (configured !== "") {
     host = args.replace(/^--remote_cache=/, "");
     host = host.replace(/^.*?:\/\//, "");
@@ -61,4 +61,15 @@ if (configured !== "" || key !== "") {
 }
 if (args !== "") {
   fs.appendFileSync(process.env.GITHUB_ENV, `BB_ARGS=${args}\n`);
+  const nestedRoot = process.env["INPUT_NESTED-ROOT"] || "";
+  if (nestedRoot !== "") {
+    const flags = args.split(/\s+/);
+    if (!flags.some((flag) => flag.startsWith("--remote_cache="))) {
+      flags.unshift(`--remote_cache=grpcs://${host}`);
+    }
+    fs.writeFileSync(
+      path.join(nestedRoot, "remote.bazelrc"),
+      flags.map((flag) => `common ${flag}\n`).join(""),
+    );
+  }
 }

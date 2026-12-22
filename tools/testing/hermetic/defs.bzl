@@ -167,7 +167,7 @@ def nested_bazel_test(name, *, data = None, env = None, env_inherit = None, heap
         size = nested_bazel_size(name, size),
         data = (data or []) + NESTED_BAZEL_DATA,
         env = {"RUST_TEST_THREADS": "1"} | NESTED_BAZEL_ENV | heap_env | (env or {}),
-        env_inherit = ["DX_NESTED_BAZEL_FLAGS"] + (env_inherit or []),
+        env_inherit = env_inherit or [],
         tags = network_tags + (tags or []),
         target_compatible_with = target_compatible_with or [],
         **kwargs

@@ -1,4 +1,3 @@
-use crate::bazelrc::remote_flags;
 use crate::layout::nested_root;
 use crate::shared;
 use dx_path::host::Os;
@@ -15,7 +14,7 @@ pub const SHIM_ENV: &str = "DX_NESTED_BAZEL_SHIM";
 
 pub const TMPDIR_ENV: &str = "TEST_TMPDIR";
 
-const REMOTE_ENV: &str = "DX_NESTED_BAZEL_FLAGS";
+pub const REMOTE_RC: &str = "remote.bazelrc";
 
 pub const SHARED_ENV: &str = "DX_NESTED_SHARED";
 
@@ -76,7 +75,7 @@ pub struct Config {
     pub bazel: PathBuf,
     pub heap: String,
     pub limit: u64,
-    pub remote: Vec<String>,
+    pub remote: Option<PathBuf>,
     pub root: PathBuf,
     pub shared: Option<PathBuf>,
     pub shim: Option<PathBuf>,
@@ -135,9 +134,10 @@ impl Config {
                 .map_err(|error| format!("{SHARED_LIMIT_ENV}={limit}: {error}"))?,
             None => shared::DEFAULT_LIMIT,
         };
-        let remote = text(REMOTE_ENV)
-            .map(|args| remote_flags(&args))
-            .unwrap_or_default();
+        let remote = shared
+            .as_deref()
+            .map(|dir| dir.join(REMOTE_RC))
+            .filter(|rc| rc.is_file());
         let windows_symlinks = match Os::host() {
             Os::Windows => Some(WindowsSymlinks::declared(
                 text(WINDOWS_SYMLINKS_ENV).as_deref(),

@@ -103,31 +103,6 @@ mod tests {
         assert!(recorded.check.iter().any(|word| word == "--config=ci"));
     }
 
-    #[test]
-    fn nested_consumer_tests_get_the_cache_flags_but_never_the_key() {
-        let dir = dx_test_scratch::tempdir("check-e2e-flags");
-        let recorder = dir.path().join("dx");
-        let record = dir.path().join("record");
-        dx_testing::executable_script(
-            &recorder,
-            "#!/bin/sh\nprintf '%s\\n' \"$DX_NESTED_BAZEL_FLAGS\" > \"$DX_RECORD\"\n",
-        );
-        let flags = "--remote_cache=grpcs://remote.buildbuddy.io --credential_helper=remote.buildbuddy.io=/tmp/helper.sh";
-        let done = Command::new("bash")
-            .arg(dx_testing::env_file("DX_CHECK_SCRIPT"))
-            .env_clear()
-            .env("PATH", env::var_os("PATH").unwrap_or_default())
-            .env("DX_RECORD", &record)
-            .env("DX_CHECK_BIN", &recorder)
-            .env("BAZEL_CONFIG", "--config=ci")
-            .env("BB_ARGS", flags)
-            .env("BUILDBUDDY_API_KEY", "k3y")
-            .run_output()
-            .expect("run check.sh");
-        dx_testing::assert_success(&done);
-        assert_eq!(dx_testing::read(&record), format!("{flags}\n"));
-    }
-
     fn build_dx_flags(env: &[(&str, &str)], extra: &str) -> Vec<String> {
         let dir = dx_test_scratch::tempdir("check-build-dx");
         let work = dir.path();

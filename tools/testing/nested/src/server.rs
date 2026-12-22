@@ -67,7 +67,7 @@ impl Server {
         }
         let repository_cache = server.repository_cache();
         write(&rc, &bazelrc(&server.config, &repository_cache))?;
-        shared::warn(&remote_report(&server.config.remote));
+        shared::warn(&remote_report(server.config.remote.as_deref()));
         let launcher = server.config.shim.clone().ok_or_else(|| {
             format!(
                 "{SHIM_ENV} is not set; nested Bazel needs the native shim (add NESTED_BAZEL_DATA and NESTED_BAZEL_ENV)"

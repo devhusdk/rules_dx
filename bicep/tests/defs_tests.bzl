@@ -17,7 +17,7 @@ transitive_context_test = target_test(_transitive_context_impl)
 
 def _registry_deps_impl(env, target):
     info = target[BicepInfo]
-    asserts.equals(env, ["main.json", "manifest"], sorted([f.basename for f in info.transitive_registry.to_list()]))
+    asserts.equals(env, ["main.json", "manifest", "metadata"], sorted([f.basename for f in info.transitive_registry.to_list()]))
     asserts.equals(env, ["registry_app.bicep"], [f.basename for f in info.transitive_srcs.to_list()])
 
 registry_deps_test = target_test(_registry_deps_impl)

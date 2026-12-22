@@ -10,7 +10,6 @@ TOOLS = {
         "config": real_config_flag("//config:config_sqlfluff"),
         "kind": "executable",
         "resources": "medium",
-        "shard": "sql",
     },
 }
 
@@ -18,12 +17,10 @@ SHARD_SPECS = {
     "real_sql_format": {
         "capability": "format",
         "doc": "Additive SQL format family aspect (sqlfluff).",
-        "shard": "sql",
     },
     "real_sql_lint": {
         "capability": "lint",
         "doc": "Additive SQL lint family aspect (sqlfluff).",
-        "shard": "sql",
     },
 }
 
@@ -39,6 +36,7 @@ HOOKS = {"sqlfluff": _sqlfluff_hook}
 _CFG = real_config(
     tools = TOOLS,
     shard_specs = SHARD_SPECS,
+    shard = "sql",
     hook_order = HOOK_ORDER,
     context_hooks = HOOKS,
 )

@@ -116,7 +116,7 @@ func NewLanguage() language.Language {
 		ImportAttr:     "hdrs",
 		Identity:       HeaderIdentity,
 		PathIdentity:   true,
-		QualifiedIDs:   HeaderBasename,
+		QualifiedIDs:   func(path string) ([]string, error) { return HeaderBasename(path), nil },
 		Lookups:        IncludeKeys,
 		WellKnown:      wellKnownHeaders,
 		IsImportSource: isCudaLibraryHeader,

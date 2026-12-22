@@ -39,7 +39,7 @@ jobs:
 
   hosts:
     name: hosts
-    needs: app
+    if: ${{ github.event_name == 'workflow_dispatch' }}
     uses: ./.github/workflows/hosts.yml
     permissions:
       contents: read
@@ -67,7 +67,7 @@ jobs:
 
   build:
     name: build (${{ matrix.platform }})
-    needs: hosts
+    needs: [app, hosts]
     timeout-minutes: 180
     defaults:
       run:

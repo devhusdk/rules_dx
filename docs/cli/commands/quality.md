@@ -549,7 +549,7 @@ trivy config and terraform typecheck read a Terraform file (`.tf` or `.tf.json`)
 
 ### Change a rule
 
-Edit the tool's own root file. Where the Base column of the [tool table](https://devhusdk.github.io/rules_dx/docs/quality-configs.html#native-files) says `extends`, the file extends the dx base, so your edit is the only thing you keep. Where it says `override copy`, the root file is a copy of the base, and you edit the copy.
+Edit the tool's own root file. Where the Base column of the [tool table](https://devhusdk.github.io/rules_dx/docs/quality-configs.html#native-files) says `override copy`, `dx config override <tool>` writes that file as a copy of the shipped config, and you edit the copy.
 
 rules_dx ships one strict config per tool. To change it, point the tool at your own config: edit the tool's root file, bind a `dx_tool_config`, or set `--@rules_dx//config:config_<tool>` to a `dx_tool_config` target of that tool. The flag applies when your policy uses the default shipped bases or extends the default policy. A hand-written `workspace_policy` without `shipped_bases` ignores it. [Quality configs](https://devhusdk.github.io/rules_dx/docs/quality-configs.html) lists each shipped config.
 

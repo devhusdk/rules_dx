@@ -46,6 +46,7 @@ None. A scope is a usage error.
 It deletes these entries of `.dx/local/`:
 
 - `setups`, `environments`, `generated`;
+- `config`, the tool configs dx generates;
 - `bin`, `bin.next`, `bin.prev`;
 - `ide`, `docs`, `profile`;
 - `results.json`, `remote_cache_last_run.json`, `sync.targets`;

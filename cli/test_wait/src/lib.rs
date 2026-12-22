@@ -75,7 +75,10 @@ pub fn watch_until(
             return Err(format!("{what} did not happen within {limit:?}"));
         }
         let pause = left.min(RECHECK_EVERY);
-        if let Err(RecvTimeoutError::Disconnected) = events.recv_timeout(pause) {
+        if matches!(
+            events.recv_timeout(pause),
+            Err(RecvTimeoutError::Disconnected)
+        ) {
             std::thread::sleep(pause);
         }
     }
@@ -89,14 +92,14 @@ fn watcher(
 ) -> Option<notify::RecommendedWatcher> {
     use notify::{RecursiveMode, Watcher as _};
     let parent = path.parent()?;
-    let watched = parent.ancestors().find(|dir| dir.is_dir())?;
-    let mode = if watched == parent {
+    let nearest = parent.ancestors().find(|dir| dir.is_dir())?;
+    let mode = if nearest == parent {
         RecursiveMode::NonRecursive
     } else {
         RecursiveMode::Recursive
     };
     let mut watcher = notify::recommended_watcher(events).ok()?;
-    watcher.watch(watched, mode).ok()?;
+    watcher.watch(nearest, mode).ok()?;
     Some(watcher)
 }
 

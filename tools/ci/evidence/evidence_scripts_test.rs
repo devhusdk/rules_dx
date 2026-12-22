@@ -282,17 +282,20 @@ mod tests {
         );
     }
 
+    const INSTALLED: &str =
+        "case \"$*\" in\n  'info install_base') echo /root/install/abc12 ;;\nesac\n";
+
     #[test]
     fn a_relocated_build_runs_again_in_another_output_base_and_is_compared() {
-        let harness = Harness::new("bazel", PASS);
+        let harness = Harness::new("bazel", INSTALLED);
         dx_testing::assert_success(&task(
             &harness,
             &[("DX_RELOCATE", "true"), ("DX_TASK", "build")],
         ));
         let work = harness.work().display();
-        let base = format!("--output_base={work}/relocated-base");
+        let base = format!("--output_user_root=/root --output_base={work}/relocated-base");
         let calls = harness.calls();
-        assert_eq!(calls.len(), 6, "{calls:?}");
+        assert_eq!(calls.len(), 7, "{calls:?}");
         assert!(calls[0].starts_with("build "), "{calls:?}");
         assert!(
             calls[0].contains(&format!(
@@ -302,23 +305,66 @@ mod tests {
         );
         assert_eq!(calls[1], "shutdown");
         assert!(calls[2].ends_with("//tools/testing:action_replay_tests"));
-        assert!(calls[3].starts_with(&format!("{base} build ")), "{calls:?}");
+        assert_eq!(calls[3], "info install_base");
+        assert!(calls[4].starts_with(&format!("{base} build ")), "{calls:?}");
         assert!(
-            calls[3].contains(&format!(
+            calls[4].contains(&format!(
                 "--execution_log_compact_file={work}/evidence/relocated.exec.log"
             )),
             "{calls:?}"
         );
         assert!(
-            !calls[3].contains("--notrack_incremental_state"),
+            !calls[4].contains("--notrack_incremental_state"),
             "{calls:?}"
         );
-        assert_eq!(calls[4], format!("{base} shutdown"));
+        assert_eq!(calls[5], format!("{base} shutdown"));
         assert!(
-            calls[5].ends_with(&format!(
+            calls[6].ends_with(&format!(
                 "-- relocated {work}/evidence/first.exec.log {work}/evidence/relocated.exec.log"
             )),
             "{calls:?}"
+        );
+    }
+
+    #[test]
+    fn a_relocated_build_sees_another_user_locale_and_temp_directory() {
+        let host = [
+            ("JAVA_HOME", "/host/java"),
+            ("LANG", "C.UTF-8"),
+            ("LOGNAME", "runner"),
+            ("TEMP", "/host/tmp"),
+            ("TMP", "/host/tmp"),
+            ("TMPDIR", "/host/tmp"),
+            ("TZ", "UTC"),
+            ("USER", "runner"),
+            ("USERNAME", "runner"),
+        ];
+        let harness = Harness::new(
+            "bazel",
+            &format!(
+                "case \"$*\" in\n  *_file=*/first.exec.log*) env > \"$RUNNER_TEMP/first.env\" ;;\n  *_file=*/relocated.exec.log*) env > \"$RUNNER_TEMP/relocated.env\" ;;\nesac\n{INSTALLED}"
+            ),
+        );
+        let mut env = vec![("DX_RELOCATE", "true"), ("DX_TASK", "build")];
+        env.extend_from_slice(&host);
+        dx_testing::assert_success(&task(&harness, &env));
+        let [first, relocated] = ["first.env", "relocated.env"].map(|name| harness.read(name));
+        let mut changed: Vec<&str> = first
+            .lines()
+            .filter(|line| !relocated.lines().any(|other| other == *line))
+            .filter_map(|line| line.split_once('=').map(|(name, _)| name))
+            .collect();
+        changed.sort_unstable();
+        let mut expected: Vec<&str> = host.iter().map(|(name, _)| *name).collect();
+        expected.push("PATH");
+        expected.sort_unstable();
+        assert_eq!(changed, expected);
+        let temp = harness.work().join("other-temp");
+        assert!(temp.is_dir());
+        assert!(
+            harness.calls()[4].contains(&format!(" --sandbox_writable_path={} ", temp.display())),
+            "{:?}",
+            harness.calls()
         );
     }
 

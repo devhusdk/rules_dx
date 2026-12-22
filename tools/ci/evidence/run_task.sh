@@ -3,6 +3,7 @@ set -eo pipefail
 evidence="${RUNNER_TEMP:?}/evidence"
 bep="${RUNNER_TEMP}/bep"
 relocated_base="${RUNNER_TEMP}/relocated-base"
+other_temp="${RUNNER_TEMP}/other-temp"
 mkdir -p "${evidence}" "${bep}"
 read -ra patterns <<< "${DX_SCOPE:?}"
 read -ra flags <<< "${DX_FLAGS-}"
@@ -45,12 +46,20 @@ case "${DX_TASK:?}" in
       bazel shutdown
       bazel test --noshow_progress //tools/testing:action_replay_tests 2>&1 | tee "${evidence}/replay.log"
     fi
-    rm -rf "${relocated_base}"
-    startup=("--output_base=${relocated_base}")
+    install_base="$(bazel info install_base)"
+    rm -rf "${relocated_base}" "${other_temp}"
+    mkdir -p "${other_temp}"
+    startup=("--output_user_root=${install_base%/install/*}" "--output_base=${relocated_base}")
+    common+=("--sandbox_writable_path=${other_temp}")
     profile=()
     stateless=()
-    build_or_test relocated relocated.exec.log
-    bazel "${startup[@]}" shutdown
+    (
+      export USER=dx-other LOGNAME=dx-other USERNAME=dx-other
+      export TMPDIR="${other_temp}" TMP="${other_temp}" TEMP="${other_temp}"
+      export LANG=POSIX TZ=DXT-5:45 JAVA_HOME=/dx-other-java PATH="/dx-other-bin:${PATH}"
+      build_or_test relocated relocated.exec.log
+      bazel "${startup[@]}" shutdown
+    )
     bazel run --noshow_progress //tools/testing:determinism_check -- relocated "${evidence}/first.exec.log" "${evidence}/relocated.exec.log" 2>&1 | tee "${evidence}/relocation.txt"
     ;;
 esac

@@ -2,7 +2,7 @@
 
 load("//core:fuzz_bench.bzl", "dx_lib_bench_test")
 load("//core:rlocation.bzl", "runfiles_path")
-load("//core:wrapper.bzl", "dx_executable_forward_rule", "dx_forward_spec", "dx_forwarded_run_environment", "dx_language_spec", "dx_lcov_merger_attr", "dx_library_forward_rule", "dx_private_dep_rule", "dx_upstream_tags", "dx_wrap_test")
+load("//core:wrapper.bzl", "dx_declare_library", "dx_executable_forward_rule", "dx_forward_spec", "dx_forwarded_run_environment", "dx_language_spec", "dx_lcov_merger_attr", "dx_library_forward_rule", "dx_private_dep_rule", "dx_upstream_tags", "dx_without_platform_kwargs", "dx_wrap_test")
 load("//core/quality:sources.bzl", "QualitySourcesInfo")
 load("//erlang:defs.bzl", _elixir_escript_archive = "erlang_escript_archive")
 load("//erlang/private:beam.bzl", "NIFS_ATTR", "beam_providers")
@@ -124,13 +124,14 @@ def elixir_app(name, visibility = None, testonly = False, **kwargs):
         kwargs["priv"] = nif_priv(kwargs, nifs)
         kwargs.pop("extra_priv", None)
     owned = app_sources(kwargs)
-    _elixir_app(name = name + "_upstream", testonly = testonly, tags = dx_upstream_tags(tags), **elixir_app_kwargs(kwargs, owned))
-    _elixir_app_forward(
+    _elixir_app(name = name + "_upstream", testonly = testonly, tags = dx_upstream_tags(tags), **elixir_app_kwargs(dx_without_platform_kwargs(kwargs), owned))
+    dx_declare_library(
+        _elixir_app_forward,
         name = name,
         upstream = ":" + name + "_upstream",
         srcs = owned,
         visibility = visibility,
-        **beam_app_forward_kwargs(testonly, nifs, tags, kwargs)
+        **beam_app_forward_kwargs(testonly, nifs, tags, kwargs),
     )
 
 def helper_first(srcs):

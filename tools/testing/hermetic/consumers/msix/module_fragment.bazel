@@ -1,7 +1,0 @@
-bazel_dep(name = "rules_cc", version = "0.2.30")
-bazel_dep(name = "platforms", version = "1.1.0")
-
-msix = use_extension("@rules_dx//msix:extensions.bzl", "msix")
-dx_licenses = use_extension("@rules_dx//core:extensions.bzl", "dx_licenses")
-dx_licenses.accept(ids = ["windows-sdk-buildtools"])
-use_repo(msix, "dx_msix_tools")

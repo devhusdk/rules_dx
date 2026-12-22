@@ -40,10 +40,33 @@ mod tests {
     }
 
     #[test]
-    fn drops_whole_lines_to_fit_the_byte_cap() {
-        assert_eq!(
-            log_tail(b"aaaa\nbbbb\ncccc\n", 3, 8),
-            Some("cccc".to_owned())
-        );
+    fn the_byte_cap_keeps_whole_lines_and_whole_characters() {
+        for (name, log, max_bytes, want) in [
+            ("short", &b"a\nb\n"[..], 8, Some("a\nb")),
+            ("cut inside a line", b"aaaa\nbbbb\ncccc\n", 8, Some("cccc")),
+            (
+                "cut at a line start",
+                b"aaaa\nbbbb\ncccc\n",
+                9,
+                Some("bbbb\ncccc"),
+            ),
+            ("one long line", b"abcdef\n", 4, Some("cdef")),
+            (
+                "cut inside a character",
+                "a\u{e9}\u{e9}\n".as_bytes(),
+                3,
+                Some("\u{e9}"),
+            ),
+            (
+                "bytes that are not UTF-8",
+                b"a\n\xff\n",
+                8,
+                Some("a\n\u{fffd}"),
+            ),
+            ("nothing", b"", 8, None),
+            ("nothing but blanks", b" \n\t\n\n", 8, None),
+        ] {
+            assert_eq!(log_tail(log, 3, max_bytes).as_deref(), want, "{name}");
+        }
     }
 }

@@ -15,20 +15,8 @@ TOOLS = {
     },
 }
 
-SHARD_SPECS = {
-    "real_typst_format": {
-        "capability": "format",
-        "doc": "Additive Typst format family aspect (typstyle).",
-    },
-    "real_typst_lint": {
-        "capability": "lint",
-        "doc": "Additive Typst lint family aspect (tinymist).",
-    },
-}
-
 _CFG = real_config(
     tools = TOOLS,
-    shard_specs = SHARD_SPECS,
     shard = "typst",
 )
 

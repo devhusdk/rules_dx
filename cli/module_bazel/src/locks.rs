@@ -14,21 +14,16 @@ impl ModuleFile {
     pub fn ansible_collections(&self) -> Result<Vec<AnsibleCollections<'_>>, ModuleError> {
         const TAG: &str = "ansible.lock";
         let own = self.tags_of("//ansible:extensions.bzl", "ansible", "lock");
-        self.tags(
-            RUBY_MODULE,
-            "ansible:extensions.bzl",
-            "ansible",
-            "collections",
-        )
-        .chain(own)
-        .map(|call| {
-            Ok(AnsibleCollections {
-                line: call.line,
-                lock: required(call, TAG, "lock")?,
-                name: required(call, TAG, "name")?,
+        self.tags(RUBY_MODULE, "ansible:extensions.bzl", "ansible", "lock")
+            .chain(own)
+            .map(|call| {
+                Ok(AnsibleCollections {
+                    line: call.line,
+                    lock: required(call, TAG, "lock")?,
+                    name: required(call, TAG, "name")?,
+                })
             })
-        })
-        .collect()
+            .collect()
     }
 
     #[inline]

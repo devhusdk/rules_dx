@@ -57,7 +57,7 @@ fn the_config_derives_the_root_from_the_test_tmpdir_and_fails_without_one() {
     let tmpdir = fixture.tmpdir();
     assert_eq!(
         fixture.config(&[]).root,
-        nested_root(Os::host(), &tmpdir, None)
+        nested_root(Os::host(), &tmpdir, None, &|_| true)
     );
     let bazel = fixture.dir.path().join("bazel").into_os_string();
     let error =

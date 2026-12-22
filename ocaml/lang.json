@@ -52,27 +52,26 @@
       "linux_x86_64",
       "macos_arm64"
     ],
-    "target": "@dx_ocaml_toolchains__{os}_{cpu}//:{emitter}",
-    "variants": {
-      "emitter": {
-        "sys": {
-          "target_settings": [
-            "@rules_dx//ocaml/private/toolchain:emitter_sys"
-          ]
-        },
-        "vm": {
-          "target_settings": [
-            "@rules_dx//ocaml/private/toolchain:emitter_vm"
-          ]
-        }
-      }
-    },
+    "target": "@dx_ocaml_toolchains__{os}_{cpu}//:sys",
+    "target_settings": [
+      "@rules_dx//ocaml/private/toolchain:emitter_sys"
+    ],
     "extra": [
+      {
+        "name": "bytecode",
+        "type": "@rules_dx//ocaml:toolchain_type",
+        "side": "exec",
+        "target": "@dx_ocaml_toolchains__{os}_{cpu}//:vm",
+        "target_settings": [
+          "@rules_dx//ocaml/private/toolchain:emitter_vm"
+        ]
+      },
       {
         "name": "vm",
         "type": "@rules_dx//ocaml:exec_toolchain_type",
         "side": "exec",
-        "target": "@dx_ocaml_toolchains__{os}_{cpu}//:vm"
+        "target": "@dx_ocaml_toolchains__{os}_{cpu}//:vm",
+        "target_settings": []
       }
     ]
   },
@@ -82,7 +81,6 @@
   "quality": {
     "bzl": "ocaml/private/quality:ocaml.bzl",
     "defaults": {
-      "audit": [],
       "format": [
         "topiary"
       ],

@@ -2,6 +2,7 @@ extern crate alloc;
 
 use alloc::collections::BTreeSet;
 use dx_nested::compose::compose_consumer;
+use dx_tool_sys::fs::remove_tree;
 use prebuilt_guard::{guard_aspects, wrapper_bzl};
 use serde_json::{Value, json};
 use std::env;
@@ -46,7 +47,7 @@ fn guard_consumer(
         fs::write(&path, text).map_err(|error| format!("{}: {error}", path.display()))?;
     }
     let tree = dx_adopt::SourceTree::settled(scratch);
-    let mut marks = dx_adopt::file_extensions(&tree);
+    let mut marks = dx_adopt::file_extensions(&tree).map_err(|error| error.to_string())?;
     let content = dx_adopt::content_marks(&tree).map_err(|error| error.to_string())?;
     marks.extend(content.found);
     let table = json!({
@@ -70,12 +71,10 @@ fn run(
     langs: &[&str],
 ) -> Result<(), String> {
     let scratch = Path::new(out).with_extension("tree");
-    if scratch.exists() {
-        fs::remove_dir_all(&scratch).map_err(|error| format!("{}: {error}", scratch.display()))?;
-    }
+    remove_tree(&scratch).map_err(|error| error.to_string())?;
     fs::create_dir_all(&scratch).map_err(|error| format!("{}: {error}", scratch.display()))?;
     let (table, marks) = guard_consumer(&read(snapshot)?, langs, &scratch)?;
-    fs::remove_dir_all(&scratch).map_err(|error| format!("{}: {error}", scratch.display()))?;
+    remove_tree(&scratch).map_err(|error| error.to_string())?;
     fs::write(out, format!("{table:#}\n")).map_err(|error| format!("{out}: {error}"))?;
     let (check, docs) = guard_aspects(&read(inputs)?, &marks)?;
     fs::write(wrapper, wrapper_bzl(&check, &docs)).map_err(|error| format!("{wrapper}: {error}"))

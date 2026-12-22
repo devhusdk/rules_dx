@@ -48,7 +48,7 @@ fn file_dirs_expand_to_the_parents_of_each_spawn() {
     let mut only = stage(&["a/x.toml", "a/y.toml", "b.toml"], None);
     only.checks = vec![step(running(vec![
         fake_tool(),
-        "args".to_owned(),
+        "echo".to_owned(),
         format!("src = [{FILE_DIRS}]"),
         FILES.to_owned(),
     ]))];
@@ -62,7 +62,7 @@ fn file_dirs_expand_to_the_parents_of_each_spawn() {
     assert_eq!(
         run.args,
         vec![
-            "args".to_owned(),
+            "echo".to_owned(),
             format!("src = ['{SCRATCH}', '{}']", scratch("a")),
             scratch("a/x.toml"),
             scratch("a/y.toml"),
@@ -77,7 +77,7 @@ fn joined_files_expand_inside_one_element_with_their_separator() {
     let mut only = stage(&["a.toml", "b.toml"], None);
     only.checks = vec![step(running(vec![
         fake_tool(),
-        "args".to_owned(),
+        "echo".to_owned(),
         format!("--input={FILES_JOINED},}}!"),
     ]))];
     let texts = [("a.toml", "a"), ("b.toml", "b")];
@@ -89,7 +89,7 @@ fn joined_files_expand_inside_one_element_with_their_separator() {
     assert_eq!(
         run.args,
         vec![
-            "args".to_owned(),
+            "echo".to_owned(),
             format!("--input={SCRATCH}{sep}a.toml,{SCRATCH}{sep}b.toml!"),
         ]
     );

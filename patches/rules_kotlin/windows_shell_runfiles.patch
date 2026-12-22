@@ -1,4 +1,5 @@
 Upstream: bazel-contrib/rules_kotlin#1877, bazel-contrib/rules_kotlin#1878
+Why: On Windows, `ktlint_test` and `ktlint_fix` add the sh toolchain's `shell_runfiles` to their runfiles, so their `.bat` launcher finds the pinned MSYS2 bash
 diff --git a/kotlin/internal/lint/ktlint_fix.bzl b/kotlin/internal/lint/ktlint_fix.bzl
 index 19260e4..247dd59 100755
 --- a/kotlin/internal/lint/ktlint_fix.bzl

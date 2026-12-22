@@ -1,12 +1,12 @@
 use core::fmt::Display;
 use core::slice;
 use std::fs::{self, create_dir_all, read_to_string};
-use std::io::Error as IoError;
+use std::io::{Error as IoError, ErrorKind};
 use std::path::Path;
 
 use dx_atomic_fs::path_io::if_exists;
 use dx_atomic_fs::{write_atomic, write_atomic_all};
-use dx_error::DxError;
+use dx_error::{DxError, Location};
 use dx_module_bazel::{ModuleFile, include_rel, load_with_includes_labeled};
 use dx_path::bazel_package::PACKAGE_FILES;
 
@@ -22,16 +22,34 @@ pub struct ModuleEdit {
 }
 
 fn refuse(path: &str, detail: impl Display) -> AdoptError {
+    refuse_at(path, DxError::failure(detail.to_string()))
+}
+
+fn refuse_at(path: &str, detail: DxError) -> AdoptError {
     AdoptError::ModulePin {
+        detail,
         path: path.to_owned(),
-        detail: detail.to_string(),
     }
 }
 
-pub(crate) fn read_error<E: Display>(rel: &str) -> impl Fn(E) -> AdoptError {
-    move |error| AdoptError::ReadFile {
+pub(crate) fn read_error(rel: &str) -> impl Fn(IoError) -> AdoptError {
+    move |error| {
+        if error.kind() == ErrorKind::InvalidData {
+            parse_error(rel, None)(error)
+        } else {
+            AdoptError::ReadFile {
+                detail: error.to_string(),
+                path: rel.to_owned(),
+            }
+        }
+    }
+}
+
+pub(crate) fn parse_error<E: Display>(rel: &str, line: Option<usize>) -> impl Fn(E) -> AdoptError {
+    move |error| AdoptError::ParseFile {
+        detail: DxError::failure(error.to_string())
+            .with_location(Some(Location::new(rel).with_line(line))),
         path: rel.to_owned(),
-        detail: error.to_string(),
     }
 }
 
@@ -81,7 +99,7 @@ pub fn plan_rules_dx_version(root: &Path, version: &str) -> Result<ModuleEdit, A
         read(&rel).map_err(DxError::failure)
     };
     let files = load_with_includes_labeled(&root_text, &read_include)
-        .map_err(|detail| refuse(MODULE_FILE, detail))?;
+        .map_err(|error| refuse_at(MODULE_FILE, error.into_error(|problem| problem)))?;
 
     let mut found: Vec<(String, &ModuleFile)> = Vec::new();
     for (label, file) in files.iter().map(|entry| (&entry.0, &entry.1)) {
@@ -116,7 +134,13 @@ pub fn plan_rules_dx_version(root: &Path, version: &str) -> Result<ModuleEdit, A
             }
             let new = file
                 .set_bazel_dep_version("rules_dx", version)
-                .map_err(|error| refuse(path, error))?;
+                .map_err(|error| {
+                    let place = Location::new(path.as_str()).with_line(error.line());
+                    refuse_at(
+                        path,
+                        DxError::failure(error.to_string()).with_location(Some(place)),
+                    )
+                })?;
             Ok(ModuleEdit {
                 new,
                 old: root_text,
@@ -264,10 +288,12 @@ mod tests {
         }
         for (rel, listed) in [("latin1", Some("caf\u{fffd}")), ("folder", None)] {
             let error = read_if_exists(root, rel).expect_err(rel);
-            assert!(
-                matches!(error, AdoptError::ReadFile { ref path, .. } if path == rel),
-                "{error}"
-            );
+            let blamed = match error {
+                AdoptError::ParseFile { ref path, .. } if rel == "latin1" => path,
+                AdoptError::ReadFile { ref path, .. } if rel == "folder" => path,
+                other => panic!("{rel}: {other:?}"),
+            };
+            assert_eq!(blamed, rel);
             assert_eq!(
                 read_listed(root, rel).expect(rel).as_deref(),
                 listed,
@@ -290,13 +316,16 @@ mod tests {
         for (name, plans_nothing) in PLANNERS {
             let run = |dir: &TempDir| plans_nothing(&SourceTree::changing(dir.path()));
             assert_eq!(run(&absent), Ok(true), "{name}");
-            for dir in [&latin1, &folder] {
-                let error = run(dir).expect_err(name);
-                assert!(
-                    matches!(error, AdoptError::ReadFile { ref path, .. } if path == MODULE_FILE),
-                    "{name}: {error}"
-                );
-            }
+            let unparsed = run(&latin1).expect_err(name);
+            assert!(
+                matches!(unparsed, AdoptError::ParseFile { ref path, .. } if path == MODULE_FILE),
+                "{name}: {unparsed}"
+            );
+            let unread = run(&folder).expect_err(name);
+            assert!(
+                matches!(unread, AdoptError::ReadFile { ref path, .. } if path == MODULE_FILE),
+                "{name}: {unread}"
+            );
         }
     }
 
@@ -377,6 +406,46 @@ mod tests {
         assert_eq!(text, edit.new);
         let err = write_module_edit(dir.path(), &edit).expect_err("stale");
         assert!(err.to_string().contains("changed since"), "{err}");
+    }
+
+    #[test]
+    fn several_edits_are_written_and_a_refused_one_stops_all_before_the_first_write() {
+        let edit = |path: &str, old: &str| ModuleEdit {
+            new: "new\n".to_owned(),
+            old: old.to_owned(),
+            path: path.to_owned(),
+        };
+        let accepted = fixture(&[(MODULE_FILE, DEP), ("empty", "")]);
+        let edits = [
+            edit(MODULE_FILE, DEP),
+            edit("empty", ""),
+            edit("tools/patches/created", ""),
+        ];
+        write_edits_or_create(accepted.path(), &edits).expect("written");
+        for written in &edits {
+            let text = read_to_string(accepted.path().join(&written.path)).expect("read");
+            assert_eq!(text, "new\n", "{}", written.path);
+        }
+        for (late, reason) in [
+            (edit("mine", "old\n"), "changed since the edit was planned"),
+            (edit("mine", ""), "changed since the edit was planned"),
+            (edit("absent", "old\n"), "read absent: "),
+            (edit("folder", ""), "read folder: "),
+            (edit("mine/below", ""), "write mine/below: "),
+        ] {
+            let refused = fixture(&[(MODULE_FILE, DEP), ("mine", "mine\n"), ("folder/kept", "")]);
+            let error = write_edits_or_create(refused.path(), &[edit(MODULE_FILE, DEP), late])
+                .expect_err(reason)
+                .to_string();
+            assert!(error.contains(reason), "{reason}: {error}");
+            for (rel, text) in [(MODULE_FILE, DEP), ("mine", "mine\n")] {
+                assert_eq!(
+                    read_to_string(refused.path().join(rel)).expect(rel),
+                    text,
+                    "{reason}"
+                );
+            }
+        }
     }
 
     #[cfg(unix)]

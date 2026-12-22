@@ -1,6 +1,7 @@
 load("@dx_crates//quality_markdown:data.bzl", "all_crate_deps")
+load("//cli/launcher:subcommand_binary.bzl", "subcommand_binary")
 load("//core/quality:fixtures.bzl", "real_source_target")
-load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
+load("//rust:defs.bzl", "rust_library", "rust_test")
 load("//tools/testing:binary_exit_test.bzl", "binary_exit_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load("//tools/visibility:visibility.bzl", "VIS_QUALITY_ENV")
@@ -24,21 +25,16 @@ rust_library(
     ],
 )
 
-rust_binary(
+subcommand_binary(
     name = "quality_markdown",
-    srcs = ["src/main.rs"],
-    crate_name = "quality_markdown",
-    crate_root = "src/main.rs",
-    visibility = ["//visibility:public"],
-    deps = all_crate_deps(normal = True) + [
-        ":quality_markdown_lib",
-        "//cli/output:dx_output",
-    ],
+    entry = "quality_markdown::entry::run_process",
+    lib = ":quality_markdown_lib",
 )
 
 binary_exit_test(
     name = "quality_markdown_exit_test",
     args = [
+        "quality_markdown",
         "--bogus",
     ],
     binary = ":quality_markdown",
@@ -49,7 +45,6 @@ binary_exit_test(
 exports_files([
     "Cargo.toml",
     "src/lib.rs",
-    "src/main.rs",
 ])
 
 rust_test(

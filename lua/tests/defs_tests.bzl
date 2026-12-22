@@ -92,7 +92,7 @@ def lua_wrapper_contract_tests(name, **kwargs):
             ),
         ],
         file_classes = ["lua"],
-        **kwargs
+        **kwargs,
     )
 
 _COVERAGE_ON = coverage_subject_settings()

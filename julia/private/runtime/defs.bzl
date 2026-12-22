@@ -6,6 +6,7 @@ load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
 load("//core:platform_key.bzl", "platform_constraints")
 load("//core:rlocation.bzl", "rlocation_path")
 load("//core/coreutils:defs.bzl", "COREUTILS_TOOLCHAIN_TYPE", "coreutils_copy", "coreutils_copy_tree")
+load("//core/modules:platforms.bzl", "EMULATED_BY")
 load("//core/modules:versions.bzl", "JULIA_RUNTIME_VERSION")
 
 visibility("public")
@@ -46,21 +47,23 @@ def julia_source_toolchain_target(name):
         toolchain_type = Label(_JULIA_TOOLCHAIN),
     )
 
-_STOCK_PLATFORMS = {
-    "aarch64_apple_darwin": platform_constraints("macos_arm64"),
-    "aarch64_linux_gnu": platform_constraints("linux_arm64"),
-    "x86_64_apple_darwin": platform_constraints("macos_x86_64"),
-    "x86_64_linux_gnu": platform_constraints("linux_x86_64"),
-    "x86_64_w64_mingw32": platform_constraints("windows_x86_64"),
+_TRIPLETS = {
+    "linux_arm64": "aarch64_linux_gnu",
+    "linux_x86_64": "x86_64_linux_gnu",
+    "macos_arm64": "aarch64_apple_darwin",
+    "macos_x86_64": "x86_64_apple_darwin",
+    "windows_x86_64": "x86_64_w64_mingw32",
 }
+
+_STOCK_TRIPLETS = _TRIPLETS | {platform: _TRIPLETS[emulated] for platform, emulated in EMULATED_BY.items()}
 
 def julia_stock_toolchain_targets(name):
     """Declares the toolchain <name>_<version>_<platform> for the Julia release of each platform in @julia_toolchains."""
-    for platform, constraints in _STOCK_PLATFORMS.items():
-        toolchain = "julia_{}_{}".format(JULIA_RUNTIME_VERSION, platform)
+    for platform, triplet in _STOCK_TRIPLETS.items():
+        toolchain = "julia_{}_{}".format(JULIA_RUNTIME_VERSION, triplet)
         native.toolchain(
             name = "{}_{}_{}".format(name, JULIA_RUNTIME_VERSION, platform),
-            target_compatible_with = constraints,
+            target_compatible_with = platform_constraints(platform),
             target_settings = [Label("//julia/private/runtime:runtime_version")],
             toolchain = Label("@julia_toolchains//:{}_toolchain".format(toolchain)),
             toolchain_type = Label(_JULIA_TOOLCHAIN),

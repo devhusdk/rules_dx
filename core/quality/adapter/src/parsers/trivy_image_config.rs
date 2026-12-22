@@ -1,5 +1,5 @@
-use super::common::{FileFinding, ParseError, as_text, code_name, point};
-use crate::{ColumnEncoding, Finding, ToolSeverity};
+use super::common::{FileFinding, ParseError, as_text, code_name, unplaced};
+use crate::ToolSeverity;
 
 const TOOL: &str = "trivy_image_config";
 
@@ -74,22 +74,14 @@ pub fn parse_trivy_image_config(
         } else {
             format!(" in {target}")
         };
-        let (start, _) = point(1, 1);
         let mut push = |entry: &serde_json::Value, rule: &str| -> Result<(), ParseError> {
-            findings.push(FileFinding {
-                file: file.to_owned(),
-                finding: Finding {
-                    tool_id: TOOL.to_owned(),
-                    rule_id: text(entry, rule)?.to_owned(),
-                    message: format!("{name}: {}{place}", text(entry, "Title")?.trim()),
-                    severity: severity(entry)?,
-                    start,
-                    end: None,
-                    suggestions: Vec::new(),
-                    encoding: ColumnEncoding::Scalars,
-                    related: Vec::new(),
-                },
-            });
+            findings.push(unplaced(
+                TOOL,
+                &[file],
+                text(entry, rule)?.to_owned(),
+                format!("{name}: {}{place}", text(entry, "Title")?.trim()),
+                severity(entry)?,
+            )?);
             Ok(())
         };
         for entry in entries(result, "Misconfigurations")? {
@@ -105,6 +97,7 @@ pub fn parse_trivy_image_config(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::Place;
 
     const DIRTY: &str = r#"{"SchemaVersion":2,"Results":[{"Target":"/out/image","Class":"config","Type":"dockerfile","Misconfigurations":[{"ID":"DS-0002","Title":"Image user should not be 'root'","Severity":"HIGH"},{"ID":"DS-0026","Title":"No HEALTHCHECK defined","Severity":"LOW"}]},{"Target":"/out/image","Class":"secret","Secrets":[{"RuleID":"aws-access-key-id","Title":"AWS Access Key ID","Severity":"CRITICAL","StartLine":28}]},{"Target":"etc/key.pem","Class":"secret","Secrets":[{"RuleID":"private-key","Title":"Asymmetric Private Key","Severity":"HIGH"}]}]}"#;
 
@@ -132,7 +125,11 @@ mod tests {
     fn findings_land_on_the_build_file_and_name_the_image() {
         let findings = parse(DIRTY).expect("parsed");
         assert_eq!(findings.len(), 4);
-        assert!(findings.iter().all(|found| found.file == "BUILD.bazel"));
+        assert!(
+            findings
+                .iter()
+                .all(|found| found.file == "BUILD.bazel" && found.finding.place() == Place::File)
+        );
         assert!(
             findings
                 .iter()
@@ -144,11 +141,9 @@ mod tests {
             "image: Image user should not be 'root'"
         );
         assert_eq!(findings[0].finding.severity, ToolSeverity::Error);
-        assert_eq!(findings[0].finding.start.line, 1);
         assert_eq!(findings[1].finding.severity, ToolSeverity::Info);
         assert_eq!(findings[2].finding.rule_id, "aws-access-key-id");
         assert_eq!(findings[2].finding.severity, ToolSeverity::Error);
-        assert_eq!(findings[2].finding.start.line, 1);
         assert_eq!(
             findings[3].finding.message,
             "image: Asymmetric Private Key in etc/key.pem"

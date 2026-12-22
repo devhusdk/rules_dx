@@ -1,1 +1,0 @@
-build --repo_env=BAZEL_JVM_FETCH_SOURCES=false

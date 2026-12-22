@@ -107,11 +107,13 @@ def dart_binary(name, *, srcs = None, main = None, visibility = None, **kwargs):
     main = dx_infer_main("dart_binary", name, main, srcs, dx_main_candidates(name, ".dart", ["bin"]))
     kwargs = dx_language_kwargs(kwargs, compatible_with = DART_COMPATIBLE_WITH)
     upstream_rule, forward_rule = _dart_binary, _dart_binary_forward
+    forward_extra = {}
     web_rule = _dart_web_rule(name, kwargs.get("platforms"))
     if web_rule:
         kwargs.pop("platforms")
         upstream_rule, forward_rule = web_rule, _dart_web_forward
-    dx_wrap_binary(name, upstream_rule, forward_rule, srcs, visibility = visibility, upstream_kwargs = dict(kwargs, main = main), quality_srcs = dx_entry_quality_srcs(main, srcs), **kwargs)
+        forward_extra = {"sets_min_os": True}
+    dx_wrap_binary(name, upstream_rule, forward_rule, srcs, visibility = visibility, upstream_kwargs = dict(kwargs, main = main), extra_forward_kwargs = forward_extra, quality_srcs = dx_entry_quality_srcs(main, srcs), **kwargs)
 
 def dart_test(name, *, srcs = None, main = None, visibility = None, **kwargs):
     """Thin wrapper over dart_test. main is name.dart, then test/name.dart, else the single src."""

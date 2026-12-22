@@ -1,6 +1,7 @@
 """Gives every rules_dx Rust target generated lint tests that fail on any clippy finding on this host and, under --config=clippy_all_hosts on a host that lints the others, on each other host."""
 
 load("@bazel_skylib//rules:common_settings.bzl", "bool_flag", "bool_setting")
+load("//core:platform.bzl", "package_relative_label")
 load("//core:platform_key.bzl", "except_on", "only_on", "platform_constraints")
 load("//core/modules:platforms.bzl", "HOST_PLATFORMS")
 load(":host.bzl", "CLIPPY_ALL_HOSTS_TAG", "CLIPPY_HOSTS", "CLIPPY_LINT_TAG")
@@ -15,6 +16,12 @@ _ALL_HOSTS = "all_hosts"
 _CROSS_LINT = "cross_lint"
 
 _CROSS_LINT_ON = Label("//rust/private/quality:cross_lint_on")
+
+_LOCATION_FUNCTIONS = [
+    prefix + suffix
+    for prefix in ["location", "execpath", "rootpath", "rlocationpath"]
+    for suffix in ["", "s"]
+]
 
 _NO_COVERAGE = "no-coverage"
 
@@ -67,11 +74,25 @@ def cross_lint_branches(value):
     """Returns select branches that pick value under the per-host lint transition, for a select whose other keys match platform keys."""
     return {Label("//rust/private/quality:%s_%s" % (_CROSS_LINT, host)): value for host in CLIPPY_HOSTS}
 
+def _location_labels(value):
+    """Returns the Labels that $(rlocationpath <label>) and the other location functions in value name."""
+    calls = [part.partition(")")[0].partition(" ") for part in value.split("$(")[1:]]
+    return [package_relative_label(label.strip()) for function, _, label in calls if function in _LOCATION_FUNCTIONS]
+
+def compile_data(data, rustc_env):
+    """Returns the data labels rustc needs to compile the crate: those whose location rustc_env expands, or all of data when rustc_env is a select, whose values a macro cannot read."""
+    if type(rustc_env) == "select":
+        return data
+    if type(data) != "list":
+        return []
+    named = [label for value in (rustc_env or {}).values() for label in _location_labels(value)]
+    return [label for label in data if package_relative_label(label) in named]
+
 def cross_lint_compile_only(kwargs):
-    """Returns kwargs with data, env, args and link_deps emptied under the per-host lint transition; selects stay as given."""
+    """Returns kwargs with env, args, link_deps and the data rustc_env does not name emptied under the per-host lint transition; selects stay as given, and so does data when env, args or rustc_env is a select."""
     out = dict(kwargs)
     selected = [key for key in ("env", "args") if type(out.get(key)) == "select"]
-    for key, empty in (("data", []), ("env", {}), ("args", []), ("link_deps", [])):
+    for key, empty in (("data", compile_data(kwargs.get("data"), kwargs.get("rustc_env"))), ("env", {}), ("args", []), ("link_deps", [])):
         value = out.get(key)
         if value == None or type(value) == "select" or (key == "data" and selected):
             continue
@@ -100,7 +121,7 @@ def rust_target_lint(name, tags = None):
         name = name + "_lint_test",
         tags = [CLIPPY_LINT_TAG, _NO_COVERAGE] + manual,
         target_compatible_with = except_on([_COVERAGE_ON]),
-        **common
+        **common,
     )
     for lint_host in CLIPPY_HOSTS:
         cross_lint_test(
@@ -108,5 +129,5 @@ def rust_target_lint(name, tags = None):
             lint_host = lint_host,
             tags = [CLIPPY_LINT_TAG, CLIPPY_ALL_HOSTS_TAG, _NO_COVERAGE] + manual,
             target_compatible_with = cross_lint_compatible_with(lint_host) + except_on([_COVERAGE_ON]),
-            **common
+            **common,
         )

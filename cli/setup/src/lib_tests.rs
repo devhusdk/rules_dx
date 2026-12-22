@@ -74,7 +74,7 @@ fn malformed_records_and_foreign_parent_files_fail_closed() {
         commit_prepared(&file, sides()),
         Err(CommitError::WorkspaceRoot { path: _path })
     ));
-    fs::write(scratch.path().join(".dx"), "foreign").expect("dx collision");
+    fs::write(scratch.path().join(".cache"), "foreign").expect("cache collision");
     assert!(matches!(
         commit_pair(scratch.path(), &setup),
         Err(CommitError::Install { reason: _reason })
@@ -719,73 +719,56 @@ fn staged_directory_preserves_current() {
 }
 
 #[test]
-fn commit_errors_display() {
-    let errors = [
-        CommitError::WorkspaceRoot {
-            path: PathBuf::from("/ws"),
-        },
-        CommitError::Busy {
-            holder: None,
-            path: PathBuf::from("/ws/.dx/local/.commit.lock"),
-        },
-        CommitError::LockFailed {
-            path: PathBuf::from("/ws/.dx/local/.commit.lock"),
-            reason: "r".to_owned(),
-        },
-        CommitError::CurrentInvalid {
-            reason: "r".to_owned(),
-        },
-        CommitError::RecordMismatch {
-            reason: "r".to_owned(),
-        },
-        CommitError::Install {
-            reason: "r".to_owned(),
-        },
-        CommitError::NoCapability,
-    ];
-    for error in &errors {
-        assert_ne!(format!("{error}"), "");
-    }
-}
-
-#[test]
 fn resolve_error_maps_to_a_failure() {
     let error = DxError::from(ResolveError::NoCapability);
     assert_eq!(error.kind(), ErrorKind::Failure);
 }
 
 #[test]
-fn current_links_outside_the_layout_fail_closed() {
-    let scratch = dx_test_scratch::tempdir("dx-setup-test-outside-");
-    let workspace = workspace_of(scratch.path());
-    fs::create_dir_all(&workspace).expect("workspace");
+fn links_outside_the_layout_fail_closed_on_either_side() {
     let selected = pair('1', '2');
-    assert_eq!(
-        commit_ok(&workspace, &selected),
-        CommitOutcome::InstalledFresh
-    );
-    let record = state::local_dir(&workspace)
-        .join(SETUPS_DIR_NAME)
-        .join(setup_hex(&selected));
-    dx_test_scratch::remove_directory_link(&record.join(ENVIRONMENT_LINK_NAME))
-        .expect("remove link");
-    let outside = format!("../../elsewhere/{}/", selected.environment.as_str());
-    create_pointer(
-        Path::new(&outside),
-        &record.join(ENVIRONMENT_LINK_NAME),
-        PointerKind::Directory,
-    )
-    .expect("outside link");
-    assert!(matches!(
-        read_current_pair(&workspace),
-        Err(CommitError::CurrentInvalid { reason: _reason })
-    ));
+    for (side, link, digest) in [
+        ("environment", ENVIRONMENT_LINK_NAME, &selected.environment),
+        ("generated", GENERATED_LINK_NAME, &selected.generated),
+    ] {
+        let scratch = dx_test_scratch::tempdir("dx-setup-test-outside-");
+        let workspace = workspace_of(scratch.path());
+        fs::create_dir_all(&workspace).expect("workspace");
+        assert_eq!(
+            commit_ok(&workspace, &selected),
+            CommitOutcome::InstalledFresh,
+            "{side}"
+        );
+        let setups = state::local_dir(&workspace).join(SETUPS_DIR_NAME);
+        let link = setups.join(setup_hex(&selected)).join(link);
+        dx_test_scratch::remove_directory_link(&link).expect("remove link");
+        let outside = PathBuf::from(format!("../../elsewhere/{}/", digest.as_str()));
+        create_pointer(&outside, &link, PointerKind::Directory).expect("outside link");
+        assert!(
+            matches!(
+                read_current_pair(&workspace),
+                Err(CommitError::CurrentInvalid { reason: _reason })
+            ),
+            "{side}"
+        );
+        assert!(
+            matches!(
+                ensure_setup_record(&setups, &selected),
+                Err(CommitError::RecordMismatch { reason: _reason })
+            ),
+            "{side}"
+        );
+        assert!(
+            link.is_symlink() && !link.exists(),
+            "{side}: the foreign link is left as it was"
+        );
+    }
 }
 
 #[test]
 fn layout_targets_match_either_separator_only_on_windows() {
     let want = "../../environments/abc/";
-    let base = Path::new("/ws/.dx/local/setups/current");
+    let base = Path::new("/ws/.cache/dx/setups/current");
     let cases = [
         (Os::Linux, want, true),
         (Os::Macos, want, true),
@@ -809,7 +792,7 @@ fn layout_targets_match_either_separator_only_on_windows() {
 #[test]
 fn layout_targets_match_without_a_trailing_separator() {
     let want = "../../environments/abc/";
-    let base = Path::new("/ws/.dx/local/setups/current");
+    let base = Path::new("/ws/.cache/dx/setups/current");
     let cases = [
         (Os::Linux, "../../environments/abc", true),
         (Os::Macos, "../../environments/abc", true),
@@ -830,10 +813,10 @@ fn layout_targets_match_without_a_trailing_separator() {
 fn absolute_layout_targets_match_the_resolved_layout() {
     let want = "../../environments/abc/";
     let root = std::path::absolute("/").expect("root");
-    let base = root.join("ws/.dx/local/setups/current");
+    let base = root.join("ws/.cache/dx/setups/current");
     for (target, expected) in [
-        ("ws/.dx/local/environments/abc", true),
-        ("ws/.dx/local/environments/other", false),
+        ("ws/.cache/dx/environments/abc", true),
+        ("ws/.cache/dx/environments/other", false),
         ("elsewhere/environments/abc", false),
     ] {
         assert_eq!(

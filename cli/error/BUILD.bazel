@@ -10,6 +10,7 @@ rust_library(
     srcs = [
         "src/code.rs",
         "src/lib.rs",
+        "src/location.rs",
         "src/notice.rs",
         "src/stdio.rs",
         "src/tool.rs",

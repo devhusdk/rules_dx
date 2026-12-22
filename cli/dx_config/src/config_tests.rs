@@ -33,6 +33,20 @@ fn paths_are_not_supported_yet() {
 }
 
 #[test]
+fn a_problem_points_at_its_line_only_when_the_parser_knows_it() {
+    for (text, line) in [
+        ("[scope]\nskip = []", Some(2)),
+        ("\nskip_tools = [", Some(2)),
+        ("[coverage]\nmin = 101", None),
+        ("[scope]\nexclude = [\"third_party\"]", None),
+        ("[[paths]]", None),
+    ] {
+        let place = parse(text).unwrap_err().location();
+        assert_eq!((place.file(), place.line()), ("dx.toml", line), "{text}");
+    }
+}
+
+#[test]
 fn a_missing_file_is_no_config() {
     let scratch = dx_test_scratch::tempdir("dx_config_");
     let dir = scratch.path().to_path_buf();
@@ -114,7 +128,11 @@ fn every_problem_names_dx_toml_once() {
         ("colour = 1", format!("dx.toml:1:1: unknown field `colour`, {top}")),
         (
             "[families.go]\nlnit = []",
-            "dx.toml:2:1: unknown field `lnit`, expected one of `audit`, `disabled`, `format`, `lint`, `typecheck`".to_owned(),
+            "dx.toml:2:1: unknown field `lnit`, expected one of `disabled`, `format`, `lint`, `typecheck`".to_owned(),
+        ),
+        (
+            "[families.python]\naudit = [\"ruff\"]",
+            "dx.toml:2:1: unknown field `audit`, expected one of `disabled`, `format`, `lint`, `typecheck`".to_owned(),
         ),
         ("[scope]\nskip = []", "dx.toml:2:1: unknown field `skip`, expected `exclude`".to_owned()),
         (

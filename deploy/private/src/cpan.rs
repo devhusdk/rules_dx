@@ -458,16 +458,17 @@ mod tests {
         let outdir = scratch.path().join("out");
         let argv = vec!["prog".to_owned(), outdir.to_string_lossy().into_owned()];
         let runfiles_dir = runfiles.to_string_lossy().into_owned();
-        let launch = |live: Option<&str>| {
-            let env = fake_env(&[
-                ("RUNFILES_DIR", Some(runfiles_dir.as_str())),
-                ("DX_DEPLOY_LIVE", live),
-            ]);
-            cpan_main(&env, "Demo-1.2.0.tar.gz", "demo", "Demo", "1.2.0", &argv)
-        };
-        assert_eq!(launch(None), 0i32);
+        let launch =
+            |env: &Env| cpan_main(env, "Demo-1.2.0.tar.gz", "demo", "Demo", "1.2.0", &argv);
+        let env = fake_env(&[("RUNFILES_DIR", Some(runfiles_dir.as_str()))]);
+        assert_eq!(launch(&env), 0i32);
         assert!(outdir.join("demo-dist/Demo-1.2.0.tar.gz").is_file());
-        assert_eq!(launch(Some("1")), 1i32);
+        assert_needs_approval(
+            "cpan::tests::default_run_stages_the_dist_and_live_run_needs_approval",
+            &CPAN_GATE,
+            &runfiles,
+            launch,
+        );
     }
 
     fn fake_pause(status: &str, body: &str) -> (String, Receiver<Vec<u8>>) {

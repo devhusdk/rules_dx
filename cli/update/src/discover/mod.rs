@@ -21,7 +21,7 @@ pub mod swiftpm;
 
 use alloc::collections::BTreeMap;
 use core::cmp::Ordering;
-use dx_error::DxError;
+use dx_error::{DxError, ErrorKind, Location};
 use dx_semver::Version;
 
 pub trait Fetch {
@@ -78,6 +78,7 @@ pub struct Candidate {
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct LookupError {
+    pub location: Option<Location>,
     pub package: String,
     pub reason: String,
     pub set: String,
@@ -95,8 +96,38 @@ pub struct Overridden {
 pub struct Findings {
     pub candidates: Vec<Candidate>,
     pub errors: Vec<LookupError>,
+    pub io_failed: bool,
     pub overridden: Vec<Overridden>,
     pub unknown: Vec<LookupError>,
+}
+
+impl Findings {
+    #[inline]
+    pub fn fail(&mut self, set: &str, package: &str, error: &DxError) {
+        self.io_failed |= error.kind() == ErrorKind::Infra;
+        self.errors.push(LookupError {
+            location: error.location().cloned(),
+            package: package.to_owned(),
+            reason: error.message().to_owned(),
+            set: set.to_owned(),
+        });
+    }
+
+    #[inline]
+    pub fn merge(&mut self, from: Self) {
+        let Self {
+            candidates,
+            errors,
+            io_failed,
+            overridden,
+            unknown,
+        } = from;
+        self.candidates.extend(candidates);
+        self.errors.extend(errors);
+        self.io_failed |= io_failed;
+        self.overridden.extend(overridden);
+        self.unknown.extend(unknown);
+    }
 }
 
 pub(crate) struct Latest {
@@ -221,6 +252,7 @@ pub(crate) fn compare_declared(
             Ok(None) => continue,
             Err(reason) => {
                 found.errors.push(LookupError {
+                    location: None,
                     package,
                     reason: reason.to_string(),
                     set: set.to_owned(),

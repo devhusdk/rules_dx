@@ -1,4 +1,5 @@
 Upstream: held (bazel-contrib/bazel-gazelle)
+Why: The `package_metadata` that `go_repository` writes into a fetched module names a `license` for each file at the module root named like a licence (`LICENSE`, `LICENCE`, `COPYING` or `NOTICE`), so the source bundle of a prebuilt tool whose closure holds one of the module's targets carries the module's licence text (`docs/design/tool-prebuilts.md`) (held for bazel-contrib/bazel-gazelle)
 --- a/internal/go_repository.bzl
 +++ b/internal/go_repository.bzl
 @@ -427,6 +427,14 @@

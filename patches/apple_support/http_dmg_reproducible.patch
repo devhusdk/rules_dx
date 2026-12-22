@@ -1,7 +1,8 @@
 Upstream: bazelbuild/apple_support#717
+Why: `http_dmg` returns `repo_metadata(reproducible = True)` when `sha256` or `integrity` pins the image, as `http_archive` does, so the repository contents cache keeps one extracted copy of each pinned disk image for every output base instead of extracting it again in each (bazelbuild/apple_support#717; drop when a apple_support release has it)
 --- a/tools/http_dmg/http_dmg.bzl
 +++ b/tools/http_dmg/http_dmg.bzl
-@@ -191,6 +191,8 @@
+@@ -195,6 +195,8 @@
  
      # TODO: Delete the fallback once we drop 7.x
      if hasattr(repository_ctx, "repo_metadata"):

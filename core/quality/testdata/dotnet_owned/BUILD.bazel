@@ -17,7 +17,6 @@ exports_files(
 
 quality_family(
     name = "csharp_family",
-    disabled = ["audit"],
     family_id = "csharp",
     format = ["csharpier"],
     lint = ["roslyn"],

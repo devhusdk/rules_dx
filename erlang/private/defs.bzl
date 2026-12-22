@@ -6,10 +6,10 @@ load("//cc/private:defs.bzl", "CC_COVERAGE_TRANSITION")
 load("//cli/launcher:defs.bzl", "NATIVE_LAUNCHER_ATTRS", "write_native_launcher")
 load("//core:fuzz_bench.bzl", "dx_lib_bench_test")
 load("//core:native_coverage.bzl", "dx_native_coverage_attrs", "dx_native_coverage_tool_env", "dx_native_coverage_toolchains", "dx_native_test_coverage")
-load("//core:platform.bzl", "PLATFORMS_ATTRS", "moved_platform_transition", "platforms_transition")
+load("//core:platform.bzl", "LIBRARY_PLATFORMS_ATTRS", "PLATFORMS_ATTRS", "check_library_min_os", "moved_platform_transition", "platforms_transition")
 load("//core:platform_key.bzl", "SHARED_LIBRARY_SUFFIXES", "on_windows", "target_is_windows", "windows_os_attr")
 load("//core:rlocation.bzl", "runfiles_path")
-load("//core:wrapper.bzl", "dx_binary_forward_kwargs", "dx_binary_upstream_kwargs", "dx_executable_forward_rule", "dx_forward_data_attr", "dx_forward_spec", "dx_forwarded_run_environment", "dx_language_kwargs", "dx_language_spec", "dx_lcov_merger_attr", "dx_library_forward_rule", "dx_private_dep_rule", "dx_quality_sources", "dx_test_forward_kwargs", "dx_test_upstream_kwargs", "dx_upstream_tags", "dx_wrap", "dx_wrap_test")
+load("//core:wrapper.bzl", "dx_binary_forward_kwargs", "dx_binary_upstream_kwargs", "dx_declare_library", "dx_executable_forward_rule", "dx_forward_data_attr", "dx_forward_spec", "dx_forwarded_run_environment", "dx_language_kwargs", "dx_language_spec", "dx_lcov_merger_attr", "dx_library_forward_rule", "dx_platform_kwargs", "dx_private_dep_rule", "dx_quality_sources", "dx_test_forward_kwargs", "dx_test_upstream_kwargs", "dx_upstream_tags", "dx_with_tag", "dx_without_platform_kwargs", "dx_wrap", "dx_wrap_test")
 load("//core/quality:sources.bzl", "QualitySourcesInfo")
 load("//erlang/private:beam.bzl", "NIFS_ATTR", "beam_providers")
 load("//erlang/private:providers.bzl", "BeamInfo", "ErlangNifInfo", "OtpToolInfo", "flat_deps", _ErlangAppInfo = "ErlangAppInfo")
@@ -19,7 +19,7 @@ load(":compile.bzl", _DEFAULT_ERLC_OPTS = "DEFAULT_ERLC_OPTS", _DEFAULT_TEST_ERL
 load(":ct.bzl", _ct_test = "ct_test")
 load(":escript.bzl", _escript_archive = "escript_archive")
 load(":eunit.bzl", _eunit_test = "eunit_test")
-load(":kwargs.bzl", "beam_app_forward_kwargs", "erlang_bytecode_kwargs", "erlang_erlc_kwargs", "erlang_kwargs", "is_label", "nif_library_name", "nif_priv", "release_priv_path", _ERLANG_COMPATIBLE_WITH = "ERLANG_COMPATIBLE_WITH")
+load(":kwargs.bzl", "beam_app_forward_kwargs", "erlang_bytecode_kwargs", "erlang_erlc_kwargs", "erlang_kwargs", "is_label", "nif_priv", "release_priv_path", _ERLANG_COMPATIBLE_WITH = "ERLANG_COMPATIBLE_WITH")
 load(":launch.bzl", _otp_launch_descriptor = "otp_launch_descriptor")
 load(":xrl_yrl.bzl", _erlang_xrl_yrl = "erlang_xrl_yrl")
 
@@ -241,14 +241,15 @@ def _app(upstream_macro, defaults, name, testonly, visibility, kwargs):
         else:
             kwargs["extra_priv"] = list(kwargs.get("extra_priv", [])) + nifs
     owned = app_sources(kwargs)
-    upstream_macro(name = name + "_upstream", testonly = testonly, tags = dx_upstream_tags(tags), **kwargs)
+    upstream_macro(name = name + "_upstream", testonly = testonly, tags = dx_upstream_tags(tags), **dx_without_platform_kwargs(kwargs))
     forward_kwargs = beam_app_forward_kwargs(testonly, nifs, tags, kwargs)
-    _erlang_app_forward(
+    dx_declare_library(
+        _erlang_app_forward,
         name = name,
         upstream = ":" + name + "_upstream",
         srcs = owned,
         visibility = visibility,
-        **forward_kwargs
+        **forward_kwargs,
     )
 
 def nif_priv_path(name, windows = False):
@@ -286,10 +287,10 @@ _nif_x64_lib = rule(
 )
 
 def _erlang_nif_impl(ctx):
-    wanted = nif_library_name(ctx.label.name)
-    libraries = [f for f in ctx.attr.lib[0][DefaultInfo].files.to_list() if f.basename == wanted]
+    check_library_min_os(ctx)
+    libraries = [f for f in ctx.attr.lib[0][DefaultInfo].files.to_list() if f.extension == "so"]
     if len(libraries) != 1:
-        fail(str(ctx.label) + ": lib must build exactly one " + wanted)
+        fail(str(ctx.label) + ": lib must build exactly one .so file")
     library = libraries[0]
     placed = ctx.actions.declare_file(nif_priv_path(ctx.label.name, target_is_windows(ctx)))
     ctx.actions.symlink(output = placed, target_file = library)
@@ -304,7 +305,8 @@ def _erlang_nif_impl(ctx):
 _erlang_nif = rule(
     implementation = _erlang_nif_impl,
     doc = "Places one shared library at <package>/priv/<name>.so (.dll on Windows) for an erlang_app to load.",
-    attrs = {
+    cfg = moved_platform_transition(library = True),
+    attrs = LIBRARY_PLATFORMS_ATTRS | {
         "lib": attr.label(
             mandatory = True,
             cfg = CC_COVERAGE_TRANSITION,
@@ -324,8 +326,9 @@ def erlang_nif(name, srcs, hdrs = [], deps = None, copts = [], visibility = None
     compatible = kwargs["target_compatible_with"]
     tags = kwargs.get("tags", None)
     testonly = kwargs.get("testonly", False)
+    platform_kwargs = dx_platform_kwargs(kwargs)
     c_name = "_" + name + "_c"
-    so_name = nif_library_name(name)
+    so_name = "_lib" + name + ".so"
     x64_name = "_lib" + name + "_x64"
     _cc_library(
         name = c_name,
@@ -335,18 +338,18 @@ def erlang_nif(name, srcs, hdrs = [], deps = None, copts = [], visibility = None
         copts = copts,
         alwayslink = True,
         visibility = ["//visibility:private"],
-        **kwargs
+        **{key: value for key, value in kwargs.items() if key != "platforms"},
     )
     _cc_binary(
         name = so_name,
-        deps = [":" + c_name] + select({
+        deps = [":" + c_name + "_upstream"] + select({
             Label("//erlang/private:nif_llvm_profiles"): [Label("//erlang/private:nif_profile_name")],
             "//conditions:default": [],
         }),
         linkshared = True,
         linkopts = nif_linkopts(str(Label("//erlang/private:nif_exports.lds"))),
         additional_linker_inputs = on_windows([], [Label("//erlang/private:nif_exports.lds")]),
-        tags = tags,
+        tags = dx_with_tag(tags, "manual") if "min_os" in platform_kwargs else tags,
         testonly = testonly,
         target_compatible_with = compatible,
         visibility = ["//visibility:private"],
@@ -359,7 +362,8 @@ def erlang_nif(name, srcs, hdrs = [], deps = None, copts = [], visibility = None
         target_compatible_with = compatible,
         visibility = ["//visibility:private"],
     )
-    _erlang_nif(
+    dx_declare_library(
+        _erlang_nif,
         name = name,
         lib = select({
             Label("//erlang/private/toolchain:cell_windows_arm64"): ":" + x64_name,
@@ -367,8 +371,8 @@ def erlang_nif(name, srcs, hdrs = [], deps = None, copts = [], visibility = None
         }),
         tags = tags,
         testonly = testonly,
-        target_compatible_with = compatible,
         visibility = visibility,
+        **platform_kwargs,
     )
 
 def _package_path(label):
@@ -476,7 +480,7 @@ def erlang_escript_archive(name, visibility = None, **kwargs):
         srcs = srcs,
         data = data,
         visibility = visibility,
-        **dx_binary_forward_kwargs(kwargs)
+        **dx_binary_forward_kwargs(kwargs),
     )
 
 def erlang_eunit_test(name = "eunit", *, visibility = None, **kwargs):
@@ -509,7 +513,7 @@ def _ct_suite_bytecode(suite, kwargs):
         erlc_opts = ":" + bytecode + "_erlc_opts",
         dest = "test",
         deps = [":test_erlang_app"] + (kwargs.get("deps") or []),
-        **common
+        **common,
     )
 
 def erlang_ct_suite_test(name, *, suite_name = "", visibility = None, **kwargs):
@@ -525,7 +529,7 @@ def erlang_ct_suite_test(name, *, suite_name = "", visibility = None, **kwargs):
         compiled_suites = [":" + suite + "_beam_files"],
         data = native.glob(["test/" + suite + "_data/**/*"], allow_empty = True) + (upstream.pop("data", None) or []),
         deps = [":test_erlang_app"] + (upstream.pop("deps", None) or []) + (upstream.pop("runtime_deps", None) or []),
-        **upstream
+        **upstream,
     )
     _erlang_forward_test(
         name = name,
@@ -534,7 +538,7 @@ def erlang_ct_suite_test(name, *, suite_name = "", visibility = None, **kwargs):
         srcs = [ct_suite_source(suite)],
         apps = [":test_erlang_app"] + (kwargs.get("deps") or []) + (kwargs.get("runtime_deps") or []),
         visibility = visibility,
-        **dx_test_forward_kwargs(kwargs)
+        **dx_test_forward_kwargs(kwargs),
     )
 
 _erlang_benchmark_lib = dx_private_dep_rule(

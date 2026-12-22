@@ -77,7 +77,7 @@ impl RuleGraph {
         let unloaded = if result.code == Some(0i32) {
             None
         } else {
-            let failure = QueryFailure::exited(&result);
+            let failure = QueryFailure::exited(&result, workspace);
             let packages = broken_packages(workspace, &result.stderr)
                 .ok_or_else(|| ResolveError::query(expression, failure.clone()))?;
             Some(Unloaded {
@@ -95,6 +95,7 @@ impl RuleGraph {
             manual: HashSet::new(),
             kinds: HashMap::new(),
             filter_tags: HashMap::new(),
+            sets_min_os: HashSet::new(),
             unloaded,
             upstreams: HashMap::new(),
         };
@@ -109,6 +110,7 @@ impl RuleGraph {
                 produced,
                 manual,
                 kind,
+                sets_min_os,
                 upstream,
             } = record;
             let shared: Arc<str> = Arc::from(name.as_str());
@@ -130,6 +132,9 @@ impl RuleGraph {
             }
             if manual {
                 let _unused = graph.manual.insert(name.clone());
+            }
+            if sets_min_os {
+                let _unused = graph.sets_min_os.insert(name.clone());
             }
             if let Some(Kind {
                 class,

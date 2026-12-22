@@ -30,7 +30,7 @@ use dx_output::OutputMode;
 use dx_output::Severity;
 use dx_output::command_finished;
 use dx_output::diagnostic_event;
-use dx_output::error_event;
+use dx_output::located_event;
 use dx_output::notice_event;
 use dx_output::report_event;
 use dx_plan::args::Invocation;
@@ -137,12 +137,10 @@ pub(crate) fn emit_diagnostics(
                     valid = false;
                     emit_built(
                         out,
-                        error_event(
+                        located_event(
                             ErrorCode::InvalidResult,
                             &format!("invalid {} finding: {error}", diagnostic.tool),
                             None,
-                            None,
-                            Some("execute"),
                         ),
                     )?;
                 }
@@ -331,12 +329,10 @@ pub(crate) fn json_summary(
                 let code = summary.failure_code(family_name);
                 emit_built(
                     out,
-                    error_event(
+                    located_event(
                         code,
                         &format!("audit {family_name}: {message}"),
-                        None,
-                        None,
-                        Some("execute"),
+                        summary.run.family_locations.get(family_name),
                     ),
                 )?;
                 write_failed_family(err, code, family_name, &message);

@@ -1,6 +1,8 @@
 use super::{command, plan, run_plan, running, stage, step, temp};
 use crate::execute;
-use crate::schema::{Convergence, EXECROOT, SCRATCH, SCRATCH_JSON, SCRATCH_PARENT, Step};
+use crate::schema::{
+    Convergence, EXECROOT, Report, Results, SCRATCH, SCRATCH_JSON, SCRATCH_PARENT, Step,
+};
 use dx_testing::fake_tool;
 use std::fs;
 use std::path::MAIN_SEPARATOR;
@@ -39,40 +41,121 @@ fn check_only_records_the_run_with_scratch_tokens() {
 }
 
 #[test]
-fn a_check_fails_on_a_code_outside_its_result_codes_a_signal_or_a_jvm_that_did_not_start() {
+fn a_check_that_crashed_fails_the_plan() {
+    let results = |codes: &[i32], report| Results {
+        codes: codes.to_vec(),
+        phrases: Vec::new(),
+        report,
+    };
     let mut cases = vec![
-        (Vec::new(), "check", "low", Ok(Some(1i32))),
-        (Vec::new(), "error", "UP", Ok(Some(70i32))),
-        (vec![0, 1], "check", "low", Ok(Some(1i32))),
-        (vec![0, 1], "check", "UP", Ok(Some(0i32))),
+        (results(&[], Report::None), "check", "UP", Ok(Some(0i32))),
         (
-            vec![0, 1],
+            results(&[0, 70], Report::None),
             "error",
             "UP",
-            Err(r#"fake: check exited 70, not a result code [0, 1]: {"error": "boom"}"#),
+            Ok(Some(70i32)),
         ),
         (
-            Vec::new(),
+            results(&[0, 1], Report::None),
+            "check",
+            "low",
+            Ok(Some(1i32)),
+        ),
+        (
+            results(&[0, 1], Report::Files),
+            "check",
+            "low",
+            Ok(Some(1i32)),
+        ),
+        (
+            results(&[0, 1], Report::Files),
+            "check",
+            "UP",
+            Ok(Some(0i32)),
+        ),
+        (
+            results(&[0, 70], Report::Json),
+            "error",
+            "UP",
+            Ok(Some(70i32)),
+        ),
+        (
+            results(&[0, 2], Report::Files),
+            "quote",
+            "UP",
+            Ok(Some(2i32)),
+        ),
+        (
+            results(&[0, 1], Report::None),
+            "error",
+            "UP",
+            Err(
+                r#"fake: check exited 70, not a result code [0, 1] (config fake.cfg): {"error": "boom"}"#,
+            ),
+        ),
+        (
+            results(&[0, 70], Report::Files),
+            "error",
+            "UP",
+            Err(r#"fake: check exited 70 without a report (config fake.cfg): {"error": "boom"}"#),
+        ),
+        (
+            results(&[], Report::None),
             "jvm",
             "UP",
             Err(
-                "fake: the JVM did not start: Error occurred during initialization of VM\nUnable to load lib/modules",
+                "fake: the JVM did not start (config fake.cfg): Error occurred during initialization of VM\nUnable to load lib/modules",
+            ),
+        ),
+        (
+            results(&[], Report::None),
+            "launcher",
+            "UP",
+            Err(
+                "fake: the JVM did not start (config fake.cfg): Error: Could not find or load main class org.apache.avro.tool.Main",
             ),
         ),
     ];
+    for (mode, want) in [
+        (
+            "panic",
+            "fake: check crashed in the Go runtime (config fake.cfg): panic: boom\n\ngoroutine 1 [running]:\nmain.main()",
+        ),
+        (
+            "fatal",
+            "fake: check crashed in the Go runtime (config fake.cfg): fatal error: out of memory\n\nruntime stack:\nruntime.throw()",
+        ),
+    ] {
+        cases.push((results(&[0, 2], Report::None), mode, "UP", Err(want)));
+    }
     if cfg!(unix) {
         cases.push((
-            Vec::new(),
+            results(&[], Report::None),
             "abort",
             "UP",
-            Err("fake: check was killed by a signal"),
+            Err("fake: check was killed by signal 6 (SIGABRT) (config fake.cfg)"),
+        ));
+        cases.push((
+            results(&[], Report::None),
+            "killed",
+            "UP",
+            Err("fake: check exited 137, signal 9 (SIGKILL), not a result code [] (config fake.cfg)"),
+        ));
+        cases.push((
+            results(&[0, 1], Report::None),
+            "killed",
+            "UP",
+            Err(
+                "fake: check exited 137, signal 9 (SIGKILL), not a result code [0, 1] (config fake.cfg)",
+            ),
         ));
     }
-    for (result_codes, mode, text, want) in cases {
-        let root = temp(&format!("tool_error_{mode}_{text}_{}", result_codes.len()));
+    for (index, (step_results, mode, text, want)) in cases.into_iter().enumerate() {
+        let root = temp(&format!("check_crash_{index}"));
         let mut only = stage(&["a.toml"], None);
+        only.config = Some("fake.cfg".to_owned());
         only.checks = vec![Step {
-            result_codes,
+            results: step_results,
             ..step(command(mode))
         }];
         let planned = plan(&root, &[("a.toml", text)], vec![only]);
@@ -80,7 +163,7 @@ fn a_check_fails_on_a_code_outside_its_result_codes_a_signal_or_a_jvm_that_did_n
         fs::create_dir_all(&scratch).expect("scratch parent");
         let got = execute(&planned, &root, &scratch, dx_test_wait::time_left(), None)
             .map(|capture| capture.runs.iter().map(|run| run.code).collect::<Vec<_>>())
-            .map_err(|err| err.0);
+            .map_err(|err| err.0.replace(" (core dumped)", ""));
         let wanted = want.map(|code| vec![code]).map_err(str::to_owned);
         assert_eq!(got, wanted, "{mode} on {text}");
         assert_eq!(
@@ -115,7 +198,7 @@ fn env_templates_expand_the_exec_root() {
     let web2c = format!("{EXECROOT}{MAIN_SEPARATOR}tex{MAIN_SEPARATOR}web2c");
     check.env.push(("TEXMFCNF".to_owned(), web2c.clone()));
     let mut printing = step(check);
-    printing.stdout_to = Some(format!("{EXECROOT}{MAIN_SEPARATOR}printed.txt"));
+    printing.stdout_to = Some(format!("{EXECROOT}{MAIN_SEPARATOR}printed.txt").into());
     only.checks = vec![printing];
     let capture = run_plan(&root, &plan(&root, &[("a.toml", "x")], vec![only]));
     let [ref run] = *capture.runs.as_slice() else {

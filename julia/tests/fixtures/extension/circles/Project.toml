@@ -1,0 +1,6 @@
+name = "Circles"
+uuid = "a3f4c6d1-2b97-4e58-9c0a-7d1e8f35b614"
+version = "0.1.0"
+
+[deps]
+Shapes = "8f1d3b62-07ae-4c95-b3d8-64c2a9e07f12"

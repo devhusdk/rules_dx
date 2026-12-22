@@ -479,4 +479,147 @@ mod tests {
         let passing = stub_tool(scratch.path(), "succeed");
         hex_run(&Env::default(), &passing, &[], scratch.path(), "").expect("tool succeeds");
     }
+
+    #[cfg(unix)]
+    const APPROVED: &[(&str, &str)] = &[("HEX_API_TOKEN", "s3cret"), ("HEX_PUBLISH_APPROVED", "1")];
+
+    #[cfg(unix)]
+    fn hex_runfiles(dir: &Path, tool: &str, version: &str) -> (PathBuf, Vec<String>) {
+        let runfiles = dir.join("runfiles");
+        let files = if tool == "mix" {
+            [
+                (
+                    Ecosystem::Hex.manifest_name(),
+                    format!("version: \"{version}\",\n"),
+                ),
+                ("lib/demo.ex", String::new()),
+            ]
+        } else {
+            [
+                ("rebar.config", "{erl_opts, []}.\n".to_owned()),
+                (
+                    "src/demo.app.src",
+                    format!("{{application, demo, [{{vsn, \"{version}\"}}]}}.\n"),
+                ),
+            ]
+        };
+        let rlocs = files.iter().map(|file| file.0.to_owned()).collect();
+        for (name, text) in files {
+            drop(write_at(&runfiles, name, text));
+        }
+        (runfiles, rlocs)
+    }
+
+    #[cfg(unix)]
+    fn run_main(
+        dir: &Path,
+        (tool, version, exit): (&str, &str, i32),
+        env: impl FnOnce(&Path, &Path) -> Env,
+    ) -> (i32, Vec<String>, String) {
+        let (runfiles, rlocs) = hex_runfiles(dir, tool, version);
+        let program = dir.join("bin").join(tool);
+        logging_script(
+            &program,
+            &format!(
+                "find . -type f | sort > \"$0.files\"\n\
+                 echo \"$HEX_API_KEY\" > \"$0.key\"\nexit {exit}"
+            ),
+        );
+        let code = hex_main(
+            &env(&runfiles, &dir.join("bin")),
+            &rlocs,
+            "demo",
+            "",
+            tool,
+            &["prog".to_owned(), dx_testing::path_text(&dir.join("out"))],
+        );
+        let seen = |name: &str| {
+            fs::read_to_string(dir.join("bin").join(format!("{tool}.{name}"))).unwrap_or_default()
+        };
+        (
+            code,
+            script_calls(&program),
+            format!("{}{}", seen("files"), seen("key")),
+        )
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn live_run_publishes_exactly_the_package_files() {
+        for (tool, exit, want, call, seen) in [
+            (
+                "mix",
+                0i32,
+                0i32,
+                "hex.publish --yes",
+                "./lib/demo.ex\n./mix.exs\ns3cret\n",
+            ),
+            (
+                "mix",
+                3,
+                1,
+                "hex.publish --yes",
+                "./lib/demo.ex\n./mix.exs\ns3cret\n",
+            ),
+            (
+                "rebar3",
+                0,
+                0,
+                "hex publish --yes",
+                "./rebar.config\n./src/demo.app.src\ns3cret\n",
+            ),
+        ] {
+            let scratch = scratch_dir();
+            assert_eq!(
+                run_main(scratch.path(), (tool, "1.2.3", exit), |runfiles, bin| {
+                    live_env(runfiles, bin, APPROVED)
+                }),
+                (want, vec![call.to_owned()], seen.to_owned()),
+                "{tool} exits {exit}"
+            );
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_refused_live_run_never_starts_the_publish_tool() {
+        for (case, version, vars) in [
+            ("placeholder", "0.0.0", APPROVED),
+            ("dry-run version", "0.0.0-dryrun", APPROVED),
+            ("no approval", "1.2.3", &APPROVED[..1]),
+            ("no token", "1.2.3", &APPROVED[1..]),
+        ] {
+            let scratch = scratch_dir();
+            assert_eq!(
+                run_main(scratch.path(), ("mix", version, 0), |runfiles, bin| {
+                    live_env(runfiles, bin, vars)
+                }),
+                (1i32, Vec::new(), String::new()),
+                "{case}"
+            );
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn dry_run_builds_the_package_without_the_key_and_passes_on_a_failed_build() {
+        for (exit, want) in [(0, 0), (3, 1)] {
+            let scratch = scratch_dir();
+            let dir = scratch.path();
+            let (code, calls, seen) = run_main(dir, ("mix", "1.2.3", exit), |runfiles, bin| {
+                launch_env(runfiles, bin, APPROVED)
+            });
+            let house = dir.join("out/demo-hex");
+            assert_eq!(code, want, "mix exits {exit}");
+            assert_eq!(
+                calls,
+                [format!(
+                    "hex.build -o {}",
+                    house.join("demo-1.2.3.tar").display()
+                )]
+            );
+            assert_eq!(seen, "./lib/demo.ex\n./mix.exs\n\n");
+            assert!(house.join("package/lib/demo.ex").is_file());
+        }
+    }
 }

@@ -1,5 +1,5 @@
-use super::common::{FileFinding, ParseError, as_text, code_name, point};
-use crate::{ColumnEncoding, Finding, ToolSeverity};
+use super::common::{FileFinding, ParseError, as_text, code_name, finding};
+use crate::{ColumnEncoding, TextPosition, ToolSeverity};
 
 const TOOL: &str = "container_structure_test";
 
@@ -30,7 +30,6 @@ pub fn parse_container_structure_test(
         .get("Results")
         .and_then(serde_json::Value::as_array)
         .ok_or_else(|| ParseError::shape(TOOL, "missing Results"))?;
-    let (start, _) = point(1, 1);
     let mut findings = Vec::new();
     for result in results {
         let test = result
@@ -61,20 +60,15 @@ pub fn parse_container_structure_test(
             errors
         };
         for message in messages {
-            findings.push(FileFinding {
-                file: file.to_owned(),
-                finding: Finding {
-                    tool_id: TOOL.to_owned(),
-                    rule_id: rule.to_owned(),
-                    message: format!("{name}: {test}: {}", message.trim()),
-                    severity: ToolSeverity::Error,
-                    start,
-                    end: None,
-                    suggestions: Vec::new(),
-                    encoding: ColumnEncoding::Scalars,
-                    related: Vec::new(),
-                },
-            });
+            findings.push(finding(
+                TOOL,
+                file,
+                rule.to_owned(),
+                format!("{name}: {test}: {}", message.trim()),
+                ToolSeverity::Error,
+                TextPosition::FILE,
+                ColumnEncoding::Scalars,
+            ));
         }
     }
     if code == Some(1i32) && findings.is_empty() {
@@ -121,7 +115,7 @@ mod tests {
         );
         assert_eq!(findings[1].finding.rule_id, "Metadata Test");
         assert_eq!(findings[0].finding.severity, ToolSeverity::Error);
-        assert_eq!(findings[0].finding.start.line, 1);
+        assert_eq!(findings[0].finding.start, TextPosition::FILE);
     }
 
     #[test]

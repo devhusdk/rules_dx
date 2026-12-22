@@ -1,4 +1,6 @@
 use super::{MODULE, expand, hub_block, new_text, plan, planned};
+#[cfg(unix)]
+use crate::AdoptError;
 use crate::lock_hubs::lookup::hub_of;
 use crate::lock_hubs::planner::LOCK_TAG_ECOSYSTEMS;
 use crate::lock_hubs::tags::{string, tag};
@@ -142,4 +144,20 @@ fn lock_tag_ecosystems_get_a_hub_each() {
             "{ecosystem}"
         );
     }
+}
+
+#[cfg(unix)]
+#[test]
+fn a_lock_tag_manifest_it_cannot_read_stops_the_plan() {
+    let dir = tempdir("lock_hubs_loop");
+    let manifest = manifest_of("composer").expect("hub");
+    write(dir.path(), MODULE_FILE, MODULE).unwrap();
+    write(dir.path(), lock_of("composer").expect("hub"), "").unwrap();
+    let looped = dir.path().join(manifest);
+    std::os::unix::fs::symlink(&looped, &looped).expect("symlink loop");
+    let error = plan_lock_hubs(&crate::SourceTree::changing(dir.path())).expect_err("unreadable");
+    assert!(
+        matches!(error, AdoptError::ReadFile { ref path, .. } if path == manifest),
+        "{error}"
+    );
 }

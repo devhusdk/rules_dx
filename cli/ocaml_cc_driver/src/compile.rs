@@ -1,4 +1,4 @@
-use crate::dune::encode_prefix;
+use crate::dune::{FIXED_LIBRARY_DEFAULT, encode_prefix};
 use dx_process_core::lifecycle::run_command_streamed;
 use std::env;
 use std::ffi::{OsStr, OsString};
@@ -27,6 +27,7 @@ pub(crate) fn run(args: Vec<OsString>) -> Result<i32, String> {
     let map = prefix_map(env::var("BUILD_PATH_PREFIX_MAP").ok(), &cwd);
     let exit = run_command_streamed(
         Command::new(&compiler)
+            .args(FIXED_LIBRARY_DEFAULT)
             .args(args)
             .env("BUILD_PATH_PREFIX_MAP", map),
     )

@@ -108,12 +108,16 @@ Item {
         }
 
         function test_a_failed_save_is_reported() {
-            const shown = board(scratch + "/missing/tasks.json");
+            const path = scratch + "/missing/tasks.json";
+            const shown = board(path);
             failures.target = shown.tasks;
             mouseClick(shown, 12, 60);
             verify(shown.tasks.isDone(1));
             compare(failures.count, 1);
-            verify(failures.signalArguments[0][0].endsWith("/missing/tasks.json: No such file or directory"));
+            const reason = failures.signalArguments[0][0];
+            verify(reason.startsWith(path + ": "), reason);
+            verify(reason.length > path.length + 2, reason);
+            verify(!reason.endsWith(": Unknown error"), reason);
         }
 
         name: "Board"

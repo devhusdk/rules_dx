@@ -1,4 +1,5 @@
 Upstream: held (periareon/rules_julia)
+Why: `runtime_files` names `share/julia/Compiler`, `base`, `stdlib` and `terminfo` as four directories instead of each of their 4,410 files, so Bazel no longer makes a configured target for each. Julia reads the same files
 diff --git a/julia/private/toolchain_repo.bzl b/julia/private/toolchain_repo.bzl
 --- a/julia/private/toolchain_repo.bzl
 +++ b/julia/private/toolchain_repo.bzl

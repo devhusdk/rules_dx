@@ -1,0 +1,8 @@
+name = "Room"
+uuid = "d05e7b31-6c8f-4a92-b1e4-39f2a7c4085e"
+version = "0.1.0"
+
+[deps]
+Floor = "b47c0e95-3a18-4d6f-9e52-17f8d2c6ab13"
+Units = "2e6b7c40-91d5-4f3a-8c27-5a0de1b49c11"
+Wall = "61d9a7f8-5b2c-47e3-a0f4-c83e6b5d2914"

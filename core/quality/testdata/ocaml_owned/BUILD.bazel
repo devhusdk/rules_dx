@@ -23,10 +23,7 @@ exports_files(
 quality_family(
     name = "ocaml_family",
     testonly = False,
-    disabled = [
-        "audit",
-        "format",
-    ],
+    disabled = ["format"],
     family_id = "ocaml",
     lint = ["zanuda"],
     typecheck = ["ocaml"],

@@ -13,17 +13,6 @@ TOOLS = {
     },
 }
 
-SHARD_SPECS = {
-    "real_capnp_lint": {
-        "capability": "lint",
-        "doc": "Additive Cap'n Proto lint family aspect (capnp).",
-    },
-    "real_capnp_typecheck": {
-        "capability": "typecheck",
-        "doc": "Additive Cap'n Proto typecheck family aspect (capnp errors only).",
-    },
-}
-
 def _capnp_hook(target, _ctx, _resolved, _capability, _what, _shared):
     if CapnprotoInfo not in target:
         return real_context()
@@ -36,7 +25,6 @@ HOOKS = {"capnp": _capnp_hook}
 
 _CFG = real_config(
     tools = TOOLS,
-    shard_specs = SHARD_SPECS,
     shard = "capnp",
     hook_order = HOOK_ORDER,
     context_hooks = HOOKS,

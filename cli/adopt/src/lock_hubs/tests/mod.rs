@@ -116,7 +116,8 @@ pub(super) fn expand(template: &str) -> &'static str {
     for eco in [
         "cargo", "npm", "uv", "composer", "dub", "luarocks", "maven", "pub",
     ] {
-        text = text.replace(&format!("<{eco}:manifest>"), manifest_of(eco).expect("hub"));
+        let manifest = manifest_of(eco).expect("hub").replace('*', "app-1.0-1");
+        text = text.replace(&format!("<{eco}:manifest>"), &manifest);
         text = text.replace(&format!("<{eco}:lock>"), lock_of(eco).expect("hub"));
     }
     Box::leak(text.into_boxed_str())

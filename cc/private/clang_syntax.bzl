@@ -51,8 +51,9 @@ _CUDA_VALUE_FLAGS = ["-I", "-isystem", "-iquote", "-D", "-U", "-include"]
 _CUDA_PASS_THROUGH = ["-Xcompiler", "--compiler-options", "-Xcudafe"]
 
 _CUDA_HOST_VALUE_FLAGS = ["-I", "-isystem", "-iquote", "-D", "-U", "-target"]
+_CUDA_XCLANG_VALUE_FLAGS = ["-internal-isystem", "-internal-externc-isystem"]
 _CUDA_HOST_FLAGS = ["-nostdinc", "-nostdinc++", "-nostdlibinc"]
-_CUDA_HOST_PREFIXES = ("-I", "-D", "-U", "-isystem", "-std=", "-iquote", "--sysroot=", "-resource-dir=", "--target=")
+_CUDA_HOST_PREFIXES = ("-I", "-D", "-U", "-isystem", "-stdlib++-isystem", "-std=", "-iquote", "--sysroot=", "-resource-dir=", "--target=")
 
 _DROP = ["-MD", "-MMD", "-MG", "-MP", "-fcolor-diagnostics", "-fdiagnostics-color"]
 _DROP_WITH_VALUE = ["-o", "-MF", "-MT", "-MQ", "--serialize-diagnostics"]
@@ -279,7 +280,10 @@ def cuda_tidy_argv(tidy, argv, src, config = "", extra_includes = [], sdk_versio
             for part in argv[i].split(","):
                 if host_value:
                     flags.append(part)
-                    host_value = False
+                    host_value = part == "-Xclang"
+                elif part in _CUDA_XCLANG_VALUE_FLAGS:
+                    flags += ["-Xclang", part]
+                    host_value = True
                 elif part.startswith("/"):
                     return struct(argv = [], error = "clang-tidy does not support nvcc with an MSVC host compiler (flag %s)" % part)
                 elif part in _CUDA_HOST_VALUE_FLAGS:
@@ -311,7 +315,7 @@ def _failing_tidy(ctx, log, src, error):
     )
 
 def _tidy_capture(log):
-    return ["capture", "--stdout", log.path, "--stderr", log.path, "--ignore-exit", "--expand-bazel", "--relativize", "--"]
+    return ["capture", "--stdout", log.path, "--stderr", log.path, "--finding-exit", "1", "--expand-bazel", "--relativize", "--"]
 
 def _syntax_command(replay):
     """Returns the compiler command line of one ClangSyntax replay."""

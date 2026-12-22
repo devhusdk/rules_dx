@@ -1,5 +1,5 @@
 use quality_finding::common::{
-    FileFinding, ParseError, as_text, code_name, finding, known, located, row_col, unformatted_at,
+    FileFinding, ParseError, as_text, code_name, finding, known, located, row_col, unformatted_file,
 };
 use quality_finding::{ColumnEncoding, TextPosition, ToolSeverity};
 
@@ -61,7 +61,7 @@ fn unformatted(stdout: &[u8], files: &[&str]) -> Result<Vec<FileFinding>, ParseE
             .and_then(serde_json::Value::as_bool)
             .ok_or_else(|| ParseError::shape(TOOL, format!("missing formatted for {file}")))?;
         if !formatted {
-            findings.push(unformatted_at(TOOL, checked, 1, 1, ColumnEncoding::Utf16));
+            findings.push(unformatted_file(TOOL, checked));
         }
     }
     Ok(findings)
@@ -97,14 +97,12 @@ mod tests {
     const OTHER: &str = "/s/docs/b.mdx";
 
     #[test]
-    fn remark_reports_each_unformatted_file_at_its_start() {
+    fn remark_reports_each_unformatted_file() {
         let stdout = br#"[{"file":"/s/docs/a.mdx","formatted":false},{"file":"/s/docs/b.mdx","formatted":true}]"#;
         let findings = parse_remark(stdout, b"", Some(1i32), &[FILE, OTHER]).expect("parsed");
         assert_eq!(findings.len(), 1);
         assert_eq!(findings[0].file, FILE);
         assert_eq!(findings[0].finding.message, "file is not formatted");
-        assert_eq!(findings[0].finding.start.line, 1);
-        assert_eq!(findings[0].finding.start.column, 1);
         let clean = br#"[{"file":"/s/docs/a.mdx","formatted":true}]"#;
         let actual = parse_remark(clean, b"", Some(0i32), &[FILE]).expect("parsed");
         assert!(actual.is_empty(), "{actual:?}");

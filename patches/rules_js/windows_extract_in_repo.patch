@@ -1,4 +1,5 @@
 Upstream: aspect-build/rules_js#3121
+Why: On Windows, `npm_import` extracts each package tarball in the repository rule and the package store copies the directory, so no `NpmPackageExtract` bsdtar action has to change into a store path longer than 258 characters
 
 diff --git a/npm/private/npm_import.bzl b/npm/private/npm_import.bzl
 --- a/npm/private/npm_import.bzl

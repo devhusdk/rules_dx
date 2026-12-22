@@ -1,20 +1,12 @@
 #[cfg(test)]
+mod bzl_sources;
+
+#[cfg(test)]
 mod tests {
+    use crate::bzl_sources::{Sources, api_files, parse, snapshot, statements};
     use starlark_syntax::syntax::ast::{AstStmt, ExprP, StmtP};
-    use starlark_syntax::syntax::{AstModule, Dialect};
-    use std::collections::{BTreeMap, BTreeSet};
-    use std::fs;
+    use std::collections::BTreeSet;
     use std::path::Path;
-
-    type Sources = BTreeMap<String, String>;
-
-    fn statements(stmt: &AstStmt) -> &[AstStmt] {
-        if let StmtP::Statements(ref items) = stmt.node {
-            items
-        } else {
-            core::slice::from_ref(stmt)
-        }
-    }
 
     fn sets_visibility(stmt: &AstStmt) -> bool {
         let StmtP::Expression(ref expr) = stmt.node else {
@@ -27,16 +19,9 @@ mod tests {
     }
 
     fn declares_visibility(path: &str, text: &str) -> bool {
-        let module = AstModule::parse(path, text.to_owned(), &Dialect::Extended)
-            .unwrap_or_else(|error| panic!("{error}"));
-        statements(module.statement()).iter().any(sets_visibility)
-    }
-
-    fn public_paths(labels: &str) -> BTreeSet<String> {
-        labels
-            .split_whitespace()
-            .map(|label| label.trim_start_matches('/').replace(':', "/"))
-            .collect()
+        statements(parse(path, text).statement())
+            .iter()
+            .any(sets_visibility)
     }
 
     fn undeclared(sources: &Sources, public: &BTreeSet<String>) -> Vec<String> {
@@ -56,12 +41,8 @@ mod tests {
 
     #[test]
     fn every_internal_bzl_file_declares_its_load_visibility() {
-        let path = dx_testing::env_file("DX_SOURCES_JSON");
-        let text =
-            fs::read_to_string(&path).unwrap_or_else(|error| panic!("{}: {error}", path.display()));
-        let sources: Sources =
-            serde_json::from_str(&text).unwrap_or_else(|error| panic!("sources.json: {error}"));
-        let public = public_paths(&dx_testing::env_text("DX_API_EXTRACTED"));
+        let sources = snapshot("DX_SOURCES_JSON");
+        let public = api_files(&dx_testing::env_text("DX_API_EXTRACTED"));
         let unknown: Vec<&String> = public
             .iter()
             .filter(|bzl| !sources.contains_key(*bzl))
@@ -90,7 +71,7 @@ mod tests {
         ]
         .map(|(path, text)| (path.to_owned(), text.to_owned()))
         .into();
-        let found = undeclared(&sources, &public_paths("//a:defs.bzl"));
+        let found = undeclared(&sources, &api_files("//a:defs.bzl"));
         let files: Vec<&str> = found
             .iter()
             .filter_map(|line| line.split(':').next())

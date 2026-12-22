@@ -63,5 +63,5 @@ def request_pair_test(name, target, **kwargs):
             "SECOND": "$(rootpath %s_second_manifest)" % name,
         },
         deps = ["@dx_quality_pypi//pytest"],
-        **kwargs
+        **kwargs,
     )

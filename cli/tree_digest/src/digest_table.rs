@@ -198,6 +198,12 @@ impl StatCache {
         dx_atomic_fs::write_scratch(path, &self.encode())
     }
 
+    #[must_use]
+    #[inline]
+    pub fn is_stored_form(bytes: &[u8]) -> bool {
+        Self::decode(bytes).is_ok()
+    }
+
     fn encode(&self) -> Vec<u8> {
         let mut out = header(CACHE_MAGIC, CACHE_FORMAT_VERSION);
         put_varint(&mut out, self.scanned);

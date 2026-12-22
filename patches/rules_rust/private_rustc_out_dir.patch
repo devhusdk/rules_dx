@@ -1,9 +1,10 @@
 Upstream: hermeticbuild/rules_rust#164, bazelbuild/rules_rust#4608
+Why: Every rustc action passes its link output by path and gets a private `--out-dir`, `_rustc/<output name>` next to the output, for the temporaries rustc names after the crate. Two crates with the same `crate_name` in one package, such as `:wasm_hello_bin` and the binary of `:wasm_hello_web` in `rust/tests/fixtures/wasm_bindgen`, no longer delete each other's `*.rcgu.o` files when actions run unsandboxed, as they do on Windows
 diff --git a/rust/private/rustc.bzl b/rust/private/rustc.bzl
 index 204cca8..18f2dcb 100644
 --- a/rust/private/rustc.bzl
 +++ b/rust/private/rustc.bzl
-@@ -1486,7 +1486,22 @@ def construct_arguments(
+@@ -1454,7 +1454,22 @@ def construct_arguments(
          rustc_flags.add(output_hash, format = "--codegen=metadata=-%s")
          rustc_flags.add(output_hash, format = "--codegen=extra-filename=-%s")
  
@@ -27,7 +28,7 @@ index 204cca8..18f2dcb 100644
          # Emit `--out-dir=<place-to-put-outputs>`. Semantics depend on whether
          # `crate_info.output` is a file (rustc: rlib/binary) or a directory
          # (rustdoc: HTML tree):
-@@ -1526,13 +1541,12 @@ def construct_arguments(
+@@ -1494,13 +1509,12 @@ def construct_arguments(
              rustc_flags.add("--remap-path-prefix=${exec_root}=%s" % remap_path_prefix)
  
      emit_without_paths = []
@@ -42,7 +43,7 @@ index 204cca8..18f2dcb 100644
              rustc_flags.add(crate_info.output, format = "--emit=link=%s")
          elif type(kind) in ["tuple", "list"] and len(kind) == 2:
              # 'kind' is a (string, File) tuple/list. Passing the File object directly to
-@@ -4037,6 +4051,17 @@ def _get_out_dir_path(file):
+@@ -4023,6 +4037,17 @@ def _get_out_dir_path(file):
      """
      return file.path if file.is_directory else file.dirname
  

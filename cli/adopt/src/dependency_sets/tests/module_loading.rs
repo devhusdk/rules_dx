@@ -1,6 +1,7 @@
 use super::{NPM_EXT, UV_EXT, discovered, found};
 use crate::dependency_sets::validation::hub_set;
 use crate::dependency_sets::{DependencySetsError, Ecosystem, MODULE_BAZEL, load};
+use dx_error::Location;
 use dx_testing::cli::strings;
 use std::fs;
 
@@ -12,6 +13,13 @@ fn included_module_files_are_followed() {
     );
     let registry = found(module, &[("tools/deps.MODULE.bazel", &included)]);
     assert_eq!(registry.names(), vec!["tools"]);
+    let computed = format!("{NPM_EXT}npm.npm_translate_lock(name = NAME)\n");
+    let error = discovered(module, &[("tools/deps.MODULE.bazel", &computed)])
+        .expect_err("computed hub name");
+    assert_eq!(
+        error.location(),
+        Some(Location::new("tools/deps.MODULE.bazel").with_line(Some(2)))
+    );
 }
 
 #[test]
@@ -24,12 +32,14 @@ fn hub_problems_fail_closed() {
     let duplicate = format!(
         "{UV_EXT}uv.project(hub_name = \"pypi\", lock = \"//a/api:uv.lock\", pyproject = \"//a/api:pyproject.toml\")\nuv.project(hub_name = \"pypi\", lock = \"//b/api:uv.lock\", pyproject = \"//b/api:pyproject.toml\")\n"
     );
+    let twice = discovered(&duplicate, &[]).expect_err("one name twice");
     assert_eq!(
-        discovered(&duplicate, &[]),
-        Err(DependencySetsError::DuplicateName {
+        twice,
+        DependencySetsError::DuplicateName {
             name: "pypi-api".to_owned()
-        })
+        }
     );
+    assert_eq!(twice.location(), Some(Location::new(MODULE_BAZEL)));
     let shared = format!(
         "{NPM_EXT}npm.npm_translate_lock(name = \"a\", pnpm_lock = \"//:pnpm-lock.yaml\")\nnpm.npm_translate_lock(name = \"b\", pnpm_lock = \"//:pnpm-lock.yaml\")\n"
     );

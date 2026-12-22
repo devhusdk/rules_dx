@@ -8,22 +8,22 @@ RUST_VERSION = "1.99.1"
 RUSTFMT_VERSION = "1.99.1"
 RUST_EDITION = "2024"
 
-RULES_CC_VERSION = "0.2.30"
-LLVM_VERSION = "0.8.27"
+RULES_CC_VERSION = "0.2.31"
+LLVM_VERSION = "0.8.28"
 RULES_CUDA_VERSION = "240c4bedab5bdbfe1e9115e337c3a59fb1341634"
 CUDA_VERSION = "13.4"
 CUDA_REDIST_VERSION = "13.4.2"
 
 TESTED_APPLE_SUPPORT = "2.14.0"
-GO_SDK_VERSION = "1.27.4"
+GO_SDK_VERSION = "1.27.5"
 
 GO_SDK_SDKS = {
-    "darwin_amd64": ["go1.27.4.darwin-amd64.tar.gz", "2b799377704ef12db39bd254995d5c348c9cc8d86562ca817724390e56c38f43"],
-    "darwin_arm64": ["go1.27.4.darwin-arm64.tar.gz", "91a44a2b8a716600ad94a4f143e156116620db8828086a6e3602291be9bd0bb4"],
-    "linux_amd64": ["go1.27.4.linux-amd64.tar.gz", "7226736c2339719cda28fbf3a54d71aa63bcefe376e98cef00034268dab24840"],
-    "linux_arm64": ["go1.27.4.linux-arm64.tar.gz", "3392582988a273a87ab5043ee1b2c9c17a2c3c00580bf9326c47a2e0aaaeac92"],
-    "windows_amd64": ["go1.27.4.windows-amd64.zip", "178ab98950ac69ab25069307dc6ade79f3816e414cce95b4da166a115cde1e7e"],
-    "windows_arm64": ["go1.27.4.windows-arm64.zip", "9e7a72565792b8ab370b37ac9ac109799237abacb39ff2f541c438b963c0cc64"],
+    "darwin_amd64": ["go1.27.5.darwin-amd64.tar.gz", "830cfc7aa9cac957f03908131bee2a0e0e5d5b22f1596e2b5dcdd8740e1ee597"],
+    "darwin_arm64": ["go1.27.5.darwin-arm64.tar.gz", "fc3e42ad253316ca380b8c79650e5949a2070035240bcba14020400eef19d2b0"],
+    "linux_amd64": ["go1.27.5.linux-amd64.tar.gz", "174b28eaedab04ef98bf14ee72d24122d14f66fcde618c76028b61d9f88fff91"],
+    "linux_arm64": ["go1.27.5.linux-arm64.tar.gz", "6646f0fca41f88090aef3ebbfc2b93a80b33c329f16f8a140302809eea0ebbdb"],
+    "windows_amd64": ["go1.27.5.windows-amd64.zip", "d32fac0b088b92c35df5c230fd5e8a71f3b68c5196c5c53dd349cbcb989e1847"],
+    "windows_arm64": ["go1.27.5.windows-arm64.zip", "b7e41817ec8dac63a69df507c489b0ea4d958e7fd14fd16e2cf3656b14abf2ef"],
 }
 
 RULES_PY_VERSION = "2.0.0-rc1"
@@ -64,6 +64,18 @@ JVM_CHECK_HEAP_FLAGS = [
     "-XX:+UseSerialGC",
     "-XX:MinHeapFreeRatio=10",
     "-XX:MaxHeapFreeRatio=30",
+]
+
+GOOGLE_JAVA_FORMAT_JVM_FLAGS = [
+    "--add-exports=jdk.compiler/com.sun.tools.javac.%s=ALL-UNNAMED" % package
+    for package in ["api", "code", "file", "parser", "tree", "util"]
+]
+
+UNSAFE_MEMORY_JVM_FLAGS = ["--sun-misc-unsafe-memory-access=allow"]
+
+JVM_HOST_FLAGS = JVM_CHECK_HEAP_FLAGS + GOOGLE_JAVA_FORMAT_JVM_FLAGS + UNSAFE_MEMORY_JVM_FLAGS + [
+    "-XX:+ExitOnOutOfMemoryError",
+    "-XX:+DisplayVMOutputToStderr",
 ]
 
 ERROR_PRONE_JVM_FLAGS = [

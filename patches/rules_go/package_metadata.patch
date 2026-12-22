@@ -1,4 +1,5 @@
 Upstream: held (bazel-contrib/rules_go)
+Why: Every package of the module defaults to a `package_metadata` with a `license` of its `LICENSE.txt`, so the source bundle of a prebuilt tool whose closure holds one of the module's targets carries the module's licence text (`docs/design/tool-prebuilts.md`) (held for bazel-contrib/rules_go)
 diff -ruN a/_dx_package_metadata/BUILD.bazel b/_dx_package_metadata/BUILD.bazel
 --- /dev/null
 +++ b/_dx_package_metadata/BUILD.bazel

@@ -22,11 +22,11 @@ interpreters, SDKs and tools `dx` manages.
    dx sync
    ```
 
-   `dx sync` writes the editor files under `.dx/local/ide/`. It also links
-   ruff, biome, shellcheck and clangd into `.dx/local/bin` from the copies
+   `dx sync` writes the editor files under `.cache/dx/ide/`. It also links
+   ruff, biome, shellcheck and clangd into `.cache/dx/bin` from the copies
    Bazel already fetched.
 
-3. Open the repo in your editor. Exclude `bazel-*` and `.dx/local/ide/` from
+3. Open the repo in your editor. Exclude `bazel-*` and `.cache/dx/ide/` from
    indexing. The VS Code settings already exclude both from the file watcher
    and search.
 
@@ -34,42 +34,42 @@ interpreters, SDKs and tools `dx` manages.
 
 1. Run `dx sync`.
 2. Install the JetBrains Bazel plugin and import the repo.
-3. Set the Project SDK to `.dx/local/ide/jdk/home`.
-4. Set the Python interpreter to `.dx/local/ide/python/python`.
+3. Set the Project SDK to `.cache/dx/ide/jdk/home`.
+4. Set the Python interpreter to `.cache/dx/ide/python/python`.
 
 ## CLion
 
-Use Bazel for CLion. Or open `.dx/local/ide/cc/compile_commands.json` as a
+Use Bazel for CLion. Or open `.cache/dx/ide/cc/compile_commands.json` as a
 compilation database.
 
 ## Other editors
 
-- clangd: run it with `--compile-commands-dir=.dx/local/ide/cc`.
-- pyright: set the interpreter to `.dx/local/ide/python/python` and add
-  `.dx/local/ide/python/site-packages` to `extraPaths`.
+- clangd: run it with `--compile-commands-dir=.cache/dx/ide/cc`.
+- pyright: set the interpreter to `.cache/dx/ide/python/python` and add
+  `.cache/dx/ide/python/site-packages` to `extraPaths`.
 - Go: set `GOPACKAGESDRIVER` to the absolute path of
-  `.dx/local/ide/go/gopackagesdriver` (`gopackagesdriver.cmd` on Windows). In
+  `.cache/dx/ide/go/gopackagesdriver` (`gopackagesdriver.cmd` on Windows). In
   VS Code, set it in `go.toolsEnvVars`.
 
 ## Paths
 
 | Path | Used for |
 | --- | --- |
-| `.dx/local/ide/python/python` | Python interpreter |
-| `.dx/local/ide/python/site-packages` | Packages locked in `uv.lock` (from the `@pypi` hub), for `python.analysis.extraPaths` |
-| `.dx/local/ide/jdk/home` | Java JDK |
-| `.dx/local/ide/dotnet/root` | .NET SDK, for C# and F# |
-| `.dx/local/ide/typescript/lib` | TypeScript library |
-| `.dx/local/ide/cc/compile_commands.json` | C and C++ compilation database |
-| `.dx/local/ide/go/gopackagesdriver` (`gopackagesdriver.cmd` on Windows) | Go packages driver |
-| `.dx/local/ide/rust_analyzer/` | rust-analyzer discover and flycheck launchers |
+| `.cache/dx/ide/python/python` | Python interpreter |
+| `.cache/dx/ide/python/site-packages` | Packages locked in `uv.lock` (from the `@pypi` hub), for `python.analysis.extraPaths` |
+| `.cache/dx/ide/jdk/home` | Java JDK |
+| `.cache/dx/ide/dotnet/root` | .NET SDK, for C# and F# |
+| `.cache/dx/ide/typescript/lib` | TypeScript library |
+| `.cache/dx/ide/cc/compile_commands.json` | C and C++ compilation database |
+| `.cache/dx/ide/go/gopackagesdriver` (`gopackagesdriver.cmd` on Windows) | Go packages driver |
+| `.cache/dx/ide/rust_analyzer/` | rust-analyzer discover and flycheck launchers |
 
 The `@pypi` hub is the Bazel repository that holds the Python packages from
 `uv.lock`.
 
 ## VS Code settings
 
-The settings use the `.dx/local/bin` links for `ruff.path`, `biome.lsp.bin`,
+The settings use the `.cache/dx/bin` links for `ruff.path`, `biome.lsp.bin`,
 `shellcheck.executablePath` and `clangd.path`. ruff, biome and shellcheck are
 only set when `dx.toml` selects them.
 

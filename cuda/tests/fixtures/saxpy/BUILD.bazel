@@ -21,6 +21,10 @@ cuda_library(
         "compute_89:compute_89,sm_89",
         "sm_120",
     ],
+    visibility = [
+        "//cuda/tests:__subpackages__",
+        "//tools/testing:__pkg__",
+    ],
 )
 
 exports_files(

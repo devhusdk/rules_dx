@@ -5,6 +5,10 @@ use std::path::{Path, PathBuf};
 
 const PAGE: usize = 100;
 const MAX_PAGES: usize = 10;
+const CHECK_RULES: [&str; 2] = [
+    "/parameters/required_status_checks",
+    "/parameters/workflows",
+];
 
 const ENABLE_AUTO_MERGE: &str = "mutation($id: ID!) { enablePullRequestAutoMerge(input: {pullRequestId: $id, mergeMethod: SQUASH}) { clientMutationId } }";
 
@@ -12,9 +16,11 @@ const DISABLE_AUTO_MERGE: &str = "mutation($id: ID!) { disablePullRequestAutoMer
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(super) struct OpenPr {
+    pub body: String,
     pub cross_repository: bool,
     pub head: String,
     pub number: u64,
+    pub title: String,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -28,6 +34,7 @@ pub(super) trait Forge {
     fn create(&self, base: &str, head: &str, title: &str, body: &str) -> Result<Created, DxError>;
     fn edit(&self, number: u64, title: &str, body: &str) -> Result<(), DxError>;
     fn list_open(&self, base: &str) -> Result<Vec<OpenPr>, DxError>;
+    fn requires_check(&self, branch: &str) -> Result<bool, DxError>;
     fn set_auto_merge(&self, number: u64, on: bool) -> Result<(), DxError>;
     fn tag_listing(&self, repo: &str) -> Result<String, DxError>;
 }
@@ -163,6 +170,28 @@ impl Forge for GitHub {
         Ok(found)
     }
 
+    fn requires_check(&self, branch: &str) -> Result<bool, DxError> {
+        let name = encode_path(branch);
+        let details = self.call(
+            Method::Get,
+            &self.repo_url(&format!("/branches/{name}"))?,
+            None,
+        )?;
+        if has_entries(details.pointer("/protection/required_status_checks/checks")) {
+            return Ok(true);
+        }
+        let rules = self.call(
+            Method::Get,
+            &self.repo_url(&format!("/rules/branches/{name}?per_page={PAGE}"))?,
+            None,
+        )?;
+        Ok(rules.as_array().into_iter().flatten().any(|rule| {
+            CHECK_RULES
+                .iter()
+                .any(|parameter| has_entries(rule.pointer(parameter)))
+        }))
+    }
+
     fn set_auto_merge(&self, number: u64, on: bool) -> Result<(), DxError> {
         let pull = self.call(
             Method::Get,
@@ -193,16 +222,24 @@ impl Forge for GitHub {
     }
 }
 
+fn has_entries(list: Option<&serde_json::Value>) -> bool {
+    list.and_then(serde_json::Value::as_array)
+        .is_some_and(|entries| !entries.is_empty())
+}
+
 fn open_pr(pr: &serde_json::Value, repo: &str) -> Option<OpenPr> {
     let head = pr.get("head")?;
     let source = head
         .get("repo")
         .and_then(|source| source.get("full_name"))
         .and_then(serde_json::Value::as_str);
+    let text = |key: &str| Some(pr.get(key)?.as_str()?.to_owned());
     Some(OpenPr {
-        number: pr.get("number")?.as_u64()?,
-        head: head.get("ref")?.as_str()?.to_owned(),
+        body: text("body").unwrap_or_default(),
         cross_repository: !source.is_some_and(|name| name.eq_ignore_ascii_case(repo)),
+        head: head.get("ref")?.as_str()?.to_owned(),
+        number: pr.get("number")?.as_u64()?,
+        title: text("title")?,
     })
 }
 

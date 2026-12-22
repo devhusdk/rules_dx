@@ -1,7 +1,7 @@
 """The GHC toolchain hub: library aliases that select the cell or cross cell running on the host."""
 
 load("//core:cell_archive.bzl", "cell_repo")
-load(":pins.bzl", "CELLS", "CROSS_CELLS", "MUSL_CELLS", "qualified_cells")
+load(":pins.bzl", "ALL_CELLS", "CELLS", "CROSS_CELLS", "MUSL_CELLS", "OS_LIBRARY_CELLS", "qualified_cells")
 load(":repos.bzl", "COMMON_LIBRARIES", "cell_matches_host")
 
 visibility(["//haskell/tests"])
@@ -33,16 +33,12 @@ _LIBRARY = """haskell_toolchain_library(
 )
 """
 
-def os_libraries():
-    """Returns the sorted libraries that only some cells ship."""
-    return sorted({library: True for cell in CELLS.values() for library in cell.os_libraries}.keys())
-
 def alias_repository(cell, host_os = None, host_arch = None):
     """Returns the repository the hub aliases of one target cell select."""
-    if host_os == None or cell_matches_host(cell, host_os, host_arch):
+    if host_os == None or cell_matches_host(ALL_CELLS[cell], host_os, host_arch):
         return cell_repo(HUB_NAME, cell)
     for name, cross in sorted(CROSS_CELLS.items()):
-        if cross.target == cell and cell_matches_host(cross.host, host_os, host_arch):
+        if cross.target == cell and cell_matches_host(ALL_CELLS[cross.host], host_os, host_arch):
             return cell_repo(HUB_NAME, name)
     return cell_repo(HUB_NAME, cell)
 
@@ -63,7 +59,7 @@ def hub_files(cells = CELLS, musl_cells = MUSL_CELLS, host_os = None, host_arch 
     for name in ["cabal", "ghc_exe", "ghc_files", "gmp", "licenses"]:
         content.append(_HUB_ALIAS.format(name = name, arms = "\n".join(arms).replace("{name}", name)))
     libraries = {name: all_cells for name in COMMON_LIBRARIES}
-    for name in os_libraries():
+    for name in OS_LIBRARY_CELLS:
         libraries[name] = [cell for cell in qualified_cells(musl_cells) if name in musl_cells[cell].os_libraries] + [cell for cell in qualified_cells(cells) if name in cells[cell].os_libraries]
     for name, compatible in libraries.items():
         content.append(_LIBRARY.format(name = name, arms = "".join(["        \":{}_platform\": [],\n".format(cell) for cell in compatible]), incompatible = str(Label("@platforms//:incompatible"))))

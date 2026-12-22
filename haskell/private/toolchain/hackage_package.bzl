@@ -28,7 +28,7 @@ def _hackage_package_impl(rctx):
         )
     rctx.file("REPO.bazel", "")
     libraries = cabal_libraries(rctx.read("{}.cabal".format(rctx.attr.package)))
-    rctx.file("BUILD.bazel", package_build(rctx.attr.package, rctx.attr.version, rctx.attr.components, rctx.attr.deps, rctx.attr.tools, libraries))
+    rctx.file("BUILD.bazel", package_build(rctx.attr.package, rctx.attr.version, rctx.attr.components, rctx.attr.deps, rctx.attr.tools, libraries, rctx.attr.os_library_cells))
     return rctx.repo_metadata(reproducible = True)
 
 hackage_package = repository_rule(
@@ -39,6 +39,7 @@ hackage_package = repository_rule(
         "cabal_url": attr.string(doc = "URL of the pinned .cabal revision. Empty for revision 0."),
         "components": attr.string_list(mandatory = True, doc = "Components of the package in the lock."),
         "deps": attr.string_list(doc = "Dependency labels of the package."),
+        "os_library_cells": attr.string_list_dict(mandatory = True, doc = "Cells that ship each GHC library only some cells ship."),
         "package": attr.string(mandatory = True, doc = "Package name."),
         "sha256": attr.string(mandatory = True, doc = "Digest of the sdist."),
         "strip_prefix": attr.string(doc = "Directory prefix stripped from the sdist."),

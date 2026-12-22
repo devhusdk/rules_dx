@@ -1,7 +1,5 @@
 """Cabal lock helpers: package names, components, BUILD files and the hub of aliases."""
 
-load(":pins.bzl", "CELLS", "qualified_cells")
-
 visibility(["//haskell/tests"])
 
 _KWARGS = str(Label("//haskell/private:kwargs.bzl"))
@@ -133,26 +131,26 @@ def cabal_libraries(text):
         }
     return libraries
 
-def _os_library(dep):
+def _os_library(dep, os_library_cells):
     name = dep[len(_TOOLCHAINS) + 1:] if dep.startswith(_TOOLCHAINS + ":") else ""
-    return name if [cell for cell in CELLS.values() if name in cell.os_libraries] else ""
+    return name if name in os_library_cells else ""
 
-def render_deps(deps):
+def render_deps(deps, os_library_cells):
     """Returns the deps expression; a GHC library only some cells ship is selected on those cells."""
-    expression = repr([dep for dep in deps if not _os_library(dep)])
+    expression = repr([dep for dep in deps if not _os_library(dep, os_library_cells)])
     for dep in deps:
-        name = _os_library(dep)
+        name = _os_library(dep, os_library_cells)
         if name:
-            arms = {"{}:{}_platform".format(_TOOLCHAINS, cell): [dep] for cell in qualified_cells(CELLS) if name in CELLS[cell].os_libraries}
+            arms = {"{}:{}_platform".format(_TOOLCHAINS, cell): [dep] for cell in os_library_cells[name]}
             expression += " + select({})".format(repr(arms | {"//conditions:default": []}))
     return expression
 
-def _target(kind, name, attrs, deps, tools):
+def _target(kind, name, attrs, deps, tools, os_library_cells):
     attrs = attrs + ([
         "tools = " + repr(tools),
     ] if tools else []) + [
         'srcs = glob(["**"], exclude = ["BUILD.bazel", "REPO.bazel"])',
-        "deps = " + render_deps(deps),
+        "deps = " + render_deps(deps, os_library_cells),
         "target_compatible_with = haskell_compatible_with()",
         "ghc_mingw = ghc_mingw_on_windows()",
         "cabalopts = " + repr(_DETERMINISTIC_MODULES),
@@ -168,7 +166,7 @@ def package_deps(hub, lock, package):
     names = by_name(lock)
     return sorted([dependency_label(hub, names, dep) for dep in package.get("extra", {}).get("cabal_deps", [])])
 
-def package_build(name, version, components, deps, tools, libraries):
+def package_build(name, version, components, deps, tools, libraries, os_library_cells):
     """Returns the BUILD file of one package repository."""
     has_lib = "lib" in components
     sublibs = sorted([sub for sub in libraries if sub])
@@ -185,13 +183,13 @@ def package_build(name, version, components, deps, tools, libraries):
     common = ['package_name = "{}"'.format(name), 'version = "{}"'.format(version), "haddock = False"]
     for sub in sublibs:
         sub_deps = deps + [":" + sublibrary_target(name, sibling) for sibling in libraries[sub]["deps"]]
-        lines.append(_target("haskell_cabal_library", sublibrary_target(name, sub), common + ['sublibrary_name = "{}"'.format(sub)] + _cabal_args(libraries[sub]), sub_deps, tools))
+        lines.append(_target("haskell_cabal_library", sublibrary_target(name, sub), common + ['sublibrary_name = "{}"'.format(sub)] + _cabal_args(libraries[sub]), sub_deps, tools, os_library_cells))
     if has_lib:
         lib_deps = deps + [":" + sublibrary_target(name, sibling) for sibling in libraries.get("", {}).get("deps", [])]
-        lines.append(_target("haskell_cabal_library", name, common + _cabal_args(libraries.get("", {})), lib_deps, tools))
+        lines.append(_target("haskell_cabal_library", name, common + _cabal_args(libraries.get("", {})), lib_deps, tools, os_library_cells))
     for exe in executables({"extra": {"cabal_components": components}}):
         exe_deps = deps + ([":" + name] if has_lib else []) + [":" + sublibrary_target(name, sub) for sub in sublibs]
-        lines.append(_target("haskell_cabal_binary", "{}-exe-{}".format(name, exe), ['exe_name = "{}"'.format(exe)], exe_deps, tools))
+        lines.append(_target("haskell_cabal_binary", "{}-exe-{}".format(name, exe), ['exe_name = "{}"'.format(exe)], exe_deps, tools, os_library_cells))
     return "\n".join(lines)
 
 def hub_build(hub, lock):

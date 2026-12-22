@@ -4,7 +4,6 @@ load("//core:deb_closure.bzl", "deb_closure")
 load("//core:fetch.bzl", "fetch_pin", "fetch_pinned")
 load("//core:host.bzl", "host_cell_of")
 load(":package_db.bzl", "package_conf", "package_dirs", "package_imports")
-load(":pins.bzl", "ALL_CELLS", "CELLS", "GHC_VERSION", "runtime_urls")
 
 visibility(["//haskell/tests"])
 
@@ -26,22 +25,55 @@ LIBDIR = "lib"
 
 VERSION_FILE = "DX_GHC_VERSION"
 
-def ghc_library_dir_name(entries, cell):
+_CELL_FIELDS = [
+    "apks",
+    "cabal",
+    "exe_suffix",
+    "ghc",
+    "ghc_libdir_triple",
+    "gmp_license",
+    "host",
+    "loader",
+    "loader_aliases",
+    "locale",
+    "mingw_cc",
+    "os_libraries",
+    "runtime",
+]
+
+def cell_pin(cell):
+    """Returns the JSON of the cell fields ghc_repo reads."""
+    return json.encode({field: getattr(cell, field) for field in _CELL_FIELDS if hasattr(cell, field)})
+
+def decode_cell(pin):
+    """Returns the cell cell_pin encoded."""
+    fields = json.decode(pin)
+    for field in ["cabal", "ghc"]:
+        fields[field] = struct(**fields[field])
+    for field in ["apks", "runtime"]:
+        fields[field] = [struct(**package) for package in fields.get(field, [])]
+    return struct(**fields)
+
+def runtime_urls(package):
+    """Returns the mirror URLs of one pinned runtime .deb."""
+    return package.urls
+
+def ghc_library_dir_name(entries, cell, version):
     """Returns the one bindist lib entry that is the cell's library directory, with or without an ABI suffix."""
-    prefix = ALL_CELLS[cell].ghc_libdir_triple + "-ghc-" + GHC_VERSION
+    prefix = cell.ghc_libdir_triple + "-ghc-" + version
     found = [entry for entry in entries if entry == prefix or entry.startswith(prefix + "-")]
     if len(found) != 1:
         fail("GHC bindist lib holds {} library directories for {}, not one: {}".format(len(found), prefix, found))
     return found[0]
 
-def cross_libdir_moves(host_entries, target_entries, host):
+def cross_libdir_moves(host_entries, target_entries, host, version):
     """Returns the host lib entries a cross cell drops and the target lib entries it takes."""
-    keep = ghc_library_dir_name(host_entries, host)
+    keep = ghc_library_dir_name(host_entries, host, version)
     return [entry for entry in host_entries if entry != keep], [entry for entry in target_entries if entry != keep]
 
 def cell_matches_host(cell, os_name, arch):
     """Returns whether the cell's binaries run on the host."""
-    return ALL_CELLS[cell].host == host_cell_of(os_name, arch)
+    return cell.host == host_cell_of(os_name, arch)
 
 _STUB_BUILD = """load("@rules_cc//cc:cc_library.bzl", "cc_library")
 {cc_loads}load("@rules_haskell//haskell:defs.bzl", "haskell_import", "haskell_toolchain")
@@ -106,11 +138,9 @@ haskell_import(
 
 GHC_TOOLS = ["ghc", "ghc-pkg", "hsc2hs", "haddock", "runghc", "hpc"]
 
-def stub_build(host_name, target_name, llvm_backend):
+def stub_build(host, cell, llvm_backend, version):
     """Returns the BUILD file of a GHC repository whose bindist does not run on this host, declaring every target of a fetched one over files that are never fetched."""
-    host = ALL_CELLS[host_name]
-    cell = ALL_CELLS[target_name]
-    libraries = sorted(COMMON_LIBRARIES + list(cell.os_libraries))
+    libraries = toolchain_libraries(cell)
     mingw_cc = getattr(cell, "mingw_cc", False)
     return _STUB_BUILD.format(
         cc = _MINGW_CC_BUILD.format(mingw = repr(["mingw/bin/clang.exe"])) if mingw_cc else "",
@@ -125,7 +155,7 @@ def stub_build(host_name, target_name, llvm_backend):
         ghc_flags = ghc_flag_attrs(cell),
         static_runtime = cell.exe_suffix == ".exe",
         tools = repr(["bin/{}{}".format(tool, host.exe_suffix) for tool in GHC_TOOLS]),
-        version = GHC_VERSION,
+        version = version,
         version_file = VERSION_FILE,
     )
 
@@ -160,7 +190,7 @@ COMMON_LIBRARIES = [
 
 def toolchain_libraries(cell):
     """Returns the sorted libraries one cell's bindist ships."""
-    return sorted(COMMON_LIBRARIES + list(CELLS[cell].os_libraries))
+    return sorted(COMMON_LIBRARIES + list(cell.os_libraries))
 
 WINDOWS_DROPPED_IMPORT_LIBS = [
     "libstdc++.dll.a",
@@ -524,7 +554,7 @@ def musl_config(cell, library_dir):
     """Returns the dx ghc_musl config of one musl cell whose bindist libraries are in library_dir."""
     return {
         "library_path": [CLOSURE_DIR + "/lib", library_dir],
-        "loader": CLOSURE_DIR + "/lib/" + ALL_CELLS[cell].loader,
+        "loader": CLOSURE_DIR + "/lib/" + cell.loader,
         "tools": MUSL_TOOL_ARGS,
     }
 
@@ -567,21 +597,21 @@ def _apk_closure(rctx, cell):
     for alias, target in cell.loader_aliases.items():
         rctx.symlink(CLOSURE_DIR + "/lib/" + target, CLOSURE_DIR + "/lib/" + alias)
 
-def _musl_config(rctx, cell_name, library_dir):
+def _musl_config(rctx, cell, library_dir):
     if not rctx.path(LIBDIR + "/template-hsc.h").exists:
         fail("musl bindist ships no {}/template-hsc.h".format(LIBDIR))
     for name in MUSL_TOOL_ARGS:
         if not rctx.path("bin/" + name).exists:
             fail("musl bindist ships no bin/" + name)
-    config = musl_config(cell_name, library_dir)
+    config = musl_config(cell, library_dir)
     rctx.file(MUSL_CONFIG, json.encode(config), executable = False)
     return config
 
-def _extract_filtered(rctx, pin, output, filters):
+def _extract_filtered(rctx, host, pin, output, filters):
     archive = ARCHIVE_DIR + "/ghc"
     fetch_pin(rctx, pin, download_as = archive)
     rctx.file(output + "/.dx_extract", "", executable = False)
-    bsdtar = rctx.path(BSDTAR[rctx.attr.cell])
+    bsdtar = rctx.path(BSDTAR[host.host])
     rctx.watch(bsdtar)
     arguments = [bsdtar, "-xf", archive, "-C", output, "--strip-components", str(len(pin.strip_prefix.split("/")))]
     for flag, path in filters:
@@ -590,16 +620,17 @@ def _extract_filtered(rctx, pin, output, filters):
     rctx.delete(output + "/.dx_extract")
     rctx.delete(ARCHIVE_DIR)
 
-def _library_dir(rctx, cell_name):
-    return LIBDIR + "/" + ghc_library_dir_name([entry.basename for entry in rctx.path(LIBDIR).readdir()], cell_name)
+def _library_dir(rctx, cell):
+    return LIBDIR + "/" + ghc_library_dir_name([entry.basename for entry in rctx.path(LIBDIR).readdir()], cell, rctx.attr.version)
 
-def _cross_libdir(rctx, target):
-    keep = ghc_library_dir_name([entry.basename for entry in rctx.path(LIBDIR).readdir()], rctx.attr.cell)
-    _extract_filtered(rctx, target.ghc, TARGET_DIR, [("--include", LIBDIR), ("--exclude", LIBDIR + "/" + keep)])
+def _cross_libdir(rctx, host, target):
+    keep = ghc_library_dir_name([entry.basename for entry in rctx.path(LIBDIR).readdir()], host, rctx.attr.version)
+    _extract_filtered(rctx, host, target.ghc, TARGET_DIR, [("--include", LIBDIR), ("--exclude", LIBDIR + "/" + keep)])
     dropped, taken = cross_libdir_moves(
         [entry.basename for entry in rctx.path(LIBDIR).readdir()],
         [entry.basename for entry in rctx.path(TARGET_DIR + "/" + LIBDIR).readdir()],
-        rctx.attr.cell,
+        host,
+        rctx.attr.version,
     )
     for name in dropped:
         rctx.delete(LIBDIR + "/" + name)
@@ -607,25 +638,23 @@ def _cross_libdir(rctx, target):
         rctx.rename(TARGET_DIR + "/" + LIBDIR + "/" + name, LIBDIR + "/" + name)
     rctx.delete(TARGET_DIR)
 
-def _runtime_closure(rctx, cell_name, closure):
-    packages = ALL_CELLS[cell_name].runtime
-    library_dir = _library_dir(rctx, cell_name)
-    deb_closure(rctx, runtime_urls, packages, closure)
+def _runtime_closure(rctx, cell, closure):
+    library_dir = _library_dir(rctx, cell)
+    deb_closure(rctx, runtime_urls, cell.runtime, closure)
     rctx.symlink(closure + "/lib/libgmp.so.10", closure + "/lib/libgmp.so")
-    for package in packages:
+    for package in cell.runtime:
         for soname in package.libraries:
             rctx.symlink(closure + "/lib/" + soname, library_dir + "/" + soname)
 
 def _ghc_repo_impl(rctx):
-    host = ALL_CELLS[rctx.attr.cell]
-    target_name = rctx.attr.target or rctx.attr.cell
-    cell = ALL_CELLS[target_name]
-    if not cell_matches_host(rctx.attr.cell, rctx.os.name, rctx.os.arch):
+    host = decode_cell(rctx.attr.cell)
+    cell = decode_cell(rctx.attr.target) if rctx.attr.target else host
+    if not cell_matches_host(host, rctx.os.name, rctx.os.arch):
         rctx.file("REPO.bazel", "")
-        rctx.file("BUILD.bazel", stub_build(rctx.attr.cell, target_name, rctx.attr.llvm_backend))
+        rctx.file("BUILD.bazel", stub_build(host, cell, rctx.attr.llvm_backend, rctx.attr.version))
         return rctx.repo_metadata(reproducible = True)
     if rctx.attr.target:
-        _extract_filtered(rctx, host.ghc, ".", [("--exclude", path) for path in GHC_DROPPED_PATHS])
+        _extract_filtered(rctx, host, host.ghc, ".", [("--exclude", path) for path in GHC_DROPPED_PATHS])
     else:
         fetch_pin(
             rctx,
@@ -640,15 +669,15 @@ def _ghc_repo_impl(rctx):
     for path in GHC_DROPPED_PATHS:
         rctx.delete(path)
     if rctx.attr.target:
-        _cross_libdir(rctx, cell)
+        _cross_libdir(rctx, host, cell)
         if host.runtime:
-            _runtime_closure(rctx, rctx.attr.cell, HOST_CLOSURE_DIR)
+            _runtime_closure(rctx, host, HOST_CLOSURE_DIR)
     apks = getattr(cell, "apks", [])
     if apks:
         _apk_closure(rctx, cell)
     if cell.runtime:
-        _runtime_closure(rctx, target_name, CLOSURE_DIR)
-    library_dir = _library_dir(rctx, target_name)
+        _runtime_closure(rctx, cell, CLOSURE_DIR)
+    library_dir = _library_dir(rctx, cell)
     rctx.file(LIBDIR + "/settings", ghc_settings(rctx.read(LIBDIR + "/settings"), rctx.attr.cc_target), executable = False)
     if cell.runtime or apks:
         _gmp_registration(rctx)
@@ -665,7 +694,7 @@ def _ghc_repo_impl(rctx):
             if stripped != conf:
                 rctx.file(entry, stripped, executable = False)
     if apks:
-        config = _musl_config(rctx, rctx.attr.cell, library_dir)
+        config = _musl_config(rctx, cell, library_dir)
         bin_dir = rctx.path("bin")
         ghc_pkg = musl_argv(config, str(bin_dir.dirname), str(bin_dir), "ghc-pkg")
         ghc = musl_argv(config, str(bin_dir.dirname), str(bin_dir), "ghc")
@@ -674,12 +703,12 @@ def _ghc_repo_impl(rctx):
         ghc = ["bin/ghc" + host.exe_suffix]
     _execute(rctx, ghc_pkg + ["recache", "--global"])
     version = _execute(rctx, ghc + ["--numeric-version"]).stdout.strip()
-    if version != GHC_VERSION:
-        fail("GHC bindist reports {}, not {}".format(version, GHC_VERSION))
+    if version != rctx.attr.version:
+        fail("GHC bindist reports {}, not {}".format(version, rctx.attr.version))
     mingw_cc = getattr(cell, "mingw_cc", False)
     if mingw_cc and not rctx.path("mingw/bin/clang.exe").exists:
         fail("Windows bindist ships no mingw/bin/clang.exe")
-    rctx.file(VERSION_FILE, GHC_VERSION + "\n")
+    rctx.file(VERSION_FILE, rctx.attr.version + "\n")
     rctx.file("REPO.bazel", "")
     imports = _package_imports(rctx)
     rctx.file("BUILD.bazel", _GHC_BUILD.format(
@@ -711,7 +740,7 @@ def _ghc_repo_impl(rctx):
         toolchain_libraries = repr(imports.libraries),
         fully_static_link = bool(apks),
         static_runtime = cell.exe_suffix == ".exe",
-        version = GHC_VERSION,
+        version = rctx.attr.version,
         version_file = VERSION_FILE,
     ))
     return rctx.repo_metadata(reproducible = True)
@@ -720,10 +749,11 @@ ghc_repo = repository_rule(
     implementation = _ghc_repo_impl,
     doc = "Acquires one relocatable GHC bindist plus its native runtime closure; with `target`, the host bindist's executables over the target bindist's libraries.",
     attrs = {
-        "cell": attr.string(mandatory = True, doc = "Qualified host cell."),
-        "target": attr.string(doc = "Qualified target cell of a cross toolchain."),
+        "cell": attr.string(mandatory = True, doc = "JSON of the host cell, from cell_pin."),
+        "target": attr.string(doc = "JSON of the target cell of a cross toolchain, from cell_pin."),
         "cc_target": attr.string(doc = "C compiler target triple of a cross toolchain."),
         "llvm_backend": attr.bool(doc = "Whether GHC compiles through llc and opt instead of its native code generator."),
+        "version": attr.string(mandatory = True, doc = "GHC version of the bindists."),
         "_gmp_license": attr.label(default = Label("//haskell/private/toolchain:lgpl-3.0.txt")),
     },
 )

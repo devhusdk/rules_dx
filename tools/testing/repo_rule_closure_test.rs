@@ -158,13 +158,7 @@ mod tests {
         ),
         (
             "haskell/private/toolchain/hackage_package.bzl",
-            &[
-                "core/fetch.bzl",
-                "core/pins/dx_haskell.bzl",
-                "core/private/platform_constraints.bzl",
-                "haskell/private/toolchain/packages.bzl",
-                "haskell/private/toolchain/pins.bzl",
-            ],
+            &["core/fetch.bzl", "haskell/private/toolchain/packages.bzl"],
         ),
         (
             "haskell/private/toolchain/repos.bzl",
@@ -172,10 +166,7 @@ mod tests {
                 "core/deb_closure.bzl",
                 "core/fetch.bzl",
                 "core/host.bzl",
-                "core/pins/dx_haskell.bzl",
-                "core/private/platform_constraints.bzl",
                 "haskell/private/toolchain/package_db.bzl",
-                "haskell/private/toolchain/pins.bzl",
             ],
         ),
         (

@@ -7,7 +7,7 @@ load(":compile.bzl", "PATH_MAPPED", "TOOLCHAIN_TYPE", "compile_options")
 load(":deps.bzl", "LINKED_PROVIDERS", "deps_depset", "merge_deps")
 load(":providers.bzl", "OCamlDepsInfo", "OCamlExecutableInfo")
 
-visibility(["//ocaml/private", "//ocaml/tests/fixtures/negative"])
+visibility(["//ocaml/private"])
 
 def _native_link(ctx, args, merged):
     args.add_all(ctx.toolchains[TOOLCHAIN_TYPE].cc_link_opts, before_each = "-ccopt")

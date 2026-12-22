@@ -6,7 +6,7 @@ load(":compile.bzl", "COMPILE_ATTRS", "TOOLCHAIN_TYPE", "capitalized", "compile_
 load(":deps.bzl", "deps_depset", "merge_deps")
 load(":providers.bzl", "OCamlDepsInfo", "OCamlSignatureInfo")
 
-visibility(["//ocaml/private", "//ocaml/tests/fixtures/negative"])
+visibility(["//ocaml/private"])
 
 def _ocaml_signature_impl(ctx):
     src = ctx.file.src

@@ -1,6 +1,5 @@
 """The real aspect engine: request building and shard aspects. Families reach it through hooks."""
 
-load("@rules_java//java/common:java_common.bzl", "java_common")
 load("//config:tool_defaults.bzl", "TOOL_DEFAULTS")
 load("//core:resources.bzl", "DX_QUALITY_TIERS", "dx_quality_resource_set", "dx_quality_worker_resources")
 load("//core/modules:quality_members.bzl", "QUALITY_ATTR_ASPECTS")
@@ -24,6 +23,10 @@ _TOOL_FLAG_ATTRS = {name: attr.label(default = Label("//config:" + name)) for na
 def real_target_tool(rules, defs, tool):
     """A setting tool's wrapper owner: the rules to use, the file that loads them and the tool target."""
     return struct(rules = rules, defs = defs, tool = tool)
+
+def real_jvm_entry(main, classpath):
+    """How the JVM host runs a tool: its main method, and the function that reads the runtime classpath off the tool's target, so only the JVM family loads the Java rules."""
+    return struct(main = main, classpath = classpath)
 
 def _tool_files_to_run(target, binary, tool, owner, what):
     """Returns the flag's tool, else the one the target carries, with its runfiles."""
@@ -117,8 +120,8 @@ def _real_tool_launch(cfg, target, ctx, stage_tools, delegated, has_toolchain, w
             if "jvm_entry" in spec and tool_target.label == Label(TOOL_DEFAULTS["tool_" + flag]):
                 hosted[tool] = struct(
                     binary = binaries[tool],
-                    entry = spec["jvm_entry"],
-                    classpath = tool_target[java_common.JavaRuntimeClasspathInfo].runtime_classpath,
+                    entry = spec["jvm_entry"].main,
+                    classpath = spec["jvm_entry"].classpath(tool_target),
                 )
         elif "target_tool" in spec:
             found = _tool_files_to_run(target, tool_target, tool, spec["target_tool"], what)

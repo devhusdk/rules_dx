@@ -23,21 +23,7 @@ const reactHooks = {
 	},
 };
 
-const mdx = {
-	get processors() {
-		return loadOnFirstUse("eslint-plugin-mdx").processors;
-	},
-	get rules() {
-		return loadOnFirstUse("eslint-plugin-mdx").rules;
-	},
-};
-
-const mdxParser = {
-	get parseForESLint() {
-		return loadOnFirstUse("eslint-plugin-mdx").flat.languageOptions.parser
-			.parseForESLint;
-	},
-};
+const mdxPreset = () => loadOnFirstUse("eslint-plugin-mdx").flat;
 
 const typed = process.env.DX_ESLINT_TYPED === "1";
 const typescriptFiles = ["**/*.ts", "**/*.tsx", "**/*.mts", "**/*.cts"];
@@ -432,12 +418,21 @@ const mdxFiles = ["**/*.mdx"];
 const mdxRules = [
 	{
 		files: mdxFiles,
-		plugins: { mdx },
-		processor: "mdx/remark",
-		languageOptions: {
-			globals: { React: false },
-			parser: mdxParser,
-			parserOptions: { ecmaFeatures: { jsx: true }, ignoreRemarkConfig: true },
+		get plugins() {
+			return mdxPreset().plugins;
+		},
+		get processor() {
+			return mdxPreset().processor;
+		},
+		get languageOptions() {
+			const { languageOptions } = mdxPreset();
+			return {
+				...languageOptions,
+				parserOptions: {
+					...languageOptions.parserOptions,
+					ignoreRemarkConfig: true,
+				},
+			};
 		},
 		rules: { "no-unused-expressions": "error" },
 	},

@@ -5,13 +5,12 @@ load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
 load("//ruby/private:gems_repo.bzl", "executable_names")
 load("//rust:defs.bzl", "rust_test")
 load("//tools/ide:ide_acquisition.bzl", "ide_acquisition_test")
+load("//tools/testing:no_build_paths.bzl", "no_build_paths_test")
 load("//tools/testing:rebuilt_identical.bzl", "rebuilt_identical_test")
 load(":defs_tests.bzl", "ruby_wrapper_contract_tests")
 load(":toolchain_tests.bzl", "ruby_crlf_tests", "ruby_gems_frozen_tests", "ruby_metadata_tests", "ruby_ri_docs_tests", "ruby_toolchain_contract_tests")
 
 package(default_visibility = ["//visibility:private"])
-
-exports_files(["defs_tests.bzl"])
 
 ruby_toolchain_contract_tests(
     name = "toolchain_contract_tests",
@@ -96,6 +95,13 @@ rebuilt_identical_test(
     target_compatible_with = ["@platforms//os:linux"],
 )
 
+no_build_paths_test(
+    name = "bundle_install_paths_test",
+    size = "small",
+    target_compatible_with = ["@platforms//os:linux"],
+    targets = [":installed_gems"],
+)
+
 rust_test(
     name = "bundle_install_exit_status_test",
     size = "small",
@@ -106,6 +112,17 @@ rust_test(
     deps = [
         "//cli/test_scratch:dx_test_scratch",
         "//tools/testing:dx_testing",
+    ],
+)
+
+test_suite(
+    name = "fixture_tests",
+    testonly = True,
+    tests = [
+        "//ruby/tests/fixtures/bench:sum_bench_default_size",
+        "//ruby/tests/fixtures/bundle_install:toolchain_path_test",
+        "//ruby/tests/fixtures/rspec:greeter_spec",
+        "//ruby/tests/fixtures/rspec:greeter_spec_quality_test",
     ],
 )
 

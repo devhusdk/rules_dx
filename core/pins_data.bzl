@@ -14,6 +14,7 @@ load("//core/pins:dx_erlang.bzl", _dx_erlang = "DATA")
 load("//core/pins:dx_firefox.bzl", _dx_firefox = "DATA")
 load("//core/pins:dx_fortran.bzl", _dx_fortran = "DATA")
 load("//core/pins:dx_haskell.bzl", _dx_haskell = "DATA")
+load("//core/pins:dx_jammy.bzl", _dx_jammy = "DATA")
 load("//core/pins:dx_julia.bzl", _dx_julia = "DATA")
 load("//core/pins:dx_msix.bzl", _dx_msix = "DATA")
 load("//core/pins:dx_ocaml.bzl", _dx_ocaml = "DATA")
@@ -807,6 +808,7 @@ DATA = {
     "dx_firefox": _dx_firefox,
     "dx_fortran": _dx_fortran,
     "dx_haskell": _dx_haskell,
+    "dx_jammy": _dx_jammy,
     "dx_julia": _dx_julia,
     "dx_msix": _dx_msix,
     "dx_ocaml": _dx_ocaml,

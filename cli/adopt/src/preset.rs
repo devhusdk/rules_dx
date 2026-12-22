@@ -5,7 +5,6 @@ use std::path::{Path, PathBuf};
 use dx_atomic_fs::write_atomic;
 use dx_module_bazel::rules_dx_repo;
 use dx_preset::PresetError;
-use dx_process_core::capture::{DEFAULT_TIMEOUT, git, run_checked};
 
 use crate::Ownership;
 use crate::build_output::IGNORE_LINES;
@@ -32,6 +31,12 @@ pub struct PresetState {
 }
 
 impl PresetState {
+    #[must_use]
+    #[inline]
+    pub fn is_imported(&self) -> bool {
+        self.import == ImportState::Active
+    }
+
     #[must_use]
     #[inline]
     pub fn notes(&self) -> Vec<String> {
@@ -165,20 +170,6 @@ fn ignore_with_missing(existing: Option<String>) -> Option<String> {
     Some(text)
 }
 
-fn preset_tracked(root: &Path) -> bool {
-    run_checked(
-        git(root).args(["ls-files", "--", PRESET_FILE]),
-        DEFAULT_TIMEOUT,
-    )
-    .is_ok_and(|out| !out.stdout.is_empty())
-}
-
-fn tracked_note() -> String {
-    format!(
-        "{PRESET_FILE} is committed; run `git rm --cached -r {PRESET_FILE}` to stop tracking it"
-    )
-}
-
 fn write(root: &Path, rel: &str, content: &str) -> Result<PathBuf, AdoptError> {
     let dest = scaffold_dest_within_root(root, rel)?;
     if let Some(parent) = dest.parent() {
@@ -224,9 +215,6 @@ pub fn write_preset(
         drop(write(root, GITIGNORE, text)?);
         applied.wrote.push(GITIGNORE.to_owned());
     }
-    if preset_tracked(root) {
-        notes.push(tracked_note());
-    }
     Ok(())
 }
 
@@ -252,16 +240,12 @@ pub fn preset_drift(root: &Path) -> PresetDrift {
     if state.ignore_text.is_some() {
         drift.stale.push(GITIGNORE.to_owned());
     }
-    if preset_tracked(root) {
-        drift.other.push(tracked_note());
-    }
     drift
 }
 
 #[cfg(test)]
 mod tests {
     use dx_preset::IMPORT_COMMENT;
-    use dx_test_git::git_ok;
     use dx_test_scratch::tempdir;
 
     use super::*;
@@ -431,18 +415,5 @@ mod tests {
             ignore_with_missing(None).expect("all").lines().count(),
             IGNORE_LINES.len() + 1
         );
-    }
-
-    #[test]
-    fn a_tracked_preset_gets_the_git_rm_note() {
-        let scratch = tempdir("dx-preset-tracked-");
-        let root = scratch.path().join("repo");
-        fs::create_dir_all(&root).expect("dir");
-        dx_test_git::init_main(&root, scratch.path());
-        drop(apply(&root));
-        drop(write(&root, PRESET_FILE, "build --jobs=2\n").expect("preset"));
-        drop(git_ok(&root, scratch.path(), &["add", "-f", PRESET_FILE]));
-        assert!(preset_drift(&root).other.contains(&tracked_note()));
-        assert!(apply(&root).1.contains(&tracked_note()));
     }
 }

@@ -150,12 +150,7 @@ field thin_label=//cc/tests/fixtures/hello:hello_lib_upstream
 field wrapper_direct_sources=c:hello.h;cpp:hello.cc
 field wrapper_has_instrumented_files=True
 field wrapper_has_quality_sources=True
-field wrapper_label=//cc/tests/fixtures/hello:hello_lib
-aspect_field aspect_seen=True
-aspect_field field_count=11
-aspect_field has_subject=True
-aspect_field subject_label=//cc/tests/fixtures/hello:thin_cc_subject
-aspect_field transitive_count=0"""
+field wrapper_label=//cc/tests/fixtures/hello:hello_lib"""
 
 THIN_CC_ENV_OBSERVATIONS = """subject //cc/tests/fixtures/hello:thin_cc_env_subject
 file thin_cc_env_subject.txt
@@ -165,12 +160,7 @@ field thin_inherited=
 field thin_label=//cc/tests/fixtures/hello:hello_test_upstream
 field wrapper_env=DX_HELLO_ENV=1
 field wrapper_inherited=
-field wrapper_label=//cc/tests/fixtures/hello:hello_test
-aspect_field aspect_seen=True
-aspect_field field_count=7
-aspect_field has_subject=True
-aspect_field subject_label=//cc/tests/fixtures/hello:thin_cc_env_subject
-aspect_field transitive_count=0"""
+field wrapper_label=//cc/tests/fixtures/hello:hello_test"""
 
 THIN_RUST_OBSERVATIONS = """subject //rust/tests/fixtures/hello:thin_rust_subject
 file thin_rust_subject.txt
@@ -184,12 +174,7 @@ field thin_label=//rust/tests/fixtures/hello:hello_lib_upstream
 field wrapper_direct_sources=rust:lib.rs
 field wrapper_has_instrumented_files=True
 field wrapper_has_quality_sources=True
-field wrapper_label=//rust/tests/fixtures/hello:hello_lib
-aspect_field aspect_seen=True
-aspect_field field_count=11
-aspect_field has_subject=True
-aspect_field subject_label=//rust/tests/fixtures/hello:thin_rust_subject
-aspect_field transitive_count=0"""
+field wrapper_label=//rust/tests/fixtures/hello:hello_lib"""
 
 THIN_PY_OBSERVATIONS = """subject //python/tests/fixtures/hello:thin_py_subject
 file thin_py_subject.txt
@@ -203,9 +188,4 @@ field thin_label=//python/tests/fixtures/hello:hello_lib_upstream
 field wrapper_direct_sources=python:hello.py
 field wrapper_has_instrumented_files=True
 field wrapper_has_quality_sources=True
-field wrapper_label=//python/tests/fixtures/hello:hello_lib
-aspect_field aspect_seen=True
-aspect_field field_count=11
-aspect_field has_subject=True
-aspect_field subject_label=//python/tests/fixtures/hello:thin_py_subject
-aspect_field transitive_count=0"""
+field wrapper_label=//python/tests/fixtures/hello:hello_lib"""

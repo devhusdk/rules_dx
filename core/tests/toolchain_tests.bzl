@@ -5,7 +5,7 @@ load("//core:toolchain.bzl", "digest_problems", "hub_checks")
 load("//core:toolchain_hub.bzl", "exec_alias_hub", "pins_hub", "toolchain_target")
 load("//core/msys2/sh:extensions.bzl", "sh_toolchain_build")
 load("//core/testing:build_text.bzl", "build_targets")
-load("//core/testing:defs.bzl", "expect_equal", "expect_false", "expect_true", "starlark_test")
+load("//core/testing:defs.bzl", "expect_equal", "expect_false", "expect_true", "load_tests")
 
 _DIGEST = "0123456789abcdef" * 4
 
@@ -219,11 +219,4 @@ alias(
         expect_equal("an sh_toolchain with a shell attribute gets the pinned bash", build_targets(sh_toolchain_build('"shell": attr.label(', "//b:bash"))["sh"].kwargs.get("shell"), "//b:bash"),
     ] + hub_checks(full + "\n" + minimal, "//t:type", 2, forbidden = ["@other"])
 
-def toolchain_tests(name, size = "small"):
-    """Declares the shared toolchain factory test."""
-    starlark_test(
-        name = name,
-        size = size,
-        mode = "load",
-        checks = _checks(),
-    )
+toolchain_tests = load_tests(_checks)

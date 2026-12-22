@@ -7,7 +7,8 @@ load("@rules_rust//rust/private:rustdoc.bzl", "rustdoc_compile_action")
 load("@rules_rust//rust/private:utils.bzl", "find_toolchain")
 load("//core:resources.bzl", "dx_tiny_resources")
 load("//core:rlocation.bzl", "repo_relative_path")
-load("//tools/docs/ir:shard.bzl", _srcs_manifest_line = "srcs_manifest_line")
+load("//core/quality:sources.bzl", "language_helper_admits")
+load("//tools/docs/ir:shard.bzl", "srcs_manifest_line")
 
 _RUSTDOC_FLAGS = ["-Zunstable-options", "--output-format=json"]
 
@@ -20,8 +21,6 @@ RustDocInputsInfo = provider(
         "generated": "Repo-relative paths of the generated srcs.",
     },
 )
-
-srcs_manifest_line = _srcs_manifest_line
 
 def _rust_doc_inputs_aspect_impl(_target, ctx):
     upstream = getattr(ctx.rule.attr, "upstream", None)
@@ -39,6 +38,7 @@ rust_doc_inputs_aspect = aspect(
     implementation = _rust_doc_inputs_aspect_impl,
     attr_aspects = ["upstream"],
     doc = "Collects the crate features and generated srcs of a Rust library or its upstream.",
+    propagation_predicate = language_helper_admits("rust"),
 )
 
 def _rule_like(ctx):

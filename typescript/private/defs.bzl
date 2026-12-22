@@ -8,6 +8,7 @@ load("@bazel_skylib//rules:build_test.bzl", "build_test")
 load("//core:fuzz.bzl", "dx_fuzz_test")
 load("//core:fuzz_bench.bzl", "merge_tags", "with_default_size")
 load("//core:node_test.bzl", "node_jest_upstream_attrs", "node_test_forward_rule", "node_test_runner_rejection", "node_test_wrap_args")
+load("//core:rlocation.bzl", "external_path")
 load("//core:wrapper.bzl", "dx_binary_forward_kwargs", "dx_binary_upstream_kwargs", "dx_executable_forward_rule", "dx_forward_spec", "dx_language_spec", "dx_library_forward_rule", "dx_upstream_tags", "dx_without_warnings_attr", "dx_wrap_test")
 load("//core/quality:pipeline.bzl", "upstream_tags")
 load("//core/quality:sources.bzl", "QualitySourcesInfo")
@@ -37,12 +38,12 @@ def dx_ts_project(**kwargs):
         tool_name = kwargs["name"] + "_" + key
         js_build_tool(
             name = tool_name,
-            tool = Label("@npm_typescript//:" + key),
+            tool = Label("//javascript/private/quality/typescript:" + key),
             tags = dx_upstream_tags(None),
             visibility = ["//visibility:private"],
         )
         kwargs[key] = ":" + tool_name
-    kwargs.setdefault("tsc_worker", Label("@npm_typescript//:tsc_worker"))
+    kwargs.setdefault("tsc_worker", Label("//javascript/private/quality/typescript:tsc_worker"))
     kwargs["args"] = (kwargs.get("args", None) or []) + select({
         Label("//core:coverage_on"): typescript_coverage_args(kwargs.get("source_map", False)),
         "//conditions:default": [],
@@ -134,16 +135,10 @@ def dx_tsconfig_is_source(basename):
     """Returns whether a basename is listed in a scoped tsconfig files array."""
     return basename.endswith(_DX_TSCONFIG_EXTS)
 
-def _dx_tsconfig_output_path(short_path):
-    """Returns the bin-relative path tsc sees: another repository's ../<repo> short path lives under external/<repo>."""
-    if short_path.startswith("../"):
-        return "external/" + short_path[3:]
-    return short_path
-
 def dx_tsconfig_relpath(from_path, to_path):
     """Returns the relative path in the output tree from one short path to another."""
-    from_segs = _dx_tsconfig_output_path(from_path).split("/")[:-1]
-    to_segs = _dx_tsconfig_output_path(to_path).split("/")
+    from_segs = external_path(from_path).split("/")[:-1]
+    to_segs = external_path(to_path).split("/")
     common = 0
     for i in range(min(len(from_segs), len(to_segs))):
         if from_segs[i] != to_segs[i]:

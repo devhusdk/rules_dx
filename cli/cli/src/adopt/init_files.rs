@@ -47,8 +47,7 @@ impl InitFile {
             Kind::Scaffold(kind) => match kind {
                 FileKind::WriteOnce if self.path == "MODULE.bazel" => Ownership::Lines,
                 FileKind::WriteOnce => Ownership::Once,
-                FileKind::VscodeKeys => Ownership::Keys,
-                FileKind::VscodeRecommendations | FileKind::Bazelignore => Ownership::Lines,
+                FileKind::Bazelignore => Ownership::Lines,
                 FileKind::CiPin(_) | FileKind::GitlabPin | FileKind::DevcontainerPins => {
                     Ownership::Pin
                 }
@@ -221,7 +220,7 @@ fn generated(
     })
 }
 
-fn sync_generated(
+pub(super) fn sync_generated(
     root: &Path,
     prefix: &str,
     applied: &mut Applied,
@@ -345,13 +344,12 @@ pub(super) fn apply(
     }
     if dx_adopt::dx_config_git_ignored(root) {
         notes.push(format!(
-            "{prefix}.gitignore hides .dx; ignore /.dx/local/ instead of .dx/ so the generated .dx files are committed"
+            "{prefix}.gitignore hides generated .dx files; ignore only /.dx/local/ so the others are committed"
         ));
     }
     applied.wrote.extend(prefixed(own.wrote));
     applied.refused.extend(prefixed(own.refused));
     written.map_err(|error| from_adopt(prefix, &error))?;
-    check_pin(root, prefix)?;
     wire_module(root, prefix, applied, notes)?;
     if has(|kind| *kind == Kind::Preset) {
         let mut preset = Applied::default();
@@ -474,12 +472,16 @@ fn refresh(
     {
         record(applied, vec![copilot_md::FILE.to_owned()]);
     }
-    if files.iter().any(|file| {
-        file.kind == Kind::Generated && file.path != "BUILD.bazel" && root.join(&file.path).exists()
-    }) {
+    if has_generated(root, files) {
         sync_generated(root, prefix, applied, notes)?;
     }
     Ok(())
+}
+
+pub(super) fn has_generated(root: &Path, files: &[InitFile]) -> bool {
+    files.iter().any(|file| {
+        file.kind == Kind::Generated && file.path != "BUILD.bazel" && root.join(&file.path).exists()
+    })
 }
 
 pub(super) fn refreshable(root: &Path, file: &InitFile) -> bool {
@@ -742,7 +744,7 @@ mod tests {
         fs::create_dir_all(root.join("pkg")).expect("pkg");
         fs::write(
             root.join("pkg/BUILD.bazel"),
-            "load(\"@rules_dx//deploy:defs.bzl\", \"dx_deployment\")\n\ndx_deployment(name = \"app\")\n",
+            "load(\"@rules_dx//deploy:defs.bzl\", \"deployment\")\n\ndeployment(name = \"app\")\n",
         )
         .expect("build");
         let rows = doc_rows();
@@ -1026,7 +1028,7 @@ mod tests {
     }
 
     #[test]
-    fn old_dx_keys_in_vscode_settings_are_stale() {
+    fn edited_vscode_settings_are_not_drift() {
         let scratch = dx_test_scratch::tempdir("dx-init-owned-vscode-");
         let root = scratch.path();
         fs::write(root.join("main.rs"), "fn main() {}\n").expect("source");
@@ -1036,21 +1038,7 @@ mod tests {
         );
         assert_eq!(code, 0i32, "{err}");
         let path = root.join(".vscode/settings.json");
-        let text = fs::read_to_string(&path).expect("read");
-        let key = "rust-analyzer.check.overrideCommand";
-        assert!(text.contains(key), "{text}");
-        let old = serde_json::json!({key: 1i32, "x": 1i32});
-        fs::write(&path, format!("{old}\n")).expect("write");
-        assert!(
-            drift_of(root)
-                .stale
-                .contains(&".vscode/settings.json".to_owned())
-        );
-        let (code_6, _out_5, err_5) = run(
-            &invocation(&["init", "--apply", "--agents=claude,codex,gemini,copilot"]),
-            root,
-        );
-        assert_eq!(code_6, 0i32, "{err_5}");
+        fs::write(&path, "{\"rust-analyzer.check.overrideCommand\": 1}\n").expect("write");
         assert_eq!(drift_of(root), super::Drift::default());
         scratch.close().expect("cleanup");
     }

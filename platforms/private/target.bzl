@@ -1,104 +1,38 @@
-"""Platform providers, the transition that moves a target to its platform, and current_target."""
+"""The attributes a wrapper macro sets so its target builds for its platforms list."""
 
-load("@dx_platforms//:host.bzl", "HOST")
-load(":names.bzl", "PLATFORMS", "full_name", "matches", "platforms_error")
+load("//core:platform.bzl", "PLATFORM_LABELS")
+load(":names.bzl", "PLATFORMS", "full_name", "is_label", "platforms_error")
+load(":select.bzl", "config_label", "os_label")
 
-visibility(["//platforms/..."])
+visibility(["//core/...", "//platforms/..."])
 
-DxPlatformInfo = provider(
-    doc = "The platform a target built for and the platforms it lists.",
-    fields = {
-        "name": "Platform name the target built for; empty means the host.",
-        "platforms": "Platform names from the target's platforms attr; empty means any.",
-    },
-)
-
-DxTargetInfo = provider(
-    doc = "What a family's target toolchain adds for its platforms.",
-    fields = {
-        "check": "Executable run on library and binary outputs, or None.",
-        "java_deps": "Neverlink JavaInfo for OS-only JVM targets.",
-        "link_flags": "Link flags added to the CcInfo of static libraries.",
-        "min_os_floor": "Dict from OS to the minimum version used when min_os is empty.",
-        "runner": "Executable that runs binaries and tests for the platform, or None.",
-    },
-)
-
-TARGET_TOOLCHAIN = Label("//platforms:target_toolchain_type")
-
-_PLATFORMS = "//command_line_option:platforms"
-_CURRENT = str(Label("//platforms:current"))
-
-MIN_OS_FLAGS = {
-    "android": str(Label("//platforms:min_os_android")),
-    "ios": "//command_line_option:ios_minimum_os",
-    "macos": "//command_line_option:macos_minimum_os",
-    "windows": str(Label("//platforms:min_os_windows")),
-}
-
-def current_name(current):
-    """Returns the platform name a build is for, with the empty flag meaning the host."""
-    return current or HOST
-
-def move_to(platforms, current):
-    """Returns the platform name a target with this platforms list moves to, or "" when it stays."""
-    if not platforms:
-        return ""
-    name = current_name(current)
-    for entry in platforms:
-        if name and matches(entry, name):
-            return ""
-    return full_name(platforms[0], platforms)
-
-def current_error(current):
-    """Returns why a current flag value is not a platform name, or "" when it is one or empty."""
-    if not current or current in PLATFORMS:
-        return ""
-    return "--@rules_dx//platforms:current={} is not a platform name: use one of {}".format(current, ", ".join(sorted(PLATFORMS)))
-
-def min_os_error(min_os):
-    """Returns why a min_os dict is invalid, or "" when it is valid."""
-    for os in min_os:
-        if os not in MIN_OS_FLAGS:
-            return "min_os: unknown OS {}: use one of {}".format(os, ", ".join(sorted(MIN_OS_FLAGS)))
+def move_error(platforms):
+    """Returns why a target cannot build for a platforms list, or "" when it can."""
+    if type(platforms) not in ["list", "tuple"]:
+        return "platforms takes a list of platform names, not a " + type(platforms)
+    error = platforms_error(platforms)
+    if error:
+        return error
+    target = platforms[0] if is_label(platforms[0]) else full_name(platforms[0], platforms)
+    if not is_label(target) and target not in PLATFORM_LABELS:
+        return "rules_dx cannot build for {}: use one of {}".format(target, ", ".join(sorted(PLATFORM_LABELS)))
     return ""
 
-def transition_error(current, platforms, min_os):
-    """Returns why platform_transition cannot move a target, or "" when it can."""
-
-    return current_error(current) or platforms_error(platforms, False) or min_os_error(min_os)
-
-def _transition_impl(settings, attr):
-    out = {key: settings[key] for key in [_PLATFORMS, _CURRENT] + MIN_OS_FLAGS.values()}
-    platforms = getattr(attr, "platforms", None) or []
-    min_os = getattr(attr, "min_os", None) or {}
-    error = transition_error(settings[_CURRENT], platforms, min_os)
+def platforms_kwargs(platforms):
+    """Returns the forwarder kwargs that move a target to the first of its platforms when it builds for none of them."""
+    if not platforms:
+        return {}
+    error = move_error(platforms)
     if error:
         fail(error)
-    for os, version in min_os.items():
-        out[MIN_OS_FLAGS[os]] = version
-    target = move_to(platforms, settings[_CURRENT])
-    if target:
-        out[_PLATFORMS] = [str(Label("//platforms:" + target))]
-        out[_CURRENT] = target
-    return out
-
-platform_transition = transition(
-    implementation = _transition_impl,
-    inputs = [_PLATFORMS, _CURRENT] + MIN_OS_FLAGS.values(),
-    outputs = [_PLATFORMS, _CURRENT] + MIN_OS_FLAGS.values(),
-)
-
-_EMPTY = DxTargetInfo(check = None, java_deps = [], link_flags = [], min_os_floor = {}, runner = None)
-
-def _current_target_impl(ctx):
-    toolchain = ctx.toolchains[TARGET_TOOLCHAIN]
-    if toolchain == None:
-        return [_EMPTY]
-    return [toolchain.dx_target]
-
-current_target = rule(
-    implementation = _current_target_impl,
-    doc = "Returns the DxTargetInfo of the target toolchain for the current platform, or an empty one.",
-    toolchains = [config_common.toolchain_type(TARGET_TOOLCHAIN, mandatory = False)],
-)
+    entries = [str(native.package_relative_label(entry)) if is_label(entry) else entry for entry in platforms]
+    target = entries[0] if is_label(entries[0]) else str(PLATFORM_LABELS[full_name(entries[0], entries)])
+    arms = {
+        config_label(entry) if entry in PLATFORMS else os_label(entry): ""
+        for entry in entries
+        if not is_label(entry)
+    }
+    return {
+        "platforms": entries,
+        "platforms_move_to": select(arms | {"//conditions:default": target}) if arms else target,
+    }

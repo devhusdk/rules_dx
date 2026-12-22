@@ -33,7 +33,7 @@ func generate(t *testing.T, files map[string]string, build string) (language.Gen
 			regular = append(regular, name)
 		}
 	}
-	args := language.GenerateArgs{Config: &config.Config{RepoRoot: root}, Dir: dir, Rel: "pkg/greet", RegularFiles: regular}
+	args := language.GenerateArgs{Config: &config.Config{RepoRoot: root, ValidBuildFileNames: config.DefaultValidBuildFileNames}, Dir: dir, Rel: "pkg/greet", RegularFiles: regular}
 	if build != "" {
 		f, err := rule.LoadData(filepath.Join(dir, "BUILD.bazel"), "pkg/greet", []byte(build))
 		if err != nil {
@@ -178,6 +178,16 @@ func TestGenerateShipsRelativelyImportedPackageFiles(t *testing.T) {
 	}
 }
 
+func TestGenerateKeepsSourcesNextToADirectoryNamedBuild(t *testing.T) {
+	result, errs := generate(t, map[string]string{"pubspec.yaml": pubspec, "lib/a.dart": "", "lib/sub/b.dart": "", "lib/sub/BUILD/notes.txt": ""}, "")
+	if len(errs) > 0 {
+		t.Fatalf("errors: %v", errs)
+	}
+	if got := summary(result); strings.Join(got, "\n") != "dart_library greet main= srcs=lib/a.dart,lib/sub/b.dart" {
+		t.Errorf("got %v, want lib/sub in the library", got)
+	}
+}
+
 func TestGenerateHonorsExcludedNestedPackage(t *testing.T) {
 	files := map[string]string{
 		"pubspec.yaml":        pubspec,
@@ -311,7 +321,7 @@ func TestDartFilesFollowsSymlinks(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			root := linkTree(t, tc.files, tc.links)
-			got, err := dartFiles(filepath.Join(root, "pkg"), "lib", nil)
+			got, err := dartFiles(language.GenerateArgs{Config: &config.Config{RepoRoot: root}, Dir: filepath.Join(root, "pkg"), Rel: "pkg"}, "lib", nil)
 			if err != nil {
 				t.Fatal(err)
 			}

@@ -29,7 +29,6 @@ func NewLanguage() language.Language {
 		ClassIDs:       true,
 		PackageIDs:     true,
 		Parse:          Parse,
-		ParsePackage:   ParsePackage,
 		IsStdLib:       IsStdLib,
 		Candidates:     common.JVMCandidates,
 		Variant:        common.AndroidVariant("android_java_library"),

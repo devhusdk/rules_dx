@@ -1,8 +1,9 @@
 package ruby
 
 import (
+	"maps"
 	"path"
-	"sort"
+	"slices"
 	"strings"
 	"sync"
 
@@ -50,12 +51,7 @@ func treeImports(tree *treesitter.Tree, rel string) []string {
 		return true
 	}
 	tree.Walk(tree.Root, visit)
-	out := make([]string, 0, len(set))
-	for name := range set {
-		out = append(out, name)
-	}
-	sort.Strings(out)
-	return out
+	return slices.Sorted(maps.Keys(set))
 }
 
 var loadErrorRescuers = map[string]bool{"LoadError": true, "ScriptError": true, "Exception": true}

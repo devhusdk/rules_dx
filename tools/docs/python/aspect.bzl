@@ -1,7 +1,8 @@
 """Python documentation shard aspect."""
 
 load("@rules_py//py:defs.bzl", _PyInfo = "PyInfo")
-load("//tools/docs/ir:shard.bzl", "DocsShardInfo")
+load("//core/quality:sources.bzl", "language_helper_admits")
+load("//tools/docs/ir:shard.bzl", "DocsShardInfo", "docs_shard_groups")
 load("//tools/docs/python:shard.bzl", "PythonDocsImportsInfo", "python_docs_imports_aspect", "python_owns_package", "python_package_name_ok", "python_shard_action")
 
 def _python_docs_shard(target, ctx):
@@ -16,14 +17,12 @@ def _python_docs_shard(target, ctx):
     return python_shard_action(ctx, target[_PyInfo], ctx.label.name, "google", "_dx_docs/" + ctx.label.name, ctx.executable._py_driver, ctx.executable._py_extract, ctx.label).shard
 
 def _real_python_docs_aspect_impl(target, ctx):
-    shard = _python_docs_shard(target, ctx)
-    if not shard:
-        return []
-    return [OutputGroupInfo(dx_results = depset([shard]), dx_docs_shards = depset([shard]))]
+    return docs_shard_groups(_python_docs_shard(target, ctx))
 
 real_python_docs_aspect = aspect(
     implementation = _real_python_docs_aspect_impl,
     doc = "Puts the Python docs shard of a target in dx_results and dx_docs_shards.",
+    propagation_predicate = language_helper_admits("python"),
     attrs = {
         "_py_driver": attr.label(
             cfg = "exec",

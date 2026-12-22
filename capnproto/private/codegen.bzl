@@ -1,204 +1,92 @@
 """Cap'n Proto C++, Rust and Java code generation from the pinned source archives."""
 
-load("@rules_cc//cc:find_cc_toolchain.bzl", "CC_TOOLCHAIN_ATTRS", "use_cc_toolchain")
-load("@rules_cc//cc/common:cc_common.bzl", "cc_common")
-load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
-load("@rules_java//java/common:java_info.bzl", "JavaInfo")
-load("@rules_rust//rust:defs.bzl", "rust_library")
 load("//core:resources.bzl", "dx_tiny_resources")
-load("//core:stage.bzl", "check_import_paths")
+load("//core:stage.bzl", "check_schema_imports")
 load("//core:wrapper.bzl", "dx_quality_sources")
-load("//core/codegen:codegen.bzl", "CODEGEN_LIBRARY_ATTRS", "codegen_library_providers", "codegen_rust_library_kwargs", "codegen_tree_file")
-load("//core/codegen:schema.bzl", "SCHEMA_JAVA_TOOLCHAIN", "schema_cc_compile", "schema_java_aspect_outputs", "schema_java_library_providers")
+load("//core/codegen:codegen.bzl", "CODEGEN_LIBRARY_ATTRS", "codegen_library_providers", "codegen_tree_file")
+load("//core/codegen:schema.bzl", "schema_cc_aspect", "schema_cc_library", "schema_java_aspect", "schema_java_library")
+load("//core/codegen:schema_rust.bzl", "schema_rust_library")
 load("//core/testing:providers.bzl", "display_label")
 load(":providers.bzl", "CapnprotoInfo")
 
 visibility(["//capnproto", "//capnproto/tests"])
 
-_PRIVATE_ATTRS = {
-    "_capnp": attr.label(
-        default = Label("@dx_prebuilt//:capnp"),
-        executable = True,
-        cfg = "exec",
-    ),
-    "_capnpc_cxx": attr.label(
-        default = Label("@dx_capnproto//src/capnp:capnpc-c++"),
-        executable = True,
-        cfg = "exec",
-    ),
-    "_capnpc_java": attr.label(
-        default = Label("@dx_capnproto_java//:capnpc-java"),
-        executable = True,
-        cfg = "exec",
-    ),
-    "_capnpc_rust_dx": attr.label(
-        default = Label("@dx_prebuilt//dx:capnpc_rust_dx"),
-        executable = True,
-        cfg = "exec",
-    ),
+_COMPILER_ATTRS = {
+    "_capnp": attr.label(default = Label("@dx_prebuilt//:capnp"), executable = True, cfg = "exec"),
 }
 
-CapnpCcAspectInfo = provider(
-    doc = "C++ generated and compiled for one capnproto_library closure.",
-    fields = {
-        "cc_info": "CcInfo of the generated code of the closure.",
-        "generated": "List[File]: headers and sources generated for this library's own schemas.",
-    },
-)
+_CC_RUNTIME = Label("@dx_capnproto//src/capnp:capnp_runtime")
 
-def _cc_aspect_impl(target, ctx):
-    info = target[CapnprotoInfo]
-    dep_infos = [dep[CapnpCcAspectInfo].cc_info for dep in ctx.rule.attr.deps]
-    runtime = ctx.attr._runtime[CcInfo]
-    if not info.direct_srcs:
-        return [CapnpCcAspectInfo(cc_info = cc_common.merge_cc_infos(cc_infos = [runtime] + dep_infos), generated = [])]
-    name = target.label.name
-    pkg = target.label.package
-    out_subdir = "_capnp_cc"
-    out_root = ctx.bin_dir.path + "/" + (pkg + "/" if pkg else "") + out_subdir
-    headers = []
-    sources = []
+_JAVA_RUNTIME = Label("//capnproto:runtime_java")
+
+def _run_capnp(ctx, schemas, plugin, out_dir, outputs, mnemonic):
     args = ctx.actions.args()
     args.add("compile")
     args.add("--no-standard-import")
-    args.add_all(info.stage_roots, before_each = "-I")
-    args.add("--src-prefix", info.stage_root)
-    args.add_all(["-o" + ctx.executable._capnpc_cxx.path + ":" + out_root])
-    for src in info.direct_srcs:
-        headers.append(ctx.actions.declare_file(out_subdir + "/" + src.short_path + ".h"))
-        sources.append(ctx.actions.declare_file(out_subdir + "/" + src.short_path + ".c++"))
-    args.add_all(info.direct_staged)
+    args.add_all(schemas.stage_roots, before_each = "-I")
+    args.add("--src-prefix", schemas.stage_root)
+    args.add("-o" + plugin.path + ":" + out_dir)
+    args.add_all(schemas.direct_staged)
     ctx.actions.run(
         executable = ctx.executable._capnp,
         toolchain = None,
-        tools = [ctx.executable._capnpc_cxx],
-        inputs = info.staged,
-        outputs = headers + sources,
+        tools = [plugin],
+        inputs = schemas.staged,
+        outputs = outputs,
         arguments = [args],
-        mnemonic = "CapnpCpp",
-        progress_message = "capnp compile --c++ " + str(target.label),
+        mnemonic = mnemonic,
+        progress_message = "capnp compile -o" + plugin.basename + " %{label}",
     )
-    own = schema_cc_compile(
-        ctx,
-        name = name + "_capnp_cc",
-        srcs = sources,
-        public_hdrs = headers,
-        includes = [out_root],
-        quote_includes = [out_root],
-        user_compile_flags = ["-std=c++17"],
-        runtime = runtime,
-        dep_infos = dep_infos,
-    )
-    return [CapnpCcAspectInfo(
-        cc_info = cc_common.merge_cc_infos(cc_infos = [own] + dep_infos),
-        generated = headers + sources,
-    )]
 
-_cc_aspect = aspect(
-    implementation = _cc_aspect_impl,
-    attr_aspects = ["deps"],
-    attrs = dict(
-        _PRIVATE_ATTRS,
-        _runtime = attr.label(default = Label("@dx_capnproto//src/capnp:capnp_runtime"), providers = [CcInfo]),
-    ) | CC_TOOLCHAIN_ATTRS,
-    required_providers = [CapnprotoInfo],
-    provides = [CapnpCcAspectInfo],
-    fragments = ["cpp"],
-    toolchains = use_cc_toolchain(),
-)
+def _generate_cc(ctx, target, schemas):
+    pkg = target.label.package
+    subdir = target.label.name + "_capnp_cc"
+    out_root = ctx.bin_dir.path + "/" + (pkg + "/" if pkg else "") + subdir
+    headers = [ctx.actions.declare_file(subdir + "/" + src.short_path + ".h") for src in schemas.direct_srcs]
+    sources = [ctx.actions.declare_file(subdir + "/" + src.short_path + ".c++") for src in schemas.direct_srcs]
+    _run_capnp(ctx, schemas, ctx.executable._capnpc_cxx, out_root, headers + sources, "CapnpCpp")
+    return struct(srcs = sources, hdrs = headers, includes = [out_root], quote_includes = [out_root])
 
-def _check_deps(ctx):
-    check_import_paths("capnp", ctx.label, depset(transitive = [dep[CapnprotoInfo].transitive_imports for dep in ctx.attr.deps]).to_list())
-
-def _cc_library_impl(ctx):
-    _check_deps(ctx)
-    aspect_infos = [dep[CapnpCcAspectInfo] for dep in ctx.attr.deps]
-    own = [f for info in aspect_infos for f in info.generated]
-    cc_info = cc_common.merge_cc_infos(
-        cc_infos = [ctx.attr._runtime[CcInfo]] + [info.cc_info for info in aspect_infos],
-    )
-    return [
-        DefaultInfo(files = depset(own)),
-        cc_info,
-        dx_quality_sources([], [], str(ctx.label)),
-    ] + codegen_library_providers(ctx, "capnp", "cpp", [codegen_tree_file(f) for f in own])
-
-capnproto_cc_library = rule(
-    implementation = _cc_library_impl,
-    doc = "C++ code and runtime for capnproto_library schemas. Each library is generated and compiled once, by its own aspect.",
-    attrs = {
-        "deps": attr.label_list(
-            providers = [CapnprotoInfo],
-            aspects = [_cc_aspect],
-            doc = "capnproto_library targets to generate C++ for.",
-        ),
-        "_runtime": attr.label(default = Label("@dx_capnproto//src/capnp:capnp_runtime"), providers = [CcInfo]),
-    } | CODEGEN_LIBRARY_ATTRS,
-    provides = [CcInfo],
-)
-
-CapnpJavaAspectInfo = provider(
-    doc = "Java sources and classes generated for one capnproto_library closure.",
-    fields = {
-        "java_info": "JavaInfo of the compiled generated sources of the closure.",
-        "srcjar": "File or None: srcjar of this library's own schemas.",
+_cc_aspect = schema_cc_aspect(
+    info = CapnprotoInfo,
+    generate = _generate_cc,
+    attrs = _COMPILER_ATTRS | {
+        "_capnpc_cxx": attr.label(default = Label("@dx_capnproto//src/capnp:capnpc-c++"), executable = True, cfg = "exec"),
     },
+    runtime = _CC_RUNTIME,
+    copts = ["-std=c++17"],
 )
 
-def _java_args(ctx, info, tree):
-    args = ctx.actions.args()
-    args.add("compile")
-    args.add("--no-standard-import")
-    args.add_all(info.stage_roots, before_each = "-I")
-    args.add("--src-prefix", info.stage_root)
-    args.add("-o" + ctx.executable._capnpc_java.path + ":" + tree.path)
-    args.add_all(info.direct_staged)
-    return args
-
-def _java_aspect_impl(target, ctx):
-    java_info, srcjar = schema_java_aspect_outputs(
-        ctx,
-        target,
-        target[CapnprotoInfo],
-        CapnpJavaAspectInfo,
-        "_capnp_java",
-        ctx.executable._capnp,
-        _java_args,
-        "CapnpJava",
-        "capnp compile --java",
-        tools = [ctx.executable._capnpc_java],
-    )
-    return [CapnpJavaAspectInfo(java_info = java_info, srcjar = srcjar)]
-
-_java_aspect = aspect(
-    implementation = _java_aspect_impl,
-    attr_aspects = ["deps"],
-    attrs = dict(_PRIVATE_ATTRS, **{
-        "_runtime": attr.label(default = Label("//capnproto:runtime_java"), providers = [JavaInfo]),
-        "_zipper": attr.label(default = Label("@bazel_tools//tools/zip:zipper"), executable = True, cfg = "exec"),
-    }),
-    required_providers = [CapnprotoInfo],
-    provides = [CapnpJavaAspectInfo],
-    toolchains = [SCHEMA_JAVA_TOOLCHAIN],
-    fragments = ["java"],
+capnproto_cc_library = schema_cc_library(
+    kind = "capnp",
+    info = CapnprotoInfo,
+    cc_aspect = _cc_aspect,
+    runtime = _CC_RUNTIME,
+    doc = "C++ code and runtime for capnproto_library schemas. Each library is generated and compiled once, by its own aspect.",
 )
 
-def _java_library_impl(ctx):
-    _check_deps(ctx)
-    return schema_java_library_providers(ctx, "capnp", CapnpJavaAspectInfo)
+def _generate_java(ctx, _target, schemas, path):
+    tree = ctx.actions.declare_directory(path)
+    _run_capnp(ctx, schemas, ctx.executable._capnpc_java, tree.path, [tree], "CapnpJava")
+    return [tree]
 
-capnproto_java_library = rule(
-    implementation = _java_library_impl,
+_java_aspect = schema_java_aspect(
+    info = CapnprotoInfo,
+    generate = _generate_java,
+    attrs = _COMPILER_ATTRS | {
+        "_capnpc_java": attr.label(default = Label("@dx_capnproto_java//:capnpc-java"), executable = True, cfg = "exec"),
+    },
+    runtime = _JAVA_RUNTIME,
+    subdir = "_capnp_java",
+    mnemonic = "CapnpJava",
+)
+
+capnproto_java_library = schema_java_library(
+    kind = "capnp",
+    info = CapnprotoInfo,
+    java_aspect = _java_aspect,
+    runtime = _JAVA_RUNTIME,
     doc = "Java classes and runtime for capnproto_library schemas. Each library is generated and compiled once, by its own aspect. Every schema needs the $Java.package annotation from /capnp/java.capnp.",
-    attrs = {
-        "deps": attr.label_list(
-            providers = [CapnprotoInfo],
-            aspects = [_java_aspect],
-            doc = "capnproto_library targets to generate Java for.",
-        ),
-        "_runtime": attr.label(default = Label("//capnproto:runtime_java"), providers = [JavaInfo]),
-    } | CODEGEN_LIBRARY_ATTRS,
-    provides = [JavaInfo],
 )
 
 CapnpRustCrateInfo = provider(
@@ -220,11 +108,11 @@ def _rust_srcs_impl(ctx):
     info = ctx.attr.library[CapnprotoInfo]
     crates = {dep[CapnpRustCrateInfo].library: dep[CapnpRustCrateInfo] for dep in ctx.attr.crate_deps}
     for direct in info.direct_deps:
-        if direct.label not in crates:
+        if direct not in crates:
             fail(
                 "capnproto_rust_library " + display_label(ctx.label) + ": " + display_label(ctx.attr.library.label) +
-                " depends on " + direct.label + ", which has no capnproto_rust_library in deps. Rust sees only " +
-                "direct dependencies, so add a capnproto_rust_library of " + direct.label + " to deps",
+                " depends on " + direct + ", which has no capnproto_rust_library in deps. Rust sees only " +
+                "direct dependencies, so add a capnproto_rust_library of " + direct + " to deps",
             )
     if not info.direct_srcs:
         fail("capnproto_rust_library " + display_label(ctx.label) + ": " + display_label(ctx.attr.library.label) + " owns no schemas")
@@ -243,7 +131,7 @@ def _rust_srcs_impl(ctx):
         dirname = src.short_path.rpartition("/")[0]
         generated.append(ctx.actions.declare_file(out_subdir + "/" + (dirname + "/" if dirname else "") + modules[src.short_path] + ".rs"))
     lib = ctx.actions.declare_file(out_subdir + "/lib.rs")
-    check_import_paths("capnp", ctx.label, info.transitive_imports.to_list())
+    check_schema_imports(ctx, "capnp", [info])
     pkg = ctx.label.package
     out_dir = ctx.bin_dir.path + "/" + (pkg + "/" if pkg else "") + out_subdir
     args = ctx.actions.args()
@@ -273,7 +161,7 @@ def _rust_srcs_impl(ctx):
         dx_quality_sources([], [], str(ctx.label)),
         CapnpRustCrateInfo(
             crate_name = ctx.attr.crate_name,
-            library = info.label,
+            library = str(ctx.attr.library.label),
             schemas = [src.short_path for src in info.direct_srcs],
         ),
     ] + codegen_library_providers(ctx, "capnp", "rust", [codegen_tree_file(f) for f in generated])
@@ -292,22 +180,14 @@ _capnp_rust_srcs = rule(
             mandatory = True,
             doc = "capnproto_library whose schemas the crate owns.",
         ),
-    } | _PRIVATE_ATTRS | CODEGEN_LIBRARY_ATTRS,
+        "_capnpc_rust_dx": attr.label(default = Label("@dx_prebuilt//dx:capnpc_rust_dx"), executable = True, cfg = "exec"),
+    } | _COMPILER_ATTRS | CODEGEN_LIBRARY_ATTRS,
 )
 
 def capnproto_rust_library(name, library, crate_name = None, deps = None, codegen_path = None, **kwargs):
     """Rust crate for one capnproto_library."""
-    deps = deps or []
-    generated = name + "_generated"
     crate = (crate_name or name).replace("-", "_")
-    _capnp_rust_srcs(
-        name = generated,
-        library = library,
-        crate_name = crate,
-        crate_deps = [str(native.package_relative_label(dep)) + "_generated" for dep in deps],
-        codegen_path = codegen_path,
-        tags = kwargs.get("tags"),
-        testonly = kwargs.get("testonly"),
-        visibility = kwargs.get("visibility"),
-    )
-    rust_library(**codegen_rust_library_kwargs(name, ":" + generated, crate, [Label("//capnproto:runtime_rust")], deps, kwargs))
+    schema_rust_library(_capnp_rust_srcs, Label("//capnproto:runtime_rust"), name, library, crate, deps, codegen_path, kwargs, {
+        "crate_deps": [str(native.package_relative_label(dep)) + "_generated" for dep in deps or []],
+        "crate_name": crate,
+    })

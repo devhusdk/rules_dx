@@ -19,13 +19,6 @@ import (
 	bzl "github.com/bazelbuild/buildtools/build"
 )
 
-func wantRefusal(t *testing.T, got, want string) {
-	t.Helper()
-	if !strings.Contains(got, want) {
-		t.Fatalf("refusal = %q, want it to contain %q", got, want)
-	}
-}
-
 func TestGeneratePackageLevelLibrary(t *testing.T) {
 	regular := []string{"demo.cc", "helper.cc", "helper.h", "notes.txt"}
 	result := fixture.Generate(t, NewLanguage(), map[string]string{
@@ -99,7 +92,7 @@ func TestGenerateMainFails(t *testing.T) {
 		"pkg/demo/demo.cc": "#include <string>\n",
 		"pkg/demo/main.cc": "#include <iostream>\nint main() { return 0; }\n",
 	}, regular)
-	wantRefusal(t, got, "cc: pkg/demo: main.cc defines main;")
+	fixture.WantRefusal(t, got, "cc: pkg/demo: main.cc defines main;")
 }
 
 func TestImportsIndexNonTestHeaders(t *testing.T) {
@@ -143,12 +136,7 @@ func TestResolveSameNamedHeadersByPath(t *testing.T) {
 		index.AddRule(config.New(), r, rule.EmptyFile(path.Join(lib.pkg, "BUILD.bazel"), lib.pkg))
 	}
 	index.Finish()
-	cfg := config.New()
-	resolver := &resolve.Configurer{}
-	resolver.RegisterFlags(nil, "update", cfg)
-	if err := resolver.CheckFlags(nil, cfg); err != nil {
-		t.Fatal(err)
-	}
+	cfg := fixture.ResolverConfig(t, nil)
 	resolveDeps := func(pkg string, includes ...string) string {
 		r := rule.NewRule(LibraryKind, path.Base(pkg))
 		l.Resolve(cfg, index, nil, r, common.WrapImportSet(includes), label.New("", pkg, path.Base(pkg)))
@@ -241,12 +229,12 @@ func TestCudaMissingDirectiveUsesDefault(t *testing.T) {
 
 func TestCudaMainRefuses(t *testing.T) {
 	lang, _ := cudaFixture(t, "", []string{"sm_89"}, map[string]string{"k.cu": "int main() { return 0; }\n"})
-	wantRefusal(t, fixture.Refusal(t, lang), "k.cu defines main")
+	fixture.WantRefusal(t, fixture.Refusal(t, lang), "k.cu defines main")
 }
 
 func TestCudaBinaryNameClashRefuses(t *testing.T) {
 	lang, _ := cudaFixture(t, "cuda_binary(name = \"demo\", srcs = [\"main.cu\"], gpu_archs = [\"sm_89\"])\n", []string{"sm_89"}, map[string]string{"main.cu": "int main() {}\n", "k.cu": "\n"})
-	wantRefusal(t, fixture.Refusal(t, lang), "already creates demo_cuda")
+	fixture.WantRefusal(t, fixture.Refusal(t, lang), "already creates demo_cuda")
 }
 
 func TestCudaOwnedFilesProduceNothing(t *testing.T) {

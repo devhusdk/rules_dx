@@ -450,7 +450,11 @@ fn urls_of(call: &Call) -> Result<Vec<String>, DxError> {
                 };
                 match *item {
                     Value::Str(ref text) => urls.push(text.value.clone()),
-                    Value::List(_) | Value::Dict(_) | Value::Ident(_) | Value::Computed { .. } => {
+                    Value::List(_)
+                    | Value::Dict(_)
+                    | Value::Ident(_)
+                    | Value::Int(_)
+                    | Value::Computed { .. } => {
                         return Err(computed());
                     }
                 }

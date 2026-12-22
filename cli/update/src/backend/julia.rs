@@ -26,7 +26,7 @@ pub(super) fn plan(
     else {
         return Err(BackendError::Unsupported {
             set: set.name.clone(),
-            reason: "add a julia_pkg_resolve next to the lock JSON; it keeps the lock JSON in step with the Pkg manifest",
+            reason: "add a julia_pkg_resolve from @rules_dx//julia:defs.bzl next to the lock JSON; it keeps the lock JSON in step with the Pkg manifest",
         });
     };
     let dir = set_dir(workspace, set)?;
@@ -70,7 +70,7 @@ pub(super) fn check(
             else {
                 return Err(BackendError::Unsupported {
                     set: set.name.clone(),
-                    reason: "add a julia_pkg_resolve_test next to the lock JSON; dx checks the set by running it",
+                    reason: "add a julia_pkg_resolve_test from @rules_dx//julia:defs.bzl next to the lock JSON; dx checks the set by running it",
                 });
             };
             Ok(CheckPlan::Run {

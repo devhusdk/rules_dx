@@ -1,7 +1,8 @@
 """Zig documentation shard aspect."""
 
 load("@rules_zig//zig/private/providers:zig_module_info.bzl", _ZigModuleInfo = "ZigModuleInfo")
-load("//tools/docs/ir:shard.bzl", "DocsShardInfo")
+load("//core/quality:sources.bzl", "language_helper_admits")
+load("//tools/docs/ir:shard.bzl", "DocsShardInfo", "docs_shard_groups")
 load("//tools/docs/zig:defs.bzl", "zig_shard_action")
 
 def _zig_docs_shard(target, ctx):
@@ -15,14 +16,12 @@ def _zig_docs_shard(target, ctx):
     return zig_shard_action(ctx, own, ctx.label.name, "", "_dx_docs/" + ctx.label.name, ctx.executable._zig_dump, ctx.executable._zig_extract).shard
 
 def _real_zig_docs_aspect_impl(target, ctx):
-    shard = _zig_docs_shard(target, ctx)
-    if not shard:
-        return []
-    return [OutputGroupInfo(dx_results = depset([shard]), dx_docs_shards = depset([shard]))]
+    return docs_shard_groups(_zig_docs_shard(target, ctx))
 
 real_zig_docs_aspect = aspect(
     implementation = _real_zig_docs_aspect_impl,
     doc = "Puts the Zig docs shard of a target in dx_results and dx_docs_shards.",
+    propagation_predicate = language_helper_admits("zig"),
     attrs = {
         "_zig_dump": attr.label(
             cfg = "exec",

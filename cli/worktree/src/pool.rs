@@ -587,7 +587,8 @@ pub fn cache_base(env_get: &dyn Fn(&str) -> Option<String>) -> Result<PathBuf, W
     Ok(cache.join("dx").join("worktrees"))
 }
 
-pub(crate) fn main_checkout(dir: &Path) -> Result<PathBuf, WorktreeError> {
+#[inline]
+pub fn main_checkout(dir: &Path) -> Result<PathBuf, WorktreeError> {
     let dirs = git::line(
         dir,
         &[

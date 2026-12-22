@@ -366,7 +366,7 @@ mod tests {
         let unused = unused.unwrap_or_default();
         assert!(
             unused.is_empty(),
-            "deny.toml entries {unused:?} match no crate in any lock"
+            "tools/ci/deny.toml entries {unused:?} match no crate in any lock"
         );
     }
 

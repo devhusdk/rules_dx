@@ -42,32 +42,12 @@ declared_emulator(
 )
 
 platform(
-    name = "android_device",
-    constraint_values = platform_constraints("android_arm64"),
-)
-
-platform(
-    name = "android_emulator",
-    constraint_values = platform_constraints("android_x86_64"),
-)
-
-platform(
     name = "arm64-v8a",
     constraint_values = platform_constraints("android_arm64"),
 )
 
 platform(
     name = "x86_64",
-    constraint_values = platform_constraints("android_x86_64"),
-)
-
-config_setting(
-    name = "is_device",
-    constraint_values = platform_constraints("android_arm64"),
-)
-
-config_setting(
-    name = "is_emulator",
     constraint_values = platform_constraints("android_x86_64"),
 )
 

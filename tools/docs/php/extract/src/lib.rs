@@ -9,12 +9,15 @@ use std::path::Path;
 
 use documentation_ir::json::{JsonError, boolean, field, number, string, strings};
 use documentation_ir::proto::{
-    DocIr, Extension, Param, Relations, Returns, SourceRef, Symbol, SymbolKind, Visibility,
+    DocIr, Param, Relations, Returns, SourceRef, Symbol, SymbolKind, Visibility,
 };
-use documentation_ir::tool::{FlagError, PathIoError, WriteShardError, path_io};
+use documentation_ir::tool::{
+    PathIoError, ShardOptions, WriteShardError, parse_shard_options, path_io,
+};
 use serde_json::{Map, Value};
 
 use documentation_ir::tool;
+use documentation_ir::{extension, is_valid_package, normalize_text, sorted_shard};
 
 const LANGUAGE: &str = "php";
 const FORMAT: u64 = 1;
@@ -92,14 +95,6 @@ impl From<JsonError> for PhpExtractError {
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
-#[non_exhaustive]
-pub struct Options {
-    pub json: String,
-    pub out: String,
-    pub package: String,
-}
-
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
 struct Tag {
     kind: String,
     name: String,
@@ -149,7 +144,7 @@ fn not_object(at: &str) -> PhpExtractError {
 #[must_use]
 #[inline]
 pub fn run_process(args: &[String]) -> i32 {
-    tool::run_process("php_extract", usage(), parse, run, args)
+    tool::run_process("php_extract", usage(), parse_shard_options, run, args)
 }
 
 #[must_use]
@@ -159,16 +154,7 @@ pub const fn usage() -> &'static str {
 }
 
 #[inline]
-pub fn parse(args: &[String]) -> Result<Options, FlagError> {
-    let mut flags = tool::flags(args, &["--json", "--package", "--out"])?;
-    let json = flags.one("--json")?;
-    let package = flags.one("--package")?;
-    let out = flags.one("--out")?;
-    Ok(Options { json, out, package })
-}
-
-#[inline]
-pub fn run(options: &Options) -> Result<(), PhpExtractError> {
+pub fn run(options: &ShardOptions) -> Result<(), PhpExtractError> {
     let json = path_io::read_to_string(Path::new(&options.json)).map_err(PhpExtractError::Read)?;
     let shard = convert(&json, &options.package)?;
     tool::write_shard(&options.out, &shard).map_err(PhpExtractError::Write)
@@ -285,13 +271,9 @@ fn is_hidden_itself(element: &Element) -> bool {
             .any(|tag| tag.kind == "internal" || tag.kind == "ignore")
 }
 
-fn normalize(text: &str) -> String {
-    text.replace("\r\n", "\n").trim_end().to_owned()
-}
-
 fn doc_markdown(element: &Element) -> String {
-    let summary = normalize(&element.summary);
-    let description = normalize(&element.description);
+    let summary = normalize_text(&element.summary);
+    let description = normalize_text(&element.description);
     match (summary.is_empty(), description.is_empty()) {
         (_, true) => summary,
         (true, false) => description,
@@ -459,7 +441,9 @@ fn params_and_incomplete(element: &Element, incomplete: &mut Vec<String>) -> Vec
             } else {
                 declared.clone()
             },
-            doc: tag.map(|found| normalize(&found.text)).unwrap_or_default(),
+            doc: tag
+                .map(|found| normalize_text(&found.text))
+                .unwrap_or_default(),
         });
     }
     if !undocumented.is_empty() {
@@ -487,15 +471,10 @@ fn returns_and_incomplete(element: &Element, incomplete: &mut Vec<String>) -> Op
     };
     Some(Returns {
         r#type: kind,
-        doc: tag.map(|found| normalize(&found.text)).unwrap_or_default(),
+        doc: tag
+            .map(|found| normalize_text(&found.text))
+            .unwrap_or_default(),
     })
-}
-
-fn extension(key: &str, value: &str) -> Extension {
-    Extension {
-        key: key.to_owned(),
-        value: value.as_bytes().to_vec(),
-    }
 }
 
 fn symbol(
@@ -579,7 +558,7 @@ fn symbol(
 
 #[inline]
 pub fn convert(json: &str, package: &str) -> Result<DocIr, PhpExtractError> {
-    if package.is_empty() || package.contains(':') || package.chars().any(char::is_whitespace) {
+    if !is_valid_package(package) {
         return Err(PhpExtractError::InvalidPackage(package.to_owned()));
     }
     let parsed: Value = serde_json::from_str(json).map_err(PhpExtractError::Malformed)?;
@@ -640,12 +619,5 @@ pub fn convert(json: &str, package: &str) -> Result<DocIr, PhpExtractError> {
     if symbols.is_empty() {
         return Err(PhpExtractError::NoPublicApi(package.to_owned()));
     }
-    symbols.sort_by(|left, right| left.id.cmp(&right.id));
-    let shard = DocIr {
-        language: LANGUAGE.to_owned(),
-        package: package.to_owned(),
-        symbols,
-    };
-    documentation_ir::validate_shard(&shard).map_err(PhpExtractError::InvalidIr)?;
-    Ok(shard)
+    sorted_shard(LANGUAGE, package, symbols).map_err(PhpExtractError::InvalidIr)
 }

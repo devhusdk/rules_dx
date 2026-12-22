@@ -73,8 +73,6 @@ When you open a pull request, you get one `checks (<platform>)` job per platform
 
 A target is one thing Bazel can build or test, such as a library or a test. A label names a target, like `//pkg:lib`. The pattern `//...` means every target in the repository.
 
-Most jobs first run `dx completion bash`. It writes the gitignored `.dx/bazelrc` file, so the next Bazel command reads the rules_dx Bazel settings.
-
 Per platform, `checks (<platform>)` builds dx once, then runs these in order. A failing check does not stop the next one.
 
 | Check | Command | Reports |
@@ -104,9 +102,7 @@ A newer run of a pull request cancels the older run. A push to the default branc
 
 ### Scope
 
-Every event runs `check` and `build` on `//...`.
-
-- `build` still runs: `check` builds only what its phases and the tests need, not every target in scope.
+Every event runs `check` and `build` on `//...`. `check` builds only what its phases and the tests need; `build` covers every other target.
 
 ## Read a failure
 
@@ -239,7 +235,7 @@ on:
   workflow_dispatch: {}
 jobs:
   docs:
-    uses: devhusdk/rules_dx/.github/workflows/reusable-docs.yml@2c79d159c4a695e38d8aa9554c605a29983877a4
+    uses: devhusdk/rules_dx/.github/workflows/reusable-docs.yml@f0d63740d7adaa2818a04b6ed1c365034b8017cb
     with:
       docs_scope: "//..."
       site: "//docs:site"

@@ -56,6 +56,7 @@ A few Bazel words you will see on this page:
 - [`dx init`](init.md): set up a workspace.
 - [`dx status`](status.md): report workspace status.
 - [`dx completion`](completion.md): print shell completions.
+- [`dx explain`](explain.md): say what an error code means and what to run next.
 - [`dx upgrade`](upgrade.md): move the rules_dx version.
 - [`dx watch`](watch.md): rebuild on changes.
 - [`dx worktree`](worktree.md): lease warm checkout slots for agents.
@@ -104,7 +105,7 @@ pages list the rest.
 
 | Flag | What it does | Commands |
 | --- | --- | --- |
-| `-o`, `--output text\|json` | Output format. See [Output](#output). | Every command except `deploy` and `completion`. |
+| `-o`, `--output text\|json` | Output format. See [Output](#output). | Every command except `deploy`, `completion` and `explain`. |
 | `--report <format>=<dest>` | Write a report file. Repeatable. | `build`, `test`, `coverage`, `lint`, `typecheck`, `check`, `security`, `license`. |
 | `--fail-on info\|warning\|error` | Lowest finding severity that fails the run. Default `warning`. | `lint`, `typecheck`, `format`, `check`, `security`, `license`, `coverage`, `update`. |
 | `--apply` | Write the changes instead of only checking. | `lint`, `typecheck`, `format`, `generate`, `check`, `update`, `deploy`, `init`, `upgrade`, `worktree`. |
@@ -113,6 +114,7 @@ pages list the rest.
 | `--offline` | Use no network. `build` and `test` then use only what [`dx fetch`](fetch.md) downloaded. | `build`, `test`, `security`, `license`, `update`. |
 | `--frozen` | Change no manifest or lock file. | `security`, `license`, `update`. |
 | `--debug`, `--release` | Build in debug or release mode. | `build`, `test`, `run`, `deploy`, `fetch`, `watch`. |
+| `--platform <name>` | Build for another platform. See [Platforms](build-test-coverage.md#platforms). | `build`, `test`, `coverage`, `run`. |
 | `--timings` | Print where build time went. | `build`, `test`, `coverage`, `run`. |
 
 `dx watch` takes the flags of the command it watches.
@@ -141,6 +143,9 @@ dx test //... --report junit=out/junit.xml --report failures=out/failures.json
 
 `--output text` prints for people. It is the default.
 
+A failed command names an error code on stderr. [`dx explain <code>`](explain.md)
+says what it means and what to run next.
+
 `--output json` prints one JSON object per line on stdout. Logs go to stderr.
 
 ```sh
@@ -148,6 +153,7 @@ dx lint //... --output=json
 ```
 
 - Every object has an `event` name and a `schema` with `major` and `minor`.
+- `dx bench` is the exception: it prints one result document instead of events.
 - The stream starts with `command_started` and ends with `command_finished`.
 - `command_finished` carries `exit_code` and `status`: `ok` for exit code 0,
   `failed` otherwise.
@@ -158,7 +164,7 @@ dx lint //... --output=json
 The schema is
 [`cli/output/schema/events.schema.json`](https://github.com/devhusdk/rules_dx/blob/main/cli/output/schema/events.schema.json).
 
-`dx deploy` and `dx completion` print text only.
+`dx deploy`, `dx completion` and `dx explain` print text only.
 
 When a coding agent runs dx, the default output is `json`. dx sees an agent
 when one of these is set to a non-empty value: `CLAUDECODE`,
@@ -271,8 +277,8 @@ How it picks and runs dx:
 1. The version is `DX_VERSION` when set. Otherwise it is the version in the
    single one-line `bazel_dep(name = "rules_dx", version = "X")` in the
    nearest `MODULE.bazel` above your current directory. It must be plain
-   semver. With no `MODULE.bazel` and no `DX_VERSION`, the shim stops; run
-   `DX_VERSION=<v> dx init` to start a project.
+   semver. With no `MODULE.bazel` and no `DX_VERSION`, it is the shim's own
+   version, so `dx init` can start a project.
 2. The binary is `<cache>/bin/<version>/dx-<os>-<arch>` (`.exe` on Windows).
    A cached binary runs with no network access.
 3. A missing binary is downloaded from the GitHub release and checked against
@@ -284,9 +290,13 @@ How it picks and runs dx:
    several lines or is not a literal.
    In the rules_dx repo itself, the shim always builds dx from source, as
    `dx/launch/shim.json` says, and skips Bazel when nothing changed since the
-   last build. For `dx worktree ...` in the main checkout, it builds a copy of
-   the committed `HEAD` under `<cache>/source/` instead, so Bazel never runs in
-   the main checkout. `dx worktree prune` cleans these builds up.
+   last build. `dx worktree ...` is different: every checkout of the repo runs
+   one shared dx, built from a copy of the main checkout's committed `HEAD`
+   under `<cache>/source/`. In the main checkout, the shim builds it again when
+   `HEAD` has changed. In a slot, the shim runs the last one that built, and
+   builds it only when there is none. So adding or releasing a slot never builds
+   the slot's sources, and Bazel never runs in the main checkout.
+   `dx worktree prune` cleans these builds up.
 5. The shim runs the binary with the same arguments, stdin, stdout and stderr,
    and sets `DX_SHIM=1`.
 
@@ -294,8 +304,8 @@ Shim commands:
 
 - `dx shim version` prints `dx-shim <version>`.
 - `dx shim where` prints the dx version, where it came from (`DX_VERSION`,
-  `MODULE.bazel` or `bazel`), the binary path, and whether it is cached. It
-  never downloads.
+  `MODULE.bazel`, `dx-shim` or `bazel`), the binary path, and whether it is
+  cached. It never downloads.
 
 The dx binary itself rejects `shim` as a command name.
 
@@ -495,10 +505,9 @@ upstream modules in `MODULE.bazel`.
 |  |  | `@rules_dx//android:defs.bzl` | `android_adb_install` |
 |  |  | `@rules_dx//android:defs.bzl` | `android_adb_log` |
 |  |  | `@rules_dx//android:defs.bzl` | `android_adb_start` |
+|  |  | `@rules_dx//android:defs.bzl` | `android_apk` |
 |  |  | `@rules_dx//android:defs.bzl` | `android_apk_set` |
 |  |  | `@rules_dx//android:defs.bzl` | `android_check` |
-|  |  | `@rules_dx//android:defs.bzl` | `android_native_library` |
-|  |  | `@rules_dx//android:defs.bzl` | `android_rust_apk` |
 |  |  | `@rules_dx//android:defs.bzl` | `android_sign` |
 |  |  | `@rules_dx//ansible:defs.bzl` | `ansible_library` |
 |  |  | `@rules_dx//api_spec:defs.bzl` | `api_spec_go_client` |
@@ -510,7 +519,6 @@ upstream modules in `MODULE.bazel`.
 |  |  | `@rules_dx//appimage:defs.bzl` | `AppImageInfo` |
 |  |  | `@rules_dx//appimage:defs.bzl` | `appimage_package` |
 |  |  | `@rules_dx//apple:defs.bzl` | `apple_ios_export` |
-|  |  | `@rules_dx//apple:defs.bzl` | `apple_ios_lib` |
 |  |  | `@rules_dx//apple:defs.bzl` | `apple_macos_notarize` |
 |  |  | `@rules_dx//apple:defs.bzl` | `apple_macos_sign` |
 |  |  | `@rules_dx//apple:defs.bzl` | `apple_simulator_boot` |
@@ -552,11 +560,9 @@ upstream modules in `MODULE.bazel`.
 |  |  | `@rules_dx//dart:defs.bzl` | `dart_codegen` |
 |  |  | `@rules_dx//dart:defs.bzl` | `dart_config` |
 |  |  | `@rules_dx//dart:defs.bzl` | `dart_doc_shard` |
-|  |  | `@rules_dx//dart:defs.bzl` | `dart_js_binary` |
 |  |  | `@rules_dx//dart:defs.bzl` | `dart_library` |
 |  |  | `@rules_dx//dart:defs.bzl` | `dart_package_metadata` |
 |  |  | `@rules_dx//dart:defs.bzl` | `dart_test` |
-|  |  | `@rules_dx//dart:defs.bzl` | `dart_wasm_binary` |
 |  |  | `@rules_dx//dockerfile:defs.bzl` | `dockerfile_library` |
 |  |  | `@rules_dx//elixir:defs.bzl` | `elixir_bench` |
 |  |  | `@rules_dx//elixir:defs.bzl` | `elixir_doc_shard` |
@@ -607,6 +613,8 @@ upstream modules in `MODULE.bazel`.
 |  |  | `@rules_dx//javascript:defs.bzl` | `javascript_web_bundle` |
 |  |  | `@rules_dx//julia:defs.bzl` | `julia_bench` |
 |  |  | `@rules_dx//julia:defs.bzl` | `julia_doc_shard` |
+|  |  | `@rules_dx//julia:defs.bzl` | `julia_pkg_resolve` |
+|  |  | `@rules_dx//julia:defs.bzl` | `julia_pkg_resolve_test` |
 |  |  | `@rules_dx//julia:defs.bzl` | `julia_standalone_binary` |
 |  |  | `@rules_dx//kotlin:defs.bzl` | `kotlin_bench` |
 |  |  | `@rules_dx//kotlin:defs.bzl` | `kotlin_doc_shard` |

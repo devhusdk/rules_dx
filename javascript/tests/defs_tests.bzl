@@ -21,7 +21,6 @@ def javascript_wrapper_contract_tests(name):
     """Instantiates JavaScript wrapper contract tests."""
     dx_wrapper_contract_tests(
         name,
-        include_forwarder_checks = False,
         extra_checks = [
             expect_equal(
                 "unknown runner is rejected",

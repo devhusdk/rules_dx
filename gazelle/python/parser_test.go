@@ -1,8 +1,9 @@
 package python
 
 import (
+	"maps"
 	"reflect"
-	"sort"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -15,12 +16,7 @@ func absoluteRoots(imports []Import) []string {
 			set[root] = true
 		}
 	}
-	var out []string
-	for root := range set {
-		out = append(out, root)
-	}
-	sort.Strings(out)
-	return out
+	return slices.Sorted(maps.Keys(set))
 }
 
 func TestParseImportsKeepsNamesAndLevels(t *testing.T) {

@@ -2469,7 +2469,6 @@ FILE_FAMILY_CASES = [
         ],
         config_tools = ["ansible_lint"],
         config_files = [":ansible_lint_cfg/ansible_lint.yml"],
-        tags = ["block-network"],
     ),
     matrix_case(
         name = "matrix_ansible_lint_collections_missing",
@@ -2495,7 +2494,6 @@ FILE_FAMILY_CASES = [
         ],
         config_tools = ["ansible_lint"],
         config_files = [":ansible_lint_cfg/ansible_lint.yml"],
-        tags = ["block-network"],
     ),
     matrix_case(
         name = "matrix_yaml_lint_profile",
@@ -2972,7 +2970,6 @@ FILE_FAMILY_CASES = [
         src = ":api_spec/openapi.yaml",
         config = ":redocly_cfg/spec.yaml",
         siblings = [":api_spec/schemas/pet.yaml"],
-        tags = ["block-network"],
     ),
     matrix_case(
         name = "matrix_api_spec_openapi_recommended_fail",
@@ -3025,7 +3022,6 @@ FILE_FAMILY_CASES = [
         src = ":api_spec/asyncapi.yaml",
         platforms = ["linux_x86_64"],
         siblings = [":api_spec/messages/pet_added.yaml"],
-        tags = ["block-network"],
     ),
     matrix_case(
         name = "matrix_api_spec_asyncapi_fail",

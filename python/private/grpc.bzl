@@ -4,46 +4,23 @@ load("@protobuf//bazel/common:proto_info.bzl", "ProtoInfo")
 load("@rules_py//py/private:transitions.bzl", "reset_python_flags_transition")
 load("//cli/exec_os:defs.bzl", "ExecOsInfo")
 load("//core:platform_key.bzl", "path_list_separator")
+load("//core/proto:paths.bzl", "check_proto_package", "proto_import_paths", "proto_out_dir")
 load(":defs.bzl", "python_binary", "python_library")
 
 visibility(["//python"])
 
-def _out_dir(ctx, info):
-    """Returns the protoc output directory that matches the sibling-declared files."""
-    root = info.proto_source_root
-    bin_dir = ctx.bin_dir.path
-    if root.startswith(bin_dir):
-        root = root[len(bin_dir):].removeprefix("/")
-    if root in ("", "."):
-        return bin_dir
-    return bin_dir + "/" + root
-
-def _check_package(ctx, info):
-    for src in info.direct_sources:
-        if src.owner.repo_name != ctx.label.repo_name or src.owner.package != ctx.label.package:
-            fail("%s must be in the package of its proto_library %s" % (ctx.label, ctx.attr.proto.label))
-
 def _srcs_impl(ctx):
     info = ctx.attr.proto[ProtoInfo]
-    _check_package(ctx, info)
-    root = info.proto_source_root
-    outs = []
-    names = []
-    for src in info.direct_sources:
-        path = src.path
-        if root != "." and path.startswith(root + "/"):
-            path = path[len(root) + 1:]
-        names.append(path)
-        outs.append(ctx.actions.declare_file(src.basename[:-len(".proto")] + "_pb2_grpc.py", sibling = src))
-
+    check_proto_package(ctx, info)
+    outs = [ctx.actions.declare_file(src.basename[:-len(".proto")] + "_pb2_grpc.py", sibling = src) for src in info.direct_sources]
     args = ctx.actions.args()
     args.add_joined(
         info.transitive_descriptor_sets,
         join_with = path_list_separator(ctx.attr._exec_os[ExecOsInfo].windows),
         format_joined = "--descriptor_set_in=%s",
     )
-    args.add("--grpc_python_out=" + _out_dir(ctx, info))
-    args.add_all(names)
+    args.add("--grpc_python_out=" + proto_out_dir(ctx.bin_dir.path, info))
+    args.add_all(proto_import_paths(info))
     ctx.actions.run(
         executable = ctx.executable.tool,
         arguments = [args],

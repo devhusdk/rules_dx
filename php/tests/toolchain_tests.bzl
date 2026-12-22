@@ -3,7 +3,7 @@
 load("//core:cells.bzl", "cell_cases", "cell_setting")
 load("//core:pins_data.bzl", "PINS")
 load("//core:rlocation.bzl", "runfiles_path")
-load("//core/testing:defs.bzl", "expect_contains", "expect_equal", "expect_true", "starlark_test")
+load("//core/testing:defs.bzl", "expect_contains", "expect_equal", "expect_true", "load_tests")
 load("//php/private:defs.bzl", "PHP_COMPATIBLE_WITH")
 load("//php/private:php.bzl", "NATIVE_LAUNCHER_ATTRS", "lit", "rf", "write_launcher")
 load("//php/private/coverage:repos.bzl", "COVERAGE_BUILD")
@@ -38,14 +38,7 @@ def _checks():
         expect_contains("the runtime repo pins the version", runtime_build(PHP_VERSION), 'version = "' + PHP_VERSION + '",'),
     ]
 
-def php_metadata_tests(name, size):
-    """Declares the PHP toolchain metadata test."""
-    starlark_test(
-        name = name,
-        mode = "load",
-        checks = _checks(),
-        size = size,
-    )
+php_metadata_tests = load_tests(_checks)
 
 REQUIRED_MODULES = ["Phar", "ctype", "dom", "hash", "iconv", "json", "libxml", "mbstring", "simplexml", "tokenizer", "xml", "xmlwriter"]
 

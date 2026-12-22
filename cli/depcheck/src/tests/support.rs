@@ -1,28 +1,8 @@
-use crate::{cmd_consistency, cmd_usage, find_missing, find_unused};
+use crate::{MissingDep, UnusedDep, cmd_consistency, cmd_usage, find_missing, find_unused};
 use core::fmt::Write as _;
 use dx_ecosystems::Language;
 use dx_error::DxError;
 use std::path::{Path, PathBuf};
-
-pub(super) fn assert_unused_and_missing(
-    eco: Language,
-    unused: &[&str],
-    missing: &[(&str, &str, usize)],
-) {
-    let base = testdata_root().join(eco_dir(eco)).join("mixed");
-    let manifest = base.join(manifest_name(eco));
-    let lock = base.join(lock_name(eco));
-    assert_eq!(consistency(eco, "mixed"), 0);
-    let unused_found = find_unused(eco, &manifest, &base, &[]).expect("unused");
-    let names: Vec<&str> = unused_found.iter().map(|dep| dep.name.as_str()).collect();
-    assert_eq!(names, unused);
-    let missing_found = find_missing(eco, &manifest, &lock, &base, &[]).expect("missing");
-    let got: Vec<(&str, &str, usize)> = missing_found
-        .iter()
-        .map(|dep| (dep.name.as_str(), dep.file.as_str(), dep.line))
-        .collect();
-    assert_eq!(got, missing);
-}
 
 fn lock_root(root: &Path, eco: Language) -> PathBuf {
     match eco {
@@ -38,18 +18,6 @@ pub(super) fn consistency(eco: Language, case: &str) -> i32 {
     let mut out = String::new();
     let mut err = String::new();
     exit_code(cmd_consistency(eco, &man, &lock, &mut out, &mut err))
-}
-
-pub(super) fn consistency_code(manifest: &Path, lock: &Path) -> i32 {
-    let mut out = String::new();
-    let mut err = String::new();
-    exit_code(cmd_consistency(
-        Language::Dart,
-        manifest,
-        lock,
-        &mut out,
-        &mut err,
-    ))
 }
 
 fn eco_dir(eco: Language) -> &'static str {
@@ -210,15 +178,13 @@ pub(super) fn testdata_root() -> PathBuf {
     dx_testing::resolve_runfiles("cli/depcheck/testdata")
 }
 
-pub(super) fn unused_and_missing(eco: Language) -> (Vec<String>, Vec<String>) {
-    let base = testdata_root().join(eco_dir(eco)).join("mixed");
+pub(super) fn unused_and_missing(eco: Language, case: &str) -> (Vec<UnusedDep>, Vec<MissingDep>) {
+    let base = testdata_root().join(eco_dir(eco)).join(case);
     let manifest = base.join(manifest_name(eco));
-    let unused = find_unused(eco, &manifest, &base, &[]).expect("unused");
-    let missing =
-        find_missing(eco, &manifest, &base.join(lock_name(eco)), &base, &[]).expect("missing");
+    let lock = base.join(lock_name(eco));
     (
-        unused.into_iter().map(|dep| dep.name).collect(),
-        missing.into_iter().map(|dep| dep.name).collect(),
+        find_unused(eco, &manifest, &base, &[]).expect("unused"),
+        find_missing(eco, &manifest, &lock, &base, &[]).expect("missing"),
     )
 }
 

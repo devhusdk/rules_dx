@@ -28,6 +28,7 @@ use alloc::collections::{BTreeMap, BTreeSet};
 use core::cell::RefCell;
 use dx_adopt::SourceTree;
 use dx_adopt::build_output;
+use dx_error::code::ErrorCode;
 use dx_exec_core::bazel_hint::{recorded, refine};
 use dx_exec_core::common::{
     BuildReadout, CODE_ANALYSIS_FAILED, CODE_BAZEL_FAILED, CODE_DIFF_FAILED,
@@ -279,7 +280,7 @@ pub(crate) fn operational_build_output(
         output,
         out,
         err,
-        &Failure::new("build_output_in_change", &message, 1),
+        &Failure::new(ErrorCode::BuildOutputInChange.name(), &message, 1),
     )
 }
 
@@ -299,7 +300,7 @@ pub fn guard_build_output(
                 out,
                 err,
                 &Failure::new(
-                    "build_output_git_failed",
+                    ErrorCode::BuildOutputGitFailed.name(),
                     &message,
                     dx_process::pre_exec_code(),
                 )
@@ -1294,10 +1295,19 @@ fn report_incomplete(
         if request.common.output == OutputMode::Json {
             emit_built(
                 out,
-                dx_output::error_event("incomplete_results", &detail, None, None, None),
+                dx_output::error_event(
+                    ErrorCode::IncompleteResults.name(),
+                    &detail,
+                    None,
+                    None,
+                    None,
+                ),
             )?;
         } else {
-            dx_output::write_stderr(err, format_args!("dx: incomplete_results: {detail}\n"));
+            dx_output::write_stderr(
+                err,
+                format_args!("dx: {}: {detail}\n", ErrorCode::IncompleteResults.name()),
+            );
             if bazel_code == 0i32 {
                 let action = "make sure every target reports results";
                 dx_output::write_stderr(err, format_args!("{}\n", rerun_hint(request, action)));

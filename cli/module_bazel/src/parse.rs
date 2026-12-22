@@ -2,6 +2,7 @@ use alloc::collections::BTreeMap;
 use std::collections::HashMap;
 
 use starlark_syntax::codemap::Span;
+use starlark_syntax::lexer::TokenInt;
 use starlark_syntax::syntax::ast::{
     ArgumentP, AssignTargetP, AstExpr, AstLiteral, AstStmt, ExprP, StmtP,
 };
@@ -277,6 +278,12 @@ fn read_value(ast: &AstModule, scope: &Scope<'_>, expr: &AstExpr) -> Value {
             span: offset(literal.span.begin().get())..offset(literal.span.end().get()),
             value: literal.node.clone(),
         }),
+        ExprP::Literal(AstLiteral::Int(ref number)) => match number.node {
+            TokenInt::I32(small) => Value::Int(small),
+            TokenInt::BigInt(_) => Value::Computed {
+                line: line_of(ast, expr.span),
+            },
+        },
         ExprP::List(ref items) => Value::List(
             items
                 .iter()

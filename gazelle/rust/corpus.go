@@ -5,9 +5,11 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"maps"
 	"os"
 	"path"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -152,7 +154,7 @@ func planCorpus(args language.GenerateArgs, hasOtherGen bool) *corpusPlan {
 			if strings.HasPrefix(base, ".") || base == "bazel-bin" || base == "bazel-out" || base == "bazel-testlogs" || base == "node_modules" {
 				return fs.SkipDir
 			}
-			if hasBuildFile(args.Config, name) {
+			if common.HasBuildFile(args.Config, name) {
 				return fs.SkipDir
 			}
 			return nil
@@ -217,11 +219,7 @@ func planCorpus(args language.GenerateArgs, hasOtherGen bool) *corpusPlan {
 			}
 		}
 	}
-	siblings := make([]string, 0, len(siblingSet))
-	for s := range siblingSet {
-		siblings = append(siblings, s)
-	}
-	sort.Strings(siblings)
+	siblings := slices.Sorted(maps.Keys(siblingSet))
 	onlySelf := len(collected["markdown"]) == 0 && len(siblings) == 0 &&
 		len(collected["toml"]) == 0 && len(collected["json"]) == 0 &&
 		len(collected["starlark"]) == 1 && collected["starlark"][0] == "BUILD.bazel"
@@ -266,12 +264,7 @@ func corpusTags(existing *rule.Rule) []string {
 			set[tag] = true
 		}
 	}
-	tags := make([]string, 0, len(set))
-	for tag := range set {
-		tags = append(tags, tag)
-	}
-	sort.Strings(tags)
-	return tags
+	return slices.Sorted(maps.Keys(set))
 }
 
 func skipCorpusFile(slash string) bool {
@@ -284,10 +277,6 @@ func skipCorpusFile(slash string) bool {
 
 func isStarlarkSource(base string) bool {
 	return base == "BUILD.bazel" || strings.HasSuffix(base, ".BUILD.bazel") || base == "MODULE.bazel" || strings.HasSuffix(base, ".bzl")
-}
-
-func hasBuildFile(c *config.Config, rel string) bool {
-	return common.Exists(c, path.Join(rel, "BUILD.bazel")) || common.Exists(c, path.Join(rel, "BUILD"))
 }
 
 func relativeTo(base, rel string) string {
@@ -351,30 +340,11 @@ func (o *starlarkOwner) owns(target string) bool {
 
 func globMatchesAny(patterns []string, target string) bool {
 	for _, pattern := range patterns {
-		if globSegmentsMatch(strings.Split(pattern, "/"), strings.Split(target, "/")) {
+		if common.MatchGlob(pattern, target) {
 			return true
 		}
 	}
 	return false
-}
-
-func globSegmentsMatch(pattern, segments []string) bool {
-	if len(pattern) == 0 {
-		return len(segments) == 0
-	}
-	if pattern[0] == "**" {
-		for i := 0; i <= len(segments); i++ {
-			if globSegmentsMatch(pattern[1:], segments[i:]) {
-				return true
-			}
-		}
-		return false
-	}
-	if len(segments) == 0 {
-		return false
-	}
-	ok, err := path.Match(pattern[0], segments[0])
-	return err == nil && ok && globSegmentsMatch(pattern[1:], segments[1:])
 }
 
 func starlarkSrcs(pkgDir string) *starlarkOwner {
@@ -403,7 +373,7 @@ func excludedStarlark(args language.GenerateArgs) []string {
 			return pkg
 		}
 		pkg := dir
-		if !hasBuildFile(args.Config, path.Join(args.Rel, dir)) {
+		if !common.HasBuildFile(args.Config, path.Join(args.Rel, dir)) {
 			pkg = packageOf(path.Dir(dir))
 		}
 		packages[dir] = pkg
@@ -509,7 +479,7 @@ func indexForeignCorpus(c *config.Config) (map[string]map[string]bool, error) {
 		if err != nil {
 			return fmt.Errorf("rust: cannot read %s: %w", name, err)
 		}
-		if !bytes.Contains(data, []byte("_corpus(")) && !bytes.Contains(data, []byte("\"corpus_")) {
+		if !bytes.Contains(data, []byte("\"corpus_")) {
 			return nil
 		}
 		file, err := rule.LoadData(name, "", data)
@@ -517,11 +487,7 @@ func indexForeignCorpus(c *config.Config) (map[string]map[string]bool, error) {
 			return nil
 		}
 		for _, r := range file.Rules {
-			if r.Kind() == corpusKind {
-				if !isGeneratedCorpusName(r.Name()) {
-					continue
-				}
-			} else if !strings.HasSuffix(r.Kind(), "_corpus") {
+			if r.Kind() != corpusKind || !isGeneratedCorpusName(r.Name()) {
 				continue
 			}
 			for _, attr := range r.AttrKeys() {

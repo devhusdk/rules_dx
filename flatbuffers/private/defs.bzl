@@ -1,10 +1,10 @@
 """FlatBuffers schema ownership for dx quality."""
 
-load("//core:stage.bzl", "fail_if_external", "stage_own")
+load("//core:stage.bzl", "stage_schemas")
 load("//core:wrapper.bzl", "dx_quality_sources")
 load("//core/testing:providers.bzl", "display_label")
 
-visibility(["//flatbuffers", "//flatbuffers/tests"])
+visibility(["//core/quality", "//flatbuffers", "//flatbuffers/tests"])
 
 FlatBuffersInfo = provider(
     doc = "FlatBuffers schemas of one library and its transitive dependencies.",
@@ -15,23 +15,14 @@ FlatBuffersInfo = provider(
         "stage_roots": "depset[string]: include roots of this library and every dependency.",
         "staged": "depset[File]: staged schemas under stage_roots.",
         "transitive_srcs": "depset[File]: schemas of this library and every dependency.",
+        "transitive_imports": "depset[struct(path, file, staged)]: every schema an include can reach, with its path from the include root and its staged copy.",
     },
 )
 
 def _flatbuffers_library_impl(ctx):
-    fail_if_external(ctx, "flatbuffers_library", "flatbuffers", ctx.files.srcs, "includes")
-    stage = stage_own(ctx, "_fbs_stage", [struct(path = f.short_path, file = f) for f in ctx.files.srcs])
-    deps = [dep[FlatBuffersInfo] for dep in ctx.attr.deps]
     return [
         DefaultInfo(files = depset(ctx.files.srcs)),
-        FlatBuffersInfo(
-            direct_srcs = ctx.files.srcs,
-            direct_staged = stage.staged,
-            stage_root = stage.root,
-            stage_roots = depset([stage.root], transitive = [d.stage_roots for d in deps]),
-            staged = depset(stage.staged, transitive = [d.staged for d in deps]),
-            transitive_srcs = depset(ctx.files.srcs, transitive = [d.transitive_srcs for d in deps]),
-        ),
+        stage_schemas(ctx, "flatbuffers_library", "flatbuffers", "_fbs_stage", "includes", FlatBuffersInfo),
         dx_quality_sources(ctx.files.srcs, [("flatbuffers", ["fbs"])], str(ctx.label)),
     ]
 

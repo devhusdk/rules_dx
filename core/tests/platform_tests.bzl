@@ -1,6 +1,6 @@
 """Analysis tests proving the shared platform probe."""
 
-load("//core:platform.bzl", "host_build")
+load("//core:platform.bzl", "PLATFORM_LABELS", "host_build", "platform_error", "platform_labels")
 load("//core/exec:defs.bzl", "EXEC_CONSTRAINTS")
 load("//core/modules:platforms.bzl", "OS_CONSTRAINTS", "PLATFORMS")
 load("//core/private:platform_constraints.bzl", "PLATFORM_CONSTRAINTS", "cell_constraints", "spelled_key")
@@ -11,11 +11,11 @@ load(":platform_subject.bzl", "platform_subject", "platforms_subject")
 def platform_probe_tests(name):
     platform_subject(
         name = name + "_arm64_subject",
-        platform = "//tools/platforms:linux_arm64",
+        platforms = [str(Label("//tools/platforms:linux_arm64"))],
     )
     platform_subject(
         name = name + "_amd64_subject",
-        platform = "//tools/platforms:linux_x86_64",
+        platforms = [str(Label("//tools/platforms:linux_x86_64"))],
     )
     starlark_test(
         name = name,
@@ -24,19 +24,9 @@ def platform_probe_tests(name):
         expected_observations = """subject //core/tests:{n}_amd64_subject
 field cpu=x86_64
 field os=linux
-aspect_field aspect_seen=True
-aspect_field field_count=2
-aspect_field has_subject=True
-aspect_field subject_label=//core/tests:{n}_amd64_subject
-aspect_field transitive_count=0
 subject //core/tests:{n}_arm64_subject
 field cpu=aarch64
-field os=linux
-aspect_field aspect_seen=True
-aspect_field field_count=2
-aspect_field has_subject=True
-aspect_field subject_label=//core/tests:{n}_arm64_subject
-aspect_field transitive_count=0""".format(n = name),
+field os=linux""".format(n = name),
     )
 
 def platforms_transition_tests(name):
@@ -55,18 +45,8 @@ def platforms_transition_tests(name):
         subjects = [":" + name + "_split_subject", ":" + name + "_one_subject"],
         expected_observations = """subject //core/tests:{n}_one_subject
 field configurations=linux_aarch64
-aspect_field aspect_seen=True
-aspect_field field_count=1
-aspect_field has_subject=True
-aspect_field subject_label=//core/tests:{n}_one_subject
-aspect_field transitive_count=0
 subject //core/tests:{n}_split_subject
-field configurations=linux_aarch64,linux_x86_64
-aspect_field aspect_seen=True
-aspect_field field_count=1
-aspect_field has_subject=True
-aspect_field subject_label=//core/tests:{n}_split_subject
-aspect_field transitive_count=0""".format(n = name),
+field configurations=linux_aarch64,linux_x86_64""".format(n = name),
     )
 
 _PLATFORMS_ALIASES = ["@platforms//cpu:arm", "@platforms//cpu:arm64", "@platforms//os:macos"]
@@ -99,6 +79,30 @@ def platform_constraints_tests(name):
                 [],
             )
             for table, entries in sorted(tables.items())
+        ],
+    )
+
+def platform_labels_tests(name):
+    """Checks that a platforms entry resolves to a label, and that an unknown name is an error."""
+    starlark_test(
+        name = name,
+        size = "small",
+        mode = "unit",
+        checks = [
+            expect_equal("every name is a rules_dx platform", [key for key in PLATFORM_LABELS if key not in PLATFORMS], []),
+            expect_equal(
+                "names and labels resolve",
+                [str(label) for label in platform_labels(["linux_arm64", "//tools/platforms:linux_x86_64", ":mine"])],
+                [str(PLATFORM_LABELS["linux_arm64"]), str(Label("//tools/platforms:linux_x86_64")), str(Label("//core/tests:mine"))],
+            ),
+            expect_equal("a name is valid", platform_error("ios_sim_arm64"), ""),
+            expect_equal("a relative label is valid", platform_error(":mine"), ""),
+            expect_equal("a Label is valid", platform_error(Label("//tools/platforms:linux_x86_64")), ""),
+            expect_equal(
+                "an unknown name lists the names",
+                platform_error("linux_amd64"),
+                "unknown platform linux_amd64: use one of " + ", ".join(sorted(PLATFORM_LABELS)) + ", or the label of your own platform",
+            ),
         ],
     )
 

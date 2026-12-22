@@ -1,9 +1,10 @@
 package common
 
 import (
+	"maps"
 	"path"
 	"regexp"
-	"sort"
+	"slices"
 	"strings"
 
 	"github.com/bazelbuild/bazel-gazelle/language"
@@ -135,12 +136,7 @@ func ParseIDLStatements(content []byte, statement *regexp.Regexp, hash bool) []s
 			}
 		}
 	}
-	out := make([]string, 0, len(set))
-	for name := range set {
-		out = append(out, name)
-	}
-	sort.Strings(out)
-	return out
+	return slices.Sorted(maps.Keys(set))
 }
 
 func NewIDLLanguage(spec IDLSpec, parse func([]byte) []string, hint string) language.Language {

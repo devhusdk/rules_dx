@@ -42,31 +42,22 @@ pub(super) fn resolve_start(
                 &format!("branch {branch} already exists; run the command without --create"),
             ));
         }
-        if !git::ref_exists(main, requested) {
-            return Err(WorktreeError::usage(
+        return git::base(main, requested).map(Start::Create).ok_or_else(|| {
+            WorktreeError::usage(
                 "unknown_ref",
                 &format!(
                     "--create base {requested} does not name a commit; pass --create=origin/<branch> or a commit"
                 ),
-            ));
-        }
-        return Ok(Start::Create(requested.to_owned()));
+            )
+        });
     }
-    if git::branch_exists(main, branch) {
-        return Ok(Start::Local);
+    if let Some(commit) = git::commit_of(main, &format!("refs/heads/{branch}")) {
+        return Ok(Start::Local(commit));
     }
-    if git::ref_exists(main, &format!("origin/{branch}")) {
-        return Ok(Start::Remote);
+    if let Some(commit) = git::commit_of(main, &format!("origin/{branch}")) {
+        return Ok(Start::Remote(commit));
     }
-    Ok(Start::Create(git::default_base(main)?))
-}
-
-pub(super) fn target_ref(start: &Start, branch: &str) -> String {
-    match start.clone() {
-        Start::Create(base) => base,
-        Start::Local => branch.to_owned(),
-        Start::Remote => format!("origin/{branch}"),
-    }
+    git::default_base(main).map(Start::Create)
 }
 
 pub(super) fn rank(candidates: &mut Vec<&Record>, branch: &str, digest: Option<&str>) {
@@ -610,8 +601,7 @@ pub(super) fn lease_once(
     }
     ensure_not_checked_out(pool, branch, takeover)?;
     let start = resolve_start(pool, branch, request.create.as_deref())?;
-    let target = target_ref(&start, branch);
-    let digest = git::lock_digest(&pool.main, &target);
+    let digest = git::lock_digest(&pool.main, start.commit());
     let choice = choose(
         pool,
         host,
@@ -658,7 +648,6 @@ pub(super) fn lease_once(
             reclaimed,
             slot,
             start: &start,
-            target: &target,
         },
     );
     let path = pool.slot_path(slot);
@@ -683,8 +672,8 @@ pub(super) fn lease_once(
     delete_surplus(pool, host, slot, low_now);
     Ok(Added {
         base: match start {
-            Start::Create(base) => Some(base),
-            Start::Local | Start::Remote => None,
+            Start::Create(base) => Some(base.name),
+            Start::Local(_) | Start::Remote(_) => None,
         },
         path,
         reused: false,
@@ -770,7 +759,6 @@ pub(super) struct SlotSwitch<'input> {
     reclaimed: bool,
     slot: u32,
     start: &'input Start,
-    target: &'input str,
 }
 
 pub(super) fn switch_slot(
@@ -784,7 +772,6 @@ pub(super) fn switch_slot(
         reclaimed,
         slot,
         start,
-        target,
     } = *switch;
     let path = pool.slot_path(slot);
     stop_check(host)?;
@@ -798,7 +785,7 @@ pub(super) fn switch_slot(
                 OsStr::new("--detach"),
                 OsStr::new("--quiet"),
                 path.as_os_str(),
-                OsStr::new(target),
+                OsStr::new(start.commit()),
             ],
         )?;
     } else {
@@ -817,8 +804,9 @@ pub(super) fn switch_slot(
         let _unused6 = git::run(&path, &["reset", "--hard", "--quiet"])?;
         clean_slot(host, &path)?;
     }
-    let _unused7 = match start.clone() {
-        Start::Create(base) => git::run(
+    let _unused7 = match start {
+        Start::Local(_) => git::run(&path, &["switch", "--quiet", branch])?,
+        Start::Create(_) | Start::Remote(_) => git::run(
             &path,
             &[
                 "switch",
@@ -826,22 +814,23 @@ pub(super) fn switch_slot(
                 "-c",
                 branch,
                 "--no-track",
-                base.as_str(),
-            ],
-        )?,
-        Start::Local => git::run(&path, &["switch", "--quiet", branch])?,
-        Start::Remote => git::run(
-            &path,
-            &[
-                "switch",
-                "--quiet",
-                "-c",
-                branch,
-                "--track",
-                &format!("origin/{branch}"),
+                start.commit(),
             ],
         )?,
     };
+    if matches!(start, Start::Remote(_)) {
+        track_origin(&path, branch)?;
+    }
     let _unused8 = copy_includes(host, &pool.main, &path)?;
     Ok(())
+}
+
+fn track_origin(path: &Path, branch: &str) -> Result<(), WorktreeError> {
+    let upstream = format!("--set-upstream-to=origin/{branch}");
+    let tracked = git::run(path, &["branch", "--quiet", &upstream, branch]);
+    if tracked.is_err() {
+        drop(git::run(path, &["switch", "--quiet", "--detach"]));
+        drop(git::run(path, &["branch", "--quiet", "-d", branch]));
+    }
+    tracked.map(drop)
 }

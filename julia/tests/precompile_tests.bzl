@@ -1,4 +1,4 @@
-"""Analysis tests that Julia libraries precompile and forward JuliaInfo."""
+"""Test rules for the precompile step and the JuliaInfo of Julia libraries."""
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("//julia/private:defs.bzl", "JULIA_COMPATIBLE_WITH", "JuliaInfo")
@@ -54,3 +54,12 @@ def julia_forwarded_info_test(name, target, package):
         package = package,
         target_compatible_with = JULIA_COMPATIBLE_WITH,
     )
+
+def _julia_depots_impl(ctx):
+    return [DefaultInfo(files = ctx.attr.library[JuliaInfo].depots)]
+
+julia_depots = rule(
+    implementation = _julia_depots_impl,
+    doc = "The precompile depots of a julia_library and its deps, as files.",
+    attrs = {"library": attr.label(mandatory = True, providers = [JuliaInfo], doc = "The library whose depots to expose.")},
+)

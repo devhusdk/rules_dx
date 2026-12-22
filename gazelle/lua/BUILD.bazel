@@ -53,6 +53,7 @@ go_test(
     embed = [":lua"],
     deps = [
         "//gazelle/common",
+        "//gazelle/common/fixture",
         "@gazelle//config",
         "@gazelle//language",
         "@gazelle//resolve",

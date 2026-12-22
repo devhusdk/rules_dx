@@ -5,7 +5,7 @@ mod tests {
         plan_build, plan_deploy_build, plan_deploy_run, plan_generate, plan_managed_with_roots,
         plan_run_build, plan_run_targets, plan_workflow,
     };
-    use dx_plan::resolve::{ResolvedScope, SelectionContext};
+    use dx_plan::resolve::ResolvedScope;
     use dx_process::Scope;
     use dx_process::rc::BazelRcPolicy;
     use std::path::PathBuf;
@@ -117,20 +117,19 @@ mod tests {
     #[test]
     fn query_and_shutdown_share_the_startup_prefix() {
         local();
-        assert_eq!(
-            dx_process::settingless_argv(dx_process::SettinglessVerb::Info, &startup()),
-            ["bazel", OUTPUT_BASE, "info"]
-        );
+        for (verb, name) in [
+            (dx_process::SettinglessVerb::Info, "info"),
+            (dx_process::SettinglessVerb::Query, "query"),
+        ] {
+            assert_eq!(
+                dx_process::settingless_argv(verb, &startup()),
+                ["bazel", OUTPUT_BASE, name]
+            );
+        }
         assert!(
             dx_process::rc::current().startup_opts().is_empty(),
             "{:?}",
             dx_process::rc::current().startup_opts()
         );
-        let query = SelectionContext::unconfigured(&startup())
-            .selection_argv("query", &[], "//a:x")
-            .expect("query argv");
-        let head: Vec<&str> = query.iter().take(3).map(String::as_str).collect();
-        assert_eq!(head, ["bazel", OUTPUT_BASE, "query"], "{query:?}");
-        assert_eq!(query.last().map(String::as_str), Some("//a:x"), "{query:?}");
     }
 }

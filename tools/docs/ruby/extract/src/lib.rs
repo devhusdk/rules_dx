@@ -10,9 +10,12 @@ use std::path::Path;
 
 use documentation_ir::json::{JsonError, boolean, field, number, string, strings};
 use documentation_ir::proto::{
-    DocIr, Extension, Param, Relations, Returns, SourceRef, Symbol, SymbolKind, Visibility,
+    DocIr, Param, Relations, Returns, SourceRef, Symbol, SymbolKind, Visibility,
 };
-use documentation_ir::tool::{self, FlagError, PathIoError, WriteShardError, path_io};
+use documentation_ir::tool::{
+    self, PathIoError, ShardOptions, WriteShardError, parse_shard_options, path_io,
+};
+use documentation_ir::{extension, is_valid_package, normalize_text, sorted_shard};
 use serde_json::{Map, Value};
 
 pub use documentation_ir::escape_segment;
@@ -103,14 +106,6 @@ impl From<JsonError> for RubyExtractError {
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
-#[non_exhaustive]
-pub struct Options {
-    pub json: String,
-    pub out: String,
-    pub package: String,
-}
-
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
 struct Tag {
     kind: String,
     name: String,
@@ -169,7 +164,7 @@ fn not_object(at: &str) -> RubyExtractError {
 #[must_use]
 #[inline]
 pub fn run_process(args: &[String]) -> i32 {
-    tool::run_process("ruby_extract", usage(), parse, run, args)
+    tool::run_process("ruby_extract", usage(), parse_shard_options, run, args)
 }
 
 #[must_use]
@@ -179,16 +174,7 @@ pub const fn usage() -> &'static str {
 }
 
 #[inline]
-pub fn parse(args: &[String]) -> Result<Options, FlagError> {
-    let mut flags = tool::flags(args, &["--json", "--package", "--out"])?;
-    let json = flags.one("--json")?;
-    let package = flags.one("--package")?;
-    let out = flags.one("--out")?;
-    Ok(Options { json, out, package })
-}
-
-#[inline]
-pub fn run(options: &Options) -> Result<(), RubyExtractError> {
+pub fn run(options: &ShardOptions) -> Result<(), RubyExtractError> {
     let json = path_io::read_to_string(Path::new(&options.json)).map_err(RubyExtractError::Read)?;
     let shard = convert(&json, &options.package)?;
     tool::write_shard(&options.out, &shard).map_err(RubyExtractError::Write)
@@ -339,10 +325,6 @@ fn is_hidden_itself(object: &Object) -> bool {
             .any(|tag| tag.kind == "private" || (tag.kind == "api" && tag.text.trim() == "private"))
 }
 
-fn normalize(text: &str) -> String {
-    text.replace("\r\n", "\n").trim_end().to_owned()
-}
-
 fn parameter_name(parameter: &str) -> Option<String> {
     if parameter.starts_with('&') {
         return None;
@@ -438,7 +420,7 @@ fn params_and_incomplete(draft: &Draft<'_>, incomplete: &mut Vec<String>) -> Vec
                 .map(|found| found.types.join(", "))
                 .unwrap_or_default(),
             doc: documented
-                .map(|found| normalize(&found.text))
+                .map(|found| normalize_text(&found.text))
                 .unwrap_or_default(),
         });
     }
@@ -465,15 +447,8 @@ fn returns_and_incomplete(draft: &Draft<'_>, incomplete: &mut Vec<String>) -> Op
     }
     returned.map(|found| Returns {
         r#type: found.types.join(", "),
-        doc: normalize(&found.text),
+        doc: normalize_text(&found.text),
     })
-}
-
-fn extension(key: &str, value: &str) -> Extension {
-    Extension {
-        key: key.to_owned(),
-        value: value.as_bytes().to_vec(),
-    }
 }
 
 fn parse_document(root: &Map<String, Value>) -> Result<(String, Vec<Object>), RubyExtractError> {
@@ -525,7 +500,7 @@ fn is_hidden(object: &Object, hidden_namespaces: &BTreeSet<&str>) -> bool {
 
 #[inline]
 pub fn convert(json: &str, package: &str) -> Result<DocIr, RubyExtractError> {
-    if package.is_empty() || package.contains(':') || package.chars().any(char::is_whitespace) {
+    if !is_valid_package(package) {
         return Err(RubyExtractError::InvalidPackage {
             package: package.to_owned(),
         });
@@ -558,7 +533,7 @@ pub fn convert(json: &str, package: &str) -> Result<DocIr, RubyExtractError> {
             continue;
         };
         let mut incomplete = Vec::new();
-        let doc = normalize(&object.docstring);
+        let doc = normalize_text(&object.docstring);
         if doc.is_empty() {
             incomplete.push("doc".to_owned());
         }
@@ -609,12 +584,5 @@ pub fn convert(json: &str, package: &str) -> Result<DocIr, RubyExtractError> {
             package: package.to_owned(),
         });
     }
-    symbols.sort_by(|left, right| left.id.cmp(&right.id));
-    let shard = DocIr {
-        language: LANGUAGE.to_owned(),
-        package: package.to_owned(),
-        symbols,
-    };
-    documentation_ir::validate_shard(&shard).map_err(RubyExtractError::InvalidIr)?;
-    Ok(shard)
+    sorted_shard(LANGUAGE, package, symbols).map_err(RubyExtractError::InvalidIr)
 }

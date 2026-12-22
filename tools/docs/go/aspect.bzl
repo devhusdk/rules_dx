@@ -1,8 +1,9 @@
 """Go documentation shard aspect."""
 
 load("@rules_go//go:def.bzl", "GoInfo")
+load("//core/quality:sources.bzl", "language_helper_admits")
 load("//tools/docs/go:defs.bzl", "go_shard_action")
-load("//tools/docs/ir:shard.bzl", "DocsShardInfo")
+load("//tools/docs/ir:shard.bzl", "DocsShardInfo", "docs_shard_groups")
 
 def _go_docs_shard(target, ctx):
     if GoInfo not in target or DocsShardInfo in target:
@@ -15,14 +16,12 @@ def _go_docs_shard(target, ctx):
     return go_shard_action(ctx, info, "", "_dx_docs/" + ctx.label.name, ctx.executable._driver, ctx.executable._go_extract).shard
 
 def _real_go_docs_aspect_impl(target, ctx):
-    shard = _go_docs_shard(target, ctx)
-    if not shard:
-        return []
-    return [OutputGroupInfo(dx_results = depset([shard]), dx_docs_shards = depset([shard]))]
+    return docs_shard_groups(_go_docs_shard(target, ctx))
 
 real_go_docs_aspect = aspect(
     implementation = _real_go_docs_aspect_impl,
     doc = "Puts the Go docs shard of a target in dx_results and dx_docs_shards.",
+    propagation_predicate = language_helper_admits("go"),
     attrs = {
         "_driver": attr.label(
             cfg = "exec",

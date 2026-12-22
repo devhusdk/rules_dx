@@ -1,6 +1,6 @@
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//elixir/private:defs.bzl", "ELIXIR_COMPATIBLE_WITH")
-load("//erlang/private:defs.bzl", "ERLANG_DIALYZER_COMPATIBLE_WITH")
+load("//erlang/private:defs.bzl", "ERLANG_COMPATIBLE_WITH")
 load("//erlang/private:dialyzer.bzl", "dialyzer_plt")
 load("//tools/testing:action_input.bzl", "LINUX_X86_64")
 load("//tools/testing:rebuilt_identical.bzl", "rebuilt_identical_test")
@@ -11,8 +11,6 @@ load(":escript_tool_tests.bzl", "escript_stub_tests")
 load(":toolchain_tests.bzl", "erlang_cell_tests", "erlang_metadata_tests")
 
 package(default_visibility = ["//visibility:private"])
-
-exports_files(["defs_tests.bzl"])
 
 erlang_wrapper_contract_tests(
     name = "wrapper_contract_tests",
@@ -70,6 +68,7 @@ elixirc_script_test_suite(
 test_suite(
     name = "fixture_tests",
     tests = [
+        "//erlang/tests/fixtures/bench:sum_bench_SUITE_default_size",
         "//erlang/tests/fixtures/ct_hooks:hooks_SUITE",
         "//erlang/tests/fixtures/negative/declared_dep:attr_false_wins_over_flag_test",
         "//erlang/tests/fixtures/negative/declared_dep:attr_true_wins_over_flag_test",
@@ -120,7 +119,7 @@ rebuilt_identical_test(
     name = "plt_identical_test",
     size = "small",
     target = ":small_plt",
-    target_compatible_with = ERLANG_DIALYZER_COMPATIBLE_WITH + LINUX_X86_64,
+    target_compatible_with = ERLANG_COMPATIBLE_WITH + LINUX_X86_64,
 )
 
 elixirc_logs(

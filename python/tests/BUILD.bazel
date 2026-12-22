@@ -2,7 +2,7 @@ load("@pythons_hub//:versions.bzl", "PYTHON_VERSIONS")
 load("//cc/private/toolchain:select.bzl", "cc_toolchain_test")
 load("//core:conformance.bzl", "dx_wrapper_contract_tests")
 load("//core:platform_key.bzl", "only_on", "platform_constraints")
-load("//core/modules:python.bzl", "PYTHON_VERSION")
+load("//core/modules:versions.bzl", "PYTHON_VERSION")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//core/testing:defs.bzl", "expect_equal")
 load("//python:defs.bzl", "python_test")
@@ -177,9 +177,18 @@ test_suite(
     name = "fixture_tests",
     testonly = True,
     tests = [
+        "//python/tests/fixtures/analysis:coverage_instrumented_test",
+        "//python/tests/fixtures/analysis:declared_dep_test",
+        "//python/tests/fixtures/analysis:no_click_runfiles_test",
+        "//python/tests/fixtures/analysis:undeclared_dep_test",
         "//python/tests/fixtures/entries:helper_test",
         "//python/tests/fixtures/entries:tool_output_test",
         "//python/tests/fixtures/entries:tool_test",
+        "//python/tests/fixtures/fuzz:parse_fuzz_attrs",
+        "//python/tests/fixtures/fuzz:parse_fuzz_run_test",
+        "//python/tests/fixtures/no_srcs:api_sources_test",
+        "//python/tests/fixtures/windows_venv:launch_test",
+        "//python/tests/fixtures/windows_venv:regular_files_test",
     ],
 )
 
@@ -392,7 +401,6 @@ dx_wrapper_contract_tests(
             "crate dep has unsupported source git+https://example.com/dep; only crates.io is vendored.",
         ),
     ],
-    include_forwarder_checks = False,
     wrappers = {
         "binary": "//python/tests/fixtures/hello:hello",
         "library": "//python/tests/fixtures/hello:hello_lib",

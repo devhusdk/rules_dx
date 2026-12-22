@@ -25,7 +25,7 @@ fn consumer_maven_set_edits_only_its_own_install_and_repins() {
     let (code, out, err) = harness.run(&["update", "maven:junit:junit", "4.13.3", "--apply"]);
     assert_eq!(code, 0i32, "{out}{err}");
     assert!(
-        out.contains("refreshed maven via `dx update maven`"),
+        out.contains("refreshed maven via `dx update --apply maven`"),
         "{out}"
     );
     assert_eq!(
@@ -121,7 +121,7 @@ fn consumer_npm_set_widens_one_package_and_chains_a_selective_refresh() {
     let (code, out, err) = harness.run(&["update", "web:left-pad", "1.3.0", "--apply"]);
     assert_eq!(code, 0i32, "{out}{err}");
     assert!(
-        out.contains("refreshed web:left-pad via `dx update web:left-pad`"),
+        out.contains("refreshed web:left-pad via `dx update --apply web:left-pad`"),
         "{out}"
     );
     assert_eq!(
@@ -199,7 +199,7 @@ fn consumer_nuget_set_edits_paket_dependencies_only_and_names_the_follow_up() {
     ]);
     assert_eq!(code_11, 0i32, "{out}{err_10}");
     assert!(
-        out.contains("run `paket update` in dotnet, then `dx update nuget`"),
+        out.contains("run `paket update` in dotnet, then `dx update --apply nuget`"),
         "{out}"
     );
     assert!(!out.contains("refreshed"), "{out}");

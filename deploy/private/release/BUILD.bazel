@@ -284,6 +284,7 @@ rust_test(
     deps = [
         ":dx_release_tools",
         "//cli/digest:dx_digest",
+        "//cli/generate:dx_generate",
         "//cli/os_sys_core:dx_os_sys_core",
         "//cli/path:dx_path",
         "//cli/test_git:dx_test_git",
@@ -613,6 +614,7 @@ inventory_file_tests(
 
 inventory_file_tests(
     name = "release_tool_inventory_test",
+    size = "small",
     absent = [
         "allocative",
         "dx_audit",

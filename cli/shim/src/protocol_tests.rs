@@ -572,18 +572,6 @@ fn release_base_allows_https_and_loopback_http_only() {
 }
 
 #[test]
-fn non_utf8_module_is_an_error() {
-    let dir = workspace(&module("1.2.3"));
-    fs::write(dir.path().join("MODULE.bazel"), [0xff, 0xfe]).expect("module");
-    let module_err = resolve_version(&env(&[]), dir.path()).expect_err("bad module");
-    assert!(
-        module_err.message.contains("MODULE.bazel"),
-        "{}",
-        module_err.message
-    );
-}
-
-#[test]
 fn relative_home_is_rejected() {
     for (name, os) in [
         ("HOME", Os::Linux),

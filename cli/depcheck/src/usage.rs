@@ -2,6 +2,7 @@ use crate::DepcheckError;
 use crate::consistency;
 use crate::consistency::reported;
 use crate::ecosystem::haskell;
+use crate::mdx;
 use alloc::collections::{BTreeMap, BTreeSet};
 use core::fmt::Write;
 use dx_ecosystems::{Ecosystem, Language};
@@ -426,7 +427,7 @@ pub(crate) fn find_first_imports(
             continue;
         };
         let rel = file.strip_prefix(root).unwrap_or(&file);
-        let text = source_text(&bytes);
+        let text = source_text(fname, &bytes);
         let folded = (eco == Language::Powershell).then(|| text.to_lowercase());
         texts.push((dx_path::posix(rel), text, folded));
     }
@@ -497,7 +498,7 @@ pub fn find_usages(
         let Some(raw) = read_source(&file)? else {
             continue;
         };
-        let text = source_text(&raw);
+        let text = source_text(fname, &raw);
         let rel = file.strip_prefix(sources_root).unwrap_or(&file);
         let kind = if fname == "build.rs" {
             FileKind::Build
@@ -766,13 +767,48 @@ fn skip_names() -> BTreeSet<&'static str> {
 }
 
 fn source_suffixes(eco: Language) -> BTreeSet<String> {
-    let mut suffixes = dx_families::source_extensions(eco.directory());
+    let mut suffixes: BTreeSet<String> = core::iter::once(eco)
+        .chain(languages_naming_packages_of(eco).iter().copied())
+        .flat_map(|language| dx_families::source_extensions(language.directory()))
+        .collect();
     suffixes.extend(
         suffixes_without_quality(eco)
             .iter()
             .map(|&suffix| suffix.to_owned()),
     );
     suffixes
+}
+
+const fn languages_naming_packages_of(eco: Language) -> &'static [Language] {
+    match eco {
+        Language::Ansible => &[Language::Csharp, Language::Powershell, Language::Python],
+        Language::Cc => &[Language::Go],
+        Language::Csharp
+        | Language::Dart
+        | Language::Dlang
+        | Language::Elixir
+        | Language::Erlang
+        | Language::Fortran
+        | Language::Fsharp
+        | Language::Go
+        | Language::Haskell
+        | Language::Java
+        | Language::Js
+        | Language::Julia
+        | Language::Kotlin
+        | Language::Lua
+        | Language::Ocaml
+        | Language::Perl
+        | Language::Php
+        | Language::Powershell
+        | Language::Python
+        | Language::Ruby
+        | Language::Rust
+        | Language::Scala
+        | Language::Swift
+        | Language::Ts
+        | Language::Zig => &[],
+    }
 }
 
 const fn suffixes_without_quality(eco: Language) -> &'static [&'static str] {
@@ -806,7 +842,14 @@ const fn suffixes_without_quality(eco: Language) -> &'static [&'static str] {
     }
 }
 
-fn source_text(bytes: &[u8]) -> String {
-    let text = String::from_utf8_lossy(bytes);
-    text.strip_prefix('\u{feff}').unwrap_or(&text).to_owned()
+fn source_text(name: &str, bytes: &[u8]) -> String {
+    let decoded = String::from_utf8_lossy(bytes);
+    let text = decoded.strip_prefix('\u{feff}').unwrap_or(&decoded);
+    if Path::new(name)
+        .extension()
+        .is_some_and(|extension| extension == "mdx")
+    {
+        return mdx::without_fenced_code(text);
+    }
+    text.to_owned()
 }

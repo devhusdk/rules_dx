@@ -1,6 +1,5 @@
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
 
-use core::fmt;
 use core::fmt::Write as _;
 use dx_atomic_fs::path_io::{self, PathIoError};
 use dx_deploy_tools::Env;
@@ -31,83 +30,38 @@ struct Edit {
     pin: bool,
 }
 
-#[derive(Debug)]
+#[derive(Debug, thiserror::Error)]
 enum BumpError {
-    Commit {
-        commit: String,
-    },
-    DigestInput(PathIoError),
-    DigestLine {
-        line: String,
-    },
-    Git {
-        args: String,
-        source: RunError,
-    },
-    Io(PathIoError),
+    #[error("`{commit}` is not a 40 character commit")]
+    Commit { commit: String },
+    #[error("{DIGEST_RECORD}: {0}")]
+    DigestInput(#[source] PathIoError),
+    #[error("{DIGEST_RECORD}: malformed line `{line}`")]
+    DigestLine { line: String },
+    #[error("git {args}: {source}")]
+    Git { args: String, source: RunError },
+    #[error("{0}")]
+    Io(#[source] PathIoError),
+    #[error("{}: {}", dx_process::root_lock::ROOT_LOCK, .0)]
     Lock(String),
+    #[error("{commit} has no {file}")]
     MissingInput {
         commit: String,
         file: String,
         source: RunError,
     },
-    NoMarker {
-        file: String,
-        marker: &'static str,
-    },
-    Unexpected {
-        arg: String,
-    },
+    #[error("{file}: no line with `{marker}`")]
+    NoMarker { file: String, marker: &'static str },
+    #[error("unexpected argument `{arg}`\n{USAGE}")]
+    Unexpected { arg: String },
+    #[error("{USAGE}")]
     Usage,
-    Version {
-        version: String,
-    },
+    #[error("`{version}` is not a version like 1.2.3")]
+    Version { version: String },
+    #[error("--workflow-ref needs a commit")]
     WorkflowRefValue,
+    #[error("BUILD_WORKSPACE_DIRECTORY must be an absolute path (run with bazel run)")]
     Workspace,
-}
-
-impl fmt::Display for BumpError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::Version { version } => write!(f, "`{version}` is not a version like 1.2.3"),
-            Self::Commit { commit } => write!(f, "`{commit}` is not a 40 character commit"),
-            Self::NoMarker { file, marker } => write!(f, "{file}: no line with `{marker}`"),
-            Self::DigestLine { line } => write!(f, "{DIGEST_RECORD}: malformed line `{line}`"),
-            Self::DigestInput(source) => write!(f, "{DIGEST_RECORD}: {source}"),
-            Self::Io(source) => write!(f, "{source}"),
-            Self::Git { args, source } => write!(f, "git {args}: {source}"),
-            Self::MissingInput {
-                commit,
-                file,
-                source: _source,
-            } => write!(f, "{commit} has no {file}"),
-            Self::WorkflowRefValue => f.write_str("--workflow-ref needs a commit"),
-            Self::Unexpected { arg } => write!(f, "unexpected argument `{arg}`\n{USAGE}"),
-            Self::Usage => f.write_str(USAGE),
-            Self::Lock(message) => write!(f, "{}: {message}", dx_process::root_lock::ROOT_LOCK),
-            Self::Workspace => f.write_str(
-                "BUILD_WORKSPACE_DIRECTORY must be an absolute path (run with bazel run)",
-            ),
-        }
-    }
-}
-
-impl core::error::Error for BumpError {
-    fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
-        match self {
-            Self::DigestInput(source) | Self::Io(source) => Some(source),
-            Self::Git { source, .. } | Self::MissingInput { source, .. } => Some(source),
-            Self::Version { .. }
-            | Self::Commit { .. }
-            | Self::NoMarker { .. }
-            | Self::DigestLine { .. }
-            | Self::WorkflowRefValue
-            | Self::Unexpected { .. }
-            | Self::Usage
-            | Self::Lock(_)
-            | Self::Workspace => None,
-        }
-    }
 }
 
 const fn version(marker: &'static str) -> Edit {
@@ -411,7 +365,8 @@ fn run(args: &[String], workspace: Option<PathBuf>) -> Result<String, BumpError>
 fn refresh_lock(workspace: Option<&Path>) -> Result<(), BumpError> {
     let root = workspace.ok_or(BumpError::Workspace)?;
     let head = dx_process::BazelHead::new(Vec::new(), Vec::new(), Vec::new());
-    let runner = dx_process::runner::BinaryLauncher::new(true, |_| {});
+    let runner =
+        dx_process::runner::BinaryLauncher::new(dx_process::runner::InheritStdout::Always, |_| {});
     dx_process::root_lock::refresh(&runner, root, &head)
         .map(|_| ())
         .map_err(|error| BumpError::Lock(error.to_string()))

@@ -3,7 +3,6 @@
 extern crate alloc;
 
 use alloc::collections::BTreeMap;
-use core::fmt;
 use std::ffi::OsString;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -60,51 +59,20 @@ impl ReleaseBackend for GhBackend {
 
 type StagedAssets = (Vec<(String, String)>, BTreeMap<String, String>);
 
-#[derive(Debug)]
+#[derive(Debug, thiserror::Error)]
 enum StageError {
+    #[error(
+        "release: assets {first} and {second} both upload as {name}; give each release asset its own file name"
+    )]
     DuplicateName {
         name: String,
         first: String,
         second: String,
     },
-    Hash {
-        asset: String,
-        source: io::Error,
-    },
-    InvalidPath {
-        asset: String,
-    },
-}
-
-impl fmt::Display for StageError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::DuplicateName {
-                name,
-                first,
-                second,
-            } => write!(
-                f,
-                "release: assets {first} and {second} both upload as {name}; give each release asset its own file name"
-            ),
-            Self::InvalidPath { asset } => {
-                write!(f, "release: asset path {asset} names no file to upload")
-            }
-            Self::Hash { asset, source } => write!(f, "release: cannot hash {asset}: {source}"),
-        }
-    }
-}
-
-impl core::error::Error for StageError {
-    fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
-        match self {
-            Self::DuplicateName { .. } | Self::InvalidPath { .. } => None,
-            Self::Hash {
-                source,
-                asset: _asset,
-            } => Some(source),
-        }
-    }
+    #[error("release: cannot hash {asset}: {source}")]
+    Hash { asset: String, source: io::Error },
+    #[error("release: asset path {asset} names no file to upload")]
+    InvalidPath { asset: String },
 }
 
 fn release_api(repo: Option<String>) -> String {

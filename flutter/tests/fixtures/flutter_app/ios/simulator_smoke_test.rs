@@ -100,7 +100,7 @@ fn bundle(app: &str, scratch: &Path) -> PathBuf {
         Path::new(app).extension().is_some_and(|end| end == "ipa"),
         "{app} is neither an .app nor an .ipa"
     );
-    dx_archive::extract(
+    let _members = dx_archive::extract(
         Path::new(app),
         dx_archive::Format::Zip,
         scratch,
@@ -139,7 +139,7 @@ fn the_app_launches_on_the_booted_template() {
     let udid = template(&tools, &env("DX_SIMCTL_DEVICE_TYPE"), &runtime)
         .unwrap_or_else(|failure| panic!("{}", failure.message));
     step(start, "find");
-    let deadline = Instant::now() + Duration::from_secs(40);
+    let deadline = Instant::now() + dx_test_wait::time_left();
 
     let scratch = dx_test_scratch::tempdir("simulator_app");
     let app = bundle(&env("DX_SIMCTL_APP"), scratch.path());
@@ -150,7 +150,7 @@ fn the_app_launches_on_the_booted_template() {
         udid,
         bundle_id: bundle_id.clone(),
     };
-    simulators.until_ready(&["install", &device.udid, &app], deadline);
+    let _output = simulators.until_ready(&["install", &device.udid, &app], deadline);
     step(start, "install");
 
     let launched = simulators.until_ready(&["launch", &device.udid, &bundle_id], deadline);
@@ -160,18 +160,15 @@ fn the_app_launches_on_the_booted_template() {
         .find_map(|line| line.strip_prefix(&format!("{bundle_id}: ")))
         .unwrap_or_else(|| panic!("unexpected launch output: {launched}"));
     let services = simulators.must(&["spawn", &device.udid, "launchctl", "list"]);
-    let jobs: Vec<(&str, &str)> = services
-        .lines()
-        .filter_map(|line| {
-            let mut columns = line.split('\t');
-            let job_pid = columns.next()?;
-            let label = columns.nth(1)?;
-            Some((job_pid, label.split('[').next()?))
-        })
-        .collect();
+    let mut jobs = services.lines().filter_map(|line| {
+        let mut columns = line.split('\t');
+        let job_pid = columns.next()?;
+        let label = columns.nth(1)?;
+        Some((job_pid, label.split('[').next()?))
+    });
     let service = format!("UIKitApplication:{bundle_id}");
     assert!(
-        jobs.contains(&(pid, service.as_str())),
+        jobs.any(|job| job == (pid, service.as_str())),
         "launch returned pid {pid}, but launchd runs no {service} job with it:\n{services}"
     );
     step(start, "running");

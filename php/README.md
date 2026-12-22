@@ -85,6 +85,22 @@ The lock refuses:
 Do not depend on `phpunit/phpunit` from the lock. `php_test` uses the pinned
 PHPUnit phar.
 
+## Tests
+
+`php_test` runs PHPUnit with every PHP error level reported. Besides a failed
+assertion, these fail the test:
+
+- a PHP deprecation, notice or warning, also one from a dependency;
+- a risky test, such as one without assertions;
+- output the test does not expect;
+- an empty suite.
+
+The `failOn` settings of a `config` file do not change this.
+
+A test that expects a deprecation with `expectUserDeprecationMessage()` also
+needs PHPUnit's `#[IgnoreDeprecations]` attribute. The test still fails when the
+deprecation is missing.
+
 ## Generate
 
 `dx generate` writes `php_library` and `php_test` rules.

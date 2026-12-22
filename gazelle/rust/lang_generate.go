@@ -417,7 +417,7 @@ func crateDataUse(f *rule.File, gen []*rule.Rule, dropsCall map[*rule.Rule]bool)
 	for _, r := range gen {
 		prior := matchingRule(old, r)
 		for _, key := range []string{"aliases", "deps"} {
-			if prior == nil || !(prior.ShouldKeep() || keptAttr(prior, key)) {
+			if prior == nil || !keptAttr(prior, key) {
 				markHubCalls(r.Attr(key), use)
 			}
 		}
@@ -476,10 +476,8 @@ func matchingRule(old []*rule.Rule, r *rule.Rule) *rule.Rule {
 	return nil
 }
 
-// keptAttr matches gazelle's merge, which reads # keep from the attribute assignment.
 func keptAttr(r *rule.Rule, key string) bool {
-	comments := r.AttrComments(key)
-	return comments != nil && rule.ShouldKeep(&bzl.Ident{Comments: *comments})
+	return common.KeptAttr(r, key)
 }
 
 func markHubCalls(e bzl.Expr, use map[string]bool) {
@@ -587,6 +585,7 @@ func (l *rustLang) emitBuildScript(args language.GenerateArgs, manifestPath stri
 		return
 	}
 	r := rule.NewRule(scriptKind, scriptName)
+	r.SetPrivateAttr(includesAttr, includedFiles(tree, args.Rel, func(testOnly bool) bool { return !testOnly }))
 	rel := manifest.build.path
 	r.SetAttr("srcs", []string{rel})
 	r.SetAttr("crate_root", rel)
@@ -1006,6 +1005,7 @@ func crateRule(kind, name, crateName, root string, tree map[string]*FileFacts, p
 	r.SetAttr("srcs", common.KeepSelects(pkg, srcs))
 	r.SetAttr("crate_root", strings.TrimPrefix(root, strings.TrimSuffix(pkg, "/")+"/"))
 	r.SetAttr("crate_name", crateName)
+	r.SetPrivateAttr(includesAttr, includedFiles(tree, pkg, func(testOnly bool) bool { return kind == testKind || !testOnly }))
 	if kind == testKind {
 		common.SizeSmall(r)
 	}
@@ -1019,6 +1019,7 @@ func unitTestRule(name, of, crateName, root string, tree map[string]*FileFacts, 
 	} else {
 		t = rule.NewRule(testKind, name)
 		t.SetAttr("crate", ":"+of)
+		t.SetPrivateAttr(includesAttr, includedFiles(tree, pkg, func(testOnly bool) bool { return testOnly }))
 		common.SizeSmall(t)
 	}
 	t.SetPrivateAttr(unitTestOfAttr, of)
@@ -1285,7 +1286,7 @@ func staleRules(args language.GenerateArgs, desired map[string]bool, keep func(*
 		if existing.Kind() == corpusKind && !isGeneratedCorpusName(existing.Name()) {
 			return true
 		}
-		if hasHandwrittenAttr(existing) || common.HasComputedSources(existing) || keep(existing) || consumesGenerated(existing) {
+		if hasHandwrittenAttr(existing) || existing.Attr(compileDataAttr) != nil && !lostItsCrate(args, existing) || common.HasComputedSources(existing) || keep(existing) || consumesGenerated(existing) {
 			return true
 		}
 		crate := existing.AttrString("crate")
@@ -1420,7 +1421,7 @@ func importedCrates(imports targetImports, test bool) map[string]bool {
 }
 
 func hasHandwrittenAttr(r *rule.Rule) bool {
-	for _, attr := range []string{"env", "rustc_env", "data", "compile_data", "rustc_flags", "args"} {
+	for _, attr := range []string{"env", "rustc_env", "data", "rustc_flags", "args"} {
 		if r.Attr(attr) != nil {
 			return true
 		}

@@ -15,7 +15,6 @@ import (
 	"github.com/bazelbuild/bazel-gazelle/config"
 	"github.com/bazelbuild/bazel-gazelle/language"
 	"github.com/bazelbuild/bazel-gazelle/resolve"
-	bzl "github.com/bazelbuild/buildtools/build"
 	"github.com/devhusdk/rules_dx/gazelle/common"
 )
 
@@ -39,7 +38,7 @@ func ruffKindInfo() rule.KindInfo {
 	return rule.KindInfo{
 		MatchAttrs:     []string{"tool"},
 		NonEmptyAttrs:  map[string]bool{"src": true},
-		MergeableAttrs: map[string]bool{"src": true, "data": true},
+		MergeableAttrs: map[string]bool{"src": true},
 	}
 }
 
@@ -387,7 +386,7 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 		if p.test {
 			if plain[p.name] && !p.plain {
 				old := common.ExistingRule(args.File, testKind, p.name)
-				if !p.tests || old == nil || keepsRunner(old) || old.Attr("main") != nil || !slices.Equal(old.AttrStrings("srcs"), p.srcs) {
+				if !p.tests || old == nil || common.KeptAttr(old, "runner") || old.Attr("main") != nil || !slices.Equal(old.AttrStrings("srcs"), p.srcs) {
 					continue
 				}
 				old.DelAttr("runner")
@@ -438,11 +437,6 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 	return mergeStale(args, result)
 }
 
-func keepsRunner(r *rule.Rule) bool {
-	comments := r.AttrComments("runner")
-	return r.ShouldKeep() || comments != nil && rule.ShouldKeep(&bzl.Ident{Comments: *comments})
-}
-
 func keepIgnoredDeps(args language.GenerateArgs, r *rule.Rule, refs []common.ImportRef) {
 	if !slices.ContainsFunc(refs, func(ref common.ImportRef) bool {
 		return common.MatchingIgnore(args.Config, languageName, ref.Root) != nil
@@ -458,7 +452,7 @@ func keepIgnoredDeps(args language.GenerateArgs, r *rule.Rule, refs []common.Imp
 		r.SetAttr("deps", expr)
 		return
 	}
-	r.SetAttr("deps", common.UnionStrings(r.AttrStrings("deps"), old.AttrStrings("deps")))
+	r.SetAttr("deps", common.UnionStrings(r.AttrStrings("deps"), common.ListedStrings(expr)))
 }
 
 var bareTestFunc = regexp.MustCompile(`(?m)^(?:async\s+)?def\s+test`)

@@ -1,0 +1,11 @@
+producer //core/quality/testdata:matrix_vue_eslint_shipped_plain_script_fail
+capability LINT
+stages 1
+stage eslint classes=vue sources=core/quality/testdata/eslint_shipped/plain_script.vue
+completed_rounds 1
+convergence STABLE
+initial 1
+initial WARNING eslint vue/block-lang core/quality/testdata/eslint_shipped/plain_script.vue 45 59 fixable=false "The 'lang' attribute of '<script>' is missing."
+terminal 1
+terminal WARNING eslint vue/block-lang core/quality/testdata/eslint_shipped/plain_script.vue 45 59 fixable=false "The 'lang' attribute of '<script>' is missing."
+replacements 0

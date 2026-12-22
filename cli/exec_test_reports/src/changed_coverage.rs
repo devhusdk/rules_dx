@@ -1,9 +1,7 @@
 use crate::report::percent_text;
 use dx_error::DxError;
-use dx_exec_core::common::{
-    CODE_CHANGED_LINE_BELOW_MINIMUM, CODE_CHANGED_LINE_INCOMPLETE, CODE_CHANGED_LINE_UNAVAILABLE,
-    emit_built, git_output,
-};
+use dx_error::code::ErrorCode;
+use dx_exec_core::common::{emit_built, git_output};
 use dx_exec_core::failure::report_next;
 use dx_lcov::ChangedResult;
 use dx_lcov::LcovError;
@@ -26,7 +24,7 @@ pub(super) struct ChangedGate<'a> {
 }
 
 struct Verdict {
-    error: Option<(&'static str, String)>,
+    error: Option<(ErrorCode, String)>,
     event: ChangedLineCoverageEvent,
     lines: Vec<String>,
 }
@@ -98,7 +96,7 @@ fn outcome_report(
     changed: &dx_lcov::ChangedAccount,
     minimum: u32,
     merge_base: &str,
-) -> (Option<(&'static str, String)>, Vec<String>) {
+) -> (Option<(ErrorCode, String)>, Vec<String>) {
     let against = format!("against merge-base {merge_base}");
     let (covered, eligible) = (changed.covered_lines, changed.eligible_lines);
     match result {
@@ -117,7 +115,7 @@ fn outcome_report(
         ),
         ChangedResult::Fail => (
             Some((
-                CODE_CHANGED_LINE_BELOW_MINIMUM,
+                ErrorCode::ChangedLineBelowMinimum,
                 format!(
                     "changed-line coverage {} below minimum {minimum}% {against}",
                     percent(covered, eligible)
@@ -131,7 +129,7 @@ fn outcome_report(
         ),
         ChangedResult::Incomplete => (
             Some((
-                CODE_CHANGED_LINE_INCOMPLETE,
+                ErrorCode::ChangedLineIncomplete,
                 format!(
                     "changed sources absent from the coverage report {against}: {}",
                     changed.uninstrumented.join(", ")
@@ -159,7 +157,7 @@ fn verdict(gate: &ChangedGate<'_>, minimum: u32) -> Verdict {
         return Verdict {
             event,
             error: Some((
-                CODE_CHANGED_LINE_INCOMPLETE,
+                ErrorCode::ChangedLineIncomplete,
                 "no coverage source account is available".to_owned(),
             )),
             lines: Vec::new(),
@@ -167,7 +165,7 @@ fn verdict(gate: &ChangedGate<'_>, minimum: u32) -> Verdict {
     };
     let unavailable = |unavailable_event: ChangedLineCoverageEvent, message: String| Verdict {
         event: unavailable_event,
-        error: Some((CODE_CHANGED_LINE_UNAVAILABLE, message)),
+        error: Some((ErrorCode::ChangedLineUnavailable, message)),
         lines: Vec::new(),
     };
     let (branch, merge_base) = match named_base(gate.workspace, gate.runner) {
@@ -225,17 +223,20 @@ pub(super) fn changed_line_threshold(
     if gate.output == OutputMode::Json {
         emit_built(out, dx_output::changed_line_coverage_event(&event))?;
         if let Some((code, message)) = error.as_ref() {
-            emit_built(out, dx_output::error_event(code, message, None, None, None))?;
+            emit_built(
+                out,
+                dx_output::error_event(*code, message, None, None, None),
+            )?;
         }
     } else {
         if let Some((code, message)) = error.as_ref() {
-            dx_output::write_stderr(err, format_args!("dx: {message} ({code})\n"));
+            dx_output::write_stderr(err, format_args!("dx: {message} ({})\n", code.name()));
         }
         for line in &lines {
             dx_output::write_stderr(err, format_args!("dx: {line}\n"));
         }
         if let Some((code, _)) = error.as_ref() {
-            report_next(err, code);
+            report_next(err, *code);
         }
     }
     Ok(error.is_none())

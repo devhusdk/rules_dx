@@ -1,7 +1,7 @@
 use std::collections::BTreeSet;
 use std::io::Read as _;
 
-use dx_testing::{env_file, env_files, resolve_runfiles};
+use dx_testing::{env_file, resolve_runfiles};
 use quick_xml::events::{BytesStart, Event};
 use quick_xml::{Reader, XmlVersion};
 
@@ -226,17 +226,6 @@ fn ruleset_rules(xml: &str, key: &str) -> Vec<(String, bool)> {
     }
 }
 
-fn pmd_jar() -> std::path::PathBuf {
-    env_files("PMD_JARS")
-        .into_iter()
-        .find(|jar| {
-            jar.file_name()
-                .and_then(|name| name.to_str())
-                .is_some_and(|name| name.starts_with("pmd-java-"))
-        })
-        .expect("the PMD distribution has pmd-java")
-}
-
 fn pmd_config(file: &str) -> Vec<String> {
     ruleset_rules(&config(file), "ref")
         .into_iter()
@@ -264,7 +253,7 @@ fn diff(left: &Set, right: &Set) -> Vec<String> {
 }
 
 fn pmd_all_rules() -> Set {
-    let jar = pmd_jar();
+    let jar = env_file("PMD_JAR");
     let mut all = Set::new();
     for category in [
         "bestpractices",

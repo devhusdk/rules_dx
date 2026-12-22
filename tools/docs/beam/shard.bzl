@@ -4,6 +4,8 @@ load("//core/coreutils:defs.bzl", "coreutils")
 load("//erlang/private:providers.bzl", "ErlangAppInfo")
 load("//tools/docs/ir:shard.bzl", "extract_shard_action", "srcs_manifest")
 
+visibility(["//tools/docs/elixir", "//tools/docs/erlang"])
+
 OTP_TOOLCHAIN = Label("//erlang:exec_toolchain_type")
 ELIXIR_TOOLCHAIN = Label("//elixir:toolchain_type")
 

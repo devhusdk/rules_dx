@@ -106,11 +106,9 @@ load("//tools/testing:module_srcs.bzl", "module_srcs")
 # gazelle:exclude cli/depcheck/testdata
 # gazelle:exclude go/private/tools/analysis
 # gazelle:exclude go/tests/fixtures/golint
-# gazelle:exclude cc/private/testdata
 # gazelle:exclude cc/tests/fixtures
 # gazelle:exclude appimage/tests/fixtures
 # gazelle:exclude qt/tests/fixtures
-# gazelle:exclude cc/ide
 # gazelle:exclude deploy/private/symbols/fixture
 # gazelle:exclude lua/private/runtime
 # gazelle:exclude avro/tests/fixtures/closure
@@ -118,7 +116,6 @@ load("//tools/testing:module_srcs.bzl", "module_srcs")
 # gazelle:exclude thrift/tests/fixtures/closure
 # gazelle:exclude thrift/tests/fixtures/naming
 # gazelle:exclude ocaml/tests/fixtures/dune_lib/src
-# gazelle:exclude php/private/tools/digests/bin
 # gazelle:exclude gazelle/cc/testdata
 # gazelle:exclude gazelle/d/testdata
 # gazelle:exclude gazelle/dart/testdata
@@ -254,7 +251,6 @@ load("//tools/testing:module_srcs.bzl", "module_srcs")
 # gazelle:exclude swift/tests/fixtures/hello
 # gazelle:exclude swift/tests/fixtures/rust_link
 # gazelle:exclude d/tests/fixtures/hello
-# gazelle:exclude core/quality/tests/fixtures/strict_preset
 # gazelle:exclude core/quality/tests/fixtures/consumer_policy
 # gazelle:exclude astro/tests/fixtures/app
 # gazelle:exclude astro/tests/fixtures/app_config/configs
@@ -496,8 +492,10 @@ real_source_target(
         "//docs:cli/commands/audit-update.md",
         "//docs:cli/commands/init.md",
         "//docs:cli/commands/upgrade.md",
+        "//docs:design/layout.md",
         "//docs:github-ci.md",
         "//docs:proxy-and-ca.md",
+        "//docs:remote-cache.md",
         "//docs:tutorial.md",
         "//examples:README.md",
         "LICENSE",

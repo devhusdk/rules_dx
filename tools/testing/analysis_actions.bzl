@@ -3,6 +3,8 @@
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("//core:platform_key.bzl", "strip_exe")
 
+visibility(["//..."])
+
 def actions_with_mnemonic(env, mnemonic):
     """Returns the actions of the target under test with the given mnemonic."""
     return [a for a in analysistest.target_actions(env) if a.mnemonic == mnemonic]
@@ -20,6 +22,25 @@ def launch_descriptor_lines(env):
         if any([output.basename.endswith(".launch") for output in action.outputs.to_list()]):
             lines = action.content.splitlines()
     return lines
+
+def _runtime_launcher_impl(ctx):
+    env = analysistest.begin(ctx)
+    lines = launch_descriptor_lines(env)
+    asserts.true(env, len(lines) >= 2, str(lines))
+    if len(lines) >= 2:
+        asserts.true(env, lines[0].startswith("program=") and strip_exe(lines[0]).endswith("cli/runtime/dx_runtime"), str(lines))
+        asserts.equals(env, "env=DX_RUNTIME_TOOL\t" + ctx.attr.tool, lines[1])
+    for line in ctx.attr.lines:
+        asserts.true(env, line in lines, "no {} line in {}".format(line, lines))
+    return analysistest.end(env)
+
+runtime_launcher_test = analysistest.make(
+    _runtime_launcher_impl,
+    attrs = {
+        "lines": attr.string_list(mandatory = True, doc = "Lines the descriptor must hold."),
+        "tool": attr.string(mandatory = True, doc = "The dx-runtime tool the launcher runs."),
+    },
+)
 
 def file_writes_named(env, suffix):
     """Returns the FileWrite actions whose first output basename ends with the suffix."""

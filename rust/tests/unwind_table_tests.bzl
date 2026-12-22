@@ -3,6 +3,8 @@
 load("@bazel_skylib//lib:unittest.bzl", "asserts")
 load("//core:platform_analysistest.bzl", "platform_target_test")
 
+visibility("private")
+
 _RUST_TOOLCHAIN_TYPE = "@rules_rust//rust:toolchain_type"
 _NO_UNWIND_TABLES = "-Cforce-unwind-tables=no"
 

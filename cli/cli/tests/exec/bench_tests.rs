@@ -1,4 +1,5 @@
 use super::test_support::{Harness, write_bep_artifact};
+use dx_testing::cli;
 use std::fs;
 
 const HAND_MADE: &str = r#"{"schema":"dx-bench/v1","results":[{"name":"parse","unit":"ms","mean":1.5,"stddev":0.25,"iterations":50}]}"#;
@@ -207,6 +208,7 @@ fn bench_fails_when_a_passing_test_wrote_no_file() {
         err.contains("//app:parse_bench: dx-bench.json was not written"),
         "{err}"
     );
+    assert_eq!(cli::next_steps(&err).len(), 1usize, "{err}");
 }
 
 fn doc(mean: f64) -> String {
@@ -229,6 +231,7 @@ fn a_thirty_percent_slowdown_fails_at_twenty_and_passes_at_fifty() {
     let (code, out, err) = compare_run("bench-cmp-20", 13.0, 10.0, "--max-regression=20");
     assert_eq!(code, 1i32, "{err}");
     assert!(err.contains("parse is 30.0% slower"), "{err}");
+    assert_eq!(cli::next_steps(&err).len(), 1usize, "{err}");
     let document: serde_json::Value = serde_json::from_str(out.trim()).expect("json");
     let result = &document["targets"][0]["results"][0];
     assert_eq!(result["baseline"], 10.0f64);

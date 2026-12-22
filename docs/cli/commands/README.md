@@ -114,6 +114,7 @@ pages list the rest.
 | `--offline` | Use no network. `build` and `test` then use only what [`dx fetch`](fetch.md) downloaded. | `build`, `test`, `security`, `license`, `update`. |
 | `--frozen` | Change no manifest or lock file. | `security`, `license`, `update`. |
 | `--debug`, `--release` | Build in debug or release mode. | `build`, `test`, `run`, `deploy`, `fetch`, `watch`. |
+| `--platform <name>` | Build for another platform. See [Platforms](build-test-coverage.md#platforms). | `build`, `test`, `coverage`, `run`. |
 | `--timings` | Print where build time went. | `build`, `test`, `coverage`, `run`. |
 
 `dx watch` takes the flags of the command it watches.
@@ -283,8 +284,8 @@ How it picks and runs dx:
 3. A missing binary is downloaded from the GitHub release and checked against
    the release `.sha256` file. A binary that does not match is deleted and
    never run.
-4. The shim builds dx from source with `bazel run @rules_dx//:dx -- ...` when a
-   `local_path_override`, `git_override` or `archive_override` names
+4. The shim builds dx from source with `bazel run @rules_dx//dx/launch:dx -- ...`
+   when a `local_path_override`, `git_override` or `archive_override` names
    `rules_dx`, or when there is no `bazel_dep` line for it, or the line spans
    several lines or is not a literal.
    In the rules_dx repo itself, the shim always builds dx from source, as
@@ -612,6 +613,8 @@ upstream modules in `MODULE.bazel`.
 |  |  | `@rules_dx//javascript:defs.bzl` | `javascript_web_bundle` |
 |  |  | `@rules_dx//julia:defs.bzl` | `julia_bench` |
 |  |  | `@rules_dx//julia:defs.bzl` | `julia_doc_shard` |
+|  |  | `@rules_dx//julia:defs.bzl` | `julia_pkg_resolve` |
+|  |  | `@rules_dx//julia:defs.bzl` | `julia_pkg_resolve_test` |
 |  |  | `@rules_dx//julia:defs.bzl` | `julia_standalone_binary` |
 |  |  | `@rules_dx//kotlin:defs.bzl` | `kotlin_bench` |
 |  |  | `@rules_dx//kotlin:defs.bzl` | `kotlin_doc_shard` |

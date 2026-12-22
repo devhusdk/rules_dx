@@ -31,6 +31,8 @@ rust_library(
         "//cli/process:dx_process",
         "//cli/tool_resolve:dx_tool_resolve",
         "//cli/update:dx_update",
+        "//core/modules:dx_platform_names",
+        "//core/modules:dx_platforms",
         "//core/quality:dx_unsupported",
     ],
 )
@@ -53,6 +55,8 @@ rust_test(
         "//cli/test_scratch:dx_test_scratch",
         "//cli/tool_resolve:dx_tool_resolve",
         "//cli/update:dx_update",
+        "//core/modules:dx_platform_names",
+        "//core/modules:dx_platforms",
         "//core/quality:dx_unsupported",
     ],
 )

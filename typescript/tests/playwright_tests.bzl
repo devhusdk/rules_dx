@@ -1,7 +1,10 @@
 """Analysis tests for the platforms typescript_playwright_test accepts."""
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
+load("//core:cells.bzl", "unsupported")
 load("//typescript/private/playwright:pins.bzl", "ARTIFACTS", "playwright_compatible_with")
+
+visibility("private")
 
 _ProbeInfo = provider(doc = "The constraints the Playwright compatibility select resolves to.", fields = ["constraints"])
 
@@ -55,7 +58,7 @@ def playwright_compatibility_tests(name):
     for platform in platforms:
         _TESTS[platform](
             name = name + "_" + platform,
-            expected = [] if platform in ARTIFACTS else [str(Label("@platforms//:incompatible"))],
+            expected = [] if platform in ARTIFACTS else unsupported("typescript_playwright"),
             size = "small",
             target_under_test = ":" + name + "_probe",
         )

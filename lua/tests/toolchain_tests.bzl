@@ -3,6 +3,8 @@
 load("//core:pins_data.bzl", "PINS")
 load("//core/testing:defs.bzl", "expect_true", "load_tests")
 
+visibility("private")
+
 def _checks():
     pins = PINS["dx_luals"]
     return [

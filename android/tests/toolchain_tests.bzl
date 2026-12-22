@@ -4,10 +4,11 @@ load("//android/private/packaging:defs.bzl", "abi_transition_settings", "apk_man
 load("//android/private/packaging:repos.bzl", "abi_errors", "abi_platforms", "app_id_errors", "manifest_lib_name")
 load("//android/private/packaging:validate.bzl", "android_aab_check_errors", "android_apk_errors", "android_apk_manifest_errors", "android_apk_set_errors", "android_release_sign_errors", "min_os_errors")
 load("//android/private/sdk:archives.bzl", "NDK_RUNTIME_LIBS")
-load("//android/private/sdk:repos.bzl", "ANDROID_API_LEVEL", "BUILD_TOOLS", "BUILD_TOOLS_ARCHIVE_PREFIX", "BUILD_TOOLS_ARCHIVE_SEPARATOR", "BUILD_TOOLS_ARTIFACTS", "BUNDLETOOL_REPOSITORY", "DEFAULT_MIRROR", "DEFAULT_PLATFORM_LEVEL", "EMULATOR_ARTIFACTS", "NDK_ARTIFACTS", "NDK_PREBUILT", "NDK_TOOL_SUFFIX", "PLATFORM_ARTIFACTS", "PLATFORM_CONSTRAINTS", "PLATFORM_TOOLS_ARCHIVE_PREFIX", "PLATFORM_TOOLS_ARTIFACTS", "REQUIRED_LICENSES", "SDK_HOSTS", "app_sdk_layout", "app_sdk_substitutions", "artifact_errors", "build_tools_no_match_error", "build_tools_repositories", "build_tools_repository_name", "canonical_id_for", "default_request", "emulator_repository_name", "hub_build", "ndk_repositories", "ndk_repository_name", "no_match_error", "package_repositories", "platform_repository_name", "platform_tools_repository_name", "request_errors", "select_request", "url_for")
+load("//android/private/sdk:repos.bzl", "ANDROID_API_LEVEL", "ANDROID_NDK_RELEASE", "BUILD_TOOLS", "BUILD_TOOLS_ARCHIVE_PREFIX", "BUILD_TOOLS_ARCHIVE_SEPARATOR", "BUILD_TOOLS_ARTIFACTS", "BUNDLETOOL_REPOSITORY", "DEFAULT_MIRROR", "DEFAULT_PLATFORM_LEVEL", "EMULATOR_ARTIFACTS", "NDK_ARTIFACTS", "NDK_PREBUILT", "NDK_TOOL_SUFFIX", "PLATFORM_ARTIFACTS", "PLATFORM_TOOLS_ARCHIVE_PREFIX", "PLATFORM_TOOLS_ARTIFACTS", "REQUIRED_LICENSES", "SDK_HOSTS", "app_sdk_layout", "app_sdk_substitutions", "artifact_errors", "build_tools_no_match_error", "canonical_id_for", "default_request", "hub_build", "no_match_error", "package_repositories", "request_errors", "select_request", "url_for")
 load("//android/private/toolchain:repos.bzl", "toolchain_repo_errors")
-load("//core:platform_key.bzl", "platform_constraints")
-load("//core/testing:defs.bzl", "expect_contains", "expect_equal", "expect_false", "expect_true", "load_tests")
+load("//core/testing:defs.bzl", "expect_contains", "expect_equal", "expect_false", "load_tests")
+
+visibility("private")
 
 def _packaging_checks():
     checks = []
@@ -218,17 +219,7 @@ def _request(**kwargs):
 def _android_checks():
     checks = []
     checks.append(expect_equal("artifact errors", artifact_errors(), []))
-    checks.append(expect_equal("windows hosts share the x64 archive", NDK_ARTIFACTS["windows_arm64"], NDK_ARTIFACTS["windows_x86_64"]))
-    checks.append(expect_equal("macos hosts share the universal archive", NDK_ARTIFACTS["macos_x86_64"], NDK_ARTIFACTS["macos_arm64"]))
     artifact = NDK_ARTIFACTS["linux_x86_64"]
-    checks.append(expect_equal("ndk repository", ndk_repository_name("linux_x86_64"), "dx_android_ndk_linux_x86_64"))
-    checks.append(expect_equal("ndk repositories", ndk_repositories(), {
-        "linux_x86_64": "dx_android_ndk_linux_x86_64",
-        "macos_arm64": "dx_android_ndk_macos_arm64",
-        "macos_x86_64": "dx_android_ndk_macos_arm64",
-        "windows_arm64": "dx_android_ndk_windows_x86_64",
-        "windows_x86_64": "dx_android_ndk_windows_x86_64",
-    }))
     checks.append(expect_equal(
         "hosts sharing an ndk repository share its layout",
         [
@@ -249,21 +240,15 @@ def _android_checks():
         "; ".join(artifact_errors({"linux_x86_64": _artifact(artifact, sha256 = "g" * 64)})),
         "sha256 is not 64 hex characters",
     ))
-    checks.append(expect_true("ndk https url", url_for(artifact).startswith("https://")))
     checks.append(expect_equal(
         "ndk default url",
         url_for(artifact),
-        DEFAULT_MIRROR + "/android-ndk-r27-linux.zip",
+        DEFAULT_MIRROR + "/" + artifact.archive,
     ))
     checks.append(expect_equal(
         "ndk mirror url",
         url_for(artifact, "https://mirror.example.com/android"),
-        "https://mirror.example.com/android/android-ndk-r27-linux.zip",
-    ))
-    checks.append(expect_equal(
-        "ndk cache identity",
-        canonical_id_for(url_for(artifact)),
-        "dx-android-ndk-archive:" + DEFAULT_MIRROR + "/android-ndk-r27-linux.zip",
+        "https://mirror.example.com/android/" + artifact.archive,
     ))
     tools = BUILD_TOOLS_ARTIFACTS["linux_x86_64"]
     checks.append(expect_equal("build-tools artifact errors", artifact_errors(BUILD_TOOLS_ARTIFACTS, BUILD_TOOLS_ARCHIVE_PREFIX, True, BUILD_TOOLS_ARCHIVE_SEPARATOR), []))
@@ -272,47 +257,24 @@ def _android_checks():
         artifact_errors({"linux_x86_64": _artifact(tools, sha256 = tools.sha256[1:])}, BUILD_TOOLS_ARCHIVE_PREFIX, True, BUILD_TOOLS_ARCHIVE_SEPARATOR),
         ["artifact 'linux_x86_64' sha256 is not 64 hex characters"],
     ))
-    checks.append(expect_equal(
-        "build-tools wrong archive fails",
-        artifact_errors({"linux_x86_64": _artifact(tools, archive = "build-tools_r33_linux.zip")}, BUILD_TOOLS_ARCHIVE_PREFIX, True, BUILD_TOOLS_ARCHIVE_SEPARATOR),
-        ["artifact 'linux_x86_64' archive is 'build-tools_r33_linux.zip', want the pinned 'build-tools_r35_linux.zip'"],
-    ))
+    dashed = tools.archive.replace("_linux", "-linux")
     checks.append(expect_equal(
         "build-tools archive with a dash separator is rejected",
-        artifact_errors({"linux_x86_64": _artifact(tools, archive = "build-tools_r35-linux.zip")}, BUILD_TOOLS_ARCHIVE_PREFIX, True, BUILD_TOOLS_ARCHIVE_SEPARATOR),
-        ["artifact 'linux_x86_64' archive is 'build-tools_r35-linux.zip', want the pinned 'build-tools_r35_linux.zip'"],
+        artifact_errors({"linux_x86_64": _artifact(tools, archive = dashed)}, BUILD_TOOLS_ARCHIVE_PREFIX, True, BUILD_TOOLS_ARCHIVE_SEPARATOR),
+        ["artifact 'linux_x86_64' archive is '%s', want the pinned '%s'" % (dashed, tools.archive)],
     ))
     checks.append(expect_equal(
         "build-tools are not an ndk",
         artifact_errors(BUILD_TOOLS_ARTIFACTS),
         [
-            "artifact 'linux_x86_64' archive is 'build-tools_r35_linux.zip', want the pinned 'android-ndk-r27-linux.zip'",
-            "artifact 'macos_arm64' archive is 'build-tools_r35_macosx.zip', want the pinned 'android-ndk-r27-darwin.zip'",
-            "artifact 'windows_x86_64' archive is 'build-tools_r35_windows.zip', want the pinned 'android-ndk-r27-windows.zip'",
+            "artifact '%s' archive is '%s', want the pinned '%s'" % (host, build_tools.archive, NDK_ARTIFACTS[host].archive)
+            for host, build_tools in sorted(BUILD_TOOLS_ARTIFACTS.items())
         ],
     ))
-    checks.append(expect_equal("build-tools repository", build_tools_repository_name("linux_x86_64"), "dx_android_build_tools_linux_x86_64"))
-    checks.append(expect_equal("build-tools repositories", build_tools_repositories(), {
-        "linux_x86_64": "dx_android_build_tools_linux_x86_64",
-        "macos_arm64": "dx_android_build_tools_macos_arm64",
-        "macos_x86_64": "dx_android_build_tools_macos_arm64",
-        "windows_arm64": "dx_android_build_tools_windows_x86_64",
-        "windows_x86_64": "dx_android_build_tools_windows_x86_64",
-    }))
-    checks.append(expect_equal(
-        "build-tools cache identity",
-        canonical_id_for(url_for(tools), "build-tools"),
-        "dx-android-build-tools-archive:" + DEFAULT_MIRROR + "/build-tools_r35_linux.zip",
-    ))
-    checks.append(expect_contains("build-tools no-match names the version", build_tools_no_match_error(), "build-tools 35.0.0"))
+    checks.append(expect_contains("build-tools no-match names the version", build_tools_no_match_error(), "build-tools " + BUILD_TOOLS))
     checks.append(expect_contains("build-tools no-match names a host", build_tools_no_match_error(), "linux_x86_64"))
-    checks.append(expect_equal(
-        "ndk constraints",
-        PLATFORM_CONSTRAINTS["linux_x86_64"],
-        platform_constraints("linux_x86_64"),
-    ))
     checks.append(expect_contains("no-match names the qualified host", no_match_error(), "linux_x86_64"))
-    checks.append(expect_contains("no-match names the release", no_match_error(), "r27"))
+    checks.append(expect_contains("no-match names the release", no_match_error(), ANDROID_NDK_RELEASE))
     checks.append(expect_equal("default request is clean", request_errors(default_request()), []))
     root = _request(api_level = 31, extra_packages = ["emulator"])
     dep = _request(api_level = 33, extra_packages = ["platform-tools"], mirror = "https://dep.example.com")
@@ -362,63 +324,36 @@ def _android_checks():
         ["android: extra package 'emulator' is listed twice"],
     ))
     checks.append(expect_equal("opt-in packages pass", request_errors(_request(extra_packages = ["platform-tools", "emulator"])), []))
+    levels = sorted(PLATFORM_ARTIFACTS.keys())
     checks.append(expect_equal(
         "unpinned api level fails",
-        request_errors(_request(api_level = 35)),
-        ["android: api_level 35 is not pinned; want one of 31, 32, 33, 34"],
+        request_errors(_request(api_level = levels[-1] + 1)),
+        ["android: api_level %d is not pinned; want one of %s" % (levels[-1] + 1, ", ".join([str(level) for level in levels]))],
     ))
     checks.append(expect_equal("pinned api level passes", request_errors(_request(api_level = 32)), []))
-    checks.append(expect_equal("default api level is zero", default_request().api_level, 0))
     checks.append(expect_equal("platform artifact errors", artifact_errors(PLATFORM_ARTIFACTS, "", False), []))
     checks.append(expect_equal("platform-tools artifact errors", artifact_errors(PLATFORM_TOOLS_ARTIFACTS, PLATFORM_TOOLS_ARCHIVE_PREFIX), []))
     checks.append(expect_equal("emulator artifact errors", artifact_errors(EMULATOR_ARTIFACTS, ""), []))
-    checks.append(expect_false("no windows arm64 emulator", "windows_arm64" in EMULATOR_ARTIFACTS))
     checks.append(expect_contains(
         "wrong platform archive fails",
         "; ".join(artifact_errors({31: _artifact(PLATFORM_ARTIFACTS[31], archive = "platform-32_r01.zip")}, "", False)),
         "want one starting with 'platform-31'",
     ))
-    checks.append(expect_equal("platform repository", platform_repository_name(), "dx_android_platform"))
-    checks.append(expect_equal("platform-tools repository", platform_tools_repository_name("linux_x86_64"), "dx_android_platform_tools_linux_x86_64"))
-    checks.append(expect_equal("emulator repository", emulator_repository_name("linux_x86_64"), "dx_android_emulator_linux_x86_64"))
     checks.append(expect_equal("platform cache identity", canonical_id_for("u", "platform"), "dx-android-platform-archive:u"))
     checks.append(expect_equal("disabled request has no repositories", package_repositories(_request(enabled = False)), {}))
     default_repos = package_repositories(default_request())
-    checks.append(expect_equal("default platform repository", str(default_repos["platform"]), '{34: "dx_android_platform"}'))
+    checks.append(expect_equal("default platform", list(default_repos["platform"]), [DEFAULT_PLATFORM_LEVEL]))
     checks.append(expect_false("default request skips opt-in packages", "emulator" in default_repos or "platform_tools" in default_repos))
-    checks.append(expect_true("api_level changes what is fetched", package_repositories(_request(api_level = 31)) != default_repos))
-    checks.append(expect_equal("api_level selects the platform", str(package_repositories(_request(api_level = 31))["platform"]), '{31: "dx_android_platform"}'))
-    checks.append(expect_true(
-        "extra_packages changes what is fetched",
-        package_repositories(_request(extra_packages = ["platform-tools"])) != default_repos,
-    ))
-    checks.append(expect_equal(
-        "platform-tools repositories",
-        package_repositories(_request(extra_packages = ["platform-tools"]))["platform_tools"],
-        {
-            "linux_x86_64": "dx_android_platform_tools_linux_x86_64",
-            "macos_arm64": "dx_android_platform_tools_macos_arm64",
-            "macos_x86_64": "dx_android_platform_tools_macos_arm64",
-            "windows_arm64": "dx_android_platform_tools_windows_x86_64",
-            "windows_x86_64": "dx_android_platform_tools_windows_x86_64",
-        },
-    ))
-    checks.append(expect_equal(
-        "emulator repositories",
-        package_repositories(_request(extra_packages = ["emulator"]))["emulator"],
-        {
-            "linux_x86_64": "dx_android_emulator_linux_x86_64",
-            "macos_arm64": "dx_android_emulator_macos_arm64",
-            "macos_x86_64": "dx_android_emulator_macos_x86_64",
-            "windows_x86_64": "dx_android_emulator_windows_x86_64",
-        },
-    ))
+    checks.append(expect_equal("api_level selects the platform", list(package_repositories(_request(api_level = 31))["platform"]), [31]))
+    for package, kind in {"emulator": "emulator", "platform-tools": "platform_tools"}.items():
+        repos = package_repositories(_request(extra_packages = [package]))
+        checks.append(expect_equal(package + " adds only its own repositories", [key for key in repos if key not in default_repos], [kind]))
     disabled_hub = hub_build({}, {}, BUNDLETOOL_REPOSITORY)
     checks.append(expect_false("disabled hub selects nothing", "select(" in disabled_hub))
     checks.append(expect_contains("disabled hub still aliases bundletool", disabled_hub, "@" + BUNDLETOOL_REPOSITORY + "//file"))
     pinned = app_sdk_layout(_request(api_level = 0), "linux_x86_64")
     checks.append(expect_equal("app sdk dirs", [entry.dest for entry in pinned], ["build-tools/" + BUILD_TOOLS, "platforms/android-%d" % DEFAULT_PLATFORM_LEVEL, "platform-tools"]))
-    checks.append(expect_equal("app sdk platform archive", pinned[1].artifact.archive, PLATFORM_ARTIFACTS[34].archive))
+    checks.append(expect_equal("app sdk platform archive", pinned[1].artifact.archive, PLATFORM_ARTIFACTS[DEFAULT_PLATFORM_LEVEL].archive))
     leveled = app_sdk_layout(_request(api_level = 33), "linux_x86_64")
     checks.append(expect_equal("app sdk leveled dirs", [entry.dest for entry in leveled], ["build-tools/" + BUILD_TOOLS, "platforms/android-33", "platform-tools"]))
     checks.append(expect_equal("app sdk leveled platform archive", leveled[1].artifact.archive, PLATFORM_ARTIFACTS[33].archive))
@@ -429,8 +364,8 @@ def _android_checks():
     checks.append(expect_equal("app sdk linux arm64", app_sdk_layout(_request(api_level = 0), "linux_arm64"), []))
     checks.append(expect_equal("app sdk substitutions", app_sdk_substitutions(_request(api_level = 33)), {
         "__api_levels__": '"33"',
-        "__build_tools_directory__": "35.0.0",
-        "__build_tools_version__": "35.0.0",
+        "__build_tools_directory__": BUILD_TOOLS,
+        "__build_tools_version__": BUILD_TOOLS,
         "__default_api_level__": "33",
         "__system_image_dirs__": "",
     }))

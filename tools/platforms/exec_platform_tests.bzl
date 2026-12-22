@@ -3,6 +3,8 @@
 load("@bazel_skylib//lib:unittest.bzl", "analysistest")
 load("//core:platform_analysistest.bzl", "platform_analysistest")
 
+visibility("private")
+
 _PRESET = {
     "//command_line_option:extra_execution_platforms": [
         str(Label("//tools/platforms:windows_msvc_host")),

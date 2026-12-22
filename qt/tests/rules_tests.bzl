@@ -17,6 +17,8 @@ load("//qt/private:validate.bzl", "qt_uri_error")
 load("//qt/private/toolchain:pins.bzl", "CELLS")
 load("//tools/platforms:defs.bzl", "HOST_PLATFORM")
 
+visibility("private")
+
 _LINUX = select({
     "@platforms//cpu:aarch64": ["@platforms//os:linux"],
     "@platforms//cpu:x86_64": ["@platforms//os:linux"],

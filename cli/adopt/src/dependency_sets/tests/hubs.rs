@@ -364,7 +364,7 @@ fn a_glob_manifest_is_present_when_a_file_matches_it() {
     let registry = found(module, &[]);
     let set = ResolvedSet::of(registry.find("rocks").expect("set"));
     let scratch = dx_test_scratch::tempdir("glob_manifest");
-    fs::create_dir(scratch.path().join("lua")).expect("dir");
+    fs::create_dir_all(scratch.path().join("lua")).expect("dir");
     let missing = check_files(scratch.path(), &set, false).expect_err("no rockspec");
     assert!(missing.to_string().contains("lua/*.rockspec"), "{missing}");
     fs::write(scratch.path().join("lua/app-1.0-1.rockspec"), "").expect("rockspec");

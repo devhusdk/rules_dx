@@ -1,21 +1,20 @@
 """Repository-rule helper that unpacks pinned .deb shared libraries into a closure directory."""
 
-load("//core:fetch.bzl", "fetch_pinned")
+load("//core:fetch_files.bzl", "fetch_files")
 
 visibility("//...")
 
 def deb_closure(rctx, urls, packages, closure):
     """Extracts the libraries and copyright of each pinned .deb."""
+    fetch_files(rctx, [struct(
+        canonical_id = "dx-deb:" + package.deb.rpartition("/")[2],
+        path = "_debs/{}.deb".format(package.package),
+        sha256 = package.sha256,
+        urls = urls(package),
+    ) for package in packages])
     for package in packages:
         scratch = "_debs/" + package.package
-        fetch_pinned(
-            rctx,
-            urls = urls(package),
-            sha256 = package.sha256,
-            canonical_id = "dx-deb:" + package.deb.rpartition("/")[2],
-            output = scratch,
-            type = "deb",
-        )
+        rctx.extract(scratch + ".deb", output = scratch)
         data = [entry for entry in rctx.path(scratch).readdir() if entry.basename.startswith("data.tar")]
         if len(data) != 1:
             fail("{} has no single data archive".format(package.deb))

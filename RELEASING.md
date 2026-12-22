@@ -9,10 +9,10 @@ You need `gh` on `PATH`, logged in to `devhusdk/rules_dx` with rights to push ta
 A dry run builds and checks every release file without uploading anything. Run it on `main` before you bump the version:
 
 ```sh
-gh workflow run release.yml --ref main -f dry_run=true -f approve=true
+gh workflow run release.yml --ref main -f dry_run=true
 ```
 
-`approve=true` also checks line coverage in every cell against `[coverage] min` in `dx.toml`, a cell being one platform's build of `dx`. Without it the run builds and reports only. The run summary says `published: **no**`. Fix anything it reports before you go on.
+The run summary says `published: **no**`. Fix anything it reports before you go on.
 
 ## 2. Bump the version
 
@@ -57,7 +57,7 @@ The `source` job also fails when `MODULE.bazel` overrides a `bazel_dep`, such as
 Run these from a checkout of the tag:
 
 ```sh
-dx worktree add release-v0.0.1 --create v0.0.1
+cd "$(dx worktree add release-v0.0.1 --create v0.0.1 --path-only)"
 dx deploy //cli/cli:github_tag_draft
 GITHUB_PUBLISH_APPROVED=1 dx deploy --apply //cli/cli:github_tag_draft
 ```
@@ -70,18 +70,13 @@ The first deploy is a dry run: it stages the draft and prints what it would do. 
 gh workflow run release.yml --ref v0.0.1
 ```
 
-Run it from the tag: the workflow only attests the files when it runs on the tag. It builds `dx` for every platform and uploads to the draft:
+Run it from the tag: the workflow only attests the files when it runs on the tag. It builds everything and uploads it to the draft:
 
-- the source archive `rules_dx-0.0.1.tar.gz`, its `.sha256`, its attestation `rules_dx-0.0.1.tar.gz.intoto.jsonl`, and `source.json`
-- the docs archive `rules_dx-0.0.1.docs.tar.gz`, with the `.binaryproto` file of every `starlark_doc_extract` target in `//tools/api` that the BCR shows as the module's docs, and its attestation `rules_dx-0.0.1.docs.tar.gz.intoto.jsonl`
-- the `dx` archives, the `dx-launcher-<os>-<cpu>`, `dx-runtime-<os>-<cpu>`, `dx-ldoc-main-<os>-<cpu>` and `dx-go-<os>-<cpu>` binaries, the Windows `dx-msvc-link-windows-<cpu>` linker wrappers and `dx-ldoc-main-LICENSE`, listed in `dx-sha256sums.txt`
-- the `dx-shim-<os>-<cpu>` binaries (`.exe` on Windows), the global `dx` that fetches the pinned `dx`, each with its own `.sha256`
-- the `dx-gazelle-<os>-<cpu>` binaries, listed in `dx-gazelle-sha256sums.txt`
-- the `dx-<tool>-any.jar` JVM tools (avro_union, dokka_extract, javac_check, javadoc_extract, jmh_generate, jvm_host, kotlinc_check, scalac_check, scaladoc_extract), listed in `dx-jar-sha256sums.txt`
-- the `dx-hpc-lcov-<os>-<cpu>` Haskell tool for linux x86_64, linux arm64, macOS arm64 and Windows x86_64, with the statically linked GMP's `dx-haskell-gmp-LICENSE`, `dx-haskell-gmp-source.tar.xz`, `dx-haskell-gmp-source.patch` and GHC in-tree GMP source `dx-haskell-gmp-ghc-source.tar.xz`, listed in `dx-haskell-sha256sums.txt`
-- the `dx-<python-tool>-<os>-<cpu>.tar.gz` archives of the core Python quality tools, listed in `dx-tool-sha256sums.txt`
+- the source archive `rules_dx-0.0.1.tar.gz`, with its `.sha256`, its attestation and `source.json`. Its `cli/prebuilt/pins.bzl` names the sha256s of the prebuilt binaries, so consumers download them.
+- the docs archive `rules_dx-0.0.1.docs.tar.gz`, which the BCR shows as the module's docs, with its attestation.
+- the `dx-*` binaries and archives for each platform, listed with their sha256s in the `dx-*sha256sums.txt` files.
 
-The source archive's `cli/prebuilt/pins.bzl` has `PINS` filled in from the release manifests, one sha256 per tool and platform in `cli/prebuilt/tools.bzl`, so consumers download the prebuilt `dx`, gazelle, dx-go, JVM tool jars, hpc_lcov and core Python tools. The release does not ship the tools or the llvm runtimes archives `cli/prebuilt/prebuilt.json` pins. It rebuilds them from scratch on every host, checks each binary against its pin, and signs their sha256s in `dx-prebuilt-sha256sums.txt` with the other manifests. The workflow also unpacks the Linux archive and runs `dx --version`, and uploads a `release-ledger` artifact that records the release.
+It also rebuilds every prebuilt tool in `cli/prebuilt/prebuilt.json` and checks it against its pin; those tools are not uploaded. The `release-ledger` artifact of the run records what was uploaded.
 
 It fails when:
 
@@ -108,7 +103,7 @@ CI on that pull request fails when `main` builds a runtimes archive other than t
 
 Open the draft on GitHub, check the notes and files, and publish it.
 
-Publishing starts `release-consumer.yml`. On each platform it downloads the published assets, checks the platform archive and the source archive with `gh attestation verify` against the published bundles, and builds a small consumer project whose `bazel_dep` resolves `rules_dx` through a registry: the BCR once it lists the version, otherwise a local registry made from the published `source.json` and the archive's `MODULE.bazel`. It checks that `@rules_dx//dx/launch:dx` is the prebuilt download and prints `0.0.1`, that topiary and progenitor are the prebuilt downloads, and on `windows-arm64` that the `pkl_lsp` natives jar packs the prebuilt tree-sitter DLLs. It skips releases whose tag does not start with `v`, such as `mirror-php-<version>`. To run it again:
+Publishing starts `release-consumer.yml`. On each platform it checks the attestations of the published archives, resolves `rules_dx` in a small consumer project, and checks that `dx` prints `0.0.1` and that the tools are the prebuilt downloads. The project uses the BCR once it lists the version, and until then a local registry made from the release files. To run it again:
 
 ```sh
 gh workflow run release-consumer.yml -f tag=v0.0.1
@@ -118,7 +113,7 @@ Wait until every `consumer` job is green.
 
 ## 7. Submit to the Bazel Central Registry
 
-Once every `consumer` job is green, the `bcr` job in `release-consumer.yml` opens a draft pull request on the BCR that adds `rules_dx` at the released version. It reads the module root from `.bcr/config.yml`. The `bcr` job skips `v0.0.*` tags, so a `v0.0.x` release ends at step 6 and its consumers resolve `rules_dx` from the release's `source.json`. The `bcr-ledger` job then records the pull request URL, `failed`, or `not-authorized` when the `bcr` job is skipped, in the run summary and the `bcr-ledger` artifact. The `bcr` job is the only way `rules_dx` is submitted to the BCR.
+Once every `consumer` job is green, the `bcr` job in `release-consumer.yml` opens a draft pull request on the BCR that adds `rules_dx` at the released version. It reads the module root from `.bcr/config.yml`. The `bcr` job skips `v0.0.*` tags, so a `v0.0.x` release ends at step 6 and its consumers resolve `rules_dx` from the release's `source.json`. The `bcr-ledger` job then records the pull request URL, `failed`, or `not-authorized` when the `bcr` job is skipped, in the run summary and the `bcr-ledger` artifact.
 
 Before the first release, the owner sets up two things once:
 
@@ -149,7 +144,7 @@ It submits nothing. A failure names the field that is missing or does not match 
 
 ## Release order with the rule-set modules
 
-PHP, Lua and Qt rules ship in-tree under `php/`, `lua/` and `qt/` and release with `rules_dx`; they need no steps of their own. A rule set that ships as its own module, such as `rules_php`, depends on `rules_dx`, and `rules_dx` depends on it. Release such a module in this order:
+The language directories in this repository release with `rules_dx` and need no steps of their own. A rule set that ships as its own module, such as `rules_php`, depends on `rules_dx`, and `rules_dx` depends on it. Release such a module in this order:
 
 1. Release `rules_dx` with the steps above and wait until its BCR pull request is merged. A `v0.0.x` release has no BCR pull request, so the rule sets wait for the first release the BCR lists.
 2. In the rule-set repository, set its `bazel_dep` on `rules_dx` to that release, then release the rule set to the BCR from its own `.bcr/` metadata. Its BCR presubmit builds the plain-Bazel fixture, with no `dx` CLI.
@@ -158,5 +153,3 @@ PHP, Lua and Qt rules ship in-tree under `php/`, `lua/` and `qt/` and release wi
 Versions are `0.x` semver. A minor release may change the API before `1.0`.
 
 While you work across both repositories you may point `rules_dx` at a local checkout of a rule set with `local_path_override`, or at an unreleased commit with `git_override`. Remove it before you tag: the `source` job fails and names the module.
-
-`rules_dx` users write only `bazel_dep(name = "rules_dx", ...)` and load `@rules_dx//<lang>:defs.bzl`. `dx upgrade` moves them to new rule-set releases through `rules_dx`.

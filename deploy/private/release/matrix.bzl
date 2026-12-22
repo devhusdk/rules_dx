@@ -1,6 +1,7 @@
 """Release matrix for the dx standalone archives: one cell per OS and CPU."""
 
 load("//core:platform_key.bzl", "exe_name", "platform_constraints", "platform_cpu")
+load("//core/modules:platforms.bzl", "GLIBC_FLOOR")
 load("//deploy/private:archive.bzl", "archive_filenames", "consumer_archive")
 load(":inventory.bzl", "shipped_inventory")
 load(":notice.bzl", "notice_bundle")
@@ -44,17 +45,13 @@ def _cell(os, arch, min_runtime):
     }
 
 RELEASE_MATRIX = [
-    _cell("linux", "x86_64", "glibc-2.28"),
-    _cell("linux", "arm64", "glibc-2.28"),
+    _cell("linux", "x86_64", "glibc-" + GLIBC_FLOOR),
+    _cell("linux", "arm64", "glibc-" + GLIBC_FLOOR),
     _cell("macos", "arm64", "macos-14.0"),
     _cell("macos", "x86_64", "macos-14.0"),
     _cell("windows", "x86_64", "windows-10"),
     _cell("windows", "arm64", "windows-10"),
 ]
-
-def release_matrix_names():
-    """Returns the ordered release cell names."""
-    return [cell["name"] for cell in RELEASE_MATRIX]
 
 def release_matrix_cell(name):
     """Returns one release cell by name, or None."""
@@ -62,13 +59,6 @@ def release_matrix_cell(name):
         if cell["name"] == name:
             return cell
     return None
-
-def release_matrix_error(name):
-    """Validates one matrix cell name."""
-    if release_matrix_cell(name) == None:
-        return ("release_matrix: unknown artifact '" + str(name) +
-                "': want one of " + ", ".join(release_matrix_names()))
-    return ""
 
 def release_cell_archive(cell):
     """Returns the archive file name of one release cell."""

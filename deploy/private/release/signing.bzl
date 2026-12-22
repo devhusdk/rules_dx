@@ -9,26 +9,17 @@ load("//deploy/private/release/cosign:cosign.bzl", "CosignInfo")
 
 visibility(["//deploy/private", "//deploy/private/install"])
 
-SIGNING_TRUST_ROOT = "https://tuf-repo-cdn.sigstore.dev"
 SIGNING_ISSUER = "https://token.actions.githubusercontent.com"
 
 SIGNING_COSIGN_VERSION = DATA["version"]
 
 _COSIGN = Label("//deploy/private/release/cosign")
-SIGNING_BUNDLE_MEDIA_TYPE = "application/vnd.dev.sigstore.bundle.v0.3+json"
 
 def signing_cosign_error(version):
     """Validates the expected cosign CLI version pin."""
     if version != SIGNING_COSIGN_VERSION:
         return ("signing: invalid cosign version '" + str(version) +
                 "': want '" + SIGNING_COSIGN_VERSION + "' (pinned)")
-    return ""
-
-def signing_bundle_media_error(media_type):
-    """Validates the expected Sigstore bundle media type."""
-    if media_type != SIGNING_BUNDLE_MEDIA_TYPE:
-        return ("signing: invalid bundle media type '" + str(media_type) +
-                "': want '" + SIGNING_BUNDLE_MEDIA_TYPE + "' (Sigstore bundle v0.3)")
     return ""
 
 def signing_identity_error(identity, issuer):
@@ -40,10 +31,6 @@ def signing_identity_error(identity, issuer):
         return ("signing: invalid issuer '" + str(issuer) +
                 "': want '" + SIGNING_ISSUER + "' (Sigstore keyless via GitHub OIDC)")
     return ""
-
-def signing_bundle_names(name):
-    """Returns the deterministic bundle output names."""
-    return (name + ".bundle", name + ".attestation")
 
 def _signing_config_impl(ctx):
     """Writes the owner-gated signing deploy config."""

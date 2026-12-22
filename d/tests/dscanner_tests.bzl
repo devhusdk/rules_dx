@@ -6,6 +6,8 @@ load("//core:platform_analysistest.bzl", "platform_analysistest")
 load("//core/testing:source_free_subject.bzl", "source_free_subject")
 load("//d/private/quality:d.bzl", "real_d_lint_aspect")
 
+visibility("private")
+
 _HOST = str(Label("//tools/platforms:macos_x86_64"))
 
 _test = platform_analysistest(

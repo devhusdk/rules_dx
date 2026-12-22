@@ -1,6 +1,12 @@
-module(name = "mid", version = "0.0.0")
+module(
+    name = "mid",
+    version = "0.0.0",
+)
 
 bazel_dep(name = "rules_dx")
 
 python = use_extension("@rules_dx//python:extensions.bzl", "python")
 python.toolchain(python_version = "0.0")
+
+dx_licenses = use_extension("@rules_dx//core:extensions.bzl", "dx_licenses")
+dx_licenses.accept(ids = ["unknown-license"])

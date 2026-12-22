@@ -4,6 +4,7 @@ use crate::{
     signing_run, signing_sign_argv, signing_sign_assets, signing_verify_argv, signing_version_ok,
 };
 use core::error::Error;
+use dx_path::host::host_filename;
 use std::path::Path;
 use std::path::PathBuf;
 
@@ -171,7 +172,7 @@ fn signing_live_enforces_pinned_cosign() {
         };
         (kind, err.to_string())
     });
-    let tool = |name: &str| scratch.path().join(name).join("sidecar");
+    let tool = |name: &str| scratch.path().join(name).join(host_filename("sidecar"));
     let stub_sha = dx_digest::sha256_file_hex(&tool("wrong-sha")).expect("hash stub");
     let (shown, bundle) = (&assets[0], outdir.join("artifact.bin.bundle"));
     let bundle = bundle.display();
@@ -361,7 +362,11 @@ fn signing_records_track_failure_and_partial() {
         format!(
             "signing: '{} verify-blob --bundle {} --certificate-identity ID --certificate-oidc-issuer ISS {second_shown}' \
              failed for {second_shown}: exit status: 1; bundle rejected, publishing nothing",
-            scratch.path().join("bad-second/sidecar").display(),
+            scratch
+                .path()
+                .join("bad-second")
+                .join(host_filename("sidecar"))
+                .display(),
             out.join("second.bin.bundle").display()
         )
     );

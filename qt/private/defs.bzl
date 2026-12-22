@@ -12,6 +12,7 @@ load(
     "dx_forward_data_attr",
     "dx_forwarded_runtime_providers",
     "dx_lcov_merger_attr",
+    "dx_pick_kwargs",
     "dx_quality_sources",
     "dx_run_env_attrs",
     "dx_run_environment",
@@ -371,12 +372,6 @@ def _library(name, srcs, hdrs, moc_hdrs, forms, resources, resource_prefix, tran
         visibility = ["//visibility:private"],
         **kwargs
     )
-    forward = {}
-    for key in ["aspect_hints", "testonly", "target_compatible_with"]:
-        if kwargs.get(key, None) != None:
-            forward[key] = kwargs[key]
-    if tags != None:
-        forward["tags"] = tags
     _qt_library_forward(
         name = name,
         srcs = srcs if owned else [],
@@ -387,7 +382,7 @@ def _library(name, srcs, hdrs, moc_hdrs, forms, resources, resource_prefix, tran
         generated = ":" + name + "_qt",
         upstream = ":" + name + "_upstream",
         visibility = visibility,
-        **forward
+        **dx_pick_kwargs(dict(kwargs, tags = tags), ("aspect_hints", "tags", "testonly", "target_compatible_with"))
     )
 
 def qt_cc_library(
@@ -561,6 +556,7 @@ def qt_rust_runtime(name, core, **kwargs):
     )
     _output_group(name + "_hdrs", ":" + name + "_files", "qt_rust_hdrs")
     _output_group(name + "_srcs", ":" + name + "_files", "qt_rust_srcs")
+    _system_headers(kwargs)
     _cc_library(
         name = name,
         srcs = [":" + name + "_srcs"],
@@ -568,8 +564,6 @@ def qt_rust_runtime(name, core, **kwargs):
         copts = _pic_copts(),
         includes = [name + "_files"],
         deps = [core],
-        # The Qt cells export their include paths as external ones, which a consumer without this feature compiles without.
-        features = ["external_include_paths"],
         alwayslink = True,
         linkstatic = True,
         linkopts = kwargs.pop("linkopts", []),
@@ -595,10 +589,7 @@ def qt_rust_cc_library(
     qt = qt or QT_REPOSITORY
     _gate(kwargs)
     testonly = kwargs.get("testonly", None)
-    shared = {}
-    for key in ["testonly", "target_compatible_with"]:
-        if kwargs.get(key, None) != None:
-            shared[key] = kwargs[key]
+    shared = dx_pick_kwargs(kwargs, ("testonly", "target_compatible_with"))
     _qt_rust_bridge(
         name = name + "_bridge",
         bridges = bridges,

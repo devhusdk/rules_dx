@@ -45,8 +45,9 @@ real_source_target(
     markdown_siblings = [
         "//docs:cli/commands/deploy.md",
         "//examples/shared-rust:README.md",
-        "//qt:README.md",
+        "//platforms:README.md",
         "//qt/tests/fixtures/qt_rust/app:BUILD.bazel",
+        "//qt:README.md",
     ],
     markdown_srcs = ["README.md"],
     tags = ["corpus"],

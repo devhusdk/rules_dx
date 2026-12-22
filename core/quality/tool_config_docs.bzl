@@ -6,8 +6,8 @@ load(":tools.bzl", "TOOLS")
 visibility(["//tools/docs/quality_configs"])
 
 _HEADER = [
-    "| Tool | Level | Native file(s) | Base | Config source | Shared with |",
-    "| --- | --- | --- | --- | --- | --- |",
+    "| Tool | Level | Native file(s) | Base | Config source |",
+    "| --- | --- | --- | --- | --- |",
 ]
 
 def _curated():
@@ -24,8 +24,6 @@ def _files(config):
     return ", ".join(["`*%s`" % suffix if suffix.startswith(".") else "`%s`" % suffix for suffix in config.suffixes])
 
 def _base(config):
-    if config.extends_syntax:
-        return "extends"
     if config.ext:
         return "override copy"
     return "none"
@@ -51,22 +49,16 @@ def default_tools_table():
 def tool_config_table():
     """Returns the generated table, one line per element."""
     curated = _curated()
-    shared = {}
-    for tool in TOOLS:
-        if tool.config.shared and tool.config.files:
-            shared.setdefault(tool.config.files[0], []).append(tool.id)
     rows = []
     for tool in sorted(TOOLS, key = lambda tool: tool.id):
         config = tool.config
         if config.kind == "none":
             continue
-        others = [id for id in shared.get(config.files[0] if config.files else "", []) if id != tool.id]
-        rows.append("| `%s` | %s | %s | %s | %s | %s |" % (
+        rows.append("| `%s` | %s | %s | %s | %s |" % (
             tool.id,
             "curated" if tool.id in curated else "catalog",
             _files(config),
             _base(config),
             config.config_source if config.ships_config else "",
-            ", ".join(["`%s`" % id for id in others]),
         ))
     return _HEADER + rows

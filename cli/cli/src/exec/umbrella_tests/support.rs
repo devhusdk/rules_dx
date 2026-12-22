@@ -11,6 +11,7 @@ use crate::exec::test_support::invocation;
 use alloc::rc::Rc;
 use core::cell::Cell;
 use core::cell::RefCell;
+use dx_error::code::ErrorCode;
 use dx_plan::args::Invocation;
 use dx_plan::plan::GENERATE_ENV_INTENDED;
 use dx_plan::plan::bundle_event_key;
@@ -279,6 +280,13 @@ pub(super) fn merged_runs(harness: &Harness) -> Vec<Value> {
         serde_json::json!("https://json.schemastore.org/sarif-2.1.0.json")
     );
     document["runs"].as_array().expect("runs").clone()
+}
+
+pub(super) fn collection_failed(message: &str) -> String {
+    format!(
+        "dx: collection_failed: {message}\n{}\n",
+        ErrorCode::CollectionFailed.next()
+    )
 }
 
 pub(super) fn without_phase_noise(err: &str) -> String {

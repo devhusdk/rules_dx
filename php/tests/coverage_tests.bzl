@@ -1,10 +1,12 @@
 """Analysis tests of php_test under coverage."""
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
-load("//core/testing:defs.bzl", "target_test")
+load("//core/testing:defs.bzl", "coverage_subject_settings", "target_test")
 load("//php/private:providers.bzl", "PhpTestInfo")
 
-_COVERAGE = {"//command_line_option:collect_code_coverage": True}
+visibility(["//php/tests/fixtures/runfiles"])
+
+_COVERAGE = coverage_subject_settings()
 
 def _runfile_paths(env):
     return [f.short_path for f in analysistest.target_under_test(env)[DefaultInfo].default_runfiles.files.to_list()]

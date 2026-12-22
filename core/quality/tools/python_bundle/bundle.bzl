@@ -1,5 +1,7 @@
 """Builds the relocatable archive of one core Python quality tool for one release platform."""
 
+visibility("private")
+
 def _impl(ctx):
     out = ctx.actions.declare_file(ctx.label.name + ".tar.gz")
     args = ctx.actions.args()

@@ -2,14 +2,12 @@ load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load(
     ":platforms_tests.bzl",
-    "hub_unit_tests",
     "libc_analysis_tests",
+    "move_analysis_tests",
+    "move_unit_tests",
     "names_unit_tests",
     "select_analysis_tests",
     "select_unit_tests",
-    "transition_analysis_tests",
-    "transition_unit_tests",
-    "unknown_current_tests",
 )
 
 names_unit_tests(
@@ -22,18 +20,13 @@ select_unit_tests(
     size = "small",
 )
 
-hub_unit_tests(
-    name = "hub_unit",
+move_unit_tests(
+    name = "move_unit",
     size = "small",
 )
 
-transition_unit_tests(
-    name = "transition_unit",
-    size = "small",
-)
-
-transition_analysis_tests(
-    name = "transition_analysis",
+move_analysis_tests(
+    name = "move_analysis",
     size = "small",
 )
 
@@ -44,11 +37,6 @@ select_analysis_tests(
 
 libc_analysis_tests(
     name = "libc_analysis",
-    size = "small",
-)
-
-unknown_current_tests(
-    name = "unknown_current",
     size = "small",
 )
 

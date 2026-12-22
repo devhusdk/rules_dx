@@ -1,13 +1,12 @@
 # gazelle:ignore
 
 load("@rules_rust//cargo:defs.bzl", "cargo_build_script")
-load("//android:defs.bzl", "android_native_library")
-load("//android/tests:defs_tests.bzl", "android_native_library_msvc_crt_tests")
+load("//android/tests:defs_tests.bzl", "native_lib_msvc_crt_tests")
 load("//android/tests:ndk_runtime_libs_tests.bzl", "ndk_stages_runtime_libs_test")
-load("//core:failure_test.bzl", "failure_test")
+load("//cc:defs.bzl", "cc_binary", "cc_library")
 load("//core:platform_key.bzl", "platform_constraints")
 load("//core/quality:fixtures.bzl", "real_source_target")
-load("//rust:defs.bzl", "rust_test")
+load("//rust:defs.bzl", "rust_static_library", "rust_test")
 
 package(
     default_testonly = True,
@@ -26,49 +25,50 @@ cargo_build_script(
     version = "0.1.0",
 )
 
-android_native_library(
-    name = "native_lib",
-    hdrs = ["native.h"],
+rust_static_library(
+    name = "native_lib_rust",
+    srcs = ["src/lib.rs"],
     allow_unsafe_code = True,
-    c_srcs = ["native.c"],
-    copts = ["-DNATIVE_OFFSET=7"],
     crate_features = ["neon"],
     crate_name = "native_lib",
-    rust_srcs = ["src/lib.rs"],
     rustc_flags = ["--cfg=dx_native_lib_cfg_probe"],
-    deps = [":native_lib_build_script"],
+    deps = [
+        ":native_lib_build_script",
+        ":native_lib_cc",
+    ],
+    alwayslink = select({
+        "@platforms//os:android": True,
+        "//conditions:default": False,
+    }),
 )
 
-android_native_library(
-    name = "api34",
+cc_library(
+    name = "native_lib_cc",
+    srcs = ["native.c"],
     hdrs = ["native.h"],
-    allow_unsafe_code = True,
-    api_level = 34,
-    c_srcs = ["native.c"],
     copts = ["-DNATIVE_OFFSET=7"],
-    crate_name = "api34",
-    rust_srcs = ["src/lib.rs"],
-    tags = ["dx_probe"],
-    deps = [":native_lib_build_script"],
 )
 
-android_native_library(
-    name = "bad_api",
-    hdrs = ["native.h"],
-    allow_unsafe_code = True,
-    api_level = 29,
-    c_srcs = ["native.c"],
-    copts = ["-DNATIVE_OFFSET=7"],
-    crate_name = "bad_api",
-    rust_srcs = ["src/lib.rs"],
+cc_binary(
+    name = "native_lib_link",
+    linkshared = True,
+    deps = [":native_lib_rust"],
+)
+
+cc_binary(
+    name = "native_lib_device",
+    linkshared = True,
+    platforms = ["android_arm64"],
     tags = ["manual"],
-    deps = [":native_lib_build_script"],
+    deps = [":native_lib_rust"],
 )
 
-failure_test(
-    name = "bad_api_test",
-    expected_failure_substring = "api_level 29 is below 31",
-    target = ":bad_api_device",
+cc_binary(
+    name = "native_lib_emulator",
+    linkshared = True,
+    platforms = ["android_x86_64"],
+    tags = ["manual"],
+    deps = [":native_lib_rust"],
 )
 
 ndk_stages_runtime_libs_test(
@@ -86,7 +86,7 @@ ndk_stages_runtime_libs_test(
     target_under_test = ":native_lib_cc_upstream",
 )
 
-android_native_library_msvc_crt_tests(
+native_lib_msvc_crt_tests(
     name = "native_lib_msvc_crt_tests",
     target = ":native_lib_link",
 )
@@ -105,19 +105,18 @@ rust_test(
     crate_name = "native_lib_arch_test",
     crate_root = "arch_test.rs",
     data = [
-        ":api34_device",
         ":native_lib_device",
         ":native_lib_emulator",
-        "@android_ndk_toolchain//:llvm_readelf",
     ],
     env = {
-        "DX_API34_SO": "$(rlocationpath :api34_device)",
         "DX_DEVICE_SO": "$(rlocationpath :native_lib_device)",
         "DX_EMULATOR_SO": "$(rlocationpath :native_lib_emulator)",
-        "DX_READELF": "$(rlocationpath @android_ndk_toolchain//:llvm_readelf)",
     },
     target_compatible_with = platform_constraints("linux_x86_64"),
-    deps = ["//tools/testing:dx_testing"],
+    deps = [
+        "//tools/testing:dx_testing",
+        "//tools/testing:dx_testing_artifacts",
+    ],
 )
 
 real_source_target(

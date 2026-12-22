@@ -65,9 +65,7 @@ jobs:
         if: ${{ github.event_name == 'pull_request' }}
         env:
           GITHUB_BASE_REF: ${{ github.base_ref }}
-        run: |
-          git update-ref "refs/remotes/origin/$GITHUB_BASE_REF" 'HEAD^1'
-          git symbolic-ref refs/remotes/origin/HEAD "refs/remotes/origin/$GITHUB_BASE_REF"
+        run: bash tools/ci/check_job/pin_base.sh
       - name: Print disk at the start of the job
         run: df -h
       - id: setup
@@ -90,18 +88,10 @@ jobs:
       - name: Wait for the Bazel server to finish writing the profiles
         if: ${{ always() && steps.setup.outcome == 'success' }}
         timeout-minutes: 2
-        run: bazel shutdown
+        run: bazel version
       - name: Collect the Bazel server logs when dx check failed
         if: ${{ failure() && steps.setup.outcome == 'success' }}
-        run: |
-          logs="$RUNNER_TEMP/bazel-server-logs"
-          mkdir -p "$logs"
-          base="$(cat "$RUNNER_TEMP/dx-output-base")"
-          for log in "$base/server/jvm.out" "$base"/java.log.*; do
-            if [ -f "$log" ]; then
-              cp "$log" "$logs/"
-            fi
-          done
+        run: bash tools/ci/check_job/server_logs.sh
       - name: Upload the Bazel server logs when dx check failed
         if: ${{ failure() && steps.setup.outcome == 'success' }}
         uses: ./.github/actions/upload-scanned
@@ -112,45 +102,32 @@ jobs:
         if: ${{ always() }}
         env:
           DX_RESULTS_DIR: ${{ runner.temp }}/dx-test-results
-        run: |
-          mkdir -p "${DX_RESULTS_DIR}"
-          tools/ci/test_timings.sh "${DX_RESULTS_DIR}" 25 >> "${GITHUB_STEP_SUMMARY}"
+        run: tools/ci/test_timings.sh "$DX_RESULTS_DIR" 25 >> "$GITHUB_STEP_SUMMARY"
       - name: Upload the test timings
         if: ${{ always() }}
         uses: ./.github/actions/upload-scanned
         with:
           name: test-timings-${{ env.ARTIFACT_SUFFIX }}
           path: ${{ runner.temp }}/dx-test-results
-      - name: Check the Bazel profiles hold no secret
-        id: scan-profiles
-        if: ${{ always() }}
-        uses: ./.github/actions/assert-no-secret
-        with:
-          path: ${{ runner.temp }}/dx-profiles
       - name: Upload the Bazel profiles
-        if: ${{ always() && steps.scan-profiles.outcome == 'success' }}
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ always() }}
+        uses: ./.github/actions/upload-scanned
         with:
           name: bazel-profiles-${{ env.ARTIFACT_SUFFIX }}
           path: ${{ runner.temp }}/dx-profiles
-          if-no-files-found: ignore
-          retention-days: 7
+      - name: Collect the test logs when dx check failed
+        if: ${{ failure() }}
+        run: bash tools/ci/check_job/test_logs.sh
       - name: Upload the test logs when dx check failed
         if: ${{ failure() }}
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        uses: ./.github/actions/upload-scanned
         with:
           name: test-logs-${{ env.ARTIFACT_SUFFIX }}
-          path: bazel-testlogs/**/test.log
-          if-no-files-found: ignore
-          retention-days: 7
+          path: ${{ runner.temp }}/test-logs
       - name: Fail if building rewrote the committed .dx
         uses: ./.github/actions/assert-clean-tree
         with:
           path: .dx
       - name: Print disk at the end of the job
         if: ${{ always() }}
-        run: |
-          df -h
-          if [ "$RUNNER_OS" = Linux ]; then
-            sudo du -xsh /var/tmp/dx-nested /home/runner/.cache /home/runner/work /mnt/dx 2>/dev/null || true
-          fi
+        run: df -h

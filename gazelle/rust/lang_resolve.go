@@ -457,7 +457,7 @@ func setCargoAttrs(r *rule.Rule, manifest *cargoManifest, includeDev bool, used,
 	picked, _, _ := externalDepsUsed(manifest, includeDev, used, libNames)
 	deps := crateDepsCall{call: cargoCall("all_crate_deps", includeDev), external: external, unused: len(picked) == 0, exact: exact, owned: owned}
 	r.SetAttr("deps", deps)
-	setAliasesAttr(r, manifest, cargoCall("aliases", includeDev))
+	setAliasesForRenamedOrPathDeps(r, manifest, cargoCall("aliases", includeDev))
 	return cargoDeps{owned: owned, dropCall: deps.dropsHandCall()}
 }
 
@@ -510,11 +510,10 @@ func setScriptAttrs(r *rule.Rule, manifest *cargoManifest) {
 		call.name = "all_crate_deps"
 		r.SetAttr("deps", crateDepsCall{call: call, external: true})
 	}
-	setAliasesAttr(r, manifest, cargoBuildCall())
+	setAliasesForRenamedOrPathDeps(r, manifest, cargoBuildCall())
 }
 
-// setAliasesAttr sets aliases only for renamed or path dependencies.
-func setAliasesAttr(r *rule.Rule, manifest *cargoManifest, call cargoCallExpr) {
+func setAliasesForRenamedOrPathDeps(r *rule.Rule, manifest *cargoManifest, call cargoCallExpr) {
 	for _, deps := range []map[string]cargoDependency{manifest.normalDeps, manifest.devDeps, manifest.buildDeps} {
 		for _, dep := range deps {
 			if dep.renamed || !dep.external {
@@ -719,11 +718,11 @@ func (l *rustLang) Resolve(c *config.Config, ix *resolve.RuleIndex, _ *repo.Remo
 			}
 		}
 		if len(set) > 0 {
-			platform[constraint] = sortedKeys(set)
+			platform[constraint] = slices.Sorted(maps.Keys(set))
 		}
 	}
-	labels := sortedKeys(deps)
-	android := sortedKeys(androidDeps)
+	labels := slices.Sorted(maps.Keys(deps))
+	android := slices.Sorted(maps.Keys(androidDeps))
 	if len(labels) == 0 && len(android) == 0 && len(platform) == 0 {
 		return
 	}
@@ -748,10 +747,6 @@ func (l *rustLang) Resolve(c *config.Config, ix *resolve.RuleIndex, _ *repo.Remo
 	default:
 		r.SetAttr("deps", depsConcatExpr{base: existing, extra: labels, policy: policy})
 	}
-}
-
-func sortedKeys(m map[string]bool) []string {
-	return slices.Sorted(maps.Keys(m))
 }
 
 func addLocalDep(deps map[string]bool, from label.Label, name string) {

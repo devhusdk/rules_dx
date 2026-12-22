@@ -8,7 +8,6 @@ package(default_visibility = ["//visibility:public"])
 
 exports_files([
     "BUILD.bazel",
-    "archives.bzl",
     "cells.bzl",
     "php.bzl",
     "repos.bzl",

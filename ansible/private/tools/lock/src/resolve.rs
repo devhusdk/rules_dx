@@ -10,18 +10,6 @@ pub const SOURCE: &str =
 #[derive(Clone, Copy, Debug)]
 pub struct Ansible;
 
-impl Ansible {
-    #[must_use]
-    #[inline]
-    pub fn spec(hub: &dx_families::Hub) -> Spec {
-        Spec {
-            ecosystem: hub.ecosystem.clone(),
-            manifest: vec![hub.manifest.clone()],
-            state: hub.state.iter().cloned().collect(),
-        }
-    }
-}
-
 impl Resolver for Ansible {
     #[inline]
     fn resolve(&self, scratch: &Scratch, _old: Option<&Lock>) -> Result<Resolution, Error> {
@@ -172,6 +160,6 @@ pub fn run_process(args: &[String]) -> i32 {
     let Some(hub) = dx_families::hub("ansible") else {
         return dx_lock::missing_hub("ansible");
     };
-    let spec = Ansible::spec(hub);
+    let spec = Spec::from(hub);
     dx_lock::run_process(&spec, &Ansible, args)
 }

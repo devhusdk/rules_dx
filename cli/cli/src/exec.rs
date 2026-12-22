@@ -395,6 +395,7 @@ fn dispatch_inner(invocation: &Invocation, env: Env<'_>) -> i32 {
         Command::Clean => dx_exec_clean::execute_clean(
             invocation,
             env,
+            &|name| env::var_os(name),
             dx_atomic_fs::commit::DEFAULT_COMMIT_LOCK_TIMEOUT,
         ),
         Command::Lock => dx_exec_lock::execute_lock(invocation, env),

@@ -17,7 +17,7 @@ mod tests {
 
     const CHILDREN: i32 = 4;
     const VERSION: &str = "1.2.3";
-    const SPEC: &str = r#"{"binary": "bazel-bin/cli/cli/dx", "flags": ".dx/local/shim_flags.json", "target": "//cli/cli:dx"}"#;
+    const SPEC: &str = r#"{"binary": "bazel-bin/cli/cli/dx", "flags": ".cache/dx/shim_flags.json", "target": "//cli/cli:dx"}"#;
 
     struct Fixture {
         cache: dx_test_scratch::TempDir,

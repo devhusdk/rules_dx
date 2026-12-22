@@ -257,7 +257,7 @@ dx security --verify dx-linux-x86_64.tar.gz --repo devhusdk/rules_dx --bundle dx
 - yanked versions for each locked cargo crate and `uv` package;
 - the trivy database, when the scope holds `oci_deploy` targets.
 
-The data lands in `.dx/local/advisory/<YYYY-MM-DD>/`, named by today's UTC date. Later runs that day reuse it. A download that day removes the same file from older days.
+The data lands in `.cache/dx/advisory/<YYYY-MM-DD>/`, named by today's UTC date. Later runs that day reuse it. A download that day removes the same file from older days.
 
 - A download or conversion that fails is `advisory_refresh_failed`. The run is never clean.
 - `--offline` downloads nothing and uses the newest day on disk that has the file. With none, it fails with `offline_required`.

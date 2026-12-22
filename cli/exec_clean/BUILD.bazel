@@ -20,6 +20,7 @@ rust_library(
         "//cli/path:dx_path",
         "//cli/plan:dx_plan",
         "//cli/process:dx_process",
+        "//cli/shim:dx_shim",
         "//cli/worktree:dx_worktree",
     ],
 )
@@ -41,6 +42,7 @@ rust_test(
         "//cli/path:dx_path",
         "//cli/plan:dx_plan",
         "//cli/process:dx_process",
+        "//cli/shim:dx_shim",
         "//cli/test_git:dx_test_git",
         "//cli/test_scratch:dx_test_scratch",
         "//cli/worktree:dx_worktree",

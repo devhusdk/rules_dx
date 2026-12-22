@@ -230,7 +230,7 @@ fn fresh_clone_regenerates_dx_on_first_command() {
     let generated = || {
         let mut files = BTreeMap::new();
         tree(&dot_dx, &root, &mut files);
-        files.retain(|path, _| !path.starts_with(".dx/local"));
+        files.retain(|path, _| !path.starts_with(".cache/dx"));
         files
     };
     let before = generated();
@@ -310,7 +310,7 @@ fn init_is_idempotent_for_a_language_alone(name: &str, text: &str) {
     let after = snapshot(&root);
     let changed: Vec<_> = after
         .iter()
-        .filter(|&(path, bytes)| !path.starts_with(".dx/local") && before.get(path) != Some(bytes))
+        .filter(|&(path, bytes)| !path.starts_with(".cache/dx") && before.get(path) != Some(bytes))
         .map(|(path, _)| path)
         .collect();
     assert!(

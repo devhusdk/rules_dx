@@ -71,5 +71,5 @@ build:linux --//rust/private/toolchain:test_browser=firefox
 
 build --//ruby/private/quality:rubocop=@gems//bin:rubocop
 
-try-import %workspace%/.dx/local/remote_cache.bazelrc
+try-import %workspace%/.cache/dx/remote_cache.bazelrc
 try-import %workspace%/user.bazelrc

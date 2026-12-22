@@ -299,18 +299,19 @@ fn another_live_agent_in_the_same_session_cannot_release_or_reuse_the_slot_witho
 }
 
 #[test]
-fn release_refuses_user_data_under_dx_local() {
-    let fixture = Fixture::new();
-    let pool = fixture.pool();
-    let host = FakeHost::new();
-    host.live(10);
-    let me = who("s1", 10);
-    let added = ops::add(&pool, &host, &me, &create("feature/a")).expect("a");
-    fs::create_dir_all(added.path.join(".dx/local/notes")).expect("notes dir");
-    commit_in(&added.path, ".dx/bazelrc");
-    fs::write(added.path.join(".dx/local/notes/todo.txt"), "x\n").expect("notes");
-    let refused = ops::release(&pool, &host, &me, &added.path, false).expect_err("kept");
-    assert_eq!(refused.code, ErrorCode::DirtySlot);
+fn release_refuses_user_data_that_git_does_not_ignore() {
+    for data in [".cache/dx/notes/todo.txt", ".dx/local/fuzz/crash"] {
+        let fixture = Fixture::new();
+        let pool = fixture.pool();
+        let host = FakeHost::new();
+        host.live(10);
+        let me = who("s1", 10);
+        let added = ops::add(&pool, &host, &me, &create("feature/a")).expect("a");
+        commit_in(&added.path, ".dx/bazelrc");
+        dx_testing::write(&added.path.join(data), "x\n");
+        let refused = ops::release(&pool, &host, &me, &added.path, false).expect_err("kept");
+        assert_eq!(refused.code, ErrorCode::DirtySlot, "{data}");
+    }
 }
 
 #[test]

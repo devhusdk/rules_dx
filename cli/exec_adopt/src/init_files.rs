@@ -335,12 +335,12 @@ pub(super) fn apply(
         .is_ok_and(|text| !dx_adopt::bazelignore_covers_dx(&text))
     {
         notes.push(format!(
-            "{prefix}.bazelignore lacks .dx/local; add the dx lines so Bazel skips dx state"
+            "{prefix}.bazelignore lacks .cache/dx; add the dx lines so Bazel skips dx state"
         ));
     }
     if dx_adopt::dx_config_git_ignored(root) {
         notes.push(format!(
-            "{prefix}.gitignore hides generated .dx files; ignore only /.dx/local/ so the others are committed"
+            "{prefix}.gitignore hides generated .dx files; ignore only /.cache/dx/ so the others are committed"
         ));
     }
     applied.wrote.extend(prefixed(own.wrote));

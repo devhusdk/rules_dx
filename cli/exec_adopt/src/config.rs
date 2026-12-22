@@ -317,9 +317,9 @@ mod tests {
         ("a.py", ""),
         ("b.hs", ""),
         ("ruff.toml", "[lint]\nignore = [\"E501\"]\n"),
-        (".dx/local/config/ruff/base.toml", "[lint]\n"),
-        (".dx/local/config/hlint/base.yaml", "- warn: {name: x}\n"),
-        (".dx/local/config/stylelint/base.json", "{}\n"),
+        (".cache/dx/config/ruff/base.toml", "[lint]\n"),
+        (".cache/dx/config/hlint/base.yaml", "- warn: {name: x}\n"),
+        (".cache/dx/config/stylelint/base.json", "{}\n"),
     ];
 
     fn workspace(files: &[(&str, &str)]) -> dx_test_scratch::TempDir {
@@ -348,11 +348,11 @@ mod tests {
         let (code, out) = run(scratch.path(), &["config"]);
         assert_eq!(code, 0i32, "{out}");
         assert!(
-            out.contains("tombi  -  dx base .dx/local/config/tombi/base.toml\n"),
+            out.contains("tombi  -  dx base .cache/dx/config/tombi/base.toml\n"),
             "{out}"
         );
         assert!(
-            out.contains("ruff  ruff.toml  override of .dx/local/config/ruff/base.toml\n"),
+            out.contains("ruff  ruff.toml  override of .cache/dx/config/ruff/base.toml\n"),
             "{out}"
         );
         assert!(!out.contains("edited"), "{out}");
@@ -365,7 +365,7 @@ mod tests {
         let scratch = workspace(&files);
         let (_, out) = run(scratch.path(), &["config"]);
         assert!(
-            out.contains("ruff  ruff.toml  override of .dx/local/config/ruff/base.toml  edited\n"),
+            out.contains("ruff  ruff.toml  override of .cache/dx/config/ruff/base.toml  edited\n"),
             "{out}"
         );
     }
@@ -377,9 +377,9 @@ mod tests {
         let scratch = workspace(&files);
         let (code, out) = run(scratch.path(), &["config", "hlint"]);
         assert_eq!(code, 0i32);
-        assert_eq!(out, ".hlint.yaml\n.dx/local/config/hlint/base.yaml\n");
+        assert_eq!(out, ".hlint.yaml\n.cache/dx/config/hlint/base.yaml\n");
         let (_, out_2) = run(scratch.path(), &["config", "ruff"]);
-        assert_eq!(out_2, "ruff.toml\n.dx/local/config/ruff/base.toml\n");
+        assert_eq!(out_2, "ruff.toml\n.cache/dx/config/ruff/base.toml\n");
     }
 
     #[test]
@@ -416,7 +416,7 @@ mod tests {
         dx_test_git::init_main(scratch.path(), scratch.path());
         let (code, out) = run(scratch.path(), &["config", "override", "hlint"]);
         assert_eq!(code, 0i32, "{out}");
-        let sha = git(&["hash-object", ".dx/local/config/hlint/base.yaml"]);
+        let sha = git(&["hash-object", ".cache/dx/config/hlint/base.yaml"]);
         let text = fs::read_to_string(scratch.path().join(".hlint.yaml")).expect("root");
         assert_eq!(
             text,
@@ -484,7 +484,7 @@ mod tests {
         assert_eq!(event["role"], "root");
         assert_eq!(
             event["base"],
-            "override of .dx/local/config/hlint/base.yaml"
+            "override of .cache/dx/config/hlint/base.yaml"
         );
         assert!(event.get("patch").is_none(), "{out}");
         assert!(scratch.path().join(".hlint.yaml").is_file());

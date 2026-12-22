@@ -171,7 +171,7 @@ mod tests {
         assert!(out.contains("MODULE.bazel"), "{out}");
         assert_eq!(
             next_steps(&err),
-            ["run `dx sync` to fill .dx/local, then `direnv allow`"],
+            ["run `dx sync` to fill .cache/dx, then `direnv allow`"],
             "{err}"
         );
         assert_eq!(dx_notes(&err), Vec::<&str>::new(), "{err}");

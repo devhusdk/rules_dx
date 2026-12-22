@@ -4,7 +4,7 @@ use std::fs;
 use dx_adopt::SourceTree;
 use dx_adopt::preset::BAZELRC;
 use dx_output::{DiagnosticEvent, Severity};
-use dx_path::state::{LOCAL_DIR, PRESET};
+use dx_path::state::{DX_DIR, LOCAL_DIR, PRESET};
 use dx_plan::resolve::QueryRunner;
 use dx_shipped_configs::SHIPPED_CONFIGS;
 
@@ -41,7 +41,8 @@ pub(crate) fn findings(
             "--cached",
             "--modified",
             "--",
-            ".dx",
+            DX_DIR,
+            LOCAL_DIR,
             BAZELRC,
         ],
     ) else {
@@ -168,7 +169,7 @@ mod tests {
             dx_test_scratch::write(&root, "MODULE.bazel", "").unwrap();
             dx_test_scratch::write(&root, "dx.toml", "").unwrap();
             dx_test_scratch::write(&root, "pkg/a.py", "").unwrap();
-            dx_test_scratch::write(&root, ".gitignore", "/.dx/local/\n").unwrap();
+            dx_test_scratch::write(&root, ".gitignore", "/.cache/dx/\n").unwrap();
             let _unused2 = dx_generate::sync(&root, SHIPPED_CONFIGS, &mut || {
                 dx_adopt::detected_families(&SourceTree::changing(&root))
             })

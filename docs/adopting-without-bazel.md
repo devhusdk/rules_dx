@@ -75,10 +75,10 @@ JavaScript and TypeScript lint default is `biome`.
 
 ## Editors
 
-Run `dx sync`. It fills `.dx/local/ide/`, which the Python and TypeScript
+Run `dx sync`. It fills `.cache/dx/ide/`, which the Python and TypeScript
 settings in `.vscode/settings.json` point at. rust-analyzer uses the rules_rust
 discover and flycheck launchers that `dx sync` copies to
-`.dx/local/ide/rust_analyzer/`. Other editors are on the
+`.cache/dx/ide/rust_analyzer/`. Other editors are on the
 [Editors](editors.md) page.
 
 ## What to commit

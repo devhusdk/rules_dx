@@ -49,7 +49,7 @@ struct Engine<'plan> {
     plan: &'plan Plan,
     scratch_parent: PathBuf,
     timeout: Duration,
-    tool_files: Vec<Vec<(String, Vec<u8>)>>,
+    tool_files: Vec<Vec<(String, PathBuf)>>,
 }
 
 #[derive(Clone, Copy)]
@@ -165,9 +165,7 @@ impl Engine<'_> {
         for (path, text) in &self.context {
             let _staged = Self::write(&scratch, tool, path, text.as_bytes())?;
         }
-        for pair in self.tool_files.get(index).into_iter().flatten() {
-            let _staged = Self::write(&scratch, tool, &pair.0, &pair.1)?;
-        }
+        self.stage_tool_files(index, &scratch, tool)?;
         let root = utf8_root(&scratch)?.to_owned();
         let layout = match stage.check_budget {
             Some(budget) => self.batches(&[&first.command], budget, &root, &files)?,
@@ -401,9 +399,7 @@ impl Engine<'_> {
         for path in &stage.placeholders {
             let _staged = Self::write(&scratch, tool, path, b"")?;
         }
-        for pair in self.tool_files.get(index).into_iter().flatten() {
-            let _staged = Self::write(&scratch, tool, &pair.0, &pair.1)?;
-        }
+        self.stage_tool_files(index, &scratch, tool)?;
         Ok(Session {
             live: Vec::new(),
             scratch,
@@ -855,6 +851,20 @@ impl Engine<'_> {
         Ok(failing)
     }
 
+    fn stage_tool_files(
+        &self,
+        index: usize,
+        scratch: &Scratch,
+        tool: &str,
+    ) -> Result<(), ExecError> {
+        for pair in self.tool_files.get(index).into_iter().flatten() {
+            let _staged = scratch.copy(&pair.0, &pair.1).map_err(|err| {
+                failed(tool, format!("cannot stage tool file {:?}: {err}", pair.0))
+            })?;
+        }
+        Ok(())
+    }
+
     fn write(scratch: &Scratch, tool: &str, rel: &str, bytes: &[u8]) -> Result<String, ExecError> {
         let written = scratch
             .write(rel, bytes)
@@ -1088,26 +1098,20 @@ fn argv_units(argv: &[String]) -> (usize, usize) {
     })
 }
 
-fn read_tool_files(stage: &Stage) -> Result<Vec<(String, Vec<u8>)>, ExecError> {
+fn tool_files(stage: &Stage) -> Result<Vec<(String, PathBuf)>, ExecError> {
     let mut out = Vec::with_capacity(stage.tool_files.len());
     for pair in &stage.tool_files {
         let (rel, path) = (&pair.0, Path::new(&pair.1));
-        let read = if path.is_dir() {
-            directory_files(rel, path).and_then(|files| {
-                for (child_rel, child) in files {
-                    out.push((child_rel, fs::read(child)?));
-                }
-                Ok(())
-            })
+        if path.is_dir() {
+            out.extend(directory_files(rel, path).map_err(|err| {
+                failed(
+                    &stage.tool,
+                    format!("cannot read tool directory {rel:?}: {err}"),
+                )
+            })?);
         } else {
-            fs::read(path).map(|bytes| out.push((rel.clone(), bytes)))
-        };
-        read.map_err(|err| {
-            ExecError(format!(
-                "cannot read tool file {rel:?} for {:?}: {err}",
-                stage.tool
-            ))
-        })?;
+            out.push((rel.clone(), path.to_path_buf()));
+        }
     }
     Ok(out)
 }
@@ -1143,7 +1147,7 @@ pub(crate) fn execute(
         tool_files: plan
             .stages
             .iter()
-            .map(read_tool_files)
+            .map(tool_files)
             .collect::<Result<_, _>>()?,
     };
     let mut runs = Vec::new();

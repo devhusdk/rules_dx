@@ -638,6 +638,22 @@ fn clamp_to_text(finding: &mut Finding, text: &str) {
     finding.start.column = column_width(body, encoding) + 1;
 }
 
+fn clamp_to_line(finding: &mut Finding, text: &str) {
+    let Place::Range { start, .. } = finding.place() else {
+        return;
+    };
+    let encoding = finding.encoding;
+    if line_col_to_byte(text, start.line, start.column, encoding).is_some() {
+        return;
+    }
+    let line = usize::try_from(start.line - 1)
+        .ok()
+        .and_then(|index| text.lines().nth(index));
+    if let Some(line) = line {
+        finding.start.column = column_width(line, encoding) + 1;
+    }
+}
+
 fn dart(
     tool_id: &str,
     parser: &str,
@@ -1927,10 +1943,12 @@ pub fn place(
             path: workspace.to_owned(),
         })?;
         let mut finding = Cow::Borrowed(&each.finding);
-        if tool_id == "cue"
-            && let Some(source) = files.get(workspace)
-        {
-            clamp_to_text(finding.to_mut(), source);
+        if let Some(source) = files.get(workspace) {
+            match tool_id {
+                "actionlint" => clamp_to_line(finding.to_mut(), source),
+                "cue" => clamp_to_text(finding.to_mut(), source),
+                _ => {}
+            }
         }
         diagnostics.push(
             place_finding_with(&finding, workspace, text, |file| {

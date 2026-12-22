@@ -1,4 +1,4 @@
-Upstream: bazel-contrib/rules_ruby#463
+Upstream: bazel-contrib/rules_ruby#463, held (bazel-contrib/rules_ruby)
 diff --git a/ruby/private/bundle_install.bzl b/ruby/private/bundle_install.bzl
 index d5212aa..8150aa9 100644
 --- a/ruby/private/bundle_install.bzl

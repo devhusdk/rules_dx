@@ -102,7 +102,7 @@ impl Host for Answering {
         self.calls.borrow_mut().push(argv.to_vec());
         Ok(
             (argv.get(1).map(OsString::as_os_str) == Some("hosted".as_ref())).then(|| Output {
-                exit: Ok(7),
+                exit: Ok(2),
                 stderr: b"from host".to_vec(),
                 stdout: argv.get(2).map_or_else(Vec::new, |arg| {
                     arg.to_string_lossy().into_owned().into_bytes()
@@ -149,7 +149,7 @@ fn the_host_runs_what_it_answers_and_the_rest_is_spawned() {
     assert_eq!(
         runs,
         [
-            (Some(7i32), file.as_bytes(), false),
+            (Some(2i32), file.as_bytes(), false),
             (Some(1i32), finding.as_bytes(), true),
         ]
     );

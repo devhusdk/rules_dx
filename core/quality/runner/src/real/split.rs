@@ -498,7 +498,10 @@ fn split_stage_in(
             .and_then(Option::as_ref)
             .map_or((tool_id, tool), |own| (own.0, &own.1));
         step.command = planned_command(step_tool_id, step_tool, found, root)?;
-        step.results = tool_env::check_results(ran_tool_id(step_tool_id, step_tool, found));
+        step.results = tool_env::check_results(
+            ran_tool_id(step_tool_id, step_tool, found),
+            tool_env::subcommand(&found.argv),
+        );
         step.files = checked.get(at).cloned().flatten();
         step.rendered = rendered.get(at).cloned().flatten();
         step.if_ok = if_ok.get(at).copied().unwrap_or_default();

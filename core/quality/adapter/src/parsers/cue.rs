@@ -9,8 +9,8 @@ use crate::ToolSeverity;
 
 const TOOL: &str = "cue";
 const DISJUNCTION: &str = "empty disjunction";
-const VALUE_ERRORS: [&str; 2] = [DISJUNCTION, "structural cycle"];
-const MODULE_ERRORS: [&str; 4] = [
+pub const VALUE_ERRORS: [&str; 2] = [DISJUNCTION, "structural cycle"];
+pub const MODULE_ERRORS: [&str; 4] = [
     "invalid module file ",
     "language version ",
     "module replace for ",

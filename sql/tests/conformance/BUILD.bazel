@@ -27,6 +27,13 @@ sql_library(
     tags = ["manual"],
 )
 
+sql_library(
+    name = "long_line",
+    srcs = ["long_line.sql"],
+    dialect = "postgresql",
+    tags = ["manual"],
+)
+
 dx_conformance_suite(
     name = "",
     size = "small",

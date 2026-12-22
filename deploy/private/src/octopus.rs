@@ -494,7 +494,7 @@ fn octopus_rerun_hint(step: OctopusStep, name: &str, spec: &OctopusDrop<'_>) -> 
 
 fn octopus_live_refusal(version: &str, server: &str) -> Option<String> {
     if let Some(refusal) = placeholder_refusal("octopus_deploy", version) {
-        return Some(refusal);
+        return Some(refusal.to_string());
     }
     if server.is_empty() || server == "https://octopus.example.invalid" {
         return Some(

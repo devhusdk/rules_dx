@@ -1,4 +1,3 @@
-use super::lock_resolvers::composer_set;
 use super::*;
 
 #[test]
@@ -206,7 +205,7 @@ fn a_piped_check_with_a_remembered_set_replays_the_clean_check_of_a_terminal() {
 
 #[test]
 fn a_clean_check_skips_the_wiring_and_probes_no_resolver() {
-    let (mut harness, hub) = composer_set("generate-clean-notes");
+    let (mut harness, hub) = Harness::composer_lock("generate-clean-notes");
     write_settled(&harness, &format!("php/{}", hub.manifest), "{}");
     harness.intended = Some(intended_witness("check", true, "", ""));
     let mut launches = Vec::new();

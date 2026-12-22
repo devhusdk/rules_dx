@@ -9,15 +9,6 @@ use dx_process_core::capture::run_captured;
 
 const TOOL_TIMEOUT: Duration = Duration::from_mins(30);
 
-#[derive(Debug, PartialEq, Eq)]
-#[non_exhaustive]
-pub struct Failure {
-    pub code: u8,
-    pub message: String,
-}
-
-pub type Outcome = Result<u8, Failure>;
-
 #[derive(Debug)]
 pub struct Captured {
     pub code: Option<i32>,
@@ -38,36 +29,6 @@ impl Captured {
 
     pub(crate) fn success(&self) -> bool {
         self.code == Some(0)
-    }
-}
-
-pub(crate) fn usage<S>(message: S) -> Failure
-where
-    S: Into<String>,
-{
-    Failure {
-        code: 2,
-        message: message.into(),
-    }
-}
-
-pub(crate) fn reject<S>(message: S) -> Failure
-where
-    S: Into<String>,
-{
-    Failure {
-        code: 1,
-        message: message.into(),
-    }
-}
-
-pub(crate) fn missing<S>(message: S) -> Failure
-where
-    S: Into<String>,
-{
-    Failure {
-        code: 127,
-        message: message.into(),
     }
 }
 
@@ -95,15 +56,7 @@ pub(crate) fn runnable(path: &Path) -> bool {
 }
 
 pub(crate) fn caller_path(value: &str) -> PathBuf {
-    let path = Path::new(value);
-    if path.is_absolute() {
-        return path.to_path_buf();
-    }
-    let base = env::var_os("BUILD_WORKING_DIRECTORY")
-        .map(PathBuf::from)
-        .or_else(|| env::current_dir().ok())
-        .unwrap_or_default();
-    base.join(path)
+    dx_host_env::caller_dir(|name| env::var_os(name)).join(value)
 }
 
 pub(crate) fn capture(command: &mut Command) -> Captured {

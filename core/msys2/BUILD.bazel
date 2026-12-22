@@ -11,7 +11,8 @@ exports_files([
 
 alias(
     name = "bash",
-    actual = "@dx_msys2//:bash",
+    actual = "@dx_msys2__windows_x86_64//:bash",
+    target_compatible_with = ["@platforms//os:windows"],
 )
 
 rust_test(

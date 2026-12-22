@@ -102,6 +102,8 @@ dx run --release //app -- --port 8080
 
 With neither `--debug` nor `--release`, dx uses the `dx_build_dev` build mode. `--debug` and `--release` conflict. Both change compilation only.
 
+`dx generate`, `format`, `lint`, `typecheck`, `check`, `docs` and `sync` also build with `dx_build_dev` when a `.bazelrc` file defines it, unless you pass another dx build mode after `--`. Bazel then keeps its analysis from `dx check` to `dx test`. `dx coverage` sets no build mode.
+
 `--timings` passes `--profile` to Bazel and prints:
 
 - wall time;
@@ -141,7 +143,7 @@ dx build --platform //tools:board //firmware/...
 ```
 
 - An unknown name exits `2` and lists the names dx knows.
-- A target that sets [`platforms`](../../../platforms/README.md) keeps its own choice when the platform is not on its list.
+- A target that sets [`platforms`](https://github.com/devhusdk/rules_dx/blob/main/platforms/README.md) keeps its own choice when the platform is not on its list.
 - dx skips the targets that cannot build for the platform and prints how many.
 - Tests and `dx run` start the program they built, so they need a machine that can run it.
 - The run does not refresh `.dx/local`, which is for the host.

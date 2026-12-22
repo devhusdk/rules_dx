@@ -1,5 +1,6 @@
 use super::dep_edit;
 use super::update_version_add;
+use dx_ecosystems::UpdateSet;
 use dx_error::{DxError, ErrorKind};
 use dx_exec_core::common::{
     CODE_OFFLINE_REQUIRED, CODE_UPDATE_NO_CHANGE, CODE_UPDATE_WIDEN_FAILED, CODE_UPDATE_WIDENED,
@@ -17,7 +18,6 @@ use dx_update::discover::github;
 use dx_update::edit::EditError;
 use dx_update::edit::EditPlanOutcome;
 use dx_update::edit::UpdateRequest;
-use dx_update::edit::UpdateSet;
 use dx_update::edit::WidenVersion;
 use dx_update::edit::gha;
 pub use dx_update::edit::gha::COMMIT_JSON_ENV;

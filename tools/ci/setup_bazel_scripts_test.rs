@@ -28,7 +28,7 @@ mod tests {
             .env_clear()
             .env(
                 "PATH",
-                format!("{}:/usr/bin:/bin", work.join("bin").display()),
+                dx_testing::path_with_system_tools(&work.join("bin")),
             )
             .env("RUNNER_TEMP", work.join("temp"))
             .env("GITHUB_PATH", work.join("github_path"))

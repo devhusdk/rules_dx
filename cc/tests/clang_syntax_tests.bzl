@@ -4,6 +4,8 @@ load("//cc/private:clang_syntax.bzl", "clang_syntax_argv", "clang_syntax_source"
 load("//cc/private/toolchain:bindings.bzl", "cc_compiler_identity")
 load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
 
+visibility("private")
+
 _CLANG = "external/llvm/bin/clang"
 
 _LLVM = cc_compiler_identity("clang", "x86_64-unknown-linux-gnu")

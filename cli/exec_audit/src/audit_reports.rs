@@ -21,6 +21,7 @@ use dx_exec_core::common::report_dx_error;
 use dx_exec_core::common::report_failed;
 use dx_exec_core::common::text_finding;
 use dx_exec_core::common::write_report_document;
+use dx_exec_core::failure::report_next;
 use dx_exec_core::guidance::REPORT_BUG_NEXT;
 use dx_exec_core::guidance::sarif_render_next;
 use dx_output::DiagnosticEvent;
@@ -286,6 +287,16 @@ pub(crate) fn write_reports(
     Ok(reports_ok)
 }
 
+fn write_failed_family(err: &mut dyn Write, code: &str, family_name: &str, message: &str) {
+    for line in message.lines() {
+        dx_output::write_stderr(
+            err,
+            format_args!("dx: {code}: audit {family_name}: {line}\n"),
+        );
+    }
+    report_next(err, code);
+}
+
 pub(crate) fn json_summary(
     out: &mut dyn Write,
     err: &mut dyn Write,
@@ -315,12 +326,7 @@ pub(crate) fn json_summary(
                         Some("execute"),
                     ),
                 )?;
-                for line in message.lines() {
-                    dx_output::write_stderr(
-                        err,
-                        format_args!("dx: {code}: audit {family_name}: {line}\n"),
-                    );
-                }
+                write_failed_family(err, code, family_name, &message);
             }
         }
     }
@@ -351,12 +357,7 @@ pub(crate) fn text_summary(
             }
             FamilyStatus::Findings | FamilyStatus::Incomplete => {
                 let code = summary.failure_code(family_name);
-                for line in message.lines() {
-                    dx_output::write_stderr(
-                        err,
-                        format_args!("dx: {code}: audit {family_name}: {line}\n"),
-                    );
-                }
+                write_failed_family(err, code, family_name, &message);
             }
         }
     }

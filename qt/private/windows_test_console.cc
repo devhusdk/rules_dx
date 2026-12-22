@@ -3,7 +3,6 @@
 
 namespace {
 
-// Without a console, Qt shows a blocking MessageBox for a failed platform plugin.
 struct HiddenConsole {
   HiddenConsole() {
     if (GetConsoleWindow() != nullptr) {
@@ -21,7 +20,7 @@ struct HiddenConsole {
   }
 };
 
-const HiddenConsole hidden_console;
+const HiddenConsole console_that_stops_qt_plugin_message_box;
 
 }  // namespace
 #endif

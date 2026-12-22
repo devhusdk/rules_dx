@@ -2,6 +2,7 @@
 #[path = "common_tests.rs"]
 mod tests;
 use crate::bazel_hint;
+use crate::failure::{code_step, plain_step, report_next};
 use crate::guidance;
 use core::cell::{Cell, RefCell};
 use core::fmt;
@@ -999,6 +1000,7 @@ pub fn bazel_exit_event(
     status: i32,
     phase: &'static str,
 ) -> Result<serde_json::Value, dx_output::OutputError> {
+    let next = code_step(code);
     dx_output::failure_event(
         code,
         message,
@@ -1007,7 +1009,7 @@ pub fn bazel_exit_event(
             cause: Cause::of(code).name(),
             status: Some(status),
             excerpt: None,
-            next: None,
+            next: next.as_deref(),
         },
     )
 }
@@ -1048,7 +1050,7 @@ pub fn report_failed(
         cause: Cause::Report.name(),
         status: None,
         excerpt: None,
-        next: None,
+        next: Some(plain_step(next)),
     };
     emit_built(
         out,
@@ -1153,16 +1155,6 @@ pub fn report_dx_error(
         err,
         &Failure::new(code, error.message(), error.exit_code()),
     )
-}
-
-#[inline]
-pub fn emit_startup_outcome(
-    out: &mut dyn Write,
-    code: &str,
-    message: &str,
-    exit: i32,
-) -> Result<(), i32> {
-    emit_failure_events(out, &Failure::new(code, message, exit))
 }
 
 #[inline]
@@ -1381,6 +1373,7 @@ pub fn app_signalled_line(err: &mut dyn Write, label: &str, signo: i32) {
             "dx: {CODE_APPLICATION_FAILED}: bazel run {label} terminated by signal {signo}\n"
         ),
     );
+    report_next(err, CODE_APPLICATION_FAILED);
 }
 
 #[inline]
@@ -1452,9 +1445,7 @@ pub fn remove_scratch(path: &Path) {
     }
 }
 
-#[inline]
-#[must_use]
-pub const fn temp_var(os: Os) -> &'static str {
+const fn temp_var(os: Os) -> &'static str {
     match os {
         Os::Windows => "TMP or TEMP",
         _ => "TMPDIR",

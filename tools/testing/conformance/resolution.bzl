@@ -2,6 +2,8 @@
 
 load("//core:platform.bzl", "HOST_BUILD_SETTINGS", "host_build")
 
+visibility(["//d/tests", "//perl/tests", "//swift/tests", "//zig/tests"])
+
 _EXEC_OPTION = "//command_line_option:extra_execution_platforms"
 _PLATFORMS_OPTION = "//command_line_option:platforms"
 _TOOLCHAINS_FLAG = str(Label("//config:toolchains"))

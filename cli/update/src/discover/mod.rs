@@ -253,6 +253,10 @@ pub(crate) fn unquote(text: &str) -> Option<&str> {
         .map(|(inside, _)| inside)
 }
 
+pub(crate) fn strip_build(version: &str) -> String {
+    version.split('+').next().unwrap_or(version).to_owned()
+}
+
 pub(crate) fn semver_cmp(left: &str, right: &str) -> Ordering {
     match (Version::parse(left), Version::parse(right)) {
         (Ok(low), Ok(high)) => low.cmp(&high),

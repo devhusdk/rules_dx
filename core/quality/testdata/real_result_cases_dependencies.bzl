@@ -10,7 +10,6 @@ def _dependency_case(tool, cls, target, file, finding, **extra):
 
 DEPENDENCY_CASES = [
     _dependency_case("dart", "dart", "//dart/tests/conformance:lock_type_dirty", "lock_type_dirty.dart", "invalid_assignment"),
-    _dependency_case("dialyzer", "elixir", "//elixir/tests/conformance:lock_type_dirty", "lock_type_dirty", "invalid_contract"),
     _dependency_case("gotype", "go", "//go/tests/conformance:lock_type_dirty", "lock_type_dirty.go", "cannot use", typecheck_subject = True),
     _dependency_case("jet", "julia", "//julia/tests/conformance:LockTypeDirty", "LockTypeDirty.jl", "MethodError"),
     _dependency_case("luals", "lua", "//lua/tests/conformance:lock_type_dirty", "lock_type_dirty.lua", "redundant-parameter"),

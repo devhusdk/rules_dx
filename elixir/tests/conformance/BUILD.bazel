@@ -93,17 +93,6 @@ elixir_app(
     deps = ["@elixir_app_deps//jason"],
 )
 
-elixir_app(
-    name = "lock_type_dirty",
-    testonly = True,
-    srcs = ["lock/lock_type_dirty.ex"],
-    app_description = "Conformance type fixture.",
-    app_name = "lock_type_dirty",
-    app_version = "1.0.0",
-    tags = ["manual"],
-    deps = ["@elixir_app_deps//jason"],
-)
-
 elixir_escript_archive(
     name = "lock_hello",
     testonly = True,

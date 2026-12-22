@@ -30,7 +30,7 @@ julia_library(
     name = "LockTypeDirty",
     srcs = ["lock_type_dirty/LockTypeDirty.jl"],
     tags = ["manual"],
-    deps = ["@julia_app_deps//:OrderedCollections"],
+    deps = ["@julia_app_deps//:LazyJLLWrappers"],
 )
 
 julia_binary(

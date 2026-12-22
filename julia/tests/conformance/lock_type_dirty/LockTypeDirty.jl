@@ -1,7 +1,7 @@
 module LockTypeDirty
 
-using OrderedCollections: OrderedDict
+using LazyJLLWrappers: LazyArtifactDir
 
-total(entries::OrderedDict{Int,Int}) = entries + 1
+next(dir::LazyArtifactDir) = dir + 1
 
 end

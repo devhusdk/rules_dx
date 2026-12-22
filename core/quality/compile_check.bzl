@@ -267,6 +267,12 @@ def ocaml_aliases(staged, owned):
                 break
     return out
 
+def replay_requirements(argv):
+    """Returns the execution requirements a replay of the command line argv needs."""
+
+    # Why: Bazel does not expose the requirements of an action, and the paths in a path mapped command line exist only in a path mapped replay.
+    return {"supports-path-mapping": ""} if any(["bazel-out/cfg/" in arg for arg in argv]) else {}
+
 def zig_replayable(argv):
     """Whether a Zig action compiles a root module; relink actions (e.g. bc to .a) do not."""
     for arg in argv or []:
@@ -374,7 +380,7 @@ def _compile_check_impl(target, ctx):
             inputs = action.inputs,
             outputs = outputs + [log, status],
             env = action.env,
-            execution_requirements = getattr(action, "execution_info", None) or {},
+            execution_requirements = replay_requirements(argv),
             resource_set = dx_heavy_resources,
         )
         diagnostics.append(log)

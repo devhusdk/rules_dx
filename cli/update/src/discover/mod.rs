@@ -35,6 +35,11 @@ pub trait Fetch {
         Err(DxError::failure("this fetcher cannot download files"))
     }
     fn get(&self, url: &str) -> Result<String, DxError>;
+
+    #[inline]
+    fn get_gzip(&self, _url: &str) -> Result<String, DxError> {
+        Err(DxError::failure("this fetcher cannot read gzip files"))
+    }
 }
 
 impl<F: Fn(&str) -> Result<String, DxError>> Fetch for F {
@@ -50,6 +55,11 @@ impl<F: Fn(&str) -> Result<String, DxError>> Fetch for F {
 
     #[inline]
     fn get(&self, url: &str) -> Result<String, DxError> {
+        self(url)
+    }
+
+    #[inline]
+    fn get_gzip(&self, url: &str) -> Result<String, DxError> {
         self(url)
     }
 }

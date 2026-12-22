@@ -11,7 +11,10 @@ load(":rotation_tests.bzl", "keystore_properties_test")
 load(":toolchain_tests.bzl", "android_metadata_tests", "android_packaging_tests", "android_toolchain_tests")
 
 exports_files(
-    ["ndk_runtime_libs_tests.bzl"],
+    [
+        "aar_import_tests.bzl",
+        "ndk_runtime_libs_tests.bzl",
+    ],
     visibility = ["//:__pkg__"],
 )
 
@@ -472,7 +475,11 @@ test_suite(
     name = "fixture_tests",
     testonly = True,
     tests = [
+        "//android/tests/fixtures/android_library:aar_import_build",
+        "//android/tests/fixtures/android_library:aar_import_shared_actions_test",
+        "//android/tests/fixtures/android_library:aar_import_shared_inputs_test",
         "//android/tests/fixtures/android_library:android_libraries_build",
+        "//android/tests/fixtures/android_library:generated_data_binding_resources_build",
         "//android/tests/fixtures/android_library:java_screen_providers_test",
         "//android/tests/fixtures/android_library:jvm_app_build",
         "//android/tests/fixtures/android_library:kotlin_screen_providers_test",

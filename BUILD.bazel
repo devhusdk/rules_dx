@@ -469,6 +469,7 @@ real_source_target(
         "//android/tests/fixtures/consumer_android:BUILD.bazel",
         "//android/tests/fixtures/rust_starter:BUILD.bazel",
         "//android/tests/fixtures/testonly_apk:BUILD.bazel",
+        "//android/tests:aar_import_tests.bzl",
         "//android/tests:ndk_runtime_libs_tests.bzl",
         "//apple/tests/fixtures/macos_bundle:BUILD.bazel",
         "//apple/tests/fixtures/macos_ledger:BUILD.bazel",

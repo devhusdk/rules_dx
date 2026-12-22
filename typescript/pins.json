@@ -26,12 +26,12 @@
     "linux_arm64": {
       "libasound2": {
         "copyright": "usr/share/doc/libasound2/copyright",
-        "deb": "libasound2_1.2.6.1-1ubuntu1.2_arm64.deb",
+        "deb": "libasound2_1.2.6.1-1ubuntu1.4_arm64.deb",
         "libraries": {
           "libasound.so.2": "usr/lib/aarch64-linux-gnu/libasound.so.2"
         },
         "pool": "main/a/alsa-lib",
-        "sha256": "d9c6a79794e3cb8c46c2a87734a367eeb7f216cca7b58a533e836c33f3020eea"
+        "sha256": "353d20238aab48e9864435ffec5323268921f4ea565bf242a8a3f1f1b46331ea"
       },
       "libatk-bridge2.0-0": {
         "copyright": "usr/share/doc/libatk-bridge2.0-0/copyright",
@@ -89,12 +89,12 @@
       },
       "libdbus-1-3": {
         "copyright": "usr/share/doc/libdbus-1-3/copyright",
-        "deb": "libdbus-1-3_1.12.20-2ubuntu4.1_arm64.deb",
+        "deb": "libdbus-1-3_1.12.20-2ubuntu4.3_arm64.deb",
         "libraries": {
           "libdbus-1.so.3": "lib/aarch64-linux-gnu/libdbus-1.so.3"
         },
         "pool": "main/d/dbus",
-        "sha256": "2a0c67f581bca221f63db6a6ecfb19da78cd2581f78d7690e6758ca7ca9a656e"
+        "sha256": "323523ddb7974386e50fd786d0d2fa654416fa1454518afb80ca96fcd0dd7f27"
       },
       "libdrm2": {
         "copyright": "usr/share/doc/libdrm2/copyright",
@@ -107,12 +107,12 @@
       },
       "libexpat1": {
         "copyright": "usr/share/doc/libexpat1/copyright",
-        "deb": "libexpat1_2.4.7-1ubuntu0.9_arm64.deb",
+        "deb": "libexpat1_2.4.7-1ubuntu0.13_arm64.deb",
         "libraries": {
           "libexpat.so.1": "lib/aarch64-linux-gnu/libexpat.so.1"
         },
         "pool": "main/e/expat",
-        "sha256": "b61d2bdf82134f6db0ba5c73d9cfe88805a64cbadbd0d0dffff8410958aab005"
+        "sha256": "1ed7037bbf8010524985bed34a63235fa5d5f596c41a3b9c5f8d842acce0a8ca"
       },
       "libffi8": {
         "copyright": "usr/share/doc/libffi8/copyright",
@@ -253,12 +253,12 @@
       },
       "libsqlite3-0": {
         "copyright": "usr/share/doc/libsqlite3-0/copyright",
-        "deb": "libsqlite3-0_3.37.2-2ubuntu0.8_arm64.deb",
+        "deb": "libsqlite3-0_3.37.2-2ubuntu0.10_arm64.deb",
         "libraries": {
           "libsqlite3.so.0": "usr/lib/aarch64-linux-gnu/libsqlite3.so.0"
         },
         "pool": "main/s/sqlite3",
-        "sha256": "0bb81a51a7a56aa66a6bf981e6a4dc4040b1873dc2fc29e8834c977585068e9c"
+        "sha256": "2a928459e4393ea1d08f40a71ba1d5a5a29890d2da6b43c14948378d2feaeb53"
       },
       "libsystemd0": {
         "copyright": "usr/share/doc/libsystemd0/copyright",
@@ -417,12 +417,12 @@
     "linux_x86_64": {
       "libasound2": {
         "copyright": "usr/share/doc/libasound2/copyright",
-        "deb": "libasound2_1.2.6.1-1ubuntu1.2_amd64.deb",
+        "deb": "libasound2_1.2.6.1-1ubuntu1.4_amd64.deb",
         "libraries": {
           "libasound.so.2": "usr/lib/x86_64-linux-gnu/libasound.so.2"
         },
         "pool": "main/a/alsa-lib",
-        "sha256": "dce4ce1043cde35f4bc375a4b1bd84badd5dec7e656ea2a8849edf9215bc8c33"
+        "sha256": "8301ed750f1e58952be1147fc8b3f86a0d491d28e49136a6dda0a0bde3f993af"
       },
       "libatk-bridge2.0-0": {
         "copyright": "usr/share/doc/libatk-bridge2.0-0/copyright",
@@ -480,12 +480,12 @@
       },
       "libdbus-1-3": {
         "copyright": "usr/share/doc/libdbus-1-3/copyright",
-        "deb": "libdbus-1-3_1.12.20-2ubuntu4.1_amd64.deb",
+        "deb": "libdbus-1-3_1.12.20-2ubuntu4.3_amd64.deb",
         "libraries": {
           "libdbus-1.so.3": "lib/x86_64-linux-gnu/libdbus-1.so.3"
         },
         "pool": "main/d/dbus",
-        "sha256": "6a5171696c3b05aca273d637d9c0501c8033fda64a971e09fd545bc1ab72ca1e"
+        "sha256": "4e320d12d4e2916758bac854956cf3c19ff5f314dbe2ec50f4b129b6fe73117e"
       },
       "libdrm2": {
         "copyright": "usr/share/doc/libdrm2/copyright",
@@ -498,12 +498,12 @@
       },
       "libexpat1": {
         "copyright": "usr/share/doc/libexpat1/copyright",
-        "deb": "libexpat1_2.4.7-1ubuntu0.9_amd64.deb",
+        "deb": "libexpat1_2.4.7-1ubuntu0.13_amd64.deb",
         "libraries": {
           "libexpat.so.1": "lib/x86_64-linux-gnu/libexpat.so.1"
         },
         "pool": "main/e/expat",
-        "sha256": "0ee31596316d2275ab351d11290c63e7547fff0ecd7f431e56855cb7c5f18588"
+        "sha256": "d1ff8a6d63509e4e9a07dd6f6942cc27ae11e1eff78bb157fdf3c4ed883d6848"
       },
       "libffi8": {
         "copyright": "usr/share/doc/libffi8/copyright",
@@ -644,12 +644,12 @@
       },
       "libsqlite3-0": {
         "copyright": "usr/share/doc/libsqlite3-0/copyright",
-        "deb": "libsqlite3-0_3.37.2-2ubuntu0.8_amd64.deb",
+        "deb": "libsqlite3-0_3.37.2-2ubuntu0.10_amd64.deb",
         "libraries": {
           "libsqlite3.so.0": "usr/lib/x86_64-linux-gnu/libsqlite3.so.0"
         },
         "pool": "main/s/sqlite3",
-        "sha256": "6e22b1e8d375fed6a1d52cad5887e762b6cdeaba137595e726c95486968dfab5"
+        "sha256": "8212df39c047b017e8dc72f7980527087c7e74de83fb9b56093d768058ed2f9a"
       },
       "libsystemd0": {
         "copyright": "usr/share/doc/libsystemd0/copyright",

@@ -7,7 +7,7 @@ JAMMY_POOL_MIRRORS = {
     "arm64": "https://ports.ubuntu.com/ubuntu-ports/pool",
 }
 
-JAMMY_SNAPSHOT_POOL = "https://snapshot.ubuntu.com/ubuntu/20261125T000000Z/pool"
+JAMMY_SNAPSHOT_POOL = "https://snapshot.ubuntu.com/ubuntu/20261221T000000Z/pool"
 
 JAMMY_LAUNCHPAD = "https://launchpad.net/ubuntu/+archive/primary/+files"
 
@@ -37,13 +37,13 @@ def jammy_closure(packages):
 JAMMY_RUNTIME = {
     "linux_x86_64": [
         struct(
-            deb = "libtinfo6_6.3-2ubuntu0.3_amd64.deb",
+            deb = "libtinfo6_6.3-2ubuntu0.4_amd64.deb",
             pool = "main/n/ncurses",
             libraries = {"libtinfo.so.6": "lib/x86_64-linux-gnu/libtinfo.so.6"},
             license = "X11",
             copyright = "usr/share/doc/libtinfo6/copyright",
             package = "libtinfo6",
-            sha256 = "3b8dff43a31168f5020928f2ab9a97324c5b47ae708311781f6bd01306c96214",
+            sha256 = "6f838f7a505210f1e7dfb779714aecbed5e14a1855aebe3e10ad8ed3077f883d",
         ),
         struct(
             deb = "zlib1g_1.2.11.dfsg-2ubuntu9.2_amd64.deb",
@@ -56,30 +56,30 @@ JAMMY_RUNTIME = {
         ),
         struct(
             copyright = "usr/share/doc/gcc-12-base/copyright",
-            deb = "gcc-12-base_12.3.0-1ubuntu1~22.04.3_amd64.deb",
+            deb = "gcc-12-base_12.3.0-1ubuntu1~22.04.5_amd64.deb",
             pool = "main/g/gcc-12",
             libraries = {},
             license = "GPL-3.0-or-later WITH GCC-exception-3.1",
             package = "gcc-12-base",
-            sha256 = "7f9253b7e0976f0526fc21346c73ee006e185a7b2f2f865048ea78a2af55bc8d",
+            sha256 = "9635868a03bc5bf8bd575f0b4563ea2e1203a2e325c30cfe8abe6eef1c9dcd7a",
         ),
         struct(
-            deb = "libgcc-s1_12.3.0-1ubuntu1~22.04.3_amd64.deb",
+            deb = "libgcc-s1_12.3.0-1ubuntu1~22.04.5_amd64.deb",
             pool = "main/g/gcc-12",
             libraries = {"libgcc_s.so.1": "lib/x86_64-linux-gnu/libgcc_s.so.1"},
             license = "GPL-3.0-or-later WITH GCC-exception-3.1",
             copyright = None,
             package = "libgcc-s1",
-            sha256 = "d383e642d83263147f7b4b69fb92cf1036e5246c6be3accf10b77f986684589a",
+            sha256 = "16e4a9793366f7167d7ffcb48045a65e976b4107a6393900d5a9bcdee97509b6",
         ),
         struct(
-            deb = "libstdc++6_12.3.0-1ubuntu1~22.04.3_amd64.deb",
+            deb = "libstdc++6_12.3.0-1ubuntu1~22.04.5_amd64.deb",
             pool = "main/g/gcc-12",
             libraries = {"libstdc++.so.6": "usr/lib/x86_64-linux-gnu/libstdc++.so.6"},
             license = "GPL-3.0-or-later WITH GCC-exception-3.1",
             copyright = None,
             package = "libstdc++6",
-            sha256 = "29ef3d289b272704b75141906c8f683db0f2bdb0942061366691333bfb289bdc",
+            sha256 = "56e588bb53564be62797ea22b8376abf69413bf736b6161f5fc69df291da8932",
         ),
         struct(
             deb = "libssl3_3.0.2-0ubuntu1.31_amd64.deb",
@@ -93,13 +93,13 @@ JAMMY_RUNTIME = {
     ],
     "linux_arm64": [
         struct(
-            deb = "libtinfo6_6.3-2ubuntu0.3_arm64.deb",
+            deb = "libtinfo6_6.3-2ubuntu0.4_arm64.deb",
             pool = "main/n/ncurses",
             libraries = {"libtinfo.so.6": "lib/aarch64-linux-gnu/libtinfo.so.6"},
             license = "X11",
             copyright = "usr/share/doc/libtinfo6/copyright",
             package = "libtinfo6",
-            sha256 = "971b5fd1cf8f7d68ba00f40d8eec6474fae6a6adbe19883aa42dd2b74c672e4a",
+            sha256 = "c185acb1646c7252e169dcac213fd52f3418f079e6c56ad8f1d36a5fcbe4d786",
         ),
         struct(
             deb = "zlib1g_1.2.11.dfsg-2ubuntu9.2_arm64.deb",
@@ -112,30 +112,30 @@ JAMMY_RUNTIME = {
         ),
         struct(
             copyright = "usr/share/doc/gcc-12-base/copyright",
-            deb = "gcc-12-base_12.3.0-1ubuntu1~22.04.3_arm64.deb",
+            deb = "gcc-12-base_12.3.0-1ubuntu1~22.04.5_arm64.deb",
             pool = "main/g/gcc-12",
             libraries = {},
             license = "GPL-3.0-or-later WITH GCC-exception-3.1",
             package = "gcc-12-base",
-            sha256 = "b2bc566681989941dd059d6391b01c41854857f26d83c53358287d620dfb0fd4",
+            sha256 = "b62d6be1745da92da6c7f553f4b839f0da71fa1cd5e30621772e690e30e154e9",
         ),
         struct(
-            deb = "libgcc-s1_12.3.0-1ubuntu1~22.04.3_arm64.deb",
+            deb = "libgcc-s1_12.3.0-1ubuntu1~22.04.5_arm64.deb",
             pool = "main/g/gcc-12",
             libraries = {"libgcc_s.so.1": "lib/aarch64-linux-gnu/libgcc_s.so.1"},
             license = "GPL-3.0-or-later WITH GCC-exception-3.1",
             copyright = None,
             package = "libgcc-s1",
-            sha256 = "46626e1af6b159061e055f843654ee1f0f1e65fa280331ed47ee76ba1b1f6045",
+            sha256 = "9cdefb2e2bce06a41cc7a0daa3e61cef289d45218d8b0a95e4dded4a7f33a1cf",
         ),
         struct(
-            deb = "libstdc++6_12.3.0-1ubuntu1~22.04.3_arm64.deb",
+            deb = "libstdc++6_12.3.0-1ubuntu1~22.04.5_arm64.deb",
             pool = "main/g/gcc-12",
             libraries = {"libstdc++.so.6": "usr/lib/aarch64-linux-gnu/libstdc++.so.6"},
             license = "GPL-3.0-or-later WITH GCC-exception-3.1",
             copyright = None,
             package = "libstdc++6",
-            sha256 = "59d244119e6129c7e9c0897491c0e210e925d15881b2dedcf8965ceb4fbf1aa3",
+            sha256 = "411d9c59eff02773197a03e17966e9db0f257339d4a459e1a6cab0838277a3f8",
         ),
         struct(
             deb = "libssl3_3.0.2-0ubuntu1.31_arm64.deb",

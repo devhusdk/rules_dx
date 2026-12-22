@@ -439,11 +439,12 @@ impl Run {
         (phase, label): (Command, &'static str),
         code: i32,
         kind: PhaseKind,
+        build_finished: bool,
     ) -> Option<Step> {
         let failed_rerun = kind == PhaseKind::GenerateFailed && label == RERUN_GENERATE;
         if !kind.continues(fix_apply) && !failed_rerun {
             self.stop_code = Some(code);
-            self.skip_cause = format!("{label} {}", kind.stop_reason());
+            self.skip_cause = stop_cause(label, kind, build_finished);
             if kind == PhaseKind::Compile && self.rerun_due(fix_apply) {
                 self.collector.skip_remaining(self.skip_cause.clone());
                 self.plan_rerun();
@@ -1287,7 +1288,9 @@ fn run_step(
         )
     };
     let mut elapsed = started.elapsed();
+    let mut build_finished = true;
     if let Some(build) = run.shared.take_timing() {
+        build_finished = build.finished;
         elapsed = elapsed.saturating_sub(build.wall);
         let counts = print_phase(
             output,
@@ -1297,8 +1300,11 @@ fn run_step(
             err,
         );
         run.walls.push(
-            PhaseWall::new(SHARED_BUILD.to_owned(), wall_ms(build.wall), counts)
-                .with_build(build.critical_path_ms, build.mnemonics),
+            PhaseWall::new(SHARED_BUILD.to_owned(), wall_ms(build.wall), counts).with_build(
+                build.configured_targets,
+                build.critical_path_ms,
+                build.mnemonics,
+            ),
         );
     }
     run.walls.push(PhaseWall::new(
@@ -1341,7 +1347,7 @@ fn run_step(
     }
     run.index = run.index.saturating_add(1);
     if code != 0i32
-        && let Some(step) = run.on_failure(base.fix_apply, current, code, kind)
+        && let Some(step) = run.on_failure(base.fix_apply, current, code, kind, build_finished)
     {
         return step;
     }
@@ -1349,6 +1355,15 @@ fn run_step(
         run.plan_rerun();
     }
     Step::Next
+}
+
+fn stop_cause(label: &str, kind: PhaseKind, build_finished: bool) -> String {
+    let stopped = if kind == PhaseKind::Cancelled && !build_finished {
+        SHARED_BUILD
+    } else {
+        label
+    };
+    format!("{stopped} {}", kind.stop_reason())
 }
 
 fn settled_kind(code: i32, kind: PhaseKind) -> PhaseKind {

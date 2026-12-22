@@ -15,20 +15,8 @@ TOOLS = {
     },
 }
 
-SHARD_SPECS = {
-    "real_cmake_format": {
-        "capability": "format",
-        "doc": "Additive CMake format family aspect (gersemi).",
-    },
-    "real_cmake_lint": {
-        "capability": "lint",
-        "doc": "Additive CMake lint family aspect (cmakelint).",
-    },
-}
-
 _CFG = real_config(
     tools = TOOLS,
-    shard_specs = SHARD_SPECS,
     shard = "cmake",
 )
 

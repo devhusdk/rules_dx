@@ -28,16 +28,7 @@ TOOLS = {
 }
 
 SHARD_SPECS = {
-    "real_scala_format": {
-        "capability": "format",
-        "doc": "Additive Scala format family aspect (scalafmt).",
-    },
-    "real_scala_lint": {
-        "capability": "lint",
-        "doc": "Additive Scala lint family aspect (Scalafix; target-coupled via SemanticdbInfo and JavaInfo).",
-    },
     "real_scala_typecheck": {
-        "capability": "typecheck",
         "doc": "Additive Scala typecheck family aspect (delegated scalac over Scala 2.13 and 3.3+ rules_scala targets).",
         "requires": [scalac_check_aspect],
     },

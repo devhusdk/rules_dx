@@ -38,17 +38,10 @@ TOOLS = {
 }
 
 SHARD_SPECS = {
-    "real_dotnet_format": {
-        "capability": "format",
-        "doc": "Additive C#/F# format family aspect (CSharpier/Fantomas).",
-    },
     "real_dotnet_lint": {
-        "capability": "lint",
-        "doc": "Additive C#/F# lint family aspect (Roslyn/FSharpLint).",
         "requires": [roslyn_aspect],
     },
     "real_dotnet_typecheck": {
-        "capability": "typecheck",
         "doc": "Additive C#/F# typecheck family aspect (csc and fsc compiler diagnostics).",
         "requires": [fsc_aspect, roslyn_aspect],
     },

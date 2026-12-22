@@ -17,12 +17,7 @@ TOOLS = {
 }
 
 SHARD_SPECS = {
-    "real_fortran_lint": {
-        "capability": "lint",
-        "doc": "Additive Fortran lint family aspect (fortitude).",
-    },
     "real_fortran_typecheck": {
-        "capability": "typecheck",
         "doc": "Additive Fortran typecheck family aspect (flang replay of the compile action).",
         "requires": [compile_check_aspect],
     },

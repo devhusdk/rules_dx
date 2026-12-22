@@ -23,20 +23,10 @@ TOOLS = {
 }
 
 SHARD_SPECS = {
-    "real_lua_typecheck": {
-        "capability": "typecheck",
-        "doc": "Additive Lua typecheck family aspect (lua-language-server).",
-    },
     "real_lua_lint": {
-        "capability": "lint",
-        "doc": "Additive Lua lint family aspect (selene).",
         "extra_attrs": {
             "_selene_std": attr.label(default = "//lua/private/quality:lua54.yml", allow_single_file = True, doc = "The Lua 5.4 std selene reads unless the user ships one."),
         },
-    },
-    "real_lua_format": {
-        "capability": "format",
-        "doc": "Additive Lua format family aspect (stylua).",
     },
 }
 

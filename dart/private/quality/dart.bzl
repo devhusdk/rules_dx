@@ -26,18 +26,10 @@ _SUMMARY_ANALYZER_ATTRS = {
 }
 
 SHARD_SPECS = {
-    "real_dart_format": {
-        "capability": "format",
-        "doc": "Additive Dart format family aspect (dart format).",
-    },
     "real_dart_lint": {
-        "capability": "lint",
-        "doc": "Additive Dart lint family aspect (dart analyze).",
         "extra_attrs": _SUMMARY_ANALYZER_ATTRS,
     },
     "real_dart_typecheck": {
-        "capability": "typecheck",
-        "doc": "Additive Dart typecheck family aspect (dart analyze).",
         "extra_attrs": _SUMMARY_ANALYZER_ATTRS,
     },
 }

@@ -19,17 +19,7 @@ _BUF_FORMAT_ATTRS = {
 
 SHARD_SPECS = {
     "real_protobuf_format": {
-        "capability": "format",
-        "doc": "Additive Protocol Buffers format family aspect (buf format).",
         "extra_attrs": _BUF_FORMAT_ATTRS,
-    },
-    "real_protobuf_typecheck": {
-        "capability": "typecheck",
-        "doc": "Additive Protocol Buffers typecheck family aspect (buf build).",
-    },
-    "real_protobuf_lint": {
-        "capability": "lint",
-        "doc": "Additive Protocol Buffers lint family aspect (buf lint).",
     },
 }
 

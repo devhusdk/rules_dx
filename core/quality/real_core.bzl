@@ -550,21 +550,34 @@ _UNSAFE_FIXES_ATTR = {"unsafe_fixes": attr.string(doc = "Whether the run applies
 def _expand_shard(tools_table, spec):
     """Expands one shard spec into its tools, attrs and toolchain flag."""
     tools = _shard_tools(tools_table, spec["shard"], spec["capability"])
-    return spec | {
-        "suffix": spec.get("suffix", "-" + spec["shard"]),
+    return {
+        "doc": "Additive " + spec["shard"] + " " + spec["capability"] + " family aspect (" + ", ".join(tools) + ").",
+        "suffix": "-" + spec["shard"],
+    } | spec | {
         "attrs": _real_attrs_for(tools_table, tools) | spec.get("extra_attrs", {}) | _UNSAFE_FIXES_ATTR,
         "has_toolchain": len([tool for tool in tools if tools_table[tool]["kind"] == "toolchain"]) > 0,
         "tools": tools,
     }
 
-def real_config(tools, shard_specs, shard = None, hook_order = [], context_hooks = {}, source_recognizers = [], harness_sources = None, toolchain = None, check_policy = False):
-    """Bundles the tool table and the family hooks the engine runs; `shard` is the shard of every tool and spec that names none."""
+def _shard_specs(tools, specs, defaults):
+    """Returns the specs and a `real_<shard>_<capability>` shard for each tool capability that no spec names."""
+    named = [((defaults | spec)["shard"], spec["capability"]) for spec in specs.values() if "capability" in spec]
+    derived = {
+        "real_" + spec["shard"] + "_" + capability: {"capability": capability, "shard": spec["shard"]}
+        for spec in tools.values()
+        for capability in spec["capabilities"]
+        if (spec["shard"], capability) not in named
+    }
+    return {name: defaults | derived.get(name, {}) | specs.get(name, {}) for name in sorted((derived | specs).keys())}
+
+def real_config(tools, shard_specs = {}, shard = None, hook_order = [], context_hooks = {}, source_recognizers = [], harness_sources = None, toolchain = None, check_policy = False):
+    """Bundles the tool table and the family hooks the engine runs; `shard` is the shard of every tool and spec that names none, and `shard_specs` holds what a shard has beyond its tools."""
     defaults = {"shard": shard} if shard != None else {}
     tools = {
         tool: defaults | (spec if "capabilities" in spec else spec | {"capabilities": sorted(REAL_ADAPTERS[tool].keys())})
         for tool, spec in tools.items()
     }
-    shards = {name: _expand_shard(tools, defaults | spec) for name, spec in shard_specs.items()}
+    shards = {name: _expand_shard(tools, spec) for name, spec in _shard_specs(tools, shard_specs, defaults).items()}
     return _config_struct(tools, shards, hook_order, context_hooks, source_recognizers, harness_sources, toolchain, check_policy, "")
 
 def _config_struct(tools, shards, hook_order, context_hooks, source_recognizers, harness_sources, toolchain, check_policy, merge_error):
@@ -1068,17 +1081,10 @@ def _real_pipeline_action(cfg, target, ctx, capability, allowed_tools, output_su
     return [OutputGroupInfo(dx_results = depset([out]), **groups)]
 
 def real_tool_table_error(cfg):
-    """Validates the real tool table and that a built shard runs every tool capability."""
+    """Validates the real tool table."""
     if cfg.merge_error != "":
         return cfg.merge_error
-    error = real_tool_table_shape_error(cfg.tools, cfg.toolchain.files if cfg.toolchain != None else [])
-    if error != "":
-        return error
-    wired = real_wired_capabilities(cfg)
-    for tool in sorted(cfg.tools.keys()):
-        if wired.get(tool, []) != sorted(cfg.tools[tool]["capabilities"]):
-            return "real aspects: table tool '" + tool + "' has a capability no shard runs"
-    return ""
+    return real_tool_table_shape_error(cfg.tools, cfg.toolchain.files if cfg.toolchain != None else [])
 
 _OUTPUT_GROUPS = ["dx_results", "dx_skips", "dx_link_requests", "dx_inputs"]
 

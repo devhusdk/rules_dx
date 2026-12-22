@@ -25,16 +25,7 @@ TOOLS = {
 }
 
 SHARD_SPECS = {
-    "real_kotlin_format": {
-        "capability": "format",
-        "doc": "Additive Kotlin format family aspect (ktfmt).",
-    },
-    "real_kotlin_lint": {
-        "capability": "lint",
-        "doc": "Additive Kotlin lint family aspect (detekt).",
-    },
     "real_kotlin_typecheck": {
-        "capability": "typecheck",
         "doc": "Additive Kotlin typecheck family aspect (delegated kotlinc over rules_kotlin targets).",
         "requires": [kotlinc_check_aspect],
     },

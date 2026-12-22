@@ -66,50 +66,40 @@ TOOLS = {
 SHARD_SPECS = {
     "real_js_eslint_lint": {
         "capability": "lint",
-        "doc": "Additive ESLint lint aspect.",
         "requires": [tsc_aspect],
         "shard": "eslint",
     },
     "real_js_gplint_lint": {
         "capability": "lint",
-        "doc": "Additive gplint Gherkin lint aspect.",
         "shard": "gplint",
     },
     "real_js_graphql_eslint_lint": {
         "capability": "lint",
-        "doc": "Additive graphql-eslint lint aspect.",
         "shard": "graphql_eslint",
     },
     "real_js_graphql_eslint_typecheck": {
         "capability": "typecheck",
-        "doc": "Additive graphql-eslint schema typecheck aspect.",
         "shard": "graphql_eslint",
     },
     "real_js_prettier_format": {
         "capability": "format",
-        "doc": "Additive Prettier format aspect.",
         "shard": "prettier",
     },
     "real_js_redocly_lint": {
         "capability": "lint",
-        "doc": "Additive Redocly lint aspect.",
         "shard": "redocly",
     },
     "real_js_remark_format": {
         "capability": "format",
-        "doc": "Additive remark MDX format aspect.",
         "shard": "remark",
     },
     "real_js_stylelint_lint": {
         "capability": "lint",
-        "doc": "Additive Stylelint lint aspect.",
         "shard": "stylelint",
     },
     "real_js_typecheck": {
-        "capability": "typecheck",
         "doc": "Additive TypeScript typecheck family aspect (delegated tsc over typescript_library and js_library).",
         "requires": [tsc_aspect],
-        "shard": "js",
     },
 }
 

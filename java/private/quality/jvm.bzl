@@ -46,13 +46,7 @@ TOOLS = {
 }
 
 SHARD_SPECS = {
-    "real_jvm_format": {
-        "capability": "format",
-        "doc": "Additive JVM format family aspect (google-java-format).",
-    },
     "real_jvm_lint": {
-        "capability": "lint",
-        "doc": "Additive JVM lint family aspect (PMD, SpotBugs).",
         "extra_attrs": {
             "_jacoco_runtime": attr.label(
                 default = "@bazel_tools//tools/jdk:JacocoCoverage",
@@ -63,14 +57,7 @@ SHARD_SPECS = {
         "required_aspect_providers": [[JvmAndroidSdkInfo]],
     },
     "real_jvm_typecheck": {
-        "capability": "typecheck",
-        "doc": "Additive JVM typecheck family aspect (javac).",
         "requires": [jvm_check_aspect],
-    },
-    "real_pkl_lint": {
-        "capability": "lint",
-        "doc": "Additive Pkl lint family aspect (pkl-lsp).",
-        "shard": "pkl",
     },
 }
 

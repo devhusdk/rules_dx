@@ -75,44 +75,21 @@ _LINT_ATTRS = {
 }
 
 SHARD_SPECS = {
-    "real_biome_format": {
-        "capability": "format",
-        "doc": "Biome real format aspect.",
-        "shard": "biome",
-    },
-    "real_biome_lint": {
-        "capability": "lint",
-        "doc": "Biome real lint aspect.",
-        "shard": "biome",
-    },
-    "real_docstrfmt_format": {
-        "capability": "format",
-        "doc": "docstrfmt real format aspect.",
-        "shard": "docstrfmt",
-    },
     "real_format": {
         "capability": "format",
-        "doc": "Registers the exact-input real format pipeline action in dx_results.",
         "shard": "core",
         "suffix": "",
     },
     "real_lint": {
         "capability": "lint",
-        "doc": "Registers the exact-input real lint pipeline action in dx_results.",
         "extra_attrs": _LINT_ATTRS,
         "shard": "core",
         "suffix": "",
     },
     "real_typecheck": {
         "capability": "typecheck",
-        "doc": "Registers the exact-input real typecheck pipeline action in dx_results.",
         "shard": "core",
         "suffix": "",
-    },
-    "real_vale_lint": {
-        "capability": "lint",
-        "doc": "Vale real lint aspect.",
-        "shard": "vale",
     },
 }
 
@@ -200,7 +177,7 @@ _CFG = real_config(
 
 def _group_member(group):
     """Returns the member that runs the shards of one shard group."""
-    return real_member(_CFG, [name for name in SHARD_SPECS if SHARD_SPECS[name]["shard"] == group])
+    return real_member(_CFG, [name for name, shard in _CFG.shards.items() if shard["shard"] == group])
 
 MEMBER = _group_member("core")
 

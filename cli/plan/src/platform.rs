@@ -35,7 +35,7 @@ fn qualified_host_list() -> String {
 pub fn refusal(os: &str, arch: &str) -> Option<String> {
     platform_key(os, arch).is_none().then(|| {
         format!(
-            "{os}/{arch} is not a supported host; dx runs on {} (unsupported_platform)",
+            "{os}/{arch} is not a supported host; dx runs on {}",
             qualified_host_list()
         )
     })
@@ -200,7 +200,7 @@ mod tests {
         let message = refusal("linux", "riscv64").expect("riscv64 must be refused");
         assert!(
             message.ends_with(
-                "dx runs on Linux arm64, Linux x86_64, macOS arm64, macOS x86_64, Windows arm64, and Windows x86_64 (unsupported_platform)"
+                "dx runs on Linux arm64, Linux x86_64, macOS arm64, macOS x86_64, Windows arm64, and Windows x86_64"
             ),
             "{message}"
         );
@@ -231,7 +231,6 @@ mod tests {
     fn unqualified_hosts_are_refused_with_pointer() {
         for (os, arch) in [("linux", "riscv64"), ("macos", "powerpc")] {
             let message = refusal(os, arch).expect("unqualified host must be refused");
-            assert!(message.ends_with("(unsupported_platform)"), "{message}");
             assert!(message.contains(&format!("{os}/{arch}")), "{message}");
         }
     }

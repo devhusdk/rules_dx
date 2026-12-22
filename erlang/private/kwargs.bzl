@@ -1,7 +1,7 @@
 """Keyword helpers for the Erlang wrappers."""
 
 load("//core:platform_support.bzl", "compatible_with", "lang_support")
-load("//core:wrapper.bzl", "dx_language_kwargs", "dx_warnings_as_errors", "dx_without_warnings_attr")
+load("//core:wrapper.bzl", "dx_language_kwargs", "dx_pick_kwargs", "dx_warnings_as_errors", "dx_without_warnings_attr")
 load("//erlang/private/toolchain:pins.bzl", "CELLS")
 
 visibility(["//elixir/private", "//erlang/private/tools", "//erlang/tests"])
@@ -22,14 +22,10 @@ def nif_priv(kwargs, nifs, glob = None):
 
 def beam_app_forward_kwargs(testonly, nifs, tags, kwargs):
     """Returns the kwargs the public erlang_app and elixir_app forwarders keep."""
-    out = {"testonly": True} if testonly else {}
-    if nifs:
-        out["nifs"] = nifs
-    if tags != None:
-        out["tags"] = tags
-    if kwargs.get("target_compatible_with", None) != None:
-        out["target_compatible_with"] = kwargs["target_compatible_with"]
-    return out
+    return dx_pick_kwargs(
+        dict(kwargs, nifs = nifs or None, tags = tags, testonly = testonly or None),
+        ("nifs", "tags", "target_compatible_with", "testonly"),
+    )
 
 def erlang_kwargs(kwargs):
     """Returns kwargs with the Erlang platform guard appended."""

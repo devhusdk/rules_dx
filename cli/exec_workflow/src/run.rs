@@ -1,11 +1,11 @@
 #[cfg(test)]
 mod tests {
-    use super::super::test_support::{
-        Harness, Launch, ProbeRun, event, event_codes, event_kinds, events_of_kind,
-        expect_args_contain, finished_event, graph_rule, invocation, json_events, plan_summaries,
-        stderr_diagnostics,
-    };
     use super::*;
+    use crate::test_support::Harness;
+    use dx_cli_testing::{
+        Launch, ProbeRun, event, event_codes, event_kinds, events_of_kind, expect_args_contain,
+        finished_event, graph_rule, invocation, json_events, plan_summaries, stderr_diagnostics,
+    };
     use dx_exec_core::common::CODE_DISK_LOW;
     use dx_plan::args::Command;
     use dx_plan::args::ReportRequest;
@@ -369,7 +369,7 @@ mod tests {
             ),
             (ResolveError::EmptyScope, "invalid_scope"),
         ] {
-            assert_eq!(Failure::resolve(&error).code, code);
+            assert_eq!(Failure::resolve(&error).code.name(), code);
         }
     }
 
@@ -656,7 +656,7 @@ mod tests {
         output: OutputMode,
         reports: Vec<ReportRequest>,
     ) -> Invocation {
-        let mut invocation = crate::test_support::parsed(&["run", "//app:bin"]);
+        let mut invocation = invocation(&["run", "//app:bin"]);
         invocation.command = command;
         invocation.output = output;
         invocation.reports = reports;
@@ -872,14 +872,14 @@ mod tests {
     }
 }
 
-use super::lock_tools::{incompatible_keys, label_key};
+use dx_error::code::ErrorCode;
 use dx_exec_core::common::{
     AppExit, CODE_APPLICATION_FAILED, CODE_TARGETS_SKIPPED, Env, Failure, app_exited_line,
     app_signalled_line, bazel_exit_event, bazel_failure_code, emit_built, emit_event, kept_child,
     pre_exec, report_failure, resolve_failed, run_bazel, run_bazel_app, run_bazel_app_withdrawable,
     run_bazel_withdrawable,
 };
-use dx_exec_core::failure::CODE_INVALID_SCOPE;
+use dx_exec_reports::lock_tools::{incompatible_keys, label_key};
 use dx_output::validation;
 use dx_output::{
     FinishedCounts, NoticeEvent, OutputMode, command_finished, command_started, notice_event,
@@ -988,7 +988,7 @@ impl Launcher<'_> {
         let invocation = self.invocation;
         let json = invocation.output == OutputMode::Json;
         let mut options = invocation.quiet_bazel_options();
-        let trace = match super::workflow::start_profile(
+        let trace = match super::start_profile(
             invocation,
             self.workspace,
             self.run_id,
@@ -1015,15 +1015,8 @@ impl Launcher<'_> {
             Err(exit) => return Some(exit),
         };
         if let Some(trace) = trace.as_ref()
-            && let Err(exit) = super::workflow::announce_profile(
-                invocation,
-                self.workspace,
-                out,
-                err,
-                trace,
-                None,
-                None,
-            )
+            && let Err(exit) =
+                super::announce_profile(invocation, self.workspace, out, err, trace, None, None)
         {
             return Some(kept_child(err, code, exit));
         }
@@ -1058,7 +1051,9 @@ pub(crate) fn execute_run(invocation: &Invocation, env: Env<'_>) -> i32 {
     run_app(invocation, env, None)
 }
 
-pub(crate) fn execute_run_until(
+#[inline]
+#[must_use]
+pub fn execute_run_until(
     invocation: &Invocation,
     env: Env<'_>,
     withdraw: &dyn Fn() -> bool,
@@ -1126,7 +1121,11 @@ fn run_app(invocation: &Invocation, env: Env<'_>, withdraw: Option<&dyn Fn() -> 
             invocation.output,
             out,
             err,
-            &Failure::new(CODE_INVALID_SCOPE, &message, dx_process::pre_exec_code()),
+            &Failure::new(
+                ErrorCode::InvalidScope,
+                &message,
+                dx_process::pre_exec_code(),
+            ),
         );
     }
     let run_id = dx_plan::plan::run_id(pid, nonce, temp_dir);

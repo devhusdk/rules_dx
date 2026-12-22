@@ -43,7 +43,7 @@ def _compile_log_impl(ctx):
         arguments = [args] + action.args,
         inputs = inputs,
         outputs = [log],
-        env = action.env,
+        env = action.env | {"LC_ALL": "C"},
         mnemonic = "CompileLog",
     )
     return [

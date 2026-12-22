@@ -82,7 +82,6 @@ const UNIX: &[Os] = &[Os::Linux, Os::Macos];
 type Table = &'static [(&'static str, Tool, &'static [Os])];
 
 const TOOLS: Table = &[
-    ("deploy_tool", Tool::DeployTool, ALL),
     ("conda-ocaml-ar", Tool::OcamlCcDriver, ALL),
     ("conda-ocaml-as", Tool::OcamlCcDriver, ALL),
     ("conda-ocaml-cc", Tool::OcamlCcDriver, ALL),
@@ -112,6 +111,7 @@ const SUBCOMMANDS: Table = &[
     ("codegen_shard_writer", Tool::CodegenShardWriter, ALL),
     ("collect_native", Tool::CollectNative, ALL),
     ("compile_check", Tool::CompileCheck, ALL),
+    ("deploy_tool", Tool::DeployTool, ALL),
     ("env_shard_writer", Tool::EnvShardWriter, ALL),
     ("lsp_check", Tool::LspCheck, ALL),
     ("quality_exec", Tool::QualityExec, ALL),
@@ -201,8 +201,8 @@ mod tests {
     fn plain_names_pick_their_tool() {
         for os in ALL {
             assert_eq!(
-                tool_for(*os, OsStr::new("deploy_tool")),
-                Some(Tool::DeployTool)
+                tool_for(*os, OsStr::new("conda-ocaml-cc")),
+                Some(Tool::OcamlCcDriver)
             );
             assert_eq!(
                 tool_for(*os, OsStr::new("x/bin/msvc_lib.exe")),
@@ -270,17 +270,17 @@ mod tests {
     fn exe_suffix_and_directories_are_ignored() {
         for os in ALL {
             assert_eq!(
-                tool_for(*os, OsStr::new("deploy_tool.exe")),
-                Some(Tool::DeployTool)
+                tool_for(*os, OsStr::new("msvc_lib.exe")),
+                Some(Tool::MsvcLib)
             );
             assert_eq!(
                 tool_for(
                     *os,
                     OsStr::new(
-                        "bazel-out/k8-opt-exec/bin/external/dx_prebuilt/linux_x86_64/deploy_tool"
+                        "bazel-out/k8-opt-exec/bin/external/dx_prebuilt/linux_x86_64/msvc_lib"
                     )
                 ),
-                Some(Tool::DeployTool)
+                Some(Tool::MsvcLib)
             );
         }
     }
@@ -293,7 +293,7 @@ mod tests {
                 "dx.exe",
                 "/usr/local/bin/dx",
                 "",
-                "deploy_tool_lib",
+                "msvc_library",
                 "quality",
                 "conda-ocaml",
                 "conda-ocaml-strip",

@@ -535,7 +535,7 @@ hermetic_qualification(
         "//flutter/tests/fixtures/flutter_app/failures:missing_asset": "1 input file(s) do not exist",
         "//flutter/tests/fixtures/flutter_app/failures:type_error": "The argument type 'int' can't be assigned to the parameter type 'String'",
         "//flutter/tests/fixtures/flutter_app/failures:undeclared_dep": "is not a direct dependency of",
-        "//flutter/tests/fixtures/flutter_app/failures:bad_abi": "android_abi 'x86' is unknown",
+        "//flutter/tests/fixtures/flutter_app/failures:bad_platform": "must name one or more of android_arm64, android_x86_64",
     },
     files = {
         "//flutter/tests/fixtures/flutter_app/android:BUILD.bazel": "flutter/tests/fixtures/flutter_app/android/BUILD.bazel",

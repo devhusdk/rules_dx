@@ -556,6 +556,7 @@ func (l *rustLang) emitBuildScript(args language.GenerateArgs, manifestPath stri
 		return
 	}
 	r := rule.NewRule(scriptKind, scriptName)
+	r.SetPrivateAttr(includesAttr, includedFiles(tree, args.Rel, func(testOnly bool) bool { return !testOnly }))
 	rel := manifest.build.path
 	r.SetAttr("srcs", []string{rel})
 	r.SetAttr("crate_root", rel)
@@ -1075,6 +1076,7 @@ func crateRule(kind, name, crateName, root string, tree map[string]*FileFacts, p
 	r.SetAttr("srcs", selectKeepingList{items: srcs})
 	r.SetAttr("crate_root", strings.TrimPrefix(root, strings.TrimSuffix(pkg, "/")+"/"))
 	r.SetAttr("crate_name", crateName)
+	r.SetPrivateAttr(includesAttr, includedFiles(tree, pkg, func(testOnly bool) bool { return kind == testKind || !testOnly }))
 	if kind == testKind {
 		common.SizeSmall(r)
 	}
@@ -1088,6 +1090,7 @@ func unitTestRule(name, of, crateName, root string, tree map[string]*FileFacts, 
 	} else {
 		t = rule.NewRule(testKind, name)
 		t.SetAttr("crate", ":"+of)
+		t.SetPrivateAttr(includesAttr, includedFiles(tree, pkg, func(testOnly bool) bool { return testOnly }))
 		common.SizeSmall(t)
 	}
 	t.SetPrivateAttr(unitTestOfAttr, of)

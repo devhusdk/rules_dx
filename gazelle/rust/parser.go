@@ -44,6 +44,7 @@ type FileFacts struct {
 	Externs      []ExternCrate
 	Locals       []LocalName
 	PathRefs     []UseDecl
+	Includes     []IncludeRef
 	HasTestAttr  bool
 	HasCfgTest   bool
 	InnerCfgTest bool
@@ -220,6 +221,7 @@ func (w *walker) items(parent syntaxNode, testScope, inFn bool, facts *FileFacts
 			if !inFn && parent.n == w.tree.root.n && isCfgTestAttr(child.attribute()) {
 				facts.InnerCfgTest = true
 			}
+			w.attributeIncludes(child.attribute(), testScope, facts)
 			continue
 		}
 		itemTest := testScope || slices.ContainsFunc(attrs, func(a syntaxNode) bool {
@@ -227,12 +229,16 @@ func (w *walker) items(parent syntaxNode, testScope, inFn bool, facts *FileFacts
 		})
 		for _, a := range attrs {
 			w.attributeRefs(a.attribute(), itemTest, facts)
+			w.attributeIncludes(a.attribute(), itemTest, facts)
 		}
 		switch child.kind() {
 		case "token_tree", "macro_definition":
 		case "macro_invocation":
 			if m := child.field("macro"); isScopedPath(m) {
 				w.pathRef(m, itemTest, facts)
+			}
+			if !quotesCode(child) {
+				w.macroIncludes(child, itemTest, facts)
 			}
 			for _, c := range child.children() {
 				if c.kind() != "token_tree" {
@@ -475,6 +481,7 @@ func (w *walker) mod(m syntaxNode, attrs []syntaxNode, testScope, inFn bool, fac
 	facts.Externs = append(facts.Externs, sub.Externs...)
 	facts.Locals = append(facts.Locals, sub.Locals...)
 	facts.PathRefs = append(facts.PathRefs, sub.PathRefs...)
+	facts.Includes = append(facts.Includes, sub.Includes...)
 	if sub.HasTestAttr {
 		facts.HasTestAttr = true
 	}

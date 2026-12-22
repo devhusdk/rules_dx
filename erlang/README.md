@@ -53,6 +53,21 @@ The lock is also a `hex` dependency set for `dx security`, `dx license` and
 `dx generate` writes one `erlang_eunit_test` from `test/*_tests.erl`. Write
 other test rules by hand.
 
+## Move from rules_erlang
+
+[Rule names](https://devhusdk.github.io/rules_dx/docs/supported-surface.html#rule-names)
+lists the dx rule for each rules_erlang rule. These rules_erlang attributes have
+no dx attribute of the same name:
+
+| Upstream rule | Attribute | Use instead |
+| --- | --- | --- |
+| `escript_archive` | `flat` | `beam`, which puts modules at the top of the archive. `app` packs an application under `<app>/ebin`. |
+| `escript_archive` | `drop_hrl` | Leave `hdrs` empty. The escript holds only those headers and the public headers of `app`. |
+| `escript_archive` | `out` | The target name. The escript file is named after the target. |
+| `ct_suite` | `ez_deps` | The application's `erlang_app`, or its `@hex` target, in `deps`. |
+| `ct_suite` | `additional_beam` | `additional_srcs`, which compiles more modules with the suite, or an `erlang_app` in `deps`. |
+| `eunit` | `ez_deps` | The application's `erlang_app`, or its `@hex` target, in `deps`. |
+
 ## Quality
 
 No tool checks Erlang until you turn it on in `dx.toml`:

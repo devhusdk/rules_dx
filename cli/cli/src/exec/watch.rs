@@ -5,7 +5,7 @@ mod probe_tests;
 #[cfg(test)]
 #[path = "watch_relaunch_tests.rs"]
 mod relaunch_tests;
-use crate::exec::{ActionTally, print_actions};
+use super::{ActionTally, Env, print_actions};
 use core::cell::RefCell;
 use core::time::Duration;
 use std::io::Write;
@@ -13,12 +13,11 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::time::Instant;
 
-use crate::exec::Env;
 use dx_adopt::AdoptError;
-use dx_exec_core::common::{check_stdout_write, report_dx_error};
+use dx_exec_adopt::{from_adopt, summaries_suppressed};
+use dx_exec_core::common::{check_stdout_write, pre_exec, report_dx_error};
 use dx_output::{OutputMode, write_stderr};
 
-use super::{from_adopt, pre_exec, summaries_suppressed};
 use crate::exec;
 use dx_adopt::watch::WatchSession;
 use dx_error::DxError;
@@ -502,23 +501,43 @@ fn changed_line(paths: &[PathBuf]) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::exec::test_support::expect_args_contain;
+    use crate::exec::test_support::{
+        event_kinds, events_of_kind, expect_args_contain, invocation, json_events,
+    };
     use core::cell::Cell;
+    use dx_cli_testing::{Fault, Sink};
     use dx_output::Threshold;
     use dx_plan::args;
     use dx_process::ChildStatus;
     use serde_json::Value;
     use std::fs;
 
-    use crate::adopt::test_support::{
-        NullQuery, Truncated, event_kinds, events_of_kind, invocation, json_events,
-    };
-
     use alloc::collections::VecDeque;
     use dx_plan::args::OperationMode;
     use dx_plan::resolve::QueryResult;
     use std::io;
     const MINIMAL_TEST_XML: &str = r#"<?xml version="1.0" encoding="UTF-8"?><testsuites><testsuite name="s"><testcase name="passes" classname="c" time="0.1"/></testsuite></testsuites>"#;
+
+    struct NullQuery;
+
+    impl QueryRunner for NullQuery {
+        fn run_query(&self, _argv: &[String], _cwd: &Path) -> io::Result<QueryResult> {
+            Ok(QueryResult {
+                code: Some(0),
+                stdout: b"//a:one\n".to_vec(),
+                stderr: Vec::new(),
+            })
+        }
+    }
+
+    #[test]
+    fn null_query_reports_one_target_and_success() {
+        let result = NullQuery.run_query(&[], Path::new("/")).expect("query");
+        assert_eq!(result.code, Some(0i32));
+        assert_eq!(result.stdout, b"//a:one\n");
+        assert!(result.stderr.is_empty(), "{:?}", result.stderr);
+    }
+
     struct GitStatus {
         outputs: RefCell<VecDeque<&'static str>>,
     }
@@ -647,7 +666,7 @@ mod tests {
             let runner = CountingRunner {
                 seen: RefCell::new(Vec::new()),
             };
-            let mut out = Truncated::after_bytes(0);
+            let mut out = Sink::new(Fault::WriteFails(io::ErrorKind::BrokenPipe), 1);
             let mut err = Vec::new();
             watch(
                 &invocation(words),

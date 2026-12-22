@@ -94,7 +94,7 @@ fn consumer_failed_apply_restores_every_file_its_steps_wrote() {
                 ("apps/dart/pubspec.lock", Some("packages: {}\n")),
                 ("apps/dart/pubspec.yaml", Some("name: app\n")),
             ],
-            step: "`bazel run @rules_flutter//flutter/pub`",
+            step: "`bazel run @rules_dx//dart/private/tools/lock`",
             restored: "apps/dart/pubspec.lock, apps/dart/pubspec.yaml",
         },
         Case {

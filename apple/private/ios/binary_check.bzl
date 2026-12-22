@@ -1,6 +1,6 @@
 """The check that an iOS program is built for its platform and its oldest OS version."""
 
-load("//apple/private/bundle:defs.bzl", "XCODE_CHECK_ATTRS", "resolved_xcode", "run_cell_check")
+load("//apple/private/bundle:defs.bzl", "XCODE_CHECK_ATTRS", "any_xcode", "run_cell_check")
 load("//core/exec:binary_check.bzl", "BINARY_CHECK_TOOLCHAIN_TYPE")
 load(":cell.bzl", "ios_platform")
 load(":validate.bzl", "IOS_PLATFORMS", "ios_platform_errors")
@@ -13,7 +13,7 @@ def _ios_binary_check_impl(ctx):
     if errors:
         fail("; ".join(errors))
     platform = IOS_PLATFORMS[name]
-    xcode_config, xcode = resolved_xcode(ctx, "ios_binary", "program")
+    xcode_config, xcode = any_xcode(ctx, "ios_binary", "program")
     dx = ctx.attr._dx[DefaultInfo].files_to_run
 
     def _check(actions, report, binary):

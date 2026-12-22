@@ -2,10 +2,11 @@ use super::dep_edit;
 use super::update_version_add;
 use dx_ecosystems::UpdateSet;
 use dx_error::code::ErrorCode;
+use dx_error::notice::NoticeCode;
 use dx_error::{DxError, ErrorKind};
 use dx_exec_core::common::{
-    CODE_UPDATE_NO_CHANGE, CODE_UPDATE_WIDENED, Env, Failure, check_stdout_write, emit_built,
-    emit_event, frozen_summary, offline_summary, pre_exec, report_dx_error, report_failure,
+    Env, Failure, check_stdout_write, emit_built, emit_event, frozen_summary, offline_summary,
+    pre_exec, report_dx_error, report_failure,
 };
 use dx_output::{
     FinishedCounts, NoticeEvent, OutputMode, command_finished, command_started, notice_event,
@@ -29,7 +30,7 @@ use std::path::Path;
 const EDIT_VERB: dep_edit::EditVerb = dep_edit::EditVerb {
     command: "update",
     noun: "widen",
-    notice_code: CODE_UPDATE_WIDENED,
+    notice_code: NoticeCode::UpdateWidened,
     failure_code: ErrorCode::UpdateWidenFailed,
     noop_note: "pinned module lock; no-op success",
 };
@@ -390,7 +391,7 @@ fn check_edit(
                     related_command: Some("update".to_owned()),
                     scope: Some(vec![request.selector().to_owned()]),
                     path: Some(manifest),
-                    ..NoticeEvent::info(CODE_UPDATE_WIDENED, message.clone())
+                    ..NoticeEvent::info(NoticeCode::UpdateWidened, message.clone())
                 }),
             ) {
                 return exit;
@@ -677,7 +678,7 @@ fn emit_update_no_change(
                 related_command: Some("update".to_owned()),
                 scope: Some(vec![request.selector().to_owned()]),
                 path: Some(manifest),
-                ..NoticeEvent::info(CODE_UPDATE_NO_CHANGE, message.clone())
+                ..NoticeEvent::info(NoticeCode::UpdateNoChange, message.clone())
             }),
         ) {
             return exit;

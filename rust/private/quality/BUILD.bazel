@@ -4,7 +4,6 @@ load("//tools/testing:module_srcs.bzl", "module_srcs")
 load(":target_lint.bzl", "clippy_all_hosts_settings", "cross_lint_setting")
 
 package(default_visibility = [
-    "//core/modules:__pkg__",
     "//core/quality:__subpackages__",
     "//rust:__subpackages__",
     "//tools/ci:__pkg__",

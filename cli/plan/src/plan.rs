@@ -9,6 +9,7 @@ pub mod workflow;
 use crate::args;
 
 use alloc::borrow::Cow;
+use dx_atomic_fs::path_io::PathIoError;
 use dx_error::DxError;
 use dx_process::rc;
 use dx_process::{ArgvPolicy, ProtectedFlag, SharedSettingGuards, WorkflowArgv};
@@ -32,7 +33,7 @@ pub use run_deploy::{
 };
 pub use run_temp::{
     bep_path, clean_for_stop, create_run_temp_dir, intended_path, patch_path, remove_on_stop,
-    remove_stale_run_dirs, results_path, run_id,
+    results_path, run_id,
 };
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -342,8 +343,9 @@ pub fn set_pattern_dir(dir: &Path) {
 }
 
 #[inline]
-pub fn set_rules_dx_repo(workspace: &Path) {
-    drop(RULES_DX_REPO.set(dx_module_bazel::rules_dx_repo(workspace)));
+pub fn set_rules_dx_repo(workspace: &Path) -> Result<(), PathIoError> {
+    drop(RULES_DX_REPO.set(dx_module_bazel::rules_dx_repo(workspace)?));
+    Ok(())
 }
 
 #[inline]

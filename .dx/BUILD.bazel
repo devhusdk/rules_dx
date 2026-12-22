@@ -180,6 +180,7 @@ dx_generated_policy(
             ],
             "lint": [
                 "hadolint",
+                "trivy_config",
                 "typos",
             ],
         },

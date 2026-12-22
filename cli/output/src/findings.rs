@@ -2,6 +2,7 @@ use crate::lifecycle::{base, nonempty, opt_str};
 use crate::severity::Severity;
 use crate::validation::{OutputError, check_path};
 use core::cmp::Ordering;
+use dx_error::notice::NoticeCode;
 use serde_json::{Value, json};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -161,7 +162,7 @@ type RelatedKey<'a> = (
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct NoticeEvent {
-    pub code: String,
+    pub code: NoticeCode,
     pub import: Option<String>,
     pub labels: Option<Vec<String>>,
     pub language: Option<String>,
@@ -190,9 +191,9 @@ impl SkippedTarget {
 }
 
 impl NoticeEvent {
-    fn at_severity(severity: &str, code: &str, message: String) -> Self {
+    fn at_severity(severity: &str, code: NoticeCode, message: String) -> Self {
         Self {
-            code: code.to_owned(),
+            code,
             import: None,
             labels: None,
             language: None,
@@ -206,14 +207,14 @@ impl NoticeEvent {
 
     #[must_use]
     #[inline]
-    pub fn info<M: Into<String>>(code: &str, message: M) -> Self {
-        Self::at_severity("info", code, message.into())
+    pub fn info<C: Into<NoticeCode>, M: Into<String>>(code: C, message: M) -> Self {
+        Self::at_severity("info", code.into(), message.into())
     }
 
     #[must_use]
     #[inline]
-    pub fn warning<M: Into<String>>(code: &str, message: M) -> Self {
-        Self::at_severity("warning", code, message.into())
+    pub fn warning<C: Into<NoticeCode>, M: Into<String>>(code: C, message: M) -> Self {
+        Self::at_severity("warning", code.into(), message.into())
     }
 }
 
@@ -517,9 +518,8 @@ fn check_notice(notice: &NoticeEvent) -> Result<(), OutputError> {
             value: notice.severity.clone(),
         });
     }
-    nonempty("code", &notice.code)?;
     nonempty("message", &notice.message)?;
-    if notice.code == "ignored_import" {
+    if notice.code == NoticeCode::IgnoredImport {
         let path = notice
             .path
             .as_ref()
@@ -555,7 +555,7 @@ fn notice_map(notice: &NoticeEvent) -> serde_json::Map<String, Value> {
         "severity".to_owned(),
         Value::String(notice.severity.clone()),
     );
-    let _unused28 = map.insert("code".to_owned(), Value::String(notice.code.clone()));
+    let _unused28 = map.insert("code".to_owned(), Value::from(notice.code.name()));
     let _unused29 = map.insert("message".to_owned(), Value::String(notice.message.clone()));
     if let Some(related) = notice.related_command.as_ref() {
         let _unused30 = map.insert("related_command".to_owned(), Value::String(related.clone()));
@@ -802,7 +802,7 @@ mod tests {
     #[test]
     fn ignored_import_notice_shape() {
         let notice = NoticeEvent {
-            code: "ignored_import".to_owned(),
+            code: NoticeCode::IgnoredImport,
             import: Some("optional_runtime_module".to_owned()),
             labels: None,
             language: Some("python".to_owned()),
@@ -859,7 +859,7 @@ mod tests {
     #[test]
     fn notice_events_carry_every_field() {
         let notice = NoticeEvent {
-            code: "ignored_import".to_owned(),
+            code: NoticeCode::IgnoredImport,
             import: Some("optional_runtime_module".to_owned()),
             labels: None,
             language: Some("python".to_owned()),
@@ -879,7 +879,7 @@ mod tests {
         assert!(event.get("scope").is_none());
 
         let plain = NoticeEvent {
-            code: "other".to_owned(),
+            code: NoticeCode::ToolSkipped,
             import: None,
             labels: None,
             language: None,
@@ -899,11 +899,14 @@ mod tests {
     #[test]
     fn notice_constructors_match_the_literal() {
         for (severity, notice) in [
-            ("info", NoticeEvent::info("other", "m")),
-            ("warning", NoticeEvent::warning("other", "m")),
+            ("info", NoticeEvent::info(NoticeCode::ToolSkipped, "m")),
+            (
+                "warning",
+                NoticeEvent::warning(NoticeCode::ToolSkipped, "m"),
+            ),
         ] {
             let literal = NoticeEvent {
-                code: "other".to_owned(),
+                code: NoticeCode::ToolSkipped,
                 import: None,
                 labels: None,
                 language: None,
@@ -960,7 +963,7 @@ mod tests {
     #[test]
     fn notice_level_and_scope_rules() {
         let mut bad_level = NoticeEvent {
-            code: "other".to_owned(),
+            code: NoticeCode::ToolSkipped,
             import: None,
             labels: None,
             language: None,
@@ -987,7 +990,7 @@ mod tests {
             Value::String("//src/...".to_owned())
         );
         let mut import = NoticeEvent {
-            code: "ignored_import".to_owned(),
+            code: NoticeCode::IgnoredImport,
             import: Some("mod".to_owned()),
             labels: None,
             language: Some("python".to_owned()),
@@ -1017,7 +1020,7 @@ mod tests {
 
     #[test]
     fn a_notice_with_an_unknown_severity_names_the_value() {
-        let mut notice = NoticeEvent::info("other", "m");
+        let mut notice = NoticeEvent::info(NoticeCode::ToolSkipped, "m");
         for severity in ["error", "debug", ""] {
             notice.severity = severity.to_owned();
             assert_eq!(

@@ -5,7 +5,7 @@ package(default_visibility = ["//:__subpackages__"])
 
 alias(
     name = "pester",
-    actual = "@psgallery//Pester",
+    actual = "@dx_psgallery//Pester",
 )
 
 alias(

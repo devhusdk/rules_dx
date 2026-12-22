@@ -1,11 +1,13 @@
 #[cfg(test)]
 mod tests {
+    use std::io::Write as _;
+    use std::num::NonZeroU64;
     use std::path::Path;
     use std::{fs, io};
 
     use dx_lock::{Download, Error, Outcome, Spec};
     use dx_lock_testing::{FixtureFetch, NoFetch};
-    use lzma_rs as _;
+    use lzma_rust2::{CheckType, XzOptions, XzWriter};
     use ruzstd as _;
     use serde_json as _;
     use zig_lock::Zig;
@@ -32,6 +34,8 @@ mod tests {
 
     struct Archives(FixtureFetch);
 
+    struct Crafted(Vec<u8>);
+
     struct UnsafeArchive;
 
     impl Archives {
@@ -40,7 +44,6 @@ mod tests {
                 (MINI, "MINI"),
                 ("https://example.com/mini-1.tar.xz", "MINI_XZ"),
                 ("https://example.com/mini-1.tar.zst", "MINI_ZST"),
-                ("https://example.com/bomb-1.tar.xz", "BOMB_XZ"),
                 (BASE, "BASE"),
             ]))
         }
@@ -49,6 +52,15 @@ mod tests {
     impl Download for Archives {
         fn bytes(&self, url: &str) -> Result<Vec<u8>, Error> {
             self.0.bytes(url)
+        }
+    }
+
+    impl Download for Crafted {
+        fn bytes(&self, url: &str) -> Result<Vec<u8>, Error> {
+            if url == BASE {
+                return Archives::new().bytes(url);
+            }
+            Ok(self.0.clone())
         }
     }
 
@@ -203,14 +215,102 @@ mod tests {
         assert!(error.to_string().contains("'..'"), "{error}");
     }
 
+    fn crafted_error(extension: &str, archive: Vec<u8>) -> String {
+        let dir = set(&MANIFEST.replace("mini-1.tar.gz", &format!("crafted-1.{extension}")));
+        let hub = dx_families::hub("zig").expect("zig is registered");
+        let spec = Spec::from(hub);
+        let crafted = Crafted(archive);
+        dx_lock_testing::lock(&spec, dir.path(), &Zig::new(&spec, &crafted), &NoFetch)
+            .expect_err("refused")
+            .to_string()
+    }
+
+    fn xz_of_two_zero_blocks() -> Vec<u8> {
+        let mut options = XzOptions::with_preset(0);
+        options.set_check_sum_type(CheckType::None);
+        options.set_block_size(NonZeroU64::new(1 << 20u32));
+        let mut writer = XzWriter::new(Vec::new(), options).expect("options");
+        writer.write_all(&vec![0; 2 << 20u32]).expect("zeros");
+        writer.finish().expect("stream")
+    }
+
+    fn crc32(bytes: &[u8]) -> u32 {
+        !bytes.iter().fold(u32::MAX, |crc, byte| {
+            (0..8u32).fold(crc ^ u32::from(*byte), |bits, _| {
+                (bits >> 1u32) ^ (0xEDB8_8320 * (bits & 1))
+            })
+        })
+    }
+
+    fn xz_with_block_header(change: impl FnOnce(&mut [u8])) -> Vec<u8> {
+        let mut stream = xz_of_two_zero_blocks();
+        let header = stream.get_mut(12..20).expect("block header");
+        change(header);
+        let crc = crc32(header).to_le_bytes();
+        stream
+            .get_mut(20..24)
+            .expect("header checksum")
+            .copy_from_slice(&crc);
+        stream
+    }
+
     #[test]
-    fn an_xz_bomb_is_refused() {
-        let dir = set(&MANIFEST.replace("mini-1.tar.gz", "bomb-1.tar.xz"));
-        let error = lock(dir.path(), &Archives::new()).expect_err("bomb");
+    fn an_xz_bomb_split_over_streams_and_blocks_is_refused() {
+        let mut stream = xz_of_two_zero_blocks();
+        stream.extend([0; 4]);
+        let error = crafted_error("tar.xz", stream.repeat(65));
         assert!(
-            error
-                .to_string()
-                .contains("xz stream exceeds 134217728 bytes"),
+            error.contains("archive unpacks to more than 134217728 bytes"),
+            "{error}"
+        );
+    }
+
+    #[test]
+    fn an_xz_chunk_that_hides_data_behind_its_packed_size_is_refused() {
+        let mut stream = xz_of_two_zero_blocks();
+        let packed_size = stream
+            .get_mut(27..)
+            .and_then(|rest| rest.first_chunk_mut::<2>())
+            .expect("packed size");
+        let hiding = u16::from_be_bytes(*packed_size) + 64;
+        *packed_size = hiding.to_be_bytes();
+        let error = crafted_error("tar.xz", stream);
+        assert!(error.contains("rc not finished"), "{error}");
+    }
+
+    #[test]
+    fn an_xz_block_that_unpacks_twice_is_refused() {
+        let archive = xz_with_block_header(|header| {
+            header[1] = 1;
+            header.copy_within(2..5, 5);
+        });
+        let error = crafted_error("tar.xz", archive);
+        assert!(
+            error.contains("LZMA2 must be the last XZ block filter"),
+            "{error}"
+        );
+    }
+
+    #[test]
+    fn an_xz_dictionary_over_the_memory_limit_is_refused() {
+        let archive = xz_with_block_header(|header| header[4] = 40);
+        let error = crafted_error("tar.xz", archive);
+        assert!(error.contains("needed memory too big"), "{error}");
+    }
+
+    #[test]
+    fn a_zst_bomb_is_refused() {
+        let block_size = 128 << 10u32;
+        let blocks = 1025;
+        let mut frame = vec![0x28, 0xB5, 0x2F, 0xFD, 0, 7 << 3u32];
+        for block in 1..=blocks {
+            let header = u32::from(block == blocks) | (1 << 1u32) | (block_size << 3u32);
+            frame.extend(header.to_le_bytes().iter().take(3));
+            frame.push(0);
+        }
+        let error = crafted_error("tar.zst", frame);
+        assert!(
+            error.contains("archive unpacks to more than 134217728 bytes"),
             "{error}"
         );
     }

@@ -24,14 +24,14 @@ impl Flags {
         let mut rest = args.iter();
         while let Some(arg) = rest.next() {
             let Some(flag) = arg.strip_prefix("--") else {
-                return Err(usage(format!("unexpected argument; {help}")));
+                return Err(usage(format!("unexpected argument '{arg}'; {help}")));
             };
             let (name, inline) = match flag.split_once('=') {
                 Some((name, value)) => (name, Some(value.to_owned())),
                 None => (flag, None),
             };
             if !names.contains(&name) {
-                return Err(usage(format!("unexpected argument; {help}")));
+                return Err(usage(format!("unexpected argument '--{name}'; {help}")));
             }
             let value = match inline {
                 Some(value) => value,

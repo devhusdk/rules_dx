@@ -551,9 +551,10 @@ def _rust_wasi_run_test_impl(ctx):
         if len(files) != 1:
             fail("rust_test: preopen '" + guest + "' maps to " + str(target.label) + ", which provides " + str(len(files)) + " files, want exactly one")
         preopen_files[guest] = files[0]
-    runfiles = ctx.runfiles(files = [link] + modules + [ctx.file.runtime, ctx.file._managed] + preopen_files.values() + ctx.files.data)
-    for dep in [runner, ctx.attr.runtime, ctx.attr._managed] + ctx.attr.data + ctx.attr.preopens.values():
-        runfiles = runfiles.merge(dep[DefaultInfo].default_runfiles)
+    runfiles = ctx.runfiles(files = [link] + modules + [ctx.file.runtime, ctx.file._managed] + preopen_files.values() + ctx.files.data).merge_all([
+        dep[DefaultInfo].default_runfiles
+        for dep in [runner, ctx.attr.runtime, ctx.attr._managed] + ctx.attr.data + ctx.attr.preopens.values()
+    ])
     environment = {
         "DX_WASI_ENV": json.encode(ctx.attr.guest_env),
         "DX_WASI_MANAGED_RUNTIME": ctx.file._managed.short_path,

@@ -1,6 +1,7 @@
 """Analysis tests for the Rust link flags and linker the Windows cross targets resolve to."""
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
+load("//core:msvc_crt.bzl", "MSVC_STATIC_CRT_CONFIG")
 load("//core:platform_analysistest.bzl", "platform_actions_test", "platform_analysistest", "platform_target_test")
 load("//rust/private:defs.bzl", "CLANG_CL_LINK_FLAGS", "rust_libstdcxx_upstream")
 
@@ -121,8 +122,8 @@ def _crt_check(static):
 
     return check
 
-def _make_crt(platform, static):
-    settings = {
+def _make_crt(platform, static, below = {}):
+    settings = below | {
         "//command_line_option:platforms": str(Label("//tools/platforms:" + platform)),
         _EXTRA_RUSTC_FLAG: ["-Ctarget-feature=+crt-static"] if static else [],
     }
@@ -132,9 +133,10 @@ _windows_arm64_static_crt_test = _make_crt("windows_arm64", True)
 _windows_arm64_dynamic_crt_test = _make_crt("windows_arm64", False)
 _windows_x86_64_static_crt_test = _make_crt("windows_x86_64", True)
 _windows_x86_64_dynamic_crt_test = _make_crt("windows_x86_64", False)
+_dynamic_crt_below_static_test = _make_crt("windows_x86_64", False, MSVC_STATIC_CRT_CONFIG)
 
 def crt_link_tests(name, targets, size = "small"):
-    """Checks that Rust upstreams built without their forwarder link the CRT +crt-static picks."""
+    """Checks that Rust upstreams built without their forwarder link the CRT +crt-static picks, also below a Rust target with the static CRT."""
     tests = []
     for target in targets:
         for suffix, test in [
@@ -142,6 +144,7 @@ def crt_link_tests(name, targets, size = "small"):
             ("windows_arm64_dynamic", _windows_arm64_dynamic_crt_test),
             ("windows_x86_64_static", _windows_x86_64_static_crt_test),
             ("windows_x86_64_dynamic", _windows_x86_64_dynamic_crt_test),
+            ("windows_x86_64_dynamic_below_static", _dynamic_crt_below_static_test),
         ]:
             test_name = "%s_%s_%s" % (name, Label(target).name, suffix)
             test(name = test_name, target_under_test = target, size = size)

@@ -139,10 +139,14 @@ fn check_recursive_label_has_packages(raw: &str, workspace: &Path) -> Result<(),
         return Ok(());
     };
     let rel = prefix.trim_start_matches('/');
-    if rel.is_empty() || rel.contains(':') || rel.contains("...") {
+    if rel.contains(':') || rel.contains("...") {
         return Ok(());
     }
-    if has_build_file_under(&workspace.join(rel)) {
+    check_dir_has_packages(raw, rel, workspace)
+}
+
+fn check_dir_has_packages(raw: &str, rel: &str, workspace: &Path) -> Result<(), ResolveError> {
+    if rel.is_empty() || has_build_file_under(&workspace.join(rel)) {
         Ok(())
     } else {
         Err(ResolveError::NoTargets {
@@ -287,6 +291,7 @@ fn classify(
             }
         })?;
         if metadata.is_dir() {
+            check_dir_has_packages(raw, &rel, workspace)?;
             classified.patterns.push(dir_pattern(&rel));
             classified.paths.push(raw.clone());
         } else if metadata.is_file() {
@@ -372,14 +377,22 @@ mod tests {
     }
 
     #[test]
-    fn recursive_label_without_build_files_is_no_targets() {
+    fn a_tree_without_build_files_is_no_targets() {
         let scratch = dx_test_scratch::tempdir("dx-resolve-test-notargets-");
         let workspace = scratch.path().to_path_buf();
         write(&workspace, "empty/sub/file.txt", "x").unwrap();
         write(&workspace, "pkg/deep/BUILD.bazel", "").unwrap();
         let query = NeverQuery;
-        let err = resolve(&strings(&["//empty/..."]), &workspace, &query, &[]).unwrap_err();
-        assert!(matches!(err, ResolveError::NoTargets { .. }), "{err:?}");
+        for scope in ["//empty/...", "empty", "empty/sub"] {
+            let err = resolve(&strings(&[scope]), &workspace, &query, &[]).unwrap_err();
+            assert_eq!(
+                err,
+                ResolveError::NoTargets {
+                    scope: scope.to_owned(),
+                    suggestions: vec![],
+                }
+            );
+        }
         let missing_err =
             resolve(&strings(&["//missing/..."]), &workspace, &query, &[]).unwrap_err();
         assert!(
@@ -784,6 +797,7 @@ mod tests {
         let scratch = dx_test_scratch::tempdir("dx-resolve-test-dir-");
         let workspace = scratch.path().to_path_buf();
         write(&workspace, "src/nested/deep.py", "x = 1\n").unwrap();
+        write(&workspace, "src/nested/BUILD.bazel", "").unwrap();
         write(&workspace, "src/top.py", "x = 1\n").unwrap();
         let query = NeverQuery;
         let got = resolve(&strings(&["src"]), &workspace, &query, &[]).expect("resolve");
@@ -928,6 +942,7 @@ mod tests {
         write(&workspace, "pkg/BUILD.bazel", "").unwrap();
         write(&workspace, "pkg/na\u{ef}ve file.py", "x = 1\n").unwrap();
         write(&workspace, "src/\u{fc}n\u{ef}code dir/nested.py", "x = 1\n").unwrap();
+        write(&workspace, "src/\u{fc}n\u{ef}code dir/BUILD.bazel", "").unwrap();
         let query = FakeQuery::new(vec![FakeQuery::ok(&graph_stdout(&[graph_rule(
             "//pkg:lib",
             &["//pkg:na\u{ef}ve file.py"],

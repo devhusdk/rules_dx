@@ -12,7 +12,6 @@ mod tests {
     use dx_plan::args::parse;
     use dx_plan::plan::BAZEL_SETTINGS;
     use dx_plan::resolve::ResolveError;
-    use std::fs;
 
     #[test]
     fn run_correlation_is_always_valid() {
@@ -377,7 +376,7 @@ mod tests {
     #[test]
     fn run_ambiguous_is_operational() {
         let harness = Harness::new("run-amb");
-        fs::create_dir_all(harness.workspace.join("app")).expect("dir");
+        harness.write_source("app/BUILD.bazel", "");
         harness.query.script_stdout("//app:two\n//app:one\n");
         harness
             .query

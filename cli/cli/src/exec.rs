@@ -7,7 +7,6 @@ pub mod first_run;
 mod fuzz;
 mod generate;
 mod lock;
-mod lock_tools;
 pub mod preset_sync;
 mod profile_report;
 pub mod remote_cache;

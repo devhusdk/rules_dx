@@ -25,7 +25,6 @@ use dx_plan::plan::{
 use dx_plan::reports::plan_reports;
 use dx_plan::resolve::{ResolvedScope, resolve_for_generate};
 use dx_source_stamp::{SourceStamp, WorkspaceStamp};
-pub(super) use locks::exit_text;
 use locks::{crate_inputs_visited, lock_check_sets, lock_sets, resolver_sets, root_lock};
 use serde::{Deserialize, Serialize};
 use std::fs;

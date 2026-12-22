@@ -221,7 +221,7 @@ func protoLabel(c *config.Config, pkg, name string) string {
 	return label.New(c.RepoName, pkg, name).String()
 }
 
-func bindingImports(c *config.Config, files fileCache, r *rule.Rule, f *rule.File) []resolve.ImportSpec {
+func (l *protoLang) bindingImports(c *config.Config, r *rule.Rule, f *rule.File) []resolve.ImportSpec {
 	var wrapped string
 	if r.Kind() == goKind {
 		wrapped = strings.TrimPrefix(r.AttrString("proto"), ":")
@@ -247,7 +247,6 @@ func bindingImports(c *config.Config, files fileCache, r *rule.Rule, f *rule.Fil
 		add(keyGoProto, protoLabel(c, f.Pkg, lib.Name()))
 		return specs
 	}
-	dir := filepath.Join(c.RepoRoot, f.Pkg)
 	for _, src := range common.LocalSources(f, lib, "srcs") {
 		stem := common.ModuleIdentity(f.Pkg, strings.TrimSuffix(src, filepath.Ext(src)))
 		switch r.Kind() {
@@ -256,7 +255,7 @@ func bindingImports(c *config.Config, files fileCache, r *rule.Rule, f *rule.Fil
 		case ccKind:
 			add(keyCC, stem+".pb.h")
 		case javaKind:
-			add(keyJava, files.get(filepath.Join(dir, src)).JavaPackage)
+			add(keyJava, l.source(c, f.Pkg, src).JavaPackage)
 		}
 	}
 	return specs

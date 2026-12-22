@@ -2,7 +2,9 @@ package common
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
+	"io/fs"
 	"maps"
 	"os"
 	"path"
@@ -324,6 +326,45 @@ func ReadSource(path string) ([]byte, error) {
 		return nil, err
 	}
 	return StripBOM(content), nil
+}
+
+func ReadOptional(path string) ([]byte, error) {
+	content, err := ReadSource(path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, nil
+	}
+	return content, err
+}
+
+type ManifestError struct {
+	Path string
+	Err  error
+}
+
+func (e *ManifestError) Error() string {
+	return "cannot read the manifest: " + e.Err.Error() + " (" + e.Path + ")"
+}
+
+func (e *ManifestError) Unwrap() error { return e.Err }
+
+func FailManifest(rep Reporter, languageName string, err error) {
+	pkg := UnknownPackage
+	if manifest := (*ManifestError)(nil); errors.As(err, &manifest) {
+		dir, _ := path.Split(manifest.Path)
+		pkg = InPackage(strings.TrimSuffix(dir, "/"))
+	}
+	rep.Fail(pkg, "%s: %v", languageName, err)
+}
+
+func ReadManifest(repoRoot, rel string, parse func(content []byte) error) error {
+	content, err := ReadOptional(filepath.Join(repoRoot, filepath.FromSlash(rel)))
+	if err == nil && content != nil {
+		err = parse(content)
+	}
+	if err != nil {
+		return &ManifestError{Path: rel, Err: err}
+	}
+	return nil
 }
 
 func ReadImports(args language.GenerateArgs, languageName string, files []string, parse func(content []byte) []string, rep Reporter) []string {

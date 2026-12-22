@@ -15,6 +15,7 @@ _EXPORTED = [
     "bazel-for-dx-users.md",
     "cli/commands/README.md",
     "cli/commands/audit-update.md",
+    "cli/commands/build-test-coverage.md",
     "cli/commands/config.md",
     "cli/commands/deploy.md",
     "cli/commands/fuzz.md",

@@ -412,7 +412,8 @@ fn run(
 
 fn refresh_module_lock(root: &Path) -> Result<(), BumpError> {
     let head = dx_process::BazelHead::new(Vec::new(), Vec::new(), Vec::new());
-    let runner = dx_process::runner::BinaryLauncher::new(true, |_| {});
+    let runner =
+        dx_process::runner::BinaryLauncher::new(dx_process::runner::InheritStdout::Always, |_| {});
     dx_process::root_lock::refresh(&runner, root, &head)
         .map(|_| ())
         .map_err(|error| BumpError::Lock(error.to_string()))

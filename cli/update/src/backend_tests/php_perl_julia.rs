@@ -331,6 +331,13 @@ fn julia_update_refuses_without_a_resolver_frozen_and_offline() {
     let bare = julia_workspace("");
     let error = julia_update(bare.path(), &Selection::Full, false, false).expect_err("refused");
     assert!(error.to_string().contains("add a julia_pkg_resolve"));
+    let broken = julia_workspace("julia_pkg_resolve(name = ");
+    let unparsed =
+        julia_update(broken.path(), &Selection::Full, false, false).expect_err("malformed");
+    assert!(
+        unparsed.to_string().contains("app/BUILD.bazel"),
+        "{unparsed}"
+    );
     let dir = julia_workspace(JULIA_BUILD);
     assert!(matches!(
         julia_update(dir.path(), &Selection::Full, true, false),

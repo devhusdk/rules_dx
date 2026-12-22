@@ -1,6 +1,6 @@
-load("@gazelle//:def.bzl", "gazelle_generation_test")
 load("@rules_go//go:def.bzl", "go_library", "go_test")
 load("//core/quality:fixtures.bzl", "real_source_target")
+load("//gazelle:generation.bzl", "language_generation_test")
 load("//python:defs.bzl", "python_binary", "python_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
@@ -46,11 +46,6 @@ go_library(
 )
 
 filegroup(
-    name = "generation_testdata",
-    srcs = glob(["testdata/**"]),
-)
-
-filegroup(
     name = "dx_generate_fixpoint_testdata",
     srcs = glob(["testdata/dx_generate_*/**"]),
     visibility = ["//cli/generate:__pkg__"],
@@ -64,12 +59,7 @@ exports_files(
     visibility = ["//cli/generate:__pkg__"],
 )
 
-gazelle_generation_test(
-    name = "generation_test",
-    gazelle_binary = "@dx_gazelle//:gazelle",
-    tags = ["no-coverage"],
-    test_data = [":generation_testdata"],
-)
+language_generation_test(name = "generation_test")
 
 python_binary(
     name = "stdlib_dump",
@@ -92,6 +82,7 @@ python_test(
 
 go_test(
     name = "python_test",
+    size = "small",
     srcs = [
         "lang_test.go",
         "naming_test.go",

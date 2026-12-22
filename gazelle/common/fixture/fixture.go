@@ -16,6 +16,7 @@ import (
 	"github.com/bazel-contrib/bazel-gazelle/v2/rule"
 	"github.com/bazelbuild/bazel-gazelle/config"
 	"github.com/bazelbuild/bazel-gazelle/language"
+	"github.com/bazelbuild/bazel-gazelle/merger"
 	"github.com/bazelbuild/bazel-gazelle/resolve"
 )
 
@@ -54,6 +55,30 @@ func GenerateAt(t testing.TB, lang language.Language, rel string, files map[stri
 	return lang.GenerateRules(Args(t, rel, files, regular))
 }
 
+func Merge(t testing.TB, newLanguage func() language.Language, args language.GenerateArgs, build string) *rule.File {
+	t.Helper()
+	run := func(build string) *rule.File {
+		file, err := rule.LoadData(filepath.Join(args.Dir, "BUILD.bazel"), args.Rel, []byte(build))
+		if err != nil {
+			t.Fatal(err)
+		}
+		args.File = file
+		lang := newLanguage()
+		result := lang.GenerateRules(args)
+		if got := refusals(t, lang); len(got) != 0 {
+			t.Fatalf("refusals = %#v, want none", got)
+		}
+		merger.MergeFile(file, result.Empty, result.Gen, merger.PreResolve, lang.Kinds(), nil)
+		return file
+	}
+	merged := run(build)
+	once := string(merged.Format())
+	if again := string(run(once).Format()); again != once {
+		t.Errorf("a second run changed\n%s\nto\n%s", once, again)
+	}
+	return merged
+}
+
 func Generate(t testing.TB, lang language.Language, files map[string]string, regular []string) language.GenerateResult {
 	t.Helper()
 	return GenerateAt(t, lang, "pkg/demo", files, regular)
@@ -84,14 +109,19 @@ func CheckRootLibrary(t *testing.T, lang language.Language, kind string, files m
 	}
 }
 
-func Refusal(t testing.TB, lang language.Language) string {
+func refusals(t testing.TB, lang language.Language) []common.GenerationError {
 	t.Helper()
 	lm, ok := lang.(language.LifecycleManager)
 	if !ok {
 		t.Fatalf("%T does not implement language.LifecycleManager", lang)
 	}
 	lm.AfterResolvingDeps(context.Background())
-	got := common.Errors.Take()
+	return common.Errors.Take()
+}
+
+func Refusal(t testing.TB, lang language.Language) string {
+	t.Helper()
+	got := refusals(t, lang)
 	if len(got) != 1 {
 		t.Fatalf("refusals = %#v, want exactly one", got)
 	}

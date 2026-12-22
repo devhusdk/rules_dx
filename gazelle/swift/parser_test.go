@@ -14,10 +14,11 @@ import Foundation
 @testable import Greeter
 public import Util
 import struct Other.Thing
-let s = "x"
+import First; import Größe
+let s = "x"; import ` + "`Quoted`" + `
 `
 	got := Parse([]byte(src))
-	want := []string{"Foundation", "Greeter", "Other", "Util"}
+	want := []string{"First", "Foundation", "Greeter", "Größe", "Other", "Quoted", "Util"}
 	if !reflect.DeepEqual(got.Imports, want) || got.Main {
 		t.Fatalf("Parse = %+v, want imports %v and no main", got, want)
 	}
@@ -35,6 +36,10 @@ func TestParseImportsSkipsStringsAndNestedComments(t *testing.T) {
 		{"interpolated string literal", "let t = \"\"\"\n\\(f(\")\"))\nimport Fake\n\"\"\"\nimport Real\n"},
 		{"comment marker in string", "let u = \"http://x /*\"\nimport Real\n"},
 		{"block comment before import", "/* c */ import Real\n"},
+		{"nested call in interpolation", "let t = \"\\(f(1) + \"; import Fake; \")\"\nimport Real\n"},
+		{"quoted parenthesis in interpolation", "let t = \"\\(f(\")\") + \"; import Fake; \")\"\nimport Real\n"},
+		{"unterminated block comment", "import Real\n/* open\nimport Fake\n"},
+		{"unterminated multi-line string", "import Real\nlet t = \"\"\"\nimport Fake\n"},
 		{"unterminated string stops at line end", "let u = \"open\nimport Real\n"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -55,6 +60,7 @@ func TestDefinesMain(t *testing.T) {
 		{"@MainActor @main\nstruct App {}\n", true},
 		{"@available(macOS 13, *) @main struct App {}\n", true},
 		{"@MainActor\nstruct App {}\n", false},
+		{"import App; @main struct Tool {}\n", true},
 		{"@mainly struct App {}\n", false},
 		{"// @main\nstruct App {}\n", false},
 		{"/* /* */\n@main\n*/\nstruct App {}\n", false},

@@ -13,6 +13,7 @@ rust_library(
         "src/compiler_stderr.rs",
         "src/failure_reports.rs",
         "src/lib.rs",
+        "src/lock_tools.rs",
         "src/pinned_tool.rs",
         "src/rustc_stderr.rs",
         "src/skipped_targets.rs",
@@ -23,6 +24,7 @@ rust_library(
     crate_root = "src/lib.rs",
     deps = all_crate_deps(normal = True) + [
         "//cli/bep:dx_bep",
+        "//cli/error:dx_error",
         "//cli/exec_core:dx_exec_core",
         "//cli/output:dx_output",
         "//cli/path:dx_path",
@@ -46,6 +48,7 @@ rust_test(
     ) + [
         "//cli/bep:dx_bep",
         "//cli/bep/testing:dx_bep_testing",
+        "//cli/error:dx_error",
         "//cli/exec_core:dx_exec_core",
         "//cli/output:dx_output",
         "//cli/path:dx_path",

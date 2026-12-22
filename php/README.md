@@ -70,7 +70,17 @@ How packages load:
 How the lock picks versions:
 
 - It keeps a package's locked version while its requirements allow it.
-  Otherwise it picks the newest stable release they allow.
+  Otherwise it starts with the newest stable release they allow. A release
+  whose `php` requirement excludes the pinned PHP is never picked.
+- When these releases do not fit together, it tries older ones, always in the
+  same order. If it finds no set that fits, or the search gets too long,
+  locking fails and names the first conflict.
+- It meets a requirement through `replace` or `provide` only with packages that
+  the set already needs. It does not try older releases to find another package
+  that offers a missing name. Require that package in `composer.json`.
+- It does not check `conflict` entries
+  ([#19814](https://github.com/devhusdk/rules_dx/issues/19814)) or `ext-*`
+  requirements.
 - `dx update <set>:<package>` resolves that one package again.
 - It records each package's archive sha256 and PSR-4 namespaces, and reuses
   unchanged packages without downloading them.
@@ -80,10 +90,26 @@ The lock refuses:
 - branch constraints and a `minimum-stability` other than `stable`;
 - `composer-plugin` packages;
 - packages without a zip dist (source-only);
-- `ext-*` requirements the pinned PHP lacks.
+- a `php` requirement in `composer.json` that excludes the pinned PHP.
 
 Do not depend on `phpunit/phpunit` from the lock. `php_test` uses the pinned
 PHPUnit phar.
+
+## Tests
+
+`php_test` runs PHPUnit with every PHP error level reported. Besides a failed
+assertion, these fail the test:
+
+- a PHP deprecation, notice or warning, also one from a dependency;
+- a risky test, such as one without assertions;
+- output the test does not expect;
+- an empty suite.
+
+The `failOn` settings of a `config` file do not change this.
+
+A test that expects a deprecation with `expectUserDeprecationMessage()` also
+needs PHPUnit's `#[IgnoreDeprecations]` attribute. The test still fails when the
+deprecation is missing.
 
 ## Generate
 
@@ -158,8 +184,8 @@ phar reads the library's own `srcs` on the pinned PHP.
 
 ## Platforms
 
-The [support matrix](https://devhusdk.github.io/rules_dx/docs/support-matrix.html) lists the platforms. There
-is no Windows arm64 build of PHP 8.5.
+The [support matrix](https://devhusdk.github.io/rules_dx/docs/support-matrix.html) lists the platforms. On
+`windows_arm64`, the x64 PHP runs under emulation.
 
 Elsewhere the rules mark their targets incompatible, so a build fails
 instead of running the host PHP. Launchers start through a bash script. On

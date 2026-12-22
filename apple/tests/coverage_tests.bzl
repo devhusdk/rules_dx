@@ -1,8 +1,9 @@
 """Analysis checks that Apple bundle links pull in the clang profile runtime only under coverage."""
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
-load("//apple/private/bundle:pins.bzl", "XCODE_VERSION")
-load("//apple/private/ios:cell.bzl", "MULTI_CPUS")
+load("//apple/private/ios:validate.bzl", "IOS_PLATFORMS")
+load("//apple/private/xcode:version.bzl", "XCODE_VERSION")
+load("//core/testing:defs.bzl", "coverage_subject_settings")
 load("//tools/testing:analysis_actions.bzl", "actions_with_mnemonic")
 
 visibility(["//apple/tests/fixtures/macos_bundle", "//apple/tests/fixtures/rules_apple_covmap", "//apple/tests/fixtures/swift_app"])
@@ -12,7 +13,7 @@ _PROFILE_FLAG = "-fprofile-instr-generate"
 _XCODES = str(Label("//apple/private/provisioning:managed_xcodes"))
 
 _APPLE_CELL = {
-    "//command_line_option:ios_multi_cpus": [MULTI_CPUS["simulator/arm64"]],
+    "//command_line_option:ios_multi_cpus": [IOS_PLATFORMS["ios_sim_arm64"].cpu],
     "//command_line_option:macos_cpus": ["arm64"],
     "//command_line_option:xcode_version": XCODE_VERSION,
     "//command_line_option:xcode_version_config": _XCODES,
@@ -35,7 +36,7 @@ def _off_impl(ctx):
 
 _on_test = analysistest.make(
     _on_impl,
-    config_settings = _APPLE_CELL | {"//command_line_option:collect_code_coverage": True},
+    config_settings = _APPLE_CELL | coverage_subject_settings(),
 )
 
 _off_test = analysistest.make(

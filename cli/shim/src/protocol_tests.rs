@@ -1,10 +1,8 @@
-#[cfg(unix)]
 mod non_utf8 {
     use super::*;
-    use std::os::unix::ffi::OsStringExt as _;
 
     fn bad() -> OsString {
-        OsString::from_vec(vec![b'/', 0xff, 0xfe])
+        dx_test_scratch::non_utf8_name("/", "")
     }
 
     fn env_of(name: &'static str) -> impl Fn(&str) -> Option<OsString> {
@@ -49,7 +47,9 @@ mod non_utf8 {
 
 use super::*;
 use crate::run::{Launch, resolve_on};
+use crate::spec::SPEC_FILE;
 use std::collections::HashMap;
+use std::fs;
 
 fn env(pairs: &[(&str, &str)]) -> impl Fn(&str) -> Option<OsString> {
     let map: HashMap<String, OsString> = pairs
@@ -94,32 +94,166 @@ fn nearest_module_wins() {
     assert_eq!(route, release("2.0.0"));
 }
 
+fn route_of(text: &str) -> Result<Route, LaunchError> {
+    route_with(text, &[])
+}
+
+fn route_with(text: &str, files: &[(&str, &str)]) -> Result<Route, LaunchError> {
+    let dir = workspace(text);
+    for &(rel, body) in files {
+        let path = dir.path().join(rel);
+        fs::create_dir_all(path.parent().expect("parent")).expect("mkdir");
+        fs::write(path, body).expect("file");
+    }
+    resolve_version(&env(&[]), dir.path())
+}
+
 #[test]
-fn unusable_modules_route_through_bazel() {
+fn every_spelling_of_the_dep_gives_its_version() {
     let dep = module("1.2.3");
     let cases = [
-        "module(name = \"app\")\n".to_owned(),
-        "bazel_dep(name = \"rules_dx\", version = \"1.2.3\", dev_dependency = True)\n".to_owned(),
-        "bazel_dep(name = \"rules_dx\", version = VERSION)\n".to_owned(),
-        "bazel_dep(name = \"rules_dx\", version = \"\")\n".to_owned(),
-        "bazel_dep(name = \"rules_dx\", version = \"../x\")\n".to_owned(),
-        format!("{dep}{dep}"),
+        dep.clone(),
+        dep.replace('\n', "\r\n"),
+        format!("\u{feff}{dep}"),
+        "bazel_dep(\n    name = \"rules_dx\",\n    version = \"1.2.3\",\n)\n".to_owned(),
+        "bazel_dep(\r\n\tversion = \"1.2.3\",\r\n\tname = \"rules_dx\",\r\n)\r\n".to_owned(),
+        "bazel_dep(\n    # version = \"9.9.9\",\n    version = \"1.2.3\",  # not \"9.9.9\")\n    name = \"rules_dx\",\n)  # end\n".to_owned(),
+        "bazel_dep (name='rules_dx',version='1.2.3',dev_dependency=True)".to_owned(),
+        "bazel_dep(name = \"rules_dx\", repo_name = \"dx\", version = \"1.2.3\")\n".to_owned(),
+        format!("# bazel_dep(name = \"rules_dx\", version = \"9.9.9\")\n{dep}"),
+        format!("\"\"\"\nbazel_dep(name = \"rules_dx\", version = \"9.9.9\")\n\"\"\"\n{dep}"),
+        format!("bazel_dep(name = \"rules_go\", version = \"9.9.9\")\n{dep}bazel_dep(\n    name = \"rules_dx_extra\",\n    version = \"9.9.9\",\n)\n"),
+        format!("{dep}single_version_override(module_name = \"rules_go\", version = \"9.9.9\")\n"),
+        format!("{dep}single_version_override(module_name = \"rules_dx\", patch_strip = 1)\n"),
+        format!("{}single_version_override(\n    module_name = \"rules_dx\",\n    version = \"1.2.3\",\n)\n", module("9.9.9")),
     ];
     for text in cases {
-        let dir = workspace(&text);
-        let route = resolve_version(&env(&[]), dir.path()).expect("resolves");
-        assert_eq!(route, Route::Bazel { own: false }, "{text}");
+        assert_eq!(route_of(&text), Ok(release("1.2.3")), "{text}");
     }
+}
+
+#[test]
+fn an_included_file_can_hold_the_dep_or_its_override() {
+    let dep = module("1.2.3");
+    let include = "include(\"//build:dx.MODULE.bazel\")\n";
+    let cases = [
+        (include.to_owned(), dep.as_str(), release("1.2.3")),
+        (
+            format!("{dep}{include}"),
+            "local_path_override(module_name = \"rules_dx\", path = \"../r\")\n",
+            Route::Bazel { own: false },
+        ),
+    ];
+    for (text, included, want) in cases {
+        assert_eq!(
+            route_with(&text, &[("build/dx.MODULE.bazel", included)]),
+            Ok(want),
+            "{included}"
+        );
+    }
+}
+
+#[test]
+fn a_module_without_a_rules_dx_dep_stops_and_prints_the_line_to_add() {
+    let commented = format!("# {}", module("1.2.3").replace('\n', "\n# "));
+    let next = format!(
+        "add bazel_dep(name = \"rules_dx\", version = \"{SHIM_VERSION}\") to it, then run dx again"
+    );
+    for text in [
+        "",
+        "module(name = \"app\")\n",
+        "bazel_dep(name = \"rules_go\", version = \"1.2.3\")\n",
+        &commented,
+    ] {
+        let err = route_of(text).expect_err(text);
+        assert_eq!(err.code, EXIT_FAILURE, "{text}");
+        for want in ["MODULE.bazel has no bazel_dep for rules_dx", &next] {
+            assert!(err.message.contains(want), "{text}: {}", err.message);
+        }
+    }
+}
+
+#[test]
+fn bazel_answers_when_the_module_names_no_single_release() {
+    let dep = module("1.2.3");
+    let cases = [
+        module("../x"),
+        module("1.2"),
+        module("1.2.3.bcr.1"),
+        module(""),
+        "bazel_dep(name = \"rules_dx\")\n".to_owned(),
+        "bazel_dep(name = \"rules_dx\", version = VERSION)\n".to_owned(),
+        "DX = \"rules_dx\"\nbazel_dep(name = DX, version = \"1.2.3\")\n".to_owned(),
+        "[bazel_dep(name = n, version = v) for n, v in {\"rules_dx\": \"1.2.3\"}.items()]\n"
+            .to_owned(),
+        format!("{dep}DX = \"rules_dx\"\nlocal_path_override(module_name = DX, path = \"../r\")\n"),
+        format!("{dep}bazel_dep(name = \"rules_dx\", version = \"2.0.0\", repo_name = \"dx2\")\n"),
+        format!("{dep}single_version_override(module_name = \"rules_dx\", version = VERSION)\n"),
+        format!("{dep}bazel_dep(\n"),
+        format!("{dep}include(\"//:gone.MODULE.bazel\")\n"),
+    ];
+    for text in cases {
+        assert_eq!(route_of(&text), Ok(Route::Bazel { own: false }), "{text}");
+    }
+}
+
+#[test]
+fn a_module_that_is_not_utf8_still_gives_its_version() {
+    let dir = dx_test_scratch::tempdir("dx-shim-");
+    let mut bytes = b"# caf\xe9\n".to_vec();
+    bytes.extend_from_slice(module("1.2.3").as_bytes());
+    fs::write(dir.path().join("MODULE.bazel"), bytes).expect("module");
+    assert_eq!(resolve_version(&env(&[]), dir.path()), Ok(release("1.2.3")));
 }
 
 #[test]
 fn the_rules_dx_repo_builds_from_source_and_never_uses_a_release() {
     let dep = module("1.2.3");
-    let dir = workspace(&format!(
-        "module(\n    name = \"rules_dx\",\n    version = \"0.0.1\",\n)\n{dep}"
-    ));
-    let route = resolve_version(&env(&[]), dir.path()).expect("resolves");
-    assert_eq!(route, Route::Bazel { own: true });
+    let spec = [(SPEC_FILE, "{}")];
+    let cases = [
+        (
+            format!("module(\n    name = \"rules_dx\",\n    version = \"0.0.1\",\n)\n{dep}"),
+            &[][..],
+        ),
+        (
+            "module(version = '0.0.1', name = 'rules_dx')\n".to_owned(),
+            &[][..],
+        ),
+        (
+            "<<<<<<< HEAD\nmodule(name = \"rules_dx\")\n".to_owned(),
+            &spec[..],
+        ),
+    ];
+    for (text, files) in cases {
+        assert_eq!(
+            route_with(&text, files),
+            Ok(Route::Bazel { own: true }),
+            "{text}"
+        );
+    }
+}
+
+#[test]
+fn the_rules_dx_module_names_its_own_version() {
+    let cases = [
+        (
+            "module(\n    name = \"rules_dx\",\n    version = \"0.0.1\",\n    bazel_compatibility = [\">=10.0.0\"],\n)\n",
+            Some("0.0.1"),
+        ),
+        (
+            "module(version = \"1.2.3\", name = \"rules_dx\")\n",
+            Some("1.2.3"),
+        ),
+        ("module(name = \"rules_dx\")\n", None),
+        ("module(name = \"rules_dx\", version = VERSION)\n", None),
+        ("module(name = \"rules_dx\", version = \"soon\")\n", None),
+        ("module(name = \"app\", version = \"1.2.3\")\n", None),
+    ];
+    for (text, want) in cases {
+        let dir = workspace(&format!("{text}{}", module("9.9.9")));
+        let got = module::own_version(&dir.path().join("MODULE.bazel")).expect("reads");
+        assert_eq!(got.as_deref(), want, "{text}");
+    }
 }
 
 #[test]
@@ -127,37 +261,148 @@ fn source_overrides_of_rules_dx_build_from_source() {
     let dep = module("1.2.3");
     let overrides = [
         "local_path_override(module_name = \"rules_dx\", path = \"../r\")",
+        "local_path_override (path = 'C:/src (1)/r', module_name = 'rules_dx')",
         "git_override(\n    module_name = \"rules_dx\",\n    remote = \"https://x/y.git\",\n    commit = \"abc\",\n)",
+        "git_override(\r\n    remote = \"https://x/y.git\",  # the fork :)\r\n    module_name = \"rules_dx\",\r\n)",
         "archive_override(module_name=\"rules_dx\", urls = [\"https://x/y.tgz\"])",
+        "multiple_version_override(module_name = \"rules_dx\", versions = [\"1.2.3\", \"2.0.0\"])",
     ];
     for text in overrides {
-        let dir = workspace(&format!("{dep}{text}\n"));
-        let route = resolve_version(&env(&[]), dir.path()).expect("resolves");
-        assert_eq!(route, Route::Bazel { own: false }, "{text}");
+        for deps in [dep.as_str(), "bazel_dep(name = \"rules_dx\")\n"] {
+            assert_eq!(
+                route_of(&format!("{deps}{text}\n")),
+                Ok(Route::Bazel { own: false }),
+                "{deps}{text}"
+            );
+        }
+        let commented = text.replace('\n', "\n# ");
+        assert_eq!(
+            route_of(&format!("{dep}# {commented}\n")),
+            Ok(release("1.2.3")),
+            "{commented}"
+        );
+        let other = text.replace("rules_dx", "other");
+        assert_eq!(
+            route_of(&format!("{dep}{other}\n")),
+            Ok(release("1.2.3")),
+            "{other}"
+        );
     }
-    let other = workspace(&format!(
-        "{dep}local_path_override(module_name = \"other\", path = \"../r\")\n"
-    ));
-    let route = resolve_version(&env(&[]), other.path()).expect("resolves");
-    assert_eq!(route, release("1.2.3"));
+}
+
+const LINUX: (&str, &str) = ("linux", "x86_64");
+const LINUX_ASSET: &str = "dx-linux-x86_64";
+const PINNED: &str = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+
+fn launch(vars: &[(&str, &str)], cwd: &Path, own_sha256: Option<&str>) -> Launch {
+    let mut all = vec![("DX_CACHE_DIR", "/dx")];
+    all.extend_from_slice(vars);
+    resolve_on(&env(&all), cwd, LINUX, own_sha256).expect("resolves")
+}
+
+fn outside() -> &'static Path {
+    Path::new("/dx-no-module/here")
+}
+
+fn assert_release(launch: &Launch, version: &str, asset: &str) {
+    let Launch::Release(resolved) = launch else {
+        panic!("{version}: not a release");
+    };
+    assert!(
+        resolved
+            .bin()
+            .ends_with(Path::new("bin").join(version).join(asset)),
+        "{}",
+        resolved.bin().display()
+    );
+}
+
+fn write_lock(dir: &Path, text: &str) {
+    fs::write(dir.join("MODULE.bazel.lock"), text).expect("lock");
+}
+
+fn lock(version: &str, asset: &str, sha256: &str) -> String {
+    format!(
+        "{{\"facts\": {{\"@@rules_dx+//core:extensions.bzl%dx_prebuilt\": {{\"{version}\": {{\"{asset}\": \"{sha256}\"}}}}}}}}"
+    )
 }
 
 #[test]
-fn no_module_runs_the_shim_version_unless_dx_version_is_set() {
-    let outside = Path::new("/dx-no-module/here");
-    let cache = dx_test_scratch::tempdir("dx-shim-");
-    let cache_dir = ("DX_CACHE_DIR", cache.path().to_str().expect("utf8"));
-    let linux = platform("linux", "x86_64").expect("supported");
-    for (vars, version) in [
-        (&[cache_dir][..], SHIM_VERSION),
-        (&[cache_dir, ("DX_VERSION", "1.2.3")][..], "1.2.3"),
-    ] {
-        let Launch::Release(resolved) =
-            resolve_on(&env(vars), outside, ("linux", "x86_64")).expect("resolves")
-        else {
-            panic!("{version}: not a release");
+fn no_module_runs_the_version_the_shim_was_released_with() {
+    let host = platform(OS, ARCH).expect("supported host");
+    assert_release(
+        &launch(&[], outside(), Some(PINNED)),
+        SHIM_VERSION,
+        &cache_file_name(host),
+    );
+}
+
+#[test]
+fn a_shim_without_a_released_dx_refuses_to_pick_one() {
+    for own_sha256 in [None, Some("not a hash")] {
+        let Err(err) = resolve_on(&env(&[]), outside(), LINUX, own_sha256) else {
+            panic!("{own_sha256:?}: resolved");
         };
-        assert_eq!(resolved.bin(), bin_path(cache.path(), version, linux));
+        assert_eq!(err.code, EXIT_FAILURE, "{own_sha256:?}");
+        assert!(err.message.contains("install dx-shim"), "{}", err.message);
+    }
+}
+
+#[test]
+fn dx_version_runs_the_binary_dx_sha256_names() {
+    let vars = [("DX_VERSION", "1.2.3"), ("DX_SHA256", PINNED)];
+    assert_release(&launch(&vars, outside(), None), "1.2.3", LINUX_ASSET);
+}
+
+#[test]
+fn dx_version_without_a_usable_sha256_is_a_usage_error() {
+    for (vars, want) in [
+        (&[("DX_VERSION", "1.2.3")][..], LINUX_ASSET),
+        (
+            &[("DX_VERSION", "1.2.3"), ("DX_SHA256", "abc")][..],
+            "'abc'",
+        ),
+    ] {
+        let Err(err) = resolve_on(&env(vars), outside(), LINUX, Some(PINNED)) else {
+            panic!("{vars:?}: resolved");
+        };
+        assert_eq!(err.code, EXIT_USAGE, "{vars:?}");
+        assert!(
+            err.message.contains("DX_SHA256") && err.message.contains(want),
+            "{}",
+            err.message
+        );
+    }
+}
+
+#[test]
+fn a_module_runs_the_binary_its_lock_pins() {
+    let dir = workspace(&module("1.2.3"));
+    let nested = dir.path().join("a/b");
+    fs::create_dir_all(&nested).expect("nested");
+    write_lock(dir.path(), &lock("1.2.3", LINUX_ASSET, PINNED));
+    assert_release(&launch(&[], &nested, None), "1.2.3", LINUX_ASSET);
+}
+
+#[test]
+fn a_module_whose_lock_does_not_pin_the_binary_runs_bazel() {
+    let dir = workspace(&module("1.2.3"));
+    let runs_bazel = || {
+        matches!(
+            launch(&[], dir.path(), Some(PINNED)),
+            Launch::Bazel { own: false }
+        )
+    };
+    assert!(runs_bazel(), "no lock");
+    for text in [
+        "not json".to_owned(),
+        "{}".to_owned(),
+        lock("1.2.4", LINUX_ASSET, PINNED),
+        lock("1.2.3", "dx-linux-arm64", PINNED),
+        lock("1.2.3", LINUX_ASSET, "abc"),
+    ] {
+        write_lock(dir.path(), &text);
+        assert!(runs_bazel(), "{text}");
     }
 }
 
@@ -348,24 +593,6 @@ fn release_base_allows_https_and_loopback_http_only() {
 }
 
 #[test]
-fn a_leading_byte_order_mark_does_not_hide_the_bazel_dep() {
-    let text = "\u{feff}bazel_dep(name = \"rules_dx\", version = \"1.2.3\")\n";
-    assert_eq!(module_version(text), Some("1.2.3".to_owned()));
-}
-
-#[test]
-fn non_utf8_module_is_an_error() {
-    let dir = workspace(&module("1.2.3"));
-    fs::write(dir.path().join("MODULE.bazel"), [0xff, 0xfe]).expect("module");
-    let module_err = resolve_version(&env(&[]), dir.path()).expect_err("bad module");
-    assert!(
-        module_err.message.contains("MODULE.bazel"),
-        "{}",
-        module_err.message
-    );
-}
-
-#[test]
 fn relative_home_is_rejected() {
     for (name, os) in [
         ("HOME", Os::Linux),
@@ -426,15 +653,19 @@ fn flags_set(set: &[&CStr]) -> impl Fn(&CStr) -> bool {
 
 #[test]
 fn rosetta_on_apple_silicon_resolves_the_arm64_asset() {
-    let dir = workspace(&module("1.2.3"));
     let cache = dx_test_scratch::tempdir("dx-shim-");
     let cache_dir = cache.path().to_str().expect("utf8");
     for set in [&[c"hw.optional.arm64"], &[c"sysctl.proc_translated"]] {
         let arch = effective_arch("macos", "x86_64", &flags_set(set));
         let Launch::Release(resolved) = resolve_on(
-            &env(&[("DX_CACHE_DIR", cache_dir), ("DX_VERSION", "1.2.3")]),
-            dir.path(),
+            &env(&[
+                ("DX_CACHE_DIR", cache_dir),
+                ("DX_SHA256", PINNED),
+                ("DX_VERSION", "1.2.3"),
+            ]),
+            outside(),
             ("macos", arch),
+            None,
         )
         .expect("resolves") else {
             panic!("a release launch");

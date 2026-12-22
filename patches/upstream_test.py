@@ -39,11 +39,41 @@ class TestHeader:
         """Check ignores upstream line inside diff."""
         assert upstream.header("--- a/x\n+++ b/x\n+Upstream: a/b#1\n") is None
 
-    def test_none_needs_reason(self) -> None:
-        """Check none needs reason."""
-        assert upstream.refs("none (rules_dx only)") == []
-        with pytest.raises(ValueError, match="needs a reason"):
-            upstream.refs("none")
+    @pytest.mark.parametrize(
+        "value",
+        [
+            "none (rules_dx only: names our toolchain)",
+            "none (rules_dx only: resets a flag (see //config:x), as a/b#1 does)",
+        ],
+    )
+    def test_none_with_a_rules_dx_only_reason_has_no_ref(self, value: str) -> None:
+        """Check a rules_dx only reason is read, also when it names a ref."""
+        assert upstream.refs(value) == []
+
+    @pytest.mark.parametrize(
+        "value",
+        [
+            "none",
+            "none ()",
+            "none (upstream archived)",
+            "none (rules_dx only)",
+            "none (rules_dx only:)",
+            "none (rules_dx only: )",
+            "none (rules_dx-only: names our toolchain)",
+            "none (rules_dx only: names our toolchain",
+            "none(rules_dx only: names our toolchain)",
+            "none rules_dx only: names our toolchain",
+        ],
+    )
+    def test_none_without_a_rules_dx_only_reason_is_unreadable(
+        self, value: str
+    ) -> None:
+        """Check every other none is refused with the form to write."""
+        with pytest.raises(ValueError, match="rules_dx only: <reason>"):
+            upstream.refs(value)
+
+    def test_url_is_not_a_ref(self) -> None:
+        """Check a pull request url is refused."""
         with pytest.raises(ValueError, match="not an owner/repo#N ref"):
             upstream.refs("https://github.com/a/b/pull/1")
 
@@ -64,8 +94,6 @@ class TestHeader:
     def test_owner_starting_with_none_is_a_ref(self) -> None:
         """Check an owner whose name starts with none parses as a ref."""
         assert upstream.refs("nonebot/nonebot2#7") == [("nonebot/nonebot2", 7)]
-        with pytest.raises(ValueError, match="needs a reason"):
-            upstream.refs("none(rules_dx only)")
 
     def test_commit_ref_needs_full_lowercase_sha(self) -> None:
         """Check commit ref needs full lowercase sha."""
@@ -260,7 +288,12 @@ class TestReport:
             _write(root, "m/closed.patch", "Upstream: o/r#2\n--- a/x\n")
             _write(root, "m/landed.patch", "Upstream: o/r#5\n--- a/x\n")
             _write(root, "m/open.patch", "Upstream: o/r#3, t/r#4\n--- a/x\n")
-            _write(root, "m/local.patch", "Upstream: none (rules_dx only)\n--- a/x\n")
+            _write(
+                root,
+                "m/local.patch",
+                "Upstream: none (rules_dx only: names our toolchain)\n--- a/x\n",
+            )
+            _write(root, "m/bare.patch", "Upstream: none\n--- a/x\n")
             _write(
                 root, "m/fixed.patch", "Upstream: fixed upstream in v0.9.0\n--- a/x\n"
             )
@@ -298,7 +331,10 @@ class TestReport:
                 "- `patches/m/closed.patch`: [o/r#2](https://github.com/o/r/pull/2)"
             ],
             missing=["- `patches/m/missing.patch`"],
-            bad=[f"- `patches/m/unknown.patch`: o/r@{'3' * 40} does not exist"],
+            bad=[
+                "- `patches/m/bare.patch`: not 'none (rules_dx only: <reason>)': 'none'",
+                f"- `patches/m/unknown.patch`: o/r@{'3' * 40} does not exist",
+            ],
         )
 
     def test_released_tags_name_the_release_of_every_ref(self) -> None:
@@ -338,7 +374,11 @@ class TestReport:
             _write(tmp, "patches/m/part.patch", "Upstream: o/r#1, o/r#3\n--- a/x\n")
             _write(tmp, "patches/m/held.patch", "Upstream: o/r#1, held (h/r)\n")
             _write(tmp, "patches/m/fixed.patch", "Upstream: fixed upstream in v0.9.0\n")
-            _write(tmp, "patches/m/local.patch", "Upstream: none (rules_dx only)\n")
+            _write(
+                tmp,
+                "patches/m/local.patch",
+                "Upstream: none (rules_dx only: names our toolchain)\n",
+            )
             _write(tmp, "patches/m/bad.patch", "Upstream: see docs\n")
             _write(tmp, "patches/m/missing.patch", "--- a/x\n")
             names = [
@@ -448,31 +488,4 @@ class TestReport:
                     "or owner/repo@<40-hex sha>: 'see docs'"
                 )
             ],
-        )
-
-    def test_reports_closed_consumer_fix_issues(self) -> None:
-        """Check reports closed consumer fix issues."""
-        api = FakeGitHub(
-            {
-                "/repos/devhusdk/rules_dx/issues/10": {"state": "open"},
-                "/repos/devhusdk/rules_dx/issues/11": {"state": "closed"},
-            }
-        )
-        readme = (
-            "- It ends with `Consumer fix: #N` when consumers need the fix too.\n"
-            "| Module | Version | Patches | Why |\n"
-            "| --- | --- | --- | --- |\n"
-            "| `m` | 1.0 | `a.patch` | Fixes a. Consumer fix: #10 |\n"
-            "| `m` | 1.0 | `b.patch` | Fixes b. Consumer fix: #11 |\n"
-            "| `m` | 1.0 | `c.patch` | Root only. Fixes c |\n"
-        )
-        with tempfile.TemporaryDirectory() as tmp:
-            root = str(Path(tmp) / "patches")
-            _write(root, "README.md", readme)
-            text = upstream.report(api, root)
-        assert (
-            text == "## Consumer fix issue closed while the patch is applied: "
-            "reclassify as Root only or name an open issue\n\n"
-            "- `m` `b.patch`: [#11](https://github.com/devhusdk/rules_dx/issues/11) "
-            "is closed\n"
         )

@@ -16,6 +16,8 @@ use std::fs::File;
 use std::fs::OpenOptions;
 use std::io::{self, Read as _, Write};
 use std::path::Path;
+#[cfg(unix)]
+use std::process;
 use std::process::{Command, ExitCode, Stdio};
 use std::thread;
 
@@ -30,6 +32,7 @@ Usage: process_probe [options]
   --stdout-text=TEXT            write TEXT to stdout
   --stderr-text=TEXT            write TEXT to stderr
   --sleep-ms=N                  sleep N milliseconds before exiting
+  --hold                        sleep until the test's time is up; for a probe the test ends
   --gate=PATH                   end the sleep early once PATH exists
   --require-env=NAME[=VALUE]    exit 70 unless NAME holds VALUE
   --forbid-env=NAME             exit 71 unless NAME is unset
@@ -38,11 +41,16 @@ Usage: process_probe [options]
   --print-argv                  write each argument to stdout, one per line
   --print-cwd                   write the working directory to stdout
   --print-exe                   write this probe's executable path to stdout
+  --print-group                 write this probe's PID and process group to stdout (unix only)
+  --count-stdin                 read stdin to its end and write its byte count to stdout
   --spawn-descendant            run a descendant probe and exit with its status
   --detached-descendant         start the descendant before sleeping; do not wait
   --descendant-own-group        detach the descendant like a daemon, with no output
+  --descendant-quiet            give the descendant no output, in this probe's group
+  --descendant-ignore-sigterm   the descendant ignores SIGTERM (unix only)
   --descendant-exit=N           exit code the descendant reports
   --descendant-sleep-ms=N       milliseconds the descendant sleeps
+  --descendant-hold             make the descendant sleep until the test's time is up
   --descendant-stdout-bytes=N   zero bytes the descendant writes to stdout
   --descendant-marker=PATH      file the descendant creates when it finishes
   --marker=PATH                 file this probe creates when it finishes
@@ -55,6 +63,7 @@ Usage: process_probe [options]
   --raise-signal=N              die by signal N (unix only)
   --signal-group-of=PID:N       after --started, send signal N to PID's process group (unix only)
   --descendant-count-sigint=PATH  the descendant appends one byte to PATH per SIGINT (unix only)
+  --ignore-sigterm              ignore SIGTERM, from before the alive lock is taken (unix only)
   --count-sigint=PATH           append one byte to PATH per SIGINT instead of dying (unix only)
   --stop-marker=PATH            append one byte to PATH when SIGTSTP arrives, then stop (unix only)
   --ctrl-c-console=PID          send Ctrl-C to the console of process PID, then exit (windows only)
@@ -123,9 +132,16 @@ const SWITCH_FLAGS: &[&str] = &[
     "--print-argv",
     "--print-cwd",
     "--print-exe",
+    "--print-group",
+    "--count-stdin",
     "--spawn-descendant",
     "--detached-descendant",
     "--descendant-own-group",
+    "--descendant-quiet",
+    "--descendant-ignore-sigterm",
+    "--ignore-sigterm",
+    "--descendant-hold",
+    "--hold",
     "--require-foreground",
     "--ignore-console-ctrl",
 ];
@@ -145,13 +161,17 @@ struct Failure {
 struct Plan {
     alive_lock: Option<String>,
     count_sigint: Option<String>,
+    count_stdin: bool,
     ctrl_c_console: Option<u32>,
     descendant_alive_lock: Option<String>,
     descendant_count_sigint: Option<String>,
     descendant_exit: i32,
     descendant_gate: Option<String>,
+    descendant_hold: bool,
+    descendant_ignore_sigterm: bool,
     descendant_marker: Option<String>,
     descendant_own_group: bool,
+    descendant_quiet: bool,
     descendant_sleep_ms: u64,
     descendant_stdout_bytes: usize,
     detached_descendant: bool,
@@ -159,6 +179,7 @@ struct Plan {
     forbidden: Vec<String>,
     gate: Option<String>,
     ignore_console_ctrl: bool,
+    ignore_sigterm: bool,
     marker: Option<String>,
     nested_server_lock: Option<String>,
     print_argv: bool,
@@ -166,6 +187,7 @@ struct Plan {
     print_env: Vec<String>,
     print_env_all: bool,
     print_exe: bool,
+    print_group: bool,
     raise_signal: Option<i32>,
     signal_group_of: Option<(i32, i32)>,
     require_foreground: bool,
@@ -218,6 +240,8 @@ fn parse(args: &[String]) -> Result<Plan, String> {
                 "--print-argv" => plan.print_argv = true,
                 "--print-cwd" => plan.print_cwd = true,
                 "--print-exe" => plan.print_exe = true,
+                "--print-group" => plan.print_group = true,
+                "--count-stdin" => plan.count_stdin = true,
                 "--require-foreground" => plan.require_foreground = true,
                 "--ignore-console-ctrl" => plan.ignore_console_ctrl = true,
                 "--detached-descendant" => {
@@ -225,6 +249,11 @@ fn parse(args: &[String]) -> Result<Plan, String> {
                     plan.spawn_descendant = true;
                 }
                 "--descendant-own-group" => plan.descendant_own_group = true,
+                "--descendant-quiet" => plan.descendant_quiet = true,
+                "--descendant-ignore-sigterm" => plan.descendant_ignore_sigterm = true,
+                "--ignore-sigterm" => plan.ignore_sigterm = true,
+                "--descendant-hold" => plan.descendant_hold = true,
+                "--hold" => plan.sleep = dx_test_wait::time_left(),
                 _ => plan.spawn_descendant = true,
             }
             continue;
@@ -335,6 +364,14 @@ fn write_report(plan: &Plan, out: &mut impl Write) -> io::Result<()> {
         let exe = env::current_exe().map_err(|err| io::Error::other(err.to_string()))?;
         writeln!(out, "{}", exe.to_string_lossy())?;
     }
+    #[cfg(unix)]
+    if plan.print_group {
+        writeln!(out, "{} {}", process::id(), dx_os_sys::process::own_group())?;
+    }
+    if plan.count_stdin {
+        let size = io::copy(&mut io::stdin().lock(), &mut io::sink())?;
+        writeln!(out, "{size}")?;
+    }
     Ok(())
 }
 
@@ -345,6 +382,9 @@ fn run_descendant(plan: &Plan) -> Result<i32, String> {
         format!("--sleep-ms={}", plan.descendant_sleep_ms),
         format!("--stdout-bytes={}", plan.descendant_stdout_bytes),
     ];
+    if plan.descendant_hold {
+        args.push("--hold".to_owned());
+    }
     if let Some(marker) = plan.descendant_marker.as_ref() {
         args.push(format!("--marker={marker}"));
     }
@@ -357,6 +397,9 @@ fn run_descendant(plan: &Plan) -> Result<i32, String> {
     if let Some(log) = plan.descendant_count_sigint.as_ref() {
         args.push(format!("--count-sigint={log}"));
     }
+    if plan.descendant_ignore_sigterm {
+        args.push("--ignore-sigterm".to_owned());
+    }
     if plan.ignore_console_ctrl {
         args.push("--ignore-console-ctrl".to_owned());
     }
@@ -364,9 +407,9 @@ fn run_descendant(plan: &Plan) -> Result<i32, String> {
         args = vec![
             "--detached-descendant".to_owned(),
             "--descendant-own-group".to_owned(),
-            "--descendant-sleep-ms=30000".to_owned(),
+            "--descendant-hold".to_owned(),
             format!("--descendant-alive-lock={lock}"),
-            "--sleep-ms=30000".to_owned(),
+            "--hold".to_owned(),
         ];
     }
     let mut base = Command::new(exe);
@@ -378,10 +421,13 @@ fn run_descendant(plan: &Plan) -> Result<i32, String> {
         wait_for_lock(lock)?;
         return Ok(plan.exit_code);
     }
-    let command = if plan.descendant_own_group {
+    if plan.descendant_quiet || plan.descendant_own_group {
         #[cfg(windows)]
         keep_handles_private()?;
-        own_group(staged.stdout(Stdio::null()).stderr(Stdio::null()))
+        let _: &mut Command = staged.stdout(Stdio::null()).stderr(Stdio::null());
+    }
+    let command = if plan.descendant_own_group {
+        own_group(staged)
     } else {
         staged
     };
@@ -401,7 +447,7 @@ fn run_descendant(plan: &Plan) -> Result<i32, String> {
 }
 
 fn wait_for_lock(path: &str) -> Result<(), String> {
-    dx_test_wait::path_appears(Path::new(path), Duration::from_secs(10))
+    dx_test_wait::path_appears(Path::new(path), dx_test_wait::time_left())
         .map_err(|error| format!("the descendant never took {path}: {error}"))
 }
 
@@ -484,11 +530,12 @@ extern "C" fn mark_stop(signo: i32) {
     let fd = STOP_LOG.load(Ordering::SeqCst);
     // SAFETY: fd is the open log descriptor stored at startup and ManuallyDrop keeps it open.
     let mut log = ManuallyDrop::new(unsafe { File::from_raw_fd(fd) });
-    log.write_all(b"T").unwrap_or_default();
     // SAFETY: signal takes a null handler to restore the default action and is async-signal-safe.
     let _unused = unsafe { signal(signo, None) };
     // SAFETY: raise takes a plain integer and is async-signal-safe.
     let _unused_2 = unsafe { raise(signo) };
+    // Why: the raised stop is pending until this handler returns, so a SIGCONT sent after the byte always cancels or ends it.
+    log.write_all(b"T").unwrap_or_default();
 }
 
 #[cfg(unix)]
@@ -572,12 +619,24 @@ fn signal_group_of(plan: &Plan) -> Result<(), Failure> {
         })
 }
 
+// Why: a test that fails neither opens the gate nor kills a detached probe, but its scratch directory goes away.
 fn sleep_until_gate(plan: &Plan) {
-    let Some(gate) = plan.gate.as_ref() else {
+    let gate = plan.gate.as_ref().map(Path::new);
+    let Some(scratch_file) = gate.or_else(|| plan.alive_lock.as_ref().map(Path::new)) else {
         thread::sleep(plan.sleep);
         return;
     };
-    drop(dx_test_wait::path_appears(Path::new(gate), plan.sleep));
+    let abandoned = || {
+        scratch_file
+            .parent()
+            .is_some_and(|dir| dir != Path::new("") && !dir.exists())
+    };
+    drop(dx_test_wait::watch_until(
+        scratch_file,
+        "the gate opening",
+        plan.sleep,
+        || gate.is_some_and(Path::exists) || abandoned(),
+    ));
 }
 
 fn fail(code: i32, message: &str) -> Failure {
@@ -674,14 +733,14 @@ fn fake_bazel_launch(dir: &Path, app: bool, args: &str) -> Result<i32, String> {
     } else {
         configured
             .arg("--detached-descendant")
-            .arg("--descendant-sleep-ms=120000")
+            .arg("--descendant-hold")
             .arg(format!(
                 "--descendant-alive-lock={}",
                 dir.join(format!("child-{n}")).display()
             ))
     };
     let mut child = command
-        .arg("--sleep-ms=120000")
+        .arg("--hold")
         .arg(format!("--gate={}", dir.join("stop").display()))
         .arg(format!("--alive-lock={}", lock.display()))
         .stdin(Stdio::null())
@@ -715,6 +774,24 @@ fn check_environment(plan: &Plan) -> Result<(), Failure> {
                 &format!("{name} must hold {wanted}, holds {}", env_value(name)),
             ));
         }
+    }
+    Ok(())
+}
+
+// Why: a test may signal the probe as soon as its alive lock exists, so SIGTERM is ignored before the lock is taken.
+fn ignore_sigterm(plan: &Plan) -> Result<(), Failure> {
+    #[cfg(unix)]
+    if plan.ignore_sigterm
+        && let Err(error) = dx_os_sys::signals::ignore(dx_os_sys::process::SIGTERM)
+    {
+        return Err(fail(
+            EXIT_OUTPUT,
+            &format!("cannot ignore SIGTERM: {error}"),
+        ));
+    }
+    #[cfg(not(unix))]
+    if plan.ignore_sigterm {
+        return Err(fail(EXIT_USAGE, "--ignore-sigterm needs unix"));
     }
     Ok(())
 }
@@ -767,6 +844,10 @@ fn apply_signal_flags(plan: &Plan) -> Result<(), Failure> {
     #[cfg(not(unix))]
     if plan.signal_group_of.is_some() {
         return Err(fail(EXIT_USAGE, "--signal-group-of needs unix"));
+    }
+    #[cfg(not(unix))]
+    if plan.print_group {
+        return Err(fail(EXIT_USAGE, "--print-group needs unix"));
     }
     Ok(())
 }
@@ -831,6 +912,7 @@ fn run() -> Result<i32, Failure> {
     }
     require_windows_for_console_flags(&plan, Os::host())?;
     check_environment(&plan)?;
+    ignore_sigterm(&plan)?;
     let _alive = match plan.alive_lock.as_deref().map(hold_alive_lock) {
         Some(Err(error)) => {
             return Err(fail(
@@ -937,6 +1019,7 @@ mod tests {
             "--print-cwd=1",
             "--print-argv=",
             "--spawn-descendant=yes",
+            "--hold=1",
             "--detached-descendant=1",
             "--ignore-console-ctrl=1",
         ] {

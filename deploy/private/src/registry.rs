@@ -1,6 +1,4 @@
 use crate::http::{basic_auth, query_escape};
-use alloc::fmt;
-use core::error;
 use core::fmt::Write as _;
 use dx_atomic_fs::json::JsonError;
 use dx_atomic_fs::path_io::PathIoError;
@@ -16,167 +14,66 @@ const MANIFEST_TYPES: [&str; 2] = [
     "application/vnd.docker.distribution.manifest.v2+json",
 ];
 
-#[derive(Debug)]
+#[derive(Debug, thiserror::Error)]
 pub(crate) enum RegistryError {
+    #[error("{OCI_BAD_CREDENTIALS}")]
     BadCredentials,
-    BadDigest {
-        digest: String,
-    },
-    BadHost {
-        registry: String,
-    },
-    BadRepository {
-        name: String,
-    },
-    BadTag {
-        tag: String,
-    },
-    BlobOpen {
-        digest: String,
-        source: io::Error,
-    },
-    BlobStat {
-        digest: String,
-        source: io::Error,
-    },
-    DigestMismatch {
-        pushed: String,
-        staged: String,
-    },
+    #[error("oci layout: want a sha256 digest, got '{digest}'")]
+    BadDigest { digest: String },
+    #[error("oci registry: want a registry host, got '{registry}'")]
+    BadHost { registry: String },
+    #[error("oci registry: want a lowercase repository path, got '{name}'")]
+    BadRepository { name: String },
+    #[error("oci registry: want a valid tag, got '{tag}'")]
+    BadTag { tag: String },
+    #[error("oci layout: cannot open blob {digest}: {source}")]
+    BlobOpen { digest: String, source: io::Error },
+    #[error("oci layout: cannot stat blob {digest}: {source}")]
+    BlobStat { digest: String, source: io::Error },
+    #[error("registry: pushed manifest digest {pushed} differs from the staged {staged}")]
+    DigestMismatch { pushed: String, staged: String },
+    #[error("registry auth: malformed challenge")]
     MalformedChallenge,
+    #[error("oci layout: malformed {what}: {source}")]
     MalformedLayout {
         what: &'static str,
         source: serde_json::Error,
     },
-    MalformedToken {
-        source: serde_json::Error,
-    },
-    ManifestCount {
-        count: usize,
-    },
-    ManifestMismatch {
-        digest: String,
-    },
-    MediaType {
-        media_type: String,
-    },
+    #[error("registry auth: malformed token response")]
+    MalformedToken { source: serde_json::Error },
+    #[error("oci layout: want exactly one manifest in index.json, got {count}")]
+    ManifestCount { count: usize },
+    #[error("oci layout: manifest blob does not match {digest}")]
+    ManifestMismatch { digest: String },
+    #[error("oci layout: want an image manifest, got media type '{media_type}'")]
+    MediaType { media_type: String },
+    #[error("registry auth: 401 without a WWW-Authenticate challenge")]
     NoChallenge,
+    #[error("registry: blob upload start returned no Location")]
     NoLocation,
+    #[error("registry auth: bearer challenge has no realm")]
     NoRealm,
+    #[error("registry auth: token response has no token")]
     NoToken,
+    #[error("registry: upload location is not an http(s) URL")]
     NonHttpLocation,
-    ReadLayout {
-        source: PathIoError,
-    },
+    #[error("oci layout: {source}")]
+    ReadLayout { source: PathIoError },
+    #[error("registry auth: refusing a token realm that is neither https nor the registry origin")]
     RefusedRealm,
+    #[error("registry: upload location is not an absolute path or URL")]
     RelativeLocation,
-    Status {
-        what: String,
-        status: u16,
-    },
+    #[error("registry: {what} returned HTTP {status}")]
+    Status { what: String, status: u16 },
+    #[error("registry: {what} failed: {source}")]
     Transport {
         what: &'static str,
         source: dx_http::Error,
     },
+    #[error("registry auth: unsupported challenge scheme")]
     UnsupportedChallenge,
+    #[error("registry: refusing an upload location on a weaker scheme")]
     WeakerScheme,
-}
-
-impl fmt::Display for RegistryError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match *self {
-            Self::BadHost { ref registry } => {
-                write!(f, "oci registry: want a registry host, got '{registry}'")
-            }
-            Self::BadRepository { ref name } => {
-                write!(f, "oci registry: want a lowercase repository path, got '{name}'")
-            }
-            Self::BadTag { ref tag } => write!(f, "oci registry: want a valid tag, got '{tag}'"),
-            Self::BadDigest { ref digest } => {
-                write!(f, "oci layout: want a sha256 digest, got '{digest}'")
-            }
-            Self::UnsupportedChallenge => f.write_str("registry auth: unsupported challenge scheme"),
-            Self::NoRealm => f.write_str("registry auth: bearer challenge has no realm"),
-            Self::MalformedChallenge => f.write_str("registry auth: malformed challenge"),
-            Self::NoChallenge => {
-                f.write_str("registry auth: 401 without a WWW-Authenticate challenge")
-            }
-            Self::RefusedRealm => f.write_str(
-                "registry auth: refusing a token realm that is neither https nor the registry origin",
-            ),
-            Self::Transport { what, ref source } => write!(f, "registry: {what} failed: {source}"),
-            Self::BadCredentials => f.write_str(OCI_BAD_CREDENTIALS),
-            Self::Status { ref what, ref status } => write!(f, "registry: {what} returned HTTP {status}"),
-            Self::MalformedToken { .. } => f.write_str("registry auth: malformed token response"),
-            Self::NoToken => f.write_str("registry auth: token response has no token"),
-            Self::NoLocation => f.write_str("registry: blob upload start returned no Location"),
-            Self::RelativeLocation => {
-                f.write_str("registry: upload location is not an absolute path or URL")
-            }
-            Self::NonHttpLocation => f.write_str("registry: upload location is not an http(s) URL"),
-            Self::WeakerScheme => {
-                f.write_str("registry: refusing an upload location on a weaker scheme")
-            }
-            Self::BlobOpen { ref digest, ref source } => {
-                write!(f, "oci layout: cannot open blob {digest}: {source}")
-            }
-            Self::BlobStat { ref digest, ref source } => {
-                write!(f, "oci layout: cannot stat blob {digest}: {source}")
-            }
-            Self::DigestMismatch { ref pushed, ref staged } => write!(
-                f,
-                "registry: pushed manifest digest {pushed} differs from the staged {staged}"
-            ),
-            Self::ReadLayout { ref source } => write!(f, "oci layout: {source}"),
-            Self::MalformedLayout { what, ref source } => {
-                write!(f, "oci layout: malformed {what}: {source}")
-            }
-            Self::ManifestMismatch { ref digest } => {
-                write!(f, "oci layout: manifest blob does not match {digest}")
-            }
-            Self::MediaType { ref media_type } => write!(
-                f,
-                "oci layout: want an image manifest, got media type '{media_type}'"
-            ),
-            Self::ManifestCount { ref count } => write!(
-                f,
-                "oci layout: want exactly one manifest in index.json, got {count}"
-            ),
-        }
-    }
-}
-
-impl error::Error for RegistryError {
-    fn source(&self) -> Option<&(dyn error::Error + 'static)> {
-        match *self {
-            Self::Transport { ref source, .. } => Some(source),
-            Self::MalformedToken { ref source } | Self::MalformedLayout { ref source, .. } => {
-                Some(source)
-            }
-            Self::BlobOpen { ref source, .. } | Self::BlobStat { ref source, .. } => Some(source),
-            Self::ReadLayout { ref source } => Some(source),
-            Self::BadHost { .. }
-            | Self::BadRepository { .. }
-            | Self::BadTag { .. }
-            | Self::BadDigest { .. }
-            | Self::UnsupportedChallenge
-            | Self::NoRealm
-            | Self::MalformedChallenge
-            | Self::NoChallenge
-            | Self::RefusedRealm
-            | Self::BadCredentials
-            | Self::Status { .. }
-            | Self::NoToken
-            | Self::NoLocation
-            | Self::RelativeLocation
-            | Self::NonHttpLocation
-            | Self::WeakerScheme
-            | Self::DigestMismatch { .. }
-            | Self::ManifestMismatch { .. }
-            | Self::MediaType { .. }
-            | Self::ManifestCount { .. } => None,
-        }
-    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -1207,15 +1104,38 @@ mod tests {
     }
 
     #[test]
-    fn registry_blob_failure_skips_manifest() {
+    fn registry_keeps_credentials_from_a_plain_http_realm_on_another_host() {
         let scratch = scratch_dir();
         let (layout, _, _) = write_layout(scratch.path());
-        for (method, status) in [("POST", 500), ("PUT", 400)] {
+        let fake = FakeRegistry::start(FakeConfig {
+            challenge: FakeChallenge::BearerOtherHost,
+            ..FakeConfig::default()
+        });
+        let error = push(&fake, &layout).expect_err("refused realm");
+        assert!(matches!(error, RegistryError::RefusedRealm), "{error}");
+        let asked: Vec<_> = fake
+            .requests()
+            .into_iter()
+            .map(|request| (request.path, request.authorization))
+            .collect();
+        assert_eq!(asked, [("/v2/".to_owned(), None)]);
+    }
+
+    #[test]
+    fn registry_stops_at_the_first_request_that_fails() {
+        let scratch = scratch_dir();
+        let (layout, _, _) = write_layout(scratch.path());
+        for (method, path, status) in [
+            ("GET", "/v2/", 503),
+            ("POST", "/blobs/uploads/", 500),
+            ("PUT", "/blobs/uploads/", 400),
+            ("PUT", "/manifests/", 500),
+        ] {
             let fake = FakeRegistry::start(FakeConfig {
-                fail: vec![(method.to_owned(), "/blobs/uploads/".to_owned(), status)],
+                fail: vec![(method.to_owned(), path.to_owned(), status)],
                 ..FakeConfig::default()
             });
-            let error = push(&fake, &layout).expect_err("blob failure");
+            let error = push(&fake, &layout).expect_err(path);
             assert!(
                 matches!(&error, RegistryError::Status { status: got, what: _what } if *got == status),
                 "{error}"
@@ -1224,12 +1144,49 @@ mod tests {
                 error.to_string().contains(&format!("HTTP {status}")),
                 "{error}"
             );
-            assert!(
-                fake.requests()
-                    .iter()
-                    .all(|rest| !rest.path.contains("/manifests/"))
-            );
+            let requests = fake.requests();
+            let last = requests.last().expect("a request");
+            assert_eq!(last.method, method, "{path}");
+            assert!(last.path.contains(path), "{path}: {}", last.path);
         }
+    }
+
+    #[test]
+    fn registry_refuses_a_manifest_that_is_no_image_or_names_a_path() {
+        let scratch = scratch_dir();
+        let (layout, _, digests) = write_layout(scratch.path());
+        let image = "application/vnd.oci.image.manifest.v1+json";
+        let fake = FakeRegistry::start(FakeConfig::default());
+        for (media_type, layer, want) in [
+            (
+                "application/vnd.oci.image.index.v1+json",
+                digests[1].as_str(),
+                "image.index",
+            ),
+            (image, "sha256:../../../secret", "../../../secret"),
+            (image, "", "digest"),
+        ] {
+            let manifest = serde_json::json!({
+                "mediaType": media_type,
+                "config": {"digest": digests[0]},
+                "layers": [{"digest": layer}],
+            })
+            .to_string();
+            let hex = dx_digest::sha256_hex(manifest.as_bytes());
+            fs::write(layout.join("blobs/sha256").join(&hex), manifest).expect("manifest");
+            let index = serde_json::json!({"manifests": [{"digest": format!("sha256:{hex}")}]});
+            fs::write(layout.join("index.json"), index.to_string()).expect("index");
+            let error = push(&fake, &layout).expect_err(want);
+            assert!(
+                matches!(
+                    error,
+                    RegistryError::MediaType { .. } | RegistryError::BadDigest { .. }
+                ),
+                "{error}"
+            );
+            assert!(error.to_string().contains(want), "{error}");
+        }
+        assert!(fake.requests().is_empty());
     }
 
     #[test]

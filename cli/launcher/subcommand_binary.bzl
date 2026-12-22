@@ -63,5 +63,5 @@ def subcommand_binary(name, entry, lib, subcommand = None, args_as = "lossy", ar
         name = subcommand + "_subcommand_test",
         binary = ":" + name,
         subcommand = subcommand,
-        **{key: value for key, value in test.items() if value != None}
+        **{key: value for key, value in test.items() if value != None},
     )

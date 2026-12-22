@@ -1,8 +1,10 @@
+use crate::spawn::{Output, shell_signal};
 use alloc::collections::BTreeMap;
 use core::fmt;
 use serde_json::{Map, Value};
+use std::path::Path;
 
-pub const SCHEMA_VERSION: u64 = 28;
+pub const SCHEMA_VERSION: u64 = 34;
 pub const SCRATCH: &str = "${scratch}";
 pub const EXECROOT: &str = "${execroot}";
 pub const SCRATCH_JSON: &str = "${scratch_json}";
@@ -12,6 +14,15 @@ pub const FILES: &str = "${files}";
 pub const FILES_JOINED: &str = "${files_joined:";
 pub const FILES_COMMA_JOINED: &str = "${files_joined:,}";
 pub const FILE_DIRS: &str = "${file_dirs}";
+
+const JVM_START_FAILURES: &[&[u8]] = &[
+    b"Error occurred during initialization of VM",
+    b"Error: A JNI error has occurred",
+    b"Error: Could not create the Java Virtual Machine",
+    b"Error: Could not find or load main class",
+    b"Error: Unable to access jarfile",
+];
+const LAST_NTSTATUS: i32 = -0x1_0000;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Malformed(pub String);
@@ -158,6 +169,156 @@ impl CleanReport {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[non_exhaustive]
+pub enum Report {
+    Dirs,
+    Files,
+    Json,
+    Located,
+    #[default]
+    None,
+}
+
+impl Report {
+    #[inline]
+    pub fn from_name(name: &str) -> Result<Self, Malformed> {
+        [
+            Self::Dirs,
+            Self::Files,
+            Self::Json,
+            Self::Located,
+            Self::None,
+        ]
+        .into_iter()
+        .find(|known| known.name() == name)
+        .ok_or_else(|| bad(format!("unknown report {name:?}")))
+    }
+
+    #[inline]
+    #[must_use]
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::Dirs => "dirs",
+            Self::Files => "files",
+            Self::Json => "json",
+            Self::Located => "located",
+            Self::None => "none",
+        }
+    }
+
+    fn is_in(self, output: &[u8], files: &[String]) -> bool {
+        let text = || String::from_utf8_lossy(output);
+        let mut names = files
+            .iter()
+            .filter_map(|file| Path::new(file).file_name()?.to_str());
+        match self {
+            Self::Dirs => {
+                let slashed = text().replace('\\', "/");
+                files
+                    .iter()
+                    .filter_map(|file| Path::new(file).parent()?.to_str())
+                    .any(|dir| !dir.is_empty() && slashed.contains(&dir.replace('\\', "/")))
+            }
+            Self::Files => {
+                let text = text();
+                names.any(|name| text.contains(name))
+            }
+            Self::Json => {
+                output
+                    .trim_ascii_start()
+                    .first()
+                    .is_some_and(|first| matches!(first, b'{' | b'['))
+                    && serde_json::Deserializer::from_slice(output)
+                        .into_iter::<Value>()
+                        .all(|document| document.is_ok())
+            }
+            Self::Located => {
+                let text = text();
+                names.any(|name| text.split(name).skip(1).any(starts_at_a_line))
+            }
+            Self::None => true,
+        }
+    }
+}
+
+fn starts_at_a_line(after_name: &str) -> bool {
+    after_name
+        .split(char::is_whitespace)
+        .next()
+        .and_then(|word| word.split_once([':', '(']))
+        .is_some_and(|(_, place)| place.starts_with(|first: char| first.is_ascii_digit()))
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Results {
+    pub codes: Vec<i32>,
+    pub phrases: Vec<String>,
+    pub report: Report,
+}
+
+impl Results {
+    #[inline]
+    pub fn exit_code(&self, role: &str, out: &Output, files: &[String]) -> Result<i32, String> {
+        if jvm_refused(out) {
+            return Err("the JVM did not start".to_owned());
+        }
+        if go_crashed(out) {
+            return Err(format!("{role} crashed in the Go runtime"));
+        }
+        let exit = out
+            .exit
+            .clone()
+            .map_err(|signal| format!("{role} was killed by {signal}"))?;
+        self.crash(exit, &[&out.stdout, &out.stderr], files)
+            .map_or(Ok(exit), |crash| Err(format!("{role} {crash}")))
+    }
+
+    #[inline]
+    #[must_use]
+    pub fn crash(&self, exit: i32, outputs: &[&[u8]], files: &[String]) -> Option<String> {
+        if exit <= LAST_NTSTATUS {
+            return Some(format!("crashed with {exit:#X}"));
+        }
+        if exit != 0i32 && !self.codes.contains(&exit) {
+            return Some(format!(
+                "exited {}, not a result code {:?}",
+                shown(exit),
+                self.codes
+            ));
+        }
+        let reported = exit == 0i32
+            || outputs
+                .iter()
+                .any(|output| self.report.is_in(output, files) || self.is_phrased(output));
+        (!reported).then(|| format!("exited {exit} without a report"))
+    }
+
+    fn is_phrased(&self, output: &[u8]) -> bool {
+        let text = String::from_utf8_lossy(output);
+        self.phrases
+            .iter()
+            .any(|phrase| text.contains(phrase.as_str()))
+    }
+
+    fn from_value(value: &Value) -> Result<Self, Malformed> {
+        let doc = object(value, "results")?;
+        Ok(Self {
+            codes: codes(field(doc, "codes")?, "codes")?,
+            phrases: texts(field(doc, "phrases")?, "phrases")?,
+            report: Report::from_name(&text(field(doc, "report")?, "report")?)?,
+        })
+    }
+
+    fn to_value(&self) -> Value {
+        document(vec![
+            ("codes", code_array(&self.codes)),
+            ("phrases", string_array(&self.phrases)),
+            ("report", Value::String(self.report.name().to_owned())),
+        ])
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Fix {
     pub accept: Vec<i32>,
@@ -170,6 +331,7 @@ pub struct Fix {
     pub match_newlines: bool,
     pub outputs_only: bool,
     pub quiet_stderr: bool,
+    pub results: Results,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
@@ -183,10 +345,42 @@ pub struct Step {
     pub command: Command,
     pub files: Option<Vec<String>>,
     pub if_ok: bool,
-    pub optional: bool,
     pub rendered: Option<Rendered>,
-    pub result_codes: Vec<i32>,
-    pub stdout_to: Option<String>,
+    pub results: Results,
+    pub stdout_to: Option<StdoutTo>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct StdoutTo {
+    pub arm_template: bool,
+    pub path: String,
+}
+
+impl From<String> for StdoutTo {
+    #[inline]
+    fn from(path: String) -> Self {
+        Self {
+            arm_template: false,
+            path,
+        }
+    }
+}
+
+impl StdoutTo {
+    fn from_value(value: &Value) -> Result<Self, Malformed> {
+        let doc = object(value, "stdout_to")?;
+        Ok(Self {
+            arm_template: flag(field(doc, "arm_template")?, "arm_template")?,
+            path: text(field(doc, "path")?, "path")?,
+        })
+    }
+
+    fn to_value(&self) -> Value {
+        document(vec![
+            ("arm_template", Value::Bool(self.arm_template)),
+            ("path", Value::String(self.path.clone())),
+        ])
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
@@ -219,6 +413,7 @@ impl Rendered {
 pub struct Stage {
     pub check_budget: Option<u64>,
     pub checks: Vec<Step>,
+    pub config: Option<String>,
     pub files: Vec<String>,
     pub fix: Option<Fix>,
     pub per_file_on_failure: bool,
@@ -236,13 +431,21 @@ pub struct Plan {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct UpstreamReports {
+    pub files: Vec<(String, String)>,
+    pub reports: Vec<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct ParseStage {
     pub classes: Vec<String>,
     pub config: Option<String>,
     pub files: Vec<String>,
     pub parsers: Vec<String>,
     pub per_file_on_failure: bool,
+    pub subject: Option<String>,
     pub tool: String,
+    pub upstream: Option<UpstreamReports>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
@@ -396,6 +599,7 @@ impl Fix {
                 .collect::<Result<_, _>>()?,
             outputs_only: flag(field(doc, "outputs_only")?, "outputs_only")?,
             quiet_stderr: flag(field(doc, "quiet_stderr")?, "quiet_stderr")?,
+            results: Results::from_value(field(doc, "results")?)?,
         })
     }
 
@@ -417,6 +621,7 @@ impl Fix {
             ("match_newlines", Value::Bool(self.match_newlines)),
             ("outputs_only", Value::Bool(self.outputs_only)),
             ("quiet_stderr", Value::Bool(self.quiet_stderr)),
+            ("results", self.results.to_value()),
         ])
     }
 }
@@ -441,9 +646,9 @@ impl FixGroup {
 impl Step {
     fn from_value(value: &Value) -> Result<Self, Malformed> {
         let doc = object(value, "step")?;
-        let stdout_to = field(doc, "stdout_to")?;
         let rendered = field(doc, "rendered")?;
         let files = field(doc, "files")?;
+        let stdout_to = field(doc, "stdout_to")?;
         Ok(Self {
             command: Command::from_value(field(doc, "command")?)?,
             files: if files.is_null() {
@@ -452,17 +657,16 @@ impl Step {
                 Some(texts(files, "files")?)
             },
             if_ok: flag(field(doc, "if_ok")?, "if_ok")?,
-            optional: flag(field(doc, "optional")?, "optional")?,
             rendered: if rendered.is_null() {
                 None
             } else {
                 Some(Rendered::from_value(rendered)?)
             },
-            result_codes: codes(field(doc, "result_codes")?, "result_codes")?,
+            results: Results::from_value(field(doc, "results")?)?,
             stdout_to: if stdout_to.is_null() {
                 None
             } else {
-                Some(text(stdout_to, "stdout_to")?)
+                Some(StdoutTo::from_value(stdout_to)?)
             },
         })
     }
@@ -475,17 +679,18 @@ impl Step {
                 self.files.as_deref().map_or(Value::Null, string_array),
             ),
             ("if_ok", Value::Bool(self.if_ok)),
-            ("optional", Value::Bool(self.optional)),
             (
                 "rendered",
                 self.rendered
                     .as_ref()
                     .map_or(Value::Null, Rendered::to_value),
             ),
-            ("result_codes", code_array(&self.result_codes)),
+            ("results", self.results.to_value()),
             (
                 "stdout_to",
-                self.stdout_to.clone().map_or(Value::Null, Value::String),
+                self.stdout_to
+                    .as_ref()
+                    .map_or(Value::Null, StdoutTo::to_value),
             ),
         ])
     }
@@ -508,6 +713,7 @@ impl Stage {
             } else {
                 Some(unsigned(budget, "check_budget")?)
             },
+            config: optional_text(field(doc, "config")?, "config")?,
             files: texts(field(doc, "files")?, "files")?,
             fix: if fix.is_null() {
                 None
@@ -530,6 +736,10 @@ impl Stage {
             (
                 "check_budget",
                 self.check_budget.map_or(Value::Null, Value::from),
+            ),
+            (
+                "config",
+                self.config.clone().map_or(Value::Null, Value::String),
             ),
             ("files", string_array(&self.files)),
             ("fix", self.fix.as_ref().map_or(Value::Null, Fix::to_value)),
@@ -578,21 +788,45 @@ impl Plan {
     }
 }
 
+impl UpstreamReports {
+    fn from_value(value: &Value) -> Result<Self, Malformed> {
+        let doc = object(value, "upstream")?;
+        Ok(Self {
+            files: pairs(field(doc, "files")?, "files")?,
+            reports: texts(field(doc, "reports")?, "reports")?,
+        })
+    }
+
+    fn to_value(&self) -> Value {
+        document(vec![
+            ("files", pair_array(&self.files)),
+            ("reports", string_array(&self.reports)),
+        ])
+    }
+}
+
 impl ParseStage {
     fn from_value(value: &Value) -> Result<Self, Malformed> {
         let doc = object(value, "parse stage")?;
-        let config = field(doc, "config")?;
+        let subject = field(doc, "subject")?;
+        let upstream = field(doc, "upstream")?;
         Ok(Self {
             classes: texts(field(doc, "classes")?, "classes")?,
-            config: if config.is_null() {
-                None
-            } else {
-                Some(text(config, "config")?)
-            },
+            config: optional_text(field(doc, "config")?, "config")?,
             files: texts(field(doc, "files")?, "files")?,
             parsers: texts(field(doc, "parsers")?, "parsers")?,
             per_file_on_failure: flag(field(doc, "per_file_on_failure")?, "per_file_on_failure")?,
+            subject: if subject.is_null() {
+                None
+            } else {
+                Some(text(subject, "subject")?)
+            },
             tool: text(field(doc, "tool")?, "tool")?,
+            upstream: if upstream.is_null() {
+                None
+            } else {
+                Some(UpstreamReports::from_value(upstream)?)
+            },
         })
     }
 
@@ -606,7 +840,17 @@ impl ParseStage {
             ("files", string_array(&self.files)),
             ("parsers", string_array(&self.parsers)),
             ("per_file_on_failure", Value::Bool(self.per_file_on_failure)),
+            (
+                "subject",
+                self.subject.clone().map_or(Value::Null, Value::String),
+            ),
             ("tool", Value::String(self.tool.clone())),
+            (
+                "upstream",
+                self.upstream
+                    .as_ref()
+                    .map_or(Value::Null, UpstreamReports::to_value),
+            ),
         ])
     }
 }
@@ -773,11 +1017,40 @@ fn object<'doc>(value: &'doc Value, what: &str) -> Result<&'doc Map<String, Valu
         .ok_or_else(|| bad(format!("{what} is not an object")))
 }
 
+fn jvm_refused(out: &Output) -> bool {
+    out.exit != Ok(0i32)
+        && [&out.stdout, &out.stderr].into_iter().any(|bytes| {
+            JVM_START_FAILURES
+                .iter()
+                .any(|failure| bytes.starts_with(failure))
+        })
+}
+
+fn go_crashed(out: &Output) -> bool {
+    let mut lines = out
+        .stderr
+        .split(|&byte| byte == b'\n')
+        .map(<[u8]>::trim_ascii_end);
+    out.exit != Ok(0i32)
+        && lines.any(|line| line.starts_with(b"panic: ") || line.starts_with(b"fatal error: "))
+        && lines.any(|line| {
+            line == b"runtime stack:" || line.starts_with(b"goroutine ") && line.ends_with(b"]:")
+        })
+}
+
 fn text(value: &Value, what: &str) -> Result<String, Malformed> {
     value
         .as_str()
         .map(str::to_owned)
         .ok_or_else(|| bad(format!("{what} is not a string")))
+}
+
+fn shown(exit: i32) -> String {
+    shell_signal(exit).map_or_else(|| exit.to_string(), |signal| format!("{exit}, {signal}"))
+}
+
+fn optional_text(value: &Value, what: &str) -> Result<Option<String>, Malformed> {
+    (!value.is_null()).then(|| text(value, what)).transpose()
 }
 
 fn flag(value: &Value, what: &str) -> Result<bool, Malformed> {

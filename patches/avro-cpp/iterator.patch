@@ -1,4 +1,5 @@
 Upstream: apache/avro#3471, apache/avro#3788, apache/avro#4076, apache/avro#4077
+Why: Missing std includes (`<iterator>`, `<memory>`, `<vector>`) with libc++, added to the headers that use them; `Exception.hh` includes `fmt/format.h` for fmt 12; `avrogencpp` header guards drop the time-seeded random suffix, so two runs write the same header (upstream: apache/avro#3471, #3788, #4076 and #4077, merged; drop when an avro-cpp release has it).
 diff --git a/impl/Stream.cc b/impl/Stream.cc
 --- a/impl/Stream.cc
 +++ b/impl/Stream.cc

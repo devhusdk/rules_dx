@@ -18,6 +18,7 @@ import (
 	"github.com/bazelbuild/bazel-gazelle/language"
 	"github.com/bazelbuild/bazel-gazelle/repo"
 	"github.com/bazelbuild/bazel-gazelle/resolve"
+	"github.com/bazelbuild/buildtools/build"
 )
 
 const (
@@ -276,9 +277,9 @@ func TestImportsWithoutIdentityIndexesQualifiedIDsOnly(t *testing.T) {
 	spec := dotSpec()
 	spec.Identity = nil
 	var paths []string
-	spec.QualifiedIDs = func(path string) []string {
+	spec.QualifiedIDs = func(path string) ([]string, error) {
 		paths = append(paths, path)
-		return []string{"Acme.Demo"}
+		return []string{"Acme.Demo"}, nil
 	}
 	l := NewSingleLang(spec)
 	tmp := t.TempDir()
@@ -1133,23 +1134,28 @@ func TestResolveSingleLetsAMappingBeatStdLib(t *testing.T) {
 
 func TestGeneratedBinary(t *testing.T) {
 	for _, tc := range []struct {
-		name string
-		deps []string
-		want bool
+		name, main string
+		deps       []string
+		want       bool
 	}{
-		{"main_bin", []string{":main"}, true},
-		{"main_bin", []string{":greet", ":main"}, true},
-		{"main_bin", nil, false},
-		{"main_bin", []string{":other"}, false},
-		{"hello", []string{":main"}, false},
-		{"_bin", []string{":"}, false},
+		{"main_bin", "", []string{":main"}, true},
+		{"main_bin", "", []string{":greet", ":main"}, true},
+		{"main_bin", "", nil, false},
+		{"main_bin", "", []string{":other"}, false},
+		{"main_bin", "main.py", []string{":other"}, false},
+		{"main_bin", "cli.py", []string{":cli"}, true},
+		{"hello", "", []string{":main"}, false},
+		{"_bin", "", []string{":"}, false},
 	} {
 		r := rule.NewRule("bin", tc.name)
+		if tc.main != "" {
+			r.SetAttr("main", tc.main)
+		}
 		if tc.deps != nil {
 			r.SetAttr("deps", tc.deps)
 		}
 		if got := GeneratedBinary(r, "deps"); got != tc.want {
-			t.Errorf("GeneratedBinary(%s %v) = %v, want %v", tc.name, tc.deps, got, tc.want)
+			t.Errorf("GeneratedBinary(%s %q %v) = %v, want %v", tc.name, tc.main, tc.deps, got, tc.want)
 		}
 	}
 }
@@ -1208,52 +1214,139 @@ filegroup(name = "other")
 		return strings.Join(names, ",")
 	}
 	owns := func(r *rule.Rule) bool { return len(r.AttrStrings("srcs")) == 0 }
-	if got := empties(MergeStaleOwned(file, gen, kinds, owns)); got != "dot_library:stale" {
+	if got := empties(MergeStaleOwned(language.GenerateArgs{File: file, Rel: "pkg", Dir: "pkg"}, gen, kinds, owns)); got != "dot_library:stale" {
 		t.Errorf("MergeStaleOwned empties = %q, want only the owned stale rule", got)
 	}
 	want := "dot_library:stale,dot_library:handwritten"
-	if got := empties(MergeStaleOwned(file, gen, kinds, nil)); got != want {
+	if got := empties(MergeStaleOwned(language.GenerateArgs{File: file, Rel: "pkg", Dir: "pkg"}, gen, kinds, nil)); got != want {
 		t.Errorf("MergeStaleOwned(nil) empties = %q, want %q", got, want)
 	}
-	if got := empties(MergeStaleOwned(file, gen, kinds, nil)); got != want {
+	if got := empties(MergeStaleOwned(language.GenerateArgs{File: file, Rel: "pkg", Dir: "pkg"}, gen, kinds, nil)); got != want {
 		t.Errorf("MergeStaleOwned empties = %q, want %q", got, want)
 	}
 }
 
-func TestMergeStaleOwnedKeepsExcludedSources(t *testing.T) {
-	file, err := rule.LoadData("pkg/BUILD.bazel", "pkg", []byte(`# gazelle:exclude dirty.*
-
-dot_library(name = "dirty", srcs = ["dirty.dot"])
-
-dot_library(name = "stale", srcs = ["gone.dot"])
-`))
-	if err != nil {
-		t.Fatal(err)
-	}
+func TestMergeStaleOwnedKeepsRulesWithOtherSources(t *testing.T) {
 	kinds := map[string]rule.KindInfo{dotKind: LibraryKindInfo()}
-	result := MergeStaleOwned(file, language.GenerateResult{}, kinds, nil)
-	if len(result.Empty) != 1 || result.Empty[0].Name() != "stale" {
-		t.Errorf("MergeStaleOwned empties = %v, want only the stale rule", result.Empty)
+	for name, tc := range map[string]struct {
+		parent, directives, macro, srcs string
+		stale                           bool
+	}{
+		"missing file":                  {srcs: `["gone.dot"]`, stale: true},
+		"excluded file":                 {directives: "# gazelle:exclude dirty.*\n", srcs: `["dirty.dot"]`},
+		"excluded at any depth":         {directives: "# gazelle:exclude **/dirty.*\n", srcs: `["sub/dirty.dot"]`},
+		"excluded directory":            {directives: "# gazelle:exclude sub\n", srcs: `["sub/dirty.dot"]`},
+		"excluded by the parent":        {parent: "# gazelle:exclude **/*.{gen,dot}\n", srcs: `["dirty.dot"]`},
+		"absolute path":                 {directives: "# gazelle:exclude dirty.*\n", srcs: `["/gone.dot"]`, stale: true},
+		"another file excluded":         {parent: "# gazelle:exclude dirty.dot\n", srcs: `["dirty.dot"]`, stale: true},
+		"select":                        {srcs: `select({"//conditions:default": ["@ext//:lib.a"]})`},
+		"label in another package":      {srcs: `["//gen:a.dot"]`},
+		"label in another repository":   {srcs: `["@gen//:a.dot"]`},
+		"output of a sibling":           {srcs: `["made.dot"]`},
+		"label of a sibling's output":   {srcs: `["//pkg:made.dot"]`},
+		"label of a sibling":            {srcs: `[":make"]`},
+		"label of an undeclared file":   {srcs: `[":macro.dot"]`},
+		"file that a macro may write":   {macro: "generate(name = \"gen\")\n", srcs: `["gone.dot"]`},
+		"label of an undeclared target": {srcs: `[":macro"]`},
+	} {
+		t.Run(name, func(t *testing.T) {
+			parent, err := rule.LoadData("BUILD.bazel", "", []byte(tc.parent))
+			if err != nil {
+				t.Fatal(err)
+			}
+			file, err := rule.LoadData("pkg/BUILD.bazel", "pkg", []byte(tc.directives+tc.macro+`genrule(name = "make", outs = ["made.dot"])
+dot_library(name = "handwritten", srcs = `+tc.srcs+`)
+`))
+			if err != nil {
+				t.Fatal(err)
+			}
+			root := config.New()
+			ConfigureExcludes(root, "", parent)
+			cfg := root.Clone()
+			ConfigureExcludes(cfg, "pkg", file)
+			args := language.GenerateArgs{Config: cfg, Dir: t.TempDir(), Rel: "pkg", File: file}
+			result := MergeStaleOwned(args, language.GenerateResult{}, kinds, OwnsByName(args, ""))
+			if stale := len(result.Empty) == 1; stale != tc.stale {
+				t.Errorf("stale = %v, want %v", stale, tc.stale)
+			}
+		})
 	}
 }
 
-func TestMergeStaleOwnedKeepsComputedSources(t *testing.T) {
-	file, err := rule.LoadData("pkg/BUILD.bazel", "pkg", []byte(`dot_library(
-    name = "selected",
-    srcs = select({
-        "//conditions:default": ["@ext//:lib.a"],
-    }),
+func TestGenerateKeepsGeneratedSources(t *testing.T) {
+	root := t.TempDir()
+	dotFile(t, root, "pkg/a.dot", "")
+	file, err := rule.LoadData(filepath.Join(root, "pkg/BUILD.bazel"), "pkg", []byte(`genrule(name = "make", outs = ["made.dot"])
+dot_library(name = "other")
+dot_library(
+    name = "pkg",
+    srcs = [":a.dot", "gone.dot", "made.dot", ":made.dot", ":make", ":macro", ":other", "//gen:b.dot", "@gen//:c.dot"],
 )
-
-dot_library(name = "stale", srcs = ["gone.dot"])
 `))
 	if err != nil {
 		t.Fatal(err)
 	}
-	kinds := map[string]rule.KindInfo{dotKind: LibraryKindInfo()}
-	result := MergeStaleOwned(file, language.GenerateResult{}, kinds, nil)
-	if len(result.Empty) != 1 || result.Empty[0].Name() != "stale" {
-		t.Errorf("MergeStaleOwned empties = %v, want only the stale rule", result.Empty)
+	l := newDotLang()
+	cfg := config.New()
+	cfg.RepoRoot = root
+	result := l.GenerateRules(language.GenerateArgs{Config: cfg, Dir: filepath.Join(root, "pkg"), Rel: "pkg", File: file, RegularFiles: []string{"a.dot"}})
+	if len(result.Gen) != 1 {
+		t.Fatalf("generated %d rules: %v", len(result.Gen), l.Errors())
+	}
+	want := []string{"a.dot", "made.dot", ":make", ":macro", "//gen:b.dot", "@gen//:c.dot"}
+	if got := result.Gen[0].AttrStrings("srcs"); !slices.Equal(got, want) {
+		t.Errorf("srcs = %v, want %v", got, want)
+	}
+}
+
+func TestImportsIndexesEverySource(t *testing.T) {
+	root := t.TempDir()
+	for _, name := range []string{"a.dot", "b.dot", "c.txt", "sub/d.dot", "nested/e.dot", "nested/BUILD.bazel"} {
+		dotFile(t, root, "pkg/"+name, "")
+	}
+	for srcs, want := range map[string][]string{
+		`[":a.dot", "//pkg:b.dot", "//gen:c.dot"]`:                                   {"a", "b"},
+		`glob(["*.dot"])`:                                                            {"a", "b"},
+		`glob(["**/*.dot"], exclude = ["a.*"])`:                                      {"b", "d"},
+		`glob(include = ["{a,b}.dot"], allow_empty = True) + ["x.dot"]`:              {"a", "b", "x"},
+		`["a.dot"] + select({"//os:windows": ["w.dot"], "//os:mac": glob(["b.*"])})`: {"a", "w", "b"},
+	} {
+		file, err := rule.LoadData(filepath.Join(root, "pkg/BUILD.bazel"), "pkg", []byte(`dot_library(name = "a", srcs = `+srcs+`)`))
+		if err != nil {
+			t.Fatal(err)
+		}
+		var got []string
+		for _, spec := range newDotLang().Imports(config.New(), file.Rules[0], file) {
+			got = append(got, spec.Imp)
+		}
+		if !slices.Equal(got, want) {
+			t.Errorf("srcs = %s: imports = %v, want %v", srcs, got, want)
+		}
+	}
+}
+
+func TestKeepSelects(t *testing.T) {
+	expr := func(src string) build.Expr {
+		file, err := build.ParseBuild("BUILD", []byte("x = "+src))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return file.Stmt[0].(*build.AssignExpr).RHS
+	}
+	const onWindows = `select({"//os:windows": ["w.dot", "//pkg:v.dot"]})`
+	for old, want := range map[string]string{
+		`["a.dot", "old.dot"]`:                `["a.dot", "v.dot", "w.dot"]`,
+		`["a.dot", "old.dot"] + ` + onWindows: `["a.dot"] + ` + onWindows,
+		onWindows:                             `["a.dot"] + ` + onWindows,
+		onWindows + ` + (["old.dot"])`:        `["a.dot"] + ` + onWindows,
+		`glob(["*.dot"])`:                     `glob(["*.dot"])`,
+		`SRCS + ` + onWindows:                 `SRCS + ` + onWindows,
+		`["a.dot"] + selects.with_or({"//os:mac": ["w.dot"]})`: `["a.dot", "v.dot"] + selects.with_or({"//os:mac": ["w.dot"]})`,
+	} {
+		got := KeepSelects(label.New("", "pkg", "app"), []string{"a.dot", "v.dot", "w.dot"}).Merge(expr(old))
+		if got, want := build.FormatString(got), build.FormatString(expr(want)); got != want {
+			t.Errorf("merging into %s gave %s, want %s", old, got, want)
+		}
 	}
 }
 
@@ -1818,20 +1911,59 @@ func TestGenerateSingleFileSweepsOnlyOwnedRules(t *testing.T) {
 func TestAncestorOwnerReadsEveryAttribute(t *testing.T) {
 	cfg, root := externalConfig(t)
 	cfg.ValidBuildFileNames = []string{"BUILD.bazel"}
-	dotFile(t, root, "suite/BUILD.bazel", "suite(\n    name = \"conformance\",\n    quality = {\"lint_source\": \"lib/dirty.rb\"},\n)\n")
+	dotFile(t, root, "suite/BUILD.bazel", `suite(
+    name = "conformance",
+    srcs = glob(["src/**/*.rb", "**/*.txt"]),
+    quality = {"lint_source": "lib/dirty.rb"},
+    sysroot = "/opt/sysroot",
+    deps = ["//suite:labelled/x.rb", "//tools/lint", "@other//docs/api"],
+)
+`)
+	dotFile(t, root, "suite/src/deep/a.rb", "")
+	dotFile(t, root, "suite/src/text/a.txt", "")
 	for _, cached := range []bool{false, true} {
 		if cached {
 			CacheDirs(cfg)
 		}
-		if owner, ok := AncestorOwner(cfg, "suite/lib"); !ok || owner != "//suite:conformance" {
-			t.Errorf("cached=%v: AncestorOwner(suite/lib) = %q, %v; want //suite:conformance", cached, owner, ok)
-		}
-		if owner, ok := AncestorOwner(cfg, "suite/other"); ok {
-			t.Errorf("cached=%v: AncestorOwner(suite/other) = %q, want none", cached, owner)
+		for rel, want := range map[string]bool{
+			"suite/lib": true, "suite/labelled": true, "suite/src": true, "suite/src/deep": true,
+			"suite/src/text": false, "suite/tools": false, "suite/docs": false, "suite/other": false,
+		} {
+			owner, ok := AncestorOwner(cfg, rel)
+			if ok != want || ok && owner != "//suite:conformance" {
+				t.Errorf("cached=%v: AncestorOwner(%s) = %q, %v; want owned %v by //suite:conformance", cached, rel, owner, ok, want)
+			}
 		}
 	}
 	dotFile(t, root, "suite/BUILD.bazel", "")
 	if owner, ok := AncestorOwner(cfg, "suite/lib"); !ok || owner != "//suite:conformance" {
 		t.Errorf("AncestorOwner(suite/lib) read suite/BUILD.bazel again: %q, %v", owner, ok)
+	}
+}
+
+func TestGenerateSkipsAncestorOwnedPackages(t *testing.T) {
+	cfg, root := externalConfig(t)
+	cfg.ValidBuildFileNames = []string{"BUILD.bazel"}
+	dotFile(t, root, "suite/BUILD.bazel", `suite(name = "conformance", data = glob(["testdata/**"]))`)
+	dotFile(t, root, "suite/testdata/broken/a.dot", "")
+	dotFile(t, root, "suite/testdata/empty/a.txt", "")
+	spec := dotSpec()
+	spec.Generate = func(args language.GenerateArgs, _ map[string]rule.KindInfo, rep Reporter) language.GenerateResult {
+		if slices.Contains(args.RegularFiles, "a.dot") {
+			rep.Fail(InPackage(args.Rel), "broken source")
+		}
+		return language.GenerateResult{}
+	}
+	l := NewSingleLang(spec)
+	TakeAncestorOwned()
+	for dir, file := range map[string]string{"broken": "a.dot", "empty": "a.txt"} {
+		l.GenerateRules(language.GenerateArgs{Config: cfg, Rel: "suite/testdata/" + dir, RegularFiles: []string{file}})
+	}
+	if l.Failed() {
+		t.Errorf("errors = %v, want none for sources an ancestor owns", l.Errors())
+	}
+	want := []AncestorOwnedNotice{{Package: "suite/testdata/broken", Rule: "//suite:conformance"}}
+	if got := TakeAncestorOwned(); !slices.Equal(got, want) {
+		t.Errorf("notices = %v, want %v", got, want)
 	}
 }

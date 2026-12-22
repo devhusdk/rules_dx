@@ -81,7 +81,7 @@
           "const": 4
         },
         "minor": {
-          "const": 7
+          "const": 8
         }
       },
       "required": [
@@ -631,6 +631,10 @@
                   "by_kind"
                 ],
                 "additionalProperties": false
+              },
+              "configured_targets": {
+                "type": "integer",
+                "minimum": 0
               },
               "critical_path_ms": {
                 "type": "integer",
@@ -1286,12 +1290,6 @@
         "hint": {
           "type": "string"
         },
-        "strength": {
-          "enum": [
-            "hard",
-            "advisory"
-          ]
-        },
         "line": {
           "type": "integer",
           "minimum": 0
@@ -1305,8 +1303,7 @@
         "before",
         "after",
         "path",
-        "hint",
-        "strength"
+        "hint"
       ],
       "additionalProperties": false
     },
@@ -1356,6 +1353,27 @@
           "type": "array",
           "items": {
             "type": "string"
+          }
+        },
+        "targets": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "label": {
+                "type": "string"
+              },
+              "configuration": {
+                "type": "string"
+              },
+              "reason": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "label"
+            ],
+            "additionalProperties": false
           }
         }
       },
@@ -1901,8 +1919,7 @@
           "enum": [
             "lint",
             "format",
-            "typecheck",
-            "audit"
+            "typecheck"
           ]
         },
         "tools": {

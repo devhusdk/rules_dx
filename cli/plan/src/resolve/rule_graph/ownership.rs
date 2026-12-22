@@ -25,15 +25,6 @@ impl RuleGraph {
         users
     }
 
-    pub(crate) fn inputs_of(&self, rules: &[String]) -> HashSet<&str> {
-        rules
-            .iter()
-            .filter_map(|rule| self.inputs.get(rule))
-            .flatten()
-            .map(|name| &**name)
-            .collect()
-    }
-
     #[must_use]
     #[inline]
     pub fn main_repo_input_paths(&self) -> HashSet<String> {
@@ -80,6 +71,24 @@ impl RuleGraph {
         }
         owners.sort();
         owners.dedup();
+        owners
+    }
+
+    pub(crate) fn without_forwarded(&self, mut owners: Vec<String>) -> Vec<String> {
+        let upstreams_of = |owner: &String| self.upstreams.get(owner).into_iter().flatten();
+        let gives_way =
+            |owner: &String| self.manual.contains(owner) && !self.sets_min_os.contains(owner);
+        let forwarded: HashSet<String> = owners
+            .iter()
+            .filter(|owner| !gives_way(owner))
+            .flat_map(upstreams_of)
+            .cloned()
+            .collect();
+        owners.retain(|owner| {
+            !gives_way(owner)
+                || !(forwarded.contains(owner)
+                    || upstreams_of(owner).any(|upstream| forwarded.contains(upstream)))
+        });
         owners
     }
 }

@@ -1,9 +1,0 @@
-language scala
-pattern //...
-pattern @my_dx//java/private/quality/tools:scalafix
-file .bazelrc
-file BUILD.bazel
-file app/BUILD.bazel
-file app/Pure.scala
-file app/PureTest.scala
-bazel_dep rules_jvm_external

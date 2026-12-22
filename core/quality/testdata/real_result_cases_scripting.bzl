@@ -1,4 +1,4 @@
-"""Real-result cases for Python, Ruby, Perl, PHP, Lua, Julia, PowerShell, shell and JavaScript tools."""
+"""Real-result cases for Python, Ruby, Perl, PHP, Lua, Julia, Dart, PowerShell, shell and JavaScript tools."""
 
 load(":real_result_case_kinds.bzl", "shipped_dirty_case", "split_case", "typecheck_case")
 
@@ -32,9 +32,12 @@ SCRIPTING_CASES = [
         "class": "typescript",
         "linux_arm64": True,
         "macos_arm64": True,
-        "contains": ["eslint_typed_owned/app/app.ts", "no-floating-promises"],
+        "contains": ["eslint_typed_owned/app/app.ts", "no-floating-promises", "no-unnecessary-type-assertion"],
         "absent": ["no-unsafe-", "Parsing error", "was not found by the project service"],
     },
+    split_case("eslint", "lint", "typescript", "typed_test_dirty", "//core/quality/testdata/eslint_typed_owned/app:app_test", "core/quality/testdata/eslint_typed_owned/app/app_test.ts", "no-floating-promises"),
+    split_case("eslint", "lint", "typescript", "typed_binary_dirty", "//core/quality/testdata/eslint_typed_owned/app:app_main", "core/quality/testdata/eslint_typed_owned/app/app_main.ts", "no-floating-promises"),
+    split_case("eslint", "lint", "typescript", "typed_node_test_clean", "//core/quality/testdata/eslint_typed_owned/app:node_test", "core/quality/testdata/eslint_typed_owned/app/node_test.ts", "no-floating-promises"),
     {
         "name": "real_result_sorbet_clean",
         "target": "//core/quality/testdata/ruby_owned:clean",
@@ -72,6 +75,8 @@ SCRIPTING_CASES = [
     split_case("rubocop", "format", "ruby", "unformatted", "//ruby/tests/conformance:format_dirty", "ruby/tests/conformance/lib/format_dirty.rb", "Layout/"),
     typecheck_case("jet", "julia", "clean", "//julia/tests/conformance:Greet", ["Greet.jl"], ["Fatal error"]),
     typecheck_case("jet", "julia", "dirty", "//core/quality/testdata/jet_dirty:buggy", ["buggy.jl", "UndefVarError"], ["Fatal error"]),
+    typecheck_case("dart", "dart", "clean", "//dart/tests/conformance:conformance", ["greet.dart"], ["Fatal error", "invalid_assignment"]),
+    typecheck_case("dart", "dart", "dirty", "//dart/tests/conformance:type_dirty", ["type_dirty.dart", "invalid_assignment"], ["Fatal error"]),
     typecheck_case("luals", "lua", "clean", "//lua/tests/conformance:conformance", ["greet.lua"], ["Fatal error"]),
     typecheck_case("luals", "lua", "dirty", "//core/quality/testdata/luals_dirty:mismatch", ["mismatch.lua", "type-mismatch"], ["Fatal error"]),
     typecheck_case("luals", "lua", "undocumented", "//core/quality/testdata/luals_dirty:undocumented", ["undocumented.lua", "incomplete-signature-doc", "missing-global-doc"], ["Fatal error"]),

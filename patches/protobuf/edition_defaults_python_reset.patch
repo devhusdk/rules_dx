@@ -1,4 +1,5 @@
 Upstream: none (rules_dx only: resets the rules_py flags, which protobuf does not depend on)
+Why: `embed_edition_defaults` resets the rules_py `dep_group` and Python version flags to the values the target had before its Python terminal set them, so the edition defaults and their exec tool (protobuf, abseil and the cc toolchain) build once instead of once per `dep_group` that reaches the protobuf Python runtime. Stays rules_dx only: protobuf does not depend on rules_py
 
 --- a/editions/defaults.bzl
 +++ b/editions/defaults.bzl

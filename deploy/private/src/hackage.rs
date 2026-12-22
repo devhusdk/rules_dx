@@ -1,15 +1,13 @@
 use crate::Env;
-use crate::archive::{LISTING_LIMITS, basename};
-use crate::config::{stderr_line, stdout_line};
+use crate::archive::LISTING_LIMITS;
+use crate::config::stderr_line;
 use crate::run::{
     DeployRun, IdentityMismatch, OwnerGate, PUBLISH_CHILD_ENV_KEEP, check_package_version,
-    deploy_build_mode, exit_text, pages_redact, placeholder_refusal, print_redacted, run_publish,
-    scrubbed_command,
+    scrubbed_command, upload_with_cli,
 };
-use crate::stage::{PrivateConfigDir, copy_verified, plain_token_refusal, which_on_path};
+use crate::stage::{PrivateConfigDir, plain_token_refusal, which_on_path};
 use core::error::Error;
 use core::fmt;
-use std::fs;
 use std::fs::File;
 use std::io::{self, Read as _};
 use std::path::{Path, PathBuf};
@@ -310,28 +308,12 @@ fn hackage_live_upload(
         }
     };
     let mut cmd = hackage_upload_command(env, cabal, sdist, &config);
-    match run_publish(&mut cmd) {
-        Ok(out) if out.success() => {
-            print_redacted(&out, token);
-            stdout_line(format_args!("hackage_deploy: uploaded {package} {version}"));
-            0
-        }
-        Ok(out) => {
-            print_redacted(&out, token);
-            stderr_line(format_args!(
-                "hackage_deploy: cabal failed with {}",
-                exit_text(&out)
-            ));
-            1
-        }
-        Err(error) => {
-            stderr_line(format_args!(
-                "hackage_deploy: {}",
-                pages_redact(&error.to_string(), token)
-            ));
-            1
-        }
-    }
+    upload_with_cli(
+        &mut cmd,
+        ("hackage_deploy", "cabal"),
+        token,
+        (package, version),
+    )
 }
 
 pub(crate) fn hackage_main(
@@ -364,16 +346,9 @@ pub(crate) fn hackage_main(
     };
     let (package, version) = (identity.0.as_str(), identity.1.as_str());
     if OwnerGate::requested(|key: &str| env.or_empty(key)) {
-        if let Some(refusal) = placeholder_refusal("hackage_deploy", version) {
-            stderr_line(format_args!("{refusal}"));
+        let Some(secrets) = HACKAGE_GATE.live_secrets(|key: &str| env.or_empty(key), Some(version))
+        else {
             return 1;
-        }
-        let secrets = match HACKAGE_GATE.authorize(|key: &str| env.or_empty(key)) {
-            Ok(secrets) => secrets,
-            Err(error) => {
-                stderr_line(format_args!("{error}"));
-                return 1;
-            }
         };
         let Some(cabal) = which_on_path(env, "cabal") else {
             stderr_line(format_args!(
@@ -390,37 +365,20 @@ pub(crate) fn hackage_main(
             version,
         );
     }
-    let staged = basename(&sdist).and_then(|base| {
-        let dir = run.outdir().join(format!("{target_name}-sdist"));
-        fs::create_dir_all(&dir)?;
-        let dest = dir.join(base);
-        drop(copy_verified(&sdist, &dest)?);
-        Ok(dest)
-    });
-    report_staged(env, staged, package, version)
-}
-
-fn report_staged(env: &Env, staged: io::Result<PathBuf>, package: &str, version: &str) -> i32 {
-    match staged {
-        Ok(dest) => {
-            stdout_line(format_args!(
-                "hackage_deploy: staged {package} {version} (build_mode: {})",
-                deploy_build_mode(env)
-            ));
-            stdout_line(format_args!("  sdist: {}", dest.display()));
-            0
-        }
-        Err(error) => {
-            stderr_line(format_args!("hackage_deploy: {error}"));
-            1
-        }
-    }
+    run.stage_single(
+        &sdist,
+        &format!("{target_name}-sdist"),
+        "sdist",
+        (package, version),
+    )
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::run::run_publish;
     use crate::test_support::*;
+    use std::fs;
 
     const CABAL: &str =
         "cabal-version: 2.4\nName: demo\nversion:  1.2.0\n\nlibrary\n  version: 9\n";
@@ -597,15 +555,59 @@ mod tests {
         let outdir = scratch.path().join("out");
         let argv = vec!["prog".to_owned(), outdir.to_string_lossy().into_owned()];
         let runfiles_dir = runfiles.to_string_lossy().into_owned();
-        let launch = |live: Option<&str>| {
-            let env = fake_env(&[
-                ("RUNFILES_DIR", Some(runfiles_dir.as_str())),
-                ("DX_DEPLOY_LIVE", live),
-            ]);
-            hackage_main(&env, "demo-1.2.0.tar.gz", "demo", "demo", "1.2.0", &argv)
-        };
-        assert_eq!(launch(None), 0i32);
+        let launch =
+            |env: &Env| hackage_main(env, "demo-1.2.0.tar.gz", "demo", "demo", "1.2.0", &argv);
+        let env = fake_env(&[("RUNFILES_DIR", Some(runfiles_dir.as_str()))]);
+        assert_eq!(launch(&env), 0i32);
         assert!(outdir.join("demo-sdist/demo-1.2.0.tar.gz").is_file());
-        assert_eq!(launch(Some("1")), 1i32);
+        assert_needs_approval(
+            "hackage::tests::default_run_stages_the_sdist_and_live_run_needs_approval",
+            &HACKAGE_GATE,
+            &runfiles,
+            launch,
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn live_run_uploads_the_pinned_sdist_only_when_every_gate_passes() {
+        let scratch = scratch_dir();
+        let dir = scratch.path();
+        let cabal = dir.join("cabal");
+        logging_script(&cabal, "exit 0");
+        let approved = [
+            ("HACKAGE_PUBLISH_APPROVED", "1"),
+            ("HACKAGE_API_TOKEN", "fake"),
+        ];
+        let argv = ["prog".to_owned(), dx_testing::path_text(&dir.join("out"))];
+        let launch = |version: &str, env: &Env| {
+            let sdist = write_sdist(
+                dir,
+                &format!("demo-{version}.tar.gz"),
+                &format!("demo-{version}/demo.cabal"),
+                &format!("cabal-version: 2.4\nname: demo\nversion: {version}\n"),
+            );
+            hackage_main(
+                env,
+                &dx_testing::path_text(&sdist),
+                "demo",
+                "demo",
+                version,
+                &argv,
+            )
+        };
+        let calls = calls_once_approved(&cabal, dir, &approved, |env| launch("1.2.0", env));
+        let sdist = dx_testing::path_text(&dir.join("demo-1.2.0.tar.gz"));
+        assert_eq!(calls, [format!("upload --publish {sdist}")]);
+        let env = live_env(dir, dir, &approved);
+        assert_eq!(launch("0.0.0", &env), 1);
+        let unsafe_token = [
+            approved[0],
+            ("HACKAGE_API_TOKEN", "a\nurl: https://evil.invalid"),
+        ];
+        assert_eq!(launch("1.2.0", &live_env(dir, dir, &unsafe_token)), 1);
+        assert_eq!(script_calls(&cabal), calls);
+        logging_script(&cabal, "exit 1");
+        assert_eq!(launch("1.2.0", &env), 1);
     }
 }

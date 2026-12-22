@@ -4,11 +4,15 @@ mod tests {
 
     use serde_json::Value;
 
+    const TESTED_MERGE: &str = ".github/workflows/tested-merge.yml";
+    const PUBLISH: &str = ".github/workflows/publish-updates.yml";
+    const ROUND: &str = ".github/workflows/tested-merge-round.yml";
     const EXPECTED: &[&str] = &[
         ".github/workflows/ci.yml:check",
+        ".github/workflows/ci.yml:check-update",
         ".github/workflows/docs.yml:docs",
+        ".github/workflows/prebuilt.yml:app",
         ".github/workflows/prebuilt.yml:build",
-        ".github/workflows/prebuilt.yml:hosts",
         ".github/workflows/prebuilt.yml:prune",
         ".github/workflows/prebuilt.yml:publish",
         ".github/workflows/prebuilt.yml:upload",
@@ -209,11 +213,249 @@ mod tests {
     }
 
     fn dx_check_step() -> Value {
-        let steps = ci_workflow::steps(".github/workflows/ci.yml", "check").expect("check steps");
-        steps
-            .into_iter()
+        dx_check_step_of(&check_job())
+    }
+
+    fn dx_check_step_of(job: &Value) -> Value {
+        ci_workflow::steps_of(job)
+            .iter()
             .find(|step| step.get("name").and_then(Value::as_str) == Some("dx check"))
             .expect("dx check step")
+            .clone()
+    }
+
+    #[test]
+    fn an_update_is_checked_on_the_same_hosts_and_scope_as_every_change() {
+        let checks = |job: &Value| -> BTreeSet<(String, String)> {
+            let step = dx_check_step_of(job);
+            check_legs(job)
+                .iter()
+                .map(|leg| {
+                    let context = leg.context("");
+                    (
+                        interpolate(text_at(job, "/name"), &context),
+                        interpolate(text_at(&step, "/env/SCOPE"), &context),
+                    )
+                })
+                .collect()
+        };
+        let update = ci_workflow::job(ROUND, "check").expect("check job");
+        assert_eq!(checks(&update), checks(&check_job()));
+    }
+
+    #[test]
+    fn the_commit_that_was_checked_is_the_commit_that_is_merged() {
+        let context = [
+            ("inputs.sha", "pushed"),
+            ("needs.check.result", "failure"),
+            ("needs.prepare.outputs.main", "base"),
+            ("needs.prepare.outputs.sha", "tested"),
+        ];
+        let found = |job: &str, pointer: &str| -> Vec<Value> {
+            ci_workflow::steps(ROUND, job)
+                .expect("steps")
+                .iter()
+                .filter_map(|step| step.pointer(pointer).and_then(Value::as_str))
+                .map(|text| evaluate(text, &context))
+                .collect()
+        };
+        assert_eq!(found("prepare", "/env/EXPECTED"), ["pushed"]);
+        assert_eq!(found("check", "/with/ref"), ["tested"]);
+        assert_eq!(found("merge", "/with/ref"), Vec::<Value>::new());
+        assert_eq!(found("merge", "/env/SHA"), ["tested"]);
+        assert_eq!(found("merge", "/env/MAIN"), ["base"]);
+        assert_eq!(found("merge", "/env/RESULT"), ["failure"]);
+        let round = ci_workflow::workflow_call(ROUND).expect("the inputs and outputs");
+        assert_eq!(
+            evaluate(
+                text_at(&round, "/outputs/sha/value"),
+                &[("jobs.prepare.outputs.sha", "tested")]
+            ),
+            "tested"
+        );
+        let publish = ci_workflow::job(PUBLISH, "merge").expect("merge job");
+        assert_eq!(
+            evaluate(
+                text_at(&publish, "/with/sha"),
+                &[("matrix.update.sha", "pushed")]
+            ),
+            "pushed"
+        );
+    }
+
+    #[test]
+    fn a_branch_of_an_update_gets_the_whole_check_with_a_token_that_only_reads() {
+        let document = ci_workflow::document(".github/workflows/ci.yml").expect("ci.yml parses");
+        let jobs = ci_workflow::jobs_of(&document);
+        let started = |action: &str, head: &str, reference: &str| -> Vec<(&str, u8)> {
+            let context = [
+                ("github.event.action", action),
+                ("github.head_ref", head),
+                ("github.ref_name", reference),
+            ];
+            jobs.iter()
+                .filter(|&&(_, job)| truthy(&evaluate(text_at(job, "/if"), &context)))
+                .map(|&(name, job)| {
+                    let grants = granted(&document, job).as_object().expect("permissions");
+                    (name, grants.values().map(level).max().unwrap_or_default())
+                })
+                .collect()
+        };
+        for branch in ["dx-update/tool", "locks/refresh"] {
+            for (head, reference) in [(branch, "7/merge"), ("", branch)] {
+                assert_eq!(
+                    started("synchronize", head, reference),
+                    [("check-update", 1)],
+                    "{branch}"
+                );
+            }
+            assert_eq!(started("closed", branch, "7/merge"), []);
+        }
+        for (head, reference) in [("fix", "7/merge"), ("", "main"), ("", "locks/other")] {
+            assert_eq!(started("", head, reference), [("check", 2)], "{reference}");
+        }
+        assert_eq!(started("closed", "fix", "7/merge"), []);
+        let shared = |name: &str| -> Value {
+            let mut job = ci_workflow::job(".github/workflows/ci.yml", name).expect("a job");
+            let fields = job.as_object_mut().expect("a mapping");
+            for own in ["if", "permissions"] {
+                drop(fields.remove(own).expect("a field of its own"));
+            }
+            job
+        };
+        assert_eq!(shared("check-update"), shared("check"));
+    }
+
+    #[test]
+    fn an_update_leaves_the_tree_as_clean_as_every_change() {
+        let clean_tree = |job: &Value| -> Vec<Value> {
+            ci_workflow::steps_of(job)
+                .iter()
+                .filter(|step| step["uses"] == "./.github/actions/assert-clean-tree")
+                .cloned()
+                .collect()
+        };
+        let expected = clean_tree(&check_job());
+        assert!(!expected.is_empty(), "the check job compares no tree");
+        let update = ci_workflow::job(ROUND, "check").expect("check job");
+        assert_eq!(clean_tree(&update), expected);
+    }
+
+    fn uses_any(job: &Value, actions: &[&str]) -> bool {
+        ci_workflow::steps_of(job).iter().any(|step| {
+            step["uses"]
+                .as_str()
+                .is_some_and(|uses| actions.iter().any(|action| uses.starts_with(action)))
+        })
+    }
+
+    fn names_app_secret(value: &Value) -> bool {
+        match *value {
+            Value::String(ref text) => text.contains("secrets.DX_UPDATE_APP_"),
+            Value::Array(ref items) => items.iter().any(names_app_secret),
+            Value::Object(ref fields) => fields.values().any(names_app_secret),
+            Value::Null | Value::Bool(_) | Value::Number(_) => false,
+        }
+    }
+
+    #[test]
+    fn a_job_that_runs_an_update_holds_no_token_that_can_write() {
+        let mut runners = Vec::new();
+        let mut writers = Vec::new();
+        for path in [
+            ".github/workflows/dx-update.yml",
+            ".github/workflows/lock-refresh.yml",
+            PUBLISH,
+            TESTED_MERGE,
+            ROUND,
+        ] {
+            let document = ci_workflow::document(path).expect("workflow parses");
+            for (job, body) in ci_workflow::jobs_of(&document) {
+                let grants = granted(&document, body).as_object().expect("permissions");
+                assert!(
+                    grants.values().all(|grant| level(grant) < 2),
+                    "{path} {job} can write with the token of the run"
+                );
+                let name = format!("{path} {job}");
+                if uses_any(
+                    body,
+                    &[
+                        "./.github/actions/setup-bazel",
+                        "./.github/actions/setup-check",
+                    ],
+                ) {
+                    runners.push(name);
+                } else if body.get("uses").is_none() && names_app_secret(body) {
+                    writers.push(name);
+                }
+                assert!(
+                    !uses_any(body, &["./.github/actions/setup-"]) || !names_app_secret(body),
+                    "{path} {job} runs an update and can read the App's key"
+                );
+            }
+        }
+        assert_eq!(
+            runners,
+            [
+                ".github/workflows/dx-update.yml build",
+                ".github/workflows/lock-refresh.yml build",
+                ".github/workflows/tested-merge-round.yml check",
+            ]
+        );
+        assert_eq!(
+            writers,
+            [
+                ".github/workflows/publish-updates.yml publish",
+                ".github/workflows/tested-merge-round.yml merge",
+                ".github/workflows/tested-merge-round.yml prepare",
+            ]
+        );
+    }
+
+    #[test]
+    fn tested_merges_run_one_at_a_time_and_end_after_the_last_round() {
+        let document = ci_workflow::document(TESTED_MERGE).expect("workflow parses");
+        let group = document["concurrency"]["group"].as_str().expect("a group");
+        assert_eq!(
+            interpolate(group, &[]),
+            group,
+            "one group for every pull request"
+        );
+        assert_eq!(document["concurrency"]["cancel-in-progress"], false);
+        let rounds = ci_workflow::jobs_of(&document);
+        let next = |done: Option<&str>| -> Vec<(&str, &Value)> {
+            rounds
+                .iter()
+                .filter(|&&(_, round)| {
+                    let needs = round["needs"].as_array().into_iter().flatten();
+                    needs.map(Value::as_str).eq(done.map(Some))
+                })
+                .copied()
+                .collect()
+        };
+        let mut done = None;
+        let mut seen = 0;
+        while let [(name, round)] = next(done)[..] {
+            let pushed = done.map_or_else(
+                || "inputs.sha".to_owned(),
+                |before| format!("needs.{before}.outputs.sha"),
+            );
+            assert_eq!(
+                evaluate(text_at(round, "/with/sha"), &[(&pushed, "pushed")]),
+                "pushed",
+                "{name}"
+            );
+            if let Some(before) = done {
+                let output = format!("needs.{before}.outputs.main_moved");
+                let runs = |moved| evaluate(text_at(round, "/if"), &[(&output, moved)]);
+                assert_eq!(runs("true"), true, "{name}");
+                assert_eq!(runs(""), false, "{name}");
+            }
+            seen += 1;
+            assert_eq!(round["with"]["last"], seen == rounds.len(), "{name}");
+            done = Some(name);
+        }
+        assert_eq!(seen, rounds.len(), "each round follows the one before");
     }
 
     struct Parser<'a> {
@@ -281,6 +523,14 @@ mod tests {
                 }
                 assert!(self.eat(")"), "unclosed format");
                 return Value::String(text);
+            }
+            if token == "startsWith" {
+                assert!(self.eat("("), "startsWith without arguments");
+                let text = string_of(&self.or()).to_lowercase();
+                assert!(self.eat(","), "startsWith with one argument");
+                let start = string_of(&self.or()).to_lowercase();
+                assert!(self.eat(")"), "unclosed startsWith");
+                return Value::Bool(text.starts_with(&start));
             }
             if token == "(" || token == "fromJSON" {
                 assert!(token == "(" || self.eat("("), "fromJSON without arguments");
@@ -419,6 +669,14 @@ mod tests {
                 "${{ format('{0}-{1}', matrix.platform, 'e') }}",
                 "linux_x86_64-e",
             ),
+            (
+                "${{ startsWith(matrix.platform, 'LINUX_') && 'f' || 'g' }}",
+                "f",
+            ),
+            (
+                "${{ startsWith(matrix.platform, 'x86_64') && 'f' || 'g' }}",
+                "g",
+            ),
         ] {
             assert_eq!(evaluate(expression, &context), wanted, "{expression}");
         }
@@ -488,57 +746,11 @@ mod tests {
     }
 
     #[test]
-    fn one_step_runs_the_dx_check() {
-        let steps = ci_workflow::steps(".github/workflows/ci.yml", "check").expect("check steps");
-        let runs: Vec<&Value> = steps
-            .iter()
-            .filter(|step| {
-                step.get("run").and_then(Value::as_str)
-                    == Some("exec tools/ci/disk_watch.sh tools/ci/check.sh")
-            })
-            .collect();
-        assert_eq!(runs.len(), 1, "{runs:?}");
-        assert_eq!(
-            text_at(&dx_check_step(), "/if"),
-            "${{ !cancelled() && steps.setup.outcome == 'success' }}"
-        );
-    }
-
-    #[test]
-    fn the_check_stops_before_the_job_timeout_from_the_job_start() {
+    fn the_check_is_told_the_timeout_of_its_own_job() {
         assert_eq!(
             text_at(&dx_check_step(), "/env/DX_JOB_TIMEOUT_MINUTES"),
             text_at(&check_job(), "/timeout-minutes")
         );
-        let steps = ci_workflow::steps(".github/workflows/ci.yml", "check").expect("check steps");
-        let first = steps.first().expect("check steps");
-        assert_eq!(
-            text_at(first, "/run"),
-            "echo \"DX_JOB_STARTED=$(date +%s)\" >> \"$GITHUB_ENV\""
-        );
-    }
-
-    #[test]
-    fn only_a_pull_request_checks_out_its_base_and_names_it_origin_head() {
-        let steps = ci_workflow::steps(".github/workflows/ci.yml", "check").expect("check steps");
-        let at = steps
-            .iter()
-            .position(|step| {
-                step.get("uses")
-                    .and_then(Value::as_str)
-                    .is_some_and(|uses| uses.starts_with("actions/checkout@"))
-            })
-            .expect("checkout step");
-        assert_eq!(
-            text_at(&steps[at], "/with/fetch-depth"),
-            "${{ github.event_name == 'pull_request' && 2 || 1 }}"
-        );
-        let pin = &steps[at + 1];
-        assert_eq!(
-            text_at(pin, "/if"),
-            "${{ github.event_name == 'pull_request' }}"
-        );
-        assert_eq!(text_at(pin, "/run"), "bash tools/ci/check_job/pin_base.sh");
     }
 
     #[test]
@@ -881,28 +1093,7 @@ mod tests {
     }
 
     #[test]
-    fn the_consumer_runs_as_tests_inside_dx_check() {
-        let steps = ci_workflow::steps(".github/workflows/ci.yml", "check").expect("check steps");
-        let outside: Vec<String> = steps
-            .iter()
-            .filter(|step| {
-                step.get("working-directory").is_some()
-                    || ci_workflow::step_code(step)
-                        .iter()
-                        .any(|line| line.contains("e2e"))
-            })
-            .map(|step| {
-                step.get("name")
-                    .and_then(Value::as_str)
-                    .unwrap_or("")
-                    .to_owned()
-            })
-            .collect();
-        assert_eq!(outside, Vec::<String>::new());
-    }
-
-    #[test]
-    fn a_push_that_changes_a_published_api_crate_publishes_the_docs() {
+    fn a_push_that_changes_a_public_bzl_file_publishes_the_docs() {
         let paths: Vec<String> = ci_workflow::triggers(".github/workflows/docs.yml")
             .expect("docs triggers")
             .pointer("/push/paths")
@@ -912,27 +1103,28 @@ mod tests {
             .filter_map(Value::as_str)
             .map(str::to_owned)
             .collect();
-        let api = dx_testing::read_runfiles("tools/docs/site/user/api.bzl");
-        let packages: Vec<&str> = api
-            .split('"')
-            .filter_map(|text| text.strip_prefix("//"))
-            .filter_map(|label| label.split_once(':'))
-            .map(|(package, _)| package)
+        let labels = dx_testing::read_runfiles("tools/api/public_labels.txt");
+        let files: Vec<String> = labels
+            .lines()
+            .filter_map(|label| label.strip_prefix("//"))
+            .map(|label| label.replace(':', "/"))
             .collect();
-        assert!(!packages.is_empty(), "api.bzl lists no crate:\n{api}");
-        let uncovered: Vec<&str> = packages
-            .into_iter()
-            .filter(|package| {
-                let sources = format!("{package}/src/");
+        assert!(!files.is_empty(), "no public label:\n{labels}");
+        let uncovered: Vec<&String> = files
+            .iter()
+            .filter(|file| {
                 !paths.iter().any(|path| {
-                    path.strip_suffix("**")
-                        .is_some_and(|prefix| sources.starts_with(prefix))
+                    path.strip_prefix("**/*")
+                        .is_some_and(|suffix| file.ends_with(suffix))
+                        || path
+                            .strip_suffix("**")
+                            .is_some_and(|prefix| file.starts_with(prefix))
                 })
             })
             .collect();
         assert_eq!(
             uncovered,
-            Vec::<&str>::new(),
+            Vec::<&String>::new(),
             "docs.yml publishes their API reference but does not run when they change"
         );
     }
@@ -957,19 +1149,6 @@ mod tests {
                 .is_some_and(|paths| paths.contains(&reusable)),
             "a change to reusable-docs.yml must publish the book: {paths}"
         );
-    }
-
-    #[test]
-    fn only_nightly_calls_the_check_workflow() {
-        let mut callers = Vec::new();
-        for (path, document) in ci_workflow::all().expect("workflows parse") {
-            for (job, body) in ci_workflow::jobs_of(&document) {
-                if body.get("uses").and_then(Value::as_str) == Some("./.github/workflows/ci.yml") {
-                    callers.push(format!("{path}:{job}"));
-                }
-            }
-        }
-        assert_eq!(callers, [".github/workflows/nightly.yml:ci"]);
     }
 
     fn level(value: &Value) -> u8 {
@@ -1108,33 +1287,6 @@ mod tests {
         }
         assert_eq!(on[1..], ["", ""]);
         assert_eq!(off[1], off[2]);
-    }
-
-    fn may_run_on_macos(job: &Value) -> bool {
-        job.get("runs-on")
-            .and_then(Value::as_str)
-            .is_some_and(|runs_on| runs_on.contains("${{") || runs_on.contains("macos"))
-    }
-
-    #[test]
-    fn jobs_that_may_run_on_macos_skip_gnu_sed_in_place_edits() {
-        let mut found = Vec::new();
-        for (path, document) in ci_workflow::all().expect("workflows parse") {
-            for (job, body) in ci_workflow::jobs_of(&document) {
-                if !may_run_on_macos(body) {
-                    continue;
-                }
-                for step in ci_workflow::steps_of(body) {
-                    if ci_workflow::step_code(step)
-                        .iter()
-                        .any(|code| code.contains("sed -i"))
-                    {
-                        found.push(format!("{path}:{job}"));
-                    }
-                }
-            }
-        }
-        assert_eq!(found, Vec::<String>::new());
     }
 
     fn may_run_on_windows(job: &Value) -> bool {

@@ -8,6 +8,7 @@ mod generate_delivery_tests;
 mod link_check_tests;
 mod managed_delivery_tests;
 mod quality_delivery_tests;
+mod sync_tests;
 mod test_support;
 mod text_output_tests;
 mod workflow_delivery_tests;

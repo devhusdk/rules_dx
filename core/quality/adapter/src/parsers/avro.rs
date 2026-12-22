@@ -1,8 +1,10 @@
-use super::common::{FileFinding, ParseError, code_name};
-use crate::{ColumnEncoding, Finding, TextPosition, ToolSeverity};
+use super::common::{FileFinding, ParseError, code_name, excerpt, finding, missing};
+use crate::{ColumnEncoding, TextPosition, ToolSeverity};
 
 const TOOL: &str = "avro_tools";
 const EXCEPTION: &str = "Exception in thread \"main\" ";
+const NO_SCHEMA: &str = "the IDL file does not contain a schema nor a protocol.";
+const WARNING: &str = "Warning: Line ";
 
 fn number(text: &str) -> Option<u64> {
     let digits: String = text.chars().take_while(char::is_ascii_digit).collect();
@@ -24,20 +26,52 @@ fn strip_class(mut text: &str) -> &str {
     text
 }
 
-fn jackson_position(line: &str) -> Option<(u64, u64)> {
+type Place = (TextPosition, ColumnEncoding);
+
+fn jackson_position(line: &str) -> Option<Place> {
     let rest = line.split_once("line: ")?.1;
     let row = number(rest)?;
     let column = rest
         .split_once("column: ")
         .and_then(|(_, tail)| number(tail));
-    Some((row, column.unwrap_or(1)))
+    Some((
+        TextPosition {
+            line: row,
+            column: column.unwrap_or(0),
+        },
+        ColumnEncoding::Utf8,
+    ))
 }
 
-fn idl_position(message: &str) -> Option<(u64, u64)> {
+fn idl_position(message: &str) -> Option<Place> {
     let rest = message.strip_prefix("line ")?;
     let row = number(rest)?;
     let tail = rest.split_once(':')?.1;
-    Some((row, number(tail)?))
+    let zero_based = number(tail)?;
+    Some((
+        TextPosition {
+            line: row,
+            column: zero_based + 1,
+        },
+        ColumnEncoding::Scalars,
+    ))
+}
+
+fn warning(text: &str, hint: &str, file: &str) -> Option<FileFinding> {
+    let (row, rest) = text.split_once(", char ")?;
+    let (column, message) = rest.split_once(": ")?;
+    Some(finding(
+        TOOL,
+        file,
+        "warning".to_owned(),
+        format!("{message} {hint}").trim().to_owned(),
+        ToolSeverity::Warning,
+        TextPosition {
+            line: row.parse().ok()?,
+            column: column.parse().ok()?,
+        },
+        ColumnEncoding::Scalars,
+    ))
 }
 
 #[inline]
@@ -58,9 +92,21 @@ pub fn parse_avro(
         .first()
         .ok_or_else(|| ParseError::shape(TOOL, "no checked file".to_owned()))?;
     let mut lines = err.lines();
-    let mut found: Option<(String, u64, u64)> = None;
+    let mut findings = Vec::new();
+    let mut found: Option<(String, Place)> = None;
     while let Some(line) = lines.next() {
-        let Some(text) = line.strip_prefix(EXCEPTION) else {
+        if let Some(text) = line.strip_prefix(WARNING) {
+            let hint = lines.next().unwrap_or_default();
+            findings.push(
+                warning(text, hint, first)
+                    .ok_or_else(|| missing(TOOL, "warning position", line))?,
+            );
+            continue;
+        }
+        let Some(text) = line.strip_prefix(EXCEPTION).or_else(|| {
+            line.strip_prefix("Error: ")
+                .filter(|&text| text == NO_SCHEMA)
+        }) else {
             continue;
         };
         let message = strip_class(text).trim();
@@ -68,41 +114,34 @@ pub fn parse_avro(
         if position.is_none() {
             position = lines.next().and_then(jackson_position);
         }
-        let (row, column) = position.unwrap_or((1, 1));
-        found = Some((message.to_owned(), row, column));
+        let place = position.unwrap_or((TextPosition::FILE, ColumnEncoding::Utf8));
+        found = Some((message.to_owned(), place));
         break;
     }
     match (code, found) {
-        (Some(0), None) => Ok(Vec::new()),
+        (Some(0), None) => Ok(findings),
         (Some(0), Some(_)) => Err(ParseError::shape(TOOL, "exception with exit 0".to_owned())),
         (_, None) => Err(ParseError::shape(
             TOOL,
-            "exit 1 without an exception".to_owned(),
+            format!("exit 1 without an exception: {}", excerpt(err)),
         )),
-        (_, Some((message, row, column))) => {
+        (_, Some((message, (start, encoding)))) => {
             if message.is_empty() {
                 return Err(ParseError::shape(
                     TOOL,
                     "exception without a message".to_owned(),
                 ));
             }
-            Ok(vec![FileFinding {
-                file: (*first).to_owned(),
-                finding: Finding {
-                    tool_id: TOOL.to_owned(),
-                    rule_id: "error".to_owned(),
-                    message,
-                    severity: ToolSeverity::Error,
-                    start: TextPosition {
-                        line: row.max(1),
-                        column: column.max(1),
-                    },
-                    end: None,
-                    suggestions: Vec::new(),
-                    encoding: ColumnEncoding::Utf8,
-                    related: Vec::new(),
-                },
-            }])
+            findings.push(finding(
+                TOOL,
+                first,
+                "error".to_owned(),
+                message,
+                ToolSeverity::Error,
+                start,
+                encoding,
+            ));
+            Ok(findings)
         }
     }
 }
@@ -160,7 +199,7 @@ mod tests {
         assert_eq!(found.len(), 1);
         assert_eq!(found[0].file, FILE);
         assert_eq!(found[0].finding.message, "Undefined schema: x.Nope");
-        assert_eq!(found[0].finding.start.line, 1);
+        assert_eq!(found[0].finding.start, TextPosition::FILE);
     }
 
     #[test]
@@ -176,19 +215,70 @@ mod tests {
     }
 
     #[test]
-    fn idl_error_uses_the_line_and_column() {
+    fn idl_error_turns_the_zero_based_column_into_a_position() {
         let found = parse(
             "Exception in thread \"main\" org.apache.avro.SchemaParseException: line 2:31 mismatched input '}'\n",
             Some(1i32),
         )
         .expect("finding");
         assert_eq!(found[0].finding.start.line, 2);
-        assert_eq!(found[0].finding.start.column, 31);
+        assert_eq!(found[0].finding.start.column, 32);
+        assert_eq!(found[0].finding.encoding, ColumnEncoding::Scalars);
+    }
+
+    #[test]
+    fn idl_messages_that_are_no_exception_are_findings() {
+        for (code, stderr, want) in [
+            (
+                0i32,
+                "Warning: Line 3, char 5: Ignoring out-of-place documentation comment.\nDid you mean to use a multiline comment ( /* ... */ ) instead?\n",
+                Some((
+                    ToolSeverity::Warning,
+                    3,
+                    5,
+                    "Ignoring out-of-place documentation comment. Did you mean to use a multiline comment ( /* ... */ ) instead?",
+                )),
+            ),
+            (
+                0i32,
+                "Warning: base.avdl line 3, char 5: Ignoring out-of-place documentation comment.\nDid you mean to use a multiline comment ( /* ... */ ) instead?\n",
+                None,
+            ),
+            (
+                1i32,
+                "Error: the IDL file does not contain a schema nor a protocol.\n",
+                Some((
+                    ToolSeverity::Error,
+                    0,
+                    0,
+                    "the IDL file does not contain a schema nor a protocol.",
+                )),
+            ),
+        ] {
+            let found = parse(stderr, Some(code)).unwrap_or_else(|err| panic!("{stderr}: {err}"));
+            let seen = found.first().map(|entry| {
+                (
+                    entry.finding.severity,
+                    entry.finding.start.line,
+                    entry.finding.start.column,
+                    entry.finding.message.as_str(),
+                )
+            });
+            assert_eq!(seen, want, "{stderr}");
+        }
+        assert!(parse("Warning: Line 3: x\n", Some(0i32)).err().is_some());
     }
 
     #[test]
     fn unreadable_failure_is_a_shape_error() {
-        assert!(parse("garbage\n", Some(1i32)).err().is_some());
+        for stderr in [
+            "garbage\n",
+            "Error: Unable to access jarfile avro-tools.jar\n",
+            "Error: Could not find or load main class org.apache.avro.tool.Main\nCaused by: java.lang.ClassNotFoundException: org.apache.avro.tool.Main\n",
+            "Error: Could not create the Java Virtual Machine.\nError: A fatal exception has occurred. Program will exit.\n",
+        ] {
+            assert!(parse(stderr, Some(1i32)).err().is_some(), "{stderr}");
+        }
         assert!(parse("", Some(1i32)).err().is_some());
         assert!(parse("", None).err().is_some());
         assert!(parse("", Some(2i32)).err().is_some());

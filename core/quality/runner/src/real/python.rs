@@ -1,13 +1,12 @@
 use quality_commands::commands;
 use quality_finding::common::FileFinding;
-use quality_parsers_scripting::ty::parse_ty;
 
 use super::check::{CheckCall, ToolDef};
 use super::explicit_steps::ty_search_dirs;
 use super::split::SplitCheck;
 use super::{
-    Invocation, Path, PathBuf, RealBackend, RealTool, RunnerError, execution, parse_child,
-    parse_read, parsed, reanchor,
+    Invocation, Path, PathBuf, RealBackend, RealTool, RunnerError, StagedPair, execution,
+    parse_child, parse_known, parse_read,
 };
 
 const PARSED: &[&str] = &["notebook_outputs", "pydoclint", "ruff"];
@@ -202,27 +201,18 @@ pub(super) fn ruff_check_invocation(
 }
 
 fn run_ty(backend: &RealBackend, call: &CheckCall<'_>) -> Result<Vec<FileFinding>, RunnerError> {
-    use std::fs;
     let tool_id = call.tool_id;
     let tool = call.tool;
     let scratch = &call.staged.scratch;
     let pairs = &call.staged.pairs;
-    let resolve_pairs = &call.staged.resolve_pairs;
     let notebooks = RealBackend::read_notebooks(tool_id, pairs)?;
-    let mut scripts: Vec<(String, String, quality_notebook::PythonScript)> = Vec::new();
-    let mut checked_pairs: Vec<(String, PathBuf)> = Vec::new();
-    for pair in pairs {
-        let (workspace, absolute) = (&pair.0, &pair.1);
-        if !is_notebook(absolute) {
-            checked_pairs.push((workspace.clone(), absolute.clone()));
+    let mut checked: Vec<PathBuf> = Vec::with_capacity(pairs.len());
+    for (workspace, absolute) in pairs {
+        let key = absolute.to_string_lossy();
+        let Some((_, text)) = notebooks.iter().find(|known| known.0 == key) else {
+            checked.push(absolute.clone());
             continue;
-        }
-        let key = absolute.to_string_lossy().into_owned();
-        let text = notebooks
-            .iter()
-            .find(|known| known.0 == key)
-            .map(|known| known.1.as_str())
-            .unwrap_or_default();
+        };
         let script = quality_notebook::Notebook::parse(text)
             .map_err(|err| execution(tool_id, format!("{workspace}: {err}")))?
             .python_script()
@@ -230,80 +220,21 @@ fn run_ty(backend: &RealBackend, call: &CheckCall<'_>) -> Result<Vec<FileFinding
         let mut script_name = absolute.clone().into_os_string();
         script_name.push(".py");
         let script_path = PathBuf::from(script_name);
-        fs::write(&script_path, &script.source)
+        std::fs::write(&script_path, &script.source)
             .map_err(|err| execution(tool_id, format!("{workspace}: write cell script: {err}")))?;
-        checked_pairs.push((format!("{workspace}.py"), script_path));
-        scripts.push((workspace.clone(), text.to_owned(), script));
+        checked.push(script_path);
     }
-    let ty_refs: Vec<&Path> = checked_pairs
+    let resolved: Vec<PathBuf> = call
+        .staged
+        .resolve_pairs
         .iter()
-        .map(|known| known.1.as_path())
+        .map(|known| known.1.clone())
         .collect();
-    let checked_paths: Vec<PathBuf> = checked_pairs.iter().map(|known| known.1.clone()).collect();
-    let resolved_paths: Vec<PathBuf> = resolve_pairs.iter().map(|known| known.1.clone()).collect();
-    let dirs = ty_search_dirs(&checked_paths, &resolved_paths, &tool.search_paths);
+    let dirs = ty_search_dirs(&checked, &resolved, &tool.search_paths);
     let dir_refs: Vec<&Path> = dirs.iter().map(PathBuf::as_path).collect();
-    let invocation = commands::ty_check(&tool.binary, &ty_refs, &dir_refs, call.config);
+    let refs: Vec<&Path> = checked.iter().map(PathBuf::as_path).collect();
+    let invocation = commands::ty_check(&tool.binary, &refs, &dir_refs, call.config);
     let out = backend.run(tool_id, tool, &invocation, scratch)?;
-    let workspaces: Vec<&str> = checked_pairs
-        .iter()
-        .chain(resolve_pairs.iter())
-        .map(|known| known.0.as_str())
-        .collect();
-    let mut findings = parsed(tool_id, parse_ty(&out.stdout, out.code, &workspaces))?;
-    let checked: alloc::collections::BTreeSet<&str> =
-        checked_pairs.iter().map(|known| known.0.as_str()).collect();
-    findings.retain(|found| checked.contains(found.file.as_str()));
-    for found in &mut findings {
-        let notebook = found
-            .file
-            .strip_suffix(".py")
-            .and_then(|name| scripts.iter().find(|known| known.0 == name));
-        if let Some(known) = notebook {
-            place_notebook_finding(tool_id, pairs, &known.0, &known.1, &known.2, found)?;
-            continue;
-        }
-        let absolute = reanchor(tool_id, &checked_pairs, &found.file)?;
-        found.file = absolute.to_string_lossy().into_owned();
-    }
-    Ok(findings)
-}
-
-fn place_notebook_finding(
-    tool_id: &str,
-    pairs: &[(String, PathBuf)],
-    workspace: &str,
-    text: &str,
-    script: &quality_notebook::PythonScript,
-    found: &mut FileFinding,
-) -> Result<(), RunnerError> {
-    let parsed_nb = quality_notebook::Notebook::parse(text)
-        .map_err(|err| execution(tool_id, format!("{workspace}: {err}")))?;
-    let unplaced = || RunnerError::UnplaceableFinding {
-        tool_id: tool_id.to_owned(),
-        detail: format!("{workspace}: finding outside a code cell"),
-    };
-    let start = found.finding.start;
-    let (cell, row) = script.cell_row(start.line).ok_or_else(unplaced)?;
-    let place = |position: quality_finding::TextPosition| {
-        let (end_cell, end_row) = script.cell_row(position.line).ok_or_else(unplaced)?;
-        let (target_row, target_column) = if end_cell == cell {
-            (end_row, position.column)
-        } else {
-            (u64::MAX / 2, 1)
-        };
-        parsed_nb
-            .locate(cell, target_row, target_column)
-            .map(|(line, column)| quality_finding::TextPosition { line, column })
-            .ok_or_else(unplaced)
-    };
-    found.finding.start = place(start)?;
-    if let Some(end) = found.finding.end {
-        found.finding.end = Some(place(end)?);
-    }
-    found.finding.message = format!("cell {cell}, line {row}: {}", found.finding.message);
-    found.file = reanchor(tool_id, pairs, workspace)?
-        .to_string_lossy()
-        .into_owned();
-    Ok(())
+    let every: Vec<&StagedPair> = pairs.iter().collect();
+    parse_known(call, "ty", out, &every)
 }

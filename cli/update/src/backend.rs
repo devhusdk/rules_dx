@@ -17,8 +17,9 @@ mod uv;
 
 use dx_adopt::dependency_sets::HexBackend;
 use dx_adopt::dependency_sets::NpmBackend;
-use dx_adopt::dependency_sets::{self, Ecosystem, ResolvedSet, Selection};
+use dx_adopt::dependency_sets::{self, DependencySetsError, Ecosystem, ResolvedSet, Selection};
 use dx_adopt::lock_hubs;
+use dx_atomic_fs::path_io::PathIoError;
 use dx_error::DxError;
 use dx_error::code::ErrorCode;
 use dx_path::host::Os;
@@ -242,6 +243,8 @@ pub enum BackendError {
     NonUtf8Path { set: String, path: String },
     #[error("cannot update {set} without network (re-run without --offline once connected)")]
     OfflineRequired { set: String },
+    #[error("{detail}")]
+    Read { detail: String },
     #[error("unsupported selective update for {set}: {reason}")]
     Unsupported { set: String, reason: &'static str },
 }
@@ -249,15 +252,16 @@ pub enum BackendError {
 impl BackendError {
     #[must_use]
     #[inline]
-    pub const fn code(&self) -> &'static str {
+    pub const fn code(&self) -> ErrorCode {
         match *self {
-            Self::Unsupported { .. } => "unsupported",
-            Self::OfflineRequired { .. } => ErrorCode::OfflineRequired.name(),
-            Self::FrozenLocked { .. } => ErrorCode::FrozenLocked.name(),
-            Self::NonUtf8Path { .. } => ErrorCode::InvalidPath.name(),
-            Self::BackendUnavailable { .. } => ErrorCode::BackendUnavailable.name(),
-            Self::NoCacheDir { .. } => ErrorCode::NoCacheDir.name(),
-            Self::Hubs { .. } => ErrorCode::SetupHubs.name(),
+            Self::Unsupported { .. } => ErrorCode::UpdateSetUnsupported,
+            Self::OfflineRequired { .. } => ErrorCode::OfflineRequired,
+            Self::FrozenLocked { .. } => ErrorCode::FrozenLocked,
+            Self::NonUtf8Path { .. } => ErrorCode::InvalidPath,
+            Self::BackendUnavailable { .. } => ErrorCode::BackendUnavailable,
+            Self::NoCacheDir { .. } => ErrorCode::NoCacheDir,
+            Self::Hubs { .. } => ErrorCode::SetupHubs,
+            Self::Read { .. } => ErrorCode::IoFailed,
         }
     }
 
@@ -266,12 +270,12 @@ impl BackendError {
     pub fn coded(&self) -> String {
         match *self {
             // Why: their messages already name the failure, so a code prefix would only repeat it.
-            Self::Hubs { .. } | Self::Unsupported { .. } => self.to_string(),
+            Self::Hubs { .. } | Self::Read { .. } | Self::Unsupported { .. } => self.to_string(),
             Self::OfflineRequired { .. }
             | Self::FrozenLocked { .. }
             | Self::NonUtf8Path { .. }
             | Self::BackendUnavailable { .. }
-            | Self::NoCacheDir { .. } => format!("{}: {self}", self.code()),
+            | Self::NoCacheDir { .. } => format!("{}: {self}", self.code().name()),
         }
     }
 }
@@ -280,9 +284,9 @@ impl From<BackendError> for DxError {
     #[inline]
     fn from(error: BackendError) -> Self {
         match error {
-            BackendError::BackendUnavailable { .. } | BackendError::NoCacheDir { .. } => {
-                Self::infra(error.coded())
-            }
+            BackendError::BackendUnavailable { .. }
+            | BackendError::NoCacheDir { .. }
+            | BackendError::Read { .. } => Self::infra(error.coded()),
             BackendError::Hubs { .. }
             | BackendError::Unsupported { .. }
             | BackendError::OfflineRequired { .. }
@@ -327,8 +331,18 @@ pub struct DirRun {
 impl From<dx_adopt::AdoptError> for BackendError {
     #[inline]
     fn from(error: dx_adopt::AdoptError) -> Self {
-        Self::Hubs {
-            detail: error.to_string(),
+        DependencySetsError::from(error).into()
+    }
+}
+
+impl From<DependencySetsError> for BackendError {
+    #[inline]
+    fn from(error: DependencySetsError) -> Self {
+        let detail = error.to_string();
+        if error.is_read() {
+            Self::Read { detail }
+        } else {
+            Self::Hubs { detail }
         }
     }
 }
@@ -451,11 +465,10 @@ pub fn cargo_binary_label(repo: &str) -> String {
     format!("@{repo}//rust:cargo_binary")
 }
 
-#[must_use]
 #[inline]
-pub fn cargo_tool_labels(workspace: &Path) -> (String, String) {
-    let repo = dx_module_bazel::rules_dx_repo(workspace);
-    (cargo_binary_label(&repo), rustc_binary_label(&repo))
+pub fn cargo_tool_labels(workspace: &Path) -> Result<(String, String), PathIoError> {
+    let repo = dx_module_bazel::rules_dx_repo(workspace)?;
+    Ok((cargo_binary_label(&repo), rustc_binary_label(&repo)))
 }
 
 #[must_use]
@@ -820,7 +833,7 @@ fn plan_backend(
     head: &dx_process::BazelHead,
     closure: &UvClosure,
 ) -> Result<BackendPlan, BackendError> {
-    match backend_of(workspace, set, set.ecosystem.plan_backend()) {
+    match backend_of(workspace, set, set.ecosystem.plan_backend())? {
         "uv" => uv::plan(workspace, set, request, offline, frozen, head, closure),
         "npm" => npm::plan(workspace, set, request, offline, frozen, head, closure),
         "bazel" => bazel::plan(workspace, set, request, offline, frozen, head, closure),
@@ -863,7 +876,7 @@ fn check_backend(
     head: &dx_process::BazelHead,
     closure: &UvClosure,
 ) -> Result<CheckPlan, BackendError> {
-    match backend_of(workspace, set, set.ecosystem.check_backend()) {
+    match backend_of(workspace, set, set.ecosystem.check_backend())? {
         "uv" => uv::check(workspace, set, request, offline, head, closure),
         "npm" => npm::check(workspace, set, request, offline, head, closure),
         "bazel" => bazel::check(workspace, set, request, offline, head, closure),
@@ -884,14 +897,19 @@ fn check_backend(
     }
 }
 
-fn backend_of(workspace: &Path, set: &ResolvedSet, column: &'static str) -> &'static str {
-    if dependency_sets::flutter_pub_set(workspace, set.ecosystem, &set.manifests) {
+fn backend_of(
+    workspace: &Path,
+    set: &ResolvedSet,
+    column: &'static str,
+) -> Result<&'static str, BackendError> {
+    let flutter = dependency_sets::flutter_pub_set(workspace, set.ecosystem, &set.manifests)?;
+    Ok(if flutter {
         "pub_dev"
     } else if dependency_sets::maven_resolver_set(workspace, set) {
         "resolver"
     } else {
         column
-    }
+    })
 }
 
 fn no_backend(set: &ResolvedSet) -> BackendError {

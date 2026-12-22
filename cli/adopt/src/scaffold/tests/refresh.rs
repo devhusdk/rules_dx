@@ -7,7 +7,7 @@ use crate::scaffold::apply::refresh_scaffold;
 use crate::scaffold::editor::EditorTools;
 use crate::scaffold::entries;
 use crate::scaffold::merge::merge_owned;
-use crate::scaffold::plan::DEVCONTAINER_JSON;
+use crate::scaffold::plan::devcontainer_json;
 use crate::scaffold::plan::plan_init_files_at;
 use crate::scaffold::plan::plan_init_files_full;
 use crate::scaffold::workflow::CONSUMER_WORKFLOW_PIN;
@@ -69,7 +69,7 @@ fn devcontainer_refresh_changes_only_the_pins() {
     let root = scratch.path();
     fs::create_dir_all(root.join(".devcontainer")).expect("dir");
     let path = root.join(".devcontainer/devcontainer.json");
-    let old = DEVCONTAINER_JSON
+    let old = devcontainer_json()
         .replace(
             "b1e3b08610ae0b2599f57c3a492eebc93d1d26dbaefb4a0bad0caa7149e4ec95",
             &"0".repeat(64),
@@ -81,7 +81,7 @@ fn devcontainer_refresh_changes_only_the_pins() {
         );
     fs::write(&path, &old).expect("write");
     drop(refreshed(root));
-    let expected = DEVCONTAINER_JSON.replace(
+    let expected = devcontainer_json().replace(
         "  \"mounts\"",
         "  // mine\n  \"customizations\": {\"vscode\": {}},\n  \"mounts\"",
     );
@@ -217,4 +217,48 @@ fn ci_without_the_workflow_call_is_left_untouched() {
         mine
     );
     scratch.close().expect("cleanup");
+}
+
+#[test]
+fn init_pins_the_dx_bazel_and_keeps_another_bazel() {
+    let preset = format!("{}\n", dx_preset::PRESET_BAZEL_PIN);
+    let older = preset.replace(dx_preset::PRESET_BAZEL_VERSION, "0.0.1");
+    let release = |suffix: &str| {
+        let (base, _) = dx_preset::PRESET_BAZEL_PIN
+            .split_once("-dx")
+            .expect("a dx release");
+        format!("{base}{suffix}\n")
+    };
+    for (before, after) in [
+        (None, preset.clone()),
+        (Some(String::new()), preset.clone()),
+        (Some(older.clone()), preset.clone()),
+        (
+            Some(older.replace('\n', "\r\n")),
+            preset.replace('\n', "\r\n"),
+        ),
+        (Some(release("-dx0")), preset.clone()),
+        (Some(release("-dx1000")), release("-dx1000")),
+        (Some(release("-custom")), release("-custom")),
+        (Some("8.4.0\n".to_owned()), "8.4.0\n".to_owned()),
+        (Some("me/8.4.0\n".to_owned()), "me/8.4.0\n".to_owned()),
+    ] {
+        let scratch = dx_test_scratch::tempdir("dx-adopt-bazel-pin-");
+        let root = scratch.path();
+        let path = root.join(".bazelversion");
+        if let Some(text) = &before {
+            fs::write(&path, text).expect("write");
+        }
+        let changes = before.as_ref() != Some(&after);
+        for expected in [changes, false] {
+            let wrote = entries(|sink| apply_init(root, "demo", sink)).expect("init");
+            assert_eq!(
+                wrote.contains(&".bazelversion".to_owned()),
+                expected,
+                "{before:?}: {wrote:?}"
+            );
+            assert_eq!(fs::read_to_string(&path).expect("read"), after);
+        }
+        scratch.close().expect("cleanup");
+    }
 }

@@ -254,6 +254,43 @@ mod tests {
     }
 
     #[test]
+    fn a_schema_declared_twice_is_one_resource_with_the_only_url() {
+        const A: &str = "https://e.test/a.json";
+        const B: &str = "https://e.test/b.json";
+        for (name, first, second, want) in [
+            ("url first", Some(A), None, Ok(Some(A))),
+            ("url last", None, Some(A), Ok(Some(A))),
+            ("same url", Some(A), Some(A), Ok(Some(A))),
+            ("no url", None, None, Ok(None)),
+            ("two urls", Some(A), Some(B), Err("declared with two urls")),
+        ] {
+            let json = serde_json::json!({
+                "resources": [
+                    { "schema": "a.json", "url": first },
+                    { "schema": "other.json" },
+                    { "schema": "a.json", "url": second },
+                ],
+                "schemas": [],
+            });
+            let parsed = parse_config(Path::new("cfg/c.json"), json.to_string().as_bytes());
+            match (parsed, want) {
+                (Ok(config), Ok(url)) => {
+                    let urls: Vec<_> = config
+                        .resources
+                        .iter()
+                        .filter(|resource| resource.path == Path::new("cfg/a.json"))
+                        .map(|resource| resource.url.as_deref())
+                        .collect();
+                    assert_eq!(urls, [url], "{name}");
+                    assert_eq!(config.resources.len(), 2, "{name}");
+                }
+                (Err(err), Err(reason)) => assert!(err.contains(reason), "{name}: {err}"),
+                (parsed, _) => panic!("{name}: {parsed:?}"),
+            }
+        }
+    }
+
+    #[test]
     fn stand_in_url_names_the_staged_copy_of_a_declared_url() {
         let root = std::env::current_dir().expect("cwd").join("cfg");
         let parsed = parse_config(
@@ -282,6 +319,10 @@ mod tests {
         assert!(bad(r#"{"schemas":[{"schema":"../a.json","files":["x"]}]}"#).contains("relative"));
         assert!(bad(r#"{"schemas":[{"schema":"a.json"}]}"#).contains("needs files"));
         assert!(bad(r#"{"schemas":[{"schema":"a.json","url":"ftp://x"}]}"#).contains("http(s)"));
+        assert!(
+            bad(r#"{"schemas":[],"resources":[{"schema":"a.json","url":"ftp://x"}]}"#)
+                .contains("http(s)")
+        );
         assert!(bad("nope").contains("not a JSON Schema config"));
     }
 
@@ -312,6 +353,31 @@ mod tests {
                 .as_deref(),
             Some("https://e.test/u.json")
         );
+        for (name, text, want) in [
+            ("single quotes", "'$schema': 'x.json'\n", Some("x.json")),
+            (
+                "plain with a comment",
+                "$schema: x.json # why\n",
+                Some("x.json"),
+            ),
+            (
+                "after a comment and a marker",
+                "# why\n---\n\n$schema: x.json\n",
+                Some("x.json"),
+            ),
+            (
+                "comment after the content",
+                "a: 1\n# yaml-language-server: $schema=x.json\n",
+                None,
+            ),
+            ("nested key", "a:\n  $schema: x.json\n", None),
+        ] {
+            assert_eq!(
+                declared_schema(text.as_bytes(), Filetype::Yaml).as_deref(),
+                want,
+                "{name}"
+            );
+        }
         assert_eq!(declared_schema(b"[1]", Filetype::Json), None);
         assert_eq!(declared_schema(b"a: 1\n", Filetype::Yaml), None);
     }

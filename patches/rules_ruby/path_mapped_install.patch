@@ -1,0 +1,183 @@
+Upstream: held (bazel-contrib/rules_ruby)
+--- a/ruby/private/bundle_install.bzl
++++ b/ruby/private/bundle_install.bzl
+@@ -68,13 +68,15 @@ def _rb_bundle_install_impl(ctx):
+ 
+     tools = []
+     tools.extend(toolchain.files)
+-    bundler_exe = toolchain.bundle.path
++    bundler = toolchain.bundle
++    bundler_exe_format = "%s"
+ 
+     for gem in ctx.attr.gems:
+         if gem[GemInfo].name == "bundler":
+             # Use Bundler version defined in Gemfile.lock.
+             full_name = "%s-%s" % (gem[GemInfo].name, gem[GemInfo].version)
+-            bundler_exe = gem.files.to_list()[-1].path + "/gems/" + full_name + "/exe/bundle"
++            bundler = gem.files.to_list()[-1]
++            bundler_exe_format = "%s/gems/" + full_name + "/exe/bundle"
+             tools.extend(gem.files.to_list())
+ 
+     binstubs = ctx.actions.declare_directory(BINSTUBS_LOCATION)
+@@ -127,13 +129,11 @@ def _rb_bundle_install_impl(ctx):
+ 
+     # See https://bundler.io/v2.5/man/bundle-config.1.html for confiugration keys.
+     env.update({
+-        "BUNDLE_BIN": "".join([relative_dir, binstubs.path]),
+         "BUNDLE_DEPLOYMENT": "1",
+         "BUNDLE_DISABLE_SHARED_GEMS": "1",
+         "BUNDLE_DISABLE_VERSION_CHECK": "1",
+         "BUNDLE_GEMFILE": _normalize_path(ctx, ctx.file.gemfile.path),
+         "BUNDLE_IGNORE_CONFIG": "1",
+-        "BUNDLE_PATH": _normalize_path(ctx, "".join([relative_dir, bundle_path.path])),
+         "BUNDLE_SHEBANG": _normalize_path(ctx, toolchain.ruby.short_path),
+     })
+ 
+@@ -145,41 +145,52 @@ def _rb_bundle_install_impl(ctx):
+     if ctx.attr.binstubs:
+         binstubs_cmd = "{} {} binstubs --all".format(
+             _normalize_path(ctx, toolchain.ruby.path),
+-            _normalize_path(ctx, bundler_exe),
++            '"%bundler_exe%"' if _is_windows(ctx) else '"$bundler_exe"',
+         )
+     elif _is_windows(ctx):
+-        binstubs_cmd = 'if not exist "{p}" mkdir "{p}"'.format(p = _normalize_path(ctx, binstubs.path))
++        binstubs_cmd = 'if not exist "%binstubs_dir%" mkdir "%binstubs_dir%"'
+     else:
+-        binstubs_cmd = 'mkdir -p "{}"'.format(binstubs.path)
++        binstubs_cmd = 'mkdir -p "$binstubs_dir"'
+ 
+     reproducible_paths = ctx.actions.declare_file("bundle_install_{}_reproducible_paths.rb".format(ctx.label.name))
+     ctx.actions.write(reproducible_paths, _REPRODUCIBLE_PATHS_RB)
+ 
++    substitutions = {
++        "{binstubs_cmd}": binstubs_cmd,
++        "{env}": _convert_env_to_script(ctx, env),
++        "{extra_args}": " ".join([
++            ctx.expand_location(arg, ctx.attr.data)
++            for arg in ctx.attr.extra_args
++        ]),
++        "{relative_dir}": relative_dir,
++        "{ruby_path}": _normalize_path(ctx, toolchain.ruby.path),
++    }
+     ctx.actions.expand_template(
+         template = template,
+         output = script,
+-        substitutions = {
+-            "{bundle_path}": bundle_path.path,
+-            "{reproducible_paths}": reproducible_paths.path,
+-            "{env}": _convert_env_to_script(ctx, env),
+-            "{bundler_exe}": _normalize_path(ctx, bundler_exe),
+-            "{ruby_path}": _normalize_path(ctx, toolchain.ruby.path),
+-            "{binstubs_cmd}": binstubs_cmd,
+-            "{extra_args}": " ".join([
+-                ctx.expand_location(arg, ctx.attr.data)
+-                for arg in ctx.attr.extra_args
+-            ]),
+-        },
++        substitutions = substitutions,
+     )
+ 
++    # Bazel maps output paths only where they are files in the arguments. A script that still names
++    # one, such as the `$(location)` of a generated file in `env`, needs the real paths.
++    output_root = ctx.bin_dir.path.partition("/")[0]
++    path_mapped = not any([output_root in value for value in substitutions.values()])
++
++    args = ctx.actions.args()
++    args.add_all([bundle_path, binstubs], expand_directories = False)
++    args.add_all([bundler], expand_directories = False, format_each = bundler_exe_format)
++    args.add(reproducible_paths)
++
+     ctx.actions.run(
+         exec_group = "ruby",
+         executable = script,
++        arguments = [args],
+         inputs = depset([ctx.file.gemfile, ctx.file.gemfile_lock, reproducible_paths] + ctx.files.srcs + ctx.files.data + ctx.files.gems + jar_files),
+         outputs = [binstubs, bundle_path],
+         mnemonic = "BundleInstall",
+         progress_message = "Running bundle install (%{label})",
+         tools = tools,
++        execution_requirements = {"supports-path-mapping": "1"} if path_mapped else {},
+         use_default_shell_env = True,
+     )
+ 
+--- a/ruby/private/bundle_install/bundle_install.cmd.tpl
++++ b/ruby/private/bundle_install/bundle_install.cmd.tpl
+@@ -2,17 +2,30 @@
+ 
+ {env}
+ 
+-{ruby_path} {bundler_exe} install --standalone --local {extra_args}
++rem The output paths are arguments because Bazel cannot map paths written into this script.
++set "bundle_dir=%~1"
++set "bundle_dir=%bundle_dir:/=\%"
++set "binstubs_dir=%~2"
++set "binstubs_dir=%binstubs_dir:/=\%"
++set "bundler_exe=%~3"
++set "bundler_exe=%bundler_exe:/=\%"
++set "BUNDLE_BIN={relative_dir}%~2"
++set "BUNDLE_PATH={relative_dir}%bundle_dir%"
++set "BUNDLE_PATH=%BUNDLE_PATH:/=\%"
++
++{ruby_path} "%bundler_exe%" install --standalone --local {extra_args}
+ set "install_status=%errorlevel%"
+ {binstubs_cmd}
+ set "binstubs_status=%errorlevel%"
+ 
+ rem The build logs and the extension Makefiles name the output base and a random temporary directory.
+ rem mkmf writes each Makefile next to its extconf.rb; nothing reads it after the build.
+-set "bundle_dir=%CD%\{bundle_path}"
+-set "bundle_dir=%bundle_dir:/=\%"
+-for /r "%bundle_dir%" %%G in (gem_make.out mkmf.log) do if exist "%%G" del "%%G"
+-for /r "%bundle_dir%" %%G in (extconf.rb) do if exist "%%G" if exist "%%~dpGMakefile" del "%%~dpGMakefile"
++for /r "%CD%\%bundle_dir%" %%G in (gem_make.out mkmf.log) do if exist "%%G" del "%%G"
++for /r "%CD%\%bundle_dir%" %%G in (extconf.rb) do if exist "%%G" if exist "%%~dpGMakefile" del "%%~dpGMakefile"
++
++rem The standalone install writes a shim for Bundler itself that names the real path of Bundler's
++rem directory. The other shims name only the installed gems.
++for %%G in (bundler bundler.cmd) do if exist "%binstubs_dir%\%%G" del "%binstubs_dir%\%%G"
+ 
+ rem A batch file goes on after a failed command: report the first failure, not the cleanup's status.
+ if not "%install_status%"=="0" exit /b %install_status%
+--- a/ruby/private/bundle_install/bundle_install.sh.tpl
++++ b/ruby/private/bundle_install/bundle_install.sh.tpl
+@@ -2,22 +2,34 @@
+ 
+ {env}
+ 
++# The output paths are arguments because Bazel cannot map paths written into this script.
++bundle_dir="$1"
++binstubs_dir="$2"
++bundler_exe="$3"
++reproducible_paths="$4"
++export BUNDLE_BIN="{relative_dir}$binstubs_dir"
++export BUNDLE_PATH="{relative_dir}$bundle_dir"
++
+ export RULES_RUBY_BUILD_ROOT="$(pwd -P)"
+-export RULES_RUBY_BUNDLE_PATH="$RULES_RUBY_BUILD_ROOT/{bundle_path}"
++export RULES_RUBY_BUNDLE_PATH="$RULES_RUBY_BUILD_ROOT/$bundle_dir"
+ case "$PWD" in
+   *" "*) ;;
+-  *) export RUBYOPT="-r$PWD/{reproducible_paths}${RUBYOPT:+ $RUBYOPT}" ;;
++  *) export RUBYOPT="-r$PWD/$reproducible_paths${RUBYOPT:+ $RUBYOPT}" ;;
+ esac
+ 
+-{ruby_path} {bundler_exe} install --standalone --local {extra_args}
++{ruby_path} "$bundler_exe" install --standalone --local {extra_args}
+ install_status=$?
+ {binstubs_cmd}
+ binstubs_status=$?
+ 
+ # The build logs and the extension Makefiles name the sandbox, a random temporary directory and
+ # the Ruby toolchain. mkmf writes each Makefile next to its extconf.rb; nothing reads it after the build.
+-find "{bundle_path}" \( -name gem_make.out -o -name mkmf.log \) -delete
+-find "{bundle_path}" -name extconf.rb | while IFS= read -r extconf; do rm -f "${extconf%/*}/Makefile"; done
++find "$bundle_dir" \( -name gem_make.out -o -name mkmf.log \) -delete
++find "$bundle_dir" -name extconf.rb | while IFS= read -r extconf; do rm -f "${extconf%/*}/Makefile"; done
++
++# The standalone install writes a shim for Bundler itself that names the real path of Bundler's
++# directory, outside the sandbox. The other shims name only the installed gems.
++rm -f "$binstubs_dir/bundler"
+ 
+ # The script has no `set -e`: report the first failure, not the cleanup's status.
+ if [ "$install_status" -ne 0 ]; then exit "$install_status"; fi

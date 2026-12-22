@@ -38,9 +38,9 @@ def rust_toolchain_toolchains(mandatory = True):
         config_common.toolchain_type(RUSTFMT_TOOLCHAIN_TYPE, mandatory = mandatory),
     ]
 
-def rust_toolchain_runtime_files(ctx):
-    """Return a depset of the files the selected toolchains' rustc, clippy_driver and rustfmt load at run time."""
+def rust_toolchain_runtime_files(ctx, tool):
+    """Return a depset of the files the selected toolchains' clippy_driver, rustc or rustfmt loads at run time; rustfmt needs no sysroot."""
+    if tool == "rustfmt":
+        return _resolved(ctx, RUSTFMT_TOOLCHAIN_TYPE).rustc_lib
     rust = _resolved(ctx, RUST_TOOLCHAIN_TYPE)
-    clippy = _clippy(ctx, rust)
-    rustfmt = _resolved(ctx, RUSTFMT_TOOLCHAIN_TYPE)
-    return depset(transitive = [rust.rustc_lib, clippy.all_files, rustfmt.rustc_lib])
+    return depset(transitive = [rust.rustc_lib, _clippy(ctx, rust).all_files])

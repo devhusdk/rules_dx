@@ -14,9 +14,7 @@ ROOT_ONLY_PATCHES = [
     "windows_support/asan_packages.patch",
     "windows_support/drop_downloads.patch",
     "windows_support/dx_cc_extension.patch",
-    "windows_support/license_ids.patch",
-    "windows_support/pins.patch",
-    "windows_support/reproducible_extensions.patch",
+    "windows_support/unused_msvc_files.patch",
 ]
 
 _APPLIED = [patch for override in OVERRIDES for patch in override["patches"]]

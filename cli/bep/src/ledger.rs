@@ -13,6 +13,7 @@ pub struct EventGap {
     pub aspect: Option<String>,
     pub attempt: Option<u32>,
     pub configuration: Option<String>,
+    pub detail: Option<String>,
     pub kind: String,
     pub label: Option<String>,
     pub run: Option<u32>,
@@ -70,7 +71,7 @@ impl EventGap {
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct EventLedger {
-    aborted: BTreeMap<Vec<u8>, (Id, String)>,
+    aborted: BTreeMap<Vec<u8>, EventGap>,
     announced: BTreeMap<Vec<u8>, Id>,
     delivered: HashSet<Vec<u8>>,
     ended: bool,
@@ -93,12 +94,12 @@ impl EventLedger {
                 && !self.aborted.contains_key(key)
                 && kinds.contains(&kind_name(id))
             {
-                gaps.push(gap(id, None));
+                gaps.push(gap(id));
             }
         }
-        for (key, entry) in &self.aborted {
-            if !self.delivered.contains(key) && kinds.contains(&kind_name(&entry.0)) {
-                gaps.push(gap(&entry.0, Some(entry.1.clone())));
+        for (key, aborted) in &self.aborted {
+            if !self.delivered.contains(key) && kinds.contains(&aborted.kind.as_str()) {
+                gaps.push(aborted.clone());
             }
         }
         gaps.sort_by(|left, right| {
@@ -152,7 +153,14 @@ impl EventLedger {
                 .unwrap_or(Reason::Unknown)
                 .as_str_name()
                 .to_owned();
-            let _previous = self.aborted.insert(key(id), (id.clone(), reason));
+            let _previous = self.aborted.insert(
+                key(id),
+                EventGap {
+                    aborted: Some(reason),
+                    detail: non_empty(&aborted.description),
+                    ..gap(id)
+                },
+            );
         } else {
             let _fresh = self.delivered.insert(key(id));
         }
@@ -192,12 +200,13 @@ fn index(value: i32) -> Option<u32> {
     u32::try_from(value).ok().filter(|index| *index > 0)
 }
 
-fn gap(id: &Id, aborted: Option<String>) -> EventGap {
+fn gap(id: &Id) -> EventGap {
     let mut gap = EventGap {
-        aborted,
+        aborted: None,
         aspect: None,
         attempt: None,
         configuration: None,
+        detail: None,
         kind: kind_name(id).to_owned(),
         label: None,
         run: None,
@@ -318,7 +327,7 @@ mod tests {
     fn an_aborted_event_names_its_reason_and_outcome() {
         let found = ledger(&[
             r#"{"id":{"testResult":{"label":"//a:t","run":1,"shard":1,"attempt":1}},"aborted":{"reason":"USER_INTERRUPTED"}}"#,
-            r#"{"id":{"targetCompleted":{"label":"//a:i","aspect":"//q.bzl%a"}},"aborted":{"reason":"SKIPPED"}}"#,
+            r#"{"id":{"targetCompleted":{"label":"//a:i","aspect":"//q.bzl%a"}},"aborted":{"reason":"SKIPPED","description":"no SDK"}}"#,
             r#"{"id":{"targetCompleted":{"label":"//a:b"}},"aborted":{}}"#,
             r#"{"id":{"targetConfigured":{"label":"//a:x"}},"aborted":{"reason":"ANALYSIS_FAILURE"}}"#,
             r#"{"id":{"targetCompleted":{"label":"//a:s"}},"aborted":{"reason":"TIME_OUT"}}"#,
@@ -334,7 +343,9 @@ mod tests {
         assert_eq!(targets.len(), 3);
         assert_eq!(targets[0].outcome(), "aborted");
         assert_eq!(targets[0].aborted.as_deref(), Some("UNKNOWN"));
+        assert_eq!(targets[0].detail, None);
         assert!(targets[1].is_skipped());
+        assert_eq!(targets[1].detail.as_deref(), Some("no SDK"));
         assert_eq!(targets[1].outcome(), "skipped");
         assert!(targets[1].describe().contains("(//q.bzl%a)"));
         assert_eq!(targets[2].outcome(), "timeout");

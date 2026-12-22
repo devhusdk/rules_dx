@@ -1,6 +1,6 @@
 mod docs_index;
 
-use docs_index::{CODE_INDEX_FAILED, build_index, built_shards, execution_root, group_account};
+use docs_index::{build_index, built_shards, execution_root, group_account};
 use dx_bep::OutputEvents;
 use dx_error::code::ErrorCode;
 use dx_exec_core::common::{
@@ -19,8 +19,6 @@ use std::path::{Path, PathBuf};
 const DOCS_DEFAULT_PORT: u16 = 8000;
 
 const DOCS_DEFAULT_HOST: &str = "127.0.0.1";
-
-pub const CODE_SERVE_FAILED: &str = ErrorCode::ServeFailed.name();
 
 pub trait PreviewServer {
     fn bind(&self, host: &str, port: u16, root: &Path) -> io::Result<Box<dyn RunningPreview>>;
@@ -221,7 +219,8 @@ fn plan_docs_build(invocation: &Invocation, env: &mut Env<'_>) -> Result<DocsPla
             &temp_path_not_utf8(Os::host()),
         ));
     };
-    let extensions = dx_adopt::consumer_file_extensions(env.tree);
+    let extensions = dx_adopt::consumer_file_extensions(env.tree)
+        .map_err(|error| pre_exec(invocation.output, env.out, env.err, &format!("{error}")))?;
     let consumer = extensions
         .as_ref()
         .map(|extensions| Consumer { extensions });
@@ -304,7 +303,7 @@ fn locate_sites(
                         invocation.output,
                         env.out,
                         env.err,
-                        CODE_INDEX_FAILED,
+                        ErrorCode::DocsIndexFailed,
                         &error,
                     ));
                 }
@@ -344,7 +343,7 @@ fn serve_docs(
                 invocation.output,
                 env.out,
                 env.err,
-                CODE_SERVE_FAILED,
+                ErrorCode::ServeFailed,
                 &error,
             );
         }
@@ -357,7 +356,7 @@ fn serve_docs(
                 invocation,
                 env.out,
                 env.err,
-                CODE_SERVE_FAILED,
+                ErrorCode::ServeFailed,
                 &format!(
                     "failed to bind docs preview at {url}: {error} (port in use? retry another --port)"
                 ),
@@ -385,7 +384,7 @@ fn serve_docs(
             invocation,
             env.out,
             env.err,
-            CODE_SERVE_FAILED,
+            ErrorCode::ServeFailed,
             &format!("docs preview at {url} stopped: {error}"),
         );
     }

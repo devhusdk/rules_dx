@@ -1,6 +1,12 @@
 use super::*;
 use dx_test_scratch::{tempdir, write};
 
+fn applied(root: &Path, plan: &UserPatches) -> Vec<String> {
+    let mut wrote = Vec::new();
+    apply(root, plan, &mut wrote).expect("applied");
+    wrote
+}
+
 const CONSUMER: &str =
     "module(name = \"app\")\n\nbazel_dep(name = \"rules_dx\", version = \"1.0.0\")\n";
 
@@ -56,7 +62,7 @@ const LLVM: Module = Module {
 
 const INCLUDE: &str = "third_party/rules_dx/rules_dx.MODULE.bazel";
 
-const INCLUDING: &str = "module(name = \"app\")\n\nbazel_dep(name = \"rules_dx\", version = \"1.0.0\")\ninclude(\"//third_party/rules_dx:rules_dx.MODULE.bazel\")\n";
+const INCLUDING: &str = "module(name = \"app\")\n\nbazel_dep(name = \"rules_dx\", version = \"1.0.0\")\n\ninclude(\"//third_party/rules_dx:rules_dx.MODULE.bazel\")\n";
 
 const FOO_INCLUDE: &str = "# Managed by dx generate: the patches rules_dx gives its users, pinned to the versions it tests.\n\nsingle_version_override(\n    module_name = \"foo\",\n    patch_strip = 1,\n    patches = [\"//third_party/rules_dx:foo.fix.patch\"],\n    version = \"2.0.0\",\n)\n";
 
@@ -67,15 +73,6 @@ fn plan_for(module: &str, modules: &[Module]) -> (dx_test_scratch::TempDir, User
     write(dir.path(), MODULE_FILE, module).unwrap();
     let plan = plan_with(dir.path(), modules).expect("plan");
     (dir, plan)
-}
-
-fn apply(root: &Path, plan: &UserPatches) {
-    for edit in &plan.edits {
-        write(root, &edit.path, &edit.new).unwrap();
-    }
-    for path in &plan.removals {
-        fs::remove_file(root.join(path)).unwrap();
-    }
 }
 
 fn edited<'src>(plan: &'src UserPatches, path: &str) -> &'src str {
@@ -124,7 +121,7 @@ fn writes_the_include_and_the_patches_once() {
         "# Managed by dx generate; it rewrites this directory.\n\nexports_files([\"foo.fix.patch\"])\n"
     );
     assert_eq!(plan.edits[2].new, FOO.patches[0].text);
-    apply(dir.path(), &plan);
+    assert_eq!(applied(dir.path(), &plan), paths(&plan));
     assert_eq!(
         plan_with(dir.path(), &[FOO]).expect("plan"),
         UserPatches::default()
@@ -184,6 +181,29 @@ fn removes_files_it_did_not_write() {
     write(dir.path(), "third_party/rules_dx/old.patch", "x\n").unwrap();
     let plan = plan_with(dir.path(), &[FOO]).expect("plan");
     assert_eq!(plan.removals, ["third_party/rules_dx/old.patch"]);
+    let wrote = applied(dir.path(), &plan);
+    assert_eq!(
+        wrote.last().map(String::as_str),
+        Some("removed:third_party/rules_dx/old.patch")
+    );
+    assert!(!dir.path().join("third_party/rules_dx/old.patch").exists());
+    assert_eq!(
+        plan_with(dir.path(), &[FOO]).expect("plan"),
+        UserPatches::default()
+    );
+}
+
+#[test]
+fn a_managed_file_it_cannot_read_stops_the_plan() {
+    for name in [".gitattributes", "BUILD.bazel", "foo.fix.patch"] {
+        let dir = tempdir("user_patches_unreadable");
+        write(dir.path(), MODULE_FILE, CONSUMER).unwrap();
+        let path = format!("{DIR}/{name}");
+        write(dir.path(), &path, "").unwrap();
+        fs::write(dir.path().join(&path), b"caf\xe9\n").unwrap();
+        let error = plan_with(dir.path(), &[FOO]).expect_err(name);
+        assert!(error.to_string().contains(&path), "{error}");
+    }
 }
 
 #[test]
@@ -217,7 +237,7 @@ fn adds_its_patches_to_an_override_at_the_same_version() {
     );
     assert_eq!(module_text(&plan), want);
     assert!(!paths(&plan).contains(&INCLUDE), "{plan:?}");
-    apply(dir.path(), &plan);
+    assert_eq!(applied(dir.path(), &plan), paths(&plan));
     assert_eq!(
         plan_with(dir.path(), &[FOO]).expect("plan"),
         UserPatches::default()
@@ -255,12 +275,13 @@ fn warns_when_the_consumer_asks_for_a_newer_version() {
 #[test]
 fn drops_the_include_patches_and_merged_labels_when_the_fix_ships() {
     let mine = "single_version_override(\n    module_name = \"foo\",\n    patch_strip = 1,\n    patches = [\"//third_party:mine.patch\"],\n    version = \"2.0.0\",\n)\n";
-    let (dir, plan) = plan_for(&format!("{CONSUMER}{mine}"), &[FOO, GO]);
-    apply(dir.path(), &plan);
+    let module = format!("{CONSUMER}\n{mine}");
+    let (dir, plan) = plan_for(&module, &[FOO, GO]);
+    assert_eq!(applied(dir.path(), &plan), paths(&plan));
     assert_eq!(
         module_text(&plan),
         format!(
-            "{INCLUDING}single_version_override(\n    module_name = \"foo\",\n    patch_strip = 1,\n    patches = [\n        \"//third_party:mine.patch\",\n        \"//third_party/rules_dx:foo.fix.patch\",\n    ],\n    version = \"2.0.0\",\n)\n"
+            "{INCLUDING}\nsingle_version_override(\n    module_name = \"foo\",\n    patch_strip = 1,\n    patches = [\n        \"//third_party:mine.patch\",\n        \"//third_party/rules_dx:foo.fix.patch\",\n    ],\n    version = \"2.0.0\",\n)\n"
         )
     );
     let plan_4 = plan_with(dir.path(), &[]).expect("plan");
@@ -274,7 +295,21 @@ fn drops_the_include_patches_and_merged_labels_when_the_fix_ships() {
             "third_party/rules_dx/rules_go.root_sdk_toolchains.patch",
         ]
     );
-    assert_eq!(module_text(&plan_4), format!("{CONSUMER}{mine}"));
+    let _wrote = applied(dir.path(), &plan_4);
+    assert_eq!(
+        fs::read_to_string(dir.path().join(MODULE_FILE)).expect("module"),
+        module
+    );
+    assert_eq!(
+        fs::read_dir(dir.path().join(DIR))
+            .expect("directory")
+            .count(),
+        0
+    );
+    assert_eq!(
+        plan_with(dir.path(), &[]).expect("plan"),
+        UserPatches::default()
+    );
 }
 
 #[test]
@@ -337,6 +372,76 @@ fn without_include_drops_only_the_include_line() {
     assert_eq!(without_include(CONSUMER), CONSUMER);
 }
 
+#[test]
+fn sets_the_include_apart_with_blank_lines() {
+    let head = CONSUMER.trim_end();
+    let include = "include(\"//third_party/rules_dx:rules_dx.MODULE.bazel\")";
+    let dep = "bazel_dep(name = \"other\", version = \"1.0.0\")\n";
+    for (module, want) in [
+        (head.to_owned(), format!("{head}\n\n{include}")),
+        (
+            format!("{head}\n{dep}"),
+            format!("{head}\n\n{include}\n\n{dep}"),
+        ),
+        (
+            format!("{head}\n\n{dep}"),
+            format!("{head}\n\n{include}\n\n{dep}"),
+        ),
+        (
+            format!("{head}  # pinned\n{dep}"),
+            format!("{head}  # pinned\n\n{include}\n\n{dep}"),
+        ),
+        (
+            CONSUMER.replace('\n', "\r\n"),
+            INCLUDING.replace('\n', "\r\n"),
+        ),
+    ] {
+        let (_dir, plan) = plan_for(&module, &[FOO]);
+        assert_eq!(module_text(&plan), want);
+    }
+    assert_eq!(
+        without_include(&INCLUDING.replace('\n', "\r\n")),
+        CONSUMER.replace('\n', "\r\n")
+    );
+}
+
+#[test]
+fn the_include_is_dev_only_when_the_rules_dx_dependency_is() {
+    let dev = |text: &str| {
+        text.replace(
+            "version = \"1.0.0\")",
+            "version = \"1.0.0\", dev_dependency = True)",
+        )
+    };
+    let dev_include = |text: &str| {
+        text.replace(
+            "rules_dx.MODULE.bazel\")",
+            "rules_dx.MODULE.bazel\", dev_dependency = True)",
+        )
+    };
+    let rule_set = dev_include(&dev(INCLUDING));
+    for (module, want) in [
+        (dev(CONSUMER), rule_set.as_str()),
+        (dev(INCLUDING), rule_set.as_str()),
+        (dev_include(INCLUDING), INCLUDING),
+        (CONSUMER.to_owned(), INCLUDING),
+    ] {
+        let (dir, plan) = plan_for(&module, &[FOO]);
+        assert_eq!(module_text(&plan), want);
+        for edit in &plan.edits {
+            write(dir.path(), &edit.path, &edit.new).unwrap();
+        }
+        assert_eq!(
+            plan_with(dir.path(), &[FOO]).expect("plan"),
+            UserPatches::default()
+        );
+        write(dir.path(), MODULE_FILE, want).unwrap();
+        let dropped = plan_with(dir.path(), &[]).expect("plan");
+        assert_eq!(module_text(&dropped), without_include(want));
+        assert!(!module_text(&dropped).contains("include("), "{dropped:?}");
+    }
+}
+
 fn shipped(name: &str) -> &'static Module {
     MODULES
         .iter()
@@ -358,12 +463,10 @@ fn a_consumer_without_cpp_gets_no_override_for_a_dev_only_module() {
 }
 
 #[test]
-fn a_bare_consumer_gets_the_with_cfg_patch_the_llvm_runtimes_need() {
+fn a_bare_consumer_gets_the_llvm_patches() {
     let (_dir, plan) = plan_for(CONSUMER, MODULES);
     assert!(
-        included(&plan)
-            .single_version_override("with_cfg.bzl")
-            .is_ok(),
+        included(&plan).single_version_override("llvm").is_ok(),
         "{plan:?}"
     );
 }
@@ -462,6 +565,28 @@ fn keeps_a_prebuilt_runtimes_tag_the_consumer_has() {
     assert!(tags.is_empty(), "{tags:?}");
 }
 
+fn imports(include: &ModuleFile) -> Vec<Option<&str>> {
+    include
+        .calls_named("use_repo")
+        .map(|call| first_str(call, 1, "repo_name"))
+        .collect()
+}
+
+#[test]
+fn imports_the_repository_the_llvm_extension_asks_the_root_module_for() {
+    assert_eq!(imports(&llvm_include(CONSUMER)), [Some("llvm-project")]);
+}
+
+#[test]
+fn leaves_the_llvm_import_to_a_consumer_that_uses_the_extension() {
+    let module = format!(
+        "{CONSUMER}bazel_dep(name = \"llvm\", version = \"0.8.27\")\nllvm = use_extension(\"@llvm//extensions:llvm.bzl\", \"llvm\")\nuse_repo(llvm, \"llvm-project\")\n"
+    );
+    let include = llvm_include(&module);
+    assert_eq!(runtimes_tags(&include).len(), 1);
+    assert_eq!(imports(&include), []);
+}
+
 #[test]
 fn gives_no_runtimes_tag_for_an_override_the_consumer_writes() {
     let module = format!(
@@ -476,5 +601,56 @@ fn gives_no_runtimes_tag_for_an_override_the_consumer_writes() {
             .expect("override")
             .str_list("patches"),
         labels(&LLVM)
+    );
+}
+
+#[test]
+fn a_failed_removal_keeps_what_was_done_before_it() {
+    let dir = tempdir("dx-user-patches-partial-");
+    write(dir.path(), "old.patch", "old\n").unwrap();
+    let plan = UserPatches {
+        edits: vec![ModuleEdit {
+            new: "new\n".to_owned(),
+            old: String::new(),
+            path: "new.patch".to_owned(),
+        }],
+        notes: Vec::new(),
+        removals: ["old.patch", "gone.patch", "later.patch"]
+            .map(str::to_owned)
+            .to_vec(),
+    };
+    let mut wrote = Vec::new();
+    let error = apply(dir.path(), &plan, &mut wrote).expect_err("gone.patch does not exist");
+    assert!(
+        matches!(&error, AdoptError::WriteFile { path, .. } if path == "gone.patch"),
+        "{error:?}"
+    );
+    assert_eq!(wrote, ["new.patch", "removed:old.patch"]);
+}
+
+#[test]
+fn a_failed_batch_reports_only_the_edits_it_wrote() {
+    let dir = tempdir("user-patches-partial");
+    let plan = UserPatches {
+        edits: ["first.patch", "parent", "parent/child.patch"]
+            .map(|path| ModuleEdit {
+                new: "new\n".to_owned(),
+                old: String::new(),
+                path: path.to_owned(),
+            })
+            .to_vec(),
+        notes: Vec::new(),
+        removals: vec!["first.patch".to_owned()],
+    };
+    let mut wrote = Vec::new();
+    let error = apply(dir.path(), &plan, &mut wrote).expect_err("parent becomes a directory");
+    assert!(
+        matches!(&error, AdoptError::WriteFile { path, .. } if path == "parent"),
+        "{error:?}"
+    );
+    assert_eq!(wrote, ["first.patch"]);
+    assert_eq!(
+        fs::read_to_string(dir.path().join("first.patch")).expect("kept"),
+        "new\n"
     );
 }

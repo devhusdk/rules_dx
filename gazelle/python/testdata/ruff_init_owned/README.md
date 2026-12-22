@@ -1,4 +1,3 @@
-# Ruff Config Owned By dx init
+# Ruff Config Owned By dx
 
-Verifies gazelle drops the root `ruff_config` and its `aspect_hints` when `.dx/BUILD.bazel`
-already defines a ruff config for the root `ruff.toml`.
+Verifies gazelle drops the root `ruff_config` and its `aspect_hints` when `.dx/bazelrc` binds the root `ruff.toml`.

@@ -1,6 +1,6 @@
 use core::time::Duration;
 use dx_digest::{sha256_file_hex, sha256_hex, sha256sum_line};
-use dx_process_core::capture::{run_captured, run_checked};
+use dx_process_core::capture::{self, run_captured, run_checked};
 use serde_json::{Map, Value};
 use std::collections::{BTreeMap, BTreeSet};
 use std::env;
@@ -19,16 +19,21 @@ const SIDECARS: [&str; 3] = [".SOURCE", ".source.tar.gz", ".licenses.tar.gz"];
 const BUILT_FOR: &str =
     "Prebuilt tool binaries with their sources and licence texts, first built for ";
 
-const PULL_REQUEST: &str = "pull request #";
-
 const COMMIT_MESSAGE: &str = "prebuilt: pin the tool releases this commit builds";
+
+const COMMITTER: [&str; 4] = [
+    "-c",
+    "user.name=github-actions[bot]",
+    "-c",
+    "user.email=41898282+github-actions[bot]@users.noreply.github.com",
+];
 
 const TIMEOUT: Duration = Duration::from_mins(30);
 
 const USAGE: &str = "usage: release upload --assets DIR --repo OWNER/NAME --built-for SOURCE [--push BRANCH] [--publish SHA]
        release publish --repo OWNER/NAME --target SHA
        release distdir --repo OWNER/NAME --dir DIR --rc FILE
-       release prune --repo OWNER/NAME --pr NUMBER
+       release prune --repo OWNER/NAME --built-for SOURCE
        release verify --assets DIR --manifest FILE";
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -303,31 +308,15 @@ fn built_for(source: &str) -> String {
     format!("{BUILT_FOR}{source}.")
 }
 
-fn created_for_pull(body: &str) -> Option<u64> {
-    body.strip_prefix(BUILT_FOR)?
-        .strip_prefix(PULL_REQUEST)?
-        .strip_suffix('.')?
-        .parse()
-        .ok()
-}
-
 fn file_name(path: &Path) -> String {
     path.file_name()
         .map(|name| name.to_string_lossy().into_owned())
         .unwrap_or_default()
 }
 
-fn upload(gh: &mut dyn GitHub, built: &Built, old: &Pins, notes: &str) -> Result<Pins, String> {
-    let changed: Vec<(&String, &Pin)> = built
-        .pins
-        .iter()
-        .filter(|(tool, pin)| old.get(*tool) != Some(pin))
-        .collect();
-    if changed.is_empty() {
-        return Ok(built.pins.clone());
-    }
+fn upload(gh: &mut dyn GitHub, built: &Built, notes: &str) -> Result<(), String> {
     let releases = gh.releases()?;
-    for (tool, pin) in changed {
+    for (tool, pin) in &built.pins {
         let files = built.files.get(tool).cloned().unwrap_or_default();
         match releases.get(&pin.release) {
             None => gh.create(&pin.release, notes, &files)?,
@@ -342,7 +331,7 @@ fn upload(gh: &mut dyn GitHub, built: &Built, old: &Pins, notes: &str) -> Result
             }
         }
     }
-    Ok(built.pins.clone())
+    Ok(())
 }
 
 fn publish(gh: &mut dyn GitHub, pins: &Pins, target: &str) -> Result<Vec<String>, String> {
@@ -398,17 +387,14 @@ fn distdir(
     Ok(downloaded)
 }
 
-fn prune(gh: &mut dyn GitHub, pull: u64) -> Result<Vec<String>, String> {
+fn prune(gh: &mut dyn GitHub, notes: &str) -> Result<Vec<String>, String> {
     let mut referenced = BTreeSet::new();
     for text in gh.open_pins()? {
         referenced.extend(parse_pins(&text)?.into_values().map(|pin| pin.release));
     }
     let mut deleted = Vec::new();
     for (tag, release) in gh.releases()? {
-        if release.draft
-            && created_for_pull(&release.body) == Some(pull)
-            && !referenced.contains(&tag)
-        {
+        if release.draft && release.body == notes && !referenced.contains(&tag) {
             gh.delete(&tag)?;
             deleted.push(tag);
         }
@@ -417,8 +403,8 @@ fn prune(gh: &mut dyn GitHub, pull: u64) -> Result<Vec<String>, String> {
 }
 
 fn git(dir: &Path, args: &[&str]) -> Command {
-    let mut command = Command::new("git");
-    let _configured: &mut Command = command.args(args).current_dir(dir);
+    let mut command = capture::git(dir);
+    let _args: &mut Command = command.args(args);
     command
 }
 
@@ -437,21 +423,19 @@ fn push(dir: &Path, branch: &str) -> Result<bool, String> {
     if unchanged {
         return Ok(false);
     }
-    let _committed = checked(git(
+    let commit = ["commit", "--quiet", "--message", COMMIT_MESSAGE, "--", PINS];
+    let _committed = checked(git(dir, &[&COMMITTER[..], &commit].concat()))?;
+    let _fetched = checked(git(
         dir,
         &[
-            "-c",
-            "user.name=github-actions[bot]",
-            "-c",
-            "user.email=41898282+github-actions[bot]@users.noreply.github.com",
-            "commit",
+            "fetch",
             "--quiet",
-            "--message",
-            COMMIT_MESSAGE,
-            "--",
-            PINS,
+            "origin",
+            &format!("refs/heads/{branch}"),
         ],
     ))?;
+    let rebase = ["rebase", "--quiet", "--onto", "FETCH_HEAD", "HEAD~1"];
+    let _rebased = checked(git(dir, &[&COMMITTER[..], &rebase].concat()))?;
     let _pushed = checked(git(
         dir,
         &[
@@ -522,7 +506,7 @@ impl GitHub for GhCli {
             &[
                 "--paginate",
                 "--jq",
-                ".[] | {tag: .tag_name, draft: .draft, body: (.body // \"\"), assets: [.assets[].name]}",
+                ".[] | {tag: .tag_name, draft: .draft, body: (.body // \"\"), assets: [.assets[] | select(.state == \"uploaded\") | .name]}",
             ],
         )?;
         lines
@@ -580,7 +564,7 @@ impl GitHub for GhCli {
     }
 
     fn upload(&mut self, tag: &str, files: &[PathBuf]) -> Result<(), String> {
-        let mut command = self.gh(&["release", "upload", tag]);
+        let mut command = self.gh(&["release", "upload", tag, "--clobber"]);
         let _files: &mut Command = command.args(files);
         checked(command).map(drop)
     }
@@ -684,19 +668,19 @@ fn run(args: &[String]) -> Result<String, String> {
             let built = built(&registry, Path::new(required(&options, "assets")?))?;
             let notes = built_for(required(&options, "built-for")?);
             let mut gh = github()?;
-            let pins = upload(&mut gh, &built, &read_pins()?, &notes)?;
-            fs::write(PINS, render_pins(&pins)).map_err(|err| format!("{PINS}: {err}"))?;
+            upload(&mut gh, &built, &notes)?;
+            fs::write(PINS, render_pins(&built.pins)).map_err(|err| format!("{PINS}: {err}"))?;
             let pushed = match options.get("push") {
                 Some(branch) => push(Path::new("."), branch)?,
                 None => false,
             };
             let published = match options.get("publish") {
-                Some(target) => publish(&mut gh, &pins, target)?,
+                Some(target) => publish(&mut gh, &built.pins, target)?,
                 None => Vec::new(),
             };
             Ok(format!(
                 "pinned {} tools; pushed new pins: {pushed}; published: {}",
-                pins.len(),
+                built.pins.len(),
                 published.join(" ")
             ))
         }
@@ -719,12 +703,10 @@ fn run(args: &[String]) -> Result<String, String> {
             Ok(format!("downloaded the drafts: {}", downloaded.join(" ")))
         }
         "prune" => {
-            let pull = required(&options, "pr")?
-                .parse()
-                .map_err(|err| format!("--pr: {err}"))?;
+            let notes = built_for(required(&options, "built-for")?);
             Ok(format!(
                 "deleted: {}",
-                prune(&mut github()?, pull)?.join(" ")
+                prune(&mut github()?, &notes)?.join(" ")
             ))
         }
         "verify" => {

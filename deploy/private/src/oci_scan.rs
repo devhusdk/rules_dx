@@ -1,8 +1,6 @@
 use crate::Env;
 use crate::run::{PUBLISH_CHILD_ENV_KEEP, run_publish, scrubbed_command};
 use crate::signing::ImageSigning;
-use alloc::fmt;
-use core::error::Error;
 use dx_audit::exception::{SecurityProblem, load_security, validate_exception};
 use dx_audit::image_scan::{
     ImageFinding, covers, parse_report, severity_list, trivy_args, trivy_cache, trivy_download_args,
@@ -20,40 +18,16 @@ use std::time::SystemTime;
 
 const TRIVY_CHILD_ENV_EXTRA: &[&str] = &["XDG_CACHE_HOME", "TRIVY_"];
 
-#[derive(Debug)]
+#[derive(Debug, thiserror::Error)]
 pub(crate) enum ScanError {
-    Audit(DxError),
-    Policy(SecurityProblem),
+    #[error("{0}")]
+    Audit(#[source] DxError),
+    #[error("{0}")]
+    Policy(#[source] SecurityProblem),
+    #[error("cannot run {}: {source}", .binary.display())]
     Run { binary: PathBuf, source: RunError },
+    #[error("trivy failed: {stderr}")]
     TrivyFailed { stderr: String },
-}
-
-impl fmt::Display for ScanError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match *self {
-            Self::Audit(ref source) => write!(f, "{source}"),
-            Self::Run {
-                ref binary,
-                ref source,
-            } => {
-                write!(f, "cannot run {}: {source}", binary.display())
-            }
-            Self::TrivyFailed { ref stderr } => write!(f, "trivy failed: {stderr}"),
-            Self::Policy(ref source) => write!(f, "{source}"),
-        }
-    }
-}
-
-impl Error for ScanError {
-    #[inline]
-    fn source(&self) -> Option<&(dyn Error + 'static)> {
-        match *self {
-            Self::Audit(ref source) => Some(source),
-            Self::Run { ref source, .. } => Some(source),
-            Self::Policy(ref source) => Some(source),
-            Self::TrivyFailed { .. } => None,
-        }
-    }
 }
 
 #[non_exhaustive]
@@ -404,6 +378,16 @@ mod tests {
         assert!(dump.contains("TRIVY_INSECURE=false\n"), "{dump}");
         assert!(dump.contains("XDG_CACHE_HOME=/cache\n"), "{dump}");
         assert!(dump.contains("PATH=/fake/bin\n"), "{dump}");
+    }
+
+    #[test]
+    fn a_failing_trivy_is_an_error_and_no_empty_report() {
+        use crate::test_support::{fake_env, stub_tool};
+        let scratch = scratch_dir();
+        let tool = stub_tool(scratch.path(), "fail");
+        let env = fake_env(&[("DX_TRIVY", tool.to_str())]);
+        let error = run_trivy(&env, &[]).expect_err("trivy failed");
+        assert!(matches!(error, ScanError::TrivyFailed { .. }), "{error}");
     }
 
     #[test]

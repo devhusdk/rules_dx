@@ -10,27 +10,18 @@ TOOLS = {
     "container_structure_test": {
         "kind": "file",
         "resources": "light",
-        "shard": "oci_image",
     },
     "trivy_image_config": {
         "flag": "trivy",
         "kind": "file",
         "resources": "light",
-        "shard": "oci_image",
     },
 }
 
 SHARD_SPECS = {
-    "real_oci_image_lint": {
-        "capability": "lint",
-        "doc": "Additive OCI image lint family aspect (trivy image config).",
-        "shard": "oci_image",
-        "suffix": "-oci-image",
-    },
+    "real_oci_image_lint": {"suffix": "-oci-image"},
     "real_oci_image_typecheck": {
-        "capability": "typecheck",
         "doc": "Additive OCI image typecheck family aspect (container-structure-test, tar driver).",
-        "shard": "oci_image",
         "suffix": "-oci-image",
     },
 }
@@ -60,6 +51,7 @@ HOOKS = {
 _CFG = real_config(
     tools = TOOLS,
     shard_specs = SHARD_SPECS,
+    shard = "oci_image",
     hook_order = HOOK_ORDER,
     context_hooks = HOOKS,
 )

@@ -1,4 +1,10 @@
 use super::{expand, unlocked};
+use crate::AdoptError;
+#[cfg(unix)]
+use crate::lock_hubs::lock_of;
+use crate::lock_hubs::{manifest_of, unlocked_manifests};
+use dx_test_scratch::tempdir;
+use std::fs;
 
 #[test]
 fn a_maven_manifest_without_its_lock_is_unlocked() {
@@ -68,7 +74,7 @@ fn a_pubspec_without_its_lock_is_unlocked() {
 fn a_rockspec_without_its_lock_is_unlocked() {
     assert_eq!(
         unlocked(&[("app-1.0-1.rockspec", "")]),
-        [expand("<luarocks:manifest>")]
+        [manifest_of("luarocks").expect("hub")]
     );
     assert_eq!(
         unlocked(&[("app-1.0-1.rockspec", ""), (expand("<luarocks:lock>"), "")]),
@@ -166,5 +172,78 @@ fn only_uv_pyprojects_without_a_lock_are_unlocked() {
             unlocked(&[(expand("<uv:manifest>"), &text)]).is_empty(),
             "{tool}"
         );
+    }
+}
+
+type ManifestCase<'input> = (
+    &'input str,
+    Vec<u8>,
+    Option<&'input str>,
+    Option<Vec<&'input str>>,
+);
+
+#[test]
+fn a_manifest_it_cannot_read_or_parse_is_an_error_only_while_it_decides() {
+    let npm = expand("<npm:manifest>");
+    let uv = expand("<uv:manifest>");
+    let pnpm = |text: &str| {
+        format!("{text}{{\"packageManager\": \"pnpm@9\", \"dependencies\": {{\"a\": \"1\"}}}}")
+    };
+    let latin1 = b"[project]\nname = \"caf\xe9\"\n".to_vec();
+    let lossy = b"{\"packageManager\": \"pnpm@9\", \"author\": \"caf\xe9\", \"dependencies\": {\"a\": \"1\"}}";
+    let cases: [ManifestCase<'_>; 9] = [
+        (npm, pnpm("<<<<<<< ours\n").into_bytes(), None, None),
+        (
+            npm,
+            pnpm("<<<<<<< ours\n").into_bytes(),
+            Some(expand("<npm:lock>")),
+            Some(vec![]),
+        ),
+        (npm, pnpm("\u{feff}").into_bytes(), None, Some(vec![npm])),
+        (npm, lossy.to_vec(), None, Some(vec![npm])),
+        (npm, b"{\"name\": ".to_vec(), None, Some(vec![])),
+        (uv, b"[project\n".to_vec(), None, None),
+        (uv, latin1.clone(), None, None),
+        (
+            uv,
+            b"[project\n".to_vec(),
+            Some(expand("<uv:lock>")),
+            Some(vec![]),
+        ),
+        (uv, latin1, Some(expand("<uv:lock>")), Some(vec![])),
+    ];
+    for (manifest, bytes, lock, want) in cases {
+        let dir = tempdir("unlocked_unreadable");
+        let shown = format!("{manifest} {} {lock:?}", String::from_utf8_lossy(&bytes));
+        fs::write(dir.path().join(manifest), bytes).expect("manifest");
+        if let Some(rel) = lock {
+            fs::write(dir.path().join(rel), "").expect("lock");
+        }
+        match (unlocked_manifests(dir.path()), want) {
+            (Ok(found), Some(wanted)) => assert_eq!(found, wanted, "{shown}"),
+            (Err(AdoptError::ParseFile { path, .. }), None) => {
+                assert_eq!(path, manifest, "{shown}");
+            }
+            (other, _) => panic!("{shown}: {other:?}"),
+        }
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn a_manifest_link_it_cannot_follow_still_needs_a_lock() {
+    for ecosystem in ["composer", "pub"] {
+        let dir = tempdir("unlocked_loop");
+        let manifest = manifest_of(ecosystem).expect("hub");
+        let looped = dir.path().join(manifest);
+        std::os::unix::fs::symlink(&looped, &looped).expect("symlink loop");
+        assert_eq!(
+            unlocked_manifests(dir.path()).expect("unlocked"),
+            [manifest]
+        );
+        let lock = dir.path().join(lock_of(ecosystem).expect("hub"));
+        std::os::unix::fs::symlink(&lock, &lock).expect("symlink loop");
+        let found = unlocked_manifests(dir.path()).expect("unlocked");
+        assert!(found.is_empty(), "{ecosystem}: {found:?}");
     }
 }

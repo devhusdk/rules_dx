@@ -2,6 +2,7 @@ use super::MODULE_BAZEL;
 use super::validation::manifest_dir;
 use crate::AdoptError;
 use dx_ecosystems::Ecosystem;
+use dx_error::{DxError, ErrorKind};
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct DependencySet {
@@ -11,6 +12,7 @@ pub struct DependencySet {
     pub name: String,
     pub repository: Option<String>,
     pub scopes: Vec<String>,
+    pub unread: Option<DependencySetsError>,
 }
 
 impl DependencySet {
@@ -64,6 +66,7 @@ pub struct ResolvedSet {
     pub manifests: Vec<String>,
     pub name: String,
     pub repository: Option<String>,
+    pub unread: Option<DependencySetsError>,
 }
 
 impl ResolvedSet {
@@ -77,8 +80,15 @@ impl ResolvedSet {
             manifests: set.manifests.clone(),
             name: set.name.clone(),
             repository: set.repository.clone(),
+            unread: set.unread.clone(),
         }
     }
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct UnreadCargo {
+    pub error: DependencySetsError,
+    pub locks: Vec<String>,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq, thiserror::Error)]
@@ -190,11 +200,34 @@ pub struct ResolvedTarget {
     pub set: ResolvedSet,
 }
 
+impl DependencySetsError {
+    #[must_use]
+    #[inline]
+    pub const fn is_read(&self) -> bool {
+        matches!(*self, Self::Read { .. })
+    }
+}
+
+impl From<&DependencySetsError> for DxError {
+    #[inline]
+    fn from(error: &DependencySetsError) -> Self {
+        let kind = if error.is_read() {
+            ErrorKind::Infra
+        } else {
+            ErrorKind::Failure
+        };
+        Self::new(kind, error.to_string())
+    }
+}
+
 impl From<AdoptError> for DependencySetsError {
     #[inline]
     fn from(error: AdoptError) -> Self {
-        Self::Hubs {
-            detail: error.to_string(),
+        match error {
+            AdoptError::ReadFile { detail, path } => Self::Read { detail, rel: path },
+            other => Self::Hubs {
+                detail: other.to_string(),
+            },
         }
     }
 }

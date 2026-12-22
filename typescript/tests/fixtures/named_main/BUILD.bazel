@@ -1,7 +1,7 @@
 # gazelle:ignore
 load("//core/quality:fixtures.bzl", "real_source_target")
+load("//core/tests:entry_point.bzl", "entry_point_test")
 load("//typescript:defs.bzl", "typescript_binary")
-load(":entry_point_tests.bzl", "entry_point_test")
 
 package(
     default_testonly = True,
@@ -28,9 +28,6 @@ entry_point_test(
 real_source_target(
     name = "corpus_starlark",
     testonly = True,
-    starlark_srcs = [
-        "BUILD.bazel",
-        "entry_point_tests.bzl",
-    ],
+    starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],
 )

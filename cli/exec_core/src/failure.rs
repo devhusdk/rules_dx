@@ -1,7 +1,7 @@
 use crate::bazel_hint;
-use crate::common::{CODE_INVALID_RESULT, emit_event, flush_out, stdout_output_code};
-use crate::guidance;
+use crate::common::{emit_event, flush_out, stdout_output_code};
 use dx_adopt::dependency_sets::DependencySetsError;
+use dx_error::EXIT_INFRA;
 use dx_error::code::{Cause, ErrorCode};
 use dx_output::{
     Excerpt, FailureFacts, FinishedCounts, OutputMode, command_finished, failure_event,
@@ -18,33 +18,13 @@ use std::panic::PanicHookInfo;
 use std::sync::OnceLock;
 use std::thread;
 
-pub const CODE_INVALID_ARGUMENTS: &str = ErrorCode::InvalidArguments.name();
-pub const CODE_INVALID_CONFIG: &str = ErrorCode::InvalidConfig.name();
-pub const CODE_INVALID_SCOPE: &str = ErrorCode::InvalidScope.name();
-pub const CODE_NO_OWNER: &str = ErrorCode::NoOwner.name();
-pub const CODE_NO_TESTS: &str = ErrorCode::NoTests.name();
-pub const CODE_NOT_DEPLOYABLE: &str = ErrorCode::NotDeployable.name();
-pub const CODE_QUERY_LAUNCH_FAILED: &str = ErrorCode::QueryLaunchFailed.name();
-pub const CODE_QUERY_FAILED: &str = ErrorCode::QueryFailed.name();
-pub const CODE_BAZEL_FAILED: &str = ErrorCode::BazelFailed.name();
-pub const CODE_TESTS_FAILED: &str = ErrorCode::TestsFailed.name();
-pub const CODE_APPLICATION_FAILED: &str = ErrorCode::ApplicationFailed.name();
-pub const CODE_ANALYSIS_FAILED: &str = ErrorCode::AnalysisFailed.name();
-pub const CODE_DISK_FULL: &str = ErrorCode::DiskFull.name();
-pub const CODE_SERVER_CRASHED: &str = ErrorCode::ServerCrashed.name();
-pub const CODE_SERVER_OUT_OF_MEMORY: &str = ErrorCode::ServerOutOfMemory.name();
-pub const CODE_LOCKFILE_DRIFT: &str = ErrorCode::LockfileDrift.name();
-pub const CODE_STALE_GENERATED: &str = ErrorCode::StaleGenerated.name();
-pub const CODE_FETCH_FAILED: &str = ErrorCode::FetchFailed.name();
-pub const CODE_NO_TOOLCHAIN: &str = ErrorCode::NoToolchain.name();
-pub const CODE_MODULE_NOT_FOUND: &str = ErrorCode::ModuleNotFound.name();
-pub const CODE_PATH_TOO_LONG: &str = ErrorCode::PathTooLong.name();
+const BAZEL_QUERY_FAILED: i32 = 7;
 
 static USAGE_COMMAND: OnceLock<Command> = OnceLock::new();
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Failure {
-    pub code: String,
+    pub code: ErrorCode,
     pub excerpt: Option<Box<Excerpt>>,
     pub exit: i32,
     pub message: String,
@@ -57,15 +37,15 @@ pub struct Failure {
 impl Failure {
     #[inline]
     #[must_use]
-    pub fn cause(&self) -> Cause {
-        Cause::of(&self.code)
+    pub const fn cause(&self) -> Cause {
+        self.code.cause()
     }
 
     #[inline]
     #[must_use]
-    pub fn new(code: &str, message: &str, exit: i32) -> Self {
+    pub fn new(code: ErrorCode, message: &str, exit: i32) -> Self {
         Self {
-            code: code.to_owned(),
+            code,
             message: message.to_owned(),
             exit,
             status: None,
@@ -79,10 +59,13 @@ impl Failure {
     #[inline]
     #[must_use]
     pub fn dependency_sets(error: &DependencySetsError) -> Self {
-        let code = match *error {
+        let (code, exit) = match *error {
+            DependencySetsError::Read { .. } => (ErrorCode::IoFailed, EXIT_INFRA),
             DependencySetsError::InvalidPackage { .. }
             | DependencySetsError::NoOwningSet { .. }
-            | DependencySetsError::UnknownSelector { .. } => CODE_INVALID_ARGUMENTS,
+            | DependencySetsError::UnknownSelector { .. } => {
+                (ErrorCode::InvalidArguments, pre_exec_code())
+            }
             DependencySetsError::ConflictingOwnership { .. }
             | DependencySetsError::DuplicateName { .. }
             | DependencySetsError::EscapingPath { .. }
@@ -96,36 +79,30 @@ impl Failure {
             | DependencySetsError::Module { .. }
             | DependencySetsError::NotUtf8 { .. }
             | DependencySetsError::OutsideWorkspace { .. }
-            | DependencySetsError::Read { .. }
             | DependencySetsError::StaleLock { .. }
             | DependencySetsError::UnsupportedCargoHub { .. }
             | DependencySetsError::UnsupportedGoLayout { .. }
             | DependencySetsError::UnsupportedMavenHub { .. }
             | DependencySetsError::UnsupportedNpmLayout { .. }
-            | DependencySetsError::UnsupportedSettings { .. } => CODE_INVALID_CONFIG,
+            | DependencySetsError::UnsupportedSettings { .. } => {
+                (ErrorCode::InvalidConfig, pre_exec_code())
+            }
         };
-        Self::new(code, &error.to_string(), pre_exec_code())
+        Self::new(code, &error.to_string(), exit)
     }
 
     #[inline]
     #[must_use]
     pub fn invalid_arguments(message: &str) -> Self {
-        Self::new(CODE_INVALID_ARGUMENTS, message, pre_exec_code())
+        Self::new(ErrorCode::InvalidArguments, message, pre_exec_code())
     }
 
     #[inline]
     #[must_use]
     pub fn resolve(error: &ResolveError) -> Self {
         let (code, exit) = match error {
-            ResolveError::QueryFailed {
-                failure: QueryFailure::Launch { .. },
-                ..
-            } => (CODE_QUERY_LAUNCH_FAILED, operational_code()),
-            ResolveError::QueryFailed {
-                failure: QueryFailure::Prepare { .. },
-                ..
-            }
-            | ResolveError::EmptyScope
+            ResolveError::QueryFailed { failure, .. } => query_outcome(failure),
+            ResolveError::EmptyScope
             | ResolveError::RelativeLabel { .. }
             | ResolveError::ExternalScope { .. }
             | ResolveError::OutsideWorkspace { .. }
@@ -137,20 +114,15 @@ impl Failure {
             | ResolveError::ChooseRunnable { .. }
             | ResolveError::DeployCount { .. }
             | ResolveError::DeployScope { .. }
-            | ResolveError::AllExcluded { .. } => (CODE_INVALID_SCOPE, pre_exec_code()),
-            ResolveError::QueryFailed {
-                failure: QueryFailure::DiskFull { status, .. },
-                ..
-            } => (CODE_DISK_FULL, *status),
-            ResolveError::QueryFailed { .. } => (CODE_QUERY_FAILED, pre_exec_code()),
-            ResolveError::NoOwner { .. } => (CODE_NO_OWNER, pre_exec_code()),
-            ResolveError::NoTests { .. } => (CODE_NO_TESTS, operational_code()),
-            ResolveError::NoRunnable { .. } => (ErrorCode::NoRunnable.name(), operational_code()),
+            | ResolveError::AllExcluded { .. } => (ErrorCode::InvalidScope, pre_exec_code()),
+            ResolveError::NoOwner { .. } => (ErrorCode::NoOwner, pre_exec_code()),
+            ResolveError::NoTests { .. } => (ErrorCode::NoTests, operational_code()),
+            ResolveError::NoRunnable { .. } => (ErrorCode::NoRunnable, pre_exec_code()),
             ResolveError::AmbiguousRunnable { .. } => {
-                (ErrorCode::AmbiguousRunnable.name(), operational_code())
+                (ErrorCode::AmbiguousRunnable, pre_exec_code())
             }
-            ResolveError::NotDeployable { .. } => (CODE_NOT_DEPLOYABLE, pre_exec_code()),
-            ResolveError::Config { .. } => (CODE_INVALID_CONFIG, pre_exec_code()),
+            ResolveError::NotDeployable { .. } => (ErrorCode::NotDeployable, pre_exec_code()),
+            ResolveError::Config { .. } => (ErrorCode::InvalidConfig, pre_exec_code()),
         };
         let mut failure = Self::new(code, &error.to_string(), exit);
         failure.phase = Some("resolve");
@@ -165,7 +137,7 @@ impl Failure {
                     .as_ref()
                     .and_then(|kept| bazel_hint::starlark_fail(&kept.text))
                 {
-                    hint.code.clone_into(&mut failure.code);
+                    failure.code = ErrorCode::StarlarkFail;
                     failure.next = Some(plain_step(&hint.next).to_owned());
                 }
             }
@@ -204,7 +176,7 @@ impl Failure {
     }
 
     fn shows_usage(&self) -> bool {
-        self.usage && self.code == CODE_INVALID_ARGUMENTS && self.exit == pre_exec_code()
+        self.usage && self.code == ErrorCode::InvalidArguments && self.exit == pre_exec_code()
     }
 
     #[inline]
@@ -222,15 +194,33 @@ impl Failure {
     }
 }
 
-fn code_hint(code: &str) -> Option<String> {
-    bazel_hint::recorded()
-        .filter(|hint| hint.code == code)
-        .map(|hint| hint.next)
-        .or_else(|| guidance::next_action(code).map(str::to_owned))
+const fn query_outcome(failure: &QueryFailure) -> (ErrorCode, i32) {
+    match *failure {
+        QueryFailure::DiskFull { status, .. } => (ErrorCode::DiskFull, status),
+        QueryFailure::Exit {
+            status: Some(status),
+            ..
+        } if status > BAZEL_QUERY_FAILED => (ErrorCode::QueryFailed, status),
+        QueryFailure::Exit {
+            status: Some(_), ..
+        } => (ErrorCode::QueryFailed, pre_exec_code()),
+        QueryFailure::Exit { status: None, .. } | QueryFailure::Output { .. } => {
+            (ErrorCode::QueryFailed, operational_code())
+        }
+        QueryFailure::Launch { .. } => (ErrorCode::QueryLaunchFailed, operational_code()),
+        QueryFailure::Options { .. } => (ErrorCode::InvalidScope, pre_exec_code()),
+        QueryFailure::Prepare { .. } => (ErrorCode::QueryFailed, EXIT_INFRA),
+    }
 }
 
-pub(crate) fn code_step(code: &str) -> Option<String> {
-    code_hint(code).map(|hint| plain_step(&hint).to_owned())
+fn code_hint(code: ErrorCode) -> String {
+    bazel_hint::recorded()
+        .filter(|hint| hint.code == code)
+        .map_or_else(|| code.next().to_owned(), |hint| hint.next)
+}
+
+pub(crate) fn code_step(code: ErrorCode) -> String {
+    plain_step(&code_hint(code)).to_owned()
 }
 
 pub(crate) fn plain_step(hint: &str) -> &str {
@@ -238,14 +228,15 @@ pub(crate) fn plain_step(hint: &str) -> &str {
 }
 
 fn next_hint(failure: &Failure) -> Option<String> {
-    if failure.code == CODE_INVALID_ARGUMENTS {
+    if failure.code == ErrorCode::InvalidArguments {
         return None;
     }
-    failure
-        .next
-        .as_ref()
-        .map(|next| format!("next: {next}"))
-        .or_else(|| code_hint(&failure.code))
+    Some(
+        failure
+            .next
+            .as_ref()
+            .map_or_else(|| code_hint(failure.code), |next| format!("next: {next}")),
+    )
 }
 
 fn next_step(failure: &Failure) -> Option<String> {
@@ -262,14 +253,14 @@ pub fn error_event_of(failure: &Failure) -> Result<serde_json::Value, i32> {
         excerpt: failure.excerpt.as_deref(),
         next: next.as_deref(),
     };
-    failure_event(&failure.code, &failure.message, failure.phase, &facts)
+    failure_event(failure.code, &failure.message, failure.phase, &facts)
         .or_else(|error| {
             failure_event(
-                CODE_INVALID_RESULT,
+                ErrorCode::InvalidResult,
                 &error.to_string(),
                 failure.phase,
                 &FailureFacts {
-                    cause: Cause::of(CODE_INVALID_RESULT).name(),
+                    cause: ErrorCode::InvalidResult.cause().name(),
                     status: failure.status,
                     excerpt: None,
                     next: None,
@@ -307,25 +298,43 @@ fn usage_text() -> String {
     }
 }
 
+fn cancellation(signo: i32) -> Failure {
+    Failure::new(
+        ErrorCode::Cancelled,
+        &format!("stopped by signal {signo}"),
+        interrupted_code(signo),
+    )
+    .without_usage()
+}
+
+#[inline]
+#[must_use]
+pub fn stopped_bazel() -> Failure {
+    interrupted().map_or_else(
+        || {
+            Failure::new(
+                ErrorCode::BazelSignalled,
+                "Bazel terminated by signal",
+                operational_code(),
+            )
+        },
+        cancellation,
+    )
+}
+
 #[inline]
 pub fn cancel(output: OutputMode, out: &mut dyn Write, err: &mut dyn Write, signo: i32) -> i32 {
+    let failure = cancellation(signo);
     dx_output::write_stderr(
         err,
-        format_args!("dx: cancelled: stopped by signal {signo}\n"),
+        format_args!("dx: {}: {}\n", failure.code.name(), failure.message),
     );
-    let exit = interrupted_code(signo);
-    if output == OutputMode::Json {
-        let failure = Failure::new(
-            ErrorCode::Cancelled.name(),
-            &format!("stopped by signal {signo}"),
-            exit,
-        )
-        .without_usage();
-        if let Err(code) = emit_failure_events(out, &failure) {
-            return code;
-        }
+    if output == OutputMode::Json
+        && let Err(code) = emit_failure_events(out, &failure)
+    {
+        return code;
     }
-    exit
+    failure.exit
 }
 
 fn panic_message(info: &PanicHookInfo<'_>) -> String {
@@ -342,7 +351,7 @@ fn panic_message(info: &PanicHookInfo<'_>) -> String {
 }
 
 fn write_panic_events(out: &mut dyn Write, message: &str) {
-    let failure = Failure::new(ErrorCode::InternalError.name(), message, 101).without_usage();
+    let failure = Failure::new(ErrorCode::InternalError, message, 101).without_usage();
     emit_failure_events(out, &failure).unwrap_or(());
 }
 
@@ -380,12 +389,12 @@ pub fn report_failure(
     if let Some(signo) = interrupted() {
         return cancel(output, out, err, signo);
     }
-    if failure.code == CODE_INVALID_ARGUMENTS {
+    if failure.code == ErrorCode::InvalidArguments {
         dx_output::write_stderr(err, format_args!("dx: {}\n", failure.message));
     } else {
         dx_output::write_stderr(
             err,
-            format_args!("dx: {}: {}\n", failure.code, failure.message),
+            format_args!("dx: {}: {}\n", failure.code.name(), failure.message),
         );
     }
     if let Some(excerpt) = failure.excerpt.as_ref() {
@@ -410,10 +419,8 @@ pub fn report_failure(
 }
 
 #[inline]
-pub fn report_next(err: &mut dyn Write, code: &str) {
-    if let Some(next) = guidance::next_action(code) {
-        dx_output::write_stderr(err, format_args!("{next}\n"));
-    }
+pub fn report_next(err: &mut dyn Write, code: ErrorCode) {
+    dx_output::write_stderr(err, format_args!("{}\n", code.next()));
 }
 
 #[inline]
@@ -422,7 +429,7 @@ pub fn report_problems(err: &mut dyn Write, code: ErrorCode, problems: &[String]
         dx_output::write_stderr(err, format_args!("dx: {}: {problem}\n", code.name()));
     }
     if !problems.is_empty() {
-        report_next(err, code.name());
+        report_next(err, code);
     }
 }
 
@@ -453,13 +460,13 @@ mod tests {
         write_panic_hint(&mut err);
         let text = String::from_utf8(err).unwrap();
         assert!(text.contains("issues/new?template=bug_report.md"));
-        assert!(text.contains("dx version"));
+        assert!(text.contains("dx --version"));
     }
 
     #[test]
     fn a_reported_code_carries_its_cause_and_next_step_in_text_and_json() {
         for &code in ErrorCode::ALL {
-            let failure = Failure::new(code.name(), "x", 1);
+            let failure = Failure::new(code, "x", 1);
             let event = error_event_of(&failure).unwrap();
             assert_eq!(event["code"], code.name());
             assert_eq!(event["cause"], code.cause().name());
@@ -485,8 +492,29 @@ mod tests {
                 Some(code.next().to_owned())
             );
         }
-        let plain = Failure::new("no_such_code", "x", 1);
-        assert!(error_event_of(&plain).unwrap().get("next").is_none());
+    }
+
+    #[test]
+    fn a_dependency_set_file_dx_cannot_read_is_not_a_config_error() {
+        let (detail, rel) = ("d".to_owned(), "MODULE.bazel".to_owned());
+        for (error, code, exit) in [
+            (
+                DependencySetsError::Read {
+                    detail: detail.clone(),
+                    rel: rel.clone(),
+                },
+                ErrorCode::IoFailed,
+                3i32,
+            ),
+            (
+                DependencySetsError::InvalidToml { detail, rel },
+                ErrorCode::InvalidConfig,
+                2i32,
+            ),
+        ] {
+            let failure = Failure::dependency_sets(&error);
+            assert_eq!((failure.code, failure.exit), (code, exit), "{error}");
+        }
     }
 
     #[test]
@@ -550,7 +578,7 @@ mod tests {
     #[test]
     fn a_scope_failure_prints_no_usage() {
         let (mut out, mut err) = (Vec::new(), Vec::new());
-        let failure = Failure::new(CODE_INVALID_SCOPE, "bad scope", pre_exec_code());
+        let failure = Failure::new(ErrorCode::InvalidScope, "bad scope", pre_exec_code());
         let _unused1 = report_failure(
             OutputMode::Text { quiet: false },
             &mut out,
@@ -573,12 +601,12 @@ mod tests {
     #[test]
     fn an_unbuildable_failure_writes_one_invalid_result_and_one_finished() {
         let mut out = Vec::new();
-        let failure = Failure::new(CODE_INVALID_SCOPE, "", pre_exec_code());
+        let failure = Failure::new(ErrorCode::InvalidScope, "", pre_exec_code());
         assert_eq!(emit_failure_events(&mut out, &failure), Ok(()));
         let written = events(&out);
         assert_eq!(written.len(), 2, "{written:?}");
         assert_eq!(written[0]["event"], "error");
-        assert_eq!(written[0]["code"], CODE_INVALID_RESULT);
+        assert_eq!(written[0]["code"], ErrorCode::InvalidResult.name());
         assert_eq!(written[1]["event"], "command_finished");
         assert_eq!(written[1]["exit_code"], pre_exec_code());
     }
@@ -599,7 +627,7 @@ mod tests {
             excerpt: None,
         });
         let failure = Failure::resolve(&error);
-        assert_eq!(failure.code, CODE_DISK_FULL);
+        assert_eq!(failure.code, ErrorCode::DiskFull);
         assert_eq!(failure.exit, 36i32);
         assert_eq!(failure.status, Some(36i32));
         assert_eq!(failure.phase, Some("resolve"));
@@ -616,20 +644,20 @@ mod tests {
             status: Some(7i32),
             excerpt: Some(excerpt.clone()),
         }));
-        assert_eq!(failure.code, "query_failed");
+        assert_eq!(failure.code.name(), "query_failed");
         assert_eq!(failure.status, Some(7i32));
         assert_eq!(failure.excerpt.as_deref(), Some(&excerpt));
         assert_eq!(failure.exit, pre_exec_code());
         let launch = Failure::resolve(&query_error(QueryFailure::Launch {
             detail: "not found".to_owned(),
         }));
-        assert_eq!(launch.code, "query_launch_failed");
+        assert_eq!(launch.code.name(), "query_launch_failed");
         assert_eq!(launch.status, None);
         assert_eq!(launch.exit, operational_code());
         let scope = Failure::resolve(&ResolveError::PathNotFound {
             scope: "x.py".to_owned(),
         });
-        assert_eq!(scope.code, "invalid_scope");
+        assert_eq!(scope.code.name(), "invalid_scope");
         assert_eq!(scope.cause(), Cause::Input);
         assert_eq!(scope.exit, pre_exec_code());
     }
@@ -644,7 +672,7 @@ mod tests {
             status: Some(7i32),
             excerpt: Some(excerpt.clone()),
         }));
-        assert_eq!(failure.code, "starlark_fail");
+        assert_eq!(failure.code.name(), "starlark_fail");
         assert_eq!(failure.excerpt.as_deref(), Some(&excerpt));
         assert_eq!(failure.exit, pre_exec_code());
         let event = error_event_of(&failure).expect("event");
@@ -654,7 +682,7 @@ mod tests {
     }
 
     #[test]
-    fn resolve_failures_split_operational_from_scope_exits() {
+    fn resolve_failures_exit_by_who_has_to_act() {
         let operational = operational_code();
         let usage = pre_exec_code();
         assert_ne!(operational, usage);
@@ -687,14 +715,14 @@ mod tests {
                     scopes: vec!["a".to_owned()],
                 },
                 "no_runnable",
-                operational,
+                usage,
             ),
             (
                 ResolveError::AmbiguousRunnable {
                     candidates: vec!["//a:one".to_owned(), "//a:two".to_owned()],
                 },
                 "ambiguous_runnable",
-                operational,
+                usage,
             ),
             (
                 query_error(QueryFailure::Launch {
@@ -711,13 +739,54 @@ mod tests {
                 "query_failed",
                 usage,
             ),
+            (
+                query_error(QueryFailure::Exit {
+                    status: Some(7i32),
+                    excerpt: None,
+                }),
+                "query_failed",
+                usage,
+            ),
+            (
+                query_error(QueryFailure::Exit {
+                    status: Some(37i32),
+                    excerpt: None,
+                }),
+                "query_failed",
+                37,
+            ),
+            (
+                query_error(QueryFailure::Exit {
+                    status: None,
+                    excerpt: None,
+                }),
+                "query_failed",
+                operational,
+            ),
+            (
+                query_error(QueryFailure::Output {
+                    detail: "query output is not UTF-8".to_owned(),
+                }),
+                "query_failed",
+                operational,
+            ),
+            (
+                query_error(QueryFailure::Options {
+                    detail: "x".to_owned(),
+                }),
+                "invalid_scope",
+                usage,
+            ),
+            (
+                query_error(QueryFailure::Prepare {
+                    detail: "cannot write the query file".to_owned(),
+                }),
+                "query_failed",
+                EXIT_INFRA,
+            ),
         ] {
             let failure = Failure::resolve(&error);
-            assert_eq!(
-                (failure.code.as_str(), failure.exit),
-                (code, exit),
-                "{error}"
-            );
+            assert_eq!((failure.code.name(), failure.exit), (code, exit), "{error}");
         }
     }
 
@@ -758,7 +827,7 @@ mod tests {
     fn scope_failures_show_one_line_and_text_mode_keeps_stdout_empty() {
         let mut out = Vec::new();
         let mut err = Vec::new();
-        let failure = Failure::new("invalid_scope", "unknown path", pre_exec_code());
+        let failure = Failure::new(ErrorCode::InvalidScope, "unknown path", pre_exec_code());
         let code = report_failure(
             OutputMode::Text { quiet: false },
             &mut out,
@@ -777,7 +846,7 @@ mod tests {
 
     #[test]
     fn a_truncated_excerpt_is_marked_on_stderr() {
-        let mut failure = Failure::new("query_failed", "query failed", pre_exec_code());
+        let mut failure = Failure::new(ErrorCode::QueryFailed, "query failed", pre_exec_code());
         failure.excerpt = Some(Box::new(Excerpt {
             text: "ERROR: tail".to_owned(),
             truncated: true,
@@ -798,7 +867,7 @@ mod tests {
 
     #[test]
     fn a_closed_stdout_ends_the_failure_with_the_broken_pipe_exit() {
-        let failure = Failure::new("collection_failed", "boom", operational_code());
+        let failure = Failure::new(ErrorCode::CollectionFailed, "boom", operational_code());
         let code = report_failure(OutputMode::Json, &mut BrokenPipe, &mut Vec::new(), &failure);
         assert_eq!(code, broken_pipe_code());
     }

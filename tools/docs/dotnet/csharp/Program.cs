@@ -11,6 +11,7 @@ using System.Text.Json;
 using System.Text.RegularExpressions;
 using Docfx.Common;
 using Docfx.Dotnet;
+using Dx.Docs.DotnetSdk;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 
@@ -26,6 +27,7 @@ public static class Program
         public List<string> Srcs = new List<string>();
         public List<string> Defines = new List<string>();
         public bool AllowUnsafe;
+        public bool NullableAnnotations;
         public List<string> References = new List<string>();
         public List<string> FrameworkRefs = new List<string>();
         public string OwnRef = "";
@@ -98,6 +100,7 @@ public static class Program
         context.Srcs = Strings(root, "srcs");
         context.Defines = Strings(root, "defines");
         context.AllowUnsafe = root.GetProperty("allow_unsafe_blocks").GetBoolean();
+        context.NullableAnnotations = root.GetProperty("nullable_annotations").GetBoolean();
         context.References = DependencyRefs(root);
         context.FrameworkRefs = Strings(root, "framework_refs");
         context.OwnRef = root.GetProperty("own_ref").GetString();
@@ -155,6 +158,10 @@ public static class Program
             throw new Failure("the library has no C# sources");
         }
         string root = Path.GetFullPath(scratch);
+        if (Directory.Exists(root))
+        {
+            Directory.Delete(root, true);
+        }
         string work = Path.Combine(root, "work");
         string api = Path.Combine(root, "api");
         Directory.CreateDirectory(work);
@@ -162,12 +169,12 @@ public static class Program
         string fakeRoot = Path.Combine(Path.GetTempPath(), "dx-csharp-api-" + Environment.ProcessId.ToString(CultureInfo.InvariantCulture));
         try
         {
-            FakeSdk(fakeRoot, context.FrameworkRefs);
+            ReferenceSdk.Create(fakeRoot, context.FrameworkRefs);
             Environment.SetEnvironmentVariable("DOTNET_ROOT", fakeRoot);
             Environment.SetEnvironmentVariable("PATH", fakeRoot + Path.PathSeparator + Environment.GetEnvironmentVariable("PATH"));
             string cwd = Directory.GetCurrentDirectory();
             string configPath = Path.Combine(work, "docfx.json");
-            File.WriteAllText(configPath, DocfxConfig(context, cwd, api), new UTF8Encoding(false));
+            File.WriteAllText(configPath, DocfxConfig(context, CopySources(context, Path.Combine(work, "src")), cwd, api), new UTF8Encoding(false));
             Logger.ResetCount();
             DiagnosticListener listener = new DiagnosticListener();
             Logger.RegisterListener(listener);
@@ -196,8 +203,7 @@ public static class Program
                 {
                     Directory.Delete(fakeRoot, true);
                 }
-                Directory.Delete(work, true);
-                Directory.Delete(api, true);
+                Directory.Delete(root, true);
             }
             catch (IOException)
             {
@@ -205,35 +211,22 @@ public static class Program
         }
     }
 
-    private static void FakeSdk(string fakeRoot, List<string> frameworkRefs)
+    // Why: docfx compiles the sources itself and has no setting for the nullable context, so each copy states it.
+    // CS8632 is off because #nullable restore goes back to docfx's own default, which is disabled.
+    private static string CopySources(Context context, string directory)
     {
-        if (frameworkRefs.Count == 0)
+        Directory.CreateDirectory(directory);
+        string nullable = context.NullableAnnotations ? "enable" : "disable";
+        for (int i = 0; i < context.Srcs.Count; i++)
         {
-            throw new Failure("the library has no framework reference assemblies");
+            string src = context.Srcs[i];
+            string head = "#nullable " + nullable + " annotations\n#pragma warning disable CS8632\n#line 1 \"" + src.Replace('\\', '/') + "\"\n";
+            File.WriteAllText(Path.Combine(directory, i.ToString(CultureInfo.InvariantCulture) + ".cs"), head + File.ReadAllText(src), new UTF8Encoding(false));
         }
-        Directory.CreateDirectory(fakeRoot);
-        string host = Path.Combine(fakeRoot, OperatingSystem.IsWindows() ? "dotnet.exe" : "dotnet");
-        File.WriteAllBytes(host, new byte[0]);
-        if (!OperatingSystem.IsWindows())
-        {
-            File.SetUnixFileMode(host, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute | UnixFileMode.GroupRead | UnixFileMode.GroupExecute | UnixFileMode.OtherRead | UnixFileMode.OtherExecute);
-        }
-        string runtime = Environment.Version.ToString(2);
-        string refDirectory = Path.Combine(fakeRoot, "packs", "Microsoft.NETCore.App.Ref", runtime + ".0", "ref", "net" + runtime);
-        Directory.CreateDirectory(refDirectory);
-        foreach (string reference in frameworkRefs)
-        {
-            string target = Path.Combine(refDirectory, Path.GetFileName(reference));
-            if (File.Exists(target))
-            {
-                continue;
-            }
-            // Why: File.Copy keeps the read-only attribute of the input, and Windows refuses to delete a read-only file.
-            File.WriteAllBytes(target, File.ReadAllBytes(Path.GetFullPath(reference)));
-        }
+        return directory;
     }
 
-    private static string DocfxConfig(Context context, string cwd, string api)
+    private static string DocfxConfig(Context context, string sources, string cwd, string api)
     {
         using MemoryStream stream = new MemoryStream();
         using (Utf8JsonWriter writer = new Utf8JsonWriter(stream))
@@ -241,7 +234,7 @@ public static class Program
             writer.WriteStartObject();
             writer.WriteStartArray("metadata");
             writer.WriteStartObject();
-            WriteMapping(writer, "src", cwd, context.Srcs);
+            WriteMapping(writer, "src", sources, new List<string> { "*.cs" });
             if (context.References.Count > 0)
             {
                 WriteMapping(writer, "references", cwd, context.References);

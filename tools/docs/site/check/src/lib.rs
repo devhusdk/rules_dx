@@ -7,8 +7,6 @@ pub mod rendered;
 #[path = "lib_tests.rs"]
 mod lib_tests;
 use alloc::collections::{BTreeMap, BTreeSet};
-use core::error::Error;
-use core::fmt;
 use core::fmt::Display;
 use std::path::Path;
 
@@ -26,107 +24,46 @@ pub struct Inputs {
     pub shards: Vec<String>,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
 pub enum ArgsError {
-    MissingValue {
-        flag: String,
-        operand: &'static str,
-    },
+    #[error("{flag} needs a {operand}")]
+    MissingValue { flag: String, operand: &'static str },
+    #[error("{flag} {operand} is required")]
     Required {
         flag: &'static str,
         operand: &'static str,
     },
-    Unknown {
-        flag: String,
-    },
+    #[error("unknown argument '{flag}'")]
+    Unknown { flag: String },
 }
 
-impl Display for ArgsError {
-    #[inline]
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match *self {
-            Self::MissingValue { ref flag, operand } => write!(f, "{flag} needs a {operand}"),
-            Self::Unknown { ref flag } => write!(f, "unknown argument '{flag}'"),
-            Self::Required { flag, operand } => write!(f, "{flag} {operand} is required"),
-        }
-    }
-}
-
-impl Error for ArgsError {}
-
-#[derive(Debug)]
+#[derive(Debug, thiserror::Error)]
 pub enum CheckError {
-    DanglingAnchor {
-        target: String,
-    },
-    DanglingFragment {
-        target: String,
-    },
-    DanglingLink {
-        target: String,
-    },
+    #[error("dangling anchor '{target}'")]
+    DanglingAnchor { target: String },
+    #[error("dangling fragment '{target}'")]
+    DanglingFragment { target: String },
+    #[error("dangling link '{target}'")]
+    DanglingLink { target: String },
+    #[error("empty link target")]
     EmptyLinkTarget,
+    #[error("shard '{path}' is not a valid DocIr shard: {error}")]
     InvalidShard {
         path: String,
         error: documentation_ir::Error,
     },
-    MissingApiPage {
-        id: String,
-    },
+    #[error("missing API page for {id}")]
+    MissingApiPage { id: String },
+    #[error("book has no title")]
     NoBookTitle,
+    #[error("shard names no symbols")]
     NoSymbols,
-    ProseTitle {
-        path: String,
-    },
+    #[error("prose missing title '{path}'")]
+    ProseTitle { path: String },
+    #[error(transparent)]
     Read(PathIoError),
-    RecordUrl {
-        url: String,
-    },
-}
-
-impl Display for CheckError {
-    #[inline]
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match *self {
-            Self::Read(ref error) => error.fmt(f),
-            Self::NoBookTitle => f.write_str("book has no title"),
-            Self::ProseTitle { ref path } => write!(f, "prose missing title '{path}'"),
-            Self::InvalidShard {
-                ref path,
-                ref error,
-            } => {
-                write!(f, "shard '{path}' is not a valid DocIr shard: {error}")
-            }
-            Self::NoSymbols => f.write_str("shard names no symbols"),
-            Self::MissingApiPage { ref id } => write!(f, "missing API page for {id}"),
-            Self::RecordUrl { ref url } => {
-                write!(f, "search record url '{url}' has no rendered page")
-            }
-            Self::EmptyLinkTarget => f.write_str("empty link target"),
-            Self::DanglingAnchor { ref target } => write!(f, "dangling anchor '{target}'"),
-            Self::DanglingLink { ref target } => write!(f, "dangling link '{target}'"),
-            Self::DanglingFragment { ref target } => write!(f, "dangling fragment '{target}'"),
-        }
-    }
-}
-
-impl Error for CheckError {
-    #[inline]
-    fn source(&self) -> Option<&(dyn Error + 'static)> {
-        match *self {
-            Self::Read(ref error) => Some(error),
-            Self::NoBookTitle
-            | Self::ProseTitle { .. }
-            | Self::InvalidShard { .. }
-            | Self::NoSymbols
-            | Self::MissingApiPage { .. }
-            | Self::RecordUrl { .. }
-            | Self::EmptyLinkTarget
-            | Self::DanglingAnchor { .. }
-            | Self::DanglingLink { .. }
-            | Self::DanglingFragment { .. } => None,
-        }
-    }
+    #[error("search record url '{url}' has no rendered page")]
+    RecordUrl { url: String },
 }
 
 struct Site {
@@ -498,20 +435,8 @@ fn route_under(root: &str, path: &str) -> String {
 }
 
 fn resolve_route(from: &str, target: &str) -> Option<String> {
-    let mut parts: Vec<&str> = match from.rsplit_once('/') {
-        Some((dir, _)) => dir.split('/').collect(),
-        None => Vec::new(),
-    };
-    for segment in target.split('/') {
-        match segment {
-            "" | "." => {}
-            ".." => {
-                let _unused9 = parts.pop()?;
-            }
-            other => parts.push(other),
-        }
-    }
-    Some(parts.join("/"))
+    let dir = from.rsplit_once('/').map_or("", |(dir, _)| dir);
+    dx_path_core::join_relative(dir, target)
 }
 
 fn anchor_name(line: &str) -> String {

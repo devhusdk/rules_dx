@@ -1,5 +1,5 @@
 use strict;
-use warnings;
+use warnings FATAL => 'all';
 use JSON::PP ();
 use Pod::Text ();
 

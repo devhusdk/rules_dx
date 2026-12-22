@@ -53,6 +53,16 @@ impl StagedFile {
     }
 
     #[inline]
+    pub fn commit_new(self) -> io::Result<bool> {
+        let sealed = seal(self.staging, Durability::Unsynced)?;
+        match sealed.persist_noclobber(long_path(&self.dest)?) {
+            Ok(()) => Ok(true),
+            Err(refused) if refused.error.kind() == io::ErrorKind::AlreadyExists => Ok(false),
+            Err(refused) => Err(refused.error),
+        }
+    }
+
+    #[inline]
     pub fn create(dest: &Path) -> io::Result<Self> {
         let staging = staging_for(dest)?;
         #[cfg(unix)]
@@ -234,6 +244,12 @@ pub fn write_scratch(path: &Path, content: &[u8]) -> io::Result<()> {
     write_staged(path, content, Durability::Unsynced)
 }
 
+#[must_use]
+#[inline]
+pub fn holds(path: &Path, content: &[u8]) -> bool {
+    fs::read(path).is_ok_and(|found| found == content)
+}
+
 #[inline]
 pub fn write_atomic_all(files: &[(&Path, &[u8])]) -> Result<(), (PathBuf, io::Error)> {
     let mut staged = Vec::with_capacity(files.len());
@@ -303,7 +319,14 @@ fn persist(
     durability: Durability,
 ) -> io::Result<()> {
     let sealed = seal(staging, durability)?;
-    sealed.persist(long_path(dest)?).map_err(|err| err.error)?;
+    let target = long_path(dest)?;
+    if let Err(refused) = sealed.persist(&target) {
+        if !cfg!(windows) || !is_read_only_file(&target) {
+            return Err(refused.error);
+        }
+        dx_tool_sys::fs::make_writable(&target);
+        refused.path.persist(&target).map_err(|err| err.error)?;
+    }
     #[cfg(unix)]
     {
         if matches!(durability, Durability::Synced) {
@@ -311,6 +334,11 @@ fn persist(
         }
     }
     Ok(())
+}
+
+fn is_read_only_file(path: &Path) -> bool {
+    fs::symlink_metadata(path)
+        .is_ok_and(|metadata| metadata.is_file() && metadata.permissions().readonly())
 }
 
 fn seal(
@@ -415,14 +443,21 @@ fn long_path(path: &Path) -> io::Result<PathBuf> {
     Ok(path.to_owned())
 }
 
-#[cfg(all(test, unix))]
+#[cfg(test)]
 pub(crate) mod test_util {
     use std::fs;
-    use std::os::unix::fs::PermissionsExt as _;
     use std::path::Path;
 
+    #[cfg(unix)]
     pub(crate) fn chmod(path: &Path, mode: u32) {
+        use std::os::unix::fs::PermissionsExt as _;
         fs::set_permissions(path, fs::Permissions::from_mode(mode)).expect("chmod");
+    }
+
+    pub(crate) fn make_read_only(path: &Path) {
+        let mut permissions = fs::metadata(path).expect("metadata").permissions();
+        permissions.set_readonly(true);
+        fs::set_permissions(path, permissions).expect("read-only");
     }
 }
 

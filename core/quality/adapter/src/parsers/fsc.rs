@@ -1,5 +1,4 @@
-use super::common::code_name;
-use super::common::{FileFinding, ParseError, finding, lines};
+use super::common::{FileFinding, ParseError, as_text, finding, lines, require_error};
 use crate::ToolSeverity;
 use crate::{ColumnEncoding, TextPosition};
 
@@ -109,29 +108,23 @@ pub fn parse_fsc(
     files: &[&str],
 ) -> Result<Vec<FileFinding>, ParseError> {
     let mut findings = Vec::new();
-    let mut errors = 0usize;
     for line in lines(TOOL, output)? {
         let Some(found) = diagnostic(line) else {
             continue;
         };
-        let owner = (!found.file.is_empty())
-            .then(|| owned(found.file, files))
-            .flatten();
-        let severity = match found.severity {
-            Some(ToolSeverity::Error) => {
-                let Some(_) = owner else {
-                    return Err(ParseError::shape(
-                        TOOL,
-                        format!("error {} outside the target: {line}", found.code),
-                    ));
-                };
-                errors = errors.saturating_add(1usize);
-                ToolSeverity::Error
-            }
-            Some(severity) => severity,
-            None => ToolSeverity::Info,
+        let severity = found.severity.unwrap_or(ToolSeverity::Info);
+        let owner = if found.file.is_empty() && severity != ToolSeverity::Error {
+            files.first().copied()
+        } else {
+            owned(found.file, files)
         };
         let Some(file) = owner else {
+            if severity == ToolSeverity::Error {
+                return Err(ParseError::shape(
+                    TOOL,
+                    format!("error {} outside the target: {line}", found.code),
+                ));
+            }
             continue;
         };
         findings.push(finding(
@@ -147,12 +140,7 @@ pub fn parse_fsc(
             ColumnEncoding::Scalars,
         ));
     }
-    if code != Some(0i32) && errors == 0usize {
-        return Err(ParseError::shape(
-            TOOL,
-            format!("exit {} with no error diagnostics", code_name(code)),
-        ));
-    }
+    require_error(TOOL, &findings, code, as_text(TOOL, output)?)?;
     Ok(findings)
 }
 
@@ -228,6 +216,16 @@ mod tests {
                 .err()
                 .is_some()
         );
+    }
+
+    #[test]
+    fn an_unlocated_warning_is_on_the_first_file() {
+        let text = "warning FS2015: The 'AssemblyVersionAttribute' has been ignored because a version was given using a command line option\n";
+        let found = parse(text, 0).expect("parsed");
+        assert_eq!(found.len(), 1);
+        assert_eq!(found[0].file, FILE);
+        assert_eq!(found[0].finding.rule_id, "FS2015");
+        assert_eq!(found[0].finding.start, TextPosition::FILE);
     }
 
     #[test]

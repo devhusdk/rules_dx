@@ -18,6 +18,7 @@ pub use events::{
     operation_event, owned_file_event, quality_started, read_event, report_event, schema,
     selection_event, slot_event, status_event, summary_event, with_correlation,
 };
+pub(crate) use failures::opt_str;
 pub use failures::{
     build_failure_event, error_event, failure_event, generation_error_event, test_outcome_event,
     test_result_record,
@@ -32,7 +33,7 @@ pub use types::{
 };
 
 pub const SCHEMA_MAJOR: u64 = 4;
-pub const SCHEMA_MINOR: u64 = 7;
+pub const SCHEMA_MINOR: u64 = 8;
 
 pub const EVENTS: &[&str] = &[
     "build_failure",

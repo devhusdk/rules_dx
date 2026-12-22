@@ -42,7 +42,6 @@ pub struct PlanFindingEvent {
     pub hint: String,
     pub kind: String,
     pub line: usize,
-    pub strength: String,
     pub subject: String,
 }
 
@@ -247,6 +246,7 @@ pub struct FinishedCounts {
 #[non_exhaustive]
 pub struct PhaseWall {
     pub actions: Option<ActionCounts>,
+    pub configured_targets: Option<u64>,
     pub critical_path_ms: Option<u64>,
     pub mnemonics: Vec<MnemonicCpu>,
     pub phase: String,
@@ -259,6 +259,7 @@ impl PhaseWall {
     pub const fn new(phase: String, wall_ms: u64, actions: Option<ActionCounts>) -> Self {
         Self {
             actions,
+            configured_targets: None,
             critical_path_ms: None,
             mnemonics: Vec::new(),
             phase,
@@ -270,9 +271,11 @@ impl PhaseWall {
     #[inline]
     pub fn with_build(
         mut self,
+        configured_targets: Option<u64>,
         critical_path_ms: Option<u64>,
         mnemonics: Vec<MnemonicCpu>,
     ) -> Self {
+        self.configured_targets = configured_targets;
         self.critical_path_ms = critical_path_ms;
         self.mnemonics = mnemonics;
         self

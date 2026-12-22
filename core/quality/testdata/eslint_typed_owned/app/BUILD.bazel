@@ -1,6 +1,6 @@
 load("@bazel_skylib//rules:copy_file.bzl", "copy_file")
 load("//core/quality:native_config.bzl", "dx_tool_config")
-load("//typescript:defs.bzl", "typescript_config", "typescript_library")
+load("//typescript:defs.bzl", "typescript_binary", "typescript_config", "typescript_library", "typescript_test")
 
 package(
     default_testonly = True,
@@ -45,9 +45,50 @@ typescript_library(
     name = "app",
     srcs = ["app.ts"],
     aspect_hints = [":eslint"],
+    declaration = True,
     isolated_typecheck = False,
     tags = ["corpus"],
     transpiler = "tsc",
     tsconfig = ":tsconfig",
+    deps = [
+        "//:node_modules/clsx",
+        "//core/quality/testdata/eslint_typed_owned/dep",
+    ],
+)
+
+typescript_binary(
+    name = "app_main",
+    srcs = ["app_main.ts"],
+    aspect_hints = [":eslint"],
+    declaration = True,
+    tags = [
+        "corpus",
+        "manual",
+    ],
+    tsconfig = ":tsconfig",
     deps = ["//core/quality/testdata/eslint_typed_owned/dep"],
 )
+
+[
+    typescript_test(
+        name = name,
+        srcs = [name + ".ts"],
+        aspect_hints = [":eslint"],
+        declaration = True,
+        main = name + ".js",
+        runner = "node",
+        tags = [
+            "corpus",
+            "manual",
+        ],
+        tsconfig = ":tsconfig",
+        deps = [
+            "//:node_modules/@types/node",
+            "//core/quality/testdata/eslint_typed_owned/dep",
+        ],
+    )
+    for name in [
+        "app_test",
+        "node_test",
+    ]
+]

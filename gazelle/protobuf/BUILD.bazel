@@ -1,7 +1,7 @@
 load("@bazel_skylib//rules:build_test.bzl", "build_test")
 load("@bazel_skylib//rules:diff_test.bzl", "diff_test")
-load("@gazelle//:def.bzl", "gazelle_generation_test")
 load("@rules_go//go:def.bzl", "go_library", "go_test")
+load("//gazelle:generation.bzl", "language_generation_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
 package(default_visibility = ["//visibility:private"])
@@ -40,6 +40,7 @@ go_library(
     ],
     deps = [
         "//gazelle/common",
+        "@com_github_bazelbuild_buildtools//build",
         "@gazelle//config",
         "@gazelle//language",
         "@gazelle//repo",
@@ -49,20 +50,11 @@ go_library(
     ],
 )
 
-filegroup(
-    name = "generation_testdata",
-    srcs = glob(["testdata/**"]),
-)
-
-gazelle_generation_test(
-    name = "generation_test",
-    gazelle_binary = "@dx_gazelle//:gazelle",
-    tags = ["no-coverage"],
-    test_data = [":generation_testdata"],
-)
+language_generation_test(name = "generation_test")
 
 go_test(
     name = "protobuf_test",
+    size = "small",
     srcs = [
         "bindings_test.go",
         "naming_test.go",
@@ -70,8 +62,13 @@ go_test(
     ],
     embed = [":protobuf"],
     deps = [
+        "//gazelle/common",
+        "//gazelle/common/fixture",
         "@gazelle//config",
         "@gazelle//language",
+        "@gazelle//resolve",
+        "@gazelle//v2/label",
+        "@gazelle//v2/merger",
         "@gazelle//v2/rule",
     ],
 )
@@ -79,6 +76,7 @@ go_test(
 [
     diff_test(
         name = "roundtrip_%s_build_test" % pkg.replace("/", "_"),
+        size = "small",
         file1 = "testdata/roundtrip/gazelle/protobuf/tests/roundtrip/%s/BUILD.out" % pkg,
         file2 = "//gazelle/protobuf/tests/roundtrip/%s:BUILD.bazel" % pkg,
     )

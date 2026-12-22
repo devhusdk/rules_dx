@@ -1,4 +1,5 @@
-Upstream: none (the rules_rs change waits for exports_macros from hermeticbuild/rules_rust#134 in the rules_rust that rules_rs pins)
+Upstream: held (hermeticbuild/rules_rs)
+Why: A crate repository scans its `.rs` files and sets `exports_macros = False` on the crate when none contains `macro_export` or `decl_macro`, so dependents do not take its sources as inputs under `transitive_srcs_in_inputs`. Needs `exports_macros` from `dep_srcs_inputs.patch`
 diff --git a/rs/private/crate_repository.bzl b/rs/private/crate_repository.bzl
 --- a/rs/private/crate_repository.bzl
 +++ b/rs/private/crate_repository.bzl

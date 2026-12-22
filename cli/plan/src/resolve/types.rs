@@ -24,33 +24,6 @@ mod tests {
     }
 
     #[test]
-    fn resolve_errors_map_to_dx_error_kinds() {
-        use dx_error::{DxError, ErrorKind};
-        let kind = |error: ResolveError| DxError::from(error).kind();
-        assert_eq!(kind(ResolveError::EmptyScope), ErrorKind::Usage);
-        assert_eq!(
-            kind(ResolveError::NoTests { owners: vec![] }),
-            ErrorKind::Failure
-        );
-        let query = |failure| ResolveError::QueryFailed {
-            label: "x".to_owned(),
-            failure,
-        };
-        assert_eq!(
-            kind(query(QueryFailure::Prepare {
-                detail: String::new()
-            })),
-            ErrorKind::Usage
-        );
-        assert_eq!(
-            kind(query(QueryFailure::Launch {
-                detail: String::new()
-            })),
-            ErrorKind::Infra
-        );
-    }
-
-    #[test]
     fn launch_failure_says_how_to_install_a_missing_bazel() {
         let missing = io::Error::new(io::ErrorKind::NotFound, "no such file");
         let QueryFailure::Launch { detail } = QueryFailure::launch(&missing) else {
@@ -308,39 +281,6 @@ pub enum ResolveError {
     UnsupportedName { scope: String },
 }
 
-impl From<ResolveError> for dx_error::DxError {
-    #[inline]
-    fn from(error: ResolveError) -> Self {
-        let message = error.to_string();
-        match error {
-            ResolveError::EmptyScope
-            | ResolveError::RelativeLabel { .. }
-            | ResolveError::ExternalScope { .. }
-            | ResolveError::OutsideWorkspace { .. }
-            | ResolveError::PathNotFound { .. }
-            | ResolveError::NoTargets { .. }
-            | ResolveError::NotFileOrDir { .. }
-            | ResolveError::NotAPackage { .. }
-            | ResolveError::UnsupportedName { .. }
-            | ResolveError::DeployCount { .. }
-            | ResolveError::DeployScope { .. }
-            | ResolveError::QueryFailed {
-                failure: QueryFailure::Prepare { .. },
-                ..
-            } => Self::usage(message),
-            ResolveError::NoOwner { .. }
-            | ResolveError::NoTests { .. }
-            | ResolveError::NoRunnable { .. }
-            | ResolveError::AmbiguousRunnable { .. }
-            | ResolveError::ChooseRunnable { .. }
-            | ResolveError::NotDeployable { .. }
-            | ResolveError::Config { .. }
-            | ResolveError::AllExcluded { .. } => Self::failure(message),
-            ResolveError::QueryFailed { .. } => Self::infra(message),
-        }
-    }
-}
-
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum QueryFailure {
     #[error("{}", disk::full_message(*.status, .path, *.free))]
@@ -357,6 +297,8 @@ pub enum QueryFailure {
     },
     #[error("could not launch Bazel: {detail}")]
     Launch { detail: String },
+    #[error("{detail}")]
+    Options { detail: String },
     #[error("{detail}")]
     Output { detail: String },
     #[error("{detail}")]

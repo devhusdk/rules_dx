@@ -29,28 +29,28 @@ mod real_fix;
 
 use alloc::collections::{BTreeMap, BTreeSet};
 use core::cell::RefCell;
+use core::iter;
 use quality_finding::common::{FileFinding, ParseError};
 use std::ffi::{OsStr, OsString};
 use std::io;
 use std::path::{Path, PathBuf};
 
-use dx_path_core::host::Os;
+use dx_host::Os;
 use quality_commands::commands::{self, Invocation};
 use quality_commands::exec::{self, ChildOutput, MirrorFile};
-use quality_exec_schema::schema::{Run, Step};
+use quality_exec_schema::schema::Step;
 use quality_exec_schema::scratch::Scratch;
 use quality_exec_schema::{launcher, wrapper};
 
 use crate::RunnerError;
+use quality_parse::session::{cleaned, execution, failed, located};
 
 pub(crate) use quality_real_tools::REAL_TOOLS;
 
-pub(crate) use explicit_steps::{
-    Surroundings, checks_staged_names, reads_staged_names, reads_tool_files,
-};
-pub(crate) use pipeline::{ParsedRuns, run_real_pipeline_with_resolve, run_replayed_pipeline};
+pub(crate) use explicit_steps::{Surroundings, reads_staged_names, reads_tool_files};
+pub(crate) use pipeline::run_real_pipeline_with_resolve;
 pub(crate) use read_sources::{plans_search_paths, reads_resolves, reads_sources};
-pub(crate) use split::split_stage;
+pub(crate) use split::{is_delegated, split_stage};
 
 const BICEP_CONFIG_REL: &str = "bicepconfig.json";
 const BICEP_HOME_REL: &str = "dx-bicep/home";
@@ -111,9 +111,7 @@ pub(crate) struct RealBackend {
     argv_limit: fn(&OsStr) -> Option<usize>,
     clippy_fixes: RefCell<delegated::ClippyFixes>,
     last_stderr: RefCell<Vec<u8>>,
-    replay: Option<RefCell<split::Replay>>,
     scratch_parent: PathBuf,
-    scratch_roots: RefCell<Vec<PathBuf>>,
     shard: String,
     spawn: SpawnFn,
     tools: BTreeMap<String, RealTool>,
@@ -121,78 +119,18 @@ pub(crate) struct RealBackend {
 }
 
 impl RealBackend {
-    pub(crate) fn finish_replay(&self, producer: &str) -> Result<(), RunnerError> {
-        self.replay
-            .as_ref()
-            .map_or(Ok(()), |replay| replay.borrow().finish(producer))
-    }
-
     pub(crate) fn fresh_scratch(&self, tool_id: &str) -> Result<Scratch, RunnerError> {
-        let scratch = Scratch::create(&self.scratch_parent)
-            .map_err(|err| execution(tool_id, format!("scratch: {err}")))?;
-        let mut roots = self.scratch_roots.borrow_mut();
-        roots.push(scratch.root().to_path_buf());
-        if let Some(name) = scratch.root().file_name() {
-            roots.push(self.scratch_parent.join(name));
-        }
-        Ok(scratch)
+        Scratch::create(&self.scratch_parent)
+            .map_err(|err| execution(tool_id, format!("scratch: {err}")))
     }
 
     pub(crate) fn located(&self, err: RunnerError) -> RunnerError {
-        let (&RunnerError::ToolExecution {
-            ref tool_id,
-            ref detail,
-        }
-        | &RunnerError::ToolOutput {
-            ref tool_id,
-            ref detail,
-        }) = &err
-        else {
-            return err;
-        };
-        let mut place = Vec::new();
-        if !self.shard.is_empty() {
-            place.push(format!("shard {}", self.shard));
-        }
-        if let Some(config) = self
-            .tools
-            .get(tool_id)
-            .and_then(|tool| tool.config_rel.as_ref())
-        {
-            place.push(format!("config {config}"));
-        }
-        let mut text = detail.clone();
-        if !place.is_empty() {
-            text = format!("{text} ({})", place.join(", "));
-        }
-        let mapped = match err {
-            RunnerError::ToolExecution {
-                tool_id: failed_tool,
-                ..
-            } => RunnerError::ToolExecution {
-                tool_id: failed_tool,
-                detail: text,
-            },
-            RunnerError::ToolOutput {
-                tool_id: failed_tool,
-                ..
-            } => RunnerError::ToolOutput {
-                tool_id: failed_tool,
-                detail: text,
-            },
-            other @ (RunnerError::EmptyProducer
-            | RunnerError::UnknownCapability { .. }
-            | RunnerError::EmptyStages
-            | RunnerError::EmptyToolId { .. }
-            | RunnerError::UnknownTool { .. }
-            | RunnerError::EmptyClassIds { .. }
-            | RunnerError::EmptyStageSources { .. }
-            | RunnerError::DuplicateFile { .. }
-            | RunnerError::InvalidUtf8 { .. }
-            | RunnerError::MissingFile { .. }
-            | RunnerError::UnplaceableFinding { .. }) => other,
-        };
-        with_stderr(mapped, &self.last_stderr.borrow())
+        located(
+            err,
+            &self.shard,
+            |tool_id| self.tools.get(tool_id)?.config_rel.as_deref(),
+            &self.last_stderr.borrow(),
+        )
     }
 
     #[must_use]
@@ -201,9 +139,7 @@ impl RealBackend {
             argv_limit: commands::native_argv_limit,
             clippy_fixes: RefCell::default(),
             last_stderr: RefCell::new(Vec::new()),
-            replay: None,
             scratch_parent,
-            scratch_roots: RefCell::new(Vec::new()),
             shard: String::new(),
             spawn: unset_spawn,
             tools,
@@ -225,13 +161,6 @@ impl RealBackend {
         scratch: &Scratch,
     ) -> Result<ChildOutput, RunnerError> {
         self.last_stderr.borrow_mut().clear();
-        if let Some(replay) = self.replay.as_ref() {
-            let out = replay
-                .borrow_mut()
-                .next(tool_id, &invocation.argv, scratch.root())?;
-            self.last_stderr.borrow_mut().clone_from(&out.stderr);
-            return Ok(out);
-        }
         let cwd = scratch.root().join(&invocation.cwd_rel);
         let mut env = base_env(tool_id, tool, scratch)?;
         let socket_dir = if uses_short_socket_dir(Os::host(), tool_env::short_tmp(tool_id)) {
@@ -278,26 +207,16 @@ impl RealBackend {
         Ok(out)
     }
 
-    pub(crate) fn scratch_roots(&self) -> Vec<PathBuf> {
-        self.scratch_roots.borrow().clone()
-    }
-
     pub(crate) fn supports(&self, tool_id: &str) -> bool {
         self.tools.contains_key(tool_id)
     }
 
-    fn tool(&self, tool_id: &str) -> Result<&RealTool, RunnerError> {
+    pub(crate) fn tool(&self, tool_id: &str) -> Result<&RealTool, RunnerError> {
         self.tools
             .get(tool_id)
             .ok_or_else(|| RunnerError::UnknownTool {
                 tool_id: tool_id.to_owned(),
             })
-    }
-
-    #[must_use]
-    pub(crate) fn with_replay(mut self, runs: Vec<Run>) -> Self {
-        self.replay = Some(RefCell::new(split::Replay::new(runs)));
-        self
     }
 
     #[must_use]
@@ -395,33 +314,6 @@ fn launcher_env(tool_id: &str, binary: &Path) -> Vec<(OsString, OsString)> {
     launcher::runfiles_env(tool_env::runfiles(tool_id), &path)
 }
 
-fn execution(tool_id: &str, detail: String) -> RunnerError {
-    RunnerError::ToolExecution {
-        tool_id: tool_id.to_owned(),
-        detail,
-    }
-}
-
-fn dependency_failure(
-    tool_id: &str,
-    what: &str,
-    resolve_pairs: &[(String, PathBuf)],
-    reported: &[String],
-) -> RunnerError {
-    let mut names: Vec<String> = resolve_pairs
-        .iter()
-        .filter(|(_, absolute)| {
-            reported
-                .iter()
-                .any(|reported_name| reported_name.as_str() == absolute.to_string_lossy())
-        })
-        .map(|(workspace, _)| workspace.clone())
-        .collect();
-    names.sort();
-    names.dedup();
-    execution(tool_id, format!("{what}: {}", names.join(", ")))
-}
-
 fn missing_base(tool_id: &str) -> RunnerError {
     execution(
         tool_id,
@@ -450,9 +342,11 @@ fn parse_child(
             around: &[],
             config: None,
             cwd,
+            docs: &[],
             names,
             rels: &[],
             staged: names,
+            subject: None,
             texts: &[],
         },
     )
@@ -494,12 +388,25 @@ fn parse_read(
             around: &[],
             config: None,
             cwd: call.staged.scratch.root(),
+            docs: &[],
             names,
             rels: &[],
             staged: names,
+            subject: None,
             texts: &texts,
         },
     )
+}
+
+fn staged_texts(call: &check::CheckCall<'_>) -> Result<Vec<Vec<u8>>, RunnerError> {
+    call.staged
+        .pairs
+        .iter()
+        .map(|pair| {
+            std::fs::read(&pair.1)
+                .map_err(|err| execution(call.tool_id, format!("read {}: {err}", pair.0)))
+        })
+        .collect()
 }
 
 fn parse_staged(
@@ -508,6 +415,17 @@ fn parse_staged(
     out: ChildOutput,
     with_texts: bool,
 ) -> Result<Vec<FileFinding>, RunnerError> {
+    with_staged(call, with_texts, |batch| {
+        parse_child_in(call.tool_id, parser, out, batch)
+    })
+}
+
+fn with_staged<T>(
+    call: &check::CheckCall<'_>,
+    with_texts: bool,
+    parse: impl FnOnce(&quality_parse::Batch<'_>) -> Result<T, RunnerError>,
+) -> Result<T, RunnerError> {
+    let subject = parse_subject(call.tool_id, call.tool);
     let pairs = &call.staged.pairs;
     let owned: Vec<String> = pairs
         .iter()
@@ -516,31 +434,117 @@ fn parse_staged(
     let names: Vec<&str> = owned.iter().map(String::as_str).collect();
     let rels: Vec<&str> = pairs.iter().map(|pair| pair.0.as_str()).collect();
     let inputs = if with_texts {
-        pairs
-            .iter()
-            .map(|pair| {
-                std::fs::read(&pair.1)
-                    .map_err(|err| execution(call.tool_id, format!("read {}: {err}", pair.0)))
-            })
-            .collect::<Result<Vec<_>, _>>()?
+        staged_texts(call)?
     } else {
         Vec::new()
     };
     let texts: Vec<&[u8]> = inputs.iter().map(Vec::as_slice).collect();
-    parse_child_in(
-        call.tool_id,
-        parser,
-        out,
-        &quality_parse::Batch {
-            around: &[],
-            config: call.config.and_then(Path::to_str),
-            cwd: call.staged.scratch.root(),
-            names: &names,
-            rels: &rels,
-            staged: &names,
-            texts: &texts,
-        },
-    )
+    parse(&quality_parse::Batch {
+        around: &[],
+        config: call.config.and_then(Path::to_str),
+        cwd: call.staged.scratch.root(),
+        docs: &[],
+        names: &names,
+        rels: &rels,
+        staged: &names,
+        subject: subject.as_deref(),
+        texts: &texts,
+    })
+}
+
+fn parse_known(
+    call: &check::CheckCall<'_>,
+    parser: &str,
+    out: ChildOutput,
+    checked: &[&StagedPair],
+) -> Result<Vec<FileFinding>, RunnerError> {
+    with_batch(call, checked, |batch| {
+        parse_child_in(call.tool_id, parser, out, batch)
+    })
+}
+
+fn with_batch<T>(
+    call: &check::CheckCall<'_>,
+    checked: &[&StagedPair],
+    parse: impl FnOnce(&quality_parse::Batch<'_>) -> Result<T, RunnerError>,
+) -> Result<T, RunnerError> {
+    let subject = parse_subject(call.tool_id, call.tool);
+    let read = |pair: &StagedPair| -> Result<(String, String, String), RunnerError> {
+        let bytes = std::fs::read(&pair.1)
+            .map_err(|err| execution(call.tool_id, format!("read {}: {err}", pair.0)))?;
+        Ok((
+            pair.1.to_string_lossy().into_owned(),
+            pair.0.clone(),
+            String::from_utf8_lossy(&bytes).into_owned(),
+        ))
+    };
+    let owned = call
+        .staged
+        .pairs
+        .iter()
+        .map(read)
+        .collect::<Result<Vec<_>, _>>()?;
+    let context = call
+        .staged
+        .sibling_pairs
+        .iter()
+        .chain(&call.staged.resolve_pairs)
+        .map(read)
+        .collect::<Result<Vec<_>, _>>()?;
+    let staged: Vec<&str> = owned.iter().map(|entry| entry.0.as_str()).collect();
+    let around: Vec<(&str, &str)> = context
+        .iter()
+        .map(|entry| (entry.0.as_str(), entry.1.as_str()))
+        .collect();
+    let docs: Vec<(&str, &str)> = owned
+        .iter()
+        .chain(&context)
+        .map(|entry| (entry.1.as_str(), entry.2.as_str()))
+        .collect();
+    let picked: Vec<&(String, String, String)> = owned
+        .iter()
+        .filter(|entry| checked.iter().any(|pair| pair.0 == entry.1))
+        .collect();
+    let names: Vec<&str> = picked.iter().map(|entry| entry.0.as_str()).collect();
+    let rels: Vec<&str> = picked.iter().map(|entry| entry.1.as_str()).collect();
+    let texts: Vec<&[u8]> = picked.iter().map(|entry| entry.2.as_bytes()).collect();
+    parse(&quality_parse::Batch {
+        around: &around,
+        config: call.config.and_then(Path::to_str),
+        cwd: call.staged.scratch.root(),
+        docs: &docs,
+        names: &names,
+        rels: &rels,
+        staged: &staged,
+        subject: subject.as_deref(),
+        texts: &texts,
+    })
+}
+
+fn owned_findings(
+    call: &check::CheckCall<'_>,
+    found: Vec<FileFinding>,
+) -> Result<Vec<FileFinding>, RunnerError> {
+    let shown = |path: &PathBuf| path.to_string_lossy().into_owned();
+    let staged: Vec<String> = call
+        .staged
+        .pairs
+        .iter()
+        .map(|pair| shown(&pair.1))
+        .collect();
+    let resolves: Vec<String> = call
+        .staged
+        .resolve_pairs
+        .iter()
+        .map(|pair| shown(&pair.1))
+        .collect();
+    let staged: Vec<&str> = staged.iter().map(String::as_str).collect();
+    let around: Vec<(&str, &str)> = resolves
+        .iter()
+        .map(String::as_str)
+        .zip(call.staged.resolve_pairs.iter().map(|pair| pair.0.as_str()))
+        .collect();
+    quality_parse::owned_findings(call.tool_id, found, &staged, &around).map_err(failed)
 }
 
 fn parse_resolved(
@@ -550,6 +554,7 @@ fn parse_resolved(
     root: &Path,
     resolved: &[PathBuf],
 ) -> Result<Vec<FileFinding>, RunnerError> {
+    let subject = parse_subject(call.tool_id, call.tool);
     let pairs = &call.staged.pairs;
     let owned: Vec<String> = resolved
         .iter()
@@ -557,6 +562,8 @@ fn parse_resolved(
         .collect();
     let names: Vec<&str> = owned.iter().map(String::as_str).collect();
     let rels: Vec<&str> = pairs.iter().map(|pair| pair.0.as_str()).collect();
+    let inputs = staged_texts(call)?;
+    let texts: Vec<&[u8]> = inputs.iter().map(Vec::as_slice).collect();
     let mut found = parse_child_in(
         call.tool_id,
         parser,
@@ -565,10 +572,12 @@ fn parse_resolved(
             around: &[],
             config: call.config.and_then(Path::to_str),
             cwd: root,
+            docs: &[],
             names: &names,
             rels: &rels,
             staged: &names,
-            texts: &[],
+            subject: subject.as_deref(),
+            texts: &texts,
         },
     )?;
     for each in &mut found {
@@ -621,14 +630,29 @@ fn each_file_as(
                 around: &[],
                 config: call.config.and_then(Path::to_str),
                 cwd: scratch.root(),
+                docs: &[],
                 names: &[name.as_ref()],
                 rels: &[workspace.as_str()],
                 staged: &staged,
+                subject: None,
                 texts: &[&input],
             },
         )?);
     }
     Ok(found)
+}
+
+pub(crate) fn parse_subject(tool_id: &str, tool: &RealTool) -> Option<String> {
+    match tool_id {
+        "container_structure_test" | "trivy_image_config" => Some(
+            Path::new(tool.args.first()?)
+                .file_name()?
+                .to_str()?
+                .to_owned(),
+        ),
+        "helm" | "trivy_config" => config_tools::helm_chart_root(tool),
+        _ => None,
+    }
 }
 
 pub(crate) fn step_parsers(
@@ -651,10 +675,65 @@ pub(crate) fn step_parsers(
                 .iter()
                 .map(|_| schema::schema_parser(tool_id, capability))
                 .collect(),
-            "credo" | "dialyzer" | "elvis" | "fortitude" | "fsharplint" | "markdown_check"
-            | "pkl_lsp" | "pmd" | "regal" | "scalafix" | "spotbugs" | "sqlfluff" | "tflint"
-            | "weeder" => steps.iter().map(|_| tool_id.to_owned()).collect(),
-            _ => Vec::new(),
+            "buf" => {
+                let (first, rest) = match capability {
+                    "format" => ("buf_format", "buf_format"),
+                    "typecheck" => ("buf_build", "buf_build"),
+                    _ => ("buf_lint", "buf_breaking"),
+                };
+                iter::once(first)
+                    .chain(iter::repeat(rest))
+                    .zip(steps)
+                    .map(|(parser, _)| parser.to_owned())
+                    .collect()
+            }
+            "cue" => steps.iter().map(|_| "cue_vet".to_owned()).collect(),
+            "opa" => steps.iter().map(|_| "opa_check".to_owned()).collect(),
+            "pkl" => steps.iter().map(|_| "pkl_eval".to_owned()).collect(),
+            "qmllint" => steps
+                .iter()
+                .map(|_| native::qmllint_parser(capability).to_owned())
+                .collect(),
+            "terraform" => steps
+                .iter()
+                .zip(
+                    [
+                        "terraform_preflight",
+                        "terraform_init",
+                        "terraform_validate",
+                    ]
+                    .iter()
+                    .cycle(),
+                )
+                .map(|(_, parser)| (*parser).to_owned())
+                .collect(),
+            "trivy_config" => config_tools::trivy_config_parsers(tool, steps),
+            "avro_tools"
+            | "helm"
+            | "redocly"
+            | "taplo"
+            | "ty"
+            | "container_structure_test"
+            | "credo"
+            | "dialyzer"
+            | "elvis"
+            | "fortitude"
+            | "fsharplint"
+            | "jet"
+            | "julialint"
+            | "luals"
+            | "markdown_check"
+            | "pkl_lsp"
+            | "pmd"
+            | "regal"
+            | "scalafix"
+            | "spotbugs"
+            | "sqlfluff"
+            | "tflint"
+            | "trivy_image_config"
+            | "weeder"
+            | "zanuda" => steps.iter().map(|_| tool_id.to_owned()).collect(),
+            _ => return Err(execution(tool_id, format!("{tool_id} has no parser"))),
         });
     }
     let parser = single_run::parser(tool_id)
@@ -674,60 +753,14 @@ pub(crate) fn step_parsers(
             .into_iter()
             .find(|id| *id == tool_id)
         });
-    Ok(parser.map_or_else(Vec::new, |parser| {
-        steps.iter().map(|_| parser.to_owned()).collect()
-    }))
-}
-
-fn failed(failure: quality_parse::Failure) -> RunnerError {
-    match failure {
-        quality_parse::Failure::Execution { detail, tool_id } => {
-            RunnerError::ToolExecution { detail, tool_id }
-        }
-        quality_parse::Failure::MissingFile { path } => RunnerError::MissingFile { path },
-        quality_parse::Failure::Output { detail, tool_id } => {
-            RunnerError::ToolOutput { detail, tool_id }
-        }
-        quality_parse::Failure::Unplaceable { detail, tool_id } => {
-            RunnerError::UnplaceableFinding { detail, tool_id }
-        }
-    }
-}
-
-fn with_stderr(err: RunnerError, stderr: &[u8]) -> RunnerError {
-    let text = String::from_utf8_lossy(stderr);
-    let lines: Vec<&str> = text.trim().lines().collect();
-    let tail = lines
-        .get(lines.len().saturating_sub(20)..)
-        .unwrap_or_default()
-        .join("\n");
-    let already = matches!(&err,
-        &RunnerError::ToolOutput { ref detail, .. } | &RunnerError::ToolExecution { ref detail, .. }
-        if detail.contains(&tail));
-    if tail.is_empty() || already {
-        return err;
-    }
-    match err {
-        RunnerError::ToolOutput { tool_id, detail } => RunnerError::ToolOutput {
-            tool_id,
-            detail: format!("{detail}: {tail}"),
-        },
-        RunnerError::ToolExecution { tool_id, detail } => RunnerError::ToolExecution {
-            tool_id,
-            detail: format!("{detail}: {tail}"),
-        },
-        other @ (RunnerError::EmptyProducer
-        | RunnerError::UnknownCapability { .. }
-        | RunnerError::EmptyStages
-        | RunnerError::EmptyToolId { .. }
-        | RunnerError::UnknownTool { .. }
-        | RunnerError::EmptyClassIds { .. }
-        | RunnerError::EmptyStageSources { .. }
-        | RunnerError::DuplicateFile { .. }
-        | RunnerError::InvalidUtf8 { .. }
-        | RunnerError::MissingFile { .. }
-        | RunnerError::UnplaceableFinding { .. }) => other,
-    }
+    steps
+        .iter()
+        .map(|_| {
+            parser
+                .map(str::to_owned)
+                .ok_or_else(|| execution(tool_id, format!("{tool_id} has no parser")))
+        })
+        .collect()
 }
 
 fn reanchor(
@@ -749,13 +782,6 @@ fn write_all(scratch: &Scratch, tool_id: &str, mirrors: &[MirrorFile]) -> Result
     exec::materialize(scratch, mirrors)
         .map(|_| ())
         .map_err(|err| execution(tool_id, format!("materialize: {err}")))
-}
-
-fn cleaned<T>(tool_id: &str, scratch: Scratch, value: T) -> Result<T, RunnerError> {
-    scratch
-        .close()
-        .map_err(|err| execution(tool_id, format!("scratch cleanup: {err}")))?;
-    Ok(value)
 }
 
 fn fortran_free_form(path: &Path) -> bool {
@@ -877,7 +903,7 @@ mod tests {
     };
     use crate::RunnerError;
     use alloc::collections::{BTreeMap, BTreeSet};
-    use dx_path_core::host::Os;
+    use dx_host::Os;
     use quality_exec_schema::schema::Runfiles;
     use std::ffi::OsString;
     use std::path::{Path, PathBuf};
@@ -967,29 +993,6 @@ mod tests {
         assert_eq!(
             output.to_string(),
             "invalid tool output for ruff: exit 2 (shard py, config conf/ruff.toml): first\nboom"
-        );
-    }
-
-    #[test]
-    fn an_output_error_carries_the_tool_stderr_tail() {
-        use core::fmt::Write as _;
-        let error = || RunnerError::ToolOutput {
-            tool_id: "fsharplint".to_owned(),
-            detail: "exit 1 (want 0)".to_owned(),
-        };
-        let stderr = (1i32..=25i32).fold(String::new(), |mut text, n| {
-            writeln!(text, "line {n}").unwrap();
-            text
-        });
-        let RunnerError::ToolOutput { detail, .. } = super::with_stderr(error(), stderr.as_bytes())
-        else {
-            panic!("kind changed");
-        };
-        assert!(detail.starts_with("exit 1 (want 0): line 6\n"), "{detail}");
-        assert!(detail.ends_with("line 25"), "{detail}");
-        assert_eq!(
-            super::with_stderr(error(), b" \n").to_string(),
-            error().to_string()
         );
     }
 

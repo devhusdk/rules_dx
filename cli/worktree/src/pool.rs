@@ -3,29 +3,29 @@ use core::sync::atomic::Ordering;
 use core::time::Duration;
 use dx_atomic_fs::lease;
 use dx_atomic_fs::lease::ExclusiveLease;
+use dx_atomic_fs::path_io::if_exists;
+use dx_error::code::ErrorCode;
 #[cfg(unix)]
 use dx_process_core::procs;
-#[cfg(unix)]
-use std::ffi::OsStr;
+use std::collections::HashSet;
 use std::fs;
 use std::fs::File;
 use std::io;
 use std::io::ErrorKind;
-#[cfg(unix)]
-use std::os::unix::ffi::OsStrExt;
 #[cfg(unix)]
 use std::os::unix::process;
 use std::path::{Path, PathBuf};
 use std::process::id as process_id;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use dx_path::state;
+use dx_path::{path_from_bytes, state};
 use dx_process::rc;
 use serde::{Deserialize, Serialize};
 
 use super::WorktreeError;
 use super::git;
-use super::host;
+use super::host::{self, Host};
+use super::keep::keep;
 
 #[cfg(windows)]
 use dx_process_core::procs::process_table;
@@ -105,6 +105,7 @@ pub struct Record {
     pub agent: Option<String>,
     pub boot_id: Option<String>,
     pub branch: Option<String>,
+    pub given_up: Option<String>,
     #[serde(flatten)]
     pub health: Health,
     pub held: bool,
@@ -206,6 +207,27 @@ impl Record {
     }
 }
 
+#[derive(Debug)]
+pub(crate) struct UnreadableRecord {
+    pub error: WorktreeError,
+    pub slot: u32,
+}
+
+#[derive(Debug, Default)]
+pub(crate) struct Records {
+    pub readable: Vec<Record>,
+    pub unreadable: Vec<UnreadableRecord>,
+}
+
+impl Records {
+    pub(crate) fn slots(&self) -> impl Iterator<Item = u32> {
+        self.readable
+            .iter()
+            .map(|record| record.slot)
+            .chain(self.unreadable.iter().map(|record| record.slot))
+    }
+}
+
 #[derive(Debug, Clone)]
 #[non_exhaustive]
 pub struct Pool {
@@ -231,27 +253,27 @@ impl Pool {
         Ok(found)
     }
 
-    pub(crate) fn find(dir: &Path, cache_base: &Path) -> Option<Self> {
-        Self::locate(dir, cache_base, false).ok().flatten()
+    pub(crate) fn forget(&self, slot: u32) {
+        git::forget_worktree(&self.main, &self.slot_path(slot));
+        self.remove(slot);
     }
 
-    pub(crate) fn forget_missing(&self) -> Vec<u32> {
-        let mut gone = Vec::new();
+    pub(crate) fn forget_missing(
+        &self,
+        host: &dyn Host,
+        _lock: &ExclusiveLease,
+    ) -> Result<Vec<git::Checkout>, WorktreeError> {
         for record in self.records() {
-            if host::is_gone(&self.slot_path(record.slot)) {
-                self.remove(record.slot);
-                gone.push(record.slot);
+            let path = self.slot_path(record.slot);
+            if host::is_gone(&path) && keep(host, &self.main, &path).is_none() {
+                self.forget(record.slot);
             }
         }
-        for checkout in self.checkouts().unwrap_or_default() {
-            if self.slot_of(&checkout.path).is_some() {
-                git::forget_worktree(&self.main, &checkout.path);
-            }
-        }
-        gone
+        self.checkouts()
     }
 
-    fn locate(dir: &Path, cache_base: &Path, create: bool) -> Result<Option<Self>, WorktreeError> {
+    #[inline]
+    pub fn open(dir: &Path, cache_base: &Path) -> Result<Self, WorktreeError> {
         let main = main_checkout(dir)?;
         let name = main
             .file_name()
@@ -269,30 +291,35 @@ impl Pool {
             let claimed = fs::read(&marker).ok();
             match claimed {
                 Some(bytes) if marker_matches(&bytes, &main) => {
-                    return Ok(Some(Self {
+                    return Ok(Self {
                         base,
                         lock_wait: POOL_LOCK_WAIT,
                         main,
-                    }));
+                    });
                 }
                 Some(_) => {}
-                None if !create => return Ok(None),
                 None => {
                     fs::create_dir_all(state::dx_dir(&base)).map_err(WorktreeError::from)?;
                     let ours = claim_marker(&marker, &marker_bytes(&main))
                         .map_err(WorktreeError::from)?
                         || fs::read(&marker).is_ok_and(|bytes| marker_matches(&bytes, &main));
                     if ours {
-                        return Ok(Some(Self {
+                        return Ok(Self {
                             base,
                             lock_wait: POOL_LOCK_WAIT,
                             main,
-                        }));
+                        });
                     }
                 }
             }
         }
-        Ok(None)
+        Err(WorktreeError::refused(
+            ErrorCode::PoolUnavailable,
+            &format!(
+                "cannot name a pool for this repository; remove unused pool directories under {}",
+                cache_base.display()
+            ),
+        ))
     }
 
     pub(crate) fn lock(&self) -> Result<ExclusiveLease, WorktreeError> {
@@ -300,7 +327,7 @@ impl Pool {
             |error| {
                 if error.kind() == ErrorKind::WouldBlock {
                     WorktreeError::refused(
-                        "pool_busy",
+                        ErrorCode::PoolBusy,
                         "another dx worktree command holds the pool lock; run the command again",
                     )
                 } else {
@@ -314,26 +341,30 @@ impl Pool {
         state::dx_dir(&self.base)
     }
 
-    pub(crate) fn next_slot(&self, records: &[Record]) -> u32 {
-        (1u32..=u32::MAX)
-            .find(|candidate| {
-                !records.iter().any(|record| record.slot == *candidate)
-                    && !self.slot_path(*candidate).exists()
-            })
-            .unwrap_or(1)
-    }
-
-    #[inline]
-    pub fn open(dir: &Path, cache_base: &Path) -> Result<Self, WorktreeError> {
-        Self::locate(dir, cache_base, true)?.ok_or_else(|| {
-            WorktreeError::refused(
-                "pool_unavailable",
-                &format!(
-                    "cannot name a pool for this repository; remove unused pool directories under {}",
-                    cache_base.display()
-                ),
+    pub(crate) fn next_slot(
+        &self,
+        records: &Records,
+        checkouts: &[git::Checkout],
+    ) -> Result<(u32, File), WorktreeError> {
+        let taken: HashSet<u32> = records
+            .slots()
+            .chain(
+                checkouts
+                    .iter()
+                    .filter_map(|checkout| self.slot_of(&checkout.path)),
             )
-        })
+            .collect();
+        let mut slot = 1;
+        loop {
+            // Why: a command may still hold the lock of a deleted slot, and a slot is only set up under its lock.
+            if !taken.contains(&slot)
+                && !self.slot_path(slot).exists()
+                && let Some(quiet) = self.try_quiet(slot)?
+            {
+                return Ok((slot, quiet));
+            }
+            slot += 1;
+        }
     }
 
     #[must_use]
@@ -350,25 +381,97 @@ impl Pool {
         })
     }
 
-    pub(crate) fn pools(&self) -> Vec<Self> {
+    pub(crate) fn pools(&self) -> Vec<Result<Self, PathBuf>> {
         let Some(cache_base) = self.base.parent() else {
             return Vec::new();
         };
-        let Ok(entries) = fs::read_dir(cache_base) else {
-            return Vec::new();
+        let Ok(entries) = if_exists(fs::read_dir(cache_base)) else {
+            return vec![Err(cache_base.to_path_buf())];
         };
         entries
-            .filter_map(Result::ok)
+            .into_iter()
+            .flatten()
             .filter_map(|entry| {
-                let base = entry.path();
-                let main = marker_path(&fs::read(state::dx_dir(&base).join("repo")).ok()?)?;
-                main.is_dir().then_some(Self {
-                    base,
-                    lock_wait: self.lock_wait,
-                    main,
-                })
+                entry.map_or_else(
+                    |_unread| Some(Err(cache_base.to_path_buf())),
+                    |found| self.sibling(found.path()).transpose(),
+                )
             })
             .collect()
+    }
+
+    fn sibling(&self, base: PathBuf) -> Result<Option<Self>, PathBuf> {
+        let marker = state::dx_dir(&base).join("repo");
+        let Ok(read) = if_exists(fs::read(&marker)) else {
+            return Err(marker);
+        };
+        let Some(bytes) = read else {
+            return Ok(None);
+        };
+        let Some(main) = marker_path(&bytes) else {
+            return Err(marker);
+        };
+        let Ok(found) = if_exists(fs::metadata(&main)) else {
+            return Err(main);
+        };
+        Ok(found.is_some_and(|meta| meta.is_dir()).then_some(Self {
+            base,
+            lock_wait: self.lock_wait,
+            main,
+        }))
+    }
+
+    pub(crate) fn read_records(&self) -> Result<Records, WorktreeError> {
+        let dir = self.meta_dir();
+        let unlisted = |error: &io::Error| {
+            WorktreeError::refused(
+                ErrorCode::RecordUnreadable,
+                &format!(
+                    "cannot list the lease records in {}: {error}; make that directory readable and run the command again",
+                    dir.display()
+                ),
+            )
+        };
+        let mut records = Records::default();
+        let Some(entries) = if_exists(fs::read_dir(&dir)).map_err(|error| unlisted(&error))? else {
+            return Ok(records);
+        };
+        for entry in entries {
+            let name = entry.map_err(|error| unlisted(&error))?.file_name();
+            let Some(slot) = name
+                .to_str()
+                .and_then(|name| name.strip_suffix(".json"))
+                .and_then(slot_number)
+            else {
+                continue;
+            };
+            match read_record(&self.base, slot) {
+                Ok(mut record) => {
+                    record.last_used = record.last_used.max(used_at(&self.base, slot));
+                    records.readable.push(record);
+                }
+                Err(_removed) if host::is_gone(&self.record_path(slot)) => {}
+                Err(error) => records.unreadable.push(UnreadableRecord {
+                    error: self.unreadable(slot, &error),
+                    slot,
+                }),
+            }
+        }
+        records.readable.sort_by_key(|record| record.slot);
+        records.unreadable.sort_by_key(|record| record.slot);
+        Ok(records)
+    }
+
+    fn unreadable(&self, slot: u32, error: &io::Error) -> WorktreeError {
+        let path = self.slot_path(slot);
+        let shown = path.display();
+        WorktreeError::refused(
+            ErrorCode::RecordUnreadable,
+            &format!(
+                "the lease record of slot {slot}, {}, cannot be read ({error}), so dx counts the slot as in use; repair that file, or save what you need from {shown} and run `dx worktree release --force {shown}`",
+                self.record_path(slot).display()
+            ),
+        )
     }
 
     pub(crate) fn record(&self, slot: u32) -> Option<Record> {
@@ -377,37 +480,25 @@ impl Pool {
             .find(|record| record.slot == slot)
     }
 
-    fn record_path(&self, slot: u32) -> PathBuf {
+    pub(crate) fn record_path(&self, slot: u32) -> PathBuf {
         self.meta_dir().join(format!("{slot}.json"))
     }
 
     #[must_use]
     #[inline]
     pub fn records(&self) -> Vec<Record> {
-        let mut records: Vec<Record> = Vec::new();
-        let Ok(entries) = fs::read_dir(self.meta_dir()) else {
-            return records;
-        };
-        for entry in entries.flatten() {
-            let path = entry.path();
-            if path.extension().and_then(|ext| ext.to_str()) != Some("json") {
-                continue;
-            }
-            if let Some(mut record) = fs::read(&path)
-                .ok()
-                .and_then(|bytes| serde_json::from_slice::<Record>(&bytes).ok())
-            {
-                record.last_used = record.last_used.max(used_at(&self.base, record.slot));
-                records.push(record);
-            }
-        }
-        records.sort_by_key(|record| record.slot);
-        records
+        self.read_records()
+            .map_or_else(|_unlisted| Vec::new(), |records| records.readable)
     }
 
     pub(crate) fn remove(&self, slot: u32) {
         dx_atomic_fs::discard_file(self.record_path(slot));
         dx_atomic_fs::discard_file(used_file(&self.base, slot));
+    }
+
+    #[inline]
+    pub fn slot_count(&self) -> Result<usize, WorktreeError> {
+        Ok(self.read_records()?.slots().count())
     }
 
     #[must_use]
@@ -437,14 +528,19 @@ impl Pool {
         }
     }
 
+    pub(crate) fn settled(&self, slot: u32) -> io::Result<Option<Record>> {
+        lock_then_read(&self.base, slot, QUIET_WAIT).map(|(_lock, record)| record)
+    }
+
     pub(crate) fn while_quiet<T>(&self, slot: u32, work: impl FnOnce() -> T) -> Option<T> {
         let _quiet = self.try_quiet(slot).ok().flatten()?;
         Some(work())
     }
 
     pub(crate) fn write(&self, record: &Record) -> Result<(), WorktreeError> {
-        let bytes = serde_json::to_vec_pretty(record)
-            .map_err(|error| WorktreeError::refused("record_unwritable", &error.to_string()))?;
+        let bytes = serde_json::to_vec_pretty(record).map_err(|error| {
+            WorktreeError::refused(ErrorCode::RecordUnwritable, &error.to_string())
+        })?;
         dx_atomic_fs::write_scratch(&self.record_path(record.slot), &bytes)
             .map_err(WorktreeError::from)
     }
@@ -564,7 +660,7 @@ fn parent_pid(preferred: Option<u32>) -> u32 {
 pub fn cache_base(env_get: &dyn Fn(&str) -> Option<String>) -> Result<PathBuf, WorktreeError> {
     let cache = rc::user_cache_dir(env_get).ok_or_else(|| {
         WorktreeError::refused(
-            "no_home",
+            ErrorCode::NoHome,
             "cannot find a cache directory for the worktree pool; set XDG_CACHE_HOME, HOME or LOCALAPPDATA",
         )
     })?;
@@ -580,11 +676,12 @@ pub fn main_checkout(dir: &Path) -> Result<PathBuf, WorktreeError> {
             "--path-format=absolute",
             "--git-common-dir",
             "--git-dir",
+            "--is-bare-repository",
         ],
     )
     .map_err(|error| {
         WorktreeError::usage(
-            "not_a_repository",
+            ErrorCode::NotARepository,
             &format!(
                 "{} is not inside a git repository ({}); run dx worktree from a git checkout",
                 dir.display(),
@@ -595,9 +692,14 @@ pub fn main_checkout(dir: &Path) -> Result<PathBuf, WorktreeError> {
     let mut lines = dirs.lines();
     let common = PathBuf::from(lines.next().unwrap_or_default().trim());
     let git_dir = PathBuf::from(lines.next().unwrap_or_default().trim());
-    if git::checkouts(dir)?.first().is_some_and(|entry| entry.bare) {
+    let bare = if git_dir == common {
+        lines.next() == Some("true")
+    } else {
+        git::checkouts(dir)?.first().is_some_and(|entry| entry.bare)
+    };
+    if bare {
         return Err(WorktreeError::usage(
-            "bare_repository",
+            ErrorCode::BareRepository,
             "dx worktree needs a repository with a main checkout, not a bare one; clone it without --bare and run dx worktree there",
         ));
     }
@@ -607,7 +709,7 @@ pub fn main_checkout(dir: &Path) -> Result<PathBuf, WorktreeError> {
         .or_else(|| pool_marker(dir))
         .ok_or_else(|| {
             WorktreeError::usage(
-                "no_main_checkout",
+                ErrorCode::NoMainCheckout,
                 "cannot find the main checkout; run dx worktree from it",
             )
         })
@@ -664,11 +766,22 @@ fn system_now() -> u64 {
         .map_or(0, |elapsed| elapsed.as_secs())
 }
 
-fn read_record(base: &Path, slot: u32) -> Option<Record> {
-    let bytes = fs::read(state::dx_dir(base).join(format!("{slot}.json"))).ok()?;
-    serde_json::from_slice::<Record>(&bytes)
-        .ok()
-        .filter(|record| record.slot == slot)
+fn read_record(base: &Path, slot: u32) -> io::Result<Record> {
+    let bytes = fs::read(state::dx_dir(base).join(format!("{slot}.json")))?;
+    let record: Record = serde_json::from_slice(&bytes)?;
+    if record.slot != slot {
+        return Err(io::Error::new(
+            ErrorKind::InvalidData,
+            format!("it is the record of slot {}", record.slot),
+        ));
+    }
+    Ok(record)
+}
+
+// Why: whoever holds the lock exclusively may free the slot, so a record read before the lock can be out of date.
+fn lock_then_read(base: &Path, slot: u32, wait: Duration) -> io::Result<(File, Option<Record>)> {
+    let file = lease::acquire_shared_at(&busy_file(base, slot), wait)?.into_file();
+    Ok((file, read_record(base, slot).ok()))
 }
 
 #[must_use]
@@ -685,10 +798,9 @@ pub(crate) fn hold_busy_at(
     wait: Duration,
     now: fn() -> u64,
 ) -> Result<BusyHold, dx_error::DxError> {
-    let file = lease::acquire_shared_at(&busy_file(base, seen.slot), wait)
-        .map_err(|error| busy_error(&error, seen.slot))?
-        .into_file();
-    if !read_record(base, seen.slot).is_some_and(|record| record.held) {
+    let (file, record) =
+        lock_then_read(base, seen.slot, wait).map_err(|error| busy_error(&error, seen.slot))?;
+    if !record.is_some_and(|found| found.held) {
         return Err(dx_error::DxError::failure(format!(
             "slot {} at {} was released; run dx worktree add <branch> to lease a slot",
             seen.slot,
@@ -739,7 +851,7 @@ pub fn lease_for_workspace(workspace: &Path) -> Option<(PathBuf, Record)> {
             .and_then(|name| name.to_str())
             .and_then(slot_number);
         if let Some(number) = slot
-            && let Some(found) = read_record(parent, number)
+            && let Ok(found) = read_record(parent, number)
         {
             return Some((dir.to_path_buf(), found));
         }
@@ -748,24 +860,8 @@ pub fn lease_for_workspace(workspace: &Path) -> Option<(PathBuf, Record)> {
     None
 }
 
-#[cfg(unix)]
-fn marker_main(bytes: &[u8]) -> PathBuf {
-    PathBuf::from(<OsStr as OsStrExt>::from_bytes(bytes))
-}
-
-#[cfg(not(unix))]
-fn marker_main(bytes: &[u8]) -> PathBuf {
-    PathBuf::from(String::from_utf8_lossy(bytes).into_owned())
-}
-
-#[cfg(unix)]
 fn marker_bytes(main: &Path) -> Vec<u8> {
-    OsStrExt::as_bytes(main.as_os_str()).to_vec()
-}
-
-#[cfg(not(unix))]
-fn marker_bytes(main: &Path) -> Vec<u8> {
-    main.to_string_lossy().into_owned().into_bytes()
+    main.as_os_str().as_encoded_bytes().to_vec()
 }
 
 fn claim_marker(marker: &Path, bytes: &[u8]) -> io::Result<bool> {
@@ -792,21 +888,21 @@ fn marker_matches(bytes: &[u8], main: &Path) -> bool {
 }
 
 fn marker_path(bytes: &[u8]) -> Option<PathBuf> {
-    let main = marker_main(marker_line(bytes));
-    main.is_absolute().then_some(main)
+    path_from_bytes(marker_line(bytes).to_vec()).filter(|main| main.is_absolute())
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    #[cfg(unix)]
     #[test]
-    fn the_marker_round_trips_a_non_utf8_path() {
-        use std::os::unix::ffi::OsStrExt as _;
-        let main = Path::new(OsStr::from_bytes(b"/work/repo-\xff"));
-        assert!(marker_matches(&marker_bytes(main), main));
-        assert!(marker_matches(b"/work/repo-\xff\n", main));
-        assert!(!marker_matches(b"/work/repo-\xef\xbf\xbd", main));
+    fn the_marker_matches_a_non_utf8_path_exactly() {
+        let name = dx_test_scratch::non_utf8_name("/work/repo-", "");
+        let main = Path::new(&name);
+        let mut marker = marker_bytes(main);
+        assert!(marker_matches(&marker, main));
+        marker.push(b'\n');
+        assert!(marker_matches(&marker, main));
+        assert!(!marker_matches(main.to_string_lossy().as_bytes(), main));
     }
 
     #[test]
@@ -982,6 +1078,7 @@ mod tests {
             agent: None,
             boot_id: None,
             branch: Some("b".to_owned()),
+            given_up: None,
             health: Health::default(),
             held: true,
             last_branch: None,
@@ -1139,7 +1236,7 @@ mod tests {
                 .join("worktrees"))
         );
         let error = cache_base(&|_| None).unwrap_err();
-        assert_eq!(error.code, "no_home");
+        assert_eq!(error.code, ErrorCode::NoHome);
         assert!(
             error.message.contains("XDG_CACHE_HOME"),
             "{}",

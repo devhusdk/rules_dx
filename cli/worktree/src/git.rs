@@ -1,8 +1,11 @@
 use core::time::Duration;
+use dx_error::code::ErrorCode;
 use dx_process_core::capture;
 use std::collections::HashSet;
 use std::ffi::{OsStr, OsString};
 use std::fs;
+use std::fs::File;
+use std::io::{self, ErrorKind, Write as _};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
@@ -10,14 +13,19 @@ use dx_process_core::lifecycle::{
     CapturePolicy, ChildOutcome, CleanupBudget, Descendants, Exit, run_command_until,
 };
 
-use dx_path::state;
+use dx_path::{path_from_bytes, state};
 
 use super::WorktreeError;
-use super::host::is_gone;
+use super::host::{is_gone, same_path};
+use super::index;
 
 const WRITE_TIMEOUT: Duration = Duration::from_mins(30);
 
 const READ_TIMEOUT: Duration = Duration::from_secs(120);
+
+const LOCKED_FILE: &str = "locked";
+const LOCKFILE: &str = "MODULE.bazel.lock";
+const REMOTES: &str = "refs/remotes/";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) struct Checkout {
@@ -52,6 +60,8 @@ fn isolate(command: &mut Command) {
 }
 
 fn command(cwd: &Path) -> Command {
+    #[cfg(test)]
+    dx_test_git::pin_git();
     let mut command = capture::git_isolated(cwd);
     let _unused1 = command
         .env("GIT_TERMINAL_PROMPT", "0")
@@ -81,6 +91,19 @@ pub(super) fn run_until<S>(
 where
     S: AsRef<OsStr>,
 {
+    output_until(cwd, args, timeout, stop)
+        .map(|stdout| String::from_utf8_lossy(&stdout).into_owned())
+}
+
+fn output_until<S>(
+    cwd: &Path,
+    args: &[S],
+    timeout: Duration,
+    stop: &dyn Fn() -> Option<i32>,
+) -> Result<Vec<u8>, WorktreeError>
+where
+    S: AsRef<OsStr>,
+{
     let mut cmd = command(cwd);
     let _unused4 = cmd.args(args);
     let capture = CapturePolicy::new(64 << 20u32);
@@ -100,7 +123,7 @@ where
             stdout,
         } => {
             if exit == Exit::Code(0) {
-                Ok(String::from_utf8_lossy(&stdout).into_owned())
+                Ok(stdout)
             } else {
                 Err(WorktreeError::git(
                     args,
@@ -188,18 +211,99 @@ pub(super) fn checkouts(cwd: &Path) -> Result<Vec<Checkout>, WorktreeError> {
     )?))
 }
 
+pub(super) fn remove_worktree(main: &Path, path: &Path) -> bool {
+    run(
+        main,
+        &[
+            OsStr::new("worktree"),
+            OsStr::new("remove"),
+            OsStr::new("--force"),
+            OsStr::new("--force"),
+            path.as_os_str(),
+        ],
+    )
+    .is_ok()
+}
+
 pub(super) fn forget_worktree(main: &Path, path: &Path) {
     if is_gone(path) {
-        drop(run(
-            main,
-            &[
-                OsStr::new("worktree"),
-                OsStr::new("remove"),
-                OsStr::new("--force"),
-                OsStr::new("--force"),
-                path.as_os_str(),
-            ],
-        ));
+        let _removed = remove_worktree(main, path);
+    }
+}
+
+pub(super) fn registered(main: &Path, checkout: &Path) -> Result<Option<PathBuf>, WorktreeError> {
+    let common = line(
+        main,
+        &["rev-parse", "--path-format=absolute", "--git-common-dir"],
+    )?;
+    let entries = match fs::read_dir(Path::new(&common).join("worktrees")) {
+        Err(error) if error.kind() == ErrorKind::NotFound => return Ok(None),
+        listed => listed?,
+    };
+    for listed in entries {
+        let admin = listed?.path();
+        let pointer = match fs::read(admin.join("gitdir")) {
+            Err(error) if error.kind() == ErrorKind::NotFound => continue,
+            read => read?,
+        };
+        let dot_git = listed_path(&["worktree", "list"], pointer.trim_ascii_end())?;
+        if admin
+            .join(dot_git)
+            .parent()
+            .is_some_and(|dir| same_path(dir, checkout))
+        {
+            return Ok(Some(admin));
+        }
+    }
+    Ok(None)
+}
+
+pub(super) fn holds_work(
+    admin: &Path,
+    stop: &dyn Fn() -> Option<i32>,
+) -> Result<bool, WorktreeError> {
+    if has_operation(admin) || !submodules_pushed(admin, stop)? {
+        return Ok(true);
+    }
+    let mut unreachable = WITHOUT_CHECKOUT.to_vec();
+    unreachable.extend([
+        "rev-list",
+        "--count",
+        "HEAD",
+        "--not",
+        "--branches",
+        "--tags",
+        "--remotes",
+        "--",
+    ]);
+    if count(admin, &unreachable, stop)? > 0 {
+        return Ok(true);
+    }
+    let mut staged = WITHOUT_CHECKOUT.to_vec();
+    staged.extend(["diff-index", "--cached", "--name-only", "HEAD", "--"]);
+    for repo in submodule_repositories(admin)?
+        .iter()
+        .map(PathBuf::as_path)
+        .chain([admin])
+    {
+        if !output_until(repo, &staged, READ_TIMEOUT, stop)?.is_empty() {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
+pub(super) fn lock_worktree(checkout: &Path, reason: &str) {
+    if let Some(dir) = git_dir(checkout)
+        && let Ok(mut file) = File::create_new(dir.join(LOCKED_FILE))
+    {
+        drop(file.write_all(format!("{reason}\n").as_bytes()));
+    }
+}
+
+pub(super) fn unlock_worktree(checkout: &Path) {
+    if let Some(dir) = git_dir(checkout) {
+        drop(fs::remove_file(dir.join(LOCKED_FILE)));
     }
 }
 
@@ -232,6 +336,8 @@ pub(super) fn files(
             "--porcelain",
             "--ignored",
             "--untracked-files=normal",
+            // Why: a submodule can be configured to hide its edits and commits.
+            "--ignore-submodules=none",
         ],
         READ_TIMEOUT,
         stop,
@@ -275,12 +381,53 @@ pub(super) fn tracked(
     checkout: &Path,
     stop: &dyn Fn() -> Option<i32>,
 ) -> Result<Vec<PathBuf>, WorktreeError> {
-    let listing = run_until(checkout, &["ls-files", "-z"], READ_TIMEOUT, stop)?;
-    Ok(listing
-        .split('\0')
+    let args = ["ls-files", "-z"];
+    output_until(checkout, &args, READ_TIMEOUT, stop)?
+        .split(|byte| *byte == 0)
         .filter(|name| !name.is_empty())
-        .map(|name| checkout.join(name))
-        .collect())
+        .map(|name| listed_path(&args, name).map(|path| checkout.join(path)))
+        .collect()
+}
+
+fn listed_path(args: &[&str], name: &[u8]) -> Result<PathBuf, WorktreeError> {
+    path_from_bytes(name.to_vec())
+        .ok_or_else(|| WorktreeError::git(args, "a file name that is not UTF-8"))
+}
+
+#[derive(Debug, Default)]
+pub(super) struct HiddenFromStatus {
+    pub files: Vec<PathBuf>,
+    pub submodules: Vec<PathBuf>,
+}
+
+pub(super) fn hidden_from_status(
+    checkout: &Path,
+    stop: &dyn Fn() -> Option<i32>,
+) -> Result<HiddenFromStatus, WorktreeError> {
+    let mut found = HiddenFromStatus::default();
+    // Why: this saves the `ls-files` start in the many checkouts that have no such entry.
+    if git_dir(checkout)
+        .and_then(|dir| fs::read(dir.join("index")).ok())
+        .is_some_and(|bytes| index::git_status_shows_every_change(&bytes))
+    {
+        return Ok(found);
+    }
+    let args = ["ls-files", "-z", "-v", "--stage"];
+    for entry in output_until(checkout, &args, READ_TIMEOUT, stop)?.split(|byte| *byte == 0) {
+        let mut parts = entry.splitn(2, |byte| *byte == b'\t');
+        let (Some(info), Some(name)) = (parts.next(), parts.next()) else {
+            continue;
+        };
+        let mut fields = info.split(|byte| *byte == b' ');
+        let tag = fields.next().unwrap_or_default();
+        let assume_unchanged = tag.first().is_some_and(u8::is_ascii_lowercase);
+        if fields.next().is_some_and(|mode| mode == b"160000") {
+            found.submodules.push(listed_path(&args, name)?);
+        } else if assume_unchanged || tag == b"S" {
+            found.files.push(listed_path(&args, name)?);
+        }
+    }
+    Ok(found)
 }
 
 pub(super) fn head_committed(checkout: &Path) -> Option<u64> {
@@ -301,7 +448,7 @@ fn dx_rendered(line: &str) -> bool {
     !entry.contains(" -> ")
         && path.starts_with(state::DX_DIR)
         && path != Path::new(state::DX_DIR)
-        && !path.starts_with(state::LOCAL_DIR)
+        && !path.starts_with(state::KEPT_DIR)
 }
 
 fn bazel_link(checkout: &Path, line: &str, prefix: &str) -> bool {
@@ -317,14 +464,35 @@ pub(super) fn operation_in_progress(
     checkout: &Path,
     stop: &dyn Fn() -> Option<i32>,
 ) -> Result<bool, WorktreeError> {
-    let text = run_until(
-        checkout,
-        &["rev-parse", "--absolute-git-dir"],
-        READ_TIMEOUT,
-        stop,
-    )?;
-    let dir = PathBuf::from(text.trim());
+    let dir = match git_dir(checkout) {
+        Some(dir) => dir,
+        None => PathBuf::from(
+            run_until(
+                checkout,
+                &["rev-parse", "--absolute-git-dir"],
+                READ_TIMEOUT,
+                stop,
+            )?
+            .trim(),
+        ),
+    };
+    Ok(has_operation(&dir))
+}
+
+pub(super) fn head_index_and_operation(
+    checkout: &Path,
+    stop: &dyn Fn() -> Option<i32>,
+) -> Result<[Vec<u8>; 3], WorktreeError> {
+    let ask = |args: &[&str]| output_until(checkout, args, READ_TIMEOUT, stop);
     Ok([
+        ask(&["rev-parse", "--verify", "HEAD"])?,
+        ask(&["ls-files", "-z", "--stage"])?,
+        vec![u8::from(operation_in_progress(checkout, stop)?)],
+    ])
+}
+
+fn has_operation(git_dir: &Path) -> bool {
+    [
         "rebase-merge",
         "rebase-apply",
         "MERGE_HEAD",
@@ -334,7 +502,7 @@ pub(super) fn operation_in_progress(
         "sequencer",
     ]
     .iter()
-    .any(|name| dir.join(name).exists()))
+    .any(|name| git_dir.join(name).exists())
 }
 
 pub(super) fn unpushed(
@@ -358,10 +526,105 @@ fn count_beyond(
 ) -> Result<u64, WorktreeError> {
     let mut args = vec!["rev-list", "--count", "HEAD", "--not"];
     args.extend_from_slice(refs);
-    let text = run_until(checkout, &args, READ_TIMEOUT, stop)?;
+    count(checkout, &args, stop)
+}
+
+fn count(repo: &Path, args: &[&str], stop: &dyn Fn() -> Option<i32>) -> Result<u64, WorktreeError> {
+    let text = run_until(repo, args, READ_TIMEOUT, stop)?;
     text.trim().parse().map_err(|error| {
-        WorktreeError::git(&args, &format!("unreadable commit count {text:?}: {error}"))
+        WorktreeError::git(args, &format!("unreadable commit count {text:?}: {error}"))
     })
+}
+
+pub(super) fn submodules_pushed(
+    git_dir: &Path,
+    stop: &dyn Fn() -> Option<i32>,
+) -> Result<bool, WorktreeError> {
+    for repo in submodule_repositories(git_dir)? {
+        let mut left = beyond_remotes(&repo, &[], stop)?;
+        if left > 0 && fetched_from_origin(&repo, stop)? {
+            left = beyond_remotes(&repo, &["FETCH_HEAD"], stop)?;
+        }
+        if left > 0 {
+            return Ok(false);
+        }
+    }
+    Ok(true)
+}
+
+const WITHOUT_CHECKOUT: [&str; 2] = ["--git-dir=.", "--work-tree=."];
+
+fn beyond_remotes(
+    repo: &Path,
+    pushed: &[&str],
+    stop: &dyn Fn() -> Option<i32>,
+) -> Result<u64, WorktreeError> {
+    let mut args = WITHOUT_CHECKOUT.to_vec();
+    args.extend(["rev-list", "--count", "--all", "--not", "--remotes"]);
+    args.extend_from_slice(pushed);
+    args.push("--");
+    count(repo, &args, stop)
+}
+
+fn submodule_repositories(git_dir: &Path) -> io::Result<Vec<PathBuf>> {
+    let mut found = Vec::new();
+    let mut open = vec![git_dir.join("modules")];
+    while let Some(dir) = open.pop() {
+        let children = match fs::read_dir(&dir) {
+            Err(error) if error.kind() == ErrorKind::NotFound => continue,
+            listed => listed?,
+        };
+        for listed in children {
+            let child = listed?;
+            if !child.file_type()?.is_dir() {
+                continue;
+            }
+            let path = child.path();
+            if path.join("HEAD").is_file() {
+                open.push(path.join("modules"));
+                found.push(path);
+            } else {
+                open.push(path);
+            }
+        }
+    }
+    Ok(found)
+}
+
+fn fetched_from_origin(repo: &Path, stop: &dyn Fn() -> Option<i32>) -> Result<bool, WorktreeError> {
+    let Ok(fetched) = fs::read_to_string(repo.join("FETCH_HEAD")) else {
+        return Ok(false);
+    };
+    let mut args = WITHOUT_CHECKOUT.to_vec();
+    args.extend(["ls-remote", "--get-url", "origin"]);
+    let origin = run_until(repo, &args, READ_TIMEOUT, stop)?;
+    Ok(fetched
+        .lines()
+        .next()
+        .is_some_and(|line| fetched_from(line, origin.trim_end_matches(['\r', '\n']))))
+}
+
+pub(super) fn fetched_from(line: &str, url: &str) -> bool {
+    let source = line.rsplit('\t').next().unwrap_or_default();
+    source
+        .strip_suffix(url_in_fetch_head(url).as_str())
+        .is_some_and(|name| name.is_empty() || name.ends_with("' of "))
+}
+
+fn url_in_fetch_head(url: &str) -> String {
+    let (scheme, rest) = url
+        .split_once("://")
+        .map_or((String::new(), url), |(scheme, rest)| {
+            (format!("{scheme}://"), rest)
+        });
+    let host_end = rest.find('/').unwrap_or(rest.len());
+    let (authority, path) = rest.split_at(host_end);
+    let host = authority
+        .split_once('@')
+        .map_or(authority, |(_, host)| host);
+    let full = format!("{scheme}{host}{path}");
+    let trimmed = full.trim_end_matches('/');
+    trimmed.strip_suffix(".git").unwrap_or(trimmed).to_owned()
 }
 
 pub(super) fn remote_heads(
@@ -395,25 +658,30 @@ pub(super) fn current_branch(checkout: &Path) -> Option<String> {
     }
 }
 
-fn head_ref(checkout: &Path) -> Option<HeadRef> {
+fn git_dir(checkout: &Path) -> Option<PathBuf> {
     let dot_git = checkout.join(".git");
-    let gitdir = if dot_git.is_dir() {
+    let dir = if dot_git.is_dir() {
         dot_git
     } else {
         let pointer = fs::read_to_string(&dot_git).ok()?;
         checkout.join(pointer.lines().next()?.strip_prefix("gitdir:")?.trim())
     };
-    let text = fs::read_to_string(gitdir.join("HEAD")).ok()?;
+    dir.join("HEAD").is_file().then_some(dir)
+}
+
+fn is_object_id(text: &str) -> bool {
+    text.len() >= 40 && text.bytes().all(|byte| byte.is_ascii_hexdigit())
+}
+
+fn head_ref(checkout: &Path) -> Option<HeadRef> {
+    let text = fs::read_to_string(git_dir(checkout)?.join("HEAD")).ok()?;
     let content = text.trim_end();
     match content.strip_prefix("ref:") {
         Some(target) => target
             .trim()
             .strip_prefix("refs/heads/")
             .map(|name| HeadRef::Branch(name.to_owned())),
-        None if content.len() >= 40 && content.bytes().all(|byte| byte.is_ascii_hexdigit()) => {
-            Some(HeadRef::Detached)
-        }
-        None => None,
+        None => is_object_id(content).then_some(HeadRef::Detached),
     }
 }
 
@@ -423,122 +691,157 @@ pub(super) struct Base {
     pub name: String,
 }
 
-pub(super) fn base(repo: &Path, name: &str) -> Option<Base> {
-    commit_of(repo, name).map(|commit| Base {
-        commit,
-        name: name.to_owned(),
-    })
+#[derive(Debug)]
+struct Ref {
+    commit: String,
+    name: String,
+    symref: String,
+    upstream: String,
 }
 
-pub(super) fn default_base(repo: &Path) -> Result<Base, WorktreeError> {
-    let head = line(
+#[derive(Debug, Default)]
+pub(super) struct Refs(Vec<Ref>);
+
+impl Refs {
+    pub(super) fn default_base(&self) -> Result<Base, WorktreeError> {
+        self.row(&remote_ref("HEAD"))
+            .filter(|head| !head.symref.is_empty())
+            .map(|head| (&head.symref, &head.commit))
+            .or_else(|| {
+                ["main", "master"]
+                    .into_iter()
+                    .find_map(|branch| self.row(&remote_ref(branch)))
+                    .map(|row| (&row.name, &row.commit))
+            })
+            .map(|(name, commit)| Base {
+                commit: commit.clone(),
+                name: name.strip_prefix(REMOTES).unwrap_or(name).to_owned(),
+            })
+            .ok_or_else(|| {
+                WorktreeError::refused(
+                    ErrorCode::NoDefaultBranch,
+                    "cannot find the default branch: origin/HEAD, origin/main and origin/master are all missing; pass --create=<ref>",
+                )
+            })
+    }
+
+    pub(super) fn local(&self, branch: &str) -> Option<&str> {
+        self.row(&local_ref(branch)).map(|row| row.commit.as_str())
+    }
+
+    pub(super) fn on_origin(&self, branch: &str) -> Option<&str> {
+        self.row(&remote_ref(branch)).map(|row| row.commit.as_str())
+    }
+
+    pub(super) fn read(repo: &Path, branches: &[&str]) -> Result<Self, WorktreeError> {
+        let mut args = vec![
+            "for-each-ref".to_owned(),
+            "--format=%(refname)%00%(objectname)%00%(symref)%00%(upstream)".to_owned(),
+        ];
+        args.extend(["HEAD", "main", "master"].map(remote_ref));
+        for branch in branches {
+            args.extend([local_ref(branch), remote_ref(branch)]);
+        }
+        let mut rows = Vec::new();
+        for line in run(repo, &args)?.lines() {
+            let mut fields = line.split('\0').map(str::to_owned);
+            if let (Some(name), Some(commit), Some(symref), Some(upstream)) =
+                (fields.next(), fields.next(), fields.next(), fields.next())
+            {
+                rows.push(Ref {
+                    commit,
+                    name,
+                    symref,
+                    upstream,
+                });
+            }
+        }
+        Ok(Self(rows))
+    }
+
+    fn row(&self, name: &str) -> Option<&Ref> {
+        self.0.iter().find(|row| row.name == name)
+    }
+
+    pub(super) fn tracks_origin(&self, branch: &str) -> bool {
+        self.row(&local_ref(branch))
+            .is_some_and(|row| row.upstream == remote_ref(branch))
+    }
+}
+
+fn local_ref(branch: &str) -> String {
+    format!("refs/heads/{branch}")
+}
+
+fn remote_ref(branch: &str) -> String {
+    format!("{REMOTES}origin/{branch}")
+}
+
+fn object_ids<const N: usize>(repo: &Path, names: [&str; N]) -> [Option<String>; N] {
+    let mut found = [const { None }; N];
+    if names.iter().any(|name| name.contains('\n')) {
+        return found;
+    }
+    let listing = run_with_input(
         repo,
-        &[
-            "symbolic-ref",
-            "--quiet",
-            "--short",
-            "refs/remotes/origin/HEAD",
-        ],
+        &["cat-file", "--batch-check=%(objectname)"],
+        names.join("\n").as_bytes(),
     )
-    .ok();
-    head.as_deref()
-        .into_iter()
-        .chain(["origin/main", "origin/master"])
-        .find_map(|name| base(repo, name))
-        .ok_or_else(|| {
-            WorktreeError::refused(
-                "no_default_branch",
-                "cannot find the default branch: origin/HEAD, origin/main and origin/master are all missing; pass --create=<ref>",
-            )
+    .unwrap_or_default();
+    for (id, line) in found.iter_mut().zip(listing.lines()) {
+        *id = is_object_id(line).then(|| line.to_owned());
+    }
+    found
+}
+
+pub(super) struct Requested {
+    pub base: Option<Base>,
+    pub branch_exists: bool,
+    pub lock_digest: Option<String>,
+}
+
+pub(super) fn requested(repo: &Path, branch: &str, base: &str) -> Requested {
+    let commit = format!("{base}^{{commit}}");
+    let [local, id, lock_digest] = object_ids(
+        repo,
+        [&local_ref(branch), &commit, &format!("{commit}:{LOCKFILE}")],
+    );
+    Requested {
+        base: id.map(|found| Base {
+            commit: found,
+            name: base.to_owned(),
+        }),
+        branch_exists: local.is_some(),
+        lock_digest,
+    }
+}
+
+pub(super) fn lock_digest(repo: &Path, commit: &str) -> Option<String> {
+    let [id] = object_ids(repo, [&format!("{commit}:{LOCKFILE}")]);
+    id
+}
+
+pub(super) fn is_branch_name(name: &str) -> bool {
+    !name.starts_with('-')
+        && name != "HEAD"
+        && !name.ends_with('.')
+        && !name.contains("..")
+        && !name.contains("@{")
+        && !name.contains(|ch: char| ch.is_ascii_control() || " *:?[\\^~".contains(ch))
+        && name.split('/').all(|part| {
+            !part.is_empty() && !part.starts_with('.') && part.strip_suffix(".lock").is_none()
         })
 }
 
-pub(super) fn commit_of(repo: &Path, name: &str) -> Option<String> {
-    line(
-        repo,
-        &[
-            "rev-parse",
-            "--verify",
-            "--quiet",
-            &format!("{name}^{{commit}}"),
-        ],
-    )
-    .ok()
-}
-
-pub(super) fn branch_behind(repo: &Path, name: &str, commit: &str) -> bool {
-    commit_of(repo, &format!("refs/heads/{name}"))
-        .is_some_and(|tip| tip != commit && is_ancestor(repo, &tip, commit))
-}
-
-pub(super) fn branch_exists(repo: &Path, branch: &str) -> bool {
-    succeeds(
-        repo,
-        &[
-            "show-ref",
-            "--verify",
-            "--quiet",
-            &format!("refs/heads/{branch}"),
-        ],
-    )
-}
-
-pub(super) fn lock_digest(repo: &Path, reference: &str) -> Option<String> {
-    line(
-        repo,
-        &[
-            "rev-parse",
-            "--verify",
-            "--quiet",
-            &format!("{reference}:MODULE.bazel.lock"),
-        ],
-    )
-    .ok()
-    .filter(|id| !id.is_empty())
-}
-
 pub(super) fn admin_dir(checkout: &Path) -> Option<PathBuf> {
-    if let Ok(text) = fs::read_to_string(checkout.join(".git"))
-        && let Some(target) = text
-            .lines()
-            .next()
-            .and_then(|first| first.strip_prefix("gitdir:"))
-    {
-        let dir = checkout.join(target.trim());
-        if dir.join("HEAD").is_file() {
-            return Some(dir);
-        }
-    }
-    line(checkout, &["rev-parse", "--absolute-git-dir"])
-        .ok()
-        .filter(|dir| !dir.is_empty())
-        .map(PathBuf::from)
+    git_dir(checkout).or_else(|| {
+        line(checkout, &["rev-parse", "--absolute-git-dir"])
+            .ok()
+            .filter(|dir| !dir.is_empty())
+            .map(PathBuf::from)
+    })
 }
 
 pub(super) fn is_ancestor(repo: &Path, rev: &str, base: &str) -> bool {
     succeeds(repo, &["merge-base", "--is-ancestor", rev, base])
-}
-
-pub(super) fn tracks_own_remote(repo: &Path, branch: &str) -> bool {
-    line(
-        repo,
-        &[
-            "for-each-ref",
-            "--format=%(upstream)",
-            &format!("refs/heads/{branch}"),
-        ],
-    )
-    .is_ok_and(|text| text == format!("refs/remotes/origin/{branch}"))
-}
-
-pub(super) fn upstream_gone(repo: &Path, branch: &str) -> bool {
-    line(
-        repo,
-        &[
-            "for-each-ref",
-            "--format=%(upstream:track)",
-            &format!("refs/heads/{branch}"),
-        ],
-    )
-    .is_ok_and(|text| text == "[gone]")
 }

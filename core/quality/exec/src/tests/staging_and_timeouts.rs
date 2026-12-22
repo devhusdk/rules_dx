@@ -1,4 +1,5 @@
-use super::{plan, run_plan, running, stage, step, temp};
+use super::{fix, plan, run_plan, running, stage, step, temp};
+use crate::schema::FILES;
 use crate::{execute, spawn};
 use core::time::Duration;
 use dx_testing::fake_tool;
@@ -41,16 +42,97 @@ fn context_and_tool_files_are_staged() {
 }
 
 #[test]
-fn a_missing_source_is_an_error() {
-    let root = temp("missing");
-    let mut planned = plan(&root, &[("a.toml", "A")], vec![stage(&["a.toml"], None)]);
-    drop(planned.sources.insert(
-        "gone.toml".to_owned(),
+fn a_tool_directory_is_staged_with_its_nested_files() {
+    let root = temp("tool_dir");
+    let nested = root.join("rules").join("nested");
+    fs::create_dir_all(&nested).expect("rules");
+    fs::write(nested.join("one.toml"), "cfg").expect("rule");
+    let mut only = stage(&["a.toml"], None);
+    only.checks = vec![step(running(vec![
+        fake_tool(),
+        "check".to_owned(),
+        "${scratch}/cfg/nested/one.toml".to_owned(),
+    ]))];
+    only.tool_files = vec![(
+        "cfg".to_owned(),
+        root.join("rules").to_str().expect("utf8").to_owned(),
+    )];
+    let capture = run_plan(&root, &plan(&root, &[("a.toml", "A")], vec![only]));
+    assert_eq!(
+        capture.runs[0].code,
+        Some(1i32),
+        "the staged file holds lowercase text"
+    );
+}
+
+#[test]
+fn a_missing_tool_file_names_the_tool_and_the_file() {
+    let root = temp("missing_tool_file");
+    let mut only = stage(&["a.toml"], None);
+    only.tool_files = vec![(
+        "cfg/gone.toml".to_owned(),
         root.join("gone").to_str().expect("utf8").to_owned(),
-    ));
+    )];
+    let planned = plan(&root, &[("a.toml", "A")], vec![only]);
     let err =
-        { execute(&planned, &root, &root, Duration::from_secs(60), None).expect_err("missing") };
-    assert!(err.0.contains("gone.toml"));
+        { execute(&planned, &root, &root, dx_test_wait::time_left(), None).expect_err("missing") };
+    assert!(
+        err.0
+            .starts_with("fake: cannot stage tool file \"cfg/gone.toml\": "),
+        "{}",
+        err.0
+    );
+}
+
+#[test]
+fn a_source_that_is_missing_or_not_utf8_is_named() {
+    for (name, bytes, context, message) in [
+        ("missing", None, false, "cannot read \"b.toml\": "),
+        ("binary", Some([0xFF]), false, "\"b.toml\" is not UTF-8: "),
+        (
+            "binary context",
+            Some([0xFF]),
+            true,
+            "context \"b.toml\" is not UTF-8: ",
+        ),
+    ] {
+        let root = temp("bad_source");
+        let path = root.join("b.toml");
+        if let Some(bytes) = bytes {
+            fs::write(&path, bytes).expect("source");
+        }
+        let mut planned = plan(&root, &[("a.toml", "A")], vec![stage(&["a.toml"], None)]);
+        let inputs = if context {
+            &mut planned.context
+        } else {
+            &mut planned.sources
+        };
+        drop(inputs.insert("b.toml".to_owned(), path.to_str().expect("utf8").to_owned()));
+        let err = execute(&planned, &root, &root, dx_test_wait::time_left(), None)
+            .expect_err("bad source");
+        assert!(err.0.starts_with(message), "{name}: {}", err.0);
+    }
+}
+
+#[test]
+fn a_fixer_reads_the_tool_files_of_its_stage() {
+    let root = temp("fix_tool_file");
+    let config = root.join("cfg.toml");
+    fs::write(&config, "from the config").expect("config");
+    let mut fixer = fix("copy", 24_000);
+    fixer.command = running(vec![
+        fake_tool(),
+        "copy".to_owned(),
+        "${scratch}/cfg.toml".to_owned(),
+        FILES.to_owned(),
+    ]);
+    let mut only = stage(&["a.toml"], Some(fixer));
+    only.tool_files = vec![(
+        "cfg.toml".to_owned(),
+        config.to_str().expect("utf8").to_owned(),
+    )];
+    let capture = run_plan(&root, &plan(&root, &[("a.toml", "A")], vec![only]));
+    assert_eq!(capture.changed["a.toml"], "from the config");
 }
 
 #[test]

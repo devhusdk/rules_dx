@@ -4,8 +4,8 @@ load("//core:rlocation.bzl", "rlocation_path")
 load("//deploy/private/release:signing.bzl", "SIGNING_COSIGN_VERSION")
 load("//deploy/private/release/cosign:cosign.bzl", "CosignInfo")
 load(":api_compat.bzl", "API_COMPAT_ATTRS", "api_compat_error")
-load(":config.bzl", "DEPLOY_TOOL", "DxRegistryArtifactsInfo", "deploy_attrs", "deploy_config", "deployment_budget")
-load(":deployment.bzl", "deployment")
+load(":config.bzl", "DxRegistryArtifactsInfo", "deploy_attrs", "deploy_config")
+load(":deployment.bzl", "tool_deployment")
 load(":validate_github.bzl", "github_asset_collision_error", "github_notes_error", "github_tag_error")
 
 visibility(["//deploy/private/sbom_demo", "//deploy/tests/runfiles"])
@@ -170,9 +170,8 @@ def github_deploy(name, artifacts, release_tag = "", tag_from_head = False, buil
     if api_error != "":
         fail(api_error + " (in " + native.package_name() + ":" + name + ")")
     checked = api_compat != "off"
-    config_target = name + "_config"
     _github_config(
-        name = config_target,
+        name = name + "_config",
         api_baseline = api_baseline,
         api_compat = api_compat,
         apidiff = Label("//deploy/private/pins:apidiff") if checked else None,
@@ -189,14 +188,7 @@ def github_deploy(name, artifacts, release_tag = "", tag_from_head = False, buil
         notes_diff = notes_diff,
         release_tag = release_tag,
         tag_from_head = tag_from_head,
-        **attrs
+        **attrs,
     )
 
-    deployment(
-        name = name,
-        sbom = sbom,
-        config = ":" + config_target,
-        deploy = DEPLOY_TOOL,
-        build_mode = build_mode,
-        **(deployment_budget(name, size_budget, artifacts) | attrs)
-    )
+    tool_deployment(name, artifacts, build_mode, sbom, size_budget, attrs)

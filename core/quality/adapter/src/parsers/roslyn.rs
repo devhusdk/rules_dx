@@ -11,6 +11,11 @@ pub const UNUSED_REFERENCE_RULE: &str = "RT0001";
 
 const REFERENCE_TRIMMER_RULES: [&str; 3] = ["RT0001", "RT0002", "RT0003"];
 
+const INCOMPLETE_RULES: [&str; 17] = [
+    "AD0001", "AD0002", "CS0006", "CS0009", "CS0016", "CS1504", "CS2001", "CS2012", "CS8032",
+    "CS8033", "CS8034", "CS8040", "CS8104", "CS8784", "CS8785", "CS8850", "CS9057",
+];
+
 const EXEC_ROOT: &str = "/execroot/_main/";
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -137,30 +142,21 @@ fn map_related_locations(result: &mut Value, files: &[&str]) {
     }
 }
 
-fn analyzer_failure(result: &Value) -> Option<String> {
-    let rule = result
+fn rule_id(result: &Value) -> &str {
+    result
         .get("ruleId")
         .and_then(Value::as_str)
-        .unwrap_or_default();
-    let level = result
-        .get("level")
-        .and_then(Value::as_str)
-        .unwrap_or_default();
-    if !rule.starts_with("AD") && level != "error" && level != "warning" {
-        return None;
-    }
-    let message = result
+        .unwrap_or_default()
+}
+
+fn message(result: &Value) -> &str {
+    result
         .pointer("/message/text")
         .and_then(Value::as_str)
-        .unwrap_or_default();
-    Some(format!("{rule}: {message}"))
+        .unwrap_or_default()
 }
 
 fn is_compiler_rule(run: &Value, result: &Value) -> bool {
-    let rule = result
-        .get("ruleId")
-        .and_then(Value::as_str)
-        .unwrap_or_default();
     let descriptor = result
         .get("ruleIndex")
         .and_then(Value::as_u64)
@@ -180,7 +176,7 @@ fn is_compiler_rule(run: &Value, result: &Value) -> bool {
             .is_some_and(|tags| tags.iter().any(|tag| tag.as_str() == Some("Compiler")));
         return category || tagged;
     }
-    rule.strip_prefix("CS").is_some_and(|digits| {
+    rule_id(result).strip_prefix("CS").is_some_and(|digits| {
         !digits.is_empty() && digits.bytes().all(|byte| byte.is_ascii_digit())
     })
 }
@@ -211,11 +207,7 @@ fn scope_result(
     files: &[&str],
     any_error: &mut bool,
 ) -> Result<Option<Value>, ParseError> {
-    if result
-        .get("ruleId")
-        .and_then(Value::as_str)
-        .is_none_or(str::is_empty)
-    {
+    if rule_id(&result).is_empty() {
         return Err(ParseError::Shape {
             detail: "result without a rule id".to_owned(),
             tool,
@@ -227,23 +219,28 @@ fn scope_result(
     if scope == Scope::Compiler && !is_compiler_rule(run, &result) {
         return Ok(None);
     }
-    let rule = result
-        .get("ruleId")
-        .and_then(Value::as_str)
-        .unwrap_or_default();
+    let rule = rule_id(&result);
     if REFERENCE_TRIMMER_RULES.contains(&rule) {
         return Ok(None);
     }
-    if !rule.starts_with("AD")
-        && suppressed(
-            result
-                .get("suppressions")
-                .and_then(Value::as_array)
-                .into_iter()
-                .flatten()
-                .map(|suppression| suppression.get("status")),
-        )
-    {
+    if INCOMPLETE_RULES.contains(&rule) {
+        return Err(ParseError::Incomplete {
+            detail: format!("{rule}: {}", message(&result)),
+            tool,
+        });
+    }
+    if suppressed(
+        result
+            .get("suppressions")
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+            .map(|suppression| {
+                suppression
+                    .get("status")
+                    .map(|status| status.as_str().unwrap_or_default())
+            }),
+    ) {
         return Ok(None);
     }
     let has_locations = result
@@ -251,25 +248,18 @@ fn scope_result(
         .and_then(Value::as_array)
         .is_some_and(|locations| !locations.is_empty());
     if !has_locations {
-        if let Some(detail) = analyzer_failure(&result) {
-            return Err(ParseError::Incomplete { detail, tool });
-        }
-        return Ok(None);
+        return Ok(Some(result));
     }
     if keep_locations(&mut result, files) {
         map_related_locations(&mut result, files);
         return Ok(Some(result));
     } else if result.get("level").and_then(Value::as_str) == Some("error") {
-        let failing_rule = result
-            .get("ruleId")
-            .and_then(Value::as_str)
-            .unwrap_or_default();
-        let message = result
-            .pointer("/message/text")
-            .and_then(Value::as_str)
-            .unwrap_or_default();
         return Err(ParseError::Incomplete {
-            detail: format!("{failing_rule} outside the checked files: {message}"),
+            detail: format!(
+                "{} outside the checked files: {}",
+                rule_id(&result),
+                message(&result)
+            ),
             tool,
         });
     }
@@ -392,7 +382,7 @@ pub fn parse_unused_references(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{TextPosition, ToolSeverity};
+    use crate::{Place, TextPosition, ToolSeverity};
 
     const SINGLE: &str = r#"{"version": "2.1.0", "runs": [{"tool": {"driver": {"name": "csc"}}, "results": [{"ruleId": "CA1822", "level": "warning", "message": {"text": "Member 'Greet' does not access instance data"}, "locations": [{"physicalLocation": {"artifactLocation": {"uri": "csharp/tests/fixtures/roslyn/Sample.cs"}, "region": {"startLine": 7, "startColumn": 19, "endLine": 7, "endColumn": 24}}}]}]}]}"#;
 
@@ -465,10 +455,10 @@ mod tests {
     #[test]
     fn roslyn_maps_execroot_paths_to_owned_files_and_skips_the_rest() {
         let findings = parse_exit_zero(EXECROOT.as_bytes(), &["core/Greeter.cs"]).expect("parsed");
-        assert_eq!(findings.len(), 1);
-        assert_eq!(findings[0].file, "core/Greeter.cs");
-        assert_eq!(findings[0].finding.rule_id, "CA1822");
-        assert_eq!(findings[0].finding.severity, ToolSeverity::Info);
+        assert_eq!(files_of(&findings), ["core/Greeter.cs"; 2]);
+        assert_eq!(findings[0].finding.rule_id, "CA1016");
+        assert_eq!(findings[1].finding.rule_id, "CA1822");
+        assert_eq!(findings[1].finding.severity, ToolSeverity::Info);
     }
 
     #[test]
@@ -526,26 +516,52 @@ mod tests {
         assert!(related[1].location.is_none());
     }
 
+    fn unlocated(rule: &str, level: &str) -> String {
+        csc(&format!(
+            r#"{{"ruleId":"{rule}","level":"{level}","message":{{"text":"about the build"}}}}"#
+        ))
+    }
+
     #[test]
-    fn roslyn_fails_when_an_analyzer_did_not_run() {
-        let crashed = r#"{"version":"2.1.0","runs":[{"tool":{"driver":{"name":"csc"}},"results":[{"ruleId":"AD0001","level":"warning","message":{"text":"Analyzer 'X' threw an exception"}}]}]}"#;
-        let error = parse_exit_zero(crashed.as_bytes(), &["a.cs"]).expect_err("incomplete");
-        assert!(error.to_string().contains("AD0001"), "{error}");
-        let broken = r#"{"version":"2.1.0","runs":[{"tool":{"driver":{"name":"csc"}},"results":[{"ruleId":"CS5001","level":"error","message":{"text":"no entry point"}}]}]}"#;
-        assert!(
-            parse_exit_zero(broken.as_bytes(), &["a.cs"])
-                .err()
-                .is_some()
-        );
-        let load = r#"{"version":"2.1.0","runs":[{"tool":{"driver":{"name":"csc"}},"results":[{"ruleId":"CS8034","level":"warning","message":{"text":"Unable to load analyzer"}}]}]}"#;
-        let load_error = parse_exit_zero(load.as_bytes(), &["a.cs"]).expect_err("incomplete");
-        assert!(load_error.to_string().contains("CS8034"), "{load_error}");
-        let raised = r#"{"version":"2.1.0","runs":[{"tool":{"driver":{"name":"csc"}},"results":[{"ruleId":"CA1016","level":"warning","message":{"text":"Mark assemblies"}}]}]}"#;
-        assert!(
-            parse_exit_zero(raised.as_bytes(), &["a.cs"])
-                .err()
-                .is_some()
-        );
+    fn roslyn_fails_when_the_compile_was_incomplete() {
+        for (rule, level) in [
+            ("AD0001", "warning"),
+            ("CS0006", "error"),
+            ("CS0016", "error"),
+            ("CS1504", "error"),
+            ("CS2001", "error"),
+            ("CS2012", "error"),
+            ("CS8034", "warning"),
+            ("CS8040", "note"),
+            ("CS8104", "error"),
+            ("CS8785", "warning"),
+        ] {
+            let log = unlocated(rule, level);
+            let error = parse_exit_zero(log.as_bytes(), &["a.cs"]).expect_err(rule);
+            assert!(matches!(error, ParseError::Incomplete { .. }), "{error}");
+            assert!(
+                error
+                    .to_string()
+                    .contains(&format!("{rule}: about the build")),
+                "{error}"
+            );
+        }
+    }
+
+    #[test]
+    fn roslyn_shows_a_finding_without_a_location_on_the_first_file() {
+        for (rule, level, severity) in [
+            ("CA1014", "note", ToolSeverity::Info),
+            ("CA1016", "warning", ToolSeverity::Warning),
+            ("CS5001", "error", ToolSeverity::Error),
+        ] {
+            let log = unlocated(rule, level);
+            let findings = parse_exit_zero(log.as_bytes(), &["a.cs", "b.cs"]).expect(rule);
+            assert_eq!(files_of(&findings), ["a.cs"], "{rule}");
+            assert_eq!(findings[0].finding.rule_id, rule);
+            assert_eq!(findings[0].finding.severity, severity, "{rule}");
+            assert_eq!(findings[0].finding.place(), Place::File, "{rule}");
+        }
     }
 
     #[test]
@@ -681,12 +697,10 @@ mod tests {
                 parse_exit_zero(located(open).as_bytes(), &[SAMPLE]).expect("parsed");
             assert_eq!(open_findings.len(), 1, "{open}");
             assert_eq!(open_findings[0].finding.rule_id, "CA1822");
-            let open_error = parse_exit_zero(assembly(open).as_bytes(), &["a.cs"]).expect_err(open);
-            assert!(
-                matches!(open_error, ParseError::Incomplete { .. }),
-                "{open_error}"
-            );
-            assert!(open_error.to_string().contains("CA1016"), "{open_error}");
+            let open_assembly =
+                parse_exit_zero(assembly(open).as_bytes(), &["a.cs"]).expect("parsed");
+            assert_eq!(open_assembly.len(), 1, "{open}");
+            assert_eq!(open_assembly[0].finding.rule_id, "CA1016");
         }
     }
 

@@ -1,13 +1,24 @@
-use core::time::Duration;
-use std::env;
 use std::ffi::OsString;
+use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::sync::LazyLock;
 
-use dx_path::host::{Os, host_filename_for};
+use dx_path::without_verbatim;
 use dx_process_core::capture;
 
-const GIT_DEADLINE: Duration = Duration::from_secs(120);
+static PROGRAM: LazyLock<PathBuf> = LazyLock::new(|| {
+    let program = pinned_git(env!("DX_TEST_GIT"));
+    capture::init_git_program(program.clone());
+    program
+});
+
+fn pinned_git(key: &str) -> PathBuf {
+    let found = dx_testing::rlocation(key)
+        .and_then(fs::canonicalize)
+        .unwrap_or_else(|error| panic!("pinned git {key}: {error}"));
+    without_verbatim(&found)
+}
 
 #[inline]
 pub fn isolate_git<'cmd>(cmd: &'cmd mut Command, sandbox: &Path) -> &'cmd mut Command {
@@ -40,31 +51,28 @@ pub fn isolate_git<'cmd>(cmd: &'cmd mut Command, sandbox: &Path) -> &'cmd mut Co
     cmd
 }
 
-fn git_beside_bash(bash: &Path, os: Os, exists: &dyn Fn(&Path) -> bool) -> Option<PathBuf> {
-    let bin = bash.parent().filter(|dir| dir.ends_with("usr/bin"))?;
-    let git = bin
-        .parent()?
-        .parent()?
-        .join("bin")
-        .join(host_filename_for("git", os));
-    exists(&git).then_some(git)
+#[must_use]
+#[inline]
+pub fn git_program() -> &'static Path {
+    &PROGRAM
+}
+
+#[inline]
+pub fn pin_git() {
+    let _program: &PathBuf = LazyLock::force(&PROGRAM);
 }
 
 #[must_use]
 #[inline]
-pub fn git_program() -> PathBuf {
-    git_program_for(Os::host(), env::var_os("BAZEL_SH"), &|path| path.is_file())
+pub fn path_with_git<I>(front: I) -> OsString
+where
+    I: IntoIterator<Item = PathBuf>,
+{
+    let git_dir = git_program().parent().map(Path::to_path_buf);
+    dx_testing::path_prepended(front.into_iter().chain(git_dir))
 }
 
-fn git_program_for(os: Os, bazel_sh: Option<OsString>, exists: &dyn Fn(&Path) -> bool) -> PathBuf {
-    bazel_sh
-        .filter(|_| os == Os::Windows)
-        .and_then(|bash| git_beside_bash(Path::new(&bash), os, exists))
-        .unwrap_or_else(|| PathBuf::from("git"))
-}
-
-#[inline]
-pub fn git(root: &Path, sandbox: &Path, args: &[&str]) -> Result<String, String> {
+fn git_command(root: &Path, sandbox: &Path, args: &[&str]) -> Command {
     let mut cmd = Command::new(git_program());
     let _root: &mut Command = cmd.arg("-C").arg(root);
     let _isolated = isolate_git(&mut cmd, sandbox);
@@ -80,7 +88,13 @@ pub fn git(root: &Path, sandbox: &Path, args: &[&str]) -> Result<String, String>
             "tag.gpgsign=false",
         ])
         .args(args);
-    match capture::run_git_command(&mut cmd, GIT_DEADLINE) {
+    cmd
+}
+
+#[inline]
+pub fn git(root: &Path, sandbox: &Path, args: &[&str]) -> Result<String, String> {
+    let mut cmd = git_command(root, sandbox, args);
+    match capture::run_git_command(&mut cmd, dx_test_wait::time_left()) {
         Ok(stdout) => Ok(String::from_utf8_lossy(&stdout).trim().to_owned()),
         Err(capture::GitError::Exit {
             code,
@@ -148,7 +162,6 @@ pub fn tag(root: &Path, sandbox: &Path, name: &str) {
 mod tests {
     use super::*;
     use dx_test_scratch::scratch;
-    use std::fs;
 
     #[test]
     fn git_reads_only_sandbox_config() {
@@ -185,39 +198,84 @@ mod tests {
     }
 
     #[test]
-    fn git_beside_bash_is_the_git_for_windows_bin_git() {
-        let git = Path::new("/git/bin/git.exe");
-        let exists = |path: &Path| path == git;
-        assert_eq!(
-            git_beside_bash(Path::new("/git/usr/bin/bash.exe"), Os::Windows, &exists).as_deref(),
-            Some(git)
-        );
-        assert_eq!(
-            git_beside_bash(Path::new("/msys64/usr/bin/bash.exe"), Os::Windows, &exists),
-            None
-        );
-        assert_eq!(
-            git_beside_bash(Path::new("/git/bin/bash.exe"), Os::Windows, &exists),
-            None
-        );
+    fn product_code_runs_the_same_git() {
+        pin_git();
+        assert_eq!(capture::git_program(), git_program());
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn the_test_env_offers_no_host_git() {
+        let error = dx_testing::CommandExt::run_output(Command::new("git").arg("--version"))
+            .expect_err("a git from the host makes the result depend on the runner image");
+        assert_eq!(error.kind(), std::io::ErrorKind::NotFound, "{error}");
     }
 
     #[test]
-    fn git_program_follows_the_os() {
-        let exists = |path: &Path| path == Path::new("/git/bin/git.exe");
-        let bash = || Some(OsString::from("/git/usr/bin/bash.exe"));
-        assert_eq!(
-            git_program_for(Os::Windows, bash(), &exists),
-            Path::new("/git/bin/git.exe")
-        );
-        assert_eq!(
-            git_program_for(Os::Windows, None, &exists),
-            Path::new("git")
-        );
-        assert_eq!(
-            git_program_for(Os::Linux, bash(), &exists),
-            Path::new("git")
-        );
+    fn a_child_finds_the_same_git_on_its_path() {
+        let version = |program: &Path| {
+            let mut cmd = Command::new(program);
+            let _args: &mut Command = cmd.arg("--version").env("PATH", path_with_git([]));
+            capture::run_git_command(&mut cmd, dx_test_wait::time_left()).unwrap()
+        };
+        assert_eq!(version(Path::new("git")), version(git_program()));
+    }
+
+    #[test]
+    fn a_push_and_a_clone_need_no_program_from_the_path() {
+        let sandbox = scratch("git-no-path").unwrap();
+        let root = sandbox.path();
+        let run = |dir: &str, args: &[&str]| {
+            let mut cmd = git_command(&root.join(dir), root, args);
+            let _no_path: &mut Command = cmd.env("PATH", "");
+            capture::run_git_command(&mut cmd, dx_test_wait::time_left()).unwrap()
+        };
+        init_bare(&root.join("origin"), root);
+        drop(run("", &["clone", "--quiet", "origin", "work"]));
+        assert!(root.join("work/.git/info/exclude").is_file());
+        drop(run("work", &["commit", "-q", "--allow-empty", "-m", "x"]));
+        drop(run("work", &["push", "--quiet", "origin", "HEAD"]));
+        drop(run("", &["clone", "--quiet", "origin", "copy"]));
+        let head = ["rev-parse", "HEAD"];
+        assert_eq!(run("copy", &head), run("work", &head));
+    }
+
+    #[test]
+    fn a_repository_and_its_clone_hold_spaced_non_ascii_and_long_paths() {
+        let sandbox = scratch("git-paths").unwrap();
+        let root = sandbox.path().join("a b \u{e9} \u{65e5}\u{672c}");
+        fs::create_dir_all(&root).unwrap();
+        init_main(&root, sandbox.path());
+        drop(git_ok(
+            &root,
+            sandbox.path(),
+            &["config", "core.longpaths", "true"],
+        ));
+        let long = format!("{}/leaf.txt", ["a-long-directory-name"; 14].join("/"));
+        let names = [
+            long.as_str(),
+            "with space.txt",
+            "\u{e9}-\u{65e5}\u{672c}.txt",
+        ];
+        for name in names {
+            dx_testing::write(&root.join(name), name);
+        }
+        commit_all(&root, sandbox.path(), "paths");
+        drop(git_ok(
+            &root,
+            sandbox.path(),
+            &[
+                "clone",
+                "--quiet",
+                "--config=core.longpaths=true",
+                ".",
+                "../copy \u{e9}",
+            ],
+        ));
+        let copy = sandbox.path().join("copy \u{e9}");
+        for name in names {
+            assert_eq!(fs::read_to_string(copy.join(name)).unwrap(), name);
+        }
     }
 
     #[test]

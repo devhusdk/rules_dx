@@ -17,20 +17,10 @@
   "pins": [
     "pins.json"
   ],
-  "entry_points": [
-    "capnproto_cc_library",
-    "capnproto_java_library",
-    "capnproto_library",
-    "capnproto_rust_library"
-  ],
   "quality": {
-    "bzl": "core/quality:families/capnproto.bzl",
+    "bzl": "capnproto/private/quality:capnproto.bzl",
     "family": "capnp",
-    "classes": [
-      "capnp"
-    ],
     "defaults": {
-      "audit": [],
       "format": [],
       "lint": [
         "capnp",
@@ -41,13 +31,9 @@
     "file_extensions": [
       ".capnp"
     ],
-    "aspects": {
-      "lint": [
-        "real_capnp_lint_aspect"
-      ],
-      "typecheck": [
-        "real_capnp_typecheck_aspect"
-      ]
-    }
+    "capabilities": [
+      "lint",
+      "typecheck"
+    ]
   }
 }

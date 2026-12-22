@@ -2,7 +2,7 @@
 
 load("@rules_powershell//powershell:defs.bzl", _PwshInfo = "PwshInfo")
 load("//core/quality:sources.bzl", "language_helper_admits")
-load("//tools/docs/ir:shard.bzl", "DocsShardInfo", "docs_shard_groups")
+load("//tools/docs/ir:shard.bzl", "DocsShardInfo", "docs_package", "docs_shard_groups")
 load("//tools/docs/powershell:defs.bzl", "powershell_shard_action")
 
 visibility(["//core/quality/testdata"])
@@ -17,7 +17,7 @@ def _powershell_docs_shard(target, ctx):
     manifests = [f for f in files if f.extension == "psd1"]
     if not sources or len(manifests) > 1:
         return None
-    package = manifests[0].basename[:-len(".psd1")] if manifests else ctx.label.name
+    package = manifests[0].basename[:-len(".psd1")] if manifests else docs_package(ctx)
     pwsh = ctx.attr._pwsh[platform_common.ToolchainInfo]
     return powershell_shard_action(ctx, sources, manifests[0] if manifests else None, package, "", "_dx_docs/" + ctx.label.name, pwsh, ctx.file._pwsh_script, ctx.executable._pwsh_extract).shard
 

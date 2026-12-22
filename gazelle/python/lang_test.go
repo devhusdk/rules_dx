@@ -1,8 +1,8 @@
 package python
 
 import (
-	"context"
 	"log"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -176,42 +176,8 @@ func TestGenerateFixturePathSkipsTestonlyOnTests(t *testing.T) {
 	}
 }
 
-func TestCheckClaims(t *testing.T) {
-	claimants := []Claimant{{Name: "demo", Source: "demo.py"}}
-	if err := checkClaims(nil, nil, claimants); err != nil {
-		t.Errorf("unique claims = %v", err)
-	}
-	sameKind := rule.EmptyFile("BUILD.bazel", "pkg")
-	sameKind.Rules = append(sameKind.Rules, rule.NewRule(libraryKind, "demo"))
-	if err := checkClaims(sameKind, nil, claimants); err != nil {
-		t.Errorf("same-kind handwritten claims = %v", err)
-	}
-	otherSame := []*rule.Rule{rule.NewRule(libraryKind, "demo")}
-	if err := checkClaims(nil, otherSame, claimants); err != nil {
-		t.Errorf("same-kind other claims = %v", err)
-	}
-	wrongKind := rule.EmptyFile("BUILD.bazel", "pkg")
-	wrongKind.Rules = append(wrongKind.Rules, rule.NewRule("filegroup", "demo"))
-	wrongKind.Rules = append(wrongKind.Rules, rule.NewRule("filegroup", "a_b"))
-	if err := checkClaims(wrongKind, nil, claimants); err == nil || !strings.Contains(err.Error(), "existing filegroup") {
-		t.Errorf("kind mismatch = %v", err)
-	}
-	otherWrong := []*rule.Rule{rule.NewRule(testKind, "demo")}
-	if err := checkClaims(nil, otherWrong, claimants); err == nil || !strings.Contains(err.Error(), "existing python_test") {
-		t.Errorf("other kind mismatch = %v", err)
-	}
-	dupes := []Claimant{{Name: "a_b", Source: "a-b.py"}, {Name: "a_b", Source: "a_b.py"}}
-	if err := checkClaims(wrongKind, nil, dupes); err == nil || !strings.Contains(err.Error(), "handwritten") {
-		t.Errorf("collision with handwritten = %v", err)
-	}
-	testDupes := []Claimant{{Name: "a_test", Source: "a-test_test.py"}, {Name: "a_test", Source: "a_test_test.py"}}
-	if err := checkClaims(nil, nil, testDupes); err == nil || !strings.Contains(err.Error(), "a_test") {
-		t.Errorf("test collision = %v", err)
-	}
-}
-
 func TestMergeStale(t *testing.T) {
-	if got := mergeStale(t.TempDir(), nil, language.GenerateResult{}); len(got.Empty) != 0 {
+	if got := mergeStale(language.GenerateArgs{}, language.GenerateResult{}); len(got.Empty) != 0 {
 		t.Errorf("nil file stale = %v", got.Empty)
 	}
 	oldLib := rule.NewRule(libraryKind, "old")
@@ -222,7 +188,7 @@ func TestMergeStale(t *testing.T) {
 		rule.NewRule("filegroup", "keep"),
 	)
 	kept := rule.NewRule(libraryKind, "demo")
-	result := mergeStale(t.TempDir(), f, language.GenerateResult{Gen: []*rule.Rule{kept}})
+	result := mergeStale(language.GenerateArgs{Dir: t.TempDir(), Rel: "pkg", File: f}, language.GenerateResult{Gen: []*rule.Rule{kept}})
 	if len(result.Empty) != 1 || result.Empty[0].Name() != "old" {
 		t.Fatalf("stale = %v", result.Empty)
 	}
@@ -241,26 +207,6 @@ func TestImportsIndexesLibraries(t *testing.T) {
 	}
 	if got := lang.Imports(&config.Config{}, rule.NewRule(libraryKind, "empty"), nil); got != nil {
 		t.Errorf("srcless imports = %+v, want nil", got)
-	}
-}
-
-func TestErrorsAbortBeforeEmission(t *testing.T) {
-	l := newLang()
-	l.Before(context.Background())
-	l.Fail(common.InPackage("x"), "second")
-	l.Fail(common.InPackage("x"), "first")
-	l.AfterResolvingDeps(context.Background())
-	if message := strings.Join(common.Messages(common.Errors.Take()), "\n"); message != "first\nsecond" {
-		t.Errorf("errors were not deterministic: %s", message)
-	}
-}
-
-func TestAfterResolvingDepsClean(t *testing.T) {
-	l := newLang()
-	l.Before(context.Background())
-	l.AfterResolvingDeps(context.Background())
-	if len(l.Errors()) != 0 {
-		t.Errorf("errors = %v", l.Errors())
 	}
 }
 
@@ -323,16 +269,6 @@ func TestResolveBranches(t *testing.T) {
 	l.Resolve(cfg, index, nil, r, nil, label.New("", "app", "app"))
 }
 
-func TestResolveOverride(t *testing.T) {
-	l := newLang()
-	cfg := fixture.ResolverConfig(t, []rule.Directive{{Key: "resolve", Value: "python python mapped //mapped:dep"}})
-	r := rule.NewRule(libraryKind, "app")
-	l.Resolve(cfg, resolverIndex(l), nil, r, common.WrapImportSet([]string{"mapped"}), label.New("", "app", "app"))
-	if got := strings.Join(r.AttrStrings("deps"), ","); got != "//mapped:dep" {
-		t.Errorf("override deps = %q", got)
-	}
-}
-
 func TestResolveAmbiguous(t *testing.T) {
 	l := newLang()
 	cfg := fixture.ResolverConfig(t, nil)
@@ -363,7 +299,7 @@ func TestResolveAmbiguousIncludingSelfPasses(t *testing.T) {
 func TestResolveOptionalImport(t *testing.T) {
 	l := newLang()
 	cfg := fixture.ResolverConfig(t, nil)
-	imps := ParseImports([]byte("try:\n    import fast\nexcept ImportError:\n    fast = None\nimport missing\n"))
+	imps := ParseModule([]byte("try:\n    import fast\nexcept ImportError:\n    fast = None\nimport missing\n")).Imports
 	refs, err := importRefs(imps, "app")
 	if err != nil {
 		t.Fatal(err)
@@ -372,15 +308,6 @@ func TestResolveOptionalImport(t *testing.T) {
 	l.Resolve(cfg, resolverIndex(l), nil, r, common.WrapRefImportSet(mergeRefs(refs)), label.New("", "app", "app"))
 	if errs := l.Errors(); len(errs) != 1 || !strings.Contains(errs[0], `"missing"`) || strings.Contains(errs[0], "fast") {
 		t.Errorf("errors = %v", errs)
-	}
-}
-
-func TestUnionStrings(t *testing.T) {
-	if got := common.UnionStrings([]string{"b", "a", "a"}, []string{"c", "a"}); strings.Join(got, ",") != "a,b,c" {
-		t.Errorf("union = %q", got)
-	}
-	if got := common.UnionStrings(nil, nil); len(got) != 0 {
-		t.Errorf("empty union = %q", got)
 	}
 }
 
@@ -480,54 +407,6 @@ func TestGenerateEntryHandwrittenMismatch(t *testing.T) {
 	}
 }
 
-func TestClaimKind(t *testing.T) {
-	if got := claimKind(Claimant{Name: "main_bin", Source: "main.py", Kind: binaryKind}); got != binaryKind {
-		t.Errorf("explicit kind = %q, want %q", got, binaryKind)
-	}
-	if got := claimKind(Claimant{Name: "a_test", Source: "a_test.py"}); got != testKind {
-		t.Errorf("inferred test kind = %q", got)
-	}
-	if got := claimKind(Claimant{Name: "demo", Source: "demo.py"}); got != libraryKind {
-		t.Errorf("inferred library kind = %q", got)
-	}
-}
-
-func TestCheckClaimsBinary(t *testing.T) {
-	bin := rule.NewRule(binaryKind, "main_bin")
-	same := rule.EmptyFile("BUILD.bazel", "pkg")
-	same.Rules = append(same.Rules, bin)
-	claim := []Claimant{{Name: "main", Source: "main.py", Kind: libraryKind}, {Name: "main_bin", Source: "main.py", Kind: binaryKind}}
-	if err := checkClaims(same, nil, claim); err != nil {
-		t.Errorf("same-kind binary claims = %v", err)
-	}
-	wrong := rule.EmptyFile("BUILD.bazel", "pkg")
-	wrong.Rules = append(wrong.Rules, rule.NewRule(libraryKind, "main_bin"))
-	if err := checkClaims(wrong, nil, claim); err == nil || !strings.Contains(err.Error(), "main_bin") {
-		t.Errorf("binary kind mismatch = %v", err)
-	}
-}
-
-func TestBinaryKindInfo(t *testing.T) {
-	info := binaryKindInfo()
-	for _, attr := range info.MatchAttrs {
-		if attr == "srcs" {
-			t.Errorf("binary MatchAttrs must not contain srcs: %v", info.MatchAttrs)
-		}
-	}
-	if !slices.Contains(info.MatchAttrs, "main") {
-		t.Errorf("binary MatchAttrs = %v, want main", info.MatchAttrs)
-	}
-	if !info.NonEmptyAttrs["deps"] {
-		t.Errorf("binary NonEmptyAttrs = %v, want deps so stale binaries are removed", info.NonEmptyAttrs)
-	}
-	if !info.MergeableAttrs["deps"] || !info.MergeableAttrs["imports"] {
-		t.Errorf("binary MergeableAttrs = %v, want deps+imports", info.MergeableAttrs)
-	}
-	if !info.ResolveAttrs["deps"] {
-		t.Errorf("binary ResolveAttrs = %v, want deps", info.ResolveAttrs)
-	}
-}
-
 func TestResolvePreservesBinaryDeps(t *testing.T) {
 	l := newLang()
 	cfg := fixture.ResolverConfig(t, nil)
@@ -623,121 +502,6 @@ func TestMergeStaleCleansBinary(t *testing.T) {
 `))
 	if len(stale) != 0 {
 		t.Errorf("binaries = %v, want stale main_bin removed", stale)
-	}
-}
-
-func TestIgnoreDirectiveInheritanceAndStaleCheck(t *testing.T) {
-	l := newLang()
-	l.Before(context.Background())
-	root := config.New()
-	file, err := rule.LoadData("BUILD.bazel", "", []byte("# gazelle:dx_ignore_import python missing_dep\n"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	l.Configure(root, "", file)
-	child := root.Clone()
-	l.Configure(child, "child", nil)
-	ignore := common.MatchingIgnore(child, languageName, "missing_dep")
-	if ignore == nil || ignore.Path != "" {
-		t.Fatalf("inherited ignore = %+v", ignore)
-	}
-	ignore.MarkUsed("pkg")
-	l.AfterResolvingDeps(context.Background())
-	if got := common.Messages(common.Errors.Take()); len(got) != 0 {
-		t.Errorf("used inherited ignore reported errors = %v", got)
-	}
-}
-
-func TestStaleIgnoreFails(t *testing.T) {
-	l := newLang()
-	l.Before(context.Background())
-	cfg := config.New()
-	file, err := rule.LoadData("BUILD.bazel", "pkg", []byte("# gazelle:dx_ignore_import python stale\n"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	l.Configure(cfg, "pkg", file)
-	l.GenerateRules(language.GenerateArgs{Config: cfg, Dir: t.TempDir(), Rel: "pkg"})
-	l.AfterResolvingDeps(context.Background())
-	if got := strings.Join(common.Messages(common.Errors.Take()), "\n"); !strings.Contains(got, "stale") {
-		t.Errorf("stale ignore result = %q", got)
-	}
-}
-
-func TestMalformedIgnoreFails(t *testing.T) {
-	l := newLang()
-	l.Before(context.Background())
-	cfg := config.New()
-	file, err := rule.LoadData("BUILD.bazel", "pkg", []byte("# gazelle:dx_ignore_import python\n"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	l.Configure(cfg, "pkg", file)
-	l.AfterResolvingDeps(context.Background())
-	if got := strings.Join(common.Messages(common.Errors.Take()), "\n"); !strings.Contains(got, "malformed") {
-		t.Errorf("malformed ignore result = %q", got)
-	}
-}
-
-func TestConfigureDirectiveForms(t *testing.T) {
-	l := newLang()
-	l.Before(context.Background())
-	cfg := config.New()
-	file, err := rule.LoadData("BUILD.bazel", "pkg", []byte("# gazelle:other ignored\n# gazelle:dx_ignore_import python external\n# gazelle:dx_ignore_import rust foreign\n"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	l.Configure(cfg, "pkg", file)
-	ignores := cfg.Exts[languageName].(*common.IgnoreConfig).Ignores
-	if len(ignores) != 1 || ignores[0].Value != "external" {
-		t.Fatalf("ignores = %+v", ignores)
-	}
-	ignores[0].MarkUsed("pkg")
-	l.AfterResolvingDeps(context.Background())
-	if got := common.Messages(common.Errors.Take()); len(got) != 0 {
-		t.Errorf("errors = %v", got)
-	}
-	if common.MatchingIgnore(config.New(), languageName, "none") != nil || common.MatchingIgnore(cfg, languageName, "none") != nil {
-		t.Error("nonmatching ignore found")
-	}
-}
-
-func TestResolveIgnore(t *testing.T) {
-	l := newLang()
-	l.Before(context.Background())
-	cfg := fixture.ResolverConfig(t, nil)
-	file, err := rule.LoadData("BUILD.bazel", "app", []byte("# gazelle:dx_ignore_import python external\n"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	l.Configure(cfg, "app", file)
-	r := rule.NewRule(libraryKind, "app")
-	l.Resolve(cfg, resolverIndex(l), nil, r, common.WrapImportSet([]string{"external"}), label.New("", "app", "app"))
-	if r.Attr("deps") != nil {
-		t.Errorf("ignored import produced deps = %v", r.AttrStrings("deps"))
-	}
-	if len(l.Errors()) != 0 {
-		t.Errorf("ignored import errors = %v", l.Errors())
-	}
-	l.AfterResolvingDeps(context.Background())
-	if got := common.Messages(common.Errors.Take()); len(got) != 0 {
-		t.Errorf("used ignore reported errors = %v", got)
-	}
-}
-
-func TestResolveMappingIgnoreConflict(t *testing.T) {
-	l := newLang()
-	l.Before(context.Background())
-	cfg := fixture.ResolverConfig(t, []rule.Directive{{Key: "resolve", Value: "python python mapped //mapped:dep"}})
-	file, err := rule.LoadData("BUILD.bazel", "app", []byte("# gazelle:dx_ignore_import python mapped\n"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	l.Configure(cfg, "app", file)
-	r := rule.NewRule(libraryKind, "app")
-	l.Resolve(cfg, resolverIndex(l), nil, r, common.WrapImportSet([]string{"mapped"}), label.New("", "app", "app"))
-	if len(l.Errors()) != 1 || !strings.Contains(l.Errors()[0], "both an exact resolve mapping and ignore") {
-		t.Errorf("conflict errors = %v", l.Errors())
 	}
 }
 
@@ -897,18 +661,20 @@ func TestGenerateNonASCIIModules(t *testing.T) {
 
 func TestGenerateUnittestFileUsesPlainRunner(t *testing.T) {
 	result := fixture.Generate(t, NewLanguage(), map[string]string{
-		"pkg/demo/a_test.py": "import unittest\n\n\nclass A(unittest.TestCase):\n    def test_a(self):\n        pass\n",
+		"pkg/demo/a_test.py": "import unittest\n\n\nclass A(unittest.TestCase):\n    def test_a(self):\n        pass\n\n\nif __name__ == \"__main__\":\n    unittest.main()\n",
 		"pkg/demo/b_test.py": "import unittest\nimport pytest\n\n\nclass B(unittest.TestCase):\n    pass\n",
 		"pkg/demo/c_test.py": "import unittest\n\n\ndef test_c():\n    pass\n",
 		"pkg/demo/d_test.py": "def test_d():\n    pass\n",
-	}, []string{"a_test.py", "b_test.py", "c_test.py", "d_test.py"})
+		"pkg/demo/e_test.py": "import unittest\n\n\nclass E(unittest.TestCase):\n    def test_e(self):\n        pass\n",
+		"pkg/demo/f_test.py": "import sys\nimport unittest\n\n\nclass F(unittest.TestCase):\n    def test_f(self):\n        pass\n\n\nsys.exit(unittest.main())\n",
+	}, []string{"a_test.py", "b_test.py", "c_test.py", "d_test.py", "e_test.py", "f_test.py"})
 	runners := map[string]string{}
 	imports := map[string][]string{}
 	for i, r := range result.Gen {
 		runners[r.Name()] = r.AttrString("runner")
 		imports[r.Name()] = importNames(t, result.Imports[i])
 	}
-	want := map[string]string{"a_test": "plain", "b_test": "", "c_test": "", "d_test": ""}
+	want := map[string]string{"a_test": "plain", "b_test": "", "c_test": "", "d_test": "", "e_test": "", "f_test": "plain"}
 	for name, runner := range want {
 		if got, ok := runners[name]; !ok || got != runner {
 			t.Errorf("%s runner = %q (present %v), want %q", name, got, ok, runner)
@@ -917,7 +683,7 @@ func TestGenerateUnittestFileUsesPlainRunner(t *testing.T) {
 	if slices.Contains(imports["a_test"], "pytest") {
 		t.Errorf("a_test imports = %v, want no pytest", imports["a_test"])
 	}
-	for _, name := range []string{"b_test", "c_test", "d_test"} {
+	for _, name := range []string{"b_test", "c_test", "d_test", "e_test"} {
 		if !slices.Contains(imports[name], "pytest") {
 			t.Errorf("%s imports = %v, want pytest", name, imports[name])
 		}
@@ -925,27 +691,41 @@ func TestGenerateUnittestFileUsesPlainRunner(t *testing.T) {
 }
 
 func TestGenerateKeepsDepsOfIgnoredImport(t *testing.T) {
-	root := t.TempDir()
-	fixture.Write(t, root, "pkg/demo/foo_test.py", "import foo\n")
-	file, err := rule.LoadData("BUILD.bazel", "pkg/demo", []byte("# gazelle:dx_ignore_import python foo\npython_test(\n    name = \"foo_test\",\n    srcs = [\"foo_test.py\"],\n    deps = [\":foo\"],\n)\n"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	l := newLang()
-	cfg := &config.Config{RepoRoot: root, Exts: map[string]interface{}{}}
-	l.Configure(cfg, "pkg/demo", file)
-	result := l.GenerateRules(language.GenerateArgs{
-		Config:       cfg,
-		Dir:          filepath.Join(root, "pkg", "demo"),
-		Rel:          "pkg/demo",
-		RegularFiles: []string{"foo_test.py"},
-		File:         file,
-	})
-	if len(result.Gen) != 1 {
-		t.Fatalf("generated = %v", result.Gen)
-	}
-	if got := strings.Join(result.Gen[0].AttrStrings("deps"), ","); got != ":foo" {
-		t.Errorf("deps = %q, want :foo", got)
+	const selected = ` + select({
+        "//conditions:default": ["//x:other"],
+    })`
+	for name, tc := range map[string]struct {
+		deps, want string
+		files      map[string]string
+	}{
+		"only dep":                     {deps: `[":foo"]`, want: `[":foo"]`},
+		"beside a conftest":            {deps: `[":foo"]`, want: "[\n        \":conftest\",\n        \":foo\",\n    ]", files: map[string]string{"conftest.py": ""}},
+		"beside a select":              {deps: `[":foo"]` + selected, want: `[":foo"]` + selected},
+		"conftest without a colon":     {deps: `["conftest", ":foo"]`, want: "[\n        \"conftest\",\n        \":foo\",\n    ]", files: map[string]string{"conftest.py": ""}},
+		"conftest with its package":    {deps: `["//pkg/demo:conftest", ":foo"]`, want: "[\n        \":foo\",\n        \"//pkg/demo:conftest\",\n    ]", files: map[string]string{"conftest.py": ""}},
+		"conftest with the module":     {deps: `["@workspace//pkg/demo:conftest", ":foo"]`, want: "[\n        \":foo\",\n        \"@workspace//pkg/demo:conftest\",\n    ]", files: map[string]string{"conftest.py": ""}},
+		"conftest of another package":  {deps: `["//pkg:conftest", ":foo"]`, want: "[\n        \":conftest\",\n        \":foo\",\n        \"//pkg:conftest\",\n    ]", files: map[string]string{"conftest.py": ""}},
+		"beside a conftest and select": {deps: `[":foo"]` + selected, want: "[\n        \":conftest\",\n        \":foo\",\n    ]" + selected, files: map[string]string{"conftest.py": ""}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			root := t.TempDir()
+			dir := filepath.Join(root, "pkg", "demo")
+			files := map[string]string{"foo_test.py": "import foo\n"}
+			maps.Copy(files, tc.files)
+			regular := treetest.Write(t, dir, files)
+			file, err := rule.LoadData("BUILD.bazel", "pkg/demo", []byte("# gazelle:dx_ignore_import python foo\npython_test(\n    name = \"foo_test\",\n    srcs = [\"foo_test.py\"],\n    deps = "+tc.deps+",\n)\n"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			l := newLang()
+			cfg := &config.Config{RepoRoot: root, RepoName: "workspace", Exts: map[string]interface{}{}}
+			l.Configure(cfg, "pkg/demo", file)
+			result := l.GenerateRules(language.GenerateArgs{Config: cfg, Dir: dir, Rel: "pkg/demo", RegularFiles: regular, File: file})
+			merger.MergeFile(file, result.Empty, result.Gen, merger.PostResolve, pythonKinds, nil)
+			if got := string(file.Format()); !strings.Contains(got, "\n    deps = "+tc.want+",\n") {
+				t.Errorf("merged into\n%s\nwant deps = %s", got, tc.want)
+			}
+		})
 	}
 }
 
@@ -1079,7 +859,7 @@ func TestGenerateTestKeepsHandwrittenSources(t *testing.T) {
 	result := generateWithBuild(t, map[string]string{
 		"pkg/demo/tool.py":      "import tool_util\n",
 		"pkg/demo/tool_util.py": "x = 1\n",
-		"pkg/demo/tool_test.py": "import unittest\nimport tool_util\n",
+		"pkg/demo/tool_test.py": "import unittest\nimport tool_util\n\nunittest.main()\n",
 	}, "pkg/demo", `python_binary(name = "tool", srcs = ["tool.py", "tool_util.py"])
 
 python_test(name = "tool_test", srcs = ["tool_test.py", "tool_util.py"], runner = "plain")
@@ -1096,6 +876,36 @@ exports_files(["tool_test.py"])
 	}
 	if got := importNames(t, result.Imports[0]); len(got) != 0 {
 		t.Errorf("refs = %v, want none", got)
+	}
+}
+
+func TestGenerateRepairsPlainRunnerWithoutKeep(t *testing.T) {
+	for name, tc := range map[string]struct {
+		build string
+		want  string
+	}{
+		"no keep":           {`python_test(name = "a_test", srcs = ["a_test.py"], runner = "plain")`, ""},
+		"keep on the rule":  {"# keep\npython_test(name = \"a_test\", srcs = [\"a_test.py\"], runner = \"plain\")", "plain"},
+		"keep on attribute": {"python_test(\n    name = \"a_test\",\n    srcs = [\"a_test.py\"],\n    runner = \"plain\",  # keep\n)", "plain"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			file, err := rule.LoadData("BUILD.bazel", "pkg", []byte(tc.build))
+			if err != nil {
+				t.Fatal(err)
+			}
+			root := t.TempDir()
+			fixture.Write(t, root, "pkg/a_test.py", "def test_a():\n    pass\n")
+			NewLanguage().GenerateRules(language.GenerateArgs{
+				Config:       &config.Config{RepoRoot: root},
+				Dir:          filepath.Join(root, "pkg"),
+				Rel:          "pkg",
+				File:         file,
+				RegularFiles: []string{"a_test.py"},
+			})
+			if got := file.Rules[0].AttrString("runner"); got != tc.want {
+				t.Errorf("runner = %q, want %q", got, tc.want)
+			}
+		})
 	}
 }
 
@@ -1173,5 +983,20 @@ func TestGenerateKeepsConditionalSources(t *testing.T) {
 	got := string(file.Format())
 	if want := build[:strings.Index(build, "\n)")]; !strings.HasPrefix(got, want) {
 		t.Errorf("BUILD = %q, want conditional srcs kept as %q", got, want)
+	}
+}
+
+func TestResolvedDepsFillInConstants(t *testing.T) {
+	const resolve = "# gazelle:resolve python dep //lib/dep\n# gazelle:resolve python win //lib/win\n"
+	for _, tc := range []struct{ name, top, deps, want string }{
+		{"list", "", `["//lib/win:win"]`, `["//lib/dep", "//lib/win"]`},
+		{"constant", "COMMON = [\"//hand:x\"]\n", `COMMON`, `COMMON + ["//lib/dep", "//lib/win"]`},
+		{"constant with a dep", "COMMON = [\"@//lib/dep\"]\n", `COMMON + ["//hand:x"]`, `COMMON + ["//hand:x", "//lib/win"]`},
+		{"loaded constant", "load(\"//:x.bzl\", \"COMMON\")\n", `COMMON`, `COMMON`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			fixture.CheckMergedDeps(t, NewLanguage, map[string]string{"app.py": "import dep\nimport win\n"},
+				tc.top+resolve+"\npython_library(\n    name = \"app\",\n    srcs = [\"app.py\"],\n    deps = "+tc.deps+",\n)\n", tc.want)
+		})
 	}
 }

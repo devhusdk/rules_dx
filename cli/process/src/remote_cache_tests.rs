@@ -152,6 +152,7 @@ fn the_helper_script_reads_the_variables_then_the_key_files_and_holds_no_key() {
 
 #[test]
 fn the_written_helper_prints_the_header_bazel_reads() {
+    let _fork = dx_testing::forking();
     let scratch = dx_test_scratch::tempdir("dx-remote-helper-");
     let key = scratch.path().join("key");
     fs::write(&key, "fr0m-file\n").unwrap();
@@ -167,7 +168,7 @@ fn the_written_helper_prints_the_header_bazel_reads() {
             .env_remove(KEY_ENV)
             .env_remove(BUILDBUDDY_KEY_ENV)
             .envs(env.iter().copied());
-        let done = dx_testing::run_command(command, Duration::from_secs(60)).unwrap();
+        let done = dx_testing::run_command(command).unwrap();
         assert!(done.status.success());
         done.stdout.replace("\r\n", "\n")
     };
@@ -203,4 +204,22 @@ fn reachability_is_checked_once_and_remembered() {
     assert!(state.reachable(Some(scratch.path())), "remembered");
     state.port = 0;
     assert!(!state.reachable(None), "a port nothing can listen on");
+}
+
+#[test]
+fn an_old_reachability_answer_is_asked_again() {
+    let scratch = dx_test_scratch::tempdir("dx-remote-reach-");
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let mut state = resolve(&[], &[]);
+    state.host = "127.0.0.1".to_owned();
+    state.port = port;
+    dx_test_scratch::write_file(
+        scratch.path(),
+        &format!("dx/remote-cache/127.0.0.1-{port}.reachable"),
+        "no\n",
+    );
+    assert!(!state.reachable(Some(scratch.path())), "remembered");
+    dx_test_scratch::settle_tree(scratch.path()).unwrap();
+    assert!(state.reachable(Some(scratch.path())), "asked again");
 }

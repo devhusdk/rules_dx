@@ -1,9 +1,10 @@
 Upstream: hermeticbuild/rules_rust#135, bazelbuild/rules_rust#3993
+Why: The trailing link flag of a native static library is its archive path, not `-l<name>`, so a `lib<name>.so` next to the archive is never linked when Rustc runs unsandboxed, as it does in the nested consumer tests under `--spawn_strategy=local`. Consumers whose Rustc runs sandboxed, the default, never see the `.so`; the Native section of `rust/README.md` covers unsandboxed builds
 diff --git a/rust/private/rustc.bzl b/rust/private/rustc.bzl
 index a7550ee..82bc794 100644
 --- a/rust/private/rustc.bzl
 +++ b/rust/private/rustc.bzl
-@@ -3635,7 +3635,8 @@ def portable_link_flags(
+@@ -3663,7 +3663,8 @@ def portable_link_flags(
          ambiguous_libs,
          get_lib_name,
          for_darwin = False,
@@ -13,7 +14,7 @@ index a7550ee..82bc794 100644
      """_summary_
  
      Args:
-@@ -3645,6 +3646,7 @@ def portable_link_flags(
+@@ -3673,6 +3674,7 @@ def portable_link_flags(
          get_lib_name (_type_): _description_
          for_darwin (bool, optional): _description_. Defaults to False.
          flavor_msvc (bool, optional): _description_. Defaults to False.
@@ -21,7 +22,7 @@ index a7550ee..82bc794 100644
  
      Returns:
          _type_: _description_
-@@ -3693,6 +3695,11 @@ def portable_link_flags(
+@@ -3721,6 +3723,11 @@ def portable_link_flags(
                  "-lstatic=%s" % get_lib_name(artifact),
                  "-Clink-arg={}".format(artifact.basename),
              ]
@@ -33,7 +34,7 @@ index a7550ee..82bc794 100644
          else:
              return [
                  "-lstatic=%s" % get_lib_name(artifact),
-@@ -3763,7 +3770,7 @@ def _make_link_flags_darwin(make_link_flags_args, use_direct_driver):
+@@ -3791,7 +3798,7 @@ def _make_link_flags_darwin(make_link_flags_args, use_direct_driver):
                  ("-Clink-arg=%s%s" % (prefix, get_preferred_artifact(lib, use_pic).path)),
              ])
          elif include_link_flags:
@@ -42,7 +43,7 @@ index a7550ee..82bc794 100644
      _add_user_link_flags(ret, linker_input)
      return _link_arg_compatible_link_flags(ret, link_libraries_as_link_args)
  
-@@ -3779,7 +3786,7 @@ def _make_link_flags_default(make_link_flags_args, use_direct_driver):
+@@ -3807,7 +3814,7 @@ def _make_link_flags_default(make_link_flags_args, use_direct_driver):
                  ("-Clink-arg=%s--no-whole-archive" % prefix),
              ])
          elif include_link_flags:

@@ -1,4 +1,5 @@
 pub mod code;
+pub mod notice;
 pub mod stdio;
 pub mod tool;
 
@@ -37,6 +38,17 @@ impl ErrorKind {
             Self::Infra => EXIT_INFRA,
         }
     }
+
+    #[inline]
+    #[must_use]
+    pub fn of_io(error: &io::Error) -> Self {
+        match error.kind() {
+            io::ErrorKind::NotFound | io::ErrorKind::InvalidInput | io::ErrorKind::InvalidData => {
+                Self::Failure
+            }
+            _ => Self::Infra,
+        }
+    }
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -65,12 +77,7 @@ impl DxError {
     where
         M: Into<String>,
     {
-        match error.kind() {
-            io::ErrorKind::NotFound | io::ErrorKind::InvalidInput | io::ErrorKind::InvalidData => {
-                Self::failure(message)
-            }
-            _ => Self::infra(message),
-        }
+        Self::new(ErrorKind::of_io(error), message)
     }
 
     #[inline]

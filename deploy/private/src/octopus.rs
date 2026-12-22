@@ -494,7 +494,7 @@ fn octopus_rerun_hint(step: OctopusStep, name: &str, spec: &OctopusDrop<'_>) -> 
 
 fn octopus_live_refusal(version: &str, server: &str) -> Option<String> {
     if let Some(refusal) = placeholder_refusal("octopus_deploy", version) {
-        return Some(refusal);
+        return Some(refusal.to_string());
     }
     if server.is_empty() || server == "https://octopus.example.invalid" {
         return Some(
@@ -530,12 +530,8 @@ fn octopus_live_main(env: &Env, package: &Path, spec: &OctopusDrop<'_>) -> i32 {
         drop(writeln!(io::stderr(), "{refusal}"));
         return 1;
     }
-    let secrets = match OCTOPUS_GATE.authorize(|key: &str| env.or_empty(key)) {
-        Ok(secrets) => secrets,
-        Err(error) => {
-            drop(writeln!(io::stderr(), "{error}"));
-            return 1;
-        }
+    let Some(secrets) = OCTOPUS_GATE.live_secrets(|key: &str| env.or_empty(key), None) else {
+        return 1;
     };
     let client = match http::client() {
         Ok(client) => client,
@@ -951,6 +947,54 @@ mod tests {
             &fake_spec(&fake.origin, envs, space),
             FAKE_KEY,
         )
+    }
+
+    #[test]
+    fn a_live_run_reaches_the_server_only_when_every_gate_passes() {
+        let scratch = scratch_dir();
+        drop(fake_package(scratch.path()));
+        let server = HangupServer::start();
+        let url = format!("https://{}", server.host);
+        let runfiles = dx_testing::path_text(scratch.path());
+        let argv = [
+            "prog".to_owned(),
+            dx_testing::path_text(&scratch.path().join("out")),
+        ];
+        let launch = |version: &str, url_default: &str, vars: &[(&str, &str)]| {
+            let env: Env = [
+                ("DX_DEPLOY_LIVE", "1"),
+                ("RUNFILES_DIR", &runfiles),
+                ("OCTOPUS_URL", &url),
+            ]
+            .iter()
+            .chain(vars)
+            .copied()
+            .collect();
+            let spec = OctopusLaunch {
+                package_rloc: "p.1.0.0.tar.gz",
+                package: "p",
+                deploy_name: "p",
+                project: "p",
+                channel: "Default",
+                version,
+                deploy_to: &[],
+                space_default: "",
+                url_default,
+            };
+            octopus_main(&env, &spec, &argv)
+        };
+        let approval = ("OCTOPUS_PUBLISH_APPROVED", "1");
+        let approved = [approval, ("OCTOPUS_API_TOKEN", FAKE_KEY)];
+        for (name, version, vars) in [
+            ("no approval", "1.0.0", &approved[1..]),
+            ("no token", "1.0.0", &approved[..1]),
+            ("other version", "2.0.0", &approved),
+        ] {
+            assert_eq!(launch(version, "", vars), 1, "{name}");
+            assert!(!server.reached(), "{name}");
+        }
+        assert_eq!(launch("1.0.0", "https://default.invalid", &approved), 1);
+        assert!(server.reached());
     }
 
     #[test]

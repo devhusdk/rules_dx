@@ -7,32 +7,6 @@ fn listed(text: &str) -> Listed {
         text: text.to_owned(),
     }
 }
-use quality_result::proto::{Capability, Convergence, Stage};
-
-#[test]
-fn a_missing_input_names_the_role_that_could_not_read_it() {
-    type Unreadable = fn(String, String) -> RunnerError;
-    let scratch = dx_test_scratch::tempdir("absent_input");
-    let missing = scratch.path().join("quality_runner_absent_input.py");
-    let mappings = [("a.py".to_owned(), missing.display().to_string())];
-    let cases: [(Unreadable, &str); 3] = [
-        (unreadable_source, "cannot read \"a.py\""),
-        (unreadable_sibling, "cannot read sibling \"a.py\""),
-        (unreadable_resolve, "cannot read resolve \"a.py\""),
-    ];
-    for (unreadable, expected) in cases {
-        let error = read_inputs(&mappings, unreadable).expect_err("missing input");
-        let (RunnerError::UnreadableSource { workspace, detail }
-        | RunnerError::UnreadableSibling { workspace, detail }
-        | RunnerError::UnreadableResolve { workspace, detail }) = error.clone()
-        else {
-            panic!("unexpected error: {error:?}")
-        };
-        assert_eq!(workspace, "a.py");
-        assert!(!detail.is_empty(), "{error:?}");
-        assert!(error.to_string().starts_with(expected), "{error}");
-    }
-}
 
 #[test]
 fn dep_lists_stage_each_exec_once_and_skip_source_execs() {
@@ -224,6 +198,31 @@ fn auxiliary_classpath_reads_roles_in_order_whatever_the_line_order() {
 }
 
 #[test]
+fn auxiliary_classpath_puts_fallback_jars_after_every_other_jar() {
+    let list = listed(
+        "fallback\t//jdk:classes\tjdk/platformclasspath.jar\tbazel-out/exec/jdk/platformclasspath.jar\n\
+         extra\t//sdk:android\t../sdk/android.jar\texternal/sdk/android.jar\n\
+         runtime\t//dep:dep\tdep/libdep.jar\tbazel-out/target/dep/libdep.jar\n",
+    );
+    let jars = read_classpath_list("spotbugs", &list).expect("jars");
+    assert_eq!(
+        auxiliary_classpath("spotbugs", &jars),
+        [
+            (
+                "dx-spotbugs/aux/0-libdep.jar",
+                "bazel-out/target/dep/libdep.jar"
+            ),
+            ("dx-spotbugs/aux/1-android.jar", "external/sdk/android.jar"),
+            (
+                "dx-spotbugs/aux/2-platformclasspath.jar",
+                "bazel-out/exec/jdk/platformclasspath.jar"
+            ),
+        ]
+        .map(|(rel, exec)| (rel.to_owned(), exec.to_owned()))
+    );
+}
+
+#[test]
 fn classpath_lists_stage_the_deduped_auxiliary_jars() {
     let dir = dx_test_scratch::tempdir("dx-quality-");
     let full = dir.path().join("libdep.jar");
@@ -333,27 +332,6 @@ fn file_lists_stage_each_rel_once_and_skip_sources() {
         Err(other) => panic!("unexpected error: {other:?}"),
         Ok(_) => panic!("a malformed file list must fail"),
     }
-}
-
-#[test]
-fn inputs_are_read_from_the_exec_path_under_the_workspace_name() {
-    let dir = dx_test_scratch::tempdir("dx-quality-");
-    let exec = dir.path().join("a.py");
-    fs::write(&exec, b"x = 1\n").expect("source file");
-    let mappings = [("a.py".to_owned(), exec.display().to_string())];
-    let inputs = read_inputs(&mappings, unreadable_source).expect("inputs");
-    assert_eq!(inputs.len(), 1);
-    assert_eq!(inputs[0].path, "a.py");
-    assert_eq!(inputs[0].bytes, b"x = 1\n");
-    assert_eq!(
-        read_inputs(&mappings, unreadable_sibling).expect("siblings")[0].path,
-        "a.py"
-    );
-    assert_eq!(
-        read_inputs(&mappings, unreadable_resolve).expect("resolves")[0].path,
-        "a.py"
-    );
-    assert_eq!(read_inputs(&[], unreadable_source).expect("none"), []);
 }
 
 #[test]
@@ -731,32 +709,4 @@ fn a_tool_that_cannot_start_fails_the_pipeline_and_writes_no_result() {
         "{error:?}"
     );
     assert!(!output.exists(), "{}", output.display());
-}
-
-#[test]
-fn a_result_that_is_invalid_or_has_nowhere_to_go_is_an_error() {
-    let dir = dx_test_scratch::tempdir("dx-quality-");
-    let output = dir.path().join("out.pb").display().to_string();
-    assert!(matches!(
-        write_result(&QualityResult::default(), &output),
-        Err(RunnerError::InvalidResult { .. })
-    ));
-    let valid = QualityResult {
-        capability: Capability::Lint.into(),
-        convergence: Convergence::Stable.into(),
-        producer: "//pkg:a".to_owned(),
-        stages: vec![Stage {
-            class_ids: vec!["toml".to_owned()],
-            source_paths: vec!["a.toml".to_owned()],
-            tool_id: "taplo".to_owned(),
-        }],
-        ..QualityResult::default()
-    };
-    let blocked = dir.path().join("file/out.pb").display().to_string();
-    fs::write(dir.path().join("file"), b"").expect("file");
-    let error = write_result(&valid, &blocked).expect_err("a file as the parent");
-    assert!(
-        matches!(error, RunnerError::UnwritableOutput { output: ref named, .. } if *named == blocked),
-        "{error:?}"
-    );
 }

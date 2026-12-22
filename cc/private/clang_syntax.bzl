@@ -52,7 +52,7 @@ _CUDA_PASS_THROUGH = ["-Xcompiler", "--compiler-options", "-Xcudafe"]
 
 _CUDA_HOST_VALUE_FLAGS = ["-I", "-isystem", "-iquote", "-D", "-U", "-target"]
 _CUDA_HOST_FLAGS = ["-nostdinc", "-nostdinc++", "-nostdlibinc"]
-_CUDA_HOST_PREFIXES = ("-I", "-D", "-U", "-isystem", "-std=", "-iquote", "--sysroot=", "-resource-dir=", "--target=")
+_CUDA_HOST_PREFIXES = ("-I", "-D", "-U", "-isystem", "-stdlib++-isystem", "-std=", "-iquote", "--sysroot=", "-resource-dir=", "--target=")
 
 _DROP = ["-MD", "-MMD", "-MG", "-MP", "-fcolor-diagnostics", "-fdiagnostics-color"]
 _DROP_WITH_VALUE = ["-o", "-MF", "-MT", "-MQ", "--serialize-diagnostics"]

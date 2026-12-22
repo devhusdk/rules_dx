@@ -36,7 +36,6 @@
       "//deploy/private:github.bzl",
       "//erlang/tests:escript_tool_tests.bzl",
       "//julia/private/runtime:defs.bzl",
-      "//patches/with_cfg:fixed_values_tests.bzl",
       "//platforms/tests:subject.bzl",
       "//rust/private/quality:lint_test.bzl",
       "//tools/ci:foreign_repos.bzl",

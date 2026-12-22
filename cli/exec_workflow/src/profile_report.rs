@@ -11,8 +11,6 @@ use std::io::Read as _;
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
-pub(crate) const CODE_PROFILE_REPORT: &str = "timings_report";
-pub(crate) const CODE_PROFILE_UNREADABLE: &str = "timings_unreadable";
 const TRACE_SUFFIX: &str = ".json.gz";
 const KEPT_TRACES: usize = 5;
 const CRITICAL_SHOWN: usize = 5;

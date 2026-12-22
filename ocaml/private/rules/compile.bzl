@@ -10,15 +10,11 @@ WORK_DIR = "__obazl/"
 
 PATH_MAPPED = {"supports-path-mapping": ""}
 
-_CANCELS = {
-    "-no-bin-annot": "-bin-annot",
-    "-no-g": "-g",
-    "-no-opaque": "-opaque",
-}
+_CANCELS = {"-no" + opt: opt for opt in ["-bin-annot", "-g", "-noassert", "-opaque", "-short-paths"]}
 
 COMPILE_ATTRS = {
     "module_name": attr.string(doc = "The module name, capitalised."),
-    "opts": attr.string_list(doc = "Compiler options; -no-bin-annot, -no-g and -no-opaque turn off the toolchain's option."),
+    "opts": attr.string_list(doc = "Compiler options; {} turn off the toolchain's option.".format(", ".join(_CANCELS))),
     "open": attr.label_list(providers = [OCamlModuleInfo], doc = "Modules opened before the source, in order."),
     "ppx": attr.label(executable = True, cfg = "exec", providers = [OCamlExecutableInfo], doc = "The program that rewrites the source before the compiler reads it."),
     "ppx_args": attr.string_list(doc = "Arguments of the ppx."),
@@ -105,4 +101,4 @@ def compile_signature(ctx, module, src, sigs):
     cmi = work_file(ctx, module + ".cmi")
     cmti = work_file(ctx, module + ".cmti") if "-bin-annot" in options else None
     run_compiler(ctx, "CompileOcamlSignature", rewritten_source(ctx, module, src), options, sigs, [cmi] + ([cmti] if cmti else []))
-    return OCamlSignatureInfo(cmi = cmi, cmti = cmti, mli = src, xmo = "-opaque" not in options)
+    return OCamlSignatureInfo(cmi = cmi, cmti = cmti, xmo = "-opaque" not in options)

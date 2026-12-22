@@ -12,6 +12,8 @@ use crate::{
     owned_file_event, report_event, selection_event, slot_event, status_event, summary_event,
     test_outcome_event, with_correlation,
 };
+use dx_error::code::ErrorCode;
+use dx_error::notice::NoticeCode;
 use jsonschema::draft202012;
 use serde_json::{Value, json};
 
@@ -298,10 +300,17 @@ fn detail_samples() -> Vec<Value> {
         status: Some(2i32),
     };
     vec![
-        error_event("code", "m", None, None, None).expect("error"),
-        error_event("code", "m", Some("a"), Some("--f"), Some("p")).expect("error"),
+        error_event(ErrorCode::BazelFailed, "m", None, None, None).expect("error"),
+        error_event(
+            ErrorCode::BazelFailed,
+            "m",
+            Some("a"),
+            Some("--f"),
+            Some("p"),
+        )
+        .expect("error"),
         generation_error_event(
-            "code",
+            ErrorCode::GenerationFailed,
             "m",
             Some("a"),
             Some("p"),
@@ -313,12 +322,12 @@ fn detail_samples() -> Vec<Value> {
             },
         )
         .expect("error"),
-        failure_event("code", "m", Some("p"), &facts).expect("failure"),
+        failure_event(ErrorCode::BazelFailed, "m", Some("p"), &facts).expect("failure"),
     ]
 }
 
 fn tail_samples() -> Vec<Value> {
-    let mut notice = NoticeEvent::info("code", "message");
+    let mut notice = NoticeEvent::info(NoticeCode::ToolSkipped, "message");
     notice.related_command = Some("check".to_owned());
     notice.scope = Some(vec!["//a".to_owned()]);
     notice.path = Some("a".to_owned());
@@ -338,7 +347,7 @@ fn tail_samples() -> Vec<Value> {
     let phase = |event: Value| nest_phase_event(event, "check", "lint", "c1").expect("nest");
     vec![
         init_plan_event(&plan).expect("plan"),
-        notice_event(&NoticeEvent::warning("code", "message")).expect("notice"),
+        notice_event(&NoticeEvent::warning(NoticeCode::ToolSkipped, "message")).expect("notice"),
         notice_value(&notice),
         operation_event("check", "lint", None).expect("operation"),
         owned_file_event(&OwnedFileEvent {

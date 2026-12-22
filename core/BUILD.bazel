@@ -54,6 +54,7 @@ real_source_target(
         "platform_table.bzl",
         "platform_support.bzl",
         "fetch.bzl",
+        "fetch_files.bzl",
         "repo.bzl",
         "resources.bzl",
         "tag_probe.bzl",

@@ -1711,7 +1711,6 @@ version = "0.0.0"
 dependencies = [
  "assert_cmd",
  "base64 0.23.1",
- "clap",
  "predicates",
  "quick-junit",
  "serde_json",
@@ -1840,6 +1839,15 @@ dependencies = [
 [[package]]
 name = "dx_error"
 version = "0.0.0"
+
+[[package]]
+name = "dx_exec_adopt"
+version = "0.0.0"
+dependencies = [
+ "clap",
+ "serde_json",
+ "tracing",
+]
 
 [[package]]
 name = "dx_exec_audit"

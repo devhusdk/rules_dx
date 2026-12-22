@@ -2,7 +2,9 @@ package ownership
 
 import (
 	"encoding/xml"
+	"errors"
 	"io"
+	"io/fs"
 	"os"
 	"path"
 	"path/filepath"
@@ -39,13 +41,15 @@ const (
 	ociQualitySuffix = "_quality"
 )
 
+type readFunc func(name string) ([]byte, bool)
+
 type family struct {
 	kind      string
 	target    string
 	defs      string
 	isSource  func(name string) bool
 	sniff     func(head []byte) bool
-	buildable func(dir string, srcs []string) bool
+	buildable func(srcs []string, read readFunc) bool
 }
 
 const sniffBytes = 4096
@@ -149,10 +153,10 @@ func isAPISpec(head []byte) bool { return apiSpecRoot.Match(head) }
 
 func isFortranModule(head []byte) bool { return !fortranProgram.Match(head) }
 
-func fortranSelfContained(dir string, srcs []string) bool {
+func fortranSelfContained(srcs []string, read readFunc) bool {
 	for _, name := range srcs {
-		data, err := os.ReadFile(filepath.Join(dir, name))
-		if err != nil || !fortranUsesOnlyIntrinsics(data) {
+		data, ok := read(name)
+		if !ok || !fortranUsesOnlyIntrinsics(data) {
 			return false
 		}
 	}
@@ -192,11 +196,13 @@ type fileHead struct {
 
 type headCache struct {
 	dir   string
+	pkg   string
+	rep   common.Reporter
 	heads map[string]fileHead
 }
 
-func newHeadCache(dir string) *headCache {
-	return &headCache{dir: dir, heads: map[string]fileHead{}}
+func newHeadCache(args language.GenerateArgs, rep common.Reporter) *headCache {
+	return &headCache{dir: args.Dir, pkg: args.Rel, rep: rep, heads: map[string]fileHead{}}
 }
 
 func (c *headCache) read(name string) fileHead {
@@ -204,6 +210,9 @@ func (c *headCache) read(name string) fileHead {
 		return head
 	}
 	data, err := readHead(filepath.Join(c.dir, name))
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		common.FailRead(c.rep.Fail, languageName, c.pkg, name, err)
+	}
 	head := fileHead{data: data, ok: err == nil}
 	c.heads[name] = head
 	return head
@@ -246,7 +255,10 @@ func generate(args language.GenerateArgs, kinds map[string]rule.KindInfo, rep co
 	var result language.GenerateResult
 	var claimants []common.Claimant
 	unbuildable := map[string]bool{}
-	heads := newHeadCache(args.Dir)
+	heads := newHeadCache(args, rep)
+	read := func(name string) ([]byte, bool) {
+		return common.ReadReported(rep.Fail, languageName, args.Dir, args.Rel, name)
+	}
 	for _, f := range families {
 		var srcs []string
 		for _, name := range args.RegularFiles {
@@ -257,7 +269,7 @@ func generate(args language.GenerateArgs, kinds map[string]rule.KindInfo, rep co
 		if len(srcs) == 0 || handwritten(args.File, f, srcs) {
 			continue
 		}
-		if f.buildable != nil && !f.buildable(args.Dir, srcs) {
+		if f.buildable != nil && !f.buildable(srcs, read) {
 			unbuildable[f.kind] = true
 			continue
 		}
@@ -279,7 +291,7 @@ func generate(args language.GenerateArgs, kinds map[string]rule.KindInfo, rep co
 	for range appimages {
 		result.Imports = append(result.Imports, nil)
 	}
-	if r := msixRule(args); r != nil {
+	if r := msixRule(args, read, rep); r != nil {
 		result.Gen = append(result.Gen, r)
 		result.Imports = append(result.Imports, nil)
 	}
@@ -317,7 +329,7 @@ type appxManifest struct {
 	Logo        string `xml:"Properties>Logo"`
 }
 
-func msixRule(args language.GenerateArgs) *rule.Rule {
+func msixRule(args language.GenerateArgs, read readFunc, rep common.Reporter) *rule.Rule {
 	if !slices.Contains(args.RegularFiles, msixManifest) {
 		return nil
 	}
@@ -325,20 +337,24 @@ func msixRule(args language.GenerateArgs) *rule.Rule {
 	if len(notices) == 0 {
 		return nil
 	}
-	data, err := os.ReadFile(filepath.Join(args.Dir, msixManifest))
-	if err != nil {
+	binary := soleBinary(args)
+	if binary == "" {
+		return nil
+	}
+	data, ok := read(msixManifest)
+	if !ok {
 		return nil
 	}
 	var m appxManifest
-	if xml.Unmarshal(data, &m) != nil {
+	if err := xml.Unmarshal(data, &m); err != nil {
+		rep.Fail(common.InPackage(args.Rel), "%s: %s: parse %s: %v", languageName, args.Rel, msixManifest, err)
 		return nil
 	}
 	logo := path.Clean(strings.ReplaceAll(m.Logo, `\`, "/"))
 	if m.Identity.Name == "" || m.Identity.Publisher == "" || m.Identity.Version == "" || !strings.HasSuffix(strings.ToLower(logo), ".png") || path.IsAbs(logo) || logo == ".." || strings.HasPrefix(logo, "../") {
 		return nil
 	}
-	binary := soleBinary(args)
-	if binary == "" || handwrittenMsix(args.File, binary, m.Identity.Name) {
+	if handwrittenMsix(args.File, binary, m.Identity.Name) {
 		return nil
 	}
 	r := rule.NewRule(msixKind, binary+msixSuffix)

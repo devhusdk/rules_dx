@@ -111,6 +111,7 @@ var analyzers = append([]*analysis.Analyzer{
 	unusedresult.Analyzer,
 	unusedwrite.Analyzer,
 	waitgroup.Analyzer,
+	unit.LintDirective,
 	bodyclose.Analyzer,
 	errorlint.NewAnalyzer(),
 	exhaustive.Analyzer,

@@ -6,11 +6,12 @@ use alloc::collections::{BTreeMap, BTreeSet};
 use dx_adopt::SourceTree;
 use dx_bep::{Foreign, aspect_key, target_key};
 use dx_exec_core::common::{
-    BAZEL_INTERRUPTED, BuildReadout, Env, PhaseKind, own_account, read_output_events,
+    BAZEL_INTERRUPTED, BuildReadout, Env, PhaseKind, emit_built, own_account, read_output_events,
     resolve_failed, server_died,
 };
+use dx_exec_core::notice_codes::CODE_UNREADABLE_FILE;
 use dx_exec_reports::build_failures::read_build_failures;
-use dx_output::{ActionCounts, MnemonicCpu};
+use dx_output::{ActionCounts, MnemonicCpu, NoticeEvent, OutputMode, notice_event};
 use dx_plan::args::{Command, QualityRequest, UmbrellaRequest};
 use dx_plan::plan::{
     Consumer, OUTPUT_GROUP, QUALITY_COMMANDS, Selection, bundle_event_key, bundles,
@@ -19,6 +20,7 @@ use dx_plan::plan::{
 use dx_plan::resolve::{
     QueryRunner, ResolveError, ResolvedScope, ScopedSources, exclude_inert, resolve,
 };
+use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
@@ -32,9 +34,45 @@ pub struct SharedChecks {
     timing: Option<BuildTiming>,
 }
 
+#[derive(Debug, Default)]
+pub(crate) struct Notified {
+    pub(crate) bound_configs: bool,
+    pub(crate) unread: BTreeSet<String>,
+}
+
+impl Notified {
+    pub(crate) fn warn_unread(
+        &mut self,
+        output: OutputMode,
+        out: &mut dyn Write,
+        err: &mut dyn Write,
+        unread: &BTreeMap<String, String>,
+    ) -> Result<(), i32> {
+        for (path, reason) in unread {
+            if !self.unread.insert(path.clone()) {
+                continue;
+            }
+            let message = format!(
+                "skipped {path}, which git does not track: {reason}; make it readable or delete it"
+            );
+            dx_output::write_stderr(err, format_args!("dx: {CODE_UNREADABLE_FILE}: {message}\n"));
+            if output == OutputMode::Json {
+                emit_built(
+                    out,
+                    notice_event(&NoticeEvent {
+                        path: Some(path.clone()),
+                        ..NoticeEvent::warning(CODE_UNREADABLE_FILE, message)
+                    }),
+                )?;
+            }
+        }
+        Ok(())
+    }
+}
+
 #[derive(Debug)]
 pub struct UmbrellaChecks {
-    notified: bool,
+    notified: Notified,
     shared: SharedChecks,
 }
 
@@ -43,7 +81,7 @@ impl UmbrellaChecks {
     #[must_use]
     pub fn new(request: &UmbrellaRequest) -> Self {
         Self {
-            notified: false,
+            notified: Notified::default(),
             shared: SharedChecks::new(joined_phases(request)),
         }
     }
@@ -58,7 +96,7 @@ impl UmbrellaChecks {
         self.shared.restart();
     }
 
-    pub(crate) const fn split(&mut self) -> (&mut SharedChecks, &mut bool) {
+    pub(crate) const fn split(&mut self) -> (&mut SharedChecks, &mut Notified) {
         (&mut self.shared, &mut self.notified)
     }
 
@@ -71,7 +109,7 @@ impl UmbrellaChecks {
     #[must_use]
     pub fn verifying(request: &UmbrellaRequest, phases: &[Command]) -> Self {
         Self {
-            notified: false,
+            notified: Notified::default(),
             shared: SharedChecks::new(
                 phases
                     .iter()

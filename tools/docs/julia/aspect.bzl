@@ -1,6 +1,7 @@
 """Julia documentation shard aspect."""
 
 load("@rules_julia//julia:julia_info.bzl", _JuliaInfo = "JuliaInfo")
+load("//core/quality:sources.bzl", "language_helper_admits")
 load("//tools/docs:shard_files.bzl", "docs_shard_files_rule")
 load("//tools/docs/ir:shard.bzl", "DocsShardInfo")
 load("//tools/docs/julia:defs.bzl", "julia_shard_action")
@@ -24,6 +25,7 @@ def _real_julia_docs_aspect_impl(target, ctx):
 real_julia_docs_aspect = aspect(
     implementation = _real_julia_docs_aspect_impl,
     doc = "Puts the Julia docs shard of a target in dx_results and dx_docs_shards.",
+    propagation_predicate = language_helper_admits("julia"),
     attrs = {
         "_julia_driver": attr.label(
             cfg = "exec",

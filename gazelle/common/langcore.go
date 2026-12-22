@@ -3,6 +3,7 @@ package common
 import (
 	"bytes"
 	"fmt"
+	"maps"
 	"os"
 	"path"
 	"path/filepath"
@@ -23,8 +24,8 @@ type Reporter interface {
 	Failed() bool
 }
 
-func LibraryKindInfo() rule.KindInfo {
-	return rule.KindInfo{
+func LibraryKindInfo(extraMergeable ...string) rule.KindInfo {
+	info := rule.KindInfo{
 		MatchAttrs:    []string{"srcs"},
 		NonEmptyAttrs: map[string]bool{"srcs": true},
 		MergeableAttrs: map[string]bool{
@@ -33,10 +34,6 @@ func LibraryKindInfo() rule.KindInfo {
 		},
 		ResolveAttrs: map[string]bool{"deps": true},
 	}
-}
-
-func TestKindInfo(extraMergeable ...string) rule.KindInfo {
-	info := LibraryKindInfo()
 	for _, attr := range extraMergeable {
 		info.MergeableAttrs[attr] = true
 	}
@@ -375,31 +372,32 @@ type ParsedSource struct {
 	Main       bool
 	Imports    []string
 	Facts      any
+	API        SourceAPI
 }
 
 type SingleDirSpec struct {
-	Variant        *KindVariant
-	OwnsByName     bool
-	LanguageName   string
-	LibraryKind    string
-	IsSource       func(name string) bool
-	IsHeader       func(name string) bool
-	IsMainFile     func(name string) bool
-	DirName        func(dir string) (string, error)
-	RootHint       func(args language.GenerateArgs) string
-	Parse          func(content []byte) ParsedSource
-	DefinesMain    func(content []byte) bool
-	MainRule       string
-	MainPhrase     string
-	ParseImports   func(content []byte) []string
-	IsStdLib       func(name string) bool
-	Candidates     func(name string) []string
-	OrderSrcs      func(name string, sources []string, contents map[string][]byte, parsed map[string]ParsedSource) ([]string, error)
-	MakeRule       func(name string, sources []string, headers []string) *rule.Rule
-	Extend         func(r *rule.Rule, files []string, contents map[string][]byte) error
-	Wrap           func(imports []string) any
-	Tests          *TestSpec
-	SourcePackages map[string]string
+	Variant      *KindVariant
+	OwnsByName   bool
+	LanguageName string
+	LibraryKind  string
+	IsSource     func(name string) bool
+	IsHeader     func(name string) bool
+	IsMainFile   func(name string) bool
+	DirName      func(dir string) (string, error)
+	RootHint     func(args language.GenerateArgs) string
+	Parse        func(content []byte) ParsedSource
+	DefinesMain  func(content []byte) bool
+	MainRule     string
+	MainPhrase   string
+	ParseImports func(content []byte) []string
+	IsStdLib     func(name string) bool
+	Candidates   func(name string) []string
+	OrderSrcs    func(name string, sources []string, contents map[string][]byte, parsed map[string]ParsedSource) ([]string, error)
+	MakeRule     func(name string, sources []string, headers []string) *rule.Rule
+	Extend       func(r *rule.Rule, files []string, contents map[string][]byte) error
+	Wrap         func(imports []string) any
+	Tests        *TestSpec
+	Parsed       map[string]ParsedSource
 }
 
 func (spec SingleDirSpec) parseSource(content []byte, main bool) ParsedSource {
@@ -429,14 +427,16 @@ func GenerateSingleDir(args language.GenerateArgs, kinds map[string]rule.KindInf
 		}
 	}
 	libName, _ := dirLibraryName(args, spec)
-	claimed := handwrittenSources(args.File, kinds, func(kind, name string) bool {
-		return !spec.OwnsByName || name == libName
-	})
-	for src := range handwrittenTestSources(args.File, spec.Tests) {
-		claimed[src] = true
+	if len(sources) > 0 || len(headers) > 0 {
+		claimed := handwrittenSources(args.File, kinds, func(kind, name string) bool {
+			return !spec.OwnsByName || name == libName
+		})
+		for src := range handwrittenTestSources(args.File, spec.Tests) {
+			claimed[src] = true
+		}
+		sources = slices.DeleteFunc(sources, func(name string) bool { return claimed[name] })
+		headers = slices.DeleteFunc(headers, func(name string) bool { return claimed[name] })
 	}
-	sources = slices.DeleteFunc(sources, func(name string) bool { return claimed[name] })
-	headers = slices.DeleteFunc(headers, func(name string) bool { return claimed[name] })
 	sort.Strings(sources)
 	sort.Strings(headers)
 	sort.Strings(tests)
@@ -497,6 +497,9 @@ func GenerateSingleDir(args language.GenerateArgs, kinds map[string]rule.KindInf
 				continue
 			}
 			parsed := spec.parseSource(content, false)
+			if spec.Parsed != nil {
+				spec.Parsed[filepath.Join(args.Dir, src)] = parsed
+			}
 			r, err := spec.Tests.makeRule(testName, src, content, parsed)
 			if err != nil {
 				rep.Fail(InPackage(args.Rel), "%s: %s: %s: %v", spec.LanguageName, args.Rel, src, err)
@@ -814,8 +817,8 @@ func generateDirLibrary(args language.GenerateArgs, spec SingleDirSpec, sources,
 				continue
 			}
 			packages[parsed.Package] = true
-			if spec.SourcePackages != nil {
-				spec.SourcePackages[filepath.Join(args.Dir, file)] = parsed.Package
+			if spec.Parsed != nil {
+				spec.Parsed[filepath.Join(args.Dir, file)] = parsed
 			}
 		}
 		for _, root := range parsed.Imports {
@@ -830,11 +833,7 @@ func generateDirLibrary(args language.GenerateArgs, spec SingleDirSpec, sources,
 		return dirLibrary{}, false
 	}
 	if len(packages) > 1 {
-		names := make([]string, 0, len(packages))
-		for pkg := range packages {
-			names = append(names, pkg)
-		}
-		sort.Strings(names)
+		names := slices.Sorted(maps.Keys(packages))
 		rep.Fail(InPackage(args.Rel), "%s: %s: mixed packages %s in one directory; split the directory before adopting generation", spec.LanguageName, args.Rel, strings.Join(names, ", "))
 		return dirLibrary{}, false
 	}
@@ -1049,11 +1048,7 @@ func ResolveSingle(c *config.Config, ix *resolve.RuleIndex, r *rule.Rule, raw an
 	if len(deps) == 0 {
 		return
 	}
-	labels := make([]string, 0, len(deps))
-	for dep := range deps {
-		labels = append(labels, dep)
-	}
-	sort.Strings(labels)
+	labels := slices.Sorted(maps.Keys(deps))
 	have := r.AttrStrings(spec.Attr)
 	if union := UnionStrings(have, labels); !slices.Equal(union, have) {
 		r.SetAttr(spec.Attr, union)

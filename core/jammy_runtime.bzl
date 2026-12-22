@@ -20,6 +20,20 @@ def jammy_deb_urls(package):
         JAMMY_LAUNCHPAD + "/" + package.deb,
     ]
 
+def jammy_closure(packages):
+    """Returns what a repository rule needs to fetch the pinned .debs without loading their pins."""
+    return [
+        struct(
+            copyright = package.copyright,
+            deb = package.deb,
+            libraries = package.libraries,
+            package = package.package,
+            sha256 = package.sha256,
+            urls = jammy_deb_urls(package),
+        )
+        for package in packages
+    ]
+
 JAMMY_RUNTIME = {
     "linux_x86_64": [
         struct(

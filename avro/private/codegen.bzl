@@ -30,7 +30,7 @@ def _union(ctx, schemas, union):
 def _cc_library_impl(ctx):
     pkg = ctx.label.package
     out_root = ctx.bin_dir.path + "/" + (pkg + "/" if pkg else "") + "_avro_cc/" + ctx.label.name
-    schemas = depset(transitive = [dep[AvroInfo].transitive_srcs for dep in ctx.attr.deps]).to_list()
+    schemas = depset(transitive = [dep[AvroInfo].transitive_srcs for dep in ctx.attr.deps])
     if not schemas:
         fail("avro_cc_library " + display_label(ctx.label) + ": deps own no schemas")
     union = ctx.actions.declare_file("_avro_cc/%s/%s.avsc" % (ctx.label.name, ctx.label.name))
@@ -78,7 +78,7 @@ avro_cc_library = rule(
 )
 
 def _java_library_impl(ctx):
-    schemas = depset(transitive = [dep[AvroInfo].transitive_srcs for dep in ctx.attr.deps]).to_list()
+    schemas = depset(transitive = [dep[AvroInfo].transitive_srcs for dep in ctx.attr.deps])
     if not schemas:
         fail("avro_java_library " + display_label(ctx.label) + ": deps own no schemas")
     tree = ctx.actions.declare_directory(ctx.label.name + "_avro_java")

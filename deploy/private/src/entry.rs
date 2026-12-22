@@ -152,8 +152,8 @@ pub fn size_checker(argv: &[String]) -> i32 {
             Ok(()) => 0,
             Err(error) => crate::bin_cannot("size_checker", "write", Path::new(stamp), error),
         },
-        Err(message) => {
-            drop(writeln!(io::stderr(), "size_checker: {message}"));
+        Err(error) => {
+            drop(writeln!(io::stderr(), "size_checker: {error}"));
             1
         }
     }

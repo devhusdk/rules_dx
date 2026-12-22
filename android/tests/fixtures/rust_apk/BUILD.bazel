@@ -67,7 +67,7 @@ android_rust_apk(
     assets = glob(["assets/**"]),
     assets_dir = "assets",
     permissions = ["android.permission.INTERNET"],
-    platforms = ["//android:arm64-v8a"],
+    platforms = ["android_arm64"],
     resource_files = glob(["res/**"]),
     deps = [":app_jni"],
 )
@@ -112,7 +112,7 @@ genrule(
 android_check(
     name = "check_test_bundle_test",
     package = ":test_bundle.aab",
-    platforms = ["//android:x86_64"],
+    platforms = ["android_x86_64"],
 )
 
 android_apk_set(
@@ -161,7 +161,7 @@ android_rust_apk(
         "android.permission.ACCESS_NETWORK_STATE",
         "android.permission.VIBRATE",
     ],
-    platforms = ["//android:x86_64"],
+    platforms = ["android_x86_64"],
     resource_files = glob(["res/**"]),
     version_code = 7,
     version_name = "2.3",
@@ -218,8 +218,8 @@ android_check(
     name = "check_app_aab_test",
     package = ":app_apk_aab_file",
     platforms = [
-        "//android:arm64-v8a",
-        "//android:x86_64",
+        "android_arm64",
+        "android_x86_64",
     ],
     resources = ["string/app_name"],
 )
@@ -236,8 +236,8 @@ android_check(
     name = "check_app_aab_starlark_flag_test",
     package = ":app_apk_aab_file_x86_64_flag",
     platforms = [
-        "//android:arm64-v8a",
-        "//android:x86_64",
+        "android_arm64",
+        "android_x86_64",
     ],
 )
 

@@ -13,7 +13,7 @@ load("//core:native_test.bzl", "native_test")
 load("//core:no_coverage.bzl", "COVERAGE_SETTINGS", "coverage_settings", "no_coverage_transition")
 load("//core:platform.bzl", "msvc_crt_static_flag", "platforms_transition")
 load("//core:platform_key.bzl", "on_os", "on_windows", "only_on")
-load("//core:wrapper.bzl", "dx_append_flags", "dx_data_coverage_aspect", "dx_executable_forward_rule", "dx_forward_spec", "dx_language_spec", "dx_lcov_merger_attr", "dx_library_forward_rule", "dx_run_env_attrs", "dx_run_environment", "dx_symlink_executable", "dx_test_cpu_attr", "dx_test_cpu_execution_info", "dx_upstream", "dx_upstream_tags", "dx_warnings_as_errors", "dx_wrap", "dx_wrap_binary", "dx_wrap_test")
+load("//core:wrapper.bzl", "dx_append_flags", "dx_data_coverage_aspect", "dx_executable_forward_rule", "dx_forward_spec", "dx_language_spec", "dx_lcov_merger_attr", "dx_library_forward_rule", "dx_run_env_attrs", "dx_run_environment", "dx_runtime_dlls", "dx_symlink_executable", "dx_test_cpu_attr", "dx_test_cpu_execution_info", "dx_upstream", "dx_upstream_tags", "dx_warnings_as_errors", "dx_wrap", "dx_wrap_binary", "dx_wrap_test")
 load("//core/quality:sources.bzl", "QualitySourcesInfo", "RUST", "single_target")
 load("//rust/private/quality:rust_clippy.bzl", "UNSAFE_CODE_ALLOWED")
 load("//rust/private/quality:target_lint.bzl", "cross_lint_compile_only", "rust_target_lint")
@@ -217,14 +217,6 @@ _RUNTIME_DLLS_ATTR = {
     ),
 }
 
-def _runtime_dlls(ctx):
-    seen = {}
-    for dll in ctx.files.runtime_dlls:
-        if dll.basename in seen:
-            fail("runtime_dlls: {} and {} share the basename {}".format(seen[dll.basename].path, dll.path, dll.basename))
-        seen[dll.basename] = dll
-    return seen.values()
-
 _rust_forward_binary = dx_executable_forward_rule(
     _RUST,
     "executable",
@@ -240,7 +232,7 @@ _rust_forward_binary = dx_executable_forward_rule(
         upstream_aspects = [dx_msvc_crt_aspect],
         validate = dx_msvc_crt_validate,
         runtime = "mandatory",
-        sibling_files = _runtime_dlls,
+        sibling_files = dx_runtime_dlls,
     ),
 )
 
@@ -277,7 +269,7 @@ _rust_forward_test = dx_executable_forward_rule(
         coverage_providers = dx_native_test_coverage,
         toolchains = dx_native_coverage_toolchains(),
         runtime = "mandatory",
-        sibling_files = _runtime_dlls,
+        sibling_files = dx_runtime_dlls,
         launcher = _shard_launcher,
     ),
 )
@@ -559,9 +551,10 @@ def _rust_wasi_run_test_impl(ctx):
         if len(files) != 1:
             fail("rust_test: preopen '" + guest + "' maps to " + str(target.label) + ", which provides " + str(len(files)) + " files, want exactly one")
         preopen_files[guest] = files[0]
-    runfiles = ctx.runfiles(files = [link] + modules + [ctx.file.runtime, ctx.file._managed] + preopen_files.values() + ctx.files.data)
-    for dep in [runner, ctx.attr.runtime, ctx.attr._managed] + ctx.attr.data + ctx.attr.preopens.values():
-        runfiles = runfiles.merge(dep[DefaultInfo].default_runfiles)
+    runfiles = ctx.runfiles(files = [link] + modules + [ctx.file.runtime, ctx.file._managed] + preopen_files.values() + ctx.files.data).merge_all([
+        dep[DefaultInfo].default_runfiles
+        for dep in [runner, ctx.attr.runtime, ctx.attr._managed] + ctx.attr.data + ctx.attr.preopens.values()
+    ])
     environment = {
         "DX_WASI_ENV": json.encode(ctx.attr.guest_env),
         "DX_WASI_MANAGED_RUNTIME": ctx.file._managed.short_path,

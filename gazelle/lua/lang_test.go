@@ -95,17 +95,16 @@ func TestGenerateLeavesBinarySourcesOut(t *testing.T) {
 	}
 }
 
-func TestGenerateLeavesBenchSourcesOut(t *testing.T) {
-	build := `lua_bench(
-    name = "sum_bench",
-)
-`
-	result := generate(t, "app", build, map[string]string{
-		"app/hello.lua":     "return {}\n",
-		"app/sum_bench.lua": "return {}\n",
-	}, []string{"hello.lua", "sum_bench.lua"})
-	if len(result.Gen) != 1 || strings.Join(result.Gen[0].AttrStrings("srcs"), ",") != "hello.lua" {
-		t.Fatalf("generated %v, want one library over hello.lua", result.Gen)
+func TestGenerateLeavesDefaultMainOut(t *testing.T) {
+	for _, kind := range []string{BinaryKind, benchKind} {
+		result := generate(t, "app", kind+`(name = "tool", srcs = ["extra.lua"])`, map[string]string{
+			"app/hello.lua": "return {}\n",
+			"app/tool.lua":  "return {}\n",
+			"app/extra.lua": "return {}\n",
+		}, []string{"hello.lua", "tool.lua", "extra.lua"})
+		if len(result.Gen) != 1 || strings.Join(result.Gen[0].AttrStrings("srcs"), ",") != "hello.lua" {
+			t.Errorf("%s: generated %v, want one library over hello.lua", kind, result.Gen)
+		}
 	}
 }
 

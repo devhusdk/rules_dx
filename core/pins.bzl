@@ -76,29 +76,54 @@ lock_tag = tag_class(
     },
 )
 
-def lock_repos(mctx, build_file, validate = None):
-    """Creates one repository per `lock` tag of the module context."""
+def read_lock(mctx, tag, validate = None):
+    """Returns the decoded lock of a `lock` tag; fails, naming the file, when it cannot build a hub."""
+    lock = json.decode(mctx.read(tag.lock))
+    problems = lock_problems(lock)
+    if not problems and validate:
+        problems = validate(lock)
+    if problems:
+        fail("%s %s" % (tag.lock, "; ".join(problems)))
+    return lock
+
+def create_hubs(mctx, kind, create):
+    """Creates the hubs of every `lock` tag and returns the extension metadata.
+
+    Args:
+        mctx: The module context.
+        kind: The word that names the hub in the error for a name declared twice.
+        create: Function of a tag that creates its repositories and returns the names of those the root module imports.
+    """
+    direct = []
+    dev = []
+    declared = {}
     for module in mctx.modules:
         for tag in module.tags.lock:
-            text = mctx.read(tag.lock)
-            lock = json.decode(text)
-            problems = lock_problems(lock)
-            if not problems and validate:
-                problems = validate(lock)
-            if problems:
-                fail("%s %s" % (tag.lock, "; ".join(problems)))
-            lock_repo(
-                name = tag.name,
-                lock = text,
-                builds = {package["name"]: build_file(package) for package in lock["packages"]},
-            )
+            if tag.name in declared:
+                fail("%s hub %r is declared by both %s and %s" % (kind, tag.name, declared[tag.name], module.name))
+            declared[tag.name] = module.name
+            names = create(tag)
+            if module.is_root:
+                (dev if mctx.is_dev_dependency(tag) else direct).extend(names)
+    return mctx.extension_metadata(
+        reproducible = True,
+        root_module_direct_deps = direct,
+        root_module_direct_dev_deps = dev,
+    )
 
 def list_literal(items):
     """Returns the Starlark list literal of a list of strings."""
     return "[" + ", ".join(['"%s"' % item for item in items]) + "]"
 
 def _lock_hub(mctx, build_file, validate):
-    lock_repos(mctx, build_file, validate)
+    for module in mctx.modules:
+        for tag in module.tags.lock:
+            lock = read_lock(mctx, tag, validate)
+            lock_repo(
+                name = tag.name,
+                lock = json.encode(lock),
+                builds = {package["name"]: build_file(package) for package in lock["packages"]},
+            )
     return mctx.extension_metadata(reproducible = True)
 
 def lock_extension(build_file, validate = None):

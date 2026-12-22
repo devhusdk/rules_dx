@@ -2,6 +2,7 @@
 
 load("@protobuf//bazel/common:proto_info.bzl", "ProtoInfo")
 load("//cli/exec_os:defs.bzl", "ExecOsInfo")
+load("//core/quality:sources.bzl", "language_helper_admits")
 load("//tools/docs/ir:shard.bzl", "DocsShardInfo")
 load("//tools/docs/protobuf:defs.bzl", "PROTO_TOOLCHAIN", "protobuf_shard_action")
 
@@ -23,6 +24,7 @@ def _real_protobuf_docs_aspect_impl(target, ctx):
 real_protobuf_docs_aspect = aspect(
     implementation = _real_protobuf_docs_aspect_impl,
     doc = "Puts the Protobuf docs shard of a target in dx_results and dx_docs_shards.",
+    propagation_predicate = language_helper_admits("protobuf"),
     attrs = {
         "_exec_os": attr.label(
             default = Label("//cli/exec_os"),

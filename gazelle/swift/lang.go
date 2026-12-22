@@ -13,7 +13,7 @@ const languageName = "swift"
 
 var swiftKinds = map[string]rule.KindInfo{
 	LibraryKind:  common.LibraryKindInfo(),
-	TestKind:     common.TestKindInfo(),
+	TestKind:     common.LibraryKindInfo(),
 	IOSAppKind:   appKindInfo,
 	MacOSAppKind: appKindInfo,
 }

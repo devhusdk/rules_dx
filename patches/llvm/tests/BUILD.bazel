@@ -61,6 +61,14 @@ fuzzer_build(
 platform_transition_filegroup(
     name = "aarch64_builtins",
     srcs = ["@llvm-project//compiler-rt:clang_rt.builtins.static"],
+    tags = ["manual"],
+    target_compatible_with = ["@platforms//os:linux"],
+    target_platform = "//tools/platforms:linux_arm64",
+)
+
+platform_transition_filegroup(
+    name = "aarch64_selected_builtins",
+    srcs = ["@llvm//runtimes/compiler-rt:clang_rt.builtins.static"],
     target_compatible_with = ["@platforms//os:linux"],
     target_platform = "//tools/platforms:linux_arm64",
 )
@@ -93,6 +101,7 @@ constraint_value(
     platform_transition_filegroup(
         name = "aarch64_builtins_" + name,
         srcs = ["@llvm-project//compiler-rt:clang_rt.builtins.static"],
+        tags = ["manual"],
         target_compatible_with = ["@platforms//os:linux"],
         target_platform = platform,
     )
@@ -109,6 +118,7 @@ runtime_roots(
         ":aarch64_builtins",
         ":aarch64_builtins_same_name",
     ],
+    tags = ["manual"],
     target_compatible_with = ["@platforms//os:linux"],
 )
 
@@ -132,6 +142,7 @@ runtime_roots(
         ":aarch64_builtins",
         ":aarch64_builtins_gnu_2_39",
     ],
+    tags = ["manual"],
     target_compatible_with = ["@platforms//os:linux"],
 )
 
@@ -148,6 +159,7 @@ runtime_roots(
         ":aarch64_builtins",
         ":aarch64_builtins_unread_by_runtimes",
     ],
+    tags = ["manual"],
     target_compatible_with = ["@platforms//os:linux"],
 )
 
@@ -162,6 +174,7 @@ shared_roots_test(
     platform_transition_filegroup(
         name = "mingw_import_libraries_" + name,
         srcs = ["@llvm//runtimes/mingw:mingw_import_libraries_windows_x86_64"],
+        tags = ["manual"],
         target_compatible_with = ["@platforms//os:linux"],
         target_platform = platform,
     )
@@ -177,6 +190,7 @@ runtime_roots(
         ":mingw_import_libraries_llvm_platform",
         ":mingw_import_libraries_no_msvc_platform",
     ],
+    tags = ["manual"],
     target_compatible_with = ["@platforms//os:linux"],
 )
 
@@ -213,8 +227,8 @@ rust_test(
     name = "lse_atomic_sources_test",
     size = "small",
     srcs = ["lse_atomic_sources_test.rs"],
-    data = [":aarch64_builtins"],
-    env = {"DX_AARCH64_BUILTINS": "$(rootpath :aarch64_builtins)"},
+    data = [":aarch64_selected_builtins"],
+    env = {"DX_AARCH64_BUILTINS": "$(rootpath :aarch64_selected_builtins)"},
     target_compatible_with = ["@platforms//os:linux"],
     deps = ["//tools/testing:dx_testing"],
 )

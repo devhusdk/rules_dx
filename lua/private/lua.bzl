@@ -120,10 +120,10 @@ def _collect(ctx, srcs):
     deps = ctx.attr.deps
     own = _own_modules(ctx, srcs)
     modules = depset(own, transitive = [d[LuaInfo].modules for d in deps])
-    runfiles = ctx.runfiles(files = srcs + ctx.files.data)
-    for target in ctx.attr.data:
-        runfiles = runfiles.merge(target[DefaultInfo].default_runfiles)
-    runfiles = runfiles.merge_all([d[LuaInfo].runfiles for d in deps])
+    runfiles = ctx.runfiles(files = srcs + ctx.files.data).merge_all(
+        [target[DefaultInfo].default_runfiles for target in ctx.attr.data] +
+        [d[LuaInfo].runfiles for d in deps],
+    )
     return modules, runfiles
 
 def _lua_library_impl(ctx):

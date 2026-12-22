@@ -6,7 +6,6 @@ mod tests {
     use crate::resolve::rule_graph::packages_expression;
     use dx_test_scratch::write;
     use dx_testing::cli::{graph_rule, graph_stdout, strings};
-    use std::fs;
 
     #[test]
     fn deploy_labels_mark_the_release_ones() {
@@ -230,7 +229,7 @@ mod tests {
     fn run_dir_with_two_binaries_reports_ambiguous_candidates() {
         let scratch = dx_test_scratch::tempdir("dx-resolve-run-test-run-ambiguous-");
         let workspace = scratch.path().to_path_buf();
-        fs::create_dir_all(workspace.join("app")).expect("dir");
+        write(&workspace, "app/BUILD.bazel", "").unwrap();
         let query = FakeQuery::new(vec![
             FakeQuery::ok("//app:two\n//app:one\n"),
             FakeQuery::ok("@@//app:two|True\n@@//app:one|True\n"),
@@ -390,7 +389,7 @@ mod tests {
     fn run_pattern_resolves_alias_to_actual_and_drops_nonexecutables() {
         let scratch = dx_test_scratch::tempdir("dx-resolve-run-test-alias-actual-");
         let workspace = scratch.path().to_path_buf();
-        fs::create_dir_all(workspace.join("pkg")).expect("dir");
+        write(&workspace, "pkg/BUILD.bazel", "").unwrap();
         let query = FakeQuery::new(vec![
             FakeQuery::ok("//pkg:custom_run\n//pkg:run_alias\n//pkg:lib\n//pkg:suite\n"),
             FakeQuery::ok(
@@ -454,7 +453,7 @@ mod tests {
     fn executable_probe_reads_a_label_with_a_bar() {
         let scratch = dx_test_scratch::tempdir("dx-resolve-run-test-probe-bar-");
         let workspace = scratch.path().to_path_buf();
-        fs::create_dir_all(workspace.join("pkg")).expect("dir");
+        write(&workspace, "pkg/BUILD.bazel", "").unwrap();
         let query = FakeQuery::new(vec![
             FakeQuery::ok("//pkg:a|b\n//pkg:lib\n"),
             FakeQuery::ok("@@//pkg:a|b|True\n@@//pkg:lib|False\n"),

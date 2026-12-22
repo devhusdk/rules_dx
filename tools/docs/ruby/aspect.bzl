@@ -1,6 +1,7 @@
 """Ruby documentation shard aspect."""
 
 load("@rules_ruby//ruby/private:providers.bzl", _RubyFilesInfo = "RubyFilesInfo")
+load("//core/quality:sources.bzl", "language_helper_admits")
 load("//tools/docs:shard_files.bzl", "docs_shard_files_rule")
 load("//tools/docs/ir:shard.bzl", "DocsShardInfo")
 load("//tools/docs/ruby:defs.bzl", "ruby_shard_action")
@@ -27,6 +28,7 @@ def _real_ruby_docs_aspect_impl(target, ctx):
 real_ruby_docs_aspect = aspect(
     implementation = _real_ruby_docs_aspect_impl,
     doc = "Puts the Ruby docs shard of a target in dx_results and dx_docs_shards.",
+    propagation_predicate = language_helper_admits("ruby"),
     attrs = {
         "_ruby_driver": attr.label(
             allow_single_file = True,

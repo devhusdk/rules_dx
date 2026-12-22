@@ -2,7 +2,7 @@
 
 load("//appimage/private:pins.bzl", "MKSQUASHFS_VERSION", "RUNTIME_VERSION", "TOOL_VERSION")
 load("//core:packaging.bzl", "claim_dest", "data_path")
-load("//core:platform.bzl", "platform_identity", "platforms_transition", "single_platform_attrs")
+load("//core:platform.bzl", "platform_identity", "platform_labels", "platforms_transition", "single_platform_attrs")
 load(":validate.bzl", "appimage_name_errors")
 
 visibility(["//appimage"])
@@ -118,7 +118,7 @@ def appimage_package(name, platforms = [], target_compatible_with = None, **kwar
     target_compatible_with = target_compatible_with or []
     _appimage_package(
         name = name,
-        platforms = [str(native.package_relative_label(platform)) for platform in platforms],
+        platforms = [str(label) for label in platform_labels(platforms)],
         target_compatible_with = ["@platforms//os:linux"] + [c for c in target_compatible_with if c != "@platforms//os:linux"],
         **kwargs
     )

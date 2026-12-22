@@ -1,25 +1,24 @@
 # Tutorial
 
 This tutorial takes you from an empty directory to a passing `dx test` on
-Linux. You need `git` and the GitHub CLI `gh`. Every other tool comes
-through Bazel.
+Linux x86_64. You need `git` and `curl`. Every other tool comes through
+Bazel.
 
 ## Install
 
-Bazelisk downloads the Bazel version a project asks for. `dx` fetches a
-pinned Bazelisk when `bazel` is not on your `PATH`, so installing it is
-optional. Install `dx` from the latest release.
+Install Bazelisk as `bazel`. It downloads the Bazel version a project asks
+for. Install the `dx` shim from the latest release as `dx`. It downloads the
+`dx` version a project asks for.
 
 ```sh
-curl -fsSL -o bazel https://github.com/bazelbuild/bazelisk/releases/latest/download/bazelisk-linux-amd64
-chmod +x bazel
-gh release download --repo devhusdk/rules_dx --pattern 'dx-linux-x86_64.tar.gz' --dir dx-release
 mkdir -p ~/.local/bin
-tar -xzf dx-release/dx-linux-x86_64.tar.gz -C ~/.local/bin dx
+curl -fsSL -o ~/.local/bin/bazel https://github.com/bazelbuild/bazelisk/releases/latest/download/bazelisk-linux-amd64
+curl -fsSL -o ~/.local/bin/dx https://github.com/devhusdk/rules_dx/releases/latest/download/dx-shim-linux-x86_64
+chmod +x ~/.local/bin/bazel ~/.local/bin/dx
 ```
 
-Put `bazel` and `~/.local/bin` on your `PATH` and open a new shell. Check
-that `dx --help` prints the commands.
+Put `~/.local/bin` on your `PATH` and open a new shell. Check that
+`dx --help` prints the commands.
 
 ## Start a workspace
 

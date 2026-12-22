@@ -416,7 +416,7 @@ fn run_writes_no_shard_on_failure() {
         with(document(&base()), "format", json!(2u32)).to_string(),
     )
     .unwrap();
-    let options = Options {
+    let options = ShardOptions {
         json: json.display().to_string(),
         out: out.display().to_string(),
         package: "geo".to_owned(),
@@ -433,8 +433,8 @@ fn run_writes_no_shard_on_failure() {
 fn arguments_parse() {
     let args = |list: &[&str]| list.iter().map(ToString::to_string).collect::<Vec<_>>();
     assert_eq!(
-        parse(&args(&["--json", "a", "--package", "p", "--out", "b"])).unwrap(),
-        Options {
+        parse_shard_options(&args(&["--json", "a", "--package", "p", "--out", "b"])).unwrap(),
+        ShardOptions {
             json: "a".to_owned(),
             out: "b".to_owned(),
             package: "p".to_owned(),

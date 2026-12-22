@@ -49,6 +49,7 @@ It deletes these entries of `.dx/local/`:
 - `bin`, `bin.next`, `bin.prev`;
 - `ide`, `docs`, `profile`;
 - `results.json`, `remote_cache_last_run.json`, `sync.targets`;
+- `quality_set`, the languages whose tools dx fetches;
 - the caches `generate_clean`, `query_memo`, `dx_build`, `digest_stat_cache`, `input_stat_cache`, `stamp_stat_cache` and `override_stat_caches`;
 - the entries in `leases` that no running process holds.
 
@@ -58,6 +59,8 @@ It keeps:
 - `bench/`: your benchmark baselines.
 - `advisory/`: it keeps `dx security --offline` working. Delete it by hand if you want it gone.
 - `launcher/`: the running `dx` may be using it.
+- `remote_cache.bazelrc`: your remote cache settings.
+- `timings/`: your build traces.
 
 dx waits up to 10 seconds for the commit lock, `.dx/local/.commit.lock`. If another dx command still holds it, `dx clean` exits `1` and names that command. With `--bazel` or `--expunge`, dx runs Bazel after it removes the local entries.
 

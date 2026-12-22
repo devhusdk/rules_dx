@@ -112,6 +112,7 @@ USER_BOOK = [
     mdbook_section("Support"),
     mdbook_page("Support Matrix", "docs/support-matrix.md", "//docs:support-matrix.md"),
     mdbook_page("Quality Configs", "docs/quality-configs.md", "//docs:quality-configs.md"),
+    mdbook_page("Block Lint Suppression Comments", "docs/ast-grep.md", "//docs:ast-grep.md"),
     mdbook_section("Languages"),
 ] + [
     mdbook_page(title, "docs/languages/%s.md" % lang, "//docs:languages/%s.md" % lang)

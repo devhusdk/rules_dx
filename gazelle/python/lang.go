@@ -29,24 +29,10 @@ const (
 )
 
 var pythonKinds = map[string]rule.KindInfo{
-	libraryKind: kindInfo(),
-	testKind:    kindInfo(),
+	libraryKind: common.LibraryKindInfo("imports", "aspect_hints"),
+	testKind:    common.LibraryKindInfo("imports", "aspect_hints"),
 	binaryKind:  binaryKindInfo(),
 	ruffKind:    ruffKindInfo(),
-}
-
-func kindInfo() rule.KindInfo {
-	return rule.KindInfo{
-		MatchAttrs:    []string{"srcs"},
-		NonEmptyAttrs: map[string]bool{"srcs": true},
-		MergeableAttrs: map[string]bool{
-			"srcs":         true,
-			"imports":      true,
-			"deps":         true,
-			"aspect_hints": true,
-		},
-		ResolveAttrs: map[string]bool{"deps": true},
-	}
 }
 
 func ruffKindInfo() rule.KindInfo {

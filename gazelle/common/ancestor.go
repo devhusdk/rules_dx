@@ -10,8 +10,8 @@ import (
 	"sync"
 
 	"github.com/bazel-contrib/bazel-gazelle/v2/rule"
-	"github.com/bazelbuild/buildtools/build"
 	"github.com/bazelbuild/bazel-gazelle/config"
+	"github.com/bazelbuild/buildtools/build"
 )
 
 func AncestorOwner(c *config.Config, rel string) (string, bool) {
@@ -19,17 +19,10 @@ func AncestorOwner(c *config.Config, rel string) (string, bool) {
 		if dir == "." {
 			dir = ""
 		}
-		for _, name := range c.ValidBuildFileNames {
-			file, err := rule.LoadFile(filepath.Join(c.RepoRoot, filepath.FromSlash(dir), name), dir)
-			if err != nil {
-				continue
+		for _, claim := range pathClaims(c, dir) {
+			if strings.HasPrefix(claim.path, rel+"/") {
+				return fmt.Sprintf("//%s:%s", dir, claim.rule), true
 			}
-			for _, r := range file.Rules {
-				if namesUnder(r, dir, rel) {
-					return fmt.Sprintf("//%s:%s", dir, r.Name()), true
-				}
-			}
-			break
 		}
 		if dir == "" {
 			break
@@ -38,19 +31,45 @@ func AncestorOwner(c *config.Config, rel string) (string, bool) {
 	return "", false
 }
 
-func namesUnder(r *rule.Rule, dir, rel string) bool {
-	found := false
-	for _, key := range r.AttrKeys() {
-		build.Walk(r.Attr(key), func(x build.Expr, _ []build.Expr) {
-			if str, ok := x.(*build.StringExpr); ok && strings.HasPrefix(path.Join(dir, str.Value), rel+"/") {
-				found = true
-			}
-		})
-		if found {
-			return true
-		}
+type pathClaim struct {
+	path string
+	rule string
+}
+
+func pathClaims(c *config.Config, dir string) []pathClaim {
+	d, ok := c.Exts[dirCacheKey].(*dirCache)
+	if !ok {
+		return loadPathClaims(c, dir)
 	}
-	return false
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	claims, ok := d.claims[dir]
+	if !ok {
+		claims = loadPathClaims(c, dir)
+		d.claims[dir] = claims
+	}
+	return claims
+}
+
+func loadPathClaims(c *config.Config, dir string) []pathClaim {
+	for _, name := range c.ValidBuildFileNames {
+		file, err := rule.LoadFile(filepath.Join(absPath(c, dir), name), dir)
+		if err != nil {
+			continue
+		}
+		var claims []pathClaim
+		for _, r := range file.Rules {
+			for _, key := range r.AttrKeys() {
+				build.Walk(r.Attr(key), func(x build.Expr, _ []build.Expr) {
+					if str, ok := x.(*build.StringExpr); ok && strings.Contains(str.Value, "/") {
+						claims = append(claims, pathClaim{path: path.Join(dir, str.Value), rule: r.Name()})
+					}
+				})
+			}
+		}
+		return claims
+	}
+	return nil
 }
 
 type AncestorOwnedNotice struct {

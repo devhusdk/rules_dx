@@ -1,3 +1,4 @@
+use core::error::Error;
 use core::fmt;
 use dx_error::stdio::counted;
 use std::ffi::OsString;
@@ -418,14 +419,71 @@ fn oci_sbom_line(env: &Env, rloc: &str) -> String {
 }
 
 #[inline]
-pub fn check_deploy_config(text: &str) -> Result<(), String> {
-    serde_json::from_str::<DeployConfig>(text)
-        .map(drop)
-        .map_err(|error| error.to_string())
+pub fn check_deploy_config(text: &str) -> serde_json::Result<()> {
+    serde_json::from_str::<DeployConfig>(text).map(drop)
+}
+
+#[derive(Debug)]
+#[non_exhaustive]
+pub enum ConfigError {
+    Invalid {
+        path: PathBuf,
+        source: serde_json::Error,
+    },
+    NotUtf8(OsString),
+    Read {
+        path: PathBuf,
+        source: io::Error,
+    },
+    Unresolved {
+        rloc: String,
+        source: io::Error,
+    },
+    Unset,
+}
+
+impl fmt::Display for ConfigError {
+    #[inline]
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match *self {
+            Self::Invalid {
+                ref path,
+                ref source,
+            } => write!(f, "invalid deploy config {}: {source}", path.display()),
+            Self::NotUtf8(ref raw) => write!(
+                f,
+                "{DEPLOY_CONFIG_ENV} is not valid UTF-8: {}",
+                raw.to_string_lossy()
+            ),
+            Self::Read {
+                ref path,
+                ref source,
+            } => write!(f, "cannot read deploy config {}: {source}", path.display()),
+            Self::Unresolved {
+                ref rloc,
+                ref source,
+            } => write!(f, "cannot resolve {DEPLOY_CONFIG_ENV} '{rloc}': {source}"),
+            Self::Unset => write!(
+                f,
+                "{DEPLOY_CONFIG_ENV} not set: run with bazel run or dx deploy"
+            ),
+        }
+    }
+}
+
+impl Error for ConfigError {
+    #[inline]
+    fn source(&self) -> Option<&(dyn Error + 'static)> {
+        match *self {
+            Self::Invalid { ref source, .. } => Some(source),
+            Self::Read { ref source, .. } | Self::Unresolved { ref source, .. } => Some(source),
+            Self::NotUtf8(_) | Self::Unset => None,
+        }
+    }
 }
 
 #[inline]
-pub fn load_deploy_config<T>(env: &Env) -> Result<T, String>
+pub fn load_deploy_config<T>(env: &Env) -> Result<T, ConfigError>
 where
     T: DeserializeOwned,
 {
@@ -437,32 +495,30 @@ where
 pub(crate) fn load_deploy_config_from<T>(
     raw_env: Option<OsString>,
     resolve: &dyn Fn(&str) -> io::Result<PathBuf>,
-) -> Result<T, String>
+) -> Result<T, ConfigError>
 where
     T: DeserializeOwned,
 {
     let Some(raw) = raw_env.filter(|value| !value.is_empty()) else {
-        return Err(format!(
-            "{DEPLOY_CONFIG_ENV} not set: run with bazel run or dx deploy"
-        ));
+        return Err(ConfigError::Unset);
     };
     let direct = PathBuf::from(&raw);
     let path = if direct.is_absolute() {
         direct
     } else {
         let Some(rloc) = raw.to_str() else {
-            return Err(format!(
-                "{DEPLOY_CONFIG_ENV} is not valid UTF-8: {}",
-                raw.to_string_lossy()
-            ));
+            return Err(ConfigError::NotUtf8(raw));
         };
-        resolve(rloc)
-            .map_err(|error| format!("cannot resolve {DEPLOY_CONFIG_ENV} '{rloc}': {error}"))?
+        resolve(rloc).map_err(|source| ConfigError::Unresolved {
+            rloc: rloc.to_owned(),
+            source,
+        })?
     };
-    let text = fs::read_to_string(&path)
-        .map_err(|error| format!("cannot read deploy config {}: {error}", path.display()))?;
-    serde_json::from_str(&text)
-        .map_err(|error| format!("invalid deploy config {}: {error}", path.display()))
+    let text = match fs::read_to_string(&path) {
+        Ok(text) => text,
+        Err(source) => return Err(ConfigError::Read { path, source }),
+    };
+    serde_json::from_str(&text).map_err(|source| ConfigError::Invalid { path, source })
 }
 
 pub(crate) fn run_deploy_config(env: &Env, config: &DeployConfig, argv: &[String]) -> i32 {
@@ -783,9 +839,8 @@ mod tests {
         let dir = scratch_dir();
         let path = dir.path().join("demo.deploy.json");
         fs::write(&path, text).map_err(|error| format!("cannot write config: {error}"))?;
-        load_deploy_config_from(Some(path.into_os_string()), &|_| {
-            Err(io::Error::new(io::ErrorKind::NotFound, "unused"))
-        })
+        load_deploy_config_from(Some(path.into_os_string()), &no_runfiles)
+            .map_err(|error| error.to_string())
     }
 
     fn no_runfiles(_: &str) -> io::Result<PathBuf> {
@@ -1120,7 +1175,7 @@ mod tests {
             let error = load_deploy_config_from::<DeployConfig>(raw, &no_runfiles)
                 .expect_err("unset config");
             assert_eq!(
-                error,
+                error.to_string(),
                 "DX_DEPLOY_CONFIG not set: run with bazel run or dx deploy"
             );
         }
@@ -1136,8 +1191,8 @@ mod tests {
         )
         .expect_err("absent config");
         assert!(
-            error.starts_with(&format!("cannot read deploy config {}", absent.display())),
-            "{error}"
+            matches!(&error, ConfigError::Read { path, .. } if *path == absent),
+            "{error:?}"
         );
         let error_next = load_deploy_config_from::<DeployConfig>(
             Some(OsString::from("_main/absent.deploy.json")),
@@ -1145,7 +1200,7 @@ mod tests {
         )
         .expect_err("absent rlocation");
         assert_eq!(
-            error_next,
+            error_next.to_string(),
             "cannot resolve DX_DEPLOY_CONFIG '_main/absent.deploy.json': runfile not found"
         );
     }
@@ -1184,7 +1239,8 @@ mod tests {
         let config = load_deploy_config::<DeployConfig>(&present);
         assert!(matches!(config, Ok(DeployConfig::Github(_))), "{config:?}");
         let absent = Env::from([(DEPLOY_CONFIG_ENV, "/dx-absent/demo.deploy.json")]);
-        let _failure = load_deploy_config::<DeployConfig>(&absent).expect_err("expected an error");
+        let error = load_deploy_config::<DeployConfig>(&absent).expect_err("expected an error");
+        assert!(matches!(error, ConfigError::Read { .. }), "{error:?}");
     }
 
     #[test]

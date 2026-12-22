@@ -1,6 +1,7 @@
 """Unit tests for explicit tool support records."""
 
 load("//cli/prebuilt:tools.bzl", "DEV_SOURCE_FALLBACK", "TOOLS")
+load("//core:platform_support.bzl", "lang_cells")
 load("//core:quality_pins_data.bzl", "QUALITY_DATA")
 load("//core/quality/artifacts:hub.bzl", "EMULATED_TOOLS", "PLATFORM_FALLBACKS")
 load("//core/quality/testdata:all_languages.bzl", "real_wired_capabilities")
@@ -9,8 +10,7 @@ load("//core/quality/testdata:runner_matrix_cases.bzl", "RUNNER_MATRIX_CASES")
 load("//core/quality/testdata:runner_matrix_tests.bzl", "matrix_case_platforms", "matrix_case_size", "matrix_case_tools", "matrix_platform_case_names")
 load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
 load("//dart/private:platforms.bzl", "DART_PLATFORMS")
-load("//elixir/private/toolchain:pins.bzl", "ELIXIR_CELLS")
-load("//erlang/private/toolchain:pins.bzl", "OTP_DIALYZER_UNPORTED_CELLS", ERLANG_CELLS = "CELLS")
+load("//erlang/private/toolchain:pins.bzl", ERLANG_CELLS = "CELLS")
 load("//julia/private:platforms.bzl", "JULIA_PLATFORMS")
 load("//qt/private/toolchain:pins.bzl", QT_CELLS = "CELLS")
 load(":support.bzl", "SUPPORT_PLATFORMS", "SUPPORT_RECORDS", "TERRAFORM_FORMAT_SUPPORT", "TERRAFORM_TYPECHECK_SUPPORT", "TEXT_KEEP_SORTED_SUPPORT", "is_support_tool", "support", "support_gap_error", "support_record_error", "support_record_gap_error", "support_schema_error", "support_state", "support_unpinned_tools", "with_platforms")
@@ -221,14 +221,14 @@ def _canonical(cells):
 
 def _toolchain_platforms():
     return {
-        "credo": _canonical(ELIXIR_CELLS),
-        "dialyzer": _canonical([c for c in ERLANG_CELLS.keys() if c not in OTP_DIALYZER_UNPORTED_CELLS]),
+        "credo": _canonical(lang_cells("elixir")),
+        "dialyzer": _canonical(ERLANG_CELLS.keys()),
         "dart": sorted(DART_PLATFORMS.keys()),
         "elvis": _canonical(ERLANG_CELLS.keys()),
         "erlfmt": _canonical(ERLANG_CELLS.keys()),
         "julia_format": sorted(JULIA_PLATFORMS.keys()),
         "julialint": sorted(JULIA_PLATFORMS.keys()),
-        "mix_format": _canonical(ELIXIR_CELLS),
+        "mix_format": _canonical(lang_cells("elixir")),
         "qmlformat": [name for name, cell in QT_CELLS.items() if not getattr(cell, "blocker", "")],
         "qmllint": [name for name, cell in QT_CELLS.items() if not getattr(cell, "blocker", "")],
     }

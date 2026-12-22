@@ -1,6 +1,7 @@
 """Python documentation shard aspect."""
 
 load("@rules_py//py:defs.bzl", _PyInfo = "PyInfo")
+load("//core/quality:sources.bzl", "language_helper_admits")
 load("//tools/docs/ir:shard.bzl", "DocsShardInfo")
 load("//tools/docs/python:shard.bzl", "PythonDocsImportsInfo", "python_docs_imports_aspect", "python_owns_package", "python_package_name_ok", "python_shard_action")
 
@@ -24,6 +25,7 @@ def _real_python_docs_aspect_impl(target, ctx):
 real_python_docs_aspect = aspect(
     implementation = _real_python_docs_aspect_impl,
     doc = "Puts the Python docs shard of a target in dx_results and dx_docs_shards.",
+    propagation_predicate = language_helper_admits("python"),
     attrs = {
         "_py_driver": attr.label(
             cfg = "exec",

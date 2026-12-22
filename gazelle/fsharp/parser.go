@@ -1,8 +1,9 @@
 package fsharp
 
 import (
+	"maps"
 	"regexp"
-	"sort"
+	"slices"
 	"strings"
 	"sync"
 
@@ -58,12 +59,6 @@ func openTypePath(tree *treesitter.Tree, n *treesitter.Node) string {
 		}
 	}
 	return ""
-}
-
-func topDeclTree(content []byte) (topDecl, bool) {
-	tree := treesitter.Parse(grammar(), content)
-	defer tree.Release()
-	return treeTopDecl(tree, content)
 }
 
 func treeTopDecl(tree *treesitter.Tree, content []byte) (topDecl, bool) {
@@ -204,11 +199,6 @@ func parseTopDecl(lines []string) (topDecl, bool) {
 	return topDecl{}, false
 }
 
-func ParsePackage(content []byte) (string, error) {
-	decl, ok := topDeclTree(content)
-	return sourceFacts{decl: decl, hasDecl: ok}.pkg(), nil
-}
-
 func (f sourceFacts) pkg() string {
 	if !f.hasDecl {
 		return GlobalPackage
@@ -337,12 +327,7 @@ func isIdentStart(c byte) bool {
 func isIdentByte(c byte) bool { return isIdentStart(c) || isDigit(c) || c == '\'' }
 
 func sortedKeys(set map[string]struct{}) []string {
-	out := make([]string, 0, len(set))
-	for name := range set {
-		out = append(out, name)
-	}
-	sort.Strings(out)
-	return out
+	return slices.Sorted(maps.Keys(set))
 }
 
 func treeDefinesMain(tree *treesitter.Tree) bool {

@@ -105,9 +105,7 @@ app_file = rule(
 
 def _erlang_app_info_impl(ctx):
     compiled = ctx.files.app + ctx.files.beam
-    runfiles = ctx.runfiles(compiled + ctx.files.priv)
-    for dep in ctx.attr.deps:
-        runfiles = runfiles.merge(dep[DefaultInfo].default_runfiles)
+    runfiles = ctx.runfiles(compiled + ctx.files.priv).merge_all([dep[DefaultInfo].default_runfiles for dep in ctx.attr.deps])
     lib = app_lib(ctx, ctx.attr.app_name, ctx.files.hdrs, compiled, ctx.files.priv)
     return [
         ErlangAppInfo(

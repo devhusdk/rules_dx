@@ -2,9 +2,10 @@ package d
 
 import (
 	"fmt"
+	"maps"
 	"path"
 	"regexp"
-	"sort"
+	"slices"
 	"strings"
 )
 
@@ -74,11 +75,7 @@ func mismatch(module, pkgRel, file string) error {
 }
 
 func PackageRoot(pkgRel string, declared map[string]string) (string, error) {
-	files := make([]string, 0, len(declared))
-	for f := range declared {
-		files = append(files, f)
-	}
-	sort.Strings(files)
+	files := slices.Sorted(maps.Keys(declared))
 	root, rootFile := "", ""
 	owners := make(map[string]string)
 	for _, f := range files {

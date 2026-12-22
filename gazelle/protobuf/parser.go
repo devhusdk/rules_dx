@@ -1,8 +1,9 @@
 package protobuf
 
 import (
+	"maps"
 	"regexp"
-	"sort"
+	"slices"
 )
 
 var importLine = regexp.MustCompile(`(?m)^\s*import\s+(?:public\s+|weak\s+)?(?:"([^"\n]+)"|'([^'\n]+)')\s*;`)
@@ -18,12 +19,7 @@ func ParseImports(content []byte) []string {
 			}
 		}
 	}
-	out := make([]string, 0, len(set))
-	for name := range set {
-		out = append(out, name)
-	}
-	sort.Strings(out)
-	return out
+	return slices.Sorted(maps.Keys(set))
 }
 
 var serviceDecl = regexp.MustCompile(`(?m)^\s*service\s+[A-Za-z_][A-Za-z0-9_]*\s*\{`)

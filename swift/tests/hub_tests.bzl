@@ -1,7 +1,7 @@
 """The checks on the swiftpm hub BUILD file."""
 
 load("//core/testing:build_text.bzl", "build_targets", "parse_build")
-load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
+load("//core/testing:defs.bzl", "expect_equal", "load_tests")
 load("//swift/private/lock:hub.bzl", "build_file")
 
 _PACKAGE = {
@@ -127,11 +127,4 @@ def _checks():
         expect_equal("a product with several targets is a group", _attrs(c_targets["Multi"], ["deps"]), struct(kind = "swift_library_group", deps = [":Wrap", ":Extra"])),
     ]
 
-def swift_hub_tests(name, size):
-    """Declares the test that runs the swiftpm hub checks."""
-    starlark_test(
-        name = name,
-        mode = "load",
-        checks = _checks(),
-        size = size,
-    )
+swift_hub_tests = load_tests(_checks)

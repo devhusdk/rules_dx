@@ -2,7 +2,7 @@
 
 load("@rules_fortran//fortran/private:providers.bzl", "FortranToolchainInfo")
 load("//core:toolchain_hub.bzl", "pins_hub")
-load("//core/testing:defs.bzl", "expect_contains", "expect_equal", "expect_true", "starlark_test")
+load("//core/testing:defs.bzl", "expect_contains", "expect_equal", "expect_true", "load_tests")
 load("//fortran/private/lock:hub.bzl", fpm_build_file = "build_file")
 load("//fortran/private/toolchain:pins.bzl", "FLANG_RT", "FLANG_VERSION", "FORTRAN_CELLS")
 load("//fortran/private/toolchain:repos.bzl", "FLANG_RT_TREES", "HUB_NAME", "flang_major", "flang_rt_build")
@@ -27,11 +27,4 @@ def _checks():
         expect_equal("toolchain fields match the upstream provider", sorted(fields.keys()), sorted(dir(FortranToolchainInfo(**fields)))),
     ]
 
-def fortran_metadata_tests(name, size):
-    """Declares the Fortran toolchain metadata test."""
-    starlark_test(
-        name = name,
-        size = size,
-        mode = "load",
-        checks = _checks(),
-    )
+fortran_metadata_tests = load_tests(_checks)

@@ -1,5 +1,6 @@
 """Kotlin documentation shard aspect."""
 
+load("//core/quality:sources.bzl", "language_helper_admits")
 load("//tools/docs/jvm:shard.bzl", "JAVA_TOOLCHAIN", "KOTLIN_TOOLCHAIN", "jvm_docs_aspect_result")
 
 def _real_kotlin_docs_aspect_impl(target, ctx):
@@ -10,6 +11,7 @@ def _real_kotlin_docs_aspect_impl(target, ctx):
 real_kotlin_docs_aspect = aspect(
     implementation = _real_kotlin_docs_aspect_impl,
     doc = "Puts the Kotlin docs shard of a target in dx_results and dx_docs_shards.",
+    propagation_predicate = language_helper_admits("jvm"),
     attrs = {
         "_jvm_convert": attr.label(
             cfg = "exec",

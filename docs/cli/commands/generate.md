@@ -65,7 +65,7 @@ dx generate [--apply] [--here] [--diff] [scope ...] [-- bazel-options ...]
 
 Arguments after `--` go to Bazel unchanged, also in the Bazel runs of the lock steps.
 
-A check that found nothing to change does not run again until something it depends on changes: a workspace file, a file in a linked directory outside the workspace, a local override directory, a downloader config, any `bazelrc` or `.bazeliskrc` file Bazel reads, the `bazel` or `dx` binary, any environment variable, or the file `DX_DOWNLOADER_CONFIG`, `SSL_CERT_FILE` or `NETRC` names. One of those three set to a relative path makes every check run. Links back into the workspace, its `.git` or its `.dx/local` are not read, and a link into the workspace's own Bazel output base makes every check run. A worktree of the same repository whose files have the same content reuses that result, also when a variable's value starts with its own path.
+A check that found nothing to change does not run again until a workspace file, a Bazel or dx setting, an environment variable or the `bazel` or `dx` binary changes. When `DX_DOWNLOADER_CONFIG`, `SSL_CERT_FILE` or `NETRC` holds a relative path, every check runs.
 
 ## Scopes
 
@@ -110,7 +110,19 @@ Add the package to the manifest (`Cargo.toml`, `pyproject.toml` or `package.json
 dx generate --apply
 ```
 
-dx also keeps each `<ecosystem>.lock.json`, `pubspec.lock` and dx-written `maven_install.json` lock in step with its manifest. For each dependency set in `MODULE.bazel` with such a lock in a package the scope reaches, `dx generate --apply` runs the set's pinned lock step, and Gazelle adds a `dx_lock_check` target named `<set>_lock_check` to the nearest package at or above the lock and removes one whose set is gone. The `pubspec.lock` and `maven_install.json` steps record the manifest's sha256 in the lock: a `# dx inputs sha256: <hex>` line and a top-level `"__DX_INPUTS_SHA256"` key. A lock without that marker, such as one `dart pub get` or a rules_jvm_external repin wrote, is stale until one `dx generate --apply`. A `maven_install.json` that rules_jvm_external pins, with `__INPUT_ARTIFACTS_HASH`, is skipped. Building the `<set>_lock_check` target, as `dx build`, `dx check` and `bazel build` do for a scope that reaches it, compares the lock with its manifest offline as a Bazel validation action and fails on a stale or missing lock with `lock of <set> is stale; run dx generate --apply`. With `--apply`, dx writes the stale lock. A lock that matches its inputs needs no download. When the scope reaches the workspace root or a Cargo manifest or lock, dx also runs `bazel mod tidy --lockfile_mode=error`, which evaluates only the module extensions that your `MODULE.bazel` uses: without `--apply` a stale `MODULE.bazel.lock` prints `dx: MODULE.bazel.lock is stale; run dx generate --apply`, exits `1` and is left as it was. At the workspace root, dx fails a `MODULE.bazel` that tidy would rewrite and restores it. With `--apply`, dx keeps the tidied file at the root, then runs `bazel mod deps --lockfile_mode=update`, which evaluates every module extension, and keeps the refreshed lock. Both `bazel mod` runs get the `--config`, repository, remote cache, remote downloader and credential options you pass after `--`. A lock step that cannot run on your platform is skipped with a `not written` note; run it on a platform it supports.
+That also updates the locks:
+
+- Each `<ecosystem>.lock.json`, `pubspec.lock` and `maven_install.json` that dx writes is brought in step with its manifest. A lock that already matches needs no download.
+- Gazelle adds a `<set>_lock_check` target for each of those locks. Building it compares the lock with its manifest, offline. So `dx check`, `dx build` and `bazel build` of a scope that reaches it fail on a stale or missing lock with `lock of <set> is stale; run dx generate --apply`.
+- A `pubspec.lock` or `maven_install.json` that another tool wrote, such as `dart pub get`, counts as stale until one `dx generate --apply`. A `maven_install.json` that rules_jvm_external pins, with `__INPUT_ARTIFACTS_HASH`, is skipped.
+- A lock step that cannot run on your platform is skipped with a `not written` note. Run it on a platform it supports.
+
+When the scope reaches the workspace root or a Cargo manifest or lock, dx also checks `MODULE.bazel` and its lock:
+
+- A stale `MODULE.bazel.lock` prints `dx: MODULE.bazel.lock is stale: bazel mod tidy --lockfile_mode=error exited <code>; run dx generate --apply` and exits `1`.
+- At the workspace root, a `MODULE.bazel` that `bazel mod tidy` would rewrite also exits `1`.
+- `--apply` refreshes the lock, and at the workspace root also tidies `MODULE.bazel`. Without it, both files are left as they were.
+- The `bazel mod` runs get the `--config`, repository, remote cache, remote downloader and credential options you pass after `--`.
 
 [`dx update`](audit-update.md) also adds a missing dependency. With `--apply`, dx writes a missing `Cargo.lock`, `uv.lock` or `pnpm-lock.yaml` with its pinned tool. Without `--apply`, it prints `dx: would create <lock>; run dx generate --apply` and exits `1`.
 

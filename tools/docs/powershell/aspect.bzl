@@ -1,6 +1,7 @@
 """PowerShell documentation shard aspect."""
 
 load("@rules_powershell//powershell:defs.bzl", _PwshInfo = "PwshInfo")
+load("//core/quality:sources.bzl", "language_helper_admits")
 load("//tools/docs/ir:shard.bzl", "DocsShardInfo")
 load("//tools/docs/powershell:defs.bzl", "powershell_shard_action")
 
@@ -27,6 +28,7 @@ def _real_powershell_docs_aspect_impl(target, ctx):
 real_powershell_docs_aspect = aspect(
     implementation = _real_powershell_docs_aspect_impl,
     doc = "Puts the PowerShell docs shard of a target in dx_results and dx_docs_shards.",
+    propagation_predicate = language_helper_admits("powershell"),
     attrs = {
         "_pwsh": attr.label(
             cfg = "exec",

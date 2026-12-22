@@ -2,9 +2,7 @@
 
 load("//core:deb_closure.bzl", "deb_closure")
 load("//core:fetch.bzl", "fetch_pin")
-load("//core:jammy_runtime.bzl", "JAMMY_RUNTIME", "jammy_deb_urls")
 load("//core:seven_zip.bzl", "seven_zip_extract", "seven_zip_fetch")
-load(":pins.bzl", "LDC_CELLS", "LDC_VERSION")
 
 visibility(["//d/tests"])
 
@@ -93,15 +91,13 @@ d_toolchain(
 )
 """
 
-def ldc_runtime(cell):
-    """Returns the pinned runtime closure packages one LDC cell needs."""
-    wanted = LDC_CELLS[cell].runtime
-    if not wanted:
-        return []
-    packages = [package for package in JAMMY_RUNTIME[cell] if package.package in wanted]
-    if len(packages) != len(wanted):
-        fail("LDC cell " + cell + " names runtime packages the cell does not pin: " + repr(wanted))
-    return packages
+def decode_ldc(pin):
+    """Returns the cell ldc_pin encoded."""
+    fields = json.decode(pin)
+    if fields["addon"]:
+        fields["addon"] = struct(**fields["addon"])
+    fields["runtime"] = [struct(**package) for package in fields["runtime"]]
+    return struct(**fields)
 
 def _extract_7z(rctx, cell):
     """Unpacks a .7z LDC archive with the pinned 7-Zip and drops the scratch archive."""
@@ -122,7 +118,7 @@ def _overlay_addon(rctx, addon):
     rctx.delete(ADDON_DIR)
 
 def _ldc_impl(rctx):
-    cell = LDC_CELLS[rctx.attr.cell]
+    cell = decode_ldc(rctx.attr.pin)
     if cell.archive.endswith(".7z"):
         _extract_7z(rctx, cell)
     else:
@@ -132,10 +128,10 @@ def _ldc_impl(rctx):
     for path in ldc_required_paths(cell):
         if not rctx.path(path).exists:
             fail("LDC archive " + cell.archive + " has no " + path)
-    deb_closure(rctx, jammy_deb_urls, ldc_runtime(rctx.attr.cell), CLOSURE_DIR)
+    deb_closure(rctx, lambda package: package.urls, cell.runtime, CLOSURE_DIR)
     if cell.wrapper and cell.runtime:
         rctx.file(CLOSURE_MARKER, "")
-    rctx.file(VERSION_FILE, LDC_VERSION + "\n")
+    rctx.file(VERSION_FILE, rctx.attr.version + "\n")
     rctx.file("REPO.bazel", "")
     rctx.file("BUILD.bazel", ldc_build(cell))
     return rctx.repo_metadata(reproducible = True)
@@ -168,6 +164,7 @@ ldc_repo = repository_rule(
     implementation = _ldc_impl,
     doc = "Acquires one pinned LDC release plus its native runtime closure.",
     attrs = {
-        "cell": attr.string(mandatory = True, doc = "Qualified host cell."),
+        "pin": attr.string(mandatory = True, doc = "JSON of the host cell, from ldc_pin."),
+        "version": attr.string(mandatory = True, doc = "LDC version of the release."),
     },
 )

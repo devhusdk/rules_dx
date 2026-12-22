@@ -30,7 +30,7 @@ const (
 var linkDefs = "@" + common.HubName("npm") + "//:defs.bzl"
 
 var javascriptKinds = map[string]rule.KindInfo{
-	libraryKind: libraryKindInfo(),
+	libraryKind: common.LibraryKindInfo(),
 	testKind:    testKindInfo(),
 	binaryKind:  binaryKindInfo(),
 	linkKind:    {},
@@ -41,18 +41,6 @@ var javascriptKinds = map[string]rule.KindInfo{
 	packageKind: {
 		MergeableAttrs: map[string]bool{"srcs": true},
 	},
-}
-
-func libraryKindInfo() rule.KindInfo {
-	return rule.KindInfo{
-		MatchAttrs:    []string{"srcs"},
-		NonEmptyAttrs: map[string]bool{"srcs": true},
-		MergeableAttrs: map[string]bool{
-			"srcs": true,
-			"deps": true,
-		},
-		ResolveAttrs: map[string]bool{"deps": true},
-	}
 }
 
 func testKindInfo() rule.KindInfo {

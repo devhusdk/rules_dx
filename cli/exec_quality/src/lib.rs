@@ -368,61 +368,6 @@ pub(crate) fn skip_notice(command: &str, note: &str) -> NoticeEvent {
     }
 }
 
-fn resolve_owned(
-    request: &QualityRequest,
-    env: &Env<'_>,
-    memo: &mut ScopeMemo,
-) -> Result<Option<ResolvedScope>, ResolveError> {
-    match memo.resolve(
-        &request.targets,
-        &request.bazel_startup_options,
-        env.workspace,
-        env.query_runner,
-    ) {
-        Ok(resolved) => Ok(Some(resolved)),
-        Err(ResolveError::NoOwner { files, labels })
-            if !files.is_empty() && files.len() == labels.len() =>
-        {
-            let kept: Vec<String> = request
-                .targets
-                .iter()
-                .filter(|target| !files.contains(target))
-                .cloned()
-                .collect();
-            if kept.is_empty() {
-                return Ok(None);
-            }
-            memo.resolve(
-                &kept,
-                &request.bazel_startup_options,
-                env.workspace,
-                env.query_runner,
-            )
-            .map(Some)
-        }
-        Err(error) => Err(error),
-    }
-}
-
-fn finish_unowned(request: &QualityRequest, env: &mut Env<'_>) -> i32 {
-    match request.common.output {
-        OutputMode::Json => {
-            if let Err(exit) = emit_event(env.out, &command_finished(0, &FinishedCounts::default()))
-            {
-                return exit;
-            }
-        }
-        OutputMode::Text { quiet: true } => {}
-        OutputMode::Diff => dx_output::write_stderr(env.err, format_args!("no affected targets\n")),
-        OutputMode::Text { quiet: false } => {
-            if writeln!(env.out, "no affected targets").is_err() {
-                return 1;
-            }
-        }
-    }
-    0
-}
-
 fn notify_bound_configs(
     request: &QualityRequest,
     env: &mut Env<'_>,
@@ -485,22 +430,24 @@ fn run_quality_request(
     let memo = shared
         .as_deref_mut()
         .map_or(&mut local, SharedChecks::memo_mut);
-    let looked_up = resolve_owned(request, &env, memo).and_then(|found| {
-        let marks = found
-            .as_ref()
-            .map(|scope| {
-                memo.marks(
-                    &scope.targets,
-                    &request.bazel_startup_options,
-                    env.tree,
-                    env.query_runner,
-                )
-            })
-            .transpose()?;
-        Ok(found.zip(marks))
-    });
-    let scoped = match looked_up {
-        Ok(scoped) => scoped,
+    let looked_up = memo
+        .resolve(
+            &request.targets,
+            &request.bazel_startup_options,
+            env.workspace,
+            env.query_runner,
+        )
+        .and_then(|resolved| {
+            let marked = memo.marks(
+                &resolved.targets,
+                &request.bazel_startup_options,
+                env.tree,
+                env.query_runner,
+            )?;
+            Ok((resolved, marked))
+        });
+    let (resolved, marked) = match looked_up {
+        Ok(found) => found,
         Err(error) => {
             return resolve_failed(request.common.output, env.out, env.err, &error);
         }
@@ -511,9 +458,6 @@ fn run_quality_request(
         }
         *notified = true;
     }
-    let Some((resolved, marked)) = scoped else {
-        return finish_unowned(request, &mut env);
-    };
     let consumer = Some(Consumer {
         extensions: &marked.extensions,
     });

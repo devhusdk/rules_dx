@@ -308,7 +308,7 @@ hermeticbuild/rules_rust, so rules_dx patches them in two places:
 
 rules_dx applies these patches in its own repository rules, so consumers get them too and you need to do nothing:
 
-- `rules_cuda`: `coverage_keep.patch`, `toolchain_type_alias.patch`, `bazel_tools_bzl_srcs.patch`, `dlink_external_includes.patch`, `msvc_external_include_paths.patch`, `component_closure.patch`, `msvc_action_tmp.patch`
+- `rules_cuda`: `coverage_keep.patch`, `toolchain_type_alias.patch`, `bazel_tools_bzl_srcs.patch`, `dlink_external_includes.patch`, `msvc_external_include_paths.patch`, `component_closure.patch`, `msvc_action_tmp.patch`, `relative_source_path.patch`
 - `rules_d`: `toolchain_type_alias.patch`, `cc_common_bzl_library.patch`
 - `rules_fortran`: `toolchain_type_alias.patch`, `cc_common_bzl_library.patch`, `deterministic_paths.patch`
 - `rules_dotnet`: `rules_dx_toolchains.patch`, `target_runtime.patch`, `fsharp_pdb_path.patch`, `exec_compiler_wrapper.patch`, `cc_common_bzl_library.patch`, `host_rid_setting.patch`, `runfiles_dir_launcher.patch`

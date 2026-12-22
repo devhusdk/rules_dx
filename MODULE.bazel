@@ -1707,6 +1707,7 @@ dx_pins.archive(
         "//patches/rules_cuda:msvc_external_include_paths.patch",
         "//patches/rules_cuda:component_closure.patch",
         "//patches/rules_cuda:msvc_action_tmp.patch",
+        "//patches/rules_cuda:relative_source_path.patch",
     ],
     pins = "//cuda:pins.json",
     starlark = "cuda/BUILD.bazel",

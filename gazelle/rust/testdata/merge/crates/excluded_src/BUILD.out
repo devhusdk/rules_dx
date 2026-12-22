@@ -25,6 +25,6 @@ rust_test(
     srcs = ["tests/fast.rs"],
     crate_name = "fast_test",
     crate_root = "tests/fast.rs",
-    edition = "2021",
+    edition = "2015",
     deps = [],
 )

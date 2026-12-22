@@ -1,6 +1,6 @@
 use super::{command, fix, plan, run_plan, running, stage, step, temp};
 use crate::engine::ExecError;
-use crate::schema::{Capture, FILES, Rendered, SCRATCH, StdoutTo, Step};
+use crate::schema::{Capture, FILES, Rendered, Results, SCRATCH, StdoutTo, Step};
 use crate::{execute, run, run_cli};
 use dx_testing::{CommandExt as _, fake_tool};
 use std::fs;
@@ -133,7 +133,7 @@ fn a_failed_step_skips_the_later_steps_that_need_it_to_pass() {
     let needing = |mode: &str| Step {
         files: None,
         command: command(mode),
-        result_codes: Vec::new(),
+        results: Results::default(),
         if_ok: true,
         rendered: None,
         stdout_to: None,
@@ -236,7 +236,7 @@ fn staged_stdout(
                 mode.to_owned(),
                 format!("{SCRATCH}{sep}a.toml"),
             ]),
-            result_codes: Vec::new(),
+            results: Results::default(),
             if_ok: false,
             rendered: None,
             stdout_to: Some(StdoutTo {
@@ -311,7 +311,7 @@ fn rendered_step(manifests: &str) -> Capture {
                 "stat".to_owned(),
                 format!("{SCRATCH}{sep}manifests.yaml"),
             ]),
-            result_codes: Vec::new(),
+            results: Results::default(),
             if_ok: false,
             rendered: None,
             stdout_to: Some(listing.clone().into()),
@@ -319,7 +319,7 @@ fn rendered_step(manifests: &str) -> Capture {
         Step {
             files: None,
             command: running(vec![fake_tool(), "stat".to_owned(), FILES.to_owned()]),
-            result_codes: Vec::new(),
+            results: Results::default(),
             if_ok: true,
             rendered: Some(Rendered {
                 chart_root: "chart".to_owned(),
@@ -389,7 +389,10 @@ fn one_failing_batch_fails_the_whole_rendered_step() {
                 docs: "${scratch}/docs".to_owned(),
                 from: "${scratch}/manifests.yaml".to_owned(),
             }),
-            result_codes: result_codes.to_vec(),
+            results: Results {
+                codes: result_codes.to_vec(),
+                ..Results::default()
+            },
             ..step(command("single"))
         };
         let needing = Step {
@@ -424,7 +427,7 @@ fn a_rendered_step_is_skipped_without_rendered_output() {
     only.checks = vec![Step {
         files: None,
         command: running(vec![fake_tool(), "stat".to_owned(), FILES.to_owned()]),
-        result_codes: Vec::new(),
+        results: Results::default(),
         if_ok: false,
         rendered: Some(Rendered {
             chart_root: String::new(),

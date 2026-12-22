@@ -255,12 +255,53 @@ fn fix_routes_plan_their_exit_codes_and_stderr_rules() {
         let fix = planned.stages[0].fix.as_ref().unwrap();
         let label = format!("{} {}", route.id, route.capability);
         assert_eq!(fix.accept, route.accept, "{label} accept");
+        for &code in route.accept {
+            let named = route.file.as_bytes();
+            assert_eq!(
+                fix.results.crash(code, &[named], &[route.file.to_owned()]),
+                None,
+                "{label} exit {code}"
+            );
+        }
         assert_eq!(fix.quiet_stderr, route.quiet_stderr, "{label} quiet_stderr");
         assert_eq!(
             !fix.crash.is_empty(),
             route.id == "rubocop",
             "{label} crash"
         );
+    }
+}
+
+#[test]
+fn a_crash_with_the_exit_code_of_a_result_is_known_by_its_missing_report() {
+    let trace = b"TypeError: Cannot read properties of undefined\n    at main:1";
+    for (class, file, id, code, report) in [
+        (
+            "ruby",
+            "a.rb",
+            "rubocop",
+            1i32,
+            &br#"[{"path": "a.rb"}]"#[..],
+        ),
+        (
+            "typescript",
+            "a.ts",
+            "prettier",
+            2,
+            b"[error] a.ts: SyntaxError",
+        ),
+    ] {
+        let (_dir, root, request) = tool_request(&Tool { class, file, id }, "format", "");
+        let (_plan, planned) = planned_from(&root, &request);
+        let stage = &planned.stages[0];
+        let files = [file.to_owned()];
+        for results in [
+            &stage.checks[0].results,
+            &stage.fix.as_ref().unwrap().results,
+        ] {
+            assert!(results.crash(code, &[trace], &files).is_some(), "{id}");
+            assert_eq!(results.crash(code, &[report], &files), None, "{id}");
+        }
     }
 }
 

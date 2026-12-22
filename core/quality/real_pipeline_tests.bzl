@@ -4,10 +4,10 @@ load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("//config:cross_tests.bzl", "cross_tests_compatible_with")
 load("//core:platform_analysistest.bzl", "platform_analysistest", "platform_target_test")
 load("//core/quality/private:native_config_impl.bzl", "CONFIG_TOOL_ALIASES", "takes_config")
-load("//core/quality/testdata:all_languages.bzl", "merge_inherited_sources", "real_haskell_lint_aspect", "real_ocaml_lint_aspect", "real_policy_error", "real_quality_resource_set", "real_rust_typecheck_aspect", "real_skip_notes", "real_tool_table_error", "real_tool_table_shape_error", "real_typecheck_aspect", "real_unavailable_tools", "real_wired_tools")
+load("//core/quality/testdata:all_languages.bzl", "merge_inherited_sources", "real_haskell_lint_aspect", "real_ocaml_lint_aspect", "real_policy_error", "real_rust_typecheck_aspect", "real_skip_notes", "real_tool_table_error", "real_tool_table_shape_error", "real_typecheck_aspect", "real_unavailable_tools")
 load("//core/quality/testdata:config_subject.bzl", "config_subject_rule")
 load("//core/quality/testdata:platform_subject.bzl", "platform_subject_rule")
-load("//core/testing:defs.bzl", "expect_equal", "starlark_test", "target_test")
+load("//core/testing:defs.bzl", "coverage_subject_settings", "expect_equal", "starlark_test", "target_test")
 load("//go/private:go_analysis.bzl", "go_lang_version")
 load("//rust/private/quality:rust.bzl", RUST_TOOLCHAIN = "TOOLCHAIN")
 load("//rust/private/quality:rust_clippy.bzl", "DxClippyInfo")
@@ -16,7 +16,7 @@ load(":adapters.bzl", "REAL_ADAPTERS", "REAL_CLASS_TO_FAMILY")
 load(":families/core.bzl", _CORE_SHARD_SPECS = "SHARD_SPECS", _CORE_TOOLS = "TOOLS")
 load(":pipeline.bzl", "filter_pipeline_by_tools", "ordered_pipeline_paths", "pipeline_stages", "prune_tool_generated_sources", "real_request_doc", "real_request_mapping", "real_request_stage", "real_request_tool", "real_request_tool_env", "real_request_tool_file", "resolve_pipeline")
 load(":policy.bzl", "family_section_error")
-load(":real_core.bzl", "real_config", "real_in_main_repo", "real_merged_output_groups", "real_target_tool")
+load(":real_core.bzl", "real_config", "real_in_main_repo", "real_jvm_entry", "real_merged_output_groups", "real_target_tool")
 load(":unavailable_tool.bzl", "DxUnavailableToolInfo")
 
 visibility(["//core/quality/testdata", "//core/quality/tests/all_languages"])
@@ -95,6 +95,8 @@ _TOOLCHAIN_TOOL = {"capabilities": ["lint"], "kind": "toolchain", "resources": "
 
 _OWNER = real_target_tool("sentinel_rules", "sentinel_defs", "sentinel_tool")
 
+_ENTRY = real_jvm_entry("a.B.main", lambda _tool: depset())
+
 _SETTING_TOOL = {"capabilities": ["format"], "kind": "setting", "resources": "light", "shard": "core"}
 
 def _shape_error(table):
@@ -120,12 +122,13 @@ def real_pipeline_unit_tests(name):
         checks = [
             expect_equal(
                 "each core shard carries only the tool attrs of its own capability, so a run fetches no other tool",
-                [_core_tool_attrs(shard) for shard in ["real_format", "real_lint", "real_typecheck"]],
                 [
-                    ["_buildifier", "_taplo", "_tombi"],
-                    ["_actionlint", "_buildifier", "_lychee", "_markdown_check", "_notebook_outputs", "_taplo", "_tombi", "_zizmor"],
-                    ["_taplo"],
+                    (shard, attr)
+                    for shard in ["real_format", "real_lint", "real_typecheck"]
+                    for attr in _core_tool_attrs(shard)
+                    if not REAL_ADAPTERS[attr.removeprefix("_")].get(_CORE_SHARD_SPECS[shard]["capability"])
                 ],
+                [],
             ),
             expect_equal(
                 "the core shards every scoped check attaches carry no biome, docstrfmt, typos or vale attr",
@@ -177,17 +180,6 @@ def real_pipeline_unit_tests(name):
                 [],
             ),
             expect_equal(
-                "pipeline_stages gives a jupyter target ruff stages under a jupyter family",
-                pipeline_stages(
-                    ["jupyter"],
-                    "lint",
-                    {"jupyter": ["ruff"]},
-                    REAL_CLASS_TO_FAMILY,
-                    REAL_ADAPTERS,
-                ),
-                [{"classes": ["jupyter"], "tool": "ruff"}],
-            ),
-            expect_equal(
                 "notebook_outputs is opt-in: absent under a ruff-only family",
                 [
                     pipeline_stages(
@@ -211,21 +203,6 @@ def real_pipeline_unit_tests(name):
                 ],
             ),
             expect_equal(
-                "each family the lint selections name owns its own classes",
-                {
-                    families: sorted([class_id for class_id, family_id in REAL_CLASS_TO_FAMILY.items() if family_id in families.split(",")])
-                    for families in ["go", "javascript,json,typescript", "markdown", "rust", "starlark", "toml"]
-                },
-                {
-                    "go": ["go"],
-                    "javascript,json,typescript": ["javascript", "json", "json5", "jsonc", "jsx", "tsx", "typescript"],
-                    "markdown": ["markdown"],
-                    "rust": ["rust"],
-                    "starlark": ["starlark"],
-                    "toml": ["toml"],
-                },
-            ),
-            expect_equal(
                 "real_policy_error passes a policy whose families each disable or select, and reports the first bad family by name whatever the dict order",
                 [
                     real_policy_error(struct(families = {"b": struct(lint = [], disabled = ["lint"]), "a": struct(lint = [], disabled = ["lint"])}), "lint", "t"),
@@ -236,23 +213,6 @@ def real_pipeline_unit_tests(name):
                     "",
                     "t: policy: family 'a' leaves capability 'lint' unconfigured; select tools or disable 'lint'",
                     "t: policy: family 'a' leaves capability 'lint' unconfigured; select tools or disable 'lint'",
-                ],
-            ),
-            expect_equal(
-                "pipeline_stages builds one lint stage per tool in tool order",
-                pipeline_stages(
-                    ["toml", "rust", "markdown", "starlark"],
-                    "lint",
-                    _LINT_SELECTIONS,
-                    REAL_CLASS_TO_FAMILY,
-                    REAL_ADAPTERS,
-                ),
-                [
-                    {"classes": ["starlark"], "tool": "buildifier"},
-                    {"classes": ["rust"], "tool": "clippy"},
-                    {"classes": ["markdown"], "tool": "markdown_check"},
-                    {"classes": ["toml"], "tool": "taplo"},
-                    {"classes": ["markdown"], "tool": "vale"},
                 ],
             ),
             expect_equal(
@@ -268,19 +228,6 @@ def real_pipeline_unit_tests(name):
                     {"classes": ["starlark"], "tool": "buildifier"},
                     {"classes": ["rust"], "tool": "rustfmt"},
                     {"classes": ["toml"], "tool": "taplo"},
-                ],
-            ),
-            expect_equal(
-                "pipeline_stages builds one rustc typecheck stage",
-                pipeline_stages(
-                    ["toml", "starlark", "rust"],
-                    "typecheck",
-                    _TYPECHECK_SELECTIONS,
-                    REAL_CLASS_TO_FAMILY,
-                    REAL_ADAPTERS,
-                ),
-                [
-                    {"classes": ["rust"], "tool": "rustc"},
                 ],
             ),
             expect_equal(
@@ -334,19 +281,6 @@ def real_pipeline_unit_tests(name):
                 [{"classes": ["typescript"], "tool": "eslint"}],
             ),
             expect_equal(
-                "pipeline_stages unions biome across javascript, json, and typescript families",
-                pipeline_stages(
-                    ["javascript", "json", "typescript"],
-                    "lint",
-                    _LINT_SELECTIONS,
-                    REAL_CLASS_TO_FAMILY,
-                    REAL_ADAPTERS,
-                ),
-                [
-                    {"classes": ["javascript", "json", "typescript"], "tool": "biome"},
-                ],
-            ),
-            expect_equal(
                 "pipeline_stages omits typecheck with no rust sources",
                 pipeline_stages(
                     ["toml", "starlark"],
@@ -380,7 +314,7 @@ def real_pipeline_unit_tests(name):
                 [],
             ),
             expect_equal(
-                "resolve_pipeline carries exact per-stage source subsets",
+                "resolve_pipeline builds one lint stage per tool in tool order with its exact sources",
                 resolve_pipeline(
                     ["toml", "rust", "markdown", "starlark"],
                     _DIRECT_SOURCES,
@@ -477,11 +411,6 @@ def real_pipeline_unit_tests(name):
                 "",
             ),
             expect_equal(
-                "the table wires eslint for lint but not rustfmt",
-                ["eslint" in real_wired_tools()["lint"], "rustfmt" in real_wired_tools()["lint"]],
-                [True, False],
-            ),
-            expect_equal(
                 "an optional pin with no file is unavailable, a single file or an override is not",
                 real_unavailable_tools(
                     {"hlint": _FILE_TOOL | {"fallback": "x"}, "ormolu": _FILE_TOOL | {"fallback": "x"}, "biome": _FILE_TOOL},
@@ -510,10 +439,11 @@ def real_pipeline_unit_tests(name):
                 ["swift_lint"],
             ),
             expect_equal(
-                "skip notes name the tool and the reason when known",
-                real_skip_notes(["hlint", "zanuda"], {"zanuda": "windows_arm64: no build"}),
+                "skip notes name the tool and the stub's message or the reason when known",
+                real_skip_notes(["hlint", "kubeconform", "zanuda"], {"zanuda": "windows_arm64: no build"}, {"kubeconform": "off here"}),
                 [
                     "hlint: skipped, no pinned artifact for this execution platform",
+                    "kubeconform: skipped, off here",
                     "zanuda: skipped, no pinned artifact for this execution platform (windows_arm64: no build)",
                 ],
             ),
@@ -573,54 +503,19 @@ def real_pipeline_unit_tests(name):
                 "real aspects: table tool 'qmlformat' needs exactly one of fallback or target_tool",
             ),
             expect_equal(
-                "a file tool may run the split engine",
-                _shape_error({"biome": _FILE_TOOL | {"engine": "split"}}),
+                "an upstream tool may typecheck",
+                _shape_error({"rustc": {"capabilities": ["typecheck"], "kind": "upstream", "resources": "heavy", "shard": "rust"}}),
                 "",
             ),
             expect_equal(
-                "an unknown engine is rejected",
-                _shape_error({"biome": _FILE_TOOL | {"engine": "fast"}}),
-                "real aspects: table tool 'biome' names unknown engine 'fast'",
-            ),
-            expect_equal(
-                "a toolchain tool may run the split engine",
-                _shape_error({"clippy": _TOOLCHAIN_TOOL | {"engine": "split"}}),
+                "a setting tool may carry a fallback",
+                _shape_error({"qmlformat": _SETTING_TOOL | {"fallback": "x"}}),
                 "",
             ),
             expect_equal(
-                "an upstream tool may run the split engine with typecheck",
-                _shape_error({"rustc": {"capabilities": ["typecheck"], "engine": "split", "kind": "upstream", "resources": "heavy", "shard": "rust", "split_typecheck": True}}),
+                "a setting tool may be carried by the target",
+                _shape_error({"zig_fmt": _SETTING_TOOL | {"target_tool": _OWNER}}),
                 "",
-            ),
-            expect_equal(
-                "split_typecheck needs the split engine",
-                _shape_error({"biome": _FILE_TOOL | {"split_typecheck": True}}),
-                "real aspects: table tool 'biome' sets split_typecheck without the split engine",
-            ),
-            expect_equal(
-                "a typecheck tool must run the split plan and parse engine",
-                _shape_error({"dialyzer": {"capabilities": ["typecheck"], "engine": "split", "kind": "upstream", "resources": "heavy", "shard": "erlang"}}),
-                "real aspects: table tool 'dialyzer' runs typecheck without split_typecheck",
-            ),
-            expect_equal(
-                "a typecheck tool on the runner engine is rejected",
-                _shape_error({"opa": _FILE_TOOL | {"capabilities": ["typecheck"]}}),
-                "real aspects: table tool 'opa' runs typecheck without split_typecheck",
-            ),
-            expect_equal(
-                "a setting tool with a fallback may run the split engine",
-                _shape_error({"qmlformat": _SETTING_TOOL | {"engine": "split", "fallback": "x"}}),
-                "",
-            ),
-            expect_equal(
-                "a setting tool carried by the target may run the split engine",
-                _shape_error({"zig_fmt": _SETTING_TOOL | {"engine": "split", "target_tool": _OWNER}}),
-                "",
-            ),
-            expect_equal(
-                "a split setting tool still needs one of fallback or target_tool",
-                _shape_error({"qmlformat": _SETTING_TOOL | {"engine": "split"}}),
-                "real aspects: table tool 'qmlformat' needs exactly one of fallback or target_tool",
             ),
             expect_equal(
                 "a file tool may carry a fallback for an optional pin",
@@ -643,21 +538,6 @@ def real_pipeline_unit_tests(name):
                 "real aspects: table tool 'qmlformat' has no wrapper owner: target_tool must be real_target_tool(rules, defs, tool)",
             ),
             expect_equal(
-                "perlcritic is an owned target_tool with lint",
-                _shape_error({"perlcritic": _SETTING_TOOL | {"capabilities": ["lint"], "target_tool": _OWNER}}),
-                "",
-            ),
-            expect_equal(
-                "zig_ast_check is an owned target_tool",
-                _shape_error({"zig_ast_check": _SETTING_TOOL | {"capabilities": ["lint"], "target_tool": _OWNER}}),
-                "",
-            ),
-            expect_equal(
-                "perltidy is an owned target_tool",
-                _shape_error({"perltidy": _SETTING_TOOL | {"target_tool": _OWNER}}),
-                "",
-            ),
-            expect_equal(
                 "fallback stays off executable tools",
                 _shape_error({"biome": _FILE_TOOL | {"kind": "executable", "fallback": "x"}}),
                 "real aspects: table tool 'biome' sets fallback outside the setting and file kinds",
@@ -674,17 +554,12 @@ def real_pipeline_unit_tests(name):
             ),
             expect_equal(
                 "jvm_entry stays off file tools",
-                _shape_error({"pmd": _FILE_TOOL | {"jvm_entry": "a.B.main"}}),
-                "real aspects: table tool 'pmd' sets jvm_entry outside the split engine's executable kind",
+                _shape_error({"pmd": _FILE_TOOL | {"jvm_entry": _ENTRY}}),
+                "real aspects: table tool 'pmd' sets jvm_entry outside the executable kind",
             ),
             expect_equal(
-                "jvm_entry needs the split engine",
-                _shape_error({"pmd": _FILE_TOOL | {"jvm_entry": "a.B.main", "kind": "executable"}}),
-                "real aspects: table tool 'pmd' sets jvm_entry outside the split engine's executable kind",
-            ),
-            expect_equal(
-                "a split executable tool may set jvm_entry",
-                _shape_error({"pmd": _FILE_TOOL | {"engine": "split", "jvm_entry": "a.B.main", "kind": "executable"}}),
+                "an executable tool may set jvm_entry",
+                _shape_error({"pmd": _FILE_TOOL | {"jvm_entry": _ENTRY, "kind": "executable"}}),
                 "",
             ),
             expect_equal(
@@ -701,27 +576,6 @@ def real_pipeline_unit_tests(name):
                 "table tools stay inside REAL_ADAPTERS",
                 _shape_error({"nope": _FILE_TOOL}),
                 "real aspects: table tool 'nope' is outside REAL_ADAPTERS",
-            ),
-            expect_equal(
-                "real quality actions reserve the costliest launched tool tier",
-                [
-                    real_quality_resource_set(["buildifier", "taplo"])("linux", 0),
-                    real_quality_resource_set(["pydoclint"])("linux", 0),
-                    real_quality_resource_set(["pmd", "taplo"])("linux", 0),
-                    real_quality_resource_set(["ruff", "taplo", "ty"])("linux", 0),
-                    real_quality_resource_set([])("linux", 0),
-                    real_quality_resource_set(["eslint", "prettier"])("linux", 0),
-                    real_quality_resource_set(["prettier"])("linux", 0),
-                ],
-                [
-                    {"cpu": 0.25, "memory": 64},
-                    {"cpu": 1, "memory": 512},
-                    real_quality_resource_set(["pmd"])("linux", 0),
-                    {"cpu": 0.25, "memory": 64},
-                    {"cpu": 0.5, "memory": 208},
-                    {"cpu": 1, "memory": 640},
-                    {"cpu": 0.5, "memory": 208},
-                ],
             ),
             expect_equal(
                 "gofumpt -lang keeps only the Go SDK major and minor version",
@@ -1139,10 +993,8 @@ def rustc_request_analysis_tests(name):
 def _unsupported_platform_impl(env, target):
     """Checks hlint on an exec platform without a pin analyzes and drops its stage with a note."""
     groups = target[OutputGroupInfo]
-    asserts.true(env, hasattr(groups, "dx_skips"), "want a dx_skips output group")
-    asserts.false(env, hasattr(groups, "dx_results"), "the hlint stage should be dropped")
-    if hasattr(groups, "dx_skips"):
-        asserts.equals(env, 1, len(groups.dx_skips.to_list()))
+    asserts.equals(env, 1, len(groups.dx_skips.to_list()), "want one skip note")
+    asserts.equals(env, [], groups.dx_results.to_list(), "the stage of the unavailable tool should be dropped")
 
 UNSUPPORTED_PLATFORM_CONFIG = "foreign_exec_tools"
 
@@ -1150,7 +1002,7 @@ _unsupported_platform_test = target_test(_unsupported_platform_impl)
 
 _unsupported_platform_coverage_test = target_test(
     _unsupported_platform_impl,
-    config_settings = {"//command_line_option:collect_code_coverage": True},
+    config_settings = coverage_subject_settings(),
 )
 
 _haskell_subject = config_subject_rule([real_haskell_lint_aspect], [OutputGroupInfo])

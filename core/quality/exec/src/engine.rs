@@ -17,12 +17,15 @@ use alloc::collections::{BTreeMap, BTreeSet};
 use core::fmt;
 use core::time::Duration;
 use core::{mem, slice};
+use quality_exec_schema::paths::directory_files;
 use quality_manifest::rendered::{document_batches, split_rendered};
 use std::env;
 use std::ffi::OsString;
-use std::fs::{self, DirEntry};
+use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
+
+const JVM_START_FAILURE: &[u8] = b"Error occurred during initialization of VM";
 
 pub(crate) const TIMEOUT: Duration = spawn::TIMEOUT;
 
@@ -537,8 +540,6 @@ impl Engine<'_> {
         clean: &[bool],
     ) -> Result<(Texts, u32, Convergence), ExecError> {
         let mut current = initial.clone();
-        // Earlier round states for oscillation checks. The caller keeps the
-        // initial texts, so they are compared in place instead of copied here.
         let mut seen: Vec<Texts> = Vec::new();
         let mut completed = 0;
         let mut dirty: BTreeSet<String> = BTreeSet::new();
@@ -693,6 +694,7 @@ impl Engine<'_> {
             None => spawn::run(&os_argv, &cwd, &env, self.timeout)
                 .map_err(|err| failed(tool, format!("spawn: {err}")))?,
         };
+        jvm_started(tool, &out)?;
         let tmp_dir = short_tmp.map(|dir| path_text(dir.path())).transpose()?;
         let real_dirs = real_roots(&self.exec_root, command, &argv, root, &exec_root);
         let recorded = argv
@@ -945,15 +947,33 @@ fn tool_error(tool: &str, result_codes: &[i32], out: &Output) -> Result<(), Exec
         Some(code) if result_codes.is_empty() || result_codes.contains(&code) => return Ok(()),
         Some(code) => format!("exited {code}, not a result code {result_codes:?}"),
     };
-    let output: Vec<String> = [&out.stderr, &out.stdout]
-        .into_iter()
-        .map(|bytes| String::from_utf8_lossy(bytes).trim().to_owned())
-        .filter(|text| !text.is_empty())
-        .collect();
+    let output = printed(out);
     if output.is_empty() {
         return Err(failed(tool, format!("check {exit}")));
     }
-    Err(failed(tool, format!("check {exit}: {}", output.join("\n"))))
+    Err(failed(tool, format!("check {exit}: {output}")))
+}
+
+fn jvm_started(tool: &str, out: &Output) -> Result<(), ExecError> {
+    let refused = [&out.stdout, &out.stderr]
+        .into_iter()
+        .any(|bytes| bytes.starts_with(JVM_START_FAILURE));
+    if out.code == Some(0i32) || !refused {
+        return Ok(());
+    }
+    Err(failed(
+        tool,
+        format!("the JVM did not start: {}", printed(out)),
+    ))
+}
+
+fn printed(out: &Output) -> String {
+    [&out.stderr, &out.stdout]
+        .into_iter()
+        .map(|bytes| String::from_utf8_lossy(bytes).trim().to_owned())
+        .filter(|text| !text.is_empty())
+        .collect::<Vec<_>>()
+        .join("\n")
 }
 
 fn failed(tool: &str, detail: impl fmt::Display) -> ExecError {
@@ -1068,26 +1088,17 @@ fn argv_units(argv: &[String]) -> (usize, usize) {
     })
 }
 
-fn read_tool_directory(rel: &str, dir: &Path, out: &mut Vec<(String, Vec<u8>)>) -> io::Result<()> {
-    let mut children: Vec<DirEntry> = fs::read_dir(dir)?.collect::<io::Result<_>>()?;
-    children.sort_by_key(DirEntry::file_name);
-    for child in children {
-        let child_rel = format!("{rel}/{}", child.file_name().to_string_lossy());
-        if child.path().is_dir() {
-            read_tool_directory(&child_rel, &child.path(), out)?;
-        } else {
-            out.push((child_rel, fs::read(child.path())?));
-        }
-    }
-    Ok(())
-}
-
 fn read_tool_files(stage: &Stage) -> Result<Vec<(String, Vec<u8>)>, ExecError> {
     let mut out = Vec::with_capacity(stage.tool_files.len());
     for pair in &stage.tool_files {
         let (rel, path) = (&pair.0, Path::new(&pair.1));
         let read = if path.is_dir() {
-            read_tool_directory(rel, path, &mut out)
+            directory_files(rel, path).and_then(|files| {
+                for (child_rel, child) in files {
+                    out.push((child_rel, fs::read(child)?));
+                }
+                Ok(())
+            })
         } else {
             fs::read(path).map(|bytes| out.push((rel.clone(), bytes)))
         };

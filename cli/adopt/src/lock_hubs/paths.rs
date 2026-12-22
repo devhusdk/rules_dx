@@ -1,3 +1,5 @@
+use crate::AdoptError;
+use crate::module_pin::read_build_file;
 use std::fs;
 use std::path::Path;
 
@@ -14,15 +16,11 @@ pub(super) fn dir_label(dir: &str, file: &str) -> String {
 }
 
 #[inline]
-#[must_use]
-pub fn gazelle_excludes(root: &Path, dir: &str) -> Vec<String> {
-    let Some(build) = ["BUILD.bazel", "BUILD"]
-        .iter()
-        .find_map(|name| fs::read_to_string(root.join(dir).join(name)).ok())
-    else {
-        return Vec::new();
+pub fn gazelle_excludes(root: &Path, dir: &str) -> Result<Vec<String>, AdoptError> {
+    let Some((_, build)) = read_build_file(root, dir)? else {
+        return Ok(Vec::new());
     };
-    build
+    Ok(build
         .lines()
         .filter_map(|line| line.trim().strip_prefix("# gazelle:exclude"))
         .filter_map(|rest| rest.split_whitespace().next().map(clean_rel))
@@ -33,14 +31,14 @@ pub fn gazelle_excludes(root: &Path, dir: &str) -> Vec<String> {
                 format!("{dir}/{target}")
             }
         })
-        .collect()
+        .collect())
 }
 
 pub(super) fn root_label(file: &str) -> String {
     format!("//:{file}")
 }
 
-pub(super) fn root_match(root: &Path, pattern: &str) -> Option<String> {
+pub(crate) fn root_match(root: &Path, pattern: &str) -> Option<String> {
     let Some(suffix) = pattern.strip_prefix('*') else {
         return root.join(pattern).is_file().then(|| pattern.to_owned());
     };

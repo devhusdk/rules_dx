@@ -16,15 +16,14 @@ import (
 var npmManifestFile = common.ManifestName("npm")
 
 const (
-	languageName     = "typescript"
-	libraryKind      = "typescript_library"
-	testKind         = "typescript_test"
-	binaryKind       = "typescript_binary"
-	configKind       = "typescript_config"
-	legacyConfigKind = "ts_config"
-	packageKind      = "npm_package"
-	configName       = "tsconfig"
-	packageName      = "pkg"
+	languageName = "typescript"
+	libraryKind  = "typescript_library"
+	testKind     = "typescript_test"
+	binaryKind   = "typescript_binary"
+	configKind   = "typescript_config"
+	packageKind  = "npm_package"
+	configName   = "tsconfig"
+	packageName  = "pkg"
 )
 
 var typescriptKinds = map[string]rule.KindInfo{
@@ -32,11 +31,6 @@ var typescriptKinds = map[string]rule.KindInfo{
 	testKind:    common.LibraryKindInfo("data", "node_modules"),
 	binaryKind:  common.LibraryKindInfo(),
 	configKind:  configKindInfo(),
-	legacyConfigKind: {
-		MatchAttrs:     []string{"src"},
-		NonEmptyAttrs:  map[string]bool{"src": true},
-		MergeableAttrs: map[string]bool{"src": true, "deps": true},
-	},
 	packageKind: {
 		MergeableAttrs: map[string]bool{"srcs": true},
 	},
@@ -72,12 +66,11 @@ func newLang() *typescriptLang {
 	return &typescriptLang{SingleLang: common.NewSingleLang(common.SingleLangSpec{
 		LanguageName: languageName,
 		LibraryKind:  libraryKind,
-		ExtraKinds:   []string{testKind, binaryKind, configKind, legacyConfigKind, packageKind},
+		ExtraKinds:   []string{testKind, binaryKind, configKind, packageKind},
 		Kinds:        typescriptKinds,
 		DefsPackage:  "typescript:defs.bzl",
 		KindDefs: map[string]string{
-			legacyConfigKind: "@aspect_rules_ts//ts:defs.bzl",
-			packageKind:      "@aspect_rules_js//npm:defs.bzl",
+			packageKind: "@aspect_rules_js//npm:defs.bzl",
 		},
 		ImportAttr: "srcs",
 		IsImportSource: func(src string) bool {
@@ -164,16 +157,12 @@ func ownedDeclarations(file *rule.File, other []*rule.Rule) map[string]bool {
 }
 
 func carryDeclarationSrcs(file *rule.File, gen *rule.Rule) {
-	if file == nil {
+	existing := common.ExistingRule(file, gen.Kind(), gen.Name())
+	if existing == nil {
 		return
 	}
-	for _, r := range file.Rules {
-		if r.Kind() == gen.Kind() && r.Name() == gen.Name() {
-			if expr := r.Attr("declaration_srcs"); expr != nil {
-				gen.SetAttr("declaration_srcs", expr)
-			}
-			return
-		}
+	if expr := existing.Attr("declaration_srcs"); expr != nil {
+		gen.SetAttr("declaration_srcs", expr)
 	}
 }
 
@@ -199,9 +188,8 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 	}
 	sort.Strings(sources)
 	var result language.GenerateResult
-	repoRoot := args.Config.RepoRoot
 	if common.IsFile(args.Config, path.Join(args.Rel, "tsconfig.json")) {
-		parents, err := common.TSConfigParents(repoRoot, args.Rel)
+		parents, err := common.TSConfigParents(args.Config, args.Rel)
 		if err != nil {
 			rep.Fail(common.InPackage(args.Rel), "typescript: %s: read tsconfig.json: %v", args.Rel, err)
 			return language.GenerateResult{}
@@ -216,7 +204,7 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 		result.Imports = append(result.Imports, common.WrapRefImportSet(nil))
 	}
 	if len(sources) == 0 {
-		return mergeStale(args.File, result)
+		return mergeStale(args, result)
 	}
 	modules := make(map[string]bool, len(sources))
 	for _, src := range sources {
@@ -274,7 +262,7 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 	}
 
 	plain := common.CustomRunnerTests(args.File, args.OtherGen, testKind, "jest")
-	tsconfig := common.NearestTSConfig(repoRoot, args.Rel)
+	tsconfig := common.NearestTSConfig(args.Config, args.Rel)
 	if tsconfig == "" && !allHaveTSConfig(args.File, plans) {
 		rep.Fail(common.InPackage(args.Rel), "typescript: %s: no tsconfig.json here or above; add tsconfig.json at the repo root", args.Rel)
 		return language.GenerateResult{}
@@ -287,9 +275,9 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 				continue
 			}
 			if jest == nil {
-				var msg string
-				if jest, msg = common.NewJestSetup(repoRoot, args.Rel); jest == nil {
-					rep.Fail(common.InPackage(args.Rel), "typescript: %s: %s generates a jest test; %s", args.Rel, p.src, msg)
+				var err error
+				if jest, err = common.NewJestSetup(args.Config, args.Rel); err != nil {
+					rep.Fail(common.InPackage(args.Rel), "typescript: %s: %s generates a jest test; %v", args.Rel, p.src, err)
 					return language.GenerateResult{}
 				}
 			}
@@ -329,19 +317,20 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 		result.Gen = append(result.Gen, r)
 		result.Imports = append(result.Imports, common.WrapRefImportSet(p.refs))
 	}
-	if common.IsPnpmWorkspaceMember(args.Config, args.Rel) {
+	member, err := common.IsPnpmWorkspaceMember(args.Config, args.Rel)
+	if err != nil {
+		common.FailManifest(rep, languageName, err)
+		return language.GenerateResult{}
+	}
+	if member {
 		pkg := rule.NewRule(packageKind, packageName)
 		pkg.SetAttr("srcs", append([]string{npmManifestFile}, libraries...))
 		pkg.SetAttr("visibility", []string{"//visibility:public"})
 		result.Gen = append(result.Gen, pkg)
 		result.Imports = append(result.Imports, common.WrapRefImportSet(nil))
 	}
-	if common.FixtureTestonly(args.Config, args.Rel) {
-		for _, r := range result.Gen {
-			r.SetAttr("testonly", true)
-		}
-	}
-	return mergeStale(args.File, result)
+	common.MarkFixtureTestonly(args, result.Gen...)
+	return mergeStale(args, result)
 }
 
 func setTSConfig(r *rule.Rule, tsconfig string) {
@@ -398,10 +387,10 @@ func importedEntries(rel string, plans []plan) map[string]bool {
 	return out
 }
 
-func mergeStale(file *rule.File, result language.GenerateResult) language.GenerateResult {
-	return common.MergeStaleOwned(file, result, typescriptKinds, func(r *rule.Rule) bool {
+func mergeStale(args language.GenerateArgs, result language.GenerateResult) language.GenerateResult {
+	return common.MergeStaleOwned(args, result, typescriptKinds, func(r *rule.Rule) bool {
 		switch r.Kind() {
-		case configKind, legacyConfigKind:
+		case configKind:
 			return r.Name() == configName
 		case packageKind:
 			return r.Name() == packageName

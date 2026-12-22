@@ -9,6 +9,7 @@ use super::lock_files::{cargo_lock, mix_lock};
 use super::npm::check_npm_layout;
 use super::types::{DependencySetsError, ResolvedSet};
 use super::uv::check_uv_settings;
+use crate::lock_hubs::root_match;
 use dx_ecosystems::Ecosystem;
 use dx_path_resolve::workspace;
 use std::fs;
@@ -33,7 +34,14 @@ pub fn check_files(
         rel: MODULE_BAZEL.to_owned(),
     };
     for path in &set.manifests {
-        let _output_3 = resolve_existing(workspace, path, &missing, &outside)?;
+        let (dir, name) = path.rsplit_once('/').unwrap_or((".", path.as_str()));
+        let found = root_match(&workspace.join(dir), name).map(|file| in_dir(dir, &file));
+        let _output_3 = resolve_existing(
+            workspace,
+            found.as_deref().unwrap_or(path),
+            &missing,
+            &outside,
+        )?;
     }
     for path in &set.locks {
         if need_lock {
@@ -95,23 +103,6 @@ pub(super) fn parent_dirs(dir: &str) -> Vec<&str> {
         };
     }
     out
-}
-
-pub(super) fn opam_lock_inputs(dir: &str, lock_text: &str) -> (Vec<String>, Vec<String>) {
-    let json: serde_json::Value = serde_json::from_str(lock_text).unwrap_or_default();
-    let names: Vec<&str> = json
-        .get("inputs")
-        .and_then(serde_json::Value::as_object)
-        .map(|inputs| inputs.keys().map(String::as_str).collect())
-        .unwrap_or_default();
-    let pick = |suffix: &str| {
-        names
-            .iter()
-            .filter(|name| name.ends_with(suffix))
-            .map(|name| in_dir(dir, name))
-            .collect()
-    };
-    (pick(".opam"), pick(".opam.locked"))
 }
 
 pub(super) fn in_dir(dir: &str, file: &str) -> String {

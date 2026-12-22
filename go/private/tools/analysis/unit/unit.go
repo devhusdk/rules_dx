@@ -33,36 +33,26 @@ const ChildEnv = "DX_UNIT_CHILD"
 type Config struct {
 	ImportMap   map[string]string
 	PackageFile map[string]string
-	Standard    map[string]bool
-	PackageVetx map[string]string
-	ID          string
 	ImportPath  string
 	StdlibDir   string
 	GoVersion   string
 	GOOS        string
 	GOARCH      string
 	CgoGoSrcs   string
-	VetxOutput  string
 	GoFiles     []string
 	OwnedFiles  []string
 	Tags        []string
 	Cgo         bool
-	VetxOnly    bool
 }
 
 type checkerConfig struct {
 	ImportMap   map[string]string
-	PackageFile map[string]string
-	Standard    map[string]bool
 	PackageVetx map[string]string
 	ID          string
-	Compiler    string
 	ImportPath  string
 	GoVersion   string
-	VetxOutput  string
 	Stdout      string
 	GoFiles     []string
-	VetxOnly    bool
 }
 
 type childPayload struct {
@@ -299,7 +289,7 @@ func packageImports(files []string) ([]string, error) {
 	return paths, nil
 }
 
-func exportFile(cfg *Config, resolved string) string {
+func ExportFile(cfg *Config, resolved string) string {
 	if file, ok := cfg.PackageFile[resolved]; ok {
 		return file
 	}
@@ -350,7 +340,6 @@ func vetxForImports(cfg *Config, files []string, dir string) (map[string]string,
 		return nil, nil, err
 	}
 	vetx := map[string]string{}
-	maps.Copy(vetx, cfg.PackageVetx)
 	importMap := map[string]string{"unsafe": "unsafe"}
 	maps.Copy(importMap, cfg.ImportMap)
 	fset := token.NewFileSet()
@@ -364,7 +353,7 @@ func vetxForImports(cfg *Config, files []string, dir string) (map[string]string,
 		if _, exported := vetx[resolved]; exported {
 			continue
 		}
-		export := exportFile(cfg, resolved)
+		export := ExportFile(cfg, resolved)
 		if export == "" {
 			continue
 		}
@@ -375,16 +364,6 @@ func vetxForImports(cfg *Config, files []string, dir string) (map[string]string,
 		vetx[resolved] = out
 	}
 	return vetx, importMap, nil
-}
-
-func touch(path string) error {
-	if path == "" {
-		return nil
-	}
-	if _, err := os.Stat(path); err == nil {
-		return nil
-	}
-	return os.WriteFile(path, nil, 0o644)
 }
 
 type Tree = map[string]map[string]json.RawMessage
@@ -432,6 +411,9 @@ func runChild(tools []Tool) {
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(2)
+	}
+	for _, analyzer := range analyzers {
+		honorIgnores(analyzer)
 	}
 	unitchecker.Main(analyzers...)
 }
@@ -515,22 +497,12 @@ func run(name string, tools []Tool, args []string, stderr io.Writer) (int, error
 	if err != nil {
 		return 1, emitError(requests, &cfg, err.Error())
 	}
-	if err = touch(cfg.VetxOutput); err != nil {
-		return 1, err
-	}
 	if len(files) == 0 {
 		return 0, emitAll(requests, &cfg, func(request) Tree { return nil })
 	}
-	id := cfg.ID
-	if id == "" {
-		id = cfg.ImportPath
-	}
 	internal, external := splitExternal(files)
 	merged := map[string]json.RawMessage{}
-	passes := []pass{{id: id, importPath: cfg.ImportPath, files: internal, vetxOnly: cfg.VetxOnly, vetxOutput: cfg.VetxOutput}}
-	if len(external) > 0 && !cfg.VetxOnly {
-		passes = append(passes, pass{id: id + "_test", importPath: cfg.ImportPath + "_test", files: external})
-	}
+	passes := []pass{{importPath: cfg.ImportPath, files: internal}, {importPath: cfg.ImportPath + "_test", files: external}}
 	for i, p := range passes {
 		if len(p.files) == 0 {
 			continue
@@ -559,11 +531,8 @@ func run(name string, tools []Tool, args []string, stderr io.Writer) (int, error
 }
 
 type pass struct {
-	id         string
 	importPath string
-	vetxOutput string
 	files      []string
-	vetxOnly   bool
 }
 
 func splitExternal(files []string) ([]string, []string) {
@@ -589,10 +558,8 @@ func analyze(cfg *Config, p pass, requests []request, dir string) (map[string]js
 		return nil, err.Error(), nil
 	}
 	inner := checkerConfig{
-		ID: p.id, Compiler: "gc", ImportPath: p.importPath, GoVersion: cfg.GoVersion,
-		GoFiles: p.files, ImportMap: importMap, PackageFile: cfg.PackageFile,
-		Standard: cfg.Standard, PackageVetx: vetx, VetxOnly: p.vetxOnly,
-		VetxOutput: p.vetxOutput, Stdout: report,
+		ID: p.importPath, ImportPath: p.importPath, GoVersion: cfg.GoVersion,
+		GoFiles: p.files, ImportMap: importMap, PackageVetx: vetx, Stdout: report,
 	}
 	encoded, err := json.Marshal(inner)
 	if err != nil {
@@ -631,9 +598,6 @@ func analyze(cfg *Config, p pass, requests []request, dir string) (map[string]js
 	}
 	data, err := os.ReadFile(report)
 	if err != nil || len(bytes.TrimSpace(data)) == 0 {
-		if p.vetxOnly {
-			return nil, "", nil
-		}
 		return nil, "", fmt.Errorf("analysis produced no report: %s", strings.TrimSpace(errBuf.String()))
 	}
 	var tree map[string]map[string]json.RawMessage

@@ -11,17 +11,12 @@ load("//tools/testing:module_srcs.bzl", "module_srcs")
 package(default_visibility = [
     "//:__pkg__",
     "//javascript:__subpackages__",
-    "//tools/ci:__pkg__",
 ])
 
 exports_files([
     "defs.bzl",
-    "dev_hub.bzl",
-    "framework_jest_config.cjs",
-    "frameworks.bzl",
     "vite_tool.mjs",
     "web.bzl",
-    "windows_tool.bzl",
 ])
 
 javascript_library(
@@ -35,14 +30,12 @@ js_library(
 )
 
 copy_to_bin(
-    name = "framework_jest_config",
-    srcs = ["framework_jest_config.cjs"],
-)
-
-copy_to_bin(
     name = "vite_tool_entry",
     srcs = ["vite_tool.mjs"],
-    visibility = ["//svelte:__subpackages__"],
+    visibility = [
+        "//astro:__subpackages__",
+        "//svelte:__subpackages__",
+    ],
 )
 
 real_source_target(
@@ -64,7 +57,6 @@ module_srcs(
     srcs = glob(["*.bzl"]) + [
         "BUILD.bazel",
         "bench_driver.mjs",
-        "framework_jest_config.cjs",
         "fuzz_driver.cjs",
         "vite_tool.mjs",
     ],

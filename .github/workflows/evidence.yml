@@ -68,7 +68,11 @@ concurrency:
 
 env:
   MSYS2_ARG_CONV_EXCL: "//"
-  MSYS2_ENV_CONV_EXCL: "DX_SCOPE"
+  GIT_CONFIG_COUNT: "2"
+  GIT_CONFIG_KEY_0: init.defaultBranch
+  GIT_CONFIG_VALUE_0: main
+  GIT_CONFIG_KEY_1: checkout.workers
+  GIT_CONFIG_VALUE_1: "0"
   DX_ANDROID_API: "34"
   DX_ANDROID_ABI: "x86_64"
 
@@ -83,30 +87,21 @@ jobs:
     runs-on: ubuntu-slim
     timeout-minutes: 5
     permissions:
+      contents: read
       statuses: write
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+          sparse-checkout: tools/ci/evidence
       - name: Post pending statuses
         env:
           GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
           DX_SCOPE: ${{ inputs.scope }}
           DX_TASK: ${{ inputs.task }}
-          DX_PLATFORMS: ${{ inputs.platforms }}
+          DX_PLATFORMS: ${{ join(fromJSON(inputs.platforms), ' ') }}
           DX_STATUS_SUFFIX: ${{ inputs.windows_symlinks == 'off' && '/windows-symlinks-off' || '' }}
-        run: |
-          set -o pipefail
-          task="$(printf '%s' "$DX_TASK" | tr -c 'a-z0-9_' '_' | cut -c1-40)"
-          scope="$(printf '%s' "$DX_SCOPE" | tr -c 'A-Za-z0-9_.-' '_' | cut -c1-60)"
-          description="$(printf '%s %s' "$task" "$DX_SCOPE" | tr '\n' ' ' | cut -c1-140)"
-          url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
-          printf '%s' "$DX_PLATFORMS" | jq -r '.[]? | strings' 2>/dev/null | while read -r platform; do
-            [[ "$platform" =~ ^[a-z0-9_]{1,40}$ ]] || continue
-            gh api "repos/$GH_REPO/statuses/$GITHUB_SHA" \
-              -f state=pending \
-              -f "context=evidence/$platform/$task/$scope$DX_STATUS_SUFFIX" \
-              -f "target_url=$url" \
-              -f "description=$description"
-          done
+        run: bash tools/ci/evidence/post_status.sh pending
 
   evidence:
     name: evidence (${{ matrix.platform }})
@@ -128,18 +123,14 @@ jobs:
     steps:
       - name: Free disk space
         if: ${{ inputs.android && matrix.platform == 'linux_x86_64' }}
-        run: |
-          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup /usr/local/share/boost /usr/local/lib/node_modules /opt/hostedtoolcache/CodeQL
-          df -h /
-      - name: Check out files in parallel
-        run: |
-          git init --initial-branch=main "$GITHUB_WORKSPACE"
-          git -C "$GITHUB_WORKSPACE" remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY"
-          git -C "$GITHUB_WORKSPACE" -c checkout.workers=0 fetch --depth=1 --no-tags origin "$GITHUB_SHA"
-          git -C "$GITHUB_WORKSPACE" -c checkout.workers=0 checkout --force FETCH_HEAD
+        run: sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup /usr/local/share/boost /usr/local/lib/node_modules /opt/hostedtoolcache/CodeQL
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
       - if: ${{ inputs.task != 'check' }}
         uses: ./.github/actions/setup-bazel
         with:
+          build-dx: ${{ inputs.android && matrix.platform == 'linux_x86_64' }}
           windows-symlinks: ${{ inputs.windows_symlinks }}
       - if: ${{ inputs.task == 'check' }}
         uses: ./.github/actions/setup-check
@@ -156,10 +147,7 @@ jobs:
           DX_FLAGS: ${{ inputs.flags }}
           DX_RELOCATE: ${{ inputs.relocate }}
           DX_WINDOWS_SYMLINKS: ${{ inputs.windows_symlinks }}
-        run: |
-          cache=()
-          [ -z "${BB_ARGS:-}" ] || read -ra cache <<< "$BAZEL_CONFIG $BB_ARGS"
-          bazel run --noshow_progress "${cache[@]}" //tools/ci/producers:producers_bin -- --evidence-inputs
+        run: bash tools/ci/evidence/validate_inputs.sh
       - name: Build and qualify the release cell
         if: ${{ inputs.release_cell }}
         env:
@@ -170,126 +158,30 @@ jobs:
           JOB: ${{ github.job }}
           SHA: ${{ github.sha }}
           ACCEPT_LICENSES: ${{ inputs.accept_licenses }}
-        run: |
-          export CELL="dx-${DX_PLATFORM/_/-}"
-          out="$RUNNER_TEMP/evidence/release-cell"
-          status=0
-          bazel build --noshow_progress //tools/ci/producers:producers_bin
-          "$(bazel info bazel-bin)/tools/ci/producers/producers_bin" --release-cell "$out" || status=$?
-          cp "$RUNNER_TEMP"/rebuilt-* "$out/" 2>/dev/null || true
-          exit "$status"
+        run: bash tools/ci/evidence/release_cell.sh
       - name: Use the BuildBuddy remote cache
-        run: |
-          [ -n "${BB_ARGS:-}" ] || exit 0
-          {
-            echo "common $BAZEL_CONFIG"
-            echo "common $BB_ARGS"
-          } >> user.bazelrc
+        run: bash tools/ci/remote_cache_rc.sh
       - name: Enable KVM
         if: ${{ inputs.android && matrix.platform == 'linux_x86_64' }}
-        run: |
-          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
-          sudo udevadm control --reload-rules
-          sudo udevadm trigger --name-match=kvm
-          if [ ! -e /dev/kvm ]; then
-            echo "android: /dev/kvm is missing; this runner cannot run a hardware-accelerated emulator" && exit 1
-          fi
-      - name: Install the Android SDK packages
-        if: ${{ inputs.android && matrix.platform == 'linux_x86_64' }}
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y libpulse0
-          sdkmanager="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
-          yes | "$sdkmanager" --licenses > /dev/null || true
-          "$sdkmanager" --install \
-            "platform-tools" \
-            "emulator" \
-            "system-images;android-$DX_ANDROID_API;google_apis;$DX_ANDROID_ABI" > /dev/null
-          {
-            echo "SDKMANAGER=$sdkmanager"
-            echo "EMULATOR=$ANDROID_HOME/emulator/emulator"
-            echo "ANDROID_HOME=$ANDROID_HOME"
-          } >> "$GITHUB_ENV"
-          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+        run: bash tools/ci/evidence/android/enable_kvm.sh
       - name: Boot the emulator
         if: ${{ inputs.android && matrix.platform == 'linux_x86_64' }}
-        run: |
-          mkdir -p "$RUNNER_TEMP/evidence" "$RUNNER_TEMP/avd"
-          export ANDROID_AVD_HOME="$RUNNER_TEMP/avd"
-          echo no | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd --force -n dx \
-            -k "system-images;android-$DX_ANDROID_API;google_apis;$DX_ANDROID_ABI"
-          "$EMULATOR" -list-avds | grep -qx dx || { echo "android: the dx AVD was not created"; ls -la "$ANDROID_AVD_HOME" "$HOME/.android" 2>&1; exit 1; }
-          nohup "$EMULATOR" -avd dx -port 5554 -no-window -no-audio -no-boot-anim -no-snapshot \
-            -gpu swiftshader_indirect > "$RUNNER_TEMP/evidence/emulator.log" 2>&1 &
-          adb start-server
+        run: bash tools/ci/evidence/android/boot_emulator.sh
       - name: Start virtual displays
         if: ${{ inputs.displays != '' && startsWith(matrix.platform, 'linux') }}
         env:
           DX_DISPLAYS: ${{ inputs.displays }}
-        run: |
-          set -eu
-          case "$DX_DISPLAYS" in
-            xcb|wayland|xcb,wayland|wayland,xcb) ;;
-            *) echo "displays must be xcb, wayland or xcb,wayland, got '$DX_DISPLAYS'"; exit 1 ;;
-          esac
-          sudo apt-get update
-          sudo apt-get install -y xvfb x11-utils weston
-          runtime="$RUNNER_TEMP/xdg"
-          mkdir -p "$runtime"
-          chmod 700 "$runtime"
-          echo "DX_QT_DISPLAYS=$DX_DISPLAYS" >> "$GITHUB_ENV"
-          echo "XDG_RUNTIME_DIR=$runtime" >> "$GITHUB_ENV"
-          case ",$DX_DISPLAYS," in
-            *,xcb,*)
-              Xvfb :99 -screen 0 1280x720x24 > "$RUNNER_TEMP/xvfb.log" 2>&1 &
-              echo "DISPLAY=:99" >> "$GITHUB_ENV"
-              for _ in $(seq 1 100); do
-                xdpyinfo -display :99 > /dev/null 2>&1 && break
-                sleep 0.2
-              done
-              xdpyinfo -display :99 > /dev/null || { cat "$RUNNER_TEMP/xvfb.log"; exit 1; }
-              ;;
-          esac
-          case ",$DX_DISPLAYS," in
-            *,wayland,*)
-              XDG_RUNTIME_DIR="$runtime" weston --backend=headless --socket=wayland-dx --idle-time=0 > "$RUNNER_TEMP/weston.log" 2>&1 &
-              echo "WAYLAND_DISPLAY=wayland-dx" >> "$GITHUB_ENV"
-              for _ in $(seq 1 20); do
-                [ -S "$runtime/wayland-dx" ] && break
-                sleep 1
-              done
-              [ -S "$runtime/wayland-dx" ] || { cat "$RUNNER_TEMP/weston.log"; exit 1; }
-              ;;
-          esac
+        run: bash tools/ci/evidence/displays.sh
       - name: Create the iOS simulator template
         if: ${{ runner.os == 'macOS' && contains(steps.inputs.outputs.flags, 'simulator_runtime=') }}
         env:
           DX_FLAGS: ${{ steps.inputs.outputs.flags }}
-        run: |
-          set -eu
-          runtime=$(sed -nE 's/.*simulator_runtime=([0-9.]+).*/\1/p' <<< "$DX_FLAGS")
-          start=$(date +%s)
-          udid=$(xcrun simctl create "dx-template iPhone 16 iOS $runtime" "iPhone 16" "com.apple.CoreSimulator.SimRuntime.iOS-${runtime//./-}")
-          xcrun simctl bootstatus "$udid" -b
-          echo "iOS $runtime template booted after $(( $(date +%s) - start ))s"
+        run: bash tools/ci/evidence/ios_template.sh
       - name: Deny the host MSVC trees to hermetic runs
         if: ${{ runner.os == 'Windows' && contains(steps.inputs.outputs.flags, 'compiler=msvc') }}
         env:
           DX_FLAGS: ${{ steps.inputs.outputs.flags }}
-        run: |
-          read -ra flags <<< "$DX_FLAGS"
-          denies=()
-          for root in "${PROGRAMFILES:-$(printenv ProgramFiles)}" "$(printenv 'ProgramFiles(x86)')"; do
-            [ -n "$root" ] || continue
-            for name in "Microsoft Visual Studio" "Windows Kits" "Microsoft SDKs"; do
-              dir="$root\\$name"
-              if [ -d "$(cygpath -u "$dir")" ]; then
-                denies+=(--deny "$dir")
-              fi
-            done
-          done
-          bazel run --noshow_progress "${flags[@]}" //tools/testing/hermetic:appcontainer_run -- \
-            --backend user --ensure-host-denies "${denies[@]}"
+        run: bash tools/ci/evidence/deny_host_msvc.sh
       - name: Run evidence task
         id: task
         env:
@@ -298,271 +190,44 @@ jobs:
           DX_TEST_TIMEOUT: ${{ steps.inputs.outputs.test_timeout }}
           DX_FLAGS: ${{ steps.inputs.outputs.flags }}
           DX_RELOCATE: ${{ steps.inputs.outputs.relocate }}
-        run: |
-          set -o pipefail
-          mkdir -p "$RUNNER_TEMP/evidence"
-          read -ra patterns <<< "$DX_SCOPE"
-          read -ra flags <<< "$DX_FLAGS"
-          startup=()
-          extra=(--notrack_incremental_state --nokeep_state_after_build)
-          downloads=(--remote_download_minimal "--remote_download_regex=.*/testlogs/.*")
-          profile=("--profile=$RUNNER_TEMP/evidence/profile.gz" --noslim_profile --experimental_profile_include_target_label --experimental_profile_include_primary_output)
-          mkdir -p "$RUNNER_TEMP/bep"
-          run_task() {
-            log="$1"
-            if [ "$DX_TASK" = "build" ]; then
-              bazel "${startup[@]}" build --noshow_progress --skip_incompatible_explicit_targets "${profile[@]}" "${downloads[@]}" "${extra[@]}" "${patterns[@]}" "${flags[@]}" 2>&1 | tee "$log"
-            elif [ "$DX_TASK" = "build_scripts" ]; then
-              for pattern in "${patterns[@]}"; do
-                case "$pattern" in -*) echo "build_scripts: scope cannot hold negative patterns: $pattern" | tee -a "$log"; exit 2 ;; esac
-              done
-              covered="$RUNNER_TEMP/evidence/build-scripts.txt"
-              rc=0
-              bazel query --noshow_progress "set(${patterns[*]}) except attr(tags, '\bmanual\b', set(${patterns[*]}))" 2>"$log" > "$covered.tops" || rc=$?
-              if [ "$rc" -ne 0 ]; then cat "$log"; exit "$rc"; fi
-              if [ ! -s "$covered.tops" ]; then echo "build_scripts: scope holds no targets outside manual" | tee -a "$log"; exit 2; fi
-              universe="set($(sed 's/.*/"&"/' "$covered.tops" | tr '\n' ' '))"
-              scope="$(paste -sd, "$covered.tops")"
-              printf 'kind("cargo_build_script", deps(%s))\n' "$universe" > "$covered.query"
-              partial=0
-              rc=0
-              bazel cquery --keep_going --noshow_progress --collect_code_coverage "${flags[@]}" --query_file="$covered.query" 2>>"$log" > "$covered.raw" || rc=$?
-              if [ "$rc" -eq 3 ]; then partial=1; elif [ "$rc" -ne 0 ]; then cat "$log"; exit "$rc"; fi
-              sort -u "$covered.raw" | sed -n 's/^\([^ ]*\) (\([0-9a-f]*\))$/\1 \2/p' > "$covered.instances"
-              : > "$covered.labels"
-              : > "$covered"
-              while read -r label hash; do
-                rc=0
-                on="$(bazel cquery --noshow_progress --collect_code_coverage "--universe_scope=$scope" "${flags[@]}" "config('$label', $hash)" --output=starlark --starlark:expr='str(build_options(target)["//command_line_option:collect_code_coverage"])' 2>>"$log" < /dev/null)" || rc=$?
-                if [ "$rc" -ne 0 ]; then cat "$log"; exit "$rc"; fi
-                [ "$on" = True ] || continue
-                echo "$label $hash" >> "$covered.labels"
-                echo "== $label ($hash)" >> "$covered"
-                printf "somepath(%s, config('%s', %s))\n" "$universe" "$label" "$hash" > "$covered.path"
-                bazel cquery --noshow_progress --collect_code_coverage "--universe_scope=$scope" "${flags[@]}" --query_file="$covered.path" 2>>"$log" >> "$covered" < /dev/null || rc=$?
-                if [ "$rc" -ne 0 ]; then cat "$log"; exit "$rc"; fi
-              done < "$covered.instances"
-              if [ "$partial" -eq 1 ]; then
-                { echo 'INCOMPLETE: targets in scope failed analysis; this list omits their deps'; cat "$covered"; } > "$covered.tmp"
-                mv "$covered.tmp" "$covered"
-                echo "build_scripts: INCOMPLETE, analysis failed for some targets; $(wc -l < "$covered.labels") cargo_build_script instances configured with coverage on among the rest" | tee -a "$log"
-                cat "$covered"
-                cat "$log"
-                exit 3
-              fi
-              echo "build_scripts: $(wc -l < "$covered.labels") cargo_build_script instances configured with coverage on" | tee -a "$log"
-              cat "$covered"
-            elif [ "$DX_TASK" = "check" ]; then
-              BAZEL_CONFIG="$BAZEL_CONFIG ${flags[*]}" DX_PROFILE_DIR="$RUNNER_TEMP/evidence/dx-profiles" SCOPE="--output=json ${patterns[*]}" tools/ci/disk_watch.sh tools/ci/check.sh 2>&1 | tee "$log"
-            elif [ "$DX_TASK" = "coverage" ]; then
-              DX_PROFILE_DIR="$RUNNER_TEMP/evidence/dx-profiles" bazel run --noshow_progress "${profile[@]}" //cli/cli:dx -- coverage "${patterns[@]}" ${flags[@]:+-- "${flags[@]}"} 2>&1 | tee "$log"
-            else
-              bazel "${startup[@]}" test --keep_going --noshow_progress --skip_incompatible_explicit_targets "${profile[@]}" "--build_event_binary_file=$RUNNER_TEMP/bep/$(basename "$log" .log).bin" --nobuild_event_binary_file_path_conversion --nozip_undeclared_test_outputs --test_timeout="$DX_TEST_TIMEOUT" "${downloads[@]}" "${extra[@]}" "${patterns[@]}" "${flags[@]}" 2>&1 | tee "$log"
-            fi
-          }
-          if [ "$DX_RELOCATE" = true ]; then
-            extra+=("--execution_log_compact_file=$RUNNER_TEMP/evidence/first.exec.log")
-          fi
-          run_task "$RUNNER_TEMP/evidence/evidence.log"
-          if [ "$DX_RELOCATE" = true ] && [ "$DX_TASK" = build ]; then
-            bazel shutdown
-            bazel test --noshow_progress //tools/testing:action_replay_tests 2>&1 | tee "$RUNNER_TEMP/evidence/replay.log"
-          fi
-          if [ "$DX_RELOCATE" = true ]; then
-            base="$RUNNER_TEMP/relocated-base"
-            rm -rf "$base"
-            startup=("--output_base=$base")
-            extra=("--execution_log_compact_file=$RUNNER_TEMP/evidence/relocated.exec.log")
-            profile=()
-            run_task "$RUNNER_TEMP/evidence/relocated.log"
-            bazel "--output_base=$base" shutdown
-            bazel run --noshow_progress //tools/testing:determinism_check -- relocated "$RUNNER_TEMP/evidence/first.exec.log" "$RUNNER_TEMP/evidence/relocated.exec.log" 2>&1 | tee "$RUNNER_TEMP/evidence/relocation.txt"
-          fi
+        run: bash tools/ci/evidence/run_task.sh
       - name: Print the failing test log tails
         if: ${{ failure() && steps.task.outcome == 'failure' && steps.inputs.outputs.task == 'test' }}
         run: bazel run --noshow_progress //tools/ci/producers:producers_bin -- --test-log-tails --bep "$RUNNER_TEMP/bep/evidence.bin" --bep "$RUNNER_TEMP/bep/relocated.bin"
       - name: Record the Apple executor
         if: ${{ always() && runner.os == 'macOS' }}
-        run: |
-          mkdir -p "$RUNNER_TEMP/evidence"
-          {
-            sw_vers
-            uname -m
-            xcode-select -p
-            ls -d /Applications/Xcode*.app
-            base="$(bazel info output_base || true)"
-            for repo in "$base"/external/*local_config_xcode*; do
-              [ -f "$repo/BUILD" ] || continue
-              echo "Bazel Xcode detection: $repo"
-              grep -E '^ *(name|version|default_[a-z_]*version|aliases) *=' "$repo/BUILD" || true
-            done
-          } 2>&1 | tee "$RUNNER_TEMP/evidence/executor.txt"
+        run: bash tools/ci/evidence/apple_executor.sh
       - name: Qualify cc/private/tools/context exports
         if: ${{ inputs.qualify && matrix.platform == 'windows_x86_64' }}
-        run: |
-          mkdir -p "$RUNNER_TEMP/evidence"
-          "C:/Program Files (x86)/Microsoft Visual Studio/Installer/vswhere.exe" -latest -format json > "$RUNNER_TEMP/evidence/msvc-vswhere.json"
-          bazel_bin="$(cygpath -w "$(command -v bazel)")"
-          failed=0
-          for c in llvm msvc; do
-            if ! bazel run --noshow_progress //cc/private/tools/context:qualify -- --target //cc/tests/fixtures/compilation_db:probe_plain --compiler "$c" --bazel "$bazel_bin" --output "$(cygpath -w "$RUNNER_TEMP/evidence/qualify-$c.json")" 2>&1 | tee "$RUNNER_TEMP/evidence/qualify-$c.log"; then
-              failed=1
-            fi
-          done
-          exit "$failed"
+        run: bash tools/ci/evidence/qualify_windows.sh
       - name: Qualify cc/private/tools/context exports with a custom toolchain
         if: ${{ inputs.qualify && matrix.platform == 'linux_x86_64' }}
-        run: |
-          set -o pipefail
-          mkdir -p "$RUNNER_TEMP/evidence"
-          bazel run --noshow_progress //cc/private/tools/context:qualify -- --target //cc/tests/fixtures/compilation_db:probe_plain --output "$RUNNER_TEMP/evidence/qualify-custom-gcc.json" -- --extra_toolchains=//cc/tests/fixtures/custom_gcc:custom_gcc_x86_64 2>&1 | tee "$RUNNER_TEMP/evidence/qualify-custom-gcc.log"
+        run: bash tools/ci/evidence/qualify_linux.sh
       - name: Build the APKs for the inspect tests
         if: ${{ inputs.android && matrix.platform == 'linux_x86_64' }}
-        run: |
-          set -o pipefail
-          bazel build --noshow_progress //examples/shared-rust:tasks_apk_file @shared_consumer//:consumer_apk_file 2>&1 | tail -n 60
+        run: bazel build --noshow_progress //examples/shared-rust:tasks_apk_file @shared_consumer//:consumer_apk_file
       - name: Run the APK inspect tests
         if: ${{ inputs.android && matrix.platform == 'linux_x86_64' }}
-        run: |
-          set -o pipefail
-          bazel test --noshow_progress --test_output=errors --test_timeout=120 //rust/tests/fixtures/shared_rust_checks:inspect_apk_test //rust/tests/fixtures/shared_rust_checks:inspect_consumer_apk_test 2>&1 | tail -n 120
+        run: bazel test --noshow_progress --test_output=errors --test_timeout=120 //rust/tests/fixtures/shared_rust_checks:inspect_apk_test //rust/tests/fixtures/shared_rust_checks:inspect_consumer_apk_test
       - name: Wait for the emulator to boot
         id: boot
         if: ${{ inputs.android && matrix.platform == 'linux_x86_64' }}
-        run: |
-          export PATH="$ANDROID_HOME/platform-tools:$PATH"
-          command -v adb || { echo "android: adb is not on PATH: $PATH"; ls -la "$ANDROID_HOME/platform-tools"; exit 1; }
-          timeout 600 adb -s emulator-5554 wait-for-device
-          waited=0
-          until [ "$(adb -s emulator-5554 shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = "1" ]; do
-            if [ "$waited" -ge 600 ]; then
-              echo "android: emulator-5554 did not boot within 600 s" && tail -n 50 "$RUNNER_TEMP/evidence/emulator.log" && exit 1
-            fi
-            sleep 5
-            waited=$((waited + 5))
-          done
-          adb -s emulator-5554 shell settings put global window_animation_scale 0
-          adb -s emulator-5554 shell settings put global transition_animation_scale 0
-          adb -s emulator-5554 shell settings put global animator_duration_scale 0
-          adb -s emulator-5554 shell input keyevent KEYCODE_WAKEUP
-          adb -s emulator-5554 shell wm dismiss-keyguard
-          set +e
-          {
-            lsb_release -d
-            uname -m
-            sed -n 's/^Pkg.Revision=/emulator /p' "$ANDROID_HOME/emulator/source.properties"
-            adb version
-            "$SDKMANAGER" --list_installed
-            for prop in ro.build.version.sdk ro.product.cpu.abi ro.product.cpu.abilist; do
-              echo "$prop=$(adb -s emulator-5554 shell getprop "$prop" | tr -d '\r')"
-            done
-          } > "$RUNNER_TEMP/evidence/android-versions.txt" 2>&1
-          cat "$RUNNER_TEMP/evidence/android-versions.txt"
+        run: bash tools/ci/evidence/android/wait_for_boot.sh
       - name: Run the device scenario
         if: ${{ inputs.android && matrix.platform == 'linux_x86_64' }}
         run: sh android/tests/fixtures/rust_apk/device_run.sh emulator-5554 "$RUNNER_TEMP/evidence"
       - name: Run the rust-android fixture on the emulator
         if: ${{ inputs.android && matrix.platform == 'linux_x86_64' }}
-        run: |
-          set -o pipefail
-          checkout="$PWD"
-          evidence="$RUNNER_TEMP/evidence"
-          bazel build --noshow_progress //cli/cli:dx 2>&1 | tail -n 20
-          cp -L bazel-bin/cli/cli/dx "$RUNNER_TEMP/dx"
-          starter() {
-            set -e
-            cd "$RUNNER_TEMP"
-            ./dx init --apply demo-app --workspace "$RUNNER_TEMP"
-            sources="$checkout/android/tests/fixtures/consumer_android"
-            mkdir -p demo-app/src demo-app/res/values
-            cp "$sources/activity.c" demo-app/activity.c
-            cp "$sources/src/lib.rs" demo-app/src/lib.rs
-            cp "$sources/res/values/strings.xml" demo-app/res/values/strings.xml
-            fixture="$checkout/android/tests/fixtures/rust_starter"
-            (cd "$fixture" && find . -type f -name '*.fixture') | while read -r file; do
-              dest="demo-app/${file#./}"
-              dest="${dest%.fixture}"
-              mkdir -p "$(dirname "$dest")"
-              case "$dest" in
-                demo-app/MODULE.bazel | demo-app/.bazelrc) printf '\n' >> "$dest" && cat "$fixture/$file" >> "$dest" ;;
-                *) cp "$fixture/$file" "$dest" ;;
-              esac
-            done
-            cd demo-app
-            printf 'local_path_override(module_name = "rules_dx", path = "%s")\n' "$checkout" >> MODULE.bazel
-            bazel build --noshow_progress :demo-app_apk_file
-            bazel build --noshow_progress :demo-app_release_sign
-            bazel test --noshow_progress :demo-app_check_test
-            adb -s emulator-5554 logcat -c
-            bazel run --noshow_progress :demo-app_install
-            bazel run --noshow_progress :demo-app_start
-            waited=0
-            until adb -s emulator-5554 logcat -d -s DxApp:I | grep -q 'greeting=Hello from Rust on Android!'; do
-              if [ "$waited" -ge 60 ]; then
-                echo "android: the starter greeting is absent from logcat after 60 s" && return 1
-              fi
-              sleep 1
-              waited=$((waited + 1))
-            done
-            adb -s emulator-5554 logcat -d -s DxApp:I | tee "$evidence/logcat-starter.txt"
-          }
-          code=0
-          (starter) > "$evidence/rust-android-starter.log" 2>&1 || code=$?
-          cat "$evidence/rust-android-starter.log"
-          echo "rust-android-starter $code" >> "$evidence/exit-codes.txt"
-          exit "$code"
+        run: bash tools/ci/evidence/android/starter.sh 2>&1 | tee "$RUNNER_TEMP/evidence/rust-android-starter.log"
       - name: Run shared-rust on the emulator
         if: ${{ !cancelled() && inputs.android && matrix.platform == 'linux_x86_64' && steps.boot.outcome == 'success' }}
-        run: |
-          set -o pipefail
-          cd "$GITHUB_WORKSPACE"
-          adb -s emulator-5554 logcat -c
-          bazel run --noshow_progress //examples/shared-rust:install
-          bazel run --noshow_progress //examples/shared-rust:start
-          wait_for() {
-            waited=0
-            until "$@"; do
-              [ "$waited" -lt 60 ] || return 0
-              sleep 1
-              waited=$((waited + 1))
-            done
-          }
-          focused() { adb -s emulator-5554 shell dumpsys window | grep mCurrentFocus | grep com.example.dxsharedtasks > /dev/null; }
-          logged() { adb -s emulator-5554 logcat -d -s DxSharedTasks:I | grep -- "$1" > /dev/null; }
-          wait_for focused
-          wait_for logged lifecycle=resume
-          adb -s emulator-5554 shell dumpsys window | grep -E 'mCurrentFocus|mFocusedApp' | tee "$RUNNER_TEMP/evidence/focus-shared-rust.txt"
-          adb -s emulator-5554 shell input touchscreen swipe 200 400 200 400 200
-          wait_for logged input=touch
-          adb -s emulator-5554 shell input touchscreen swipe 200 400 200 400 200
-          adb -s emulator-5554 shell input keyevent KEYCODE_ENTER
-          wait_for logged input=key
-          adb -s emulator-5554 shell input keyevent KEYCODE_BACK
-          wait_for logged lifecycle=destroy
-          adb -s emulator-5554 logcat -d -s DxSharedTasks:I | tee "$RUNNER_TEMP/evidence/logcat-shared-rust.txt"
-          sh rust/tests/fixtures/shared_rust_checks/check_lifecycle.sh "$RUNNER_TEMP/evidence/logcat-shared-rust.txt"
+        run: bash tools/ci/evidence/android/shared_rust.sh
       - name: Run the flutter_app interaction test on the emulator
         if: ${{ !cancelled() && inputs.android && matrix.platform == 'linux_x86_64' && steps.boot.outcome == 'success' }}
-        run: |
-          set -o pipefail
-          bazel test --noshow_progress --test_output=all --strategy=TestRunner=sandboxed,local --//android:emulator_serial=emulator-5554 //flutter/tests/fixtures/flutter_app/apk:interaction_test 2>&1 | tail -n 80
+        run: bazel test --noshow_progress --test_output=all --strategy=TestRunner=sandboxed,local --//android:emulator_serial=emulator-5554 //flutter/tests/fixtures/flutter_app/apk:interaction_test
       - name: Collect test logs
         if: ${{ always() && steps.inputs.outcome == 'success' }}
-        run: |
-          out="$RUNNER_TEMP/evidence/testlogs"
-          mkdir -p "$out"
-          [ -e bazel-testlogs ] || exit 0
-          find -L bazel-testlogs/ -name test.outputs -prune -o -name test.log -print | while read -r log; do
-            dir="$(dirname "$log")"
-            rel="${dir#bazel-testlogs/}"
-            mkdir -p "$out/$rel"
-            cp "$dir/test.log" "$out/$rel/" 2>/dev/null || true
-            cp "$dir/test.xml" "$out/$rel/" 2>/dev/null || true
-            cp "$dir/coverage.dat" "$out/$rel/" 2>/dev/null || true
-            if [ -d "$dir/test.outputs" ]; then
-              cp -RL "$dir/test.outputs" "$out/$rel/" 2>/dev/null || true
-            fi
-          done
+        run: bash tools/ci/evidence/collect_test_logs.sh
       - name: Upload the evidence
         if: ${{ always() && steps.inputs.outcome == 'success' }}
         uses: ./.github/actions/upload-scanned
@@ -578,33 +243,18 @@ jobs:
     timeout-minutes: 10
     permissions:
       actions: read
+      contents: read
       statuses: write
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+          sparse-checkout: tools/ci/evidence
       - name: Post final statuses
         env:
           GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
           DX_SCOPE: ${{ inputs.scope }}
           DX_TASK: ${{ inputs.task }}
-          DX_PLATFORMS: ${{ inputs.platforms }}
+          DX_PLATFORMS: ${{ join(fromJSON(inputs.platforms), ' ') }}
           DX_STATUS_SUFFIX: ${{ inputs.windows_symlinks == 'off' && '/windows-symlinks-off' || '' }}
-        run: |
-          set -o pipefail
-          task="$(printf '%s' "$DX_TASK" | tr -c 'a-z0-9_' '_' | cut -c1-40)"
-          scope="$(printf '%s' "$DX_SCOPE" | tr -c 'A-Za-z0-9_.-' '_' | cut -c1-60)"
-          url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
-          jobs="$(gh api "repos/$GH_REPO/actions/runs/$GITHUB_RUN_ID/jobs" --paginate --jq '.jobs[] | {name, conclusion}' | jq -s '.')"
-          printf '%s' "$DX_PLATFORMS" | jq -r '.[]? | strings' 2>/dev/null | while read -r platform; do
-            [[ "$platform" =~ ^[a-z0-9_]{1,40}$ ]] || continue
-            result="$(printf '%s' "$jobs" | jq -r --arg name "evidence ($platform)" '[.[] | select(.name == $name) | .conclusion][0] // "missing"')"
-            case "$result" in
-              success) state=success; description="evidence passed" ;;
-              failure) state=failure; description="evidence failed" ;;
-              *) state=error; description="run ended without a result" ;;
-            esac
-            gh api "repos/$GH_REPO/statuses/$GITHUB_SHA" \
-              -f "state=$state" \
-              -f "context=evidence/$platform/$task/$scope$DX_STATUS_SUFFIX" \
-              -f "target_url=$url" \
-              -f "description=$description"
-          done
+        run: bash tools/ci/evidence/post_status.sh final

@@ -1,19 +1,21 @@
 use super::{
     RunMode, SetDetail, record_backend_error, record_named, runner_status, unavailable_message,
 };
+use crate::guard::{self, ApplyGuard, FileGuard};
 use crate::staged::{StagedError, ToolRun, run_staged_core, write_outputs};
 use crate::step;
 use alloc::collections::BTreeMap;
 use dx_adopt::dependency_sets::{self, Ecosystem, ResolvedSet, ResolvedTarget, Selection};
+use dx_error::code::ErrorCode;
 use dx_exec_core::common::{
     Env, check_stdout_write, dependency_sets_failed, emit_built, frozen_summary, network_env,
     offline_summary, windows_env,
 };
 use dx_exec_reports::pinned_tool::QueryBazel;
 use dx_exec_reports::uv_tools::UvTools;
-use dx_path_resolve::workspace;
 use dx_plan::args::Invocation;
 use dx_process::root_lock;
+use dx_process_core::shell;
 use dx_update::backend;
 use dx_update::backend::BackendError;
 use dx_update::backend::BackendPlan;
@@ -26,10 +28,9 @@ use dx_update::outcome::SetStatus;
 use dx_update::recovery;
 use dx_update::recovery::RetryMode;
 use std::env;
-use std::fs;
 use std::io;
+use std::io::Write;
 use std::path::Path;
-use std::path::PathBuf;
 
 #[derive(Default)]
 struct Outcomes {
@@ -37,74 +38,14 @@ struct Outcomes {
     details: BTreeMap<String, SetDetail>,
 }
 
-type GuardedFile = (String, Option<PathBuf>, Option<Vec<u8>>);
-
-struct CheckGuard {
-    files: Vec<GuardedFile>,
-}
-
-impl CheckGuard {
-    fn restore(self, workspace: &Path) -> Option<Vec<String>> {
-        let mut wrote = Vec::new();
-        for (rel, stored, before) in self.files {
-            let Some(stored_next) = stored else {
-                continue;
-            };
-            let now = workspace::resolve_target_in_workspace(workspace, &rel);
-            if now.as_ref().ok() != Some(&stored_next) {
-                let link = workspace.join(&rel);
-                if fs::symlink_metadata(&link)
-                    .is_ok_and(|metadata| metadata.file_type().is_symlink())
-                    && let Err(error) = fs::remove_file(&link)
-                {
-                    tracing::warn!(%error, path = %link.display(), "cannot remove the escaping link");
-                }
-                if let Some(ref bytes) = before
-                    && let Err(error) = dx_atomic_fs::write_atomic(&stored_next, bytes)
-                {
-                    tracing::warn!(%error, path = %stored_next.display(), "cannot restore the checked file");
-                }
-                wrote.push(rel);
-                continue;
-            }
-            if fs::read(&stored_next).ok() == before {
-                continue;
-            }
-            if let Err(error) = match before {
-                Some(ref bytes) => dx_atomic_fs::write_atomic(&stored_next, bytes),
-                None => fs::remove_file(&stored_next),
-            } {
-                tracing::warn!(%error, path = %stored_next.display(), "cannot restore the checked file");
-            }
-            wrote.push(rel);
-        }
-        (!wrote.is_empty()).then_some(wrote)
-    }
-
-    fn take(workspace: &Path, set: &ResolvedSet) -> Self {
-        let mut paths: Vec<&String> = set.manifests.iter().chain(set.locks.iter()).collect();
-        paths.sort();
-        paths.dedup();
-        Self {
-            files: paths
-                .into_iter()
-                .map(|rel| {
-                    let resolved = workspace::resolve_target_in_workspace(workspace, rel).ok();
-                    let before = resolved.as_ref().and_then(|path| fs::read(path).ok());
-                    (rel.clone(), resolved, before)
-                })
-                .collect(),
-        }
-    }
-}
-
 pub(super) fn execute_configured(
     invocation: &Invocation,
     env: Env<'_>,
     registry: &dependency_sets::Registry,
+    guard: Option<&ApplyGuard>,
     verbose: bool,
-    mode: RunMode,
 ) -> i32 {
+    let mode = RunMode::of(invocation);
     let Env {
         workspace,
         runner,
@@ -147,27 +88,22 @@ pub(super) fn execute_configured(
             workspace,
             invocation,
         );
+        if let Some(apply) = guard {
+            roll_back_failed(&mut outcomes, apply, workspace, &target.set.name);
+        }
     }
-    let refresh_failure = if invocation.applies()
-        && !invocation.offline
-        && !invocation.frozen
-        && outcomes
-            .attempted
-            .iter()
-            .any(|outcome| outcome.status == SetStatus::Updated)
-    {
-        root_lock::refresh(runner, workspace, &lock_refresh_head(invocation)).err()
-    } else {
-        None
-    };
+    let refresh_failure = guard
+        .and_then(|apply| settle_root_lock(&outcomes, apply, runner, workspace, invocation, err));
     let selected: Vec<String> = resolved
         .iter()
         .map(|target| target.set.name.clone())
         .collect();
-    let locks: BTreeMap<String, Vec<String>> = resolved
-        .iter()
-        .map(|target| (target.set.name.clone(), target.set.locks.clone()))
-        .collect();
+    let changed: BTreeMap<String, Vec<String>> = guard.map_or_else(BTreeMap::new, |apply| {
+        selected
+            .iter()
+            .map(|name| (name.clone(), apply.changed_in(workspace, name)))
+            .collect()
+    });
     let packages: BTreeMap<String, Vec<String>> = resolved
         .iter()
         .filter_map(|target| match target.request {
@@ -184,11 +120,57 @@ pub(super) fn execute_configured(
         details: outcomes.details,
         verbose,
         mode,
-        locks,
+        changed,
         packages,
-        refresh_failure: refresh_failure
-            .map(|error| format!("{} not refreshed: {error}", root_lock::ROOT_LOCK)),
+        refresh_failure,
     })
+}
+
+fn roll_back_failed(outcomes: &mut Outcomes, guard: &ApplyGuard, workspace: &Path, name: &str) {
+    let failed = outcomes.attempted.iter().any(|outcome| {
+        outcome.set == name && matches!(outcome.status, SetStatus::Failed | SetStatus::Unsupported)
+    });
+    if !failed {
+        return;
+    }
+    if let Some(summary) = guard.restore_set(workspace, name).summary()
+        && let Some(detail) = outcomes.details.get_mut(name)
+    {
+        detail.message.push_str("; ");
+        detail.message.push_str(&summary);
+    }
+}
+
+fn settle_root_lock(
+    outcomes: &Outcomes,
+    guard: &ApplyGuard,
+    runner: &dyn dx_process::Runner,
+    workspace: &Path,
+    invocation: &Invocation,
+    err: &mut dyn Write,
+) -> Option<String> {
+    let applied = outcomes
+        .attempted
+        .iter()
+        .any(|outcome| outcome.status == SetStatus::Updated);
+    if !applied {
+        super::report_restored(err, &guard.restore_root(workspace));
+        return None;
+    }
+    if invocation.offline || invocation.frozen {
+        return None;
+    }
+    let head = lock_refresh_head(invocation);
+    let error = root_lock::refresh(runner, workspace, &head).err()?;
+    let restored = guard
+        .restore_root(workspace)
+        .summary()
+        .map_or_else(String::new, |summary| format!("; {summary}"));
+    Some(format!(
+        "{} not refreshed: {error}{restored}; the updated sets keep their changes; fix the error, then run `{}`",
+        root_lock::ROOT_LOCK,
+        shell::join(&root_lock::argv(&head))
+    ))
 }
 
 fn lock_refresh_head(invocation: &Invocation) -> dx_process::BazelHead {
@@ -257,7 +239,8 @@ fn run_configured_target(
         Ok(CheckPlan::Sequence(runs)) => runs,
     };
     let bazel = runs.iter().any(|run| backend::runs_bazel(&run.argv));
-    let guarded = (mode == RunMode::Check && bazel).then(|| CheckGuard::take(workspace, set));
+    let guarded = (mode == RunMode::Check && bazel)
+        .then(|| FileGuard::take(workspace, guard::set_files(set)));
     let failure = launch_all(runner, workspace, &runs);
     let check_exited_nonzero =
         mode == RunMode::Check && failure.as_ref().is_some_and(|failed| failed.exited);
@@ -266,7 +249,7 @@ fn run_configured_target(
         RunMode::Check => (SetStatus::Current, current_line(set)),
     };
     let (status, mut message) = runner_status(failure.as_ref(), verb, &set.name, ok);
-    if let Some(wrote) = guarded.and_then(|guard| guard.restore(workspace)) {
+    if let Some(wrote) = guarded.and_then(|files| files.restore(workspace).summary()) {
         record_check_wrote(attempted, details, set, verb, &wrote);
         return;
     }
@@ -310,7 +293,7 @@ fn record_check_wrote(
     details: &mut BTreeMap<String, SetDetail>,
     set: &ResolvedSet,
     verb: &str,
-    wrote: &[String],
+    wrote: &str,
 ) {
     let hint = check_wrote_hint(set);
     record_named(
@@ -318,14 +301,10 @@ fn record_check_wrote(
         details,
         &set.name,
         SetStatus::Failed,
-        format!(
-            "failed to {verb} {}: {} (restored){hint}",
-            set.name,
-            wrote.join(", ")
-        ),
+        format!("failed to {verb} {}: {wrote}{hint}", set.name),
     );
     if let Some(detail) = details.get_mut(&set.name) {
-        detail.failure_code = Some("check_wrote");
+        detail.failure_code = Some(ErrorCode::CheckWrote);
     }
 }
 
@@ -381,7 +360,13 @@ fn precheck(workspace: &Path, set: &ResolvedSet, mode: RunMode) -> Option<(SetSt
             format!("failed to {verb} {}: {error}{create}", set.name),
         ));
     }
-    if let Err(error) = dependency_sets::check_backend_settings(workspace, set) {
+    if let Err(error) = dependency_sets::check_backend_settings(workspace, set)
+        && (mode == RunMode::Check
+            || !matches!(
+                error,
+                dependency_sets::DependencySetsError::StaleLock { .. }
+            ))
+    {
         return Some((
             settings_status(&error),
             format!("cannot {verb} {}: {error}", set.name),
@@ -422,9 +407,7 @@ const fn settings_status(error: &dependency_sets::DependencySetsError) -> SetSta
         | dependency_sets::DependencySetsError::NoOwningSet { .. }
         | dependency_sets::DependencySetsError::MissingFile { .. }
         | dependency_sets::DependencySetsError::OutsideWorkspace { .. }
-        | dependency_sets::DependencySetsError::StaleJuliaLock { .. }
-        | dependency_sets::DependencySetsError::StaleCpanLock { .. }
-        | dependency_sets::DependencySetsError::StaleCabalLock { .. }
+        | dependency_sets::DependencySetsError::StaleLock { .. }
         | dependency_sets::DependencySetsError::InvalidRepository { .. }
         | dependency_sets::DependencySetsError::Hubs { .. } => SetStatus::Failed,
     }
@@ -561,11 +544,12 @@ fn run_staged(
     let set = &target.set;
     let verb = mode.verb();
     let mut launch_tool = |argv: &[String], env: &[(String, String)]| {
-        let guarded = (mode == RunMode::Check).then(|| CheckGuard::take(workspace, set));
+        let guarded =
+            (mode == RunMode::Check).then(|| FileGuard::take(workspace, guard::set_files(set)));
         let launched = launch(runner, workspace, argv, env);
         ToolRun {
             launched,
-            wrote: guarded.and_then(|guard| guard.restore(workspace)),
+            wrote: guarded.and_then(|files| files.restore(workspace).summary()),
         }
     };
     let differing = match run_staged_core(run, workspace, &set.name, verb, &mut launch_tool) {
@@ -618,10 +602,11 @@ fn run_staged(
             }
         },
     };
-    let guarded = (mode == RunMode::Check).then(|| CheckGuard::take(workspace, set));
+    let guarded =
+        (mode == RunMode::Check).then(|| FileGuard::take(workspace, guard::set_files(set)));
     let failure = launch_all(runner, workspace, &run.refresh);
     let (status, message) = runner_status(failure.as_ref(), verb, &set.name, ok);
-    if let Some(wrote) = guarded.and_then(|guard| guard.restore(workspace)) {
+    if let Some(wrote) = guarded.and_then(|files| files.restore(workspace).summary()) {
         record_check_wrote(attempted, details, set, verb, &wrote);
         return;
     }

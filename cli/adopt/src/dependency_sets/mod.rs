@@ -18,7 +18,7 @@ pub use self::file_checks::{check_backend_settings, check_files};
 pub use self::hubs::{
     cargo_fetch_repository, check_lock_ready, flutter_pub_set, maven_resolver_set,
 };
-pub use self::layouts::{julia_target_label, target_label_in};
+pub use self::layouts::{julia_target_label, missing_opam_lock, target_label_in};
 pub use self::lock_files::{
     cabal_freeze, cargo_lock, composer_lock, cpanfile_snapshot, dub_selections, gemfile_lock,
     julia_manifest, luarocks_lock, mix_lock, package_resolved, paket_lock,
@@ -28,7 +28,6 @@ pub use self::selectors::{owning_sets, resolve};
 pub use self::types::{
     DependencySet, DependencySetsError, Registry, ResolvedSet, ResolvedTarget, Selection,
 };
-pub use self::validation::manifest_dir;
 pub use dx_ecosystems::{Ecosystem, SUPPORTED_ECOSYSTEMS};
 
 pub const MODULE_BAZEL: &str = "MODULE.bazel";

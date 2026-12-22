@@ -3,6 +3,8 @@
 load("//tools/docs/languages:pages.bzl", "LANGUAGE_TITLES")
 load(":render.bzl", "mdbook_index", "mdbook_page", "mdbook_section")
 
+visibility(["//docs", "//examples"])
+
 BOOK_TITLE = "rules_dx"
 
 BOOK_INTRO = (
@@ -102,6 +104,7 @@ USER_BOOK = [
         "docs/cli/commands/completion.md",
         "//docs:cli/commands/completion.md",
     ),
+    mdbook_page("Explain", "docs/cli/commands/explain.md", "//docs:cli/commands/explain.md"),
     mdbook_page(
         "Scope Defaults",
         "docs/cli/commands/scope-defaults.md",
@@ -111,6 +114,7 @@ USER_BOOK = [
     mdbook_page("GitHub CI", "docs/github-ci.md", "//docs:github-ci.md"),
     mdbook_section("Support"),
     mdbook_page("Support Matrix", "docs/support-matrix.md", "//docs:support-matrix.md"),
+    mdbook_page("Supported Surface", "docs/supported-surface.md", "//docs:supported-surface.md"),
     mdbook_page("Quality Configs", "docs/quality-configs.md", "//docs:quality-configs.md"),
     mdbook_page("Block Lint Suppression Comments", "docs/ast-grep.md", "//docs:ast-grep.md"),
     mdbook_section("Languages"),

@@ -12,6 +12,7 @@ use crate::test_support::Harness;
 use crate::update_live::Launch;
 use crate::update_live::ScriptRunner;
 use crate::update_live::fake_pinned;
+use dx_error::code::ErrorCode;
 use dx_plan::args::help::usage_banner;
 
 const CARGO_MANIFEST: &str =
@@ -218,6 +219,10 @@ fn consumer_cargo_package_and_full_sets_in_one_run() {
 fn consumer_cargo_package_failure_stays_with_its_own_set() {
     let harness = cargo_harness("cargo-package-fail");
     let runner = ScriptRunner::new(&[("consumer-cargo:crates", Some(1i32))]);
+    runner.writes.borrow_mut().push((
+        harness.workspace.join("consumer-rs/tools/Cargo.lock"),
+        b"refreshed\n".to_vec(),
+    ));
     let (code, out, err) = run_with(
         &["update", "--apply", "crates:serde", "tool_crates"],
         &runner,
@@ -369,7 +374,10 @@ fn module_config_errors_skip_the_usage_banner_that_selector_errors_print() {
             "cargo-manifest",
             wrong_manifest,
             "update",
-            "dx: invalid_config: invalid MODULE.bazel: dependency set \"crates\" manifest \"rs/cargo.toml\" must be named Cargo.toml for ecosystem cargo\n".to_owned(),
+            format!(
+                "dx: invalid_config: invalid MODULE.bazel: dependency set \"crates\" manifest \"rs/cargo.toml\" must be named Cargo.toml for ecosystem cargo\n{}\n",
+                ErrorCode::InvalidConfig.next()
+            ),
         ),
         (
             "unknown-selector",

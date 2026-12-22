@@ -1,6 +1,7 @@
 use super::super::PhaseCollector;
 use super::super::UMBRELLA_PHASES;
 use super::super::execute_test_phase;
+use super::super::stop_cause;
 use super::support::umbrella_invocation;
 use crate::exec::test_support::Harness;
 use crate::exec::test_support::TestResultArgs;
@@ -15,7 +16,6 @@ use dx_plan::args::Command;
 use dx_plan::plan::BAZEL_SETTINGS;
 use dx_plan::plan::WorkflowVerb;
 use dx_plan::resolve::ResolvedScope;
-use dx_plan::resolve::SelectionContext;
 
 fn setting_args(argv: &[String]) -> BTreeSet<String> {
     argv.iter()
@@ -87,19 +87,12 @@ fn umbrella_phases_and_test_share_the_bazel_settings() {
     )
     .expect("managed plan");
     argvs.push(("sync".to_owned(), plan.argv));
-    let selection = SelectionContext::for_test_execution(BuildMode::Dev, &[], &[]);
-    let cquery = selection
-        .selection_argv("cquery", &[], "tests(//...)")
-        .expect("cquery argv");
+    let cquery = dx_plan::plan::bazel_argv("cquery", &[], &[], &[], &[], &[]).expect("cquery argv");
     argvs.push(("cquery".to_owned(), cquery));
     for entry in &argvs {
         let (name, argv) = (&entry.0, &entry.1);
         assert_eq!(setting_args(argv), shared, "{name}: {argv:?}");
     }
-    let query = selection
-        .selection_argv("query", &[], "tests(//...)")
-        .expect("query argv");
-    assert!(setting_args(&query).is_empty(), "{query:?}");
 }
 
 #[test]
@@ -243,4 +236,20 @@ fn phase_kind_stops_on_selection_host_cancel_or_failed_generate() {
     assert!(PhaseKind::Compile.continues(false));
     assert!(!PhaseKind::Compile.continues(true));
     assert_eq!(PhaseKind::Compile.stop_reason(), "failed to compile");
+}
+
+#[test]
+fn a_cancelled_shared_build_is_the_reason_later_phases_are_skipped() {
+    assert_eq!(
+        stop_cause("format", PhaseKind::Cancelled, false),
+        "build was cancelled"
+    );
+    assert_eq!(
+        stop_cause("format", PhaseKind::Cancelled, true),
+        "format was cancelled"
+    );
+    assert_eq!(
+        stop_cause("format", PhaseKind::Host, false),
+        "format failed to run its tools"
+    );
 }

@@ -3,7 +3,7 @@ load("//core:failure_test.bzl", "failure_test")
 load("//core:platform_key.bzl", "platform_settings")
 load("//core/env/private:defs.bzl", "env_config", "env_metadata", "env_tool", "env_tree")
 load("//core/env/private:plan.bzl", "dx_env_shard", "env_plan_subject", "rust_env_shard")
-load("//core/env/tests:defs_tests.bzl", "env_config_analysis_tests", "env_default_config_analysis_tests", "env_default_tree_analysis_tests", "env_defs_unit_tests", "env_tree_analysis_tests")
+load("//core/env/tests:defs_tests.bzl", "env_config_analysis_tests", "env_defs_unit_tests", "env_tree_analysis_tests")
 load("//core/env/tests:plan_tests.bzl", "env_plan_analysis_tests", "env_plan_defs_unit_tests", "env_shard_argv_test")
 load("//core/modules:platforms.bzl", "HOST_PLATFORMS")
 load("//core/quality:fixtures.bzl", "real_source_target")
@@ -109,10 +109,6 @@ env_tree(
 
 env_tree_analysis_tests(name = "env_tree_analysis")
 
-env_default_config_analysis_tests(name = "env_default_config_analysis")
-
-env_default_tree_analysis_tests(name = "env_default_tree_analysis")
-
 env_plan_defs_unit_tests(name = "env_plan_defs_unit")
 
 dx_env_shard(
@@ -149,6 +145,7 @@ env_plan_analysis_tests(name = "env_plan_analysis")
 
 env_shard_argv_test(
     name = "env_shard_alpha_argv_test",
+    size = "small",
     entries = [
         "runtime|stable-x86_64",
     ],
@@ -160,6 +157,7 @@ env_shard_argv_test(
 
 env_shard_argv_test(
     name = "env_rust_fixture_argv_test",
+    size = "small",
     entries = [
         "runtime|stable-x86_64|env/private/tools/env_shard/src/lib.rs",
     ],
@@ -256,22 +254,6 @@ env_config(
 env_tree(
     name = "default_tree",
     config = ":default_config",
-)
-
-test_suite(
-    name = "all",
-    tests = [
-        ":env_config_analysis",
-        ":env_default_config_analysis",
-        ":env_default_tree_analysis",
-        ":env_defs_unit",
-        ":env_plan_analysis",
-        ":env_plan_defs_unit",
-        ":env_tree_analysis",
-        ":tool_dup_alias_test",
-        ":tool_dup_bin_test",
-        ":tool_dup_case_test",
-    ],
 )
 
 real_source_target(

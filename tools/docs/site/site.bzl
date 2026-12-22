@@ -6,28 +6,6 @@ load(":render.bzl", "DocsApiInfo", "mdbook_site", "mdbook_text")
 
 visibility(["//..."])
 
-def site_symbol_id(language, package, qualified):
-    """Returns the stable symbol ID language:package:qualified."""
-    return language + ":" + package + ":" + qualified
-
-def site_symbol_id_error(language, package, qualified):
-    """Validates one symbol identity, returning "" when valid."""
-    if language == "":
-        return "docs_site: language is required"
-    if package == "":
-        return "docs_site: package is required"
-    if qualified == "":
-        return "docs_site: qualified name is required"
-    return ""
-
-def site_api_path(symbol_id):
-    """Returns the workspace-relative API page for one symbol ID."""
-    return "api/" + symbol_id.replace(":", "/") + ".md"
-
-def site_url_for_symbol(symbol_id):
-    """Returns the rendered URL for one symbol ID."""
-    return "api/" + symbol_id.replace(":", "/") + ".html"
-
 def site_summary_name(name):
     """Returns the mdBook SUMMARY output name for one aggregate."""
     return name + "_SUMMARY.md"
@@ -40,69 +18,16 @@ def site_records_name(name):
     """Returns the search-records output name for one aggregate."""
     return name + "_search_records.json"
 
-def site_prose_error(path):
-    """Validates one prose input is mdBook-compatible Markdown."""
-    if path.endswith(".md"):
-        return ""
-    return "docs_site: prose inputs must be Markdown, got '" + path + "'"
-
-def site_is_external_link(target):
-    """Returns True when a Markdown link target is remote and never fetched."""
-    if "://" in target:
-        return True
-    if target.startswith("mailto:"):
-        return True
-    return False
-
-def site_link_target_error(target, known_pages, known_api_paths):
-    """Validates one internal link target, returning "" when valid."""
-    if target == "":
-        return "docs_site: empty link target"
-    if site_is_external_link(target):
-        return ""
-    if target.startswith("#"):
-        if len(target) > 1:
-            return ""
-        return "docs_site: empty link target"
-    parts = target.split("#")
-    base = parts[0]
-    if base == "":
-        return "docs_site: empty link target"
-    if base in known_pages:
-        return ""
-    if base in known_api_paths:
-        return ""
-    if base.startswith("api/"):
-        return "docs_site: dangling API link '" + target + "'"
-    if base.endswith(".md"):
-        return "docs_site: dangling prose link '" + target + "'"
-    return "docs_site: unknown link target '" + target + "'"
-
-def site_search_record(url, title, body):
-    """Returns one search-index record with sorted keys."""
-    return "{\"body\": \"" + body + "\", \"title\": \"" + title + "\", \"url\": \"" + url + "\"}"
-
-def site_is_known_guide(name):
-    """Returns True for the three frozen release-blocking guides."""
-    return name in ["quickstart", "tutorial", "migration"]
-
-def site_guide_step_error(step):
-    """Validates one guide-step line, returning "" when executable."""
-    if step == "" or step.startswith("#"):
-        return ""
-    if "TODO" in step or "FIXME" in step or "UNEXECUTED" in step or "TBD" in step or "SKIP" in step:
-        return "docs_site: unexecuted guide step '" + step + "'"
-    return ""
-
 def _library_shards(libraries):
     shards = []
     for library in libraries:
         if DocsShardInfo in library:
             shards.append(library[DocsShardInfo].shard)
-        elif OutputGroupInfo in library and hasattr(library[OutputGroupInfo], "dx_docs_shards"):
-            shards.extend(library[OutputGroupInfo].dx_docs_shards.to_list())
-        else:
+            continue
+        found = library[OutputGroupInfo].dx_docs_shards.to_list()
+        if not found:
             fail("docs_site: {} has no docs shard".format(library.label))
+        shards += found
     return shards
 
 def _docs_api_impl(ctx):

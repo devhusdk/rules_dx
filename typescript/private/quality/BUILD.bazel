@@ -6,12 +6,7 @@ load("//tools/testing:module_srcs.bzl", "module_srcs")
 
 package(default_visibility = ["//:__subpackages__"])
 
-exports_files([
-    "tsc_gate.mjs",
-    "tsc.bzl",
-    "tsc_gate.bzl",
-    "tsc_report.bzl",
-])
+exports_files(["tsc_gate.mjs"])
 
 js_binary(
     name = "tsc_gate",

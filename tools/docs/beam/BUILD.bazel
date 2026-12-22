@@ -4,18 +4,9 @@ load("//core/quality:fixtures.bzl", "real_source_target")
 load("//kotlin:defs.bzl", "kotlin_library")
 load("//tools/docs/beam:scope_tests.bzl", "beam_docs_skip_without_beam_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
-load("//tools/visibility:visibility.bzl", "VIS_TOOLS", "VIS_TOOLS_PUBLIC")
+load("//tools/visibility:visibility.bzl", "VIS_TOOLS_PUBLIC")
 
 package(default_visibility = VIS_TOOLS_PUBLIC)
-
-exports_files(
-    [
-        "path_tests.bzl",
-        "scope_tests.bzl",
-        "shard.bzl",
-    ],
-    visibility = VIS_TOOLS,
-)
 
 write_file(
     name = "kotlin_src",

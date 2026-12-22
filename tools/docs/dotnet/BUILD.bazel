@@ -11,7 +11,6 @@ exports_files(
         "extract_test.rs",
         "fsharp_extract_test.rs",
         "pinned_driver.sh",
-        "shard.bzl",
     ],
     visibility = VIS_TOOLS,
 )
@@ -23,10 +22,12 @@ rust_test(
     crate_name = "extract_test",
     crate_root = "extract_test.rs",
     data = [
+        "//tools/docs/dotnet/fixture/csharp:aliases_docs",
         "//tools/docs/dotnet/fixture/csharp:ledger_docs",
         "//tools/docs/dotnet/fixture/csharp:ledger_extra_docs",
     ],
     env = {
+        "DX_FIXTURE_ALIASES_SHARD": "$(rootpath //tools/docs/dotnet/fixture/csharp:aliases_docs)",
         "DX_FIXTURE_EXTRA_SHARD": "$(rootpath //tools/docs/dotnet/fixture/csharp:ledger_extra_docs)",
         "DX_FIXTURE_SHARD": "$(rootpath //tools/docs/dotnet/fixture/csharp:ledger_docs)",
     },

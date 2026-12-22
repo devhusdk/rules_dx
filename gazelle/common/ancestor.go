@@ -6,7 +6,6 @@ import (
 	"path/filepath"
 	"slices"
 	"sort"
-	"strings"
 	"sync"
 
 	"github.com/bazel-contrib/bazel-gazelle/v2/rule"
@@ -15,59 +14,52 @@ import (
 )
 
 func AncestorOwner(c *config.Config, rel string) (string, bool) {
-	for dir := path.Dir(rel); rel != "" && rel != "."; dir = path.Dir(dir) {
-		if dir == "." {
-			dir = ""
-		}
-		for _, claim := range pathClaims(c, dir) {
-			if strings.HasPrefix(claim.path, rel+"/") {
-				return fmt.Sprintf("//%s:%s", dir, claim.rule), true
-			}
-		}
-		if dir == "" {
-			break
+	for dir := range Parents(rel) {
+		if name, ok := claimedDirs(c, dir)[rel]; ok {
+			return fmt.Sprintf("//%s:%s", dir, name), true
 		}
 	}
 	return "", false
 }
 
-type pathClaim struct {
-	path string
-	rule string
+func claimedDirs(c *config.Config, dir string) map[string]string {
+	return Cached(c, "claims", dir, func() map[string]string { return loadClaimedDirs(c, dir) })
 }
 
-func pathClaims(c *config.Config, dir string) []pathClaim {
-	d, ok := c.Exts[dirCacheKey].(*dirCache)
-	if !ok {
-		return loadPathClaims(c, dir)
-	}
-	d.mu.Lock()
-	defer d.mu.Unlock()
-	claims, ok := d.claims[dir]
-	if !ok {
-		claims = loadPathClaims(c, dir)
-		d.claims[dir] = claims
-	}
-	return claims
-}
-
-func loadPathClaims(c *config.Config, dir string) []pathClaim {
+func loadClaimedDirs(c *config.Config, dir string) map[string]string {
 	for _, name := range c.ValidBuildFileNames {
 		file, err := rule.LoadFile(filepath.Join(absPath(c, dir), name), dir)
 		if err != nil {
 			continue
 		}
-		var claims []pathClaim
+		claimed := make(map[string]string)
 		for _, r := range file.Rules {
+			claim := func(src string) {
+				name, local := LocalSource(dir, src)
+				if !local || path.IsAbs(name) {
+					return
+				}
+				for parent := range Parents(path.Clean(name)) {
+					owned := path.Join(dir, parent)
+					if _, ok := claimed[owned]; !ok && parent != "" {
+						claimed[owned] = r.Name()
+					}
+				}
+			}
 			for _, key := range r.AttrKeys() {
 				build.Walk(r.Attr(key), func(x build.Expr, _ []build.Expr) {
-					if str, ok := x.(*build.StringExpr); ok && strings.Contains(str.Value, "/") {
-						claims = append(claims, pathClaim{path: path.Join(dir, str.Value), rule: r.Name()})
+					switch x := x.(type) {
+					case *build.StringExpr:
+						claim(x.Value)
+					case *build.CallExpr:
+						for _, src := range globbedByDir(file, x) {
+							claim(src)
+						}
 					}
 				})
 			}
 		}
-		return claims
+		return claimed
 	}
 	return nil
 }

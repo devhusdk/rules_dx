@@ -20,10 +20,8 @@ filegroup(
 exports_files(
     [
         "Cargo.toml",
-        "archives.bzl",
         "extensions.bzl",
         "pins.json",
-        "repos.bzl",
         "src/lib.rs",
         "src/lib_tests.rs",
     ],
@@ -56,6 +54,7 @@ rust_test(
     ) + [
         "//cli/atomic_fs:dx_atomic_fs",
         "//cli/test_scratch:dx_test_scratch",
+        "//cli/test_wait:dx_test_wait",
         "//tools/testing:dx_testing",
     ],
 )
@@ -66,7 +65,6 @@ real_source_target(
     name = "corpus_starlark",
     starlark_srcs = [
         "BUILD.bazel",
-        "archives.bzl",
         "repos.bzl",
         "repos_tests.bzl",
         "extensions.bzl",

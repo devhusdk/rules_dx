@@ -8,6 +8,9 @@ You pin it to a rules_dx commit.
 
 ## Set up
 
+A project you made with `dx init --apply`, as in the [tutorial](tutorial.md),
+already has the workflow files. Start at step 3.
+
 1. Add rules_dx to your module. A module is your Bazel project, and
    `MODULE.bazel` at the repository root lists what it depends on. Add this
    line, as in [Adopting rules_dx in an existing Bazel repo](adopting-existing-bazel.md):
@@ -16,13 +19,13 @@ You pin it to a rules_dx commit.
    bazel_dep(name = "rules_dx", version = "...")
    ```
 
-2. Write the workflow files:
+2. Write the workflow files, with `dx` installed as in the [tutorial](tutorial.md#install):
 
    ```sh
-   bazel run @rules_dx//dx/launch:dx -- init --apply
+   dx init --apply
    ```
 
-   With `dx` installed, `dx init --apply` does the same. Init writes:
+   Init writes:
 
    - `.github/workflows/ci.yml`. When it already exists, init only updates the rules_dx commit in `uses:`.
    - `.github/workflows/dx-update.yml`, when missing.
@@ -30,11 +33,13 @@ You pin it to a rules_dx commit.
 
    See [`dx init`](cli/commands/init.md).
 
-3. Push the branch and open a pull request.
+3. Commit everything init wrote, including `.dx/bazelrc` and `MODULE.bazel.lock`. Push it on a branch and open a pull request. The checks start on the pull request.
 
-4. In branch protection, require the check `dx-ci (aggregate)`. Do not require the per-platform jobs.
+4. When the checks have run once, GitHub can find them by name. In branch protection, require the check `dx-ci (aggregate)`. Do not require the per-platform jobs.
 
-5. Set the repository settings under [Repository settings](#repository-settings).
+5. Set the repository settings under [Repository settings](#repository-settings). For update pull requests, also do the steps under [Dependency updates](#dependency-updates).
+
+A remote cache is optional. See [Caches](#caches).
 
 ## Example: the CI workflow
 
@@ -72,8 +77,6 @@ When you open a pull request, you get one `checks (<platform>)` job per platform
 ## What the job runs
 
 A target is one thing Bazel can build or test, such as a library or a test. A label names a target, like `//pkg:lib`. The pattern `//...` means every target in the repository.
-
-Most jobs first run `dx completion bash`. It writes the gitignored `.dx/bazelrc` file, so the next Bazel command reads the rules_dx Bazel settings.
 
 Per platform, `checks (<platform>)` builds dx once, then runs these in order. A failing check does not stop the next one.
 
@@ -237,7 +240,7 @@ on:
   workflow_dispatch: {}
 jobs:
   docs:
-    uses: devhusdk/rules_dx/.github/workflows/reusable-docs.yml@2c79d159c4a695e38d8aa9554c605a29983877a4
+    uses: devhusdk/rules_dx/.github/workflows/reusable-docs.yml@c16e1b5f979a3eaa68fbb52b32e0a8bc697619ce
     with:
       docs_scope: "//..."
       site: "//docs:site"
@@ -254,7 +257,7 @@ jobs:
 
 | Input | Meaning |
 |---|---|
-| `docs_scope` | Space-separated target patterns for `dx lint`. Default `//...`. |
+| `docs_scope` | Space-separated target patterns for `dx lint`. Default `//...`. Empty skips the lint. |
 | `site` | Required. Target label whose output is the rendered mdBook tree. |
 | `site_check` | Target label for `dx docs`. Default empty, which skips it. |
 | `publish` | Deploy to Pages. Default `false`. Needs `pages: write` and `id-token: write`. |

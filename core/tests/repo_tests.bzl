@@ -1,11 +1,14 @@
 """Unit tests for the repository rule helpers."""
 
+load("//core:archive_starlark.bzl", "copy_starlark")
 load("//core:cell_archive.bzl", "cell_fetch")
 load("//core:deb_closure.bzl", "deb_closure")
 load("//core:fetch.bzl", "digest_error", "fetch_pinned", "gem_extract", "output_error")
-load("//core:msys2.bzl", "msys2_archive")
+load("//core:fetch_files.bzl", "fetch_files")
 load("//core:pins_data.bzl", "PINS")
 load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
+
+visibility("private")
 
 def _fake_rctx(gem_files):
     calls = []
@@ -84,22 +87,26 @@ def _fetch_pinned_checks():
         expect_equal("fetch_pinned returns the download result", retry.success, True),
     ]
 
-def _msys2_archive_checks():
-    reads = []
+def _download_fake(calls):
+    def download(url, output, sha256, canonical_id, block):
+        calls.append(["download", url, output, sha256, canonical_id, block])
+        return struct(wait = lambda: calls.append(["wait", output]))
 
-    def read(label):
-        reads.append(label)
-        return json.encode({"cells": {"windows_x86_64": {"sha256": "abc", "strip_prefix": "base64", "urls": ["https://a.test/base-2.tar.zst", "https://b.test/base-2.tar.zst"]}}})
+    return download
 
-    archive = msys2_archive(struct(name = "fake", read = read))
+def _fetch_files_checks():
+    calls = []
+    fetch_files(struct(name = "fake", download = _download_fake(calls)), [
+        struct(canonical_id = "dx-a", path = "a", sha256 = "abc", urls = ["https://a.test/a", "https://b.test/a"]),
+        struct(canonical_id = "dx-b", path = "b", sha256 = "def", urls = ["https://a.test/b"]),
+    ])
     return [
-        expect_equal("msys2_archive reads core/msys2/pins.json at fetch time", [str(label) for label in reads], [str(Label("//core/msys2:pins.json"))]),
-        expect_equal("msys2_archive names the pinned archive and its canonical id", archive, struct(
-            urls = ["https://a.test/base-2.tar.zst", "https://b.test/base-2.tar.zst"],
-            sha256 = "abc",
-            strip_prefix = "base64",
-            canonical_id = "https://a.test/base-2.tar.zst https://b.test/base-2.tar.zst",
-        )),
+        expect_equal("fetch_files starts every download before it waits for one", calls, [
+            ["download", ["https://a.test/a", "https://b.test/a"], "a", "abc", "dx-a", False],
+            ["download", ["https://a.test/b"], "b", "def", "dx-b", False],
+            ["wait", "a"],
+            ["wait", "b"],
+        ]),
     ]
 
 def _cell_fake():
@@ -109,7 +116,11 @@ def _cell_fake():
     def download_and_extract(url, sha256, stripPrefix, type, **_options):
         calls.append(["download_and_extract", url, sha256, stripPrefix, type])
         files["bin/tool"] = True
+        files["share/doc"] = True
         return struct(success = True)
+
+    def delete(path):
+        calls.append(["delete", path])
 
     def file(path, content, **_options):
         calls.append(["file", path, content])
@@ -117,6 +128,7 @@ def _cell_fake():
     return struct(
         name = "fake",
         calls = calls,
+        delete = delete,
         download_and_extract = download_and_extract,
         file = file,
         path = lambda p: struct(exists = p in files),
@@ -127,6 +139,7 @@ def _cell_fetch_checks():
     rctx = _cell_fake()
     cell_fetch(rctx, "tool", {
         "binary": "bin/tool",
+        "dropped": ["share/doc"],
         "files": {"etc/tool.conf": "tmp = /tmp\n"},
         "overlays": [{"sha256": "def", "type": "tar.zst", "urls": ["https://a.test/extra.pkg.tar.zst"]}],
         "sha256": "abc",
@@ -135,10 +148,11 @@ def _cell_fetch_checks():
     }, "filegroup()")
     msys2 = PINS["dx_msys2"]["cells"]["windows_x86_64"]
     return [
-        expect_equal("cell_fetch extracts each overlay over the cell after its archive, then writes the cell's files", rctx.calls, [
+        expect_equal("cell_fetch extracts each overlay over the cell after its archive, then writes the cell's files and deletes the dropped paths", rctx.calls, [
             ["download_and_extract", ["https://a.test/base.tar.zst"], "abc", "base", ""],
             ["download_and_extract", ["https://a.test/extra.pkg.tar.zst"], "def", "", "tar.zst"],
             ["file", "etc/tool.conf", "tmp = /tmp\n"],
+            ["delete", "share/doc"],
             ["file", "REPO.bazel", ""],
             ["file", "BUILD.bazel", "filegroup()"],
         ]),
@@ -149,11 +163,11 @@ def _deb_fake():
     calls = []
     present = {}
 
-    def download_and_extract(url, output, sha256, canonical_id, type, **_options):
-        calls.append(["download", url, output, sha256, canonical_id, type])
-        present[output + "/data.tar.zst"] = True
-
     def extract(archive, output):
+        if type(archive) == "string":
+            calls.append(["extract", archive, output])
+            present[output + "/data.tar.zst"] = True
+            return
         calls.append(["extract", archive.basename, output])
         present[output + "/lib/libdemo.so.1"] = True
         present[output + "/usr/share/doc/demo/copyright"] = True
@@ -176,7 +190,7 @@ def _deb_fake():
     def delete(target):
         calls.append(["delete", target])
 
-    return struct(name = "fake", calls = calls, download_and_extract = download_and_extract, extract = extract, path = path, rename = rename, read = read, file = file, delete = delete)
+    return struct(name = "fake", calls = calls, download = _download_fake(calls), extract = extract, path = path, rename = rename, read = read, file = file, delete = delete)
 
 def _deb_closure_checks():
     rctx = _deb_fake()
@@ -194,11 +208,57 @@ def _deb_closure_checks():
     deb_closure(rctx, urls, [package], "closure")
     return [
         expect_equal("deb_closure fetches each .deb by digest and a mirror-independent canonical id, then unpacks it", rctx.calls, [
-            ["download", ["https://fast.test/" + package.deb, "https://slow.test/" + package.deb], "_debs/demo", "abc", "dx-deb:demo_1.0_amd64.deb", "deb"],
+            ["download", ["https://fast.test/" + package.deb, "https://slow.test/" + package.deb], "_debs/demo.deb", "abc", "dx-deb:demo_1.0_amd64.deb", False],
+            ["wait", "_debs/demo.deb"],
+            ["extract", "_debs/demo.deb", "_debs/demo"],
             ["extract", "data.tar.zst", "_debs/demo/data"],
             ["rename", "_debs/demo/data/lib/libdemo.so.1", "closure/lib/libdemo.so.1"],
             ["file", "closure/licenses/demo", "license of copyright", False],
             ["delete", "_debs"],
+        ]),
+    ]
+
+def _archive_starlark_fake(roots, files):
+    calls = []
+
+    def node(path):
+        def readdir():
+            names = {file.removeprefix(path + "/").partition("/")[0]: True for file in files if file.startswith(path + "/")}
+            return [node(path + "/" + name) for name in names]
+
+        return struct(basename = path.rpartition("/")[2], is_dir = path not in files, name = path, readdir = readdir)
+
+    def path(marker):
+        calls.append(["path", marker.name])
+        root = node(marker.repo_name)
+        return struct(dirname = struct(dirname = root) if marker.package else root)
+
+    def watch(*paths):
+        calls.append(["watch", [path.name for path in paths]])
+
+    def file(target, content, executable):
+        calls.append(["file", target, content, executable])
+
+    return struct(attr = struct(roots = roots), calls = calls, file = file, path = path, read = lambda source: "text of " + source.name, watch = watch)
+
+def _archive_starlark_checks():
+    rctx = _archive_starlark_fake(
+        {
+            struct(name = "@one//:BUILD.bazel", package = "", repo_name = "one"): "first",
+            struct(name = "@two//rules:BUILD.bazel", package = "rules", repo_name = "two"): "second",
+        },
+        ["one/BUILD.bazel", "one/defs.bzl", "one/lib/types.scl", "two/README.md", "two/rules/BUILD.bazel", "two/rules/rules.bzl"],
+    )
+    copy_starlark(rctx)
+    return [
+        expect_equal("copy_starlark asks for every repository before it lists one, and for every file before it reads one", rctx.calls, [
+            ["watch", ["@one//:BUILD.bazel", "@two//rules:BUILD.bazel"]],
+            ["path", "@one//:BUILD.bazel"],
+            ["path", "@two//rules:BUILD.bazel"],
+            ["watch", ["one/defs.bzl", "one/lib/types.scl", "two/rules/rules.bzl"]],
+            ["file", "first/defs.bzl", "text of one/defs.bzl", False],
+            ["file", "first/lib/types.scl", "text of one/lib/types.scl", False],
+            ["file", "second/rules/rules.bzl", "text of two/rules/rules.bzl", False],
         ]),
     ]
 
@@ -214,5 +274,5 @@ def repo_unit_tests(name):
             expect_equal("a jar pin with output is rejected", output_error("demo", "jar", "sub"), "demo: output is for archives only, not type jar"),
             expect_equal("an archive pin with output is accepted", output_error("demo", "zip", "sub"), ""),
             expect_equal("a file pin without output is accepted", output_error("demo", "file", ""), ""),
-        ] + _gem_extract_checks() + _fetch_pinned_checks() + _msys2_archive_checks() + _cell_fetch_checks() + _deb_closure_checks(),
+        ] + _gem_extract_checks() + _fetch_pinned_checks() + _fetch_files_checks() + _cell_fetch_checks() + _deb_closure_checks() + _archive_starlark_checks(),
     )

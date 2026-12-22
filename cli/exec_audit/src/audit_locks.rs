@@ -67,7 +67,7 @@ impl LockPaths {
 type ExpectedLock = Option<(&'static str, Option<&'static str>)>;
 
 fn set_package(set: &DependencySet) -> String {
-    match dependency_sets::manifest_dir(&set.manifests).as_str() {
+    match set.dir().as_str() {
         "." => "//:all".to_owned(),
         dir => format!("//{dir}:all"),
     }
@@ -319,6 +319,11 @@ pub(crate) fn lock_texts_for_configured(
     workspace: &Path,
     set: &ResolvedSet,
 ) -> Result<Vec<(String, String)>, AuditError> {
+    if set.ecosystem == Ecosystem::Opam
+        && let Some(rel) = dependency_sets::missing_opam_lock(set)
+    {
+        return Err(AuditError::LockMissing { rel });
+    }
     let mut out = Vec::new();
     let files = if set.ecosystem == Ecosystem::Go {
         &set.manifests

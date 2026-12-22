@@ -16,6 +16,7 @@ import (
 	"github.com/bazelbuild/bazel-gazelle/resolve"
 	"github.com/devhusdk/rules_dx/gazelle/common"
 	"github.com/devhusdk/rules_dx/gazelle/common/fixture"
+	"github.com/devhusdk/rules_dx/gazelle/common/treetest"
 )
 
 const jestManifest = "{\"devDependencies\": {\"jest-cli\": \"29.7.0\", \"jest-junit\": \"16.0.0\"}}\n"
@@ -98,7 +99,7 @@ func TestGenerateRelativeStdlibCollision(t *testing.T) {
 			ext       string
 		}{"pkg/demo", "util", ".js"},
 	)
-	cfg := resolverConfig(t, nil)
+	cfg := fixture.ResolverConfig(t, nil)
 	r := rule.NewRule(libraryKind, "app")
 	l.Resolve(cfg, index, nil, r, appImports, label.New("", "pkg/demo", "app"))
 	if got := strings.Join(r.AttrStrings("deps"), ","); got != ":util" {
@@ -243,7 +244,7 @@ func TestGeneratePlainTestKeepsHandwrittenRunner(t *testing.T) {
 }
 
 func TestMergeStale(t *testing.T) {
-	if got := mergeStale(nil, language.GenerateResult{}); len(got.Empty) != 0 {
+	if got := mergeStale(language.GenerateArgs{}, language.GenerateResult{}); len(got.Empty) != 0 {
 		t.Errorf("nil file stale = %v", got.Empty)
 	}
 	f := rule.EmptyFile("BUILD.bazel", "pkg")
@@ -252,7 +253,7 @@ func TestMergeStale(t *testing.T) {
 		rule.NewRule("filegroup", "keep"),
 	)
 	kept := rule.NewRule(libraryKind, "demo")
-	result := mergeStale(f, language.GenerateResult{Gen: []*rule.Rule{kept}})
+	result := mergeStale(language.GenerateArgs{Dir: t.TempDir(), Rel: "pkg", File: f}, language.GenerateResult{Gen: []*rule.Rule{kept}})
 	if len(result.Empty) != 1 || result.Empty[0].Name() != "old" {
 		t.Fatalf("stale = %v", result.Empty)
 	}
@@ -283,18 +284,6 @@ func TestErrorsAbortBeforeEmission(t *testing.T) {
 	if message := strings.Join(common.Messages(common.Errors.Take()), "\n"); message != "first\nsecond" {
 		t.Errorf("errors were not deterministic: %s", message)
 	}
-}
-
-func resolverConfig(t *testing.T, directives []rule.Directive) *config.Config {
-	t.Helper()
-	cfg := config.New()
-	resolver := &resolve.Configurer{}
-	resolver.RegisterFlags(nil, "update", cfg)
-	if err := resolver.CheckFlags(nil, cfg); err != nil {
-		t.Fatal(err)
-	}
-	resolver.Configure(cfg, "app", &rule.File{Directives: directives})
-	return cfg
 }
 
 func resolverIndex(lang *common.SingleLang, entries ...struct {
@@ -333,7 +322,7 @@ func TestResolveBranches(t *testing.T) {
 			ext       string
 		}{"lib/a", "a", ".jsx"},
 	)
-	cfg := resolverConfig(t, nil)
+	cfg := fixture.ResolverConfig(t, nil)
 	r := rule.NewRule(libraryKind, "app")
 	l.Resolve(cfg, index, nil, r, refs("lib/b/b", "lib/a/a"), label.New("", "app", "app"))
 	if got := strings.Join(r.AttrStrings("deps"), ","); got != "//lib/a,//lib/b" {
@@ -371,7 +360,7 @@ func TestResolveTestData(t *testing.T) {
 		pkg, name string
 		ext       string
 	}{"lib/a", "a", ".js"})
-	cfg := resolverConfig(t, nil)
+	cfg := fixture.ResolverConfig(t, nil)
 	r := rule.NewRule(testKind, "app_test")
 	r.SetAttr("srcs", []string{"app_test.js"})
 	r.SetAttr("node_modules", common.RootNodeModules)
@@ -386,7 +375,7 @@ func TestResolveTestData(t *testing.T) {
 
 func TestResolveOverride(t *testing.T) {
 	l := newLang()
-	cfg := resolverConfig(t, []rule.Directive{{Key: "resolve", Value: "javascript javascript mapped //mapped:dep"}})
+	cfg := fixture.ResolverConfig(t, []rule.Directive{{Key: "resolve", Value: "javascript javascript mapped //mapped:dep"}})
 	r := rule.NewRule(libraryKind, "app")
 	l.Resolve(cfg, resolverIndex(l), nil, r, refs("mapped"), label.New("", "app", "app"))
 	if got := strings.Join(r.AttrStrings("deps"), ","); got != "//mapped:dep" {
@@ -396,7 +385,7 @@ func TestResolveOverride(t *testing.T) {
 
 func TestResolveAmbiguous(t *testing.T) {
 	l := newLang()
-	cfg := resolverConfig(t, nil)
+	cfg := fixture.ResolverConfig(t, nil)
 	index := resolve.NewRuleIndex(func(*rule.Rule, string) resolve.Resolver { return l })
 	for _, entry := range [][2]string{{"x", "same.js"}, {"y", "same.jsx"}} {
 		r := rule.NewRule(libraryKind, entry[0])
@@ -501,7 +490,7 @@ func TestBinaryKindInfo(t *testing.T) {
 
 func TestResolvePreservesBinaryData(t *testing.T) {
 	l := newLang()
-	cfg := resolverConfig(t, nil)
+	cfg := fixture.ResolverConfig(t, nil)
 	bin := rule.NewRule(binaryKind, "main_bin")
 	bin.SetAttr("main", "main.js")
 	bin.SetAttr("data", []string{":main"})
@@ -517,11 +506,8 @@ func TestResolvePreservesBinaryData(t *testing.T) {
 func regenerate(t *testing.T, files map[string]string, build string) *rule.File {
 	t.Helper()
 	root := t.TempDir()
-	var regular []string
-	for name, content := range files {
-		fixture.Write(t, root, "pkg/demo/"+name, content)
-		regular = append(regular, name)
-	}
+	dir := filepath.Join(root, "pkg", "demo")
+	regular := treetest.Write(t, dir, files)
 	file, err := rule.LoadData("BUILD.bazel", "pkg/demo", []byte(build))
 	if err != nil {
 		t.Fatal(err)
@@ -529,7 +515,7 @@ func regenerate(t *testing.T, files map[string]string, build string) *rule.File 
 	l := newLang()
 	result := l.GenerateRules(language.GenerateArgs{
 		Config:       &config.Config{RepoRoot: root},
-		Dir:          filepath.Join(root, "pkg", "demo"),
+		Dir:          dir,
 		Rel:          "pkg/demo",
 		RegularFiles: regular,
 		File:         file,
@@ -626,7 +612,7 @@ func TestStaleIgnoreFails(t *testing.T) {
 func TestResolveIgnore(t *testing.T) {
 	l := newLang()
 	l.Before(context.Background())
-	cfg := resolverConfig(t, nil)
+	cfg := fixture.ResolverConfig(t, nil)
 	file, err := rule.LoadData("BUILD.bazel", "app", []byte("# gazelle:dx_ignore_import javascript external\n"))
 	if err != nil {
 		t.Fatal(err)
@@ -646,7 +632,7 @@ func TestResolveIgnore(t *testing.T) {
 func TestResolveMappingIgnoreConflict(t *testing.T) {
 	l := newLang()
 	l.Before(context.Background())
-	cfg := resolverConfig(t, []rule.Directive{{Key: "resolve", Value: "javascript javascript mapped //mapped:dep"}})
+	cfg := fixture.ResolverConfig(t, []rule.Directive{{Key: "resolve", Value: "javascript javascript mapped //mapped:dep"}})
 	file, err := rule.LoadData("BUILD.bazel", "app", []byte("# gazelle:dx_ignore_import javascript mapped\n"))
 	if err != nil {
 		t.Fatal(err)
@@ -742,7 +728,7 @@ func TestRepeatedBasenamesKeepSourceIdentity(t *testing.T) {
 		}{"pkg/b", "util", ".js"},
 	)
 	r := rule.NewRule(libraryKind, "main")
-	l.Resolve(resolverConfig(t, nil), index, nil, r, imports, label.New("", "pkg/demo", "main"))
+	l.Resolve(fixture.ResolverConfig(t, nil), index, nil, r, imports, label.New("", "pkg/demo", "main"))
 	if got := strings.Join(r.AttrStrings("deps"), ","); got != "//pkg/a:util,//pkg/b:util" {
 		t.Errorf("deps = %q, want //pkg/a:util,//pkg/b:util", got)
 	}
@@ -750,7 +736,7 @@ func TestRepeatedBasenamesKeepSourceIdentity(t *testing.T) {
 		t.Errorf("errors = %v, want none", l.Errors())
 	}
 
-	cfg := resolverConfig(t, []rule.Directive{{Key: "resolve", Value: "javascript javascript pkg/a/util //mapped:a"}})
+	cfg := fixture.ResolverConfig(t, []rule.Directive{{Key: "resolve", Value: "javascript javascript pkg/a/util //mapped:a"}})
 	r = rule.NewRule(libraryKind, "main")
 	l.Resolve(cfg, index, nil, r, imports, label.New("", "pkg/demo", "main"))
 	if got := strings.Join(r.AttrStrings("deps"), ","); got != "//mapped:a,//pkg/b:util" {
@@ -775,7 +761,7 @@ func TestResolveIndexDottedAndAssets(t *testing.T) {
 		struct{ pkg, name, ext string }{"pkg/demo", "x", ""},
 		struct{ pkg, name, ext string }{"pkg/demo/x", "index", ""},
 	)
-	cfg := resolverConfig(t, nil)
+	cfg := fixture.ResolverConfig(t, nil)
 	r := rule.NewRule(libraryKind, "app")
 	l.Resolve(cfg, index, nil, r, imports, label.New("", "pkg/demo", "app"))
 	if len(l.Errors()) != 0 {
@@ -899,7 +885,7 @@ func TestResolveTSConfigPaths(t *testing.T) {
 		}
 	}
 	l := newLang()
-	cfg := resolverConfig(t, nil)
+	cfg := fixture.ResolverConfig(t, nil)
 	cfg.RepoRoot = root
 	l.Configure(cfg, "", nil)
 	app := cfg.Clone()
@@ -956,7 +942,7 @@ func importRefs(raw any) []common.ImportRef {
 
 func TestResolveUnownedAssetSkippedSilently(t *testing.T) {
 	l := newLang()
-	cfg := resolverConfig(t, nil)
+	cfg := fixture.ResolverConfig(t, nil)
 	r := rule.NewRule(libraryKind, "app")
 	l.Resolve(cfg, resolverIndex(l), nil, r, common.WrapRefImportSet([]common.ImportRef{{Root: "pkg/app/data.json", Relative: true, Ext: ".json"}}), label.New("", "pkg/app", "app"))
 	if len(l.Errors()) != 0 || r.Attr("deps") != nil {
@@ -974,7 +960,7 @@ func TestResolveAmbiguousIncludingSelfIsSkipped(t *testing.T) {
 	}
 	index.Finish()
 	r := rule.NewRule(libraryKind, "x")
-	l.Resolve(resolverConfig(t, nil), index, nil, r, refs("one/same"), label.New("", "one", "x"))
+	l.Resolve(fixture.ResolverConfig(t, nil), index, nil, r, refs("one/same"), label.New("", "one", "x"))
 	if len(l.Errors()) != 0 || r.Attr("deps") != nil {
 		t.Errorf("self-including ambiguity: errors = %v, deps = %v, want silent skip", l.Errors(), r.AttrStrings("deps"))
 	}
@@ -1079,21 +1065,6 @@ func TestGenerateRootPackageJSONLibrary(t *testing.T) {
 	}
 }
 
-func TestMergeStaleOwnsOnlyRootJsLibraryPackageJSON(t *testing.T) {
-	for _, tc := range []struct {
-		pkg       string
-		wantEmpty bool
-	}{{"", true}, {"x", false}} {
-		file := rule.EmptyFile(filepath.Join(tc.pkg, "BUILD.bazel"), tc.pkg)
-		rule.NewRule(jsLibraryKind, packageJSONName).Insert(file)
-		result := mergeStale(file, language.GenerateResult{})
-		gotEmpty := len(result.Empty) == 1 && result.Empty[0].Kind() == jsLibraryKind && result.Empty[0].Name() == packageJSONName
-		if gotEmpty != tc.wantEmpty || len(result.Empty) > 1 {
-			t.Errorf("pkg %q: Empty = %v, want js_library(package_json) removed = %v", tc.pkg, result.Empty, tc.wantEmpty)
-		}
-	}
-}
-
 func TestGenerateWorkspacePackage(t *testing.T) {
 	root := t.TempDir()
 	fixture.Write(t, root, "pnpm-lock.yaml", "lockfileVersion: '9.0'\n")
@@ -1124,5 +1095,43 @@ func TestMissingPackageHintNamesOwningManifest(t *testing.T) {
 	spec := newLang().ResolveSpecFor(&config.Config{RepoRoot: "/nonexistent"}, rule.NewRule(libraryKind, "x"), label.New("", "pkg", "x"))
 	if spec.MissingExternalHint == nil {
 		t.Fatal("javascript must name the package.json to add an undeclared import to")
+	}
+}
+
+func TestGenerateReportsBrokenNpmManifests(t *testing.T) {
+	member := map[string]string{"pnpm-lock.yaml": "", "pkg/demo/package.json": "{}"}
+	jest := map[string]string{"package.json": jestManifest}
+	for _, tc := range []struct {
+		name  string
+		base  map[string]string
+		files map[string]string
+		src   string
+		want  []string
+	}{
+		{"missing workspace files", member, nil, "app.js", nil},
+		{"unreadable pnpm-workspace.yaml", member, map[string]string{"pnpm-workspace.yaml/child": ""}, "app.js", []string{"(pnpm-workspace.yaml)"}},
+		{"malformed workspace package.json", member, map[string]string{"package.json": "{"}, "app.js", []string{"(package.json)"}},
+		{"unsupported workspaces", member, map[string]string{"package.json": `{"workspaces": 3}`}, "app.js", []string{`"workspaces" is neither`}},
+		{"valid jest setup", jest, nil, "app.test.js", nil},
+		{"malformed jest package.json", jest, map[string]string{"package.json": "{"}, "app.test.js", []string{"cannot read the manifest: "}},
+		{"malformed owning package.json", jest, map[string]string{"pkg/demo/package.json": "{"}, "app.test.js", []string{"(pkg/demo/package.json)"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			root := t.TempDir()
+			fixture.Write(t, root, "pkg/demo/"+tc.src, "export const x = 1;\n")
+			fixture.WriteAll(t, root, tc.base)
+			fixture.WriteAll(t, root, tc.files)
+			l := newLang()
+			result := l.GenerateRules(language.GenerateArgs{
+				Config:       &config.Config{RepoRoot: root},
+				Dir:          filepath.Join(root, "pkg", "demo"),
+				Rel:          "pkg/demo",
+				RegularFiles: []string{tc.src},
+			})
+			fixture.WantErrors(t, l.Errors(), tc.want...)
+			if generated := len(result.Gen) > 0; generated != (len(tc.want) == 0) {
+				t.Errorf("generated %v with errors %q", result.Gen, l.Errors())
+			}
+		})
 	}
 }

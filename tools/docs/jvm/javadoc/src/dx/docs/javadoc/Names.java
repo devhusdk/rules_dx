@@ -24,13 +24,11 @@ final class Names {
   /** The compiler's type utilities. */
   private final Types types;
 
-  /** Creates a printer that erases types with {@code types}. */
-  /* default */ Names(final Types types) {
+  Names(final Types types) {
     this.types = types;
   }
 
-  /** Prints a type with simple names and its type arguments. */
-  /* default */ String type(final TypeMirror mirror) {
+  String type(final TypeMirror mirror) {
     final TypeKind kind = Model.kindOf(mirror);
     if (kind.isPrimitive()) {
       return kind.name().toLowerCase(Locale.ROOT);
@@ -70,8 +68,7 @@ final class Names {
     return "?";
   }
 
-  /** Prints the type parameters of a declaration, or an empty string. */
-  /* default */ String typeParameters(final List<? extends TypeParameterElement> parameters) {
+  String typeParameters(final List<? extends TypeParameterElement> parameters) {
     if (parameters.isEmpty()) {
       return "";
     }
@@ -101,8 +98,7 @@ final class Names {
     return bounds;
   }
 
-  /** The erased simple name of a type, with arrays written {@code T[]}. */
-  /* default */ String erasedSimple(final TypeMirror mirror) {
+  String erasedSimple(final TypeMirror mirror) {
     final TypeMirror erased = types.erasure(mirror);
     if (Model.isKind(erased, TypeKind.ARRAY)) {
       return erasedSimple(((ArrayType) erased).getComponentType()) + "[]";
@@ -113,8 +109,7 @@ final class Names {
     return type(erased);
   }
 
-  /** The erased qualified name of a type, as used by {@code implements}. */
-  /* default */ String erasedQualified(final TypeMirror mirror) {
+  String erasedQualified(final TypeMirror mirror) {
     final TypeMirror erased = types.erasure(mirror);
     if (Model.isKind(erased, TypeKind.DECLARED)) {
       return Model.qualifiedName((TypeElement) ((DeclaredType) erased).asElement());
@@ -122,8 +117,7 @@ final class Names {
     return erased.toString();
   }
 
-  /** The overload list of a constructor or method. */
-  /* default */ ImmutableList<String> overload(final ExecutableElement executable) {
+  ImmutableList<String> overload(final ExecutableElement executable) {
     final ImmutableList.Builder<String> out = ImmutableList.builder();
     for (final VariableElement parameter : executable.getParameters()) {
       out.add(erasedSimple(parameter.asType()));
@@ -131,8 +125,7 @@ final class Names {
     return out.build();
   }
 
-  /** The qualified name of a symbol, without any overload list. */
-  /* default */ static String qualified(final Element element) {
+  static String qualified(final Element element) {
     if (element instanceof TypeElement type) {
       return type.getQualifiedName().toString();
     }
@@ -147,8 +140,7 @@ final class Names {
     return qualified(owner) + "." + name;
   }
 
-  /** The reader-facing key of a symbol: {@code a.B.m(int,String)}. */
-  /* default */ String key(final Element element) {
+  String key(final Element element) {
     if (element instanceof ExecutableElement executable) {
       return qualified(element) + "(" + String.join(",", overload(executable)) + ")";
     }

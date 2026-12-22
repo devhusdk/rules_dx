@@ -27,6 +27,7 @@ load("//tools/testing:module_srcs.bzl", "module_srcs")
 # gazelle:dx_external maven java/private/deps/scala3_test/maven_install.json dx_scala3_test
 # gazelle:dx_external maven java/private/deps/scalafix/maven_install.json dx_scalafix
 # gazelle:dx_external maven java/private/deps/dokka/maven_install.json dx_dokka
+# gazelle:dx_external maven java/private/deps/pmd/maven_install.json dx_pmd
 # gazelle:exclude gazelle/rust/testdata
 # gazelle:exclude go/tests/fixtures/gotype
 # gazelle:exclude go/private/tools/modfmt
@@ -106,11 +107,9 @@ load("//tools/testing:module_srcs.bzl", "module_srcs")
 # gazelle:exclude cli/depcheck/testdata
 # gazelle:exclude go/private/tools/analysis
 # gazelle:exclude go/tests/fixtures/golint
-# gazelle:exclude cc/private/testdata
 # gazelle:exclude cc/tests/fixtures
 # gazelle:exclude appimage/tests/fixtures
 # gazelle:exclude qt/tests/fixtures
-# gazelle:exclude cc/ide
 # gazelle:exclude deploy/private/symbols/fixture
 # gazelle:exclude lua/private/runtime
 # gazelle:exclude avro/tests/fixtures/closure
@@ -118,7 +117,6 @@ load("//tools/testing:module_srcs.bzl", "module_srcs")
 # gazelle:exclude thrift/tests/fixtures/closure
 # gazelle:exclude thrift/tests/fixtures/naming
 # gazelle:exclude ocaml/tests/fixtures/dune_lib/src
-# gazelle:exclude php/private/tools/digests/bin
 # gazelle:exclude gazelle/cc/testdata
 # gazelle:exclude gazelle/d/testdata
 # gazelle:exclude gazelle/dart/testdata
@@ -254,11 +252,11 @@ load("//tools/testing:module_srcs.bzl", "module_srcs")
 # gazelle:exclude swift/tests/fixtures/hello
 # gazelle:exclude swift/tests/fixtures/rust_link
 # gazelle:exclude d/tests/fixtures/hello
-# gazelle:exclude core/quality/tests/fixtures/strict_preset
 # gazelle:exclude core/quality/tests/fixtures/consumer_policy
 # gazelle:exclude astro/tests/fixtures/app
 # gazelle:exclude astro/tests/fixtures/app_config/configs
 # gazelle:exclude astro/tests/fixtures/app_config/src
+# gazelle:exclude astro/tests/fixtures/app_errors
 # gazelle:exclude astro/tests/fixtures/typecheck
 # gazelle:exclude mdx/tests/fixtures/app
 # gazelle:exclude mdx/tests/fixtures/typecheck
@@ -496,8 +494,10 @@ real_source_target(
         "//docs:cli/commands/audit-update.md",
         "//docs:cli/commands/init.md",
         "//docs:cli/commands/upgrade.md",
+        "//docs:design/layout.md",
         "//docs:github-ci.md",
         "//docs:proxy-and-ca.md",
+        "//docs:remote-cache.md",
         "//docs:tutorial.md",
         "//examples:README.md",
         "LICENSE",
@@ -596,9 +596,9 @@ real_source_target(
         "//core/quality/tests/testdata/spotbugs_owned:BUILD.bazel",
         "//core/quality/tests/testdata/spotbugs_owned:results.bzl",
         "//core/quality/tests/testdata:BUILD.bazel",
-        "//core/quality/tools/python/docstrfmt:BUILD.bazel",
+        "//core/quality/tools/python/docstrfmt_deps:BUILD.bazel",
         "//core/quality/tools/python/pytest_deps:BUILD.bazel",
-        "//core/quality/tools/python/sqlfluff:BUILD.bazel",
+        "//core/quality/tools/python/sqlfluff_deps:BUILD.bazel",
         "//cuda/private/gpu:BUILD.bazel",
         "//cuda/tests/fixtures/cublas:BUILD.bazel",
         "//cuda/tests/fixtures/executable:BUILD.bazel",
@@ -639,6 +639,7 @@ real_source_target(
         "//gazelle/ownership:BUILD.bazel",
         "//gazelle/protobuf/tests/grpc:BUILD.bazel",
         "//gazelle/protobuf/tests/grpc:package_tests.bzl",
+        "//gazelle/protobuf/tests/grpc:protoc_flag_tests.bzl",
         "//gazelle/protobuf/tests/grpc_java:BUILD.bazel",
         "//gazelle/protobuf/tests/roundtrip/api/v1:BUILD.bazel",
         "//gazelle/protobuf/tests/roundtrip/cc_app:BUILD.bazel",
@@ -679,6 +680,7 @@ real_source_target(
         "//go/tests/fixtures/testonly_binary:BUILD.bazel",
         "//haskell/tests/fixtures/coverage:BUILD.bazel",
         "//java/private/jmh:BUILD.bazel",
+        "//rust/tests/fixtures/ambiguous_libs:BUILD.bazel",
         "//rust/tests/fixtures/bench:BUILD.bazel",
         "//rust/tests/fixtures/clippy_graph:BUILD.bazel",
         "//rust/tests/fixtures/clippy_long_type:BUILD.bazel",
@@ -697,6 +699,7 @@ real_source_target(
         "//toolchains/haskell:BUILD.bazel",
         "//toolchains/lua:BUILD.bazel",
         "//toolchains/msix:BUILD.bazel",
+        "//toolchains/ocaml:BUILD.bazel",
         "//toolchains/perl:BUILD.bazel",
         "//toolchains/php:BUILD.bazel",
         "//toolchains/powershell:BUILD.bazel",

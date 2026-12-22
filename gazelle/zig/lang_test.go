@@ -2,13 +2,13 @@ package zig
 
 import (
 	"context"
-	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/devhusdk/rules_dx/gazelle/common"
 	"github.com/devhusdk/rules_dx/gazelle/common/fixture"
+	"github.com/devhusdk/rules_dx/gazelle/common/treetest"
 
 	"github.com/bazel-contrib/bazel-gazelle/v2/label"
 	"github.com/bazel-contrib/bazel-gazelle/v2/rule"
@@ -26,16 +26,7 @@ func generateWithBuild(t *testing.T, lang language.Language, files map[string]st
 	t.Helper()
 	root := t.TempDir()
 	dir := filepath.Join(root, "pkg", "greet")
-	if err := os.MkdirAll(dir, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	var regular []string
-	for name, content := range files {
-		if err := os.WriteFile(filepath.Join(dir, name), []byte(content), 0o644); err != nil {
-			t.Fatal(err)
-		}
-		regular = append(regular, name)
-	}
+	regular := treetest.Write(t, dir, files)
 	args := language.GenerateArgs{
 		Config:       &config.Config{RepoRoot: root},
 		Dir:          dir,
@@ -225,13 +216,7 @@ func resolveWith(t *testing.T, libs map[string]*rule.Rule, imports []string) (*r
 	t.Helper()
 	lang := NewLanguage()
 	lang.(*zigLang).Before(context.Background())
-	cfg := config.New()
-	resolver := &resolve.Configurer{}
-	resolver.RegisterFlags(nil, "update", cfg)
-	if err := resolver.CheckFlags(nil, cfg); err != nil {
-		t.Fatal(err)
-	}
-	resolver.Configure(cfg, "", &rule.File{})
+	cfg := fixture.ResolverConfig(t, nil)
 	index := resolve.NewRuleIndex(func(*rule.Rule, string) resolve.Resolver { return lang })
 	for pkg, lib := range libs {
 		f := rule.EmptyFile(filepath.Join(pkg, "BUILD.bazel"), pkg)
@@ -314,4 +299,19 @@ func TestGenerateTestSourcesGetTestRule(t *testing.T) {
 	if test.Kind() != TestKind || test.Name() != "greet_test" || test.AttrString("main") != "greet_test.zig" {
 		t.Errorf("test = %s(%s) main=%q, want zig_test(greet_test) main=greet_test.zig", test.Kind(), test.Name(), test.AttrString("main"))
 	}
+}
+
+func TestGenerateReportsAnUnreadableManifest(t *testing.T) {
+	fixture.CheckReads(t, NewLanguage, ManifestFile, func(t *testing.T) language.GenerateArgs {
+		return fixture.Args(t, "", map[string]string{
+			ManifestFile: ".{ .name = .demo }\n",
+			"root.zig":   "pub fn f() void {}\n",
+		}, []string{ManifestFile, "root.zig"})
+	})
+}
+
+func TestGenerateIgnoresTheManifestOfAPackageWithoutSources(t *testing.T) {
+	lang := NewLanguage()
+	fixture.GenerateAt(t, lang, "", map[string]string{ManifestFile + "/file": "", "docs.md": ""}, []string{ManifestFile, "docs.md"})
+	fixture.WantRefusals(t, lang, nil)
 }

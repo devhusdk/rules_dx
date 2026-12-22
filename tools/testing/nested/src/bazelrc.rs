@@ -82,6 +82,7 @@ pub fn bazelrc(config: &Config, repository_cache: &Path) -> String {
                     size(budget.downloads)
                 ),
             ]);
+            text.push_str("common --repo_contents_cache_gc_idle_delay=1s\n");
             text.push_str("common --experimental_repository_cache_gc_idle_delay=1s\n");
         }
         None => text.push_str("common --disk_cache=\n"),
@@ -95,7 +96,6 @@ pub fn bazelrc(config: &Config, repository_cache: &Path) -> String {
         "common --repository_cache={}\n",
         slashed(repository_cache)
     )]);
-    text.push_str("common --repo_env=BAZEL_HTTP_RULES_URLS_AS_DEFAULT_CANONICAL_ID=0\n");
     text.push_str("build --spawn_strategy=local\n");
     if config.windows_symlinks == Some(WindowsSymlinks::Off) {
         text.extend([format!(

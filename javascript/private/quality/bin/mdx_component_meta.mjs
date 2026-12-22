@@ -1,7 +1,22 @@
 import fs from "node:fs";
 import { createRequire } from "node:module";
 import path from "node:path";
-import { Failure, byName, clean, installLoadGuard, parseArgs, posix, readConfig, relative, run, writeMeta } from "./component_meta_common.mjs";
+import {
+  Failure,
+  byName,
+  checkTypes,
+  clean,
+  componentNames,
+  docTags,
+  docText,
+  entryFile,
+  installLoadGuard,
+  parseArgs,
+  readConfig,
+  relative,
+  run,
+  writeMeta,
+} from "./component_meta_common.mjs";
 
 function esmBlocks(node, out) {
   if (node.type === "mdxjsEsm") {
@@ -72,7 +87,7 @@ function virtualSource(text, blocks) {
   return out;
 }
 
-function exportsOf(ts, options, file, content, entry) {
+function exportsOf(ts, options, { file, content, entry }) {
   const host = ts.createCompilerHost(options, true);
   const read = host.readFile.bind(host);
   const sourceFile = host.getSourceFile.bind(host);
@@ -82,16 +97,11 @@ function exportsOf(ts, options, file, content, entry) {
     name === file ? ts.createSourceFile(name, content, options.target ?? ts.ScriptTarget.ES2022, true, ts.ScriptKind.JS) : sourceFile(name, ...rest);
   const program = ts.createProgram([file], options, host);
   const source = program.getSourceFile(file);
-  const diagnostics = [...program.getSyntacticDiagnostics(source), ...program.getSemanticDiagnostics(source)].filter(
-    (d) => d.category === ts.DiagnosticCategory.Error,
-  );
-  if (diagnostics.length > 0) {
-    const lines = diagnostics.map((d) => {
-      const line = d.start === undefined ? 1 : source.getLineAndCharacterOfPosition(d.start).line + 1;
-      return `${entry}:${line}: TS${d.code}: ${ts.flattenDiagnosticMessageText(d.messageText, "\n")}`;
-    });
-    throw new Failure(2, lines.join("\n"));
-  }
+  checkTypes(ts, program, {
+    source,
+    entry,
+    lineAt: (start) => (start === undefined ? 1 : source.getLineAndCharacterOfPosition(start).line + 1),
+  });
   const checker = program.getTypeChecker();
   const module = checker.getSymbolAtLocation(source);
   if (!module) {
@@ -107,9 +117,9 @@ function exportsOf(ts, options, file, content, entry) {
     const type = declaration ? checker.getTypeOfSymbolAtLocation(target, declaration) : checker.getDeclaredTypeOfSymbol(target);
     found.push({
       name: symbol.name,
-      description: clean(ts.displayPartsToString(target.getDocumentationComment(checker))),
+      description: docText(ts, checker, target),
       type: clean(checker.typeToString(type, undefined, ts.TypeFormatFlags.NoTruncation)),
-      tags: target.getJsDocTags(checker).map((t) => ({ name: t.name, text: clean(ts.displayPartsToString(t.text)) })),
+      tags: docTags(ts, checker, target),
       callable: type.getCallSignatures().length > 0,
       line: declaration ? source.getLineAndCharacterOfPosition(declaration.getStart(source)).line + 1 : 1,
     });
@@ -135,15 +145,12 @@ async function main() {
   const plugins = [remarkFrontmatter];
 
   const components = [];
-  const seen = new Set();
+  const componentName = componentNames();
   for (const entry of args.entries) {
-    const file = posix(path.resolve(entry));
-    if (!fs.existsSync(file)) {
-      throw new Failure(2, `entry ${entry} does not exist`);
-    }
+    const file = entryFile(entry);
     const text = fs.readFileSync(file, "utf8");
     try {
-      await mdx.compile({ path: file, value: text }, { remarkPlugins: plugins });
+      mdx.compileSync({ path: file, value: text }, { remarkPlugins: plugins });
     } catch (error) {
       throw new Failure(2, `${entry}:${error.line ?? 1}: ${error.reason ?? error.message}`);
     }
@@ -152,13 +159,9 @@ async function main() {
     const reads = new Map();
     propReads(expressions(tree, []), reads);
 
-    const name = path.basename(entry).replace(/\.[^.]+$/, "");
-    if (seen.has(name)) {
-      throw new Failure(2, `${entry}: duplicate component name ${name}`);
-    }
-    seen.add(name);
+    const name = componentName(entry);
     const rel = relative(file, cwd);
-    const exposed = exportsOf(ts, options, `${file}.js`, virtualSource(text, blocks), entry).map(({ line, ...rest }) => ({ ...rest, file: rel, line }));
+    const exposed = exportsOf(ts, options, { file: `${file}.js`, content: virtualSource(text, blocks), entry }).map(({ line, ...rest }) => ({ ...rest, file: rel, line }));
     components.push({
       name,
       display_name: path.basename(entry),

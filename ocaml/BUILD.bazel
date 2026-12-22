@@ -13,8 +13,6 @@ exports_files([
 
 toolchain_type(name = "toolchain_type")
 
-toolchain_type(name = "profile_toolchain_type")
-
 toolchain_type(name = "exec_toolchain_type")
 
 alias(

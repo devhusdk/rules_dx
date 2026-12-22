@@ -7,6 +7,8 @@ load("@rules_shell//shell/toolchains:sh_toolchain.bzl", "sh_toolchain")
 load("//core:platform_analysistest.bzl", "platform_analysistest")
 load("//core:rlocation.bzl", "rlocation_path")
 
+visibility(["//astro/tests/fixtures/app_config", "//svelte/tests/fixtures/app", "//typescript/tests/fixtures/hello"])
+
 def _bin_relative(ctx, file):
     return file.path[len(ctx.bin_dir.path) + 1:]
 
@@ -22,7 +24,7 @@ def _windows_launcher_impl(ctx):
         "if defined RUNFILES_MANIFEST_FILE if exist \"%RUNFILES_MANIFEST_FILE%\" goto run\r\n",
         "set \"RUNFILES_MANIFEST_FILE=%~f0.runfiles_manifest\"\r\n",
         "if exist \"%~f0.runfiles\\MANIFEST\" set \"RUNFILES_MANIFEST_FILE=%~f0.runfiles\\MANIFEST\"\r\n",
-        "if exist \"%RUNFILES_MANIFEST_FILE%\" goto run\r\nset \"RUNFILES_MANIFEST_FILE=\"\r\nset \"RUNFILES_DIR=%~f0.runfiles\"\r\n",
+        "if exist \"%RUNFILES_MANIFEST_FILE%\" goto run\r\nset \"RUNFILES_MANIFEST_FILE=\"\r\nif exist \"%~f0.runfiles\" set \"RUNFILES_DIR=%~f0.runfiles\"\r\n",
     ]:
         asserts.true(env, line in content, "missing line: " + line)
     asserts.equals(env, 1, content.count("set \"RUNFILES_DIR="), "RUNFILES_DIR is set only on the fallback that unsets RUNFILES_MANIFEST_FILE: " + content)
@@ -44,7 +46,7 @@ def _windows_launcher_impl(ctx):
 
 windows_launcher_test = platform_analysistest(
     _windows_launcher_impl,
-    attrs = {"tool": attr.label(default = "@npm_typescript//:tsc", executable = True, cfg = "target")},
+    attrs = {"tool": attr.label(default = "//javascript/private/quality/typescript:tsc", executable = True, cfg = "target")},
 )
 
 _STUB_TOOLCHAINS = [
@@ -89,12 +91,12 @@ def _default_select_impl(ctx):
 
 default_select_test = platform_analysistest(
     _default_select_impl,
-    attrs = {"tool": attr.label(default = "@npm_typescript//:tsc", executable = True, cfg = "target")},
+    attrs = {"tool": attr.label(default = "//javascript/private/quality/typescript:tsc", executable = True, cfg = "target")},
     config_settings = {"//command_line_option:platforms": str(Label("//tools/platforms:linux_x86_64"))},
 )
 
 _CASES = [
-    ("tsc", "//typescript/private:tsc", "@npm_typescript//:tsc"),
+    ("tsc", "//typescript/private:tsc", "//javascript/private/quality/typescript:tsc"),
     ("svelte_tsc", "//javascript/private/quality/bin:svelte_tsc_tool", "//javascript/private/quality/bin:svelte_tsc"),
     ("protoc_gen_es", "//javascript/private/quality/bin:protoc_gen_es_tool", "//javascript/private/quality/bin:protoc_gen_es"),
     ("typedoc", "//javascript/private/quality/bin:typedoc_tool", "//javascript/private/quality/bin:typedoc"),
@@ -123,7 +125,7 @@ def ts_project_tool_tests(name, project):
     for tool in ["tsc", "validator"]:
         prefix = "{}_{}".format(name, tool)
         alias = ":{}_{}".format(project, tool)
-        upstream = Label("@npm_typescript//:" + tool)
+        upstream = Label("//javascript/private/quality/typescript:" + tool)
         windows_launcher_test(name = prefix + "_windows_launcher", target_under_test = alias + "_windows", tool = upstream, size = "small")
         windows_select_test(
             name = prefix + "_windows_select",

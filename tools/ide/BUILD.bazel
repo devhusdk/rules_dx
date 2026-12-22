@@ -5,14 +5,6 @@ load("//tools/visibility:visibility.bzl", "VIS_TOOLS")
 
 package(default_visibility = VIS_TOOLS)
 
-exports_files(
-    [
-        "ide_acquisition.bzl",
-        "ide_tool.bzl",
-    ],
-    visibility = VIS_TOOLS,
-)
-
 rust_binary(
     name = "ide_acquisition_check",
     testonly = True,
@@ -45,6 +37,7 @@ rust_test(
     deps = [
         "//cc/private/tools/context:cc_context",
         "//cli/test_scratch:dx_test_scratch",
+        "//cli/test_wait:dx_test_wait",
         "//tools/testing:dx_testing",
         "//tools/testing/lsp:dx_lsp",
         "@dx_crates//serde_json",
@@ -63,6 +56,7 @@ rust_test(
     },
     deps = [
         "//cli/test_scratch:dx_test_scratch",
+        "//cli/test_wait:dx_test_wait",
         "//tools/testing:dx_testing",
         "//tools/testing/lsp:dx_lsp",
         "@dx_crates//serde_json",

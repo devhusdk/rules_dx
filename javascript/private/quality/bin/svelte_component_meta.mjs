@@ -4,36 +4,24 @@ import path from "node:path";
 import {
   Failure,
   byName,
+  checkTypes,
   clean,
+  componentNames,
+  entryFile,
   installLoadGuard,
   lineOf,
   parseArgs,
   posix,
+  propDefaults,
+  propMember,
   readConfig,
   relative,
   run,
+  toolVersion,
   writeMeta,
 } from "./component_meta_common.mjs";
 
 const SHIMS = ["svelte-shims-v4.d.ts", "svelte-jsx-v4.d.ts"];
-
-function readVersion(require, name) {
-  return JSON.parse(fs.readFileSync(require.resolve(`${name}/package.json`), "utf8")).version;
-}
-
-function unwrap(text) {
-  if (!text.startsWith("(") || !text.endsWith(")")) {
-    return text;
-  }
-  let depth = 0;
-  for (let i = 0; i < text.length - 1; i++) {
-    depth += text[i] === "(" ? 1 : text[i] === ")" ? -1 : 0;
-    if (depth === 0) {
-      return text;
-    }
-  }
-  return text.slice(1, -1);
-}
 
 function errorLine(error) {
   return error?.start?.line ?? error?.loc?.line ?? 0;
@@ -48,8 +36,8 @@ async function main() {
   const { svelte2tsx } = await import("svelte2tsx");
   const { TraceMap, originalPositionFor } = await import("@jridgewell/trace-mapping");
   const tools = {
-    svelte: readVersion(require, "svelte"),
-    svelte2tsx: readVersion(require, "svelte2tsx"),
+    svelte: toolVersion("svelte"),
+    svelte2tsx: toolVersion("svelte2tsx"),
     typescript: ts.version,
   };
 
@@ -78,10 +66,7 @@ async function main() {
 
   const files = [];
   for (const entry of args.entries) {
-    const file = posix(path.resolve(entry));
-    if (!fs.existsSync(file)) {
-      throw new Failure(2, `entry ${entry} does not exist`);
-    }
+    const file = entryFile(entry);
     generate(file, entry);
     files.push({ entry, file });
   }
@@ -105,7 +90,7 @@ async function main() {
   host.resolveModuleNames = (names, containing) =>
     names.map((name) => {
       if (name.endsWith(".svelte")) {
-        const target = posix(path.resolve(path.dirname(containing), name)) + ".ts";
+        const target = `${posix(path.resolve(path.dirname(containing), name))}.ts`;
         return isGenerated(target) ? { resolvedFileName: target, extension: ts.Extension.Ts } : undefined;
       }
       return ts.resolveModuleName(name, containing, options, host).resolvedModule;
@@ -137,44 +122,14 @@ async function main() {
     return { file: shown, line: lineOf(sourceCache.get(item.fileName), start) };
   }
 
-  function defaultsOf(item) {
-    const found = new Map();
-    const visit = (node) => {
-      if (
-        ts.isVariableDeclaration(node) &&
-        ts.isObjectBindingPattern(node.name) &&
-        node.initializer &&
-        ts.isCallExpression(node.initializer) &&
-        node.initializer.expression.getText(item) === "$props"
-      ) {
-        for (const element of node.name.elements) {
-          if (element.initializer) {
-            found.set((element.propertyName ?? element.name).getText(item), clean(element.initializer.getText(item)));
-          }
-        }
-      }
-      ts.forEachChild(node, visit);
-    };
-    visit(item);
-    return found;
-  }
-
   const components = [];
-  const seen = new Set();
+  const componentName = componentNames();
   for (const { entry, file } of files) {
     const item = program.getSourceFile(`${file}.ts`);
     if (!item) {
       throw new Failure(2, `${entry}: not part of the type-checked program`);
     }
-    const diagnostics = [...program.getSyntacticDiagnostics(item), ...program.getSemanticDiagnostics(item)].filter(
-      (d) => d.category === ts.DiagnosticCategory.Error,
-    );
-    if (diagnostics.length > 0) {
-      const lines = diagnostics.map(
-        (d) => `${entry}:${original(item, d.start ?? 0)}: TS${d.code}: ${ts.flattenDiagnosticMessageText(d.messageText, "\n")}`,
-      );
-      throw new Failure(2, lines.join("\n"));
-    }
+    checkTypes(ts, program, { source: item, entry, lineAt: (start = 0) => original(item, start) });
     const moduleSymbol = checker.getSymbolAtLocation(item);
     const exported = moduleSymbol && checker.getExportsOfModule(moduleSymbol).find((s) => s.name === "default");
     const signature =
@@ -187,36 +142,23 @@ async function main() {
       throw new Failure(2, `${entry}: only Svelte 5 components with $props() are supported`);
     }
     const propsType = checker.getTypeOfSymbol(propsParameter);
-    const defaults = defaultsOf(item);
+    const defaults = propDefaults(ts, item, (node) => ts.isCallExpression(node) && node.expression.getText(item) === "$props");
     const props = [];
     const slots = [];
     for (const symbol of checker.getPropertiesOfType(propsType)) {
       if (symbol.name.startsWith("$$")) {
         continue;
       }
-      const text = checker.typeToString(checker.getTypeOfSymbol(symbol), undefined, ts.TypeFormatFlags.NoTruncation);
-      const type = symbol.flags & ts.SymbolFlags.Optional ? unwrap(text.replace(/ \| undefined$/, "")) : text;
       const declaration = symbol.declarations?.[0];
       const where = declaration ? locate(declaration) : { file: "", line: 0 };
-      const member = {
-        name: symbol.name,
-        description: clean(ts.displayPartsToString(symbol.getDocumentationComment(checker))),
-        type: clean(type),
-        tags: symbol.getJsDocTags(checker).map((t) => ({ name: t.name, text: clean(ts.displayPartsToString(t.text)) })),
-        file: where.file,
-        line: where.line,
-      };
-      if (/^Snippet(<|$)/.test(type)) {
+      const { member, required } = propMember(ts, checker, symbol, where);
+      if (/^Snippet(<|$)/.test(member.type)) {
         slots.push(member);
       } else {
-        props.push({ ...member, required: (symbol.flags & ts.SymbolFlags.Optional) === 0, default: defaults.get(symbol.name) ?? null });
+        props.push({ ...member, required, default: defaults.get(symbol.name) ?? null });
       }
     }
-    const name = path.basename(entry).replace(/\.[^.]+$/, "");
-    if (seen.has(name)) {
-      throw new Failure(2, `${entry}: duplicate component name ${name}`);
-    }
-    seen.add(name);
+    const name = componentName(entry);
     components.push({
       name,
       display_name: path.basename(entry),

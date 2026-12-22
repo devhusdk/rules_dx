@@ -2,30 +2,26 @@ package common
 
 import (
 	"encoding/json"
+	"errors"
 	"path"
 	"path/filepath"
 
 	"github.com/bazel-contrib/bazel-gazelle/v2/rule"
+	"github.com/bazelbuild/bazel-gazelle/config"
 )
 
 var npmManifestFile = ManifestName("npm")
 
-func OwningPackageJSON(repoRoot, pkg string) string {
-	for dir := pkg; ; dir = path.Dir(dir) {
-		if dir == "." {
-			dir = ""
-		}
-		if HasFile(repoRoot, path.Join(dir, npmManifestFile)) {
-			return path.Join(dir, npmManifestFile)
-		}
-		if dir == "" {
-			return ""
-		}
+func OwningPackageJSON(c *config.Config, pkg string) string {
+	dir, ok := NearestDir(c, pkg, npmManifestFile)
+	if !ok {
+		return ""
 	}
+	return path.Join(dir, npmManifestFile)
 }
 
-func NpmMissingHint(repoRoot, pkg, name string) string {
-	owner := OwningPackageJSON(repoRoot, pkg)
+func NpmMissingHint(c *config.Config, pkg, name string) string {
+	owner := OwningPackageJSON(c, pkg)
 	if owner == "" {
 		owner = npmManifestFile
 	}
@@ -36,46 +32,65 @@ type packageJSON struct {
 	Type            string                     `json:"type"`
 	Dependencies    map[string]json.RawMessage `json:"dependencies"`
 	DevDependencies map[string]json.RawMessage `json:"devDependencies"`
+	Workspaces      workspaceGlobs             `json:"workspaces"`
+	err             error
 }
 
-func readPackageJSON(repoRoot, rel string) (packageJSON, bool) {
-	var pkg packageJSON
-	data, err := ReadSource(filepath.Join(repoRoot, filepath.FromSlash(rel)))
-	if err != nil || json.Unmarshal(data, &pkg) != nil {
-		return pkg, false
+type workspaceGlobs []string
+
+func (w *workspaceGlobs) UnmarshalJSON(data []byte) error {
+	var list []string
+	if json.Unmarshal(data, &list) == nil {
+		*w = list
+		return nil
 	}
-	return pkg, true
+	var obj struct {
+		Packages []string `json:"packages"`
+	}
+	if json.Unmarshal(data, &obj) != nil {
+		return errors.New(`"workspaces" is neither a list of globs nor an object with a "packages" list`)
+	}
+	*w = obj.Packages
+	return nil
 }
 
-func IsESMPackage(repoRoot, pkg string) bool {
-	owner := OwningPackageJSON(repoRoot, pkg)
+func readPackageJSON(c *config.Config, rel string) (packageJSON, error) {
+	pkg := Cached(c, "package.json", rel, func() (pkg packageJSON) {
+		pkg.err = ReadManifest(c.RepoRoot, rel, func(content []byte) error { return json.Unmarshal(content, &pkg) })
+		return pkg
+	})
+	return pkg, pkg.err
+}
+
+func IsESMPackage(c *config.Config, pkg string) (bool, error) {
+	owner := OwningPackageJSON(c, pkg)
 	if owner == "" {
-		return false
+		return false, nil
 	}
-	p, _ := readPackageJSON(repoRoot, owner)
-	return p.Type == "module"
+	p, err := readPackageJSON(c, owner)
+	return err == nil && p.Type == "module", err
 }
 
-func RootDeclares(repoRoot string, names ...string) bool {
-	p, ok := readPackageJSON(repoRoot, npmManifestFile)
-	if !ok {
-		return false
+func RootDeclares(c *config.Config, names ...string) (bool, error) {
+	p, err := readPackageJSON(c, npmManifestFile)
+	if err != nil {
+		return false, err
 	}
 	for _, name := range names {
 		_, dep := p.Dependencies[name]
 		_, dev := p.DevDependencies[name]
 		if !dep && !dev {
-			return false
+			return false, nil
 		}
 	}
-	return true
+	return true, nil
 }
 
 var JestConfigs = []string{"jest.config.js", "jest.config.mjs", "jest.config.cjs", "jest.config.json"}
 
-func JestConfig(repoRoot, pkg string) string {
+func JestConfig(c *config.Config, pkg string) string {
 	for _, name := range JestConfigs {
-		if HasFile(repoRoot, path.Join(pkg, name)) {
+		if IsFile(c, path.Join(pkg, name)) {
 			return name
 		}
 	}
@@ -92,11 +107,19 @@ type JestSetup struct {
 	config string
 }
 
-func NewJestSetup(repoRoot, pkg string) (*JestSetup, string) {
-	if !RootDeclares(repoRoot, "jest-cli", "jest-junit") {
-		return nil, `add "jest-cli" and "jest-junit" to devDependencies in ` + npmManifestFile
+func NewJestSetup(c *config.Config, pkg string) (*JestSetup, error) {
+	declared, err := RootDeclares(c, "jest-cli", "jest-junit")
+	if err != nil {
+		return nil, err
 	}
-	return &JestSetup{esm: IsESMPackage(repoRoot, pkg), config: JestConfig(repoRoot, pkg)}, ""
+	if !declared {
+		return nil, errors.New(`add "jest-cli" and "jest-junit" to devDependencies in ` + npmManifestFile)
+	}
+	esm, err := IsESMPackage(c, pkg)
+	if err != nil {
+		return nil, err
+	}
+	return &JestSetup{esm: esm, config: JestConfig(c, pkg)}, nil
 }
 
 func (s *JestSetup) Apply(r *rule.Rule) {
@@ -110,44 +133,26 @@ func (s *JestSetup) Apply(r *rule.Rule) {
 	}
 }
 
-func NearestTSConfig(repoRoot, rel string) string {
-	for dir := rel; ; dir = path.Dir(dir) {
-		if dir == "." {
-			dir = ""
-		}
-		if HasFile(repoRoot, path.Join(dir, "tsconfig.json")) {
-			if dir == rel {
-				return ":tsconfig"
-			}
-			return "//" + dir + ":tsconfig"
-		}
-		if dir == "" {
-			return ""
-		}
+func NearestTSConfig(c *config.Config, rel string) string {
+	dir, ok := NearestDir(c, rel, "tsconfig.json")
+	switch {
+	case !ok:
+		return ""
+	case dir == rel:
+		return ":tsconfig"
 	}
+	return "//" + dir + ":tsconfig"
 }
 
-func TSConfigParents(repoRoot, rel string) ([]string, error) {
-	data, err := ReadSource(filepath.Join(repoRoot, filepath.FromSlash(rel), "tsconfig.json"))
+func TSConfigParents(c *config.Config, rel string) ([]string, error) {
+	repoRoot, configDir := c.RepoRoot, filepath.Join(c.RepoRoot, filepath.FromSlash(rel))
+	doc, err := readTSConfig(c, filepath.Join(configDir, "tsconfig.json"))
 	if err != nil {
 		return nil, err
 	}
-	var raw struct {
-		Extends json.RawMessage `json:"extends"`
-	}
-	if err := unmarshalJSONC(data, &raw); err != nil {
-		return nil, err
-	}
-	var list []string
-	var one string
-	if json.Unmarshal(raw.Extends, &one) == nil {
-		list = []string{one}
-	} else {
-		_ = json.Unmarshal(raw.Extends, &list)
-	}
 	var out []string
-	for _, ext := range list {
-		base, ok := pathExtendsBase(filepath.Join(repoRoot, filepath.FromSlash(rel)), ext)
+	for _, ext := range doc.extends {
+		base, ok := pathExtendsBase(configDir, ext)
 		if !ok {
 			continue
 		}

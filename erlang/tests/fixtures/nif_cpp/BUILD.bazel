@@ -72,7 +72,7 @@ erlang_eunit_test(
     name = "eunit",
     compiled_suites = [":test_modules"],
     target = ":test_erlang_app",
-    test_env = {"DX_CPP_PORT": "$(location //erlang/tests/fixtures/nif_cpp/c_src:dx_cpp_port)"},
+    test_env = {"DX_CPP_PORT": "$(execpath //erlang/tests/fixtures/nif_cpp/c_src:dx_cpp_port)"},
     tools = ["//erlang/tests/fixtures/nif_cpp/c_src:dx_cpp_port"],
     visibility = ["//erlang/tests/fixtures/runtime:__pkg__"],
 )

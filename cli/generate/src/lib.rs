@@ -12,14 +12,13 @@ pub use dx_tool_configs as tools_gen;
 use alloc::collections::{BTreeMap, BTreeSet};
 
 pub use crate::references::dx_paths;
-pub use crate::sync::{SyncError, SyncReport, plan, plan_with, sync};
+pub use crate::sync::{SyncError, SyncReport, plan, plan_with, sync, sync_files};
 use dx_config::{DxConfig, SelectionProblem};
+use dx_path::state;
 
 use crate::tools_gen::{TOOL_CONFIGS, ToolConfig};
 
-pub const GITLEAKS_BASE_PATH: &str = ".dx/config/gitleaks/base.toml";
-
-const GITLEAKS_CONFIG: &str = include_str!("../../../core/quality/configs/gitleaks/config.toml");
+pub type ShippedConfigs<'configs> = &'configs [(&'configs str, &'configs str)];
 
 pub const POLICY_LABEL: &str = "//.dx:policy";
 
@@ -51,7 +50,6 @@ const FLAGGED_TOOLS: &[(&str, &[&str])] = &[
     ("dscanner", &[]),
     ("elvis", &[]),
     ("erlfmt", &[]),
-    ("errcheck", &[]),
     ("eslint", &[]),
     ("fantomas", &[]),
     ("flatc", &[]),
@@ -59,9 +57,9 @@ const FLAGGED_TOOLS: &[(&str, &[&str])] = &[
     ("fsharplint", &[]),
     ("gersemi", &[]),
     ("gofumpt", &[]),
+    ("golint", &["errcheck", "govet", "staticcheck"]),
     ("google_java_format", &[]),
     ("gotype", &[]),
-    ("govet", &[]),
     ("gplint", &[]),
     ("graphql_eslint", &[]),
     ("hadolint", &[]),
@@ -109,7 +107,6 @@ const FLAGGED_TOOLS: &[(&str, &[&str])] = &[
     ("sorbet", &[]),
     ("spotbugs", &[]),
     ("sqlfluff", &[]),
-    ("staticcheck", &[]),
     ("stylelint", &[]),
     ("stylua", &[]),
     ("swift_format", &[]),
@@ -159,6 +156,8 @@ pub enum GenerateError {
         build: String,
         source: dx_merge::Error,
     },
+    #[error("no shipped config `{path}`")]
+    MissingConfig { path: String },
     #[error(
         "{build} exports `{file}` with visibility [{visibility}], which //.dx cannot see; \
          add \"//.dx:__pkg__\" to that visibility"
@@ -184,13 +183,27 @@ pub enum GenerateError {
     Selection(#[from] SelectionProblem),
 }
 
-struct Tool {
+struct Tool<'configs> {
     config: &'static ToolConfig,
+    shipped: &'configs str,
 }
 
-impl Tool {
-    fn base(&self) -> Option<String> {
-        base_path(self.config).map(|path| path.replacen(".dx/", "", 1))
+impl<'configs> Tool<'configs> {
+    fn new(
+        config: &'static ToolConfig,
+        configs: ShippedConfigs<'configs>,
+    ) -> Result<Self, GenerateError> {
+        let shipped = match config.shipped {
+            "" => "",
+            path => configs
+                .iter()
+                .find(|entry| entry.0 == path)
+                .map(|entry| entry.1)
+                .ok_or_else(|| GenerateError::MissingConfig {
+                    path: path.to_owned(),
+                })?,
+        };
+        Ok(Self { config, shipped })
     }
 
     fn root_file<'input>(&self, root_files: &'input BTreeSet<String>) -> Option<&'input str> {
@@ -200,9 +213,15 @@ impl Tool {
 
 #[must_use]
 #[inline]
+pub fn bases_dir() -> String {
+    format!("{}/{}", state::LOCAL_DIR, state::CONFIG)
+}
+
+#[must_use]
+#[inline]
 pub fn base_path(config: &ToolConfig) -> Option<String> {
     (config.kind == "file" && config.ships_config && !config.ext.is_empty())
-        .then(|| format!(".dx/config/{}/base.{}", config_dir(config), config.ext))
+        .then(|| format!("{}/{}/base.{}", bases_dir(), config_dir(config), config.ext))
 }
 
 #[must_use]
@@ -293,7 +312,10 @@ pub fn bound_configs(
 }
 
 #[inline]
-pub fn render(inputs: &Inputs) -> Result<BTreeMap<String, Vec<u8>>, GenerateError> {
+pub fn render(
+    inputs: &Inputs,
+    configs: ShippedConfigs<'_>,
+) -> Result<BTreeMap<String, Vec<u8>>, GenerateError> {
     let selection = dx_config::effective(inputs.config.as_ref())?;
     let detected = with_named(inputs.config.as_ref(), &inputs.families);
     let selected = selected_tools(&selection, &detected);
@@ -306,27 +328,20 @@ pub fn render(inputs: &Inputs) -> Result<BTreeMap<String, Vec<u8>>, GenerateErro
         })
         .map(|(id, family)| (id.as_str(), family))
         .collect();
-    let mut tools: Vec<Tool> = TOOL_CONFIGS
+    let mut tools: Vec<Tool<'_>> = TOOL_CONFIGS
         .iter()
         .filter(|config| selected.contains(config.id))
-        .map(|config| Tool { config })
-        .collect();
+        .map(|config| Tool::new(config, configs))
+        .collect::<Result<_, _>>()?;
     tools.sort_by_key(|tool| tool.config.id);
 
     let mut out = BTreeMap::new();
     for tool in &tools {
-        if let Some(base) = tool.base() {
-            let _unused2 = out.insert(
-                format!(".dx/{base}"),
-                tool.config.shipped.as_bytes().to_vec(),
-            );
+        if let Some(base) = base_path(tool.config) {
+            let _unused2 = out.insert(base, tool.shipped.as_bytes().to_vec());
         }
     }
-    let _unused3 = out.insert(
-        GITLEAKS_BASE_PATH.to_owned(),
-        GITLEAKS_CONFIG.as_bytes().to_vec(),
-    );
-    let bound: Vec<(&Tool, &str)> = tools
+    let bound: Vec<(&Tool<'_>, &str)> = tools
         .iter()
         .filter(|tool| !tool.config.suffixes.is_empty())
         .filter_map(|tool| Some((tool, tool.root_file(&inputs.root_files)?)))
@@ -365,7 +380,7 @@ pub fn render(inputs: &Inputs) -> Result<BTreeMap<String, Vec<u8>>, GenerateErro
         .map(String::as_str);
     exports.extend(clippy_toml);
     let _unused5 = out.insert(
-        ".dx/BUILD.bazel".to_owned(),
+        sync::DX_BUILD.to_owned(),
         dx_build(&inputs.repo, &families, &selection.disabled, &bound, &data).into_bytes(),
     );
     let _unused6 = out.insert(
@@ -405,7 +420,7 @@ fn dx_build(
     repo: &str,
     families: &BTreeMap<&str, &dx_config::FamilySelection>,
     disabled: &BTreeSet<String>,
-    bound: &[(&Tool, &str)],
+    bound: &[(&Tool<'_>, &str)],
     referenced: &BTreeMap<&str, Vec<String>>,
 ) -> String {
     let mut text = String::from(
@@ -425,14 +440,9 @@ fn dx_build(
     .unwrap_or_default();
     for entry in bound {
         let (tool, file) = (&entry.0, &entry.1);
-        let mut data: Vec<String> = tool.base().into_iter().collect();
-        data.extend(
-            referenced
-                .get(tool.config.id)
-                .into_iter()
-                .flatten()
-                .cloned(),
-        );
+        let data = referenced
+            .get(tool.config.id)
+            .map_or(&[][..], Vec::as_slice);
         writeln!(
             text,
             "\ndx_tool_config(\n    name = \"{id}\",\n    src = \"//:{file}\",",
@@ -440,7 +450,7 @@ fn dx_build(
         )
         .unwrap_or_default();
         if !data.is_empty() {
-            writeln!(text, "    data = {},", list(&data, 4)).unwrap_or_default();
+            writeln!(text, "    data = {},", list(data, 4)).unwrap_or_default();
         }
         writeln!(text, "    tool = \"{}\",\n)", tool.config.id).unwrap_or_default();
     }
@@ -496,10 +506,10 @@ fn dx_build(
 
 fn bazelrc(
     repo: &str,
-    tools: &[Tool],
+    tools: &[Tool<'_>],
     selected: &BTreeSet<&str>,
     detected: &BTreeSet<String>,
-    bound: &[(&Tool, &str)],
+    bound: &[(&Tool<'_>, &str)],
     clippy_toml: Option<&str>,
 ) -> String {
     let mut text = dx_preset::render_with(repo, Some(true));
@@ -535,7 +545,6 @@ fn bazelrc(
     for tool in tools.iter().filter(|tool| tool.config.kind == "flags") {
         writeln!(text, "\n# The {} config.", tool.config.id).unwrap_or_default();
         let lines = tool
-            .config
             .shipped
             .lines()
             .map(str::trim)

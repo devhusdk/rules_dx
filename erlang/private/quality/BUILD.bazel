@@ -2,15 +2,12 @@ load("//core/quality:fixtures.bzl", "real_source_target")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
 package(default_visibility = [
-    "//:__pkg__",
     "//core/quality:__subpackages__",
     "//erlang:__subpackages__",
-    "//tools/ci:__pkg__",
 ])
 
 exports_files([
     "beam.bzl",
-    "beam_tools.bzl",
     "elixirc.bzl",
     "erlc.bzl",
 ])

@@ -14,7 +14,6 @@ load(":defs_tests.bzl", "rust_wrapper_registry_tests")
 load(":dep_srcs_tests.bzl", "crate_exports_macros_test", "dep_srcs_inputs_test", "diagnostics_dep_srcs_test", "rustc_check_dep_srcs_test")
 load(":identity_subject.bzl", "toolchain_identity_subject")
 load(":musl_toolchain_tests.bzl", "musl_toolchain_tests")
-load(":platform_config_tests.bzl", "rust_platform_config_test")
 load(":proc_macro_exec_tests.bzl", "proc_macro_exec_tests")
 load(":raw_crt_link_tests.bzl", "raw_crt_link_tests")
 load(":rust_clippy_tests.bzl", "rust_clippy_test_suite")
@@ -25,8 +24,6 @@ load(":unwind_table_tests.bzl", "unwind_table_tests")
 toolchain_identity_subject(
     name = "identity_under_test",
 )
-
-exports_files(["defs_tests.bzl"])
 
 real_source_target(
     name = "corpus_starlark",
@@ -42,7 +39,6 @@ real_source_target(
         "identity_subject.bzl",
         "musl_toolchain_tests.bzl",
         "path_mapping_tests.bzl",
-        "platform_config_tests.bzl",
         "proc_macro_exec_tests.bzl",
         "rust_clippy_tests.bzl",
         "rust_rustc_tests.bzl",
@@ -154,9 +150,16 @@ crt_link_tests(
     ],
 )
 
+rust_binary(
+    name = "debuginfo_bin",
+    srcs = ["crt_link.rs"],
+    rustc_flags = ["-Cdebuginfo=line-tables-only"],
+)
+
 pdb_link_tests(
     name = "pdb_link",
     size = "small",
+    debuginfo_target = ":debuginfo_bin_upstream",
     target = ":crt_bin_upstream",
 )
 
@@ -335,12 +338,29 @@ build_test(
     ],
 )
 
-module_srcs(name = "module_srcs")
-
-rust_platform_config_test(
-    name = "platform_config_analysis",
-    size = "small",
+test_suite(
+    name = "fixture_tests",
+    testonly = True,
+    tests = [
+        "//rust/tests/fixtures/cc_optout:cc_optout_build_script_exec_test",
+        "//rust/tests/fixtures/cc_optout:cc_optout_build_script_path_mapping_test",
+        "//rust/tests/fixtures/cc_optout:cc_optout_test",
+        "//rust/tests/fixtures/consumer_std:consumer_std_output_test",
+        "//rust/tests/fixtures/consumer_std:consumer_std_test",
+        "//rust/tests/fixtures/consumer_wasi:acquisition",
+        "//rust/tests/fixtures/consumer_wasi:consumer_wasi_lib_test",
+        "//rust/tests/fixtures/consumer_wasi:consumer_wasi_module_coverage_options_test",
+        "//rust/tests/fixtures/consumer_wasi:consumer_wasi_run_test",
+        "//rust/tests/fixtures/consumer_wasi:guest_test",
+        "//rust/tests/fixtures/cxx_identity:bridge_test",
+        "//rust/tests/fixtures/cxx_identity:cxx_identity_test",
+        "//rust/tests/fixtures/wasi_guest:compile_failures_test",
+        "//rust/tests/fixtures/wasi_guest:wasi_guest_analysis_test",
+        "//rust/tests/fixtures/wasi_guest:wasi_guest_test",
+    ],
 )
+
+module_srcs(name = "module_srcs")
 
 rust_test(
     name = "wasi_run_unit_test",

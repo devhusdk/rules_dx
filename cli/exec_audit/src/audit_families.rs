@@ -14,6 +14,7 @@ use dx_audit::locks::LicensedPackage;
 use dx_audit::outcome::FamilyOutcome;
 use dx_audit::outcome::FamilyStatus;
 use dx_error::DxError;
+use dx_error::code::ErrorCode;
 use dx_output::DiagnosticEvent;
 use dx_plan::args::Command;
 use dx_plan::args::Invocation;
@@ -22,7 +23,7 @@ use std::path::Path;
 
 pub(crate) struct LicenseResult {
     pub(crate) candidates: Vec<LicenseCandidate>,
-    pub(crate) code: &'static str,
+    pub(crate) code: ErrorCode,
     pub(crate) detail: String,
     pub(crate) diagnostics: Vec<DiagnosticEvent>,
     pub(crate) licensed: Vec<LicensedPackage>,
@@ -48,7 +49,7 @@ pub(crate) struct FamilyRun {
     pub(crate) accepted: Option<Result<Vec<String>, DxError>>,
     pub(crate) any_incomplete: bool,
     pub(crate) diagnostics: Vec<DiagnosticEvent>,
-    pub(crate) family_codes: BTreeMap<String, &'static str>,
+    pub(crate) family_codes: BTreeMap<String, ErrorCode>,
     pub(crate) family_messages: BTreeMap<String, String>,
     pub(crate) licensed: Vec<LicensedPackage>,
     pub(crate) outcomes: Vec<FamilyOutcome>,
@@ -61,7 +62,7 @@ impl FamilyRun {
         family: dx_audit::AuditFamily,
         status: FamilyStatus,
         detail: String,
-        code: &'static str,
+        code: ErrorCode,
     ) {
         if status == FamilyStatus::Incomplete {
             self.any_incomplete = true;
@@ -113,7 +114,8 @@ pub(crate) const fn audit_family_of(command: Command) -> Option<dx_audit::AuditF
         | Command::Worktree
         | Command::Fuzz
         | Command::Config
-        | Command::Fetch => None,
+        | Command::Fetch
+        | Command::Explain => None,
     }
 }
 

@@ -3,6 +3,8 @@
 load("//tools/bazelisk:release.bzl", "bazel_release")
 load(":repos.bzl", "bazel_version_repo")
 
+visibility("private")
+
 def _bazel_version_impl(mctx):
     pin = mctx.read(Label("//:.bazelversion"))
     bazel_version_repo(name = "dx_bazel_version", version = bazel_release(pin).base, pin = pin.strip())

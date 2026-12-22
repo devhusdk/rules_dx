@@ -10,7 +10,6 @@ exports_files([
     "src/block.rs",
     "src/jsonc.rs",
     "src/lib.rs",
-    "src/lock.rs",
     "src/merge3.rs",
     "src/yaml_scalar.rs",
 ])
@@ -21,13 +20,12 @@ rust_library(
         "src/block.rs",
         "src/jsonc.rs",
         "src/lib.rs",
-        "src/lock.rs",
         "src/merge3.rs",
         "src/yaml_scalar.rs",
     ],
     crate_name = "dx_merge",
     crate_root = "src/lib.rs",
-    deps = all_crate_deps(normal = True) + ["//cli/error:dx_error"],
+    deps = all_crate_deps(normal = True),
 )
 
 rust_test(
@@ -37,31 +35,7 @@ rust_test(
     deps = all_crate_deps(
         normal = True,
         normal_dev = True,
-    ) + [
-        "//cli/error:dx_error",
-        "//cli/test_scratch:dx_test_scratch",
-    ],
-)
-
-rust_test(
-    name = "lock_merge_script_test",
-    size = "small",
-    srcs = ["tests/lock_merge_script.rs"],
-    crate_name = "lock_merge_script_test",
-    crate_root = "tests/lock_merge_script.rs",
-    data = [
-        "//cli/merge/tests/stub_dx",
-        "//tools:lock-merge",
-    ],
-    env = {
-        "DX_LOCK_MERGE": "$(rootpath //tools:lock-merge)",
-        "DX_STUB_DX": "$(rootpath //cli/merge/tests/stub_dx)",
-    },
-    deps = [
-        "//cli/path:dx_path",
-        "//cli/test_scratch:dx_test_scratch",
-        "//tools/testing:dx_testing",
-    ],
+    ),
 )
 
 real_source_target(

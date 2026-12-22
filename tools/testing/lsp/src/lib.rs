@@ -12,7 +12,7 @@ use std::process::{Child, Command, Stdio};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, TryRecvError};
 use std::sync::{Arc, Condvar, Mutex, PoisonError};
 use std::thread;
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
 pub const MAX_HEADER_BYTES: usize = 0x0001_0000;
 
@@ -243,10 +243,10 @@ impl Session {
     pub fn shutdown(mut self) -> Result<(), Error> {
         let id = self.request("shutdown", serde_json::Value::Null)?;
         let response =
-            self.wait_response(id, "shutdown", Instant::now() + Duration::from_secs(15))?;
+            self.wait_response(id, "shutdown", Instant::now() + dx_test_wait::time_left())?;
         let _unused10 = ok_result(&response)?;
         self.notify("exit", serde_json::Value::Null)?;
-        match dx_test_wait::child_exits(&mut self.child, Duration::from_secs(15)) {
+        match dx_test_wait::child_exits(&mut self.child, dx_test_wait::time_left()) {
             Ok(_) => Ok(()),
             Err(error) => {
                 drop(self.child.kill());
@@ -727,7 +727,6 @@ pub fn first_location(result: &serde_json::Value, what: &str) -> Result<serde_js
 #[cfg(test)]
 mod tests {
     use super::*;
-    use core::iter;
 
     #[test]
     fn lsp_frame_round_trip() {
@@ -743,24 +742,18 @@ mod tests {
     }
 
     #[test]
-    fn lsp_frame_rejects_missing_length() {
-        let bytes = b"Content-Type: application/json\r\n\r\n{}";
-        let err = read_message(&mut &bytes[..]).expect_err("missing length must fail");
-        assert!(matches!(err, Error::Malformed(_)), "unexpected {err}");
-    }
-
-    #[test]
-    fn lsp_frame_rejects_truncated_body() {
-        let bytes = b"Content-Length: 42\r\n\r\n{\"jsonrpc\":";
-        let err = read_message(&mut &bytes[..]).expect_err("truncated body must fail");
-        assert!(matches!(err, Error::Malformed(_)), "unexpected {err}");
-    }
-
-    #[test]
-    fn lsp_frame_rejects_invalid_json() {
-        let bytes = b"Content-Length: 7\r\n\r\nno json";
-        let err = read_message(&mut &bytes[..]).expect_err("invalid json must fail");
-        assert!(matches!(err, Error::Malformed(_)), "unexpected {err}");
+    fn lsp_frame_rejects_malformed_input() {
+        let oversized = format!("X-Pad: {}\r\n\r\n", "a".repeat(70 * 1024));
+        for (case, bytes) in [
+            ("missing length", "Content-Type: application/json\r\n\r\n{}"),
+            ("truncated body", "Content-Length: 42\r\n\r\n{\"jsonrpc\":"),
+            ("invalid json", "Content-Length: 7\r\n\r\nno json"),
+            ("non-numeric length", "Content-Length: abc\r\n\r\n{}"),
+            ("oversized header", oversized.as_str()),
+        ] {
+            let err = read_message(&mut bytes.as_bytes()).expect_err(case);
+            assert!(matches!(err, Error::Malformed(_)), "{case}: {err}");
+        }
     }
 
     #[test]
@@ -779,22 +772,6 @@ mod tests {
         let bytes = b"content-length: 2\r\n\r\n{}";
         let back = read_message(&mut &bytes[..]).expect("lowercase header decodes");
         assert_eq!(back, serde_json::json!({}));
-    }
-
-    #[test]
-    fn lsp_frame_rejects_non_numeric_length() {
-        let bytes = b"Content-Length: abc\r\n\r\n{}";
-        let err = read_message(&mut &bytes[..]).expect_err("bad length must fail");
-        assert!(matches!(err, Error::Malformed(_)), "unexpected {err}");
-    }
-
-    #[test]
-    fn lsp_frame_rejects_oversized_header() {
-        let mut bytes = b"X-Pad: ".to_vec();
-        bytes.extend(iter::repeat_n(b'a', 70 * 1024));
-        bytes.extend_from_slice(b"\r\n\r\n");
-        let err = read_message(&mut &*bytes).expect_err("oversized header must fail");
-        assert!(matches!(err, Error::Malformed(_)), "unexpected {err}");
     }
 
     #[test]
@@ -938,10 +915,10 @@ mod tests {
         let _unused11 = command.args([
             format!("--stdout-text={frames}"),
             "--stderr-text=boom\n".to_owned(),
-            "--sleep-ms=600000".to_owned(),
+            "--hold".to_owned(),
         ]);
         let session = Session::from_command(command).expect("fake server starts");
-        let soon = || Instant::now() + Duration::from_secs(10);
+        let soon = || Instant::now() + dx_test_wait::time_left();
         let first = session
             .wait_publication("file:///a", false, "first", soon())
             .expect("first publication");

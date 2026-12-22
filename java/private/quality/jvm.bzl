@@ -1,55 +1,49 @@
 """JVM real quality aspects."""
 
+load("@rules_java//java/common:java_common.bzl", "java_common")
 load("@rules_java//java/common:java_info.bzl", "JavaInfo")
 load("//core/quality:family_hooks.bzl", "default_files_hook", "stage", "without")
 load("//core/quality:quality_tool.bzl", "quality_tool_binary")
-load("//core/quality:real_core.bzl", "real_classpath", "real_config", "real_config_flag", "real_context", "real_make_aspect", "real_member")
+load("//core/quality:real_core.bzl", "real_classpath", "real_config", "real_config_flag", "real_context", "real_jvm_entry", "real_make_aspect", "real_member")
 load("//java/private/quality:jvm_check.bzl", "JvmCheckInfo", "jvm_check_aspect")
 load("//java/private/quality:jvm_info.bzl", "JvmAndroidSdkInfo", "android_sdk_jars")
 load("//java/private/quality/tools:jar_lsp_tool.bzl", "PklLspToolInfo")
 
-visibility(["//android/tests/conformance", "//core/quality/testdata", "//java/tests", "//kotlin/private/quality", "//scala/private/quality", "//tools/testing/conformance", "@dx_quality//..."])
+visibility(["//core/quality/testdata", "//java/tests", "//kotlin/private/quality", "//scala/private/quality", "//tools/testing/conformance", "@dx_quality//..."])
+
+def _runtime_classpath(tool):
+    return tool[java_common.JavaRuntimeClasspathInfo].runtime_classpath
 
 TOOLS = {
     "google_java_format": {
         "capabilities": ["format"],
-        "engine": "split",
         "kind": "executable",
-        "resources": "heavy",
-        "shard": "jvm",
+        "resources": "jvm_lint",
     },
     "javac": {
         "capabilities": ["typecheck"],
-        "engine": "split",
         "kind": "upstream",
         "resources": "heavy",
-        "shard": "jvm",
-        "split_typecheck": True,
     },
     "pmd": {
         "capabilities": ["lint"],
         "config": real_config_flag("//config:config_pmd"),
-        "engine": "split",
-        "jvm_entry": "net.sourceforge.pmd.cli.PmdCli.mainWithoutExit",
+        "jvm_entry": real_jvm_entry("net.sourceforge.pmd.cli.PmdCli.mainWithoutExit", _runtime_classpath),
         "kind": "executable",
         "resources": "jvm_lint",
-        "shard": "jvm",
     },
     "pkl_lsp": {
-        "engine": "split",
         "extra": "runfiles",
         "kind": "executable",
-        "resources": "heavy",
+        "resources": "jvm_lint",
         "shard": "pkl",
     },
     "spotbugs": {
         "config": real_config_flag("//config:config_spotbugs"),
-        "engine": "split",
         "capabilities": ["lint"],
-        "jvm_entry": "edu.umd.cs.findbugs.LaunchAppropriateUI.main",
+        "jvm_entry": real_jvm_entry("edu.umd.cs.findbugs.LaunchAppropriateUI.main", _runtime_classpath),
         "kind": "executable",
         "resources": "jvm_lint",
-        "shard": "jvm",
     },
 }
 
@@ -57,7 +51,6 @@ SHARD_SPECS = {
     "real_jvm_format": {
         "capability": "format",
         "doc": "Additive JVM format family aspect (google-java-format).",
-        "shard": "jvm",
     },
     "real_jvm_lint": {
         "capability": "lint",
@@ -70,13 +63,11 @@ SHARD_SPECS = {
             ),
         },
         "required_aspect_providers": [[JvmAndroidSdkInfo]],
-        "shard": "jvm",
     },
     "real_jvm_typecheck": {
         "capability": "typecheck",
         "doc": "Additive JVM typecheck family aspect (javac).",
         "requires": [jvm_check_aspect],
-        "shard": "jvm",
     },
     "real_pkl_lint": {
         "capability": "lint",
@@ -86,11 +77,7 @@ SHARD_SPECS = {
 }
 
 def jvm_classpath(java_info, owned, extra = []):
-    """The real_classpath of a target's owned jars: its runtime and compile classpaths as depsets.
-
-    The runner keeps every runtime jar and drops the compile jars of the same libraries, so
-    analysis never flattens the transitive classpath.
-    """
+    """The real_classpath of a target's owned jars, with the runtime and compile classpaths as depsets that the runner, not analysis, flattens."""
     runtime = [java_info.transitive_runtime_jars]
     compile = [java_info.transitive_compile_time_jars]
     if java_info.compilation_info != None:
@@ -110,8 +97,8 @@ def _spotbugs_hook(target, ctx, resolved, _capability, _what, _shared):
     owned = sorted(owned.values(), key = lambda f: f.short_path)
     extra = [android_sdk_jars(target)]
     if ctx.configuration.coverage_enabled and hasattr(ctx.attr, "_jacoco_runtime"):
-        # SpotBugs needs the JaCoCo runtime to resolve coverage-instrumented classes.
-        extra.append(ctx.attr._jacoco_runtime[JavaInfo].transitive_runtime_jars)
+        classes_that_instrumented_code_calls = ctx.attr._jacoco_runtime[JavaInfo].transitive_runtime_jars
+        extra.append(classes_that_instrumented_code_calls)
     tool_files = []
     inputs = []
     for jar in owned:
@@ -162,6 +149,7 @@ RECOGNIZER = _jvm_sources
 _CFG = real_config(
     tools = TOOLS,
     shard_specs = SHARD_SPECS,
+    shard = "jvm",
     hook_order = HOOK_ORDER,
     context_hooks = HOOKS,
     source_recognizers = [RECOGNIZER],

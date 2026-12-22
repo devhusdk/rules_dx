@@ -1,47 +1,32 @@
 import fs from "node:fs";
-import { createRequire } from "node:module";
 import path from "node:path";
 import {
   Failure,
   byName,
+  checkTypes,
   clean,
+  componentNames,
+  entryFile,
   installLoadGuard,
   parseArgs,
-  posix,
+  propDefaults,
+  propMember,
   readConfig,
   relative,
   run,
+  toolVersion,
   writeMeta,
 } from "./component_meta_common.mjs";
-
-function readVersion(require, name) {
-  return JSON.parse(fs.readFileSync(require.resolve(`${name}/package.json`), "utf8")).version;
-}
-
-function unwrap(text) {
-  if (!text.startsWith("(") || !text.endsWith(")")) {
-    return text;
-  }
-  let depth = 0;
-  for (let i = 0; i < text.length - 1; i++) {
-    depth += text[i] === "(" ? 1 : text[i] === ")" ? -1 : 0;
-    if (depth === 0) {
-      return text;
-    }
-  }
-  return text.slice(1, -1);
-}
 
 async function main() {
   const args = parseArgs(process.argv.slice(2));
   const cwd = process.cwd();
   installLoadGuard("@astrojs/compiler");
-  const require = createRequire(import.meta.url);
   const ts = (await import("typescript")).default;
   const compiler = await import("@astrojs/compiler");
   const { TraceMap, originalPositionFor } = await import("@jridgewell/trace-mapping");
   const tools = {
-    "@astrojs/compiler": readVersion(require, "@astrojs/compiler"),
+    "@astrojs/compiler": toolVersion("@astrojs/compiler"),
     typescript: ts.version,
   };
 
@@ -52,20 +37,20 @@ async function main() {
 
   const files = [];
   const generated = new Map();
-  for (const entry of args.entries) {
-    const file = posix(path.resolve(entry));
-    if (!fs.existsSync(file)) {
-      throw new Failure(2, `entry ${entry} does not exist`);
-    }
-    const source = fs.readFileSync(file, "utf8");
-    const converted = await compiler.convertToTSX(source, { filename: file });
+  const sources = args.entries.map((entry) => {
+    const file = entryFile(entry);
+    return { entry, file, source: fs.readFileSync(file, "utf8") };
+  });
+  const conversions = await Promise.all(sources.map(({ file, source }) => compiler.convertToTSX(source, { filename: file })));
+  const trees = await Promise.all(sources.map(({ source }) => compiler.parse(source, { position: true })));
+  for (const [index, { entry, file }] of sources.entries()) {
+    const converted = conversions[index];
     const problems = converted.diagnostics.filter((d) => d.severity === 1);
     if (problems.length > 0) {
       throw new Failure(2, problems.map((d) => `${entry}:${d.location?.line ?? 0}: ${clean(d.text)}`).join("\n"));
     }
     generated.set(`${file}.tsx`, { code: `${converted.code}\ndeclare const Fragment: any;\n`, trace: new TraceMap(converted.map) });
-    const tree = (await compiler.parse(source, { position: true })).ast;
-    files.push({ entry, file, tree });
+    files.push({ entry, file, tree: trees[index].ast });
   }
 
   const host = ts.createCompilerHost(options);
@@ -92,65 +77,28 @@ async function main() {
     return found.line ?? 0;
   }
 
-  function defaultsOf(item) {
-    const found = new Map();
-    const visit = (node) => {
-      if (
-        ts.isVariableDeclaration(node) &&
-        ts.isObjectBindingPattern(node.name) &&
-        node.initializer &&
-        node.initializer.getText(item) === "Astro.props"
-      ) {
-        for (const element of node.name.elements) {
-          if (element.initializer) {
-            found.set((element.propertyName ?? element.name).getText(item), clean(element.initializer.getText(item)));
-          }
-        }
-      }
-      ts.forEachChild(node, visit);
-    };
-    visit(item);
-    return found;
-  }
-
   const components = [];
+  const componentName = componentNames();
   for (const { entry, file, tree } of files) {
     const item = program.getSourceFile(`${file}.tsx`);
     if (!item) {
       throw new Failure(2, `${entry}: not part of the type-checked program`);
     }
-    const diagnostics = [...program.getSyntacticDiagnostics(item), ...program.getSemanticDiagnostics(item)].filter(
-      (d) => d.category === ts.DiagnosticCategory.Error,
-    );
-    if (diagnostics.length > 0) {
-      const lines = diagnostics.map(
-        (d) => `${entry}:${original(item, d.start ?? 0)}: TS${d.code}: ${ts.flattenDiagnosticMessageText(d.messageText, "\n")}`,
-      );
-      throw new Failure(2, lines.join("\n"));
-    }
+    checkTypes(ts, program, { source: item, entry, lineAt: (start = 0) => original(item, start) });
     const moduleSymbol = checker.getSymbolAtLocation(item);
     const exported = moduleSymbol && checker.getExportsOfModule(moduleSymbol).find((s) => s.name === "default");
     const propsParameter = exported && checker.getTypeOfSymbol(exported).getCallSignatures()[0]?.parameters[0];
     if (!propsParameter) {
       throw new Failure(2, `${entry}: no component function found`);
     }
-    const defaults = defaultsOf(item);
+    const defaults = propDefaults(ts, item, (node) => node.getText(item) === "Astro.props");
     const props = [];
     for (const symbol of checker.getPropertiesOfType(checker.getTypeOfSymbol(propsParameter))) {
-      const text = checker.typeToString(checker.getTypeOfSymbol(symbol), undefined, ts.TypeFormatFlags.NoTruncation);
-      const optional = (symbol.flags & ts.SymbolFlags.Optional) !== 0;
       const declaration = symbol.declarations?.[0];
       const inEntry = declaration?.getSourceFile() === item;
-      props.push({
-        name: symbol.name,
-        description: clean(ts.displayPartsToString(symbol.getDocumentationComment(checker))),
-        type: clean(optional ? unwrap(text.replace(/ \| undefined$/, "")) : text),
-        tags: symbol.getJsDocTags(checker).map((t) => ({ name: t.name, text: clean(ts.displayPartsToString(t.text)) })),
-        file: inEntry ? relative(file, cwd) : "",
-        line: inEntry ? original(item, declaration.getStart(item)) : 0,
-        required: !optional,
-        default: defaults.get(symbol.name) ?? null,
-      });
+      const where = inEntry ? { file: relative(file, cwd), line: original(item, declaration.getStart(item)) } : { file: "", line: 0 };
+      const { member, required } = propMember(ts, checker, symbol, where);
+      props.push({ ...member, required, default: defaults.get(symbol.name) ?? null });
     }
 
     const slots = new Map();
@@ -172,10 +120,7 @@ async function main() {
     };
     visit(tree);
 
-    const name = path.basename(entry).replace(/\.[^.]+$/, "");
-    if (components.some((c) => c.name === name)) {
-      throw new Failure(2, `${entry}: duplicate component name ${name}`);
-    }
+    const name = componentName(entry);
     components.push({
       name,
       display_name: path.basename(entry),

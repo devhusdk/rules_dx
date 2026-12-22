@@ -1,6 +1,6 @@
 load("@bazel_skylib//rules:copy_file.bzl", "copy_file")
 load("//core/quality:native_config.bzl", "dx_tool_config")
-load("//typescript:defs.bzl", "typescript_config", "typescript_library")
+load("//typescript:defs.bzl", "typescript_binary", "typescript_config", "typescript_library", "typescript_test")
 
 package(
     default_testonly = True,
@@ -33,40 +33,11 @@ copy_file(
     out = ".dx/config/eslint/config.mjs",
 )
 
-copy_file(
-    name = "eslint_frameworks",
-    src = "//core/quality/configs/eslint:frameworks.mjs",
-    out = ".dx/config/eslint/frameworks.mjs",
-)
-
-[
-    copy_file(
-        name = "eslint_frameworks_" + name,
-        src = "//core/quality/configs/eslint:frameworks/%s.mjs" % name,
-        out = ".dx/config/eslint/frameworks/%s.mjs" % name,
-    )
-    for name in [
-        "astro",
-        "mdx",
-        "react",
-        "svelte",
-        "vue",
-    ]
-]
-
 dx_tool_config(
     name = "eslint",
     src = "eslint.config.mjs",
     allow_generated = True,
-    data = [
-        ":eslint_frameworks",
-        ":eslint_frameworks_astro",
-        ":eslint_frameworks_mdx",
-        ":eslint_frameworks_react",
-        ":eslint_frameworks_svelte",
-        ":eslint_frameworks_vue",
-        ":eslint_profile",
-    ],
+    data = [":eslint_profile"],
     tool = "eslint",
 )
 
@@ -74,9 +45,47 @@ typescript_library(
     name = "app",
     srcs = ["app.ts"],
     aspect_hints = [":eslint"],
+    declaration = True,
     isolated_typecheck = False,
     tags = ["corpus"],
     transpiler = "tsc",
     tsconfig = ":tsconfig",
     deps = ["//core/quality/testdata/eslint_typed_owned/dep"],
 )
+
+typescript_binary(
+    name = "app_main",
+    srcs = ["app_main.ts"],
+    aspect_hints = [":eslint"],
+    declaration = True,
+    tags = [
+        "corpus",
+        "manual",
+    ],
+    tsconfig = ":tsconfig",
+    deps = ["//core/quality/testdata/eslint_typed_owned/dep"],
+)
+
+[
+    typescript_test(
+        name = name,
+        srcs = [name + ".ts"],
+        aspect_hints = [":eslint"],
+        declaration = True,
+        main = name + ".js",
+        runner = "node",
+        tags = [
+            "corpus",
+            "manual",
+        ],
+        tsconfig = ":tsconfig",
+        deps = [
+            "//:node_modules/@types/node",
+            "//core/quality/testdata/eslint_typed_owned/dep",
+        ],
+    )
+    for name in [
+        "app_test",
+        "node_test",
+    ]
+]

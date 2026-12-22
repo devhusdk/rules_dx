@@ -3,8 +3,8 @@ use crate::SourceTree;
 use crate::dependency_sets::layouts::{check_cabal_layout, check_opam_layout};
 use crate::dependency_sets::validation::validate_package;
 use crate::dependency_sets::{
-    Ecosystem, MODULE_BAZEL, ResolvedSet, check_backend_settings, discover, load,
-    unbuilt_cargo_packages,
+    Ecosystem, MODULE_BAZEL, ResolvedSet, STACK_LOCK, check_backend_settings, check_files,
+    discover, load, missing_opam_lock, unbuilt_cargo_packages,
 };
 use std::fs;
 use std::path::Path;
@@ -13,6 +13,10 @@ const CRATE_EXT: &str = "crate = use_extension(\"@rules_rs//rs:extensions.bzl\",
 
 const MAVEN_EXT: &str =
     "maven = use_extension(\"@rules_jvm_external//:extensions.bzl\", \"maven\")\n";
+
+const OPAM_MODULE: &str = "opam = use_extension(\"//ocaml:extensions.bzl\", \"opam\")\nopam.lock(name = \"app_opam\", lock = \"//ocaml/app:opam.lock.json\")\n";
+
+const CABAL_MODULE: &str = "cabal = use_extension(\"//haskell:extensions.bzl\", \"cabal\")\ncabal.lock(name = \"hackage\", lock = \"//hs:cabal.lock.json\")\n";
 
 const CPAN_SNAPSHOT: &str = "# carton snapshot format: version 1.0\nDISTRIBUTIONS\n  Try-Tiny-0.31\n    pathname: E/ET/ETHER/Try-Tiny-0.31.tar.gz\n";
 
@@ -216,59 +220,92 @@ fn uv_projects_are_named_by_hub_and_directory() {
 }
 
 #[test]
-fn go_deps_files_become_the_go_set() {
-    let module = "go_deps = use_extension(\"@gazelle//:extensions.bzl\", \"go_deps\")\ngo_deps.from_file(go_mod = \"//third_party/go:go.mod\")\n";
-    let registry = found(module, &[]);
-    let set = registry.find("go").expect("go");
-    assert_eq!(set.ecosystem, Ecosystem::Go);
-    assert_eq!(set.manifests, ["third_party/go/go.mod"]);
-    assert_eq!(set.locks, ["third_party/go/go.sum"]);
+fn opam_sets_name_the_files_beside_their_lock_whatever_the_lock_holds() {
+    let whole = r#"{"ecosystem": "opam", "inputs": {"app.opam": "00", "app.opam.locked": "11"}, "packages": []}"#;
+    let locks: [(&str, Option<&[u8]>); 4] = [
+        ("whole", Some(whole.as_bytes())),
+        ("missing", None),
+        ("merge conflict", Some(b"<<<<<<< HEAD\n{}\n")),
+        ("not UTF-8", Some(b"\xff\xfe")),
+    ];
+    for (case, lock) in locks {
+        let scratch = dx_test_scratch::tempdir("dx-dependency-sets-opam-");
+        let root = scratch.path();
+        let app = root.join("ocaml/app");
+        fs::create_dir_all(app.join("nested.opam")).expect(case);
+        for name in [".opam", "README.md", "app.opam", "app.opam.locked"] {
+            fs::write(app.join(name), "").expect(case);
+        }
+        if let Some(bytes) = lock {
+            fs::write(app.join("opam.lock.json"), bytes).expect(case);
+        }
+        fs::write(root.join(MODULE_BAZEL), OPAM_MODULE).expect(case);
+        let registry = load(root).expect(case).expect(case);
+        let set = registry.find("app_opam").expect(case);
+        assert_eq!(set.ecosystem, Ecosystem::Opam, "{case}");
+        assert_eq!(set.manifests, ["ocaml/app/app.opam"], "{case}");
+        assert_eq!(
+            set.locks,
+            ["ocaml/app/app.opam.locked", "ocaml/app/opam.lock.json"],
+            "{case}"
+        );
+        assert_eq!(check_opam_layout(&ResolvedSet::of(set)), Ok(()), "{case}");
+    }
 }
 
 #[test]
-fn opam_packages_become_opam_sets() {
-    let module = "opam = use_extension(\"//ocaml:extensions.bzl\", \"opam\")\nopam.lock(name = \"app_opam\", lock = \"//ocaml/app:opam.lock.json\")\n";
-    let lock = r#"{"ecosystem": "opam", "inputs": {"app.opam": "00", "app.opam.locked": "11"}, "packages": []}"#;
-    let registry = found(module, &[("ocaml/app/opam.lock.json", lock)]);
-    let set = registry.find("app_opam").expect("set");
-    assert_eq!(set.ecosystem, Ecosystem::Opam);
-    assert_eq!(set.manifests, ["ocaml/app/app.opam"]);
-    assert_eq!(
-        set.locks,
-        ["ocaml/app/app.opam.locked", "ocaml/app/opam.lock.json"]
-    );
-    check_opam_layout(&ResolvedSet::of(set)).unwrap();
+fn an_opam_set_names_the_opam_locked_file_it_lacks() {
+    let cases: [(&[&str], Option<&str>); 6] = [
+        (&["app.opam", "app.opam.locked"], None),
+        (&["app.opam.locked"], None),
+        (&["app.opam"], Some("ocaml/app/app.opam.locked")),
+        (
+            &["app.opam", "app.opam.locked", "lib.opam"],
+            Some("ocaml/app/lib.opam.locked"),
+        ),
+        (&["opam.lock.json"], Some("ocaml/app/*.opam.locked")),
+        (&[], Some("ocaml/app/*.opam.locked")),
+    ];
+    for (names, expected) in cases {
+        let paths: Vec<String> = names
+            .iter()
+            .map(|name| format!("ocaml/app/{name}"))
+            .collect();
+        let files: Vec<(&str, &str)> = paths.iter().map(|path| (path.as_str(), "")).collect();
+        let registry = found(OPAM_MODULE, &files);
+        let set = ResolvedSet::of(registry.find("app_opam").expect("set"));
+        assert_eq!(missing_opam_lock(&set).as_deref(), expected, "{names:?}");
+        assert_eq!(
+            check_opam_layout(&set).is_err(),
+            expected.is_some(),
+            "{names:?}"
+        );
+    }
 }
 
 #[test]
-fn haskell_packages_become_cabal_sets() {
-    let module = "cabal = use_extension(\"//haskell:extensions.bzl\", \"cabal\")\ncabal.lock(name = \"hackage\", lock = \"//third_party:cabal.lock.json\")\n";
-    let registry = found(module, &[]);
-    let set = registry.find("hackage").expect("set");
-    assert_eq!(set.ecosystem, Ecosystem::Cabal);
-    assert_eq!(set.manifests, ["third_party/cabal.project"]);
-    assert_eq!(
-        set.locks,
-        [
-            "third_party/cabal.project.freeze",
-            "third_party/cabal.lock.json"
-        ]
-    );
-}
-
-#[test]
-fn a_stack_lock_beside_cabal_project_joins_the_cabal_set() {
-    let module = "cabal = use_extension(\"//haskell:extensions.bzl\", \"cabal\")\ncabal.lock(name = \"hackage\", lock = \"//hs:cabal.lock.json\")\n";
-    let registry = found(module, &[("hs/stack.yaml.lock", "packages: []\n")]);
-    let set = registry.find("hackage").expect("set");
-    assert_eq!(
-        set.locks,
-        [
-            "hs/cabal.project.freeze",
-            "hs/cabal.lock.json",
-            "hs/stack.yaml.lock"
-        ]
-    );
+fn a_stack_lock_joins_its_set_even_when_dx_cannot_read_it() {
+    let cases: [(&str, Option<&[u8]>); 3] = [
+        ("missing", None),
+        ("text", Some(b"packages: []\n")),
+        ("not UTF-8", Some(b"\xff\xfe")),
+    ];
+    for (case, bytes) in cases {
+        let scratch = dx_test_scratch::tempdir("dx-dependency-sets-stack-");
+        let root = scratch.path();
+        fs::create_dir_all(root.join("hs")).expect(case);
+        if let Some(content) = bytes {
+            fs::write(root.join("hs").join(STACK_LOCK), content).expect(case);
+        }
+        fs::write(root.join(MODULE_BAZEL), CABAL_MODULE).expect(case);
+        let registry = load(root).expect(case).expect(case);
+        let locks = &registry.find("hackage").expect(case).locks;
+        assert_eq!(
+            locks.contains(&format!("hs/{STACK_LOCK}")),
+            bytes.is_some(),
+            "{case}: {locks:?}"
+        );
+    }
 }
 
 #[test]
@@ -378,48 +415,10 @@ fn cpan_layout_rejects_a_stale_lock_json() {
     let error = check_backend_settings(scratch.path(), &set).expect_err("stale");
     let message = error.to_string();
     assert!(message.contains("Try-Tiny-0.31"), "{message}");
-    assert!(message.contains("run the cpan lock step"), "{message}");
-}
-
-#[test]
-fn composer_locks_become_composer_sets() {
-    let module = "composer = use_extension(\"@rules_dx//php:extensions.bzl\", \"composer\")\ncomposer.lock(name = \"vendor\", lock = \"//php:composer.lock.json\")\n";
-    let registry = discover(module, &|_: &str| Err("none".to_owned()))
-        .expect("discovers")
-        .expect("registry");
-    let set = registry.find("vendor").expect("set");
-    assert_eq!(set.ecosystem, Ecosystem::Composer);
-    assert_eq!(set.manifests, ["php/composer.json"]);
-    assert_eq!(set.locks, ["php/composer.lock.json", "php/composer.lock"]);
-}
-
-#[test]
-fn dub_locks_become_dub_sets() {
-    let module = "dub = use_extension(\"@rules_dx//d:extensions.bzl\", \"dub\")\ndub.lock(name = \"dub_deps\", lock = \"//d:dub.lock.json\")\n";
-    let read = |path: &str| match path {
-        "d/dub.sdl" => Ok(String::new()),
-        _ => Err("none".to_owned()),
-    };
-    let registry = discover(module, &read)
-        .expect("discovers")
-        .expect("registry");
-    let set = registry.find("dub_deps").expect("set");
-    assert_eq!(set.ecosystem, Ecosystem::Dub);
-    assert_eq!(set.manifests, ["d/dub.sdl"]);
-    assert_eq!(set.locks, ["d/dub.lock.json", "d/dub.selections.json"]);
-}
-
-#[test]
-fn fpm_locks_become_fpm_sets() {
-    let module = "fpm = use_extension(\"@rules_dx//fortran:extensions.bzl\", \"fpm\")\nfpm.lock(name = \"fpm_deps\", lock = \"//f:fpm.lock.json\")\n";
-    let read = |_: &str| Err("none".to_owned());
-    let registry = discover(module, &read)
-        .expect("discovers")
-        .expect("registry");
-    let set = registry.find("fpm_deps").expect("set");
-    assert_eq!(set.ecosystem, Ecosystem::Fpm);
-    assert_eq!(set.manifests, ["f/fpm.toml"]);
-    assert_eq!(set.locks, ["f/fpm.lock.json"]);
+    assert!(
+        message.contains("run `dx update --apply perl_cpan`"),
+        "{message}"
+    );
 }
 
 #[test]
@@ -435,6 +434,19 @@ fn luarocks_locks_become_luarocks_sets() {
     assert_eq!(Ecosystem::LuaRocks.advisory_family(), None);
     assert_eq!(Ecosystem::LuaRocks.supported_update(), "update");
     validate_package(Ecosystem::LuaRocks, "lua-cjson").unwrap();
+}
+
+#[test]
+fn a_glob_manifest_is_present_when_a_file_matches_it() {
+    let module = "luarocks = use_extension(\"@rules_dx//lua:extensions.bzl\", \"luarocks\")\nluarocks.lock(name = \"rocks\", lock = \"//lua:luarocks.lock.json\")\n";
+    let registry = found(module, &[]);
+    let set = ResolvedSet::of(registry.find("rocks").expect("set"));
+    let scratch = dx_test_scratch::tempdir("glob_manifest");
+    fs::create_dir_all(scratch.path().join("lua")).expect("dir");
+    let missing = check_files(scratch.path(), &set, false).expect_err("no rockspec");
+    assert!(missing.to_string().contains("lua/*.rockspec"), "{missing}");
+    fs::write(scratch.path().join("lua/app-1.0-1.rockspec"), "").expect("rockspec");
+    assert_eq!(check_files(scratch.path(), &set, false), Ok(()));
 }
 
 #[test]

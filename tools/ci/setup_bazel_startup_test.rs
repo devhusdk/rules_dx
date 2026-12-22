@@ -107,7 +107,7 @@ mod tests {
             .args(["-euo", "pipefail", "-c", script])
             .current_dir(work)
             .env_clear()
-            .env("PATH", format!("{}:/usr/bin:/bin", bin.display()))
+            .env("PATH", dx_testing::path_with_system_tools(&bin))
             .envs(envs.iter().copied())
             .envs(vars.iter().copied());
         command.run_output().expect("run bash")

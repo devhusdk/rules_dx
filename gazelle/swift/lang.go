@@ -55,7 +55,7 @@ func isSupported(name string) bool { return common.HasExt(name, SupportedExts) }
 
 func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, rep common.Reporter) language.GenerateResult {
 	parsed := parseCache{}
-	entries, appKind := appEntries(args.Dir, args.RegularFiles, parsed)
+	entries, appKind := appEntries(args, parsed, rep)
 	res := common.GenerateSingleDir(args, kinds, common.SingleDirSpec{
 		LanguageName: languageName,
 		LibraryKind:  LibraryKind,

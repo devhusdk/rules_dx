@@ -1,6 +1,6 @@
 """Thrift C++, Rust and Java code generation from the pinned thrift compiler."""
 
-load("//core:stage.bzl", "check_schema_imports")
+load("//core:stage.bzl", "check_schema_imports", "check_schema_outputs")
 load("//core:wrapper.bzl", "dx_quality_sources")
 load("//core/codegen:codegen.bzl", "CODEGEN_LIBRARY_ATTRS", "codegen_library_providers", "codegen_tree_file")
 load("//core/codegen:schema.bzl", "schema_cc_aspect", "schema_cc_library", "schema_java_aspect", "schema_java_library")
@@ -41,9 +41,12 @@ def _generate_trees(ctx, schemas, generator, subdir, mnemonic):
         trees.append(tree)
     return trees
 
-def _generate_cc(ctx, _target, schemas):
-    trees = _generate_trees(ctx, schemas, "cpp:no_skeleton", "_thrift_cc", "ThriftCpp")
+def _generate_cc(ctx, target, schemas):
+    trees = _generate_trees(ctx, schemas, "cpp:no_skeleton", target.label.name + "_thrift_cc", "ThriftCpp")
     return struct(srcs = trees, hdrs = trees, includes = [tree.path for tree in trees], quote_includes = [])
+
+def _cc_header(path):
+    return path.rpartition("/")[2].removesuffix(".thrift") + "_types.h"
 
 _cc_aspect = schema_cc_aspect(
     info = ThriftInfo,
@@ -59,6 +62,7 @@ thrift_cc_library = schema_cc_library(
     cc_aspect = _cc_aspect,
     runtime = _CC_RUNTIME,
     doc = "C++ code and runtime for thrift_library schemas. Each library is generated and compiled once, by its own aspect.",
+    header = _cc_header,
 )
 
 def _generate_java(ctx, _target, schemas, path):
@@ -92,23 +96,21 @@ def _rust_module(path):
         fail("thrift_rust_library: " + path + " generates module " + module + ", which is not a Rust identifier; rename the schema")
     return module
 
+def _rust_file(path):
+    return _rust_module(path) + ".rs"
+
 def _rust_srcs_impl(ctx):
     schemas = ctx.attr.library[ThriftInfo]
     check_schema_imports(ctx, "thrift", [schemas])
-    modules = {}
-    for schema in schemas.transitive_imports.to_list():
-        module = _rust_module(schema.path)
-        if module in modules:
-            fail("thrift_rust_library " + str(ctx.label) + ": two schemas generate module " + module + "; rename one")
-        modules[module] = schema
-    if not modules:
+    outputs = check_schema_outputs(ctx, "thrift", [schemas], _rust_file)
+    if not outputs:
         fail("thrift_rust_library " + str(ctx.label) + ": " + str(ctx.attr.library.label) + " owns no schemas")
     out_subdir = ctx.label.name + "_thrift_rs"
     lib = ctx.actions.declare_file(out_subdir + "/lib.rs")
-    ctx.actions.write(lib, "".join(["pub mod " + m + ";\n" for m in sorted(modules)]))
+    ctx.actions.write(lib, "".join(["pub mod " + name.removesuffix(".rs") + ";\n" for name in sorted(outputs)]))
     generated = [lib]
-    for module, schema in modules.items():
-        out = ctx.actions.declare_file(out_subdir + "/" + module + ".rs")
+    for name, schema in outputs.items():
+        out = ctx.actions.declare_file(out_subdir + "/" + name)
         generated.append(out)
         _run_thrift(ctx, schemas, "rs", schema.path, schema.staged, out.dirname, out, "ThriftRust")
     return [

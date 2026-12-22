@@ -5,7 +5,6 @@ extern crate alloc;
 use alloc::collections::BTreeMap;
 use core::fmt;
 use std::fs;
-use std::io::{self, Write as _};
 
 use dx_lock::{Archive, Error, HttpFetch, Lock, Package, Resolution, Resolver, Scratch, Spec};
 
@@ -140,16 +139,6 @@ impl<'registry> Bicep<'registry> {
             ..Package::default()
         })
     }
-
-    #[inline]
-    #[must_use]
-    pub fn spec(hub: &dx_families::Hub) -> Spec {
-        Spec {
-            ecosystem: hub.ecosystem.clone(),
-            manifest: vec![hub.manifest.clone()],
-            state: hub.state.iter().cloned().collect(),
-        }
-    }
 }
 
 impl Resolver for Bicep<'_> {
@@ -172,11 +161,6 @@ impl Resolver for Bicep<'_> {
             groups: BTreeMap::new(),
             packages,
         })
-    }
-
-    #[inline]
-    fn sources(&self) -> Vec<String> {
-        Vec::new()
     }
 }
 
@@ -344,9 +328,8 @@ fn read_references(scratch: &Scratch) -> Result<Vec<Reference>, Error> {
 #[must_use]
 pub fn run_process(args: &[String]) -> i32 {
     let Some(hub) = dx_families::hub("bicep") else {
-        drop(writeln!(io::stderr(), "bicep has no registry entry"));
-        return 2i32;
+        return dx_lock::missing_hub("bicep");
     };
-    let spec = Bicep::spec(hub);
+    let spec = Spec::from(hub);
     dx_lock::run_process(&spec, &Bicep::new(&Site::new()), args)
 }

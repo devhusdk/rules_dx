@@ -3,6 +3,8 @@
 load("//core:toolchain_hub.bzl", "toolchain_target")
 load("//core/modules:platforms.bzl", "HOST_PLATFORMS", "PLATFORMS")
 
+visibility(["//core/private"])
+
 _UPSTREAM_ONLY = [
     ("linux_ppc64le", ["@platforms//os:linux", "@platforms//cpu:ppc64le"], "linux_ppcle_64"),
     ("linux_s390x", ["@platforms//os:linux", "@platforms//cpu:s390x"], "linux_s390_64"),

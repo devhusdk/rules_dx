@@ -217,7 +217,8 @@ PLATFORMS = json.decode("""{
     "os": "macos",
     "owner": "core",
     "rust": "x86_64-apple-darwin",
-    "supported": false
+    "supported": false,
+    "unsupported": "unknown"
   },
   "wasip1_wasm32": {
     "c": "wasm32-wasip1",

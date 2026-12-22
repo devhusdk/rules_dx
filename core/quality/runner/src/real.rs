@@ -47,7 +47,7 @@ use crate::RunnerError;
 pub(crate) use quality_real_tools::REAL_TOOLS;
 
 pub(crate) use explicit_steps::{Surroundings, reads_staged_names, reads_tool_files};
-pub(crate) use pipeline::{ParsedRuns, run_parsed_pipeline, run_real_pipeline_with_resolve};
+pub(crate) use pipeline::{ParseSession, run_real_pipeline_with_resolve};
 pub(crate) use read_sources::{plans_search_paths, reads_resolves, reads_sources};
 pub(crate) use split::{is_delegated, split_stage};
 
@@ -111,7 +111,6 @@ pub(crate) struct RealBackend {
     clippy_fixes: RefCell<delegated::ClippyFixes>,
     last_stderr: RefCell<Vec<u8>>,
     scratch_parent: PathBuf,
-    scratch_roots: RefCell<Vec<PathBuf>>,
     shard: String,
     spawn: SpawnFn,
     tools: BTreeMap<String, RealTool>,
@@ -120,71 +119,17 @@ pub(crate) struct RealBackend {
 
 impl RealBackend {
     pub(crate) fn fresh_scratch(&self, tool_id: &str) -> Result<Scratch, RunnerError> {
-        let scratch = Scratch::create(&self.scratch_parent)
-            .map_err(|err| execution(tool_id, format!("scratch: {err}")))?;
-        let mut roots = self.scratch_roots.borrow_mut();
-        roots.push(scratch.root().to_path_buf());
-        if let Some(name) = scratch.root().file_name() {
-            roots.push(self.scratch_parent.join(name));
-        }
-        Ok(scratch)
+        Scratch::create(&self.scratch_parent)
+            .map_err(|err| execution(tool_id, format!("scratch: {err}")))
     }
 
     pub(crate) fn located(&self, err: RunnerError) -> RunnerError {
-        let (&RunnerError::ToolExecution {
-            ref tool_id,
-            ref detail,
-        }
-        | &RunnerError::ToolOutput {
-            ref tool_id,
-            ref detail,
-        }) = &err
-        else {
-            return err;
-        };
-        let mut place = Vec::new();
-        if !self.shard.is_empty() {
-            place.push(format!("shard {}", self.shard));
-        }
-        if let Some(config) = self
-            .tools
-            .get(tool_id)
-            .and_then(|tool| tool.config_rel.as_ref())
-        {
-            place.push(format!("config {config}"));
-        }
-        let mut text = detail.clone();
-        if !place.is_empty() {
-            text = format!("{text} ({})", place.join(", "));
-        }
-        let mapped = match err {
-            RunnerError::ToolExecution {
-                tool_id: failed_tool,
-                ..
-            } => RunnerError::ToolExecution {
-                tool_id: failed_tool,
-                detail: text,
-            },
-            RunnerError::ToolOutput {
-                tool_id: failed_tool,
-                ..
-            } => RunnerError::ToolOutput {
-                tool_id: failed_tool,
-                detail: text,
-            },
-            other @ (RunnerError::EmptyProducer
-            | RunnerError::UnknownCapability { .. }
-            | RunnerError::EmptyStages
-            | RunnerError::EmptyToolId { .. }
-            | RunnerError::UnknownTool { .. }
-            | RunnerError::EmptyClassIds { .. }
-            | RunnerError::EmptyStageSources { .. }
-            | RunnerError::DuplicateFile { .. }
-            | RunnerError::InvalidUtf8 { .. }
-            | RunnerError::MissingFile { .. }
-            | RunnerError::UnplaceableFinding { .. }) => other,
-        };
-        with_stderr(mapped, &self.last_stderr.borrow())
+        located(
+            err,
+            &self.shard,
+            |tool_id| self.tools.get(tool_id)?.config_rel.as_deref(),
+            &self.last_stderr.borrow(),
+        )
     }
 
     #[must_use]
@@ -194,7 +139,6 @@ impl RealBackend {
             clippy_fixes: RefCell::default(),
             last_stderr: RefCell::new(Vec::new()),
             scratch_parent,
-            scratch_roots: RefCell::new(Vec::new()),
             shard: String::new(),
             spawn: unset_spawn,
             tools,
@@ -260,10 +204,6 @@ impl RealBackend {
         let out = spawned?;
         self.last_stderr.borrow_mut().clone_from(&out.stderr);
         Ok(out)
-    }
-
-    pub(crate) fn scratch_roots(&self) -> Vec<PathBuf> {
-        self.scratch_roots.borrow().clone()
     }
 
     pub(crate) fn supports(&self, tool_id: &str) -> bool {
@@ -842,6 +782,30 @@ fn failed(failure: quality_parse::Failure) -> RunnerError {
             RunnerError::UnplaceableFinding { detail, tool_id }
         }
     }
+}
+
+fn located<'config>(
+    mut err: RunnerError,
+    shard: &str,
+    config_of: impl FnOnce(&str) -> Option<&'config str>,
+    stderr: &[u8],
+) -> RunnerError {
+    let (RunnerError::ToolExecution { tool_id, detail }
+    | RunnerError::ToolOutput { tool_id, detail }) = &mut err
+    else {
+        return err;
+    };
+    let mut place = Vec::new();
+    if !shard.is_empty() {
+        place.push(format!("shard {shard}"));
+    }
+    if let Some(config) = config_of(tool_id) {
+        place.push(format!("config {config}"));
+    }
+    if !place.is_empty() {
+        *detail = format!("{detail} ({})", place.join(", "));
+    }
+    with_stderr(err, stderr)
 }
 
 fn with_stderr(err: RunnerError, stderr: &[u8]) -> RunnerError {

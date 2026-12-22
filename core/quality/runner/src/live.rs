@@ -17,8 +17,8 @@ fn run_args(args: &[String]) -> Result<(), String> {
     for invocation in entry::invocations(args, &["--output", "--shard"])? {
         entry::run_request(
             &invocation.request,
-            invocation.flag("--output")?,
-            invocation.flags.get("--shard").map(String::as_str),
+            invocation.flags.required("--output")?,
+            invocation.flags.optional("--shard"),
             quality_spawn::spawn,
         )
         .map_err(|error| error.to_string())?;
@@ -50,6 +50,7 @@ pub fn run_request(
     let inputs = split::ParseInputs {
         capture: &capture_path,
         parse_plan: &parse_plan_path,
+        scratch_parent: &scratch_parent,
     };
     let ran = split::plan_request(&request, Some(&files), &outputs)
         .and_then(|()| {
@@ -61,7 +62,7 @@ pub fn run_request(
             )
             .map_err(|error| RunnerError::ExecFailed(error.0))
         })
-        .and_then(|()| split::parse_request(&request, &inputs, output, shard, Some(&files)));
+        .and_then(|()| split::parse_request(&inputs, output, shard, Some(&files)));
     drop(fs::remove_file(&plan_path));
     drop(fs::remove_file(&parse_plan_path));
     drop(fs::remove_file(&capture_path));

@@ -54,6 +54,39 @@ func TestPathKindMatchesStat(t *testing.T) {
 	}
 }
 
+func TestHasBuildFile(t *testing.T) {
+	root := t.TempDir()
+	for _, rel := range []string{"BUILD.bazel", "bazel/BUILD.bazel", "plain/BUILD", "dir/BUILD/notes.txt", "dir/BUILD.bazel/notes.txt", "none/notes.txt"} {
+		p := filepath.Join(root, filepath.FromSlash(rel))
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, nil, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	linktest.Link(t, "plain", filepath.Join(root, "linked"))
+	for _, tc := range []struct {
+		names []string
+		want  map[string]bool
+	}{
+		{config.DefaultValidBuildFileNames, map[string]bool{"": true, "bazel": true, "plain": true, "linked": true, "dir": false, "none": false, "gone": false}},
+		{[]string{"BUILD"}, map[string]bool{"": false, "bazel": false, "plain": true, "linked": true, "dir": false}},
+	} {
+		uncached := &config.Config{RepoRoot: root, ValidBuildFileNames: tc.names}
+		cached := cachedConfig(root)
+		cached.ValidBuildFileNames = tc.names
+		for rel, want := range tc.want {
+			if got := HasBuildFile(uncached, rel); got != want {
+				t.Errorf("HasBuildFile(%q) with %v = %v, want %v", rel, tc.names, got, want)
+			}
+			if got := HasBuildFile(cached, rel); got != want {
+				t.Errorf("cached HasBuildFile(%q) with %v = %v, want %v", rel, tc.names, got, want)
+			}
+		}
+	}
+}
+
 func TestPathKindSeesFilesAddedBetweenRuns(t *testing.T) {
 	root := dirFixture(t)
 	if IsFile(cachedConfig(root), "pkg/new.txt") {

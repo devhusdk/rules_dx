@@ -24,6 +24,7 @@ func TestGenerateLibraryAndTests(t *testing.T) {
 		"pkg/demo/Demo.pm":                "use Demo::Sub;\n",
 		"pkg/demo/lib/Demo/Sub.pm":        "use Text::CSV;\nuse strict;\n",
 		"pkg/demo/t/sub.t":                "use Test::More;\nuse Demo::Sub;\n",
+		"pkg/demo/lib/Demo/BUILD/a.txt":   "",
 		"pkg/demo/lib/Nested/BUILD.bazel": "",
 		"pkg/demo/lib/Nested/Own.pm":      "1;\n",
 		"pkg/demo/bin/run.pl":             "use Demo;\n",

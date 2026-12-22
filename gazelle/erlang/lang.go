@@ -75,15 +75,15 @@ func (l *erlangLang) Imports(c *config.Config, r *rule.Rule, f *rule.File) []res
 	return specs
 }
 
-func listSources(root, dir string) ([]string, error) {
+func listSources(args language.GenerateArgs, dir string) ([]string, error) {
 	var out []string
-	err := common.WalkFollow(os.DirFS(root), dir, func(p string, isDir bool) error {
+	err := common.WalkFollow(os.DirFS(args.Dir), dir, func(p string, isDir bool) error {
 		if !isDir {
 			out = append(out, p)
 			return nil
 		}
-		full := filepath.Join(root, filepath.FromSlash(p))
-		if _, err := os.Stat(filepath.Join(full, RebarConfig)); err == nil || hasBuildFile(full) {
+		nested := path.Join(args.Rel, p)
+		if common.IsFile(args.Config, path.Join(nested, RebarConfig)) || common.HasBuildFile(args.Config, nested) {
 			return fs.SkipDir
 		}
 		return nil
@@ -100,15 +100,6 @@ func matching(files []string, keep func(string) bool) []string {
 		}
 	}
 	return out
-}
-
-func hasBuildFile(dir string) bool {
-	for _, n := range []string{"BUILD", "BUILD.bazel"} {
-		if _, err := os.Stat(filepath.Join(dir, n)); err == nil {
-			return true
-		}
-	}
-	return false
 }
 
 var buildOutputDirs = []string{"deps", "_build"}
@@ -155,7 +146,7 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 	}
 	listed := make(map[string][]string, 4)
 	for _, dir := range []string{SrcDir, IncludeDir, NifDir, TestDir} {
-		files, err := listSources(args.Dir, dir)
+		files, err := listSources(args, dir)
 		if err != nil {
 			return fail("%v", err)
 		}

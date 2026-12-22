@@ -22,7 +22,7 @@ func generate(t *testing.T, lang language.Language, rel string, file *rule.File,
 	root := t.TempDir()
 	dir := filepath.Join(root, filepath.FromSlash(rel))
 	regular := treetest.Write(t, dir, files)
-	c := &config.Config{RepoRoot: root}
+	c := &config.Config{RepoRoot: root, ValidBuildFileNames: config.DefaultValidBuildFileNames}
 	common.SetFixtureTestonly(c, true)
 	return lang.GenerateRules(language.GenerateArgs{
 		Config:       c,
@@ -168,7 +168,7 @@ func TestGenerateErrors(t *testing.T) {
 		{"invalid toml", map[string]string{"Project.toml": "name = \n"}, "", "pkg/Project.toml: invalid TOML"},
 		{"bad identifier", map[string]string{"Project.toml": "name = \"a-b\"\n"}, "", "not a Julia identifier"},
 		{"missing entry", map[string]string{"Project.toml": project("Demo"), "src/Other.jl": ""}, "", "no src/Demo.jl"},
-		{"nested build", map[string]string{"Project.toml": project("Demo"), "src/Demo.jl": "", "src/sub/BUILD.bazel": "", "src/sub/x.jl": ""}, "", "src/sub has its own BUILD.bazel"},
+		{"nested build", map[string]string{"Project.toml": project("Demo"), "src/Demo.jl": "", "src/sub/BUILD.bazel": "", "src/sub/x.jl": ""}, "", "src/sub has its own BUILD file"},
 		{"foreign stdlib uuid", map[string]string{"Project.toml": project("Demo", "Test", testUUID), "src/Demo.jl": ""}, "", "standard library Test has"},
 		{"bad test target", map[string]string{"Project.toml": project("Demo") + "[targets]\ntest = [\"Test\"]\n", "src/Demo.jl": ""}, "", "not in [extras]"},
 		{"bad test project", map[string]string{"Project.toml": project("Demo"), "src/Demo.jl": "", "test/runtests.jl": "", "test/Project.toml": "[deps]\nX = 1\n"}, "", "test/Project.toml: [deps] X"},
@@ -196,12 +196,14 @@ func TestGenerateSkipsNestedPackage(t *testing.T) {
 	result := generate(t, NewLanguage(), "pkg", nil, map[string]string{
 		"Project.toml":           project("Demo"),
 		"src/Demo.jl":            "",
+		"src/util/Util.jl":       "",
+		"src/util/BUILD/a.txt":   "",
 		"src/inner/Project.toml": project("Inner"),
 		"src/inner/src/Inner.jl": "",
 		"src/inner/BUILD.bazel":  "",
 	})
-	if got := summary(result); got != "julia_library:Demo:src/Demo.jl" {
-		t.Fatalf("rules = %s, want the nested package left out", got)
+	if got := summary(result); got != "julia_library:Demo:src/Demo.jl+src/util/Util.jl" {
+		t.Fatalf("rules = %s, want only the nested package left out", got)
 	}
 }
 

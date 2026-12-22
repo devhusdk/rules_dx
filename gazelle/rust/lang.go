@@ -726,19 +726,13 @@ func ownedByAncestorCrate(c *config.Config, rel string) bool {
 		if dir == "." {
 			dir = ""
 		}
-		abs := filepath.Join(c.RepoRoot, filepath.FromSlash(dir))
 		for _, marker := range []string{cargoManifestFile, "src/lib.rs", "src/main.rs"} {
-			if isRegularFile(filepath.Join(abs, filepath.FromSlash(marker))) {
+			if common.IsFile(c, path.Join(dir, marker)) {
 				return true
 			}
 		}
-		if dir == "" || isRegularFile(filepath.Join(abs, "BUILD.bazel")) || isRegularFile(filepath.Join(abs, "BUILD")) {
+		if dir == "" || common.HasBuildFile(c, dir) {
 			return false
 		}
 	}
-}
-
-func isRegularFile(name string) bool {
-	info, err := os.Stat(name)
-	return err == nil && info.Mode().IsRegular()
 }

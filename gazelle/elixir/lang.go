@@ -3,6 +3,7 @@ package elixir
 import (
 	"io/fs"
 	"os"
+	"path"
 	"path/filepath"
 	"slices"
 	"sort"
@@ -73,19 +74,18 @@ func (l *elixirLang) Imports(c *config.Config, r *rule.Rule, f *rule.File) []res
 	return l.SingleLang.Imports(c, r, f)
 }
 
-func listSources(root, dir string, buildFiles []string, keep func(string) bool) ([]string, error) {
+func listSources(args language.GenerateArgs, dir string, keep func(string) bool) ([]string, error) {
 	var out []string
-	err := common.WalkFollow(os.DirFS(root), dir, func(p string, isDir bool) error {
+	err := common.WalkFollow(os.DirFS(args.Dir), dir, func(p string, isDir bool) error {
 		if !isDir {
 			if keep(p) {
 				out = append(out, p)
 			}
 			return nil
 		}
-		for _, name := range append([]string{MixFile}, buildFiles...) {
-			if _, err := os.Stat(filepath.Join(root, filepath.FromSlash(p), name)); err == nil {
-				return fs.SkipDir
-			}
+		nested := path.Join(args.Rel, p)
+		if common.IsFile(args.Config, path.Join(nested, MixFile)) || common.HasBuildFile(args.Config, nested) {
+			return fs.SkipDir
 		}
 		return nil
 	})
@@ -128,11 +128,11 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 	if mix.Umbrella {
 		return common.MergeStaleOwned(args.File, language.GenerateResult{}, kinds, Owns)
 	}
-	lib, err := listSources(args.Dir, LibDir, args.Config.ValidBuildFileNames, IsLibSource)
+	lib, err := listSources(args, LibDir, IsLibSource)
 	if err != nil {
 		return fail("%v", err)
 	}
-	tests, err := listSources(args.Dir, TestDir, args.Config.ValidBuildFileNames, IsTestSource)
+	tests, err := listSources(args, TestDir, IsTestSource)
 	if err != nil {
 		return fail("%v", err)
 	}

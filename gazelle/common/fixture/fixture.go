@@ -37,7 +37,7 @@ func Args(t testing.TB, rel string, files map[string]string, regular []string) l
 	root := t.TempDir()
 	WriteAll(t, root, files)
 	return language.GenerateArgs{
-		Config:       &config.Config{RepoRoot: root},
+		Config:       &config.Config{RepoRoot: root, ValidBuildFileNames: config.DefaultValidBuildFileNames},
 		Dir:          filepath.Join(root, filepath.FromSlash(rel)),
 		Rel:          rel,
 		RegularFiles: regular,

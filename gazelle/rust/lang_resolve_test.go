@@ -117,12 +117,14 @@ func TestSourceFilesBoundaries(t *testing.T) {
 	fixture.Write(t, root, "pkg/src/nested/no.rs", "")
 	fixture.Write(t, root, "pkg/src/plain/BUILD", "")
 	fixture.Write(t, root, "pkg/src/plain/no.rs", "")
+	fixture.Write(t, root, "pkg/src/dir/BUILD/notes.txt", "")
+	fixture.Write(t, root, "pkg/src/dir/yes.rs", "")
 	fixture.Write(t, root, "pkg/tests/smoke.rs", "")
-	files, err := sourceFiles(&config.Config{RepoRoot: root}, "pkg")
+	files, err := sourceFiles(&config.Config{RepoRoot: root, ValidBuildFileNames: config.DefaultValidBuildFileNames}, "pkg")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := strings.Join(files, ","); got != "pkg/src/lib.rs,pkg/tests/smoke.rs" {
+	if got := strings.Join(files, ","); got != "pkg/src/dir/yes.rs,pkg/src/lib.rs,pkg/tests/smoke.rs" {
 		t.Errorf("source files = %q", got)
 	}
 }

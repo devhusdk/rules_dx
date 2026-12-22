@@ -17,6 +17,8 @@ _ON = str(Label("//config:toolchains_on"))
 _GATE = str(Label("//config:toolchains_gate"))
 _STAGE0 = str(Label("@llvm//toolchain:bootstrap_stage0_prebuilt_seed"))
 _WINDOWS_MSVC_ABI = str(Label("@llvm//constraints/windows/abi:msvc"))
+_MUSL = str(Label("@llvm//constraints/libc:musl"))
+_GCC_UNSUPPORTED = "//cc/private/toolchain:gcc_unsupported_impl"
 
 _BOOTSTRAP_STAGES = [
     ("stage3", str(Label("@llvm//toolchain:bootstrap_stage3_lto_and_fdo_applied"))),
@@ -53,7 +55,7 @@ def _gcc():
         ("arm64", "arm64", "dx_gcc_linux_aarch64"),
         ("arm64", "x86_64", "dx_gcc_linux_x86_64_cross"),
     ]
-    return [
+    return [_entry(name = "gcc_musl_unsupported", target_compatible_with = [_MUSL], target_settings = [_GCC], toolchain = _GCC_UNSUPPORTED)] + [
         _entry(
             name = "gcc_linux_" + (exec_cpu if exec_cpu == target_cpu else exec_cpu + "_to_" + target_cpu),
             exec_compatible_with = _platform("linux", exec_cpu),
@@ -62,7 +64,7 @@ def _gcc():
             toolchain = "@%s//:_cc_toolchain" % repo,
         )
         for exec_cpu, target_cpu, repo in pairs
-    ] + [_entry(name = "gcc_unsupported", target_settings = [_GCC], toolchain = "//cc/private/toolchain:gcc_unsupported_impl")]
+    ] + [_entry(name = "gcc_unsupported", target_settings = [_GCC], toolchain = _GCC_UNSUPPORTED)]
 
 def _msvc():
     return [

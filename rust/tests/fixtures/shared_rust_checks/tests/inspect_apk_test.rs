@@ -1,8 +1,8 @@
 #[cfg(test)]
 mod tests {
     use dx_testing::CommandExt as _;
-    use dx_testing::package::{elf_facts, zip_entry, zip_listing};
     use dx_testing::path_text;
+    use dx_testing_artifacts::package::{elf_facts, zip_entry, zip_listing};
 
     fn machine(abi: &str) -> &'static str {
         match abi {

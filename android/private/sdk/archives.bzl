@@ -46,6 +46,9 @@ def _ndk_runtime_libs(prebuilt, host):
 def _ndk_headers(prebuilt):
     return ["%s/lib/clang/%s/include" % (prebuilt, ANDROID_NDK_CLANG_VERSION), prebuilt + "/sysroot/usr/include"]
 
+def _ndk_sanitizer_lists(prebuilt):
+    return "%s/lib/clang/%s/share" % (prebuilt, ANDROID_NDK_CLANG_VERSION)
+
 def _ndk_clang_runtimes(prebuilt):
     return "%s/lib/clang/%s/lib/linux" % (prebuilt, ANDROID_NDK_CLANG_VERSION)
 
@@ -59,6 +62,7 @@ def ndk_kept(host, prebuilt, suffix, clang_runtimes):
         _ndk_tools(prebuilt, suffix).values() +
         _ndk_runtime_libs(prebuilt, host) +
         _ndk_headers(prebuilt) +
+        [_ndk_sanitizer_lists(prebuilt)] +
         [_ndk_libraries(prebuilt, triple) for triple in NDK_TRIPLES] +
         [
             _ndk_clang_runtimes(prebuilt) + "/" + name
@@ -93,7 +97,7 @@ def ndk_toolchain_build(root, host, prebuilt, suffix):
         "filegroup(",
         '    name = "compiler_files",',
         "    srcs = glob([",
-    ] + ['        "%s/**",' % headers for headers in _ndk_headers(prebuilt)] + [
+    ] + ['        "%s/**",' % directory for directory in _ndk_headers(prebuilt) + [_ndk_sanitizer_lists(prebuilt)]] + [
         "    ]),",
         '    visibility = ["//visibility:public"],',
         ")",
@@ -105,6 +109,7 @@ def ndk_toolchain_build(root, host, prebuilt, suffix):
             '    name = "linker_files_%s",' % triple,
             "    srcs = glob([",
             '        "%s/**",' % _ndk_clang_runtimes(prebuilt),
+            '        "%s/**",' % _ndk_sanitizer_lists(prebuilt),
             '        "%s/**",' % _ndk_libraries(prebuilt, triple),
             "    ]),",
             '    visibility = ["//visibility:public"],',

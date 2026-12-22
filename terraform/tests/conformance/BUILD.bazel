@@ -35,6 +35,12 @@ terraform_library(
 )
 
 terraform_library(
+    name = "trivy_unknown_interface_dirty",
+    srcs = ["trivy_unknown_interface_dirty/main.tf"],
+    tags = ["manual"],
+)
+
+terraform_library(
     name = "format_dirty",
     srcs = ["format_dirty/main.tf"],
     tags = ["manual"],

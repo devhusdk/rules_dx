@@ -41,14 +41,6 @@ const TOOLCHAIN_FLAGS: [Flag; 3] = [
     ),
 ];
 
-const PYTHON_FLAGS: [Flag; 1] = [(
-    concat!(
-        "common --@rules_dx//config:python_version=",
-        env!("DX_PRESET_PYTHON_VERSION")
-    ),
-    "Pick Python wheels for the interpreter rules_dx registers, not rules_python's default.",
-)];
-
 const MODULE_FLAGS: [Flag; 2] = [
     (
         "common --http_max_parallel_downloads=32",
@@ -485,7 +477,6 @@ const SECTIONS: [(&str, &[&[Flag]]); 3] = [
             &MODULE_FLAGS,
             &STRICTNESS_FLAGS,
             &TOOLCHAIN_FLAGS,
-            &PYTHON_FLAGS,
             &COVERAGE_FLAGS,
             &LINUX_FLAGS,
             &RUNFILES_FLAGS,
@@ -1013,6 +1004,19 @@ mod tests {
         );
         assert!(flags.iter().all(|line| !line.contains("@rules_dx//")));
         assert_ne!(text, render(DEFAULT_REPO));
+    }
+
+    #[test]
+    fn the_setting_repos_test_covers_every_preset_setting() {
+        let rendered = render_with(DEFAULT_REPO, Some(true));
+        let preset: BTreeSet<&str> = rendered
+            .lines()
+            .filter(|line| !line.starts_with('#'))
+            .filter_map(|line| line.split_once("--@rules_dx"))
+            .filter_map(|(_, setting)| setting.split('=').next())
+            .collect();
+        let covered = std::env::var("DX_PRESET_SETTINGS").expect("DX_PRESET_SETTINGS");
+        assert_eq!(preset, covered.split(' ').collect());
     }
 
     #[test]

@@ -23,6 +23,7 @@ OVERRIDES = json.decode("""[
       "rules_rs/preview_tools_link_rustc_lib.patch",
       "rules_rs/sync_unwind_apple_aarch64.patch",
       "rules_rs/share_registry_spokes.patch",
+      "rules_rs/registered_toolchains_lazy.patch",
       "rules_rs/patched_out_dependencies.patch"
     ],
     "version": "0.2.7"
@@ -414,7 +415,8 @@ OVERRIDES = json.decode("""[
     "patches": [
       "rules_py/pinned_pbs_index.patch",
       "rules_py/windows_venv_launcher.patch",
-      "rules_py/cc_layer_path_mapping.patch"
+      "rules_py/cc_layer_path_mapping.patch",
+      "rules_py/default_python_version.patch"
     ],
     "version": "2.0.0-rc1"
   },

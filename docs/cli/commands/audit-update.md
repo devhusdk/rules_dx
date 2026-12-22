@@ -544,12 +544,12 @@ One `set:package` and one version widen that requirement, or declare the package
 | `cargo` | Crate in every manifest that declares it, then `dx update --apply <set>`. |
 | `composer` | Constraint in `require` or `require-dev` of `composer.json`, keeping the operator, then `composer update <package> --with-all-dependencies --no-install` and the digest refresh. |
 | `cpan` | Version on the module's `requires` line of `cpanfile`, keeping the operator, then `carton update <Module>` and the cpan lock step. Versions are decimal (`2.06`, `1.002_003`) or dotted (`v1.0.35`). |
-| `go` | `require` line of `go.mod`, then regenerates `go.sum`. If go fails or would change `go.mod`, the widen stays, `go.sum` is untouched, and the report names `go mod tidy` then `dx update <set>`. |
+| `go` | `require` line of `go.mod`, then regenerates `go.sum`. If go fails or would change `go.mod`, the widen stays, `go.sum` is untouched, and the report names `dx update --apply <set>`, and `go mod tidy` for a `go.mod` that is out of date. |
 | `hex` | Requirement of the `{:name, "<op> x.y.z"}` tuple in `mix.exs`, keeping the operator, then `mix deps.update <package>` with the pinned mix. |
 | `julia` | `[compat]` entry in `Project.toml`. See [julia](#julia). |
 | `maven` | Literal coordinate in the set's `maven.install`, then `@<set>//:pin`. Use `<set>:<group>:<artifact> <version>`. |
 | `npm`, `uv` | `package.json` or `pyproject.toml`, then refreshes the lock. |
-| `nuget` | `paket.dependencies` only. Run `paket update`, then `dx update <set>`. |
+| `nuget` | `paket.dependencies` only. Run `paket update`, then `dx update --apply <set>`. |
 | `opam` | Constraint in `depends:` of the `.opam` file. See [opam](#opam). |
 | `pub` | Constraint in `dependencies` or `dev_dependencies` of `pubspec.yaml`, then the pub lock step with the package upgraded. See [pub](#pub). |
 | `ruby` | Literal requirement on the gem's Gemfile line, then the ruby lock step with the gem upgraded. |
@@ -561,7 +561,7 @@ A missing package goes into the same manifest in the same shape: a `bazel_dep` a
 
 Refresh:
 
-- `cargo`, `go`, `maven`, `npm` and `nuget` refresh through `dx update --apply <set>`. A failed refresh keeps the widen and exits `1`.
+- `cargo`, `go`, `maven`, `npm` and `nuget` refresh through `dx update --apply <set>`. A failed refresh keeps the widen, names the command that failed and the one to run next, and exits `1`.
 - A set whose lock is a `MODULE.bazel.lock` refreshes it with `bazel mod deps --lockfile_mode=update`. When an extension then locks an entry other than `general`, so the lock would differ per host, the run names the extension, keeps the widen and exits `1`.
 - `bazel`, `containers`, `github-actions` and `pins` refresh nothing. Review the diff and run `bazel build //...`.
 - When a widen is pending, a set that needs a refresh fails before widening: `offline_required` under `--offline`, `frozen_locked` under `--frozen`.
@@ -621,7 +621,7 @@ use_repo(pnpm, "pnpm")
 
 - Hubs without `pnpm_lock` are skipped. The root `MODULE.bazel` must load pnpm as shown.
 - `--apply` runs `bazel run @pnpm//:pnpm -- --dir <set directory> install --lockfile-only` and writes that `pnpm-lock.yaml` only. With `set:package` it runs `update <packages> --lockfile-only`.
-- A check runs `install --lockfile-only --frozen-lockfile`, writes nothing, and fails with `updater exited <code>` when the lock is stale. A check with `set:package` is unsupported.
+- A check runs `install --lockfile-only --frozen-lockfile`, writes nothing, and fails, naming the command and its exit code, when the lock is stale. A check with `set:package` is unsupported.
 - A check with `--offline` passes `--offline` to pnpm and `--repository_disable_download` to Bazel. `--apply` with `--offline` or `--frozen` fails with `offline_required` or `frozen_locked`.
 - User and global `.npmrc` files are ignored. A `.npmrc` in the set directory applies.
 - The set is unsupported when `locks` omits `<set directory>/pnpm-lock.yaml`, or when a parent `pnpm-workspace.yaml` makes it a member. A set with its own `pnpm-workspace.yaml` is its own root. A set under a parent whose `packages` is exactly `["."]` is accepted and runs with `--ignore-workspace`.
@@ -642,7 +642,7 @@ use_repo(crate, "crates")
 - Each tag with literal `cargo_lock` and `cargo_toml` is one set. Its manifests are `cargo_toml` and the members its `[workspace]` lists.
 - `Cargo.toml` must sit beside `Cargo.lock`. The tag must be imported with `use_repo`, renamed or not, or the set is unsupported (exit `1`).
 - `--apply` runs `bazel run @rules_dx//rust:cargo -- update --manifest-path <set directory>/Cargo.toml` and writes that `Cargo.lock`. With `set:package` it runs `update -p <package>` for each package.
-- A check runs `bazel fetch --repo=@<visible hub name>` and writes nothing. A `Cargo.lock` that no longer matches its manifests fails with `updater exited <code>`. A check with a package is unsupported.
+- A check runs `bazel fetch --repo=@<visible hub name>` and writes nothing. A `Cargo.lock` that no longer matches its manifests fails with `` `bazel fetch` exited <code> ``. A check with a package is unsupported.
 - `--apply` with `--offline` or `--frozen` fails with `offline_required` or `frozen_locked`.
 - Bazel evaluates every `crate.from_cargo` hub together, so one stale hub fails the check of every cargo set. Update the stale set first.
 - `dx security` matches `Cargo.lock` crates against the `cargo` advisories. `dx license` reports `UNKNOWN` unless `license.toml` has `[[inventory]]` with `set = "cargo"`.
@@ -662,7 +662,7 @@ use_repo(maven, "maven")
 - Needs rules_jvm_external 7.1 or later and a `use_repo` entry without a rename. Several sets share `MODULE.bazel` as manifest.
 - `@maven` holds what you list plus the few artifacts protobuf adds to it. `known_contributing_modules` silences the warning about protobuf's.
 - `dx generate --apply` creates what the lock needs: `third_party/BUILD.bazel` when it is missing, the lock pinned with `bazel run @maven//:pin` when it is missing or empty, and `# gazelle:dx_external maven third_party/maven_install.json maven` in the root `BUILD.bazel`. A lock at the root needs no directive. With a renamed `use_repo` it only prints what to add.
-- `--apply` runs `bazel run @<repository>//:pin` with `RULES_JVM_EXTERNAL_REPIN=1`. A check runs `bazel fetch --repo=@<repository>`; a stale lock fails with `updater exited <code>`.
+- `--apply` runs `bazel run @<repository>//:pin` with `RULES_JVM_EXTERNAL_REPIN=1`. A check runs `bazel fetch --repo=@<repository>`; a stale lock fails with `` `bazel fetch` exited <code> ``.
 - A check is unsupported when `fail_if_repin_required` is `False` or computed, the lock is empty or lacks `__INPUT_ARTIFACTS_HASH` and `__RESOLVED_ARTIFACTS_HASH`, or the host sets `REPIN` or `RULES_JVM_EXTERNAL_REPIN`.
 - Host `COURSIER_MIRRORS`, `COURSIER_REPOSITORIES`, `COURSIER_CREDENTIALS`, `COURSIER_CONFIG_DIR` and `SCALA_CLI_CONFIG` are refused.
 - A set takes no `set:package` for update or check. Widen with `dx update <set>:<group>:<artifact> <version>`.
@@ -697,8 +697,8 @@ export "$(dx tool_resolve --label @dx_tools//:uv --var DX_UV_BIN --print)"
 export "$(dx tool_resolve --label @rules_dx//cli/update:python_interpreter --var DX_UV_PYTHON --print)"
 ```
 
-- `--apply` runs `uv lock` in the set directory and writes that lock only. A check runs `uv lock --check` and fails with `updater exited 1` when stale.
-- Both pass `--no-config --no-cache --no-python-downloads --python <DX_UV_PYTHON>` with an empty environment, so `HOME`, `XDG_CONFIG_HOME`, `UV_*` and user `uv.toml` are ignored. A check with `--offline` adds `--offline`; a lock that needs a download fails with `updater exited 1`, the same exit as a stale lock.
+- `--apply` runs `uv lock` in the set directory and writes that lock only. A check runs `uv lock --check` and fails with `` `uv lock` exited 1 `` when stale.
+- Both pass `--no-config --no-cache --no-python-downloads --python <DX_UV_PYTHON>` with an empty environment, so `HOME`, `XDG_CONFIG_HOME`, `UV_*` and user `uv.toml` are ignored. A check with `--offline` adds `--offline`; a lock that needs a download fails with `` `uv lock` exited 1 ``, the same exit as a stale lock.
 - A `uv.toml` in the set directory or a parent inside the workspace makes the set unsupported. A `[tool.uv]` key other than `sources`, `workspace`, `dev-dependencies`, `default-groups`, `conflicts`, `package`, `managed`, `override-dependencies` or `constraint-dependencies` also makes the set unsupported.
 - `set:package` without a version is unsupported: the set refreshes as a whole.
 - `dx security` matches every `uv.lock` package against the `pypi` advisories with PEP 440 versions and PEP 503 names. Workspace members are skipped. Packages from git, path, url, directory or a registry other than pypi.org are unassessed and the run exits `1`. A `security.toml` exception uses `set = "<name>"` and a PEP 440 `versions` range.
@@ -715,7 +715,7 @@ go_deps.from_file(go_mod = "//third_party/go:go.mod")
 - A check compares the generated `go.sum` with the committed one. `--apply` writes `go.sum` when the bytes differ. Entries are added, never pruned; prune with `go mod tidy`.
 - It uses Go's public proxy and checksum database. Private modules are unsupported. A host `GOPROXY`, `GOPRIVATE`, `GONOPROXY`, `GONOSUMDB`, `GONOSUMCHECK`, `GOSUMDB`, `GOINSECURE`, `GOVCS` or `GOAUTH` makes the set unsupported.
 - `--offline` fails with `offline_required` in both modes. `--apply --frozen` fails with `frozen_locked`; a check with `--frozen` runs.
-- A set takes no `set:package` without a version. Edit the `require` in `go.mod` and run `dx update <set>`, or run `dx update <set>:<module> <version>`.
+- A set takes no `set:package` without a version. Edit the `require` in `go.mod` and run `dx update --apply <set>`, or run `dx update <set>:<module> <version>`.
 - `dx security` matches `go.mod` requirements against the `go` advisories.
 
 ### ruby

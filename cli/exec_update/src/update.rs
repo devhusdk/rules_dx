@@ -1,6 +1,6 @@
 #[path = "update_consumer.rs"]
 mod update_consumer;
-use super::{update_add_missing, update_outdated, update_prune, update_unused};
+use super::{step, update_add_missing, update_outdated, update_prune, update_unused};
 use alloc::collections::BTreeMap;
 use dx_adopt::dependency_sets;
 use dx_adopt::dependency_sets::Registry;
@@ -29,7 +29,6 @@ use dx_update::recovery;
 use dx_update::recovery::RecoveryPlan;
 use dx_update::recovery::RetryMode;
 use dx_update::report;
-use std::io;
 use std::io::Write;
 
 use std::path::Path;
@@ -418,29 +417,13 @@ fn backend_error_status(error: &BackendError, verb: &str, name: &str) -> Status 
     }
 }
 
-fn runner_status(
-    launched: io::Result<dx_process::ChildStatus>,
-    verb: &str,
-    name: &str,
-    ok: Status,
-) -> Status {
-    match launched {
-        Err(error) => (
+fn runner_status(failure: Option<&step::Failure>, verb: &str, name: &str, ok: Status) -> Status {
+    failure.map_or(ok, |failed| {
+        (
             SetStatus::Failed,
-            format!("failed to {verb} {name}: failed to launch updater: {error}"),
-        ),
-        Ok(status) => match status.code {
-            Some(0) => ok,
-            Some(code) => (
-                SetStatus::Failed,
-                format!("failed to {verb} {name}: updater exited {code}"),
-            ),
-            None => (
-                SetStatus::Failed,
-                format!("failed to {verb} {name}: updater terminated by signal"),
-            ),
-        },
-    }
+            format!("failed to {verb} {name}: {}", failed.text),
+        )
+    })
 }
 
 fn emit_settled_json(
@@ -699,6 +682,7 @@ mod tests {
     use std::fs;
     #[cfg(unix)]
     use std::fs::Permissions;
+    use std::io;
 
     struct NoQuery;
 

@@ -98,7 +98,10 @@ fn consumer_go_set_widens_require_and_refreshes_go_sum_in_a_scratch_dir() {
     );
     let (code, out, err) = run_go(&harness, &runner, &GO_UPDATE);
     assert_eq!(code, 0i32, "{out}{err}");
-    assert!(out.contains("refreshed go via `dx update go`"), "{out}");
+    assert!(
+        out.contains("refreshed go via `dx update --apply go`"),
+        "{out}"
+    );
     assert_eq!(
         read(&harness, "third_party/go/go.mod"),
         GO_MOD.replace("v0.6.0", "v0.7.0")
@@ -199,7 +202,7 @@ fn consumer_go_set_failed_refresh_keeps_the_widen_and_go_sum() {
             "exit",
             Some(1i32),
             vec![("go.sum", "new sums\n")],
-            "updater exited 1",
+            "go exited 1",
         ),
         (
             "mod",
@@ -214,8 +217,9 @@ fn consumer_go_set_failed_refresh_keeps_the_widen_and_go_sum() {
         assert_eq!(status, 1i32, "{name}: {out}{err}");
         assert!(err.contains(want), "{name}: {err}");
         assert!(
-            err.contains("widen kept in third_party/go/go.mod")
-                && err.contains("`go mod tidy` in third_party/go, then `dx update go`"),
+            err.contains(
+                "widen kept in third_party/go/go.mod; run `dx update --apply go` to lock it"
+            ) && err.contains("run `go mod tidy` in third_party/go first"),
             "{name}: {err}"
         );
         assert!(!format!("{out}{err}").contains("and refreshed"), "{name}");

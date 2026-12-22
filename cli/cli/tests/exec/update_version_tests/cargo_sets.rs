@@ -36,7 +36,7 @@ fn consumer_cargo_set_widens_its_manifest_only_and_repins_the_workspace() {
         "{out}"
     );
     assert!(
-        out.contains("refreshed crates via `dx update crates`"),
+        out.contains("refreshed crates via `dx update --apply crates`"),
         "{out}"
     );
     assert_eq!(read(&harness, "rs/a/Cargo.toml"), widened_a());

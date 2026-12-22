@@ -1,3 +1,4 @@
+use super::step;
 use core::slice;
 use dx_adopt::dependency_sets;
 use dx_adopt::dependency_sets::Ecosystem;
@@ -22,6 +23,7 @@ use dx_update::backend::BackendError;
 use dx_update::backend::BackendPlan;
 use dx_update::backend::DirRun;
 use dx_update::backend::StagedRun;
+use dx_update::backend::StagedTool;
 use dx_update::backend::UvClosure;
 use dx_update::discover::cabal;
 use dx_update::edit::ConfiguredKind;
@@ -61,6 +63,15 @@ pub(crate) struct EditIo<'input> {
     pub query_runner: &'input dyn QueryRunner,
     pub runner: &'input dyn dx_process::Runner,
     pub workspace: &'input Path,
+}
+
+pub(crate) fn kept_note(verb: &EditVerb, manifest: &str, target: &DepTarget) -> String {
+    let kept = format!("{} kept in {manifest}", verb.noun);
+    if target.needs_update_refresh() {
+        format!("{kept}; run `{}` to lock it", target.refresh_command())
+    } else {
+        kept
+    }
 }
 
 enum RefreshPlan {
@@ -604,7 +615,6 @@ fn run_refresh(
                 &run,
                 runner,
                 workspace,
-                update_name,
                 &update_selector,
                 request.target_manifest(),
                 kept,
@@ -618,7 +628,7 @@ fn run_refresh(
                 &env,
                 workspace,
                 &update_selector,
-                "updater",
+                &step::label(&argv),
                 kept,
             );
             finish(result, refreshed("resolver-owned"))
@@ -631,7 +641,7 @@ fn run_refresh(
                     &run.env,
                     workspace,
                     &update_selector,
-                    "updater",
+                    &step::label(&run.argv),
                     kept,
                 )
             });
@@ -690,7 +700,6 @@ fn refresh_staged(
     run: &StagedRun,
     runner: &dyn dx_process::Runner,
     workspace: &Path,
-    set: &str,
     subject: &str,
     manifest: &str,
     kept: &str,
@@ -709,16 +718,21 @@ fn refresh_staged(
         }
     };
     let dir = manifest.rsplit_once('/').map_or(".", |(dir, _)| dir);
-    let next = format!("run `go mod tidy` in {dir}, then `dx update {set}`");
+    let next = match run.tool {
+        StagedTool::GoModDownload => {
+            format!("; if go.mod itself is out of date, run `go mod tidy` in {dir} first")
+        }
+        StagedTool::MixDeps | StagedTool::Rebar3 => String::new(),
+    };
     match super::staged::run_staged_core(run, workspace, subject, "refresh", &mut launch) {
         Ok(differing) => super::staged::write_outputs(workspace, differing).map_err(|error| {
             DxError::new(
                 error.kind(),
-                format!("failed to refresh {subject}: {error} ({kept}); {next}"),
+                format!("failed to refresh {subject}: {error} ({kept}){next}"),
             )
         })?,
         Err(super::staged::StagedError { message, .. }) => {
-            return Err(DxError::failure(format!("{message} ({kept}); {next}")));
+            return Err(DxError::failure(format!("{message} ({kept}){next}")));
         }
     }
     run.refresh.iter().try_for_each(|refresh| {
@@ -728,7 +742,7 @@ fn refresh_staged(
             &refresh.env,
             workspace,
             subject,
-            "updater",
+            &step::label(&refresh.argv),
             kept,
         )
     })
@@ -750,20 +764,12 @@ fn launch_refresh(
             (key.as_str(), value.as_str())
         })
         .collect();
-    match runner.run(argv, cwd, &env_refs) {
-        Err(error) => Err(DxError::failure(format!(
-            "failed to refresh {subject}: failed to launch {tool}: {error} ({kept})"
-        ))),
-        Ok(status) => match status.code {
-            Some(0) => Ok(()),
-            Some(code) => Err(DxError::failure(format!(
-                "failed to refresh {subject}: {tool} exited {code} ({kept})"
-            ))),
-            None => Err(DxError::failure(format!(
-                "failed to refresh {subject}: {tool} terminated by signal ({kept})"
-            ))),
-        },
-    }
+    step::failure(tool, &runner.run(argv, cwd, &env_refs)).map_or(Ok(()), |failure| {
+        Err(DxError::failure(format!(
+            "failed to refresh {subject}: {} ({kept})",
+            failure.text
+        )))
+    })
 }
 
 fn edited_notice(edit: &DepEdit<'_>, manifest: &str, message: &str) -> NoticeEvent {

@@ -3,6 +3,7 @@ mod dep_edit;
 mod github;
 mod patch_drop;
 mod staged;
+mod step;
 #[cfg(test)]
 mod test_env;
 mod update;

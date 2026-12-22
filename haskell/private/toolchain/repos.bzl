@@ -23,6 +23,8 @@ BSDTAR = {
 
 LIBDIR = "lib"
 
+PROFILING_DIR = "dx_profiling"
+
 VERSION_FILE = "DX_GHC_VERSION"
 
 _CELL_FIELDS = [
@@ -279,6 +281,11 @@ exports_files(["{version_file}"])
 
 {libraries}
 
+config_setting(
+    name = "dbg",
+    values = {{"compilation_mode": "dbg"}},
+)
+
 haskell_toolchain(
     name = "toolchain-impl",
     docdir_path = "doc",
@@ -392,11 +399,13 @@ def llvm_toolchain_attrs(llvm_backend):
         return ""
     return "".join(["\n    {} = \"{}\",".format(name, tool) for name, tool in sorted(LLVM_TOOLS.items())])
 
-def libdir_directory_attrs(host, directories):
-    """Returns the haskell_toolchain attributes that make Cabal actions list GHC's libdir as whole directories; none on a Windows host, where a symlink to a directory that is not downloaded yet can become a file link."""
-    if host.exe_suffix == ".exe":
-        return ""
-    return "\n    libdir_directories = {},".format(repr(directories))
+def _lists_directories(host):
+    """Returns whether Cabal actions list GHC's libdir as whole directories, which moves the profiling files to PROFILING_DIR; not on a Windows host, where a symlink to a directory that is not downloaded yet can become a file link."""
+    return host.exe_suffix != ".exe"
+
+def _libdir_directory_attrs(directories):
+    """Returns the haskell_toolchain attributes that make Cabal actions list whole directories, the profiling files only in dbg."""
+    return "\n    libdir_directories = {} + select({{\":dbg\": {}, \"//conditions:default\": []}}),".format(repr(directories), repr([PROFILING_DIR]))
 
 def ghc_flag_attrs(cell, ghcversion_file = ""):
     """Returns the haskell_toolchain attributes that keep sandbox paths and the link time out of the GHC outputs of the target cell; ELF Cabal links drop debug sections, because Cabal strips GHC's link options only after the linker hashed them into the build id."""
@@ -476,6 +485,23 @@ def closure_library_dirs(conf, closure):
         fail("package registration has no library-dirs and dynamic-library-dirs pair")
     return "\n".join(out)
 
+_PROFILING_SUFFIXES = [".p_hi", ".p_dyn_hi", "_p.a"]
+
+_PROFILING_FIELDS = ["import-dirs", "library-dirs", "library-dirs-static"]
+
+def profiling_dirs(conf):
+    """Returns the package .conf text with the directory of the moved profiling files added after each import and static library dir of the bindist."""
+    libdir = "${pkgroot}/../" + LIBDIR + "/"
+    out = []
+    field = ""
+    for line in conf.split("\n"):
+        if not line.startswith(" "):
+            field = line.partition(":")[0]
+        if field in _PROFILING_FIELDS:
+            line += "".join([" ${pkgroot}/../" + PROFILING_DIR + "/" + word[len(libdir):] for word in line.split(" ") if word.startswith(libdir)])
+        out.append(line)
+    return "\n".join(out)
+
 def links_extra_libraries(conf):
     """Returns whether the package .conf text names any extra libraries."""
     return len([line for line in conf.split("\n") if line.startswith("extra-libraries:")]) > 0
@@ -508,6 +534,12 @@ def _files_under(root):
     if pending:
         fail("{} directory tree is deeper than expected".format(root))
     return found
+
+def _move_profiling_files(rctx):
+    root = rctx.path(LIBDIR)
+    for path in _files_under(root):
+        if any([path.endswith(suffix) for suffix in _PROFILING_SUFFIXES]):
+            rctx.rename(path, PROFILING_DIR + path[len(str(root)):])
 
 def _drop_import_libs(rctx):
     root = rctx.path("mingw")
@@ -686,12 +718,17 @@ def _ghc_repo_impl(rctx):
         rctx.file(CLOSURE_DIR + "/licenses/gmp", rctx.read(rctx.attr._gmp_license), executable = False)
     if host.exe_suffix == ".exe":
         _drop_import_libs(rctx)
+    lists_directories = _lists_directories(host)
+    if lists_directories:
+        _move_profiling_files(rctx)
     for entry in rctx.path(LIBDIR + "/package.conf.d").readdir():
         if entry.basename.endswith(".conf"):
             conf = rctx.read(entry)
             stripped = host_cxx_library_dirs(drop_host_sdk_dirs(conf), CLOSURE_DIR)
             if apks and links_extra_libraries(stripped):
                 stripped = closure_library_dirs(stripped, CLOSURE_DIR)
+            if lists_directories:
+                stripped = profiling_dirs(stripped)
             if stripped != conf:
                 rctx.file(entry, stripped, executable = False)
     if apks:
@@ -723,8 +760,8 @@ def _ghc_repo_impl(rctx):
             closure = CLOSURE_DIR,
             static = "\n    static_library = \"{}/lib/libgmp.a\",".format(CLOSURE_DIR) if apks else "",
         ),
-        libdir_directories = libdir_directory_attrs(host, libdir_directories),
-        libdir_globs = repr([directory + "/**" for directory in libdir_directories]),
+        libdir_directories = _libdir_directory_attrs(libdir_directories) if lists_directories else "",
+        libdir_globs = repr([directory + "/**" for directory in libdir_directories + ([PROFILING_DIR] if lists_directories else [])]),
         libraries = imports.build,
         llvm = llvm_toolchain_attrs(rctx.attr.llvm_backend),
         ghc_flags = ghc_flag_attrs(cell, _ghcversion_file(rctx, library_dir)),

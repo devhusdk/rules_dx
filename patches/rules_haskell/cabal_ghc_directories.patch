@@ -38,7 +38,7 @@ Upstream: held (tweag/rules_haskell)
      ),
 +    "libdir_directories": attr.label_list(
 +        allow_files = True,
-+        doc = "Directories that together hold all files of `libdir`. Cabal actions list them as inputs instead of every file, so that a sandbox links a few directories instead of thousands of files. Bazel then also stages the profiling files, which `libdir` leaves out unless the compilation mode is `dbg`.",
++        doc = "Directories that together hold the files of `libdir`. Cabal actions list them as inputs instead of every file, so that a sandbox links a few directories instead of thousands of files. Bazel stages everything in them, so keep GHC's profiling files in a directory of their own and list that one only in the compilation mode `dbg`.",
 +    ),
      "libdir_path": attr.string(
          doc = "The absolute path to GHC's libdir. C.f. `ghc --print-libdir`. Specify this if `libdir` is left empty. One of `libdir` or `libdir_path` is required.",

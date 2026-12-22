@@ -132,9 +132,7 @@ pub fn query_set(resolved: &ResolvedScope) -> String {
     expression
 }
 
-#[must_use]
-#[inline]
-pub fn query_wildcards_and_named(resolved: &ResolvedScope) -> (Option<String>, Option<String>) {
+fn query_wildcards_and_named(resolved: &ResolvedScope) -> (Option<String>, Option<String>) {
     let (patterns, labels): (Vec<String>, Vec<String>) = resolved
         .targets
         .iter()
@@ -155,6 +153,28 @@ pub fn query_wildcards_and_named(resolved: &ResolvedScope) -> (Option<String>, O
         .collect();
     let named_set = (!named.is_empty()).then(|| format!("set({})", quote_set(&named)));
     (wildcards, named_set)
+}
+
+pub(super) fn with_tag(tag: &str, universe: &str) -> String {
+    format!(r#"attr(tags, "[\[ ]{tag}[,\]]", {universe})"#)
+}
+
+#[must_use]
+#[inline]
+pub fn tagged_query(
+    resolved: &ResolvedScope,
+    tag: &str,
+    select: impl Fn(&str) -> String,
+) -> String {
+    let tagged = with_tag(tag, &select(&query_set(resolved)));
+    let (Some(wildcards), named_set) = query_wildcards_and_named(resolved) else {
+        return tagged;
+    };
+    let mut manual = with_tag("manual", &select(&wildcards));
+    if let Some(named) = named_set {
+        manual = format!("({manual} except {})", select(&named));
+    }
+    format!("{tagged} except {manual}")
 }
 
 #[must_use]

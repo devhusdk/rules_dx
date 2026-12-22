@@ -1,11 +1,9 @@
 """Subjects that report a platform_select value on the platform they build for, or the configurations their deps build in."""
 
 load("//core:platform.bzl", "PLATFORMS_ATTRS", "moved_platform_transition")
-load("//core:wrapper.bzl", "dx_forward_spec", "dx_language_spec", "dx_library_forward_rule", "dx_wrap")
+load("//core:wrapper.bzl", "dx_forward_spec", "dx_language_spec", "dx_library_forward_rule", "dx_platform_kwargs", "dx_wrap")
 load("//core/quality:sources.bzl", "QualitySourcesInfo")
 load("//core/testing:providers.bzl", "DxSubjectInfo")
-load("//platforms/private:min_os.bzl", "min_os_kwargs")
-load("//platforms/private:target.bzl", "platforms_kwargs")
 
 visibility("private")
 
@@ -97,9 +95,9 @@ _build_app = rule(
     fragments = ["apple"],
 )
 
-def build_app(name, deps, platforms = None, min_os = None):
+def build_app(name, deps, platforms = None, min_os = None, tags = []):
     """Declares a target with the transition of a wrapped binary or test that records its builds."""
-    _build_app(name = name, deps = deps, **(platforms_kwargs(platforms) | min_os_kwargs(min_os)))
+    _build_app(name = name, tags = tags, deps = deps, **dx_platform_kwargs({"min_os": min_os, "platforms": platforms}))
 
 def _forks_impl(ctx):
     builds = depset(transitive = [dep[_BuildsInfo].builds for dep in ctx.attr.deps]).to_list()

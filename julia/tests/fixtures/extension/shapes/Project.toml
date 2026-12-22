@@ -1,0 +1,9 @@
+name = "Shapes"
+uuid = "8f1d3b62-07ae-4c95-b3d8-64c2a9e07f12"
+version = "0.1.0"
+
+[weakdeps]
+Units = "2e6b7c40-91d5-4f3a-8c27-5a0de1b49c11"
+
+[extensions]
+ShapesUnitsExt = "Units"

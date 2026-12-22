@@ -1,7 +1,7 @@
 Upstream: held (periareon/rules_julia)
 --- a/julia/private/precompile.jl
 +++ b/julia/private/precompile.jl
-@@ -24,21 +24,48 @@
+@@ -24,21 +24,55 @@
  """
  
  """
@@ -15,16 +15,21 @@ Upstream: held (periareon/rules_julia)
  A cache is made in another process. The one `Base.require` starts does not get
  `COLLECTOR_FLAGS`, so it collects at times that depend on the clock, which moves
  the objects whose addresses order the image. `Base.compilecache` can pass flags.
++
++That process loads no extensions. Else the cache would name the build of each
++extension it used, and two packages that complete the same extension, each with
++a build of its own, could not be loaded together.
  """
  function precompile_package(package::String)
 +    flags = collects_by_allocation() ? `$COLLECTOR_FLAGS -e $RUN_STDIN` : ``
-     id = Base.identify_package(package)
-     if id !== nothing && collects_by_allocation()
--        flags = `$COLLECTOR_FLAGS -e $RUN_STDIN`
-         Base.compilecache(id, stderr, stdout; flags)
-     end
-+    # Julia would make the caches of extensions itself, without the flags.
 +    Base.loadable_extensions = Base.PkgId[]
+     id = Base.identify_package(package)
+-    if id !== nothing && collects_by_allocation()
+-        flags = `$COLLECTOR_FLAGS -e $RUN_STDIN`
+-        Base.compilecache(id, stderr, stdout; flags)
++    if id !== nothing
++        Base.compilecache(id, stderr, stdout; flags, loadable_exts = Base.PkgId[])
+     end
      Base.require(Main, Symbol(package))
 +    Base.loadable_extensions = nothing
 +    return precompile_extensions(flags)
@@ -42,6 +47,9 @@ Upstream: held (periareon/rules_julia)
 +    ready = [ext => ids for (ext, ids) in Base.EXT_PRIMED if loaded(ids)]
 +    # An extension may load the ones that need only some of its packages.
 +    sort!(ready; by = ((ext, ids),) -> (length(ids), ext.name))
++    # Lets the process that makes the cache find a trigger that the project of the
++    # extended package does not lead to.
++    Base.loading_extension = true
 +    names = String[]
 +    for (ext, ids) in ready
 +        Base.isprecompiled(ext) && continue
@@ -49,11 +57,12 @@ Upstream: held (periareon/rules_julia)
 +        Base.compilecache(ext, stderr, stdout; flags, loadable_exts)
 +        push!(names, ext.name)
 +    end
++    Base.loading_extension = false
 +    return names
  end
  
  function main()
-@@ -72,7 +99,7 @@
+@@ -72,7 +106,7 @@
      # Julia prints precompilation progress; only surface it on failure or when
      # debugging so successful actions stay quiet.
      log = tempname()
@@ -62,16 +71,18 @@ Upstream: held (periareon/rules_julia)
          if DEBUG
              precompile_package(package)
          else
-@@ -85,7 +112,7 @@
+@@ -85,8 +119,8 @@
          rethrow()
      end
  
 -    # Everything but the package itself must have been loaded from an existing
-+    # Everything but the package and its extensions must have been loaded from an existing
-     # cache. Anything else in the output depot means a dependency's cache was
+-    # cache. Anything else in the output depot means a dependency's cache was
++    # Everything but the package and the extensions must have been loaded from an
++    # existing cache. Anything else in the output depot means a dependency's cache was
      # rejected and the dependency was recompiled here, which would silently
      # duplicate work at every level of the dependency graph.
-@@ -101,7 +128,7 @@
+     found = false
+@@ -101,7 +135,7 @@
          entry = length(parts) >= 2 ? parts[2] : parts[1]
          if first(split(entry, ".")) == package
              found = true

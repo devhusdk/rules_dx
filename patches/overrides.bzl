@@ -259,12 +259,11 @@ OVERRIDES = json.decode("""[
     "patch_strip": 1,
     "patches": [
       "grpc/no_checked_in_upb_includes.patch",
-      "grpc/upb_reflection_cc.patch",
       "grpc/register_toolchains_dev.patch",
       "grpc/native_proto_plugins.patch",
       "grpc/proto_toolchain_protoc.patch"
     ],
-    "version": "1.85.4"
+    "version": "1.86.1.bcr.1"
   },
   {
     "name": "rules_java",

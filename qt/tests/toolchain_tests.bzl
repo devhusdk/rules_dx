@@ -552,7 +552,7 @@ def _module_fake(cell, module):
         calls = calls,
         copy = lambda _source, target, **_options: calls.append("copy " + target),
         delete = lambda _path: None,
-        download = lambda **_options: None,
+        download = lambda **_options: struct(wait = lambda: None),
         download_and_extract = lambda **_options: None,
         execute = execute,
         file = lambda *_content, **_options: None,

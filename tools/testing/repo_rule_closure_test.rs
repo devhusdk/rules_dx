@@ -116,6 +116,7 @@ mod tests {
             &[
                 "core/deb_closure.bzl",
                 "core/fetch.bzl",
+                "core/fetch_files.bzl",
                 "core/host.bzl",
                 "core/pins/dx_seven_zip.bzl",
                 "core/seven_zip.bzl",
@@ -123,7 +124,7 @@ mod tests {
         ),
         (
             "deploy/private/release/inventory_texts.bzl",
-            &["core/fetch.bzl"],
+            &["core/fetch.bzl", "core/fetch_files.bzl"],
         ),
         ("elixir/private/hex.bzl", &["core/fetch.bzl"]),
         ("elixir/private/lock/hex_repo.bzl", &["core/fetch.bzl"]),
@@ -133,7 +134,11 @@ mod tests {
         ),
         (
             "erlang/private/toolchain/archives.bzl",
-            &["core/deb_closure.bzl", "core/fetch.bzl"],
+            &[
+                "core/deb_closure.bzl",
+                "core/fetch.bzl",
+                "core/fetch_files.bzl",
+            ],
         ),
         ("fortran/private/toolchain/repos.bzl", &["core/fetch.bzl"]),
         (
@@ -145,6 +150,7 @@ mod tests {
             &[
                 "core/deb_closure.bzl",
                 "core/fetch.bzl",
+                "core/fetch_files.bzl",
                 "core/host.bzl",
                 "haskell/private/toolchain/package_db.bzl",
             ],
@@ -154,9 +160,8 @@ mod tests {
             &[
                 "core/deb_closure.bzl",
                 "core/fetch.bzl",
+                "core/fetch_files.bzl",
                 "core/host.bzl",
-                "core/jammy_runtime.bzl",
-                "core/pins/dx_jammy.bzl",
             ],
         ),
         ("javascript/private/dev_hub.bzl", &[]),
@@ -186,6 +191,7 @@ mod tests {
             "qt/private/toolchain/archives.bzl",
             &[
                 "core/fetch.bzl",
+                "core/fetch_files.bzl",
                 "core/host.bzl",
                 "core/pins/dx_qt.bzl",
                 "core/pins/dx_seven_zip.bzl",
@@ -242,9 +248,7 @@ mod tests {
             &[
                 "core/deb_closure.bzl",
                 "core/fetch.bzl",
-                "core/jammy_runtime.bzl",
-                "core/pins/dx_jammy.bzl",
-                "typescript/private/playwright/closure.bzl",
+                "core/fetch_files.bzl",
             ],
         ),
     ];
@@ -1391,12 +1395,12 @@ mod tests {
             ])),
             ["core/fetch.bzl"]
         );
-        assert!(
+        assert_eq!(
             consumer_lists(&texts(&[
                 ("lang/private/repos.bzl", rule.as_str()),
                 ("core/fetch.bzl", "visibility(\"//...\")\n"),
-            ]))
-            .is_empty()
+            ])),
+            Vec::<String>::new()
         );
     }
 
@@ -1415,7 +1419,10 @@ mod tests {
             language_load_drift(&files, &languages, &[]),
             ["core/family.bzl loads lang/private/providers.bzl"]
         );
-        assert!(language_load_drift(&files, &languages, &[kept]).is_empty());
+        assert_eq!(
+            language_load_drift(&files, &languages, &[kept]),
+            Vec::<String>::new()
+        );
         assert_eq!(
             language_load_drift(
                 &files,

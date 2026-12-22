@@ -1,6 +1,7 @@
 """The repository rule that downloads and unpacks the pinned Qt archives of one cell and Qt module."""
 
 load("//core:fetch.bzl", "fetch_pinned")
+load("//core:fetch_files.bzl", "fetch_files")
 load("//core:seven_zip.bzl", "seven_zip_fetch", "seven_zip_host", "seven_zip_host_unsupported", "seven_zip_reads_rpm")
 load(":sdk.bzl", "LAYOUTS", "MODULES", "QT_MIRROR", "QT_VERSION", "RUNTIME_MIRROR", "WINDOWS_FONT")
 
@@ -450,22 +451,31 @@ def _move_real(ctx, source, destination):
         fail("qt: '" + destination + "' is provided twice")
     ctx.rename(path.realpath, destination)
 
-def _acquire_rpm(ctx, extractor, package, runtime):
-    root = _EXTRACT + "/rpm/" + package.name
-    rpm = root + "/" + package.file
-    url = runtime_url_for(runtime, package, ctx.attr.runtime_mirror)
-    fetch_pinned(ctx, urls = url, download_as = rpm, sha256 = package.sha256, canonical_id = canonical_id_for(url))
-    _extract(ctx, extractor, rpm, root)
+def _file(url, sha256, path):
+    return struct(canonical_id = canonical_id_for(url), path = path, sha256 = sha256, urls = [url])
+
+def _rpm_root(package):
+    return _EXTRACT + "/rpm/" + package.name
+
+def _rpms(ctx, runtime):
+    return [
+        _file(runtime_url_for(runtime, package, ctx.attr.runtime_mirror), package.sha256, _rpm_root(package) + "/" + package.file)
+        for package in runtime.packages + [runtime.font]
+    ]
+
+def _unpack_rpm(ctx, extractor, package):
+    root = _rpm_root(package)
+    _extract(ctx, extractor, root + "/" + package.file, root)
     _extract(ctx, extractor, root + "/" + package.file.removesuffix(".rpm") + ".cpio", root + "/root", links = True)
     return root + "/root"
 
-def _acquire_runtime(ctx, extractor, runtime):
+def _place_runtime(ctx, extractor, runtime):
     roots = {}
     for package in runtime.packages:
-        roots[package.name] = _acquire_rpm(ctx, extractor, package, runtime)
+        roots[package.name] = _unpack_rpm(ctx, extractor, package)
         for library in package.libraries + getattr(package, "display_libraries", []):
             _move_real(ctx, roots[package.name] + "/" + library, "lib/" + library.split("/")[-1])
-    fonts = _acquire_rpm(ctx, extractor, runtime.font, runtime)
+    fonts = _unpack_rpm(ctx, extractor, runtime.font)
     for font in runtime.font.fonts:
         _move_real(ctx, fonts + "/" + font, "fonts/" + font.split("/")[-1])
     ctx.file("fonts/fonts.conf", _FONTS_CONF)
@@ -473,9 +483,10 @@ def _acquire_runtime(ctx, extractor, runtime):
     for package in runtime.packages:
         if package.license_from == package.name:
             ctx.rename(roots[package.name] + "/" + package.license_dir, "licenses/" + package.name)
-    for key in sorted(runtime.license_texts.keys()):
-        text = runtime.license_texts[key]
-        fetch_pinned(ctx, urls = text.url, download_as = "licenses/" + key, sha256 = text.sha256, canonical_id = canonical_id_for(text.url))
+    fetch_files(ctx, [
+        _file(text.url, text.sha256, "licenses/" + key)
+        for key, text in runtime.license_texts.items()
+    ])
     for package in runtime.packages:
         if package.license_from != "" and package.license_from != package.name:
             for text in ctx.path("licenses/" + package.license_from).readdir():
@@ -597,10 +608,15 @@ def qt_cell(ctx):
     base = is_base_module(module)
     layout = entry.layout
     extractor = seven_zip_fetch(ctx, _SEVEN_ZIP)
-    for key in (archive_keys(entry) if base else []) + [module]:
-        url = url_for(entry, key, ctx.attr.mirror)
-        archive = _EXTRACT + "/" + entry.archives[key].archive
-        fetch_pinned(ctx, urls = url, download_as = archive, sha256 = entry.archives[key].sha256, canonical_id = canonical_id_for(url))
+    archives = {
+        key: _EXTRACT + "/" + entry.archives[key].archive
+        for key in (archive_keys(entry) if base else []) + [module]
+    }
+    fetch_files(ctx, [
+        _file(url_for(entry, key, ctx.attr.mirror), entry.archives[key].sha256, archive)
+        for key, archive in archives.items()
+    ] + (_rpms(ctx, entry.runtime) if base and entry.runtime != None else []))
+    for key, archive in archives.items():
         kept = [layout.tool(path) if path.startswith("bin/") else path for path in MODULES[key].files] if key in MODULES else []
         _extract(ctx, extractor, archive, _EXTRACT + "/" + key if key == "icu" or len(kept) > 0 else ".", links = True)
         for path in kept:
@@ -609,12 +625,13 @@ def qt_cell(ctx):
         for library in layout.icu_libraries:
             _move_real(ctx, _EXTRACT + "/icu/" + library, "lib/" + library)
         texts = json.decode(ctx.attr.license_texts)
-        for key in sorted(texts.keys()):
-            if key.startswith("icu/") and len(layout.icu_libraries) == 0:
-                continue
-            fetch_pinned(ctx, urls = [texts[key]["url"]], download_as = "licenses/" + key, sha256 = texts[key]["sha256"], canonical_id = texts[key]["canonical_id"])
+        fetch_files(ctx, [
+            struct(canonical_id = text["canonical_id"], path = "licenses/" + key, sha256 = text["sha256"], urls = [text["url"]])
+            for key, text in texts.items()
+            if not key.startswith("icu/") or len(layout.icu_libraries) > 0
+        ])
         if entry.runtime != None:
-            _acquire_runtime(ctx, extractor, entry.runtime)
+            _place_runtime(ctx, extractor, entry.runtime)
         if layout.os == "windows":
             if ctx.attr.msvc_runtime == None or ctx.attr.msvc_notice == None:
                 fail("qt: the " + ctx.attr.cell + " Qt cell ships the MSVC runtime; declare it with qt.msvc_runtime(runtime = ..., notice = ...)")

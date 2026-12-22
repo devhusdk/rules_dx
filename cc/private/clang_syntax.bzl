@@ -315,7 +315,7 @@ def _failing_tidy(ctx, log, src, error):
     )
 
 def _tidy_capture(log):
-    return ["capture", "--stdout", log.path, "--stderr", log.path, "--ignore-exit", "--expand-bazel", "--relativize", "--"]
+    return ["capture", "--stdout", log.path, "--stderr", log.path, "--finding-exit", "1", "--expand-bazel", "--relativize", "--"]
 
 def _syntax_command(replay):
     """Returns the compiler command line of one ClangSyntax replay."""

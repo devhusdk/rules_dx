@@ -18,6 +18,7 @@ exports_files([
     "preview_tools_link_rustc_lib.patch",
     "sync_unwind_apple_aarch64.patch",
     "share_registry_spokes.patch",
+    "registered_toolchains_lazy.patch",
 ])
 
 real_source_target(

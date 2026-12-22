@@ -3673,6 +3673,91 @@ LANGS = json.decode("""{
       ]
     },
     "title": "Rust",
+    "toolchains": {
+      "extra": [
+        {
+          "name": "no_std",
+          "target": "@dx_rust_toolchains//rustc:default_{release}_1_99_1_rust_toolchain_{linker}",
+          "type": "@rules_rs//rs/toolchains/types:rust",
+          "variants": {
+            "linker": {
+              "bpf": {
+                "target_settings": [
+                  "@rules_rs//rs/toolchains/types:bpf_target"
+                ]
+              },
+              "uefi": {
+                "target_settings": [
+                  "@rules_rs//rs/toolchains/types:uefi_target"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "name": "bootstrap",
+          "target": "@dx_rust_toolchains//rustc:default_{release}_1_99_1_rust_toolchain_bootstrap",
+          "type": "@rules_rs//rs/toolchains/types:rust_bootstrap"
+        },
+        {
+          "name": "bootstrap_no_std",
+          "target": "@dx_rust_toolchains//rustc:default_{release}_1_99_1_rust_toolchain_{linker}_bootstrap",
+          "type": "@rules_rs//rs/toolchains/types:rust_bootstrap",
+          "variants": {
+            "linker": {
+              "uefi": {
+                "target_settings": [
+                  "@rules_rs//rs/toolchains/types:uefi_target"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "name": "cargo",
+          "target": "@dx_rust_toolchains//rustc:default_{release}_1_99_1_cargo_toolchain",
+          "type": "@rules_rs//rs/toolchains/types:cargo"
+        },
+        {
+          "name": "rustfmt",
+          "target": "@dx_rust_toolchains//rustfmt:{release}_1_99_1_rustfmt_toolchain",
+          "type": "@rules_rs//rs/toolchains/types:rustfmt"
+        },
+        {
+          "name": "rust_analyzer",
+          "target": "@dx_rust_toolchains//rust-analyzer:{release}_1_99_1_rust_analyzer_toolchain",
+          "type": "@rules_rs//rs/toolchains/types:rust_analyzer"
+        },
+        {
+          "name": "prost",
+          "platforms": [],
+          "target": "@rules_dx//rust/private/toolchain:default_prost_impl",
+          "target_settings": [],
+          "type": "@rules_rs//rs/toolchains/types:prost"
+        },
+        {
+          "name": "wasm_bindgen",
+          "platforms": [],
+          "target": "@rules_dx//rust/private/toolchain:default_wasm_bindgen_impl",
+          "target_settings": [],
+          "type": "@rules_rs//rs/toolchains/types:wasm_bindgen"
+        }
+      ],
+      "platforms": [
+        "linux_arm64",
+        "linux_x86_64",
+        "macos_arm64",
+        "macos_x86_64",
+        "windows_arm64",
+        "windows_x86_64"
+      ],
+      "target": "@dx_rust_toolchains//rustc:default_{release}_1_99_1_rust_toolchain",
+      "target_settings": [
+        "@rules_dx//config:toolchains_on",
+        "@rules_rs//rs/toolchains/types:channel_stable"
+      ],
+      "type": "@rules_rs//rs/toolchains/types:rust"
+    },
     "tools": [
       "clippy",
       "rustc",

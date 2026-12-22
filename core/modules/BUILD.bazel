@@ -90,6 +90,7 @@ TOOLCHAINS = [
     "php",
     "powershell",
     "ruby",
+    "rust",
     "swift",
     "zig",
 ]

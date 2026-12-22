@@ -358,14 +358,13 @@ impl Planner<'_> {
                 None => name.to_owned(),
             };
             let workspace = beside("pnpm-workspace.yaml");
-            if !self.exists(&path)
-                || self.exists(&workspace)
-                || paths.contains(&workspace)
-                || self.declares_pnpm_builds(&beside(manifest_of("npm")?))?
-            {
+            if !self.exists(&path) || paths.contains(&workspace) {
                 continue;
             }
-            paths.push(workspace);
+            let declares_builds = self.declares_pnpm_builds(&beside(manifest_of("npm")?))?;
+            if !declares_builds && !self.exists(&workspace) {
+                paths.push(workspace);
+            }
         }
         Ok(paths)
     }

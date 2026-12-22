@@ -1,7 +1,7 @@
 """Unit tests for the Fortran, D, OCaml and Zig compile replay rewrites."""
 
 load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
-load(":adapters.bzl", "real_supported_classes")
+load(":adapters.bzl", "REAL_ADAPTERS")
 load(":compile_check.bzl", "COMPILE_CHECK_TOOLS", "flang_check_argv", "ghc_check_argv", "ldc_check_argv", "ocaml_aliases", "ocaml_check_argv", "swiftc_check_argv", "zig_check_argv", "zig_replayable")
 
 visibility(["//core/quality/tests"])
@@ -24,7 +24,7 @@ def compile_check_unit_tests(name):
         checks = [
             expect_equal(
                 "every replayed compile tool is a registry tool with typecheck support",
-                [(tool, len(real_supported_classes(tool, "typecheck")) > 0) for tool in COMPILE_CHECK_TOOLS],
+                [(tool, len(REAL_ADAPTERS[tool].get("typecheck", [])) > 0) for tool in COMPILE_CHECK_TOOLS],
                 [(tool, True) for tool in COMPILE_CHECK_TOOLS],
             ),
             expect_equal(

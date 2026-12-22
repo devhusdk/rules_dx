@@ -183,7 +183,6 @@ real_source_target(
         "oci_image_hooks_tests.bzl",
         "overlap_tests.bzl",
         "overlaps.bzl",
-        "parity.bzl",
         "parity_tests.bzl",
         "pipeline.bzl",
         "pipeline_tests.bzl",

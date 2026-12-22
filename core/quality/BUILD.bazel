@@ -85,7 +85,10 @@ rust_library(
     srcs = [":unsupported_rs"],
     crate_name = "dx_unsupported",
     crate_root = ":unsupported_rs",
-    visibility = ["//cli/exec_reports:__pkg__"],
+    visibility = [
+        "//cli/cli:__pkg__",
+        "//cli/exec_reports:__pkg__",
+    ],
 )
 
 dx_tool_config(

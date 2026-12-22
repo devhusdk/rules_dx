@@ -143,7 +143,7 @@ On Windows, when stderr is a terminal, dx passes `--ui_event_filters=-info,-debu
 
 `build`, `test` and `coverage` also pass `--skip_incompatible_explicit_targets`, so targets that cannot build on this platform are skipped.
 
-When Bazel skips targets this way, dx prints `dx: skipped N targets incompatible with this platform (docs/support-matrix.md)`. With `--output=json` the `targets_skipped` notice also has a `labels` field: the sorted, unique labels of the skipped targets.
+When Bazel skips targets this way, dx prints `dx: skipped N targets incompatible with this platform; dx status lists what it lacks`. With `--output=json` the `targets_skipped` notice also has a `labels` field: the sorted, unique labels of the skipped targets.
 
 On Linux outside CI, `build`, `test`, `coverage` and `run` also pass `--sandbox_base=/dev/shm` when `/dev/shm` has at least 8 GiB free, which speeds up sandboxed actions. In a `dx worktree` slot it also needs room in the slot's memory share; see [`dx worktree`](worktree.md). dx leaves it out when any rc file sets `--sandbox_base` or `--experimental_sandbox_base` (in any section, `--config` ones included) or when you pass either after `--`. If a run fails with `No space left on device` under `/dev/shm`, free it or pass `-- --sandbox_base=`.
 

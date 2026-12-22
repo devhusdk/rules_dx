@@ -56,6 +56,7 @@ A few Bazel words you will see on this page:
 - [`dx init`](init.md): set up a workspace.
 - [`dx status`](status.md): report workspace status.
 - [`dx completion`](completion.md): print shell completions.
+- [`dx explain`](explain.md): say what an error code means and what to run next.
 - [`dx upgrade`](upgrade.md): move the rules_dx version.
 - [`dx watch`](watch.md): rebuild on changes.
 - [`dx worktree`](worktree.md): lease warm checkout slots for agents.
@@ -104,7 +105,7 @@ pages list the rest.
 
 | Flag | What it does | Commands |
 | --- | --- | --- |
-| `-o`, `--output text\|json` | Output format. See [Output](#output). | Every command except `deploy` and `completion`. |
+| `-o`, `--output text\|json` | Output format. See [Output](#output). | Every command except `deploy`, `completion` and `explain`. |
 | `--report <format>=<dest>` | Write a report file. Repeatable. | `build`, `test`, `coverage`, `lint`, `typecheck`, `check`, `security`, `license`. |
 | `--fail-on info\|warning\|error` | Lowest finding severity that fails the run. Default `warning`. | `lint`, `typecheck`, `format`, `check`, `security`, `license`, `coverage`, `update`. |
 | `--apply` | Write the changes instead of only checking. | `lint`, `typecheck`, `format`, `generate`, `check`, `update`, `deploy`, `init`, `upgrade`, `worktree`. |
@@ -141,6 +142,9 @@ dx test //... --report junit=out/junit.xml --report failures=out/failures.json
 
 `--output text` prints for people. It is the default.
 
+A failed command names an error code on stderr. [`dx explain <code>`](explain.md)
+says what it means and what to run next.
+
 `--output json` prints one JSON object per line on stdout. Logs go to stderr.
 
 ```sh
@@ -159,7 +163,7 @@ dx lint //... --output=json
 The schema is
 [`cli/output/schema/events.schema.json`](https://github.com/devhusdk/rules_dx/blob/main/cli/output/schema/events.schema.json).
 
-`dx deploy` and `dx completion` print text only.
+`dx deploy`, `dx completion` and `dx explain` print text only.
 
 When a coding agent runs dx, the default output is `json`. dx sees an agent
 when one of these is set to a non-empty value: `CLAUDECODE`,

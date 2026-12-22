@@ -8,7 +8,7 @@ probe = probe_rule(str(Label("//flutter/private/toolchain:toolchain_type")))
 
 resolves_test = resolves_test_rule(
     str(Label("//flutter/private/toolchain:sdk")),
-    str(Label("//flutter/tests/sdk_selection:other_toolchain")),
+    str(Label("//flutter/tests/fixtures/sdk_selection:other_toolchain")),
 )
 
 unregistered_test = unregistered_test_rule()

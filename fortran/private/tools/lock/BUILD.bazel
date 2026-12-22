@@ -6,10 +6,6 @@ load("//cli/lock:lock_tool.bzl", "lock_tool")
 lock_tool(
     name = "fortran_lock",
     all_crate_deps = all_crate_deps,
-    deps = [
-        "//cli/archive:dx_archive",
-        "//cli/digest:dx_digest",
-    ],
     test_deps = [
         "//cli/archive:dx_archive",
         "//cli/archive:dx_archive_testing",
@@ -19,4 +15,8 @@ lock_tool(
         "GOLDEN": "testdata/golden.lock.json",
         "STDLIB": "testdata/stdlib.tar.gz",
     },
+    deps = [
+        "//cli/archive:dx_archive",
+        "//cli/digest:dx_digest",
+    ],
 )

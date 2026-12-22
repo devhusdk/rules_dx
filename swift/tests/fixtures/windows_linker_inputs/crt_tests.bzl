@@ -6,7 +6,7 @@ load("//core:platform_analysistest.bzl", "platform_actions_test", "platform_targ
 load("//core:target_toolchain.bzl", "TARGET_TOOLCHAINS", "target_toolchains")
 
 _TOOLCHAIN = "//core/tests/target_toolchains:swift_windows"
-_EXEC_TOOLCHAIN = str(Label("//swift/tests/windows_linker_inputs:windows_exec_toolchain"))
+_EXEC_TOOLCHAIN = str(Label("//swift/tests/fixtures/windows_linker_inputs:windows_exec_toolchain"))
 _MSVC_CC_TOOLCHAIN = "//core/tests/target_toolchains:msvc_cc"
 _WINDOWS = str(Label("//tools/platforms:windows_x86_64"))
 _STATIC_CRT = ["-dynamic_link_msvcrt", "static_link_msvcrt"]

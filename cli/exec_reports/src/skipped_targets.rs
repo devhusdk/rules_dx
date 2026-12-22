@@ -1,7 +1,7 @@
 use dx_bep::{EventGap, EventLedger, for_each_event};
 use dx_exec_core::common::{CODE_TARGETS_SKIPPED, emit_built};
 use dx_output::{NoticeEvent, OutputMode, notice_event};
-use dx_unsupported::LANGUAGES;
+use dx_unsupported::{LANGUAGES, Reasons};
 use std::fs::File;
 use std::io::{BufReader, Write};
 use std::path::Path;
@@ -31,18 +31,24 @@ pub fn unsupported_reason(message: &str, host: &str) -> Option<String> {
         message.contains(&format!("//core/platforms:{}_unsupported", language.name))
     })?;
     let title = language.title;
-    let reason = language
-        .reasons
-        .iter()
-        .find_map(|&(platform, reason)| (platform == host).then_some(reason));
-    Some(reason.map_or_else(
-        || {
+    Some(
+        unsupported_on(title, language.reasons, host).unwrap_or_else(|| {
             format!(
                 "{title} is not supported on this platform; it runs on {}",
                 language.platforms.join(", ")
             )
-        },
-        |reason| format!("{title} is not supported on {host}. Reason: {reason}"),
+        }),
+    )
+}
+
+#[inline]
+#[must_use]
+pub fn unsupported_on(name: &str, reasons: Reasons, host: &str) -> Option<String> {
+    let reason = reasons
+        .iter()
+        .find_map(|&(platform, reason)| (platform == host).then_some(reason))?;
+    Some(format!(
+        "{name} is not supported on {host}. Reason: {reason}"
     ))
 }
 
@@ -65,7 +71,7 @@ pub fn skipped_notice(
         "targets"
     };
     let message = format!(
-        "skipped {} {noun} incompatible with this platform (docs/support-matrix.md)",
+        "skipped {} {noun} incompatible with this platform; dx status lists what it lacks",
         labels.len()
     );
     match output {
@@ -170,13 +176,13 @@ mod tests {
         let (out, err) = render(output, &[gap("//a:x"), gap("//a:y")]);
         assert_eq!(
             err,
-            "dx: skipped 2 targets incompatible with this platform (docs/support-matrix.md)\n"
+            "dx: skipped 2 targets incompatible with this platform; dx status lists what it lacks\n"
         );
         assert!(out.is_empty(), "{out:?}");
         let (_, one) = render(output, &[gap("//a:x")]);
         assert_eq!(
             one,
-            "dx: skipped 1 target incompatible with this platform (docs/support-matrix.md)\n"
+            "dx: skipped 1 target incompatible with this platform; dx status lists what it lacks\n"
         );
     }
 
@@ -190,7 +196,7 @@ mod tests {
         assert_eq!(event["labels"], serde_json::json!(["//a:x", "//b:z"]));
         assert_eq!(
             event["message"],
-            "skipped 2 targets incompatible with this platform (docs/support-matrix.md)"
+            "skipped 2 targets incompatible with this platform; dx status lists what it lacks"
         );
         assert!(event.get("language").is_none(), "{event}");
     }

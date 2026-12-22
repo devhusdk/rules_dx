@@ -120,6 +120,9 @@ test_suite(
     testonly = True,
     tests = [
         "//ruby/tests/fixtures/bench:sum_bench_default_size",
+        "//ruby/tests/fixtures/bundle_install:toolchain_path_test",
+        "//ruby/tests/fixtures/rspec:greeter_spec",
+        "//ruby/tests/fixtures/rspec:greeter_spec_quality_test",
     ],
 )
 

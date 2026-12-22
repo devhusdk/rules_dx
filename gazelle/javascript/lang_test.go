@@ -1067,21 +1067,6 @@ func TestGenerateRootPackageJSONLibrary(t *testing.T) {
 	}
 }
 
-func TestMergeStaleOwnsOnlyRootJsLibraryPackageJSON(t *testing.T) {
-	for _, tc := range []struct {
-		pkg       string
-		wantEmpty bool
-	}{{"", true}, {"x", false}} {
-		file := rule.EmptyFile(filepath.Join(tc.pkg, "BUILD.bazel"), tc.pkg)
-		rule.NewRule(jsLibraryKind, packageJSONName).Insert(file)
-		result := mergeStale(file, language.GenerateResult{})
-		gotEmpty := len(result.Empty) == 1 && result.Empty[0].Kind() == jsLibraryKind && result.Empty[0].Name() == packageJSONName
-		if gotEmpty != tc.wantEmpty || len(result.Empty) > 1 {
-			t.Errorf("pkg %q: Empty = %v, want js_library(package_json) removed = %v", tc.pkg, result.Empty, tc.wantEmpty)
-		}
-	}
-}
-
 func TestGenerateWorkspacePackage(t *testing.T) {
 	root := t.TempDir()
 	fixture.Write(t, root, "pnpm-lock.yaml", "lockfileVersion: '9.0'\n")

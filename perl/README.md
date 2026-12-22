@@ -19,15 +19,24 @@ dx test //perl/...
 
 ### CPAN packages
 
-List your dependencies in `cpanfile` and pin them in `cpanfile.snapshot`.
-Then:
+List your dependencies in `cpanfile` and run `carton install`, which writes
+`cpanfile.snapshot`. Then:
 
-1. Run `dx update --apply`. It writes `cpan.lock.json`, which pins each
+1. In `MODULE.bazel`, declare the lock that step 2 writes:
+
+   ```starlark
+   cpan = use_extension("@rules_dx//perl:extensions.bzl", "cpan")
+   cpan.lock(
+       name = "cpan",
+       lock = "//:cpan.lock.json",
+   )
+   use_repo(cpan, "cpan")
+   ```
+
+   `@cpan` is a hub: one Bazel repository that holds a target for every
+   locked package.
+2. Run `dx generate --apply`. It writes `cpan.lock.json`, which pins each
    distribution of `cpanfile.snapshot` to a URL and a sha256.
-2. Run `dx generate --apply`. With `cpan.lock.json` beside the root
-   `cpanfile`, it adds the `cpan.lock` stanza for the `@cpan` hub to
-   `MODULE.bazel`. A hub is one Bazel repository that holds a target for
-   every locked package.
 3. Depend on a distribution as `@cpan//Text-CSV`, or on a script under its
    `bin/` or `script/` as `@cpan//Perl-Tidy:bin_perltidy`.
 

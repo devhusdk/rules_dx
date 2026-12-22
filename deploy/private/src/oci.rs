@@ -524,23 +524,7 @@ fn oci_each_member(
 }
 
 fn oci_member_path(base: &str, path: &str) -> Option<String> {
-    if path.starts_with('/') {
-        return None;
-    }
-    let mut parts: Vec<&str> = Vec::new();
-    for segment in base.split('/').chain(path.split('/')) {
-        match segment {
-            "" | "." => {}
-            ".." => {
-                let _unused534 = parts.pop()?;
-            }
-            other => parts.push(other),
-        }
-    }
-    if parts.is_empty() {
-        return None;
-    }
-    Some(parts.join("/"))
+    dx_path_core::join_relative(base, path).filter(|member| !member.is_empty())
 }
 
 fn oci_resolve(links: &OciLinks, name: &str) -> io::Result<String> {

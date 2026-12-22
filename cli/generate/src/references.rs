@@ -124,20 +124,10 @@ fn package<'input>(path: &'input str, files: &BTreeSet<String>) -> Option<&'inpu
 
 fn normalize(value: &str) -> Option<String> {
     let value = value.replace('\\', "/");
-    if value.starts_with('/') || value.contains(':') {
+    if value.contains(':') {
         return None;
     }
-    let mut parts: Vec<&str> = Vec::new();
-    for part in value.split('/') {
-        match part {
-            "" | "." => {}
-            ".." => {
-                let _unused1 = parts.pop()?;
-            }
-            part => parts.push(part),
-        }
-    }
-    (!parts.is_empty()).then(|| parts.join("/"))
+    dx_path_core::join_relative("", &value).filter(|path| !path.is_empty())
 }
 
 fn values(syntax: &str, key: &str, text: &str) -> Vec<String> {

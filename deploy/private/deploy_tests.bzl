@@ -16,11 +16,6 @@ def deploy_observations(label, app = "", artifacts = [], build_mode = "release",
     lines = ["subject " + label, "file " + file]
     for key in sorted(fields.keys()):
         lines.append("field " + key + "=" + fields[key])
-    lines.append("aspect_field aspect_seen=True")
-    lines.append("aspect_field field_count=" + str(len(fields)))
-    lines.append("aspect_field has_subject=True")
-    lines.append("aspect_field subject_label=" + label)
-    lines.append("aspect_field transitive_count=0")
     return "\n".join(lines)
 
 def deploy_analysis_test(name, subject, app = "", artifacts = [], build_mode = "release", file = "deploy_tool"):

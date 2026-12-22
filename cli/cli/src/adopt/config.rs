@@ -4,6 +4,7 @@ use std::path::Path;
 
 use dx_diff::{FilePatch, PatchKind, render_patch};
 use dx_error::DxError;
+use dx_error::code::ErrorCode;
 use dx_generate::tools_gen::{TOOL_CONFIGS, ToolConfig};
 use dx_output::{
     ConfigFileEvent, FinishedCounts, OutputMode, command_finished, command_started,
@@ -17,7 +18,6 @@ use dx_process_core::capture;
 use dx_process_core::capture::DEFAULT_TIMEOUT;
 use std::fs;
 
-const CODE_CONFIG_FAILED: &str = "config_failed";
 const DX_BASE: &str = "dx base";
 
 struct Entry {
@@ -223,7 +223,13 @@ pub(super) fn execute_config(
     let words: Vec<&str> = invocation.targets.iter().map(String::as_str).collect();
     let json = invocation.output == OutputMode::Json;
     let fail = |stdout: &mut dyn Write, stderr: &mut dyn Write, error: &DxError| {
-        report_dx_error(invocation.output, stdout, stderr, CODE_CONFIG_FAILED, error)
+        report_dx_error(
+            invocation.output,
+            stdout,
+            stderr,
+            ErrorCode::ConfigFailed,
+            error,
+        )
     };
     if json && let Err(code) = emit_built(out, command_started("config", "default")) {
         return code;
@@ -311,9 +317,9 @@ mod tests {
         ("a.py", ""),
         ("b.hs", ""),
         ("ruff.toml", "[lint]\nignore = [\"E501\"]\n"),
-        (".dx/config/ruff/base.toml", "[lint]\n"),
-        (".dx/config/hlint/base.yaml", "- warn: {name: x}\n"),
-        (".dx/config/biome/base.json", "{}\n"),
+        (".dx/local/config/ruff/base.toml", "[lint]\n"),
+        (".dx/local/config/hlint/base.yaml", "- warn: {name: x}\n"),
+        (".dx/local/config/stylelint/base.json", "{}\n"),
     ];
 
     fn workspace(files: &[(&str, &str)]) -> dx_test_scratch::TempDir {
@@ -342,11 +348,11 @@ mod tests {
         let (code, out) = run(scratch.path(), &["config"]);
         assert_eq!(code, 0i32, "{out}");
         assert!(
-            out.contains("tombi  -  dx base .dx/config/tombi/base.toml\n"),
+            out.contains("tombi  -  dx base .dx/local/config/tombi/base.toml\n"),
             "{out}"
         );
         assert!(
-            out.contains("ruff  ruff.toml  override of .dx/config/ruff/base.toml\n"),
+            out.contains("ruff  ruff.toml  override of .dx/local/config/ruff/base.toml\n"),
             "{out}"
         );
         assert!(!out.contains("edited"), "{out}");
@@ -355,14 +361,11 @@ mod tests {
     #[test]
     fn marks_a_root_file_with_the_override_header() {
         let mut files = FILES.to_vec();
-        files.push((
-            "ruff.toml",
-            "# dx: override of base abc123\n[lint]\n",
-        ));
+        files.push(("ruff.toml", "# dx: override of base abc123\n[lint]\n"));
         let scratch = workspace(&files);
         let (_, out) = run(scratch.path(), &["config"]);
         assert!(
-            out.contains("ruff  ruff.toml  override of .dx/config/ruff/base.toml  edited\n"),
+            out.contains("ruff  ruff.toml  override of .dx/local/config/ruff/base.toml  edited\n"),
             "{out}"
         );
     }
@@ -374,9 +377,9 @@ mod tests {
         let scratch = workspace(&files);
         let (code, out) = run(scratch.path(), &["config", "hlint"]);
         assert_eq!(code, 0i32);
-        assert_eq!(out, ".hlint.yaml\n.dx/config/hlint/base.yaml\n");
+        assert_eq!(out, ".hlint.yaml\n.dx/local/config/hlint/base.yaml\n");
         let (_, out_2) = run(scratch.path(), &["config", "ruff"]);
-        assert_eq!(out_2, "ruff.toml\n.dx/config/ruff/base.toml\n");
+        assert_eq!(out_2, "ruff.toml\n.dx/local/config/ruff/base.toml\n");
     }
 
     #[test]
@@ -413,7 +416,7 @@ mod tests {
         dx_test_git::init_main(scratch.path(), scratch.path());
         let (code, out) = run(scratch.path(), &["config", "override", "hlint"]);
         assert_eq!(code, 0i32, "{out}");
-        let sha = git(&["hash-object", ".dx/config/hlint/base.yaml"]);
+        let sha = git(&["hash-object", ".dx/local/config/hlint/base.yaml"]);
         let text = fs::read_to_string(scratch.path().join(".hlint.yaml")).expect("root");
         assert_eq!(
             text,
@@ -479,7 +482,10 @@ mod tests {
         assert_eq!(event["event"], "config_file");
         assert_eq!(event["file"], ".hlint.yaml");
         assert_eq!(event["role"], "root");
-        assert_eq!(event["base"], "override of .dx/config/hlint/base.yaml");
+        assert_eq!(
+            event["base"],
+            "override of .dx/local/config/hlint/base.yaml"
+        );
         assert!(event.get("patch").is_none(), "{out}");
         assert!(scratch.path().join(".hlint.yaml").is_file());
     }
@@ -509,7 +515,7 @@ mod tests {
     #[test]
     fn override_of_a_format_without_comments_is_the_bare_base() {
         let scratch = workspace(FILES);
-        let (code, out) = run(scratch.path(), &["config", "override", "biome"]);
+        let (code, out) = run(scratch.path(), &["config", "override", "stylelint"]);
         assert_eq!(code, 0i32, "{out}");
         let root = scratch.path().join(out.trim());
         assert_eq!(fs::read_to_string(root).expect("root"), "{}\n");

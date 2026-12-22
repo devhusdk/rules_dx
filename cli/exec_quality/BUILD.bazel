@@ -36,7 +36,6 @@ rust_library(
         "//cli/error:dx_error",
         "//cli/exec_core:dx_exec_core",
         "//cli/exec_reports:dx_exec_reports",
-        "//cli/generate:dx_generate",
         "//cli/output:dx_output",
         "//cli/path:dx_path",
         "//cli/path_resolve:dx_path_resolve",

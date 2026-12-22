@@ -6,6 +6,8 @@ load("//core/quality:sources.bzl", "language_helper_admits")
 load("//tools/docs/avro:defs.bzl", "avro_shard_action")
 load("//tools/docs/ir:shard.bzl", "DocsShardInfo", "docs_shard_groups")
 
+visibility(["//core/quality/testdata"])
+
 def _avro_docs_shard(target, ctx):
     if _AvroInfo not in target or DocsShardInfo in target:
         return None

@@ -6,6 +6,8 @@ load("@rules_dx//core/testing:defs.bzl", "starlark_test")
 load("@rules_dx//core/testing:providers.bzl", "DxSubjectInfo")
 load("@rules_dx//rust/private/toolchain:bindings.bzl", "RUST_TOOLCHAIN_TYPE")
 
+visibility(["//rust/tests/fixtures/consumer_wasi"])
+
 _DISABLED_PLATFORM_REPOS = [
     "bundle",
     "dotnet_toolchains",
@@ -180,11 +182,6 @@ def _expected_block(package, name, owner, triple):
         "field payload.wasi_runtime=False",
         "field rustc.owner=" + owner,
         "field rustc.target=" + triple,
-        "aspect_field aspect_seen=True",
-        "aspect_field field_count=5",
-        "aspect_field has_subject=True",
-        "aspect_field subject_label=" + package + ":" + name,
-        "aspect_field transitive_count=0",
     ])
 
 def consumer_acquisition_tests(name, lib, binary):

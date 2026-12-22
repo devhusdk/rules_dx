@@ -98,6 +98,8 @@ test_suite(
         "//dart/tests/fixtures/negative:undeclared_dep_is_not_an_input_test",
         "//dart/tests/fixtures/runtime:greet_test",
         "//dart/tests/fixtures/runtime:launcher_test",
+        "//dart/tests/fixtures/sdk_selection:other_sdk_resolves_test",
+        "//dart/tests/fixtures/sdk_selection:other_sdk_unregistered_test",
         "//dart/tests/fixtures/tags:tags_test",
         "//dart/tests/fixtures/web:js_owns_main_test",
         "//dart/tests/fixtures/web:js_run_test",

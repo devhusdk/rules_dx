@@ -98,8 +98,7 @@ pub fn expand_bazel(args: &[String], values: &Placeholders<'_>) -> Result<Vec<St
 
 fn root_prefixes(root: &str) -> Vec<Vec<u8>> {
     let bare = root.strip_prefix(r"\\?\").unwrap_or(root);
-    let windows = bare.contains('\\')
-        || matches!(bare.as_bytes(), [letter, b':', ..] if letter.is_ascii_alphabetic());
+    let windows = bare.contains('\\') || dx_path_core::drive_prefix(bare);
     let mut spellings = vec![bare.replace('\\', "/")];
     if windows {
         spellings.push(bare.replace('/', "\\"));
@@ -128,7 +127,7 @@ fn root_prefixes(root: &str) -> Vec<Vec<u8>> {
 #[inline]
 pub fn relativize(text: &[u8], root: &str) -> Vec<u8> {
     let prefixes = root_prefixes(root);
-    let drive = matches!(root.as_bytes(), [letter, b':', ..] if letter.is_ascii_alphabetic());
+    let drive = dx_path_core::drive_prefix(root.strip_prefix(r"\\?\").unwrap_or(root));
     let windows = drive || root.contains('\\');
     let mut out = Vec::with_capacity(text.len());
     let mut rest = text;

@@ -1,32 +1,21 @@
 # Dart
 
 This directory helps you build, run and test Dart code with rules_dx.
-
-Load its rules in a `BUILD.bazel` file, the file that declares what Bazel
-builds, from `@rules_dx//dart:defs.bzl`.
-`extensions.bzl` holds the module extension: the part you call from
-`MODULE.bazel` to set up toolchains and dependencies.
-The tests live in `tests/`. The [Dart page](https://devhusdk.github.io/rules_dx/docs/languages/dart.html) shows
-setup, every rule and the tools dx runs.
-
-Run the Dart tests from a rules_dx checkout:
-
-```sh
-dx test //dart/...
-```
+The [Dart page](https://devhusdk.github.io/rules_dx/docs/languages/dart.html) shows setup, every rule and the tools dx runs.
 
 ## Dependencies
 
 ### Pub dependencies
 
 To use pub packages, list them in `dependencies` or `dev_dependencies` of
-your root `pubspec.yaml` and run `dx generate --apply`. It writes the missing
-`pubspec.lock` with `pub get` from the pinned Dart SDK. The lock pins each
-package to a sha256. `dx update` moves the versions later. A pubspec that
-lists no package gets no lock and no hub.
+your root `pubspec.yaml` and run `dx generate --apply`. It writes
+`pubspec.lock` and adds the `@pub_deps` hub to `MODULE.bazel`. A hub is a
+Bazel repository that holds one target per locked package.
+`dx update --apply` moves the versions later. A pubspec that lists no package
+gets no lock and no hub.
 
-Then declare a hub with the `pub` extension. A hub is a Bazel repository that
-holds one target per locked package:
+For a `pubspec.yaml` in another directory, declare the hub yourself, then run
+`dx generate --apply` to write its lock:
 
 ```python
 pub = use_extension("@rules_dx//dart:extensions.bzl", "pub")
@@ -123,7 +112,7 @@ include it cannot load or an unknown lint is an error.
 
 ### Shipped config
 
-`dx generate` writes the shipped config to `.dx/config/dart/base.yaml`. It
+`dx generate` writes the shipped config to `.dx/local/config/dart/base.yaml`. It
 uses the analyzer's own lint names.
 
 | Language modes | Lints |
@@ -204,10 +193,10 @@ dart_binary(
 
 ### Cross-compiling
 
-Build for another platform with `--platforms`:
+Build for another platform with `--platform`, or list it in `platforms` on the target:
 
 ```sh
-bazel build --platforms=//:linux_arm64 //app:cli
+dx build --platform linux_arm64 //app:cli
 ```
 
 `exe` and `aot-snapshot` outputs cross-compile. `dart_test` runs on the host.

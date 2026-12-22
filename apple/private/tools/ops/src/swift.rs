@@ -1,4 +1,6 @@
-use crate::util::{Outcome, exit_code, missing};
+use dx_error::exit_byte;
+use dx_error::tool::{Outcome, missing};
+
 use crate::xcode::{Tools, XCRUN};
 
 pub const PREFIX: &str = "dx-apple-swift";
@@ -11,6 +13,6 @@ pub fn run(tools: &Tools<'_>, tool: &str, args: &[String]) -> Outcome {
         None => Err(missing(format!(
             "cannot start {XCRUN}; {tool} needs a macOS host with Xcode"
         ))),
-        code => Ok(exit_code(code)),
+        code => Ok(exit_byte(code)),
     }
 }

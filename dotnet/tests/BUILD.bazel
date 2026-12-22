@@ -83,6 +83,7 @@ real_source_target(
         "BUILD.bazel",
         "fsc_logs.bzl",
         "fsc_tests.bzl",
+        "rid_tests.bzl",
     ],
     tags = ["corpus"],
 )

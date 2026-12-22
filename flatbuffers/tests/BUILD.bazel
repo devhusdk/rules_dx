@@ -1,9 +1,8 @@
 # gazelle:ignore
-load("@bazel_skylib//rules:build_test.bzl", "build_test")
 load("//cc:defs.bzl", "cc_test")
 load("//core:failure_test.bzl", "failure_test")
 load("//core:platform_key.bzl", "on_windows")
-load("//core/codegen:codegen_tests.bzl", "codegen_shard_argv_test")
+load("//core/codegen:codegen_tests.bzl", "codegen_shard_argv_test", "codegen_shared_schema_test")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//flatbuffers:defs.bzl", "flatbuffers_cc_library", "flatbuffers_conform_test", "flatbuffers_java_library", "flatbuffers_library", "flatbuffers_rust_library")
 load("//flatbuffers/private:conform.bzl", "flatbuffers_conform")
@@ -57,8 +56,8 @@ cc_test(
 codegen_shard_argv_test(
     name = "shapes_cc_shard_argv_test",
     entries = [
-        "gen/flatbuffers/tests/fixtures/api/shape_generated.h|gen||flatbuffers/tests/fixtures/api/_fbs/flatbuffers/tests/fixtures/api/shape_generated.h",
-        "gen/flatbuffers/tests/fixtures/base/common_generated.h|gen||flatbuffers/tests/fixtures/base/_fbs/flatbuffers/tests/fixtures/base/common_generated.h",
+        "gen/flatbuffers/tests/fixtures/api/shape_generated.h|gen||flatbuffers/tests/fixtures/api/api_fbs/flatbuffers/tests/fixtures/api/shape_generated.h",
+        "gen/flatbuffers/tests/fixtures/base/common_generated.h|gen||flatbuffers/tests/fixtures/base/base_fbs/flatbuffers/tests/fixtures/base/common_generated.h",
     ],
     language = "cpp",
     output = "flatbuffers/tests/shapes_cc.dxcodegen.pb",
@@ -190,46 +189,10 @@ flatbuffers_library(
     tags = ["manual"],
 )
 
-flatbuffers_cc_library(
-    name = "external_cc",
-    tags = ["manual"],
-    deps = [":external_fbs"],
-)
-
-flatbuffers_java_library(
-    name = "external_java",
-    tags = ["manual"],
-    deps = [":external_fbs"],
-)
-
-flatbuffers_rust_library(
-    name = "external_rs",
-    library = ":external_fbs",
-    tags = ["manual"],
-)
-
 failure_test(
     name = "external_library_test",
-    expected_failure_substring = "external_fbs: schema",
+    expected_failure_substring = "is in another Bazel repository",
     target = ":external_fbs",
-)
-
-failure_test(
-    name = "external_cc_test",
-    expected_failure_substring = "is in another Bazel repository",
-    target = ":external_cc",
-)
-
-failure_test(
-    name = "external_java_test",
-    expected_failure_substring = "is in another Bazel repository",
-    target = ":external_java",
-)
-
-failure_test(
-    name = "external_rs_test",
-    expected_failure_substring = "is in another Bazel repository",
-    target = ":external_rs_generated",
 )
 
 flatbuffers_stage_args_test(
@@ -323,40 +286,65 @@ flatbuffers_chain_stage_test(
     target_under_test = ":chain_c",
 )
 
-flatbuffers_cc_library(
-    name = "chain_cc",
-    deps = [":chain_c"],
-)
-
-build_test(
-    name = "chain_cc_test",
-    size = "small",
-    targets = [":chain_cc"],
+flatbuffers_library(
+    name = "chain_a_again",
+    srcs = ["fixtures/chain/a.fbs"],
+    deps = ["//flatbuffers/tests/fixtures/base"],
 )
 
 flatbuffers_cc_library(
-    name = "multi_cc",
-    deps = ["//flatbuffers/tests/fixtures/multi"],
+    name = "chain_a_shared_cc",
+    tags = ["manual"],
+    deps = [
+        ":chain_a",
+        ":chain_a_again",
+    ],
 )
 
-build_test(
-    name = "multi_cc_test",
+codegen_shared_schema_test(
+    name = "shared_schema_test",
     size = "small",
-    targets = [":multi_cc"],
+    output = "flatbuffers/tests/fixtures/chain/a_generated.h",
+    target_under_test = ":chain_a_shared_cc",
 )
 
 flatbuffers_library(
-    name = "chain_group",
-    deps = [":chain_c"],
+    name = "group",
+    deps = [
+        ":chain_a",
+        ":chain_b",
+        ":chain_c",
+        "//flatbuffers/tests/fixtures/dup:pair",
+        "//flatbuffers/tests/fixtures/multi",
+    ],
+)
+
+flatbuffers_cc_library(
+    name = "group_cc",
+    deps = [":group"],
+)
+
+cc_test(
+    name = "cc_relative_include_test",
+    srcs = ["cc_relative_include_test.cc"],
+    copts = on_windows(
+        ["/std:c++17"],
+        ["-std=c++17"],
+    ),
+    deps = [":group_cc"],
 )
 
 flatbuffers_java_library(
-    name = "chain_group_java",
-    deps = [":chain_group"],
+    name = "group_java",
+    deps = [":group"],
 )
 
-build_test(
-    name = "chain_group_java_test",
-    size = "small",
-    targets = [":chain_group_java"],
+java_test(
+    name = "JavaRelativeIncludeTest",
+    srcs = ["JavaRelativeIncludeTest.java"],
+    main_class = "flatbuffers.tests.JavaRelativeIncludeTest",
+    tags = ["no-lint"],
+    test_class = "flatbuffers.tests.JavaRelativeIncludeTest",
+    use_testrunner = False,
+    deps = [":group_java"],
 )

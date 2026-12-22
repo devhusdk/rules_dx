@@ -56,6 +56,7 @@ A few Bazel words you will see on this page:
 - [`dx init`](init.md): set up a workspace.
 - [`dx status`](status.md): report workspace status.
 - [`dx completion`](completion.md): print shell completions.
+- [`dx explain`](explain.md): say what an error code means and what to run next.
 - [`dx upgrade`](upgrade.md): move the rules_dx version.
 - [`dx watch`](watch.md): rebuild on changes.
 - [`dx worktree`](worktree.md): lease warm checkout slots for agents.
@@ -104,7 +105,7 @@ pages list the rest.
 
 | Flag | What it does | Commands |
 | --- | --- | --- |
-| `-o`, `--output text\|json` | Output format. See [Output](#output). | Every command except `deploy` and `completion`. |
+| `-o`, `--output text\|json` | Output format. See [Output](#output). | Every command except `deploy`, `completion` and `explain`. |
 | `--report <format>=<dest>` | Write a report file. Repeatable. | `build`, `test`, `coverage`, `lint`, `typecheck`, `check`, `security`, `license`. |
 | `--fail-on info\|warning\|error` | Lowest finding severity that fails the run. Default `warning`. | `lint`, `typecheck`, `format`, `check`, `security`, `license`, `coverage`, `update`. |
 | `--apply` | Write the changes instead of only checking. | `lint`, `typecheck`, `format`, `generate`, `check`, `update`, `deploy`, `init`, `upgrade`, `worktree`. |
@@ -113,6 +114,7 @@ pages list the rest.
 | `--offline` | Use no network. `build` and `test` then use only what [`dx fetch`](fetch.md) downloaded. | `build`, `test`, `security`, `license`, `update`. |
 | `--frozen` | Change no manifest or lock file. | `security`, `license`, `update`. |
 | `--debug`, `--release` | Build in debug or release mode. | `build`, `test`, `run`, `deploy`, `fetch`, `watch`. |
+| `--platform <name>` | Build for another platform. See [Platforms](build-test-coverage.md#platforms). | `build`, `test`, `coverage`, `run`. |
 | `--timings` | Print where build time went. | `build`, `test`, `coverage`, `run`. |
 
 `dx watch` takes the flags of the command it watches.
@@ -141,6 +143,9 @@ dx test //... --report junit=out/junit.xml --report failures=out/failures.json
 
 `--output text` prints for people. It is the default.
 
+A failed command names an error code on stderr. [`dx explain <code>`](explain.md)
+says what it means and what to run next.
+
 `--output json` prints one JSON object per line on stdout. Logs go to stderr.
 
 ```sh
@@ -159,7 +164,7 @@ dx lint //... --output=json
 The schema is
 [`cli/output/schema/events.schema.json`](https://github.com/devhusdk/rules_dx/blob/main/cli/output/schema/events.schema.json).
 
-`dx deploy` and `dx completion` print text only.
+`dx deploy`, `dx completion` and `dx explain` print text only.
 
 When a coding agent runs dx, the default output is `json`. dx sees an agent
 when one of these is set to a non-empty value: `CLAUDECODE`,
@@ -259,7 +264,7 @@ In CI, dx ignores `DX_OUTPUT`. Flags still work.
 ## Global Shim
 
 The shim is the global `dx` binary you put on your PATH. Build it from
-`//cli/shim`, or install it from a release. It runs the dx version your
+`//cli/shim:dx_shim_bin`, or install it from a release. It runs the dx version your
 workspace names, and never edits the workspace.
 
 ```sh
@@ -279,8 +284,8 @@ How it picks and runs dx:
 3. A missing binary is downloaded from the GitHub release and checked against
    the release `.sha256` file. A binary that does not match is deleted and
    never run.
-4. The shim builds dx from source with `bazel run @rules_dx//:dx -- ...` when a
-   `local_path_override`, `git_override` or `archive_override` names
+4. The shim builds dx from source with `bazel run @rules_dx//dx/launch:dx -- ...`
+   when a `local_path_override`, `git_override` or `archive_override` names
    `rules_dx`, or when there is no `bazel_dep` line for it, or the line spans
    several lines or is not a literal.
    In the rules_dx repo itself, the shim always builds dx from source, as
@@ -342,106 +347,29 @@ set `main`:
 2. Otherwise, the only file in `srcs`.
 3. Otherwise, the rule fails and asks you to set `main`.
 
+A `javascript_test` or `typescript_test` with `runner = "node"` always needs `main`.
+
 dx lints `main` with the target's sources, unless you set it to a label.
 
 ## Supported Surface
 
-`@rules_dx//dx/launch:dx` runs every command. You load rules from the files below. Every
-other file is private: do not load it or depend on it.
+`@rules_dx//dx/launch:dx` runs every command. rules_dx is tested with the Bazel that
+`.bazelversion` names.
 
-rules_dx is tested with the Bazel that `.bazelversion` names.
+Load language and packaging rules from the files in the [Rule names](#rule-names) table,
+and the rest from these files:
 
-Language rules:
-
-- `@rules_dx//android:defs.bzl`: Android libraries.
-- `@rules_dx//ansible:defs.bzl`: Ansible.
-- `@rules_dx//api_spec:defs.bzl`: OpenAPI and AsyncAPI specs.
-- `@rules_dx//api_spec:proto.bzl`: `api_spec_protobuf_doc_shard` for Protobuf API docs.
-- `@rules_dx//apple:defs.bzl`: iOS apps, tests, frameworks and libraries, and macOS apps.
-- `@rules_dx//asciidoc:defs.bzl`: AsciiDoc.
-- `@rules_dx//astro:defs.bzl`: Astro.
-- `@rules_dx//avro:defs.bzl`: Avro.
-- `@rules_dx//bicep:defs.bzl`: Bicep.
-- `@rules_dx//capnproto:defs.bzl`: Cap'n Proto.
-- `@rules_dx//cc:defs.bzl`: C and C++.
-- `@rules_dx//cloudformation:defs.bzl`: CloudFormation.
-- `@rules_dx//cmake:defs.bzl`: CMake files.
-- `@rules_dx//core:defs.bzl`: CUE, Gherkin, HTML templates, Jsonnet, Jupyter, LaTeX, Nix, Pkl, Typst, XML, YAML.
-- `@rules_dx//csharp:defs.bzl`: C#.
-- `@rules_dx//cuda:defs.bzl`: CUDA.
-- `@rules_dx//d:defs.bzl`: D.
-- `@rules_dx//dart:defs.bzl`: Dart.
-- `@rules_dx//dockerfile:defs.bzl`: Dockerfiles.
-- `@rules_dx//elixir:defs.bzl`: Elixir.
-- `@rules_dx//erlang:defs.bzl`: Erlang.
-- `@rules_dx//flatbuffers:defs.bzl`: FlatBuffers.
-- `@rules_dx//flutter:defs.bzl`: Flutter.
-- `@rules_dx//fortran:defs.bzl`: Fortran.
-- `@rules_dx//fsharp:defs.bzl`: F#.
-- `@rules_dx//go:defs.bzl`: Go.
-- `@rules_dx//haskell:defs.bzl`: Haskell.
-- `@rules_dx//helm:defs.bzl`: Helm charts.
-- `@rules_dx//java:defs.bzl`: Java.
-- `@rules_dx//javascript:defs.bzl`: JavaScript.
-- `@rules_dx//julia:defs.bzl`: Julia.
-- `@rules_dx//kotlin:defs.bzl`: Kotlin.
-- `@rules_dx//kubernetes:defs.bzl`: Kubernetes.
-- `@rules_dx//lua:defs.bzl`: Lua.
-- `@rules_dx//make:defs.bzl`: Makefiles.
-- `@rules_dx//mdx:defs.bzl`: MDX.
-- `@rules_dx//ocaml:defs.bzl`: OCaml.
-- `@rules_dx//perl:defs.bzl`: Perl.
-- `@rules_dx//php:defs.bzl`: PHP.
-- `@rules_dx//powershell:defs.bzl`: PowerShell.
-- `@rules_dx//python:defs.bzl`: Python.
-- `@rules_dx//qt:defs.bzl`: Qt.
-- `@rules_dx//rego:defs.bzl`: Rego.
-- `@rules_dx//rst:defs.bzl`: reStructuredText.
-- `@rules_dx//ruby:defs.bzl`: Ruby.
-- `@rules_dx//rust:defs.bzl`: Rust.
-- `@rules_dx//scala:defs.bzl`: Scala.
-- `@rules_dx//sql:defs.bzl`: SQL.
-- `@rules_dx//svelte:defs.bzl`: Svelte.
-- `@rules_dx//swift:defs.bzl`: Swift.
-- `@rules_dx//terraform:defs.bzl`: Terraform.
-- `@rules_dx//thrift:defs.bzl`: Thrift.
-- `@rules_dx//typescript:defs.bzl`: TypeScript.
-- `@rules_dx//vue:defs.bzl`: Vue.
-- `@rules_dx//zig:defs.bzl`: Zig.
-
-Packaging and deploy:
-
-- `@rules_dx//android:defs.bzl`: APKs, App Bundles and adb.
-- `@rules_dx//appimage:defs.bzl`: AppImage bundles.
-- `@rules_dx//apple:defs.bzl`: signed iOS IPA export, macOS app signing and notarization, and the iOS simulator.
+- `@rules_dx//core:defs.bzl`: `docs_site`, `dx_tool_config`, and source rules such as
+  `yaml_library` for file types without a directory of their own.
 - `@rules_dx//deploy:defs.bzl`: deploy rules, release archives and offline bundles.
-- `@rules_dx//msix:defs.bzl`: MSIX packages.
+- `@rules_dx//elixir:repositories.bzl`: `hex_package`.
+- `@rules_dx//platforms:defs.bzl`: `platform_select`.
 
-Module extensions, for `use_extension` in `MODULE.bazel`:
+Module extensions, which you name in `use_extension` in `MODULE.bazel`, are in
+`@rules_dx//<directory>:extensions.bzl`, such as `@rules_dx//python:extensions.bzl`. The
+ones that belong to no language are in `@rules_dx//core:extensions.bzl`.
 
-- `@rules_dx//core:extensions.bzl`: `dx_pins`, `dx_licenses` and `dx_prebuilt`.
-- `@rules_dx//android:extensions.bzl`: Android SDK and NDK toolchain.
-- `@rules_dx//apple:extensions.bzl`: the Xcode license gate for Apple rules.
-- `@rules_dx//cuda:extensions.bzl`: CUDA toolchain.
-- `@rules_dx//elixir:extensions.bzl`: Hex packages for Elixir.
-- `@rules_dx//msix:extensions.bzl`: MSIX tools.
-- `@rules_dx//powershell:extensions.bzl`: PowerShell Gallery modules.
-- `@rules_dx//qt:extensions.bzl`: Qt SDK.
-- `@rules_dx//<language>:extensions.bzl`: the language's own extensions, for
-  `ansible`, `avro`, `bicep`, `csharp`, `d`, `dart`, `dotnet`, `flutter`,
-  `fortran`, `go`, `haskell`, `java`, `julia`, `ocaml`, `perl`, `php`,
-  `ruby`, `swift` and `zig`.
-
-API docs:
-
-- `@rules_dx//<language>:defs.bzl`: the language's API doc shard, and
-  `rust_docs_site` for `rust`.
-- `@rules_dx//core:defs.bzl`: `docs_site`, which builds a docs site from API
-  doc shards, and the `lua_doc_shard` and `php_doc_shard` rules.
-
-Quality config:
-
-- `@rules_dx//core:defs.bzl`: native linter and formatter configs.
+Every other file is private: do not load it or depend on it.
 
 ### Rule names
 
@@ -500,10 +428,9 @@ upstream modules in `MODULE.bazel`.
 |  |  | `@rules_dx//android:defs.bzl` | `android_adb_install` |
 |  |  | `@rules_dx//android:defs.bzl` | `android_adb_log` |
 |  |  | `@rules_dx//android:defs.bzl` | `android_adb_start` |
+|  |  | `@rules_dx//android:defs.bzl` | `android_apk` |
 |  |  | `@rules_dx//android:defs.bzl` | `android_apk_set` |
 |  |  | `@rules_dx//android:defs.bzl` | `android_check` |
-|  |  | `@rules_dx//android:defs.bzl` | `android_native_library` |
-|  |  | `@rules_dx//android:defs.bzl` | `android_rust_apk` |
 |  |  | `@rules_dx//android:defs.bzl` | `android_sign` |
 |  |  | `@rules_dx//ansible:defs.bzl` | `ansible_library` |
 |  |  | `@rules_dx//api_spec:defs.bzl` | `api_spec_go_client` |
@@ -512,7 +439,6 @@ upstream modules in `MODULE.bazel`.
 |  |  | `@rules_dx//api_spec:defs.bzl` | `api_spec_rust_client` |
 |  |  | `@rules_dx//api_spec:defs.bzl` | `api_spec_typescript_client` |
 |  |  | `@rules_dx//api_spec:proto.bzl` | `api_spec_protobuf_doc_shard` |
-|  |  | `@rules_dx//appimage:defs.bzl` | `AppImageInfo` |
 |  |  | `@rules_dx//appimage:defs.bzl` | `appimage_package` |
 |  |  | `@rules_dx//apple:defs.bzl` | `apple_ios_export` |
 |  |  | `@rules_dx//apple:defs.bzl` | `apple_macos_notarize` |
@@ -609,6 +535,8 @@ upstream modules in `MODULE.bazel`.
 |  |  | `@rules_dx//javascript:defs.bzl` | `javascript_web_bundle` |
 |  |  | `@rules_dx//julia:defs.bzl` | `julia_bench` |
 |  |  | `@rules_dx//julia:defs.bzl` | `julia_doc_shard` |
+|  |  | `@rules_dx//julia:defs.bzl` | `julia_pkg_resolve` |
+|  |  | `@rules_dx//julia:defs.bzl` | `julia_pkg_resolve_test` |
 |  |  | `@rules_dx//julia:defs.bzl` | `julia_standalone_binary` |
 |  |  | `@rules_dx//kotlin:defs.bzl` | `kotlin_bench` |
 |  |  | `@rules_dx//kotlin:defs.bzl` | `kotlin_doc_shard` |
@@ -670,6 +598,8 @@ upstream modules in `MODULE.bazel`.
 |  |  | `@rules_dx//rust:defs.bzl` | `rust_shared_library` |
 |  |  | `@rules_dx//rust:defs.bzl` | `rust_static_library` |
 |  |  | `@rules_dx//rust:defs.bzl` | `rust_test` |
+|  |  | `@rules_dx//rust:wasm_bindgen.bzl` | `rust_wasm_bindgen_binary` |
+|  |  | `@rules_dx//rust:wasm_bindgen.bzl` | `rust_wasm_bindgen_test` |
 |  |  | `@rules_dx//scala:defs.bzl` | `scala_bench` |
 |  |  | `@rules_dx//scala:defs.bzl` | `scala_doc_shard` |
 |  |  | `@rules_dx//scala:defs.bzl` | `scala_fuzz_test` |

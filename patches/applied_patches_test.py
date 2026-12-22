@@ -1,0 +1,102 @@
+"""Tests that MODULE.bazel applies every patch and consumers can use their copies."""
+
+import json
+import os
+import re
+from pathlib import Path
+
+RULES_DX_LABEL = re.compile(r'["\']@@?rules_dx\+?//')
+RULES_DX_DEP = re.compile(r'bazel_dep\([^)]*\bname\s*=\s*["\']rules_dx["\']')
+
+
+def rules_dx_dependencies(patch_text: str) -> list[str]:
+    """Return the added text of each patched file whose module needs rules_dx."""
+    files: list[list[str]] = []
+    for line in patch_text.splitlines():
+        if line.startswith("+++"):
+            files.append([])
+        elif line.startswith("+") and files:
+            files[-1].append(line[1:])
+    found: list[str] = []
+    for added in files:
+        found += [line for line in added if RULES_DX_LABEL.search(line)]
+        found += [match.group(0) for match in RULES_DX_DEP.finditer("\n".join(added))]
+    return found
+
+
+class TestAppliedPatches:
+    """Tests for the patches MODULE.bazel applies."""
+
+    def test_every_patch_directory_is_applied(self) -> None:
+        """Check every patch directory is applied."""
+        found = json.loads(
+            Path(os.environ["MODULE_PATCHES"]).read_text(encoding="utf-8")
+        )
+        directories = set(os.environ["PATCH_DIRS"].split())
+        assert directories, "PATCH_DIRS names no patch directory"
+        used = {path.rpartition("/")[0] for path in found["applied"]}
+        assert sorted(directories - used) == [], (
+            "patches/ directories no MODULE.bazel label applies"
+        )
+        assert sorted(used - directories) == [], (
+            "labels into patches/ directories without a BUILD.bazel"
+        )
+
+    def test_consumer_patches_do_not_depend_on_rules_dx(self) -> None:
+        """Check consumer patches do not depend on rules dx."""
+        paths = os.environ["USER_PATCHES"].split()
+        assert paths, "USER_PATCHES names no patch"
+        found: list[str] = []
+        for path in paths:
+            found += [
+                f"{path}: {text}"
+                for text in rules_dx_dependencies(
+                    Path(path).read_text(encoding="utf-8")
+                )
+            ]
+        assert found == [], (
+            "a consumer's registry has no rules_dx at the version rules_dx calls "
+            "itself; write rules_dx labels as @@//"
+        )
+
+    def test_rules_dx_dependencies(self) -> None:
+        """Check rules dx dependencies."""
+
+        def found(*added: str) -> list[str]:
+            """Return the rules_dx dependencies in a patch adding the lines."""
+            return rules_dx_dependencies(
+                "--- a/MODULE.bazel\n+++ b/MODULE.bazel\n"
+                + "".join(f"+{line}\n" for line in added)
+            )
+
+        assert found('bazel_dep(name = "rules_dx", version = "0.0.1")') == [
+            'bazel_dep(name = "rules_dx"'
+        ]
+        assert found("bazel_dep(name = 'rules_dx')") == ["bazel_dep(name = 'rules_dx'"]
+        assert found(
+            "bazel_dep(", '    name = "rules_dx",', '    version = "0.0.1",', ")"
+        ) == ['bazel_dep(\n    name = "rules_dx"']
+        assert found('bazel_dep(name = "rules_cc")', 'name = "rules_dx"') == []
+        assert found('    actual = "@rules_dx//rust/toolchain:cargo",') == [
+            '    actual = "@rules_dx//rust/toolchain:cargo",'
+        ]
+        assert found('    actual = "@@rules_dx//rust/toolchain:cargo",') == [
+            '    actual = "@@rules_dx//rust/toolchain:cargo",'
+        ]
+        assert found("    actual = '@@rules_dx+//rust/toolchain:cargo',") == [
+            "    actual = '@@rules_dx+//rust/toolchain:cargo',"
+        ]
+        assert found('    actual = "@@//rust/toolchain:cargo",') == []
+        assert (
+            found(
+                '    """The targets that `@rules_dx//dart/private/toolchain` names."""'
+            )
+            == []
+        )
+        assert found('        if module.name == "rules_dx":') == []
+        assert (
+            rules_dx_dependencies(
+                '--- a/x\n+++ b/x\n-bazel_dep(name = "rules_dx")\n "@rules_dx//x"\n'
+            )
+            == []
+        )

@@ -1,39 +1,47 @@
-use crate::manifests::{core_families, json_decode_line, pretty, str_at};
+use crate::manifests::{Manifests, core_families, json_decode_rows, pretty, str_at};
 use alloc::collections::BTreeMap;
 use core::fmt::Write as _;
 use serde_json::{Map, Value};
 
 pub(super) const REFRESH: &str = "Generated from every <lang>/lang.json by //core/modules:lang_projections; refresh with `bazel run //core/modules:update_lang_projections`.";
 
-pub(super) fn langs_bzl(
-    manifests: &BTreeMap<String, Value>,
-    non_language_platforms: &Map<String, Value>,
-    core: &Value,
-) -> Result<String, String> {
-    let mut langs = Map::new();
+const STARLARK_KEYS: [&str; 7] = [
+    "limits",
+    "platforms",
+    "quality",
+    "setup",
+    "title",
+    "unmanaged_lockfiles",
+    "unsupported",
+];
+
+fn by_manifest_name(manifests: &BTreeMap<String, Value>) -> Result<Map<String, Value>, String> {
+    let mut found = Map::new();
     for manifest in manifests.values() {
-        let mut language = manifest.clone();
-        let object = language
-            .as_object_mut()
-            .ok_or("lang.json is not an object")?;
-        let _previous_1 = object.remove("$schema");
+        let mut entry = manifest.clone();
+        let object = entry.as_object_mut().ok_or("lang.json is not an object")?;
         let name = object
             .get("name")
             .and_then(Value::as_str)
             .ok_or("lang.json has no name")?
             .to_owned();
-        if langs.insert(name.clone(), language).is_some() {
+        object.retain(|key, _| STARLARK_KEYS.contains(&key.as_str()));
+        if found.insert(name.clone(), entry).is_some() {
             return Err(format!("lang.json name {name} is used twice"));
         }
     }
-    let langs_line = json_decode_line("LANGS", &Value::Object(langs))?;
-    let core_line = json_decode_line("CORE_FAMILIES", &Value::Object(core_families(core)?))?;
-    let platforms_line = json_decode_line(
-        "NON_LANGUAGE_PLATFORMS",
-        &Value::Object(non_language_platforms.clone()),
+    Ok(found)
+}
+
+pub(super) fn langs_bzl(manifests: &Manifests, core: &Value) -> Result<String, String> {
+    let langs_line = json_decode_rows("LANGS", &by_manifest_name(&manifests.languages)?)?;
+    let core_line = json_decode_rows("CORE_FAMILIES", &core_families(core)?)?;
+    let others_line = json_decode_rows(
+        "NON_LANGUAGES",
+        &by_manifest_name(&manifests.non_languages)?,
     )?;
     Ok(format!(
-        "\"\"\"{REFRESH}\"\"\"\n\nvisibility([\"//core/...\", \"//haskell/...\", \"//ruby/...\", \"//tools/...\"])\n\n{langs_line}\n{core_line}\n{platforms_line}"
+        "\"\"\"{REFRESH}\"\"\"\n\nvisibility([\"//ansible/...\", \"//core/...\", \"//haskell/...\", \"//julia/...\", \"//ruby/...\", \"//tools/...\"])\n\n{langs_line}\n{core_line}\n{others_line}"
     ))
 }
 

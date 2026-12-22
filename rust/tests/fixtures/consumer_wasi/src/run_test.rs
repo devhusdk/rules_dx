@@ -7,10 +7,9 @@ mod tests {
     use std::path::PathBuf;
     use std::process::Output;
 
-    const DEFAULT: [&str; 6] = [
+    const DEFAULT: [&str; 5] = [
         "argv=[]",
         "declared=<unset>",
-        "wrapped=<unset>",
         "hostile=hidden",
         "data=no-access",
         "probe=no-access",

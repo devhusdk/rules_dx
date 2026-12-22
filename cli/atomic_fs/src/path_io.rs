@@ -28,6 +28,22 @@ impl PathIoError {
 }
 
 #[inline]
+pub fn if_exists<T>(result: io::Result<T>) -> io::Result<Option<T>> {
+    match result {
+        Ok(value) => Ok(Some(value)),
+        Err(error)
+            if matches!(
+                error.kind(),
+                io::ErrorKind::NotFound | io::ErrorKind::NotADirectory
+            ) =>
+        {
+            Ok(None)
+        }
+        Err(error) => Err(error),
+    }
+}
+
+#[inline]
 pub fn read(path: &Path) -> Result<Vec<u8>, PathIoError> {
     fs::read(path).map_err(|source| PathIoError::Read {
         path: path.to_path_buf(),

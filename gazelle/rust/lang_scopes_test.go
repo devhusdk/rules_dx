@@ -2,6 +2,7 @@ package rust
 
 import (
 	"fmt"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -542,5 +543,39 @@ func TestGenerateCargoExampleScopes(t *testing.T) {
 	}
 	if !found {
 		t.Errorf("example first-party edge missing in %+v", result.Imports)
+	}
+}
+
+func TestGenerateCargoReportsUnreadableFiles(t *testing.T) {
+	const provider = "[package]\nname = \"renamed\"\nversion = \"1.0.0\"\n"
+	const renamed = "[package]\nname = \"app\"\n[dependencies]\nhelper = { path = \"../helper\", package = \"renamed\" }\n"
+	const versioned = "[package]\nname = \"app\"\n[dependencies]\nhelper = { path = \"../helper\", version = \"1\" }\n"
+	const member = "[package]\nname = \"app\"\nedition.workspace = true\n"
+	const plain = "[package]\nname = \"app\"\n"
+	for _, tc := range []struct {
+		name, manifest string
+		files          map[string]string
+		want           []string
+	}{
+		{"readable provider", renamed, map[string]string{"helper/Cargo.toml": provider}, nil},
+		{"unreadable renamed provider", renamed, map[string]string{"helper/Cargo.toml/child": ""}, []string{"rust: helper/Cargo.toml: "}},
+		{"malformed renamed provider", renamed, map[string]string{"helper/Cargo.toml": "[package]\nname = nope\n"}, []string{"rust: helper/Cargo.toml:2: "}},
+		{"unreadable versioned provider", versioned, map[string]string{"helper/Cargo.toml/child": ""}, []string{"rust: helper/Cargo.toml: "}},
+		{"unreadable workspace manifest", member, map[string]string{"Cargo.toml/child": ""}, []string{"rust: Cargo.toml: "}},
+		{"missing lock", plain, nil, nil},
+		{"unreadable lock", plain, map[string]string{"app/Cargo.lock/child": ""}, []string{"rust: app/Cargo.lock: "}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			root := t.TempDir()
+			fixture.Write(t, root, "app/Cargo.toml", tc.manifest)
+			fixture.Write(t, root, "app/src/lib.rs", "pub fn run() {}\n")
+			fixture.WriteAll(t, root, tc.files)
+			l := &rustLang{}
+			result := l.GenerateRules(withSubdirs(withBuildFile(language.GenerateArgs{Config: &config.Config{RepoRoot: root}, Dir: filepath.Join(root, "app"), Rel: "app", RegularFiles: []string{"Cargo.toml"}})))
+			fixture.WantErrors(t, common.Messages(l.errors), tc.want...)
+			if generated := len(result.Gen) > 0; generated != (len(tc.want) == 0) {
+				t.Errorf("generated %v with errors %v", result.Gen, l.errors)
+			}
+		})
 	}
 }

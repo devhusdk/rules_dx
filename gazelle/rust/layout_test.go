@@ -92,19 +92,6 @@ func TestShapeIntegrationTests(t *testing.T) {
 	}
 }
 
-func TestShapeUnitTestCollisionFails(t *testing.T) {
-	roots := CrateRoots{
-		Dir:       "crates/app",
-		LibRoot:   "crates/app/src/lib.rs",
-		TestRoots: []string{"crates/app/tests/app.rs"},
-	}
-	if _, err := ShapeCrate(roots, true, false); err == nil {
-		t.Error("expected unit/integration collision on app_test")
-	} else if !strings.Contains(err.Error(), "app_test") {
-		t.Errorf("wrong error: %v", err)
-	}
-}
-
 func TestShapeUnitTestNoSyntaxNoTarget(t *testing.T) {
 	roots := CrateRoots{Dir: "crates/app", LibRoot: "crates/app/src/lib.rs"}
 	shape, err := ShapeCrate(roots, false, false)

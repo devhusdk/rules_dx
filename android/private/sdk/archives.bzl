@@ -29,15 +29,57 @@ NDK_RUNTIME_LIBS = {
     "windows_x86_64": ["bin/libwinpthread-1.dll", "bin/libxml2.dll"],
 }
 
+_NDK_TOOLS = {
+    "clang": "clang",
+    "ld_lld": "ld.lld",
+    "llvm_ar": "llvm-ar",
+    "llvm_readelf": "llvm-readelf",
+    "llvm_strip": "llvm-strip",
+}
+
+def _ndk_tools(prebuilt, suffix):
+    return {name: "%s/bin/%s%s" % (prebuilt, tool, suffix) for name, tool in _NDK_TOOLS.items()}
+
+def _ndk_runtime_libs(prebuilt, host):
+    return ["%s/%s" % (prebuilt, lib) for lib in NDK_RUNTIME_LIBS[host]]
+
+def _ndk_headers(prebuilt):
+    return ["%s/lib/clang/%s/include" % (prebuilt, ANDROID_NDK_CLANG_VERSION), prebuilt + "/sysroot/usr/include"]
+
+def _ndk_sanitizer_lists(prebuilt):
+    return "%s/lib/clang/%s/share" % (prebuilt, ANDROID_NDK_CLANG_VERSION)
+
+def _ndk_clang_runtimes(prebuilt):
+    return "%s/lib/clang/%s/lib/linux" % (prebuilt, ANDROID_NDK_CLANG_VERSION)
+
+def _ndk_libraries(prebuilt, triple):
+    return "%s/sysroot/usr/lib/%s" % (prebuilt, triple)
+
+def ndk_kept(host, prebuilt, suffix, clang_runtimes):
+    """Returns the paths under one host's prebuilt that its toolchain reads, given the names in clang's runtime directory."""
+    cpus = [triple.split("-")[0] for triple in NDK_TRIPLES]
+    return (
+        _ndk_tools(prebuilt, suffix).values() +
+        _ndk_runtime_libs(prebuilt, host) +
+        _ndk_headers(prebuilt) +
+        [_ndk_sanitizer_lists(prebuilt)] +
+        [_ndk_libraries(prebuilt, triple) for triple in NDK_TRIPLES] +
+        [
+            _ndk_clang_runtimes(prebuilt) + "/" + name
+            for name in clang_runtimes
+            if any([name == cpu or "-%s-android" % cpu in name for cpu in cpus])
+        ]
+    )
+
 def ndk_toolchain_build(root, host, prebuilt, suffix):
     """Returns the filegroups a cc toolchain needs from one host's NDK unpacked under root."""
     prebuilt = root + "/" + prebuilt
     lines = []
-    for name, tool in [("clang", "clang"), ("ld_lld", "ld.lld"), ("llvm_ar", "llvm-ar"), ("llvm_readelf", "llvm-readelf"), ("llvm_strip", "llvm-strip")]:
+    for name, tool in _ndk_tools(prebuilt, suffix).items():
         lines.extend([
             "filegroup(",
             '    name = "%s",' % name,
-            '    srcs = ["%s/bin/%s%s"],' % (prebuilt, tool, suffix),
+            '    srcs = ["%s"],' % tool,
             '    data = [":runtime_libs"],',
             '    visibility = ["//visibility:public"],',
             ")",
@@ -46,7 +88,7 @@ def ndk_toolchain_build(root, host, prebuilt, suffix):
     lines.extend([
         "filegroup(",
         '    name = "runtime_libs",',
-        "    srcs = [%s]," % ", ".join(['"%s/%s"' % (prebuilt, lib) for lib in NDK_RUNTIME_LIBS[host]]),
+        "    srcs = [%s]," % ", ".join(['"%s"' % lib for lib in _ndk_runtime_libs(prebuilt, host)]),
         '    visibility = ["//visibility:public"],',
         ")",
         "",
@@ -55,8 +97,7 @@ def ndk_toolchain_build(root, host, prebuilt, suffix):
         "filegroup(",
         '    name = "compiler_files",',
         "    srcs = glob([",
-        '        "%s/lib/clang/%s/include/**",' % (prebuilt, ANDROID_NDK_CLANG_VERSION),
-        '        "%s/sysroot/usr/include/**",' % prebuilt,
+    ] + ['        "%s/**",' % directory for directory in _ndk_headers(prebuilt) + [_ndk_sanitizer_lists(prebuilt)]] + [
         "    ]),",
         '    visibility = ["//visibility:public"],',
         ")",
@@ -67,8 +108,9 @@ def ndk_toolchain_build(root, host, prebuilt, suffix):
             "filegroup(",
             '    name = "linker_files_%s",' % triple,
             "    srcs = glob([",
-            '        "%s/lib/clang/%s/lib/linux/**",' % (prebuilt, ANDROID_NDK_CLANG_VERSION),
-            '        "%s/sysroot/usr/lib/%s/**",' % (prebuilt, triple),
+            '        "%s/**",' % _ndk_clang_runtimes(prebuilt),
+            '        "%s/**",' % _ndk_sanitizer_lists(prebuilt),
+            '        "%s/**",' % _ndk_libraries(prebuilt, triple),
             "    ]),",
             '    visibility = ["//visibility:public"],',
             ")",
@@ -179,9 +221,30 @@ def _acquire(ctx, build):
     ctx.file("BUILD.bazel", build(ctx.attr.anchor))
     return ctx.repo_metadata(reproducible = True)
 
+def _parents(paths):
+    return {"/".join(parts[:depth]): True for parts in [path.split("/") for path in paths] for depth in range(1, len(parts))}.keys()
+
+def _delete_unused_ndk(ctx):
+    prebuilt = "extracted/" + ctx.attr.prebuilt
+    runtimes = [entry.basename for entry in ctx.path(_ndk_clang_runtimes(prebuilt)).readdir()]
+    link_targets = [
+        "%s/bin/%s" % (prebuilt, ctx.path(tool).realpath.basename)
+        for tool in _ndk_tools(prebuilt, ctx.attr.exe_suffix).values()
+    ]
+    notices = ["extracted/NOTICE", "extracted/NOTICE.toolchain"]
+    kept = ["extracted/" + ctx.attr.anchor] + notices + link_targets + ndk_kept(ctx.attr.host, prebuilt, ctx.attr.exe_suffix, runtimes)
+    parents = _parents(kept)
+    for parent in parents:
+        for entry in ctx.path(parent).readdir():
+            path = parent + "/" + entry.basename
+            if path not in kept and path not in parents:
+                ctx.delete(path)
+
 def acquire_ndk(ctx):
-    """Downloads, verifies, and extracts one pinned NDK archive."""
-    return _acquire(ctx, lambda anchor: ndk_build(anchor, ctx.attr.host, ctx.attr.prebuilt, ctx.attr.exe_suffix))
+    """Downloads, verifies, and extracts one pinned NDK archive, and keeps the files its toolchain reads."""
+    metadata = _acquire(ctx, lambda anchor: ndk_build(anchor, ctx.attr.host, ctx.attr.prebuilt, ctx.attr.exe_suffix))
+    _delete_unused_ndk(ctx)
+    return metadata
 
 def acquire_build_tools(ctx):
     """Downloads, verifies, and extracts one pinned build-tools archive."""

@@ -3,6 +3,8 @@
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("//tools/testing:action_input.bzl", "LINUX_X86_64")
 
+visibility("private")
+
 def _runfile_impl(ctx):
     env = analysistest.begin(ctx)
     files = analysistest.target_under_test(env)[DefaultInfo].default_runfiles.files.to_list()

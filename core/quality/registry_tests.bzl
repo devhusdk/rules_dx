@@ -17,18 +17,13 @@ def registry_unit_tests(name):
         checks = [
             expect_equal(
                 "taxonomy rejects a class under two families",
-                taxonomy_schema_error({"a": struct(owner = "o", classes = ["x"]), "b": struct(owner = "o", classes = ["x"])}),
+                taxonomy_schema_error({"a": ["x"], "b": ["x"]}),
                 "taxonomy: class 'x' listed under both 'a' and 'b'",
             ),
             expect_equal(
                 "taxonomy rejects a family without classes",
-                taxonomy_schema_error({"a": struct(owner = "o", classes = [])}),
+                taxonomy_schema_error({"a": []}),
                 "taxonomy: family 'a' has no classes",
-            ),
-            expect_equal(
-                "taxonomy rejects an empty owner",
-                taxonomy_schema_error({"a": struct(owner = "", classes = ["x"])}),
-                "taxonomy: family 'a' has an empty owner",
             ),
             expect_equal(
                 "every taxonomy class maps to a family",
@@ -42,23 +37,23 @@ def registry_unit_tests(name):
             ),
             expect_equal(
                 "taxonomy keys a lang.json row by its quality family",
-                [TAXONOMY["capnp"].owner, TAXONOMY["qml"].owner, TAXONOMY["qml"].classes, "capnproto" in TAXONOMY],
-                ["//capnproto:defs.bzl", "//qt:defs.bzl", ["qml"], False],
+                [TAXONOMY["qml"], "capnp" in TAXONOMY, "capnproto" in TAXONOMY],
+                [["qml"], True, False],
             ),
             expect_equal(
-                "taxonomy keeps the lang.json classes and owner",
-                [TAXONOMY["cc"].classes, TAXONOMY["cc"].owner, TAXONOMY["go"].classes],
-                [["c", "cpp"], "//cc:defs.bzl", ["go"]],
+                "taxonomy keeps the lang.json classes",
+                [TAXONOMY["cc"], TAXONOMY["go"]],
+                [["c", "cpp"], ["go"]],
             ),
             expect_equal(
-                "core taxonomy rows name their owner's defs.bzl or other",
-                [TAXONOMY["objc"].owner, TAXONOMY["yaml"].owner, TAXONOMY["json"].owner, TAXONOMY["json"].classes],
-                ["//cc:defs.bzl", "//core:defs.bzl", "other", ["json", "json5", "jsonc"]],
+                "taxonomy keeps the core family classes",
+                TAXONOMY["json"],
+                ["json", "json5", "jsonc"],
             ),
             expect_equal(
                 "csharp, cuda and fsharp taxonomy rows come from lang.json",
-                [TAXONOMY["csharp"].owner, TAXONOMY["cuda"].classes, "fsharp" in CORE_TAXONOMY],
-                ["//csharp:defs.bzl", ["cuda"], False],
+                [family in LANG_JSON_FAMILIES and family not in CORE_TAXONOMY for family in ["csharp", "cuda", "fsharp"]],
+                [True, True, True],
             ),
             expect_equal("taxonomy schema validates", taxonomy_schema_error(), ""),
             expect_equal("adapter registry schema validates", adapter_registry_schema_error(), ""),

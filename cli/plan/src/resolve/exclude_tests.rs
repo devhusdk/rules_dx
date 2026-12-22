@@ -178,14 +178,7 @@ fn resolve_applies_dx_toml_excludes_for_every_entry_point() {
     let whole = super::super::resolve(&[], root, &query, &[]).expect("resolve");
     assert_eq!(whole.targets, strings(&["//..."]));
     assert_eq!(whole.excluded, strings(&["//third_party/..."]));
-    let tests = super::super::resolve_for_test_with_selection(
-        &[],
-        root,
-        &query,
-        &[],
-        &super::super::SelectionContext::unconfigured(&[]),
-    )
-    .expect("resolve");
+    let tests = super::super::resolve_for_test(&[], root, &query, &[]).expect("resolve");
     assert_eq!(tests, whole);
     let named = super::super::resolve(&strings(&["//third_party/x:y"]), root, &query, &[])
         .expect("resolve");

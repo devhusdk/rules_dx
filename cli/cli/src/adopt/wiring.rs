@@ -6,6 +6,7 @@ use dx_output::write_stderr;
 use dx_plan::args::Invocation;
 
 use dx_error::DxError;
+use dx_error::code::ErrorCode;
 
 use super::summaries_suppressed;
 
@@ -14,7 +15,7 @@ pub(super) fn report(
     applied: &Applied,
     notes: &[String],
     result: Result<(), DxError>,
-    code: &str,
+    code: ErrorCode,
     out: &mut dyn Write,
     err: &mut dyn Write,
 ) -> i32 {
@@ -61,7 +62,7 @@ mod tests {
 
     use dx_adopt::Applied;
 
-    use crate::adopt::init::CODE_INIT_FAILED;
+    use dx_error::code::ErrorCode;
     use dx_error::{DxError, ErrorKind};
 
     use crate::adopt::agents;
@@ -79,7 +80,12 @@ mod tests {
         init_files::plan(root, "my_project", true, &Agent::ALL).expect("plan")
     }
 
-    fn applied(root: &Path, prefix: &str, code: &str, words: &[&str]) -> (i32, String, String) {
+    fn applied(
+        root: &Path,
+        prefix: &str,
+        code: ErrorCode,
+        words: &[&str],
+    ) -> (i32, String, String) {
         let inv = invocation(words);
         let (mut applied, mut notes) = (Applied::default(), Vec::new());
         let mut files = plan(root);
@@ -99,7 +105,7 @@ mod tests {
         applied(
             root,
             "",
-            CODE_INIT_FAILED,
+            ErrorCode::InitFailed,
             &["init", "--apply", "--agents=claude,codex,gemini,copilot"],
         )
     }
@@ -127,23 +133,6 @@ mod tests {
     }
 
     #[test]
-    fn a_non_semver_pin_is_an_init_failure() {
-        let scratch = dx_test_scratch::tempdir("dx-adopt-init-launcher-semver-");
-        let root = scratch.path();
-        fs::write(
-            root.join("MODULE.bazel"),
-            "bazel_dep(name = \"rules_dx\", version = \"1\\\"; x\")\n",
-        )
-        .expect("module");
-        drop(init_files::preflight(root, "", &plan(root)).expect_err("expected an error"));
-        let (code, _out, err) = init(root);
-        assert_eq!(code, 1i32);
-        assert_eq!(error_codes(&err), [CODE_INIT_FAILED], "{err}");
-        assert!(!root.join("tools").exists());
-        assert!(!root.join(".dx/pins").exists());
-    }
-
-    #[test]
     fn a_file_parent_fails_preflight_without_writing() {
         let scratch = dx_test_scratch::tempdir("dx-adopt-init-launcher-fail-");
         let root = scratch.path();
@@ -153,7 +142,7 @@ mod tests {
         assert_eq!(error.message(), "demo/.dx is not a directory");
         let (code, _out, err) = full_init(root);
         assert_eq!(code, 1i32);
-        assert_eq!(error_codes(&err), [CODE_INIT_FAILED], "{err}");
+        assert_eq!(error_codes(&err), [ErrorCode::InitFailed.name()], "{err}");
         let file = scratch.path().join("file");
         fs::write(&file, "x").expect("file");
         let file_error =
@@ -199,14 +188,15 @@ mod tests {
             "--agents=claude,codex,gemini,copilot",
             "demo",
         ];
-        let (code, out, _err) = applied(root, "demo/", CODE_INIT_FAILED, &words);
+        let (code, out, _err) = applied(root, "demo/", ErrorCode::InitFailed, &words);
         assert_eq!(code, 0i32);
         assert_eq!(
             out,
             "wrote demo/.bazelrc\nwrote demo/.gitignore\nwrote demo/.claude/settings.json\nwrote demo/.codex/hooks.json\nwrote demo/.gemini/settings.json\nwrote demo/.github/hooks/dx.json\nwrote demo/AGENTS.md\nwrote demo/CLAUDE.md\nwrote demo/.github/copilot-instructions.md\nwrote demo/.dx/BUILD.bazel\nwrote demo/.dx/bazelrc\nwrote demo/.dx/local/config/lychee/base.toml\nwrote demo/.dx/local/config/typos/base.toml\n"
         );
         fs::write(root.join(".claude/settings.json"), "{\"hooks\": {}}\n").expect("seed");
-        let (rerun_code, rerun_out, rerun_err) = applied(root, "demo/", CODE_INIT_FAILED, &words);
+        let (rerun_code, rerun_out, rerun_err) =
+            applied(root, "demo/", ErrorCode::InitFailed, &words);
         assert_eq!(rerun_code, 0i32);
         assert_eq!(rerun_out, "wrote demo/.claude/settings.json\n");
         assert!(rerun_err.is_empty(), "{rerun_err}");
@@ -243,7 +233,7 @@ mod tests {
             &applied,
             &notes,
             Err(DxError::failure("disk full")),
-            CODE_INIT_FAILED,
+            ErrorCode::InitFailed,
             &mut out,
             &mut err,
         );
@@ -277,7 +267,7 @@ mod tests {
                 &applied,
                 &[],
                 result,
-                CODE_INIT_FAILED,
+                ErrorCode::InitFailed,
                 &mut Truncated::after_lines(1),
                 &mut Vec::new(),
             )

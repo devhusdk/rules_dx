@@ -716,9 +716,10 @@ mod tests {
                     .iter()
                     .map(|(name, inputs)| {
                         let rule = serde_json::json!({"name": name, "ruleInput": inputs});
-                        format!("{}\n", serde_json::json!({"type": "RULE", "rule": rule}))
+                        serde_json::json!({"type": "RULE", "rule": rule}).to_string()
                     })
-                    .collect()
+                    .collect::<Vec<_>>()
+                    .join("\n")
             } else {
                 self.hub.to_owned()
             };

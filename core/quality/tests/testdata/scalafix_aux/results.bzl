@@ -4,6 +4,8 @@ load("//core/quality/testdata:config_subject.bzl", "config_results")
 load("//core/quality/testdata:subject_rule.bzl", "real_subject_rule")
 load("//scala/tests:scala_aspects.bzl", "real_scala_lint_aspect")
 
+visibility(["//core/quality/testdata"])
+
 SCALAFIX_CONFIG = "shared"
 
 _scalafix_subject = real_subject_rule([real_scala_lint_aspect])

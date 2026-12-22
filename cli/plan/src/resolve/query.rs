@@ -48,11 +48,11 @@ pub fn run_label_query_file(
     runner: &dyn QueryRunner,
     startup_options: &[String],
 ) -> Result<Vec<String>, ResolveError> {
-    run_query_file(expression, label, workspace, runner, |file| {
-        let mut argv = dx_process::settingless_argv(SettinglessVerb::Query, startup_options);
-        argv.push(format!("--query_file={}", file.display()));
-        Ok(argv)
-    })
+    let file = write_query_file(expression, label)?;
+    let mut argv = dx_process::settingless_argv(SettinglessVerb::Query, startup_options);
+    argv.push(query_file_option(&file));
+    let result = ResolveError::run(runner, &argv, workspace, label)?;
+    parse_owners(&result.stdout, label)
 }
 
 pub(crate) fn run_partial_query_file(
@@ -67,7 +67,7 @@ pub(crate) fn run_partial_query_file(
     let mut argv = dx_process::settingless_argv(SettinglessVerb::Query, startup_options);
     argv.extend(["--keep_going", "--repository_disable_download"].map(str::to_owned));
     argv.extend(flags.iter().map(|flag| (*flag).to_owned()));
-    argv.push(format!("--query_file={}", file.path().display()));
+    argv.push(query_file_option(&file));
     run_partial(&argv, label, workspace, runner)
 }
 
@@ -111,7 +111,11 @@ fn run_partial(
     Ok(result)
 }
 
-fn write_query_file(
+pub(crate) fn query_file_option(file: &tempfile::NamedTempFile) -> String {
+    format!("--query_file={}", file.path().display())
+}
+
+pub(crate) fn write_query_file(
     expression: &str,
     label: &str,
 ) -> Result<tempfile::NamedTempFile, ResolveError> {
@@ -121,19 +125,6 @@ fn write_query_file(
     Write::write_all(&mut file, expression.as_bytes())
         .map_err(|error| prepare(format!("cannot write the query file: {error}")))?;
     Ok(file)
-}
-
-pub(crate) fn run_query_file(
-    expression: &str,
-    label: &str,
-    workspace: &Path,
-    runner: &dyn QueryRunner,
-    build_argv: impl FnOnce(&Path) -> Result<Vec<String>, ResolveError>,
-) -> Result<Vec<String>, ResolveError> {
-    let file = write_query_file(expression, label)?;
-    let argv = build_argv(file.path())?;
-    let result = ResolveError::run(runner, &argv, workspace, label)?;
-    parse_owners(&result.stdout, label)
 }
 
 #[cfg(test)]

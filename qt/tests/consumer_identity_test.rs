@@ -108,9 +108,7 @@ mod tests {
         let mut files = Vec::new();
         collect(dir, &mut files);
         for file in files {
-            let mut mode = fs::metadata(&file).expect("metadata").permissions();
-            std::os::unix::fs::PermissionsExt::set_mode(&mut mode, 0o755);
-            fs::set_permissions(&file, mode).expect("chmod");
+            dx_os_sys_core::fs::set_executable(&file).expect("chmod");
             let out = Command::new("codesign")
                 .args(["--force", "--sign", "-"])
                 .arg(&file)

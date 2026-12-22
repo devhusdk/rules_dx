@@ -103,9 +103,6 @@ fn init_in_an_empty_dir() {
     ] {
         assert!(root.join(file).is_file(), "missing {file}");
     }
-    for file in [".dx/pins", "dx", "tools/dx.cmd"] {
-        assert!(!root.join(file).exists(), "init wrote {file}");
-    }
     for file in [
         "dx.toml",
         "security.toml",

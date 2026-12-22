@@ -3,10 +3,7 @@ package dx.quality.javac;
 import dx.quality.worker.Worker;
 import java.util.List;
 
-/**
- * Entry point: {@code JavacMain @params}, or a Bazel persistent worker with {@code
- * --persistent_worker}.
- */
+/** Runs the javac check once or as a Bazel persistent worker. */
 public final class JavacMain {
   private JavacMain() {}
 

@@ -50,6 +50,7 @@ real_source_target(
     testonly = True,
     starlark_srcs = [
         "BUILD.bazel",
+        "beam_deps_tests.bzl",
         "toolchain_tests.bzl",
         "defs_tests.bzl",
         "elixirc_logs.bzl",
@@ -68,7 +69,9 @@ elixirc_script_test_suite(
 test_suite(
     name = "fixture_tests",
     tests = [
+        "//erlang/tests/fixtures/bench:sum_bench_SUITE_default_size",
         "//erlang/tests/fixtures/ct_hooks:hooks_SUITE",
+        "//erlang/tests/fixtures/erlang_app:beam_deps_test",
         "//erlang/tests/fixtures/negative/declared_dep:attr_false_wins_over_flag_test",
         "//erlang/tests/fixtures/negative/declared_dep:attr_true_wins_over_flag_test",
         "//erlang/tests/fixtures/negative/declared_dep:bytecode_fails_on_warnings_test",

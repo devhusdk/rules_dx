@@ -127,7 +127,7 @@ exclude = ["//third_party/..."]
 
 ### dx.toml `[families.<id>]`
 
-Replaces the curated tools of one family. A capability you leave out keeps the curated tools. The curated tools are listed in [Quality configs](https://devhusdk.github.io/rules_dx/docs/quality-configs.html#default-tools).
+Replaces the curated tools of one family. A capability you leave out keeps the curated tools. The curated tools are listed in [Quality configs](https://devhusdk.github.io/rules_dx/docs/quality-configs.html#default-tools). A family that is not listed there has none, so nothing checks it until you add its table.
 
 | Key | Type | Default | Meaning |
 |---|---|---|---|

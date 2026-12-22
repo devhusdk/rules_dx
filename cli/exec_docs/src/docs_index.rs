@@ -7,8 +7,6 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-pub(crate) const CODE_INDEX_FAILED: &str = "docs_index_failed";
-
 const INDEX_DIR: &str = ".dx/local/docs";
 
 const BOOK_TOML: &str = "[book]\ntitle = \"API reference\"\nlanguage = \"en\"\nsrc = \"src\"\n";

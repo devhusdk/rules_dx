@@ -15,33 +15,19 @@ fn kotlinc(label: &str, source: &str) -> dx_testing::Run {
     compile(label, &[file(source)], &["DX_STDLIB"])
 }
 
-fn ktfmt(source: &str) -> dx_testing::Run {
-    let path = file(source).to_string_lossy().into_owned();
-    dx_testing::run(
-        &file("DX_KTFMT"),
-        &[
-            "--kotlinlang-style",
-            "--dry-run",
-            "--set-exit-if-changed",
-            path.as_str(),
-        ],
-        &[],
-    )
-    .expect("ktfmt runs")
+fn ktfmt(sources: &[&str]) -> dx_testing::Run {
+    let paths: Vec<String> = sources
+        .iter()
+        .map(|source| dx_testing::path_text(&file(source)))
+        .collect();
+    let mut args = vec!["--kotlinlang-style", "--dry-run", "--set-exit-if-changed"];
+    args.extend(paths.iter().map(String::as_str));
+    dx_testing::run(&file("DX_KTFMT"), &args, &[]).expect("ktfmt runs")
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn clean_source_formats_and_compiles() {
-        let formatted = ktfmt("DX_CLEAN");
-        assert!(formatted.status.success(), "{}", formatted.combined());
-        assert!(formatted.stdout.trim().is_empty(), "{}", formatted.stdout);
-        let built = kotlinc("clean", "DX_CLEAN");
-        assert!(built.status.success(), "{}", built.combined());
-    }
 
     #[test]
     fn compiler_syntax_error_is_rejected() {
@@ -80,7 +66,7 @@ mod tests {
 
     #[test]
     fn syntax_error_is_rejected() {
-        let formatted = ktfmt("DX_SYNTAX");
+        let formatted = ktfmt(&["DX_SYNTAX"]);
         assert!(!formatted.status.success());
         assert!(
             formatted.combined().contains("Expecting an element"),
@@ -90,10 +76,11 @@ mod tests {
     }
 
     #[test]
-    fn unformatted_source_is_rejected() {
-        let run = ktfmt("DX_FORMAT");
+    fn only_the_unformatted_source_is_rejected() {
+        let run = ktfmt(&["DX_CLEAN", "DX_FORMAT"]);
         assert!(!run.status.success());
         assert!(run.stdout.contains("Unformatted.kt"), "{}", run.combined());
+        assert!(!run.stdout.contains("Clean.kt"), "{}", run.combined());
     }
 
     #[test]
@@ -127,12 +114,10 @@ mod tests {
     }
 
     #[test]
-    fn app_with_declared_dependencies_compiles() {
-        let run = compile(
-            "declared",
-            &dx_testing::env_files("DX_APP_SRCS"),
-            &["DX_STDLIB", "DX_GSON", "DX_GUAVA"],
-        );
+    fn clean_source_and_app_with_declared_dependencies_compile() {
+        let mut sources = dx_testing::env_files("DX_APP_SRCS");
+        sources.push(file("DX_CLEAN"));
+        let run = compile("declared", &sources, &["DX_STDLIB", "DX_GSON", "DX_GUAVA"]);
         assert!(run.status.success(), "{}", run.combined());
     }
 }

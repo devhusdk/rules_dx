@@ -3,7 +3,7 @@ use serde_json::{Map, Value};
 use std::fs;
 use std::path::{Path, PathBuf};
 
-const CORE_FAMILY_KEYS: [&str; 3] = ["owner", "classes", "defaults"];
+const CORE_FAMILY_KEYS: [&str; 2] = ["classes", "defaults"];
 
 const NON_LANGUAGE: [&str; 1] = ["appimage"];
 
@@ -91,10 +91,8 @@ pub(super) fn core_families(core: &Value) -> Result<Map<String, Value>, String> 
                 let _previous = entry.insert(key.to_owned(), value.clone());
             }
         }
-        if !entry.contains_key("owner") || !entry.contains_key("classes") {
-            return Err(format!(
-                "core_aspects family {family} needs an owner and classes"
-            ));
+        if !entry.contains_key("classes") {
+            return Err(format!("core_aspects family {family} needs classes"));
         }
         if families
             .insert(family.to_owned(), Value::Object(entry))
@@ -108,6 +106,18 @@ pub(super) fn core_families(core: &Value) -> Result<Map<String, Value>, String> 
 
 pub(super) fn json_decode_line(name: &str, value: &Value) -> Result<String, String> {
     let body = serde_json::to_string_pretty(value).map_err(|error| error.to_string())?;
+    json_decode(name, &body)
+}
+
+pub(super) fn json_decode_rows(name: &str, rows: &Map<String, Value>) -> Result<String, String> {
+    let lines: Vec<String> = rows
+        .iter()
+        .map(|(key, row)| format!("\n  {}: {row}", Value::from(key.as_str())))
+        .collect();
+    json_decode(name, &format!("{{{}\n}}", lines.join(",")))
+}
+
+fn json_decode(name: &str, body: &str) -> Result<String, String> {
     if body.contains('\\') || body.contains("\"\"\"") {
         return Err("langs.bzl cannot embed escapes or triple quotes".to_owned());
     }

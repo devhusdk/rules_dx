@@ -1,5 +1,6 @@
 """Shared iOS library cell constants and helpers for apps and frameworks."""
 
+load("@rules_apple//apple:providers.bzl", "AppleBundleInfo")
 load("@rules_dx//core:platform_key.bzl", "target_has", "target_is_os")
 load("@rules_dx//core:platform_support.bzl", "compatible_with", "platform_support")
 load("@rules_dx//core/exec:defs.bzl", "exec_only")
@@ -19,15 +20,13 @@ MACH_O_PLATFORMS = {
 }
 
 PLATFORM_SUPPORT = platform_support(
-    "//apple/private/ios:cell.bzl",
-    "APPLE_HOSTS",
-    [["@platforms//os:ios"], ["@platforms//os:macos"]],
     [Label("@platforms//os:ios"), Label("@platforms//os:macos")],
+    "apple",
 )
 
 APPLE_HOSTS = compatible_with(PLATFORM_SUPPORT)
 
-APPLE_BUILD_HOST = exec_only("macos")
+APPLE_BUILD_HOST = exec_only("macos", "apple")
 
 def target_cell(ctx):
     """Returns the environment/arch cell of the target platform, or empty off iOS."""
@@ -43,6 +42,26 @@ def target_cell(ctx):
 def ios_platform(environment):
     """Returns the apple_common platform for one environment."""
     return apple_common.platform.ios_simulator if environment == "simulator" else apple_common.platform.ios_device
+
+def simulator_app_providers(ctx, bundle):
+    """Returns the providers that forward one simulator app bundle, with its runner linked under the target's name."""
+    source = bundle[DefaultInfo].files_to_run.executable
+    default_info = DefaultInfo(
+        files = bundle[DefaultInfo].files,
+        runfiles = bundle[DefaultInfo].default_runfiles,
+    )
+    if source != None:
+        runner = ctx.actions.declare_file(ctx.label.name)
+        ctx.actions.symlink(output = runner, target_file = source, is_executable = True)
+        default_info = DefaultInfo(
+            files = depset([runner], transitive = [bundle[DefaultInfo].files]),
+            runfiles = ctx.runfiles(files = [runner]).merge(bundle[DefaultInfo].default_runfiles),
+            executable = runner,
+        )
+    providers = [default_info, bundle[AppleBundleInfo]]
+    if OutputGroupInfo in bundle:
+        providers.append(bundle[OutputGroupInfo])
+    return providers
 
 CELL_ATTRS = {
     "xcode_version": attr.string(

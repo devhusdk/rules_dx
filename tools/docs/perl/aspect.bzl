@@ -5,6 +5,8 @@ load("//core/quality:sources.bzl", "language_helper_admits")
 load("//tools/docs/ir:shard.bzl", "DocsShardInfo", "docs_shard_groups")
 load("//tools/docs/perl:defs.bzl", "PERL_POD_ATTRS", "perl_shard_action")
 
+visibility(["//core/quality/testdata"])
+
 _PERL_TOOLCHAIN = "@rules_perl//perl:exec_toolchain_type"
 
 def _perl_docs_shard(target, ctx):

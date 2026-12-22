@@ -487,6 +487,7 @@ fn helper_aspects_get_no_shard_and_no_conformance_subject() {
         format!(
             "\"\"\"{REFRESH}\"\"\"\n\n\
              load(\"//core/quality/testdata:config_subject.bzl\", \"config_subject_rule\")\n\n\
+             visibility([\"//...\"])\n\n\
              QUALITY_SUBJECTS = {{\n}}\n"
         )
     );
@@ -605,6 +606,7 @@ fn conformance_quality_bzl_lists_format_and_lint_subjects() {
             "\"\"\"{REFRESH}\"\"\"\n\n\
              load(\"//core/quality/testdata:config_subject.bzl\", \"config_subject_rule\")\n\
              load(\"//py/private/quality:py.bzl\", \"real_py_format_aspect\", \"real_py_lint_aspect\")\n\n\
+             visibility([\"//...\"])\n\n\
              py_format_subject = config_subject_rule([real_py_format_aspect])\n\n\
              py_lint_subject = config_subject_rule([real_py_lint_aspect])\n\n\
              QUALITY_SUBJECTS = {{\n    \

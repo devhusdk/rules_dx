@@ -3,6 +3,8 @@
 load("//core:fetch.bzl", "fetch_pinned")
 load("//tools/bazelisk:release.bzl", "bazel_release")
 
+visibility("private")
+
 _PATHS = [
     "src/main/java/com/google/devtools/build/lib/buildeventstream/proto/build_event_stream.proto",
     "src/main/java/com/google/devtools/build/lib/packages/metrics/package_load_metrics.proto",

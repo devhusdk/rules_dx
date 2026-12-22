@@ -3,6 +3,8 @@
 load("//apple/private/signing:validate.bzl", "macos_bundle_errors")
 load("//core/testing:defs.bzl", "expect_equal", "load_tests")
 
+visibility("private")
+
 def _checks():
     kind = "apple_macos_sign"
     label = "//app:ledger"

@@ -33,10 +33,9 @@ mod tests {
             module.bazel_dep_version(name),
             module.override_version(name),
         ) {
-            (Err(error), _) => problems.push(error.to_string()),
             (Ok(_), Err(_)) if archived => {}
             (Ok(_), Err(ModuleError::OverrideNotFound { .. })) => {}
-            (Ok(_), Err(error)) => problems.push(error.to_string()),
+            (Err(error), _) | (Ok(_), Err(error)) => problems.push(error.to_string()),
             (Ok(floor), Ok(tested)) if floor.value == tested.value => {}
             (Ok(floor), Ok(tested)) => problems.push(format!(
                 "single_version_override {name:?} is {} but its bazel_dep is {}",

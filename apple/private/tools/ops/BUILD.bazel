@@ -39,6 +39,7 @@ rust_library(
         "//cli/archive:dx_archive",
         "//cli/atomic_fs:dx_atomic_fs",
         "//cli/digest:dx_digest",
+        "//cli/error:dx_error",
         "//cli/host_env:dx_host_env",
         "//cli/os_sys_core:dx_os_sys_core",
         "//cli/process_core:dx_process_core",
@@ -101,6 +102,7 @@ rust_test(
     deps = [
         ":fake",
         ":ops",
+        "//cli/error:dx_error",
         "//cli/test_scratch:dx_test_scratch",
     ],
 )
@@ -115,6 +117,7 @@ rust_test(
         ":ops",
         "//cli/archive:dx_archive",
         "//cli/archive:dx_archive_testing",
+        "//cli/error:dx_error",
         "//cli/test_scratch:dx_test_scratch",
     ],
 )
@@ -139,6 +142,7 @@ rust_test(
     deps = [
         ":fake",
         ":ops",
+        "//cli/error:dx_error",
         "//cli/test_scratch:dx_test_scratch",
     ],
 )

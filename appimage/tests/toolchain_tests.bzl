@@ -6,6 +6,8 @@ load("//appimage/private:validate.bzl", "appimage_name_errors")
 load("//core:host.bzl", "host_cell_of")
 load("//core/testing:defs.bzl", "expect_contains", "expect_equal", "expect_true", "load_tests")
 
+visibility("private")
+
 def _pin_checks():
     checks = []
     for arch in ["aarch64", "x86_64"]:

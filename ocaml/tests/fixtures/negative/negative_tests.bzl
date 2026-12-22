@@ -3,6 +3,8 @@
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("//tools/testing:action_input.bzl", "LINUX_X86_64", "action_input_test")
 
+visibility("private")
+
 _EMITTER = str(Label("//ocaml/private/toolchain:emitter"))
 
 def ocaml_compile_input_test(name, target, file, present):

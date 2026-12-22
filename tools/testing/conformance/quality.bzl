@@ -40,6 +40,8 @@ load("//swift/private/quality:swift.bzl", "real_swift_format_aspect", "real_swif
 load("//terraform/private/quality:terraform.bzl", "real_terraform_format_aspect", "real_terraform_lint_aspect")
 load("//zig/private/quality:zig.bzl", "real_zig_format_aspect", "real_zig_lint_aspect")
 
+visibility(["//..."])
+
 ansible_format_subject = config_subject_rule([real_ansible_format_aspect])
 
 ansible_lint_subject = config_subject_rule([real_ansible_lint_aspect])

@@ -5,6 +5,8 @@ load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
 load("//terraform/private:extensions.bzl", "PLATFORM_TARGETS", "TARGETS", "hub_build", "hub_providers", "provider_repos")
 load("//terraform/private:providers.bzl", "TerraformModuleInfo", "provider_mirror_root")
 
+visibility("private")
+
 _SHA = "a" * 64
 _SRC = "registry.terraform.io/hashicorp/null"
 

@@ -1,5 +1,0 @@
-[project]
-name = "hello"
-version = "0.0.0"
-requires-python = ">=3.12"
-dependencies = ["pytest>=7", "coverage==7.16.0", "unused-pkg==2.0.0"]

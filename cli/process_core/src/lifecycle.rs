@@ -144,6 +144,12 @@ pub enum Exit {
 impl Exit {
     #[inline]
     #[must_use]
+    pub fn byte(&self) -> u8 {
+        dx_error::exit_byte(self.code())
+    }
+
+    #[inline]
+    #[must_use]
     pub const fn shell_code(&self) -> i32 {
         match *self {
             Self::Code(code) => code,
@@ -1004,6 +1010,7 @@ fn wait_streamed(
         .filter(|_| escalates(watch.owned))
         .map(|_| after(Instant::now(), cleanup.graceful));
     let mut abandon_at = None;
+    let mut pause = FIRST_POLL;
     let status = loop {
         match child.try_wait() {
             Ok(Some(status)) => break Some(status),
@@ -1042,7 +1049,8 @@ fn wait_streamed(
         if abandon_at.is_some_and(|at| now >= at) {
             break None; // LCOV_EXCL_LINE - reason: a child that survives SIGKILL cannot be provoked, issue: 8104
         }
-        thread::sleep(POLL_INTERVAL);
+        thread::sleep(pause);
+        pause = pause.saturating_mul(2).min(POLL_INTERVAL);
     };
     Ok(StreamWaited {
         status,

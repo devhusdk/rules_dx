@@ -62,7 +62,7 @@ apple_ios_app(
     deployment = "17.0",
     entry = "//apple/tests/fixtures/swift_app/main:ledger_main",
     library = ":ledger_rust",
-    platforms = ["@apple_support//platforms:ios_sim_arm64"],
+    platforms = ["ios_sim_arm64"],
     resources = ["entries.txt"],
     version = "1.4",
     visibility = ["//apple/tests:__pkg__"],
@@ -74,7 +74,7 @@ apple_ios_app(
     deployment = "17.0",
     entry = "//apple/tests/fixtures/swift_app/main:ledger_main",
     library = ":ledger_rust",
-    platforms = ["@apple_support//platforms:ios_x86_64"],
+    platforms = ["ios_sim_x86_64"],
     resources = ["entries.txt"],
     version = "1.4",
 )
@@ -85,7 +85,7 @@ apple_ios_app(
     deployment = "17.0",
     entry = "//apple/tests/fixtures/swift_app/main:ledger_main",
     library = ":ledger_rust",
-    platforms = ["@apple_support//platforms:ios_arm64"],
+    platforms = ["ios_arm64"],
     provisioning_profile = "ledger_device.mobileprovision",
     resources = ["entries.txt"],
     version = "1.4",
@@ -99,7 +99,7 @@ apple_ios_app_test(
     device_type = "iPhone 16",
     os_version = "18.5",
     tags = ["row:apple"],
-    target_compatible_with = exec_only("macos_arm64"),
+    target_compatible_with = exec_only("macos_arm64", "apple"),
     deps = [":ledger_xctests"],
 )
 
@@ -110,7 +110,7 @@ apple_ios_app_test(
     deployment = "17.0",
     device_type = "iPhone 16",
     os_version = "18.5",
-    target_compatible_with = exec_only("macos_x86_64"),
+    target_compatible_with = exec_only("macos_x86_64", "apple"),
     deps = [":ledger_xctests"],
 )
 

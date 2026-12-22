@@ -344,6 +344,9 @@ def main(argv: Sequence[str]) -> int:
         sys.stderr.write(f"griffe_dump: {error}\n")
         return 1
     pathlib.Path(args.out).write_text(text, encoding="utf-8")
+    if args.sources:
+        shutil.rmtree(args.root)
+        pathlib.Path(args.root).mkdir()
     return 0
 
 

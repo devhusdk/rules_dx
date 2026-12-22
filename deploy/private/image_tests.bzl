@@ -88,12 +88,12 @@ def image_unit_tests(name):
             expect_equal(
                 "image_options_error rejects an empty platform list",
                 image_options_error(":server", "static", []),
-                "oci_image_from_binary: want at least one platform, one of @rules_dx//tools/platforms:linux_x86_64, @rules_dx//tools/platforms:linux_arm64",
+                "oci_image_from_binary: want at least one platform, one of linux_arm64, linux_x86_64",
             ),
             expect_equal(
                 "image_options_error rejects an unknown platform",
                 image_options_error(":server", "static", ["//other:windows"]),
-                "oci_image_from_binary: invalid platform '//other:windows': want one of @rules_dx//tools/platforms:linux_x86_64, @rules_dx//tools/platforms:linux_arm64",
+                "oci_image_from_binary: invalid platform '//other:windows': want one of linux_arm64, linux_x86_64",
             ),
             expect_equal(
                 "image_options_error rejects a repeated platform",

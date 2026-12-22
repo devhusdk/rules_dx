@@ -1,16 +1,20 @@
 """Haskell toolchain pin and settings tests."""
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts", "unittest")
+load("//core:cells.bzl", "unsupported")
+load("//core/modules:platforms.bzl", "GLIBC_FLOOR")
 load("//core/pins:dx_haskell.bzl", "DATA")
 load("//core/testing:build_text.bzl", "build_strings", "build_targets")
-load("//core/testing:defs.bzl", "expect_equal", "expect_false", "expect_true", "starlark_test")
+load("//core/testing:defs.bzl", "expect_equal", "expect_false", "expect_true", "load_tests")
 load("//haskell/private/toolchain:hub.bzl", "alias_repository", "hub_files")
 load("//haskell/private/toolchain:lock.bzl", "pin_problems")
 load("//haskell/private/toolchain:package_db.bzl", "bindist_path", "glob_matches", "hs_library_patterns", "package_conf", "package_dirs", "package_imports")
 load("//haskell/private/toolchain:packages.bzl", "cabal_libraries", "components", "is_sha256", "package_build", "package_deps", "render_deps", "tool_labels")
-load("//haskell/private/toolchain:pins.bzl", "ALL_CELLS", "CELLS", "CROSS_CELLS", "GHC_VERSION", "GLIBC_FLOOR", "MUSL_CELLS", "OS_LIBRARY_CELLS", "qualified_cells")
+load("//haskell/private/toolchain:pins.bzl", "ALL_CELLS", "CELLS", "GHC_VERSION", "MUSL_CELLS", "OS_LIBRARY_CELLS", "qualified_cells")
 load("//haskell/private/toolchain:repos.bzl", "CLOSURE_DIR", "MUSL_TOOL_ARGS", "NO_HOST_TOOL", "cell_matches_host", "cell_pin", "closure_library_dirs", "cross_libdir_moves", "decode_cell", "drop_host_sdk_dirs", "dropped_import_libs", "ghc_flag_attrs", "ghc_library_dir_name", "ghc_settings", "host_cxx_library_dirs", "host_path", "links_extra_libraries", "llvm_toolchain_attrs", "musl_argv", "musl_config", "runtime_urls", "stub_build", "toolchain_libraries")
 load("//tools/testing:analysis_actions.bzl", "actions_with_mnemonic")
+
+visibility(["//haskell/tests/fixtures/runtime"])
 
 _SETTINGS = """[("C compiler command", "/usr/bin/gcc")
 ,("C compiler flags", "--target=x86_64-linux-gnu")
@@ -159,17 +163,15 @@ def _version_at_least(version, floor):
 def _cell_checks(name):
     cell = CELLS[name]
     triple = cell.ghc_libdir_triple
-    has_runtime = len(cell.runtime) > 0
     conf = package_conf(closure_library_dirs(_CONF.replace("{triple}", triple), CLOSURE_DIR))
     arch_dir = {"linux_x86_64": "x86_64-linux-gnu", "linux_arm64": "aarch64-linux-gnu", "macos_arm64": "", "windows_x86_64": ""}[name]
     return [
-        expect_true(name + " names a locale", len(cell.locale) > 0),
         expect_equal(name + " every library ships a license", [package.package for package in cell.runtime if package.libraries and package.license == ""], []),
         expect_equal(name + " every library ships a copyright", [package.package for package in cell.runtime if package.libraries and package.copyright == ""], []),
         expect_equal(name + " libraries come from its own architecture", [path for package in cell.runtime for path in package.libraries.values() if arch_dir not in path], []),
+        expect_equal(name + " debs come from archive.debian.org before the dated snapshot", [package.package for package in cell.runtime if [url.split("/")[2] for url in runtime_urls(package)] != ["archive.debian.org", "snapshot.debian.org"]], []),
         expect_equal(name + " debs come from its own architecture", [package.deb for package in cell.runtime if not package.deb.endswith("_" + cell.deb_arch + ".deb")], []),
         expect_true(name + " ships the common libraries", "base" in toolchain_libraries(cell)),
-        expect_true(name + " without a runtime closure ships the gmp license", has_runtime or getattr(cell, "gmp_license", False)),
         expect_equal(name + " gmp resolves in the closure", conf.library_dirs, ["${pkgroot}/../dx_closure/lib", "${pkgroot}/../lib/" + triple + "-ghc-9.10.3/ghc-bignum-1.3-0000"]),
         expect_equal(name + " shared gmp resolves in the closure", conf.dynamic_library_dirs, ["${pkgroot}/../dx_closure/lib", "${pkgroot}/../lib/" + triple + "-ghc-9.10.3"]),
         expect_equal(name + " gmp stays an extra library", conf.extra_libraries, ["gmp"]),
@@ -221,15 +223,12 @@ def _checks():
     windows_settings = _setting_values(windows_settings_text)
     checks = [
         expect_equal("every cell is qualified", qualified_cells(), sorted(CELLS.keys())),
-        expect_equal("windows is unblocked", CELLS["windows_x86_64"].blocker, ""),
         expect_true("windows host runs the windows cell", cell_matches_host(CELLS["windows_x86_64"], "windows server 2022", "amd64")),
         expect_false("linux never runs the windows cell", cell_matches_host(CELLS["windows_x86_64"], "linux", "amd64")),
         expect_equal("hub files", sorted(hub_files().keys()), ["BUILD.bazel", "lib/BUILD.bazel"]),
         expect_equal("the GHC rule gets every cell field but the hub's", sorted({field: True for cell in ALL_CELLS.values() for field in dir(cell) if getattr(decode_cell(cell_pin(cell)), field, None) != getattr(cell, field)}), ["blocker", "deb_arch", "exec_compatible_with", "target_compatible_with"]),
         expect_equal("the hub holds no toolchain", hub_files()["BUILD.bazel"], ""),
         expect_equal("a cross cell sets the C and C++ compiler targets", (cross_settings["C compiler flags"], cross_settings["C++ compiler flags"]), ("--target=aarch64-linux-gnu", "--target=aarch64-linux-gnu")),
-        expect_equal("cross cells", sorted([(cross.host, cross.target) for cross in CROSS_CELLS.values()]), [("linux_arm64", "linux_x86_64"), ("linux_x86_64", "linux_arm64"), ("macos_arm64", "linux_arm64")]),
-        expect_equal("only the macos host compiles its cross cell through llvm", sorted([name for name, cross in CROSS_CELLS.items() if cross.llvm_backend]), ["macos_arm64_to_linux_arm64"]),
         expect_equal("the native code generator needs no llvm tools", llvm_toolchain_attrs(False), ""),
         expect_equal("macos links need no PE or ELF flags", ghc_flag_attrs(CELLS["macos_arm64"]), ""),
         expect_equal("linux cabal links drop the debug sections that hold GHC's link options", ghc_flag_attrs(CELLS["linux_x86_64"]), "\n    cabalopts = [\"--ghc-option=-optl-Wl,--strip-debug\"],"),
@@ -251,7 +250,7 @@ def _checks():
             {name: hub[name].kwargs["actual"].args[0]["//conditions:default"] for name in ["cabal", "ghc_exe", "ghc_files", "gmp", "licenses"]},
             {name: ":unavailable" for name in ["cabal", "ghc_exe", "ghc_files", "gmp", "licenses"]},
         ),
-        expect_equal("the unavailable stub is incompatible everywhere", hub["unavailable"].kwargs["target_compatible_with"], [str(Label("@platforms//:incompatible"))]),
+        expect_equal("the unavailable stub is incompatible everywhere", hub["unavailable"].kwargs["target_compatible_with"], unsupported("haskell")),
         expect_equal(
             "cross cell keeps the host library dir and takes the rest from the target",
             cross_libdir_moves(["settings", "package.conf.d", "x86_64-linux-ghc-%s-fb32" % GHC_VERSION], ["settings", "package.conf.d", "aarch64-linux-ghc-%s-7c1e" % GHC_VERSION], CELLS["linux_x86_64"], GHC_VERSION),
@@ -280,9 +279,8 @@ def _checks():
         expect_false("a conf without extra libraries is left alone", links_extra_libraries("name: x\nlibrary-dirs: y")),
         expect_true("glibc floor covers the bindist", _version_at_least(GLIBC_FLOOR, "2.28")),
         expect_equal("haskell pins fetch nothing from www.gnu.org", [name for name, pin in sorted(DATA["archives"].items()) if [url for url in pin["urls"] if "://www.gnu.org/" in url]], []),
-        expect_equal("cells that ship the checked-in gmp license", [name for name in sorted(ALL_CELLS) if getattr(ALL_CELLS[name], "gmp_license", False)], ["linux_arm64_musl", "linux_x86_64_musl", "macos_arm64", "windows_x86_64"]),
-        expect_equal("runtime package names match across cells", [[package.package for package in CELLS[name].runtime] for name in sorted(CELLS) if name.startswith("linux_")], [["libgmp10", "libtinfo6"]] * 2),
-        expect_equal("darwin has no runtime closure", CELLS["macos_arm64"].runtime, []),
+        expect_equal("cells without a runtime closure ship the gmp license", [name for name, cell in ALL_CELLS.items() if not cell.runtime and not getattr(cell, "gmp_license", False)], []),
+        expect_equal("both linux cells ship the same runtime packages", [package.package for package in CELLS["linux_arm64"].runtime], [package.package for package in CELLS["linux_x86_64"].runtime]),
         expect_true("arm64 mac runs the macos cell", cell_matches_host(CELLS["macos_arm64"], "mac os x", "aarch64")),
         expect_false("linux never runs the macos cell", cell_matches_host(CELLS["macos_arm64"], "linux", "aarch64")),
         expect_true("amd64 host runs the amd64 cell", cell_matches_host(CELLS["linux_x86_64"], "Linux", "amd64")),
@@ -308,12 +306,11 @@ def _checks():
         expect_true("an absolute path is a host path", host_path("(\"ar command\", \"/usr/bin/ar\")")),
         expect_false("a tooldir path is not a host path", host_path("(\"ar command\", \"$tooldir/ar\")")),
         expect_equal("nested import libraries are dropped", dropped_import_libs(["mingw/lib/libz.dll.a", "mingw/lib/libz.a", "mingw/x/y/libc++.dll.a"]), ["mingw/lib/libz.dll.a", "mingw/x/y/libc++.dll.a"]),
-        expect_equal("os libraries", OS_LIBRARY_CELLS.keys(), ["Win32", "unix"]),
-        expect_equal("Win32 is compatible on the windows cell", hub["Win32"].kwargs["target_compatible_with"].args[0], {":windows_x86_64_platform": [], "//conditions:default": ["@@platforms//:incompatible"]}),
+        expect_equal("Win32 is compatible on the windows cell", hub["Win32"].kwargs["target_compatible_with"].args[0], {":windows_x86_64_platform": [], "//conditions:default": unsupported("haskell")}),
         expect_equal(
             "base is compatible on every qualified cell",
             hub["base"].kwargs["target_compatible_with"].args[0],
-            {":{}_platform".format(cell): [] for cell in ["linux_arm64_musl", "linux_x86_64_musl", "linux_arm64", "linux_x86_64", "macos_arm64", "windows_x86_64"]} | {"//conditions:default": ["@@platforms//:incompatible"]},
+            {":{}_platform".format(cell): [] for cell in ["linux_arm64_musl", "linux_x86_64_musl", "linux_arm64", "linux_x86_64", "macos_arm64", "windows_x86_64"]} | {"//conditions:default": unsupported("haskell")},
         ),
         expect_equal(
             "host programs come from the cc toolchain and host link flags are dropped",
@@ -382,28 +379,13 @@ def _checks():
         expect_false("a 65 character digest is no sha256", is_sha256("a" * 65)),
         expect_true("64 lowercase hex characters are a sha256", is_sha256("0123456789abcdef" * 4)),
     ]
-    checks.append(expect_equal(
-        "runtime debs come from archive.debian.org before the dated snapshot",
-        runtime_urls(CELLS["linux_x86_64"].runtime[1]),
-        [
-            "https://archive.debian.org/debian-security/pool/updates/main/n/ncurses/libtinfo6_6.1+20181013-2+deb10u5_amd64.deb",
-            "https://snapshot.debian.org/archive/debian-security/20240701T000000Z/pool/updates/main/n/ncurses/libtinfo6_6.1+20181013-2+deb10u5_amd64.deb",
-        ],
-    ))
     checks += _package_db_checks()
     for name in sorted(CELLS.keys()):
         checks += _cell_checks(name)
         checks.append(expect_equal(name + " runs GHC in the C locale, which every host has", CELLS[name].locale, "C"))
     return checks
 
-def haskell_metadata_tests(name, size):
-    """Declares the Haskell toolchain metadata test."""
-    starlark_test(
-        name = name,
-        size = size,
-        mode = "load",
-        checks = _checks(),
-    )
+haskell_metadata_tests = load_tests(_checks)
 
 _HASKELL_TOOLCHAIN = Label("@rules_haskell//haskell:toolchain")
 

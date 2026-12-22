@@ -70,159 +70,61 @@ mod tests {
     }
 
     #[test]
-    fn a_flatbuffers_library_graph_expands_to_the_library_plus_the_schema() {
-        let scratch = dx_test_scratch::tempdir("dx-resolve-test-codegen-expand-fbs-");
-        let workspace = scratch.path().to_path_buf();
-        let query = FakeQuery::new(vec![FakeQuery::ok(&graph_stdout(&[
-            graph_rule_of_kind(
+    fn each_schema_library_expands_with_its_generated_libraries() {
+        for (schema, schema_kind, source, generated, generated_kind) in [
+            (
                 "//schema:lib",
                 "flatbuffers_library",
-                &["//schema:a.fbs"],
-                &[],
-            ),
-            graph_rule_of_kind(
+                "//schema:a.fbs",
                 "//schema:lib_cc",
                 "flatbuffers_cc_library",
-                &["//schema:lib"],
-                &[],
             ),
-        ]))]);
-        let got = expand_codegen_roots("//schema:lib", &workspace, &query, &[]).expect("expand");
-        assert_eq!(
-            got,
-            vec!["//schema:lib".to_owned(), "//schema:lib_cc".to_owned()]
-        );
-    }
-
-    #[test]
-    fn a_capnp_library_graph_expands_to_the_library_plus_the_schema() {
-        let scratch = dx_test_scratch::tempdir("dx-resolve-test-codegen-expand-capnp-");
-        let workspace = scratch.path().to_path_buf();
-        let query = FakeQuery::new(vec![FakeQuery::ok(&graph_stdout(&[
-            graph_rule_of_kind(
-                "//schema:lib",
-                "capnproto_library",
-                &["//schema:a.capnp"],
-                &[],
-            ),
-            graph_rule_of_kind(
-                "//schema:lib_cc",
-                "capnproto_cc_library",
-                &["//schema:lib"],
-                &[],
-            ),
-        ]))]);
-        let got = expand_codegen_roots("//schema:lib", &workspace, &query, &[]).expect("expand");
-        assert_eq!(
-            got,
-            vec!["//schema:lib".to_owned(), "//schema:lib_cc".to_owned()]
-        );
-    }
-
-    #[test]
-    fn a_capnp_rust_library_graph_expands_to_the_library_plus_the_schema() {
-        let scratch = dx_test_scratch::tempdir("dx-resolve-test-codegen-expand-capnp-rs-");
-        let workspace = scratch.path().to_path_buf();
-        let query = FakeQuery::new(vec![FakeQuery::ok(&graph_stdout(&[
-            graph_rule_of_kind(
-                "//schema:lib",
-                "capnproto_library",
-                &["//schema:a.capnp"],
-                &[],
-            ),
-            graph_rule_of_kind(
-                "//schema:lib_rs_generated",
-                "_capnp_rust_srcs",
-                &["//schema:lib"],
-                &[],
-            ),
-        ]))]);
-        let got = expand_codegen_roots("//schema:lib", &workspace, &query, &[]).expect("expand");
-        assert_eq!(
-            got,
-            vec![
-                "//schema:lib".to_owned(),
-                "//schema:lib_rs_generated".to_owned()
-            ]
-        );
-    }
-
-    #[test]
-    fn a_capnp_java_library_graph_expands_to_the_library_plus_the_schema() {
-        let scratch = dx_test_scratch::tempdir("dx-resolve-test-codegen-expand-capnp-java-");
-        let workspace = scratch.path().to_path_buf();
-        let query = FakeQuery::new(vec![FakeQuery::ok(&graph_stdout(&[
-            graph_rule_of_kind(
-                "//schema:lib",
-                "capnproto_library",
-                &["//schema:a.capnp"],
-                &[],
-            ),
-            graph_rule_of_kind(
-                "//schema:lib_java",
-                "capnproto_java_library",
-                &["//schema:lib"],
-                &[],
-            ),
-        ]))]);
-        let got = expand_codegen_roots("//schema:lib", &workspace, &query, &[]).expect("expand");
-        assert_eq!(
-            got,
-            vec!["//schema:lib".to_owned(), "//schema:lib_java".to_owned()]
-        );
-    }
-
-    #[test]
-    fn a_flatbuffers_rust_library_graph_expands_to_the_library_plus_the_schema() {
-        let scratch = dx_test_scratch::tempdir("dx-resolve-test-codegen-expand-fbs-rs-");
-        let workspace = scratch.path().to_path_buf();
-        let query = FakeQuery::new(vec![FakeQuery::ok(&graph_stdout(&[
-            graph_rule_of_kind(
+            (
                 "//schema:lib",
                 "flatbuffers_library",
-                &["//schema:a.fbs"],
-                &[],
-            ),
-            graph_rule_of_kind(
+                "//schema:a.fbs",
                 "//schema:lib_rs_generated",
                 "_flatbuffers_rust_srcs",
-                &["//schema:lib"],
-                &[],
             ),
-        ]))]);
-        let got = expand_codegen_roots("//schema:lib", &workspace, &query, &[]).expect("expand");
-        assert_eq!(
-            got,
-            vec![
-                "//schema:lib".to_owned(),
-                "//schema:lib_rs_generated".to_owned()
-            ]
-        );
-    }
-
-    #[test]
-    fn an_openapi_library_graph_expands_to_the_library_plus_the_spec() {
-        let scratch = dx_test_scratch::tempdir("dx-resolve-test-codegen-expand-openapi-");
-        let workspace = scratch.path().to_path_buf();
-        let query = FakeQuery::new(vec![FakeQuery::ok(&graph_stdout(&[
-            graph_rule_of_kind(
+            (
+                "//schema:lib",
+                "capnproto_library",
+                "//schema:a.capnp",
+                "//schema:lib_cc",
+                "capnproto_cc_library",
+            ),
+            (
+                "//schema:lib",
+                "capnproto_library",
+                "//schema:a.capnp",
+                "//schema:lib_rs_generated",
+                "_capnp_rust_srcs",
+            ),
+            (
+                "//schema:lib",
+                "capnproto_library",
+                "//schema:a.capnp",
+                "//schema:lib_java",
+                "capnproto_java_library",
+            ),
+            (
                 "//shop:spec",
                 "api_spec_library",
-                &["//shop:openapi.yaml"],
-                &[],
-            ),
-            graph_rule_of_kind(
+                "//shop:openapi.yaml",
                 "//shop:client",
                 "api_spec_typescript_client",
-                &["//shop:spec"],
-                &[],
             ),
-        ]))]);
-        let got = expand_codegen_roots("//shop:spec", &workspace, &query, &[]).expect("expand");
-        assert_eq!(
-            got,
-            vec!["//shop:client".to_owned(), "//shop:spec".to_owned()]
-        );
+        ] {
+            let scratch = dx_test_scratch::tempdir("dx-resolve-test-codegen-expand-kinds-");
+            let query = FakeQuery::new(vec![FakeQuery::ok(&graph_stdout(&[
+                graph_rule_of_kind(schema, schema_kind, &[source], &[]),
+                graph_rule_of_kind(generated, generated_kind, &[schema], &[]),
+            ]))]);
+            let got = expand_codegen_roots(schema, scratch.path(), &query, &[]).expect("expand");
+            let mut want = vec![schema.to_owned(), generated.to_owned()];
+            want.sort();
+            assert_eq!(got, want, "{generated_kind}");
+        }
     }
 
     #[test]

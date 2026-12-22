@@ -3,13 +3,12 @@
 mod lst;
 
 use dx_path_resolve::Resolver;
-use dx_process_core::lifecycle::{self, CleanupBudget, EnvPolicy, StreamOutcome, StreamSpec};
+use dx_process_core::lifecycle::run_command_streamed;
 use std::env;
-use std::ffi::OsString;
 use std::fs;
 use std::io::{self, Write as _};
 use std::path::{Path, PathBuf};
-use std::process::{self, ExitCode};
+use std::process::{self, Command, ExitCode};
 
 fn lcov_of(dir: &Path) -> String {
     let mut files: Vec<PathBuf> = fs::read_dir(dir)
@@ -47,27 +46,14 @@ fn run() -> Result<i32, String> {
             lst_dir.display()
         ));
     }
-    let command_line = std::iter::once(upstream.as_os_str().to_owned())
-        .chain(args.iter().map(OsString::from))
-        .collect();
-    let cwd = env::current_dir().map_err(|err| format!("no working directory: {err}"))?;
-    let spec = StreamSpec::new(
-        command_line,
-        cwd,
-        EnvPolicy::Inherited { extra: Vec::new() },
-        lifecycle::stream_group(),
-    );
-    let outcome = lifecycle::run_streamed(spec, CleanupBudget::STANDARD, &|| None)
+    let exit = run_command_streamed(Command::new(&upstream).args(&args))
         .map_err(|err| format!("cannot run {}: {err}", upstream.display()))?;
     if let Some(dir) = coverage_dir {
         let dat = dir.join("d.dat");
         fs::write(&dat, lcov_of(&lst_dir))
             .map_err(|err| format!("cannot write {}: {err}", dat.display()))?;
     }
-    Ok(match outcome {
-        StreamOutcome::Exited(exit) => exit.code().unwrap_or(1),
-        _ => 1,
-    })
+    Ok(exit.code().unwrap_or(1))
 }
 
 #[inline]

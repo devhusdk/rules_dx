@@ -3,6 +3,8 @@
 load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
 load("//swift/private/platforms:settings.bzl", "swift_platform_settings")
 
+visibility("private")
+
 _PLATFORMS = "//command_line_option:extra_execution_platforms"
 _EXEC_HOST = str(Label("//swift/private/platforms:exec_host"))
 

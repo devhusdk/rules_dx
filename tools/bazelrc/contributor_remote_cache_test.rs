@@ -1,7 +1,7 @@
 #[cfg(test)]
 mod tests {
     use core::fmt::Write as _;
-    use dx_nested as nested;
+    use dx_nested_core as nested;
     use dx_testing::env_file;
 
     const ACTIONS: usize = 32;

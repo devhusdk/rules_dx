@@ -223,6 +223,7 @@ mod tests {
 
     fn run_binary(argv: &[OsString]) -> Output {
         Command::new(dx_testing::env_file("DX_CODEGEN_SHARD_WRITER"))
+            .arg(CodegenKind::PROGRAM)
             .args(argv)
             .run_output()
             .expect("run codegen_shard_writer")

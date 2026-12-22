@@ -2,6 +2,7 @@ mod activity;
 mod add;
 mod bazel_versions;
 mod external;
+mod gone;
 mod open;
 mod prune;
 mod reclaim;

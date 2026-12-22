@@ -1,66 +1,247 @@
 use super::found;
 use crate::dependency_sets::layouts::{check_ansible_layout, check_julia_layout};
-use crate::dependency_sets::{Ecosystem, HexBackend, ResolvedSet, discover, hex_backend};
+use crate::dependency_sets::{
+    DependencySetsError, Ecosystem, HexBackend, ResolvedSet, hex_backend,
+};
+use dx_testing::cli::strings;
 use std::fs;
 
-#[test]
-fn ansible_and_bicep_tags_become_sets() {
-    let module = "ansible = use_extension(\"//ansible:extensions.bzl\", \"ansible\")\nansible.lock(name = \"cols\", lock = \"//play:ansible.lock.json\")\nbicep = use_extension(\"//bicep:extensions.bzl\", \"bicep\")\nbicep.lock(name = \"bicep\", lock = \"//infra:bicep.lock.json\")\n";
-    let registry = found(module, &[]);
-    let cols = registry.find("cols").expect("set");
-    assert_eq!(cols.ecosystem, Ecosystem::Ansible);
-    assert_eq!(cols.manifests, ["play/requirements.yml"]);
-    assert_eq!(cols.locks, ["play/ansible.lock.json"]);
-    check_ansible_layout(&ResolvedSet::of(cols)).unwrap();
-    let bicep = registry.find("bicep").expect("set");
-    assert_eq!(bicep.ecosystem, Ecosystem::Bicep);
-    assert_eq!(bicep.manifests, ["infra/*.bicep"]);
-    assert_eq!(bicep.locks, ["infra/bicep.lock.json"]);
-    assert_eq!(Ecosystem::parse("bicep"), Some(Ecosystem::Bicep));
-    assert_eq!(Ecosystem::Ansible.supported_update(), "update");
+struct HubTag {
+    ecosystem: Ecosystem,
+    files: &'static [(&'static str, &'static str)],
+    locks: &'static [&'static str],
+    manifests: &'static [&'static str],
+    module: [&'static str; 2],
+    set: &'static str,
 }
 
-#[test]
-fn zig_locks_become_zig_sets() {
-    let module = "zig = use_extension(\"@rules_dx//zig:extensions.bzl\", \"zig\")\nzig.lock(name = \"zig_pkgs\", lock = \"//app:zig.lock.json\")\n";
-    let read = |_: &str| Err("none".to_owned());
-    let registry = discover(module, &read)
-        .expect("discovers")
-        .expect("registry");
-    let set = registry.find("zig_pkgs").expect("set");
-    assert_eq!(set.ecosystem, Ecosystem::Zig);
-    assert_eq!(set.manifests, ["app/build.zig.zon"]);
-    assert_eq!(set.locks, ["app/zig.lock.json"]);
-    assert_eq!(Ecosystem::parse("zig"), Some(Ecosystem::Zig));
-}
-
-#[test]
-fn swiftpm_lock_tags_become_swiftpm_sets() {
-    let module = "swiftpm = use_extension(\"@rules_dx//swift:extensions.bzl\", \"swiftpm\")\nswiftpm.lock(name = \"swiftpm\", lock = \"//app:swiftpm.lock.json\")\n";
-    let registry = discover(module, &|_: &str| Err("none".to_owned()))
-        .expect("discovers")
-        .expect("registry");
-    let set = registry.find("swiftpm").expect("set");
-    assert_eq!(set.ecosystem, Ecosystem::SwiftPm);
-    assert_eq!(set.manifests, ["app/Package.swift"]);
-    assert_eq!(set.locks, ["app/Package.resolved", "app/swiftpm.lock.json"]);
-}
-
-#[test]
-fn julia_from_manifest_tags_become_julia_sets() {
-    let module = "pkg = use_extension(\"@rules_julia//julia/pkg:extensions.bzl\", \"pkg\")\npkg.from_manifest(name = \"jl_deps\", lockfile = \"//third_party/julia:Manifest.bazel.json\")\n";
-    let registry = discover(module, &|_: &str| Err("none".to_owned()))
-        .expect("discovers")
-        .expect("registry");
-    let set = registry.find("jl_deps").expect("set");
-    assert_eq!(set.ecosystem, Ecosystem::Julia);
-    assert_eq!(set.manifests, ["third_party/julia/Project.toml"]);
-    assert_eq!(
-        set.locks,
-        [
+const HUB_TAGS: &[HubTag] = &[
+    HubTag {
+        ecosystem: Ecosystem::Ansible,
+        files: &[],
+        locks: &["play/ansible.lock.json"],
+        manifests: &["play/requirements.yml"],
+        module: [
+            r#"ansible = use_extension("//ansible:extensions.bzl", "ansible")"#,
+            r#"ansible.lock(name = "cols", lock = "//play:ansible.lock.json")"#,
+        ],
+        set: "cols",
+    },
+    HubTag {
+        ecosystem: Ecosystem::Bicep,
+        files: &[],
+        locks: &["infra/bicep.lock.json"],
+        manifests: &["infra/*.bicep"],
+        module: [
+            r#"bicep = use_extension("//bicep:extensions.bzl", "bicep")"#,
+            r#"bicep.lock(name = "bicep", lock = "//infra:bicep.lock.json")"#,
+        ],
+        set: "bicep",
+    },
+    HubTag {
+        ecosystem: Ecosystem::Cabal,
+        files: &[("hs/stack.yaml.lock", "packages: []\n")],
+        locks: &[
+            "hs/cabal.project.freeze",
+            "hs/cabal.lock.json",
+            "hs/stack.yaml.lock",
+        ],
+        manifests: &["hs/cabal.project"],
+        module: [
+            r#"cabal = use_extension("//haskell:extensions.bzl", "cabal")"#,
+            r#"cabal.lock(name = "hackage", lock = "//hs:cabal.lock.json")"#,
+        ],
+        set: "hackage",
+    },
+    HubTag {
+        ecosystem: Ecosystem::Cabal,
+        files: &[],
+        locks: &[
+            "third_party/cabal.project.freeze",
+            "third_party/cabal.lock.json",
+        ],
+        manifests: &["third_party/cabal.project"],
+        module: [
+            r#"cabal = use_extension("//haskell:extensions.bzl", "cabal")"#,
+            r#"cabal.lock(name = "hackage", lock = "//third_party:cabal.lock.json")"#,
+        ],
+        set: "hackage",
+    },
+    HubTag {
+        ecosystem: Ecosystem::Composer,
+        files: &[],
+        locks: &["php/composer.lock.json", "php/composer.lock"],
+        manifests: &["php/composer.json"],
+        module: [
+            r#"composer = use_extension("@rules_dx//php:extensions.bzl", "composer")"#,
+            r#"composer.lock(name = "vendor", lock = "//php:composer.lock.json")"#,
+        ],
+        set: "vendor",
+    },
+    HubTag {
+        ecosystem: Ecosystem::Dub,
+        files: &[("d/dub.sdl", "")],
+        locks: &["d/dub.lock.json", "d/dub.selections.json"],
+        manifests: &["d/dub.sdl"],
+        module: [
+            r#"dub = use_extension("@rules_dx//d:extensions.bzl", "dub")"#,
+            r#"dub.lock(name = "dub_deps", lock = "//d:dub.lock.json")"#,
+        ],
+        set: "dub_deps",
+    },
+    HubTag {
+        ecosystem: Ecosystem::Fpm,
+        files: &[],
+        locks: &["f/fpm.lock.json"],
+        manifests: &["f/fpm.toml"],
+        module: [
+            r#"fpm = use_extension("@rules_dx//fortran:extensions.bzl", "fpm")"#,
+            r#"fpm.lock(name = "fpm_deps", lock = "//f:fpm.lock.json")"#,
+        ],
+        set: "fpm_deps",
+    },
+    HubTag {
+        ecosystem: Ecosystem::Go,
+        files: &[],
+        locks: &["third_party/go/go.sum"],
+        manifests: &["third_party/go/go.mod"],
+        module: [
+            r#"go_deps = use_extension("@gazelle//:extensions.bzl", "go_deps")"#,
+            r#"go_deps.from_file(go_mod = "//third_party/go:go.mod")"#,
+        ],
+        set: "go",
+    },
+    HubTag {
+        ecosystem: Ecosystem::Hex,
+        files: &[],
+        locks: &[
+            "third_party/elixir/mix.lock",
+            "third_party/elixir/hex.lock.json",
+        ],
+        manifests: &["third_party/elixir/mix.exs"],
+        module: [
+            r#"hex = use_extension("//elixir:extensions.bzl", "hex")"#,
+            r#"hex.lock(name = "deps", lock = "//third_party/elixir:hex.lock.json")"#,
+        ],
+        set: "deps",
+    },
+    HubTag {
+        ecosystem: Ecosystem::Julia,
+        files: &[],
+        locks: &[
             "third_party/julia/Manifest.toml",
-            "third_party/julia/Manifest.bazel.json"
-        ]
+            "third_party/julia/Manifest.bazel.json",
+        ],
+        manifests: &["third_party/julia/Project.toml"],
+        module: [
+            r#"pkg = use_extension("@rules_julia//julia/pkg:extensions.bzl", "pkg")"#,
+            r#"pkg.from_manifest(name = "jl_deps", lockfile = "//third_party/julia:Manifest.bazel.json")"#,
+        ],
+        set: "jl_deps",
+    },
+    HubTag {
+        ecosystem: Ecosystem::Nuget,
+        files: &[],
+        locks: &[
+            "third_party/dotnet/nuget.lock.json",
+            "third_party/dotnet/paket.lock",
+        ],
+        manifests: &["third_party/dotnet/paket.dependencies"],
+        module: [
+            r#"nuget = use_extension("//csharp:extensions.bzl", "nuget")"#,
+            r#"nuget.lock(name = "nuget", lock = "//third_party/dotnet:nuget.lock.json")"#,
+        ],
+        set: "nuget",
+    },
+    HubTag {
+        ecosystem: Ecosystem::Pub,
+        files: &[],
+        locks: &["third_party/dart/pubspec.lock"],
+        manifests: &["third_party/dart/pubspec.yaml"],
+        module: [
+            r#"pub = use_extension("@rules_dart//dart/pub:extensions.bzl", "pub")"#,
+            r#"pub.from_lock(name = "dart_deps", lock = "//third_party/dart:pubspec.lock")"#,
+        ],
+        set: "dart_deps",
+    },
+    HubTag {
+        ecosystem: Ecosystem::Pub,
+        files: &[],
+        locks: &["third_party/dart/pubspec.lock"],
+        manifests: &["third_party/dart/pubspec.yaml"],
+        module: [
+            r#"pub = use_extension("//dart:extensions.bzl", "pub", dev_dependency = True)"#,
+            r#"pub.from_lock(name = "dx_dart_deps", lock = "//third_party/dart:pubspec.lock")"#,
+        ],
+        set: "dx_dart_deps",
+    },
+    HubTag {
+        ecosystem: Ecosystem::Ruby,
+        files: &[],
+        locks: &["r/ruby.lock.json", "r/Gemfile.lock"],
+        manifests: &["r/Gemfile"],
+        module: [
+            r#"ruby = use_extension("@rules_dx//ruby:extensions.bzl", "ruby")"#,
+            r#"ruby.lock(name = "gems", lock = "//r:ruby.lock.json")"#,
+        ],
+        set: "gems",
+    },
+    HubTag {
+        ecosystem: Ecosystem::SwiftPm,
+        files: &[],
+        locks: &["app/Package.resolved", "app/swiftpm.lock.json"],
+        manifests: &["app/Package.swift"],
+        module: [
+            r#"swiftpm = use_extension("@rules_dx//swift:extensions.bzl", "swiftpm")"#,
+            r#"swiftpm.lock(name = "swiftpm", lock = "//app:swiftpm.lock.json")"#,
+        ],
+        set: "swiftpm",
+    },
+    HubTag {
+        ecosystem: Ecosystem::Zig,
+        files: &[],
+        locks: &["app/zig.lock.json"],
+        manifests: &["app/build.zig.zon"],
+        module: [
+            r#"zig = use_extension("@rules_dx//zig:extensions.bzl", "zig")"#,
+            r#"zig.lock(name = "zig_pkgs", lock = "//app:zig.lock.json")"#,
+        ],
+        set: "zig_pkgs",
+    },
+];
+
+#[test]
+fn a_hub_tag_becomes_the_set_beside_its_lock() {
+    for tag in HUB_TAGS {
+        let registry = found(&tag.module.join("\n"), tag.files);
+        let [ref set] = *registry.sets.as_slice() else {
+            panic!("{:?} makes {:?}", tag.module, registry.names());
+        };
+        assert_eq!(set.name, tag.set, "{:?}", tag.module);
+        assert_eq!(set.ecosystem, tag.ecosystem, "{:?}", tag.module);
+        assert_eq!(set.manifests, tag.manifests, "{:?}", tag.module);
+        assert_eq!(set.locks, tag.locks, "{:?}", tag.module);
+    }
+}
+
+#[test]
+fn an_ansible_set_locks_in_one_json_file() {
+    let set = |locks: &[&str]| ResolvedSet {
+        dir: "play".to_owned(),
+        ecosystem: Ecosystem::Ansible,
+        locks: strings(locks),
+        manifests: strings(&["play/requirements.yml"]),
+        name: "cols".to_owned(),
+        repository: None,
+    };
+    check_ansible_layout(&set(&["play/ansible.lock.json"])).unwrap();
+    assert_eq!(
+        check_ansible_layout(&set(&["play/requirements.lock"])),
+        Err(DependencySetsError::MissingPinnedLock {
+            ecosystem: "ansible",
+            name: "cols".to_owned(),
+            path: "lock.json".to_owned(),
+        })
     );
 }
 
@@ -94,36 +275,6 @@ fn julia_layout_needs_both_locks_to_name_the_same_versions() {
 }
 
 #[test]
-fn pub_locks_become_pub_sets() {
-    let module = "pub = use_extension(\"@rules_dart//dart/pub:extensions.bzl\", \"pub\")\npub.from_lock(name = \"dart_deps\", lock = \"//third_party/dart:pubspec.lock\")\n";
-    let registry = discover(module, &|_: &str| Err("none".to_owned()))
-        .expect("discovers")
-        .expect("registry");
-    let set = registry.find("dart_deps").expect("set");
-    assert_eq!(set.ecosystem, Ecosystem::Pub);
-    assert_eq!(set.manifests, ["third_party/dart/pubspec.yaml"]);
-    assert_eq!(set.locks, ["third_party/dart/pubspec.lock"]);
-}
-
-#[test]
-fn elixir_mix_tags_become_hex_sets() {
-    let module = "hex = use_extension(\"//elixir:extensions.bzl\", \"hex\")\nhex.lock(name = \"deps\", lock = \"//third_party/elixir:hex.lock.json\")\n";
-    let registry = discover(module, &|_: &str| Err("none".to_owned()))
-        .expect("discovers")
-        .expect("registry");
-    let set = registry.find("deps").expect("set");
-    assert_eq!(set.ecosystem, Ecosystem::Hex);
-    assert_eq!(set.manifests, ["third_party/elixir/mix.exs"]);
-    assert_eq!(
-        set.locks,
-        [
-            "third_party/elixir/mix.lock",
-            "third_party/elixir/hex.lock.json"
-        ]
-    );
-}
-
-#[test]
 fn a_hex_lock_beside_rebar_config_becomes_a_rebar_set() {
     let module = "hex = use_extension(\"//elixir:extensions.bzl\", \"hex\")\nhex.lock(name = \"erl\", lock = \"//erl:hex.lock.json\")\n";
     let registry = found(module, &[("erl/rebar.config", "{deps, []}.\n")]);
@@ -133,41 +284,5 @@ fn a_hex_lock_beside_rebar_config_becomes_a_rebar_set() {
     assert_eq!(
         hex_backend(&ResolvedSet::of(set)),
         Ok(Some(HexBackend::Rebar3))
-    );
-}
-
-#[test]
-fn the_repos_own_dart_hub_becomes_a_pub_set() {
-    let module = "pub = use_extension(\"//dart:extensions.bzl\", \"pub\", dev_dependency = True)\npub.from_lock(name = \"dx_dart_deps\", lock = \"//third_party/dart:pubspec.lock\")\n";
-    let registry = discover(module, &|_: &str| Err("none".to_owned()))
-        .expect("discovers")
-        .expect("registry");
-    let set = registry.find("dx_dart_deps").expect("set");
-    assert_eq!(set.ecosystem, Ecosystem::Pub);
-    assert_eq!(set.locks, ["third_party/dart/pubspec.lock"]);
-}
-
-#[test]
-fn ruby_lock_tags_become_ruby_sets() {
-    let module = "ruby = use_extension(\"@rules_dx//ruby:extensions.bzl\", \"ruby\")\nruby.lock(name = \"gems\", lock = \"//r:ruby.lock.json\")\n";
-    let registry = found(module, &[]);
-    let set = registry.find("gems").expect("gems");
-    assert_eq!(set.ecosystem, Ecosystem::Ruby);
-    assert_eq!(set.manifests, ["r/Gemfile"]);
-    assert_eq!(set.locks, ["r/ruby.lock.json", "r/Gemfile.lock"]);
-}
-#[test]
-fn nuget_lock_tags_become_the_nuget_set() {
-    let module = "nuget = use_extension(\"//csharp:extensions.bzl\", \"nuget\")\nnuget.lock(name = \"nuget\", lock = \"//third_party/dotnet:nuget.lock.json\")\n";
-    let registry = found(module, &[]);
-    let set = registry.find("nuget").expect("nuget");
-    assert_eq!(set.ecosystem, Ecosystem::Nuget);
-    assert_eq!(set.manifests, ["third_party/dotnet/paket.dependencies"]);
-    assert_eq!(
-        set.locks,
-        [
-            "third_party/dotnet/nuget.lock.json",
-            "third_party/dotnet/paket.lock",
-        ]
     );
 }

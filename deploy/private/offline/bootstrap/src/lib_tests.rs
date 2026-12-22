@@ -1,8 +1,8 @@
 use std::path::{Path, PathBuf};
 
 use super::{
-    BootstrapError, Command, Options, default_install_dir, host_launcher, installed_name,
-    is_plain_date, manifest_entry, parse_args, pinned, run,
+    BootstrapError, Command, Options, host_launcher, installed_name, is_plain_date, manifest_entry,
+    parse_args, pinned, run,
 };
 use core::error::Error;
 use core::time::Duration;
@@ -298,43 +298,21 @@ fn flags_parse_into_bootstrap_options() {
 
 #[test]
 fn the_default_install_dir_is_under_home_then_userprofile() {
-    let bin = |base: &str| {
-        PathBuf::from(base)
-            .join(".local")
-            .join("bin")
-            .to_string_lossy()
-            .into_owned()
-    };
-    assert_eq!(
-        default_install_dir(Some("/home/a"), Some("/users/b")),
-        Some(bin("/home/a"))
-    );
-    assert_eq!(
-        default_install_dir(None, Some("/users/b")),
-        Some(bin("/users/b"))
-    );
-    assert_eq!(
-        default_install_dir(Some(""), Some("/users/b")),
-        Some(bin("/users/b"))
-    );
-    assert_eq!(default_install_dir(None, None), None);
-    assert_eq!(default_install_dir(Some(""), Some("")), None);
-}
-
-#[test]
-fn the_install_dir_defaults_from_the_given_env() {
-    let env = Env::from([("HOME", "/home/a"), ("USERPROFILE", "/users/b")]);
-    let Ok(Command::Bootstrap(options)) = parse_args(&args(&[]), &env) else {
-        panic!("bootstrap options");
-    };
-    assert_eq!(
-        options.install_dir,
-        default_install_dir(Some("/home/a"), None).expect("dir")
-    );
-    assert!(matches!(
-        parse_args(&args(&[]), &Env::default()),
-        Err(BootstrapError::NoInstallDir)
-    ));
+    for (home, profile, base) in [
+        ("/home/a", "/users/b", Some("/home/a")),
+        ("", "/users/b", Some("/users/b")),
+        ("", "", None),
+    ] {
+        let env = Env::from([("HOME", home), ("USERPROFILE", profile)]);
+        let expected = base.map(|base| Path::new(base).join(".local").join("bin"));
+        match parse_args(&args(&[]), &env) {
+            Ok(Command::Bootstrap(options)) => {
+                assert_eq!(Some(PathBuf::from(options.install_dir)), expected);
+            }
+            Err(BootstrapError::NoInstallDir) => assert_eq!(None, expected),
+            other => panic!("{other:?}"),
+        }
+    }
 }
 
 #[test]

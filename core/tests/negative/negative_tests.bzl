@@ -3,6 +3,8 @@
 load("//core:failure_test.bzl", "failure_test")
 load("//core/testing:defs.bzl", "expect_equal", "starlark_binary")
 
+visibility("private")
+
 def _red_manifest(name):
     """Exposes one red runner's harness manifest so a demo can stage it."""
     native.filegroup(
@@ -30,12 +32,7 @@ _RED_OBSERVATIONS = """subject //core/tests/negative:negative_subject
 file negative_subject.txt
 field left=0
 field right=0
-field sum=43
-aspect_field aspect_seen=True
-aspect_field field_count=3
-aspect_field has_subject=True
-aspect_field subject_label=//core/tests/negative:negative_subject
-aspect_field transitive_count=0"""
+field sum=43"""
 
 def red_missing_observation(name):
     """Red analysis runner with one wrong observation field."""

@@ -5,6 +5,7 @@ use crate::request::{RealRequest, RequestTool};
 use crate::{Convergence, StageSpec, max_rounds_for_capability};
 use alloc::collections::{BTreeMap, BTreeSet};
 use core::cmp::Reverse;
+use quality_exec_schema::paths::directory_files;
 use quality_exec_schema::schema::{self, Capture, EXECROOT, ParsePlan, ParseStage, Plan, Run};
 use quality_result::proto::QualityResult;
 use std::env;
@@ -145,13 +146,18 @@ fn named_files(
     for pair in pairs {
         let (rel, exec) = (&pair.0, &pair.1);
         if Path::new(exec).is_dir() {
-            entry::tool_directory_paths(rel, Path::new(exec), &mut out).map_err(|error| {
+            let files = directory_files(rel, Path::new(exec)).map_err(|error| {
                 RunnerError::UnreadableToolFile {
                     detail: error.to_string(),
                     rel: rel.clone(),
                     tool: tool_id.to_owned(),
                 }
             })?;
+            out.extend(
+                files
+                    .into_iter()
+                    .map(|(child_rel, child)| (child_rel, child.display().to_string())),
+            );
         } else {
             out.push((rel.clone(), exec.clone()));
         }

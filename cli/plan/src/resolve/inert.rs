@@ -2,11 +2,11 @@ use alloc::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
 use dx_families::InertRules;
-use serde::{Deserialize, Serialize};
+use serde::Deserialize;
 
 use super::config_scope::names_one_target;
 use super::exclude::covered;
-use super::query::remembered_partial_query_file;
+use super::query::run_partial_query_file;
 use super::rule_graph::is_pattern;
 use super::{QueryFailure, QueryRunner, ResolveError, ResolvedScope, quote_set};
 
@@ -24,7 +24,7 @@ const FLAGS: [&str; 7] = [
     "--noproto:instantiation_stack",
 ];
 
-#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize, Serialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct Inert {
     rules: BTreeSet<String>,
@@ -83,17 +83,15 @@ pub(crate) fn query_inert(
     if patterns.is_empty() {
         return Ok(Inert::default());
     }
-    let rules_dx_root = dx_adopt::is_rules_dx_root(workspace);
-    let found = remembered_partial_query_file(
+    let result = run_partial_query_file(
         &format!("kind(rule, set({}))", quote_set(patterns)),
         &FLAGS,
         LABEL,
         workspace,
         runner,
         startup_options,
-        |stdout| inert_rules(stdout, rules_dx_root),
     )?;
-    Ok(found.value)
+    inert_rules(&result.stdout, dx_adopt::is_rules_dx_root(workspace))
 }
 
 #[must_use]

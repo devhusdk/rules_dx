@@ -8,9 +8,6 @@ package(default_visibility = [
 ])
 
 exports_files([
-    "jazzer.bzl",
-    "jmh.bzl",
-    "coverage.bzl",
     "defs.bzl",
     "kwargs.bzl",
 ])
@@ -19,8 +16,8 @@ real_source_target(
     name = "corpus_starlark",
     starlark_srcs = [
         "BUILD.bazel",
-        "coverage.bzl",
         "defs.bzl",
+        "forward.bzl",
         "jmh.bzl",
         "kwargs.bzl",
         "jazzer.bzl",

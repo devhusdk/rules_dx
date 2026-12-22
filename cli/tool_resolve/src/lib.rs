@@ -4,6 +4,7 @@ pub mod cli;
 #[path = "lib_tests.rs"]
 mod lib_tests;
 use core::time::Duration;
+use dx_error::code::ErrorCode;
 use dx_process_core::capture;
 use dx_process_core::capture::RunError;
 use dx_process_core::capture::RunOptions;
@@ -13,7 +14,7 @@ use std::path::{Path, PathBuf};
 
 use std::process::Command;
 
-pub const RESOLVE_CODE: &str = "tool_resolve_failed";
+pub const RESOLVE_CODE: &str = ErrorCode::ToolResolveFailed.name();
 
 const MAX_DETAIL_CHARS: usize = 400;
 

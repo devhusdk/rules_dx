@@ -2,6 +2,7 @@ use super::git::{CommitIndex, git_pipe, git_read, nul_separated};
 use super::{Candidate, CandidateError};
 use alloc::collections::BTreeSet;
 use dx_atomic_fs::path_io::{self, PathIoError};
+use dx_path::state::LOCAL_DIR;
 use std::fs;
 use std::io::BufRead;
 use std::path::{Path, PathBuf};
@@ -150,6 +151,7 @@ fn consumer_files(files: &[TreeFile]) -> Result<Vec<TreeFile>, CandidateError> {
             E2E_GENERATED
                 .first()
                 .is_some_and(|dir| rel.starts_with(dir))
+                && !Path::new(rel).starts_with(LOCAL_DIR)
         })
         .chain(
             patches

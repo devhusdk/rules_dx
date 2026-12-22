@@ -73,6 +73,7 @@ go_test(
     embed = [":julia"],
     deps = [
         "//gazelle/common",
+        "//gazelle/common/fixture",
         "//gazelle/common/linktest",
         "//gazelle/common/treetest",
         "@gazelle//config",

@@ -4,33 +4,13 @@ name = "hermetic"
 version = "0.0.0"
 edition = "2024"
 
-[lib]
-name = "hermetic"
-path = "src/lib.rs"
-
-[[bin]]
-name = "verify"
-path = "verify.rs"
-
 [[bin]]
 name = "appcontainer_run"
 path = "appcontainer/main.rs"
 
-[[bin]]
-name = "isolation_windows_probe"
-path = "isolation_windows_probe.rs"
-
 [[test]]
 name = "consumer_repos_test"
 path = "consumer_repos_test.rs"
-
-[[test]]
-name = "isolation_probe_test"
-path = "isolation_test.rs"
-
-[[test]]
-name = "isolation_windows_probe_test"
-path = "isolation_windows_test.rs"
 
 [[test]]
 name = "cuda_gpu_facts_test"

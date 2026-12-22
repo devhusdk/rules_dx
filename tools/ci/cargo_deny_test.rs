@@ -212,19 +212,18 @@ mod tests {
 
     fn unused_ignore(record: &Value) -> Option<String> {
         let fields = &record["fields"];
-        let code = fields["code"].as_str()?;
-        if record["type"] != "diagnostic"
-            || !matches!(
-                code,
-                "advisory-not-detected"
-                    | "license-not-encountered"
-                    | "license-exception-not-encountered"
-            )
-        {
+        if record["type"] != "diagnostic" {
             return None;
         }
+        let entry = match fields["code"].as_str()? {
+            "advisory-not-detected" => "advisory",
+            "license-not-encountered" => "license",
+            "license-exception-not-encountered" => "license exception",
+            "unmatched-skip" | "unnecessary-skip" => "skip",
+            _ => return None,
+        };
         let span = fields["labels"][0]["span"].as_str()?;
-        Some(format!("{code} {span}"))
+        Some(format!("{entry} {span}"))
     }
 
     fn finding(record: &Value) -> Option<String> {
@@ -366,18 +365,18 @@ mod tests {
         let unused = unused.unwrap_or_default();
         assert!(
             unused.is_empty(),
-            "tools/ci/deny.toml entries {unused:?} match no crate in any lock"
+            "no lock needs the tools/ci/deny.toml entries {unused:?}"
         );
     }
 
     #[test]
-    fn foreign_sources_banned_crates_and_copyleft_licenses_fail() {
+    fn foreign_sources_banned_and_duplicate_crates_and_copyleft_licenses_fail() {
         let lock = r#"version = 4
 
 [[package]]
 name = "app"
 version = "0.0.0"
-dependencies = ["copyleft", "forked", "mirrored", "openssl-sys"]
+dependencies = ["copyleft", "forked", "mirrored", "openssl-sys", "repeated 1.0.0", "repeated 2.0.0"]
 
 [[package]]
 name = "copyleft"
@@ -398,12 +397,24 @@ source = "registry+https://mirror.example/index"
 name = "openssl-sys"
 version = "0.9.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
+
+[[package]]
+name = "repeated"
+version = "1.0.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+
+[[package]]
+name = "repeated"
+version = "2.0.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
 "#;
         let licenses: Licenses = [
             ("copyleft", "1.0.0", "GPL-3.0-only"),
             ("forked", "1.0.0", "MIT"),
             ("mirrored", "1.0.0", "MIT"),
             ("openssl-sys", "0.9.0", "MIT"),
+            ("repeated", "1.0.0", "MIT"),
+            ("repeated", "2.0.0", "MIT"),
         ]
         .into_iter()
         .map(|(name, version, license)| ((name.to_owned(), version.to_owned()), json!(license)))
@@ -421,6 +432,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
             .collect();
         assert!(!passed, "cargo-deny passes:\n{}", findings.join("\n"));
         assert!(codes.contains(&"banned"), "{findings:?}");
+        assert!(codes.contains(&"duplicate"), "{findings:?}");
         assert!(codes.contains(&"source-not-allowed"), "{findings:?}");
         assert!(codes.contains(&"rejected"), "{findings:?}");
     }

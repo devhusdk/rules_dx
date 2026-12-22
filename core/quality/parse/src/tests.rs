@@ -964,7 +964,7 @@ fn rustfmt_keeps_stage_findings_once_and_fails_on_a_supporting_file_it_cannot_pa
         diagnosed(
             String::new(),
             format!(
-                "error[internal]: left behind trailing whitespace\n --> {}:3:3:5\n\nerror[internal]: left behind trailing whitespace\n --> {}:4:4:5\n",
+                "error[internal]: left behind trailing whitespace\n --> {}:3:3:5\n\nerror[internal]: left behind trailing whitespace\n --> {}:2:2:5\n",
                 m.display(),
                 lib.display()
             )

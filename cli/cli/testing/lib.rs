@@ -733,6 +733,38 @@ impl<C: Cli> Harness<C> {
     }
 
     #[must_use]
+    pub fn composer_lock(name: &str) -> (Self, &'static dx_families::Hub) {
+        let mut harness = Self::new(name);
+        let hub = dx_families::hub("composer").expect("setup.hubs entry");
+        harness.write_source(
+            "MODULE.bazel",
+            &format!(
+                "{e} = use_extension(\"{x}\", \"{e}\")\n{e}.{tag}(name = \"web\", lock = \"//php:{lock}\")\n",
+                e = hub.ecosystem,
+                x = hub.extension,
+                tag = hub.tag.as_deref().expect("tag"),
+                lock = hub.lock.as_deref().expect("lock"),
+            ),
+        );
+        harness.write_source(&format!("php/{}", hub.manifest), "{}");
+        harness.write_source("BUILD.bazel", "");
+        harness.intended = Some(intended_witness("check", true, "", ""));
+        harness.generate_code = Some(0i32);
+        (harness, hub)
+    }
+
+    #[must_use]
+    pub fn resolver_runs(&self, resolver: &str) -> Vec<Vec<String>> {
+        self.build_argv
+            .borrow()
+            .iter()
+            .filter(|argv| argv.iter().any(|arg| arg == resolver))
+            .filter(|argv| argv.iter().any(|arg| arg == "--dir"))
+            .cloned()
+            .collect()
+    }
+
+    #[must_use]
     pub fn coverage(name: &str, tracefile: &[u8]) -> Self {
         let harness = Self::new(name);
         let uri = write_bep_artifact(&harness, "coverage.dat", tracefile);
@@ -1246,6 +1278,32 @@ pub fn write_manifest_sources<C: Cli>(harness: &Harness<C>, manifest: &str) {
         std::fs::create_dir_all(file.parent().expect("parent")).expect("source dir");
         std::fs::write(file, "x\n".repeat(5)).expect("source");
     }
+}
+
+#[must_use]
+pub fn bazel_argv(verb: &str, options: &[&str], tail: &[&str]) -> Vec<String> {
+    [
+        &[
+            "bazel",
+            "--nohome_rc",
+            "--nosystem_rc",
+            verb,
+            "--config=dx_build_dev",
+        ],
+        options,
+        &[
+            "--track_incremental_state",
+            "--keep_state_after_build",
+            "--nodiscard_analysis_cache",
+            "--@rules_dx//config:clippy_output_diagnostics=true",
+            "--@rules_dx//config:rustc_output_diagnostics=true",
+        ],
+        tail,
+    ]
+    .concat()
+    .into_iter()
+    .map(str::to_owned)
+    .collect()
 }
 
 #[must_use]

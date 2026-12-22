@@ -25,7 +25,15 @@ impl Bazelisk {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Binary {
     pub dir: PathBuf,
-    pub metadata: Vec<PathBuf>,
+    pub metadata: Vec<(PathBuf, u64)>,
+}
+
+impl Binary {
+    pub(crate) fn unchanged(&self) -> bool {
+        self.metadata
+            .iter()
+            .all(|(path, seen)| modified(path) == Some(*seen))
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -39,6 +47,7 @@ struct Entry {
     fork: String,
     hash: String,
     keep: bool,
+    modified: u64,
     path: PathBuf,
     version: String,
 }
@@ -138,10 +147,12 @@ pub(crate) fn unpinned(home: &Path, pins: &[Pin], now: u64) -> Vec<Binary> {
             let Ok(text) = fs::read_to_string(&path) else {
                 continue;
             };
+            let modified = modified(&path).unwrap_or(now);
             entries.push(Entry {
                 fork: fork_name.clone(),
                 hash: text.trim().to_owned(),
-                keep: now.saturating_sub(modified(&path)) < RECENT_SECS,
+                keep: now.saturating_sub(modified) < RECENT_SECS,
+                modified,
                 path,
                 version,
             });
@@ -176,11 +187,12 @@ pub(crate) fn unpinned(home: &Path, pins: &[Pin], now: u64) -> Vec<Binary> {
         if !valid || shared || !dir.is_dir() {
             continue;
         }
+        let metadata = (entry.path.clone(), entry.modified);
         match binaries.iter_mut().find(|binary| binary.dir == dir) {
-            Some(binary) => binary.metadata.push(entry.path.clone()),
+            Some(binary) => binary.metadata.push(metadata),
             None => binaries.push(Binary {
                 dir,
-                metadata: vec![entry.path.clone()],
+                metadata: vec![metadata],
             }),
         }
     }
@@ -210,13 +222,13 @@ pub(crate) fn last_used(binary: &Binary, labels: &HashMap<String, u64>) -> u64 {
     binary
         .metadata
         .iter()
-        .map(|path| {
+        .map(|(path, seen)| {
             let ran = file_name(path)
                 .as_deref()
                 .and_then(version_of)
                 .and_then(|version| labels.get(&version).copied())
                 .unwrap_or(0);
-            modified(path).max(ran)
+            ran.max(*seen)
         })
         .max()
         .unwrap_or(0)
@@ -257,12 +269,9 @@ fn file_name(path: &Path) -> Option<String> {
     path.file_name()?.to_str().map(str::to_owned)
 }
 
-fn modified(path: &Path) -> u64 {
-    fs::metadata(path)
-        .and_then(|meta| meta.modified())
-        .ok()
-        .and_then(|time| time.duration_since(UNIX_EPOCH).ok())
-        .map_or(0, |since| since.as_secs())
+pub(crate) fn modified(path: &Path) -> Option<u64> {
+    let time = fs::metadata(path).and_then(|meta| meta.modified()).ok()?;
+    Some(time.duration_since(UNIX_EPOCH).ok()?.as_secs())
 }
 
 #[cfg(test)]
@@ -471,7 +480,10 @@ mod tests {
         );
         assert_eq!(
             found[0].metadata,
-            vec![home.join("downloads/metadata/devhusdk/bazel-9.4.0-dx1-linux-x86_64")]
+            vec![(
+                home.join("downloads/metadata/devhusdk/bazel-9.4.0-dx1-linux-x86_64"),
+                0
+            )]
         );
     }
 }

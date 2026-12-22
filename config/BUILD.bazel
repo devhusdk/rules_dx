@@ -593,7 +593,7 @@ quality_tool_fallbacks()
 
 dx_unavailable_tool(
     name = "off_tool_stub",
-    message = "this quality tool is off in .dx/bazelrc; run dx generate after you turn it on",
+    message = "off because no selected family runs it; add [families.<id>] to dx.toml to run it",
     tool = "off_tool",
 )
 

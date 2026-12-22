@@ -1,11 +1,12 @@
 use core::iter;
 use dx_bep::{TestResultRecord, collect_test_events};
 use dx_error::DxError;
+use dx_error::code::ErrorCode;
 use dx_exec_core::common::{
     CODE_INVALID_BEP, CODE_REPORT_FAILED, CODE_UNREADABLE_BEP, Env, check_stdout_write, kept_child,
     operational, pre_exec, report_dx_error, resolve_failed, run_bazel, temp_path_not_utf8,
 };
-use dx_exec_core::failure::CODE_NO_TESTS;
+use dx_exec_core::failure::{CODE_NO_TESTS, report_problems};
 use dx_http::Method;
 use dx_http::github::{self, GitHub};
 use dx_output::OutputMode;
@@ -24,9 +25,7 @@ use std::path::{Path, PathBuf};
 const SCHEMA: &str = "dx-bench/v1";
 const BENCH_FILE: &str = "dx-bench.json";
 const UNZIPPED_BENCH_FILE: &str = "test.outputs/dx-bench.json";
-const CODE_BENCH_RESULTS: &str = "bench_results";
-const CODE_BENCH_COMPARE: &str = "bench_compare";
-const CODE_BENCH_REGRESSION: &str = "bench_regression";
+const CODE_BENCH_COMPARE: &str = ErrorCode::BenchCompare.name();
 const MAX_ARTIFACT_BYTES: u64 = 256 << 20;
 const MAX_BENCH_BYTES: u64 = 16 << 20;
 
@@ -478,16 +477,12 @@ pub fn execute_bench(invocation: &Invocation, mut env: Env<'_>) -> i32 {
     if let Err(exit) = check_stdout_write(out.write_all(shown.as_bytes())) {
         return kept_child(err, bazel_code, exit);
     }
-    for problem in &problems {
-        dx_output::write_stderr(err, format_args!("dx: {CODE_BENCH_RESULTS}: {problem}\n"));
-    }
+    report_problems(err, ErrorCode::BenchResults, &problems);
     let slower = match (baseline.as_ref(), invocation.bench_regression) {
         (Some(known), Some(limit)) => regressions(&targets, known, limit),
         _ => Vec::new(),
     };
-    for line in &slower {
-        dx_output::write_stderr(err, format_args!("dx: {CODE_BENCH_REGRESSION}: {line}\n"));
-    }
+    report_problems(err, ErrorCode::BenchRegression, &slower);
     if bazel_code == 0i32 && (!problems.is_empty() || !slower.is_empty()) {
         return 1;
     }

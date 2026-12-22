@@ -1076,7 +1076,7 @@ mod tests {
     }
 
     #[test]
-    fn status_files_lists_every_planned_file_and_flags_a_stale_dx_key() {
+    fn status_files_lists_every_planned_file_and_flags_a_stale_pin() {
         let scratch = dx_test_scratch::tempdir("dx-adopt-status-files-");
         let root = scratch.path().to_path_buf();
         let (init_code, _init_out, init_err) = run(&invocation(&["init", "--apply"]), &root);
@@ -1098,21 +1098,23 @@ mod tests {
                 file.path
             );
         }
-        let settings = root.join(".vscode/settings.json");
-        let mut value: serde_json::Value =
-            serde_json::from_str(&fs::read_to_string(&settings).expect("settings")).expect("json");
-        value["files.watcherExclude"]["**/bazel-*/**"] = serde_json::json!(false);
-        fs::write(&settings, value.to_string()).expect("edit");
+        let ci = root.join(".github/workflows/ci.yml");
+        let fresh = fs::read_to_string(&ci).expect("ci");
+        let old = fresh.replace(dx_adopt::CONSUMER_WORKFLOW_PIN, "0.0.1");
+        fs::write(&ci, old).expect("edit");
         let (_edit_code, edited_out, _edit_err) = run(&invocation(&["status", "--files"]), &root);
-        assert_eq!(state_of(&edited_out, ".vscode/settings.json"), "keys stale");
+        assert_eq!(
+            state_of(&edited_out, ".github/workflows/ci.yml"),
+            "pin stale"
+        );
         let (_json_code, json_out, _json_err) =
             run(&invocation(&["status", "--files", "--output=json"]), &root);
         let events = json_events(&json_out);
         let owned = test_support::events_of_kind(&events, "owned_file");
         assert_eq!(owned.len(), planned.len());
         assert!(owned.iter().any(|event| {
-            event["path"] == ".vscode/settings.json"
-                && event["owns"] == "keys"
+            event["path"] == ".github/workflows/ci.yml"
+                && event["owns"] == "pin"
                 && event["state"] == "stale"
         }));
     }

@@ -3,7 +3,8 @@ mod tests {
     use std::fs;
     use std::path::Path;
 
-    use maven_lock::{MARKER, Outcome, Request, Tools, config, lock, run_process};
+    use dx_lock as _;
+    use java_lock::{MARKER, Outcome, Request, Tools, config, lock, run_process};
     use serde_json::{Value, from_str, json};
     use toml as _;
 
@@ -41,8 +42,8 @@ mod tests {
         let dir = manifest_dir();
         let request = set_request(dir.path(), false);
         let tools = Tools {
-            jar: dx_testing::env_rlocation("DX_MAVEN_RESOLVER"),
-            java: dx_testing::env_rlocation("DX_MAVEN_JAVA"),
+            jar: dx_testing::env_file("DX_MAVEN_RESOLVER"),
+            java: dx_testing::env_file("DX_MAVEN_JAVA"),
         };
         assert_eq!(lock(&tools, &request), Ok(Outcome::Written));
         let lock_path = dir.path().join(&request.lock);
@@ -66,7 +67,7 @@ mod tests {
         let args = [
             format!(
                 "--resolver-jar={}",
-                dx_testing::env_rlocation("DX_MAVEN_RESOLVER").display()
+                dx_testing::env_file("DX_MAVEN_RESOLVER").display()
             ),
             format!("--dir={}", dir.path().display()),
         ];

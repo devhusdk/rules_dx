@@ -148,21 +148,16 @@ fn relocated_mode(args: &[String], cwd: &Path) -> Result<Vec<String>, String> {
 
 fn main() -> Result<(), String> {
     let argv: Vec<String> = env::args().skip(1).collect();
-    let cwd = || {
-        env::var_os("BUILD_WORKING_DIRECTORY").map_or_else(
-            || env::current_dir().map_err(|err| err.to_string()),
-            |dir| Ok(PathBuf::from(dir)),
-        )
-    };
+    let caller = dx_host_env::caller_dir(|name| env::var_os(name));
     match argv.split_first().map(|(mode, rest)| (mode.as_str(), rest)) {
         Some(("diff", rest)) => {
-            for line in diff_mode(rest, &cwd()?)? {
+            for line in diff_mode(rest, &caller)? {
                 writeln!(io::stdout(), "{line}").map_err(|err| err.to_string())?;
             }
             Ok(())
         }
         Some(("relocated", rest)) => {
-            let found = relocated_mode(rest, &cwd()?)?;
+            let found = relocated_mode(rest, &caller)?;
             for line in &found {
                 writeln!(io::stderr(), "{line}").map_err(|err| err.to_string())?;
             }

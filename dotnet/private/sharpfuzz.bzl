@@ -1,8 +1,8 @@
 """SharpFuzz instrumentation and the `<name>` harness plus `<name>_run` runner shared by the .NET fuzz macros."""
 
 load("@rules_dotnet//dotnet/private:providers.bzl", "DotnetAssemblyCompileInfo", "DotnetAssemblyRuntimeInfo")
+load("//core:cells.bzl", "compat_cases")
 load("//core:fuzz.bzl", "dx_fuzz_target")
-load("//core:platform_key.bzl", "only_on")
 load("//core:wrapper.bzl", "dx_private_dep_rule")
 
 visibility(["//csharp/private", "//fsharp/private"])
@@ -11,7 +11,7 @@ SHARPFUZZ = [
     Label("@nuget//sharpfuzz"),
 ]
 
-_SUPPORTED = only_on([Label("@platforms//os:linux"), Label("@platforms//os:macos")])
+_SUPPORTED = select(compat_cases([Label("@platforms//os:linux"), Label("@platforms//os:macos")], "dotnet_fuzz"))
 
 DxSharpFuzzInfo = provider(
     doc = "A target's runtime info with first-party assemblies instrumented by SharpFuzz.",

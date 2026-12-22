@@ -23,8 +23,15 @@ def runtime_reset_scala(version, versions, carried):
         return {}
     return {Label("@rules_scala_config//:scala_version"): others[0] if carried else version}
 
+def unknown_langs(tables, off):
+    """Returns the names in off that tables has no language for."""
+    return [name for name in off if name not in tables]
+
 def runtime_reset_langs(tables, off):
     """Returns the entries of every language in tables that off does not list."""
+    unknown = unknown_langs(tables, off)
+    if unknown:
+        fail("--repo_env=DX_LANG_SETTINGS_OFF takes a comma-separated list of {}, not {}".format(", ".join(sorted(tables)), ", ".join(unknown)))
     return {
         setting: value
         for lang, table in tables.items()

@@ -17,12 +17,16 @@ thread_local! {
     static SNAPSHOT: RefCell<Option<Shared>> = const { RefCell::new(None) };
 }
 
+type IsTranslation = dyn Fn(&Path) -> io::Result<Option<bool>>;
+
 type ReadText = dyn Fn(&Path) -> io::Result<Option<String>>;
+
+type Unread = BTreeMap<String, String>;
 
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct QualityMarks {
     pub found: BTreeSet<String>,
-    pub unread: BTreeMap<String, String>,
+    pub unread: Unread,
 }
 
 enum PackageScope<'src> {
@@ -200,31 +204,63 @@ fn language_marks() -> Vec<(&'static str, Vec<&'static str>)> {
 }
 
 fn without_qt_translations<'path>(
-    root: &Path,
+    tree: &SourceTree,
     paths: &'path [String],
-) -> Result<impl Iterator<Item = &'path str>, PathIoError> {
+    is_translation: &IsTranslation,
+) -> Result<(impl Iterator<Item = &'path str>, Unread), PathIoError> {
     let is_ts = |path: &str| dx_families::has_ts_extension(Path::new(path));
+    let read_failed = |path: &str, source| PathIoError::Read {
+        path: tree.root().join(path),
+        source,
+    };
     let mut has_typescript = false;
-    for rel in paths.iter().filter(|rel| is_ts(rel)) {
-        let path = root.join(rel);
-        match dx_families::is_qt_translation_file(&path) {
-            Ok(true) => {}
-            Ok(false) => {
+    let mut denied: Vec<(&String, io::Error)> = Vec::new();
+    for path in paths.iter().filter(|path| is_ts(path)) {
+        match is_translation(&tree.root().join(path)) {
+            Ok(Some(false)) => {
                 has_typescript = true;
+                denied.clear();
                 break;
             }
-            Err(source) => return Err(PathIoError::Read { path, source }),
+            Ok(Some(true) | None) => {}
+            Err(error) if error.kind() == io::ErrorKind::PermissionDenied => {
+                denied.push((path, error));
+            }
+            Err(error) => return Err(read_failed(path, error)),
         }
     }
-    Ok(paths
+    let unread =
+        untracked_unread(tree, denied).map_err(|(path, error)| read_failed(path, error))?;
+    let kept = paths
         .iter()
         .map(String::as_str)
-        .filter(move |rel| has_typescript || !is_ts(rel)))
+        .filter(move |path| has_typescript || !is_ts(path));
+    Ok((kept, unread))
+}
+
+fn untracked_unread<'path>(
+    tree: &SourceTree,
+    denied: Vec<(&'path String, io::Error)>,
+) -> Result<Unread, (&'path String, io::Error)> {
+    let mut unread = Unread::new();
+    if denied.is_empty() {
+        return Ok(unread);
+    }
+    let tracked = tree.tracked();
+    for (path, error) in denied {
+        if tracked.as_ref().is_none_or(|files| files.contains(path)) {
+            return Err((path, error));
+        }
+        drop(unread.insert(path.clone(), error.to_string()));
+    }
+    Ok(unread)
 }
 
 #[inline]
 pub fn detected_families(tree: &SourceTree) -> Result<BTreeSet<String>, PathIoError> {
-    without_qt_translations(tree.root(), &tree.listing().files).map(families_of)
+    let listing = tree.listing();
+    without_qt_translations(tree, &listing.files, &dx_families::is_qt_translation_file)
+        .map(|(paths, _)| families_of(paths))
 }
 
 #[must_use]
@@ -269,7 +305,9 @@ fn is_named_file(name: &str) -> bool {
 
 #[inline]
 pub fn file_extensions(tree: &SourceTree) -> Result<BTreeSet<String>, PathIoError> {
-    without_qt_translations(tree.root(), &tree.listing().files).map(extensions_of)
+    let listing = tree.listing();
+    without_qt_translations(tree, &listing.files, &dx_families::is_qt_translation_file)
+        .map(|(paths, _)| extensions_of(paths))
 }
 
 fn extensions_of<'path>(paths: impl IntoIterator<Item = &'path str>) -> BTreeSet<String> {
@@ -351,11 +389,12 @@ fn quality_marks_of(tree: &SourceTree, files: &[String]) -> Result<QualityMarks,
         detail: error.to_string(),
     })?;
     let mut marks = content_marks_of(tree, files, &listed_text)?;
-    marks.found.extend(project_quality_marks(
-        without_qt_translations(root, files)?,
-        &module,
-        config.as_ref(),
-    )?);
+    let (paths, unread) =
+        without_qt_translations(tree, files, &dx_families::is_qt_translation_file)?;
+    marks.unread.extend(unread);
+    marks
+        .found
+        .extend(project_quality_marks(paths, &module, config.as_ref())?);
     Ok(marks)
 }
 
@@ -401,16 +440,8 @@ fn content_marks_of(
             .extend(found.into_iter().map(dx_families::yaml_keys_mark));
         pending = rest;
     }
-    if denied.is_empty() {
-        return Ok(marks);
-    }
-    let tracked = tree.tracked();
-    for (path, error) in denied {
-        if tracked.as_ref().is_none_or(|files| files.contains(path)) {
-            return Err(read_error(path)(error));
-        }
-        drop(marks.unread.insert(path.clone(), error.to_string()));
-    }
+    marks.unread =
+        untracked_unread(tree, denied).map_err(|(path, error)| read_error(path)(error))?;
     Ok(marks)
 }
 
@@ -790,15 +821,61 @@ mod tests {
         }
     }
 
+    #[test]
+    fn a_missing_ts_file_does_not_turn_typescript_on() {
+        let dir = workspace(&["da.ts", "de.ts"], false);
+        write(dir.path(), "de.ts", "<!DOCTYPE TS>\n").unwrap();
+        dx_test_git::init_main(dir.path(), dir.path());
+        dx_test_git::commit_all(dir.path(), dir.path(), "init");
+        fs::remove_file(dir.path().join("da.ts")).unwrap();
+        let tree = SourceTree::changing(dir.path());
+        assert!(tree.listing().has("da.ts"));
+        assert!(!detected_families(&tree).unwrap().contains("typescript"));
+        assert!(!file_extensions(&tree).unwrap().contains(".ts"));
+    }
+
+    #[test]
+    fn only_a_tracked_ts_file_it_may_not_read_stops_detection() {
+        let dir = workspace(&["kept.ts"], false);
+        dx_test_git::init_main(dir.path(), dir.path());
+        dx_test_git::commit_all(dir.path(), dir.path(), "init");
+        let tree = SourceTree::changing(dir.path());
+        let denied = io::ErrorKind::PermissionDenied;
+        let other = io::ErrorKind::Other;
+        for (files, kind, want) in [
+            (vec!["left.ts"], denied, Some((false, vec!["left.ts"]))),
+            (vec!["left.ts", "web.ts"], denied, Some((true, vec![]))),
+            (vec!["kept.ts", "web.ts"], denied, Some((true, vec![]))),
+            (vec!["kept.ts"], denied, None),
+            (vec!["left.ts"], other, None),
+        ] {
+            let paths: Vec<String> = files.iter().map(|path| (*path).to_owned()).collect();
+            let found = without_qt_translations(&tree, &paths, &move |path| {
+                if path.ends_with("web.ts") {
+                    return Ok(Some(false));
+                }
+                Err(kind.into())
+            })
+            .map(|(kept, unread)| {
+                let typescript = families_of(kept).contains("typescript");
+                (typescript, unread.into_keys().collect::<Vec<_>>())
+            });
+            let want = want.map(|(typescript, unread)| {
+                (
+                    typescript,
+                    unread.into_iter().map(str::to_owned).collect::<Vec<_>>(),
+                )
+            });
+            assert_eq!(found.ok(), want, "{files:?} {kind:?}");
+        }
+    }
+
     #[cfg(unix)]
     #[test]
     fn a_ts_file_that_cannot_be_read_is_reported() {
-        let dir = workspace(&[], false);
+        let dir = workspace(&[], true);
         std::os::unix::fs::symlink("loop.ts", dir.path().join("loop.ts")).unwrap();
-        let paths = ["loop.ts".to_owned()];
-        let error = without_qt_translations(dir.path(), &paths)
-            .map(families_of)
-            .expect_err("symlink loop");
+        let error = detected_families(&SourceTree::changing(dir.path())).expect_err("symlink loop");
         assert!(error.to_string().contains("loop.ts"), "{error}");
     }
 

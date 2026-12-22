@@ -27,7 +27,7 @@ func WithoutQtTranslations(args language.GenerateArgs, languageName string, rep 
 	files := make([]string, 0, len(args.RegularFiles))
 	ok := true
 	for _, name := range args.RegularFiles {
-		if strings.HasSuffix(name, ".ts") {
+		if strings.EqualFold(filepath.Ext(name), ".ts") {
 			head, err := ReadHead(filepath.Join(args.Dir, filepath.FromSlash(name)), qtTranslationHeadBytes)
 			if err != nil && !errors.Is(err, fs.ErrNotExist) {
 				FailRead(rep.Fail, languageName, args.Rel, name, err)
@@ -43,6 +43,6 @@ func WithoutQtTranslations(args language.GenerateArgs, languageName string, rep 
 }
 
 func isQtTranslation(head []byte) bool {
-	text := bytes.TrimLeft(StripBOM(head), " \t\r\n")
+	text := bytes.TrimLeft(StripBOM(head), " \t\r\n\f")
 	return bytes.HasPrefix(text, []byte("<?xml")) || bytes.HasPrefix(text, []byte("<!DOCTYPE TS"))
 }

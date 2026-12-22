@@ -488,6 +488,7 @@ fn only_linguist_ts_files_are_qt_translations() {
         ("doctype.ts", "<!DOCTYPE TS><TS/>", true),
         ("UPPER.TS", "<!DOCTYPE TS>\n", true),
         ("bom.ts", "\u{feff}\r\n\t <?xml version=\"1.0\"?>\n", true),
+        ("form_feed.ts", "\u{c}<?xml version=\"1.0\"?>\n", true),
         ("app.ts", "const x = `<?xml version=\"1.0\"?>`;\n", false),
         ("empty.ts", "", false),
         ("app.tsx", "<?xml version=\"1.0\"?>\n", false),
@@ -495,11 +496,12 @@ fn only_linguist_ts_files_are_qt_translations() {
     ] {
         let path = scratch.path().join(name);
         std::fs::write(&path, text).expect("write");
-        assert_eq!(is_qt_translation_file(&path).expect("read"), want, "{name}");
+        let found = is_qt_translation_file(&path).expect("read");
+        assert_eq!(found, Some(want), "{name}");
     }
     for name in ["missing.ts", "app.ts/child.ts", "module.ts"] {
         let found = is_qt_translation_file(&scratch.path().join(name));
-        assert!(!found.expect("no file"), "{name}");
+        assert_eq!(found.expect("no file"), None, "{name}");
     }
 }
 

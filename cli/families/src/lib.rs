@@ -638,19 +638,19 @@ pub fn is_qt_translation(path: &Path, head: &[u8]) -> bool {
 }
 
 #[inline]
-pub fn is_qt_translation_file(path: &Path) -> io::Result<bool> {
+pub fn is_qt_translation_file(path: &Path) -> io::Result<Option<bool>> {
     if !has_ts_extension(path) {
-        return Ok(false);
+        return Ok(Some(false));
     }
     let mut head = Vec::new();
     match File::open(path)
         .and_then(|file| file.take(QT_TRANSLATION_HEAD_BYTES).read_to_end(&mut head))
     {
-        Ok(_) => Ok(is_qt_translation(path, &head)),
+        Ok(_) => Ok(Some(is_qt_translation(path, &head))),
         Err(error) if matches!(error.kind(), ErrorKind::NotFound | ErrorKind::NotADirectory) => {
-            Ok(false)
+            Ok(None)
         }
-        Err(_) if path.is_dir() => Ok(false),
+        Err(_) if path.is_dir() => Ok(None),
         Err(error) => Err(error),
     }
 }

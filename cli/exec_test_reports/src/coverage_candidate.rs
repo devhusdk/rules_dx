@@ -124,7 +124,7 @@ pub(super) fn tracked_orphans(
     for path in candidates.into_iter().filter(|path| !used.contains(path)) {
         let translation = dx_families::is_qt_translation_file(&workspace.join(&path))
             .map_err(|error| Unavailable::Failed(format!("cannot read {path}: {error}")))?;
-        if !translation {
+        if translation != Some(true) {
             orphans.push(path);
         }
     }

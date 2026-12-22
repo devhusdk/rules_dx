@@ -19,6 +19,8 @@ func TestWithoutQtTranslations(t *testing.T) {
 		{"xml declaration", map[string]string{"de.ts": xml}, nil, false},
 		{"doctype", map[string]string{"de.ts": "<!DOCTYPE TS><TS></TS>"}, nil, false},
 		{"byte order mark and whitespace", map[string]string{"de.ts": "\ufeff\r\n\t " + xml}, nil, false},
+		{"form feed", map[string]string{"de.ts": "\f" + xml}, nil, false},
+		{"upper case extension", map[string]string{"DE.TS": xml}, nil, false},
 		{"next to TypeScript", map[string]string{"app.ts": "export {};\n", "de.ts": xml, "types.d.ts": "export {};\n"}, []string{"app.ts", "types.d.ts"}, false},
 		{"XML inside TypeScript", map[string]string{"app.ts": "const x = `" + xml + "`;\n"}, []string{"app.ts"}, false},
 		{"empty", map[string]string{"app.ts": ""}, []string{"app.ts"}, false},

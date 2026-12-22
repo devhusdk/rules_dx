@@ -531,6 +531,7 @@ rust_test(
         "//cli/archive:dx_archive",
         "//cli/audit:dx_audit",
         "//cli/ecosystems:dx_ecosystems",
+        "//cli/error:dx_error",
         "//cli/exec_audit:dx_exec_audit",
         "//cli/exec_core:dx_exec_core",
         "//cli/exec_reports:dx_exec_reports",

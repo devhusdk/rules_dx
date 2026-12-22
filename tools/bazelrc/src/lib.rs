@@ -102,7 +102,15 @@ const COVERAGE_FLAGS: [Flag; 6] = [
     ),
 ];
 
-const LINUX_FLAGS: [Flag; 2] = [
+const LINUX_FLAGS: [Flag; 4] = [
+    (
+        "common:linux --action_env=PATH=/bin:/usr/bin",
+        "On Linux, give actions only the system directories, so a program installed in /usr/local/bin cannot change a result.",
+    ),
+    (
+        "common:linux --host_action_env=PATH=/bin:/usr/bin",
+        "On Linux, give host-tool actions that PATH too.",
+    ),
     (
         "common:linux --host_platform=@rules_dx//tools/platforms:host_platform",
         "On Linux, make the host the rules_dx platform of this host, so host and per-platform builds of a target share one configuration.",
@@ -172,7 +180,15 @@ const WINDOWS_FLAGS: [Flag; 6] = [
     ),
 ];
 
-const MACOS_FLAGS: [Flag; 6] = [
+const MACOS_FLAGS: [Flag; 8] = [
+    (
+        "common:macos --action_env=PATH=/bin:/usr/bin",
+        "On macOS, give actions only the system directories, so a Homebrew program in /usr/local/bin cannot change a result.",
+    ),
+    (
+        "common:macos --host_action_env=PATH=/bin:/usr/bin",
+        "On macOS, give host-tool actions that PATH too.",
+    ),
     (
         "common:macos --host_platform=@rules_dx//tools/platforms:host_platform",
         "On macOS, make the host the rules_dx platform of this host too.",
@@ -910,6 +926,24 @@ mod tests {
             zig_cache,
             ["common --repo_env=RULES_ZIG_CACHE_PREFIX=bazel-out/zig-cache"]
         );
+    }
+
+    #[test]
+    fn every_host_fixes_the_path_of_its_actions_to_system_directories() {
+        let flags = rendered_flag_lines(&render("my_dx"));
+        for os in ["linux", "macos", "windows"] {
+            for name in ["action_env", "host_action_env"] {
+                let start = format!("common:{os} --{name}=PATH=");
+                let paths: Vec<&str> = flags
+                    .iter()
+                    .filter_map(|flag| flag.strip_prefix(&start))
+                    .collect();
+                let [path] = paths[..] else {
+                    panic!("{os} sets {name} PATH {} times", paths.len());
+                };
+                assert!(!path.contains("local"), "{os} {name}: {path}");
+            }
+        }
     }
 
     #[test]

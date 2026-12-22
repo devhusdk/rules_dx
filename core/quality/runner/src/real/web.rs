@@ -315,11 +315,7 @@ pub(super) const TOOLS: &[ToolDef] = &[
         run: |backend, call| {
             let tool = call.tool;
             if call.capability != "format" && !tool.upstream_diagnostics.is_empty() {
-                return RealBackend::check_file_family_delegated(
-                    call.tool_id,
-                    tool,
-                    &call.staged.pairs,
-                );
+                return super::delegated::findings(backend, call);
             }
             let format = call.capability == "format";
             let parser = if format { "djlint_format" } else { "djlint" };

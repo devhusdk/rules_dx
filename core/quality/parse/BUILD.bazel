@@ -7,7 +7,10 @@ load("//tools/visibility:visibility.bzl", "VIS_QUALITY")
 
 rust_library(
     name = "quality_parse_lib",
-    srcs = ["src/lib.rs"],
+    srcs = [
+        "src/delegated.rs",
+        "src/lib.rs",
+    ],
     crate_name = "quality_parse",
     crate_root = "src/lib.rs",
     visibility = VIS_QUALITY,
@@ -21,6 +24,7 @@ rust_library(
         "//core/quality/manifest:quality_manifest_lib",
         "//core/quality/notebook:quality_notebook_lib",
         "//core/quality/result:quality_result",
+        "@dx_crates//serde_json",
     ],
 )
 
@@ -28,6 +32,7 @@ rust_test(
     name = "quality_parse_lib_test",
     size = "small",
     srcs = [
+        "src/delegated.rs",
         "src/lib.rs",
         "src/tests.rs",
     ],

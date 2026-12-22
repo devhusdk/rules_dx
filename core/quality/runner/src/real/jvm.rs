@@ -159,7 +159,7 @@ pub(super) const TOOLS: &[ToolDef] = &[
                     let out = backend.run(tool_id, tool, &invocation, scratch)?;
                     parse_child(tool_id, tool_id, out, &strs, scratch.root())
                 } else {
-                    RealBackend::check_fsharplint_delegated(tool_id, tool, pairs)
+                    super::delegated::findings(backend, call)
                 }
             }
         },

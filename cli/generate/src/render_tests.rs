@@ -114,13 +114,18 @@ fn tool_config_targets(out: &BTreeMap<String, Vec<u8>>) -> BTreeMap<String, Tool
 }
 
 #[derive(Debug, PartialEq, Eq)]
-struct Policy {
+pub(super) struct Policy {
     disabled: Vec<String>,
-    families: BTreeMap<String, BTreeMap<String, Vec<String>>>,
+    pub(super) families: BTreeMap<String, BTreeMap<String, Vec<String>>>,
 }
 
 fn generated_policy(out: &BTreeMap<String, Vec<u8>>) -> Policy {
-    let build = starlark(out, ".dx/BUILD.bazel");
+    policy_in(&text(out, ".dx/BUILD.bazel"))
+}
+
+pub(super) fn policy_in(build: &str) -> Policy {
+    let build = ModuleFile::parse_build(build)
+        .unwrap_or_else(|error| panic!(".dx/BUILD.bazel parses: {error}"));
     let call = build
         .calls_named("dx_generated_policy")
         .find(|call| call.str("name") == Some("policy"))
@@ -581,7 +586,7 @@ fn a_root_native_file_is_bound_for_every_formatter_and_linter() {
 }
 
 #[test]
-fn policy_families_reads_back_the_rendered_selection() {
+fn the_policy_target_lists_the_selected_tools_of_each_family() {
     for name in [
         "python",
         "no_dx_toml",
@@ -599,45 +604,35 @@ fn policy_families_reads_back_the_rendered_selection() {
                 case.families.contains(*id)
             })
             .map(|(id, family)| {
-                let capabilities = [
+                let all = [
                     ("audit", &family.audit),
                     ("format", &family.format),
                     ("lint", &family.lint),
                     ("typecheck", &family.typecheck),
-                ]
-                .into_iter()
-                .filter(|entry| {
-                    let tools = &entry.1;
-                    !tools.is_empty()
-                })
-                .map(|(key, tools)| (key.to_owned(), tools.clone()))
-                .collect();
-                (id.clone(), capabilities)
+                ];
+                let mut fields: BTreeMap<String, Vec<String>> = all
+                    .iter()
+                    .filter(|entry| !entry.1.is_empty())
+                    .map(|entry| (entry.0.to_owned(), entry.1.clone()))
+                    .collect();
+                let off: Vec<String> = all
+                    .iter()
+                    .filter(|entry| entry.1.is_empty())
+                    .map(|entry| entry.0.to_owned())
+                    .collect();
+                if !off.is_empty() {
+                    fields.insert("disabled".to_owned(), off);
+                }
+                (id.clone(), fields)
             })
             .collect();
         assert!(!expected.is_empty(), "{name}");
-        let build = text(&rendered(&case), ".dx/BUILD.bazel");
-        assert_eq!(crate::policy_families(&build), expected, "{name}");
+        assert_eq!(
+            generated_policy(&rendered(&case)).families,
+            expected,
+            "{name}"
+        );
     }
-}
-
-#[test]
-fn policy_families_survives_odd_input() {
-    assert!(crate::policy_families("").is_empty());
-    assert!(crate::policy_families("dx_generated_policy(\n    name = \"policy\",\n)\n").is_empty());
-    assert!(crate::policy_families("    families = {},\n").is_empty());
-    assert!(crate::policy_families("    families = {\"python\": [\n").is_empty());
-    let one_line = "families = {\"javascript\": {\"lint\": [\"eslint\", \"typos\"], \"disabled\": [\"typecheck\"]}},";
-    assert_eq!(
-        crate::policy_families(one_line),
-        BTreeMap::from([(
-            "javascript".to_owned(),
-            BTreeMap::from([(
-                "lint".to_owned(),
-                vec!["eslint".to_owned(), "typos".to_owned()]
-            )])
-        )])
-    );
 }
 
 #[test]

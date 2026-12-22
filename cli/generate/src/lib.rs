@@ -198,70 +198,6 @@ impl Tool {
     }
 }
 
-enum Value {
-    Dict(Vec<(String, Self)>),
-    List(Vec<Self>),
-    Str(String),
-}
-
-struct Literal<'input> {
-    rest: &'input str,
-}
-
-impl Literal<'_> {
-    fn eat(&mut self, token: char) -> bool {
-        loop {
-            self.rest = self.rest.trim_start();
-            let Some(comment) = self.rest.strip_prefix('#') else {
-                break;
-            };
-            self.rest = comment.split_once('\n').map_or("", |(_, rest)| rest);
-        }
-        match self.rest.strip_prefix(token) {
-            Some(rest) => {
-                self.rest = rest;
-                true
-            }
-            None => false,
-        }
-    }
-
-    fn value(&mut self) -> Option<Value> {
-        if self.eat('"') {
-            let (text, rest) = self.rest.split_once('"')?;
-            self.rest = rest;
-            return Some(Value::Str(text.to_owned()));
-        }
-        if self.eat('[') {
-            let mut items = Vec::new();
-            while !self.eat(']') {
-                items.push(self.value()?);
-                if !self.eat(',') {
-                    return self.eat(']').then_some(Value::List(items));
-                }
-            }
-            return Some(Value::List(items));
-        }
-        if self.eat('{') {
-            let mut fields = Vec::new();
-            while !self.eat('}') {
-                let Value::Str(key) = self.value()? else {
-                    return None;
-                };
-                if !self.eat(':') {
-                    return None;
-                }
-                fields.push((key, self.value()?));
-                if !self.eat(',') {
-                    return self.eat('}').then_some(Value::Dict(fields));
-                }
-            }
-            return Some(Value::Dict(fields));
-        }
-        None
-    }
-}
-
 #[must_use]
 #[inline]
 pub fn base_path(config: &ToolConfig) -> Option<String> {
@@ -556,46 +492,6 @@ fn dx_build(
     }
     text.push_str(")\n");
     text
-}
-
-#[must_use]
-#[inline]
-pub fn policy_families(text: &str) -> BTreeMap<String, BTreeMap<String, Vec<String>>> {
-    let Some(rest) = text
-        .find("families = {")
-        .and_then(|start| text.get(start + "families = ".len()..))
-    else {
-        return BTreeMap::new();
-    };
-    let mut literal = Literal { rest };
-    let Some(Value::Dict(families)) = literal.value() else {
-        return BTreeMap::new();
-    };
-    families
-        .into_iter()
-        .filter_map(|(family, fields)| {
-            let Value::Dict(fields) = fields else {
-                return None;
-            };
-            let capabilities = fields
-                .into_iter()
-                .filter_map(|(capability, tools)| match tools {
-                    Value::List(tools) if capability != "disabled" => Some((
-                        capability,
-                        tools
-                            .into_iter()
-                            .filter_map(|tool| match tool {
-                                Value::Str(tool) => Some(tool),
-                                Value::List(_) | Value::Dict(_) => None,
-                            })
-                            .collect(),
-                    )),
-                    Value::Str(_) | Value::List(_) | Value::Dict(_) => None,
-                })
-                .collect();
-            Some((family, capabilities))
-        })
-        .collect()
 }
 
 fn bazelrc(

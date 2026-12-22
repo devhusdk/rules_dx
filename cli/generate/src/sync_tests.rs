@@ -3,6 +3,7 @@ use std::thread;
 use dx_test_scratch::{TempDir, read_file, tempdir, write};
 
 use super::*;
+use crate::render_tests::policy_in;
 
 const DX_TOML: &str = "";
 const RUFF_BASE: &str = ".dx/config/ruff/base.toml";
@@ -112,7 +113,7 @@ fn editing_dx_toml_rerenders() {
 }
 
 fn runs_typecheck(root: &Path) -> bool {
-    crate::policy_families(&read_file(root, ".dx/BUILD.bazel"))["python"].contains_key("typecheck")
+    policy_in(&read_file(root, ".dx/BUILD.bazel")).families["python"].contains_key("typecheck")
 }
 
 #[test]

@@ -1,7 +1,7 @@
 use crate::Env;
 use crate::run::{
     DeployRun, OwnerGate, PUBLISH_CHILD_ENV_KEEP, PUBLISH_TIMEOUT, deploy_build_mode, exit_text,
-    pages_redact, placeholder_refusal, resolve_version, scrubbed_command,
+    pages_redact, resolve_version, scrubbed_command,
 };
 use crate::stage::copy_verified;
 use core::error;
@@ -199,20 +199,11 @@ fn helm_credentials(
     if !OwnerGate::requested(var) {
         return Ok(None);
     }
-    if let Some(error) = placeholder_refusal("helm_chart_deploy", version) {
-        drop(writeln!(io::stderr(), "{error}"));
-        return Err(1);
-    }
-    match HELM_GATE.authorize(var) {
-        Ok(secrets) => Ok(Some((
-            secrets.get("OCI_API_USER").to_owned(),
-            secrets.get("OCI_API_TOKEN").to_owned(),
-        ))),
-        Err(error) => {
-            drop(writeln!(io::stderr(), "{error}"));
-            Err(1)
-        }
-    }
+    let secrets = HELM_GATE.live_secrets(var, Some(version)).ok_or(1)?;
+    Ok(Some((
+        secrets.get("OCI_API_USER").to_owned(),
+        secrets.get("OCI_API_TOKEN").to_owned(),
+    )))
 }
 
 fn helm_push(

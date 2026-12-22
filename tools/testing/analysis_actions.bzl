@@ -76,10 +76,7 @@ def _shard_argv_impl(ctx):
     return analysistest.end(env)
 
 def shard_argv_test(mnemonic, writer, group):
-    """Makes an analysis test of the one shard-writer action a plan target runs.
-
-    Entries are compared as a multiset: the writer validates them by logical path, so their order is not part of the contract.
-    """
+    """Makes an analysis test of the one shard-writer action a plan target runs, comparing its entries in any order."""
     return analysistest.make(
         _shard_argv_impl,
         attrs = {

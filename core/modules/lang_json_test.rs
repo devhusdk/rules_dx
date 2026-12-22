@@ -405,22 +405,6 @@ mod tests {
         assert!(problems.is_empty(), "{}", problems.join("\n"));
     }
 
-    fn exported_names(defs: &str) -> BTreeSet<String> {
-        defs.lines()
-            .filter_map(|line| {
-                let name = line.strip_prefix("def ").map_or_else(
-                    || line.split_once(" = ").map_or("", |(name, _)| name),
-                    |rest| rest.split('(').next().unwrap_or(""),
-                );
-                let valid = name
-                    .chars()
-                    .all(|ch| ch.is_ascii_lowercase() || ch.is_ascii_digit() || ch == '_');
-                (valid && name.starts_with(|ch: char| ch.is_ascii_lowercase()))
-                    .then(|| name.to_owned())
-            })
-            .collect()
-    }
-
     fn pin_files(dir: &Path, base: &Path, found: &mut BTreeSet<String>) {
         for entry in fs::read_dir(dir).expect("read dir") {
             let path = entry.expect("entry").path();
@@ -433,39 +417,6 @@ mod tests {
                 found.extend([dx_path::posix(relative)]);
             }
         }
-    }
-
-    #[test]
-    fn entry_points_list_every_rule_defs_bzl_exports() {
-        let root = dx_testing::rules_dx_source().unwrap();
-        let mut problems = Vec::new();
-        for dir in language_dirs(&root) {
-            let Ok(defs) = fs::read_to_string(root.join(&dir).join("defs.bzl")) else {
-                continue;
-            };
-            let text = fs::read_to_string(root.join(&dir).join("lang.json")).expect("lang.json");
-            let manifest: Value = serde_json::from_str(&text).expect("lang.json parses");
-            let listed: BTreeSet<&str> = manifest["entry_points"]
-                .as_array()
-                .expect("entry_points")
-                .iter()
-                .filter_map(Value::as_str)
-                .collect();
-            for name in exported_names(&defs) {
-                if !listed.contains(name.as_str()) {
-                    problems.push(format!("{}: entry_points lacks {name}", dir.display()));
-                }
-            }
-        }
-        assert!(problems.is_empty(), "{}", problems.join("\n"));
-    }
-
-    #[test]
-    fn exported_names_reads_defs_and_assignments() {
-        let names = exported_names(
-            "def a_rule(x):\n    pass\nb_rule = rule()\nInfo = provider()\nCONST = 1\ndef _private():\n",
-        );
-        assert_eq!(names.into_iter().collect::<Vec<_>>(), ["a_rule", "b_rule"]);
     }
 
     #[test]

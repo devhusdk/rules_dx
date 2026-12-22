@@ -2,9 +2,8 @@ use super::dep_edit;
 use super::update_version::report_pending;
 use dx_ecosystems::UpdateSet;
 use dx_error::DxError;
-use dx_exec_core::common::{
-    CODE_ADD_DECLARED, CODE_UPDATE_WIDEN_FAILED, operational, report_dx_error,
-};
+use dx_error::code::ErrorCode;
+use dx_exec_core::common::{CODE_ADD_DECLARED, operational, report_dx_error};
 use dx_path_resolve::workspace;
 use dx_plan::args::Invocation;
 use dx_plan::resolve::QueryRunner;
@@ -20,7 +19,7 @@ const ADD_VERB: dep_edit::EditVerb = dep_edit::EditVerb {
     command: "update",
     noun: "add",
     notice_code: CODE_ADD_DECLARED,
-    failure_code: CODE_UPDATE_WIDEN_FAILED,
+    failure_code: ErrorCode::UpdateWidenFailed,
     noop_note: "pinned module lock; no-op success; the sum file is not refreshed",
 };
 
@@ -46,7 +45,7 @@ pub(super) fn add_missing(
         err,
     } = io;
     if update.set() == UpdateSet::GithubActions {
-        return operational(invocation, out, err, CODE_UPDATE_WIDEN_FAILED, missing);
+        return operational(invocation, out, err, ErrorCode::UpdateWidenFailed, missing);
     }
     let request = AddRequest::from_request(update);
     let applies = invocation.applies();
@@ -72,7 +71,7 @@ pub(super) fn add_missing(
                 invocation.output,
                 out,
                 err,
-                CODE_UPDATE_WIDEN_FAILED,
+                ErrorCode::UpdateWidenFailed,
                 &error,
             );
         }

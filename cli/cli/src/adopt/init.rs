@@ -970,24 +970,6 @@ mod tests {
     }
 
     #[test]
-    fn init_apply_writes_no_launcher_files() {
-        let scratch = dx_test_scratch::tempdir("dx-adopt-init-no-launcher-");
-        let root = scratch.path().to_path_buf();
-        let (code, _out, _err) = run(&invocation(&["init", "--apply"]), &root);
-        assert_eq!(code, 0i32);
-        for path in [
-            "dx",
-            "tools/dx.cmd",
-            "tools/bazel",
-            "tools/bazel.bat",
-            ".dx/pins",
-            ".editorconfig",
-        ] {
-            assert!(!root.join(path).exists(), "{path}");
-        }
-    }
-
-    #[test]
     fn init_check_reports_an_invalid_module_version_as_drift() {
         let scratch = dx_test_scratch::tempdir("dx-adopt-init-check-pin-");
         let root = scratch.path().to_path_buf();

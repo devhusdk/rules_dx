@@ -74,6 +74,7 @@ go_test(
     },
     deps = [
         "//gazelle/common/fixture",
+        "//gazelle/common/treetest",
         "@com_github_bazelbuild_buildtools//build",
     ],
 )

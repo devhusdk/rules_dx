@@ -2,7 +2,9 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use crate::util::{Captured, Failure, Outcome, apks_in, capture, reject, scratch_beside, usage};
+use dx_error::tool::{Failure, Outcome, reject, usage};
+
+use crate::util::{Captured, apks_in, capture, scratch_beside};
 
 pub(crate) const PREFIX: &str = "dx-android-apk-set";
 

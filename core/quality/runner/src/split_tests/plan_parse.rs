@@ -7,7 +7,7 @@ use super::tools::{MISSPELLING, RUFF, TYPOS};
 use alloc::collections::BTreeMap;
 use quality_exec::schema::{
     CleanReport, Convergence, FILE_DIRS, FILES, ParsePlan, ParseStage, Plan, Run, Runfiles,
-    SCRATCH, SCRATCH_JSON,
+    SCRATCH, SCRATCH_JSON, SCRATCH_URL,
 };
 use serde_json::json;
 use std::fs;
@@ -272,9 +272,12 @@ fn parse_rejects_a_capture_for_other_arguments() {
     let fixture = tool_fixture(&qmllint, "lint", "import QtQuick\nItem {}\n");
     let capture = capture(vec![run(vec!["check".to_owned()], 0i32, Vec::new())]);
     let error = parsed(&fixture, &capture).unwrap_err();
+    let file = scratch_path(SCRATCH, qmllint.file);
     assert_eq!(
         error,
-        r#"pipeline failed: tool execution failed for qmllint: capture ran ["check"] where the parser expects ["-W", "0", "--json", "-", "--ignore-settings", "${scratch}/app/Main.qml"] (shard core)"#
+        format!(
+            r#"pipeline failed: tool execution failed for qmllint: capture ran ["check"] where the parser expects ["-W", "0", "--json", "-", "--ignore-settings", {file:?}] (shard core)"#
+        )
     );
 }
 
@@ -288,9 +291,12 @@ fn parse_rejects_an_unparsed_run() {
     };
     let capture = capture(vec![clean, stray]);
     let error = parsed(&fixture, &capture).unwrap_err();
+    let file = scratch_path(SCRATCH, "a.toml");
     assert_eq!(
         error,
-        r#"pipeline failed: invalid tool output for //pkg:src: capture run ["lint", "--colors=never", "--no-auto-config", "--schema", "${scratch_url}/dx-taplo-lint/schema.json", "${scratch}/a.toml"] was never parsed (shard core)"#
+        format!(
+            r#"pipeline failed: invalid tool output for //pkg:src: capture run ["lint", "--colors=never", "--no-auto-config", "--schema", "{SCRATCH_URL}/dx-taplo-lint/schema.json", {file:?}] was never parsed (shard core)"#
+        )
     );
 }
 
@@ -300,9 +306,12 @@ fn parse_rejects_a_run_captured_twice() {
     let clean = staged_run(&fixture, 0i32, Vec::new());
     let capture = capture(vec![clean.clone(), clean]);
     let error = parsed(&fixture, &capture).unwrap_err();
+    let file = scratch_path(SCRATCH, "a.toml");
     assert_eq!(
         error,
-        r#"pipeline failed: tool execution failed for taplo: capture run ["lint", "--colors=never", "--no-auto-config", "--schema", "${scratch_url}/dx-taplo-lint/schema.json", "${scratch}/a.toml"] repeats a check of step 0 (shard core)"#
+        format!(
+            r#"pipeline failed: tool execution failed for taplo: capture run ["lint", "--colors=never", "--no-auto-config", "--schema", "{SCRATCH_URL}/dx-taplo-lint/schema.json", {file:?}] repeats a check of step 0 (shard core)"#
+        )
     );
 }
 
@@ -504,9 +513,12 @@ fn parse_rejects_a_batch_that_checks_none_of_the_files() {
     stray.convergence = Convergence::Stable;
     stray.rounds = 1;
     let error = parsed(&fixture, &stray).unwrap_err();
+    let file = scratch_path(SCRATCH, "c.txt");
     assert_eq!(
         error,
-        r#"pipeline failed: tool execution failed for typos: capture run ["--isolated", "--format", "json", "--", "${scratch}/c.txt"] checks c.txt, which is not a file of the stage (shard core)"#
+        format!(
+            r#"pipeline failed: tool execution failed for typos: capture run ["--isolated", "--format", "json", "--", {file:?}] checks c.txt, which is not a file of the stage (shard core)"#
+        )
     );
 }
 
@@ -626,7 +638,7 @@ fn rustfmt_plans_one_spawn_with_its_base_and_placeholders() {
     let stage = &planned.stages[0];
     assert_eq!(stage.check_budget, None);
     let fix = stage.fix.as_ref().unwrap();
-    let staged_config = format!("{SCRATCH}/rustfmt.toml");
+    let staged_config = scratch_path(SCRATCH, "rustfmt.toml");
     let base = [
         "external/rustfmt/rustfmt",
         "--edition",

@@ -25,24 +25,8 @@ package(default_visibility = ["//:__subpackages__"])
 exports_files([
     "consumer/consumer.BUILD.bazel",
     "consumer/lib.rs",
-    "inventory_texts.bzl",
     "notice_demo_a.txt",
-    "notice_demo_b.txt",
-    "notice_demo_inventory.txt",
-    "notice_shared/cargo/shared/LICENSE",
-    "notice_shared/npm/shared/LICENSE",
-    "notice_shared_inventory.txt",
     "pins.json",
-    "src/bin_bcr_ledger.rs",
-    "src/bin_bump_version.rs",
-    "src/bin_docs_archive.rs",
-    "src/bin_notice_tool.rs",
-    "src/bin_publish_dry_run_check.rs",
-    "src/bin_release_cell.rs",
-    "src/bin_release_deploy_tool.rs",
-    "src/bin_release_driver.rs",
-    "src/bin_release_tool.rs",
-    "src/bin_source_archive.rs",
 ])
 
 rust_library(
@@ -77,6 +61,7 @@ rust_library(
         "//cli/error:dx_error",
         "//cli/fingerprint:dx_fingerprint",
         "//cli/generate:dx_generate",
+        "//cli/path:dx_path",
         "//cli/process_core:dx_process_core",
         "//cli/sbom:dx_sbom",
         "//deploy/private:dx_deploy_tools",
@@ -228,6 +213,7 @@ rust_test(
         "//cli/fingerprint:dx_fingerprint",
         "//cli/generate:dx_generate",
         "//cli/module_bazel:dx_module_bazel",
+        "//cli/path:dx_path",
         "//cli/process_core:dx_process_core",
         "//cli/sbom:dx_sbom",
         "//cli/sbom/schema:dx_sbom_schema",
@@ -581,8 +567,6 @@ rust_test(
     ],
 )
 
-exports_files(["Cargo.toml"])
-
 matrix_unit_tests(name = "matrix_unit")
 
 inventory_unit_tests(name = "inventory_unit")
@@ -615,9 +599,13 @@ inventory_file_tests(
 inventory_file_tests(
     name = "release_tool_inventory_test",
     absent = [
+        "allocative",
         "dx_audit",
         "dx_release_tools",
+        "lsp-types",
+        "pagable",
         "serde_derive",
+        "starlark_map",
     ],
     app = ":release_tool",
     present = [

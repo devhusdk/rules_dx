@@ -1,4 +1,5 @@
 use super::{Invocation, OsString, Path, assemble, fixed, invocation, optional_flag};
+use quality_exec_schema::file_url;
 
 const BUILDIFIER_CHECK_ARGS: &[&str] = &["--mode=check", "--format=json", "--lint=warn"];
 
@@ -106,7 +107,10 @@ pub fn taplo_lint(
     config: Option<&Path>,
     scratch_root: &Path,
 ) -> Invocation {
-    let schema = taplo_lint_schema_url(scratch_root);
+    let schema = format!(
+        "{}/{TAPLO_LINT_SCHEMA_REL}",
+        file_url(&scratch_root.to_string_lossy())
+    );
     optional_flag(
         binary,
         TAPLO_LINT_BASE,
@@ -116,16 +120,6 @@ pub fn taplo_lint(
         files,
         "",
     )
-}
-
-fn taplo_lint_schema_url(scratch_root: &Path) -> String {
-    let path = scratch_root.join(TAPLO_LINT_SCHEMA_REL);
-    let path = path.to_string_lossy();
-    if path.starts_with('/') {
-        format!("file://{path}")
-    } else {
-        format!("file:///{path}")
-    }
 }
 
 #[must_use]

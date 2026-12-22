@@ -8,6 +8,8 @@ load("//cc/private/toolchain/msvc:exec.bzl", "MSVC_EXEC_ONLY")
 load("//core:platform_analysistest.bzl", "platform_analysistest", "platform_target_test")
 load("//core:platform_key.bzl", "platform_constraints")
 
+visibility(["//cc/tests/fixtures/hello", "//cc/tests/fixtures/msvc_shared", "//cc/tests/msvc_cross"])
+
 _COMPILER = str(Label("//cc:compiler"))
 
 def _actions(env, mnemonics):

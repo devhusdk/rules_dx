@@ -1,6 +1,6 @@
 use crate::edit::request::EditError;
 use crate::edit::request::UpdateRequest;
-use crate::edit::request::UpdateSet;
+use dx_ecosystems::UpdateSet;
 
 #[test]
 fn parses_single_requirement_shapes() {

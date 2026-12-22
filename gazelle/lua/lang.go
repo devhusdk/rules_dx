@@ -2,7 +2,9 @@ package lua
 
 import (
 	"os"
+	"path"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 
@@ -71,7 +73,19 @@ const benchKind = "lua_bench"
 
 func isSupported(name string) bool { return common.HasExt(name, SupportedExts) }
 
-func claimedByBinary(f *rule.File) map[string]bool {
+func mainOf(r *rule.Rule, files []string) string {
+	if main := r.AttrString("main"); main != "" {
+		return main
+	}
+	srcs := r.AttrStrings("srcs")
+	named := path.Base(r.Name()) + sourceExt
+	if len(srcs) != 1 || slices.Contains(files, named) {
+		return named
+	}
+	return srcs[0]
+}
+
+func claimedByBinary(f *rule.File, files []string) map[string]bool {
 	claimed := make(map[string]bool)
 	if f == nil {
 		return claimed
@@ -80,11 +94,7 @@ func claimedByBinary(f *rule.File) map[string]bool {
 		if r.Kind() != BinaryKind && r.Kind() != benchKind {
 			continue
 		}
-		main := r.AttrString("main")
-		if main == "" {
-			main = r.Name() + ".lua"
-		}
-		claimed[main] = true
+		claimed[mainOf(r, files)] = true
 		for _, src := range r.AttrStrings("srcs") {
 			claimed[src] = true
 		}
@@ -93,7 +103,7 @@ func claimedByBinary(f *rule.File) map[string]bool {
 }
 
 func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, rep common.Reporter) language.GenerateResult {
-	binary := claimedByBinary(args.File)
+	binary := claimedByBinary(args.File, args.RegularFiles)
 	var srcs, tests []string
 	for _, name := range args.RegularFiles {
 		switch {
@@ -124,8 +134,13 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 	if len(srcs) > 0 {
 		claimants = append(claimants, common.Claimant{Name: libName, Source: args.Rel, Kind: LibraryKind})
 	}
+	handwritten := handwrittenTests(args.File, args.RegularFiles)
 	testNames := make(map[string]string, len(tests))
 	for _, src := range tests {
+		if r := handwritten[src]; r != nil {
+			testNames[src] = r.Name()
+			continue
+		}
 		name, err := TestTargetName(src)
 		if err != nil {
 			rep.Fail(common.InPackage(args.Rel), "%s: %s: %v", languageName, args.Rel, err)
@@ -147,12 +162,17 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 	}
 	for _, src := range tests {
 		r := rule.NewRule(TestKind, testNames[src])
-		r.SetAttr("main", src)
-		if handwritten := handwrittenTest(args.File, src); handwritten == nil {
+		if existing := handwritten[src]; existing == nil {
 			common.SizeSmall(r)
+			r.SetAttr("main", src)
 			r.SetAttr("srcs", []string{src})
-		} else if srcs := handwritten.AttrStrings("srcs"); len(srcs) > 0 {
-			r.SetAttr("srcs", srcs)
+		} else {
+			if existing.Attr("main") != nil {
+				r.SetAttr("main", src)
+			}
+			if srcs := existing.AttrStrings("srcs"); len(srcs) > 0 {
+				r.SetAttr("srcs", srcs)
+			}
 		}
 		result.Gen = append(result.Gen, r)
 		result.Imports = append(result.Imports, common.WrapImportSet(common.ReadImports(args, languageName, []string{src}, ParseImports, rep)))
@@ -164,16 +184,21 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 	return common.MergeStaleOwned(args.File, result, kinds, ownsStale(args, libName))
 }
 
-func handwrittenTest(f *rule.File, main string) *rule.Rule {
+func handwrittenTests(f *rule.File, files []string) map[string]*rule.Rule {
+	byMain := make(map[string]*rule.Rule)
 	if f == nil {
-		return nil
+		return byMain
 	}
 	for _, r := range f.Rules {
-		if r.Kind() == TestKind && r.AttrString("main") == main {
-			return r
+		if r.Kind() != TestKind {
+			continue
+		}
+		main := mainOf(r, files)
+		if byMain[main] == nil {
+			byMain[main] = r
 		}
 	}
-	return nil
+	return byMain
 }
 
 func ownsStale(args language.GenerateArgs, libName string) func(*rule.Rule) bool {

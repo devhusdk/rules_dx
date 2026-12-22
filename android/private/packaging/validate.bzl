@@ -5,30 +5,40 @@ load(":repos.bzl", "abi_errors", "app_id_errors")
 
 visibility(["//android/tests"])
 
-def rust_android_apk_errors(apk_name, app_id, abis, api_level, version_code):
+def min_os_errors(min_os):
+    """Returns one error string per rejected min_os entry."""
+    errors = ["android_apk: min_os names '" + os + "': want android" for os in min_os if os != "android"]
+    level = min_os.get("android")
+    if level == None:
+        return errors
+    if not level.isdigit():
+        errors.append("android_apk: min_os '" + level + "' is not an Android API level")
+    elif int(level) < api_floor():
+        errors.append("android_apk: min_os " + level + " is below " + str(api_floor()))
+    return errors
+
+def android_apk_errors(apk_name, app_id, abis, min_os, version_code):
     """Returns one error string per rejected application package selection."""
     errors = []
     if apk_name == "":
-        errors.append("android_rust_apk: name must not be empty")
+        errors.append("android_apk: name must not be empty")
     errors.extend(app_id_errors(app_id))
     errors.extend(abi_errors(abis))
     if len(abis) == 0:
-        errors.append("android_rust_apk: platforms must name at least one ABI")
-    if api_level != 0 and api_level < api_floor():
-        errors.append("android_rust_apk: api_level " + str(api_level) + " is below " + str(api_floor()))
+        errors.append("android_apk: platforms must name at least one ABI")
+    errors.extend(min_os_errors(min_os))
     if version_code <= 0:
-        errors.append("android_rust_apk: version_code " + str(version_code) + " must be positive")
+        errors.append("android_apk: version_code " + str(version_code) + " must be positive")
     return errors
 
-def android_apk_manifest_errors(app_id, api_level, version_code, activity):
+def android_apk_manifest_errors(app_id, min_os, version_code, activity):
     """Returns one error string per rejected generated-manifest selection."""
     errors = list(app_id_errors(app_id))
-    if api_level != 0 and api_level < api_floor():
-        errors.append("android_rust_apk: api_level " + str(api_level) + " is below " + str(api_floor()))
+    errors.extend(min_os_errors(min_os))
     if version_code <= 0:
-        errors.append("android_rust_apk: version_code " + str(version_code) + " must be positive")
+        errors.append("android_apk: version_code " + str(version_code) + " must be positive")
     if activity == "":
-        errors.append("android_rust_apk: activity must not be empty")
+        errors.append("android_apk: activity must not be empty")
     return errors
 
 KNOWN_SCHEMES = ["v1", "v2", "v3", "v4"]
@@ -51,7 +61,7 @@ def android_release_sign_errors(schemes, min_sdk):
 
 def android_aab_check_errors(abis, resources):
     """Returns one error string per rejected App Bundle check selection."""
-    errors = ["android_check: " + e.removeprefix("android_rust_apk: ") for e in abi_errors(abis)]
+    errors = ["android_check: " + e.removeprefix("android_apk: ") for e in abi_errors(abis)]
     for resource in resources:
         parts = resource.split("/")
         if len(parts) != 2 or parts[0] == "" or parts[1] == "":

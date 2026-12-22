@@ -12,23 +12,19 @@ _PROJECT = LOCK_REGISTRY["julia"]["manifest"]
 
 TOOLS = {
     "jet": {
-        "engine": "split",
         "fallback": "@rules_dx//config:tool_jet_default",
         "kind": "setting",
         "resources": "heavy",
         "shard": "julia",
-        "split_typecheck": True,
     },
     "julialint": {
         "config": real_config_flag("//config:config_julialint"),
-        "engine": "split",
         "fallback": "@rules_dx//config:tool_julialint_default",
         "kind": "setting",
         "resources": "medium",
         "shard": "julia",
     },
     "julia_format": {
-        "engine": "split",
         "kind": "setting",
         "resources": "medium",
         "shard": "julia",

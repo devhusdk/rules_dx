@@ -8,8 +8,9 @@ runs:
   using: composite
   steps:
     - name: Report the background disk cleanup
+      if: ${{ runner.os != 'Windows' }}
       shell: bash
       env:
         ACTION_PATH: ${{ github.action_path }}
         ON_FAILURE: ${{ inputs.on-failure }}
-      run: bash "$(cygpath -u "$ACTION_PATH" 2>/dev/null || echo "$ACTION_PATH")/report.sh" "$ON_FAILURE"
+      run: bash "$ACTION_PATH/report.sh" "$ON_FAILURE"

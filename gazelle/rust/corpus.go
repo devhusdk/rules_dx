@@ -479,7 +479,7 @@ func indexForeignCorpus(c *config.Config) (map[string]map[string]bool, error) {
 		if err != nil {
 			return fmt.Errorf("rust: cannot read %s: %w", name, err)
 		}
-		if !bytes.Contains(data, []byte("_corpus(")) && !bytes.Contains(data, []byte("\"corpus_")) {
+		if !bytes.Contains(data, []byte("\"corpus_")) {
 			return nil
 		}
 		file, err := rule.LoadData(name, "", data)
@@ -487,11 +487,7 @@ func indexForeignCorpus(c *config.Config) (map[string]map[string]bool, error) {
 			return nil
 		}
 		for _, r := range file.Rules {
-			if r.Kind() == corpusKind {
-				if !isGeneratedCorpusName(r.Name()) {
-					continue
-				}
-			} else if !strings.HasSuffix(r.Kind(), "_corpus") {
+			if r.Kind() != corpusKind || !isGeneratedCorpusName(r.Name()) {
 				continue
 			}
 			for _, attr := range r.AttrKeys() {

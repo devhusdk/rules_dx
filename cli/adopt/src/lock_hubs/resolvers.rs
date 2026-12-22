@@ -36,7 +36,7 @@ pub fn resolver_sets(tree: &SourceTree) -> Result<Vec<ResolverSet>, AdoptError> 
         if dependency_sets::flutter_pub_set(root, set.ecosystem, &set.manifests) {
             continue;
         }
-        let dir = dependency_sets::manifest_dir(&set.manifests);
+        let dir = set.dir();
         if root_match(&root.join(&dir), &hub.manifest).is_some() {
             out.push(ResolverSet {
                 dir,

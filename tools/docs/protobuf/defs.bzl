@@ -4,7 +4,7 @@ load("@protobuf//bazel/common:proto_info.bzl", "ProtoInfo")
 load("//cli/exec_os:defs.bzl", "ExecOsInfo")
 load("//core:platform_key.bzl", "path_list_separator")
 load("//core:rlocation.bzl", "file_path", "repo_relative_path")
-load("//tools/docs/ir:shard.bzl", "DocsShardInfo")
+load("//tools/docs/ir:shard.bzl", "DocsShardInfo", "extract_shard_action")
 
 visibility(["//..."])
 
@@ -42,25 +42,12 @@ def protobuf_shard_action(ctx, proto_info, protoc, windows, package, stem, extra
         progress_message = "Reading Protobuf docs for %{label}",
     )
 
-    shard = ctx.actions.declare_file(stem + ".ir.pb")
-    extract = ctx.actions.args()
-    extract.add("protobuf_extract")
-    extract.add("--descriptor", descriptor)
-    extract.add("--package", package)
-    extract.add("--out", shard)
+    flags = [("--descriptor", descriptor), ("--package", package)]
     for name, src in zip(names, sources):
-        extract.add("--src", name + "=" + repo_relative_path(src.short_path))
+        flags.append(("--src", name + "=" + repo_relative_path(src.short_path)))
         if not src.is_source:
-            extract.add("--generated", name)
-    ctx.actions.run(
-        executable = extract_tool,
-        arguments = [extract],
-        inputs = [descriptor],
-        outputs = [shard],
-        mnemonic = "DxDocsProtobufExtract",
-        toolchain = None,
-        progress_message = "Extracting Protobuf docs for %{label}",
-    )
+            flags.append(("--generated", name))
+    shard = extract_shard_action(ctx, extract_tool, stem, "protobuf_extract", "Protobuf", flags, [descriptor])
     return struct(shard = shard, descriptor = descriptor)
 
 def _protobuf_doc_shard_impl(ctx):

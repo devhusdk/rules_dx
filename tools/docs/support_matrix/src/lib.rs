@@ -17,7 +17,8 @@ pub const ROW_LABELS_PATH: &str = "tools/docs/support_matrix/row_labels.json";
 
 pub const CONSUMER_LABELS_PATH: &str = "tools/docs/support_matrix/consumer_labels.json";
 
-pub const ROW_TESTS_COMMAND: &str = "bazel run //tools/docs/support_matrix:row_tests -- <platform>";
+pub const ROW_TESTS_COMMAND: &str =
+    "bazel run //tools/docs/support_matrix:row_tests -- bazel <platform>";
 
 #[derive(Debug, thiserror::Error)]
 pub enum SupportMatrixError {
@@ -26,7 +27,7 @@ pub enum SupportMatrixError {
     #[error("{label} is filtered out of tag-selected CI jobs, so it cannot be a consumer test")]
     FilteredConsumer { label: String },
     #[error(
-        "{row}/lang.json lists platforms {lang_json:?}, but the support matrix row supports {matrix:?}; make lang.json platforms match the row, or give the reason in lang.json unsupported or tools/docs/support_matrix/languages.bzl not_applicable"
+        "{row}/lang.json lists platforms {lang_json:?}, but the support matrix row supports {matrix:?}; make lang.json platforms match the row, or give the reason in lang.json unsupported"
     )]
     LangPlatforms {
         row: String,
@@ -159,6 +160,9 @@ pub struct Facts {
     pub dependencies: BTreeMap<String, String>,
     #[serde(default)]
     pub fuzz: BTreeMap<String, String>,
+    pub glibc_floor: String,
+    #[serde(default)]
+    pub limited_rules: BTreeMap<String, BTreeMap<String, String>>,
     #[serde(default)]
     pub not_applicable: BTreeMap<String, BTreeMap<String, String>>,
     pub not_languages: Vec<String>,
@@ -170,7 +174,11 @@ pub struct Facts {
     pub sections: Vec<String>,
     pub support: Vec<Support>,
     #[serde(default)]
+    pub target_platforms: BTreeMap<String, String>,
+    #[serde(default)]
     pub tool_not_applicable: ToolNotApplicable,
+    #[serde(default)]
+    pub unsupported_hosts: BTreeMap<String, String>,
 }
 
 pub trait Source {

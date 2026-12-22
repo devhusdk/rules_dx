@@ -35,6 +35,11 @@ pub trait Fetch {
         Err(DxError::failure("this fetcher cannot download files"))
     }
     fn get(&self, url: &str) -> Result<String, DxError>;
+
+    #[inline]
+    fn get_gzip(&self, _url: &str) -> Result<String, DxError> {
+        Err(DxError::failure("this fetcher cannot read gzip files"))
+    }
 }
 
 impl<F: Fn(&str) -> Result<String, DxError>> Fetch for F {
@@ -50,6 +55,11 @@ impl<F: Fn(&str) -> Result<String, DxError>> Fetch for F {
 
     #[inline]
     fn get(&self, url: &str) -> Result<String, DxError> {
+        self(url)
+    }
+
+    #[inline]
+    fn get_gzip(&self, url: &str) -> Result<String, DxError> {
         self(url)
     }
 }
@@ -241,6 +251,10 @@ pub(crate) fn unquote(text: &str) -> Option<&str> {
     text.strip_prefix(quote)?
         .split_once(quote)
         .map(|(inside, _)| inside)
+}
+
+pub(crate) fn strip_build(version: &str) -> String {
+    version.split('+').next().unwrap_or(version).to_owned()
 }
 
 pub(crate) fn semver_cmp(left: &str, right: &str) -> Ordering {

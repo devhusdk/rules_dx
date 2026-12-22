@@ -5,7 +5,7 @@ load("@aspect_rules_js//js:providers.bzl", _JsInfo = "JsInfo")
 load("//core:resources.bzl", "dx_heavy_resources")
 load("//core:rlocation.bzl", "repo_relative_path")
 load("//core/quality:sources.bzl", "language_helper_admits")
-load("//tools/docs/ir:shard.bzl", "DocsShardInfo", "docs_shard_groups")
+load("//tools/docs/ir:shard.bzl", "DocsShardInfo", "docs_package", "docs_shard_groups")
 load("//tools/docs/javascript:tsconfig.bzl", "js_docs_tsconfig_aspect", "js_docs_tsconfigs")
 load("//tools/docs/typescript:shard.bzl", "TYPEDOC_JSON_SCHEMA", "typedoc_arguments", "typescript_shard_action")
 
@@ -35,7 +35,7 @@ def _javascript_docs_shard(target, ctx):
     stem = "_dx_docs/" + ctx.label.name
     typedoc_json = ctx.actions.declare_file(stem + ".typedoc.json")
     arguments = ctx.actions.args()
-    arguments.add_all(typedoc_arguments(tsconfig, ctx.label.name, typedoc_json.path[len(ctx.bin_dir.path) + 1:], entry_points, [], package or "."))
+    arguments.add_all(typedoc_arguments(tsconfig, docs_package(ctx), typedoc_json.path[len(ctx.bin_dir.path) + 1:], entry_points, [], package or "."))
     js_binary_lib.run_binary_action(
         ctx,
         mnemonic = "DxTypedoc",
@@ -47,7 +47,7 @@ def _javascript_docs_shard(target, ctx):
         resource_set = dx_heavy_resources,
     )
     config = "tsconfig=" + tsconfig + ";entry=" + ",".join(entry_points) + ";typedoc-json=" + TYPEDOC_JSON_SCHEMA + ";options="
-    return typescript_shard_action(ctx, typedoc_json, ctx.label.name, package, config, stem, ctx.executable._ts_extract)
+    return typescript_shard_action(ctx, typedoc_json, docs_package(ctx), package, config, stem, ctx.executable._ts_extract)
 
 def _real_javascript_docs_aspect_impl(target, ctx):
     return docs_shard_groups(_javascript_docs_shard(target, ctx))

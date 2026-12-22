@@ -2,7 +2,7 @@ Upstream: hermeticbuild/rules_rs#417
 #417 covers the linker. The MSVC linker_preference stays rules_dx only: it serves toolchain_linker_wrapper.patch and needs bazelbuild/bazel#33304.
 --- a/rs/toolchains/declare_rustc_toolchains.bzl
 +++ b/rs/toolchains/declare_rustc_toolchains.bzl
-@@ -183,14 +183,12 @@
+@@ -179,14 +179,12 @@
              }),
              llvm_cov = "@llvm//tools:llvm-cov",
              llvm_profdata = "@llvm//tools:llvm-profdata",

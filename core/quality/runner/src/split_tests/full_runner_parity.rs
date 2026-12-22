@@ -13,13 +13,16 @@ use std::env;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-fn helm_chart_request(kubeconform: &str) -> (dx_test_scratch::TempDir, PathBuf, PathBuf) {
+fn helm_chart_request(
+    chart_yaml: &str,
+    kubeconform: &str,
+) -> (dx_test_scratch::TempDir, PathBuf, PathBuf) {
     let chart = Tool {
         class: "helm",
         file: "charts/app/Chart.yaml",
         id: "helm",
     };
-    let (dir, root, request) = tool_request(&chart, "lint", "name: renamed\nversion: 0.1.0\n");
+    let (dir, root, request) = tool_request(&chart, "lint", chart_yaml);
     let write = |rel: &str, text: &str| {
         let path = root.join(rel);
         fs::create_dir_all(path.parent().unwrap()).unwrap();
@@ -95,14 +98,25 @@ fn split_and_full(
     (split, full, planned)
 }
 
-fn helm_results(kubeconform: &str) -> (QualityResult, QualityResult, Plan) {
-    let (dir, root, request) = helm_chart_request(kubeconform);
+fn helm_results(chart_yaml: &str, kubeconform: &str) -> (QualityResult, QualityResult, Plan) {
+    let (dir, root, request) = helm_chart_request(chart_yaml, kubeconform);
     split_and_full(dir, root, request)
+}
+
+const CHART_YAML: &str = "name: renamed\nversion: 0.1.0\n";
+
+#[test]
+fn helm_plans_only_lint_for_a_library_chart() {
+    let library = format!("{CHART_YAML}type: library\n");
+    let (split, full, planned) = helm_results(&library, "kubeconform-invalid");
+    assert_eq!(planned.stages[0].checks.len(), 1);
+    assert_eq!(full.initial_diagnostics, Vec::new());
+    assert_eq!(split.initial_diagnostics, Vec::new());
 }
 
 #[test]
 fn helm_checks_the_rendered_documents_exec_splits_as_the_full_runner_does() {
-    let (split, full, planned) = helm_results("kubeconform-invalid");
+    let (split, full, planned) = helm_results(CHART_YAML, "kubeconform-invalid");
     let steps = &planned.stages[0].checks;
     assert_eq!(steps.len(), 3, "lint, template and the document check");
     assert!(steps[1].stdout_to.is_some(), "the template output is kept");
@@ -117,7 +131,7 @@ fn helm_checks_the_rendered_documents_exec_splits_as_the_full_runner_does() {
     );
     assert_eq!(split.initial_diagnostics, full.initial_diagnostics);
     assert_eq!(split.terminal_diagnostics, full.terminal_diagnostics);
-    let (clean_split, clean_full, _planned) = helm_results("kubeconform-clean");
+    let (clean_split, clean_full, _planned) = helm_results(CHART_YAML, "kubeconform-clean");
     assert_eq!(clean_full.initial_diagnostics, Vec::new());
     assert_eq!(clean_split.initial_diagnostics, Vec::new());
 }

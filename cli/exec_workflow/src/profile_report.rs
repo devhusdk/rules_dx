@@ -1,16 +1,18 @@
+use core::cmp::Reverse;
+use core::fmt;
 use dx_error::stdio::counted;
 use dx_path::state;
 use dx_path::state::TIMINGS;
-use flate2::read::GzDecoder;
-use serde::Deserialize;
+use flate2::bufread::GzDecoder;
+use serde::de::{SeqAccess, Visitor};
+use serde::{Deserialize, Deserializer};
 use serde_json::{Value, json};
-use std::fs;
-use std::io::Error;
-use std::io::ErrorKind;
-use std::io::Read as _;
+use std::fs::{self, File};
+use std::io::{self, BufRead as _, BufReader, Read};
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
+const GZIP_MAGIC: [u8; 2] = [0x1f, 0x8b];
 const TRACE_SUFFIX: &str = ".json.gz";
 const KEPT_TRACES: usize = 5;
 const CRITICAL_SHOWN: usize = 5;
@@ -19,8 +21,23 @@ const SLOWEST_SHOWN: usize = 10;
 #[derive(Deserialize)]
 struct Trace {
     #[serde(rename = "traceEvents", default)]
-    events: Vec<Event>,
+    events: Events,
 }
+
+#[derive(Default)]
+struct Events {
+    critical: Longest<CRITICAL_SHOWN>,
+    critical_micros: u64,
+    fetch_micros: u64,
+    fetches: u64,
+    slowest: Longest<SLOWEST_SHOWN>,
+    wall_micros: u64,
+}
+
+struct EventsVisitor;
+
+#[derive(Default)]
+struct Longest<const SHOWN: usize>(Vec<Timed>);
 
 #[derive(Deserialize)]
 struct Event {
@@ -55,6 +72,71 @@ impl Timed {
             Some(mnemonic) => format!("[{mnemonic}] {}", self.name),
             None => self.name.clone(),
         }
+    }
+}
+
+impl<const SHOWN: usize> Longest<SHOWN> {
+    fn push(&mut self, timed: Timed) {
+        let at = self.0.partition_point(|kept| {
+            (Reverse(kept.micros), &kept.name) <= (Reverse(timed.micros), &timed.name)
+        });
+        if at < SHOWN {
+            self.0.insert(at, timed);
+            self.0.truncate(SHOWN);
+        }
+    }
+}
+
+impl Events {
+    fn add(&mut self, event: Event) {
+        let (Some(cat), Some(micros)) = (event.cat, event.dur) else {
+            return;
+        };
+        let end = u64::try_from(event.ts.unwrap_or(0).saturating_add_unsigned(micros).max(0))
+            .unwrap_or(0);
+        self.wall_micros = self.wall_micros.max(end);
+        let timed = Timed {
+            micros,
+            mnemonic: event
+                .args
+                .and_then(|args| args.mnemonic)
+                .filter(|mnemonic| !mnemonic.is_empty()),
+            name: event.name.unwrap_or_default(),
+        };
+        match cat.as_str() {
+            "critical path component" => {
+                self.critical_micros = self.critical_micros.saturating_add(micros);
+                self.critical.push(timed);
+            }
+            "action processing" => self.slowest.push(timed),
+            "Fetching repository" => {
+                self.fetch_micros = self.fetch_micros.saturating_add(micros);
+                self.fetches += 1;
+            }
+            _ => {}
+        }
+    }
+}
+
+impl<'de> Deserialize<'de> for Events {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        deserializer.deserialize_seq(EventsVisitor)
+    }
+}
+
+impl<'de> Visitor<'de> for EventsVisitor {
+    type Value = Events;
+
+    fn expecting(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str("a list of trace events")
+    }
+
+    fn visit_seq<A: SeqAccess<'de>>(self, mut seq: A) -> Result<Events, A::Error> {
+        let mut events = Events::default();
+        while let Some(event) = seq.next_element()? {
+            events.add(event);
+        }
+        Ok(events)
     }
 }
 
@@ -237,14 +319,12 @@ pub(crate) fn prune(workspace: &Path) {
     }
 }
 
-pub(crate) fn read_trace(path: &Path) -> std::io::Result<String> {
-    let bytes = fs::read(path)?;
-    if !bytes.starts_with(&[0x1f, 0x8b]) {
-        return String::from_utf8(bytes).map_err(|error| Error::new(ErrorKind::InvalidData, error));
+pub(crate) fn open_trace(path: &Path) -> io::Result<Box<dyn Read>> {
+    let mut file = BufReader::new(File::open(path)?);
+    if file.fill_buf()?.starts_with(&GZIP_MAGIC) {
+        return Ok(Box::new(BufReader::new(GzDecoder::new(file))));
     }
-    let mut text = String::new();
-    let _read = GzDecoder::new(bytes.as_slice()).read_to_string(&mut text)?;
-    Ok(text)
+    Ok(Box::new(file))
 }
 
 pub(crate) fn report_path(workspace: &Path) -> PathBuf {
@@ -252,62 +332,22 @@ pub(crate) fn report_path(workspace: &Path) -> PathBuf {
 }
 
 pub(crate) fn build(
-    trace: &str,
+    trace: impl Read,
     cache: Option<CacheUse>,
     bytes_downloaded: Option<u64>,
 ) -> Result<Report, serde_json::Error> {
-    let trace_2: Trace = serde_json::from_str(trace)?;
-    let mut report = Report {
+    let Trace { events } = serde_json::from_reader(trace)?;
+    Ok(Report {
         bytes_downloaded,
         cache,
-        critical: Vec::new(),
-        critical_micros: 0,
-        fetch_micros: 0,
-        fetches: 0,
-        slowest: Vec::new(),
+        critical: events.critical.0,
+        critical_micros: events.critical_micros,
+        fetch_micros: events.fetch_micros,
+        fetches: events.fetches,
+        slowest: events.slowest.0,
         totals: None,
-        wall_micros: 0,
-    };
-    for event in trace_2.events {
-        let (Some(cat), Some(micros)) = (event.cat.as_deref(), event.dur) else {
-            continue;
-        };
-        let end = u64::try_from(event.ts.unwrap_or(0).saturating_add_unsigned(micros).max(0))
-            .unwrap_or(0);
-        report.wall_micros = report.wall_micros.max(end);
-        let timed = || Timed {
-            micros,
-            mnemonic: event
-                .args
-                .as_ref()
-                .and_then(|args| args.mnemonic.clone())
-                .filter(|mnemonic| !mnemonic.is_empty()),
-            name: event.name.clone().unwrap_or_default(),
-        };
-        match cat {
-            "critical path component" => {
-                report.critical_micros = report.critical_micros.saturating_add(micros);
-                report.critical.push(timed());
-            }
-            "action processing" => report.slowest.push(timed()),
-            "Fetching repository" => {
-                report.fetch_micros = report.fetch_micros.saturating_add(micros);
-                report.fetches += 1;
-            }
-            _ => {}
-        }
-    }
-    for list in [&mut report.critical, &mut report.slowest] {
-        list.sort_by(|item, right| {
-            right
-                .micros
-                .cmp(&item.micros)
-                .then_with(|| item.name.cmp(&right.name))
-        });
-    }
-    report.critical.truncate(CRITICAL_SHOWN);
-    report.slowest.truncate(SLOWEST_SHOWN);
-    Ok(report)
+        wall_micros: events.wall_micros,
+    })
 }
 
 fn seconds(micros: u64) -> String {
@@ -336,7 +376,6 @@ mod tests {
     use super::*;
     use core::time::Duration;
     use flate2::write::GzEncoder;
-    use std::fs::File;
     use std::io::Write;
 
     const TRACE: &str = r#"{"otherData":{},"traceEvents":[
@@ -395,21 +434,22 @@ mod tests {
     }
 
     #[test]
-    fn read_trace_takes_plain_and_gzipped_files() {
+    fn open_trace_takes_plain_and_gzipped_files() {
+        let text = |path: &Path| io::read_to_string(open_trace(path).expect("open")).expect("read");
         let root = dx_test_scratch::tempdir("dx-profile-report-");
         let plain = root.path().join("a.json");
         fs::write(&plain, TRACE).expect("plain");
-        assert_eq!(read_trace(&plain).expect("plain"), TRACE);
+        assert_eq!(text(&plain), TRACE);
         let mut gz = GzEncoder::new(Vec::new(), flate2::Compression::fast());
         Write::write_all(&mut gz, TRACE.as_bytes()).expect("gzip");
         let packed = root.path().join("a.json.gz");
         fs::write(&packed, gz.finish().expect("finish")).expect("packed");
-        assert_eq!(read_trace(&packed).expect("packed"), TRACE);
+        assert_eq!(text(&packed), TRACE);
     }
 
     #[test]
     fn report_orders_critical_path_and_slowest_actions() {
-        let report = build(TRACE, Some(cache()), Some(2_500_000)).expect("report");
+        let report = build(TRACE.as_bytes(), Some(cache()), Some(2_500_000)).expect("report");
         assert_eq!(report.wall_micros, 4_000_000);
         assert_eq!(report.critical_micros, 4_000_000);
         assert_eq!(report.critical[0].name, "action 'A'");
@@ -421,7 +461,7 @@ mod tests {
 
     #[test]
     fn report_text_shows_cache_percent_and_bytes() {
-        let text = build(TRACE, Some(cache()), Some(2_500_000))
+        let text = build(TRACE.as_bytes(), Some(cache()), Some(2_500_000))
             .expect("report")
             .text();
         assert!(text.contains("wall time 4.0s"), "{text}");
@@ -451,7 +491,9 @@ mod tests {
 
     #[test]
     fn report_json_carries_the_same_numbers() {
-        let value = build(TRACE, Some(cache()), None).expect("report").json();
+        let value = build(TRACE.as_bytes(), Some(cache()), None)
+            .expect("report")
+            .json();
         assert_eq!(value["cache"]["hit_percent"], 80i32);
         assert_eq!(value["cache"]["actions"], 10i32);
         assert_eq!(value["bytes_downloaded"], Value::Null);
@@ -465,14 +507,42 @@ mod tests {
             .map(|n| format!(r#"{{"cat":"action processing","name":"a{n}","ts":0,"dur":{n}}}"#))
             .collect();
         let trace = format!(r#"{{"traceEvents":[{}]}}"#, events.join(","));
-        let report = build(&trace, None, None).expect("report");
+        let report = build(trace.as_bytes(), None, None).expect("report");
         assert_eq!(report.slowest.len(), SLOWEST_SHOWN);
         assert_eq!(report.slowest[0].name, "a19");
     }
 
     #[test]
+    fn longest_never_holds_more_than_it_shows() {
+        let mut longest = Longest::<2>::default();
+        for (micros, name) in [(3, "c"), (5, "b"), (1, "d"), (5, "a"), (4, "e")] {
+            longest.push(Timed {
+                micros,
+                mnemonic: None,
+                name: name.to_owned(),
+            });
+            assert!(longest.0.len() <= 2, "{:?}", longest.0);
+        }
+        let names: Vec<&str> = longest.0.iter().map(|kept| kept.name.as_str()).collect();
+        assert_eq!(names, ["a", "b"]);
+    }
+
+    #[test]
+    fn a_wrong_trace_is_reported_before_the_rest_is_read() {
+        struct Unreadable;
+        impl Read for Unreadable {
+            fn read(&mut self, _buf: &mut [u8]) -> io::Result<usize> {
+                Err(io::Error::other("read past the wrong event"))
+            }
+        }
+        let trace = br#"{"traceEvents":[{"cat":"action processing","dur":"long""#;
+        let error = build(trace.chain(Unreadable), None, None).expect_err("wrong duration");
+        assert!(error.is_data(), "{error}");
+    }
+
+    #[test]
     fn report_shows_bep_totals_when_present() {
-        let mut report = build(TRACE, None, None).expect("report");
+        let mut report = build(TRACE.as_bytes(), None, None).expect("report");
         assert!(!report.text().contains("peak heap"));
         assert_eq!(report.json()["build_metrics"], Value::Null);
         report.totals = Some(dx_bep::BuildTotals {
@@ -504,7 +574,7 @@ mod tests {
         let trace = r#"{"traceEvents":[
             {"cat":"build phase marker","name":"Launch Blaze","ph":"X","ts":-5000,"dur":5000},
             {"cat":"action processing","name":"a","ts":10,"dur":90}]}"#;
-        let report = build(trace, None, None).expect("report");
+        let report = build(trace.as_bytes(), None, None).expect("report");
         assert_eq!(report.wall_micros, 100);
     }
 
@@ -512,7 +582,7 @@ mod tests {
     fn real_bazel_output_gives_a_full_report() {
         let trace = include_str!("testdata/bazel_profile.json");
         let metrics = include_str!("testdata/bazel_build_metrics.json");
-        let mut report = build(trace, None, None).expect("report");
+        let mut report = build(trace.as_bytes(), None, None).expect("report");
         let encoded = dx_bep_testing::encode_stream(metrics).expect("encode metrics");
         report.totals = dx_bep::collect_build_totals(encoded.as_slice());
         assert!(!report.critical.is_empty(), "expected non-empty");
@@ -533,6 +603,7 @@ mod tests {
 
     #[test]
     fn report_rejects_a_truncated_trace() {
-        let _unused = build(r#"{"traceEvents":[{"cat":"#, None, None).expect_err("truncated trace");
+        let _unused = build(br#"{"traceEvents":[{"cat":"#.as_slice(), None, None)
+            .expect_err("truncated trace");
     }
 }

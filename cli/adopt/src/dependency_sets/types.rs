@@ -11,6 +11,7 @@ pub struct DependencySet {
     pub name: String,
     pub repository: Option<String>,
     pub scopes: Vec<String>,
+    pub unread: Option<DependencySetsError>,
 }
 
 impl DependencySet {
@@ -64,6 +65,7 @@ pub struct ResolvedSet {
     pub manifests: Vec<String>,
     pub name: String,
     pub repository: Option<String>,
+    pub unread: Option<DependencySetsError>,
 }
 
 impl ResolvedSet {
@@ -77,8 +79,15 @@ impl ResolvedSet {
             manifests: set.manifests.clone(),
             name: set.name.clone(),
             repository: set.repository.clone(),
+            unread: set.unread.clone(),
         }
     }
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct UnreadCargo {
+    pub error: DependencySetsError,
+    pub locks: Vec<String>,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq, thiserror::Error)]

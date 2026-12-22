@@ -226,7 +226,7 @@ fn field(input: &Value, name: &str) -> Option<String> {
 
 fn missing(kind: Kind, field: &str) -> WorktreeError {
     WorktreeError::usage(
-        "bad_hook_input",
+        ErrorCode::BadHookInput,
         &format!(
             "hook input has no {field}; run dx worktree hook {} from the {} hook",
             kind.word(),
@@ -239,7 +239,7 @@ fn missing(kind: Kind, field: &str) -> WorktreeError {
 pub fn parse(stdin: &str) -> Result<Value, WorktreeError> {
     serde_json::from_str(stdin).map_err(|error| {
         WorktreeError::usage(
-            "bad_hook_input",
+            ErrorCode::BadHookInput,
             &format!("hook input: {error}; pass the agent's hook JSON on stdin"),
         )
     })

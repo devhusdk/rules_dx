@@ -32,12 +32,21 @@ single_version_override(
 ext = use_extension("//lib:defs.bzl", "ext")
 "#;
 
-    const UNSHIPPED: [&str; 5] = [
+    const UNSHIPPED: [&str; 14] = [
+        ".bcr/BUILD.bazel",
+        ".dx/bazelrc",
         ".github/workflows/ci.yml",
         "docs/guide.md",
         "examples/demo/BUILD.bazel",
         "MODULE.bazel.lock",
+        "core/quality/testdata/BUILD.bazel",
         "core/quality/testdata/case.txt",
+        "lib/load_test/BUILD.bazel",
+        "lib/tests/BUILD.bazel",
+        "lib/tests/cases/case.txt",
+        "tools/docs/dart/flutter_fixture/BUILD.bazel",
+        "tools/docs/fixture/BUILD",
+        "tools/prebuilt/BUILD.bazel",
     ];
 
     const CONSUMER_MODULE: &str = "module(name = \"e2e_consumer\")\n\
@@ -45,9 +54,11 @@ bazel_dep(name = \"rules_dx\", dev_dependency = True)\n\
 include(\"//third_party/rules_dx:rules_dx.MODULE.bazel\")\n\
 local_path_override(\n    module_name = \"rules_dx\",\n    path = \"../..\",\n)\n";
 
-    const COMMITTED_CONFIG: &str = "-Wcommitted\n";
-
     const FILLED_PINS: &[u8] = b"SHA256 = {\"dx\": \"abc\"}\n";
+
+    const PACKAGE_TESTDATA: &str = "lib/testdata/case/BUILD.in";
+
+    const TEST_CRATE_MANIFEST: &str = "lib/tests/Cargo.toml";
 
     const DEFS_PATH: &str = "lib/defs.bzl";
 
@@ -89,6 +100,8 @@ local_path_override(\n    module_name = \"rules_dx\",\n    path = \"../..\",\n)\
             &repo.join("lib/defs.bzl"),
             "def hello():\n    return \"hello\"\n",
         );
+        dx_testing::write(&repo.join(PACKAGE_TESTDATA), "lib globs this\n");
+        dx_testing::write(&repo.join(TEST_CRATE_MANIFEST), "[package]\n");
         for unshipped in UNSHIPPED {
             dx_testing::write(&repo.join(unshipped), "consumers never load this\n");
         }
@@ -248,7 +261,7 @@ local_path_override(\n    module_name = \"rules_dx\",\n    path = \"../..\",\n)\
         let configs = fixture.repo.join("core/quality/configs");
         for config in dx_generate::tools_gen::TOOL_CONFIGS {
             if !config.shipped.is_empty() {
-                dx_testing::write(&configs.join(config.shipped), COMMITTED_CONFIG);
+                dx_testing::write(&configs.join(config.shipped), "");
             }
         }
         for (path, data) in extra {
@@ -270,24 +283,6 @@ local_path_override(\n    module_name = \"rules_dx\",\n    path = \"../..\",\n)\
     }
 
     #[test]
-    fn the_consumer_rc_has_the_clippy_flags_of_the_commit() {
-        let mut fixture = Fixture::new();
-        commit_consumer(&mut fixture, &[("lib.rs", "")]);
-        let archive = fixture.archive("flags.tar.gz");
-        let rc = dx_deploy_tools::archive_read_member(
-            &archive,
-            &format!("rules_dx-{VERSION}/e2e/.dx/bazelrc"),
-        )
-        .expect("rc");
-        let rc = String::from_utf8(rc).expect("utf8");
-        let flags: Vec<&str> = rc
-            .lines()
-            .filter_map(|line| line.strip_prefix("common --@rules_dx//config:clippy_flag="))
-            .collect();
-        assert_eq!(flags, ["-Wcommitted", "-Dwarnings"]);
-    }
-
-    #[test]
     fn archive_ships_the_consumer_with_the_files_dx_generates() {
         let mut fixture = Fixture::new();
         commit_consumer(&mut fixture, &[]);
@@ -297,7 +292,6 @@ local_path_override(\n    module_name = \"rules_dx\",\n    path = \"../..\",\n)\
         let member = |path: &str| format!("rules_dx-{VERSION}/e2e/{path}");
         for path in [
             "MODULE.bazel",
-            ".dx/BUILD.bazel",
             ".dx/bazelrc",
             "third_party/rules_dx/BUILD.bazel",
             "third_party/rules_dx/rules_dx.MODULE.bazel",
@@ -307,7 +301,7 @@ local_path_override(\n    module_name = \"rules_dx\",\n    path = \"../..\",\n)\
                 "{path} missing: {names:?}"
             );
         }
-        let local = member(".dx/local/");
+        let local = member(".cache/dx/");
         assert!(
             !names.iter().any(|name| name.starts_with(&local)),
             "local state shipped: {names:?}"
@@ -423,7 +417,10 @@ local_path_override(\n    module_name = \"rules_dx\",\n    path = \"../..\",\n)\
             let member = format!("rules_dx-{VERSION}/{path}");
             assert!(!names.contains(&member.as_str()), "{member} shipped");
         }
-        assert!(names.contains(&format!("rules_dx-{VERSION}/lib/defs.bzl").as_str()));
+        for path in [DEFS_PATH, PACKAGE_TESTDATA, TEST_CRATE_MANIFEST] {
+            let member = format!("rules_dx-{VERSION}/{path}");
+            assert!(names.contains(&member.as_str()), "{member} missing");
+        }
         let mut swollen = members(&archive);
         swollen.push((
             format!("rules_dx-{VERSION}/examples/demo/BUILD.bazel"),
@@ -791,15 +788,15 @@ local_path_override(\n    module_name = \"rules_dx\",\n    path = \"../..\",\n)\
         let candidate = Candidate::new(VERSION, &foreign).expect("candidate");
         let dst = fixture.path("foreign.tar.gz");
         let missing = fixture.path("missing");
-        for (repo, candidate) in [
+        for (repo, wanted) in [
             (&fixture.repo, &candidate),
             (&missing, &fixture.candidate()),
         ] {
-            let error = build_source_archive(repo, candidate, &dst, &[])
+            let error = build_source_archive(repo, wanted, &dst, &[])
                 .expect_err("a commit the repository does not have");
             assert!(
                 matches!(&error, CandidateError::CommitMissing { commit, repo: named, .. }
-                    if *commit == candidate.commit() && named == repo),
+                    if *commit == wanted.commit() && named == repo),
                 "{error:?}"
             );
             assert!(!dst.exists());

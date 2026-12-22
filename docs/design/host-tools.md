@@ -6,7 +6,7 @@ This page fixes how build actions, tests and launchers get a shell and POSIX too
 
 - An action or test never puts a host directory on `PATH`. `/usr/bin`, `/bin`, `/usr/local/bin`, the inherited `$PATH` and the Windows system root (`C:\Windows`, `System32`, `%SystemRoot%`) are host directories.
 - `PATH` holds only directories of declared inputs.
-- Xcode and the Apple SDK cannot be redistributed. `apple/private/tools/ops/src/xcode.rs` is the one file that names `/usr/bin/xcrun`, `/usr/bin/codesign`, `/usr/bin/security`, `/usr/bin/plutil` and `/usr/bin/ditto`. `DEVELOPER_DIR` comes from the configured `xcode_version`, never from `PATH`.
+- Xcode and the Apple SDK cannot be redistributed. `apple/private/tools/ops/src/xcode.rs` is the one file that names the paths of the macOS programs, such as `/usr/bin/xcrun`. Tools and tests take them from there. `DEVELOPER_DIR` comes from the configured `xcode_version`, never from `PATH`.
 - An action that needs no program from `PATH` sets `PATH=/dx_no_path`.
 - No action sets `use_default_shell_env = True`.
 
@@ -93,6 +93,7 @@ A build, a test or `dx` takes only Bazel, the kernel and these rows from the mac
 ## Checks
 
 - Each converted rule has a test that fails when a host directory returns to its `PATH`.
+- An evidence run with `relocate` fails when the user name, home directory, locale, time zone, temp directory, `JAVA_HOME` or the path of a host tool found through `PATH` reaches an action key in its scope. `docs/design/test-guards.md` describes it.
 - `//core/coreutils:applet_probe_test` runs one applet by name with only the applet directory on `PATH`.
 
 ## Conversion order

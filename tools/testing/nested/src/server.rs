@@ -1,4 +1,5 @@
 use crate::bazelrc::{bazelrc, remote_report, wrapper_argv};
+use crate::collect::collect;
 use crate::command::{apply_env_at, bazel_command_at};
 use crate::config::{Config, SHIM_ENV};
 use crate::layout::{
@@ -197,13 +198,11 @@ impl Drop for Server {
             drop(reaper.kill());
             drop(reaper.wait());
         }
-        if self
-            .config
-            .shared
-            .as_ref()
-            .is_some_and(|root| self.user_root.starts_with(root))
-        {
-            shared::remove(&self.user_root);
+        if let Some(root) = self.config.shared.as_ref() {
+            if self.user_root.starts_with(root) {
+                shared::remove(&self.user_root);
+            }
+            collect(root, self.config.limit);
         }
         if left.is_empty()
             && resets_home(Os::host())

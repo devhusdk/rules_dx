@@ -13,24 +13,15 @@ import (
 	"github.com/bazel-contrib/bazel-gazelle/v2/rule"
 )
 
-var importLine = regexp.MustCompile(`(?m)^\s*import\s+(?:public\s+|weak\s+)?(?:"([^"\n]+)"|'([^'\n]+)')\s*;`)
-
-var comments = regexp.MustCompile(`(?s)/\*.*?\*/|//[^\n]*`)
-
-var (
-	serviceDecl     = regexp.MustCompile(`(?m)^\s*service\s+[A-Za-z_][A-Za-z0-9_]*\s*\{`)
-	protoPackage    = regexp.MustCompile(`(?m)^\s*package\s+([A-Za-z0-9_.]+)\s*;`)
-	goPackage       = stringOption("go_package")
-	javaPackage     = stringOption("java_package")
-	csharpNamespace = stringOption("csharp_namespace")
-)
-
-func stringOption(name string) *regexp.Regexp {
-	return regexp.MustCompile(`(?m)^\s*option\s+` + name + `\s*=\s*(?:"([^"\n]*)"|'([^'\n]*)')\s*;`)
-}
+var statement = regexp.MustCompile(common.QuotedString +
+	`|\bimport\s*(?:(?:public|weak|(option))\b\s*)?(` + common.QuotedString + `)\s*;` +
+	`|\b(service)\s+[A-Za-z_][A-Za-z0-9_]*\s*\{` +
+	`|\bpackage\s+([A-Za-z0-9_.]+)\s*;` +
+	`|\boption\s+(go_package|java_package|csharp_namespace)\s*=\s*(` + common.QuotedString + `)\s*;`)
 
 type File struct {
 	Imports         []string
+	OptionImports   []string
 	HasService      bool
 	GoImportPath    string
 	JavaPackage     string
@@ -38,30 +29,40 @@ type File struct {
 }
 
 func Parse(content []byte) File {
-	code := stripComments(content)
 	imports := make(map[string]bool)
-	for _, m := range importLine.FindAllSubmatch(code, -1) {
-		imports[string(m[1])+string(m[2])] = true
-	}
+	optionImports := make(map[string]bool)
+	options := make(map[string]string)
+	var file File
 	var pkg string
-	if m := protoPackage.FindSubmatch(code); m != nil {
-		pkg = string(m[1])
+	for _, m := range statement.FindAllStringSubmatch(string(common.StripIDLComments(content, false)), -1) {
+		switch {
+		case m[1] != "":
+			optionImports[unquote(m[2])] = true
+		case m[2] != "":
+			imports[unquote(m[2])] = true
+		case m[3] != "":
+			file.HasService = true
+		case m[4] != "":
+			pkg = cmp.Or(pkg, m[4])
+		case m[5] != "":
+			options[m[5]] = unquote(m[6])
+		}
 	}
-	option := func(re *regexp.Regexp, fallback string) string {
-		if m := re.FindSubmatch(code); m != nil {
-			return string(m[1]) + string(m[2])
+	option := func(name, fallback string) string {
+		if value, ok := options[name]; ok {
+			return value
 		}
 		return fallback
 	}
-	goPath, _, _ := strings.Cut(option(goPackage, ""), ";")
-	return File{
-		Imports:         slices.Sorted(maps.Keys(imports)),
-		HasService:      serviceDecl.Match(code),
-		GoImportPath:    goPath,
-		JavaPackage:     option(javaPackage, pkg),
-		CSharpNamespace: option(csharpNamespace, pascalPackage(pkg)),
-	}
+	file.Imports = slices.Sorted(maps.Keys(imports))
+	file.OptionImports = slices.Sorted(maps.Keys(optionImports))
+	file.GoImportPath, _, _ = strings.Cut(options["go_package"], ";")
+	file.JavaPackage = option("java_package", pkg)
+	file.CSharpNamespace = option("csharp_namespace", pascalPackage(pkg))
+	return file
 }
+
+func unquote(literal string) string { return literal[1 : len(literal)-1] }
 
 type fileCache map[string]File
 
@@ -78,26 +79,18 @@ func (c fileCache) get(path string) (File, error) {
 	return file, nil
 }
 
+func (c fileCache) has(path string) bool {
+	_, ok := c[path]
+	return ok
+}
+
 func (c fileCache) library(dir string, lib *rule.Rule) File {
 	var all File
 	for _, src := range lib.AttrStrings("srcs") {
 		file := c[filepath.Join(dir, src)]
+		all.OptionImports = common.UnionStrings(all.OptionImports, file.OptionImports)
 		all.HasService = all.HasService || file.HasService
 		all.GoImportPath = cmp.Or(all.GoImportPath, file.GoImportPath)
 	}
 	return all
-}
-
-func stripComments(content []byte) []byte {
-	return comments.ReplaceAllFunc(content, func(m []byte) []byte {
-		out := make([]byte, len(m))
-		for i, b := range m {
-			if b == '\n' {
-				out[i] = b
-			} else {
-				out[i] = ' '
-			}
-		}
-		return out
-	})
 }

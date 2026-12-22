@@ -1,0 +1,318 @@
+use super::{
+    clean_runner, consumer_harness, findings, package_licenses, results_complete, run_with,
+};
+use crate::test_support::{UV_LOCK, event_codes, json_events};
+use dx_adopt::dependency_sets::Ecosystem;
+use std::fs;
+
+struct LicensedSet {
+    ecosystem: Ecosystem,
+    files: &'static [(&'static str, &'static str)],
+    lock: &'static str,
+    module: &'static str,
+    package: &'static str,
+    version: &'static str,
+    versions: &'static str,
+}
+
+const LICENSED_SETS: &[LicensedSet] = &[
+    LicensedSet {
+        ecosystem: Ecosystem::Ansible,
+        files: &[(
+            "play/ansible.lock.json",
+            r#"{"schema": 1, "packages": [{"name": "ansible.posix", "version": "2.2.2"}]}"#,
+        )],
+        lock: "play/ansible.lock.json",
+        module: r#"ansible = use_extension("@rules_dx//ansible:extensions.bzl", "ansible")
+ansible.lock(name = "cols", lock = "//play:ansible.lock.json")"#,
+        package: "ansible.posix",
+        version: "2.2.2",
+        versions: "=2.2.2",
+    },
+    LicensedSet {
+        ecosystem: Ecosystem::Bicep,
+        files: &[(
+            "infra/bicep.lock.json",
+            r#"{"schema": 1, "packages": [{"name": "avm/res/storage", "version": "0.9.1"}]}"#,
+        )],
+        lock: "infra/bicep.lock.json",
+        module: r#"bicep = use_extension("@rules_dx//bicep:extensions.bzl", "bicep")
+bicep.lock(name = "bicep", lock = "//infra:bicep.lock.json")"#,
+        package: "avm/res/storage",
+        version: "0.9.1",
+        versions: "0.9.1",
+    },
+    LicensedSet {
+        ecosystem: Ecosystem::Cabal,
+        files: &[
+            ("hs/cabal.project", "packages: .\n"),
+            (
+                "hs/cabal.project.freeze",
+                "constraints: any.safe ==0.3.21\n",
+            ),
+            ("hs/cabal.lock.json", "{}"),
+        ],
+        lock: "hs/cabal.project.freeze",
+        module: r#"cabal = use_extension("@rules_dx//haskell:extensions.bzl", "cabal")
+cabal.lock(name = "hackage", lock = "//hs:cabal.lock.json")"#,
+        package: "safe",
+        version: "0.3.21",
+        versions: ">=0.3, <0.4",
+    },
+    LicensedSet {
+        ecosystem: Ecosystem::Composer,
+        files: &[
+            (
+                "php/composer.lock",
+                r#"{"packages": [{"name": "psr/log", "version": "v2.0.0"}], "packages-dev": []}"#,
+            ),
+            ("php/composer.lock.json", "{}"),
+        ],
+        lock: "php/composer.lock",
+        module: r#"composer = use_extension("@rules_dx//php:extensions.bzl", "composer")
+composer.lock(name = "vendor", lock = "//php:composer.lock.json")"#,
+        package: "psr/log",
+        version: "2.0.0",
+        versions: ">=2.0, <3.0",
+    },
+    LicensedSet {
+        ecosystem: Ecosystem::Cpan,
+        files: &[
+            (
+                "perl/cpanfile.snapshot",
+                "# carton snapshot format: version 1.0\nDISTRIBUTIONS\n  Mojolicious-7.58\n    pathname: S/SR/SRI/Mojolicious-7.58.tar.gz\n",
+            ),
+            ("perl/cpan.lock.json", "{}"),
+        ],
+        lock: "perl/cpanfile.snapshot",
+        module: r#"cpan = use_extension("@rules_dx//perl:extensions.bzl", "cpan")
+cpan.lock(name = "cpan_deps", lock = "//perl:cpan.lock.json")"#,
+        package: "Mojolicious",
+        version: "7.58",
+        versions: ">=7.0, <8.0",
+    },
+    LicensedSet {
+        ecosystem: Ecosystem::Dub,
+        files: &[
+            ("d/dub.sdl", ""),
+            (
+                "d/dub.selections.json",
+                r#"{"fileVersion": 1, "versions": {"vibe-d": "0.9.6"}}"#,
+            ),
+            ("d/dub.lock.json", "{}"),
+        ],
+        lock: "d/dub.selections.json",
+        module: r#"dub = use_extension("@rules_dx//d:extensions.bzl", "dub")
+dub.lock(name = "dub_deps", lock = "//d:dub.lock.json")"#,
+        package: "vibe-d",
+        version: "0.9.6",
+        versions: "0.9.6",
+    },
+    LicensedSet {
+        ecosystem: Ecosystem::Fpm,
+        files: &[(
+            "f/fpm.lock.json",
+            r#"{"schema": 1, "packages": [{"name": "test-drive", "version": "v0.5.0"}]}"#,
+        )],
+        lock: "f/fpm.lock.json",
+        module: r#"fpm = use_extension("@rules_dx//fortran:extensions.bzl", "fpm")
+fpm.lock(name = "fpm_deps", lock = "//f:fpm.lock.json")"#,
+        package: "test-drive",
+        version: "v0.5.0",
+        versions: "v0.5.0",
+    },
+    LicensedSet {
+        ecosystem: Ecosystem::Hex,
+        files: &[(
+            "ex/hex.lock.json",
+            r#"{"ecosystem": "hex", "packages": [{"name": "plug", "version": "1.15.0"}]}"#,
+        )],
+        lock: "ex/hex.lock.json",
+        module: r#"hex = use_extension("@rules_dx//elixir:extensions.bzl", "hex")
+hex.lock(name = "deps", lock = "//ex:hex.lock.json")"#,
+        package: "plug",
+        version: "1.15.0",
+        versions: ">=1.15.0, <2.0.0",
+    },
+    LicensedSet {
+        ecosystem: Ecosystem::Julia,
+        files: &[
+            (
+                "jl/Manifest.toml",
+                "manifest_format = \"2.0\"\n[[deps.HTTP]]\nuuid = \"cd3eb016-35fb-5094-929b-558a96fad6f3\"\nversion = \"1.10.4\"\n",
+            ),
+            ("jl/Manifest.bazel.json", "{}"),
+        ],
+        lock: "jl/Manifest.toml",
+        module: r#"pkg = use_extension("@rules_julia//julia/pkg:extensions.bzl", "pkg")
+pkg.from_manifest(name = "jl_deps", lockfile = "//jl:Manifest.bazel.json")"#,
+        package: "HTTP",
+        version: "1.10.4",
+        versions: ">=1.10.0, <2.0.0",
+    },
+    LicensedSet {
+        ecosystem: Ecosystem::Opam,
+        files: &[
+            ("ml/app.opam", "opam-version: \"2.0\"\n"),
+            (
+                "ml/app.opam.locked",
+                "opam-version: \"2.0\"\ndepends: [\n  \"astring\" {= \"0.8.5\"}\n]\n",
+            ),
+            (
+                "ml/opam.lock.json",
+                r#"{"ecosystem": "opam", "inputs": {"app.opam": "00", "app.opam.locked": "11"}, "packages": []}"#,
+            ),
+        ],
+        lock: "ml/app.opam.locked",
+        module: r#"opam = use_extension("@rules_dx//ocaml:extensions.bzl", "opam")
+opam.lock(name = "ocaml_app", lock = "//ml:opam.lock.json")"#,
+        package: "astring",
+        version: "0.8.5",
+        versions: ">=0.8, <0.9",
+    },
+    LicensedSet {
+        ecosystem: Ecosystem::Pub,
+        files: &[(
+            "dart/pubspec.lock",
+            "packages:\n  http:\n    dependency: \"direct main\"\n    description:\n      name: http\n      url: \"https://pub.dev\"\n    source: hosted\n    version: \"0.13.3\"\n",
+        )],
+        lock: "dart/pubspec.lock",
+        module: r#"pub = use_extension("@rules_dart//dart/pub:extensions.bzl", "pub")
+pub.from_lock(name = "dart_deps", lock = "//dart:pubspec.lock")"#,
+        package: "http",
+        version: "0.13.3",
+        versions: "=0.13.3",
+    },
+    LicensedSet {
+        ecosystem: Ecosystem::SwiftPm,
+        files: &[
+            (
+                "swift/Package.resolved",
+                r#"{"pins": [{"identity": "swift-argument-parser", "kind": "remoteSourceControl", "location": "https://github.com/apple/swift-argument-parser", "state": {"revision": "abc", "version": "1.8.2"}}], "version": 3}"#,
+            ),
+            ("swift/swiftpm.lock.json", "{}"),
+        ],
+        lock: "swift/Package.resolved",
+        module: r#"swiftpm = use_extension("@rules_dx//swift:extensions.bzl", "swiftpm")
+swiftpm.lock(name = "swiftpm", lock = "//swift:swiftpm.lock.json")"#,
+        package: "github.com/apple/swift-argument-parser",
+        version: "1.8.2",
+        versions: ">=1.8.0, <2.0.0",
+    },
+    LicensedSet {
+        ecosystem: Ecosystem::Uv,
+        files: &[("py/uv.lock", UV_LOCK)],
+        lock: "py/uv.lock",
+        module: r#"uv = use_extension("@rules_py//uv:extensions.bzl", "uv")
+uv.project(hub_name = "pypi", pyproject = "//py:pyproject.toml", lock = "//py:uv.lock")"#,
+        package: "anyio",
+        version: "4.0.0",
+        versions: ">=4.0, <5.0",
+    },
+    LicensedSet {
+        ecosystem: Ecosystem::Zig,
+        files: &[(
+            "zig/zig.lock.json",
+            r#"{"schema": 1, "packages": [{"name": "clap", "version": "clap-05faf39"}]}"#,
+        )],
+        lock: "zig/zig.lock.json",
+        module: r#"zig = use_extension("@rules_dx//zig:extensions.bzl", "zig")
+zig.lock(name = "zig_pkgs", lock = "//zig:zig.lock.json")"#,
+        package: "clap",
+        version: "clap-05faf39",
+        versions: "clap-05faf39",
+    },
+];
+
+#[test]
+fn consumer_license_evaluates_the_packages_of_every_set() {
+    let modules: Vec<&str> = LICENSED_SETS.iter().map(|set| set.module).collect();
+    let harness = consumer_harness("license-sets", &format!("{}\n", modules.join("\n")), false);
+    for (path, text) in LICENSED_SETS.iter().flat_map(|set| set.files) {
+        harness.write_source(path, text);
+    }
+    let runner = clean_runner();
+    let (code, out, err) = run_with(&["license", "--output=json"], &runner, &harness);
+    assert_eq!(code, 1i32, "{out}{err}");
+    assert!(results_complete(&out), "{out}");
+    let mut unlicensed: Vec<_> = package_licenses(&out)
+        .into_iter()
+        .zip(findings(&out))
+        .collect();
+    unlicensed.sort();
+    let mut expected: Vec<_> = LICENSED_SETS
+        .iter()
+        .map(|set| {
+            (
+                (set.package.to_owned(), "UNKNOWN".to_owned()),
+                ("license/UNKNOWN".to_owned(), set.lock.to_owned()),
+            )
+        })
+        .collect();
+    expected.sort();
+    assert_eq!(unlicensed, expected, "{out}");
+
+    let inventory: String = LICENSED_SETS
+        .iter()
+        .flat_map(|set| {
+            [
+                "[[inventory]]\npackage = \"",
+                set.package,
+                "\"\nset = \"",
+                set.ecosystem.name(),
+                "\"\nlicense = \"MIT\"\nversions = \"",
+                set.versions,
+                "\"\ntext_present = true\n\n",
+            ]
+        })
+        .collect();
+    harness.write_source("license.toml", &inventory);
+    let (licensed_code, licensed_out, licensed_err) = run_with(
+        &["license", "--output=json", "--report=spdx=out.spdx.json"],
+        &runner,
+        &harness,
+    );
+    assert_eq!(licensed_code, 0i32, "{licensed_out}{licensed_err}");
+    assert_eq!(
+        event_codes(&json_events(&licensed_out)),
+        ["audit_license_clean"],
+        "{licensed_out}"
+    );
+    let report = fs::read_to_string(harness.workspace.join("out.spdx.json")).expect("spdx");
+    assert_eq!(dx_sbom_schema::spdx_errors(&report), Vec::<String>::new());
+    let document: serde_json::Value = serde_json::from_str(&report).expect("spdx JSON");
+    let packages = document["packages"].as_array().expect("packages");
+    for set in LICENSED_SETS {
+        let listed = packages
+            .iter()
+            .find(|package| package["name"] == set.package)
+            .unwrap_or_else(|| panic!("{} is not in {report}", set.package));
+        assert_eq!(listed["versionInfo"], set.version, "{}", set.package);
+        assert_eq!(listed["licenseConcluded"], "MIT", "{}", set.package);
+    }
+}
+
+#[test]
+fn consumer_security_leaves_sets_without_an_advisory_check_out() {
+    for (name, ecosystem) in [
+        ("cols", Ecosystem::Ansible),
+        ("bicep", Ecosystem::Bicep),
+        ("zig_pkgs", Ecosystem::Zig),
+    ] {
+        let set = LICENSED_SETS
+            .iter()
+            .find(|set| set.ecosystem == ecosystem)
+            .expect("set");
+        let harness = consumer_harness("unchecked-sets", &format!("{}\n", set.module), false);
+        for &(path, text) in set.files {
+            harness.write_source(path, text);
+        }
+        let (code, out, err) = run_with(
+            &["security", "--output=json", name],
+            &clean_runner(),
+            &harness,
+        );
+        assert_eq!(code, 0i32, "{name}: {out}{err}");
+        assert_eq!(findings(&out), [], "{name}: {out}");
+    }
+}

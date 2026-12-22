@@ -1992,6 +1992,13 @@ the breaking changes.
 A first release passes. When the earlier release cannot be fetched, the check
 prints why and is skipped. The tools are pinned and come with the rule.
 
+griffe reads Python source with Python 3.12. A public module that it cannot
+parse, for example because of newer syntax, is not compared. If its source
+changed, `fail` prints `could not check` with the module and line, and refuses
+the run unless the major version goes up. Compare the module's public names by
+hand, then deploy with `warn`. A private module counts only if a public name
+comes from it.
+
 | Rule | Tool | `registry` reads | `git` reads |
 | --- | --- | --- | --- |
 | `crates_deploy` | cargo-semver-checks | crates.io | the crate directory at the tag |

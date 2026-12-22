@@ -25,7 +25,7 @@ fn advisories_are_fetched_once_per_day_and_older_days_are_pruned() {
     let (workspace, upstream) = (temp.path().join("ws"), temp.path().join("mirror"));
     let source = advisory::advisory_source("cargo").expect("cargo source");
     mirror(&upstream, source, &osv_zip());
-    let stale = workspace.join(".dx/local/advisory/2026-01-14/cargo.json");
+    let stale = workspace.join(".cache/dx/advisory/2026-01-14/cargo.json");
     fs::create_dir_all(stale.parent().expect("parent")).expect("stale dir");
     fs::write(&stale, "[]").expect("stale");
     let base = advisory::file_url(&upstream).expect("file url");
@@ -35,7 +35,7 @@ fn advisories_are_fetched_once_per_day_and_older_days_are_pruned() {
     assert_eq!(first[0].package, "serde");
     assert!(
         workspace
-            .join(format!(".dx/local/advisory/{TODAY}/cargo.json"))
+            .join(format!(".cache/dx/advisory/{TODAY}/cargo.json"))
             .is_file()
     );
     assert!(!stale.exists());

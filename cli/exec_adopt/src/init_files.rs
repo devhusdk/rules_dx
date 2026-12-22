@@ -204,12 +204,12 @@ fn generated(
 ) -> Result<BTreeMap<String, Vec<u8>>, AdoptError> {
     dx_generate::plan_with(root, planned, SHIPPED_CONFIGS, &mut || {
         let mut families = if root.is_dir() {
-            dx_adopt::detected_families(&dx_adopt::SourceTree::changing(root))
+            dx_adopt::detected_families(&dx_adopt::SourceTree::changing(root))?
         } else {
             BTreeSet::new()
         };
         families.extend(dx_adopt::families_of(planned.keys().map(String::as_str)));
-        families
+        Ok(families)
     })
     .map_err(|error| AdoptError::Generate {
         detail: error.to_string(),
@@ -335,12 +335,12 @@ pub(super) fn apply(
         .is_ok_and(|text| !dx_adopt::bazelignore_covers_dx(&text))
     {
         notes.push(format!(
-            "{prefix}.bazelignore lacks .dx/local; add the dx lines so Bazel skips dx state"
+            "{prefix}.bazelignore lacks .cache/dx; add the dx lines so Bazel skips dx state"
         ));
     }
     if dx_adopt::dx_config_git_ignored(root) {
         notes.push(format!(
-            "{prefix}.gitignore hides generated .dx files; ignore only /.dx/local/ so the others are committed"
+            "{prefix}.gitignore hides generated .dx files; ignore only /.cache/dx/ so the others are committed"
         ));
     }
     applied.wrote.extend(prefixed(own.wrote));

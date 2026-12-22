@@ -1,4 +1,4 @@
-use crate::layout::{HOME_DIR, output_base_flag, wrapper_at};
+use crate::layout::{HOME_DIR, wrapper_at};
 use core::iter;
 use dx_path::host::Os;
 use std::env;
@@ -100,11 +100,7 @@ pub(crate) fn bazel_command_at(
     envs: &[(&str, &str)],
 ) -> Command {
     let mut command = Command::new(wrapper_at(home));
-    let _startup = command.current_dir(root).args(STARTUP);
-    if let Some(flag) = output_base_flag(Os::host(), home, root) {
-        let _base = command.arg(flag);
-    }
-    let _args = command.args(args);
+    let _args = command.current_dir(root).args(STARTUP).args(args);
     apply_env_at(home, &mut command, envs, &[]);
     command
 }

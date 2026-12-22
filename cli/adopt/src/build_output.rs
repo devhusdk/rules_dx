@@ -10,6 +10,7 @@ use crate::AdoptError;
 use crate::SourceTree;
 use crate::git_changes::{ChangeKind, dedupe_changes, parse_name_status_nul};
 use crate::lock_hubs::{lock_of, manifest_of, state_of};
+use crate::module_pin::read_listed;
 
 pub const MAX_FILE_BYTES: u64 = 0x10_0000;
 
@@ -39,7 +40,7 @@ pub const IGNORE_LINES: [&str; 9] = [
     "*.pyc",
     ".gradle/",
     "/build/",
-    "/.dx/local/",
+    "/.cache/dx/",
     "/.vscode/.rules_rust_analyzer/",
 ];
 
@@ -124,8 +125,8 @@ fn has_manifest(root: &Path, dir: &str) -> Result<bool, AdoptError> {
 }
 
 fn cargo_build_dir(root: &Path, parent: &[&str]) -> Result<bool, AdoptError> {
-    let Ok(manifest) = fs::read_to_string(root.join(parent.join("/")).join(manifest_of("cargo")?))
-    else {
+    let rel = [parent, &[manifest_of("cargo")?]].concat().join("/");
+    let Some(manifest) = read_listed(root, &rel)? else {
         return Ok(false);
     };
     Ok(manifest.lines().any(|line| {
@@ -539,6 +540,34 @@ mod tests {
     }
 
     #[test]
+    fn a_cargo_manifest_that_is_not_utf_8_still_names_its_build_script() {
+        let root = temp();
+        let rel = format!("crate/{}", manifest_of("cargo").expect("hub"));
+        drop(dx_testing::write_at(
+            &root,
+            &rel,
+            b"[package]\nbuild = \"build/script.rs\"\ndescription = \"\xff\"\n",
+        ));
+        let found = names(&root, &["crate/build/script.rs"]);
+        assert!(found.is_empty(), "{found:?}");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn an_unreadable_cargo_manifest_is_an_error_not_build_output() {
+        let root = temp();
+        let rel = format!("crate/{}", manifest_of("cargo").expect("hub"));
+        let manifest = root.join(&rel);
+        fs::create_dir_all(root.join("crate")).expect("dir");
+        std::os::unix::fs::symlink(&manifest, &manifest).expect("link to itself");
+        let found = classify(&root, &[("crate/build/script.rs".to_owned(), true)]);
+        assert!(
+            matches!(found, Err(AdoptError::ReadFile { ref path, .. }) if *path == rel),
+            "{found:?}"
+        );
+    }
+
+    #[test]
     fn build_output_in_a_cargo_workspace_root_is_rejected() {
         let root = temp();
         fs::write(
@@ -826,7 +855,7 @@ mod tests {
         for dir in ["target", "node_modules", "__pycache__", ".gradle"] {
             assert!(IGNORE_LINES.contains(&format!("{dir}/").as_str()), "{dir}");
         }
-        for line in ["/.dx/local/", "/.vscode/.rules_rust_analyzer/"] {
+        for line in ["/.cache/dx/", "/.vscode/.rules_rust_analyzer/"] {
             assert!(IGNORE_LINES.contains(&line), "{line}");
         }
     }

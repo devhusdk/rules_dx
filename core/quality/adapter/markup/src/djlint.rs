@@ -3,7 +3,7 @@ use std::path::Path;
 
 use quality_finding::ToolSeverity;
 use quality_finding::common::{
-    FileFinding, ParseError, as_text, code_name, finding, missing, unformatted_at,
+    FileFinding, ParseError, as_text, code_name, finding, missing, unformatted_file,
 };
 
 const TOOL: &str = "djlint";
@@ -106,7 +106,7 @@ pub fn parse_djlint_format(
     for name in changed {
         let file = named(files, name)?;
         if findings.iter().all(|seen| seen.file != file) {
-            findings.push(unformatted_at(TOOL, file, 1, 1, ColumnEncoding::Scalars));
+            findings.push(unformatted_file(TOOL, file));
         }
     }
     Ok(findings)

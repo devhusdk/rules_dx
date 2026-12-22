@@ -8,7 +8,7 @@ mod tests {
 
     const NONCE: &str = "contributor_remote_cache";
 
-    const REMOTE_CACHE_RC: &str = "try-import %workspace%/.dx/local/remote_cache.bazelrc";
+    const REMOTE_CACHE_RC: &str = "try-import %workspace%/.cache/dx/remote_cache.bazelrc";
 
     const CREDENTIAL_HELPER: &str = "--credential_helper=remote.buildbuddy.io=";
 
@@ -65,7 +65,7 @@ mod tests {
             "module(name = \"contributor_remote_cache\")\n",
         );
         case.write(".bazelrc", &contributor_rc());
-        case.write(".dx/local/remote_cache.bazelrc", "common --config=bb-ro\n");
+        case.write(".cache/dx/remote_cache.bazelrc", "common --config=bb-ro\n");
         case.write(HELPER, &dx_testing::read_runfiles(HELPER));
         dx_os_sys_core::fs::set_executable(&case.join(HELPER)).expect("chmod");
         let (stamp_tool, stamp_script) = STAMP;

@@ -18,6 +18,8 @@ package(default_visibility = ["//visibility:public"])
 
 exec_probe(name = "probe")
 
+toolchain_type(name = "binary_check_toolchain_type")
+
 [
     toolchain_type(name = key + "_toolchain_type")
     for key in [
@@ -101,6 +103,7 @@ real_source_target(
     name = "corpus_starlark",
     starlark_srcs = [
         "BUILD.bazel",
+        "binary_check.bzl",
         "defs.bzl",
         "exec_tool.bzl",
     ],

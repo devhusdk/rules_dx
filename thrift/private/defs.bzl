@@ -3,7 +3,7 @@
 load("//core:stage.bzl", "SCHEMA_INFO_FIELDS", "stage_schemas")
 load("//core:wrapper.bzl", "dx_quality_sources")
 
-visibility(["//core/quality", "//thrift", "//thrift/tests"])
+visibility(["//thrift", "//thrift/private/quality", "//thrift/tests"])
 
 ThriftInfo = provider(
     doc = "Thrift schemas of one library and its transitive dependencies.",

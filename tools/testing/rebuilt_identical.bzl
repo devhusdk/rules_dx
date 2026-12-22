@@ -4,7 +4,7 @@ load("//core:no_coverage.bzl", "no_coverage_transition")
 load("//core:platform_key.bzl", "exe_name", "target_is_windows", "windows_os_attr")
 load("//core:rlocation.bzl", "rlocation_path", "runfiles_path")
 
-visibility(["//core/...", "//d/...", "//elixir/...", "//erlang/...", "//fortran/...", "//fsharp/...", "//julia/...", "//ocaml/...", "//ruby/...", "//rust/...", "//tools/..."])
+visibility(["//core/...", "//d/...", "//elixir/...", "//erlang/...", "//fortran/...", "//fsharp/...", "//julia/...", "//ocaml/...", "//ruby/...", "//rust/...", "//tools/...", "//zig/..."])
 
 _ACTION_ENV = "//command_line_option:action_env"
 

@@ -18,7 +18,8 @@ mod tests {
             .ancestors()
             .find(|path| path.ends_with("repo"))
             .expect("repository root");
-        format!("file:{}/", root.display())
+        let root = dx_path::posix(&dx_path::without_verbatim(root));
+        format!("file:/{}/", root.trim_start_matches('/'))
     }
 
     fn set_request(dir: &Path, check: bool) -> Request {

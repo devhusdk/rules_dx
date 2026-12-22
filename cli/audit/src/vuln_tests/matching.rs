@@ -176,6 +176,11 @@ fn exact_scope_round_trips_for_every_set() {
         ("packagist", "1.2.3"),
         ("hackage", "1.2.3"),
         ("cpan", "1.23"),
+        ("composer", "1.2.3"),
+        ("cabal", "1.2.3"),
+        ("swiftpm", "1.2.3"),
+        ("julia", ""),
+        ("uv", ""),
         ("other", "abc-1"),
     ] {
         let scope = exact_scope(set, version);

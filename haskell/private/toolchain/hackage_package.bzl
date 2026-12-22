@@ -28,7 +28,7 @@ def _hackage_package_impl(rctx):
         )
     rctx.file("REPO.bazel", "")
     libraries = cabal_libraries(rctx.read("{}.cabal".format(rctx.attr.package)))
-    rctx.file("BUILD.bazel", package_build(rctx.attr.package, rctx.attr.version, rctx.attr.components, rctx.attr.deps, rctx.attr.tools, libraries, rctx.attr.os_library_cells))
+    rctx.file("BUILD.bazel", package_build(rctx.attr.package, rctx.attr.version, rctx.attr.components, rctx.attr.deps, rctx.attr.tools, libraries))
     return rctx.repo_metadata(reproducible = True)
 
 hackage_package = repository_rule(
@@ -38,12 +38,11 @@ hackage_package = repository_rule(
         "cabal_sha256": attr.string(doc = "Digest of the pinned .cabal revision."),
         "cabal_url": attr.string(doc = "URL of the pinned .cabal revision. Empty for revision 0."),
         "components": attr.string_list(mandatory = True, doc = "Components of the package in the lock."),
-        "deps": attr.string_list(doc = "Dependency labels of the package."),
-        "os_library_cells": attr.string_list_dict(mandatory = True, doc = "Cells that ship each GHC library only some cells ship."),
+        "deps": attr.string_list_dict(mandatory = True, doc = "Dependency labels of the package on each cell it is planned for."),
         "package": attr.string(mandatory = True, doc = "Package name."),
         "sha256": attr.string(mandatory = True, doc = "Digest of the sdist."),
         "strip_prefix": attr.string(doc = "Directory prefix stripped from the sdist."),
-        "tools": attr.string_list(doc = "Build tool labels of the package."),
+        "tools": attr.string_list_dict(mandatory = True, doc = "Build tool labels of the package on each cell it is planned for."),
         "urls": attr.string_list(mandatory = True, doc = "Sdist URLs."),
         "version": attr.string(mandatory = True, doc = "Package version."),
     },

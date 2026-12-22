@@ -1196,12 +1196,12 @@ mod tests {
         let present = Env::from([(DEPLOY_CONFIG_ENV, text.as_str())]);
         let config = load_deploy_config::<DeployConfig>(&present);
         assert!(matches!(config, Ok(DeployConfig::Github(_))), "{config:?}");
-        let text = dir
+        let missing = dir
             .path()
             .join("absent.json")
             .to_string_lossy()
             .into_owned();
-        let absent = Env::from([(DEPLOY_CONFIG_ENV, text.as_str())]);
+        let absent = Env::from([(DEPLOY_CONFIG_ENV, missing.as_str())]);
         let error = load_deploy_config::<DeployConfig>(&absent).expect_err("expected an error");
         assert!(matches!(error, ConfigError::Read { .. }), "{error:?}");
     }

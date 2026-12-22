@@ -3,3 +3,9 @@ uuid = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"
 
 [deps]
 LinearAlgebra = "37e2e46d-f89d-539d-b4ee-838fcccc9c8e"
+
+[weakdeps]
+Dates = "ade2ca70-3891-5945-98fb-dc099432e06a"
+
+[extensions]
+StatsDatesExt = "Dates"

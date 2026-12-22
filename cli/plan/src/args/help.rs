@@ -238,19 +238,46 @@ fn render_env_help() -> String {
     out
 }
 
-pub(crate) fn exit_codes(command: Command) -> &'static str {
+pub(crate) fn exit_codes(command: Command) -> String {
     if command == Command::Watch {
-        "Exit codes: 2 usage errors, not watchable, or CI=true; 3 operational failures such as watch_failed; 141 when stdout closes; 129 after SIGHUP, 130 after Ctrl-C, 143 after SIGTERM."
-    } else if matches!(
+        return "Exit codes: 2 usage errors, not watchable, or CI=true; 3 operational failures such as watch_failed; 141 when stdout closes; 129 after SIGHUP, 130 after Ctrl-C, 143 after SIGTERM.".to_owned();
+    }
+    let failure = if matches!(
         command,
         Command::Lint | Command::Typecheck | Command::Format
     ) {
-        "Exit codes: 0 success; 2 usage/scope/owner errors; 1 findings and operational failures; Bazel failures preserve Bazel's code; 1 when a dx-owned Bazel call lost Bazel state."
-    } else if !runs_bazel(command) {
-        "Exit codes: 0 success; 2 usage/scope/owner errors; 1 operational failures; 1 when a dx-owned Bazel call lost Bazel state."
+        "1 findings and operational failures"
     } else {
-        "Exit codes: 0 success; 2 usage/scope/owner errors; 1 operational failures; Bazel-authoritative failures preserve Bazel's code; 1 when a dx-owned Bazel call lost Bazel state."
+        "1 operational failures"
+    };
+    let mut codes = vec!["0 success", "2 usage/scope/owner errors", failure];
+    if !matches!(
+        command,
+        Command::Completion | Command::Explain | Command::Worktree
+    ) {
+        codes.push(if runs_tests(command) {
+            "3 failed tests (Bazel's code) and infrastructure failures such as a host I/O error"
+        } else {
+            "3 infrastructure failures such as a host I/O error"
+        });
     }
+    if keeps_bazel_code(command) {
+        codes.push("Bazel failures preserve Bazel's code");
+    }
+    codes.push("1 when a dx-owned Bazel call lost Bazel state");
+    format!("Exit codes: {}.", codes.join("; "))
+}
+
+const fn keeps_bazel_code(command: Command) -> bool {
+    matches!(command, Command::Init)
+        || (runs_bazel(command) && !matches!(command, Command::Lock | Command::Status))
+}
+
+const fn runs_tests(command: Command) -> bool {
+    matches!(
+        command,
+        Command::Bench | Command::Check | Command::Coverage | Command::Test
+    )
 }
 
 #[must_use]
@@ -313,14 +340,17 @@ pub(crate) fn output_line(command: Command) -> String {
     )
 }
 
+pub(crate) fn examples(command: Command) -> impl Iterator<Item = &'static str> {
+    EXAMPLES
+        .iter()
+        .filter(move |entry| entry.0 == command)
+        .flat_map(|entry| entry.1.iter().copied())
+}
+
 fn examples_text(command: Command) -> String {
     let mut out = String::from("Examples:\n");
-    for entry in EXAMPLES {
-        if entry.0 == command {
-            for line in entry.1 {
-                writeln!(out, "  dx {line}").unwrap_or_default();
-            }
-        }
+    for line in examples(command) {
+        writeln!(out, "  dx {line}").unwrap_or_default();
     }
     out
 }
@@ -329,7 +359,7 @@ pub(crate) fn after_long_help(command: Command) -> String {
     let mut out = examples_text(command);
     out.push_str(command.scopes_text());
     out.push('\n');
-    out.push_str(exit_codes(command));
+    out.push_str(&exit_codes(command));
     out.push('\n');
     out.push_str(&output_line(command));
     out.push('\n');

@@ -9,6 +9,7 @@ const READERS: &[&str] = &[
     "buf",
     "cfn_lint",
     "cue",
+    "helm",
     "kubeconform",
     "notebook_outputs",
     "pkl",

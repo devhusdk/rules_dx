@@ -506,21 +506,13 @@ pub fn stale_repos(repos: &BTreeSet<String>, matched: &BTreeSet<String>) -> Vec<
 }
 
 #[inline]
-pub fn stub_bundle(tool: &BundleTool, windows: bool) -> IoResult<Vec<u8>> {
+pub fn stub_bundle(tool: &BundleTool) -> IoResult<Vec<u8>> {
     let mut tar = dx_archive::TarWriter::new();
-    let launcher = format!("bin/{}", tool.launcher);
     tar.add_file(
-        &launcher,
-        format!("#!/bin/sh\n# stub {}\nexit 0\n", tool.name).as_bytes(),
-        0o755,
+        &format!("site-packages/{}_main.py", tool.launcher),
+        format!("\"\"\"stub {}\"\"\"\n", tool.name).as_bytes(),
+        0o644,
     )?;
-    if windows {
-        tar.add_file(
-            &format!("{launcher}.cmd"),
-            format!("@rem stub {}\r\n@exit /b 0\r\n", tool.name).as_bytes(),
-            0o755,
-        )?;
-    }
     tar.finish()
 }
 
@@ -1148,25 +1140,21 @@ rust_binary rule @@rules_dx+//cli/cli:dx (abc)
     }
 
     #[test]
-    fn the_stub_bundle_holds_the_one_tool_launcher() {
-        let tools = bundle_tools("cfn_lint cfn_lint\n").expect("parses");
-        let names = |windows| {
-            let archive = stub_bundle(&tools[0], windows).expect("writes");
-            let mut names = Vec::new();
-            dx_archive::visit(
-                Cursor::new(archive),
-                dx_archive::Format::TarGz,
-                dx_archive::Limits::default(),
-                |name, _, _| {
-                    names.push(name.to_owned());
-                    Ok(())
-                },
-            )
-            .expect("reads");
-            names
-        };
-        assert_eq!(names(false), ["bin/cfn_lint"]);
-        assert_eq!(names(true), ["bin/cfn_lint", "bin/cfn_lint.cmd"]);
+    fn the_stub_bundle_holds_the_main_script_of_the_tool() {
+        let tools = bundle_tools("ansible_lint_tool ansible_lint\n").expect("parses");
+        let archive = stub_bundle(&tools[0]).expect("writes");
+        let mut names = Vec::new();
+        dx_archive::visit(
+            Cursor::new(archive),
+            dx_archive::Format::TarGz,
+            dx_archive::Limits::default(),
+            |name, _, _| {
+                names.push(name.to_owned());
+                Ok(())
+            },
+        )
+        .expect("reads");
+        assert_eq!(names, ["site-packages/ansible_lint_main.py"]);
     }
 
     #[test]

@@ -1,0 +1,14 @@
+load("@protobuf//bazel:proto_library.bzl", "proto_library")
+
+proto_library(
+    name = "choice_proto",
+    srcs = ["greeter.proto"],
+    data = [
+        "later.txt",
+        "//transforms:greeter",
+    ] + select({
+        "//conditions:default": ["//transforms:other"],
+    }),
+    strip_import_prefix = "/",
+    visibility = ["//visibility:public"],
+)

@@ -114,7 +114,7 @@ def dx_native_test_coverage(ctx, upstream, gcov = False, llvm_cov = None, llvm_p
         metadata_files = depset(metadata, transitive = transitive).to_list(),
     )
     env = {}
-    env["CC_CODE_COVERAGE_SCRIPT"] = collector.path
+    env["CC_CODE_COVERAGE_SCRIPT"] = collector.path + " collect_native"
     if gcov:
         env["GCOV"] = gcov_tool.path
     else:

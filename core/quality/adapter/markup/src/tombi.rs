@@ -1,8 +1,9 @@
 use quality_finding::common::{
-    FileFinding, ParseError, as_text, code_name, finding, json_text, known_lexical,
-    require_findings, unformatted_at,
+    FileFinding, ParseError, as_text, code_name, finding, json_position, json_text, known_lexical,
+    require_findings, unformatted_file,
 };
 use quality_finding::{ColumnEncoding, TextPosition, ToolSeverity};
+use std::path::Path;
 
 const TOOL: &str = "tombi";
 
@@ -10,33 +11,13 @@ const NOT_FORMATTED: &str = "not-formatted";
 
 const IO_ERROR: &str = "io-error";
 
-fn start(entry: &serde_json::Value) -> Result<TextPosition, ParseError> {
-    let range = entry
-        .get("range")
-        .ok_or_else(|| ParseError::shape(TOOL, "missing range"))?;
-    if range.is_null() {
-        return Ok(TextPosition { line: 1, column: 1 });
-    }
-    let field = |key: &str| {
-        range
-            .get("start")
-            .and_then(|start| start.get(key))
-            .and_then(serde_json::Value::as_u64)
-            .map(|number| number.max(1))
-            .ok_or_else(|| ParseError::shape(TOOL, format!("missing range.start.{key}")))
-    };
-    Ok(TextPosition {
-        line: field("line")?,
-        column: field("column")?,
-    })
-}
-
 #[inline]
 pub fn parse_tombi(
     report: &[u8],
     stderr: &[u8],
     code: Option<i32>,
     files: &[&str],
+    cwd: &Path,
 ) -> Result<Vec<FileFinding>, ParseError> {
     if !matches!(code, Some(0i32 | 1i32)) {
         return Err(ParseError::shape(
@@ -55,14 +36,15 @@ pub fn parse_tombi(
         })?;
     let mut findings = Vec::with_capacity(entries.len());
     for entry in &entries {
-        let file = known_lexical(TOOL, files, json_text(TOOL, entry, "path")?)?;
+        let path = cwd.join(json_text(TOOL, entry, "path")?);
+        let file = known_lexical(TOOL, files, &path.to_string_lossy())?;
         let rule_id = json_text(TOOL, entry, "code")?;
         let message = json_text(TOOL, entry, "message")?.trim();
         if rule_id == IO_ERROR {
             return Err(ParseError::shape(TOOL, format!("{file}: {message}")));
         }
         if rule_id == NOT_FORMATTED {
-            findings.push(unformatted_at(TOOL, file, 1, 1, ColumnEncoding::Scalars));
+            findings.push(unformatted_file(TOOL, file));
             continue;
         }
         let severity = match json_text(TOOL, entry, "level")? {
@@ -79,7 +61,10 @@ pub fn parse_tombi(
             rule_id.to_owned(),
             message.to_owned(),
             severity,
-            start(entry)?,
+            entry
+                .get("range")
+                .and_then(|range| range.get("start"))
+                .map_or(TextPosition::FILE, json_position),
             ColumnEncoding::Scalars,
         ));
     }
@@ -93,7 +78,7 @@ mod tests {
 
     const DIRTY: &str = r#"[
   {"path": "/s/a.toml", "level": "error", "code": "syntax/expected-value", "message": "expected value", "range": {"start": {"line": 2, "column": 5}, "end": {"line": 3, "column": 1}}},
-  {"path": "/s/b.toml", "level": "warning", "code": "discouraged/key-empty", "message": "an empty key is discouraged", "range": {"start": {"line": 1, "column": 1}, "end": {"line": 1, "column": 3}}},
+  {"path": "b.toml", "level": "warning", "code": "discouraged/key-empty", "message": "an empty key is discouraged", "range": {"start": {"line": 1, "column": 1}, "end": {"line": 1, "column": 3}}},
   {"path": "/s/c.toml", "level": "error", "code": "not-formatted", "message": "File is not formatted", "range": null}
 ]"#;
 
@@ -101,7 +86,8 @@ mod tests {
 
     #[test]
     fn tombi_reports_rules_levels_and_unformatted_files() {
-        let findings = parse_tombi(DIRTY.as_bytes(), b"", Some(1i32), FILES).expect("parsed");
+        let findings =
+            parse_tombi(DIRTY.as_bytes(), b"", Some(1i32), FILES, Path::new("/s")).expect("parsed");
         assert_eq!(findings.len(), 3);
         assert_eq!(findings[0].file, "/s/a.toml");
         assert_eq!(findings[0].finding.rule_id, "syntax/expected-value");
@@ -114,46 +100,62 @@ mod tests {
         assert_eq!(findings[1].finding.rule_id, "discouraged/key-empty");
         assert_eq!(findings[2].file, "/s/c.toml");
         assert_eq!(findings[2].finding.message, "file is not formatted");
-        assert_eq!(
-            findings[2].finding.start,
-            TextPosition { line: 1, column: 1 }
-        );
+        assert_eq!(findings[2].finding.start, TextPosition::FILE);
     }
 
     #[test]
     fn tombi_clean_and_warning_reports_exit_zero() {
-        let clean = parse_tombi(b"[]", b"", Some(0i32), FILES).expect("parsed");
+        let clean = parse_tombi(b"[]", b"", Some(0i32), FILES, Path::new("/s")).expect("parsed");
         assert!(clean.is_empty(), "{clean:?}");
         let warning = r#"[{"path": "/s/./b.toml", "level": "warning", "code": "discouraged/key-empty", "message": "m", "range": null}]"#;
-        let warned = parse_tombi(warning.as_bytes(), b"", Some(0i32), FILES).expect("parsed");
+        let warned = parse_tombi(warning.as_bytes(), b"", Some(0i32), FILES, Path::new("/s"))
+            .expect("parsed");
         assert_eq!(warned.len(), 1);
         assert_eq!(warned[0].file, "/s/b.toml");
     }
 
     #[test]
     fn tombi_rejects_reports_outside_the_grammar() {
-        assert!(parse_tombi(b"[]", b"", Some(1i32), FILES).err().is_some());
         assert!(
-            parse_tombi(b"[]", b"boom", Some(2i32), FILES)
+            parse_tombi(b"[]", b"", Some(1i32), FILES, Path::new("/s"))
                 .err()
                 .is_some()
         );
-        assert!(parse_tombi(b"", b"", Some(0i32), FILES).err().is_some());
-        assert!(parse_tombi(&[0xff], b"", Some(1i32), FILES).err().is_some());
         assert!(
-            parse_tombi(DIRTY.as_bytes(), b"", Some(1i32), &["/s/a.toml"])
+            parse_tombi(b"[]", b"boom", Some(2i32), FILES, Path::new("/s"))
                 .err()
                 .is_some()
+        );
+        assert!(
+            parse_tombi(b"", b"", Some(0i32), FILES, Path::new("/s"))
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_tombi(&[0xff], b"", Some(1i32), FILES, Path::new("/s"))
+                .err()
+                .is_some()
+        );
+        assert!(
+            parse_tombi(
+                DIRTY.as_bytes(),
+                b"",
+                Some(1i32),
+                &["/s/a.toml"],
+                Path::new("/s")
+            )
+            .err()
+            .is_some()
         );
         let io = r#"[{"path": "/s/a.toml", "level": "error", "code": "io-error", "message": "File not found", "range": null}]"#;
         assert!(
-            parse_tombi(io.as_bytes(), b"", Some(1i32), FILES)
+            parse_tombi(io.as_bytes(), b"", Some(1i32), FILES, Path::new("/s"))
                 .err()
                 .is_some()
         );
         let level = r#"[{"path": "/s/a.toml", "level": "hint", "code": "x", "message": "m", "range": null}]"#;
         assert!(
-            parse_tombi(level.as_bytes(), b"", Some(1i32), FILES)
+            parse_tombi(level.as_bytes(), b"", Some(1i32), FILES, Path::new("/s"))
                 .err()
                 .is_some()
         );

@@ -27,15 +27,15 @@ dx_native_probe_runtime_files = rule(
     },
 )
 
-_COMPILER = str(Label("//cc:compiler"))
+_TARGET_COMPILER = str(Label("//cc:target_compiler"))
 
 def _msvc_transition_impl(_settings, _attr):
-    return {_COMPILER: "msvc"}
+    return {_TARGET_COMPILER: "msvc"}
 
 _msvc_transition = transition(
     implementation = _msvc_transition_impl,
     inputs = [],
-    outputs = [_COMPILER],
+    outputs = [_TARGET_COMPILER],
 )
 
 def _msvc_files_impl(ctx):
@@ -43,7 +43,7 @@ def _msvc_files_impl(ctx):
 
 dx_native_probe_msvc_files = rule(
     implementation = _msvc_files_impl,
-    doc = "The files of srcs built with //cc:compiler=msvc.",
+    doc = "The files of srcs built with MSVC.",
     attrs = {
         "srcs": attr.label_list(cfg = _msvc_transition, doc = "The targets built with MSVC."),
     },

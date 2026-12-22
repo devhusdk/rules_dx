@@ -23,6 +23,7 @@ _EXTRA_KNOWN = [
 def _cc_impl(mctx):
     gcc_declare_toolchain(
         name = "dx_gcc_linux_x86_64",
+        host_arch = "x86_64",
         target_arch = "x86_64",
         gcc_version = GCC_VERSION,
         gcc_versions = json.encode({GCC_VERSION: {"x86_64": GCC_LINUX_X86_64}}),
@@ -33,6 +34,7 @@ def _cc_impl(mctx):
     )
     gcc_declare_toolchain(
         name = "dx_gcc_linux_x86_64_cross",
+        host_arch = "aarch64",
         target_arch = "x86_64",
         gcc_version = GCC_VERSION,
         gcc_versions = json.encode({GCC_VERSION: {"x86_64": GCC_LINUX_AARCH64_TO_X86_64}}),
@@ -43,6 +45,7 @@ def _cc_impl(mctx):
     )
     gcc_declare_toolchain(
         name = "dx_gcc_linux_aarch64_cross",
+        host_arch = "x86_64",
         target_arch = "aarch64",
         gcc_version = GCC_VERSION,
         gcc_versions = json.encode({GCC_VERSION: {"aarch64": GCC_LINUX_X86_64_TO_AARCH64}}),
@@ -53,6 +56,7 @@ def _cc_impl(mctx):
     )
     gcc_declare_toolchain(
         name = "dx_gcc_linux_aarch64",
+        host_arch = "aarch64",
         target_arch = "aarch64",
         gcc_version = GCC_VERSION,
         gcc_versions = json.encode({GCC_VERSION: {"aarch64": GCC_LINUX_AARCH64}}),

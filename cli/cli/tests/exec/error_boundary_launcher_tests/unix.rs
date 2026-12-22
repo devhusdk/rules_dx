@@ -156,7 +156,7 @@ fn cancellation_ends_without_a_failure_event() {
 #[test]
 fn a_stopped_test_run_claims_no_results() {
     let consumer = Consumer::new();
-    let results = consumer.workspace().join(".dx/local/results.json");
+    let results = consumer.workspace().join(".cache/dx/results.json");
     fs::create_dir_all(results.parent().expect("parent")).expect("dx dir");
     for signo in [SIGINT, SIGTERM] {
         fs::create_dir_all(results.parent().expect("dir")).expect("dir");

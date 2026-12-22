@@ -1,10 +1,6 @@
 #[cfg(test)]
-#[path = "starlark_source.rs"]
-mod starlark_source;
-
-#[cfg(test)]
 mod tests {
-    use crate::starlark_source::{
+    use dx_starlark_source::{
         bzl_files, parse, resolve_load, statements, string_literal, visit_exprs,
     };
     use starlark_syntax::syntax::ast::{
@@ -51,16 +47,17 @@ mod tests {
         ),
         (
             "appimage/private/repos.bzl",
-            &[
-                "appimage/private/pins.bzl",
-                "core/host.bzl",
-                "core/pins/dx_appimage.bzl",
-            ],
+            &["appimage/private/pins.bzl", "core/pins/dx_appimage.bzl"],
+        ),
+        (
+            "cc/private/toolchain/gcc_repo/archives.bzl",
+            &["core/drop.bzl"],
         ),
         (
             "cc/private/toolchain/gcc_repo/defs.bzl",
             &[
                 "cc/private/toolchain/gcc_repo/archives.bzl",
+                "core/drop.bzl",
                 "core/private/platform_constraints.bzl",
                 "core/private/toolchain_target.bzl",
             ],
@@ -68,7 +65,10 @@ mod tests {
         ("cli/bep/proto/repo.bzl", &["tools/bazelisk/release.bzl"]),
         ("cli/tests/entrypoint/repos.bzl", &["cli/prebuilt/pins.bzl"]),
         ("core/cell_archive.bzl", &["core/ghcr.bzl"]),
-        ("core/pinned_archive.bzl", &["core/package_metadata.bzl"]),
+        (
+            "core/pinned_archive.bzl",
+            &["core/drop.bzl", "core/package_metadata.bzl"],
+        ),
         (
             "core/portable_git/repo.bzl",
             &[
@@ -105,7 +105,7 @@ mod tests {
         ),
         (
             "haskell/private/toolchain/hackage_package.bzl",
-            &["haskell/private/toolchain/packages.bzl"],
+            &["core/cells.bzl", "haskell/private/toolchain/packages.bzl"],
         ),
         (
             "haskell/private/toolchain/repos.bzl",
@@ -121,18 +121,17 @@ mod tests {
             &[
                 "core/deb_closure.bzl",
                 "core/fetch_files.bzl",
+                "core/ghcr.bzl",
                 "core/host.bzl",
             ],
         ),
         (
             "python/private/interpreters.bzl",
             &[
-                "core/cell_archive.bzl",
-                "core/ghcr.bzl",
                 "core/modules/platform_keys.bzl",
+                "core/modules/versions.bzl",
+                "core/platform_key.bzl",
                 "core/platform_table.bzl",
-                "core/private/toolchain_target.bzl",
-                "core/toolchain_hub.bzl",
                 "python/private/pbs_stripped.bzl",
             ],
         ),
@@ -158,19 +157,15 @@ mod tests {
         ),
         (
             "scala/private/toolchain/config_extension.bzl",
-            &[
-                "core/cell_archive.bzl",
-                "core/ghcr.bzl",
-                "core/hub.bzl",
-                "core/modules/platform_keys.bzl",
-                "core/platform_table.bzl",
-                "core/private/toolchain_target.bzl",
-                "core/toolchain_hub.bzl",
-            ],
+            &["core/hub.bzl"],
         ),
         (
             "swift/private/toolchain/repos.bzl",
-            &["core/host.bzl", "swift/private/toolchain/archives.bzl"],
+            &[
+                "core/ghcr.bzl",
+                "core/host.bzl",
+                "swift/private/toolchain/archives.bzl",
+            ],
         ),
         (
             "typescript/private/playwright/archives.bzl",
@@ -195,6 +190,11 @@ mod tests {
             "reads DX_QUALITY_SET from the environment",
         ),
         (
+            "core/quality/workspace_repo.bzl",
+            "dx_workspace_repo",
+            "reads the root tool configs of the workspace, DX_FAMILIES and DX_POLICY",
+        ),
+        (
             "core/repo.bzl",
             "hub_repo",
             "hubs are read while other repositories fetch, so they stay uncached",
@@ -216,21 +216,7 @@ mod tests {
         ),
     ];
 
-    const PENDING_LANGUAGE_LOADS: &[(&str, &str)] = &[
-        (
-            "core/quality/families/avro.bzl",
-            "avro/private/providers.bzl",
-        ),
-        (
-            "core/quality/families/flatbuffers.bzl",
-            "flatbuffers/private/defs.bzl",
-        ),
-        ("core/quality/families/php.bzl", "php/private/providers.bzl"),
-        (
-            "core/quality/families/thrift.bzl",
-            "thrift/private/defs.bzl",
-        ),
-    ];
+    const PENDING_LANGUAGE_LOADS: &[(&str, &str)] = &[];
 
     const STABLE_VISIBILITY: [&str; 3] = ["public", "private", "//..."];
 

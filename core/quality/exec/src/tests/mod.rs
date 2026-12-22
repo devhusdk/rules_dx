@@ -100,7 +100,6 @@ fn step(command: Command) -> Step {
         files: None,
         command,
         if_ok: false,
-        optional: false,
         rendered: None,
         result_codes: Vec::new(),
         stdout_to: None,

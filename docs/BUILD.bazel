@@ -144,6 +144,12 @@ copy_file(
     out = "bazel-preset.md",
 )
 
+copy_file(
+    name = "command_flags",
+    src = "//cli/cli:command-flags.md",
+    out = "command-flags.md",
+)
+
 genrule(
     name = "supported_surface",
     testonly = True,

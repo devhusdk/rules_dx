@@ -1,7 +1,8 @@
 use super::common::{
-    FileFinding, ParseError, as_text, code_name, json_text, known_spelled, require_findings,
+    FileFinding, ParseError, as_text, code_name, finding, json_text, known_spelled,
+    require_findings, unplaced,
 };
-use crate::{ColumnEncoding, Finding, TextPosition, ToolSeverity};
+use crate::{ColumnEncoding, TextPosition, ToolSeverity};
 
 const TOOL: &str = "zizmor";
 
@@ -17,12 +18,12 @@ fn severity(name: &str) -> Result<ToolSeverity, ParseError> {
     }
 }
 
-fn primary(entry: &serde_json::Value) -> Result<(&str, TextPosition), ParseError> {
+fn primary(entry: &serde_json::Value) -> Result<Option<(&str, TextPosition)>, ParseError> {
     let locations = entry
         .get("locations")
         .and_then(serde_json::Value::as_array)
         .ok_or_else(|| ParseError::shape(TOOL, "missing locations"))?;
-    let location = locations
+    let primary = locations
         .iter()
         .find(|location| {
             location
@@ -30,26 +31,19 @@ fn primary(entry: &serde_json::Value) -> Result<(&str, TextPosition), ParseError
                 .and_then(serde_json::Value::as_str)
                 == Some("Primary")
         })
-        .or_else(|| locations.first())
-        .ok_or_else(|| ParseError::shape(TOOL, "empty locations"))?;
-    let path = location
-        .pointer("/symbolic/key/Local/given_path")
-        .and_then(serde_json::Value::as_str)
-        .ok_or_else(|| ParseError::shape(TOOL, "missing given_path"))?;
-    let start = |axis: &str| {
-        location
-            .pointer(&format!("/concrete/location/start_point/{axis}"))
-            .and_then(serde_json::Value::as_u64)
-            .map(|zero_based| zero_based + 1)
-            .ok_or_else(|| ParseError::shape(TOOL, format!("missing start {axis}")))
-    };
-    Ok((
-        path,
-        TextPosition {
-            line: start("row")?,
-            column: start("column")?,
-        },
-    ))
+        .or_else(|| locations.first());
+    Ok(primary.and_then(|location| {
+        let path = location
+            .pointer("/symbolic/key/Local/given_path")?
+            .as_str()?;
+        let start = |axis: &str| {
+            location
+                .pointer(&format!("/concrete/location/start_point/{axis}"))
+                .and_then(serde_json::Value::as_u64)
+                .map(|zero_based| zero_based + 1)
+        };
+        Some((path, TextPosition::reported(start("row"), start("column"))))
+    }))
 }
 
 #[inline]
@@ -88,20 +82,20 @@ pub fn parse_zizmor(
             .pointer("/determinations/severity")
             .and_then(serde_json::Value::as_str)
             .ok_or_else(|| ParseError::shape(TOOL, "missing severity"))?;
-        let (path, start) = primary(entry)?;
-        findings.push(FileFinding {
-            file: known_spelled(TOOL, files, path)?.to_owned(),
-            finding: Finding {
-                tool_id: TOOL.to_owned(),
-                rule_id: rule_id.to_owned(),
-                message: message.to_owned(),
-                severity: severity(level)?,
+        let rule = rule_id.to_owned();
+        let text = message.to_owned();
+        let severity = severity(level)?;
+        findings.push(match primary(entry)? {
+            Some((path, start)) => finding(
+                TOOL,
+                known_spelled(TOOL, files, path)?,
+                rule,
+                text,
+                severity,
                 start,
-                end: None,
-                suggestions: Vec::new(),
-                encoding: ColumnEncoding::Utf8,
-                related: Vec::new(),
-            },
+                ColumnEncoding::Utf8,
+            ),
+            None => unplaced(TOOL, files, rule, text, severity)?,
         });
     }
     require_findings(TOOL, &findings, code)?;

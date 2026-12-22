@@ -560,9 +560,9 @@ mod tests {
                     (true, true) => problems.push(format!(
                         "{name}: {platform} is in both platforms and unsupported"
                     )),
-                    (false, false) => problems.push(format!(
-                        "{name}: {platform} needs a reason in unsupported, or \"unknown\""
-                    )),
+                    (false, false) => {
+                        problems.push(format!("{name}: {platform} needs a reason in unsupported"))
+                    }
                     (true, false) | (false, true) => {}
                 }
             }

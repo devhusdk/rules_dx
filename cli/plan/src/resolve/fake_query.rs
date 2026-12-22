@@ -226,6 +226,23 @@ impl QueryRunner for BazelPackages {
     }
 }
 
+pub(crate) struct GitRunner;
+
+impl QueryRunner for GitRunner {
+    fn run_query(&self, argv: &[String], cwd: &Path) -> io::Result<QueryResult> {
+        let out = Process::new(&argv[0])
+            .args(&argv[1..])
+            .current_dir(cwd)
+            .env("GIT_CEILING_DIRECTORIES", cwd.parent().unwrap_or(cwd))
+            .run_output()?;
+        Ok(QueryResult {
+            code: out.status.code(),
+            stdout: out.stdout,
+            stderr: out.stderr,
+        })
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -338,22 +355,5 @@ mod tests {
             got.sort_unstable();
             assert_eq!(got, want, "{pattern}");
         }
-    }
-}
-
-pub(crate) struct GitRunner;
-
-impl QueryRunner for GitRunner {
-    fn run_query(&self, argv: &[String], cwd: &Path) -> io::Result<QueryResult> {
-        let out = Process::new(&argv[0])
-            .args(&argv[1..])
-            .current_dir(cwd)
-            .env("GIT_CEILING_DIRECTORIES", cwd.parent().unwrap_or(cwd))
-            .run_output()?;
-        Ok(QueryResult {
-            code: out.status.code(),
-            stdout: out.stdout,
-            stderr: out.stderr,
-        })
     }
 }

@@ -217,7 +217,15 @@ fn prune_unused(
         &invocation.bazel_startup_options,
     ) {
         Ok(unused) => unused,
-        Err(error) => return Err(pre_exec(invocation.output, out, err, &error.to_string())),
+        Err(error) => {
+            return Err(report_dx_error(
+                invocation.output,
+                out,
+                err,
+                ErrorCode::UpdateFailed,
+                &error,
+            ));
+        }
     };
     match update_prune::prune(workspace, &unused) {
         Ok(removed) => {
@@ -793,6 +801,32 @@ mod tests {
         )
         .expect_err("fails");
         assert_runtime_failure(code, dx_error::EXIT_FAILURE, &out, &err);
+    }
+
+    #[test]
+    fn a_prune_that_cannot_use_a_manifest_exits_by_cause() {
+        for (unreadable, expected) in [
+            (false, dx_error::EXIT_FAILURE),
+            (true, dx_error::EXIT_INFRA),
+        ] {
+            let (dir, registry) = workspace("{", "");
+            if unreadable {
+                let manifest = dir.path().join(&registry.sets[0].manifests[0]);
+                fs::remove_file(&manifest).unwrap();
+                fs::create_dir_all(&manifest).unwrap();
+            }
+            let (mut out, mut err) = (Vec::new(), Vec::new());
+            let code = prune_unused(
+                &json_invocation("--prune"),
+                dir.path(),
+                &NoQuery,
+                &registry,
+                &mut out,
+                &mut err,
+            )
+            .expect_err("fails");
+            assert_runtime_failure(code, expected, &out, &err);
+        }
     }
 
     #[cfg(unix)]

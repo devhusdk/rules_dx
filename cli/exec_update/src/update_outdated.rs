@@ -11,6 +11,7 @@ use dx_error::code::ErrorCode;
 use dx_error::notice::NoticeCode;
 use dx_exec_core::common::{
     Env, check_stdout_write, dependency_sets_failed, emit_built, operational, pre_exec,
+    report_dx_error,
 };
 use dx_exec_core::failure::report_problems;
 use dx_module_bazel::ModuleFile;
@@ -315,7 +316,9 @@ fn run(invocation: &Invocation, env: Env<'_>, fetch: &(dyn Fetch + Sync)) -> i32
         &invocation.bazel_startup_options,
     ) {
         Ok(found_inner) => found_inner,
-        Err(error) => return pre_exec(invocation.output, out, err, &error.to_string()),
+        Err(error) => {
+            return report_dx_error(invocation.output, out, err, ErrorCode::UpdateFailed, &error);
+        }
     };
     let missing = match update_unused::find_missing(
         workspace,
@@ -324,7 +327,9 @@ fn run(invocation: &Invocation, env: Env<'_>, fetch: &(dyn Fetch + Sync)) -> i32
         &invocation.bazel_startup_options,
     ) {
         Ok(found_next) => found_next,
-        Err(error) => return pre_exec(invocation.output, out, err, &error.to_string()),
+        Err(error) => {
+            return report_dx_error(invocation.output, out, err, ErrorCode::UpdateFailed, &error);
+        }
     };
     let findings_fail =
         dx_output::meets_threshold(dx_output::Severity::Warning, invocation.fail_on)
@@ -1373,6 +1378,7 @@ fn outdated_hint(ecosystem: Ecosystem) -> String {
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
+    use crate::test_env::{ExitZero, TestEnv};
     use std::io::ErrorKind;
     use std::io::Read as _;
     use std::net::TcpListener;
@@ -2058,6 +2064,48 @@ pub(crate) mod tests {
             "{json}"
         );
         assert!(json.contains("\"maven:com.google.guava:guava\""), "{json}");
+    }
+
+    #[test]
+    fn a_lock_outdated_cannot_parse_is_a_failed_update_not_bad_usage() {
+        let test = TestEnv::new("outdated-lock");
+        let (manifest, lock) = (
+            Ecosystem::Cargo.manifest_name(),
+            Ecosystem::Cargo.lockfile(),
+        );
+        for (rel, text) in [
+            (
+                "MODULE.bazel".to_owned(),
+                format!(
+                    "crate = use_extension(\"@rules_rs//rs:extensions.bzl\", \"crate\")\ncrate.from_cargo(name = \"dx_crates\", cargo_lock = \"//rs:{lock}\", cargo_toml = \"//rs:{manifest}\")\nuse_repo(crate, \"dx_crates\")\n"
+                ),
+            ),
+            (
+                format!("rs/{manifest}"),
+                "[package]\nname = \"x\"\nversion = \"0.1.0\"\n".to_owned(),
+            ),
+            (format!("rs/{lock}"), "[[package\n".to_owned()),
+        ] {
+            dx_test_scratch::write_file(&test.workspace, &rel, &text);
+        }
+        let invocation = dx_plan::args::parse(&dx_testing::cli::strings(&[
+            "update",
+            "--outdated",
+            "--output=json",
+        ]))
+        .expect("parse");
+        let (mut out, mut err) = (Vec::new(), Vec::new());
+        let code = run(
+            &invocation,
+            test.env(&ExitZero, &mut out, &mut err),
+            &DirFetch(test.temp.clone()),
+        );
+        let out_text = String::from_utf8_lossy(&out);
+        assert_eq!(code, dx_error::EXIT_FAILURE, "{out_text}");
+        assert!(
+            out_text.contains("\"code\":\"update_failed\""),
+            "{out_text}"
+        );
     }
 
     #[test]

@@ -60,10 +60,10 @@ fn run_git(
     workspace: &Path,
     runner: &dyn QueryRunner,
     verb: &str,
-    args: &[&str],
+    options: &[&str],
 ) -> Result<QueryResult, dx_error::DxError> {
     let mut argv = vec![git.to_string_lossy().into_owned(), verb.to_owned()];
-    argv.extend(args.iter().map(ToString::to_string));
+    argv.extend(options.iter().map(ToString::to_string));
     runner
         .run_query(&argv, workspace)
         .map_err(|error| git_failure(verb, &error.to_string()))

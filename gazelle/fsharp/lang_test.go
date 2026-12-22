@@ -659,3 +659,13 @@ func TestGenerateSkipsSourcesNamedByHandwrittenTest(t *testing.T) {
 		t.Errorf("library srcs = %q, want [Greeter.fs]", libs)
 	}
 }
+
+func TestResolveLockedPackage(t *testing.T) {
+	fixture.CheckLockedImports(t, NewLanguage(), fixture.LockedImports{
+		Kind:    LibraryKind,
+		Lock:    common.LockName("nuget"),
+		Content: `{"ecosystem": "nuget", "groups": {"main": [{"name": "Newtonsoft.Json"}]}}`,
+		Imports: common.WrapImportSet([]string{"Newtonsoft.Json.Linq"}),
+		Deps:    "@nuget//newtonsoft.json",
+	})
+}

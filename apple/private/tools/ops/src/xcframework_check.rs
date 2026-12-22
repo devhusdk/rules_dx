@@ -3,8 +3,10 @@ use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
+use dx_error::tool::{Failure, Outcome, reject, usage};
+
 use crate::signing::value;
-use crate::util::{Failure, Outcome, reject, unzip, usage};
+use crate::util::{in_work_dir, unzip};
 use crate::xcode::{Tools, components};
 
 pub const PREFIX: &str = "apple_ios_xcframework";
@@ -393,15 +395,5 @@ fn verify(tools: &Tools<'_>, args: &[String], work: &Path) -> Result<(), Failure
 
 #[inline]
 pub fn run(tools: &Tools<'_>, args: &[String]) -> Outcome {
-    let report = args.first().map_or("", String::as_str);
-    let work = PathBuf::from(format!("{report}.unpacked"));
-    dx_atomic_fs::discard_dir(&work);
-    let result = verify(tools, args, &work);
-    dx_atomic_fs::discard_dir(&work);
-    if result.is_err()
-        && let Some(out) = args.get(1)
-    {
-        dx_atomic_fs::discard_file(out);
-    }
-    result.map(|()| 0)
+    in_work_dir(args, |work| verify(tools, args, work))
 }

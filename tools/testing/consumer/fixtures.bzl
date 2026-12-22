@@ -4,6 +4,8 @@ load("//core:native_test.bzl", "native_test")
 load("//dx:generate.bzl", "GENERATE_EXCLUDES")
 load("//tools/testing/conformance:defs.bzl", "CASE_FILTER")
 
+visibility("private")
+
 CONSUMER_FIXTURES = [
     "ansible",
     "android",

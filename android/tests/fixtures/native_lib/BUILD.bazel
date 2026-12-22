@@ -29,10 +29,6 @@ rust_static_library(
     name = "native_lib_rust",
     srcs = ["src/lib.rs"],
     allow_unsafe_code = True,
-    alwayslink = select({
-        "@platforms//os:android": True,
-        "//conditions:default": False,
-    }),
     crate_features = ["neon"],
     crate_name = "native_lib",
     rustc_flags = ["--cfg=dx_native_lib_cfg_probe"],
@@ -40,6 +36,10 @@ rust_static_library(
         ":native_lib_build_script",
         ":native_lib_cc",
     ],
+    alwayslink = select({
+        "@platforms//os:android": True,
+        "//conditions:default": False,
+    }),
 )
 
 cc_library(
@@ -113,7 +113,10 @@ rust_test(
         "DX_EMULATOR_SO": "$(rlocationpath :native_lib_emulator)",
     },
     target_compatible_with = platform_constraints("linux_x86_64"),
-    deps = ["//tools/testing:dx_testing"],
+    deps = [
+        "//tools/testing:dx_testing",
+        "//tools/testing:dx_testing_artifacts",
+    ],
 )
 
 real_source_target(

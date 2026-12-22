@@ -83,10 +83,7 @@ fn dependencies(stdout: &str) -> Result<Vec<String>, ParseError> {
             ));
         };
         for dep in list.split_whitespace() {
-            let absolute = dep.starts_with('/')
-                || dep.starts_with("\\\\")
-                || (dep.len() > 2 && dep.as_bytes().get(1) == Some(&b':'));
-            if !absolute {
+            if !dx_path_core::is_absolute(dep) && !dep.starts_with(r"\\") {
                 return Err(ParseError::shape(
                     TOOL,
                     format!("dependency is not an absolute path: {dep}"),

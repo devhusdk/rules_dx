@@ -4,6 +4,8 @@ load("@bazel_skylib//lib:unittest.bzl", "asserts")
 load("@grpc//bazel:generate_cc.bzl", "generate_cc")
 load("//core:platform_analysistest.bzl", "platform_actions_test")
 
+visibility("private")
+
 def _downloaded_protoc_impl(env, actions):
     runs = [action for action in actions if action.argv]
     asserts.equals(env, 1, len(runs), "generate_cc must run protoc once")

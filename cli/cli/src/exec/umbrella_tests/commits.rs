@@ -138,7 +138,7 @@ fn check_fails_when_the_configured_base_is_not_in_history() {
     assert_eq!(code, 1i32, "{out}{err}");
     assert!(
         err.contains(
-            "dx: commits: dx.toml [git] base \"gone\" does not name a commit (commits_unavailable)\n"
+            "dx: commits_unavailable: commits: dx.toml [git] base \"gone\" does not name a commit\nnext: "
         ),
         "{err}"
     );

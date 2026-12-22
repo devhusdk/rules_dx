@@ -3,8 +3,10 @@
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("@rules_java//java/common:java_common.bzl", "java_common")
 load("//core/modules:versions.bzl", "JAVA_MAJOR")
-load("//core/testing:defs.bzl", "target_test")
+load("//core/testing:defs.bzl", "coverage_subject_settings", "target_test")
 load("//tools/testing:analysis_actions.bzl", "actions_with_mnemonic")
+
+visibility(["//java/private/toolchain"])
 
 def _multiplex_sandboxing_impl(env, target):
     toolchain = target[java_common.JavaToolchainInfo]
@@ -20,7 +22,7 @@ def _coverage_sandboxing_impl(env, target):
 
 java_coverage_sandboxing_test = target_test(
     _coverage_sandboxing_impl,
-    config_settings = {"//command_line_option:collect_code_coverage": True},
+    config_settings = coverage_subject_settings(),
 )
 
 def _patched_jar_runtime_impl(ctx):

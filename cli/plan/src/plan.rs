@@ -221,6 +221,29 @@ pub(crate) fn build_mode_options(
     leading
 }
 
+pub(crate) fn dev_argv(
+    policy: ArgvPolicy<'_>,
+    bazel_command: &str,
+    user_options: &[String],
+    required_options: &[String],
+    protected: &[ProtectedFlag],
+    labels: &[String],
+    startup_options: &[String],
+) -> Result<Vec<String>, DxError> {
+    let mode = args::BuildMode::Dev;
+    let named = args::without_build_mode_configs(user_options).len() != user_options.len();
+    let shared = !named && policy.rc.defines_config(bazel_command, mode.config());
+    bazel_argv_under(
+        policy,
+        bazel_command,
+        &build_mode_options(shared.then_some(mode), user_options),
+        required_options,
+        protected,
+        labels,
+        startup_options,
+    )
+}
+
 pub(crate) fn download_flag(user_options: &[String]) -> &'static str {
     let mut flag = DOWNLOAD_TOPLEVEL_FLAG;
     for option in user_options {
@@ -383,12 +406,15 @@ fn resolved(targets: &[&str]) -> crate::resolve::ResolvedScope {
 #[cfg(test)]
 mod tests {
     use super::{
-        BAZEL_SETTINGS, preset_sets_rust_settings, rules_dx_label, rules_dx_repo_of, settings_for,
-        target_pattern_file, with_global_policy,
+        BAZEL_SETTINGS, dev_argv, preset_sets_rust_settings, rules_dx_label, rules_dx_repo_of,
+        settings_for, target_pattern_file, with_global_policy,
     };
     use dx_error::DxError;
-    use dx_process::{SharedSettingGuards, WorkflowArgv};
+    use dx_process::rc::BazelRcPolicy;
+    use dx_process::{ArgvPolicy, SharedSettingGuards, WorkflowArgv};
+    use dx_testing::cli::strings;
     use std::fs;
+    use std::path::Path;
 
     fn argv_in(
         repo: &str,
@@ -403,6 +429,44 @@ mod tests {
                     .with_user_options(user),
             )
         })
+    }
+
+    fn configs_with(rc: &str, user: &[&str]) -> Vec<String> {
+        let policy = BazelRcPolicy::from_env(&|_name| None, Path::new("/w"), &|path| {
+            (path == Path::new("/w/.bazelrc")).then(|| rc.to_owned())
+        });
+        dev_argv(
+            ArgvPolicy::new(&policy),
+            "build",
+            &strings(user),
+            &[],
+            &[],
+            &strings(&["//a"]),
+            &[],
+        )
+        .expect("argv")
+        .into_iter()
+        .filter(|arg| arg.starts_with("--config"))
+        .collect()
+    }
+
+    #[test]
+    fn the_development_mode_leads_unless_it_is_undefined_or_the_user_names_a_mode() {
+        let preset = "build:dx_build_dev -c fastbuild\nbuild:dx_build_release -c opt\n";
+        let dev = "--config=dx_build_dev";
+        assert_eq!(configs_with(preset, &[]), [dev]);
+        assert_eq!(configs_with(preset, &["--config=ci"]), [dev, "--config=ci"]);
+        for named in [dev, "--config=dx_build_release"] {
+            assert_eq!(configs_with(preset, &[named]), [named]);
+        }
+        assert_eq!(
+            configs_with(preset, &["--config", "dx_build_release"]),
+            ["--config"]
+        );
+        assert_eq!(
+            configs_with("build --keep_going\n", &[]),
+            Vec::<String>::new()
+        );
     }
 
     #[test]

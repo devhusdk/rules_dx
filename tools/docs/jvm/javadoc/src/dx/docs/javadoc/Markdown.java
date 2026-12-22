@@ -4,8 +4,7 @@ package dx.docs.javadoc;
 final class Markdown {
   private Markdown() {}
 
-  /** Collapses blank runs and trims trailing spaces. */
-  /* default */ static String tidy(final String text) {
+  static String tidy(final String text) {
     final StringBuilder out = new StringBuilder();
     int blank = 0;
     for (final String line : text.split("\n", -1)) {
@@ -23,8 +22,7 @@ final class Markdown {
     return out.toString();
   }
 
-  /** Escapes the characters Markdown or HTML would read as markup. */
-  /* default */ static String escape(final String text) {
+  static String escape(final String text) {
     final StringBuilder out = new StringBuilder();
     for (int index = 0; index < text.length(); index++) {
       out.append(escaped(text.charAt(index)));
@@ -41,15 +39,14 @@ final class Markdown {
     };
   }
 
-  /* default */ static String code(final String text) {
+  static String code(final String text) {
     final String flat = text.replaceAll("\\s*\n\\s*", " ").trim();
     final String fence = "`".repeat(longestBacktickRun(flat) + 1);
     final String pad = flat.startsWith("`") || flat.endsWith("`") ? " " : "";
     return fence + pad + flat + pad + fence;
   }
 
-  /** The length of the longest run of backticks in {@code text}. */
-  /* default */ static int longestBacktickRun(final String text) {
+  static int longestBacktickRun(final String text) {
     int longest = 0;
     int run = 0;
     for (int index = 0; index < text.length(); index++) {
@@ -59,7 +56,7 @@ final class Markdown {
     return longest;
   }
 
-  /* default */ static String entity(final String name) {
+  static String entity(final String name) {
     return switch (name) {
       case "lt" -> "<";
       case "gt" -> ">";

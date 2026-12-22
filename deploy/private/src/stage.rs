@@ -175,25 +175,12 @@ pub(crate) fn resolve_runfile_anchored(env: &Env, rloc: &str, anchor: &str) -> i
 #[must_use]
 pub fn deploy_outdir(env: &Env, argv: &[String]) -> PathBuf {
     if let Some(first) = argv.get(1) {
-        return absolute_from_invocation(env, Path::new(first));
+        return dx_host_env::caller_dir(|name| env.var_os(name)).join(first);
     }
     env.var("BUILD_WORKSPACE_DIRECTORY").map_or_else(
         || env::current_dir().unwrap_or_else(|_| PathBuf::from(".")),
         PathBuf::from,
     )
-}
-
-fn absolute_from_invocation(env: &Env, path: &Path) -> PathBuf {
-    if path.is_absolute() {
-        return path.to_path_buf();
-    }
-    let base = env
-        .var_os("BUILD_WORKING_DIRECTORY")
-        .filter(|dir| !dir.is_empty())
-        .map(PathBuf::from)
-        .or_else(|| env::current_dir().ok())
-        .unwrap_or_else(|| PathBuf::from("."));
-    base.join(path)
 }
 
 pub(crate) fn write_secure_file(

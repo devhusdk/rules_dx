@@ -369,7 +369,7 @@ mod tests {
             ),
             (ResolveError::EmptyScope, "invalid_scope"),
         ] {
-            assert_eq!(Failure::resolve(&error).code, code);
+            assert_eq!(Failure::resolve(&error).code.name(), code);
         }
     }
 
@@ -873,13 +873,13 @@ mod tests {
 }
 
 use super::lock_tools::{incompatible_keys, label_key};
+use dx_error::code::ErrorCode;
 use dx_exec_core::common::{
-    AppExit, CODE_APPLICATION_FAILED, CODE_INVALID_ARGUMENTS, CODE_TARGETS_SKIPPED, Env, Failure,
-    app_exited_line, app_signalled_line, bazel_exit_event, bazel_failure_code, emit_built,
-    emit_event, kept_child, pre_exec, report_dx_error, report_failure, resolve_failed, run_bazel,
-    run_bazel_app, run_bazel_app_withdrawable, run_bazel_withdrawable,
+    AppExit, CODE_APPLICATION_FAILED, CODE_TARGETS_SKIPPED, Env, Failure, app_exited_line,
+    app_signalled_line, bazel_exit_event, bazel_failure_code, emit_built, emit_event, kept_child,
+    pre_exec, report_failure, resolve_failed, run_bazel, run_bazel_app, run_bazel_app_withdrawable,
+    run_bazel_withdrawable,
 };
-use dx_exec_core::failure::CODE_INVALID_SCOPE;
 use dx_output::validation;
 use dx_output::{
     FinishedCounts, NoticeEvent, OutputMode, command_finished, command_started, notice_event,
@@ -988,25 +988,16 @@ impl Launcher<'_> {
         let invocation = self.invocation;
         let json = invocation.output == OutputMode::Json;
         let mut options = invocation.quiet_bazel_options();
-        let trace = if invocation.timings {
-            match super::workflow::prepare_trace(self.workspace, self.run_id) {
-                Ok(path) => {
-                    options.push(format!("--profile={path}"));
-                    options.push("--experimental_collect_local_sandbox_action_metrics".to_owned());
-                    Some(path)
-                }
-                Err(error) => {
-                    return Some(report_dx_error(
-                        invocation.output,
-                        out,
-                        err,
-                        CODE_INVALID_ARGUMENTS,
-                        &error,
-                    ));
-                }
-            }
-        } else {
-            None
+        let trace = match super::workflow::start_profile(
+            invocation,
+            self.workspace,
+            self.run_id,
+            &mut options,
+            out,
+            err,
+        ) {
+            Ok(trace) => trace,
+            Err(exit) => return Some(exit),
         };
         let plan = match plan_run_build(
             targets,
@@ -1135,7 +1126,11 @@ fn run_app(invocation: &Invocation, env: Env<'_>, withdraw: Option<&dyn Fn() -> 
             invocation.output,
             out,
             err,
-            &Failure::new(CODE_INVALID_SCOPE, &message, dx_process::pre_exec_code()),
+            &Failure::new(
+                ErrorCode::InvalidScope,
+                &message,
+                dx_process::pre_exec_code(),
+            ),
         );
     }
     let run_id = dx_plan::plan::run_id(pid, nonce, temp_dir);

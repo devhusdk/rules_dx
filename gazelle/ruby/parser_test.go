@@ -83,7 +83,7 @@ func TestParseImportsBlockCommentsAndEmptyInert(t *testing.T) {
 	}
 }
 
-func TestdefinesMain(t *testing.T) {
+func TestDefinesMain(t *testing.T) {
 	if !definesMain([]byte("puts Hello.hello(\"world\") if __FILE__ == $0\n")) {
 		t.Error("definesMain missed an executable guard")
 	}

@@ -4,7 +4,7 @@ load("@rules_cc//cc:defs.bzl", _cc_binary = "cc_binary")
 load("//cc:defs.bzl", _cc_library = "cc_library")
 load("//cc/private:defs.bzl", "CC_COVERAGE_TRANSITION")
 load("//cli/launcher:defs.bzl", "NATIVE_LAUNCHER_ATTRS", "write_native_launcher")
-load("//core:fuzz_bench.bzl", "merge_tags", "with_default_size")
+load("//core:fuzz_bench.bzl", "dx_lib_bench_test")
 load("//core:native_coverage.bzl", "dx_native_coverage_attrs", "dx_native_coverage_tool_env", "dx_native_coverage_toolchains", "dx_native_test_coverage")
 load("//core:platform.bzl", "PLATFORMS_ATTRS", "moved_platform_transition", "platforms_transition")
 load("//core:platform_key.bzl", "SHARED_LIBRARY_SUFFIXES", "on_windows", "target_is_windows", "windows_os_attr")
@@ -545,16 +545,4 @@ _erlang_benchmark_lib = dx_private_dep_rule(
 
 def erlang_bench(name, *, suite_name = "", tags = None, runtime_deps = None, **kwargs):
     """ct_suite run by dx bench: dx_bench:run in the suite runs erlperf and writes dx-bench.json."""
-    _erlang_benchmark_lib(
-        name = name + "_dx_bench",
-        testonly = True,
-        tags = dx_upstream_tags(tags),
-        visibility = ["//visibility:private"],
-    )
-    erlang_ct_suite_test(
-        name = name,
-        suite_name = suite_name,
-        tags = merge_tags(tags, "dx-bench"),
-        runtime_deps = (runtime_deps or []) + [":" + name + "_dx_bench"],
-        **with_default_size(kwargs)
-    )
+    dx_lib_bench_test(name, _erlang_benchmark_lib, erlang_ct_suite_test, dict(kwargs, suite_name = suite_name, runtime_deps = runtime_deps), tags = tags, deps_attr = "runtime_deps")

@@ -5,6 +5,8 @@ load("//core:platform_key.bzl", "exe_name")
 load("//core:wrapper.bzl", "dx_executable_forward_rule", "dx_forward_spec", "dx_language_spec", "dx_wrap_test")
 load("//core/quality:sources.bzl", "QualitySourcesInfo")
 
+visibility("private")
+
 _FLAG = str(Label("//core/tests:wrapper_data_cfg_flag"))
 
 def _flip_impl(_settings, _attr):

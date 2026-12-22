@@ -47,8 +47,12 @@ pub(super) fn manifests(paths: &[PathBuf]) -> Result<Manifests, String> {
 }
 
 pub(super) fn with_defaults(mut manifest: Value) -> Result<Value, String> {
-    let name = manifest["name"].as_str().unwrap_or_default().to_owned();
-    let extensions = manifest["quality"].get("file_extensions").cloned();
+    let name = manifest
+        .get("name")
+        .and_then(Value::as_str)
+        .unwrap_or_default()
+        .to_owned();
+    let extensions = manifest.pointer("/quality/file_extensions").cloned();
     if let Some(docs) = manifest.get_mut("docs").and_then(Value::as_object_mut) {
         if let Some(marks) = extensions {
             let _extensions = docs.entry("file_extensions").or_insert(marks);

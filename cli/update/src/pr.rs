@@ -1,4 +1,5 @@
 use crate::discover::{Candidate, Registry};
+use crate::pins;
 use alloc::collections::BTreeMap;
 use alloc::collections::BTreeSet;
 use core::fmt::Write as _;
@@ -138,6 +139,31 @@ pub fn left_out<'input>(failed: impl IntoIterator<Item = &'input Candidate>) -> 
         return lines;
     }
     format!("\nLeft out, because applying them failed; the output of the run says why:\n\n{lines}")
+}
+
+#[must_use]
+#[inline]
+pub fn uncompared(plan: &GroupPlan, quality_lock: &str) -> String {
+    let lines: String = plan
+        .items
+        .iter()
+        .filter_map(|item| {
+            let cand = &item.candidate;
+            let (path, tool) = pins::split(&cand.package);
+            if cand.set != pins::SET || path != pins::QUALITY_FILE {
+                return None;
+            }
+            let platforms = pins::uncompared(quality_lock, tool?);
+            (!platforms.is_empty())
+                .then(|| format!("- {}: {}\n", change(cand), platforms.join(", ")))
+        })
+        .collect();
+    if lines.is_empty() {
+        return lines;
+    }
+    format!(
+        "\nNo checksum or digest is published for these downloads, so their sha256 was taken from the downloaded file and compared with nothing:\n\n{lines}"
+    )
 }
 
 #[must_use]

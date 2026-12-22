@@ -21,6 +21,8 @@ use dx_error::DxError;
 use dx_testing::cli;
 use dx_update::discover::Candidate;
 use dx_update::discover::Registry;
+use dx_update::pins;
+use dx_update::policy::Level;
 use dx_update::pr::GroupPlan;
 use dx_update::pr::Item;
 use dx_update::pr::Scope;
@@ -653,6 +655,88 @@ fn an_update_that_fails_is_left_out_and_the_others_are_published() {
             assert_eq!(dropped.contains(change), left.contains(&change), "{text}");
             assert_eq!(kept.contains(change), !left.contains(&change), "{text}");
         }
+    }
+}
+
+#[test]
+fn a_tool_nothing_was_compared_with_is_named_and_merged_with_the_others() {
+    let change = |tool: &str| format!("pins:{}#{tool} 1.0.0 -> 2.0.0", pins::QUALITY_FILE);
+    let items: Vec<Item> = ["lychee", "ruff", "taplo"]
+        .into_iter()
+        .map(|tool| Item {
+            candidate: Candidate {
+                set: pins::SET.into(),
+                package: format!("{}#{tool}", pins::QUALITY_FILE),
+                current: "1.0.0".into(),
+                latest: "2.0.0".into(),
+                published: Some("2026-01-01".into()),
+                prerelease: false,
+                repo: None,
+                tags: None,
+            },
+            registry: Registry::GitHub,
+            untagged: false,
+        })
+        .collect();
+    let named = [
+        format!("- {}: windows_x86_64\n", change("lychee")),
+        format!("- {}: linux_x86_64, windows_x86_64\n", change("taplo")),
+    ];
+    for (tools, lines) in [(&items[..], &named[..]), (&items[1..2], &[])] {
+        let fx = fixture("[]");
+        let lock = fx.work.join(pins::QUALITY_LOCK);
+        let mut step = |_: &[String]| {
+            fs::create_dir_all(lock.parent().expect("parent")).expect("mkdir");
+            fs::write(
+                &lock,
+                r#"{
+                    "lychee": {
+                        "linux_x86_64": {"checksum_source": "file"},
+                        "windows_x86_64": {"checksum_source": null}
+                    },
+                    "ruff": {"linux_x86_64": {"checksum_source": "file"}},
+                    "taplo": {
+                        "linux_x86_64": {"checksum_source": null},
+                        "windows_x86_64": {"checksum_source": null}
+                    }
+                }"#,
+            )
+            .expect("write");
+            Ok(())
+        };
+        let all = Rules {
+            automerge: Some(Level::Major),
+            max_prs: 5,
+            patches: PatchDrops::default(),
+        };
+        let _outcomes = publish(
+            &fx.work,
+            &fx.tools,
+            &plan(tools, &[]),
+            &Scope::new(vec![pins::SET.into()]),
+            &all,
+            &[],
+            &mut step,
+        )
+        .expect("publish");
+        assert_eq!(fx.merges(), [(9, true)]);
+        let bodies: Vec<String> = fx
+            .calls()
+            .into_iter()
+            .filter_map(|call| match call {
+                ForgeCall::Create { body, .. } => Some(body),
+                _ => None,
+            })
+            .collect();
+        let [ref text] = *bodies.as_slice() else {
+            panic!("one pull request, not {bodies:?}");
+        };
+        for item in tools {
+            let listed = format!("- pins:{} 1.0.0 -> 2.0.0", item.candidate.package);
+            assert!(text.contains(&listed), "{text}");
+        }
+        assert_eq!(text.contains("compared with nothing"), !lines.is_empty());
+        assert!(text.ends_with(&lines.concat()), "{text}");
     }
 }
 

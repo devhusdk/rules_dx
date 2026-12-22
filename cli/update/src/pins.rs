@@ -219,6 +219,20 @@ pub fn lock_holds(lock: &str, tool: &str, version: &str) -> bool {
         })
 }
 
+#[inline]
+#[must_use]
+pub fn uncompared(lock: &str, tool: &str) -> Vec<String> {
+    let locked: Value = serde_json::from_str(lock).unwrap_or_default();
+    locked
+        .get(tool)
+        .and_then(Value::as_object)
+        .into_iter()
+        .flatten()
+        .filter(|&(_, entry)| !entry["checksum_source"].is_string())
+        .map(|(platform, _)| platform.clone())
+        .collect()
+}
+
 fn newest_version(
     pins: &Value,
     github_base: &str,
@@ -720,6 +734,21 @@ mod tests {
             ("", false),
         ] {
             assert_eq!(lock_holds(lock, "jq", "2"), holds, "{lock}");
+        }
+    }
+
+    #[test]
+    fn a_platform_without_a_checksum_source_was_not_compared() {
+        for (lock, platforms) in [
+            (
+                r#"{"jq": {"a": {"checksum_source": "file"}, "b": {"checksum_source": null}}}"#,
+                &["b"][..],
+            ),
+            (r#"{"jq": {"a": {}, "b": {}}}"#, &["a", "b"]),
+            (r#"{"jq": {"a": {"checksum_source": "file"}}}"#, &[]),
+            (r#"{"yq": {"a": {}}}"#, &[]),
+        ] {
+            assert_eq!(uncompared(lock, "jq"), platforms, "{lock}");
         }
     }
 

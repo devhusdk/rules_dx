@@ -19,6 +19,7 @@ use dx_process::root_lock::ROOT_LOCK;
 use dx_update::discover::Candidate;
 use dx_update::discover::Registry;
 use dx_update::patch_fix;
+use dx_update::pins;
 use dx_update::policy::automerge;
 use dx_update::pr::GroupPlan;
 use dx_update::pr::Item;
@@ -28,6 +29,8 @@ use dx_update::pr::change;
 use dx_update::pr::leave_out;
 use dx_update::pr::left_out;
 use dx_update::pr::lock_numstat;
+use dx_update::pr::uncompared;
+use std::fs;
 use std::path::Path;
 
 type Git<'input> = dyn Fn(&[&str]) -> Result<String, DxError> + 'input;
@@ -280,6 +283,15 @@ fn remote_unchanged(git: &Git<'_>, branch: &str, sha: &str) -> bool {
     same_tree && same_parent
 }
 
+fn quality_lock(root: &Path) -> Result<String, DxError> {
+    let path = root.join(pins::QUALITY_LOCK);
+    if !path.is_file() {
+        return Ok(String::new());
+    }
+    fs::read_to_string(&path)
+        .map_err(|error| DxError::from_io(format!("cannot read {}", pins::QUALITY_LOCK), &error))
+}
+
 fn publish_one(
     root: &Path,
     tools: &Tools,
@@ -306,7 +318,9 @@ fn publish_one(
     commit_all(&git, &group)?;
     let numstat = git(&["diff", "--numstat", sha, "HEAD"])?;
     let skipped = failed.iter().map(|&(ref candidate, _)| candidate);
-    let text = body(&group, &lock_numstat(&numstat, locks)) + &left_out(skipped);
+    let text = body(&group, &lock_numstat(&numstat, locks))
+        + &uncompared(&group, &quality_lock(root)?)
+        + &left_out(skipped);
     refresh_tracking(&git, branch);
     if let Some(number) = existing
         && remote_unchanged(&git, branch, sha)

@@ -422,6 +422,7 @@ single_version_override(
     patch_strip = 1,
     patches = [
         "//patches/apple_support:registered_toolchains_lazy.patch",
+        "//patches/apple_support:compile_path_mapping.patch",
         "//patches/apple_support:http_dmg_reproducible.patch",
         "//patches/apple_support:zip7_macos_x86_64.patch",
     ],
@@ -2231,6 +2232,7 @@ single_version_override(
     patches = [
         "//patches/rules_swift:windows_standalone_toolchain.patch",
         "//patches/rules_swift:windows_msvc_runtime_library.patch",
+        "//patches/rules_swift:module_map_output_root.patch",
     ],
     version = "4.5.0",
 )

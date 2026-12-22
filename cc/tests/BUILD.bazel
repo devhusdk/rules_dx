@@ -916,12 +916,12 @@ cc_library(
 
 path_mapping_tests(
     name = "path_mapping",
+    consumer = ":mapped_consumer",
     runtimes = [
         "@llvm-project//compiler-rt:clang_rt.builtins.static",
         "@llvm-project//libcxx:libcxx.static",
         "@llvm-project//libcxxabi:libcxxabi.static",
         "@llvm-project//libunwind:libunwind.static",
-        ":mapped_consumer",
     ],
 )
 

@@ -216,6 +216,7 @@ OVERRIDES = json.decode("""[
     "patch_strip": 1,
     "patches": [
       "apple_support/registered_toolchains_lazy.patch",
+      "apple_support/compile_path_mapping.patch",
       "apple_support/http_dmg_reproducible.patch",
       "apple_support/zip7_macos_x86_64.patch"
     ],
@@ -340,7 +341,8 @@ OVERRIDES = json.decode("""[
     "patch_strip": 1,
     "patches": [
       "rules_swift/windows_standalone_toolchain.patch",
-      "rules_swift/windows_msvc_runtime_library.patch"
+      "rules_swift/windows_msvc_runtime_library.patch",
+      "rules_swift/module_map_output_root.patch"
     ],
     "version": "4.5.0"
   },

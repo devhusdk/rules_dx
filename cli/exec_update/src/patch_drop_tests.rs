@@ -144,13 +144,13 @@ fn a_drop_that_cannot_edit_a_file_fails() {
     let bumped = module_candidate("m", "1.1.0");
     let (drops, _) = find(&Released::new(RELEASED, 0), root, root, &[&bumped]);
     fs::write(
-        root.join("patches/m/BUILD.bazel"),
-        "filegroup(name = \"x\")\n",
+        root.join("MODULE.bazel"),
+        MODULE_TEXT.replace("a.patch", "c.patch"),
     )
     .expect("write");
-    let error = drops.drop_fixed(root, &bumped).expect_err("no export");
+    let error = drops.drop_fixed(root, &bumped).expect_err("not listed");
     let message = error.to_string();
-    assert!(message.contains("patches/m/BUILD.bazel"), "{message}");
+    assert!(message.contains("MODULE.bazel"), "{message}");
     assert!(message.contains("a.patch"), "{message}");
 }
 

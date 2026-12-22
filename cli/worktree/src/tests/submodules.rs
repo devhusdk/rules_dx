@@ -19,10 +19,6 @@ struct Parent {
     pool: Pool,
 }
 
-fn git_in(dir: &Path, args: &[&str]) -> String {
-    dx_test_git::git_ok(dir, dir, args)
-}
-
 fn submodule(dir: &Path, args: &[&str]) {
     let mut all = vec!["-c", "protocol.file.allow=always", "submodule", "--quiet"];
     all.extend(args);
@@ -253,6 +249,34 @@ fn a_fetch_counts_as_one_from_origin_only_when_git_recorded_the_url_of_origin() 
             same,
             "{source} {url}"
         );
+    }
+}
+
+#[test]
+fn a_missing_slot_is_kept_for_what_git_holds_of_its_submodules() {
+    let cases: [(&str, fn(&Path), Option<&str>); 3] = [
+        ("nothing", |_| {}, None),
+        (
+            "a commit",
+            |sub| commit_in(sub, "mine.txt"),
+            Some("not_a_checkout"),
+        ),
+        (
+            "a staged file",
+            |sub| {
+                fs::write(sub.join("mine.txt"), "mine\n").expect("file");
+                drop(git_in(sub, &["add", "mine.txt"]));
+            },
+            Some("not_a_checkout"),
+        ),
+    ];
+    for (name, work, code) in cases {
+        let parent = Parent::new();
+        let slot = parent.slot(true);
+        work(&slot.path.join("sub"));
+        fs::remove_dir_all(&slot.path).expect("delete slot");
+        let refused = parent.release(&slot).err().map(|error| error.code);
+        assert_eq!(refused, code, "{name}");
     }
 }
 

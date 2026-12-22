@@ -19,6 +19,7 @@ use super::ops::{
 pub(crate) enum Keep {
     Dirty,
     Ignored,
+    Missing,
     NoCheckout,
     Operation,
     Unpushed,
@@ -31,7 +32,7 @@ impl Keep {
 
     pub(crate) const fn error_code(self) -> ErrorCode {
         match self {
-            Self::NoCheckout => ErrorCode::NotACheckout,
+            Self::Missing | Self::NoCheckout => ErrorCode::NotACheckout,
             Self::Operation => ErrorCode::OperationInProgress,
             Self::Dirty => ErrorCode::DirtySlot,
             Self::Ignored => ErrorCode::IgnoredFiles,
@@ -41,6 +42,7 @@ impl Keep {
 
     pub(crate) const fn holder_gone(self) -> &'static str {
         match self {
+            Self::Missing => "holder gone, its directory is missing",
             Self::NoCheckout => "holder gone, the checkout has no .git",
             Self::Operation => "holder gone, a rebase, merge or cherry-pick is in progress",
             Self::Dirty => "holder gone, tree has uncommitted changes",
@@ -51,6 +53,9 @@ impl Keep {
 
     pub(crate) const fn next_step(self) -> &'static str {
         match self {
+            Self::Missing => {
+                "is missing; move its directory back, or pass --force to give up the staged changes and commits that git still has of it"
+            }
             Self::NoCheckout => {
                 "has no .git, so dx cannot tell what it holds; move what you need out of it or pass --force"
             }
@@ -71,6 +76,7 @@ impl Keep {
 
     pub(crate) const fn reason(self) -> &'static str {
         match self {
+            Self::Missing => "missing",
             Self::NoCheckout => "no checkout",
             Self::Operation => "operation in progress",
             Self::Dirty => "dirty",
@@ -91,13 +97,17 @@ pub(crate) fn keep_on_reuse(host: &dyn Host, main: &Path, checkout: &Path) -> Op
 }
 
 fn kept(host: &dyn Host, main: &Path, checkout: &Path, unpushed: Unpushed) -> Option<Keep> {
-    if fs::symlink_metadata(checkout).is_err() {
-        return None;
+    let stop = || host.interrupted();
+    match fs::symlink_metadata(checkout) {
+        Ok(_) => {}
+        Err(error) if error.kind() == ErrorKind::NotFound => {
+            return kept_by_git(main, checkout, &stop);
+        }
+        Err(_) => return Some(Keep::NoCheckout),
     }
     if fs::symlink_metadata(checkout.join(".git")).is_err() {
         return Some(Keep::NoCheckout);
     }
-    let stop = || host.interrupted();
     if !matches!(git::operation_in_progress(checkout, &stop), Ok(false)) {
         return Some(Keep::Operation);
     }
@@ -112,6 +122,15 @@ fn kept(host: &dyn Host, main: &Path, checkout: &Path, unpushed: Unpushed) -> Op
         return Some(Keep::Unpushed);
     }
     None
+}
+
+fn kept_by_git(main: &Path, checkout: &Path, stop: &dyn Fn() -> Option<i32>) -> Option<Keep> {
+    let nothing_left = match git::registered(main, checkout) {
+        Ok(None) => true,
+        Ok(Some(admin)) => matches!(git::holds_work(&admin, stop), Ok(false)),
+        Err(_) => false,
+    };
+    (!nothing_left).then_some(Keep::Missing)
 }
 
 fn kept_files(main: &Path, checkout: &Path, stop: &dyn Fn() -> Option<i32>) -> Option<Keep> {

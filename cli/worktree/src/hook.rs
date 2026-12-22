@@ -380,7 +380,7 @@ pub fn create(
         None
     };
     let lock = pool.lock()?;
-    let checkouts = pool.forget_missing()?;
+    let checkouts = pool.forget_missing(host, &lock)?;
     let records = pool.records();
     let branch = free_branch(&pool.main, &stem, &records, &checkouts, remote.as_ref())?;
     let owner = Who {

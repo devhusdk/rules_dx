@@ -5,6 +5,7 @@ use dx_atomic_fs::lease;
 use dx_atomic_fs::lease::ExclusiveLease;
 #[cfg(unix)]
 use dx_process_core::procs;
+use std::collections::HashSet;
 use std::fs;
 use std::fs::File;
 use std::io;
@@ -21,7 +22,8 @@ use serde::{Deserialize, Serialize};
 
 use super::WorktreeError;
 use super::git;
-use super::host;
+use super::host::{self, Host};
+use super::keep::keep;
 
 #[cfg(windows)]
 use dx_process_core::procs::process_table;
@@ -230,23 +232,23 @@ impl Pool {
         Ok(found)
     }
 
-    pub(crate) fn forget_gone_records(&self) {
-        for record in self.records() {
-            if host::is_gone(&self.slot_path(record.slot)) {
-                self.remove(record.slot);
-            }
-        }
+    pub(crate) fn forget(&self, slot: u32) {
+        git::forget_worktree(&self.main, &self.slot_path(slot));
+        self.remove(slot);
     }
 
-    pub(crate) fn forget_missing(&self) -> Result<Vec<git::Checkout>, WorktreeError> {
-        self.forget_gone_records();
-        let mut checkouts = self.checkouts()?;
-        checkouts.retain(|checkout| {
-            self.slot_of(&checkout.path).is_none()
-                || !host::is_gone(&checkout.path)
-                || !git::remove_worktree(&self.main, &checkout.path)
-        });
-        Ok(checkouts)
+    pub(crate) fn forget_missing(
+        &self,
+        host: &dyn Host,
+        _lock: &ExclusiveLease,
+    ) -> Result<Vec<git::Checkout>, WorktreeError> {
+        for record in self.records() {
+            let path = self.slot_path(record.slot);
+            if host::is_gone(&path) && keep(host, &self.main, &path).is_none() {
+                self.forget(record.slot);
+            }
+        }
+        self.checkouts()
     }
 
     #[inline]
@@ -318,12 +320,18 @@ impl Pool {
         state::dx_dir(&self.base)
     }
 
-    pub(crate) fn next_slot(&self, records: &[Record]) -> u32 {
+    pub(crate) fn next_slot(&self, records: &[Record], checkouts: &[git::Checkout]) -> u32 {
+        let taken: HashSet<u32> = records
+            .iter()
+            .map(|record| record.slot)
+            .chain(
+                checkouts
+                    .iter()
+                    .filter_map(|checkout| self.slot_of(&checkout.path)),
+            )
+            .collect();
         (1u32..=u32::MAX)
-            .find(|candidate| {
-                !records.iter().any(|record| record.slot == *candidate)
-                    && !self.slot_path(*candidate).exists()
-            })
+            .find(|candidate| !taken.contains(candidate) && !self.slot_path(*candidate).exists())
             .unwrap_or(1)
     }
 

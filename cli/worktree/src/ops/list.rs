@@ -1,11 +1,12 @@
 use crate::WorktreeError;
 use crate::git::{self, Checkout};
-use crate::host::{Host, OutputBase, Server, Snapshot, same_path, scan_output_bases};
+use crate::host::{Host, OutputBase, Server, Snapshot, is_gone, same_path, scan_output_bases};
 use crate::keep::{Keep, keep_on_reuse};
 
 use crate::pool::{Pool, Record};
 use std::path::{Path, PathBuf};
 
+use super::add::held_on;
 use super::hold::{holds_of, surplus_slots};
 
 use super::release::server_in;
@@ -102,6 +103,12 @@ pub(super) fn slot_rows(
         let branch = git::current_branch(&path).or_else(|| record.branch.clone());
         let server = server_in(servers, &path);
         let is_prunable = prunable.contains(&record.slot);
+        let reason = match held {
+            _ if is_gone(&path) => Some(Keep::Missing.reason()),
+            Hold::Waiting(reason) => Some(reason),
+            Hold::Free => given_up(pool, host, &record),
+            Hold::Alive | Hold::Reclaimable => None,
+        };
         rows.push(Row {
             branch,
             busy,
@@ -109,11 +116,7 @@ pub(super) fn slot_rows(
             holder: record.holder(matches!(held, Hold::Alive)),
             path,
             prunable: is_prunable,
-            reason: match held {
-                Hold::Waiting(reason) => Some(reason),
-                Hold::Free => given_up(pool, host, &record),
-                Hold::Alive | Hold::Reclaimable => None,
-            },
+            reason,
             server,
             slot: Some(record.slot),
             state,
@@ -158,7 +161,7 @@ pub(super) fn external_rows(
 
 #[inline]
 pub fn list(pool: &Pool, host: &dyn Host, disk: bool) -> Result<Listing, WorktreeError> {
-    let checkouts = pool.forget_missing()?;
+    let checkouts = pool.checkouts()?;
     let servers = host.servers();
     let bases = if disk {
         scan_output_bases(&host.output_roots(&servers))
@@ -213,16 +216,14 @@ pub(super) fn measure(host: &dyn Host, path: &Path) -> Result<u64, WorktreeError
 
 #[inline]
 pub fn path_of(pool: &Pool, branch: &str) -> Result<PathBuf, WorktreeError> {
-    let checkouts = pool.forget_missing();
-    if let Some(record) = pool
-        .records()
-        .iter()
-        .find(|record| record.held && record.branch.as_deref() == Some(branch))
+    if let Some(path) = held_on(&pool.records(), branch)
+        .map(|record| pool.slot_path(record.slot))
+        .filter(|path| !is_gone(path))
     {
-        return Ok(pool.slot_path(record.slot));
+        return Ok(path);
     }
-    for checkout in checkouts? {
-        if checkout.branch.as_deref() == Some(branch) {
+    for checkout in pool.checkouts()? {
+        if checkout.branch.as_deref() == Some(branch) && !is_gone(&checkout.path) {
             return Ok(checkout.path);
         }
     }

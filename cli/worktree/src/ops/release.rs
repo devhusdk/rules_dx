@@ -101,17 +101,36 @@ pub(super) fn orphan_record(pool: &Pool, slot: u32) -> Option<Record> {
     })
 }
 
-pub(super) fn gone_slot(pool: &Pool, slot: u32, path: PathBuf, branch: Option<String>) -> Released {
-    pool.remove(slot);
-    git::forget_worktree(&pool.main, &path);
-    Released {
+fn gone_slot(
+    pool: &Pool,
+    host: &dyn Host,
+    slot: u32,
+    branch: Option<String>,
+    force: bool,
+) -> Result<Released, WorktreeError> {
+    let path = pool.slot_path(slot);
+    if !force {
+        ensure_pushed(pool, host, slot, &path)?;
+        if pool.record(slot).is_none() && !matches!(git::registered(&pool.main, &path), Ok(None)) {
+            return Err(slot_kept(slot, &path, Keep::Missing));
+        }
+    }
+    pool.forget(slot);
+    Ok(Released {
         already_free: true,
         branch,
         path,
         removed: false,
         slot: Some(slot),
         warnings: Vec::new(),
-    }
+    })
+}
+
+fn slot_kept(slot: u32, path: &Path, kept: Keep) -> WorktreeError {
+    WorktreeError::refused(
+        kept.code(),
+        &format!("slot {slot} at {} {}", path.display(), kept.next_step()),
+    )
 }
 
 pub(super) fn ensure_pushed(
@@ -120,16 +139,7 @@ pub(super) fn ensure_pushed(
     slot: u32,
     slot_path: &Path,
 ) -> Result<(), WorktreeError> {
-    keep(host, &pool.main, slot_path).map_or(Ok(()), |kept| {
-        Err(WorktreeError::refused(
-            kept.code(),
-            &format!(
-                "slot {slot} at {} {}",
-                slot_path.display(),
-                kept.next_step()
-            ),
-        ))
-    })
+    keep(host, &pool.main, slot_path).map_or(Ok(()), |kept| Err(slot_kept(slot, slot_path, kept)))
 }
 
 pub(super) fn release_locked(
@@ -143,7 +153,7 @@ pub(super) fn release_locked(
     let slot_path = pool.slot_path(slot);
     let Some(record) = pool.record(slot).or_else(|| orphan_record(pool, slot)) else {
         if !slot_path.exists() {
-            return Ok(gone_slot(pool, slot, slot_path, None));
+            return gone_slot(pool, host, slot, None, force);
         }
         return Err(WorktreeError::usage(
             "not_a_slot",
@@ -157,7 +167,7 @@ pub(super) fn release_locked(
         ));
     }
     if !slot_path.exists() {
-        return Ok(gone_slot(pool, slot, slot_path, record.branch));
+        return gone_slot(pool, host, slot, record.branch, force);
     }
     // Why: no lease takes a slot that keeps work, so without this mark a forced release would leave a slot that
     // nothing uses or deletes.

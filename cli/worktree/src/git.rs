@@ -15,7 +15,7 @@ use dx_process_core::lifecycle::{
 use dx_path::{path_from_bytes, state};
 
 use super::WorktreeError;
-use super::host::is_gone;
+use super::host::{is_gone, same_path};
 use super::index;
 
 const WRITE_TIMEOUT: Duration = Duration::from_mins(30);
@@ -228,6 +228,68 @@ pub(super) fn forget_worktree(main: &Path, path: &Path) {
     }
 }
 
+pub(super) fn registered(main: &Path, checkout: &Path) -> Result<Option<PathBuf>, WorktreeError> {
+    let common = line(
+        main,
+        &["rev-parse", "--path-format=absolute", "--git-common-dir"],
+    )?;
+    let entries = match fs::read_dir(Path::new(&common).join("worktrees")) {
+        Err(error) if error.kind() == ErrorKind::NotFound => return Ok(None),
+        listed => listed?,
+    };
+    for listed in entries {
+        let admin = listed?.path();
+        let pointer = match fs::read(admin.join("gitdir")) {
+            Err(error) if error.kind() == ErrorKind::NotFound => continue,
+            read => read?,
+        };
+        let dot_git = listed_path(&["worktree", "list"], pointer.trim_ascii_end())?;
+        if admin
+            .join(dot_git)
+            .parent()
+            .is_some_and(|dir| same_path(dir, checkout))
+        {
+            return Ok(Some(admin));
+        }
+    }
+    Ok(None)
+}
+
+pub(super) fn holds_work(
+    admin: &Path,
+    stop: &dyn Fn() -> Option<i32>,
+) -> Result<bool, WorktreeError> {
+    if has_operation(admin) || !submodules_pushed(admin, stop)? {
+        return Ok(true);
+    }
+    let mut unreachable = WITHOUT_CHECKOUT.to_vec();
+    unreachable.extend([
+        "rev-list",
+        "--count",
+        "HEAD",
+        "--not",
+        "--branches",
+        "--tags",
+        "--remotes",
+        "--",
+    ]);
+    if count(admin, &unreachable, stop)? > 0 {
+        return Ok(true);
+    }
+    let mut staged = WITHOUT_CHECKOUT.to_vec();
+    staged.extend(["diff-index", "--cached", "--name-only", "HEAD", "--"]);
+    for repo in submodule_repositories(admin)?
+        .iter()
+        .map(PathBuf::as_path)
+        .chain([admin])
+    {
+        if !output_until(repo, &staged, READ_TIMEOUT, stop)?.is_empty() {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
 pub(super) fn lock_worktree(checkout: &Path, reason: &str) {
     if let Some(dir) = git_dir(checkout)
         && let Ok(mut file) = File::create_new(dir.join(LOCKED_FILE))
@@ -413,7 +475,11 @@ pub(super) fn operation_in_progress(
             .trim(),
         ),
     };
-    Ok([
+    Ok(has_operation(&dir))
+}
+
+fn has_operation(git_dir: &Path) -> bool {
+    [
         "rebase-merge",
         "rebase-apply",
         "MERGE_HEAD",
@@ -423,7 +489,7 @@ pub(super) fn operation_in_progress(
         "sequencer",
     ]
     .iter()
-    .any(|name| dir.join(name).exists()))
+    .any(|name| git_dir.join(name).exists())
 }
 
 pub(super) fn unpushed(

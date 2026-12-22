@@ -928,6 +928,10 @@ pub(crate) fn assert_refused(refuse: impl Fn(&FakeHost, &ops::Added)) {
     assert_eq!(gone.len(), 1, "{gone:?}");
 }
 
+pub(super) fn git_in(dir: &Path, args: &[&str]) -> String {
+    dx_test_git::git_ok(dir, dir, args)
+}
+
 pub(super) fn commit_in(path: &Path, name: &str) {
     fs::write(path.join(name), "n\n").expect("write");
     drop(dx_test_git::git_ok(path, path, &["add", name]));

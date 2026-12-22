@@ -92,7 +92,8 @@ It picks the slot in this order:
 
 It refuses a branch that is checked out outside the pool. It also refuses a branch in a slot another
 holder has, unless that slot is `reclaimable`. To take that slot over with its files as they are,
-pass `--force` or use [bypass mode](#bypass-mode).
+pass `--force` or use [bypass mode](#bypass-mode). When the directory with the branch is missing, `add` always
+refuses: move the directory back, or give up what git still has of it with `dx worktree release --force <path>`.
 
 After it switches the slot, `add` deletes free slots, oldest first, while the pool
 is over the limit. It skips a slot with work to keep or with a process, `dx` command or Bazel server in it.
@@ -131,6 +132,9 @@ The columns are slot, branch, holder, state, server, disk use and path.
 | `reclaimable` | Its holder is gone, so others can take or release it. |
 | `external` | A worktree outside the pool. |
 
+The reason `missing` means that the slot's directory is not there. `list` only reads, so it never forgets such a
+slot. `add`, `release` and `prune --apply` forget it when git holds no [work](#work-dx-keeps) of it.
+
 ` busy` follows the state while a `dx` command runs in the slot. ` prunable` follows it
 when the slot is free and idle for 30 days, or when `release --force` gave up its work. `--disk`
 also marks the slots over the limit, fills the disk column and adds the size of the shared disk cache to the last line.
@@ -162,7 +166,7 @@ Bazel and Bazelisk download or rebuild a deleted item when a build needs it.
 `release --force` gave that work up. The line of such a slot says
 ``with work that `release --force` gave up (<reason>)``, and its JSON event has a `reason`. `prune` checks
 each item again right before it deletes it. A kept item prints its reason:
-`in use`, `dirty`, `unpushed`, `ignored files`, `operation in progress` or `no checkout` for a slot,
+`in use`, `dirty`, `unpushed`, `ignored files`, `operation in progress`, `no checkout` or `missing` for a slot,
 `server`, `recent` or `busy` for a config directory, and `pinned` for a Bazel version. A kept external worktree prints
 `kept external worktree <branch> (<reason>): <path>`.
 
@@ -188,7 +192,7 @@ each item again right before it deletes it. A kept item prints its reason:
 | `unpushed_commits` | has a commit on no remote, also with a detached `HEAD`, or a submodule with a stash or a commit on no remote branch. |
 | `ignored_files` | has ignored files that dx cannot restore, here or in a submodule, or files in a submodule directory that is not checked out. |
 | `operation_in_progress` | is in a rebase, merge, cherry-pick, revert or bisect. |
-| `not_a_checkout` | has no `.git`. |
+| `not_a_checkout` | has no `.git`. Or its directory is missing, and git still holds staged changes, an operation in progress, a commit on no branch, tag or remote, or work in a submodule. |
 
 A submodule commit that only a tag holds counts as unpushed, because git does not record which tags the
 remote has. So a submodule whose remote has a tag outside its branches always keeps the slot. A commit

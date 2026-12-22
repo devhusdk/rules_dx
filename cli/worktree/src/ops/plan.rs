@@ -48,6 +48,7 @@ pub fn prune(
         });
     }
     let lock = pool.lock()?;
+    drop(pool.forget_missing(host, &lock));
     let mut plan = plan_with_age(pool, host, trigger, download_age)?;
     let Applied {
         kept,
@@ -537,7 +538,7 @@ pub(super) fn plan_with_age(
     trigger: Trigger,
     download_age: u64,
 ) -> Result<PrunePlan, WorktreeError> {
-    let checkouts = pool.forget_missing().unwrap_or_default();
+    let checkouts = pool.checkouts().unwrap_or_default();
     let now = host.now();
     let servers = host.servers();
     let roots = host.output_roots(&servers);

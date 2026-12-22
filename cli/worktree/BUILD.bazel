@@ -140,6 +140,7 @@ rust_test(
         "src/tests/bazel_versions.rs",
         "src/tests/external.rs",
         "src/tests/gone.rs",
+        "src/tests/missing.rs",
         "src/tests/mod.rs",
         "src/tests/open.rs",
         "src/tests/output_bases.rs",

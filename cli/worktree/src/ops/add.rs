@@ -1,7 +1,7 @@
 use crate::WorktreeError;
 use crate::git::{self, Checkout, Refs};
 use crate::host::{
-    DiskSpace, Host, MAX_SLOTS_ENV, OutputBase, Snapshot, same_path, scan_output_bases,
+    DiskSpace, Host, MAX_SLOTS_ENV, OutputBase, Snapshot, is_gone, same_path, scan_output_bases,
 };
 use crate::keep::keep_on_reuse;
 use crate::pool::{Health, Pool, Record, Who};
@@ -146,9 +146,10 @@ pub(super) fn reuse_held(
     branch: &str,
 ) -> Result<Option<Added>, WorktreeError> {
     let _lock = pool.lock()?;
-    pool.forget_gone_records();
     let records = pool.records();
-    let Some(record) = held_on(&records, branch).filter(|record| record.held_by(who)) else {
+    let Some(record) = held_on(&records, branch)
+        .filter(|record| record.held_by(who) && !is_gone(&pool.slot_path(record.slot)))
+    else {
         return Ok(None);
     };
     let warnings = renew(pool, host, who, record, host.now())?
@@ -308,6 +309,9 @@ pub(super) fn held_branch(
 ) -> Result<Option<Added>, Missed> {
     let branch = request.branch.as_str();
     let path = pool.slot_path(record.slot);
+    if is_gone(&path) {
+        return Err(missing_checkout(branch, &path).into());
+    }
     if record.held_by(who) {
         warnings.extend(renew(pool, host, who, record, now)?);
         return Ok(Some(Added {
@@ -371,6 +375,16 @@ pub(super) fn adopt(
     })
 }
 
+fn missing_checkout(branch: &str, path: &Path) -> WorktreeError {
+    let shown = path.display();
+    WorktreeError::refused(
+        "branch_held",
+        &format!(
+            "branch {branch} is checked out at {shown}, which is missing; move that directory back, pick another branch, or run `dx worktree release --force {shown}` to give up the staged changes and commits that git still has of it"
+        ),
+    )
+}
+
 pub(super) fn ensure_not_checked_out(
     pool: &Pool,
     checkouts: &[Checkout],
@@ -382,6 +396,9 @@ pub(super) fn ensure_not_checked_out(
             && !takeover
                 .is_some_and(|record| same_path(&checkout.path, &pool.slot_path(record.slot)))
         {
+            if is_gone(&checkout.path) {
+                return Err(missing_checkout(branch, &checkout.path));
+            }
             return Err(WorktreeError::refused(
                 "branch_held",
                 &format!(
@@ -593,7 +610,7 @@ pub(super) fn lease_once(
     lock: ExclusiveLease,
 ) -> Result<Added, Missed> {
     let branch = request.branch.as_str();
-    let checkouts = pool.forget_missing()?;
+    let checkouts = pool.forget_missing(host, &lock)?;
     let now = host.now();
     let records = pool.records();
     let takeover = match held_on(&records, branch) {
@@ -633,7 +650,10 @@ pub(super) fn lease_once(
     if chosen.is_none() {
         warnings.extend(pool_room(host, who, &pool.records())?);
     }
-    let slot = chosen.map_or_else(|| pool.next_slot(&records), |record| record.slot);
+    let slot = chosen.map_or_else(
+        || pool.next_slot(&records, &checkouts),
+        |record| record.slot,
+    );
     let fresh = chosen.is_none();
     if fresh {
         quiet = pool.try_quiet(slot)?;

@@ -512,9 +512,9 @@ error_codes! {
     }
     NotACheckout = "not_a_checkout" {
         cause: Input,
-        summary: "The worktree has no `.git`, so dx can't tell what is in it.",
-        explanation: "Without `.git`, dx can't check for uncommitted or unpushed work, so it keeps the files. With `--force`, `dx worktree release` deletes them.",
-        next: "move what you need out of the worktree, then release it with `--force`.",
+        summary: "The worktree has no `.git` or its directory is missing, so dx can't tell what is in it.",
+        explanation: "Without `.git`, dx can't check for uncommitted or unpushed work, so it keeps the files. When the directory is missing, dx keeps what git still has of it, such as staged changes. With `--force`, `dx worktree release` gives both up.",
+        next: "move a missing directory back, or move what you need out of the worktree and release it with `--force`.",
     }
     NotARepository = "not_a_repository" {
         cause: Input,

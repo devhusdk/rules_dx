@@ -3,6 +3,7 @@ mod add;
 mod bazel_versions;
 mod external;
 mod gone;
+mod missing;
 mod open;
 mod output_bases;
 mod prune;

@@ -162,7 +162,7 @@ pub(crate) fn reclaim_if_low(
         return Ok(None);
     };
     let lock = pool.lock()?;
-    drop(pool.forget_missing());
+    drop(pool.forget_missing(host, &lock));
     Ok(Some(reclaim_locked(pool, host, keep, low, &lock)))
 }
 

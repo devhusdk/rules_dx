@@ -18,6 +18,7 @@ import (
 	"github.com/bazelbuild/rules_go/go/runfiles"
 
 	"github.com/devhusdk/rules_dx/gazelle/common"
+	"github.com/devhusdk/rules_dx/gazelle/common/fixture"
 )
 
 type conformanceRow struct {
@@ -323,6 +324,7 @@ func TestLanguageConformance(t *testing.T) {
 			t.Run("metadata", func(t *testing.T) { checkMetadata(t, name, row, newLang()) })
 			t.Run("inert", func(t *testing.T) { checkInert(t, row, newLang()) })
 			t.Run("stale", func(t *testing.T) { checkStaleSweep(t, row, newLang()) })
+			t.Run("deleted", func(t *testing.T) { checkDeletedSources(t, row, newLang) })
 			t.Run("kind_mismatch", func(t *testing.T) { checkKindMismatch(t, name, row, newLang()) })
 			t.Run("ignore_naming", func(t *testing.T) { checkIgnoreNaming(t, name, newLang()) })
 			t.Run("stale_ignore", func(t *testing.T) { checkStaleIgnore(t, name, row, newLang()) })
@@ -507,6 +509,15 @@ func checkStaleSweep(t *testing.T, row conformanceRow, lang language.Language) {
 	lm.AfterResolvingDeps(context.Background())
 	if got := common.Errors.Take(); got != nil {
 		t.Errorf("stale sweep recorded %#v, want none", got)
+	}
+}
+
+func checkDeletedSources(t *testing.T, row conformanceRow, newLang func() language.Language) {
+	file := fixture.Rerun(t, newLang, "",
+		fixture.Step{Write: row.files, Want: map[string]string{row.target: row.kind}},
+		fixture.Step{Remove: slices.Sorted(mapKeys(row.files))})
+	if len(file.Rules) != 0 {
+		t.Errorf("rules without a source are left in\n%s", file.Format())
 	}
 }
 

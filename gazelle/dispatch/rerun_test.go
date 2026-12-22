@@ -126,6 +126,129 @@ func TestRunsAgainAfterFilesChange(t *testing.T) {
 			},
 		},
 		{
+			name: "tests go with their sources, then the app with its .app.src", lang: "erlang",
+			steps: []fixture.Step{
+				{
+					Write: files{"src/demo.app.src": "{application, demo, []}.\n", "src/demo.erl": "-module(demo).\n", "test/demo_tests.erl": "-module(demo_tests).\n"},
+					Want:  files{"erlang_app": "erlang_app", "demo_test": "erlang_eunit_test", "test_modules": "erlang_bytecode", "test_erlang_app": "erlang_test_app", "test_erlc_opts": "erlang_erlc_opts"},
+				},
+				{
+					Remove: []string{"test/demo_tests.erl"},
+					Want:   files{"erlang_app": "erlang_app", "demo_test": "", "test_modules": "", "test_erlang_app": "", "test_erlc_opts": ""},
+				},
+				{Write: files{"test/demo_tests.erl": "-module(demo_tests).\n"}, Want: files{"demo_test": "erlang_eunit_test"}},
+				{Remove: []string{"src/demo.app.src"}, Want: files{"erlang_app": "erlang_app", "demo_test": "erlang_eunit_test"}},
+				{
+					Remove: []string{"src/demo.erl", "test/demo_tests.erl"},
+					Want:   files{"erlang_app": "", "demo_test": "", "test_modules": "", "test_erlang_app": "", "test_erlc_opts": ""},
+				},
+			},
+		},
+		{
+			name: "only the app without sources goes", lang: "erlang",
+			build: "erlang_app(\n    name = \"a\",\n    srcs = [\"src/a.erl\"],\n    app_name = \"a\",\n)\n\nerlang_app(\n    name = \"b\",\n    srcs = [\"src/b.erl\"],\n    app_name = \"b\",\n)\n",
+			steps: []fixture.Step{{Write: files{"src/b.erl": "-module(b).\n"}, Want: files{"a": "", "b": "erlang_app"}}},
+		},
+		{
+			name: "rules outlive mix.exs only with their sources", lang: "elixir",
+			steps: []fixture.Step{
+				{
+					Write: files{"mix.exs": "defmodule Demo.MixProject do\n  def project, do: [app: :demo]\nend\n", "lib/demo.ex": "defmodule Demo do\nend\n", "test/demo_test.exs": "defmodule DemoTest do\nend\n"},
+					Want:  files{"demo": "elixir_app", "demo_test": "elixir_test"},
+				},
+				{Remove: []string{"mix.exs"}, Want: files{"demo": "elixir_app", "demo_test": "elixir_test"}},
+				{Remove: []string{"lib/demo.ex"}, Want: files{"demo": "", "demo_test": "elixir_test"}},
+				{Remove: []string{"test/demo_test.exs"}, Want: files{"demo_test": ""}},
+			},
+		},
+		{
+			name: "rules outlive Project.toml only with their sources", lang: "julia",
+			steps: []fixture.Step{
+				{
+					Write: files{"Project.toml": "name = \"Demo\"\nuuid = \"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa\"\n", "src/Demo.jl": "module Demo\nend\n", "test/runtests.jl": "using Demo\n"},
+					Want:  files{"Demo": "julia_library", "Demo_test": "julia_test"},
+				},
+				{Remove: []string{"Project.toml"}, Want: files{"Demo": "julia_library", "Demo_test": "julia_test"}},
+				{Remove: []string{"src/Demo.jl", "test/runtests.jl"}, Want: files{"Demo": "", "Demo_test": ""}},
+			},
+		},
+		{
+			name: "the package metadata goes with the last library", lang: "dart",
+			steps: []fixture.Step{
+				{Write: files{"pubspec.yaml": "name: demo\n", "lib/demo.dart": "int a() => 1;\n"}, Want: files{"demo": "dart_library", "pubspec-metadata": "dart_package_metadata"}},
+				{Remove: []string{"pubspec.yaml"}, Want: files{"demo": "dart_library", "pubspec-metadata": "dart_package_metadata"}},
+				{Remove: []string{"lib/demo.dart"}, Want: files{"demo": "", "pubspec-metadata": ""}},
+			},
+		},
+		{
+			name: "an app goes with its entry point", lang: "swift",
+			steps: []fixture.Step{
+				{Write: files{"Demo.swift": "import UIKit\n@main\nclass A: UIResponder, UIApplicationDelegate {}\n"}, Want: files{"demo": "swift_library", "demo_app": "apple_ios_app"}},
+				{Write: files{"Demo.swift": "import UIKit\nclass A: UIResponder {}\n"}, Want: files{"demo": "swift_library", "demo_app": ""}},
+				{Write: files{"Demo.swift": "import UIKit\n@main\nclass A: UIResponder, UIApplicationDelegate {}\n"}, Want: files{"demo_app": "apple_ios_app"}},
+				{Remove: []string{"Demo.swift"}, Want: files{"demo": "", "demo_app": ""}},
+			},
+		},
+		{
+			name: "an app with an entry of its own stays", lang: "swift",
+			build: "apple_ios_app(\n    name = \"demo_app\",\n    entry = \":main\",\n)\n",
+			steps: []fixture.Step{
+				{Write: files{"Demo.swift": "import UIKit\n@main\nclass A: UIResponder, UIApplicationDelegate {}\n"}, Want: files{"demo_app.entry": "\":main\""}},
+				{Remove: []string{"Demo.swift"}, Want: files{"demo": "", "demo_app.entry": "\":main\""}},
+			},
+		},
+		{
+			name: "an app of a library in another language stays", lang: "swift",
+			build: "objc_library(\n    name = \"demo\",\n    srcs = [\"main.m\"],\n)\n\napple_ios_app(\n    name = \"demo_app\",\n    entry = \":demo\",\n)\n",
+			steps: []fixture.Step{{Write: files{"main.m": ""}, Want: files{"demo_app": "apple_ios_app"}}},
+		},
+		{
+			name: "a hand-written npm package outside a workspace stays", lang: "javascript",
+			build: "npm_package(\n    name = \"pkg\",\n    srcs = [\"package.json\", \":a\"],\n)\n",
+			steps: []fixture.Step{{Write: files{"package.json": "{}\n", "a.js": "export const a = 1;\n"}, Want: files{"a": "javascript_library", "pkg.srcs": `["package.json",":a"]`}}},
+		},
+		{
+			name: "an npm package that lists no package.json stays", lang: "javascript",
+			build: "npm_package(\n    name = \"pkg\",\n    srcs = [\":a\"],\n)\n",
+			steps: []fixture.Step{{Write: files{"a.js": "export const a = 1;\n"}, Want: files{"a": "javascript_library", "pkg.srcs": `[":a"]`}}},
+		},
+		{
+			name: "the config goes with tsconfig.json", lang: "typescript",
+			steps: []fixture.Step{
+				{Write: files{"../../tsconfig.json": "{}\n", "tsconfig.json": "{}\n", "a.ts": "export const a = 1;\n"}, Want: files{"tsconfig": "typescript_config", "a.tsconfig": "\":tsconfig\""}},
+				{Remove: []string{"tsconfig.json"}, Want: files{"tsconfig": "", "a.tsconfig": "\"//:tsconfig\""}},
+			},
+		},
+		{
+			name: "a config of another file stays", lang: "typescript",
+			build: "typescript_config(\n    name = \"tsconfig\",\n    src = \"tsconfig.app.json\",\n)\n",
+			steps: []fixture.Step{
+				{Write: files{"tsconfig.app.json": "{}\n", "tsconfig.json": "{}\n"}, Want: files{"tsconfig.src": "\"tsconfig.app.json\""}},
+				{Remove: []string{"tsconfig.json"}, Want: files{"tsconfig.src": "\"tsconfig.app.json\""}},
+				{Remove: []string{"tsconfig.app.json"}, Want: files{"tsconfig": ""}},
+			},
+		},
+		{
+			name: "the npm package goes with package.json", lang: "javascript",
+			steps: []fixture.Step{
+				{
+					Write: files{"../../pnpm-lock.yaml": "lockfileVersion: '9.0'\n", "../../pnpm-workspace.yaml": "packages:\n  - pkg/*\n", "package.json": "{}\n", "a.js": "export const a = 1;\n"},
+					Want:  files{"pkg": "npm_package", "pkg.srcs": `["package.json",":a"]`},
+				},
+				{Remove: []string{"package.json"}, Want: files{"a": "javascript_library", "pkg": ""}},
+			},
+		},
+		{
+			name: "the npm package goes with package.json", lang: "typescript",
+			steps: []fixture.Step{
+				{
+					Write: files{"../../tsconfig.json": "{}\n", "../../pnpm-lock.yaml": "lockfileVersion: '9.0'\n", "../../pnpm-workspace.yaml": "packages:\n  - pkg/*\n", "package.json": "{}\n", "a.ts": "export const a = 1;\n"},
+					Want:  files{"pkg": "npm_package", "pkg.srcs": `["package.json",":a"]`},
+				},
+				{Remove: []string{"package.json"}, Want: files{"a": "typescript_library", "pkg": ""}},
+			},
+		},
+		{
 			name: "bindings follow the options and services of a schema", lang: "protobuf",
 			steps: []fixture.Step{
 				{

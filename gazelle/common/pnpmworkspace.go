@@ -2,9 +2,12 @@ package common
 
 import (
 	"path"
+	"slices"
 	"strings"
 
 	"github.com/bazelbuild/bazel-gazelle/config"
+	"github.com/bazelbuild/bazel-gazelle/language"
+	"github.com/bazelbuild/bazel-gazelle/rule"
 )
 
 func IsPnpmWorkspaceMember(c *config.Config, rel string) (bool, error) {
@@ -24,6 +27,14 @@ func IsPnpmWorkspaceMember(c *config.Config, rel string) (bool, error) {
 		}
 	}
 	return false, nil
+}
+
+func DropPackageWithoutManifest(args language.GenerateArgs, result language.GenerateResult, kind, name string) language.GenerateResult {
+	existing := ExistingRule(args.File, kind, name)
+	if existing != nil && slices.Contains(LocalSources(args.File, existing, "srcs"), npmManifestFile) && NewEntries(args, nil).classify(npmManifestFile) == MissingEntry {
+		result.Empty = append(result.Empty, rule.NewRule(kind, name))
+	}
+	return result
 }
 
 type npmWorkspace struct {

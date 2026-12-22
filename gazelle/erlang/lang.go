@@ -33,10 +33,10 @@ func kinds() map[string]rule.KindInfo {
 	return map[string]rule.KindInfo{
 		AppKind:      app,
 		NifKind:      ruleKind("srcs", "hdrs"),
-		TestAppKind:  {MergeableAttrs: map[string]bool{"app_name": true, "app_version": true}},
-		OptsKind:     {MergeableAttrs: map[string]bool{"values": true}},
+		TestAppKind:  {NonEmptyAttrs: map[string]bool{"app_name": true}, MergeableAttrs: map[string]bool{"app_name": true, "app_version": true}},
+		OptsKind:     {NonEmptyAttrs: map[string]bool{"values": true}, MergeableAttrs: map[string]bool{"values": true}},
 		BytecodeKind: ruleKind("srcs", "outs", "erlc_opts", "deps"),
-		EunitKind:    {MergeableAttrs: map[string]bool{"compiled_suites": true, "target": true}},
+		EunitKind:    {NonEmptyAttrs: map[string]bool{"compiled_suites": true, "target": true}, MergeableAttrs: map[string]bool{"compiled_suites": true, "target": true}},
 	}
 }
 
@@ -92,8 +92,11 @@ func inBuildOutput(c *config.Config, rel string) bool {
 
 func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, rep common.Reporter) language.GenerateResult {
 	appSrcPath := common.AppSrcFile(args.Config, args.Rel)
-	if (appSrcPath == "" && !slices.Contains(args.RegularFiles, RebarConfig)) || inBuildOutput(args.Config, args.Rel) {
+	if inBuildOutput(args.Config, args.Rel) {
 		return language.GenerateResult{}
+	}
+	if appSrcPath == "" && !slices.Contains(args.RegularFiles, RebarConfig) {
+		return deletedApp(args, kinds)
 	}
 	fail := func(format string, a ...any) language.GenerateResult {
 		rep.Fail(common.InPackage(args.Rel), "erlang: %s: "+format, append([]any{args.Rel}, a...)...)
@@ -249,6 +252,30 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 		}
 	}
 	return common.MergeStaleOwned(args, result, kinds, func(r *rule.Rule) bool { return Owns(r, meta.Name) })
+}
+
+func deletedApp(args language.GenerateArgs, kinds map[string]rule.KindInfo) language.GenerateResult {
+	if args.File == nil {
+		return language.GenerateResult{}
+	}
+	gone := common.OwnsByName(args, "")
+	deleted := map[string]bool{}
+	for _, r := range args.File.Rules {
+		if r.Kind() == AppKind && gone(r) {
+			deleted[r.AttrString("app_name")] = true
+		}
+	}
+	return common.MergeStaleOwned(args, language.GenerateResult{}, kinds, func(r *rule.Rule) bool {
+		if r.Kind() == AppKind || r.Kind() == NifKind {
+			return gone(r)
+		}
+		for app := range deleted {
+			if Owns(r, app) {
+				return true
+			}
+		}
+		return false
+	})
 }
 
 var testErlcOpts = []string{"+deterministic", "+debug_info", "+warn_export_vars", "+warn_shadow_vars", "+warn_obsolete_guard", "-DTEST=1"}

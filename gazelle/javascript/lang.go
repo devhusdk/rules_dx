@@ -35,6 +35,7 @@ var javascriptKinds = map[string]rule.KindInfo{
 	binaryKind:  binaryKindInfo(),
 	linkKind:    {},
 	packageKind: {
+		NonEmptyAttrs:  map[string]bool{"srcs": true},
 		MergeableAttrs: map[string]bool{"srcs": true},
 	},
 }
@@ -277,12 +278,11 @@ func servesEntry(entry string) func(*rule.Rule) bool {
 }
 
 func mergeStale(args language.GenerateArgs, result language.GenerateResult) language.GenerateResult {
+	result = common.DropPackageWithoutManifest(args, result, packageKind, packageName)
 	return common.MergeStaleOwned(args, result, javascriptKinds, func(r *rule.Rule) bool {
 		switch r.Kind() {
-		case linkKind:
+		case linkKind, packageKind:
 			return false
-		case packageKind:
-			return r.Name() == packageName
 		case testKind:
 			return r.AttrString("runner") == ""
 		case binaryKind:

@@ -1,0 +1,271 @@
+# `dx security` and `dx license`
+
+Use `dx security` to find leaked secrets and dependencies with known vulnerabilities, and `dx license` to find dependencies whose license you don't allow.
+
+```sh
+dx security
+dx license
+```
+
+Each finding is one line that names the file, the package and the rule. To fix a vulnerable dependency, move it to a fixed version with [`dx update`](update.md). To allow a finding you have reviewed, [accept it](#accept-a-finding) with a reason and an end date.
+
+Both commands read your [dependency sets](dependency-sets.md). A dependency set is one lock file plus the manifests it locks, such as `Cargo.lock` and `Cargo.toml`. Neither command changes files in your repo, except with `--accept`. The advisory data they download goes to `.cache/dx/advisory`.
+
+More examples:
+
+```sh
+dx security --offline --fail-on warning
+dx security --report sarif=security.sarif //apps/web/...
+dx license --fail-on error //...
+dx license --report spdx=sbom.spdx.json --report cyclonedx=sbom.cdx.json
+```
+
+## Usage
+
+```text
+dx security [--here] [--offline] [--frozen] [--fail-on info|warning|error] [--report sarif=<dest>] [--accept <advisory>[:<package>]|uncovered:<set> --reason <text> --expires <YYYY-MM-DD>] [scope...] [-- bazel-options...]
+dx security --verify <file> --repo <owner/name> [--bundle <file>.sigstore.json]
+dx license  [--here] [--offline] [--frozen] [--fail-on info|warning|error] [--report sarif|spdx|cyclonedx=<dest>] [--accept <package> --reason <text> --expires <YYYY-MM-DD>] [scope...]
+```
+
+## Flags
+
+| Flag | What it does |
+| --- | --- |
+| `--here` | Uses the current directory tree. Not with scopes. |
+| `--offline` | Runs without network. Uses the newest advisory data on disk, or fails with `offline_required`. |
+| `--frozen` | Keeps manifest and lock resolution unchanged. |
+| `--fail-on info\|warning\|error` | Fails on findings at this severity or above. Default `warning`. |
+| `--report sarif=<dest>` | Writes SARIF, the static analysis results format code hosts read. Repeatable. `-` is stdout. |
+| `--report spdx=<dest>` | `dx license` only. Writes an SPDX 2.3 JSON SBOM (software bill of materials) of the scoped dependencies and their licenses. |
+| `--report cyclonedx=<dest>` | `dx license` only. Writes a CycloneDX 1.6 JSON SBOM of the scoped dependencies with purl, version and license. |
+| `--accept <finding>` | Adds an exception for a finding instead of reporting it. Needs `--reason` and `--expires`. Repeatable. See [Accept a finding](#accept-a-finding). |
+| `--reason <text>` | Why the accepted finding is allowed. Needs `--accept`. |
+| `--expires <YYYY-MM-DD>` | When the exception must be reviewed again. Needs `--accept`. |
+| `--verify <file>` | `dx security` only. Checks a downloaded asset against its Sigstore bundle. Needs `--repo`. |
+| `--repo <owner/name>` | The GitHub repository that must have signed the asset. Needs `--verify`. |
+| `--bundle <file>` | The Sigstore bundle. Default `<file>.sigstore.json`. Needs `--verify`. |
+| `-o`, `--output text\|json` | Sets the output format. Default `text`, or `json` when a coding agent runs dx. |
+| `--workspace <dir>` | Uses this workspace directory. |
+| `-q`, `--quiet` | Hides summaries. |
+| `-v`, `--verbose` | Shows more logs. |
+| `--color auto\|always\|never` | Sets color output. |
+| `--bazel-startup-option <token>` | Passes one Bazel startup option. Repeatable. Takes `--output_base=<path>` or `--output_user_root=<path>`. |
+
+`dx security` passes options after `--` to the [container image](#container-images) build. `dx license` takes none and exits `2` with them.
+
+## Scopes
+
+A scope is a dependency set name, a package or a target. A target is something Bazel can build, named by a label such as `//apps/web:server`. `//...` means every package in the workspace. With no scope, both commands run `//...`. See [Scope Defaults](scope-defaults.md).
+
+- A scope selects sets by path. A set's paths are the directories of its manifests and locks, except `MODULE.bazel`.
+- A `...` scope selects the nearest set above it plus every set under it. A package selects its path's set.
+- A path that names a manifest or lock, such as `//apps/rs:Cargo.lock`, selects only its owner.
+- The root package belongs to sets whose path is `.`. `//:x` and `//:` select them; `//pkg:x` and `//pkg/...` never do.
+- Overlapping paths select every owner. `//...` and `MODULE.bazel` select every set.
+- Each set reads its whole lock file.
+- A scope that owns no set exits `2`.
+- With no dependency set in `MODULE.bazel`, both commands exit `2` and print an example.
+
+## Output
+
+Text prints one line per finding, then a summary. `--quiet` hides the summary.
+
+```text
+<path>: <severity>: <message> [<tool>/<rule>]
+```
+
+Lines go to stderr when a report goes to stdout.
+
+JSON emits one `diagnostic` event per finding with `tool`, `rule`, `path`, `severity` and `message`.
+
+- Vulnerability: tool `vuln`, rule `vuln/<advisory>`, `package` with `name`, `version` and `fixed`.
+- License: tool `license`, rule `license/<license>`, `package` with `name`, `version` and `license`.
+- Secret: the Gitleaks rule id, for example `gitleaks/aws-key`.
+- A clean family emits a `notice`: `audit_security_clean` or `audit_license_clean`.
+- A failed family emits an `error`: `advisory_refresh_failed` (advisory data that could not be downloaded or read), `offline_required` or `audit_failed`.
+
+## Reports
+
+`dx security` writes `sarif`. `dx license` writes `sarif`, `spdx` and `cyclonedx`.
+
+- A relative destination is relative to the workspace root. Parent directories must exist.
+- Two reports with the same destination fail before anything runs.
+- A failed write keeps the previous file.
+- SPDX and CycloneDX reports are sorted and dated from `SOURCE_DATE_EPOCH` or `DX_AUDIT_TODAY`, so reruns match byte for byte. Pass both to get them from one audit.
+
+## Exit codes
+
+Both commands share these.
+
+| Code | Meaning |
+| --- | --- |
+| `0` | Success. |
+| `1` | A finding at or above `--fail-on`, an unassessed package, `offline_required`, an expired or unmatched exception, a `security.toml`, `license.toml` or `Cargo.toml` that dx cannot read or parse, a failed `--verify`, or another operational failure. |
+| `2` | Usage error, a scope that owns no set, a workspace with no dependency set, an `--accept` that matches no finding, or an `invalid_config` error for dependency sets in `MODULE.bazel` that dx cannot load. |
+| `3` | dx could not read `MODULE.bazel`, or `--accept` could not read or write `security.toml` or `license.toml`, for example because of file permissions. |
+
+## Vulnerabilities
+
+`dx security` matches each set's lock file against the current advisories of its family, such as `npm` or `cargo`. An advisory is a published report of a problem in some versions of a package. dx downloads them: see [Advisory Data](#advisory-data).
+
+- Families with advisory data: `cargo`, `go`, `maven`, `npm`, `nuget`, `pypi` for `uv` sets, `rubygems` for `ruby` sets, and the families that the sections of [Dependency Sets](dependency-sets.md) name. The `npm-*` sets share the `npm` advisories.
+- `luarocks`, `dub` and `fpm` sets have no advisory data. When such a set locks a package, the run fails with `no advisory backend for ...` until an [`[[uncovered]]`](#securitytoml) entry names the set.
+- `zig`, `ansible` and `bicep` sets are not checked. The summary names every set without advisory data as `no advisory coverage for <sets>`.
+- A version dx cannot parse marks the package unassessed with `unsupported version syntax`, and the run exits `1`.
+- The run fails when the lock file that holds a set's versions is missing, unreadable or has merge conflict markers.
+- An `npm` set reads `pnpm-lock.yaml` (`lockfileVersion` 9.0). dx also parses `package-lock.json` (`lockfileVersion` 3) and `yarn.lock`. Each finding names its lock file.
+- A lock file without a dependency set (`poetry.lock`, `pubspec.lock`, `composer.lock` and others) is a warning finding with the rule `vuln/unowned-lock`. An `[[uncovered]]` entry whose `set` is the file path silences it.
+- Each advisory has a kind: `vulnerability`, `unsound`, `unmaintained` or `notice`. Only kinds in `fail_on` of `security.toml` fail the run. By default every kind fails.
+- Critical, high and unscored advisories are errors, medium and moderate ones are warnings and low ones are info. `--fail-on` decides which fail the run.
+
+### Yanked versions
+
+A yanked version is one its author withdrew from the registry.
+
+- Cargo sets also check each locked crate in the crates.io sparse index. `uv` sets check each locked package in the PyPI JSON API; a version is yanked when every file of it is.
+- A locked yanked version is a `yanked` finding. It fails the run unless `fail_on` leaves out `yanked`.
+- Other families have no yanked data and report nothing.
+
+## Secrets
+
+`dx security` scans the workspace for passwords, keys and tokens with the pinned Gitleaks, `@rules_dx//core/quality/artifacts:gitleaks`.
+
+- Set `DX_GITLEAKS_BIN` to an absolute path to run another copy. A relative path is rejected and `PATH` is never searched.
+- Without it, dx resolves the label through Bazel. If no artifact is found, the run exits `1` with `secrets auditor unavailable`.
+- Without a `.gitleaks.toml`, the scan uses the default Gitleaks rules.
+- A `.gitleaks.toml` in the workspace root must start with `[extend]` and `useDefault = true`. Every `[[allowlists]]` entry needs a non-empty `description`. The file is reported as a warning.
+- A `.gitleaksignore` file has no effect.
+- Files git ignores are skipped, and so are directories listed as `//dir/...` under `[scope] exclude` in [`dx.toml`](config.md#dxtoml-scope). Outside git, every other file is scanned.
+
+To export the Gitleaks path:
+
+```sh
+export "$(dx tool_resolve --label @rules_dx//core/quality/artifacts:gitleaks --var DX_GITLEAKS_BIN --print)"
+```
+
+## Container images
+
+When the scope holds `oci_deploy` targets, the rule that publishes a container image, `dx security` builds each image and scans it with the pinned trivy against today's trivy database.
+
+- trivy is `DX_TRIVY` when set, else `@rules_dx//core/quality/artifacts:trivy`.
+- Each image adds one line, such as `image //app:image: 0 critical, 2 high, 0 medium, 0 low, 0 unscored`. Each finding has the rule `trivy/<advisory>`.
+- Findings take the severities of [lock file advisories](#vulnerabilities).
+- An `[[exception]]` covers an image finding when its `set` is `oci` or a label pattern that matches the `oci_deploy` target, such as `//app/...`.
+- With no `oci_deploy` in scope, nothing is built and the output is unchanged.
+- Options after `--` go to that image build, such as `dx security -- --config=ci`. They do not combine with `--verify`.
+- Under `--offline`, the scan uses the newest trivy database on disk. With none, it fails with `advisory_refresh_failed`.
+
+## `security.toml`
+
+`security.toml` in the workspace root exempts findings. Without it nothing is exempted. Every key is in [`security.toml`](config.md#securitytoml) of the config reference.
+
+```toml
+[[exception]]
+advisory = "GHSA-aaaa-bbbb-cccc"
+package = "some-package"
+set = "web"
+versions = ">=1.2.0, <2.0.0"
+reason = "Reviewed; no reachable code path."
+expires = "2027-03-01"
+
+[[uncovered]]
+set = "rocks"
+reason = "LuaRocks publishes no advisories."
+expires = "2027-04-24"
+```
+
+- An `[[exception]]` needs `advisory`, `package`, `set`, `versions`, `reason` and `expires`. `set` is the set's name from [Dependency Sets](dependency-sets.md), such as `web`. `versions` uses the range syntax of the set's ecosystem.
+- An `[[uncovered]]` entry needs `set`, `reason` and `expires`.
+- An expired entry fails the run.
+- An exception that matches no finding in its set fails the run. An exception for an advisory that would not fail still counts as a match.
+- Bad entries print as `<file>:<line>: <entry>: <problem>`.
+
+Add `#:schema https://github.com/devhusdk/rules_dx/releases/latest/download/security.schema.json` (or `license.schema.json`) at the top of either file for editor checks.
+
+Expiry and the advisory cache day use today's UTC date. Set `DX_AUDIT_TODAY=YYYY-MM-DD` to pin it.
+
+## `license.toml`
+
+`dx license` checks every dependency set and the Bazel modules. Every license finding is an error, so it fails the run at any `--fail-on`.
+
+The policy is `license.toml` in the workspace root. Without it, every scope is distributed, which means that you ship it to others. Then only `MIT`, `Apache-2.0`, `BSD-2-Clause`, `BSD-3-Clause`, `ISC` and `Unlicense` pass. A list you leave out of the file keeps its built-in value. A list you set replaces it. `[policy.sets.<set>]` tables add to the built-in ones. An unknown key fails the run. Every key is in [`license.toml`](config.md#licensetoml) of the config reference.
+
+```toml
+[policy]
+blocked = ["AGPL-3.0-only", "SSPL-1.0"]
+
+[policy.distributed]
+allow = ["MIT", "Apache-2.0", "BSD-2-Clause", "BSD-3-Clause", "ISC", "Unlicense"]
+review = ["LGPL-3.0-only", "MPL-2.0"]
+deny = ["GPL-3.0-only", "GPL-3.0-or-later"]
+
+[policy.sets.ruby]
+review = ["Ruby"]
+
+[distribution]
+internal = ["//..."]
+
+[[inventory]]
+package = "some-gem"
+set = "ruby"
+license = "MIT"
+versions = ">=1.0.0, <3.0.0"
+text_present = true
+```
+
+- In this file, `set` and `<set>` are the family, such as `npm` or `ruby`, not the set's name.
+- `[policy] blocked`, `[policy.distributed] allow|review|deny` and `[policy.sets.<set>] review` list license ids. An id in two lists fails the run.
+- `[distribution] internal` lists label patterns: `//...` is every scope, `//pkg/...` is `pkg` and below, `//pkg:all` is the targets in `pkg`, anything else is one label. A run is internal only when the entries cover every scope, also with `--here`.
+- An internal run fails only on `blocked`, also when the license text does not parse but names a `blocked` id. A distributed run fails on every list and on unlisted ids.
+- `MIT`, `Apache-2.0`, `BSD-2-Clause` and `BSD-3-Clause` also need their license text in a distributed run, or the finding is `license/missing-notice-text`. `--accept` does not cover that finding: add an `[[inventory]]` entry with the text, or write the `[[exception]]` yourself.
+- `[[inventory]]` needs `package`, `set`, `license` and `versions`. `versions` uses the range syntax of the ecosystem. In `ansible`, `bicep`, `dub`, `fpm`, `luarocks`, `powershell` and `zig` it is one exact version. `*` matches every version, also a package without one. `text_present` says the text ships with the package. `texts = [{ url = "https://...", sha256 = "<hex>" }]` pins license texts by URL and lowercase SHA-256 and implies `text_present`. Each URL must be `https://` and end in a file name. `copyright = ["..."]` adds copyright lines and needs `texts`. A bad entry fails the run as an invalid policy. `dx license` checks every entry, whatever the scope.
+- dx reads the license of a cargo crate from the crate itself, and downloads the crate through Bazel when needed. It also reads the licenses in a `package-lock.json`. A `pnpm-lock.yaml` holds none, so `npm` sets need `[[inventory]]`, as does everything else. A package without a license is `UNKNOWN`, which fails a distributed run. An `[[inventory]]` entry also overrides what dx reads.
+- `[[exception]]` needs `package`, `set`, `license`, `versions`, `reason` and `expires`. It covers a finding when `package`, `set`, `license` and `versions` match. Expiry and unmatched entries fail as in `security.toml`.
+
+`license.toml` takes the same `#:schema` line and the same `DX_AUDIT_TODAY` as [`security.toml`](#securitytoml).
+
+## Accept a finding
+
+```sh
+dx security --accept GHSA-aaaa-bbbb-cccc:some-package --reason "Reviewed; no reachable code path." --expires 2027-03-01
+dx security --accept uncovered:rocks --reason "No advisory source." --expires 2027-03-01
+dx license --accept some-package --reason "Reviewed by legal." --expires 2027-03-01
+```
+
+`--accept` runs the audit and appends an `[[exception]]` to `security.toml` or `license.toml` for each finding it names. The entry's `versions` pins the installed version. `--accept uncovered:<set>` appends an `[[uncovered]]` entry.
+
+- `--reason` and `--expires` are required. Either one without `--accept` exits `2`.
+- An `--accept` that matches no finding exits `2` and leaves the file unchanged.
+- An entry that is already there is not added again.
+- The edit keeps comments and order. A missing file is created with the `#:schema` line.
+
+## Verify a downloaded asset
+
+```sh
+dx security --verify dx-linux-x86_64.tar.gz --repo devhusdk/rules_dx --bundle dx-sha256sums.txt.sigstore.json
+```
+
+`dx security --verify <file> --repo <owner/name>` checks one downloaded asset, such as a release archive, against its Sigstore bundle. It runs no audit, and it does not combine with scopes, `--here`, `--report` or `--accept`.
+
+- A bundle from `cosign sign-blob` is checked with `cosign verify-blob`. An attestation bundle from `actions/attest` is checked with `cosign verify-blob-attestation` for SLSA provenance v1.
+- cosign is the cosign rules_dx pins. Set `DX_COSIGN_BIN` to an absolute path to use another copy.
+- The signing certificate must come from a GitHub Actions workflow in `<owner/name>` (`https://token.actions.githubusercontent.com`). The signer identity is printed.
+- `gh attestation verify <file> --repo <owner/name>` runs too, so the [GitHub CLI](https://cli.github.com/) must be on `PATH`.
+- A changed byte, a different signer, a missing bundle or a missing `gh` exits `1`.
+
+## Advisory Data
+
+`dx security` and `dx license` download current advisory data when they run:
+
+- the OSV `all.zip` of each advisory family the scoped locks need, and the CPANSA release JSON for `cpan`;
+- yanked versions for each locked cargo crate and `uv` package;
+- the trivy database, when the scope holds `oci_deploy` targets.
+
+The data lands in `.cache/dx/advisory/<YYYY-MM-DD>/`, named by today's UTC date. Later runs that day reuse it. A download that day removes the same file from older days.
+
+- A download or conversion that fails is `advisory_refresh_failed`. The run is never clean.
+- `--offline` downloads nothing and uses the newest day on disk that has the file. With none, it fails with `offline_required`.
+- `DX_ADVISORY_BASE=<url>` reads every download from a mirror: `https://<host>/<path>` becomes `<url>/<host>/<path>`. `https://` and `file://` bases work.
+- The trivy database comes from trivy's own source. Set `TRIVY_DB_REPOSITORY` to use a mirror.
+- To carry a day to an airgapped host, see [Offline bundle](offline-bundle.md).

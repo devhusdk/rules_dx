@@ -50,9 +50,9 @@ the flags of every command on one page.
 - [`dx lock`](lock.md): update `MODULE.bazel.lock`, or check that it is current.
 - [`dx generate`](generate.md): update BUILD files with Gazelle.
 - [`dx sync`](sync.md): select the tools and generated sources, and refresh the IDE files.
-- [`dx security`](audit-update.md): run the security audit.
-- [`dx license`](audit-update.md): run the license audit.
-- [`dx update`](audit-update.md): update dependencies.
+- [`dx security`](audit.md): run the security audit.
+- [`dx license`](audit.md): run the license audit.
+- [`dx update`](update.md): check, list and apply dependency updates. [Dependency sets](dependency-sets.md) lists what it can update.
 - [`dx docs`](docs.md): build and serve the docs site.
 - [`dx fuzz`](fuzz.md): run fuzz targets for a time budget.
 - [`dx init`](init.md): set up a workspace.

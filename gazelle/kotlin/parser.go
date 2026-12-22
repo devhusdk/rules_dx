@@ -56,7 +56,7 @@ func Parse(content []byte) common.ParsedSource {
 	tree := treesitter.Parse(grammar(), content)
 	defer tree.Release()
 	pkg, err := packageOf(tree)
-	return common.ParsedSource{Package: pkg, PackageErr: err, Main: treeDefinesMain(tree), Imports: treeImports(tree)}
+	return common.ParsedSource{Package: pkg, PackageErr: err, Main: treeDefinesMain(tree), Imports: treeImports(tree), API: treeAPI(tree, pkg, err)}
 }
 
 func treeImports(tree *treesitter.Tree) []string {
@@ -82,12 +82,6 @@ func treeImports(tree *treesitter.Tree) []string {
 	}
 	sort.Strings(out)
 	return out
-}
-
-func ParsePackage(content []byte) (string, error) {
-	tree := treesitter.Parse(grammar(), content)
-	defer tree.Release()
-	return packageOf(tree)
 }
 
 func packageOf(tree *treesitter.Tree) (string, error) {

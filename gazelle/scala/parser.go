@@ -136,12 +136,6 @@ func joinDot(a, b string) string {
 	return a + "." + b
 }
 
-func ParsePackage(content []byte) (string, error) {
-	tree := treesitter.Parse(grammar(), content)
-	defer tree.Release()
-	return treePackage(tree)
-}
-
 func treePackage(tree *treesitter.Tree) (string, error) {
 	if tree.Root == nil {
 		return "", nil

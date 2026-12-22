@@ -22,6 +22,13 @@ export const USAGE =
 
 const BUMPS: readonly string[] = ["major", "minor", "patch"];
 
+const ARITY: ReadonlyMap<string | undefined, number> = new Map([
+	["list", 0],
+	["latest", 1],
+	["next", 2],
+	["satisfy", 2],
+]);
+
 function lookup(entries: Entry[], name: string | undefined): Entry | number {
 	const entry = name === undefined ? undefined : findEntry(entries, name);
 	return entry ?? 4;
@@ -49,15 +56,7 @@ export function run(
 		io.out(`schema ${schema()}`);
 		return 0;
 	}
-	if (
-		command === undefined ||
-		!["list", "latest", "next", "satisfy"].includes(command)
-	) {
-		io.err(USAGE);
-		return 2;
-	}
-	const wanted = command === "list" ? 0 : command === "latest" ? 1 : 2;
-	if (args.length !== wanted) {
+	if (args.length !== ARITY.get(command)) {
 		io.err(USAGE);
 		return 2;
 	}

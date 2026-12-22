@@ -77,50 +77,50 @@
         "linux_x86_64": {
           "os": "linux",
           "cpu": "x86_64",
-          "asset": "biome-linux-x64",
-          "url": "https://github.com/biomejs/biome/releases/download/@biomejs/biome@{version}/biome-linux-x64",
-          "kind": "raw",
-          "executable": "biome-linux-x64"
+          "asset": "cli-linux-x64-{version}.tgz",
+          "url": "https://registry.npmjs.org/@biomejs/cli-linux-x64/-/cli-linux-x64-{version}.tgz",
+          "kind": "tar.gz",
+          "executable": "package/biome"
         },
         "linux_arm64": {
           "os": "linux",
           "cpu": "arm64",
-          "asset": "biome-linux-arm64",
-          "url": "https://github.com/biomejs/biome/releases/download/@biomejs/biome@{version}/biome-linux-arm64",
-          "kind": "raw",
-          "executable": "biome-linux-arm64"
+          "asset": "cli-linux-arm64-{version}.tgz",
+          "url": "https://registry.npmjs.org/@biomejs/cli-linux-arm64/-/cli-linux-arm64-{version}.tgz",
+          "kind": "tar.gz",
+          "executable": "package/biome"
         },
         "macos_arm64": {
           "os": "macos",
           "cpu": "arm64",
-          "asset": "biome-darwin-arm64",
-          "url": "https://github.com/biomejs/biome/releases/download/@biomejs/biome@{version}/biome-darwin-arm64",
-          "kind": "raw",
-          "executable": "biome-darwin-arm64"
+          "asset": "cli-darwin-arm64-{version}.tgz",
+          "url": "https://registry.npmjs.org/@biomejs/cli-darwin-arm64/-/cli-darwin-arm64-{version}.tgz",
+          "kind": "tar.gz",
+          "executable": "package/biome"
         },
         "macos_x86_64": {
           "os": "macos",
           "cpu": "x86_64",
-          "asset": "biome-darwin-x64",
-          "url": "https://github.com/biomejs/biome/releases/download/@biomejs/biome@{version}/biome-darwin-x64",
-          "kind": "raw",
-          "executable": "biome-darwin-x64"
+          "asset": "cli-darwin-x64-{version}.tgz",
+          "url": "https://registry.npmjs.org/@biomejs/cli-darwin-x64/-/cli-darwin-x64-{version}.tgz",
+          "kind": "tar.gz",
+          "executable": "package/biome"
         },
         "windows_x86_64": {
           "os": "windows",
           "cpu": "x86_64",
-          "asset": "biome-win32-x64.exe",
-          "url": "https://github.com/biomejs/biome/releases/download/@biomejs/biome@{version}/biome-win32-x64.exe",
-          "kind": "raw",
-          "executable": "biome-win32-x64.exe"
+          "asset": "cli-win32-x64-{version}.tgz",
+          "url": "https://registry.npmjs.org/@biomejs/cli-win32-x64/-/cli-win32-x64-{version}.tgz",
+          "kind": "tar.gz",
+          "executable": "package/biome.exe"
         },
         "windows_arm64": {
           "os": "windows",
           "cpu": "arm64",
-          "asset": "biome-win32-arm64.exe",
-          "url": "https://github.com/biomejs/biome/releases/download/@biomejs/biome@{version}/biome-win32-arm64.exe",
-          "kind": "raw",
-          "executable": "biome-win32-arm64.exe"
+          "asset": "cli-win32-arm64-{version}.tgz",
+          "url": "https://registry.npmjs.org/@biomejs/cli-win32-arm64/-/cli-win32-arm64-{version}.tgz",
+          "kind": "tar.gz",
+          "executable": "package/biome.exe"
         }
       }
     },
@@ -2759,7 +2759,7 @@
       }
     },
     "opa": {
-      "version": "1.22.2",
+      "version": "1.23.3",
       "release_page": "https://github.com/open-policy-agent/opa/releases/tag/v{version}",
       "licenses": [
         {
@@ -2925,7 +2925,7 @@
       }
     },
     "wasmtime": {
-      "version": "50.0.1",
+      "version": "50.0.5",
       "release_page": "https://github.com/bytecodealliance/wasmtime/releases/tag/v{version}",
       "licenses": [
         {
@@ -3146,24 +3146,6 @@
         "https://github.com/apple/pkl-lsp/releases/download/{version}/pkl-lsp-{version}.jar"
       ],
       "version": "0.9.0"
-    },
-    "pmd": {
-      "build_file": "//java/private:pmd_dist.BUILD.bazel",
-      "kind": "archive",
-      "licenses": [
-        {
-          "name": "BSD-3-Clause",
-          "source": "https://github.com/pmd/pmd/blob/HEAD/LICENSE"
-        }
-      ],
-      "repo": "jvm_pmd_dist",
-      "sha256": "d27177c185b837fa57f097e482d1253468aa035379c5eb2671fa0a279109b179",
-      "strip_prefix": "pmd-bin-{version}",
-      "tool": "pmd",
-      "urls": [
-        "https://github.com/pmd/pmd/releases/download/pmd_releases%2F{version}/pmd-dist-{version}-bin.zip"
-      ],
-      "version": "7.29.0"
     },
     "spotbugs": {
       "build_file": "//java/private:spotbugs_dist.BUILD.bazel",

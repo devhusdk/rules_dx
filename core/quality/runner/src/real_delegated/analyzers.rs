@@ -1,6 +1,7 @@
 use crate::real::RealTool;
 use crate::real::real_fixtures::{
     assert_hermetic, backend_for, bound_tool, json_escape, last_file, plain_tool, single,
+    subcommand_args,
 };
 use alloc::collections::BTreeMap;
 use quality_commands::exec::ChildOutput;
@@ -194,11 +195,7 @@ fn xml_check_behavior(
     env: &[(OsString, OsString)],
 ) -> io::Result<ChildOutput> {
     assert_hermetic(env);
-    let words: Vec<String> = argv
-        .iter()
-        .skip(1)
-        .map(|arg| arg.to_string_lossy().into_owned())
-        .collect();
+    let words = subcommand_args(argv, "quality_xml");
     let mut stdout = String::new();
     let mut stderr = String::new();
     let code = quality_xml_check::run_cli(

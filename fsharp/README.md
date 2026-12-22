@@ -57,7 +57,8 @@ List your packages in a `paket.dependencies` file. Then:
    locked package.
 2. Run `dx generate --apply`. It writes `nuget.lock.json` and `paket.lock`
    beside `paket.dependencies`.
-3. Depend on a package as `@nuget//<lowercase package id>`.
+3. Depend on a package as `@nuget//<lowercase package id>`. `dx generate`
+   adds the package whose id starts the namespace of an `open`.
 
 ## Quality
 

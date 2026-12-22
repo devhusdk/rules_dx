@@ -13,7 +13,6 @@ use dx_audit::secrets;
 use dx_audit::secrets::TOOL_ENV_VAR;
 use dx_audit::secrets::TOOL_LABEL;
 use dx_error::code::ErrorCode;
-use dx_exec_audit::AuditError;
 use dx_exec_audit::audit_clean_code;
 use dx_plan::args;
 use dx_plan::resolve::QueryResult;

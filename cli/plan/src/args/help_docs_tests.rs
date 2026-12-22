@@ -1,6 +1,6 @@
 use super::super::command::Command;
 use super::super::grammar::cli_command;
-use super::exit_codes;
+use super::super::help::exit_codes;
 use clap::ValueEnum as _;
 
 const README: &str = include_str!("../../../../docs/cli/commands/README.md");

@@ -6,6 +6,7 @@ exports_files([
     "msvc_action_tmp.patch",
     "parse_headers_main_repo.patch",
     "proto_info_rules_dx.patch",
+    "toolchain_args_convert_once.patch",
     "toolchain_runtime_rpath.patch",
 ])
 

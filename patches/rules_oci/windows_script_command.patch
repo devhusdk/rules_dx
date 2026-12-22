@@ -1,4 +1,5 @@
 Upstream: held (bazel-contrib/rules_oci)
+Why: On a Windows exec platform the actions of `oci_image`, `oci_image_index` and `oci_load` run the sh toolchain's shell with the script as its first argument. The `.bat` wrapper they used is gone, because Bazel refuses to pass quotes and other characters that `cmd.exe` parses to a batch file, and an `oci_image` without a `base` passes its platform as JSON. `//patches/rules_oci/tests:scratch_image_test` builds such an image and reads its platform back, and `windows_script_command_test` and `windows_index_script_command_test` next to it check on every host how Windows runs the image and index scripts.
 --- a/oci/private/image.bzl
 +++ b/oci/private/image.bzl
 @@ -110,11 +110,12 @@

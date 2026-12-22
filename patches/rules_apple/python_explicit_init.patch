@@ -1,4 +1,5 @@
 Upstream: held (bazelbuild/rules_apple)
+Why: The module turns on `explicit_init_py` of rules_python for its own Python tools, so rules_python no longer warns that 16 of them use implicit `__init__.py` creation. Python finds the `tools` packages without an `__init__.py` as namespace packages
 --- a/MODULE.bazel
 +++ b/MODULE.bazel
 @@ -20,6 +20,9 @@

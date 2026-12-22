@@ -1,4 +1,5 @@
 Upstream: hermeticbuild/rules_rust#134, bazelbuild/rules_rust#4540
+Why: `--@rules_rust//rust/settings:transitive_srcs_in_inputs=true` gives `Rustc` and `RustcMetadata` the sources of every transitive non-proc-macro dependency that exports macros as inputs, and `cargo_dep_env` sets the new `DepInfo.transitive_srcs`. A `rust_library` with `exports_macros = False` and no `proc_macro_deps` stays out, since rustc never reads the source of a crate whose macros it does not expand. When `format_args!` expands inside a dependency's `macro_rules!`, rustc reads that dependency's source to place the format string spans, and the spans reach the crate's SVH; without the files as inputs a sandboxed or remote build writes a different crate from a local one under the same action key. The setting is off by default; the rules_dx Rust preset turns it on
 diff --git a/cargo/private/cargo_dep_env.bzl b/cargo/private/cargo_dep_env.bzl
 index b3b0a20..d02dc82 100644
 --- a/cargo/private/cargo_dep_env.bzl

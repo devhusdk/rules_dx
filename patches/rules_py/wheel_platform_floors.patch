@@ -1,4 +1,5 @@
 Upstream: none (rules_dx only: takes the version floors from core/modules/platforms.bzl)
+Why: `platform_libc` and `platform_version`, which pick the wheels, default to glibc 2.28 on Linux, macOS 14.0 and `msvc` on Windows by the platform a target is built for. The host's `ldd --version` or `sw_vers` set them before, so two hosts with the same lock could build with different wheels
 diff --git a/uv/private/constraints/platform/BUILD.bazel b/uv/private/constraints/platform/BUILD.bazel
 --- a/uv/private/constraints/platform/BUILD.bazel
 +++ b/uv/private/constraints/platform/BUILD.bazel

@@ -1,4 +1,5 @@
 Upstream: held (bazelbuild/rules_cc)
+Why: `cc_common.configure_features` collects the requested features with one set operation instead of a loop over every feature of the toolchain. The features and their order stay the same
 diff --git a/cc/private/toolchain_config/configure_features.bzl b/cc/private/toolchain_config/configure_features.bzl
 --- a/cc/private/toolchain_config/configure_features.bzl
 +++ b/cc/private/toolchain_config/configure_features.bzl

@@ -220,13 +220,8 @@ fn module_patches(module: &ModuleFile) -> Result<serde_json::Value, String> {
             tags.extend(row(call, name, version, false)?);
         }
     }
-    let versions: BTreeMap<&str, &str> = deps
-        .iter()
-        .filter_map(|(name, dep)| Some((*name, dep.version?)))
-        .collect();
     Ok(json!({
         "applied": applied,
-        "deps": versions,
         "overrides": overrides,
         "pruned": archives,
         "tags": tags,
@@ -333,7 +328,6 @@ single_version_override(
             good(MODULE),
             json!({
                 "applied": ["bar/c.patch", "foo/a.patch", "foo/b.patch"],
-                "deps": {"bar": "3.0"},
                 "overrides": [
                     {
                         "name": "foo",

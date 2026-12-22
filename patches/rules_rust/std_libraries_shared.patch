@@ -1,4 +1,5 @@
 Upstream: held (hermeticbuild/rules_rust)
+Why: `rust_toolchain` creates the `LibraryToLink` of each static standard library file once and shares it between the `CcInfo` objects of the toolchain and of every `rust_allocator_libraries` target, instead of creating it again for each. The `CcInfo` objects hold the same libraries in the same order
 diff --git a/rust/private/rust_allocator_libraries.bzl b/rust/private/rust_allocator_libraries.bzl
 --- a/rust/private/rust_allocator_libraries.bzl
 +++ b/rust/private/rust_allocator_libraries.bzl

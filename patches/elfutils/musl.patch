@@ -1,4 +1,5 @@
 Upstream: none (rules_dx only: musl is unsupported upstream; elfutils takes patches by mailing list, not GitHub)
+Why: libdwfl compiles without argp, fts and GNU `strerror_r` on musl, so `//tools/coverage/kcov:kcov_static` links fully static. Stays rules_dx only: musl is unsupported upstream and elfutils takes patches by mailing list
 diff --git a/libdwfl/argp-std.c b/libdwfl/argp-std.c
 index 55e9871..5d31698 100644
 --- a/libdwfl/argp-std.c

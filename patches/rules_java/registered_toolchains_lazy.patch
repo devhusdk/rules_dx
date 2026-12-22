@@ -1,4 +1,5 @@
 Upstream: none (rules_dx only: rules_dx owns the Java toolchain types and registers the Java toolchains itself, in //java/private/toolchain/hub)
+Why: rules_java registers its compile toolchains, `@local_jdk` and the JDK `*_toolchain_config_repo` repositories only as dev dependencies, and its three toolchain types are aliases to types in `@rules_dx//java/private/toolchain/hub`. Bazel fetches the repository of every registered toolchain package and of its type, so a build without Java targets fetched rules_java and 41 more repositories. rules_dx registers the toolchains itself through `//java/private/toolchain/hub`. Stays rules_dx only
 
 diff --git a/MODULE.bazel b/MODULE.bazel
 --- a/MODULE.bazel

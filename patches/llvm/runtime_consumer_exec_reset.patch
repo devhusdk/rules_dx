@@ -1,4 +1,5 @@
 Upstream: held (hermeticbuild/hermetic-llvm)
+Why: The wrappers that carry a runtime to the exec configuration of its consumer also reset what the exec transition overwrites: compile and link options, `--features`, `--compilation_mode`, `--strip`, `--action_env` and the platform, which becomes the runtime platform. Consumers that differ only in those share one copy of each wrapper (upstream: held (hermeticbuild/hermetic-llvm))
 The exec transition below a runtime wrapper overwrites the compile options, features, compilation mode and platform of its consumer, so the wrapper resets them and consumers that differ only in those share one copy of it.
 
 diff --git a/tests/runtime_consumer_reset/BUILD.bazel b/tests/runtime_consumer_reset/BUILD.bazel

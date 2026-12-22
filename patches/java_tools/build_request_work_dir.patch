@@ -1,4 +1,5 @@
 Upstream: bazelbuild/bazel#31151
+Why: With `jacoco_processor_work_dir.patch`, makes JavaBuilder read the `*-paths-for-coverage.txt` file of an instrumented compile from the request's sandbox directory, so `bazel coverage` works with multiplex sandboxing (bazelbuild/bazel#31153).
 Passes the request's work directory to JacocoInstrumentationProcessor; goes with jacoco_processor_work_dir.patch.
 --- a/file/src/java_tools/buildjar/java/com/google/devtools/build/buildjar/JavaLibraryBuildRequest.java
 +++ b/file/src/java_tools/buildjar/java/com/google/devtools/build/buildjar/JavaLibraryBuildRequest.java

@@ -1,4 +1,5 @@
 Upstream: bazel-contrib/rules_foreign_cc#1621, bazel-contrib/rules_foreign_cc#1622
+Why: `cmake` archives with `qcD` and `qD` when the toolchain's static-library flags are a GNU ar mode with `D`, such as `rcsD`, so a static library built with the hermetic GCC has no timestamps or uids and is the same in every build
 diff --git a/foreign_cc/private/cmake_script.bzl b/foreign_cc/private/cmake_script.bzl
 --- a/foreign_cc/private/cmake_script.bzl
 +++ b/foreign_cc/private/cmake_script.bzl

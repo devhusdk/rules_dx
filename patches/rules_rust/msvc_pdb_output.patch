@@ -1,4 +1,5 @@
 Upstream: hermeticbuild/rules_rust#133, bazelbuild/rules_rust#4421
+Why: MSVC `bin` and `cdylib` crates always declare their `.pdb`, since rustc writes it whatever the strip level (rust-lang/rust#115120); without it an opt build still succeeds, with no `pdb_file` output group. A crate whose `rustc_flags` pass `-Clink-arg=/DEBUG:NONE` declares none
 diff --git a/rust/private/rustc.bzl b/rust/private/rustc.bzl
 index 82bc794..32b39f4 100644
 --- a/rust/private/rustc.bzl

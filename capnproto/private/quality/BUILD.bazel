@@ -5,7 +5,6 @@ package(default_visibility = [
     "//capnproto:__subpackages__",
     "//core/modules:__pkg__",
     "//core/quality:__subpackages__",
-    "//tools/ci:__pkg__",
 ])
 
 exports_files(["capnproto.bzl"])

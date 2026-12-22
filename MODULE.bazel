@@ -1841,11 +1841,6 @@ dx_pins.archive(
     required = ["tools/net8.0/any"],
 )
 dx_pins.archive(
-    name = "c_app_cjson",
-    build = "//cc/tests/fixtures/c_app:cjson.BUILD.bazel",
-    pins = "//cc:pins.json",
-)
-dx_pins.archive(
     name = "cargo_semver_checks_linux_arm64",
     build = "//deploy/private/pins:semver_checks.BUILD.bazel",
     key = "semver_checks_linux_arm64",
@@ -1962,11 +1957,6 @@ dx_pins.archive(
     pins = "//deploy/private/release:pins.json",
 )
 dx_pins.archive(
-    name = "cpp_app_fmt",
-    build = "//cc/tests/fixtures/cpp_app:fmt.BUILD.bazel",
-    pins = "//cc:pins.json",
-)
-dx_pins.archive(
     name = "dx_selene_src",
     build = "//rust/private:selene.BUILD.bazel",
     license = "MPL-2.0",
@@ -2050,15 +2040,9 @@ dx_pins.archive(
     name = "opam_windows_x86_64",
     pins = "//deploy/private/pins:pins.json",
 )
-dx_pins.archive(
-    name = "shared_tasks_adler2",
-    build = "//examples/shared-rust:adler2.BUILD.bazel",
-    pins = "//rust:pins.json",
-)
 use_repo(
     dx_pins,
     "apicompat_tool",
-    "c_app_cjson",
     "cargo_semver_checks_linux_arm64",
     "cargo_semver_checks_linux_x86_64",
     "cargo_semver_checks_macos_arm64",
@@ -2073,7 +2057,6 @@ use_repo(
     "cosign_linux_x86_64",
     "cosign_macos_arm64",
     "cosign_windows_x86_64",
-    "cpp_app_fmt",
     "cuda_redistrib_json",
     "dx_archive_starlark",
     "dx_coreutils__linux_arm64",
@@ -2174,10 +2157,19 @@ use_repo(
     "rules_ruby",
     "rules_scala",
     "rules_zig",
-    "shared_tasks_adler2",
 )
 
 dx_pins_dev = use_extension("//core:extensions.bzl", "dx_pins", dev_dependency = True)
+dx_pins_dev.archive(
+    name = "c_app_cjson",
+    build = "//cc/tests/fixtures/c_app:cjson.BUILD.bazel",
+    pins = "//cc:pins.json",
+)
+dx_pins_dev.archive(
+    name = "cpp_app_fmt",
+    build = "//cc/tests/fixtures/cpp_app:fmt.BUILD.bazel",
+    pins = "//cc:pins.json",
+)
 dx_pins_dev.archive(
     name = "erlang_app_thoas",
     build = "//erlang/tests/fixtures/erlang_app:thoas.BUILD.bazel",
@@ -2204,16 +2196,24 @@ dx_pins_dev.archive(
     pins = "//lua:pins.json",
 )
 dx_pins_dev.archive(
+    name = "shared_tasks_adler2",
+    build = "//examples/shared-rust:adler2.BUILD.bazel",
+    pins = "//rust:pins.json",
+)
+dx_pins_dev.archive(
     name = "zig_app_xxhash",
     build = "//zig/tests/fixtures/zig_app:xxhash.BUILD.bazel",
     pins = "//zig:pins.json",
 )
 use_repo(
     dx_pins_dev,
+    "c_app_cjson",
+    "cpp_app_fmt",
     "erlang_app_thoas",
     "foreign_cmake_zlib",
     "kcov",
     "lua_app_inspect",
+    "shared_tasks_adler2",
     "zig_app_xxhash",
 )
 

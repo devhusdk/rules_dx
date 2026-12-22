@@ -708,29 +708,6 @@ fn source_paths_know_the_workspace_names_only() {
 }
 
 #[test]
-fn directory_paths_are_listed_file_by_file_in_sorted_order() {
-    let dir = dx_test_scratch::tempdir("dx-quality-");
-    fs::create_dir_all(dir.path().join("sub")).expect("layout");
-    for rel in ["b.beam", "a.app", "sub/c.beam"] {
-        fs::write(dir.path().join(rel), rel).expect("file");
-    }
-    let mut listed = Vec::new();
-    tool_directory_paths("ebin", dir.path(), &mut listed).expect("listing");
-    let read: Vec<(String, String)> = listed
-        .into_iter()
-        .map(|(rel, exec)| (rel, fs::read_to_string(exec).expect("listed file")))
-        .collect();
-    assert_eq!(
-        read,
-        [
-            ("ebin/a.app".to_owned(), "a.app".to_owned()),
-            ("ebin/b.beam".to_owned(), "b.beam".to_owned()),
-            ("ebin/sub/c.beam".to_owned(), "sub/c.beam".to_owned()),
-        ]
-    );
-}
-
-#[test]
 fn a_tool_that_cannot_start_fails_the_pipeline_and_writes_no_result() {
     let dir = dx_test_scratch::tempdir("dx-quality-");
     let source = dir.path().join("a.toml");

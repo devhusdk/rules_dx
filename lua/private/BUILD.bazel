@@ -3,11 +3,7 @@ load("//tools/testing:module_srcs.bzl", "module_srcs")
 # gazelle:exclude bench
 load(":defs.bzl", "lua_library")
 
-package(default_visibility = [
-    "//:__pkg__",
-    "//lua:__subpackages__",
-    "//tools/ci:__pkg__",
-])
+package(default_visibility = ["//lua:__subpackages__"])
 
 exports_files([
     "BUILD.bazel",

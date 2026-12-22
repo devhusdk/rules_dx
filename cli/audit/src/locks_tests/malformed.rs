@@ -1,5 +1,6 @@
 use crate::locks::{
-    parse_gemfile_lock, parse_julia_manifest, parse_maven_install, parse_paket_lock,
+    parse_cabal_freeze, parse_cpanfile_snapshot, parse_gemfile_lock, parse_julia_manifest,
+    parse_maven_install, parse_opam_locked, parse_paket_lock, parse_stack_lock, parse_yarn_lock,
     split_paket_line,
 };
 use crate::vuln;
@@ -54,6 +55,69 @@ fn malformed_package_entries_fail_closed() {
     ];
     for (case, parse, text) in rows {
         assert!(parse(text).is_err(), "{case}: {text}");
+    }
+}
+
+#[test]
+fn a_merge_conflict_marker_between_two_packages_fails_closed() {
+    let rows: [(&str, Parser, &str, &str); 7] = [
+        (
+            "cabal freeze",
+            parse_cabal_freeze,
+            "constraints: any.base ==4.20.2.0,\n",
+            "             any.split ==0.2.5\n",
+        ),
+        (
+            "stack lock",
+            parse_stack_lock,
+            "packages:\n- completed:\n    hackage: acme-1.2.3@sha256:aa,100\n",
+            "- completed:\n    hackage: safe-0.3.21@sha256:bb,100\n",
+        ),
+        (
+            "cpanfile snapshot",
+            parse_cpanfile_snapshot,
+            "DISTRIBUTIONS\n  Try-Tiny-0.31\n    provides:\n",
+            "  Moo-2.005005\n    provides:\n",
+        ),
+        (
+            "gemfile lock",
+            parse_gemfile_lock,
+            "GEM\n  remote: https://rubygems.org/\n  specs:\n    rack (2.2.0)\n",
+            "    rake (13.0.6)\n",
+        ),
+        (
+            "paket lock",
+            parse_paket_lock,
+            "NUGET\n  remote: https://api.nuget.org/v3/index.json\n    FSharp.Core (4.7.2)\n",
+            "    Newtonsoft.Json (13.0.3)\n",
+        ),
+        (
+            "opam.locked",
+            parse_opam_locked,
+            "depends: [\n  \"astring\" {= \"0.8.5\"}\n",
+            "  \"fmt\" {= \"0.9.0\"}\n]\n",
+        ),
+        (
+            "yarn lock",
+            parse_yarn_lock,
+            "react@^18.0.0:\n  version \"18.2.0\"\n\nleft-pad@^1.0.0:\n",
+            "  version \"1.3.0\"\n",
+        ),
+    ];
+    for (case, parse, before, after) in rows {
+        let packages = parse(&format!("{before}{after}")).expect(case);
+        assert_eq!(packages.len(), 2, "{case}: {packages:?}");
+        for marker in [
+            "<<<<<<< HEAD",
+            "||||||| 1a2b3c4",
+            "=======",
+            ">>>>>>> branch",
+        ] {
+            for end in ["\n", "\r\n"] {
+                let text = format!("{before}{marker}{end}{after}");
+                assert!(parse(&text).is_err(), "{case}: {text:?}");
+            }
+        }
     }
 }
 

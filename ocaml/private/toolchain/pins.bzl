@@ -2,7 +2,7 @@
 
 load("//core/pins:dx_ocaml.bzl", "DATA")
 
-visibility(["//core/quality/artifacts", "//core/tests", "//ocaml/private/tools/lock", "//ocaml/tests"])
+visibility(["//core/tests", "//ocaml/private/quality", "//ocaml/private/tools/lock", "//ocaml/tests"])
 
 _PINS = DATA
 

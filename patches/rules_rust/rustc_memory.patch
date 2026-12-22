@@ -1,4 +1,4 @@
-Upstream: none (measured for rules_dx; rustc declares CPUs but no memory)
+Upstream: none (rules_dx only: the memory steps come from peaks measured on the Rust targets of rules_dx)
 --- a/rust/private/rustc_resource_set.bzl
 +++ b/rust/private/rustc_resource_set.bzl
 @@ -1,4 +1,12 @@

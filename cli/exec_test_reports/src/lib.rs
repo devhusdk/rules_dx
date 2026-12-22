@@ -17,16 +17,16 @@ use dx_bep::{
     ArtifactReader, OutputLocations, TestEvents, TestResultFile, TestResultRecord,
     collect_test_events,
 };
+use dx_error::code::ErrorCode;
+use dx_error::notice::NoticeCode;
 use dx_error::stdio::counted;
 use dx_exec_core::common;
 use dx_exec_core::common::{
-    BAZEL_NO_TESTS, CODE_COVERAGE_BELOW_MINIMUM, CODE_COVERAGE_EMPTY, CODE_COVERAGE_SOURCES,
-    CODE_COVERAGE_SOURCES_INCOMPLETE, CODE_NO_COVERAGE_COLLECTOR, CODE_TESTS_FAILED,
-    CODE_TESTS_FILTERED, CODE_WORKSPACE_WITHOUT_TESTS, bazel_exit_event, bazel_failure_code,
-    bep_error_code, collect_output_account, emit_built, emit_event, kept_child, report_dx_error,
-    report_failed, report_write_failed, write_report_document,
+    BAZEL_NO_TESTS, bazel_exit_event, bazel_failure_code, bep_error_code, collect_output_account,
+    emit_built, emit_event, kept_child, report_dx_error, report_failed, report_write_failed,
+    write_report_document,
 };
-use dx_exec_core::failure::{CODE_NO_TESTS, report_next};
+use dx_exec_core::failure::report_next;
 use dx_exec_core::guidance::{EVIDENCE_GAP_NEXT, REPORT_BUG_NEXT};
 use dx_exec_reports::build_failures::report_build_failures;
 use dx_exec_reports::failure_reports::write_failure_reports;
@@ -327,7 +327,7 @@ fn emit_phase(
         streamed,
     )
     .map_err(|exit| kept_child(err, bazel_code, exit))?;
-    skipped_notice(invocation.output, out, err, &events.skipped)
+    skipped_notice(invocation.output, None, out, err, &events.skipped)
         .map_err(|exit| kept_child(err, bazel_code, exit))?;
     let mut sink = ReportSink {
         out: &mut *out,
@@ -423,9 +423,12 @@ fn finish(
     if no_tests {
         dx_output::write_stderr(
             err,
-            format_args!("dx: {CODE_NO_TESTS}: no test targets match the scope\n"),
+            format_args!(
+                "dx: {}: no test targets match the scope\n",
+                ErrorCode::NoTests.name()
+            ),
         );
-        report_next(err, CODE_NO_TESTS);
+        report_next(err, ErrorCode::NoTests);
     }
     if invocation.output == OutputMode::Json {
         if let Err(exit) = emit_exit_events(out, invocation, bazel_code, counts, no_tests) {
@@ -648,13 +651,13 @@ fn emit_exit_events(
         );
         emit_built(
             out,
-            bazel_exit_event(CODE_TESTS_FAILED, &message, bazel_code, "execute"),
+            bazel_exit_event(ErrorCode::TestsFailed, &message, bazel_code, "execute"),
         )
     } else if no_tests {
         emit_built(
             out,
             bazel_exit_event(
-                CODE_NO_TESTS,
+                ErrorCode::NoTests,
                 "no test targets match the scope",
                 bazel_code,
                 "execute",
@@ -689,7 +692,10 @@ fn no_tests_in_workspace(
         OutputMode::Json => {
             if let Err(exit) = emit_built(
                 out,
-                notice_event(&NoticeEvent::info(CODE_WORKSPACE_WITHOUT_TESTS, message)),
+                notice_event(&NoticeEvent::info(
+                    NoticeCode::WorkspaceWithoutTests,
+                    message,
+                )),
             ) {
                 return exit;
             }

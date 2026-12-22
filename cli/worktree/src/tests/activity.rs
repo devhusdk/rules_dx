@@ -2,6 +2,7 @@
 use crate::host::Host as _;
 use crate::ops::{self, State};
 use core::sync::atomic::Ordering;
+use dx_error::notice::NoticeCode;
 use std::fs;
 use std::path::PathBuf;
 #[cfg(any(target_os = "linux", target_os = "macos"))]
@@ -16,7 +17,7 @@ fn add_warns_when_the_holder_pid_is_gone() {
     let host = FakeHost::new();
     let added = ops::add(&pool, &host, &who("s1", 10), &create("feature/a")).expect("add");
     assert_eq!(added.warnings.len(), 1, "{:?}", added.warnings);
-    assert_eq!(added.warnings[0].code, "holder_gone");
+    assert_eq!(added.warnings[0].code, NoticeCode::HolderGone);
     assert_eq!(pool.records()[0].pid, Some(10));
     assert!(pool.records()[0].held);
 }
@@ -34,7 +35,7 @@ fn re_adding_a_held_branch_renews_a_dead_holder_pid() {
     let again = ops::add(&pool, &host, &who("s1", 11), &existing("feature/a")).expect("re-add");
     assert!(again.reused);
     assert_eq!(again.warnings.len(), 1, "{:?}", again.warnings);
-    assert_eq!(again.warnings[0].code, "holder_renewed");
+    assert_eq!(again.warnings[0].code, NoticeCode::HolderRenewed);
     let record = pool
         .records()
         .into_iter()
@@ -298,31 +299,24 @@ fn add_skips_a_free_slot_with_a_process_in_it() {
 #[test]
 fn a_process_holding_a_file_open_in_a_slot_is_found() {
     use process::{Command, Stdio};
-    use std::io::{BufRead as _, BufReader};
     let slot = dx_test_scratch::tempdir("dx-worktree-activity-");
     let elsewhere = dx_test_scratch::tempdir("dx-worktree-activity-");
+    let open = slot.path().join("out.log");
     #[cfg(target_os = "linux")]
     let scan = || scan_own_namespace(process::id());
     #[cfg(target_os = "macos")]
     let scan = || crate::host::SYSTEM.processes();
     assert_ne!(scan().inside(slot.path()), Some(true));
     let mut child = dx_test_scratch::KillOnDrop::new(
-        Command::new("sh")
-            .arg("-c")
-            .arg("exec 3>\"$1\"; echo open; exec sleep 60")
-            .arg("sh")
-            .arg(slot.path().join("out.log"))
+        Command::new(dx_testing::process_probe())
+            .arg("--hold")
+            .arg(format!("--alive-lock={}", open.display()))
             .current_dir(elsewhere.path())
             .stdin(Stdio::null())
-            .stdout(Stdio::piped())
             .spawn()
             .expect("spawn"),
     );
-    let mut line = String::new();
-    let _read = BufReader::new(child.stdout.take().expect("stdout"))
-        .read_line(&mut line)
-        .expect("ready");
-    assert_eq!(line, "open\n");
+    dx_testing::wait_armed(&open);
     let found = scan().inside(slot.path());
     child.stop().expect("stop");
     assert_eq!(found, Some(true));

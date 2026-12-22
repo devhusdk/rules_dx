@@ -1,6 +1,6 @@
 use std::io::{BufRead as _, BufReader, Read as _, Seek as _, Write as _};
 use std::net::{TcpListener, TcpStream};
-use std::sync::Mutex;
+use std::sync::{Condvar, Mutex};
 
 use super::*;
 
@@ -29,15 +29,34 @@ impl Seen {
     }
 }
 
+#[derive(Default)]
+struct Requests {
+    added: Condvar,
+    lines: Mutex<Vec<String>>,
+}
+
 struct Server {
     full: Arc<Mutex<Vec<Seen>>>,
-    seen: Arc<Mutex<Vec<String>>>,
+    seen: Arc<Requests>,
     url: String,
 }
 
 impl Server {
     fn requests(&self) -> Vec<String> {
-        self.seen.lock().expect("log").clone()
+        self.seen.lines.lock().expect("log").clone()
+    }
+
+    fn requests_once(&self, count: usize) -> Vec<String> {
+        self.seen
+            .added
+            .wait_timeout_while(
+                self.seen.lines.lock().expect("log"),
+                dx_test_wait::time_left(),
+                |lines| lines.len() < count,
+            )
+            .expect("log")
+            .0
+            .clone()
     }
 
     fn seen(&self) -> Vec<Seen> {
@@ -47,7 +66,7 @@ impl Server {
     fn start(replies: &[Reply]) -> Self {
         let listener = TcpListener::bind("127.0.0.1:0").expect("bind");
         let url = format!("http://{}", listener.local_addr().expect("address"));
-        let seen = Arc::new(Mutex::new(Vec::new()));
+        let seen = Arc::new(Requests::default());
         let log = Arc::clone(&seen);
         let full = Arc::new(Mutex::new(Vec::new()));
         let full_log = Arc::clone(&full);
@@ -69,13 +88,17 @@ impl Server {
     }
 }
 
-fn answer(stream: TcpStream, reply: &Reply, log: &Mutex<Vec<String>>, full: &Mutex<Vec<Seen>>) {
+fn answer(stream: TcpStream, reply: &Reply, log: &Requests, full: &Mutex<Vec<Seen>>) {
     let mut reader = BufReader::new(stream.try_clone().expect("clone"));
     let mut first = String::new();
     if reader.read_line(&mut first).is_err() {
         return;
     }
-    log.lock().expect("log").push(first.trim_end().to_owned());
+    log.lines
+        .lock()
+        .expect("log")
+        .push(first.trim_end().to_owned());
+    log.added.notify_all();
     let mut seen = Seen::default();
     loop {
         let mut line = String::new();
@@ -113,7 +136,7 @@ fn answer(stream: TcpStream, reply: &Reply, log: &Mutex<Vec<String>>, full: &Mut
     drop(out.write_all(body));
     drop(out.flush());
     if matches!(*reply, Reply::Stall(..)) {
-        drop(out.set_read_timeout(Some(Duration::from_secs(30))));
+        drop(out.set_read_timeout(Some(dx_test_wait::time_left())));
         drop(io::copy(&mut reader, &mut io::sink()));
     }
 }
@@ -125,7 +148,7 @@ fn no_env(_: &str) -> Option<String> {
 fn quick() -> Settings {
     Settings {
         https_only: false,
-        idle_timeout: Duration::from_secs(5),
+        idle_timeout: dx_test_wait::time_left(),
         attempts: 3,
         first_backoff: Duration::from_millis(10),
         max_backoff: Duration::from_millis(20),
@@ -224,7 +247,7 @@ fn a_stalled_server_fails_after_the_idle_timeout() {
         matches!(&error, Error::Transport { url: failed, .. } if *failed == url),
         "{error}"
     );
-    assert_eq!(server.requests().len(), 2, "the stall is retried");
+    assert_eq!(server.requests_once(2).len(), 2, "the stall is retried");
 }
 
 #[test]

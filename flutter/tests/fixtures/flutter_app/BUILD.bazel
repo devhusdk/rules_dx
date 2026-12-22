@@ -94,6 +94,7 @@ rust_test(
         "//apple/private/tools/ops",
         "//cli/archive:dx_archive",
         "//cli/test_scratch:dx_test_scratch",
+        "//cli/test_wait:dx_test_wait",
         "//tools/testing:dx_testing",
     ],
 )

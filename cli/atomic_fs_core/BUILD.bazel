@@ -41,6 +41,7 @@ rust_test(
         "//cli/os_sys_core:dx_os_sys_core",
         "//cli/path_core:dx_path_core",
         "//cli/test_scratch:dx_test_scratch",
+        "//cli/test_wait:dx_test_wait",
         "//core/quality/host:dx_host",
         "//core/quality/tool_sys:dx_tool_sys",
         "//tools/testing:dx_testing",

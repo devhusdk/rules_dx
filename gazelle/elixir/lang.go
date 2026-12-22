@@ -93,27 +93,14 @@ func listSources(args language.GenerateArgs, dir string, keep func(string) bool)
 	return out, err
 }
 
-var mixOutputDirs = []string{"deps", "_build"}
-
-func inMixOutput(root, rel string) bool {
-	if rel == "" {
-		return false
-	}
-	parts := strings.Split(rel, "/")
-	for i, part := range parts {
-		if !slices.Contains(mixOutputDirs, part) {
-			continue
-		}
-		parent := filepath.Join(append([]string{root}, parts[:i]...)...)
-		if _, err := os.Stat(filepath.Join(parent, MixFile)); err == nil {
-			return true
-		}
-	}
-	return false
+func inMixOutput(c *config.Config, rel string) bool {
+	return common.InsideProject(c, rel, []string{"deps", "_build"}, func(dir string) bool {
+		return common.IsFile(c, path.Join(dir, MixFile))
+	})
 }
 
 func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, rep common.Reporter) language.GenerateResult {
-	if !slices.Contains(args.RegularFiles, MixFile) || inMixOutput(args.Config.RepoRoot, args.Rel) {
+	if !slices.Contains(args.RegularFiles, MixFile) || inMixOutput(args.Config, args.Rel) {
 		return language.GenerateResult{}
 	}
 	fail := func(format string, a ...any) language.GenerateResult {

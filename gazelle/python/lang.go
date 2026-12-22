@@ -140,12 +140,9 @@ func findModule(c *config.Config, ix *resolve.RuleIndex, ref common.ImportRef) c
 	}
 }
 
-func packageDepth(root, rel string) int {
+func packageDepth(c *config.Config, rel string) int {
 	depth := 0
-	for dir := rel; dir != "" && dir != "."; dir = path.Dir(dir) {
-		if _, err := os.Stat(filepath.Join(root, filepath.FromSlash(dir), "__init__.py")); err != nil {
-			break
-		}
+	for dir := rel; dir != "" && dir != "." && common.IsFile(c, path.Join(dir, "__init__.py")); dir = path.Dir(dir) {
 		depth++
 	}
 	return depth
@@ -262,7 +259,7 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 		return mergeStale(args.Dir, args.File, result)
 	}
 
-	depth := packageDepth(args.Config.RepoRoot, args.Rel)
+	depth := packageDepth(args.Config, args.Rel)
 	if d, ok := existingDepth(args.File, args.Rel); ok {
 		depth = d
 	}
@@ -371,7 +368,7 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 		return language.GenerateResult{}
 	}
 
-	conftestDeps := conftestLabels(args.Config.RepoRoot, args.Rel, sources)
+	conftestDeps := conftestLabels(args.Config, args.Rel, sources)
 	plain := common.CustomRunnerTests(args.File, args.OtherGen, testKind, "pytest")
 	imports := importsFor(depth)
 	for _, p := range plans {
@@ -469,7 +466,7 @@ func unittestOnly(imps []Import, content []byte) bool {
 	return usesUnittest && !bareTestFunc.Match(content)
 }
 
-func conftestLabels(root, rel string, sources []string) []string {
+func conftestLabels(c *config.Config, rel string, sources []string) []string {
 	var labels []string
 	if slices.ContainsFunc(sources, IsConftest) {
 		labels = append(labels, ":conftest")
@@ -479,7 +476,7 @@ func conftestLabels(root, rel string, sources []string) []string {
 		if dir == "." {
 			dir = ""
 		}
-		if _, err := os.Stat(filepath.Join(root, dir, "conftest.py")); err == nil {
+		if common.IsFile(c, path.Join(dir, "conftest.py")) {
 			labels = append(labels, "//"+dir+":conftest")
 		}
 		if dir == "" {

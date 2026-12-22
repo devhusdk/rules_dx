@@ -26,13 +26,11 @@ final class Signatures {
   /** The printer for types. */
   private final Names names;
 
-  /** Creates a printer that writes types with {@code names}. */
-  /* default */ Signatures(final Names names) {
+  Signatures(final Names names) {
     this.names = names;
   }
 
-  /** The declaration of a type. */
-  /* default */ String type(final TypeElement element) {
+  String type(final TypeElement element) {
     final ElementKind kind = Model.kindOf(element);
     final StringBuilder out = new StringBuilder(AnnotationText.documented(element));
     out.append(Modifiers.render(element, Modifiers.allowedForType(kind), /* inInterface= */ false));
@@ -76,8 +74,7 @@ final class Signatures {
     return printed;
   }
 
-  /** The declaration of a method or constructor. */
-  /* default */ String executable(final ExecutableElement element) {
+  String executable(final ExecutableElement element) {
     final boolean inInterface = Kinds.isInterface(Model.enclosingKindOf(element));
     final StringBuilder out = new StringBuilder(AnnotationText.documented(element));
     out.append(Modifiers.render(element, Modifiers.MEMBER, inInterface));
@@ -115,8 +112,7 @@ final class Signatures {
     return String.join(COMMA, items);
   }
 
-  /** The declaration of a field or enum constant. */
-  /* default */ String field(final VariableElement element) {
+  String field(final VariableElement element) {
     if (Model.isKind(element, ElementKind.ENUM_CONSTANT)) {
       return AnnotationText.documented(element) + Model.simpleName(element);
     }

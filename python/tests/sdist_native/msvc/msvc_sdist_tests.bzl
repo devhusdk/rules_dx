@@ -7,6 +7,8 @@ load("//config:cross_tests.bzl", "cross_tests_compatible_with")
 load("//core:failure_test.bzl", "failure_test_rule")
 load("//tools/testing:analysis_actions.bzl", "single_action")
 
+visibility("private")
+
 _MARKER = cc_layer_test_util.execroot_marker
 
 def _entries(action, name):

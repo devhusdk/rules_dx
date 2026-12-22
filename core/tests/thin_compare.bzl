@@ -7,6 +7,8 @@ load("//core/quality:sources.bzl", "QualitySourcesInfo")
 load("//core/testing:defs.bzl", "starlark_test")
 load("//core/testing:providers.bzl", "DxSubjectInfo")
 
+visibility(["//cc/tests/fixtures/hello", "//python/tests/fixtures/hello", "//rust/tests/fixtures/hello"])
+
 def _render_direct_sources(info):
     """Renders direct sources as sorted class to basename text."""
     if info == None:

@@ -4,6 +4,7 @@ use dx_exec_core::common::{
     CODE_CHANGED_LINE_BELOW_MINIMUM, CODE_CHANGED_LINE_INCOMPLETE, CODE_CHANGED_LINE_UNAVAILABLE,
     emit_built, git_output,
 };
+use dx_exec_core::failure::report_next;
 use dx_lcov::ChangedResult;
 use dx_lcov::LcovError;
 use dx_lcov::{AddedLines, CellAccount, all_lines, changed_account, parse_added_lines};
@@ -232,6 +233,9 @@ pub(super) fn changed_line_threshold(
         }
         for line in &lines {
             dx_output::write_stderr(err, format_args!("dx: {line}\n"));
+        }
+        if let Some((code, _)) = error.as_ref() {
+            report_next(err, code);
         }
     }
     Ok(error.is_none())

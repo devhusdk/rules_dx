@@ -3,6 +3,8 @@
 load("@bazel_skylib//lib:dicts.bzl", "dicts")
 load("//core:failure_test.bzl", "failure_test_rule")
 
+visibility("private")
+
 _WINDOWS = "x86_64-pc-windows-msvc"
 
 _CASES = {

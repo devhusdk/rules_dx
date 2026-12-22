@@ -80,8 +80,8 @@ mod tests {
     fn assert_refused(done: &Output, reason: &str) {
         let log = format!(
             "{}{}",
-            dx_testing::text(&done.stdout),
-            dx_testing::text(&done.stderr)
+            dx_testing::exit_codes::stdout(&done),
+            dx_testing::exit_codes::stderr(&done)
         );
         assert_eq!(done.status.code(), Some(1i32), "{log}");
         assert!(log.contains(reason), "{log}");
@@ -240,7 +240,7 @@ mod tests {
             &[("DEFAULT_BRANCH", "main"), ("HAS_APP", app)],
         );
         dx_testing::assert_success(&done);
-        (harness, dx_testing::text(&done.stdout))
+        (harness, dx_testing::exit_codes::stdout(&done))
     }
 
     #[test]

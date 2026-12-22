@@ -82,7 +82,6 @@ const UNIX: &[Os] = &[Os::Linux, Os::Macos];
 type Table = &'static [(&'static str, Tool, &'static [Os])];
 
 const TOOLS: Table = &[
-    ("collect_native", Tool::CollectNative, ALL),
     ("deploy_tool", Tool::DeployTool, ALL),
     ("conda-ocaml-ar", Tool::OcamlCcDriver, ALL),
     ("conda-ocaml-as", Tool::OcamlCcDriver, ALL),
@@ -111,6 +110,7 @@ const TOOLS: Table = &[
 const SUBCOMMANDS: Table = &[
     ("capture", Tool::Capture, ALL),
     ("codegen_shard_writer", Tool::CodegenShardWriter, ALL),
+    ("collect_native", Tool::CollectNative, ALL),
     ("compile_check", Tool::CompileCheck, ALL),
     ("env_shard_writer", Tool::EnvShardWriter, ALL),
     ("lsp_check", Tool::LspCheck, ALL),
@@ -205,10 +205,6 @@ mod tests {
                 Some(Tool::DeployTool)
             );
             assert_eq!(
-                tool_for(*os, OsStr::new("collect_native.exe")),
-                Some(Tool::CollectNative)
-            );
-            assert_eq!(
                 tool_for(*os, OsStr::new("x/bin/msvc_lib.exe")),
                 Some(Tool::MsvcLib)
             );
@@ -281,10 +277,10 @@ mod tests {
                 tool_for(
                     *os,
                     OsStr::new(
-                        "bazel-out/k8-opt-exec/bin/external/dx_prebuilt/linux_x86_64/collect_native"
+                        "bazel-out/k8-opt-exec/bin/external/dx_prebuilt/linux_x86_64/deploy_tool"
                     )
                 ),
-                Some(Tool::CollectNative)
+                Some(Tool::DeployTool)
             );
         }
     }

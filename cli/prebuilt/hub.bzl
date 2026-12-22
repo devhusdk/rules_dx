@@ -20,7 +20,6 @@ FROM_SOURCE = "@rules_dx//config:from_source"
 PREBUILT_URL = "https://github.com/devhusdk/rules_dx/releases/download/{version}/{asset}"
 
 SOURCE_TOOLS = {
-    "collect_native": "@rules_dx//tools/coverage/collect:collect_native",
     "deploy_tool": "@rules_dx//deploy/private:deploy_tool",
 }
 

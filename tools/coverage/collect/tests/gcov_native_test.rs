@@ -112,6 +112,7 @@ mod tests {
             execroot.join("external"),
         ));
         Command::new(absolute(&env::var("COLLECT_NATIVE").unwrap()))
+            .arg("collect_native")
             .env("EXECROOT", execroot)
             .env("GCOV", &run.gcov)
             .env("ROOT", &run.root)

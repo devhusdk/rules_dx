@@ -94,17 +94,16 @@ fn lint_error(findings: &[Finding], text: &str, report: &dyn Fn() -> String) -> 
     let bytes = fs::read(&source_path)
         .map_err(|error| format!("source {} must be readable: {error}", source_path.display()))?;
     let file = source.strip_prefix("_main/").unwrap_or(&source);
+    let line_of = |start: u64| {
+        let end = usize::try_from(start)
+            .unwrap_or(usize::MAX)
+            .min(bytes.len());
+        bytes
+            .get(..end)
+            .map_or(0, |head| head.split(|byte| *byte == b'\n').count())
+    };
     let found = findings.iter().any(|finding| {
-        finding.rule == rule
-            && finding.path == file
-            && finding.start.is_some_and(|start| {
-                let end = usize::try_from(start)
-                    .unwrap_or(usize::MAX)
-                    .min(bytes.len());
-                bytes
-                    .get(..end)
-                    .is_some_and(|head| head.split(|byte| *byte == b'\n').count() == line)
-            })
+        finding.rule == rule && finding.path == file && finding.start.map_or(0, line_of) == line
     });
     if found {
         Ok(())

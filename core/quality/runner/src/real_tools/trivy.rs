@@ -153,7 +153,7 @@ fn trivy_config_reports_a_subchart_finding_on_chart_yaml() {
     assert_eq!(findings.len(), 1);
     assert_eq!(findings[0].rule_id, "KSV-0017");
     assert_eq!(findings[0].path, "chart/Chart.yaml");
-    assert_eq!(findings[0].start_byte, Some(0));
+    assert_eq!(findings[0].start_byte, None);
     assert!(
         findings[0]
             .message
@@ -397,7 +397,7 @@ fn trivy_config_reports_a_result_without_a_file_on_the_first_owned_file() {
     let findings = terraform_findings(&results, &owned, &[]).expect("diagnosed");
     assert_eq!(findings.len(), 1);
     assert_eq!(findings[0].path, "app/main.tf");
-    assert_eq!(findings[0].start_byte, Some(0));
+    assert_eq!(findings[0].start_byte, None);
     assert_eq!(
         findings[0].message,
         "Public ACL (Trivy names no file in app)"

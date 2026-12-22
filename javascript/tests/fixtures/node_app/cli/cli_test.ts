@@ -2,8 +2,8 @@ import { type Io, run, USAGE } from "./cli.js";
 
 declare function test(name: string, fn: () => void): void;
 declare const expect: (actual: unknown) => {
-	toBe(expected: unknown): void;
-	toEqual(expected: unknown): void;
+	toBe: (expected: unknown) => void;
+	toEqual: (expected: unknown) => void;
 };
 
 const PACKAGES = JSON.stringify([

@@ -4,7 +4,6 @@ load("//rust:defs.bzl", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
 package(default_visibility = [
-    "//core/modules:__pkg__",
     "//tools/testing/hermetic:__pkg__",
 ])
 

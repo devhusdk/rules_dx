@@ -1727,12 +1727,12 @@ ARCHIVES = {
         "version": "2.6.1",
     },
     "rules_cuda": {
-        "sha256": "8c1351b150e87eed4a66ca35da95ee70ee2b9850b9bced3f19ff314141931452",
-        "strip_prefix": "rules_cuda-ec5321a606f8401e102ab7ccab278688d6b7218e",
+        "sha256": "9a48de90be77dc07cae2eba84f704fd46f57bec2b2a6682185c975d343ecc583",
+        "strip_prefix": "rules_cuda-240c4bedab5bdbfe1e9115e337c3a59fb1341634",
         "urls": [
-            "https://github.com/bazel-contrib/rules_cuda/archive/ec5321a606f8401e102ab7ccab278688d6b7218e.tar.gz",
+            "https://github.com/bazel-contrib/rules_cuda/archive/240c4bedab5bdbfe1e9115e337c3a59fb1341634.tar.gz",
         ],
-        "version": "ec5321a606f8401e102ab7ccab278688d6b7218e",
+        "version": "240c4bedab5bdbfe1e9115e337c3a59fb1341634",
     },
     "rules_d": {
         "sha256": "537cb099e1daec4ddb18e9c39d5be2b80d1cbbdad6dde62e09f3f7ee2a0f8bee",
@@ -1759,12 +1759,12 @@ ARCHIVES = {
         "version": "7c42e69265f27de5b7dbc7acfc9c1ea2a35240dc",
     },
     "rules_haskell": {
-        "sha256": "4b188686da19e0dfb664927d47a48c573a5208038d13e0c2e4168345e98dc5c4",
-        "strip_prefix": "rules_haskell-8f780ff27c2433163a39dea72c48c9011d1e0fa4",
+        "sha256": "1f4d99b9291952d84d2e1a8e5f5f07d84a0d99a1825f8b999609804e66e44da3",
+        "strip_prefix": "rules_haskell-ad02a18874275effa00617000354fe58f9fb5ebe",
         "urls": [
-            "https://github.com/tweag/rules_haskell/archive/8f780ff27c2433163a39dea72c48c9011d1e0fa4.tar.gz",
+            "https://github.com/tweag/rules_haskell/archive/ad02a18874275effa00617000354fe58f9fb5ebe.tar.gz",
         ],
-        "version": "8f780ff27c2433163a39dea72c48c9011d1e0fa4",
+        "version": "ad02a18874275effa00617000354fe58f9fb5ebe",
     },
     "rules_julia": {
         "sha256": "791f7b6f3368922d24fbda3de268655e9bc102f3d91fb9dbc5992984bf92c73b",

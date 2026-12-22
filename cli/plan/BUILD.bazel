@@ -136,7 +136,6 @@ rust_test(
         "src/args/strict_tests.rs",
         "src/args/test_tags.rs",
         "src/args/tokenizer.rs",
-        "src/args/tutorial_tests.rs",
         "src/disk.rs",
         "src/finalize.rs",
         "src/generate.rs",
@@ -207,7 +206,6 @@ rust_test(
     allow_unsafe_code = True,
     compile_data = [
         "//docs:command_docs",
-        "//docs:tutorial.md",
         "//gazelle/common:testdata/intended_manifest.json",
         "//gazelle/common:testdata/intended_manifest_failed.json",
     ],

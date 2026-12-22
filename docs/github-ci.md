@@ -8,6 +8,9 @@ You pin it to a rules_dx commit.
 
 ## Set up
 
+A project you made with `dx init --apply`, as in the [tutorial](tutorial.md),
+already has the workflow files. Start at step 3.
+
 1. Add rules_dx to your module. A module is your Bazel project, and
    `MODULE.bazel` at the repository root lists what it depends on. Add this
    line, as in [Adopting rules_dx in an existing Bazel repo](adopting-existing-bazel.md):
@@ -16,13 +19,13 @@ You pin it to a rules_dx commit.
    bazel_dep(name = "rules_dx", version = "...")
    ```
 
-2. Write the workflow files:
+2. Write the workflow files, with `dx` installed as in the [tutorial](tutorial.md#install):
 
    ```sh
-   bazel run @rules_dx//dx/launch:dx -- init --apply
+   dx init --apply
    ```
 
-   With `dx` installed, `dx init --apply` does the same. Init writes:
+   Without `dx` installed, `bazel run @rules_dx//dx/launch:dx -- init --apply` does the same. Init writes:
 
    - `.github/workflows/ci.yml`. When it already exists, init only updates the rules_dx commit in `uses:`.
    - `.github/workflows/dx-update.yml`, when missing.
@@ -30,11 +33,13 @@ You pin it to a rules_dx commit.
 
    See [`dx init`](cli/commands/init.md).
 
-3. Push the branch and open a pull request.
+3. Commit everything init wrote, including `.dx/bazelrc` and `MODULE.bazel.lock`. Push it on a branch and open a pull request. The checks start on the pull request.
 
-4. In branch protection, require the check `dx-ci (aggregate)`. Do not require the per-platform jobs.
+4. When the checks have run once, GitHub can find them by name. In branch protection, require the check `dx-ci (aggregate)`. Do not require the per-platform jobs.
 
-5. Set the repository settings under [Repository settings](#repository-settings).
+5. Set the repository settings under [Repository settings](#repository-settings). For update pull requests, also do the steps under [Dependency updates](#dependency-updates).
+
+A remote cache is optional. See [Caches](#caches).
 
 ## Example: the CI workflow
 

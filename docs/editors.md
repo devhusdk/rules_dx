@@ -12,6 +12,10 @@ interpreters, SDKs and tools `dx` manages.
    dx init --apply
    ```
 
+   It never changes a file that is already there. To get the current dx
+   settings, move your file away, run the command and copy your own settings
+   back.
+
 2. Fill the files those settings point at:
 
    ```sh

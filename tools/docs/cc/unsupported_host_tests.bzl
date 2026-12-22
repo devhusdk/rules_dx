@@ -5,6 +5,8 @@ load("//config:cross_tests.bzl", "cross_tests_compatible_with")
 load("//core/testing:defs.bzl", "target_test")
 load(":aspect.bzl", "real_cc_docs_aspect")
 
+visibility(["//tools/docs/cc/fixture"])
+
 def _impl(env, target):
     groups = dir(target[OutputGroupInfo]) if OutputGroupInfo in target else []
     asserts.false(env, "dx_docs_shards" in groups, "no docs shard without Doxygen, got output groups " + repr(groups))

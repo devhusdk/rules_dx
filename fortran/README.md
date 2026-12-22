@@ -1,19 +1,7 @@
 # Fortran
 
 This directory helps you build, run and test Fortran code with rules_dx.
-
-Load its rules in a `BUILD.bazel` file, the file that declares what Bazel
-builds, from `@rules_dx//fortran:defs.bzl`.
-`extensions.bzl` holds the module extension: the part you call from
-`MODULE.bazel` to set up toolchains and dependencies.
-The tests live in `tests/`. The [Fortran page](https://devhusdk.github.io/rules_dx/docs/languages/fortran.html) shows
-setup, every rule and the tools dx runs.
-
-Run the Fortran tests from a rules_dx checkout:
-
-```sh
-dx test //fortran/...
-```
+The [Fortran page](https://devhusdk.github.io/rules_dx/docs/languages/fortran.html) shows setup, every rule and the tools dx runs.
 
 ## Dependencies
 

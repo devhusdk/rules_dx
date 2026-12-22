@@ -4,6 +4,8 @@ load("@bazel_skylib//lib:unittest.bzl", "asserts")
 load("//core/testing:defs.bzl", "target_test")
 load("//scala/private/toolchain:config_extension.bzl", "SCALA_VERSIONS")
 
+visibility("private")
+
 _SCALA_3_VERSION = [version for version in SCALA_VERSIONS if version.startswith("3.")][0]
 _SCALA_TOOLCHAIN_TYPE = "@rules_scala//scala:toolchain_type"
 _TESTING_TOOLCHAIN_TYPE = "@rules_scala//testing/toolchain:testing_toolchain_type"

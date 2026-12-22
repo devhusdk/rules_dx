@@ -5,6 +5,8 @@ load("//core:platform_analysistest.bzl", "platform_analysistest")
 load("//core:target_toolchain.bzl", "TARGET_TOOLCHAINS", "target_toolchains")
 load("//tools/testing:analysis_actions.bzl", "actions_with_mnemonic")
 
+visibility("private")
+
 def _impl(ctx):
     env = analysistest.begin(ctx)
     links = actions_with_mnemonic(env, "CppLink")

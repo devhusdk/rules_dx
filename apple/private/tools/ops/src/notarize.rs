@@ -1,10 +1,12 @@
 use crate::util::Output;
+use dx_error::exit_byte;
+use dx_error::tool::{Failure, Outcome, reject, usage};
 use dx_os_sys_core::process::owner_only_files;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use crate::signing::{Flags, absolute, caller, describe, hardened, outside_bazel_out, text, value};
-use crate::util::{Env, Failure, Outcome, exit_code, has_extension, reject, scratch, usage};
+use crate::signing::{Flags, describe, hardened, outside_bazel_out, text, value};
+use crate::util::{Env, has_extension, scratch};
 use crate::xcode::{DITTO, SPCTL, Tools};
 
 pub const PREFIX: &str = "dx-apple-notarize";
@@ -38,7 +40,7 @@ fn check_auth(profile: &str, key: &str, key_id: &str, issuer: &str) -> Result<()
 }
 
 fn bundle_path(flags: &Flags, base: &Path) -> Result<(PathBuf, PathBuf), Failure> {
-    let requested = absolute(flags.get("app"), base);
+    let requested = base.join(flags.get("app"));
     if !has_extension(&text(&requested), "app") {
         return Err(usage(format!(
             "--app {} must name an .app bundle",
@@ -119,7 +121,7 @@ fn notarize_submit(
         }
         let code = match submitted.code {
             Some(0i32) | None => 1,
-            code => exit_code(code),
+            code => exit_byte(code),
         };
         return Err(Failure {
             code,
@@ -215,12 +217,12 @@ pub fn run(tools: &Tools<'_>, args: &[String], env: Env<'_>) -> Outcome {
     }
     check_auth(profile, key, key_id, issuer)?;
 
-    let caller = caller(env);
+    let caller = dx_host_env::caller_dir(env);
     let (parent, app) = bundle_path(&flags, &caller)?;
     let key_file = if key.is_empty() {
         PathBuf::new()
     } else {
-        absolute(key, &caller)
+        caller.join(key)
     };
     if !key_file.as_os_str().is_empty() && !key_file.is_file() {
         return Err(usage(format!("--key {} is not a file", key_file.display())));

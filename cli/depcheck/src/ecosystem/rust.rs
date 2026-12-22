@@ -1,11 +1,10 @@
 use alloc::collections::BTreeMap;
-use std::fs;
 use std::path::Path;
 
 use toml::Value;
 use toml::map::Map;
 
-use crate::toml_util::{parse_toml_file, toml_bool, toml_string};
+use crate::toml_util::{parse_toml_file, parse_toml_lock, toml_bool, toml_string};
 use crate::{DepInfo, DepcheckError, LockVersions};
 
 use super::{normalize_lower, put};
@@ -117,8 +116,7 @@ pub fn parse_rust_manifest(path: &Path) -> Result<BTreeMap<String, DepInfo>, Dep
 
 #[inline]
 pub fn parse_rust_lock(path: &Path) -> Result<LockVersions, DepcheckError> {
-    let text = fs::read_to_string(path).map_err(DepcheckError::LockIo)?;
-    let data: Value = toml::from_str(&text).map_err(DepcheckError::LockToml)?;
+    let data = parse_toml_lock(path)?;
     let mut pkgs = LockVersions::new();
     if let Some(list) = data.get("package").and_then(Value::as_array) {
         for item in list {

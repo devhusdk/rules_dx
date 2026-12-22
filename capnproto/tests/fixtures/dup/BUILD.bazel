@@ -15,6 +15,25 @@ capnproto_library(
     tags = ["manual"],
 )
 
+capnproto_library(
+    name = "a",
+    srcs = ["a/common.capnp"],
+)
+
+capnproto_library(
+    name = "b",
+    srcs = ["b/common.capnp"],
+)
+
+capnproto_library(
+    name = "pair",
+    srcs = ["b/pair.capnp"],
+    deps = [
+        ":a",
+        ":b",
+    ],
+)
+
 capnproto_rust_library(
     name = "dup_rs",
     library = ":dup",

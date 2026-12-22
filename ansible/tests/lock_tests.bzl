@@ -3,6 +3,8 @@
 load("//ansible/private/lock:collections_repo.bzl", "ansible_manifest_error", "ansible_missing_deps", "ansible_split_name")
 load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
 
+visibility("private")
+
 def _entry(name):
     return {"name": name, "version": "1.0.0"}
 

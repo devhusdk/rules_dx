@@ -2,6 +2,8 @@
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 
+visibility("private")
+
 GoCgoActionsInfo = provider(
     doc = "Go compile and link actions reached from one target.",
     fields = {"actions": "List of (mnemonic, argv, env) tuples."},

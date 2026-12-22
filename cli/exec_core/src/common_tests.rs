@@ -596,6 +596,7 @@ fn disk_full_names_exit_36_on_a_nearly_full_disk() {
     assert_eq!(errors.len(), 1, "{out}");
     assert_eq!(errors[0]["code"], "disk_full");
     assert_eq!(errors[0]["cause"], "host");
+    assert!(errors[0]["next"].is_string(), "{out}");
     assert_eq!(errors[0]["status"], 36u64);
     assert_eq!(errors[0]["phase"], "execute");
     let finished: Vec<_> = events
@@ -930,6 +931,8 @@ fn report_failed_writes_the_line_and_only_json_emits_the_event() {
     let event: serde_json::Value = serde_json::from_slice(&json_out).unwrap();
     assert_eq!(event["code"], CODE_REPORT_FAILED);
     assert_eq!(event["message"], "boom");
+    let step = event["next"].as_str().expect("next");
+    assert_eq!(format!("next: {step}"), EVIDENCE_GAP_NEXT);
 }
 
 #[test]
@@ -1261,50 +1264,13 @@ fn frozen_summary_marks_only_frozen_invocations() {
 }
 
 #[test]
-fn startup_outcome_emits_error_then_finished_with_incomplete_results() {
-    let mut out = Vec::new();
-    emit_startup_outcome(&mut out, "invalid_arguments", "boom", 2).expect("events");
-    let text = String::from_utf8(out).expect("utf8");
-    let mut lines = text.lines();
-    let first: serde_json::Value =
-        serde_json::from_str(lines.next().expect("error")).expect("json");
-    assert_eq!(first["event"], "error");
-    assert_eq!(first["code"], "invalid_arguments");
-    assert_eq!(first["message"], "boom");
-    let second: serde_json::Value =
-        serde_json::from_str(lines.next().expect("finished")).expect("json");
-    assert_eq!(second["event"], "command_finished");
-    assert_eq!(second["exit_code"], 2i32);
-    assert_eq!(second["results_complete"], false);
-    assert!(lines.next().is_none(), "nothing follows the terminal event");
-}
-
-#[test]
-fn startup_outcome_still_finishes_when_the_code_is_empty() {
-    let mut out = Vec::new();
-    emit_startup_outcome(&mut out, "", "boom", 2).expect("finished anyway");
-    let lines: Vec<serde_json::Value> = String::from_utf8(out)
-        .unwrap()
-        .lines()
-        .map(|line| serde_json::from_str(line).expect("json"))
-        .collect();
-    assert_eq!(lines.len(), 2, "{lines:?}");
-    assert_eq!(lines[0]["event"], "error");
-    assert_eq!(lines[0]["code"], CODE_INVALID_RESULT);
-    assert_eq!(lines[1]["event"], "command_finished");
-    assert_eq!(lines[1]["exit_code"], 2i32);
-}
-
-#[test]
-fn startup_outcome_reports_a_broken_stdout() {
+fn failure_events_report_a_broken_stdout() {
+    let failure = Failure::new("invalid_arguments", "boom", 2);
     assert_eq!(
-        emit_startup_outcome(&mut BrokenPipeWriter, "invalid_arguments", "boom", 2),
+        emit_failure_events(&mut BrokenPipeWriter, &failure),
         Err(128i32 + 13i32)
     );
-    assert_eq!(
-        emit_startup_outcome(&mut FailingWriter, "invalid_arguments", "boom", 2),
-        Err(1i32)
-    );
+    assert_eq!(emit_failure_events(&mut FailingWriter, &failure), Err(1i32));
 }
 
 #[test]

@@ -25,16 +25,15 @@ load("//core/testing:defs.bzl", "expect_contains", "expect_equal", "load_tests")
 visibility("private")
 
 def _app(**kwargs):
-    base = ios_default_app(kwargs.get("environment", "simulator"))
+    base = ios_default_app(kwargs.get("platform", "ios_sim_arm64"))
     fields = [
-        "arch",
         "bundle_id",
         "entitlements",
         "entry",
-        "environment",
         "frameworks",
         "library",
         "min_os",
+        "platform",
         "provisioning_profile",
         "resources",
         "srcs",
@@ -53,14 +52,14 @@ def _app(**kwargs):
 
 def _framework(**kwargs):
     base = ios_default_xcframework()
-    fields = ["bundle_id", "bundle_name", "hdrs", "library", "min_os", "resources", "slices", "version"]
+    fields = ["bundle_id", "bundle_name", "hdrs", "library", "min_os", "platforms", "resources", "version"]
     values = {key: kwargs.get(key, getattr(base, key)) for key in fields}
     defaults = {
         "bundle_id": "com.example.share",
         "bundle_name": "Share",
         "hdrs": ["share_api.h"],
         "library": "//share:share_rust",
-        "slices": ["device/arm64", "simulator/arm64"],
+        "platforms": ["ios_arm64", "ios_sim_arm64"],
         "version": "1.0",
     }
     for key, value in defaults.items():
@@ -109,26 +108,26 @@ def _app_checks():
         ios_entitlement_errors("Share.plist"),
         ["apple_app: entitlements 'Share.plist' must be an .entitlements file"],
     ))
-    checks.append(expect_equal("unsigned simulator is clean", ios_signing_errors("simulator", ""), []))
+    checks.append(expect_equal("unsigned simulator is clean", ios_signing_errors("ios_sim_arm64", ""), []))
     checks.append(expect_equal(
         "provisioned simulator fails",
-        ios_signing_errors("simulator", "share.mobileprovision"),
+        ios_signing_errors("ios_sim_arm64", "share.mobileprovision"),
         ["apple_app: simulator builds sign ad hoc; leave provisioning_profile empty"],
     ))
     checks.append(expect_equal(
         "unprovisioned device fails",
-        ios_signing_errors("device", ""),
+        ios_signing_errors("ios_arm64", ""),
         ["apple_app: device builds need provisioning_profile, a .mobileprovision file"],
     ))
-    checks.append(expect_equal("provisioned device is clean", ios_signing_errors("device", "share.mobileprovision"), []))
+    checks.append(expect_equal("provisioned device is clean", ios_signing_errors("ios_arm64", "share.mobileprovision"), []))
     checks.append(expect_equal(
         "plist profile on device fails",
-        ios_signing_errors("device", "share.plist"),
+        ios_signing_errors("ios_arm64", "share.plist"),
         ["apple_app: provisioning_profile 'share.plist' must be a .mobileprovision file"],
     ))
     checks.append(expect_equal(
         "profile label on device fails",
-        ios_signing_errors("device", "//share:profile"),
+        ios_signing_errors("ios_arm64", "//share:profile"),
         ["apple_app: provisioning_profile '//share:profile' must be a .mobileprovision file"],
     ))
     checks.append(expect_equal(
@@ -155,7 +154,7 @@ def _app_checks():
     checks.append(expect_equal(
         "clean signed device app",
         ios_app_errors(_app(
-            environment = "device",
+            platform = "ios_arm64",
             provisioning_profile = "share.mobileprovision",
         )),
         [],
@@ -177,12 +176,12 @@ def _app_checks():
     ))
     checks.append(expect_contains(
         "unsigned device fails the app",
-        ios_app_errors(_app(environment = "device")),
+        ios_app_errors(_app(platform = "ios_arm64")),
         "apple_app: device builds need provisioning_profile, a .mobileprovision file",
     ))
     checks.append(expect_contains(
         "plist profile fails the device app",
-        ios_app_errors(_app(environment = "device", provisioning_profile = "share.plist")),
+        ios_app_errors(_app(platform = "ios_arm64", provisioning_profile = "share.plist")),
         "apple_app: provisioning_profile 'share.plist' must be a .mobileprovision file",
     ))
     checks.append(expect_equal("min_os above the floor is clean", ios_app_errors(_app(min_os = {"ios": "18.0"})), []))
@@ -190,11 +189,6 @@ def _app_checks():
         "missing entry fails the app",
         ios_app_errors(_app(srcs = [])),
         "apple_app: srcs needs the native entry point that calls UIApplicationMain, or entry names a Swift @main module",
-    ))
-    checks.append(expect_contains(
-        "device x86_64 names the simulator cell",
-        ios_app_errors(_app(environment = "device", arch = "x86_64")),
-        "apple_ios: device builds need arch 'arm64'; 'x86_64' runs on the simulator",
     ))
     _want = "ios_arm64, ios_sim_arm64, ios_sim_x86_64"
     _need_device = "apple_framework: framework needs the device platform ios_arm64"
@@ -216,22 +210,22 @@ def _app_checks():
     ))
     checks.append(expect_equal(
         "duplicate slices fail",
-        ios_slice_errors(["device/arm64", "simulator/arm64", "simulator/arm64"]),
+        ios_slice_errors(["ios_arm64", "ios_sim_arm64", "ios_sim_arm64"]),
         ["apple_framework: duplicate platform 'ios_sim_arm64'"],
     ))
     checks.append(expect_equal(
         "device-only slices fail",
-        ios_slice_errors(["device/arm64"]),
+        ios_slice_errors(["ios_arm64"]),
         [_need_sim],
     ))
     checks.append(expect_equal(
         "simulator-only slices fail",
-        ios_slice_errors(["simulator/arm64", "simulator/x86_64"]),
+        ios_slice_errors(["ios_sim_arm64", "ios_sim_x86_64"]),
         [_need_device],
     ))
     checks.append(expect_equal(
         "device plus simulator slices are clean",
-        ios_slice_errors(["device/arm64", "simulator/arm64", "simulator/x86_64"]),
+        ios_slice_errors(["ios_arm64", "ios_sim_arm64", "ios_sim_x86_64"]),
         [],
     ))
     checks.append(expect_equal("no framework resources are clean", ios_xcframework_resource_errors([]), []))
@@ -279,12 +273,12 @@ def _app_checks():
     ))
     checks.append(expect_contains(
         "duplicate framework slice fails",
-        ios_xcframework_errors(_framework(slices = ["device/arm64", "simulator/arm64", "device/arm64"])),
+        ios_xcframework_errors(_framework(platforms = ["ios_arm64", "ios_sim_arm64", "ios_arm64"])),
         "apple_framework: duplicate platform 'ios_arm64'",
     ))
     checks.append(expect_contains(
         "non-iOS framework platform fails",
-        ios_xcframework_errors(_framework(slices = ["device/arm64", str(Label("@platforms//host"))])),
+        ios_xcframework_errors(_framework(platforms = ["ios_arm64", str(Label("@platforms//host"))])),
         "apple_framework: platform '" + str(Label("@platforms//host")) + "' is not an iOS platform: want ios_arm64, ios_sim_arm64, ios_sim_x86_64",
     ))
     checks.append(expect_equal("declared simulator test is clean", ios_test_errors("iPhone 16", "18.5", {}), []))

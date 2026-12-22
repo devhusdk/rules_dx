@@ -51,7 +51,7 @@ ext = use_extension("//lib:defs.bzl", "ext")
 
     const CONSUMER_MODULE: &str = "module(name = \"e2e_consumer\")\n\
 bazel_dep(name = \"rules_dx\", dev_dependency = True)\n\
-include(\"//third_party/rules_dx:rules_dx.MODULE.bazel\")\n\
+include(\"//third_party/rules_dx:rules_dx.MODULE.bazel\", dev_dependency = True)\n\
 local_path_override(\n    module_name = \"rules_dx\",\n    path = \"../..\",\n)\n";
 
     const FILLED_PINS: &[u8] = b"SHA256 = {\"dx\": \"abc\"}\n";

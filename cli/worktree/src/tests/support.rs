@@ -18,10 +18,14 @@ use dx_path::state;
 #[cfg(target_os = "linux")]
 use dx_process_core::procs;
 use dx_test_wait::time_left;
+#[cfg(target_os = "linux")]
+use std::ffi::OsString;
 use std::fs;
 use std::fs::File;
 #[cfg(unix)]
 use std::fs::Permissions;
+#[cfg(target_os = "linux")]
+use std::os::unix::ffi::OsStringExt as _;
 #[cfg(unix)]
 use std::os::unix::fs::symlink;
 use std::path::{Path, PathBuf};
@@ -57,6 +61,8 @@ pub(crate) const SLOT_BAZELRC: &str =
 pub(crate) const SLOT_RC_LINE: &str = "startup --max_idle_secs=1800";
 
 pub(crate) const STALE: u64 = 1_000_000;
+
+pub(crate) type Work = fn(&Path);
 
 pub(crate) struct FakeHost {
     pub alive: Mutex<BTreeSet<u32>>,
@@ -599,16 +605,13 @@ impl Fixture {
         let template = template();
         dx_testing::copy_tree(&template.join("origin.git"), &origin);
         dx_testing::copy_tree(&template.join("repo"), &main);
-        drop(dx_test_git::git_ok(
-            &main,
-            &main,
-            &["remote", "set-url", "origin", &origin.to_string_lossy()],
-        ));
-        Self {
+        let fixture = Self {
             _scratch: scratch,
             main,
             cache,
-        }
+        };
+        fixture.set_origin(&origin);
+        fixture
     }
 
     pub(crate) fn pool(&self) -> Pool {
@@ -631,12 +634,23 @@ impl Fixture {
             ],
         ));
         let main = fs::canonicalize(&sep).expect("canonical sep");
-        drop(dx_test_git::git_ok(
-            &main,
-            &main,
-            &["remote", "set-head", "origin", "main"],
-        ));
         Self { main, ..fixture }
+    }
+
+    pub(crate) fn set_origin(&self, url: &Path) {
+        let config = self.main.join(".git").join("config");
+        let lines: Vec<String> = fs::read_to_string(&config)
+            .expect("config")
+            .lines()
+            .map(|line| {
+                if line.trim_start().starts_with("url = ") {
+                    format!("\turl = \"{}\"", dx_path::posix(url))
+                } else {
+                    line.to_owned()
+                }
+            })
+            .collect();
+        fs::write(&config, format!("{}\n", lines.join("\n"))).expect("config");
     }
 
     pub(crate) fn submodule() -> Self {
@@ -834,6 +848,13 @@ pub(crate) fn existing(branch: &str) -> AddRequest {
     }
 }
 
+pub(crate) fn from_head(branch: &str) -> AddRequest {
+    AddRequest {
+        create: Some("HEAD".to_owned()),
+        ..existing(branch)
+    }
+}
+
 pub(crate) fn forced(branch: &str) -> AddRequest {
     AddRequest {
         force: true,
@@ -936,6 +957,10 @@ pub(crate) fn assert_refused(refuse: impl Fn(&FakeHost, &ops::Added)) {
     assert!(slots[0].path.exists());
     assert!(pool.record(slots[0].slot).is_some());
     assert_eq!(gone.len(), 1, "{gone:?}");
+}
+
+pub(super) fn git_in(dir: &Path, args: &[&str]) -> String {
+    dx_test_git::git_ok(dir, dir, args)
 }
 
 pub(super) fn commit_in(path: &Path, name: &str) {
@@ -1112,6 +1137,19 @@ pub(crate) fn with_slot_settings(user: &str) -> String {
     format!(
         "# dx: worktree slot settings begin\n{SLOT_RC_LINE}\n# dx: worktree slot settings end\n{user}"
     )
+}
+
+#[cfg(target_os = "linux")]
+pub(crate) fn odd_file(fixture: &Fixture) -> OsString {
+    let name = OsString::from_vec(b"odd\xff.txt".to_vec());
+    fs::write(fixture.main.join(&name), "n\n").expect("odd file");
+    dx_test_git::commit_all(&fixture.main, &fixture.main, "odd file");
+    drop(dx_test_git::git_ok(
+        &fixture.main,
+        &fixture.main,
+        &["push", "--quiet", "origin", "HEAD:main"],
+    ));
+    name
 }
 
 pub(crate) fn hand_checkout(fixture: &Fixture, name: &str) -> PathBuf {

@@ -849,12 +849,14 @@ mod tests {
             "{code:?}"
         );
         let anchors = main.named("a");
-        assert!(
-            anchors
-                .iter()
-                .any(|anchor| anchor.attribute("id") == Some("srcs")),
-            "the srcs row has no anchor"
-        );
+        for attribute in ["srcs", "deps"] {
+            assert!(
+                anchors
+                    .iter()
+                    .any(|anchor| anchor.attribute("id") == Some(attribute)),
+                "the {attribute} row has no anchor"
+            );
+        }
         assert!(
             anchors
                 .iter()

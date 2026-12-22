@@ -25,6 +25,7 @@ QUALITY_EXEC_CRATES = _SHARED_CRATES + ["quality_exec"]
 QUALITY_PARSE_CRATES = _SHARED_CRATES + [
     "dx_atomic_fs_core",
     "dx_digest",
+    "dx_host",
     "dx_path_core",
     "quality_adapter",
     "quality_finding",

@@ -11,7 +11,6 @@ use crate::scaffold::workflow::remote_is_gitlab;
 use crate::scaffold::workflow::render_consumer_caller;
 use crate::scaffold::workflow::render_consumer_caller_for;
 use crate::scaffold::workflow::render_gitlab_caller;
-use dx_process_core::capture;
 use std::fs;
 use std::path::Path;
 
@@ -206,13 +205,10 @@ fn default_branch_prefers_origin_then_config_then_main() {
 fn detects_default_branch_from_git_config_and_falls_back() {
     let scratch = dx_test_scratch::tempdir("dx-adopt-branch-");
     let dir = scratch.path();
-    let git = |args: &[&str]| {
-        capture::run_checked(capture::git(dir).args(args), capture::DEFAULT_TIMEOUT).is_ok()
-    };
-    if git(&["init", "-q"]) && git(&["config", "init.defaultBranch", "trunk"]) {
-        assert_eq!(detect_default_branch(dir), "trunk");
-        assert!(render_consumer_caller_for("trunk").contains("branches: [trunk]"));
-    }
+    dx_test_git::init_main(dir, dir);
+    let _config = dx_test_git::git_ok(dir, dir, &["config", "init.defaultBranch", "trunk"]);
+    assert_eq!(detect_default_branch(dir), "trunk");
+    assert!(render_consumer_caller_for("trunk").contains("branches: [trunk]"));
     scratch.close().expect("cleanup");
     assert_eq!(
         detect_default_branch(Path::new("/nonexistent-dx-dir")),
@@ -224,19 +220,18 @@ fn detects_default_branch_from_git_config_and_falls_back() {
 fn ignores_origin_head_pointing_at_missing_branch() {
     let scratch = dx_test_scratch::tempdir("dx-adopt-stale-head-");
     let dir = scratch.path();
-    let git = |args: &[&str]| {
-        capture::run_checked(capture::git(dir).args(args), capture::DEFAULT_TIMEOUT).is_ok()
-    };
-    if git(&["init", "-q"])
-        && git(&["config", "init.defaultBranch", "trunk"])
-        && git(&[
+    dx_test_git::init_main(dir, dir);
+    let _config = dx_test_git::git_ok(dir, dir, &["config", "init.defaultBranch", "trunk"]);
+    let _head = dx_test_git::git_ok(
+        dir,
+        dir,
+        &[
             "symbolic-ref",
             "refs/remotes/origin/HEAD",
             "refs/remotes/origin/master",
-        ])
-    {
-        assert_eq!(detect_default_branch(dir), "trunk");
-    }
+        ],
+    );
+    assert_eq!(detect_default_branch(dir), "trunk");
     scratch.close().expect("cleanup");
 }
 

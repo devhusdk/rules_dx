@@ -1,5 +1,6 @@
 load("@dx_crates//dx_cli:data.bzl", "all_crate_deps")
 load("//core:platform_key.bzl", "on_windows")
+load("//core/pins:dx_portable_git.bzl", _PORTABLE_GIT = "DATA")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//deploy:defs.bzl", "github_deploy")
 load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
@@ -9,6 +10,14 @@ load("//tools/testing:module_srcs.bzl", "module_srcs")
 load("//tools/visibility:visibility.bzl", "VIS_CLI")
 
 package(default_visibility = VIS_CLI)
+
+_PORTABLE_GIT_ENV = {
+    "DX_PORTABLE_GIT_ARM64_SHA256": _PORTABLE_GIT["cells"]["windows_arm64"]["sha256"],
+    "DX_PORTABLE_GIT_ARM64_URL": _PORTABLE_GIT["cells"]["windows_arm64"]["urls"][0],
+    "DX_PORTABLE_GIT_VERSION": _PORTABLE_GIT["version"],
+    "DX_PORTABLE_GIT_X86_64_SHA256": _PORTABLE_GIT["cells"]["windows_x86_64"]["sha256"],
+    "DX_PORTABLE_GIT_X86_64_URL": _PORTABLE_GIT["cells"]["windows_x86_64"]["urls"][0],
+}
 
 _EXEC_TEST_ENV = {
     "DX_ADVISORY_BASE": "file:///dx-test-advisory-mirror-absent",
@@ -68,6 +77,7 @@ rust_library(
     compile_data = ["//cli:clippy.toml"],
     crate_name = "dx_cli",
     crate_root = "src/lib.rs",
+    rustc_env = _PORTABLE_GIT_ENV,
     deps = all_crate_deps(normal = True) + [
         "//cli/adopt:dx_adopt",
         "//cli/atomic_fs:dx_atomic_fs",
@@ -359,6 +369,7 @@ rust_test(
     crate_root = "src/lib.rs",
     data = glob(["src/**/*.rs"]) + _LAUNCHER_TEST_DATA,
     env = _LAUNCHER_TEST_ENV,
+    rustc_env = _PORTABLE_GIT_ENV,
     shard_count = 8,
     tags = ["resources:cpu:2"],
     deps = [

@@ -974,6 +974,7 @@ mod tests {
 
     #[test]
     fn upgrade_notes_an_override_whose_base_is_not_in_history() {
+        dx_test_git::pin_git();
         let (_scratch, root, _fresh, stale) = stale_typos("dx-adopt-upgrade-missing-");
         let sha = "d".repeat(40);
         let text = format!("# dx: override of base {sha}\n{stale}");

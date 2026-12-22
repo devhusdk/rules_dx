@@ -1,7 +1,6 @@
 use super::audit_live_tests::*;
 use super::test_support::*;
 use alloc::collections::BTreeMap;
-use core::iter;
 use dx_audit::advisory::CODE_ADVISORY_REFRESH_FAILED;
 use dx_audit::exception::SecurityProblem;
 use dx_audit::license_expr::Tier;
@@ -686,23 +685,15 @@ fn written_config(argv: &[String]) -> serde_json::Value {
     toml::from_str(&text).expect("the written config is TOML")
 }
 
-fn ignored_query_argv() -> Vec<String> {
-    iter::once("git")
-        .chain(IGNORED_QUERY)
-        .map(ToOwned::to_owned)
-        .collect()
-}
-
 #[test]
 fn secrets_scan_skips_git_ignored_paths() {
     let harness = Harness::new("audit-secrets-ignored");
     harness.query.script_git(0, "ign/\0local.env\0");
     harness.write_source(".gitleaks.toml", USER_CONFIG);
     let (argv, diagnostics) = scan_secrets(&harness);
-    assert_eq!(
-        *harness.query.git_calls.borrow(),
-        vec![ignored_query_argv()]
-    );
+    let git_calls = harness.query.git_calls.borrow();
+    assert_eq!(git_calls.len(), 1usize, "{git_calls:?}");
+    assert_eq!(git_calls[0][1..], IGNORED_QUERY);
     assert!(harness.query.calls.borrow().is_empty());
     let config = config_arg(&argv).expect("--config");
     let config_2 = PathBuf::from(config);

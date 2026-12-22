@@ -82,8 +82,10 @@ pub(crate) fn apply_env_at(
     dirs.push(home.join("bin"));
     dirs.extend(env::split_paths(&search));
     #[cfg(windows)]
-    if let Ok(system) = dx_os_sys::win32::system_dirs() {
-        dirs.extend(system);
+    if let Ok([system, windows]) = dx_os_sys::win32::system_dirs() {
+        // Why: tests have no WINDIR, and Bazel then takes WSL's bash.exe in System32 as shell.
+        let _windir = command.env("WINDIR", &windows);
+        dirs.extend([system, windows]);
     }
     dirs.extend(HOST_SYSTEM_DIRS.iter().map(PathBuf::from));
     if let Ok(joined) = env::join_paths(dirs) {

@@ -134,6 +134,33 @@ link = rule(implementation = _impl)
         );
     }
 
+    #[cfg(windows)]
+    #[test]
+    fn a_cmd_genrule_builds_without_bazel_sh() {
+        let case = nested::case("genrule_shell");
+        case.write("MODULE.bazel", "module(name = \"genrule_shell\")\n");
+        case.write(
+            "BUILD.bazel",
+            r#"genrule(
+    name = "shell",
+    outs = ["shell.txt"],
+    cmd = "echo built > $@",
+)
+"#,
+        );
+        let mut command = case.bazel_command(&["build", "//:shell"]);
+        let _unset = command.env_remove("BAZEL_SH");
+        let build = case.capture(command, "nested bazel");
+        assert!(build.status.success(), "{}", build.combined());
+        let info = case.bazel(&["info", "bazel-bin"]);
+        assert!(info.status.success(), "{}", info.combined());
+        let output = PathBuf::from(info.stdout.trim()).join("shell.txt");
+        assert_eq!(
+            fs::read_to_string(&output).expect("genrule output"),
+            "built\n"
+        );
+    }
+
     #[cfg(target_os = "linux")]
     fn assert_nested_environment(case: &nested::Case) {
         let tmpdir = PathBuf::from(env::var_os("TEST_TMPDIR").expect("TEST_TMPDIR"));

@@ -1044,6 +1044,10 @@ dx_pins.data(
     pins = "//core/patchelf:pins.json",
 )
 dx_pins.data(
+    name = "dx_portable_git",
+    pins = "//core/portable_git:pins.json",
+)
+dx_pins.data(
     name = "dx_qt",
     pins = "//qt:pins.json",
 )
@@ -3757,6 +3761,20 @@ _api_fixtures = use_repo_rule("//tools/ci:repos.bzl", "api_fixtures")
 
 _api_fixtures(
     name = "dx_api_fixtures",
+    dev_dependency = True,
+)
+
+_portable_git = use_repo_rule("//core/portable_git:repo.bzl", "portable_git")
+
+_portable_git(
+    name = "dx_git__windows_arm64",
+    cell = "windows_arm64",
+    dev_dependency = True,
+)
+
+_portable_git(
+    name = "dx_git__windows_x86_64",
+    cell = "windows_x86_64",
     dev_dependency = True,
 )
 

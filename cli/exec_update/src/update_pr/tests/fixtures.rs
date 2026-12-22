@@ -225,7 +225,7 @@ pub(super) fn fixture_failing(
     };
     Fixture {
         tools: Tools {
-            git: PathBuf::from("git"),
+            git: dx_test_git::git_program().to_path_buf(),
             forge: Box::new(forge),
         },
         _dir: dir,

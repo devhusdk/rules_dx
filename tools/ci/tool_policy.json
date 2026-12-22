@@ -78,6 +78,9 @@
     "core/patchelf/pins.json": [
       "cells"
     ],
+    "core/portable_git/pins.json": [
+      "cells"
+    ],
     "core/quality/artifacts/pins.json": [
       "sources/avro_tools",
       "sources/detekt",

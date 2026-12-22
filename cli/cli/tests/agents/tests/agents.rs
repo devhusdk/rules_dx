@@ -31,7 +31,7 @@ mod tests {
         if !link.exists() {
             dx_testing::copy_executable(&dx_testing::dx_binary(), &link);
         }
-        dx_testing::path_prepended([bin])
+        dx_test_git::path_with_git([bin])
     }
 
     fn run_hook(command: &str, cwd: &Path, env: &Env, stdin: &str) -> Out {

@@ -134,14 +134,6 @@ pub(super) fn lock_and_marker(dir: &Path, name: &str) -> (PathBuf, PathBuf) {
     )
 }
 
-#[cfg(unix)]
-pub(super) fn blocked(dir: &Path) -> String {
-    format!(
-        "mkfifo \"{0}\" && read -r line < \"{0}\"",
-        dir.join("blocked.fifo").display()
-    )
-}
-
 pub(super) fn streamed(
     cwd: &Path,
     argv: Vec<OsString>,

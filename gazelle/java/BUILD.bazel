@@ -49,6 +49,7 @@ filegroup(
 
 gazelle_generation_test(
     name = "generation_test",
+    size = "small",
     gazelle_binary = "@dx_gazelle//:gazelle",
     tags = ["no-coverage"],
     test_data = [":generation_testdata"],
@@ -56,6 +57,7 @@ gazelle_generation_test(
 
 go_test(
     name = "java_test",
+    size = "small",
     srcs = [
         "lang_test.go",
         "parser_test.go",
@@ -78,7 +80,9 @@ real_source_target(
         "testdata/android_keep/README.md",
         "testdata/android_upstream/README.md",
         "testdata/compile_external/README.md",
+        "testdata/computed_attrs/README.md",
         "testdata/entries/README.md",
+        "testdata/mapped_kinds/README.md",
         "testdata/merge/README.md",
         "testdata/proto_import/README.md",
         "testdata/qualified_import/README.md",

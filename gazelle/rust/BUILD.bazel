@@ -73,6 +73,7 @@ exports_files(
 
 gazelle_generation_test(
     name = "generation_test",
+    size = "small",
     gazelle_binary = "@dx_gazelle//:gazelle",
     tags = ["no-coverage"],
     test_data = [":generation_testdata"],
@@ -99,6 +100,7 @@ rust_test(
 
 go_test(
     name = "rust_test",
+    size = "small",
     srcs = [
         "cargo_test.go",
         "lang_resolve_test.go",
@@ -158,6 +160,7 @@ real_source_target(
         "testdata/corpus/config.toml",
         "testdata/merge/crates/cargo_trim/Cargo.toml",
         "testdata/merge/crates/edition_bump/Cargo.toml",
+        "testdata/merge/crates/excluded_lib/Cargo.toml",
         "testdata/merge/crates/excluded_src/Cargo.toml",
         "testdata/merge/crates/hub_labels/Cargo.toml",
         "testdata/merge/crates/hub_settled/Cargo.toml",

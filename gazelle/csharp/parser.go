@@ -1,6 +1,7 @@
 package csharp
 
 import (
+	"fmt"
 	"maps"
 	"slices"
 	"strings"
@@ -26,26 +27,24 @@ func treeImports(tree *treesitter.Tree) []string {
 	tree.Walk(tree.Root, func(n *treesitter.Node) bool {
 		switch tree.Type(n) {
 		case "using_directive":
-			var dotted string
-			var static, alias bool
-			for _, c := range n.Children() {
+			target := n.Children()
+			isType := false
+			for i, c := range target {
 				switch tree.Type(c) {
 				case "static":
-					static = true
+					isType = true
 				case "=":
-					alias = true
-					dotted = ""
-				case "identifier", "qualified_name":
-					if alias || dotted == "" {
-						dotted = tree.Dotted(c)
-					}
+					isType = true
+					target = target[i+1:]
 				}
 			}
-			if dotted != "" {
-				if static || alias {
-					dotted = foldTypeTarget(dotted)
+			for _, c := range target {
+				for _, name := range targetNames(tree, c) {
+					if isType {
+						name = foldTypeTarget(name)
+					}
+					set[name] = struct{}{}
 				}
-				set[dotted] = struct{}{}
 			}
 			return false
 		case "block", "class_declaration", "struct_declaration", "method_declaration":
@@ -56,14 +55,61 @@ func treeImports(tree *treesitter.Tree) []string {
 	return slices.Sorted(maps.Keys(set))
 }
 
+func isName(tree *treesitter.Tree, n *treesitter.Node) bool {
+	switch tree.Type(n) {
+	case "identifier", "qualified_name", "alias_qualified_name", "generic_name":
+		return true
+	}
+	return false
+}
+
+func plainName(tree *treesitter.Tree, n *treesitter.Node) string {
+	var b strings.Builder
+	tree.Walk(n, func(c *treesitter.Node) bool {
+		switch tree.Type(c) {
+		case "comment", "type_argument_list":
+			return false
+		case "alias_qualified_name":
+			b.WriteString(plainName(tree, c.Child(c.ChildCount()-1)))
+			return false
+		}
+		if c.ChildCount() == 0 {
+			b.WriteString(strings.TrimPrefix(tree.Text(c), "@"))
+		}
+		return true
+	})
+	return b.String()
+}
+
+func targetNames(tree *treesitter.Tree, target *treesitter.Node) []string {
+	var names []string
+	var visit func(n *treesitter.Node, inName bool)
+	visit = func(n *treesitter.Node, inName bool) {
+		name := isName(tree, n)
+		if name && !inName {
+			if full := plainName(tree, n); n == target || strings.Contains(full, ".") {
+				names = append(names, full)
+			}
+		}
+		inName = name || inName && tree.Type(n) != "type_argument_list"
+		for _, c := range n.Children() {
+			visit(c, inName)
+		}
+	}
+	visit(target, false)
+	return names
+}
+
 func treePackage(tree *treesitter.Tree) (string, error) {
 	var names []string
 	collectNamespaces(tree, tree.Root, "", &names)
-	if len(names) > 1 {
-		return "", errDuplicatePackage(names[0])
-	}
 	if len(names) == 0 {
 		return "", nil
+	}
+	for _, name := range names {
+		if name != names[0] {
+			return "", fmt.Errorf("csharp: duplicate namespace declaration %s", names[0])
+		}
 	}
 	return names[0], nil
 }
@@ -78,7 +124,7 @@ func collectNamespaces(tree *treesitter.Tree, n *treesitter.Node, prefix string,
 			full := prefix
 			for _, k := range c.Children() {
 				if kind := tree.Type(k); kind == "identifier" || kind == "qualified_name" {
-					full = tree.Dotted(k)
+					full = plainName(tree, k)
 					if prefix != "" {
 						full = prefix + "." + full
 					}
@@ -102,14 +148,6 @@ func collectNamespaces(tree *treesitter.Tree, n *treesitter.Node, prefix string,
 	}
 	return declaresTypes
 }
-
-type duplicatePackageError struct{ first string }
-
-func (e *duplicatePackageError) Error() string {
-	return "csharp: duplicate namespace declaration " + e.first
-}
-
-func errDuplicatePackage(first string) error { return &duplicatePackageError{first: first} }
 
 func treeDefinesMain(tree *treesitter.Tree) bool {
 	found := false
@@ -145,7 +183,6 @@ func treeDefinesMain(tree *treesitter.Tree) bool {
 }
 
 func foldTypeTarget(dotted string) string {
-	dotted, _, _ = strings.Cut(dotted, "<")
 	if IsStdLib(dotted) {
 		return dotted
 	}

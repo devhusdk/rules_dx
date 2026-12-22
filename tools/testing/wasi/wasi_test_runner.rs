@@ -32,11 +32,9 @@ fn run() -> Result<i32, String> {
     let env = guest_env()?;
     let data = names("DX_WASI_DATA")?;
     let mut args: Vec<String> = env::args().skip(1).collect();
-    if let Some(filter) = env::var("TESTBRIDGE_TEST_ONLY")
-        .ok()
-        .filter(|filter| !filter.is_empty())
-    {
-        args.push(filter);
+    let filter = var("DX_WASI_FILTER_ARGUMENT")?;
+    if !filter.is_empty() {
+        args.extend(env::var(filter).ok().filter(|value| !value.is_empty()));
     }
     wasi_run::run_and_print(&runtime, &module, &args, &env, &data)
 }

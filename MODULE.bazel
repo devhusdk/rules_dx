@@ -1974,6 +1974,8 @@ dx_pins.archive(
     patches = [
         "//patches/julia:deterministic_image_fields.patch",
         "//patches/julia:deterministic_objectid.patch",
+        "//patches/julia:dead_nbits_stores.patch",
+        "//patches/julia:nonnull_for_analyzer.patch",
     ],
     pins = "//julia:pins.json",
 )

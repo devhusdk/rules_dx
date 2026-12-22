@@ -31,8 +31,8 @@ An ecosystem is upstream class when all three hold, else dx class.
 2. That file holds a digest for every archive.
 3. Gazelle resolves imports from that file.
 
-- Upstream class: `cargo`, `go`, `julia`, `maven`, `npm`, `pub` and `uv`. `pnpm`, the hub of the pnpm program, has no lock.
-- The others are dx class. Its lock is `<ecosystem>.lock.json`.
+- Upstream class: `cargo`, `go`, `julia`, `maven`, `npm`, `pub` and `uv`. The `pnpm` hub has no lock.
+- The others are dx class. Their lock is `<ecosystem>.lock.json`.
 - `hex` reads `mix.exs` and `mix.lock`, else `rebar.config` and `rebar.lock`.
 
 ## Manifest
@@ -100,7 +100,7 @@ An ecosystem is upstream class when all three hold, else dx class.
 ## Imports
 
 - Gazelle resolves a third-party import through the lock of the nearest set at or above it.
-- `# gazelle:dx_external` names a lock in another directory, renames a hub or turns an ecosystem off.
+- `# gazelle:dx_external` names a lock elsewhere, renames a hub or turns an ecosystem off.
 - `imports` is `provides` when the lock lists each package's import names. The longest matching entry wins. One Gazelle parser reads these locks; `gazelle/common/external.go` lists the exceptions.
 - `imports` is `name` otherwise. The language's Gazelle code maps an import to a package name.
 - `cabal` is `name` without a mapping, because a solver plan has no module names. A Hackage import needs a `# gazelle:resolve haskell` line.

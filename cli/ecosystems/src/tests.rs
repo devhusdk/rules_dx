@@ -220,6 +220,7 @@ fn a_file_name_finds_the_ecosystem_it_belongs_to() {
         ("rebar.config", None, &[Ecosystem::Hex], None),
         ("requirements-dev.txt", None, &[], Some("pypi")),
         ("requirements.md", None, &[], None),
+        ("demo.cabal", None, &[], Some("hackage")),
         ("MODULE.bazel", None, &[], None),
         ("MODULE.bazel.lock", None, &[], None),
     ] {
@@ -230,5 +231,18 @@ fn a_file_name_finds_the_ecosystem_it_belongs_to() {
             "{name}"
         );
         assert_eq!(unmanaged_manifest(name), unmanaged, "{name}");
+        assert_eq!(pin_owner(name), lock, "{name}");
+    }
+}
+
+#[test]
+fn pin_owner_covers_pinned_manifests_and_skips_unaudited_ecosystems() {
+    for (name, owner) in [
+        (Ecosystem::Cargo.lockfile(), Some("cargo")),
+        (Ecosystem::Zig.manifest_name(), Some("zig")),
+        (Ecosystem::Cargo.manifest_name(), None),
+        (Ecosystem::PowerShell.lockfile(), None),
+    ] {
+        assert_eq!(pin_owner(name), owner, "{name}");
     }
 }

@@ -154,6 +154,8 @@ fn a_hub_without_a_lock_is_an_error() {
     for (module, hub) in cases {
         let harness = hubless("unlocked");
         harness.write_source("MODULE.bazel", &module);
+        let (_code, out) = audit(&harness, &clean_runner(), &["license", "//..."]);
+        assert!(!out.contains("declares no hubs"), "{module}: {out}");
         match hub {
             Some((name, line)) => assert_uncovered_at(&harness, name, ("MODULE.bazel", Some(line))),
             None => assert_clean(&harness, &module),
@@ -214,6 +216,59 @@ fn a_manifest_is_an_error_only_when_it_declares_dependencies() {
         ),
         ("rebar.config", "{deps, [{cowboy, \"2.12.0\"}]}.\n", true),
         ("rebar.config", "{erl_opts, [debug_info]}.\n", false),
+        (
+            "main.bicep",
+            "module storage 'br:example.com/storage:1.0.0' = {}\n",
+            true,
+        ),
+        (
+            "main.bicep",
+            "// module old 'br:example.com/old:1'\nmodule local 'local.bicep' = {}\n",
+            false,
+        ),
+        (
+            "paket.dependencies",
+            "source https://api.nuget.org/v3/index.json\nnuget Foo\n",
+            true,
+        ),
+        ("paket.dependencies", "nuget Foo // optional\n", true),
+        (
+            "requirements.yml",
+            "roles:\n  - name: geerlingguy.nginx\n",
+            true,
+        ),
+        ("requirements.yml", "- src: geerlingguy.nginx\n", true),
+        ("requirements.yml", "roles: []\ncollections: []\n", false),
+        (
+            "demo.cabal",
+            "name: demo\nlibrary\n  build-depends: base >=4, text\n",
+            true,
+        ),
+        (
+            "demo.cabal",
+            "name: demo\nlibrary\n  build-depends: base >=4\n",
+            false,
+        ),
+        (
+            "Cargo.toml",
+            "[dependencies]\nlocal = { path = \"../local\" }\nshared = { workspace = true }\n",
+            false,
+        ),
+        (
+            "Cargo.toml",
+            "[workspace.dependencies]\nserde = \"1\"\n",
+            true,
+        ),
+        (
+            "Cargo.toml",
+            "[target.'cfg(unix)'.dependencies]\nlibc = \"0.2\"\n",
+            true,
+        ),
+        (
+            "package.json",
+            "{\"dependencies\": {\"local\": \"workspace:*\"}}",
+            false,
+        ),
     ] {
         let harness = hubless("manifest");
         let path = format!("app/{manifest}");
@@ -261,6 +316,12 @@ fn excluded_and_ignored_files_are_not_audited() {
 
     let ignored = hubless("ignored");
     ignored.write_source(&format!("out/{lock}"), "");
+    ignored.write_source(
+        "security.toml",
+        &format!(
+            "[[uncovered]]\nset = \"out/{lock}\"\nreason = \"Generated.\"\nexpires = \"2999-01-01\"\n"
+        ),
+    );
     for _ in 0i32..4i32 {
         ignored.query.script_git(0, "out/\0");
     }

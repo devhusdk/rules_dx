@@ -58,16 +58,25 @@ fn consumer_cargo_set_reads_only_its_cargo_lock_and_the_cargo_snapshot() {
     let (code, out, err) = run_with(&["security", "--output=json", "crates"], &runner, &harness);
     assert_eq!(code, 1i32, "{out}{err}");
     let lock = format!("apps/rs/{}", Ecosystem::Cargo.lockfile());
+    let unowned = Ecosystem::Cargo.lockfile();
+    let mut found = findings(&out);
+    found.sort_unstable();
     assert_eq!(
-        findings(&out),
-        [("vuln/RUSTSEC-2021-0003".to_owned(), lock)],
+        found,
+        [
+            ("vuln/RUSTSEC-2021-0003".to_owned(), lock),
+            ("vuln/unowned-lock".to_owned(), unowned.to_owned()),
+        ],
         "{out}"
     );
     harness.write_source(
         "security.toml",
-        "[[exception]]\nadvisory = \"RUSTSEC-2021-0003\"\n\
-         package = \"smallvec\"\nset = \"crates\"\nversions = \">=1.6.0\"\n\
-         reason = \"reviewed\"\nexpires = \"2999-01-01\"\n",
+        &format!(
+            "[[exception]]\nadvisory = \"RUSTSEC-2021-0003\"\n\
+             package = \"smallvec\"\nset = \"crates\"\nversions = \">=1.6.0\"\n\
+             reason = \"reviewed\"\nexpires = \"2999-01-01\"\n\
+             [[uncovered]]\nset = \"{unowned}\"\nreason = \"reviewed\"\nexpires = \"2999-01-01\"\n"
+        ),
     );
     let (code_10, out_10, err_8) =
         run_with(&["security", "--output=json", "crates"], &runner, &harness);

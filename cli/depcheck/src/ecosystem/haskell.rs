@@ -7,6 +7,8 @@ use crate::{DepInfo, DepcheckError};
 
 use super::put;
 
+pub(crate) const COMPILER_PACKAGE: &str = "base";
+
 #[inline]
 pub fn parse_haskell_manifest(path: &Path) -> Result<BTreeMap<String, DepInfo>, DepcheckError> {
     let text = dx_conflict::read_to_string(path).map_err(DepcheckError::ManifestIo)?;

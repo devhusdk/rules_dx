@@ -103,11 +103,8 @@ fn load_audit(
         if let Some(found) = audit_uncovered::first_unaudited(&tree)
             .map_err(|error| Failure::dependency_sets(&error))?
         {
-            return Err(Failure::invalid_arguments(&format!(
-                "{found}\n\n{}",
-                no_dependency_sets()
-            ))
-            .with_location(found.location().cloned()));
+            return Err(Failure::invalid_arguments(&found.to_string())
+                .with_location(found.location().cloned()));
         }
         return Ok(LoadedAudit {
             configured_sets: Vec::new(),

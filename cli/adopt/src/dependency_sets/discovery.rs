@@ -31,6 +31,7 @@ pub fn load(workspace: &Path) -> Result<Option<Registry>, DependencySetsError> {
 pub struct UnlockedHub {
     pub ecosystem: Ecosystem,
     pub location: Location,
+    pub missing: &'static str,
     pub name: String,
 }
 
@@ -43,24 +44,27 @@ pub fn unlocked_hubs(workspace: &Path) -> Result<Vec<UnlockedHub>, DependencySet
     let mut hubs = Vec::new();
     for module in &modules_of(&root, &read)? {
         let problem = |error: ModuleError| module.problem(&error);
-        let mut add = |ecosystem, name: &str, line| {
+        let mut add = |ecosystem, missing, name: &str, line| {
             hubs.push(UnlockedHub {
                 ecosystem,
                 location: Location::new(module.rel.as_str()).with_line(Some(line)),
+                missing,
                 name: name.to_owned(),
             });
         };
         for cargo in module.file.cargo_hubs().map_err(problem)? {
-            if cargo.cargo_lock.is_none() || cargo.cargo_toml.is_none() {
-                add(Ecosystem::Cargo, cargo.name, cargo.line);
+            if cargo.cargo_lock.is_none() {
+                add(Ecosystem::Cargo, "cargo_lock", cargo.name, cargo.line);
+            } else if cargo.cargo_toml.is_none() {
+                add(Ecosystem::Cargo, "cargo_toml", cargo.name, cargo.line);
             }
         }
         for (name, line) in module.file.maven_unlocked().map_err(problem)? {
-            add(Ecosystem::Maven, name, line);
+            add(Ecosystem::Maven, "lock_file", name, line);
         }
         for npm in module.file.npm_translate_locks().map_err(problem)? {
             if npm.pnpm_lock.is_none() {
-                add(Ecosystem::Npm, npm.name, npm.line);
+                add(Ecosystem::Npm, "pnpm_lock", npm.name, npm.line);
             }
         }
     }

@@ -72,7 +72,7 @@
       "graph_only": false,
       "check": true,
       "update": true,
-      "audit": true,
+      "audit": false,
       "advisory_family": null,
       "uses_repository": false,
       "osv_source": null,
@@ -299,6 +299,7 @@
     {
       "name": "zig",
       "alt_manifests": [],
+      "pinned_manifest": true,
       "shared_manifest": false,
       "plan_backend": "resolver",
       "check_backend": "resolver",

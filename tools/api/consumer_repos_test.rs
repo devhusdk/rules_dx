@@ -9,6 +9,7 @@ mod tests {
     use serde_json::Value as Json;
     use starlark_syntax::syntax::ast::{AstExpr, AstLiteral, ExprP, StmtP};
     use std::collections::{BTreeMap, BTreeSet};
+    use std::path::Path;
 
     const RULES_DX: &str = "rules_dx";
 
@@ -151,7 +152,9 @@ mod tests {
                     label.package
                 };
                 let loaded = Label { package, ..label }.file_path();
-                if loaded.ends_with(".bzl") && !reached.contains_key(&loaded) {
+                if Path::new(&loaded).extension().is_some_and(|ext| ext == "bzl")
+                    && !reached.contains_key(&loaded)
+                {
                     let _new = reached.insert(loaded.clone(), format!("{chain} -> {loaded}"));
                     pending.push(loaded);
                 }

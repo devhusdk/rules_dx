@@ -19,10 +19,14 @@ alias(
     target_compatible_with = ["@platforms//os:windows"],
 )
 
-_CELL_FILES = [
-    "@dx_git__windows_arm64//:files",
-    "@dx_git__windows_x86_64//:files",
-]
+alias(
+    name = "files",
+    actual = on_aarch64(
+        "@dx_git__windows_arm64//:files",
+        "@dx_git__windows_x86_64//:files",
+    ),
+    target_compatible_with = ["@platforms//os:windows"],
+)
 
 rust_test(
     name = "imports_test",
@@ -30,9 +34,9 @@ rust_test(
     srcs = ["imports_test.rs"],
     crate_name = "imports_test",
     crate_root = "imports_test.rs",
-    data = _CELL_FILES,
-    env = {"DX_GIT_FILES": " ".join(["$(rlocationpaths %s)" % files for files in _CELL_FILES])},
-    target_compatible_with = ["@platforms//os:linux"],
+    data = [":files"],
+    env = {"DX_GIT_FILES": "$(rlocationpaths :files)"},
+    target_compatible_with = ["@platforms//os:windows"],
     deps = [
         "//cli/binfmt:dx_binfmt",
         "//deploy/private:dx_deploy_tools",

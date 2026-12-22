@@ -223,6 +223,44 @@ mod tests {
     }
 
     #[test]
+    fn a_repository_and_its_clone_hold_spaced_non_ascii_and_long_paths() {
+        let sandbox = scratch("git-paths").unwrap();
+        let root = sandbox.path().join("a b \u{e9} \u{65e5}\u{672c}");
+        fs::create_dir_all(&root).unwrap();
+        init_main(&root, sandbox.path());
+        drop(git_ok(
+            &root,
+            sandbox.path(),
+            &["config", "core.longpaths", "true"],
+        ));
+        let long = format!("{}/leaf.txt", ["a-long-directory-name"; 14].join("/"));
+        let names = [
+            long.as_str(),
+            "with space.txt",
+            "\u{e9}-\u{65e5}\u{672c}.txt",
+        ];
+        for name in names {
+            dx_testing::write(&root.join(name), name);
+        }
+        commit_all(&root, sandbox.path(), "paths");
+        drop(git_ok(
+            &root,
+            sandbox.path(),
+            &[
+                "clone",
+                "--quiet",
+                "--config=core.longpaths=true",
+                ".",
+                "../copy \u{e9}",
+            ],
+        ));
+        let copy = sandbox.path().join("copy \u{e9}");
+        for name in names {
+            assert_eq!(fs::read_to_string(copy.join(name)).unwrap(), name);
+        }
+    }
+
+    #[test]
     fn git_error_names_stdout_when_stderr_is_empty() {
         let sandbox = scratch("git-empty-stderr").unwrap();
         let root = sandbox.path().join("repo");

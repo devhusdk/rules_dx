@@ -138,6 +138,7 @@ link = rule(implementation = _impl)
     #[test]
     fn a_cmd_genrule_builds_with_the_pinned_bash() {
         let case = nested::case("genrule_shell");
+        case.shutdown_server();
         case.write("MODULE.bazel", "module(name = \"genrule_shell\")\n");
         case.write(
             "BUILD.bazel",

@@ -378,6 +378,24 @@ where
             needed.push(utf8(name));
         }
     }
+    if let Some(table) = file
+        .data_directories()
+        .delay_load_import_table(bytes, &file.section_table())
+        .map_err(|error| fail("bad PE delay-load table", error))?
+    {
+        let mut descriptors = table
+            .descriptors()
+            .map_err(|error| fail("bad PE delay-load table", error))?;
+        while let Some(descriptor) = descriptors
+            .next()
+            .map_err(|error| fail("bad PE delay-load descriptor", error))?
+        {
+            let name = table
+                .name(descriptor.dll_name_rva.get(LittleEndian))
+                .map_err(|error| fail("bad PE delay-load name", error))?;
+            needed.push(utf8(name));
+        }
+    }
     Ok(Image {
         format: Format::Pe,
         machine: pe_machine_name(headers.file_header().machine.get(LittleEndian)),

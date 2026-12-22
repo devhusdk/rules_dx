@@ -25,17 +25,5 @@
   "unsupported": {
     "windows_arm64": "rules_flutter 0.4.1 and Flutter 3.50.0 ship no Windows arm64 host SDK (flutter/private/toolchains_repo.bzl HOST_PLATFORMS)"
   },
-  "pins": [],
-  "entry_points": [
-    "flutter_gen_l10n",
-    "flutter_library",
-    "flutter_test",
-    "flutter_application",
-    "flutter_font_family",
-    "flutter_font",
-    "flutter_web_app",
-    "flutter_web_bundle",
-    "flutter_android_app",
-    "flutter_ios_app"
-  ]
+  "pins": []
 }

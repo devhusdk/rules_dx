@@ -234,6 +234,7 @@ rust_test(
         "@dx_crates//tar",
         "@rules_dx//cli/test_scratch:dx_test_scratch",
         "@rules_dx//tools/testing:dx_testing",
+        "@rules_dx//tools/testing:dx_testing_artifacts",
     ],
 )
 

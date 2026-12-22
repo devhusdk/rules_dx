@@ -2,6 +2,7 @@ load("//core:platform_key.bzl", "platform_settings")
 load("//core/quality:fixtures.bzl", "real_source_target")
 # gazelle:ignore
 
+load("//core/quality:tool_defs.bzl", "QUALITY_CRATES_UNSUPPORTED")
 load("//core/quality:unavailable_tool.bzl", "dx_unavailable_tool")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
@@ -53,11 +54,6 @@ alias(
     }),
 )
 
-dx_unavailable_tool(
-    name = "deadnix_unsupported",
-    tool = "deadnix",
-)
-
 alias(
     name = "progenitor_tool",
     actual = "@dx_prebuilt//:progenitor",
@@ -69,11 +65,6 @@ alias(
         ":windows_arm64": ":progenitor_unsupported",
         "//conditions:default": ":progenitor",
     }),
-)
-
-dx_unavailable_tool(
-    name = "progenitor_unsupported",
-    tool = "progenitor",
 )
 
 alias(
@@ -89,11 +80,6 @@ alias(
     }),
 )
 
-dx_unavailable_tool(
-    name = "selene_unsupported",
-    tool = "selene",
-)
-
 alias(
     name = "topiary_tool",
     actual = "@dx_prebuilt//:topiary",
@@ -107,9 +93,24 @@ alias(
     }),
 )
 
-dx_unavailable_tool(
-    name = "topiary_unsupported",
-    tool = "topiary",
+[
+    dx_unavailable_tool(
+        name = tool + "_unsupported",
+        reasons = QUALITY_CRATES_UNSUPPORTED,
+        tool = tool,
+    )
+    for tool in [
+        "deadnix",
+        "progenitor",
+        "selene",
+        "topiary",
+    ]
+]
+
+real_source_target(
+    name = "corpus_toml",
+    tags = ["corpus"],
+    toml_srcs = ["Cargo.toml"],
 )
 
 module_srcs(name = "module_srcs")

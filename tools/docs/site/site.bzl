@@ -23,10 +23,11 @@ def _library_shards(libraries):
     for library in libraries:
         if DocsShardInfo in library:
             shards.append(library[DocsShardInfo].shard)
-        elif OutputGroupInfo in library and hasattr(library[OutputGroupInfo], "dx_docs_shards"):
-            shards.extend(library[OutputGroupInfo].dx_docs_shards.to_list())
-        else:
+            continue
+        found = library[OutputGroupInfo].dx_docs_shards.to_list()
+        if not found:
             fail("docs_site: {} has no docs shard".format(library.label))
+        shards += found
     return shards
 
 def _docs_api_impl(ctx):

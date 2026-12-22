@@ -1,3 +1,4 @@
+use core::ffi::CStr;
 use core::fmt::{self, Display, Formatter};
 use std::env::consts::{ARCH, OS};
 use std::ffi::OsString;
@@ -7,8 +8,8 @@ use std::path::{Path, PathBuf};
 
 use dx_families::DX;
 use dx_host_env::{Arch, home_for, home_var, host_arch};
+use dx_os_sys::host::sysctl_flag;
 use dx_path::host::Os;
-use dx_process_core::host;
 
 pub(crate) const DEFAULT_RELEASE_BASE: &str =
     "https://github.com/devhusdk/rules_dx/releases/download";
@@ -118,11 +119,12 @@ fn call_args<'src>(body: &'src str, call: &'src str) -> impl Iterator<Item = Str
     })
 }
 
-fn is_rules_dx_module(body: &str) -> bool {
-    body.lines().any(|line| line.starts_with("module("))
-        && call_args(body, "module(").any(|args| {
-            args.starts_with("name=\"rules_dx\"") || args.contains(",name=\"rules_dx\"")
-        })
+fn rules_dx_module(body: &str) -> Option<String> {
+    if !body.lines().any(|line| line.starts_with("module(")) {
+        return None;
+    }
+    call_args(body, "module(")
+        .find(|args| args.starts_with("name=\"rules_dx\"") || args.contains(",name=\"rules_dx\""))
 }
 
 fn overrides_rules_dx(body: &str) -> bool {
@@ -135,11 +137,21 @@ fn overrides_rules_dx(body: &str) -> bool {
 #[must_use]
 pub fn module_source(text: &str) -> Option<bool> {
     let body = without_bom(text);
-    if is_rules_dx_module(body) {
+    if rules_dx_module(body).is_some() {
         Some(true)
     } else {
         overrides_rules_dx(body).then_some(false)
     }
+}
+
+pub(crate) fn own_version(module: &Path) -> Result<Option<String>, LaunchError> {
+    let text = read_optional(module)?.unwrap_or_default();
+    Ok(rules_dx_module(without_bom(&text)).and_then(|args| {
+        args.split(',')
+            .find_map(|arg| arg.strip_prefix("version=\"")?.strip_suffix('"'))
+            .filter(|version| version_is_valid(version))
+            .map(str::to_owned)
+    }))
 }
 
 #[inline]
@@ -224,12 +236,12 @@ pub(crate) fn unsupported_platform(version: &str, os: &str, arch: &str) -> Launc
 pub fn effective_arch(
     os: &'static str,
     arch: &'static str,
-    sysctl: &dyn Fn(&str) -> Option<String>,
+    sysctl_flag: &dyn Fn(&CStr) -> bool,
 ) -> &'static str {
     let Some(host_os) = Os::parse(os) else {
         return arch;
     };
-    if arch == "x86_64" && host_arch(host_os, Arch::X86_64, sysctl) == Arch::Arm64 {
+    if arch == "x86_64" && host_arch(host_os, Arch::X86_64, sysctl_flag) == Arch::Arm64 {
         "aarch64"
     } else {
         arch
@@ -240,7 +252,7 @@ pub fn effective_arch(
 #[must_use]
 pub fn host_platform() -> (&'static str, &'static str) {
     let (os, arch) = (OS, ARCH);
-    (os, effective_arch(os, arch, &host::read_sysctl))
+    (os, effective_arch(os, arch, &sysctl_flag))
 }
 
 #[inline]

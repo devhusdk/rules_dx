@@ -772,13 +772,10 @@ mod tests {
 
     #[test]
     fn go_emitted_failed_golden_finalizes() {
-        let path = dx_testing::runfiles_root()
-            .join("gazelle/common/testdata/intended_manifest_failed.json");
-        let json = fs::read(&path).unwrap_or_else(|err| panic!("{}: {err}", path.display()));
+        let json = include_str!("../../../gazelle/common/testdata/intended_manifest_failed.json");
         for check in [true, false] {
             let mode = if check { "check" } else { "default" };
-            let rewritten = String::from_utf8(json.clone())
-                .unwrap()
+            let rewritten = json
                 .replace(r#""mode": "check""#, &format!(r#""mode": "{mode}""#))
                 .replace(r#""mode":"check""#, &format!(r#""mode":"{mode}""#));
             let finalized = run_failed(rewritten.as_bytes(), check, 1)
@@ -794,12 +791,10 @@ mod tests {
 
     #[test]
     fn go_emitted_golden_finalizes() {
-        let path =
-            dx_testing::runfiles_root().join("gazelle/common/testdata/intended_manifest.json");
-        let json = fs::read(&path).unwrap_or_else(|err| panic!("{}: {err}", path.display()));
+        let json = include_str!("../../../gazelle/common/testdata/intended_manifest.json");
         let dir = dx_test_scratch::tempdir("dx-finalize-test-");
         let finalized = finalize(&FinalizeInput {
-            intended_json: &json,
+            intended_json: json.as_bytes(),
             workspace: dir.path(),
             check: true,
             bazel_code: 1,

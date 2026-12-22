@@ -5,6 +5,7 @@ use dx_process::Runner;
 use std::fs;
 use std::io;
 use std::path::Path;
+use std::path::PathBuf;
 
 #[derive(Clone, Copy)]
 pub(super) enum Rewrite {
@@ -83,5 +84,31 @@ impl<R: Runner> Runner for FailAt<R> {
             fs::write(bep, bytes)?;
         }
         Ok(ChildStatus::exited(self.code))
+    }
+}
+
+pub(super) struct EditAt<R> {
+    pub(super) at: usize,
+    pub(super) files: Vec<(PathBuf, Vec<u8>)>,
+    pub(super) inner: R,
+    pub(super) launches: Cell<usize>,
+}
+
+impl<R: Runner> Runner for EditAt<R> {
+    fn free_disk_bytes(&self, path: &Path) -> Option<u64> {
+        self.inner.free_disk_bytes(path)
+    }
+
+    fn run(&self, argv: &[String], cwd: &Path, env: &[(&str, &str)]) -> io::Result<ChildStatus> {
+        let launch = self.launches.get();
+        self.launches.set(launch.saturating_add(1));
+        let status = self.inner.run(argv, cwd, env)?;
+        if launch == self.at {
+            for entry in &self.files {
+                let (path, bytes) = (&entry.0, &entry.1);
+                fs::write(path, bytes)?;
+            }
+        }
+        Ok(status)
     }
 }

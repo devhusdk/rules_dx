@@ -1,0 +1,38 @@
+-- ansible/mixed/ansible.lock.json --
+{
+  "ecosystem": "ansible",
+  "packages": [
+    {
+      "name": "ansible.posix",
+      "version": "2.2.2"
+    },
+    {
+      "name": "community.docker",
+      "version": "3.10.0"
+    },
+    {
+      "name": "community.general",
+      "version": "9.0.0"
+    }
+  ],
+  "schema": 1
+}
+-- ansible/mixed/playbooks/site.yml --
+---
+- name: Configure hosts
+  hosts: all
+  tasks:
+    - name: Mount data
+      ansible.posix.mount:
+        path: /data
+        state: mounted
+    - name: Start the app container
+      community.docker.docker_container:
+        name: app
+-- ansible/mixed/requirements.yml --
+---
+collections:
+  - name: ansible.posix
+    version: 2.2.2
+  - name: community.general
+    version: "9.0.0"

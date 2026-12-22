@@ -470,7 +470,7 @@ pub(super) fn disk_pressure(
 ) -> Result<(bool, Option<Warning>), WorktreeError> {
     let low = low_disk(host, &pool.base);
     let low_now = low.is_some();
-    let mut warning = low.map(|found| reclaim_locked(pool, host, Some(slot), found, lock).warning);
+    let mut warning = low.map(|found| reclaim_locked(pool, host, Some(slot), found, lock));
     if let Some((dropped, still_low)) = make_room(pool, host, branch, reuse)? {
         let advice = if still_low { PRUNE_ADVICE } else { "" };
         match warning.as_mut() {
@@ -566,7 +566,7 @@ pub(super) fn remove_fresh_slot(pool: &Pool, host: &dyn Host, slot: u32) {
         ],
     ));
     let _removed = host.remove_tree(&path);
-    drop(git::run(&pool.main, &["worktree", "prune"]));
+    git::forget_worktree(&pool.main, &path);
 }
 
 pub(super) fn lease_once(

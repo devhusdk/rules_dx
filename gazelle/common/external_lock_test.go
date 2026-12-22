@@ -104,17 +104,31 @@ func TestLockLookupSplitsOnColonOnlyForCpan(t *testing.T) {
 }
 
 func TestLockHubNamesNestedDirectoryWithDots(t *testing.T) {
-	cfg, root := externalConfig(t)
-	dotFile(t, root, "dub.lock.json", `{"ecosystem": "dub", "packages": []}`)
-	dotFile(t, root, "tests/fixtures/my-app/dub.lock.json", `{"ecosystem": "dub", "packages": [{"name": "silly", "provides": ["silly"]}]}`)
-	if errs := ConfigureExternal(cfg, "", nil); errs != nil {
-		t.Fatal(errs)
-	}
-	if errs := ConfigureExternal(cfg, "tests/fixtures/my-app", nil); errs != nil {
-		t.Fatal(errs)
-	}
-	got, _ := ExternalLabels(cfg, "dub", "silly")
-	if want := "@dub_tests.fixtures.my-app//silly"; labelStrings(got) != want {
-		t.Errorf("silly = %q, want %q", labelStrings(got), want)
+	for eco, tc := range map[string]struct{ lockText, imp, want string }{
+		"dub":   {`{"ecosystem": "dub", "packages": [{"name": "silly", "provides": ["silly"]}]}`, "silly", "@dub_tests.fixtures.my-app//silly"},
+		"hex":   {`{"ecosystem": "hex", "packages": [{"name": "jason"}]}`, "Jason", "@hex_tests.fixtures.my-app//jason"},
+		"julia": {`{"Example": {}}`, "Example", "@julia_tests.fixtures.my-app//:Example"},
+		"nuget": {`{"ecosystem": "nuget", "groups": {"docs": [{"name": "Docfx.Common"}]}}`, "Docfx.Common", "@nuget_tests.fixtures.my-app.docs//docfx.common"},
+	} {
+		t.Run(eco, func(t *testing.T) {
+			cfg, root := externalConfig(t)
+			lock := "tests/fixtures/my-app/" + LockName(eco)
+			dotFile(t, root, lock, tc.lockText)
+			if errs := ConfigureExternal(cfg, "", nil); errs != nil {
+				t.Fatal(errs)
+			}
+			nested := cfg.Clone()
+			if errs := ConfigureExternal(nested, "tests/fixtures/my-app", nil); errs != nil {
+				t.Fatal(errs)
+			}
+			got, _ := ExternalLabels(nested, eco, tc.imp)
+			if labelStrings(got) != tc.want {
+				t.Errorf("%s = %q, want %q", tc.imp, labelStrings(got), tc.want)
+			}
+			directive := "dx_external " + eco + " " + lock + " " + HubName(eco) + "_tests.fixtures.my-app\""
+			if hint := ExternalElsewhere(cfg, eco, tc.imp); !strings.Contains(hint, directive) {
+				t.Errorf("hint outside the set = %q, want it to contain %q", hint, directive)
+			}
+		})
 	}
 }

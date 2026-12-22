@@ -1,0 +1,14 @@
+[package]
+license = "Apache-2.0"
+name = "dx_exec_adopt"
+version = "0.0.0"
+edition = "2024"
+
+[lib]
+name = "dx_exec_adopt"
+path = "src/lib.rs"
+
+[dependencies]
+clap = "4"
+serde_json = "1"
+tracing = "0.1"

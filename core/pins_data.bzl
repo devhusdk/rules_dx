@@ -86,6 +86,14 @@ PINS = {
     },
     "dx_fortran_toolchains": {
         "archives": {
+            "flang": {
+                "sha256": "6393e81a77e58c67f46169295cd45ca0de30dbadc4d3faafc6eeb15b3c4ca0a5",
+                "strip_prefix": "flang-21.1.8.src",
+                "urls": [
+                    "https://github.com/llvm/llvm-project/releases/download/llvmorg-21.1.8/flang-21.1.8.src.tar.xz",
+                ],
+                "version": "21.1.8",
+            },
             "flang_rt": {
                 "sha256": "4633a23617fa31a3ea51242586ea7fb1da7140e426bd62fc164261fe036aa142",
                 "strip_prefix": "llvm-project-21.1.8.src",
@@ -506,11 +514,11 @@ PINS = {
         },
         "tools": {
             "composer": {
-                "sha256": "dd158c0afd41d15fac89e1b4e47b5d42911fe316c3687cd5edac98319b25d028",
+                "sha256": "564e8ef1c09f08d3e3244b652e61379ee5153a8ea014debce0490ac9f81ec8de",
                 "urls": [
-                    "https://getcomposer.org/download/2.11.2/composer.phar",
+                    "https://getcomposer.org/download/2.11.4/composer.phar",
                 ],
-                "version": "2.11.2",
+                "version": "2.11.4",
             },
             "phpbench": {
                 "sha256": "68563bfbef7eb3af8ebf6b62ce80c9646ab61c9b1ce0011b57fb947f73ac3b37",
@@ -821,6 +829,11 @@ DATA = {
     "dx_seven_zip": _dx_seven_zip,
 }
 
+QUALITY_NAMES = [
+    "dx_quality_pins",
+    "dx_quality_tools",
+]
+
 ARCHIVES = {
     "apicompat_tool": {
         "sha256": "9f1ff5a1a05d8086f78af35ecaa6346c15dd8619026bf61303350a11f7a6978e",
@@ -939,30 +952,28 @@ ARCHIVES = {
         "version": "2.34.0",
     },
     "cosign_linux_arm64": {
-        "asset": "cosign-linux-arm64",
+        "asset": "cosign_3.1.4_arm64.deb",
         "cpu": "aarch64",
-        "exe": "cosign",
-        "executable": True,
+        "exe": "usr/bin/cosign-linux-arm64",
+        "executable_sha256": "ade83b7aac62e131cacfe96d958948b2150cc9efec46a570a2649b8e27dedad2",
         "os": "linux",
-        "path": "cosign",
-        "sha256": "ade83b7aac62e131cacfe96d958948b2150cc9efec46a570a2649b8e27dedad2",
-        "type": "file",
+        "sha256": "ccd63f2710d7fd4becd9f3db93b4bec15e154893fe7aa8260136575092398561",
+        "type": "deb",
         "urls": [
-            "https://github.com/sigstore/cosign/releases/download/v3.1.4/cosign-linux-arm64",
+            "https://github.com/sigstore/cosign/releases/download/v3.1.4/cosign_3.1.4_arm64.deb",
         ],
         "version": "v3.1.4",
     },
     "cosign_linux_x86_64": {
-        "asset": "cosign-linux-amd64",
+        "asset": "cosign_3.1.4_amd64.deb",
         "cpu": "x86_64",
-        "exe": "cosign",
-        "executable": True,
+        "exe": "usr/bin/cosign-linux-amd64",
+        "executable_sha256": "424e2c97d0b45fd7a6b608a87f090f35633f4c23ece5f092d48bba11aaf4bbfa",
         "os": "linux",
-        "path": "cosign",
-        "sha256": "424e2c97d0b45fd7a6b608a87f090f35633f4c23ece5f092d48bba11aaf4bbfa",
-        "type": "file",
+        "sha256": "6db74c0ad58e69fca184bf0c6c4be40304aa12ab81b4b672042f91979934d547",
+        "type": "deb",
         "urls": [
-            "https://github.com/sigstore/cosign/releases/download/v3.1.4/cosign-linux-amd64",
+            "https://github.com/sigstore/cosign/releases/download/v3.1.4/cosign_3.1.4_amd64.deb",
         ],
         "version": "v3.1.4",
     },
@@ -1607,46 +1618,46 @@ ARCHIVES = {
         "version": "3.1.3",
     },
     "nfpm_linux_arm64": {
-        "sha256": "a9a75213763783b7669719e505474c748c5ad7dc66591a195619deb50f85c2f4",
+        "sha256": "c8fbda66464c76d0dff238ac6edbca5d818c14b333a10611f7dd9a492b7cefde",
         "urls": [
-            "https://github.com/goreleaser/nfpm/releases/download/v2.48.0/nfpm_2.48.0_Linux_arm64.tar.gz",
+            "https://github.com/goreleaser/nfpm/releases/download/v2.49.2/nfpm_2.49.2_Linux_arm64.tar.gz",
         ],
-        "version": "2.48.0",
+        "version": "2.49.2",
     },
     "nfpm_linux_x86_64": {
-        "sha256": "6d7f9a28b2f397934403950fcbba83f598b08d02edbe79a0815b3b4897341750",
+        "sha256": "494554fc9105c0bcea5c5e8e6cb9b4ac155ff5b22f27501c9e9e8d8803ca1c15",
         "urls": [
-            "https://github.com/goreleaser/nfpm/releases/download/v2.48.0/nfpm_2.48.0_Linux_x86_64.tar.gz",
+            "https://github.com/goreleaser/nfpm/releases/download/v2.49.2/nfpm_2.49.2_Linux_x86_64.tar.gz",
         ],
-        "version": "2.48.0",
+        "version": "2.49.2",
     },
     "nfpm_macos_arm64": {
-        "sha256": "ae23377895437b18d4727b362e7ec4c2d38295eb9adf96008e0cbc813038df81",
+        "sha256": "fefbb37d38ab236eb467d01ae231354e87bdeca49556fab0a3799d75de1900c5",
         "urls": [
-            "https://github.com/goreleaser/nfpm/releases/download/v2.48.0/nfpm_2.48.0_Darwin_arm64.tar.gz",
+            "https://github.com/goreleaser/nfpm/releases/download/v2.49.2/nfpm_2.49.2_Darwin_arm64.tar.gz",
         ],
-        "version": "2.48.0",
+        "version": "2.49.2",
     },
     "nfpm_macos_x86_64": {
-        "sha256": "be3bdff94bae08638da0f7a3cc4b4ea3f381fa3f10560fcf81ec2e8fea625b49",
+        "sha256": "9d1da4552d61985a234904fb09323b0df334392e439f5957e3bff85408e71d1e",
         "urls": [
-            "https://github.com/goreleaser/nfpm/releases/download/v2.48.0/nfpm_2.48.0_Darwin_x86_64.tar.gz",
+            "https://github.com/goreleaser/nfpm/releases/download/v2.49.2/nfpm_2.49.2_Darwin_x86_64.tar.gz",
         ],
-        "version": "2.48.0",
+        "version": "2.49.2",
     },
     "nfpm_windows_arm64": {
-        "sha256": "e1065f3201938e8375db4b0200c337196f75ef7948a4dd6724526852a6819d5a",
+        "sha256": "1bc443d600727be7c3304032c4ce29ef09f0bc8f03ccdd9a030d1742dfa357c5",
         "urls": [
-            "https://github.com/goreleaser/nfpm/releases/download/v2.48.0/nfpm_2.48.0_Windows_arm64.zip",
+            "https://github.com/goreleaser/nfpm/releases/download/v2.49.2/nfpm_2.49.2_Windows_arm64.zip",
         ],
-        "version": "2.48.0",
+        "version": "2.49.2",
     },
     "nfpm_windows_x86_64": {
-        "sha256": "8ce12620212f5db557e370e35e2279ac7b106ea51e6a546a2be37a1a5d5bd8de",
+        "sha256": "bff0281ea31e9606b203809750309073b7a721bac09e6d866b9b917125c73aa0",
         "urls": [
-            "https://github.com/goreleaser/nfpm/releases/download/v2.48.0/nfpm_2.48.0_Windows_x86_64.zip",
+            "https://github.com/goreleaser/nfpm/releases/download/v2.49.2/nfpm_2.49.2_Windows_x86_64.zip",
         ],
-        "version": "2.48.0",
+        "version": "2.49.2",
     },
     "opam_linux_arm64": {
         "cpu": "aarch64",
@@ -1714,12 +1725,12 @@ ARCHIVES = {
         "version": "2.6.1",
     },
     "rules_cuda": {
-        "sha256": "8c1351b150e87eed4a66ca35da95ee70ee2b9850b9bced3f19ff314141931452",
-        "strip_prefix": "rules_cuda-ec5321a606f8401e102ab7ccab278688d6b7218e",
+        "sha256": "9a48de90be77dc07cae2eba84f704fd46f57bec2b2a6682185c975d343ecc583",
+        "strip_prefix": "rules_cuda-240c4bedab5bdbfe1e9115e337c3a59fb1341634",
         "urls": [
-            "https://github.com/bazel-contrib/rules_cuda/archive/ec5321a606f8401e102ab7ccab278688d6b7218e.tar.gz",
+            "https://github.com/bazel-contrib/rules_cuda/archive/240c4bedab5bdbfe1e9115e337c3a59fb1341634.tar.gz",
         ],
-        "version": "ec5321a606f8401e102ab7ccab278688d6b7218e",
+        "version": "240c4bedab5bdbfe1e9115e337c3a59fb1341634",
     },
     "rules_d": {
         "sha256": "537cb099e1daec4ddb18e9c39d5be2b80d1cbbdad6dde62e09f3f7ee2a0f8bee",
@@ -1746,12 +1757,12 @@ ARCHIVES = {
         "version": "7c42e69265f27de5b7dbc7acfc9c1ea2a35240dc",
     },
     "rules_haskell": {
-        "sha256": "4b188686da19e0dfb664927d47a48c573a5208038d13e0c2e4168345e98dc5c4",
-        "strip_prefix": "rules_haskell-8f780ff27c2433163a39dea72c48c9011d1e0fa4",
+        "sha256": "1f4d99b9291952d84d2e1a8e5f5f07d84a0d99a1825f8b999609804e66e44da3",
+        "strip_prefix": "rules_haskell-ad02a18874275effa00617000354fe58f9fb5ebe",
         "urls": [
-            "https://github.com/tweag/rules_haskell/archive/8f780ff27c2433163a39dea72c48c9011d1e0fa4.tar.gz",
+            "https://github.com/tweag/rules_haskell/archive/ad02a18874275effa00617000354fe58f9fb5ebe.tar.gz",
         ],
-        "version": "8f780ff27c2433163a39dea72c48c9011d1e0fa4",
+        "version": "ad02a18874275effa00617000354fe58f9fb5ebe",
     },
     "rules_julia": {
         "sha256": "791f7b6f3368922d24fbda3de268655e9bc102f3d91fb9dbc5992984bf92c73b",

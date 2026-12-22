@@ -91,24 +91,32 @@ func mergeSets(a, b map[string]bool) map[string]bool {
 
 func (l *SingleLang) ruleUses(c *config.Config, r *rule.Rule, pkg string) map[string]map[string]bool {
 	out := make(map[string]map[string]bool)
-	for _, src := range r.AttrStrings(l.spec.ImportAttr) {
-		if !l.spec.IsImportSource(src) {
+	for _, listed := range r.AttrStrings(l.spec.ImportAttr) {
+		src, local := LocalSource(pkg, listed)
+		if !local || !l.spec.IsImportSource(src) {
 			continue
 		}
-		for class, members := range l.sourceUses(filepath.Join(c.RepoRoot, filepath.FromSlash(pkg), src)) {
+		uses, err := l.sourceUses(filepath.Join(c.RepoRoot, filepath.FromSlash(pkg), src))
+		if err != nil {
+			l.FailRead(pkg, src, err)
+		}
+		for class, members := range uses {
 			out[class] = mergeSets(out[class], members)
 		}
 	}
 	return out
 }
 
-func (l *SingleLang) sourceUses(path string) map[string]map[string]bool {
+func (l *SingleLang) sourceUses(path string) (map[string]map[string]bool, error) {
 	if uses, ok := l.uses[path]; ok {
-		return uses
+		return uses, nil
 	}
-	_, api := l.spec.Source(path)
+	_, api, err := l.spec.Source(path)
+	if err != nil {
+		return nil, err
+	}
 	l.recordUses(path, api)
-	return api.Uses
+	return api.Uses, nil
 }
 
 func (l *SingleLang) recordUses(path string, api SourceAPI) {
@@ -118,8 +126,11 @@ func (l *SingleLang) recordUses(path string, api SourceAPI) {
 	l.uses[path] = api.Uses
 }
 
-func (l *SingleLang) indexSource(path string) []string {
-	ids, api := l.spec.Source(path)
+func (l *SingleLang) indexSource(path string) ([]string, error) {
+	ids, api, err := l.spec.Source(path)
+	if err != nil {
+		return nil, err
+	}
 	if api.Uses != nil {
 		l.recordUses(path, api)
 	}
@@ -129,5 +140,5 @@ func (l *SingleLang) indexSource(path string) []string {
 		}
 		l.exposed.merge(api.Exposed)
 	}
-	return ids
+	return ids, nil
 }

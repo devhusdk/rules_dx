@@ -923,7 +923,7 @@ def _real_pipeline_action(cfg, target, ctx, capability, allowed_tools, output_su
     if "buf" in stage_tools and capability == "lint" and hasattr(ctx.attr, "_breaking_against"):
         images = ctx.files._breaking_against
         if len(images) > 1:
-            fail(what + ": //config:buf_breaking_against must name one image file, got " + str(len(images)))
+            fail(what + ": @rules_dx//config:buf_breaking_against must name one image file, got " + str(len(images)))
         if len(images) == 1:
             tool_env_entries.setdefault("buf", []).append(real_request_tool_env("DX_BUF_BREAKING_AGAINST", _ref(refs, images[0])))
             inputs.append(images[0])

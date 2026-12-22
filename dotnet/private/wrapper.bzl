@@ -25,7 +25,7 @@ def dotnet_binary_forward_spec(extra_attrs):
     return dx_forward_spec(
         upstream_providers = [_ASSEMBLY_PROVIDERS],
         extra_attrs = extra_attrs,
-        optional_providers = _ASSEMBLY_PROVIDERS,
+        quiet_providers = _ASSEMBLY_PROVIDERS,
     )
 
 def dotnet_test_forward_spec(extra_attrs):
@@ -33,7 +33,7 @@ def dotnet_test_forward_spec(extra_attrs):
     return dx_forward_spec(
         upstream_providers = [_ASSEMBLY_PROVIDERS],
         extra_attrs = extra_attrs | dx_lcov_merger_attr() | dx_dotnet_coverage_attrs(),
-        optional_providers = _ASSEMBLY_PROVIDERS,
+        quiet_providers = _ASSEMBLY_PROVIDERS,
         upstream_aspects = [dx_dotnet_coverage_aspect],
         coverage_providers = dx_dotnet_test_coverage,
     )

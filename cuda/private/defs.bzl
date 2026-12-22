@@ -83,7 +83,7 @@ _cuda_binary_forward = dx_executable_forward_rule(
     "executable",
     dx_forward_spec(
         upstream_providers = [[CcInfo]],
-        optional_providers = [CcInfo],
+        quiet_providers = [CcInfo],
         extra_attrs = _HOST_COMPILER_ATTR,
         upstream_cfg = cuda_host_transition,
     ),
@@ -94,7 +94,7 @@ _cuda_forward_test = dx_executable_forward_rule(
     "test",
     dx_forward_spec(
         upstream_providers = [[CcInfo]],
-        optional_providers = [CcInfo],
+        quiet_providers = [CcInfo],
         extra_attrs = _HOST_COMPILER_ATTR | CC_TEST_COVERAGE_ATTRS,
         upstream_cfg = cuda_host_transition,
         toolchains = CC_TEST_COVERAGE_TOOLCHAINS,

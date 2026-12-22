@@ -34,7 +34,7 @@ _pwsh_binary_forward = dx_executable_forward_rule(
     "executable",
     dx_forward_spec(
         upstream_providers = [[_PwshInfo]],
-        optional_providers = [_PwshInfo],
+        quiet_providers = [_PwshInfo],
     ),
 )
 
@@ -73,7 +73,7 @@ _pwsh_forward_test = dx_executable_forward_rule(
     dx_forward_spec(
         upstream_providers = [[_PwshInfo]],
         extra_attrs = dx_lcov_merger_attr(),
-        optional_providers = [_PwshInfo],
+        quiet_providers = [_PwshInfo],
         coverage_providers = _pwsh_test_coverage,
         runtime = "mandatory",
     ),

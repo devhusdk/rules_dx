@@ -151,7 +151,9 @@ func (l *SingleLang) Fallback() []string { return l.spec.Fallback }
 
 func (l *SingleLang) Kinds() map[string]rule.KindInfo { return l.spec.Kinds }
 
-func (l *SingleLang) Loads() []rule.LoadInfo { return l.loads(func(module string) string { return module }) }
+func (l *SingleLang) Loads() []rule.LoadInfo {
+	return l.loads(func(module string) string { return module })
+}
 
 func (l *SingleLang) ApparentLoads(moduleToApparentName func(string) string) []rule.LoadInfo {
 	return l.loads(func(module string) string {

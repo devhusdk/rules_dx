@@ -5,6 +5,7 @@ exports_files([
     "module_map_path_mapping.patch",
     "msvc_action_tmp.patch",
     "parse_headers_main_repo.patch",
+    "plain_string_fast_path.patch",
     "proto_info_rules_dx.patch",
     "toolchain_runtime_rpath.patch",
 ])

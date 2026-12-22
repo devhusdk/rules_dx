@@ -32,6 +32,7 @@ OVERRIDES = json.decode("""[
     "patches": [
       "rules_cc/msvc_action_tmp.patch",
       "rules_cc/proto_info_rules_dx.patch",
+      "rules_cc/plain_string_fast_path.patch",
       "rules_cc/module_map_path_mapping.patch",
       "rules_cc/toolchain_runtime_rpath.patch",
       "rules_cc/parse_headers_main_repo.patch"

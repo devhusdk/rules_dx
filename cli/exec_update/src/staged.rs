@@ -64,7 +64,7 @@ fn open_up(dir: &Path) {
             continue;
         };
         if meta.is_dir() {
-            dx_os_sys::fs::make_writable(&path);
+            dx_tool_sys::fs::make_writable(&path);
             open_up(&path);
         }
     }

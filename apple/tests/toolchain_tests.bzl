@@ -18,20 +18,24 @@ _LINUX = Label("@platforms//host")
 
 _COMPILER = str(Label("//cc:compiler"))
 
+_TARGET_COMPILER = str(Label("//cc:target_compiler"))
+
 _ORDER = [
     "//command_line_option:apple_platform_type",
     "//command_line_option:ios_minimum_os",
     "//command_line_option:xcode_version",
     _COMPILER,
+    _TARGET_COMPILER,
 ]
 
-def _settings(platform, compiler = "gcc"):
+def _settings(platform, compiler = "gcc", target_compiler = "gcc"):
     return {
         "//command_line_option:apple_platform_type": "macos",
         "//command_line_option:ios_minimum_os": None,
         "//command_line_option:platforms": [platform],
         "//command_line_option:xcode_version": None,
         _COMPILER: compiler,
+        _TARGET_COMPILER: target_compiler,
     }
 
 def _cell(settings, environment, arch, deployment, xcode):
@@ -150,7 +154,7 @@ def _ios_checks():
         checks.append(expect_equal(
             "an iOS platform keeps its settings but builds with Xcode: " + str(platform),
             _cell(_settings(platform), "device", "arm64", "18.0", "16.4"),
-            _plain(_settings(platform, "llvm")),
+            _plain(_settings(platform, "llvm", "")),
         ))
     checks.append(expect_equal(
         "a macOS build moves to the simulator cell",
@@ -161,6 +165,7 @@ def _ios_checks():
             "//command_line_option:platforms": [str(_IOS_X86)],
             "//command_line_option:xcode_version": "16.4",
             _COMPILER: "llvm",
+            _TARGET_COMPILER: "",
         },
     ))
     checks.append(expect_equal(
@@ -172,6 +177,7 @@ def _ios_checks():
             "//command_line_option:platforms": [str(_IOS_DEVICE)],
             "//command_line_option:xcode_version": None,
             _COMPILER: "llvm",
+            _TARGET_COMPILER: "",
         },
     ))
     checks.append(expect_equal(

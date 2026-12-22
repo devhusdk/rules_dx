@@ -6,7 +6,7 @@ load("@rules_apple//apple:providers.bzl", "AppleBinaryInfo", "AppleBundleInfo")
 load("@rules_apple//apple:versioning.bzl", "apple_bundle_version")
 load("@rules_cc//cc:objc_library.bzl", "objc_library")
 load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
-load("//apple/private/bundle:defs.bzl", "CC_COMPILER", "NO_PATH", "SIGNING_CERTIFICATE", "XCODE_CC", "cell_providers", "check_cell", "display", "flat_resources", "info_plist", "label_text", "library_archives", "resolved_xcode")
+load("//apple/private/bundle:defs.bzl", "NO_PATH", "SIGNING_CERTIFICATE", "XCODE_CC", "cell_providers", "check_cell", "display", "flat_resources", "info_plist", "label_text", "library_archives", "resolved_xcode")
 load("//apple/private/bundle:pins.bzl", "MACOS_DEPLOYMENT", "XCODE_VERSION")
 load("//apple/private/xcode:license.bzl", "XCODE_LICENSE_ATTR")
 load("//cli/launcher:defs.bzl", "NATIVE_LAUNCHER_ATTRS", "write_native_launcher")
@@ -255,7 +255,7 @@ def _macos_cell_transition_impl(_settings, attr):
 _macos_cell_transition = transition(
     implementation = _macos_cell_transition_impl,
     inputs = [],
-    outputs = [CC_COMPILER, SIGNING_CERTIFICATE, _MACOS_CPUS, _MACOS_MINIMUM_OS, _XCODE_VERSION_SETTING],
+    outputs = XCODE_CC.keys() + [SIGNING_CERTIFICATE, _MACOS_CPUS, _MACOS_MINIMUM_OS, _XCODE_VERSION_SETTING],
 )
 
 _macos_app_check = rule(

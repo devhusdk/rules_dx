@@ -4029,6 +4029,7 @@ LANGS = json.decode("""{
         "format": [],
         "lint": [
           "tflint",
+          "trivy_config",
           "typos"
         ],
         "typecheck": []

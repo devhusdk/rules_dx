@@ -526,6 +526,7 @@ dx_generated_policy(
             ],
             "lint": [
                 "tflint",
+                "trivy_config",
                 "typos",
             ],
         },

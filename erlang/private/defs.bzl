@@ -9,7 +9,7 @@ load("//core:native_coverage.bzl", "dx_native_coverage_attrs", "dx_native_covera
 load("//core:platform.bzl", "LIBRARY_PLATFORMS_ATTRS", "PLATFORMS_ATTRS", "check_library_min_os", "moved_platform_transition", "platforms_transition")
 load("//core:platform_key.bzl", "SHARED_LIBRARY_SUFFIXES", "on_windows", "target_is_windows", "windows_os_attr")
 load("//core:rlocation.bzl", "runfiles_path")
-load("//core:wrapper.bzl", "dx_binary_forward_kwargs", "dx_binary_upstream_kwargs", "dx_declare_library", "dx_executable_forward_rule", "dx_forward_data_attr", "dx_forward_spec", "dx_forwarded_run_environment", "dx_language_kwargs", "dx_language_spec", "dx_lcov_merger_attr", "dx_library_forward_rule", "dx_platform_kwargs", "dx_private_dep_rule", "dx_quality_sources", "dx_test_forward_kwargs", "dx_test_upstream_kwargs", "dx_upstream_tags", "dx_without_platform_kwargs", "dx_wrap", "dx_wrap_test")
+load("//core:wrapper.bzl", "dx_binary_forward_kwargs", "dx_binary_upstream_kwargs", "dx_declare_library", "dx_executable_forward_rule", "dx_forward_data_attr", "dx_forward_spec", "dx_forwarded_run_environment", "dx_language_kwargs", "dx_language_spec", "dx_lcov_merger_attr", "dx_library_forward_rule", "dx_platform_kwargs", "dx_private_dep_rule", "dx_quality_sources", "dx_test_forward_kwargs", "dx_test_upstream_kwargs", "dx_upstream_tags", "dx_with_tag", "dx_without_platform_kwargs", "dx_wrap", "dx_wrap_test")
 load("//core/quality:sources.bzl", "QualitySourcesInfo")
 load("//erlang/private:beam.bzl", "NIFS_ATTR", "beam_providers")
 load("//erlang/private:providers.bzl", "BeamInfo", "ErlangNifInfo", "OtpToolInfo", "flat_deps", _ErlangAppInfo = "ErlangAppInfo")
@@ -326,6 +326,7 @@ def erlang_nif(name, srcs, hdrs = [], deps = None, copts = [], visibility = None
     compatible = kwargs["target_compatible_with"]
     tags = kwargs.get("tags", None)
     testonly = kwargs.get("testonly", False)
+    platform_kwargs = dx_platform_kwargs(kwargs)
     c_name = "_" + name + "_c"
     so_name = "_lib" + name + ".so"
     x64_name = "_lib" + name + "_x64"
@@ -337,7 +338,7 @@ def erlang_nif(name, srcs, hdrs = [], deps = None, copts = [], visibility = None
         copts = copts,
         alwayslink = True,
         visibility = ["//visibility:private"],
-        **dx_without_platform_kwargs(kwargs)
+        **{key: value for key, value in kwargs.items() if key != "platforms"}
     )
     _cc_binary(
         name = so_name,
@@ -348,7 +349,7 @@ def erlang_nif(name, srcs, hdrs = [], deps = None, copts = [], visibility = None
         linkshared = True,
         linkopts = nif_linkopts(str(Label("//erlang/private:nif_exports.lds"))),
         additional_linker_inputs = on_windows([], [Label("//erlang/private:nif_exports.lds")]),
-        tags = tags,
+        tags = dx_with_tag(tags, "manual") if "min_os" in platform_kwargs else tags,
         testonly = testonly,
         target_compatible_with = compatible,
         visibility = ["//visibility:private"],
@@ -371,7 +372,7 @@ def erlang_nif(name, srcs, hdrs = [], deps = None, copts = [], visibility = None
         tags = tags,
         testonly = testonly,
         visibility = visibility,
-        **dx_platform_kwargs(kwargs)
+        **platform_kwargs
     )
 
 def _package_path(label):

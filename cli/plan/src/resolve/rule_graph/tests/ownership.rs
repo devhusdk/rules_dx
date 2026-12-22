@@ -128,11 +128,14 @@ fn forward(name: &str, upstream: &str, tags: &[&str]) -> String {
 }
 
 #[test]
-fn manual_owners_whose_upstream_a_regular_owner_forwards_are_left_out() {
+fn manual_owners_whose_upstream_a_regular_or_min_os_owner_forwards_are_left_out() {
     let graph = graph(&[
         rule("//a:lib_upstream", &["//a:a.swift"], &["manual"]),
         forward("//a:lib", "//a:lib_upstream", &["manual"]),
         forward("//a:lib_min_os", "//a:lib_upstream", &[]),
+        rule("//a:tagged_upstream", &["//a:a.swift"], &["manual"]),
+        forward("//a:tagged", "//a:tagged_upstream", &["manual"]),
+        forward("//a:tagged_min_os", "//a:tagged_upstream", &["manual"]),
         rule("//a:hand_upstream", &["//a:a.swift"], &["manual"]),
         forward("//a:hand", "//a:hand_upstream", &["manual"]),
         rule("//a:plain_upstream", &["//a:a.swift"], &[]),
@@ -145,7 +148,8 @@ fn manual_owners_whose_upstream_a_regular_owner_forwards_are_left_out() {
             "//a:hand_upstream",
             "//a:lib_min_os",
             "//a:plain",
-            "//a:plain_upstream"
+            "//a:plain_upstream",
+            "//a:tagged_min_os"
         ]
     );
 }

@@ -57,9 +57,9 @@ _NEVER_BUILT = {
     "target_compatible_with": ["@platforms//:incompatible"],
 }
 
-def _takes(macro, on = "", **kwargs):
-    """Describes a macro that takes min_os and platforms: they reach its public target, or the binary that target runs, named with the suffix on."""
-    return struct(kwargs = kwargs | {"min_os": _MIN_OS, "platforms": _PLATFORMS}, macro = macro, on = on, takes = True)
+def _takes(macro, on = "", min_os_on = [], **kwargs):
+    """Describes a macro that takes min_os and platforms: they reach its public target, or the binary that target runs, named with the suffix on. min_os alone also reaches the private targets min_os_on, where {} stands for the name."""
+    return struct(kwargs = kwargs | {"min_os": _MIN_OS, "platforms": _PLATFORMS}, macro = macro, min_os_on = min_os_on, on = on, takes = True)
 
 def _refuses(macro, **kwargs):
     """Describes a macro whose public rule has no min_os, so Bazel rejects it at the name of the target."""
@@ -110,7 +110,7 @@ ENTRY_MACROS = {
     "erlang_ct_suite_test": _takes(erlang_ct_suite_test, app_name = "a"),
     "erlang_escript_archive": _takes(erlang_escript_archive, app = ":a"),
     "erlang_eunit_test": _takes(erlang_eunit_test, compiled_suites = [":a_modules"], target = ":a"),
-    "erlang_nif": _takes(erlang_nif, srcs = ["a.c"]),
+    "erlang_nif": _takes(erlang_nif, min_os_on = ["_{}_c", "_{}_c_min_os"], srcs = ["a.c"]),
     "erlang_test_app": _takes(erlang_test_app, app_name = "a_erlang_test", srcs = ["src/a.erl"]),
     "flatbuffers_conform_test": _refuses(flatbuffers_conform_test, baseline = ":a", library = ":b"),
     "flatbuffers_rust_library": _refuses(flatbuffers_rust_library, library = ":a"),
@@ -272,7 +272,7 @@ def _check(name, row, targets):
             "min_os": sorted([target for target, rule in targets.items() if rule.get("min_os") == _MIN_OS]),
             "platforms": sorted([target for target, rule in targets.items() if list(rule.get("platforms") or []) == _PLATFORMS]),
         },
-        {"min_os": holders, "platforms": holders},
+        {"min_os": sorted(holders + [target.format(name) for target in row.min_os_on]), "platforms": holders},
     )
 
 def entry_macros_tests(name, size):

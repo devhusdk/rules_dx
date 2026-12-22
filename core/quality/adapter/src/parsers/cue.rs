@@ -8,6 +8,7 @@ use super::common::{
 use crate::ToolSeverity;
 
 const TOOL: &str = "cue";
+const UNLOCATED_FINDING: &str = "empty disjunction";
 
 #[inline]
 pub fn parse_cue(
@@ -63,13 +64,7 @@ fn syntax_errors(stderr: &str, files: &[&str], cwd: &Path) -> Result<Vec<FileFin
                 (!relative.is_empty()).then_some((relative, row, column))
             })
         else {
-            findings.push(unplaced(
-                TOOL,
-                files,
-                String::new(),
-                message,
-                ToolSeverity::Error,
-            )?);
+            findings.push(unlocated(files, message)?);
             continue;
         };
         let file = known_relative(TOOL, files, cwd, path)?;
@@ -84,6 +79,16 @@ fn syntax_errors(stderr: &str, files: &[&str], cwd: &Path) -> Result<Vec<FileFin
         ));
     }
     Ok(findings)
+}
+
+fn unlocated(files: &[&str], message: String) -> Result<FileFinding, ParseError> {
+    if !message.ends_with(UNLOCATED_FINDING) {
+        return Err(ParseError::shape(
+            TOOL,
+            format!("error without a location: {message}"),
+        ));
+    }
+    unplaced(TOOL, files, String::new(), message, ToolSeverity::Error)
 }
 
 #[inline]
@@ -160,7 +165,7 @@ fn vet_errors(
             (None, Some(unknown)) => {
                 return Err(ParseError::shape(TOOL, format!("{message}: {unknown}")));
             }
-            (None, None) => unplaced(TOOL, owned, String::new(), message, ToolSeverity::Error)?,
+            (None, None) => unlocated(owned, message)?,
         });
     }
     Ok(findings)
@@ -249,13 +254,6 @@ mod tests {
                 .err()
                 .is_some()
         );
-        let missing = "stat /tmp/dx-scratch/gone.cue: no such file or directory\n";
-        let shown = parse_cue(b"", missing.as_bytes(), Some(1i32), &files(), scratch())
-            .expect("the error is shown");
-        assert_eq!(shown.len(), 1);
-        assert_eq!(shown[0].file, files()[0]);
-        assert_eq!(shown[0].finding.message, missing.trim_end());
-        assert_eq!(shown[0].finding.severity, ToolSeverity::Error);
         assert!(
             parse_cue(&[0xff], b"", Some(0i32), &files(), scratch())
                 .err()
@@ -322,11 +320,61 @@ mod tests {
                 .err()
                 .is_some()
         );
-        let shown = parse_cue_vet(b"", b"boom\n", Some(1i32), &owned, &vet_files(), scratch())
-            .expect("the error is shown");
-        assert_eq!(shown.len(), 1);
-        assert_eq!(shown[0].file, owned[0]);
-        assert_eq!(shown[0].finding.message, "boom");
+    }
+
+    #[test]
+    fn only_a_disjunction_summary_is_a_finding_without_a_position() {
+        let checked = ["/tmp/dx-scratch/main.cue"];
+        let summary = "bar: 2 errors in empty disjunction";
+        for (stderr, expected) in [
+            (
+                "stat /tmp/dx-scratch/gone.cue: no such file or directory\n",
+                None,
+            ),
+            ("open main.cue: permission denied\n", None),
+            ("unknown shorthand flag: 'z' in -z\n", None),
+            ("boom\n", None),
+            (
+                "bar: 2 errors in empty disjunction:\nbar: conflicting values 1 and 2:\n    ./main.cue:5:11\n",
+                Some(vec![
+                    (summary, TextPosition::FILE),
+                    (
+                        "bar: conflicting values 1 and 2",
+                        TextPosition {
+                            column: 11,
+                            line: 5,
+                        },
+                    ),
+                ]),
+            ),
+        ] {
+            for (command, result) in [
+                (
+                    "fmt",
+                    parse_cue(b"", stderr.as_bytes(), Some(1i32), &checked, scratch()),
+                ),
+                (
+                    "vet",
+                    parse_cue_vet(
+                        b"",
+                        stderr.as_bytes(),
+                        Some(1i32),
+                        &checked,
+                        &vet_files(),
+                        scratch(),
+                    ),
+                ),
+            ] {
+                let found = result.ok();
+                let shown = found.as_ref().map(|findings| {
+                    findings
+                        .iter()
+                        .map(|item| (item.finding.message.as_str(), item.finding.start))
+                        .collect::<Vec<_>>()
+                });
+                assert_eq!(shown, expected, "{command}: {stderr}");
+            }
+        }
     }
 
     #[test]

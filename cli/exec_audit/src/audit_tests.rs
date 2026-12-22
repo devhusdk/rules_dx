@@ -174,11 +174,11 @@ fn stack_lock_hackage_entries_are_audited() {
 }
 
 #[test]
-fn zig_locks_carry_no_versions_to_audit() {
-    assert!(
-        locked_names(Ecosystem::Zig, "native/zig.lock.json", "{}").is_empty(),
-        "{:?}",
-        locked_names(Ecosystem::Zig, "native/zig.lock.json", "{}")
+fn zig_locks_name_their_packages() {
+    let lock = r#"{"schema": 1, "packages": [{"name": "clap", "version": "0.10.0"}]}"#;
+    assert_eq!(
+        locked_names(Ecosystem::Zig, "native/zig.lock.json", lock),
+        [("clap".to_owned(), "0.10.0".to_owned())]
     );
 }
 

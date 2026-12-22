@@ -8,5 +8,5 @@ const server = http.createServer((_request, response) => {
 });
 server.listen(0, "127.0.0.1", () => {
 	const { port } = server.address();
-	console.log(`listening on http://127.0.0.1:${port}`);
+	process.stdout.write(`listening on http://127.0.0.1:${port}\n`);
 });

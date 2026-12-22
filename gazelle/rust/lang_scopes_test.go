@@ -1,6 +1,9 @@
 package rust
 
 import (
+	"fmt"
+	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -188,44 +191,66 @@ func TestWantsUnitTestKinds(t *testing.T) {
 	}
 }
 
-func TestExampleBuildImportScopes(t *testing.T) {
+func TestValidateImportScopes(t *testing.T) {
 	manifest := &cargoManifest{
 		packageName: "demo",
-		normalDeps:  map[string]cargoDependency{"serde_json": {external: true}},
-		devDeps:     map[string]cargoDependency{"tempfile": {external: true}},
-		buildDeps:   map[string]cargoDependency{"cc": {external: true}},
+		normalDeps:  map[string]cargoDependency{"normal": {external: true}},
+		devDeps:     map[string]cargoDependency{"dev": {external: true}},
+		buildDeps:   map[string]cargoDependency{"build": {external: true}},
 	}
+	names := []string{"normal", "dev", "build", builtinRunfilesImport, "demo", "undeclared"}
 	c := fixture.ResolverConfig(t, nil)
-	if err := validateExampleImports(c, manifest, targetImports{production: []string{"serde_json", "tempfile"}}); err != nil {
-		t.Errorf("dev import in example rejected: %v", err)
+	cargo := func(kind string) func(targetImports) error {
+		return func(imports targetImports) error { return validateCargoImports(c, manifest, kind, imports) }
 	}
-	if err := validateExampleImports(c, manifest, targetImports{production: []string{"missing"}}); err != nil {
-		t.Errorf("undeclared example import rejected: %v", err)
+	type scope struct {
+		rejected []string
+		sections string
 	}
-	if err := validateExampleImports(c, manifest, targetImports{production: []string{"cc"}}); err == nil {
-		t.Error("build-dep example import accepted")
+	devTests := scope{[]string{"build"}, "[dev-dependencies]"}
+	script := scope{[]string{"normal", "dev", builtinRunfilesImport, "demo"}, "[build-dependencies]"}
+	for _, tc := range []struct {
+		name             string
+		validate         func(targetImports) error
+		production, test scope
+	}{
+		{"library", cargo(libraryKind), scope{[]string{"dev", "build"}, "[dependencies]"}, devTests},
+		{"test", cargo(testKind), scope{[]string{"build"}, "[dependencies]"}, devTests},
+		{
+			"example",
+			func(imports targetImports) error { return validateExampleImports(c, manifest, imports) },
+			scope{[]string{"build"}, "[dependencies] or [dev-dependencies]"},
+			devTests,
+		},
+		{
+			"build script",
+			func(imports targetImports) error { return validateBuildImports(c, manifest, imports) },
+			script,
+			script,
+		},
+	} {
+		check := func(kind, name string, want scope, imports targetImports) {
+			message := ""
+			if err := tc.validate(imports); err != nil {
+				message = err.Error()
+			}
+			wanted := ""
+			if slices.Contains(want.rejected, name) {
+				wanted = fmt.Sprintf("unresolved %s import %q; declare it in %s or add an exact mapping", kind, name, want.sections)
+			}
+			if message != wanted {
+				t.Errorf("%s: %s import %s: error = %q, want %q", tc.name, kind, name, message, wanted)
+			}
+		}
+		for _, name := range names {
+			check("production", name, tc.production, targetImports{production: []string{name}})
+			check("test", name, tc.test, targetImports{test: []string{name}})
+		}
 	}
-	if err := validateExampleImports(c, manifest, targetImports{test: []string{"tempfile"}}); err != nil {
-		t.Errorf("dev test import in example rejected: %v", err)
-	}
-	if err := validateExampleImports(c, manifest, targetImports{test: []string{"missing"}}); err != nil {
-		t.Errorf("undeclared example test import rejected: %v", err)
-	}
-	if err := validateExampleImports(c, manifest, targetImports{test: []string{"cc"}}); err == nil || !strings.Contains(err.Error(), "unresolved test import") {
-		t.Errorf("build-dep example test import err = %v", err)
-	}
-	if err := validateBuildImports(c, manifest, targetImports{production: []string{"cc"}}); err != nil {
-		t.Errorf("build-dep import rejected: %v", err)
-	}
-	if err := validateBuildImports(c, manifest, targetImports{production: []string{"serde_json"}}); err == nil {
-		t.Error("normal import in build script accepted")
-	}
-	if err := validateBuildImports(c, manifest, targetImports{test: []string{"cc"}}); err != nil {
-		t.Errorf("build-dep test import rejected: %v", err)
-	}
-	if err := validateBuildImports(c, manifest, targetImports{test: []string{"tempfile"}}); err == nil {
-		t.Error("dev test import in build script accepted")
-	}
+}
+
+func TestLocalExampleBuildImports(t *testing.T) {
+	c := fixture.ResolverConfig(t, nil)
 	scoped := &cargoManifest{
 		packageName: "demo",
 		normalDeps:  map[string]cargoDependency{"local": {}},
@@ -237,9 +262,6 @@ func TestExampleBuildImportScopes(t *testing.T) {
 	}
 	if got := localCargoBuildImports(c, scoped, targetImports{production: []string{"local", "buildlocal", "sibling"}}); strings.Join(got.production, ",") != "buildlocal,sibling" || !got.deferred["sibling"] || len(got.deferred) != 1 {
 		t.Errorf("build locals = %+v, want [buildlocal sibling] with sibling deferred", got)
-	}
-	if err := validateBuildImports(c, scoped, targetImports{production: []string{"sibling"}, test: []string{"sibling"}}); err != nil {
-		t.Errorf("undeclared build import rejected: %v", err)
 	}
 	if got := localCargoBuildImports(c, scoped, targetImports{test: []string{"buildlocal"}}); strings.Join(got.test, ",") != "buildlocal" {
 		t.Errorf("build test locals = %+v, want [buildlocal]", got.test)
@@ -521,5 +543,39 @@ func TestGenerateCargoExampleScopes(t *testing.T) {
 	}
 	if !found {
 		t.Errorf("example first-party edge missing in %+v", result.Imports)
+	}
+}
+
+func TestGenerateCargoReportsUnreadableFiles(t *testing.T) {
+	const provider = "[package]\nname = \"renamed\"\nversion = \"1.0.0\"\n"
+	const renamed = "[package]\nname = \"app\"\n[dependencies]\nhelper = { path = \"../helper\", package = \"renamed\" }\n"
+	const versioned = "[package]\nname = \"app\"\n[dependencies]\nhelper = { path = \"../helper\", version = \"1\" }\n"
+	const member = "[package]\nname = \"app\"\nedition.workspace = true\n"
+	const plain = "[package]\nname = \"app\"\n"
+	for _, tc := range []struct {
+		name, manifest string
+		files          map[string]string
+		want           []string
+	}{
+		{"readable provider", renamed, map[string]string{"helper/Cargo.toml": provider}, nil},
+		{"unreadable renamed provider", renamed, map[string]string{"helper/Cargo.toml/child": ""}, []string{"rust: helper/Cargo.toml: "}},
+		{"malformed renamed provider", renamed, map[string]string{"helper/Cargo.toml": "[package]\nname = nope\n"}, []string{"rust: helper/Cargo.toml:2: "}},
+		{"unreadable versioned provider", versioned, map[string]string{"helper/Cargo.toml/child": ""}, []string{"rust: helper/Cargo.toml: "}},
+		{"unreadable workspace manifest", member, map[string]string{"Cargo.toml/child": ""}, []string{"rust: Cargo.toml: "}},
+		{"missing lock", plain, nil, nil},
+		{"unreadable lock", plain, map[string]string{"app/Cargo.lock/child": ""}, []string{"rust: app/Cargo.lock: "}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			root := t.TempDir()
+			fixture.Write(t, root, "app/Cargo.toml", tc.manifest)
+			fixture.Write(t, root, "app/src/lib.rs", "pub fn run() {}\n")
+			fixture.WriteAll(t, root, tc.files)
+			l := &rustLang{}
+			result := l.GenerateRules(withSubdirs(withBuildFile(language.GenerateArgs{Config: &config.Config{RepoRoot: root}, Dir: filepath.Join(root, "app"), Rel: "app", RegularFiles: []string{"Cargo.toml"}})))
+			fixture.WantErrors(t, common.Messages(l.errors), tc.want...)
+			if generated := len(result.Gen) > 0; generated != (len(tc.want) == 0) {
+				t.Errorf("generated %v with errors %v", result.Gen, l.errors)
+			}
+		})
 	}
 }

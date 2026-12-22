@@ -6,10 +6,8 @@ use crate::lifecycle::{
     EnvPolicy, Exit, StreamGroup, StreamOutcome, StreamStdin, run_command_streamed, run_streamed,
     stream_group, stream_group_for, stream_stdin, terminal_foreground,
 };
-#[cfg(target_os = "linux")]
+#[cfg(unix)]
 use dx_os_sys::process::own_group;
-#[cfg(target_os = "linux")]
-use std::ffi::OsString;
 use std::io;
 use std::process::Command;
 
@@ -163,7 +161,7 @@ fn streamed_stderr_reaches_its_own_sink() {
     }
 }
 
-#[cfg(target_os = "linux")]
+#[cfg(unix)]
 #[test]
 fn a_terminal_run_without_a_tty_puts_the_child_in_its_own_group() {
     let _fork = dx_testing::forking();
@@ -171,36 +169,24 @@ fn a_terminal_run_without_a_tty_puts_the_child_in_its_own_group() {
     let sink = Sink::default();
     let spec = streamed(
         scratch.path(),
-        vec![
-            OsString::from("/bin/cat"),
-            OsString::from("/proc/self/stat"),
-        ],
+        probe_argv(&["--print-group"]),
         &sink,
         StreamGroup::Terminal,
     );
     assert_eq!(
-        run_streamed(spec, until_end_of_output(), &never).expect("cat runs"),
+        run_streamed(spec, until_end_of_output(), &never).expect("probe runs"),
         StreamOutcome::Exited(Exit::Code(0))
     );
-    let stat = String::from_utf8(sink.bytes()).expect("utf-8 stat");
-    let (_, after_name) = stat.rsplit_once(')').expect("stat names the command");
-    let fields: Vec<&str> = after_name.split_whitespace().collect();
-    let pid: i32 = stat
-        .split_whitespace()
-        .next()
-        .expect("pid")
-        .parse()
-        .expect("pid");
-    let group: i32 = fields.get(2).expect("pgrp").parse().expect("pgrp");
-    assert_ne!(group, own_group(), "{stat}");
+    let report = String::from_utf8(sink.bytes()).expect("utf-8 report");
+    let (pid, group) = report.trim_end().split_once(' ').expect("pid and group");
+    assert_ne!(group, own_group().to_string(), "{report}");
     if !terminal_foreground() {
-        assert_eq!(group, pid, "{stat}");
+        assert_eq!(group, pid, "{report}");
         // LCOV_EXCL_START - reason: failure-only arm or message, never evaluated when the test passes, issue: 8104
     }
     // LCOV_EXCL_STOP - reason: end of excluded branch, issue: 8104
 }
 
-#[cfg(unix)]
 #[test]
 fn streamed_null_stdin_reads_end_of_file() {
     let _fork = dx_testing::forking();
@@ -208,20 +194,16 @@ fn streamed_null_stdin_reads_end_of_file() {
     let sink = Sink::default();
     let mut spec = streamed(
         scratch.path(),
-        vec![
-            "/bin/sh".into(),
-            "-c".into(),
-            "read line; echo \"read=$?\"".into(),
-        ],
+        probe_argv(&["--count-stdin"]),
         &sink,
         StreamGroup::Owned,
     );
     spec.stdin = StreamStdin::Null;
     assert_eq!(
-        run_streamed(spec, until_end_of_output(), &never).expect("shell runs"),
+        run_streamed(spec, until_end_of_output(), &never).expect("probe runs"),
         StreamOutcome::Exited(Exit::Code(0))
     );
-    assert_eq!(sink.bytes(), b"read=1\n");
+    assert_eq!(sink.bytes(), b"0\n");
 }
 
 #[test]

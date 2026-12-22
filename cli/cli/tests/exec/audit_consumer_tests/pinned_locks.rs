@@ -1,6 +1,6 @@
 use super::{
-    NO_ADVISORIES, assert_unassessed, clean_runner, consumer_harness, findings, manifest_of, named,
-    package_licenses, results_complete, run_with,
+    NO_ADVISORIES, assert_unassessed, clean_runner, consumer_harness, error_event, findings,
+    manifest_of, named, package_licenses, results_complete, run_with,
 };
 use crate::audit_live_tests::write_advisory;
 use crate::test_support::Harness;
@@ -130,32 +130,79 @@ fn opam_module() -> String {
 
 #[test]
 fn consumer_opam_set_reads_its_opam_locked_and_the_opam_snapshot() {
-    let harness = consumer_harness("opam-vuln", &opam_module(), false);
-    harness.write_source("apps/ml/ocaml_app.opam", "opam-version: \"2.0\"\n");
-    harness.write_source(
-        &format!("apps/ml/{}", named(Ecosystem::Opam, ".json")),
+    for lock in [
         r#"{"ecosystem": "opam", "inputs": {"ocaml_app.opam": "00", "ocaml_app.opam.locked": "11"}, "packages": []}"#,
-    );
-    harness.write_source(
-        "apps/ml/ocaml_app.opam.locked",
-        "opam-version: \"2.0\"\ndepends: [\n  \"astring\" {= \"0.8.5\"}\n]\n",
-    );
-    write_advisory(&harness, "opam", OPAM_ADVISORY);
-    let runner = clean_runner();
-    let (code, out, err) = run_with(
-        &["security", "--output=json", "ocaml_app"],
-        &runner,
-        &harness,
-    );
-    assert_eq!(code, 1i32, "{out}{err}");
-    assert_eq!(
-        findings(&out),
-        [(
-            "vuln/OSV-OPAM-0001".to_owned(),
-            "apps/ml/ocaml_app.opam.locked".to_owned()
-        )],
-        "{out}"
-    );
+        "<<<<<<< HEAD\n",
+    ] {
+        let harness = consumer_harness("opam-vuln", &opam_module(), false);
+        harness.write_source("apps/ml/ocaml_app.opam", "opam-version: \"2.0\"\n");
+        harness.write_source(
+            &format!("apps/ml/{}", named(Ecosystem::Opam, ".json")),
+            lock,
+        );
+        harness.write_source(
+            "apps/ml/ocaml_app.opam.locked",
+            "opam-version: \"2.0\"\ndepends: [\n  \"astring\" {= \"0.8.5\"}\n]\n",
+        );
+        write_advisory(&harness, "opam", OPAM_ADVISORY);
+        let runner = clean_runner();
+        let (code, out, err) = run_with(
+            &["security", "--output=json", "ocaml_app"],
+            &runner,
+            &harness,
+        );
+        assert_eq!(code, 1i32, "{lock}: {out}{err}");
+        assert_eq!(
+            findings(&out),
+            [(
+                "vuln/OSV-OPAM-0001".to_owned(),
+                "apps/ml/ocaml_app.opam.locked".to_owned()
+            )],
+            "{lock}: {out}"
+        );
+    }
+}
+
+#[test]
+fn consumer_opam_set_without_an_opam_locked_file_fails_in_both_families() {
+    let cases: [(&[&str], &str); 3] = [
+        (&["ocaml_app.opam"], "ocaml_app.opam.locked"),
+        (
+            &["ocaml_app.opam", "ocaml_app.opam.locked", "ocaml_lib.opam"],
+            "ocaml_lib.opam.locked",
+        ),
+        (&[], "*.opam.locked"),
+    ];
+    for (sources, missing) in cases {
+        let harness = consumer_harness("opam-unlocked", &opam_module(), false);
+        harness.write_source(
+            &format!("apps/ml/{}", named(Ecosystem::Opam, ".json")),
+            r#"{"ecosystem": "opam", "packages": []}"#,
+        );
+        for name in sources {
+            harness.write_source(
+                &format!("apps/ml/{name}"),
+                "opam-version: \"2.0\"\ndepends: [\n]\n",
+            );
+        }
+        write_advisory(&harness, "opam", OPAM_ADVISORY);
+        let runner = clean_runner();
+        for family in ["security", "license"] {
+            let (code, out, err) =
+                run_with(&[family, "--output=json", "ocaml_app"], &runner, &harness);
+            assert_ne!(code, 0i32, "{sources:?}: {out}{err}");
+            assert_eq!(
+                error_event(&out),
+                (
+                    "audit_failed".to_owned(),
+                    format!(
+                        "audit {family}: failed to assess ocaml_app: could not read apps/ml/{missing}: no such file"
+                    )
+                ),
+                "{sources:?}: {out}"
+            );
+        }
+    }
 }
 
 #[test]

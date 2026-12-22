@@ -12,14 +12,8 @@ HUB_NAME = "dx_ocaml_toolchains"
 EXEC_TOOLCHAIN_TYPE = str(Label("//ocaml:exec_toolchain_type"))
 
 EMITTERS = {
-    "sys": struct(
-        exec_compatible_with = [],
-        target_compatible_with = [str(Label("//ocaml/private/toolchain/platform/executor:sys"))],
-    ),
-    "vm": struct(
-        exec_compatible_with = [],
-        target_compatible_with = [str(Label("//ocaml/private/toolchain/platform/executor:vm"))],
-    ),
+    "sys": [str(Label("//ocaml/private/toolchain:emitter_sys"))],
+    "vm": [str(Label("//ocaml/private/toolchain:emitter_vm"))],
 }
 
 EMPTY_DEFAULT_ALIASES = ["stdlib_cmis"]

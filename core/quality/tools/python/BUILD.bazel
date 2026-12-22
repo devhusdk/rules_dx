@@ -50,6 +50,7 @@ py_binary(
 
 py_unittest_test(
     name = "rst2html_main_test",
+    size = "small",
     srcs = [
         "rst2html_main.py",
         "rst2html_main_test.py",
@@ -155,6 +156,7 @@ py_binary(
 
 py_unittest_test(
     name = "check_jsonschema_main_test",
+    size = "small",
     srcs = [
         "check_jsonschema_main.py",
         "check_jsonschema_main_test.py",

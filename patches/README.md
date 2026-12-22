@@ -280,7 +280,7 @@ rules_dx applies these patches in its own repository rules, so consumers get the
 
 ## julia
 
-`MODULE.bazel` patches the Julia 1.13.4 source archive for `//julia/private/runtime:libjulia_internal`: `deterministic_objectid.patch` gives a mutable object outside any image an `objectid` from a counter while Julia writes an image and drops that id when the collector frees the object. `deterministic_image_fields.patch` takes a module's `build_id` from creation order, name and parent while Julia writes an image, zeroes the padding of a new `Core.Binding`, and keeps inference timings out of the image.
+`MODULE.bazel` patches the Julia 1.13.4 source archive for `//julia/private/runtime:libjulia_internal`: `deterministic_objectid.patch` gives a mutable object outside any image an `objectid` from a counter while Julia writes an image and drops that id when the collector frees the object. `deterministic_image_fields.patch` takes a module's `build_id` from creation order, name and parent while Julia writes an image, zeroes the padding of a new `Core.Binding`, and keeps inference timings out of the image. `dead_nbits_stores.patch` removes assignments to a parameter that the half and bfloat intrinsics never read again, which GCC warns about once per intrinsic. `nonnull_for_analyzer.patch` leaves `JL_NONNULL` empty outside the Clang static analyzer, like the other annotations in that header. With it, clang warned about each pointer in `julia.h` without a nullability annotation, over 1,000 times per file.
 
 ## kcov
 

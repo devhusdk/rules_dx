@@ -13,7 +13,7 @@ The job lists and steps live in the YAML; this table says when each workflow run
 | `dx-update.yml` | dispatch (from `audit.yml` daily) | Opens dependency update pull requests that auto-merge once CI is green. |
 | `release.yml` | dispatch | Builds and uploads a release through `release-cells.yml` and `release-tools.yml`. |
 | `release-consumer.yml` | release published, dispatch | Checks the published archives on every host. |
-| `docs.yml` | push to `main` that touches the docs or a documented crate | Calls `reusable-docs.yml` with `publish: true`, which checks the book and deploys it to Pages. |
+| `docs.yml` | push to `main` that touches the docs, the command definitions or a documented crate | Calls `reusable-docs.yml` with `publish: true`, which checks the book and deploys it to Pages. |
 | `comment-command.yml` | issue or pull request comment | Runs the slash commands. |
 | `release-cells.yml`, `release-tools.yml` | called by `release.yml` | One archive per release cell; the tool binaries. |
 | `reusable-consumer.yml`, `reusable-release.yml`, `reusable-docs.yml` | called by consumers | The [consumer contract](../../docs/github-ci.md). |

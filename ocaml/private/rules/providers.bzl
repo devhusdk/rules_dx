@@ -116,8 +116,9 @@ OCamlLibraryInfo = provider(
     fields = {
         "name": "The library name.",
         "manifest": "depset of the library's own modules, unarchived.",
+        "ofiles": "depset of the .o files of the library's own .cmx files.",
     },
-    init = _defaults({"name": None, "manifest": []}),
+    init = _defaults({"name": None, "manifest": [], "ofiles": []}),
 )[0]
 
 OCamlModuleInfo = provider(
@@ -131,10 +132,11 @@ OCamlModuleInfo = provider(
         "cmi": "The .cmi file.",
         "cmti": "The .cmti file.",
         "struct": "The .cmo or .cmx file.",
+        "ofile": "The .o file of a .cmx file.",
         "cmt": "The .cmt file.",
         "xmo": "Whether cross-module optimisation is on.",
     },
-    init = _defaults({key: None for key in ["modname", "label_name", "namespaced", "ns_resolver", "mlsrc", "cmi", "cmti", "struct", "cmt", "xmo"]}),
+    init = _defaults({key: None for key in ["modname", "label_name", "namespaced", "ns_resolver", "mlsrc", "cmi", "cmti", "struct", "ofile", "cmt", "xmo"]}),
 )[0]
 
 OCamlNsResolverInfo = provider(

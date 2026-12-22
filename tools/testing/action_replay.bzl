@@ -7,21 +7,32 @@ load("//rust:defs.bzl", "rust_test")
 
 visibility("private")
 
-_ReplayInfo = provider(
+ReplayInfo = provider(
     doc = "Spawn actions an aspect collected.",
     fields = {
         "actions": "Depset of structs of an action's mnemonic, its JSON record and the depset of files it reads and writes.",
+        "tool_runfiles": "Runfiles of the executables in the attributes of the visited rules whose runfiles trees an action reads.",
+        "tools": "Depset of structs of the runfiles path of such an executable and the tuple of runfiles paths in its tree.",
     },
 )
 
 _PARAM_FILES = {
+    "CargoBuildScriptRun": {"head": "options", "prefix": "--cargo_manifest_args=@", "tail": 0},
     "JavaDeployJar": {"head": 0, "prefix": "@", "tail": 0},
     "JavaLauncherMaker": {"head": 1, "prefix": "", "tail": 1},
 }
 
-_EDGES = ["actual", "binary", "deps", "upstream"]
+_EDGES = ["actual", "binary", "data", "deps", "embed", "exports", "implementation_deps", "runtime_deps", "srcs", "upstream"]
 
-_STAGED = "_replay_files"
+STAGED = "_replay_files"
+
+def _param_file(action):
+    """Returns how Bazel splits the arguments of action around its param file, or None."""
+    spec = _PARAM_FILES.get(action.mnemonic)
+    if spec == None or spec["head"] != "options":
+        return spec
+    values = [i for i, arg in enumerate(action.argv[1:]) if not arg.startswith("--")]
+    return dict(spec, head = values[0] if values else len(action.argv) - 1)
 
 def _is_runfiles_tree(file):
     """Returns whether file is the runfiles tree of a tool."""
@@ -33,9 +44,38 @@ def _action_inputs(target, action):
         return depset(transitive = [action.inputs, target[CcInfo].compilation_context.headers])
     return action.inputs
 
+def replay_tool(ctx, tool):
+    """Returns the struct of ReplayInfo.tools for the executable of the target tool."""
+    runfiles = tool[DefaultInfo].default_runfiles
+    return struct(
+        name = runfiles_path(ctx.workspace_name, tool[DefaultInfo].files_to_run.executable.short_path),
+        paths = tuple(
+            [runfiles_path(ctx.workspace_name, f.short_path) for f in runfiles.files.to_list()] +
+            [ctx.workspace_name + "/" + link.path for link in runfiles.symlinks.to_list()] +
+            [link.path for link in runfiles.root_symlinks.to_list()],
+        ),
+    )
+
+def _targets(value):
+    """Returns the targets in the value of a label or label list attribute."""
+    return [item for item in (value if type(value) == "list" else [value]) if type(item) == "Target"]
+
+def _rule_tools(ctx, trees):
+    """Returns the targets in the attributes of the visited rule whose executables have one of the runfiles trees."""
+    tools = {}
+    for attr in dir(ctx.rule.attr) if trees else []:
+        for tool in _targets(getattr(ctx.rule.attr, attr)):
+            files_to_run = tool[DefaultInfo].files_to_run if DefaultInfo in tool else None
+            if files_to_run and files_to_run.executable:
+                name = runfiles_path(ctx.workspace_name, files_to_run.executable.short_path)
+                if name in trees:
+                    tools[name] = tool
+    return tools.values()
+
 def _replay_aspect_impl(target, ctx):
     """Collects the spawn actions of target and its deps."""
     records = []
+    read_trees = {}
     for action in target.actions:
         if action.argv == None:
             continue
@@ -43,9 +83,10 @@ def _replay_aspect_impl(target, ctx):
         inputs = action_inputs.to_list()
         trees = [runfiles_path(ctx.workspace_name, f.short_path)[:-len(".runfiles")] for f in inputs if _is_runfiles_tree(f)]
         inputs = [f for f in inputs if not _is_runfiles_tree(f)]
+        read_trees.update({tree: True for tree in trees})
         outputs = action.outputs.to_list()
         records.append(struct(
-            files = depset(inputs + [f for f in outputs if not f.is_directory]),
+            files = depset(inputs + outputs),
             mnemonic = action.mnemonic,
             record = json.encode({
                 "argv": action.argv,
@@ -54,57 +95,50 @@ def _replay_aspect_impl(target, ctx):
                 "label": str(target.label),
                 "mnemonic": action.mnemonic,
                 "outputs": [[f.path, f.is_directory] for f in outputs],
-                "param_file": _PARAM_FILES.get(action.mnemonic),
+                "param_file": _param_file(action),
                 "runfiles_trees": trees,
             }),
         ))
     deps = []
     for attr in _EDGES:
-        value = getattr(ctx.rule.attr, attr, None)
-        for dep in value if type(value) == "list" else [value]:
-            if dep != None and _ReplayInfo in dep:
-                deps.append(dep[_ReplayInfo])
-    return [_ReplayInfo(
+        for dep in _targets(getattr(ctx.rule.attr, attr, None)):
+            if ReplayInfo in dep:
+                deps.append(dep[ReplayInfo])
+    tools = _rule_tools(ctx, read_trees)
+    return [ReplayInfo(
         actions = depset(records, transitive = [dep.actions for dep in deps]),
+        tool_runfiles = ctx.runfiles().merge_all([tool[DefaultInfo].default_runfiles for tool in tools] + [dep.tool_runfiles for dep in deps]),
+        tools = depset([replay_tool(ctx, tool) for tool in tools], transitive = [dep.tools for dep in deps]),
     )]
 
-_replay_aspect = aspect(
+replay_aspect = aspect(
     implementation = _replay_aspect_impl,
     doc = "Collects the spawn actions of a target and its deps.",
     attr_aspects = _EDGES,
 )
 
-def _skip_reason(record, tools, relocated):
+def skip_reason(record, tools):
     """Returns why the action cannot be replayed, or an empty string."""
     if any([tree not in tools for tree in record["runfiles_trees"]]):
         return "runfiles tree of a tool missing from tools"
-    if not relocated and any([out[1] for out in record["outputs"]]):
-        return "tree artifact output"
     return ""
 
 def _action_replay_impl(ctx):
     """Writes the replay manifest and carries every action input and output."""
     collected = [
         action
-        for action in depset(transitive = [target[_ReplayInfo].actions for target in ctx.attr.targets]).to_list()
+        for action in depset(transitive = [target[ReplayInfo].actions for target in ctx.attr.targets]).to_list()
         if not ctx.attr.mnemonics or action.mnemonic in ctx.attr.mnemonics
     ]
-    tools = {}
-    tool_runfiles = [ctx.runfiles()]
-    for tool in ctx.attr.tools:
-        executable = tool[DefaultInfo].files_to_run.executable
-        runfiles = tool[DefaultInfo].default_runfiles
-        tools[runfiles_path(ctx.workspace_name, executable.short_path)] = (
-            [runfiles_path(ctx.workspace_name, f.short_path) for f in runfiles.files.to_list()] +
-            [ctx.workspace_name + "/" + link.path for link in runfiles.symlinks.to_list()] +
-            [link.path for link in runfiles.root_symlinks.to_list()]
-        )
-        tool_runfiles.append(runfiles)
+    infos = [target[ReplayInfo] for target in ctx.attr.targets]
+    listed = [replay_tool(ctx, tool) for tool in ctx.attr.tools]
+    tools = {tool.name: tool.paths for tool in depset(listed, transitive = [info.tools for info in infos]).to_list()}
+    tool_runfiles = [info.tool_runfiles for info in infos] + [tool[DefaultInfo].default_runfiles for tool in ctx.attr.tools]
     replay = []
     skipped = []
     for action in collected:
         record = json.decode(action.record)
-        reason = _skip_reason(record, tools, ctx.attr.relocated)
+        reason = skip_reason(record, tools)
         if reason:
             skipped.append({"label": record["label"], "mnemonic": record["mnemonic"], "output": record["outputs"][0][0] if record["outputs"] else "", "reason": reason})
         else:
@@ -114,10 +148,10 @@ def _action_replay_impl(ctx):
         "actions": replay,
         "relocated": ctx.attr.relocated,
         "skipped": skipped,
-        "staged": ctx.workspace_name + "/" + _STAGED,
+        "staged": ctx.workspace_name + "/" + STAGED,
         "tools": tools,
     }))
-    staged = {_STAGED + "/" + f.path: f for f in depset(transitive = [action.files for action in collected]).to_list()}
+    staged = {STAGED + "/" + f.path: f for f in depset(transitive = [action.files for action in collected]).to_list()}
     return [DefaultInfo(
         files = depset([manifest]),
         runfiles = ctx.runfiles(files = [manifest], symlinks = staged).merge_all(tool_runfiles),
@@ -131,7 +165,7 @@ _action_replay = rule(
             doc = "Mnemonics of the actions to replay, every action when empty.",
         ),
         "targets": attr.label_list(
-            aspects = [_replay_aspect],
+            aspects = [replay_aspect],
             cfg = no_coverage_transition,
             mandatory = True,
             doc = "Targets whose spawn actions are replayed, built without coverage because gcov objects embed the absolute path of their .gcda file.",
@@ -163,15 +197,10 @@ def action_replay_test(name, targets, mnemonics = [], relocated = False, tools =
         data = [":" + name + "_actions"],
         env = {"DX_REPLAY_MANIFEST": "$(rootpath :%s_actions)" % name},
         deps = [
-            Label("//cli/os_sys_core:dx_os_sys_core"),
-            Label("//cli/process_core:dx_process_core"),
             Label("//cli/test_scratch:dx_test_scratch"),
-            Label("//cli/test_wait:dx_test_wait"),
             Label("//tools/testing:dx_testing"),
+            Label("//tools/testing/action_replay:dx_testing_action_replay"),
             Label("@dx_crates//serde_json"),
-        ] + select({
-            Label("@platforms//os:macos"): [Label("//apple/private/tools/ops")],
-            "//conditions:default": [],
-        }),
+        ],
         **kwargs,
     )

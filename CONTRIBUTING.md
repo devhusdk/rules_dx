@@ -175,7 +175,7 @@ Without a key, leave `--config=bb` and `--config=ci` off. With a key, `dx` alrea
 bazel run //tools/new_language -- <lang> [title]
 ```
 
-It creates `<lang>/` with `defs.bzl`, `extensions.bzl`, `BUILD.bazel`, `lang.json`, `pins.json`, `private/` and `tests/`. Fill in `lang.json` and add the language to `tools/docs/languages/pages.bzl`. If `lang.json` lists `unsupported` platforms, add `lang_unsupported(name = "<lang>_unsupported")` to `core/platforms/BUILD.bazel` and the language to `UNSUPPORTED_CONSTRAINTS` in `core/platforms/unsupported.bzl`. The build generates the list dx reads.
+It creates `<lang>/` with `defs.bzl`, `extensions.bzl`, `BUILD.bazel`, `lang.json`, `pins.json`, `private/` and `tests/`. Fill in `lang.json` and add the language to `tools/docs/languages/pages.bzl`. If it does not run on a platform, give the reason under `unsupported` in `lang.json`, or `"unknown"` when nobody has found it yet. Pass `unsupported = "<lang>"` to the helper in `core/cells.bzl` or `core/platform_support.bzl` that makes the targets incompatible, and dx shows the reason.
 
 ## Bump a Bazel module
 

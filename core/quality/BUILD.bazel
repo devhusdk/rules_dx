@@ -1,9 +1,10 @@
 # gazelle:ignore
 load("@bazel_lib//lib:write_source_files.bzl", "write_source_files")
-load("//rust:defs.bzl", "rust_binary", "rust_test")
+load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load(":fixtures.bzl", "real_source_target")
 load(":native_config.bzl", "dx_tool_config")
+load(":unsupported_rs.bzl", "unsupported_rs")
 
 package(default_visibility = ["//:__subpackages__"])
 
@@ -75,6 +76,16 @@ rust_binary(
         "//core/quality/result:quality_result",
         "//tools/testing:dx_testing",
     ],
+)
+
+unsupported_rs(name = "unsupported_rs")
+
+rust_library(
+    name = "dx_unsupported",
+    srcs = [":unsupported_rs"],
+    crate_name = "dx_unsupported",
+    crate_root = ":unsupported_rs",
+    visibility = ["//cli/exec_reports:__pkg__"],
 )
 
 dx_tool_config(
@@ -176,6 +187,7 @@ real_source_target(
         "tools_tests.bzl",
         "unavailable_tool.bzl",
         "unset_upstream_tests.bzl",
+        "unsupported_rs.bzl",
     ],
     tags = ["corpus"],
 )

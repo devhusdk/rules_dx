@@ -47,7 +47,10 @@ java_binary(
     name = "pmd",
     jvm_flags = LINT_JVM_FLAGS,
     main_class = "net.sourceforge.pmd.cli.PmdCli",
-    runtime_deps = ["@jvm_pmd_dist//:lib"],
+    runtime_deps = [
+        "@dx_pmd//:net_sourceforge_pmd_pmd_cli",
+        "@dx_pmd//:net_sourceforge_pmd_pmd_java",
+    ],
 )
 
 java_binary(

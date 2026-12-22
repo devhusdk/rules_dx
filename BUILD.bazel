@@ -27,6 +27,7 @@ load("//tools/testing:module_srcs.bzl", "module_srcs")
 # gazelle:dx_external maven java/private/deps/scala3_test/maven_install.json dx_scala3_test
 # gazelle:dx_external maven java/private/deps/scalafix/maven_install.json dx_scalafix
 # gazelle:dx_external maven java/private/deps/dokka/maven_install.json dx_dokka
+# gazelle:dx_external maven java/private/deps/pmd/maven_install.json dx_pmd
 # gazelle:exclude gazelle/rust/testdata
 # gazelle:exclude go/tests/fixtures/gotype
 # gazelle:exclude go/private/tools/modfmt

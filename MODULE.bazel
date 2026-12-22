@@ -861,7 +861,21 @@ maven_tools.install(
         "https://repo1.maven.org/maven2",
     ],
 )
-use_repo(maven_tools, "dx_dokka", "dx_scalafix")
+maven_tools.from_toml(
+    name = "dx_pmd",
+    libs_versions_toml = "//java/private/deps:pmd/libs.versions.toml",
+)
+maven_tools.install(
+    name = "dx_pmd",
+    excluded_artifacts = ["net.sourceforge.pmd:pmd-designer"],
+    fail_if_repin_required = True,
+    lock_file = "//java/private/deps:pmd/maven_install.json",
+    repositories = [
+        "https://maven-central.storage-download.googleapis.com/maven2",
+        "https://repo1.maven.org/maven2",
+    ],
+)
+use_repo(maven_tools, "dx_dokka", "dx_pmd", "dx_scalafix")
 
 osx = use_extension("@llvm//extensions:osx.bzl", "osx")
 osx.frameworks(names = [
@@ -4087,7 +4101,6 @@ use_repo(
     "jvm_google_java_format",
     "jvm_ktfmt",
     "jvm_pkl_lsp",
-    "jvm_pmd_dist",
     "jvm_spotbugs_dist",
     "jvm_tree_sitter",
     "jvm_tree_sitter_pkl",

@@ -598,12 +598,10 @@ let run (context: Context) (scratch: string) =
 
     let dll = Path.GetFullPath context.Dll
     let xml = Path.GetFullPath context.Xml
-    let depRefs = context.DepRefs |> List.map Path.GetFullPath
+    let refDirs = context.DepRefs |> List.map (Path.GetFullPath >> Path.GetDirectoryName) |> List.distinct
     let root = Path.GetFullPath scratch
     let temp = Path.Combine(root, "tmp")
-    let refs = Path.Combine(root, "refs")
     Directory.CreateDirectory temp |> ignore
-    Directory.CreateDirectory refs |> ignore
 
     for name in [ "TMPDIR"; "TEMP"; "TMP" ] do
         Environment.SetEnvironmentVariable(name, temp)
@@ -611,14 +609,11 @@ let run (context: Context) (scratch: string) =
     Environment.SetEnvironmentVariable("DOTNET_CLI_HOME", Path.Combine(root, "home"))
     Directory.SetCurrentDirectory root
 
-    for file in depRefs do
-        File.Copy(file, Path.Combine(refs, Path.GetFileName file), true)
-
     let errors = List<string>()
     let input = { ApiDocInput.FromFile(dll, publicOnly = true) with XmlFile = Some xml }
 
     let model =
-        ApiDocs.GenerateModel([ input ], context.Assembly, [], libDirs = [ refs ], onError = (fun message -> errors.Add message))
+        ApiDocs.GenerateModel([ input ], context.Assembly, [], libDirs = refDirs, onError = (fun message -> errors.Add message))
 
     if errors.Count > 0 then
         fail ("FSharp.Formatting reported errors:\n" + String.Join("\n", errors))

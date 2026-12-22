@@ -1,6 +1,7 @@
 mod cargo_locks;
 mod image_findings;
 mod license_sets;
+mod no_hubs;
 mod npm_locks;
 mod pinned_locks;
 mod python_findings;

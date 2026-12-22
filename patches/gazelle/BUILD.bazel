@@ -6,6 +6,11 @@ exports_files(glob(
     allow_empty = True,
 ))
 
+test_suite(
+    name = "read_by_label_test",
+    tests = ["@gazelle//tests/bzlmod/read_by_label:read_by_label_test"],
+)
+
 real_source_target(
     name = "corpus_starlark",
     starlark_srcs = ["BUILD.bazel"],

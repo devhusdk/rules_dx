@@ -11,7 +11,7 @@ def dx_tiny_resources(_os_name, _inputs_size):
     return {"cpu": 0.25, "memory": 64}
 
 def dx_light_resources(_os_name, _inputs_size):
-    """Resource set for actions whose heaviest tool is a native binary, JVM, .NET or node script measured below 166 MB in about 3 s."""
+    """Resource set for actions whose heaviest tool is a native binary, JVM, .NET or node script measured up to 182 MB in about 3 s."""
     return {"cpu": 0.5, "memory": 208}
 
 def dx_medium_resources(_os_name, _inputs_size):

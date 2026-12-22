@@ -1320,13 +1320,11 @@ quality_family(
 
 quality_family(
     name = "tool_override_dart_family",
-    disabled = [
-        "audit",
-        "typecheck",
-    ],
+    disabled = ["audit"],
     family_id = "dart",
     format = ["dart"],
     lint = ["dart"],
+    typecheck = ["dart"],
 )
 
 quality_family(
@@ -1783,6 +1781,7 @@ quality_exec_key_workspace_test(
 
 quality_typecheck_runner_test(
     name = "quality_typecheck_runner_test",
+    size = "small",
     target_under_test = "//core/quality/tests/fixtures/consumer_policy:clean_toml",
 )
 

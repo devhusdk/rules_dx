@@ -29,6 +29,7 @@ fn main() -> ExitCode {
         args: Vec::new(),
         csv: None,
         empty: "no bench lines in the output",
+        env: Vec::new(),
         parse,
     })
 }

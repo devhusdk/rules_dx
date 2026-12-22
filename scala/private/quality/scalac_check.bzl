@@ -153,9 +153,8 @@ def _scalac_check(target, ctx, attrs):
         return []
     guards = _SCALA3_GUARDS + SCALA3_STRICT_FLAGS if jars.scala3 else _SCALA2_GUARDS + SCALA2_STRICT_FLAGS
     wart_jars, wart_files = _wartremover(ctx, toolchain.scala_version, jars.scala3)
-    options = guards + list(toolchain.scalacopts) + list(getattr(attrs, "scalacopts", []))
-
-    options = [o for o in options if not o.startswith("-P:semanticdb:")]
+    own = [o for o in list(toolchain.scalacopts) + list(getattr(attrs, "scalacopts", [])) if not o.startswith("-P:semanticdb:")]
+    options = [guard for guard in guards if guard not in own] + own
 
     if not jars.scala3:
         options.append("-Wconf:cat=unused:w")

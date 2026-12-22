@@ -1,7 +1,6 @@
 """The Erlang/OTP toolchain hub and cell repository names."""
 
 load("//core:cell_archive.bzl", "cell_repo")
-load("//core:jammy_runtime.bzl", "jammy_closure")
 load(":pins.bzl", "CELLS")
 
 visibility(["//erlang/tests"])
@@ -18,7 +17,7 @@ _HUB_NIF = """cc_library(
 def otp_pin(cell):
     """Returns the JSON of one OTP cell and its runtime closure, as otp_repo reads it."""
     info = CELLS[cell]
-    return json.encode({field: getattr(info, field) for field in dir(info)} | {"runtime": jammy_closure(info.runtime)})
+    return json.encode({field: getattr(info, field) for field in dir(info)})
 
 def nif_header_cases(cells):
     """Returns the hub select cases that map each target cell to its erl_nif header library."""

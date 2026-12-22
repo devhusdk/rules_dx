@@ -2785,26 +2785,6 @@ LANGS = json.decode("""{
     "toolchains": {
       "extra": [
         {
-          "name": "profile",
-          "side": "both",
-          "target": "@dx_ocaml_toolchains__{os}_{cpu}//:{emitter}_profile",
-          "type": "@rules_dx//ocaml:profile_toolchain_type",
-          "variants": {
-            "emitter": {
-              "sys": {
-                "constraints": [
-                  "@rules_dx//ocaml/private/toolchain/platform/executor:sys"
-                ]
-              },
-              "vm": {
-                "constraints": [
-                  "@rules_dx//ocaml/private/toolchain/platform/executor:vm"
-                ]
-              }
-            }
-          }
-        },
-        {
           "name": "vm",
           "side": "exec",
           "target": "@dx_ocaml_toolchains__{os}_{cpu}//:vm",
@@ -2822,13 +2802,13 @@ LANGS = json.decode("""{
       "variants": {
         "emitter": {
           "sys": {
-            "constraints": [
-              "@rules_dx//ocaml/private/toolchain/platform/executor:sys"
+            "target_settings": [
+              "@rules_dx//ocaml/private/toolchain:emitter_sys"
             ]
           },
           "vm": {
-            "constraints": [
-              "@rules_dx//ocaml/private/toolchain/platform/executor:vm"
+            "target_settings": [
+              "@rules_dx//ocaml/private/toolchain:emitter_vm"
             ]
           }
         }

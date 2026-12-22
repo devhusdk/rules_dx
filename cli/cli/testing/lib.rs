@@ -516,13 +516,16 @@ impl<C: Cli> Harness<C> {
         ProbeRun {
             argv,
             code,
+            err: String::new(),
             out: String::new(),
         }
     }
 
     pub fn probe_with(&self, inv: &Invocation, codes: &[Option<i32>]) -> ProbeRun {
         let mut out = Vec::new();
-        let mut run = self.probe_streams(inv, codes, &mut out, &mut Vec::new());
+        let mut err = Vec::new();
+        let mut run = self.probe_streams(inv, codes, &mut out, &mut err);
+        run.err = String::from_utf8(err).expect("stderr");
         run.out = String::from_utf8(out).expect("stdout");
         run
     }
@@ -823,6 +826,7 @@ impl<C: Cli> Harness<C> {
 pub struct ProbeRun {
     pub argv: Vec<Vec<String>>,
     pub code: i32,
+    pub err: String,
     pub out: String,
 }
 

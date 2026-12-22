@@ -29,7 +29,7 @@ cc_test(
 
 ocaml_module(
     name = "stub_binding",
-    cc_deps = {":stub": "static"},
+    cc_deps = [":stub"],
     struct = "stub_binding.ml",
 )
 

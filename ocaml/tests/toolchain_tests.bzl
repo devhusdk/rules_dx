@@ -4,7 +4,7 @@ load("//core/modules:langs.bzl", "LANGS")
 load("//core/testing:build_text.bzl", "build_targets")
 load("//core/testing:defs.bzl", "expect_contains", "expect_equal", "load_tests")
 load("//ocaml/private/toolchain:archives.bzl", "conda_stem", "decode_packages", "placeholder_files", "relative_prefix", "softlink_paths")
-load("//ocaml/private/toolchain:ocaml.bzl", "native_cc_env", "toolchain_fields")
+load("//ocaml/private/toolchain:ocaml.bzl", "native_cc_env")
 load("//ocaml/private/toolchain:opam.bzl", "pick_annotation")
 load("//ocaml/private/toolchain:pins.bzl", "OCAML_CELLS", "OCAML_VERSION")
 load("//ocaml/private/toolchain:repos.bzl", "dist_repository_name", "dune_package_build", "hub_build")
@@ -109,7 +109,6 @@ def _checks():
         expect_equal("crowbar default", [str(pick_annotation("crowbar", {}).build_file), pick_annotation("crowbar", {}).strip_prefix], [str(Label("//ocaml/private:crowbar.BUILD.bazel")), ""]),
         expect_equal("consumer annotation replaces the default", pick_annotation("crowbar", {"crowbar": struct(build_file = "x", library = "", strip_prefix = "")}).build_file, "x"),
         expect_equal("unknown package has no annotation", pick_annotation("astring", {}), None),
-        expect_equal("toolchain fields gain extras", toolchain_fields(struct(a = 1), {"b": 2}), {"a": 1, "b": 2}),
     ]
 
 ocaml_metadata_tests = load_tests(_checks)

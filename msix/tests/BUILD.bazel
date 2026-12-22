@@ -1,4 +1,5 @@
 load("//cc:defs.bzl", "cc_binary")
+load("//core:cells.bzl", "unsupported")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//core/testing:gate_test.bzl", "gate_probe")
 load("//msix:defs.bzl", "msix_package", "msix_sign")
@@ -291,7 +292,7 @@ gate_probe(
 
 no_windows_exec_test(
     name = "no_windows_exec_incompatible",
-    expected = ["@@platforms//:incompatible"],
+    expected = unsupported("msix"),
     target_under_test = ":windows_only",
 )
 

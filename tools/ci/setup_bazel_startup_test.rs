@@ -319,9 +319,11 @@ mod tests {
             building,
             [
                 ".github/workflows/ci.yml check",
-                ".github/workflows/dx-update.yml update",
+                ".github/workflows/ci.yml check-update",
+                ".github/workflows/dx-update.yml build",
                 ".github/workflows/evidence.yml evidence",
-                ".github/workflows/lock-refresh.yml refresh",
+                ".github/workflows/lock-refresh.yml build",
+                ".github/workflows/tested-merge-round.yml check",
             ],
             "only these jobs run dx from PATH; the rest run their tools through bazel"
         );

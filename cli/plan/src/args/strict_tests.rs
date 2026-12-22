@@ -124,6 +124,29 @@ fn a_repeated_flag_keeps_its_last_value() {
 }
 
 #[test]
+fn every_switch_may_be_repeated() {
+    let grammar = super::super::grammar::cli_command();
+    for sub in grammar.get_subcommands() {
+        let name = sub.get_name();
+        for long in sub
+            .get_arguments()
+            .filter(|arg| matches!(arg.get_action(), clap::ArgAction::SetTrue))
+            .filter_map(clap::Arg::get_long)
+        {
+            let flag = format!("--{long}");
+            let repeated = grammar
+                .clone()
+                .try_get_matches_from(["dx", name, &flag, &flag]);
+            assert!(
+                !repeated
+                    .is_err_and(|error| error.kind() == clap::error::ErrorKind::ArgumentConflict),
+                "dx {name} {flag} {flag}"
+            );
+        }
+    }
+}
+
+#[test]
 fn the_grammar_and_the_registry_agree_on_output() {
     use super::super::Command;
     use clap::ValueEnum as _;

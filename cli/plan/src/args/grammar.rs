@@ -190,6 +190,7 @@ pub(crate) struct Flags {
     pub disk: bool,
     pub download_age: Option<u32>,
     pub expires: Option<String>,
+    pub export: Option<String>,
     pub expunge: bool,
     pub fail_on: Option<String>,
     pub files: bool,
@@ -593,7 +594,7 @@ flag_group! {
 
 flag_group! {
     NoGenerateFlag, {
-        #[arg(long = "no-generate", help = "Write the files and the rules_dx patches, but skip the generate that `dx init --apply` ends with")]
+        #[arg(long = "no-generate", overrides_with = "no_generate", help = "Write the files and the rules_dx patches, but skip the generate that `dx init --apply` ends with")]
         no_generate: bool,
     }
 }
@@ -783,6 +784,19 @@ flag_group! {
             help = "Open no new pull request while this many dx-update pull requests are open (needs --pr; default 5)"
         )]
         max_prs: Option<u16>,
+    }
+}
+
+flag_group! {
+    ExportFlag, {
+        #[arg(
+            long,
+            value_name = "DIR",
+            overrides_with = "export",
+            value_parser = non_empty,
+            help = "Write each update to this directory as a patch, a title and a text, and change nothing on GitHub (needs --pr)"
+        )]
+        export: Option<String>,
     }
 }
 
@@ -1096,6 +1110,7 @@ command_args! {
         min_age: MinAgeFlag,
         allow_major: AllowMajorFlag,
         max_prs: MaxPrsFlag,
+        export: ExportFlag,
     };
     Sync => 15, BazelTail, { output: OutputFlag, };
     Init => 16, NoPassthroughTail, {

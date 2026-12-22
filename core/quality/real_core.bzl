@@ -1,6 +1,5 @@
 """The real aspect engine: request building and shard aspects. Families reach it through hooks."""
 
-load("@rules_java//java/common:java_common.bzl", "java_common")
 load("//config:tool_defaults.bzl", "TOOL_DEFAULTS")
 load("//core:resources.bzl", "DX_QUALITY_TIERS", "dx_quality_resource_set", "dx_quality_worker_resources")
 load("//core/modules:quality_members.bzl", "QUALITY_ATTR_ASPECTS")
@@ -13,7 +12,7 @@ load("//core/quality:support.bzl", "support_unpinned_tools", "support_unsupporte
 load("//core/quality:unavailable_tool.bzl", "DxUnavailableToolInfo")
 load("//core/quality/private:native_config_impl.bzl", "CONFIG_TOOL_ALIASES", "DxNativeConfigInfo", "bound_config_targets", "collect_native_configs", "missing_required_config_error", "native_config_scratch_rel", "policy_config_targets", "staged_config_rel", "takes_config")
 
-visibility(["//android/...", "//ansible/...", "//bicep/...", "//cc/...", "//cloudformation/...", "//cmake/...", "//core/...", "//d/...", "//dart/...", "//dockerfile/...", "//dotnet/...", "//erlang/...", "//fortran/...", "//go/...", "//haskell/...", "//java/...", "//javascript/...", "//julia/...", "//kotlin/...", "//kubernetes/...", "//lua/...", "//make/...", "//ocaml/...", "//perl/...", "//powershell/...", "//python/...", "//rego/...", "//ruby/...", "//rust/...", "//scala/...", "//sql/...", "//swift/...", "//terraform/...", "//zig/...", "@dx_quality//..."])
+visibility(["//android/...", "//ansible/...", "//bicep/...", "//capnproto/...", "//cc/...", "//cloudformation/...", "//cmake/...", "//core/...", "//d/...", "//dart/...", "//dockerfile/...", "//dotnet/...", "//erlang/...", "//fortran/...", "//go/...", "//haskell/...", "//java/...", "//javascript/...", "//julia/...", "//kotlin/...", "//kubernetes/...", "//lua/...", "//make/...", "//ocaml/...", "//perl/...", "//powershell/...", "//python/...", "//rego/...", "//ruby/...", "//rust/...", "//scala/...", "//sql/...", "//swift/...", "//terraform/...", "//zig/...", "@dx_quality//..."])
 
 _REAL_TOOL_KINDS = ["executable", "file", "setting", "toolchain", "upstream"]
 
@@ -24,6 +23,10 @@ _TOOL_FLAG_ATTRS = {name: attr.label(default = Label("//config:" + name)) for na
 def real_target_tool(rules, defs, tool):
     """A setting tool's wrapper owner: the rules to use, the file that loads them and the tool target."""
     return struct(rules = rules, defs = defs, tool = tool)
+
+def real_jvm_entry(main, classpath):
+    """How the JVM host runs a tool: its main method, and the function that reads the runtime classpath off the tool's target, so only the JVM family loads the Java rules."""
+    return struct(main = main, classpath = classpath)
 
 def _tool_files_to_run(target, binary, tool, owner, what):
     """Returns the flag's tool, else the one the target carries, with its runfiles."""
@@ -117,8 +120,8 @@ def _real_tool_launch(cfg, target, ctx, stage_tools, delegated, has_toolchain, w
             if "jvm_entry" in spec and tool_target.label == Label(TOOL_DEFAULTS["tool_" + flag]):
                 hosted[tool] = struct(
                     binary = binaries[tool],
-                    entry = spec["jvm_entry"],
-                    classpath = tool_target[java_common.JavaRuntimeClasspathInfo].runtime_classpath,
+                    entry = spec["jvm_entry"].main,
+                    classpath = spec["jvm_entry"].classpath(tool_target),
                 )
         elif "target_tool" in spec:
             found = _tool_files_to_run(target, tool_target, tool, spec["target_tool"], what)
@@ -562,13 +565,14 @@ def _expand_shard(tools_table, spec):
         "tools": tools,
     }
 
-def real_config(tools, shard_specs, hook_order = [], context_hooks = {}, source_recognizers = [], harness_sources = None, toolchain = None, check_policy = False):
-    """Bundles the tool table and the family hooks the engine runs."""
+def real_config(tools, shard_specs, shard = None, hook_order = [], context_hooks = {}, source_recognizers = [], harness_sources = None, toolchain = None, check_policy = False):
+    """Bundles the tool table and the family hooks the engine runs; `shard` is the shard of every tool and spec that names none."""
+    defaults = {"shard": shard} if shard != None else {}
     tools = {
-        tool: spec if "capabilities" in spec else spec | {"capabilities": sorted(REAL_ADAPTERS[tool].keys())}
+        tool: defaults | (spec if "capabilities" in spec else spec | {"capabilities": sorted(REAL_ADAPTERS[tool].keys())})
         for tool, spec in tools.items()
     }
-    shards = {name: _expand_shard(tools, spec) for name, spec in shard_specs.items()}
+    shards = {name: _expand_shard(tools, defaults | spec) for name, spec in shard_specs.items()}
     return _config_struct(tools, shards, hook_order, context_hooks, source_recognizers, harness_sources, toolchain, check_policy, "")
 
 def _config_struct(tools, shards, hook_order, context_hooks, source_recognizers, harness_sources, toolchain, check_policy, merge_error):
@@ -923,7 +927,7 @@ def _real_pipeline_action(cfg, target, ctx, capability, allowed_tools, output_su
     if "buf" in stage_tools and capability == "lint" and hasattr(ctx.attr, "_breaking_against"):
         images = ctx.files._breaking_against
         if len(images) > 1:
-            fail(what + ": //config:buf_breaking_against must name one image file, got " + str(len(images)))
+            fail(what + ": @rules_dx//config:buf_breaking_against must name one image file, got " + str(len(images)))
         if len(images) == 1:
             tool_env_entries.setdefault("buf", []).append(real_request_tool_env("DX_BUF_BREAKING_AGAINST", _ref(refs, images[0])))
             inputs.append(images[0])

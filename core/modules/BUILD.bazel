@@ -5,6 +5,7 @@ load("@bazel_skylib//rules:write_file.bzl", "write_file")
 load("@dx_crates//modules_tests:data.bzl", "all_crate_deps")
 load("//core:platform.bzl", "PLATFORM_LABELS", "PLATFORM_LABEL_PREFIXES")
 load("//core/quality:fixtures.bzl", "real_source_target")
+load("//platforms/private:names.bzl", "OS_NAMES", "PLATFORMS", "full_name")
 load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load(":versions_rs.bzl", "versions_rs")
@@ -44,6 +45,20 @@ write_file(
                 json.encode(name),
             )
             for prefix, name in PLATFORM_LABEL_PREFIXES.items()
+        ])),
+        "pub const PLATFORM_OS: &[(&str, &str)] = &[{}];".format(", ".join([
+            "({}, {})".format(
+                json.encode(name),
+                json.encode(row.os),
+            )
+            for name, row in PLATFORMS.items()
+        ])),
+        "pub const OS_PLATFORMS: &[(&str, &str)] = &[{}];".format(", ".join([
+            "({}, {})".format(
+                json.encode(os),
+                json.encode(full_name(os, [])),
+            )
+            for os in OS_NAMES
         ])),
         "",
     ],
@@ -110,6 +125,7 @@ TOOLCHAINS = [
     "haskell",
     "lua",
     "msix",
+    "ocaml",
     "perl",
     "php",
     "powershell",

@@ -4,6 +4,8 @@ use crate::host::{Host, OutputBase, Server, Snapshot, same_path, scan_output_bas
 use crate::keep::{Keep, keep, touched_within};
 use crate::pool::{Health, Pool, Record, Who};
 use core::cell::Cell;
+use dx_error::code::ErrorCode;
+use dx_error::notice::NoticeCode;
 use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
 
@@ -11,7 +13,7 @@ use super::add::busy_error;
 use super::hold::{hold_known, holder_alive, stamp};
 use super::list::stop_check;
 use super::plan::base_in_use;
-use super::reclaim::{drop_bases, reclaim};
+use super::reclaim::{drop_base, drop_bases, reclaim};
 use super::sweep::sweep;
 use super::trash::Trash;
 use super::{
@@ -59,9 +61,7 @@ pub fn release(
         }
         None => release_external(pool, host, path, force)?,
     };
-    released
-        .warnings
-        .extend(reclaim(pool, host, None).map(|reclaimed| reclaimed.warning));
+    released.warnings.extend(reclaim(pool, host, None));
     released.warnings.extend(sweep(pool, host));
     Ok(released)
 }
@@ -183,7 +183,7 @@ pub(super) fn release_locked(
     let mut warnings = Vec::new();
     if !reclaimable && who.bypass {
         warnings.push(Warning {
-            code: "slot_leased",
+            code: NoticeCode::Error(ErrorCode::SlotLeased),
             message: format!(
                 "slot {slot} is leased to {}; released it anyway in bypass mode",
                 record
@@ -339,8 +339,7 @@ pub(super) fn teardown(
         &pool.main,
         &[OsStr::new("worktree"), OsStr::new("unlock"), arg],
     ));
-    let moved = |dir: &Path| trash.is_some_and(|trash| trash.take(host, dir));
-    let gone = moved(path) || {
+    let gone = trash.is_some_and(|trash| trash.take(host, path)) || {
         drop(git::run(
             &pool.main,
             &[
@@ -355,7 +354,7 @@ pub(super) fn teardown(
     git::forget_worktree(&pool.main, path);
     let stuck = owned
         .into_iter()
-        .filter(|base| !moved(&base.dir) && !host.remove_tree(&base.dir))
+        .filter(|base| !drop_base(host, base, trash))
         .cloned()
         .collect();
     Ok(Teardown::Done { gone, stuck })

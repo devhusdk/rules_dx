@@ -7,7 +7,3 @@ edition = "2024"
 [[bin]]
 name = "producers_bin"
 path = "src/main.rs"
-
-[[bin]]
-name = "blocker_refs"
-path = "src/blocker_refs.rs"

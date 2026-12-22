@@ -309,6 +309,7 @@ mod tests {
                 gate.credentials.iter().map(|key| (*key, "x")).collect();
             let run = |env: &HashMap<&str, &str>| {
                 gate.refusal(|key| env.get(key).copied().unwrap_or_default().to_owned())
+                    .map(|refusal| refusal.to_string())
             };
             let approval_text = format!("{}=1 (owner approval)", gate.approved);
             let message = run(&base).unwrap_or_default();
@@ -359,7 +360,7 @@ mod tests {
                             assert_eq!(secrets.get(credential), "x");
                         }
                     }
-                    Err(error) => assert_eq!(Some(error), refusal, "{}", gate.tool),
+                    Err(error) => assert_eq!(Some(error.to_string()), refusal, "{}", gate.tool),
                 }
             }
             for value in ["", "0", "true", "yes", " 1", "1 "] {

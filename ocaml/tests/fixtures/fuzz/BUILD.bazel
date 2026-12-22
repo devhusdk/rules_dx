@@ -23,10 +23,6 @@ ocaml_fuzz_test(
         "200",
     ],
     main = "reverse_fuzz.ml",
-    opts = [
-        "-w",
-        "-40-42",
-    ],
     deps = ["@ocaml_fuzz//crowbar"],
 )
 

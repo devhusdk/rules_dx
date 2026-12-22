@@ -423,7 +423,6 @@ _SHIPPED_TEST_PACKAGES = [
     "cc/tests/gcc_linux_x86_64",
     "cc/tests/msvc_x86_64",
     "cli/tests/entrypoint",
-    "core/env/tests",
     "core/quality/artifacts/tests",
     "core/quality/artifacts/tests/hub",
     "core/quality/testdata",

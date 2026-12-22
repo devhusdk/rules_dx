@@ -32,13 +32,17 @@ single_version_override(
 ext = use_extension("//lib:defs.bzl", "ext")
 "#;
 
-    const UNSHIPPED: [&str; 6] = [
+    const UNSHIPPED: [&str; 10] = [
         ".github/workflows/ci.yml",
         "docs/guide.md",
         "examples/demo/BUILD.bazel",
         "MODULE.bazel.lock",
         "core/quality/testdata/BUILD.bazel",
         "core/quality/testdata/case.txt",
+        "lib/tests/BUILD.bazel",
+        "lib/tests/cases/case.txt",
+        "tools/docs/fixture/BUILD",
+        "tools/prebuilt/BUILD.bazel",
     ];
 
     const CONSUMER_MODULE: &str = "module(name = \"e2e_consumer\")\n\
@@ -49,6 +53,8 @@ local_path_override(\n    module_name = \"rules_dx\",\n    path = \"../..\",\n)\
     const FILLED_PINS: &[u8] = b"SHA256 = {\"dx\": \"abc\"}\n";
 
     const PACKAGE_TESTDATA: &str = "lib/testdata/case/BUILD.in";
+
+    const TEST_CRATE_MANIFEST: &str = "lib/tests/Cargo.toml";
 
     const DEFS_PATH: &str = "lib/defs.bzl";
 
@@ -91,6 +97,7 @@ local_path_override(\n    module_name = \"rules_dx\",\n    path = \"../..\",\n)\
             "def hello():\n    return \"hello\"\n",
         );
         dx_testing::write(&repo.join(PACKAGE_TESTDATA), "lib globs this\n");
+        dx_testing::write(&repo.join(TEST_CRATE_MANIFEST), "[package]\n");
         for unshipped in UNSHIPPED {
             dx_testing::write(&repo.join(unshipped), "consumers never load this\n");
         }
@@ -401,7 +408,7 @@ local_path_override(\n    module_name = \"rules_dx\",\n    path = \"../..\",\n)\
             let member = format!("rules_dx-{VERSION}/{path}");
             assert!(!names.contains(&member.as_str()), "{member} shipped");
         }
-        for path in [DEFS_PATH, PACKAGE_TESTDATA] {
+        for path in [DEFS_PATH, PACKAGE_TESTDATA, TEST_CRATE_MANIFEST] {
             let member = format!("rules_dx-{VERSION}/{path}");
             assert!(names.contains(&member.as_str()), "{member} missing");
         }

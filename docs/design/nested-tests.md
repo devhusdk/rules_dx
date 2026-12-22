@@ -25,7 +25,7 @@ This page fixes which tests may run Bazel inside a test, and how they run.
 - Nested actions run with `--spawn_strategy=local`. The test sandbox is the boundary.
 - Only the `e2e` consumer tests in `//tools/ci` pass `--spawn_strategy=processwrapper-sandbox` and the `PATH` of the test. The stage0 C runtime and path mapping need a sandbox, and Gazelle runs `env` from the host.
 - rules_dx reaches the consumer through `local_path_override` on the `module_srcs` runfiles.
-- Only `release_archive_test` in `//tools/ci` resolves rules_dx from a registry. It builds the release archive from the checkout, serves it from a `file://` registry and loads the packages that `dx` and Gazelle are built from. The archive leaves files out, so only this shows a glob that matches nothing in a release.
+- Only `release_archive_test` in `//tools/ci` resolves rules_dx from a registry. It builds the release archive from the checkout, serves it from a `file://` registry and loads every package in it. The archive leaves files out, so only this shows a glob that matches nothing in a release.
 
 ## Shared root
 

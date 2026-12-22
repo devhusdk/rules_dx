@@ -9,8 +9,6 @@ mod tests {
 
     const USER_PATCHES: &str = "include(\"//third_party/rules_dx:rules_dx.MODULE.bazel\")\n";
 
-    const SOURCE_BUILT_DIRS: [&str; 2] = ["cli", "gazelle"];
-
     fn commit_checkout(rules: &Path, repo: &Path, sandbox: &Path) -> String {
         fs::create_dir_all(repo).expect("create the repository");
         dx_test_git::init_main(repo, sandbox);
@@ -19,23 +17,6 @@ mod tests {
         drop(git(&[&work_tree, "add", "--all"]));
         drop(git(&["commit", "--quiet", "--message=candidate"]));
         git(&["rev-parse", "HEAD"])
-    }
-
-    fn source_built_packages(archive: &Path, prefix: &str) -> Vec<String> {
-        dx_deploy_tools::archive_modes(archive)
-            .expect("list the archive")
-            .iter()
-            .filter_map(|(member, _)| {
-                let package = member
-                    .strip_prefix(prefix)?
-                    .strip_prefix('/')?
-                    .strip_suffix("/BUILD.bazel")?;
-                let (dir, _) = package.split_once('/')?;
-                let is_test = package.split('/').any(|part| part == "tests");
-                (SOURCE_BUILT_DIRS.contains(&dir) && !is_test)
-                    .then(|| format!("@rules_dx//{package}:all"))
-            })
-            .collect()
     }
 
     fn consumer(rules: &Path) -> Case {
@@ -52,7 +33,7 @@ mod tests {
     }
 
     #[test]
-    fn a_consumer_loads_every_source_built_package_of_the_release_archive() {
+    fn a_consumer_loads_every_package_of_the_release_archive() {
         let rules = dx_testing::must(dx_testing::rules_dx_source(), "find rules_dx");
         let version = dx_testing::must(dx_testing::rules_dx_version(&rules), "read the version");
         let scratch = dx_test_scratch::tempdir("dx-release-archive-");
@@ -63,11 +44,6 @@ mod tests {
         let _built = build_source_archive(&repo, &candidate, &archive, &[]).expect("archive");
         let registry = stage_local_registry(&scratch.path().join("registry"), &candidate, &archive)
             .expect("registry");
-        let packages = source_built_packages(&archive, &candidate.strip_prefix());
-        assert!(
-            !packages.is_empty(),
-            "the archive has no source-built package"
-        );
         let loaded = consumer(&rules).bazel(&[
             "query",
             "--color=no",
@@ -76,8 +52,12 @@ mod tests {
             "--output=package",
             &format!("--registry={}", file_url(&registry)),
             "--registry=https://bcr.bazel.build",
-            &format!("set({})", packages.join(" ")),
+            "@rules_dx//...",
         ]);
         assert!(loaded.status.success(), "{}", loaded.combined());
+        assert!(
+            !loaded.stdout.trim().is_empty(),
+            "the archive has no package"
+        );
     }
 }

@@ -7,7 +7,11 @@ use std::fs;
 use std::io::BufRead;
 use std::path::{Path, PathBuf};
 
-const NOT_SHIPPED_DIRS: [&str; 3] = [".github/", "docs/", "examples/"];
+const NOT_SHIPPED_DIRS: [&str; 4] = [".github/", "docs/", "examples/", "tools/prebuilt/"];
+
+const TEST_DIRS: [&str; 4] = ["fixture", "fixtures", "testdata", "tests"];
+
+const WORKSPACE_MANIFEST: &str = "Cargo.toml";
 
 const PACKAGE_FILES: [&str; 2] = ["BUILD", "BUILD.bazel"];
 
@@ -45,8 +49,15 @@ fn package_dirs(tracked: &[(String, u32)]) -> BTreeSet<&Path> {
         .collect()
 }
 
-fn in_testdata(path: &Path) -> bool {
-    path.iter().any(|part| part == "testdata")
+fn in_test_package(file: &Path, packages: &BTreeSet<&Path>) -> bool {
+    file.ancestors()
+        .skip(1)
+        .find(|dir| packages.contains(dir))
+        .is_some_and(|package| {
+            package
+                .iter()
+                .any(|part| TEST_DIRS.iter().any(|dir| part == *dir))
+        })
 }
 
 #[must_use]
@@ -56,12 +67,7 @@ fn is_shipped(path: &str, packages: &BTreeSet<&Path>) -> bool {
         && !NOT_SHIPPED_DIRS
             .iter()
             .any(|prefix| path.starts_with(prefix))
-        && (!in_testdata(file)
-            || file
-                .ancestors()
-                .skip(1)
-                .find(|dir| packages.contains(dir))
-                .is_some_and(|package| !in_testdata(package)))
+        && (file.ends_with(WORKSPACE_MANIFEST) || !in_test_package(file, packages))
 }
 
 pub(super) fn commit_tree(

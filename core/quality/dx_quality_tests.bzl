@@ -8,7 +8,7 @@ load(":bundles.bzl", "format", "lint", "members")
 load(":families/core.bzl", "real_format_aspect", "real_lint_aspect")
 load(":families/text.bzl", "real_text_lint_aspect")
 
-visibility(["//core/quality/dx_quality_test/..."])
+visibility(["//core/quality/tests/dx_quality"])
 
 _MEMBERS = {
     "rust": {"bzl": "@rules_dx//rust/private/quality:rust.bzl", "capabilities": ["format", "lint", "typecheck"]},

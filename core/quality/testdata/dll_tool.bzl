@@ -1,9 +1,9 @@
 """A quality tool whose runtime DLL sits in another directory than its binary, as a Windows toolchain's libraries do."""
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
+load("//core/testing:test_configs.bzl", "TEST_CONFIGS")
 load(":all_languages.bzl", "real_python_lint_aspect")
 load(":request_args.bzl", "config_free", "quality_requests")
-load(":test_configs.bzl", "TEST_CONFIGS")
 
 visibility("private")
 

@@ -177,6 +177,16 @@ pub fn plan_request(
     preread: Option<&[FileInput]>,
     outputs: &PlanOutputs<'_>,
 ) -> Result<(), RunnerError> {
+    let (planned, parse_plan) = plan_shard(request, preread)?;
+    write_output(outputs.parse_plan, &parse_plan.to_json())?;
+    write_output(outputs.plan, &planned.to_json())
+}
+
+#[inline]
+pub fn plan_shard(
+    request: &RealRequest,
+    preread: Option<&[FileInput]>,
+) -> Result<(Plan, ParsePlan), RunnerError> {
     let backend = split_backend(request)?;
     let sources = SourcePaths::of(&request.sources);
     let mut context_pairs = entry::listed_resolves(request)?;
@@ -303,8 +313,7 @@ pub fn plan_request(
         sources: source_map,
         stages,
     };
-    write_output(outputs.parse_plan, &parse_plan.to_json())?;
-    write_output(outputs.plan, &planned.to_json())
+    Ok((planned, parse_plan))
 }
 
 #[inline]

@@ -113,6 +113,7 @@ def _erlang_app_info_impl(ctx):
             extra_apps = ctx.attr.extra_apps,
             include = ctx.files.hdrs,
             beam = compiled,
+            beams = depset([f for f in ctx.files.beam if f.is_directory or f.extension == "beam"]),
             priv = ctx.files.priv,
             license_files = ctx.files.license_files,
             srcs = ctx.files.srcs,

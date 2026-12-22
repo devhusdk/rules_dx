@@ -3,6 +3,8 @@
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("//core:failure_test.bzl", "failure_test_rule")
 
+visibility("private")
+
 unknown_generator_test = failure_test_rule()
 
 _CMAKE_TOOLCHAIN = "@rules_foreign_cc//toolchains:cmake_toolchain"

@@ -1,8 +1,6 @@
 use crate::layout::output_base_flag;
 use crate::reaper::{REAP_ENV, reap};
 use crate::shared;
-#[cfg(windows)]
-use core::iter;
 use dx_path::host::Os;
 use std::env;
 use std::ffi::OsString;
@@ -10,7 +8,6 @@ use std::fs;
 use std::path::Path;
 use std::path::PathBuf;
 use std::process;
-#[cfg(unix)]
 use std::process::Command;
 
 #[inline]
@@ -96,20 +93,8 @@ fn run_launcher(program: &std::ffi::OsStr, args: &[OsString]) -> i32 {
 
 #[cfg(not(unix))]
 fn run_launcher(program: &std::ffi::OsStr, args: &[OsString]) -> i32 {
-    use dx_process_core::lifecycle::{self, CleanupBudget, EnvPolicy, StreamOutcome, StreamSpec};
-    let cwd = env::current_dir().unwrap_or_default();
-    let command_line = iter::once(program.to_owned())
-        .chain(args.iter().cloned())
-        .collect();
-    let spec = StreamSpec::new(
-        command_line,
-        cwd,
-        EnvPolicy::Inherited { extra: Vec::new() },
-        lifecycle::stream_group(),
-    );
-    match lifecycle::run_streamed(spec, CleanupBudget::STANDARD, &|| None) {
-        Ok(StreamOutcome::Exited(exit)) => exit.code().unwrap_or(1),
-        Ok(_) => 1,
+    match dx_process_core::lifecycle::run_command_streamed(Command::new(program).args(args)) {
+        Ok(exit) => exit.code().unwrap_or(1),
         Err(error) => {
             shared::warn(&format!(
                 "nested bazel shim: cannot run {}: {error}",

@@ -6,6 +6,8 @@ load("//core:platform_key.bzl", "exe_name", "strip_exe", "target_is_windows", "w
 load("//core:rlocation.bzl", "rlocation_path")
 load(":providers.bzl", "DxSubjectInfo", "display_label")
 
+visibility(["//..."])
+
 DxConfigInfo = provider(
     doc = "Configuration observations a subject rule exposes to starlark_test.",
     fields = {

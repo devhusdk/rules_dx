@@ -3,6 +3,8 @@
 load("//apple/private/ios:defs.bzl", "ios_cell_transition")
 load("//tools/testing:platform_config.bzl", "platform_config_subject_rule", "platform_config_test")
 
+visibility("private")
+
 _ios_cell_subject = platform_config_subject_rule(ios_cell_transition, {
     "arch": attr.string(doc = "Target architecture."),
     "deployment": attr.string(doc = "Minimum iOS deployment version."),

@@ -216,6 +216,12 @@ error_codes! {
         explanation: "The completion script in your shell calls dx to list commands, flags and targets. A script for another shell or from another dx version can send a request this dx cannot read.",
         next: "install the script again with `dx completion <shell>` and open a new shell.",
     }
+    ConfigFailed = "config_failed" {
+        cause: Operational,
+        summary: "dx could not show, compare or override a tool's config.",
+        explanation: "`dx config` works with the config files that dx writes for each tool, and with the root files that override them. The message says what is in the way: dx has no config for that tool, the root file already exists, or a file cannot be read or written. `dx sync` writes the files dx owns.",
+        next: "fix the problem above and run the command again.",
+    }
     CoverageBelowMinimum = "coverage_below_minimum" {
         cause: Operational,
         summary: "The tests cover fewer lines than the workspace asks for.",
@@ -269,6 +275,12 @@ error_codes! {
         summary: "Some targets reported no result, or one dx cannot read.",
         explanation: "dx reads the result of each target from Bazel. A result is missing when its target did not build, when the result file is not valid, or when Bazel stopped early. dx does not treat a missing result as a pass.",
         next: "fix the results named above and run the command again.",
+    }
+    InitFailed = "init_failed" {
+        cause: Operational,
+        summary: "The files `dx init` writes are missing or out of date, or dx could not write them.",
+        explanation: "Without `--apply`, `dx init` changes nothing. It compares your workspace with the files it would write and fails when they differ. With `--apply`, it fails when it cannot write a file. The message names the files.",
+        next: "fix the problem above and run the command again.",
     }
     InternalError = "internal_error" {
         cause: Operational,
@@ -468,6 +480,12 @@ error_codes! {
         explanation: "A package has no BUILD file, or a source uses something its target does not declare. That is common after you add a file or an import.",
         next: "run `dx generate --apply` and run the command again.",
     }
+    StatusCheckFailed = "status_check_failed" {
+        cause: Operational,
+        summary: "At least one `dx status` check failed.",
+        explanation: "`dx status` checks what dx needs to work here, such as your `MODULE.bazel`, Bazel and the tools. The message names the checks that failed. The line of each check ends with a hint that says how to fix it.",
+        next: "follow the hint of each failed check and run `dx status` again.",
+    }
     TestsFailed = "tests_failed" {
         cause: Test,
         summary: "One or more tests failed.",
@@ -552,11 +570,29 @@ error_codes! {
         explanation: "`dx update <set:package> <version>` changes the version in your manifests. Without `--apply` it only checks and fails when a manifest would change. With `--apply` it fails when it cannot edit the manifest safely, and then it changes nothing.",
         next: "fix the problem above, or edit the manifest by hand, and run the command again.",
     }
+    UpgradeFailed = "upgrade_failed" {
+        cause: Operational,
+        summary: "dx could not finish the upgrade of rules_dx.",
+        explanation: "`dx upgrade --apply` changes the version in `MODULE.bazel`, refreshes the lock and updates the files dx owns. The message says whether dx wrote nothing or already moved to the new version. A merge conflict in a config file you override also ends with this code.",
+        next: "fix the problem above and run the command again.",
+    }
+    UpgradePending = "upgrade_pending" {
+        cause: Operational,
+        summary: "`dx upgrade` has changes that are not applied yet.",
+        explanation: "Without `--apply`, `dx upgrade` changes nothing. It lists what would change and fails while there is something to change.",
+        next: "run `dx upgrade --to <version> --apply`.",
+    }
     VerificationFailed = "verification_failed" {
         cause: Operational,
         summary: "A phase still fails after dx applied its changes.",
         explanation: "With `--apply`, dx changes the files and then runs each phase again to check them. What it could not fix is listed above.",
         next: "fix the findings above by hand and run the command again.",
+    }
+    WatchFailed = "watch_failed" {
+        cause: Operational,
+        summary: "dx could not watch your files for changes.",
+        explanation: "`dx watch` asks the operating system to report every change in the workspace. It stops when it cannot start watching or when the workspace directory is gone. The message has the reason.",
+        next: "fix the error above and run the command again.",
     }
 }
 

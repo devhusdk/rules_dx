@@ -106,11 +106,237 @@ fn assert_unreadable_sources(error: DepcheckError, path: &Path) {
 }
 
 #[test]
-fn beam_test_files_are_recognised() {
-    assert!(is_test_file(Language::Elixir, Path::new("a/foo_test.exs")));
-    assert!(!is_test_file(Language::Elixir, Path::new("a/lib/foo.ex")));
-    assert!(is_test_file(Language::Erlang, Path::new("a/foo_SUITE.erl")));
-    assert!(!is_test_file(Language::Erlang, Path::new("a/src/foo.erl")));
+fn a_test_file_is_told_from_a_source_in_every_ecosystem() {
+    for (eco, tests, sources) in [
+        (
+            Language::Rust,
+            vec![
+                "tests/a.rs",
+                "a/tests/a.rs",
+                "benches/a.rs",
+                "src/a_test.rs",
+                "src/a_tests.rs",
+                "src/test.rs",
+                "src/tests.rs",
+            ],
+            vec!["src/latest.rs", "src/contest.rs", "src/testing.rs"],
+        ),
+        (
+            Language::Python,
+            vec!["test_a.py", "a_test.py", "tests/conftest.py"],
+            vec!["a.py", "latest_a.py", "contests/a.py"],
+        ),
+        (
+            Language::Go,
+            vec!["a_test.go", "test/a.go", "tests/a.go"],
+            vec!["a.go", "latest/a.go"],
+        ),
+        (
+            Language::Java,
+            vec!["ATest.java", "src/Test/A.java", "tests/A.java"],
+            vec!["src/main/A.java", "src/latest/A.java"],
+        ),
+        (
+            Language::Csharp,
+            vec!["ATests.cs", "Test/A.cs", "tests/A.cs"],
+            vec!["src/A.cs"],
+        ),
+        (
+            Language::Cc,
+            vec!["a_Test.cc", "Test/a.cc", "tests/a.cc"],
+            vec!["src/a.cc"],
+        ),
+        (
+            Language::Js,
+            vec!["a.test.js", "a.test.ts", "__tests__/a.js", "tests/a.js"],
+            vec!["a.js", "test.js"],
+        ),
+        (
+            Language::Dart,
+            vec!["a_test.dart", "test/a.dart", "integration_test/a.dart"],
+            vec!["lib/a.dart"],
+        ),
+        (
+            Language::Ruby,
+            vec!["a_spec.rb", "a_test.rb", "tests/a.rb"],
+            vec!["a.rb"],
+        ),
+        (
+            Language::Julia,
+            vec!["runtests.jl", "test/a.jl", "tests/a.jl"],
+            vec!["src/a.jl"],
+        ),
+        (
+            Language::Zig,
+            vec!["a_test.zig", "test/a.zig", "tests/a.zig"],
+            vec!["src/a.zig"],
+        ),
+        (
+            Language::Php,
+            vec!["ATest.php", "tests/A.php", "Tests/A.php"],
+            vec!["src/A.php"],
+        ),
+        (
+            Language::Fortran,
+            vec!["a_test.f90", "test/a.f90", "tests/a.f90"],
+            vec!["src/a.f90"],
+        ),
+        (
+            Language::Haskell,
+            vec![
+                "ASpec.hs",
+                "ATest.hs",
+                "ATests.hs",
+                "test/A.hs",
+                "tests/A.hs",
+            ],
+            vec!["src/A.hs"],
+        ),
+        (
+            Language::Swift,
+            vec!["Tests/A.swift", "ATests.swift"],
+            vec!["Sources/A.swift"],
+        ),
+        (
+            Language::Powershell,
+            vec!["A.Tests.ps1", "tests/A.ps1"],
+            vec!["A.ps1"],
+        ),
+        (
+            Language::Lua,
+            vec!["a_spec.lua", "spec/a.lua", "tests/a.lua"],
+            vec!["a.lua"],
+        ),
+        (
+            Language::Ocaml,
+            vec!["test/dune", "tests/dune"],
+            vec!["bin/dune"],
+        ),
+        (
+            Language::Perl,
+            vec!["a.t", "t/A.pm", "xt/A.pm"],
+            vec!["lib/A.pm"],
+        ),
+        (
+            Language::Elixir,
+            vec!["a_test.exs", "test/a.ex"],
+            vec!["lib/a.ex"],
+        ),
+        (
+            Language::Erlang,
+            vec!["a_SUITE.erl", "test/a.erl"],
+            vec!["src/a.erl"],
+        ),
+    ] {
+        for (paths, want) in [(tests, true), (sources, false)] {
+            for path in paths {
+                assert_eq!(is_test_file(eco, Path::new(path)), want, "{eco:?} {path}");
+            }
+        }
+    }
+}
+
+#[test]
+fn build_output_and_vendored_directories_are_no_sources() {
+    for dir in [
+        ".git",
+        "node_modules",
+        "target",
+        ".dart_tool",
+        "bazel-out",
+        "a/target",
+    ] {
+        let rel = format!("{dir}/a.rs");
+        assert!(
+            !hits(Language::Rust, &rel, "use anyhow::Result;\n", "anyhow"),
+            "{dir}"
+        );
+    }
+    assert!(hits(
+        Language::Rust,
+        "bazel/targets/a.rs",
+        "use anyhow::Result;\n",
+        "anyhow"
+    ));
+}
+
+#[test]
+fn an_elixir_package_is_found_by_its_module_names() {
+    for (dep, text, want) in [
+        ("gen_stage", "use GenStage\n", true),
+        ("gen_stage", "use Gen\n", true),
+        ("gen_stage", "GenStage.call(pid, :go)\n", true),
+        ("gen_stage", "use GenStages\n", false),
+        ("jason", "alias Jason\n", true),
+        ("jason", "# Jason is not used\n", false),
+    ] {
+        assert_eq!(
+            hits(Language::Elixir, "lib/a.ex", text, dep),
+            want,
+            "{dep}: {text}"
+        );
+    }
+}
+
+#[test]
+fn usage_rust_names_what_is_wrong_with_each_declaration() {
+    const BUILD: (&str, &str) = ("build.rs", "fn main() { foo::x(); }\n");
+    const LIB: (&str, &str) = ("src/lib.rs", "pub fn f() { foo::x(); }\n");
+    const TEST: (&str, &str) = ("tests/it.rs", "fn t() { foo::x(); }\n");
+    let twice = "[dependencies]\nfoo = \"1\"\n\n[dev-dependencies]\nfoo = \"1\"\n";
+    let prod = "[dependencies]\nfoo = \"1\"\n";
+    let dev = "[dev-dependencies]\nfoo = \"1\"\n";
+    let build = "[build-dependencies]\nfoo = \"1\"\n";
+    let optional = "[dependencies]\nfoo = { version = \"1\", optional = true }\n";
+    let platform = "[target.'cfg(windows)'.dependencies]\nfoo = \"1\"\n";
+    for (manifest, sources, want) in [
+        (prod, vec![LIB], None),
+        (prod, vec![LIB, TEST, BUILD], None),
+        (prod, vec![TEST, BUILD], None),
+        (dev, vec![TEST], None),
+        (build, vec![BUILD], None),
+        (twice, vec![LIB, TEST], None),
+        (twice, vec![TEST], Some("used only by tests (move to dev)")),
+        (prod, vec![TEST], Some("used only by tests (move to dev)")),
+        (
+            prod,
+            vec![BUILD],
+            Some("used only by build tooling (move to build-dependencies)"),
+        ),
+        (prod, vec![], Some("unused declaration 'foo'")),
+        (optional, vec![], Some("unused optional declaration 'foo'")),
+        (
+            platform,
+            vec![],
+            Some("unused platform-specific declaration 'foo'"),
+        ),
+    ] {
+        let dir = dx_test_scratch::tempdir("dx-depcheck-");
+        dx_testing::write(&dir.path().join("Cargo.toml"), manifest);
+        for &(rel, text) in &sources {
+            dx_testing::write(&dir.path().join(rel), text);
+        }
+        let mut out = String::new();
+        let mut err = String::new();
+        let code = exit_code(cmd_usage(
+            Language::Rust,
+            &dir.path().join("Cargo.toml"),
+            dir.path(),
+            &mut out,
+            &mut err,
+        ));
+        assert_eq!(
+            code,
+            i32::from(want.is_some()),
+            "{manifest}{sources:?}: {err}"
+        );
+        assert_eq!(
+            err.contains(want.unwrap_or("FAIL")),
+            want.is_some(),
+            "{err}"
+        );
+        assert_eq!(out.is_empty(), want.is_some(), "{out}");
+    }
 }
 
 #[test]
@@ -221,7 +447,6 @@ fn haskell_usage_covers_import_forms() {
     let hits = find_usages(Language::Haskell, dir.path(), &names).expect("usages");
     assert!(hits["text"].src && hits["containers"].src && hits["acme-widgets"].src);
     assert!(hits["hspec"].test && !hits["hspec"].src);
-    assert!(is_test_file(Language::Haskell, Path::new("test/Spec.hs")));
 }
 
 fn hits(eco: Language, rel: &str, text: &str, dep: &str) -> bool {
@@ -285,14 +510,29 @@ fn lua_usage_covers_require_forms() {
         &dir.path().join("d.lua"),
         "-- x\nlocal z = require(\"socketx\")\n",
     );
-    let names: Vec<String> = ["luasocket", "lua-cjson", "busted", "other"]
-        .iter()
-        .map(|name| (*name).to_owned())
-        .collect();
+    dx_testing::write(
+        &dir.path().join("e.lua"),
+        "require('pl.path')\nrequire('lfs')\nrequire('posix')\n",
+    );
+    let names: Vec<String> = [
+        "luasocket",
+        "lua-cjson",
+        "busted",
+        "other",
+        "penlight",
+        "luafilesystem",
+        "luaposix",
+    ]
+    .iter()
+    .map(|name| (*name).to_owned())
+    .collect();
     let hits = find_usages(Language::Lua, dir.path(), &names).expect("usages");
     assert!(hits["luasocket"].src);
     assert!(hits["lua-cjson"].src);
     assert!(hits["busted"].test && !hits["busted"].src);
+    for renamed in ["penlight", "luafilesystem", "luaposix"] {
+        assert!(hits[renamed].src, "{renamed}");
+    }
     assert!(!hits["other"].src);
 }
 
@@ -374,7 +614,6 @@ fn perl_usage_covers_use_require_and_parent() {
     assert!(hits["Qux"].src);
     assert!(hits["Test::More"].test && !hits["Test::More"].src);
     assert!(!hits["Nope"].src);
-    assert!(is_test_file(Language::Perl, Path::new("t/x.t")));
 }
 
 #[test]
@@ -466,26 +705,6 @@ fn swift_usage_covers_import_forms() {
     assert!(hits["Foo"].src && hits["Bar"].src);
     assert!(hits["Baz"].test && !hits["Baz"].src);
     assert!(!hits["Nope"].src);
-}
-
-#[test]
-fn file_detection_per_eco() {
-    assert!(is_test_file(Language::Rust, Path::new("a/tests/foo.rs")));
-    assert!(is_test_file(Language::Python, Path::new("a/test_foo.py")));
-    assert!(!is_test_file(Language::Python, Path::new("a/hello.py")));
-    assert!(is_test_file(Language::Go, Path::new("a/foo_test.go")));
-    assert!(is_test_file(Language::Js, Path::new("a/foo.test.js")));
-    assert!(is_test_file(Language::Rust, Path::new("tests/foo.rs")));
-    assert!(!is_test_file(Language::Rust, Path::new("src/latest.rs")));
-    assert!(!is_test_file(Language::Rust, Path::new("src/contest.rs")));
-    assert!(!is_test_file(Language::Rust, Path::new("src/testing.rs")));
-}
-
-#[test]
-fn file_detection_ruby() {
-    assert!(is_test_file(Language::Ruby, Path::new("a/foo_spec.rb")));
-    assert!(is_test_file(Language::Ruby, Path::new("a/foo_test.rb")));
-    assert!(!is_test_file(Language::Ruby, Path::new("a/foo.rb")));
 }
 
 #[test]
@@ -769,54 +988,6 @@ fn usage_python_prod_and_dev_dep_used_only_by_tests() {
         let code = exit_code(cmd_usage(
             Language::Python,
             &dir.path().join("pyproject.toml"),
-            dir.path(),
-            &mut out,
-            &mut err,
-        ));
-        assert_eq!(code, want, "{err}");
-        assert_eq!(err.contains("used only by tests"), want == 1, "{err}");
-    }
-}
-
-#[test]
-fn usage_rust_build_only_is_category_error() {
-    let dir = dx_test_scratch::tempdir("dx-depcheck-");
-    dx_testing::write(
-        &dir.path().join("Cargo.toml"),
-        "[dependencies]\ncodegen = \"3\"\n",
-    );
-    dx_testing::write(
-        &dir.path().join("build.rs"),
-        "fn main() { codegen::generate(); }\n",
-    );
-    let mut out = String::new();
-    let mut err = String::new();
-    let code = exit_code(cmd_usage(
-        Language::Rust,
-        &dir.path().join("Cargo.toml"),
-        dir.path(),
-        &mut out,
-        &mut err,
-    ));
-    assert_eq!(code, 1);
-    assert!(err.contains("used only by build tooling"), "{err}");
-}
-
-#[test]
-fn usage_rust_prod_and_dev_dep_used_only_by_tests() {
-    for (lib, want) in [("pub fn f() {}\n", 1), ("pub fn f() { foo::y(); }\n", 0)] {
-        let dir = dx_test_scratch::tempdir("dx-depcheck-");
-        dx_testing::write(
-            &dir.path().join("Cargo.toml"),
-            "[dependencies]\nfoo = \"1\"\n\n[dev-dependencies]\nfoo = \"1\"\n",
-        );
-        dx_testing::write(&dir.path().join("src/lib.rs"), lib);
-        dx_testing::write(&dir.path().join("tests/it.rs"), "fn t() { foo::x(); }\n");
-        let mut out = String::new();
-        let mut err = String::new();
-        let code = exit_code(cmd_usage(
-            Language::Rust,
-            &dir.path().join("Cargo.toml"),
             dir.path(),
             &mut out,
             &mut err,

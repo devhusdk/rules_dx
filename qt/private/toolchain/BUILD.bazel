@@ -1,6 +1,6 @@
 # gazelle:ignore
 
-load("//qt/private:corpus.bzl", "qt_corpus")
+load("//core/quality:fixtures.bzl", "real_source_target")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load(":cell_json.bzl", "qt_cell_data")
 
@@ -16,7 +16,7 @@ exports_files([
 
 qt_cell_data()
 
-qt_corpus(
+real_source_target(
     name = "corpus_starlark",
     starlark_srcs = [
         "BUILD.bazel",

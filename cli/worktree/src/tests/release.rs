@@ -189,12 +189,11 @@ fn only_prune_deletes_the_work_that_a_forced_release_gave_up() {
                     .map(|slot| slot.reason)
             };
             let row_reason = || {
-                ops::list(&pool, &host, false)
+                let mut rows = ops::list(&pool, &host, false)
                     .expect("list")
                     .rows
-                    .into_iter()
-                    .find(|row| row.slot == Some(old.slot))
-                    .and_then(|row| row.reason)
+                    .into_iter();
+                rows.find(|row| row.slot == Some(old.slot))?.reason
             };
             assert_eq!(listed(&host), None);
 

@@ -254,7 +254,7 @@ fn a_fetch_counts_as_one_from_origin_only_when_git_recorded_the_url_of_origin() 
 
 #[test]
 fn a_missing_slot_is_kept_for_what_git_holds_of_its_submodules() {
-    let cases: [(&str, fn(&Path), Option<&str>); 3] = [
+    let cases: [(&str, Work, Option<&str>); 3] = [
         ("nothing", |_| {}, None),
         (
             "a commit",

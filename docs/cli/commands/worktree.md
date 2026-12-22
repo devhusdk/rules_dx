@@ -133,7 +133,8 @@ The columns are slot, branch, holder, state, server, disk use and path.
 | `external` | A worktree outside the pool. |
 
 The reason `missing` means that the slot's directory is not there. `list` only reads, so it never forgets such a
-slot. `add`, `release` and `prune --apply` forget it when git holds no [work](#work-dx-keeps) of it.
+slot. `add`, `release` and `prune --apply` forget it when git holds no [work](#work-dx-keeps) of it. A slot
+removed with `git worktree remove` is not listed.
 
 ` busy` follows the state while a `dx` command runs in the slot. ` prunable` follows it
 when the slot is free and idle for 30 days, or when `release --force` gave up its work. `--disk`

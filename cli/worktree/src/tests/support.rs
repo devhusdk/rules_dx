@@ -61,6 +61,8 @@ pub(crate) const SLOT_RC_LINE: &str = "startup --max_idle_secs=1800";
 
 pub(crate) const STALE: u64 = 1_000_000;
 
+pub(crate) type Work = fn(&Path);
+
 pub(crate) struct FakeHost {
     pub alive: Mutex<BTreeSet<u32>>,
     pub base_used: Mutex<BTreeMap<PathBuf, u64>>,

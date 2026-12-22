@@ -168,7 +168,16 @@ pub fn list(pool: &Pool, host: &dyn Host, disk: bool) -> Result<Listing, Worktre
     } else {
         Vec::new()
     };
-    let records = pool.records();
+    let records: Vec<Record> = pool
+        .records()
+        .into_iter()
+        .filter(|record| {
+            !is_gone(&pool.slot_path(record.slot))
+                || checkouts
+                    .iter()
+                    .any(|checkout| pool.slot_of(&checkout.path) == Some(record.slot))
+        })
+        .collect();
     let prunable = prunable_slots(pool, host, &records, disk);
     let (mut rows, slot_disk) = slot_rows(pool, host, records, &prunable, &servers, &bases, disk)?;
     rows.extend(external_rows(pool, host, checkouts, &servers, disk)?);

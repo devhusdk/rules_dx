@@ -6,7 +6,7 @@ use crate::pool::{Health, Pool, Record, Who};
 use core::cell::Cell;
 use dx_error::code::ErrorCode;
 use dx_error::notice::NoticeCode;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use super::add::busy_error;
 use super::hold::{hold_known, holder_alive, stamp};

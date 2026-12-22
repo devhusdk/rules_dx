@@ -1,11 +1,9 @@
 use crate::ops::{self, Added};
 use crate::pool::Pool;
 use std::fs;
-use std::path::Path;
 
 use super::*;
 
-type Work = fn(&Path);
 type Command = fn(&Pool, &FakeHost);
 
 const NO_WORK: (&str, Work) = ("nothing", |_| {});

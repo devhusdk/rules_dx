@@ -1,5 +1,7 @@
 """Names the tool a --@rules_dx//config:tool_<name> flag runs, built for the execution platform."""
 
+load("@dx_lang_settings//:defs.bzl", "SETTINGS_OFF")
+
 visibility("public")
 
 _GO_SETTINGS = {
@@ -36,7 +38,7 @@ dx_quality_tool = rule(
     attrs = {
         "binary": attr.label(allow_files = True, cfg = "exec", mandatory = True, doc = "The tool: an executable target or a single file."),
     },
-    cfg = _before_go_transition,
+    cfg = None if "go" in SETTINGS_OFF else _before_go_transition,
     doc = "Wraps a tool so a --@rules_dx//config:tool_<name> flag can name it.",
 )
 

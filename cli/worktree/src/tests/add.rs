@@ -1246,9 +1246,6 @@ fn leave_dx_state(slot: &Path) {
     let local = state::local_dir(slot);
     fs::create_dir_all(local.join("a_cache_dx_adds_later").join("digest")).expect("dx cache");
     fs::write(local.join("fingerprint"), "x").expect("old dx cache");
-    let memo = local.join(state::QUERY_MEMO).join("stamp");
-    fs::create_dir_all(&memo).expect("query memo");
-    fs::write(memo.join("query"), "x").expect("query answer");
 }
 
 #[test]

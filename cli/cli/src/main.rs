@@ -56,7 +56,6 @@ use dx_process_core::groups::Reaped;
 use dx_process_core::heartbeat;
 use dx_process_core::lifecycle::{self, EnvPolicy, StreamOutput, StreamSpec, StreamStdin};
 use dx_process_core::state_loss;
-use dx_source_stamp::QueryMemo;
 use dx_tool_resolve::cli;
 use dx_worktree::pool::lease_for_dir;
 use env_shard::writer;
@@ -716,12 +715,8 @@ fn run() -> i32 {
     let audit_today = env::var(AUDIT_TODAY_ENV).ok();
     let edit_commit_json = env::var(COMMIT_JSON_ENV).ok();
     let actions = ActionTally::default();
-    let memo_query = resolve::MemoQuery::new(
-        &bazel_query_runner,
-        QueryMemo::new(&workspace, runner.vars()),
-    );
     let code = resolve::with_analysis_query(
-        &memo_query,
+        &bazel_query_runner,
         invocation.raw_bazel_options(),
         invocation.build_mode(),
         |query_runner| {

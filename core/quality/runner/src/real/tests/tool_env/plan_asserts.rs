@@ -177,7 +177,7 @@ pub(super) fn drop_short_tmp(
         tool_env::short_tmp(tool_id),
         "{label} short tmp"
     );
-    if !command.short_tmp || Os::host().is_windows() {
+    if !command.short_tmp || Os::host() == Os::Windows {
         return;
     }
     let temp_keys = ["TMPDIR", "TEMP", "TMP"];

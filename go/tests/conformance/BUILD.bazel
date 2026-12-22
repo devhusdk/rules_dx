@@ -96,7 +96,7 @@ dx_conformance_suite(
         "format_dirty": ":format_dirty",
         "format_source": "format_dirty.go",
         "lint_dirty": ":lint_dirty",
-        "lint_line": 10,
+        "lint_line": 9,
         "lint_rule": "SA4017",
         "lint_source": "lint_dirty.go",
     },

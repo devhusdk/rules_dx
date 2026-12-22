@@ -704,16 +704,26 @@ mod tests {
     fn host_drift_catches_a_changed_copy() {
         let workflows = workflow_texts();
         let actionlint = read_runfiles(ACTIONLINT_CONFIG);
-        let edited = |from: &str, to: &str| {
+        let drift_after = |edit: &dyn Fn(&str) -> String| {
             let files: Vec<(String, String)> = workflows
                 .iter()
-                .map(|(path, text)| (path.clone(), text.replacen(from, to, 1)))
+                .map(|(path, text)| (path.clone(), edit(text)))
                 .collect();
             host_drift(&files, &actionlint)
         };
+        let edited = |from: &str, to: &str| drift_after(&|text| text.replacen(from, to, 1));
         let names: Vec<&str> = hosts().iter().map(|&(name, _)| name).collect();
         let every_host = format!(r#"'["{}"]'"#, names.join(r#"",""#));
-        let axis = format!("platform: ${{{{ fromJSON({every_host}) }}}}");
+        let with_axis = |axis: &str| {
+            drift_after(&|text| {
+                text.lines()
+                    .map(str::trim_start)
+                    .find(|line| {
+                        line.starts_with("platform: ${{ fromJSON(") && line.contains(&every_host)
+                    })
+                    .map_or_else(|| text.to_owned(), |line| text.replacen(line, axis, 1))
+            })
+        };
         let fanned_out = [
             (".github/workflows/ci.yml", "check"),
             (".github/workflows/ci.yml", "check-update"),
@@ -731,11 +741,11 @@ mod tests {
                 .collect()
         };
         assert_eq!(
-            edited(&axis, "platform: [linux_x86_64, macos_arm64]"),
+            with_axis("platform: [linux_x86_64, macos_arm64]"),
             jobs("lists its platforms")
         );
         assert_eq!(
-            edited(&axis, r#"platform: ${{ fromJSON('["linux_x86_64"]') }}"#),
+            with_axis(r#"platform: ${{ fromJSON('["linux_x86_64"]') }}"#),
             jobs("lists platforms but not every host")
         );
         let mut mapped = jobs("maps platforms to runners itself");

@@ -111,14 +111,21 @@ mod tests {
         }
     }
 
-    fn check_legs(job: &Value) -> Vec<Leg> {
-        let platforms = evaluate(text_at(job, "/strategy/matrix/platform"), &[]);
-        let list = |value: Option<&Value>| -> Vec<Value> {
-            value.and_then(Value::as_array).expect("a list").clone()
-        };
+    fn matrix_list(job: &Value, key: &str, event: &str) -> Vec<Value> {
+        let value = &job["strategy"]["matrix"][key];
+        let list = value.as_str().map_or_else(
+            || value.clone(),
+            |expression| evaluate(expression, &[("github.event_name", event)]),
+        );
+        list.as_array()
+            .unwrap_or_else(|| panic!("matrix {key} is not a list on {event}: {list}"))
+            .clone()
+    }
+
+    fn check_legs(job: &Value, event: &str) -> Vec<Leg> {
         let mut legs = Vec::new();
-        for platform in list(Some(&platforms)) {
-            for symlinks in list(job.pointer("/strategy/matrix/symlinks")) {
+        for platform in matrix_list(job, "platform", event) {
+            for symlinks in matrix_list(job, "symlinks", event) {
                 legs.push(Leg {
                     platform: string_of(&platform),
                     symlinks: string_of(&symlinks),
@@ -126,7 +133,7 @@ mod tests {
             }
         }
         let crossed = legs.len();
-        for row in list(job.pointer("/strategy/matrix/include")) {
+        for row in matrix_list(job, "include", event) {
             let leg = Leg {
                 platform: text_at(&row, "/platform").to_owned(),
                 symlinks: text_at(&row, "/symlinks").to_owned(),
@@ -143,8 +150,8 @@ mod tests {
         legs
     }
 
-    fn check_names(job: &Value) -> BTreeSet<String> {
-        check_legs(job)
+    fn check_names(job: &Value, event: &str) -> BTreeSet<String> {
+        check_legs(job, event)
             .iter()
             .map(|leg| interpolate(text_at(job, "/name"), &leg.context("")))
             .collect()
@@ -164,18 +171,28 @@ mod tests {
             .flat_map(|checks| checks.as_array().expect("a list of checks"))
             .map(|check| text_at(check, "/context").to_owned())
             .collect();
-        assert_eq!(required, check_names(&check_job()));
+        assert_eq!(required, check_names(&check_job(), "merge_group"));
+    }
+
+    #[test]
+    fn only_a_pull_request_leaves_hosts_out_and_it_runs_linux_x86_64() {
+        let job = check_job();
+        assert_eq!(
+            check_names(&job, "pull_request"),
+            BTreeSet::from(["check (linux_x86_64)".to_owned()])
+        );
+        let every_job = check_names(&job, "merge_group");
+        for event in ["push", "schedule", "workflow_dispatch"] {
+            assert_eq!(check_names(&job, event), every_job, "{event}");
+        }
     }
 
     #[test]
     fn every_windows_host_is_also_checked_without_symlinks() {
         let job = check_job();
-        let names = check_names(&job);
-        let hosts = evaluate(text_at(&job, "/strategy/matrix/platform"), &[]);
+        let names = check_names(&job, "merge_group");
         let mut expected = BTreeSet::new();
-        for host in hosts
-            .as_array()
-            .expect("platform list")
+        for host in matrix_list(&job, "platform", "merge_group")
             .iter()
             .map(string_of)
         {
@@ -191,7 +208,7 @@ mod tests {
     fn check_jobs_of_one_run_neither_queue_nor_overwrite_artifacts() {
         let job = check_job();
         let steps = ci_workflow::steps_of(&job);
-        let legs = check_legs(&job);
+        let legs = check_legs(&job, "merge_group");
         let mut groups = Vec::new();
         let mut artifacts = Vec::new();
         for leg in &legs {
@@ -228,7 +245,7 @@ mod tests {
     fn an_update_is_checked_on_the_same_hosts_and_scope_as_every_change() {
         let checks = |job: &Value| -> BTreeSet<(String, String)> {
             let step = dx_check_step_of(job);
-            check_legs(job)
+            check_legs(job, "merge_group")
                 .iter()
                 .map(|leg| {
                     let context = leg.context("");
@@ -688,7 +705,7 @@ mod tests {
 
     #[test]
     fn each_host_runs_the_tests_and_takes_coverage_on_every_event_or_on_none() {
-        let platforms = evaluate(text_at(&check_job(), "/strategy/matrix/platform"), &[]);
+        let platforms = matrix_list(&check_job(), "platform", "merge_group");
         let scope = text_at(&dx_check_step(), "/env/SCOPE").to_owned();
         let triggers = ci_workflow::triggers(".github/workflows/ci.yml").expect("ci.yml triggers");
         let events: Vec<&str> = triggers
@@ -698,12 +715,7 @@ mod tests {
             .map(String::as_str)
             .collect();
         let mut covered = Vec::new();
-        for platform in platforms
-            .as_array()
-            .expect("platform list")
-            .iter()
-            .filter_map(Value::as_str)
-        {
+        for platform in platforms.iter().filter_map(Value::as_str) {
             let modes: BTreeSet<bool> = events
                 .iter()
                 .map(|&event| {

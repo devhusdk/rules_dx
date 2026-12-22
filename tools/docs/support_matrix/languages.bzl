@@ -5,10 +5,8 @@ load("//core:platform.bzl", "PLATFORM_LABELS")
 load("//core/modules:langs.bzl", "LANGS", "NON_LANGUAGES")
 load("//core/modules:lock_registry.bzl", "LOCK_REGISTRY")
 load("//core/modules:platforms.bzl", TABLE = "PLATFORMS")
-load("//core/pins:dx_doxygen.bzl", "DATA")
 load("//core/platforms:limits.bzl", "LIMITS")
 load("//core/quality:support.bzl", "SUPPORT_PLATFORMS")
-load("//tools/docs/cc:repos.bzl", DOXYGEN_UNSUPPORTED_REASON = "UNSUPPORTED_REASON")
 load("//tools/platforms:defs.bzl", "WINDOWS_MSVC_HOST_CONSTRAINTS")
 
 visibility("private")
@@ -212,23 +210,8 @@ ROWS = [
 
 NO_DOC = struct(tool = "", shard = "")
 
-_DOXYGEN_NOT_APPLICABLE = {
-    platform["id"]: DOXYGEN_UNSUPPORTED_REASON
-    for platform in PLATFORMS
-    if platform["id"] not in DATA["cells"]
-}
-
 def unmanaged_deps(unmanaged, deps, unmanaged_reason):
-    """Appends the lock files dx has no dependency set for to a deps cell.
-
-    Args:
-        unmanaged: the unmanaged_lockfiles of a lang.json.
-        deps: the dependency sets the cell already names, or None.
-        unmanaged_reason: why those lock files have no set, or None.
-
-    Returns:
-        The deps cell text.
-    """
+    """Returns the deps cell text with the lock files dx has no dependency set for, and why when a reason is given."""
     if not unmanaged:
         return deps
     none = "none for " + " and ".join(["`" + lock + "`" for lock in unmanaged])
@@ -274,7 +257,7 @@ LANGUAGES = [
         bench = "cc_bench",
         fuzz = "cc_fuzz_test",
         unmanaged_reason = "there is no vcpkg set",
-        doc = struct(tool = "doxygen", shard = "cc_doc_shard", not_applicable = _DOXYGEN_NOT_APPLICABLE),
+        doc = struct(tool = "doxygen", shard = "cc_doc_shard", not_applicable = LIMITS["cc_doxygen"]["unsupported"]),
         dead_code = ["clang_tidy misc-unused-parameters, misc-unused-using-decls"],
     ),
     _language(
@@ -288,7 +271,7 @@ LANGUAGES = [
     _language(
         "cuda",
         deps = "none: the CUDA toolkit is a pinned download",
-        doc = struct(tool = "doxygen", shard = "cuda_doc_shard", not_applicable = _DOXYGEN_NOT_APPLICABLE),
+        doc = struct(tool = "doxygen", shard = "cuda_doc_shard", not_applicable = LIMITS["cc_doxygen"]["unsupported"]),
         dead_code = ["none"],
     ),
     _language(
@@ -344,7 +327,7 @@ LANGUAGES = [
         "go",
         bench = "go_bench",
         fuzz = "go_fuzz_test",
-        deps = "`go`; cgo is not supported on `windows_x86_64` and `windows_arm64`: the hermetic Windows toolchain is MSVC ABI only, and cgo needs the MinGW (GNU) ABI",
+        deps = "`go`",
         doc = struct(tool = "go doc", shard = "go_doc_shard"),
         dead_code = ["staticcheck U1000"],
     ),

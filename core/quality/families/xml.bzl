@@ -6,10 +6,8 @@ visibility("public")
 
 TOOLS = {
     "xml_check": {
-        "engine": "split",
         "kind": "file",
         "resources": "light",
-        "shard": "xml",
     },
 }
 
@@ -17,13 +15,13 @@ SHARD_SPECS = {
     "real_xml_lint": {
         "capability": "lint",
         "doc": "Additive XML lint family aspect (xml_check).",
-        "shard": "xml",
     },
 }
 
 _CFG = real_config(
     tools = TOOLS,
     shard_specs = SHARD_SPECS,
+    shard = "xml",
 )
 
 MEMBER = real_member(_CFG)

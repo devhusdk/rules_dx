@@ -28,10 +28,10 @@ An import whose top-level module matches a package in `uv.lock` resolves to
 
 `python_test` runs pytest by default, so pytest must be in your project
 dependencies. To run a `main` script instead, set `runner = "plain"`.
-`dx generate` sets `runner = "plain"` for a test file that imports
-`unittest`, not `pytest`, and defines no bare `test` functions. Every other
-test gets `@pypi//pytest`. With either runner, `tempfile` writes under
-`TEST_TMPDIR`.
+`dx generate` sets `runner = "plain"` for a test file that calls
+`unittest.main()`, does not import `pytest`, and defines no bare `test`
+functions. Every other test gets `@pypi//pytest`. With either runner,
+`tempfile` writes under `TEST_TMPDIR`.
 
 `python_test` runs the interpreter with `-Werror`, so a warning fails the
 test. On one target, set `warnings_as_errors = False` to allow warnings.

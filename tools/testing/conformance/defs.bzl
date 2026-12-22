@@ -12,6 +12,7 @@ load("//core/modules:platforms.bzl", "SUPPORTED_PLATFORMS")
 load("//core/quality:families/core.bzl", "real_biome_format_aspect", "real_biome_lint_aspect", "real_docstrfmt_format_aspect", "real_format_aspect", "real_lint_aspect", "real_vale_lint_aspect")
 load("//core/quality:families/xml.bzl", "real_xml_lint_aspect")
 load("//core/quality/testdata:config_subject.bzl", "config_results", "config_subject_rule")
+load("//core/testing:defs.bzl", "coverage_subject_settings")
 load("//rust/private/quality:target_lint.bzl", "cross_lint_branches")
 load(":pending.bzl", "PENDING")
 load(":quality.bzl", "QUALITY_SUBJECTS")
@@ -163,16 +164,6 @@ def _env(mode, subject, text, pattern):
         "DX_CONFORMANCE_PATTERN": pattern,
         "DX_CONFORMANCE_SUBJECT": "$(rlocationpaths %s)" % subject,
         "DX_CONFORMANCE_TEXT": text,
-    }
-
-COVERAGE_INSTRUMENTATION_FILTER = "^//"
-
-def coverage_subject_settings():
-    """Returns the build settings of a coverage subject."""
-    return {
-        "//command_line_option:collect_code_coverage": True,
-        "//command_line_option:instrument_test_targets": True,
-        "//command_line_option:instrumentation_filter": COVERAGE_INSTRUMENTATION_FILTER,
     }
 
 def _coverage_transition_impl(_settings, _attr):
@@ -514,6 +505,23 @@ def dx_quality_error_tests(name, lang, quality, size = "small", **kwargs):
             _compatible_with(lang, error, {}),
             kwargs,
         )
+
+def dx_conformance_fail_test(name, subject, text, size = "small", **kwargs):
+    """Checks that the test subject fails and prints text."""
+    _coverage_off_subject(
+        name = name + "_subject",
+        subject = subject,
+        testonly = True,
+        visibility = ["//visibility:private"],
+    )
+    _case(
+        name = name,
+        runner = _RUNNER,
+        data = [":" + name + "_subject"],
+        env = _env("fail", ":" + name + "_subject", text, "{case}"),
+        size = size,
+        **kwargs
+    )
 
 def dx_conformance_suite(name, lang, binary, expected, passing_test, failing_test, failing_case, covered_source, failing_pattern = "--- FAIL: {case}", lock = {}, runfiles = {}, quality = {}, not_applicable = {}, cross_runfile = "", cross_platforms = "//tools/platforms:", size = "small", **kwargs):
     """Declares the conformance tests of one language."""

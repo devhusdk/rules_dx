@@ -138,6 +138,7 @@ NATIVE_CASES = [
     _nvcc_case("two_archs", ["nvcc_syntax/two_archs.cu", "177-D"], []),
     _cuda_tidy_case("clean", "clean", ["nvcc_syntax/clean.cu"], ["readability-else-after-return", "clang-diagnostic-error"]),
     _cuda_tidy_case("dirty", "tidy_dirty", ["nvcc_syntax/tidy_dirty.cu", "readability-else-after-return"], ["clang-diagnostic-error"]),
+    _cuda_tidy_case("unchecked_malloc", "unchecked_malloc", ["nvcc_syntax/unchecked_malloc.cu", "bugprone-unused-return-value"], ["clang-diagnostic-error"]),
     _cuda_tidy_case("header_only", "pragma_once_header", ["nvcc_syntax/pragma_once.cuh"], ["clang-diagnostic-error", "clang-diagnostic-pragma-once-outside-header"]),
     {
         "name": "real_result_ldc_clean",
@@ -196,4 +197,6 @@ NATIVE_CASES = [
     split_case("fortitude", "lint", "fortran", "dirty", "//fortran/tests/conformance:lint_dirty", "fortran/tests/conformance/lint_dirty.f90", "C001"),
     split_case("swift_format", "format", "swift", "clean", "//swift/tests/conformance:conformance", "swift/tests/conformance/Greet.swift", "file is not formatted"),
     split_case("swift_format", "format", "swift", "unformatted", "//swift/tests/conformance:format_dirty", "swift/tests/conformance/FormatDirty.swift", "file is not formatted"),
+    split_case("swiftc", "typecheck", "swift", "clean", "//swift/tests/conformance:conformance", "swift/tests/conformance/Greet.swift", "cannot find"),
+    split_case("swiftc", "typecheck", "swift", "dirty", "//swift/tests/conformance:type_dirty", "swift/tests/conformance/TypeDirty.swift", "cannot find"),
 ]

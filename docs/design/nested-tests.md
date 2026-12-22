@@ -11,7 +11,7 @@ This page fixes which tests may run Bazel inside a test, and how they run.
 
 ## Harness
 
-- `nested_bazel_test` in `//tools/testing/hermetic:defs.bzl` is the only way to declare a nested test. It sets the tags, the size and the environment.
+- `nested_bazel_test` in `//tools/testing/hermetic:defs.bzl` is the only way to declare a nested test. It sets the tags, the size, the timeout and the environment.
 - One test target starts one server. Its cases share the server and run on one thread.
 - Cases that need the same consumer use `shared_case`, so a target writes and generates that consumer once.
 - Bazel is `//tools/testing:nested_bazel_bin`, the binary pinned by sha256 for the `.bazelversion` release. The harness starts it from runfiles through `//tools/testing:nested_bazel_shim`, never through bazelisk or `PATH`.
@@ -66,7 +66,7 @@ This page fixes which tests may run Bazel inside a test, and how they run.
 
 ## End-to-end tests
 
-- The `e2e` consumer tests in `//tools/ci` run `dx generate --apply` and `dx check` in the `e2e` workspace. They may run past 60 seconds and be `enormous`.
+- The `e2e` consumer tests in `//tools/ci` run `dx generate --apply` and `dx check` in the `e2e` workspace. They may run past 60 seconds, set `timeout = "long"` or be `enormous`.
 - Their consumer gets the `dx` that the outer build compiled as its `dx_prebuilt` asset, so the nested build never compiles `dx`.
 - The `file://` URL of an asset is the real path of the file outside the test sandbox, so it is the same on every run.
-- One of them analyses the source `@rules_dx//cli/cli:dx` with `bazel build --nobuild`. That catches the fetch, analysis and repository mapping errors of a consumer without release pins.
+- `e2e_upgrade_test` analyses the source `@rules_dx//cli/cli:dx` in a bare consumer with `bazel build --nobuild`. That catches the fetch, analysis and repository mapping errors of a consumer without release pins.

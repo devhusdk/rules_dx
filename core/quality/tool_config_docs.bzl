@@ -18,7 +18,7 @@ def _root_files(config):
     return CLIPPY_FILES if config.kind == "flags" else config_candidates(config)
 
 def _override(config):
-    return [name for name in config.files if "*" not in name][:1] if config.ext else []
+    return config_candidates(config)[:1] if config.ext else []
 
 def _tool_cell(tools):
     return ", ".join(["`%s`" % tool for tool in tools]) if tools else "disabled"

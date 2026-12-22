@@ -98,13 +98,14 @@ def curated_defaults_unit_tests(name):
                 [
                     row
                     for row in tool_config_table()
-                    if row.startswith(("| `ast_grep` ", "| `clippy` ", "| `eslint` ", "| `ruff` "))
+                    if row.startswith(("| `ast_grep` ", "| `clippy` ", "| `eslint` ", "| `ruff` ", "| `tsc` "))
                 ],
                 [
                     "| `ast_grep` | none | `*.yml` | none |",
                     "| `clippy` | `.clippy.toml`, `clippy.toml` | none | none |",
                     "| `eslint` | `eslint.config.mjs`, `eslint.config.js`, `eslint.config.cjs` | `*.js`, `*.mjs`, `*.cjs` | `eslint.config.mjs` |",
                     "| `ruff` | `ruff.toml`, `.ruff.toml` | `*.toml` | `ruff.toml` |",
+                    "| `tsc` | none | none | none |",
                 ],
             ),
             expect_equal(

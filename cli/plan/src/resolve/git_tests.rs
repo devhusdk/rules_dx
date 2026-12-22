@@ -115,7 +115,7 @@ fn a_git_failure_without_output_keeps_its_exit_status() {
 #[test]
 fn a_name_that_is_no_commit_is_a_usage_error_and_a_git_failure_is_not() {
     use dx_error::ErrorKind;
-    let git = dx_process_core::capture::git_program();
+    let git = dx_test_git::git_program();
     let checkout = dx_test_scratch::tempdir("dx-commit-of-");
     let root = checkout.path();
     dx_test_git::init_main(root, root);

@@ -517,8 +517,8 @@ fn release_removes_the_output_base_of_its_slot_and_keeps_other_slots() {
     let base_a = output_base(&roots, "aaa", &first.path);
     let base_b = output_base(&roots, "bbb", &second.path);
     let _released = ops::release(&pool, &host, &me, &first.path, true).expect("release");
-    assert!(!base_a.exists(), "the released slot's output base goes");
-    assert!(base_b.exists(), "a held slot's output base stays");
+    assert!(emptied(&base_a), "the released slot's output base goes");
+    assert!(!emptied(&base_b), "a held slot's output base stays");
 }
 
 #[test]
@@ -543,7 +543,7 @@ fn release_keeps_the_output_base_whose_server_will_not_stop() {
     });
     host.stubborn(42);
     let _released = ops::release(&pool, &host, &me, &slot.path, true).expect("release");
-    assert!(base.exists(), "a running server owns the base");
+    assert!(!emptied(&base), "a running server owns the base");
 }
 
 #[test]
@@ -569,7 +569,7 @@ fn release_stops_the_server_and_removes_the_output_base_of_its_slot() {
     let _released = ops::release(&pool, &host, &me, &slot.path, false).expect("release");
     assert_eq!(host.shutdown_paths(), [slot.path]);
     assert!(host.servers().is_empty(), "the slot's server is stopped");
-    assert!(!base.exists(), "the slot's output base is removed");
+    assert!(emptied(&base), "the slot's output base is removed");
 }
 
 #[test]

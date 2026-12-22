@@ -12,45 +12,36 @@ visibility(["//core/quality/testdata", "//tools/testing/conformance", "@dx_quali
 TOOLS = {
     "credo": {
         "config": real_config_flag("//config:config_credo"),
-        "engine": "split",
         "fallback": "@rules_dx//config:tool_credo_default",
         "kind": "setting",
         "resources": "medium",
         "shard": "elixir",
     },
     "dialyzer": {
-        "engine": "split",
         "fallback": "@rules_dx//config:tool_dialyzer_default",
         "kind": "setting",
         "resources": "heavy",
         "shard": "erlang",
-        "split_typecheck": True,
     },
     "elixirc": {
-        "engine": "split",
         "kind": "upstream",
         "resources": "medium",
         "shard": "erlang",
-        "split_typecheck": True,
     },
     "elvis": {
         "config": real_config_flag("//config:config_elvis"),
-        "engine": "split",
         "fallback": "@rules_dx//config:tool_elvis_default",
         "kind": "setting",
         "resources": "medium",
         "shard": "erlang",
     },
     "erlc": {
-        "engine": "split",
         "kind": "upstream",
         "resources": "medium",
         "shard": "erlang",
-        "split_typecheck": True,
     },
     "erlfmt": {
         "fallback": "@rules_dx//config:tool_erlfmt_default",
-        "engine": "split",
         "kind": "setting",
         "resources": "medium",
         "shard": "erlang",
@@ -58,7 +49,6 @@ TOOLS = {
     "mix_format": {
         "config": real_config_flag("//config:config_mix_format"),
         "fallback": "@rules_dx//config:tool_mix_format_default",
-        "engine": "split",
         "kind": "setting",
         "resources": "medium",
         "shard": "elixir",
@@ -133,31 +123,29 @@ def _dialyzer_hook(target, ctx, resolved, _capability, what, _shared):
     inputs.extend(beams)
     return real_context(early_inputs = beams, tool_files = tool_files, inputs = inputs)
 
-def _erlc_hook(target, _ctx, resolved, _capability, _what, _shared):
-    if ErlcInfo not in target:
-        return without(resolved, "erlc")
-    info = target[ErlcInfo]
-    tool_files = []
-    inputs = []
-    for i in range(len(info.names)):
-        inputs.append(info.logs[i])
-        stage(tool_files, inputs, "dx-erlc/" + info.names[i] + "/exit", info.statuses[i])
-    return real_context(upstream = info.logs, late_tool_files = tool_files, late_inputs = inputs)
+def _compiler_log_hook(tool, info):
+    """Returns the context hook that hands `tool` the compiler logs and exit codes `info` recorded."""
 
-def _elixirc_hook(target, _ctx, resolved, _capability, _what, _shared):
-    if ElixircInfo not in target:
-        return without(resolved, "elixirc")
-    info = target[ElixircInfo]
-    tool_files = []
-    inputs = []
-    for i in range(len(info.names)):
-        inputs.append(info.logs[i])
-        stage(tool_files, inputs, "dx-elixirc/" + info.names[i] + "/exit", info.statuses[i])
-    return real_context(upstream = info.logs, late_tool_files = tool_files, late_inputs = inputs)
+    def hook(target, _ctx, resolved, _capability, _what, _shared):
+        if info not in target:
+            return without(resolved, tool)
+        recorded = target[info]
+        tool_files = []
+        inputs = []
+        for log, name, status in zip(recorded.logs, recorded.names, recorded.statuses):
+            inputs.append(log)
+            stage(tool_files, inputs, "dx-%s/%s/exit" % (tool, name), status)
+        return real_context(upstream = recorded.logs, late_tool_files = tool_files, late_inputs = inputs)
+
+    return hook
 
 HOOK_ORDER = ["dialyzer", "erlc", "elixirc"]
 
-HOOKS = {"dialyzer": _dialyzer_hook, "erlc": _erlc_hook, "elixirc": _elixirc_hook}
+HOOKS = {
+    "dialyzer": _dialyzer_hook,
+    "erlc": _compiler_log_hook("erlc", ErlcInfo),
+    "elixirc": _compiler_log_hook("elixirc", ElixircInfo),
+}
 
 _CFG = real_config(
     tools = TOOLS,

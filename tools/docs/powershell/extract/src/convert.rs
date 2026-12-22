@@ -5,6 +5,7 @@ use core::fmt::Write as _;
 use documentation_ir::proto::{
     DocIr, Extension, Param, Returns, SourceRef, Symbol, SymbolKind, Visibility,
 };
+use documentation_ir::sorted_shard;
 
 const LANGUAGE: &str = "powershell";
 const KEY_ALIASES: &str = "powershell.aliases";
@@ -23,18 +24,11 @@ pub(super) fn convert(json: &str, settings: &Settings) -> Result<DocIr, Powershe
     let api = parse_api(json)?;
     let public = public_functions(&api)?;
     let config = config_text(&api, settings);
-    let mut symbols: Vec<Symbol> = public
+    let symbols: Vec<Symbol> = public
         .iter()
         .map(|entry| symbol(&api, entry, settings, &config))
         .collect();
-    symbols.sort_by(|left, right| left.id.cmp(&right.id));
-    let shard = DocIr {
-        language: LANGUAGE.to_owned(),
-        package: settings.package.clone(),
-        symbols,
-    };
-    documentation_ir::validate_shard(&shard).map_err(PowershellExtractError::InvalidIr)?;
-    Ok(shard)
+    sorted_shard(LANGUAGE, &settings.package, symbols).map_err(PowershellExtractError::InvalidIr)
 }
 
 fn config_text(api: &Api, settings: &Settings) -> String {

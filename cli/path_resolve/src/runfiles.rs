@@ -219,6 +219,19 @@ impl Resolver {
     }
 }
 
+#[inline]
+pub fn launched_test_binary() -> Result<PathBuf, String> {
+    let key = env::var("DX_TEST_BINARY")
+        .map_err(|error| format!("DX_TEST_BINARY is not set: {error}"))?;
+    let resolver =
+        Resolver::for_process().map_err(|error| format!("cannot open runfiles: {error}"))?;
+    resolver
+        .lookup(&key)
+        .ok()
+        .filter(|path| path.exists())
+        .ok_or_else(|| format!("{key} is not in the runfiles"))
+}
+
 #[must_use]
 #[inline]
 pub fn manifest_beside(binary: &Path) -> Option<PathBuf> {

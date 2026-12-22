@@ -1,6 +1,6 @@
 """Private JMH helpers for java_bench, kotlin_bench and scala_bench."""
 
-load("@rules_java//java:defs.bzl", "JavaInfo", "java_import", _java_library = "java_library", _java_plugin = "java_plugin")
+load("@rules_java//java:defs.bzl", "JavaInfo", "java_import", _java_library = "java_library")
 load("//core:fuzz_bench.bzl", "DEFAULT_SIZE", "merge_tags", "split_test_kwargs")
 load("//core:wrapper.bzl", "dx_upstream_tags")
 
@@ -8,8 +8,8 @@ visibility(["//kotlin/private", "//scala/private"])
 
 _JMH = [Label("@dx_jmh_core//jar"), Label("@dx_jmh_jopt_simple//jar"), Label("@dx_jmh_commons_math3//jar")]
 _GENERATOR = Label("@dx_prebuilt//:jmh_generate")
-_RUNNER_SRC = Label("//java/private/jmh:JmhRunner.java")
-_PROCESSOR = [Label("@dx_jmh_generator_annprocess//jar")] + _JMH
+_PROCESSOR = Label("//java/private/jmh:processor")
+_RUNNER = Label("//java/private/jmh:runner")
 _TEST_KWARGS = ("size", "timeout", "args", "env", "flaky", "jvm_flags", "data", "visibility")
 
 def _split(tags, kwargs, library_kwargs):
@@ -26,48 +26,20 @@ def _split(tags, kwargs, library_kwargs):
 
 def jmh_bench(name, library, test, srcs, deps, tags, kwargs, library_kwargs = {}):
     """Declares the JMH library, the runner and the dx-bench test."""
-    library_kwargs, run, inner = _split(tags, kwargs, library_kwargs)
-    processor = name + "_jmh_processor"
-    _java_plugin(
-        name = processor,
-        processor_class = "org.openjdk.jmh.generators.BenchmarkProcessor",
-        deps = _PROCESSOR,
-        **inner
-    )
+    library_kwargs, run, _ = _split(tags, kwargs, library_kwargs)
     library(
         name = name + "_bin",
         srcs = srcs,
         deps = deps + _JMH[:1],
-        plugins = [processor] + library_kwargs.pop("plugins", []),
+        plugins = [_PROCESSOR] + library_kwargs.pop("plugins", []),
         **library_kwargs
     )
-    _runner_and_test(name, test, [name + "_bin"], tags, run, inner)
+    _runner_and_test(name, test, [name + "_bin"], tags, run)
 
-def _jmh_runner_src_impl(ctx):
-    return [DefaultInfo(files = depset([ctx.file._src]))]
-
-_jmh_runner_src = rule(
-    implementation = _jmh_runner_src_impl,
-    doc = "Provides the JMH runner source.",
-    attrs = {
-        "_src": attr.label(default = _RUNNER_SRC, allow_single_file = [".java"]),
-    },
-)
-
-def _runner_and_test(name, test, runtime_deps, tags, run, inner):
-    _jmh_runner_src(
-        name = name + "_jmh_runner_src",
-        **inner
-    )
-    _java_library(
-        name = name + "_jmh_runner",
-        srcs = [name + "_jmh_runner_src"],
-        deps = _JMH,
-        **inner
-    )
+def _runner_and_test(name, test, runtime_deps, tags, run):
     test(
         name,
-        runtime_deps = runtime_deps + [name + "_jmh_runner"],
+        runtime_deps = runtime_deps + [_RUNNER],
         tags = merge_tags(tags, "dx-bench"),
         testonly = True,
         **dict(run, size = run.get("size", DEFAULT_SIZE))
@@ -128,4 +100,4 @@ def jmh_bench_generated(name, library, test, srcs, deps, tags, kwargs, library_k
         jars = [name + "_jmh_resources.jar"],
         **inner
     )
-    _runner_and_test(name, test, [name + "_bin", name + "_jmh_lib", name + "_jmh_resources"], tags, run, inner)
+    _runner_and_test(name, test, [name + "_bin", name + "_jmh_lib", name + "_jmh_resources"], tags, run)

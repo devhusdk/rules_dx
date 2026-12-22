@@ -18,38 +18,25 @@ package(default_visibility = VIS_TOOLS_CLI_TEST)
 
 exports_files(
     [
-        "action_input.bzl",
-        "analysis_actions.bzl",
         "action_replay_test.rs",
         "bench_output_test.rs",
         "cc_windows_facts_test.rs",
-        "child_runfiles.bzl",
         "clang_diagnostics_test.rs",
         "format_test.rs",
         "gazelle_compile_test.rs",
-        "hello_output.bzl",
         "java_diagnostics_test.rs",
         "kotlin_diagnostics_test.rs",
-        "nested_bazel.bzl",
         "node_diagnostics_test.rs",
-        "platform_config.bzl",
-        "no_build_paths.bzl",
-        "path_mapping.bzl",
         "rebuilt_identical.bzl",
-        "stub_target.bzl",
-        "test_macros.bzl",
         "web_app_logo.png",
         "web_app_site_client.test.js",
-        "web_hello.bzl",
     ],
     visibility = VIS_TOOLS_PUBLIC,
 )
 
 exports_files(
     [
-        "binary_exit_test.bzl",
         "binary_exit_test.rs",
-        "subcommand_test.bzl",
         "subcommand_test.rs",
     ],
     visibility = VIS_TOOLS_PUBLIC + VIS_TOOLS_CLI_TEST,
@@ -95,7 +82,6 @@ rust_library(
         "//cli/process_core:dx_process_core",
         "//cli/test_scratch:dx_test_scratch",
         "//cli/test_wait:dx_test_wait",
-        "//tools/bazelrc:dx_preset",
         "@dx_crates//object",
         "@dx_crates//serde_json",
     ],
@@ -151,7 +137,6 @@ rust_test(
         "//cli/process_core:dx_process_core",
         "//cli/test_scratch:dx_test_scratch",
         "//cli/test_wait:dx_test_wait",
-        "//tools/bazelrc:dx_preset",
         "@dx_crates//object",
         "@dx_crates//serde_json",
     ],
@@ -228,6 +213,10 @@ rust_binary(
 testing_rust_test(
     name = "repo_rule_closure_test",
     size = "small",
+    srcs = [
+        "repo_rule_closure_test.rs",
+        "starlark_source.rs",
+    ],
     data = [
         "//:module_srcs",
         "@dx_archive_starlark//:archives.json",
@@ -247,6 +236,10 @@ testing_rust_test(
 testing_rust_test(
     name = "repo_watch_test",
     size = "small",
+    srcs = [
+        "repo_watch_test.rs",
+        "starlark_source.rs",
+    ],
     data = ["//:module_srcs"],
     deps = [
         ":dx_testing",
@@ -266,7 +259,11 @@ testing_rust_test(
 
 testing_rust_test(
     name = "dx_generated_fresh_test",
-    data = ["//:module_srcs"],
+    data = [
+        "//.dx:BUILD.bazel",
+        "//.dx:bazelrc",
+        "//:module_srcs",
+    ],
     deps = [
         ":dx_testing",
         "//cli/adopt:dx_adopt",
@@ -318,7 +315,9 @@ rust_test(
     },
     deps = [
         ":dx_testing",
+        "//cli/module_bazel:dx_module_bazel",
         "//cli/path:dx_path",
+        "@dx_crates//starlark_syntax",
     ],
 )
 
@@ -355,15 +354,13 @@ rust_test(
     env = CONSUMER_MAVEN_ENV,
     deps = [
         ":dx_testing",
-        "//tools/testing/nested:dx_nested",
+        "//tools/testing/nested:dx_nested_core",
         "@dx_crates//serde_json",
     ],
 )
 
 nested_bazel_test(
     name = "nested_bazel_harness_test",
-    size = "large",
-    timeout = "moderate",
     srcs = ["nested_bazel_harness_test.rs"],
     crate_name = "nested_bazel_harness_test",
     crate_root = "nested_bazel_harness_test.rs",
@@ -382,7 +379,7 @@ nested_bazel_test(
         "//cli/path:dx_path",
         "//cli/test_scratch:dx_test_scratch",
         "//cli/test_wait:dx_test_wait",
-        "//tools/testing/nested:dx_nested",
+        "//tools/testing/nested:dx_nested_core",
         "@dx_crates//serde_json",
     ],
 )
@@ -395,7 +392,7 @@ nested_bazel_test(
     data = ["//cli/cli:dx"],
     deps = [
         ":dx_testing",
-        "//tools/testing/nested:dx_nested",
+        "//tools/testing/nested:dx_nested_core",
     ],
 )
 
@@ -407,7 +404,7 @@ nested_bazel_test(
     data = ["//cli/cli:dx"],
     deps = [
         ":dx_testing",
-        "//tools/testing/nested:dx_nested",
+        "//tools/testing/nested:dx_nested_core",
         "@dx_crates//serde_json",
     ],
 )
@@ -433,6 +430,7 @@ rust_binary(
     crate_name = "determinism_check",
     crate_root = "determinism_check.rs",
     deps = [
+        "//cli/host_env:dx_host_env",
         "//cli/process:dx_process",
         "//cli/process_core:dx_process_core",
         "//tools/testing/exec_log:dx_testing_exec_log",
@@ -552,6 +550,7 @@ rust_test(
     deps = [
         ":dx_testing",
         "//cli/host_env:dx_host_env",
+        "//cli/os_sys:dx_os_sys",
         "//cli/path:dx_path",
         "//cli/test_scratch:dx_test_scratch",
         "//tools/testing/image:dx_testing_image",

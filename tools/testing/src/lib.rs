@@ -32,10 +32,11 @@ pub use env_inputs::{
     env_file, env_file_ending, env_files, env_rlocation, env_text, fake_tool, process_probe,
     scratch_dir, source_paths, workflow_files, workflow_paths,
 };
+#[cfg(unix)]
+pub use fakes::path_with_system_tools;
 pub use fakes::{
     closed_port_url, fake_generate_bazel_path, hermetic_env, hermetic_tool, hermetic_vars,
-    path_prepended, path_value, pinned_vars, preset_rc, sidecar_named, sidecar_reply, sidecar_tool,
-    stub_tool,
+    path_prepended, path_value, pinned_vars, sidecar_named, sidecar_reply, sidecar_tool, stub_tool,
 };
 #[cfg(unix)]
 pub use files::shell_script;

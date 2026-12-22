@@ -1,5 +1,3 @@
-//! Fake format.
-
 use std::env;
 use std::fs;
 use std::path::{Component, Path, PathBuf};
@@ -8,7 +6,6 @@ const FIXED: &[u8] = b"fixed";
 
 const MARKER: &[u8] = b"BADFMT";
 
-/// The unified-diff header the real tool writes, which differs per tool.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Header {
     Git,
@@ -45,10 +42,6 @@ fn emit_diff(file: &str, header: Header) {
     );
 }
 
-/// The `RuboCop` JSON report that `rubocop --format json` writes.
-///
-/// `RuboCop` reports each path as it was handed on the command line, so the fake keeps the
-/// argument instead of shortening it.
 fn emit_offenses(files: &[String]) -> i32 {
     let mut entries = Vec::new();
     let mut offenses = 0i32;
@@ -111,10 +104,6 @@ fn fixed_bytes(bytes: &[u8]) -> Vec<u8> {
     out
 }
 
-/// The header shape each real producer writes.
-///
-/// `git diff` prefixes both sides, but the `diff -u` tools name the file itself and
-/// `gofumpt` and `buf` print the `diff` command line above the header.
 fn header_for(ext: &str) -> Header {
     match ext {
         "go" => Header::OrigBanner,
@@ -131,7 +120,6 @@ fn is_dirty(path: &str) -> bool {
     }
 }
 
-/// Escapes a path for embedding in a JSON string literal.
 fn json_escape(raw: &str) -> String {
     let mut out = String::with_capacity(raw.len());
     for char in raw.chars() {
@@ -147,7 +135,6 @@ fn json_escape(raw: &str) -> String {
     out
 }
 
-/// The 1-based line and column of the dirty marker, the way `RuboCop` reports an offense.
 fn marker_position(bytes: &[u8]) -> Option<(u64, u64)> {
     let at = bytes.windows(MARKER.len()).position(|win| win == MARKER)?;
     let (before, _) = bytes.split_at_checked(at)?;
@@ -231,7 +218,6 @@ fn relpath(cwd: &Path, file: &str) -> String {
     rel.to_string_lossy().replace('\\', "/")
 }
 
-/// The header lines a tool prints above the hunk.
 fn render_header(file: &str, header: Header) -> String {
     match header {
         Header::Git => format!("--- a/{file}\n+++ b/{file}"),
@@ -252,7 +238,6 @@ fn rewrite_fixed(path: &str) {
     }
 }
 
-/// Run.
 #[inline]
 #[must_use]
 pub fn run(argv: &[String]) -> i32 {
@@ -370,16 +355,12 @@ fn warn_rel(cwd: &Path, file: &str) -> String {
 mod tests {
     use super::*;
 
-    /// `Mode::Relpath` prints paths the runner matches against its own
-    /// absolute names, so they must spell separators the way the checked-in paths do.
     #[test]
     fn a_relative_report_never_names_a_backslash() {
         let rel = relpath(Path::new("/tmp/dx"), "/tmp/dx/sub\\x.tf");
         assert!(!rel.contains('\\'), "{rel}");
     }
 
-    /// A reported path goes inside a JSON string literal, so a backslash in it must be escaped
-    /// or the report stops being JSON.
     #[test]
     fn a_reported_path_is_escaped_for_the_json_it_sits_in() {
         assert_eq!(json_escape(r"C:\a\b.py"), r"C:\\a\\b.py");
@@ -424,7 +405,6 @@ mod tests {
         assert_eq!(mode_for("rb"), Mode::Offenses);
     }
 
-    /// The tools that name the files they would rewrite print no diff header at all.
     #[test]
     fn the_listing_tools_never_print_a_diff_header() {
         {

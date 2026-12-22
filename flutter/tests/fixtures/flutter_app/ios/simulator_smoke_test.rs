@@ -1,11 +1,12 @@
+use dx_testing::CommandExt as _;
 use std::path::{Path, PathBuf};
 use std::process::Command;
-use dx_testing::CommandExt as _;
 use std::thread::sleep;
 use std::time::{Duration, Instant};
 
-use dx_apple_ops::simctl::device;
-use dx_apple_ops::xcode::{APPLICATIONS, XCRUN, developer_dir};
+use dx_apple_ops::simctl::template;
+use dx_apple_ops::util::System;
+use dx_apple_ops::xcode::{APPLICATIONS, Tools, XCRUN, developer_dir};
 
 fn env(name: &str) -> String {
     std::env::var(name).unwrap_or_else(|_| panic!("{name} is not set"))
@@ -114,30 +115,6 @@ fn bundle(app: &str, scratch: &Path) -> PathBuf {
         .unwrap_or_else(|| panic!("{app} holds no Payload/*.app"))
 }
 
-fn template(simulators: &Simulators, device_type: &str, runtime: &str, runtime_id: &str) -> String {
-    let name = format!("dx-template {device_type} iOS {runtime}");
-    let listing = simulators.must(&["list", "devices"]);
-    let found: Vec<(&str, bool)> = listing
-        .lines()
-        .filter_map(|line| device(line).map(|(device_name, udid)| (device_name, udid, line)))
-        .filter(|(device_name, _, _)| *device_name == name.as_str())
-        .map(|(_, udid, line)| (udid, line.trim_end().ends_with("(Booted)")))
-        .collect();
-    let create = format!(
-        "udid=$(xcrun simctl create {name:?} {device_type:?} {runtime_id}) && \
-         xcrun simctl bootstatus \"$udid\" -b"
-    );
-    match found.as_slice() {
-        [(udid, true)] => (*udid).to_owned(),
-        [(udid, false)] => panic!(
-            "the simulator {name:?} ({udid}) is not booted; boot it with \
-             xcrun simctl bootstatus {udid} -b"
-        ),
-        [] => panic!("no simulator named {name:?} on {runtime_id}; create it with {create}"),
-        _ => panic!("more than one simulator is named {name:?} on {runtime_id}"),
-    }
-}
-
 #[test]
 fn the_app_launches_on_the_booted_template() {
     let start = Instant::now();
@@ -155,12 +132,12 @@ fn the_app_launches_on_the_booted_template() {
     .unwrap_or_else(|failure| panic!("{}", failure.message));
     let simulators = Simulators { developer_dir };
 
-    let runtime_id = format!(
-        "com.apple.CoreSimulator.SimRuntime.iOS-{}",
-        runtime.replace('.', "-")
-    );
-    let device_type = env("DX_SIMCTL_DEVICE_TYPE");
-    let udid = template(&simulators, &device_type, &runtime, &runtime_id);
+    let tools = Tools {
+        developer_dir: Some(simulators.developer_dir.clone()),
+        runner: &System,
+    };
+    let udid = template(&tools, &env("DX_SIMCTL_DEVICE_TYPE"), &runtime)
+        .unwrap_or_else(|failure| panic!("{}", failure.message));
     step(start, "find");
     let deadline = Instant::now() + Duration::from_secs(40);
 

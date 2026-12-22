@@ -2,7 +2,9 @@ package rust
 
 import (
 	"fmt"
+	"maps"
 	"path"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -357,12 +359,7 @@ func (d cargoDependency) platformConstraint() string {
 			union[k] = true
 		}
 	}
-	keys := make([]string, 0, len(union))
-	for k := range union {
-		keys = append(keys, k)
-	}
-	sort.Strings(keys)
-	return strings.Join(keys, ",")
+	return strings.Join(slices.Sorted(maps.Keys(union)), ",")
 }
 
 func (d cargoDependency) androidOnly() bool {
@@ -621,18 +618,9 @@ func (m *cargoManifest) buildDependencies(manifestPath string, depFields map[str
 	}
 	for _, table := range cargoDepTables {
 		entries := depFields[table]
-		keys := make([]string, 0, len(entries))
-		for key := range entries {
-			keys = append(keys, key)
-		}
-		sort.Strings(keys)
-		for _, key := range keys {
+		for _, key := range slices.Sorted(maps.Keys(entries)) {
 			variants := entries[key]
-			cfgs := make([]string, 0, len(variants))
-			for cfg := range variants {
-				cfgs = append(cfgs, cfg)
-			}
-			sort.Strings(cfgs)
+			cfgs := slices.Sorted(maps.Keys(variants))
 			var chosen cargoDependency
 			var first *cargoDepEntry
 			for i, cfg := range cfgs {
@@ -744,11 +732,7 @@ func (m *cargoManifest) inheritWorkspacePackage(rootRel string, root *cargoManif
 
 func (m *cargoManifest) inheritWorkspaceDeps(memberRel, rootRel string, root *cargoManifest) error {
 	for _, depMap := range []map[string]cargoDependency{m.normalDeps, m.devDeps, m.buildDeps} {
-		keys := make([]string, 0, len(depMap))
-		for key := range depMap {
-			keys = append(keys, key)
-		}
-		sort.Strings(keys)
+		keys := slices.Sorted(maps.Keys(depMap))
 		for _, key := range keys {
 			dep := depMap[key]
 			if !dep.workspace {

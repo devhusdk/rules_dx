@@ -139,7 +139,7 @@ where
 pub const fn is_discovery_exempt(command: Command) -> bool {
     matches!(
         command,
-        Command::Init | Command::Completion | Command::Worktree
+        Command::Init | Command::Completion | Command::Explain | Command::Worktree
     )
 }
 
@@ -313,6 +313,7 @@ where
         apply,
         unsafe_fixes,
         online,
+        platform,
         platforms,
         breaking_against,
         debug,
@@ -674,7 +675,7 @@ where
             Command::Watch if targets.is_empty() => {
                 return Err(missing_positional(command));
             }
-            Command::Init => {
+            Command::Explain | Command::Init => {
                 if let Some(extra) = targets.get(1) {
                     return Err(extra_positional(command, extra));
                 }
@@ -753,6 +754,7 @@ where
         max_findings,
         unsafe_fixes,
         online,
+        platform,
         platforms: listed_platforms,
         coverage_minimums: dx_config::CoverageConfig::default(),
         targets,
@@ -1122,8 +1124,8 @@ mod startup_tests {
     }
 
     #[test]
-    fn discovery_runs_without_a_module_only_for_init_and_completion() {
-        for command in [Command::Init, Command::Completion] {
+    fn discovery_runs_without_a_module_only_for_commands_that_need_none() {
+        for command in [Command::Init, Command::Completion, Command::Explain] {
             assert!(is_discovery_exempt(command), "{command:?} is exempt");
         }
         for command in [

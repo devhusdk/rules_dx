@@ -11,7 +11,7 @@ use dx_path::proto_validate::{
     OrderViolation, check_sorted_next, decode_with_validation, encode_with_validation,
 };
 use dx_path::reject_reason;
-use proto::{DocIr, Symbol};
+use proto::{DocIr, Extension, Symbol};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
@@ -137,6 +137,43 @@ pub fn escape_segment(segment: &str) -> String {
         }
     }
     out
+}
+
+#[inline]
+#[must_use]
+pub fn extension(key: &str, value: &str) -> Extension {
+    Extension {
+        key: key.to_owned(),
+        value: value.as_bytes().to_vec(),
+    }
+}
+
+#[inline]
+#[must_use]
+pub fn is_valid_package(package: &str) -> bool {
+    !package.is_empty() && !package.contains(':') && !package.chars().any(char::is_whitespace)
+}
+
+#[inline]
+#[must_use]
+pub fn normalize_text(text: &str) -> String {
+    text.replace("\r\n", "\n").trim_end().to_owned()
+}
+
+#[inline]
+pub fn sorted_shard(
+    language: &str,
+    package: &str,
+    mut symbols: Vec<Symbol>,
+) -> Result<DocIr, Error> {
+    symbols.sort_by(|left, right| left.id.cmp(&right.id));
+    let shard = DocIr {
+        language: language.to_owned(),
+        package: package.to_owned(),
+        symbols,
+    };
+    validate_shard(&shard)?;
+    Ok(shard)
 }
 
 #[inline]
@@ -323,7 +360,7 @@ pub fn decode_shard(bytes: &[u8]) -> Result<DocIr, Error> {
 mod tests {
     use super::*;
     use prost::Message as _;
-    use proto::{Extension, Param, Relations, Returns, SourceRef, SymbolKind, Visibility};
+    use proto::{Param, Relations, Returns, SourceRef, SymbolKind, Visibility};
 
     #[test]
     fn escape_segment_keeps_word_bytes_and_hex_escapes_the_rest() {
@@ -421,6 +458,52 @@ mod tests {
         let bytes = encode_shard(&shard).unwrap();
         assert_eq!(decode_shard(&bytes).unwrap(), shard);
         assert_eq!(encode_shard(&shard).unwrap(), bytes);
+    }
+
+    fn symbol_named(name: &str) -> Symbol {
+        Symbol {
+            id: format!("python:mylib:{name}"),
+            kind: i32::from(SymbolKind::Variable),
+            visibility: i32::from(Visibility::Public),
+            ..Symbol::default()
+        }
+    }
+
+    #[test]
+    fn sorted_shard_orders_symbols_and_reports_an_invalid_shard() {
+        let symbols = vec![symbol_named("b"), symbol_named("a")];
+        let shard = sorted_shard("python", "mylib", symbols.clone()).unwrap();
+        assert_eq!(shard.symbols, [symbol_named("a"), symbol_named("b")]);
+        assert_eq!(decode_shard(&encode_shard(&shard).unwrap()), Ok(shard));
+        assert_eq!(
+            sorted_shard("python", "", symbols),
+            Err(Error::EmptyPackage)
+        );
+        assert_eq!(
+            sorted_shard(
+                "python",
+                "mylib",
+                vec![symbol_named("a"), symbol_named("a")]
+            ),
+            Err(Error::DuplicateSymbolId {
+                id: "python:mylib:a".to_owned()
+            })
+        );
+    }
+
+    #[test]
+    fn a_package_is_one_non_empty_id_segment() {
+        for valid in ["mylib", "a.b", "example.com/m/geo"] {
+            assert!(is_valid_package(valid), "{valid:?}");
+        }
+        for invalid in ["", "a:b", "a b", "a\n"] {
+            assert!(!is_valid_package(invalid), "{invalid:?}");
+        }
+    }
+
+    #[test]
+    fn normalize_text_unifies_line_ends_and_drops_trailing_space() {
+        assert_eq!(normalize_text("  a\r\nb \r\n\n"), "  a\nb");
     }
 
     #[test]

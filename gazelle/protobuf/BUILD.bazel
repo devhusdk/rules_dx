@@ -71,6 +71,7 @@ go_test(
     embed = [":protobuf"],
     deps = [
         "@gazelle//config",
+        "@gazelle//language",
         "@gazelle//v2/rule",
     ],
 )

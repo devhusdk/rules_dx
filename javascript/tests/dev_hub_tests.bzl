@@ -1,6 +1,6 @@
 """Unit tests for the dev hub shim generator."""
 
-load("//core/testing:defs.bzl", "expect_contains", "expect_true", "starlark_test")
+load("//core/testing:defs.bzl", "expect_contains", "expect_true", "load_tests")
 load("//javascript/private:dev_hub.bzl", "dev_hub_defs")
 
 visibility(["//..."])
@@ -15,11 +15,4 @@ def _checks():
         expect_contains("stub accepts every argument", stub, 'def npm_link_all_packages(name = "node_modules", **kwargs):'),
     ]
 
-def dev_hub_tests(name, size):
-    """Declares the dev hub shim test."""
-    starlark_test(
-        name = name,
-        size = size,
-        mode = "load",
-        checks = _checks(),
-    )
+dev_hub_tests = load_tests(_checks)

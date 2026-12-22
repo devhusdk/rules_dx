@@ -1,8 +1,8 @@
 # gazelle:ignore
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("//core:failure_test.bzl", "failure_test")
+load("//core/tests:direct_sources.bzl", "dx_direct_sources_test")
 load("//rst:defs.bzl", "rst_library")
-load(":defs_tests.bzl", "owns_rst_class_test")
 
 rst_library(
     name = "docs",
@@ -12,9 +12,12 @@ rst_library(
     ],
 )
 
-owns_rst_class_test(
+dx_direct_sources_test(
     name = "owns_rst_class_test",
-    size = "small",
+    expected = {"rst": [
+        "guide.rest",
+        "index.rst",
+    ]},
     target_under_test = ":docs",
 )
 
@@ -35,7 +38,6 @@ real_source_target(
     testonly = True,
     starlark_srcs = [
         "BUILD.bazel",
-        "defs_tests.bzl",
     ],
     tags = ["corpus"],
 )

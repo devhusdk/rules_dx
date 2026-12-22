@@ -2,6 +2,7 @@ use super::{SITE, TOKEN, env, launch, site};
 use crate::cloudflare::deploy::pages_deploy_run;
 use crate::cloudflare::error::PagesError;
 use crate::cloudflare::scan::pages_scan_site;
+use crate::test_support::stub_tool;
 use dx_testing::CommandExt as _;
 use std::os::unix::fs::symlink;
 use std::process::Command;
@@ -38,11 +39,12 @@ fn scan_rejects_unsafe_names_and_special_files() {
         }
     ));
     let special = site(&[("index.html", "x")]);
-    let made = Command::new("mkfifo")
-        .arg(special.path().join("sock"))
-        .run_status()
-        .expect("mkfifo");
-    assert!(made.success());
+    let tools = dx_test_scratch::tempdir("dx-deploy-");
+    let bound = Command::new(stub_tool(tools.path(), "bind-socket"))
+        .current_dir(special.path())
+        .run_output()
+        .expect("bind socket");
+    dx_testing::assert_success(&bound);
     assert!(matches!(
         pages_scan_site(special.path()).expect_err("special"),
         PagesError::Special { rel } if rel == "sock"
@@ -52,8 +54,7 @@ fn scan_rejects_unsafe_names_and_special_files() {
 #[test]
 fn signalled_wrangler_exits_nonzero() {
     let tools = dx_test_scratch::tempdir("dx-deploy-");
-    let wrangler = tools.path().join("wrangler");
-    dx_testing::executable_script(&wrangler, "#!/bin/sh\nkill -9 $$\n");
+    let wrangler = stub_tool(tools.path(), "abort");
     let site = site(&SITE);
     let (mut out, mut err) = (Vec::new(), Vec::new());
     let code = pages_deploy_run(

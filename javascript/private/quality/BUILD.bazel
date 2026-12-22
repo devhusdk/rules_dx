@@ -6,7 +6,6 @@ package(default_visibility = ["//:__subpackages__"])
 
 exports_files([
     "js.bzl",
-    "js_tools.bzl",
     "package.json",
     "pnpm-lock.yaml",
     "pnpm-workspace.yaml",

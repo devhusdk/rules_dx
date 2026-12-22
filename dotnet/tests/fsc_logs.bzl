@@ -2,6 +2,8 @@
 
 load("//dotnet/private/quality:fsc.bzl", "FscInfo", "fsc_aspect")
 
+visibility(["//fsharp/tests/fixtures/fsc_log"])
+
 def _fsc_logs_impl(ctx):
     return [DefaultInfo(files = depset(ctx.attr.dep[FscInfo].logs))]
 

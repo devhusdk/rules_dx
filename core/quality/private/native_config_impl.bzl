@@ -38,17 +38,6 @@ CONFIG_TOOL_ALIASES = {"helm": "kubeconform"}
 
 _NATIVE_CONFIG_SUFFIXES = {tool.id: tool.config.suffixes for tool in TOOLS if tool.config.suffixes}
 
-def native_config_extensions(tool_id):
-    """Returns the accepted config suffixes for a real tool ID."""
-    if tool_id not in _NATIVE_CONFIG_SUFFIXES:
-        fail("native_config: unknown tool '" + tool_id +
-             "': want one of " + ", ".join(sorted(_NATIVE_CONFIG_SUFFIXES.keys())))
-    return _NATIVE_CONFIG_SUFFIXES[tool_id]
-
-def native_config_extension(tool_id):
-    """Returns the canonical config suffix for a real tool ID."""
-    return native_config_extensions(tool_id)[0]
-
 def _native_config_suffix_error(tool_id, config_path, wants):
     if len(wants) == 1:
         return ("native_config (" + tool_id + "): src must end in '" + wants[0] +
@@ -140,19 +129,16 @@ def policy_config_targets(policy, flags):
 
 def bound_config_targets(rule_attr, policy_configs, what):
     """Returns tool ID to the config Target a rule uses: its aspect_hints first, then the policy."""
-    bound = {}
+    hinted = {}
     for hint_target in getattr(rule_attr, "aspect_hints", []):
         if DxNativeConfigInfo not in hint_target:
             continue
         tool_id = hint_target[DxNativeConfigInfo].tool_id
-        if tool_id in bound:
+        if tool_id in hinted:
             fail("native_config (" + what + "): duplicate aspect_hints " +
                  "for tool '" + tool_id + "'")
-        bound[tool_id] = hint_target
-    for tool_id, target in policy_configs.items():
-        if tool_id not in bound:
-            bound[tool_id] = target
-    return bound
+        hinted[tool_id] = hint_target
+    return policy_configs | hinted
 
 def missing_required_config_error(tool, configs_by_tool):
     """Returns the error for a required tool with no bound config, or ""."""

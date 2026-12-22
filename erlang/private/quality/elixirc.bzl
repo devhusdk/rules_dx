@@ -7,6 +7,7 @@ load("//core/quality:sources.bzl", "language_helper_admits")
 load("//elixir/private/toolchain:elixir.bzl", "elixir_dirs")
 load("//erlang/private:erl_libs.bzl", "erl_libs_root_path", "erl_libs_roots")
 load("//erlang/private:providers.bzl", "flat_deps")
+load("//erlang/private/quality:erlc.bzl", "merged_logs")
 
 visibility(["//erlang/..."])
 
@@ -46,13 +47,7 @@ def _elixirc_impl(target, ctx):
     attrs = ctx.rule.attr
     if ctx.rule.kind != "elixir_bytecode":
         infos = [t[ElixircInfo] for name in ["upstream", "beam"] for t in _targets(attrs, name) if ElixircInfo in t]
-        if len(infos) == 0:
-            return []
-        return [ElixircInfo(
-            logs = [log for info in infos for log in info.logs],
-            names = [name for info in infos for name in info.names],
-            statuses = [status for info in infos for status in info.statuses],
-        )]
+        return merged_logs(ElixircInfo, infos)
 
     toolchain = ctx.toolchains[_TOOLCHAIN]
     if toolchain == None or target_is_windows(ctx):

@@ -6,9 +6,9 @@ mod tests {
     use std::io;
     use std::path::Path;
 
-    use dub_lock::Dub;
+    use d_lock::Dub;
     use dx_archive::ZipWriter;
-    use dx_lock::{Download, Error, Outcome};
+    use dx_lock::{Download, Error, Outcome, Spec};
     use dx_lock_testing::NoFetch;
 
     const SILLY: &str = "https://code.dlang.org/packages/silly/1.1.1.zip";
@@ -60,7 +60,7 @@ mod tests {
 
     fn lock(dir: &Path, registry: &Registry) -> Result<Outcome, Error> {
         let hub = dx_families::hub("dub").expect("dub is registered");
-        let spec = Dub::spec(hub);
+        let spec = Spec::from(hub);
         dx_lock_testing::lock(&spec, dir, &Dub::new(&spec, registry), &NoFetch)
     }
 
@@ -122,7 +122,7 @@ mod tests {
     fn an_oversized_archive_member_is_refused() {
         let dir = set(MANIFEST);
         let hub = dx_families::hub("dub").expect("dub is registered");
-        let spec = Dub::spec(hub);
+        let spec = Spec::from(hub);
         let error = dx_lock_testing::lock(
             &spec,
             dir.path(),

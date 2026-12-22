@@ -1,20 +1,20 @@
 """Qt pin validation, request checks and the hub BUILD file."""
 
 load("//cc/private/toolchain:pins.bzl", "GCC_RUNTIME_COPYING3")
+load("//core:cells.bzl", "unsupported")
 load("//core:hub.bzl", "UNSUPPORTED_TARGET", "render_config_settings", "render_unsupported_target")
 load("//core:platform_table.bzl", "platform_constraints")
 load("//core/modules:platform_keys.bzl", "HOST_PLATFORMS")
-load(":archives.bzl", "archive_keys", "canonical_id_for", "cell_from_json", "cell_repository_name", "effective_cells", "hub_targets", "target_module")
+load(":archives.bzl", "archive_keys", "canonical_id_for", "cell_from_json", "cell_repository_name", "hub_targets", "target_module")
+load(":modules.bzl", "LAYOUTS", "MODULES")
 load(
     ":pins.bzl",
     "CELLS",
     "CLOSURES",
-    "LAYOUTS",
-    "MODULES",
     "QT_LICENSE_TEXTS",
-    "QT_VERSION",
     "RUNTIME_REPOSITORIES",
 )
+load(":sdk.bzl", "QT_MIRROR", "QT_VERSION", "RUNTIME_MIRROR")
 
 visibility(["//deploy/private", "//qt", "//qt/private", "//qt/private/platforms", "//qt/tests"])
 
@@ -45,6 +45,10 @@ _NAME = "abcdefghijklmnopqrstuvwxyz0123456789_"
 def module_repository_name(cell, module):
     """Returns the repository name one Qt module of one qualified cell is acquired into."""
     return cell_repository_name(cell) + "_" + module
+
+def effective_cells(consumer):
+    """Returns the pinned cells overlaid by the consumer cells of the same name."""
+    return CELLS | consumer
 
 def qualified_cells(cells = CELLS):
     """Returns the cells with pinned archives and probe evidence."""
@@ -218,8 +222,8 @@ def pin_errors(cells = CELLS):
 def default_request():
     """Returns the request a bare or absent qt.configure() makes."""
     return struct(
-        mirror = "",
-        runtime_mirror = "",
+        mirror = QT_MIRROR,
+        runtime_mirror = RUNTIME_MIRROR,
         version = QT_VERSION,
     )
 
@@ -229,7 +233,7 @@ def request_errors(request):
     if request.version != QT_VERSION:
         errors.append("qt: version '" + request.version + "' is not pinned; want " + QT_VERSION)
     for field, value in [("mirror", request.mirror), ("runtime_mirror", request.runtime_mirror)]:
-        if value != "" and not value.startswith("https://"):
+        if not value.startswith("https://"):
             errors.append("qt: " + field + " '" + value + "' must use https")
     return errors
 
@@ -344,11 +348,11 @@ def hub_build(cells, rules, constraints = None, no_match = None):
         lines.append('    visibility = ["//visibility:public"],')
         lines.append(")")
         lines.append("")
-    unsupported = unsupported_hosts(constraints)
-    if unsupported:
-        lines.append(render_config_settings({host: platform_constraints(host) for host in unsupported}, visibility = ["//visibility:public"]))
+    missing_hosts = unsupported_hosts(constraints)
+    if missing_hosts:
+        lines.append(render_config_settings({host: platform_constraints(host) for host in missing_hosts}, visibility = ["//visibility:public"]))
         lines.append("")
-        lines.append(render_unsupported_target())
+        lines.append(render_unsupported_target(unsupported("qt")))
         lines.append("")
         lines.insert(0, 'load("%s", "dx_unavailable_tool")' % Label("//core/quality:unavailable_tool.bzl"))
         for tool in QUALITY_TOOLS:
@@ -363,7 +367,7 @@ def hub_build(cells, rules, constraints = None, no_match = None):
         lines.append("    actual = select({")
         for cell in sorted(cells.keys()):
             lines.append('        ":%s": "@%s_%s//:%s",' % (cell, cells[cell], target_module(tool), tool))
-        for host in unsupported:
+        for host in missing_hosts:
             lines.append('        ":%s": ":%s_unavailable",' % (host, tool))
         lines.append("    }, no_match_error = \"%s\")," % no_match)
         lines.append('    visibility = ["//visibility:public"],')
@@ -375,7 +379,7 @@ def hub_build(cells, rules, constraints = None, no_match = None):
         lines.append("    actual = select({")
         for cell in sorted(cells.keys()):
             lines.append('        ":%s": "@%s_%s//:%s",' % (cell, cells[cell], target_module(target), target))
-        for host in unsupported:
+        for host in missing_hosts:
             lines.append('        ":%s": ":%s",' % (host, UNSUPPORTED_TARGET))
         lines.append("    }, no_match_error = \"%s\")," % no_match)
         lines.append('    visibility = ["//visibility:public"],')

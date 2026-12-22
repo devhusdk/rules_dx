@@ -11,11 +11,15 @@
     "linux_arm64",
     "linux_x86_64"
   ],
+  "unsupported": {
+    "macos_arm64": "AppImage is a Linux format",
+    "windows_arm64": "AppImage is a Linux format",
+    "windows_x86_64": "AppImage is a Linux format"
+  },
   "pins": [
     "pins.json"
   ],
   "entry_points": [
-    "AppImageInfo",
     "appimage_package"
   ]
 }

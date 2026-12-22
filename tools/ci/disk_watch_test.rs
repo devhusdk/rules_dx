@@ -2,7 +2,6 @@
 mod tests {
     use dx_testing::CommandExt as _;
     use std::env;
-    use std::os::unix::fs::PermissionsExt as _;
     use std::path::Path;
     use std::process::{Command, Output};
 
@@ -110,18 +109,17 @@ mod tests {
         .expect("write pressure");
         let bin = dir.path().join("bin");
         std::fs::create_dir_all(&bin).expect("bin dir");
-        std::fs::write(
-            bin.join("ps"),
-            "#!/bin/sh\nprintf '   2048 4243 sh -c true\\n10485760 4242 julia --project=. runtests.jl\\n'\n",
-        )
-        .expect("write ps");
-        std::fs::set_permissions(bin.join("ps"), std::fs::Permissions::from_mode(0o755))
-            .expect("make ps runnable");
+        dx_testing::shell_script(
+            &bin.join("ps"),
+            "printf '   2048 4243 sh -c true\\n10485760 4242 julia --project=. runtests.jl\\n'\n",
+        );
         let suite = dir.path().join("suite");
         let proc_root = dir.path().join("proc");
         std::fs::create_dir_all(proc_root.join("4242")).expect("proc dir");
         std::os::unix::fs::symlink(&suite, proc_root.join("4242/cwd")).expect("cwd link");
-        let path = format!("{}:{}", bin.display(), env::var("PATH").unwrap_or_default());
+        let path = dx_testing::path_prepended([&bin])
+            .into_string()
+            .expect("PATH is UTF-8");
         let meminfo = meminfo.display().to_string();
         let pressure = pressure.display().to_string();
         let proc_root = proc_root.display().to_string();

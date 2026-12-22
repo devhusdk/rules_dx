@@ -29,7 +29,7 @@ func goRootHint(args language.GenerateArgs) string {
 	if args.Rel != "" || args.Config == nil {
 		return ""
 	}
-	module, ok := goImportPath(args.Config.RepoRoot, args.Dir)
+	module, ok := goImportPath(args.Config, args.Rel)
 	if !ok {
 		return ""
 	}

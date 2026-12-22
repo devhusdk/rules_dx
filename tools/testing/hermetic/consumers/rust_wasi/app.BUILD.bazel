@@ -60,7 +60,7 @@ rust_binary(
     name = "consumer_report_wasi",
     srcs = ["consumer_report.rs"],
     crate_root = "consumer_report.rs",
-    wasm = "wasi",
+    platforms = ["wasip1_wasm32"],
     deps = [":tasks_core"],
 )
 
@@ -84,8 +84,8 @@ rust_binary(
     srcs = ["cli/main.rs"],
     crate_name = "shared_tasks_cli",
     crate_root = "cli/main.rs",
+    platforms = ["wasip1_wasm32"],
     visibility = _PUBLIC,
-    wasm = "wasi",
     deps = [":tasks_core"],
 )
 
@@ -106,16 +106,4 @@ rust_test(
     },
     tags = ["block-network"],
     deps = ["@rules_dx//rust:wasi_run"],
-)
-
-rust_test(
-    name = "runtime_test",
-    srcs = ["runtime_test.rs"],
-    env = {"DX_WASI_NOTE": "declared"},
-    runtime = select({
-        "@platforms//os:windows": "custom_runtime.cmd",
-        "//conditions:default": "custom_runtime.sh",
-    }),
-    tags = ["block-network"],
-    wasm = "wasi",
 )

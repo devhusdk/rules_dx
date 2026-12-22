@@ -5,12 +5,11 @@ use core::error::Error;
 use std::path::Path;
 
 use documentation_ir::json::{JsonError, array, number, string, strings};
-use documentation_ir::proto::{
-    DocIr, Extension, Param, Relations, SourceRef, Symbol, SymbolKind, Visibility,
-};
+use documentation_ir::proto::{DocIr, Param, Relations, SourceRef, Symbol, SymbolKind, Visibility};
 use documentation_ir::tool::{
     PathIoError, ShardOptions, WriteShardError, parse_shard_options, path_io,
 };
+use documentation_ir::{extension, is_valid_package, normalize_text, sorted_shard};
 use serde_json::Value;
 
 const FORMAT: u64 = 1;
@@ -116,17 +115,6 @@ pub const fn usage() -> &'static str {
     "usage: beam_extract --json FILE --package NAME --out FILE"
 }
 
-fn normalize(text: &str) -> String {
-    text.replace("\r\n", "\n").trim_end().to_owned()
-}
-
-fn extension(key: &str, value: &str) -> Extension {
-    Extension {
-        key: key.to_owned(),
-        value: value.as_bytes().to_vec(),
-    }
-}
-
 fn kind_of(kind: &str, at: &str) -> Result<SymbolKind, BeamExtractError> {
     Ok(match kind {
         "module" => SymbolKind::Module,
@@ -182,7 +170,7 @@ fn symbol(
             vec![owner],
         )
     };
-    let doc = normalize(&string(item, "doc", &at)?);
+    let doc = normalize_text(&string(item, "doc", &at)?);
     let mut incomplete = Vec::new();
     if doc.is_empty() {
         incomplete.push("doc".to_owned());
@@ -230,7 +218,7 @@ fn symbol(
 
 #[inline]
 pub fn convert(json: &str, package: &str) -> Result<DocIr, BeamExtractError> {
-    if package.is_empty() || package.contains(':') || package.chars().any(char::is_whitespace) {
+    if !is_valid_package(package) {
         return Err(BeamExtractError::InvalidPackage {
             package: package.to_owned(),
         });
@@ -265,14 +253,7 @@ pub fn convert(json: &str, package: &str) -> Result<DocIr, BeamExtractError> {
             package: package.to_owned(),
         });
     }
-    symbols.sort_by(|left, right| left.id.cmp(&right.id));
-    let shard = DocIr {
-        language,
-        package: package.to_owned(),
-        symbols,
-    };
-    documentation_ir::validate_shard(&shard).map_err(BeamExtractError::InvalidIr)?;
-    Ok(shard)
+    sorted_shard(&language, package, symbols).map_err(BeamExtractError::InvalidIr)
 }
 
 #[cfg(test)]

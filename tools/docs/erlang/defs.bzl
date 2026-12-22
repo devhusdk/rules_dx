@@ -26,7 +26,7 @@ def _impl(ctx):
         DocsShardInfo(language = "erlang", package = package, shard = action.shard),
     ]
 
-docs_erlang_shard = rule(
+erlang_doc_shard = rule(
     doc = "Converts one Erlang app's public API into a DocIr shard with edoc from the pinned OTP.",
     implementation = _impl,
     attrs = {
@@ -39,7 +39,3 @@ docs_erlang_shard = rule(
     provides = [DocsShardInfo],
     toolchains = [COREUTILS_TOOLCHAIN_TYPE],
 )
-
-def erlang_doc_shard(name, app, package = "", **kwargs):
-    """Declares the DocIr shard of one Erlang app."""
-    docs_erlang_shard(name = name, app = app, package = package, **kwargs)

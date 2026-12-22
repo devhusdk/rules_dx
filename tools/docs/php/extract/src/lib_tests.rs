@@ -64,7 +64,7 @@ fn strings_of(items: &[&str]) -> Vec<String> {
 #[test]
 fn parse_reads_every_flag() {
     let args = strings_of(&["--json", "a", "--package", "p", "--out", "o"]);
-    let options = parse(&args).unwrap();
+    let options = parse_shard_options(&args).unwrap();
     assert_eq!(options.json, "a");
     assert_eq!(options.package, "p");
     assert_eq!(options.out, "o");
@@ -293,7 +293,7 @@ fn rejects_malformed_input() {
 
 #[test]
 fn run_reports_the_unreadable_path() {
-    let options = Options {
+    let options = ShardOptions {
         json: "/nonexistent/php_dump.json".to_owned(),
         out: "/nonexistent/out.json".to_owned(),
         package: "geo".to_owned(),

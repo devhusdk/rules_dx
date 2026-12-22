@@ -6,7 +6,7 @@ mod tests {
     use std::path::Path;
 
     use dx_archive_testing::RawTar;
-    use dx_lock::{Download, Error, Lock, Outcome, run};
+    use dx_lock::{Download, Error, Lock, Outcome, Spec, run};
     use dx_lock_testing::NoFetch;
     use ruby_lock::Ruby;
 
@@ -121,7 +121,7 @@ mod tests {
 
     fn lock(dir: &Path, index: &Index, check: bool) -> Result<Outcome, Error> {
         let hub = dx_families::hub("ruby").expect("ruby is registered");
-        let spec = Ruby::spec(hub);
+        let spec = Spec::from(hub);
         run(
             &spec,
             &dx_lock_testing::args(dir, check),

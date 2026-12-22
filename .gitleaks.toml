@@ -1,5 +1,5 @@
 [extend]
-path = ".dx/config/gitleaks/base.toml"
+useDefault = true
 
 [[allowlists]]
 description = "docs SBOM prose is not a secret"

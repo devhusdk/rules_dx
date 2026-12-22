@@ -193,16 +193,6 @@ impl<'a> Nuget<'a> {
 
     #[must_use]
     #[inline]
-    pub fn spec(hub: &dx_families::Hub) -> Spec {
-        Spec {
-            ecosystem: hub.ecosystem.clone(),
-            manifest: vec![hub.manifest.clone()],
-            state: hub.state.iter().cloned().collect(),
-        }
-    }
-
-    #[must_use]
-    #[inline]
     pub fn with_paket(mut self, paket: Paket) -> Self {
         self.paket = Some(paket);
         self
@@ -593,7 +583,7 @@ pub fn run_process(args: &[String]) -> i32 {
     let Some(hub) = dx_families::hub("nuget") else {
         return dx_lock::missing_hub("nuget");
     };
-    let spec = Nuget::spec(hub);
+    let spec = Spec::from(hub);
     let registry = HttpFetch::new();
     let nuget = Nuget::new(&spec, &registry).with_paket(Paket { dotnet, nupkg });
     dx_lock::run_process(&spec, &nuget, &rest)

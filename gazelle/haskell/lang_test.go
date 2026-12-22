@@ -7,6 +7,8 @@ import (
 	"sort"
 	"testing"
 
+	"github.com/devhusdk/rules_dx/gazelle/common/treetest"
+
 	"github.com/bazelbuild/bazel-gazelle/config"
 	"github.com/bazelbuild/bazel-gazelle/language"
 	"github.com/bazel-contrib/bazel-gazelle/v2/rule"
@@ -15,21 +17,12 @@ import (
 func TestGenerateLibrary(t *testing.T) {
 	root := t.TempDir()
 	dir := filepath.Join(root, "pkg", "greet")
-	if err := os.MkdirAll(dir, 0o755); err != nil {
-		t.Fatal(err)
-	}
 	files := map[string]string{
 		"Greet.hs":     "module Greet where\nimport Data.List\nimport Util\nimport Data.Aeson\n",
 		"Util.hs":      "module Util where\n",
 		"GreetSpec.hs": "module GreetSpec where\n",
 	}
-	var regular []string
-	for name, content := range files {
-		if err := os.WriteFile(filepath.Join(dir, name), []byte(content), 0o644); err != nil {
-			t.Fatal(err)
-		}
-		regular = append(regular, name)
-	}
+	regular := treetest.Write(t, dir, files)
 	lang := NewLanguage()
 	res := lang.GenerateRules(language.GenerateArgs{
 		Config: &config.Config{RepoRoot: root}, Dir: dir, Rel: "pkg/greet", RegularFiles: regular,

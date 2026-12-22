@@ -18,13 +18,7 @@ def stage_sources(direct_sources, effective_classes):
     return sorted(seen.keys())
 
 def pipeline_stages(target_classes, capability, family_selections, class_to_family, adapters):
-    """Returns the nonempty stages for one target/capability, in ruleset order.
-
-    A tool runs on a class when the class's own family selects it and the
-    tool's adapter supports the class for the capability. Runs once per target
-    and capability, so it walks the target's few classes rather than expanding
-    the whole policy over every class and adapter.
-    """
+    """Returns the nonempty stages for one target and capability, in ruleset order: a tool runs on a class that its family selects it for and its adapter supports."""
     by_tool = {}
     for class_id in target_classes:
         for tool in family_selections.get(class_to_family.get(class_id), []):

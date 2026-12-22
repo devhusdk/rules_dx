@@ -124,8 +124,8 @@ fn a_group_runs_until_its_last_member_ends() {
     signal(other, SIGKILL).expect("kill the member");
     await_exit_unreaped(other).expect("the member ends");
     let with_two_zombies = group_running(group);
-    drop(leader.wait().expect("reap the leader"));
-    drop(member.wait().expect("reap the member"));
+    let _leader_status = leader.wait().expect("reap the leader");
+    let _member_status = member.wait().expect("reap the member");
     assert!(with_a_member, "a zombie leader hid its running member");
     assert!(!with_two_zombies, "zombies counted as running");
     assert!(!group_running(group));

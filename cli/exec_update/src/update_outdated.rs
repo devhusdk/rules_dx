@@ -648,7 +648,7 @@ fn collect_maven(acc: &mut Acc, cx: &Ctx<'_>) {
                         fetch,
                     ));
                 }
-                dx_module_bazel::ModuleFile::parse(&text)
+                ModuleFile::parse(&text)
                     .map_err(|error| error.to_string())
                     .map(|module| {
                         maven::outdated(
@@ -1042,7 +1042,7 @@ fn run_builtins(
     if let Some(ref only) = builtins.containers
         && let Ok(text) = fs::read_to_string(workspace.join("MODULE.bazel"))
     {
-        match dx_module_bazel::ModuleFile::parse(&text) {
+        match ModuleFile::parse(&text) {
             Ok(module) => merge(found, containers::outdated(&module, only, fetch)),
             Err(error) => found.errors.push(LookupError {
                 set: containers::SET.to_owned(),
@@ -1120,7 +1120,7 @@ fn write_bcr_newest(workspace: &Path, fetch: &dyn Fetch, found: &mut Findings) {
         Ok(text) => text,
         Err(error) => return fail(format!("cannot read MODULE.bazel: {error}")),
     };
-    let module = match dx_module_bazel::ModuleFile::parse(&text) {
+    let module = match ModuleFile::parse(&text) {
         Ok(module) => module,
         Err(error) => return fail(error.to_string()),
     };

@@ -303,15 +303,15 @@ mod tests {
         for (name, plans_nothing) in PLANNERS {
             let run = |dir: &TempDir| plans_nothing(&SourceTree::changing(dir.path()));
             assert_eq!(run(&absent), Ok(true), "{name}");
-            let error = run(&latin1).expect_err(name);
+            let unparsed = run(&latin1).expect_err(name);
             assert!(
-                matches!(error, AdoptError::ParseFile { ref path, .. } if path == MODULE_FILE),
-                "{name}: {error}"
+                matches!(unparsed, AdoptError::ParseFile { ref path, .. } if path == MODULE_FILE),
+                "{name}: {unparsed}"
             );
-            let error = run(&folder).expect_err(name);
+            let unread = run(&folder).expect_err(name);
             assert!(
-                matches!(error, AdoptError::ReadFile { ref path, .. } if path == MODULE_FILE),
-                "{name}: {error}"
+                matches!(unread, AdoptError::ReadFile { ref path, .. } if path == MODULE_FILE),
+                "{name}: {unread}"
             );
         }
     }

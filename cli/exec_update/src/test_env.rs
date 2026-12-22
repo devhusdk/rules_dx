@@ -51,8 +51,8 @@ pub(crate) const UNUSABLE_MANIFESTS: [(&str, Content, i32); 3] = [
 
 pub(crate) struct Hub {
     pub ecosystem: Ecosystem,
-    locks: &'static [(&'static str, &'static str)],
-    module: [&'static str; 2],
+    pub locks: &'static [(&'static str, &'static str)],
+    pub module: [&'static str; 2],
 }
 
 pub(crate) const UV: Hub = Hub {
@@ -205,7 +205,8 @@ impl TestEnv {
     }
 
     fn set(&self, module: &str, rel: &str, manifest: &Content, locks: &[(&str, &str)]) {
-        for &(name, text) in [("MODULE.bazel", module)].iter().chain(locks) {
+        dx_test_scratch::write_file(&self.workspace, "MODULE.bazel", module);
+        for &(name, text) in locks {
             dx_test_scratch::write_file(&self.workspace, name, text);
         }
         let path = self.workspace.join(rel);

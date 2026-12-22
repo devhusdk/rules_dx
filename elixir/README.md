@@ -1,19 +1,7 @@
 # Elixir
 
 This directory helps you build, run and test Elixir code with rules_dx.
-
-Load its rules in a `BUILD.bazel` file, the file that declares what Bazel
-builds, from `@rules_dx//elixir:defs.bzl`.
-`extensions.bzl` holds the module extension: the part you call from
-`MODULE.bazel` to set up toolchains and dependencies.
-The tests live in `tests/`. The [Elixir page](https://devhusdk.github.io/rules_dx/docs/languages/elixir.html) shows
-setup, every rule and the tools dx runs.
-
-Run the Elixir tests from a rules_dx checkout:
-
-```sh
-dx test //elixir/...
-```
+The [Elixir page](https://devhusdk.github.io/rules_dx/docs/languages/elixir.html) shows setup, every rule and the tools dx runs.
 
 ## Dependencies
 
@@ -188,5 +176,4 @@ with `Code.fetch_docs/1` on the pinned Elixir and writes a DocIr shard.
 ## Platforms
 
 The [support matrix](https://devhusdk.github.io/rules_dx/docs/support-matrix.html) lists the platforms. On other
-platforms, Elixir targets fail toolchain resolution: Bazel finds no Elixir
-toolchain for that platform.
+platforms, Elixir targets are skipped.

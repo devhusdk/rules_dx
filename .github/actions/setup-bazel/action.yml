@@ -50,10 +50,6 @@ runs:
       if: ${{ runner.os == 'Windows' && inputs.windows-symlinks == 'off' }}
       shell: pwsh
       run: ./tools/ci/without_symlinks/install.ps1
-    - name: Show free space on C and D
-      if: ${{ runner.os == 'Windows' }}
-      shell: pwsh
-      run: Get-PSDrive C,D | Format-Table Name,@{n='UsedGB';e={[math]::Round($_.Used/1GB,1)}},@{n='FreeGB';e={[math]::Round($_.Free/1GB,1)}}
     - name: Prepare Windows paths and Bazel flags
       if: ${{ runner.os == 'Windows' }}
       shell: bash

@@ -20,7 +20,6 @@
     "pins.json"
   ],
   "entry_points": [
-    "AppImageInfo",
     "appimage_package"
   ]
 }

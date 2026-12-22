@@ -7,6 +7,8 @@ load(":config_flags.bzl", "CONFIG_FLAG_DEFAULTS")
 load(":tool_defaults.bzl", "TOOL_DEFAULTS")
 load(":tool_flag.bzl", "tool_flag_default")
 
+visibility(["//config/tests", "//tools/prebuilt", "@llvm//..."])
+
 def transition_settings(table):
     """Returns the table keyed by transition setting names."""
     return {
@@ -27,7 +29,7 @@ _RUST_RESET = {
     Label("@rules_rust//rust/settings:clippy_flag"): [],
     Label("@rules_rust//rust/settings:clippy_output_diagnostics"): False,
     Label("@rules_rust//rust/settings:extra_rustc_flags"): [],
-    Label("@rules_rust//rust/settings:pipelined_compilation"): True,
+    Label("@rules_rust//rust/settings:pipelined_compilation"): False,
     Label("@rules_rust//rust/settings:rustc_output_diagnostics"): True,
     Label("@rules_rust//rust/settings:toolchain_linker_wrapper"): str(Label("//rust/private/tools/msvc_paths:toolchain_linker")),
 } if RUST_SETTINGS else {}
@@ -38,7 +40,7 @@ _RUST_CARRIED = {
     Label("@rules_rust//rust/settings:clippy_flag"): ["-Dwarnings"],
     Label("@rules_rust//rust/settings:clippy_output_diagnostics"): True,
     Label("@rules_rust//rust/settings:extra_rustc_flags"): ["--deny=warnings"],
-    Label("@rules_rust//rust/settings:pipelined_compilation"): False,
+    Label("@rules_rust//rust/settings:pipelined_compilation"): True,
     Label("@rules_rust//rust/settings:rustc_output_diagnostics"): False,
     Label("@rules_rust//rust/settings:toolchain_linker_wrapper"): str(Label("@rules_rust//rust/settings:no_toolchain_linker_wrapper")),
 } if RUST_SETTINGS else {}

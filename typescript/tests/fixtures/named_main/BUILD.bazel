@@ -1,0 +1,36 @@
+# gazelle:ignore
+load("//core/quality:fixtures.bzl", "real_source_target")
+load("//typescript:defs.bzl", "typescript_binary")
+load(":entry_point_tests.bzl", "entry_point_test")
+
+package(
+    default_testonly = True,
+    default_visibility = ["//:__subpackages__"],
+)
+
+typescript_binary(
+    name = "greeter",
+    srcs = [
+        "format.ts",
+        "greeter.ts",
+    ],
+    declaration = True,
+    tsconfig = "tsconfig.json",
+)
+
+entry_point_test(
+    name = "named_main_test",
+    size = "small",
+    entry_point = "greeter.js",
+    target_under_test = ":greeter_upstream",
+)
+
+real_source_target(
+    name = "corpus_starlark",
+    testonly = True,
+    starlark_srcs = [
+        "BUILD.bazel",
+        "entry_point_tests.bzl",
+    ],
+    tags = ["corpus"],
+)

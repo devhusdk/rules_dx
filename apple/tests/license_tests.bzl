@@ -4,6 +4,8 @@ load("//apple/private/xcode:repos.bzl", "LICENSE_URL", "UNACCEPTED", "hub_build"
 load("//core:license.bzl", "APPLE_XCODE")
 load("//core/testing:defs.bzl", "expect_contains", "expect_true", "load_tests")
 
+visibility("private")
+
 def _checks():
     accepted = hub_build(True)
     unaccepted = hub_build(False)

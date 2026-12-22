@@ -1,6 +1,6 @@
 """Qualified Qt cells as target compatibility settings."""
 
-load("//core:cells.bzl", "unsupported_constraint")
+load("//core:cells.bzl", "compat_cases")
 load("//qt/private/toolchain:pins.bzl", "CELLS", "IDENTITIES")
 load("//qt/private/toolchain:repos.bzl", "qualified_cells")
 
@@ -17,21 +17,11 @@ _BUNDLE_CELLS = [cell for cell in _CONSUMER_CELLS if CELLS[cell].needs != None]
 def _cell_setting(cell):
     return Label("//qt/private/platforms:cell_" + cell)
 
-_INCOMPATIBLE = Label("@platforms//:incompatible")
+def _on_cells(cells):
+    return select(compat_cases([_cell_setting(cell) for cell in cells], "qt"))
 
-_UNSUPPORTED = unsupported_constraint("qt")
+QT_COMPATIBLE_WITH = _on_cells(sorted(CELLS))
 
-QT_COMPATIBLE_WITH = select(
-    {setting: [] for setting in [_cell_setting(cell) for cell in sorted(CELLS)]} |
-    {"//conditions:default": [_INCOMPATIBLE, _UNSUPPORTED]},
-)
+QT_BUNDLE_COMPATIBLE_WITH = _on_cells(_BUNDLE_CELLS)
 
-QT_BUNDLE_COMPATIBLE_WITH = select(
-    {_cell_setting(cell): [] for cell in _BUNDLE_CELLS} |
-    {"//conditions:default": [_INCOMPATIBLE, _UNSUPPORTED]},
-)
-
-QT_CONSUMER_COMPATIBLE_WITH = select(
-    {_cell_setting(cell): [] for cell in _CONSUMER_CELLS} |
-    {"//conditions:default": [_INCOMPATIBLE, _UNSUPPORTED]},
-)
+QT_CONSUMER_COMPATIBLE_WITH = _on_cells(_CONSUMER_CELLS)

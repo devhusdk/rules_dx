@@ -1905,7 +1905,7 @@ pub(crate) mod tests {
     fn a_workflow_folder_it_cannot_list_is_a_lookup_error() {
         let scratch = dx_test_scratch::tempdir("dx-builtin-unlisted-");
         let root = scratch.path();
-        fs::create_dir(root.join(".github")).expect("folder");
+        fs::create_dir_all(root.join(".github")).expect("folder");
         std::os::unix::fs::symlink("workflows", root.join(".github/workflows")).expect("loop");
         let (builtins, _) = split_builtin(&["github-actions".to_owned()]);
         let mirror = DirFetch(root.join("mirror"));

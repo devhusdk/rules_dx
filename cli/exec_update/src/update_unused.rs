@@ -1110,13 +1110,15 @@ mod tests {
         );
     }
 
+    type NugetCase<'input> = (&'input [u8], Option<&'input [u8]>, Option<&'input str>);
+
     #[test]
     fn a_nuget_file_it_cannot_read_fails_and_an_absent_lock_does_not() {
         let manifest = format!("dn/{}", manifest_of(Ecosystem::Nuget));
         let lock = format!("dn/{}", Ecosystem::Nuget.lockfiles()[0]);
         let good_manifest = "source https://api.nuget.org/v3/index.json\nnuget Serilog 3.0.0\n";
         let good_lock = "{\"groups\": {\"main\": {}}}\n";
-        let cases: [(&[u8], Option<&[u8]>, Option<&str>); 4] = [
+        let cases: [NugetCase<'_>; 4] = [
             (good_manifest.as_bytes(), None, None),
             (
                 good_manifest.as_bytes(),

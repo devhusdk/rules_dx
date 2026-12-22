@@ -51,6 +51,13 @@ mod tests {
             .collect()
     }
 
+    fn text(pairs: &[(&str, &str)]) -> BTreeMap<String, String> {
+        pairs
+            .iter()
+            .map(|&(name, content)| (name.to_owned(), content.to_owned()))
+            .collect()
+    }
+
     fn list_problems(stem: &str, text: &str) -> Vec<String> {
         let mut seen = BTreeSet::new();
         let mut problems = Vec::new();
@@ -78,6 +85,42 @@ mod tests {
                 (lang.to_owned(), manifest)
             })
             .collect()
+    }
+
+    fn repo_owners(
+        files: &BTreeMap<String, String>,
+        manifests: &BTreeMap<String, Value>,
+    ) -> RepoOwners {
+        assert!(!manifests.is_empty(), "files.json has no <lang>/lang.json");
+        let module = files
+            .get("MODULE.bazel")
+            .unwrap_or_else(|| panic!("files.json has no MODULE.bazel"));
+        RepoOwners::new(module, manifests).unwrap_or_else(|error| panic!("{error}"))
+    }
+
+    fn check_problems(lists: &BTreeMap<String, String>, owners: &RepoOwners) -> Vec<String> {
+        let mut problems = Vec::new();
+        for (stem, text) in lists {
+            let Some(lang) = stem.strip_suffix("_check") else {
+                continue;
+            };
+            let Some(build) = lists.get(lang) else {
+                problems.push(format!(
+                    "{stem}: there is no {lang} list to compare it with"
+                ));
+                continue;
+            };
+            let built = BTreeSet::from_iter(entries(build));
+            for repo in entries(text) {
+                if !built.contains(repo)
+                    && let Some(owner) = owners.canonical_owner(repo)
+                    && owner != lang
+                {
+                    problems.push(format!("{stem}: dx check adds {repo} ({owner})"));
+                }
+            }
+        }
+        problems
     }
 
     fn scopes(manifests: &BTreeMap<String, Value>, command_targets: &[&str]) -> Vec<Scope> {
@@ -204,11 +247,7 @@ mod tests {
         limits: &str,
     ) -> Vec<String> {
         let manifests = manifests(files);
-        assert!(!manifests.is_empty(), "files.json has no <lang>/lang.json");
-        let module = files
-            .get("MODULE.bazel")
-            .unwrap_or_else(|| panic!("files.json has no MODULE.bazel"));
-        let owners = RepoOwners::new(module, &manifests).unwrap_or_else(|error| panic!("{error}"));
+        let owners = repo_owners(files, &manifests);
         let limits = lazy_repos(limits).unwrap_or_else(|error| panic!("limits.txt: {error}"));
         let scopes = scopes(&manifests, command_targets);
         let known: BTreeSet<String> = scopes
@@ -270,6 +309,43 @@ mod tests {
     }
 
     #[test]
+    fn a_check_adds_no_repository_of_another_language_to_the_build() {
+        let files = snapshot("DX_FILES_JSON");
+        let problems = check_problems(&recorded_lists(), &repo_owners(&files, &manifests(&files)));
+        assert_eq!(problems, Vec::<String>::new());
+    }
+
+    #[test]
+    fn a_repository_of_another_language_that_only_the_check_fetches_is_reported() {
+        let files = text(&[
+            ("MODULE.bazel", ""),
+            ("go/lang.json", "{}"),
+            ("java/lang.json", "{}"),
+        ]);
+        let owners = repo_owners(&files, &manifests(&files));
+        let check =
+            "_main\nrules_java+\nrules_java++toolchains+jdk\ngo_lint+\nrules_dx++dx_tools+typos\n";
+        assert_eq!(
+            check_problems(
+                &text(&[("go", "_main\nrules_java+\n"), ("go_check", check)]),
+                &owners
+            ),
+            ["go_check: dx check adds rules_java++toolchains+jdk (java)"]
+        );
+        assert_eq!(
+            check_problems(
+                &text(&[("java", "_main\n"), ("java_check", "rules_java+\n")]),
+                &owners
+            ),
+            Vec::<String>::new()
+        );
+        assert_eq!(
+            check_problems(&text(&[("go_check", check)]), &owners),
+            ["go_check: there is no go list to compare it with"]
+        );
+    }
+
+    #[test]
     fn no_scope_loads_a_repository_of_an_unrelated_language() {
         let problems = limit_problems(
             &snapshot("DX_FILES_JSON"),
@@ -286,12 +362,6 @@ mod tests {
 
     #[test]
     fn a_repository_reached_through_a_shared_file_is_reported_per_scope() {
-        let text = |pairs: &[(&str, &str)]| -> BTreeMap<String, String> {
-            pairs
-                .iter()
-                .map(|&(path, content)| (path.to_owned(), content.to_owned()))
-                .collect()
-        };
         let files = text(&[
             (
                 "MODULE.bazel",

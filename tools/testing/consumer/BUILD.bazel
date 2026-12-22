@@ -145,6 +145,7 @@ rust_library(
 
 COLD_START_LISTS = [
     "cold_start/go.txt",
+    "cold_start/go_check.txt",
     "cold_start/java.txt",
     "cold_start/java_check.txt",
     "cold_start/rust.txt",

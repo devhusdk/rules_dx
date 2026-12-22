@@ -67,6 +67,12 @@ impl RepoOwners {
             .then(|| langs.first().map(String::as_str))
             .flatten()
     }
+
+    #[inline]
+    #[must_use]
+    pub fn canonical_owner(&self, canonical: &str) -> Option<&str> {
+        canonical.rsplit('+').find_map(|part| self.owner(part))
+    }
 }
 
 fn file_extensions(manifest: &Value) -> impl Iterator<Item = &str> {
@@ -135,6 +141,23 @@ mod tests {
         assert_eq!(owners.owner("aspect_rules_js"), Some("javascript"));
         assert_eq!(owners.owner("rules_h"), None);
         assert_eq!(owners.owner("bazel_skylib"), None);
+    }
+
+    #[test]
+    fn a_canonical_repo_is_owned_through_its_own_name_its_extension_or_its_module() {
+        let owners = owners();
+        for repo in [
+            "rules_dx++shared+nvcc_hub",
+            "rules_dx++cuda+sources",
+            "rules_cuda++toolchains+sources",
+            "rules_cuda+",
+        ] {
+            assert_eq!(owners.canonical_owner(repo), Some("cuda"), "{repo}");
+        }
+        assert_eq!(owners.canonical_owner("rules_cuda++x+cc_tools"), Some("cc"));
+        for repo in ["_main", "bazel_skylib+", "rules_dx++shared+tools"] {
+            assert_eq!(owners.canonical_owner(repo), None, "{repo}");
+        }
     }
 
     #[test]

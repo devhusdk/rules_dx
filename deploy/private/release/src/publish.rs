@@ -851,7 +851,7 @@ pub fn publish_dry_run_check(
     check_dry_run_logs(inputs)?;
     let sbom_digest = sbom_subject_digest(&inputs.spdx)?;
     let report =
-        render_dry_run_report(inputs, &verification, &sbom_digest).map_err(PublishError::Render)?;
+        render_dry_run_report(&verification, &sbom_digest).map_err(PublishError::Render)?;
     Ok(PublishDryRunOutcome {
         report,
         sbom_digest,
@@ -922,7 +922,6 @@ fn check_dry_run_logs(inputs: &PublishDryRunInputs) -> Result<(), PublishError> 
 }
 
 fn render_dry_run_report(
-    inputs: &PublishDryRunInputs,
     verification: &cell::Verification,
     sbom_digest: &str,
 ) -> Result<String, dx_fingerprint::FingerprintError> {

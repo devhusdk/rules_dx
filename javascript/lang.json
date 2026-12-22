@@ -52,17 +52,6 @@
     "windows_x86_64"
   ],
   "pins": [],
-  "entry_points": [
-    "javascript_library",
-    "javascript_wasm_bindgen_library",
-    "javascript_binary",
-    "javascript_test",
-    "javascript_bench",
-    "javascript_fuzz_test",
-    "javascript_web_app",
-    "javascript_web_bundle",
-    "javascript_doc_shard"
-  ],
   "quality": {
     "bzl": "javascript/private/quality:js.bzl",
     "classes": [
@@ -105,15 +94,6 @@
     }
   },
   "docs": {
-    "bzl": "tools/docs/javascript:aspect.bzl",
-    "file_extensions": [
-      ".cjs",
-      ".js",
-      ".jsx",
-      ".mjs"
-    ],
-    "aspects": [
-      "real_javascript_docs_aspect"
-    ]
+    "bzl": "tools/docs/javascript:aspect.bzl"
   }
 }

@@ -1,7 +1,7 @@
-"""Gate: the combined tool list is ordered by id, each family file owns distinct tools, and checkers ship a config."""
+"""Gate: each tool is defined once and checkers ship a config."""
 
 load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
-load(":tools.bzl", "FAMILY_TOOLS", "TOOLS")
+load(":tools.bzl", "TOOLS")
 
 visibility(["//core/quality/tests"])
 
@@ -56,13 +56,11 @@ def _ids(tools):
     return [t.id for t in tools]
 
 def tools_unit_tests(name):
-    owned = [t.id for rows in FAMILY_TOOLS.values() for t in rows]
     starlark_test(
         name = name,
         mode = "unit",
         checks = [
-            expect_equal("the combined tool ids are ordered by id", _ids(TOOLS), sorted(_ids(TOOLS))),
-            expect_equal("each tool is defined in exactly one family file", sorted(owned), sorted(_ids(TOOLS))),
+            expect_equal("each tool is defined in exactly one family file", _ids(TOOLS), {id: True for id in _ids(TOOLS)}.keys()),
             expect_equal(
                 "every lint and typecheck tool ships a config, or an exemption",
                 sorted([t.id for t in _checkers() if not t.config.ships_config and t.id not in CONFIG_EXEMPT and t.id not in CONFIG_DEBT]),

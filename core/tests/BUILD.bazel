@@ -37,6 +37,7 @@ load(":subject.bzl", "example_subject")
 load(":thin_compare.bzl", "thin_demo_executable_forward", "thin_demo_library_forward")
 load(":toolchain_tests.bzl", "toolchain_tests")
 load(":warnings_tests.bzl", "warnings_tests")
+load(":wasi_test_tests.bzl", "wasi_test_tests")
 load(":wrapper_data_cfg_tests.bzl", "wrapper_data_cfg_tests")
 load(":wrapper_forward_fixture.bzl", "wrapper_forward_fixtures", "wrapper_forward_tests")
 load(":wrapper_tests.bzl", "fuzz_bench_kwargs_tests", "wrapper_forward_spec_tests", "wrapper_kwarg_hooks_tests", "wrapper_resource_tags_tests", "wrapper_shape_kwargs_tests", "wrapper_symlink_naming_tests")
@@ -263,6 +264,8 @@ bool_flag(
 
 wrapper_data_cfg_tests(name = "wrapper_data_cfg")
 
+wasi_test_tests(name = "wasi_test")
+
 real_source_target(
     name = "corpus_starlark",
     testonly = True,
@@ -296,6 +299,7 @@ real_source_target(
         "thin_compare.bzl",
         "toolchain_tests.bzl",
         "warnings_tests.bzl",
+        "wasi_test_tests.bzl",
         "wrapper_data_cfg_tests.bzl",
         "wrapper_forward_fixture.bzl",
         "wrapper_tests.bzl",

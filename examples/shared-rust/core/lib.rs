@@ -1,40 +1,26 @@
-//! Crate root.
 use core::error::Error;
 use core::fmt;
 use core::num::ParseIntError;
 use shared_tasks_model::{ParseError, Task, TitleError, format_board, parse_board};
 
-/// Core version.
 pub const CORE_VERSION: &str = "2.0.0";
 
-/// Command error.
 #[derive(Clone, Debug, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum CommandError {
-    /// Already done.
     AlreadyDone(u32),
-    /// Bad asset.
     BadAsset(String),
-    /// Bad id.
     BadId(String, ParseIntError),
-    /// Empty.
     Empty,
-    /// Full.
     Full,
-    /// Str.
     MissingArgument(&'static str),
-    /// No such task.
     NoSuchTask(u32),
-    /// Not done.
     NotDone(u32),
-    /// Title.
     Title(TitleError),
-    /// Unknown.
     Unknown(String),
 }
 
 impl CommandError {
-    /// Kind.
     #[inline]
     #[must_use]
     pub const fn kind(&self) -> &'static str {
@@ -75,19 +61,13 @@ impl fmt::Display for CommandError {
 
 impl Error for CommandError {}
 
-/// Event.
 #[derive(Clone, Debug, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum Event {
-    /// Added.
     Added(u32),
-    /// Attached.
     Attached(u32, String),
-    /// Done.
     Done(u32),
-    /// Removed.
     Removed(u32),
-    /// Reopened.
     Reopened(u32),
 }
 
@@ -104,15 +84,11 @@ impl fmt::Display for Event {
     }
 }
 
-/// Summary.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct Summary {
-    /// Assets.
     pub assets: usize,
-    /// Done.
     pub done: usize,
-    /// Total.
     pub total: usize,
 }
 
@@ -130,7 +106,6 @@ impl fmt::Display for Summary {
     }
 }
 
-/// Board.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Board {
     next_id: u32,
@@ -149,12 +124,7 @@ impl Board {
         Ok(Event::Added(id))
     }
 
-    /// Apply.
     #[inline]
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when the operation fails.
     pub fn apply(&mut self, command: &str) -> Result<Event, CommandError> {
         let trimmed = command.trim();
         let (verb, rest) = trimmed
@@ -212,12 +182,7 @@ impl Board {
             .find(|task| task.id == id)
             .ok_or(CommandError::NoSuchTask(id))
     }
-    /// Load.
     #[inline]
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when the operation fails.
     pub fn load(text: &str) -> Result<Self, ParseError> {
         let tasks = parse_board(text)?;
         let next_id = tasks
@@ -229,21 +194,18 @@ impl Board {
         Ok(Self { next_id, tasks })
     }
 
-    /// Render.
     #[inline]
     #[must_use]
     pub fn render(&self) -> Vec<String> {
         self.tasks.iter().map(Task::to_string).collect()
     }
 
-    /// Save.
     #[inline]
     #[must_use]
     pub fn save(&self) -> String {
         format_board(&self.tasks)
     }
 
-    /// Summary.
     #[inline]
     #[must_use]
     pub fn summary(&self) -> Summary {
@@ -258,7 +220,6 @@ impl Board {
         }
     }
 
-    /// Tasks.
     #[inline]
     #[must_use]
     pub fn tasks(&self) -> &[Task] {
@@ -276,21 +237,18 @@ fn parse_id(raw: &str) -> Result<u32, CommandError> {
         .map_err(|error| CommandError::BadId(trimmed.to_owned(), error))
 }
 
-/// Asset digest.
 #[inline]
 #[must_use]
 pub fn asset_digest(bytes: &[u8]) -> String {
     format!("adler32:{:08x}", adler2::adler32_slice(bytes))
 }
 
-/// Asset report.
 #[inline]
 #[must_use]
 pub fn asset_report(name: &str, bytes: &[u8]) -> String {
     format!("asset {name} bytes={} {}", bytes.len(), asset_digest(bytes))
 }
 
-/// Reply.
 #[inline]
 pub fn reply(board: &mut Board, command: &str) -> String {
     match board.apply(command) {

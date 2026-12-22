@@ -52,13 +52,12 @@ Next to a `dub.json`:
   different root.
 - With `"targetType": "executable"`, the package of the root that defines
   `main` becomes a `d_binary`.
-- An import resolves to `@dub//<package>` when its first segment names a
-  dependency in `dub.json` (with `-` read as `_`) and `dub.selections.json`
-  pins it.
+- An import resolves to the `@dub//<package>` that provides it in
+  `dub.lock.json`.
 
 Two directives change resolution. Put them in a BUILD file:
 
-- `# gazelle:dx_external dub dub.json <repo>` names the hub something other
+- `# gazelle:dx_external dub dub.lock.json <repo>` names the hub something other
   than `dub`, for example `dub_packages`.
 - `# gazelle:resolve d <module> <label>` overrides one import.
 

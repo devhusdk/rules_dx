@@ -116,7 +116,7 @@ pub(crate) fn refresh(
     }
 }
 
-pub(crate) fn warning_event(message: &str) -> Result<serde_json::Value, dx_output::OutputError> {
+fn warning_event(message: &str) -> Result<serde_json::Value, dx_output::OutputError> {
     notice_event(&NoticeEvent::warning(CODE_IDE_REFRESH_FAILED, message))
 }
 

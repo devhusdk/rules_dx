@@ -73,6 +73,7 @@ members = [
   "cli/env",
   "cli/env_plan",
   "cli/error",
+  "cli/exec_adopt",
   "cli/exec_audit",
   "cli/exec_bench",
   "cli/exec_clean",

@@ -2,12 +2,9 @@ use super::managed_staging::ensure_generation_dir;
 use alloc::collections::BTreeMap;
 use dx_atomic_fs::lease::SharedLease;
 use dx_exec_core::common::{ExecError, collect_targets};
+use dx_setup::{ENV_ARTIFACTS_DIR, ENV_VALUES_FILE};
 use std::fs;
 use std::path::Path;
-
-pub(crate) const ENV_ARTIFACTS_DIR: &str = "artifacts";
-
-pub(crate) const ENV_VALUES_FILE: &str = "values.json";
 
 pub(crate) type ManagedEnvCollection = (Vec<dx_bep::TargetOutput>, dx_env_plan::CollectedPlan);
 

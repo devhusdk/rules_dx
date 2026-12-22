@@ -6,10 +6,10 @@ use dx_error::code::ErrorCode;
 use dx_error::{DxError, ErrorKind};
 use dx_exec_core::common::{check_stdout_write, emit_built, emit_event, emit_started};
 use dx_output::{
-    FinishedCounts, StatusEvent, command_finished, command_started, status_event, write_stderr,
+    FinishedCounts, NoticeEvent, StatusEvent, command_finished, command_started, notice_event,
+    status_event, write_stderr,
 };
 use dx_plan::args::Invocation;
-use dx_plan::resolve::QueryRunner;
 use dx_process::{Runner, operational_code};
 
 use dx_output::OutputMode;
@@ -17,7 +17,6 @@ use dx_output::OutputMode;
 use super::config;
 use super::init_files::Mode;
 use super::{from_adopt, init_files, pre_exec, summaries_suppressed};
-use crate::exec::ide_refresh;
 use dx_adopt::Applied;
 use dx_adopt::module_lock;
 use dx_adopt::module_lock::LockCheckError;
@@ -59,7 +58,10 @@ fn json_pin(
 ) -> Result<(), i32> {
     emit_built(out, command_started(invocation.command.name(), mode))?;
     if let Some(message) = notice {
-        emit_built(out, ide_refresh::warning_event(message))?;
+        emit_built(
+            out,
+            notice_event(&NoticeEvent::warning(CODE_IDE_REFRESH_FAILED, message)),
+        )?;
     }
     emit_built(
         out,
@@ -225,22 +227,17 @@ pub(crate) fn execute_upgrade(
     invocation: &Invocation,
     workspace: &Path,
     runner: &dyn Runner,
-    query_runner: Option<&dyn QueryRunner>,
+    registry: &dyn Fetch,
+    refresh_ide: &dyn Fn() -> Option<DxError>,
     out: &mut dyn Write,
     err: &mut dyn Write,
 ) -> i32 {
-    let newest = || {
-        latest_release(&dx_exec_update::registry_fetch(
-            workspace,
-            &invocation.bazel_head(),
-        ))
-    };
     upgrade_with(
         invocation,
         workspace,
         runner,
-        query_runner,
-        &newest,
+        refresh_ide,
+        &|| latest_release(registry),
         out,
         err,
     )
@@ -387,7 +384,7 @@ fn upgrade_with(
     invocation: &Invocation,
     workspace: &Path,
     runner: &dyn Runner,
-    query_runner: Option<&dyn QueryRunner>,
+    refresh_ide: &dyn Fn() -> Option<DxError>,
     newest: &dyn Fn() -> Result<String, DxError>,
     out: &mut dyn Write,
     err: &mut dyn Write,
@@ -495,14 +492,7 @@ fn upgrade_with(
     }
     let bases = dx_adopt::base_changes(&before, &dx_snapshot(workspace));
     let conflicts = merge_overrides(workspace, &before, &mut wrote, err);
-    let ide_warning = query_runner.and_then(|query| {
-        ide_refresh::refresh(
-            &dx_adopt::SourceTree::changing(workspace),
-            query,
-            &invocation.bazel_startup_options,
-        )
-        .map(|error| error.message().to_owned())
-    });
+    let ide_warning = refresh_ide().map(|error| error.message().to_owned());
     finish_upgrade(
         &preview,
         ide_warning.as_deref(),
@@ -702,8 +692,8 @@ fn merge_overrides(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::adopt::test_support::NoRunner;
-    use crate::adopt::test_support::{
+    use crate::test_support::NoRunner;
+    use crate::test_support::{
         Recorder, event, event_kinds, invocation, json_events, run, run_with,
     };
     use dx_process::ChildStatus;
@@ -1573,7 +1563,7 @@ mod tests {
             &invocation(&["upgrade"]),
             root,
             &NoRunner,
-            None,
+            &|| None,
             newest,
             &mut out,
             &mut err,

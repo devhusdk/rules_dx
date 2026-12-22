@@ -631,9 +631,9 @@ fn check_init(
 mod tests {
 
     use super::{DX_RUNNER, license_ids, next_steps};
-    use crate::adopt::agents;
-    use crate::adopt::execute_adoption;
-    use crate::adopt::test_support::{Truncated, env, invocation, run};
+    use crate::agents;
+    use crate::execute_adoption;
+    use crate::test_support::{Truncated, env, invocation, run};
     use alloc::collections::BTreeSet;
     use dx_adopt::licenses;
     use dx_adopt::licenses::LICENSE_EXTENSION_LINE;

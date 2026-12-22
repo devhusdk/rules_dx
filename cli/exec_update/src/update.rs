@@ -236,7 +236,7 @@ fn prune_unused(
             invocation.output,
             out,
             err,
-            CODE_UPDATE_FAILED,
+            ErrorCode::UpdateFailed,
             &error,
         )),
     }
@@ -312,7 +312,7 @@ fn report_added(
             invocation.output,
             out,
             err,
-            CODE_UPDATE_FAILED,
+            ErrorCode::UpdateFailed,
             &error,
         )),
     }
@@ -340,7 +340,7 @@ fn finish_update(finish: FinishUpdate<'_>) -> i32 {
                 invocation.output,
                 out,
                 err,
-                CODE_UPDATE_FAILED,
+                ErrorCode::UpdateFailed,
                 &dx_error::DxError::failure(error.to_string()),
             );
         }

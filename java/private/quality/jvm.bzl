@@ -14,7 +14,7 @@ TOOLS = {
     "google_java_format": {
         "capabilities": ["format"],
         "kind": "executable",
-        "resources": "heavy",
+        "resources": "jvm_lint",
         "shard": "jvm",
     },
     "javac": {

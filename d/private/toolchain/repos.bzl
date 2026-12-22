@@ -2,6 +2,8 @@
 
 load("//core:cell_archive.bzl", "cell_repo")
 load("//core:jammy_runtime.bzl", "jammy_packages")
+load("//core:seven_zip.bzl", "seven_zip_extractors")
+load("//core/pins:dx_seven_zip.bzl", "DATA")
 load(":archives.bzl", "IMPORT_FLAGS")
 load(":pins.bzl", "LDC_CELLS")
 
@@ -18,9 +20,11 @@ def ldc_runtime(cell):
     return jammy_packages(cell, LDC_CELLS[cell].runtime)
 
 def ldc_pin(cell):
-    """Returns the JSON of one LDC cell and its runtime closure, as ldc_repo reads it."""
+    """Returns the JSON of one LDC cell, its runtime closure and, for a .7z archive, the 7-Zip pins, as ldc_repo reads it."""
     info = LDC_CELLS[cell]
     fields = {field: getattr(info, field) for field in dir(info) if field != "exec_compatible_with"}
+    if info.archive.endswith(".7z"):
+        fields["seven_zip"] = json.encode(seven_zip_extractors(DATA["cells"]))
     return json.encode(fields | {"runtime": ldc_runtime(cell)})
 
 CROSS_BUILD = """load("@rules_d//d:toolchain.bzl", "d_toolchain")

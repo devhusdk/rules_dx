@@ -1,19 +1,7 @@
 # Apple
 
 This directory helps you build and package apps for Apple platforms with rules_dx.
-
-Load its rules in a `BUILD.bazel` file, the file that declares what Bazel
-builds, from `@rules_dx//apple:defs.bzl`.
-`extensions.bzl` holds the module extension: the part you call from
-`MODULE.bazel` to set up toolchains and dependencies.
-The tests live in `tests/`. The [Apple page](https://devhusdk.github.io/rules_dx/docs/languages/apple.html) shows
-setup, every rule and the tools dx runs.
-
-Run the Apple tests from a rules_dx checkout:
-
-```sh
-dx test //apple/...
-```
+The [Apple page](https://devhusdk.github.io/rules_dx/docs/languages/apple.html) shows setup, every rule and the tools dx runs.
 
 ## Setup
 
@@ -28,6 +16,9 @@ BUILD files before it runs anything, and names the license id.
 dx_licenses = use_extension("@rules_dx//core:extensions.bzl", "dx_licenses")
 dx_licenses.accept(ids = ["apple-xcode-license"])
 ```
+
+Only the root module's `dx_licenses.accept` tags count. A tag in a dependency's
+`MODULE.bazel` is ignored.
 
 rules_dx registers the Xcode C/C++ toolchain. You add no
 `register_toolchains` line and no Apple-specific tag.

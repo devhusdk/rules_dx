@@ -5,6 +5,7 @@ use std::fs;
 use std::io::ErrorKind;
 use std::path::Path;
 
+use dx_error::docs_url;
 use dx_host_env::Arch;
 use dx_module_bazel::{LoadError, ModuleFile, Value, include_rel, load_with_includes};
 use dx_path::host::Os;
@@ -463,7 +464,7 @@ pub fn host_check(os: &str, arch: &str) -> StatusCheck {
                 "host",
                 "error",
                 format!("unavailable: {os}_{arch} is not a v1 execution platform"),
-                "run dx on linux_x86_64, linux_arm64, macos_arm64, macos_x86_64, windows_x86_64 or windows_arm64",
+                &format!("run dx on one of {}", HOST_PLATFORMS.join(", ")),
             )
         },
         |name| {
@@ -478,7 +479,7 @@ pub fn host_check(os: &str, arch: &str) -> StatusCheck {
                 "host",
                 "ok",
                 format!("available: {name} is a v1 execution platform; {note}"),
-                "see docs/github-ci.md for qualified hosts",
+                concat!("see ", docs_url!("github-ci"), " for qualified hosts"),
             )
         },
     )

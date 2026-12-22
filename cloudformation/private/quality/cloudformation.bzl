@@ -7,7 +7,6 @@ visibility(["//core/quality/testdata", "//tools/testing/conformance", "@dx_quali
 TOOLS = {
     "cfn_lint": {
         "config": real_config_flag("//config:config_cfn_lint"),
-        "engine": "split",
         "kind": "executable",
         "resources": "medium",
         "shard": "cloudformation",
@@ -16,7 +15,6 @@ TOOLS = {
         "flag": "trivy",
         "classes": ["cloudformation"],
         "config": real_config_flag("//config:config_trivy_config"),
-        "engine": "split",
         "kind": "file",
         "resources": "light",
         "shard": "cloudformation",

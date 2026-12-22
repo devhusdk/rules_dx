@@ -1,7 +1,0 @@
-require "rspec"
-
-module Hello
-  def self.hello(name)
-    "hello #{name}"
-  end
-end

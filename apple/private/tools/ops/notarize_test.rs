@@ -1,7 +1,8 @@
 use dx_apple_ops::notarize::run;
-use dx_apple_ops::util::{Cmd, Output, reject, usage};
+use dx_apple_ops::util::{Cmd, Output};
 use dx_apple_ops::xcode::{CODESIGN, DITTO, PLUTIL, SPCTL, Tools, XCRUN};
 use dx_apple_ops_fake::{Fake, args, env, fail, ok};
+use dx_error::tool::{Outcome, reject, usage};
 use dx_test_scratch::{tempdir, write};
 use std::path::{Path, PathBuf};
 
@@ -117,7 +118,7 @@ fn stapled(set: &Setup) -> Vec<(String, Vec<String>)> {
     ]
 }
 
-fn call(set: &Setup, fake: &Fake, flags: &[&str]) -> dx_apple_ops::util::Outcome {
+fn call(set: &Setup, fake: &Fake, flags: &[&str]) -> Outcome {
     let mut all = vec!["com.example.ledger"];
     all.extend(flags);
     let tools = Tools {

@@ -19,6 +19,8 @@ load(
 load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
 load("//tools/testing:analysis_actions.bzl", "shard_argv_test")
 
+visibility(["//core/env"])
+
 def _record_a():
     return env_plan_record(
         "//core/env:alpha",

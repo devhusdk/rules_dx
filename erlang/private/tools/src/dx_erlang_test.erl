@@ -28,7 +28,7 @@ setup(Mode, Flags) ->
     end,
     case values("erl_lib", Flags) of
         [] -> ok;
-        Libs -> os:putenv("ERL_LIBS", erl_libs(Libs))
+        Roots -> os:putenv("ERL_LIBS", join_application_roots(Roots))
     end,
     lists:foreach(
         fun(Env) ->
@@ -42,14 +42,12 @@ setup(Mode, Flags) ->
         _ -> ok
     end.
 
-%% Each application links itself into an ERL_LIBS root of its own, named
-%% below the runfiles root, so ERL_LIBS lists one root per application.
-erl_libs(Libs) ->
+join_application_roots(Roots) ->
     Separator = case os:type() of
         {win32, _} -> ";";
         _ -> ":"
     end,
-    lists:flatten(lists:join(Separator, [filename:nativename(runfile(Lib)) || Lib <- Libs])).
+    lists:flatten(lists:join(Separator, [filename:nativename(runfile(Root)) || Root <- Roots])).
 
 runfile(Path) ->
     filename:join(os:getenv("TEST_SRCDIR"), Path).

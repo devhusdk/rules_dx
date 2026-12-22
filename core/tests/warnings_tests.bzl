@@ -3,6 +3,8 @@
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("//core:wrapper.bzl", "dx_warnings_as_errors")
 
+visibility("private")
+
 _FLAG = str(Label("//config:warnings_as_errors"))
 
 _ProbeInfo = provider(doc = "The options a probe target received.", fields = ["opts"])

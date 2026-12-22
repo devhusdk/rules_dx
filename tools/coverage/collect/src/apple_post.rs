@@ -14,7 +14,6 @@ struct Tools {
     llvm_profdata: PathBuf,
 }
 
-// LCOV_EXCL_START - reason: process orchestration over env and the pinned llvm tools, issue: 9981
 fn collect_report(tools: &Tools) -> Result<(), String> {
     let output = env::var("COVERAGE_OUTPUT_FILE")
         .map_err(|error| format!("COVERAGE_OUTPUT_FILE is not set: {error}"))?;
@@ -126,7 +125,6 @@ fn export(
         .map_err(|error| format!("llvm-cov wrote non-UTF-8: {error}"))?;
     Ok(collect::rewrite_paths(&report, root))
 }
-// LCOV_EXCL_STOP - reason: end process orchestration, issue: 9981
 
 fn merge_program(tools: &Tools, raw: bool) -> (PathBuf, Vec<&'static str>) {
     if raw {
@@ -217,7 +215,6 @@ fn raw_profiles(root: &Path) -> Vec<PathBuf> {
         .collect()
 }
 
-// LCOV_EXCL_START - reason: process orchestration over env and the pinned llvm tools, issue: 9981
 #[inline]
 #[must_use]
 pub fn run_process(args: &[String]) -> i32 {
@@ -241,7 +238,6 @@ pub fn run_process(args: &[String]) -> i32 {
     }
     apple::exit_code(test_exit, result.is_ok())
 }
-// LCOV_EXCL_STOP - reason: end process orchestration, issue: 9981
 
 #[cfg(test)]
 mod tests {

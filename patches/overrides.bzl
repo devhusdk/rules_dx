@@ -110,7 +110,8 @@ OVERRIDES = json.decode("""[
       "llvm/runtime_consumer_debug_crt.patch",
       "llvm/with_cfg_fixed_values.patch",
       "llvm/runtime_consumer_exec_reset.patch",
-      "llvm/unused_runtime_link_args.patch"
+      "llvm/unused_runtime_link_args.patch",
+      "llvm/with_cfg_no_java_rules.patch"
     ],
     "version": "0.8.28"
   },
@@ -266,8 +267,8 @@ OVERRIDES = json.decode("""[
     "name": "rules_java",
     "patch_strip": 1,
     "patches": [
-      "rules_java/toolchains_gate.patch",
-      "rules_java/cc_common_bzl_library.patch"
+      "rules_java/cc_common_bzl_library.patch",
+      "rules_java/registered_toolchains_lazy.patch"
     ],
     "version": "10.0.0"
   },

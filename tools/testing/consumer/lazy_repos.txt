@@ -14,6 +14,7 @@ rules_flutter+ flutter  # registered_toolchains_lazy.patch
 rules_go+ api_spec go  # DX_LANG_SETTINGS_OFF in .dx/bazelrc
 rules_go++go_sdk+go_toolchains api_spec go  # registered_toolchains_lazy.patch
 rules_go++go_sdk+io_bazel_rules_nogo api_spec go  # DX_LANG_SETTINGS_OFF in .dx/bazelrc
+rules_java+ android avro capnproto flatbuffers flutter java kotlin scala thrift  # registered_toolchains_lazy.patch
 rules_kotlin+ android kotlin  # only the kotlin and android rules load it
 rules_nodejs+ api_spec astro javascript mdx svelte typescript vue  # registered_toolchains_lazy.patch; api_spec lints with redocly, a Node.js tool
 rules_nodejs++node+nodejs_toolchains javascript  # registered_toolchains_lazy.patch

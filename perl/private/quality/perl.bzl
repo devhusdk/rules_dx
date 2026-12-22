@@ -7,7 +7,6 @@ visibility(["//core/quality/testdata", "//tools/testing/conformance", "@dx_quali
 TOOLS = {
     "perlcritic": {
         "config": real_config_flag("//config:config_perlcritic"),
-        "engine": "split",
         "kind": "setting",
         "resources": "light",
         "shard": "perl",
@@ -15,7 +14,6 @@ TOOLS = {
     },
     "perltidy": {
         "config": real_config_flag("//config:config_perltidy"),
-        "engine": "split",
         "kind": "setting",
         "resources": "light",
         "shard": "perl",

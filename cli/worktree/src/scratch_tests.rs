@@ -228,10 +228,10 @@ fn low_disk_drops_serverless_orphans_below_an_output_root_only_when_servers_are_
         let gone = fixture.cache.join("gone-ws");
         let present = fixture.cache.join("live-ws");
         std::fs::create_dir_all(&present).expect("workspace");
-        let orphan = output_base(&roots.join("nested"), "ob_orphan", &gone);
-        let served = output_base(&roots.join("nested"), "ob_served", &gone);
+        let orphan = orphan_base(&host, &roots.join("nested"), "ob_orphan", &gone);
+        let served = orphan_base(&host, &roots.join("nested"), "ob_served", &gone);
         let live = output_base(&roots.join("nested"), "ob_live", &present);
-        let deep = output_base(&roots.join("a").join("b"), "ob_deep", &gone);
+        let deep = orphan_base(&host, &roots.join("a").join("b"), "ob_deep", &gone);
         host.servers
             .lock()
             .expect("servers")

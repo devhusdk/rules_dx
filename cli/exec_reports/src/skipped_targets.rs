@@ -2,7 +2,8 @@ use dx_bep::{EventGap, EventLedger, for_each_event};
 use dx_exec_core::common::{CODE_TARGETS_SKIPPED, emit_built};
 use dx_output::{NoticeEvent, OutputMode, notice_event};
 use dx_platform_names::PLATFORM_LABEL_PREFIXES;
-use dx_unsupported::{HUB_TOOLS, LANGUAGES, Reasons};
+use dx_platforms::UNSUPPORTED_HOSTS;
+use dx_unsupported::{HUB_TOOLS, LANGUAGES, LIMITS, Reasons, Subject};
 use std::fs::File;
 use std::io::{BufReader, Write};
 use std::path::Path;
@@ -22,13 +23,17 @@ pub fn read_skipped(bep: &Path) -> Vec<EventGap> {
         .collect()
 }
 
+fn subjects() -> impl Iterator<Item = &'static Subject> {
+    LANGUAGES.iter().chain(HUB_TOOLS).chain(LIMITS)
+}
+
 #[inline]
 #[must_use]
 pub fn unsupported_reason(message: &str, host: &str) -> Option<String> {
     if !message.contains("explicitly requested") {
         return None;
     }
-    let subject = LANGUAGES.iter().chain(HUB_TOOLS).find(|subject| {
+    let subject = subjects().find(|subject| {
         message.contains(&format!("//core/platforms:{}_unsupported", subject.name))
     })?;
     let title = subject.title;
@@ -36,7 +41,10 @@ pub fn unsupported_reason(message: &str, host: &str) -> Option<String> {
     [target, Some(host)]
         .into_iter()
         .flatten()
-        .find_map(|platform| unsupported_on(title, subject.reasons, platform))
+        .find_map(|platform| {
+            unsupported_on(title, subject.reasons, platform)
+                .or_else(|| unsupported_on(title, &UNSUPPORTED_HOSTS, platform))
+        })
         .or_else(|| {
             Some(match target {
                 Some(name) if subject.platforms.contains(&name) => format!(
@@ -160,7 +168,7 @@ mod tests {
 
     #[test]
     fn an_explicit_request_says_why_the_subject_is_unsupported() {
-        for subject in LANGUAGES.iter().chain(HUB_TOOLS) {
+        for subject in subjects() {
             let runs_on = subject.platforms.join(", ");
             for &(platform, reason) in subject.reasons {
                 let expected = format!(
@@ -210,6 +218,18 @@ mod tests {
             let shown = unsupported_reason(&requested("haskell", label), "linux_x86_64").unwrap();
             let expected = format!("Haskell is not supported on {platform}");
             assert!(shown.starts_with(&expected), "{shown}");
+        }
+    }
+
+    #[test]
+    fn a_host_no_language_supports_says_why() {
+        for (host, reason) in UNSUPPORTED_HOSTS {
+            assert_eq!(
+                unsupported_reason(&requested("cc", "@@platforms//host:host"), host),
+                Some(format!(
+                    "C and C++ is not supported on {host}. Reason: {reason}"
+                ))
+            );
         }
     }
 

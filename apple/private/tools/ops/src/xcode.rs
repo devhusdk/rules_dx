@@ -69,7 +69,15 @@ impl Tools<'_> {
     #[must_use]
     #[inline]
     pub fn xcrun_inherit(&self, args: &[&str]) -> Option<i32> {
-        self.runner.inherit(&self.cmd(XCRUN, args))
+        self.xcrun_inherit_with(args, Vec::new())
+    }
+
+    #[must_use]
+    #[inline]
+    pub fn xcrun_inherit_with(&self, args: &[&str], env: Vec<(String, String)>) -> Option<i32> {
+        let mut cmd = self.cmd(XCRUN, args);
+        cmd.env.extend(env);
+        self.runner.inherit(&cmd)
     }
 }
 

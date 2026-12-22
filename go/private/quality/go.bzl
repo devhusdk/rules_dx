@@ -10,36 +10,28 @@ visibility(["//core/quality/testdata", "//tools/testing/conformance", "@dx_quali
 TOOLS = {
     "errcheck": {
         "config": real_config_flag("//config:config_errcheck"),
-        "engine": "split",
         "kind": "upstream",
         "resources": "heavy",
         "shard": "go",
-        "split_typecheck": True,
     },
     "gofumpt": {
-        "engine": "split",
         "fallback": "a gofumpt binary",
         "kind": "setting",
         "resources": "tiny",
         "shard": "go",
     },
     "gotype": {
-        "engine": "split",
         "kind": "upstream",
         "resources": "heavy",
         "shard": "go",
-        "split_typecheck": True,
     },
     "govet": {
         "config": real_config_flag("//config:config_govet"),
-        "engine": "split",
         "kind": "upstream",
         "resources": "heavy",
         "shard": "go",
-        "split_typecheck": True,
     },
     "modfmt": {
-        "engine": "split",
         "fallback": "a modfmt binary",
         "kind": "setting",
         "resources": "light",
@@ -47,11 +39,9 @@ TOOLS = {
     },
     "staticcheck": {
         "config": real_config_flag("//config:config_staticcheck"),
-        "engine": "split",
         "kind": "upstream",
         "resources": "heavy",
         "shard": "go",
-        "split_typecheck": True,
     },
 }
 

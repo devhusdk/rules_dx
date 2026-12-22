@@ -1,8 +1,10 @@
-use crate::discover::{Candidate, Registry};
+use crate::discover::{Candidate, Fetch, Registry};
 use crate::pins;
 use alloc::collections::BTreeMap;
 use alloc::collections::BTreeSet;
 use core::fmt::Write as _;
+use dx_error::DxError;
+use std::path::Path;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Scope {
@@ -141,29 +143,29 @@ pub fn left_out<'input>(failed: impl IntoIterator<Item = &'input Candidate>) -> 
     format!("\nLeft out, because applying them failed; the output of the run says why:\n\n{lines}")
 }
 
-#[must_use]
 #[inline]
-pub fn uncompared(plan: &GroupPlan, quality_lock: &str) -> String {
-    let lines: String = plan
-        .items
-        .iter()
-        .filter_map(|item| {
-            let cand = &item.candidate;
-            let (path, tool) = pins::split(&cand.package);
-            if cand.set != pins::SET || path != pins::QUALITY_FILE {
-                return None;
-            }
-            let platforms = pins::uncompared(quality_lock, tool?);
-            (!platforms.is_empty())
-                .then(|| format!("- {}: {}\n", change(cand), platforms.join(", ")))
-        })
-        .collect();
-    if lines.is_empty() {
-        return lines;
+pub fn uncompared(
+    plan: &GroupPlan,
+    workspace: &Path,
+    fetch: &dyn Fetch,
+) -> Result<String, DxError> {
+    let mut lines = String::new();
+    for item in &plan.items {
+        let cand = &item.candidate;
+        if cand.set != pins::SET {
+            continue;
+        }
+        let downloads = pins::uncompared(workspace, &cand.package, fetch)?;
+        if !downloads.is_empty() {
+            writeln!(lines, "- {}: {}", change(cand), downloads.join(", ")).unwrap_or_default();
+        }
     }
-    format!(
+    if lines.is_empty() {
+        return Ok(lines);
+    }
+    Ok(format!(
         "\nNo checksum or digest is published for these downloads, so their sha256 was taken from the downloaded file and compared with nothing:\n\n{lines}"
-    )
+    ))
 }
 
 #[must_use]

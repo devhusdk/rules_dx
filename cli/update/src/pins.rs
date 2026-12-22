@@ -1,10 +1,11 @@
+mod published;
 mod tags;
 mod tools;
 mod ubuntu;
 
 use crate::discover::{Candidate, Fetch, Findings, LookupError, pypi, release_cmp, ruby};
 use crate::policy;
-use alloc::collections::BTreeMap;
+use alloc::collections::{BTreeMap, BTreeSet};
 use core::cell::RefCell;
 use core::cmp::Ordering;
 use dx_error::DxError;
@@ -95,19 +96,12 @@ pub fn outdated(
         });
         push_newer(&mut found, path, newest);
     }
-    let answers: RefCell<BTreeMap<String, Result<String, DxError>>> = RefCell::default();
-    let asked_once = |url: &str| {
-        answers
-            .borrow_mut()
-            .entry(url.to_owned())
-            .or_insert_with(|| fetch.get(url))
-            .clone()
-    };
+    let asked = asked_once(fetch);
     for (name, archive) in archives.into_iter().flatten() {
         let Some(tags) = archive_tags(archive) else {
             continue;
         };
-        let newest = tags.newest(github_base, &asked_once);
+        let newest = tags.newest(github_base, &asked);
         push_newer(
             &mut found,
             &format!("{path}#{name}"),
@@ -129,7 +123,7 @@ pub fn outdated(
                     version: current,
                     written: current,
                 }
-                .newest(github_base, &asked_once)?,
+                .newest(github_base, &asked)?,
                 tools::Release::PyPi { project } => {
                     let body = fetch.get(&format!("{}/{project}/json", pypi::DEFAULT_BASE))?;
                     let (version, published) = pypi::newest(&body, false)?;
@@ -144,6 +138,17 @@ pub fn outdated(
         push_newer(&mut found, &package, newest);
     }
     found
+}
+
+fn asked_once(fetch: &dyn Fetch) -> impl Fn(&str) -> Result<String, DxError> {
+    let answers: RefCell<BTreeMap<String, Result<String, DxError>>> = RefCell::default();
+    move |url: &str| {
+        answers
+            .borrow_mut()
+            .entry(url.to_owned())
+            .or_insert_with(|| fetch.get(url))
+            .clone()
+    }
 }
 
 fn problem(package: &str, reason: String) -> LookupError {
@@ -220,17 +225,53 @@ pub fn lock_holds(lock: &str, tool: &str, version: &str) -> bool {
 }
 
 #[inline]
-#[must_use]
-pub fn uncompared(lock: &str, tool: &str) -> Vec<String> {
-    let locked: Value = serde_json::from_str(lock).unwrap_or_default();
-    locked
-        .get(tool)
-        .and_then(Value::as_object)
+pub fn uncompared(
+    workspace: &Path,
+    package: &str,
+    fetch: &dyn Fetch,
+) -> Result<Vec<String>, DxError> {
+    let (path, name) = split(package);
+    if path == QUALITY_FILE {
+        let lock = read(workspace, QUALITY_LOCK)?;
+        return Ok(name
+            .and_then(|tool| lock.get(tool)?.as_object())
+            .into_iter()
+            .flatten()
+            .filter(|&(_, entry)| !entry["checksum_source"].is_string())
+            .map(|(platform, _)| platform.clone())
+            .collect());
+    }
+    let pins = read(workspace, path)?;
+    let member = |key: &str| pins.get(key).and_then(Value::as_object);
+    let (holder, entries): (&Value, Vec<&Value>) = if let Some(archive) = name {
+        let entry = member("archives")
+            .and_then(|archives| archives.get(archive))
+            .ok_or_else(|| DxError::failure(format!("{path} has no archive {archive}")))?;
+        (entry, vec![entry])
+    } else {
+        let cells = member("cells").into_iter().flatten();
+        (&pins, cells.map(|(_, cell)| cell).collect())
+    };
+    let version = version_of(holder)?;
+    let urls: BTreeSet<&str> = entries
         .into_iter()
-        .flatten()
-        .filter(|&(_, entry)| !entry["checksum_source"].is_string())
-        .map(|(platform, _)| platform.clone())
-        .collect()
+        .filter(|entry| entry.get("stub").is_none())
+        .filter_map(|entry| first_url(entry.get("urls")).ok())
+        .collect();
+    let asked = asked_once(fetch);
+    let mut found = Vec::new();
+    for url in urls {
+        if published::sha256(url, version, &asked)?.is_none() {
+            found.push(url.to_owned());
+        }
+    }
+    Ok(found)
+}
+
+fn read(workspace: &Path, path: &str) -> Result<Value, DxError> {
+    let text = fs::read_to_string(workspace.join(path))
+        .map_err(|error| DxError::from_io(format!("cannot read {path}"), &error))?;
+    serde_json::from_str(&text).map_err(|error| DxError::failure(format!("{path}: {error}")))
 }
 
 fn newest_version(
@@ -273,7 +314,16 @@ pub fn rewrite(
     if let Some(quality) = quality_tools(path, &pins) {
         return tools::rewrite(text, quality, archive, latest, fetch);
     }
-    let download = |url: &str| fetch.download_sha256(url);
+    let asked = asked_once(fetch);
+    let download = |url: &str| {
+        let digest = fetch.download_sha256(url)?;
+        match published::sha256(url, latest, &asked)? {
+            Some(listed) if !listed.eq_ignore_ascii_case(&digest) => Err(DxError::failure(
+                format!("{url} has sha256 {digest}, but its publisher lists {listed}"),
+            )),
+            Some(_) | None => Ok(digest),
+        }
+    };
     let Some(found) = archive else {
         if let Some(suite) = ubuntu::suite(&pins) {
             return ubuntu::rewrite(&pins, suite, latest, fetch);
@@ -532,7 +582,28 @@ mod tests {
         }
 
         fn get(&self, url: &str) -> Result<String, DxError> {
+            if url.contains("/releases/tags/") {
+                return Ok("{}".to_owned());
+            }
             Err(DxError::failure(format!("unexpected {url}")))
+        }
+    }
+
+    struct Upstream<'run> {
+        digest: &'run str,
+        page: Option<(&'run str, String)>,
+    }
+
+    impl Fetch for Upstream<'_> {
+        fn download_sha256(&self, _url: &str) -> Result<String, DxError> {
+            Ok(self.digest.to_owned())
+        }
+
+        fn get(&self, url: &str) -> Result<String, DxError> {
+            match self.page {
+                Some((wanted, ref page)) if wanted == url => Ok(page.clone()),
+                Some(_) | None => Err(DxError::failure(format!("unexpected {url}"))),
+            }
         }
     }
 
@@ -744,7 +815,139 @@ mod tests {
             (r#"{"jq": {"a": {"checksum_source": "file"}}}"#, &[]),
             (r#"{"yq": {"a": {}}}"#, &[]),
         ] {
-            assert_eq!(uncompared(lock, "jq"), platforms, "{lock}");
+            let package = format!("{QUALITY_FILE}#jq");
+            let named = uncompared_in(QUALITY_LOCK, lock, &package, &fake);
+            assert_eq!(named.unwrap(), platforms, "{lock}");
+        }
+    }
+
+    fn uncompared_in(
+        file: &str,
+        text: &str,
+        package: &str,
+        fetch: &dyn Fetch,
+    ) -> Result<Vec<String>, DxError> {
+        let scratch = dx_test_scratch::tempdir("pins_uncompared");
+        let path = scratch.path().join(file);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, text).unwrap();
+        uncompared(scratch.path(), package, fetch)
+    }
+
+    #[test]
+    fn a_download_must_match_the_digest_its_publisher_lists() {
+        let good = "ab".repeat(32);
+        let swapped = "cd".repeat(32);
+        let asset = "https://github.com/o/r/releases/download/lib-v1.0.0%2B1/a.1.0.0%2B1.tar.gz";
+        let release = "https://api.github.com/repos/o/r/releases/tags/lib-v2.0.0%2B1";
+        let gems = "https://rubygems.org/api/v1/versions/tool.json";
+        for (url, page, listed, unlisted) in [
+            (
+                asset,
+                release,
+                r#"{"assets":[{"name":"a","digest":"sha256:ee"},{"name":"a.2.0.0+1.tar.gz","digest":"sha256:{digest}"}]}"#,
+                r#"{"assets":[{"name":"a.2.0.0+1.tar.gz","digest":null}]}"#,
+            ),
+            (
+                "https://rubygems.org/downloads/tool-1.0.0-x86_64-linux.gem",
+                gems,
+                r#"[{"number":"2.0.0","platform":"ruby","sha":"ee"},{"number":"2.0.0","platform":"x86_64-linux","sha":"{digest}"}]"#,
+                r#"[{"number":"2.0.0","platform":"ruby","sha":"ee"}]"#,
+            ),
+            (
+                "https://rubygems.org/downloads/tool-1.0.0.gem",
+                gems,
+                r#"[{"number":"2.0.0","platform":"java","sha":"ee"},{"number":"2.0.0","platform":"ruby","sha":"{digest}"}]"#,
+                "[]",
+            ),
+            (
+                "https://builds.hex.pm/builds/otp/OTP-1.0.0.tar.gz",
+                "https://builds.hex.pm/builds/otp/builds.txt",
+                "OTP-2.0.0-rc1 c0ffee 2026-01-01T00:00:00Z ee\nOTP-2.0.0 c0ffee 2026-01-02T00:00:00Z {digest}\n",
+                "OTP-2.0.0-rc1 c0ffee 2026-01-01T00:00:00Z ee\n",
+            ),
+            (
+                "https://dl.static-php.dev/bulk/php-1.0.0.tar.gz",
+                "https://dl.static-php.dev/bulk/php-2.0.0.tar.gz.sha256",
+                "{digest}  php-2.0.0.tar.gz\n",
+                "",
+            ),
+        ] {
+            let text = format!(
+                r#"{{"cells":{{"linux_x86_64":{{"sha256":"aa","urls":["{url}"]}}}},"version":"1.0.0"}}"#
+            );
+            let want = text
+                .replace("1.0.0", "2.0.0")
+                .replace("\"aa\"", &format!("\"{good}\""));
+            let moved_url = url.replace("1.0.0", "2.0.0");
+            for (digest, answer, named) in [
+                (&good, Some(listed.replace("{digest}", &good)), Some(vec![])),
+                (
+                    &good,
+                    Some(listed.replace("{digest}", &good.to_uppercase())),
+                    Some(vec![]),
+                ),
+                (&swapped, Some(listed.replace("{digest}", &good)), None),
+                (
+                    &good,
+                    Some(unlisted.to_owned()),
+                    Some(vec![moved_url.clone()]),
+                ),
+                (&good, None, None),
+            ] {
+                let shown = format!("{url} {digest} {answer:?}");
+                let upstream = Upstream {
+                    digest,
+                    page: answer.map(|answer| (page, answer)),
+                };
+                let moved = rewrite("a/pins.json", &text, None, "2.0.0", &upstream);
+                let Some(named) = named else {
+                    let error = moved.expect_err(&shown);
+                    assert!(error.message().contains(&moved_url) || upstream.page.is_none());
+                    continue;
+                };
+                let moved = moved.unwrap().unwrap();
+                assert_eq!(parse(&moved), parse(&want), "{shown}");
+                let got = uncompared_in("a/pins.json", &moved, "a/pins.json", &upstream);
+                assert_eq!(got.unwrap(), named, "{shown}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_download_no_publisher_lists_a_digest_for_is_pinned_and_named() {
+        let text = |version: &str, digest: &str| {
+            format!(
+                r#"{{"archives":{{
+                    "lib":{{"sha256":"{digest}","urls":["https://github.com/o/r/archive/refs/tags/v{version}.tar.gz"],"version":"{version}"}},
+                    "vendor":{{"sha256":"aa","urls":["https://example.com/vendor-1.0.0.zip"],"version":"1.0.0"}}
+                }}}}"#
+            )
+        };
+        let digest = "ab".repeat(32);
+        let upstream = Upstream {
+            digest: &digest,
+            page: None,
+        };
+        let moved = rewrite(
+            "a/pins.json",
+            &text("1.0.0", "aa"),
+            Some("lib"),
+            "2.0.0",
+            &upstream,
+        )
+        .unwrap()
+        .unwrap();
+        assert_eq!(parse(&moved), parse(&text("2.0.0", &digest)));
+        for (package, url) in [
+            (
+                "a/pins.json#lib",
+                "https://github.com/o/r/archive/refs/tags/v2.0.0.tar.gz",
+            ),
+            ("a/pins.json#vendor", "https://example.com/vendor-1.0.0.zip"),
+        ] {
+            let named = uncompared_in("a/pins.json", &moved, package, &upstream);
+            assert_eq!(named.unwrap(), [url]);
         }
     }
 

@@ -741,6 +741,31 @@ class TestUpdateArchive:
             self.write_lock(url, {api: served})
         assert not (self.work / "lock.json").exists()
 
+    def test_a_run_killed_while_it_writes_does_not_block_the_next_run(self) -> None:
+        """Check that a half-written lock never takes the place of a whole one."""
+        served: dict[str, update.Json] = {
+            GITHUB_API: {"assets": [{"name": "demo", "digest": ASSET_SHA256}]}
+        }
+        locked = self.write_lock(GITHUB_URL, served)
+        lock = self.work / "lock.json"
+        before = lock.read_text(encoding="utf-8")
+        write_text = pathlib.Path.write_text
+
+        def die(path: pathlib.Path, data: str, encoding: str) -> int:
+            if path.parent != self.work:
+                return write_text(path, data, encoding=encoding)
+            write_text(path, data[: len(data) // 2], encoding=encoding)
+            raise KeyboardInterrupt
+
+        with (
+            mock.patch.object(pathlib.Path, "write_text", die),
+            pytest.raises(KeyboardInterrupt),
+        ):
+            self.write_lock(GITHUB_URL, served)
+        assert lock.read_text(encoding="utf-8") == before
+        assert self.write_lock(GITHUB_URL, served) == locked
+        assert [path.name for path in self.work.iterdir()] == ["lock.json"]
+
     @pytest.mark.parametrize(
         ("url", "sent"),
         [

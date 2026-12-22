@@ -1501,7 +1501,9 @@ def main(argv: Sequence[str]) -> None:
             sys.exit(f"update: {path} is stale or upstream bytes changed")
         sys.stdout.write(f"update: {LOCK_NAME} verified\n")
     else:
-        path.write_text(content, encoding="utf-8")
+        written = path.with_name(f"{path.name}.tmp")
+        written.write_text(content, encoding="utf-8")
+        written.replace(path)
         sys.stdout.write(f"update: wrote {path} ({len(lock)} tools)\n")
 
 

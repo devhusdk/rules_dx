@@ -34,6 +34,9 @@ struct Newest {
 #[inline]
 pub fn listed(workspace: &Path) -> Vec<String> {
     let mut found = Vec::new();
+    if workspace.join(QUALITY_FILE).is_file() {
+        found.push(QUALITY_FILE.to_owned());
+    }
     let Ok(entries) = fs::read_dir(workspace) else {
         return found;
     };
@@ -718,6 +721,15 @@ mod tests {
         ] {
             assert_eq!(lock_holds(lock, "jq", "2"), holds, "{lock}");
         }
+    }
+
+    #[test]
+    fn listed_adds_the_quality_tools_when_the_workspace_has_them() {
+        let scratch = dx_test_scratch::tempdir("pins_quality");
+        let file = scratch.path().join(QUALITY_FILE);
+        fs::create_dir_all(file.parent().unwrap()).unwrap();
+        fs::write(file, "{}").unwrap();
+        assert_eq!(listed(scratch.path()), vec![QUALITY_FILE]);
     }
 
     #[test]

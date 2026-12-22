@@ -116,6 +116,7 @@ mod tests {
             &[
                 "core/deb_closure.bzl",
                 "core/fetch_files.bzl",
+                "core/ghcr.bzl",
                 "core/host.bzl",
             ],
         ),
@@ -151,7 +152,10 @@ mod tests {
             "ruby/private/coverage/repos.bzl",
             &["core/pins/dx_ruby.bzl", "ruby/private/coverage/pins.bzl"],
         ),
-        ("ruby/private/gems_repo.bzl", &["core/pins/dx_ruby.bzl"]),
+        (
+            "ruby/private/gems_repo.bzl",
+            &["core/fetch_files.bzl", "core/pins/dx_ruby.bzl"],
+        ),
         (
             "scala/private/toolchain/config_extension.bzl",
             &[
@@ -166,7 +170,11 @@ mod tests {
         ),
         (
             "swift/private/toolchain/repos.bzl",
-            &["core/host.bzl", "swift/private/toolchain/archives.bzl"],
+            &[
+                "core/ghcr.bzl",
+                "core/host.bzl",
+                "swift/private/toolchain/archives.bzl",
+            ],
         ),
         (
             "typescript/private/playwright/archives.bzl",

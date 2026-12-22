@@ -537,7 +537,7 @@ rust_test(
         "@dx_qt//:uic",
     ],
     target_compatible_with = ["@platforms//os:macos"],
-    deps = ["//tools/testing:dx_testing"],
+    deps = ["//tools/testing:dx_testing_artifacts"],
 )
 
 starlark_test(

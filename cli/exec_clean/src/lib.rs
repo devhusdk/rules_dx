@@ -3,10 +3,11 @@ use dx_atomic_fs::commit::{ManagedRoot, acquire_commit_lock};
 use dx_atomic_fs::lease;
 use dx_atomic_fs::managed::{EntryKind, classify, remove_managed};
 use dx_error::DxError;
+use dx_error::code::ErrorCode;
 use dx_exec_core::common;
 use dx_exec_core::common::{
-    CODE_BAZEL_FAILED, CODE_CLEAN_FAILED, CODE_CLEAN_REMOVED, Env, check_stdout_write, emit_built,
-    emit_event, emit_started, operational, report_dx_error, run_bazel_output,
+    CODE_CLEAN_REMOVED, Env, check_stdout_write, emit_built, emit_event, emit_started, operational,
+    report_dx_error, run_bazel_output,
 };
 use dx_output::{FinishedCounts, NoticeEvent, command_finished, notice_event};
 use dx_path::state::{CLEAN_ENTRIES, LEASES, LOCAL_DIR, local_dir};
@@ -67,7 +68,7 @@ pub fn execute_clean(invocation: &Invocation, env: Env<'_>, lock_timeout: Durati
     let removed = match remove_local_state(workspace, lock_timeout) {
         Ok(removed) => removed,
         Err(error) => {
-            return report_dx_error(invocation.output, out, err, CODE_CLEAN_FAILED, &error);
+            return report_dx_error(invocation.output, out, err, ErrorCode::CleanFailed, &error);
         }
     };
     let total: u64 = removed.iter().map(|entry| entry.bytes).sum();
@@ -114,7 +115,7 @@ pub fn execute_clean(invocation: &Invocation, env: Env<'_>, lock_timeout: Durati
             Ok(0i32) => {}
             Ok(code) => {
                 let message = format!("`bazel clean` exited with {code}");
-                return operational(invocation, out, err, CODE_BAZEL_FAILED, &message);
+                return operational(invocation, out, err, ErrorCode::BazelFailed, &message);
             }
             Err(exit) => return exit,
         }

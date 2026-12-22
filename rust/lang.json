@@ -75,7 +75,7 @@
     },
     "rust_fuzz_without_asan": {
       "title": "The _bin program of a rust_fuzz_test without AddressSanitizer",
-      "reason": "AddressSanitizer is off; build the rust_fuzz_test itself, which turns it on, or pass --@@llvm+//config:asan"
+      "reason": "AddressSanitizer is off; build the rust_fuzz_test itself, which turns it on"
     }
   },
   "pins": [

@@ -1,5 +1,6 @@
 use super::common::{
-    FileFinding, ParseError, Spelling, as_text, code_name, finding, listed_paths, prefixed, row_col,
+    FileFinding, ParseError, Spelling, as_text, code_name, finding, listed_paths, prefixed,
+    row_col, unplaced,
 };
 use crate::ToolSeverity;
 use crate::{ColumnEncoding, TextPosition};
@@ -63,6 +64,16 @@ fn syntax_errors(stderr: &str, files: &[&str]) -> Result<Vec<FileFinding>, Parse
             if let Some(last) = findings.last_mut() {
                 last.finding.message.push('\n');
                 last.finding.message.push_str(line);
+                continue;
+            }
+            if let Some(message) = line.strip_prefix(' ') {
+                findings.push(unplaced(
+                    TOOL,
+                    files,
+                    String::new(),
+                    message.trim().to_owned(),
+                    ToolSeverity::Error,
+                )?);
                 continue;
             }
             return Err(ParseError::shape(
@@ -164,6 +175,15 @@ mod tests {
         .expect("parsed");
         assert_eq!(findings.len(), 2);
         assert_eq!(findings[1].finding.start.column, 5);
+    }
+
+    #[test]
+    fn jsonnetfmt_shows_an_error_that_has_no_location() {
+        let findings = parse_jsonnetfmt(b"", b" Unexpected end of file\n", Some(1i32), &FILES)
+            .expect("parsed");
+        assert_eq!(findings.len(), 1);
+        assert_eq!(findings[0].file, FILES[0]);
+        assert_eq!(findings[0].finding.message, "Unexpected end of file");
     }
 
     #[test]

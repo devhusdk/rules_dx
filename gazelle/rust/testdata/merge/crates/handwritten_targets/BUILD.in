@@ -38,6 +38,20 @@ rust_test(
 )
 
 rust_test(
+    name = "alloc_test",
+    size = "small",
+    crate = ":handwritten_targets",
+    deps = ["//alloc"],
+)
+
+rust_test(
+    name = "named_test",
+    size = "small",
+    crate = ":handwritten_targets",
+    crate_name = "named",
+)
+
+rust_test(
     name = "manual_test",
     size = "small",
     srcs = [

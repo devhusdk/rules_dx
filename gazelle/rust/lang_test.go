@@ -751,6 +751,13 @@ func TestGenerateDeletesOnlyRulesItCouldHaveWritten(t *testing.T) {
 		{"unit test with tags", library, lib + unit + `rust_test(name = "extra", crate = ":demo", tags = ["manual"])`, nil},
 		{"unit test for a platform", library, lib + unit + `rust_test(name = "extra", crate = ":demo", target_compatible_with = ["@platforms//os:linux"])`, nil},
 		{"copy of the unit test", library, lib + unit + `rust_test(name = "extra", size = "small", crate = ":demo", deps = [])`, []string{"extra"}},
+		{"unit test with its own deps", library, lib + unit + `rust_test(name = "extra", size = "small", crate = ":demo", deps = ["//alloc"])`, nil},
+		{"unit test with its own deps in a crate without tests", untested, lib + `rust_test(name = "extra", size = "small", crate = ":demo", deps = ["//alloc"])`, nil},
+		{"unit test with the deps of the generated one", library, lib + `rust_test(name = "demo_test", size = "small", crate = ":demo", deps = ["//alloc"])
+rust_test(name = "extra", size = "small", crate = ":demo", deps = ["//alloc"])`, []string{"extra"}},
+		{"unit test with its own crate name", library, lib + unit + `rust_test(name = "extra", size = "small", crate = ":demo", crate_name = "other")`, nil},
+		{"generated unit test with deps in a crate without tests", untested, lib + `rust_test(name = "demo_test", size = "small", crate = ":demo", deps = ["//alloc"])`, []string{"demo_test"}},
+		{"separated unit test with deps in a crate without tests", untested, lib + `rust_test(name = "demo_unit_test", size = "small", crate = ":demo", deps = ["//alloc"])`, []string{"demo_unit_test"}},
 		{"two unit tests with other names", library, lib + `rust_test(name = "a", size = "small", crate = ":demo")
 rust_test(name = "b", size = "small", crate = ":demo")`, nil},
 		{"wrapping and self-contained unit tests with other names", library, lib + `rust_test(name = "a", size = "small", crate = ":demo")
@@ -772,6 +779,8 @@ rust_test(name = "extra_test", crate = ":extra")`, nil},
 		{"copy of the library", untested, lib + `rust_library(name = "extra", srcs = ["src/lib.rs"], crate_root = "src/lib.rs", visibility = [
     "//visibility:public",
 ])`, []string{"extra"}},
+		{"library with its own deps", untested, lib + `rust_library(name = "extra", srcs = ["src/lib.rs"], crate_root = "src/lib.rs", deps = ["//alloc"])`, nil},
+		{"library with its own crate name", untested, lib + `rust_library(name = "extra", srcs = ["src/lib.rs"], crate_name = "other", crate_root = "src/lib.rs")`, nil},
 		{"library for another edition", untested, lib + `rust_library(name = "extra", srcs = ["src/lib.rs"], crate_root = "src/lib.rs", edition = "2018")`, nil},
 		{"library that lists its source as a label", untested, lib + `rust_library(name = "extra", srcs = [":src/lib.rs"])`, nil},
 		{"library for a source outside the crate", map[string]string{"crates/demo/src/lib.rs": "pub fn f() {}\n", "crates/demo/src/other.rs": ""}, lib + `rust_library(name = "extra", srcs = [":src/other.rs"])`, nil},

@@ -1,6 +1,7 @@
 package rust
 
 import (
+	"cmp"
 	"fmt"
 	"io/fs"
 	"maps"
@@ -1434,6 +1435,9 @@ func remainingRules(args language.GenerateArgs, files []string, edition string, 
 	for _, existing := range args.File.Rules {
 		byName[existing.Name()] = existing
 	}
+	handwritten := func(r *rule.Rule) bool {
+		return !couldHaveGenerated(args, edition, r, gen) || setsOwnCrate(args.File, r, gen)
+	}
 	var stays func(existing *rule.Rule, seen map[string]bool) bool
 	stays = func(existing *rule.Rule, seen map[string]bool) bool {
 		if existing.Kind() == corpusKind && !isGeneratedCorpusName(existing.Name()) {
@@ -1447,7 +1451,7 @@ func remainingRules(args language.GenerateArgs, files []string, edition string, 
 			return false
 		}
 		if lacksCrate(existing, missing) {
-			return !couldHaveGenerated(args, edition, existing, gen)
+			return handwritten(existing)
 		}
 		crate, local := strings.CutPrefix(existing.AttrString("crate"), ":")
 		if existing.Attr("crate") != nil && !local {
@@ -1462,7 +1466,7 @@ func remainingRules(args language.GenerateArgs, files []string, edition string, 
 				return stays(target, seen)
 			}
 		}
-		return !couldHaveGenerated(args, edition, existing, gen)
+		return handwritten(existing)
 	}
 	return func(existing *rule.Rule) bool { return stays(existing, map[string]bool{}) }
 }
@@ -1660,6 +1664,46 @@ func couldHaveGenerated(args language.GenerateArgs, edition string, r *rule.Rule
 		managed := attr == "name" || info.MergeableAttrs[attr] || info.ResolveAttrs[attr]
 		return !managed && !sameValue(fresh.Attr(attr), r.Attr(attr)) && !copied(attr)
 	})
+}
+
+func setsOwnCrate(file *rule.File, r *rule.Rule, gen []*rule.Rule) bool {
+	crate, root := r.AttrString("crate"), effectiveCrateRoot(r)
+	var twins []*rule.Rule
+	for _, from := range gen {
+		if crate != "" && from.AttrString("crate") == crate || root != "" && effectiveCrateRoot(from) == root {
+			twins = append(twins, from)
+			if old := common.ExistingRule(file, from.Kind(), from.Name()); old != nil {
+				twins = append(twins, old)
+			}
+		}
+	}
+	copied := func(same func(twin *rule.Rule) bool) bool { return slices.ContainsFunc(twins, same) }
+	if r.Attr("crate_name") != nil && (crate != "" || !copied(func(twin *rule.Rule) bool { return effectiveCrateName(twin) == effectiveCrateName(r) })) {
+		return true
+	}
+	deps := r.Attr("deps")
+	if list, ok := deps.(*bzl.ListExpr); deps == nil || ok && len(list.List) == 0 || hasUnitTestName(file, r) {
+		return false
+	}
+	return !copied(func(twin *rule.Rule) bool { return sameValue(twin.Attr("deps"), deps) })
+}
+
+func hasUnitTestName(file *rule.File, r *rule.Rule) bool {
+	stem, ok := strings.CutSuffix(r.Name(), "_test")
+	if !ok || r.Kind() != testKind {
+		return false
+	}
+	for strings.HasSuffix(stem, "_unit") {
+		stem = strings.TrimSuffix(stem, "_unit")
+	}
+	names := []string{r.AttrString("crate_name")}
+	if crate, ok := strings.CutPrefix(cmp.Or(r.AttrString("crate"), r.AttrString("coverage_lib")), ":"); ok {
+		names = append(names, crate, common.BinaryName(crate))
+		if target := existingRule(file, crate); target != nil {
+			names = append(names, effectiveCrateName(target))
+		}
+	}
+	return slices.Contains(names, stem)
 }
 
 func sameValue(a, b bzl.Expr) bool {

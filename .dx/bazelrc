@@ -15,6 +15,9 @@ test --test_verbose_timeout_warnings
 # Download 32 files at once, not 8; resolving modules without a repository cache fetches hundreds of small registry files.
 common --http_max_parallel_downloads=32
 
+# Fetch 32 repositories at once, not one per CPU; a fetch often waits for the network.
+common --loading_phase_threads=32
+
 # Fail when MODULE.bazel asks for an older version of a dependency than the build resolves.
 common --check_direct_dependencies=error
 
@@ -208,9 +211,6 @@ common:ci --remote_local_fallback
 
 # Under --config=ci, build locally when the remote cache cannot be reached, instead of failing the action.
 common:ci --incompatible_remote_local_fallback_for_remote_cache
-
-# Under --config=ci, look up 32 repositories at once.
-common:ci --loading_phase_threads=32
 
 # Under --config=ci, download only the outputs the command names, not every cached intermediate.
 common:ci --remote_download_toplevel

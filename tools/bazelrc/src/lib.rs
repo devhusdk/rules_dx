@@ -51,10 +51,14 @@ const CUDA_FLAGS: [Flag; 1] = [(
     "Link CUDA code against the static CUDA runtime in every configuration, so tools built for the exec configuration below a CUDA target share one build.",
 )];
 
-const MODULE_FLAGS: [Flag; 2] = [
+const MODULE_FLAGS: [Flag; 3] = [
     (
         "common --http_max_parallel_downloads=32",
         "Download 32 files at once, not 8; resolving modules without a repository cache fetches hundreds of small registry files.",
+    ),
+    (
+        "common --loading_phase_threads=32",
+        "Fetch 32 repositories at once, not one per CPU; a fetch often waits for the network.",
     ),
     (
         "common --check_direct_dependencies=error",
@@ -437,7 +441,7 @@ const REMOTE_CACHE_FLAGS: [Flag; 7] = [
     ),
 ];
 
-const CI_PERFORMANCE_FLAGS: [Flag; 8] = [
+const CI_PERFORMANCE_FLAGS: [Flag; 7] = [
     (
         "common:ci --remote_local_fallback",
         "Under --config=ci, build locally when the remote cache fails.",
@@ -445,10 +449,6 @@ const CI_PERFORMANCE_FLAGS: [Flag; 8] = [
     (
         "common:ci --incompatible_remote_local_fallback_for_remote_cache",
         "Under --config=ci, build locally when the remote cache cannot be reached, instead of failing the action.",
-    ),
-    (
-        "common:ci --loading_phase_threads=32",
-        "Under --config=ci, look up 32 repositories at once.",
     ),
     (
         "common:ci --remote_download_toplevel",
@@ -859,6 +859,22 @@ mod tests {
         assert!(
             rendered_flag_lines(&render("my_dx"))
                 .contains("startup --host_jvm_args=-XX:TrimNativeHeapInterval=10000")
+        );
+    }
+
+    #[test]
+    fn a_run_outside_ci_fetches_as_many_repositories_as_it_may_download_files() {
+        let flags = rendered_flag_lines(&render("my_dx"));
+        let count = |prefix: &str| {
+            flags
+                .iter()
+                .find_map(|line| line.strip_prefix(prefix))
+                .and_then(|count| count.parse::<u32>().ok())
+                .unwrap_or_else(|| panic!("the preset sets no number for {prefix}"))
+        };
+        assert_eq!(
+            count("common --loading_phase_threads="),
+            count("common --http_max_parallel_downloads=")
         );
     }
 

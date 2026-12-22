@@ -190,7 +190,9 @@ the 2 GB installer, and rules_swift's `standalone_toolchain` unpacks it with
 its pinned PowerShell and 7-Zip.
 Nothing is installed on the host and no host program runs. The toolchain is
 the `Asserts` one from the installer. The fetch fails unless `swiftc.exe` and
-`swiftCore.dll` are PE images for the host architecture.
+`swiftCore.dll` are PE images for the host architecture. The SDK files of
+other CPUs and the tools for systems other than Windows are left out of the
+unpacked toolchain.
 
 Swift targets link with MSVC, so accept the Visual Studio Build Tools
 license, as the [C and C++ README](https://github.com/devhusdk/rules_dx/blob/main/cc/README.md#msvc) shows. Binaries link the Swift runtime dynamically and

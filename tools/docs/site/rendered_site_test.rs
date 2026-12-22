@@ -19,6 +19,7 @@ mod tests {
     const DEMO_POLYGLOT_SITE: &str = "DX_DEMO_POLYGLOT_SITE";
     const SITE_CHECK: &str = "DX_SITE_CHECK";
     const CONSUMER_SITE: &str = "DX_CONSUMER_SITE";
+    const PUBLISHED_SITE: &str = "https://devhusdk.github.io/rules_dx/";
     const PUBLIC_RUST_CRATES: [&str; 11] = [
         "dx_tool_resolve",
         "dx_bootstrap",
@@ -471,6 +472,25 @@ mod tests {
     }
 
     #[test]
+    fn links_to_the_published_site_name_a_page_the_build_renders() {
+        let root = site(USER_SITE);
+        let missing: BTreeSet<(&str, &str)> = USER_PAGES
+            .iter()
+            .flat_map(|(route, page)| page.links.iter().map(move |link| (route.as_str(), link)))
+            .filter_map(|(route, link)| Some((route, link.strip_prefix(PUBLISHED_SITE)?)))
+            .filter(|&(_, target)| {
+                let (path, _) = split_target(target);
+                !root.join(page_name(&root, &path)).is_file()
+            })
+            .collect();
+        assert_eq!(
+            missing,
+            BTreeSet::new(),
+            "links to pages of the published site that this build does not render"
+        );
+    }
+
+    #[test]
     fn internal_links_stay_relative_so_the_site_serves_from_any_base() {
         for (route, page) in &*USER_PAGES {
             for value in page.assets.iter().filter(|value| is_internal(value)) {
@@ -513,7 +533,7 @@ mod tests {
         }
         assert_eq!(
             page(&USER_PAGES, "docs/cli/commands/docs.html").title,
-            "Docs - rules_dx"
+            "dx docs - rules_dx"
         );
     }
 

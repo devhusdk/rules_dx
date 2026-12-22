@@ -405,6 +405,43 @@ fn sets_the_include_apart_with_blank_lines() {
     );
 }
 
+#[test]
+fn the_include_is_dev_only_when_the_rules_dx_dependency_is() {
+    let dev = |text: &str| {
+        text.replace(
+            "version = \"1.0.0\")",
+            "version = \"1.0.0\", dev_dependency = True)",
+        )
+    };
+    let dev_include = |text: &str| {
+        text.replace(
+            "rules_dx.MODULE.bazel\")",
+            "rules_dx.MODULE.bazel\", dev_dependency = True)",
+        )
+    };
+    let rule_set = dev_include(&dev(INCLUDING));
+    for (module, want) in [
+        (dev(CONSUMER), rule_set.as_str()),
+        (dev(INCLUDING), rule_set.as_str()),
+        (dev_include(INCLUDING), INCLUDING),
+        (CONSUMER.to_owned(), INCLUDING),
+    ] {
+        let (dir, plan) = plan_for(&module, &[FOO]);
+        assert_eq!(module_text(&plan), want);
+        for edit in &plan.edits {
+            write(dir.path(), &edit.path, &edit.new).unwrap();
+        }
+        assert_eq!(
+            plan_with(dir.path(), &[FOO]).expect("plan"),
+            UserPatches::default()
+        );
+        write(dir.path(), MODULE_FILE, want).unwrap();
+        let dropped = plan_with(dir.path(), &[]).expect("plan");
+        assert_eq!(module_text(&dropped), without_include(want));
+        assert!(!module_text(&dropped).contains("include("), "{dropped:?}");
+    }
+}
+
 fn shipped(name: &str) -> &'static Module {
     MODULES
         .iter()

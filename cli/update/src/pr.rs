@@ -152,7 +152,7 @@ pub fn changed_sources(
     before: &dyn Fn(&str) -> Result<String, DxError>,
 ) -> Result<String, DxError> {
     let lines = pin_lines(plan, |package| {
-        pins::changed_sources(workspace, package, before)
+        pins::changed_sources(workspace, package, before).map(|changed| changed.join(", "))
     })?;
     if lines.is_empty() {
         return Ok(lines);
@@ -163,23 +163,25 @@ pub fn changed_sources(
 }
 
 #[inline]
-pub fn uncompared(
+pub fn digest_sources(
     plan: &GroupPlan,
     workspace: &Path,
     fetch: &dyn Fetch,
 ) -> Result<String, DxError> {
-    let lines = pin_lines(plan, |package| pins::uncompared(workspace, package, fetch))?;
+    let lines = pin_lines(plan, |package| {
+        pins::digest_sources(workspace, package, fetch).map(|sources| sources.to_string())
+    })?;
     if lines.is_empty() {
         return Ok(lines);
     }
     Ok(format!(
-        "\nNo checksum or digest is published for these downloads, so their sha256 was taken from the downloaded file and compared with nothing:\n\n{lines}"
+        "\nWhere the digest of each download comes from:\n\n{lines}"
     ))
 }
 
 fn pin_lines(
     plan: &GroupPlan,
-    downloads: impl Fn(&str) -> Result<Vec<String>, DxError>,
+    note: impl Fn(&str) -> Result<String, DxError>,
 ) -> Result<String, DxError> {
     let mut lines = String::new();
     for item in &plan.items {
@@ -187,9 +189,9 @@ fn pin_lines(
         if cand.set != pins::SET {
             continue;
         }
-        let found = downloads(&cand.package)?;
+        let found = note(&cand.package)?;
         if !found.is_empty() {
-            writeln!(lines, "- {}: {}", change(cand), found.join(", ")).unwrap_or_default();
+            writeln!(lines, "- {}: {found}", change(cand)).unwrap_or_default();
         }
     }
     Ok(lines)

@@ -15,7 +15,9 @@ BOOK_INTRO = """`rules_dx` gives you one `dx` command to build, test, lint, type
 - **Repo that already uses Bazel:** [add dx to it](docs/adopting-existing-bazel.md), one package at a time.
 - **Project without Bazel:** [move it to Bazel](docs/adopting-without-bazel.md) and keep your manifests and lock files.
 
-With `dx` [installed](docs/tutorial.md#install), this command starts a new project in the directory `my-app`:
+The install commands in the tutorial are for Linux x86_64. On macOS or Windows, install `dx` with the [README quickstart](https://github.com/devhusdk/rules_dx#quickstart), then continue the tutorial at [Start a workspace](docs/tutorial.md#start-a-workspace). On Windows, also read [Set up Windows](docs/cli/commands/windows.md).
+
+With `dx` installed, this command starts a new project in the directory `my-app`:
 
 ```sh
 dx init --apply my-app
@@ -23,7 +25,7 @@ dx init --apply my-app
 
 ## Find a page
 
-Look up [a task](docs/README.md), [a command](docs/cli/commands/README.md) or [a CI example](examples/README.md), or open a section:"""
+The keys of `dx.toml` are on the [dx config](docs/cli/commands/config.md#dxtoml) page."""
 
 def _doc(title, path, nested = False):
     return mdbook_page(title, "docs/" + path, "//docs:" + path, nested = nested)
@@ -58,6 +60,7 @@ USER_BOOK = [
     _command("dx check", "check.md"),
     _command("dx clean", "clean.md"),
     _command("dx completion", "completion.md"),
+    _command("dx config, dx.toml", "config.md"),
     _command("dx deploy", "deploy.md"),
     _command("dx docs", "docs.md"),
     _command("dx explain", "explain.md"),
@@ -75,7 +78,7 @@ USER_BOOK = [
     _command("dx worktree", "worktree.md"),
     mdbook_section("Reference"),
     _doc("Command flags", "command-flags.md"),
-    _doc("dx.toml and dx config", "cli/commands/config.md"),
+    _doc("Error codes", "error-codes.md"),
     _doc("Scope defaults", "cli/commands/scope-defaults.md"),
     _doc("Quality configs", "quality-configs.md"),
     _doc("Bazel preset", "bazel-preset.md"),

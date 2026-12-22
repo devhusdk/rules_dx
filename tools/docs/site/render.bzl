@@ -139,13 +139,14 @@ def mdbook_index_text(chapters, api_title = ""):
     if landing.intro.strip() != "":
         lines.append(landing.intro)
         lines.append("")
-    pending = ""
+    sections = []
     for chapter in chapters:
         if chapter.kind == "section":
-            pending = chapter.title
-        elif pending != "":
-            lines.append("- [" + pending + "](" + chapter.route + ")")
-            pending = ""
+            sections.append((chapter.title, []))
+        elif sections and not chapter.nested:
+            sections[-1][1].append("[" + chapter.title + "](" + chapter.route + ")")
+    for title, links in sections:
+        lines.append("- **" + title + ":** " + ", ".join(links))
     if api_title != "":
         lines.append("- [" + api_title + "](api.md)")
     return "\n".join(lines) + "\n"

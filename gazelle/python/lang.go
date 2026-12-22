@@ -47,6 +47,7 @@ func binaryKindInfo() rule.KindInfo {
 		MatchAttrs:    []string{"main"},
 		NonEmptyAttrs: map[string]bool{"deps": true},
 		MergeableAttrs: map[string]bool{
+			"main":         true,
 			"imports":      true,
 			"deps":         true,
 			"aspect_hints": true,

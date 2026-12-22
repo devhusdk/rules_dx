@@ -61,6 +61,28 @@ rust_test(
     ],
 )
 
+rust_test(
+    name = "release_cli_test",
+    size = "small",
+    srcs = ["release_cli_test.rs"],
+    crate_name = "release_cli_test",
+    crate_root = "release_cli_test.rs",
+    data = [
+        ":release",
+        "//cli/prebuilt:prebuilt_registry",
+    ],
+    env = {
+        "DX_PREBUILT_REGISTRY": "$(rootpath //cli/prebuilt:prebuilt_registry)",
+        "DX_PREBUILT_RELEASE": "$(rootpath :release)",
+    },
+    target_compatible_with = ["@platforms//os:linux"],
+    deps = [
+        "//cli/test_scratch:dx_test_scratch",
+        "//tools/testing:dx_testing",
+        "@dx_crates//serde_json",
+    ],
+)
+
 rust_binary(
     name = "stage",
     srcs = ["stage.rs"],

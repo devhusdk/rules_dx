@@ -87,17 +87,20 @@ mod tests {
         assert!(log.contains(reason), "{log}");
     }
 
-    fn versions(adopted: &str) -> Output {
+    fn versions([pins, module, dx, adopted]: [&str; 4]) -> Output {
         Harness::new("versions")
-            .file("cli/prebuilt/pins.bzl", "DX_VERSION = \"1.2.3\"\n")
+            .file(
+                "cli/prebuilt/pins.bzl",
+                &format!("DX_VERSION = \"{pins}\"\n"),
+            )
             .file(
                 "MODULE.bazel",
-                "module(\n    name = \"rules_dx\",\n    version = \"1.2.3\",\n)\n\nbazel_dep(\n    version = \"9\",\n)\n",
+                &format!("module(\n    name = \"rules_dx\",\n    version = \"{module}\",\n)\n\nbazel_dep(\n    version = \"9\",\n)\n"),
             )
             .file(
                 "cli/adopt/src/version.rs",
                 &format!(
-                    "pub const DX_VERSION: &str = \"1.2.3\";\npub const MODULE_VERSION: &str = \"{adopted}\";\n"
+                    "pub const DX_VERSION: &str = \"{dx}\";\npub const MODULE_VERSION: &str = \"{adopted}\";\n"
                 ),
             )
             .run("DX_CHECK_VERSIONS_SH", &[])
@@ -105,11 +108,23 @@ mod tests {
 
     #[test]
     fn every_committed_version_equals_the_tag() {
-        dx_testing::assert_success(&versions("1.2.3"));
-        assert_refused(
-            &versions("1.2.2"),
-            "cli/adopt/src/version.rs MODULE_VERSION says 1.2.2 but the tag is v1.2.3",
-        );
+        dx_testing::assert_success(&versions(["1.2.3"; 4]));
+        for (stale, name) in [
+            "cli/prebuilt/pins.bzl DX_VERSION",
+            "MODULE.bazel module version",
+            "cli/adopt/src/version.rs DX_VERSION",
+            "cli/adopt/src/version.rs MODULE_VERSION",
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let committed =
+                std::array::from_fn(|file| if file == stale { "1.2.2" } else { "1.2.3" });
+            assert_refused(
+                &versions(committed),
+                &format!("{name} says 1.2.2 but the tag is v1.2.3"),
+            );
+        }
     }
 
     const RELEASED_DX: &str = "dx";
@@ -277,6 +292,263 @@ mod tests {
         }
     }
 
+    const MANIFESTS: [&str; 5] = [
+        "dx-sha256sums.txt",
+        "dx-gazelle-sha256sums.txt",
+        "dx-jar-sha256sums.txt",
+        "dx-haskell-sha256sums.txt",
+        "dx-tool-sha256sums.txt",
+    ];
+
+    fn hash_line(harness: &Harness, path: &str) -> String {
+        let hash = dx_testing::must(dx_testing::sha256_file(&harness.work().join(path)), path);
+        let name = path.rsplit('/').next().unwrap_or(path);
+        format!("{hash}  {name}\n")
+    }
+
+    fn released(dir: &str) -> Harness {
+        let mut harness = Harness::new("released");
+        for name in [
+            "rules_dx-1.2.3.tar.gz",
+            "rules_dx-1.2.3.docs.tar.gz",
+            "source.json",
+            "files.list",
+        ] {
+            harness = harness.file(&format!("{dir}/{name}"), name);
+        }
+        let source_sum = hash_line(&harness, &format!("{dir}/rules_dx-1.2.3.tar.gz"));
+        harness = harness
+            .file(&format!("{dir}/rules_dx-1.2.3.tar.gz.sha256"), &source_sum)
+            .file(&format!("{dir}/dx-prebuilt-sha256sums.txt"), "");
+        for manifest in MANIFESTS {
+            let asset = format!("{dir}/of-{manifest}");
+            harness = harness.file(&asset, manifest);
+            let line = hash_line(&harness, &asset);
+            harness = harness.file(&format!("{dir}/{manifest}"), &line);
+        }
+        harness
+    }
+
+    #[test]
+    fn only_a_complete_build_with_its_checksums_is_released() {
+        dx_testing::assert_success(&released("out").run("DX_CHECK_INPUTS_SH", &[]));
+        for (path, reason) in [
+            (
+                "out/of-dx-tool-sha256sums.txt",
+                "of-dx-tool-sha256sums.txt: FAILED",
+            ),
+            (
+                "out/rules_dx-1.2.3.tar.gz",
+                "want a non-empty out/rules_dx-1.2.3.tar.gz",
+            ),
+            ("out/source.json", "want a non-empty out/source.json"),
+        ] {
+            let harness = released("out").file(path, "");
+            assert_refused(&harness.run("DX_CHECK_INPUTS_SH", &[]), reason);
+        }
+        let without_prebuilts = released("out");
+        std::fs::remove_file(
+            without_prebuilts
+                .work()
+                .join("out/dx-prebuilt-sha256sums.txt"),
+        )
+        .expect("remove the manifest");
+        assert_refused(
+            &without_prebuilts.run("DX_CHECK_INPUTS_SH", &[]),
+            "want out/dx-prebuilt-sha256sums.txt",
+        );
+    }
+
+    #[test]
+    fn a_published_file_that_differs_from_its_checksum_fails_the_release() {
+        let downloaded = || {
+            released("verify").with("gh", "").with(
+                "tar",
+                "*) printf '#!/bin/sh\\n' > verify/dx; chmod +x verify/dx ;;",
+            )
+        };
+        dx_testing::assert_success(&downloaded().run("DX_CHECK_PUBLISHED_SH", &[]));
+        for changed in ["rules_dx-1.2.3.tar.gz", "of-dx-gazelle-sha256sums.txt"] {
+            let harness = downloaded().file(&format!("verify/{changed}"), "changed");
+            assert_refused(
+                &harness.run("DX_CHECK_PUBLISHED_SH", &[]),
+                &format!("{changed}: FAILED"),
+            );
+        }
+    }
+
+    #[test]
+    fn every_manifest_and_every_file_it_lists_is_attested() {
+        let harness = released("out").file(
+            "out/dx-prebuilt-sha256sums.txt",
+            &format!("{}  of-prebuilt\n", "ab".repeat(32)),
+        );
+        dx_testing::assert_success(&harness.run("DX_ATTESTATION_SUBJECTS_SH", &[]));
+        let mut subjects: Vec<String> = harness
+            .read("subjects.txt")
+            .lines()
+            .map(|line| format!("{line}\n"))
+            .collect();
+        let mut wanted = Vec::new();
+        for manifest in MANIFESTS.into_iter().chain(["dx-prebuilt-sha256sums.txt"]) {
+            wanted.push(harness.read(&format!("out/{manifest}")));
+            wanted.push(hash_line(&harness, &format!("out/{manifest}")));
+        }
+        subjects.sort();
+        wanted.sort();
+        assert_eq!(subjects, wanted);
+    }
+
+    #[test]
+    fn each_bundle_is_kept_under_the_name_of_the_file_it_signs() {
+        let harness = Harness::new("bundles")
+            .file("sums", "sums")
+            .file("source", "source")
+            .file("docs", "docs")
+            .file("out/keep", "");
+        dx_testing::assert_success(&harness.run(
+            "DX_KEEP_BUNDLES_SH",
+            &[
+                ("BUNDLE_PATH", "sums"),
+                ("SOURCE_BUNDLE_PATH", "source"),
+                ("DOCS_BUNDLE_PATH", "docs"),
+            ],
+        ));
+        for (bundle, signs) in [
+            (BUNDLE, "sums"),
+            (SOURCE_BUNDLE, "source"),
+            ("rules_dx-1.2.3.docs.tar.gz.intoto.jsonl", "docs"),
+        ] {
+            assert_eq!(harness.read(&format!("out/{bundle}")), signs, "{bundle}");
+        }
+    }
+
+    const IDENTITY: &str = "--repo owner/repo --cert-identity https://github.com/owner/repo/.github/workflows/release.yml@refs/tags/v1.2.3 --cert-oidc-issuer https://token.actions.githubusercontent.com --source-ref refs/tags/v1.2.3 --deny-self-hosted-runners";
+
+    #[test]
+    fn every_archive_is_verified_against_the_release_workflow_of_its_tag() {
+        let verify = |refused: &str| {
+            let harness = Harness::new("attested")
+                .with("jq", "*) printf '%s\\n' linux_arm64 windows_x86_64 ;;")
+                .with("gh", &format!("*{refused}*) echo refused; exit 1 ;;"));
+            let done = harness.run("DX_VERIFY_BUNDLE_SH", &[("PLATFORMS", "[]")]);
+            (harness, done)
+        };
+        let (harness, done) = verify("none");
+        dx_testing::assert_success(&done);
+        let wanted: Vec<String> = MANIFESTS
+            .into_iter()
+            .chain([
+                "dx-prebuilt-sha256sums.txt",
+                "dx-linux-arm64.tar.gz",
+                "dx-linux-arm64.tar.gz.spdx.json",
+                "dx-windows-x86_64.zip",
+                "dx-windows-x86_64.zip.spdx.json",
+                "dx-windows-x86_64-pdb.zip",
+                "dx-windows-x86_64-pdb.zip.spdx.json",
+            ])
+            .map(|file| {
+                format!("gh attestation verify out/{file} --bundle out/{BUNDLE} {IDENTITY}")
+            })
+            .collect();
+        assert_eq!(harness.calls("gh"), wanted);
+        assert_refused(&verify("out/dx-linux-arm64.tar.gz").1, "refused");
+    }
+
+    #[test]
+    fn a_consumer_verifies_its_archive_and_the_source_before_running_them() {
+        let verify = |refused: &str| {
+            let harness = Harness::new("consumer-verify")
+                .with("gh", &format!("*{refused}*) echo refused; exit 1 ;;"))
+                .file("consumer/keep", "");
+            let done = harness.run(
+                "DX_CONSUMER_VERIFY_SH",
+                &[("ARCHIVE", "dx-linux-arm64.tar.gz"), ("TAG", "v1.2.3")],
+            );
+            (harness, done)
+        };
+        let (harness, done) = verify("none");
+        dx_testing::assert_success(&done);
+        assert_eq!(
+            harness.calls("gh"),
+            [
+                format!("gh attestation verify dx-linux-arm64.tar.gz --bundle {BUNDLE} {IDENTITY}"),
+                format!(
+                    "gh attestation verify rules_dx-1.2.3.tar.gz --bundle {SOURCE_BUNDLE} {IDENTITY}"
+                ),
+            ]
+        );
+        for file in [
+            "verify?dx-linux-arm64.tar.gz",
+            "verify?rules_dx-1.2.3.tar.gz",
+        ] {
+            assert_refused(&verify(file).1, "refused");
+        }
+    }
+
+    #[test]
+    fn the_source_archive_ships_the_released_pins_and_the_assets_without_their_proofs() {
+        const PINS: &str = "cli/prebuilt/pins.bzl";
+        const SHIPPED: [&str; 4] = [
+            "dx-linux-x86_64",
+            "dx-linux-x86_64.sha256",
+            "dx-mbake-linux-x86_64.tar.gz",
+            "dx-sha256sums.txt",
+        ];
+        const LEFT_OUT: [&str; 7] = [
+            BUNDLE,
+            "dx-linux-x86_64.tar.gz",
+            "dx-linux-x86_64.tar.gz.sha256",
+            "dx-linux-x86_64.tar.gz.spdx.json",
+            "dx-windows-arm64.zip",
+            "dx-windows-arm64.zip.sha256",
+            "dx-windows-arm64-pdb.zip",
+        ];
+        let mut harness = Harness::new("source")
+            .with("bazel", "*fill_pins_bin*) echo filled > pins.bzl ;;")
+            .file(PINS, "committed")
+            .file("source/keep", "")
+            .file(
+                "out/files.list",
+                &format!("{}\n", [&SHIPPED[..], &LEFT_OUT].concat().join("\n")),
+            );
+        for name in SHIPPED.into_iter().chain(LEFT_OUT) {
+            harness = harness.file(&format!("out/{name}"), name);
+        }
+        let work = harness.work().display().to_string();
+        let source = format!("{work}/source");
+        dx_testing::assert_success(
+            &harness.run("DX_SOURCE_ARCHIVE_SH", &[("SOURCE_DIR", &source)]),
+        );
+        let mut shipped: Vec<String> = dx_testing::must(std::fs::read_dir(&source), &source)
+            .map(|entry| {
+                dx_testing::must(entry, &source)
+                    .file_name()
+                    .to_string_lossy()
+                    .into_owned()
+            })
+            .collect();
+        shipped.sort();
+        let mut wanted = [&SHIPPED[..], &["files.list", "keep"]].concat();
+        wanted.sort_unstable();
+        assert_eq!(shipped, wanted);
+        assert_eq!(harness.read(PINS), "committed");
+        let manifests = MANIFESTS
+            .map(|manifest| format!(" --manifest {work}/out/{manifest}"))
+            .concat();
+        assert_eq!(
+            harness.calls("bazel"),
+            [
+                format!(
+                    "bazel run //tools/ci/fill_pins:fill_pins_bin -- v1.2.3{manifests} --pins {work}/pins.bzl --repo owner/repo"
+                ),
+                format!(
+                    "bazel run //deploy/private/release:source_archive -- v1.2.3 abc {source} --pins {work}/pins.bzl"
+                ),
+            ]
+        );
+    }
+
     fn plan(assets: &str, git_ref: &str) -> (Harness, Output) {
         let harness =
             Harness::new("plan").with("gh", &format!("*--json*) printf '%s\\n' {assets} ;;"));
@@ -303,10 +575,18 @@ mod tests {
         assert_eq!(harness.read("output"), "attest=true\n");
         let (_, refused) = plan("other", "refs/heads/main");
         assert_refused(&refused, "Refusing to sign from refs/heads/main");
+        let undrafted = Harness::new("undrafted").with("gh", "*) exit 1 ;;");
+        assert_refused(
+            &undrafted.run(
+                "DX_PLAN_ATTESTATION_SH",
+                &[("GITHUB_REF", "refs/tags/v1.2.3")],
+            ),
+            "No release for v1.2.3",
+        );
     }
 
     #[test]
-    fn a_dry_run_lists_every_asset_but_the_bundles() {
+    fn only_a_dry_run_leaves_the_bundles_out_of_the_assets() {
         let mut harness =
             Harness::new("assets").file("out/files.list", &format!("dx-a\n{BUNDLE}\n"));
         for name in [
@@ -338,16 +618,40 @@ mod tests {
             &harness.run("DX_LIST_ASSETS_SH", &[("DRY_RUN", "false")]),
             &format!("want a non-empty out/{BUNDLE}"),
         );
+        let bundles = [
+            BUNDLE,
+            SOURCE_BUNDLE,
+            "rules_dx-1.2.3.docs.tar.gz.intoto.jsonl",
+        ];
+        for bundle in bundles {
+            harness = harness.file(&format!("out/{bundle}"), "x");
+        }
+        dx_testing::assert_success(&harness.run("DX_LIST_ASSETS_SH", &[("DRY_RUN", "false")]));
+        let released = harness.read("paths.txt");
+        for bundle in bundles {
+            assert!(
+                released
+                    .lines()
+                    .any(|path| path == format!("{out}{bundle}")),
+                "{bundle}: {released}"
+            );
+        }
     }
 
     #[test]
     fn a_failed_upload_still_writes_the_ledger() {
         let harness = Harness::new("upload")
-            .with("bazel", "*) echo ledger; exit 4 ;;")
+            .with(
+                "bazel",
+                "*) echo \"ledger dry_run=$RELEASE_DRY_RUN approve=$RELEASE_APPROVE\"; exit 4 ;;",
+            )
             .file("paths.txt", "/out/a\n/out/b\n");
         let done = harness.run("DX_UPLOAD_ASSETS_SH", &[]);
         assert_eq!(done.status.code(), Some(4i32));
-        assert_eq!(harness.read("summary"), "```json\nledger\n```\n");
+        assert_eq!(
+            harness.read("summary"),
+            "```json\nledger dry_run=0 approve=1\n```\n"
+        );
         assert_eq!(
             harness.calls("bazel"),
             ["bazel run //deploy/private/release:release_driver -- v1.2.3 abc /out/a /out/b"]
@@ -373,10 +677,19 @@ mod tests {
     }
 
     fn pins(version: &str, app: &str) -> (Harness, String) {
+        pins_with(
+            version,
+            app,
+            "'diff --quiet '* | 'ls-remote '*) exit 1 ;;",
+            "",
+        )
+    }
+
+    fn pins_with(version: &str, app: &str, git: &str, gh: &str) -> (Harness, String) {
         let harness = Harness::new("pins")
             .with("bazel", "")
-            .with("git", "'diff --quiet '* | 'ls-remote '*) exit 1 ;;")
-            .with("gh", "")
+            .with("git", git)
+            .with("gh", gh)
             .file(
                 "cli/prebuilt/pins.bzl",
                 &format!("DX_VERSION = \"{version}\"\n"),
@@ -398,6 +711,20 @@ mod tests {
         assert_eq!(without_app.calls("git push"), [PUSH_PINS]);
         assert_eq!(without_app.calls("gh pr create"), Vec::<String>::new());
         assert!(log.contains("Open it with: gh pr create"), "{log}");
+    }
+
+    #[test]
+    fn pins_that_are_already_proposed_are_not_proposed_again() {
+        let changed = "'diff --quiet '*) exit 1 ;;";
+        for (git, gh, proposals) in [
+            ("", "", 0usize),
+            (changed, "", 1usize),
+            (changed, "'pr list '*) echo 7 ;;", 0usize),
+        ] {
+            let (harness, _) = pins_with("1.2.3", "true", git, gh);
+            assert_eq!(harness.calls("git push"), Vec::<String>::new());
+            assert_eq!(harness.calls("gh pr create").len(), proposals, "{git} {gh}");
+        }
     }
 
     #[test]

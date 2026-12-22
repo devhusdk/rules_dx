@@ -83,9 +83,12 @@ def site_unit_tests(name):
                 "# Summary\n\n- [rules_dx](README.md)\n# Commands\n- [Overview](docs/README.md)\n    - [One](docs/one.md)\n    - [Two](docs/two.md)\n- [After](docs/after.md)\n",
             ),
             expect_equal(
-                "the generated landing page links every section",
-                mdbook_index_text(_BOOK),
-                "# rules_dx\n\nIntro.\n\n- [Quickstart](docs/README.md)\n- [CI](docs/github-ci.md)\n",
+                "the generated landing page names every top-level page of each section",
+                mdbook_index_text(_BOOK + [
+                    mdbook_page("Child", "docs/child.md", "//docs:child.md", nested = True),
+                    mdbook_page("Three", "docs/three.md", "//docs:three.md"),
+                ]),
+                "# rules_dx\n\nIntro.\n\n- **Quickstart:** [One](docs/README.md)\n- **CI:** [Two](docs/github-ci.md), [Three](docs/three.md)\n",
             ),
             expect_equal(
                 "an API title closes the summary with its own part",
@@ -106,7 +109,7 @@ def site_unit_tests(name):
                 ],
                 [
                     False,
-                    ["- [CI](docs/github-ci.md)", "- [API Reference](api.md)", ""],
+                    ["- **CI:** [Two](docs/github-ci.md)", "- [API Reference](api.md)", ""],
                 ],
             ),
             expect_equal(

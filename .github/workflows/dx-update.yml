@@ -37,6 +37,7 @@ jobs:
       - name: Use the BuildBuddy remote cache
         run: bash tools/ci/remote_cache_rc.sh
       - name: Make a patch for each update
+        timeout-minutes: 90
         env:
           GH_TOKEN: ${{ github.token }}
         run: dx update --pr --allow-major --automerge=all --export="${RUNNER_TEMP}/updates"

@@ -696,12 +696,12 @@ use_repo(nuget, "nuget")
 
 dx runs the uv version that rules_dx pins for `@dx_tools//:uv` and the pinned Python interpreter.
 
-- `DX_UV_BIN` and `DX_UV_PYTHON` take absolute paths to override them. Otherwise dx resolves `@dx_tools//:uv` and `@rules_dx//cli/update:python_interpreter` through Bazel.
+- `DX_UV_BIN` and `DX_UV_PYTHON` take absolute paths to override them. Otherwise dx resolves `@dx_tools//:uv` and `@rules_dx//python:interpreter` through Bazel.
 - A relative path is rejected, `PATH` is never searched, and a uv whose `uv --version` does not report the pinned version is rejected. With no usable tool, the set fails with `backend_unavailable` and the run exits `1`.
 
 ```sh
 export "$(dx tool_resolve --label @dx_tools//:uv --var DX_UV_BIN --print)"
-export "$(dx tool_resolve --label @rules_dx//cli/update:python_interpreter --var DX_UV_PYTHON --print)"
+export "$(dx tool_resolve --label @rules_dx//python:interpreter --var DX_UV_PYTHON --print)"
 ```
 
 - `--apply` runs `uv lock` in the set directory and writes that lock only. A check runs `uv lock --check` and fails with `` `uv lock` exited 1 `` when stale.

@@ -260,6 +260,19 @@ func TestParseImportsOpenType(t *testing.T) {
 	}
 }
 
+func TestParseGenericOpenTypeKeepsTheRestOfTheFile(t *testing.T) {
+	src := "module Demo.App\n\nopen type Acme.Table<string, List<int>>\nopen Acme.Core\n\n[<EntryPoint>]\nlet main argv = 0\n"
+	for _, source := range []string{src, "\xef\xbb\xbf" + src} {
+		got := Parse([]byte(source))
+		if want := []string{"Acme.Core", "Acme.Table"}; !reflect.DeepEqual(got.Imports, want) {
+			t.Errorf("%q: Imports = %v, want %v", source, got.Imports, want)
+		}
+		if !got.Main {
+			t.Errorf("%q: Main = false, want true", source)
+		}
+	}
+}
+
 func TestLocalOpensOpenType(t *testing.T) {
 	got := parsedFacts("namespace Demo\n\nopen type Acme.Core.Math\n").localOpens()
 	want := []string{"Acme.Core.Math"}

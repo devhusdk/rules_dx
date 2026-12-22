@@ -1,4 +1,4 @@
-"""Creates @dx_lang_settings, whose defs.bzl lists the languages whose rule set settings no shared transition names, and holds the Scala versions."""
+"""Creates @dx_lang_settings, whose defs.bzl lists the languages whose rule set settings no shared transition names, and whose scala.bzl holds the Scala versions."""
 
 visibility(["//config/tests"])
 
@@ -14,22 +14,27 @@ _NO_SCALA = """SCALA_VERSION = ""
 SCALA_VERSIONS = []
 """
 
+def _langs_off(value):
+    return [name for name in (value or "").split(",") if name]
+
 def lang_settings_bzl(value):
     """Returns defs.bzl for a DX_LANG_SETTINGS_OFF value."""
-    off = [name for name in (value or "").split(",") if name]
-    return '"""The Scala versions, and the languages whose rule set settings no shared transition names."""\n\n{}\nSETTINGS_OFF = {}\n'.format(
-        _NO_SCALA if "scala" in off else _SCALA,
-        json.encode(off),
-    )
+    return '"""Languages whose rule set settings no shared transition names."""\n\nSETTINGS_OFF = {}\n'.format(json.encode(_langs_off(value)))
+
+def scala_versions_bzl(value):
+    """Returns scala.bzl for a DX_LANG_SETTINGS_OFF value."""
+    return '"""The Scala versions."""\n\n' + (_NO_SCALA if "scala" in _langs_off(value) else _SCALA)
 
 def _dx_lang_settings_impl(rctx):
     rctx.file("REPO.bazel", "")
-    rctx.file("BUILD.bazel", 'exports_files(["defs.bzl"])\n')
-    rctx.file("defs.bzl", lang_settings_bzl(rctx.getenv("DX_LANG_SETTINGS_OFF")))
+    rctx.file("BUILD.bazel", 'exports_files(["defs.bzl", "scala.bzl"])\n')
+    off = rctx.getenv("DX_LANG_SETTINGS_OFF")
+    rctx.file("defs.bzl", lang_settings_bzl(off))
+    rctx.file("scala.bzl", scala_versions_bzl(off))
     return rctx.repo_metadata(reproducible = True)
 
 dx_lang_settings = repository_rule(
     implementation = _dx_lang_settings_impl,
     environ = ["DX_LANG_SETTINGS_OFF"],
-    doc = "Sets SETTINGS_OFF in defs.bzl to the languages --repo_env=DX_LANG_SETTINGS_OFF lists. With scala listed, defs.bzl has no Scala version and does not load @rules_scala_config.",
+    doc = "Sets SETTINGS_OFF in defs.bzl to the languages --repo_env=DX_LANG_SETTINGS_OFF lists. With scala listed, scala.bzl has no Scala version and does not load @rules_scala_config.",
 )

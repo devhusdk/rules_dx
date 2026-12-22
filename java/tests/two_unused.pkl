@@ -1,0 +1,4 @@
+module twounused
+local first = 1
+x = 2
+local second = 3

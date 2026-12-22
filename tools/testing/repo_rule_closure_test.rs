@@ -147,15 +147,7 @@ mod tests {
         ),
         (
             "scala/private/toolchain/config_extension.bzl",
-            &[
-                "core/cell_archive.bzl",
-                "core/ghcr.bzl",
-                "core/hub.bzl",
-                "core/modules/platform_keys.bzl",
-                "core/platform_table.bzl",
-                "core/private/toolchain_target.bzl",
-                "core/toolchain_hub.bzl",
-            ],
+            &["core/hub.bzl"],
         ),
         (
             "swift/private/toolchain/repos.bzl",

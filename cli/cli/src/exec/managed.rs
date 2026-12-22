@@ -1,8 +1,8 @@
 use super::managed_prepare::{map_commit_error, prepare_error_code, prepare_managed_sides};
+use dx_error::code::ErrorCode;
 use dx_exec_core::common::{
-    CODE_MANAGED_COMMIT_FAILED, CODE_MANAGED_NO_CAPABILITY, CODE_UNREADABLE_BEP, Env,
-    bazel_exit_event, bazel_failure_code, check_stdout_write, emit_built, emit_event, kept_child,
-    operational, pre_exec, read_actions, report_dx_error, resolve_failed, run_bazel,
+    Env, bazel_exit_event, bazel_failure_code, check_stdout_write, emit_built, emit_event,
+    kept_child, operational, pre_exec, read_actions, report_dx_error, resolve_failed, run_bazel,
 };
 use dx_output::{
     ActionCounts, FinishedCounts, OutputMode, command_finished, command_started, operation_event,
@@ -157,7 +157,7 @@ fn plan_collection(invocation: &Invocation, env: &mut Env<'_>) -> Result<Collect
             invocation,
             env.out,
             env.err,
-            CODE_UNREADABLE_BEP,
+            ErrorCode::UnreadableBep,
             &dx_exec_core::common::temp_path_not_utf8(dx_path::host::Os::host()),
         ));
     };
@@ -259,9 +259,9 @@ fn commit_collection(
         Ok(committed) => committed,
         Err(error) => {
             let code = if matches!(error, dx_setup::CommitError::NoCapability) {
-                CODE_MANAGED_NO_CAPABILITY
+                ErrorCode::NoCapability
             } else {
-                CODE_MANAGED_COMMIT_FAILED
+                ErrorCode::ManagedCommitFailed
             };
             let error_2 = map_commit_error(error);
             dx_atomic_fs::discard_file(bep);

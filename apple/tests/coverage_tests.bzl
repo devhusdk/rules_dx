@@ -3,6 +3,7 @@
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("//apple/private/ios:validate.bzl", "IOS_PLATFORMS")
 load("//apple/private/xcode:version.bzl", "XCODE_VERSION")
+load("//core/testing:defs.bzl", "coverage_subject_settings")
 load("//tools/testing:analysis_actions.bzl", "actions_with_mnemonic")
 
 visibility(["//apple/tests/fixtures/macos_bundle", "//apple/tests/fixtures/rules_apple_covmap", "//apple/tests/fixtures/swift_app"])
@@ -35,7 +36,7 @@ def _off_impl(ctx):
 
 _on_test = analysistest.make(
     _on_impl,
-    config_settings = _APPLE_CELL | {"//command_line_option:collect_code_coverage": True},
+    config_settings = _APPLE_CELL | coverage_subject_settings(),
 )
 
 _off_test = analysistest.make(

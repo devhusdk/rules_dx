@@ -767,7 +767,7 @@ fn execute_test_phase(test: &Invocation, env: Env<'_>) -> PhaseRun {
         proc_root,
         edit_commit_json,
     } = env;
-    let (code, complete, host) = super::workflow::execute_workflow_phase(
+    let (code, complete, host) = dx_exec_workflow::execute_workflow_phase(
         test,
         Env {
             workspace,

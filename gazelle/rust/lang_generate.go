@@ -182,16 +182,17 @@ func (l *rustLang) generateCargo(args language.GenerateArgs, walked, files []str
 	if manifest.virtual {
 		return l.finish(args, walked, language.GenerateResult{})
 	}
-	existsSet := make(map[string]bool, len(files))
-	for _, name := range files {
-		existsSet[name] = true
-	}
-	if err := manifest.withImplicitTargets(existsSet, args.Rel); err != nil {
-		l.fail(common.InPackage(args.Rel), "rust: %s: %v", manifestPath, err)
-		return language.GenerateResult{}
-	}
 	if err := l.inheritWorkspace(args, manifestPath, manifest); err != nil {
 		l.fail(common.InPackage(args.Rel), "%v", err)
+		return language.GenerateResult{}
+	}
+	walkedSet, existsSet := setOf(walked), setOf(files)
+	err = manifest.resolvePaths(walkedSet, args.Rel)
+	if err == nil {
+		err = manifest.withImplicitTargets(existsSet, args.Rel)
+	}
+	if err != nil {
+		l.fail(common.InPackage(args.Rel), "rust: %s: %v", manifestPath, err)
 		return language.GenerateResult{}
 	}
 	if err := l.checkPathDepVersions(args, manifestPath, manifest); err != nil {
@@ -215,7 +216,7 @@ func (l *rustLang) generateCargo(args language.GenerateArgs, walked, files []str
 	for _, target := range manifest.targets {
 		root := path.Join(args.Rel, target.path)
 		if !existsSet[root] {
-			if (target.kind == libraryKind && target.path == "src/lib.rs") || (target.kind == binaryKind && target.path == "src/main.rs") {
+			if walkedSet[root] {
 				continue
 			}
 			l.fail(common.InPackage(args.Rel), "rust: %s: Cargo target %s(%s) root %s does not exist", manifestPath, target.kind, target.name, target.path)
@@ -605,7 +606,11 @@ func generatedClaims(c *config.Config, rel string, gen []*rule.Rule) []common.Cl
 		if mapped, ok := c.KindMap[kind]; ok {
 			kind = mapped.KindName
 		}
-		claimants = append(claimants, common.Claimant{Name: r.Name(), Source: rel, Kind: kind})
+		source := path.Join(rel, r.AttrString("crate_root"))
+		if crate := r.AttrString("crate"); crate != "" {
+			source = "unit tests of " + crate
+		}
+		claimants = append(claimants, common.Claimant{Name: r.Name(), Source: source, Kind: kind})
 	}
 	return claimants
 }

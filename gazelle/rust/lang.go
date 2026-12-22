@@ -314,10 +314,7 @@ func (l *rustLang) generateRules(args language.GenerateArgs) language.GenerateRe
 	read := func(name string) ([]byte, error) {
 		return os.ReadFile(filepath.Join(args.Config.RepoRoot, filepath.FromSlash(name)))
 	}
-	existsSet := make(map[string]bool, len(files))
-	for _, name := range files {
-		existsSet[name] = true
-	}
+	existsSet := setOf(files)
 	exists := func(name string) bool { return existsSet[name] }
 	sources := newCrateSources(read)
 
@@ -703,11 +700,16 @@ func validCratesHub(repo string) bool {
 	return repo != "" && !strings.ContainsAny(repo, "@/: \t")
 }
 
-func withoutExcluded(files []string, args language.GenerateArgs) []string {
-	subdirs := make(map[string]bool, len(args.Subdirs))
-	for _, name := range args.Subdirs {
-		subdirs[name] = true
+func setOf(names []string) map[string]bool {
+	set := make(map[string]bool, len(names))
+	for _, name := range names {
+		set[name] = true
 	}
+	return set
+}
+
+func withoutExcluded(files []string, args language.GenerateArgs) []string {
+	subdirs := setOf(args.Subdirs)
 	kept := files[:0:0]
 	for _, name := range files {
 		local := strings.TrimPrefix(strings.TrimPrefix(name, args.Rel), "/")

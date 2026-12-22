@@ -6,6 +6,9 @@ Verifies authoritative Cargo names, paths, editions, dependency scopes, and cust
 `proc_macro`, `cdylib`, and `staticlib` cover library flavors; `scripted` covers an explicit
 build script and its consumer edge.
 
+`roots` covers the targets Cargo finds by their place: `src/bin/*.rs`, `src/bin/*/main.rs`,
+`tests/*/main.rs` and `examples/*.rs`, plus a `[[bin]]` without a `path`.
+
 `suite` covers implicit `tests/*.rs` roots, which must be emitted in sorted order.
 `delta` imports no library item, so its test has no `:suite` dep.
 `alpha`, `bravo` and `charlie` share the dev-dependencies. A test that uses some of them lists

@@ -2,6 +2,7 @@ package rust
 
 import (
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -193,21 +194,66 @@ func TestCargoImplicitTargetsSorted(t *testing.T) {
 	}
 }
 
-func TestCargoExplicitTargetsSuppressImplicitDuplicates(t *testing.T) {
-	manifest, err := parseCargoManifest("Cargo.toml", []byte("[package]\nname = \"demo\"\n[lib]\n[[bin]]\nname = \"tool\"\n[[test]]\nname = \"smoke\"\n"))
-	if err != nil {
-		t.Fatal(err)
+func TestCargoTargetRoots(t *testing.T) {
+	const modern = "[package]\nname = \"app\"\nedition = \"2024\"\n"
+	const legacy = "[package]\nname = \"app\"\n"
+	const off = "autolib = false\nautobins = false\nautotests = false\nautoexamples = false\n"
+	all := []string{
+		"src/lib.rs", "src/main.rs",
+		"src/bin/my-tool.rs", "src/bin/multi/main.rs", "src/bin/multi/util.rs", "src/bin/helpers/x.rs", "src/bin/.hidden.rs",
+		"tests/smoke.rs", "tests/suite/main.rs", "tests/common/mod.rs",
+		"examples/show.rs", "examples/big/main.rs",
 	}
-	files := map[string]bool{
-		"pkg/src/lib.rs":     true,
-		"pkg/src/main.rs":    true,
-		"pkg/tests/smoke.rs": true,
+	cases := []struct {
+		name, manifest string
+		files, want    []string
+	}{
+		{"discovered", modern, all, []string{
+			"rust_library app_lib src/lib.rs",
+			"rust_binary app src/main.rs", "rust_binary multi src/bin/multi/main.rs", "rust_binary my_tool src/bin/my-tool.rs",
+			"rust_test smoke_test tests/smoke.rs", "rust_test suite_test tests/suite/main.rs",
+			"example big_example examples/big/main.rs", "example show_example examples/show.rs",
+		}},
+		{"switched off", modern + off, all, nil},
+		{"declared next to discovered", modern + "[[bin]]\nname = \"multi\"\n[[test]]\nname = \"smoke\"\npath = \"spec/smoke.rs\"\n[[example]]\nname = \"big\"\n", all, []string{
+			"rust_binary multi src/bin/multi/main.rs", "rust_test smoke spec/smoke.rs", "example big_example examples/big/main.rs",
+			"rust_library app_lib src/lib.rs",
+			"rust_binary app src/main.rs", "rust_binary my_tool src/bin/my-tool.rs",
+			"rust_test suite_test tests/suite/main.rs",
+			"example show_example examples/show.rs",
+		}},
+		{"declared with discovery off", modern + off + "[[bin]]\nname = \"my-tool\"\n", all, []string{"rust_binary my_tool src/bin/my-tool.rs"}},
+		{"renamed by path", modern + "[[bin]]\nname = \"renamed\"\npath = \"src/bin/my-tool.rs\"\n", []string{"src/bin/my-tool.rs"}, []string{"rust_binary renamed src/bin/my-tool.rs"}},
+		{"no root", modern + "[[bin]]\nname = \"gone\"\n", nil, []string{"rust_binary gone src/bin/gone.rs"}},
+		{"2015 edition declares all of a kind", legacy + "[lib]\n[[bin]]\nname = \"tool\"\n[[test]]\nname = \"smoke\"\n", all, []string{
+			"rust_library app src/lib.rs", "rust_binary tool src/main.rs", "rust_test smoke tests/smoke.rs",
+			"example big_example examples/big/main.rs", "example show_example examples/show.rs",
+		}},
 	}
-	if err := manifest.withImplicitTargets(files, "pkg"); err != nil {
-		t.Fatal(err)
-	}
-	if len(manifest.targets) != 3 || manifest.targets[0].path != "src/lib.rs" || manifest.targets[1].path != "src/main.rs" || manifest.targets[2].path != "tests/smoke.rs" {
-		t.Errorf("targets = %+v", manifest.targets)
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			manifest, err := parseCargoManifest("Cargo.toml", []byte(tc.manifest))
+			if err != nil {
+				t.Fatal(err)
+			}
+			files := make(map[string]bool)
+			for _, file := range tc.files {
+				files["pkg/"+file] = true
+			}
+			if err := manifest.resolvePaths(files, "pkg"); err != nil {
+				t.Fatal(err)
+			}
+			if err := manifest.withImplicitTargets(files, "pkg"); err != nil {
+				t.Fatal(err)
+			}
+			var got []string
+			for _, target := range manifest.targets {
+				got = append(got, target.kind+" "+target.name+" "+target.path)
+			}
+			if !slices.Equal(got, tc.want) {
+				t.Errorf("targets = %q, want %q", got, tc.want)
+			}
+		})
 	}
 }
 
@@ -957,6 +1003,7 @@ bar = { package = 'b\a#r', version = "2" }
 	pkg := "[package]\nname = \"demo\"\n"
 	failures := []struct{ manifest, want string }{
 		{pkg + "name = \"again\"\n", "Cargo.toml:3:"},
+		{pkg + "autobins = \"no\"\n", "Cargo.toml:3: package.autobins: must be true or false"},
 		{pkg + "[[test]]\nname = \"t\"\nharness = \"yes\"\n", "Cargo.toml:5: test.harness: must be true or false"},
 		{pkg + "[lib]\ncrate-type = [1]\n", "Cargo.toml:4: lib.crate-type: must be a list of strings"},
 		{pkg + "[[bin]]\nname = 1\n", "Cargo.toml:4: bin.name: must be a string"},

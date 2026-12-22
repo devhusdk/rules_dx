@@ -17,6 +17,12 @@ const (
 	benchKind   = "bench"
 )
 
+var (
+	cargoMainRoots = map[string]string{libraryKind: "src/lib.rs", binaryKind: "src/main.rs"}
+	cargoRootDirs  = map[string]string{binaryKind: "src/bin", testKind: "tests", exampleKind: "examples", benchKind: "benches"}
+	cargoSuffixes  = map[string]string{exampleKind: "_example", benchKind: "_bench"}
+)
+
 type cargoTarget struct {
 	kind             string
 	name             string
@@ -29,6 +35,21 @@ type cargoTarget struct {
 	crateTypes       []string
 	procMacro        bool
 	flavor           string
+}
+
+func (t *cargoTarget) setName(name string) error {
+	normalized, err := common.Normalize(name)
+	if err != nil {
+		return err
+	}
+	crate, err := CrateName(name)
+	if err != nil {
+		return err
+	}
+	t.logical = name
+	t.crateName = crate
+	t.name = normalized + cargoSuffixes[t.kind]
+	return nil
 }
 
 func (t cargoTarget) crate() string {
@@ -56,6 +77,7 @@ type cargoManifest struct {
 	edition       string
 	version       string
 	targets       []cargoTarget
+	auto          map[string]*bool
 	normalDeps    map[string]cargoDependency
 	devDeps       map[string]cargoDependency
 	buildDeps     map[string]cargoDependency
@@ -77,58 +99,93 @@ type cargoBuild struct {
 	disabled bool
 }
 
+type cargoRoot struct {
+	name string
+	path string
+}
+
+func (m *cargoManifest) roots(kind string, files map[string]bool, packagePath string) []cargoRoot {
+	var roots []cargoRoot
+	if main := cargoMainRoots[kind]; main != "" && files[path.Join(packagePath, main)] {
+		roots = append(roots, cargoRoot{name: m.packageName, path: main})
+	}
+	dir := cargoRootDirs[kind]
+	if dir == "" {
+		return roots
+	}
+	prefix := path.Join(packagePath, dir) + "/"
+	for _, file := range slices.Sorted(maps.Keys(files)) {
+		rel, ok := strings.CutPrefix(file, prefix)
+		if !ok || strings.HasPrefix(rel, ".") {
+			continue
+		}
+		name, ok := strings.CutSuffix(rel, "/main.rs")
+		if !ok {
+			name, ok = strings.CutSuffix(rel, ".rs")
+		}
+		if ok && !strings.Contains(name, "/") {
+			roots = append(roots, cargoRoot{name: name, path: path.Join(dir, rel)})
+		}
+	}
+	return roots
+}
+
+func (m *cargoManifest) resolvePaths(files map[string]bool, packagePath string) error {
+	for i := range m.targets {
+		target := &m.targets[i]
+		if target.path != "" {
+			continue
+		}
+		roots := m.roots(target.kind, files, packagePath)
+		main := cargoMainRoots[target.kind]
+		found := slices.IndexFunc(roots, func(r cargoRoot) bool { return r.name == target.logical })
+		switch {
+		case found >= 0:
+			target.path = roots[found].path
+		case target.kind == libraryKind || slices.Contains(roots, cargoRoot{name: m.packageName, path: main}):
+			target.path = main
+		default:
+			target.path = path.Join(cargoRootDirs[target.kind], target.logical+".rs")
+		}
+	}
+	return m.validateTargetClaims()
+}
+
+func (m *cargoManifest) discovers(kind string) bool {
+	if auto := m.auto[kind]; auto != nil {
+		return *auto
+	}
+	return m.edition != "2015" || !slices.ContainsFunc(m.targets, func(t cargoTarget) bool { return t.kind == kind })
+}
+
 func (m *cargoManifest) withImplicitTargets(files map[string]bool, packagePath string) error {
-	explicitPaths := make(map[string]bool)
-	hasLib := false
-	hasDefaultBin := false
+	paths := make(map[string]bool)
+	names := make(map[string]bool)
 	for _, target := range m.targets {
-		explicitPaths[target.path] = true
-		if target.kind == libraryKind {
-			hasLib = true
-		}
-		if target.kind == binaryKind && target.path == "src/main.rs" {
-			hasDefaultBin = true
-		}
+		paths[target.path] = true
+		names[target.kind+":"+target.logical] = true
 	}
-	implicitLib := !hasLib && files[path.Join(packagePath, "src/lib.rs")]
-	implicitBin := !hasDefaultBin && !explicitPaths["src/main.rs"] && files[path.Join(packagePath, "src/main.rs")]
-	if implicitLib || implicitBin {
-		name, err := common.Normalize(m.packageName)
-		if err != nil {
-			return fmt.Errorf("rust: [package].name %q: %w", m.packageName, err)
-		}
-		crate, err := CrateName(m.packageName)
-		if err != nil {
-			return fmt.Errorf("rust: [package].name %q: %w", m.packageName, err)
-		}
-		if implicitLib {
-			m.targets = append(m.targets, cargoTarget{kind: libraryKind, name: name, crateName: crate, logical: m.packageName, path: "src/lib.rs", harness: true})
-		}
-		if implicitBin {
-			m.targets = append(m.targets, cargoTarget{kind: binaryKind, name: name, crateName: crate, logical: m.packageName, path: "src/main.rs", harness: true})
-		}
-	}
-	prefix := path.Join(packagePath, "tests") + "/"
-	var testRoots []string
-	for file := range files {
-		rel := strings.TrimPrefix(file, prefix)
-		if !strings.HasPrefix(file, prefix) || rel == "" || strings.Contains(rel, "/") || !strings.HasSuffix(rel, ".rs") {
+	var implicit []cargoTarget
+	for _, kind := range []string{libraryKind, binaryKind, testKind, exampleKind} {
+		if !m.discovers(kind) {
 			continue
 		}
-		testRoots = append(testRoots, rel)
-	}
-	sort.Strings(testRoots)
-	for _, rel := range testRoots {
-		targetPath := "tests/" + rel
-		if explicitPaths[targetPath] {
-			continue
+		for _, root := range m.roots(kind, files, packagePath) {
+			if paths[root.path] || names[kind+":"+root.name] {
+				continue
+			}
+			target := cargoTarget{kind: kind, path: root.path, harness: true}
+			if err := target.setName(root.name); err != nil {
+				return fmt.Errorf("rust: Cargo target root %s: %w", path.Join(packagePath, root.path), err)
+			}
+			if kind == testKind {
+				target.name = IntegrationTestName(target.name)
+				target.crateName = target.name
+			}
+			implicit = append(implicit, target)
 		}
-		name, err := common.Normalize(strings.TrimSuffix(rel, ".rs"))
-		if err != nil {
-			return fmt.Errorf("rust: Cargo integration-test root %s: %w", prefix+rel, err)
-		}
-		m.targets = append(m.targets, cargoTarget{kind: testKind, name: IntegrationTestName(name), logical: IntegrationTestName(name), path: targetPath, harness: true})
 	}
+	m.targets = append(m.targets, implicit...)
 	if m.build == nil && files[path.Join(packagePath, "build.rs")] {
 		return fmt.Errorf("rust: %s/build.rs exists without a [package] build key; declare build = \"build.rs\" or build = false", packagePath)
 	}
@@ -167,10 +224,13 @@ func (m *cargoManifest) validateTargetClaims() error {
 		if previous, ok := seenNames[target.name]; ok {
 			return fmt.Errorf("Cargo target name %q is claimed by %s and %s; use distinct authoritative names", target.name, previous, target.kind)
 		}
+		seenNames[target.name] = target.kind
+		if target.path == "" {
+			continue
+		}
 		if previous, ok := seenPaths[target.path]; ok {
 			return fmt.Errorf("Cargo target path %q is claimed by %s and %s; one source may have only one owner", target.path, previous, target.name)
 		}
-		seenNames[target.name] = target.kind
 		seenPaths[target.path] = target.name
 	}
 	return nil
@@ -386,6 +446,7 @@ func parseCargoManifest(manifestPath string, content []byte) (*cargoManifest, er
 	if pkg := doc.Package; pkg != nil {
 		manifest.packageName = pkg.Name
 		manifest.declaresEdition = pkg.Edition != nil
+		manifest.auto = map[string]*bool{libraryKind: pkg.Autolib, binaryKind: pkg.Autobins, testKind: pkg.Autotests, exampleKind: pkg.Autoexamples}
 		if pkg.Workspace != "" {
 			manifest.workspacePath = path.Clean(pkg.Workspace)
 		}
@@ -486,40 +547,8 @@ func parseCargoManifest(manifestPath string, content []byte) (*cargoManifest, er
 				target.name = manifest.packageName
 			}
 		}
-		if target.path == "" {
-			switch target.kind {
-			case libraryKind:
-				target.path = "src/lib.rs"
-			case binaryKind:
-				target.path = "src/main.rs"
-			case testKind:
-				target.path = "tests/" + target.name + ".rs"
-			case exampleKind:
-				target.path = "examples/" + target.name + ".rs"
-			case benchKind:
-				target.path = "benches/" + target.name + ".rs"
-			}
-		}
-		target.logical = target.name
-		normalized, err := common.Normalize(target.name)
-		if err != nil {
+		if err := target.setName(target.name); err != nil {
 			return nil, fmt.Errorf("rust: %s: Cargo target %q: %v", manifestPath, target.name, err)
-		}
-		crate, err := CrateName(target.logical)
-		if err != nil {
-			return nil, fmt.Errorf("rust: %s: Cargo target %q: %v", manifestPath, target.logical, err)
-		}
-		target.crateName = crate
-		switch target.kind {
-		case exampleKind, benchKind:
-			target.name = normalized
-			if target.kind == exampleKind {
-				target.name += "_example"
-			} else {
-				target.name += "_bench"
-			}
-		default:
-			target.name = normalized
 		}
 	}
 	if err := manifest.resolveLibFlavors(); err != nil {

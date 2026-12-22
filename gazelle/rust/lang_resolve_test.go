@@ -867,6 +867,13 @@ func TestOwnershipAndExistingClaimsFail(t *testing.T) {
 	if err := common.CheckClaims(nil, nil, generatedClaims(&config.Config{}, "pkg", generated)); err != nil {
 		t.Errorf("unique generated target rejected: %v", err)
 	}
+	unit, integration := rule.NewRule(testKind, "app_test"), rule.NewRule(testKind, "app_test")
+	unit.SetAttr("crate", ":app")
+	integration.SetAttr("crate_root", "tests/app.rs")
+	err := common.CheckClaims(nil, nil, generatedClaims(&config.Config{}, "pkg", []*rule.Rule{unit, integration}))
+	if err == nil || !strings.Contains(err.Error(), "claimed by unit tests of :app, pkg/tests/app.rs") {
+		t.Errorf("test name collision = %v", err)
+	}
 }
 
 func resolverIndex(lang *rustLang, entries ...struct {

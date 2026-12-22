@@ -633,8 +633,8 @@ mod tests {
 
     #[test]
     fn target_keys_name_main_repo_targets_only() {
-        assert_eq!(crate::target_key("//a/b").as_deref(), Some("//a/b:b"));
-        assert_eq!(crate::target_key("@@//a:x").as_deref(), Some("//a:x"));
+        assert_eq!(target_key("//a/b").as_deref(), Some("//a/b:b"));
+        assert_eq!(target_key("@@//a:x").as_deref(), Some("//a:x"));
         for pattern in [
             "//a/...",
             "//a:all",
@@ -643,7 +643,7 @@ mod tests {
             "@@rules_dx+//a:x",
             ":x",
         ] {
-            assert_eq!(crate::target_key(pattern), None, "{pattern}");
+            assert_eq!(target_key(pattern), None, "{pattern}");
         }
     }
 

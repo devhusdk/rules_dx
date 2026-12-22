@@ -864,6 +864,8 @@ fn the_tests_keep_their_own_command_where_a_joined_one_would_not_fit() {
         let harness = Harness::umbrella_clean("tests-on-their-own");
         if large_heap {
             harness.query.script_info(ANALYSIS_KEEPING_HEAP);
+        } else {
+            harness.query.script_stdout("");
         }
         let events: Events = [FORMAT_ASPECT, LINT_ASPECT, TYPECHECK_ASPECT]
             .into_iter()

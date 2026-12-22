@@ -7,13 +7,15 @@ use super::reference::escaped;
 const INTRO: &str = "# Error Codes
 
 Use this page to find out what a dx error code means and what to do next. When
-a command fails, dx prints the code after `dx: `. `dx explain` prints the same
-facts in your terminal:
+a command fails, dx prints the code after `dx: `. `dx explain` prints the
+explanation and the next step of one code in your terminal:
 ";
 
 const TABLE: &str = "
-The cause names the part that failed. With `--output json`, it is the `cause` of
-the `error` event.
+\"Above\" in an entry means what the failed command printed in your terminal.
+
+The category names the part that failed. With `--output json`, it is the `cause`
+of the `error` event.
 
 | Code | What went wrong |
 | --- | --- |
@@ -41,7 +43,7 @@ pub fn error_code_reference() -> String {
     for code in ErrorCode::ALL {
         write!(
             page,
-            "\n## `{}`\n\n{}\n\n{}\n\n- Cause: `{}`\n- Next: {}\n",
+            "\n## `{}`\n\n{}\n\n{}\n\n- Category: `{}`\n- Next: {}\n",
             code.name(),
             prose(code.summary()),
             prose(code.explanation()),
@@ -65,10 +67,11 @@ fn prose(text: &str) -> String {
 
 #[cfg(test)]
 mod tests {
+    use super::super::{ArgsError, parse};
     use super::*;
 
     #[test]
-    fn every_code_has_one_heading_above_its_cause_explanation_and_next_step() {
+    fn every_code_has_one_heading_above_its_category_explanation_and_next_step() {
         let page = error_code_reference();
         let sections: Vec<(&str, &str)> = page
             .split("\n## ")
@@ -92,6 +95,67 @@ mod tests {
             ] {
                 assert!(body.contains(&fact), "{heading} lacks {fact}");
             }
+        }
+    }
+
+    fn commands_in(text: &str) -> impl Iterator<Item = &str> {
+        text.split('`')
+            .skip(1)
+            .step_by(2)
+            .filter(|span| span.starts_with("dx "))
+    }
+
+    fn sample_words(command: &str) -> Vec<String> {
+        let mut filled = command.to_owned();
+        for (placeholder, value) in [
+            ("<crash file>", "crash"),
+            ("<YYYY-MM-DD>", "2999-01-01"),
+            ("<shell>", "bash"),
+            ("<version>", "1.2.3"),
+            ("<set:package>", "npm:left-pad"),
+            ("<set>", "npm"),
+            ("<label>", "//app:server"),
+            ("<target>", "//app:server"),
+        ] {
+            filled = filled.replace(placeholder, value);
+        }
+        filled
+            .split_whitespace()
+            .skip(1)
+            .map(str::to_owned)
+            .collect()
+    }
+
+    fn runs(command: &str) -> bool {
+        matches!(
+            parse(&sample_words(command)),
+            Ok(_) | Err(ArgsError::Help { .. })
+        )
+    }
+
+    fn exists(command: &str) -> bool {
+        runs(command)
+            || matches!(
+                parse(&sample_words(command)),
+                Err(ArgsError::MissingValue { .. })
+            )
+    }
+
+    #[test]
+    fn every_command_in_an_entry_exists_and_every_next_step_runs() {
+        for code in ErrorCode::ALL {
+            for command in [code.summary(), code.explanation()]
+                .into_iter()
+                .flat_map(commands_in)
+            {
+                assert!(exists(command), "{}: `{command}`", code.name());
+            }
+            for command in commands_in(code.step()) {
+                assert!(runs(command), "{}: `{command}`", code.name());
+            }
+        }
+        for command in ["dx version", "dx sync --no-such-flag", "dx worktree bogus"] {
+            assert!(!exists(command), "`{command}`");
         }
     }
 

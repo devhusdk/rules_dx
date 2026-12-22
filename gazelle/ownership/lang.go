@@ -300,7 +300,7 @@ func generate(args language.GenerateArgs, kinds map[string]rule.KindInfo, rep co
 		rep.Fail(common.InPackage(args.Rel), "%s: %s: %v", languageName, args.Rel, err)
 		return language.GenerateResult{}
 	}
-	return common.MergeStaleOwned(args.File, result, kinds, func(existing *rule.Rule) bool {
+	return common.MergeStaleOwned(args, result, kinds, func(existing *rule.Rule) bool {
 		return !unbuildable[existing.Kind()] && slices.ContainsFunc(families, func(f family) bool {
 			return f.kind == existing.Kind() && f.target == existing.Name()
 		}) || ociStale(existing, images) || appimageStale(existing, args.RegularFiles) || msixStale(existing, args.RegularFiles) || lockCheckStale(existing, authoritative)
@@ -472,7 +472,7 @@ func ociStale(existing *rule.Rule, images []string) bool {
 
 func handwritten(file *rule.File, f family, srcs []string) bool {
 	return file != nil && slices.ContainsFunc(file.Rules, func(r *rule.Rule) bool {
-		return r.Kind() == f.kind && r.Name() != f.target && slices.ContainsFunc(r.AttrStrings("srcs"), func(s string) bool { return slices.Contains(srcs, s) })
+		return r.Kind() == f.kind && r.Name() != f.target && slices.ContainsFunc(common.LocalSources(file, r, "srcs"), func(s string) bool { return slices.Contains(srcs, s) })
 	})
 }
 

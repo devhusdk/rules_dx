@@ -117,7 +117,7 @@ func (l *dLang) Imports(_ *config.Config, r *rule.Rule, f *rule.File) []resolve.
 	}
 	var specs []resolve.ImportSpec
 	seen := make(map[string]bool)
-	for _, src := range r.AttrStrings("srcs") {
+	for _, src := range common.LocalSources(f, r, "srcs") {
 		if !isSupported(src) {
 			continue
 		}

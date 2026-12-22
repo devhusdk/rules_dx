@@ -2,6 +2,8 @@
 
 extern crate alloc;
 
+pub mod delegated;
+
 #[cfg(test)]
 mod tests;
 

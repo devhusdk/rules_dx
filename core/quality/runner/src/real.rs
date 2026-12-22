@@ -492,6 +492,16 @@ fn parse_staged(
     out: ChildOutput,
     with_texts: bool,
 ) -> Result<Vec<FileFinding>, RunnerError> {
+    with_staged(call, with_texts, |batch| {
+        parse_child_in(call.tool_id, parser, out, batch)
+    })
+}
+
+fn with_staged<T>(
+    call: &check::CheckCall<'_>,
+    with_texts: bool,
+    parse: impl FnOnce(&quality_parse::Batch<'_>) -> Result<T, RunnerError>,
+) -> Result<T, RunnerError> {
     let subject = parse_subject(call.tool_id, call.tool);
     let pairs = &call.staged.pairs;
     let owned: Vec<String> = pairs
@@ -512,22 +522,17 @@ fn parse_staged(
         Vec::new()
     };
     let texts: Vec<&[u8]> = inputs.iter().map(Vec::as_slice).collect();
-    parse_child_in(
-        call.tool_id,
-        parser,
-        out,
-        &quality_parse::Batch {
-            around: &[],
-            config: call.config.and_then(Path::to_str),
-            cwd: call.staged.scratch.root(),
-            docs: &[],
-            names: &names,
-            rels: &rels,
-            staged: &names,
-            subject: subject.as_deref(),
-            texts: &texts,
-        },
-    )
+    parse(&quality_parse::Batch {
+        around: &[],
+        config: call.config.and_then(Path::to_str),
+        cwd: call.staged.scratch.root(),
+        docs: &[],
+        names: &names,
+        rels: &rels,
+        staged: &names,
+        subject: subject.as_deref(),
+        texts: &texts,
+    })
 }
 
 fn parse_known(

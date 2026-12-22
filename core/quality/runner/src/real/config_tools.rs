@@ -349,7 +349,7 @@ pub(super) const TOOLS: &[ToolDef] = &[
             let pairs = &call.staged.pairs;
             let scratch = &call.staged.scratch;
             if !tool.upstream_diagnostics.is_empty() {
-                return RealBackend::check_file_family_delegated(tool_id, tool, pairs);
+                return super::delegated::findings(backend, call);
             }
             let (lambda_arg, lambda_pattern_names) = deadnix_reports(tool)?;
             backend.check_files(
@@ -535,7 +535,7 @@ pub(super) const TOOLS: &[ToolDef] = &[
                     },
                 )
             } else {
-                RealBackend::check_file_family_delegated(tool_id, tool, pairs)
+                super::delegated::findings(backend, call)
             }
         },
     },

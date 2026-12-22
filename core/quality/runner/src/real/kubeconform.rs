@@ -1,15 +1,14 @@
-use quality_adapter::parsers::kubeconform::{KubeconformTarget, parse_kubeconform};
 use quality_finding::common::FileFinding;
 use std::path::{Path, PathBuf};
 
 use quality_commands::commands;
 use quality_commands::exec::ChildOutput;
-use quality_manifest::kubernetes_preflight::{self, Document};
+use quality_manifest::kubernetes_preflight;
 
 use super::check::ToolDef;
 use super::split::{SplitCheck, required_config};
 use super::{
-    RealBackend, RealTool, RunnerError, Scratch, StagedScratch, execution, parse_child_in, parsed,
+    RealBackend, RealTool, RunnerError, Scratch, StagedScratch, execution, parse_child_in,
 };
 
 pub(super) fn docs_dir(tool_id: &str, scratch: &Scratch) -> Result<PathBuf, RunnerError> {
@@ -21,6 +20,9 @@ pub(super) fn docs_dir(tool_id: &str, scratch: &Scratch) -> Result<PathBuf, Runn
 pub(super) const TOOL: ToolDef = ToolDef {
     id: "kubeconform",
     run: |backend, call| {
+        if !call.tool.upstream_diagnostics.is_empty() {
+            return super::delegated::findings(backend, call);
+        }
         backend.check_kubeconform(call.tool_id, call.tool, call.staged, call.config)
     },
 };
@@ -56,9 +58,6 @@ impl RealBackend {
     ) -> Result<Vec<FileFinding>, RunnerError> {
         use std::fs;
         let scratch = &staged.scratch;
-        if !tool.upstream_diagnostics.is_empty() {
-            return Self::delegated_kubeconform(tool_id, tool, staged);
-        }
         let Some(config_path) = config else {
             return Err(execution(tool_id, "kubeconform needs a config".to_owned()));
         };
@@ -107,44 +106,6 @@ impl RealBackend {
         Ok(findings)
     }
 
-    fn delegated_kubeconform(
-        tool_id: &str,
-        tool: &RealTool,
-        staged: &StagedScratch,
-    ) -> Result<Vec<FileFinding>, RunnerError> {
-        use std::fs;
-        let mut owned: Vec<(String, String, Vec<Document>)> = Vec::new();
-        for pair in &staged.pairs {
-            let (workspace, absolute) = (&pair.0, &pair.1);
-            let bytes = fs::read(absolute)
-                .map_err(|err| execution(tool_id, format!("read {workspace}: {err}")))?;
-            owned.push((
-                workspace.clone(),
-                absolute.to_string_lossy().into_owned(),
-                kubernetes_preflight::check_file(workspace, &bytes).documents,
-            ));
-        }
-        let targets: Vec<KubeconformTarget<'_>> = owned
-            .iter()
-            .map(|entry| KubeconformTarget {
-                reported: &entry.0,
-                file: &entry.1,
-                documents: &entry.2,
-            })
-            .collect();
-        let mut findings = Vec::new();
-        for path in &tool.upstream_diagnostics {
-            let bytes = fs::read(path)
-                .map_err(|err| execution(tool_id, format!("upstream diagnostics: {err}")))?;
-            let code = i32::from(failing_upstream(&bytes));
-            findings.extend(parsed(
-                tool_id,
-                parse_kubeconform(&bytes, &[], Some(code), &targets),
-            )?);
-        }
-        Ok(findings)
-    }
-
     pub(super) fn run_documents(
         &self,
         tool_id: &str,
@@ -173,8 +134,4 @@ impl RealBackend {
             .map_err(|err| execution(tool_id, err))?;
         self.run(tool_id, tool, &invocation, scratch)
     }
-}
-fn failing_upstream(bytes: &[u8]) -> bool {
-    let text = String::from_utf8_lossy(bytes);
-    text.contains("\"statusInvalid\"") || text.contains("\"statusError\"")
 }

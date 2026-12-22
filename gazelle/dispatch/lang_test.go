@@ -177,15 +177,31 @@ func TestAfterResolvingDepsEmitsInheritedIgnoreInScope(t *testing.T) {
 	}
 }
 
-func TestCollectUsedIgnoresMergesUsers(t *testing.T) {
-	parent := &common.IgnoreEntry{Value: "v", Path: "a", UsedBy: []string{"a/c"}}
-	twin := &common.IgnoreEntry{Value: "v", Path: "a", UsedBy: []string{"a/b"}}
-	one, two := testConfig(), testConfig()
-	one.Exts = map[string]interface{}{"cc": &common.IgnoreConfig{Ignores: []*common.IgnoreEntry{parent}}}
-	two.Exts = map[string]interface{}{"cc": &common.IgnoreConfig{Ignores: []*common.IgnoreEntry{parent, twin}}}
-	got := (&dispatchLang{configs: []*config.Config{one, two}}).collectUsedIgnores()
-	want := []common.IgnoredImport{{Path: "a", Language: "cc", Value: "v", UsedBy: []string{"a/b", "a/c"}}}
-	if !reflect.DeepEqual(got, want) {
+func TestCollectUsedIgnores(t *testing.T) {
+	entry := func(value, path string, usedBy ...string) *common.IgnoreEntry {
+		return &common.IgnoreEntry{Value: value, Path: path, UsedBy: usedBy}
+	}
+	ignores := func(langs map[string][]*common.IgnoreEntry) *config.Config {
+		cfg := testConfig()
+		cfg.Exts = map[string]interface{}{}
+		for lang, entries := range langs {
+			cfg.Exts[lang] = &common.IgnoreConfig{Ignores: entries}
+		}
+		return cfg
+	}
+	inherited := entry("v", "a", "a/c")
+	l := &dispatchLang{configs: []*config.Config{
+		ignores(map[string][]*common.IgnoreEntry{"vue": {inherited}, "cc": {entry("y", "b", "b"), entry("x", "b", "b"), entry("unused", "b")}}),
+		nil,
+		ignores(map[string][]*common.IgnoreEntry{"vue": {inherited, entry("v", "a", "a/b")}, "avro": {entry("z", "b", "b")}}),
+	}}
+	want := []common.IgnoredImport{
+		{Path: "a", Language: "vue", Value: "v", UsedBy: []string{"a/b", "a/c"}},
+		{Path: "b", Language: "avro", Value: "z", UsedBy: []string{"b"}},
+		{Path: "b", Language: "cc", Value: "x", UsedBy: []string{"b"}},
+		{Path: "b", Language: "cc", Value: "y", UsedBy: []string{"b"}},
+	}
+	if got := l.collectUsedIgnores(); !reflect.DeepEqual(got, want) {
 		t.Fatalf("ignores = %+v, want %+v", got, want)
 	}
 }
@@ -252,43 +268,6 @@ func TestAfterResolvingDepsWithoutManifestEnvWritesNothing(t *testing.T) {
 	}
 	if l.manifest != nil {
 		t.Fatalf("manifest recorder = %+v, want nil", l.manifest)
-	}
-}
-
-func TestCollectUsedIgnoresEmptyWithoutConfigs(t *testing.T) {
-	l := &dispatchLang{}
-	if got := l.collectUsedIgnores(); len(got) != 0 {
-		t.Fatalf("ignores = %v, want empty", got)
-	}
-}
-
-func TestCollectUsedIgnoresSortsAndFilters(t *testing.T) {
-	cfg := testConfig()
-	cfg.Exts = map[string]interface{}{}
-	cfg.Exts["cc"] = &common.IgnoreConfig{Ignores: []*common.IgnoreEntry{
-		{Value: "zlib", Path: "pkg/z.cc", UsedBy: []string{"pkg/z.cc"}},
-		{Value: "stale", Path: "pkg/s.cc"},
-	}}
-	cfg.Exts["vue"] = &common.IgnoreConfig{Ignores: []*common.IgnoreEntry{
-		{Value: "chart", Path: "pkg/a.vue", UsedBy: []string{"pkg/a.vue"}},
-	}}
-	cfg.Exts["python"] = &common.IgnoreConfig{Ignores: []*common.IgnoreEntry{
-		{Value: "requests", Path: "pkg/m.py", UsedBy: []string{"pkg/m.py"}},
-	}}
-	l := &dispatchLang{configs: []*config.Config{cfg, nil, cfg}}
-	want := []common.IgnoredImport{
-		{Path: "pkg/a.vue", Language: "vue", Value: "chart", UsedBy: []string{"pkg/a.vue"}},
-		{Path: "pkg/m.py", Language: "python", Value: "requests", UsedBy: []string{"pkg/m.py"}},
-		{Path: "pkg/z.cc", Language: "cc", Value: "zlib", UsedBy: []string{"pkg/z.cc"}},
-	}
-	got := l.collectUsedIgnores()
-	if len(got) != len(want) {
-		t.Fatalf("ignores = %+v, want %+v", got, want)
-	}
-	for i := range want {
-		if !reflect.DeepEqual(got[i], want[i]) {
-			t.Errorf("ignore %d = %+v, want %+v", i, got[i], want[i])
-		}
 	}
 }
 
@@ -364,33 +343,6 @@ func TestBeforeFailsClosedOnBadGenerateMode(t *testing.T) {
 	}
 	if l.manifest != nil {
 		t.Fatal("manifest must stay nil after a load failure")
-	}
-}
-
-func TestCollectUsedIgnoresTieBreaksOnLanguageAndValue(t *testing.T) {
-	cfg := testConfig()
-	cfg.Exts = map[string]interface{}{}
-	cfg.Exts["cc"] = &common.IgnoreConfig{Ignores: []*common.IgnoreEntry{
-		{Value: "b", Path: "pkg/same", UsedBy: []string{"pkg/same"}},
-		{Value: "a", Path: "pkg/same", UsedBy: []string{"pkg/same"}},
-	}}
-	cfg.Exts["java"] = &common.IgnoreConfig{Ignores: []*common.IgnoreEntry{
-		{Value: "c", Path: "pkg/same", UsedBy: []string{"pkg/same"}},
-	}}
-	l := &dispatchLang{configs: []*config.Config{cfg}}
-	want := []common.IgnoredImport{
-		{Path: "pkg/same", Language: "cc", Value: "a", UsedBy: []string{"pkg/same"}},
-		{Path: "pkg/same", Language: "cc", Value: "b", UsedBy: []string{"pkg/same"}},
-		{Path: "pkg/same", Language: "java", Value: "c", UsedBy: []string{"pkg/same"}},
-	}
-	got := l.collectUsedIgnores()
-	if len(got) != len(want) {
-		t.Fatalf("ignores = %+v, want %+v", got, want)
-	}
-	for i := range want {
-		if !reflect.DeepEqual(got[i], want[i]) {
-			t.Errorf("ignore %d = %+v, want %+v", i, got[i], want[i])
-		}
 	}
 }
 

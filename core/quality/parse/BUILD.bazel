@@ -35,7 +35,6 @@ rust_test(
     crate_name = "quality_parse",
     crate_root = "src/lib.rs",
     deps = [
-        "//cli/path_core:dx_path_core",
         "//cli/test_scratch:dx_test_scratch",
         "//core/quality/adapter:quality_adapter",
         "//core/quality/adapter/common:quality_finding",
@@ -43,6 +42,7 @@ rust_test(
         "//core/quality/adapter/preflight:quality_preflight",
         "//core/quality/adapter/scripting:quality_parsers_scripting",
         "//core/quality/exec:quality_exec_schema",
+        "//core/quality/host:dx_host",
         "//core/quality/manifest:quality_manifest_lib",
         "//core/quality/result:quality_result",
         "@dx_crates//serde_json",

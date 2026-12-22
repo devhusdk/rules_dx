@@ -60,8 +60,6 @@ bicep_registry_module(
         "fixtures/registry/main.json",
         "fixtures/registry/manifest",
     ],
-    cache_root = "fixtures/registry",
-    ref = "br:example.invalid/m:1",
 )
 
 bicep_library(

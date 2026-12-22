@@ -9,6 +9,8 @@ load("//core:platform_key.bzl", "strip_exe")
 load("//core/quality:sources.bzl", "KNOWN_SEMANTIC_FILE_CLASSES", "RUST")
 load("//core/testing:defs.bzl", "expect_equal", "starlark_test", "target_test")
 
+visibility(["//cli/...", "//rust/..."])
+
 def rust_wrapper_registry_tests(name, size):
     """Instantiates Rust wrapper registry tests."""
     dx_wrapper_contract_tests(

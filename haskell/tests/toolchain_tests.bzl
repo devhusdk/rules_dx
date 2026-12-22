@@ -1,6 +1,7 @@
 """Haskell toolchain pin and settings tests."""
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts", "unittest")
+load("//core:cells.bzl", "unsupported")
 load("//core/modules:platforms.bzl", "GLIBC_FLOOR")
 load("//core/pins:dx_haskell.bzl", "DATA")
 load("//core/testing:build_text.bzl", "build_strings", "build_targets")
@@ -12,6 +13,8 @@ load("//haskell/private/toolchain:packages.bzl", "cabal_libraries", "components"
 load("//haskell/private/toolchain:pins.bzl", "ALL_CELLS", "CELLS", "CROSS_CELLS", "GHC_VERSION", "MUSL_CELLS", "OS_LIBRARY_CELLS", "qualified_cells")
 load("//haskell/private/toolchain:repos.bzl", "CLOSURE_DIR", "MUSL_TOOL_ARGS", "NO_HOST_TOOL", "cell_matches_host", "cell_pin", "closure_library_dirs", "cross_libdir_moves", "decode_cell", "drop_host_sdk_dirs", "dropped_import_libs", "ghc_flag_attrs", "ghc_library_dir_name", "ghc_settings", "host_cxx_library_dirs", "host_path", "links_extra_libraries", "llvm_toolchain_attrs", "musl_argv", "musl_config", "runtime_urls", "stub_build", "toolchain_libraries")
 load("//tools/testing:analysis_actions.bzl", "actions_with_mnemonic")
+
+visibility(["//haskell/tests/fixtures/runtime"])
 
 _SETTINGS = """[("C compiler command", "/usr/bin/gcc")
 ,("C compiler flags", "--target=x86_64-linux-gnu")
@@ -252,7 +255,7 @@ def _checks():
             {name: hub[name].kwargs["actual"].args[0]["//conditions:default"] for name in ["cabal", "ghc_exe", "ghc_files", "gmp", "licenses"]},
             {name: ":unavailable" for name in ["cabal", "ghc_exe", "ghc_files", "gmp", "licenses"]},
         ),
-        expect_equal("the unavailable stub is incompatible everywhere", hub["unavailable"].kwargs["target_compatible_with"], [str(Label("@platforms//:incompatible"))]),
+        expect_equal("the unavailable stub is incompatible everywhere", hub["unavailable"].kwargs["target_compatible_with"], unsupported("haskell")),
         expect_equal(
             "cross cell keeps the host library dir and takes the rest from the target",
             cross_libdir_moves(["settings", "package.conf.d", "x86_64-linux-ghc-%s-fb32" % GHC_VERSION], ["settings", "package.conf.d", "aarch64-linux-ghc-%s-7c1e" % GHC_VERSION], CELLS["linux_x86_64"], GHC_VERSION),
@@ -310,11 +313,11 @@ def _checks():
         expect_false("a tooldir path is not a host path", host_path("(\"ar command\", \"$tooldir/ar\")")),
         expect_equal("nested import libraries are dropped", dropped_import_libs(["mingw/lib/libz.dll.a", "mingw/lib/libz.a", "mingw/x/y/libc++.dll.a"]), ["mingw/lib/libz.dll.a", "mingw/x/y/libc++.dll.a"]),
         expect_equal("os libraries", OS_LIBRARY_CELLS.keys(), ["Win32", "unix"]),
-        expect_equal("Win32 is compatible on the windows cell", hub["Win32"].kwargs["target_compatible_with"].args[0], {":windows_x86_64_platform": [], "//conditions:default": ["@@platforms//:incompatible"]}),
+        expect_equal("Win32 is compatible on the windows cell", hub["Win32"].kwargs["target_compatible_with"].args[0], {":windows_x86_64_platform": [], "//conditions:default": unsupported("haskell")}),
         expect_equal(
             "base is compatible on every qualified cell",
             hub["base"].kwargs["target_compatible_with"].args[0],
-            {":{}_platform".format(cell): [] for cell in ["linux_arm64_musl", "linux_x86_64_musl", "linux_arm64", "linux_x86_64", "macos_arm64", "windows_x86_64"]} | {"//conditions:default": ["@@platforms//:incompatible"]},
+            {":{}_platform".format(cell): [] for cell in ["linux_arm64_musl", "linux_x86_64_musl", "linux_arm64", "linux_x86_64", "macos_arm64", "windows_x86_64"]} | {"//conditions:default": unsupported("haskell")},
         ),
         expect_equal(
             "host programs come from the cc toolchain and host link flags are dropped",

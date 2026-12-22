@@ -2,6 +2,8 @@
 
 load("//core/modules:lock_registry.bzl", "LOCK_REGISTRY")
 
+visibility(["//core/tests", "//tools/testing/hermetic"])
+
 NESTED_BAZEL_HEAP_MB = 1024
 
 _NESTED_BAZEL_OVERHEAD_MB = 384

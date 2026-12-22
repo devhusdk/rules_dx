@@ -2,7 +2,7 @@ use super::test_support::{Harness, Launch, invocation};
 use dx_plan::args::parse;
 use dx_plan::plan::BAZEL_SETTINGS;
 use dx_plan::resolve::QueryResult;
-use dx_testing::cli::stderr_diagnostics;
+use dx_testing::cli::{next_steps, stderr_diagnostics};
 
 fn deploy_query_output(output: &str) -> QueryResult {
     QueryResult {
@@ -218,10 +218,18 @@ fn deploy_signalled_app_exits_128_plus_the_signal() {
     harness.app_signal = Some(11i32);
     let (code, _, err) = harness.run(&["deploy", "--apply", "//app:bin"]);
     assert_eq!(code, 139i32, "{err}");
-    assert_eq!(
-        err,
-        "Running deploy for //app:bin (build_mode release)\ndx: application_failed: bazel run //app:bin terminated by signal 11\n"
+    assert!(
+        err.starts_with("Running deploy for //app:bin (build_mode release)\n"),
+        "{err}"
     );
+    assert_eq!(
+        stderr_diagnostics(&err),
+        [(
+            "application_failed",
+            "bazel run //app:bin terminated by signal 11"
+        )]
+    );
+    assert_eq!(next_steps(&err).len(), 1usize, "{err}");
 }
 
 #[test]

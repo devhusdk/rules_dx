@@ -3,6 +3,8 @@
 load("//core/testing:defs.bzl", "expect_equal", "expect_false", "expect_true", "load_tests")
 load(":repos.bzl", "api_skipped", "consumer_fixture_paths", "e2e_generated", "ignored_paths", "link_files", "skipped", "snapshot_paths", "walk", "with_default_modules")
 
+visibility("private")
+
 _BAZELIGNORE = """node_modules
 .claude/
 .dx/local
@@ -150,7 +152,7 @@ def _checks():
         expect_equal("linked files are not watched", _link_events(copies = False), ["link snap/a", "link snap/b", "link snap/c"]),
         expect_equal("copied files are watched in one call", _link_events(copies = True), ["link snap/a", "watch /src/a /src/b /src/c", "link snap/b", "link snap/c"]),
         expect_true("e2e preset", e2e_generated("e2e/.dx")),
-        expect_true("e2e sub-workspace preset", e2e_generated("e2e/internal_bzl/.dx")),
+        expect_true("e2e sub-workspace preset", e2e_generated("e2e/root_only_tag/.dx")),
         expect_true("e2e lock", e2e_generated("e2e/root_only_tag/MODULE.bazel.lock")),
         expect_true("e2e rules_dx wiring", e2e_generated("e2e/third_party/rules_dx")),
         expect_false("e2e module", e2e_generated("e2e/MODULE.bazel")),

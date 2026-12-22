@@ -3,6 +3,8 @@
 load("//core/proto:paths.bzl", "proto_import_paths", "proto_out_dir")
 load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
 
+visibility("private")
+
 _BIN = "bazel-out/k8-fastbuild/bin"
 
 _CASES = [

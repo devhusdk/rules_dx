@@ -2,6 +2,8 @@
 
 load("//core/testing:providers.bzl", "DxSubjectInfo")
 
+visibility(["//core/tests/negative"])
+
 def _example_subject_impl(ctx):
     total = ctx.attr.left + ctx.attr.right
     out = ctx.actions.declare_file(ctx.label.name + ".txt")

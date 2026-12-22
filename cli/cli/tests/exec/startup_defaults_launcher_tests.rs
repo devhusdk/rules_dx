@@ -518,13 +518,17 @@ fn worktree_release_relative_path_uses_the_working_directory() {
         ],
     );
     assert_eq!(
-        (out, err),
+        (out.as_str(), err.lines().next()),
         (
-            String::new(),
-            format!(
-                "dx: not_a_slot: {expected} is not a dx worktree slot or a worktree of this repository; pass a path from dx worktree list\n"
+            "",
+            Some(
+                format!(
+                    "dx: not_a_slot: {expected} is not a dx worktree slot or a worktree of this repository; pass a path from dx worktree list"
+                )
+                .as_str()
             )
         ),
         "release reaches the slot lookup with the path read from the working directory"
     );
+    assert_eq!(dx_testing::cli::next_steps(&err).len(), 1usize, "{err}");
 }

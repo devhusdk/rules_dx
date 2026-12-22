@@ -2759,7 +2759,7 @@
       }
     },
     "opa": {
-      "version": "1.22.2",
+      "version": "1.23.3",
       "release_page": "https://github.com/open-policy-agent/opa/releases/tag/v{version}",
       "licenses": [
         {
@@ -2925,7 +2925,7 @@
       }
     },
     "wasmtime": {
-      "version": "50.0.1",
+      "version": "50.0.5",
       "release_page": "https://github.com/bytecodealliance/wasmtime/releases/tag/v{version}",
       "licenses": [
         {

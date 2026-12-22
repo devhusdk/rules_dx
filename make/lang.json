@@ -18,14 +18,8 @@
     "windows_x86_64"
   ],
   "pins": [],
-  "entry_points": [
-    "make_library"
-  ],
   "quality": {
     "bzl": "make/private/quality:make.bzl",
-    "classes": [
-      "make"
-    ],
     "defaults": {
       "audit": [],
       "format": [],
@@ -43,13 +37,9 @@
       "Makefile",
       "makefile"
     ],
-    "aspects": {
-      "format": [
-        "real_make_format_aspect"
-      ],
-      "lint": [
-        "real_make_lint_aspect"
-      ]
-    }
+    "capabilities": [
+      "format",
+      "lint"
+    ]
   }
 }

@@ -1,16 +1,14 @@
 use alloc::collections::BTreeMap;
 use serde_json::Value;
-use std::fs;
 use std::path::Path;
 
 use crate::{DepInfo, DepcheckError};
 
-use super::{normalize_lower, put};
+use super::{lock_json, manifest_json, normalize_lower, put};
 
 #[inline]
 pub fn parse_php_manifest(path: &Path) -> Result<BTreeMap<String, DepInfo>, DepcheckError> {
-    let text = fs::read_to_string(path).map_err(DepcheckError::ManifestIo)?;
-    let data: Value = serde_json::from_str(&text).map_err(DepcheckError::ManifestJson)?;
+    let data = manifest_json(path)?;
     let mut deps = BTreeMap::new();
     for (field, category) in [("require", "prod"), ("require-dev", "dev")] {
         let Some(section) = data.get(field) else {
@@ -47,8 +45,7 @@ pub fn parse_php_manifest(path: &Path) -> Result<BTreeMap<String, DepInfo>, Depc
 
 #[inline]
 pub fn parse_php_lock(path: &Path) -> Result<BTreeMap<String, String>, DepcheckError> {
-    let text = fs::read_to_string(path).map_err(DepcheckError::LockIo)?;
-    let data: Value = serde_json::from_str(&text).map_err(DepcheckError::LockJson)?;
+    let data = lock_json(path)?;
     let mut pkgs = BTreeMap::new();
     for field in ["packages", "packages-dev"] {
         let Some(list) = data.get(field).and_then(Value::as_array) else {

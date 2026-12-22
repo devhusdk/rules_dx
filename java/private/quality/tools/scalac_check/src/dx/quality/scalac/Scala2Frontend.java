@@ -12,8 +12,7 @@ import java.util.Objects;
 final class Scala2Frontend {
   private Scala2Frontend() {}
 
-  /** Compiles the inputs and adds every diagnostic to {@code entries}. */
-  /* default */ static void compile(
+  static void compile(
       final ClassLoader loader,
       final List<String> args,
       final List<String> inputs,
@@ -93,7 +92,7 @@ final class Scala2Frontend {
   private static Place locate(final Object pos, final Map<String, String> names)
       throws ReflectiveOperationException {
     if (!(Boolean) pos.getClass().getMethod("isDefined").invoke(pos)) {
-      return new Place("", 0, 0);
+      return Place.nowhere();
     }
     final Object source = pos.getClass().getMethod("source").invoke(pos);
     final String path = String.valueOf(source.getClass().getMethod("path").invoke(source));
@@ -107,12 +106,17 @@ final class Scala2Frontend {
                     .invoke(source, lineNumber - 1))
             .intValue();
     if (lineNumber <= 0 || point < start) {
-      return new Place("", 0, 0);
+      return Place.nowhere();
     }
     return new Place(
-        names.getOrDefault(path, ScalacCheck.relative(path)), lineNumber, (long) point - start + 1);
+        names.getOrDefault(path, ScalacCheck.relativeToWorkingDirectory(path)),
+        lineNumber,
+        (long) point - start + 1);
   }
 
-  /** Where a diagnostic points; the empty file means nowhere. */
-  private record Place(String file, long line, long column) {}
+  private record Place(String file, long line, long column) {
+    private static Place nowhere() {
+      return new Place("", 0, 0);
+    }
+  }
 }

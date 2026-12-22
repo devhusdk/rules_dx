@@ -21,13 +21,7 @@ import java.util.concurrent.Callable;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.FutureTask;
 
-/**
- * Entry point of the JVM check drivers and the JVM tool host, as a one-shot command or a Bazel
- * persistent worker.
- *
- * <p>Each request is {@code key=value} lines, and a check's request has one {@code output=PATH}; a
- * failure is a non-zero exit, never a crashed worker.
- */
+/** Entry point of the JVM check drivers and the JVM tool host. */
 public final class Worker {
   /** Whether the worker's print streams flush on every line. */
   private static final boolean AUTO_FLUSH = true;
@@ -144,7 +138,6 @@ public final class Worker {
         });
   }
 
-  /** Runs {@code body} and returns 0, or prints its failure after {@code prefix} and returns 1. */
   private static int guarded(
       final String prefix, final PrintStream log, final Callable<Void> body) {
     final FutureTask<Void> task = new FutureTask<>(body);

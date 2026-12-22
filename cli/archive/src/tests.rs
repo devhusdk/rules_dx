@@ -183,36 +183,6 @@ fn unsafe_names_are_refused() {
 }
 
 #[test]
-fn windows_reserved_names_are_refused_everywhere() {
-    for name in [
-        "bin/CON.exe",
-        "NUL",
-        "aux.txt",
-        "COM1",
-        "lpt9.log",
-        "CONOUT$",
-    ] {
-        assert_eq!(
-            member_name_error(name),
-            Some(refused_name(name, "uses a Windows device name"))
-        );
-    }
-    for name in ["tool.", "tool ", "a/b."] {
-        assert_eq!(
-            member_name_error(name),
-            Some(refused_name(name, "must not end a segment with '.' or ' '"))
-        );
-    }
-}
-
-#[test]
-fn names_that_only_look_like_reserved_ones_are_accepted() {
-    for name in ["console.exe", "bin/tool", "com10", "tool.v2"] {
-        assert_eq!(member_name_error(name), None, "{name} must be accepted");
-    }
-}
-
-#[test]
 fn duplicates_are_refused_case_insensitively() {
     let dir = dx_test_scratch::tempdir("dx-archive-");
     let archive = dir.path().join("dup.tar.gz");

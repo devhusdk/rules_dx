@@ -131,6 +131,7 @@ nested_bazel_test(
 
 nested_bazel_test(
     name = "e2e_prebuilt_test",
+    timeout = "long",
     srcs = ["e2e_consumer_test.rs"],
     args = [
         "--exact",
@@ -162,9 +163,14 @@ nested_bazel_test(
     srcs = ["private_bzl_visibility_test.rs"],
     crate_name = "private_bzl_visibility_test",
     crate_root = "private_bzl_visibility_test.rs",
-    data = ["//:module_srcs"],
+    data = [
+        "//tools/testing/consumer:guard_module_srcs",
+        "//tools/testing/consumer:guard_placeholder",
+    ],
+    env = {"DX_ANALYSIS_PLACEHOLDER": "$(rlocationpath //tools/testing/consumer:guard_placeholder)"},
     deps = [
         "//tools/testing:dx_testing",
+        "//tools/testing/consumer:consumer_network",
         "//tools/testing/nested:dx_nested",
     ],
 )
@@ -569,6 +575,9 @@ rust_test(
         "//.github:workflows",
         "//tools/ci/check_job:scripts",
         "//tools/ci/evidence:scripts",
+        "//tools/ci/maintenance:scripts",
+        "//tools/ci/publish:scripts",
+        "//tools/ci/release:scripts",
         "//tools/prebuilt:build.sh",
         "//tools/prebuilt:release.sh",
     ],

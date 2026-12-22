@@ -1,5 +1,6 @@
 """Marks MSVC targets incompatible when no registered execution platform can run cl.exe."""
 
+load("//core:cells.bzl", "compat_cases")
 load("//core:toolchain_flag.bzl", "toolchain_flag_rule")
 
 visibility(["//cc/..."])
@@ -16,7 +17,4 @@ msvc_exec_probe = rule(
 
 msvc_exec_flag = toolchain_flag_rule(EXEC_TOOLCHAIN_TYPE)
 
-MSVC_EXEC_ONLY = select({
-    Label(":exec"): [],
-    "//conditions:default": [Label("@platforms//:incompatible")],
-})
+MSVC_EXEC_ONLY = select(compat_cases([Label(":exec")], "cc_msvc"))

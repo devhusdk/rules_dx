@@ -36,13 +36,17 @@ pub fn uri_to_path(uri: &str) -> Result<PathBuf, UriError> {
 }
 
 #[cfg(unix)]
-fn path_from_bytes(bytes: Vec<u8>) -> Option<PathBuf> {
+#[must_use]
+#[inline]
+pub fn path_from_bytes(bytes: Vec<u8>) -> Option<PathBuf> {
     use std::os::unix::ffi::OsStringExt as _;
     Some(PathBuf::from(std::ffi::OsString::from_vec(bytes)))
 }
 
 #[cfg(not(unix))]
-fn path_from_bytes(bytes: Vec<u8>) -> Option<PathBuf> {
+#[must_use]
+#[inline]
+pub fn path_from_bytes(bytes: Vec<u8>) -> Option<PathBuf> {
     String::from_utf8(bytes).ok().map(PathBuf::from)
 }
 
@@ -120,7 +124,7 @@ fn root_of(path: &[u8], os: Os) -> Result<Root, UriError> {
 fn push_escaped(out: &mut String, segment: &[u8]) {
     const HEX: &[u8] = b"0123456789ABCDEF";
     for &byte in segment {
-        if byte <= b' ' || byte >= 0x7f || b"\"#<>?^`{}/%\\".contains(&byte) {
+        if byte <= b' ' || byte >= 0x7f || b"\"#<>?[]^`{|}/%\\".contains(&byte) {
             out.push('%');
             for nibble in [byte >> 4, byte & 0xf] {
                 out.extend(HEX.get(usize::from(nibble)).map(|&digit| char::from(digit)));
@@ -309,6 +313,7 @@ mod tests {
         (r"\\?\C:\tmp\a b.py", "file:///C:/tmp/a%20b.py"),
         (r"\\?\UNC\srv\share\a#b.py", "file://srv/share/a%23b.py"),
         (r"\\srv\share\a b.py", "file://srv/share/a%20b.py"),
+        (r"C:\tmp\a[b].py", "file:///C:/tmp/a%5Bb%5D.py"),
     ];
 
     const UNIX_URIS: &[(&str, &str)] = &[
@@ -318,6 +323,8 @@ mod tests {
         ("/tmp/a%20b.py", "file:///tmp/a%2520b.py"),
         ("/tmp/a#b.py", "file:///tmp/a%23b.py"),
         ("/tmp/a?b.py", "file:///tmp/a%3Fb.py"),
+        ("/tmp/a[b]|c.py", "file:///tmp/a%5Bb%5D%7Cc.py"),
+        ("/tmp/a(b)+c@d.py", "file:///tmp/a(b)+c@d.py"),
         ("/tmp/t\u{e4}st.py", "file:///tmp/t%C3%A4st.py"),
         (
             "/tmp/\u{65e5}\u{672c}.py",

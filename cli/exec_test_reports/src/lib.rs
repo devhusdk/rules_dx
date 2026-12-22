@@ -327,7 +327,7 @@ fn emit_phase(
         streamed,
     )
     .map_err(|exit| kept_child(err, bazel_code, exit))?;
-    skipped_notice(invocation.output, out, err, &events.skipped)
+    skipped_notice(invocation.output, None, out, err, &events.skipped)
         .map_err(|exit| kept_child(err, bazel_code, exit))?;
     let mut sink = ReportSink {
         out: &mut *out,

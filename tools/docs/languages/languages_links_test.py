@@ -1,4 +1,4 @@
-"""Tests for rebasing language README links."""
+"""Tests for the language pages."""
 
 import sys
 import tempfile
@@ -42,6 +42,26 @@ class TestConsumerModule:
     def test_fixture_module_wins(self) -> None:
         """Show the fixture module when it exists."""
         assert languages.consumer_module(self.root, "cc/tests/consumer") == "own\n"
+
+
+class TestEntryPoints:
+    """Check which rules a language page lists."""
+
+    def test_rules_of_public_files_come_after_defs(self) -> None:
+        """List rules and macros with their file, without providers and extensions."""
+        root = Path(tempfile.mkdtemp())
+        texts = {
+            "defs.bzl": "go_library = _go_library\nGoInfo = _GoInfo\n",
+            "bench.bzl": "def go_bench(name):\n    x = name\n\ndef _own():\n    pass\n",
+            "extensions.bzl": "go = module_extension()\n",
+        }
+        (root / "go").mkdir()
+        for name, text in texts.items():
+            (root / "go" / name).write_text(text, encoding="utf-8")
+        assert list(languages.entry_points(root, "go").items()) == [
+            ("go_library", "go/defs.bzl"),
+            ("go_bench", "go/bench.bzl"),
+        ]
 
 
 class TestManifestEntry:

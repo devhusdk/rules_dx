@@ -167,8 +167,13 @@ use prints `kept install base (hidden processes): <path>`. On macOS and Windows 
 container runs there in a virtual machine, where dx cannot see its Bazel server. Bazel itself deletes installs
 unused for 30 days.
 
-dx empties an output base only when Bazel chose its directory, or when it is inside its own workspace. It keeps
-the others and prints one of these reasons. For the output base of a free slot, it does so only with `--bases`.
+dx looks for Bazel installs only in Bazel's default output user root, in one that a `.bazelrc` names with
+`--output_user_root`, and in one that a running server uses. It deletes only what Bazel or dx named: 32 hex
+digits, or the name of a [halfway deleted install](#low-disk).
+
+dx empties an output base only when Bazel chose its directory, or when it is inside its own workspace or in the
+same slot as its workspace. It keeps the others and prints one of these reasons. For the output base of a free
+slot, it does so only with `--bases`.
 
 | Reason | The output base |
 | --- | --- |
@@ -223,9 +228,9 @@ do not count, and for `add` the shells that started it do not either.
 - From inside a container or sandbox, a workspace that is not mounted there counts as gone. A cleanup
   there empties its output base when no Bazel server runs on it and it was unused for a day.
 - From inside a container or sandbox, dx deletes no Bazel install.
-- On macOS and Windows, dx cannot see a Bazel server in a container. It keeps the output base of a removed
-  checkout when its server still runs or was killed. On macOS it also keeps each output base that a server in a
-  Linux container used last and did not shut down.
+- On macOS and Windows, dx cannot see a Bazel server in a container. On Windows it keeps every output base whose
+  server it cannot see and that did not shut down cleanly, also after a reboot. On macOS it does so for the output
+  bases of removed checkouts, and for each output base that a server in a Linux container used last.
 - On Linux, dx cannot see a Bazel server in a virtual machine, such as that of Docker Desktop. Don't share
   Bazel's output root with one.
 - A WSL 2 distribution counts as a container: Docker containers that run outside it can mount its files.
@@ -468,12 +473,12 @@ When less than 1 GiB is still free, `add` exits `1` with `disk_full`. Run
 Each output base is emptied under Bazel's own lock on it, also by `release` and `prune`. A Bazel
 command that starts meanwhile waits and then builds from an empty output base. The directory and
 its `lock` file stay. dx never empties an output base that is a link or that `--output_base` puts outside
-its workspace: the [reasons](#prune) `link` and `custom path`. On Linux and macOS, an output base that
+its workspace and slot: the [reasons](#prune) `link` and `custom path`. On Linux and macOS, an output base that
 another process uses stays as it is. On Linux that includes a container that mounts it at another path, and
 the same holds for a Bazel install.
 
-dx renames a Bazel install to `<name>.<number>.deleted` before it deletes it, so a cleanup that stops halfway
-leaves no broken install. The next cleanup deletes what is left.
+dx renames a Bazel install to `<name>.<time>-<process ID>.deleted` before it deletes it, so a cleanup that stops
+halfway leaves no broken install. The next cleanup deletes what is left.
 
 At most once a day, whatever the free space, the same commands also delete Bazel installs and
 versions unused for 7 days, downloads unused for 30 days, output bases of free slots, and output

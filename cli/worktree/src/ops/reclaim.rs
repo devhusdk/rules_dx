@@ -4,8 +4,8 @@ use dx_error::notice::NoticeCode;
 use crate::configs::stale_configs;
 use crate::host::{
     DiskSpace, Download, Host, OutputBase, Server, Snapshot, aside_path, download_stores,
-    find_output_bases, has_owner, is_aside, linked_output_bases, path_key, scan_downloads,
-    scan_output_bases,
+    find_output_bases, has_owner, is_aside, linked_output_bases, path_key, resolved,
+    scan_downloads, scan_output_bases,
 };
 
 use crate::pool::{Pool, Record};
@@ -200,7 +200,7 @@ pub(super) fn reclaim_locked(
     let roots = host.output_roots(&servers);
     let mut bases = scan_output_bases(&roots);
     let checked = host.servers_checked();
-    let scratch = checked
+    let mut scratch = checked
         .as_deref()
         .map(|listed| scratch_bases(pool, listed, &bases))
         .unwrap_or_default();
@@ -208,6 +208,10 @@ pub(super) fn reclaim_locked(
         let hidden = hidden_bases(pool, listed, &roots, &bases, &scratch);
         bases.extend(hidden);
     }
+    scratch.retain(|(slot, base)| {
+        base.kept_because().is_none()
+            || resolved(&base.workspace).starts_with(resolved(&pool.slot_path(*slot)))
+    });
     let now = host.now();
     let mut orphans = 0usize;
     let mut stale_scratch = 0usize;

@@ -4,8 +4,8 @@ use crate::cache;
 use crate::configs::{stale_configs, still_stale};
 use crate::git;
 use crate::host::{
-    Host, INSTALL_BASE_MIN_AGE, OutputBase, Server, Snapshot, download_stores, install_name,
-    is_gone, same_path, scan_install_bases, scan_output_bases,
+    Host, INSTALL_BASE_MIN_AGE, OutputBase, Server, Snapshot, UnseenServers, download_stores,
+    install_name, is_gone, same_path, scan_install_bases, scan_output_bases,
 };
 use crate::keep::keep;
 use crate::pool::{Pool, Record};
@@ -735,7 +735,7 @@ pub(super) fn install_occupied(
     if install_base_in_use(servers, dir) {
         return Some(true);
     }
-    if !host.sees_containers() {
+    if host.unseen_servers() != UnseenServers::None {
         return None;
     }
     processes.inside(dir)
@@ -748,7 +748,7 @@ fn idle_install_bases(
 ) -> Vec<(PathBuf, Option<bool>)> {
     let builds = last_builds(host, &scan_output_bases(roots));
     let processes = Snapshot::new(host);
-    scan_install_bases(roots)
+    scan_install_bases(&host.install_roots(servers))
         .into_iter()
         .filter(|dir| {
             last_build(dir, &builds).is_none_or(|used| {
@@ -792,7 +792,8 @@ pub(super) fn orphaned(host: &dyn Host, base: &OutputBase, min_unused: u64) -> b
 // Why: a workspace that is gone here can be a path inside a container.
 fn orphan_kept_because(host: &dyn Host, base: &OutputBase) -> Option<&'static str> {
     base.kept_because().or_else(|| {
-        let contained = !host.sees_containers() && named_server(base).is_some();
+        let contained =
+            host.unseen_servers() != UnseenServers::None && named_server(base).is_some();
         (contained || server_hidden(host, base)).then_some(HIDDEN)
     })
 }
@@ -802,22 +803,18 @@ pub(super) fn occupied(host: &dyn Host, base: &OutputBase) -> bool {
 }
 
 fn server_hidden(host: &dyn Host, base: &OutputBase) -> bool {
-    named_server(base).is_some_and(|text| {
-        !host.sees_host_processes()
-            || written_in_a_container(host, base)
-            || text
-                .trim()
-                .parse()
-                .ok()
-                .is_none_or(|pid| host.process_hidden(pid))
+    let hidden = |text: &str| {
+        text.trim()
+            .parse()
+            .ok()
+            .is_none_or(|pid| host.process_hidden(pid))
+    };
+    let on_linux = || !is_gone(&base.dir.join("server").join("server.starttime"));
+    named_server(base).is_some_and(|text| match host.unseen_servers() {
+        UnseenServers::Any => true,
+        UnseenServers::InLinuxContainers => on_linux() || hidden(&text),
+        UnseenServers::None => hidden(&text),
     })
-}
-
-// Why: on macOS only a server in a Linux container writes this file. On Windows every server does.
-fn written_in_a_container(host: &dyn Host, base: &OutputBase) -> bool {
-    !cfg!(windows)
-        && !host.sees_containers()
-        && !is_gone(&base.dir.join("server").join("server.starttime"))
 }
 
 // Why: a Bazel server halts once this file no longer holds its process ID, so each running server has one.

@@ -1,16 +1,14 @@
+use super::alive_on_windows;
 use dx_os_sys::nt;
 use dx_os_sys::win32::{self, Access, ProcessEntry};
 use std::io;
 use std::os::windows::io::AsHandle as _;
 
-const ERROR_ACCESS_DENIED: i32 = 5;
-
 #[must_use]
 pub fn pid_alive(pid: u32) -> bool {
-    match win32::open(pid, Access::Wait) {
-        Ok(process) => win32::is_running(process.as_handle()).unwrap_or(false),
-        Err(err) => err.raw_os_error() == Some(ERROR_ACCESS_DENIED),
-    }
+    alive_on_windows(
+        win32::open(pid, Access::Wait).map(|process| win32::is_running(process.as_handle())),
+    )
 }
 
 #[must_use]

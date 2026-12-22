@@ -1,6 +1,7 @@
 use crate::bazelisk;
 use crate::host::{
-    Host, OutputBase, Snapshot, download_stores, is_aside, scan_downloads, scan_output_bases,
+    Host, OutputBase, Snapshot, download_stores, is_aside, is_install, scan_downloads,
+    scan_output_bases,
 };
 use crate::pool::Pool;
 use core::hash::Hash;
@@ -211,17 +212,13 @@ fn install_uses(roots: &[PathBuf], builds: &HashMap<PathBuf, u64>) -> Vec<(RootL
         .iter()
         .filter_map(|root| fs::read_dir(root.join("install")).ok())
         .flatten()
-        .filter_map(|entry| {
-            let dir = entry.ok()?.path();
-            Some((root_label(&dir)?, install_used(&dir, builds)?))
-        })
+        .filter_map(|entry| Some(entry.ok()?.path()))
+        .filter(|dir| is_install(dir))
+        .filter_map(|dir| Some((root_label(&dir)?, install_used(&dir, builds)?)))
         .collect()
 }
 
 fn root_label(install: &Path) -> Option<RootLabel> {
-    if is_aside(install) {
-        return None;
-    }
     let text = fs::read_to_string(install.join("build-label.txt")).ok()?;
     let label = text.trim();
     (!label.is_empty()).then_some((install.parent()?.to_path_buf(), label.to_owned()))

@@ -75,17 +75,53 @@ fn directories_that_only_look_like_install_bases_stay() {
         let old = UNIX_EPOCH
             .checked_add(Duration::from_secs(host.now() - 8 * DAY))
             .expect("in range");
-        let bazel = install_base_at(&root, "0123abcd", old);
-        let installed = ["bin", "lib"].map(|dir| {
-            dx_test_scratch::write(&root, &format!("install/{dir}/tool"), "mine").unwrap();
-            let dir = root.join("install").join(dir);
-            dx_test_scratch::set_modified(&dir, old).expect("age");
-            dir
-        });
+        let project = fixture.cache.with_file_name("project");
+        host.remembered
+            .lock()
+            .expect("remembered")
+            .push(project.clone());
+        let installs = |place: &Path| {
+            let whole = install_base_at(place, "whole", old);
+            let left = install_dir(place, "left").with_extension("1-2.deleted");
+            [whole, install_at(left, old)]
+        };
+        let hash = install_dir(&root, "other");
+        let mut others: Vec<PathBuf> = [
+            "0123abcd",
+            "0123abcd.1-2.deleted",
+            "A1B2C3D4E5F60718293A4B5C6D7E8F90",
+            "bin",
+            "f3b0c9d2-7a51-4c1e-9d3f-2b8e6a4c5d10.deleted",
+            "old.deleted",
+        ]
+        .map(|dir| hash.with_file_name(dir))
+        .into_iter()
+        .chain(
+            [
+                "-2.deleted",
+                "1-.deleted",
+                "1-2",
+                "1-2.deleted.bak",
+                "1.deleted",
+                "a-2.deleted",
+                "deleted",
+            ]
+            .map(|end| hash.with_extension(end)),
+        )
+        .map(|dir| install_at(dir, old))
+        .collect();
+        others.extend(installs(&project));
+        let jarless = hash.with_file_name("lib");
+        fs::create_dir_all(&jarless).expect("dir");
+        dx_test_scratch::set_modified(&jarless, old).expect("age");
+        others.push(jarless);
+        let of_bazel = installs(&root);
         cleanup(&pool, &host);
-        assert!(!bazel.exists(), "{name}");
-        for dir in installed {
-            assert!(dir.join("tool").exists(), "{name}: {}", dir.display());
+        for dir in of_bazel {
+            assert!(!dir.exists(), "{name}: {}", dir.display());
+        }
+        for dir in others {
+            assert!(dir.exists(), "{name}: {}", dir.display());
         }
     }
 }

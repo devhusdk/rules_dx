@@ -22,6 +22,12 @@ fn a_pid_that_does_not_exist_is_not_alive() {
     assert!(!hidden(u32::MAX - 7));
 }
 
+#[cfg(target_os = "macos")]
+#[test]
+fn a_process_of_another_user_is_hidden() {
+    assert_eq!(hidden(1), dx_os_sys::process::effective_user_id() != 0);
+}
+
 #[cfg(windows)]
 #[test]
 fn an_exited_child_with_an_open_handle_is_not_alive() {

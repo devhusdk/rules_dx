@@ -50,11 +50,15 @@ pub(super) fn names_a_workspace(name: &str, os: Os) -> bool {
                 .bytes()
                 .all(|byte| matches!(byte, b'a'..=b'z' | b'2'..=b'7'))
     } else {
-        name.len() == 32
-            && name
-                .bytes()
-                .all(|byte| matches!(byte, b'0'..=b'9' | b'a'..=b'f'))
+        is_md5(name)
     }
+}
+
+fn is_md5(name: &str) -> bool {
+    name.len() == 32
+        && name
+            .bytes()
+            .all(|byte| matches!(byte, b'0'..=b'9' | b'a'..=b'f'))
 }
 
 fn read_output_base(dir: PathBuf) -> Option<OutputBase> {
@@ -185,7 +189,23 @@ pub(crate) fn aside_path(install: &Path, now: u64) -> Option<PathBuf> {
 }
 
 pub(crate) fn is_aside(install: &Path) -> bool {
-    install.extension().is_some_and(|kind| kind == SET_ASIDE)
+    let number = |text: &str| !text.is_empty() && text.bytes().all(|byte| byte.is_ascii_digit());
+    let parts = install
+        .file_name()
+        .and_then(OsStr::to_str)
+        .and_then(|name| name.split_once('.'))
+        .and_then(|(name, rest)| Some((name, rest.strip_suffix(SET_ASIDE)?.strip_suffix('.')?)));
+    parts.is_some_and(|(name, run)| {
+        is_md5(name)
+            && run
+                .split_once('-')
+                .is_some_and(|(time, pid)| number(time) && number(pid))
+    })
+}
+
+// Why: Bazel names an install after an MD5 on every platform. Any other name is that of a file somebody else keeps there.
+pub(crate) fn is_install(dir: &Path) -> bool {
+    dir.file_name().and_then(OsStr::to_str).is_some_and(is_md5)
 }
 
 pub(crate) fn install_name(install: &Path) -> Option<&str> {
@@ -204,7 +224,8 @@ pub(crate) fn scan_install_bases(roots: &[PathBuf]) -> Vec<PathBuf> {
                 continue;
             };
             let settled = || {
-                dir.join(INSTALL_BASE_FILE).is_file()
+                is_install(&dir)
+                    && dir.join(INSTALL_BASE_FILE).is_file()
                     && meta
                         .modified()
                         .ok()

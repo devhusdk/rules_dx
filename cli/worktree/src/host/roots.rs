@@ -12,6 +12,20 @@ fn user_name(env_get: &dyn Fn(&str) -> Option<String>) -> String {
         .unwrap_or_default()
 }
 
+// Why: a remembered root can be the parent of an `--output_base`, such as a project with an `install` directory of its own.
+pub(super) fn install_roots(configured: Vec<PathBuf>, servers: &[Server]) -> Vec<PathBuf> {
+    let mut roots = configured;
+    for root in servers
+        .iter()
+        .filter_map(|server| server.output_user_root.as_ref())
+    {
+        if !roots.contains(root) {
+            roots.push(root.clone());
+        }
+    }
+    roots
+}
+
 pub(super) fn remember_roots(
     file: &Path,
     known: &[PathBuf],

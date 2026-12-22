@@ -28,8 +28,12 @@ fn roots_of(fixture: &Fixture, host: &FakeHost) -> PathBuf {
 }
 
 fn labelled_base(roots: &Path, name: &str, label: &str, used: u64) -> PathBuf {
-    dx_test_scratch::write(roots, &format!("install/{name}/build-label.txt"), label).unwrap();
-    install_base_at(roots, name, at(used))
+    labelled_at(install_dir(roots, name), label, used)
+}
+
+fn labelled_at(install: PathBuf, label: &str, used: u64) -> PathBuf {
+    dx_test_scratch::write(&install, "build-label.txt", label).unwrap();
+    install_at(install, at(used))
 }
 
 #[test]
@@ -111,13 +115,15 @@ fn what_is_left_of_a_deleted_install_base_replaces_nothing() {
     let roots = roots_of(&fixture, &host);
     let now = host.now();
     let kept = labelled_base(&roots, "kept", "9.1.0", now - 2 * DAY);
-    let left = labelled_base(&roots, "newer.1-1.deleted", "9.1.0", now - 60);
+    let newer = install_dir(&roots, "newer");
+    let left = labelled_at(newer.with_extension("1-1.deleted"), "9.1.0", now - 60);
+    let of_bazel = labelled_at(newer.with_file_name("a-b-c.deleted"), "9.1.0", now - 60);
     let warning = ops::sweep(&pool, &host).expect("a sweep message");
     assert_eq!(
         warning.message,
         "removed what was left of 1 Bazel install base(s)"
     );
-    assert!(kept.exists());
+    assert!(kept.exists() && of_bazel.exists());
     assert!(!left.exists());
 }
 

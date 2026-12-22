@@ -1,6 +1,6 @@
 use crate::bazelisk::Bazelisk;
 use crate::git;
-use crate::host::{DiskSpace, Host, Processes, Seen, Server, resolved, same_path};
+use crate::host::{DiskSpace, Host, Processes, Seen, Server, UnseenServers, resolved, same_path};
 use crate::ops::{self, AddRequest, State};
 use crate::pool::{BusyHold, Pool, Who, hold_busy_at};
 use alloc::collections::{BTreeMap, BTreeSet, VecDeque};
@@ -66,8 +66,6 @@ pub(crate) struct FakeHost {
     pub boot: Mutex<Option<String>>,
     pub busy_probe: Mutex<Option<PathBuf>>,
     pub clock: AtomicU64,
-    pub contained: AtomicBool,
-    pub containers_unseen: AtomicBool,
     pub disk_cache: Mutex<Option<PathBuf>>,
     pub disk_calls: Mutex<Vec<PathBuf>>,
     pub disks: Mutex<Vec<(PathBuf, DiskSpace)>>,
@@ -90,6 +88,7 @@ pub(crate) struct FakeHost {
     pub on_shutdown: Mutex<Option<Box<dyn FnOnce() + Send>>>,
     pub probed: Mutex<Vec<bool>>,
     pub ps_missing: Arc<AtomicBool>,
+    pub remembered: Mutex<Vec<PathBuf>>,
     pub root_scans: AtomicU64,
     pub roots: Mutex<Vec<PathBuf>>,
     #[cfg(target_os = "linux")]
@@ -105,6 +104,7 @@ pub(crate) struct FakeHost {
     pub stopped: Mutex<Vec<u32>>,
     pub stubborn: Mutex<BTreeSet<u32>>,
     pub stuck: Arc<Mutex<BTreeSet<PathBuf>>>,
+    pub unseen: Mutex<UnseenServers>,
     pub used: Mutex<BTreeMap<u32, Option<u64>>>,
 }
 
@@ -144,8 +144,6 @@ impl FakeHost {
     pub(crate) fn new() -> Self {
         Self {
             clock: AtomicU64::new(1_000_000),
-            contained: AtomicBool::new(false),
-            containers_unseen: AtomicBool::new(false),
             linger: Mutex::new(None),
             pauses: AtomicU64::new(0),
             scan_script: Mutex::new(VecDeque::new()),
@@ -173,8 +171,10 @@ impl FakeHost {
             stop_after_shutdowns: Mutex::new(None),
             stubborn: Mutex::new(BTreeSet::new()),
             ps_missing: Arc::new(AtomicBool::new(false)),
+            remembered: Mutex::new(Vec::new()),
             shutdown_fails: AtomicBool::new(false),
             stuck: Arc::new(Mutex::new(BTreeSet::new())),
+            unseen: Mutex::new(UnseenServers::None),
             idle: Mutex::new(BTreeMap::new()),
             used: Mutex::new(BTreeMap::new()),
             footprint: Mutex::new(BTreeMap::new()),
@@ -350,6 +350,10 @@ impl Host for FakeHost {
         first
     }
 
+    fn install_roots(&self, _servers: &[Server]) -> Vec<PathBuf> {
+        self.config_output_roots()
+    }
+
     fn interrupted(&self) -> Option<i32> {
         let stop = *self.stop_after.lock().expect("stop");
         let by_disk =
@@ -402,7 +406,8 @@ impl Host for FakeHost {
         if let Some(file) = edit {
             fs::write(file, "x").expect("edit");
         }
-        self.roots.lock().expect("roots").clone()
+        let remembered = self.remembered.lock().expect("remembered").clone();
+        [self.config_output_roots(), remembered].concat()
     }
 
     fn process_alive(&self, pid: u32) -> bool {
@@ -483,14 +488,6 @@ impl Host for FakeHost {
             .collect()
     }
 
-    fn sees_containers(&self) -> bool {
-        self.sees_host_processes() && !self.containers_unseen.load(Ordering::SeqCst)
-    }
-
-    fn sees_host_processes(&self) -> bool {
-        !self.contained.load(Ordering::SeqCst)
-    }
-
     fn server_footprint(&self, server: &Server) -> u64 {
         self.footprint
             .lock()
@@ -542,6 +539,10 @@ impl Host for FakeHost {
             .retain(|other| other.pid != server.pid);
         let _unused11 = self.alive.lock().expect("alive").remove(&server.pid);
         true
+    }
+
+    fn unseen_servers(&self) -> UnseenServers {
+        *self.unseen.lock().expect("unseen")
     }
 
     fn slot_rc(&self, checkout: &Path) -> Vec<String> {
@@ -1017,15 +1018,19 @@ pub(crate) fn bazel_dir(roots: &Path, name: &str) -> PathBuf {
             .take(8)
             .collect()
     } else {
-        assert!(name.len() <= 16, "{name} is too long for a hash");
-        name.bytes()
-            .flat_map(|byte| [byte >> 4, byte & 15])
-            .filter_map(|digit| char::from_digit(digit.into(), 16))
-            .chain(iter::repeat('0'))
-            .take(32)
-            .collect()
+        md5_like(name)
     };
     roots.join(hashed)
+}
+
+fn md5_like(name: &str) -> String {
+    assert!(name.len() <= 16, "{name} is too long for a hash");
+    name.bytes()
+        .flat_map(|byte| [byte >> 4, byte & 15])
+        .filter_map(|digit| char::from_digit(digit.into(), 16))
+        .chain(iter::repeat('0'))
+        .take(32)
+        .collect()
 }
 
 pub(crate) fn orphan_base(host: &FakeHost, roots: &Path, name: &str, workspace: &Path) -> PathBuf {
@@ -1323,8 +1328,15 @@ pub(crate) fn install_base(root: &Path, name: &str) -> PathBuf {
     )
 }
 
+pub(crate) fn install_dir(root: &Path, name: &str) -> PathBuf {
+    root.join("install").join(md5_like(name))
+}
+
 pub(crate) fn install_base_at(root: &Path, name: &str, used: time::SystemTime) -> PathBuf {
-    let dir = root.join("install").join(name);
+    install_at(install_dir(root, name), used)
+}
+
+pub(crate) fn install_at(dir: PathBuf, used: time::SystemTime) -> PathBuf {
     fs::create_dir_all(dir.join("embedded_tools")).expect("install base");
     fs::write(dir.join("A-server.jar"), "jar").expect("server jar");
     dx_test_scratch::set_modified(&dir, used).expect("age");

@@ -1,8 +1,10 @@
 use super::disk_usage::{du_bytes, walk_bytes};
 use super::footprint::{descendant_bytes, swap_bytes};
 use super::output_bases::{output_base_idle, output_base_used};
-use super::roots::{default_output_roots, rc_output_roots, remember_dirs, remember_roots};
-use super::scan::{scan, sees_host_processes};
+use super::roots::{
+    default_output_roots, install_roots, rc_output_roots, remember_dirs, remember_roots,
+};
+use super::scan::{scan, sees_host_processes, unseen_servers};
 #[cfg(windows)]
 use super::servers::server_from;
 use super::servers::{find_bazel, shutdown_argv, shutdown_spec};
@@ -10,7 +12,7 @@ use super::servers::{find_bazel, shutdown_argv, shutdown_spec};
 use super::servers::{list_servers, parse_servers};
 use super::{
     DEFAULT_MAX_SLOTS, DiskSpace, EXIT_WAIT, Host, MAX_SLOTS_ENV, Processes,
-    REPOSITORY_CACHES_FILE, ROOTS_FILE, SHUTDOWN_TIMEOUT, Server, System,
+    REPOSITORY_CACHES_FILE, ROOTS_FILE, SHUTDOWN_TIMEOUT, Server, System, UnseenServers,
 };
 use crate::bazelisk::Bazelisk;
 use dx_os_sys::exit;
@@ -96,6 +98,11 @@ impl Host for System {
     }
 
     #[inline]
+    fn install_roots(&self, servers: &[Server]) -> Vec<PathBuf> {
+        install_roots(self.config_output_roots(), servers)
+    }
+
+    #[inline]
     fn interrupted(&self) -> Option<i32> {
         dx_process_core::interrupted()
     }
@@ -132,14 +139,7 @@ impl Host for System {
 
     #[inline]
     fn output_roots(&self, servers: &[Server]) -> Vec<PathBuf> {
-        let mut roots = self.config_output_roots();
-        for server in servers.iter().cloned() {
-            if let Some(root) = server.output_user_root
-                && !roots.contains(&root)
-            {
-                roots.push(root);
-            }
-        }
+        let mut roots = self.install_roots(servers);
         if let Some(cache) = rc::user_cache_dir(&|name| env::var(name).ok()) {
             let file = cache.join("dx").join(ROOTS_FILE);
             let nested = rc::current().nested_shared.as_deref();
@@ -175,17 +175,6 @@ impl Host for System {
     #[inline]
     fn remove_tree(&self, path: &Path) -> bool {
         dx_process::remove_tree(path)
-    }
-
-    // Why: elsewhere containers run in a virtual machine, and neither their processes nor their file locks reach the host.
-    #[inline]
-    fn sees_containers(&self) -> bool {
-        cfg!(target_os = "linux") && sees_host_processes()
-    }
-
-    #[inline]
-    fn sees_host_processes(&self) -> bool {
-        sees_host_processes()
     }
 
     #[inline]
@@ -294,5 +283,10 @@ impl Host for System {
     fn slot_rc(&self, checkout: &Path) -> Vec<String> {
         let lane = slot_pool::worktree_lane(&|name| env::var(name).ok());
         rc::BazelRcPolicy::real(checkout, Some(lane), None).slot_rc()
+    }
+
+    #[inline]
+    fn unseen_servers(&self) -> UnseenServers {
+        unseen_servers(Os::host(), sees_host_processes())
     }
 }

@@ -2,7 +2,7 @@ use super::output_bases::{
     find_output_bases, names_a_workspace, output_base_idle, output_base_used, scan_install_bases,
     scan_output_bases,
 };
-use super::roots::remember_roots;
+use super::roots::{install_roots, remember_roots};
 use super::{Host as _, OutputBase, SYSTEM, Server};
 use core::slice;
 use core::time::Duration;
@@ -150,21 +150,35 @@ fn a_project_a_server_keeps_its_output_base_in_has_no_install_bases() {
     let old = time::SystemTime::now()
         .checked_sub(Duration::from_hours(2))
         .expect("in range");
-    for name in ["bin", "lib", "0123abcd"] {
-        fs::create_dir_all(project.join("install").join(name)).expect("dir");
+    let [bazel, jarless, other] = [
+        "0123456789abcdef0123456789abcdef",
+        "fedcba9876543210fedcba9876543210",
+        "bin",
+    ]
+    .map(|name| project.join("install").join(name));
+    for dir in [&bazel, &jarless, &other] {
+        fs::create_dir_all(dir).expect("dir");
     }
-    let bazel = project.join("install/0123abcd");
-    fs::write(bazel.join("A-server.jar"), "jar").expect("server jar");
-    for name in ["bin", "lib", "0123abcd"] {
-        dx_test_scratch::set_modified(&project.join("install").join(name), old).expect("age");
+    for dir in [&bazel, &other] {
+        fs::write(dir.join("A-server.jar"), "jar").expect("server jar");
+    }
+    for dir in [&bazel, &jarless, &other] {
+        dx_test_scratch::set_modified(dir, old).expect("age");
     }
     let file = scratch.path().join("roots");
-    let server = Server::new(1, 0, None, Some(project.join("ob")), None);
-    for servers in [slice::from_ref(&server), &[]] {
+    let base_only = Server::new(1, 0, None, Some(project.join("ob")), None);
+    for servers in [slice::from_ref(&base_only), &[]] {
         let roots = remember_roots(&file, &[], servers, None);
         assert_eq!(roots, slice::from_ref(&project));
-        assert_eq!(scan_install_bases(&roots), slice::from_ref(&bazel));
+        assert_eq!(install_roots(Vec::new(), servers), Vec::<PathBuf>::new());
     }
+    let root_only = Server::new(2, 0, None, None, Some(project.clone()));
+    let roots = install_roots(
+        vec![scratch.path().join("default")],
+        &[base_only, root_only],
+    );
+    assert_eq!(roots, [scratch.path().join("default"), project]);
+    assert_eq!(scan_install_bases(&roots), slice::from_ref(&bazel));
 }
 
 pub(super) fn aged(path: &Path, secs: u64) {

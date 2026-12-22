@@ -19,6 +19,12 @@ fn scratch_base(host: &FakeHost, slot: &Path, name: &str, idle: u64) -> PathBuf 
     base
 }
 
+fn foreign_base(fixture: &Fixture, host: &FakeHost, slot: &Path, idle: u64) -> PathBuf {
+    let base = scratch_base(host, slot, "ob_foreign", idle);
+    output_base_at(&base, &fixture.main);
+    base
+}
+
 fn server_for(pid: u32, base: &Path) -> Server {
     Server {
         pid,
@@ -71,6 +77,7 @@ fn low_disk_drops_a_free_slots_scratch_bases_with_its_other_bases_and_keeps_serv
     let own = root_base(&fixture, &host, &path);
     let idle = scratch_base(&host, &path, "ob_idle", 0);
     let served = scratch_base(&host, &path, "ob_served", MONTH);
+    let foreign = foreign_base(&fixture, &host, &path, 0);
     host.servers
         .lock()
         .expect("servers")
@@ -80,6 +87,7 @@ fn low_disk_drops_a_free_slots_scratch_bases_with_its_other_bases_and_keeps_serv
     assert!(emptied(&own), "{message}");
     assert!(emptied(&idle), "{message}");
     assert!(!emptied(&served), "{message}");
+    assert!(!emptied(&foreign), "{message}");
     assert!(
         message.contains(&format!(
             "; removed the output bases of free slot(s) {slot};"
@@ -116,11 +124,12 @@ fn low_disk_drops_only_stale_idle_scratch_bases(claim: Claim) {
         .expect("servers")
         .push(server_for(70, &served));
     let stale = scratch_base(&host, &path, "ob_stale", MONTH);
+    let foreign = foreign_base(&fixture, &host, &path, MONTH);
     let reclaimed = reclaim_low(&pool, &host, keep);
     drop(busy);
     let message = &reclaimed.message;
     assert!(emptied(&stale), "{claim:?}: {message}");
-    for kept in [&own, &fresh, &unknown, &served] {
+    for kept in [&own, &foreign, &fresh, &unknown, &served] {
         assert!(!emptied(kept), "{claim:?}: {} {message}", kept.display());
     }
     assert!(

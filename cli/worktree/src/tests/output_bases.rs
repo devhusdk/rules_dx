@@ -1,4 +1,4 @@
-use crate::host::{Host as _, Server};
+use crate::host::{Host as _, Server, UnseenServers};
 use crate::ops;
 use crate::pool::Pool;
 use alloc::sync::Arc;
@@ -153,10 +153,16 @@ fn a_base_taken_during_the_cleanup_stays(cleanup: Cleanup, late: Late) {
     } = prepared(cleanup);
     let idle = orphan_base(&host, &roots, "a", &workspace);
     let taken = orphan_base(&host, &roots, "b", &workspace);
-    host.contained
-        .store(matches!(late, Late::HiddenServer), Ordering::SeqCst);
-    host.containers_unseen
-        .store(matches!(late, Late::VirtualMachineServer), Ordering::SeqCst);
+    *host.unseen.lock().expect("unseen") = match late {
+        Late::HiddenServer => UnseenServers::Any,
+        Late::VirtualMachineServer => UnseenServers::InLinuxContainers,
+        Late::Client
+        | Late::Container
+        | Late::ContainerServer
+        | Late::NoProcessList
+        | Late::Server
+        | Late::UnreadServer => UnseenServers::None,
+    };
     let orphan = matches!(
         cleanup,
         Cleanup::LowDiskOrphan | Cleanup::PruneOrphan | Cleanup::SweepOrphan
@@ -231,16 +237,6 @@ fn no_cleanup_touches_a_base_that_a_client_or_server_takes_meanwhile() {
             Late::UnreadServer,
             Late::VirtualMachineServer,
         ] {
-            // Why: on Windows every server writes its start time, so nothing tells the one in a container apart.
-            if cfg!(windows)
-                && matches!(late, Late::VirtualMachineServer)
-                && !matches!(
-                    cleanup,
-                    Cleanup::LowDiskOrphan | Cleanup::PruneOrphan | Cleanup::SweepOrphan
-                )
-            {
-                continue;
-            }
             a_base_taken_during_the_cleanup_stays(cleanup, late);
         }
     }
@@ -414,10 +410,15 @@ fn no_cleanup_drops_an_install_base_that_may_be_in_use() {
             let fixture = Fixture::new();
             let pool = fixture.pool();
             let (host, _home) = bazelisk_host(&fixture, "9.1.0\n");
-            host.contained
-                .store(matches!(sign, Sign::Contained), Ordering::SeqCst);
-            host.containers_unseen
-                .store(matches!(sign, Sign::VirtualMachine), Ordering::SeqCst);
+            *host.unseen.lock().expect("unseen") = match sign {
+                Sign::Contained => UnseenServers::Any,
+                Sign::VirtualMachine => UnseenServers::InLinuxContainers,
+                Sign::ContainerServer
+                | Sign::NoProcessList
+                | Sign::OpenFile
+                | Sign::Server
+                | Sign::UnreadProcess => UnseenServers::None,
+            };
             let roots = fixture.cache.join("bazel-root");
             host.roots.lock().expect("roots").push(roots.clone());
             let unused = at(host.now() - 8 * DAY);
@@ -559,12 +560,17 @@ fn an_install_base_goes_only_an_hour_after_the_last_build_that_used_it() {
 
 #[test]
 fn prune_names_the_install_bases_it_keeps_because_of_processes_it_cannot_see() {
-    for contained in [true, false] {
+    for unseen in [
+        UnseenServers::Any,
+        UnseenServers::InLinuxContainers,
+        UnseenServers::None,
+    ] {
         let fixture = Fixture::new();
         let pool = fixture.pool();
         let host = FakeHost::new();
-        host.contained.store(contained, Ordering::SeqCst);
-        host.doubtful.store(!contained, Ordering::SeqCst);
+        *host.unseen.lock().expect("unseen") = unseen;
+        host.doubtful
+            .store(unseen == UnseenServers::None, Ordering::SeqCst);
         let roots = fixture.cache.join("bazel-root");
         host.roots.lock().expect("roots").push(roots.clone());
         let idle = install_base(&roots, "idle");
@@ -577,29 +583,23 @@ fn prune_names_the_install_bases_it_keeps_because_of_processes_it_cannot_see() {
         let plan = ops::prune_plan(&pool, &host, ops::Trigger::OnDemand).expect("plan");
         let kept: Vec<PathBuf> = plan.kept_bases.into_iter().map(|base| base.dir).collect();
         let planned: Vec<PathBuf> = plan.bases.into_iter().map(|base| base.dir).collect();
-        assert_eq!(
-            (kept, planned),
-            (vec![idle], Vec::new()),
-            "contained: {contained}"
-        );
+        assert_eq!((kept, planned), (vec![idle], Vec::new()), "{unseen:?}");
     }
 }
 
 #[test]
 fn the_base_of_a_crashed_server_goes_only_where_dx_sees_the_host() {
-    for (contained, containers_unseen, crashed, goes) in [
-        (false, false, true, true),
-        (true, false, true, false),
-        (true, false, false, true),
-        (false, true, true, false),
-        (false, true, false, true),
+    for (unseen, crashed, goes) in [
+        (UnseenServers::None, true, true),
+        (UnseenServers::Any, true, false),
+        (UnseenServers::Any, false, true),
+        (UnseenServers::InLinuxContainers, true, false),
+        (UnseenServers::InLinuxContainers, false, true),
     ] {
         let fixture = Fixture::new();
         let pool = fixture.pool();
         let host = FakeHost::new();
-        host.contained.store(contained, Ordering::SeqCst);
-        host.containers_unseen
-            .store(containers_unseen, Ordering::SeqCst);
+        *host.unseen.lock().expect("unseen") = unseen;
         let roots = fixture.cache.join("bazel-root");
         host.roots.lock().expect("roots").push(roots.clone());
         let base = orphan_base(&host, &roots, "a", &fixture.cache.join("gone"));
@@ -607,9 +607,7 @@ fn the_base_of_a_crashed_server_goes_only_where_dx_sees_the_host() {
             name_a_server(&base);
         }
         let pruned = ops::prune(&pool, &host, true, false, None).expect("prune");
-        let case = format!(
-            "contained: {contained}, containers unseen: {containers_unseen}, crashed: {crashed}"
-        );
+        let case = format!("{unseen:?}, crashed: {crashed}");
         assert_eq!(emptied(&base), goes, "{case}");
         let told: Vec<&str> = pruned
             .plan

@@ -42,8 +42,8 @@ mod system_tests;
 pub(crate) use self::downloads::{download_stores, download_used, scan_downloads};
 pub use self::output_bases::has_output_base;
 pub(crate) use self::output_bases::{
-    aside_path, find_output_bases, has_owner, install_name, is_aside, linked_output_bases,
-    scan_install_bases, scan_output_bases,
+    aside_path, find_output_bases, has_owner, install_name, is_aside, is_install,
+    linked_output_bases, scan_install_bases, scan_output_bases,
 };
 pub use self::paths::same_path;
 pub(crate) use self::paths::{is_gone, path_key, resolved};
@@ -136,6 +136,7 @@ pub trait Host: Sync {
 
     fn disk_cache(&self) -> Option<PathBuf>;
     fn disk_space(&self, path: &Path) -> Option<DiskSpace>;
+    fn install_roots(&self, servers: &[Server]) -> Vec<PathBuf>;
     fn interrupted(&self) -> Option<i32>;
     #[inline]
     fn linger_wait(&self) -> Duration {
@@ -162,8 +163,6 @@ pub trait Host: Sync {
     #[must_use]
     fn remove_tree(&self, path: &Path) -> bool;
     fn repository_caches(&self, workspaces: &[PathBuf]) -> Vec<PathBuf>;
-    fn sees_containers(&self) -> bool;
-    fn sees_host_processes(&self) -> bool;
     fn server_footprint(&self, server: &Server) -> u64;
     fn server_idle(&self, server: &Server) -> Option<bool>;
     fn server_last_used(&self, server: &Server) -> Option<u64>;
@@ -175,6 +174,15 @@ pub trait Host: Sync {
     fn servers_known(&self) -> bool;
     fn shutdown_server(&self, server: &Server) -> bool;
     fn slot_rc(&self, checkout: &Path) -> Vec<String>;
+    fn unseen_servers(&self) -> UnseenServers;
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum UnseenServers {
+    Any,
+    InLinuxContainers,
+    None,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

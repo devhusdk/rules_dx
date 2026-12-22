@@ -166,10 +166,9 @@ OVERRIDES = json.decode("""[
     "opt_in": true,
     "patch_strip": 1,
     "patches": [
-      "rules_m4/repo_contents_cache.patch",
       "rules_m4/void_pure_attribute.patch"
     ],
-    "version": "0.3.1"
+    "version": "0.3.2"
   },
   {
     "name": "rules_go",

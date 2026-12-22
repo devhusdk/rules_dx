@@ -9,7 +9,7 @@ load("//zig/private/quality:zig.bzl", "real_zig_lint_aspect", _ZIG_MEMBER = "MEM
 load(":families/core.bzl", "real_biome_format_aspect", "real_biome_lint_aspect", "real_docstrfmt_format_aspect", "real_format_aspect", "real_lint_aspect", "real_vale_lint_aspect", _BIOME_MEMBER = "BIOME_MEMBER", _CORE_MEMBER = "MEMBER", _DOCSTRFMT_MEMBER = "DOCSTRFMT_MEMBER", _VALE_MEMBER = "VALE_MEMBER")
 load(":families/text.bzl", "real_text_lint_aspect", _TEXT_MEMBER = "MEMBER")
 load(":families/yaml.bzl", _YAML_ALL = "MEMBER", _YAML_HOOKS = "HOOKS")
-load(":real_core.bzl", "RealClassInfo", "real_bundle_error", "real_classify_aspect", "real_config", "real_config_flag", "real_jvm_entry", "real_make_bundle_aspect", "real_member", "real_merged_config", "real_merged_toolchains", "real_tool_table_error")
+load(":real_core.bzl", "RealClassInfo", "real_bundle_error", "real_classify_aspect", "real_config", "real_jvm_entry", "real_make_bundle_aspect", "real_member", "real_merged_config", "real_merged_toolchains", "real_tool_table_error")
 
 visibility(["//core/quality/..."])
 
@@ -37,7 +37,6 @@ def _trivy_cfg(family, resources = "light"):
         "flag": "trivy",
         "capabilities": ["lint"],
         "classes": [family],
-        "config": real_config_flag("//config:config_trivy_config"),
         "kind": "file",
         "resources": resources,
         "shard": family,

@@ -3,7 +3,7 @@
 load("//core/quality:family_hooks.bzl", "stage")
 load("//core/quality:policy.bzl", "QualityPolicyInfo")
 load("//core/quality:quality_tool.bzl", "quality_tool_single_file")
-load("//core/quality:real_core.bzl", "real_config", "real_config_flag", "real_context", "real_make_aspect", "real_member", "real_resolve_list")
+load("//core/quality:real_core.bzl", "real_config", "real_context", "real_make_aspect", "real_member", "real_resolve_list")
 load("//core/quality:sources.bzl", "QualityToolsInfo")
 load("//core/quality/private:native_config_impl.bzl", "DxNativeConfigInfo", "bound_config_targets")
 
@@ -16,33 +16,28 @@ TOOLS = {
         "shard": "core",
     },
     "biome": {
-        "config": real_config_flag("//config:config_biome"),
         "kind": "file",
         "resources": "tiny",
         "shard": "biome",
     },
     "buildifier": {
-        "config": real_config_flag("//config:config_buildifier"),
         "kind": "file",
         "resources": "tiny",
         "shard": "core",
     },
     "docstrfmt": {
         "capabilities": ["format"],
-        "config": real_config_flag("//config:config_docstrfmt"),
         "kind": "executable",
         "resources": "light",
         "shard": "docstrfmt",
     },
     "lychee": {
         "capabilities": ["lint"],
-        "config": real_config_flag("//config:config_lychee"),
         "kind": "file",
         "resources": "light",
         "shard": "core",
     },
     "markdown_check": {
-        "config": real_config_flag("//config:config_markdown_check"),
         "kind": "file",
         "resources": "light",
         "shard": "core",
@@ -53,25 +48,21 @@ TOOLS = {
         "shard": "core",
     },
     "taplo": {
-        "config": real_config_flag("//config:config_taplo"),
         "kind": "file",
         "resources": "tiny",
         "shard": "core",
     },
     "tombi": {
-        "config": real_config_flag("//config:config_tombi"),
         "kind": "file",
         "resources": "tiny",
         "shard": "core",
     },
     "vale": {
-        "config": real_config_flag("//config:config_vale"),
         "kind": "file",
         "resources": "light",
         "shard": "vale",
     },
     "zizmor": {
-        "config": real_config_flag("//config:config_zizmor"),
         "kind": "file",
         "resources": "light",
         "shard": "core",

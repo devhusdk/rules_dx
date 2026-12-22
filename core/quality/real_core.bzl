@@ -139,10 +139,6 @@ def _real_tool_launch(cfg, target, ctx, stage_tools, delegated, has_toolchain, w
             env[tool] = pairs
     return struct(binaries = binaries, extra = extra, run_tools = run_tools, env = env, hosted = hosted)
 
-def real_config_flag(label):
-    """A tool table's config entry: the flag's label, and the attr that reads it."""
-    return struct(label = label, attr = attr.label(default = label))
-
 def real_tool_table_shape_error(table, toolchain_files = []):
     """Returns the first broken shape rule in a real tool table, else an empty string."""
     for tool in sorted(table.keys()):
@@ -160,10 +156,6 @@ def real_tool_table_shape_error(table, toolchain_files = []):
             return prefix + "names unknown kind '" + str(kind) + "'"
         if kind not in _FLAG_KINDS and "flag" in spec:
             return prefix + "must not set a flag for kind '" + kind + "'"
-        if takes_config(tool) != ("config" in spec):
-            return prefix + ("needs a config attr naming its //config:config_<tool> flag" if takes_config(tool) else "reads no native config and must not set a config attr")
-        if "config" in spec and spec["config"].label != "//config:config_" + CONFIG_TOOL_ALIASES.get(tool, tool):
-            return prefix + "names config flag '" + str(spec["config"].label) + "', not //config:config_" + CONFIG_TOOL_ALIASES.get(tool, tool)
         if kind == "setting" and ("fallback" in spec) == ("target_tool" in spec):
             return prefix + "needs exactly one of fallback or target_tool"
         if kind not in ["setting", "file"] and "fallback" in spec:
@@ -426,9 +418,9 @@ def _real_attrs_for(table, tools):
         for tool in tools
         if table[tool]["kind"] in _FLAG_KINDS
     } | {
-        "_" + tool + "_config": table[tool]["config"].attr
+        "_" + tool + "_config": attr.label(default = "//config:config_" + CONFIG_TOOL_ALIASES.get(tool, tool))
         for tool in tools
-        if "config" in table[tool]
+        if takes_config(tool)
     }
 
 def real_resolve_list(files, extensions = [], map_each = None, strip_roots = None):
@@ -597,18 +589,14 @@ _FAMILY_TOOL_FIELDS = ["classes", "shard"]
 
 def _shared_tool_row(spec):
     """The part of a tool row every family that wires the tool must agree on."""
-    row = {key: value for key, value in spec.items() if key not in _FAMILY_TOOL_FIELDS}
-    if "config" in row:
-        row["config"] = row["config"].label
-    return row
+    return {key: value for key, value in spec.items() if key not in _FAMILY_TOOL_FIELDS}
 
 def _merged_tool(rows):
     """Returns (row, error): one tool's family rows as one row, with the union of their classes."""
-    shared = _shared_tool_row(rows[0])
+    merged = _shared_tool_row(rows[0])
     for spec in rows[1:]:
-        if _shared_tool_row(spec) != shared:
+        if _shared_tool_row(spec) != merged:
             return (None, "differs between families outside classes and shard")
-    merged = {key: value for key, value in rows[0].items() if key not in _FAMILY_TOOL_FIELDS}
     if all(["classes" in spec for spec in rows]):
         merged["classes"] = sorted({class_id: True for spec in rows for class_id in spec["classes"]}.keys())
     return (merged, "")

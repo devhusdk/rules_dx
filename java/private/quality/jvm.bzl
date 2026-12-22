@@ -33,8 +33,7 @@ TOOLS = {
         "resources": "jvm_lint",
     },
     "pkl_lsp": {
-        "extra": "runfiles",
-        "kind": "executable",
+        "kind": "file",
         "resources": "jvm_lint",
         "shard": "pkl",
     },

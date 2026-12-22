@@ -129,6 +129,12 @@ fn without_scratch_roots(text: &str, roots: &[String]) -> String {
 }
 
 #[inline]
+#[must_use]
+pub fn parse_cli(args: &[String]) -> i32 {
+    quality_worker::main_with("quality_parse", parse_args, args)
+}
+
+#[inline]
 pub fn parse_args(args: &[String]) -> Result<(), String> {
     let scratch_parent = env::temp_dir();
     for flags in entry::flag_groups(args, &["--output", "--capture", "--parse-plan", "--shard"])? {

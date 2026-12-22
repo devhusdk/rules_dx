@@ -806,7 +806,10 @@ fn run() -> Result<(), HarnessError> {
         path: display(&paths.params),
         detail: error.to_string(),
     })?;
-    let argv = [format!("@{}", display(&paths.params))];
+    let argv = [
+        "quality_runner".to_owned(),
+        format!("@{}", display(&paths.params)),
+    ];
     let runner_out = run_child(&plan.runner, &argv, "runner")?;
     if manifest_ref.runner_failure {
         if runner_out.status.starts_with("exit 0") {

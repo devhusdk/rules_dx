@@ -41,16 +41,12 @@ mod tests {
                 "android/private/platforms/validate.bzl",
                 "android/private/sdk/archives.bzl",
                 "android/private/sdk/repos.bzl",
-                "core/cell_archive.bzl",
                 "core/cells.bzl",
-                "core/ghcr.bzl",
                 "core/host.bzl",
                 "core/modules/platform_keys.bzl",
                 "core/modules/platforms.bzl",
                 "core/platform_table.bzl",
                 "core/pins/dx_android.bzl",
-                "core/private/toolchain_target.bzl",
-                "core/toolchain_hub.bzl",
             ],
         ),
         (
@@ -236,10 +232,6 @@ mod tests {
         (
             "core/quality/families/avro.bzl",
             "avro/private/providers.bzl",
-        ),
-        (
-            "core/quality/families/capnproto.bzl",
-            "capnproto/private/providers.bzl",
         ),
         (
             "core/quality/families/flatbuffers.bzl",

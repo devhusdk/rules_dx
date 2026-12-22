@@ -1,12 +1,18 @@
 use super::wiring::manifest_of;
 use super::*;
-use crate::exec::test_support::*;
+use crate::test_support::Harness;
 use alloc::collections::BTreeSet;
 use core::cell::RefCell;
 use core::fmt::Write as _;
 use dx_adopt::dependency_sets::Ecosystem;
 use dx_adopt::preflight::RULES_DX_DEPS;
 use dx_adopt::user_patches;
+use dx_cli_testing::{
+    FakeRunner, bazel_argv, change_effects, dx_notes, event, event_codes, events_of_kind,
+    finished_event, generated_files, intended_create, intended_ignored, intended_modify,
+    intended_witness, intended_witness_failed, intended_witness_with_result, invocation,
+    json_events, plan_summaries, refused_change, stderr_diagnostics,
+};
 use dx_plan::resolve::QueryResult;
 use dx_testing::cli;
 use dx_update::backend;

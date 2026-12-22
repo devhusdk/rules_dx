@@ -21,11 +21,9 @@ rust_test(
         "lock_pull_request.sh",
         "missing_labels.sh",
         "unlabelled_issues.sh",
-        "//tools/ci/producers:blocker_refs",
     ],
     env = {
         "DX_BLOCKED_ISSUES_SH": "$(rootpath blocked_issues.sh)",
-        "DX_BLOCKER_REFS": "$(rootpath //tools/ci/producers:blocker_refs)",
         "DX_LOCK_PULL_REQUEST_SH": "$(rootpath lock_pull_request.sh)",
         "DX_MISSING_LABELS_SH": "$(rootpath missing_labels.sh)",
         "DX_UNLABELLED_ISSUES_SH": "$(rootpath unlabelled_issues.sh)",

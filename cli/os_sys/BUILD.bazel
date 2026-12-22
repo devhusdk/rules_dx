@@ -69,9 +69,10 @@ rust_test(
     ) + [
         "//cli/os_sys_core:dx_os_sys_core",
         "//cli/test_scratch:dx_test_scratch",
+        "//cli/test_wait:dx_test_wait",
     ] + on_windows(
         ["//core/quality/tool_sys:dx_tool_sys"],
-        ["//cli/test_wait:dx_test_wait"],
+        [],
     ),
 )
 

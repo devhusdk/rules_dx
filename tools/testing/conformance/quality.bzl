@@ -1,13 +1,12 @@
 """Generated from every <lang>/lang.json by //core/modules:lang_projections; refresh with `bazel run //core/modules:update_lang_projections`."""
 
 load("//ansible/private/quality:ansible.bzl", "real_ansible_format_aspect", "real_ansible_lint_aspect")
+load("//avro/private/quality:avro.bzl", "real_avro_lint_aspect")
 load("//bicep/private/quality:bicep.bzl", "real_bicep_format_aspect", "real_bicep_lint_aspect")
 load("//capnproto/private/quality:capnproto.bzl", "real_capnp_lint_aspect")
 load("//cc/private/quality:cc.bzl", "real_cc_format_aspect", "real_cc_lint_aspect")
 load("//cloudformation/private/quality:cloudformation.bzl", "real_cloudformation_lint_aspect")
 load("//cmake/private/quality:cmake.bzl", "real_cmake_format_aspect", "real_cmake_lint_aspect")
-load("//core/quality:families/avro.bzl", "real_avro_lint_aspect")
-load("//core/quality:families/flatbuffers.bzl", "real_flatbuffers_lint_aspect")
 load("//core/quality:families/protobuf.bzl", "real_protobuf_format_aspect", "real_protobuf_lint_aspect")
 load("//core/quality:families/thrift.bzl", "real_thrift_lint_aspect")
 load("//core/quality/testdata:config_subject.bzl", "config_subject_rule")
@@ -16,6 +15,7 @@ load("//dart/private/quality:dart.bzl", "real_dart_format_aspect", "real_dart_li
 load("//dockerfile/private/quality:dockerfile.bzl", "real_dockerfile_lint_aspect")
 load("//dotnet/private/quality:dotnet.bzl", "real_dotnet_format_aspect", "real_dotnet_lint_aspect")
 load("//erlang/private/quality:beam.bzl", "real_elixir_format_aspect", "real_elixir_lint_aspect", "real_erlang_format_aspect", "real_erlang_lint_aspect")
+load("//flatbuffers/private/quality:flatbuffers.bzl", "real_flatbuffers_lint_aspect")
 load("//fortran/private/quality:fortran.bzl", "real_fortran_lint_aspect")
 load("//go/private/quality:go.bzl", "real_go_format_aspect", "real_go_lint_aspect")
 load("//haskell/private/quality:haskell.bzl", "real_haskell_format_aspect", "real_haskell_lint_aspect")

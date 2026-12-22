@@ -2,11 +2,10 @@ load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load(":toolchain_tests.bzl", "grpc_java_toolchain_tests")
 
-exports_files([
-    "prebuilt_plugin.patch",
-    "proto_lang_toolchain.patch",
-    "register_toolchains_dev.patch",
-])
+exports_files(glob(
+    ["*.patch"],
+    allow_empty = True,
+))
 
 real_source_target(
     name = "corpus_starlark",

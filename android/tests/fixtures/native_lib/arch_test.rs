@@ -1,6 +1,6 @@
 #[cfg(test)]
 mod tests {
-    use dx_testing::package::elf_facts;
+    use dx_testing_artifacts::package::elf_facts;
 
     fn assert_android_library(library: &str, machine: &str) {
         let elf = elf_facts(&dx_testing::read_bytes(&dx_testing::env_file(library)));

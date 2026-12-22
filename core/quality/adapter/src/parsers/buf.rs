@@ -35,48 +35,6 @@ fn posix_directories(kind: &str, message: String) -> String {
     }
 }
 
-fn record_positions(
-    record: &BufRecord,
-    trimmed: &str,
-) -> Result<(u64, u64, Option<TextPosition>), ParseError> {
-    let (start_line, start_column) = match (record.start_line, record.start_column) {
-        (Some(line), Some(column)) => {
-            if line == 0 || column == 0 {
-                return Err(ParseError::Shape {
-                    detail: format!("malformed start: {trimmed}"),
-                    tool: TOOL,
-                });
-            }
-            (line, column)
-        }
-        _ => {
-            return Err(ParseError::Shape {
-                detail: format!("missing start: {trimmed}"),
-                tool: TOOL,
-            });
-        }
-    };
-    let end = match (record.end_line, record.end_column) {
-        (Some(line), Some(column)) => {
-            if line == 0 || column == 0 {
-                return Err(ParseError::Shape {
-                    detail: format!("malformed end: {trimmed}"),
-                    tool: TOOL,
-                });
-            }
-            Some(TextPosition { column, line })
-        }
-        (None, None) => None,
-        _ => {
-            return Err(ParseError::Shape {
-                detail: format!("partial end: {trimmed}"),
-                tool: TOOL,
-            });
-        }
-    };
-    Ok((start_line, start_column, end))
-}
-
 fn read_records(stdout: &[u8], code: Option<i32>) -> Result<Vec<(&str, BufRecord)>, ParseError> {
     let shape = |detail| ParseError::Shape { detail, tool: TOOL };
     let text = core::str::from_utf8(stdout).map_err(|err| shape(err.to_string()))?;
@@ -157,16 +115,13 @@ fn convert(
     let mut findings = Vec::new();
     let mut broken = Vec::new();
     for (trimmed, record) in records {
-        let (start_line, start_column, end) = record_positions(&record, trimmed)?;
+        let start = TextPosition::reported(record.start_line, record.start_column);
         let path = record.path.as_ref().ok_or_else(|| ParseError::Shape {
             detail: format!("missing path: {trimmed}"),
             tool: TOOL,
         })?;
         if let Some(shown) = import_name(path, files, context) {
-            broken.push(format!(
-                "{shown}:{start_line}:{start_column}: {}",
-                record.message
-            ));
+            broken.push(format!("{}: {}", start.shown_in(shown), record.message));
             continue;
         }
         let checked = known(TOOL, files, path)?;
@@ -182,11 +137,8 @@ fn convert(
                 rule_id: record.kind,
                 message,
                 severity: ToolSeverity::Error,
-                start: TextPosition {
-                    line: start_line,
-                    column: start_column,
-                },
-                end,
+                start,
+                end: Some(TextPosition::reported(record.end_line, record.end_column)),
                 suggestions: Vec::new(),
                 encoding: ColumnEncoding::ScalarsTabs { width: 8 },
                 related: Vec::new(),
@@ -413,6 +365,15 @@ mod tests {
         let text = broken_err.to_string();
         assert!(text.contains("item/v1/item.proto:5:19"), "{text}");
         assert!(!text.contains("/s/"), "{text}");
+        let unplaced = BROKEN.replace(r#""start_line": 5, "start_column": 19, "#, "");
+        let unplaced_err = parse_buf_lint(unplaced.as_bytes(), Some(100i32), &files, &context)
+            .expect_err("broken import");
+        assert!(
+            unplaced_err
+                .to_string()
+                .contains("item/v1/item.proto: syntax error"),
+            "{unplaced_err}"
+        );
         let twice = format!("{BROKEN}{BROKEN}");
         let twice_err = parse_buf_lint(twice.as_bytes(), Some(100i32), &files, &context)
             .expect_err("broken import");

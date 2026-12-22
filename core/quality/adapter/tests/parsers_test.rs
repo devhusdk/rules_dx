@@ -15,6 +15,7 @@ mod tests {
         terraform, terraform_validate, tflint, thrift, topiary, trivy_config, trivy_image_config,
         weeder, zanuda, zig_ast_check, zig_compile, zig_fmt, zizmor,
     };
+    use quality_adapter::{PlaceError, place_finding};
     use quality_finding::ColumnEncoding;
     use quality_finding::common::{FileFinding, ParseError};
     use quality_parsers_markup::{
@@ -298,6 +299,40 @@ mod tests {
                 panic!("{message}");
             };
             assert!(detail.contains("missing class"), "{tool}: {detail}");
+        }
+    }
+
+    #[test]
+    fn a_range_that_ends_before_it_starts_is_an_error() {
+        let range = r#""range":{"filename":"a.tf","start":{"line":3,"column":5},"end":{"line":3,"column":2}}"#;
+        let tflint_report = format!(
+            r#"{{"issues":[{{"rule":{{"name":"r","severity":"warning"}},"message":"m",{range}}}],"errors":[]}}"#
+        );
+        let validate_report = format!(
+            r#"{{"format_version":"1.0","valid":false,"error_count":1,"warning_count":0,"diagnostics":[{{"severity":"error","summary":"m","detail":"",{range}}}]}}"#
+        );
+        let deadnix_report = br#"{"file":"a.tf","results":[{"line":3,"column":5,"endColumn":2,"message":"Unused let binding: a"}]}"#;
+        let trivy_report = br#"{"Results":[{"Target":"a.tf","Misconfigurations":[{"ID":"X","Title":"m","Severity":"LOW","CauseMetadata":{"StartLine":3,"EndLine":2}}]}]}"#;
+        let files = ["a.tf"];
+        for parsed in [
+            tflint::parse_tflint(tflint_report.as_bytes(), Some(2i32), &files),
+            terraform_validate::parse_terraform_validate(
+                validate_report.as_bytes(),
+                Some(1i32),
+                Path::new(""),
+                &files,
+            ),
+            deadnix::parse_deadnix(deadnix_report, b"", Some(1i32), &files),
+            trivy_config::parse_trivy_source(trivy_report, b"", Some(0i32), "a.tf"),
+        ] {
+            let findings = parsed.expect("parsed");
+            let finding = &findings.first().expect("a finding").finding;
+            assert_eq!(
+                place_finding(finding, "a.tf", "one\ntwo\nthree\n").expect_err("inverted"),
+                PlaceError::InvertedRange,
+                "{}",
+                finding.tool_id
+            );
         }
     }
 

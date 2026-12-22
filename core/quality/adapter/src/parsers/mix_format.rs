@@ -81,7 +81,7 @@ fn syntax_error(file: &str, reported: &str, rest: &[(bool, String)]) -> FileFind
         .find(|line| line.starts_with("** ("));
     let (line, column) = header
         .and_then(|header| position(header, reported))
-        .unwrap_or((1, 1));
+        .unwrap_or((0, 0));
     let message = rest
         .iter()
         .take_while(|pair| !pair.1.starts_with(FAILED_PREFIX))
@@ -105,7 +105,7 @@ fn position(header: &str, reported: &str) -> Option<(u64, u64)> {
     let at = header.rfind(&marker)?;
     let mut parts = header.get(at + marker.len()..)?.split(':');
     let line = parts.next()?.parse().ok()?;
-    let column = parts.next().and_then(|part| part.parse().ok()).unwrap_or(1);
+    let column = parts.next().and_then(|part| part.parse().ok()).unwrap_or(0);
     Some((line, column))
 }
 
@@ -211,10 +211,7 @@ mod tests {
             headless_findings[0].finding.message,
             "could not parse the file"
         );
-        assert_eq!(
-            headless_findings[0].finding.start,
-            TextPosition { line: 1, column: 1 }
-        );
+        assert_eq!(headless_findings[0].finding.start, TextPosition::FILE);
     }
 
     #[test]

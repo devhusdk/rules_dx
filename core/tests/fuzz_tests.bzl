@@ -31,6 +31,6 @@ def fuzz_binary_tests(name):
     """Declares the dx_fuzz_binary_select platform tests."""
     stub_target(name = name + "_stub", testonly = True)
     dx_fuzz_binary_select(name = name + "_subject", binary = ":" + name + "_stub")
-    _windows_test(name = name + "_windows_test", target_under_test = ":" + name + "_subject", want_asan = False, want_fuzzer = False)
-    _linux_test(name = name + "_linux_test", target_under_test = ":" + name + "_subject", want_asan = True, want_fuzzer = True)
+    _windows_test(name = name + "_windows_test", size = "small", target_under_test = ":" + name + "_subject", want_asan = False, want_fuzzer = False)
+    _linux_test(name = name + "_linux_test", size = "small", target_under_test = ":" + name + "_subject", want_asan = True, want_fuzzer = True)
     native.test_suite(name = name, tests = [":" + name + "_windows_test", ":" + name + "_linux_test"])

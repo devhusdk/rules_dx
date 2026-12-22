@@ -176,7 +176,7 @@ The workflows write a credential helper that reads the key from the environment 
 
 - compression, timeouts, retries and local fallback
 - no circuit breaker
-- all CPUs, `--jobs=256`, `--loading_phase_threads=32` and `--remote_max_connections=256`
+- all CPUs, `--jobs=256` and `--remote_max_connections=256`
 - an up-to-date `MODULE.bazel.lock`
 - no uploads from pull requests
 

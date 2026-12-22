@@ -267,7 +267,7 @@ const TELEMETRY_FLAGS: [Flag; 1] = [(
     "Opt out of aspect_tools_telemetry usage reports.",
 )];
 
-const RESOURCE_FLAGS: [Flag; 28] = [
+const RESOURCE_FLAGS: [Flag; 29] = [
     (
         "startup --host_jvm_args=-XX:MaxHeapFreeRatio=30",
         "Let the Bazel server return unused heap to the system sooner.",
@@ -295,6 +295,10 @@ const RESOURCE_FLAGS: [Flag; 28] = [
     (
         "startup --host_jvm_args=-XX:MaxRAMPercentage=50",
         "Cap the Bazel server heap at half of host memory.",
+    ),
+    (
+        "startup --host_jvm_args=-Djdk.virtualThreadScheduler.parallelism=64",
+        "Run the virtual threads of the Bazel server on 64 threads, not one per CPU; an archive extraction holds one until it ends.",
     ),
     (
         "common --local_resources=memory=HOST_RAM*.25",
@@ -863,18 +867,18 @@ mod tests {
     }
 
     #[test]
-    fn a_run_outside_ci_fetches_as_many_repositories_as_it_may_download_files() {
+    fn the_server_has_a_thread_for_every_extraction_and_download() {
         let flags = rendered_flag_lines(&render("my_dx"));
-        let count = |prefix: &str| {
+        let number = |option: &str| {
             flags
                 .iter()
-                .find_map(|line| line.strip_prefix(prefix))
-                .and_then(|count| count.parse::<u32>().ok())
-                .unwrap_or_else(|| panic!("the preset sets no number for {prefix}"))
+                .find_map(|line| line.split_once(option))
+                .and_then(|(_, value)| value.parse::<u32>().ok())
+                .unwrap_or_else(|| panic!("the preset sets no number for {option}"))
         };
-        assert_eq!(
-            count("common --loading_phase_threads="),
-            count("common --http_max_parallel_downloads=")
+        assert!(
+            number("-Djdk.virtualThreadScheduler.parallelism=")
+                >= number("--loading_phase_threads=") + number("--http_max_parallel_downloads=")
         );
     }
 

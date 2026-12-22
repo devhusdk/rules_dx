@@ -5,7 +5,11 @@ use crate::config::Config;
 use crate::layout::{OUTPUT_ROOTS, REPOSITORY_CACHE, USER_ROOT, reset};
 use crate::processes::{alive, kill_servers_in_workspaces, servers_in_workspaces};
 use crate::server::Server;
+#[cfg(target_os = "linux")]
+use crate::testkit::outlives_its_main_thread;
 use crate::testkit::{bazel_wrapper_runfile, config, probe, recorder, stand_in, stop};
+#[cfg(target_os = "linux")]
+use core::time::Duration;
 use dx_path::host::Os;
 use std::env;
 use std::fs;
@@ -211,6 +215,23 @@ fn shutdown_stops_a_server_outside_the_pinned_output_root() {
     assert_eq!(server.shutdown(), Vec::<u32>::new());
     drop(stray.wait());
     assert!(!alive(pid));
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn shutdown_returns_only_after_every_thread_of_the_server_exits() {
+    let dir = dx_test_scratch::tempdir("nested-linger-");
+    let (bazel, log) = recorder(dir.path());
+    let mut server = Server::acquire(config(&dir.path().join("base"), &bazel)).expect("acquire");
+    let root = server.enter().expect("enter");
+    let mut lingering = outlives_its_main_thread(&root);
+    let pid = lingering.id();
+    assert_eq!(server.servers(), vec![pid]);
+    assert_eq!(server.shutdown(), Vec::<u32>::new());
+    dx_test_wait::pid_gone(pid, Duration::ZERO).expect("the server exited");
+    drop(lingering.wait());
+    let calls = fs::read_to_string(&log).expect("log");
+    assert!(calls.trim_end().ends_with(" shutdown"), "{calls}");
 }
 
 #[test]

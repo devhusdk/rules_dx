@@ -162,8 +162,6 @@ mod tests {
                 "core/fetch.bzl",
                 "core/fetch_files.bzl",
                 "core/host.bzl",
-                "core/jammy_runtime.bzl",
-                "core/pins/dx_jammy.bzl",
             ],
         ),
         ("javascript/private/dev_hub.bzl", &[]),
@@ -251,9 +249,6 @@ mod tests {
                 "core/deb_closure.bzl",
                 "core/fetch.bzl",
                 "core/fetch_files.bzl",
-                "core/jammy_runtime.bzl",
-                "core/pins/dx_jammy.bzl",
-                "typescript/private/playwright/closure.bzl",
             ],
         ),
     ];

@@ -8,7 +8,7 @@ trap 'echo "rust-android-starter $?" >> "${evidence}/exit-codes.txt"' EXIT
 bazel build --noshow_progress //cli/cli:dx
 cp -L bazel-bin/cli/cli/dx "${RUNNER_TEMP}/dx"
 cd "${RUNNER_TEMP}"
-./dx init --apply demo-app --workspace "${RUNNER_TEMP}"
+./dx init --apply --no-generate demo-app --workspace "${RUNNER_TEMP}"
 mkdir -p demo-app/src demo-app/res/values
 cp "${sources}/activity.c" demo-app/activity.c
 cp "${sources}/src/lib.rs" demo-app/src/lib.rs

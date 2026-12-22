@@ -119,7 +119,7 @@ def _cuda_features(features):
         return features + _ALLOW_UNSUPPORTED_COMPILER + _STATIC_MSVCRT
     return list(features) + _ALLOW_UNSUPPORTED_COMPILER + _STATIC_MSVCRT
 
-_NVCC_WARNINGS = ["-Wreorder", "-Wdefault-stream-launch", "-Wmissing-launch-bounds", "-Wext-lambda-captures-this", "--display-error-number"]
+_NVCC_WARNINGS = ["-Wreorder", "-Wdefault-stream-launch", "-Wext-lambda-captures-this", "--display-error-number"]
 
 _NVCC_FLAGS = _NVCC_WARNINGS + ["--objdir-as-tempdir"]
 

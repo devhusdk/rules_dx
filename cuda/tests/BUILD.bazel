@@ -367,7 +367,6 @@ failure_test(
 _NVCC_STRICT = [
     "-Wreorder",
     "-Wdefault-stream-launch",
-    "-Wmissing-launch-bounds",
     "-Wext-lambda-captures-this",
     "--display-error-number",
 ]

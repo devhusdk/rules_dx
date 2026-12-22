@@ -4,9 +4,9 @@ load("//cli/lock:lock_tool.bzl", "lock_tool")
 
 lock_tool(
     name = "elixir_lock",
-    deps = ["//cli/digest:dx_digest"],
     test_files = {
         "MIX_GOLDEN": "testdata/mix.lock.json",
         "REBAR_GOLDEN": "testdata/rebar.lock.json",
     },
+    deps = ["//cli/digest:dx_digest"],
 )

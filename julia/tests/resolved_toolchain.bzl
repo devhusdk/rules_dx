@@ -1,5 +1,7 @@
 """Fails analysis unless the target platform resolves the source-built Julia toolchain."""
 
+visibility("private")
+
 _JULIA_TOOLCHAIN = "@rules_julia//julia:toolchain_type"
 
 def _impl(ctx):

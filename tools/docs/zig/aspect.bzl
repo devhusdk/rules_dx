@@ -5,6 +5,8 @@ load("//core/quality:sources.bzl", "language_helper_admits")
 load("//tools/docs/ir:shard.bzl", "DocsShardInfo", "docs_shard_groups")
 load("//tools/docs/zig:defs.bzl", "zig_shard_action")
 
+visibility(["//core/quality/testdata"])
+
 def _zig_docs_shard(target, ctx):
     if _ZigModuleInfo not in target or DocsShardInfo in target:
         return None

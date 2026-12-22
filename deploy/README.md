@@ -383,7 +383,7 @@ consumer_archive(
     app = ":ledger",
     min_runtime = "glibc-2.34",
     notice = "NOTICE",
-    platform = "@rules_dx//tools/platforms:linux_x86_64",
+    platforms = ["linux_x86_64"],
     resources = [":runtime"],
 )
 ```
@@ -402,11 +402,10 @@ bazel build //pkg:ledger_release //pkg:ledger_release_checksum
 - `min_runtime`: required. A non-empty requirement such as `glibc-2.34`.
 - `notice`: required. Exactly one file, stored as `NOTICE`.
 - `license_file`: optional. Exactly one file, stored as `LICENSE`.
-- `platform`: a Bazel platform, the label that names an OS and CPU. Its os
-  and cpu go into `IDENTITY.txt`. The os is `linux`, `macos` or `windows` and
-  the cpu `x86_64` or `aarch64`. Defaults to the platform you build for, so
-  it cannot disagree with `target_compatible_with`. The app and runtime are
-  not rebuilt for it.
+- `platforms`: one [platform name](../platforms/README.md) or platform label.
+  The app, runtime and resources build for it, and its os and cpu go into
+  `IDENTITY.txt`. The os is `linux`, `macos` or `windows` and the cpu
+  `x86_64` or `aarch64`. Defaults to the platform you build for.
 - `linkage`: `static` or `dynamic`. Defaults to `dynamic`.
 - `runtime`: files the app needs at run time. Each lands at the archive root
   under its own file name, mode 0644. Native libraries (`.dll`, `.dylib`,
@@ -819,9 +818,10 @@ linux_package_deploy(
 - `install_path`: where `binary` is installed. Defaults to
   `/usr/bin/<package>`.
 - `formats`: any of `deb`, `rpm` and `apk`. Defaults to `["deb", "rpm"]`.
-- `platform`: a Linux x86_64 or arm64 Bazel platform label, recorded as the
-  package architecture, `amd64` or `arm64`. Defaults to the current target
-  platform. Other operating systems fail. The binary is not rebuilt for it.
+- `platforms`: `["linux_x86_64"]` or `["linux_arm64"]`. The binary and
+  `extra_files` build for it, and it sets the package architecture, `amd64`
+  or `arm64`. Defaults to the platform you build for. Other operating systems
+  fail.
 - `package`: the package name. Defaults to `name`. When you set it, `name`
   need not be a valid package name.
 - `maintainer`: `Name <email>`. Defaults to
@@ -1239,7 +1239,7 @@ oci_image_from_binary(
 oci_deploy(
     name = "publish",
     image_tar = ":image",
-    platform = "@rules_dx//tools/platforms:linux_x86_64",
+    platforms = ["linux_x86_64"],
 )
 ```
 
@@ -1251,7 +1251,7 @@ bazel build //pkg:image
 
 With one platform, `<name>` is an `oci_image`. With several, it is an
 `oci_image_index` that builds the binary once per platform, and `oci_deploy`
-takes one `platform` of it. The macro also makes:
+takes one of its `platforms`. The macro also makes:
 
 - `<name>_load`: loads the image into a local container runtime when you
   `dx run` it. With several platforms it loads the first one.
@@ -1300,16 +1300,16 @@ load("@rules_dx//deploy:defs.bzl", "oci_deploy")
 oci_deploy(
     name = "oci_demo",
     image_tar = ":oci_demo_tar",
-    platform = "@rules_dx//tools/platforms:linux_x86_64",
+    platforms = ["linux_x86_64"],
 )
 ```
 
 - `image_tar`: required. One image: a `docker save` or OCI layout archive,
   `.tar` or `.tar.gz`, or an OCI layout directory such as a rules_oci
   `oci_image`.
-- `platform`: required. The Bazel platform label of the image,
-  `@rules_dx//tools/platforms:linux_x86_64` or `@rules_dx//tools/platforms:linux_arm64`. The
-  deploy records it as `linux/amd64` or `linux/arm64`.
+- `platforms`: required. The one platform the image is for,
+  `["linux_x86_64"]` or `["linux_arm64"]`. It picks the image to push from an
+  image index, and does not rebuild `image_tar`.
 - `image_tag`: defaults to `latest`. At most 128 characters, and it must
   not start with `.` or `-`.
 - `registry`: defaults to `ghcr.io`. It may carry a path prefix, such as

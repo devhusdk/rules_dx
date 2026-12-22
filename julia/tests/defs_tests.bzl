@@ -4,6 +4,8 @@ load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("//core:conformance.bzl", "dx_wrapper_contract_tests")
 load("//tools/testing:analysis_actions.bzl", "file_writes_named")
 
+visibility(["//julia/tests/fixtures/hello"])
+
 def _config_content(env):
     writes = file_writes_named(env, ".julia_coverage.cfg")
     return writes[0].content if writes else None

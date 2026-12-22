@@ -162,6 +162,12 @@ fn run(args: &[String]) -> Result<ExitCode, io::Error> {
             }
             Ok(ExitCode::SUCCESS)
         }
+        "cat" => {
+            for arg in args {
+                io::stdout().write_all(&fs::read(arg)?)?;
+            }
+            status(0)
+        }
         "lint-fails" => Ok(ExitCode::from(
             if args.first().is_some_and(|a| a == "lint") {
                 3

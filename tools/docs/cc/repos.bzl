@@ -1,6 +1,8 @@
 """Doxygen acquisition for C, C++ and CUDA API reference shards, pinned in tools/docs/cc/pins.json."""
 
-load("//core:toolchain_hub.bzl", "exec_alias_hub")
+load("//core:exec_alias_hub.bzl", "exec_alias_hub")
+
+visibility(["//tools/docs/support_matrix"])
 
 UNSUPPORTED_REASON = "Doxygen publishes no official build for this host"
 
@@ -39,6 +41,7 @@ def hub_files(cells):
         REPOSITORY_NAME,
         cells,
         {"binary": "//:binary", "binary_or_marker": "//:binary", "tool": "//:tool"},
+        "cc",
         alias_defaults = {"binary_or_marker": ":" + UNSUPPORTED_MARKER, "tool": ":none"},
     )
     return {

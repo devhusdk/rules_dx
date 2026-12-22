@@ -6,10 +6,10 @@ load("//cli/lock:lock_tool.bzl", "lock_tool")
 lock_tool(
     name = "bicep_lock",
     all_crate_deps = all_crate_deps,
-    deps = ["//cli/digest:dx_digest"],
     test_deps = ["//tools/testing:dx_testing"],
     test_files = {
         "GOLDEN": "testdata/golden.lock.json",
         "MANIFEST": "testdata/manifest.json",
     },
+    deps = ["//cli/digest:dx_digest"],
 )

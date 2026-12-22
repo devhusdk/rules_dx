@@ -6,10 +6,6 @@ load("//cli/lock:lock_tool.bzl", "lock_tool")
 lock_tool(
     name = "zig_lock",
     all_crate_deps = all_crate_deps,
-    deps = [
-        "//cli/archive:dx_archive",
-        "//cli/digest:dx_digest",
-    ],
     test_deps = [
         "//cli/archive:dx_archive_testing",
         "//tools/testing:dx_testing",
@@ -22,4 +18,8 @@ lock_tool(
         "MINI_XZ": "testdata/mini.tar.xz",
         "MINI_ZST": "testdata/mini.tar.zst",
     },
+    deps = [
+        "//cli/archive:dx_archive",
+        "//cli/digest:dx_digest",
+    ],
 )

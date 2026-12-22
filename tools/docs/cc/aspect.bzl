@@ -5,6 +5,8 @@ load("//core/quality:sources.bzl", "language_helper_admits")
 load("//tools/docs/cc:defs.bzl", "cc_shard_action", "doxygen_available")
 load("//tools/docs/ir:shard.bzl", "DocsShardInfo", "docs_shard_groups")
 
+visibility(["//core/quality/testdata"])
+
 _CC_DOCS_TOOLCHAIN = "@bazel_tools//tools/cpp:toolchain_type"
 
 def _cc_docs_shard(target, ctx):

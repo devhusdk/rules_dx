@@ -57,11 +57,7 @@ def _cover_dir_flags(ctx, apps):
     return flags
 
 def erlang_test_launcher(ctx, mode, flags, files, apps, runfiles = []):
-    """Returns the DefaultInfo of a test that runs the test runner in `mode` with `flags` and `apps` on ERL_LIBS.
-
-    Each app brings the ERL_LIBS root it links itself into once, so a test
-    registers no links of its own.
-    """
+    """Returns the DefaultInfo of a test that runs the test runner in `mode` with `flags` and `apps` on ERL_LIBS."""
     libs = erl_libs_roots(apps)
     flags = flags + ["--erl_lib=" + root for root in libs.runfiles_roots] + _cover_dir_flags(ctx, apps)
     for flag in flags:
@@ -83,6 +79,6 @@ ERLANG_TEST_ATTRS = dict(NATIVE_LAUNCHER_ATTRS, **{
     "data": attr.label_list(allow_files = True, doc = "Files the tests read at run time."),
     "deps": attr.label_list(providers = [ErlangAppInfo], doc = "Applications the tests load from ERL_LIBS."),
     "tools": attr.label_list(cfg = "target", doc = "Programs the tests run, with their runfiles."),
-    "test_env": attr.string_dict(doc = "Environment for the tests; $(location) expands to runfiles paths and $VAR to the test environment."),
+    "test_env": attr.string_dict(doc = "Environment for the tests; $(execpath) expands to runfiles paths and $VAR to the test environment."),
     "_runner": attr.label(default = Label("//erlang/private/tools:test_runner"), executable = True, cfg = "target", doc = "The escript that runs ct_run or eunit."),
 })

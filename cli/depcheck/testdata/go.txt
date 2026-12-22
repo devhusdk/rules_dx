@@ -1,0 +1,168 @@
+-- go/category/go.mod --
+-- go/category_ok/go.mod --
+module example.com/hello
+
+go 1.21
+
+require (
+	example.com/greet v1.0.0
+	example.com/testhelper v1.0.0 // depcheck:test
+)
+-- go/category/go.sum --
+-- go/category_ok/go.sum --
+example.com/greet v1.0.0 h1:fixture-hash-example-com-greet-v1.0.0
+example.com/greet v1.0.0/go.mod h1:fixture-mod-hash-example.com-greet-v1.0.0
+example.com/testhelper v1.0.0 h1:fixture-hash-example-com-testhelper-v1.0.0
+example.com/testhelper v1.0.0/go.mod h1:fixture-mod-hash-example.com-testhelper-v1.0.0
+-- go/category/hello.go --
+package hello
+
+func Hello(name string) string { return "hello " + name }
+-- go/category/hello_test.go --
+-- go/category_ok/hello_test.go --
+package hello
+
+import "testing"
+import "example.com/greet"
+import "example.com/testhelper"
+
+func TestHello(t *testing.T) { if greet.Hello("w") == "" { t.Fail() }; _ = testhelper.Check("w") }
+-- go/category_ok/hello.go --
+package hello
+
+import (
+	"example.com/greet"
+	"example.com/testhelper"
+)
+
+func Hello(name string) string {
+	return "hello " + name
+}
+-- go/exception/go.mod --
+module example.com/hello
+
+go 1.21
+
+require (
+	example.com/greet v1.0.0
+	example.com/buildplugin v0.3.0
+)
+-- go/exception/go.sum --
+example.com/greet v1.0.0 h1:fixture-hash-example-com-greet-v1.0.0
+example.com/greet v1.0.0/go.mod h1:fixture-mod-hash-example.com-greet-v1.0.0
+example.com/buildplugin v0.3.0 h1:fixture-hash-example-com-buildplugin-v0.3.0
+example.com/buildplugin v0.3.0/go.mod h1:fixture-mod-hash-example.com-buildplugin-v0.3.0
+-- go/exception/hello.go --
+-- go/ok_used/hello.go --
+-- go/platform_optional_unused/hello.go --
+-- go/stale/hello.go --
+-- go/unused/hello.go --
+package hello
+
+import "example.com/greet"
+
+func Hello(name string) string {
+	return "hello " + name
+}
+-- go/ok_used/go.mod --
+-- go/stale/go.mod --
+-- go/transitive_shared/go.mod --
+module example.com/hello
+
+go 1.21
+
+require example.com/greet v1.0.0
+-- go/ok_used/go.sum --
+example.com/greet v1.0.0 h1:fixture-hash-example-com-greet-v1.0.0
+example.com/greet v1.0.0/go.mod h1:fixture-mod-hash-example.com-greet-v1.0.0
+-- go/ok_used/main.go --
+-- go/stale/main.go --
+package main
+
+import "example.com/greet"
+
+func main() { println(greet.Hello("world")) }
+-- go/platform_optional/go.mod --
+module example.com/hello
+
+go 1.21
+
+require (
+	example.com/greet v1.0.0
+	example.com/winonly v1.0.0 // depcheck:platform
+	example.com/optionalfeat v1.0.0 // depcheck:optional
+)
+-- go/platform_optional/go.sum --
+example.com/greet v1.0.0 h1:fixture-hash-example-com-greet-v1.0.0
+example.com/greet v1.0.0/go.mod h1:fixture-mod-hash-example.com-greet-v1.0.0
+example.com/winonly v1.0.0 h1:fixture-hash-example-com-winonly-v1.0.0
+example.com/winonly v1.0.0/go.mod h1:fixture-mod-hash-example.com-winonly-v1.0.0
+example.com/optionalfeat v1.0.0 h1:fixture-hash-example-com-optionalfeat-v1.0.0
+example.com/optionalfeat v1.0.0/go.mod h1:fixture-mod-hash-example.com-optionalfeat-v1.0.0
+-- go/platform_optional/hello.go --
+package hello
+
+import (
+	"example.com/greet"
+	"example.com/optionalfeat"
+)
+
+func Hello(name string) string {
+	return "hello " + name
+}
+-- go/platform_optional/hello_windows.go --
+//go:build windows
+
+package hello
+
+import "example.com/winonly"
+
+func Platform() string { return winonly.Label() }
+-- go/platform_optional_unused/go.mod --
+module example.com/hello
+
+go 1.21
+
+require (
+	example.com/greet v1.0.0
+	example.com/winonly v1.0.0 // depcheck:platform
+)
+-- go/platform_optional_unused/go.sum --
+example.com/greet v1.0.0 h1:fixture-hash-example-com-greet-v1.0.0
+example.com/greet v1.0.0/go.mod h1:fixture-mod-hash-example.com-greet-v1.0.0
+example.com/winonly v1.0.0 h1:fixture-hash-example-com-winonly-v1.0.0
+example.com/winonly v1.0.0/go.mod h1:fixture-mod-hash-example.com-winonly-v1.0.0
+-- go/stale/go.sum --
+example.com/greet v0.9.0 h1:fixture-hash-example-com-greet-v0.9.0
+example.com/greet v0.9.0/go.mod h1:fixture-mod-hash-example.com-greet-v0.9.0
+-- go/transitive_shared/go.sum --
+example.com/greet v1.0.0 h1:fixture-hash-example-com-greet-v1.0.0
+example.com/greet v1.0.0/go.mod h1:fixture-mod-hash-example.com-greet-v1.0.0
+example.com/transitive v2.0.0 h1:fixture-hash-example-com-transitive-v2.0.0
+example.com/transitive v2.0.0/go.mod h1:fixture-mod-hash-example.com-transitive-v2.0.0
+-- go/transitive_shared/pkg_a/a.go --
+package a
+
+import "example.com/greet"
+
+func A() string { return greet.Hello("a") }
+-- go/transitive_shared/pkg_b/b.go --
+package b
+
+import "example.com/greet"
+
+func B() string { return greet.Hello("b") }
+-- go/unused/go.mod --
+module example.com/hello
+
+go 1.21
+
+require (
+	example.com/greet v1.0.0
+	example.com/unusedextra v9.0.0
+)
+-- go/unused/go.sum --
+example.com/greet v1.0.0 h1:fixture-hash-example-com-greet-v1.0.0
+example.com/greet v1.0.0/go.mod h1:fixture-mod-hash-example.com-greet-v1.0.0
+example.com/unusedextra v9.0.0 h1:fixture-hash-example-com-unusedextra-v9.0.0
+example.com/unusedextra v9.0.0/go.mod h1:fixture-mod-hash-example.com-unusedextra-v9.0.0

@@ -34,6 +34,18 @@ rust_test(
     crate = ":dx_runtime",
 )
 
+rust_test(
+    name = "dx_runtime_process_test",
+    size = "small",
+    srcs = ["process_test.rs"],
+    data = [":dx_runtime"],
+    env = {"DX_RUNTIME": "$(rootpath :dx_runtime)"},
+    deps = [
+        "//cli/test_scratch:dx_test_scratch",
+        "//tools/testing:dx_testing",
+    ],
+)
+
 real_source_target(
     name = "corpus_starlark",
     starlark_srcs = ["BUILD.bazel"],

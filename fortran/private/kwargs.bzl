@@ -1,12 +1,12 @@
 """Default attributes for the Fortran macros."""
 
-load("//core:platform_support.bzl", "compatible_with", "lang_cells", "lang_support")
+load("//core:platform_support.bzl", "compatible_with", "lang_support")
 load("//core:wrapper.bzl", "dx_language_kwargs", "dx_warnings_as_errors")
 load("//fortran/private/toolchain:pins.bzl", "FORTRAN_CELLS")
 
 visibility(["//fortran/tests"])
 
-PLATFORM_SUPPORT = lang_support("fortran", FORTRAN_CELLS, lang_cells("fortran"), "//fortran/private/toolchain", "constraints")
+PLATFORM_SUPPORT = lang_support("fortran", FORTRAN_CELLS)
 
 FORTRAN_COMPATIBLE_WITH = compatible_with(PLATFORM_SUPPORT)
 

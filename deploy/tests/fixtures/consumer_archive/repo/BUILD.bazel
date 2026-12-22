@@ -1,16 +1,22 @@
 load("@rules_cc//cc:defs.bzl", "cc_binary", "cc_library")
-load("@rules_dx//deploy:defs.bzl", "consumer_archive", "resources")
 load("@rules_dx//core:platform_key.bzl", "on_windows")
+load("@rules_dx//deploy:defs.bzl", "consumer_archive", "resources")
 
 package(default_visibility = ["//visibility:public"])
 
-exports_files(["NOTICE.txt", "banner.txt"])
+exports_files([
+    "NOTICE.txt",
+    "banner.txt",
+])
 
 cc_library(
     name = "external_greet",
     srcs = ["external_greet.cc"],
     hdrs = ["external_greet.h"],
-    copts = on_windows(["/std:c++17"], ["-std=c++17"]),
+    copts = on_windows(
+        ["/std:c++17"],
+        ["-std=c++17"],
+    ),
     includes = ["."],
     visibility = ["//visibility:public"],
 )
@@ -18,7 +24,10 @@ cc_library(
 cc_binary(
     name = "external_app",
     srcs = ["external_main.cc"],
-    copts = on_windows(["/std:c++17"], ["-std=c++17"]),
+    copts = on_windows(
+        ["/std:c++17"],
+        ["-std=c++17"],
+    ),
     visibility = ["//visibility:public"],
     deps = [":external_greet"],
 )

@@ -3,7 +3,6 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::{self, Write as _};
 use std::fs;
-use std::io::{self, Write as _};
 use std::iter::Peekable;
 use std::path::{Path, PathBuf};
 use std::str::Chars;
@@ -195,7 +194,7 @@ impl<'a> Terraform<'a> {
         best.map(|(_, version, platforms)| (version, platforms))
             .ok_or_else(|| {
                 Error::new(format!(
-                    "{source}: no release satisfies {constraint:?} for a supported platform"
+                    "no release satisfies {constraint:?} for a supported platform"
                 ))
             })
     }
@@ -698,8 +697,7 @@ fn pinned(scratch: &Scratch, state: &str) -> BTreeMap<String, String> {
 #[must_use]
 pub fn run_process(args: &[String]) -> i32 {
     let Some(hub) = dx_families::hub("terraform") else {
-        drop(writeln!(io::stderr(), "terraform has no registry entry"));
-        return 2;
+        return dx_lock::missing_hub("terraform");
     };
     let spec = Terraform::spec(hub);
     dx_lock::run_process(&spec, &Terraform::new(&Site::new(), hub), args)

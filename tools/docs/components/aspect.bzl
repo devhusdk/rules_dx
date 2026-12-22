@@ -6,6 +6,8 @@ load("//tools/docs/components:shard.bzl", "COMPONENT_LANGUAGES", "component_conf
 load("//tools/docs/ir:shard.bzl", "DocsShardInfo", "docs_shard_groups")
 load("//tools/docs/javascript:tsconfig.bzl", "js_docs_tsconfig_aspect", "js_docs_tsconfigs")
 
+visibility(["//core/quality/testdata"])
+
 def _component_docs_shard(target, ctx):
     if _JsInfo not in target or DocsShardInfo in target:
         return None

@@ -1,5 +1,7 @@
 """A subject without sources or providers whose kind the quality aspects still visit."""
 
+visibility(["//d/tests", "//rust/tests"])
+
 def _source_free_subject_impl(_ctx):
     return []
 

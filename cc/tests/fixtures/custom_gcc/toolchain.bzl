@@ -2,6 +2,8 @@
 
 load("//core:platform_key.bzl", "platform_constraints")
 
+visibility(["//core/tests/target_toolchains"])
+
 def custom_gcc_x86_64_toolchain(name, declare = native.toolchain):
     """Declares the custom GCC 16 toolchain for linux_x86_64 with declare, a toolchain macro."""
     declare(

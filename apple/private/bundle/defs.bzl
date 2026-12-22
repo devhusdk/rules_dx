@@ -3,6 +3,7 @@
 load("@rules_cc//cc/common:cc_common.bzl", "cc_common")
 load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
 load("//apple/private/provisioning:defs.bzl", "version_matches")
+load("//cc:defs.bzl", "cc_objc_library")
 load("//core:resources.bzl", "dx_heavy_resources")
 
 visibility(["//apple/private/ios", "//apple/private/macos", "//apple/private/signing", "//apple/tests", "//flutter/private"])
@@ -19,6 +20,24 @@ XCODE_CC = {
     str(Label("//cc:compiler")): "llvm",
     str(Label("//cc:target_compiler")): "",
 }
+
+_OBJC_WARNINGS = [
+    "-Wnullability-completeness",
+    "-Wnullable-to-nonnull-conversion",
+    "-Wimplicit-retain-self",
+    "-Wobjc-messaging-id",
+    "-Wdeprecated-implementations",
+]
+
+def app_objc_library(name, **kwargs):
+    """Declares the private objc_library an Apple bundle macro compiles its srcs in."""
+    cc_objc_library(
+        name = name,
+        copts = _OBJC_WARNINGS,
+        tags = ["manual"],
+        visibility = ["//visibility:private"],
+        **kwargs
+    )
 
 def display(label):
     """Returns a label as users write it in their own repository."""

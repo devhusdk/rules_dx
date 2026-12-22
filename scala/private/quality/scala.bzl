@@ -23,7 +23,7 @@ TOOLS = {
         "config": real_config_flag("//config:config_scalafix"),
         "engine": "split",
         "kind": "executable",
-        "resources": "heavy",
+        "resources": "jvm_lint",
         "shard": "scala",
     },
     "scalafmt": {
@@ -31,7 +31,7 @@ TOOLS = {
         "config": real_config_flag("//config:config_scalafmt"),
         "engine": "split",
         "kind": "file",
-        "resources": "heavy",
+        "resources": "light",
         "shard": "scala",
     },
 }

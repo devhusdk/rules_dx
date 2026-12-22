@@ -12,7 +12,7 @@ TOOLS = {
         "config": real_config_flag("//config:config_detekt"),
         "engine": "split",
         "kind": "executable",
-        "resources": "heavy",
+        "resources": "jvm_lint",
         "shard": "kotlin",
     },
     "kotlinc": {
@@ -27,7 +27,7 @@ TOOLS = {
         "capabilities": ["format"],
         "engine": "split",
         "kind": "executable",
-        "resources": "heavy",
+        "resources": "jvm_lint",
         "shard": "kotlin",
     },
 }

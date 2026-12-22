@@ -15,7 +15,7 @@ TOOLS = {
         "capabilities": ["format"],
         "engine": "split",
         "kind": "executable",
-        "resources": "heavy",
+        "resources": "jvm_lint",
         "shard": "jvm",
     },
     "javac": {

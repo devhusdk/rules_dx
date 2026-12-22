@@ -290,7 +290,7 @@ pub(super) fn check_results(tool_id: &str) -> Results {
         | "psscriptanalyzer" | "qmlformat" | "spotbugs" | "trivy_config" | "trivy_image_config"
         | "xml_check" | "zanuda" => &[0],
         "ansible_lint" | "detekt" | "dialyzer" | "jsonnet_lint" | "lychee" | "perlcritic"
-        | "stylelint" | "swiftlint" | "typos" => &[0, 2],
+        | "perltidy" | "stylelint" | "swiftlint" | "typos" => &[0, 2],
         "buf" | "sorbet" => &[0, 100],
         "erlfmt" => &[0, 1, 4],
         "cfn_lint" => &[0, 2, 4, 6, 8, 10, 12, 14],
@@ -298,7 +298,7 @@ pub(super) fn check_results(tool_id: &str) -> Results {
         "dart" => &[0, 1, 2, 3, 65],
         "fantomas" => &[0, 1, 99],
         "gersemi" => &[0, 1, 123],
-        "jsonnetfmt" | "opa" | "perltidy" | "prettier" | "remark" | "tflint" | "vale" => &[0, 1, 2],
+        "jsonnetfmt" | "opa" | "prettier" | "remark" | "tflint" | "vale" => &[0, 1, 2],
         "ormolu" => &[0, 3, 4, 5, 6, 11, 100, 102],
         "pkl" => &[0, 1, 11],
         "pmd" => &[0, 4, 5],
@@ -335,9 +335,8 @@ pub(super) fn fix_results(tool_id: &str) -> Results {
         | "rubocop" => (&[0, 1], Report::Files),
         "dart" => (&[0, 65], Report::None),
         "eslint" => (&[0, 1], Report::Json),
-        "perltidy" => (&[0, 1, 2], Report::None),
+        "perltidy" | "stylelint" => (&[0, 2], Report::None),
         "prettier" | "remark" => (&[0, 2], Report::Files),
-        "stylelint" => (&[0, 2], Report::None),
         _ => (&[], Report::None),
     };
     Results {

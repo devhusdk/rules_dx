@@ -1,6 +1,6 @@
 """The checks on the dub hub BUILD file."""
 
-load("//core/testing:defs.bzl", "expect_contains", "expect_equal", "starlark_test")
+load("//core/testing:defs.bzl", "expect_contains", "expect_equal", "load_tests")
 load("//d/private/lock:hub.bzl", "build_file")
 
 _FULL = build_file({
@@ -34,11 +34,4 @@ def _checks():
         expect_equal("the load is the d defs", _PLAIN.split("\n")[0], 'load("%s", "d_library")' % str(Label("//d:defs.bzl"))),
     ]
 
-def dub_hub_tests(name, size):
-    """Declares the test that runs the dub hub checks."""
-    starlark_test(
-        name = name,
-        mode = "load",
-        checks = _checks(),
-        size = size,
-    )
+dub_hub_tests = load_tests(_checks)

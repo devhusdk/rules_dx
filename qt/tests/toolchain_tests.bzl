@@ -6,7 +6,7 @@ load("//core:host.bzl", "host_cell_of")
 load("//core:platform_key.bzl", "platform_constraints")
 load("//core/modules:platforms.bzl", "HOST_PLATFORMS")
 load("//core/testing:build_text.bzl", "build_strings", "build_targets", "parse_build")
-load("//core/testing:defs.bzl", "expect_contains", "expect_equal", "expect_false", "expect_true", "starlark_test")
+load("//core/testing:defs.bzl", "expect_contains", "expect_equal", "expect_false", "expect_true", "load_tests")
 load("//qt/private/platforms:libc.bzl", "glibc_at_least")
 load(
     "//qt/private/toolchain:archives.bzl",
@@ -521,15 +521,6 @@ def _build_checks():
         expect_true("closure links libgcc_s", "lib/libgcc_s.so.1" in build_targets(base)["closure"].kwargs["srcs"]),
     ]
 
-def qt_metadata_tests(name, size):
-    """Declares the Qt SDK metadata test."""
-    starlark_test(
-        name = name,
-        size = size,
-        mode = "load",
-        checks = _pin_checks() + _seam_checks() + _url_checks() + _request_checks() + _build_checks() + _hardening_checks() + _consumer_checks(),
-    )
-
 _CUSTOM = [str(Label(constraint)) for constraint in ["@platforms//os:linux", "@platforms//cpu:x86_64", "//qt/private/toolchain:custom"]]
 
 def _spec(cell = "linux_x86_64"):
@@ -660,3 +651,5 @@ def _consumer_checks():
         expect_equal("an override qualifies a blocked cell", qualified_cells(windows), ["linux_arm64", "linux_x86_64", "macos_arm64", "windows_arm64", "windows_x86_64"]),
         expect_equal("a new consumer cell joins the qualified cells", active, ["custom_x86_64", "linux_arm64", "linux_x86_64", "macos_arm64", "windows_arm64", "windows_x86_64"]),
     ]
+
+qt_metadata_tests = load_tests(_pin_checks, _seam_checks, _url_checks, _request_checks, _build_checks, _hardening_checks, _consumer_checks)

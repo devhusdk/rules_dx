@@ -2,7 +2,7 @@
 
 load("//android/private/platforms:defs.bzl", "api_floor", "clang_target", "constraint_list", "cpu_for", "effective_api_level", "ndk_prebuilt_dir", "platform_label", "rust_triples", "sysroot_api_dir", "triple_for")
 load("//android/private/platforms:validate.bzl", "android_cxx_runtime_errors", "android_default_library_config", "android_library_config_errors", "android_ndk_revision_errors", "android_tuple_errors", "android_tuples")
-load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
+load("//core/testing:defs.bzl", "expect_equal", "load_tests")
 
 def _config(**kwargs):
     base = android_default_library_config("device")
@@ -85,11 +85,4 @@ def _platform_checks():
     ))
     return checks
 
-def android_platform_tests(name, size = "small"):
-    """Declares the Android native tuple inventory pin test."""
-    starlark_test(
-        name = name,
-        size = size,
-        mode = "load",
-        checks = _platform_checks(),
-    )
+android_platform_tests = load_tests(_platform_checks)

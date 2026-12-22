@@ -1,7 +1,7 @@
 """The checks on the shared lock hub."""
 
 load("//core:pins.bzl", "create_hubs", "hub_name", "lock_problems", "read_lock")
-load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
+load("//core/testing:defs.bzl", "expect_equal", "load_tests")
 
 _DIGEST = "a" * 64
 
@@ -88,11 +88,4 @@ def _checks():
         expect_equal("another set is <hub>_<dir>", hub_name("composer", "tools/web"), "composer_tools.web"),
     ]
 
-def lock_hub_tests(name, size):
-    """Declares the test that runs the lock hub checks."""
-    starlark_test(
-        name = name,
-        mode = "load",
-        checks = _checks(),
-        size = size,
-    )
+lock_hub_tests = load_tests(_checks)

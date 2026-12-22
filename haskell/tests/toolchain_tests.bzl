@@ -3,7 +3,7 @@
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts", "unittest")
 load("//core/pins:dx_haskell.bzl", "DATA")
 load("//core/testing:build_text.bzl", "build_strings", "build_targets")
-load("//core/testing:defs.bzl", "expect_equal", "expect_false", "expect_true", "starlark_test")
+load("//core/testing:defs.bzl", "expect_equal", "expect_false", "expect_true", "load_tests")
 load("//haskell/private/toolchain:hub.bzl", "alias_repository", "hub_files")
 load("//haskell/private/toolchain:lock.bzl", "pin_problems")
 load("//haskell/private/toolchain:package_db.bzl", "bindist_path", "glob_matches", "hs_library_patterns", "package_conf", "package_dirs", "package_imports")
@@ -396,14 +396,7 @@ def _checks():
         checks.append(expect_equal(name + " runs GHC in the C locale, which every host has", CELLS[name].locale, "C"))
     return checks
 
-def haskell_metadata_tests(name, size):
-    """Declares the Haskell toolchain metadata test."""
-    starlark_test(
-        name = name,
-        size = size,
-        mode = "load",
-        checks = _checks(),
-    )
+haskell_metadata_tests = load_tests(_checks)
 
 _HASKELL_TOOLCHAIN = Label("@rules_haskell//haskell:toolchain")
 

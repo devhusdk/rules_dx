@@ -3,7 +3,7 @@
 load("//core:pins.bzl", "is_sha256")
 load("//core/modules:versions.bzl", "ERROR_PRONE_JVM_FLAGS", "JVM_CHECK_HEAP_FLAGS")
 load("//core/testing:build_text.bzl", "build_strings", "build_targets", "parse_build")
-load("//core/testing:defs.bzl", "expect_contains", "expect_equal", "expect_false", "expect_true", "starlark_test")
+load("//core/testing:defs.bzl", "expect_contains", "expect_equal", "expect_false", "expect_true", "load_tests")
 load(":hub.bzl", "FROM_SOURCE", "GO_TOOLS", "PREBUILT_FLAG", "SOURCE_LABEL", "SOURCE_TOOLS", "alias_build", "consumer_build", "downloads_bzl", "dx_subcommand_build", "plan_assets", "plan_hub", "plan_jars", "plan_native_tools", "plan_python_tools", "plan_root", "python_tool_select", "read_prebuilt", "release_pins", "with_jars", "with_native_tools", "with_python_tools")
 load(":launcher.bzl", "launcher_hub")
 load(":pins.bzl", "DX_VERSION", "PINS", "SCHEMA", "URL_TEMPLATE")
@@ -512,10 +512,4 @@ def _source_mode(actual):
         return actual
     return actual.get(FROM_SOURCE, actual["//conditions:default"])
 
-def dx_prebuilt_hub_tests(name):
-    """Declares the @dx_prebuilt hub test."""
-    starlark_test(
-        name = name,
-        mode = "load",
-        checks = _checks() + _hub_checks() + _python_checks() + _launcher_checks(),
-    )
+dx_prebuilt_hub_tests = load_tests(_checks, _hub_checks, _python_checks, _launcher_checks)

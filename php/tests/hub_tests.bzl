@@ -1,7 +1,7 @@
 """The checks on the composer hub BUILD file."""
 
 load("//core:pins.bzl", "lock_problems")
-load("//core/testing:defs.bzl", "expect_contains", "expect_equal", "starlark_test")
+load("//core/testing:defs.bzl", "expect_contains", "expect_equal", "load_tests")
 load("//php/private/lock:hub.bzl", "build_file")
 load("//php/private/lock:repo.bzl", "composer_problems")
 
@@ -65,11 +65,4 @@ def _checks():
         expect_equal("the load is the php rules", _NO_DEPS.split("\n")[0], 'load("%s", "php_composer_package")' % str(Label("//php/private:php.bzl"))),
     ]
 
-def php_hub_tests(name, size):
-    """Declares the test that runs the composer hub checks."""
-    starlark_test(
-        name = name,
-        mode = "load",
-        checks = _checks() + _lock_checks(),
-        size = size,
-    )
+php_hub_tests = load_tests(_checks, _lock_checks)

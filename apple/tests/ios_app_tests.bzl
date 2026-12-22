@@ -20,7 +20,7 @@ load(
     "ios_xcframework_resource_errors",
 )
 load("//apple/private/ios:simulator.bzl", "simulator_errors")
-load("//core/testing:defs.bzl", "expect_contains", "expect_equal", "starlark_test")
+load("//core/testing:defs.bzl", "expect_contains", "expect_equal", "load_tests")
 
 def _app(**kwargs):
     base = ios_default_app(kwargs.get("environment", "simulator"))
@@ -362,11 +362,4 @@ def _app_checks():
     ))
     return checks
 
-def apple_ios_app_tests(name, size):
-    """Declares the simulator app and framework inventory pin test."""
-    starlark_test(
-        name = name,
-        size = size,
-        mode = "load",
-        checks = _app_checks(),
-    )
+apple_ios_app_tests = load_tests(_app_checks)

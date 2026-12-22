@@ -1,8 +1,10 @@
 """Shared wrapper-forwarder plumbing for language rules."""
 
+load("//cli/launcher:defs.bzl", "native_launch_descriptor_path")
 load("//core:platform.bzl", "PLATFORMS_ATTRS", "moved_platform_transition")
 load("//core:resources.bzl", "dx_test_cpu", "dx_test_execution_info", "dx_without_cpu_tags")
 load("//core:rlocation.bzl", "rlocation_path")
+load("//core:test_runner.bzl", "TEST_RUNNER_COMPATIBLE_WITH", "dx_test_runner", "dx_test_runner_error")
 load("//core/coreutils:defs.bzl", "COREUTILS_TOOLCHAIN_TYPE", "coreutils_copy")
 load("//core/exec:binary_check.bzl", "binary_check")
 load("//core/quality:pipeline.bzl", "upstream_tags")
@@ -215,10 +217,16 @@ def _dx_launched_default_info(ctx, binary_info, launcher):
     launcher_exe = launcher.files_to_run.executable
     launcher_link = ctx.actions.declare_file(ctx.label.name + ".launcher/" + dx_symlink_executable_name(ctx.label.name, launcher_exe))
     ctx.actions.symlink(output = launcher_link, target_file = launcher_exe, is_executable = True)
+    launcher_files = [launcher_link]
+    descriptor = getattr(launcher, "descriptor", None)
+    if descriptor != None:
+        descriptor_link = ctx.actions.declare_file(native_launch_descriptor_path(launcher_link.basename), sibling = launcher_link)
+        ctx.actions.symlink(output = descriptor_link, target_file = descriptor)
+        launcher_files.append(descriptor_link)
     return DefaultInfo(
         executable = launcher_link,
         files = depset([launcher_link], transitive = [binary_info.files]),
-        runfiles = binary_info.default_runfiles.merge(ctx.runfiles(files = [launcher_link]).merge(launcher.default_runfiles)),
+        runfiles = binary_info.default_runfiles.merge(ctx.runfiles(files = launcher_files).merge(launcher.default_runfiles)),
     )
 
 def dx_lcov_merger_attr():
@@ -595,6 +603,11 @@ def dx_executable_forward_rule(language, kind, spec):
 
     def _impl(ctx):
         _dx_validate(language, validate, ctx)
+        test_runner = dx_test_runner(ctx) if kind == "test" else None
+        if test_runner != None:
+            runner_error = dx_test_runner_error(ctx.attr.shard_count, ctx.configuration.coverage_enabled)
+            if runner_error:
+                fail("%s: %s" % (ctx.label, runner_error))
         upstream = dx_upstream(ctx)
         extra_runfiles = coverage_runfiles(ctx) if coverage_runfiles != None else None
         coverage = None
@@ -603,7 +616,9 @@ def dx_executable_forward_rule(language, kind, spec):
         if coverage != None and coverage.runfiles != None:
             extra_runfiles = coverage.runfiles if extra_runfiles == None else extra_runfiles.merge(coverage.runfiles)
         coverage_executable = getattr(coverage, "executable", None) if coverage != None else None
-        launcher_info = launcher(ctx) if launcher != None else None
+        launcher_info = test_runner
+        if launcher_info == None and launcher != None:
+            launcher_info = launcher(ctx)
         if launcher_info != None and coverage_executable != None:
             fail(what + ": a launcher cannot replace a coverage executable: " + str(ctx.label))
         default_info = dx_symlink_default_info(ctx, what, extra_runfiles, coverage_executable, sibling_files(ctx) if sibling_files != None else [], spec.upstream_allow_files)
@@ -625,7 +640,7 @@ def dx_executable_forward_rule(language, kind, spec):
         providers = _dx_with_run_environment(ctx, providers)
         providers = _dx_with_binary_check(ctx, providers, dx_upstream_executable(upstream, what, spec.upstream_allow_files))
         if kind == "test":
-            providers += dx_test_cpu_execution_info(ctx)
+            providers += dx_test_execution_info(ctx.attr.test_cpu, test_runner.requirements if test_runner != None else {})
         return providers
 
     attrs = _dx_forward_rule_attrs(language, spec)
@@ -781,7 +796,7 @@ def dx_wrap_upstream_kwargs(kwargs, srcs = None, upstream_visibility = None):
     return out
 
 def dx_test_forward_kwargs(kwargs, run_env = True):
-    """Returns the forwarder kwargs for one test shape, with cpu tags moved to test_cpu, without env and env_inherit when run_env is False."""
+    """Returns the forwarder kwargs for one test shape, with cpu tags moved to test_cpu, incompatible when its platforms move it to one no test runner is declared for, without env and env_inherit when run_env is False."""
     out = dx_forwarded_test_kwargs(kwargs)
     if not run_env:
         _drop_run_env(out)
@@ -792,7 +807,10 @@ def dx_test_forward_kwargs(kwargs, run_env = True):
     cpu = dx_test_cpu(kwargs.get("size", None), kwargs.get("tags", None))
     if cpu:
         out["test_cpu"] = cpu
-    return out | dx_pick_kwargs(kwargs, ("aspect_hints", "target_compatible_with")) | platforms_kwargs(kwargs.get("platforms")) | min_os_kwargs(kwargs.get("min_os"))
+    out = out | dx_pick_kwargs(kwargs, ("aspect_hints", "target_compatible_with"))
+    if kwargs.get("platforms"):
+        out = dx_append_flags(out, "target_compatible_with", TEST_RUNNER_COMPATIBLE_WITH)
+    return out | platforms_kwargs(kwargs.get("platforms")) | min_os_kwargs(kwargs.get("min_os"))
 
 def dx_wrap_binary(name, upstream_rule, forward_rule, srcs, visibility = None, upstream_kwargs = None, extra_forward_kwargs = None, quality_srcs = None, upstream_visibility = None, **kwargs):
     """Instantiates one private upstream binary plus its public forwarder."""

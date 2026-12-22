@@ -4,7 +4,7 @@ This page fixes which tests may run Bazel inside a test, and how they run.
 
 ## When
 
-- A nested test proves a claim about a consumer workspace that the main module cannot make: module resolution of a consumer, a release archive, or `dx init` plus `dx generate` on a tree with no BUILD files.
+- A nested test proves a claim about a consumer workspace that the main module cannot make: module resolution of a consumer, a release archive, `dx init` plus `dx generate` on a tree with no BUILD files, or targets that must fail to load or analyse.
 - A claim about what a rule builds is an analysis test or an in-graph fixture test.
 - A claim about what `dx` passes to Bazel is a unit test with a fake Bazel that records the argv.
 - What Bazel does with a flag is not tested here.

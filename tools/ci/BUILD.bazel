@@ -169,6 +169,20 @@ nested_bazel_test(
     ],
 )
 
+nested_bazel_test(
+    name = "analyse_every_target_test",
+    srcs = ["analyse_every_target_test.rs"],
+    crate_name = "analyse_every_target_test",
+    crate_root = "analyse_every_target_test.rs",
+    data = ["check.sh"],
+    env = {"DX_CHECK_SCRIPT": "$(rootpath check.sh)"},
+    target_compatible_with = ["@platforms//os:linux"],
+    deps = [
+        "//tools/testing:dx_testing",
+        "//tools/testing/nested:dx_nested_core",
+    ],
+)
+
 rust_test(
     name = "docs_scope_test",
     size = "small",

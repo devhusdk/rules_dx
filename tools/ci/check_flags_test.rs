@@ -9,6 +9,17 @@ mod tests {
 
     const RECORDER: &str = "#!/bin/sh\n{\n  printf 'stop_at %s\\n' \"${DX_STOP_AT-unset}\"\n  after=\n  for arg in \"$@\"; do\n    if [ -n \"$after\" ]; then printf '%s\\n' \"$arg\"; fi\n    if [ \"$arg\" = -- ]; then after=1; fi\n  done\n} > \"$DX_RECORD\"\n";
 
+    const JOB_ENVS: [&[(&str, &str)]; 2] = [
+        &[],
+        &[
+            ("BAZEL_CONFIG", "--config=ci"),
+            (
+                "BB_ARGS",
+                "--credential_helper=remote.buildbuddy.io=/tmp/helper.sh",
+            ),
+        ],
+    ];
+
     struct Recorded {
         check: Vec<String>,
         stop_at: String,
@@ -43,6 +54,53 @@ mod tests {
 
     fn is_selection(word: &str) -> bool {
         ["--test_tag_filters=", "--keep_going"].contains(&word)
+    }
+
+    fn configuration(env: &[(&str, &str)]) -> BTreeSet<String> {
+        record(env)
+            .check
+            .into_iter()
+            .filter(|word| !is_selection(word))
+            .chain(dx_process::BAZEL_SETTINGS.map(str::to_owned))
+            .collect()
+    }
+
+    fn ci_step(name: &str) -> String {
+        ci_workflow::steps(".github/workflows/ci.yml", "check")
+            .expect("check steps")
+            .iter()
+            .find(|step| step.get("name").and_then(Value::as_str) == Some(name))
+            .and_then(|step| step.get("run")?.as_str().map(str::to_owned))
+            .unwrap_or_else(|| panic!("no step {name}"))
+    }
+
+    #[test]
+    fn the_analysis_step_configures_every_target_as_the_check_does() {
+        let dir = dx_test_scratch::tempdir("check-analyse");
+        let step = dir.path().join("step.sh");
+        fs::write(&step, ci_step("Analyse every target")).expect("write the step");
+        let bazel = dir.path().join("bazel");
+        dx_testing::shell_script(&bazel, "printf '%s\\n' \"$@\" > \"$DX_RECORD\"\n");
+        let calls = dir.path().join("record");
+        for env in JOB_ENVS {
+            let done = Command::new("bash")
+                .arg(&step)
+                .env_clear()
+                .env("PATH", env::var_os("PATH").unwrap_or_default())
+                .env("BAZEL_BIN", &bazel)
+                .env("DX_RECORD", &calls)
+                .envs(env.iter().copied())
+                .run_output()
+                .expect("run the step");
+            dx_testing::assert_success(&done);
+            let mut wanted = configuration(env);
+            wanted.extend(["build", "--nobuild", "--keep_going", "//..."].map(str::to_owned));
+            let analysed: BTreeSet<String> = dx_testing::read(&calls)
+                .lines()
+                .map(str::to_owned)
+                .collect();
+            assert_eq!(analysed, wanted, "{env:?}");
+        }
     }
 
     #[test]
@@ -208,23 +266,9 @@ mod tests {
             .find_map(|step| step.pointer("/with/build-dx-flags").and_then(Value::as_str))
             .unwrap_or_default()
             .to_owned();
-        let cases: &[&[(&str, &str)]] = &[
-            &[],
-            &[
-                ("BAZEL_CONFIG", "--config=ci"),
-                (
-                    "BB_ARGS",
-                    "--credential_helper=remote.buildbuddy.io=/tmp/helper.sh",
-                ),
-            ],
-        ];
-        for env in cases {
-            let check: BTreeSet<String> = record(env)
-                .check
-                .into_iter()
-                .filter(|word| word != "--lockfile_mode=error" && !is_selection(word))
-                .chain(dx_process::BAZEL_SETTINGS.map(str::to_owned))
-                .collect();
+        for env in JOB_ENVS {
+            let mut check = configuration(env);
+            let _lockfile = check.remove("--lockfile_mode=error");
             let built: BTreeSet<String> = build_dx_flags(env, &extra).into_iter().collect();
             assert_eq!(built, check, "{env:?}");
         }
@@ -234,13 +278,7 @@ mod tests {
     fn cancelling_the_ci_step_stops_dx() {
         let dir = dx_test_scratch::tempdir("check-cancel");
         let script = dir.path().join("step.sh");
-        let run = ci_workflow::steps(".github/workflows/ci.yml", "check")
-            .expect("check steps")
-            .iter()
-            .find(|step| step.get("name").and_then(Value::as_str) == Some("dx check"))
-            .and_then(|step| step.get("run")?.as_str().map(str::to_owned))
-            .expect("dx check step");
-        fs::write(&script, run).expect("write the step");
+        fs::write(&script, ci_step("dx check")).expect("write the step");
         let dx = dir.path().join("dx");
         dx_testing::executable_script(
             &dx,

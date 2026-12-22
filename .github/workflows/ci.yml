@@ -72,6 +72,8 @@ jobs:
         uses: ./.github/actions/setup-check
         with:
           windows-symlinks: ${{ matrix.symlinks }}
+      - name: Analyse every target
+        run: exec tools/ci/disk_watch.sh tools/ci/check.sh analyse
       - name: dx check
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
         env:

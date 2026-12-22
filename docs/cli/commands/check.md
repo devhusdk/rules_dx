@@ -142,7 +142,7 @@ JSON has one `command_started` and one `command_finished` event. `command_finish
 | `0` | Success. |
 | `1` | A phase failed or found changes, a capture was lost, verification failed, a commit subject failed, the change adds build output or a large file, or a report could not be written. |
 | `2` | Usage or scope error. |
-| `3` | `git` failed in the build output check. |
+| `3` | `git` failed in the build output check, or dx could not read a path in the scope or create a temporary directory. |
 | Bazel's code | The phase that stopped the run keeps Bazel's code. |
 
 The `test` and `coverage` phases keep Bazel's code:

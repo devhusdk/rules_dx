@@ -450,8 +450,9 @@ Unused and missing dependencies:
 | Code | Meaning |
 | --- | --- |
 | `0` | Lookups finished, also with outdated packages. |
-| `1` | A lookup failed, or an unused or missing entry at `--fail-on`. |
-| `2` | Usage error. |
+| `1` | A lookup failed, dx could not parse a manifest or lock, or an unused or missing entry at `--fail-on`. |
+| `2` | Usage or scope error, or an `invalid_config` error for dependency sets in `MODULE.bazel` that dx cannot load. |
+| `3` | dx could not read a manifest, lock or source file, for example because of file permissions. |
 
 ### Pull requests
 

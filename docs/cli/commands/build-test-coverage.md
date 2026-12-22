@@ -348,7 +348,7 @@ Ctrl-C, `SIGTERM`, and `SIGHUP` stop the run. Child processes get the signal. `d
 | `0` | Success. |
 | `1` | Operational failure, `no_tests`, incomplete test results, incomplete coverage, coverage below minimum, a failed report write, or an app that failed to launch. |
 | `2` | Usage, scope, or owner error, or a `dx run` scope with no runnable target, or a file or directory with several. |
-| `3` | `--timings` could not create the directory for its trace. |
+| `3` | dx could not read a path in the scope, or could not create a temporary directory or the directory for the `--timings` trace. |
 | Bazel's code | Bazel failed. dx keeps Bazel's exit code. `3` means tests failed. |
 | The app's code | `dx run`: the first app that exited nonzero. |
 | `128`+N | The app or dx died by signal N. |

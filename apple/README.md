@@ -29,6 +29,9 @@ dx_licenses = use_extension("@rules_dx//core:extensions.bzl", "dx_licenses")
 dx_licenses.accept(ids = ["apple-xcode-license"])
 ```
 
+Only the root module's `dx_licenses.accept` tags count. A tag in a dependency's
+`MODULE.bazel` is ignored.
+
 rules_dx registers the Xcode C/C++ toolchain. You add no
 `register_toolchains` line and no Apple-specific tag.
 

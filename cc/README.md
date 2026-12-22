@@ -229,6 +229,9 @@ dx_licenses = use_extension("@rules_dx//core:extensions.bzl", "dx_licenses")
 dx_licenses.accept(ids = ["visual-studio-build-tools"])
 ```
 
+Only the root module's `dx_licenses.accept` tags count. A tag in a dependency's
+`MODULE.bazel` is ignored.
+
 Any other host or target fails with a message that names the supported pair.
 It never falls back to clang-cl.
 Tools that Bazel builds to run during the build also use MSVC.

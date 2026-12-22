@@ -1,11 +1,11 @@
 """Checks for macOS application declarations."""
 
 load("//apple/private/bundle:validate.bzl", "bundle_id_errors", "bundle_version_errors")
-load("//apple/private/provisioning:defs.bzl", "XCODE_LINEAGE", "ceiling_for", "deployment_floor")
+load("//apple/private/provisioning:defs.bzl", "XCODE_LINEAGE", "ceiling_for")
 load("//apple/private/provisioning:validate.bzl", "provisioning_version_below", "provisioning_version_is_dotted")
 load("//core:cells.bzl", "unsupported")
 load("//core:platform_key.bzl", "platform_constraints")
-load("//core/modules:platforms.bzl", "HOST_PLATFORMS", "PLATFORMS")
+load("//core/modules:platforms.bzl", "HOST_PLATFORMS", "MIN_OS_FLOOR", "PLATFORMS")
 
 visibility(["//apple/tests"])
 
@@ -55,7 +55,7 @@ def _deployment_errors(deployment):
     if not provisioning_version_is_dotted(deployment):
         return ["apple_macos_app: deployment '" + deployment + "' is not a dotted version"]
     errors = []
-    floor = deployment_floor("macosx")
+    floor = MIN_OS_FLOOR["macos"]
     if provisioning_version_below(deployment, floor):
         errors.append("apple_macos_app: deployment '" + deployment + "' is below " + floor)
     ceiling = ceiling_for("macosx")

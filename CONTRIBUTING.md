@@ -197,18 +197,18 @@ It fails when a floor and its tested version differ, or when a consumer `module_
 
 ## Run the quality tests
 
-These cover the `dx check`, `dx lint`, `dx typecheck` and `dx format` machinery in `core/quality/`:
+These cover the `dx check`, `dx lint`, `dx typecheck` and `dx format` machinery:
+
+```sh
+bazel test //core/quality/...
+```
+
+These suites each run one part of them:
 
 ```sh
 bazel test //core/quality/testdata:real_results
 bazel test //core/quality/testdata:tool_overrides
 bazel test //core/quality/testdata:runner_matrix
-bazel test //core/quality/testdata:aspects
-bazel test //core/quality/testdata:structure
-bazel test //core/quality/tests/all_languages:consumer_policy
-bazel test //core/quality:rust_policy
-bazel test //core/quality:scripts
-bazel test //core/quality/tests:starlark_units //core/quality/tests/all_languages:starlark_units
 ```
 
 ## File an issue

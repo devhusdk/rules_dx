@@ -49,7 +49,7 @@ fn a_missing_source_is_an_error() {
         root.join("gone").to_str().expect("utf8").to_owned(),
     ));
     let err =
-        { execute(&planned, &root, &root, Duration::from_secs(60), None).expect_err("missing") };
+        { execute(&planned, &root, &root, dx_test_wait::time_left(), None).expect_err("missing") };
     assert!(err.0.contains("gone.toml"));
 }
 

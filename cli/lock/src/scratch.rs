@@ -4,6 +4,8 @@ use std::process::Command;
 
 use crate::Error;
 use dx_process_core::capture;
+use dx_process_core::owned_dir::OwnedDir;
+use std::env;
 use std::ffi::OsStr;
 use std::fs;
 use std::io;
@@ -19,7 +21,7 @@ const DIRS: [(&str, &[&str]); 4] = [
 
 #[derive(Debug)]
 pub struct Scratch {
-    root: tempfile::TempDir,
+    root: OwnedDir,
     set: PathBuf,
 }
 
@@ -48,10 +50,7 @@ impl Scratch {
     #[inline]
     pub fn new() -> Result<Self, Error> {
         let failed = |error: io::Error| Error::new(format!("scratch directory: {error}"));
-        let root = tempfile::Builder::new()
-            .prefix("dx-lock-")
-            .tempdir()
-            .map_err(failed)?;
+        let root = OwnedDir::create(&env::temp_dir(), "dx-lock").map_err(failed)?;
         let set = root.path().join("set");
         fs::create_dir_all(&set).map_err(failed)?;
         for (dir, _) in DIRS {

@@ -1273,13 +1273,11 @@ quality_family(
 
 quality_family(
     name = "tool_override_swift_family",
-    disabled = [
-        "audit",
-        "typecheck",
-    ],
+    disabled = ["audit"],
     family_id = "swift",
     format = ["swift_format"],
     lint = ["swift_lint"],
+    typecheck = ["swiftc"],
 )
 
 quality_family(
@@ -1785,6 +1783,7 @@ quality_exec_key_workspace_test(
 
 quality_typecheck_runner_test(
     name = "quality_typecheck_runner_test",
+    size = "small",
     target_under_test = "//core/quality/tests/fixtures/consumer_policy:clean_toml",
 )
 
@@ -2065,6 +2064,8 @@ genrule(
     outs = ["clippy_flags.gen.bzl"],
     cmd_bash = """{
 echo '\"\"\"Clippy flags of the shipped config, generated from core/quality/configs/clippy.\"\"\"'
+echo
+echo 'visibility(\"private\")'
 echo
 echo 'CLIPPY_FLAGS = ['
 tr -d '\\r' < $(execpath //core/quality/configs/clippy:config.txt) | sed 's/.*/    "&",/'

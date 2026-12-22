@@ -1,6 +1,7 @@
 use super::*;
 #[cfg(unix)]
 use crate::test_util::chmod;
+use crate::test_util::make_read_only;
 use dx_test_scratch::tempdir;
 
 fn refuses_link(_target: &Path, _pointer: &Path) -> io::Result<()> {
@@ -358,18 +359,18 @@ fn mode_of(path: &Path) -> u32 {
 }
 
 #[test]
-#[cfg(unix)]
 fn replaces_a_read_only_destination() {
     let scratch = tempdir("dx-fs-readonly-");
     let source = scratch.path().join("source.toml");
     fs::write(&source, b"config = true\n").expect("source");
     let destination = scratch.path().join("locked.toml");
     fs::write(&destination, b"stale\n").expect("existing");
-    chmod(&destination, 0o444);
+    make_read_only(&destination);
     let mechanism = materialize_file(&source, &destination, LinkPolicy::LinkOrCopy)
         .expect("a read-only destination is replaced");
     assert_eq!(mechanism, Mechanism::Copied);
     assert_eq!(fs::read(&destination).expect("bytes"), b"config = true\n");
+    #[cfg(unix)]
     assert_eq!(mode_of(&destination), 0o644);
     let mut names: Vec<_> = fs::read_dir(scratch.path())
         .expect("list")

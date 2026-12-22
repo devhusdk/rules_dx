@@ -4,8 +4,6 @@ extern crate alloc;
 mod lib_tests;
 
 use alloc::collections::{BTreeMap, BTreeSet};
-use alloc::fmt;
-use core::error::Error;
 use std::path::Path;
 
 use documentation_ir::json::{JsonError, boolean, field, number, string, strings};
@@ -25,84 +23,37 @@ const FORMAT: u64 = 1;
 const KEY_CONFIG: &str = "ruby.config";
 const KEY_INCOMPLETE: &str = "ruby.incomplete";
 
-#[derive(Debug)]
+#[derive(Debug, thiserror::Error)]
 #[non_exhaustive]
 pub enum RubyExtractError {
+    #[error("{at} 'attribute' is neither null nor an object")]
     BadAttribute { at: String },
+    #[error("{at} has an empty path or name")]
     EmptyPathOrName { at: String },
+    #[error("invalid IR: {0}")]
     InvalidIr(documentation_ir::Error),
+    #[error("invalid package '{package}'")]
     InvalidPackage { package: String },
-    Json(JsonError),
-    Malformed(serde_json::Error),
+    #[error(transparent)]
+    Json(#[from] JsonError),
+    #[error("YARD JSON is malformed: {0}")]
+    Malformed(#[source] serde_json::Error),
+    #[error("YARD JSON lists no public Ruby API of package '{package}'")]
     NoPublicApi { package: String },
+    #[error("{at} '{key}' is not a list")]
     NotList { at: String, key: &'static str },
+    #[error("{at} is not an object")]
     NotObject { at: String },
+    #[error(transparent)]
     Read(PathIoError),
+    #[error("{at} has unknown scope '{scope}'")]
     UnknownScope { at: String, scope: String },
+    #[error("{at} has unknown type '{kind}'")]
     UnknownType { at: String, kind: String },
+    #[error("YARD JSON format {found} is not supported, expected {FORMAT}")]
     UnsupportedFormat { found: u64 },
+    #[error(transparent)]
     Write(WriteShardError),
-}
-
-impl fmt::Display for RubyExtractError {
-    #[inline]
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match *self {
-            Self::Read(ref error) => error.fmt(f),
-            Self::InvalidPackage { ref package } => write!(f, "invalid package '{package}'"),
-            Self::Malformed(ref error) => write!(f, "YARD JSON is malformed: {error}"),
-            Self::NotObject { ref at } => write!(f, "{at} is not an object"),
-            Self::NotList { ref at, key } => write!(f, "{at} '{key}' is not a list"),
-            Self::BadAttribute { ref at } => {
-                write!(f, "{at} 'attribute' is neither null nor an object")
-            }
-            Self::Json(ref error) => error.fmt(f),
-            Self::UnsupportedFormat { ref found } => write!(
-                f,
-                "YARD JSON format {found} is not supported, expected {FORMAT}"
-            ),
-            Self::UnknownType { ref at, ref kind } => write!(f, "{at} has unknown type '{kind}'"),
-            Self::UnknownScope { ref at, ref scope } => {
-                write!(f, "{at} has unknown scope '{scope}'")
-            }
-            Self::EmptyPathOrName { ref at } => write!(f, "{at} has an empty path or name"),
-            Self::NoPublicApi { ref package } => write!(
-                f,
-                "YARD JSON lists no public Ruby API of package '{package}'"
-            ),
-            Self::InvalidIr(ref error) => write!(f, "invalid IR: {error}"),
-            Self::Write(ref error) => error.fmt(f),
-        }
-    }
-}
-
-impl Error for RubyExtractError {
-    #[inline]
-    fn source(&self) -> Option<&(dyn Error + 'static)> {
-        match *self {
-            Self::Read(ref error) => Some(error),
-            Self::Malformed(ref error) => Some(error),
-            Self::Json(ref error) => Some(error),
-            Self::Write(ref error) => Some(error),
-            Self::InvalidPackage { .. }
-            | Self::NotObject { .. }
-            | Self::NotList { .. }
-            | Self::BadAttribute { .. }
-            | Self::UnsupportedFormat { .. }
-            | Self::UnknownType { .. }
-            | Self::UnknownScope { .. }
-            | Self::EmptyPathOrName { .. }
-            | Self::NoPublicApi { .. }
-            | Self::InvalidIr(_) => None,
-        }
-    }
-}
-
-impl From<JsonError> for RubyExtractError {
-    #[inline]
-    fn from(error: JsonError) -> Self {
-        Self::Json(error)
-    }
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]

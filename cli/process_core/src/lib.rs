@@ -8,6 +8,7 @@ pub mod groups;
 pub mod heartbeat;
 pub mod host;
 pub mod lifecycle;
+pub mod owned_dir;
 #[cfg(unix)]
 pub mod procs;
 #[cfg(windows)]

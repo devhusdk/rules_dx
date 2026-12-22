@@ -103,6 +103,50 @@ mod tests {
         assert!(recorded.check.iter().any(|word| word == "--config=ci"));
     }
 
+    #[test]
+    fn the_analysis_configures_what_the_check_configures() {
+        let cases: &[&[(&str, &str)]] = &[
+            &[],
+            &[
+                ("BAZEL_CONFIG", "--config=ci"),
+                (
+                    "BB_ARGS",
+                    "--credential_helper=remote.buildbuddy.io=/tmp/helper.sh",
+                ),
+            ],
+        ];
+        for env in cases {
+            let dir = dx_test_scratch::tempdir("check-analyse");
+            let bazel = dir.path().join("bazel");
+            let calls = dir.path().join("calls");
+            dx_testing::shell_script(&bazel, "printf '%s\\n' \"$@\" > \"$DX_RECORD\"\n");
+            let done = Command::new("bash")
+                .arg(dx_testing::env_file("DX_ANALYSE_SCRIPT"))
+                .env_clear()
+                .env("PATH", env::var_os("PATH").unwrap_or_default())
+                .env("BAZEL_BIN", &bazel)
+                .env("DX_RECORD", &calls)
+                .envs(env.iter().copied())
+                .run_output()
+                .expect("run analyse.sh");
+            dx_testing::assert_success(&done);
+            let mut expected = vec![
+                "build".to_owned(),
+                "--nobuild".to_owned(),
+                "--keep_going".to_owned(),
+            ];
+            expected.extend(record(env).check.into_iter().filter(|word| {
+                word != "--allow_analysis_cache_discard=false" && !is_selection(word)
+            }));
+            expected.push("//...".to_owned());
+            let analysed: Vec<String> = dx_testing::read(&calls)
+                .lines()
+                .map(str::to_owned)
+                .collect();
+            assert_eq!(analysed, expected, "{env:?}");
+        }
+    }
+
     fn build_dx_flags(env: &[(&str, &str)], extra: &str) -> Vec<String> {
         let dir = dx_test_scratch::tempdir("check-build-dx");
         let work = dir.path();

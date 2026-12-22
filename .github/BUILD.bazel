@@ -27,6 +27,7 @@ filegroup(
 exports_files([
     "actions/assert-clean-tree/clean.cjs",
     "actions/assert-no-secret/scan.cjs",
+    "actions/failure-issue/update.sh",
     "actions/free-disk-report/report.sh",
     "actions/remote-cache-helper/helper.cjs",
     "actions/setup-bazel/build_dx.sh",
@@ -78,6 +79,7 @@ module_srcs(
 real_source_target(
     name = "corpus_shell",
     shell_srcs = [
+        "actions/failure-issue/update.sh",
         "actions/free-disk-report/report.sh",
         "actions/setup-bazel/build_dx.sh",
         "actions/setup-bazel/free_macos.sh",

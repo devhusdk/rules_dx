@@ -1,0 +1,20 @@
+name: failure-issue
+description: Open an issue when a run of main fails, comment on it while it stays open, and close it when a run passes. The job needs issues write.
+inputs:
+  title:
+    description: Title of the issue. It identifies the open issue, so each caller uses its own.
+    required: true
+  passed:
+    description: true closes the open issue. false opens one or comments on it.
+    required: true
+runs:
+  using: composite
+  steps:
+    - name: Open, update or close the issue
+      shell: bash
+      env:
+        ACTION_PATH: ${{ github.action_path }}
+        GH_TOKEN: ${{ github.token }}
+        PASSED: ${{ inputs.passed }}
+        TITLE: ${{ inputs.title }}
+      run: bash "$ACTION_PATH/update.sh"

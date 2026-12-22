@@ -354,6 +354,21 @@ rust_test(
 )
 
 rust_test(
+    name = "failure_issue_test",
+    size = "small",
+    srcs = ["failure_issue_test.rs"],
+    crate_name = "failure_issue_test",
+    crate_root = "failure_issue_test.rs",
+    data = ["//.github:actions/failure-issue/update.sh"],
+    env = {"DX_FAILURE_ISSUE_SH": "$(rootpath //.github:actions/failure-issue/update.sh)"},
+    target_compatible_with = ["@platforms//os:linux"],
+    deps = [
+        "//cli/test_scratch:dx_test_scratch",
+        "//tools/testing:dx_testing",
+    ],
+)
+
+rust_test(
     name = "setup_bazel_startup_test",
     size = "small",
     srcs = ["setup_bazel_startup_test.rs"],
@@ -558,6 +573,7 @@ rust_test(
     crate_name = "check_forwarding_test",
     crate_root = "check_forwarding_test.rs",
     data = [
+        "analyse.sh",
         "check.sh",
         "disk_watch.sh",
         "test_timings.sh",
@@ -605,6 +621,7 @@ rust_test(
     crate_name = "check_flags_test",
     crate_root = "check_flags_test.rs",
     data = [
+        "analyse.sh",
         "check.sh",
         "disk_watch.sh",
         "//.github:actions/setup-bazel/build_dx.sh",
@@ -612,6 +629,7 @@ rust_test(
         "//.github:workflows/ci.yml",
     ],
     env = {
+        "DX_ANALYSE_SCRIPT": "$(rootpath analyse.sh)",
         "DX_BUILD_DX_SH": "$(rootpath //.github:actions/setup-bazel/build_dx.sh)",
         "DX_CHECK_SCRIPT": "$(rootpath check.sh)",
     },
@@ -677,6 +695,7 @@ failure_test(
 real_source_target(
     name = "corpus_shell",
     shell_srcs = [
+        "analyse.sh",
         "check.sh",
         "disk_watch.sh",
         "memory_budget.sh",

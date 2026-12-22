@@ -54,6 +54,7 @@ pub(super) fn hub_set(
         name: name.to_owned(),
         repository: ecosystem.uses_repository().then(|| name.to_owned()),
         scopes: scopes.into_iter().collect(),
+        unread: None,
     };
     validate_set(&set)?;
     Ok(set)

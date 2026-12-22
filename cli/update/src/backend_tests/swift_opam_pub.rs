@@ -15,6 +15,7 @@ fn swift_set() -> ResolvedSet {
         manifests: vec!["app/Package.swift".to_owned()],
         locks: vec!["app/Package.resolved".to_owned()],
         repository: None,
+        unread: None,
     }
 }
 
@@ -26,6 +27,7 @@ fn opam_set() -> ResolvedSet {
         manifests: vec!["app/app.opam".to_owned()],
         locks: vec!["app/app.opam.locked".to_owned()],
         repository: None,
+        unread: None,
     }
 }
 
@@ -238,6 +240,7 @@ fn pub_set() -> ResolvedSet {
         manifests: vec!["app/pubspec.yaml".to_owned()],
         locks: vec!["app/pubspec.lock".to_owned()],
         repository: None,
+        unread: None,
     }
 }
 

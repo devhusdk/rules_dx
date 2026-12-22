@@ -233,6 +233,7 @@ fn an_ansible_set_locks_in_one_json_file() {
         manifests: strings(&["play/requirements.yml"]),
         name: "cols".to_owned(),
         repository: None,
+        unread: None,
     };
     check_ansible_layout(&set(&["play/ansible.lock.json"])).unwrap();
     assert_eq!(
@@ -263,6 +264,7 @@ fn julia_layout_needs_both_locks_to_name_the_same_versions() {
         manifests: vec!["Project.toml".to_owned()],
         name: "jl".to_owned(),
         repository: None,
+        unread: None,
     };
     check_julia_layout(&dir, &set).unwrap();
     fs::write(

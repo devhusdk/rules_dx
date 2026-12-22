@@ -7,7 +7,7 @@ use serde_json::Value;
 use std::fs;
 use std::path::Path;
 
-fn package_json(rel: &str, text: &str) -> Result<Value, AdoptError> {
+pub(super) fn package_json(rel: &str, text: &str) -> Result<Value, AdoptError> {
     serde_json::from_str(text.trim_start_matches('\u{feff}')).map_err(read_error(rel))
 }
 

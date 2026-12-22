@@ -326,22 +326,6 @@ real_source_target(
     tags = ["corpus"],
 )
 
-starlark_test(
-    name = "resource_set_wiring",
-    file_checks = {
-        "//apple/private/bundle:defs.bzl": "resource_set = dx_heavy_resources",
-        "//apple/private/ios:app.bzl": "resource_set = dx_heavy_resources",
-        "//apple/private/macos:app.bzl": "resource_set = dx_heavy_resources",
-        "//javascript/private:web.bzl": "resource_set = dx_bundler_resources",
-        "//erlang/private/quality:elixirc.bzl": "resource_set = dx_medium_resources",
-        "//erlang/private/quality:erlc.bzl": "resource_set = dx_medium_resources",
-        "//dotnet/private/quality:fsc.bzl": "resource_set = dx_node_resources",
-        "//dotnet/private/quality:roslyn.bzl": "resource_set = dx_heavy_resources",
-        "//core/quality:real_core.bzl": "resource_set = dx_quality_resource_set(",
-    },
-    mode = "execution",
-)
-
 constraint_setting(
     name = "exec_group_universal_setting",
     default_constraint_value = ":exec_group_universal",

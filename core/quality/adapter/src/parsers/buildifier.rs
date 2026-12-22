@@ -47,8 +47,10 @@ pub fn parse_buildifier(
     })?;
     let stderr_text = String::from_utf8_lossy(stderr);
     let mut findings = Vec::new();
+    let mut reported = Vec::with_capacity(report.files.len());
     for file in &report.files {
         let checked = known(TOOL, files, &file.filename)?;
+        reported.push(checked);
         if !file.valid {
             let (start, message) = buildifier_syntax(&stderr_text, &file.filename);
             findings.push(finding(
@@ -87,6 +89,12 @@ pub fn parse_buildifier(
                 },
             });
         }
+    }
+    if let Some(missing) = files.iter().find(|file| !reported.contains(file)) {
+        return Err(ParseError::shape(
+            TOOL,
+            format!("no result for {missing}: {}", excerpt(&stderr_text)),
+        ));
     }
     Ok(findings)
 }
@@ -175,6 +183,22 @@ mod tests {
             parse_buildifier(BUILDIFIER_CLEAN.as_bytes(), b"", &["/s/other.bzl"])
                 .err()
                 .is_some()
+        );
+    }
+
+    #[test]
+    fn buildifier_fails_on_a_file_it_left_out_of_the_report() {
+        let stderr = b"buildifier: open /s/gone.bzl: no such file or directory\n";
+        let err = parse_buildifier(
+            BUILDIFIER_CLEAN.as_bytes(),
+            stderr,
+            &["/s/clean.bzl", "/s/gone.bzl"],
+        )
+        .expect_err("one file has no result")
+        .to_string();
+        assert!(
+            err.contains("no result for /s/gone.bzl") && err.contains("no such file or directory"),
+            "{err}"
         );
     }
 

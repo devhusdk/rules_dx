@@ -26,20 +26,35 @@ fn strip_class(mut text: &str) -> &str {
     text
 }
 
-fn jackson_position(line: &str) -> Option<(u64, u64)> {
+type Place = (TextPosition, ColumnEncoding);
+
+fn jackson_position(line: &str) -> Option<Place> {
     let rest = line.split_once("line: ")?.1;
     let row = number(rest)?;
     let column = rest
         .split_once("column: ")
         .and_then(|(_, tail)| number(tail));
-    Some((row, column.unwrap_or(0)))
+    Some((
+        TextPosition {
+            line: row,
+            column: column.unwrap_or(0),
+        },
+        ColumnEncoding::Utf8,
+    ))
 }
 
-fn idl_position(message: &str) -> Option<(u64, u64)> {
+fn idl_position(message: &str) -> Option<Place> {
     let rest = message.strip_prefix("line ")?;
     let row = number(rest)?;
     let tail = rest.split_once(':')?.1;
-    Some((row, number(tail)?))
+    let zero_based = number(tail)?;
+    Some((
+        TextPosition {
+            line: row,
+            column: zero_based + 1,
+        },
+        ColumnEncoding::Scalars,
+    ))
 }
 
 fn warning(text: &str, hint: &str, file: &str) -> Option<FileFinding> {
@@ -78,7 +93,7 @@ pub fn parse_avro(
         .ok_or_else(|| ParseError::shape(TOOL, "no checked file".to_owned()))?;
     let mut lines = err.lines();
     let mut findings = Vec::new();
-    let mut found: Option<(String, u64, u64)> = None;
+    let mut found: Option<(String, Place)> = None;
     while let Some(line) = lines.next() {
         if let Some(text) = line.strip_prefix(WARNING) {
             let hint = lines.next().unwrap_or_default();
@@ -99,8 +114,8 @@ pub fn parse_avro(
         if position.is_none() {
             position = lines.next().and_then(jackson_position);
         }
-        let (row, column) = position.unwrap_or((0, 0));
-        found = Some((message.to_owned(), row, column));
+        let place = position.unwrap_or((TextPosition::FILE, ColumnEncoding::Utf8));
+        found = Some((message.to_owned(), place));
         break;
     }
     match (code, found) {
@@ -110,7 +125,7 @@ pub fn parse_avro(
             TOOL,
             format!("exit 1 without an exception: {}", excerpt(err)),
         )),
-        (_, Some((message, row, column))) => {
+        (_, Some((message, (start, encoding)))) => {
             if message.is_empty() {
                 return Err(ParseError::shape(
                     TOOL,
@@ -123,8 +138,8 @@ pub fn parse_avro(
                 "error".to_owned(),
                 message,
                 ToolSeverity::Error,
-                TextPosition { line: row, column },
-                ColumnEncoding::Utf8,
+                start,
+                encoding,
             ));
             Ok(findings)
         }
@@ -200,14 +215,15 @@ mod tests {
     }
 
     #[test]
-    fn idl_error_uses_the_line_and_column() {
+    fn idl_error_turns_the_zero_based_column_into_a_position() {
         let found = parse(
             "Exception in thread \"main\" org.apache.avro.SchemaParseException: line 2:31 mismatched input '}'\n",
             Some(1i32),
         )
         .expect("finding");
         assert_eq!(found[0].finding.start.line, 2);
-        assert_eq!(found[0].finding.start.column, 31);
+        assert_eq!(found[0].finding.start.column, 32);
+        assert_eq!(found[0].finding.encoding, ColumnEncoding::Scalars);
     }
 
     #[test]

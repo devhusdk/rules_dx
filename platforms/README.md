@@ -63,6 +63,24 @@ A key is one of these. The most specific key wins.
 
 When two groups cover the same OS, add a key for that OS.
 
+## Set the oldest OS version
+
+`min_os` on a binary or test sets the oldest version of Android, iOS or macOS it runs on. It covers everything the target links:
+
+```starlark
+load("@rules_dx//cc:defs.bzl", "cc_binary")
+
+cc_binary(
+    name = "agent",
+    srcs = ["main.cc"],
+    min_os = {"macos": "15.0"},
+)
+```
+
+An OS you leave out keeps its default. The defaults are also the lowest versions rules_dx supports. They are under `min_os` in [platforms.json](platforms.json).
+
+On a library, `min_os` only checks. The build fails when the binary, test or app that uses the library runs on an older version. `bazel build //...` also builds the library alone, for the default version, so tag a library that needs a newer one `manual`.
+
 ## Package for several platforms
 
 Leave `platforms` out of the libraries. The packaging rule builds them for each platform it lists:
@@ -84,7 +102,7 @@ android_apk(
 )
 ```
 
-`min_os` sets the oldest Android API level the app runs on. The Apple app rules take `deployment` for the oldest iOS or macOS.
+The Apple app rules take `deployment` instead of `min_os`.
 
 How many platforms a rule takes, and what it makes for each:
 

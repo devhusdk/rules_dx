@@ -1,15 +1,16 @@
-"""Unit and analysis tests for platform names, platform_select and the platforms list of a wrapper."""
+"""Unit and analysis tests for platform names, platform_select, and the platforms list and min_os of a wrapper."""
 
 load("@dx_platforms//:host.bzl", "HOST")
-load("//core:platform.bzl", "PLATFORM_LABELS", "moved_platform")
+load("//core:platform.bzl", "PLATFORM_LABELS", "library_min_os_error", "min_os_settings", "moved_platform", "platform_os")
 load("//core:platform_support.bzl", "lang_cells")
-load("//core/modules:platforms.bzl", TABLE = "PLATFORMS")
+load("//core/modules:platforms.bzl", "MIN_OS_FLOOR", TABLE = "PLATFORMS")
 load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
 load("//platforms:defs.bzl", "PLATFORM_NAMES", "platform_select")
+load("//platforms/private:min_os.bzl", "min_os_below", "min_os_error", "min_os_kwargs")
 load("//platforms/private:names.bzl", "full_name", "host_name", "platforms_error")
 load("//platforms/private:select.bzl", "os_label", "resolve")
 load("//platforms/private:target.bzl", "move_error", "platforms_kwargs")
-load(":subject.bzl", "moved_subject", "platform_subject")
+load(":subject.bzl", "build_app", "build_leaf", "build_library", "forks_subject", "moved_subject", "platform_subject")
 
 visibility("private")
 
@@ -166,6 +167,99 @@ def select_analysis_tests(name, size):
     for case, platform, branches, _value in cases:
         platform_subject(name = "{}_{}".format(name, case), platform = platform, value = platform_select(branches))
     _value_test(name, size, {case: value for case, _platform, _branches, value in cases})
+
+_ANDROID = str(Label("//platforms:android_api_level"))
+_IOS = "//command_line_option:ios_minimum_os"
+_MACOS = "//command_line_option:macos_minimum_os"
+
+_UNSET = {_ANDROID: 0, _IOS: None, _MACOS: None}
+
+_NEWER = {"android": "99", "ios": "99.0", "macos": "99.0"}
+
+def min_os_unit_tests(name, size):
+    """Checks which min_os dicts are valid, the settings they give each OS, and when a library refuses its build."""
+    floor = MIN_OS_FLOOR["ios"]
+    above = _UNSET | {_IOS: "98.0"}
+    starlark_test(
+        name = name,
+        size = size,
+        mode = "unit",
+        checks = [
+            expect_equal("the floors and newer versions are valid", [min_os_error(MIN_OS_FLOOR), min_os_error(_NEWER)], ["", ""]),
+            expect_equal("versions compare as numbers", [min_os_below("ios", "9.0", "10.0"), min_os_below("ios", "17", "17.0.0"), min_os_below("ios", "17.0", "17.0.1")], [True, False, True]),
+            expect_equal("a select is not a dict", min_os_error(select({"//conditions:default": {}})), "min_os takes a dict of OS names to versions, not a select"),
+            expect_equal("an unknown OS", min_os_error({"linux": "6.0"}), "min_os names linux: use android or ios or macos"),
+            expect_equal("an OS the rule does not take", min_os_error({"ios": "99.0"}, ["android"]), "min_os names ios: use android"),
+            expect_equal("a version below the floor", min_os_error({"ios": "1.0"}), "min_os ios 1.0 is below " + floor),
+            expect_equal(
+                "a malformed version",
+                [min_os_error({os: version}) for os, version in [("ios", ""), ("ios", "99.x"), ("ios", "99.0.0.0"), ("macos", 99)]],
+                ["min_os {} {} is not a version string such as {}".format(os, version, repr(MIN_OS_FLOOR[os])) for os, version in [("ios", '""'), ("ios", '"99.x"'), ("ios", '"99.0.0.0"'), ("macos", "99")]],
+            ),
+            expect_equal("an Android level is one number", min_os_error({"android": "99.0"}), 'min_os android "99.0" is not a version string such as ' + repr(MIN_OS_FLOOR["android"])),
+            expect_equal("no min_os sets nothing", [min_os_kwargs(None), min_os_kwargs({})], [{}, {}]),
+            expect_equal("a platform has the OS of its name", {name: platform_os([label]) for name, label in PLATFORM_LABELS.items()}, {name: TABLE[name]["os"] for name in PLATFORM_LABELS}),
+            expect_equal("an own platform and no platform have no known OS", [platform_os([Label("//tools/platforms:linux_riscv64")]), platform_os([])], ["", ""]),
+            expect_equal("a build off iOS keeps its settings", [min_os_settings(_UNSET, {}, os, os) for os in ["android", "linux", "macos", "web"]], [_UNSET] * 4),
+            expect_equal("an unset iOS minimum is the floor", [min_os_settings(_UNSET, {}, os, "ios") for os in ["", "ios", "linux"]], [_UNSET | {_IOS: floor}] * 3),
+            expect_equal("a set iOS minimum stays", [min_os_settings(above, {}, "ios", os) for os in ["", "ios"]], [above] * 2),
+            expect_equal("a target that leaves iOS leaves its minimum", min_os_settings(above, {}, "ios", "web"), _UNSET),
+            expect_equal("the floor is the default", [min_os_settings(_UNSET, {"android": MIN_OS_FLOOR["android"], "ios": floor + ".0"}, "linux", os) for os in ["android", "ios"]], [min_os_settings(_UNSET, {}, "linux", os) for os in ["android", "ios"]]),
+            expect_equal(
+                "only the version of the target OS is set",
+                [min_os_settings(_UNSET, _NEWER, "linux", os) for os in ["android", "ios", "linux", "macos"]],
+                [_UNSET | {_ANDROID: 99}, _UNSET | {_IOS: "99.0"}, _UNSET, _UNSET | {_MACOS: "99.0"}],
+            ),
+            expect_equal("a platform of an unknown OS gets every version", min_os_settings(_UNSET, _NEWER, "linux", ""), {_ANDROID: 99, _IOS: "99.0", _MACOS: "99.0"}),
+            expect_equal(
+                "a library that needs a newer version fails",
+                library_min_os_error(above, _NEWER, "ios"),
+                'min_os: the library needs ios 99.0, but builds for ios 98.0: set min_os = {"ios": "99.0"} on the app, binary or test that uses it',
+            ),
+            expect_equal("a library compares an unset version as the floor", [library_min_os_error(_UNSET, _NEWER, os) != "" for os in MIN_OS_FLOOR], [True] * len(MIN_OS_FLOOR)),
+            expect_equal("a library that runs on the version builds", [library_min_os_error(above, {"ios": version}, "ios") for version in [floor, "98"]], ["", ""]),
+            expect_equal("a library is not checked for another OS", [library_min_os_error(_UNSET, _NEWER, os) for os in ["", "linux"]], ["", ""]),
+        ],
+    )
+
+def min_os_analysis_tests(name, size):
+    """Builds one leaf below wrappers and checks that only a newer min_os gives it a second configuration."""
+    leaf = name + "_leaf"
+    below = [":" + leaf]
+    ios = ["ios_arm64"]
+    floor = MIN_OS_FLOOR["ios"]
+    build_leaf(name = leaf)
+    build_library(name = name + "_library", deps = below)
+    build_app(name = name + "_app", deps = below)
+    build_app(name = name + "_app_for_newer_ios", deps = below, min_os = {"ios": "99.0"})
+    build_library(name = name + "_ios_library", deps = below, platforms = ios)
+    build_app(name = name + "_ios_app", deps = below, platforms = ios)
+    build_app(name = name + "_ios_app_at_floor", deps = below, min_os = {"ios": floor + ".0"}, platforms = ios)
+    build_app(name = name + "_ios_app_with_library", deps = [":" + name + "_library"], platforms = ios)
+    build_app(name = name + "_newer_ios_app", deps = below, min_os = {"ios": "99.0"}, platforms = ios)
+    build_library(name = name + "_web_library", deps = below, platforms = ["web"])
+    build_app(name = name + "_ios_app_with_web", deps = [":" + name + "_web_library"], platforms = ios)
+    cases = {
+        "host": (["leaf", "library", "app", "app_for_newer_ios"], "none", "unset"),
+        "ios": (["ios_library", "ios_app", "ios_app_at_floor", "ios_app_with_library"], "none", floor),
+        "newer": (["ios_app", "newer_ios_app"], leaf, floor + ",99.0"),
+        "web": (["web_library", "ios_app_with_web"], "none", "unset"),
+    }
+    observations = []
+    for case, (deps, forked, versions) in sorted(cases.items()):
+        forks_subject(name = "{}_{}".format(name, case), deps = [":{}_{}".format(name, dep) for dep in deps], leaf = leaf)
+        observations += [
+            "subject //platforms/tests:{}_{}".format(name, case),
+            "field forked=" + forked,
+            "field ios=" + versions,
+        ]
+    starlark_test(
+        name = name,
+        size = size,
+        mode = "analysis",
+        subjects = [":{}_{}".format(name, case) for case in cases],
+        expected_observations = "\n".join(observations),
+    )
 
 def libc_analysis_tests(name, size):
     """Checks each libc platform and its base platform match the rules_rs config_setting of their own Rust triple."""

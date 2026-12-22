@@ -221,12 +221,6 @@ jobs:
         name: Wait for the macOS disk cleanup
         if: ${{ runner.os == 'macOS' }}
         uses: devhusdk/rules_dx/.github/actions/free-disk-report@2c79d159c4a695e38d8aa9554c605a29983877a4 # main
-      - &preset-layers
-        name: Write the Bazel preset layers
-        run: |
-          read -ra bazel_args <<<"${BB_ARGS-}"
-          set -- --lockfile_mode=error "${bazel_args[@]}"
-          bazel run "$@" @rules_dx//dx/launch:dx -- completion bash > /dev/null
       - name: Run the checks
         env:
           DX_CHECK_LINES: ${{ needs.validate.outputs.check_lines }}
@@ -531,7 +525,6 @@ jobs:
           bazelrc: ${{ runner.os == 'Windows' && env.BAZEL_CONFIG != '' && 'common --repository_cache=../_bazel-repo' || '' }}
       - *remote-cache-helper
       - *free-disk-report
-      - *preset-layers
       - name: Resolve hermetic Gitleaks
         run: |
           read -ra bazel_args <<<"${BAZEL_CONFIG-} ${BB_ARGS-}"
@@ -605,7 +598,6 @@ jobs:
       - *checkout
       - *setup-bazel
       - *remote-cache-helper
-      - *preset-layers
       - name: Find the last fuzz corpus
         id: corpus
         env:
@@ -685,7 +677,6 @@ jobs:
           persist-credentials: false
       - *setup-bazel
       - *remote-cache-helper
-      - *preset-layers
       - name: Dry run the release deployments
         shell: bash
         env:
@@ -710,7 +701,6 @@ jobs:
       - *checkout
       - *setup-bazel
       - *remote-cache-helper
-      - *preset-layers
       - name: Run the benchmarks
         shell: bash
         env:

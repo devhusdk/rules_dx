@@ -1,4 +1,3 @@
-/* Defines glibc's reserved symbol: it must be a writable external global. */
         .bss
         .globl __libc_single_threaded
         .type __libc_single_threaded, @object

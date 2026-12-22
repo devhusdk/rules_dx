@@ -1,12 +1,12 @@
 """Tests that compare each tool's pins with what its upstream serves."""
 
 load("@bazel_skylib//rules:write_file.bzl", "write_file")
+load("//core:native_test.bzl", "native_test")
 load("//core:quality_pins_data.bzl", "quality_data")
-load("//python:defs.bzl", "python_test")
 
 visibility(["//core/quality/artifacts/..."])
 
-_CHECKED_TOGETHER = ["hadolint", "shellcheck"]
+CHECKED_TOGETHER = ["hadolint", "shellcheck"]
 
 def pins_slice(data, tool):
     """Returns the content of pins.json and lock.json that the upstream test of tool reads, by file name.
@@ -15,7 +15,7 @@ def pins_slice(data, tool):
       data: what quality_data() returns.
       tool: the tool's name.
     """
-    tools = _CHECKED_TOGETHER if tool in _CHECKED_TOGETHER else [tool]
+    tools = CHECKED_TOGETHER if tool in CHECKED_TOGETHER else [tool]
     pins = data["dx_quality_pins"]["tools"]
     lock = data["dx_quality_tools"]
     return {
@@ -45,15 +45,13 @@ def pins_upstream_tests(name):
                 visibility = ["//visibility:private"],
             )
             files.append(out)
-        python_test(
+        native_test(
             name = test,
             size = "medium",
-            srcs = ["update.py"],
+            src = ":update",
             args = ["--verify-only", "--tool", tool],
             data = files,
             env = {"DX_ARTIFACTS_DIR": "%s/%s" % (native.package_name(), directory)},
-            main = "update.py",
-            runner = "plain",
             tags = ["requires-network"],
         )
         tests.append(test)

@@ -4,7 +4,7 @@ load("//core:pins.bzl", "is_sha256")
 load("//core:quality_pins_data.bzl", "quality_data")
 load("//core/testing:defs.bzl", "expect_equal", "expect_match", "expect_true", "starlark_test")
 load(":hub_render.bzl", "artifact_metadata_errors")
-load(":upstream_tests.bzl", "pins_slice")
+load(":upstream_tests.bzl", "CHECKED_TOGETHER", "pins_slice")
 
 visibility(["//core/quality/artifacts/tests"])
 
@@ -62,11 +62,10 @@ def _slice_checks(data):
     for tool, pins in data["dx_quality_pins"]["tools"].items():
         files = pins_slice(data, tool)
         read = json.decode(files["pins.json"])["tools"]
-        together = ["hadolint", "shellcheck"]
         checks += [
             expect_equal(tool + " upstream pins", read[tool], pins),
             expect_equal(tool + " upstream lock", json.decode(files["lock.json"])[tool], data["dx_quality_tools"][tool]),
-            expect_equal(tool + " upstream tools", sorted(read), together if tool in together else [tool]),
+            expect_equal(tool + " upstream tools", sorted(read), CHECKED_TOGETHER if tool in CHECKED_TOGETHER else [tool]),
         ]
     return checks
 

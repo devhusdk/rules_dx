@@ -41,10 +41,25 @@ TLNET = "https://ftp.math.utah.edu/pub/tex/historic/systems/texlive/2025/tlnet-f
 TLPDB_URL = TLNET + "/tlpkg/texlive.tlpdb.xz"
 
 
-ARTIFACTS_DIR = pathlib.Path(
-    os.environ.get("DX_ARTIFACTS_DIR") or pathlib.Path(__file__).resolve().parent
-)
-PINS_PATH = ARTIFACTS_DIR / "pins.json"
+def source_dir() -> pathlib.Path:
+    """Return the directory of pins.json and of the lock written next to it.
+
+    Returns
+    -------
+    pathlib.Path
+        The workspace copy under ``bazel run``, else ``DX_ARTIFACTS_DIR``, else this
+        file's directory.
+
+    """
+    workspace = os.environ.get("BUILD_WORKSPACE_DIRECTORY")
+    if workspace is not None and workspace != "":
+        return pathlib.Path(workspace) / "core" / "quality" / "artifacts"
+    return pathlib.Path(
+        os.environ.get("DX_ARTIFACTS_DIR") or pathlib.Path(__file__).resolve().parent
+    )
+
+
+PINS_PATH = source_dir() / "pins.json"
 LOCK_NAME = "lock.json"
 
 ZIP_CREATE_UNIX = 3
@@ -837,21 +852,6 @@ def starlark(value: object, indent: int = 4) -> str:
         return _starlark_dict(value, indent)
     msg = f"unsupported metadata value: {value!r}"
     raise TypeError(msg)
-
-
-def source_dir() -> pathlib.Path:
-    """Return the checked-in artifacts directory the lock is written to.
-
-    Returns
-    -------
-    pathlib.Path
-        The workspace copy under ``bazel run``, else the directory of pins.json.
-
-    """
-    workspace = os.environ.get("BUILD_WORKSPACE_DIRECTORY")
-    if workspace is not None and workspace != "":
-        return pathlib.Path(workspace) / "core" / "quality" / "artifacts"
-    return ARTIFACTS_DIR
 
 
 PYPI_JSON_URL = "https://pypi.org/pypi/%s/%s/json"

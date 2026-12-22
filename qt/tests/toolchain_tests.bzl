@@ -526,18 +526,35 @@ def _build_checks():
 
 _REQUIRED = "@required_module//:BUILD.bazel"
 
-def _module_fake(cell, module):
+def _module_fake(cell, module, unpacked = []):
     calls = []
     present = {}
+
+    def below(p):
+        return [file for file in present if file.startswith(p + "/")]
 
     def path(p):
         if p == _REQUIRED:
             calls.append("wait for the required module")
-            return struct(dirname = struct(get_child = lambda child: struct(exists = child == "lib")))
-        return struct(exists = p in present or p.startswith("_extract/"), realpath = p)
+            return struct(dirname = struct(get_child = lambda child: struct(exists = child == "lib", is_dir = False)))
+        return struct(
+            exists = p in present or len(below(p)) > 0 or p.startswith("_extract/"),
+            readdir = lambda: [struct(basename = file.removeprefix(p + "/"), realpath = file) for file in below(p)],
+            realpath = p,
+        )
+
+    def delete(p):
+        name = p if type(p) == "string" else p.realpath
+        for file in [name] + below(name):
+            present.pop(file, None)
+
+    def rename(source, target):
+        delete(source)
+        present[target] = True
 
     def execute(command):
         calls.append("unpack " + command[-1].rpartition("/")[2])
+        present.update({file: True for file in unpacked})
         return struct(return_code = 0)
 
     return struct(
@@ -551,7 +568,7 @@ def _module_fake(cell, module):
         ),
         calls = calls,
         copy = lambda _source, target, **_options: calls.append("copy " + target),
-        delete = lambda _path: None,
+        delete = delete,
         download = lambda **_options: struct(wait = lambda: None),
         download_and_extract = lambda **_options: None,
         execute = execute,
@@ -559,15 +576,36 @@ def _module_fake(cell, module):
         name = "fake",
         os = struct(arch = "amd64", name = "linux"),
         path = path,
+        present = present,
         read = lambda _path: json.encode({"version": QT_VERSION}),
-        rename = lambda _source, target: present.update({target: True}),
+        rename = rename,
         repo_metadata = lambda reproducible: reproducible,
     )
 
 def _module_checks():
     ctx = _module_fake("linux_x86_64", "qttools")
     qt_cell(ctx)
+    sbom = "sbom/qtdeclarative-" + QT_VERSION
+    unpacked = [
+        "lib/libQt6Qml.so",
+        "lib/libQt6Qml.so.6",
+        "lib/libQt6Qml.so." + QT_VERSION,
+        "lib/libz.so.1",
+        "modules/Qml.json",
+        sbom + ".cdx.json",
+        sbom + ".source.spdx",
+        sbom + ".spdx",
+        sbom + ".spdx.json",
+    ]
+    trimmed = _module_fake("linux_x86_64", "qtdeclarative", unpacked)
+    qt_cell(trimmed)
     return [
+        expect_equal("a linux module keeps each library under one name and only the sbom it serves", sorted(trimmed.present), [
+            "lib/libQt6Qml.so.6",
+            "lib/libz.so.1",
+            "modules/Qml.json",
+            sbom + ".spdx.json",
+        ]),
         expect_equal("a module unpacks its own archive before it waits for the module it requires", ctx.calls, [
             "unpack " + CELLS["linux_x86_64"].archives["qttools"].archive,
             "wait for the required module",

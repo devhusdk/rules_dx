@@ -27,7 +27,7 @@ _CELL_PREFIX = "dx_qt_"
 
 _EXTRACT = "_extract"
 
-_SEVEN_ZIP = "_dx_7zip"
+_SEVEN_ZIP = _EXTRACT + "/7zip"
 
 _KINDS = {
     "list": "a list",
@@ -524,6 +524,24 @@ def _drop_build_system_files(ctx):
         if name in ["cmake", "pkgconfig"] or name.startswith("objects-") or name.endswith((".a", ".la", ".prl")):
             ctx.delete(entry)
 
+def _keep_sonames(ctx):
+    """Keeps each Qt library under its soname only: a copy of a link holds the whole library and nothing loads the other names."""
+    if not ctx.path("lib").exists:
+        return
+    for library in ctx.path("lib").readdir():
+        if library.basename.endswith(".so." + QT_VERSION):
+            link = "lib/" + library.basename.removesuffix("." + QT_VERSION)
+            soname = link + "." + QT_VERSION.partition(".")[0]
+            ctx.delete(link)
+            ctx.delete(soname)
+            ctx.rename(library, soname)
+
+def _drop_other_sboms(ctx):
+    """Deletes the SBOM formats beside the SPDX JSON files the sbom target serves."""
+    for sbom in ctx.path("sbom").readdir():
+        if not sbom.basename.endswith(".spdx.json"):
+            ctx.delete(sbom)
+
 def _drop_windows_unlinked(ctx):
     """Deletes each Windows debug build file beside its release twin and each static library under lib with no DLL in bin."""
     pending = [ctx.path(name) for name in _MERGED if ctx.path(name).exists]
@@ -645,6 +663,9 @@ def qt_cell(ctx):
         fail("qt: the pinned archives carry no sbom/" + module + "-" + QT_VERSION + ".spdx.json")
     ctx.delete(_EXTRACT)
     _drop_build_system_files(ctx)
+    _drop_other_sboms(ctx)
+    if layout.os == "linux":
+        _keep_sonames(ctx)
     if layout.os == "windows":
         _drop_windows_unlinked(ctx)
     if not base:

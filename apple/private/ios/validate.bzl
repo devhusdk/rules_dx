@@ -1,9 +1,8 @@
 """Validation of the iOS attributes."""
 
-load("//apple/private/provisioning:defs.bzl", _XCODE_LINEAGE = "XCODE_LINEAGE", _ceiling_for = "ceiling_for")
-load("//apple/private/provisioning:validate.bzl", "provisioning_version_below", "provisioning_version_is_dotted")
+load("//apple/private/provisioning:defs.bzl", _XCODE_LINEAGE = "XCODE_LINEAGE")
+load("//apple/private/provisioning:validate.bzl", "provisioning_version_is_dotted")
 load("//core:platform.bzl", "PLATFORM_LABELS")
-load("//core/modules:platforms.bzl", "MIN_OS_FLOOR")
 
 visibility(["//apple/tests"])
 
@@ -73,19 +72,3 @@ def ios_xcode_errors(version):
     if not version.startswith(_XCODE_LINEAGE):
         return ["apple_ios: xcode '" + version + "' is outside " + _XCODE_LINEAGE.rstrip(".")]
     return []
-
-def ios_deployment_errors(environment, deployment):
-    """Returns one error string per rejected deployment target selection."""
-    if deployment == "":
-        return []
-    if not provisioning_version_is_dotted(deployment):
-        return ["apple_ios: deployment_target '" + deployment + "' is not a dotted version"]
-    sdk = ios_sdk_for(environment)
-    floor = MIN_OS_FLOOR["ios"]
-    errors = []
-    if provisioning_version_below(deployment, floor):
-        errors.append("apple_ios: deployment_target '" + deployment + "' is below " + floor)
-    ceiling = _ceiling_for(sdk)
-    if ceiling != "" and provisioning_version_below(ceiling, deployment):
-        errors.append("apple_ios: deployment_target '" + deployment + "' is above the Xcode 16 '" + sdk + "' ceiling " + ceiling)
-    return errors

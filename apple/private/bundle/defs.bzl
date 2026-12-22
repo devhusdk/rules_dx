@@ -101,7 +101,7 @@ def resolved_xcode(ctx, kind, owner):
 def run_cell_check(actions, dx, report, kind, cell, sdk, mach_o_platform, platform, platform_type, mnemonic, xcode_config, xcode, inputs, toolchain = None):
     """Checks that the Mach-O files of one cell are built for its platform, arch and oldest OS version, and writes report."""
     arch = cell.split("/")[1]
-    deployment = str(xcode_config.minimum_os_for_platform_type(platform_type))
+    min_os = str(xcode_config.minimum_os_for_platform_type(platform_type))
     args = actions.args()
     args.add("apple_ops")
     args.add("library-check")
@@ -112,7 +112,7 @@ def run_cell_check(actions, dx, report, kind, cell, sdk, mach_o_platform, platfo
         sdk,
         mach_o_platform,
         arch,
-        deployment,
+        min_os,
         xcode,
         str(xcode_config.sdk_version_for_platform(platform)),
     ])

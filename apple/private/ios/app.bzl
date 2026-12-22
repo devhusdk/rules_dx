@@ -10,12 +10,12 @@ load("@rules_cc//cc/common:cc_common.bzl", "cc_common")
 load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
 load("//apple/private/bundle:defs.bzl", "NO_PATH", "SIGNING_CERTIFICATE", "XCODE_CC", "app_objc_library", "cell_providers", "check_cell", "display", "flat_resources", "framework_binaries", "info_plist", "label_text", "library_archives", "resolved_xcode")
 load("//apple/private/bundle:pins.bzl", "XCODE_VERSION")
+load("//apple/private/bundle:validate.bzl", "min_os_version")
 load("//apple/private/xcode:license.bzl", "XCODE_LICENSE_ATTR")
 load("//core:no_coverage.bzl", "no_coverage_transition")
 load("//core:platform.bzl", "platform_labels")
 load("//core:resources.bzl", "dx_heavy_resources", "dx_test_cpu", "dx_without_cpu_tags")
 load("//core:wrapper.bzl", "dx_quality_sources", "dx_test_cpu_attr")
-load("//core/modules:platforms.bzl", "MIN_OS_FLOOR")
 load("//core/quality:sources.bzl", "UPSTREAM_CC_CLASS_EXTENSIONS", "single_target")
 load(":app_validate.bzl", "ios_app_errors", "ios_test_coverage_kwargs", "ios_test_errors", "ios_test_source_errors", "ios_xcframework_errors", "ios_xcframework_header_name_errors")
 load(
@@ -48,12 +48,12 @@ def _app_selection_impl(ctx):
     failures = ios_app_errors(struct(
         arch = ctx.attr.arch,
         bundle_id = ctx.attr.bundle_id,
-        deployment = ctx.attr.deployment,
         entitlements = ctx.attr.entitlements,
         entry = ctx.attr.entry,
         environment = ctx.attr.environment,
         frameworks = list(ctx.attr.framework_imports),
         library = ctx.attr.library,
+        min_os = ctx.attr.min_os,
         provisioning_profile = ctx.attr.provisioning_profile,
         resources = list(ctx.attr.resources),
         srcs = list(ctx.attr.srcs),
@@ -76,7 +76,6 @@ _app_selection = rule(
             doc = "Reverse DNS bundle identifier of the app.",
             mandatory = True,
         ),
-        "deployment": attr.string(doc = "Minimum iOS version the app supports.", mandatory = True),
         "entitlements": attr.string(
             doc = "Path of the entitlements file, or empty for none.",
             mandatory = True,
@@ -95,6 +94,10 @@ _app_selection = rule(
         ),
         "library": attr.string(
             doc = "Label text of the Rust library cell the app links.",
+            mandatory = True,
+        ),
+        "min_os": attr.string_dict(
+            doc = "Oldest iOS version the app runs on, such as {\"ios\": \"18.0\"}. Empty means the floor.",
             mandatory = True,
         ),
         "provisioning_profile": attr.string(
@@ -313,14 +316,12 @@ _device_app = rule(
             mandatory = True,
             providers = [AppleBundleInfo],
         ),
-        "deployment": attr.string(
-            doc = "Minimum iOS version of the app.",
-        ),
         "environment": attr.string(
             doc = "Environment of the app cell.",
             mandatory = True,
         ),
         "hdrs": attr.label_list(doc = "Headers of the app entry point.", allow_files = True),
+        "min_os": attr.string_dict(doc = "Oldest iOS version the app runs on. Empty means the floor."),
         "srcs": attr.label_list(doc = "Sources of the app entry point.", allow_files = True),
         "upstream": attr.label(
             doc = "The app entry point objc_library, compiled for the app cell.",
@@ -346,13 +347,13 @@ def _simulator_cell_impl(settings, attr):
     xcode = attr.xcode_version if attr.xcode_version != "" else settings[_XCODE_VERSION]
     return XCODE_CC | {
         _IOS_MULTI_CPUS: [MULTI_CPUS[attr.environment + "/" + attr.arch]],
-        _IOS_MINIMUM_OS: attr.deployment if attr.deployment != "" else settings[_IOS_MINIMUM_OS],
+        _IOS_MINIMUM_OS: min_os_version("ios", attr.min_os),
         _XCODE_VERSION: xcode,
     }
 
 _simulator_cell_transition = transition(
     implementation = _simulator_cell_impl,
-    inputs = [_IOS_MINIMUM_OS, _XCODE_VERSION],
+    inputs = [_XCODE_VERSION],
     outputs = XCODE_CC.keys() + [_IOS_MULTI_CPUS, _IOS_MINIMUM_OS, _XCODE_VERSION],
 )
 
@@ -370,14 +371,12 @@ _simulator_app = rule(
             mandatory = True,
             providers = [AppleBundleInfo],
         ),
-        "deployment": attr.string(
-            doc = "Minimum iOS version of the app, or empty for the build setting.",
-        ),
         "environment": attr.string(
             doc = "Environment of the app cell.",
             mandatory = True,
         ),
         "hdrs": attr.label_list(doc = "Headers of the app entry point.", allow_files = True),
+        "min_os": attr.string_dict(doc = "Oldest iOS version the app runs on. Empty means the floor."),
         "srcs": attr.label_list(doc = "Sources of the app entry point.", allow_files = True),
         "upstream": attr.label(
             doc = "The app entry point objc_library, compiled for the app cell.",
@@ -402,7 +401,7 @@ def apple_ios_app(
         platforms = [],
         bundle_id = "",
         version = "",
-        deployment = "",
+        min_os = {},
         xcode_version = "",
         resources = [],
         infoplists = [],
@@ -413,7 +412,7 @@ def apple_ios_app(
         testonly = None,
         visibility = None):
     """Builds one upstream iOS application bundle."""
-    deployment = deployment or MIN_OS_FLOOR["ios"]
+    ios_version = min_os_version("ios", min_os)
     xcode_version = xcode_version or XCODE_VERSION
     srcs = srcs or []
     deps = deps or []
@@ -425,12 +424,12 @@ def apple_ios_app(
         name = name + "_selection" if composed else name,
         arch = arch,
         bundle_id = bundle_id,
-        deployment = deployment,
         entitlements = label_text(entitlements),
         entry = label_text(entry),
         environment = environment,
         framework_imports = [label_text(framework) for framework in frameworks],
         library = label_text(library),
+        min_os = min_os,
         provisioning_profile = label_text(provisioning_profile),
         resources = [label_text(resource) for resource in resources],
         slices = slices,
@@ -501,7 +500,7 @@ def apple_ios_app(
             entitlements_validation = "error",
             families = families,
             infoplists = infoplists,
-            minimum_os_version = deployment,
+            minimum_os_version = ios_version,
             provisioning_profile = provisioning_profile,
             resources = resources,
             version = ":" + name + "_version",
@@ -515,9 +514,9 @@ def apple_ios_app(
             name = name,
             arch = arch,
             bundle = ":" + name + "_bundle",
-            deployment = deployment,
             environment = environment,
             hdrs = hdrs,
+            min_os = min_os,
             profile = provisioning_profile,
             srcs = srcs,
             upstream = upstream,
@@ -534,7 +533,7 @@ def apple_ios_app(
         entitlements = entitlements,
         families = families,
         infoplists = infoplists,
-        minimum_os_version = deployment,
+        minimum_os_version = ios_version,
         provisioning_profile = provisioning_profile,
         resources = resources,
         version = ":" + name + "_version",
@@ -548,9 +547,9 @@ def apple_ios_app(
         name = name,
         arch = arch,
         bundle = ":" + name + "_bundle",
-        deployment = deployment,
         environment = environment,
         hdrs = hdrs,
+        min_os = min_os,
         srcs = srcs,
         upstream = upstream,
         xcode_version = xcode_version,
@@ -561,7 +560,7 @@ def apple_ios_app(
     )
 
 def _xctest_selection_impl(ctx):
-    failures = ios_test_errors(ctx.attr.device_type, ctx.attr.os_version, ctx.attr.deployment)
+    failures = ios_test_errors(ctx.attr.device_type, ctx.attr.os_version, ctx.attr.min_os)
     failures.extend(ios_test_source_errors(ctx.attr.srcs, ctx.attr.dep_labels))
     if len(failures) > 0:
         fail("; ".join(failures))
@@ -571,16 +570,16 @@ _xctest_selection = rule(
     implementation = _xctest_selection_impl,
     doc = "Fails analysis when an iOS app test declaration is invalid.",
     attrs = {
-        "deployment": attr.string(
-            doc = "Minimum iOS version of the host app under test.",
-            mandatory = True,
-        ),
         "device_type": attr.string(
             doc = "Simulator device type to run tests on, such as iPhone 16.",
             mandatory = True,
         ),
         "dep_labels": attr.string_list(
             doc = "Label texts of test modules.",
+            mandatory = True,
+        ),
+        "min_os": attr.string_dict(
+            doc = "Oldest iOS version the test runs on, such as {\"ios\": \"18.0\"}. Empty means the floor.",
             mandatory = True,
         ),
         "os_version": attr.string(
@@ -594,12 +593,12 @@ _xctest_selection = rule(
     },
 )
 
-def ios_xctest_selection(name, deployment, device_type, os_version, srcs, deps):
+def ios_xctest_selection(name, device_type, os_version, srcs, deps, min_os = {}):
     """Fails analysis when an iOS app test declaration is invalid."""
     _xctest_selection(
         name = name,
-        deployment = deployment,
         device_type = device_type,
+        min_os = min_os,
         os_version = os_version,
         srcs = [label_text(src) for src in srcs],
         dep_labels = [label_text(dep) for dep in deps],
@@ -643,7 +642,7 @@ def apple_ios_app_test(
         name,
         app,
         srcs = None,
-        deployment = "",
+        min_os = {},
         device_type = "",
         os_version = "",
         deps = None,
@@ -651,13 +650,12 @@ def apple_ios_app_test(
         visibility = None,
         **kwargs):
     """Runs XCTest cases inside one app on a declared simulator device and runtime."""
-    deployment = deployment or MIN_OS_FLOOR["ios"]
     srcs = srcs or []
     deps = deps or []
     tags = tags or []
     ios_xctest_selection(
         name = name + "_selection",
-        deployment = deployment,
+        min_os = min_os,
         device_type = device_type,
         os_version = os_version,
         srcs = srcs,
@@ -703,7 +701,7 @@ def apple_ios_app_test(
     host = host.same_package_label(host.name + "_bundle")
     ios_unit_test(
         name = name,
-        minimum_os_version = deployment,
+        minimum_os_version = min_os_version("ios", min_os),
         runner = ":" + name + "_cpu_runner",
         test_host = host,
         deps = test_deps,
@@ -717,9 +715,9 @@ def _framework_selection_impl(ctx):
     failures = ios_xcframework_errors(struct(
         bundle_id = ctx.attr.bundle_id,
         bundle_name = ctx.attr.bundle_name,
-        deployment = ctx.attr.deployment,
         hdrs = list(ctx.attr.hdrs),
         library = ctx.attr.library,
+        min_os = ctx.attr.min_os,
         resources = list(ctx.attr.resources),
         slices = list(ctx.attr.slices),
         version = ctx.attr.version,
@@ -741,16 +739,16 @@ _framework_selection = rule(
             doc = "Module name of the framework, defaulting to the target name.",
             mandatory = True,
         ),
-        "deployment": attr.string(
-            doc = "Minimum iOS version the framework supports.",
-            mandatory = True,
-        ),
         "hdrs": attr.string_list(
             doc = "Public header file names listed in the framework module map.",
             mandatory = True,
         ),
         "library": attr.string(
             doc = "Label text of the Rust static library the framework wraps.",
+            mandatory = True,
+        ),
+        "min_os": attr.string_dict(
+            doc = "Oldest iOS version the framework runs on, such as {\"ios\": \"18.0\"}. Empty means the floor.",
             mandatory = True,
         ),
         "resources": attr.string_list(
@@ -789,7 +787,7 @@ def _xcframework_check_impl(ctx):
         ctx.attr.bundle_name,
         ctx.attr.bundle_id,
         ctx.attr.version,
-        ctx.attr.deployment,
+        min_os_version("ios", ctx.attr.min_os),
         xcode,
         ",".join(ctx.attr.slices),
         "\n".join(flat_resources(ctx.files.resources)),
@@ -826,13 +824,13 @@ _xcframework_check = rule(
             doc = "Module name of the framework, defaulting to the target name.",
             mandatory = True,
         ),
-        "deployment": attr.string(
-            doc = "Minimum iOS version the XCFramework supports.",
-            mandatory = True,
-        ),
         "hdrs": attr.label_list(
             doc = "Public header files checked against the framework module map.",
             allow_files = [".h"],
+        ),
+        "min_os": attr.string_dict(
+            doc = "Oldest iOS version the XCFramework runs on. Empty means the floor.",
+            mandatory = True,
         ),
         "resources": attr.label_list(
             doc = "Resource files bundled into the XCFramework.",
@@ -891,7 +889,7 @@ def apple_ios_xcframework(
         bundle_id = "",
         bundle_name = "",
         version = "",
-        deployment = "",
+        min_os = {},
         xcode_version = "",
         platforms = [],
         resources = [],
@@ -900,7 +898,7 @@ def apple_ios_xcframework(
         testonly = None,
         visibility = None):
     """Builds and checks one XCFramework over a Rust static library and public headers."""
-    deployment = deployment or MIN_OS_FLOOR["ios"]
+    ios_version = min_os_version("ios", min_os)
     xcode_version = xcode_version or XCODE_VERSION
     deps = deps or []
     tags = tags or []
@@ -910,9 +908,9 @@ def apple_ios_xcframework(
         name = name + "_selection" if library != None else name,
         bundle_id = bundle_id,
         bundle_name = module,
-        deployment = deployment,
         hdrs = [label_text(header) for header in hdrs],
         library = label_text(library),
+        min_os = min_os,
         resources = [label_text(resource) for resource in resources],
         slices = slices,
         version = version,
@@ -956,7 +954,7 @@ def apple_ios_xcframework(
         data = resources,
         infoplists = infoplists,
         ios = _slice_dict(slices),
-        minimum_os_versions = {"ios": deployment},
+        minimum_os_versions = {"ios": ios_version},
         public_hdrs = hdrs,
         version = ":" + name + "_version",
         deps = [":" + name + "_library"] + deps,
@@ -969,8 +967,8 @@ def apple_ios_xcframework(
         name = name,
         bundle_id = bundle_id,
         bundle_name = module,
-        deployment = deployment,
         hdrs = hdrs,
+        min_os = min_os,
         resources = resources,
         selection = ":" + name + "_selection",
         slices = slices,

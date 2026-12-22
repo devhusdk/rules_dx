@@ -193,6 +193,17 @@ cc_library(
     deps = [":dep"],
 )
 
+cc_library(
+    name = "two_sources",
+    srcs = [
+        "clean.c",
+        "dirty.c",
+    ],
+    copts = ["-DCLEAN_OFFSET=1"],
+    tags = ["manual"],
+    deps = [":dep"],
+)
+
 cc_objc_library(
     name = "clean_objc",
     srcs = ["clean.m"],

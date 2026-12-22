@@ -37,7 +37,7 @@ pub(crate) fn execute_completion(
 
 #[cfg(test)]
 mod tests {
-    use crate::adopt::test_support::{invocation, run};
+    use crate::test_support::{invocation, run};
     use dx_plan::args;
     use dx_plan::args::COMPLETE_VAR;
     use dx_plan::args::COMPLETION_SHELLS;

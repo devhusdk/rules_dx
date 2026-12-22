@@ -50,6 +50,40 @@ func fileBuildPath(f *rule.File) string {
 	return manifestPath(f.Pkg, name)
 }
 
+func OriginalKinds(args language.GenerateArgs, kinds map[string]rule.KindInfo) (restore func()) {
+	if args.File == nil || args.Config == nil {
+		return func() {}
+	}
+	original := make(map[string]string)
+	for _, kind := range slices.Backward(slices.Sorted(maps.Keys(kinds))) {
+		original[mappedKind(args.Config.KindMap, kind)] = kind
+	}
+	written := args.File.Rules
+	args.File.Rules = slices.Clone(written)
+	for i, r := range written {
+		wrapped, aliased := args.Config.AliasMap[r.Kind()]
+		if !aliased {
+			wrapped = r.Kind()
+		}
+		if kind, ok := original[wrapped]; ok && kind != r.Kind() {
+			unmapped := *r
+			unmapped.SetKind(kind)
+			args.File.Rules[i] = &unmapped
+		}
+	}
+	return func() { args.File.Rules = written }
+}
+
+func mappedKind(kindMap map[string]config.MappedKind, kind string) string {
+	for seen := make(map[string]bool); !seen[kind]; {
+		seen[kind] = true
+		if mapped, ok := kindMap[kind]; ok {
+			kind = mapped.KindName
+		}
+	}
+	return kind
+}
+
 func CheckClaims(file *rule.File, other []*rule.Rule, claimants []Claimant) error {
 	byName := make(map[string][]Claimant, len(claimants))
 	order := make([]string, 0, len(claimants))
@@ -334,6 +368,20 @@ func ReadOptional(path string) ([]byte, error) {
 		return nil, nil
 	}
 	return content, err
+}
+
+type FailFunc = func(pkg PackageRef, format string, args ...interface{})
+
+func FailRead(fail FailFunc, languageName, pkg, file string, err error) {
+	fail(InPackage(pkg), "%s: %s: read %s: %v", languageName, pkg, file, err)
+}
+
+func ReadReported(fail FailFunc, languageName, dir, pkg, file string) ([]byte, bool) {
+	content, err := ReadOptional(filepath.Join(dir, filepath.FromSlash(file)))
+	if err != nil {
+		FailRead(fail, languageName, pkg, file, err)
+	}
+	return content, content != nil
 }
 
 type ManifestError struct {

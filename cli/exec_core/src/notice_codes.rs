@@ -9,6 +9,7 @@ pub const CODE_BUILD_EVENTS_INCOMPLETE: &str = "build_events_incomplete";
 pub const CODE_CHANGES_PROPOSED: &str = "changes_proposed";
 pub const CODE_CONFIG_READERS_UNCHECKED: &str = "config_readers_unchecked";
 pub const CODE_TOOL_SKIPPED: &str = "tool_skipped";
+pub const CODE_UNREADABLE_FILE: &str = "unreadable_file";
 pub const CODE_TESTS_FILTERED: &str = "tests_filtered";
 pub const CODE_TARGETS_SKIPPED: &str = "targets_skipped";
 pub const CODE_WORKSPACE_WITHOUT_TESTS: &str = "workspace_without_tests";

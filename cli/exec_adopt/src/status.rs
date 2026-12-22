@@ -612,8 +612,8 @@ pub(crate) fn execute_status(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::adopt::test_support;
-    use crate::adopt::test_support::{event, event_kinds, invocation, json_events, run};
+    use crate::test_support;
+    use crate::test_support::{event, event_kinds, invocation, json_events, run};
     use dx_adopt::MODULE_VERSION;
     use dx_plan::args::Agent;
     use dx_testing::cli::stderr_diagnostics;
@@ -753,7 +753,7 @@ mod tests {
             (fresh.status.as_str(), fresh.detail.clone()),
             ("ok", format!("{reached}; no run recorded yet"))
         );
-        let tally = crate::ActionTally::default();
+        let tally = common::ActionTally::default();
         tally.record(&dx_output::lifecycle::ActionCounts {
             executed: 6,
             local: 1,

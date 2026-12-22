@@ -152,7 +152,7 @@ fn module_patches(module: &ModuleFile) -> Result<serde_json::Value, String> {
         if let Some(value) = call.arg("patches") {
             collect(call, value, &mut applied)?;
         }
-        if call.name.ends_with("_override") {
+        if !call.name.contains('.') && call.name.ends_with("_override") {
             let name = text(call, "module_name")?
                 .ok_or_else(|| at(call, &format!("{} has no module_name", call.name)))?;
             if call.arg("patch_cmds").is_some() {
@@ -330,8 +330,14 @@ foo.patch(patches = ["//patches/foo:a.patch"], strip = 1)
         let source = r#"
 dx_pins.archive(name = "a", patches = ["@rules_dx//patches/a:x.patch", "//other:y.patch"])
 crate.annotation(patches = {"b": ["//patches/b:z.patch"]})
+go_deps.module_override(patches = ["//patches/c:w.patch"], path = "example.com/c")
 "#;
-        assert_eq!(good(source)["applied"], json!(["a/x.patch", "b/z.patch"]));
+        let found = good(source);
+        assert_eq!(
+            found["applied"],
+            json!(["a/x.patch", "b/z.patch", "c/w.patch"])
+        );
+        assert_eq!(found["overrides"], json!([]));
     }
 
     #[test]

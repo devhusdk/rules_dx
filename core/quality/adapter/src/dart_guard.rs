@@ -24,7 +24,7 @@ pub fn dart_guard(file: &str, source: &str) -> Vec<FileFinding> {
         } else if rest.starts_with("/*") {
             block_comment_len(rest)
         } else {
-            string_len(rest).unwrap_or(ch.len_utf8())
+            string_len(rest).unwrap_or_else(|| ch.len_utf8())
         };
         rest = rest.split_at(len).1;
     }

@@ -128,6 +128,7 @@ load("//tools/testing:module_srcs.bzl", "module_srcs")
 # gazelle:exclude php/private/tool.php
 # gazelle:exclude gazelle/php/builtins_dump.php
 # gazelle:exclude haskell/tests/fixtures/runtime/src
+# gazelle:exclude dotnet/private/bench
 # gazelle:exclude dotnet/private/quality/tools/fsharplint
 # gazelle:exclude dotnet/private/quality/tools/roslyn_worker
 # gazelle:exclude gazelle/astro

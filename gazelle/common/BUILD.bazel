@@ -108,6 +108,7 @@ go_library(
 
 go_test(
     name = "common_test",
+    size = "small",
     srcs = [
         "android_test.go",
         "buildsnapshot_test.go",
@@ -147,6 +148,7 @@ go_test(
 
 go_test(
     name = "common_symlink_test",
+    size = "small",
     srcs = ["buildsnapshot_symlink_test.go"],
     embed = [":common"],
     target_compatible_with = except_on(["@platforms//os:windows"]),

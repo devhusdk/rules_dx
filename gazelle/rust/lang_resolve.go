@@ -733,7 +733,7 @@ func (l *rustLang) Resolve(c *config.Config, ix *resolve.RuleIndex, _ *repo.Remo
 		case nil:
 			r.SetAttr("deps", depsConcatExpr{extra: labels, android: android, platform: platform, policy: policy})
 		case *bzl.ListExpr:
-			r.SetAttr("deps", depsConcatExpr{extra: unionStrings(r.AttrStrings("deps"), labels), android: android, platform: platform, policy: policy})
+			r.SetAttr("deps", depsConcatExpr{extra: common.UnionStrings(r.AttrStrings("deps"), labels), android: android, platform: platform, policy: policy})
 		default:
 			r.SetAttr("deps", depsConcatExpr{base: existing, extra: labels, android: android, platform: platform, policy: policy})
 		}
@@ -743,7 +743,7 @@ func (l *rustLang) Resolve(c *config.Config, ix *resolve.RuleIndex, _ *repo.Remo
 	case nil:
 		r.SetAttr("deps", common.KeepSelects(from.Pkg, labels))
 	case *bzl.ListExpr:
-		r.SetAttr("deps", depsConcatExpr{extra: unionStrings(r.AttrStrings("deps"), labels), policy: policy})
+		r.SetAttr("deps", depsConcatExpr{extra: common.UnionStrings(r.AttrStrings("deps"), labels), policy: policy})
 	default:
 		r.SetAttr("deps", depsConcatExpr{base: existing, extra: labels, policy: policy})
 	}
@@ -780,7 +780,5 @@ func splitDepLabel(dep string, from label.Label) (string, string, bool) {
 	}
 	return pkg, target, true
 }
-
-func unionStrings(a, b []string) []string { return common.UnionStrings(a, b) }
 
 func formatMatches(matches []resolve.FindResult) string { return common.FormatMatches(matches) }

@@ -206,7 +206,7 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 	var entries []*entry
 	if len(lib) > 0 {
 		pkgs, gen := scan(lib, true, false)
-		entries = append(entries, &entry{kind: libKind, name: spec.Name, srcs: mergeSorted(lib, gen), imports: pkgs})
+		entries = append(entries, &entry{kind: libKind, name: spec.Name, srcs: common.UnionStrings(lib, gen), imports: pkgs})
 	}
 	var binSrcs, testSrcs []string
 	for _, f := range bin {
@@ -229,7 +229,7 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 		}
 		files := append([]string{f}, binSrcs...)
 		pkgs, gen := scan(files, false, false)
-		entries = append(entries, &entry{kind: BinaryKind, name: name, main: f, srcs: mergeSorted(binSrcs, gen), imports: pkgs})
+		entries = append(entries, &entry{kind: BinaryKind, name: name, main: f, srcs: common.UnionStrings(binSrcs, gen), imports: pkgs})
 	}
 	for _, f := range test {
 		if !isTestFile(f) {
@@ -238,7 +238,7 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 		name := strings.ReplaceAll(strings.TrimSuffix(strings.TrimPrefix(f, "test/"), ".dart"), "/", "_")
 		files := append([]string{f}, testSrcs...)
 		pkgs, gen := scan(files, false, true)
-		entries = append(entries, &entry{kind: testKind, name: name, main: f, srcs: mergeSorted(testSrcs, gen), imports: pkgs})
+		entries = append(entries, &entry{kind: testKind, name: name, main: f, srcs: common.UnionStrings(testSrcs, gen), imports: pkgs})
 	}
 	if rep.Failed() {
 		return language.GenerateResult{}
@@ -297,10 +297,4 @@ func handwrittenLibrary(file *rule.File, e *entry) string {
 		}
 	}
 	return ""
-}
-
-func mergeSorted(a, b []string) []string {
-	out := append(append([]string(nil), a...), b...)
-	sort.Strings(out)
-	return out
 }

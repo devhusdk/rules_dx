@@ -72,6 +72,7 @@ rust_test(
     ) + [
         "//cli/atomic_fs_core:dx_atomic_fs_core",
         "//cli/generate:dx_tool_configs",
+        "//cli/os_sys_core:dx_os_sys_core",
         "//cli/path_core:dx_path_core",
         "//cli/test_scratch:dx_test_scratch",
         "//core/quality/exec:quality_exec_schema",

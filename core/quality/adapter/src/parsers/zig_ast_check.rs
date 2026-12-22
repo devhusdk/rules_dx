@@ -1,7 +1,9 @@
 use crate::ToolSeverity;
 use crate::{ColumnEncoding, TextPosition};
 
-use super::common::{FileFinding, ParseError, as_text, code_name, columned, finding, prefixed};
+use super::common::{
+    FileFinding, ParseError, as_text, code_name, columned, finding, prefixed, require_error,
+};
 
 const TOOL: &str = "zig_ast_check";
 
@@ -22,16 +24,9 @@ pub fn parse_zig_ast_check(
             TOOL,
             "exit 0 with error diagnostics (want 1)",
         )),
-        Some(1) if !errors.is_empty() => Ok(errors),
         Some(1) => {
-            let first = as_text(TOOL, stderr)?
-                .lines()
-                .find(|line| !line.trim().is_empty())
-                .unwrap_or("no output");
-            Err(ParseError::shape(
-                TOOL,
-                format!("exit 1 without a diagnostic for a checked file: {first}"),
-            ))
+            require_error(TOOL, &errors, code, as_text(TOOL, stderr)?)?;
+            Ok(errors)
         }
         other => Err(ParseError::shape(
             TOOL,

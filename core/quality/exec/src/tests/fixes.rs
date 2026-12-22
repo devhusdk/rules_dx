@@ -3,7 +3,6 @@ use crate::engine::ExecError;
 use crate::execute;
 use crate::schema::{Capture, CleanReport, Convergence, FixGroup, PathTool};
 use alloc::collections::BTreeMap;
-use core::time::Duration;
 use dx_testing::fake_tool;
 use std::env;
 
@@ -33,7 +32,7 @@ fn noisy_fix_run(mode: &str, quiet: bool, crash: &[&str]) -> Result<Capture, Exe
     let mut only = stage(&["a.toml"], Some(noisy));
     only.checks = Vec::new();
     let planned = plan(&root, &[("a.toml", "low")], vec![only]);
-    execute(&planned, &root, &root, Duration::from_secs(60), None)
+    execute(&planned, &root, &root, dx_test_wait::time_left(), None)
 }
 
 #[test]
@@ -49,6 +48,15 @@ fn a_quiet_stderr_fix_keeps_the_file_when_the_fixer_writes_to_stderr() {
     assert_eq!(
         silent.changed,
         BTreeMap::from([("a.toml".to_owned(), "LOW".to_owned())])
+    );
+}
+
+#[test]
+fn a_fixer_whose_jvm_did_not_start_fails_the_stage() {
+    let err = noisy_fix_run("jvm", false, &[]).expect_err("no JVM");
+    assert_eq!(
+        err.0,
+        "fake: the JVM did not start: Error occurred during initialization of VM\nUnable to load lib/modules"
     );
 }
 

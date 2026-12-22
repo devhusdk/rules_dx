@@ -119,6 +119,7 @@ ocaml_module(
     sig = "interface.mli",
     struct = "interface.ml",
     tags = ["manual"],
+    visibility = ["//visibility:public"],
 )
 
 ocaml_signature(

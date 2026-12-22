@@ -77,7 +77,7 @@ path:line:column: severity: message [tool/rule]
 
 For example, `[ruff/F401]` is rule `F401` of `ruff`. The same finding from several targets prints once with a count, such as `(x3)`.
 
-When the run completes, dx prints a summary on stderr. When files need changes, dx prints how many and the `--apply` command that fixes them. With `--apply`, it prints each file it wrote.
+When the run completes, dx prints a summary on stderr. `--quiet` hides it. When files need changes, dx prints how many and the `--apply` command that fixes them. With `--apply`, it prints each file it wrote.
 
 `--diff` prints the patch on stdout. `Not applied:` and `Conflict:` lines go to stderr.
 

@@ -5,6 +5,7 @@ import java.io.DataOutputStream;
 import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
+import java.util.List;
 
 /** A class file as its constant pool, which names each method the class calls once. */
 final class ClassFile {
@@ -38,22 +39,22 @@ final class ClassFile {
   };
 
   /** The class file. */
-  private final ByteBuffer file;
+  final ByteBuffer bytes;
 
   /** Where each constant starts, by its number; 0 where a number names none. */
-  private final int[] starts;
+  final int[] starts;
 
   /** Where the last constant ends. */
-  private final int end;
+  final int end;
 
-  private ClassFile(final byte[] bytes) {
-    file = ByteBuffer.wrap(bytes);
+  ClassFile(final byte[] content) {
+    bytes = ByteBuffer.wrap(content);
     starts = new int[number(COUNT)];
     int start = FIRST;
     int constant = 1;
     while (constant < starts.length) {
       starts[constant] = start;
-      final int kind = file.get(start);
+      final int kind = bytes.get(start);
       constant += kind == LONG || kind == DOUBLE ? 2 : 1;
       start += 1 + SIZES[kind] + (kind == UTF8 ? number(start + 1) : 0);
     }
@@ -81,7 +82,7 @@ final class ClassFile {
   private int find(final String owner, final String name, final String type) {
     for (int constant = 1; constant < starts.length; constant++) {
       final int start = starts[constant];
-      if (start != 0 && file.get(start) == METHOD) {
+      if (start != 0 && bytes.get(start) == METHOD) {
         final int signature = starts[number(start + 3)];
         if (name.equals(text(signature + 1))
             && type.equals(text(signature + 3))
@@ -96,11 +97,11 @@ final class ClassFile {
   /** The class file with {@code method} moved to new constants for {@code target.name}. */
   private byte[] withTarget(final int method, final String target, final String name)
       throws IOException {
-    final byte[] old = file.array();
+    final byte[] old = bytes.array();
     final int owner = starts[method] + 1;
     final int type = number(starts[number(owner + 2)] + 3);
-    final ByteArrayOutputStream bytes = new ByteArrayOutputStream(old.length);
-    try (DataOutputStream out = new DataOutputStream(bytes)) {
+    final ByteArrayOutputStream moved = new ByteArrayOutputStream(old.length);
+    try (DataOutputStream out = new DataOutputStream(moved)) {
       out.write(old, 0, COUNT);
       out.writeShort(starts.length + 4);
       out.write(old, FIRST, owner - FIRST);
@@ -118,16 +119,37 @@ final class ClassFile {
       out.writeUTF(name);
       out.write(old, end, old.length - end);
     }
-    return bytes.toByteArray();
+    return moved.toByteArray();
   }
 
-  private int number(final int start) {
-    return Short.toUnsignedInt(file.getShort(start));
+  /** The class file with a new constant for the class {@code target}, named at {@code uses}. */
+  byte[] withClass(final List<Integer> uses, final String target) throws IOException {
+    final ByteBuffer patched = ByteBuffer.wrap(bytes.array().clone());
+    for (final int use : uses) {
+      patched.putShort(use, (short) starts.length);
+    }
+    final byte[] old = patched.array();
+    final ByteArrayOutputStream moved = new ByteArrayOutputStream(old.length);
+    try (DataOutputStream out = new DataOutputStream(moved)) {
+      out.write(old, 0, COUNT);
+      out.writeShort(starts.length + 2);
+      out.write(old, FIRST, end - FIRST);
+      out.writeByte(CLASS);
+      out.writeShort(starts.length + 1);
+      out.writeByte(UTF8);
+      out.writeUTF(target);
+      out.write(old, end, old.length - end);
+    }
+    return moved.toByteArray();
+  }
+
+  int number(final int start) {
+    return Short.toUnsignedInt(bytes.getShort(start));
   }
 
   /** The text constant whose number is at {@code start}. */
-  private String text(final int start) {
+  String text(final int start) {
     final int found = starts[number(start)];
-    return new String(file.array(), found + 3, number(found + 1), StandardCharsets.UTF_8);
+    return new String(bytes.array(), found + 3, number(found + 1), StandardCharsets.UTF_8);
   }
 }

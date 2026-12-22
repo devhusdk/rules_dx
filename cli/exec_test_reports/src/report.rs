@@ -268,17 +268,15 @@ pub(super) fn coverage_threshold(
     let summary = if errors > 0 {
         let noun = if errors == 1 { "gap" } else { "gaps" };
         format!(
-            "{lines} in package {cell} has {errors} coverage source {noun} (see {}); minimum {minimum}% (coverage_below_minimum)",
+            "{lines} on {cell} has {errors} coverage source {noun} (see {}); minimum {minimum}% (coverage_below_minimum)",
             ErrorCode::CoverageSourcesIncomplete.name()
         )
     } else if eligible == 0 {
-        format!(
-            "no executable lines in the owned sources of package {cell} (coverage_below_minimum)"
-        )
+        format!("no executable lines in the owned sources on {cell} (coverage_below_minimum)")
     } else if threshold_ok {
-        format!("{lines} meets minimum {minimum}% in package {cell}")
+        format!("{lines} meets minimum {minimum}% on {cell}")
     } else {
-        format!("{lines} below minimum {minimum}% in package {cell} (coverage_below_minimum)")
+        format!("{lines} below minimum {minimum}% on {cell} (coverage_below_minimum)")
     };
     if output == OutputMode::Json {
         if !threshold_ok {

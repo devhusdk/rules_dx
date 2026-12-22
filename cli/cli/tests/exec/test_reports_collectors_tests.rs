@@ -102,7 +102,7 @@ fn coverage_skips_collectorless_tests_with_one_line_per_language() {
     let (code, _, err) = harness_7.run(&["coverage", "--output=text", "--fail-on=error"]);
     assert_eq!(code, 0i32, "{err}");
     assert_eq!(
-        err.matches("dx: skipped 2 zig tests: no coverage collector (#7298)")
+        err.matches("dx: skipped 2 zig tests: no coverage collector")
             .count(),
         1,
         "{err}"

@@ -7,10 +7,10 @@ use super::support::merged_runs;
 use super::support::umbrella_invocation;
 use super::support::umbrella_with_broken_capture;
 use super::support::{collection_failed, without_phase_noise};
-use crate::exec::test_support::Harness;
-use crate::exec::test_support::events_of_kind;
-use crate::exec::test_support::json_events;
+use crate::test_support::Harness;
 use core::cell::Cell;
+use dx_cli_testing::events_of_kind;
+use dx_cli_testing::json_events;
 use dx_exec_core::common::CODE_UMBRELLA_PHASE_SKIPPED;
 
 #[test]

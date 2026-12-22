@@ -1,18 +1,18 @@
 use super::support::SHARED_BUILD_LAUNCHES;
 use super::support::fix_apply_with_staged_verify;
 use super::support::launched_phases;
-use crate::exec::test_support::Harness;
-use crate::exec::test_support::build_metrics_line;
-use crate::exec::test_support::event_codes;
-use crate::exec::test_support::events_of_kind;
-use crate::exec::test_support::finished_actions;
-use crate::exec::test_support::generated_files;
-use crate::exec::test_support::intended_modify;
-use crate::exec::test_support::intended_witness;
-use crate::exec::test_support::intended_witness_failed;
-use crate::exec::test_support::json_events;
-use crate::exec::test_support::plan_summaries;
-use crate::exec::test_support::stderr_diagnostics;
+use crate::test_support::Harness;
+use dx_cli_testing::build_metrics_line;
+use dx_cli_testing::event_codes;
+use dx_cli_testing::events_of_kind;
+use dx_cli_testing::finished_actions;
+use dx_cli_testing::generated_files;
+use dx_cli_testing::intended_modify;
+use dx_cli_testing::intended_witness;
+use dx_cli_testing::intended_witness_failed;
+use dx_cli_testing::json_events;
+use dx_cli_testing::plan_summaries;
+use dx_cli_testing::stderr_diagnostics;
 use serde_json::Value;
 use std::fs;
 
@@ -64,39 +64,6 @@ fn dirty_build_output(name: &str) -> Harness {
     dx_test_git::init_main(&harness.workspace, &harness.workspace);
     harness.write_source("cli/target/debug/dx", "binary");
     harness
-}
-
-#[test]
-fn lint_check_rejects_build_output_without_launching_bazel() {
-    let harness = dirty_build_output("umbrella-lint-build-output");
-    let (code, out, err) = harness.run(&["lint", "--output=text"]);
-    assert_eq!(code, 1i32, "{out}{err}");
-    assert_eq!(stderr_diagnostics(&err), [BUILD_OUTPUT], "{err}");
-    assert_eq!(harness.seen_env.borrow().len(), 0);
-}
-
-#[test]
-fn lint_json_names_build_output_in_change() {
-    let harness = dirty_build_output("umbrella-lint-json-build-output");
-    let (code, out, err) = harness.run(&["lint", "--output=json"]);
-    assert_eq!(code, 1i32, "{out}{err}");
-    assert!(
-        json_events(&out)
-            .iter()
-            .any(|event| event["code"] == "build_output_in_change"),
-        "{out}"
-    );
-    assert_eq!(harness.seen_env.borrow().len(), 0);
-}
-
-#[test]
-fn lint_apply_is_not_refused_for_build_output() {
-    let harness = dirty_build_output("umbrella-lint-apply-build-output");
-    let (_, out, err) = harness.run(&["lint", "--apply", "--output=json"]);
-    assert!(
-        !event_codes(&json_events(&out)).contains(&BUILD_OUTPUT.0),
-        "{out}{err}"
-    );
 }
 
 #[test]

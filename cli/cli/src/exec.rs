@@ -8,11 +8,9 @@ mod managed_codegen;
 mod managed_env;
 mod managed_prepare;
 mod managed_staging;
-pub mod preset_sync;
 mod sync_prune;
 #[cfg(test)]
 pub(crate) mod test_support;
-mod umbrella;
 #[cfg(test)]
 mod worktree_tests;
 use crate::adopt;
@@ -389,7 +387,7 @@ fn dispatch_inner(invocation: &Invocation, env: Env<'_>) -> i32 {
             )
         }
         Command::Watch => watch::execute_watch(invocation, env),
-        Command::Check => umbrella::execute_umbrella(invocation, env),
+        Command::Check => dx_exec_check::execute_umbrella(invocation, env),
         Command::Bench => dx_exec_bench::execute_bench(invocation, env),
         Command::Build
         | Command::Test

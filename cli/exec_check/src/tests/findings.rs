@@ -1,17 +1,17 @@
 use super::support::SHARED_BUILD_LAUNCHES;
 use super::support::launched_phases;
 use super::support::umbrella_invocation;
-use crate::exec::test_support::AspectRunner;
-use crate::exec::test_support::FORMAT_ASPECT;
-use crate::exec::test_support::Harness;
-use crate::exec::test_support::LINT_ASPECT;
-use crate::exec::test_support::TYPECHECK_ASPECT;
-use crate::exec::test_support::aspect_events;
-use crate::exec::test_support::events_of_kind;
-use crate::exec::test_support::intended_modify;
-use crate::exec::test_support::intended_witness;
-use crate::exec::test_support::json_events;
+use crate::test_support::Harness;
 use core::cell::RefCell;
+use dx_cli_testing::AspectRunner;
+use dx_cli_testing::FORMAT_ASPECT;
+use dx_cli_testing::LINT_ASPECT;
+use dx_cli_testing::TYPECHECK_ASPECT;
+use dx_cli_testing::aspect_events;
+use dx_cli_testing::events_of_kind;
+use dx_cli_testing::intended_modify;
+use dx_cli_testing::intended_witness;
+use dx_cli_testing::json_events;
 use std::fs;
 
 #[test]

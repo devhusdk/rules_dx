@@ -111,7 +111,7 @@ mod tests {
             assert!(err.is_empty(), "{argv:?}");
             assert!(!scratch.path().join(".dx").exists(), "{argv:?}");
         }
-        assert!(crate::exec::hook_kind(&["worktree", "hook", "guard"]).is_some());
+        assert!(dx_exec_worktree::hook_kind(&["worktree", "hook", "guard"]).is_some());
     }
 
     #[test]

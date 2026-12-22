@@ -210,9 +210,8 @@ and `signtool.exe` for x64 and arm64 hosts.
 ## Platforms
 
 MSIX packages build for `windows_x86_64` and `windows_arm64` targets, on a
-Windows x64 or arm64 host. `msix_package` and `msix_sign` add
-`@platforms//os:windows` to `target_compatible_with`, so `bazel build //...`
-skips them on Linux and macOS.
+Windows x64 or arm64 host. `msix_package` and `msix_sign` are incompatible off
+Windows, so `bazel build //...` skips them on Linux and macOS.
 
 - A Windows target with another CPU fails analysis with
   `target platform is unsupported`.

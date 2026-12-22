@@ -98,6 +98,12 @@ public final class ToolHostTest {
           "a file a run leaves open is closed at its end, and " + how + " is one read",
           reread.toString());
     }
+    final HostedTool closed = HostedTool.of("dx.quality.host.FixtureTool.closed", List.of(jar));
+    final Ran closedOnce = run(closed, source.toString());
+    expect(
+        closedOnce.stdout().equals("false"),
+        "a class that extends the stream is closed once, and its file with it",
+        closedOnce.toString());
     Files.delete(source);
 
     final HostedTool leaky = HostedTool.of("dx.quality.host.FixtureTool.leaky", List.of(jar));

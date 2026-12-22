@@ -50,6 +50,11 @@ public final class FixtureTool {
     System.out.print((char) UNCLOSED.get().read());
   }
 
+  /** Opens and closes the file its argument names through a class that extends the stream. */
+  public static void closed(final String... args) throws IOException {
+    new Extended(args[0]).close();
+  }
+
   private static FileInputStream opened(final String how, final String name) throws IOException {
     return switch (how) {
       case "by name" -> new FileInputStream(name);
@@ -61,6 +66,13 @@ public final class FixtureTool {
   private static final class Extended extends FileInputStream {
     Extended(final String name) throws IOException {
       super(name);
+    }
+
+    /** Prints whether the file is still open once the stream closed it. */
+    @Override
+    public void close() throws IOException {
+      super.close();
+      System.out.print(getFD().valid());
     }
   }
 

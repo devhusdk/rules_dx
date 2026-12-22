@@ -13,48 +13,53 @@ import java.util.concurrent.ConcurrentHashMap;
  */
 public class ToolFile extends FileInputStream {
   /** The files the current run has open. */
-  private static final Set<FileDescriptor> OPEN = ConcurrentHashMap.newKeySet();
+  private static final Set<Opened> OPEN = ConcurrentHashMap.newKeySet();
+
+  /** This file's entry in {@link #OPEN}, which holds it if this opened the file. */
+  private final Opened entry;
 
   /** Opens the file at {@code name}. */
   public ToolFile(final String name) throws IOException {
-    super(opened(new File(name)));
+    this(new File(name));
   }
 
   /** Opens {@code file}. */
   public ToolFile(final File file) throws IOException {
-    super(opened(file));
+    super(file);
+    entry = new Opened();
+    entry.file = this;
+    OPEN.add(entry);
   }
 
   /** Reads {@code descriptor}, which stays open until whoever opened it closes it. */
   public ToolFile(final FileDescriptor descriptor) {
     super(descriptor);
-  }
-
-  /** Opens {@code file} and returns its descriptor. */
-  private static FileDescriptor opened(final File file) throws IOException {
-    return recorded(new FileInputStream(file));
-  }
-
-  /** Records {@code file} as open and returns its descriptor. */
-  private static FileDescriptor recorded(final FileInputStream file) throws IOException {
-    OPEN.add(file.getFD());
-    return file.getFD();
+    entry = new Opened();
   }
 
   @Override
   public void close() throws IOException {
-    OPEN.remove(getFD());
-    super.close();
+    release();
   }
 
   /** Closes the files the run that ended left open. */
   static void closeAll() throws IOException {
-    for (final FileDescriptor file : OPEN) {
-      release(file);
+    for (final Opened open : OPEN) {
+      open.file.release();
     }
   }
 
-  private static void release(final FileDescriptor file) throws IOException {
-    new ToolFile(file).close();
+  /**
+   * Closes the file without the {@link #close} of a tool's class, as the end of a process would.
+   */
+  private void release() throws IOException {
+    OPEN.remove(entry);
+    super.close();
+  }
+
+  /** A file a tool opened. */
+  private static final class Opened {
+    /** The stream that reads it. */
+    private ToolFile file;
   }
 }

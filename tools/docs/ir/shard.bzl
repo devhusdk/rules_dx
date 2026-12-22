@@ -30,9 +30,24 @@ def extract_shard_action(ctx, extract_tool, stem, command, shown, flags, inputs)
     )
     return shard
 
+def docs_shard_groups(shard):
+    """Returns the providers of a docs aspect that made shard, which is None when it made none."""
+    if not shard:
+        return []
+    return [OutputGroupInfo(dx_results = depset([shard]), dx_docs_shards = depset([shard]))]
+
 def srcs_manifest_line(exec_path, rel, generated):
     """Returns one tab-separated srcs manifest line."""
     return exec_path + "\t" + rel + "\t" + ("1" if generated else "0") + "\n"
+
+def srcs_manifest(ctx, stem, files):
+    """Writes the sorted srcs manifest of files and returns it."""
+    manifest = ctx.actions.declare_file(stem + ".srcs.tsv")
+    ctx.actions.write(manifest, "".join(sorted([
+        srcs_manifest_line(f.path, repo_relative_path(f.short_path), not f.is_source)
+        for f in files
+    ])))
+    return manifest
 
 def srcs_manifest_row(file):
     """Returns the srcs manifest row of one file without its newline, for Args.add_all map_each."""

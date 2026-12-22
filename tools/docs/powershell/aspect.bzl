@@ -2,7 +2,7 @@
 
 load("@rules_powershell//powershell:defs.bzl", _PwshInfo = "PwshInfo")
 load("//core/quality:sources.bzl", "language_helper_admits")
-load("//tools/docs/ir:shard.bzl", "DocsShardInfo")
+load("//tools/docs/ir:shard.bzl", "DocsShardInfo", "docs_shard_groups")
 load("//tools/docs/powershell:defs.bzl", "powershell_shard_action")
 
 def _powershell_docs_shard(target, ctx):
@@ -20,10 +20,7 @@ def _powershell_docs_shard(target, ctx):
     return powershell_shard_action(ctx, sources, manifests[0] if manifests else None, package, "", "_dx_docs/" + ctx.label.name, pwsh, ctx.file._pwsh_script, ctx.executable._pwsh_extract).shard
 
 def _real_powershell_docs_aspect_impl(target, ctx):
-    shard = _powershell_docs_shard(target, ctx)
-    if not shard:
-        return []
-    return [OutputGroupInfo(dx_results = depset([shard]), dx_docs_shards = depset([shard]))]
+    return docs_shard_groups(_powershell_docs_shard(target, ctx))
 
 real_powershell_docs_aspect = aspect(
     implementation = _real_powershell_docs_aspect_impl,

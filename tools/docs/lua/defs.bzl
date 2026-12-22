@@ -1,9 +1,8 @@
 """Lua API reference shards read from doc comments by the pinned LDoc."""
 
 load("//core:pins_data.bzl", "ARCHIVES")
-load("//core:rlocation.bzl", "repo_relative_path")
 load("//lua/private:providers.bzl", "LuaInfo")
-load("//tools/docs/ir:shard.bzl", "DocsShardInfo", "extract_shard_action", "srcs_manifest_line")
+load("//tools/docs/ir:shard.bzl", "DocsShardInfo", "extract_shard_action", "srcs_manifest")
 
 visibility(["//..."])
 
@@ -12,8 +11,7 @@ def lua_shard_action(ctx, own, package, stem, runner, ldoc_main, ldoc, pl_init, 
     own = sorted([f for f in own if f.extension == "lua"], key = lambda f: f.path)
     if not own:
         fail("lua_doc_shard " + str(ctx.label) + ": lib lists no .lua srcs")
-    manifest = ctx.actions.declare_file(stem + ".srcs.tsv")
-    ctx.actions.write(manifest, "".join([srcs_manifest_line(f.path, repo_relative_path(f.short_path), not f.is_source) for f in own]))
+    manifest = srcs_manifest(ctx, stem, own)
     config = ctx.actions.declare_file(stem + ".config.ld")
     ctx.actions.write(config, "file = {\n" + "".join(["  [[" + f.path + "]],\n" for f in own]) + "}\nignore = true\nformat = 'plain'\n")
 

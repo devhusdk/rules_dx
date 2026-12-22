@@ -1701,7 +1701,6 @@ dx_pins.archive(
         "//patches/rules_cuda:bazel_tools_bzl_srcs.patch",
         "//patches/rules_cuda:dlink_external_includes.patch",
         "//patches/rules_cuda:msvc_external_include_paths.patch",
-        "//patches/rules_cuda:link_variant_outputs.patch",
         "//patches/rules_cuda:component_closure.patch",
         "//patches/rules_cuda:msvc_action_tmp.patch",
     ],

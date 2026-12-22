@@ -13,7 +13,7 @@ mod tests {
             (
                 "dx-ocaml-compile",
                 "DX_OCAML_COMPILER",
-                "-set-runtime-default standard_library_default=/dx/root/lib/ocaml forwarded\n",
+                "-set-runtime-default\nstandard_library_default=/dx/root/lib/ocaml\nforwarded\n",
             ),
         ] {
             let driver = dir.path().join(format!("{name}{EXE_SUFFIX}"));

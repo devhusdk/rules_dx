@@ -24,7 +24,7 @@ _translate_c_aspect = aspect(
 )
 
 def _is_absolute(path):
-    return path.startswith("/") or path[1:2] == ":"
+    return path[:1] in ["/", "\\"] or path[1:2] == ":"
 
 def _include_dirs_impl(env, target):
     argvs = target[_TranslateCInfo].argvs

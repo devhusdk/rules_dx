@@ -21,7 +21,7 @@ diff --git a/zig/private/common/translate_c.bzl b/zig/private/common/translate_c
      return cc_toolchain and "local_config_apple_cc" in cc_toolchain.compiler_executable
  
 +def _relative_include_directories(cc_toolchain):
-+    return [path for path in cc_toolchain.built_in_include_directories if not paths.is_absolute(path)]
++    return [path for path in cc_toolchain.built_in_include_directories if not (paths.is_absolute(path) or path.startswith("\\"))]
 +
  def _builtin_translate_c(*, ctx, zigtoolchaininfo, global_args, compilation_context, copts, copts_inputs, output_prefix):
      inputs = list(copts_inputs)

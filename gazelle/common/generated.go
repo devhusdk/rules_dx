@@ -99,7 +99,7 @@ func ListedFiles(args language.GenerateArgs, r *rule.Rule, attr string) []string
 	return files
 }
 
-func HasOwnMain(args language.GenerateArgs, r *rule.Rule, isEntry func(name string) bool) bool {
+func HasOwnMain(args language.GenerateArgs, kinds map[string]rule.KindInfo, r *rule.Rule, isEntry func(name string) bool) bool {
 	if r == nil {
 		return false
 	}
@@ -111,18 +111,25 @@ func HasOwnMain(args language.GenerateArgs, r *rule.Rule, isEntry func(name stri
 		return false
 	}
 	name, _ := LocalSource(args.Rel, srcs[0])
-	switch NewEntries(args, nil).classify(srcs[0]) {
-	case MissingEntry:
-		return false
-	case FileEntry:
-		return !isEntry(name)
+	if strings.Contains(name, "/") || !isEntry(name) {
+		return true
 	}
-	return true
+	entries := NewEntries(args, kinds)
+	return entries.classify(srcs[0]) != FileEntry && !entries.Gone(srcs[0])
 }
 
 func ConsumesGenerated(args language.GenerateArgs) func(*rule.Rule) bool {
 	entries := NewEntries(args, nil)
 	return func(r *rule.Rule) bool { return slices.ContainsFunc(ruleSources(args.File, r), entries.generated) }
+}
+
+func consumesUndeclared(args language.GenerateArgs, kinds map[string]rule.KindInfo) func(*rule.Rule) bool {
+	entries := NewEntries(args, kinds)
+	return func(r *rule.Rule) bool {
+		return slices.ContainsFunc(ruleSources(args.File, r), func(src string) bool {
+			return entries.classify(src) == MissingEntry && !entries.Gone(src)
+		})
+	}
 }
 
 func regenerated(file *rule.File, gen []*rule.Rule) iter.Seq2[*rule.Rule, *rule.Rule] {

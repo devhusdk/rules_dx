@@ -77,15 +77,7 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 		}
 	}
 	if !hasPubspec {
-		gone := common.OwnsByName(args, "")
-		return common.MergeStaleOwned(args, language.GenerateResult{}, kinds, func(r *rule.Rule) bool {
-			if r.Kind() == MetadataKind && r.Name() == MetadataName {
-				return !slices.ContainsFunc(args.File.Rules, func(user *rule.Rule) bool {
-					return user.AttrString("package") == ":"+MetadataName && !gone(user)
-				})
-			}
-			return gone(r)
-		})
+		return common.MergeStaleOwned(args, language.GenerateResult{}, kinds, common.OwnsByName(args, ""))
 	}
 	content, err := common.ReadSource(filepath.Join(args.Dir, pubManifestFile))
 	if err != nil {

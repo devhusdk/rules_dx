@@ -33,10 +33,10 @@ func kinds() map[string]rule.KindInfo {
 	return map[string]rule.KindInfo{
 		AppKind:      app,
 		NifKind:      ruleKind("srcs", "hdrs"),
-		TestAppKind:  {NonEmptyAttrs: map[string]bool{"app_name": true}, MergeableAttrs: map[string]bool{"app_name": true, "app_version": true}},
-		OptsKind:     {NonEmptyAttrs: map[string]bool{"values": true}, MergeableAttrs: map[string]bool{"values": true}},
+		TestAppKind:  {MergeableAttrs: map[string]bool{"app_name": true, "app_version": true}},
+		OptsKind:     {MergeableAttrs: map[string]bool{"values": true}},
 		BytecodeKind: ruleKind("srcs", "outs", "erlc_opts", "deps"),
-		EunitKind:    {NonEmptyAttrs: map[string]bool{"compiled_suites": true, "target": true}, MergeableAttrs: map[string]bool{"compiled_suites": true, "target": true}},
+		EunitKind:    {MergeableAttrs: map[string]bool{"compiled_suites": true, "target": true}},
 	}
 }
 
@@ -96,7 +96,7 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 		return language.GenerateResult{}
 	}
 	if appSrcPath == "" && !slices.Contains(args.RegularFiles, RebarConfig) {
-		return deletedApp(args, kinds)
+		return mergeStale(args, language.GenerateResult{}, kinds)
 	}
 	fail := func(format string, a ...any) language.GenerateResult {
 		rep.Fail(common.InPackage(args.Rel), "erlang: %s: "+format, append([]any{args.Rel}, a...)...)
@@ -136,7 +136,7 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 	nifHdrs := matching(listed[NifDir], IsNifHeader)
 	eunits := matching(listed[TestDir], IsEunitSource)
 	if !slices.ContainsFunc(erls, IsErlSource) {
-		return common.MergeStaleOwned(args, language.GenerateResult{}, kinds, func(r *rule.Rule) bool { return Owns(r, meta.Name) })
+		return mergeStale(args, language.GenerateResult{}, kinds)
 	}
 	name := AppTarget
 	if args.File != nil {
@@ -246,33 +246,24 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 	result.Gen = append(result.Gen, r)
 	result.Imports = append(result.Imports, common.WrapRefImportSet(imports))
 	if len(eunits) > 0 {
-		for _, t := range eunitRules(meta, name, eunits) {
+		for _, t := range eunitRules(meta, eunits) {
 			result.Gen = append(result.Gen, t)
 			result.Imports = append(result.Imports, common.WrapImportSet(nil))
 		}
 	}
-	return common.MergeStaleOwned(args, result, kinds, func(r *rule.Rule) bool { return Owns(r, meta.Name) })
+	return mergeStale(args, result, kinds)
 }
 
-func deletedApp(args language.GenerateArgs, kinds map[string]rule.KindInfo) language.GenerateResult {
-	if args.File == nil {
-		return language.GenerateResult{}
-	}
+func mergeStale(args language.GenerateArgs, result language.GenerateResult, kinds map[string]rule.KindInfo) language.GenerateResult {
 	gone := common.OwnsByName(args, "")
-	deleted := map[string]bool{}
-	for _, r := range args.File.Rules {
-		if r.Kind() == AppKind && gone(r) {
-			deleted[r.AttrString("app_name")] = true
-		}
-	}
-	return common.MergeStaleOwned(args, language.GenerateResult{}, kinds, func(r *rule.Rule) bool {
-		if r.Kind() == AppKind || r.Kind() == NifKind {
+	return common.MergeStaleOwned(args, result, kinds, func(r *rule.Rule) bool {
+		switch r.Kind() {
+		case AppKind:
 			return gone(r)
-		}
-		for app := range deleted {
-			if Owns(r, app) {
-				return true
-			}
+		case NifKind:
+			return gone(r) || slices.ContainsFunc(result.Gen, func(gen *rule.Rule) bool {
+				return gen.Kind() == NifKind && common.SameAttrs(r, gen)
+			})
 		}
 		return false
 	})
@@ -280,7 +271,7 @@ func deletedApp(args language.GenerateArgs, kinds map[string]rule.KindInfo) lang
 
 var testErlcOpts = []string{"+deterministic", "+debug_info", "+warn_export_vars", "+warn_shadow_vars", "+warn_obsolete_guard", "-DTEST=1"}
 
-func eunitRules(meta AppSrc, app string, tests []string) []*rule.Rule {
+func eunitRules(meta AppSrc, tests []string) []*rule.Rule {
 	testApp := rule.NewRule(TestAppKind, TestAppTarget)
 	testApp.SetAttr("app_name", meta.Name)
 	if meta.Version != "" {

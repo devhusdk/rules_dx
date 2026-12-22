@@ -34,6 +34,7 @@ type conformanceRow struct {
 	oldName string
 
 	ownImports bool
+	outlives   []string
 }
 
 const webScript = "export const x = 1;\n"
@@ -65,6 +66,7 @@ var conformanceRows = map[string]conformanceRow{
 			"lib/demo.dart": "int answer() => 42;\n",
 		},
 		kind: "dart_library", target: "demo", defs: "dart:defs.bzl",
+		outlives: []string{"pubspec-metadata"},
 	},
 	"elixir": {
 		files: map[string]string{
@@ -214,7 +216,8 @@ var conformanceRows = map[string]conformanceRow{
 	"typescript": {
 		files: map[string]string{"demo.ts": "export const x = 1;\n", "tsconfig.json": "{}\n"},
 		kind:  "typescript_library", target: "demo", defs: "typescript:defs.bzl",
-		inert: []string{"notes.txt", "widget.d.ts", "orphan.d.mts"},
+		inert:    []string{"notes.txt", "widget.d.ts", "orphan.d.mts"},
+		outlives: []string{"tsconfig"},
 	},
 	"vue": {
 		files: map[string]string{"demo.vue": "<template>\n  <div>hello</div>\n</template>\n\n<script>\nexport default {};\n</script>\n"},
@@ -524,8 +527,12 @@ func checkDeletedSources(t *testing.T, row conformanceRow, newLang func() langua
 	file := fixture.Rerun(t, newLang, "",
 		fixture.Step{Write: row.files, Want: map[string]string{row.target: row.kind}},
 		fixture.Step{Remove: slices.Sorted(mapKeys(row.files))})
-	if len(file.Rules) != 0 {
-		t.Errorf("rules without a source are left in\n%s", file.Format())
+	var left []string
+	for _, r := range file.Rules {
+		left = append(left, r.Name())
+	}
+	if !slices.Equal(left, row.outlives) {
+		t.Errorf("rules left without their sources = %v, want %v, in\n%s", left, row.outlives, file.Format())
 	}
 }
 

@@ -40,8 +40,7 @@ var typescriptKinds = map[string]rule.KindInfo{
 func configKindInfo() rule.KindInfo {
 	return rule.KindInfo{
 		MatchAttrs:     []string{"src"},
-		NonEmptyAttrs:  map[string]bool{"src": true},
-		MergeableAttrs: map[string]bool{"src": true, "deps": true},
+		MergeableAttrs: map[string]bool{"deps": true},
 	}
 }
 
@@ -183,7 +182,6 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 		}
 	}
 	sort.Strings(sources)
-	configGone := goneConfig(args)
 	var result language.GenerateResult
 	if common.IsFile(args.Config, path.Join(args.Rel, "tsconfig.json")) {
 		parents, err := common.TSConfigParents(args.Config, args.Rel)
@@ -193,17 +191,12 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 		}
 		cfg := rule.NewRule(configKind, configName)
 		cfg.SetAttr("src", "tsconfig.json")
-		if !configGone {
-			common.CarryAttr(args.File, cfg, "src")
-		}
 		if len(parents) > 0 {
 			cfg.SetAttr("deps", parents)
 		}
 		cfg.SetAttr("visibility", []string{"//visibility:public"})
 		result.Gen = append(result.Gen, cfg)
 		result.Imports = append(result.Imports, common.WrapRefImportSet(nil))
-	} else if configGone {
-		dropLocalTSConfig(args.File)
 	}
 	if len(sources) == 0 {
 		return mergeStale(args, result)
@@ -293,7 +286,7 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 			continue
 		}
 		if p.entry {
-			if !common.CoveredBinary(args.File, binaryKind, common.BinaryName(p.name), servesEntry(p.src)) && !common.HasOwnMain(args, common.ExistingRule(args.File, binaryKind, common.BinaryName(p.name)), IsEntryFile) {
+			if !common.CoveredBinary(args.File, binaryKind, common.BinaryName(p.name), servesEntry(p.src)) && !common.HasOwnMain(args, typescriptKinds, common.ExistingRule(args.File, binaryKind, common.BinaryName(p.name)), IsEntryFile) {
 				bin := rule.NewRule(binaryKind, common.BinaryName(p.name))
 				bin.SetAttr("srcs", []string{p.src})
 				bin.SetAttr("main", p.src)
@@ -333,20 +326,6 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 	}
 	common.MarkFixtureTestonly(args, result.Gen...)
 	return mergeStale(args, result)
-}
-
-func goneConfig(args language.GenerateArgs) bool {
-	existing := common.ExistingRule(args.File, configKind, configName)
-	return existing != nil && !existing.ShouldKeep() && !common.KeptAttr(existing, "src") &&
-		common.OwnsByName(args, "")(existing) && !common.ConsumesGenerated(args)(existing)
-}
-
-func dropLocalTSConfig(file *rule.File) {
-	for _, r := range file.Rules {
-		if r.AttrString("tsconfig") == ":"+configName && !common.KeptAttr(r, "tsconfig") {
-			r.DelAttr("tsconfig")
-		}
-	}
 }
 
 func setTSConfig(r *rule.Rule, tsconfig string) {
@@ -404,17 +383,15 @@ func importedEntries(rel string, plans []plan) map[string]bool {
 }
 
 func mergeStale(args language.GenerateArgs, result language.GenerateResult) language.GenerateResult {
-	result = common.DropPackageWithoutManifest(args, result, packageKind, packageName)
+	result = common.DropPackageWithoutManifest(args, typescriptKinds, result, packageKind, packageName)
 	return common.MergeStaleOwned(args, result, typescriptKinds, func(r *rule.Rule) bool {
 		switch r.Kind() {
-		case configKind:
-			return r.Name() == configName && goneConfig(args)
-		case packageKind:
+		case configKind, packageKind:
 			return false
 		case testKind:
 			return r.AttrString("runner") == ""
 		case binaryKind:
-			return generatedBinary(r)
+			return generatedBinary(r) && !common.HasOwnMain(args, typescriptKinds, r, IsEntryFile)
 		}
 		return true
 	})

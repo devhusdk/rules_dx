@@ -4,8 +4,6 @@ mod relay;
 #[path = "umbrella_tests/mod.rs"]
 mod tests;
 
-use super::generate::execute_generate_phase;
-use super::generate::execute_generate_request;
 use core::{mem, slice};
 use dx_adopt::{FileSnapshot, SourceTree};
 use dx_conventional as conventional;
@@ -19,6 +17,7 @@ use dx_exec_core::common::{
     print_phase, report_write_failed, write_report_file,
 };
 use dx_exec_core::failure::{CODE_INVALID_SCOPE, report_problems};
+use dx_exec_generate::{execute_generate_phase, execute_generate_request};
 use dx_exec_quality::check_build::UmbrellaChecks;
 use dx_exec_quality::execute_quality_request;
 use dx_exec_quality::{execute_quality_phase, guard_build_output};

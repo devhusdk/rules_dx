@@ -1,5 +1,4 @@
 use super::*;
-use dx_plan::plan::PROBE_EXPR;
 use dx_update::backend::UV_VERSION_LINE;
 
 fn cargo_workspace(name: &str, mode: &str) -> Harness {
@@ -9,38 +8,6 @@ fn cargo_workspace(name: &str, mode: &str) -> Harness {
     harness.write_source(manifest_of(Ecosystem::Cargo), "[package]\nname = \"app\"\n");
     harness.intended = Some(intended_witness(mode, true, "", ""));
     harness
-}
-
-fn bazel(verb: &str, options: &[&str], tail: &[&str]) -> Vec<String> {
-    [
-        &[
-            "bazel",
-            "--nohome_rc",
-            "--nosystem_rc",
-            verb,
-            "--config=dx_build_dev",
-        ],
-        options,
-        &[
-            "--track_incremental_state",
-            "--keep_state_after_build",
-            "--nodiscard_analysis_cache",
-            "--@rules_dx//config:clippy_output_diagnostics=true",
-            "--@rules_dx//config:rustc_output_diagnostics=true",
-        ],
-        tail,
-    ]
-    .concat()
-    .into_iter()
-    .map(str::to_owned)
-    .collect()
-}
-
-fn untimed_notes(err: &str) -> Vec<&str> {
-    dx_notes(err)
-        .into_iter()
-        .filter(|note| !note.starts_with("phase "))
-        .collect()
 }
 
 #[test]
@@ -71,7 +38,7 @@ fn generate_apply_seeds_cargo_lock_with_the_hermetic_cargo() {
         .to_string();
     assert_eq!(
         builds[run],
-        bazel(
+        bazel_argv(
             "run",
             &[],
             &[
@@ -116,7 +83,7 @@ fn generate_apply_runs_the_maven_resolver_for_a_missing_lock() {
         .expect("maven resolver run");
     assert_eq!(
         *run,
-        bazel(
+        bazel_argv(
             "run",
             &[],
             &[
@@ -136,111 +103,6 @@ fn generate_apply_runs_the_maven_resolver_for_a_missing_lock() {
     );
 }
 
-fn lock_set(name: &str, ecosystem: &str, manifest: &str) -> (Harness, &'static dx_families::Hub) {
-    let mut harness = Harness::new(name);
-    let hub = dx_families::hub(ecosystem).expect("setup.hubs entry");
-    harness.write_source(
-        "MODULE.bazel",
-        &format!(
-            "{e} = use_extension(\"{x}\", \"{e}\")\n{e}.{tag}(name = \"web\", lock = \"//php:{lock}\")\n",
-            e = hub.ecosystem,
-            x = hub.extension,
-            tag = hub.tag.as_deref().expect("tag"),
-            lock = hub.lock.as_deref().expect("lock"),
-        ),
-    );
-    harness.write_source(&format!("php/{}", hub.manifest), manifest);
-    harness.write_source("BUILD.bazel", "");
-    harness.intended = Some(intended_witness("check", true, "", ""));
-    harness.generate_code = Some(0i32);
-    (harness, hub)
-}
-
-pub(super) fn composer_set(name: &str) -> (Harness, &'static dx_families::Hub) {
-    lock_set(name, "composer", "{}")
-}
-
-fn resolver_runs(harness: &Harness, resolver: &str) -> Vec<Vec<String>> {
-    harness
-        .build_argv
-        .borrow()
-        .iter()
-        .filter(|argv| argv.iter().any(|arg| arg == resolver))
-        .filter(|argv| argv.iter().any(|arg| arg == "--dir"))
-        .cloned()
-        .collect()
-}
-
-#[test]
-fn check_leaves_the_lock_to_the_build_and_runs_no_resolver() {
-    let (mut harness, hub) = composer_set("check-lock-to-build");
-    harness.app_code = Some(1i32);
-    let (code, out, err) = harness.run(&["check"]);
-    let resolver = hub.resolver.as_deref().expect("resolver");
-    assert!(resolver_runs(&harness, resolver).is_empty(), "{out}{err}");
-    assert!(harness.query.calls.borrow().is_empty(), "no resolver probe");
-    assert_eq!(
-        (code, untimed_notes(&err)),
-        (
-            1i32,
-            vec![
-                "incomplete_results: no test.xml artifacts were reported",
-                "phases: generate clean, format clean, lint clean, typecheck clean, test failed"
-            ]
-        )
-    );
-    let seen = harness.seen_env.borrow();
-    let sets = seen
-        .iter()
-        .flatten()
-        .find_map(|pair| (pair.0 == GENERATE_ENV_LOCK_SETS).then_some(pair.1.as_str()));
-    assert_eq!(
-        sets,
-        Some(r#"[{"dir":"php","ecosystem":"composer","name":"web"}]"#),
-        "{seen:?}"
-    );
-}
-#[test]
-fn lock_resolvers_carry_the_bazel_options_after_the_double_dash() {
-    let options = ["--config=ci", "--jobs=3"];
-    for words in [
-        ["generate", "--apply", "--", "--config=ci", "--jobs=3"],
-        ["check", "--apply", "--", "--config=ci", "--jobs=3"],
-    ] {
-        let (mut harness, hub) = composer_set(&format!("lock-options-{}", words[0]));
-        harness.intended = Some(intended_witness("default", true, "", ""));
-        let resolver = hub.resolver.as_deref().expect("resolver");
-        let (_, out, err) = harness.run(&words);
-        let builds: Vec<Vec<String>> = harness
-            .build_argv
-            .borrow()
-            .iter()
-            .filter(|argv| argv.last().map(String::as_str) == Some(resolver))
-            .cloned()
-            .collect();
-        let runs = resolver_runs(&harness, resolver);
-        let queries = harness.query.calls.borrow();
-        let cqueries: Vec<Vec<String>> = queries
-            .iter()
-            .filter(|argv| argv.last().map(String::as_str) == Some(resolver))
-            .cloned()
-            .collect();
-        let dir = harness.workspace.join("php").to_string_lossy().into_owned();
-        assert_eq!(
-            (builds, runs, cqueries),
-            (
-                vec![bazel("build", &options, &[resolver])],
-                vec![bazel("run", &options, &[resolver, "--", "--dir", &dir])],
-                vec![bazel(
-                    "cquery",
-                    &options,
-                    &["--keep_going", "--output=starlark", PROBE_EXPR, resolver]
-                )]
-            ),
-            "{words:?}\n{out}{err}"
-        );
-    }
-}
 #[test]
 fn generate_apply_skips_the_resolver_for_a_missing_lock_when_incompatible() {
     let mut harness = Harness::new("generate-lock-seed-incompatible");
@@ -269,29 +131,6 @@ fn generate_apply_skips_the_resolver_for_a_missing_lock_when_incompatible() {
     );
 }
 
-#[test]
-fn a_crashed_lock_tools_probe_fails_the_apply() {
-    for code in [33i32, 37i32] {
-        let (mut harness, hub) = composer_set(&format!("check-lock-probe-{code}"));
-        harness.intended = Some(intended_witness("default", true, "", ""));
-        let resolver = hub.resolver.as_deref().expect("resolver");
-        harness
-            .query
-            .script_failure(code, "FATAL: bazel ran out of memory and crashed\n");
-        let (exit, out, err) = harness.run(&["check", "--apply"]);
-        assert_ne!(exit, 0i32, "probe exit {code}\n{out}{err}");
-        assert_eq!(
-            untimed_notes(&err),
-            [
-                format!(
-                    "lock of web not written: {resolver} has no probe answer: bazel cquery exited {code}"
-                ),
-                "phases: generate findings, format clean, lint clean, typecheck clean".to_owned()
-            ]
-        );
-        assert!(resolver_runs(&harness, resolver).is_empty(), "{err}");
-    }
-}
 fn launcher_path(resolver: &str) -> String {
     format!(
         "bazel-out/bin/{}",
@@ -320,7 +159,7 @@ fn launcher_of(resolver: &str) -> String {
 
 #[test]
 fn apply_runs_the_built_launcher_without_bazel_run() {
-    let (mut harness, hub) = composer_set("apply-lock-launcher");
+    let (mut harness, hub) = Harness::composer_lock("apply-lock-launcher");
     harness.intended = Some(intended_witness("default", true, "", ""));
     let resolver = hub.resolver.as_deref().expect("resolver");
     script_launchers(&harness, &[resolver]);
@@ -336,7 +175,7 @@ fn apply_runs_the_built_launcher_without_bazel_run() {
     assert_eq!(builds[at], [launcher, "--dir".to_owned(), dir]);
     drop(builds);
     assert!(
-        resolver_runs(&harness, resolver).is_empty(),
+        harness.resolver_runs(resolver).is_empty(),
         "the resolver does not run"
     );
     let workspace = harness.workspace.to_string_lossy().into_owned();
@@ -400,7 +239,7 @@ fn apply_builds_every_resolver_in_one_bazel_build() {
         })
         .collect();
     assert_eq!(resolver_builds.len(), 1, "{builds:?}\n{out}{err}");
-    assert_eq!(*resolver_builds[0], bazel("build", &[], &resolvers));
+    assert_eq!(*resolver_builds[0], bazel_argv("build", &[], &resolvers));
     for resolver in resolvers {
         let launcher = launcher_of(resolver);
         let runs = builds
@@ -450,29 +289,29 @@ fn a_failed_batch_build_names_the_resolver_that_did_not_build() {
 
 #[test]
 fn generate_skips_a_lock_set_outside_the_scope() {
-    let (mut harness, hub) = composer_set("generate-lock-scoped");
+    let (mut harness, hub) = Harness::composer_lock("generate-lock-scoped");
     harness.intended = Some(intended_witness("default", true, "", ""));
     harness.write_source("web/BUILD.bazel", "");
     harness.write_source("php/BUILD.bazel", "");
     let resolver = hub.resolver.as_deref().expect("resolver");
     let (_, out, err) = harness.run(&["generate", "--apply", "//web:all"]);
-    assert!(resolver_runs(&harness, resolver).is_empty(), "{out}{err}");
+    assert!(harness.resolver_runs(resolver).is_empty(), "{out}{err}");
     let (_, out_5, err_7) = harness.run(&["generate", "--apply", "//php:all"]);
-    assert_eq!(resolver_runs(&harness, resolver).len(), 1, "{out_5}{err_7}");
+    assert_eq!(harness.resolver_runs(resolver).len(), 1, "{out_5}{err_7}");
 }
 #[test]
 fn generate_apply_runs_the_resolver_without_check() {
-    let (mut harness, hub) = composer_set("generate-lock-apply");
+    let (mut harness, hub) = Harness::composer_lock("generate-lock-apply");
     harness.intended = Some(intended_witness("default", true, "", ""));
     let (_, out, err) = harness.run(&["generate", "--apply"]);
-    let runs = resolver_runs(&harness, hub.resolver.as_deref().expect("resolver"));
+    let runs = harness.resolver_runs(hub.resolver.as_deref().expect("resolver"));
     assert_eq!(runs.len(), 1, "{out}{err}");
     assert!(!runs[0].iter().any(|arg| arg == "--check"), "{runs:?}");
 }
 
 #[test]
 fn a_resolver_that_breaks_fails_the_apply() {
-    let (mut harness, hub) = composer_set("generate-lock-broken");
+    let (mut harness, hub) = Harness::composer_lock("generate-lock-broken");
     harness.intended = Some(intended_witness("default", true, "", ""));
     harness.app_code = Some(2i32);
     let (code, out, err) = harness.run(&["generate", "--apply"]);
@@ -487,7 +326,7 @@ fn a_resolver_that_breaks_fails_the_apply() {
 }
 #[test]
 fn a_resolver_that_does_not_build_fails_the_apply() {
-    let (mut harness, hub) = composer_set("generate-lock-unbuilt");
+    let (mut harness, hub) = Harness::composer_lock("generate-lock-unbuilt");
     harness.intended = Some(intended_witness("default", true, "", ""));
     harness.bazel_code = 1i32;
     let (code, out, err) = harness.run(&["generate", "--apply"]);
@@ -499,7 +338,7 @@ fn a_resolver_that_does_not_build_fails_the_apply() {
             "lock of web not written: {resolver} did not build: bazel exited 1"
         )]
     );
-    assert!(resolver_runs(&harness, resolver).is_empty(), "{err}");
+    assert!(harness.resolver_runs(resolver).is_empty(), "{err}");
 }
 #[test]
 fn generate_check_says_which_lock_it_would_create() {

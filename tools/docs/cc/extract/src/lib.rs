@@ -3,7 +3,7 @@ extern crate alloc;
 #[cfg(test)]
 mod lib_tests;
 use alloc::collections::{BTreeMap, BTreeSet};
-use core::fmt::{self, Write as _};
+use core::fmt::Write as _;
 use core::mem;
 use documentation_ir::tool::{
     self, FlagError, PathIoError, SourcesError, WriteShardError, path_io,
@@ -24,83 +24,38 @@ pub use documentation_ir::escape_segment;
 
 const FORMAT: u64 = 1;
 
-#[derive(Debug)]
+#[derive(Debug, thiserror::Error)]
 pub enum CcExtractError {
+    #[error("bad XML attribute: {detail}")]
     BadAttribute { detail: String },
+    #[error("bad XML attribute value: {detail}")]
     BadAttributeValue { detail: String },
+    #[error("Doxygen XML text is not valid: {detail}")]
     BadText { detail: String },
+    #[error("invalid IR: {0}")]
     InvalidIr(documentation_ir::Error),
+    #[error("invalid package '{package}'")]
     InvalidPackage { package: String },
+    #[error(transparent)]
     Io(PathIoError),
+    #[error("Doxygen XML is malformed: {detail}")]
     MalformedXml { detail: String },
+    #[error("Doxygen XML lists no public {language} API of package '{package}'")]
     NoPublicApi { language: String, package: String },
+    #[error("Doxygen XML has no root element")]
     NoRoot,
+    #[error(transparent)]
     Sources(SourcesError),
+    #[error("Doxygen XML uses unknown entity &{name};")]
     UnknownEntity { name: String },
+    #[error("unknown language '{language}', expected cc or cuda")]
     UnknownLanguage { language: String },
+    #[error("Doxygen XML closes an unopened element")]
     UnopenedElement,
+    #[error("Doxygen XML root is <{root}>, want <doxygen>")]
     WrongRoot { root: String },
+    #[error(transparent)]
     Write(WriteShardError),
-}
-
-impl fmt::Display for CcExtractError {
-    #[inline]
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match *self {
-            Self::BadAttribute { ref detail } => write!(f, "bad XML attribute: {detail}"),
-            Self::BadAttributeValue { ref detail } => {
-                write!(f, "bad XML attribute value: {detail}")
-            }
-            Self::BadText { ref detail } => write!(f, "Doxygen XML text is not valid: {detail}"),
-            Self::InvalidIr(ref error) => write!(f, "invalid IR: {error}"),
-            Self::InvalidPackage { ref package } => write!(f, "invalid package '{package}'"),
-            Self::Io(ref error) => error.fmt(f),
-            Self::MalformedXml { ref detail } => write!(f, "Doxygen XML is malformed: {detail}"),
-            Self::NoPublicApi {
-                ref language,
-                ref package,
-            } => write!(
-                f,
-                "Doxygen XML lists no public {language} API of package '{package}'"
-            ),
-            Self::NoRoot => f.write_str("Doxygen XML has no root element"),
-            Self::Sources(ref error) => error.fmt(f),
-            Self::UnknownEntity { ref name } => {
-                write!(f, "Doxygen XML uses unknown entity &{name};")
-            }
-            Self::UnknownLanguage { ref language } => {
-                write!(f, "unknown language '{language}', expected cc or cuda")
-            }
-            Self::UnopenedElement => f.write_str("Doxygen XML closes an unopened element"),
-            Self::WrongRoot { ref root } => {
-                write!(f, "Doxygen XML root is <{root}>, want <doxygen>")
-            }
-            Self::Write(ref error) => error.fmt(f),
-        }
-    }
-}
-
-impl core::error::Error for CcExtractError {
-    #[inline]
-    fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
-        match *self {
-            Self::Io(ref error) => Some(error),
-            Self::Sources(ref error) => Some(error),
-            Self::Write(ref error) => Some(error),
-            Self::BadAttribute { .. }
-            | Self::BadAttributeValue { .. }
-            | Self::BadText { .. }
-            | Self::InvalidIr(_)
-            | Self::InvalidPackage { .. }
-            | Self::MalformedXml { .. }
-            | Self::NoPublicApi { .. }
-            | Self::NoRoot
-            | Self::UnknownEntity { .. }
-            | Self::UnknownLanguage { .. }
-            | Self::UnopenedElement
-            | Self::WrongRoot { .. } => None,
-        }
-    }
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]

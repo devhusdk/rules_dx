@@ -217,3 +217,20 @@ fn uv_lock_gets_a_pypi_hub() {
         )]
     );
 }
+
+#[test]
+fn a_package_json_it_cannot_parse_is_noted_and_not_wired() {
+    let hubs = plan(&[
+        (expand("web/<npm:lock>"), ""),
+        (
+            expand("web/<npm:manifest>"),
+            "<<<<<<< ours\n{\"dependencies\": {\"left-pad\": \"1.3.0\"}}\n",
+        ),
+    ]);
+    assert_eq!(hubs.edit, None);
+    let [note] = hubs.notes.as_slice() else {
+        panic!("one note: {:?}", hubs.notes);
+    };
+    assert!(note.contains(expand("web/<npm:manifest>")), "{note}");
+    assert!(note.ends_with(expand("web/<npm:lock> not wired")), "{note}");
+}

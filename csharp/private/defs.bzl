@@ -2,7 +2,7 @@
 
 load("@rules_dotnet//dotnet:defs.bzl", _csharp_binary = "csharp_binary", _csharp_library = "csharp_library", _csharp_test = "csharp_test")
 load("//core:fuzz_bench.bzl", "merge_tags", "with_default_size")
-load("//core:wrapper.bzl", "dx_executable_forward_rule", "dx_language_spec", "dx_library_forward_rule", "dx_wrap", "dx_wrap_binary", "dx_wrap_test")
+load("//core:wrapper.bzl", "dx_executable_forward_rule", "dx_language_spec", "dx_library_forward_rule", "dx_setdefaults", "dx_wrap", "dx_wrap_binary", "dx_wrap_test")
 load("//dotnet/private:benchmarkdotnet.bzl", "BENCHMARKDOTNET")
 load("//dotnet/private:sharpfuzz.bzl", "sharpfuzz_fuzz")
 load("//dotnet/private:wrapper.bzl", "dotnet_binary_forward_spec", "dotnet_library_forward_spec", "dotnet_test_forward_spec", "dotnet_tfm_forward_kwargs", "dotnet_with_defaults")
@@ -17,22 +17,26 @@ _csharp_binary_forward = dx_executable_forward_rule(_CSHARP, "executable", dotne
 
 _csharp_forward_test = dx_executable_forward_rule(_CSHARP, "test", dotnet_test_forward_spec())
 
+def _with_defaults(kwargs):
+    """Returns kwargs with the shared .NET defaults and nullable reference types on."""
+    return dx_setdefaults(dotnet_with_defaults(kwargs), {"nullable": "enable"})
+
 def csharp_library(name, srcs = None, visibility = None, **kwargs):
-    """Minimal wrapper over csharp_library; target_frameworks defaults to net10.0, out defaults to name and warnings are errors."""
-    upstream = dotnet_with_defaults(kwargs)
+    """Minimal wrapper over csharp_library; target_frameworks defaults to net10.0, nullable to enable, out to name, and warnings are errors."""
+    upstream = _with_defaults(kwargs)
     upstream.setdefault("out", name)
     dx_wrap(name, _csharp_library, _csharp_library_forward, srcs, visibility = visibility, upstream_kwargs = upstream, extra_forward_kwargs = dotnet_tfm_forward_kwargs(name, upstream), **kwargs)
 
 def csharp_binary(name, *, srcs = None, visibility = None, upstream_visibility = None, **kwargs):
-    """Binary with target_frameworks net10.0; warnings as errors follow the repo config."""
-    upstream = dotnet_with_defaults(kwargs)
+    """Binary with target_frameworks net10.0 and nullable enable; warnings as errors follow the repo config."""
+    upstream = _with_defaults(kwargs)
     dx_wrap_binary(name, _csharp_binary, _csharp_binary_forward, srcs, visibility = visibility, upstream_visibility = upstream_visibility, upstream_kwargs = upstream, extra_forward_kwargs = dotnet_tfm_forward_kwargs(name, upstream), **kwargs)
 
 def csharp_test(name, *, srcs = None, visibility = None, **kwargs):
-    """Test with target_frameworks net10.0, warnings as errors following the repo config, size small; srcs required."""
+    """Test with target_frameworks net10.0, nullable enable, warnings as errors following the repo config, size small; srcs required."""
     if srcs == None:
         fail("csharp_test //" + native.package_name() + ":" + name + " needs srcs")
-    upstream = dotnet_with_defaults(kwargs)
+    upstream = _with_defaults(kwargs)
     dx_wrap_test(name, _csharp_test, _csharp_forward_test, srcs, visibility = visibility, upstream_kwargs = upstream, extra_forward_kwargs = dotnet_tfm_forward_kwargs(name, upstream), **kwargs)
 
 def csharp_bench(name, *, srcs, deps = None, tags = None, **kwargs):

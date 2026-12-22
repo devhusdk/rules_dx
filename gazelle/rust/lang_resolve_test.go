@@ -858,13 +858,13 @@ func TestOwnershipAndExistingClaimsFail(t *testing.T) {
 	f := rule.EmptyFile("BUILD.bazel", "pkg")
 	f.Rules = append(f.Rules, rule.NewRule("filegroup", "collision"))
 	generated := []*rule.Rule{rule.NewRule(libraryKind, "collision")}
-	if err := common.CheckClaims(f, nil, generatedClaims(&config.Config{}, "pkg", generated)); err == nil || !strings.Contains(err.Error(), "existing filegroup") {
+	if err := common.CheckClaims(f, nil, generatedClaims("pkg", generated)); err == nil || !strings.Contains(err.Error(), "existing filegroup") {
 		t.Errorf("existing collision = %v", err)
 	}
-	if err := common.CheckClaims(nil, []*rule.Rule{rule.NewRule("py_library", "collision")}, generatedClaims(&config.Config{}, "pkg", generated)); err == nil {
+	if err := common.CheckClaims(nil, []*rule.Rule{rule.NewRule("py_library", "collision")}, generatedClaims("pkg", generated)); err == nil {
 		t.Error("other-language collision accepted")
 	}
-	if err := common.CheckClaims(nil, nil, generatedClaims(&config.Config{}, "pkg", generated)); err != nil {
+	if err := common.CheckClaims(nil, nil, generatedClaims("pkg", generated)); err != nil {
 		t.Errorf("unique generated target rejected: %v", err)
 	}
 }
@@ -1047,7 +1047,9 @@ func TestResolveRenamedProviders(t *testing.T) {
 		t.Fatal(err)
 	}
 	l := &rustLang{}
-	l.resolveRenamedProviders(language.GenerateArgs{Config: &config.Config{RepoRoot: root}, Rel: "app"}, m)
+	if err := l.resolveRenamedProviders(language.GenerateArgs{Config: &config.Config{RepoRoot: root}, Rel: "app"}, m); err != nil {
+		t.Fatal(err)
+	}
 	for key, want := range map[string]string{"apiv": "api_core", "missing": "nope_pkg", "escape": "esc", "plain": ""} {
 		if got := m.normalDeps[key].crate; got != want {
 			t.Errorf("%s crate = %q, want %q", key, got, want)

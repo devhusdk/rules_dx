@@ -30,7 +30,6 @@ use dx_worktree::pool::{hold_busy, lease_for_workspace};
 use std::env;
 use std::path::Path;
 
-use dx_exec_core::common::remove_scratch;
 use dx_plan::args::{Command, Invocation};
 
 pub use dx_exec_core::audit_policy::AUDIT_TODAY_ENV;

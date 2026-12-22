@@ -1,6 +1,6 @@
 """Module extension for @dx_msys2_sh, the pinned MSYS2 bash as the Windows sh_toolchain when rules_shell supports it."""
 
-visibility(["//core/tests"])
+visibility("//...")
 
 _SHELL_ATTR = '"shell": attr.label('
 

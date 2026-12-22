@@ -228,6 +228,7 @@ pub(crate) enum ClasspathRole {
     Runtime,
     Compile,
     Extra,
+    Fallback,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -265,6 +266,7 @@ pub(crate) fn read_classpath_list(
             "runtime" => ClasspathRole::Runtime,
             "compile" => ClasspathRole::Compile,
             "extra" => ClasspathRole::Extra,
+            "fallback" => ClasspathRole::Fallback,
             _ => return Err(malformed()),
         };
         if short_path.is_empty() || exec.is_empty() {
@@ -327,6 +329,8 @@ pub(crate) fn auxiliary_classpath(tool_id: &str, jars: &[ClasspathJar]) -> Vec<(
     }
     auxiliary
         .values()
+        .copied()
+        .chain(of(ClasspathRole::Fallback))
         .enumerate()
         .map(|(index, jar)| {
             let basename = jar

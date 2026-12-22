@@ -86,14 +86,14 @@ SHARD_SPECS = {
     },
 }
 
-def jvm_classpath(java_info, owned, extra = []):
+def jvm_classpath(java_info, owned, extra = [], fallback = []):
     """The real_classpath of a target's owned jars, with the runtime and compile classpaths as depsets that the runner, not analysis, flattens."""
     runtime = [java_info.transitive_runtime_jars]
     compile = [java_info.transitive_compile_time_jars]
     if java_info.compilation_info != None:
         runtime.append(java_info.compilation_info.runtime_classpath)
         compile.append(java_info.compilation_info.compilation_classpath)
-    return real_classpath(owned = owned, runtime = runtime, compile = compile, extra = extra)
+    return real_classpath(owned = owned, runtime = runtime, compile = compile, extra = extra, fallback = fallback)
 
 def _spotbugs_hook(target, ctx, resolved, _capability, _what, _shared):
     if JavaInfo not in target:
@@ -107,8 +107,9 @@ def _spotbugs_hook(target, ctx, resolved, _capability, _what, _shared):
     owned = sorted(owned.values(), key = lambda f: f.short_path)
     android_jars = android_sdk_jars(target)
     extra = [android_jars]
+    fallback = []
     if android_jars or target_is_os(ctx, "_android_os"):
-        extra.append(ctx.attr._jdk_classes[DefaultInfo].files)
+        fallback.append(ctx.attr._jdk_classes[DefaultInfo].files)
     if ctx.configuration.coverage_enabled and hasattr(ctx.attr, "_jacoco_runtime"):
         classes_that_instrumented_code_calls = ctx.attr._jacoco_runtime[JavaInfo].transitive_runtime_jars
         extra.append(classes_that_instrumented_code_calls)
@@ -116,7 +117,7 @@ def _spotbugs_hook(target, ctx, resolved, _capability, _what, _shared):
     inputs = []
     for jar in owned:
         stage(tool_files, inputs, "dx-spotbugs/owned/" + jar.short_path, jar)
-    return real_context(tool_files = tool_files, inputs = inputs, classpath = jvm_classpath(target[JavaInfo], owned, extra), options = {"args": ["max"]})
+    return real_context(tool_files = tool_files, inputs = inputs, classpath = jvm_classpath(target[JavaInfo], owned, extra, fallback), options = {"args": ["max"]})
 
 def jvm_check_hook(tool):
     """Returns the context hook that hands one JvmCheckInfo tool's log to the runner."""

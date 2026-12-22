@@ -6,8 +6,8 @@ use dx_error::DxError;
 use dx_error::code::ErrorCode;
 use dx_exec_core::common::ActionTally;
 use dx_exec_core::common::{
-    CODE_UNREADABLE_BEP, Env, bazel_failure_code, check_stdout_write, emit_bazel_exit, emit_built,
-    emit_event, emit_started, flush_out, kept_child, operational, pre_exec, read_build_metrics,
+    Env, bazel_failure_code, check_stdout_write, emit_bazel_exit, emit_built, emit_event,
+    emit_started, flush_out, kept_child, operational, pre_exec, read_build_metrics,
     report_dx_error, resolve_failed, run_bazel, run_bazel_watched, warn_scope_excluded,
 };
 use dx_exec_deploy::execute_deploy;
@@ -174,7 +174,7 @@ fn execute_checked(
             invocation,
             out,
             err,
-            CODE_UNREADABLE_BEP,
+            ErrorCode::UnreadableBep,
             &dx_exec_core::common::temp_path_not_utf8(dx_path::host::Os::host()),
         );
     };
@@ -544,7 +544,7 @@ pub(super) fn start_profile(
             invocation.output,
             out,
             err,
-            ErrorCode::TimingsUnavailable.name(),
+            ErrorCode::TimingsUnavailable,
             &error,
         )),
     }

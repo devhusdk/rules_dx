@@ -38,7 +38,6 @@ def _trivy_cfg(family, resources = "light"):
         "capabilities": ["lint"],
         "classes": [family],
         "config": real_config_flag("//config:config_trivy_config"),
-        "engine": "split",
         "kind": "file",
         "resources": resources,
         "shard": family,
@@ -52,7 +51,6 @@ def _hosted_member(family, tool):
     """A family member whose lint shard runs the tool in the JVM host and whose format shard runs none."""
     row = {
         "capabilities": ["lint"],
-        "engine": "split",
         "jvm_entry": "a.B.main",
         "kind": "executable",
         "resources": "light",

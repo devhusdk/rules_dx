@@ -7,12 +7,10 @@ visibility("public")
 
 TOOLS = {
     "capnp": {
-        "engine": "split",
         "fallback": "a capnp binary",
         "kind": "setting",
         "resources": "tiny",
         "shard": "capnp",
-        "split_typecheck": True,
     },
 }
 

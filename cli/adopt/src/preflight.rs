@@ -656,6 +656,32 @@ mod tests {
     }
 
     #[test]
+    fn rc_files_that_import_each_other_are_compared_once() {
+        let dir = scratch(&[
+            ("MODULE.bazel", "module(name = \"app\")\n"),
+            (
+                ".bazelrc",
+                "# build --verbose_failures\nimport %workspace%/z.bazelrc\nimport %workspace%/a.bazelrc\nbuild --verbose_failures\n",
+            ),
+            (
+                "a.bazelrc",
+                "import %workspace%/.bazelrc\nbuild --verbose_failures\n",
+            ),
+            (
+                "z.bazelrc",
+                "import %workspace%/a.bazelrc\nimport %workspace%/z.bazelrc\n",
+            ),
+        ]);
+        let plan = preflight(dir.path(), &snippet());
+        let found: Vec<_> = plan
+            .findings
+            .iter()
+            .map(|finding| (finding.file.as_str(), finding.line))
+            .collect();
+        assert_eq!(found, [(".bazelrc", 4), ("a.bazelrc", 2)], "{plan:?}");
+    }
+
+    #[test]
     fn a_non_utf8_byte_does_not_hide_a_bazelrc_conflict() {
         let dir = scratch(&[("MODULE.bazel", "module(name = \"app\")\n")]);
         fs::write(

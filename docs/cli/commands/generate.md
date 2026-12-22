@@ -163,7 +163,7 @@ Some modules rules_dx depends on need a fix their newest release lacks. `dx gene
 
 - They copy each patch into `third_party/rules_dx/`, next to a `BUILD.bazel` that exports it and a `.gitattributes` that keeps the patch bytes as they are.
 - They write `third_party/rules_dx/rules_dx.MODULE.bazel` with one `single_version_override` per module your `MODULE.bazel` depends on. Each pins the module to the version rules_dx tests and applies the patches.
-- They add `include("//third_party/rules_dx:rules_dx.MODULE.bazel")` after the rules_dx `bazel_dep` in `MODULE.bazel`.
+- They add `include("//third_party/rules_dx:rules_dx.MODULE.bazel")` after the rules_dx `bazel_dep` in `MODULE.bazel`. When that `bazel_dep` has `dev_dependency = True`, the `include` gets it too, so Bazel skips it when another module depends on yours. If you add or remove `dev_dependency` later, the next `dx generate --apply` updates the `include`.
 - For `rules_go`, the included file also gives your root module a Go SDK at the version rules_dx tests, unless you download one yourself, and calls `ignore_shadowed_dependency_sdks()`. Bazel then registers one set of Go toolchains, not one per module that downloads an SDK.
 
 `dx upgrade --apply` writes the patches of the new rules_dx. When a module's release has the fix, its patch and override go away, and the directory and the `include` go away with the last one. `dx update` leaves these overrides alone. `dx check` fails while `third_party/rules_dx` or the `include` differ from what the installed rules_dx gives; run `dx generate --apply`.

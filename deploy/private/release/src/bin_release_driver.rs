@@ -19,8 +19,8 @@ const DEFAULT_REPO: &str = "devhusdk/rules_dx";
 const GH_TIMEOUT: core::time::Duration = core::time::Duration::from_secs(300);
 
 struct GhBackend {
-    api: String,
     program: String,
+    repo: String,
     token: Option<String>,
 }
 
@@ -41,12 +41,12 @@ impl GhBackend {
 
 impl ReleaseBackend for GhBackend {
     fn upload(&self, tag: &str, path: &str) -> Result<String, LedgerError> {
-        self.call(&["release", "upload", tag, path])
+        self.call(&["release", "upload", tag, path, "--repo", &self.repo])
     }
 
     fn view(&self, tag: &str) -> Result<String, LedgerError> {
         let filter = format!(".[] | select(.tag_name == \"{tag}\")");
-        let url = format!("{}?per_page=100", self.api);
+        let url = format!("repos/{}/releases?per_page=100", self.repo);
         let found = self.call(&["api", "--paginate", &url, "--jq", &filter])?;
         if found.trim().is_empty() {
             return Err(LedgerError::GhFailed {
@@ -75,9 +75,12 @@ enum StageError {
     InvalidPath { asset: String },
 }
 
-fn release_api(repo: Option<String>) -> String {
-    let repo = repo.filter(|repo_name| !repo_name.is_empty());
-    format!("repos/{}/releases", repo.as_deref().unwrap_or(DEFAULT_REPO))
+fn release_repo(env: &Env) -> &str {
+    ["GH_REPO", "GITHUB_REPOSITORY"]
+        .into_iter()
+        .filter_map(|name| env.var(name))
+        .find(|repo| !repo.is_empty())
+        .unwrap_or(DEFAULT_REPO)
 }
 
 fn resolve_assets(argv: &[String]) -> &[String] {
@@ -224,12 +227,7 @@ fn publish(argv: &[String], env: &Env, tag: &str, approve: &str) -> i32 {
     let backend = GhBackend {
         program: "gh".to_owned(),
         token: dx_process::github_token(),
-        api: release_api(
-            env.var("GH_REPO")
-                .filter(|repo_name| !repo_name.is_empty())
-                .or_else(|| env.var("GITHUB_REPOSITORY"))
-                .map(str::to_owned),
-        ),
+        repo: release_repo(env).to_owned(),
     };
     let result = live_with(
         tag,
@@ -263,14 +261,23 @@ mod tests {
 
     const OTHER: &str = "b948904f2f0f479b8f8197694b30184b0d2ed1c1";
     #[test]
-    fn release_api_defaults_and_follows_the_fork() {
-        let default = "repos/devhusdk/rules_dx/releases";
-        assert_eq!(release_api(None), default);
-        assert_eq!(release_api(Some(String::new())), default);
-        assert_eq!(
-            release_api(Some("me/rules_dx-forktest".to_owned())),
-            "repos/me/rules_dx-forktest/releases"
-        );
+    fn the_release_repo_defaults_and_follows_the_fork() {
+        let cases: [(&[(&str, &str)], &str); 4] = [
+            (&[], DEFAULT_REPO),
+            (&[("GH_REPO", ""), ("GITHUB_REPOSITORY", "")], DEFAULT_REPO),
+            (
+                &[("GH_REPO", ""), ("GITHUB_REPOSITORY", "me/fork")],
+                "me/fork",
+            ),
+            (
+                &[("GH_REPO", "me/fork"), ("GITHUB_REPOSITORY", "org/other")],
+                "me/fork",
+            ),
+        ];
+        for (vars, want) in cases {
+            let env: Env = vars.iter().copied().collect();
+            assert_eq!(release_repo(&env), want, "{vars:?}");
+        }
     }
 
     #[test]
@@ -337,7 +344,7 @@ mod tests {
         GhBackend {
             program: "/nonexistent/gh".to_owned(),
             token: None,
-            api: release_api(None),
+            repo: DEFAULT_REPO.to_owned(),
         }
     }
 
@@ -465,7 +472,7 @@ mod tests {
         let backend = GhBackend {
             program: program.clone(),
             token: None,
-            api: release_api(None),
+            repo: DEFAULT_REPO.to_owned(),
         };
         let (text, code) = live_with(
             "v1.2.3",
@@ -522,7 +529,7 @@ mod tests {
         let backend = GhBackend {
             program: fake_gh(&dir.join("bin"), "", "token s3cret-token\n", 1),
             token: Some("s3cret-token".to_owned()),
-            api: release_api(None),
+            repo: DEFAULT_REPO.to_owned(),
         };
         let (text, code) = ledger_with(
             &backend,
@@ -548,7 +555,7 @@ mod tests {
         let backend = GhBackend {
             program: fake_gh(&dir.join("bin"), &format!("{json}\n"), "", 0),
             token: None,
-            api: release_api(None),
+            repo: DEFAULT_REPO.to_owned(),
         };
         let (text, code) = ledger_with(
             &backend,
@@ -561,6 +568,52 @@ mod tests {
         assert!(text.contains("\"operation\": \"publish\""));
     }
 
+    #[cfg(unix)]
+    #[test]
+    fn an_upload_goes_to_the_checked_repository_and_is_checked_again() {
+        let scratch = dx_test_scratch::tempdir("rd-upload");
+        let dir = scratch.path();
+        let asset = dx_testing::path_text(&dx_testing::write_at(dir, "a.bin", "x"));
+        let sha = dx_digest::sha256_file_hex(Path::new(&asset)).expect("sha");
+        for (name, listed, state, exit) in [
+            ("intact", sha.as_str(), "validated", 0),
+            ("damaged", "00", "failed", 1),
+        ] {
+            let gh = dir.join(name);
+            dx_testing::executable_script(
+                &gh,
+                &format!(
+                    r#"#!/bin/sh
+printf '%s\n' "$*" >> "$0.calls"
+[ "$1" = release ] && exec touch "$0.uploaded"
+[ -e "$0.uploaded" ] || exec echo '{{"draft":true,"assets":[]}}'
+echo '{{"draft":true,"assets":[{{"name":"a.bin","digest":"sha256:{listed}"}}]}}'
+"#
+                ),
+            );
+            let backend = GhBackend {
+                program: dx_testing::path_text(&gh),
+                token: None,
+                repo: "me/fork".to_owned(),
+            };
+            let (text, code) = ledger_with(&backend, "v1.2.3", core::slice::from_ref(&asset), true);
+            assert_eq!(code, exit, "{name}: {text}");
+            assert_eq!(
+                states(&text),
+                [
+                    ("asset-upload".to_owned(), state.to_owned()),
+                    ("publish".to_owned(), "not-authorized".to_owned()),
+                ],
+                "{name}"
+            );
+            let calls = std::fs::read_to_string(gh.with_extension("calls")).expect("calls");
+            let view = "api --paginate repos/me/fork/releases?per_page=100 \
+                        --jq .[] | select(.tag_name == \"v1.2.3\")";
+            let upload = format!("release upload v1.2.3 {asset} --repo me/fork");
+            assert_eq!(calls.lines().collect::<Vec<_>>(), [view, &upload, view]);
+        }
+    }
+
     #[test]
     fn view_lists_releases_and_filters_by_tag() {
         let scratch = dx_test_scratch::tempdir("rd-view");
@@ -570,7 +623,7 @@ mod tests {
         let backend = GhBackend {
             program,
             token: None,
-            api: release_api(None),
+            repo: DEFAULT_REPO.to_owned(),
         };
         assert_eq!(
             backend.view("v1.2.3").expect("view").trim(),
@@ -597,7 +650,7 @@ mod tests {
         let backend = GhBackend {
             program: fake_gh(&dir.join("bin"), "", "", 0),
             token: None,
-            api: release_api(None),
+            repo: DEFAULT_REPO.to_owned(),
         };
         let error = backend.view("v1.2.3").unwrap_err();
         assert_eq!(
@@ -620,7 +673,7 @@ mod tests {
             &GhBackend {
                 program: "gh".to_owned(),
                 token: None,
-                api: release_api(None),
+                repo: DEFAULT_REPO.to_owned(),
             },
             "v1",
             &["/nonexistent/a.bin".to_owned()],

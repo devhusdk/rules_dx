@@ -75,6 +75,21 @@ fn write_atomic_all_names_the_file_it_cannot_write() {
 }
 
 #[test]
+fn a_failed_rename_leaves_the_earlier_files_written_and_holds_tells_them_apart() {
+    let scratch = dx_test_scratch::tempdir("dx-atomic-fs-");
+    let [first, taken, last] = ["first", "taken", "last"].map(|name| scratch.path().join(name));
+    fs::create_dir_all(taken.join("kept")).expect("directory in the way");
+    let files: [(&Path, &[u8]); 3] = [(&first, b"1"), (&taken, b"2"), (&last, b"3")];
+    let (path, _error) = write_atomic_all(&files).expect_err("a directory is in the way");
+    assert_eq!(path, taken);
+    assert_eq!(
+        files.map(|(at, content)| holds(at, content)),
+        [true, false, false]
+    );
+    assert!(!holds(&first, b"other"));
+}
+
+#[test]
 fn bare_file_names_share_a_directory_with_their_staging_files() {
     let target = Path::new("a.txt");
     assert!(is_staging_sibling(target, Path::new("./.a.txt.x1y2z3.tmp")));

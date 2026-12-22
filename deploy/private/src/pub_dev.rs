@@ -29,7 +29,7 @@ const PUB_CHILD_ENV_EXTRA: &[&str] = &["PUB_CACHE", "PUB_HOSTED_URL", "FLUTTER_R
 
 const PUB_FAILURE_LINES: usize = 40;
 
-const PUB_GATE: OwnerGate = OwnerGate {
+pub(crate) const PUB_GATE: OwnerGate = OwnerGate {
     tool: "pub_deploy",
     action: "publish",
     credentials: &["PUB_API_TOKEN"],
@@ -911,19 +911,6 @@ mod tests {
         rlocs
     }
 
-    fn deploy_env(live: bool) -> Env {
-        if live {
-            Env::from([
-                ("PUB_API_TOKEN", "secret-token"),
-                ("PUB_PUBLISH_APPROVED", "1"),
-                ("DX_DEPLOY_LIVE", "1"),
-                ("PATH", ""),
-            ])
-        } else {
-            Env::from([("PATH", "")])
-        }
-    }
-
     #[test]
     fn the_flutter_shim_is_a_batch_file_on_windows_and_a_script_elsewhere() {
         let scratch = scratch_dir();
@@ -952,12 +939,12 @@ mod tests {
     }
 
     #[test]
-    fn pub_main_stages_the_checked_package() {
+    fn pub_main_stages_the_checked_package_and_live_run_needs_approval() {
         let scratch = scratch_dir();
         let rlocs = write_package(scratch.path(), PUBSPEC, Some("## 1.2.3\n- first\n"));
         let outdir = scratch.path().join("out");
         let argv = vec!["launcher".to_owned(), outdir.display().to_string()];
-        let env = deploy_env(false);
+        let env = Env::from([("PATH", "")]);
         assert_eq!(
             pub_main(
                 &env,
@@ -988,6 +975,21 @@ mod tests {
         let house = outdir.join("pub_demo-package");
         assert!(house.join(manifest_name()).is_file());
         assert!(house.join("lib/pub_demo.dart").is_file());
+        assert_needs_approval(
+            "pub_dev::tests::pub_main_stages_the_checked_package_and_live_run_needs_approval",
+            &PUB_GATE,
+            scratch.path(),
+            |unapproved| {
+                pub_main(
+                    unapproved,
+                    &rlocs,
+                    "pub_demo",
+                    "1.2.3",
+                    "https://pub.invalid",
+                    &argv,
+                )
+            },
+        );
     }
 
     #[test]
@@ -998,7 +1000,7 @@ mod tests {
             "launcher".to_owned(),
             scratch.path().join("out").display().to_string(),
         ];
-        let env = deploy_env(false);
+        let env = Env::from([("PATH", "")]);
         assert_eq!(
             pub_main(
                 &env,
@@ -1013,47 +1015,22 @@ mod tests {
     }
 
     #[test]
-    fn live_publish_is_gated() {
+    fn a_live_run_without_dart_on_the_path_fails() {
         let scratch = scratch_dir();
         let rlocs = write_package(scratch.path(), PUBSPEC, Some("## 1.2.3\n"));
-        let argv = vec![
+        let argv = [
             "launcher".to_owned(),
             scratch.path().join("out").display().to_string(),
         ];
-        let placeholder = write_package(
-            &scratch.path().join("zero"),
-            "name: pub_demo\nversion: 0.0.0\n",
-            Some("## 0.0.0\n"),
-        );
-        let env = deploy_env(true);
+        let env = Env::from([
+            ("PUB_API_TOKEN", "secret-token"),
+            ("PUB_PUBLISH_APPROVED", "1"),
+            ("DX_DEPLOY_LIVE", "1"),
+            ("PATH", ""),
+        ]);
         assert_eq!(
             pub_main(
                 &env,
-                &placeholder,
-                "pub_demo",
-                "0.0.0",
-                "https://pub.invalid",
-                &argv
-            ),
-            1i32
-        );
-        assert_eq!(
-            pub_main(
-                &env,
-                &rlocs,
-                "pub_demo",
-                "1.2.3",
-                "https://pub.invalid",
-                &argv
-            ),
-            1i32,
-            "a live run without dart on PATH fails"
-        );
-
-        let unapproved_env = fake_env(&[("DX_DEPLOY_LIVE", Some("1"))]);
-        assert_eq!(
-            pub_main(
-                &unapproved_env,
                 &rlocs,
                 "pub_demo",
                 "1.2.3",
@@ -1256,5 +1233,55 @@ mod tests {
         let message = token_error.to_string();
         assert!(message.contains("pub token add failed") && !message.contains("sekret"));
         assert!(!format!("{token_error:?}").contains("sekret"));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn live_run_publishes_the_checked_files_only_when_every_gate_passes() {
+        let scratch = scratch_dir();
+        let dir = scratch.path();
+        let dart = dir.join("dart");
+        let checks =
+            "case \"$*\" in *--force) cat pubspec.yaml lib/pub_demo.dart > \"$0.sent\";; esac";
+        logging_script(&dart, checks);
+        let approved = [("PUB_PUBLISH_APPROVED", "1"), ("PUB_API_TOKEN", "fake")];
+        let argv = ["prog".to_owned(), dx_testing::path_text(&dir.join("out"))];
+        let launch = |version: &str, env: &Env| {
+            let rlocs = write_package(
+                dir,
+                &PUBSPEC.replace("1.2.3", version),
+                Some(&format!("## {version}\n")),
+            );
+            pub_main(
+                env,
+                &rlocs,
+                "pub_demo",
+                version,
+                "https://pub.invalid",
+                &argv,
+            )
+        };
+        let calls = calls_once_approved(&dart, dir, &approved, |env| launch("1.2.3", env));
+        assert_eq!(
+            calls,
+            [
+                "pub publish --dry-run",
+                "pub token add https://pub.invalid --env-var PUB_TOKEN",
+                "pub publish --force",
+            ]
+        );
+        assert_eq!(
+            fs::read_to_string(dir.join("dart.sent")).expect("sent"),
+            format!("{PUBSPEC}int one() => 1;\n")
+        );
+        let env = live_env(dir, dir, &approved);
+        assert_eq!(launch("0.0.0", &env), 1);
+        assert_eq!(script_calls(&dart), calls);
+        for (step, reached) in ["--dry-run", "PUB_TOKEN", "--force"].iter().zip(1..) {
+            let before = script_calls(&dart).len();
+            logging_script(&dart, &format!("case \"$*\" in *{step}) exit 1;; esac"));
+            assert_eq!(launch("1.2.3", &env), 1, "{step}");
+            assert_eq!(script_calls(&dart).len() - before, reached, "{step}");
+        }
     }
 }

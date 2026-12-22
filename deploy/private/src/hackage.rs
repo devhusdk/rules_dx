@@ -555,15 +555,59 @@ mod tests {
         let outdir = scratch.path().join("out");
         let argv = vec!["prog".to_owned(), outdir.to_string_lossy().into_owned()];
         let runfiles_dir = runfiles.to_string_lossy().into_owned();
-        let launch = |live: Option<&str>| {
-            let env = fake_env(&[
-                ("RUNFILES_DIR", Some(runfiles_dir.as_str())),
-                ("DX_DEPLOY_LIVE", live),
-            ]);
-            hackage_main(&env, "demo-1.2.0.tar.gz", "demo", "demo", "1.2.0", &argv)
-        };
-        assert_eq!(launch(None), 0i32);
+        let launch =
+            |env: &Env| hackage_main(env, "demo-1.2.0.tar.gz", "demo", "demo", "1.2.0", &argv);
+        let env = fake_env(&[("RUNFILES_DIR", Some(runfiles_dir.as_str()))]);
+        assert_eq!(launch(&env), 0i32);
         assert!(outdir.join("demo-sdist/demo-1.2.0.tar.gz").is_file());
-        assert_eq!(launch(Some("1")), 1i32);
+        assert_needs_approval(
+            "hackage::tests::default_run_stages_the_sdist_and_live_run_needs_approval",
+            &HACKAGE_GATE,
+            &runfiles,
+            launch,
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn live_run_uploads_the_pinned_sdist_only_when_every_gate_passes() {
+        let scratch = scratch_dir();
+        let dir = scratch.path();
+        let cabal = dir.join("cabal");
+        logging_script(&cabal, "exit 0");
+        let approved = [
+            ("HACKAGE_PUBLISH_APPROVED", "1"),
+            ("HACKAGE_API_TOKEN", "fake"),
+        ];
+        let argv = ["prog".to_owned(), dx_testing::path_text(&dir.join("out"))];
+        let launch = |version: &str, env: &Env| {
+            let sdist = write_sdist(
+                dir,
+                &format!("demo-{version}.tar.gz"),
+                &format!("demo-{version}/demo.cabal"),
+                &format!("cabal-version: 2.4\nname: demo\nversion: {version}\n"),
+            );
+            hackage_main(
+                env,
+                &dx_testing::path_text(&sdist),
+                "demo",
+                "demo",
+                version,
+                &argv,
+            )
+        };
+        let calls = calls_once_approved(&cabal, dir, &approved, |env| launch("1.2.0", env));
+        let sdist = dx_testing::path_text(&dir.join("demo-1.2.0.tar.gz"));
+        assert_eq!(calls, [format!("upload --publish {sdist}")]);
+        let env = live_env(dir, dir, &approved);
+        assert_eq!(launch("0.0.0", &env), 1);
+        let unsafe_token = [
+            approved[0],
+            ("HACKAGE_API_TOKEN", "a\nurl: https://evil.invalid"),
+        ];
+        assert_eq!(launch("1.2.0", &live_env(dir, dir, &unsafe_token)), 1);
+        assert_eq!(script_calls(&cabal), calls);
+        logging_script(&cabal, "exit 1");
+        assert_eq!(launch("1.2.0", &env), 1);
     }
 }

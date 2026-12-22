@@ -353,17 +353,16 @@ mod tests {
             remote_url: "https://conan.invalid",
             conan_rloc: "",
         };
-        let launch = |live: Option<&str>| {
-            let env = fake_env(&[
-                ("RUNFILES_DIR", Some(runfiles_dir.as_str())),
-                ("DX_DEPLOY_LIVE", live),
-            ]);
-            conan_main(&env, &spec, &argv)
-        };
-        assert_eq!(launch(None), 0i32);
+        let env = fake_env(&[("RUNFILES_DIR", Some(runfiles_dir.as_str()))]);
+        assert_eq!(conan_main(&env, &spec, &argv), 0i32);
         assert!(outdir.join("demo-recipe/conanfile.py").is_file());
         assert!(outdir.join("demo-recipe/src/demo.c").is_file());
-        assert_eq!(launch(Some("1")), 1i32);
+        assert_needs_approval(
+            "conan::tests::default_run_stages_the_recipe_and_live_run_needs_approval",
+            &CONAN_GATE,
+            &runfiles,
+            |unapproved| conan_main(unapproved, &spec, &argv),
+        );
     }
 
     #[test]
@@ -405,5 +404,56 @@ mod tests {
                 "upload:fake-token"
             ]
         );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn live_run_uploads_the_recipe_only_when_every_gate_passes() {
+        let scratch = scratch_dir();
+        let dir = scratch.path();
+        let conan = dir.join("conan");
+        logging_script(&conan, "exit 0");
+        let approved = [
+            ("CONAN_PUBLISH_APPROVED", "1"),
+            ("CONAN_LOGIN_USERNAME", "user"),
+            ("CONAN_PASSWORD", "fake"),
+        ];
+        let argv = ["prog".to_owned(), dx_testing::path_text(&dir.join("out"))];
+        let launch = |version: &str, env: &Env| {
+            drop(dx_testing::write_at(
+                dir,
+                "conanfile.py",
+                RECIPE.replace("1.2.0", version),
+            ));
+            let spec = ConanLaunch {
+                recipe_rlocs: &["conanfile.py".to_owned()],
+                deploy_name: "demo",
+                package: "demo",
+                version,
+                remote: "dx",
+                remote_url: "https://conan.invalid",
+                conan_rloc: "conan",
+            };
+            conan_main(env, &spec, &argv)
+        };
+        let calls = calls_once_approved(&conan, dir, &approved, |env| launch("1.2.0", env));
+        assert_eq!(
+            calls,
+            [
+                "profile detect --force",
+                "remote add --force dx https://conan.invalid",
+                "create . --name demo --version 1.2.0",
+                "upload demo/1.2.0 -r dx --confirm",
+            ]
+        );
+        let env = live_env(dir, dir, &approved);
+        assert_eq!(launch("0.0.0", &env), 1);
+        assert_eq!(script_calls(&conan), calls);
+        for (step, reached) in ["profile", "remote", "create", "upload"].iter().zip(1..) {
+            let before = script_calls(&conan).len();
+            logging_script(&conan, &format!("[ \"$1\" != {step} ]"));
+            assert_eq!(launch("1.2.0", &env), 1, "{step}");
+            assert_eq!(script_calls(&conan).len() - before, reached, "{step}");
+        }
     }
 }

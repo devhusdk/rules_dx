@@ -17,7 +17,6 @@ TOOLS = {
 }
 
 SHARD_SPECS = {
-    "real_d_format": {"capability": "format"},
     "real_d_typecheck": {
         "doc": "Additive D typecheck family aspect (ldc replay of the compile action).",
         "requires": [compile_check_aspect],
@@ -33,8 +32,6 @@ _CFG = real_config(
 )
 
 MEMBER = real_member(_CFG)
-
-real_d_format_aspect = real_make_aspect(_CFG, "real_d_format")
 
 real_d_lint_aspect = real_make_aspect(_CFG, "real_d_lint")
 

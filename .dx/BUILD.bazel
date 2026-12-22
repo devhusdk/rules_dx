@@ -307,10 +307,7 @@ dx_generated_policy(
                 "format",
                 "typecheck",
             ],
-            "lint": [
-                "notebook_outputs",
-                "typos",
-            ],
+            "lint": ["notebook_outputs"],
         },
         "kotlin": {
             "disabled": ["audit"],

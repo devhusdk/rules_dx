@@ -31,6 +31,12 @@ mod tests {
 
     const SOURCE_DX: &str = "@rules_dx//cli/cli:dx";
 
+    const SOURCE_DX_MODULE: &str = r#"include("//third_party/rules_dx:rules_dx.MODULE.bazel")
+
+dx_licenses = use_extension("@rules_dx//core:extensions.bzl", "dx_licenses")
+dx_licenses.accept(ids = ["visual-studio-build-tools"])
+"#;
+
     const PREBUILT: [&str; 2] = ["internal_bzl", "root_only_tag"];
 
     const UNRELATED_DX_EDIT: &str = "\n\ndef unrelated_dx_edit():\n    return None\n";
@@ -92,9 +98,9 @@ genrule(
                 }
                 drop(kept.insert(rel, text));
             }
-            let uploads = case.reads_remote_cache().then(|| UPLOAD.to_owned());
-            let flags = iter::once(SPAWN_STRATEGY.to_owned())
-                .chain(uploads)
+            let flags = iter::once(SPAWN_STRATEGY)
+                .chain(upload_flag(&case))
+                .map(str::to_owned)
                 .collect();
             let consumer = Self { case, flags, kept };
             if fresh {
@@ -139,7 +145,7 @@ genrule(
 
         fn bazel(&self, workspace: &str, verb: &str, rest: &[&str]) -> Run {
             let mut args = vec![verb];
-            let builds = !matches!(verb, "query" | "info");
+            let builds = verb != "query";
             args.extend(
                 self.flags
                     .iter()
@@ -159,19 +165,6 @@ genrule(
                 .env("PATH", path)
                 .stdin(Stdio::null());
             self.case.capture(command, "nested bazel")
-        }
-
-        fn assert_reads_only_analysis_inputs(&self, workspace: &str) {
-            let base = self.bazel(workspace, "info", &["output_base"]);
-            assert!(base.status.success(), "bazel info:\n{}", base.combined());
-            let external = Path::new(base.stdout.trim()).join("external");
-            let lock = self.case.join(workspace).join("MODULE.bazel.lock");
-            let rules = dx_testing::rules_dx_runfiles().expect("rules_dx runfiles");
-            assert_eq!(
-                placeholder_inputs(&lock, &external, &rules),
-                Vec::<String>::new(),
-                "{workspace} reads a rules_dx file that analysis_srcs drops"
-            );
         }
 
         fn changed_kept_files(&self) -> Vec<String> {
@@ -194,6 +187,24 @@ genrule(
             }
             changed
         }
+    }
+
+    fn upload_flag(case: &Case) -> Option<&'static str> {
+        case.reads_remote_cache().then_some(UPLOAD)
+    }
+
+    fn assert_reads_only_analysis_inputs(workspace: &Path) {
+        let base = bazel_in(workspace, &["info", "output_base"]);
+        assert!(base.status.success(), "bazel info:\n{}", base.combined());
+        let external = Path::new(base.stdout.trim()).join("external");
+        let lock = workspace.join("MODULE.bazel.lock");
+        let rules = dx_testing::rules_dx_runfiles().expect("rules_dx runfiles");
+        assert_eq!(
+            placeholder_inputs(&lock, &external, &rules),
+            Vec::<String>::new(),
+            "{} reads a rules_dx file that analysis_srcs drops",
+            workspace.display()
+        );
     }
 
     fn nonce() -> u128 {
@@ -258,12 +269,6 @@ genrule(
     #[test]
     fn dx_check_passes_on_the_generated_consumer() {
         let consumer = Consumer::new(&[]);
-        let analyzed = consumer.bazel("", "build", &["--nobuild", SOURCE_DX]);
-        assert!(
-            analyzed.status.success(),
-            "bazel build --nobuild {SOURCE_DX}:\n{}",
-            analyzed.combined()
-        );
         let mut check = vec!["@rules_dx//dx/launch:dx", "--", "check", "--"];
         check.extend(consumer.flags.iter().map(String::as_str));
         let checked = consumer.bazel("", "run", &check);
@@ -297,7 +302,7 @@ genrule(
                 queried.combined()
             );
         }
-        consumer.assert_reads_only_analysis_inputs("root_only_tag");
+        assert_reads_only_analysis_inputs(&consumer.case.join("root_only_tag"));
     }
 
     #[test]
@@ -311,7 +316,30 @@ genrule(
             "dx check:\n{}",
             checked.combined()
         );
-        consumer.assert_reads_only_analysis_inputs("root_only_tag");
+        assert_reads_only_analysis_inputs(&consumer.case.join("root_only_tag"));
+    }
+
+    #[test]
+    fn the_source_dx_analyses_in_a_consumer() {
+        let rules = dx_testing::must(
+            dx_testing::rules_dx_runfiles(),
+            "find the rules_dx runfiles",
+        );
+        let case = Case::consumer_at("source_dx_consumer", &rules, SOURCE_DX_MODULE);
+        let _include = dx_testing::must(
+            compose::write_user_patches(case.root()),
+            "write the rules_dx patches",
+        );
+        let mut build = vec!["build", "--color=no", "--curses=no", "--nobuild"];
+        build.extend(upload_flag(&case));
+        build.push(SOURCE_DX);
+        let analyzed = case.bazel(&build);
+        assert!(
+            analyzed.status.success(),
+            "bazel build --nobuild {SOURCE_DX}:\n{}",
+            analyzed.combined()
+        );
+        assert_reads_only_analysis_inputs(case.root());
     }
 
     #[test]

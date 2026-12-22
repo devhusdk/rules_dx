@@ -8,7 +8,7 @@ use dx_plan::args::Invocation;
 use dx_worktree::host::Host;
 use dx_worktree::ops::{self, PrunePlan, size};
 
-use crate::event::{simple_event, start, write_line};
+use crate::event::{simple_event, start, warning_events, write_line};
 use crate::invocation::quiet_text;
 use crate::{Failed, open_pool};
 
@@ -24,8 +24,11 @@ pub(crate) fn prune_lines(plan: &PrunePlan) -> Vec<String> {
         ));
     }
     for slot in &plan.slots {
+        let given_up = slot.reason.map_or_else(String::new, |reason| {
+            format!(", with work that `release --force` gave up ({reason})")
+        });
         lines.push(format!(
-            "slot {} idle {} days, {}: {}",
+            "slot {} idle {} days, {}{given_up}: {}",
             slot.slot,
             slot.idle_days,
             size(slot.bytes),
@@ -237,6 +240,9 @@ pub(crate) fn prune_events(pruned: &ops::Pruned) -> Vec<serde_json::Value> {
     for slot in &plan.slots {
         let mut event = simple_event("prune", Some(slot.slot), &slot.path, None, "free");
         set_field(&mut event, "disk_bytes", slot.bytes);
+        if let Some(reason) = slot.reason {
+            set_field(&mut event, "reason", reason);
+        }
         events.push(event);
     }
     for slot in skipped_slots {
@@ -326,6 +332,7 @@ pub(crate) fn prune_output(
     let skipped_caches = &pruned.skipped_caches;
     start(out, invocation, if apply { "default" } else { "check" })?;
     if invocation.output == OutputMode::Json {
+        warning_events(out, &pruned.warnings)?;
         for event in prune_events(pruned) {
             emit_event(out, &event)?;
         }
@@ -333,6 +340,9 @@ pub(crate) fn prune_output(
     }
     if quiet_text(invocation) {
         return Ok(prune_exit(apply, plan));
+    }
+    for warning in &pruned.warnings {
+        write_line(out, &format!("dx worktree: {}", warning.message))?;
     }
     for base in &plan.kept_bases {
         write_line(out, &kept_base_line(base))?;

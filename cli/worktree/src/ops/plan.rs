@@ -2,7 +2,7 @@ use crate::WorktreeError;
 use crate::bazelisk::{self, Binary, Pin};
 use crate::cache;
 use crate::configs::{stale_configs, still_stale};
-use crate::git;
+use crate::git::{Checkout, Refs};
 use crate::host::{
     Host, INSTALL_BASE_MIN_AGE, OutputBase, Server, Snapshot, UnseenServers, download_stores,
     install_name, is_gone, same_path, scan_install_bases, scan_output_bases,
@@ -19,9 +19,10 @@ use std::path::{Path, PathBuf};
 
 use super::apply::{prune_apply, stale_downloads};
 use super::hold::holder_running;
-use super::list::{measure, prunable_slots};
+use super::list::{keep_reason, measure, prunable_slots, unreadable_warnings};
 use super::reclaim::disk_low;
 use super::release::{bases_of, external_plan_reason, server_in};
+use super::slot::given_up;
 use super::sweep::{last_build, last_builds};
 use super::{
     Applied, BaseOwner, DAY_SECS, HIDDEN, PruneBase, PruneCache, PruneExternal, PruneKept,
@@ -49,10 +50,12 @@ pub fn prune(
     if !apply {
         return Ok(Pruned {
             plan: plan_with_age(pool, host, trigger, download_age)?,
+            warnings: unreadable_warnings(&pool.read_records()?),
             ..Pruned::default()
         });
     }
     let lock = pool.lock()?;
+    drop(pool.forget_missing(host, &lock));
     let mut plan = plan_with_age(pool, host, trigger, download_age)?;
     let Applied {
         kept,
@@ -95,6 +98,7 @@ pub fn prune(
         skipped_bases,
         skipped_caches,
         skipped_slots,
+        warnings: unreadable_warnings(&pool.read_records()?),
     })
 }
 
@@ -136,14 +140,14 @@ pub(super) fn plan_slots(
     now: u64,
 ) -> Result<Vec<PruneSlot>, WorktreeError> {
     let mut slots = Vec::new();
-    let records = pool.records();
+    let records = pool.read_records()?;
     let prunable = prunable_slots(pool, host, &records, true);
-    for record in records {
+    for record in records.readable {
         let idle = now.saturating_sub(record.last_used);
         if record.held || !(record.health.broken || prunable.contains(&record.slot)) {
             continue;
         }
-        slots.push(prune_slot(pool, host, bases, record.slot, idle)?);
+        slots.push(prune_slot(pool, host, bases, &record, idle)?);
     }
     Ok(slots)
 }
@@ -152,10 +156,10 @@ pub(super) fn prune_slot(
     pool: &Pool,
     host: &dyn Host,
     bases: &[OutputBase],
-    slot: u32,
+    record: &Record,
     idle: u64,
 ) -> Result<PruneSlot, WorktreeError> {
-    let path = pool.slot_path(slot);
+    let path = pool.slot_path(record.slot);
     let mut bytes = measure(host, &path)?;
     for base in bases_of(bases, &path) {
         bytes = bytes.saturating_add(measure(host, &base.dir)?);
@@ -164,7 +168,10 @@ pub(super) fn prune_slot(
         bytes,
         idle_days: idle.div_euclid(86_400),
         path,
-        slot,
+        reason: given_up(pool, host, record)
+            .then(|| keep_reason(pool, host, record))
+            .flatten(),
+        slot: record.slot,
     })
 }
 
@@ -259,12 +266,13 @@ pub(super) fn plan_releases(
 pub(super) fn plan_externals(
     pool: &Pool,
     host: &dyn Host,
+    checkouts: Vec<Checkout>,
     bases: &[OutputBase],
     default: Option<&str>,
 ) -> Result<(Vec<PruneExternal>, Vec<PruneKept>), WorktreeError> {
     let mut externals = Vec::new();
     let mut kept = Vec::new();
-    for checkout in pool.checkouts().unwrap_or_default() {
+    for checkout in checkouts {
         if same_path(&checkout.path, &pool.main) || pool.slot_of(&checkout.path).is_some() {
             continue;
         }
@@ -681,15 +689,19 @@ pub(super) fn plan_with_age(
     trigger: Trigger,
     download_age: u64,
 ) -> Result<PrunePlan, WorktreeError> {
-    let _unused16 = pool.forget_missing();
+    let checkouts = pool.checkouts().unwrap_or_default();
     let now = host.now();
     let servers = host.servers();
     let roots = host.output_roots(&servers);
     let bases = scan_output_bases(&roots);
     let slots = plan_slots(pool, host, &bases, now)?;
     let releases = plan_releases(pool, host, &servers, &bases)?;
-    let default = git::default_base(&pool.main).ok().map(|base| base.commit);
-    let (externals, kept_externals) = plan_externals(pool, host, &bases, default.as_deref())?;
+    let default = Refs::read(&pool.main, &[])
+        .and_then(|refs| refs.default_base())
+        .ok()
+        .map(|base| base.commit);
+    let (externals, kept_externals) =
+        plan_externals(pool, host, checkouts, &bases, default.as_deref())?;
     let (mut base_rows, mut kept_bases) = plan_orphans(host, &servers, &bases)?;
     let (installs, kept_installs) = plan_installs(host, &servers, &roots)?;
     base_rows.extend(installs);

@@ -324,6 +324,25 @@ fn no_cleanup_touches_a_linked_base_or_its_target() {
     }
 }
 
+#[test]
+fn list_disk_counts_an_output_base_at_a_custom_path_that_no_cleanup_touches() {
+    let fixture = Fixture::new();
+    let pool = fixture.pool();
+    let host = FakeHost::new();
+    let added = ops::add(&pool, &host, &who("s1", 10), &create("feature/a")).expect("add");
+    let elsewhere = fixture.main.with_file_name("elsewhere");
+    output_base_at(&elsewhere.join("out"), &added.path);
+    host.roots.lock().expect("roots").push(elsewhere);
+    let listing = ops::list(&pool, &host, true).expect("list --disk");
+    let sizes: Vec<Option<u64>> = listing
+        .rows
+        .iter()
+        .filter(|row| row.slot == Some(added.slot))
+        .map(|row| row.disk_bytes)
+        .collect();
+    assert_eq!(sizes, [Some(8192)], "slot plus its output base");
+}
+
 // Why: the link can also point at a base that Bazel placed in its own output root.
 #[test]
 fn low_disk_keeps_a_base_below_a_root_that_a_link_in_a_root_points_to() {

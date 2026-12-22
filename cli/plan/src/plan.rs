@@ -307,6 +307,17 @@ pub(crate) fn preset_sets_rust_settings(workspace: &Path, repo: &str) -> bool {
 
 #[must_use]
 #[inline]
+pub fn platform_option(platform: &str) -> String {
+    let label = if platform.contains([':', '/']) {
+        platform.to_owned()
+    } else {
+        rules_dx_label(&format!("platforms:{platform}"))
+    };
+    format!("--platforms={label}")
+}
+
+#[must_use]
+#[inline]
 pub fn rules_dx_label(rest: &str) -> String {
     format!("@{}//{rest}", rules_dx_repo())
 }

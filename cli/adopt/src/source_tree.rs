@@ -378,7 +378,10 @@ mod tests {
         write(root.path(), "pkg/notes.txt", "").unwrap();
         let configs = empty_configs();
         let tree = SourceTree::settled(root.path());
-        assert!(!tree.sync_generated(&configs).unwrap().written.is_empty());
+        assert_ne!(
+            tree.sync_generated(&configs).unwrap().written,
+            Vec::<String>::new()
+        );
         assert_eq!(
             tree.sync_generated(&configs).unwrap(),
             SyncReport::default()

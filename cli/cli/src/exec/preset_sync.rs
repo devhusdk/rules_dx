@@ -79,7 +79,6 @@ mod tests {
         let root = scratch.path();
         assert_eq!(run("build", root), "");
         assert!(root.join(PRESET).is_file());
-        assert!(root.join(".dx/BUILD.bazel").is_file());
     }
 
     #[test]
@@ -130,11 +129,15 @@ mod tests {
             let root = scratch.path();
             dx_test_scratch::write(root, "pkg/notes.txt", "").unwrap();
             assert_eq!(run("build", root), "");
-            let policy = || fs::read_to_string(root.join(".dx/BUILD.bazel")).expect("policy");
-            assert!(!policy().contains("\"python\""), "{}", policy());
+            let ruff_is_off = || {
+                fs::read_to_string(root.join(PRESET))
+                    .expect("preset")
+                    .contains("//config:tool_ruff=")
+            };
+            assert!(ruff_is_off(), "{command}");
             dx_test_scratch::write(root, "pkg/a.py", "").unwrap();
             assert_eq!(run(command, root), "");
-            assert!(policy().contains("\"python\""), "{command}: {}", policy());
+            assert!(!ruff_is_off(), "{command}");
         }
     }
 

@@ -81,14 +81,6 @@ fn strings(value: &Value) -> Vec<String> {
         .collect()
 }
 
-fn dict(value: &Value) -> impl Iterator<Item = (String, &Value)> {
-    value
-        .as_dict()
-        .unwrap_or_default()
-        .iter()
-        .filter_map(|entry| Some((entry.0.as_str_literal()?.value.clone(), &entry.1)))
-}
-
 #[derive(Debug, PartialEq, Eq)]
 struct ToolConfigTarget {
     src: String,
@@ -113,37 +105,12 @@ fn tool_config_targets(out: &BTreeMap<String, Vec<u8>>) -> BTreeMap<String, Tool
         .collect()
 }
 
-#[derive(Debug, PartialEq, Eq)]
-pub(super) struct Policy {
-    disabled: Vec<String>,
-    pub(super) families: BTreeMap<String, BTreeMap<String, Vec<String>>>,
-}
-
-fn generated_policy(out: &BTreeMap<String, Vec<u8>>) -> Policy {
-    policy_in(&text(out, ".dx/BUILD.bazel"))
-}
-
-pub(super) fn policy_in(build: &str) -> Policy {
-    let build = ModuleFile::parse_build(build)
-        .unwrap_or_else(|error| panic!(".dx/BUILD.bazel parses: {error}"));
-    let call = build
-        .calls_named("dx_generated_policy")
-        .find(|call| call.str("name") == Some("policy"))
-        .expect("the policy target");
-    Policy {
-        disabled: call.arg("disabled").map(strings).unwrap_or_default(),
-        families: call
-            .arg("families")
-            .into_iter()
-            .flat_map(dict)
-            .map(|(family, fields)| {
-                let fields = dict(fields)
-                    .map(|(key, tools)| (key, strings(tools)))
-                    .collect();
-                (family, fields)
-            })
-            .collect(),
-    }
+fn family_overrides(out: &BTreeMap<String, Vec<u8>>) -> Vec<String> {
+    settings(out)
+        .into_iter()
+        .filter(|entry| entry.0 == "families")
+        .map(|entry| entry.1)
+        .collect()
 }
 
 fn exported_to_dx(out: &BTreeMap<String, Vec<u8>>) -> BTreeSet<String> {
@@ -191,7 +158,7 @@ fn case(name: &str) -> Inputs {
 }
 
 #[test]
-fn each_case_ships_the_bases_of_the_tools_its_policy_runs_and_exports_its_bound_files() {
+fn each_case_ships_the_bases_of_the_tools_its_families_run_and_exports_its_bound_files() {
     for (name, exported) in [
         ("python", &["ruff.toml"][..]),
         ("no_dx_toml", &[]),
@@ -199,19 +166,25 @@ fn each_case_ships_the_bases_of_the_tools_its_policy_runs_and_exports_its_bound_
         ("no_root_build", &["ruff.toml"]),
         ("rust", &[]),
     ] {
-        let out = rendered(&case(name));
-        let policy = generated_policy(&out);
-        let run: BTreeSet<&str> = policy
+        let case = case(name);
+        let out = rendered(&case);
+        let selection = dx_config::effective(case.config.as_ref()).expect("selection");
+        let run: BTreeSet<&str> = case
             .families
-            .values()
-            .flat_map(|fields| {
-                fields
-                    .iter()
-                    .filter(|entry| entry.0 != "disabled")
-                    .flat_map(|entry| entry.1.iter().map(String::as_str))
+            .iter()
+            .flat_map(|id| {
+                let family = &selection.families[id];
+                [
+                    &family.audit,
+                    &family.format,
+                    &family.lint,
+                    &family.typecheck,
+                ]
             })
+            .flatten()
+            .map(String::as_str)
             .collect();
-        assert!(!run.is_empty(), "{name}: {policy:?}");
+        assert!(!run.is_empty(), "{name}");
         let want: BTreeMap<String, &str> = tools_gen::TOOL_CONFIGS
             .iter()
             .filter(|config| run.contains(config.id))
@@ -381,17 +354,44 @@ fn unused_families_are_left_out() {
 }
 
 #[test]
-fn an_opt_in_family_reaches_the_policy_with_or_without_detected_files() {
-    for detected in [&["lua"][..], &[]] {
-        let policy = generated_policy(&rendered(&inputs(
-            Some("[families.lua]\nformat = [\"stylua\"]\n"),
-            detected,
+fn the_rc_names_only_the_selections_that_differ_from_the_defaults() {
+    for (toml, families, overrides) in [
+        (
+            Some("[families.python]\nlint = [\"pydoclint\", \"ruff\"]\ntypecheck = []\n"),
+            &["python"][..],
+            &["python.lint=pydoclint,ruff", "python.typecheck="][..],
+        ),
+        (None, &["python", "rust"], &[]),
+        (Some("[families.python]\n"), &["python"], &[]),
+        (
+            Some("skip_tools = [\"ty\"]\n"),
+            &["python"],
+            &["python.typecheck="],
+        ),
+        (Some("skip_tools = [\"ty\"]\n"), &["rust"], &[]),
+        (
+            Some("[families.rst]\nlint = [\"vale\"]\n"),
             &[],
-        )));
+            &["rst.lint=vale"],
+        ),
+        (Some("[families.rst]\ndisabled = true\n"), &["rst"], &[]),
+    ] {
         assert_eq!(
-            policy.families.get("lua").and_then(|lua| lua.get("format")),
-            Some(&vec!["stylua".to_owned()]),
-            "{detected:?}: {policy:?}"
+            family_overrides(&rendered(&inputs(toml, families, &[]))),
+            overrides,
+            "{toml:?} {families:?}"
+        );
+    }
+}
+
+#[test]
+fn a_dx_package_is_rendered_only_for_a_bound_config() {
+    for (root_files, packaged) in [(&["ruff.toml"][..], true), (&[], false)] {
+        let out = rendered(&inputs(None, &["python"], root_files));
+        assert_eq!(
+            out.contains_key(crate::sync::DX_BUILD),
+            packaged,
+            "{root_files:?}"
         );
     }
 }
@@ -403,25 +403,13 @@ fn a_disabled_family_is_dropped() {
         &["python", "core"],
         &["ruff.toml"],
     ));
-    let policy = generated_policy(&out);
-    assert_eq!(policy.disabled, ["python"], "{policy:?}");
-    assert!(!policy.families.contains_key("python"), "{policy:?}");
+    assert_eq!(family_overrides(&out), ["python=off"]);
     assert!(
         !out.keys()
             .any(|path| path.starts_with(".dx/local/config/ruff/")),
         "{:?}",
         out.keys()
     );
-}
-
-#[test]
-fn the_generated_policy_fixture_is_the_rendered_policy() {
-    let Ok(fixture) = env::var("DX_GENERATED_POLICY") else {
-        panic!("DX_GENERATED_POLICY names the analysed generated policy");
-    };
-    let fixture = fs::read_to_string(fixture).expect("fixture");
-    let rendered = text(&rendered(&case("no_dx_toml")), ".dx/BUILD.bazel");
-    assert_eq!(fixture, rendered);
 }
 
 #[test]
@@ -588,56 +576,6 @@ fn a_root_native_file_is_bound_for_every_formatter_and_linter() {
 }
 
 #[test]
-fn the_policy_target_lists_the_selected_tools_of_each_family() {
-    for name in [
-        "python",
-        "no_dx_toml",
-        "existing_exports",
-        "no_root_build",
-        "rust",
-    ] {
-        let case = case(name);
-        let selection = dx_config::effective(case.config.as_ref()).expect("selection");
-        let expected: BTreeMap<String, BTreeMap<String, Vec<String>>> = selection
-            .families
-            .iter()
-            .filter(|entry| {
-                let id = &entry.0;
-                case.families.contains(*id)
-            })
-            .map(|(id, family)| {
-                let all = [
-                    ("audit", &family.audit),
-                    ("format", &family.format),
-                    ("lint", &family.lint),
-                    ("typecheck", &family.typecheck),
-                ];
-                let mut fields: BTreeMap<String, Vec<String>> = all
-                    .iter()
-                    .filter(|entry| !entry.1.is_empty())
-                    .map(|entry| (entry.0.to_owned(), entry.1.clone()))
-                    .collect();
-                let off: Vec<String> = all
-                    .iter()
-                    .filter(|entry| entry.1.is_empty())
-                    .map(|entry| entry.0.to_owned())
-                    .collect();
-                if !off.is_empty() {
-                    let _replaced = fields.insert("disabled".to_owned(), off);
-                }
-                (id.clone(), fields)
-            })
-            .collect();
-        assert!(!expected.is_empty(), "{name}");
-        assert_eq!(
-            generated_policy(&rendered(&case)).families,
-            expected,
-            "{name}"
-        );
-    }
-}
-
-#[test]
 fn a_root_clippy_toml_is_bound_and_exported_for_rust() {
     let bound = |families: &[&str], roots: &[&str]| {
         let out = rendered(&inputs(None, families, roots));
@@ -704,7 +642,7 @@ const fn rc_case(
 }
 
 #[test]
-fn the_rc_holds_the_policy_and_the_flags_of_the_detected_families() {
+fn the_rc_holds_the_flags_of_the_detected_families() {
     let clippy = tools_gen::TOOL_CONFIGS
         .iter()
         .find(|config| config.kind == "flags")
@@ -741,10 +679,7 @@ fn the_rc_holds_the_policy_and_the_flags_of_the_detected_families() {
                     .flat_map(|named| named.families.keys().map(String::as_str)),
             )
             .collect();
-        let mut expected: BTreeSet<(String, String)> = BTreeSet::from([(
-            "common".to_owned(),
-            format!("--@rules_dx//config:workspace={}", crate::POLICY_LABEL),
-        )]);
+        let mut expected: BTreeSet<(String, String)> = BTreeSet::new();
         for (_, flags) in dx_families::setup_flags(detected.iter().copied()) {
             expected.extend(rc_pairs(&flags.join("\n")));
         }

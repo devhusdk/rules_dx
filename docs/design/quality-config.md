@@ -60,7 +60,8 @@ This page fixes the rules for the lint and format configuration that dx ships. T
 - A native root config file, when the user has one, wins.
 - Otherwise dx writes the base config to `.dx/local/config/<tool>/base.*`.
 - A user override is a copy of the base in the workspace root. On `dx upgrade` the copy is merged with the new base using a 3-way merge.
-- `.dx/BUILD.bazel` and `.dx/bazelrc` are committed. `.dx/local/` is gitignored and holds the base configs and machine-local settings.
+- `.dx/bazelrc` is committed. It holds the tool selection of `dx.toml` as `//config:families` entries, only where the selection differs from the defaults.
+- `.dx/BUILD.bazel` exists, and is committed, only while the root has a tool config. `.dx/local/` is gitignored and holds the base configs and machine-local settings.
 
 ## Security scope and advisory data
 

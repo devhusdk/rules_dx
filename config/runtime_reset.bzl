@@ -52,6 +52,7 @@ RUNTIME_RESET_SETTINGS = {
 } | {
     "extra_toolchains": [],
     Label("//config:buf_breaking_against"): str(Label("//config:buf_breaking_none")),
+    Label("//config:families"): [],
     Label("//config:target_toolchains"): [],
     Label("//config:workspace"): str(Label("//config:default_workspace_policy")),
     Label("//cuda:gpu_compute_capability"): "",
@@ -86,13 +87,14 @@ RUNTIME_RESET_CARRIED = {
     Label("//config:" + name): str(Label("//config:off_tool"))
     for name in TOOL_DEFAULTS
 } | {
-    Label("//config:" + name): str(Label("//.dx:policy" if default == "//config:no_config" else "//config:no_config"))
+    Label("//config:" + name): str(Label("//core/quality/configs/ruff:config" if default == "//config:no_config" else "//config:no_config"))
     for name, default in CONFIG_FLAG_DEFAULTS.items()
 } | {
     "extra_toolchains": [str(Label("//msix/tests:fake_toolchain"))],
     Label("//config:buf_breaking_against"): str(Label("//core/quality/tests/fixtures/buf_breaking:base.binpb")),
+    Label("//config:families"): ["rust=off"],
     Label("//config:target_toolchains"): [str(Label("//msix/tests:fake_toolchain"))],
-    Label("//config:workspace"): str(Label("//.dx:policy")),
+    Label("//config:workspace"): str(Label("//core/quality/tests/fixtures/consumer_policy:shared_policy")),
     Label("//cuda:gpu_compute_capability"): "12.0",
     Label("//cuda:gpu_driver"): "13.4",
     Label("//cuda/private/toolchain:static_runtime"): True,

@@ -15,7 +15,7 @@ func TestInitOwnedConfigs(t *testing.T) {
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	build := `load("@rules_dx//core:defs.bzl", "dx_generated_policy", "dx_tool_config")
+	build := `load("@rules_dx//core:defs.bzl", "dx_tool_config")
 
 dx_tool_config(
     name = "ruff",
@@ -29,14 +29,6 @@ dx_tool_config(
     src = "//:eslint.config.mjs",
     tool = "eslint",
 )
-
-dx_generated_policy(
-    name = "policy",
-    configs = [
-        ":ruff",
-        ":eslint",
-    ],
-)
 `
 	if err := os.WriteFile(filepath.Join(dir, "BUILD.bazel"), []byte(build), 0o644); err != nil {
 		t.Fatal(err)
@@ -44,9 +36,6 @@ dx_generated_policy(
 	got := InitOwnedConfigs(root)
 	if len(got) != 2 || got["ruff"] != "//:ruff.toml" || got["eslint"] != "//:eslint.config.mjs" {
 		t.Errorf("InitOwnedConfigs = %v", got)
-	}
-	if _, ok := got["policy"]; ok {
-		t.Errorf("InitOwnedConfigs read the policy rule: %v", got)
 	}
 	if err := os.WriteFile(filepath.Join(dir, "BUILD.bazel"), []byte("dx_tool_config(\n"), 0o644); err != nil {
 		t.Fatal(err)

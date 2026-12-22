@@ -328,8 +328,9 @@ common:ci --repo_contents_cache_gc_max_age=60d
 # Compiler warnings fail the build.
 common --@rules_dx//config:warnings_as_errors=true
 
-# The workspace policy dx generates from dx.toml.
-common --@rules_dx//config:workspace=//.dx:policy
+# The tools dx.toml selects instead of the defaults.
+common --@rules_dx//config:families=toml.format=taplo
+common --@rules_dx//config:families=toml.lint=taplo,typos
 
 # The workspace tool configs.
 common --@rules_dx//config:config_biome=//.dx:biome

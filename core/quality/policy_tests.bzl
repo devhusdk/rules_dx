@@ -1,11 +1,20 @@
 """Unit and analysis tests for workspace policy."""
 
-load("//core/quality/private:generated_policy.bzl", "generated_families_error")
+load("//core/quality/private:families_policy.bzl", "families_error")
 load("//core/quality/private:native_config_impl.bzl", "CONFIG_REQUIRED_TOOLS", "base_dirs")
 load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
-load(":policy.bzl", "merge_configs", "merge_policy")
+load(":policy.bzl", "CAPABILITIES", "FamilyPolicyInfo", "merge_configs", "merge_policy", "override_families")
 
 visibility(["//core/quality/tests"])
+
+def _family(family_id, disabled, **selections):
+    return FamilyPolicyInfo(
+        disabled = disabled,
+        family_id = family_id,
+        **{capability: selections.get(capability, []) for capability in CAPABILITIES}
+    )
+
+_PYTHON = _family("python", ["audit"], format = ["ruff"], lint = ["ruff", "typos"], typecheck = ["ty"])
 
 def policy_unit_tests(name):
     starlark_test(
@@ -13,14 +22,14 @@ def policy_unit_tests(name):
         mode = "unit",
         checks = [
             expect_equal(
-                "generated_families_error accepts capability and disabled keys",
-                generated_families_error("p", {"python": {"disabled": ["audit"], "lint": ["ruff"]}}),
+                "families_error accepts capability and disabled keys",
+                families_error("p", {"python": {"disabled": ["audit"], "lint": ["ruff"]}}),
                 "",
             ),
             expect_equal(
-                "generated_families_error rejects an unknown spec key",
-                generated_families_error("p", {"python": {"lints": ["ruff"]}}),
-                "dx_generated_policy (p): family 'python' has unknown key 'lints'; use one of lint, typecheck, format, audit, disabled",
+                "families_error rejects an unknown spec key",
+                families_error("p", {"python": {"lints": ["ruff"]}}),
+                "families_policy (p): family 'python' has unknown key 'lints'; use one of lint, typecheck, format, audit, disabled",
             ),
             expect_equal(
                 "merge_policy keeps the base without sections",
@@ -62,6 +71,44 @@ def policy_unit_tests(name):
                 merge_policy({}, [("go", "a"), ("go", "b")], [], False)[1],
                 "workspace_policy: family 'go' is provided twice",
             ),
+            expect_equal(
+                "override_families keeps the base without entries",
+                override_families({"python": _PYTHON}, []),
+                ({"python": _PYTHON}, ""),
+            ),
+            expect_equal(
+                "override_families replaces one capability and keeps the others",
+                override_families({"python": _PYTHON}, ["python.lint=pydoclint,typos"]),
+                ({"python": _family("python", ["audit"], format = ["ruff"], lint = ["pydoclint", "typos"], typecheck = ["ty"])}, ""),
+            ),
+            expect_equal(
+                "override_families turns a capability off when it lists no tool",
+                override_families({"python": _PYTHON}, ["python.typecheck="]),
+                ({"python": _family("python", ["typecheck", "audit"], format = ["ruff"], lint = ["ruff", "typos"])}, ""),
+            ),
+            expect_equal(
+                "override_families turns on a family the base lacks",
+                override_families({}, ["rst.lint=vale"]),
+                ({"rst": _family("rst", ["typecheck", "format", "audit"], lint = ["vale"])}, ""),
+            ),
+            expect_equal(
+                "override_families drops a family and accepts one the base lacks",
+                override_families({"python": _PYTHON}, ["python=off", "rst=off"]),
+                ({}, ""),
+            ),
+            expect_equal(
+                "override_families lets a later entry win",
+                override_families({}, ["rst.lint=vale", "rst.lint=typos"]),
+                ({"rst": _family("rst", ["typecheck", "format", "audit"], lint = ["typos"])}, ""),
+            ),
+        ] + [
+            expect_equal(
+                "override_families rejects " + entry,
+                override_families({}, [entry])[1],
+                "workspace_policy: override '%s' is neither '<family>.<capability>=<tools>' nor '<family>=off'; the capabilities are lint, typecheck, format, audit" % entry,
+            )
+            for entry in ["python", "python=on", "python.lint", "python.lints=ruff", ".lint=ruff", "=off"]
+        ] + [
             expect_equal(
                 "merge_configs keeps the base without entries",
                 merge_configs({"ruff": "a"}, []),
@@ -166,7 +213,7 @@ _PROFILE_CONFIG_FIELDS = {
 } | {"config.vale": "core/quality/corpus_vale.ini"}
 
 EXPECTED_PROFILE_OBSERVATIONS = "\n".join(
-    ["subject //core/quality/tests:generated_policy_under_test"] +
+    ["subject //core/quality/tests:families_policy_under_test"] +
     ["field %s=%s" % (key, _PROFILE_CONFIG_FIELDS[key]) for key in sorted(_PROFILE_CONFIG_FIELDS.keys())],
 ) + """
 field disabled.python.audit=False
@@ -177,31 +224,23 @@ field family.python.audit=
 field family.python.format=
 field family.python.lint=lint-a
 field family.python.typecheck=
-subject //core/quality/tests:merged_generated_policy_under_test
-field disabled.python.audit=False
-field disabled.python.format=False
+subject //core/quality/tests:overridden_policy_under_test
+field disabled.python.audit=True
+field disabled.python.format=True
 field disabled.python.lint=False
 field disabled.python.typecheck=False
-field disabled.rust.audit=True
-field disabled.rust.format=False
-field disabled.rust.lint=False
-field disabled.rust.typecheck=False
 field family.python.audit=
 field family.python.format=
-field family.python.lint=ruff
-field family.python.typecheck=
-field family.rust.audit=
-field family.rust.format=rustfmt
-field family.rust.lint=clippy,typos
-field family.rust.typecheck=rustc"""
+field family.python.lint=lint-a
+field family.python.typecheck=type-a"""
 
 def policy_profile_analysis_tests(name):
     starlark_test(
         name = name,
         mode = "analysis",
         subjects = [
-            ":generated_policy_under_test",
-            ":merged_generated_policy_under_test",
+            ":families_policy_under_test",
+            ":overridden_policy_under_test",
         ],
         expected_observations = EXPECTED_PROFILE_OBSERVATIONS,
     )

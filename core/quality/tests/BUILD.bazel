@@ -1,3 +1,4 @@
+load("@bazel_skylib//rules:common_settings.bzl", "string_list_setting")
 load("@bazel_skylib//rules:diff_test.bzl", "diff_test")
 load("@bazel_skylib//rules:write_file.bzl", "write_file")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
@@ -25,7 +26,7 @@ load("//core/quality:sources_tests.bzl", "sources_registry_tests")
 load("//core/quality:tools_gen_tests.bzl", "tools_gen_unit_tests")
 load("//core/quality:tools_tests.bzl", "tools_unit_tests")
 load("//core/quality:unset_upstream_tests.bzl", "unset_upstream_analysis_tests")
-load("//core/quality/private:generated_policy.bzl", "dx_generated_policy")
+load("//core/quality/private:families_policy.bzl", "families_policy")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
 real_source_target(
@@ -105,32 +106,36 @@ policy_subject(
     policy = ":fixture_disable_policy",
 )
 
-dx_generated_policy(
-    name = "fixture_generated_policy",
+families_policy(
+    name = "fixture_families_policy",
     configs = ["//core/quality:corpus_vale_config"],
-    defaults = False,
     families = {"python": {"lint": ["lint-a"]}},
-    visibility = ["//tools/testing:__pkg__"],
 )
 
 policy_subject(
-    name = "generated_policy_under_test",
+    name = "families_policy_under_test",
     fold_shipped_configs = True,
-    policy = ":fixture_generated_policy",
+    policy = ":fixture_families_policy",
 )
 
-dx_generated_policy(
-    name = "fixture_merged_generated_policy",
-    families = {"python": {"lint": ["ruff"]}},
+string_list_setting(
+    name = "fixture_overrides",
+    build_setting_default = [
+        "python.typecheck=type-a",
+        "python.format=",
+        "rust=off",
+    ],
+)
+
+workspace_policy(
+    name = "fixture_overridden_policy",
+    extends = ":fixture_policy",
+    overrides = ":fixture_overrides",
 )
 
 policy_subject(
-    name = "merged_generated_policy_under_test",
-    family_ids = [
-        "python",
-        "rust",
-    ],
-    policy = ":fixture_merged_generated_policy",
+    name = "overridden_policy_under_test",
+    policy = ":fixture_overridden_policy",
 )
 
 policy_unit_tests(name = "policy_unit")

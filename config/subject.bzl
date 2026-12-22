@@ -29,27 +29,30 @@ def _exec_settings_subject_impl(ctx):
     return [
         DefaultInfo(files = depset([])),
         DxSubjectInfo(fields = {
+            "exec_families": ";".join(ctx.attr._exec_families[BuildSettingInfo].value),
             "exec_prebuilt": ctx.attr._probe[DxSubjectInfo].fields["prebuilt"],
             "exec_python_version": ctx.attr._probe[DxSubjectInfo].fields["python_version"],
             "exec_workspace": ctx.attr._probe[DxSubjectInfo].fields["workspace"],
         }),
     ]
 
-def _prebuilt_transition_impl(_settings, attr):
-    return {"//config:prebuilt": attr.prebuilt}
+def _own_settings_impl(_settings, attr):
+    return {"//config:families": attr.families, "//config:prebuilt": attr.prebuilt}
 
-_prebuilt_transition = transition(
-    implementation = _prebuilt_transition_impl,
+_own_settings = transition(
+    implementation = _own_settings_impl,
     inputs = [],
-    outputs = ["//config:prebuilt"],
+    outputs = ["//config:families", "//config:prebuilt"],
 )
 
 exec_settings_subject = rule(
     implementation = _exec_settings_subject_impl,
-    doc = "Analysis subject reporting the prebuilt switch, workspace policy and Python version seen in the exec configuration of a target that sets the switch to prebuilt.",
-    cfg = _prebuilt_transition,
+    doc = "Analysis subject reporting the settings seen in the exec configuration of a target that sets its own families and prebuilt values.",
+    cfg = _own_settings,
     attrs = {
+        "families": attr.string_list(mandatory = True, doc = "The //config:families value of the subject's own configuration."),
         "prebuilt": attr.bool(mandatory = True, doc = "The //config:prebuilt value of the subject's own configuration."),
+        "_exec_families": attr.label(cfg = "exec", default = "//config:families"),
         "_probe": attr.label(cfg = "exec", default = "//config:settings_under_test"),
     },
 )

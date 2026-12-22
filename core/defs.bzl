@@ -1,4 +1,4 @@
-"""Public rules_dx rules that belong to no single language: source libraries, native tool configs, the generated policy and docs sites."""
+"""Public rules_dx rules that belong to no single language: source libraries, native tool configs and docs sites."""
 
 load(
     "//core:lock_check.bzl",
@@ -33,10 +33,6 @@ load(
     _yaml_library = "yaml_library",
 )
 load(
-    "//core/quality/private:generated_policy.bzl",
-    _dx_generated_policy = "dx_generated_policy",
-)
-load(
     "//tools/docs/lua:defs.bzl",
     _lua_doc_shard = "lua_doc_shard",
 )
@@ -52,7 +48,6 @@ load(
 DxNativeConfigInfo = _DxNativeConfigInfo
 cue_library = _cue_library
 docs_site = _docs_site
-dx_generated_policy = _dx_generated_policy
 dx_lock_check = _dx_lock_check
 dx_quality_tool = _dx_quality_tool
 dx_tool_config = _dx_tool_config

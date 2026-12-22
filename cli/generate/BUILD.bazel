@@ -65,7 +65,6 @@ rust_test(
     crate_name = "dx_generate",
     crate_root = "src/lib.rs",
     data = [
-        "//core/quality/tests/fixtures/generated_policy:BUILD.bazel",
         "//gazelle/python:dx_generate_fixpoint_testdata",
         "//gazelle/python:testdata/dx_generate_existing_exports/WORKSPACE",
         "//gazelle/python:testdata/dx_generate_output/WORKSPACE",
@@ -75,7 +74,6 @@ rust_test(
         "DX_BUILDIFIER": "$(rootpath @dx_tools//:buildifier)",
         "DX_FIXPOINT_EXISTING_EXPORTS": "$(rootpath //gazelle/python:testdata/dx_generate_existing_exports/WORKSPACE)",
         "DX_FIXPOINT_OUTPUT": "$(rootpath //gazelle/python:testdata/dx_generate_output/WORKSPACE)",
-        "DX_GENERATED_POLICY": "$(rootpath //core/quality/tests/fixtures/generated_policy:BUILD.bazel)",
         "DX_TOOL_FLAGS": " ".join(TOOL_DEFAULTS),
     },
     deps = all_crate_deps(

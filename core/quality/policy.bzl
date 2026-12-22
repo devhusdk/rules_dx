@@ -1,5 +1,6 @@
 """Workspace quality-policy providers (freeze)."""
 
+load("@bazel_skylib//rules:common_settings.bzl", "BuildSettingInfo")
 load(":adapters.bzl", "REAL_ADAPTERS")
 load(":native_config.bzl", "DxNativeConfigInfo")
 
@@ -129,6 +130,27 @@ def merge_policy(base, sections, disabled, has_base):
         families[family_id] = value
     return families, ""
 
+def override_families(base, entries):
+    """Applies `<family>.<capability>=<tool>,<tool>` and `<family>=off` entries to a policy's families."""
+    families = dict(base)
+    for entry in entries:
+        key, separator, value = entry.partition("=")
+        family_id, dot, capability = key.partition(".")
+        if family_id and not dot and value == "off":
+            families.pop(family_id, None)
+        elif family_id and separator and capability in CAPABILITIES:
+            section = families.get(family_id)
+            selections = {name: getattr(section, name) if section else [] for name in CAPABILITIES}
+            selections[capability] = [tool for tool in value.split(",") if tool]
+            families[family_id] = FamilyPolicyInfo(
+                disabled = [name for name in CAPABILITIES if not selections[name]],
+                family_id = family_id,
+                **selections
+            )
+        else:
+            return {}, "workspace_policy: override '" + entry + "' is neither '<family>.<capability>=<tools>' nor '<family>=off'; the capabilities are " + ", ".join(CAPABILITIES)
+    return families, ""
+
 def merge_configs(base, entries):
     """Merges native configs over a base policy's configs."""
     seen = {}
@@ -159,6 +181,10 @@ def _workspace_policy_impl(ctx):
     families, error = merge_policy(base, sections, ctx.attr.disabled, bool(ctx.attr.extends))
     if error:
         fail(error)
+    if ctx.attr.overrides:
+        families, override_error = override_families(families, ctx.attr.overrides[BuildSettingInfo].value)
+        if override_error:
+            fail(override_error)
     base_entries = [(config[DxNativeConfigInfo].tool_id, config) for config in ctx.attr.bases]
     bases, base_error = merge_configs(base_bases, base_entries)
     if base_error:
@@ -209,6 +235,10 @@ workspace_policy = rule(
             doc = "Family policy sections combined into the workspace policy.",
             providers = [FamilyPolicyInfo],
             default = [],
+        ),
+        "overrides": attr.label(
+            doc = "String list setting whose `<family>.<capability>=<tool>,<tool>` entries replace that selection and whose `<family>=off` entries drop the family.",
+            providers = [BuildSettingInfo],
         ),
         "shipped_bases": attr.bool(
             doc = "Run each tool with no config in `configs` or `bases` on the config its //config:config_<tool> flag names, the shipped one by default.",

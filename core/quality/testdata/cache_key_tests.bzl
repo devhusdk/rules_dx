@@ -24,8 +24,6 @@ def _typecheck_policy(family):
     """The shared test config with a policy that runs only the family's typecheck."""
     return dict(_SHARED, **{str(Label("//config:workspace")): str(Label("//core/quality/tests/fixtures/consumer_policy:typecheck_%s_policy" % family))})
 
-_WORKSPACE = {str(Label(flag)): value for flag, value in TEST_CONFIGS["workspace"].items()}
-
 _DEFAULT = {str(Label(flag)): value for flag, value in TEST_CONFIGS["default"].items()}
 
 _VOLATILE = ["/home/", "/Users/", "/tmp/", "/var/", "execroot", "sandbox"]
@@ -181,10 +179,10 @@ quality_exec_key_lua_lint_test = _default_exec_key_test(real_lua_lint_aspect)
 
 quality_exec_key_nix_lint_test = _default_exec_key_test(real_nix_lint_aspect)
 
-quality_exec_key_workspace_test = analysistest.make(
+quality_exec_key_text_classes_test = analysistest.make(
     _exec_key_impl,
     extra_target_under_test_aspects = [real_format_aspect, real_lint_aspect, real_text_lint_aspect],
-    config_settings = _WORKSPACE,
+    config_settings = _DEFAULT,
 )
 
 def _runner_only_impl(env, target):

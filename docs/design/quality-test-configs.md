@@ -36,7 +36,7 @@ This page fixes how tests under `core/quality` choose build settings. The test m
 - A policy does not exist per tool, per capability or per fixture directory. `<family>_owned` policies are entries only when a rule below requires them.
 - A case gets a variant policy only when its assertion depends on the policy: a family, tool, capability or config is absent or disabled, or two cases need different settings for the same family.
 - A variant policy extends the shared policy and changes only what the case asserts.
-- The generated policy and the default workspace policy are one entry each.
+- The default workspace policy is one entry. The same policy with `//config:families` entries is another.
 
 ## Shipped configs
 

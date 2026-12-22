@@ -671,7 +671,7 @@ mod tests {
         write(
             scratch,
             ".bazelrc",
-            "build --@rules_rust//rust/settings:clippy.toml=//tools/workspace:clippy.toml\nbuild --@rules_dx//:policy=//.dx:policy\n",
+            "build --@rules_rust//rust/settings:clippy.toml=//tools/workspace:clippy.toml\nbuild --@rules_dx//config:config_ruff=//.dx:ruff\n",
         )
         .unwrap();
         write(scratch, "tools/workspace/BUILD.bazel", "").unwrap();

@@ -176,9 +176,9 @@ dx owns `third_party/rules_dx/` and deletes any other file in it. To keep a modu
 
 Every dx command except `init`, `status` and `upgrade` first brings `.dx` in step with `dx.toml`. It writes:
 
-- `.dx/BUILD.bazel` with the workspace policy.
+- `.dx/BUILD.bazel` with a config target for each root tool config, when there is one.
 - The tool bases under `.dx/local/config/`.
-- The `.dx/bazelrc` preset.
+- The `.dx/bazelrc` preset, with the tool selection of `dx.toml`.
 - The marked exports block in the root `BUILD.bazel`, when root tool configs exist.
 
 Only the language families whose files are in the tree are wired. dx deletes every other file under `.dx`, except `.dx/local`.

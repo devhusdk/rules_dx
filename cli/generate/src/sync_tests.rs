@@ -3,7 +3,6 @@ use std::thread;
 use dx_test_scratch::{TempDir, read_file, tempdir, write};
 
 use super::*;
-use crate::render_tests::policy_in;
 
 const DX_TOML: &str = "";
 const RUFF_BASE: &str = ".dx/local/config/ruff/base.toml";
@@ -101,31 +100,38 @@ fn removing_a_tool_deletes_its_base() {
 #[test]
 fn editing_dx_toml_rerenders() {
     let dir = synced();
+    assert!(!turns_typecheck_off(dir.path()));
     write(dir.path(), "dx.toml", "[families.python]\ntypecheck = []\n").unwrap();
     let mut count = 0;
     let report = run(dir.path(), &mut count);
     assert_eq!(count, 1);
     assert!(
-        report.written.iter().any(|path| path == ".dx/BUILD.bazel"),
+        report.written.iter().any(|path| path == ".dx/bazelrc"),
         "{report:?}"
     );
-    assert!(!runs_typecheck(dir.path()));
+    assert!(turns_typecheck_off(dir.path()));
 }
 
-fn runs_typecheck(root: &Path) -> bool {
-    policy_in(&read_file(root, ".dx/BUILD.bazel")).families["python"].contains_key("typecheck")
+fn turns_typecheck_off(root: &Path) -> bool {
+    read_file(root, ".dx/bazelrc")
+        .lines()
+        .any(|line| line == "common --@rules_dx//config:families=python.typecheck=")
 }
 
 #[test]
 fn a_root_ruff_toml_rerenders() {
     let dir = synced();
-    assert!(!read_file(dir.path(), ".dx/BUILD.bazel").contains("tool = \"ruff\""));
+    assert!(!dir.path().join(DX_BUILD).exists());
     write(dir.path(), "ruff.toml", "line-length = 100\n").unwrap();
     let mut count = 0;
     let _unused1 = run(dir.path(), &mut count);
     assert_eq!(count, 1);
     assert!(read_file(dir.path(), ".dx/BUILD.bazel").contains("tool = \"ruff\""));
     assert!(read_file(dir.path(), "BUILD.bazel").contains("ruff.toml"));
+
+    fs::remove_file(dir.path().join("ruff.toml")).expect("remove");
+    let unbound = run(dir.path(), &mut 0);
+    assert_eq!(unbound.deleted, [DX_BUILD.to_owned()]);
 }
 
 #[test]
@@ -140,7 +146,7 @@ fn an_override_copy_rebinds_hlint() {
     )
     .unwrap();
     let _unused2 = haskell(dir.path(), &mut 0);
-    assert!(!read_file(dir.path(), ".dx/BUILD.bazel").contains("tool = \"hlint\""));
+    assert!(!dir.path().join(DX_BUILD).exists());
     write(
         dir.path(),
         ".hlint.yaml",

@@ -114,7 +114,7 @@ mod tests {
     }
 
     #[test]
-    fn module_srcs_carry_every_source_of_the_dx_binary_and_a_generated_policy() {
+    fn module_srcs_carry_every_source_of_the_dx_binary_and_the_default_policy() {
         let closure = fs::read_to_string(dx_testing::resolve_runfiles(
             &env::var("DX_SOURCE_CLOSURE").expect("DX_SOURCE_CLOSURE is set"),
         ))
@@ -148,7 +148,7 @@ mod tests {
         missing.extend(missing_from_runfiles(entries));
         assert!(
             missing.is_empty(),
-            "//:module_srcs lacks files that build //cli/cli:dx, //cli/runtime:dx_runtime or a dx_generated_policy; give their package a module_srcs, or list a test package in _SHIPPED_TEST_PACKAGES in //:BUILD.bazel:\n{}",
+            "//:module_srcs lacks files that build //cli/cli:dx, //cli/runtime:dx_runtime or //config:default_workspace_policy; give their package a module_srcs, or list a test package in _SHIPPED_TEST_PACKAGES in //:BUILD.bazel:\n{}",
             missing.join("\n")
         );
     }

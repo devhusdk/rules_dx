@@ -59,11 +59,8 @@ pub fn dedupe_changes(changes: Vec<GitChange>) -> Vec<GitChange> {
 #[inline]
 #[must_use]
 pub fn dx_config_git_ignored(root: &Path) -> bool {
-    run_captured(
-        git(root).args(["check-ignore", ".dx/BUILD.bazel", PRESET]),
-        DEFAULT_TIMEOUT,
-    )
-    .is_ok_and(|output| output.success())
+    run_captured(git(root).args(["check-ignore", PRESET]), DEFAULT_TIMEOUT)
+        .is_ok_and(|output| output.success())
 }
 
 #[inline]

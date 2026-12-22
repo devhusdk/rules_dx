@@ -1,10 +1,10 @@
-"""Exposes the real lint aspect results of one target under the workspace configuration."""
+"""Exposes the real lint aspect results of one target under the default configuration."""
 
 load("//core/quality/testdata:config_subject.bzl", "config_results")
 load("//core/quality/testdata:subject_rule.bzl", "real_subject_rule")
 load("//java/tests:jvm_aspects.bzl", "real_jvm_lint_aspect")
 
-SPOTBUGS_CONFIG = "workspace"
+SPOTBUGS_CONFIG = "default"
 
 _jvm_lint_subject = real_subject_rule([real_jvm_lint_aspect])
 

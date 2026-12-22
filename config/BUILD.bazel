@@ -1,10 +1,10 @@
-load("@bazel_skylib//rules:common_settings.bzl", "bool_flag", "string_list_setting")
+load("@bazel_skylib//rules:common_settings.bzl", "bool_flag", "repeatable_string_flag", "string_list_setting")
 load("//core/quality:curated_defaults.bzl", "CURATED_DEFAULTS")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//core/quality:policy_subject.bzl", "policy_subject")
 load("//core/quality:quality_tool.bzl", "dx_quality_tool")
 load("//core/quality:unavailable_tool.bzl", "dx_unavailable_tool")
-load("//core/quality/private:generated_policy.bzl", "dx_generated_policy")
+load("//core/quality/private:families_policy.bzl", "families_policy")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load(":config_flags.bzl", "CONFIG_FLAG_DEFAULTS")
 load(":cross_tests.bzl", "cross_tests_flag")
@@ -15,14 +15,20 @@ load(":tool_flag.bzl", "quality_tool_fallbacks", "quality_tool_flag")
 
 package(default_visibility = ["//visibility:public"])
 
-dx_generated_policy(
+families_policy(
     name = "default_workspace_policy",
-    defaults = False,
     families = {
         family: {capability: tools for capability, tools in entry.items() if tools} |
                 {"disabled": [capability for capability, tools in entry.items() if not tools]}
         for family, entry in CURATED_DEFAULTS.items()
     },
+    overrides = ":families",
+)
+
+repeatable_string_flag(
+    name = "families",
+    build_setting_default = [],
+    scope = "target",
 )
 
 bool_flag(
@@ -593,7 +599,7 @@ quality_tool_fallbacks()
 
 dx_unavailable_tool(
     name = "off_tool_stub",
-    message = "this quality tool is off in .dx/bazelrc; run dx generate after you turn it on",
+    message = "off in .dx/bazelrc; add [families.<id>] of its language to dx.toml to run it",
     tool = "off_tool",
 )
 
@@ -893,6 +899,7 @@ settings_tests(name = "settings")
 
 exec_settings_subject(
     name = "exec_settings_under_test",
+    families = ["rust=off"],
     prebuilt = False,
 )
 

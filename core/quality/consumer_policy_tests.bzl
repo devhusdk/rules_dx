@@ -17,9 +17,9 @@ load("//core/testing:defs.bzl", "target_test")
 
 visibility(["//core/..."])
 
-CONSUMER_POLICY_CONFIGS = ["consumer_cc_clang_tidy", "consumer_format_off", "default", "generated", "shared"]
+CONSUMER_POLICY_CONFIGS = ["consumer_cc_clang_tidy", "consumer_format_off", "default", "families", "shared"]
 
-POLICY_CONFIG_TEST_CONFIGS = ["consumer_generated", "consumer_python_ruff", "default"]
+POLICY_CONFIG_TEST_CONFIGS = ["consumer_python_ruff", "default"]
 
 def _output_group_names(target, group):
     """Returns the sorted basenames in one output group of a target."""
@@ -182,7 +182,7 @@ _unknown_typecheck_lint_test = target_test(
 _unknown_typecheck_shard_test = failure_test_rule(_UNKNOWN_TYPECHECK_SETTINGS, [real_python_typecheck_aspect])
 
 def policy_config_tests(name):
-    """Proves policy configs bind a target, aspect_hints override them, unbound tools run on the shipped config, a rendered policy analyzes and an unknown typecheck tool fails typecheck only."""
+    """Proves policy configs bind a target, aspect_hints override them, unbound tools run on the shipped config and an unknown typecheck tool fails typecheck only."""
     pkg = "core/quality/tests/fixtures/consumer_policy/"
     fixtures = "//core/quality/tests/fixtures/consumer_policy:"
     for suffix, target, expected in [
@@ -210,20 +210,16 @@ def policy_config_tests(name):
         size = "small",
         target_under_test = name + "_clang_tidy_subject",
     )
-    for suffix, config in [
-        ("_shipped_base_default", "default"),
-        ("_shipped_base_generated", "consumer_generated"),
-    ]:
-        _shipped_base_subject(
-            name = name + suffix + "_subject",
-            config = config,
-            target = fixtures + "policy_bound_py",
-        )
-        _shipped_base_test(
-            name = name + suffix,
-            size = "small",
-            target_under_test = name + suffix + "_subject",
-        )
+    _shipped_base_subject(
+        name = name + "_shipped_base_default_subject",
+        config = "default",
+        target = fixtures + "policy_bound_py",
+    )
+    _shipped_base_test(
+        name = name + "_shipped_base_default",
+        size = "small",
+        target_under_test = name + "_shipped_base_default_subject",
+    )
     fixture = fixtures + "policy_bound_py"
     _unknown_typecheck_lint_test(
         name = name + "_unknown_typecheck_lint",
@@ -241,7 +237,6 @@ def policy_config_tests(name):
         name + "_hint",
         name + "_clang_tidy",
         name + "_shipped_base_default",
-        name + "_shipped_base_generated",
         name + "_unknown_typecheck_lint",
         name + "_unknown_typecheck_shard",
     ])

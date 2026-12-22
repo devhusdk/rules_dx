@@ -64,10 +64,13 @@ def real_unavailable_tools(tools, stage_tools, delegated, pinned_counts, marked 
         if tool not in delegated and (marked.get(tool, False) or (tools[tool]["kind"] == "file" and "fallback" in tools[tool] and pinned_counts.get(tool, 1) == 0))
     ])
 
-def real_skip_notes(tools, reasons):
-    """Returns one skip note per unavailable tool, naming the unsupported reason when known."""
+def real_skip_notes(tools, reasons, messages = {}):
+    """Returns one skip note per unavailable tool: its stub's message, or the unsupported reason when known."""
     notes = []
     for tool in tools:
+        if messages.get(tool):
+            notes.append(tool + ": skipped, " + messages[tool])
+            continue
         note = tool + ": skipped, no pinned artifact for this execution platform"
         if tool in reasons:
             note += " (" + reasons[tool] + ")"
@@ -838,7 +841,12 @@ def _real_pipeline_action(cfg, target, ctx, capability, allowed_tools, output_su
     stage_tools = [stage["tool"] for stage in resolved]
     delegated = {tool: True for tool, found in contexts.items() if found.delegated}
     pinned_counts = {tool: len(_tool_binary(cfg, ctx, tool)[DefaultInfo].files.to_list()) for tool in stage_tools if cfg.tools[tool]["kind"] == "file" and "fallback" in cfg.tools[tool]}
-    marked = {tool: True for tool in stage_tools if cfg.tools[tool]["kind"] in ["executable", "file", "setting"] and DxUnavailableToolInfo in _tool_binary(cfg, ctx, tool)}
+    stubs = {
+        tool: _tool_binary(cfg, ctx, tool)[DxUnavailableToolInfo].message
+        for tool in stage_tools
+        if cfg.tools[tool]["kind"] in ["executable", "file", "setting"] and DxUnavailableToolInfo in _tool_binary(cfg, ctx, tool)
+    }
+    marked = {tool: True for tool in stubs}
     target_unavailable = getattr(target[QualityToolsInfo], "unavailable", []) if QualityToolsInfo in target else []
     for tool in stage_tools:
         if "target_tool" in cfg.tools[tool] and tool in target_unavailable and _tool_binary(cfg, ctx, tool)[DefaultInfo].files_to_run.executable == None:
@@ -847,7 +855,7 @@ def _real_pipeline_action(cfg, target, ctx, capability, allowed_tools, output_su
     skip_groups = {}
     if len(unavailable) > 0:
         resolved = [stage for stage in resolved if stage["tool"] not in unavailable]
-        notes = real_skip_notes(unavailable, support_unsupported_reasons(unavailable))
+        notes = real_skip_notes(unavailable, support_unsupported_reasons(unavailable), stubs)
         note_file = ctx.actions.declare_file(target.label.name + "-real-" + capability + output_suffix + "-skips.txt")
         ctx.actions.write(note_file, "\n".join(notes) + "\n")
         skip_groups = {"dx_skips": depset([note_file])}

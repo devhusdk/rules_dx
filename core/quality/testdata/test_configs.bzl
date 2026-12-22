@@ -41,11 +41,12 @@ _TOOL_OVERRIDES = dict(_TOOL_DEFAULTS, **{
     "//config:tool_zig_fmt": "//config:tool_zig_fmt_fallback",
 })
 
-def _config(policy, compiler = "llvm", clippy_flags = [], tools = {}, configs = {}, breaking_against = "//config:buf_breaking_none"):
+def _config(policy, compiler = "llvm", clippy_flags = [], families = [], tools = {}, configs = {}, breaking_against = "//config:buf_breaking_none"):
     """Returns the full settings of one configuration."""
     settings = {
         "//cc:compiler": compiler,
         "//config:buf_breaking_against": str(Label(breaking_against)),
+        "//config:families": families,
         "//config:workspace": str(Label(policy)),
         "@rules_rust//rust/settings:clippy_flag": clippy_flags,
         "@rules_rust//rust/settings:clippy_output_diagnostics": True,
@@ -75,7 +76,6 @@ TEST_CONFIGS = {
     "consumer_cc_clang_tidy": _config("//core/quality/tests/fixtures/consumer_policy:cc_clang_tidy_policy"),
     "consumer_python_ruff": _config("//core/quality/tests/fixtures/consumer_policy:python_ruff_policy"),
     "consumer_format_off": _config("//core/quality/tests/fixtures/consumer_policy:format_off_policy"),
-    "consumer_generated": _config("//core/quality/tests/fixtures/consumer_policy:generated_policy"),
     "shared": _config(_SHARED),
     "shellcheck_path_collision": _config(
         "//config:default_workspace_policy",
@@ -83,8 +83,8 @@ TEST_CONFIGS = {
         configs = {"//config:config_shellcheck": _TESTDATA + "stamped_shellcheck_config"},
     ),
     "default": _config("//config:default_workspace_policy"),
+    "families": _config("//config:default_workspace_policy", families = ["python.typecheck=", "rust=off"]),
     "foreign_exec_tools": _config(_SHARED, tools = {"//config:" + tool["flag"]: _TESTDATA + name for name, tool in FOREIGN_EXEC_TOOLS.items()}),
-    "generated": _config("//core/quality/tests/fixtures/generated_policy:policy"),
     "objc": _config("//core/quality/testdata/clang_syntax:objc_policy"),
     "ruff_alternate": _config("//config:default_workspace_policy", tools = {"//config:tool_ruff": _TESTDATA + "alternate_ruff_tool"}),
     "ruff_empty": _config("//config:default_workspace_policy", tools = {"//config:tool_ruff": _TESTDATA + "no_ruff_tool"}),
@@ -92,7 +92,6 @@ TEST_CONFIGS = {
     "ruff_raw": _config("//config:default_workspace_policy", tools = {"//config:tool_ruff": _TESTDATA + "alternate_ruff"}),
     "tool_overrides": _config(_SHARED, clippy_flags = CLIPPY_FLAGS, tools = _TOOL_OVERRIDES, breaking_against = "//core/quality/tests/fixtures/buf_breaking:base.binpb"),
     "typst_lint": _config("//core/quality/testdata/split_sources:typst_lint_policy"),
-    "workspace": _config("//.dx:policy"),
 }
 
 TEST_CONFIG_SETTINGS = sorted(TEST_CONFIGS["default"].keys())

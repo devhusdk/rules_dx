@@ -269,8 +269,8 @@ OVERRIDES = json.decode("""[
     "name": "rules_java",
     "patch_strip": 1,
     "patches": [
-      "rules_java/toolchains_gate.patch",
-      "rules_java/cc_common_bzl_library.patch"
+      "rules_java/cc_common_bzl_library.patch",
+      "rules_java/registered_toolchains_lazy.patch"
     ],
     "version": "10.0.0"
   },

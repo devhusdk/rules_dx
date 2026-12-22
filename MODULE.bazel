@@ -630,8 +630,8 @@ single_version_override(
     module_name = "rules_java",
     patch_strip = 1,
     patches = [
-        "//patches/rules_java:toolchains_gate.patch",
         "//patches/rules_java:cc_common_bzl_library.patch",
+        "//patches/rules_java:registered_toolchains_lazy.patch",
     ],
     version = "10.0.0",
 )
@@ -709,7 +709,7 @@ register_toolchains(
 )
 
 register_toolchains(
-    "//java/private/toolchain:all",
+    "//java/private/toolchain/hub:all",
     "@dx_scala_toolchains//:all",
 )
 
@@ -3669,9 +3669,37 @@ use_repo(
 rules_java_toolchains = use_extension("@rules_java//java:extensions.bzl", "toolchains")
 use_repo(
     rules_java_toolchains,
+    "local_jdk",
     "remote_java_tools",
+    "remote_jdk8_linux",
+    "remote_jdk8_linux_aarch64",
+    "remote_jdk8_macos",
+    "remote_jdk8_macos_aarch64",
+    "remote_jdk8_windows",
+    "remotejdk11_linux",
+    "remotejdk11_linux_aarch64",
+    "remotejdk11_macos",
+    "remotejdk11_macos_aarch64",
+    "remotejdk11_win",
+    "remotejdk11_win_arm64",
+    "remotejdk17_linux",
+    "remotejdk17_linux_aarch64",
+    "remotejdk17_macos",
+    "remotejdk17_macos_aarch64",
+    "remotejdk17_win",
+    "remotejdk17_win_arm64",
+    "remotejdk21_linux",
+    "remotejdk21_linux_aarch64",
+    "remotejdk21_macos",
+    "remotejdk21_macos_aarch64",
+    "remotejdk21_win",
+    "remotejdk21_win_arm64",
     "remotejdk25_linux",
     "remotejdk25_linux_aarch64",
+    "remotejdk25_macos",
+    "remotejdk25_macos_aarch64",
+    "remotejdk25_win",
+    "remotejdk25_win_arm64",
 )
 
 _fixture_repo(

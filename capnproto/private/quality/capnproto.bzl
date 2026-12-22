@@ -3,7 +3,7 @@
 load("//capnproto/private:providers.bzl", "CapnprotoInfo")
 load("//core/quality:real_core.bzl", "real_config", "real_context", "real_exec_line", "real_make_aspect", "real_member", "real_resolve_list")
 
-visibility("public")
+visibility(["//core/quality/testdata", "//tools/testing/conformance", "@dx_quality//..."])
 
 TOOLS = {
     "capnp": {

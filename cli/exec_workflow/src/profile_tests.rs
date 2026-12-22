@@ -1,4 +1,5 @@
-use crate::exec::test_support::{Harness, invocation};
+use crate::test_support::Harness;
+use dx_cli_testing::invocation;
 use dx_error::code::ErrorCode;
 use dx_plan::plan;
 use dx_testing::cli::{events_of_kind, json_events, next_steps, stderr_diagnostics};

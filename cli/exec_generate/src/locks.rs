@@ -1,4 +1,4 @@
-use super::wiring::Wiring;
+use super::wiring::{Wiring, unread};
 use dx_adopt::ResolverSet;
 use dx_adopt::SourceTree;
 use dx_adopt::dependency_sets::Ecosystem;
@@ -80,7 +80,7 @@ pub(super) fn resolver_sets(
     match dx_adopt::resolver_sets(env.tree) {
         Ok(sets) => Some(sets),
         Err(error) => {
-            wiring.failed(env.err, format!("lock sets not read: {error}"));
+            wiring.failed(env.err, unread("lock sets", &error));
             None
         }
     }

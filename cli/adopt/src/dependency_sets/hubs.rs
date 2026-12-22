@@ -98,13 +98,12 @@ pub(super) fn check_cargo_hub(
     let cargo_toml = hub.cargo_toml.ok_or_else(|| {
         unsupported("the crate.from_cargo tag needs a literal cargo_toml".to_owned())
     })?;
-    let read =
-        |rel: &str| fs::read_to_string(workspace.join(rel)).map_err(|error| error.to_string());
+    let read = |rel: &str| fs::read_to_string(workspace.join(rel));
     let hub_manifests = cargo_manifests(
         &dx_module_bazel::label_path(cargo_toml).map_err(unsupported)?,
         &read,
         &subdirs(workspace),
-    );
+    )?;
     for manifest in &set.manifests {
         if !hub_manifests.contains(manifest) {
             return Err(unsupported(format!(

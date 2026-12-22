@@ -747,6 +747,7 @@ mod tests {
                 locks: vec![lock_path],
                 scopes: Vec::new(),
                 repository: None,
+                unread: None,
             }],
         };
         (dir, registry)

@@ -11,7 +11,7 @@ def dx_tiny_resources(_os_name, _inputs_size):
     return {"cpu": 0.25, "memory": 64}
 
 def dx_light_resources(_os_name, _inputs_size):
-    """Resource set for actions whose heaviest tool is a native binary, JVM or node script measured below 166 MB in about 3 s."""
+    """Resource set for actions whose heaviest tool is a native binary, JVM, .NET or node script measured up to 182 MB in about 3 s."""
     return {"cpu": 0.5, "memory": 208}
 
 def dx_medium_resources(_os_name, _inputs_size):
@@ -23,7 +23,7 @@ def dx_dart_doc_resources(_os_name, inputs_size):
     return {"cpu": 1, "memory": 512 if inputs_size < 1500 else 1536}
 
 def dx_node_resources(_os_name, _inputs_size):
-    """Resource set for a type-aware node linter, measured below 410 MB and 1.7 cores for a short burst."""
+    """Resource set for a type-aware node or .NET linter, measured below 420 MB and 1.7 cores for a short burst."""
     return {"cpu": 1, "memory": 640}
 
 def dx_jvm_lint_resources(_os_name, _inputs_size):

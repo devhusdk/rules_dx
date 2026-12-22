@@ -214,9 +214,13 @@ mod tests {
             "--agents=claude,codex,gemini,copilot",
             "demo",
         ];
-        let (code, _out, err) = applied(root, "demo/", "custom_failed", &words);
+        let (code, _out, err) = applied(root, "demo/", ErrorCode::UpgradeFailed, &words);
         assert_eq!(code, 1i32);
-        assert_eq!(error_codes(&err), ["custom_failed"], "{err}");
+        assert_eq!(
+            error_codes(&err),
+            [ErrorCode::UpgradeFailed.name()],
+            "{err}"
+        );
     }
 
     #[test]

@@ -45,6 +45,19 @@ path dependencies do not.
 
 `zig_binary` and `zig_test` build in ReleaseSafe, also under `-c opt`.
 Coverage runs build tests in Debug.
+
+What a panic trace shows depends on the build:
+
+| Build | Panic trace |
+| --- | --- |
+| `-c opt` on macOS | function names, no files or lines; add `--strip=never` for those |
+| `-c opt` on Linux, `-c dbg` | function names, files and lines |
+| `fastbuild` (the default) without `--strip=never` | none |
+| `--strip=always`, `strip_debug_symbols = True`, mode `release_small` | none |
+
+On macOS, a binary or test built with `--strip=never` or `-c dbg` holds the path
+and time of its object file, so two builds of the same sources differ.
+
 `--@rules_dx//zig:mode` picks another mode. ReleaseFast, from that
 flag or from the `zigopts` of the target or of a `zig_library` it depends on,
 fails unless the binary or test sets `allow_release_fast = True`. An

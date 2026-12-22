@@ -2,7 +2,7 @@
 
 load("//core/quality:family_hooks.bzl", "default_files_hook")
 load("//core/quality:pipeline.bzl", "real_request_tool_env")
-load("//core/quality:real_core.bzl", "real_config", "real_config_flag", "real_context", "real_make_aspect", "real_member")
+load("//core/quality:real_core.bzl", "real_config", "real_context", "real_make_aspect", "real_member")
 load("//terraform/private:providers.bzl", "TerraformModuleInfo")
 
 visibility(["//core/quality/testdata", "//tools/testing/conformance", "@dx_quality//..."])
@@ -14,7 +14,6 @@ TOOLS = {
         "resources": "light",
     },
     "tflint": {
-        "config": real_config_flag("//config:config_tflint"),
         "env": [["CHECKPOINT_DISABLE", "1"]],
         "kind": "file",
         "resources": "tiny",
@@ -22,7 +21,6 @@ TOOLS = {
     "trivy_config": {
         "flag": "trivy",
         "classes": ["terraform"],
-        "config": real_config_flag("//config:config_trivy_config"),
         "kind": "file",
         "resources": "light",
     },
@@ -33,17 +31,10 @@ _PREFLIGHT_ATTRS = {
 }
 
 SHARD_SPECS = {
-    "real_terraform_format": {
-        "capability": "format",
-        "doc": "Additive Terraform format family aspect (terraform fmt).",
-    },
     "real_terraform_lint": {
-        "capability": "lint",
-        "doc": "Additive Terraform lint family aspect (tflint, trivy).",
         "extra_attrs": _PREFLIGHT_ATTRS,
     },
     "real_terraform_typecheck": {
-        "capability": "typecheck",
         "doc": "Additive Terraform typecheck family aspect (terraform init and validate, offline).",
         "extra_attrs": _PREFLIGHT_ATTRS,
     },

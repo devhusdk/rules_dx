@@ -3,13 +3,10 @@ extern crate alloc;
 use alloc::sync::Arc;
 use core::sync::atomic::{AtomicUsize, Ordering};
 use core::time::Duration;
-use dx_digest::sha256_hex;
 use dx_shim::protocol;
 use std::collections::HashMap;
-use std::fs;
 use std::io::{self, BufRead as _, BufReader, Write as _};
 use std::net::{TcpListener, TcpStream};
-use std::path::Path;
 use std::sync::Mutex;
 use std::thread;
 
@@ -39,12 +36,8 @@ impl Server {
         self.hits.load(Ordering::SeqCst)
     }
 
-    pub fn release(&self, version: &str, asset: &str, body: &[u8], sidecar_for: &[u8]) {
+    pub fn release(&self, version: &str, asset: &str, body: &[u8]) {
         self.route(&format!("/v{version}/{asset}"), Reply::Ok(body.to_vec()));
-        self.route(
-            &format!("/v{version}/{asset}.sha256"),
-            Reply::Ok(format!("{}  {asset}\n", sha256_hex(sidecar_for)).into_bytes()),
-        );
     }
 
     pub fn route(&self, path: &str, reply: Reply) {
@@ -145,21 +138,4 @@ pub fn host_asset() -> Option<(String, String)> {
         protocol::asset_name(platform),
         protocol::cache_file_name(platform),
     ))
-}
-
-#[must_use]
-pub fn leftovers(dir: &Path) -> Vec<String> {
-    fs::read_dir(dir)
-        .map(|entries| {
-            entries
-                .flatten()
-                .map(|entry| entry.file_name().to_string_lossy().into_owned())
-                .filter(|name| {
-                    Path::new(name)
-                        .extension()
-                        .is_some_and(|ext| ext.eq_ignore_ascii_case("part"))
-                })
-                .collect()
-        })
-        .unwrap_or_default()
 }

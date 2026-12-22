@@ -1,43 +1,42 @@
 """Renders the curated tool selection that dx_config reads from curated_defaults.bzl."""
 
 load("@bazel_skylib//rules:write_file.bzl", "write_file")
-load(":adapters.bzl", "REAL_CLASS_TO_FAMILY")
+load(":adapters.bzl", "REAL_ADAPTERS", "REAL_CLASS_TO_FAMILY", "family_tools")
 load(":curated_defaults.bzl", "CROSS_FAMILY_TOOLS", "CURATED_DEFAULTS")
 load(":overlaps.bzl", "overlap_rows")
+load(":sources.bzl", "CAPABILITIES")
 load(":tools.bzl", "TOOLS")
 
 visibility(["//cli/..."])
 
 _HEADER = """// Generated from core/quality/curated_defaults.bzl and core/quality/tools.bzl.
 
-use crate::select::{CuratedFamily, Overlap};
+use crate::select::{FamilyTools, Overlap};
 
 """
 
 def _slice(ids):
     return "&[" + ", ".join(['"%s"' % id for id in ids]) + "]"
 
-def _opt_in_families():
-    families = {}
-    for tool in TOOLS:
-        for classes in tool.adapters.values():
-            for class_id in classes:
-                family = REAL_CLASS_TO_FAMILY[class_id]
-                if family not in CURATED_DEFAULTS:
-                    families[family] = True
-    return sorted(families.keys())
+def _families(name, families):
+    out = "pub(crate) const %s: &[FamilyTools] = &[\n" % name
+    for family, entry in sorted(families.items()):
+        out += "    FamilyTools {\n        id: \"%s\",\n" % family
+        for capability in CAPABILITIES:
+            out += "        %s: %s,\n" % (capability, _slice(entry[capability]))
+        out += "    },\n"
+    return out + "];\n\n"
 
 def curated_rust():
     """Returns the full text of the generated selection table."""
-    out = _HEADER + "pub(crate) const FAMILIES: &[CuratedFamily] = &[\n"
-    for family in sorted(CURATED_DEFAULTS.keys()):
-        entry = CURATED_DEFAULTS[family]
-        out += "    CuratedFamily {\n        id: \"%s\",\n" % family
-        for capability in ["lint", "format", "typecheck", "audit"]:
-            out += "        %s: %s,\n" % (capability, _slice(entry[capability]))
-        out += "    },\n"
-    out += "];\n\npub(crate) const OPT_IN_FAMILIES: &[&str] = &[\n"
-    out += "".join(['    "%s",\n' % id for id in _opt_in_families()])
+    supported = {
+        family: entry
+        for family, entry in family_tools(REAL_ADAPTERS, REAL_CLASS_TO_FAMILY).items()
+        if any(entry.values())
+    }
+    out = _HEADER + _families("FAMILIES", CURATED_DEFAULTS) + _families("SUPPORTED", supported)
+    out += "pub(crate) const OPT_IN_FAMILIES: &[&str] = &[\n"
+    out += "".join(['    "%s",\n' % id for id in sorted(supported.keys()) if id not in CURATED_DEFAULTS])
     out += "];\n\npub const CROSS_FAMILY_TOOLS: &[&str] = &[\n"
     out += "".join(['    "%s",\n' % id for id in sorted(CROSS_FAMILY_TOOLS)])
     out += "];\n\npub(crate) const TOOLS: &[&str] = &[\n"

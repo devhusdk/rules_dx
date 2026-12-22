@@ -1,7 +1,7 @@
 package DxLcov;
 
 use strict;
-use warnings;
+use warnings FATAL => 'all';
 
 our $VERSION = '1.0';
 
@@ -43,7 +43,7 @@ sub _owned_path {
 
 sub _record {
     my ( $file, $path ) = @_;
-    no strict 'refs';    ## no critic (ProhibitNoStrict)
+    no strict 'refs';    ## no critic (ProhibitNoStrict) # perl names each source array after its file
     my @source = @{"main::_<$file"};
     my $hits   = $HITS{$file};
     my %lines  = map { $_ => 0 } grep { _runs( $source[$_] ) } 1 .. $#source;

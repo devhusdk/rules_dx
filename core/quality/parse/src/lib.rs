@@ -80,6 +80,7 @@ use quality_adapter::parsers::sqlfluff::parse_sqlfluff;
 use quality_adapter::parsers::staticcheck::parse_staticcheck;
 use quality_adapter::parsers::swift_format::parse_swift_format;
 use quality_adapter::parsers::swift_lint::parse_swift_lint;
+use quality_adapter::parsers::swiftlint::parse_swiftlint;
 use quality_adapter::parsers::terraform::parse_terraform;
 use quality_adapter::parsers::terraform_validate::{
     parse_terraform_init, parse_terraform_validate,
@@ -94,6 +95,7 @@ use quality_adapter::parsers::zanuda::parse_zanuda;
 use quality_adapter::parsers::zig_ast_check::parse_zig_ast_check;
 use quality_adapter::parsers::zig_fmt::parse_zig_fmt;
 use quality_adapter::parsers::zizmor::parse_zizmor;
+use quality_adapter::perl_guard::perl_guard;
 use quality_adapter::zig_guard::zig_guard;
 use quality_adapter::{PlacementText, column_width, line_col_to_byte, place_finding_with};
 use quality_exec_schema::paths::lexical_normal;
@@ -106,6 +108,7 @@ use quality_manifest::kubernetes_preflight::{self, Document};
 use quality_manifest::problem::Problem;
 use quality_manifest::rendered::join_rel;
 use quality_notebook::{Notebook, PythonScript};
+use quality_parsers_markup::asciidoctor::parse_asciidoctor;
 use quality_parsers_markup::biome::{parse_biome_format, parse_biome_lint};
 use quality_parsers_markup::chktex::parse_chktex;
 use quality_parsers_markup::djlint::{djlint_ran, parse_djlint, parse_djlint_format};
@@ -233,6 +236,11 @@ pub fn parse_output(
     let cwd = batch.cwd;
     let found = match parser {
         "actionlint" => parse_actionlint(&out.stdout, &out.stderr, out.code, names, cwd),
+        "asciidoctor" => {
+            return each_file(tool_id, batch, |name| {
+                parse_asciidoctor(&out.stderr, out.code, name)
+            });
+        }
         "ast_grep" => parse_sarif(
             "ast_grep",
             &out.stdout,
@@ -387,7 +395,15 @@ pub fn parse_output(
                 parse_ormolu(&out.stdout, &out.stderr, out.code, &[name])
             });
         }
-        "perlcritic" => parse_perlcritic(&out.stdout, out.code, names),
+        "perlcritic" => {
+            let inputs = inputs(tool_id, batch)?;
+            parse_perlcritic(&out.stdout, out.code, names).map(|mut found| {
+                for (name, text) in inputs {
+                    found.extend(perl_guard(name, &String::from_utf8_lossy(text)));
+                }
+                found
+            })
+        }
         "pkl" => parse_pkl(&out.stdout, &out.stderr, out.code, names),
         "pkl_eval" => {
             let module = sole_name(tool_id, batch)?;
@@ -461,6 +477,7 @@ pub fn parse_output(
             parse_swift_format(&out.stdout, &out.stderr, out.code, text, name)
         }
         "swift_lint" => parse_swift_lint(&out.stdout, &out.stderr, out.code, names),
+        "swiftlint" => parse_swiftlint(&out.stdout, &out.stderr, out.code, names),
         "taplo" => parse_taplo_lint(&out.stderr, out.code, names),
         "taplo_format" => parse_taplo_format_check(&out.stderr, out.code, names),
         "terraform" => parse_terraform(&out.stdout, &out.stderr, out.code, names, cwd),

@@ -1,6 +1,6 @@
 use std::path::Path;
 
-use serde_sarif::sarif::Location;
+use dx_sarif::{Location, SarifResult};
 
 use super::common::{FileFinding, ParseError};
 use super::sarif::{read_sarif, sarif_findings};
@@ -52,7 +52,7 @@ fn relocate(locations: Option<&mut Vec<Location>>, files: &[&str]) {
     }
 }
 
-fn in_generated_source(result: &serde_sarif::sarif::Result, files: &[&str]) -> bool {
+fn in_generated_source(result: &SarifResult, files: &[&str]) -> bool {
     let uris: Vec<&str> = result
         .locations
         .iter()

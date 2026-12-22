@@ -2,35 +2,25 @@
 
 load("//core/quality:family_hooks.bzl", "stage")
 load("//core/quality:quality_tool.bzl", "quality_tool_single_file")
-load("//core/quality:real_core.bzl", "real_config", "real_config_flag", "real_context", "real_make_aspect", "real_member")
+load("//core/quality:real_core.bzl", "real_config", "real_context", "real_make_aspect", "real_member")
 load("//helm/private:providers.bzl", "HelmChartInfo")
 
 visibility(["//core/quality/testdata", "//tools/testing/conformance", "@dx_quality//..."])
 
 TOOLS = {
     "helm": {
-        "config": real_config_flag("//config:config_kubeconform"),
         "kind": "file",
         "resources": "light",
     },
     "kubeconform": {
-        "config": real_config_flag("//config:config_kubeconform"),
         "kind": "file",
         "resources": "light",
     },
     "trivy_config": {
         "flag": "trivy",
         "classes": ["helm", "kubernetes"],
-        "config": real_config_flag("//config:config_trivy_config"),
         "kind": "file",
         "resources": "light",
-    },
-}
-
-SHARD_SPECS = {
-    "real_kubernetes_lint": {
-        "capability": "lint",
-        "doc": "Additive Kubernetes lint family aspect (kubeconform, helm).",
     },
 }
 
@@ -76,7 +66,6 @@ HOOKS = {"helm": _helm_hook, "trivy_config": _trivy_hook}
 
 _CFG = real_config(
     tools = TOOLS,
-    shard_specs = SHARD_SPECS,
     shard = "kubernetes",
     hook_order = HOOK_ORDER,
     context_hooks = HOOKS,

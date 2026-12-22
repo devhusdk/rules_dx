@@ -3,7 +3,7 @@ use std::path::Path;
 use std::process::Command;
 
 const UNKNOWN_FLAG: &str = "--dx-unknown-flag";
-const UNIX_ONLY: [&str; 2] = ["apple_ops", "appimage_packer"];
+const UNIX_ONLY: &str = "apple_ops";
 const OTHER_SIGNATURES: [(&str, &str); 23] = [
     ("ansible_lock", "ansible.lock.json: "),
     ("api_spec_preflight", "openapi codegen preflight: "),
@@ -57,7 +57,7 @@ fn every_subcommand_runs_its_own_tool() {
     let names: Vec<&str> = hub
         .lines()
         .filter(|name| !name.is_empty())
-        .filter(|name| cfg!(unix) || !UNIX_ONLY.contains(name))
+        .filter(|&name| cfg!(unix) || name != UNIX_ONLY)
         .chain(["tool_resolve"])
         .collect();
     assert!(names.len() > OTHER_SIGNATURES.len(), "{names:?}");
@@ -93,7 +93,6 @@ fn every_program_name_runs_its_own_tool() {
             "dx-ocaml-compile",
             Some("ocaml_cc_driver: dx-ocaml-compile: "),
         ),
-        ("file", Some("dx_appimage: ")),
         ("ghc", Some("ghc_musl: ")),
         ("msvc_lib", None),
     ] {

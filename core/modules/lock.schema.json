@@ -88,6 +88,18 @@
       "properties": {
         "bicep_manifest": {"$ref": "#/$defs/archive"},
         "cabal_components": {"$ref": "#/$defs/strings"},
+        "cabal_deps": {"$ref": "#/$defs/strings"},
+        "cabal_platform_deps": {
+          "type": "object",
+          "minProperties": 1,
+          "additionalProperties": {"$ref": "#/$defs/strings"}
+        },
+        "cabal_platform_tools": {
+          "type": "object",
+          "minProperties": 1,
+          "additionalProperties": {"$ref": "#/$defs/strings"}
+        },
+        "cabal_platforms": {"$ref": "#/$defs/strings"},
         "cabal_revision": {
           "type": "object",
           "additionalProperties": false,

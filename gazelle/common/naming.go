@@ -10,6 +10,7 @@ import (
 	"github.com/bazel-contrib/bazel-gazelle/v2/rule"
 	"github.com/bazelbuild/bazel-gazelle/config"
 	"github.com/bazelbuild/bazel-gazelle/language"
+	"github.com/bazelbuild/bazel-gazelle/merger"
 )
 
 func Normalize(base string) (string, error) {
@@ -205,6 +206,17 @@ func MarkFixtureTestonly(args language.GenerateArgs, rules ...*rule.Rule) {
 		if ExistingRule(args.File, r.Kind(), r.Name()) == nil {
 			r.SetAttr("testonly", true)
 		}
+	}
+}
+
+func InheritTestonly(file *rule.File, info rule.KindInfo, lib, dependent *rule.Rule) {
+	if file != nil {
+		if old, err := merger.Match(file.Rules, lib, info, nil); err == nil && old != nil && old.Attr("testonly") != nil {
+			lib = old
+		}
+	}
+	if lib.AttrBool("testonly") {
+		dependent.SetAttr("testonly", true)
 	}
 }
 

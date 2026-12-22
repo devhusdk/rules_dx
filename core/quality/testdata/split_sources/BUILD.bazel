@@ -104,7 +104,6 @@ quality_family(
 quality_family(
     name = "typst_lint_family",
     disabled = [
-        "audit",
         "format",
         "typecheck",
     ],
@@ -112,9 +111,20 @@ quality_family(
     lint = ["tinymist"],
 )
 
+quality_family(
+    name = "terraform_trivy_family",
+    disabled = [
+        "format",
+        "typecheck",
+    ],
+    family_id = "terraform",
+    lint = ["trivy_config"],
+)
+
 workspace_policy(
     name = "opt_in_policy",
     families = [
+        ":terraform_trivy_family",
         ":tombi_family",
         ":typst_lint_family",
     ],

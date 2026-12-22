@@ -92,21 +92,21 @@ mod tests {
                 "generated host name is not native for {tool}"
             );
             assert!(
-                is_managed_leaf(&root.join(".dx/local/bin").join(host(tool))),
+                is_managed_leaf(&root.join(".cache/dx/bin").join(host(tool))),
                 "missing managed leaf: {tool}"
             );
         }
         assert!(
-            root.join(".dx/local/bin/.rules_dx_managed").is_file()
-                && !is_symlink(&root.join(".dx/local/bin/.rules_dx_managed")),
+            root.join(".cache/dx/bin/.rules_dx_managed").is_file()
+                && !is_symlink(&root.join(".cache/dx/bin/.rules_dx_managed")),
             "missing regular marker file"
         );
         assert!(
-            !root.join(".dx/local/bin.next").exists() && !root.join(".dx/local/bin.prev").exists(),
+            !root.join(".cache/dx/bin.next").exists() && !root.join(".cache/dx/bin.prev").exists(),
             "staging leftovers after commit"
         );
 
-        let doctor_bin = root.join(".dx/local/bin").join(host("doctor"));
+        let doctor_bin = root.join(".cache/dx/bin").join(host("doctor"));
         let doctor = dx_testing::run(&doctor_bin, &[], &[]).expect("doctor must execute");
         assert!(
             doctor.status.success(),
@@ -121,7 +121,7 @@ mod tests {
             doctor.combined()
         );
 
-        let dx_bin = root.join(".dx/local/bin").join(host("dx"));
+        let dx_bin = root.join(".cache/dx/bin").join(host("dx"));
         let dx = dx_testing::run(&dx_bin, &["--version"], &[]).expect("dx must execute");
         assert!(dx.status.success(), "dx failed\n{}", dx.combined());
         assert!(
@@ -189,11 +189,11 @@ mod tests {
             replace.combined()
         );
         assert!(
-            !root.join(".dx/local/bin").join(host("shellcheck")).exists(),
+            !root.join(".cache/dx/bin").join(host("shellcheck")).exists(),
             "stale entry survived replacement"
         );
         assert!(
-            is_managed_leaf(&root.join(".dx/local/bin").join(host("doctor"))),
+            is_managed_leaf(&root.join(".cache/dx/bin").join(host("doctor"))),
             "surviving entry lost in replacement"
         );
 
@@ -203,13 +203,13 @@ mod tests {
             "unexpected restore output: {restore}"
         );
         assert!(
-            is_managed_leaf(&root.join(".dx/local/bin").join(host("shellcheck"))),
+            is_managed_leaf(&root.join(".cache/dx/bin").join(host("shellcheck"))),
             "restored entry missing"
         );
 
         let foreign = scratch.join("foreign");
-        fs::create_dir_all(foreign.join(".dx/local/bin")).expect("foreign");
-        fs::write(foreign.join(".dx/local/bin").join("stale_tool"), b"stale").expect("stale tool");
+        fs::create_dir_all(foreign.join(".cache/dx/bin")).expect("foreign");
+        fs::write(foreign.join(".cache/dx/bin").join("stale_tool"), b"stale").expect("stale tool");
         let refused = dx_testing::run(
             bin,
             &["--workspace", foreign.to_string_lossy().as_ref()],
@@ -223,7 +223,7 @@ mod tests {
             refused.combined()
         );
         assert_eq!(
-            fs::read_to_string(foreign.join(".dx/local/bin").join("stale_tool"))
+            fs::read_to_string(foreign.join(".cache/dx/bin").join("stale_tool"))
                 .expect("read stale"),
             "stale",
             "foreign tree was modified"
@@ -250,7 +250,7 @@ mod tests {
             run.combined()
         );
         assert!(
-            is_managed_leaf(&base.join("ws/.dx/local/bin").join(host("doctor"))),
+            is_managed_leaf(&base.join("ws/.cache/dx/bin").join(host("doctor"))),
             "install did not land under BUILD_WORKING_DIRECTORY: {}",
             run.combined()
         );

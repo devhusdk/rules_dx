@@ -28,6 +28,7 @@ QUALITY_PARSE_CRATES = _SHARED_CRATES + [
     "dx_host",
     "dx_os_sys_core",
     "dx_path_core",
+    "dx_sarif",
     "quality_adapter",
     "quality_finding",
     "quality_parse",

@@ -105,7 +105,7 @@ diff -ruN a/_dx_package_metadata/BUILD.bazel b/_dx_package_metadata/BUILD.bazel
 +        ":license",
 +        ":zig",
 +    ],
-+    purl = "pkg:bazel/llvm@0.8.27",
++    purl = "pkg:bazel/llvm@0.8.28",
 +    visibility = ["//visibility:public"],
 +)
 +
@@ -663,7 +663,16 @@ diff -ruN a/REPO.bazel b/REPO.bazel
 diff -ruN a/runtimes/glibc/extension/glibc.bzl b/runtimes/glibc/extension/glibc.bzl
 --- a/runtimes/glibc/extension/glibc.bzl
 +++ b/runtimes/glibc/extension/glibc.bzl
-@@ -191,6 +191,7 @@
+@@ -11,6 +11,8 @@
+     "*sysdeps/*.h",
+     "*sysdeps/*/start.S",
+     "csu/*",
++    "COPYING.LIB",
++    "LICENSES",
+     "debug/stack_chk_fail_local.c",
+     "iconv/*.h",
+     "libio/*.h",
+@@ -191,6 +193,7 @@
                  sha256 = index_entry.get("sha256"),
                  strip_prefix = target,
                  build_file = ":glibc-headers.BUILD.bazel",

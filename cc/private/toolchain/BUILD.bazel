@@ -9,24 +9,6 @@ load(":unavailable.bzl", "GCC_UNSUPPORTED", "cc_toolchain_unavailable")
 
 package(default_visibility = ["//:__subpackages__"])
 
-config_setting(
-    name = "gcc_selected",
-    flag_values = {"//cc:compiler": "gcc"},
-    visibility = [
-        "//:__subpackages__",
-        "@dx_cc_toolchains//:__pkg__",
-    ],
-)
-
-config_setting(
-    name = "msvc_selected",
-    flag_values = {"//cc:compiler": "msvc"},
-    visibility = [
-        "//:__subpackages__",
-        "@dx_cc_toolchains//:__pkg__",
-    ],
-)
-
 cc_toolchain_unavailable(
     name = "gcc_unsupported_impl",
     error = GCC_UNSUPPORTED,

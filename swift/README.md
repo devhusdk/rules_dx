@@ -29,6 +29,28 @@ List your packages in `Package.swift`. Then:
 
 A package must be on github.com and must not depend on other packages.
 
+## Compiler defaults
+
+Every target compiles in Swift 6 mode with `-warnings-as-errors`,
+`-strict-concurrency=complete` and these upcoming features: `ExistentialAny`,
+`ImmutableWeakCaptures`, `InferIsolatedConformances`, `InternalImportsByDefault`,
+`MemberImportVisibility` and `NonisolatedNonsendingByDefault`. Linux and Windows
+targets also get `-strict-memory-safety` and the `ExplicitSendable` warnings.
+`warnings_as_errors = False` keeps them as warnings. Turn a language feature off
+on a single target:
+
+```python
+swift_library(
+    name = "legacy",
+    srcs = ["legacy.swift"],
+    features = [
+        "-swift.enable_v6",
+        "-swift.upcoming.ExistentialAny",
+    ],
+    warnings_as_errors = False,
+)
+```
+
 ## Quality
 
 ### Format and lint
@@ -36,14 +58,14 @@ A package must be on github.com and must not depend on other packages.
 `swift_format` formats and `swift_lint` lints Swift sources with `swift-format`
 from the pinned toolchain. Both are on by default and enable every
 `swift-format` rule in both tools, including `AllPublicDeclarationsHaveDocumentation`
-and `OmitExplicitReturns`.
-The compiler runs with `-warnings-as-errors` and `-strict-concurrency=complete`.
+and `OmitExplicitReturns`. `swiftlint` is on by default too and reports likely
+bugs that `swift-format` and the compiler miss.
 Turn them off in `dx.toml`:
 
 ```toml
 [families.swift]
 format = ["-swift_format"]
-lint = ["-swift_lint"]
+lint = ["-swift_lint", "-swiftlint"]
 ```
 
 Then run them:
@@ -134,16 +156,19 @@ Builds write no index store; build with
 - Headers and C libraries come from a locked Ubuntu 22.04 package set.
 - Libraries `swiftc` needs on the build host, such as `libncurses`, come from
   the same package set.
+- LLDB, `sourcekit-lsp` and the Embedded Swift modules for systems other than
+  Linux are left out of the unpacked toolchain. The Swift REPL needs LLDB, so
+  it does not run.
 - C++ resolution stays with `@llvm`.
 
-The build host needs glibc 2.35 or newer. The Swift tools run on the host CPU
+A Linux build host needs glibc 2.35 or newer. The Swift tools run on the host CPU
 and build for `aarch64` and `x86_64` Linux alike. Binaries and tests link the
 Swift runtime statically and need only the system C library.
 
 ### macOS arm64
 
 On macOS, the same rules build with the Xcode installed on the host. Install
-Xcode first; no Swift toolchain is downloaded. Swift targets use the Xcode
+Xcode first; a macOS build downloads no Swift toolchain. Swift targets use the Xcode
 C/C++ toolchain on their own, so your `MODULE.bazel` needs no edits. Binaries
 link the system Swift runtime dynamically.
 
@@ -151,6 +176,12 @@ link the system Swift runtime dynamically.
 dx build //app:hello
 dx test //app:tests
 ```
+
+A macOS arm64 host also builds binaries for `aarch64` and `x86_64` Linux: list
+the platform in `platforms`, as [Writing targets](#writing-targets) shows. The
+first Linux build downloads the 1.6 GB Swift 6.4.2 macOS package and the Linux
+archive for the target CPU from swift.org. These builds need macOS 15 or newer,
+and the macros of Foundation, such as `#Predicate`, do not compile in them.
 
 ### Windows x86_64
 
@@ -160,7 +191,9 @@ the 2 GB installer, and rules_swift's `standalone_toolchain` unpacks it with
 its pinned PowerShell and 7-Zip.
 Nothing is installed on the host and no host program runs. The toolchain is
 the `Asserts` one from the installer. The fetch fails unless `swiftc.exe` and
-`swiftCore.dll` are PE images for the host architecture.
+`swiftCore.dll` are PE images for the host architecture. The SDK files of
+other CPUs and the tools for systems other than Windows are left out of the
+unpacked toolchain.
 
 Swift targets link with MSVC, so accept the Visual Studio Build Tools
 license, as the [C and C++ README](https://github.com/devhusdk/rules_dx/blob/main/cc/README.md#msvc) shows. Binaries link the Swift runtime dynamically and

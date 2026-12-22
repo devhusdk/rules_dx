@@ -1219,7 +1219,7 @@ pypi_deploy(
 
 deploy_verify_test(
     name = "pypi_native_verify",
-    data = ["//cli/update:python_files"],
+    data = ["//python:interpreter_files"],
     files = {
         "DX_NATIVE_CONFIG": ":dx_native_probe_config",
         "DX_NATIVE_NOCORE_CONFIG": ":native_probe_nocore_config",
@@ -1227,7 +1227,7 @@ deploy_verify_test(
         "DX_NATIVE_PROG": ":dx_native_probe",
         "DX_NATIVE_WRONGABI_CONFIG": ":native_probe_wrongabi_config",
         "DX_NATIVE_WRONGABI_PROG": ":native_probe_wrongabi",
-        "DX_PYPI_PYTHON": "//cli/update:python_interpreter",
+        "DX_PYPI_PYTHON": "//python:interpreter",
         "DX_PYPI_UV": "@dx_tools//:uv",
     },
     mode = "pypi_native",
@@ -1265,13 +1265,13 @@ pypi_deploy(
 
 deploy_verify_test(
     name = "pypi_native_msvc_verify",
-    data = ["//cli/update:python_files"],
+    data = ["//python:interpreter_files"],
     files = {
         "DX_ARCHIVER": "@dx_prebuilt//dx:archiver",
         "DX_MSVC_CONFIG": ":native_probe_msvc_config",
         "DX_MSVC_NOTICE": "//deploy/private/native_probe/dx_native_probe:msvc_vcruntime_notice",
         "DX_MSVC_PROG": ":native_probe_msvc",
-        "DX_PYPI_PYTHON": "//cli/update:python_interpreter",
+        "DX_PYPI_PYTHON": "//python:interpreter",
         "DX_PYPI_UV": "@dx_tools//:uv",
     },
     mode = "pypi_native_msvc",
@@ -1324,14 +1324,14 @@ pypi_deploy(
 
 deploy_verify_test(
     name = "pypi_native_linked_verify",
-    data = ["//cli/update:python_files"],
+    data = ["//python:interpreter_files"],
     files = {
         "DX_LINKED_CONFIG": ":native_probe_linked_config",
         "DX_LINKED_NOTICE": "//deploy/private/native_probe/dx_native_probe:dx_probe_helper_notice",
         "DX_LINKED_PROG": ":native_probe_linked",
         "DX_NOLIB_CONFIG": ":native_probe_nolib_config",
         "DX_NOLIB_PROG": ":native_probe_nolib",
-        "DX_PYPI_PYTHON": "//cli/update:python_interpreter",
+        "DX_PYPI_PYTHON": "//python:interpreter",
         "DX_PYPI_UV": "@dx_tools//:uv",
     },
     mode = "pypi_native_linked",
@@ -1341,13 +1341,13 @@ deploy_verify_test(
 
 deploy_verify_test(
     name = "pypi_probe_verify",
-    data = ["//cli/update:python_files"],
+    data = ["//python:interpreter_files"],
     files = {
         "DX_PYPI_CONFIG": ":dx_pypi_probe_config",
         "DX_PYPI_MISMATCH_CONFIG": ":pypi_probe_mismatch_config",
         "DX_PYPI_MISMATCH_PROG": ":pypi_probe_mismatch",
         "DX_PYPI_PROG": ":dx_pypi_probe",
-        "DX_PYPI_PYTHON": "//cli/update:python_interpreter",
+        "DX_PYPI_PYTHON": "//python:interpreter",
         "DX_PYPI_RENAMED_CONFIG": ":pypi_probe_release_config",
         "DX_PYPI_RENAMED_PROG": ":pypi_probe_release",
         "DX_PYPI_UV": "@dx_tools//:uv",
@@ -1517,6 +1517,7 @@ crates_config_content_tests(name = "crates_config_content")
 
 rubygems_deploy(
     name = "rubygems_demo",
+    testonly = True,
     gem = "//deploy/tests/fixtures/ruby_gem:rubygems_demo_gem",
 )
 
@@ -1534,6 +1535,7 @@ deploy_verify_test(
 
 hex_deploy(
     name = "hex_demo",
+    testonly = True,
     srcs = ["//deploy/tests/fixtures/hex_package"],
 )
 

@@ -32,7 +32,7 @@ pub(crate) type Texts = BTreeMap<String, String>;
 #[must_use]
 #[inline]
 pub fn max_rounds_for_capability(capability: &str) -> u32 {
-    if matches!(capability, "audit" | "typecheck") {
+    if capability == "typecheck" {
         1
     } else {
         MAX_COMPLETED_ROUNDS

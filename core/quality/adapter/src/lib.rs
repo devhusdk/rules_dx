@@ -6,6 +6,7 @@ pub mod dart_guard;
 pub mod dockerfile_guard;
 pub mod json_schema;
 pub mod parsers;
+pub mod perl_guard;
 pub mod severity;
 mod severity_gen {
     include!(env!("DX_SEVERITY_GEN"));

@@ -1,5 +1,5 @@
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
-load("@rules_dx//julia:defs.bzl", "julia_library", "julia_test")
+load("@rules_dx//julia:defs.bzl", "julia_library", "julia_package_test", "julia_test")
 
 package(default_visibility = ["//visibility:public"])
 
@@ -19,6 +19,11 @@ julia_test(
     name = "stats_test",
     srcs = ["stats_test.jl"],
     deps = [":Stats"],
+)
+
+julia_package_test(
+    name = "stats_package_test",
+    lib = ":Stats",
 )
 
 real_source_target(

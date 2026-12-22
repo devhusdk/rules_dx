@@ -1,0 +1,13 @@
+Upstream: held (tree-sitter/tree-sitter)
+clang-cl defines _MSC_VER but ignores MSVC's warning pragma, so the generated lexers warn about the unused variable eof.
+--- a/src/tree_sitter/parser.h
++++ b/src/tree_sitter/parser.h
+@@ -173,7 +173,7 @@
+  *  Lexer Macros
+  */
+ 
+-#ifdef _MSC_VER
++#if defined(_MSC_VER) && !defined(__clang__)
+ #define UNUSED __pragma(warning(suppress : 4101))
+ #else
+ #define UNUSED __attribute__((unused))

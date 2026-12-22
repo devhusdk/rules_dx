@@ -8,7 +8,9 @@ mod copilot_md;
 mod explain;
 mod init;
 mod init_files;
+mod pinned_lock;
 mod status;
+mod status_environment;
 mod status_tools;
 mod status_unsupported;
 #[cfg(test)]
@@ -24,13 +26,15 @@ use std::io::Write;
 
 use dx_output::OutputMode;
 use dx_plan::args::{Command, Invocation};
+use dx_plan::resolve::QueryRunner;
 
 pub(crate) use dx_exec_core::common::{operational, pre_exec};
 
 pub struct AdoptEnv<'input> {
     pub err: &'input mut dyn Write,
     pub out: &'input mut dyn Write,
-    pub refresh_ide: &'input dyn Fn() -> Option<DxError>,
+    pub query_runner: &'input dyn QueryRunner,
+    pub refresh_ide: &'input dyn Fn(&str) -> Option<DxError>,
     pub registry: &'input dyn Fetch,
     pub runner: &'input dyn dx_process::Runner,
     pub workspace: &'input Path,
@@ -82,6 +86,7 @@ pub fn execute_adoption(invocation: &Invocation, env: AdoptEnv<'_>) -> i32 {
     let AdoptEnv {
         err,
         out,
+        query_runner,
         refresh_ide,
         registry,
         runner,
@@ -91,14 +96,17 @@ pub fn execute_adoption(invocation: &Invocation, env: AdoptEnv<'_>) -> i32 {
         Command::Init => init::execute_init(invocation, workspace, out, err),
         Command::Upgrade => upgrade::execute_upgrade(
             invocation,
-            workspace,
-            runner,
-            registry,
-            refresh_ide,
-            out,
-            err,
+            AdoptEnv {
+                err,
+                out,
+                query_runner,
+                refresh_ide,
+                registry,
+                runner,
+                workspace,
+            },
         ),
-        Command::Status => status::execute_status(invocation, workspace, out, err),
+        Command::Status => status::execute_status(invocation, workspace, runner, out, err),
         Command::Config => config::execute_config(invocation, workspace, out, err),
         Command::Completion => completion::execute_completion(invocation, out, err),
         Command::Explain => explain::execute_explain(invocation, out, err),

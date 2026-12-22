@@ -56,8 +56,6 @@ def test_extension_is_compiled() -> None:
 
 def test_windows_extension_imports() -> None:
     """The Windows extension imports the Python and C runtime DLLs."""
-    if sys.platform != "win32":
-        return
     path = _geohash.__file__
     assert path is not None
     data = Path(path).read_bytes()
@@ -81,5 +79,6 @@ def test_round_trip() -> None:
 
 if __name__ == "__main__":
     test_extension_is_compiled()
-    test_windows_extension_imports()
+    if sys.platform == "win32":
+        test_windows_extension_imports()
     test_round_trip()

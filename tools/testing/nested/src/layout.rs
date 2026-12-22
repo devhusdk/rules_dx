@@ -20,6 +20,8 @@ pub(crate) const OUTPUT_ROOTS: &str = "out";
 
 pub(crate) const REPO_CONTENTS: &str = "repo-contents";
 
+const WORKSPACE_MARKERS: [&str; 4] = ["MODULE.bazel", "REPO.bazel", "WORKSPACE", "WORKSPACE.bazel"];
+
 fn fnv1a(text: &str) -> u64 {
     text.to_lowercase()
         .bytes()
@@ -28,9 +30,17 @@ fn fnv1a(text: &str) -> u64 {
         })
 }
 
-pub(crate) fn nested_root(os: Os, tmpdir: &Path, shared: Option<&Path>) -> PathBuf {
+pub(crate) fn nested_root(
+    os: Os,
+    tmpdir: &Path,
+    shared: Option<&Path>,
+    usable: &dyn Fn(&Path) -> bool,
+) -> PathBuf {
     match os {
-        Os::Windows => windows_root(tmpdir, shared),
+        Os::Windows => windows_root(
+            tmpdir,
+            shared.filter(|dir| usable(&windows_root(tmpdir, Some(dir)))),
+        ),
         _ => tmpdir.join("nested"),
     }
 }
@@ -53,8 +63,17 @@ pub(crate) fn output_user_root(os: Os, shared: Option<&Path>, home: &Path) -> Pa
     }
 }
 
-pub(crate) fn output_base_flag(os: Os, home: &Path, root: &Path) -> Option<String> {
-    matches!(os, Os::Windows).then(|| windows_output_base(home, root))
+pub(crate) fn output_base_flag(os: Os, home: &Path, dir: &Path) -> Option<String> {
+    if !matches!(os, Os::Windows) {
+        return None;
+    }
+    dir.ancestors()
+        .find(|root| {
+            WORKSPACE_MARKERS
+                .iter()
+                .any(|marker| root.join(marker).is_file())
+        })
+        .map(|root| windows_output_base(home, root))
 }
 
 pub(crate) const fn resets_home(os: Os) -> bool {
@@ -62,7 +81,7 @@ pub(crate) const fn resets_home(os: Os) -> bool {
 }
 
 pub(crate) fn windows_output_base(home: &Path, root: &Path) -> String {
-    let hash = fnv1a(&root.to_string_lossy());
+    let hash = fnv1a(&dx_path::without_verbatim_str(&root.to_string_lossy()));
     format!(
         "--output_base={}",
         home.join(USER_ROOT)

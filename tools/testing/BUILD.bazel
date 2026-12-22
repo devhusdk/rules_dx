@@ -153,6 +153,16 @@ rust_library(
     ],
 )
 
+rust_library(
+    name = "dx_starlark_source",
+    testonly = True,
+    srcs = ["starlark_source.rs"],
+    crate_name = "dx_starlark_source",
+    crate_root = "starlark_source.rs",
+    visibility = ["//tools/api/entry_macros:__pkg__"],
+    deps = ["@dx_crates//starlark_syntax"],
+)
+
 child_runfiles(
     name = "process_probe_child",
     testonly = True,
@@ -224,10 +234,6 @@ rust_binary(
 testing_rust_test(
     name = "repo_rule_closure_test",
     size = "small",
-    srcs = [
-        "repo_rule_closure_test.rs",
-        "starlark_source.rs",
-    ],
     data = [
         "//tools/testing/consumer:guard_module_srcs",
         "@dx_archive_starlark//:archives.json",
@@ -238,6 +244,7 @@ testing_rust_test(
         "DX_ARCHIVE_BZLS": "$(rlocationpaths @dx_archive_starlark//:srcs)",
     },
     deps = [
+        ":dx_starlark_source",
         ":dx_testing",
         "@dx_crates//serde_json",
         "@dx_crates//starlark_syntax",
@@ -247,12 +254,9 @@ testing_rust_test(
 testing_rust_test(
     name = "repo_watch_test",
     size = "small",
-    srcs = [
-        "repo_watch_test.rs",
-        "starlark_source.rs",
-    ],
     data = ["//tools/testing/consumer:guard_module_srcs"],
     deps = [
+        ":dx_starlark_source",
         ":dx_testing",
         "@dx_crates//starlark_syntax",
     ],
@@ -271,10 +275,10 @@ testing_rust_test(
 testing_rust_test(
     name = "dx_generated_fresh_test",
     data = [
-        "//.dx:BUILD.bazel",
-        "//.dx:bazelrc",
         "//:module_srcs",
+        "@dx_test_tags_sources//:files.json",
     ],
+    env = {"DX_FILES_JSON": "$(rootpath @dx_test_tags_sources//:files.json)"},
     deps = [
         ":dx_testing",
         "//cli/adopt:dx_adopt",
@@ -285,6 +289,7 @@ testing_rust_test(
 
 genquery(
     name = "dx_source_closure",
+    testonly = True,
     expression = "filter('^//', deps(//cli/cli:dx + //cli/runtime:dx_runtime + //core/quality/tests:fixture_generated_policy))",
     opts = ["--output=label_kind"],
     scope = [
@@ -380,11 +385,17 @@ nested_bazel_test(
         ":nested_bazel_probe",
         ":nested_remote_probe",
         "//:.bazelversion",
-    ],
+    ] + on_windows(
+        ["//core/msys2:bash"],
+        [],
+    ),
     env = {
         "DX_NESTED_PROBE": "$(rootpath :nested_bazel_probe)",
         "DX_NESTED_REMOTE_PROBE": "$(rootpath :nested_remote_probe)",
-    },
+    } | on_windows(
+        {"DX_MSYS2_BASH": "$(rlocationpath //core/msys2:bash)"},
+        {},
+    ),
     shard_count = 4,
     deps = [
         ":dx_testing",
@@ -592,7 +603,9 @@ real_source_target(
     starlark_srcs = [
         "BUILD.bazel",
         "child_runfiles.bzl",
+        "crate_tests.bzl",
         "hello_output.bzl",
+        "host_build_test.bzl",
         "module_srcs.bzl",
         "nested_bazel.bzl",
         "extensions.bzl",
@@ -669,8 +682,24 @@ action_replay_test(
 )
 
 action_replay_test(
+    name = "cuda_action_replay_test",
+    targets = [
+        "//cuda/tests/fixtures/rdc:axpy",
+        "//cuda/tests/fixtures/saxpy",
+    ],
+)
+
+action_replay_test(
     name = "python_action_replay_test",
     targets = ["//python/tests/fixtures/hello"],
+)
+
+action_replay_test(
+    name = "ruby_install_relocated_test",
+    size = "medium",
+    relocated = True,
+    target_compatible_with = ["@platforms//os:linux"],
+    targets = ["@gems"],
 )
 
 action_replay_test(
@@ -681,6 +710,12 @@ action_replay_test(
         "@rules_haskell//haskell:cc_wrapper-python",
         "@rules_haskell//haskell:ghc_wrapper",
     ],
+)
+
+action_replay_test(
+    name = "android_manifest_action_replay_test",
+    mnemonics = ["MergeManifests"],
+    targets = ["//android/tests:manifest_values"],
 )
 
 test_suite(

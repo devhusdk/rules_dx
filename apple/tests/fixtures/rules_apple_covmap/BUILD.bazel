@@ -1,6 +1,6 @@
 # gazelle:ignore
 load("@rules_apple//apple:ios.bzl", "ios_application")
-load("//apple/private/ios:cell.bzl", "APPLE_HOSTS")
+load("//apple/private/ios:cell.bzl", "APPLE_BUILD_HOST")
 load("//apple/tests:coverage_tests.bzl", "apple_coverage_link_test")
 load("//core/modules:platforms.bzl", "MIN_OS_FLOOR")
 load("//swift:defs.bzl", "swift_library")
@@ -19,7 +19,7 @@ swift_library(
     name = "covmap_lib",
     srcs = ["CovmapApp.swift"],
     module_name = "CovmapApp",
-    target_compatible_with = APPLE_HOSTS,
+    target_compatible_with = APPLE_BUILD_HOST,
 )
 
 ios_application(
@@ -29,7 +29,7 @@ ios_application(
     infoplists = ["Info.plist"],
     minimum_os_version = MIN_OS_FLOOR["ios"],
     tags = ["manual"],
-    target_compatible_with = APPLE_HOSTS,
+    target_compatible_with = APPLE_BUILD_HOST,
     deps = [":covmap_lib"],
 )
 

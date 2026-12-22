@@ -508,7 +508,7 @@ fn assert_bazel_exit_kept(outcome: &Outcome, results: &Path, code: i32, absent: 
 #[test]
 fn a_missing_event_file_keeps_bazels_usage_exit() {
     let consumer = Consumer::new();
-    let results = consumer.workspace().join(".dx/local/results.json");
+    let results = consumer.workspace().join(".cache/dx/results.json");
     fs::create_dir_all(results.parent().expect("parent")).expect("dx dir");
     for (flags, env) in JSON_MODES {
         fs::write(&results, "stale").expect("stale results");
@@ -522,7 +522,7 @@ fn a_missing_event_file_keeps_bazels_usage_exit() {
 #[test]
 fn a_cut_off_event_file_keeps_bazels_crash_exit() {
     let consumer = Consumer::new();
-    let results = consumer.workspace().join(".dx/local/results.json");
+    let results = consumer.workspace().join(".cache/dx/results.json");
     fs::create_dir_all(results.parent().expect("parent")).expect("dx dir");
     for (flags, env) in JSON_MODES {
         fs::write(&results, "stale").expect("stale results");

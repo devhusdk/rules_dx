@@ -1,5 +1,6 @@
 load("@rules_java//java:defs.bzl", "java_binary", "java_import")
 load("//core:platform_key.bzl", "platform_settings")
+load("//core/modules:versions.bzl", "GOOGLE_JAVA_FORMAT_JVM_FLAGS", "UNSAFE_MEMORY_JVM_FLAGS")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//java/private/quality/tools:jar_lsp_tool.bzl", "jar_lsp_tool")
 load("//java/private/quality/tools:java_runtime_files.bzl", "java_runtime_files")
@@ -24,15 +25,7 @@ java_import(
 
 java_binary(
     name = "google_java_format",
-    jvm_flags = SHORT_RUN_JVM_FLAGS + [
-        "-Xmx384m",
-        "--add-exports=jdk.compiler/com.sun.tools.javac.api=ALL-UNNAMED",
-        "--add-exports=jdk.compiler/com.sun.tools.javac.code=ALL-UNNAMED",
-        "--add-exports=jdk.compiler/com.sun.tools.javac.file=ALL-UNNAMED",
-        "--add-exports=jdk.compiler/com.sun.tools.javac.parser=ALL-UNNAMED",
-        "--add-exports=jdk.compiler/com.sun.tools.javac.tree=ALL-UNNAMED",
-        "--add-exports=jdk.compiler/com.sun.tools.javac.util=ALL-UNNAMED",
-    ],
+    jvm_flags = SHORT_RUN_JVM_FLAGS + GOOGLE_JAVA_FORMAT_JVM_FLAGS + ["-Xmx384m"],
     main_class = "com.google.googlejavaformat.java.Main",
     runtime_deps = [":google_java_format_import"],
 )
@@ -61,10 +54,7 @@ java_binary(
 
 java_binary(
     name = "scalafix",
-    jvm_flags = SHORT_RUN_JVM_FLAGS + [
-        "-Xmx384m",
-        "--sun-misc-unsafe-memory-access=allow",
-    ],
+    jvm_flags = SHORT_RUN_JVM_FLAGS + UNSAFE_MEMORY_JVM_FLAGS + ["-Xmx384m"],
     main_class = "scalafix.cli.Cli",
     runtime_deps = ["@dx_scalafix//:ch_epfl_scala_scalafix_cli_2_13_18"],
 )
@@ -95,10 +85,7 @@ java_import(
 
 java_binary(
     name = "detekt",
-    jvm_flags = SHORT_RUN_JVM_FLAGS + [
-        "-Xmx384m",
-        "--sun-misc-unsafe-memory-access=allow",
-    ],
+    jvm_flags = SHORT_RUN_JVM_FLAGS + UNSAFE_MEMORY_JVM_FLAGS + ["-Xmx384m"],
     main_class = "io.gitlab.arturbosch.detekt.cli.Main",
     runtime_deps = [":detekt_import"],
 )

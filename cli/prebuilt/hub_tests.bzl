@@ -1,6 +1,7 @@
 """Tests for the @dx_prebuilt plan, pins and hub BUILD text."""
 
 load("//core:pins.bzl", "is_sha256")
+load("//core/modules:versions.bzl", "PYTHON_VERSION")
 load("//core/testing:build_text.bzl", "build_strings", "build_targets", "parse_build")
 load("//core/testing:defs.bzl", "expect_contains", "expect_equal", "expect_false", "expect_true", "load_tests")
 load(":hub.bzl", "FROM_SOURCE", "GO_TOOLS", "PREBUILT_FLAG", "SOURCE_LABEL", "alias_build", "consumer_build", "downloads_bzl", "dx_subcommand_build", "plan_assets", "plan_hub", "plan_jars", "plan_native_tools", "plan_python_tools", "plan_root", "python_tool_select", "read_prebuilt", "release_pins", "with_jars", "with_native_tools", "with_python_tools")
@@ -165,12 +166,11 @@ def _checks():
         expect_contains("downloads.bzl lists each platform a tool has a download for in @platforms spelling", downloads_bzl(native), '"topiary": ["linux_x86_64", "windows_aarch64", "windows_x86_64"],'),
         expect_equal("a tool asset defaults from its name", asset_name("ldoc_main", "linux_x86_64"), "dx-ldoc-main-linux-x86_64"),
         expect_equal("a pinned python tool is one archive repo per platform", [a.repo for a in python_assets["yamllint"] if a.repo], ["dx_yamllint_prebuilt_linux_x86_64", "dx_yamllint_prebuilt_windows_aarch64", "dx_yamllint_prebuilt_windows_x86_64"]),
-        expect_equal("a python tool downloads its own registry asset", [a.url for a in python_assets["sqlfluff"] if a.key == "linux_x86_64"], [URL_TEMPLATE.format(version = "1.2.3", asset = "dx-sqlfluff-linux-x86_64.tar.gz")]),
+        expect_equal("a python tool downloads its own registry asset", [a.url for a in python_assets["sqlfluff"] if a.key == "linux_x86_64"], [URL_TEMPLATE.format(version = "1.2.3", asset = "dx-sqlfluff-cp" + PYTHON_VERSION.replace(".", "") + "-linux-x86_64.tar.gz")]),
         expect_equal("an unreleased platform pins no archive", [a.repo for a in python_assets["ansible_lint_tool"] if a.key == "windows_aarch64"], []),
-        expect_true("a pinned bundle loads the bundle rules", "@rules_dx//cli/prebuilt:bundle.bzl" in _loads(python_build)),
-        expect_false("an unpinned bundle loads no bundle rules", "@rules_dx//cli/prebuilt:bundle.bzl" in _loads(python_unpinned_build)),
-        expect_equal("a pinned python tool links its own archive", (python_targets["python_tools_yamllint_linux_x86_64"].kind, python_targets["python_tools_yamllint_linux_x86_64"].kwargs["srcs"]), ("dx_bundle_tree", ["@dx_yamllint_prebuilt_linux_x86_64//:files"])),
-        expect_equal("a python tool runs from its own archive", (python_targets["python_tool_yamllint_linux_x86_64"].kind, python_targets["python_tool_yamllint_linux_x86_64"].kwargs["launcher"], python_targets["python_tool_yamllint_linux_x86_64"].kwargs["tree"]), ("dx_bundle_tool", "bin/yamllint", ":python_tools_yamllint_linux_x86_64")),
+        expect_true("a pinned bundle loads the bundle rule", "@rules_dx//cli/prebuilt:bundle.bzl" in _loads(python_build)),
+        expect_false("an unpinned bundle loads no bundle rule", "@rules_dx//cli/prebuilt:bundle.bzl" in _loads(python_unpinned_build)),
+        expect_equal("a python tool runs from its own archive", (python_targets["python_tool_yamllint_linux_x86_64"].kind, python_targets["python_tool_yamllint_linux_x86_64"].kwargs["srcs"]), ("dx_bundle_tool", ["@dx_yamllint_prebuilt_linux_x86_64//:files"])),
         expect_equal("pinning one python tool links no other archive", _repo_labels(yamllint_only, "dx_cfn_lint_prebuilt_"), []),
         expect_equal("pinning one python tool leaves the others on source", _actual(build_targets(yamllint_only), "python_tool_cfn_lint"), "@rules_dx//core/quality/tools/python:cfn_lint"),
         expect_equal("each python platform gets one config_setting", _declared(python_build, "python_linux_x86_64"), ["config_setting"]),
@@ -178,8 +178,7 @@ def _checks():
         expect_equal("a pinned python tool is unavailable elsewhere", _actual(python_targets, "python_tool_yamllint")["//conditions:default"], ":python_tool_yamllint_unavailable"),
         expect_equal("the unavailable stub names the tool", (python_targets["python_tool_ansible_lint_tool_unavailable"].kind, python_targets["python_tool_ansible_lint_tool_unavailable"].kwargs["tool"]), ("dx_unavailable_tool", "ansible_lint")),
         expect_equal("an unpinned bundle declares no unavailable stub", _of_kind(python_unpinned_targets, "dx_unavailable_tool"), []),
-        expect_equal("a linux launcher is a shell script", python_targets["python_tool_sqlfluff_linux_x86_64"].kwargs["launcher"], "bin/sqlfluff"),
-        expect_equal("a windows launcher is a cmd script", python_targets["python_tool_sqlfluff_windows_x86_64"].kwargs["launcher"], "bin/sqlfluff.cmd"),
+        expect_equal("a python tool runs its launcher's main script on every host", [python_targets["python_tool_ansible_lint_tool_linux_x86_64"].kwargs["main"], python_targets["python_tool_sqlfluff_windows_x86_64"].kwargs["main"]], ["site-packages/ansible_lint_main.py", "site-packages/sqlfluff_main.py"]),
         expect_false("a tool unreleased for a platform has no archive tool there", "python_tool_ansible_lint_tool_windows_aarch64" in python_targets),
         expect_equal("a tool released for a platform serves its archive", _actual(python_targets, "python_tool_yamllint")[":python_windows_aarch64"], ":python_tool_yamllint_windows_aarch64"),
         expect_equal("an asset override pins one python tool for its platform", [(a.repo, a.url) for a in python_mirror], [("dx_yamllint_prebuilt_macos_aarch64", "https://mirror/dx")]),
@@ -347,6 +346,8 @@ def _hub_checks():
     rooted_with_asset = plan_root([_mod("rules_dx", True, assets = [_tag()])], tools = _EVERY_TOOL)
     rooted_downloads = {a.repo: a.url for a in rooted.downloads}
     rooted_jars = {j.repo: j.url for j in rooted.jars}
+    overridden = _hub([_mod("app", True, assets = [_tag()]), _mod("rules_dx", False)])
+    dx_assets = ["dx-linux-arm64", "dx-linux-x86_64", "dx-macos-arm64", "dx-macos-x86_64", "dx-windows-arm64", "dx-windows-x86_64"]
     return [
         expect_true("a consumer of filled pins downloads every tool", "dx_prebuilt_linux_x86_64" in _repos(consumer) and "dx_topiary_prebuilt_linux_x86_64" in _repos(consumer) and "dx_prebuilt_javac_check" in _repos(consumer)),
         expect_equal("a consumer takes no prebuilt tool from the version release", _prebuilt_repos(consumer_unpinned), []),
@@ -357,6 +358,9 @@ def _hub_checks():
         expect_equal("a prebuilt jar downloads from its own release", rooted_jars["dx_prebuilt_maven_resolver"], "https://github.com/devhusdk/rules_dx/releases/download/maven_resolver-1a2b/dx-maven-resolver-any.jar"),
         expect_equal("rules_dx as root aliases the source dx", _actual(build_targets(rooted.files["BUILD.bazel"]), "dx"), "@rules_dx//cli/cli:dx"),
         expect_equal("rules_dx as root ignores its own asset tags", rooted_with_asset.overrides, {}),
+        expect_equal("a consumer's lock pins the dx binary of every platform", consumer.facts, {"1.2.3": {asset: _HASH for asset in dx_assets}}),
+        expect_equal("a consumer's lock leaves out a dx binary its root module replaces", overridden.facts, {"1.2.3": {asset: _HASH for asset in dx_assets if asset != "dx-linux-x86_64"}}),
+        expect_equal("the lock of rules_dx as root pins no dx binary", rooted.facts, {}),
         expect_equal("rules_dx as root drops every release pin", release_pins(_plan([_mod("rules_dx", True)]), _EVERY_PIN), {}),
     ] + _source_mode_checks(consumer, DEV_SOURCE_FALLBACK["kcov"]) + _source_mode_checks(rooted, TOOLS["kcov"].source) + _prebuilt_file_checks()
 

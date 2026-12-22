@@ -1,9 +1,9 @@
 use super::{
-    NO_ADVISORIES, assert_unassessed, clean_runner, consumer_harness, findings, manifest_of,
-    package_licenses, results_complete, run_with,
+    NO_ADVISORIES, assert_unassessed, clean_runner, consumer_harness, error_event, findings,
+    manifest_of, package_licenses, results_complete, run_with, uv_module,
 };
 use crate::audit_live_tests::{AuditRunner, seed_yanked, write_advisory};
-use crate::test_support::{Harness, LAST_EVENT, encode_bep, write_bep_artifact};
+use crate::test_support::{Harness, LAST_EVENT, UV_LOCK, encode_bep, write_bep_artifact};
 use dx_adopt::dependency_sets::Ecosystem;
 use std::fs;
 
@@ -14,6 +14,14 @@ const SMALLVEC_ADVISORY: &str = r#"[{
         "affected": [{
             "package": {"ecosystem": "crates.io", "name": "smallvec"},
             "ranges": [{"type": "SEMVER", "events": [{"introduced": "1.6.0"}, {"fixed": "1.6.1"}]}]
+        }]
+    }]"#;
+const ANYIO_ADVISORY: &str = r#"[{
+        "id": "PYSEC-2026-0001",
+        "modified": "2026-09-18T00:00:00Z",
+        "affected": [{
+            "package": {"ecosystem": "PyPI", "name": "anyio"},
+            "ranges": [{"type": "ECOSYSTEM", "events": [{"introduced": "0"}, {"fixed": "4.1.0"}]}]
         }]
     }]"#;
 
@@ -63,6 +71,46 @@ fn consumer_cargo_set_reads_only_its_cargo_lock_and_the_cargo_snapshot() {
         run_with(&["security", "--output=json", "crates"], &runner, &harness);
     assert_eq!(code_10, 0i32, "{out_10}{err_8}");
     assert_eq!(findings(&out_10), [], "{out_10}");
+}
+
+#[test]
+fn consumer_audit_reports_a_broken_cargo_manifest_and_checks_every_lock() {
+    let harness = cargo_harness("cargo-broken-manifest");
+    harness.write_source(
+        "MODULE.bazel",
+        &format!("{}{}", cargo_module(), uv_module()),
+    );
+    for dir in ["apps/frontend", "services/worker"] {
+        harness.write_source(&format!("{dir}/{}", Ecosystem::Uv.lockfile()), UV_LOCK);
+    }
+    let manifest = format!("apps/rs/{}", manifest_of(Ecosystem::Cargo));
+    harness.write_source(&manifest, "[workspace\n");
+    write_advisory(&harness, "cargo", SMALLVEC_ADVISORY);
+    write_advisory(&harness, "pypi", ANYIO_ADVISORY);
+    let runner = clean_runner();
+    let assert_reported = |code: i32, out: &str, err: &str| {
+        assert_eq!(code, 1i32, "{out}{err}");
+        assert!(error_event(out).1.contains(&manifest), "{out}");
+        assert!(!results_complete(out), "{out}");
+    };
+    let (code, out, err) = run_with(&["security", "--output=json"], &runner, &harness);
+    assert_reported(code, &out, &err);
+    let mut found: Vec<String> = findings(&out).into_iter().map(|(rule, _)| rule).collect();
+    found.sort();
+    found.dedup();
+    assert_eq!(
+        found,
+        ["vuln/PYSEC-2026-0001", "vuln/RUSTSEC-2021-0003"],
+        "{out}"
+    );
+    let (license_code, licenses, license_err) =
+        run_with(&["license", "--output=json"], &runner, &harness);
+    assert_reported(license_code, &licenses, &license_err);
+    let packages: Vec<String> = package_licenses(&licenses)
+        .into_iter()
+        .map(|(name, _)| name)
+        .collect();
+    assert_eq!(packages, ["smallvec", "anyio"], "{licenses}");
 }
 
 #[test]

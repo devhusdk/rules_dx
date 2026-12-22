@@ -1,10 +1,11 @@
 """Default label of each quality tool label_flag in //config."""
 
-visibility(["//cli/generate", "//core/quality", "//core/quality/testdata", "//rego/private"])
+visibility(["//core/quality", "//core/quality/testdata", "//core/testing", "//rego/private"])
 
 TOOL_DEFAULTS = {
     "tool_actionlint": "@dx_tools//:actionlint",
     "tool_ansible_lint": "@dx_prebuilt//:python_tool_ansible_lint_tool",
+    "tool_asciidoctor": ":no_asciidoctor",
     "tool_ast_grep": "@dx_tools//:ast_grep",
     "tool_avro": "//java/private/quality/tools:avro_tools",
     "tool_bicep": "@dx_tools//:bicep",
@@ -93,6 +94,7 @@ TOOL_DEFAULTS = {
     "tool_stylua": "@dx_tools//:stylua",
     "tool_swift_format": ":no_swift_format",
     "tool_swift_lint": ":no_swift_lint",
+    "tool_swiftlint": "@dx_tools//:swiftlint",
     "tool_taplo": "@dx_tools//:taplo",
     "tool_terraform": "@dx_tools//:terraform",
     "tool_tflint": "@dx_tools//:tflint",

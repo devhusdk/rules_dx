@@ -11,7 +11,6 @@ use core::time::Duration;
 use dx_cli::after_first_line::AfterFirstLine;
 use dx_cli::exec;
 use dx_cli::exec::AUDIT_TODAY_ENV;
-use dx_cli::exec::preset_sync;
 use dx_cli::portable_git;
 use dx_cli::shim_flags;
 use dx_cli::state_loss_output::StateLossOutput;
@@ -314,12 +313,9 @@ fn run_as_tool() -> Option<i32> {
         Tool::AndroidOps => i32::from(dx_android_ops::run(&lossy(args))),
         #[cfg(not(windows))]
         Tool::AppleOps => i32::from(dx_apple_ops::run(&lossy(args))),
-        #[cfg(not(windows))]
         Tool::AppimagePacker => i32::from(appimage_packer::run(&lossy(args))),
-        #[cfg(not(windows))]
-        Tool::AppimageFile => i32::from(appimage_packer::refuse_file()),
         #[cfg(windows)]
-        Tool::AppleOps | Tool::AppimagePacker | Tool::AppimageFile => return None,
+        Tool::AppleOps => return None,
         Tool::QtRustBridge => qt_rust_bridge::run_process(&lossy(args)),
         Tool::BeamExtract => dx_docs_beam_extract::run_process(&lossy(args)),
         Tool::CcExtract => dx_docs_cc_extract::run_process(&lossy(args)),
@@ -669,7 +665,7 @@ fn run() -> i32 {
         write_stderr(&mut err, format_args!("{warning}\n"));
     }
     let tree = exec::source_tree(&invocation, &workspace);
-    preset_sync::sync_preset(&invocation, &tree, &mut err);
+    dx_exec_preset::sync_preset(&invocation, &tree, &mut err);
     plan::set_rust_settings(&workspace);
     if let Some(notice) = first_run::first_run_notice(&invocation, &workspace, &env_get) {
         write_stderr(&mut err, format_args!("{notice}\n"));

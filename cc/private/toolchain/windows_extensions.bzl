@@ -35,7 +35,7 @@ def _host_tools(mctx):
 def _cc_windows_impl(mctx):
     hosts = _host_tools(mctx)
     msvc_runtime = msvc_runtime_repository(mctx, RUNTIME_NAME, _tag(mctx, "msvc_runtime"), hosts, Label(ACCEPTED_LABEL))
-    msvc_asan_repository(mctx, ASAN_NAME, _tag(mctx, "msvc_runtime"), Label(ACCEPTED_LABEL))
+    msvc_asan_repository(mctx, ASAN_NAME, _tag(mctx, "msvc_runtime"), ["x64"], Label(ACCEPTED_LABEL))
     windows_sdk = windows_sdk_repository(mctx, SDK_NAME, _tag(mctx, "windows_sdk"), hosts)
     if not msvc_runtime.reproducible:
         fail("cc_windows.msvc_runtime needs pins or visual_studio_installer_manifest_url with visual_studio_installer_manifest_integrity")

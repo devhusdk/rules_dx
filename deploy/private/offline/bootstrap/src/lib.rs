@@ -21,7 +21,7 @@ use std::fs;
 pub enum BootstrapError {
     #[error("advisory data holds something that is not a file or dir: {}", .0.display())]
     AdvisoryEntry(PathBuf),
-    #[error("advisory dir must be a .dx/local/advisory/YYYY-MM-DD day: {0}")]
+    #[error("advisory dir must be a .cache/dx/advisory/YYYY-MM-DD day: {0}")]
     AdvisoryNotADay(String),
     #[error("advisory dir does not exist: {0}")]
     AdvisoryNotFound(String),

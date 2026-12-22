@@ -1,5 +1,5 @@
 {
   "binary": "bazel-bin/cli/cli/dx",
-  "flags": ".dx/local/shim_flags.json",
+  "flags": ".cache/dx/shim_flags.json",
   "target": "//cli/cli:dx"
 }

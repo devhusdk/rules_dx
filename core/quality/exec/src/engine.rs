@@ -26,6 +26,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 
 pub(crate) const TIMEOUT: Duration = spawn::TIMEOUT;
+const NAMED_FILES: usize = 10;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
@@ -678,9 +679,9 @@ impl Engine<'_> {
         }
         let hosted = self
             .host
-            .map(|host| host.call(&os_argv))
+            .map(|host| host.call(&os_argv, self.timeout))
             .transpose()
-            .map_err(|err| failed(tool, format!("host: {err}")))?
+            .map_err(|err| failed(tool, format!("host: {err}{}", on_files(root, files))))?
             .flatten();
         let out = match hosted {
             Some(out) => out,
@@ -953,6 +954,25 @@ fn printed(out: &Output) -> String {
 
 fn failed(tool: &str, detail: impl fmt::Display) -> ExecError {
     ExecError(format!("{tool}: {detail}"))
+}
+
+fn on_files(root: &str, files: &[String]) -> String {
+    let named: Vec<String> = files
+        .iter()
+        .take(NAMED_FILES)
+        .map(|file| {
+            let path = Path::new(file);
+            path.strip_prefix(root)
+                .unwrap_or(path)
+                .display()
+                .to_string()
+        })
+        .collect();
+    match files.len() - named.len() {
+        0 if named.is_empty() => String::new(),
+        0 => format!(" on {}", named.join(", ")),
+        more => format!(" on {} and {more} more", named.join(", ")),
+    }
 }
 
 fn real_roots(

@@ -266,6 +266,27 @@ FILE_FAMILY_CASES = [
         platforms = ["linux_x86_64"],
     ),
     matrix_case(
+        name = "matrix_asciidoctor_lint_pass",
+        capability = "lint",
+        tool = "asciidoctor",
+        binary = "//javascript/private/quality/bin:asciidoctor",
+        source_class = "asciidoc",
+        generated = {
+            "matrix/asciidoctor_clean.adoc": "= Title\n\ninclude::missing.adoc[]\n\nSee {undefined} and <<nowhere>>.\n",
+        },
+    ),
+    matrix_case(
+        name = "matrix_asciidoctor_lint_multi",
+        capability = "lint",
+        tool = "asciidoctor",
+        binary = "//javascript/private/quality/bin:asciidoctor",
+        source_class = "asciidoc",
+        generated = {
+            "matrix/asciidoctor_multi/clean.adoc": "= Title\n\nA clean paragraph.\n",
+            "matrix/asciidoctor_multi/dirty.adoc": "= Title\n\n== One\n\n==== Three\n\n|===\n|a |b\n\n|c\n|===\n\n----\nopen\n",
+        },
+    ),
+    matrix_case(
         name = "matrix_typst_lint_pass",
         capability = "lint",
         tool = "tinymist",
@@ -1829,7 +1850,7 @@ FILE_FAMILY_CASES = [
         binary = "//perl/private/tools:perlcritic",
         source_class = "perl",
         generated = {
-            "matrix/perlcritic_clean.pl": "package main;\nuse strict;\nuse warnings;\nprint \"hello\\n\";\n1;\n",
+            "matrix/perlcritic_clean.pl": "package main;\nuse strict;\nuse warnings FATAL => 'all';\nprint \"hello\\n\";\n1;\n",
         },
         tool_env = ["perlcritic=RUNFILES_DIR=$TEST_SRCDIR"],
     ),
@@ -1851,7 +1872,20 @@ FILE_FAMILY_CASES = [
         binary = "//perl/private/tools:perlcritic",
         source_class = "perl",
         generated = {
-            "matrix/perlcritic_profile.pl": "package main;\nuse strict;\nuse warnings;\nour $VERSION = '1.0';\n\nsub run {\n    my $unused;\n    unlink q{x};\n    return 42;\n}\n\n1;\n",
+            "matrix/perlcritic_profile.pl": "package main;\nuse strict;\nuse warnings FATAL => 'all';\nour $VERSION = '1.0';\n\nsub run {\n    my $unused;\n    unlink q{x};\n    return 42;\n}\n\n1;\n",
+        },
+        platforms = ["linux_x86_64"],
+        config = "//core/quality/configs/perlcritic:config.perlcriticrc",
+        tool_env = ["perlcritic=RUNFILES_DIR=$TEST_SRCDIR"],
+    ),
+    matrix_case(
+        name = "matrix_perl_lint_guards",
+        capability = "lint",
+        tool = "perlcritic",
+        binary = "//perl/private/tools:perlcritic",
+        source_class = "perl",
+        generated = {
+            "matrix/perlcritic_guards.pl": "package main;\nuse strict;\nuse warnings;\nour $VERSION = '1.0';\n\nsub run {\n    my $n = 42;   ## no critic (ProhibitMagicNumbers)\n    return $n;\n}\n\n1;\n",
         },
         platforms = ["linux_x86_64"],
         config = "//core/quality/configs/perlcritic:config.perlcriticrc",
@@ -1908,6 +1942,17 @@ FILE_FAMILY_CASES = [
         config = "//core/quality/configs/swift_lint:config.json",
     ),
     matrix_case(
+        name = "matrix_swiftlint_lint_profile",
+        capability = "lint",
+        tool = "swiftlint",
+        binary = "@dx_tools//:swiftlint",
+        source_class = "swift",
+        generated = {
+            "matrix/swift_profile_swiftlint.swift": "func tuned(_ clef: String, _ pitch: Int) -> Bool {\n  return clef == \"𝄞\" && pitch == pitch\n}\n",
+        },
+        config = "//core/quality/configs/swiftlint:config.yml",
+    ),
+    matrix_case(
         name = "matrix_swift_format_profile",
         capability = "format",
         tool = "swift_format",
@@ -1950,7 +1995,7 @@ FILE_FAMILY_CASES = [
         generated = {
             "matrix/phpcs_clean.php": "<?php\n\ndeclare(strict_types=1);\n\nnamespace Dx\\Math;\n\nfinal class Calc\n{\n    public function add(int $a, int $b): int\n    {\n        return $a + $b;\n    }\n}\n",
         },
-        platforms = ["linux_x86_64", "linux_arm64", "macos_arm64", "windows_x86_64"],
+        platforms = ["linux_x86_64", "linux_arm64", "macos_arm64", "windows_x86_64", "windows_arm64"],
     ),
     matrix_case(
         name = "matrix_php_lint_fail",
@@ -1961,7 +2006,7 @@ FILE_FAMILY_CASES = [
         generated = {
             "matrix/phpcs_dirty.php": "<?php\nnamespace Dx\\Math;\nfinal class Calc {\n    public function add($a,$b,$c){ return $a+$b; }\n}\n",
         },
-        platforms = ["linux_x86_64", "linux_arm64", "macos_arm64", "windows_x86_64"],
+        platforms = ["linux_x86_64", "linux_arm64", "macos_arm64", "windows_x86_64", "windows_arm64"],
     ),
     matrix_case(
         name = "matrix_php_typecheck_pass",
@@ -1972,7 +2017,7 @@ FILE_FAMILY_CASES = [
         generated = {
             "matrix/phpstan_clean.php": "<?php\ndeclare(strict_types=1);\n\nnamespace Dx\\Math;\n\nfinal class Calc\n{\n    public function add(int $a, int $b): int\n    {\n        return $a + $b;\n    }\n}\n",
         },
-        platforms = ["linux_x86_64", "linux_arm64", "macos_arm64", "windows_x86_64"],
+        platforms = ["linux_x86_64", "linux_arm64", "macos_arm64", "windows_x86_64", "windows_arm64"],
         config_tools = ["phpstan"],
         config_files = [":phpstan_root.neon"],
         staged_siblings = {"//core/quality/configs:all": "core/quality/configs/:.dx/config/"},
@@ -1992,7 +2037,7 @@ FILE_FAMILY_CASES = [
         generated = {
             "matrix/phpstan_dirty.php": "<?php\ndeclare(strict_types=1);\n\nnamespace Dx\\Math;\n\nfinal class Calc\n{\n    public function add(int $a, int $b): string\n    {\n        return $a + $b;\n    }\n}\n",
         },
-        platforms = ["linux_x86_64", "linux_arm64", "macos_arm64", "windows_x86_64"],
+        platforms = ["linux_x86_64", "linux_arm64", "macos_arm64", "windows_x86_64", "windows_arm64"],
         config_tools = ["phpstan"],
         config_files = [":phpstan_root.neon"],
         staged_siblings = {"//core/quality/configs:all": "core/quality/configs/:.dx/config/"},
@@ -2012,7 +2057,7 @@ FILE_FAMILY_CASES = [
         generated = {
             "matrix/phpcs_profile_strict.php": "<?php\n\ndeclare(strict_types=1);\n\nnamespace Dx\\Math;\n\nfinal class Calc\n{\n    public function add(int $a, int $b): int\n    {\n        return $a;\n    }\n}\n",
         },
-        platforms = ["linux_x86_64", "linux_arm64", "macos_arm64", "windows_x86_64"],
+        platforms = ["linux_x86_64", "linux_arm64", "macos_arm64", "windows_x86_64", "windows_arm64"],
         config = "//core/quality/configs/phpcs:config.xml",
     ),
     matrix_case(

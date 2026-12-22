@@ -13,6 +13,9 @@ const FORTITUDE_CHECK_TAIL: &[&str] = &[
 
 const DSCANNER_CHECK_ARGS: &[&str] = &["--styleCheck", "--errorFormat", DSCANNER_FORMAT];
 
+const ASCIIDOCTOR_CHECK_ARGS: &[&str] =
+    &["--out-file=-", "--failure-level=WARN", "--safe-mode=secure"];
+
 const TOPIARY_FIX_ARGS: &[&str] = &["--write"];
 
 const XML_CHECK_ARGS: &[&str] = &["quality_xml"];
@@ -32,6 +35,16 @@ const TYPSTYLE_FIX_ARGS: &[&str] = &["-i"];
 const LATEXINDENT_CHECK_ARGS: &[&str] = &["-k"];
 
 const LATEXINDENT_FIX_ARGS: &[&str] = &["-w"];
+
+const SWIFTLINT_ARGS: &[&str] = &[
+    "lint",
+    "--strict",
+    "--quiet",
+    "--no-cache",
+    "--disable-sourcekit",
+    "--reporter",
+    "json",
+];
 
 const ZIG_AST_CHECK_ARGS: &[&str] = &["ast-check", "--color", "off"];
 
@@ -179,6 +192,11 @@ pub fn tinymist_lint(binary: &Path, root: &Path, file: &Path) -> Invocation {
 }
 
 #[must_use]
+pub fn asciidoctor_check(binary: &Path, files: &[&Path]) -> Invocation {
+    fixed(binary, ASCIIDOCTOR_CHECK_ARGS, files, "")
+}
+
+#[must_use]
 pub fn typstyle_check(binary: &Path, files: &[&Path]) -> Invocation {
     fixed(binary, TYPSTYLE_CHECK_ARGS, files, "")
 }
@@ -286,6 +304,11 @@ pub fn swift_lint(binary: &Path, files: &[&Path], config: Option<&Path>) -> Invo
         files,
         "",
     )
+}
+
+#[must_use]
+pub fn swiftlint(binary: &Path, files: &[&Path], config: Option<&Path>) -> Invocation {
+    optional_flag(binary, SWIFTLINT_ARGS, "--config", config, &[], files, "")
 }
 
 #[must_use]

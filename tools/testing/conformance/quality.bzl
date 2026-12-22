@@ -12,7 +12,7 @@ load("//core/quality:families/php.bzl", "real_php_lint_aspect")
 load("//core/quality:families/protobuf.bzl", "real_protobuf_format_aspect", "real_protobuf_lint_aspect")
 load("//core/quality:families/thrift.bzl", "real_thrift_lint_aspect")
 load("//core/quality/testdata:config_subject.bzl", "config_subject_rule")
-load("//d/private/quality:d.bzl", "real_d_format_aspect", "real_d_lint_aspect")
+load("//d/private/quality:d.bzl", "real_d_lint_aspect")
 load("//dart/private/quality:dart.bzl", "real_dart_format_aspect", "real_dart_lint_aspect")
 load("//dockerfile/private/quality:dockerfile.bzl", "real_dockerfile_lint_aspect")
 load("//dotnet/private/quality:dotnet.bzl", "real_dotnet_format_aspect", "real_dotnet_lint_aspect")
@@ -67,8 +67,6 @@ cloudformation_lint_subject = config_subject_rule([real_cloudformation_lint_aspe
 cmake_format_subject = config_subject_rule([real_cmake_format_aspect])
 
 cmake_lint_subject = config_subject_rule([real_cmake_lint_aspect])
-
-d_format_subject = config_subject_rule([real_d_format_aspect])
 
 d_lint_subject = config_subject_rule([real_d_lint_aspect])
 
@@ -211,7 +209,6 @@ QUALITY_SUBJECTS = {
         "lint": cmake_lint_subject,
     },
     "d": {
-        "format": d_format_subject,
         "lint": d_lint_subject,
     },
     "dart": {

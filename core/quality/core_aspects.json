@@ -559,8 +559,7 @@
         "audit": [],
         "format": [],
         "lint": [
-          "notebook_outputs",
-          "typos"
+          "notebook_outputs"
         ],
         "typecheck": []
       }

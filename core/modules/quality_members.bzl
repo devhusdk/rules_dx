@@ -21,7 +21,7 @@ QUALITY_MEMBERS = {
     "css": {"bzl": "@rules_dx//core/quality:families/core.bzl", "capabilities": ["format", "lint", "typecheck"]},
     "cuda": {"bzl": "@rules_dx//cc/private/quality:cc.bzl", "capabilities": ["format", "lint", "typecheck"]},
     "cue": {"bzl": "@rules_dx//core/quality:families/cue.bzl", "capabilities": ["format", "typecheck"]},
-    "d": {"bzl": "@rules_dx//d/private/quality:d.bzl", "capabilities": ["format", "lint", "typecheck"]},
+    "d": {"bzl": "@rules_dx//d/private/quality:d.bzl", "capabilities": ["lint", "typecheck"]},
     "dart": {"bzl": "@rules_dx//dart/private/quality:dart.bzl", "capabilities": ["format", "lint", "typecheck"]},
     "dockerfile": {"bzl": "@rules_dx//dockerfile/private/quality:dockerfile.bzl", "capabilities": ["lint"]},
     "docstrfmt": {"bzl": "@rules_dx//core/quality:families/core.bzl", "capabilities": ["format"], "member": "DOCSTRFMT_MEMBER"},

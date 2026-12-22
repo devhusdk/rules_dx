@@ -26,7 +26,7 @@ use dx_exec_core::failure::{Failure, report_failure};
 use dx_exec_core::notice_codes::CODE_IDE_REFRESH_FAILED;
 use dx_generate::tools_gen::TOOL_CONFIGS;
 use dx_merge::merge3::Merge3;
-use dx_module_bazel::ModuleFile;
+use dx_module_bazel::{ModuleFile, rules_dx_repo};
 use dx_process_core::capture;
 use dx_process_core::capture::Captured;
 use dx_process_core::capture::DEFAULT_TIMEOUT;
@@ -198,7 +198,8 @@ fn hand_off(
         }
     }
     let mut argv = invocation.bazel_head().argv("run");
-    argv.extend([dx_families::DX, "--", "upgrade", "--to", to, "--apply"].map(str::to_owned));
+    let label = dx_families::DX.replacen("rules_dx", &rules_dx_repo(workspace), 1);
+    argv.extend([label.as_str(), "--", "upgrade", "--to", to, "--apply"].map(str::to_owned));
     if is_json {
         argv.push("--output=json".to_owned());
     }
@@ -209,8 +210,7 @@ fn hand_off(
                 "upgrade refused: cannot start rules_dx {to} ({error}); rules_dx is at {to}"
             );
             let next = format!(
-                "fix the error above and run `bazel run {} -- upgrade --to {to} --apply`.",
-                dx_families::DX
+                "fix the error above and run `bazel run {label} -- upgrade --to {to} --apply`."
             );
             let failure = upgrade_failed(&message, ErrorKind::Infra.exit_code()).with_next(next);
             fail(invocation, out, err, &failure)
@@ -1246,6 +1246,29 @@ mod tests {
     }
 
     #[test]
+    fn a_dep_over_several_lines_moves_and_hands_off_under_its_repo_name() {
+        for (extra, repo) in [("", "rules_dx"), ("    repo_name = \"my_dx\",\n", "my_dx")] {
+            let (_scratch, root) = pinned("dx-adopt-upgrade-lines-", OLD);
+            let text = |version: &str| {
+                format!(
+                    "bazel_dep(\n    name = \"rules_dx\",\n    version = \"{version}\",\n{extra})\n"
+                )
+            };
+            fs::write(root.join("MODULE.bazel"), text(OLD)).expect("module");
+            let runner = Recorder::default();
+            let inv = invocation(&["upgrade", "--apply", "--to=2.0.0"]);
+            let (code, out, err) = run_with(&inv, &root, &runner);
+            assert_eq!(code, 0i32, "{out}{err}");
+            assert_eq!(module_text(&root), text("2.0.0"));
+            let calls = runner.calls.borrow();
+            assert!(
+                calls[1].contains(&format!("@{repo}//dx/launch:dx")),
+                "{calls:?}"
+            );
+        }
+    }
+
+    #[test]
     fn a_handoff_leaves_the_old_bases_for_the_new_version_to_merge() {
         let (_scratch, root) = synced("dx-adopt-upgrade-handoff-base-", "b.hs");
         let base = root.join(TYPOS_BASE);
@@ -1372,7 +1395,7 @@ mod tests {
         assert_eq!(code, 1i32, "{err}");
         refused(
             &err,
-            "deps.MODULE.bazel: the rules_dx bazel_dep must be in MODULE.bazel itself, not an included file; move it to one line in the root MODULE.bazel",
+            "deps.MODULE.bazel: the rules_dx bazel_dep must be in MODULE.bazel itself, not an included file; move it there",
         );
     }
 

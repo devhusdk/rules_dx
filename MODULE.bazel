@@ -651,6 +651,7 @@ single_version_override(
         "//patches/rules_android:public_bzl_library.patch",
         "//patches/rules_android:python_explicit_init.patch",
         "//patches/rules_android:r8_globals_deterministic.patch",
+        "//patches/rules_android:registered_toolchains_lazy.patch",
         "//patches/rules_android:zipper_genrules.patch",
     ],
     version = "0.8.2",
@@ -3665,9 +3666,7 @@ _android_ndk_toolchain_repo(
     cxx_runtime = "static",
 )
 
-register_toolchains(
-    "@android_ndk_toolchain//:all",
-)
+register_toolchains("//android/private/toolchain:all")
 
 avro_cc = use_extension("//avro:extensions.bzl", "avro_cc")
 use_repo(avro_cc, "dx_avro_cpp")

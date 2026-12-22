@@ -9,6 +9,7 @@ exports_files([
     "java8_dex_runfiles.patch",
     "jvm_no_initial_heap.patch",
     "r8_globals_deterministic.patch",
+    "registered_toolchains_lazy.patch",
     "zipper_genrules.patch",
 ])
 

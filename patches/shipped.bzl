@@ -275,6 +275,7 @@ SHIPPED = json.decode("""[
       "rules_android/public_bzl_library.patch",
       "rules_android/python_explicit_init.patch",
       "rules_android/r8_globals_deterministic.patch",
+      "rules_android/registered_toolchains_lazy.patch",
       "rules_android/zipper_genrules.patch"
     ],
     "version": "0.8.2"

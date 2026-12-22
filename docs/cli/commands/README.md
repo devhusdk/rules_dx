@@ -272,8 +272,8 @@ How it picks and runs dx:
 1. The version is `DX_VERSION` when set. Otherwise it is the version in the
    single one-line `bazel_dep(name = "rules_dx", version = "X")` in the
    nearest `MODULE.bazel` above your current directory. It must be plain
-   semver. With no `MODULE.bazel` and no `DX_VERSION`, the shim stops; run
-   `DX_VERSION=<v> dx init` to start a project.
+   semver. With no `MODULE.bazel` and no `DX_VERSION`, it is the shim's own
+   version, so `dx init` can start a project.
 2. The binary is `<cache>/bin/<version>/dx-<os>-<arch>` (`.exe` on Windows).
    A cached binary runs with no network access.
 3. A missing binary is downloaded from the GitHub release and checked against
@@ -295,8 +295,8 @@ Shim commands:
 
 - `dx shim version` prints `dx-shim <version>`.
 - `dx shim where` prints the dx version, where it came from (`DX_VERSION`,
-  `MODULE.bazel` or `bazel`), the binary path, and whether it is cached. It
-  never downloads.
+  `MODULE.bazel`, `dx-shim` or `bazel`), the binary path, and whether it is
+  cached. It never downloads.
 
 The dx binary itself rejects `shim` as a command name.
 

@@ -158,7 +158,7 @@ fn apply_files(
         writes
             .iter()
             .filter(|(_, dest, content)| {
-                outcome.is_ok() || fs::read(dest).is_ok_and(|found| found == content.as_bytes())
+                outcome.is_ok() || dx_atomic_fs::holds(dest, content.as_bytes())
             })
             .map(|(path, ..)| (*path).to_owned()),
     );

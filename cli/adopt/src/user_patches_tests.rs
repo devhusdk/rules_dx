@@ -1,6 +1,12 @@
 use super::*;
 use dx_test_scratch::{tempdir, write};
 
+fn applied(root: &Path, plan: &UserPatches) -> Vec<String> {
+    let mut wrote = Vec::new();
+    apply(root, plan, &mut wrote).expect("applied");
+    wrote
+}
+
 const CONSUMER: &str =
     "module(name = \"app\")\n\nbazel_dep(name = \"rules_dx\", version = \"1.0.0\")\n";
 
@@ -115,7 +121,7 @@ fn writes_the_include_and_the_patches_once() {
         "# Managed by dx generate; it rewrites this directory.\n\nexports_files([\"foo.fix.patch\"])\n"
     );
     assert_eq!(plan.edits[2].new, FOO.patches[0].text);
-    assert_eq!(apply(dir.path(), &plan).expect("applied"), paths(&plan));
+    assert_eq!(applied(dir.path(), &plan), paths(&plan));
     assert_eq!(
         plan_with(dir.path(), &[FOO]).expect("plan"),
         UserPatches::default()
@@ -175,7 +181,7 @@ fn removes_files_it_did_not_write() {
     write(dir.path(), "third_party/rules_dx/old.patch", "x\n").unwrap();
     let plan = plan_with(dir.path(), &[FOO]).expect("plan");
     assert_eq!(plan.removals, ["third_party/rules_dx/old.patch"]);
-    let wrote = apply(dir.path(), &plan).expect("applied");
+    let wrote = applied(dir.path(), &plan);
     assert_eq!(
         wrote.last().map(String::as_str),
         Some("removed:third_party/rules_dx/old.patch")
@@ -231,7 +237,7 @@ fn adds_its_patches_to_an_override_at_the_same_version() {
     );
     assert_eq!(module_text(&plan), want);
     assert!(!paths(&plan).contains(&INCLUDE), "{plan:?}");
-    assert_eq!(apply(dir.path(), &plan).expect("applied"), paths(&plan));
+    assert_eq!(applied(dir.path(), &plan), paths(&plan));
     assert_eq!(
         plan_with(dir.path(), &[FOO]).expect("plan"),
         UserPatches::default()
@@ -271,7 +277,7 @@ fn drops_the_include_patches_and_merged_labels_when_the_fix_ships() {
     let mine = "single_version_override(\n    module_name = \"foo\",\n    patch_strip = 1,\n    patches = [\"//third_party:mine.patch\"],\n    version = \"2.0.0\",\n)\n";
     let module = format!("{CONSUMER}\n{mine}");
     let (dir, plan) = plan_for(&module, &[FOO, GO]);
-    assert_eq!(apply(dir.path(), &plan).expect("applied"), paths(&plan));
+    assert_eq!(applied(dir.path(), &plan), paths(&plan));
     assert_eq!(
         module_text(&plan),
         format!(
@@ -289,7 +295,7 @@ fn drops_the_include_patches_and_merged_labels_when_the_fix_ships() {
             "third_party/rules_dx/rules_go.root_sdk_toolchains.patch",
         ]
     );
-    let _wrote = apply(dir.path(), &plan_4).expect("applied");
+    let _wrote = applied(dir.path(), &plan_4);
     assert_eq!(
         fs::read_to_string(dir.path().join(MODULE_FILE)).expect("module"),
         module
@@ -559,4 +565,28 @@ fn gives_no_runtimes_tag_for_an_override_the_consumer_writes() {
             .str_list("patches"),
         labels(&LLVM)
     );
+}
+
+#[test]
+fn a_failed_removal_keeps_what_was_done_before_it() {
+    let dir = tempdir("dx-user-patches-partial-");
+    write(dir.path(), "old.patch", "old\n").unwrap();
+    let plan = UserPatches {
+        edits: vec![ModuleEdit {
+            new: "new\n".to_owned(),
+            old: String::new(),
+            path: "new.patch".to_owned(),
+        }],
+        notes: Vec::new(),
+        removals: ["old.patch", "gone.patch", "later.patch"]
+            .map(str::to_owned)
+            .to_vec(),
+    };
+    let mut wrote = Vec::new();
+    let error = apply(dir.path(), &plan, &mut wrote).expect_err("gone.patch does not exist");
+    assert!(
+        matches!(&error, AdoptError::WriteFile { path, .. } if path == "gone.patch"),
+        "{error:?}"
+    );
+    assert_eq!(wrote, ["new.patch", "removed:old.patch"]);
 }

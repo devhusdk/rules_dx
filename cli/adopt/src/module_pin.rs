@@ -396,7 +396,7 @@ mod tests {
     }
 
     #[test]
-    fn several_edits_land_together_or_not_at_all() {
+    fn several_edits_are_written_and_a_refused_one_stops_all_before_the_first_write() {
         let edit = |path: &str, old: &str| ModuleEdit {
             new: "new\n".to_owned(),
             old: old.to_owned(),

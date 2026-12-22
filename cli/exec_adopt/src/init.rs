@@ -205,7 +205,8 @@ fn write_user_patches(
     notes: &mut Vec<String>,
 ) -> Result<(), AdoptError> {
     let plan = dx_adopt::plan_user_patches(root)?;
-    let wrote = dx_adopt::user_patches::apply(root, &plan)?;
+    let mut wrote = Vec::new();
+    let patched = dx_adopt::user_patches::apply(root, &plan, &mut wrote);
     notes.extend(plan.notes);
     for path in wrote {
         let entry = init_files::prefix_entry(prefix, &path);
@@ -213,7 +214,7 @@ fn write_user_patches(
             applied.wrote.push(entry);
         }
     }
-    Ok(())
+    patched
 }
 
 fn prefixed(prefix: &str, paths: Vec<String>) -> impl Iterator<Item = String> + '_ {
@@ -1721,27 +1722,95 @@ mod tests {
         assert_eq!(tree(&root), before);
     }
 
-    #[test]
-    fn a_failed_apply_claims_no_unwritten_file_and_a_retry_finishes_it() {
-        let inv = invocation(&["init", "--apply"]);
-        let clean = dx_test_scratch::tempdir("dx-adopt-init-unbroken-");
-        assert_eq!(run(&inv, clean.path()).0, 0i32);
+    fn assert_a_failed_apply_lists_its_changes_and_a_retry_finishes(
+        strays: &[&str],
+        block: &dyn Fn(&Path),
+        clear: &dyn Fn(&Path),
+        message: &str,
+        exit: i32,
+    ) {
+        let inv = invocation(&["init", "--apply", "--agents=claude,codex"]);
+        let unbroken = dx_test_scratch::tempdir("dx-adopt-init-unbroken-");
+        assert_eq!(run(&inv, unbroken.path()).0, 0i32);
         let scratch = dx_test_scratch::tempdir("dx-adopt-init-broken-");
         let root = scratch.path();
-        let in_the_way = root.join(".bazelignore");
-        fs::create_dir_all(&in_the_way).expect("directory in the way");
+        for stray in strays {
+            dx_testing::write(&root.join(stray), "stray\n");
+        }
+        block(root);
         let (failed, out, err) = run(&inv, root);
-        assert_eq!(failed, ErrorKind::Infra.exit_code(), "{err}");
+        assert_eq!(failed, exit, "{message}: {err}");
         let diagnostics = stderr_diagnostics(&err);
-        assert_eq!(diagnostics.len(), 1, "{err}");
-        assert_eq!(diagnostics[0].0, "init_failed", "{err}");
-        assert!(diagnostics[0].1.contains(".bazelignore"), "{err}");
-        let on_disk: Vec<String> = tree(root).into_iter().map(|(path, _)| path).collect();
-        assert_eq!(wrote(&out), on_disk, "{err}");
-        fs::remove_dir(&in_the_way).expect("clear the way");
+        assert_eq!(diagnostics.len(), 1, "{message}: {err}");
+        assert_eq!(diagnostics[0].0, "init_failed", "{message}: {err}");
+        assert!(diagnostics[0].1.contains(message), "{message}: {err}");
+        let lock = dx_path::state::sync_lock_path(root);
+        let written: BTreeSet<String> = tree(root)
+            .into_iter()
+            .map(|(path, _)| path)
+            .filter(|path| !strays.contains(&path.as_str()) && root.join(path) != lock)
+            .collect();
+        let claimed: BTreeSet<String> = wrote(&out).into_iter().map(str::to_owned).collect();
+        assert_eq!(claimed, written, "{message}: {err}");
+        let removed: Vec<&str> = out
+            .lines()
+            .filter_map(|line| line.strip_prefix("removed "))
+            .collect();
+        let gone: Vec<&str> = strays
+            .iter()
+            .copied()
+            .filter(|stray| !root.join(stray).exists())
+            .collect();
+        assert_eq!(removed, gone, "{message}: {err}");
+        clear(root);
         let (retried, _, retry_err) = run(&inv, root);
-        assert_eq!(retried, 0i32, "{retry_err}");
-        assert_eq!(tree(root), tree(clean.path()));
+        assert_eq!(retried, 0i32, "{message}: {retry_err}");
+        assert_eq!(tree(root), tree(unbroken.path()), "{message}");
+    }
+
+    #[test]
+    fn an_apply_that_fails_before_the_first_write_claims_nothing() {
+        assert_a_failed_apply_lists_its_changes_and_a_retry_finishes(
+            &[],
+            &|root| fs::create_dir_all(root.join(".bazelignore")).expect("directory in the way"),
+            &|root| fs::remove_dir(root.join(".bazelignore")).expect("clear the way"),
+            ".bazelignore",
+            ErrorKind::Infra.exit_code(),
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn an_apply_that_fails_after_some_writes_lists_them() {
+        use std::os::unix::fs::PermissionsExt as _;
+
+        let lock = |dir: &Path, mode: u32| {
+            fs::create_dir_all(dir).expect("directory");
+            fs::set_permissions(dir, fs::Permissions::from_mode(mode)).expect("chmod");
+        };
+        dx_test_scratch::obey_permissions();
+        for (dir, strays, message, exit) in [
+            (
+                ".codex",
+                &[][..],
+                "Permission denied",
+                ErrorKind::Infra.exit_code(),
+            ),
+            (
+                ".cache/dx/config/stray",
+                &[".dx/stray", ".cache/dx/config/stray/old"][..],
+                ".cache/dx/config/stray/old",
+                1i32,
+            ),
+        ] {
+            assert_a_failed_apply_lists_its_changes_and_a_retry_finishes(
+                strays,
+                &|root| lock(&root.join(dir), 0o500),
+                &|root| lock(&root.join(dir), 0o755),
+                message,
+                exit,
+            );
+        }
     }
 
     #[test]

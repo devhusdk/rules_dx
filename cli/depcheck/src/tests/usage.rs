@@ -6,6 +6,7 @@ use crate::{
 use dx_ecosystems::Language;
 use dx_error::DxError;
 use dx_error::ErrorKind;
+use std::collections::HashSet;
 use std::fs;
 use std::path::Path;
 
@@ -107,6 +108,7 @@ fn assert_unreadable_sources(error: DepcheckError, path: &Path) {
 
 #[test]
 fn a_test_file_is_told_from_a_source_in_every_ecosystem() {
+    let mut untested: HashSet<Language> = Language::ALL.into_iter().collect();
     for (eco, tests, sources) in [
         (
             Language::Rust,
@@ -142,6 +144,21 @@ fn a_test_file_is_told_from_a_source_in_every_ecosystem() {
             vec!["src/A.cs"],
         ),
         (
+            Language::Kotlin,
+            vec!["ATest.kt", "src/Test/A.kt", "tests/A.kt"],
+            vec!["src/main/A.kt", "src/latest/A.kt"],
+        ),
+        (
+            Language::Scala,
+            vec!["ATest.scala", "src/Test/A.scala", "tests/A.scala"],
+            vec!["src/main/A.scala", "src/latest/A.scala"],
+        ),
+        (
+            Language::Fsharp,
+            vec!["ATests.fs", "Test/A.fs", "tests/A.fs"],
+            vec!["src/A.fs"],
+        ),
+        (
             Language::Cc,
             vec!["a_Test.cc", "Test/a.cc", "tests/a.cc"],
             vec!["src/a.cc"],
@@ -150,6 +167,11 @@ fn a_test_file_is_told_from_a_source_in_every_ecosystem() {
             Language::Js,
             vec!["a.test.js", "a.test.ts", "__tests__/a.js", "tests/a.js"],
             vec!["a.js", "test.js"],
+        ),
+        (
+            Language::Ts,
+            vec!["a.test.ts", "a.test.js", "__tests__/a.ts", "tests/a.ts"],
+            vec!["a.ts", "test.ts", "contests/a.ts"],
         ),
         (
             Language::Dart,
@@ -180,6 +202,11 @@ fn a_test_file_is_told_from_a_source_in_every_ecosystem() {
             Language::Fortran,
             vec!["a_test.f90", "test/a.f90", "tests/a.f90"],
             vec!["src/a.f90"],
+        ),
+        (
+            Language::Dlang,
+            vec!["a_test.d", "test/a.d", "tests/a.d"],
+            vec!["source/a.d", "source/latest/a.d"],
         ),
         (
             Language::Haskell,
@@ -213,6 +240,11 @@ fn a_test_file_is_told_from_a_source_in_every_ecosystem() {
             vec!["bin/dune"],
         ),
         (
+            Language::Ansible,
+            vec!["test/play.yml", "tests/play.yml"],
+            vec!["roles/a/tasks/main.yml"],
+        ),
+        (
             Language::Perl,
             vec!["a.t", "t/A.pm", "xt/A.pm"],
             vec!["lib/A.pm"],
@@ -233,7 +265,9 @@ fn a_test_file_is_told_from_a_source_in_every_ecosystem() {
                 assert_eq!(is_test_file(eco, Path::new(path)), want, "{eco:?} {path}");
             }
         }
+        let _first = untested.remove(&eco);
     }
+    assert_eq!(untested, HashSet::new());
 }
 
 #[test]

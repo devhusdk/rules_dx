@@ -81,23 +81,26 @@ mod tests {
     fn ignores_wrong_signature_and_short_tags() {
         let temp = dx_test_scratch::tempdir("dx-worktree-cache-");
         let local = state::local_dir(temp.path());
-        let elsewhere = temp.path().join("elsewhere");
-        tag(&elsewhere);
         for (name, text) in [
             ("a", "Signature: 00000000000000000000000000000000\n"),
             ("b", "Sig"),
         ] {
             let _tag = dx_testing::write_at(&local.join(name), TAG_NAME, text);
         }
-        for (name, target) in [
-            ("c", elsewhere.join(TAG_NAME)),
-            ("d", elsewhere.join("gone")),
-        ] {
+        assert_eq!(slot_caches(temp.path()), Vec::<PathBuf>::new());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn ignores_a_tag_that_is_a_symlink() {
+        let temp = dx_test_scratch::tempdir("dx-worktree-cache-");
+        let local = state::local_dir(temp.path());
+        let elsewhere = temp.path().join("elsewhere");
+        tag(&elsewhere);
+        for (name, target) in [("valid", TAG_NAME), ("dangling", "gone")] {
             fs::create_dir_all(local.join(name)).unwrap();
-            #[cfg(unix)]
-            std::os::unix::fs::symlink(target, local.join(name).join(TAG_NAME)).unwrap();
-            #[cfg(not(unix))]
-            drop(target);
+            std::os::unix::fs::symlink(elsewhere.join(target), local.join(name).join(TAG_NAME))
+                .unwrap();
         }
         assert_eq!(slot_caches(temp.path()), Vec::<PathBuf>::new());
     }

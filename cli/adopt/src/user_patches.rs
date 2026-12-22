@@ -110,9 +110,17 @@ pub fn without_include(text: &str) -> String {
 }
 
 #[inline]
-pub fn apply(root: &Path, plan: &UserPatches) -> Result<Vec<String>, AdoptError> {
-    module_pin::write_edits_or_create(root, &plan.edits)?;
-    let mut wrote: Vec<String> = plan.edits.iter().map(|edit| edit.path.clone()).collect();
+pub fn apply(root: &Path, plan: &UserPatches, wrote: &mut Vec<String>) -> Result<(), AdoptError> {
+    let outcome = module_pin::write_edits_or_create(root, &plan.edits);
+    wrote.extend(
+        plan.edits
+            .iter()
+            .filter(|edit| {
+                outcome.is_ok() || dx_atomic_fs::holds(&root.join(&edit.path), edit.new.as_bytes())
+            })
+            .map(|edit| edit.path.clone()),
+    );
+    outcome?;
     for path in &plan.removals {
         fs::remove_file(root.join(path)).map_err(|error| AdoptError::WriteFile {
             path: path.clone(),
@@ -120,7 +128,7 @@ pub fn apply(root: &Path, plan: &UserPatches) -> Result<Vec<String>, AdoptError>
         })?;
         wrote.push(format!("removed:{path}"));
     }
-    Ok(wrote)
+    Ok(())
 }
 
 fn include_lines(text: &str, file: &ModuleFile) -> Vec<Range<usize>> {

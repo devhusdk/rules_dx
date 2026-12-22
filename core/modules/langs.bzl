@@ -3301,6 +3301,15 @@ LANGS = json.decode("""{
       "python_doc_shard"
     ],
     "family": "python",
+    "limits": {
+      "python_fuzz": {
+        "platforms": [
+          "linux_x86_64"
+        ],
+        "reason": "Atheris, the Python fuzzing engine, ships wheels for Linux x86_64 only",
+        "title": "python_fuzz_test"
+      }
+    },
     "lockfiles": [
       "uv.lock"
     ],

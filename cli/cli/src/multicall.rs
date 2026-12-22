@@ -331,7 +331,6 @@ mod tests {
         }
     }
 
-    #[cfg(not(windows))]
     #[test]
     fn every_hub_subcommand_is_a_dx_subcommand() {
         let key = dx_testing::env_text("DX_HUB_TARGETS");
@@ -348,7 +347,9 @@ mod tests {
             .copied()
             .filter(|name| {
                 dx_lock_tools::lock_tool(name).is_none()
-                    && subcommand_for(Os::host(), OsStr::new(name)).is_none()
+                    && UNIX
+                        .iter()
+                        .any(|os| subcommand_for(*os, OsStr::new(name)).is_none())
             })
             .collect();
         assert_eq!(unknown, Vec::<&str>::new(), "dx runs no such subcommand");

@@ -11,9 +11,11 @@ load("//tools/visibility:visibility.bzl", "VIS_CLI")
 package(default_visibility = VIS_CLI)
 
 _PORTABLE_GIT_ENV = {
+    "DX_PORTABLE_GIT_ARM64_PREFIX": _PORTABLE_GIT["cells"]["windows_arm64"]["prefix"],
     "DX_PORTABLE_GIT_ARM64_SHA256": _PORTABLE_GIT["cells"]["windows_arm64"]["sha256"],
     "DX_PORTABLE_GIT_ARM64_URL": _PORTABLE_GIT["cells"]["windows_arm64"]["urls"][0],
     "DX_PORTABLE_GIT_VERSION": _PORTABLE_GIT["version"],
+    "DX_PORTABLE_GIT_X86_64_PREFIX": _PORTABLE_GIT["cells"]["windows_x86_64"]["prefix"],
     "DX_PORTABLE_GIT_X86_64_SHA256": _PORTABLE_GIT["cells"]["windows_x86_64"]["sha256"],
     "DX_PORTABLE_GIT_X86_64_URL": _PORTABLE_GIT["cells"]["windows_x86_64"]["urls"][0],
 }

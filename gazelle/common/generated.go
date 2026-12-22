@@ -45,6 +45,15 @@ func LocalSources(file *rule.File, r *rule.Rule, attr string) []string {
 	return out
 }
 
+func Lists(file *rule.File, kinds map[string]rule.KindInfo, match func(src string) bool) bool {
+	return file != nil && slices.ContainsFunc(file.Rules, func(r *rule.Rule) bool {
+		_, managed := kinds[r.Kind()]
+		return managed && slices.ContainsFunc(r.AttrKeys(), func(attr string) bool {
+			return slices.ContainsFunc(LocalSources(file, r, attr), match)
+		})
+	})
+}
+
 func sourceOnDisk(dir, src string) bool {
 	_, err := os.Stat(filepath.Join(dir, filepath.FromSlash(src)))
 	return err == nil

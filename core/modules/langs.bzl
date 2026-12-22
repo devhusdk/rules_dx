@@ -1033,8 +1033,6 @@ LANGS = json.decode("""{
       "dart_package_metadata",
       "dart_library",
       "dart_binary",
-      "dart_js_binary",
-      "dart_wasm_binary",
       "dart_test",
       "dart_bench",
       "dart_config",

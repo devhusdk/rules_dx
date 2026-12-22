@@ -482,42 +482,132 @@ mod tests {
         );
     }
 
-    const COVERED: &str = "case \"$*\" in\n  query*) echo //a:lib ;;\n  *off*starlark*) echo False ;;\n  *starlark*) echo True ;;\n  *.query) printf '%s\\n' '//a:build (abc12)' '//a:off (def34)'; exit \"${QUERY_EXIT-0}\" ;;\n  *.path) echo path ;;\nesac\n";
+    const ANALYZED: &str = "case \"$*\" in\n  query*) echo //a:lib ;;\n  cquery*) cat graph.json; exit \"${QUERY_EXIT-0}\" ;;\nesac\n";
+
+    fn node(label: &str, class: &str, config: &str, deps: &[(&str, &str)]) -> String {
+        let deps = deps
+            .iter()
+            .map(|(dep, dep_config)| {
+                format!(r#"{{"label":"{dep}","configurationChecksum":"{dep_config}9"}}"#)
+            })
+            .collect::<Vec<_>>()
+            .join(",");
+        format!(
+            r#"{{"target":{{"type":"RULE","rule":{{"name":"{label}","ruleClass":"{class}","configuredRuleInput":[{deps}]}}}},"configuration":{{"checksum":"{config}9"}}}}"#
+        )
+    }
+
+    fn generated(label: &str, rule: &str, config: &str) -> String {
+        format!(
+            r#"{{"target":{{"type":"GENERATED_FILE","generatedFile":{{"name":"{label}","generatingRule":"{rule}"}}}},"configuration":{{"checksum":"{config}9"}}}}"#
+        )
+    }
+
+    fn graph(nodes: &[String]) -> String {
+        let configurations = [("aaaaaaa", "true"), ("bbbbbbb", "false")].map(|(id, covered)| {
+            format!(
+                r#"{{"checksum":"{id}9","fragmentOptions":[{{"name":"CoreOptions","options":[{{"name":"stamp","value":"true"}},{{"name":"collect_code_coverage","value":"{covered}"}}]}}]}}"#
+            )
+        });
+        format!(
+            r#"{{"results":[{}],"configurations":[{}]}}"#,
+            nodes.join(","),
+            configurations.join(",")
+        )
+    }
+
+    fn build_scripts(nodes: &[String], exit: &str) -> (Harness, Option<i32>) {
+        let harness = Harness::new("bazel", ANALYZED);
+        dx_test_scratch::write_file(harness.work(), "graph.json", &graph(nodes));
+        let done = task(
+            &harness,
+            &[
+                ("DX_SCOPE", "//a/..."),
+                ("DX_TASK", "build_scripts"),
+                ("QUERY_EXIT", exit),
+            ],
+        );
+        (harness, done.status.code())
+    }
 
     #[test]
-    fn build_scripts_lists_the_instances_with_coverage_on() {
-        for (exit, first) in [("0", "== //a:build (abc12)"), ("3", "INCOMPLETE")] {
-            let harness = Harness::new("bazel", COVERED);
-            let done = task(
-                &harness,
-                &[
-                    ("DX_SCOPE", "//a/..."),
-                    ("DX_TASK", "build_scripts"),
-                    ("QUERY_EXIT", exit),
+    fn build_scripts_prints_one_shortest_path_to_each_instance_with_coverage_on() {
+        const ON: &str = "aaaaaaa";
+        const OFF: &str = "bbbbbbb";
+        let top = |deps| node("//a:lib", "rust_library", ON, deps);
+        let script = node("//a:build", "cargo_build_script", ON, &[]);
+        let cases = [
+            ("no build script", vec![], ""),
+            (
+                "coverage off",
+                vec![
+                    top(&[("//a:build", OFF)]),
+                    node("//a:build", "cargo_build_script", OFF, &[]),
                 ],
-            );
+                "",
+            ),
+            (
+                "both configurations",
+                vec![
+                    top(&[("//a:build", OFF), ("//a:build", ON)]),
+                    node("//a:build", "cargo_build_script", OFF, &[]),
+                    script.clone(),
+                ],
+                "== //a:build (aaaaaaa)\n//a:lib (aaaaaaa)\n//a:build (aaaaaaa)\n",
+            ),
+            (
+                "two ways",
+                vec![
+                    node("//a:mid", "rust_library", OFF, &[("//a:build", ON)]),
+                    top(&[("//a:far", ON), ("//a:mid", OFF), ("//b:unlisted", ON)]),
+                    node("//a:far", "rust_library", ON, &[("//a:farther", ON)]),
+                    node("//a:farther", "rust_library", ON, &[("//a:build", ON)]),
+                    script.clone(),
+                ],
+                "== //a:build (aaaaaaa)\n//a:lib (aaaaaaa)\n//a:mid (bbbbbbb)\n//a:build (aaaaaaa)\n",
+            ),
+            (
+                "generated file",
+                vec![
+                    top(&[("//a:out.rs", ON)]),
+                    generated("//a:out.rs", "//a:build", ON),
+                    script,
+                ],
+                "== //a:build (aaaaaaa)\n//a:lib (aaaaaaa)\n//a:out.rs (aaaaaaa)\n//a:build (aaaaaaa)\n",
+            ),
+        ];
+        for (name, nodes, expected) in cases {
+            let (harness, code) = build_scripts(&nodes, "0");
+            assert_eq!(code, Some(0i32), "{name}");
             assert_eq!(
-                done.status.code().map(|code| code.to_string()).as_deref(),
-                Some(exit)
+                harness.read("evidence/build-scripts.txt"),
+                expected,
+                "{name}"
             );
-            let covered = harness.read("evidence/build-scripts.txt");
-            assert!(covered.starts_with(first), "{covered}");
-            assert!(
-                covered.ends_with("== //a:build (abc12)\npath\n"),
-                "{covered}"
-            );
-            assert!(
-                harness
-                    .read("evidence/evidence.log")
-                    .contains("1 cargo_build_script instances"),
-            );
+            let calls = harness.calls();
+            assert_eq!(calls.len(), 2, "{name}: {calls:?}");
+            assert!(calls[0].starts_with("query "), "{name}: {calls:?}");
+            assert!(calls[1].starts_with("cquery "), "{name}: {calls:?}");
         }
+    }
+
+    #[test]
+    fn build_scripts_marks_the_list_of_a_partly_analyzed_scope() {
+        let nodes = [node("//a:build", "cargo_build_script", "aaaaaaa", &[])];
+        let (harness, code) = build_scripts(&nodes, "3");
+        assert_eq!(code, Some(3i32));
+        let covered = harness.read("evidence/build-scripts.txt");
+        assert!(covered.starts_with("INCOMPLETE"), "{covered}");
+        assert!(
+            covered.ends_with("== //a:build (aaaaaaa)\n//a:build (aaaaaaa)\n"),
+            "{covered}"
+        );
     }
 
     #[test]
     fn build_scripts_refuses_a_scope_it_cannot_cover() {
         for (scope, answers, code) in [
-            ("//a/... -//a:b", COVERED, 2i32),
+            ("//a/... -//a:b", ANALYZED, 2i32),
             ("//a:manual", PASS, 2i32),
             ("//a:broken", "exit 7\n", 7i32),
         ] {

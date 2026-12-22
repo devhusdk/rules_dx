@@ -15,7 +15,7 @@ load("//core:failure_test.bzl", "failure_test")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//tools/testing:analysis_actions.bzl", "runtime_launcher_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
-load(":cell_tests.bzl", "adhoc_signing_test", "cell_failure_test", "signing_probe", "signing_probe_device", "stub_library")
+load(":cell_tests.bzl", "app_config_probe", "app_config_test", "cell_failure_test", "ios_app_config_subject", "macos_app_config_subject", "stub_library")
 load(":ios_app_tests.bzl", "apple_ios_app_tests")
 load(":launcher_tests.bzl", "apple_hook_test")
 load(":library_cell_tests.bzl", "library_cell_test", "stub_archive")
@@ -253,7 +253,7 @@ cell_failure_test(
     name = "swift_entry_app_on_device_test",
     size = "small",
     config = "device",
-    expected_failure_substring = "app declares simulator/arm64 but this build targets device/arm64; build the app target, which selects its cell",
+    expected_failure_substring = "app declares ios_sim_arm64 but this build targets ios_arm64; build the app target, which selects its platform",
     target = ":swift_entry_app_library",
 )
 
@@ -363,7 +363,7 @@ cell_failure_test(
     name = "simulator_app_on_host_test",
     size = "small",
     config = "host",
-    expected_failure_substring = "library cell simulator/arm64 builds for no iOS platform here",
+    expected_failure_substring = "library ios_sim_arm64 builds for no iOS platform here",
     target = ":simulator_app_library",
 )
 
@@ -371,7 +371,7 @@ cell_failure_test(
     name = "simulator_app_on_device_test",
     size = "small",
     config = "device",
-    expected_failure_substring = "app declares simulator/arm64 but this build targets device/arm64; build the app target, which selects its cell",
+    expected_failure_substring = "app declares ios_sim_arm64 but this build targets ios_arm64; build the app target, which selects its platform",
     target = ":simulator_app_library",
 )
 
@@ -413,7 +413,7 @@ cell_failure_test(
     name = "device_app_on_simulator_test",
     size = "small",
     config = "simulator",
-    expected_failure_substring = "app declares device/arm64 but this build targets simulator/arm64; build the app target, which selects its cell",
+    expected_failure_substring = "app declares ios_arm64 but this build targets ios_sim_arm64; build the app target, which selects its platform",
     target = ":device_app_library",
 )
 
@@ -590,19 +590,30 @@ failure_test(
     target = ":export_files",
 )
 
-signing_probe(
-    name = "signing_probe",
+app_config_probe(
+    name = "app_config_probe",
 )
 
-signing_probe_device(
-    name = "signing_probe_device",
-    probe = ":signing_probe",
+ios_app_config_subject(
+    name = "ios_app_config_subject",
+    probe = ":app_config_probe",
 )
 
-adhoc_signing_test(
-    name = "adhoc_signing_test",
+app_config_test(
+    name = "ios_app_config_test",
     size = "small",
-    target_under_test = ":signing_probe_device",
+    target_under_test = ":ios_app_config_subject",
+)
+
+macos_app_config_subject(
+    name = "macos_app_config_subject",
+    probe = ":app_config_probe",
+)
+
+app_config_test(
+    name = "macos_app_config_test",
+    size = "small",
+    target_under_test = ":macos_app_config_subject",
 )
 
 apple_ios_xcframework(
@@ -769,7 +780,7 @@ cell_failure_test(
     name = "share_framework_on_host_test",
     size = "small",
     config = "host",
-    expected_failure_substring = "apple_ios_xcframework: framework slices build for no iOS platform here",
+    expected_failure_substring = "apple_ios_xcframework: the framework library builds for no iOS platform here",
     target = ":share_framework_library",
 )
 
@@ -777,7 +788,7 @@ cell_failure_test(
     name = "share_framework_outside_slices_test",
     size = "small",
     config = "simulator",
-    expected_failure_substring = "apple_ios_xcframework: this build targets simulator/arm64, outside the framework slices device/arm64",
+    expected_failure_substring = "apple_ios_xcframework: this build targets ios_sim_arm64, outside the framework platforms ios_arm64",
     target = ":device_framework_library",
 )
 
@@ -963,14 +974,6 @@ apple_macos_app(
 )
 
 cell_failure_test(
-    name = "stub_app_on_simulator_test",
-    size = "small",
-    config = "simulator",
-    expected_failure_substring = "library cell macos/arm64 builds for no macOS platform here",
-    target = ":stub_app_library",
-)
-
-cell_failure_test(
     name = "stub_app_without_archive_test",
     size = "small",
     config = "macos",
@@ -1009,21 +1012,6 @@ cell_failure_test(
     config = "macos_future_os",
     expected_failure_substring = "apple_macos_app: min_os macos 99.0 is newer than the SDK 15.5 of Xcode 16.4",
     target = ":macos_archive_app_library",
-)
-
-signing_probe(
-    name = "macos_signing_probe",
-)
-
-signing_probe_device(
-    name = "macos_signing_probe_device",
-    probe = ":macos_signing_probe",
-)
-
-adhoc_signing_test(
-    name = "macos_adhoc_signing_test",
-    size = "small",
-    target_under_test = ":macos_signing_probe_device",
 )
 
 apple_macos_app(

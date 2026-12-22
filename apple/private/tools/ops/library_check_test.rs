@@ -26,7 +26,7 @@ Load command 1
       sdk 17.5
 ";
 
-const SIM: [&str; 4] = ["simulator/arm64", "iphonesimulator", "7", "arm64"];
+const SIM: [&str; 4] = ["ios_sim_arm64", "iphonesimulator", "7", "arm64"];
 
 struct Checked {
     _root: dx_test_scratch::TempDir,
@@ -103,7 +103,7 @@ fn a_simulator_archive_records_its_cell() {
     );
     assert_eq!(
         written(&checked),
-        "cell=simulator/arm64\nsdk=iphonesimulator\nsdk_version=18.5\nmin_os=17.0\nxcode=16.4.0.16F6\narchive=libledger.a arch=arm64 platform=iphonesimulator minos=17.0\n"
+        "cell=ios_sim_arm64\nsdk=iphonesimulator\nsdk_version=18.5\nmin_os=17.0\nxcode=16.4.0.16F6\narchive=libledger.a arch=arm64 platform=iphonesimulator minos=17.0\n"
     );
     for call in [
         "lipo -archs /out/libledger.a",
@@ -123,17 +123,17 @@ fn wrong_library_slices_fail_without_a_report() {
         (
             "x86_64",
             SIM_LOADS.to_owned(),
-            "library archive libledger.a carries x86_64, want arm64 for simulator/arm64",
+            "library archive libledger.a carries x86_64, want arm64 for ios_sim_arm64",
         ),
         (
             "arm64",
             SIM_LOADS.replace("platform 7\n    minos 17.0", "platform 2\n    minos 17.0"),
-            "library archive libledger.a is built for iphoneos, want iphonesimulator for simulator/arm64",
+            "library archive libledger.a is built for iphoneos, want iphonesimulator for ios_sim_arm64",
         ),
         (
             "arm64",
             SIM_LOADS.replace("platform 7", "platform 1"),
-            "library archive libledger.a is built for macosx, want iphonesimulator for simulator/arm64",
+            "library archive libledger.a is built for macosx, want iphonesimulator for ios_sim_arm64",
         ),
         (
             "arm64",
@@ -176,7 +176,7 @@ fn an_imported_framework_binary_records_its_cell() {
     );
     assert_eq!(
         written(&checked),
-        "cell=simulator/arm64\nsdk=iphonesimulator\nsdk_version=18.5\nmin_os=17.0\nxcode=16.4.0.16F6\narchive=libledger.a arch=arm64 platform=iphonesimulator minos=17.0\nframework=Share arch=arm64 platform=iphonesimulator minos=17.0\n"
+        "cell=ios_sim_arm64\nsdk=iphonesimulator\nsdk_version=18.5\nmin_os=17.0\nxcode=16.4.0.16F6\narchive=libledger.a arch=arm64 platform=iphonesimulator minos=17.0\nframework=Share arch=arm64 platform=iphonesimulator minos=17.0\n"
     );
     for call in [
         "lipo -archs /vendor/Share.framework/Share",
@@ -211,7 +211,7 @@ fn a_macos_archive_records_its_cell_and_names_macos() {
     let loads = SIM_LOADS
         .replace("platform 7", "platform 1")
         .replace("minos 17.0", "minos 14.0");
-    let cell = ["macos/arm64", "macosx", "1", "arm64"];
+    let cell = ["macos_arm64", "macosx", "1", "arm64"];
     let mut checked = check(
         "apple_macos_app",
         "14.0",
@@ -240,7 +240,7 @@ fn a_macos_archive_records_its_cell_and_names_macos() {
 
 #[test]
 fn version_min_archives_resolve_by_arch() {
-    let device = ["device/arm64", "iphoneos", "2", "arm64"];
+    let device = ["ios_arm64", "iphoneos", "2", "arm64"];
     let mut checked = check(
         "apple_ios_app",
         "17.0",
@@ -254,7 +254,7 @@ fn version_min_archives_resolve_by_arch() {
             .ends_with("archive=libledger.a arch=arm64 platform=iphoneos minos=10.0\n")
     );
 
-    let x86 = ["simulator/x86_64", "iphonesimulator", "7", "x86_64"];
+    let x86 = ["ios_sim_x86_64", "iphonesimulator", "7", "x86_64"];
     checked = check(
         "apple_ios_app",
         "17.0",
@@ -278,7 +278,7 @@ fn version_min_archives_resolve_by_arch() {
     );
     rejects(
         &checked,
-        "library archive libledger.a is built for iphoneos, want iphonesimulator for simulator/arm64",
+        "library archive libledger.a is built for iphoneos, want iphonesimulator for ios_sim_arm64",
     );
 
     checked = check(
@@ -291,14 +291,14 @@ fn version_min_archives_resolve_by_arch() {
     );
     rejects(
         &checked,
-        "library archive libledger.a is built for macosx, want iphonesimulator for simulator/arm64",
+        "library archive libledger.a is built for macosx, want iphonesimulator for ios_sim_arm64",
     );
 }
 
 #[test]
 fn a_device_cell_records_its_cell() {
     let loads = SIM_LOADS.replace("platform 7", "platform 2");
-    let cell = ["device/arm64", "iphoneos", "2", "arm64"];
+    let cell = ["ios_arm64", "iphoneos", "2", "arm64"];
     let mut checked = check(
         "apple_ios_app",
         "17.0",
@@ -309,7 +309,7 @@ fn a_device_cell_records_its_cell() {
     );
     assert_eq!(
         written(&checked),
-        "cell=device/arm64\nsdk=iphoneos\nsdk_version=18.5\nmin_os=17.0\nxcode=16.4.0.16F6\narchive=libshare.a arch=arm64 platform=iphoneos minos=17.0\n"
+        "cell=ios_arm64\nsdk=iphoneos\nsdk_version=18.5\nmin_os=17.0\nxcode=16.4.0.16F6\narchive=libshare.a arch=arm64 platform=iphoneos minos=17.0\n"
     );
 
     checked = check(

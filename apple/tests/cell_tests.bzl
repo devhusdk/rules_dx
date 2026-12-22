@@ -1,11 +1,12 @@
-"""Analysis checks for library cells and ad hoc signing under explicit Apple configurations."""
+"""Analysis checks for library cells and app wrappers under explicit Apple configurations."""
 
 load("@bazel_skylib//lib:unittest.bzl", "asserts")
 load("@bazel_skylib//rules:common_settings.bzl", "BuildSettingInfo")
 load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
-load("//apple/private/bundle:defs.bzl", "adhoc_signing_transition")
+load("//apple/private/ios:defs.bzl", "ios_app_transition")
+load("//apple/private/macos:app.bzl", "macos_app_transition")
 load("//core:failure_test.bzl", "failure_test_rule")
-load("//core/quality:sources.bzl", "single_target")
+load("//core:platform.bzl", "PLATFORMS_ATTRS")
 load("//core/testing:defs.bzl", "target_test")
 
 visibility("private")
@@ -19,6 +20,8 @@ _IOS_SIM = str(Label("@apple_support//platforms:ios_sim_arm64"))
 _IOS_DEVICE = str(Label("@apple_support//platforms:ios_arm64"))
 
 _MACOS = str(Label("@apple_support//platforms:macos_arm64"))
+
+_COMPILER = str(Label("//cc:compiler"))
 
 _SIGNING_CERTIFICATE = str(Label("@rules_apple//apple/build_settings:signing_certificate_name"))
 
@@ -107,40 +110,57 @@ def cell_failure_test(name, target, config, expected_failure_substring, **kwargs
         **kwargs
     )
 
-_SigningProbeInfo = provider(
-    doc = "The signing identity one configuration resolves.",
-    fields = {"identity": "The signing_certificate_name value."},
+_AppConfigInfo = provider(
+    doc = "The settings one app configuration resolves.",
+    fields = {
+        "compiler": "The //cc:compiler value.",
+        "identity": "The signing_certificate_name value.",
+    },
 )
 
-def _signing_probe_impl(ctx):
-    return [_SigningProbeInfo(identity = ctx.attr._identity[BuildSettingInfo].value)]
+def _app_config_probe_impl(ctx):
+    return [_AppConfigInfo(
+        compiler = ctx.attr._compiler[BuildSettingInfo].value,
+        identity = ctx.attr._identity[BuildSettingInfo].value,
+    )]
 
-signing_probe = rule(
-    implementation = _signing_probe_impl,
-    doc = "Reports the rules_apple signing identity of its configuration.",
-    attrs = {"_identity": attr.label(default = _SIGNING_CERTIFICATE)},
+app_config_probe = rule(
+    implementation = _app_config_probe_impl,
+    doc = "Reports the compiler and the rules_apple signing identity of its configuration.",
+    attrs = {
+        "_compiler": attr.label(default = _COMPILER),
+        "_identity": attr.label(default = _SIGNING_CERTIFICATE),
+    },
 )
 
-def _signing_probe_device_impl(ctx):
-    probe = single_target(ctx.attr.probe)
-    return [probe[_SigningProbeInfo]]
+def _app_config_subject_impl(ctx):
+    return [ctx.attr.probe[_AppConfigInfo]]
 
-signing_probe_device = rule(
-    implementation = _signing_probe_device_impl,
-    doc = "Reads one signing probe under the ad hoc signing transition.",
-    attrs = {"probe": attr.label(doc = "The signing probe.", cfg = adhoc_signing_transition, mandatory = True)},
+def _app_config_subject(cfg):
+    return rule(
+        implementation = _app_config_subject_impl,
+        doc = "Reads one probe below the transition of an app wrapper.",
+        cfg = cfg,
+        attrs = {"probe": attr.label(doc = "The probe.", mandatory = True, providers = [_AppConfigInfo])} | PLATFORMS_ATTRS,
+    )
+
+ios_app_config_subject = _app_config_subject(ios_app_transition())
+
+macos_app_config_subject = _app_config_subject(macos_app_transition)
+
+def _app_config_impl(env, target):
+    asserts.equals(env, "llvm", target[_AppConfigInfo].compiler)
+    asserts.equals(env, "-", target[_AppConfigInfo].identity)
+
+_app_config_test = target_test(
+    _app_config_impl,
+    config_settings = {
+        _COMPILER: "gcc",
+        _SIGNING_CERTIFICATE: "Apple Development",
+    },
 )
 
-def _adhoc_signing_impl(env, target):
-    identity = target[_SigningProbeInfo].identity
-    asserts.equals(env, "-", identity)
-
-_adhoc_signing_test = target_test(
-    _adhoc_signing_impl,
-    config_settings = {_SIGNING_CERTIFICATE: "Apple Development"},
-)
-
-def adhoc_signing_test(name, target_under_test, **kwargs):
-    """Asserts apps sign ad hoc even when a signing identity is set."""
+def app_config_test(name, target_under_test, **kwargs):
+    """Asserts apps build with Xcode and sign ad hoc even when another compiler and a signing identity are set."""
     kwargs.setdefault("size", "small")
-    _adhoc_signing_test(name = name, target_under_test = target_under_test, **kwargs)
+    _app_config_test(name = name, target_under_test = target_under_test, **kwargs)

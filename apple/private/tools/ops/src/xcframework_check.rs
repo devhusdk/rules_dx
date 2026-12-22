@@ -23,9 +23,9 @@ struct Library<'a> {
     binary: PathBuf,
     code: &'static str,
     entry: String,
-    environment: &'static str,
     identifier: &'a str,
     index_plist: PathBuf,
+    platform_prefix: &'static str,
     sdk: &'static str,
     what: String,
 }
@@ -114,9 +114,9 @@ impl Check<'_> {
             &index_plist,
         )
         .unwrap_or_default();
-        let (environment, sdk, code, supported) = match variant.as_str() {
-            "" => ("device", "iphoneos", "2", "iPhoneOS"),
-            "simulator" => ("simulator", "iphonesimulator", "7", "iPhoneSimulator"),
+        let (platform_prefix, sdk, code, supported) = match variant.as_str() {
+            "" => ("ios", "iphoneos", "2", "iPhoneOS"),
+            "simulator" => ("ios_sim", "iphonesimulator", "7", "iPhoneSimulator"),
             _ => {
                 return Err(reject(format!(
                     "library {identifier} has variant '{variant}', want device or simulator"
@@ -165,9 +165,9 @@ impl Check<'_> {
             binary,
             code,
             entry,
-            environment,
             identifier,
             index_plist,
+            platform_prefix,
             sdk,
             what,
         };
@@ -231,7 +231,7 @@ impl Check<'_> {
             &format!("{}.SupportedArchitectures.{position}", lib.entry),
             &lib.index_plist,
         ) {
-            let cell = format!("{}/{arch}", lib.environment);
+            let cell = format!("{}_{arch}", lib.platform_prefix);
             if found.contains(&cell) {
                 return Err(reject(format!(
                     "slice {cell} appears in more than one library"

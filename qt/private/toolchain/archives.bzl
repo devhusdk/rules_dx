@@ -2,7 +2,7 @@
 
 load("//core:fetch.bzl", "fetch_pinned")
 load("//core:fetch_files.bzl", "fetch_files")
-load("//core:seven_zip.bzl", "seven_zip_fetch", "seven_zip_host", "seven_zip_host_unsupported", "seven_zip_reads_rpm")
+load("//core:seven_zip.bzl", "decode_seven_zip", "seven_zip_fetch", "seven_zip_host", "seven_zip_host_error", "seven_zip_reads_rpm")
 load(":sdk.bzl", "LAYOUTS", "MODULES", "QT_MIRROR", "QT_VERSION", "RUNTIME_MIRROR", "WINDOWS_FONT")
 
 visibility(["//qt/tests"])
@@ -594,11 +594,12 @@ def qt_cell(ctx):
     if module not in MODULES:
         fail("qt: module '" + module + "' is not one of " + ", ".join(sorted(MODULES.keys())))
     entry = _cell_entry(ctx)
-    no_extractor = seven_zip_host_unsupported(ctx)
+    extractors = decode_seven_zip(ctx.attr.seven_zip)
+    no_extractor = seven_zip_host_error(extractors, ctx.os.name, ctx.os.arch)
     if no_extractor:
         ctx.file("BUILD.bazel", stub_build(module, str(Label("//qt/private/toolchain:unsupported.bzl")), no_extractor))
         return ctx.repo_metadata(reproducible = True)
-    if entry.runtime != None and not seven_zip_reads_rpm(seven_zip_host(ctx)):
+    if entry.runtime != None and not seven_zip_reads_rpm(seven_zip_host(ctx, extractors)):
         ctx.file("BUILD.bazel", stub_build(
             module,
             str(Label("//qt/private/toolchain:unsupported.bzl")),
@@ -607,7 +608,7 @@ def qt_cell(ctx):
         return ctx.repo_metadata(reproducible = True)
     base = is_base_module(module)
     layout = entry.layout
-    extractor = seven_zip_fetch(ctx, _SEVEN_ZIP)
+    extractor = seven_zip_fetch(ctx, extractors, _SEVEN_ZIP)
     archives = {
         key: _EXTRACT + "/" + entry.archives[key].archive
         for key in (archive_keys(entry) if base else []) + [module]
@@ -703,6 +704,10 @@ qt_cell_repo = repository_rule(
         "runtime_mirror": attr.string(
             doc = "Optional https mirror for the Qt runtime packages.",
             default = "",
+        ),
+        "seven_zip": attr.string(
+            doc = "JSON of the pinned 7-Zip extractor of every host, from seven_zip_extractors.",
+            mandatory = True,
         ),
     },
 )

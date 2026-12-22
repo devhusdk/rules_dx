@@ -634,7 +634,7 @@ fn clamp_lands_past_a_non_ascii_last_line_in_every_column_encoding() {
                 related: Vec::new(),
             },
         };
-        clamp_to_text(&mut found, text);
+        clamp_to_text(&mut found.finding, text);
         let start = found.finding.start;
         assert_eq!((start.line, start.column), (2, column), "{encoding:?}");
         assert_eq!(
@@ -1567,4 +1567,106 @@ fn a_report_file_places_its_findings_and_its_absence_fails_the_run() {
             "{tool_id}: {missing:?}"
         );
     }
+}
+
+#[test]
+fn a_cue_error_past_the_end_of_the_text_lands_on_its_end() {
+    let staged = staged();
+    let text = "a: {\n b: 1\n";
+    let files = texts(&[("a.cue", text)]);
+    let run = Run {
+        batch: batch(&["a.cue"]),
+        code: Some(1),
+        stderr: b"expected '}', found 'EOF':\n    ./a.cue:9:4\n".to_vec(),
+        ..Run::default()
+    };
+    for parser in ["cue", "cue_vet"] {
+        let stage = ParseStage {
+            tool: "cue".to_owned(),
+            parsers: vec![parser.to_owned()],
+            ..ParseStage::default()
+        };
+        assert_eq!(
+            staged.diagnosed_in(&stage, slice::from_ref(&run), &files),
+            Ok(vec![(
+                "a.cue".to_owned(),
+                Some(10),
+                "expected '}', found 'EOF'".to_owned()
+            )]),
+            "{parser}"
+        );
+    }
+}
+
+#[test]
+fn a_cue_column_counts_the_bytes_of_the_line() {
+    let staged = staged();
+    let files = texts(&[("a.cue", "x: \"ééééé\" )\ny: 1\nz: 2\n")]);
+    let run = Run {
+        batch: batch(&["a.cue"]),
+        code: Some(1),
+        stderr: b"expected operand, found ')':\n    ./a.cue:1:17\n".to_vec(),
+        ..Run::default()
+    };
+    for parser in ["cue", "cue_vet"] {
+        let stage = ParseStage {
+            tool: "cue".to_owned(),
+            parsers: vec![parser.to_owned()],
+            ..ParseStage::default()
+        };
+        assert_eq!(
+            staged.diagnosed_in(&stage, slice::from_ref(&run), &files),
+            Ok(vec![(
+                "a.cue".to_owned(),
+                Some(16),
+                "expected operand, found ')'".to_owned()
+            )]),
+            "{parser}"
+        );
+    }
+}
+
+#[test]
+fn only_a_failure_in_dependencies_alone_fails_the_stage() {
+    let staged = staged();
+    let files = texts(&[("m/a.cue", "a: 1\n"), ("m/b.cue", "b: 1\n")]);
+    let module = "m/cue.mod/module.cue".to_owned();
+    let dependency = "m/lib/g.cue".to_owned();
+    let stage = ParseStage {
+        tool: "cue".to_owned(),
+        parsers: vec!["cue_vet".to_owned(), "cue_vet".to_owned()],
+        ..ParseStage::default()
+    };
+    let run = |step: u64, rel: &str, stderr: &str| Run {
+        batch: batch(&[rel]),
+        code: Some(1),
+        step,
+        stderr: stderr.as_bytes().to_vec(),
+        ..Run::default()
+    };
+    let broken = "import failed:\n    ./lib/g.cue:2:5\n";
+    let conflict = "conflict:\n    ./b.cue:1:1\n";
+    let found = |second: &str| {
+        diagnose(
+            &stage,
+            &[run(0, "m/a.cue", broken), run(1, "m/b.cue", second)],
+            &files,
+            &[&module, &dependency],
+            &staged.scratch,
+            &staged.execroot,
+        )
+    };
+    let owned: Vec<String> = found(conflict)
+        .unwrap()
+        .into_iter()
+        .map(|diagnostic| diagnostic.path)
+        .collect();
+    assert_eq!(owned, ["m/b.cue"]);
+    assert_eq!(
+        found(broken).unwrap_err().failure,
+        Failure::Execution {
+            detail: "cue failed in dependencies before the owned files were checked: m/lib/g.cue:2:5: import failed".to_owned(),
+            tool_id: "cue".to_owned(),
+        }
+    );
 }

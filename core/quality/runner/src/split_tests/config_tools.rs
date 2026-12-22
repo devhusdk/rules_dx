@@ -1,6 +1,6 @@
 use super::fixtures::{
     Fixture, Tool, batched_fixture, capture, check_argv, edited, joined, parsed, plan,
-    planned_from, run, scratch_path, staged_run, tool_request,
+    planned_from, run, scratch_path, staged_run, step_run, tool_request,
 };
 use super::tools::{CUE, FSHARPLINT, FSHARPLINT_CONTEXT, TAPLO};
 use quality_exec::schema::{
@@ -391,7 +391,7 @@ fn cue_parse_sees_the_module_the_resolves_declare() {
         request,
         root,
     };
-    let mut clean = capture(vec![run(step.argv[1..].to_vec(), 0i32, Vec::new())]);
+    let mut clean = capture(vec![step_run(&planned, 0, 0i32)]);
     clean.convergence = Convergence::Stable;
     clean.rounds = 1;
     assert_eq!(
@@ -439,7 +439,7 @@ fn qmllint_takes_the_import_roots_the_qmldir_resolves_declare() {
     let report = format!(
         r#"{{"files":[{{"filename":{filename},"success":true,"warnings":[]}}],"revision":6}}"#
     );
-    let mut checked = run(step.argv[1..].to_vec(), 0i32, Vec::new());
+    let mut checked = step_run(&planned, 0, 0i32);
     checked.stdout = report.into_bytes();
     let mut clean = capture(vec![checked]);
     clean.convergence = Convergence::Stable;

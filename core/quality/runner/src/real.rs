@@ -402,26 +402,6 @@ fn execution(tool_id: &str, detail: String) -> RunnerError {
     }
 }
 
-fn dependency_failure(
-    tool_id: &str,
-    what: &str,
-    resolve_pairs: &[(String, PathBuf)],
-    reported: &[String],
-) -> RunnerError {
-    let mut names: Vec<String> = resolve_pairs
-        .iter()
-        .filter(|(_, absolute)| {
-            reported
-                .iter()
-                .any(|reported_name| reported_name.as_str() == absolute.to_string_lossy())
-        })
-        .map(|(workspace, _)| workspace.clone())
-        .collect();
-    names.sort();
-    names.dedup();
-    execution(tool_id, format!("{what}: {}", names.join(", ")))
-}
-
 fn missing_base(tool_id: &str) -> RunnerError {
     execution(
         tool_id,
@@ -548,6 +528,76 @@ fn parse_staged(
     )
 }
 
+fn parse_known(
+    call: &check::CheckCall<'_>,
+    parser: &str,
+    out: ChildOutput,
+    checked: &[&(String, PathBuf)],
+) -> Result<Vec<FileFinding>, RunnerError> {
+    let shown = |path: &PathBuf| path.to_string_lossy().into_owned();
+    let staged: Vec<String> = call
+        .staged
+        .pairs
+        .iter()
+        .map(|pair| shown(&pair.1))
+        .collect();
+    let names: Vec<String> = checked.iter().map(|pair| shown(&pair.1)).collect();
+    let rels: Vec<&str> = checked.iter().map(|pair| pair.0.as_str()).collect();
+    let resolves: Vec<String> = call
+        .staged
+        .resolve_pairs
+        .iter()
+        .map(|pair| shown(&pair.1))
+        .collect();
+    let around: Vec<(&str, &str)> = resolves
+        .iter()
+        .map(String::as_str)
+        .zip(call.staged.resolve_pairs.iter().map(|pair| pair.0.as_str()))
+        .collect();
+    let names: Vec<&str> = names.iter().map(String::as_str).collect();
+    let staged: Vec<&str> = staged.iter().map(String::as_str).collect();
+    parse_child_in(
+        call.tool_id,
+        parser,
+        out,
+        &quality_parse::Batch {
+            around: &around,
+            config: call.config.and_then(Path::to_str),
+            cwd: call.staged.scratch.root(),
+            names: &names,
+            rels: &rels,
+            staged: &staged,
+            texts: &[],
+        },
+    )
+}
+
+fn owned_findings(
+    call: &check::CheckCall<'_>,
+    found: Vec<FileFinding>,
+) -> Result<Vec<FileFinding>, RunnerError> {
+    let shown = |path: &PathBuf| path.to_string_lossy().into_owned();
+    let staged: Vec<String> = call
+        .staged
+        .pairs
+        .iter()
+        .map(|pair| shown(&pair.1))
+        .collect();
+    let resolves: Vec<String> = call
+        .staged
+        .resolve_pairs
+        .iter()
+        .map(|pair| shown(&pair.1))
+        .collect();
+    let staged: Vec<&str> = staged.iter().map(String::as_str).collect();
+    let around: Vec<(&str, &str)> = resolves
+        .iter()
+        .map(String::as_str)
+        .zip(call.staged.resolve_pairs.iter().map(|pair| pair.0.as_str()))
+        .collect();
+    quality_parse::owned_findings(call.tool_id, found, &staged, &around).map_err(failed)
+}
+
 fn parse_resolved(
     call: &check::CheckCall<'_>,
     parser: &str,
@@ -657,6 +707,13 @@ pub(crate) fn step_parsers(
             "capnp" | "flatc" | "thrift" => steps
                 .iter()
                 .map(|_| schema::schema_parser(tool_id, capability))
+                .collect(),
+            "cue" => steps.iter().map(|_| "cue_vet".to_owned()).collect(),
+            "opa" => steps.iter().map(|_| "opa_check".to_owned()).collect(),
+            "pkl" => steps.iter().map(|_| "pkl_eval".to_owned()).collect(),
+            "qmllint" => steps
+                .iter()
+                .map(|_| native::qmllint_parser(capability).to_owned())
                 .collect(),
             "credo" | "dialyzer" | "elvis" | "fortitude" | "fsharplint" | "jet" | "julialint"
             | "luals" | "markdown_check" | "pkl_lsp" | "pmd" | "regal" | "scalafix"

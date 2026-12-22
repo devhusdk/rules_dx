@@ -3,7 +3,7 @@ use super::fixtures::{
     parse_plan_of, parsed, plan, planned_from, request_flags, run, scratch_path, staged_run,
     tool_fixture, tool_request, tool_staged_args,
 };
-use super::tools::{MISSPELLING, RUFF, TYPOS};
+use super::tools::{MISSPELLING, RUFF, TY, TYPOS};
 use alloc::collections::BTreeMap;
 use quality_exec::schema::{
     CleanReport, Convergence, FILE_DIRS, FILES, ParsePlan, ParseStage, Plan, Run, Runfiles,
@@ -264,19 +264,14 @@ fn each_file_tools_spawn_once_per_file() {
 
 #[test]
 fn parse_rejects_a_capture_for_other_arguments() {
-    let qmllint = Tool {
-        class: "qml",
-        file: "app/Main.qml",
-        id: "qmllint",
-    };
-    let fixture = tool_fixture(&qmllint, "lint", "import QtQuick\nItem {}\n");
+    let fixture = tool_fixture(&TY, "typecheck", "x: int = 1\n");
     let capture = capture(vec![run(vec!["check".to_owned()], 0i32, Vec::new())]);
     let error = parsed(&fixture, &capture).unwrap_err();
-    let file = scratch_path(SCRATCH, qmllint.file);
+    let wanted = tool_staged_args(&fixture, &TY);
     assert_eq!(
         error,
         format!(
-            r#"pipeline failed: tool execution failed for qmllint: capture ran ["check"] where the parser expects ["-W", "0", "--json", "-", "--ignore-settings", {file:?}] (shard core)"#
+            r#"pipeline failed: tool execution failed for ty: capture ran ["check"] where the parser expects {wanted:?} (shard core)"#
         )
     );
 }

@@ -13,7 +13,7 @@ The job lists and steps live in the YAML; this table says when each workflow run
 | `dx-update.yml` | dispatch (from `audit.yml` daily) | Opens dependency update pull requests that auto-merge once CI is green. |
 | `release.yml` | dispatch | Builds and uploads a release through `release-cells.yml` and `release-tools.yml`. |
 | `release-consumer.yml` | release published, dispatch | Checks the published archives on every host. |
-| `docs.yml` | push to `main` touching the docs or the sources of a crate whose API reference the book publishes | One job that calls `reusable-docs.yml` with `publish: true`, the call this repository's consumers make: `docs-check` checks, builds, validates and uploads the book, and `docs-publish` deploys it to Pages in its own job and runs `//tools/docs/site:deploy_smoke_test` against it. `reusable-docs.yml` serializes runs on one ref and never cancels a push. |
+| `docs.yml` | push to `main` touching the docs, the command definitions or the sources of a crate whose API reference the book publishes | One job that calls `reusable-docs.yml` with `publish: true`, the call this repository's consumers make: `docs-check` checks, builds, validates and uploads the book, and `docs-publish` deploys it to Pages in its own job and runs `//tools/docs/site:deploy_smoke_test` against it. `reusable-docs.yml` serializes runs on one ref and never cancels a push. |
 | `comment-command.yml` | issue or pull request comment | Runs the slash commands. |
 | `hosts.yml` | called | Reads `tools/ci/input_validation/hosts.txt` for every workflow that fans out over hosts. |
 | `release-cells.yml`, `release-tools.yml` | called by `release.yml` | One archive per release cell; the tool binaries. |

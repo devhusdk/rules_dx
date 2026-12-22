@@ -241,6 +241,21 @@ genrule(
     visibility = ["//visibility:public"],
 )
 
+genrule(
+    name = "command_flags",
+    srcs = [":dx_man"],
+    outs = ["command-flags.md"],
+    cmd = "$(execpath :dx_man) $@",
+    target_compatible_with = select({
+        "//core/exec:native": [],
+        "//conditions:default": ["@platforms//:incompatible"],
+    }),
+    visibility = [
+        "//cli/tests/entrypoint:__pkg__",
+        "//docs:__pkg__",
+    ],
+)
+
 rust_test(
     name = "dx_man_test",
     size = "small",

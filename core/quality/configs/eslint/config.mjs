@@ -1,12 +1,43 @@
-import react from "@eslint-react/eslint-plugin";
+import { createRequire } from "node:module";
+import { fileURLToPath } from "node:url";
 import astro from "eslint-plugin-astro";
-import * as mdx from "eslint-plugin-mdx";
-import reactHooks from "eslint-plugin-react-hooks";
 import svelte from "eslint-plugin-svelte";
 import vue from "eslint-plugin-vue";
 import { defineConfig } from "eslint/config";
 import globals from "globals";
 import tseslint from "typescript-eslint";
+
+const require = createRequire(import.meta.url);
+const loadOnFirstUse = (name) =>
+	require(fileURLToPath(import.meta.resolve(name)));
+
+const react = {
+	get rules() {
+		return loadOnFirstUse("@eslint-react/eslint-plugin").default.rules;
+	},
+};
+
+const reactHooks = {
+	get rules() {
+		return loadOnFirstUse("eslint-plugin-react-hooks").rules;
+	},
+};
+
+const mdx = {
+	get processors() {
+		return loadOnFirstUse("eslint-plugin-mdx").processors;
+	},
+	get rules() {
+		return loadOnFirstUse("eslint-plugin-mdx").rules;
+	},
+};
+
+const mdxParser = {
+	get parseForESLint() {
+		return loadOnFirstUse("eslint-plugin-mdx").flat.languageOptions.parser
+			.parseForESLint;
+	},
+};
 
 const typed = process.env.DX_ESLINT_TYPED === "1";
 const typescriptFiles = ["**/*.ts", "**/*.tsx", "**/*.mts", "**/*.cts"];
@@ -400,14 +431,13 @@ const mdxFiles = ["**/*.mdx"];
 
 const mdxRules = [
 	{
-		...mdx.flat,
 		files: mdxFiles,
+		plugins: { mdx },
+		processor: "mdx/remark",
 		languageOptions: {
-			...mdx.flat.languageOptions,
-			parserOptions: {
-				...mdx.flat.languageOptions.parserOptions,
-				ignoreRemarkConfig: true,
-			},
+			globals: { React: false },
+			parser: mdxParser,
+			parserOptions: { ecmaFeatures: { jsx: true }, ignoreRemarkConfig: true },
 		},
 		rules: { "no-unused-expressions": "error" },
 	},

@@ -22,6 +22,7 @@ use dx_adopt::module_lock;
 use dx_adopt::module_lock::LockCheckError;
 use dx_adopt::ownership;
 use dx_adopt::user_patches;
+use dx_atomic_fs::path_io::if_exists;
 use dx_exec_core::failure::{Failure, report_failure};
 use dx_exec_core::notice_codes::CODE_IDE_REFRESH_FAILED;
 use dx_generate::tools_gen::TOOL_CONFIGS;
@@ -47,6 +48,13 @@ struct Preview<'a> {
     rerun: bool,
     to: &'a str,
     workspace: &'a Path,
+}
+
+struct StaleOverride {
+    new_base: String,
+    new_sha: String,
+    sha: String,
+    text: String,
 }
 
 fn json_pin(
@@ -633,6 +641,40 @@ fn old_base(workspace: &Path, base: &str, before: Option<&Vec<u8>>, sha: &str) -
     String::from_utf8(bytes).ok()
 }
 
+fn stale_override(
+    workspace: &Path,
+    root: &str,
+    base: &str,
+) -> Result<Option<StaleOverride>, String> {
+    let Some(bytes) = if_exists(fs::read(workspace.join(root)))
+        .map_err(|error| format!("cannot read the file: {error}"))?
+    else {
+        return Ok(None);
+    };
+    let Some(sha) = ownership::override_base(&String::from_utf8_lossy(&bytes)).map(str::to_owned)
+    else {
+        return Ok(None);
+    };
+    let Some(new_base) = if_exists(fs::read_to_string(workspace.join(base)))
+        .map_err(|error| format!("cannot read {base}: {error}"))?
+    else {
+        return Ok(None);
+    };
+    let new_sha = config::blob_sha(workspace, base)
+        .map_err(|error| format!("cannot hash {base}: {}", error.message()))?;
+    if sha == new_sha {
+        return Ok(None);
+    }
+    let text =
+        String::from_utf8(bytes).map_err(|error| format!("cannot read the file: {error}"))?;
+    Ok(Some(StaleOverride {
+        new_base,
+        new_sha,
+        sha,
+        text,
+    }))
+}
+
 fn merge_overrides(
     workspace: &Path,
     before: &BTreeMap<String, Vec<u8>>,
@@ -652,27 +694,28 @@ fn merge_overrides(
         if !done.insert(root.to_owned()) {
             continue;
         }
-        let Ok(text) = fs::read_to_string(workspace.join(root)) else {
-            continue;
+        let StaleOverride {
+            new_base,
+            new_sha,
+            sha,
+            text,
+        } = match stale_override(workspace, root, &base) {
+            Ok(Some(stale)) => stale,
+            Ok(None) => continue,
+            Err(reason) => {
+                write_stderr(
+                    err,
+                    format_args!("{root}: base change not merged: {reason}\n"),
+                );
+                continue;
+            }
         };
-        let Some(sha) = ownership::override_base(&text) else {
-            continue;
-        };
-        let Ok(new_sha) = config::blob_sha(workspace, &base) else {
-            continue;
-        };
-        let Ok(new_base) = fs::read_to_string(workspace.join(&base)) else {
-            continue;
-        };
-        if sha == new_sha {
-            continue;
-        }
-        let Some(ancestor) = old_base(workspace, &base, before.get(&base), sha) else {
-            let note = dx_adopt::override_missing_base_message(root, sha, config.id);
+        let Some(ancestor) = old_base(workspace, &base, before.get(&base), &sha) else {
+            let note = dx_adopt::override_missing_base_message(root, &sha, config.id);
             write_stderr(err, format_args!("{note}\n"));
             continue;
         };
-        let merged = dx_adopt::merge_override(&text, &ancestor, &new_base, sha, &new_sha);
+        let merged = dx_adopt::merge_override(&text, &ancestor, &new_base, &sha, &new_sha);
         let (merged, conflict) = match merged {
             Merge3::Merged(merged) => (merged, false),
             Merge3::Conflicts { text: marked, .. } => (marked, true),
@@ -989,6 +1032,25 @@ mod tests {
             fs::read_to_string(root.join("typos.toml")).expect("root"),
             text
         );
+    }
+
+    #[test]
+    fn upgrade_notes_an_override_it_cannot_read() {
+        for noted in [true, false] {
+            let (_scratch, root, _fresh, stale) = stale_typos("dx-adopt-upgrade-latin1-");
+            let marker = if noted { "override of" } else { "copied from" };
+            let head = format!("# dx: {marker} base {}\n", blob(&root, TYPOS_BASE));
+            let bytes = [head.as_bytes(), b"# caf\xe9\n", stale.as_bytes()].concat();
+            fs::write(root.join("typos.toml"), &bytes).expect("root");
+            let (code, out, err) = run(&upgrade(&["--apply"]), &root);
+            assert_eq!(code, 0i32, "{out}{err}");
+            assert_eq!(
+                err.starts_with("typos.toml: base change not merged: cannot read the file: "),
+                noted,
+                "{err}"
+            );
+            assert_eq!(fs::read(root.join("typos.toml")).expect("root"), bytes);
+        }
     }
 
     #[test]

@@ -1,3 +1,4 @@
+load("@dx_crates//hermetic:data.bzl", "all_crate_deps")
 load("//core:platform_key.bzl", "only_on")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//core/testing:no_coverage_build_scripts.bzl", "no_coverage_build_scripts_test")
@@ -65,27 +66,6 @@ rust_test(
         "//cli/module_bazel:dx_module_bazel",
         "//cli/path:dx_path",
         "//tools/testing:dx_testing",
-    ],
-)
-
-rust_binary(
-    name = "appcontainer_run",
-    testonly = True,
-    srcs = [
-        "appcontainer/args.rs",
-        "appcontainer/main.rs",
-        "appcontainer/sys.rs",
-        "appcontainer/user.rs",
-    ],
-    allow_unsafe_code = True,
-    crate_name = "appcontainer_run",
-    crate_root = "appcontainer/main.rs",
-    target_compatible_with = WINDOWS,
-    deps = [
-        "//cli/atomic_fs:dx_atomic_fs",
-        "//cli/os_sys:dx_os_sys",
-        "//cli/path:dx_path",
-        "@dx_crates//windows-sys",
     ],
 )
 
@@ -649,9 +629,10 @@ rust_test(
     srcs = ["cuda_gpu_test.rs"],
     crate_name = "cuda_gpu_facts_test",
     crate_root = "cuda_gpu_test.rs",
-    deps = [
-        "@dx_crates//serde_json",
-    ],
+    deps = all_crate_deps(
+        normal = True,
+        normal_dev = True,
+    ),
 )
 
 rust_binary(
@@ -997,14 +978,6 @@ real_source_target(
         "consumers/zig/apps/digest.BUILD.bazel",
     ],
     tags = ["corpus"],
-)
-
-rust_test(
-    name = "appcontainer_run_bin_test",
-    size = "small",
-    allow_unsafe_code = True,
-    crate = ":appcontainer_run",
-    deps = ["@dx_crates//windows-sys"],
 )
 
 real_source_target(

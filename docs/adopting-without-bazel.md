@@ -75,17 +75,17 @@ JavaScript and TypeScript lint default is `biome`.
 
 ## Editors
 
-Run `dx sync`. It fills `.dx/local/ide/`, which the Python and TypeScript
+Run `dx sync`. It fills `.cache/dx/ide/`, which the Python and TypeScript
 settings in `.vscode/settings.json` point at. rust-analyzer uses the rules_rust
 discover and flycheck launchers that `dx sync` copies to
-`.dx/local/ide/rust_analyzer/`. Other editors are on the
+`.cache/dx/ide/rust_analyzer/`. Other editors are on the
 [Editors](editors.md) page.
 
 ## What to commit
 
 - `MODULE.bazel`, `MODULE.bazel.lock` and `.bazelversion`
 - `.bazelrc`, `.bazelignore`, `.gitignore`, `.gitattributes` and `.envrc`
-- every `BUILD.bazel`, with `.dx/BUILD.bazel` and `.dx/bazelrc`
+- every `BUILD.bazel`, and `.dx/bazelrc`
 - `AGENTS.md`, `.vscode/` and `.devcontainer/`
 - `.github/workflows/` or `.gitlab-ci.yml`, and the agent files from `--agents`
 - `dx.toml` and root tool configs such as `ruff.toml`, when you write them

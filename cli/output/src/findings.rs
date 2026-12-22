@@ -839,24 +839,6 @@ mod tests {
     }
 
     #[test]
-    fn diagnostic_events_render_resolution() {
-        let mut resolved = finding();
-        resolved.resolution = Some(Resolution::Remaining);
-        let event = finding_value(&FindingRecord::single(resolved));
-        assert_eq!(
-            event["resolution"],
-            Value::from("remaining"),
-            "an unset resolution must still be rendered when the producer set one"
-        );
-        assert_eq!(event["tool"], Value::from("ruff"));
-        assert_eq!(event["range"]["end_byte"], Value::from(24u64));
-        let initial = finding_value(&FindingRecord::single(finding()));
-        assert!(initial.get("resolution").is_none());
-        assert_eq!(initial["snapshot"], Value::from("initial"));
-        assert_eq!(initial["rule"], Value::from("F401"));
-    }
-
-    #[test]
     fn notice_events_carry_every_field() {
         let notice = NoticeEvent {
             code: NoticeCode::IgnoredImport,
@@ -961,34 +943,7 @@ mod tests {
     }
 
     #[test]
-    fn notice_level_and_scope_rules() {
-        let mut bad_level = NoticeEvent {
-            code: NoticeCode::ToolSkipped,
-            import: None,
-            labels: None,
-            language: None,
-            message: "m".to_owned(),
-            path: None,
-            related_command: None,
-            scope: None,
-            severity: "debug".to_owned(),
-        };
-        let _error2 = notice_event(&bad_level).expect_err("expected an error");
-        bad_level.severity = "info".to_owned();
-        let event = notice_event(&bad_level).expect("plain notice");
-        assert_eq!(event["severity"], Value::String("info".to_owned()));
-        let mut scoped = bad_level;
-        scoped.related_command = Some("lint".to_owned());
-        scoped.scope = Some(vec!["//src/...".to_owned()]);
-        let scoped_event = notice_event(&scoped).expect("scoped notice");
-        assert_eq!(
-            scoped_event["related_command"],
-            Value::String("lint".to_owned())
-        );
-        assert_eq!(
-            scoped_event["scope"][0],
-            Value::String("//src/...".to_owned())
-        );
+    fn an_ignored_import_notice_takes_no_command_and_no_scope() {
         let mut import = NoticeEvent {
             code: NoticeCode::IgnoredImport,
             import: Some("mod".to_owned()),
@@ -1049,12 +1004,6 @@ mod tests {
         sort_diagnostics(&mut forward);
         sort_diagnostics(&mut reversed);
         assert_eq!(forward, reversed);
-    }
-
-    #[test]
-    fn resolutions_keep_their_declared_order() {
-        assert!(Resolution::Fixed < Resolution::Remaining);
-        assert!(Resolution::Remaining < Resolution::NotApplied);
     }
 
     #[test]

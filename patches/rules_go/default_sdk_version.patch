@@ -1,4 +1,5 @@
 Upstream: bazel-contrib/rules_go#4814
+Why: rules_go's `go_default_sdk` names its Go version in `MODULE.bazel` instead of reading it from `go.mod`, and `go.mod` is exported, so the `go_sdk` extension reads no file: a remote repo contents cache hit for `@rules_go` is not materialized just to evaluate it, which cost 0.8 to 3.4 s in the first command of a CI job. `//patches/rules_go/tests:default_sdk_version_test` keeps the version equal to the `toolchain` line of `go.mod`
 diff --git a/BUILD.bazel b/BUILD.bazel
 --- a/BUILD.bazel
 +++ b/BUILD.bazel

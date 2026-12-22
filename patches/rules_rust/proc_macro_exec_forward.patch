@@ -1,4 +1,5 @@
 Upstream: hermeticbuild/rules_rust#147, hermeticbuild/rules_rust#146
+Why: `rust_proc_macro` builds the crate in the exec configuration behind a `rust_proc_macro_exec` forwarder, and the `rust_*` macros no longer copy `deps` into the exec-configured `proc_macro_deps`, so a crate's other deps are analysed once. A proc macro listed only in `deps` without the forwarder is an analysis error, `rust_test` and `rust_doc` with the forwarder as `crate` build the target-configured crate, clippy and rustfmt check the macro's own crate through the forwarder, also when it has generated sources, and unpretty expands the target-configured crate, since `rust_unpretty` switches the target configuration to the nightly toolchain
 diff --git a/rust/defs.bzl b/rust/defs.bzl
 --- a/rust/defs.bzl
 +++ b/rust/defs.bzl
@@ -319,7 +320,7 @@ diff --git a/rust/private/rustc.bzl b/rust/private/rustc.bzl
      "RustcOutputDiagnosticsInfo",
      "UnstableRustFeaturesInfo",
      _BuildInfo = "BuildInfo",
-@@ -2697,6 +2698,8 @@ def rustc_compile(
+@@ -2670,6 +2671,8 @@ def rustc_compile(
      )
      transitive_runfiles = []
      crate_attr = getattr(attr, "crate", None)

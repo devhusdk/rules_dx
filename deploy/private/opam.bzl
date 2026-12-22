@@ -64,7 +64,7 @@ def opam_deploy(name, package, version, opam_file, build_mode = "release", sbom 
         opam_file = opam_file,
         package = package,
         version = version,
-        **attrs
+        **attrs,
     )
 
     tool_deployment(name, [opam_file], build_mode, sbom, size_budget, attrs)

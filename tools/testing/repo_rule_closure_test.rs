@@ -1,10 +1,6 @@
 #[cfg(test)]
-#[path = "starlark_source.rs"]
-mod starlark_source;
-
-#[cfg(test)]
 mod tests {
-    use crate::starlark_source::{
+    use dx_starlark_source::{
         bzl_files, parse, resolve_load, statements, string_literal, visit_exprs,
     };
     use starlark_syntax::syntax::ast::{
@@ -16,6 +12,8 @@ mod tests {
 
     const AGGREGATE_DOC: &str = "Generated from every ";
 
+    const AGGREGATE_REPO: &str = "@dx_langs//";
+
     const PINS_DATA: &str = "core/pins_data.bzl";
 
     const PIN_ENTRIES: &str = "core/pins";
@@ -23,7 +21,33 @@ mod tests {
     const SHARED_LOAD: &str = "core/fetch.bzl";
 
     const CLOSURES: &[(&str, &[&str])] = &[
-        ("android/private/sdk/archives.bzl", &["core/host.bzl"]),
+        ("android/private/sdk/app_sdk_repo.bzl", &["core/host.bzl"]),
+        (
+            "android/private/sdk/build_tools_repo.bzl",
+            &[
+                "android/private/sdk/archive.bzl",
+                "android/private/sdk/tool_filegroup.bzl",
+            ],
+        ),
+        (
+            "android/private/sdk/emulator_repo.bzl",
+            &["android/private/sdk/archive.bzl"],
+        ),
+        (
+            "android/private/sdk/ndk_repo.bzl",
+            &["android/private/sdk/archive.bzl"],
+        ),
+        (
+            "android/private/sdk/platform_repo.bzl",
+            &["android/private/sdk/archive.bzl"],
+        ),
+        (
+            "android/private/sdk/platform_tools_repo.bzl",
+            &[
+                "android/private/sdk/archive.bzl",
+                "android/private/sdk/tool_filegroup.bzl",
+            ],
+        ),
         (
             "android/private/sdk/repos.bzl",
             &[
@@ -39,7 +63,8 @@ mod tests {
             &[
                 "android/private/platforms/defs.bzl",
                 "android/private/platforms/validate.bzl",
-                "android/private/sdk/archives.bzl",
+                "android/private/sdk/archive.bzl",
+                "android/private/sdk/ndk_repo.bzl",
                 "android/private/sdk/repos.bzl",
                 "core/cells.bzl",
                 "core/host.bzl",
@@ -51,16 +76,17 @@ mod tests {
         ),
         (
             "appimage/private/repos.bzl",
-            &[
-                "appimage/private/pins.bzl",
-                "core/host.bzl",
-                "core/pins/dx_appimage.bzl",
-            ],
+            &["appimage/private/pins.bzl", "core/pins/dx_appimage.bzl"],
+        ),
+        (
+            "cc/private/toolchain/gcc_repo/archives.bzl",
+            &["core/drop.bzl"],
         ),
         (
             "cc/private/toolchain/gcc_repo/defs.bzl",
             &[
                 "cc/private/toolchain/gcc_repo/archives.bzl",
+                "core/drop.bzl",
                 "core/private/platform_constraints.bzl",
                 "core/private/toolchain_target.bzl",
             ],
@@ -68,7 +94,23 @@ mod tests {
         ("cli/bep/proto/repo.bzl", &["tools/bazelisk/release.bzl"]),
         ("cli/tests/entrypoint/repos.bzl", &["cli/prebuilt/pins.bzl"]),
         ("core/cell_archive.bzl", &["core/ghcr.bzl"]),
-        ("core/pinned_archive.bzl", &["core/package_metadata.bzl"]),
+        (
+            "core/modules/langs_repo.bzl",
+            &["core/modules/lang_data.bzl"],
+        ),
+        (
+            "core/pinned_archive.bzl",
+            &["core/drop.bzl", "core/package_metadata.bzl"],
+        ),
+        (
+            "core/portable_git/repo.bzl",
+            &[
+                "core/host.bzl",
+                "core/pins/dx_portable_git.bzl",
+                "core/pins/dx_seven_zip.bzl",
+                "core/seven_zip.bzl",
+            ],
+        ),
         (
             "core/quality/artifacts/tool_repo.bzl",
             &["core/quality/artifacts/acquire.bzl"],
@@ -96,7 +138,7 @@ mod tests {
         ),
         (
             "haskell/private/toolchain/hackage_package.bzl",
-            &["haskell/private/toolchain/packages.bzl"],
+            &["core/cells.bzl", "haskell/private/toolchain/packages.bzl"],
         ),
         (
             "haskell/private/toolchain/repos.bzl",
@@ -112,18 +154,17 @@ mod tests {
             &[
                 "core/deb_closure.bzl",
                 "core/fetch_files.bzl",
+                "core/ghcr.bzl",
                 "core/host.bzl",
             ],
         ),
         (
             "python/private/interpreters.bzl",
             &[
-                "core/cell_archive.bzl",
-                "core/ghcr.bzl",
                 "core/modules/platform_keys.bzl",
+                "core/modules/versions.bzl",
+                "core/platform_key.bzl",
                 "core/platform_table.bzl",
-                "core/private/toolchain_target.bzl",
-                "core/toolchain_hub.bzl",
                 "python/private/pbs_stripped.bzl",
             ],
         ),
@@ -149,19 +190,15 @@ mod tests {
         ),
         (
             "scala/private/toolchain/config_extension.bzl",
-            &[
-                "core/cell_archive.bzl",
-                "core/ghcr.bzl",
-                "core/hub.bzl",
-                "core/modules/platform_keys.bzl",
-                "core/platform_table.bzl",
-                "core/private/toolchain_target.bzl",
-                "core/toolchain_hub.bzl",
-            ],
+            &["core/hub.bzl"],
         ),
         (
             "swift/private/toolchain/repos.bzl",
-            &["core/host.bzl", "swift/private/toolchain/archives.bzl"],
+            &[
+                "core/ghcr.bzl",
+                "core/host.bzl",
+                "swift/private/toolchain/archives.bzl",
+            ],
         ),
         (
             "typescript/private/playwright/archives.bzl",
@@ -186,6 +223,11 @@ mod tests {
             "reads DX_QUALITY_SET from the environment",
         ),
         (
+            "core/quality/workspace_repo.bzl",
+            "dx_workspace_repo",
+            "reads the root tool configs of the workspace, DX_FAMILIES and DX_POLICY",
+        ),
+        (
             "core/repo.bzl",
             "hub_repo",
             "hubs are read while other repositories fetch, so they stay uncached",
@@ -207,21 +249,7 @@ mod tests {
         ),
     ];
 
-    const PENDING_LANGUAGE_LOADS: &[(&str, &str)] = &[
-        (
-            "core/quality/families/avro.bzl",
-            "avro/private/providers.bzl",
-        ),
-        (
-            "core/quality/families/flatbuffers.bzl",
-            "flatbuffers/private/defs.bzl",
-        ),
-        ("core/quality/families/php.bzl", "php/private/providers.bzl"),
-        (
-            "core/quality/families/thrift.bzl",
-            "thrift/private/defs.bzl",
-        ),
-    ];
+    const PENDING_LANGUAGE_LOADS: &[(&str, &str)] = &[];
 
     const STABLE_VISIBILITY: [&str; 3] = ["public", "private", "//..."];
 
@@ -370,7 +398,10 @@ mod tests {
             };
             for stmt in top {
                 match stmt.node {
-                    StmtP::Load(ref load) => bzl.loads.push(load.module.node.clone()),
+                    StmtP::Load(ref load) => {
+                        bzl.aggregate |= load.module.node.starts_with(AGGREGATE_REPO);
+                        bzl.loads.push(load.module.node.clone());
+                    }
                     StmtP::Def(ref def) => {
                         let mut function = Function::default();
                         stmt_exprs(&def.body, &mut |expr| {
@@ -1148,24 +1179,20 @@ mod tests {
     fn an_aggregate_reached_through_a_load_chain_is_found() {
         let repos =
             format!("\"\"\"Repos.\"\"\"\n\nload(\":names.bzl\", \"NAMES\")\n\n{CACHED_RULE}");
-        let uncached = "\"\"\"Uncached.\"\"\"\n\nload(\"//core/modules:langs.bzl\", \"LANGS\")\n\nother_repo = repository_rule(implementation = _impl)\n";
+        let uncached = "\"\"\"Uncached.\"\"\"\n\nload(\"@dx_langs//:langs.bzl\", \"LANGS\")\n\nother_repo = repository_rule(implementation = _impl)\n";
         let found = offenders(&texts(&[
             ("lang/private/repos.bzl", &repos),
             ("lang/private/uncached.bzl", uncached),
             (
                 "lang/private/names.bzl",
-                "\"\"\"Names.\"\"\"\n\nload(\n    \"@rules_dx//core/modules:langs.bzl\",\n    \"LANGS\",\n)\n",
-            ),
-            (
-                "core/modules/langs.bzl",
-                "\"\"\"Generated from every <lang>/lang.json by //core/modules:lang_projections.\"\"\"\n",
+                "\"\"\"Names.\"\"\"\n\nload(\n    \"@dx_langs//:langs.bzl\",\n    \"LANGS\",\n)\n",
             ),
         ]));
         assert_eq!(
             found,
             (
                 1,
-                vec!["lang/private/repos.bzl loads core/modules/langs.bzl".to_owned()]
+                vec!["lang/private/repos.bzl loads lang/private/names.bzl".to_owned()]
             )
         );
     }

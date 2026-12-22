@@ -1,4 +1,5 @@
 use super::load_yanked;
+use crate::AuditError;
 use dx_audit::advisory;
 use dx_audit::vuln::LockedPackage;
 use dx_error::code::ErrorCode;
@@ -59,7 +60,7 @@ fn yanked_versions_are_fetched_per_missing_package() {
     );
     assert_eq!(hits[0].package, "serde");
     let cached =
-        fs::read_to_string(workspace.join(format!(".dx/local/advisory/{TODAY}/cargo-yanked.json")))
+        fs::read_to_string(workspace.join(format!(".cache/dx/advisory/{TODAY}/cargo-yanked.json")))
             .expect("cached");
     assert_eq!(cached, r#"{"serde":["1.0.100"]}"#);
     fs::remove_dir_all(&upstream).expect("drop mirror");
@@ -85,5 +86,5 @@ fn yanked_versions_are_fetched_per_missing_package() {
         Some(&base),
     )
     .expect_err("offline cannot fill a gap");
-    assert_eq!(offline.code(), ErrorCode::OfflineRequired);
+    assert_eq!(AuditError::from(offline).code(), ErrorCode::OfflineRequired);
 }

@@ -1,5 +1,6 @@
 """Language-neutral documentation IR shard provider."""
 
+load("//core:platform.bzl", "LIBRARY_MIN_OS_SUFFIX")
 load("//core:rlocation.bzl", "repo_relative_path")
 
 visibility(["//tools/..."])
@@ -31,6 +32,15 @@ def extract_shard_action(ctx, extract_tool, stem, command, shown, flags, inputs)
         progress_message = "Extracting " + shown + " API docs for %{label}",
     )
     return shard
+
+def scratch_path(output, stem, suffix):
+    """Returns the path of a directory beside output that is no output itself: the tool of the action makes and removes it."""
+    return output.dirname + "/" + stem.rpartition("/")[2] + suffix
+
+def docs_package(ctx):
+    """Returns the package a docs aspect puts in symbol ids: the target's name, or the library's name when the target is its <name>_min_os."""
+    name = ctx.label.name
+    return name.removesuffix(LIBRARY_MIN_OS_SUFFIX) if getattr(ctx.rule.attr, "sets_min_os", False) else name
 
 def docs_shard_groups(shard):
     """Returns the providers of a docs aspect that made shard, which is None when it made none."""

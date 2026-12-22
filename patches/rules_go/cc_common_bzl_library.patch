@@ -1,4 +1,5 @@
 Upstream: held (bazel-contrib/rules_go)
+Why: The `binary`, `cgo` and `cross` `bzl_library` targets list the individual `@rules_cc//cc/common` targets instead of the deprecated `@rules_cc//cc/common:common`, so analysis prints no deprecation warnings
 --- a/go/private/rules/BUILD.bazel
 +++ b/go/private/rules/BUILD.bazel
 @@ -70,7 +70,8 @@

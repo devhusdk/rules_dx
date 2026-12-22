@@ -129,7 +129,7 @@ def oci_deploy(name, image_tar, platforms, image_tag = "latest", registry = OCI_
         sbom = sbom,
         cosign = Label("//deploy/private/release/cosign") if sign != "off" else None,
         sign = sign,
-        **attrs
+        **attrs,
     )
 
     tool_deployment(name, [image_tar], build_mode, sbom, size_budget, attrs)

@@ -107,7 +107,7 @@ def archive_deploy(name, app, build_mode = "release", size_budget = None, sbom =
     _archive_stage(
         name = stage_target,
         app = app,
-        **attrs
+        **attrs,
     )
 
     native.genrule(
@@ -116,7 +116,7 @@ def archive_deploy(name, app, build_mode = "release", size_budget = None, sbom =
         outs = [tarball],
         tools = [_ARCHIVER],
         cmd = "$(execpath " + str(_ARCHIVER) + ") archiver $(execpath :" + stage_target + ") $(OUTS)",
-        **attrs
+        **attrs,
     )
 
     native.genrule(
@@ -125,14 +125,14 @@ def archive_deploy(name, app, build_mode = "release", size_budget = None, sbom =
         outs = [checksum],
         tools = [_HASHER],
         cmd = "$(execpath " + str(_HASHER) + ") hasher $(execpath :" + archive_target + ") $(OUTS)",
-        **attrs
+        **attrs,
     )
 
     app_name_target = name + "_app_name"
     _archive_app_name(
         name = app_name_target,
         app = app,
-        **attrs
+        **attrs,
     )
 
     _archive_config(
@@ -140,7 +140,7 @@ def archive_deploy(name, app, build_mode = "release", size_budget = None, sbom =
         app_name = ":" + app_name_target,
         checksum = ":" + checksum_target,
         tarball = ":" + archive_target,
-        **attrs
+        **attrs,
     )
 
     tool_deployment(

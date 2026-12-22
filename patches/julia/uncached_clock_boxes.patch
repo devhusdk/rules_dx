@@ -1,0 +1,37 @@
+Upstream: held (JuliaLang/julia)
+Why: Allocates every boxed `UInt64` while Julia writes an image. Julia keeps boxes for the values under 1024, so a time measured during inference took memory only when it was longer. That moved every later address, and the image is ordered by address.
+--- a/src/datatype.c
++++ b/src/datatype.c
+@@ -1534,12 +1534,12 @@
+         *(c_type*)jl_data_ptr(v) = x;                                   \
+         return v;                                                       \
+     }
+-#define UIBOX_FUNC(typ,c_type)                                          \
++#define UIBOX_FUNC(typ,c_type,use_cache)                                \
+     static jl_value_t *boxed_##typ##_cache[NBOX_C];                     \
+     JL_DLLEXPORT jl_value_t *jl_box_##typ(c_type x)                     \
+     {                                                                   \
+         jl_task_t *ct = jl_current_task;                                \
+-        if (x < NBOX_C)                                                 \
++        if (x < NBOX_C && (use_cache))                                  \
+             return boxed_##typ##_cache[x];                              \
+         jl_value_t *v = jl_gc_alloc(ct->ptls, LLT_ALIGN(sizeof(x), sizeof(void*)), \
+                                     jl_##typ##_type);                   \
+@@ -1549,12 +1549,12 @@
+     }
+ SIBOX_FUNC(int16,  int16_t)
+ SIBOX_FUNC(int32,  int32_t)
+-UIBOX_FUNC(uint16, uint16_t)
+-UIBOX_FUNC(uint32, uint32_t)
+-UIBOX_FUNC(ssavalue, size_t)
+-UIBOX_FUNC(slotnumber, size_t)
++UIBOX_FUNC(uint16, uint16_t, 1)
++UIBOX_FUNC(uint32, uint32_t, 1)
++UIBOX_FUNC(ssavalue, size_t, 1)
++UIBOX_FUNC(slotnumber, size_t, 1)
+ SIBOX_FUNC(int64,  int64_t)
+-UIBOX_FUNC(uint64, uint64_t)
++UIBOX_FUNC(uint64, uint64_t, !jl_generating_output())
+ 
+ static jl_value_t *boxed_char_cache[128];
+ JL_DLLEXPORT jl_value_t *jl_box_char(uint32_t x)

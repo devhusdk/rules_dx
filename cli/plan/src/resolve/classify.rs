@@ -372,6 +372,8 @@ mod tests {
 
     use crate::resolve::FakeQuery;
     use crate::resolve::NeverQuery;
+    use crate::resolve::QueryResult;
+    use crate::resolve::types::KEEP_GOING_PARTIAL;
     use dx_testing::cli::{graph_rule, graph_rule_with_aspect, graph_stdout, strings};
 
     fn file_label(workspace: &Path, rel: &str, scope: &str) -> Result<String, ResolveError> {
@@ -704,6 +706,55 @@ mod tests {
         )
         .expect("resolve");
         assert_eq!(got.targets, strings(&["//:exports", "//pkg:lib"]));
+    }
+
+    #[test]
+    fn a_broken_package_stops_only_the_files_that_need_it() {
+        let scratch = dx_test_scratch::tempdir("dx-resolve-test-broken-package-");
+        let workspace = scratch.path().to_path_buf();
+        for file in ["a/main.py", "a/orphan.py", "b/main.py"] {
+            write(&workspace, file, "x = 1\n").unwrap();
+        }
+        for package in ["a", "b"] {
+            write(&workspace, &format!("{package}/BUILD.bazel"), "").unwrap();
+        }
+        let root = dx_path::posix(&workspace);
+        for error in [
+            "error loading package 'b': cannot load '//:gone.bzl'".to_owned(),
+            "no such package 'b': Unable to read the BUILD file".to_owned(),
+            "package contains errors: b".to_owned(),
+            format!("{root}/b/BUILD.bazel:1:5: syntax error at 'newline'"),
+        ] {
+            let run = |file: &str| {
+                let partial = || QueryResult {
+                    code: Some(KEEP_GOING_PARTIAL),
+                    stderr: format!("ERROR: {error}\n").into_bytes(),
+                    ..FakeQuery::graph(&[graph_rule(
+                        "//a:lib",
+                        &["//a:main.py", "//b:main.py"],
+                        &[],
+                    )])
+                };
+                let query = FakeQuery::new(vec![partial(), partial()]);
+                resolve(&strings(&[file]), &workspace, &query, &[])
+            };
+            let healthy = run("a/main.py").unwrap_or_else(|err| panic!("{error}: {err:?}"));
+            assert_eq!(healthy.targets, strings(&["//a:lib"]), "{error}");
+            for file in ["b/main.py", "a/orphan.py"] {
+                let ResolveError::QueryFailed {
+                    failure:
+                        QueryFailure::Exit {
+                            excerpt: Some(excerpt),
+                            ..
+                        },
+                    ..
+                } = run(file).expect_err(&error)
+                else {
+                    panic!("{file}: want the error of Bazel: {error}");
+                };
+                assert!(excerpt.text.contains(&error), "{file}: {excerpt:?}");
+            }
+        }
     }
 
     #[test]

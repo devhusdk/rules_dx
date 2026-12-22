@@ -1,0 +1,166 @@
+Upstream: none (rules_dx only: takes the version floors from core/modules/platforms.bzl)
+Why: `platform_libc` and `platform_version`, which pick the wheels, default to glibc 2.28 on Linux, macOS 14.0 and `msvc` on Windows by the platform a target is built for. The host's `ldd --version` or `sw_vers` set them before, so two hosts with the same lock could build with different wheels
+diff --git a/uv/private/constraints/platform/BUILD.bazel b/uv/private/constraints/platform/BUILD.bazel
+--- a/uv/private/constraints/platform/BUILD.bazel
++++ b/uv/private/constraints/platform/BUILD.bazel
+@@ -1,7 +1,7 @@
+ load("@bazel_lib//:bzl_library.bzl", "bzl_library")
+ load("@bazel_skylib//lib:selects.bzl", "selects")
+-load("@bazel_skylib//rules:common_settings.bzl", "string_flag")
+-load("@rules_py_uv_host//:defs.bzl", "CURRENT_PLATFORM_LIBC", "CURRENT_PLATFORM_VERSION")
++load("@@//core/modules:platforms.bzl", "GLIBC_FLOOR", "MIN_OS_FLOOR")
++load(":defs.bzl", "platform_flag")
+ load(":macro.bzl", "generate")
+ 
+ package(default_visibility = ["//visibility:public"])
+@@ -18,7 +18,6 @@ bzl_library(
+     deps = [
+         "//uv/private/constraints:defs",
+         "@bazel_skylib//lib:selects",
+-        "@rules_py_uv_host//:defs",
+     ],
+ )
+ 
+@@ -40,16 +39,38 @@ alias(
+     visibility = ["//visibility:public"],
+ )
+ 
++# A build setting has no target platform of its own, so it can select on a
++# config_setting but not on a constraint_value.
++config_setting(
++    name = "_is_macos",
++    constraint_values = ["@platforms//os:macos"],
++)
++
++config_setting(
++    name = "_is_windows",
++    constraint_values = ["@platforms//os:windows"],
++)
++
+ # The flags we transition and select on
+-string_flag(
++platform_flag(
+     name = "platform_libc",
+-    build_setting_default = CURRENT_PLATFORM_LIBC,
++    build_setting_default = "",
++    platform_default = select({
++        ":_is_macos": "libsystem",
++        ":_is_windows": "msvc",
++        "//conditions:default": "glibc",
++    }),
+     visibility = ["//visibility:public"],
+ )
+ 
+-string_flag(
++platform_flag(
+     name = "platform_version",
+-    build_setting_default = CURRENT_PLATFORM_VERSION,
++    build_setting_default = "",
++    platform_default = select({
++        ":_is_macos": MIN_OS_FLOOR["macos"],
++        ":_is_windows": "0.0",
++        "//conditions:default": GLIBC_FLOOR,
++    }),
+     visibility = ["//visibility:public"],
+ )
+ 
+diff --git a/uv/private/constraints/platform/defs.bzl b/uv/private/constraints/platform/defs.bzl
+--- a/uv/private/constraints/platform/defs.bzl
++++ b/uv/private/constraints/platform/defs.bzl
+@@ -117,6 +117,19 @@ def supported_platform(platform_tag):
+ 
+     return platform_tag in WINDOWS_PLATFORMS
+ 
++def _platform_flag_impl(ctx):
++    value = ctx.build_setting_value or ctx.attr.platform_default
++
++    # A config_setting matches the FeatureFlagInfo value, not the empty default.
++    return [BuildSettingInfo(value = value), config_common.FeatureFlagInfo(value = value)]
++
++platform_flag = rule(
++    implementation = _platform_flag_impl,
++    build_setting = config.string(flag = True),
++    doc = "A string flag that takes a value from the configuration's platform when it is empty.",
++    attrs = {"platform_default": attr.string(mandatory = True)},
++)
++
+ # Adapted from rules_python's config_settings.bzl
+ MAJOR_MINOR_FLAG = Label("//uv/private/constraints/platform:platform_version")
+ 
+diff --git a/uv/private/pep517_whl/BUILD.bazel b/uv/private/pep517_whl/BUILD.bazel
+--- a/uv/private/pep517_whl/BUILD.bazel
++++ b/uv/private/pep517_whl/BUILD.bazel
+@@ -49,7 +49,6 @@ bzl_library(
+ bzl_library(
+     name = "frontend",
+     srcs = ["frontend.bzl"],
+-    deps = ["@rules_py_uv_host//:defs"],
+ )
+ 
+ bzl_library(
+diff --git a/uv/private/pep517_whl/frontend.bzl b/uv/private/pep517_whl/frontend.bzl
+--- a/uv/private/pep517_whl/frontend.bzl
++++ b/uv/private/pep517_whl/frontend.bzl
+@@ -13,7 +13,7 @@ platform identity (see `frontend_libc_leak_test`).
+ Bazel offers no way to chain a Starlark transition after `config.exec` on
+ one attribute, so the reset takes an intermediate target: `pep517_frontend`
+ wraps the real frontend, applies a self-transition inside the already-exec
+-configuration that resets both flags to the host's values, and forwards
++configuration that resets both flags to the exec platform's values, and forwards
+ the wrapped executable and its runfiles.
+ 
+ Generated sdist repos route the native rule's `tool` through this wrapper
+@@ -21,20 +21,14 @@ unconditionally: besides fixing cross builds, the reset keeps the
+ frontend's own dependency resolution consistent under any target
+ configuration — a plain exec edge carries the target's flags, which can
+ make its venv's wheel selection unsatisfiable (or cyclic) under a cross
+-transition. Local native builds are unaffected (host values equal the
+-leaked ones there).
++transition.
+ 
+-The reset values default to the host probe's, which is exact when the
+-execution platform is the host and an approximation otherwise: no
+-analysis-time source of truth exists for a foreign worker's libc or
+-version (that is why these are flags, not constraints). The `libc` and
++The reset values are empty by default, so each flag takes the value that
++`platform_flag` gives the execution platform. The `libc` and
+ `platform_version` attributes are the escape hatch — a cross wiring that
+-knows its execution fleet can declare the worker's values instead of
+-inheriting the client's.
++knows its execution fleet can declare the worker's values.
+ """
+ 
+-load("@rules_py_uv_host//:defs.bzl", "CURRENT_PLATFORM_LIBC", "CURRENT_PLATFORM_VERSION")
+-
+ _PLATFORM_LIBC_FLAG = str(Label("//uv/private/constraints/platform:platform_libc"))
+ _PLATFORM_VERSION_FLAG = str(Label("//uv/private/constraints/platform:platform_version"))
+ 
+@@ -76,7 +70,7 @@ def _pep517_frontend_impl(ctx):
+ pep517_frontend = rule(
+     implementation = _pep517_frontend_impl,
+     cfg = _reset_platform_flags,
+-    doc = "Forwards an executable PEP 517 frontend with the platform_libc/platform_version flags reset to the host's values.",
++    doc = "Forwards an executable PEP 517 frontend with the platform_libc/platform_version flags reset to the execution platform's values.",
+     executable = True,
+     attrs = {
+         "actual": attr.label(
+@@ -86,15 +80,13 @@ pep517_frontend = rule(
+             mandatory = True,
+         ),
+         "libc": attr.string(
+-            default = CURRENT_PLATFORM_LIBC,
+-            doc = "platform_libc value the frontend is configured with. Defaults to the " +
+-                  "host's; override when the execution platform's libc is known to differ " +
++            doc = "platform_libc value the frontend is configured with. Empty takes the " +
++                  "execution platform's default; override when the execution platform's libc is known to differ " +
+                   "(e.g. a heterogeneous remote fleet).",
+         ),
+         "platform_version": attr.string(
+-            default = CURRENT_PLATFORM_VERSION,
+-            doc = "platform_version value the frontend is configured with. Defaults to " +
+-                  "the host's; override alongside `libc` for foreign execution platforms.",
++            doc = "platform_version value the frontend is configured with. Empty takes the " +
++                  "execution platform's default; override alongside `libc` for foreign execution platforms.",
+         ),
+         "_allowlist_function_transition": attr.label(
+             default = "@bazel_tools//tools/allowlists/function_transition_allowlist",

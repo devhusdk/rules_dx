@@ -806,7 +806,10 @@ fn run() -> Result<(), HarnessError> {
         path: display(&paths.params),
         detail: error.to_string(),
     })?;
-    let argv = [format!("@{}", display(&paths.params))];
+    let argv = [
+        "quality_runner".to_owned(),
+        format!("@{}", display(&paths.params)),
+    ];
     let runner_out = run_child(&plan.runner, &argv, "runner")?;
     if manifest_ref.runner_failure {
         if runner_out.status.starts_with("exit 0") {
@@ -1260,7 +1263,7 @@ mod tests {
             check_printed(&bad_convergence, 1).is_err(),
             "convergence must fail"
         );
-        let bad_capability = printed(1).replace("capability FORMAT", "capability AUDIT");
+        let bad_capability = printed(1).replace("capability FORMAT", "capability UNUSED");
         assert!(
             check_printed(&bad_capability, 1).is_err(),
             "capability must fail"

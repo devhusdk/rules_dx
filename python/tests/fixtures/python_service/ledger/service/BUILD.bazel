@@ -37,10 +37,3 @@ real_source_target(
     tags = ["corpus"],
     visibility = ["//:__pkg__"],
 )
-
-exports_files([
-    "BUILD.bazel",
-    "__init__.py",
-    "server.py",
-    "server_test.py",
-])

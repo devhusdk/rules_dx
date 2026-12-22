@@ -102,6 +102,14 @@ ansible_library(
 )
 
 ansible_library(
+    name = "become_method",
+    srcs = ["fixtures/become_method/site.yml"],
+    playbooks = ["fixtures/become_method/site.yml"],
+    tags = ["manual"],
+    visibility = ["//core/quality/testdata:__pkg__"],
+)
+
+ansible_library(
     name = "strict",
     srcs = ["fixtures/strict/site.yml"],
     playbooks = ["fixtures/strict/site.yml"],

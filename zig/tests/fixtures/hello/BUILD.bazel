@@ -20,6 +20,11 @@ zig_binary(
     deps = [":greet"],
 )
 
+zig_binary(
+    name = "panics",
+    main = "panics.zig",
+)
+
 zig_test(
     name = "greet_test",
     main = "greet.zig",

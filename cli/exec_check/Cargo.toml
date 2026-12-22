@@ -1,0 +1,13 @@
+[package]
+license = "Apache-2.0"
+name = "dx_exec_check"
+version = "0.0.0"
+edition = "2024"
+
+[lib]
+name = "dx_exec_check"
+path = "src/lib.rs"
+
+[dependencies]
+serde_json = "1"
+tracing = "0.1"

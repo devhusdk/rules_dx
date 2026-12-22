@@ -10,6 +10,7 @@ import (
 	"github.com/bazel-contrib/bazel-gazelle/v2/rule"
 	"github.com/bazelbuild/bazel-gazelle/config"
 	"github.com/bazelbuild/bazel-gazelle/language"
+	"github.com/bazelbuild/bazel-gazelle/merger"
 )
 
 func Normalize(base string) (string, error) {
@@ -208,6 +209,17 @@ func MarkFixtureTestonly(args language.GenerateArgs, rules ...*rule.Rule) {
 	}
 }
 
+func InheritTestonly(file *rule.File, info rule.KindInfo, lib, dependent *rule.Rule) {
+	if file != nil {
+		if old, err := merger.Match(file.Rules, lib, info, nil); err == nil && old != nil && old.Attr("testonly") != nil {
+			lib = old
+		}
+	}
+	if lib.AttrBool("testonly") {
+		dependent.SetAttr("testonly", true)
+	}
+}
+
 func packageDefaultTestonly(file *rule.File) bool {
 	if file == nil {
 		return false
@@ -218,6 +230,14 @@ func packageDefaultTestonly(file *rule.File) bool {
 		}
 	}
 	return false
+}
+
+func CarryAttr(file *rule.File, gen *rule.Rule, attr string) {
+	if existing := ExistingRule(file, gen.Kind(), gen.Name()); existing != nil {
+		if expr := existing.Attr(attr); expr != nil {
+			gen.SetAttr(attr, expr)
+		}
+	}
 }
 
 func ExistingRule(file *rule.File, kind, name string) *rule.Rule {

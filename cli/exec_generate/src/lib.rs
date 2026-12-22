@@ -255,12 +255,16 @@ fn run_generate_request(
         (wiring, unlocked, Vec::new(), Vec::new())
     };
     let locks_from = wiring.notices.len();
-    let sets = resolver_sets(&mut env, &mut wiring);
+    let sets = resolver_sets(
+        &mut env,
+        &mut wiring,
+        unlocked.as_deref().unwrap_or_default(),
+    );
     if apply && let (Some(manifests), Some(found)) = (unlocked.as_deref(), sets.as_deref()) {
         lock_sets(request, &mut env, &mut wiring, found, manifests, &resolved);
     }
     let locks = locks_from..wiring.notices.len();
-    let checked = sets.as_deref().map(lock_check_sets);
+    let checked = sets.as_deref().and_then(lock_check_sets);
     let Generated {
         bazel_code,
         mut projected,

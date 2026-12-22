@@ -18,10 +18,6 @@ exports_files([
     "adler2.BUILD.bazel",
     "assets/board.txt",
     "assets/notes.txt",
-    "cli/main.rs",
-    "core/lib.rs",
-    "model/lib.rs",
-    "tests/wasi_test.rs",
 ])
 
 rust_library(

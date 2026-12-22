@@ -2,7 +2,7 @@
 
 load("//core/quality:sources.bzl", "language_helper_admits")
 load("//ocaml/private:providers.bzl", _OCamlCmtInfo = "OCamlCmtInfo")
-load("//tools/docs/ir:shard.bzl", "DocsShardInfo", "docs_shard_groups")
+load("//tools/docs/ir:shard.bzl", "DocsShardInfo", "docs_package", "docs_shard_groups")
 load("//tools/docs/ocaml:defs.bzl", "ODOC_CONFIG", "ocaml_odoc_available", "ocaml_shard_action", "ocaml_typed_trees")
 
 visibility(["//core/quality/testdata"])
@@ -17,7 +17,7 @@ def _ocaml_docs_shard(target, ctx):
     trees = ocaml_typed_trees(target[_OCamlCmtInfo])
     if not trees:
         return None
-    return ocaml_shard_action(ctx, trees, ctx.label.name, ODOC_CONFIG, "_dx_docs/" + ctx.label.name, ctx.executable._odoc, ctx.executable._ocaml_extract).shard
+    return ocaml_shard_action(ctx, trees, docs_package(ctx), ODOC_CONFIG, "_dx_docs/" + ctx.label.name, ctx.executable._odoc, ctx.executable._ocaml_extract).shard
 
 def _real_ocaml_docs_aspect_impl(target, ctx):
     return docs_shard_groups(_ocaml_docs_shard(target, ctx))

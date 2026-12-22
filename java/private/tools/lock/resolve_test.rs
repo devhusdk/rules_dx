@@ -18,7 +18,8 @@ mod tests {
             .ancestors()
             .find(|path| path.ends_with("repo"))
             .expect("repository root");
-        format!("file:{}/", root.display())
+        let root = dx_path::posix(&dx_path::without_verbatim(root));
+        format!("file:/{}/", root.trim_start_matches('/'))
     }
 
     fn set_request(dir: &Path, check: bool) -> Request {
@@ -92,9 +93,124 @@ mod tests {
     }
 
     #[test]
-    fn a_library_without_a_version_fails() {
-        let error = config("[libraries]\nx = { module = \"a:b\" }\n", &[]).expect_err("no version");
-        assert_eq!(error, "library x has no version");
+    fn every_way_to_write_a_library_names_its_artifact() {
+        for (library, want) in [
+            (
+                "{ group = \"a\", name = \"b\", version = \"1\" }",
+                json!({"group": "a", "artifact": "b", "version": "1"}),
+            ),
+            (
+                "{ module = \"a:b\", version = \"1\", package = \"aar\" }",
+                json!({"group": "a", "artifact": "b", "version": "1", "packaging": "aar"}),
+            ),
+            (
+                "{ module = \"a:b\", version = \"1\", packaging = \"pom\" }",
+                json!({"group": "a", "artifact": "b", "version": "1", "packaging": "pom"}),
+            ),
+            (
+                "{ module = \"a:b\", version = \"1\", package = \"jar\" }",
+                json!({"group": "a", "artifact": "b", "version": "1"}),
+            ),
+        ] {
+            let rendered = config(&format!("[libraries]\nx = {library}\n"), &[]).expect(library);
+            let parsed: Value = from_str(&rendered).expect("json");
+            assert_eq!(parsed["artifacts"], json!([want]), "{library}");
+            assert_eq!(parsed["boms"], json!([]), "{library}");
+        }
+    }
+
+    #[test]
+    fn a_bom_is_no_artifact() {
+        for flag in ["true", "\"true\"", "\"True\""] {
+            let manifest = format!(
+                "[libraries]\nall = {{ module = \"a:bom\", version = \"1\", is_bom = {flag} }}\nlib = \"a:lib:1\"\n"
+            );
+            let parsed: Value = from_str(&config(&manifest, &[]).expect("config")).expect("json");
+            assert_eq!(
+                parsed["boms"],
+                json!([{"group": "a", "artifact": "bom", "version": "1"}]),
+                "{flag}"
+            );
+            assert_eq!(
+                parsed["artifacts"],
+                json!([{"group": "a", "artifact": "lib", "version": "1"}]),
+                "{flag}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_catalog_that_cannot_be_locked_says_why() {
+        for (manifest, want) in [
+            (
+                "[libraries]\nx = { module = \"a:b\" }\n",
+                "library x has no version",
+            ),
+            (
+                "[libraries]\nx = { module = \"a:b\", version = 1 }\n",
+                "library x has no version",
+            ),
+            (
+                "[libraries]\nx = { module = \"a:b\", version = { strictly = \"1\" } }\n",
+                "library x: version has no ref",
+            ),
+            (
+                "[libraries]\nx = { module = \"a:b\", version.ref = \"lib\" }\n",
+                "library x: no version lib",
+            ),
+            (
+                "[libraries]\nx = \"a:b\"\n",
+                "library x: a:b is not group:artifact:version",
+            ),
+            (
+                "[libraries]\nx = \"a:b:1:sources\"\n",
+                "library x: a:b:1:sources is not group:artifact:version",
+            ),
+            (
+                "[libraries]\nx = { module = \"b\", version = \"1\" }\n",
+                "library x: module b is not group:artifact",
+            ),
+            (
+                "[libraries]\nx = { group = \"a\", version = \"1\" }\n",
+                "library x needs module, or group and name",
+            ),
+            (
+                "[libraries]\nx = 1\n",
+                "library x is neither a string nor a table",
+            ),
+            (
+                "excluded_artifacts = [1]\n",
+                "excluded_artifacts holds only group:artifact strings",
+            ),
+        ] {
+            assert_eq!(config(manifest, &[]), Err(want.to_owned()), "{manifest}");
+        }
+        let error = config("[libraries\n", &[]).expect_err("no catalog");
+        assert!(error.starts_with("version catalog: "), "{error}");
+    }
+
+    #[test]
+    fn a_failed_resolver_leaves_the_old_lock() {
+        let dir = manifest_dir();
+        let request = Request {
+            check: false,
+            dir: dir.path().to_owned(),
+            lock: "maven.lock.json".to_owned(),
+            manifest: dx_families::hub("maven").expect("maven").manifest.clone(),
+            repositories: Vec::new(),
+        };
+        let lock_path = dir.path().join(&request.lock);
+        fs::write(&lock_path, "{\n  \"artifacts\": {}\n}\n").expect("lock");
+        let tools = Tools {
+            jar: dir.path().join("resolver.jar"),
+            java: dir.path().join("java"),
+        };
+        let error = lock(&tools, &request).expect_err("no java");
+        assert!(error.starts_with("the maven resolver failed: "), "{error}");
+        assert_eq!(
+            fs::read_to_string(&lock_path).expect("lock"),
+            "{\n  \"artifacts\": {}\n}\n"
+        );
     }
 
     #[test]

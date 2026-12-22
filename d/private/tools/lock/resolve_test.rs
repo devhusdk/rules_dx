@@ -1,14 +1,14 @@
 #[cfg(test)]
 mod tests {
     use core::cell::RefCell;
-    use serde_json as _;
+    use serde_json::json;
     use std::fs;
     use std::io;
     use std::path::Path;
 
-    use d_lock::Dub;
+    use d_lock::{Dub, archive_url, versions_url};
     use dx_archive::ZipWriter;
-    use dx_lock::{Download, Error, Outcome, Spec};
+    use dx_lock::{Download, Error, Lock, Outcome, Spec};
     use dx_lock_testing::NoFetch;
 
     const SILLY: &str = "https://code.dlang.org/packages/silly/1.1.1.zip";
@@ -37,6 +37,37 @@ mod tests {
         }
     }
 
+    type Files<'text> = &'text [(&'text str, &'text str)];
+
+    struct Catalog<'text>(&'text [(&'text str, &'text str, Files<'text>)]);
+
+    impl Download for Catalog<'_> {
+        fn bytes(&self, url: &str) -> Result<Vec<u8>, Error> {
+            let failed = |error: io::Error| Error::new(error.to_string());
+            for &(name, version, files) in self.0 {
+                if url == archive_url(name, version) {
+                    let mut writer = ZipWriter::new();
+                    for &(file, text) in files {
+                        writer
+                            .add_file(&format!("{name}-{version}/{file}"), text.as_bytes(), 0o644)
+                            .map_err(failed)?;
+                    }
+                    return writer.finish().map_err(failed);
+                }
+            }
+            let versions: Vec<&str> = self
+                .0
+                .iter()
+                .filter(|release| url == versions_url(release.0))
+                .map(|release| release.1)
+                .collect();
+            if versions.is_empty() {
+                return Err(Error::new("not found"));
+            }
+            serde_json::to_vec(&versions).map_err(|error| Error::new(error.to_string()))
+        }
+    }
+
     struct OversizedManifest;
 
     impl Download for OversizedManifest {
@@ -58,7 +89,7 @@ mod tests {
         dx_lock_testing::dir_with(&[(&hub.manifest, manifest)])
     }
 
-    fn lock(dir: &Path, registry: &Registry) -> Result<Outcome, Error> {
+    fn lock(dir: &Path, registry: &dyn Download) -> Result<Outcome, Error> {
         let hub = dx_families::hub("dub").expect("dub is registered");
         let spec = Spec::from(hub);
         dx_lock_testing::lock(&spec, dir, &Dub::new(&spec, registry), &NoFetch)
@@ -96,26 +127,247 @@ mod tests {
         assert_eq!(registry.0.borrow().as_slice(), Vec::<String>::new());
     }
 
+    fn locked(dir: &Path) -> Vec<String> {
+        let hub = dx_families::hub("dub").expect("dub is registered");
+        let text = fs::read_to_string(dir.join(hub.lock.as_deref().expect("lock"))).expect("lock");
+        let lock = Lock::from_json(&text).expect("json");
+        lock.packages
+            .iter()
+            .map(|package| format!("{} {}", package.name, package.version))
+            .collect()
+    }
+
     #[test]
-    fn a_path_dependency_fails() {
-        let dir = set("{\"dependencies\": {\"local\": {\"path\": \"../local\"}}}");
-        let error = lock(dir.path(), &Registry(RefCell::default())).expect_err("refused");
-        assert!(
-            error.to_string().contains("selected by path or repository"),
-            "{error}"
+    fn a_range_picks_the_newest_version_it_allows() {
+        const LIB: Files<'_> = &[("dub.json", "{}"), ("source/lib.d", "")];
+        let catalog = Catalog(&[
+            ("lib", "~master", LIB),
+            ("lib", "0.9.0", LIB),
+            ("lib", "1.2.0", LIB),
+            ("lib", "1.2.9", LIB),
+            ("lib", "1.10.0", LIB),
+            ("lib", "1.11.0-beta.1", LIB),
+            ("lib", "2.0.0-rc.9", LIB),
+            ("lib", "2.0.0-rc.10", LIB),
+            ("lib", "2.0.0-rc.1", LIB),
+            ("lib", "2.0.0", LIB),
+            ("lib", "3.0.0-beta.1", LIB),
+        ]);
+        for (range, want) in [
+            ("*", "2.0.0"),
+            ("~>1.2.0", "1.2.9"),
+            ("~>1.2", "1.10.0"),
+            ("~>1", "1.10.0"),
+            ("1.2.0", "1.2.0"),
+            ("==1.2.0", "1.2.0"),
+            (">=1.2.0 <1.10.0", "1.2.9"),
+            (">= 1.2.0 < 1.10.0", "1.2.9"),
+            (">1.2.9 <=1.10.0", "1.10.0"),
+            ("<1.2.0", "0.9.0"),
+            (">=2.0.0-rc.1 <2.0.0", "2.0.0-rc.10"),
+            (">=2.0.0-rc.1 <2.0.0-rc.10", "2.0.0-rc.9"),
+            ("~>1.2-rc.1", "1.10.0"),
+            (">1.10.0 <2.0.0-rc.1", "1.11.0-beta.1"),
+            (">2.0.0", "3.0.0-beta.1"),
+        ] {
+            let dir = set(&format!("{{\"dependencies\": {{\"lib\": \"{range}\"}}}}"));
+            assert_eq!(lock(dir.path(), &catalog), Ok(Outcome::Written), "{range}");
+            assert_eq!(locked(dir.path()), [format!("lib {want}")], "{range}");
+        }
+    }
+
+    #[test]
+    fn a_manifest_that_cannot_be_locked_says_why() {
+        for (dependency, want) in [
+            (
+                "\"lib\": {\"path\": \"../lib\"}",
+                "dub.json: dependency lib is selected by path or repository; only registry versions are supported",
+            ),
+            (
+                "\"lib\": {\"repository\": \"git+https://example.com/lib\", \"version\": \"0123\"}",
+                "dub.json: dependency lib is selected by path or repository; only registry versions are supported",
+            ),
+            ("\"lib\": 1", "dub.json: dependency lib has no version"),
+            (
+                "\"lib\": \"~master\"",
+                "dub.json: dependency lib: \"~master\" is not a supported version range",
+            ),
+            (
+                "\"lib\": \"\"",
+                "dub.json: dependency lib: \"\" is not a supported version range",
+            ),
+            (
+                "\"lib\": \">=\"",
+                "dub.json: dependency lib: \">=\" is not a supported version range",
+            ),
+            (
+                "\"lib\": \">=1.0.0 <1.0.0\"",
+                "no version of lib satisfies >=1.0.0 <1.0.0",
+            ),
+            (
+                "\"lib\": \">=2.0.0\", \"lib:sub\": \"<2.0.0\"",
+                "no version of lib satisfies >=2.0.0 and <2.0.0",
+            ),
+        ] {
+            let dir = set(&format!("{{\"dependencies\": {{{dependency}}}}}"));
+            let catalog = Catalog(&[("lib", "1.0.0", &[]), ("lib", "2.0.0", &[])]);
+            let error = lock(dir.path(), &catalog).expect_err(dependency);
+            assert_eq!(error.to_string(), want, "{dependency}");
+        }
+    }
+
+    #[test]
+    fn a_package_that_cannot_be_built_says_why() {
+        for (files, want) in [
+            (
+                &[("dub.sdl", "name \"lib\""), ("source/lib.d", "")][..],
+                "package lib 1.0.0: uses dub.sdl, which is not supported yet; only dub.json packages can be locked",
+            ),
+            (
+                &[("source/lib.d", "")][..],
+                "package lib 1.0.0: has no dub.json",
+            ),
+            (
+                &[("dub.json", "{}"), ("lib/lib.d", "")][..],
+                "package lib 1.0.0: has no sourcePaths or sourceFiles in dub.json and no source or src directory",
+            ),
+            (
+                &[
+                    (
+                        "dub.json",
+                        "{\"dependencies\": {\"near\": {\"path\": \"near\"}}}",
+                    ),
+                    ("source/lib.d", ""),
+                ][..],
+                "package lib 1.0.0: dependency near is selected by path or repository; only registry versions are supported",
+            ),
+        ] {
+            let dir = set("{\"dependencies\": {\"lib\": \"1.0.0\"}}");
+            let error = lock(dir.path(), &Catalog(&[("lib", "1.0.0", files)])).expect_err(want);
+            assert_eq!(error.to_string(), want);
+        }
+    }
+
+    #[test]
+    fn the_package_layout_follows_its_manifest() {
+        for (files, provides, layout) in [
+            (
+                &[
+                    ("dub.json", "{}"),
+                    ("source/lib/a.d", ""),
+                    ("source/top.d", ""),
+                    ("tests/check.d", ""),
+                    ("views/page.txt", ""),
+                ][..],
+                &["lib", "top"][..],
+                json!({
+                    "imports": ["source"],
+                    "srcs": ["source/**/*.d", "source/**/*.di"],
+                    "string_imports": ["views"],
+                }),
+            ),
+            (
+                &[
+                    (
+                        "dub.json",
+                        "{\"sourcePaths\": [\"code/\"], \"importPaths\": [\"include\", \"code\"], \"stringImportPaths\": [\"text\"]}",
+                    ),
+                    ("code/one.d", ""),
+                    ("include/decl.di", ""),
+                    ("source/ignored.d", ""),
+                ][..],
+                &["one"][..],
+                json!({
+                    "imports": ["include", "code"],
+                    "srcs": ["code/**/*.d", "code/**/*.di"],
+                    "string_imports": ["text"],
+                }),
+            ),
+            (
+                &[
+                    (
+                        "dub.json",
+                        "{\"sourceFiles\": [\"./only.d\"], \"importPaths\": [\".\"]}",
+                    ),
+                    ("only.d", ""),
+                    ("extra.d", ""),
+                ][..],
+                &["only"][..],
+                json!({"imports": ["."], "srcs": ["only.d"]}),
+            ),
+        ] {
+            let dir = set("{\"dependencies\": {\"lib\": \"1.0.0\"}}");
+            let catalog = Catalog(&[("lib", "1.0.0", files)]);
+            assert_eq!(lock(dir.path(), &catalog), Ok(Outcome::Written));
+            let hub = dx_families::hub("dub").expect("dub is registered");
+            let text = fs::read_to_string(dir.path().join(hub.lock.as_deref().expect("lock")))
+                .expect("lock");
+            let lock = Lock::from_json(&text).expect("json");
+            let package = lock.packages.first().expect("package");
+            assert_eq!(package.provides, provides);
+            assert_eq!(package.extra.get("d_library"), Some(&layout));
+        }
+    }
+
+    #[test]
+    fn an_optional_dependency_is_left_out() {
+        let dir = set(
+            "{\"dependencies\": {\"lib\": \"1.0.0\", \"extra\": {\"version\": \"1.0.0\", \"optional\": true}}}",
+        );
+        let catalog = Catalog(&[("lib", "1.0.0", &[("dub.json", "{}"), ("source/lib.d", "")])]);
+        assert_eq!(lock(dir.path(), &catalog), Ok(Outcome::Written));
+        assert_eq!(locked(dir.path()), ["lib 1.0.0"]);
+    }
+
+    #[test]
+    fn a_kept_package_still_limits_its_dependencies() {
+        const BASE_FILES: Files<'_> = &[("dub.json", "{}"), ("source/base.d", "")];
+        let catalog = Catalog(&[
+            ("base", "1.0.0", BASE_FILES),
+            ("base", "2.0.0", BASE_FILES),
+            (
+                "lib",
+                "1.0.0",
+                &[
+                    ("dub.json", "{\"dependencies\": {\"base\": \"~>1.0\"}}"),
+                    ("source/lib.d", ""),
+                ],
+            ),
+        ]);
+        let dir = set("{\"dependencies\": {\"lib\": \"1.0.0\"}}");
+        assert_eq!(lock(dir.path(), &catalog), Ok(Outcome::Written));
+        assert_eq!(locked(dir.path()), ["base 1.0.0", "lib 1.0.0"]);
+        fs::write(
+            dir.path().join("dub.json"),
+            "{\"dependencies\": {\"base\": \">=2.0.0\", \"lib\": \"1.0.0\"}}",
+        )
+        .expect("manifest");
+        let error = lock(dir.path(), &catalog).expect_err("conflict");
+        assert_eq!(
+            error.to_string(),
+            "no version of base satisfies >=2.0.0 and ~>1.0"
         );
     }
 
     #[test]
-    fn an_unsatisfiable_range_fails() {
-        let dir = set("{\"dependencies\": {\"silly\": \">=3.0.0\"}}");
-        let error = lock(dir.path(), &Registry(RefCell::default())).expect_err("refused");
-        assert!(
-            error
-                .to_string()
-                .contains("no version of silly satisfies >=3.0.0"),
-            "{error}"
+    fn requirements_that_never_settle_write_no_lock() {
+        let release = |dependencies: &str| format!("{{\"dependencies\": {{{dependencies}}}}}");
+        let (needs_c, needs_b) = (release("\"c\": \"*\""), release("\"b\": \"*\""));
+        let (old_a, new_a) = (release("\"a\": \"1.0.0\""), release("\"a\": \"2.0.0\""));
+        let source = ("source/lib.d", "");
+        let catalog = Catalog(&[
+            ("a", "1.0.0", &[("dub.json", needs_c.as_str()), source]),
+            ("a", "2.0.0", &[("dub.json", needs_b.as_str()), source]),
+            ("b", "1.0.0", &[("dub.json", old_a.as_str()), source]),
+            ("c", "1.0.0", &[("dub.json", new_a.as_str()), source]),
+        ]);
+        let dir = set("{\"dependencies\": {\"a\": \"*\"}}");
+        let error = lock(dir.path(), &catalog).expect_err("unsettled");
+        assert_eq!(
+            error.to_string(),
+            "the requirements do not settle on one version each"
         );
+        assert!(!dir.path().join("dub.selections.json").exists());
     }
 
     #[test]

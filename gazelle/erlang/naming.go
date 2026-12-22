@@ -5,8 +5,6 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/bazel-contrib/bazel-gazelle/v2/rule"
-
 	"github.com/devhusdk/rules_dx/gazelle/common"
 )
 
@@ -66,43 +64,6 @@ func IsNifHeader(src string) bool {
 	}
 	switch path.Ext(src) {
 	case ".h", ".hpp":
-		return true
-	}
-	return false
-}
-
-func Owns(r *rule.Rule, app string) bool {
-	if r.Name() == "" {
-		return false
-	}
-	switch r.Kind() {
-	case TestAppKind:
-		return r.Name() == TestAppTarget
-	case OptsKind:
-		return r.Name() == TestOptsTarget
-	case EunitKind:
-		return r.Name() == app+"_test"
-	case BytecodeKind:
-		return r.Name() == TestModules
-	}
-	srcs := r.AttrStrings("srcs")
-	if len(srcs) == 0 {
-		return false
-	}
-	switch r.Kind() {
-	case AppKind:
-		for _, src := range srcs {
-			if !IsAppSource(src) {
-				return false
-			}
-		}
-		return true
-	case NifKind:
-		for _, src := range srcs {
-			if !IsNifSource(src) {
-				return false
-			}
-		}
 		return true
 	}
 	return false

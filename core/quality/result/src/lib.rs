@@ -34,7 +34,7 @@ pub enum Error {
         reason: &'static str,
     },
     #[error(
-        "invalid location at diagnostic[{index}].related[{item}]: want a path with an ordered range, or neither"
+        "invalid location at diagnostic[{index}].related[{item}]: want no range or an ordered one, and a path with a range"
     )]
     BadRelatedLocation { index: usize, item: usize },
     #[error("invalid severity at diagnostic[{index}]: want info, warning, or error")]
@@ -77,7 +77,7 @@ pub enum Error {
     InvertedEdit { path: String, index: usize },
     #[error("inverted range at diagnostic[{index}]: start must not exceed end")]
     InvertedRange { index: usize },
-    #[error("missing range at diagnostic[{index}]: path diagnostics require a byte range")]
+    #[error("missing range at diagnostic[{index}]: a byte range needs its start and its end")]
     MissingRange { index: usize },
     #[error("no-op edit at {path:?}[{index}]: replacement is identical")]
     NoopEdit { path: String, index: usize },
@@ -180,6 +180,7 @@ fn check_related(diagnostic: &Diagnostic, index: usize) -> Result<(), Error> {
             &related.path,
         )?;
         match (related.start_byte, related.end_byte) {
+            (None, None) => {}
             (Some(start), Some(end)) if start <= end => {}
             _ => return Err(Error::BadRelatedLocation { index, item }),
         }
@@ -215,6 +216,7 @@ fn check_diagnostic(diagnostic: &Diagnostic, index: usize) -> Result<(), Error> 
             }
             Ok(())
         }
+        (None, None) => Ok(()),
         _ => Err(Error::MissingRange { index }),
     }
 }
@@ -478,6 +480,16 @@ mod tests {
             let mut result = sample();
             result.stages[0].source_paths = vec![path.to_owned()];
             assert!(validate(&result).is_err(), "path accepted: {path:?}");
+
+            result = sample();
+            result.replacements[0].path = path.to_owned();
+            assert!(
+                matches!(
+                    validate(&result),
+                    Err(Error::BadPath { at, path: found, .. }) if at == "replacements" && found == path
+                ),
+                "replacement path accepted: {path:?}"
+            );
         }
     }
 
@@ -701,7 +713,7 @@ mod tests {
     #[test]
     fn unknown_enum_values_are_rejected() {
         let mut result = sample();
-        result.capability = 6i32;
+        result.capability = 5i32;
         assert_eq!(validate(&result), Err(Error::InvalidCapability));
 
         result = sample();
@@ -779,6 +791,15 @@ mod tests {
         assert_eq!(validate(&result), Err(Error::BuildDepWithPath { index: 0 }));
 
         diagnostic = valid();
+        diagnostic.message.clear();
+        result = sample();
+        result.terminal_diagnostics = vec![diagnostic];
+        assert_eq!(
+            validate(&result),
+            Err(Error::EmptyDiagnosticMessage { index: 0 })
+        );
+
+        diagnostic = valid();
         diagnostic.tool_id.clear();
         result = sample();
         result.terminal_diagnostics = vec![diagnostic];
@@ -787,12 +808,20 @@ mod tests {
             Err(Error::EmptyDiagnosticToolId { index: 0 })
         );
 
-        diagnostic = valid();
-        diagnostic.path = "src/lib.rs".to_owned();
-        diagnostic.start_byte = Some(0);
-        result = sample();
-        result.terminal_diagnostics = vec![diagnostic];
-        assert_eq!(validate(&result), Err(Error::MissingRange { index: 0 }));
+        for (start, end, want) in [
+            (None, None, Ok(())),
+            (Some(0), Some(1), Ok(())),
+            (Some(0), None, Err(Error::MissingRange { index: 0 })),
+            (None, Some(1), Err(Error::MissingRange { index: 0 })),
+        ] {
+            diagnostic = valid();
+            diagnostic.path = "src/lib.rs".to_owned();
+            diagnostic.start_byte = start;
+            diagnostic.end_byte = end;
+            result = sample();
+            result.terminal_diagnostics = vec![diagnostic];
+            assert_eq!(validate(&result), want, "{start:?} to {end:?}");
+        }
     }
 
     #[test]
@@ -906,6 +935,12 @@ mod tests {
             ..base.clone()
         };
         with(located.clone()).expect("expected success");
+        with(proto::Related {
+            start_byte: None,
+            end_byte: None,
+            ..located.clone()
+        })
+        .expect("a whole file");
         assert_eq!(
             with(proto::Related {
                 role: String::new(),

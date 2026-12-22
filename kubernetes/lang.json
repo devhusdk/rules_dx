@@ -26,7 +26,6 @@
     ],
     "bzl": "kubernetes/private/quality:kubernetes.bzl",
     "defaults": {
-      "audit": [],
       "format": [],
       "lint": [
         "kubeconform",

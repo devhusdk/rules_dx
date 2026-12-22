@@ -52,10 +52,9 @@ func ruffFile(c *config.Config, rel string) (string, error) {
 }
 
 func configureRuff(c *config.Config, rel string, f *rule.File, rep common.Reporter) {
-	common.ConfigureOwnedConfigs(c, rel)
 	if file, err := ruffFile(c, rel); file != "" {
 		state := &ruffState{rel: rel, file: file, err: err}
-		state.initOwned = rel == "" && common.OwnsRootConfig(c, ruffTool, file)
+		state.initOwned = rel == "" && file != uvManifestFile && common.BindsRootConfigs(c)
 		c.Exts[ruffExt] = state
 	}
 }

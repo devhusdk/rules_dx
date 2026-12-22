@@ -43,6 +43,8 @@ Read these in order:
 - [Block lint suppression comments](ast-grep.md)
 - [Bazel preset](https://devhusdk.github.io/rules_dx/docs/bazel-preset.html)
 - [Command reference](cli/commands/README.md)
+- [Command flags](https://devhusdk.github.io/rules_dx/docs/command-flags.html)
+- [Error codes](https://devhusdk.github.io/rules_dx/docs/error-codes.html)
 - [Scope defaults](cli/commands/scope-defaults.md)
 - [Build, test, coverage](cli/commands/build-test-coverage.md)
 - [Deploy](cli/commands/deploy.md)

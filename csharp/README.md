@@ -27,7 +27,7 @@ List your packages in a `paket.dependencies` file. Then:
 3. Depend on a package as `@nuget//<lowercase package id>`.
 
 `csharp_proto_library` needs Google.Protobuf. Add
-`nuget Google.Protobuf 3.37.0` to `paket.dependencies` and put
+`nuget Google.Protobuf 3.37.1` to `paket.dependencies` and put
 `@nuget//google.protobuf` in `deps`.
 
 ## Null checks

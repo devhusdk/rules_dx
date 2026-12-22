@@ -1,4 +1,5 @@
 Upstream: bazel-contrib/rules_oci#930
+Why: On a Windows exec platform `oci_image` copies the base blobs and layers into the image instead of making symlinks, which need Developer Mode or a privilege; it skips a layer the image already has and writes the base blobs as fresh files that regctl can replace.
 --- a/oci/private/image.bzl
 +++ b/oci/private/image.bzl
 @@ -147,7 +147,7 @@

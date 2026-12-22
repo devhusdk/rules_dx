@@ -1290,12 +1290,6 @@
         "hint": {
           "type": "string"
         },
-        "strength": {
-          "enum": [
-            "hard",
-            "advisory"
-          ]
-        },
         "line": {
           "type": "integer",
           "minimum": 0
@@ -1309,8 +1303,7 @@
         "before",
         "after",
         "path",
-        "hint",
-        "strength"
+        "hint"
       ],
       "additionalProperties": false
     },
@@ -1926,8 +1919,7 @@
           "enum": [
             "lint",
             "format",
-            "typecheck",
-            "audit"
+            "typecheck"
           ]
         },
         "tools": {

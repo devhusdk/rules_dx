@@ -1,21 +1,22 @@
 Upstream: hermeticbuild/hermetic-llvm#1016, hermeticbuild/hermetic-llvm#1053, hermeticbuild/hermetic-llvm#1014
+Why: the llvm extension takes archives of the runtimes (libc++, libc++abi, libunwind, compiler-rt builtins, CRT objects, glibc stubs, libc++ and compiler-rt headers, and the `//tools/internal` tools, keyed by the exec platform) from the index that the root module's `llvm.prebuilt_runtimes(index, patches)` tag names, so a build for a platform in it neither fetches `llvm-project` nor compiles them. `//runtimes:prefer_prebuilt` turns it off, and sanitizers, profile and FDO instrumentation and a source bootstrap build from source. Coverage builds keep the prebuilt runtimes, since the runtimes build without coverage either way. `//prebuilt/runtimes:<platform>` builds an archive, which the release publishes as `dx-llvm-runtimes-<platform>.tar.zst` and `//patches/llvm/tests:prebuilt_runtimes_parity_test` compares with the runtimes built from source. The extension takes only the entries whose `key` is the SHA-256 of the llvm module version, the LLVM version and the bytes of the tag's patches with each canonical label `@@<repo>//` read as `@@//`, which dx generate's rewrite of the patches for consumers leaves alike, so a module or patch change, an LLVM source override or a root without the tag builds the runtimes from source. rules_dx passes its `single_version_override` patch list (`_LLVM_PATCHES` in `MODULE.bazel`) to a dev-dependency tag, and `dx generate` gives a consumer whose llvm override it writes the same tag over the same list. (upstream: hermeticbuild/hermetic-llvm#1016; drop when an llvm release has it)
 
-diff --git a/3rd_party/llvm-project/x.x/compiler-rt/weak_symbols.bzl b/3rd_party/llvm-project/x.x/compiler-rt/weak_symbols.bzl
---- a/3rd_party/llvm-project/x.x/compiler-rt/weak_symbols.bzl
-+++ b/3rd_party/llvm-project/x.x/compiler-rt/weak_symbols.bzl
-@@ -13,7 +13,7 @@
+diff --git a/MODULE.bazel b/MODULE.bazel
+--- a/MODULE.bazel
++++ b/MODULE.bazel
+@@ -57,7 +57,7 @@ llvm.configure(targets = [
+     "AArch64",
+     "X86",
+ ])
+-use_repo(llvm, "llvm-project", "llvm_version")
++use_repo(llvm, "llvm-project", "llvm_prebuilt_runtimes", "llvm_version")
  
- load("@bazel_skylib//rules:diff_test.bzl", "diff_test")
- load("@bazel_skylib//rules:write_file.bzl", "write_file")
--load("@llvm-project//:vars.bzl", "LLVM_VERSION_MAJOR")
-+load("@llvm_version//:version.bzl", "LLVM_VERSION_MAJOR")
- 
- # compiler-rt/lib/sanitizer_common/weak_symbols.txt
- SANITIZER_COMMON_WEAK_SYMBOLS = [
+ llvm_toolchain_minimal = use_extension("//extensions:llvm_toolchain_minimal.bzl", "llvm_toolchain_minimal")
+ llvm_toolchain_minimal.index(file = "//extensions:llvm_toolchain_minimal_index.json")
 diff --git a/config/defs.bzl b/config/defs.bzl
 --- a/config/defs.bzl
 +++ b/config/defs.bzl
-@@ -273,3 +273,9 @@
+@@ -291,3 +291,9 @@ def config_settings():
              ":bazel_fdo_instrument_requested_config": "true",
          },
      )
@@ -28,30 +29,31 @@ diff --git a/config/defs.bzl b/config/defs.bzl
 diff --git a/extensions/BUILD.bazel b/extensions/BUILD.bazel
 --- a/extensions/BUILD.bazel
 +++ b/extensions/BUILD.bazel
-@@ -12,6 +12,8 @@
+@@ -12,6 +12,8 @@ bzl_library(
      srcs = ["llvm.bzl"],
      visibility = ["//visibility:public"],
      deps = [
 +        "//prebuilt/runtimes:key",
 +        "//prebuilt/runtimes:layout",
          "//private:llvm_project_archive",
+         "//private:llvm_project_common",
          "//private:llvm_project_from_git",
-         "//private:llvm_project_from_path",
 diff --git a/extensions/llvm.bzl b/extensions/llvm.bzl
 --- a/extensions/llvm.bzl
 +++ b/extensions/llvm.bzl
-@@ -1,7 +1,10 @@
+@@ -1,8 +1,11 @@
  load("@bazel_skylib//lib:structs.bzl", "structs")
 +load("@bazel_tools//tools/build_defs/repo:http.bzl", "http_archive")
  load("//private:llvm_project_archive.bzl", "llvm_project_archive")
+ load("//private:llvm_project_common.bzl", "default_source_excludes")
  load("//private:llvm_project_from_git.bzl", "llvm_project_from_git")
  load("//private:llvm_project_from_path.bzl", "llvm_project_from_path")
 +load("//prebuilt/runtimes:key.bzl", "prebuilt_runtimes_key")
 +load("//prebuilt/runtimes:layout.bzl", "PREBUILT_RUNTIMES_PLATFORMS", "prebuilt_runtimes_entries", "prebuilt_runtimes_names")
  
  _DEFAULT_LLVM_VERSIONS_INDEX_FILE = "//:llvm_versions.json"
- 
-@@ -192,10 +195,111 @@
+ _FLANG_23_SOURCE_PATCH = "//3rd_party/llvm-project/23.x/patches:flang-rtbuilder-windows-gnu.patch"
+@@ -229,10 +232,111 @@ _llvm_version_repository = repository_rule(
      },
  )
  
@@ -164,7 +166,7 @@ diff --git a/extensions/llvm.bzl b/extensions/llvm.bzl
      return []
  
  def _get_llvm_version(mctx):
-@@ -242,6 +346,7 @@
+@@ -279,6 +383,7 @@ def _llvm_impl(mctx):
          llvm_version = llvm_version,
      )
      _create_llvm_project_repository(mctx, llvm_version, llvm_version_index, _get_llvm_targets(mctx))
@@ -172,7 +174,7 @@ diff --git a/extensions/llvm.bzl b/extensions/llvm.bzl
  
      root_deps = _root_direct_deps(mctx)
      return mctx.extension_metadata(
-@@ -316,10 +421,18 @@
+@@ -353,10 +458,18 @@ _from_archive_tag = tag_class(
      },
  )
  
@@ -191,29 +193,47 @@ diff --git a/extensions/llvm.bzl b/extensions/llvm.bzl
          "version": _version_tag,
          "from_path": _from_path_tag,
          "from_git": _from_git_tag,
-diff --git a/MODULE.bazel b/MODULE.bazel
---- a/MODULE.bazel
-+++ b/MODULE.bazel
-@@ -44,7 +44,7 @@
-     "AArch64",
-     "X86",
- ])
--use_repo(llvm, "llvm-project", "llvm_version")
-+use_repo(llvm, "llvm-project", "llvm_prebuilt_runtimes", "llvm_version")
- 
- llvm_toolchain_minimal = use_extension("//extensions:llvm_toolchain_minimal.bzl", "llvm_toolchain_minimal")
- llvm_toolchain_minimal.index(file = "//extensions:llvm_toolchain_minimal_index.json")
-diff --git a/prebuilt/llvm/llvm_release.bzl b/prebuilt/llvm/llvm_release.bzl
---- a/prebuilt/llvm/llvm_release.bzl
-+++ b/prebuilt/llvm/llvm_release.bzl
-@@ -1,4 +1,4 @@
--load("@llvm-project//:vars.bzl", "LLVM_VERSION_MAJOR")
-+load("@llvm_version//:version.bzl", "LLVM_VERSION_MAJOR")
- load("@tar.bzl", "mtree_mutate", "mtree_spec", "tar")
- load("//prebuilt:mtree.bzl", "mtree")
- load("//tools:defs.bzl", "TOOLCHAIN_BINARIES")
+diff --git a/prebuilt/runtimes/BUILD.bazel b/prebuilt/runtimes/BUILD.bazel
+new file mode 100644
+--- /dev/null
++++ b/prebuilt/runtimes/BUILD.bazel
+@@ -0,0 +1,33 @@
++load("@bazel_lib//:bzl_library.bzl", "bzl_library")
++load(":archive.bzl", "prebuilt_runtimes_archive")
++load(":layout.bzl", "PREBUILT_RUNTIMES_PLATFORMS")
++
++[
++    prebuilt_runtimes_archive(
++        name = platform,
++        platform = platform,
++    )
++    for platform in PREBUILT_RUNTIMES_PLATFORMS
++]
++
++bzl_library(
++    name = "archive",
++    srcs = ["archive.bzl"],
++    visibility = ["//visibility:public"],
++    deps = [
++        ":layout",
++        "@tar.bzl//tar",
++    ],
++)
++
++bzl_library(
++    name = "key",
++    srcs = ["key.bzl"],
++    visibility = ["//visibility:public"],
++)
++
++bzl_library(
++    name = "layout",
++    srcs = ["layout.bzl"],
++    visibility = ["//visibility:public"],
++)
 diff --git a/prebuilt/runtimes/archive.bzl b/prebuilt/runtimes/archive.bzl
---- a/prebuilt/runtimes/archive.bzl
+new file mode 100644
+--- /dev/null
 +++ b/prebuilt/runtimes/archive.bzl
 @@ -0,0 +1,124 @@
 +"""Archives of the runtimes built from source for one platform."""
@@ -340,45 +360,9 @@ diff --git a/prebuilt/runtimes/archive.bzl b/prebuilt/runtimes/archive.bzl
 +        platform = "//platforms:" + platform,
 +        visibility = ["//visibility:public"],
 +    )
-diff --git a/prebuilt/runtimes/BUILD.bazel b/prebuilt/runtimes/BUILD.bazel
---- a/prebuilt/runtimes/BUILD.bazel
-+++ b/prebuilt/runtimes/BUILD.bazel
-@@ -0,0 +1,33 @@
-+load("@bazel_lib//:bzl_library.bzl", "bzl_library")
-+load(":archive.bzl", "prebuilt_runtimes_archive")
-+load(":layout.bzl", "PREBUILT_RUNTIMES_PLATFORMS")
-+
-+[
-+    prebuilt_runtimes_archive(
-+        name = platform,
-+        platform = platform,
-+    )
-+    for platform in PREBUILT_RUNTIMES_PLATFORMS
-+]
-+
-+bzl_library(
-+    name = "archive",
-+    srcs = ["archive.bzl"],
-+    visibility = ["//visibility:public"],
-+    deps = [
-+        ":layout",
-+        "@tar.bzl//tar",
-+    ],
-+)
-+
-+bzl_library(
-+    name = "key",
-+    srcs = ["key.bzl"],
-+    visibility = ["//visibility:public"],
-+)
-+
-+bzl_library(
-+    name = "layout",
-+    srcs = ["layout.bzl"],
-+    visibility = ["//visibility:public"],
-+)
 diff --git a/prebuilt/runtimes/key.bzl b/prebuilt/runtimes/key.bzl
---- a/prebuilt/runtimes/key.bzl
+new file mode 100644
+--- /dev/null
 +++ b/prebuilt/runtimes/key.bzl
 @@ -0,0 +1,101 @@
 +"""The key that binds prebuilt runtimes archives to the llvm module and the patches it was built with."""
@@ -483,7 +467,8 @@ diff --git a/prebuilt/runtimes/key.bzl b/prebuilt/runtimes/key.bzl
 +    parts = [module_version, llvm_version] + [_main_repo_labels(patch) for patch in patches]
 +    return sha256("".join(["%d:%s" % (len(part), part) for part in parts]))
 diff --git a/prebuilt/runtimes/layout.bzl b/prebuilt/runtimes/layout.bzl
---- a/prebuilt/runtimes/layout.bzl
+new file mode 100644
+--- /dev/null
 +++ b/prebuilt/runtimes/layout.bzl
 @@ -0,0 +1,75 @@
 +"""Layout of the prebuilt runtimes archives."""
@@ -568,19 +553,18 @@ diff --git a/runtimes/BUILD.bazel b/runtimes/BUILD.bazel
  load("@bazel_lib//:bzl_library.bzl", "bzl_library")
  load("@bazel_lib//lib:copy_to_directory.bzl", "copy_to_directory")
  load("@bazel_skylib//lib:selects.bzl", "selects")
--load("@bazel_skylib//rules:common_settings.bzl", "string_setting")
--load("@llvm-project//:vars.bzl", "LLVM_VERSION_MAJOR")
-+load("@bazel_skylib//rules:common_settings.bzl", "bool_flag", "string_setting")
-+load("@llvm_version//:version.bzl", "LLVM_VERSION_MAJOR")
+-load("@bazel_skylib//rules:common_settings.bzl", "bool_setting", "string_setting")
++load("@bazel_skylib//rules:common_settings.bzl", "bool_flag", "bool_setting", "string_setting")
+ load("@llvm_version//:version.bzl", "LLVM_VERSION_MAJOR")
  load("@rules_cc//cc:cc_library.bzl", "cc_library")
-+load("//config:defs.bzl", "SANITIZERS")
++load("//config:defs.bzl", "INSTRUMENTATION_SETTINGS")
  load("//toolchain/args:llvm_target_triple.bzl", "LLVM_TARGET_TRIPLE")
  load("//toolchain/runtimes:cc_stage0_object.bzl", "cc_stage0_object")
 +load(":prebuilt.bzl", "prebuilt_runtimes_settings", "prebuilt_select")
  load(":resource_directory.bzl", "resource_directory")
  
  exports_files(["module_map.BUILD.bazel"])
-@@ -54,6 +56,42 @@
+@@ -80,6 +82,42 @@ selects.config_setting_group(
      ],
  )
  
@@ -602,7 +586,7 @@ diff --git a/runtimes/BUILD.bazel b/runtimes/BUILD.bazel
 +        name = "_{}_not_selected".format(sanitizer),
 +        flag_values = {"//config:{}_selected_config".format(sanitizer): "false"},
 +    )
-+    for sanitizer in SANITIZERS
++    for sanitizer in INSTRUMENTATION_SETTINGS
 +]
 +
 +# The prebuilt runtimes match no sanitizer, profile or FDO instrumentation and
@@ -614,7 +598,7 @@ diff --git a/runtimes/BUILD.bazel b/runtimes/BUILD.bazel
 +        ":_prefer_prebuilt_enabled",
 +        "//config:bazel_fdo_instrument_disabled",
 +        "//toolchain:bootstrap_stage0_prebuilt_seed",
-+    ] + [":_{}_not_selected".format(sanitizer) for sanitizer in SANITIZERS],
++    ] + [":_{}_not_selected".format(sanitizer) for sanitizer in INSTRUMENTATION_SETTINGS],
 +    visibility = ["//visibility:public"],
 +)
 +
@@ -623,7 +607,7 @@ diff --git a/runtimes/BUILD.bazel b/runtimes/BUILD.bazel
  config_setting(
      name = "_ubsan_disabled",
      flag_values = {"//config:ubsan_selected_config": "false"},
-@@ -145,7 +183,7 @@
+@@ -171,7 +209,7 @@ cc_library(
  )
  
  cc_stage0_object(
@@ -632,7 +616,7 @@ diff --git a/runtimes/BUILD.bazel b/runtimes/BUILD.bazel
      srcs = [
          ":empty",
      ],
-@@ -153,11 +191,16 @@
+@@ -179,11 +217,16 @@ cc_stage0_object(
      copts = [
          "-target",
      ] + LLVM_TARGET_TRIPLE,
@@ -650,7 +634,7 @@ diff --git a/runtimes/BUILD.bazel b/runtimes/BUILD.bazel
      srcs = [
          ":empty",
      ],
-@@ -165,6 +208,11 @@
+@@ -191,6 +234,11 @@ cc_stage0_object(
      copts = [
          "-target",
      ] + LLVM_TARGET_TRIPLE,
@@ -662,7 +646,7 @@ diff --git a/runtimes/BUILD.bazel b/runtimes/BUILD.bazel
      visibility = ["//visibility:public"],
  )
  
-@@ -185,16 +233,17 @@
+@@ -211,16 +259,17 @@ copy_to_directory(
      }) + [
          ":crti_object",
          ":crtn_object",
@@ -685,7 +669,7 @@ diff --git a/runtimes/BUILD.bazel b/runtimes/BUILD.bazel
          "runtimes/musl",
      ],
      target_compatible_with = [
-@@ -467,3 +516,13 @@
+@@ -493,3 +542,13 @@ bzl_library(
          "@bazel_skylib//rules/directory:providers",
      ],
  )
@@ -708,7 +692,7 @@ diff --git a/runtimes/compiler-rt/BUILD.bazel b/runtimes/compiler-rt/BUILD.bazel
  alias(
      name = "clang_rt.fuzzer.static",
      actual = "@llvm-project//compiler-rt:clang_rt.fuzzer.static",
-@@ -24,7 +26,7 @@
+@@ -24,7 +26,7 @@ alias(
  
  alias(
      name = "clang_rt.builtins.static",
@@ -717,10 +701,21 @@ diff --git a/runtimes/compiler-rt/BUILD.bazel b/runtimes/compiler-rt/BUILD.bazel
      visibility = ["//visibility:public"],
  )
  
-@@ -195,3 +197,33 @@
-     actual = "@llvm-project//compiler-rt:clang_rt.crtend.static",
+@@ -198,12 +200,42 @@ alias(
+ 
+ alias(
+     name = "clang_rt.crtbegin.object",
+-    actual = "@llvm-project//compiler-rt:crtbegin_object",
++    actual = ":crtbegin_object",
      visibility = ["//visibility:public"],
  )
+ 
+ alias(
+     name = "clang_rt.crtend.object",
+-    actual = "@llvm-project//compiler-rt:crtend_object",
++    actual = ":crtend_object",
++    visibility = ["//visibility:public"],
++)
 +
 +alias(
 +    name = "crtbegin_object",
@@ -749,12 +744,12 @@ diff --git a/runtimes/compiler-rt/BUILD.bazel b/runtimes/compiler-rt/BUILD.bazel
 +alias(
 +    name = "crtendS_object",
 +    actual = prebuilt_select("crtendS_object", "@llvm-project//compiler-rt:crtendS_object"),
-+    visibility = ["//visibility:public"],
-+)
+     visibility = ["//visibility:public"],
+ )
 diff --git a/runtimes/cxxstdlib/BUILD.bazel b/runtimes/cxxstdlib/BUILD.bazel
 --- a/runtimes/cxxstdlib/BUILD.bazel
 +++ b/runtimes/cxxstdlib/BUILD.bazel
-@@ -35,7 +35,7 @@
+@@ -35,7 +35,7 @@ alias(
          "@platforms//os:macos": ":macos_cxx_public_headers",
          ":libstdcxx_linux": "//runtimes/libstdcxx:headers_include_search_directory",
          ":libstdcxx_windows": ":libstdcxx_windows_unsupported",
@@ -763,7 +758,7 @@ diff --git a/runtimes/cxxstdlib/BUILD.bazel b/runtimes/cxxstdlib/BUILD.bazel
      }),
  )
  
-@@ -46,7 +46,7 @@
+@@ -46,7 +46,7 @@ alias(
          # libstdc++ keeps all headers in public_headers_directory.
          ":libstdcxx_linux": ":no_headers",
          ":libstdcxx_windows": ":libstdcxx_windows_unsupported",
@@ -772,7 +767,7 @@ diff --git a/runtimes/cxxstdlib/BUILD.bazel b/runtimes/cxxstdlib/BUILD.bazel
      }),
  )
  
-@@ -111,7 +111,7 @@
+@@ -111,7 +111,7 @@ alias(
          ":msvcstl_windows_msvc": "//runtimes/msvc:msvc_include",
          ":libstdcxx_linux": "//runtimes/libstdcxx:headers_include_search_directory",
          ":libstdcxx_windows": ":libstdcxx_windows_unsupported",
@@ -781,7 +776,7 @@ diff --git a/runtimes/cxxstdlib/BUILD.bazel b/runtimes/cxxstdlib/BUILD.bazel
      }),
  )
  
-@@ -124,7 +124,7 @@
+@@ -124,7 +124,7 @@ alias(
          # The supported native Windows tuple uses libc++ with the Microsoft
          # ABI implementation supplied by VCRuntime, not libc++abi headers.
          ":libcxx_windows_msvc_vcruntime": "@llvm//runtimes:none",
@@ -790,7 +785,7 @@ diff --git a/runtimes/cxxstdlib/BUILD.bazel b/runtimes/cxxstdlib/BUILD.bazel
      }),
  )
  
-@@ -192,10 +192,10 @@
+@@ -189,10 +189,10 @@ filegroup(
  filegroup(
      name = "static_unwind_runtime_lib",
      srcs = select({
@@ -804,7 +799,7 @@ diff --git a/runtimes/cxxstdlib/BUILD.bazel b/runtimes/cxxstdlib/BUILD.bazel
          "//conditions:default": [],
      }),
  )
-@@ -209,12 +209,12 @@
+@@ -206,12 +206,12 @@ filegroup(
          ":libstdcxx_windows": [":libstdcxx_windows_unsupported"],
          ":libcxx_windows_msvc_vcruntime": ["//runtimes/libcxx:libcxx.static"],
          ":libcxx_linux": [
@@ -821,7 +816,7 @@ diff --git a/runtimes/cxxstdlib/BUILD.bazel b/runtimes/cxxstdlib/BUILD.bazel
          ],
          "//conditions:default": [],
      }),
-@@ -232,7 +232,7 @@
+@@ -229,7 +229,7 @@ filegroup(
      name = "dynamic_unwind_runtime_lib",
      srcs = select({
          ":libstdcxx_linux": ["//runtimes/libunwind:libunwind.shared"],
@@ -830,7 +825,7 @@ diff --git a/runtimes/cxxstdlib/BUILD.bazel b/runtimes/cxxstdlib/BUILD.bazel
          "//conditions:default": [],
      }),
  )
-@@ -248,8 +248,8 @@
+@@ -245,8 +245,8 @@ filegroup(
          # dependency linkage selects dynamic libraries.
          ":libcxx_windows_msvc_vcruntime": ["//runtimes/libcxx:libcxx.static"],
          ":libcxx_linux": [
@@ -844,23 +839,27 @@ diff --git a/runtimes/cxxstdlib/BUILD.bazel b/runtimes/cxxstdlib/BUILD.bazel
 diff --git a/runtimes/glibc/BUILD.bazel b/runtimes/glibc/BUILD.bazel
 --- a/runtimes/glibc/BUILD.bazel
 +++ b/runtimes/glibc/BUILD.bazel
-@@ -1,6 +1,7 @@
- load("@bazel_lib//:bzl_library.bzl", "bzl_library")
- load("@bazel_lib//lib:copy_file.bzl", "copy_file")
+@@ -3,6 +3,7 @@ load("@bazel_lib//lib:copy_file.bzl", "copy_file")
  load("@bazel_lib//lib:copy_to_directory.bzl", "copy_to_directory")
+ load("@bazel_skylib//rules:expand_template.bzl", "expand_template")
+ load("//runtimes:defs.bzl", "stub_library")
 +load("//runtimes:prebuilt.bzl", "prebuilt_select")
  load("//toolchain:selects.bzl", "platform_extra_binary")
+ load(":glibc_compat.bzl", "select_merged_pthread_dl")
  load(":glibc_dynamic_linker.bzl", "glibc_dynamic_linker", "glibc_dynamic_linker_as_needed", "glibc_dynamic_linker_soname_flags")
- load(":glibc_linker_script.bzl", "make_glibc_linker_script")
-@@ -113,10 +114,15 @@
- # empty libs for those that have been removed so that we do not have to
- # handle varying inclusions.
+@@ -140,7 +141,7 @@ copy_file(
+ )
+ 
  copy_to_directory(
 -    name = "glibc_library_search_directory",
 +    name = "glibc_library_search_directory_source",
-     srcs = LIBS + LINKER_SCRIPTS + [
-         "libc_nonshared.a",
-     ],
+     srcs = LIBS + ["libc_nonshared.a"] + [
+         script
+         for lib, script in LINKER_SCRIPTS.items()
+@@ -149,6 +150,11 @@ copy_to_directory(
+         merged = list(_MERGED_LIBS),
+         separate = [LINKER_SCRIPTS[lib] for lib in _MERGED_LIBS],
+     ),
 +)
 +
 +alias(
@@ -869,7 +868,7 @@ diff --git a/runtimes/glibc/BUILD.bazel b/runtimes/glibc/BUILD.bazel
      visibility = ["//visibility:public"],
  )
  
-@@ -128,13 +134,13 @@
+@@ -160,13 +166,13 @@ alias(
  
  alias(
      name = "glibc_Scrt1.object",
@@ -945,7 +944,7 @@ diff --git a/runtimes/libcxx/BUILD.bazel b/runtimes/libcxx/BUILD.bazel
      visibility = ["//visibility:public"],
  )
  
-@@ -52,12 +77,12 @@
+@@ -52,12 +77,12 @@ copy_to_directory(
  
  alias(
      name = "libcxx_headers_include_search_directory",
@@ -989,7 +988,8 @@ diff --git a/runtimes/libunwind/BUILD.bazel b/runtimes/libunwind/BUILD.bazel
  )
  
 diff --git a/runtimes/prebuilt.bzl b/runtimes/prebuilt.bzl
---- a/runtimes/prebuilt.bzl
+new file mode 100644
+--- /dev/null
 +++ b/runtimes/prebuilt.bzl
 @@ -0,0 +1,50 @@
 +"""Chooses between runtimes built from source and prebuilt runtimes."""
@@ -1051,7 +1051,7 @@ diff --git a/sanitizers/BUILD.bazel b/sanitizers/BUILD.bazel
  # TODO(zbarsky): This can't be a `exports_files` because rules_cc only accepts labels
  filegroup(
      name = "ubsan_ignore",
-@@ -13,6 +15,6 @@
+@@ -13,6 +15,6 @@ filegroup(
  
  alias(
      name = "sanitizers_headers_include_search_directory",
@@ -1060,7 +1060,8 @@ diff --git a/sanitizers/BUILD.bazel b/sanitizers/BUILD.bazel
      visibility = ["//visibility:public"],
  )
 diff --git a/tests/prebuilt_runtimes/BUILD.bazel b/tests/prebuilt_runtimes/BUILD.bazel
---- a/tests/prebuilt_runtimes/BUILD.bazel
+new file mode 100644
+--- /dev/null
 +++ b/tests/prebuilt_runtimes/BUILD.bazel
 @@ -0,0 +1,49 @@
 +load("@bazel_skylib//rules:write_file.bzl", "write_file")
@@ -1113,7 +1114,8 @@ diff --git a/tests/prebuilt_runtimes/BUILD.bazel b/tests/prebuilt_runtimes/BUILD
 +    with_empty_index = ":probe_with_empty_index",
 +)
 diff --git a/tests/prebuilt_runtimes/prebuilt_runtimes_test.bzl b/tests/prebuilt_runtimes/prebuilt_runtimes_test.bzl
---- a/tests/prebuilt_runtimes/prebuilt_runtimes_test.bzl
+new file mode 100644
+--- /dev/null
 +++ b/tests/prebuilt_runtimes/prebuilt_runtimes_test.bzl
 @@ -0,0 +1,117 @@
 +"""Tests that a runtime is prebuilt only where an archive exists and nothing differs from it."""
@@ -1236,7 +1238,7 @@ diff --git a/tests/prebuilt_runtimes/prebuilt_runtimes_test.bzl b/tests/prebuilt
 diff --git a/tools/internal/BUILD.bazel b/tools/internal/BUILD.bazel
 --- a/tools/internal/BUILD.bazel
 +++ b/tools/internal/BUILD.bazel
-@@ -1,34 +1,49 @@
+@@ -1,8 +1,14 @@
 +load("//runtimes:prebuilt.bzl", "prebuilt_select")
  load("//toolchain/runtimes:cc_runtime_binary.bzl", "cc_runtime_stage1_hosted_binary")
  
@@ -1250,6 +1252,9 @@ diff --git a/tools/internal/BUILD.bazel b/tools/internal/BUILD.bazel
 +    name = "header-parser",
 +    actual = prebuilt_select("header-parser", ":source/header-parser"),
      visibility = ["//visibility:public"],
+ )
+ 
+@@ -13,28 +19,37 @@ cc_runtime_stage1_hosted_binary(
  )
  
  cc_runtime_stage1_hosted_binary(

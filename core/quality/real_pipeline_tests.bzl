@@ -3,10 +3,9 @@
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("//config:cross_tests.bzl", "cross_tests_compatible_with")
 load("//core:platform_analysistest.bzl", "platform_analysistest", "platform_target_test")
-load("//core/quality/private:native_config_impl.bzl", "CONFIG_TOOL_ALIASES", "takes_config")
 load("//core/quality/testdata:all_languages.bzl", "merge_inherited_sources", "real_haskell_lint_aspect", "real_ocaml_lint_aspect", "real_policy_error", "real_rust_typecheck_aspect", "real_skip_notes", "real_tool_table_error", "real_tool_table_shape_error", "real_typecheck_aspect", "real_unavailable_tools")
-load("//core/quality/testdata:config_subject.bzl", "config_subject_rule")
 load("//core/quality/testdata:platform_subject.bzl", "platform_subject_rule")
+load("//core/testing:config_subject.bzl", "config_subject_rule")
 load("//core/testing:defs.bzl", "coverage_subject_settings", "expect_equal", "starlark_test", "target_test")
 load("//go/private:go_analysis.bzl", "go_lang_version")
 load("//rust/private/quality:rust.bzl", RUST_TOOLCHAIN = "TOOLCHAIN")
@@ -16,7 +15,7 @@ load(":adapters.bzl", "REAL_ADAPTERS", "REAL_CLASS_TO_FAMILY")
 load(":families/core.bzl", _CORE_SHARD_SPECS = "SHARD_SPECS", _CORE_TOOLS = "TOOLS")
 load(":pipeline.bzl", "filter_pipeline_by_tools", "ordered_pipeline_paths", "pipeline_stages", "prune_tool_generated_sources", "real_request_doc", "real_request_mapping", "real_request_stage", "real_request_tool", "real_request_tool_env", "real_request_tool_file", "resolve_pipeline")
 load(":policy.bzl", "family_section_error")
-load(":real_core.bzl", "real_config", "real_in_main_repo", "real_jvm_entry", "real_merged_output_groups", "real_target_tool")
+load(":real_core.bzl", "real_config", "real_in_main_repo", "real_merged_output_groups", "real_target_tool")
 load(":unavailable_tool.bzl", "DxUnavailableToolInfo")
 
 visibility(["//core/quality/testdata", "//core/quality/tests/all_languages"])
@@ -95,25 +94,24 @@ _TOOLCHAIN_TOOL = {"capabilities": ["lint"], "kind": "toolchain", "resources": "
 
 _OWNER = real_target_tool("sentinel_rules", "sentinel_defs", "sentinel_tool")
 
-_ENTRY = real_jvm_entry("a.B.main", lambda _tool: depset())
+_ENTRY = "a.B.main"
 
 _SETTING_TOOL = {"capabilities": ["format"], "kind": "setting", "resources": "light", "shard": "core"}
 
 def _shape_error(table):
-    """real_tool_table_shape_error with a config attr on each tool that takes one."""
-    return real_tool_table_shape_error({tool: spec | ({"config": struct(label = "//config:config_" + CONFIG_TOOL_ALIASES.get(tool, tool))} if takes_config(tool) else {}) for tool, spec in table.items()}, RUST_TOOLCHAIN.files)
+    return real_tool_table_shape_error(table, RUST_TOOLCHAIN.files)
 
 def _merged_groups(groups):
     merged = real_merged_output_groups([{k: depset(v) for k, v in group.items()} for group in groups])
     return {k: v.to_list() for k, v in merged.items()}
 
+_CORE_SHARDS = real_config(_CORE_TOOLS, _CORE_SHARD_SPECS).shards
+
 def _always_on_tool_attrs(names):
-    shards = real_config(_CORE_TOOLS, _CORE_SHARD_SPECS).shards
-    return sorted([attr for shard in ["real_format", "real_lint", "real_typecheck"] for attr in shards[shard]["attrs"] if attr in names])
+    return sorted([attr for shard in ["real_format", "real_lint", "real_typecheck"] for attr in _CORE_SHARDS[shard]["attrs"] if attr in names])
 
 def _core_tool_attrs(shard):
-    attrs = real_config(_CORE_TOOLS, _CORE_SHARD_SPECS).shards[shard]["attrs"]
-    return sorted([attr for attr in attrs if attr.removeprefix("_") in _CORE_TOOLS])
+    return sorted([attr for attr in _CORE_SHARDS[shard]["attrs"] if attr.removeprefix("_") in _CORE_TOOLS])
 
 def real_pipeline_unit_tests(name):
     starlark_test(
@@ -126,7 +124,7 @@ def real_pipeline_unit_tests(name):
                     (shard, attr)
                     for shard in ["real_format", "real_lint", "real_typecheck"]
                     for attr in _core_tool_attrs(shard)
-                    if not REAL_ADAPTERS[attr.removeprefix("_")].get(_CORE_SHARD_SPECS[shard]["capability"])
+                    if not REAL_ADAPTERS[attr.removeprefix("_")].get(_CORE_SHARDS[shard]["capability"])
                 ],
                 [],
             ),
@@ -134,6 +132,34 @@ def real_pipeline_unit_tests(name):
                 "the core shards every scoped check attaches carry no biome, docstrfmt, typos or vale attr",
                 _always_on_tool_attrs(["_biome", "_docstrfmt", "_typos", "_vale"]),
                 [],
+            ),
+            expect_equal(
+                "each capability of a tool runs in a shard: a spec with that capability or a derived one, which a spec of its name extends",
+                {
+                    name: (shard["tools"], shard["suffix"], shard.get("requires", []))
+                    for name, shard in real_config(
+                        {
+                            "biome": {"capabilities": ["format", "lint"], "kind": "file", "resources": "light"},
+                            "taplo": _FILE_TOOL | {"capabilities": ["format", "lint"], "shard": "toml"},
+                        },
+                        {
+                            "main_lint": {"capability": "lint", "suffix": ""},
+                            "real_web_format": {"requires": ["other"]},
+                        },
+                        shard = "web",
+                    ).shards.items()
+                },
+                {
+                    "main_lint": (["biome"], "", []),
+                    "real_toml_format": (["taplo"], "-toml", []),
+                    "real_toml_lint": (["taplo"], "-toml", []),
+                    "real_web_format": (["biome"], "-web", ["other"]),
+                },
+            ),
+            expect_equal(
+                "a shard carries the config attr of each tool that reads a native config, its own or its source's",
+                [attr for attr in real_config({tool: _FILE_TOOL for tool in ["actionlint", "biome", "helm"]}, {"real_lint": {"capability": "lint", "doc": "lint", "shard": "core"}}).shards["real_lint"]["attrs"] if attr.endswith("_config")],
+                ["_biome_config", "_helm_config"],
             ),
             expect_equal(
                 "quality aspects propagate into main repository targets and stop at external ones",
@@ -451,31 +477,6 @@ def real_pipeline_unit_tests(name):
                 "a well-formed table passes",
                 _shape_error({"biome": _FILE_TOOL}),
                 "",
-            ),
-            expect_equal(
-                "a tool that reads a native config needs a config attr",
-                real_tool_table_shape_error({"biome": _FILE_TOOL}),
-                "real aspects: table tool 'biome' needs a config attr naming its //config:config_<tool> flag",
-            ),
-            expect_equal(
-                "a tool names its own config flag",
-                real_tool_table_shape_error({"biome": _FILE_TOOL | {"config": struct(label = "//config:config_ruff")}}),
-                "real aspects: table tool 'biome' names config flag '//config:config_ruff', not //config:config_biome",
-            ),
-            expect_equal(
-                "an aliased tool may name its source's config flag",
-                _shape_error({"helm": _FILE_TOOL}),
-                "",
-            ),
-            expect_equal(
-                "an aliased tool must not name its own config flag",
-                real_tool_table_shape_error({"helm": _FILE_TOOL | {"config": struct(label = "//config:config_helm")}}),
-                "real aspects: table tool 'helm' names config flag '//config:config_helm', not //config:config_kubeconform",
-            ),
-            expect_equal(
-                "a tool without a native config takes no config attr",
-                real_tool_table_shape_error({"zig_fmt": _SETTING_TOOL | {"config": struct(label = "sentinel"), "target_tool": _OWNER}}),
-                "real aspects: table tool 'zig_fmt' reads no native config and must not set a config attr",
             ),
             expect_equal(
                 "an unknown kind is rejected",
@@ -905,7 +906,7 @@ def _full_request_impl(env, target):
     asserts.equals(env, [], [a.mnemonic for a in target.actions if a.mnemonic == "RustcCheck"], "crate checked twice")
     quality = [a for a in target.actions if a.mnemonic.startswith("DxRealQuality") or a.mnemonic in ["DxQualityPlan", "DxQualityParse"]]
     asserts.equals(env, ["DxRealQualityTypecheck"], [a.mnemonic for a in quality], "reading upstream diagnostics takes more than one action")
-    asserts.equals(env, ["quality_runner"], [a.argv[0].rsplit("/", 1)[-1].split(".")[0] for a in quality], "the upstream diagnostics reader is not the runner")
+    asserts.equals(env, ["quality_runner"], [a.argv[1] for a in quality], "the upstream diagnostics reader is not the runner")
     names = [n for n in _request_inputs(env) if n.endswith(".rustc-output")]
     asserts.equals(env, 1, len(names), "want one rustc output input: " + str(names))
     if len(names) == 1:

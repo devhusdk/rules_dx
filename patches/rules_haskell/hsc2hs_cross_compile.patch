@@ -1,0 +1,46 @@
+Pass --cross-compile to hsc2hs when the toolchain says that GHC compiles for a platform whose programs do not run here. Otherwise hsc2hs builds a program for the target platform and runs it, which fails with "exec format error". In this mode hsc2hs supports fewer directives (no `#let` or `#def`), as when Cabal runs it. The action also lists GHC's libdir, because hsc2hs and ghc-pkg read files there.
+Upstream: held (tweag/rules_haskell)
+--- a/haskell/private/actions/process_hsc_file.bzl
++++ b/haskell/private/actions/process_hsc_file.bzl
+@@ -50,6 +50,11 @@
+     if hs.toolchain.fully_static_link:
+         args.add("--lflag=-static")
+ 
++    # Without this flag `hsc2hs` runs a program built for the target platform.
++    # Cabal passes it by itself.
++    if hs.toolchain.cross_compile:
++        args.add("--cross-compile")
++
+     args.add_all(hsc_flags)
+ 
+     env = dicts.add(hs.env, cc.env)
+@@ -70,6 +75,9 @@
+             depset([hsc_file]),
+             depset(hsc_inputs),
+             depset(hs.toolchain.bindir),
++            # hsc2hs reads template-hsc.h, ghc-pkg the package database, and
++            # both load GHC's shared libraries.
++            depset(hs.toolchain.libdir_inputs),
+         ]),
+         outputs = [hs_out],
+         mnemonic = "HaskellHsc2hs",
+--- a/haskell/toolchain.bzl
++++ b/haskell/toolchain.bzl
+@@ -475,6 +475,7 @@
+             llvm = llvm,
+             static_runtime = ctx.attr.static_runtime,
+             fully_static_link = ctx.attr.fully_static_link,
++            cross_compile = ctx.attr.cross_compile,
+             version = ctx.attr.version,
+             numeric_version = numeric_version,
+             global_pkg_db = pkgdb_file,
+@@ -522,6 +523,9 @@
+     ),
+     "static_runtime": attr.bool(),
+     "fully_static_link": attr.bool(),
++    "cross_compile": attr.bool(
++        doc = "Whether GHC compiles for a platform whose programs do not run where GHC runs. `hsc2hs` then only compiles its probes instead of running them.",
++    ),
+     "llc": attr.label(
+         cfg = "exec",
+         executable = True,

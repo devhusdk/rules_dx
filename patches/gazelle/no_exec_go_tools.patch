@@ -1,4 +1,5 @@
 Upstream: held (bazel-contrib/bazel-gazelle)
+Why: A `gazelle_binary` builds without Go programs that run in the build. `language/go` got its standard library list, `language/proto` its known imports and `github.com/bazelbuild/buildtools` its parser from one, so a cold build compiled the Go standard library for the exec platform as well, and `go_deps` fetched `golang.org/x/tools` for `goyacc`. The list is now written from the SDK's sources in Starlark, and the other files are the checked in copies. `go_deps` generates the build files of `github.com/bazelbuild/buildtools` for that, so targets that only its own build files define are gone unless a `gazelle_override` keeps them (held for bazel-contrib/bazel-gazelle)
 --- a/internal/bzlmod/default_gazelle_overrides.bzl
 +++ b/internal/bzlmod/default_gazelle_overrides.bzl
 @@ -16,6 +16,9 @@

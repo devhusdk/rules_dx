@@ -11,6 +11,8 @@ use object::read::macho::{FatArch, LoadCommandVariant, MachHeader};
 use object::read::pe::{ImageNtHeaders, ImageOptionalHeader as _, PeFile};
 use object::{FileKind, LittleEndian, Object as _, ObjectSection as _};
 
+const DELAY_LOAD_USES_RVAS: u32 = 1;
+
 const WASM_MACHINE: &str = "wasm32";
 
 const WASM_MAGIC: &[u8] = b"\0asm\x01\0\0\0";
@@ -375,6 +377,33 @@ where
             let name = table
                 .name(descriptor.name.get(LittleEndian))
                 .map_err(|error| fail("bad PE import name", error))?;
+            needed.push(utf8(name));
+        }
+    }
+    if let Some(table) = file
+        .data_directories()
+        .delay_load_import_table(bytes, &file.section_table())
+        .map_err(|error| fail("bad PE delay-load table", error))?
+    {
+        let mut descriptors = table
+            .descriptors()
+            .map_err(|error| fail("bad PE delay-load table", error))?;
+        while let Some(descriptor) = descriptors
+            .next()
+            .map_err(|error| fail("bad PE delay-load descriptor", error))?
+        {
+            let stored = descriptor.dll_name_rva.get(LittleEndian);
+            let rva = if descriptor.attributes.get(LittleEndian) & DELAY_LOAD_USES_RVAS == 0 {
+                u32::try_from(headers.optional_header().image_base())
+                    .ok()
+                    .and_then(|base| stored.checked_sub(base))
+                    .ok_or_else(|| Error("PE delay-load name is outside the image".to_owned()))?
+            } else {
+                stored
+            };
+            let name = table
+                .name(rva)
+                .map_err(|error| fail("bad PE delay-load name", error))?;
             needed.push(utf8(name));
         }
     }

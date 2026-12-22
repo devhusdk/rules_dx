@@ -41,7 +41,7 @@ mod tests {
         assert_eq!(
             banners,
             serde_json::json!([{
-                "banner": cc_context::normalize_banner("gcc (GCC) 13.2.0\nInstalledDir: /machine/local/bin\n", ""),
+                "banner": "gcc (GCC) 13.2.0\n",
                 "compiler": gcc_text,
             }])
         );
@@ -222,13 +222,17 @@ mod tests {
         let help = run("DX_CC_QUALIFY", &["--help"]);
         assert_success(&help);
         assert!(!help.stdout.is_empty(), "help text");
-        for args in [
-            &[][..],
-            &["--target"][..],
-            &["--target", "//pkg:probe", "--unknown", "x"][..],
+        for (args, wanted) in [
+            (&[][..], "'--target' is required"),
+            (&["--target"][..], "'--target' needs a value"),
+            (
+                &["--target", "//pkg:probe", "--unknown", "x"][..],
+                "unknown flag '--unknown'",
+            ),
         ] {
             let output = run("DX_CC_QUALIFY", args);
             assert_exit_code(&output, 1);
+            assert!(stderr(&output).contains(wanted), "{}", stderr(&output));
         }
         let no_workspace = run("DX_CC_QUALIFY", &["--target", "//pkg:probe"]);
         assert_exit_code(&no_workspace, 1);

@@ -16,11 +16,6 @@ on:
         required: false
         default: false
         type: boolean
-      approve:
-        description: "Owner approval to run the full dry-run qualification. False builds and reports only."
-        required: false
-        default: false
-        type: boolean
 
 permissions:
   contents: read
@@ -32,18 +27,13 @@ concurrency:
 env:
   RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
   CANDIDATE_COMMIT: ${{ inputs.commit || github.sha }}
+  PLATFORMS: '["linux_x86_64","linux_arm64","macos_arm64","macos_x86_64","windows_x86_64","windows_arm64"]'
   MSYS2_ARG_CONV_EXCL: "//"
   GIT_CONFIG_COUNT: "1"
   GIT_CONFIG_KEY_0: init.defaultBranch
   GIT_CONFIG_VALUE_0: main
 
 jobs:
-  hosts:
-    name: hosts
-    uses: ./.github/workflows/hosts.yml
-    permissions:
-      contents: read
-
   cells:
     permissions:
       contents: read
@@ -56,7 +46,6 @@ jobs:
 
   prebuilt:
     name: prebuilt (${{ matrix.platform }})
-    needs: hosts
     timeout-minutes: 180
     defaults:
       run:
@@ -64,8 +53,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        platform: ${{ fromJSON(needs.hosts.outputs.platforms) }}
-    runs-on: ${{ fromJSON(needs.hosts.outputs.runners)[matrix.platform] }}
+        platform: ${{ fromJSON('["linux_x86_64","linux_arm64","macos_arm64","macos_x86_64","windows_x86_64","windows_arm64"]') }}
+    runs-on: ${{ fromJSON('{"linux_x86_64":"ubuntu-latest","linux_arm64":"ubuntu-24.04-arm","macos_arm64":"macos-15","macos_x86_64":"macos-15-intel","windows_x86_64":"windows-latest","windows_arm64":"windows-11-arm"}')[matrix.platform] }}
     permissions:
       contents: read
     steps:
@@ -93,6 +82,7 @@ jobs:
           if-no-files-found: error
 
   prebuilt-verify:
+    name: prebuilt-verify
     needs: prebuilt
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -120,13 +110,13 @@ jobs:
           if-no-files-found: error
 
   source:
-    needs: [hosts, cells, tools]
+    name: source
+    needs: [cells, tools]
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
       contents: read
     env:
-      PLATFORMS: ${{ needs.hosts.outputs.platforms }}
       RELEASE_TAG: ${{ inputs.dry_run && format('v{0}', needs.cells.outputs.version) || inputs.tag || github.ref_name }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -137,6 +127,9 @@ jobs:
       - name: Check the committed versions equal the tag
         if: ${{ !inputs.dry_run }}
         run: bash tools/ci/publish/check_versions.sh
+      - name: Check the commit the starters pin has the reusable workflows of the tag
+        if: ${{ !inputs.dry_run }}
+        run: bash tools/ci/publish/check_starter_pin.sh
       - name: Check the tag names the candidate commit
         if: ${{ !inputs.dry_run }}
         env:
@@ -174,6 +167,7 @@ jobs:
           retention-days: 7
 
   dry-run:
+    name: dry-run
     needs: cells
     if: ${{ !cancelled() && inputs.dry_run }}
     runs-on: ubuntu-latest
@@ -194,7 +188,6 @@ jobs:
         run: bazel build //cli/cli:dx //deploy/private/release:all //deploy/private/release:release_artifacts
       - name: Emit dry-run report from the release cells
         env:
-          APPROVE: ${{ inputs.approve }}
           CELLS_VERSION: ${{ needs.cells.outputs.version }}
           CELLS_SHA: ${{ needs.cells.outputs.sha }}
           WORKFLOW_REF: ${{ needs.cells.outputs.workflow_ref }}
@@ -203,7 +196,8 @@ jobs:
         run: test -z "$(git status --porcelain)"
 
   attest:
-    needs: [hosts, cells, source, prebuilt-verify]
+    name: attest
+    needs: [cells, source, prebuilt-verify]
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
@@ -273,7 +267,6 @@ jobs:
         if: ${{ !inputs.dry_run }}
         env:
           GH_TOKEN: ${{ github.token }}
-          PLATFORMS: ${{ needs.hosts.outputs.platforms }}
         run: bash tools/ci/publish/verify_bundle.sh
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -282,6 +275,7 @@ jobs:
           if-no-files-found: error
 
   assets:
+    name: assets
     needs: [cells, attest]
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -329,6 +323,7 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: bash tools/ci/publish/verify_published.sh
   pins:
+    name: pins
     needs: assets
     if: ${{ !inputs.dry_run }}
     runs-on: ubuntu-latest

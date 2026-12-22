@@ -1,6 +1,8 @@
 use crate::test_support::Harness;
 use dx_cli_testing::{graph_rule, graph_rule_of_kind, invocation};
+use dx_plan::plan::platform_option;
 use dx_plan::resolve::rule_graph::QUERY_FLAGS;
+use dx_testing::cli;
 
 #[test]
 fn a_users_execution_log_flag_reaches_bazel() {
@@ -165,4 +167,133 @@ fn file_scope_conflicting_build_mode_is_pre_exec() {
     let (code, _, err) = harness.run(&["test", "pkg/a.py", "--", "--config=dx_build_release"]);
     assert_eq!(code, 2i32, "{err}");
     assert!(err.contains("config"), "{err}");
+}
+
+fn listing(target: &str, platforms: &[&str]) -> String {
+    serde_json::json!({
+        "type": "RULE",
+        "rule": {
+            "name": target,
+            "ruleClass": "rust_binary",
+            "attribute": [{"name": "platforms", "stringListValue": platforms}],
+        },
+    })
+    .to_string()
+}
+
+fn three_platforms(name: &str) -> Harness {
+    let harness = Harness::new(name);
+    harness.query.script_graph(&[
+        listing("//a:app", &["android_arm64", "ios_arm64", "web_wasm32"]),
+        listing("//b:app", &["android_arm64", "web_wasm32"]),
+    ]);
+    harness
+}
+
+fn labels(argv: &[String]) -> Vec<&str> {
+    argv.iter()
+        .map(String::as_str)
+        .filter(|arg| arg.starts_with("//"))
+        .collect()
+}
+
+#[test]
+fn all_platforms_runs_one_more_build_for_each_other_listed_platform() {
+    let harness = three_platforms("all-platforms");
+    let inv = invocation(&[
+        "build",
+        "--all-platforms",
+        "--output=text",
+        "--",
+        "--jobs=4",
+    ]);
+    let run = harness.probe_with(&inv, &[Some(0i32), Some(0i32), Some(0i32)]);
+    assert_eq!(run.code, 0i32, "{run:?}");
+    let [host, ios, web] = run.argv.as_slice() else {
+        panic!("{:?}", run.argv);
+    };
+    assert_eq!(labels(host), ["//..."]);
+    assert!(
+        !host.iter().any(|arg| arg.starts_with("--platforms=")),
+        "{host:?}"
+    );
+    for (argv, platform, targets) in [
+        (ios, "ios_arm64", ["//a:app"].as_slice()),
+        (web, "web_wasm32", &["//a:app", "//b:app"]),
+    ] {
+        assert!(argv.contains(&platform_option(platform)), "{argv:?}");
+        assert!(argv.contains(&"--jobs=4".to_owned()), "{argv:?}");
+        assert_eq!(labels(argv), targets, "{platform}");
+        assert!(
+            run.out.contains(&format!("(platform {platform})")),
+            "{}",
+            run.out
+        );
+    }
+}
+
+#[test]
+fn all_platforms_stops_at_the_first_failed_platform() {
+    for (codes, wanted) in [
+        ([Some(1i32), Some(0i32), Some(0i32)], 1usize),
+        ([Some(0i32), Some(1i32), Some(0i32)], 2usize),
+    ] {
+        let harness = three_platforms("all-platforms-stop");
+        let inv = invocation(&["build", "--all-platforms", "--output=json"]);
+        let run = harness.probe_with(&inv, &codes);
+        assert_eq!(run.code, 1i32, "{run:?}");
+        assert_eq!(run.argv.len(), wanted, "{:?}", run.argv);
+        let events = cli::json_events(&run.out);
+        for kind in ["command_started", "command_finished"] {
+            assert_eq!(
+                cli::events_of_kind(&events, kind).len(),
+                1,
+                "{kind}: {}",
+                run.out
+            );
+        }
+        let named = cli::event(&events, "error")["message"]
+            .as_str()
+            .is_some_and(|message| message.contains("ios_arm64"));
+        assert_eq!(named, wanted == 2, "{}", run.out);
+    }
+}
+
+#[test]
+fn all_platforms_names_the_platform_that_skipped_targets() {
+    let harness = Harness {
+        raw_bep: Some(vec![
+            serde_json::json!({
+                "id": {"targetCompleted": {"label": "//a:app"}},
+                "aborted": {"reason": "SKIPPED"},
+            })
+            .to_string(),
+        ]),
+        ..three_platforms("all-platforms-skipped")
+    };
+    let (code, out, _) = harness.run(&["build", "--all-platforms", "--output=json"]);
+    assert_eq!(code, 0i32, "{out}");
+    let events = cli::json_events(&out);
+    let messages: Vec<&str> = cli::events_of_kind(&events, "notice")
+        .into_iter()
+        .filter(|notice| notice["code"] == "targets_skipped")
+        .filter_map(|notice| notice["message"].as_str())
+        .collect();
+    let [host, ios, web] = messages.as_slice() else {
+        panic!("{messages:?}");
+    };
+    assert!(host.contains("this platform"), "{host}");
+    assert!(ios.contains("ios_arm64"), "{ios}");
+    assert!(web.contains("web_wasm32"), "{web}");
+    assert_eq!(cli::events_of_kind(&events, "command_finished").len(), 1);
+}
+
+#[test]
+fn a_failed_platforms_query_builds_nothing() {
+    let harness = Harness::new("all-platforms-query");
+    harness.query.script_failure(2i32, "ERROR: no such package");
+    let inv = invocation(&["build", "--all-platforms"]);
+    let run = harness.probe_with(&inv, &[]);
+    assert_ne!(run.code, 0i32, "{run:?}");
+    assert!(run.argv.is_empty(), "{:?}", run.argv);
 }

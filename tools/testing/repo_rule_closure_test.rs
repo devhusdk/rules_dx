@@ -1,10 +1,6 @@
 #[cfg(test)]
-#[path = "starlark_source.rs"]
-mod starlark_source;
-
-#[cfg(test)]
 mod tests {
-    use crate::starlark_source::{
+    use dx_starlark_source::{
         bzl_files, parse, resolve_load, statements, string_literal, visit_exprs,
     };
     use starlark_syntax::syntax::ast::{

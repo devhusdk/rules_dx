@@ -1,15 +1,19 @@
 """Unit and analysis tests for platform names, platform_select, and the platforms list and min_os of a wrapper."""
 
+load("@bazel_skylib//lib:unittest.bzl", "asserts")
 load("@dx_platforms//:host.bzl", "HOST")
-load("//core:platform.bzl", "PLATFORM_LABELS", "library_min_os_error", "min_os_settings", "moved_platform", "platform_os", "wasm_error")
+load("//core:failure_test.bzl", "failure_test")
+load("//core:platform.bzl", "PLATFORM_LABELS", "library_too_old_build", "min_os_settings", "moved_platform", "platform_os", "wasm_error")
 load("//core:platform_support.bzl", "lang_cells")
 load("//core/modules:platforms.bzl", "MIN_OS_FLOOR", TABLE = "PLATFORMS")
-load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
+load("//core/quality:families/core.bzl", "real_lint_aspect")
+load("//core/testing:defs.bzl", "expect_equal", "starlark_test", "target_test")
 load("//platforms:defs.bzl", "PLATFORM_NAMES", "platform_select")
 load("//platforms/private:min_os.bzl", "min_os_below", "min_os_error", "min_os_kwargs")
 load("//platforms/private:names.bzl", "full_name", "host_name", "platforms_error")
 load("//platforms/private:select.bzl", "os_label", "resolve")
 load("//platforms/private:target.bzl", "move_error", "platforms_kwargs")
+load(":linted_library.bzl", "linted_library")
 load(":subject.bzl", "build_app", "build_leaf", "build_library", "forks_subject", "moved_subject", "platform_subject")
 
 visibility("private")
@@ -183,7 +187,7 @@ _UNSET = {_ANDROID: 0, _IOS: None, _MACOS: None}
 _NEWER = {"android": "99", "ios": "99.0", "macos": "99.0"}
 
 def min_os_unit_tests(name, size):
-    """Checks which min_os dicts are valid, the settings they give each OS, and when a library refuses its build."""
+    """Checks which min_os dicts are valid, the settings they give each OS, and which builds are too old for a library."""
     floor = MIN_OS_FLOOR["ios"]
     above = _UNSET | {_IOS: "98.0"}
     starlark_test(
@@ -218,14 +222,35 @@ def min_os_unit_tests(name, size):
             ),
             expect_equal("a platform of an unknown OS gets every version", min_os_settings(_UNSET, _NEWER, "linux", ""), {_ANDROID: 99, _IOS: "99.0", _MACOS: "99.0"}),
             expect_equal(
-                "a library that needs a newer version fails",
-                library_min_os_error(above, _NEWER, "ios"),
-                'min_os: the library needs ios 99.0, but builds for ios 98.0: set min_os = {"ios": "99.0"} on the app, binary or test that uses it, and tag the library manual so that //... skips it',
+                "a library needs a newer version than the build",
+                [
+                    library_too_old_build(above, _NEWER, "ios"),
+                    library_too_old_build(above, {"ios": "98"}, "ios"),
+                    library_too_old_build(above, {"ios": floor}, "ios"),
+                ],
+                ["ios 98.0", "", ""],
             ),
-            expect_equal("a library compares an unset version as the floor", [library_min_os_error(_UNSET, _NEWER, os) != "" for os in MIN_OS_FLOOR], [True] * len(MIN_OS_FLOOR)),
-            expect_equal("a library that runs on the version builds", [library_min_os_error(above, {"ios": version}, "ios") for version in [floor, "98"]], ["", ""]),
-            expect_equal("a library is not checked for another OS", [library_min_os_error(_UNSET, _NEWER, os) for os in ["", "linux"]], ["", ""]),
+            expect_equal("a library compares an unset version as the floor", [library_too_old_build(_UNSET, _NEWER, os) for os in MIN_OS_FLOOR], ["{} {}".format(os, version) for os, version in MIN_OS_FLOOR.items()]),
+            expect_equal("a library is not checked for another OS", [library_too_old_build(_UNSET, _NEWER, os) for os in ["", "linux"]], ["", ""]),
         ],
+    )
+
+def _forks_test(name, size, leaf, cases):
+    """Checks which targets the deps of each case build in more than one configuration, and for which minimum iOS versions they build leaf."""
+    observations = []
+    for case, (deps, forked, versions) in sorted(cases.items()):
+        forks_subject(name = "{}_{}".format(name, case), deps = deps, leaf = leaf)
+        observations += [
+            "subject //platforms/tests:{}_{}".format(name, case),
+            "field forked=" + forked,
+            "field ios=" + versions,
+        ]
+    starlark_test(
+        name = name,
+        size = size,
+        mode = "analysis",
+        subjects = [":{}_{}".format(name, case) for case in cases],
+        expected_observations = "\n".join(observations),
     )
 
 def min_os_analysis_tests(name, size):
@@ -242,31 +267,66 @@ def min_os_analysis_tests(name, size):
     build_app(name = name + "_ios_app", deps = below, platforms = ios)
     build_app(name = name + "_ios_app_at_floor", deps = below, min_os = {"ios": floor + ".0"}, platforms = ios)
     build_app(name = name + "_ios_app_with_library", deps = [":" + name + "_library"], platforms = ios)
+    build_library(name = name + "_needs_newer_macos", deps = below, min_os = {"macos": "99.0"})
+    build_app(name = name + "_ios_app_with_macos_library", deps = [":" + name + "_needs_newer_macos"], platforms = ios)
     build_app(name = name + "_newer_ios_app", deps = below, min_os = {"ios": "99.0"}, platforms = ios)
     build_library(name = name + "_newer_ios_library", deps = below, min_os = {"ios": "99.0"}, platforms = ios)
+    build_library(name = name + "_needs_newer_ios", deps = below, min_os = {"ios": "99.0"})
+    build_app(name = name + "_newer_ios_app_with_library", deps = [":" + name + "_needs_newer_ios"], min_os = {"ios": "99.0"}, platforms = ios)
     build_library(name = name + "_web_library", deps = below, platforms = ["web"])
     build_app(name = name + "_ios_app_with_web", deps = [":" + name + "_web_library"], platforms = ios)
     cases = {
         "host": (["leaf", "library", "app", "app_for_newer_ios"], "none", "unset"),
-        "ios": (["ios_library", "ios_app", "ios_app_at_floor", "ios_app_with_library"], "none", floor),
+        "ios": (["ios_library", "ios_app", "ios_app_at_floor", "ios_app_with_library", "ios_app_with_macos_library"], "none", floor),
         "newer": (["ios_app", "newer_ios_app"], leaf, floor + ",99.0"),
-        "newer_library": (["newer_ios_app", "newer_ios_library"], "none", "99.0"),
+        "newer_library": (["newer_ios_app", "newer_ios_app_with_library", "newer_ios_library"], "none", "99.0"),
         "web": (["web_library", "ios_app_with_web"], "none", "unset"),
     }
-    observations = []
-    for case, (deps, forked, versions) in sorted(cases.items()):
-        forks_subject(name = "{}_{}".format(name, case), deps = [":{}_{}".format(name, dep) for dep in deps], leaf = leaf)
-        observations += [
-            "subject //platforms/tests:{}_{}".format(name, case),
-            "field forked=" + forked,
-            "field ios=" + versions,
-        ]
-    starlark_test(
-        name = name,
+    _forks_test(name, size, leaf, {
+        case: ([":{}_{}".format(name, dep) for dep in deps], forked, versions)
+        for case, (deps, forked, versions) in cases.items()
+    })
+
+def _wildcard_targets(prefix):
+    """Returns the targets whose name starts with prefix that //... builds."""
+    return [":" + target for target, rule in native.existing_rules().items() if target.startswith(prefix) and "manual" not in rule["tags"]]
+
+def _library_lint_impl(env, target):
+    inputs = [f.short_path for f in target[OutputGroupInfo].dx_inputs.to_list()]
+    asserts.true(env, "platforms/tests/subject.bzl" in inputs, "want the source of the library in the lint inputs, got " + str(inputs))
+
+_library_lint_test = target_test(_library_lint_impl, extra_target_under_test_aspects = [real_lint_aspect])
+
+def min_os_library_tests(name, size):
+    """Checks that an app too old for its library fails, and that //... still builds and lints the library."""
+    leaf = name + "_leaf"
+    ios = ["ios_arm64"]
+    newer = {"ios": "99.0"}
+    build_leaf(name = leaf)
+    build_library(name = name + "_stays", deps = [":" + leaf], min_os = newer)
+    build_library(name = name + "_moves", deps = [":" + leaf], min_os = newer, platforms = ios)
+    build_app(name = name + "_app", deps = [":" + name + "_stays"], platforms = ios, tags = ["manual"])
+    failure_test(
+        name = name + "_too_old",
         size = size,
-        mode = "analysis",
-        subjects = [":{}_{}".format(name, case) for case in cases],
-        expected_observations = "\n".join(observations),
+        expected_failure_substring = "//platforms/tests:{}_stays needs ios 99.0, but this build is for ios {}.".format(name, MIN_OS_FLOOR["ios"]),
+        target = ":" + name + "_app",
+    )
+    build_app(name = name + "_ios", deps = _wildcard_targets(name + "_stays"), platforms = ios)
+    _forks_test(name + "_wildcard", size, leaf, {
+        "moves": (_wildcard_targets(name + "_moves"), "none", "99.0"),
+        "stays": ([":" + name + "_ios"], "none", "99.0"),
+    })
+    linted_library(name = name + "_linted", srcs = ["subject.bzl"], min_os = _NEWER)
+    [linted] = _wildcard_targets(name + "_linted")
+    _library_lint_test(
+        name = name + "_lint",
+        size = size,
+        target_under_test = linted,
+    )
+    native.test_suite(
+        name = name,
+        tests = [":{}_{}".format(name, case) for case in ["lint", "too_old", "wildcard"]],
     )
 
 def libc_analysis_tests(name, size):

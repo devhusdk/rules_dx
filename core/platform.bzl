@@ -1,12 +1,13 @@
 """Reads the operating system and cpu of a Bazel platform label for rules that record them."""
 
+load("@bazel_skylib//rules:common_settings.bzl", "BuildSettingInfo")
 load("@dx_platforms//:host.bzl", "HOST")
 load("//core:platform_key.bzl", "target_has", "windows_os_attr")
 load("//core/modules:platforms.bzl", "HOST_PLATFORMS", "MIN_OS_FLOOR", "PLATFORMS")
 load("//platforms/private:min_os.bzl", "min_os_below", "min_os_value")
 load("//tools/platforms:defs.bzl", "HOST_PLATFORM", "moved_host_platform")
 
-visibility(["//android/...", "//appimage/...", "//apple/...", "//cc/...", "//core/...", "//deploy/...", "//dotnet/private/...", "//erlang/...", "//flutter/private/...", "//msix/...", "//ocaml/...", "//php/...", "//platforms/...", "//python/...", "//qt/...", "//rust/...", "//swift/...", "//tools/docs/support_matrix/...", "//tools/testing/conformance/..."])
+visibility(["//android/...", "//appimage/...", "//apple/...", "//cc/...", "//core/...", "//deploy/...", "//dotnet/private/...", "//erlang/...", "//flutter/private/...", "//msix/...", "//ocaml/...", "//php/...", "//platforms/...", "//python/...", "//qt/...", "//rust/...", "//swift/...", "//tools/docs/ir", "//tools/docs/support_matrix/...", "//tools/testing/conformance/..."])
 
 package_relative_label = native.package_relative_label
 
@@ -113,6 +114,17 @@ PLATFORMS_ATTRS = {
     ),
 }
 
+LIBRARY_MIN_OS_SUFFIX = "_min_os"
+
+_LIBRARY_TOO_OLD_BUILD = Label("//platforms:library_too_old_build")
+
+LIBRARY_PLATFORMS_ATTRS = PLATFORMS_ATTRS | {
+    "sets_min_os": attr.bool(
+        doc = "Whether the library builds for its min_os on every platform, set by the macro. Otherwise it only checks min_os when it stays on the platform of its consumer.",
+    ),
+    "_library_too_old_build": attr.label(default = _LIBRARY_TOO_OLD_BUILD, providers = [BuildSettingInfo]),
+}
+
 _MIN_OS_SETTINGS = {
     "android": str(Label("//platforms:android_api_level")),
     "ios": "//command_line_option:ios_minimum_os",
@@ -162,21 +174,32 @@ def min_os_settings(settings, min_os, current_os, target_os):
             out[_MIN_OS_SETTINGS[os]] = min_os_value(os, version)
     return out
 
-def library_min_os_error(settings, min_os, target_os):
-    """Returns why a library does not run on the minimum OS that settings build it for, or ""."""
+def library_too_old_build(settings, min_os, target_os):
+    """Returns the OS and version that settings build a library for when its min_os is newer, or ""."""
     if target_os not in min_os:
         return ""
     current = str(settings[_MIN_OS_SETTINGS[target_os]] or MIN_OS_FLOOR[target_os])
-    if not min_os_below(target_os, current, min_os[target_os]):
-        return ""
-    return "min_os: the library needs {os} {want}, but builds for {os} {current}: set min_os = {{\"{os}\": \"{want}\"}} on the app, binary or test that uses it, and tag the library manual so that //... skips it".format(
-        os = target_os,
-        want = min_os[target_os],
+    return target_os + " " + current if min_os_below(target_os, current, min_os[target_os]) else ""
+
+def check_library_min_os(ctx):
+    """Fails when a library holding LIBRARY_PLATFORMS_ATTRS is built for an older OS than its min_os."""
+    too_old = ctx.attr._library_too_old_build[BuildSettingInfo].value
+    if not too_old:
+        return
+    os, _, current = too_old.partition(" ")
+    fail("{label} needs {os} {want}, but this build is for {os} {current}. Set min_os = {{\"{os}\": \"{want}\"}} on the app, binary, test or library that uses it. A rule without min_os, such as cc_shared_library, takes the version of the target that uses it: set min_os there and tag the rule manual. To build only this library, build {label}{suffix}.".format(
         current = current,
-    )
+        label = ctx.label,
+        os = os,
+        suffix = LIBRARY_MIN_OS_SUFFIX,
+        want = ctx.attr.min_os[os],
+    ))
 
 def moved_platform_transition(implementation = _no_settings, inputs = [], outputs = [], library = False):
-    """Returns the rule transition of a wrapper holding PLATFORMS_ATTRS: it moves the target to its platform, sets its min_os and applies implementation(settings, attr, platforms). A library that stays on the platform of its consumer checks its min_os instead."""
+    """Returns the rule transition of a wrapper holding PLATFORMS_ATTRS: it moves the target to its platform, sets its min_os and applies implementation(settings, attr, platforms). A library, whose rule holds LIBRARY_PLATFORMS_ATTRS and calls check_library_min_os, keeps the version of its consumer unless it moves or sets_min_os."""
+    too_old_build = str(_LIBRARY_TOO_OLD_BUILD)
+    if library:
+        outputs = outputs + [too_old_build]
 
     def _impl(settings, attr, moved):
         current_os = platform_os(settings[_PLATFORMS])
@@ -184,11 +207,11 @@ def moved_platform_transition(implementation = _no_settings, inputs = [], output
             current_os = PLATFORMS[HOST]["os"]
         target_os = platform_os(moved) if moved else current_os
         min_os = getattr(attr, "min_os", {})
-        minimums = min_os_settings(settings, {} if library and not moved else min_os, current_os, target_os)
-        error = library_min_os_error(minimums, min_os, target_os) if library else ""
-        if error:
-            fail("{}: {}".format(attr.name, error))
-        return implementation(settings, attr, moved) | minimums
+        only_checks = library and not moved and not attr.sets_min_os
+        out = implementation(settings, attr, moved) | min_os_settings(settings, {} if only_checks else min_os, current_os, target_os)
+        if library:
+            out[too_old_build] = library_too_old_build(out, min_os, target_os)
+        return out
 
     return platforms_transition(
         _impl,

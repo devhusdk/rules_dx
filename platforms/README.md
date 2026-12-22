@@ -92,7 +92,11 @@ An OS you leave out keeps its default. The defaults are also the lowest versions
 
 For iOS, the build checks each C, C++, Rust and Swift binary and test after linking. It fails when the program is built for another platform or needs a newer iOS version.
 
-On a library, `min_os` only checks. The build fails when the binary, test or app that uses the library runs on an older version. `bazel build //...` also builds the library alone, for the default version, so tag a library that needs a newer one `manual`. A library that lists its own `platforms` needs no tag: `min_os` sets the version when the library moves to its platform.
+On a library, `min_os` only checks. An app, binary or test that builds the library for an older version fails with an error that names the library and the version it needs. Set `min_os` on that app, binary or test.
+
+A library with `min_os` is tagged `manual`. `//...` builds and lints it at its own `min_os` through the target `<name>_min_os`. Depend on `<name>`, never on `<name>_min_os`.
+
+A library that lists its own `platforms` builds for its `min_os` when it moves to its platform.
 
 ## Package for several platforms
 

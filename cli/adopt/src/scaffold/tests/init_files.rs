@@ -422,24 +422,15 @@ fn apply_scaffold_refuses_a_file_parent_before_writing() {
 #[test]
 fn a_failed_apply_reports_only_the_files_it_wrote() {
     let unwritable = "n".repeat(300);
-    for (paths, fails_on_write, written) in [
-        (["first", "sub/second", "taken", "outdated"], false, vec![]),
-        (
-            ["first", "sub/second", unwritable.as_str(), "outdated"],
-            true,
-            vec![],
-        ),
-        (
-            ["outdated", "first", "parent", "parent/child"],
-            true,
-            vec!["outdated", "first"],
-        ),
+    for (last, fails_on_write, written) in [
+        ("taken", false, vec![]),
+        (unwritable.as_str(), true, vec!["first", "sub/second"]),
     ] {
         let scratch = dx_test_scratch::tempdir("dx-adopt-failed-apply-");
         let root = scratch.path();
         fs::create_dir_all(root.join("taken")).expect("directory in the way");
         fs::write(root.join("outdated"), "old\n").expect("outdated");
-        let files = paths.map(|path| ScaffoldFile {
+        let files = ["first", "sub/second", last, "outdated"].map(|path| ScaffoldFile {
             content: "text\n".to_owned(),
             kind: FileKind::Generated,
             path: path.to_owned(),

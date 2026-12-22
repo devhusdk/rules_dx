@@ -253,7 +253,10 @@ fn source_extensions_join_the_languages_of_one_ecosystem() {
         ])
         .expect("parse");
         let found = extensions_sharing_ecosystem(manifests, language);
-        assert!(found.iter().map(String::as_str).eq(want.iter().copied()), "{language}: {found:?}");
+        assert!(
+            found.iter().map(String::as_str).eq(want.iter().copied()),
+            "{language}: {found:?}"
+        );
     }
 }
 

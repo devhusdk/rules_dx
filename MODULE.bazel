@@ -2208,7 +2208,9 @@ single_version_override(
     module_name = "rules_swift",
     patch_strip = 1,
     patches = [
+        "//patches/rules_swift:windows_installer_extraction.patch",
         "//patches/rules_swift:windows_standalone_toolchain.patch",
+        "//patches/rules_swift:windows_toolchain_registration.patch",
         "//patches/rules_swift:windows_msvc_runtime_library.patch",
     ],
     version = "4.5.0",

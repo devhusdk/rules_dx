@@ -2,8 +2,10 @@ load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
 exports_files([
-    "windows_standalone_toolchain.patch",
+    "windows_installer_extraction.patch",
     "windows_msvc_runtime_library.patch",
+    "windows_standalone_toolchain.patch",
+    "windows_toolchain_registration.patch",
 ])
 
 real_source_target(

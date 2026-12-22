@@ -4,11 +4,11 @@ load("@rules_android//rules:rules.bzl", _android_library = "android_library")
 load("@rules_cc//cc/common:cc_common.bzl", "cc_common")
 load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
 load("@rules_kotlin//kotlin:android.bzl", _kt_android_library = "kt_android_library")
-load("//android/private/platforms:defs.bzl", "effective_api_level", "platform_label")
-load("//android/private/platforms:validate.bzl", "android_tuple_errors", "android_tuples")
+load("//android/private/platforms:defs.bzl", "effective_api_level")
+load("//android/private/platforms:validate.bzl", "TUPLE_PLATFORMS", "android_tuple_errors", "android_tuples")
 load("//cc:defs.bzl", "cc_binary", "cc_library")
 load("//core:cells.bzl", "unsupported_constraint")
-load("//core:platform.bzl", "platforms_transition")
+load("//core:platform.bzl", "PLATFORM_LABELS", "platform_labels", "platforms_transition")
 load("//core/quality:sources.bzl", "single_target")
 load("//rust:defs.bzl", "rust_static_library")
 load("//rust/private:edition.bzl", "RUST_EDITION")
@@ -16,7 +16,7 @@ load(":kwargs.bzl", "android_split_native_kwargs")
 
 visibility(["//android", "//android/private/packaging", "//android/tests"])
 
-_ANDROID_PLATFORMS = {name: platform_label(name) for name in android_tuples()}
+_ANDROID_PLATFORMS = {tuple: str(PLATFORM_LABELS[name]) for tuple, name in TUPLE_PLATFORMS.items()}
 
 _API_LEVEL_SETTING = str(Label("//android:api_level"))
 
@@ -64,7 +64,7 @@ _android_library_proxy = rule(
             cfg = android_transition,
         ),
         "platforms": attr.string_list(
-            doc = "The one Android platform label the native library is built for.",
+            doc = "Label of the one Android platform the native library is built for.",
             mandatory = True,
         ),
         "tuple": attr.string(
@@ -91,10 +91,10 @@ def android_native_library(
         **kwargs):
     """Builds one mixed Rust and C shared library per Android tuple."""
     crate_features = crate_features or []
-    labels = [_ANDROID_PLATFORMS[t] for t in android_tuples()] if platforms == None else [str(native.package_relative_label(p)) for p in platforms]
+    labels = [str(label) for label in platform_labels(TUPLE_PLATFORMS.values() if platforms == None else platforms)]
     unknown = [label for label in labels if label not in _TUPLES_BY_PLATFORM]
     if len(labels) == 0 or len(unknown) > 0:
-        fail("android_native_library: platforms must be a non-empty subset of " + ", ".join([_ANDROID_PLATFORMS[t] for t in android_tuples()]) +
+        fail("android_native_library: platforms must be a non-empty subset of " + ", ".join(TUPLE_PLATFORMS.values()) +
              (", got unknown " + ", ".join(unknown) if len(unknown) > 0 else ""))
     tuples = [_TUPLES_BY_PLATFORM[label] for label in labels]
     shared, rust_kwargs = android_split_native_kwargs(kwargs)

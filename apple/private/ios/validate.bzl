@@ -2,15 +2,18 @@
 
 load("//apple/private/provisioning:defs.bzl", _XCODE_LINEAGE = "XCODE_LINEAGE", _ceiling_for = "ceiling_for", _deployment_floor = "deployment_floor")
 load("//apple/private/provisioning:validate.bzl", "provisioning_version_below", "provisioning_version_is_dotted")
+load("//core:platform.bzl", "PLATFORM_LABELS")
 load("//core/modules:platforms.bzl", "PLATFORMS")
 
 visibility(["//apple/tests"])
 
-IOS_PLATFORMS = {
-    "device/arm64": Label("@apple_support//platforms:ios_arm64"),
-    "simulator/arm64": Label("@apple_support//platforms:ios_sim_arm64"),
-    "simulator/x86_64": Label("@apple_support//platforms:ios_x86_64"),
+IOS_PLATFORM_NAMES = {
+    "device/arm64": "ios_arm64",
+    "simulator/arm64": "ios_sim_arm64",
+    "simulator/x86_64": "ios_sim_x86_64",
 }
+
+IOS_PLATFORMS = {slice: PLATFORM_LABELS[name] for slice, name in IOS_PLATFORM_NAMES.items()}
 
 DEVICE_ENV = "device"
 

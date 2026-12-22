@@ -88,9 +88,6 @@ def _ios_checks():
     checks.append(expect_equal("unknown platform splits to nothing", split_platform("watch/arm64"), ("", "")))
     checks.append(expect_equal("device label names its slice", platform_slice(_IOS_DEVICE), "device/arm64"))
     checks.append(expect_equal("simulator label names its slice", platform_slice(_IOS_SIM), "simulator/arm64"))
-    checks.append(expect_equal("device alias names its slice", platform_slice(Label("//apple:ios_arm64")), "device/arm64"))
-    checks.append(expect_equal("simulator alias names its slice", platform_slice(Label("//apple:ios_sim_arm64")), "simulator/arm64"))
-    checks.append(expect_equal("x86_64 alias names its slice", platform_slice(Label("//apple:ios_x86_64")), "simulator/x86_64"))
     checks.append(expect_equal("macos label has no slice", platform_slice(_MACOS), ""))
     checks.append(expect_equal("one cell is one slice", single_cell(["simulator/arm64"]), ("simulator", "arm64")))
     checks.append(expect_equal("no slices is no cell", single_cell([]), ("", "")))
@@ -99,17 +96,17 @@ def _ios_checks():
     checks.append(expect_equal(
         "unsupported platform fails",
         ios_platform_errors("apple_ios_lib", [str(_MACOS)]),
-        ["apple_ios_lib: platforms takes one of " + ", ".join([str(_IOS_DEVICE), str(_IOS_SIM), str(_IOS_X86)])],
+        ["apple_ios_lib: platforms takes one of " + "ios_arm64, ios_sim_arm64, ios_sim_x86_64"],
     ))
     checks.append(expect_equal(
         "no platforms fails",
         ios_platform_errors("apple_ios_app", []),
-        ["apple_ios_app: platforms takes exactly one iOS platform label, got 0"],
+        ["apple_ios_app: platforms takes exactly one iOS platform, got 0"],
     ))
     checks.append(expect_equal(
         "two platforms fail",
         ios_platform_errors("apple_ios_app", ["device/arm64", "simulator/arm64"]),
-        ["apple_ios_app: platforms takes exactly one iOS platform label, got 2"],
+        ["apple_ios_app: platforms takes exactly one iOS platform, got 2"],
     ))
     checks.append(expect_equal(
         "missing environment fails",

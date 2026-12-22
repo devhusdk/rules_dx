@@ -12,7 +12,7 @@ load("//apple/private/bundle:pins.bzl", "MACOS_DEPLOYMENT", "XCODE_VERSION")
 load("//apple/private/xcode:license.bzl", "XCODE_LICENSE_ATTR")
 load("//cli/launcher:defs.bzl", "NATIVE_LAUNCHER_ATTRS", "write_native_launcher")
 load("//core:no_coverage.bzl", "no_coverage_transition")
-load("//core:platform.bzl", "platform_identity", "single_platform_attrs")
+load("//core:platform.bzl", "platform_identity", "platform_labels", "single_platform_attrs")
 load("//core:platform_key.bzl", "arch_name", "macos_os_attr", "target_has", "target_is_macos")
 load("//core:resources.bzl", "dx_heavy_resources")
 load("//core:rlocation.bzl", "repo_relative_path", "rlocation_path")
@@ -370,7 +370,7 @@ def apple_macos_app(
     srcs = srcs or []
     deps = deps or []
     tags = tags or []
-    platforms = [str(native.package_relative_label(platform)) for platform in platforms]
+    platforms = [str(label) for label in platform_labels(platforms)]
     _macos_selection(
         name = name + "_selection",
         platforms = platforms,

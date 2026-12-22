@@ -123,9 +123,9 @@ Build for arm64 from any Linux host:
 bazel build //pkg:app --platforms=@rules_dx//tools/platforms:linux_arm64
 ```
 
-Or set `platforms = ["@rules_dx//tools/platforms:linux_arm64"]` on the target.
-It takes at most one label, and two labels fail analysis with
-`platforms takes exactly one platform label, got 2`. Unset uses the
+Or set `platforms = ["linux_arm64"]` on the target.
+It takes at most one platform, and two fail analysis with
+`platforms takes exactly one platform, got 2`. Unset uses the
 current target platform.
 
 The image then holds the arm64 build of the binary. Running it needs an

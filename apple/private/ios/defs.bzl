@@ -6,11 +6,11 @@ load("@rules_rust//rust:defs.bzl", "rust_static_library")
 load("//apple/private/bundle:defs.bzl", "CC_COMPILER", "XCODE_CC", "archives", "check_cell", "display", "resolved_xcode")
 load("//apple/private/provisioning:defs.bzl", _deployment_floor = "deployment_floor")
 load("//apple/private/provisioning:validate.bzl", _version_below = "provisioning_version_below")
-load("//core:platform.bzl", "platforms_transition")
+load("//core:platform.bzl", "platform_labels", "platforms_transition")
 load("//core/quality:sources.bzl", "single_target")
 load("//rust/private/quality:rust_clippy.bzl", "UNSAFE_CODE_ALLOWED")
 load(":cell.bzl", "APPLE_HOSTS", "CELL_ATTRS", "MACH_O_PLATFORMS", "ios_platform", "target_cell")
-load(":validate.bzl", "IOS_PLATFORMS", "ios_config_errors", "ios_sdk_for", "ios_triple_for", _DEVICE_ENV = "DEVICE_ENV")
+load(":validate.bzl", "IOS_PLATFORMS", "IOS_PLATFORM_NAMES", "ios_config_errors", "ios_sdk_for", "ios_triple_for", _DEVICE_ENV = "DEVICE_ENV")
 
 visibility(["//apple", "//apple/tests"])
 
@@ -19,12 +19,6 @@ DEVICE_ENV = _DEVICE_ENV
 SIMULATOR_ENV = "simulator"
 
 _PLATFORMS = IOS_PLATFORMS
-
-_ALIASES = {
-    "device/arm64": Label("//apple:ios_arm64"),
-    "simulator/arm64": Label("//apple:ios_sim_arm64"),
-    "simulator/x86_64": Label("//apple:ios_x86_64"),
-}
 
 _PLATFORM_TYPE_SETTING = "//command_line_option:apple_platform_type"
 
@@ -46,7 +40,7 @@ def ios_platforms():
 def platform_slice(platform):
     """Returns the environment/arch name of an iOS platform Label, or an empty string."""
     for key, label in _PLATFORMS.items():
-        if label == platform or platform == _ALIASES[key]:
+        if label == platform:
             return key
     return ""
 
@@ -74,10 +68,10 @@ def single_cell(slices):
 def ios_platform_errors(kind, slices):
     """Returns one error string unless slices names exactly one supported iOS platform."""
     if len(slices) != 1:
-        return ["{}: platforms takes exactly one iOS platform label, got {}".format(kind, len(slices))]
+        return ["{}: platforms takes exactly one iOS platform, got {}".format(kind, len(slices))]
     if slices[0] in _PLATFORMS:
         return []
-    return [kind + ": platforms takes one of " + ", ".join([str(_PLATFORMS[key]) for key in ios_platforms()])]
+    return [kind + ": platforms takes one of " + ", ".join(IOS_PLATFORM_NAMES.values())]
 
 def _label(value):
     return value if type(value) == "Label" else Label(value)
@@ -375,7 +369,7 @@ def apple_ios_lib(
         testonly = None,
         visibility = None):
     """Builds one Rust static library for one iOS device or simulator cell and checks its Mach-O."""
-    slices = platform_slices([native.package_relative_label(platform) for platform in platforms])
+    slices = platform_slices(platform_labels(platforms))
     environment, arch = single_cell(slices)
     _ios_lib_selection(
         name = name + "_selection",

@@ -61,6 +61,24 @@ pub(super) struct StagedRunner {
     pub(super) verify_intended: Option<Vec<u8>>,
 }
 
+impl StagedRunner {
+    pub(super) fn clean_after_format(&mut self) {
+        self.clean_files = clean_results(&self.apply_files);
+        self.clean_from = 1;
+    }
+}
+
+pub(super) fn clean_results(artifacts: &[(PathBuf, Vec<u8>)]) -> Vec<(PathBuf, Vec<u8>)> {
+    let clean = Harness::result_full(vec![], vec![], vec![], vec![]);
+    artifacts
+        .iter()
+        .map(|entry| {
+            let path = &entry.0;
+            (path.clone(), clean.clone())
+        })
+        .collect()
+}
+
 impl Runner for StagedRunner {
     fn run(&self, argv: &[String], _cwd: &Path, env: &[(&str, &str)]) -> io::Result<ChildStatus> {
         let launch = self.launches.get();
@@ -217,16 +235,7 @@ pub(super) fn fix_apply_format_edit_then_verify(
     words: &[&str],
 ) -> (i32, String, String) {
     let mut runner = staged_runner(harness, verify_files, verify_intended, verify_from);
-    let clean = Harness::result_full(vec![], vec![], vec![], vec![]);
-    runner.clean_files = runner
-        .apply_files
-        .iter()
-        .map(|entry| {
-            let path = &entry.0;
-            (path.clone(), clean.clone())
-        })
-        .collect();
-    runner.clean_from = 1;
+    runner.clean_after_format();
     let inv = umbrella_invocation(harness, words);
     harness.execute_with(&inv, &runner)
 }

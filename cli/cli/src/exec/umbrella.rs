@@ -19,7 +19,6 @@ use dx_exec_core::common::{
 };
 use dx_exec_core::failure::CODE_INVALID_SCOPE;
 use dx_exec_quality::check_build::UmbrellaChecks;
-use dx_exec_quality::execute_quality_request;
 use dx_exec_quality::{execute_quality_phase, guard_build_output};
 use dx_output::{
     FinishedCounts, NoticeEvent, OutputMode, PhaseWall, command_finished, command_started,
@@ -822,14 +821,19 @@ fn verify_fix(
         verified: Vec::new(),
     };
     let command = request.command.name();
-    let through_2 = through.min(UMBRELLA_PHASES.len() - 1);
-    for (index, phase) in UMBRELLA_PHASES.iter().enumerate().take(through_2 + 1) {
-        if failed_during_apply
-            .iter()
-            .any(|&(failed, _)| failed == *phase)
-        {
-            continue;
-        }
+    let phases: Vec<(usize, Command)> = UMBRELLA_PHASES
+        .into_iter()
+        .enumerate()
+        .take(through.saturating_add(1))
+        .filter(|(_, phase)| {
+            !failed_during_apply
+                .iter()
+                .any(|(failed, _)| failed == phase)
+        })
+        .collect();
+    let quality: Vec<Command> = phases.iter().map(|&(_, phase)| phase).collect();
+    let mut shared = UmbrellaChecks::verifying(request, &quality);
+    for (index, phase) in phases {
         if outcome.failed_phase.is_some() {
             outcome.skipped.push(phase.name());
             continue;
@@ -856,11 +860,13 @@ fn verify_fix(
                 proc_root: context.proc_root,
                 edit_commit_json: context.edit_commit_json,
             };
-            if *phase == Command::Generate {
+            if phase == Command::Generate {
                 execute_generate_request(&request.verify_generate_request(), phase_env)
             } else {
-                match request.verify_quality_request(*phase) {
-                    Ok(phase_request) => execute_quality_request(&phase_request, phase_env),
+                match request.verify_quality_request(phase) {
+                    Ok(phase_request) => {
+                        execute_quality_phase(&phase_request, phase_env, Some(&mut shared)).code
+                    }
                     Err(message) => pre_exec(
                         request.common.output,
                         phase_env.out,
@@ -1328,6 +1334,9 @@ fn run_step(
                 > 0)
     {
         memo.invalidate();
+    }
+    if base.fix_apply && effects.touched() {
+        run.shared.sources_changed();
     }
     if phase == Command::Generate {
         run.generate_clean |= code == 0i32 && label == phase.name();

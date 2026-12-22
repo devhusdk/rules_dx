@@ -174,13 +174,8 @@ pub fn execute_quality(invocation: &Invocation, env: Env<'_>) -> i32 {
             return pre_exec(invocation.output, out, err, message.message());
         }
     };
-    execute_quality_request(&request, env)
-}
-
-#[inline]
-pub fn execute_quality_request(request: &QualityRequest, env: Env<'_>) -> i32 {
     run_quality(
-        request,
+        &request,
         env,
         &dx_atomic_fs::write_atomic,
         &mut PhaseKind::Selection,
@@ -401,7 +396,10 @@ fn run_quality_request(
     umbrella: Option<&mut UmbrellaChecks>,
 ) -> i32 {
     let mut alone = false;
-    let (mut shared, notified) = umbrella.map_or((None, &mut alone), UmbrellaChecks::split);
+    let (mut shared, notified) = umbrella.map_or((None, &mut alone), |checks| {
+        let (shared, notified) = checks.split();
+        (Some(shared), notified)
+    });
     let planned_reports = match plan_quality_reports(request, &mut env) {
         Ok(planned) => planned,
         Err(exit) => return exit,

@@ -38,7 +38,6 @@ def _trivy_cfg(family, resources = "light"):
         "capabilities": ["lint"],
         "classes": [family],
         "config": real_config_flag("//config:config_trivy_config"),
-        "engine": "split",
         "kind": "file",
         "resources": resources,
         "shard": family,

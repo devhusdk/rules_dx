@@ -10,22 +10,18 @@ TOOLS = {
     "detekt": {
         "capabilities": ["lint"],
         "config": real_config_flag("//config:config_detekt"),
-        "engine": "split",
         "kind": "executable",
         "resources": "heavy",
         "shard": "kotlin",
     },
     "kotlinc": {
         "capabilities": ["typecheck"],
-        "engine": "split",
         "kind": "upstream",
         "resources": "heavy",
         "shard": "kotlin",
-        "split_typecheck": True,
     },
     "ktfmt": {
         "capabilities": ["format"],
-        "engine": "split",
         "kind": "executable",
         "resources": "heavy",
         "shard": "kotlin",

@@ -319,7 +319,7 @@ starlark_test(
         "//erlang/private/quality:erlc.bzl": "resource_set = dx_medium_resources",
         "//dotnet/private/quality:fsc.bzl": "resource_set = dx_heavy_resources",
         "//dotnet/private/quality:roslyn.bzl": "resource_set = dx_heavy_resources",
-        "//core/quality:real_core.bzl": "resource_set = real_quality_resource_set(",
+        "//core/quality:real_core.bzl": "resource_set = dx_quality_resource_set(",
     },
     mode = "execution",
 )

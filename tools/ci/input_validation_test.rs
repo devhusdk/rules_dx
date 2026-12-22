@@ -672,7 +672,7 @@ mod tests {
     fn host_drift(workflows: &[(String, String)], actionlint: &str) -> Vec<String> {
         let mut problems: Vec<String> = workflows
             .iter()
-            .flat_map(|&(ref path, ref text)| host_copies(path, text))
+            .flat_map(|(path, text)| host_copies(path, text))
             .collect();
         let labels: Vec<&str> = actionlint
             .lines()
@@ -709,7 +709,7 @@ mod tests {
         let edited = |from: &str, to: &str| {
             let files: Vec<(String, String)> = workflows
                 .iter()
-                .map(|&(ref path, ref text)| (path.clone(), text.replacen(from, to, 1)))
+                .map(|(path, text)| (path.clone(), text.replacen(from, to, 1)))
                 .collect();
             host_drift(&files, &actionlint)
         };

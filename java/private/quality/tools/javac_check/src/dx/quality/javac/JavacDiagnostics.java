@@ -17,8 +17,7 @@ final class JavacDiagnostics {
 
   private JavacDiagnostics() {}
 
-  /** The entries for {@code diagnostics}, minus the warnings JavaBuilder ignores. */
-  /* default */ static List<Entry> convert(
+  static List<Entry> convert(
       final List<Diagnostic<? extends JavaFileObject>> diagnostics,
       final Map<String, String> names) {
     final List<Entry> entries = new ArrayList<>();
@@ -30,13 +29,11 @@ final class JavacDiagnostics {
     return entries;
   }
 
-  /** Whether any entry is a warning, which {@code -Werror} turns into a failure. */
-  /* default */ static boolean hasWarning(final List<Entry> entries) {
+  static boolean hasWarning(final List<Entry> entries) {
     return entries.stream().anyMatch(entry -> Objects.equals(entry.severity(), "warning"));
   }
 
-  /** The entry that reports {@code -Werror} failing the check. */
-  /* default */ static Entry werror() {
+  static Entry werror() {
     return new Entry("", 0, 0, "error", WERROR_CODE, "warnings found and -Werror specified");
   }
 

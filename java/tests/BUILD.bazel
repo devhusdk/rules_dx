@@ -13,11 +13,6 @@ load("//scala/private/quality:scalac_jars.bzl", "runtime_jars_rule", "scalac_too
 load("//tools/ide:ide_acquisition.bzl", "ide_acquisition_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs", "module_srcs_glob")
 
-exports_files([
-    "jmh_tests.bzl",
-    "jvm_compile_tests.bzl",
-])
-
 ide_acquisition_test(
     name = "ide_acquisition_test",
     size = "small",
@@ -658,6 +653,15 @@ test_suite(
     tests = [
         "//java/tests/fixtures/adopt_java/greet:greet_test",
         "//java/tests/fixtures/adopt_java/solo:pure_test",
+        "//java/tests/fixtures/bench:incompatible_bench_inner_test",
+        "//java/tests/fixtures/bench:sum_bench_flag_test",
+        "//java/tests/fixtures/exec_java_level:exec_java_level_build_test",
+        "//java/tests/fixtures/junit:InferredMainTest",
+        "//java/tests/fixtures/junit:hello_jupiter_test",
+        "//java/tests/fixtures/no_srcs:AllTests",
+        "//java/tests/fixtures/no_srcs:all_tests_sources_test",
+        "//java/tests/fixtures/no_srcs:api_sources_test",
+        "//java/tests/fixtures/testonly_binary:testonly_binary_build_test",
     ],
 )
 

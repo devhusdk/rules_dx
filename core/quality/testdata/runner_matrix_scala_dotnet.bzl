@@ -1,5 +1,7 @@
 """Scala plus .NET cohort matrix cells."""
 
+visibility("private")
+
 SCALA_DOTNET_CASES = [
     {
         "name": "matrix_scala_scalafix_profile",
@@ -13,7 +15,6 @@ SCALA_DOTNET_CASES = [
         "toolfile_rels": ["dx-scalafix/owned/core/quality/testdata/profiles/scala/libstrict.jar", "dx-scalafix/aux/0-scala-library.jar", ""],
         "config_tools": ["scalafix"],
         "config_files": ["//core/quality/configs/scalafix:config.conf"],
-        "expected_file": ":matrix/matrix_scala_scalafix_profile.expected.txt",
     },
     {
         "name": "matrix_csharp_typecheck_pass",
@@ -29,7 +30,6 @@ SCALA_DOTNET_CASES = [
         "toolfile_rels": ["dx-roslyn/matrix_csharp_typecheck_pass.upstream.csc/exit"],
         "tool_names": ["csc"],
         "tool_binaries": ["//core/quality/testdata:fake_csharpier"],
-        "expected_file": ":matrix/matrix_csharp_typecheck_pass.expected.txt",
         "linux_arm64": True,
         "macos_arm64": True,
         "windows_x86_64": True,

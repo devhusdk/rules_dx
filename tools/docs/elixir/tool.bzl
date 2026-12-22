@@ -5,6 +5,8 @@ load("//core:platform_key.bzl", "target_is_windows")
 load("//core:rlocation.bzl", "runfiles_path")
 load("//elixir/private/tools:launcher.bzl", "elixir_descriptor", "elixir_root_key", "launcher_key")
 
+visibility("private")
+
 def _elixir_dump_tool_impl(ctx):
     otp = ctx.toolchains[Label("//erlang:exec_toolchain_type")].otpinfo
     elixir = ctx.toolchains[Label("//elixir:toolchain_type")].elixirinfo

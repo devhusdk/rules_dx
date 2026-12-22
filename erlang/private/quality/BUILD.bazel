@@ -10,7 +10,6 @@ package(default_visibility = [
 
 exports_files([
     "beam.bzl",
-    "beam_tools.bzl",
     "elixirc.bzl",
     "erlc.bzl",
 ])

@@ -4,6 +4,8 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+
+	"github.com/bazelbuild/bazel-gazelle/config"
 )
 
 func TestIsErlangNifDir(t *testing.T) {
@@ -33,9 +35,14 @@ func TestIsErlangNifDir(t *testing.T) {
 		"c_src":              false,
 		"":                   false,
 	}
+	uncached := &config.Config{RepoRoot: root}
+	cached := &config.Config{RepoRoot: root, Exts: map[string]any{}}
+	CacheDirs(cached)
 	for rel, want := range cases {
-		if got := IsErlangNifDir(root, rel); got != want {
-			t.Errorf("IsErlangNifDir(%q) = %v, want %v", rel, got, want)
+		for name, c := range map[string]*config.Config{"uncached": uncached, "cached": cached} {
+			if got := IsErlangNifDir(c, rel); got != want {
+				t.Errorf("%s: IsErlangNifDir(%q) = %v, want %v", name, rel, got, want)
+			}
 		}
 	}
 }
@@ -53,11 +60,12 @@ func TestErlangAppWithGlobCharsInRoot(t *testing.T) {
 				t.Fatal(err)
 			}
 		}
-		if !IsErlangNifDir(dir, "demo/c_src") {
+		c := &config.Config{RepoRoot: dir}
+		if !IsErlangNifDir(c, "demo/c_src") {
 			t.Errorf("%s: IsErlangNifDir(demo/c_src) = false, want true", name)
 		}
-		want := filepath.Join(dir, "demo", "src", "demo.app.src")
-		if got := AppSrcFile(filepath.Join(dir, "demo")); got != want {
+		want := "demo/src/demo.app.src"
+		if got := AppSrcFile(c, "demo"); got != want {
 			t.Errorf("%s: AppSrcFile = %q, want %q", name, got, want)
 		}
 	}

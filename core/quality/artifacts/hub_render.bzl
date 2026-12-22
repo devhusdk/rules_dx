@@ -1,6 +1,7 @@
 """Renders the hub BUILD file for the standalone tool repositories; kept apart from the platform constants so aspects that load those constants do not load run-time repo labels."""
 
-load("//core:hub.bzl", "render_config_settings", "render_select", "render_unsupported_target", "unsupported_branches")
+load("//core:cells.bzl", "unsupported")
+load("//core:hub.bzl", "UNSUPPORTED_TARGET", "render_config_settings", "render_select", "render_unsupported_target")
 load("//core/quality/artifacts:hub.bzl", "ARTIFACT_PLATFORMS", "PARTIAL_TOOL_PLATFORMS", "PLATFORM_CONSTRAINTS", "PLATFORM_FALLBACKS", "UNAVAILABLE_TARGET", "UNSUPPORTED_TOOLS")
 
 visibility(["//core/...", "//deploy/..."])
@@ -98,20 +99,27 @@ def no_match_error(entries, tool):
     return ("rules_dx: no " + tool + " artifact for this execution platform; want one of " +
             ", ".join(ordered_platforms(entries)) + ".")
 
+def platform_repeat_message(first, second):
+    """Returns the error for a second dx_tools.platform tag, naming both modules."""
+    return "dx_tools.platform may be declared at most once; declared by %s, then again by %s" % (first, second)
+
 def hub_build(artifacts, constraints):
     """Renders the hub BUILD file for one tool-to-platform repository map."""
     lines = [_config_settings(constraints)]
     if [tool for tool in artifacts if tool in PARTIAL_TOOL_PLATFORMS]:
         lines.append('filegroup(\n    name = "%s",\n    srcs = [],\n)\n' % UNAVAILABLE_TARGET)
-    if [tool for tool in artifacts if unsupported_platforms(tool)]:
-        lines.append(render_unsupported_target() + "\n")
     for tool in sorted(artifacts.keys()):
+        if unsupported_platforms(tool):
+            lines.append(render_unsupported_target(unsupported("tool_" + tool), _unsupported_target(tool)) + "\n")
         lines.append(_alias(resolved_entries(artifacts[tool]), tool))
     return "\n".join(lines)
 
 def unsupported_platforms(tool):
     """Returns the selectable platforms one tool is marked unsupported on."""
     return [platform for platform in ARTIFACT_PLATFORMS if tool in UNSUPPORTED_TOOLS.get(platform, {})]
+
+def _unsupported_target(tool):
+    return UNSUPPORTED_TARGET + "_" + tool
 
 def _platform_names():
     """Returns the selectable platform names as one list."""
@@ -121,7 +129,7 @@ def _config_settings(constraints):
     return render_config_settings({platform: [constraints[attr] for attr in PLATFORM_CONSTRAINTS[platform]] for platform in ARTIFACT_PLATFORMS}) + "\n"
 
 def _alias(entries, tool):
-    branches = branch_labels(entries).items() + unsupported_branches(unsupported_platforms(tool))
+    branches = branch_labels(entries).items() + [(":" + platform, ":" + _unsupported_target(tool)) for platform in unsupported_platforms(tool)]
     if tool in PARTIAL_TOOL_PLATFORMS:
         actual = render_select(branches, default = ":" + UNAVAILABLE_TARGET)
     else:

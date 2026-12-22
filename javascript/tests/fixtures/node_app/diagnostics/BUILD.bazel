@@ -38,7 +38,7 @@ dx_diagnostics_test(
         "unformatted.ts",
         ":biome",
         "//:biome.json",
-        "@npm_typescript//:tsc",
+        "//javascript/private/quality/typescript:tsc",
     ],
     env = {
         "DX_BIOME": "$(rootpath :biome)",
@@ -51,7 +51,7 @@ dx_diagnostics_test(
         "DX_LINT_TS": "$(rootpath lint.ts)",
         "DX_MISSING_DEP": "$(rootpath missing_dep.ts)",
         "DX_SYNTAX": "$(rootpath syntax_error.ts)",
-        "DX_TSC": "$(rootpath @npm_typescript//:tsc)",
+        "DX_TSC": "$(rootpath //javascript/private/quality/typescript:tsc)",
         "DX_TYPE": "$(rootpath type_error.ts)",
     },
     language = "node",
@@ -72,6 +72,7 @@ dx_format_test(
     args = [
         "check",
         "--config-path={config}",
+        # Why: with several files in one run, biome skips one it cannot check and still succeeds.
         "{src}",
     ],
     config = "//:biome.json",

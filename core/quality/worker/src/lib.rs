@@ -3,8 +3,8 @@
 extern crate alloc;
 
 use alloc::sync::Arc;
+use dx_error::tool::expand_arguments;
 use serde_json::{Map, Value};
-use std::fs;
 use std::io::{self, BufRead, Write};
 use std::sync::Mutex;
 use std::thread;
@@ -16,23 +16,9 @@ const PERSISTENT: &str = "--persistent_worker";
 
 pub type Handler = fn(&[String]) -> Result<(), String>;
 
-fn expanded(args: &[String]) -> Result<Vec<String>, String> {
-    let mut out = Vec::with_capacity(args.len());
-    for arg in args {
-        match arg.strip_prefix('@') {
-            Some(path) => {
-                let text = fs::read_to_string(path)
-                    .map_err(|err| format!("cannot read params file {path}: {err}"))?;
-                out.extend(
-                    text.lines()
-                        .filter(|line| !line.is_empty())
-                        .map(str::to_owned),
-                );
-            }
-            None => out.push(arg.clone()),
-        }
-    }
-    Ok(out)
+fn handle(handler: Handler, args: &[String]) -> Result<(), String> {
+    let expanded = expand_arguments(args).map_err(|failure| failure.message)?;
+    handler(&expanded)
 }
 
 fn respond(handler: Handler, request: &Value) -> Value {
@@ -51,7 +37,7 @@ fn respond(handler: Handler, request: &Value) -> Value {
                 .collect()
         })
         .unwrap_or_default();
-    let (code, output) = match expanded(&arguments).and_then(|args| handler(&args)) {
+    let (code, output) = match handle(handler, &arguments) {
         Ok(()) => (0i32, String::new()),
         Err(message) => (1i32, format!("{message}\n")),
     };
@@ -113,7 +99,7 @@ pub fn main_with(name: &str, handler: Handler, args: &[String]) -> i32 {
     let result = if args.iter().any(|arg| arg == PERSISTENT) {
         serve(handler, io::stdin().lock(), io::stdout()).map_err(|err| err.to_string())
     } else {
-        expanded(args).and_then(|expanded_args| handler(&expanded_args))
+        handle(handler, args)
     };
     match result {
         Ok(()) => 0,

@@ -4,6 +4,8 @@ load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("//core:msvc_crt.bzl", "MSVC_STATIC_CRT_CONFIG")
 load("//rust/private/quality:rust_rustc.bzl", "DxRustcInfo", "dx_rustc_aspect")
 
+visibility(["//rust/tests/fixtures/native_call"])
+
 def _rustc_check_linker_inputs_test_impl(ctx):
     env = analysistest.begin(ctx)
     target = analysistest.target_under_test(env)

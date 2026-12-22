@@ -951,7 +951,14 @@ use_repo(dx_msys2_sh, "dx_msys2_sh")
 
 register_toolchains("@dx_msys2_sh//:all")
 
-bazel_dep(name = "bazel_features", version = "1.57.0")
+# floor: equals tested
+bazel_dep(name = "bazel_features", version = "1.58.0")
+single_version_override(
+    module_name = "bazel_features",
+    patch_strip = 1,
+    patches = ["//patches/bazel_features:fork_version.patch"],
+    version = "1.58.0",
+)
 
 ruby_coverage = use_extension("//ruby:extensions.bzl", "ruby_coverage")
 use_repo(ruby_coverage, "dx_ruby_bench_gems", "dx_ruby_coverage_gems")
@@ -1000,9 +1007,7 @@ dx_pins.pin(
 dx_pins.pin(
     name = "dx_msys2",
     build = "//core/msys2:bash.BUILD.bazel",
-    exec_aliases = ["bash"],
     pins = "//core/msys2:pins.json",
-    served_by = {"windows_arm64": "windows_x86_64"},
 )
 dx_pins.pin(
     name = "dx_powershell_toolchains",
@@ -1018,6 +1023,10 @@ dx_pins.pin(
     ],
     pins = "//lua:pins.json",
     served_by = {"windows_arm64": "windows_x86_64"},
+)
+dx_pins.data(
+    name = "dx_jammy",
+    pins = "//core/jammy:pins.json",
 )
 dx_pins.data(
     name = "dx_patchelf",
@@ -1103,7 +1112,6 @@ dx_pins.data(
 dx_pins.pin(
     name = "dx_swift_format",
     build = "//swift/private:swift_format.BUILD.bazel",
-    exec_aliases = ["binary"],
     pins = "//swift:pins.json",
 )
 dx_pins.data(
@@ -2089,7 +2097,7 @@ use_repo(
     "dx_luacov_reporter_lcov",
     "dx_luafilesystem",
     "dx_luals",
-    "dx_msys2",
+    "dx_msys2__windows_x86_64",
     "dx_ocaml_dune",
     "dx_opam_repository",
     "dx_paket",
@@ -2104,7 +2112,7 @@ use_repo(
     "dx_rebar3",
     "dx_selene_src",
     "dx_sorbet",
-    "dx_swift_format",
+    "dx_swift_format__macos_arm64",
     "dx_thrift_commons_lang3",
     "dx_thrift_slf4j",
     "dx_wartremover_2_13_18",
@@ -3027,13 +3035,6 @@ use_repo(
     "nodejs_windows_arm64",
 )
 
-typescript = use_extension("@aspect_rules_ts//ts:extensions.bzl", "typescript")
-typescript.deps(
-    integrity = "sha512-y2TvuxSZPDyQakkFRPZHKFm+KKVqIisdg9/CZwm9ftvKXLP8NRWj38/ODjNbr43SsoXqNuAisEf1GdCxqWcdBw==",
-    version = "6.0.3",
-)
-use_repo(typescript, "npm_typescript")
-
 pnpm = use_extension("@aspect_rules_js//npm:extensions.bzl", "pnpm")
 use_repo(pnpm, "pnpm")
 
@@ -3741,6 +3742,7 @@ _fixture_repo(
 dx_pins.archive(
     name = "dx_flatbuffers",
     license = "Apache-2.0",
+    patches = ["//patches/flatbuffers:include_root.patch"],
     pins = "//flatbuffers:pins.json",
 )
 dx_pins.archive(
@@ -3767,6 +3769,7 @@ dx_pins.archive(
         "//patches/capnproto:repo_relative_labels.patch",
         "//patches/capnproto:no_virtual_includes.patch",
         "//patches/capnproto:compile_warnings.patch",
+        "//patches/capnproto:rooted_includes.patch",
     ],
     pins = "//capnproto:pins.json",
 )

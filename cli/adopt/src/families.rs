@@ -483,8 +483,7 @@ fn declares_deployment(text: &str, repo: &str) -> bool {
                         Repo::Apparent(name) => name.is_empty() || name == repo,
                         Repo::Canonical(_) => false,
                     }
-            }) && (matches!(symbol.as_str(), "deployment" | "dx_deployment")
-                || symbol.ends_with("_deploy"))
+            }) && (symbol == "deployment" || symbol.ends_with("_deploy"))
         })
     })
 }
@@ -618,10 +617,6 @@ mod tests {
                 "rules_dx",
             ),
             (
-                load(defs, "\"dx_deployment\"", "dx_deployment(name = \"a\")\n"),
-                "rules_dx",
-            ),
-            (
                 load(
                     "//deploy:defs.bzl",
                     "\"npm_deploy\"",
@@ -643,8 +638,8 @@ mod tests {
         for text in [
             load(
                 defs,
-                "\"consumer_archive\", \"dx_sbom\", \"sbom\"",
-                "consumer_archive(name = \"a\")\ndx_sbom(name = \"b\")\nsbom(name = \"c\")\n",
+                "\"consumer_archive\", \"sbom\"",
+                "consumer_archive(name = \"a\")\nsbom(name = \"b\")\n",
             ),
             load(
                 "@other//:defs.bzl",

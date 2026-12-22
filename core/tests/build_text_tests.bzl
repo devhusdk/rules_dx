@@ -3,6 +3,8 @@
 load("//core/testing:build_text.bzl", "build_strings", "build_targets", "parse_build")
 load("//core/testing:defs.bzl", "expect_equal", "load_tests")
 
+visibility("private")
+
 _TEXT = """load("@bazel_skylib//rules:native_binary.bzl", "native_binary")
 
 # a comment

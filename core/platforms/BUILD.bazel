@@ -1,9 +1,10 @@
 load("@bazel_skylib//lib:selects.bzl", "selects")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("//core:platform_key.bzl", "platform_settings")
+load("//core/modules:langs.bzl", "LANGS", "NON_LANGUAGES")
+load("//core/quality/artifacts:hub.bzl", "UNSUPPORTED_TOOLS")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load(":settings.bzl", "lang_platform_setting", "lang_unsupported")
-load(":unsupported.bzl", "unsupported_json")
 
 lang_platform_setting(name = "dart")
 
@@ -13,38 +14,12 @@ lang_platform_setting(name = "julia")
 
 lang_platform_setting(name = "perl")
 
-lang_unsupported(name = "android_unsupported")
+[lang_unsupported(name = lang + "_unsupported") for lang in LANGS | NON_LANGUAGES]
 
-lang_unsupported(name = "d_unsupported")
-
-lang_unsupported(name = "dart_unsupported")
-
-lang_unsupported(name = "elixir_unsupported")
-
-lang_unsupported(name = "erlang_unsupported")
-
-lang_unsupported(name = "flutter_unsupported")
-
-lang_unsupported(name = "fortran_unsupported")
-
-lang_unsupported(name = "haskell_unsupported")
-
-lang_unsupported(name = "julia_unsupported")
-
-lang_unsupported(name = "msix_unsupported")
-
-lang_unsupported(name = "ocaml_unsupported")
-
-lang_unsupported(name = "perl_unsupported")
-
-lang_unsupported(name = "php_unsupported")
-
-lang_unsupported(name = "qt_unsupported")
-
-unsupported_json(
-    name = "unsupported",
-    visibility = ["//cli/exec_reports:__pkg__"],
-)
+[
+    lang_unsupported(name = "tool_" + tool + "_unsupported")
+    for tool in {tool: None for tools in UNSUPPORTED_TOOLS.values() for tool in tools}
+]
 
 config_setting(
     name = "coverage_linux",
@@ -155,7 +130,6 @@ real_source_target(
     starlark_srcs = [
         "BUILD.bazel",
         "settings.bzl",
-        "unsupported.bzl",
     ],
     tags = ["corpus"],
 )

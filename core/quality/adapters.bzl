@@ -1,28 +1,10 @@
-"""Deterministic synthetic adapter registry."""
+"""Which classes each quality tool handles, and which families have no tool."""
 
 load(":taxonomy.bzl", "CLASS_TO_FAMILY")
 load(":tool_defs.bzl", "is_canonical_token")
 load(":tools.bzl", "TOOLS")
 
 visibility(["//core/...", "//tools/..."])
-
-SYNTHETIC_ADAPTERS = {
-    "fmt-a": {"format": ["rust"]},
-    "lint-a": {"lint": ["python", "rust"]},
-    "lint-b": {"lint": ["rust"]},
-}
-
-SYNTHETIC_CLASS_TO_FAMILY = {
-    "python": "python",
-    "rust": "rust",
-}
-
-def adapter_supported_classes(tool_id, capability):
-    """Returns the sorted supported classes for one synthetic tool/capability."""
-    if tool_id not in SYNTHETIC_ADAPTERS:
-        fail("adapters: unknown tool '" + tool_id +
-             "': not in the synthetic adapter registry")
-    return sorted(SYNTHETIC_ADAPTERS[tool_id].get(capability, []))
 
 REAL_ADAPTERS = {tool.id: tool.adapters for tool in TOOLS}
 
@@ -70,8 +52,6 @@ NOT_APPLICABLE = {
     },
 }
 
-TYPECHECK_CANDIDATES = {}
-
 def not_applicable_error(not_applicable, adapters, class_to_family):
     """Validates a not-applicable declaration against the adapter registry."""
     families = {}
@@ -90,13 +70,6 @@ def not_applicable_error(not_applicable, adapters, class_to_family):
                     if class_to_family.get(class_id) == family:
                         return "not applicable: " + capability + ":" + family + " contradicts tool '" + tool_id + "'"
     return ""
-
-def real_supported_classes(tool_id, capability):
-    """Returns the sorted supported classes for one real tool/capability."""
-    if tool_id not in REAL_ADAPTERS:
-        fail("adapters: unknown tool '" + tool_id +
-             "': not in the real adapter registry")
-    return sorted(REAL_ADAPTERS[tool_id].get(capability, []))
 
 def adapter_registry_schema_error():
     """Validates the adapter-registry schema."""

@@ -2,6 +2,8 @@
 
 load("//ocaml:defs.bzl", "OCamlCmtInfo")
 
+visibility("private")
+
 def _impl(ctx):
     entries = ctx.attr.target[OCamlCmtInfo].owned
     got = sorted([

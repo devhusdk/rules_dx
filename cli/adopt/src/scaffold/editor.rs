@@ -1,7 +1,8 @@
 use crate::AdoptError;
-use crate::DX_VERSION;
 use crate::SourceTree;
 use alloc::collections::BTreeSet;
+use dx_generate::base_path;
+use dx_generate::tools_gen::TOOL_CONFIGS;
 use serde_json::{Value, from_str, json, to_string_pretty};
 
 pub(crate) const IDE_OUTPUT_BASE: &str = ".dx/local/ide/rust";
@@ -44,7 +45,7 @@ const LOCAL_BIN: &str = ".dx/local/bin";
 
 const CSS_FILES: &[&str] = &[".css", ".scss", ".less"];
 
-pub(super) const TOOL_EDITOR_EXTENSIONS: [(&str, &str, &[&str]); 4] = [
+const TOOL_EDITOR_EXTENSIONS: [(&str, &str, &[&str]); 4] = [
     ("ruff", "charliermarsh.ruff", &[".py", ".pyi"]),
     ("eslint", "dbaeumer.vscode-eslint", JS_FILES),
     ("biome", "biomejs.biome", JS_FILES),
@@ -53,9 +54,12 @@ pub(super) const TOOL_EDITOR_EXTENSIONS: [(&str, &str, &[&str]); 4] = [
 
 const TOML_EDITOR_EXTENSION: &str = "tamasfe.even-better-toml";
 
-pub(super) const TOML_ASSOCIATIONS_KEY: &str = "evenBetterToml.schema.associations";
+const TOML_ASSOCIATIONS_KEY: &str = "evenBetterToml.schema.associations";
 
 const DX_TOML_PATTERN: &str = "/dx\\.toml$";
+
+const DX_TOML_SCHEMA_URL: &str =
+    "https://github.com/devhusdk/rules_dx/releases/latest/download/dx.schema.json";
 
 pub(super) const GOPLS: &str = include_str!("../../../../core/quality/configs/gopls/gopls.json");
 
@@ -114,10 +118,6 @@ impl EditorTools {
     }
 }
 
-fn dx_toml_schema_url() -> String {
-    format!("https://github.com/devhusdk/rules_dx/releases/download/v{DX_VERSION}/dx.schema.json")
-}
-
 pub(super) fn render_editor_recommendations(
     extensions: &BTreeSet<String>,
     tools: &EditorTools,
@@ -165,7 +165,7 @@ pub(super) fn editor_settings_value(extensions: &BTreeSet<String>, tools: &Edito
     let mut settings = json!({
         "files.watcherExclude": excludes,
         "search.exclude": excludes,
-        TOML_ASSOCIATIONS_KEY: {DX_TOML_PATTERN: dx_toml_schema_url()},
+        TOML_ASSOCIATIONS_KEY: {DX_TOML_PATTERN: DX_TOML_SCHEMA_URL},
     });
     add_language_settings(&mut settings, extensions, tools);
     add_compiler_settings(&mut settings, extensions);
@@ -189,11 +189,17 @@ fn add_language_settings(settings: &mut Value, extensions: &BTreeSet<String>, to
     let base = format!("--output_base=${{workspaceFolder}}/{IDE_OUTPUT_BASE}");
     let ide = format!("${{workspaceFolder}}/{}", dx_ide::IDE_DIR);
     let bin = |name: &str| format!("${{workspaceFolder}}/{LOCAL_BIN}/{name}");
-    let owned = |root: &str, fallback: &str| {
-        format!(
-            "${{workspaceFolder}}/{}",
-            if root.is_empty() { fallback } else { root }
-        )
+    let config = |id: &str, root: &str| {
+        let file = if root.is_empty() {
+            TOOL_CONFIGS
+                .iter()
+                .find(|tool| tool.id == id)
+                .and_then(base_path)
+                .unwrap_or_default()
+        } else {
+            root.to_owned()
+        };
+        format!("${{workspaceFolder}}/{file}")
     };
     let mut add = |own: &[&str], entries: Value| {
         merge_when_present(settings, extensions, own, entries);
@@ -208,7 +214,7 @@ fn add_language_settings(settings: &mut Value, extensions: &BTreeSet<String>, to
     {
         drop(map.insert(
             "ruff.configuration".to_owned(),
-            owned(&tools.ruff_config, ".dx/config/ruff/base.toml").into(),
+            config("ruff", &tools.ruff_config).into(),
         ));
         drop(map.insert("ruff.path".to_owned(), json!([bin("ruff")])));
     }
@@ -221,7 +227,7 @@ fn add_language_settings(settings: &mut Value, extensions: &BTreeSet<String>, to
         drop(map.insert(
             "eslint.options".to_owned(),
             json!({
-                "overrideConfigFile": owned(&tools.eslint_config, ".dx/config/eslint/base.mjs"),
+                "overrideConfigFile": config("eslint", &tools.eslint_config),
             }),
         ));
     }
@@ -232,7 +238,7 @@ fn add_language_settings(settings: &mut Value, extensions: &BTreeSet<String>, to
         if !tools.biome_config.is_empty() {
             drop(map.insert(
                 "biome.configurationPath".to_owned(),
-                owned(&tools.biome_config, "").into(),
+                config("biome", &tools.biome_config).into(),
             ));
         }
     }
@@ -241,8 +247,7 @@ fn add_language_settings(settings: &mut Value, extensions: &BTreeSet<String>, to
         add(
             CSS_FILES,
             json!({
-                "stylelint.configFile":
-                    owned(&tools.stylelint_config, ".dx/config/stylelint/base.json"),
+                "stylelint.configFile": config("stylelint", &tools.stylelint_config),
             }),
         );
     }

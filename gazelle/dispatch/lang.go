@@ -108,7 +108,7 @@ func (l *dispatchLang) Configure(c *config.Config, rel string, f *rule.File) {
 	if f == nil {
 		return
 	}
-	if c != nil && len(c.Langs) > 0 && !containsString(c.Langs, languageName) {
+	if c != nil && len(c.Langs) > 0 && !slices.Contains(c.Langs, languageName) {
 		for _, d := range f.Directives {
 			if d.Key == "lang" {
 				l.fail(common.InPackage(rel), "lang: //%s: # gazelle:lang %s drops %s; add %s to the list", rel, strings.Join(c.Langs, ","), languageName, languageName)
@@ -145,20 +145,10 @@ func (l *dispatchLang) Configure(c *config.Config, rel string, f *rule.File) {
 			l.fail(common.InPackage(rel), "dx_ignore_import: //%s: malformed # gazelle:dx_ignore_import %s; want <language> <import>", rel, d.Value)
 			continue
 		}
-		idx := sort.SearchStrings(known, fields[0])
-		if idx == len(known) || known[idx] != fields[0] {
+		if !slices.Contains(known, fields[0]) {
 			l.fail(common.InPackage(rel), "dx_ignore_import: //%s: unknown language %q in # gazelle:dx_ignore_import %s; use one of: %s", rel, fields[0], d.Value, strings.Join(known, ", "))
 		}
 	}
-}
-
-func containsString(list []string, want string) bool {
-	for _, v := range list {
-		if v == want {
-			return true
-		}
-	}
-	return false
 }
 
 func (l *dispatchLang) fail(pkg common.PackageRef, format string, args ...interface{}) {

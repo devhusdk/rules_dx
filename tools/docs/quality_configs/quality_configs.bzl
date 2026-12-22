@@ -4,6 +4,8 @@ load("@bazel_skylib//rules:write_file.bzl", "write_file")
 load("//core/quality:tool_config_docs.bzl", "default_tools_table", "tool_config_table")
 load("//core/quality:tools.bzl", "TOOLS")
 
+visibility(["//docs"])
+
 _UNGENERATED_EXT = {"biome": "json"}
 
 _INTRO = [
@@ -19,7 +21,7 @@ _NATIVE_FILES = [
     "",
     "## Native files",
     "",
-    "Edit the tool's root file to change a rule. Where the Base column says `extends`, the file extends the dx base, so your edit is the only thing you keep. Where it says `override copy`, the root file is a copy of the base, and you edit the copy.",
+    "Edit the tool's root file to change a rule. Where the Base column says `override copy`, `dx config override <tool>` writes that file as a copy of the shipped config, and you edit the copy.",
     "",
 ]
 

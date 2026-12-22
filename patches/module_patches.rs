@@ -1,0 +1,415 @@
+extern crate alloc;
+
+use alloc::collections::{BTreeMap, BTreeSet};
+use std::env;
+use std::fs;
+use std::io::{self, Write as _};
+use std::process::ExitCode;
+
+use dx_module_bazel::{Call, ModuleFile, Value};
+use serde_json::{Map, json};
+
+struct Dep<'module> {
+    dev: bool,
+    version: Option<&'module str>,
+}
+
+fn at(call: &Call, message: &str) -> String {
+    format!("MODULE.bazel:{}: {message}", call.line)
+}
+
+fn patch_path(label: &str) -> Option<String> {
+    let (package, file) = label
+        .strip_prefix("@rules_dx")
+        .unwrap_or(label)
+        .strip_prefix("//patches/")?
+        .split_once(':')?;
+    file.strip_suffix(".patch")
+        .map(|stem| format!("{package}/{stem}.patch"))
+}
+
+fn text<'call>(call: &'call Call, key: &str) -> Result<Option<&'call str>, String> {
+    call.arg(key)
+        .map(|value| {
+            value
+                .as_str_literal()
+                .map(|literal| literal.value.as_str())
+                .ok_or_else(|| at(call, &format!("{key} must be a literal")))
+        })
+        .transpose()
+}
+
+fn collect(call: &Call, value: &Value, found: &mut BTreeSet<String>) -> Result<(), String> {
+    match *value {
+        Value::Str(ref literal) => found.extend(patch_path(&literal.value)),
+        Value::List(ref items) => {
+            for item in items {
+                collect(call, item, found)?;
+            }
+        }
+        Value::Dict(ref entries) => {
+            for entry in entries {
+                collect(call, &entry.1, found)?;
+            }
+        }
+        Value::Computed { .. } | Value::Ident(_) | Value::Int(_) => {
+            return Err(at(call, "patches must be a literal"));
+        }
+    }
+    Ok(())
+}
+
+fn patches(call: &Call, module: &str) -> Result<Vec<String>, String> {
+    let Some(value) = call.arg("patches") else {
+        return Ok(Vec::new());
+    };
+    value
+        .as_list()
+        .ok_or_else(|| at(call, "patches must be a literal"))?
+        .iter()
+        .map(|item| {
+            let label = item
+                .as_str_literal()
+                .ok_or_else(|| at(call, "patches must be a literal"))?;
+            patch_path(&label.value).ok_or_else(|| {
+                at(
+                    call,
+                    &format!(
+                        "{module} gets {}, which dx generate cannot copy: put the patch in patches/<module>/",
+                        label.value
+                    ),
+                )
+            })
+        })
+        .collect()
+}
+
+fn deps(module: &ModuleFile) -> Result<BTreeMap<&str, Dep<'_>>, String> {
+    let mut found = BTreeMap::new();
+    for call in module.calls_named("bazel_dep") {
+        if let Some(name) = text(call, "name")? {
+            let dep = Dep {
+                dev: call.arg("dev_dependency").and_then(Value::as_ident) == Some("True"),
+                version: text(call, "version")?,
+            };
+            let _previous = found.insert(name, dep);
+        }
+    }
+    Ok(found)
+}
+
+fn extension_host<'module>(module: &'module ModuleFile, binding: &str) -> Option<&'module str> {
+    module
+        .calls_named("use_extension")
+        .find(|call| call.binding.as_deref() == Some(binding))?
+        .positional
+        .first()?
+        .as_str_literal()?
+        .value
+        .strip_prefix('@')?
+        .split_once("//")
+        .map(|label| label.0)
+}
+
+fn row(
+    call: &Call,
+    name: &str,
+    version: Option<&str>,
+    opt_in: bool,
+) -> Result<Option<serde_json::Value>, String> {
+    let applied = patches(call, name)?;
+    let Some(pinned) = version else {
+        return if applied.is_empty() {
+            Ok(None)
+        } else {
+            Err(at(call, &format!("{name} is patched but has no version")))
+        };
+    };
+    let strip = call.arg("patch_strip").map_or(Ok(0), |value| {
+        value
+            .as_int()
+            .ok_or_else(|| at(call, "patch_strip must be a literal"))
+    })?;
+    let mut keys = Map::new();
+    let _name = keys.insert("name".to_owned(), json!(name));
+    if opt_in {
+        let _opt_in = keys.insert("opt_in".to_owned(), json!(true));
+    }
+    if strip != 0 {
+        let _strip = keys.insert("patch_strip".to_owned(), json!(strip));
+    }
+    let _patches = keys.insert("patches".to_owned(), json!(applied));
+    let _version = keys.insert("version".to_owned(), json!(pinned));
+    Ok(Some(serde_json::Value::Object(keys)))
+}
+
+fn module_patches(module: &ModuleFile) -> Result<serde_json::Value, String> {
+    let deps = deps(module)?;
+    let mut applied = BTreeSet::new();
+    let mut overrides = Vec::new();
+    let mut tags = Vec::new();
+    for call in module.calls() {
+        if let Some(value) = call.arg("patches") {
+            collect(call, value, &mut applied)?;
+        }
+        if !call.name.contains('.') && call.name.ends_with("_override") {
+            let name = text(call, "module_name")?
+                .ok_or_else(|| at(call, &format!("{} has no module_name", call.name)))?;
+            if call.arg("patch_cmds").is_some() {
+                return Err(at(
+                    call,
+                    &format!("the {name} override has patch_cmds, which consumers cannot get"),
+                ));
+            }
+            let dep = deps.get(name);
+            let resolved = dep.and_then(|found| found.version);
+            let version = text(call, "version")?.or(resolved);
+            overrides.extend(row(call, name, version, dep.is_none_or(|found| found.dev))?);
+        } else if let Some(name) = call.name.strip_suffix(".patch") {
+            let version = extension_host(module, name)
+                .and_then(|host| deps.get(host))
+                .and_then(|host| host.version);
+            tags.extend(row(call, name, version, false)?);
+        }
+    }
+    let versions: BTreeMap<&str, &str> = deps
+        .iter()
+        .filter_map(|(name, dep)| Some((*name, dep.version?)))
+        .collect();
+    Ok(json!({
+        "applied": applied,
+        "deps": versions,
+        "overrides": overrides,
+        "tags": tags,
+    }))
+}
+
+fn overrides_bzl(found: &serde_json::Value) -> String {
+    let patched: Vec<&serde_json::Value> = found
+        .get("overrides")
+        .and_then(serde_json::Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter(|entry| {
+            entry
+                .get("patches")
+                .and_then(serde_json::Value::as_array)
+                .is_some_and(|applied| !applied.is_empty())
+        })
+        .collect();
+    format!(
+        r#""""Generated from MODULE.bazel by //patches:module_patches; refresh with `bazel run //patches:update_generated`."""
+
+visibility("private")
+
+OVERRIDES = json.decode("""{:#}""")
+"#,
+        json!(patched)
+    )
+}
+
+fn run(args: &[String]) -> Result<(), String> {
+    let [module_path, json_out, bzl_out] = args else {
+        return Err("usage: module_patches <MODULE.bazel> <out.json> <out.bzl>".to_owned());
+    };
+    let source =
+        fs::read_to_string(module_path).map_err(|error| format!("{module_path}: {error}"))?;
+    let module = ModuleFile::parse(&source).map_err(|error| format!("MODULE.bazel: {error}"))?;
+    let found = module_patches(&module)?;
+    for (out, text) in [
+        (json_out, format!("{found:#}\n")),
+        (bzl_out, overrides_bzl(&found)),
+    ] {
+        fs::write(out, text).map_err(|error| format!("{out}: {error}"))?;
+    }
+    Ok(())
+}
+
+fn main() -> ExitCode {
+    let args: Vec<String> = env::args().skip(1).collect();
+    match run(&args) {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(error) => {
+            let _written = writeln!(io::stderr(), "module_patches: {error}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const MODULE: &str = r#"
+bazel_dep(name = "bar", version = "3.0")
+
+single_version_override(
+    module_name = "foo",
+    patch_strip = 1,
+    patches = [
+        "//patches/foo:a.patch",
+        "//patches/foo:b.patch",
+    ],
+    version = "2.0",
+)
+
+single_version_override(
+    module_name = "bar",
+    patches = ["//patches/bar:c.patch"],
+)
+
+single_version_override(
+    module_name = "baz",
+    version = "1.0",
+)
+"#;
+
+    const BAR_PATCHES: &str = r#"["//patches/bar:c.patch"]"#;
+
+    fn read(source: &str) -> Result<serde_json::Value, String> {
+        module_patches(&ModuleFile::parse(source).expect("parse"))
+    }
+
+    fn good(source: &str) -> serde_json::Value {
+        read(source).expect("patches")
+    }
+
+    fn error(source: &str) -> String {
+        read(source).expect_err("refused")
+    }
+
+    #[test]
+    fn overrides_keep_file_order_and_leave_out_default_keys() {
+        assert_eq!(
+            good(MODULE),
+            json!({
+                "applied": ["bar/c.patch", "foo/a.patch", "foo/b.patch"],
+                "deps": {"bar": "3.0"},
+                "overrides": [
+                    {
+                        "name": "foo",
+                        "opt_in": true,
+                        "patch_strip": 1,
+                        "patches": ["foo/a.patch", "foo/b.patch"],
+                        "version": "2.0",
+                    },
+                    {"name": "bar", "patches": ["bar/c.patch"], "version": "3.0"},
+                    {"name": "baz", "opt_in": true, "patches": [], "version": "1.0"},
+                ],
+                "tags": [],
+            })
+        );
+    }
+
+    #[test]
+    fn the_bzl_holds_the_overrides_that_have_patches() {
+        let found = good(MODULE);
+        let text = overrides_bzl(&found);
+        let (_, rest) = text.split_once("json.decode(\"\"\"").expect("opens");
+        let (data, _) = rest.split_once("\"\"\")").expect("closes");
+        let decoded: serde_json::Value = serde_json::from_str(data).expect("decodes");
+        assert_eq!(
+            decoded,
+            json!([found["overrides"][0], found["overrides"][1]])
+        );
+    }
+
+    #[test]
+    fn a_dev_dependency_is_opt_in() {
+        let source = MODULE.replace(
+            "version = \"3.0\")",
+            "version = \"3.0\", dev_dependency = True)",
+        );
+        assert_eq!(good(&source)["overrides"][1]["opt_in"], json!(true));
+    }
+
+    #[test]
+    fn an_archive_override_takes_the_version_of_its_bazel_dep() {
+        let source = r#"
+bazel_dep(name = "pin", version = "4.0")
+archive_override(
+    module_name = "pin",
+    patches = ["//patches/pin:a.patch"],
+    urls = ["https://example.com/pin.tar.gz"],
+)
+"#;
+        assert_eq!(
+            good(source)["overrides"],
+            json!([{"name": "pin", "patches": ["pin/a.patch"], "version": "4.0"}])
+        );
+    }
+
+    #[test]
+    fn a_rules_dx_label_and_a_named_list_read_like_the_plain_label() {
+        let labelled = MODULE.replace("\"//patches/bar", "\"@rules_dx//patches/bar");
+        assert_eq!(good(&labelled), good(MODULE));
+        let named = format!(
+            "BAR_PATCHES = {BAR_PATCHES}\n{}",
+            MODULE.replace(BAR_PATCHES, "BAR_PATCHES")
+        );
+        assert_eq!(good(&named), good(MODULE));
+    }
+
+    #[test]
+    fn a_tag_takes_the_version_of_the_module_hosting_its_extension() {
+        let source = r#"
+bazel_dep(name = "host", version = "0.3")
+foo = use_extension("@host//:foo.bzl", "foo")
+foo.patch(patches = ["//patches/foo:a.patch"], strip = 1)
+"#;
+        let found = good(source);
+        assert_eq!(
+            found["tags"],
+            json!([{"name": "foo", "patches": ["foo/a.patch"], "version": "0.3"}])
+        );
+        assert_eq!(found["overrides"], json!([]));
+        assert_eq!(
+            error(&source.replace("@host//", "@other//")),
+            "MODULE.bazel:4: foo is patched but has no version"
+        );
+    }
+
+    #[test]
+    fn repository_patches_are_applied_from_lists_and_dicts() {
+        let source = r#"
+dx_pins.archive(name = "a", patches = ["@rules_dx//patches/a:x.patch", "//other:y.patch"])
+crate.annotation(patches = {"b": ["//patches/b:z.patch"]})
+go_deps.module_override(patches = ["//patches/c:w.patch"], path = "example.com/c")
+"#;
+        let found = good(source);
+        assert_eq!(
+            found["applied"],
+            json!(["a/x.patch", "b/z.patch", "c/w.patch"])
+        );
+        assert_eq!(found["overrides"], json!([]));
+    }
+
+    #[test]
+    fn what_consumers_cannot_get_names_its_line() {
+        let computed = MODULE.replace(BAR_PATCHES, "BAR_PATCHES");
+        assert_eq!(
+            error(&computed),
+            "MODULE.bazel:14: patches must be a literal"
+        );
+        let outside = MODULE.replace("//patches/bar:c.patch", "//third_party:c.patch");
+        assert_eq!(
+            error(&outside),
+            "MODULE.bazel:14: bar gets //third_party:c.patch, which dx generate cannot copy: put the patch in patches/<module>/"
+        );
+        let cmds = MODULE.replace("patch_strip = 1", "patch_cmds = [\"x\"]");
+        assert_eq!(
+            error(&cmds),
+            "MODULE.bazel:4: the foo override has patch_cmds, which consumers cannot get"
+        );
+        let strip = MODULE.replace("patch_strip = 1", "patch_strip = STRIP");
+        assert_eq!(
+            error(&strip),
+            "MODULE.bazel:4: patch_strip must be a literal"
+        );
+        let unpinned = MODULE.replace("bazel_dep(name = \"bar\", version = \"3.0\")", "");
+        assert_eq!(
+            error(&unpinned),
+            "MODULE.bazel:14: bar is patched but has no version"
+        );
+    }
+}

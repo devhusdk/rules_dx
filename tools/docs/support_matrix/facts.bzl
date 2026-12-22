@@ -2,12 +2,14 @@
 
 load("//cc/private/toolchain:bindings.bzl", "CC_COMPILERS", "cc_compiler_identity")
 load("//cc/private/toolchain:pins.bzl", "CC_COMPILER_VERSIONS")
-load("//core/modules:langs.bzl", "LANGS", "NON_LANGUAGE_PLATFORMS")
-load("//core/platforms:unsupported.bzl", "UNSUPPORTED_CONSTRAINTS")
+load("//core/modules:langs.bzl", "LANGS", "NON_LANGUAGES")
+load("//core/modules:platforms.bzl", "GLIBC_FLOOR")
 load("//core/quality:adapters.bzl", "NOT_APPLICABLE", "REAL_ADAPTERS", "REAL_CLASS_TO_FAMILY")
 load("//core/quality:support.bzl", "SUPPORT_RECORDS")
 load("//tools/testing/conformance:defs.bzl", "ConformanceManifestInfo")
-load(":languages.bzl", "API_COMPAT_TOOLS", "BENCH", "COMPILER_BLOCKERS", "COMPILER_PLATFORM_PROBES", "COMPILER_PROBES", "DEAD_CODE", "DEPENDENCIES", "DOC_TOOLS", "FUZZ", "LANGUAGES", "NOT_LANGUAGES", "PLATFORMS", "PLATFORM_NOT_APPLICABLE", "ROWS", "SECTIONS")
+load(":languages.bzl", "API_COMPAT_TOOLS", "BENCH", "COMPILER_BLOCKERS", "COMPILER_PLATFORM_PROBES", "COMPILER_PROBES", "DEAD_CODE", "DEPENDENCIES", "DOC_TOOLS", "FUZZ", "LANGUAGES", "NOT_LANGUAGES", "PLATFORMS", "PLATFORM_NOT_APPLICABLE", "ROWS", "SECTIONS", "TARGET_PLATFORMS", "UNSUPPORTED_HOSTS")
+
+visibility("private")
 
 _CAPABILITIES = ["lint", "format", "typecheck"]
 
@@ -166,9 +168,6 @@ def support_matrix_facts_dict():
                     fail("support matrix: COMPILER_PLATFORM_PROBES gives " + name + " a probe on " + platform + ", which does not apply")
     for problem in compiler_blocker_problems(COMPILER_BLOCKERS, ROWS, PLATFORMS, PLATFORM_NOT_APPLICABLE):
         fail("support matrix: COMPILER_BLOCKERS: " + problem)
-    for name in UNSUPPORTED_CONSTRAINTS:
-        if name not in PLATFORM_NOT_APPLICABLE:
-            fail("support matrix: UNSUPPORTED_CONSTRAINTS names " + name + " which has no PLATFORM_NOT_APPLICABLE reason")
     support = []
     for record in SUPPORT_RECORDS:
         support.append({
@@ -183,12 +182,12 @@ def support_matrix_facts_dict():
         "compiler_blockers": COMPILER_BLOCKERS,
         "dependencies": DEPENDENCIES,
         "fuzz": FUZZ,
+        "glibc_floor": GLIBC_FLOOR,
         "not_applicable": NOT_APPLICABLE,
         "not_languages": sorted(NOT_LANGUAGES),
         "platform_not_applicable": PLATFORM_NOT_APPLICABLE,
         "platforms": PLATFORMS,
         "quality": quality,
-        "unsupported_constraints": UNSUPPORTED_CONSTRAINTS,
         "rows": [
             {
                 "dead_code": _dead_code(row),
@@ -205,8 +204,10 @@ def support_matrix_facts_dict():
             for row in sorted(ROWS, key = lambda row: row["name"])
         ],
         "sections": SECTIONS,
+        "target_platforms": TARGET_PLATFORMS,
         "tool_not_applicable": tool_na,
         "support": sorted(support, key = lambda record: (record["family"], record["capability"], record["tool"])),
+        "unsupported_hosts": UNSUPPORTED_HOSTS,
     }
 
 def _support_matrix_facts_impl(ctx):
@@ -214,7 +215,7 @@ def _support_matrix_facts_impl(ctx):
     facts = support_matrix_facts_dict()
     facts["conformance"] = {
         "entries": ctx.attr.manifest[ConformanceManifestInfo].entries,
-        "platforms": {lang: LANGS[lang]["platforms"] for lang in LANGS} | NON_LANGUAGE_PLATFORMS,
+        "platforms": {name: manifest["platforms"] for name, manifest in (LANGS | NON_LANGUAGES).items()},
     }
     ctx.actions.write(out, json.encode_indent(facts, indent = "  ") + "\n")
     return [DefaultInfo(files = depset([out]))]

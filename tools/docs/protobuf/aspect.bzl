@@ -3,8 +3,10 @@
 load("@protobuf//bazel/common:proto_info.bzl", "ProtoInfo")
 load("//cli/exec_os:defs.bzl", "ExecOsInfo")
 load("//core/quality:sources.bzl", "language_helper_admits")
-load("//tools/docs/ir:shard.bzl", "DocsShardInfo")
+load("//tools/docs/ir:shard.bzl", "DocsShardInfo", "docs_shard_groups")
 load("//tools/docs/protobuf:defs.bzl", "PROTO_TOOLCHAIN", "protobuf_shard_action")
+
+visibility(["//core/quality/testdata"])
 
 def _protobuf_docs_shard(target, ctx):
     if ProtoInfo not in target or DocsShardInfo in target:
@@ -16,10 +18,7 @@ def _protobuf_docs_shard(target, ctx):
     return protobuf_shard_action(ctx, proto_info, toolchain.proto.proto_compiler, ctx.attr._exec_os[ExecOsInfo].windows, ctx.label.name, "_dx_docs/" + ctx.label.name, ctx.executable._protobuf_extract).shard
 
 def _real_protobuf_docs_aspect_impl(target, ctx):
-    shard = _protobuf_docs_shard(target, ctx)
-    if not shard:
-        return []
-    return [OutputGroupInfo(dx_results = depset([shard]), dx_docs_shards = depset([shard]))]
+    return docs_shard_groups(_protobuf_docs_shard(target, ctx))
 
 real_protobuf_docs_aspect = aspect(
     implementation = _real_protobuf_docs_aspect_impl,

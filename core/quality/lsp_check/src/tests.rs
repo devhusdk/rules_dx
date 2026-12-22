@@ -207,7 +207,7 @@ fn a_server_may_spell_the_uri_of_an_open_file_its_own_way() {
 #[test]
 fn a_file_without_a_uri_is_refused_by_name() {
     let scratch = dx_test_scratch::tempdir("lsp_check_no_uri");
-    fs::create_dir(scratch.path().join("sub")).unwrap();
+    fs::create_dir_all(scratch.path().join("sub")).unwrap();
     fs::write(scratch.path().join("a.pkl"), "x = 1\n").unwrap();
     let file = scratch.path().join("sub").join("..").join("a.pkl");
     let (writer, reader, _handle) = fake_server(|_| Vec::new(), false);

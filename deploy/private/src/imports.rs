@@ -1,5 +1,3 @@
-use alloc::fmt;
-use core::error::Error;
 use dx_atomic_fs::path_io::{self, PathIoError};
 use dx_path::host::Os;
 use std::path::Path;
@@ -130,68 +128,38 @@ fn missing_imports(image_bytes: &[u8], members: &[String], provides: &[String]) 
     missing
 }
 
-#[derive(Debug)]
+#[derive(Debug, thiserror::Error)]
 pub(crate) enum ImportsError {
+    #[error("{}", finding_lines(.0))]
     Findings(Vec<ImportFinding>),
+    #[error("need at least one <member=path>")]
     NoMembers,
+    #[error("member {0:?} must be <name=path>")]
     NotNamePath(String),
-    Read(PathIoError),
+    #[error("{0}")]
+    Read(#[source] PathIoError),
 }
 
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Debug, PartialEq, Eq, thiserror::Error)]
 pub(crate) enum ImportFinding {
+    #[error("{member}: not a readable binary image: {source}")]
     NotImage {
         member: String,
         source: dx_binfmt::Error,
     },
+    #[error("{member}: not shipped and not a system import: {imports:?}")]
     NotShipped {
         imports: Vec<String>,
         member: String,
     },
 }
 
-impl fmt::Display for ImportFinding {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match *self {
-            Self::NotImage {
-                ref member,
-                ref source,
-            } => write!(f, "{member}: not a readable binary image: {source}"),
-            Self::NotShipped {
-                ref imports,
-                ref member,
-            } => write!(
-                f,
-                "{member}: not shipped and not a system import: {imports:?}"
-            ),
-        }
-    }
-}
-
-impl fmt::Display for ImportsError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match *self {
-            Self::Findings(ref findings) => {
-                for (index, finding) in findings.iter().enumerate() {
-                    let separator = if index == 0 { "" } else { "\n" };
-                    write!(f, "{separator}{finding}")?;
-                }
-                Ok(())
-            }
-            Self::NoMembers => f.write_str("need at least one <member=path>"),
-            Self::NotNamePath(ref pair) => write!(f, "member {pair:?} must be <name=path>"),
-            Self::Read(ref source) => source.fmt(f),
-        }
-    }
-}
-
-impl Error for ImportsError {
-    fn source(&self) -> Option<&(dyn Error + 'static)> {
-        match *self {
-            Self::Read(ref source) => Some(source),
-            Self::Findings(_) | Self::NoMembers | Self::NotNamePath(_) => None,
-        }
-    }
+fn finding_lines(findings: &[ImportFinding]) -> String {
+    findings
+        .iter()
+        .map(ToString::to_string)
+        .collect::<Vec<_>>()
+        .join("\n")
 }
 
 pub(crate) fn check_imports(args: &[String]) -> Result<(), ImportsError> {

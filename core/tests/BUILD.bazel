@@ -280,6 +280,7 @@ real_source_target(
         "cells_tests.bzl",
         "config_tests.bzl",
         "direct_sources.bzl",
+        "entry_point.bzl",
         "entry_tests.bzl",
         "exec_tests.bzl",
         "execution_tests.bzl",

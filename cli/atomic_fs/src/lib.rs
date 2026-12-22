@@ -12,7 +12,7 @@ use std::time::Instant;
 
 pub use dx_atomic_fs_core::{
     EntryKind, LeafError, PointerKind, StagedFile, classify, copy_atomic, copy_scratch,
-    create_pointer, discard_dir, discard_file, is_staging_sibling, link_leaf, managed,
+    create_pointer, discard_dir, discard_file, holds, is_staging_sibling, link_leaf, managed,
     remove_stale_staging, replace_pointer, write_atomic, write_atomic_all, write_hint,
     write_scratch,
 };

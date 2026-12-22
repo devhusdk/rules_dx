@@ -1,5 +1,6 @@
 mod child_exits;
 mod command;
+mod export;
 mod pull_request;
 mod report;
 #[cfg(test)]
@@ -9,6 +10,7 @@ pub(super) use command::program;
 
 use crate::github::Forge;
 use crate::github::GitHub;
+use crate::github::OpenPr;
 use crate::patch_drop;
 use crate::patch_drop::PatchDrops;
 use crate::update_outdated::Builtins;
@@ -89,8 +91,10 @@ impl Tools {
     }
 }
 
-struct Rules {
+struct Rules<'run> {
     automerge: Option<Level>,
+    export: Option<PathBuf>,
+    fetch: &'run dyn Fetch,
     max_prs: usize,
     patches: PatchDrops,
 }
@@ -146,9 +150,9 @@ impl Advisories<'_> {
 
 struct Target<'input> {
     base: &'input str,
-    existing: Option<u64>,
+    existing: Option<&'input OpenPr>,
     locks: &'input [String],
-    rules: &'input Rules,
+    rules: &'input Rules<'input>,
     sha: &'input str,
 }
 
@@ -185,6 +189,22 @@ fn run(
         proc_root,
         edit_commit_json,
     } = env;
+    let export = match invocation
+        .export
+        .as_deref()
+        .map(|dir| export::directory(workspace, dir))
+        .transpose()
+    {
+        Ok(export) => export,
+        Err(problem) => {
+            return report_failure(
+                invocation.output,
+                out,
+                err,
+                &Failure::invalid_arguments(&problem),
+            );
+        }
+    };
     let (mut builtins, selectors) = split_builtin(&invocation.targets);
     if invocation.targets.is_empty() {
         builtins.leave_modules();
@@ -250,6 +270,8 @@ fn run(
     }
     let rules = Rules {
         automerge: Level::limit(invocation.automerge.as_deref().unwrap_or("patch")),
+        export,
+        fetch,
         max_prs: invocation.max_prs.map_or(DEFAULT_MAX_PRS, usize::from),
         patches,
     };

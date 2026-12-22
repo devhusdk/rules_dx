@@ -8,7 +8,6 @@ mod tests {
         ".github/workflows/ci.yml:check",
         ".github/workflows/docs.yml:docs",
         ".github/workflows/prebuilt.yml:build",
-        ".github/workflows/prebuilt.yml:hosts",
         ".github/workflows/prebuilt.yml:prune",
         ".github/workflows/prebuilt.yml:publish",
         ".github/workflows/prebuilt.yml:upload",

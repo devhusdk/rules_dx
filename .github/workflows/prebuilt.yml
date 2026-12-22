@@ -23,13 +23,6 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  hosts:
-    name: hosts
-    if: ${{ github.event.action != 'closed' }}
-    uses: ./.github/workflows/hosts.yml
-    permissions:
-      contents: read
-
   publish:
     name: publish (the drafts main pins)
     if: ${{ github.event_name == 'push' }}
@@ -53,7 +46,6 @@ jobs:
 
   build:
     name: build (${{ matrix.platform }})
-    needs: hosts
     if: ${{ github.event.action != 'closed' }}
     timeout-minutes: 180
     defaults:
@@ -62,8 +54,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        platform: ${{ fromJSON(needs.hosts.outputs.platforms) }}
-    runs-on: ${{ fromJSON(needs.hosts.outputs.runners)[matrix.platform] }}
+        platform: ${{ fromJSON('["linux_x86_64","linux_arm64","macos_arm64","macos_x86_64","windows_x86_64","windows_arm64"]') }}
+    runs-on: ${{ fromJSON('{"linux_x86_64":"ubuntu-latest","linux_arm64":"ubuntu-24.04-arm","macos_arm64":"macos-15","macos_x86_64":"macos-15-intel","windows_x86_64":"windows-latest","windows_arm64":"windows-11-arm"}')[matrix.platform] }}
     permissions:
       contents: read
     steps:

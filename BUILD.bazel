@@ -702,6 +702,7 @@ real_source_target(
         "//toolchains/haskell:BUILD.bazel",
         "//toolchains/lua:BUILD.bazel",
         "//toolchains/msix:BUILD.bazel",
+        "//toolchains/ocaml:BUILD.bazel",
         "//toolchains/perl:BUILD.bazel",
         "//toolchains/php:BUILD.bazel",
         "//toolchains/powershell:BUILD.bazel",

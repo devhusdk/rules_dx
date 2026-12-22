@@ -1,3 +1,3 @@
 # Android Bridge
 
-Verifies an android import selects android_kotlin_library, sets its custom package and the Android SDK hosts, and resolves a local host dependency.
+Verifies an android import sets `platforms = ["android"]` on the library and resolves a local host dependency.

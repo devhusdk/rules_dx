@@ -4,8 +4,8 @@ use super::types::{DependencySetsError, ResolvedSet};
 use super::{NPM_LOCK, PNPM_WORKSPACE, YARN_LOCK};
 use crate::AdoptError;
 use crate::lock_hubs::lock_of;
+use crate::module_pin::read_listed;
 use dx_ecosystems::Ecosystem;
-use std::fs;
 use std::path::Path;
 
 pub(super) fn check_npm_layout(
@@ -28,7 +28,7 @@ pub(super) fn check_npm_layout(
     if backend != NpmBackend::Pnpm {
         return Ok(());
     }
-    match nearest_parent_pnpm_workspace(workspace, set) {
+    match nearest_parent_pnpm_workspace(workspace, set)? {
         None | Some((_, true)) => Ok(()),
         Some((config, false)) => Err(unsupported(format!(
             "{config} makes pnpm write the parent workspace lock"
@@ -36,25 +36,28 @@ pub(super) fn check_npm_layout(
     }
 }
 
-fn nearest_parent_pnpm_workspace(workspace: &Path, set: &ResolvedSet) -> Option<(String, bool)> {
+fn nearest_parent_pnpm_workspace(
+    workspace: &Path,
+    set: &ResolvedSet,
+) -> Result<Option<(String, bool)>, AdoptError> {
     if workspace.join(in_dir(&set.dir, PNPM_WORKSPACE)).is_file() {
-        return None;
+        return Ok(None);
     }
     for dir in parent_dirs(&set.dir).into_iter().skip(1) {
         let config = in_dir(dir, PNPM_WORKSPACE);
-        if let Ok(text) = fs::read_to_string(workspace.join(&config)) {
+        if let Some(text) = read_listed(workspace, &config)? {
             let root_only = pnpm_workspace_packages(&text) == [".".to_owned()];
-            return Some((config, root_only));
+            return Ok(Some((config, root_only)));
         }
     }
-    None
+    Ok(None)
 }
 
 #[inline]
 pub fn npm_ignore_workspace(workspace: &Path, set: &ResolvedSet) -> Result<bool, AdoptError> {
     Ok(set.ecosystem == Ecosystem::Npm
         && npm_backend(set)? == Some(NpmBackend::Pnpm)
-        && nearest_parent_pnpm_workspace(workspace, set).is_some_and(|(_, root_only)| root_only))
+        && nearest_parent_pnpm_workspace(workspace, set)?.is_some_and(|(_, root_only)| root_only))
 }
 
 fn pnpm_workspace_packages(text: &str) -> Vec<String> {

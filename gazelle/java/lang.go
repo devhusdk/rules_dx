@@ -31,7 +31,7 @@ func NewLanguage() language.Language {
 		Parse:          Parse,
 		IsStdLib:       IsStdLib,
 		Candidates:     common.JVMCandidates,
-		Variant:        common.AndroidVariant("android_java_library"),
+		Android:        true,
 		External:       "maven",
 		Tests: &common.TestSpec{
 			Kind:       TestKind,

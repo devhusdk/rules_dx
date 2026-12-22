@@ -5,6 +5,12 @@ load("//core:platform_key.bzl", "strip_exe")
 
 visibility(["//..."])
 
+_BATCH_REFUSED = ["\n", "\r", "\"", "&", "|", "<", ">", "^", "%", "!"]
+
+def batch_refused_arguments(action):
+    """Returns the arguments of the action that Bazel refuses to pass if its executable is a Windows batch file."""
+    return [arg for arg in action.argv[1:] if any([char in arg for char in _BATCH_REFUSED])]
+
 def actions_with_mnemonic(env, mnemonic):
     """Returns the actions of the target under test with the given mnemonic."""
     return [a for a in analysistest.target_actions(env) if a.mnemonic == mnemonic]

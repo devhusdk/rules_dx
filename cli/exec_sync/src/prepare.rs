@@ -1,9 +1,7 @@
 use super::codegen::{collect_managed_codegen, empty_generated_id, stage_codegen_side};
 use super::environment::{collect_managed_env, empty_env_id, stage_env_side};
 use dx_atomic_fs::lease::SharedLease;
-use dx_exec_core::common::{
-    CODE_INVALID_BEP, CODE_INVALID_RESULT, CODE_MANAGED_COMMIT_FAILED, CODE_UNREADABLE_BEP,
-};
+use dx_error::code::ErrorCode;
 use std::path::Path;
 
 pub(crate) struct PreparedSync {
@@ -25,19 +23,19 @@ pub(crate) fn map_commit_error(error: dx_setup::CommitError) -> dx_error::DxErro
     }
 }
 
-pub(crate) fn prepare_error_code(error: &dx_error::DxError) -> &'static str {
+pub(crate) fn prepare_error_code(error: &dx_error::DxError) -> ErrorCode {
     let message = error.message();
     if message.starts_with("failed to read build events: ") {
-        CODE_UNREADABLE_BEP
+        ErrorCode::UnreadableBep
     } else if message.starts_with("invalid build events")
         || message.starts_with("invalid BEP config")
     {
-        CODE_INVALID_BEP
+        ErrorCode::InvalidBep
     } else if message.starts_with("invalid codegen plan") || message.starts_with("invalid env plan")
     {
-        CODE_INVALID_RESULT
+        ErrorCode::InvalidResult
     } else {
-        CODE_MANAGED_COMMIT_FAILED
+        ErrorCode::ManagedCommitFailed
     }
 }
 

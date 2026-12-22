@@ -710,7 +710,7 @@ register_toolchains(
 
 register_toolchains(
     "//java/private/toolchain:all",
-    "@dx_scala_toolchains//:all",
+    "//scala/private/toolchain/hub:all",
 )
 
 ansible = use_extension("//ansible:extensions.bzl", "ansible", dev_dependency = True)

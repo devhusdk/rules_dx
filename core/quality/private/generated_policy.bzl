@@ -1,8 +1,8 @@
-"""The policy macro generated .dx/BUILD.bazel files call."""
+"""The policy macro that //config and the generated .dx/BUILD.bazel files call."""
 
 load("//core/quality:policy.bzl", "CAPABILITIES", "quality_family", "workspace_policy")
 
-visibility(["//core", "//core/quality/..."])
+visibility(["//config", "//core", "//core/quality/..."])
 
 _SPEC_KEYS = CAPABILITIES + ["disabled"]
 

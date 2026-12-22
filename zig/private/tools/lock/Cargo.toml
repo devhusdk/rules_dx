@@ -13,6 +13,16 @@ name = "resolve_test"
 path = "resolve_test.rs"
 
 [dependencies]
-lzma-rs = "0.3"
+lzma-rust2 = { version = "0.26", default-features = false, features = [
+  "std",
+  "xz",
+] }
 ruzstd = "0.9"
 serde_json = "1"
+
+[dev-dependencies]
+lzma-rust2 = { version = "0.26", default-features = false, features = [
+  "encoder",
+  "std",
+  "xz",
+] }

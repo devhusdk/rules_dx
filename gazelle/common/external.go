@@ -90,6 +90,12 @@ type externalSource struct {
 	Manifest externalManifest
 }
 
+type unreadableManifest struct{ err error }
+
+func (m unreadableManifest) Lookup(_, _ string) ([]label.Label, string) {
+	return nil, "cannot read the manifest: " + m.err.Error()
+}
+
 type externalIndex struct {
 	rel     string
 	sources map[string][]externalSource
@@ -165,6 +171,7 @@ func ConfigureExternal(c *config.Config, rel string, f *rule.File) []string {
 		}
 		manifest, err := loadExternal(parser, filepath.Join(c.RepoRoot, filepath.FromSlash(relPath)), relPath)
 		if err != nil {
+			set(eco, append(slices.Clone(sources[eco]), externalSource{Repo: parser.hubAt(rel), Path: relPath, Manifest: unreadableManifest{err}}))
 			continue
 		}
 		if parser.Place != nil {

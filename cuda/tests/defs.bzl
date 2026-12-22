@@ -4,7 +4,7 @@ load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("@rules_cuda//cuda/private:providers.bzl", "CudaInfo")
 load("//core:platform_key.bzl", "strip_exe", "target_is_windows", "windows_os_attr")
 load("//core/quality:sources.bzl", "QualitySourcesInfo")
-load("//core/testing:defs.bzl", "target_test")
+load("//core/testing:defs.bzl", "coverage_subject_settings", "target_test")
 load("//cuda/private:defs.bzl", "cuda_gpu_env")
 load("//cuda/private/toolchain:check.bzl", "in_component")
 
@@ -98,10 +98,7 @@ def _coverage_keep_impl(env, target):
 coverage_keep_test = target_test(
     _coverage_keep_impl,
     doc = "Asserts a coverage compile keeps nvcc intermediates where the coverage collector reads them.",
-    config_settings = {
-        "//command_line_option:collect_code_coverage": True,
-        "//command_line_option:instrumentation_filter": "^//cuda/tests/fixtures/saxpy[/:]",
-    },
+    config_settings = coverage_subject_settings(),
     extra_target_under_test_aspects = [_compile_aspect],
 )
 
@@ -189,10 +186,7 @@ gcc_opt_linked_compiles_test = target_test(
 coverage_linked_compiles_test = target_test(
     _linked_compiles_impl,
     doc = "Asserts the coverage build of a one-source CUDA target runs nvcc once, keeping the files of the objects executables link.",
-    config_settings = {
-        "//command_line_option:collect_code_coverage": True,
-        "//command_line_option:instrumentation_filter": "^//cuda/tests/fixtures/saxpy[/:]",
-    },
+    config_settings = coverage_subject_settings(),
     extra_target_under_test_aspects = [_linked_compiles_aspect],
 )
 

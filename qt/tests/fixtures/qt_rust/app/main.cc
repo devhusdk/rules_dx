@@ -6,6 +6,8 @@
 #include <QStringList>
 #include <QVariant>
 
+#include <cstdio>
+#include <exception>
 #include <iostream>
 
 namespace {
@@ -22,9 +24,7 @@ void print(const QString &text) {
   std::cout << text.toUtf8().constData() << "\n";
 }
 
-} // namespace
-
-int main(int argc, char **argv) {
+int run(int argc, char **argv) {
   const QCoreApplication app(argc, argv);
   const QStringList args = QCoreApplication::arguments().mid(1);
   if (args.isEmpty()) {
@@ -69,4 +69,16 @@ int main(int argc, char **argv) {
     return kRejected;
   }
   return 0;
+}
+
+} // namespace
+
+int main(int argc, char **argv) {
+  try {
+    return run(argc, argv);
+  } catch (const std::exception &failure) {
+    (void)std::fputs(failure.what(), stderr);
+    (void)std::fputc('\n', stderr);
+    return 1;
+  }
 }

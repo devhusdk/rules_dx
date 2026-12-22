@@ -3,7 +3,6 @@ use core::fmt::Debug;
 use core::time::Duration;
 use dx_process_core::lifecycle::Descendants;
 use dx_process_core::lifecycle::ProcessTree;
-use std::env;
 use std::io::Error;
 use std::io::ErrorKind;
 use std::io::Read;
@@ -17,9 +16,9 @@ use std::sync::PoisonError;
 use std::thread;
 use std::thread::JoinHandle;
 
-const DEFAULT_CHILD_TIMEOUT_SECS: u64 = 120;
-
 type Captured = Arc<Mutex<Vec<u8>>>;
+
+type Finish = (ExitStatus, Vec<u8>, Vec<u8>);
 
 #[derive(Debug)]
 pub struct Run {
@@ -48,16 +47,6 @@ fn captured_bytes(buffer: &Captured) -> Vec<u8> {
 fn captured_text(buffer: &Captured) -> String {
     let bytes = buffer.lock().unwrap_or_else(PoisonError::into_inner);
     String::from_utf8_lossy(&bytes).into_owned()
-}
-
-#[must_use]
-#[inline]
-pub fn child_timeout() -> Duration {
-    let secs = env::var("DX_TESTING_CHILD_TIMEOUT_SECS")
-        .ok()
-        .and_then(|text| text.trim().parse().ok())
-        .unwrap_or(DEFAULT_CHILD_TIMEOUT_SECS);
-    Duration::from_secs(secs)
 }
 
 #[inline]
@@ -127,12 +116,12 @@ impl Drain {
 
 #[inline]
 pub fn run(bin: &Path, args: &[&str], envs: &[(&str, &str)]) -> IoResult<Run> {
-    run_within(bin, args, envs, child_timeout())
+    run_command(command_for(bin, envs)?.args(args))
 }
 
 #[inline]
-pub fn run_command(command: &mut Command, limit: Duration) -> IoResult<Run> {
-    let (status, stdout, stderr) = run_bytes(command, limit)?;
+pub fn run_command(command: &mut Command) -> IoResult<Run> {
+    let (status, stdout, stderr) = run_bytes(command)?;
     Ok(Run {
         status,
         stderr: String::from_utf8_lossy(&stderr).into_owned(),
@@ -208,7 +197,7 @@ pub trait CommandExt {
 impl CommandExt for Command {
     #[inline]
     fn run_output(&mut self) -> IoResult<Output> {
-        let (status, stdout, stderr) = run_bytes(self, child_timeout())?;
+        let (status, stdout, stderr) = run_bytes(self)?;
         Ok(Output {
             status,
             stdout,
@@ -218,11 +207,18 @@ impl CommandExt for Command {
 
     #[inline]
     fn run_status(&mut self) -> IoResult<ExitStatus> {
-        run_bytes(self, child_timeout()).map(|(status, _, _)| status)
+        run_bytes(self).map(|(status, _, _)| status)
     }
 }
 
-fn run_bytes(command: &mut Command, limit: Duration) -> IoResult<(ExitStatus, Vec<u8>, Vec<u8>)> {
+fn run_bytes(command: &mut Command) -> IoResult<Finish> {
+    run_until(command, dx_test_wait::time_left)
+}
+
+pub(crate) fn run_until(
+    command: &mut Command,
+    limit: impl FnOnce() -> Duration,
+) -> IoResult<Finish> {
     use std::process::Stdio;
     let program = PathBuf::from(command.get_program());
     let mut tree = ProcessTree::spawn(
@@ -238,12 +234,13 @@ fn run_bytes(command: &mut Command, limit: Duration) -> IoResult<(ExitStatus, Ve
         tree.take_stdout().map(|pipe| drain(pipe, Arc::clone(&out))),
         tree.take_stderr().map(|pipe| drain(pipe, Arc::clone(&err))),
     ];
-    let (waited, grace) = if let Some(status) = tree.wait_within(limit) {
-        (Some(status), Duration::from_secs(30))
-    } else {
+    let allowed = limit();
+    let waited = tree.wait_within(allowed);
+    if waited.is_none() {
         tree.kill();
-        (None, Duration::from_secs(2))
-    };
+    }
+    // Why: a detached descendant can keep the pipes open for good, and once the test's own limit has passed only the time to report is left.
+    let grace = dx_test_wait::time_left().clamp(Duration::from_secs(2), Duration::from_secs(30));
     for reader in readers.into_iter().flatten() {
         wait_for(reader, grace);
     }
@@ -251,7 +248,7 @@ fn run_bytes(command: &mut Command, limit: Duration) -> IoResult<(ExitStatus, Ve
         return Err(Error::new(
             ErrorKind::TimedOut,
             format!(
-                "{} outlived {limit:?} and was killed\nstdout:\n{}\nstderr:\n{}",
+                "{} outlived {allowed:?} and was killed\nstdout:\n{}\nstderr:\n{}",
                 program.display(),
                 captured_text(&out),
                 captured_text(&err),
@@ -259,16 +256,6 @@ fn run_bytes(command: &mut Command, limit: Duration) -> IoResult<(ExitStatus, Ve
         ));
     };
     Ok((status, captured_bytes(&out), captured_bytes(&err)))
-}
-
-#[inline]
-pub fn run_within(
-    bin: &Path,
-    args: &[&str],
-    envs: &[(&str, &str)],
-    limit: Duration,
-) -> IoResult<Run> {
-    run_command(command_for(bin, envs)?.args(args), limit)
 }
 
 fn wait_for(handle: JoinHandle<()>, limit: Duration) {

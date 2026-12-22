@@ -1,4 +1,4 @@
-Upstream: none (the rules_rs change waits for exports_macros from hermeticbuild/rules_rust#134 in the rules_rust that rules_rs pins)
+Upstream: held (hermeticbuild/rules_rs)
 diff --git a/rs/private/crate_repository.bzl b/rs/private/crate_repository.bzl
 --- a/rs/private/crate_repository.bzl
 +++ b/rs/private/crate_repository.bzl

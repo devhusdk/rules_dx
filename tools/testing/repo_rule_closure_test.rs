@@ -41,16 +41,12 @@ mod tests {
                 "android/private/platforms/validate.bzl",
                 "android/private/sdk/archives.bzl",
                 "android/private/sdk/repos.bzl",
-                "core/cell_archive.bzl",
                 "core/cells.bzl",
-                "core/ghcr.bzl",
                 "core/host.bzl",
                 "core/modules/platform_keys.bzl",
                 "core/modules/platforms.bzl",
                 "core/platform_table.bzl",
                 "core/pins/dx_android.bzl",
-                "core/private/toolchain_target.bzl",
-                "core/toolchain_hub.bzl",
             ],
         ),
         (
@@ -120,10 +116,6 @@ mod tests {
             ],
         ),
         (
-            "php/private/toolchain/archives.bzl",
-            &["core/package_metadata.bzl"],
-        ),
-        (
             "python/private/interpreters.bzl",
             &[
                 "core/cell_archive.bzl",
@@ -151,7 +143,10 @@ mod tests {
             "ruby/private/coverage/repos.bzl",
             &["core/pins/dx_ruby.bzl", "ruby/private/coverage/pins.bzl"],
         ),
-        ("ruby/private/gems_repo.bzl", &["core/pins/dx_ruby.bzl"]),
+        (
+            "ruby/private/gems_repo.bzl",
+            &["core/fetch_files.bzl", "core/pins/dx_ruby.bzl"],
+        ),
         (
             "scala/private/toolchain/config_extension.bzl",
             &[
@@ -196,11 +191,6 @@ mod tests {
             "hubs are read while other repositories fetch, so they stay uncached",
         ),
         (
-            "tools/testing/hermetic/host_facts.bzl",
-            "dx_isolation_host",
-            "lists host directories, which are environment inputs",
-        ),
-        (
             "haskell/private/toolchain/hub.bzl",
             "haskell_hub",
             "writes the hub for the host os and arch",
@@ -233,10 +223,6 @@ mod tests {
         (
             "core/quality/families/avro.bzl",
             "avro/private/providers.bzl",
-        ),
-        (
-            "core/quality/families/capnproto.bzl",
-            "capnproto/private/providers.bzl",
         ),
         (
             "core/quality/families/flatbuffers.bzl",
@@ -556,7 +542,7 @@ mod tests {
         let mut found = Vec::new();
         for file in cached_rule_files(files) {
             let mut actual = load_set(file, files);
-            actual.remove(SHARED_LOAD);
+            actual.retain(|load| load != SHARED_LOAD);
             let allowed: BTreeSet<String> = expected
                 .iter()
                 .filter(|pair| pair.0 == file.as_str())

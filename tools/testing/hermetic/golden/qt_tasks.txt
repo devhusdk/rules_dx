@@ -3,7 +3,6 @@ language qml
 platform selected
 pattern //...
 file .bazelrc
-file BUILD.bazel
 file qt/tests/fixtures/qt_tasks/app/BOARD_NOTICE
 file qt/tests/fixtures/qt_tasks/app/BUILD.bazel
 file qt/tests/fixtures/qt_tasks/app/NOTICE

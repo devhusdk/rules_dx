@@ -1,167 +1,84 @@
 """Thrift C++, Rust and Java code generation from the pinned thrift compiler."""
 
-load("@rules_cc//cc:find_cc_toolchain.bzl", "CC_TOOLCHAIN_ATTRS", "use_cc_toolchain")
-load("@rules_cc//cc/common:cc_common.bzl", "cc_common")
-load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
-load("@rules_java//java/common:java_info.bzl", "JavaInfo")
-load("@rules_rust//rust:defs.bzl", "rust_library")
-load("//core:stage.bzl", "check_import_paths")
+load("//core:stage.bzl", "check_schema_imports")
 load("//core:wrapper.bzl", "dx_quality_sources")
-load("//core/codegen:codegen.bzl", "CODEGEN_LIBRARY_ATTRS", "codegen_library_providers", "codegen_package_file", "codegen_rust_library_kwargs", "codegen_tree_file")
-load("//core/codegen:schema.bzl", "SCHEMA_JAVA_TOOLCHAIN", "schema_cc_compile", "schema_java_aspect_outputs", "schema_java_library_providers")
+load("//core/codegen:codegen.bzl", "CODEGEN_LIBRARY_ATTRS", "codegen_library_providers", "codegen_tree_file")
+load("//core/codegen:schema.bzl", "schema_cc_aspect", "schema_cc_library", "schema_java_aspect", "schema_java_library")
+load("//core/codegen:schema_rust.bzl", "schema_rust_library")
 load(":defs.bzl", "ThriftInfo")
 
 visibility(["//thrift", "//thrift/tests"])
 
-ThriftCcAspectInfo = provider(
-    doc = "C++ generated and compiled for one thrift_library closure.",
-    fields = {
-        "cc_info": "CcInfo of the generated code of the closure.",
-        "generated": "List[File]: generated tree of this library's own schemas.",
-    },
-)
+_COMPILER_ATTRS = {
+    "_thrift": attr.label(default = Label("@dx_prebuilt//:thrift"), executable = True, cfg = "exec"),
+}
 
-def _cc_aspect_impl(target, ctx):
-    info = target[ThriftInfo]
-    name = target.label.name
-    dep_infos = [dep[ThriftCcAspectInfo].cc_info for dep in ctx.rule.attr.deps]
-    runtime = ctx.attr._runtime[CcInfo]
-    if not info.direct_srcs:
-        return [ThriftCcAspectInfo(cc_info = cc_common.merge_cc_infos(cc_infos = [runtime] + dep_infos), generated = [])]
-    tree = ctx.actions.declare_directory("_thrift_cc/" + name)
+_CC_RUNTIME = Label("@dx_thrift//:cpp_runtime")
+
+_JAVA_RUNTIME = Label("@dx_thrift//:java_runtime")
+
+def _run_thrift(ctx, schemas, generator, path, staged, out_dir, output, mnemonic):
     args = ctx.actions.args()
-    args.add("--gen", "cpp:no_skeleton")
-    args.add_all(info.stage_roots, before_each = "-I")
-    args.add("-out", tree.path)
-    args.add_all(info.direct_staged)
+    args.add("--gen", generator)
+    args.add_all(schemas.stage_roots, before_each = "-I")
+    args.add("-out", out_dir)
+    args.add(staged)
     ctx.actions.run(
         executable = ctx.executable._thrift,
         toolchain = None,
-        inputs = info.staged,
-        outputs = [tree],
+        inputs = schemas.staged,
+        outputs = [output],
         arguments = [args],
-        mnemonic = "ThriftCpp",
-        progress_message = "thrift --gen cpp " + str(target.label),
+        mnemonic = mnemonic,
+        progress_message = "thrift --gen " + generator + " " + path,
     )
-    own = schema_cc_compile(
-        ctx,
-        name = name + "_thrift_cc",
-        srcs = [tree],
-        public_hdrs = [tree],
-        includes = [tree.path],
-        quote_includes = [],
-        user_compile_flags = ["-std=c++17", "-w"],
-        runtime = runtime,
-        dep_infos = dep_infos,
-    )
-    return [ThriftCcAspectInfo(
-        cc_info = cc_common.merge_cc_infos(cc_infos = [own] + dep_infos),
-        generated = [tree],
-    )]
 
-_cc_aspect = aspect(
-    implementation = _cc_aspect_impl,
-    attr_aspects = ["deps"],
-    attrs = {
-        "_runtime": attr.label(default = Label("@dx_thrift//:cpp_runtime"), providers = [CcInfo]),
-        "_thrift": attr.label(default = Label("@dx_prebuilt//:thrift"), executable = True, cfg = "exec"),
-    } | CC_TOOLCHAIN_ATTRS,
-    required_providers = [ThriftInfo],
-    provides = [ThriftCcAspectInfo],
-    fragments = ["cpp"],
-    toolchains = use_cc_toolchain(),
+def _generate_trees(ctx, schemas, generator, subdir, mnemonic):
+    trees = []
+    for src, staged in zip(schemas.direct_srcs, schemas.direct_staged):
+        tree = ctx.actions.declare_directory(subdir + "/" + src.short_path)
+        _run_thrift(ctx, schemas, generator, src.short_path, staged, tree.path, tree, mnemonic)
+        trees.append(tree)
+    return trees
+
+def _generate_cc(ctx, target, schemas):
+    trees = _generate_trees(ctx, schemas, "cpp:no_skeleton", target.label.name + "_thrift_cc", "ThriftCpp")
+    return struct(srcs = trees, hdrs = trees, includes = [tree.path for tree in trees], quote_includes = [])
+
+_cc_aspect = schema_cc_aspect(
+    info = ThriftInfo,
+    generate = _generate_cc,
+    attrs = _COMPILER_ATTRS,
+    runtime = _CC_RUNTIME,
+    copts = ["-std=c++17", "-w"],
 )
 
-def _check_deps(ctx):
-    check_import_paths("thrift", ctx.label, depset(transitive = [dep[ThriftInfo].transitive_includes for dep in ctx.attr.deps]).to_list())
-
-def _cc_library_impl(ctx):
-    _check_deps(ctx)
-    aspect_infos = [dep[ThriftCcAspectInfo] for dep in ctx.attr.deps]
-    own = [f for info in aspect_infos for f in info.generated]
-    cc_info = cc_common.merge_cc_infos(
-        cc_infos = [ctx.attr._runtime[CcInfo]] + [info.cc_info for info in aspect_infos],
-    )
-    return [
-        DefaultInfo(files = depset(own)),
-        cc_info,
-        dx_quality_sources([], [], str(ctx.label)),
-    ] + codegen_library_providers(ctx, "thrift", "cpp", [codegen_package_file(tree) for tree in own])
-
-thrift_cc_library = rule(
-    implementation = _cc_library_impl,
+thrift_cc_library = schema_cc_library(
+    kind = "thrift",
+    info = ThriftInfo,
+    cc_aspect = _cc_aspect,
+    runtime = _CC_RUNTIME,
     doc = "C++ code and runtime for thrift_library schemas. Each library is generated and compiled once, by its own aspect.",
-    attrs = {
-        "deps": attr.label_list(
-            providers = [ThriftInfo],
-            aspects = [_cc_aspect],
-            doc = "thrift_library targets to generate C++ for.",
-        ),
-        "_runtime": attr.label(default = Label("@dx_thrift//:cpp_runtime"), providers = [CcInfo]),
-    } | CODEGEN_LIBRARY_ATTRS,
-    provides = [CcInfo],
 )
 
-ThriftJavaAspectInfo = provider(
-    doc = "Java generated and compiled for one thrift_library closure.",
-    fields = {
-        "java_info": "JavaInfo of the generated code of the closure.",
-        "srcjar": "File: generated sources of this library's own schemas, or None.",
-    },
+def _generate_java(ctx, _target, schemas, path):
+    return _generate_trees(ctx, schemas, "java:generated_annotations=suppress", path, "ThriftJava")
+
+_java_aspect = schema_java_aspect(
+    info = ThriftInfo,
+    generate = _generate_java,
+    attrs = _COMPILER_ATTRS,
+    runtime = _JAVA_RUNTIME,
+    subdir = "_thrift_java",
+    mnemonic = "ThriftJava",
 )
 
-def _java_args(ctx, info, tree):
-    args = ctx.actions.args()
-    args.add("--gen", "java:generated_annotations=suppress")
-    args.add_all(info.stage_roots, before_each = "-I")
-    args.add("-out", tree.path)
-    args.add_all(info.direct_staged)
-    return args
-
-def _java_aspect_impl(target, ctx):
-    java_info, srcjar = schema_java_aspect_outputs(
-        ctx,
-        target,
-        target[ThriftInfo],
-        ThriftJavaAspectInfo,
-        "_thrift_java",
-        ctx.executable._thrift,
-        _java_args,
-        "ThriftJava",
-        "thrift --gen java",
-    )
-    return [ThriftJavaAspectInfo(java_info = java_info, srcjar = srcjar)]
-
-_java_aspect = aspect(
-    implementation = _java_aspect_impl,
-    attr_aspects = ["deps"],
-    attrs = {
-        "_runtime": attr.label(default = Label("@dx_thrift//:java_runtime"), providers = [JavaInfo]),
-        "_thrift": attr.label(default = Label("@dx_prebuilt//:thrift"), executable = True, cfg = "exec"),
-        "_zipper": attr.label(default = Label("@bazel_tools//tools/zip:zipper"), executable = True, cfg = "exec"),
-    },
-    required_providers = [ThriftInfo],
-    provides = [ThriftJavaAspectInfo],
-    toolchains = [SCHEMA_JAVA_TOOLCHAIN],
-    fragments = ["java"],
-)
-
-def _java_library_impl(ctx):
-    _check_deps(ctx)
-    return schema_java_library_providers(ctx, "thrift", ThriftJavaAspectInfo)
-
-thrift_java_library = rule(
-    implementation = _java_library_impl,
+thrift_java_library = schema_java_library(
+    kind = "thrift",
+    info = ThriftInfo,
+    java_aspect = _java_aspect,
+    runtime = _JAVA_RUNTIME,
     doc = "Java classes and runtime for thrift_library schemas. Each library is generated and compiled once, by its own aspect.",
-    attrs = {
-        "deps": attr.label_list(
-            providers = [ThriftInfo],
-            aspects = [_java_aspect],
-            doc = "thrift_library targets to generate Java for.",
-        ),
-        "_runtime": attr.label(default = Label("@dx_thrift//:java_runtime"), providers = [JavaInfo]),
-    } | CODEGEN_LIBRARY_ATTRS,
-    provides = [JavaInfo],
 )
 
 def _rust_module(path):
@@ -176,67 +93,37 @@ def _rust_module(path):
     return module
 
 def _rust_srcs_impl(ctx):
-    srcs = depset(transitive = [dep[ThriftInfo].transitive_srcs for dep in ctx.attr.deps]).to_list()
+    schemas = ctx.attr.library[ThriftInfo]
+    check_schema_imports(ctx, "thrift", [schemas])
     modules = {}
-    for src in srcs:
-        module = _rust_module(src.short_path)
-        if module in modules.values():
+    for schema in schemas.transitive_imports.to_list():
+        module = _rust_module(schema.path)
+        if module in modules:
             fail("thrift_rust_library " + str(ctx.label) + ": two schemas generate module " + module + "; rename one")
-        modules[src.short_path] = module
+        modules[module] = schema
     if not modules:
-        fail("thrift_rust_library " + str(ctx.label) + ": deps own no schemas")
-    includes = depset(transitive = [dep[ThriftInfo].transitive_includes for dep in ctx.attr.deps]).to_list()
-    check_import_paths("thrift", ctx.label, includes)
-    staged_by_path = {e.path: e.staged for e in includes}
-    roots = depset(transitive = [dep[ThriftInfo].stage_roots for dep in ctx.attr.deps])
-    staged = depset(transitive = [dep[ThriftInfo].staged for dep in ctx.attr.deps])
+        fail("thrift_rust_library " + str(ctx.label) + ": " + str(ctx.attr.library.label) + " owns no schemas")
     out_subdir = ctx.label.name + "_thrift_rs"
     lib = ctx.actions.declare_file(out_subdir + "/lib.rs")
-    ctx.actions.write(lib, "".join(["pub mod " + m + ";\n" for m in sorted(modules.values())]))
-    pkg = ctx.label.package
-    out_dir = ctx.bin_dir.path + "/" + (pkg + "/" if pkg else "") + out_subdir
-    generated = []
-    for src in srcs:
-        out = ctx.actions.declare_file(out_subdir + "/" + modules[src.short_path] + ".rs")
+    ctx.actions.write(lib, "".join(["pub mod " + m + ";\n" for m in sorted(modules)]))
+    generated = [lib]
+    for module, schema in modules.items():
+        out = ctx.actions.declare_file(out_subdir + "/" + module + ".rs")
         generated.append(out)
-        args = ctx.actions.args()
-        args.add("--gen", "rs")
-        args.add_all(roots, before_each = "-I")
-        args.add("-out", out_dir)
-        args.add(staged_by_path[src.short_path])
-        ctx.actions.run(
-            executable = ctx.executable._thrift,
-            toolchain = None,
-            inputs = staged,
-            outputs = [out],
-            arguments = [args],
-            mnemonic = "ThriftRust",
-            progress_message = "thrift --gen rs " + src.short_path,
-        )
+        _run_thrift(ctx, schemas, "rs", schema.path, schema.staged, out.dirname, out, "ThriftRust")
     return [
-        DefaultInfo(files = depset([lib] + generated)),
+        DefaultInfo(files = depset(generated)),
         dx_quality_sources([], [], str(ctx.label)),
-    ] + codegen_library_providers(ctx, "thrift", "rust", [codegen_tree_file(f) for f in [lib] + generated])
+    ] + codegen_library_providers(ctx, "thrift", "rust", [codegen_tree_file(f) for f in generated])
 
 _thrift_rust_srcs = rule(
     implementation = _rust_srcs_impl,
-    doc = "Runs thrift --gen rs over the schemas of the deps and their includes.",
+    doc = "Runs thrift --gen rs over the schemas of a library and their includes.",
     attrs = {
-        "deps": attr.label_list(providers = [ThriftInfo], doc = "thrift_library targets to generate Rust for."),
-        "_thrift": attr.label(default = Label("@dx_prebuilt//:thrift"), executable = True, cfg = "exec"),
-    } | CODEGEN_LIBRARY_ATTRS,
+        "library": attr.label(providers = [ThriftInfo], mandatory = True, doc = "thrift_library to generate Rust for."),
+    } | _COMPILER_ATTRS | CODEGEN_LIBRARY_ATTRS,
 )
 
 def thrift_rust_library(name, library, crate_name = None, deps = None, codegen_path = None, **kwargs):
     """One Rust crate with a module per schema of the library and everything it includes."""
-    deps = deps or []
-    generated = name + "_generated"
-    _thrift_rust_srcs(
-        name = generated,
-        deps = [library],
-        codegen_path = codegen_path,
-        tags = kwargs.get("tags"),
-        testonly = kwargs.get("testonly"),
-        visibility = kwargs.get("visibility"),
-    )
-    rust_library(**codegen_rust_library_kwargs(name, ":" + generated, crate_name, [Label("@dx_thrift//:rust_runtime")], deps, kwargs))
+    schema_rust_library(_thrift_rust_srcs, Label("@dx_thrift//:rust_runtime"), name, library, crate_name, deps, codegen_path, kwargs)

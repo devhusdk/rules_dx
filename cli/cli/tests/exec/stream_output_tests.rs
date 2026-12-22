@@ -32,11 +32,10 @@ fn run(name: &str, words: &[&str], probe_args: &str) -> Finished {
     let workspace = base.join("ws");
     let bin = base.join("bin");
     let tmp = base.join("tmp");
-    for dir in [&workspace, &bin, &tmp, &workspace.join(".dx")] {
+    for dir in [&workspace, &bin, &tmp] {
         fs::create_dir_all(dir).expect("probe dir");
     }
     fs::write(workspace.join("MODULE.bazel"), SAMPLE_MODULE).expect("module");
-    fs::write(workspace.join(".dx/pins"), "0.0.0\n").expect("pin");
     fs::write(workspace.join("BUILD.bazel"), "").expect("build file");
     dx_testing::empty_git_repo(&workspace);
     install_fake_bazel(&bin);

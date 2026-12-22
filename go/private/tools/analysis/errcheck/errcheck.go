@@ -2,8 +2,6 @@
 package errcheck
 
 import (
-	"flag"
-	"io"
 	"rules_dx/go/private/tools/analysis/unit"
 
 	"github.com/kisielk/errcheck/errcheck"
@@ -12,24 +10,18 @@ import (
 
 var enabledFlags = []string{"blank", "assert"}
 
-func configure(extra []string) error {
-	flags := flag.NewFlagSet("errcheck", flag.ContinueOnError)
-	exclude := flags.String("exclude", "", "errcheck exclude file")
-	if err := flags.Parse(extra); err != nil {
-		return err
-	}
+func configure(exclude string) error {
 	for _, name := range enabledFlags {
 		if err := errcheck.Analyzer.Flags.Set(name, "true"); err != nil {
 			return err
 		}
 	}
-	if *exclude == "" {
-		return nil
-	}
-	return errcheck.Analyzer.Flags.Set("exclude", *exclude)
+	return errcheck.Analyzer.Flags.Set("exclude", exclude)
 }
 
-func Main(args []string, stdout, stderr io.Writer) int {
-	opts := unit.Options{Configure: configure}
-	return unit.Run("errcheck", []*analysis.Analyzer{errcheck.Analyzer}, opts, args, stdout, stderr)
+/* Tool runs errcheck; its config is an exclude file. */
+var Tool = unit.Tool{
+	Name:      "errcheck",
+	Configure: configure,
+	Analyzers: func() []*analysis.Analyzer { return []*analysis.Analyzer{errcheck.Analyzer} },
 }

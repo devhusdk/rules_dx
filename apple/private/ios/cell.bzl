@@ -1,4 +1,4 @@
-"""Shared iOS library cell constants and helpers for apps, frameworks and libraries."""
+"""Shared iOS library cell constants and helpers for apps and frameworks."""
 
 load("@rules_dx//core:platform_key.bzl", "target_has", "target_is_os")
 load("@rules_dx//core:platform_support.bzl", "compatible_with", "platform_support")

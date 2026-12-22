@@ -1,5 +1,6 @@
 """Quality tool rows for the php family."""
 
+load("//core/modules:langs.bzl", "LANGS")
 load("//core/quality:tool_defs.bzl", "config", "row", "severity", "tool")
 
 visibility(["//tools/..."])
@@ -16,10 +17,8 @@ TOOLS = [
                 classes = ["php"],
                 family = "php",
                 fix = "check_only",
-                platforms = ["linux_arm64", "linux_x86_64", "macos_arm64", "windows_x86_64"],
-                unsupported = {
-                    "windows_arm64": "static-php-cli and windows.php.net ship no Windows arm64 PHP 8.5 build",
-                },
+                platforms = LANGS["php"]["platforms"],
+                unsupported = LANGS["php"]["unsupported"],
             ),
         ],
     ),
@@ -37,10 +36,8 @@ TOOLS = [
                 context = "target_coupled",
                 family = "php",
                 fix = "check_only",
-                platforms = ["linux_arm64", "linux_x86_64", "macos_arm64", "windows_x86_64"],
-                unsupported = {
-                    "windows_arm64": "static-php-cli and windows.php.net ship no Windows arm64 PHP 8.5 build",
-                },
+                platforms = LANGS["php"]["platforms"],
+                unsupported = LANGS["php"]["unsupported"],
             ),
         ],
     ),

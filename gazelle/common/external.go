@@ -211,11 +211,6 @@ func ConfigureExternal(c *config.Config, rel string, f *rule.File) []string {
 	return errs
 }
 
-func HasFile(root, rel string) bool {
-	info, err := os.Stat(filepath.Join(root, filepath.FromSlash(rel)))
-	return err == nil && !info.IsDir()
-}
-
 func ExternalLabels(c *config.Config, ecosystem, name string) ([]label.Label, string) {
 	idx := inheritedExternal(c)
 	if idx == nil {

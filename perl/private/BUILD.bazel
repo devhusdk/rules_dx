@@ -14,8 +14,6 @@ package(default_visibility = [
 exports_files([
     "defs.bzl",
     "hub.bzl",
-    "platforms.bzl",
-    "probe.bzl",
 ])
 
 bool_setting(

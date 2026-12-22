@@ -5,9 +5,8 @@ load("@rules_apple//apple:macos.bzl", "macos_application")
 load("@rules_apple//apple:providers.bzl", "AppleBinaryInfo", "AppleBundleInfo")
 load("@rules_apple//apple:versioning.bzl", "apple_bundle_version")
 load("@rules_cc//cc:objc_library.bzl", "objc_library")
-load("@rules_cc//cc/common:cc_common.bzl", "cc_common")
 load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
-load("//apple/private/bundle:defs.bzl", "CC_COMPILER", "NO_PATH", "SIGNING_CERTIFICATE", "XCODE_CC", "archives", "check_cell", "display", "flat_resources", "label_text", "resolved_xcode")
+load("//apple/private/bundle:defs.bzl", "CC_COMPILER", "NO_PATH", "SIGNING_CERTIFICATE", "XCODE_CC", "cell_providers", "check_cell", "display", "flat_resources", "info_plist", "label_text", "library_archives", "resolved_xcode")
 load("//apple/private/bundle:pins.bzl", "MACOS_DEPLOYMENT", "XCODE_VERSION")
 load("//apple/private/xcode:license.bzl", "XCODE_LICENSE_ATTR")
 load("//cli/launcher:defs.bzl", "NATIVE_LAUNCHER_ATTRS", "write_native_launcher")
@@ -25,26 +24,6 @@ visibility(["//apple", "//apple/tests"])
 _CELL = "macos/arm64"
 
 _QUALITY_SPECS = [(k, UPSTREAM_CC_CLASS_EXTENSIONS[k]) for k in ("c", "cpp", "objc", "objcpp")]
-
-_INFO_PLIST = """<?xml version="1.0" encoding="UTF-8"?>
-<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<plist version="1.0">
-<dict>
-  <key>CFBundleDevelopmentRegion</key>
-  <string>en</string>
-  <key>CFBundleExecutable</key>
-  <string>$(EXECUTABLE_NAME)</string>
-  <key>CFBundleIdentifier</key>
-  <string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
-  <key>CFBundleInfoDictionaryVersion</key>
-  <string>6.0</string>
-  <key>CFBundleName</key>
-  <string>$(PRODUCT_NAME)</string>
-  <key>CFBundlePackageType</key>
-  <string>APPL</string>
-</dict>
-</plist>
-"""
 
 def _macho_arch(ctx):
     """Returns the Mach-O arch name of the platform, or "" when it is not a macOS platform."""
@@ -111,12 +90,8 @@ def _macos_cell_impl(ctx):
     inputs = []
     cc_infos = []
     if ctx.attr.library != None:
-        cc_info = ctx.attr.library[CcInfo]
-        found = archives(cc_info)
-        if len(found) == 0:
-            fail("apple_macos_app: library {} links no static archive; pass a Rust static library".format(display(ctx.attr.library.label)))
-        inputs.extend(found)
-        cc_infos.append(cc_info)
+        inputs.extend(library_archives("apple_macos_app", ctx.attr.library))
+        cc_infos.append(ctx.attr.library[CcInfo])
     report = check_cell(
         ctx,
         "apple_macos_app",
@@ -130,16 +105,7 @@ def _macos_cell_impl(ctx):
         xcode,
         inputs,
     )
-    checked = CcInfo(linking_context = cc_common.create_linking_context(
-        linker_inputs = depset([cc_common.create_linker_input(
-            owner = ctx.label,
-            additional_inputs = depset([report]),
-        )]),
-    ))
-    return [
-        cc_common.merge_cc_infos(cc_infos = cc_infos + [checked]),
-        DefaultInfo(files = depset([report])),
-    ]
+    return cell_providers(ctx, cc_infos, report)
 
 _macos_cell = rule(
     implementation = _macos_cell_impl,
@@ -427,7 +393,7 @@ def apple_macos_app(
         write_file(
             name = name + "_infoplist",
             out = name + "_Info.plist",
-            content = [_INFO_PLIST],
+            content = [info_plist("APPL")],
             testonly = testonly,
             visibility = ["//visibility:private"],
         )

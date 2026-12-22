@@ -7,12 +7,7 @@ package(default_visibility = [
     "//tools/ci:__pkg__",
 ])
 
-exports_files([
-    "defs.bzl",
-    "pins.bzl",
-    "repos.bzl",
-    "validate.bzl",
-])
+exports_files(["defs.bzl"])
 
 real_source_target(
     name = "corpus_starlark",

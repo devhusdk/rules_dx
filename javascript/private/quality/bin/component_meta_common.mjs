@@ -19,6 +19,30 @@ export function clean(text) {
   return String(text ?? "").replace(/\r\n?/g, "\n");
 }
 
+export function toolVersion(name) {
+  return JSON.parse(fs.readFileSync(createRequire(import.meta.url).resolve(`${name}/package.json`), "utf8")).version;
+}
+
+export function entryFile(entry) {
+  const file = posix(path.resolve(entry));
+  if (!fs.existsSync(file)) {
+    throw new Failure(2, `entry ${entry} does not exist`);
+  }
+  return file;
+}
+
+export function componentNames() {
+  const seen = new Set();
+  return (entry) => {
+    const name = path.basename(entry).replace(/\.[^.]+$/, "");
+    if (seen.has(name)) {
+      throw new Failure(2, `${entry}: duplicate component name ${name}`);
+    }
+    seen.add(name);
+    return name;
+  };
+}
+
 export function lineOf(text, offset) {
   let line = 1;
   for (let i = 0; i < offset && i < text.length; i++) {
@@ -107,6 +131,71 @@ export function readConfig(ts, tsconfigPath) {
   }
   files.add(path.resolve(tsconfigPath));
   return { json: read.config, files };
+}
+
+export function checkTypes(ts, program, source, entry, lineAt) {
+  const errors = [...program.getSyntacticDiagnostics(source), ...program.getSemanticDiagnostics(source)].filter(
+    (d) => d.category === ts.DiagnosticCategory.Error,
+  );
+  if (errors.length > 0) {
+    const lines = errors.map((d) => {
+      const where = lineAt ? `${entry}:${lineAt(d.start)}` : entry;
+      return `${where}: TS${d.code}: ${ts.flattenDiagnosticMessageText(d.messageText, "\n")}`;
+    });
+    throw new Failure(2, lines.join("\n"));
+  }
+}
+
+export function docText(ts, checker, symbol) {
+  return clean(ts.displayPartsToString(symbol.getDocumentationComment(checker)));
+}
+
+export function docTags(ts, checker, symbol) {
+  return symbol.getJsDocTags(checker).map((t) => ({ name: t.name, text: clean(ts.displayPartsToString(t.text)) }));
+}
+
+function unwrap(text) {
+  if (!text.startsWith("(") || !text.endsWith(")")) {
+    return text;
+  }
+  let depth = 0;
+  for (let i = 0; i < text.length - 1; i++) {
+    depth += text[i] === "(" ? 1 : text[i] === ")" ? -1 : 0;
+    if (depth === 0) {
+      return text;
+    }
+  }
+  return text.slice(1, -1);
+}
+
+export function propMember(ts, checker, symbol, where) {
+  const text = checker.typeToString(checker.getTypeOfSymbol(symbol), undefined, ts.TypeFormatFlags.NoTruncation);
+  const required = (symbol.flags & ts.SymbolFlags.Optional) === 0;
+  const member = {
+    name: symbol.name,
+    description: docText(ts, checker, symbol),
+    type: clean(required ? text : unwrap(text.replace(/ \| undefined$/, ""))),
+    tags: docTags(ts, checker, symbol),
+    file: where.file,
+    line: where.line,
+  };
+  return { member, required };
+}
+
+export function propDefaults(ts, source, isProps) {
+  const found = new Map();
+  const visit = (node) => {
+    if (ts.isVariableDeclaration(node) && ts.isObjectBindingPattern(node.name) && node.initializer && isProps(node.initializer)) {
+      for (const element of node.name.elements) {
+        if (element.initializer) {
+          found.set((element.propertyName ?? element.name).getText(source), clean(element.initializer.getText(source)));
+        }
+      }
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(source);
+  return found;
 }
 
 export function relative(file, cwd) {

@@ -1,13 +1,13 @@
 """Unit tests for the release matrix."""
 
 load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
-load(":matrix.bzl", "release_cell_archive", "release_cell_symbols", "release_matrix_cell", "release_matrix_error", "release_matrix_json", "release_matrix_names")
+load(":matrix.bzl", "RELEASE_MATRIX", "release_cell_archive", "release_cell_symbols", "release_matrix_cell", "release_matrix_json")
 
 visibility("private")
 
 def _field(field):
     """Returns one field of every cell in matrix order."""
-    return [release_matrix_cell(name)[field] for name in release_matrix_names()]
+    return [cell[field] for cell in RELEASE_MATRIX]
 
 def matrix_unit_tests(name):
     starlark_test(
@@ -16,7 +16,7 @@ def matrix_unit_tests(name):
         checks = [
             expect_equal(
                 "matrix names pin the six-cell order",
-                release_matrix_names(),
+                _field("name"),
                 ["dx-linux-x86_64", "dx-linux-arm64", "dx-macos-arm64", "dx-macos-x86_64", "dx-windows-x86_64", "dx-windows-arm64"],
             ),
             expect_equal(
@@ -41,12 +41,12 @@ def matrix_unit_tests(name):
             ),
             expect_equal(
                 "matrix archive names follow the cell format",
-                [release_cell_archive(release_matrix_cell(n)) for n in release_matrix_names()],
+                [release_cell_archive(cell) for cell in RELEASE_MATRIX],
                 ["dx-linux-x86_64.tar.gz", "dx-linux-arm64.tar.gz", "dx-macos-arm64.tar.gz", "dx-macos-x86_64.tar.gz", "dx-windows-x86_64.zip", "dx-windows-arm64.zip"],
             ),
             expect_equal(
                 "matrix ships a symbols zip for windows cells only",
-                [release_cell_symbols(release_matrix_cell(n)) for n in release_matrix_names()],
+                [release_cell_symbols(cell) for cell in RELEASE_MATRIX],
                 [None, None, None, None, "dx-windows-x86_64-pdb.zip", "dx-windows-arm64-pdb.zip"],
             ),
             expect_equal(
@@ -55,19 +55,9 @@ def matrix_unit_tests(name):
                 None,
             ),
             expect_equal(
-                "matrix error accepts a known cell",
-                release_matrix_error("dx-linux-x86_64"),
-                "",
-            ),
-            expect_equal(
-                "matrix error rejects an unknown cell",
-                release_matrix_error("dx-plan9-mips"),
-                "release_matrix: unknown artifact 'dx-plan9-mips': want one of dx-linux-x86_64, dx-linux-arm64, dx-macos-arm64, dx-macos-x86_64, dx-windows-x86_64, dx-windows-arm64",
-            ),
-            expect_equal(
                 "matrix json carries the schema and every cell in matrix order",
                 [json.decode(release_matrix_json())["schema"], [c["name"] for c in json.decode(release_matrix_json())["cells"]]],
-                ["release-matrix/v1", release_matrix_names()],
+                ["release-matrix/v1", _field("name")],
             ),
         ],
     )

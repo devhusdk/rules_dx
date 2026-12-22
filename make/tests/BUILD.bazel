@@ -1,7 +1,7 @@
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("//core:failure_test.bzl", "failure_test")
+load("//core/tests:direct_sources.bzl", "dx_direct_sources_test")
 load("//make:defs.bzl", "make_library")
-load(":defs_tests.bzl", "owns_make_class_test")
 
 make_library(
     name = "app",
@@ -11,9 +11,12 @@ make_library(
     ],
 )
 
-owns_make_class_test(
+dx_direct_sources_test(
     name = "owns_make_class_test",
-    size = "small",
+    expected = {"make": [
+        "Makefile",
+        "rules.mk",
+    ]},
     tags = ["row:make"],
     target_under_test = ":app",
 )
@@ -36,7 +39,6 @@ real_source_target(
     testonly = True,
     starlark_srcs = [
         "BUILD.bazel",
-        "defs_tests.bzl",
     ],
     tags = ["corpus"],
 )

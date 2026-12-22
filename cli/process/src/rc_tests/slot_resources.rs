@@ -1,5 +1,5 @@
 use super::{LANE, SLOT_MEMORY};
-use crate::rc::{BazelRcPolicy, WORKER_LIMIT_FLAG, user_worker_limit_mb};
+use crate::rc::{BazelRcPolicy, WORKER_LIMIT_FLAG};
 use crate::{slot_pool, startup_argv_with};
 use std::path::Path;
 
@@ -272,31 +272,4 @@ fn a_slot_sets_its_worker_limit_unless_the_user_does() {
             "{rc} {verb} {user:?}"
         );
     }
-}
-
-#[test]
-fn the_user_worker_limit_is_the_largest_one_any_build_verb_gets() {
-    let limit = |rc: &str, user: &[&str]| {
-        let options: Vec<String> = user.iter().map(|arg| (*arg).to_owned()).collect();
-        user_worker_limit_mb(
-            &|name| (name == "HOME").then(|| "/home/u".to_owned()),
-            Path::new("/ws"),
-            &|path| (path == Path::new("/ws/.bazelrc")).then(|| rc.to_owned()),
-            &options,
-        )
-    };
-    assert_eq!(limit("", &[]), None);
-    assert_eq!(
-        limit(
-            "build --experimental_total_worker_memory_limit_mb=4096\n",
-            &[]
-        ),
-        None
-    );
-    let both = "build --experimental_total_worker_memory_limit_mb=1024\n\
-                test --experimental_total_worker_memory_limit_mb=3000\n";
-    assert_eq!(limit(both, &[]), Some(3000));
-    let config = "build:mem --experimental_total_worker_memory_limit_mb=2048\n";
-    assert_eq!(limit(config, &[]), None);
-    assert_eq!(limit(config, &["--config=mem"]), Some(2048));
 }

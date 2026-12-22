@@ -65,8 +65,17 @@ moves the pins to newer versions.
 
 ## Quality
 
-`fantomas` formats, `fsharplint` lints and `fsc` typechecks. dx fetches all
-three, so you install nothing:
+`fantomas` formats, `fsharplint` lints and `fsc` typechecks. None of them runs
+until you turn it on in `dx.toml`:
+
+```toml
+[families.fsharp]
+format = ["fantomas"]
+lint = ["fsharplint", "typos"]
+typecheck = ["fsc"]
+```
+
+dx fetches all three, so you install nothing:
 
 ```sh
 bazel run @rules_dx//dx/launch:dx -- format //app/...

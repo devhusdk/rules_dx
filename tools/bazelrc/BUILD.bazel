@@ -1,3 +1,5 @@
+load("@bazel_skylib//rules:diff_test.bzl", "diff_test")
+load("@bazel_skylib//rules:write_file.bzl", "write_file")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
@@ -5,6 +7,11 @@ load("//tools/testing/hermetic:defs.bzl", "nested_bazel_test")
 load("//tools/visibility:visibility.bzl", "VIS_TOOLS", "VIS_TOOLS_CLI_TEST")
 
 package(default_visibility = VIS_TOOLS)
+
+PRESET_SETTINGS = [
+    "//config:toolchains",
+    "//config:warnings_as_errors",
+]
 
 rust_library(
     name = "dx_preset",
@@ -25,6 +32,26 @@ rust_test(
     ],
     crate = ":dx_preset",
     deps = [],
+)
+
+genquery(
+    name = "preset_setting_repos",
+    expression = "filter('^@', loadfiles(deps(set({0})))) except filter('^@@?[^/]*(bazel_skylib|dx_platforms)[+]?//', loadfiles(deps(set({0}))))".format(" ".join(PRESET_SETTINGS)),
+    scope = PRESET_SETTINGS,
+)
+
+write_file(
+    name = "no_setting_repos",
+    out = "no_setting_repos.txt",
+    content = [],
+)
+
+diff_test(
+    name = "preset_setting_repos_test",
+    size = "small",
+    failure_message = "The preset sets these build settings for every consumer, so every consumer fetches the repositories above. Set the flag in the setup of a lang.json, or drop the load.",
+    file1 = ":preset_setting_repos",
+    file2 = ":no_setting_repos",
 )
 
 rust_binary(
@@ -55,20 +82,6 @@ rust_test(
         "//tools:buildbuddy-credential-helper.sh",
     ],
     env = {"DX_ROOT_BAZELRC": "$(rootpath //:.bazelrc)"},
-    deps = [
-        ":dx_preset",
-        "//tools/testing:dx_testing",
-    ],
-)
-
-rust_test(
-    name = "committed_preset_test",
-    size = "small",
-    srcs = ["committed_preset_test.rs"],
-    crate_name = "committed_preset_test",
-    crate_root = "committed_preset_test.rs",
-    data = ["//.dx:bazelrc"],
-    env = {"DX_COMMITTED_PRESET": "$(rootpath //.dx:bazelrc)"},
     deps = [
         ":dx_preset",
         "//tools/testing:dx_testing",
@@ -136,18 +149,6 @@ exports_files(
         "src/lib.rs",
     ],
     visibility = VIS_TOOLS,
-)
-
-test_suite(
-    name = "all",
-    tests = [
-        ":bazel_flags_test",
-        ":committed_preset_test",
-        ":contributor_remote_cache_test",
-        ":dx_preset_test",
-        ":host_platform_config_test",
-        ":remote_cache_rc_test",
-    ],
 )
 
 real_source_target(

@@ -157,14 +157,6 @@ real_source_target(
     toml_srcs = ["Cargo.toml"],
 )
 
-test_suite(
-    name = "all",
-    tests = [
-        ":archive_test",
-        ":artifacts_test",
-    ],
-)
-
 module_srcs(
     name = "module_srcs",
     srcs = module_srcs_glob() + ["Cargo.toml"],

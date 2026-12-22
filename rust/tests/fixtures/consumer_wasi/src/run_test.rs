@@ -42,7 +42,7 @@ mod tests {
         .expect("the WASI runtime runs")
     }
 
-    fn expect(output: &Output, code: i32, lines: [&str; 6]) {
+    fn expect(output: &Output, code: i32, lines: [&str; 5]) {
         let stderr = String::from_utf8_lossy(&output.stderr);
         assert_eq!(output.status.code(), Some(code), "stderr: {stderr}");
         let stdout = String::from_utf8_lossy(&output.stdout);
@@ -78,7 +78,6 @@ mod tests {
             [
                 r#"argv=["one", "two"]"#,
                 "declared=declared-value",
-                "wrapped=<unset>",
                 "hostile=hidden",
                 "data=staged input",
                 "probe=staged input",
@@ -102,7 +101,6 @@ mod tests {
             [
                 r#"argv=["one", "two"]"#,
                 "declared=declared-value",
-                "wrapped=<unset>",
                 "hostile=hidden",
                 "data=no-access",
                 "probe=staged input",
@@ -126,7 +124,6 @@ mod tests {
             [
                 r#"argv=["--price", "$5", "$(BINDIR)"]"#,
                 "declared=$HOME",
-                "wrapped=<unset>",
                 "hostile=hidden",
                 "data=no-access",
                 "probe=staged input",

@@ -61,22 +61,13 @@ func (*goLang) Imports(_ *config.Config, r *rule.Rule, _ *rule.File) []resolve.I
 	return []resolve.ImportSpec{{Lang: languageName, Imp: importpath}}
 }
 
-func isSupported(name string) bool {
-	for _, ext := range SupportedExts {
-		if strings.HasSuffix(name, ext) {
-			return true
-		}
-	}
-	return false
-}
-
 func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep common.Reporter) language.GenerateResult {
 	var sources []string
 	var testSources []string
 	var benchSources []string
 	files := make(map[string]File)
 	for _, name := range args.RegularFiles {
-		if !isSupported(name) {
+		if !common.HasExt(name, SupportedExts) {
 			continue
 		}
 		content, err := os.ReadFile(filepath.Join(args.Dir, name))
@@ -201,7 +192,7 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 	if !handwrittenBinary {
 		r := rule.NewRule(kind, name)
 		r.SetAttr("srcs", sources)
-		if importpath, ok := goImportPath(args.Config.RepoRoot, args.Dir); ok && !isMain {
+		if importpath, ok := goImportPath(args.Config, args.Rel); ok && !isMain {
 			r.SetAttr("importpath", importpath)
 		}
 		result.Gen = append(result.Gen, r)
@@ -256,33 +247,22 @@ func mergeSorted(a, b []string) []string {
 	return out
 }
 
-func goImportPath(repoRoot, dir string) (string, bool) {
-	cleanDir := filepath.Clean(dir)
-	cleanRoot := filepath.Clean(repoRoot)
-	for cur := cleanDir; ; cur = filepath.Dir(cur) {
-		candidate := filepath.Join(cur, goManifestFile)
-		if content, err := os.ReadFile(candidate); err == nil {
-			module := modfile.ModulePath(content)
-			if module == "" {
-				return "", false
-			}
-			rel, err := filepath.Rel(cur, cleanDir)
-			if err != nil {
-				return "", false
-			}
-			slash := filepath.ToSlash(rel)
-			if slash == "." || slash == "" {
-				return module, true
-			}
-			return module + "/" + slash, true
-		}
-		if cur == cleanRoot || cur == filepath.Dir(cur) {
-			return "", false
-		}
-		if len(cur) < len(cleanRoot) || !strings.HasPrefix(cur, cleanRoot) {
-			return "", false
-		}
+func goImportPath(c *config.Config, rel string) (string, bool) {
+	dir, ok := common.NearestDir(c, rel, goManifestFile)
+	if !ok {
+		return "", false
 	}
+	module := common.Cached(c, "go.mod", dir, func() string {
+		content, err := os.ReadFile(filepath.Join(c.RepoRoot, filepath.FromSlash(dir), goManifestFile))
+		if err != nil {
+			return ""
+		}
+		return modfile.ModulePath(content)
+	})
+	if module == "" {
+		return "", false
+	}
+	return path.Join(module, strings.TrimPrefix(rel, dir)), true
 }
 
 func embeds(r *rule.Rule, from, dep label.Label) bool {

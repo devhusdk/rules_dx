@@ -45,7 +45,7 @@ type token struct {
 }
 
 type Script struct {
-	Imports []string
+	Imports  []string
 	Siblings []string
 }
 
@@ -85,11 +85,7 @@ func ParseScript(content []byte, manifest bool) Script {
 			return true
 		})
 	}
-	return Script{Imports: sortedKeys(imports), Siblings: sortedKeys(siblings)}
-}
-
-func sortedKeys(set map[string]bool) []string {
-	return slices.Sorted(maps.Keys(set))
+	return Script{Imports: slices.Sorted(maps.Keys(imports)), Siblings: slices.Sorted(maps.Keys(siblings))}
 }
 
 func siblingScript(cmd string) string {

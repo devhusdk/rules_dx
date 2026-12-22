@@ -1,49 +1,25 @@
 """Renders patches/README.md with the Version column taken from MODULE.bazel."""
 
+import json
 import re
 import sys
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from pathlib import Path
-from typing import NoReturn
+from typing import Any, NoReturn
 
-_OVERRIDE = re.compile(r"(?:^|\n)[a-z_]+_override\((.*?)\n?\)(?=\n|$)", re.DOTALL)
-_DEP = re.compile(r'bazel_dep\(name = "([^"]+)", version = "([^"]+)"')
-_PATCH = re.compile(r'"(?:@rules_dx)?//patches/[^:"]+:([^"]+\.patch)"')
-_LABEL = re.compile(r'"(?:@rules_dx)?//patches/([^:"]+):([^"]+\.patch)"')
-_EXTENSION = re.compile(r'\n(\w+) = use_extension\("@([\w-]+)//')
-_PATCH_TAG = re.compile(r"\n(\w+)\.patch\((.*?)\n\)", re.DOTALL)
-_LIST = re.compile(r"(?:^|\n)(\w+) = (\[.*?\n?\])(?=\n|$)", re.DOTALL)
-_BOUND_PATCHES = re.compile(r"\bpatches = (\w+)")
 _ROW_CELLS = 4
 
 
-def _patch_blocks(module_text: str) -> list[tuple[str, str | None, str]]:
-    """Return (module, pinned version or None, body) for each override and patch tag."""
-    deps = dict(_DEP.findall(module_text))
-    lists = dict(_LIST.findall(module_text))
-    blocks: list[tuple[str, str | None, str]] = []
-    for found in _OVERRIDE.findall(module_text):
-        body = _BOUND_PATCHES.sub(
-            lambda bound: f"patches = {lists.get(bound.group(1), bound.group(1))}",
-            found,
-        )
-        name = re.search(r'module_name = "([^"]+)"', body)
-        version = re.search(r'version = "([^"]+)"', body)
-        if name:
-            pinned = version.group(1) if version else deps.get(name.group(1))
-            blocks.append((name.group(1), pinned, body))
-    hosts = dict(_EXTENSION.findall(module_text))
-    for module, body in _PATCH_TAG.findall(module_text):
-        blocks.append((module, deps.get(hosts.get(module, "")), body))
-    return blocks
+def _file(path: str) -> str:
+    """Return the file name of a <module>/<file> patch path."""
+    return path.rpartition("/")[2]
 
 
-def overrides(module_text: str) -> dict[str, tuple[str, list[str]]]:
+def _overrides(found: Mapping[str, Any]) -> dict[str, tuple[str, list[str]]]:
     """Return {module: (version, [patch names])} for each override and patch tag."""
     return {
-        module: (pinned, _PATCH.findall(body))
-        for module, pinned, body in _patch_blocks(module_text)
-        if pinned is not None
+        entry["name"]: (entry["version"], [_file(path) for path in entry["patches"]])
+        for entry in found["overrides"] + found["tags"]
     }
 
 
@@ -98,24 +74,17 @@ def _check_listed(
                 )
 
 
-def _check_sections(
-    module_text: str,
-    readme_text: str,
-    known: dict[str, tuple[str, list[str]]],
-) -> None:
+def _check_sections(found: Mapping[str, Any], readme_text: str) -> None:
     """Fail when an applied patch outside the table is not named in its section."""
     sections: dict[str, str] = {}
     for block in readme_text.split("\n## ")[1:]:
         heading, _, body = block.partition("\n")
         for name in re.findall(r"[\w-]+", heading):
             sections[name] = sections.get(name, "") + body
-    tabled = set()
-    for module, _, body in _patch_blocks(module_text):
-        if module in known:
-            tabled.update(_LABEL.findall(body))
-    for directory, patch in sorted(set(_LABEL.findall(module_text))):
-        if (directory, patch) in tabled:
-            continue
+    entries = found["overrides"] + found["tags"]
+    tabled = {path for entry in entries for path in entry["patches"]}
+    for path in sorted(set(found["applied"]) - tabled):
+        directory, _, patch = path.rpartition("/")
         if f"`{patch}`" not in sections.get(directory, ""):
             _fail(
                 f"patches/README.md: no section for {directory} names {patch}, "
@@ -123,22 +92,24 @@ def _check_sections(
             )
 
 
-def render(module_text: str, readme_text: str) -> str:
+def render(found: Mapping[str, Any], readme_text: str) -> str:
     """Return the README with each table row's Version set from MODULE.bazel."""
-    known = overrides(module_text)
-    deps = dict(_DEP.findall(module_text))
+    known = _overrides(found)
     listed: dict[str, set[str]] = {}
-    out = [_render_row(line, known, deps, listed) for line in readme_text.split("\n")]
+    out = [
+        _render_row(line, known, found["deps"], listed)
+        for line in readme_text.split("\n")
+    ]
     _check_listed(known, listed)
-    _check_sections(module_text, readme_text, known)
+    _check_sections(found, readme_text)
     return "\n".join(out)
 
 
 def main(argv: Sequence[str]) -> None:
-    """Print the README rendered from the MODULE.bazel and README paths in argv."""
-    module_text = Path(argv[1]).read_text(encoding="utf-8")
+    """Print the README rendered from the module_patches.json and README paths in argv."""
+    found = json.loads(Path(argv[1]).read_text(encoding="utf-8"))
     readme_text = Path(argv[2]).read_text(encoding="utf-8")
-    sys.stdout.buffer.write(render(module_text, readme_text).encode("utf-8"))
+    sys.stdout.buffer.write(render(found, readme_text).encode("utf-8"))
 
 
 if __name__ == "__main__":

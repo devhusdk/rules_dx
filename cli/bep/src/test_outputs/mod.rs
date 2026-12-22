@@ -204,9 +204,6 @@ where
     Ok((events, stream.tail))
 }
 
-// Test events scanned one at a time while Bazel still writes the stream, so a
-// live run decodes each event once instead of rereading the whole stream every
-// time a test finishes.
 #[derive(Default)]
 pub struct TestEventScan(TestScan);
 
@@ -221,14 +218,11 @@ impl fmt::Debug for TestEventScan {
 }
 
 impl TestEventScan {
-    // `number` is the event's 1-based position in the stream, for errors.
     #[inline]
     pub fn observe(&mut self, event: BuildEvent, number: u64) -> Result<(), BepError> {
         scan_event(&mut self.0, event, number)
     }
 
-    // Run, shard and attempt totals are per label, so resolving only `labels`
-    // gives the same records a whole-stream scan gives for them.
     #[inline]
     pub fn events_for<L>(
         &self,

@@ -1,4 +1,3 @@
-load("@rules_dx//core:platform_key.bzl", "on_windows")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("@rules_dx//core/tests:no_coverage_tests.bzl", "no_coverage_options_test")
 load("@rules_dx//rust:defs.bzl", "rust_binary", "rust_library", "rust_proc_macro", "rust_test")
@@ -15,8 +14,6 @@ exports_files([
     "build.rs",
     "data/input.txt",
     "data/secret.txt",
-    "injecting_runtime.cmd",
-    "injecting_runtime.sh",
     "macros/lib.rs",
     "src/lib.rs",
     "src/main.rs",
@@ -74,7 +71,7 @@ rust_binary(
     crate_name = "consumer_wasi_bin",
     crate_root = "src/main.rs",
     edition = "2021",
-    wasm = "wasi",
+    platforms = ["wasip1_wasm32"],
     deps = [":consumer_wasi_lib"],
 )
 
@@ -111,17 +108,7 @@ rust_test(
     srcs = ["src/guest_test.rs"],
     crate_root = "src/guest_test.rs",
     edition = "2021",
-    wasm = "wasi",
-    deps = [":consumer_wasi_lib"],
-)
-
-rust_test(
-    name = "custom_runtime",
-    srcs = ["src/custom_runtime_test.rs"],
-    crate_root = "src/custom_runtime_test.rs",
-    edition = "2021",
-    runtime = on_windows("injecting_runtime.cmd", "injecting_runtime.sh"),
-    wasm = "wasi",
+    platforms = ["wasip1_wasm32"],
     deps = [":consumer_wasi_lib"],
 )
 
@@ -140,17 +127,6 @@ consumer_wasi_acquisition_tests(
     binary = ":consumer_wasi",
     module = ":consumer_wasi_module",
     run = ":guest_test",
-)
-
-real_source_target(
-    name = "corpus_shell",
-    shell_srcs = [
-        "injecting_runtime.sh",
-    ],
-    tags = [
-        "corpus",
-        "no-format",
-    ],
 )
 
 no_coverage_options_test(

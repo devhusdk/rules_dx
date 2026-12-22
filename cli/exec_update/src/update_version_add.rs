@@ -86,11 +86,6 @@ pub(super) fn add_missing(
         );
         return operational(invocation, out, err, CODE_UPDATE_WIDEN_FAILED, &message);
     }
-    let refresh = if request.target.configured.is_some() {
-        request.target.refresh_command()
-    } else {
-        format!("dx update --apply {}", request.refresh_selector())
-    };
     let edit = dep_edit::DepEdit {
         verb: &ADD_VERB,
         target: &request.target,
@@ -100,7 +95,7 @@ pub(super) fn add_missing(
             request.selector,
             request.version.display()
         ),
-        kept: format!("add kept in {manifest}; run `{refresh}` to lock it"),
+        kept: dep_edit::kept_note(&ADD_VERB, &manifest, &request.target),
     };
     let io_next = dep_edit::EditIo {
         err,

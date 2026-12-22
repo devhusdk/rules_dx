@@ -1,7 +1,7 @@
 use crate::util::Failure;
-use std::fs;
 use std::path::Path;
 
+use crate::signing::app_bundles;
 use crate::util::{Env, Outcome, exit_code, missing, reject, scratch, usage};
 use crate::xcode::{DITTO, PLUTIL, Tools};
 
@@ -33,16 +33,7 @@ pub fn run(tools: &Tools<'_>, args: &[String], env: Env<'_>) -> Outcome {
             });
         }
     }
-    let mut apps: Vec<_> = fs::read_dir(work.path())
-        .map(|entries| {
-            entries
-                .filter_map(Result::ok)
-                .map(|entry| entry.path())
-                .filter(|path| path.extension().is_some_and(|end| end == "app"))
-                .collect()
-        })
-        .unwrap_or_default();
-    apps.sort();
+    let apps = app_bundles(work.path());
     let Some(app) = apps.first() else {
         return Err(reject("the archive holds no .app"));
     };

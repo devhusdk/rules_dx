@@ -102,6 +102,8 @@ dx run --release //app -- --port 8080
 
 With neither `--debug` nor `--release`, dx uses the `dx_build_dev` build mode. `--debug` and `--release` conflict. Both change compilation only.
 
+`dx generate`, `format`, `lint`, `typecheck`, `check`, `docs` and `sync` also build with `dx_build_dev` when a `.bazelrc` file defines it, unless you pass another dx build mode after `--`. Bazel then keeps its analysis from `dx check` to `dx test`. `dx coverage` sets no build mode.
+
 `--timings` passes `--profile` to Bazel and prints:
 
 - wall time;

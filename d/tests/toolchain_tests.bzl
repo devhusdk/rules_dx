@@ -1,5 +1,6 @@
 """D toolchain tests: what the generated LDC repositories get from their pins."""
 
+load("//core:seven_zip.bzl", "decode_seven_zip")
 load("//core/testing:defs.bzl", "expect_equal", "load_tests")
 load("//d/private/toolchain:archives.bzl", "decode_ldc", "ldc_build", "ldc_unused")
 load("//d/private/toolchain:ldmd2.bzl", "ldmd2_descriptor")
@@ -10,6 +11,10 @@ def _triple_flags(cross):
     """Returns the -mtriple flags in the BUILD file of one cross cell."""
     return [part for part in cross_build(cross).split("\"") if part.startswith("-mtriple=")]
 
+def _seven_zip_hosts(cell):
+    """Returns the hosts the LDC rule of one cell gets a 7-Zip extractor for."""
+    return sorted(decode_seven_zip(getattr(decode_ldc(ldc_pin(cell)), "seven_zip", "{}")).keys())
+
 visibility("private")
 
 def _checks():
@@ -17,6 +22,7 @@ def _checks():
         expect_equal("the LDC rule gets every cell's build from its pin", [name for name, cell in LDC_CELLS.items() if ldc_build(decode_ldc(ldc_pin(name))) != ldc_build(cell)], []),
         expect_equal("the LDC rule gets the closure each cell names", {name: [package.package for package in decode_ldc(ldc_pin(name)).runtime] for name in LDC_CELLS}, {name: [package.package for package in ldc_runtime(name)] for name in LDC_CELLS}),
         expect_equal("the LDC rule gets the windows arm64 addon", decode_ldc(ldc_pin("windows_arm64")).addon, LDC_CELLS["windows_arm64"].addon),
+        expect_equal("only a cell with a .7z archive gets 7-Zip pins, and they cover its host", {name: name in _seven_zip_hosts(name) for name in LDC_CELLS}, {name: cell.archive.endswith(".7z") for name, cell in LDC_CELLS.items()}),
         expect_equal("an LDC repository drops the tools and libraries its BUILD file does not name", ldc_unused(LDC_CELLS["linux_x86_64"], [
             "bin/dub",
             "bin/ldc2",

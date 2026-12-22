@@ -2,7 +2,7 @@
 
 load("//core:deb_closure.bzl", "deb_closure")
 load("//core:fetch.bzl", "fetch_pin")
-load("//core:seven_zip.bzl", "seven_zip_extract", "seven_zip_fetch")
+load("//core:seven_zip.bzl", "decode_seven_zip", "seven_zip_extract", "seven_zip_fetch")
 
 visibility(["//d/tests"])
 
@@ -112,7 +112,7 @@ def decode_ldc(pin):
 
 def _extract_7z(rctx, cell):
     """Unpacks a .7z LDC archive with the pinned 7-Zip and drops the scratch archive."""
-    seven_zip = seven_zip_fetch(rctx, SEVEN_ZIP_DIR)
+    seven_zip = seven_zip_fetch(rctx, decode_seven_zip(cell.seven_zip), SEVEN_ZIP_DIR)
     archive = SCRATCH_DIR + "/" + cell.archive
     fetch_pin(rctx, cell, download_as = archive)
     seven_zip_extract(rctx, seven_zip, archive, SCRATCH_DIR + "/out")

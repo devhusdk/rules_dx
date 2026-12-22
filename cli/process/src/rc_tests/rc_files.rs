@@ -303,3 +303,63 @@ fn a_test_only_configuration_option_warns_once_with_its_line() {
         assert_eq!(warning, wanted, "{files:?}");
     }
 }
+
+#[test]
+fn a_config_is_defined_by_any_rc_file_bazel_reads_for_the_verb() {
+    let named = "dx_build_dev";
+    let cases: [(RcFiles<'_>, [bool; 2]); 7] = [
+        (
+            &[("/ws/.bazelrc", "build:dx_build_dev --copt=-g\n")],
+            [true, true],
+        ),
+        (
+            &[("/home/u/.bazelrc", "common:dx_build_dev --copt=-g\n")],
+            [true, true],
+        ),
+        (
+            &[
+                ("/ws/.bazelrc", "try-import %workspace%/.dx/bazelrc\n"),
+                (
+                    "/ws/.dx/bazelrc",
+                    "build:dx_build_dev --compilation_mode=fastbuild\n",
+                ),
+            ],
+            [true, true],
+        ),
+        (
+            &[("/ws/.bazelrc", "run:dx_build_dev --run_under=//:env\n")],
+            [false, true],
+        ),
+        (
+            &[
+                ("/ws/.bazelrc", "# try-import %workspace%/.dx/bazelrc\n"),
+                (
+                    "/ws/.dx/bazelrc",
+                    "build:dx_build_dev --compilation_mode=fastbuild\n",
+                ),
+            ],
+            [false, false],
+        ),
+        (
+            &[(
+                "/ws/.bazelrc",
+                "build --copt=-g\nbuild:dx_build_debug -c dbg\n",
+            )],
+            [false, false],
+        ),
+        (&[], [false, false]),
+    ];
+    for (files, expected) in cases {
+        let policy = files
+            .iter()
+            .fold(Machine::local(), |machine, (path, text)| {
+                machine.file(path, text)
+            })
+            .policy();
+        assert_eq!(
+            ["build", "run"].map(|verb| policy.defines_config(verb, named)),
+            expected,
+            "{files:?}"
+        );
+    }
+}

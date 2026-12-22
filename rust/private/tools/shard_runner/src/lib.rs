@@ -3,9 +3,10 @@ use std::env;
 use std::ffi::OsString;
 use std::fs::File;
 use std::io::{self, Write as _};
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::{Command, ExitCode};
 
+use dx_path_resolve::launched_test_binary;
 use dx_process_core::capture::run_checked;
 use dx_process_core::lifecycle::run_command_streamed;
 
@@ -70,7 +71,7 @@ pub fn main() -> ExitCode {
 }
 
 fn run() -> Result<ExitCode, String> {
-    let binary = test_binary()?;
+    let binary = launched_test_binary()?;
     let args: Vec<OsString> = env::args_os().skip(1).collect();
     let Some(shard) = Shard::from_env()? else {
         return status(&binary, args);
@@ -102,18 +103,6 @@ fn run() -> Result<ExitCode, String> {
         }
     }
     Ok(code)
-}
-
-fn test_binary() -> Result<PathBuf, String> {
-    let key = env::var("DX_TEST_BINARY")
-        .map_err(|error| format!("DX_TEST_BINARY is not set: {error}"))?;
-    let resolver = dx_path_resolve::Resolver::for_process()
-        .map_err(|error| format!("cannot open runfiles: {error}"))?;
-    resolver
-        .lookup(&key)
-        .ok()
-        .filter(|path| path.exists())
-        .ok_or_else(|| format!("{key} is not in the runfiles"))
 }
 
 fn status(binary: &Path, args: Vec<OsString>) -> Result<ExitCode, String> {

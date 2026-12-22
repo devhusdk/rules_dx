@@ -155,11 +155,10 @@ OVERRIDES = json.decode("""[
     "patch_strip": 1,
     "patches": [
       "elfutils/musl.patch",
-      "elfutils/aarch64_config.patch",
       "elfutils/package_metadata.patch",
       "elfutils/unused_lock_result.patch"
     ],
-    "version": "0.195"
+    "version": "0.195.bcr.1"
   },
   {
     "name": "rules_m4",

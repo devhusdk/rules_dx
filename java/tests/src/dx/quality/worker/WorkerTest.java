@@ -82,6 +82,26 @@ public final class WorkerTest {
     final Map<?, ?> after = (Map<?, ?>) JsonText.read(new StringReader(responses.get(3)));
     expect(
         Long.valueOf(0).equals(after.get(EXIT_CODE)), "the worker keeps serving", responses.get(3));
+    spentJobStopsTheWorker();
+  }
+
+  private static void spentJobStopsTheWorker() {
+    final ByteArrayOutputStream out = new ByteArrayOutputStream();
+    String stopped = "";
+    try {
+      Worker.serve(
+          "worker_test",
+          new ByteArrayInputStream(
+              "{\"arguments\":[\"output=x\"]}\n".repeat(2).getBytes(StandardCharsets.UTF_8)),
+          out,
+          request -> {
+            throw new SpentException("spent");
+          });
+    } catch (IOException expected) {
+      stopped = expected.getMessage();
+    }
+    expect(Objects.equals(stopped, "spent"), "a spent job stops the worker", stopped);
+    expect(out.size() == 0, "a spent job gets no answer", out.toString(StandardCharsets.UTF_8));
   }
 
   private static String check(final List<String> request) throws IOException {

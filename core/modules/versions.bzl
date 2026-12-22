@@ -73,7 +73,10 @@ GOOGLE_JAVA_FORMAT_JVM_FLAGS = [
 
 UNSAFE_MEMORY_JVM_FLAGS = ["--sun-misc-unsafe-memory-access=allow"]
 
-JVM_HOST_FLAGS = JVM_CHECK_HEAP_FLAGS + GOOGLE_JAVA_FORMAT_JVM_FLAGS + UNSAFE_MEMORY_JVM_FLAGS
+JVM_HOST_FLAGS = JVM_CHECK_HEAP_FLAGS + GOOGLE_JAVA_FORMAT_JVM_FLAGS + UNSAFE_MEMORY_JVM_FLAGS + [
+    "-XX:+ExitOnOutOfMemoryError",
+    "-XX:+DisplayVMOutputToStderr",
+]
 
 ERROR_PRONE_JVM_FLAGS = [
     "--add-exports=jdk.compiler/com.sun.tools.javac.%s=ALL-UNNAMED" % package

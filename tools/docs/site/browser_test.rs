@@ -36,7 +36,7 @@ mod tests {
 
     fn browser_at(base: &str) -> ProfiledBrowser {
         let profile = dx_test_scratch::tempdir("firefox-profile");
-        let browser = Browser::start(&firefox_binary(), profile.path())
+        let browser = Browser::start(&firefox_binary(), profile.path(), dx_test_wait::time_left())
             .unwrap_or_else(|error| panic!("start Firefox for the {base} base: {error}"));
         ProfiledBrowser {
             browser,
@@ -180,7 +180,6 @@ mod tests {
             wait_for(
                 &mut browser,
                 "return location.pathname !== '/index.html' && document.readyState === 'complete';",
-                30,
             )
             .expect("poll the next page"),
             "the right arrow must open the next page"
@@ -190,21 +189,19 @@ mod tests {
             wait_for(
                 &mut browser,
                 "return location.pathname === '/index.html' && document.readyState === 'complete';",
-                30,
             )
             .expect("poll the landing page"),
             "the left arrow must return to the landing page"
         );
         browser.press("/").expect("press the slash key");
         assert!(
-        wait_for(
-            &mut browser,
-            "return document.activeElement && document.activeElement.id === 'mdbook-searchbar';",
-            30,
-        )
-        .expect("poll the focus"),
-        "the slash key must focus the search bar"
-    );
+            wait_for(
+                &mut browser,
+                "return document.activeElement && document.activeElement.id === 'mdbook-searchbar';",
+            )
+            .expect("poll the focus"),
+            "the slash key must focus the search bar"
+        );
     }
 
     #[test]
@@ -237,7 +234,6 @@ mod tests {
         wait_for(
             &mut browser,
             "return document.getElementById('mdbook-sidebar').getAttribute('aria-hidden') === 'true'",
-            30,
         )
         .expect("poll the hidden sidebar"),
         "the toggle must mark the navigation hidden"
@@ -246,7 +242,6 @@ mod tests {
         wait_for(
             &mut browser,
             "return document.getElementById('mdbook-sidebar').getBoundingClientRect().right <= 0",
-            30,
         )
         .expect("poll the hidden sidebar box"),
         "the toggle must move the navigation off screen"
@@ -355,7 +350,6 @@ mod tests {
         wait_for(
             &mut browser,
             "return getComputedStyle(document.getElementById('mdbook-sidebar')).display !== 'none'",
-            30,
         )
         .expect("poll the phone sidebar display"),
         "the toggle must open the navigation on a phone"

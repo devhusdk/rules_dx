@@ -1,6 +1,6 @@
 #[cfg(test)]
 mod tests {
-    use core::time::Duration;
+    use dx_test_scratch::KillOnDrop;
     use dx_testing::CommandExt as _;
     use std::fs;
     use std::os::unix::fs::symlink;
@@ -99,7 +99,7 @@ mod tests {
         );
         dx_testing::shell_script(
             &work.join("bin/sudo"),
-            "case \"$*\" in\n  *\"$ANDROID_HOME\"*) while [ ! -e \"$ANDROID_GO\" ]; do sleep 0.1; done ;;\n  *\"rm -rf\"*\"$FAIL_DELETE\"*) exit 1 ;;\n  *\"rm -rf\"*Xcode*) while [ -n \"$XCODE_HOLD\" ] && [ ! -e \"$XCODE_HOLD\" ]; do sleep 0.1; done ;;\nesac\nexec \"$@\"\n",
+            "case \"$*\" in\n  *\"$ANDROID_HOME\"*) while [ ! -e \"$ANDROID_GO\" ] && [ -d \"${ANDROID_GO%/*}\" ]; do sleep 0.1; done ;;\n  *\"rm -rf\"*\"$FAIL_DELETE\"*) exit 1 ;;\n  *\"rm -rf\"*Xcode*) while [ -n \"$XCODE_HOLD\" ] && [ ! -e \"$XCODE_HOLD\" ] && [ -d \"${XCODE_HOLD%/*}\" ]; do sleep 0.1; done ;;\nesac\nexec \"$@\"\n",
         );
         dx_testing::shell_script(
             &work.join("bin/taskpolicy"),
@@ -137,7 +137,7 @@ mod tests {
             ("STALE_LISTINGS", "0".to_owned()),
             ("LS_FAIL_UNREGISTER", String::new()),
             ("XCODE_HOLD", String::new()),
-            ("DX_XCODE_POLL_SECONDS", "5".to_owned()),
+            ("DX_XCODE_POLL_SECONDS", "3600".to_owned()),
             ("DX_APPLICATIONS", apps.display().to_string()),
             ("ANDROID_HOME", android.display().to_string()),
             ("ANDROID_GO", work.join("android_go").display().to_string()),
@@ -325,13 +325,15 @@ mod tests {
             .collect();
         let moved = dx_test_wait::path_appears(
             &work.join("temp/dx-free-disk/xcode.moved"),
-            Duration::from_secs(30),
+            dx_test_wait::time_left(),
         );
         assert!(moved.is_ok(), "{moved:?}");
-        let mut waiter = command("DX_FREE_MACOS_SH", &["wait-xcode"], work, &vars)
-            .stdout(Stdio::null())
-            .spawn()
-            .expect("spawn wait-xcode");
+        let mut waiter = KillOnDrop::new(
+            command("DX_FREE_MACOS_SH", &["wait-xcode"], work, &vars)
+                .stdout(Stdio::null())
+                .spawn()
+                .expect("spawn wait-xcode"),
+        );
         let (log, event) = if listings == 0 {
             (
                 work.join("full_waits"),
@@ -340,7 +342,7 @@ mod tests {
         } else {
             (work.join("listing_calls"), "the wait listing Xcode again")
         };
-        let polled = dx_test_wait::watch_until(&log, event, Duration::from_secs(30), || {
+        let polled = dx_test_wait::watch_until(&log, event, dx_test_wait::time_left(), || {
             fs::read_to_string(&log).is_ok_and(|text| text.lines().count() >= listings.max(1))
         });
         assert!(polled.is_ok(), "{polled:?}");
@@ -369,7 +371,6 @@ mod tests {
         let work = scratch.path();
         let mut mac = held_mac(work);
         set_var(&mut mac, "STALE_LISTINGS", "100000".to_owned());
-        set_var(&mut mac, "DX_XCODE_POLL_SECONDS", "60".to_owned());
         dx_testing::assert_success(&mac_run(&mac, work, "start"));
         assert_wait_blocks_until(&mac, work, 2, || {
             fs::write(work.join("ls_clean"), "").expect("clear the listing");
@@ -384,7 +385,6 @@ mod tests {
         let scratch = dx_test_scratch::tempdir("free_macos_empty");
         let work = scratch.path();
         let mut mac = held_mac(work);
-        set_var(&mut mac, "DX_XCODE_POLL_SECONDS", "60".to_owned());
         fs::write(work.join("ls_empty"), "").expect("empty listing");
         dx_testing::assert_success(&mac_run(&mac, work, "start"));
         assert_wait_blocks_until(&mac, work, 2, || {
@@ -513,14 +513,15 @@ mod tests {
     #[test]
     fn the_warning_report_does_not_wait_for_a_running_cleanup() {
         let scratch = dx_test_scratch::tempdir("free_disk_report_running");
-        let mut cleanup = Command::new("sleep")
-            .arg("600")
-            .spawn()
-            .expect("spawn the cleanup");
+        let mut cleanup = KillOnDrop::new(
+            Command::new("sleep")
+                .arg("600")
+                .spawn()
+                .expect("spawn the cleanup"),
+        );
         cleanup_state(scratch.path(), cleanup.id(), None);
         let (done, lines) = report(scratch.path(), "warning");
-        cleanup.kill().expect("stop the cleanup");
-        let _status = cleanup.wait().expect("reap the cleanup");
+        cleanup.stop().expect("stop the cleanup");
         dx_testing::assert_success(&done);
         assert_eq!(
             lines.last().map(String::as_str),

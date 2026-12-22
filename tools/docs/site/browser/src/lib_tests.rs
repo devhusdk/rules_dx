@@ -127,7 +127,7 @@ fn a_browser_connects_to_the_port_its_profile_names() {
         &mut child,
         home,
         &home.join("browser.log"),
-        Instant::now() + Duration::from_secs(10),
+        Instant::now() + dx_test_wait::time_left(),
     );
     drop(child.kill());
     drop(child.wait());
@@ -164,7 +164,7 @@ fn a_browser_that_exits_at_launch_fails_with_its_log() {
         1,
     );
     let profile = scratch.join("profile");
-    let Err(error) = Browser::start(&firefox, &profile) else {
+    let Err(error) = Browser::start(&firefox, &profile, dx_test_wait::time_left()) else {
         panic!("a browser that exits must not start");
     };
     let message = error.to_string();
@@ -196,7 +196,7 @@ fn a_browser_missing_system_libraries_names_each_one_once() {
         127,
     );
     let profile = scratch.join("profile");
-    let Err(error) = Browser::start(&firefox, &profile) else {
+    let Err(error) = Browser::start(&firefox, &profile, dx_test_wait::time_left()) else {
         panic!("a browser that exits must not start");
     };
     let BrowserError::Exited { report, .. } = error else {

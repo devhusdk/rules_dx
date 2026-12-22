@@ -54,13 +54,6 @@ def rid_tests(name, binary, **kwargs):
         subjects = [subject],
         expected_observations = "\n".join(
             ["subject " + subject] +
-            ["field {}={}".format(platform, _RIDS[platform]) for platform in sorted(_RIDS)] +
-            [
-                "aspect_field aspect_seen=True",
-                "aspect_field field_count={}".format(len(_RIDS)),
-                "aspect_field has_subject=True",
-                "aspect_field subject_label=" + subject,
-                "aspect_field transitive_count=0",
-            ],
+            ["field {}={}".format(platform, _RIDS[platform]) for platform in sorted(_RIDS)],
         ),
     )

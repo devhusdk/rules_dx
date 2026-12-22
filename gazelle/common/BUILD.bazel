@@ -67,6 +67,7 @@ go_library(
         "nodestdlib.go",
         "npmhub.go",
         "npmproject.go",
+        "outputs.go",
         "pnpmworkspace.go",
         "policyconfig.go",
         "registry.go",

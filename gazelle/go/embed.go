@@ -96,7 +96,7 @@ func unlistedOutputs(args language.GenerateArgs, old *rule.Rule) []string {
 	listed := old.AttrStrings("embedsrcs")
 	var outs []string
 	for _, r := range args.File.Rules {
-		if slices.Contains(listed, ":"+r.Name()) {
+		if slices.Contains(listed, r.Name()) || slices.Contains(listed, ":"+r.Name()) {
 			outs = append(outs, r.AttrString("out"))
 			outs = append(outs, r.AttrStrings("outs")...)
 		}
@@ -135,7 +135,10 @@ func embedSources(args language.GenerateArgs, old *rule.Rule, files map[string]F
 	return slices.Compact(out), err
 }
 
-type embedMerger struct{ files []string }
+type embedMerger struct {
+	files  []string
+	output func(name string) bool
+}
 
 func (m embedMerger) BzlExpr() build.Expr { return rule.ExprFromValue(m.files) }
 
@@ -150,14 +153,14 @@ func (m embedMerger) Merge(old build.Expr) build.Expr {
 		if !ok {
 			return old
 		}
-		if isLabel(entry.Value) && !slices.Contains(m.files, strings.TrimPrefix(entry.Value, ":")) {
+		if (isLabel(entry.Value) || m.output(entry.Value)) && !slices.Contains(m.files, strings.TrimPrefix(entry.Value, ":")) {
 			want = append(want, entry.Value)
 		}
 	}
-	if len(want) == 0 {
-		return nil
+	if merged := rule.MergeList(rule.ExprFromValue(want), list); merged != nil {
+		return merged
 	}
-	return rule.MergeList(rule.ExprFromValue(want), list)
+	return nil
 }
 
 func isLabel(src string) bool {
@@ -171,7 +174,7 @@ func setEmbedSources(args language.GenerateArgs, r *rule.Rule, files map[string]
 		return err
 	}
 	if len(found) > 0 || old != nil && old.Attr("embedsrcs") != nil {
-		r.SetAttr("embedsrcs", embedMerger{files: found})
+		r.SetAttr("embedsrcs", embedMerger{files: found, output: common.MayBeOutput(args, goKinds)})
 	}
 	return nil
 }

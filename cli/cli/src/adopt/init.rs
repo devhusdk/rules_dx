@@ -687,7 +687,7 @@ mod tests {
         );
         assert_eq!(license_ids(&[], root, Some("linux_x86_64")), Ok(ids(&[])));
         let module = root.join("MODULE.bazel");
-        fs::create_dir(&module).expect("module folder");
+        fs::create_dir_all(&module).expect("module folder");
         let unreadable = license_ids(&[], root, Some("windows_x86_64")).expect_err("unreadable");
         assert!(unreadable.contains("MODULE.bazel"), "{unreadable}");
         fs::remove_dir(&module).expect("remove module folder");

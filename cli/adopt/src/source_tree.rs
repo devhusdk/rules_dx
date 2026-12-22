@@ -1,6 +1,6 @@
 use crate::dependency_sets::{self, DependencySetsError, Registry};
 use crate::families::detected_families;
-use alloc::collections::BTreeMap;
+use alloc::collections::{BTreeMap, BTreeSet};
 use alloc::sync::Arc;
 use core::fmt;
 use dx_generate::{SyncError, SyncReport};
@@ -205,6 +205,12 @@ impl SourceTree {
         listing
     }
 
+    pub(crate) fn tracked(&self) -> BTreeSet<String> {
+        self.run_ls_files(capture::git_isolated(&self.root), &["--cached"])
+            .map(|listed| paths(&listed).collect())
+            .unwrap_or_default()
+    }
+
     fn held(&self) -> MutexGuard<'_, Held> {
         self.held.lock().unwrap_or_else(PoisonError::into_inner)
     }
@@ -253,6 +259,10 @@ impl SourceTree {
         {
             let _ceiling = git.env("GIT_CEILING_DIRECTORIES", parent);
         }
+        self.run_ls_files(git, which)
+    }
+
+    fn run_ls_files(&self, mut git: Command, which: &[&str]) -> Option<Vec<u8>> {
         (self.configure)(&mut git);
         let out = capture::run_checked(
             git.args(["ls-files", "-z"]).args(which),

@@ -38,14 +38,16 @@ pub(crate) fn read_if_exists(root: &Path, rel: &str) -> Result<Option<String>, A
     if_exists(read_to_string(root.join(rel))).map_err(read_error(rel))
 }
 
-pub(crate) fn read_listed(root: &Path, rel: &str) -> Result<Option<String>, AdoptError> {
-    let path = root.join(rel);
-    match fs::read(&path) {
+pub(crate) fn listed_text(path: &Path) -> Result<Option<String>, IoError> {
+    match fs::read(path) {
         Err(_) if path.is_dir() => Ok(None),
         result => if_exists(result)
-            .map(|bytes| bytes.map(|text| String::from_utf8_lossy(&text).into_owned()))
-            .map_err(read_error(rel)),
+            .map(|bytes| bytes.map(|text| String::from_utf8_lossy(&text).into_owned())),
     }
+}
+
+pub(crate) fn read_listed(root: &Path, rel: &str) -> Result<Option<String>, AdoptError> {
+    listed_text(&root.join(rel)).map_err(read_error(rel))
 }
 
 fn is_one_line_dep(line: &str) -> bool {
@@ -247,7 +249,7 @@ mod tests {
         let dir = fixture(&[("text", "a\n")]);
         let root = dir.path();
         fs::write(root.join("latin1"), b"caf\xe9").expect("latin1");
-        fs::create_dir(root.join("folder")).expect("folder");
+        fs::create_dir_all(root.join("folder")).expect("folder");
         for (rel, want) in [
             ("text", Some("a\n")),
             ("absent", None),
@@ -281,7 +283,7 @@ mod tests {
         )
         .expect("latin1");
         let folder = fixture(&[]);
-        fs::create_dir(folder.path().join(MODULE_FILE)).expect("folder");
+        fs::create_dir_all(folder.path().join(MODULE_FILE)).expect("folder");
         for (name, plans_nothing) in PLANNERS {
             let run = |dir: &TempDir| plans_nothing(&SourceTree::changing(dir.path()));
             assert_eq!(run(&absent), Ok(true), "{name}");

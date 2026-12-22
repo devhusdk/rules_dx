@@ -16,7 +16,7 @@ mod results;
 #[cfg(test)]
 #[path = "quality_skip_notes_tests.rs"]
 mod quality_skip_notes_tests;
-use crate::check_build::{ScopeMemo, SharedChecks, SharedRead, UmbrellaChecks};
+use crate::check_build::{Notified, ScopeMemo, SharedChecks, SharedRead, UmbrellaChecks};
 use crate::quality_apply::{apply_collected_changes, project_status, terminal_on_disk};
 use crate::quality_emit::{EmitCounts, EmitInputs, emit_findings, not_applied_hint};
 use crate::quality_patch::render_diff_patch;
@@ -400,7 +400,7 @@ fn run_quality_request(
     effects: &mut PhaseEffects,
     umbrella: Option<&mut UmbrellaChecks>,
 ) -> i32 {
-    let mut alone = false;
+    let mut alone = Notified::default();
     let (mut shared, notified) = umbrella.map_or((None, &mut alone), UmbrellaChecks::split);
     let planned_reports = match plan_quality_reports(request, &mut env) {
         Ok(planned) => planned,
@@ -452,11 +452,15 @@ fn run_quality_request(
             return resolve_failed(request.common.output, env.out, env.err, &error);
         }
     };
-    if !bound.is_empty() && !*notified {
+    if !bound.is_empty() && !notified.bound_configs {
         if let Err(exit) = notify_bound_configs(request, &mut env, &bound) {
             return exit;
         }
-        *notified = true;
+        notified.bound_configs = true;
+    }
+    if let Err(exit) = notified.warn_unread(request.common.output, env.out, env.err, &marked.unread)
+    {
+        return exit;
     }
     let consumer = Some(Consumer {
         extensions: &marked.extensions,
@@ -713,6 +717,7 @@ fn run_quality_build(
 pub(crate) struct Marked {
     pub(crate) extensions: BTreeSet<String>,
     pub(crate) inert: Inert,
+    pub(crate) unread: BTreeMap<String, String>,
 }
 
 pub(crate) fn quality_marks(
@@ -730,10 +735,11 @@ pub(crate) fn quality_marks(
     let mut marks = marks.map_err(|error| ResolveError::Config {
         message: error.to_string(),
     })?;
-    marks.extend(widened.rule_kind_marks());
+    marks.found.extend(widened.rule_kind_marks());
     Ok(Marked {
-        extensions: marks,
+        extensions: marks.found,
         inert: widened.inert,
+        unread: marks.unread,
     })
 }
 

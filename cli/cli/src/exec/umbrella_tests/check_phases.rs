@@ -558,6 +558,44 @@ fn fix_applies_generate_mutation_after_clean_quality() {
     );
 }
 
+#[cfg(unix)]
+#[test]
+fn check_warns_once_about_an_untracked_file_it_may_not_read_and_carries_on() {
+    use std::os::unix::fs::PermissionsExt as _;
+    let harness = Harness::umbrella_clean("umbrella-unreadable-untracked");
+    dx_test_git::init_main(&harness.workspace, &harness.workspace);
+    let words = ["check", "//...", "--output=json"];
+    let (clean, before, _) = harness.run(&words);
+    harness.write_source("left.yaml", "kind: Pod\n");
+    let left = harness.workspace.join("left.yaml");
+    fs::set_permissions(&left, fs::Permissions::from_mode(0o000)).expect("chmod");
+    let (code, out, err) = harness.run(&words);
+    let kinds = |text: &str| -> Vec<String> {
+        json_events(text)
+            .iter()
+            .filter(|event| event["code"] != "unreadable_file")
+            .map(|event| event["event"].to_string())
+            .collect()
+    };
+    assert_eq!((code, kinds(&out)), (clean, kinds(&before)), "{out}{err}");
+    let events = json_events(&out);
+    let named: Vec<&Value> = events_of_kind(&events, "notice")
+        .into_iter()
+        .filter(|notice| notice["code"] == "unreadable_file")
+        .map(|notice| &notice["path"])
+        .collect();
+    let warned = stderr_diagnostics(&err)
+        .iter()
+        .filter(|(warning, _)| *warning == "unreadable_file")
+        .count();
+    if dx_test_scratch::running_as_root() {
+        assert_eq!((named.len(), warned), (0, 0), "{out}{err}");
+        return;
+    }
+    assert_eq!(named, ["left.yaml"], "{out}");
+    assert_eq!(warned, 1, "{err}");
+}
+
 #[test]
 fn check_without_a_scope_runs_every_test() {
     for scope in [&[][..], &["//..."]] {

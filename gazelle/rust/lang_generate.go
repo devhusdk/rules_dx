@@ -562,7 +562,7 @@ func (l *rustLang) emitBuildScript(args language.GenerateArgs, manifestPath stri
 	}
 	root := path.Join(args.Rel, manifest.build.path)
 	if common.Excluded(args.Config, root) {
-		if script := existingRule(args.File, scriptKind, manifest.build.path); script != nil {
+		if script := existingRuleForRoot(args.File, scriptKind, manifest.build.path); script != nil {
 			linkScript(result.Imports, script.Name())
 		}
 		return
@@ -1282,11 +1282,58 @@ func addImport(sets [2]map[string]bool, root string, test bool) {
 	sets[index][root] = true
 }
 
-func mergeStale(args language.GenerateArgs, files []string, edition string, held map[*rule.Rule]bool, result language.GenerateResult) language.GenerateResult {
-	desired := make(map[string]bool, len(result.Gen))
+func mergeStale(args language.GenerateArgs, files []string, edition string, rivals map[*rule.Rule]bool, result language.GenerateResult) language.GenerateResult {
+	if args.File == nil {
+		return result
+	}
+	desired := ruleKeys(result.Gen)
+	stays := remainingRules(args, files, edition, rivals, result.Gen, result.Gen)
+	missing, gone := absentSources(args)
+	for _, existing := range args.File.Rules {
+		if _, owned := rustKinds[existing.Kind()]; !owned || desired[ruleKey(existing)] {
+			continue
+		}
+		if stays(existing) {
+			if !lacksCrate(existing, missing) {
+				dropSources(existing, gone)
+			}
+			continue
+		}
+		result.Empty = append(result.Empty, rule.NewRule(existing.Kind(), existing.Name()))
+	}
+	return result
+}
+
+func ruleKey(r *rule.Rule) string { return r.Kind() + "\x00" + r.Name() }
+
+func ruleKeys(rules []*rule.Rule) map[string]bool {
+	keys := make(map[string]bool, len(rules))
+	for _, r := range rules {
+		keys[ruleKey(r)] = true
+	}
+	return keys
+}
+
+func absentSources(args language.GenerateArgs) (missing, gone func(src string) bool) {
+	mayBeOutput := common.MayBeOutput(args, rustKinds)
+	missing = func(src string) bool {
+		name, local := common.LocalSource(args.Rel, src)
+		return local && !common.Exists(args.Config, path.Join(args.Rel, name))
+	}
+	gone = func(src string) bool {
+		name, _ := common.LocalSource(args.Rel, src)
+		return name == src && missing(src) && !mayBeOutput(name)
+	}
+	return missing, gone
+}
+
+func remainingRules(args language.GenerateArgs, files []string, edition string, rivals map[*rule.Rule]bool, gen, settled []*rule.Rule) func(*rule.Rule) bool {
+	if args.File == nil {
+		return func(*rule.Rule) bool { return false }
+	}
+	desired := ruleKeys(settled)
 	claimed := make(map[string]bool)
-	for _, r := range result.Gen {
-		desired[r.Kind()+"\x00"+r.Name()] = true
+	for _, r := range gen {
 		for _, src := range r.AttrStrings("srcs") {
 			claimed[path.Join(args.Rel, src)] = true
 		}
@@ -1297,39 +1344,10 @@ func mergeStale(args language.GenerateArgs, files []string, edition string, held
 			unclaimed[name] = true
 		}
 	}
-	stale := staleRules(args, edition, desired, result.Gen, func(r *rule.Rule) bool {
-		if held[r] {
-			return true
-		}
-		for _, src := range r.AttrStrings("srcs") {
-			if unclaimed[path.Join(args.Rel, src)] {
-				return true
-			}
-		}
-		return false
-	})
-	result.Empty = append(result.Empty, stale.Empty...)
-	return result
-}
-
-func staleRules(args language.GenerateArgs, edition string, desired map[string]bool, gen []*rule.Rule, keep func(*rule.Rule) bool) language.GenerateResult {
-	var result language.GenerateResult
-	file := args.File
-	if file == nil {
-		return result
-	}
 	consumesGenerated := common.ConsumesGenerated(args)
-	mayBeOutput := common.MayBeOutput(args, rustKinds)
-	missing := func(src string) bool {
-		name, local := common.LocalSource(args.Rel, src)
-		return local && !common.Exists(args.Config, path.Join(args.Rel, name))
-	}
-	gone := func(src string) bool {
-		name, _ := common.LocalSource(args.Rel, src)
-		return name == src && missing(src) && !mayBeOutput(name)
-	}
-	byName := make(map[string]*rule.Rule, len(file.Rules))
-	for _, existing := range file.Rules {
+	missing, gone := absentSources(args)
+	byName := make(map[string]*rule.Rule, len(args.File.Rules))
+	for _, existing := range args.File.Rules {
 		byName[existing.Name()] = existing
 	}
 	handwritten := func(r *rule.Rule) bool {
@@ -1340,7 +1358,8 @@ func staleRules(args language.GenerateArgs, edition string, desired map[string]b
 		if existing.Kind() == corpusKind && !isGeneratedCorpusName(existing.Name()) {
 			return true
 		}
-		if common.HasComputedSources(existing) || keep(existing) || consumesGenerated(existing) {
+		if common.HasComputedSources(existing) || rivals[existing] || consumesGenerated(existing) ||
+			slices.ContainsFunc(existing.AttrStrings("srcs"), func(src string) bool { return unclaimed[path.Join(args.Rel, src)] }) {
 			return true
 		}
 		if existing.Kind() == corpusKind || lacksCrate(existing, gone) {
@@ -1358,26 +1377,13 @@ func staleRules(args language.GenerateArgs, edition string, desired map[string]b
 			if _, owned := rustKinds[target.Kind()]; !owned {
 				return true
 			}
-			if !desired[target.Kind()+"\x00"+target.Name()] {
+			if !desired[ruleKey(target)] {
 				return stays(target, seen)
 			}
 		}
 		return handwritten(existing)
 	}
-	for _, existing := range file.Rules {
-		if _, owned := rustKinds[existing.Kind()]; !owned || desired[existing.Kind()+"\x00"+existing.Name()] {
-			continue
-		}
-		if stays(existing, map[string]bool{}) {
-			if !lacksCrate(existing, missing) {
-				dropSources(existing, gone)
-			}
-			continue
-		}
-		empty := rule.NewRule(existing.Kind(), existing.Name())
-		result.Empty = append(result.Empty, empty)
-	}
-	return result
+	return func(existing *rule.Rule) bool { return stays(existing, map[string]bool{}) }
 }
 
 func lacksCrate(r *rule.Rule, absent func(src string) bool) bool {
@@ -1444,7 +1450,7 @@ func (t *targetImports) linkLib(lib *cargoTarget, name string) {
 	noteDeferred(t, lib.crate())
 }
 
-func existingRule(file *rule.File, kind, root string) *rule.Rule {
+func existingRuleForRoot(file *rule.File, kind, root string) *rule.Rule {
 	if file == nil {
 		return nil
 	}
@@ -1458,7 +1464,7 @@ func existingRule(file *rule.File, kind, root string) *rule.Rule {
 
 func existingDeps(args language.GenerateArgs, edition string, r *rule.Rule) bzl.Expr {
 	root := r.AttrString("crate_root")
-	existing := closestRule(args, edition, r, func(existing *rule.Rule) bool { return effectiveCrateRoot(existing) == root })
+	existing := closestRule(args, edition, r, func(existing *rule.Rule) bool { return hasCrateRoot(args.Rel, existing, root) })
 	if existing == nil {
 		return nil
 	}

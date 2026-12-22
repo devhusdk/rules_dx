@@ -117,19 +117,29 @@ func addIDLBindings(spec IDLSpec, args language.GenerateArgs, result language.Ge
 	return result
 }
 
+const QuotedString = `(?:"(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*')`
+
 var (
-	slashComments = regexp.MustCompile(`(?s)/\*.*?\*/|//[^\n]*`)
-	hashComments  = regexp.MustCompile(`(?s)/\*.*?\*/|//[^\n]*|#[^\n]*`)
+	slashComments = regexp.MustCompile(QuotedString + `|(?s:/\*.*?\*/)|//[^\n]*`)
+	hashComments  = regexp.MustCompile(QuotedString + `|(?s:/\*.*?\*/)|//[^\n]*|#[^\n]*`)
 )
 
-func ParseIDLStatements(content []byte, statement *regexp.Regexp, hash bool) []string {
+func StripIDLComments(content []byte, hash bool) []byte {
 	comments := slashComments
 	if hash {
 		comments = hashComments
 	}
-	text := comments.ReplaceAll(content, nil)
+	return comments.ReplaceAllFunc(content, func(m []byte) []byte {
+		if m[0] == '"' || m[0] == '\'' {
+			return m
+		}
+		return []byte(" ")
+	})
+}
+
+func ParseIDLStatements(content []byte, statement *regexp.Regexp, hash bool) []string {
 	set := make(map[string]bool)
-	for _, m := range statement.FindAllSubmatch(text, -1) {
+	for _, m := range statement.FindAllSubmatch(StripIDLComments(content, hash), -1) {
 		for _, group := range m[1:] {
 			if len(group) > 0 {
 				set[string(group)] = true

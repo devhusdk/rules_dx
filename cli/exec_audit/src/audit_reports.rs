@@ -2,14 +2,14 @@ use crate::audit_cyclonedx;
 use crate::audit_families::FamilyRun;
 use crate::audit_spdx;
 use alloc::collections::BTreeMap;
+use dx_audit::AuditFamily;
 use dx_audit::outcome::AuditReport;
 use dx_audit::outcome::FamilyStatus;
 use dx_error::DxError;
 use dx_error::code::ErrorCode;
+use dx_error::notice::NoticeCode;
 use dx_exec_core::common;
-use dx_exec_core::common::CODE_AUDIT_ACCEPTED;
 use dx_exec_core::common::ReportWriteError;
-use dx_exec_core::common::audit_clean_code;
 use dx_exec_core::common::check_stdout_write;
 use dx_exec_core::common::emit_built;
 use dx_exec_core::common::emit_event;
@@ -101,7 +101,7 @@ pub(crate) fn report_accepted(
         for line in lines {
             let notice = notice_event(&NoticeEvent {
                 related_command: Some(invocation.command.name().to_owned()),
-                ..NoticeEvent::info(CODE_AUDIT_ACCEPTED, line)
+                ..NoticeEvent::info(NoticeCode::AuditAccepted, line)
             });
             if let Err(exit) = emit_built(out, notice) {
                 return exit;
@@ -299,6 +299,15 @@ fn write_failed_family(err: &mut dyn Write, code: ErrorCode, family_name: &str, 
         );
     }
     report_next(err, code);
+}
+
+#[inline]
+#[must_use]
+pub const fn audit_clean_code(family: AuditFamily) -> NoticeCode {
+    match family {
+        AuditFamily::Security => NoticeCode::AuditSecurityClean,
+        AuditFamily::License => NoticeCode::AuditLicenseClean,
+    }
 }
 
 pub(crate) fn json_summary(

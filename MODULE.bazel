@@ -657,6 +657,7 @@ single_version_override(
     patches = [
         "//patches/rules_android:bundle_keystore_properties.patch",
         "//patches/rules_android:create_system_jar_extract.patch",
+        "//patches/rules_android:dex_forwarded_deps.patch",
         "//patches/rules_android:java8_dex_runfiles.patch",
         "//patches/rules_android:jvm_no_initial_heap.patch",
         "//patches/rules_android:public_bzl_library.patch",
@@ -2638,6 +2639,7 @@ use_repo(
     "dx_ocaml_toolchains__linux_arm64",
     "dx_ocaml_toolchains__linux_x86_64",
     "dx_ocaml_toolchains__macos_arm64",
+    "dx_ocaml_tools_duniverse",
 )
 
 opam_dev = use_extension("//ocaml:extensions.bzl", "opam", dev_dependency = True)
@@ -2656,7 +2658,7 @@ opam_dev.lock(
 )
 use_repo(opam_dev, "ocaml_app", "ocaml_fuzz")
 
-register_toolchains("@dx_toolchains//ocaml:all")
+register_toolchains("//toolchains/ocaml:all")
 
 fortran = use_extension("//fortran:extensions.bzl", "fortran")
 use_repo(fortran, "dx_fortran_flang_rt")
@@ -2836,9 +2838,9 @@ single_version_override(
         "//patches/rules_oci:windows_wrappers.patch",
         "//patches/rules_oci:windows_shell_runfiles.patch",
         "//patches/rules_oci:windows_exec_copy.patch",
-        "//patches/rules_oci:windows_wrapper_args.patch",
         "//patches/rules_oci:windows_push.patch",
         "//patches/rules_oci:windows_load.patch",
+        "//patches/rules_oci:windows_script_command.patch",
     ],
     version = "2.3.5",
 )
@@ -3012,7 +3014,10 @@ bazel_dep(name = "aspect_rules_ts", version = "3.10.1")
 single_version_override(
     module_name = "aspect_rules_ts",
     patch_strip = 1,
-    patches = ["//patches/aspect_rules_ts:exec_platform_os.patch"],
+    patches = [
+        "//patches/aspect_rules_ts:exec_platform_os.patch",
+        "//patches/aspect_rules_ts:validator_options_file.patch",
+    ],
     version = "3.10.1",
 )
 
@@ -3922,7 +3927,6 @@ use_repo(
     "dx_mdbook_macos_x86_64",
     "dx_mdbook_windows_x86_64",
     "dx_nixfmt_linux_x86_64",
-    "dx_ocaml_tools_duniverse",
     "dx_opa_linux_arm64",
     "dx_opa_linux_x86_64",
     "dx_opa_macos_arm64",

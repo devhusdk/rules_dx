@@ -16,6 +16,7 @@ load(
     "cell_repository_name",
     "closure_libraries",
     "hub_targets",
+    "qt_cell",
     "runtime_url_for",
     "target_module",
     "url_for",
@@ -523,6 +524,59 @@ def _build_checks():
         expect_true("closure links libgcc_s", "lib/libgcc_s.so.1" in build_targets(base)["closure"].kwargs["srcs"]),
     ]
 
+_REQUIRED = "@required_module//:BUILD.bazel"
+
+def _module_fake(cell, module):
+    calls = []
+    present = {}
+
+    def path(p):
+        if p == _REQUIRED:
+            calls.append("wait for the required module")
+            return struct(dirname = struct(get_child = lambda child: struct(exists = child == "lib")))
+        return struct(exists = p in present or p.startswith("_extract/"), realpath = p)
+
+    def execute(command):
+        calls.append("unpack " + command[-1].rpartition("/")[2])
+        return struct(return_code = 0)
+
+    return struct(
+        attr = struct(
+            cell = cell,
+            entry = json.encode({"layout": CELLS[cell].layout.os, "spec": cell_spec(CELLS[cell])}),
+            mirror = "",
+            module = module,
+            prefix = cell_repository_name(cell),
+            requires = [_REQUIRED],
+            seven_zip = json.encode({"linux_x86_64": {"archive": "7z.tar.xz", "binary": "7zzs", "sha256": "0" * 64, "url": "https://example.com/7z.tar.xz"}}),
+        ),
+        calls = calls,
+        copy = lambda _source, target, **_options: calls.append("copy " + target),
+        delete = lambda _path: None,
+        download = lambda **_options: struct(wait = lambda: None),
+        download_and_extract = lambda **options: calls.append("fetch " + options["url"]),
+        execute = execute,
+        file = lambda *_content, **_options: None,
+        name = "fake",
+        os = struct(arch = "amd64", name = "linux"),
+        path = path,
+        read = lambda _path: json.encode({"version": QT_VERSION}),
+        rename = lambda _source, target: present.update({target: True}),
+        repo_metadata = lambda reproducible: reproducible,
+    )
+
+def _module_checks():
+    ctx = _module_fake("linux_x86_64", "qttools")
+    qt_cell(ctx)
+    return [
+        expect_equal("a module fetches the 7-Zip its attribute names and unpacks its own archive before it waits for the module it requires", ctx.calls, [
+            "fetch https://example.com/7z.tar.xz",
+            "unpack " + CELLS["linux_x86_64"].archives["qttools"].archive,
+            "wait for the required module",
+            "copy lib",
+        ]),
+    ]
+
 _CUSTOM = [str(Label(constraint)) for constraint in ["@platforms//os:linux", "@platforms//cpu:x86_64", "//qt/private/toolchain:custom"]]
 
 def _spec(cell = "linux_x86_64"):
@@ -654,4 +708,4 @@ def _consumer_checks():
         expect_equal("a new consumer cell joins the qualified cells", active, ["custom_x86_64", "linux_arm64", "linux_x86_64", "macos_arm64", "windows_arm64", "windows_x86_64"]),
     ]
 
-qt_metadata_tests = load_tests(_pin_checks, _seam_checks, _url_checks, _request_checks, _build_checks, _hardening_checks, _consumer_checks)
+qt_metadata_tests = load_tests(_pin_checks, _seam_checks, _url_checks, _request_checks, _build_checks, _module_checks, _hardening_checks, _consumer_checks)

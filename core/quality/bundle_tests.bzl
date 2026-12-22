@@ -226,12 +226,12 @@ _unclassified_test = target_test(_classified_impl(False), extra_target_under_tes
 def bundle_analysis_tests(name):
     """Instantiates the bundle tests; the bundle and its separate members must match one shared expectation."""
     target = "//core/quality/testdata:fixture_real_mixed"
-    _separate_format_test(name = name + "_separate_format", target_under_test = target)
-    _bundle_format_test(name = name + "_bundle_format", target_under_test = target)
-    _separate_lint_test(name = name + "_separate_lint", target_under_test = target)
-    _bundle_lint_test(name = name + "_bundle_lint", target_under_test = target)
-    _one_producer_test(name = name + "_one_producer_zig", target_under_test = "//zig/tests/fixtures/hello:greet")
-    _one_producer_test(name = name + "_one_producer_mixed", target_under_test = target, exec_batched = True)
-    _classified_test(name = name + "_classifies_admitted", target_under_test = target)
-    _unclassified_test(name = name + "_skips_inert", target_under_test = "//core/quality/testdata:plain")
+    _separate_format_test(name = name + "_separate_format", size = "small", target_under_test = target)
+    _bundle_format_test(name = name + "_bundle_format", size = "small", target_under_test = target)
+    _separate_lint_test(name = name + "_separate_lint", size = "small", target_under_test = target)
+    _bundle_lint_test(name = name + "_bundle_lint", size = "small", target_under_test = target)
+    _one_producer_test(name = name + "_one_producer_zig", size = "small", target_under_test = "//zig/tests/fixtures/hello:greet")
+    _one_producer_test(name = name + "_one_producer_mixed", size = "small", target_under_test = target, exec_batched = True)
+    _classified_test(name = name + "_classifies_admitted", size = "small", target_under_test = target)
+    _unclassified_test(name = name + "_skips_inert", size = "small", target_under_test = "//core/quality/testdata:plain")
     native.test_suite(name = name, tests = [name + "_separate_format", name + "_bundle_format", name + "_separate_lint", name + "_bundle_lint", name + "_one_producer_zig", name + "_one_producer_mixed", name + "_classifies_admitted", name + "_skips_inert"])

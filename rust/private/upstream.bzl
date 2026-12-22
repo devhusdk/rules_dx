@@ -1,7 +1,7 @@
 """Rust upstream rules that pick the C++ runtime and MSVC CRT of their Rust subtree themselves."""
 
 load("@rules_rust//rust/private:rust.bzl", _rust_binary = "rust_binary", _rust_binary_without_process_wrapper = "rust_binary_without_process_wrapper", _rust_cdylib_library = "rust_cdylib_library", _rust_test = "rust_test")
-load("//core:msvc_crt.bzl", "MSVC_CRT_FROM_RUST", "msvc_coverage_copts", "msvc_crt_static_settings")
+load("//core:msvc_crt.bzl", "MSVC_CRT_FROM_RUST", "msvc_coverage_copts", "msvc_crt_reset_settings", "msvc_crt_static_settings")
 load("//core:no_coverage.bzl", "COVERAGE_SETTINGS")
 load("//core:platform.bzl", "msvc_crt_static_flag")
 
@@ -45,15 +45,25 @@ RUST_LIBSTDCXX_ATTRS = {
     "crt_static": attr.bool(doc = "Whether the target's own rustc_flags set +crt-static."),
 }
 
+def _linked_crate_transition_impl(settings, attr):
+    out = msvc_crt_reset_settings(settings["//command_line_option:features"], settings[MSVC_CRT_FROM_RUST])
+    return cpp_runtime_settings(settings | out, attr, settings[_COVERAGE])
+
+_linked_crate_transition = transition(
+    implementation = _linked_crate_transition_impl,
+    inputs = CRT_INPUTS,
+    outputs = CRT_OUTPUTS,
+)
+
 def _super_impl(ctx):
     return ctx.super()
 
 def _linking(parent):
-    """Returns parent with cpp_runtime_transition, so a linked crate built without its forwarder links one CRT."""
+    """Returns parent with a transition that links the CRT of the crate's own flags, also below a target with another CRT."""
     return rule(
         implementation = _super_impl,
         parent = parent,
-        cfg = cpp_runtime_transition,
+        cfg = _linked_crate_transition,
         attrs = RUST_LIBSTDCXX_ATTRS,
     )
 

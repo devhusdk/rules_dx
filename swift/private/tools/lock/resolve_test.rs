@@ -131,26 +131,37 @@ let package = Package(
         );
     }
 
+    fn refused_dependency(url: &str, requirement: &serde_json::Value) -> String {
+        let dumped = serde_json::json!({"dependencies": [{"sourceControl": [{
+            "location": {"remote": [{"urlString": url}]},
+            "requirement": requirement,
+        }]}]});
+        let manifest = MANIFEST.replace("https://github.com/example/mini", url);
+        swift_lock::exact_dependencies("Package.swift", &manifest, &dumped)
+            .expect_err("refused")
+            .to_string()
+    }
+
     #[test]
     fn a_range_requirement_fails_with_its_manifest_line() {
-        let dir = bare(&MANIFEST.replace("exact: \"1.0.0\"", "from: \"1.0.0\""));
-        let error = lock(dir.path(), &Archives(RefCell::default())).expect_err("refused");
+        let error = refused_dependency(
+            "https://github.com/example/mini",
+            &serde_json::json!({"range": [{"lowerBound": "1.0.0", "upperBound": "2.0.0"}]}),
+        );
         assert!(
-            error
-                .to_string()
-                .contains("Package.swift:7: https://github.com/example/mini is not an exact"),
+            error.contains("Package.swift:7: https://github.com/example/mini is not an exact"),
             "{error}"
         );
     }
 
     #[test]
     fn a_dependency_outside_github_fails_with_its_manifest_line() {
-        let dir = bare(&MANIFEST.replace("github.com", "gitlab.com"));
-        let error = lock(dir.path(), &Archives(RefCell::default())).expect_err("refused");
+        let error = refused_dependency(
+            "https://gitlab.com/example/mini",
+            &serde_json::json!({"exact": ["1.0.0"]}),
+        );
         assert!(
-            error
-                .to_string()
-                .contains("Package.swift:7: https://gitlab.com/example/mini is not on github.com"),
+            error.contains("Package.swift:7: https://gitlab.com/example/mini is not on github.com"),
             "{error}"
         );
     }
@@ -158,11 +169,9 @@ let package = Package(
     #[test]
     fn an_unchanged_pin_is_kept_without_a_download() {
         let dir = set("https://github.com/example/mini");
-        assert_eq!(
-            lock(dir.path(), &Archives(RefCell::default())),
-            Ok(Outcome::Written)
-        );
         let hub = dx_families::hub("swiftpm").expect("swiftpm is registered");
+        let locked = fs::read(dx_testing::env_file("GOLDEN")).expect("golden");
+        fs::write(dir.path().join(hub.lock.as_deref().expect("lock")), locked).expect("lock");
         fs::write(dir.path().join(&hub.manifest), format!("{MANIFEST}\n")).expect("manifest");
         let archives = Archives(RefCell::default());
         assert_eq!(lock(dir.path(), &archives), Ok(Outcome::Written));

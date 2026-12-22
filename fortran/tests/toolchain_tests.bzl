@@ -1,10 +1,10 @@
 """Fortran toolchain pin and acquisition tests."""
 
 load("@rules_fortran//fortran/private:providers.bzl", "FortranToolchainInfo")
-load("//core/testing:defs.bzl", "expect_contains", "expect_equal", "expect_true", "load_tests")
+load("//core/testing:defs.bzl", "expect_contains", "expect_equal", "load_tests")
 load("//fortran/private/lock:hub.bzl", fpm_build_file = "build_file")
-load("//fortran/private/toolchain:pins.bzl", "FLANG_RT", "FLANG_VERSION")
-load("//fortran/private/toolchain:repos.bzl", "FLANG_RT_TREES", "flang_major", "flang_rt_build")
+load("//fortran/private/toolchain:pins.bzl", "FLANG", "FLANG_RT", "FLANG_VERSION")
+load("//fortran/private/toolchain:repos.bzl", "flang_major", "flang_rt_build")
 load("//fortran/private/toolchain:toolchain.bzl", "deployment_flags", "toolchain_fields")
 
 visibility("private")
@@ -16,7 +16,7 @@ def _checks():
         expect_contains("fpm packages glob one pattern per Fortran extension", fpm_build_file({"name": "app"}), '"src/**/*." + ext for ext in FORTRAN_EXTENSIONS'),
         expect_contains("flang-rt prefix names the flang version", FLANG_RT["strip_prefix"], FLANG_VERSION),
         expect_equal("flang-rt major matches flang", flang_major(FLANG_RT["strip_prefix"].split("-")[-1]), flang_major(FLANG_VERSION)),
-        expect_true("flang-rt sources are extracted", "flang-rt" in FLANG_RT_TREES),
+        expect_equal("the Flang headers come from the flang-rt release", FLANG["version"], FLANG_RT["version"]),
         expect_equal("flang-rt build uses the hub flang", flang_rt_build("$(execpath {flang}) {compiler_files}", "hub"), "$(execpath @hub//:flang) @hub//:compiler_files"),
         expect_equal("the compiler doubles as the unused linker", fields["linker"], "flang"),
         expect_equal("the runtime is the flang-rt CcInfo", fields["runtime_ccinfo"], "rt"),

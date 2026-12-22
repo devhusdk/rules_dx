@@ -1,0 +1,25 @@
+-- powershell/mixed/Hello.psd1 --
+@{
+    RootModule        = 'Hello.psm1'
+    ModuleVersion     = '0.1.0'
+    # RequiredModules = @('Commented')
+    RequiredModules   = @(
+        'PSReadLine',
+        @{ ModuleName = 'Pester'; ModuleVersion = '5.0.0' },
+        @{ ModuleName = 'PSScriptAnalyzer'; RequiredVersion = '1.21.0' }
+    )
+}
+-- powershell/mixed/powershell.lock.json --
+{"packages": [
+  {"name": "PSReadLine", "version": "2.3.4"},
+  {"name": "Pester", "version": "5.5.0"},
+  {"name": "PSScriptAnalyzer", "version": "1.21.0"},
+  {"name": "Known", "version": "1.0.0"}
+]}
+-- powershell/mixed/src/Hello.psm1 --
+using module Pester
+Import-Module -Name Known
+
+function Get-Hello { 'hello' }
+-- powershell/mixed/src/Run.ps1 --
+Import-Module PSScriptAnalyzer

@@ -52,6 +52,7 @@ go_test(
     ],
     embed = [":haskell"],
     deps = [
+        "//gazelle/common/treetest",
         "@gazelle//config",
         "@gazelle//language",
         "@gazelle//v2/rule",

@@ -6,9 +6,18 @@ use serde_json::Value;
 
 use crate::{DepInfo, DepcheckError, LockVersions};
 
-pub(crate) fn lock_packages(path: &Path) -> Result<Vec<(String, Option<String>)>, DepcheckError> {
+pub(crate) fn manifest_json(path: &Path) -> Result<Value, DepcheckError> {
+    let text = fs::read_to_string(path).map_err(DepcheckError::ManifestIo)?;
+    serde_json::from_str(&text).map_err(DepcheckError::ManifestJson)
+}
+
+pub(crate) fn lock_json(path: &Path) -> Result<Value, DepcheckError> {
     let text = fs::read_to_string(path).map_err(DepcheckError::LockIo)?;
-    let data: Value = serde_json::from_str(&text).map_err(DepcheckError::LockJson)?;
+    serde_json::from_str(&text).map_err(DepcheckError::LockJson)
+}
+
+pub(crate) fn lock_packages(path: &Path) -> Result<Vec<(String, Option<String>)>, DepcheckError> {
+    let data = lock_json(path)?;
     Ok(data
         .get("packages")
         .and_then(Value::as_array)
@@ -23,6 +32,44 @@ pub(crate) fn lock_packages(path: &Path) -> Result<Vec<(String, Option<String>)>
             Some((name, version))
         })
         .collect())
+}
+
+pub(crate) fn locked_versions(path: &Path) -> Result<BTreeMap<String, String>, DepcheckError> {
+    Ok(lock_packages(path)?
+        .into_iter()
+        .filter_map(|(name, version)| Some((name, version?)))
+        .collect())
+}
+
+pub(crate) fn locked_versions_or_zero(
+    path: &Path,
+) -> Result<BTreeMap<String, String>, DepcheckError> {
+    Ok(lock_packages(path)?
+        .into_iter()
+        .map(|(name, version)| {
+            (
+                normalize_lower(&name),
+                version.unwrap_or_else(|| "0".to_owned()),
+            )
+        })
+        .collect())
+}
+
+pub(crate) fn keyed_strings(
+    data: &Value,
+    table: &str,
+    field: &str,
+    normalize: fn(&str) -> String,
+) -> BTreeMap<String, String> {
+    data.get(table)
+        .and_then(Value::as_object)
+        .into_iter()
+        .flatten()
+        .map(|(name, entry)| {
+            let text = entry.get(field).and_then(Value::as_str).unwrap_or("");
+            (normalize(name), text.to_owned())
+        })
+        .collect()
 }
 
 #[inline]

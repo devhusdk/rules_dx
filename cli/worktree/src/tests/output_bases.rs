@@ -2,6 +2,7 @@ use crate::host::Server;
 use crate::ops;
 use crate::pool::Pool;
 use alloc::sync::Arc;
+use core::sync::atomic::Ordering;
 use dx_os_sys::fs::lock_output_base;
 use std::path::Path;
 use std::sync::Mutex;
@@ -23,6 +24,7 @@ enum Cleanup {
 enum Late {
     Client,
     Container,
+    HiddenServer,
     Server,
 }
 
@@ -82,6 +84,8 @@ fn a_base_taken_during_the_cleanup_stays(cleanup: Cleanup, late: Late) {
     };
     let idle = orphan_base(&host, &roots, "a", &workspace);
     let taken = orphan_base(&host, &roots, "b", &workspace);
+    host.contained
+        .store(matches!(late, Late::HiddenServer), Ordering::SeqCst);
     let client = Arc::new(Mutex::new(None));
     let servers = Arc::clone(&host.servers);
     let occupied = Arc::clone(&host.occupied);
@@ -94,6 +98,7 @@ fn a_base_taken_during_the_cleanup_stays(cleanup: Cleanup, late: Late) {
             *holder.lock().expect("client") = lock;
         }
         Late::Container => occupied.lock().expect("occupied").push(base),
+        Late::HiddenServer => name_a_server(&base),
         Late::Server => servers.lock().expect("servers").push(Server {
             pid: 71,
             rss_bytes: 0,
@@ -124,8 +129,39 @@ fn no_cleanup_touches_a_base_that_a_client_or_server_takes_meanwhile() {
         Cleanup::Release,
         Cleanup::Sweep,
     ] {
-        for late in [Late::Client, Late::Container, Late::Server] {
+        for late in [
+            Late::Client,
+            Late::Container,
+            Late::HiddenServer,
+            Late::Server,
+        ] {
             a_base_taken_during_the_cleanup_stays(cleanup, late);
         }
+    }
+}
+
+#[test]
+fn the_base_of_a_crashed_server_goes_only_where_dx_sees_the_host() {
+    for (contained, crashed, goes) in [
+        (false, true, true),
+        (true, true, false),
+        (true, false, true),
+    ] {
+        let fixture = Fixture::new();
+        let pool = fixture.pool();
+        let host = FakeHost::new();
+        host.contained.store(contained, Ordering::SeqCst);
+        let roots = fixture.cache.join("bazel-root");
+        host.roots.lock().expect("roots").push(roots.clone());
+        let base = orphan_base(&host, &roots, "a", &fixture.cache.join("gone"));
+        if crashed {
+            name_a_server(&base);
+        }
+        let _pruned = ops::prune(&pool, &host, true, false, None).expect("prune");
+        assert_eq!(
+            emptied(&base),
+            goes,
+            "contained: {contained}, crashed: {crashed}"
+        );
     }
 }

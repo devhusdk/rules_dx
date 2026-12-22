@@ -201,7 +201,11 @@ do not count, and for `add` the shells that started it do not either.
 - When dx cannot read the process list, it treats the holder as alive.
 - When `/proc` is mounted with `hidepid`, dx does not see the hidden processes and cannot warn you.
 - From inside a container or sandbox, dx cannot see the host's processes, so it releases and
-  deletes nothing.
+  deletes no slot of another holder.
+- From inside a container or sandbox, dx keeps every output base whose Bazel server still runs or was
+  killed. To delete the base of a killed server, run `dx worktree prune --apply` on the host.
+- From inside a container or sandbox, a workspace that is not mounted there counts as gone. A cleanup
+  there empties its output base when no Bazel server runs on it and it was unused for a day.
 
 ## Files copied into a slot
 

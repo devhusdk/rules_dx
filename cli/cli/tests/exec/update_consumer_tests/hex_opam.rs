@@ -11,7 +11,7 @@ const HEX_MODULE: &str = "hex = use_extension(\"//elixir:extensions.bzl\", \"hex
 const OPAM_MODULE: &str = "opam = use_extension(\"//ocaml:extensions.bzl\", \"opam\")\nopam.lock(name = \"ocaml_app\", lock = \"//ocaml/app:opam.lock.json\")\n";
 const OPAM_FILE: &str = "opam-version: \"2.0\"\ndepends: [\n  \"astring\" {>= \"0.8.5\"}\n  \"ocaml\" {>= \"5.5\"}\n]\n";
 
-fn hex_harness(name: &str) -> Harness {
+pub(super) fn hex_harness(name: &str) -> Harness {
     let harness = consumer_harness(name, HEX_MODULE, false);
     harness.write_source("third_party/elixir/mix.exs", "defmodule App do\nend\n");
     harness.write_source("third_party/elixir/mix.lock", "%{}\n");
@@ -59,7 +59,7 @@ fn consumer_hex_check_reports_drift_and_apply_writes_mix_lock_then_the_hub_lock(
     assert!(mix < hub, "{launches:?}");
 }
 
-fn opam_harness(name: &str) -> Harness {
+pub(super) fn opam_harness(name: &str) -> Harness {
     let harness = consumer_harness(name, OPAM_MODULE, false);
     harness.write_source("ocaml/app/ocaml_app.opam", OPAM_FILE);
     harness.write_source(

@@ -156,8 +156,8 @@ dx docs //lib:site
 
 These libraries in scope get a shard automatically when they have none:
 
-- Rust, Go, Python, C, C++, CUDA, Fortran, Java, Kotlin, Scala, D, Haskell, Swift, Zig, Dart, Perl and PHP libraries.
-- C# libraries with `nullable = "disable"`, and F# libraries with `generate_documentation_file = True`. Others are skipped.
+- Rust, Go, Python, C, C++, CUDA, C#, Fortran, Java, Kotlin, Scala, D, Haskell, Swift, Zig, Dart, Perl and PHP libraries.
+- F# libraries with `generate_documentation_file = True`. Others are skipped.
 - A `javascript_library` of `.js`, `.mjs`, `.cjs` or `.jsx` files, when exactly one target in its direct `deps` gives a `tsconfig.json` with `allowJs` from the same package.
 - A `vue_library`, `svelte_library`, `astro_library` or `mdx_library`, when exactly one target in its direct `deps` gives a `tsconfig.json` from the same package.
 - An `elixir_app` or `erlang_app` that lists its sources in `srcs`.
@@ -167,7 +167,7 @@ These libraries in scope get a shard automatically when they have none:
 ### Language notes
 
 - Elixir and Erlang: only `@doc` and `%% @doc` text is read. Elixir modules marked `@moduledoc false`, functions marked `@doc false`, and Erlang functions that are not exported are skipped. Windows execution platforms get no Elixir or Erlang API docs.
-- C, C++ and CUDA: shards document the public `hdrs` of a `cc_library` or `cuda_library` with the pinned Doxygen. Linux arm64 and Windows arm64 hosts get no C, C++ or CUDA API docs.
+- C, C++ and CUDA: shards document the public `hdrs` of a `cc_library` or `cuda_library` with the pinned Doxygen. The [support matrix](https://devhusdk.github.io/rules_dx/docs/support-matrix.html) lists the hosts that get none, and why.
 - Protobuf: a message becomes a class, a field a field, an enum and its values an enum and its variants, a service an interface, and an rpc a method. The comment above an item, or after it on the same line, is its doc text. A `map<K, V>` field shows as a map. Streaming rpcs say `stream`.
 - Avro: the `doc` attribute of the schemas is the doc text. A record becomes a class, a field a field, an enum an enum and its symbols variants, a fixed type a type alias, and a protocol message a method. Ids start with the schema namespace. `.avdl` files work too. Enum symbols carry no doc, so they are marked incomplete.
 

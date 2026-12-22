@@ -28,12 +28,23 @@ When the build is for none of the listed platforms, the target builds for the fi
 | `ios` | `ios_arm64` |
 | `linux` | `linux_x86_64` |
 | `macos` | `macos_arm64` |
+| `wasip1` | `wasip1_wasm32` |
 | `web` | `web_wasm32` |
 | `windows` | `windows_x86_64` |
 
 The [support matrix](https://devhusdk.github.io/rules_dx/docs/support-matrix.html) lists the names, and the hosts that can't build for them.
 
 On Linux, `dx` runs only on distributions that use glibc. It does not run on musl distributions such as Alpine.
+
+## Build for every listed platform
+
+`dx build` builds a target for one platform. In CI, build each target for every platform it lists:
+
+```sh
+dx build --all-platforms //...
+```
+
+[`dx build`](../docs/cli/commands/build-test-coverage.md#platforms) lists what it does with failures and skipped targets.
 
 ## Pick values per platform
 

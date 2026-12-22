@@ -5,6 +5,11 @@ load("//tools/visibility:visibility.bzl", "VIS_TOOLS")
 
 package(default_visibility = VIS_TOOLS)
 
+filegroup(
+    name = "scripts",
+    srcs = glob(["*.sh"]),
+)
+
 rust_test(
     name = "maintenance_scripts_test",
     size = "small",

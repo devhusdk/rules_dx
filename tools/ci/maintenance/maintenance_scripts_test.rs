@@ -52,7 +52,7 @@ mod tests {
                 .run_output()
                 .unwrap_or_else(|error| panic!("run {script}: {error}"));
             dx_testing::assert_success(&done);
-            dx_testing::text(&done.stdout)
+            dx_testing::exit_codes::stdout(&done)
         }
 
         fn unblock(&self) -> String {

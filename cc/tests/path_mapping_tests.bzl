@@ -309,7 +309,7 @@ def dependency_files_test(name, runtimes, size = "small", platform = None, targe
         },
         target_compatible_with = target_compatible_with + clang_compiles,
         deps = ["@dx_quality_pypi//pytest"],
-        **kwargs
+        **kwargs,
     )
 
 def path_mapping_tests(name, runtimes, consumer, size = "small"):

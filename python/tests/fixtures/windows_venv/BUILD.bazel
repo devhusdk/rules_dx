@@ -3,12 +3,12 @@ load("//python:defs.bzl", "python_binary", "python_library", "python_test")
 
 # gazelle:resolve python first_party //python/tests/fixtures/windows_venv:first_party
 
-_WINDOWS = ["@platforms//os:windows"]
-
 package(
     default_testonly = True,
     default_visibility = ["//:__subpackages__"],
 )
+
+_WINDOWS = ["@platforms//os:windows"]
 
 python_library(
     name = "first_party",

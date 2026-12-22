@@ -29,7 +29,7 @@ def _declare(rule, name, artifact, kind, mirror, license_error, **kwargs):
         license_error = license_error,
         sha256 = artifact.sha256,
         url = url,
-        **kwargs
+        **kwargs,
     )
 
 def _declare_app_sdk(request, license_error):

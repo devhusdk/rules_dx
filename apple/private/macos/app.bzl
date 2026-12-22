@@ -336,5 +336,5 @@ def apple_macos_app(
         testonly = testonly,
         target_compatible_with = MACOS_COMPATIBLE_WITH + APPLE_BUILD_HOST,
         visibility = visibility,
-        **platforms_kwargs(macos_target(platform_names(platforms)))
+        **platforms_kwargs(macos_target(platform_names(platforms))),
     )

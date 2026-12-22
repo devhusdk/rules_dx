@@ -53,7 +53,7 @@ def swift_cross_runtime_test(name, exec_cpu, target_cpu, **kwargs):
         target_root = Label("@dx_swift_linux_%s//:files" % target_cpu).repo_root,
         target_compatible_with = ["@platforms//os:linux", "@platforms//cpu:" + target_cpu] + cross_tests_compatible_with(runner = target_cell),
         target_under_test = "@dx_swift_toolchain_impl//:swift_toolchain_" + swift_toolchain_pair(exec_cell, target_cell),
-        **kwargs
+        **kwargs,
     )
 
 def _tool_inputs_impl(ctx):
@@ -90,7 +90,7 @@ def swift_tool_inputs_test(name, cpu, target_under_test, size = "small", **kwarg
         root = Label("@dx_swift_linux_%s//:files" % cpu).repo_root,
         target_compatible_with = ["@platforms//os:linux", "@platforms//cpu:" + cpu],
         target_under_test = target_under_test,
-        **kwargs
+        **kwargs,
     )
 
 _AARCH64_ROOT = Label("@dx_swift_linux_aarch64//:files").repo_root
@@ -116,7 +116,7 @@ def swift_target_inputs_test(name, target_under_test, **kwargs):
         size = "small",
         target_compatible_with = ["@platforms//os:linux", "@platforms//cpu:x86_64"] + cross_tests_compatible_with(),
         target_under_test = target_under_test,
-        **kwargs
+        **kwargs,
     )
 
 def _windows_stub_targets(cpu):

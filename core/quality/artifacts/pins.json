@@ -1,7 +1,7 @@
 {
   "tools": {
     "buildifier": {
-      "version": "10.2.0",
+      "version": "10.3.0",
       "release_page": "https://github.com/bazel-contrib/buildtools/releases/tag/v{version}",
       "licenses": [
         {

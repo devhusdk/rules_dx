@@ -42,7 +42,7 @@ def apple_cell_config_test(name, target_under_test, shared, **kwargs):
             shared = [str(native.package_relative_label(label)) for label in shared],
             target_under_test = target_under_test,
             target_compatible_with = ["@platforms//os:macos"],
-            **kwargs
+            **kwargs,
         )
         tests.append(":" + name + "_" + compiler)
     native.test_suite(name = name, tests = tests, tags = kwargs.get("tags", []))

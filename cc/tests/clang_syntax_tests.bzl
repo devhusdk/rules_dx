@@ -316,5 +316,5 @@ def clang_syntax_unit_tests(name, **kwargs):
                 "",
             ),
         ],
-        **kwargs
+        **kwargs,
     )

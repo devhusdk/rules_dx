@@ -576,6 +576,87 @@ fn bazel_items() -> Vec<Item> {
 }
 
 #[test]
+fn an_update_that_fails_is_left_out_and_the_others_are_published() {
+    let lock = Ecosystem::Cargo.lockfile();
+    let php = "bazel:rules_php 0.1.0 -> 0.2.0";
+    let go = "bazel:rules_go 1.0.0 -> 1.1.0";
+    let nothing: &[&str] = &[];
+    for (failing, published, left, exit) in [
+        (nothing, &["rules_go", "rules_php"][..], nothing, 0i32),
+        (&["rules_php"], &["rules_go"], &[php], 1i32),
+        (&["rules_go"], &["rules_php"], &[go], 1i32),
+        (&["rules_php", "rules_go"], nothing, &[php, go], 1i32),
+    ] {
+        let fx = fixture("[]");
+        let work = fx.work.clone();
+        let mut step = |words: &[String]| {
+            let Some(package) = words.get(1).and_then(|word| word.strip_prefix("bazel:")) else {
+                return Ok(());
+            };
+            let before = fs::read_to_string(work.join(lock)).expect("read");
+            fs::write(work.join(lock), format!("{before}{package}\n")).expect("write");
+            fs::write(work.join(package), "").expect("write");
+            if failing.contains(&package) {
+                return Err(DxError::failure("half done"));
+            }
+            Ok(())
+        };
+        let outcomes = publish(
+            &fx.work,
+            &fx.tools,
+            &plan(&bazel_items(), &[]),
+            &Scope::new(vec!["bazel".into()]),
+            &rules(),
+            &[],
+            &mut step,
+        )
+        .expect("publish");
+        let (mut out, mut err) = (Vec::new(), Vec::new());
+        assert_eq!(
+            report_outcomes(&mut out, &mut err, &outcomes, &[], false),
+            exit,
+            "{failing:?}"
+        );
+        let printed = String::from_utf8(err).expect("utf8");
+        for change in [php, go] {
+            assert_eq!(
+                printed.contains(&format!("{change} was not applied: half done")),
+                left.contains(&change),
+                "{failing:?}: {printed}"
+            );
+        }
+        let bodies: Vec<String> = fx
+            .calls()
+            .into_iter()
+            .filter_map(|call| match call {
+                ForgeCall::Create { body, .. } => Some(body),
+                _ => None,
+            })
+            .collect();
+        if published.is_empty() {
+            assert!(bodies.is_empty(), "{bodies:?}");
+            continue;
+        }
+        let git = |args: &[&str]| dx_test_git::git_ok(&fx.origin, &fx.origin, args);
+        let files = git(&["ls-tree", "--name-only", "dx-update/bazel"]);
+        let added: Vec<&str> = files.lines().filter(|&file| file != lock).collect();
+        assert_eq!(added, published, "{failing:?}");
+        let locked = git(&["show", &format!("dx-update/bazel:{lock}")]);
+        let mut rows: Vec<&str> = locked.lines().skip(1).collect();
+        rows.sort_unstable();
+        assert_eq!(rows, published, "{failing:?}");
+        let [ref text] = *bodies.as_slice() else {
+            panic!("one pull request, not {bodies:?}");
+        };
+        let (kept, dropped) = text.split_once("\nLeft out").unwrap_or((text, ""));
+        for change in [php, go] {
+            assert_eq!(dropped.contains(change), left.contains(&change), "{text}");
+            assert_eq!(kept.contains(change), !left.contains(&change), "{text}");
+        }
+    }
+}
+
+#[test]
 fn a_rule_set_minor_and_a_bcr_bump_open_two_pull_requests() {
     let rule_set = plan(&bazel_items()[..1], &["bazel".to_owned()]);
     let fx = fixture("[]");

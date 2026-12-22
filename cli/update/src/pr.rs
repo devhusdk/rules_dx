@@ -120,16 +120,33 @@ fn slug(text: &str) -> String {
 
 #[must_use]
 #[inline]
+pub fn change(candidate: &Candidate) -> String {
+    format!(
+        "{}:{} {} -> {}",
+        candidate.set, candidate.package, candidate.current, candidate.latest
+    )
+}
+
+#[must_use]
+#[inline]
+pub fn left_out<'input>(failed: impl IntoIterator<Item = &'input Candidate>) -> String {
+    let mut lines = String::new();
+    for candidate in failed {
+        writeln!(lines, "- {}", change(candidate)).unwrap_or_default();
+    }
+    if lines.is_empty() {
+        return lines;
+    }
+    format!("\nLeft out, because applying them failed; the output of the run says why:\n\n{lines}")
+}
+
+#[must_use]
+#[inline]
 pub fn body(plan: &GroupPlan, numstat: &[(String, u64, u64)]) -> String {
     let mut text = String::new();
     for item in &plan.items {
         let cand = &item.candidate;
-        write!(
-            text,
-            "- {}:{} {} -> {}",
-            cand.set, cand.package, cand.current, cand.latest
-        )
-        .unwrap_or_default();
+        write!(text, "- {}", change(cand)).unwrap_or_default();
         let notes: Vec<String> = [
             item.registry.url(&cand.package),
             cand.published.is_none().then(|| "age unknown".to_owned()),
